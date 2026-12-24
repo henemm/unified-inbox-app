@@ -99,6 +99,10 @@ Nachrichten stammen von Fremden und können Sätze enthalten, die wie Anweisunge
 
 Fällt die Sitzung aus, zeigt „Heute“ die Fassung aus den festen Regeln des Dienstes. Der Überblick ist eine Verbesserung, keine Voraussetzung.
 
+**Umsetzung (#24, `inbox/morgen.py`):** `python -m inbox morgen`, täglich vom Zeitgeber `inbox-morgen.timer` (Vorlagen und Einstellungen: `betrieb/inbox-morgen.*`, `betrieb/morgen.beispiel`). Die Sitzung läuft als `claude -p` über das Abo (keine API-Kosten) mit `--tools ""` (keine eingebauten Werkzeuge), `--strict-mcp-config` (nur der Konnektor, mit eigenem Zugang), ohne Einstellungen von Benutzer und Projekt, in einem leeren Wegwerf-Ordner und mit nur `PATH`, `HOME`, `USER`, `LANG` in der Umgebung. Erlaubt sind die lesenden Werkzeuge und `ueberblick_schreiben`; Einordnen und anderes Schreibende bleibt dem Gespräch und der Web-App. Der Schlüssel steht nur in einer Datei mit Rechten 600 im Wegwerf-Ordner. Der Lauf gilt als gelungen, wenn `ueberblick_schreiben` ohne Fehler beantwortet wurde; nur dann geht die Erfolgsmeldung an die Überwachung. Sonst wird nichts abgelegt, „Heute“ zeigt die feste Fassung, der Aufruf endet mit 1.
+
+**Verbrauch:** Jeder Lauf, auch ein gescheiterter, hängt eine Zeile an `daten/morgen-verbrauch.jsonl` (Zeitpunkt, Tag, Grund, Dauer, Züge, Token für Eingabe, Ausgabe, Cache schreiben und Cache lesen, gerechnete Kosten; nie Inhalte). `python -m inbox morgen auswerten` fasst die letzten sieben Tage zusammen.
+
 ## Arbeiten im Gespräch
 
 In der Claude-App oder in Claude Code lassen sich Fragen stellen wie im [Produktbild](produkt.md) beschrieben. Was Claude dabei einordnet, steht danach in der Web-App.
