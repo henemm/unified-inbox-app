@@ -337,6 +337,11 @@ SCHEMA = (
         PRIMARY KEY (aussage_id, nachricht_id)) WITHOUT ROWID;
     CREATE INDEX ueberblick_belege_nachricht ON ueberblick_belege(nachricht_id);
     """,
+    # Stufe 12 (Herkunft von Terminen, #19): Woher ein Teilnehmer stammt. `kalender`: aus den Daten des Kalenders (der
+    # Abruf ersetzt diese); `einladung`: aus einer Einladungs-Mail mit derselben Termin-Kennung (bleibt beim Abruf).
+    """
+    ALTER TABLE teilnehmer ADD COLUMN quelle TEXT NOT NULL DEFAULT 'kalender';
+    """,
 )
 
 _MARKE = re.compile(r"^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z)~(\d{1,18})$")
@@ -1823,6 +1828,8 @@ class Speicher:
              original, adresse, termin_kennung, _jetzt())).lastrowid
         for z, rolle in empfaenger.values():
             db.execute("INSERT INTO empfaenger (nachricht_id, kennung_id, rolle) VALUES (?, ?, ?)", (nummer, z["id"], rolle))
+        if termin_kennung:
+            self._einladungen_verknuepfen(nachricht_id=nummer)
         for name, art, groesse in anhaenge:
             db.execute("INSERT INTO anhaenge (nachricht_id, name, art, groesse) VALUES (?, ?, ?, ?)", (nummer, name, art, groesse))
         dabei = [z["id"] for z in ([] if von_mir or absender is None else [absender]) + [z for z, _ in empfaenger.values()] + im_chat
@@ -1883,15 +1890,61 @@ class Speicher:
                 grund = ""
             else:
                 nummer = alt["id"]
-                bisher = [z[0] for z in db.execute("SELECT kennung_id FROM teilnehmer WHERE termin_id = ? ORDER BY kennung_id", (nummer,))]
+                bisher = [z[0] for z in db.execute("SELECT kennung_id FROM teilnehmer WHERE termin_id = ? AND quelle = 'kalender' ORDER BY kennung_id", (nummer,))]
                 if neu == tuple(alt[s] for s in ("titel", "beginn", "ende", "ganztags", "ort", "veranstalter_id", "abgesagt")) and bisher == teilnehmer:
                     return {"aufgenommen": False, "grund": "unveraendert", "termin": nummer}
                 db.execute("UPDATE termine SET titel = ?, beginn = ?, ende = ?, ganztags = ?, ort = ?, veranstalter_id = ?, abgesagt = ?, geaendert = ?"
                            " WHERE id = ?", (*neu, jetzt, nummer))
-                db.execute("DELETE FROM teilnehmer WHERE termin_id = ?", (nummer,))
+                db.execute("DELETE FROM teilnehmer WHERE termin_id = ? AND quelle = 'kalender'", (nummer,))
                 grund = "geaendert"
-            db.executemany("INSERT INTO teilnehmer (termin_id, kennung_id) VALUES (?, ?)", [(nummer, k) for k in teilnehmer])
+            db.executemany("INSERT INTO teilnehmer (termin_id, kennung_id) VALUES (?, ?)"
+                           " ON CONFLICT (termin_id, kennung_id) DO UPDATE SET quelle = 'kalender'", [(nummer, k) for k in teilnehmer])
+            self._einladungen_verknuepfen(termin_id=nummer)
         return {"aufgenommen": True, "grund": grund, "termin": nummer}
+
+    def _einladungen_verknuepfen(self, termin_id: int | None = None, nachricht_id: int | None = None) -> None:
+        """Verbindet Termine und Nachrichten mit derselben Termin-Kennung (einer der beiden ist angegeben): Die Herkunft ist
+        „sicher“ (Grundlage `einladung`, vom Dienst), und der Absender und die Empfänger der Mail sind Teilnehmer. Eine
+        schon vorhandene Zeile (auch eine verworfene oder bestätigte) bleibt, nur eine vermutete wird sicher. Nur innerhalb
+        einer Änderung aufrufen."""
+        db = self.db
+        paare = db.execute(
+            "SELECT t.id AS termin, n.id AS nachricht, n.absender_id FROM termine t JOIN nachrichten n ON n.termin_kennung = t.quelle_kennung"
+            " WHERE n.termin_kennung != '' AND (t.id = ? OR n.id = ?)", (termin_id, nachricht_id)).fetchall()
+        jetzt = _jetzt()
+        for p in paare:
+            db.execute("INSERT INTO herkunft (termin_id, nachricht_id, stufe, grundlage, wer, am) VALUES (?, ?, 'sicher', 'einladung', 'dienst', ?)"
+                       " ON CONFLICT (termin_id, nachricht_id) DO UPDATE SET stufe = 'sicher', grundlage = 'einladung', wer = 'dienst', am = excluded.am"
+                       " WHERE herkunft.stufe = 'vermutet'", (p["termin"], p["nachricht"], jetzt))
+            db.execute("INSERT OR IGNORE INTO teilnehmer (termin_id, kennung_id, quelle)"
+                       " SELECT ?, kennung_id, 'einladung' FROM (SELECT ? AS kennung_id WHERE ? IS NOT NULL UNION"
+                       " SELECT kennung_id FROM empfaenger WHERE nachricht_id = ?)", (p["termin"], p["absender_id"], p["absender_id"], p["nachricht"]))
+
+    def herkunft_entscheiden(self, herkunft_id: int, bestaetigen: bool, wer: str = "ich") -> dict:
+        """Der Betreiber bestätigt eine vermutete Herkunft oder verwirft eine vermutete, sichere oder bestätigte.
+        Schon Verworfenes und zweimal Bestätigtes lehnt er ab (`herkunft_entschieden`), eine sichere braucht keine
+        Bestätigung (`herkunft_stufe`). Verworfenes kommt nicht wieder, auch nicht durch eine neue Einladung. Antwort: {id, termin, stufe}."""
+        self._nur_ich(wer)
+        bestaetigen = bool(_wahr(bestaetigen))
+        with self._schreiben() as db:
+            h = self._eins("SELECT * FROM herkunft WHERE id = ?", self._nummer(herkunft_id))
+            if h["stufe"] == "verworfen" or (bestaetigen and h["stufe"] == "bestaetigt"):
+                raise Fehler("herkunft_entschieden")
+            if bestaetigen and h["stufe"] != "vermutet":
+                raise Fehler("herkunft_stufe")
+            stufe = "bestaetigt" if bestaetigen else "verworfen"
+            db.execute("UPDATE herkunft SET stufe = ?, wer = ?, am = ? WHERE id = ?", (stufe, wer, _jetzt(), h["id"]))
+            self._vermerken(wer, "termin", h["termin_id"], "herkunft_" + stufe, nachricht=h["nachricht_id"])
+        return {"id": h["id"], "termin": h["termin_id"], "stufe": stufe}
+
+    def _herkunft(self, termin_id: int, fuer_claude: bool) -> list[dict]:
+        """Die Herkunft eines Termins ohne Verworfenes, mit der Nachricht als Beleg; für Claude nur aus Unterhaltungen, die er sehen darf."""
+        sql = ("SELECT h.*, n.zeit, n.betreff, n.unterhaltung_id FROM herkunft h JOIN nachrichten n ON n.id = h.nachricht_id"
+               " JOIN unterhaltungen u ON u.id = n.unterhaltung_id JOIN konten k ON k.id = u.konto_id"
+               " WHERE h.termin_id = ? AND h.stufe != 'verworfen'" + (_FUER_CLAUDE if fuer_claude else "") + " ORDER BY n.zeit, h.id")
+        return [{"id": z["id"], "stufe": z["stufe"], "grundlage": z["grundlage"], "wer": z["wer"], "am": z["am"],
+                 "nachricht": {"id": z["nachricht_id"], "zeit": z["zeit"], "betreff": z["betreff"], "unterhaltung": z["unterhaltung_id"]}}
+                for z in self.db.execute(sql, (termin_id,))]
 
     def termine_abgleichen(self, konto_id: int, behalten: set[tuple[str, str]], von: str, bis: str) -> int:
         """Entfernt die Termine eines Kalender-Kontos, die zwischen `von` und `bis` (Zeitpunkte mit Zone) beginnen und an der
@@ -2150,12 +2203,15 @@ class Speicher:
         ergebnis = []
         for z in self.db.execute(sql + " ORDER BY t.beginn, t.id", werte).fetchall():
             veranstalter = self._kennungen(" WHERE kn.id = ?", z["veranstalter_id"])
+            herkunft = self._herkunft(z["id"], fuer_claude)
+            stufe = next((x for x in ("bestaetigt", "sicher", "vermutet") if any(h["stufe"] == x for h in herkunft)), "unbekannt")
             ergebnis.append({
                 "id": z["id"], "kennung": z["quelle_kennung"], "folge": z["folge"], "titel": z["titel"], "beginn": z["beginn"], "ende": z["ende"],
                 "ganztags": bool(z["ganztags"]), "ort": z["ort"],
                 "konto": {"id": z["konto_id"], "kanal": z["kanal"], "bezeichnung": z["bezeichnung"]},
                 "veranstalter": veranstalter[0] if veranstalter else None,
                 "teilnehmer": self._kennungen(" JOIN teilnehmer t ON t.kennung_id = kn.id WHERE t.termin_id = ? ORDER BY kn.id", z["id"]),
+                "herkunft": herkunft, "herkunft_stufe": stufe,
             })
         return ergebnis
 

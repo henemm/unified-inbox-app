@@ -76,6 +76,8 @@ TEXTE = {
     "fehler.beleg_fehlt": "Dazu fehlt der Beleg: Bitte die Nachrichten nennen, auf die sich das stützt.",
     "fehler.beleg_unbekannt": "Einen der genannten Belege gibt es nicht.",
     "fehler.vorschlag_entschieden": "Über diesen Vorschlag ist schon entschieden.",
+    "fehler.herkunft_entschieden": "Über diese Herkunft ist schon entschieden.",
+    "fehler.herkunft_stufe": "Eine sichere Herkunft braucht keine Bestätigung. Du kannst sie nur verwerfen.",
     "fehler.zusammenfuehrung_zurueck": "Diese Zusammenführung ist schon zurückgenommen.",
     "fehler.zusammenfuehrung_reihenfolge": "Diese Person ist inzwischen selbst mit einer anderen zusammengeführt. Bitte zuerst das zurücknehmen.",
     "fehler.wartend_nicht_moeglich": "„Ich warte“ geht nur in einer persönlichen Unterhaltung, deren letzte Nachricht von dir ist.",

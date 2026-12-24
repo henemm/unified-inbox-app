@@ -533,7 +533,7 @@ def test_termin_aufnehmen_aktualisieren_und_lesen(speicher):
                       "beginn": "2026-11-12T13:00:00Z", "ende": "2026-11-12T14:30:00Z", "ganztags": False, "ort": "Lindenhof 3",
                       "konto": {"id": kalender, "kanal": "kalender", "bezeichnung": "Kalender Büro"},
                       "veranstalter": {"art": "mail", "wert": "jonas.albrecht@albrecht-holzbau.example", "name": "Jonas Albrecht", "eigen": False, "person": None},
-                      "teilnehmer": termin["teilnehmer"], "folge": ""}
+                      "teilnehmer": termin["teilnehmer"], "folge": "", "herkunft": [], "herkunft_stufe": "unbekannt"}
     assert [t["wert"] for t in termin["teilnehmer"]] == ["robin.keller@buero-keller.example", "mehmet@yilmaz-elektro.example"]
     vorher, stand = inhalt(s), s.stand()
     assert s.termin_aufnehmen(kalender, roh_termin) == {"aufgenommen": False, "grund": "unveraendert", "termin": neu["termin"]}
@@ -644,7 +644,7 @@ def test_verlauf_nennt_wer_wann_was(speicher):
 def test_jede_lesende_methode_kennt_die_ausnahmen_fuer_claude():
     # Wer eine neue lesende Methode schreibt, muss sich zu „Nicht für Claude“ verhalten; sonst scheitert dieser Test.
     schreibend = {"konto_anlegen", "eigene_kennung_anlegen", "person_anlegen", "gruppe_melden", "gruppe_waehlen",
-                  "rohnachricht_aufnehmen", "abschnitt_aufnehmen", "konto_zustand_setzen", "termin_aufnehmen", "termine_abgleichen", "schliessen", "person_aendern", "personen_abgleichen",
+                  "rohnachricht_aufnehmen", "abschnitt_aufnehmen", "konto_zustand_setzen", "termin_aufnehmen", "termine_abgleichen", "herkunft_entscheiden", "schliessen", "person_aendern", "personen_abgleichen",
                   "zusammenfuehren_vorschlagen", "vorschlag_entscheiden", "personen_zusammenfuehren", "zusammenfuehrung_zuruecknehmen",
                   "kennung_zuordnen", "kennung_loesen", "person_vergessen", "unterhaltung_wartend", "linkedin_kontakte_aufnehmen",
                   "linkedin_entscheiden", "nachschlagen", "nachschlagen_entscheiden", "einordnung_setzen", "zusage_erledigen", "ueberblick_setzen",

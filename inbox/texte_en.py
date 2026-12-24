@@ -76,6 +76,8 @@ TEXTE = {
     "fehler.beleg_fehlt": "The evidence is missing: please name the messages this is based on.",
     "fehler.beleg_unbekannt": "One of the messages given as evidence does not exist.",
     "fehler.vorschlag_entschieden": "This suggestion has already been decided.",
+    "fehler.herkunft_entschieden": "This origin has already been decided.",
+    "fehler.herkunft_stufe": "A certain origin needs no confirmation. You can only discard it.",
     "fehler.zusammenfuehrung_zurueck": "This merge has already been undone.",
     "fehler.zusammenfuehrung_reihenfolge": "This person has since been merged with another one. Please undo that first.",
     "fehler.wartend_nicht_moeglich": "“I am waiting” only works in a personal conversation whose last message is yours.",

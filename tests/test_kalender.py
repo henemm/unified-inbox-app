@@ -234,9 +234,7 @@ def test_ac7_verknuepfung_mit_nachricht_ueberlebt_die_absage(monat):
     s, _ = monat
     (t,) = [t for t in s.termine() if t["kennung"] == "baubesprechung-lindenhof@albrecht-holzbau.example"]
     nachricht = s.db.execute("SELECT id FROM nachrichten WHERE termin_kennung = ?", (t["kennung"],)).fetchone()[0]
-    s.db.execute("INSERT INTO herkunft (termin_id, nachricht_id, stufe, grundlage, wer, am) VALUES (?, ?, 'sicher', 'einladung', 'dienst', ?)",
-                 (t["id"], nachricht, "2026-07-01T00:00:00Z"))
-    s.db.commit()
+    assert t["herkunft_stufe"] == "sicher" and t["herkunft"][0]["nachricht"]["id"] == nachricht  # seit 6d legt der Dienst sie selbst an
     aufnehmen(s, t["konto"]["id"], kalender(termin("DTSTART:20260714T100000Z", "STATUS:CANCELLED", uid=t["kennung"])))
     assert t["id"] not in [x["id"] for x in s.termine()]
     assert s.db.execute("SELECT count(*) FROM herkunft WHERE termin_id = ?", (t["id"],)).fetchone()[0] == 1
