@@ -1,0 +1,245 @@
+FFFFEEEEEEEEEEEEEEEEEEEEEEEEFFFEEEEEE                                    [100%]
+==================================== ERRORS ====================================
+_ ERROR at setup of test_abschnitte_in_der_reihenfolge_des_entwurfs[chromium] __
+tests/test_oberflaeche_person_seite.py:33: in ida
+    assert speicher.termine(person=nr)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   TypeError: Speicher.termine() got an unexpected keyword argument 'person'
+__ ERROR at setup of test_abschnitte_in_der_reihenfolge_des_entwurfs[firefox] __
+tests/test_oberflaeche_person_seite.py:33: in ida
+    assert speicher.termine(person=nr)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   TypeError: Speicher.termine() got an unexpected keyword argument 'person'
+__ ERROR at setup of test_abschnitte_in_der_reihenfolge_des_entwurfs[webkit] ___
+tests/test_oberflaeche_person_seite.py:33: in ida
+    assert speicher.termine(person=nr)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   TypeError: Speicher.termine() got an unexpected keyword argument 'person'
+_______ ERROR at setup of test_termine_kommende_und_vergangene[chromium] _______
+tests/test_oberflaeche_person_seite.py:33: in ida
+    assert speicher.termine(person=nr)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   TypeError: Speicher.termine() got an unexpected keyword argument 'person'
+_______ ERROR at setup of test_termine_kommende_und_vergangene[firefox] ________
+tests/test_oberflaeche_person_seite.py:33: in ida
+    assert speicher.termine(person=nr)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   TypeError: Speicher.termine() got an unexpected keyword argument 'person'
+________ ERROR at setup of test_termine_kommende_und_vergangene[webkit] ________
+tests/test_oberflaeche_person_seite.py:33: in ida
+    assert speicher.termine(person=nr)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   TypeError: Speicher.termine() got an unexpected keyword argument 'person'
+_ ERROR at setup of test_von_der_unterhaltung_zur_person_und_zurueck[chromium] _
+tests/test_oberflaeche_person_seite.py:33: in ida
+    assert speicher.termine(person=nr)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   TypeError: Speicher.termine() got an unexpected keyword argument 'person'
+_ ERROR at setup of test_von_der_unterhaltung_zur_person_und_zurueck[firefox] __
+tests/test_oberflaeche_person_seite.py:33: in ida
+    assert speicher.termine(person=nr)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   TypeError: Speicher.termine() got an unexpected keyword argument 'person'
+__ ERROR at setup of test_von_der_unterhaltung_zur_person_und_zurueck[webkit] __
+tests/test_oberflaeche_person_seite.py:33: in ida
+    assert speicher.termine(person=nr)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   TypeError: Speicher.termine() got an unexpected keyword argument 'person'
+______ ERROR at setup of test_vom_termin_zur_person_und_zurueck[chromium] ______
+tests/test_oberflaeche_person_seite.py:33: in ida
+    assert speicher.termine(person=nr)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   TypeError: Speicher.termine() got an unexpected keyword argument 'person'
+______ ERROR at setup of test_vom_termin_zur_person_und_zurueck[firefox] _______
+tests/test_oberflaeche_person_seite.py:33: in ida
+    assert speicher.termine(person=nr)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   TypeError: Speicher.termine() got an unexpected keyword argument 'person'
+_______ ERROR at setup of test_vom_termin_zur_person_und_zurueck[webkit] _______
+tests/test_oberflaeche_person_seite.py:33: in ida
+    assert speicher.termine(person=nr)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   TypeError: Speicher.termine() got an unexpected keyword argument 'person'
+_ ERROR at setup of test_rueckweg_nach_herkunft[heute-web.nav.heute-chromium] __
+tests/test_oberflaeche_person_seite.py:33: in ida
+    assert speicher.termine(person=nr)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   TypeError: Speicher.termine() got an unexpected keyword argument 'person'
+__ ERROR at setup of test_rueckweg_nach_herkunft[heute-web.nav.heute-firefox] __
+tests/test_oberflaeche_person_seite.py:33: in ida
+    assert speicher.termine(person=nr)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   TypeError: Speicher.termine() got an unexpected keyword argument 'person'
+__ ERROR at setup of test_rueckweg_nach_herkunft[heute-web.nav.heute-webkit] ___
+tests/test_oberflaeche_person_seite.py:33: in ida
+    assert speicher.termine(person=nr)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   TypeError: Speicher.termine() got an unexpected keyword argument 'person'
+_ ERROR at setup of test_rueckweg_nach_herkunft[eingang-web.nav.eingang-chromium] _
+tests/test_oberflaeche_person_seite.py:33: in ida
+    assert speicher.termine(person=nr)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   TypeError: Speicher.termine() got an unexpected keyword argument 'person'
+_ ERROR at setup of test_rueckweg_nach_herkunft[eingang-web.nav.eingang-firefox] _
+tests/test_oberflaeche_person_seite.py:33: in ida
+    assert speicher.termine(person=nr)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   TypeError: Speicher.termine() got an unexpected keyword argument 'person'
+_ ERROR at setup of test_rueckweg_nach_herkunft[eingang-web.nav.eingang-webkit] _
+tests/test_oberflaeche_person_seite.py:33: in ida
+    assert speicher.termine(person=nr)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   TypeError: Speicher.termine() got an unexpected keyword argument 'person'
+_ ERROR at setup of test_rueckweg_nach_herkunft[personen-web.nav.personen-chromium] _
+tests/test_oberflaeche_person_seite.py:33: in ida
+    assert speicher.termine(person=nr)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   TypeError: Speicher.termine() got an unexpected keyword argument 'person'
+_ ERROR at setup of test_rueckweg_nach_herkunft[personen-web.nav.personen-firefox] _
+tests/test_oberflaeche_person_seite.py:33: in ida
+    assert speicher.termine(person=nr)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   TypeError: Speicher.termine() got an unexpected keyword argument 'person'
+_ ERROR at setup of test_rueckweg_nach_herkunft[personen-web.nav.personen-webkit] _
+tests/test_oberflaeche_person_seite.py:33: in ida
+    assert speicher.termine(person=nr)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   TypeError: Speicher.termine() got an unexpected keyword argument 'person'
+___ ERROR at setup of test_nach_neuladen_fuehrt_zurueck_zu_people[chromium] ____
+tests/test_oberflaeche_person_seite.py:33: in ida
+    assert speicher.termine(person=nr)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   TypeError: Speicher.termine() got an unexpected keyword argument 'person'
+____ ERROR at setup of test_nach_neuladen_fuehrt_zurueck_zu_people[firefox] ____
+tests/test_oberflaeche_person_seite.py:33: in ida
+    assert speicher.termine(person=nr)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   TypeError: Speicher.termine() got an unexpected keyword argument 'person'
+____ ERROR at setup of test_nach_neuladen_fuehrt_zurueck_zu_people[webkit] _____
+tests/test_oberflaeche_person_seite.py:33: in ida
+    assert speicher.termine(person=nr)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   TypeError: Speicher.termine() got an unexpected keyword argument 'person'
+__ ERROR at setup of test_person_seite_barrierefrei_und_masse[light-chromium] __
+tests/test_oberflaeche_person_seite.py:33: in ida
+    assert speicher.termine(person=nr)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   TypeError: Speicher.termine() got an unexpected keyword argument 'person'
+__ ERROR at setup of test_person_seite_barrierefrei_und_masse[light-firefox] ___
+tests/test_oberflaeche_person_seite.py:33: in ida
+    assert speicher.termine(person=nr)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   TypeError: Speicher.termine() got an unexpected keyword argument 'person'
+___ ERROR at setup of test_person_seite_barrierefrei_und_masse[light-webkit] ___
+tests/test_oberflaeche_person_seite.py:33: in ida
+    assert speicher.termine(person=nr)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   TypeError: Speicher.termine() got an unexpected keyword argument 'person'
+__ ERROR at setup of test_person_seite_barrierefrei_und_masse[dark-chromium] ___
+tests/test_oberflaeche_person_seite.py:33: in ida
+    assert speicher.termine(person=nr)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   TypeError: Speicher.termine() got an unexpected keyword argument 'person'
+___ ERROR at setup of test_person_seite_barrierefrei_und_masse[dark-firefox] ___
+tests/test_oberflaeche_person_seite.py:33: in ida
+    assert speicher.termine(person=nr)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   TypeError: Speicher.termine() got an unexpected keyword argument 'person'
+___ ERROR at setup of test_person_seite_barrierefrei_und_masse[dark-webkit] ____
+tests/test_oberflaeche_person_seite.py:33: in ida
+    assert speicher.termine(person=nr)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   TypeError: Speicher.termine() got an unexpected keyword argument 'person'
+=================================== FAILURES ===================================
+__________ test_termine_je_person_nach_beginn_mit_anzahl_und_richtung __________
+tests/test_termine_person.py:34: in test_termine_je_person_nach_beginn_mit_anzahl_und_richtung
+    assert titel(s.termine(person=ida)) == ["Termin 1", "Termin 2", "Termin 3"]
+                 ^^^^^^^^^^^^^^^^^^^^^
+E   TypeError: Speicher.termine() got an unexpected keyword argument 'person'
+________________ test_termine_je_person_fuer_claude_wie_termine ________________
+tests/test_termine_person.py:42: in test_termine_je_person_fuer_claude_wie_termine
+    assert titel(s.termine(person=ida, fuer_claude=True)) == titel(s.termine(fuer_claude=True, person=ida))
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   TypeError: Speicher.termine() got an unexpected keyword argument 'person'
+____________________ test_termine_web_je_person_und_fehler _____________________
+tests/test_termine_person.py:48: in test_termine_web_je_person_und_fehler
+    assert antwort.status == 200
+E   AssertionError: assert 400 == 200
+E    +  where 400 = <ClientResponse(http://127.0.0.1:60012/api/termine?person=11&anzahl=2&absteigend=1) [400 Bad Request]>\n<CIMultiDictPro...o-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'X-Robots-Tag': 'noindex, nofollow')>\n.status
+___________ test_person_liefert_zusammenfassungen_nur_dem_betreiber ____________
+tests/test_termine_person.py:64: in test_person_liefert_zusammenfassungen_nur_dem_betreiber
+    eintrag, = speicher.person(ida)["zusammenfassungen"]
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   KeyError: 'zusammenfassungen'
+___________ test_vorschlag_zeigt_grund_und_namen_als_link[chromium] ____________
+tests/test_oberflaeche_person_seite.py:145: in test_vorschlag_zeigt_grund_und_namen_als_link
+    assert (await karte.inner_text()).count(t("web.personen.warum").split("{")[0].strip()) >= 1
+                                            ^^^^^^^^^^^^^^^^^^^^^^^
+tests/test_oberflaeche.py:34: in t
+    return texte.text(sprache, schluessel)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+inbox/texte.py:13: in text
+    return katalog[schluessel].format(**angaben)
+           ^^^^^^^^^^^^^^^^^^^
+E   KeyError: 'web.personen.warum'
+____________ test_vorschlag_zeigt_grund_und_namen_als_link[firefox] ____________
+tests/test_oberflaeche_person_seite.py:145: in test_vorschlag_zeigt_grund_und_namen_als_link
+    assert (await karte.inner_text()).count(t("web.personen.warum").split("{")[0].strip()) >= 1
+                                            ^^^^^^^^^^^^^^^^^^^^^^^
+tests/test_oberflaeche.py:34: in t
+    return texte.text(sprache, schluessel)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+inbox/texte.py:13: in text
+    return katalog[schluessel].format(**angaben)
+           ^^^^^^^^^^^^^^^^^^^
+E   KeyError: 'web.personen.warum'
+____________ test_vorschlag_zeigt_grund_und_namen_als_link[webkit] _____________
+tests/test_oberflaeche_person_seite.py:145: in test_vorschlag_zeigt_grund_und_namen_als_link
+    assert (await karte.inner_text()).count(t("web.personen.warum").split("{")[0].strip()) >= 1
+                                            ^^^^^^^^^^^^^^^^^^^^^^^
+tests/test_oberflaeche.py:34: in t
+    return texte.text(sprache, schluessel)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+inbox/texte.py:13: in text
+    return katalog[schluessel].format(**angaben)
+           ^^^^^^^^^^^^^^^^^^^
+E   KeyError: 'web.personen.warum'
+=========================== short test summary info ============================
+FAILED tests/test_termine_person.py::test_termine_je_person_nach_beginn_mit_anzahl_und_richtung
+FAILED tests/test_termine_person.py::test_termine_je_person_fuer_claude_wie_termine
+FAILED tests/test_termine_person.py::test_termine_web_je_person_und_fehler - ...
+FAILED tests/test_termine_person.py::test_person_liefert_zusammenfassungen_nur_dem_betreiber
+FAILED tests/test_oberflaeche_person_seite.py::test_vorschlag_zeigt_grund_und_namen_als_link[chromium]
+FAILED tests/test_oberflaeche_person_seite.py::test_vorschlag_zeigt_grund_und_namen_als_link[firefox]
+FAILED tests/test_oberflaeche_person_seite.py::test_vorschlag_zeigt_grund_und_namen_als_link[webkit]
+ERROR tests/test_oberflaeche_person_seite.py::test_abschnitte_in_der_reihenfolge_des_entwurfs[chromium]
+ERROR tests/test_oberflaeche_person_seite.py::test_abschnitte_in_der_reihenfolge_des_entwurfs[firefox]
+ERROR tests/test_oberflaeche_person_seite.py::test_abschnitte_in_der_reihenfolge_des_entwurfs[webkit]
+ERROR tests/test_oberflaeche_person_seite.py::test_termine_kommende_und_vergangene[chromium]
+ERROR tests/test_oberflaeche_person_seite.py::test_termine_kommende_und_vergangene[firefox]
+ERROR tests/test_oberflaeche_person_seite.py::test_termine_kommende_und_vergangene[webkit]
+ERROR tests/test_oberflaeche_person_seite.py::test_von_der_unterhaltung_zur_person_und_zurueck[chromium]
+ERROR tests/test_oberflaeche_person_seite.py::test_von_der_unterhaltung_zur_person_und_zurueck[firefox]
+ERROR tests/test_oberflaeche_person_seite.py::test_von_der_unterhaltung_zur_person_und_zurueck[webkit]
+ERROR tests/test_oberflaeche_person_seite.py::test_vom_termin_zur_person_und_zurueck[chromium]
+ERROR tests/test_oberflaeche_person_seite.py::test_vom_termin_zur_person_und_zurueck[firefox]
+ERROR tests/test_oberflaeche_person_seite.py::test_vom_termin_zur_person_und_zurueck[webkit]
+ERROR tests/test_oberflaeche_person_seite.py::test_rueckweg_nach_herkunft[heute-web.nav.heute-chromium]
+ERROR tests/test_oberflaeche_person_seite.py::test_rueckweg_nach_herkunft[heute-web.nav.heute-firefox]
+ERROR tests/test_oberflaeche_person_seite.py::test_rueckweg_nach_herkunft[heute-web.nav.heute-webkit]
+ERROR tests/test_oberflaeche_person_seite.py::test_rueckweg_nach_herkunft[eingang-web.nav.eingang-chromium]
+ERROR tests/test_oberflaeche_person_seite.py::test_rueckweg_nach_herkunft[eingang-web.nav.eingang-firefox]
+ERROR tests/test_oberflaeche_person_seite.py::test_rueckweg_nach_herkunft[eingang-web.nav.eingang-webkit]
+ERROR tests/test_oberflaeche_person_seite.py::test_rueckweg_nach_herkunft[personen-web.nav.personen-chromium]
+ERROR tests/test_oberflaeche_person_seite.py::test_rueckweg_nach_herkunft[personen-web.nav.personen-firefox]
+ERROR tests/test_oberflaeche_person_seite.py::test_rueckweg_nach_herkunft[personen-web.nav.personen-webkit]
+ERROR tests/test_oberflaeche_person_seite.py::test_nach_neuladen_fuehrt_zurueck_zu_people[chromium]
+ERROR tests/test_oberflaeche_person_seite.py::test_nach_neuladen_fuehrt_zurueck_zu_people[firefox]
+ERROR tests/test_oberflaeche_person_seite.py::test_nach_neuladen_fuehrt_zurueck_zu_people[webkit]
+ERROR tests/test_oberflaeche_person_seite.py::test_person_seite_barrierefrei_und_masse[light-chromium]
+ERROR tests/test_oberflaeche_person_seite.py::test_person_seite_barrierefrei_und_masse[light-firefox]
+ERROR tests/test_oberflaeche_person_seite.py::test_person_seite_barrierefrei_und_masse[light-webkit]
+ERROR tests/test_oberflaeche_person_seite.py::test_person_seite_barrierefrei_und_masse[dark-chromium]
+ERROR tests/test_oberflaeche_person_seite.py::test_person_seite_barrierefrei_und_masse[dark-firefox]
+ERROR tests/test_oberflaeche_person_seite.py::test_person_seite_barrierefrei_und_masse[dark-webkit]
+7 failed, 30 errors in 4.98s
