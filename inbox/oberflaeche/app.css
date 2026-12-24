@@ -96,8 +96,6 @@ button:disabled { opacity: 0.6; cursor: default; }
 
 input:focus-visible, button:focus-visible, a:focus-visible { outline: 3px solid var(--ac); outline-offset: 2px; }
 
-.fehler { margin-top: 12px; color: var(--fehler); font-weight: 600; }
-.fehler:empty { display: none; }
 
 /* Rahmen mit Navigation (Gestaltung A): am Handy eine schwebende Glasleiste mit fünf Punkten und rundem Suchknopf daneben,
    ab 768 px eine Glasseitenleiste links. */
@@ -448,7 +446,6 @@ a.treffer .auszug { margin: 4px 0 0; font-size: 14px; color: var(--mu); }
 .termine-seite .woher h2 { margin: 0; font-size: 13px; text-transform: uppercase; letter-spacing: 0.02em; color: var(--mu); }
 .termine-seite .leise { margin: 0 0 6px; }
 .termine-seite .nebenzeile { margin: 0; font-size: 14px; color: var(--mu); }
-.vermutung-hinweis { margin: 10px 0 0; padding: 8px 12px; font-weight: 600; font-size: 14px; color: var(--bern); background: var(--bern-bg); border-radius: 12px; }
 ul.terminliste { list-style: none; margin: 0; padding: 0; }
 a.terminkarte { display: block; margin-top: 8px; padding: 11px 13px; color: var(--ink); text-decoration: none; background: var(--sf); border: 1px solid var(--li); border-radius: 16px; }
 a.terminkarte .kopf { display: flex; justify-content: space-between; gap: 8px; margin: 0; }
@@ -481,11 +478,10 @@ a.unterhaltung-link { display: inline-flex; align-items: center; min-height: 44p
 .heute-seite ul { list-style: none; margin: 0; padding: 0; }
 .karte.ueberblick { background: var(--tint); border-color: var(--ac); }
 .kartenkopf { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
-.kartenkopf h2, .karte.warnung h2 { font-size: 16px; margin: 0; }
+.kartenkopf h2 { font-size: 16px; margin: 0; }
 .kartenkopf a { display: inline-flex; align-items: center; min-height: 44px; color: var(--ink); }
 .aussagen li { margin: 4px 0; }
 .karte .fuss { font-size: 14px; color: var(--mu); }
-.karte.warnung { color: #5A3300; background: #FBEFD9; border-color: #E5C48E; }
 a.beleg { display: inline-flex; align-items: center; justify-content: center; min-width: 44px; min-height: 44px; color: var(--ink); text-decoration: none; }
 a.beleg span { display: inline-block; min-width: 24px; padding: 0 6px; font-size: 13px; line-height: 24px; text-align: center; color: var(--ac); background: var(--tint); border: 1px solid var(--ac); border-radius: 99px; }
 .termine .termin { display: flex; gap: 12px; margin-top: 9px; padding: 12px 14px; min-height: 44px; color: inherit; text-decoration: none; background: var(--sf); border: 1px solid var(--li); border-radius: 16px; }
@@ -497,8 +493,7 @@ a.beleg span { display: inline-block; min-width: 24px; padding: 0 6px; font-size
 .stufe.vermutet { color: #8A4B08; }
 a.mehr { display: inline-flex; align-items: center; min-height: 44px; margin-top: 8px; color: var(--ac); }
 @media (prefers-color-scheme: dark) {
-  .karte.warnung { color: #F5C98A; background: #3A2C14; border-color: #6B5428; }
-  .stufe.sicher, .stufe.bestaetigt { color: #7FD6A0; }
+    .stufe.sicher, .stufe.bestaetigt { color: #7FD6A0; }
   .stufe.vermutet { color: #F5C98A; }
 }
 
@@ -543,7 +538,7 @@ a.mehr { display: inline-flex; align-items: center; min-height: 44px; margin-top
 .hinweiskarte .knopf { flex: none; width: auto; margin-top: 8px; color: var(--ac); background: var(--tint); border-color: var(--tint); }
 
 .ortzeile { display: flex; gap: 8px; align-items: flex-start; margin: 12px 0 0; font-size: 15px; color: var(--mu); }
-.ortzeile:empty { display: none; }
+.ortzeile:empty { margin: 0; height: 0; overflow: hidden; }
 .ortzeile.fehler { color: var(--fehler); font-weight: 600; }
 .ortzeile.erledigt { color: var(--ac); }
 .ortzeile .zeichen { width: 18px; height: 18px; margin-top: 2px; }

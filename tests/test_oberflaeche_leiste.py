@@ -88,7 +88,7 @@ async def test_zahl_einzahl_und_keine_ohne_stoerung(dienst, monat, browser):
     speicher, _ = monat
     async with seite(dienst, browser, HANDY, angemeldet=True) as s:
         await s.get_by_role("heading", level=1).wait_for()
-        await s.locator("main .karte, main .fehler").first.wait_for(state="attached")
+        await s.locator("main .karte, main .hinweiskarte, main .ortzeile").first.wait_for(state="attached")
         assert await s.locator("nav b.zahl").count() == 0
         assert await s.get_by_role("navigation").get_by_role("link", name="Setup", exact=True).count() == 1
     _stoerung(speicher, 1)
@@ -103,7 +103,7 @@ async def test_today_ohne_stoerungskarte(dienst, monat, browser):
     _stoerung(speicher, 1)
     async with seite(dienst, browser, HANDY, angemeldet=True) as s:
         await s.locator("nav a b.zahl").wait_for()
-        assert await s.locator("main .karte.warnung:not(.ohne)").count() == 0
+        assert await s.locator("main .hinweiskarte.achtung").count() == 0
         assert "gestört" not in " ".join(await s.locator("main h2").all_inner_texts())
 
 

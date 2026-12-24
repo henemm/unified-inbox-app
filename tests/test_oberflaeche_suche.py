@@ -105,3 +105,12 @@ async def test_masse_und_barrierefreiheit(dienst, monat, browser):
             assert not fehler, (groesse, fehler)
             verstoesse = [(v["id"], v["help"]) for v in (await axe_modul.Axe().run(s)).response["violations"]]
             assert not verstoesse, (farben, verstoesse)
+
+
+@pytest.mark.parametrize("browser", BROWSER)
+async def test_keine_treffer_nennt_das_wort_und_gibt_einen_tipp(dienst, monat, browser):  # #130
+    async with seite(dienst, browser, angemeldet=True, pfad="/#/suche") as s:
+        await suchen(s, "Raumplan-gibt-es-nicht")
+        await s.wait_for_selector(".leer:not([hidden])")
+        text = await s.locator(".leer").inner_text()
+        assert texte.KATALOGE["de"]["web.hinweis.suche.keine"].replace("{wort}", "Raumplan-gibt-es-nicht") in text and t("web.hinweis.suche.keine_tipp") in text
