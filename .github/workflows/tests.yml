@@ -12,7 +12,7 @@ jobs:
   tests:
     runs-on: ubuntu-latest
     # Üblich sind 7 bis 12 Minuten; ein hängender Lauf soll nicht bis zur 6-Stunden-Grenze spätere Stände blockieren.
-    timeout-minutes: 3
+    timeout-minutes: 9
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
