@@ -358,6 +358,12 @@ SCHEMA = (
     CREATE TABLE persoenliche_absender (
         kennung_id INTEGER PRIMARY KEY REFERENCES kennungen(id) ON DELETE CASCADE, am TEXT NOT NULL, wer TEXT NOT NULL);
     """,
+    # Stufe 15 (Anmeldung robuster, #109): Über welchen Weg eine Aufgabe entstand (`web` Seite der Web-App, `oauth`
+    # Bestätigungsseite der Claude-App). Jeder Weg hat seine eigene Obergrenze; bestehende Aufgaben gelten als `web`.
+    """
+    ALTER TABLE aufgaben ADD COLUMN weg TEXT NOT NULL DEFAULT 'web' CHECK (weg IN ('web', 'oauth'));
+    CREATE INDEX aufgaben_weg ON aufgaben(weg, zweck);
+    """,
 )
 
 _MARKE = re.compile(r"^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z)~(\d{1,18})$")
@@ -2710,17 +2716,26 @@ class Speicher:
                 db.execute("DELETE FROM kopplungscodes WHERE id = ?", (treffer,))
             return treffer
 
+    def codes_offen(self, jetzt: str) -> bool:
+        """Ob gerade ein Kopplungs-Code gilt."""
+        return self.db.execute("SELECT 1 FROM kopplungscodes WHERE bis >= ? LIMIT 1", (jetzt,)).fetchone() is not None
+
     def codes_verwerfen(self) -> None:
         with self._still() as db:
             db.execute("DELETE FROM kopplungscodes")
 
-    def aufgabe_anlegen(self, wert: str, zweck: str, code_id: int | None, name: str | None, bis: str, jetzt: str,
-                        hoechstens: int) -> None:
-        """Neue Aufgabe; abgelaufene und alle über die `hoechstens` neuesten hinaus fallen weg."""
+    def aufgabe_anlegen(self, wert: str, zweck: str, weg: str, code_id: int | None, name: str | None, bis: str, jetzt: str,
+                        hoechstens: int) -> bool:
+        """Neue Aufgabe; abgelaufene fallen vorher weg. Hat ihr Weg mit ihrem Zweck schon `hoechstens` offene, wird sie
+        nicht angelegt (False): Ausgegebene Aufgaben werden nie verdrängt."""
         with self._still() as db:
             db.execute("DELETE FROM aufgaben WHERE bis < ?", (jetzt,))
-            db.execute("INSERT INTO aufgaben (wert, zweck, code_id, name, bis) VALUES (?, ?, ?, ?, ?)", (wert, zweck, code_id, name, bis))
-            db.execute("DELETE FROM aufgaben WHERE id NOT IN (SELECT id FROM aufgaben ORDER BY id DESC LIMIT ?)", (hoechstens,))
+            offen = db.execute("SELECT COUNT(*) FROM aufgaben WHERE weg = ? AND zweck = ?", (weg, zweck)).fetchone()[0]
+            if offen >= hoechstens:
+                return False
+            db.execute("INSERT INTO aufgaben (wert, zweck, weg, code_id, name, bis) VALUES (?, ?, ?, ?, ?, ?)",
+                       (wert, zweck, weg, code_id, name, bis))
+            return True
 
     def aufgabe_verbrauchen(self, wert: str) -> sqlite3.Row | None:
         """Die Aufgabe mit diesem Prüfwert; sie ist danach gelöscht, gleich was die Prüfung ergibt."""
