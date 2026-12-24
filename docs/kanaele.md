@@ -133,7 +133,10 @@ Ursprünglich entschieden: LinkedIn wird **voll über Beeper** angebunden, wie W
 
 **Ablauf:**
 
-- Der Betreiber ist genau einmal nötig, mit seinem Telefon: Er gibt den Code aus der Anmelde-Mail von Beeper ein und scannt nacheinander den Kopplungs-Code von Signal und von WhatsApp. Einen Befehl tippt er nicht. Die Kopplungs-Codes erscheinen nur in einem Fenster auf seinem eigenen Rechner, nie in einem Issue, im Repo oder unter einer öffentlichen Adresse.
+- Der Betreiber ist genau einmal nötig, mit seinem Telefon, etwa 15 Minuten lang. In einem Fenster auf seinem eigenen Rechner tippt er seine Mail-Adresse für Beeper ein, dann den Code aus der Anmelde-Mail, und scannt nacheinander den Kopplungs-Code von Signal und von WhatsApp. Sonst drückt er nur Knöpfe; einen Befehl tippt er nicht. Die Schritte zeigt [das Bild mit erfundenen Daten](artifacts/5-beeper-probe/schritte.png).
+- Gibt es für die Mail-Adresse noch kein Beeper-Konto, zeigt das Fenster Beepers Nutzungsbedingungen und Datenschutzhinweise; nur mit „Ich stimme zu“ wird ein Konto angelegt. Bei Signal wählt er „Nachrichtenverlauf übertragen“, sonst lässt sich nicht messen, wie weit Beeper zurückreicht. WhatsApp kann er auslassen; dann läuft die Probe nur mit Signal.
+- Bricht er ab, passt der Code dreimal nicht oder dauert die Einrichtung länger als 45 Minuten, wird Beeper sofort wieder ausgeschaltet.
+- Die Kopplungs-Codes erscheinen nur in diesem Fenster, nie in einem Issue, im Repo oder unter einer öffentlichen Adresse.
 - Beeper Server läuft nur für die Probe und ist nur vom Server selbst erreichbar; das prüft das Einrichten, bevor ein Konto verbunden wird.
 - In der Probe wird **nur gelesen**: nichts gesendet, nichts als gelesen markiert, nichts in der Datenbank des Dienstes gespeichert. Ausgegeben und protokolliert werden nur Zahlen, nie Inhalte oder Namen.
 - Gemessen wird mit dem Zugang, der nur lesen darf. Ein einziger Versuch prüft, dass er nicht schreiben kann: eine Gelesen-Markierung für einen Chat, den es nicht gibt. Abgewiesen heißt bestanden.
