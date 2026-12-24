@@ -1,6 +1,8 @@
 // Die Web-App: ein Modul ohne Bauschritt. Sichtbare Texte kommen nur aus /api/texte (Katalog de/en), nie aus dem Code.
 // Alles aus Antworten wird mit textContent gesetzt, nie als HTML.
 
+import { setzeTexte } from '/hinweise.js';
+
 const NAV = ['heute', 'eingang', 'termine', 'personen', 'suche', 'einstellungen'];
 const OFFEN = ['anmelden', 'erstes-geraet'];
 let T = {};
@@ -1163,6 +1165,7 @@ async function starten() {
     const antwort = await fetch('/api/texte');
     if (!antwort.ok) throw new Error(String(antwort.status));
     T = await antwort.json();
+    setzeTexte(t);
     document.documentElement.lang = antwort.headers.get('Content-Language') || document.documentElement.lang;
   } catch {
     gestoert = true;
