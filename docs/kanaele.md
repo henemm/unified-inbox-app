@@ -1,6 +1,6 @@
 # Kanäle
 
-Stand der Recherche: 23.12.2026, mit den Entscheidungen des Betreibers vom selben Tag ([`adr/0002-zugang-im-internet.md`](adr/0002-zugang-im-internet.md)). Alles mit „zu prüfen“ wird im Erkundungs-Paket am echten System ausprobiert, bevor darauf gebaut wird.
+Stand der Recherche: 23.12.2026, ergänzt am 24.12.2026 (Probe mit echtem Konto), mit den Entscheidungen des Betreibers vom selben Tag ([`adr/0002-zugang-im-internet.md`](adr/0002-zugang-im-internet.md)). Alles mit „zu prüfen“ wird im Erkundungs-Paket am echten System ausprobiert, bevor darauf gebaut wird.
 
 ## Übersicht
 
@@ -8,8 +8,8 @@ Stand der Recherche: 23.12.2026, mit den Entscheidungen des Betreibers vom selbe
 |---|---|---|---|---|---|
 | E-Mail (Google, iCloud, IMAP) | IMAP, nur lesend | Server | ja | keines | 1 |
 | Kalender (iCloud, Google) | Abo-Adresse oder CalDAV, nur lesend | Server | ja | keines | 2 |
-| Signal | Beeper Server | Server | nein | gering | 3 |
-| WhatsApp | Beeper Server | Server | nein | vorhanden | 3, nach Signal |
+| Signal | Beeper Server | Server | nein | gering | 3, zusammen mit WhatsApp (Entscheidung 24.12.2026) |
+| WhatsApp | Beeper Server | Server | nein | vorhanden, auch dauerhafte Sperre möglich | 3, zusammen mit Signal (Entscheidung 24.12.2026) |
 | iMessage | Programm auf dem Mac zu Hause | iMac | nein | gering | 4 |
 | LinkedIn | amtliche Datenschnittstelle von LinkedIn (#25), Beeper zurückgestellt | Server | ja | keines durch fremde Programme | nach E-Mail und Kalender, vor Signal |
 
@@ -71,7 +71,7 @@ Zwei mögliche Wege, beide nur lesend:
 - Die Konten werden einmalig verbunden (je nach Netzwerk per QR-Code oder Anmeldung).
 - **Es wird nichts gesendet** und nichts als gelesen markiert.
 
-**Reihenfolge:** erst Signal (geringstes Risiko), nach einer ruhigen Woche WhatsApp, LinkedIn als letzter Kanal (siehe [LinkedIn](#linkedin)).
+**Reihenfolge:** Signal und WhatsApp zugleich (Entscheidung des Betreibers vom 24.12.2026; sie ersetzt „erst Signal, nach einer ruhigen Woche WhatsApp“), LinkedIn als letzter Kanal (siehe [LinkedIn](#linkedin)). Vorher kommt die [Probe mit echtem Konto](#probe-mit-echtem-konto-5).
 
 **Kosten:** Die kostenlose Stufe erlaubt fünf verbundene Konten, eines je Netzwerk. Die bezahlte Stufe (9,99 $ im Monat) erlaubt zehn Konten und bis zu drei je Netzwerk. Für drei Chat-Netzwerke reicht die kostenlose Stufe.
 
@@ -110,7 +110,7 @@ Ursprünglich entschieden: LinkedIn wird **voll über Beeper** angebunden, wie W
 - Die Liste der Chats bringt je Chat eine Vorschau der letzten Nachricht mit. Der Abrufer verwirft sie bei nicht ausgewählten Gruppen sofort, bevor etwas gespeichert oder protokolliert wird.
 - Rückblick laut Beeper: Signal nur, wenn beim Verbinden „Nachrichtenverlauf übertragen“ gewählt wird; WhatsApp meist rund ein Jahr; LinkedIn die 10 neuesten Unterhaltungen mit je 20 Nachrichten.
 
-**Noch zu prüfen, braucht ein Beeper-Konto mit Signal:**
+**Noch zu prüfen, braucht ein Beeper-Konto mit Signal und WhatsApp** (in der [Probe mit echtem Konto](#probe-mit-echtem-konto-5)):
 
 1. Welche Netzwerke bietet der Server zum Verbinden an?
 2. Bleiben die Verbindungen über Tage stabil (WhatsApp verlangt ein regelmäßig erreichbares Telefon)?
@@ -126,6 +126,28 @@ Ursprünglich entschieden: LinkedIn wird **voll über Beeper** angebunden, wie W
 - **Abhängigkeit:** ein Anbieter in der Mitte. Abgefedert durch die austauschbare Abruf-Schicht.
 
 **Ausweichweg:** selbst betriebene Brücken (mautrix) mit eigenem Matrix-Server. Mehr Unabhängigkeit, deutlich mehr Wartung. Wird nur gebaut, wenn Beeper Server im Erkundungs-Paket nicht trägt.
+
+### Probe mit echtem Konto (#5)
+
+**Entschieden am 24.12.2026:** Vor dem Bau des Abrufers wird Beeper mit einem echten Konto geprüft, Signal und WhatsApp zugleich. Das Risiko einer dauerhaften WhatsApp-Sperre nimmt der Betreiber in Kauf. Dauerhaft eingeschaltet wird erst nach der unabhängigen Prüfung (#108).
+
+**Ablauf:**
+
+- Der Betreiber ist genau einmal nötig, mit seinem Telefon: Er gibt den Code aus der Anmelde-Mail von Beeper ein und scannt nacheinander den Kopplungs-Code von Signal und von WhatsApp. Einen Befehl tippt er nicht. Die Kopplungs-Codes erscheinen nur in einem Fenster auf seinem eigenen Rechner, nie in einem Issue, im Repo oder unter einer öffentlichen Adresse.
+- Beeper Server läuft nur für die Probe und ist nur vom Server selbst erreichbar; das prüft das Einrichten, bevor ein Konto verbunden wird.
+- In der Probe wird **nur gelesen**: nichts gesendet, nichts als gelesen markiert, nichts in der Datenbank des Dienstes gespeichert. Ausgegeben und protokolliert werden nur Zahlen, nie Inhalte oder Namen.
+- Gemessen wird mit dem Zugang, der nur lesen darf. Ein einziger Versuch prüft, dass er nicht schreiben kann: eine Gelesen-Markierung für einen Chat, den es nicht gibt. Abgewiesen heißt bestanden.
+
+**Was gemessen wird:**
+
+- Stündlich: läuft der Dienst, Speicherbedarf, Größe der Datenordner, freier Platz, Zustand jedes Kontos, Zahl der Chats und der ungelesenen Chats je Netz.
+- Stündlich auch, ob das Abholen die Gelesen-Markierung unberührt lässt: Bei einigen ungelesenen Chats je Netz wird die Zahl der ungelesenen Nachrichten vor und nach dem Lesen verglichen.
+- Täglich: wie weit der Rückblick je Netz tatsächlich reicht (älteste auffindbare Nachricht, nur als Datum).
+- Ausgewertet wird nach sieben Tagen; das Ergebnis kommt in dieses Dokument und in das Issue.
+
+**Warnzeichen und Anhalten:** Ein Wächter sieht alle fünf Minuten nach. Er hält Beeper sofort an und meldet es, wenn ein Konto neu verbunden werden will, eine Handlung verlangt oder abgeschaltet ist; wenn ein Konto verschwindet; wenn in Zustandstexten oder Protokollen von Sperre oder einem nicht erlaubten Programm die Rede ist; oder wenn eine Verbindung mehrfach hintereinander abreißt. Nach einem Anhalten wird nie von selbst neu verbunden; das entscheidet der Betreiber.
+
+**Gut zu wissen:** Beeper Server legt in seinem Datenordner eine anonyme Kennung für die eigene Nutzungsstatistik an. Ob und was er damit sendet, wird in der Probe mit angesehen.
 
 ## iMessage
 
