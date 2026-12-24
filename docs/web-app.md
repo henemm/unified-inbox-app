@@ -96,7 +96,7 @@ Die Mitteilung selbst enthält **keinen Nachrichtentext**, nur den Anlass, weil 
 
 ## Stand der Technik nach Paket 4b
 
-Spec: `docs/specs/fast/web-app-grundgeruest.md` (#57). Gebaut sind Anmeldeseite, Rahmen und Navigation; Heute und die übrigen Seiten folgen; der Eingang steht seit Paket 4c, die Unterhaltung seit 4c-2, Personen und Person seit 4d, Einstellungen (Quellen und Gruppen) seit 4e-1 (siehe `docs/umsetzung.md`).
+Spec: `docs/specs/fast/web-app-grundgeruest.md` (#57). Gebaut sind Anmeldeseite, Rahmen und Navigation; Heute und die übrigen Seiten folgen; der Eingang steht seit Paket 4c, die Unterhaltung seit 4c-2, Personen und Person seit 4d, die Suche seit 4d-2, Einstellungen (Quellen und Gruppen) seit 4e-1 (siehe `docs/umsetzung.md`).
 
 - **Auslieferung:** `inbox/seiten.py` liefert `index.html`, `app.js` und `app.css` aus `inbox/oberflaeche/`. Diese Pfade sind ohne Anmeldung offen, die Daten-Schnittstelle bleibt hinter der Anmeldung.
 - **Inhaltsrichtlinie:** streng, nur eigene Quellen, kein Inline-Skript, kein nachgeladenes Fremdes.
