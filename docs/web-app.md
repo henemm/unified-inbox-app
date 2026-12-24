@@ -10,7 +10,7 @@ Die Web-App ist aus dem Internet erreichbar (Entscheidung vom 23.12.2026), ohne 
 
 Startseite.
 
-- Tagesüberblick (von Claude, sonst die Fassung aus festen Regeln)
+- Karte „Überblick von heute früh“ (Claudes Tagesüberblick, kurz; ohne ihn der Hinweis „Heute ohne Überblick von Claude“, der Rest bleibt)
 - „Wartet auf dich“
 - Termine heute und morgen, je mit einer Zeile Herkunft
 - Hinweis, falls eine Quelle gestört ist
@@ -100,7 +100,7 @@ Spec: `docs/specs/fast/web-app-grundgeruest.md` (#57). Gebaut sind Anmeldeseite,
 
 - **Auslieferung:** `inbox/seiten.py` liefert `index.html`, `app.js` und `app.css` aus `inbox/oberflaeche/`. Diese Pfade sind ohne Anmeldung offen, die Daten-Schnittstelle bleibt hinter der Anmeldung.
 - **Inhaltsrichtlinie:** streng, nur eigene Quellen, kein Inline-Skript, kein nachgeladenes Fremdes.
-- **Seiten und Hash-Adressen:** Die App wählt die Seite über den Teil hinter `#/`. Die Anmeldung liegt unter `#/anmelden`, das Einrichten des ersten Geräts unter `#/erstes-geraet`, im Rahmen folgen `#/eingang`, `#/termine`, `#/personen`, `#/suche`, `#/einstellungen`; zum Einrichten führt auch die Ausgabe von `python -m inbox code` (`Einrichten unter: {adresse}/#/erstes-geraet`).
+- **Seiten und Hash-Adressen:** Die App wählt die Seite über den Teil hinter `#/`. Die Anmeldung liegt unter `#/anmelden`, das Einrichten des ersten Geräts unter `#/erstes-geraet`, im Rahmen folgen `#/heute` (Startseite), `#/ueberblick`, `#/eingang`, `#/termine`, `#/personen`, `#/suche`, `#/einstellungen`; zum Einrichten führt auch die Ausgabe von `python -m inbox code` (`Einrichten unter: {adresse}/#/erstes-geraet`).
 - **Navigation:** Rahmen mit Navigation für angemeldete Geräte; unangemeldet zeigt die Adresse nur die Anmeldung.
 - **Texte:** alle sichtbaren Texte aus dem Katalog (`web.*`), deutsch und englisch.
 - **Tests:** `tests/test_oberflaeche.py` mit Playwright in Chromium, Firefox und WebKit, dazu Kontrast mit `axe-playwright-python`. Browser einmalig einrichten: `.venv/bin/python -m playwright install`.
