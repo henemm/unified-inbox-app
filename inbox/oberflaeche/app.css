@@ -145,3 +145,87 @@ nav a[aria-current="page"] { color: var(--ac); background: var(--tint); }
 
   .rahmen main { margin-left: var(--navbreite); padding: 32px; }
 }
+
+/* Eingang (Entwurf Variante A): Filter als Chips, Unterhaltungen als Karten in zeitlicher Folge */
+[hidden] { display: none !important; }
+
+.eingang-seite { max-width: 720px; }
+
+.filter { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; }
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  width: auto;
+  margin: 0;
+  min-height: 44px;
+  padding: 6px 14px;
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--ink);
+  background: var(--sf);
+  border: 1px solid var(--li);
+  border-radius: 99px;
+}
+
+button.chip[aria-pressed="true"] { color: var(--auf-ac); background: var(--ac); border-color: var(--ac); }
+select.chip {
+  appearance: none;
+  -webkit-appearance: none;
+  max-width: 100%;
+  height: 44px;
+  padding-right: 34px;
+  background-image: linear-gradient(45deg, transparent 50%, var(--mu) 50%), linear-gradient(135deg, var(--mu) 50%, transparent 50%);
+  background-position: calc(100% - 19px) 19px, calc(100% - 14px) 19px;
+  background-size: 5px 5px;
+  background-repeat: no-repeat;
+}
+
+ul.eingang { list-style: none; margin: 0; padding: 0; }
+
+ul.eingang > li {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  margin-top: 9px;
+  padding: 12px 14px;
+  background: var(--sf);
+  border: 1px solid var(--li);
+  border-radius: 16px;
+}
+
+ul.eingang .kanal {
+  flex: 0 0 28px;
+  height: 28px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--ac);
+  background: var(--tint);
+  border-radius: 8px;
+}
+
+ul.eingang .inhalt { flex: 1 1 auto; }
+ul.eingang p { margin: 0; }
+ul.eingang .anriss { font-size: 14px; color: var(--mu); }
+ul.eingang time { flex: 0 0 auto; font-size: 13px; color: var(--mu); white-space: nowrap; }
+
+ul.eingang .zeichen {
+  display: inline-block;
+  padding: 1px 9px;
+  font-size: 13px;
+  font-weight: 600;
+  color: #8A4B08;
+  background: #FBEFD9;
+  border-radius: 99px;
+}
+
+@media (prefers-color-scheme: dark) {
+  ul.eingang .zeichen { color: #F5C98A; background: #3A2C14; }
+}
+
+.leer { margin-top: 24px; color: var(--mu); }
+
+button.mehr { margin: 16px auto 0; width: auto; color: var(--ink); background: var(--sf); border-color: var(--li); }

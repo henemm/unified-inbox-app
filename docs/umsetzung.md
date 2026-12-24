@@ -14,7 +14,7 @@ Die Pakete sind auf dem Stand der Entscheidungen vom 23.12.2026 ([`adr/0002-zuga
 | 1 | Grundgerüst | #2 | Cloud: sofort | fertig (23.12.2026), siehe [Stand der Technik](#stand-der-technik-nach-paket-1-grundgerüst) |
 | 2 | E-Mail | #3 | Cloud: sofort | fertig (23.12.2026), siehe [Stand der Technik](#stand-der-technik-nach-paket-2-e-mail); echte Postfächer einrichten gehört zu Paket 9 |
 | 3 | Personen (Mini-CRM) | #4 | Cloud: sofort | fertig (23.12.2026), siehe [Stand der Technik](#stand-der-technik-nach-paket-3-personen) |
-| 4 | Web-App mit Passkey-Anmeldung | #5 | Cloud: nach Erkundung | in Arbeit, aufgeteilt in Teile; Teil (a) Anmeldung im Dienst (#56) gebaut, siehe [Stand der Technik](#stand-der-technik-nach-paket-4a-anmeldung-mit-passkey); Teil (b) Grundgerüst der Web-App (#57) gebaut, siehe [Stand der Technik](#stand-der-technik-nach-paket-4b-grundgerüst-der-web-app); die übrigen Seiten folgen in eigenen Teil-Issues |
+| 4 | Web-App mit Passkey-Anmeldung | #5 | Cloud: nach Erkundung | in Arbeit, aufgeteilt in Teile; Teil (a) Anmeldung im Dienst (#56) gebaut, siehe [Stand der Technik](#stand-der-technik-nach-paket-4a-anmeldung-mit-passkey); Teil (b) Grundgerüst der Web-App (#57) gebaut, siehe [Stand der Technik](#stand-der-technik-nach-paket-4b-grundgerüst-der-web-app); Teil (c) Eingang (#13) gebaut, siehe [Stand der Technik](#stand-der-technik-nach-paket-4c-eingang); die Unterhaltung folgt in #30, die übrigen Seiten in eigenen Teil-Issues |
 | 5 | Konnektor für Claude | #6 | Cloud: nach Erkundung | in Arbeit, aufgeteilt in Teile; Teil (a) Grundgerüst (#51) gebaut, siehe [Stand der Technik](#stand-der-technik-nach-paket-5a-konnektor-grundgerüst); Teil (b) übrige Lese-Werkzeuge (#52) gebaut, siehe [Stand der Technik](#stand-der-technik-nach-paket-5b-übrige-lese-werkzeuge); Einordnen mit Belegpflicht (#53) gebaut; Zusagen merken und erledigen (#71) gebaut; Teil (d) Anmeldung der Claude-App mit Passkey (OAuth, #54) gebaut, siehe [Stand der Technik](#stand-der-technik-nach-paket-5d-anmeldung-der-claude-app-oauth); Probe am Server mit der echten Claude-App (#55) folgt |
 | 6 | Kalender und Herkunft von Terminen | #7 | Cloud: nach Erkundung | in Arbeit: 6a bis 6c gebaut |
 | 6a | Kalendertermine aus iCal-Daten lesen | #75 (Vorhaben #7) | Server oder Cloud | gebaut, siehe [Stand der Technik](#stand-der-technik-nach-paket-6a-kalenderdaten-lesen) |
@@ -748,6 +748,15 @@ Spec mit Akzeptanzkriterien: `docs/specs/fast/web-app-grundgeruest.md` (#57, Tei
 - **Dateien:** `inbox/seiten.py` (liefert die Oberfläche aus), `inbox/oberflaeche/index.html`, `app.js`, `app.css`; Texte unter `web.*` in `inbox/texte_de.py` und `texte_en.py`.
 - **`python -m inbox code`** nennt jetzt zusätzlich `Einrichten unter: {adresse}/#/erstes-geraet`.
 - **Oberflächentests:** `tests/test_oberflaeche.py` mit Playwright in Chromium, Firefox und WebKit, dazu Kontrastprüfung mit `axe-playwright-python`. Beide Werkzeuge stehen in `requirements.in` und `requirements.txt`. **Die Browser einmalig einrichten:** `.venv/bin/python -m playwright install`.
+
+## Stand der Technik nach Paket 4c (Eingang)
+
+Spec: `docs/specs/fast/web-app-eingang.md` (#13). Die Seite „Eingang“ zeigt die Unterhaltungen aller Kanäle, neueste zuerst, nach dem freigegebenen Entwurf (Variante A).
+
+- **Schnittstelle:** `GET /api/eingang?vor&anzahl&kanal&art&wartet&tage` liefert `{unterhaltungen, weiter}`, je Unterhaltung wie `/api/unterhaltungen` plus `wartet_auf_dich`. Dahinter `Speicher.eingang`; die Regel für „wartet auf dich“ bleibt `regeln.offen`. Mit `wartet=1` blättert der Speicher selbst, bis der Abschnitt voll ist.
+- **Oberfläche:** `app.js` (`seiteEingang`), Filter „Persönlich“ (Vorgabe an), „Wartet auf dich“, Kanal, Zeitraum; „Mehr anzeigen“ hängt den nächsten Abschnitt (20) an. Die Zeilen führen noch nirgends hin; die Seite „Unterhaltung“ kommt mit #30.
+- **Texte:** `web.eingang.*`, `web.kanal.*`, `web.kanalzeichen.*`. Vom Tech Lead ergänzt (nicht im Entwurf, umkehrbar): „Letzte 7 Tage“, „Letzte 30 Tage“, „Mehr anzeigen“, „Nichts gefunden.“, „(ohne Betreff)“.
+- **Tests:** `tests/test_eingang.py`, `tests/test_oberflaeche_eingang.py` (Chromium, Firefox, WebKit, Kontrast hell und dunkel).
 
 ## Stand der Technik nach Paket 6a (Kalenderdaten lesen)
 
