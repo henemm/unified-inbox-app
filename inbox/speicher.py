@@ -762,7 +762,8 @@ class Speicher:
                 "zusammengefuehrt": [] if fuer_claude else [{"id": m["id"], "am": m["am"], "person": {"id": m["person_id"], "name": m["name"]}}
                                                             for m in aufgegangen],
                 "vorschlaege": len(self.vorschlaege(person=nummer, fuer_claude=fuer_claude)),
-                "linkedin": self._linkedin(z, fuer_claude), **self._nachgeschlagen(z, fuer_claude)}
+                "linkedin": self._linkedin(z, fuer_claude), **self._nachgeschlagen(z, fuer_claude),
+                **({} if fuer_claude else {"eintraege": self.eintraege(person=nummer)})}
 
     def personen(self, merkmal: str | None = None, fuer_claude: bool = False) -> list[dict]:
         """Alle Personen nach Namen; mit `merkmal` nur die, die es tragen."""
@@ -1269,6 +1270,18 @@ class Speicher:
         if len(offen) >= ZUSAGEN_HOECHSTENS:
             raise Fehler("zusagen_voll", anzahl=ZUSAGEN_HOECHSTENS)
 
+    def _verworfenes_pruefen(self, db, art: str, spalte: str, nummer: int, wert: str, text: str, belege: list[int]) -> None:
+        """Was der Betreiber verworfen hat, legt Claude aus derselben Nachricht nicht erneut an: gleiche Art und gleicher Bezug
+        (bei Einschätzung und Merkmal auch gleicher Wert, bei der Zusage gleiche Richtung und gleicher Text) und mindestens
+        ein gemeinsamer Beleg."""
+        for z in db.execute(f"SELECT id, wert, text FROM einordnungen WHERE art = ? AND {spalte}_id = ? AND wer = 'claude'"
+                            " AND stand = 'verworfen'", (art, nummer)).fetchall():
+            gleich = {"einschaetzung": z["wert"] == wert, "merkmal": z["wert"].casefold() == wert.casefold(),
+                      "zusage": z["wert"] == wert and z["text"].casefold() == text.casefold()}.get(art, True)
+            if gleich and db.execute("SELECT 1 FROM belege WHERE einordnung_id = ? AND nachricht_id IN (" + ",".join("?" * len(belege)) + ")",
+                                     (z["id"], *belege)).fetchone():
+                raise Fehler("verworfen_bekannt")
+
     def einordnung_setzen(self, art: str, bezug: dict, wert: str, text: str, belege, wer: str = "claude",
                           angaben: dict | None = None) -> dict:
         """Claude ordnet etwas ein: gilt sofort, nur mit Beleg (Nummern von Nachrichten, die Claude sehen darf) und nur
@@ -1287,6 +1300,7 @@ class Speicher:
         with self._schreiben() as db:
             nummer = (self._unterhaltung_zeile(ziel, True) if spalte == "unterhaltung" else self._person_zeile(ziel, True))["id"]
             self._belege_pruefen(db, belege)
+            self._verworfenes_pruefen(db, art, spalte, nummer, wert, text, belege)
             if art == "zusage":
                 self._zusage_pruefen(db, spalte, nummer, wert, text)
             # Merkmale gelten ohne Groß- und Kleinschreibung als gleich (wie bei den Merkmalen der Person).
@@ -1376,18 +1390,55 @@ class Speicher:
         return ergebnis
 
     def einordnung_verwerfen(self, einordnung_id: int, wer: str = "ich") -> dict:
-        """„Stimmt nicht“: Der Betreiber nimmt eine geltende Einschätzung oder Zusammenfassung von Claude zu einer Unterhaltung
-        zurück. Sie gilt dann nicht mehr (Stand `verworfen`), Claude liest sie nicht mehr, der Verlauf vermerkt es. Alles andere
-        (Zusagen, Einordnungen zu Personen, Verworfenes, Unbekanntes) gilt als unbekannt."""
+        """„Stimmt nicht“: Der Betreiber nimmt einen geltenden Eintrag von Claude zurück (Einschätzung, Zusammenfassung, Notiz,
+        Merkmal, Zusage; zu einer Unterhaltung oder Person). Er gilt dann nicht mehr (Stand `verworfen`), Claude liest ihn nicht
+        mehr und legt ihn aus denselben Nachrichten nicht erneut an, der Verlauf vermerkt es. Alles andere (Überblick,
+        Eigenes, Verworfenes, Unbekanntes) gilt als unbekannt."""
         self._nur_ich(wer)
         nummer = self._nummer(einordnung_id)
         with self._schreiben() as db:
             if not db.execute("SELECT 1 FROM einordnungen WHERE id = ? AND wer = 'claude' AND stand = 'gilt'"
-                              " AND art IN ('einschaetzung', 'zusammenfassung') AND unterhaltung_id IS NOT NULL", (nummer,)).fetchone():
+                              " AND art IN ('einschaetzung', 'zusammenfassung', 'notiz', 'merkmal', 'zusage')"
+                              " AND (unterhaltung_id IS NOT NULL OR person_id IS NOT NULL)", (nummer,)).fetchone():
                 raise Fehler("unbekannt")
             db.execute("UPDATE einordnungen SET stand = 'verworfen' WHERE id = ?", (nummer,))
             self._vermerken(wer, "einordnung", nummer, "verworfen")
         return {"id": nummer}
+
+    def zusage_abhaken(self, zusage: int, erledigt: bool, wer: str = "ich") -> dict:
+        """Der Betreiber hakt eine Zusage von Claude ab (Stand `erledigt`) oder öffnet sie wieder (`gilt`); auch wenn
+        Claude Bezug oder Belege nicht sehen darf. Verworfene und fremde Zusagen gelten als unbekannt."""
+        self._nur_ich(wer)
+        nummer, erledigt = self._nummer(zusage), bool(_wahr(erledigt))
+        with self._schreiben() as db:
+            z = db.execute("SELECT unterhaltung_id, person_id, stand FROM einordnungen WHERE id = ? AND art = 'zusage' AND wer = 'claude'"
+                           " AND stand IN ('gilt', 'erledigt')", (nummer,)).fetchone()
+            if not z:
+                raise Fehler("unbekannt")
+            if erledigt != (z["stand"] == "erledigt"):
+                spalte = "unterhaltung" if z["unterhaltung_id"] is not None else "person"
+                if not erledigt and db.execute(f"SELECT COUNT(*) FROM einordnungen WHERE art = 'zusage' AND {spalte}_id = ? AND wer = 'claude'"
+                                               " AND stand = 'gilt'", (z[spalte + "_id"],)).fetchone()[0] >= ZUSAGEN_HOECHSTENS:
+                    raise Fehler("zusagen_voll", anzahl=ZUSAGEN_HOECHSTENS)
+                db.execute("UPDATE einordnungen SET stand = ? WHERE id = ?", ("erledigt" if erledigt else "gilt", nummer))
+                self._vermerken(wer, "einordnung", nummer, "abgehakt", wert=erledigt)
+        return {"id": nummer, "erledigt": erledigt}
+
+    def eintraege(self, unterhaltung: int | None = None, person: int | None = None, fuer_claude: bool = False) -> list[dict]:
+        """Für den Betreiber: Zusagen (offene und abgehakte), Notizen und Merkmale, die Claude zu einer Unterhaltung oder
+        Person angelegt hat, älteste zuerst. Jeder trägt `herkunft` (immer `claude`; die eigene Notiz und die Merkmale des
+        Betreibers stehen an der Person) und die stützenden Nachrichten (Nummer und Zeit). Für Claude gibt es diese Sicht nicht
+        (leer): Claude liest seine Einträge über `einordnungen` und `zusagen`."""
+        if fuer_claude:
+            return []
+        spalte, ziel = ("unterhaltung_id", unterhaltung) if unterhaltung is not None else ("person_id", person)
+        zeilen = self.db.execute("SELECT * FROM einordnungen WHERE " + spalte + " = ? AND wer = 'claude' AND art IN ('zusage', 'notiz', 'merkmal')"
+                                 " AND stand IN ('gilt', 'erledigt') ORDER BY id", (ziel,)).fetchall()
+        return [{"id": z["id"], "art": z["art"], "herkunft": "claude", "wert": z["wert"], "text": z["text"], "am": z["am"],
+                 "erledigt": z["stand"] == "erledigt", "bis": json.loads(z["angaben"] or "{}").get("bis"),
+                 "belege": [{"id": b[0], "zeit": b[1]} for b in self.db.execute(
+                     "SELECT n.id, n.zeit FROM belege b JOIN nachrichten n ON n.id = b.nachricht_id WHERE b.einordnung_id = ? ORDER BY n.id", (z["id"],))]}
+                for z in zeilen]
 
     # ---- Überblick von Claude (je Tag, jede Aussage mit Beleg) -------------------------------------------------------
 

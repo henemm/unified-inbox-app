@@ -200,7 +200,9 @@ async def eingang(anfrage: web.Request) -> web.Response:
 
 async def unterhaltung(anfrage: web.Request) -> web.Response:
     _angaben(anfrage, set())
-    return _antwort({"unterhaltung": anfrage.app[SPEICHER].unterhaltung(_nummer(anfrage))})
+    speicher = anfrage.app[SPEICHER]
+    u = speicher.unterhaltung(_nummer(anfrage))
+    return _antwort({"unterhaltung": {**u, "eintraege": speicher.eintraege(unterhaltung=u["id"])}})
 
 
 async def nachrichten(anfrage: web.Request) -> web.Response:
@@ -345,6 +347,20 @@ async def person_aendern(anfrage: web.Request) -> web.Response:
     """Von der Seite aus nur der Schalter „Nicht für Claude“; Name, Notiz und Merkmale gibt die Seite nicht frei."""
     daten = await _koerper(anfrage, {"nicht_fuer_claude"})
     return _antwort({"person": anfrage.app[SPEICHER].person_aendern(_nummer(anfrage), daten)})
+
+
+async def person_notiz(anfrage: web.Request) -> web.Response:
+    """Die eigene Notiz zu einer Person schreiben oder ändern (leer löscht sie); sie gehört dem Betreiber, Claude ändert sie nie."""
+    daten = await _koerper(anfrage, {"notiz"})
+    if "notiz" not in daten:
+        raise Fehler("eingabe")
+    return _antwort({"person": anfrage.app[SPEICHER].person_aendern(_nummer(anfrage), {"notiz": daten["notiz"]})})
+
+
+async def zusage_abhaken(anfrage: web.Request) -> web.Response:
+    """Eine Zusage von Claude abhaken oder wieder öffnen."""
+    erledigt = await _schalter(anfrage, "erledigt")
+    return _antwort(anfrage.app[SPEICHER].zusage_abhaken(_nummer(anfrage), erledigt))
 
 
 async def _schalter(anfrage: web.Request, feld: str) -> bool:
@@ -684,7 +700,7 @@ def app_bauen(einstellungen: Einstellungen, speicher: Speicher | None = None, ve
     app.router.add_post("/api/herkunft/{id}/verwerfen", herkunft_verwerfen, expect_handler=_erwartung)
     app.router.add_post("/api/einordnungen/{id}/verwerfen", einordnung_verwerfen, expect_handler=_erwartung)
     for pfad, handler in (("/api/vorschlaege/{id}/annehmen", vorschlag_annehmen), ("/api/vorschlaege/{id}/verwerfen", vorschlag_verwerfen),
-                          ("/api/personen/{id}/aendern", person_aendern), ("/api/personen/{id}/trennen", person_trennen), ("/api/personen/{id}/vergessen", person_vergessen),
+                          ("/api/personen/{id}/aendern", person_aendern), ("/api/personen/{id}/notiz", person_notiz), ("/api/zusagen/{id}/erledigt", zusage_abhaken), ("/api/personen/{id}/trennen", person_trennen), ("/api/personen/{id}/vergessen", person_vergessen),
                           ("/api/personen/{id}/linkedin/passt", linkedin_passt), ("/api/personen/{id}/linkedin/falsch", linkedin_falsch),
                           ("/api/personen/{id}/nachschlagen", nachschlagen_anstossen), ("/api/personen/{id}/nachschlagen/passt", nachschlagen_passt),
                           ("/api/personen/{id}/nachschlagen/falsch", nachschlagen_falsch),

@@ -89,18 +89,13 @@ async def test_stimmt_nicht_nimmt_zurueck(dienst, faden):  # AC-2
     assert len((await lesen(dienst, f"/api/unterhaltungen/{u}/einordnungen"))["einordnungen"]) == 1
 
 
-def test_nur_einordnungen_von_claude_zur_unterhaltung_lassen_sich_verwerfen(faden):  # AC-3
+def test_nur_einordnungen_von_claude_lassen_sich_verwerfen(faden):  # AC-3
     speicher, u, n = faden
     zusage = speicher.einordnung_setzen("zusage", {"unterhaltung": u}, "von_mir", "Zeiten schicken", [n[0]["id"]])
+    speicher.einordnung_verwerfen(zusage["id"])  # seit #82 auch Zusagen, Notizen und Merkmale
     with pytest.raises(Fehler) as f:
-        speicher.einordnung_verwerfen(zusage["id"])
+        speicher.einordnung_verwerfen(zusage["id"])  # schon verworfen
     assert f.value.code == "unbekannt"
-    person = speicher.nachricht(n[0]["id"])["von"]["person"]
-    if person:
-        notiz = speicher.einordnung_setzen("zusammenfassung", {"person": person["id"]}, "", "Kennt sich aus.", [n[0]["id"]])
-        with pytest.raises(Fehler) as f:
-            speicher.einordnung_verwerfen(notiz["id"])
-        assert f.value.code == "unbekannt"
     for ungueltig in (0, -1, 10 ** 12, "1", None, True):
         with pytest.raises(Fehler) as f:
             speicher.einordnung_verwerfen(ungueltig)
