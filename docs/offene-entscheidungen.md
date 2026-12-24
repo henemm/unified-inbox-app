@@ -124,3 +124,10 @@ Diese Fragen entscheidet der Betreiber erst, wenn Messwerte vorliegen:
   - Letztes Gerät: „Das ist dein letztes Gerät. Füge zuerst ein weiteres Gerät hinzu, sonst kommst du nicht mehr hinein.“; Zugang ohne Zugriff: „Noch kein Zugriff“.
 - **Begründung:** Es kann mehrere Zugänge geben; die anderen lesen nach einem Widerruf weiter, deshalb „Dieser Zugang“. Das letzte Gerät lässt sich nicht entziehen, damit sich der Betreiber nicht aussperrt; ein entzogenes Gerät kommt nur mit einem neuen Code (und neuem Passkey) wieder hinein (Test).
 - **Umkehrbar:** Ja, es sind nur Texte und eine Sperre im Dienst.
+
+### Web-App: Löschregeln des Vorrats auf dem Gerät
+
+- **Entscheidung (24.12.2026):** (1) „Abmelden“ löscht den Vorrat dieses Geräts, mit Ansage vorher. (2) Ein Gerät löscht seinen Vorrat beim ersten Nein des Dienstes, aber nur bei dessen eigener 401-Antwort (JSON mit `fehler: anmeldung`); Netzfehler, 5xx, Umleitungen und fremde Anmeldeseiten (etwa Hotel-WLAN) löschen nie, mit Test. (3) Nach „Person vergessen“ gleicht das Gerät sofort ab; andere Geräte beim nächsten Start mit Netz. (4) Der Schalter „Mitteilungen“ kommt erst mit Web-Push (#26).
+- **Begründung:** Wer sich abmeldet oder dessen Zugang entzogen wurde, soll keine 30 Tage Nachrichten auf dem Gerät zurücklassen, soweit das Gerät es mitbekommt. Ein zu eifriges Löschen (bei Netzproblemen) kostet nur einen neuen Abgleich, ein zu spätes Löschen kostet Vertraulichkeit; deshalb löscht nur die eindeutige Antwort des eigenen Dienstes. Der Vorrat wird nie ohne diese Regeln ausgeliefert (Teil 4f-3).
+- **Grenze:** Ein Gerät, das nie wieder Netz hat, behält seinen Vorrat; geschützt nur durch die Gerätesperre (wie in `sicherheit.md`).
+- **Umkehrbar:** Ja.

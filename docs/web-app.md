@@ -81,6 +81,8 @@ Entscheidung: Die App hält **die letzten 30 Tage** bereit.
 - Nachrichten, Personen und Termine der letzten 30 Tage liegen in der Datenbank des Browsers (IndexedDB; hier ist die Menge der Grund) und werden bei jedem Start abgeglichen.
 - Ohne Netz: lesen und im Vorrat suchen. Ändern (bestätigen, einstufen) zunächst nur mit Netz.
 - Folge: Auf einem verlorenen Handy liegen 30 Tage Nachrichten, geschützt durch die Sperre des Geräts. Abmelden aus der Ferne stoppt den Nachschub, löscht aber nichts. „Vorrat löschen“ gibt es je Gerät.
+- **Löschregeln auf dem Gerät** (Entscheidung vom 24.12.2026, Spec `specs/feature/web-app-vorrat.md`): „Abmelden“ auf diesem Gerät löscht den Vorrat, mit Ansage. Antwortet der Dienst auf den Abgleich mit seiner eigenen 401 (JSON, `fehler: anmeldung`), also nach Entzug des Geräts oder Ablauf der Sitzung, löscht das Gerät den Vorrat; Netzfehler, 5xx, Umleitungen und fremde Seiten löschen nie. Nach „Person vergessen“ gleicht das Gerät sofort ab, andere beim nächsten Start. Der Abgleich ersetzt den Vorrat ganz (ganz oder gar nicht), so verschwinden auch geleerte Gruppen.
+- Der Schalter „Mitteilungen“ unter „Dieses Gerät“ kommt mit dem Web-Push (#26).
 - Was als „Nicht für Claude“ gilt, liegt trotzdem im Vorrat; die Ausnahme betrifft nur Claude.
 
 ## Mitteilungen

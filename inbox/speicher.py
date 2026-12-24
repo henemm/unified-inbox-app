@@ -2081,11 +2081,15 @@ class Speicher:
 
     def _herkunft(self, termin_id: int, fuer_claude: bool) -> list[dict]:
         """Die Herkunft eines Termins ohne Verworfenes, mit der Nachricht als Beleg; für Claude nur aus Unterhaltungen, die er sehen darf."""
-        sql = ("SELECT h.*, n.zeit, n.betreff, n.unterhaltung_id FROM herkunft h JOIN nachrichten n ON n.id = h.nachricht_id"
+        sql = ("SELECT h.*, n.zeit, n.betreff, n.unterhaltung_id, n.richtung, k.kanal AS kanal, kn.art AS von_art, kn.wert AS von_wert,"
+               " kn.name AS von_name, kn.eigen AS von_eigen, kn.stand AS von_stand, kn.person_id AS von_person_id, p.name AS von_person_name"
+               " FROM herkunft h JOIN nachrichten n ON n.id = h.nachricht_id"
                " JOIN unterhaltungen u ON u.id = n.unterhaltung_id JOIN konten k ON k.id = u.konto_id"
+               " LEFT JOIN kennungen kn ON kn.id = n.absender_id LEFT JOIN personen p ON p.id = kn.person_id"
                " WHERE h.termin_id = ? AND h.stufe != 'verworfen'" + (_FUER_CLAUDE if fuer_claude else "") + " ORDER BY n.zeit, h.id")
         return [{"id": z["id"], "stufe": z["stufe"], "grundlage": z["grundlage"], "wer": z["wer"], "am": z["am"],
-                 "nachricht": {"id": z["nachricht_id"], "zeit": z["zeit"], "betreff": z["betreff"], "unterhaltung": z["unterhaltung_id"]}}
+                 "nachricht": {"id": z["nachricht_id"], "zeit": z["zeit"], "betreff": z["betreff"], "unterhaltung": z["unterhaltung_id"],
+                               "kanal": z["kanal"], "richtung": z["richtung"], "von": self._kennung_aus(z, "von_")}}
                 for z in self.db.execute(sql, (termin_id,))]
 
     def termine_abgleichen(self, konto_id: int, behalten: set[tuple[str, str]], von: str, bis: str) -> int:
