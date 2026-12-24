@@ -105,6 +105,31 @@ async def test_schreibend_nur_mit_passender_herkunft(dienst):
     assert antwort.status == 400
 
 
+def _nachrichtenzahl(speicher) -> int:
+    return speicher.db.execute("SELECT COUNT(*) FROM nachrichten").fetchone()[0]
+
+
+async def test_vergessen_nur_von_der_eigenen_seite_und_nachrichten_bleiben(dienst):
+    client, speicher, nummern, app = dienst
+    anmeldung = app[ANMELDUNG]
+    aufgabe = anmeldung.aufgabe_anlegen(anmeldung.code_ausstellen()["code"], "Telefon Dachs")["aufgabe"]
+    sitzung = anmeldung.anlegen(Passkey().anlegen(aufgabe, herkunft=ADRESSE, rp_id=anmeldung.rp_id))
+    pid = nummern["personen"]["Ida Sommer"]
+    pfad = f"/api/personen/{pid}/vergessen"
+    vorher = _nachrichtenzahl(speicher)
+    for koepfe in ({}, {"Origin": "https://boese.example"}, {"Origin": "null"}):  # fremde Seiten ändern nichts
+        antwort = await client.post(pfad, json={}, headers=koepfe, cookies={"__Host-sitzung": sitzung})
+        assert antwort.status == 401
+    assert speicher.person(pid)["name"] == "Ida Sommer"
+    antwort = await client.post(pfad, json={"x": 1}, headers={"Origin": ADRESSE}, cookies={"__Host-sitzung": sitzung})
+    assert antwort.status == 400 and speicher.person(pid)
+    antwort = await client.post(pfad, json={}, headers={"Origin": ADRESSE}, cookies={"__Host-sitzung": sitzung})
+    assert antwort.status == 200 and (await antwort.json())["vergessen"] is True
+    assert pid not in {p["id"] for p in speicher.personen()}
+    assert _nachrichtenzahl(speicher) == vorher  # die Nachrichten bleiben
+    await lesen(client, f"/api/personen/{pid}", 404)
+
+
 def test_liste_fuer_claude_ohne_ausgenommene(monat):
     speicher, nummern = monat
     alle = {p["name"] for p in speicher.personen_liste()}

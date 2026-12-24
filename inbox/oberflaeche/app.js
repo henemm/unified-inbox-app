@@ -477,7 +477,7 @@ function seitePerson(id) {
       teile.push(el('h2', { text: t('web.person.kontakt') }), karte(
         ...(k.letzter ? [el('p', {}, el('b', { text: fmt(t('web.person.zuletzt'), { wann: wann(k.letzter), kanal: art ? t('web.kanal.' + art) : kanalNamen(k.kanaele) }) }))] : []),
         ...(k.erster ? [el('small', { text: fmt(t('web.person.erster'), { monat: new Date(k.erster).toLocaleDateString(document.documentElement.lang || undefined, { month: 'long', year: 'numeric' }), n: k.unterhaltungen }) })] : [])));
-      teile.push(schalter(p));
+      teile.push(schalter(p), vergessen(p));
       rest.replaceChildren(...teile);
     } catch {
       fehler.textContent = t('web.fehler');
@@ -497,6 +497,28 @@ function seitePerson(id) {
       }
     });
     return b;
+  }
+
+  function vergessen(p) {
+    const knopf = el('button', { type: 'button', class: 'knopf', text: t('web.person.vergessen') });
+    const frage = el('div', { class: 'karte', role: 'alertdialog', 'aria-labelledby': 'vergessen-frage', hidden: true });
+    const ja = el('button', { type: 'button', class: 'knopf', text: t('web.person.vergessen_ja') });
+    const nein = el('button', { type: 'button', class: 'knopf', text: t('web.person.vergessen_nein') });
+    frage.append(el('p', { id: 'vergessen-frage', text: fmt(t('web.person.vergessen_frage'), { name: p.name }) }), ja, nein);
+    knopf.addEventListener('click', () => { frage.hidden = false; knopf.hidden = true; nein.focus(); });
+    nein.addEventListener('click', () => { frage.hidden = true; knopf.hidden = false; knopf.focus(); });
+    ja.addEventListener('click', async () => {
+      ja.disabled = nein.disabled = true;
+      try {
+        await senden('/api/personen/' + id + '/vergessen', {});
+        history.pushState(null, '', '#/personen');
+        zeigen();
+      } catch {
+        fehler.textContent = t('web.fehler');
+        ja.disabled = nein.disabled = false;
+      }
+    });
+    return el('div', { class: 'vergessen' }, knopf, frage);
   }
 
   function schalter(p) {
