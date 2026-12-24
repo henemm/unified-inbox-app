@@ -131,6 +131,7 @@ Das größte Betriebsrisiko ist nicht der Absturz, sondern **stilles Fehlen**: E
   - Ausgang 0: läuft oder nichts zu tun. 1: nicht eingespielt, der alte Zustand gilt. 2: Auch der Rückweg ist gescheitert, von Hand nachsehen.
   - Aufgehoben werden die letzten fünf Sicherungen sowie die aktuelle und die vorige Umgebung. Die tägliche Sicherung ersetzt das nicht.
   - Änderungen an `betrieb/inbox.service` und den Vorlagen für nginx spielt das Skript nicht ein; das geschieht von Hand.
+  - **Hinweis bei geänderter Vorlage:** Nach jedem Einspielen vergleicht das Skript `inbox.service`, `nginx-inbox.conf` und `nginx-inbox-zone.conf` mit dem Stand, den zuletzt jemand durchgesehen hat (`<ORDNER>/vorlagen.pruefwert`; der erste Lauf merkt ihn sich nur). Weicht eine ab, steht deren Name in `<ORDNER>/vorlage-geaendert` (eine Zeile je Vorlage, für jeden lesbar) und die Ausgabe enthält die Zeile `VORLAGE GEÄNDERT: …`; der Ausgang bleibt 0, eingespielt wird nichts. Die Datei bleibt, bis die Vorlage durchgesehen und von Hand übernommen ist; dann `aktualisieren.sh --ordner <ORDNER> --vorlage-uebernommen` (hält nichts an, ändert nur die beiden Dateien). Die automatische Auslieferung wertet die Datei als Warnung aus (henemm-infra#887).
 - Die Web-App kündigt eine neue Version an und wartet auf den Tipp.
 - Beeper Server: Aktualisierungen zuerst beobachten, weil sich dessen Schnittstelle ändern kann; der Beeper-Abrufer hat dafür eigene Tests gegen aufgezeichnete, erfundene Antworten.
 

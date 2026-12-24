@@ -15,6 +15,12 @@
 #   daten/inbox.sqlite   gehört dem Benutzer des Dienstes
 #   sicherung/           Datenbank vor jeder Aktualisierung, die letzten 5, nur für root
 #
+# Die Vorlagen unter betrieb/ (inbox.service, nginx-inbox.conf, nginx-inbox-zone.conf) spielt das Skript nie ein: Instanzeigene
+# Werte stehen darin. Ändert sich eine, schreibt es nach dem Einspielen die Datei <ORDNER>/vorlage-geaendert (je Zeile ein
+# Name, für jeden lesbar, bleibt bis zur Übernahme) und gibt „VORLAGE GEÄNDERT: …“ aus; der Ausgang bleibt 0. Beim ersten
+# Lauf wird nur der Stand der Vorlagen gemerkt (<ORDNER>/vorlagen.pruefwert). Wer die Vorlage durchgesehen und von Hand
+# eingespielt hat, bestätigt mit `aktualisieren.sh --ordner <ORDNER> --vorlage-uebernommen`.
+#
 # Ausgang: 0 neuer Stand läuft oder nichts zu tun; 1 nicht eingespielt, der alte Zustand gilt; 2 auch der Rückweg ist
 # gescheitert, bitte von Hand nachsehen.
 set -euo pipefail
@@ -183,10 +189,41 @@ aufraeumen() {
     done
 }
 
+VORLAGEN=(inbox.service nginx-inbox.conf nginx-inbox-zone.conf)
+
+# „<Name> <Prüfwert>“ je Vorlage des laufenden Stands.
+vorlagen_werte() {
+    local name
+    for name in "${VORLAGEN[@]}"; do
+        [ -f "$SOFTWARE/betrieb/$name" ] || continue
+        printf '%s %s\n' "$name" "$(sha256sum < "$SOFTWARE/betrieb/$name" | cut -c1-16)"
+    done
+}
+
+# Vergleicht die Vorlagen mit dem Stand, den jemand zuletzt durchgesehen hat; ändert nichts an der Instanz außer den
+# beiden Dateien. Mit „uebernehmen“ gilt der jetzige Stand als durchgesehen.
+vorlagen_pruefen() {
+    local pruefwert="$ORDNER/vorlagen.pruefwert" marke="$ORDNER/vorlage-geaendert" jetzt geaendert
+    jetzt=$(vorlagen_werte)
+    if [ "${1:-}" = uebernehmen ] || [ ! -f "$pruefwert" ]; then
+        printf '%s\n' "$jetzt" > "$pruefwert.neu" && mv -f -- "$pruefwert.neu" "$pruefwert" && rm -f -- "$marke"
+        return
+    fi
+    geaendert=$(comm -13 <(sort "$pruefwert") <(printf '%s\n' "$jetzt" | sort) | cut -d' ' -f1)
+    if [ -z "$geaendert" ]; then
+        rm -f -- "$marke"
+        return
+    fi
+    printf '%s\n' "$geaendert" > "$marke.neu" && chmod 644 -- "$marke.neu" && mv -f -- "$marke.neu" "$marke"
+    meldung "VORLAGE GEÄNDERT: $(printf '%s' "$geaendert" | paste -sd, - | sed 's/,/, /g') – wird nicht eingespielt, bitte durchsehen und von Hand übernehmen (docs/betrieb.md)."
+}
+
 main() {
+    UEBERNEHMEN=nein
     ORDNER="${INBOX_ORDNER:-}" DIENST="${INBOX_DIENST:-inbox}" BENUTZER="${INBOX_BENUTZER:-inbox}"
     STAND="${INBOX_STAND:-origin/main}" GESUNDHEIT="${INBOX_GESUNDHEIT:-127.0.0.1:8747}" WARTEZEIT="${INBOX_WARTEZEIT:-30}"
     while [ $# -gt 0 ]; do
+        if [ "$1" = --vorlage-uebernommen ]; then UEBERNEHMEN=ja; shift; continue; fi
         [ $# -ge 2 ] || abbruch "Angabe ohne Wert: $1"
         case "$1" in
             --ordner) ORDNER="$2" ;;
@@ -212,6 +249,11 @@ main() {
 
     exec 9> "$ORDNER/.aktualisieren.lock"
     flock -n 9 || abbruch "Eine andere Aktualisierung läuft gerade."
+    if [ "$UEBERNEHMEN" = ja ]; then
+        vorlagen_pruefen uebernehmen || abbruch "Der Stand der Vorlagen ließ sich nicht festhalten."
+        meldung "Vorlagen als durchgesehen vermerkt."
+        return 0
+    fi
     trap ende EXIT
     trap 'exit 129' HUP
     trap 'exit 130' INT
@@ -259,6 +301,7 @@ main() {
     warten_bis_gesund || abbruch "Der neue Stand ist nach $WARTEZEIT Sekunden nicht gesund."
     ANGEHALTEN=nein
     meldung "Stand ${NEU:0:12} läuft."
+    vorlagen_pruefen || warnung "Der Vergleich der Vorlagen ist gescheitert; der neue Stand läuft."
     aufraeumen || warnung "Aufräumen alter Sicherungen oder Umgebungen ist gescheitert; der neue Stand läuft."
 }
 
