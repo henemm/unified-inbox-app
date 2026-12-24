@@ -84,6 +84,8 @@ class Server:
         (self.quelle / "betrieb").mkdir(parents=True)
         (self.quelle / "inbox").mkdir()
         shutil.copy(SKRIPT, self.quelle / "betrieb")
+        for name in VORLAGEN[:3]:
+            (self.quelle / "betrieb" / name).write_text(f"# {name}\n")
         (self.quelle / "inbox" / "__init__.py").write_text("")
         (self.quelle / ".gitignore").write_text("__pycache__/\n")
         self.git("init", "-q", "-b", "main")
@@ -352,6 +354,48 @@ def test_lokale_aenderung_bricht_vor_dem_anhalten_ab(eingerichtet):
     (s.software / "inbox" / "__init__.py").write_text("x = 1\n")
     r = s.lauf()
     assert r.returncode != 0 and "stop inbox" not in s.protokoll()
+
+
+def vorlage_aendern(s, nummer, text):
+    """Neuer Stand, in dem die nginx-Vorlage anders lautet."""
+    (s.quelle / "betrieb" / "nginx-inbox.conf").write_text(text)
+    return s.neuer_stand(nummer)
+
+
+def test_geaenderte_vorlage_wird_gemeldet_aber_nicht_eingespielt(eingerichtet):
+    s = eingerichtet
+    marke = s.ordner / "vorlage-geaendert"
+    assert not marke.exists() and (s.ordner / "vorlagen.pruefwert").exists(), "erster Lauf legt nur den Prüfwert an"
+    vorlage_aendern(s, 2, "location /neu { }\n")
+    r = s.lauf()
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert "VORLAGE GEÄNDERT: nginx-inbox.conf" in r.stdout
+    assert marke.read_text().splitlines() == ["nginx-inbox.conf"]
+    assert stat.S_IMODE(marke.stat().st_mode) == 0o644
+    r = s.lauf()  # nichts zu tun: die Meldung bleibt stehen, bis jemand die Vorlage durchgesehen hat
+    assert r.returncode == 0 and marke.exists()
+
+
+def test_vorlage_uebernommen_loescht_die_meldung(eingerichtet):
+    s = eingerichtet
+    vorlage_aendern(s, 2, "location /neu { }\n")
+    s.lauf()
+    r = s.lauf("--vorlage-uebernommen")
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert not (s.ordner / "vorlage-geaendert").exists()
+    s.neuer_stand(3)
+    r = s.lauf()
+    assert r.returncode == 0 and "VORLAGE" not in r.stdout and not (s.ordner / "vorlage-geaendert").exists()
+    vorlage_aendern(s, 4, "location /noch-neuer { }\n")
+    assert "VORLAGE GEÄNDERT" in s.lauf().stdout
+
+
+def test_ohne_aenderung_der_vorlage_keine_meldung(eingerichtet):
+    s = eingerichtet
+    s.neuer_stand(2)
+    r = s.lauf()
+    assert r.returncode == 0 and "VORLAGE" not in r.stdout + r.stderr
+    assert not (s.ordner / "vorlage-geaendert").exists()
 
 
 def test_alte_umgebungen_und_sicherungen_werden_aufgeraeumt(eingerichtet):
