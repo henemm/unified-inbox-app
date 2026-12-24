@@ -59,6 +59,7 @@ Etwa 40 Zeilen App-Code in 2 Code-Dateien plus Doku. Nicht dabei: Anzeige in Web
 ## Implementation Details
 
 - **Stufennummer:** Seit der Freigabe ist Stufe 16 durch das Ausgangs-Protokoll (#117) belegt. Die neue Spalte kommt darum in **Stufe 17**; „Stufe 16“ in Source und Festlegungen und „Stufe 15 → 16“ in AC-6 meinen die neue Stufe bzw. die bisher letzte Stufe davor. Inhaltlich ändert sich nichts.
+- **Veranstalter (Klarstellung aus dem Adversary-Dialog):** „Veranstalter bekommt keine Zusage“ meint das Feld `veranstalter`. Steht der Veranstalter zusätzlich als `ATTENDEE` im Kalendertext, trägt diese Teilnehmer-Zeile ihre Zusage wie jeder andere Teilnehmer.
 
 ## Definition of Done
 
