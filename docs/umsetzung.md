@@ -10,7 +10,7 @@ Die Pakete sind auf dem Stand der Entscheidungen vom 23.12.2026 ([`adr/0002-zuga
 |---|---|---|---|---|
 | – | Konzept | – | – | fertig (23.12.2026) |
 | – | Dokumente auf den Stand der Entscheidungen bringen | #14 | Cloud: sofort | fertig (23.12.2026) |
-| 0 | Erkundung | #1 | Server oder Gerät | in Arbeit: Zugang und Tagesüberblick geklärt, Beeper ohne Konto gemessen; offen sind Beeper mit Konto, echte Postfächer und Kalender, iMessage |
+| 0 | Erkundung | #1 | Server oder Gerät | in Arbeit: Zugang und Tagesüberblick geklärt, Beeper ohne Konto gemessen; offen ist die Probe mit echtem Konto (#5); iMessage am iMac (#137), Web-Push (#26) und Morgen-Sitzung (#24) laufen in eigenen Aufgaben |
 | 1 | Grundgerüst | #2 | Cloud: sofort | fertig (23.12.2026), siehe [Stand der Technik](#stand-der-technik-nach-paket-1-grundgerüst) |
 | 2 | E-Mail | #3 | Cloud: sofort | fertig (23.12.2026), siehe [Stand der Technik](#stand-der-technik-nach-paket-2-e-mail); echte Postfächer einrichten gehört zu Paket 9 |
 | 3 | Personen (Mini-CRM) | #4 | Cloud: sofort | fertig (23.12.2026), siehe [Stand der Technik](#stand-der-technik-nach-paket-3-personen) |
