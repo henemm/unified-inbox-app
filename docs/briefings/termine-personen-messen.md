@@ -1,9 +1,3 @@
----
-spec_file: docs/specs/fast/termine-personen-messen.md
-spec_sha256: 37961bde504336f42a0888fc94262ecf48935093277d787023a8a765bfe02e5d
-spec_frozen_sha256: 9760da7e18628e378547db64fd86015e71a6d1c9c8417471fbeca8296775fcb0
----
-
 # PO-Briefing: termine-personen-messen
 
 - **Spec:** docs/specs/fast/termine-personen-messen.md
@@ -24,9 +18,9 @@ Tests mit erfundenen Daten belegen jede Anforderung; sie sagen nichts über die 
 
 ## Kritische Anmerkungen
 
-- Die eigentliche Antwort („genug Inhalt für die Seiten?“) und die zwei Läufe vor und nach #106 folgen erst später.
-- Einwortige Namen im Titel zählen nicht in die Regeln, sondern stehen als eigene Zahl „nur Vorname im Titel“; der Betreiber entscheidet danach.
-- Zusätzlich eingebaut: Prozentanteile und Gesamtzahlen für Serien, ganztägige und abgesagte Termine; unkritisch.
+- Gegen den Issue-Text geprüft (Tech Lead, 24.12.2026): Umfang, Reihenfolge Regeln vor Claude und „nur Zahlen“ stimmen; der echte Lauf und die Folgerung bleiben ausdrücklich draußen.
+- Neu geklärt: Eine Einladung zählt nur über ihre Herkunft; verworfene Einladungen zählen nie. Bestätigt der Betreiber eine Vermutung zu früh, erscheint sie unter „durch Claude“.
+- Einwortige Namen im Titel stehen als eigene Zahl, nicht in den Regeln; der Betreiber entscheidet danach.
 
 ## Freigabe-Frage
 
