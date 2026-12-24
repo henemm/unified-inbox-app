@@ -1,0 +1,44 @@
+# Systemdienst der Unified Inbox (docs/betrieb.md, „Server einrichten“). Kopie nach /etc/systemd/system/inbox.service;
+# <BENUTZER> (Benutzer ohne Anmeldung, unter dem der Dienst läuft) und <ORDNER> (Ordner der Instanz) ersetzen.
+[Unit]
+Description=Unified Inbox
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=<BENUTZER>
+Group=<BENUTZER>
+WorkingDirectory=<ORDNER>/software
+ExecStart=<ORDNER>/python/bin/python -m inbox
+Restart=on-failure
+RestartSec=5
+MemoryMax=512M
+UMask=0077
+
+# Schreiben nur im Datenordner; der Dienst kann weder seinen Code noch fremde Verzeichnisse ändern.
+# Die Suche „Wer ist das?“ über Claude Code braucht ein Heimatverzeichnis und läuft mit dieser Abschottung nicht:
+# In den Einstellungen INBOX_CLAUDE_BEFEHL=aus setzen.
+ProtectSystem=strict
+ProtectHome=yes
+ReadWritePaths=<ORDNER>/daten
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectProc=invisible
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+NoNewPrivileges=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+
+[Install]
+WantedBy=multi-user.target

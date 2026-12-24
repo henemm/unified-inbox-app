@@ -1,9 +1,10 @@
-# Einstellungen einer Instanz der Unified Inbox. Kopie nach <ORDNER>/einstellungen.env, Rechte 600, nur für den
-# Benutzer des Dienstes lesbar. Form: je Zeile NAME=wert, ohne Leerzeichen um „=“ und ohne Anführungszeichen.
+# Einstellungen einer Instanz der Unified Inbox. Kopie nach <ORDNER>/einstellungen.env, Rechte 600, gehört root:
+# systemd liest sie beim Start und reicht sie dem Dienst weiter; der Dienst selbst braucht keinen Zugriff.
+# Form: je Zeile NAME=wert, ohne Leerzeichen um „=“ und ohne Anführungszeichen.
 # Hier stehen nur Platzhalter; die echten Werte gibt es nur in der Kopie auf dem Server, nie im Repo.
 
 # Datenbank (eine SQLite-Datei) und wo der Dienst lauscht; der Web-Server davor reicht von außen hierher durch.
-INBOX_DATEN=/srv/inbox/daten/inbox.sqlite
+INBOX_DATEN=<ORDNER>/daten/inbox.sqlite
 INBOX_HOST=127.0.0.1
 INBOX_PORT=8747
 
