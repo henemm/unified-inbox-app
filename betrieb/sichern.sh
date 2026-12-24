@@ -5,7 +5,7 @@
 #
 #   sichern.sh --ordner <ORDNER>
 #
-# Die Einstellungen kommen aus der Umgebung (systemd reicht sie aus der Einstellungsdatei der Instanz durch):
+# Die Einstellungen kommen aus der Umgebung (systemd reicht sie aus sicherung.env durch, Vorlage sicherung.beispiel):
 #   INBOX_SICHERUNG_EMPFAENGER     öffentlicher Schlüssel von age („age1…“); der private liegt nicht auf dem Server
 #   INBOX_SICHERUNG_KOPIE_BEFEHL   voller Pfad eines Programms, das die verschlüsselte Datei (erstes Argument) nach
 #                                  außerhalb des Servers bringt und nur dann mit 0 endet, wenn es die Kopie geprüft hat

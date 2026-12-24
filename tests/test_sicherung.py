@@ -194,13 +194,13 @@ def test_dienst_und_zeitgeber_der_sicherung():
     assert {"Type=oneshot", "NoNewPrivileges=yes", "ProtectSystem=strict", "UMask=0077",
             "ReadWritePaths=<ORDNER>/sicherung <ORDNER>/daten",
             "ExecStart=/bin/bash <ORDNER>/software/betrieb/sichern.sh --ordner <ORDNER>"} <= zeilen
-    assert any(z.startswith("EnvironmentFile=<ORDNER>/") for z in zeilen)
+    assert "EnvironmentFile=<ORDNER>/sicherung.env" in zeilen
     assert re.search(r"^OnCalendar=\*-\*-\* \d\d:\d\d:00$", zeit, re.M) and "Persistent=true" in zeit
     assert "WantedBy=timers.target" in zeit
 
 
 def test_vorlagen_der_sicherung_nennen_keine_echte_instanz():
-    for name in ("sichern.sh", "wiederherstellen.sh", "inbox-sicherung.service", "inbox-sicherung.timer", "kopie.beispiel"):
+    for name in ("sichern.sh", "sicherung.beispiel", "wiederherstellen.sh", "inbox-sicherung.service", "inbox-sicherung.timer", "kopie.beispiel"):
         text = (BETRIEB / name).read_text(encoding="utf-8")
         assert not re.findall(r"\b\d{1,3}(?:\.\d{1,3}){3}\b", text)
         domains = set(re.findall(r"\b(?:[a-z0-9-]+\.)+(?:com|de|net|org|eu|io|dev)\b", text, re.I))

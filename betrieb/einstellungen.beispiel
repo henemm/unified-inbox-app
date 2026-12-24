@@ -92,14 +92,3 @@ INBOX_KALENDER=
 INBOX_KALENDER_RUECKBLICK=24
 INBOX_KALENDER_VORSCHAU=12
 INBOX_KALENDER_TAKT=900
-
-# Tägliche Sicherung (betrieb/sichern.sh, Zeitgeber inbox-sicherung.timer). Verschlüsselt wird mit einem öffentlichen
-# Schlüssel von age (`age-keygen` auf dem eigenen Rechner, nie auf dem Server); der private Schlüssel bleibt dort.
-INBOX_SICHERUNG_EMPFAENGER=
-# Voller Pfad eines Programms, das die verschlüsselte Datei (erstes Argument) außerhalb des Servers ablegt und nur dann
-# mit 0 endet, wenn die Kopie geprüft ist; Vorlage: kopie.beispiel.
-INBOX_SICHERUNG_KOPIE_BEFEHL=
-# Überwachungs-Adresse (https), die erst nach geprüfter Sicherung und geprüfter Kopie aufgerufen wird.
-INBOX_SICHERUNG_MELDUNG=
-# Wie viele Stände auf dem Server bleiben.
-INBOX_SICHERUNG_BEHALTEN=14
