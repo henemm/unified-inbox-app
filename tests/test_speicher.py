@@ -663,6 +663,22 @@ def test_jede_lesende_methode_kennt_die_ausnahmen_fuer_claude():
         assert "fuer_claude" in parameter and parameter["fuer_claude"].default is False, name
 
 
+def test_personen_in_laesst_ausgenommene_fuer_claude_weg(speicher):
+    s = speicher
+    offen = s.konto_anlegen({"kanal": "signal", "kurzname": "signal", "bezeichnung": "Signal"})["id"]
+    geheim = s.konto_anlegen({"kanal": "whatsapp", "kurzname": "whatsapp", "bezeichnung": "WhatsApp", "nicht_fuer_claude": True})["id"]
+    for konto, kennung, nummer in ((offen, "u1", "0176 11111111"), (offen, "u2", "0176 22222222"), (geheim, "u3", "0176 33333333")):
+        s.rohnachricht_aufnehmen(konto, {"kennung": "n" + kennung, "unterhaltung": {"kennung": kennung, "art": "direkt"}, "zeit": "2026-11-05T08:00:00Z",
+                                         "von": {"art": "telefon", "wert": nummer}, "text": "Hallo"})
+    anna = s.person_anlegen({"name": "Anna Beispiel", "kennungen": [{"art": "telefon", "wert": "0176 11111111"}]})["id"]
+    bert = s.person_anlegen({"name": "Bert Beispiel", "nicht_fuer_claude": True, "kennungen": [{"art": "telefon", "wert": "0176 22222222"}]})["id"]
+    cora = s.person_anlegen({"name": "Cora Beispiel", "kennungen": [{"art": "telefon", "wert": "0176 33333333"}]})["id"]
+    alle = [u["id"] for u in s.unterhaltungen()["unterhaltungen"]]
+    assert s.personen_in(alle) == sorted([anna, bert, cora])
+    # Bert ist ausgenommen, Cora schreibt nur über ein ausgenommenes Konto: beide fehlen für Claude.
+    assert s.personen_in(alle, fuer_claude=True) == [anna]
+
+
 def test_gruppen_und_konto_fuer_claude(speicher):
     s = speicher
     offen = s.konto_anlegen({"kanal": "whatsapp", "kurzname": "whatsapp", "bezeichnung": "WhatsApp"})["id"]

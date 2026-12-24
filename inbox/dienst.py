@@ -16,7 +16,7 @@ import secrets
 
 from aiohttp import web
 
-from . import abruf_kalender, abruf_linkedin, abruf_mail, annahme_imessage, konnektor, oauth, seiten, texte
+from . import abruf_kalender, abruf_linkedin, abruf_mail, annahme_imessage, konnektor, oauth, seiten, texte, vorrat
 from .anmeldung import Anmeldung
 from .einstellungen import Einstellungen
 from .regeln import Fehler
@@ -293,6 +293,15 @@ async def ueberblick(anfrage: web.Request) -> web.Response:
     return _antwort({"ueberblick": speicher.ueberblick(angaben.get("tag"), ausfuehrlich=True), "ausnahmen": speicher.ausnahmen()})
 
 
+async def vorrat_abrufen(anfrage: web.Request) -> web.Response:
+    """Vorrat der letzten 30 Tage: bei gleichem Stand nur die Kurzantwort, sonst der ganze Schnappschuss (nur lesend)."""
+    angaben = _angaben(anfrage, {"stand"})
+    speicher = anfrage.app[SPEICHER]
+    if "stand" in angaben and _zahl(angaben["stand"]) == speicher.stand():
+        return _antwort({"stand": speicher.stand(), "unveraendert": True})
+    return _antwort(vorrat.schnappschuss(speicher))
+
+
 async def termine(anfrage: web.Request) -> web.Response:
     angaben = _angaben(anfrage, {"von", "bis"})
     return _antwort({"termine": anfrage.app[SPEICHER].termine(**angaben)})
@@ -566,7 +575,7 @@ def app_bauen(einstellungen: Einstellungen, speicher: Speicher | None = None, ve
                           ("/api/unterhaltungen/{id}/einordnungen", unterhaltung_einordnungen),
                           ("/api/personen", personen), ("/api/personenliste", personenliste), ("/api/gruppen", gruppen), ("/api/termine", termine), ("/api/termine/{id}", termin),
                           ("/api/personen/{id}", person), ("/api/personen/{id}/verlauf", person_verlauf), ("/api/merkmale", merkmale),
-                          ("/api/vorschlaege", vorschlaege), ("/api/offen/wartet-auf-mich", wartet_auf_mich), ("/api/heute", heute), ("/api/ueberblick", ueberblick),
+                          ("/api/vorschlaege", vorschlaege), ("/api/offen/wartet-auf-mich", wartet_auf_mich), ("/api/heute", heute), ("/api/ueberblick", ueberblick), ("/api/vorrat", vorrat_abrufen),
                           ("/api/offen/ich-warte", ich_warte)):
         app.router.add_get(pfad, handler, expect_handler=_erwartung)
     app.router.add_post("/api/suche", suche_web, expect_handler=_erwartung)

@@ -226,6 +226,7 @@ Protokoll: Der Dienst schreibt kein Zugriffslog (Adressen enthalten Suchwörter)
 | `GET /api/suche?q=&vor=&anzahl=` | Volltextsuche (Konnektor, Skripte) |
 | `POST /api/suche` `{q, vor, anzahl}` | dieselbe Suche für die Web-App: das Suchwort steht im Inhalt, nie in der Adresse; die Fundstelle im Auszug steht zwischen U+0002 und U+0003 (Zeichen gleicher Art aus dem Nachrichtentext sind entfernt) |
 | `GET /api/termine?von=&bis=` | Termine |
+| `GET /api/vorrat?stand=<n>` | Vorrat der letzten 30 Tage: bei gleichem Stand `{stand, unveraendert: true}`, sonst der ganze Schnappschuss (Unterhaltungen mit Nachrichten und Einordnungen, Personen mit Verlauf, Termine, Heute, Überblick); nur lesend, nur mit Sitzung |
 
 Fehler: `{"fehler": code, "meldung": Text}` in der Sprache der Anfrage; `unbekannt` ist 404, `anmeldung` 401, `intern` 500, alles andere 400. Unbekannte Angaben in der Adresse werden abgelehnt.
 

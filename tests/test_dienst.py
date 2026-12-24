@@ -25,7 +25,7 @@ MIT = {"Authorization": "Bearer " + SCHLUESSEL}
 WURZEL = Path(__file__).resolve().parent.parent
 PFADE = ("/api/stand", "/api/konten", "/api/unterhaltungen", "/api/unterhaltungen/1", "/api/unterhaltungen/1/nachrichten",
          "/api/suche?q=lindenhof", "/api/personen", "/api/gruppen", "/api/termine", "/api/personen/1", "/api/personen/1/verlauf",
-         "/api/merkmale", "/api/vorschlaege", "/api/offen/wartet-auf-mich", "/api/offen/ich-warte", "/api/unterhaltungen?person=1", "/api/heute")
+         "/api/merkmale", "/api/vorschlaege", "/api/offen/wartet-auf-mich", "/api/offen/ich-warte", "/api/unterhaltungen?person=1", "/api/heute", "/api/vorrat?stand=1")
 
 
 @pytest.fixture
