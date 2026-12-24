@@ -647,7 +647,7 @@ def test_jede_lesende_methode_kennt_die_ausnahmen_fuer_claude():
                   "rohnachricht_aufnehmen", "abschnitt_aufnehmen", "konto_zustand_setzen", "termin_aufnehmen", "termine_abgleichen", "herkunft_entscheiden", "herkunft_vorschlagen", "schliessen", "person_aendern", "personen_abgleichen",
                   "zusammenfuehren_vorschlagen", "vorschlag_entscheiden", "personen_zusammenfuehren", "zusammenfuehrung_zuruecknehmen",
                   "kennung_zuordnen", "kennung_loesen", "person_vergessen", "unterhaltung_wartend", "linkedin_kontakte_aufnehmen",
-                  "linkedin_entscheiden", "nachschlagen", "nachschlagen_entscheiden", "einordnung_setzen", "zusage_erledigen", "ueberblick_setzen",
+                  "linkedin_entscheiden", "nachschlagen", "nachschlagen_entscheiden", "einordnung_setzen", "einordnung_verwerfen", "zusage_erledigen", "ueberblick_setzen",
                   "zugang_anlegen", "zugang_pruefen", "zugang_widerrufen", "lesen_protokollieren",
                   "code_anlegen", "code_einloesen", "codes_verwerfen", "aufgabe_anlegen",
                   "aufgabe_verbrauchen", "passkey_anlegen", "passkey_benutzt", "passkey_entziehen", "sitzung_anlegen",
