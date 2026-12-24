@@ -1,0 +1,478 @@
+<!doctype html>
+<html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Unified Inbox · Ablauf durch die ganze App (Entwurf)</title>
+<style>
+:root{color-scheme:light;--bg:#F2F4F0;--sf:#FFFFFF;--ink:#1A2521;--mu:#4C5752;--li:#D3D9D0;--ac:#1F6F5B;--tint:#E3EFEA;--fehler:#A1260F;
+--arb:#7A5200;--arb-bg:#F6EBD2;--gep:#4C5752;--gep-bg:#E6E9E4;--vor:#5B3F8C;--vor-bg:#EEE8F6;--feh-bg:#F7E4DF}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-text-size-adjust:100%}
+h1{font-size:30px;line-height:1.15;margin:0 0 6px}
+h2{font-size:24px;line-height:1.2;margin:0 0 6px}
+h3{font-size:18px;margin:0 0 6px}
+p{margin:0 0 8px}
+a{color:var(--ac)}
+.kopf{padding:28px 20px 10px;max-width:1180px;margin:0 auto}
+.kopf .leise{color:var(--mu)}
+.reiter{position:sticky;top:0;z-index:5;background:rgba(242,244,240,.96);border-bottom:1px solid var(--li)}
+.reiter div{max-width:1180px;margin:0 auto;padding:8px 14px;display:flex;gap:6px;overflow-x:auto}
+.reiter a{white-space:nowrap;text-decoration:none;color:var(--ink);padding:8px 12px;border-radius:999px;font-size:15px}
+.reiter a.an{background:var(--ac);color:#fff}
+section{max-width:1180px;margin:0 auto;padding:26px 20px 34px}
+section>.leise,.leise{color:var(--mu)}
+.legende{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
+.pill{display:inline-block;font-size:12.5px;font-weight:600;padding:2px 9px;border-radius:999px;white-space:nowrap;vertical-align:middle}
+.st-gebaut{background:var(--tint);color:var(--ac)}
+.st-arbeit{background:var(--arb-bg);color:var(--arb)}
+.st-geplant{background:var(--gep-bg);color:var(--gep)}
+.st-dienst{background:var(--feh-bg);color:var(--fehler)}
+.st-vorschlag{background:var(--vor-bg);color:var(--vor)}
+.wer{font-size:12px;font-weight:600;padding:1px 7px;border-radius:6px;border:1px solid var(--li);color:var(--mu);white-space:nowrap}
+.wer.du{border-color:var(--ac);color:var(--ac)}
+.wer.claude{border-color:var(--vor);color:var(--vor)}
+.karte{background:var(--sf);border:1px solid var(--li);border-radius:14px;padding:16px}
+.raster{display:grid;gap:14px;grid-template-columns:repeat(auto-fill,minmax(270px,1fr))}
+.gruppe{margin:20px 0 6px;font-size:13px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--mu)}
+.seite{cursor:pointer;transition:border-color .15s}
+.seite:hover{border-color:var(--ac)}
+.seite h3{display:flex;justify-content:space-between;gap:8px;align-items:center}
+.ziele{list-style:none;padding:0;margin:8px 0 0;font-size:14.5px}
+.ziele li{padding:3px 0 3px 22px;position:relative}
+.ziele li::before{position:absolute;left:0;top:3px;font-weight:700}
+.ziele li.ok::before{content:"→";color:var(--ac)}
+.ziele li.bruch::before{content:"↯";color:var(--arb)}
+.ziele li.fehlt::before{content:"+";color:var(--vor)}
+.ziele li.bruch{color:var(--arb)}
+.ziele li.fehlt{color:var(--vor)}
+.zeichen{display:flex;flex-wrap:wrap;gap:14px;font-size:14px;color:var(--mu);margin-top:6px}
+.zeichen b{font-size:16px}
+/* Durchgang */
+.durch{display:grid;grid-template-columns:400px 1fr;gap:26px;align-items:start}
+.wahl{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:10px 0 14px}
+select{font:inherit;padding:8px 10px;border-radius:10px;border:1px solid var(--li);background:var(--sf);color:var(--ink);min-height:44px}
+.schalter{display:flex;gap:8px;align-items:center;font-size:15px}
+.geraet{width:390px;max-width:100%;height:800px;border:10px solid #1A2521;border-radius:44px;background:var(--bg);overflow:hidden;display:flex;flex-direction:column;position:relative}
+.g-oben{padding:14px 18px 8px;min-height:52px;display:flex;align-items:center;gap:10px;border-bottom:1px solid var(--li);background:var(--bg)}
+.g-zurueck{color:var(--ac);text-decoration:none;font-weight:600;cursor:pointer;white-space:nowrap}
+.g-inhalt{flex:1;overflow-y:auto;padding:14px 16px 20px}
+.g-leiste{display:flex;border-top:1px solid var(--li);background:var(--sf);height:62px}
+.g-leiste a{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:11px;color:var(--mu);text-decoration:none;cursor:pointer}
+.g-leiste a span{font-size:18px;line-height:1.1}
+.g-leiste a{white-space:nowrap;letter-spacing:-.2px}
+@media (max-width:430px){.g-leiste a{font-size:10px}}
+.g-leiste a.an{color:var(--ac);font-weight:700}
+.g-inhalt h1{font-size:26px}
+.g-inhalt h2{font-size:17px;margin:16px 0 6px}
+.k{background:var(--sf);border:1px solid var(--li);border-radius:12px;padding:12px 13px;margin:0 0 10px;position:relative}
+.k.link,[data-go]{cursor:pointer}
+.k.link:hover{border-color:var(--ac)}
+.zeile{display:flex;gap:10px;align-items:flex-start}
+.zeile .rest{flex:1}
+.kz{width:30px;height:30px;border-radius:50%;background:var(--tint);color:var(--ac);display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:700;flex:none}
+.klein{font-size:13.5px;color:var(--mu)}
+.marke{display:inline-block;font-size:12px;font-weight:600;padding:1px 8px;border-radius:999px;background:var(--tint);color:var(--ac)}
+.marke.leer{background:var(--gep-bg);color:var(--gep)}
+.knopf{display:inline-block;font:inherit;font-size:15px;font-weight:600;min-height:44px;padding:10px 16px;border-radius:12px;border:none;background:var(--ac);color:#fff;cursor:pointer;margin:4px 6px 4px 0}
+.knopf.zwei{background:var(--sf);color:var(--ac);border:1px solid var(--ac)}
+.knopf.rot{background:var(--sf);color:var(--fehler);border:1px solid var(--fehler)}
+.knapp{font:inherit;font-size:13.5px;background:none;border:1px solid var(--li);border-radius:8px;padding:4px 9px;color:var(--mu);cursor:pointer;margin-right:6px}
+.feld{border:1px solid var(--li);border-radius:12px;background:var(--sf);padding:11px 12px;color:var(--mu);margin:6px 0 12px}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 12px}
+.chip{font-size:13.5px;padding:5px 11px;border-radius:999px;border:1px solid var(--li);background:var(--sf)}
+.chip.an{background:var(--ac);color:#fff;border-color:var(--ac)}
+.nachricht{background:var(--sf);border:1px solid var(--li);border-radius:12px;padding:10px 12px;margin:8px 0;font-size:15px}
+.nachricht.ich{background:var(--tint);margin-left:30px}
+.beleg{font-size:12.5px;font-weight:700;color:var(--ac);border:1px solid var(--ac);border-radius:6px;padding:0 5px;cursor:pointer;margin-left:2px}
+.hinweis-g{background:var(--feh-bg);border-color:#E7C3BA}
+.tag{font-size:13px;font-weight:700;color:var(--mu);margin:14px 0 6px;text-transform:uppercase;letter-spacing:.04em}
+[data-st]{outline-offset:2px}
+[data-st]::after{content:attr(data-label);position:absolute;top:-9px;right:8px;font-size:11px;font-weight:700;padding:1px 7px;border-radius:999px}
+[data-st]{position:relative}
+[data-st="arbeit"]{outline:2px solid #E0C17A;border-radius:12px}
+[data-st="arbeit"]::after{background:var(--arb-bg);color:var(--arb)}
+[data-st="geplant"]{outline:2px dashed #AEB6AF;border-radius:12px}
+[data-st="geplant"]::after{background:var(--gep-bg);color:var(--gep)}
+[data-st="dienst"]{outline:2px dashed #E1A79A;border-radius:12px}
+[data-st="dienst"]::after{background:var(--feh-bg);color:var(--fehler)}
+[data-st="vorschlag"]{outline:2px dashed #A994CC;border-radius:12px;background:#FBF9FE}
+[data-st="vorschlag"]::after{background:var(--vor-bg);color:var(--vor)}
+.bruch-z{outline:2px solid #E0C17A;border-radius:8px}
+body.ohne-vorschlag [data-st="vorschlag"],body.ohne-vorschlag [data-st="geplant"],body.ohne-vorschlag [data-st="dienst"]{display:none}
+.notiz h2{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.notiz ul{padding-left:20px;margin:6px 0 12px}
+.notiz li{margin:3px 0}
+.notiz .ziele li{margin:0}
+.weg{display:inline-block;margin:2px 4px 2px 0;font-size:14px;padding:3px 10px;border-radius:999px;border:1px solid var(--li);background:var(--sf);cursor:pointer;color:var(--ac)}
+/* Abläufe */
+.ablauf{margin:0 0 16px}
+.ablauf h3{font-size:19px}
+.ablauf .drei{display:grid;grid-template-columns:1fr 2.2fr 1fr;gap:16px;margin-top:8px}
+.ablauf ol{margin:0;padding-left:22px}
+.ablauf ol li{margin:0 0 7px}
+.lbl{font-size:12.5px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:var(--mu);margin-bottom:4px}
+.brueche{margin-top:10px;padding:10px 12px;border-radius:10px;background:var(--arb-bg);color:#4A3500;font-size:14.5px}
+.brueche ul{margin:4px 0 0;padding-left:20px}
+/* Tabellen */
+.tab{width:100%;border-collapse:collapse;background:var(--sf);border:1px solid var(--li);border-radius:12px;overflow:hidden;font-size:14.5px}
+.tab th,.tab td{text-align:left;vertical-align:top;padding:9px 11px;border-bottom:1px solid var(--li)}
+.tab th{background:#E9EDE7;font-size:13px}
+.tab tr:last-child td{border-bottom:none}
+.fluss{display:grid;grid-template-columns:1fr 40px 1.2fr 40px 1.3fr;align-items:stretch;gap:0;margin:14px 0 18px}
+.fluss .pfeil{display:flex;align-items:center;justify-content:center;font-size:24px;color:var(--mu)}
+.fluss .karte{padding:12px 14px}
+.fluss ul{margin:4px 0 0;padding-left:18px;font-size:14.5px}
+.luecke{display:grid;grid-template-columns:1fr auto;gap:6px 14px;padding:12px 14px;border-bottom:1px solid var(--li)}
+.luecke:last-child{border-bottom:none}
+.luecke .aufwand{font-size:13px;font-weight:700;color:var(--mu);white-space:nowrap}
+.luecke p{margin:2px 0 0;font-size:14.5px}
+.luecke .vor{color:var(--vor)}
+.zwei-sp{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+.frage{margin:0 0 14px}
+.frage ol{margin:6px 0;padding-left:22px}
+.frage .emp{background:var(--tint);border-radius:10px;padding:8px 12px;margin-top:8px;font-size:15px}
+@media (max-width:900px){
+ .durch{grid-template-columns:1fr}
+ .geraet{margin:0 auto;height:740px;border-width:8px;border-radius:36px}
+ .ablauf .drei,.zwei-sp{grid-template-columns:1fr}
+ .fluss{grid-template-columns:1fr}
+ .fluss .pfeil{transform:rotate(90deg);height:34px}
+ .tab{display:block;overflow-x:auto}
+ h1{font-size:26px}
+}
+@media (max-width:430px){
+ section{padding:20px 14px 28px}
+ .kopf{padding:22px 14px 8px}
+ .geraet{border:none;border-radius:0;height:auto;min-height:640px;border-top:1px solid var(--li);border-bottom:1px solid var(--li);margin:0 -14px;width:calc(100% + 28px);max-width:none}
+ .g-inhalt{overflow:visible}
+}
+</style></head>
+<body>
+<header class="kopf"><h1>Ablauf durch die ganze App</h1>
+<p class="leise">Entwurf zum Durchklicken, nur erfundene Daten, Stand 24.12.2026. Alle Seiten, wie sie verbunden sind, wie Eingang und Personen zusammenspielen und wo es hakt. Aussehen schlicht wie heute; die Gestaltung klärt eine eigene Aufgabe.</p>
+<div class="legende"><span class="pill st-gebaut">gebaut</span><span class="pill st-arbeit">in Arbeit</span><span class="pill st-geplant">geplant</span><span class="pill st-dienst">Dienst fertig, Seite fehlt</span><span class="pill st-vorschlag">Vorschlag</span></div>
+<div class="zeichen"><span><b style="color:var(--ac)">→</b> führt dorthin</span><span><b style="color:var(--arb)">↯</b> führt woandershin als erwartet</span><span><b style="color:var(--vor)">+</b> fehlt, Vorschlag</span></div>
+</header>
+<nav class="reiter"><div id="reiter"></div></nav>
+<section id="landkarte"><h2>Landkarte</h2><p class="leise">Jede Seite mit ihren Wegen. Antippen öffnet sie im Durchgang.</p><div id="karte"></div></section>
+<section id="durchgang"><h2>Durchgang</h2><p class="leise">Die App wie auf dem Handy. Alles Antippbare führt dorthin, wohin es heute führt. Gestrichelte Rahmen sind geplant oder vorgeschlagen.</p>
+<div class="wahl"><select id="wahl" aria-label="Seite wählen"></select><label class="schalter"><input type="checkbox" id="vorsch" checked> Vorschläge und Geplantes zeigen</label></div>
+<div class="durch"><div class="geraet"><div class="g-oben" id="g-oben"></div><div class="g-inhalt" id="g-inhalt"></div><nav class="g-leiste" id="g-leiste"></nav></div><div class="notiz karte" id="notiz"></div></div></section>
+<section id="ablaeufe"><h2>Abläufe von Anfang bis Ende</h2><p class="leise">Wer etwas tut: <span class="wer du">Du</span> <span class="wer claude">Claude</span> <span class="wer">Dienst</span>. Schritte mit Link öffnen die Seite im Durchgang.</p><div id="abl"></div></section>
+
+<section id="crm"><h2>Inbox und CRM</h2><p class="leise">Was von der Nachricht zur Person fließt und zurück, und wer es schreibt. „Dienst“ heißt: geschieht von selbst nach Regeln. „Claude“ heißt: über den Konnektor, immer mit Beleg. „Du“ heißt: nur mit deinem Tippen.</p>
+<div class="fluss">
+<div class="karte"><h3>Nachrichten</h3><ul><li>Mail, WhatsApp, LinkedIn, Kalender</li><li>Abruf liest nur, verändert an der Quelle nichts</li><li>Gruppen nur, wenn eingeschaltet</li></ul></div>
+<div class="pfeil">→</div>
+<div class="karte"><h3>Unterhaltung</h3><ul><li>Beteiligte (Kennungen)</li><li>„wartet auf dich“ / „du wartest“</li><li>Einschätzung, Zusammenfassung <span class="wer claude">Claude</span></li><li>Zusagen <span class="wer claude">Claude</span> <span class="pill st-dienst">unsichtbar</span></li><li>Herkunft von Terminen</li></ul></div>
+<div class="pfeil">⇄</div>
+<div class="karte"><h3>Person</h3><ul><li>Kennungen, erster und letzter Kontakt <span class="wer">Dienst</span></li><li>Offen (wartet, du wartest) <span class="wer">Dienst</span></li><li>Notiz <span class="wer claude">Claude</span></li><li>Merkmale, Zusammenfassung <span class="wer claude">Claude</span> <span class="pill st-dienst">unsichtbar</span></li><li>Nachgeschlagenes und LinkedIn <span class="wer">Dienst</span> <span class="pill st-dienst">ohne Seite</span></li><li>Nicht für Claude, Zusammenführen, Trennen, Vergessen <span class="wer du">Du</span></li></ul></div>
+</div>
+<table class="tab"><thead><tr><th>Angabe</th><th>Wer schreibt</th><th>Wo sichtbar</th><th>Bei Trennen</th><th>Bei Vergessen</th></tr></thead><tbody>
+<tr><td>Kennungen (Mail, Nummer, Profil)</td><td><span class="wer">Dienst</span> aus Nachrichten; <span class="wer du">Du</span> per Zusammenführen</td><td>Person</td><td>Die Kennung wird wieder eine eigene Person, mit ihren Unterhaltungen; „dieselbe Person“ gilt als verworfen</td><td>Bleibt mit Vermerk „vergessen“, damit keine neue Person entsteht</td></tr>
+<tr><td>Erster und letzter Kontakt, Zahl der Unterhaltungen</td><td><span class="wer">Dienst</span> errechnet</td><td>Personen, Person, Termin</td><td>neu errechnet</td><td>entfällt</td></tr>
+<tr><td>Offen: wartet auf dich, du wartest</td><td><span class="wer">Dienst</span> aus der letzten Nachricht</td><td>Heute, Eingang, Person, Termin</td><td>geht mit der Kennung</td><td>entfällt an der Person, bleibt an der Unterhaltung</td></tr>
+<tr><td>Einschätzung, Zusammenfassung der Unterhaltung</td><td><span class="wer claude">Claude</span>; <span class="wer du">Du</span> „Stimmt nicht“</td><td>Unterhaltung</td><td>bleibt</td><td>Einschätzungen zur Person werden gelöscht</td></tr>
+<tr><td>Notiz</td><td><span class="wer claude">Claude</span> (du kannst sie nicht ändern)</td><td>Person</td><td>bleibt bei der Person</td><td>gelöscht</td></tr>
+<tr><td>Merkmale</td><td><span class="wer claude">Claude</span></td><td><span class="pill st-dienst">nirgends</span></td><td>bleibt</td><td>gelöscht</td></tr>
+<tr><td>Zusagen</td><td><span class="wer claude">Claude</span> merkt und hakt ab</td><td><span class="pill st-dienst">nirgends</span> (nur über Claude)</td><td>bleibt</td><td>mit Bezug zur Person gelöscht, an der Unterhaltung bleibt sie</td></tr>
+<tr><td>Zusammenführ-Vorschläge</td><td><span class="wer">Dienst</span> (Regeln, LinkedIn-Name), <span class="wer claude">Claude</span>; entscheiden <span class="wer du">Du</span></td><td>Personen</td><td>getrenntes Paar wird nicht erneut vorgeschlagen</td><td>gelöscht</td></tr>
+<tr><td>LinkedIn-Zuordnung</td><td><span class="wer">Dienst</span> vermutet, <span class="wer du">Du</span> bestätigst</td><td><span class="pill st-dienst">ohne Seite</span></td><td>danach wieder „vermutet“</td><td>gelöscht</td></tr>
+<tr><td>Nachgeschlagenes („Wer ist das?“)</td><td><span class="wer">Dienst</span> sucht, <span class="wer du">Du</span> bestätigst</td><td><span class="pill st-dienst">ohne Seite</span></td><td>bleibt</td><td>gelöscht (Verlauf)</td></tr>
+<tr><td>Herkunft eines Termins</td><td><span class="wer">Dienst</span> sicher, <span class="wer claude">Claude</span> vermutet, <span class="wer du">Du</span> bestätigst</td><td>Heute, Termine, Termin</td><td>bleibt</td><td>bleibt</td></tr>
+<tr><td>Überblick</td><td><span class="wer claude">Claude</span> am Morgen</td><td>Heute, Überblick</td><td>bleibt</td><td>bleibt (Person ist danach unbekannt)</td></tr>
+<tr><td>Nicht für Claude</td><td><span class="wer du">Du</span>, je Person oder Konto</td><td>Person, Einstellungen</td><td>geht mit auf die neue Person</td><td>entfällt</td></tr>
+</tbody></table>
+<p class="leise" style="margin-top:10px">Zurück in Eingang, Heute und Termin fließt heute nur: „wartet“, letzter Kontakt und die Teilnehmerkarten am Termin. Notiz, Merkmale, Zusagen und LinkedIn fließen nicht zurück.</p>
+</section>
+<section id="luecken"><h2>Lücken</h2><p class="leise">Sackgassen, fehlende Rückwege und Verknüpfungen, Unsichtbares. Aufwand grob: klein (ein Tag), mittel (einige Tage), groß (eine Woche oder mehr). Aus den Lücken werden erst nach deiner Durchsicht Aufgaben.</p>
+<div class="zwei-sp"><div><h3>Klärt Claude selbst</h3><div class="karte" style="padding:0" id="l-claude"></div></div><div><h3>Entscheidest du</h3><div class="karte" style="padding:0" id="l-du"></div></div></div></section>
+<section id="fragen"><h2>Fragen an dich</h2><p class="leise">Je Frage die Möglichkeiten, was sie bedeuten, und meine Empfehlung.</p><div id="fr"></div></section>
+<script>
+
+const L={arbeit:'in Arbeit',geplant:'geplant',dienst:'Dienst fertig, Seite fehlt',vorschlag:'Vorschlag'};
+const B=(st,inner,cls='k')=>'<div class="'+cls+'" data-st="'+st+'" data-label="'+L[st]+'">'+inner+'</div>';
+const G=(id,inner,cls='k link')=>'<div class="'+cls+'" data-go="'+id+'">'+inner+'</div>';
+const A=(id,txt,cls='')=>'<a data-go="'+id+'" class="'+cls+'">'+txt+'</a>';
+const Z=(kz,titel,unter,rechts='')=>'<div class="zeile"><div class="kz">'+kz+'</div><div class="rest"><b>'+titel+'</b><div class="klein">'+unter+'</div></div>'+rechts+'</div>';
+const W='<span class="marke">wartet auf dich</span>';
+
+const P={
+anmelden:{t:'Anmelden',grp:'Zugang',st:'gebaut',offen:1,
+ html:'<div style="padding-top:12vh"><h1>Anmelden</h1><p class="leise">Mit dem Passkey dieses Geräts.</p>'+A('heute','<span class="knopf">Mit Passkey anmelden</span>')+'<p class="leise" style="margin-top:34px;font-size:15px">Neues Gerät? Melde dich auf einem Gerät an, das schon angemeldet ist, und wähle dort „Gerät hinzufügen“.</p>'
+ +B('vorschlag',A('erstes','Ich habe einen Code')+'<div class="klein">führt zur Seite „Erstes Gerät einrichten“, wo der Code eingegeben wird</div>')+'</div>',
+ was:'Einstieg auf jedem Gerät. Ohne Anmeldung ist nur diese Seite und „Erstes Gerät“ erreichbar.',
+ wege:[['ok','Mit Passkey anmelden → Heute','heute'],['fehlt','Ich habe einen Code → Erstes Gerät (fehlt heute)','erstes'],['bruch','Ohne Netz: zeigt heute nur diese Seite mit Fehlertext','ohnenetz']],
+ luecken:['Der Hinweis schickt ein neues Gerät zu „Gerät hinzufügen“. Den Code gibt man aber auf „Erstes Gerät einrichten“ ein, und dorthin führt kein Weg: Man müsste die Adresse kennen.']},
+erstes:{t:'Erstes Gerät einrichten',grp:'Zugang',st:'gebaut',offen:1,
+ html:'<div style="padding-top:8vh"><h1>Erstes Gerät einrichten</h1><p class="leise">Gib den Code ein, den der Server ausgegeben hat.</p><b>Code</b><div class="feld">4821 7730</div><b>Name dieses Geräts, z. B. „iPhone“</b><div class="feld">iPad Küche</div>'+A('heute','<span class="knopf">Passkey anlegen</span>')+'</div>',
+ was:'Legt den Passkey an. Der Code kommt beim allerersten Gerät vom Server, später von „Gerät hinzufügen“ auf einem angemeldeten Gerät.',
+ wege:[['ok','Passkey anlegen → Heute','heute'],['bruch','Hierher kommt man nur über die Adresse, nicht über einen Link','anmelden']],
+ luecken:['Der Satz nennt nur den Code „vom Server“. Für ein zweites Gerät kommt der Code aus „Gerät hinzufügen“; der Satz passt dann nicht.']},
+heute:{t:'Heute',grp:'Tagesablauf',st:'gebaut',tab:'heute',
+ html:'<h1>Heute</h1><p class="klein">Donnerstag, 10. Dezember</p>'
+ +G('ueberblick','<b>Überblick von heute früh</b><p style="margin:6px 0">Jonas wartet auf deine Freigabe des Angebots für den Lindenhof. Helene braucht die Steuerbelege vor morgen 10 Uhr.</p><div class="klein">von Claude zusammengefasst · 3 Belege · 1 Konto ausgenommen</div>')
+ +'<div class="k hinweis-g"><b>Eine Quelle ist gestört</b><div class="klein">WhatsApp: seit 07:10 kein Abruf. Neues davon fehlt hier.</div></div>'
+ +B('vorschlag',A('einstellungen','Zu den Quellen')+'<div class="klein">Link von der Störung zu Einstellungen</div>')
+ +'<h2>Wartet auf dich · 3</h2>'
+ +G('u_jonas',Z('@','Jonas Albrecht','Angebot Lindenhof · 08:12'))
+ +G('u_helene',Z('W','Dr. Helene Voss','Steuerbelege · 07:48'))
+ +G('u_svenja',Z('in','Svenja Thal','Messe Hannover · gestern'))
+ +'<p>'+A('eingang','Mehr anzeigen','bruch-z')+'</p>'
+ +B('vorschlag','„Du hast zugesagt · 1“<div class="klein">Pläne an Mehmet bis Freitag. Heute nirgends sichtbar.</div>')
+ +'<h2>Termine heute und morgen</h2>'
+ +G('t_bau',Z('14:00','Baubesprechung Lindenhof','Heute · <span class="marke">sicher</span>'))
+ +G('t_steuer',Z('10:00','Besprechung Steuererklärung','morgen · <span class="marke leer">vermutet</span>')),
+ was:'Startseite. Zeigt den Überblick von Claude, Störungen, was auf dich wartet, und Termine bis morgen. Ohne Überblick erscheint „Heute ohne Überblick von Claude“ und die Seite zeigt, was der Dienst selbst weiß.',
+ wege:[['ok','Überblick-Karte → Überblick','ueberblick'],['ok','Zeile unter „Wartet auf dich“ → Unterhaltung','u_jonas'],['bruch','„Mehr anzeigen“ → Eingang, aber mit Filter „Persönlich“ statt „Wartet auf dich“','eingang'],['ok','Termin → Termin','t_bau'],['fehlt','Störung → Einstellungen, Quellen','einstellungen'],['fehlt','offene Zusagen (nicht sichtbar)','u_mehmet']],
+ luecken:['„Mehr anzeigen“ verliert den Zusammenhang: Man sieht danach alle persönlichen Unterhaltungen, nicht mehr nur die wartenden.','Die Störung sagt, dass etwas fehlt, aber nicht, was man tun kann, und führt nirgends hin.']},
+ueberblick:{t:'Überblick',grp:'Tagesablauf',st:'gebaut',tab:'heute',zurueck:['heute','Heute'],
+ html:'<h1>Überblick</h1><p class="klein">10.12. · 06:30 · von Claude</p><div class="k"><p>Jonas Albrecht wartet auf deine Freigabe des Angebots für den Lindenhof '+A('u_jonas','1','beleg')+'. Mehmet fragt nach der Leitungsführung; du hattest Pläne bis Freitag zugesagt '+A('u_mehmet','2','beleg')+'.</p><p>Dr. Helene Voss braucht die Steuerbelege vor dem Termin morgen um 10 Uhr '+A('u_helene','3','beleg')+'.</p></div><div class="k hinweis-g"><b>WhatsApp gestört</b><div class="klein">Seit 07:10 kein Abruf.</div></div><p class="klein">Nicht berücksichtigt wegen Ausnahmen: 2 Unterhaltungen.</p>'
+ +B('vorschlag','Belege springen direkt zur genannten Nachricht, nicht nur an den Anfang der Unterhaltung'),
+ was:'Der ganze Text, den Claude am Morgen über den Konnektor abgelegt hat. Jede Aussage trägt Belege.',
+ wege:[['ok','Beleg [1] [2] [3] → Unterhaltung','u_jonas'],['ok','Zurück → Heute','heute'],['fehlt','Beleg → genau die Nachricht in der Unterhaltung','u_jonas']],
+ luecken:['Ein Beleg öffnet die Unterhaltung, markiert aber nicht die belegte Nachricht. In der Unterhaltung selbst können Belege das schon.']},
+eingang:{t:'Eingang',grp:'Tagesablauf',st:'gebaut',tab:'eingang',
+ html:'<h1>Eingang</h1><div class="chips"><span class="chip an">Persönlich</span><span class="chip">Wartet auf dich</span><span class="chip">Alle Kanäle ▾</span><span class="chip">Zeitraum ▾</span></div>'
+ +G('u_jonas',Z('@','Jonas Albrecht','Angebot Lindenhof · 08:12',W))
+ +G('u_helene',Z('W','Dr. Helene Voss','Steuerbelege · 07:48',W))
+ +G('u_svenja',Z('in','Svenja Thal','Messe Hannover · gestern',W))
+ +G('u_mehmet',Z('@','Mehmet Yilmaz','Leitungsführung Lindenhof · Di'))
+ +G('u_familie',Z('W','Familie Sommer','Gruppe · Wer kommt am Sonntag zum Essen? · Mo'))
+ +'<p><span class="knapp">Mehr anzeigen</span></p>',
+ was:'Alle Unterhaltungen über alle Kanäle, neueste zuerst. Filter: Persönlich (Vorgabe), Wartet auf dich, Kanal, Zeitraum. Rundschreiben und Automatisches stehen nur ohne den Filter „Persönlich“. Breit: Liste links, Unterhaltung rechts.',
+ wege:[['ok','Zeile → Unterhaltung','u_jonas'],['fehlt','Name in der Zeile → Person','p_jonas']],
+ luecken:['Kein Weg vom Eingang zur Person.']},
+u_jonas:{t:'Unterhaltung',grp:'Tagesablauf',st:'gebaut',tab:'eingang',zurueck:['eingang','Eingang'],
+ html:'<h1 style="font-size:22px">Angebot Lindenhof</h1><p class="klein">E-Mail · persönlich · Jonas Albrecht, du</p>'
+ +B('vorschlag','Namen im Kopf als Link: '+A('p_jonas','Jonas Albrecht'))
+ +'<div class="k"><b>Einschätzung von Claude</b> <span class="marke">wichtig</span><p style="margin:6px 0">Jonas wartet auf die Freigabe bis Freitag. <span class="beleg">Beleg</span></p><button class="knapp">Stimmt nicht</button></div>'
+ +'<div class="k"><b>Zusammenfassung von Claude</b><p style="margin:6px 0">Angebot für den Dachstuhl, 3 Positionen, Beginn im Januar möglich. <span class="beleg">Beleg</span></p><button class="knapp">Stimmt nicht</button></div>'
+ +B('vorschlag','Zugehöriger Termin: '+A('t_bau','Baubesprechung Lindenhof, heute 14:00'))
+ +'<div class="nachricht"><b>Jonas Albrecht</b> · 08:12<br>Hallo Robin, anbei das Angebot für den Lindenhof. Kannst du bis Freitag freigeben? Dann bestelle ich das Holz.<div class="klein">Anhang: Angebot-Lindenhof.pdf (wird nicht geöffnet)</div></div>'
+ +'<p><span class="knapp">In der Mail-App öffnen</span></p>'
+ +B('vorschlag','<span class="knapp">Erledigt, keine Antwort nötig</span><div class="klein">heute kann nur Claude die Einschätzung auf „erledigt“ setzen</div>'),
+ was:'Alle Nachrichten einer Unterhaltung, darüber die Einordnung von Claude mit Belegen und „Stimmt nicht“. Antworten geschieht in der Original-App.',
+ wege:[['bruch','Zurück → immer Eingang, auch wenn man von Heute, Überblick, Termin oder Suche kam','eingang'],['ok','In der Mail-App öffnen (nach außen)',''],['fehlt','Name → Person','p_jonas'],['fehlt','Termin, der zu dieser Unterhaltung gehört','t_bau'],['fehlt','Zusagen aus dieser Unterhaltung','']],
+ luecken:['Der Rückweg führt immer in den Eingang. Wer von „Heute“ oder einem Termin kam, verliert seinen Platz.','Die Namen im Kopf sind nur Text, obwohl es die Seite der Person gibt. Die Doku sagt „bis die Personen-Seite fertig ist“; sie ist fertig.','Zusagen, die Claude hier erkennt, erscheinen nirgends.']},
+u_helene:{t:'Unterhaltung (WhatsApp)',grp:'Tagesablauf',st:'gebaut',tab:'eingang',zurueck:['eingang','Eingang'],
+ html:'<h1 style="font-size:22px">Dr. Helene Voss</h1><p class="klein">WhatsApp · persönlich</p><div class="k"><b>Einschätzung von Claude</b> <span class="marke">wichtig</span><p style="margin:6px 0">Belege vor morgen 10 Uhr. <span class="beleg">Beleg</span></p><button class="knapp">Stimmt nicht</button></div>'
+ +'<div class="nachricht"><b>Dr. Helene Voss</b> · 07:48<br>Guten Morgen! Können Sie mir die Belege bis morgen schicken? Dann gehen wir um 10 alles durch.</div>'
+ +B('geplant','<span class="knapp">In der Original-App öffnen</span><div class="klein">erscheint erst, wenn der Abruf eine Adresse je Nachricht liefert (WhatsApp und Signal kommen mit Paket 7)</div>')
+ +B('vorschlag','Vermuteter Termin: '+A('t_steuer','Besprechung Steuererklärung, morgen 10:00')),
+ was:'Dieselbe Seite für jeden Kanal. Hier: die Nachricht, aus der Claude einen Termin vermutet.',
+ wege:[['bruch','Zurück → Eingang','eingang'],['fehlt','Vermuteter Termin → Termin','t_steuer']],
+ luecken:['Vom Termin kommt man zur Unterhaltung, aber nicht zurück.']},
+u_svenja:{t:'Unterhaltung (LinkedIn)',grp:'Tagesablauf',st:'gebaut',tab:'eingang',zurueck:['eingang','Eingang'],
+ html:'<h1 style="font-size:22px">Svenja Thal</h1><p class="klein">LinkedIn · persönlich</p><div class="nachricht"><b>Svenja Thal</b> · gestern 16:40<br>Hallo Robin, wir hatten uns auf der Messe in Hannover kurz gesprochen. Hätten Sie im Januar Zeit für einen Anruf?</div>'
+ +B('geplant','<span class="knapp">In der Original-App öffnen</span><div class="klein">heute füllt der LinkedIn-Abruf keine Adresse</div>')
+ +B('vorschlag','Wer ist das? '+A('p_svenja','Zur Person: LinkedIn-Abgleich und Nachschlagen')),
+ was:'LinkedIn-Nachrichten sehen aus wie jeder Kanal: Text, Zeit, Richtung.',
+ wege:[['bruch','Zurück → Eingang','eingang'],['fehlt','Name → Person mit LinkedIn-Abgleich und „Wer ist das?“','p_svenja']],
+ luecken:['Gerade bei LinkedIn will man wissen, wer schreibt. Es gibt von hier keinen Weg dahin.']},
+u_mehmet:{t:'Unterhaltung',grp:'Tagesablauf',st:'gebaut',tab:'eingang',zurueck:['eingang','Eingang'],
+ html:'<h1 style="font-size:22px">Leitungsführung Lindenhof</h1><p class="klein">E-Mail · persönlich · Mehmet Yilmaz, du</p><div class="nachricht"><b>Mehmet Yilmaz</b> · Di 15:02<br>Wie laufen die Leitungen im Dachgeschoss? Ich brauche die Pläne vor dem Termin.</div><div class="nachricht ich"><b>du</b> · Di 17:20<br>Schicke ich dir bis Freitag.</div>'
+ +B('dienst','<b>Zusage</b> · von dir an Mehmet: Pläne schicken, bis Fr 11.12. <span class="beleg">Beleg</span><div class="klein">Claude merkt sich das über den Konnektor; die Web-App zeigt es nicht</div>'),
+ was:'Eine Unterhaltung, in der du etwas zugesagt hast. Claude kann die Zusage merken und abhaken; sehen kannst du sie nur, wenn du Claude fragst.',
+ wege:[['bruch','Zurück → Eingang','eingang'],['fehlt','Zusage sichtbar hier, an der Person und auf Heute','']],
+ luecken:['Zusagen sind gespeichert, aber auf keiner Seite sichtbar.']},
+u_familie:{t:'Unterhaltung (Gruppe)',grp:'Tagesablauf',st:'gebaut',tab:'eingang',zurueck:['eingang','Eingang'],
+ html:'<h1 style="font-size:22px">Familie Sommer</h1><p class="klein">WhatsApp · Gruppe</p><div class="nachricht"><b>Wolfgang Sommer</b> · Mo 19:00<br>Wer kommt am Sonntag zum Essen?</div><div class="nachricht"><b>Ida Sommer</b> · Mo 19:06<br>Wir, mit den Kindern.</div><div class="nachricht"><b>Renate Sommer</b> · Mo 19:21<br>Schön! Dann gibt es Rouladen.</div>',
+ was:'Gruppen werden nur gelesen, wenn du sie in den Einstellungen eingeschaltet hast.',
+ wege:[['bruch','Zurück → Eingang','eingang'],['fehlt','Gruppe → Einstellungen, Gruppen (falls man sie abwählen will)','einstellungen']],luecken:[]},
+personen:{t:'Personen',grp:'Personen (CRM)',st:'gebaut',tab:'personen',
+ html:'<h1>Personen</h1><div class="feld">Person suchen</div><h2>Dieselbe Person? · 2</h2>'
+ +'<div class="k"><div class="zeile"><div class="rest"><b>Jonas Albrecht</b><div class="klein">E-Mail, Telefon, LinkedIn</div></div><div class="rest"><b>Jonas A.</b><div class="klein">WhatsApp, neue Nummer</div></div></div>'
+ +'<div data-st="vorschlag" data-label="Vorschlag" class="klein" style="padding:6px 8px;margin:8px 0">Warum: Claude meint, beide unterschreiben mit „Albrecht Holzbau“</div>'
+ +A('p_jonas','<span class="knopf">Ja, dieselbe Person</span>')+'<span class="knopf zwei">Nein</span></div>'
+ +'<div class="k"><div class="zeile"><div class="rest"><b>Svenja Thal</b><div class="klein">E-Mail</div></div><div class="rest"><b>Svenja Thal</b><div class="klein">LinkedIn</div></div></div>'
+ +'<div data-st="vorschlag" data-label="Vorschlag" class="klein" style="padding:6px 8px;margin:8px 0">Warum: der Name passt zu einem LinkedIn-Kontakt</div>'
+ +A('p_svenja','<span class="knopf">Ja, dieselbe Person</span>')+'<span class="knopf zwei">Nein</span></div>'
+ +'<h2>Alle</h2>'
+ +G('p_jonas',Z('JA','Jonas Albrecht','zuletzt heute · E-Mail, WhatsApp'))
+ +G('p_helene',Z('HV','Dr. Helene Voss','zuletzt heute · WhatsApp'))
+ +G('p_karin',Z('KO','Karin Oswald','zuletzt vor 3 Wochen · E-Mail'))
+ +G('p_mehmet',Z('MY','Mehmet Yilmaz','zuletzt Di · E-Mail'))
+ +G('p_svenja',Z('ST','Svenja Thal','zuletzt gestern · LinkedIn')),
+ was:'Alle Personen, oben die Vorschläge „Dieselbe Person?“. Ja führt zwei Personen zusammen, Nein verwirft den Vorschlag dauerhaft. Vorschläge kommen vom Dienst (Regeln, auch LinkedIn-Namen) oder von Claude.',
+ wege:[['ok','Person → Person','p_jonas'],['ok','Ja, dieselbe Person → bleibt hier, Person ist zusammengeführt','p_jonas'],['fehlt','Grund des Vorschlags (der Text existiert, wird aber nicht gezeigt)','']],
+ luecken:['Bei einem Vorschlag steht nicht, warum er kommt. Ohne Grund ist „Ja“ ein Raten.','Nach „Ja“ bleibt man auf der Liste; es gibt keinen Hinweis, wie man es zurücknimmt.']},
+p_jonas:{t:'Person',grp:'Personen (CRM)',st:'gebaut',tab:'personen',zurueck:['personen','Personen'],
+ html:'<h1>Jonas Albrecht</h1><h2>Notiz</h2><div class="k">Zimmermeister bei Albrecht Holzbau. Baut den Dachstuhl am Lindenhof.<div class="klein">geschrieben von Claude</div></div>'
+ +B('vorschlag','<span class="knapp">Notiz bearbeiten</span><div class="klein">heute kann nur Claude die Notiz schreiben</div>')
+ +'<h2>Offen</h2><div class="k">'+Z('@','Angebot Lindenhof','seit heute 08:12',W)+'</div>'
+ +B('vorschlag','Die Offen-Karte als Link: '+A('u_jonas','zur Unterhaltung'))
+ +B('dienst','<b>Merkmale</b> · Handwerker, wichtig<div class="klein">Claude setzt sie, keine Seite zeigt sie</div>')
+ +B('geplant','<b>Unterhaltungen mit Jonas</b> · 14, über E-Mail und WhatsApp<div class="klein">'+A('u_jonas','Angebot Lindenhof · heute')+' · Termin Baubesprechung · 3.12. · …</div><div class="klein">laut Doku geplant, Daten liegen schon bereit</div>')
+ +B('vorschlag','<b>Termine mit Jonas</b> · '+A('t_bau','Baubesprechung Lindenhof, heute 14:00'))
+ +'<h2>Kennungen</h2><div class="k"><div class="zeile"><div class="rest">E-Mail<div class="klein">j.albrecht@albrecht-holzbau.example</div></div><span class="knapp">Trennen</span></div><div class="zeile" style="margin-top:8px"><div class="rest">Telefon<div class="klein">0176 0000 1201</div></div><span class="knapp">Trennen</span></div><div class="zeile" style="margin-top:8px"><div class="rest">LinkedIn<div class="klein">jonas-albrecht-beispiel</div></div><span class="knapp">Trennen</span></div></div>'
+ +'<h2>Kontakt</h2><div class="k">Zuletzt heute per E-Mail<div class="klein">Erster Kontakt: März 2025, 14 Unterhaltungen</div></div>'
+ +'<div class="k zeile"><div class="rest"><b>Nicht für Claude</b><div class="klein">Claude sieht diese Person und ihre Nachrichten nicht</div></div><span class="chip">aus</span></div>'
+ +'<p><span class="knopf rot">Person vergessen</span></p>',
+ was:'Das Herz des CRM: Notiz, was offen ist, Kennungen über alle Kanäle, Kontakt, Ausnahme für Claude, Vergessen.',
+ wege:[['ok','Zurück → Personen','personen'],['ok','Trennen → Kennung wird wieder eine eigene Person','personen'],['ok','Person vergessen → Rückfrage, dann Personen','personen'],['fehlt','Offen → Unterhaltung','u_jonas'],['fehlt','Unterhaltungen mit dieser Person (in der Doku vorgesehen)','u_jonas'],['fehlt','Termine mit dieser Person','t_bau'],['fehlt','Merkmale, Zusagen','']],
+ luecken:['Die Seite zeigt, dass etwas offen ist, führt aber nicht dorthin.','Die Doku verspricht eine Zeitleiste der Unterhaltungen und die Termine mit der Person; beides fehlt, obwohl der Dienst die Daten schon liefert.','Merkmale und Zusagen, die Claude setzt, sieht man hier nicht.']},
+p_svenja:{t:'Person mit LinkedIn',grp:'Personen (CRM)',st:'gebaut',tab:'personen',zurueck:['personen','Personen'],
+ html:'<h1>Svenja Thal</h1><h2>Offen</h2><div class="k">'+Z('in','Messe Hannover','seit gestern 16:40',W)+'</div>'
+ +B('dienst','<b>LinkedIn</b><div class="zeile" style="margin-top:6px"><div class="rest">Svenja Thal · verbunden seit März 2024<div class="klein"><span class="marke leer">vermutet</span> der Name passt zu einem LinkedIn-Kontakt</div></div></div><span class="knopf">Ja</span><span class="knopf zwei">Nein</span>')
+ +B('dienst','<b>Wer ist das?</b><div class="klein" style="margin:4px 0">Gesucht wird nach: <b>Svenja Thal</b> · Firma: <b>thal-akustik</b> <span class="knapp">Ändern</span></div><div class="klein">Die Firma stammt aus der Mailadresse. Sonst geht nichts hinaus.</div><span class="knopf">Im Internet nachschlagen</span>'
+   +'<div class="k" style="margin-top:8px"><span class="marke leer">nachgeschlagen, nicht bestätigt</span><p style="margin:6px 0">Geschäftsführerin, Thal Akustik GmbH, Hannover.</p><div class="klein">Quelle: thal-akustik.example/team</div><div class="klein">Unklar: zwei Personen mit diesem Namen gefunden</div><span class="knopf">Passt</span><span class="knopf zwei">Falsche Person</span></div><p class="klein"><a>Auf LinkedIn nach dem Namen suchen</a></p>')
+ +'<h2>Kennungen</h2><div class="k"><div class="zeile"><div class="rest">LinkedIn<div class="klein">svenja-thal-beispiel</div></div></div></div><h2>Kontakt</h2><div class="k">Zuletzt gestern per LinkedIn<div class="klein">Erster Kontakt: Dezember 2026, 1 Unterhaltung</div></div>',
+ was:'So könnte die wichtigste Funktion aussehen: LinkedIn-Abgleich und Nachschlagen an der Person. Der Dienst kann beides schon (Abgleich, Suchwörter, Quellenprüfung, Bestätigen, Verlauf); alle Texte stehen schon im Textkatalog. Es gibt aber noch keine Seite und kein Issue dafür.',
+ wege:[['ok','Zurück → Personen','personen'],['fehlt','Ja beim LinkedIn-Treffer → Profil gehört zur Person','personen'],['fehlt','Im Internet nachschlagen → Ergebnis „nicht bestätigt“ → Passt oder Falsche Person',''],['fehlt','Auf LinkedIn nach dem Namen suchen (nach außen, LinkedIn verbietet automatisches Lesen)','']],
+ luecken:['Der Abgleich mit LinkedIn und „Wer ist das?“ sind fertig im Dienst, aber unsichtbar. Heute sieht man davon nur einen Vorschlag „Dieselbe Person?“ ohne Grund.']},
+p_helene:{t:'Person',grp:'Personen (CRM)',st:'gebaut',tab:'personen',zurueck:['personen','Personen'],
+ html:'<h1>Dr. Helene Voss</h1><h2>Notiz</h2><div class="k">Steuerberaterin.<div class="klein">geschrieben von Claude</div></div><h2>Offen</h2><div class="k">'+Z('W','Steuerbelege','seit heute 07:48',W)+'</div><h2>Kennungen</h2><div class="k">E-Mail · Telefon</div><h2>Kontakt</h2><div class="k">Zuletzt heute per WhatsApp<div class="klein">Erster Kontakt: Januar 2024, 9 Unterhaltungen</div></div>',
+ was:'Eine gewöhnliche Person.',wege:[['ok','Zurück → Personen','personen']],luecken:[]},
+p_mehmet:{t:'Person',grp:'Personen (CRM)',st:'gebaut',tab:'personen',zurueck:['personen','Personen'],
+ html:'<h1>Mehmet Yilmaz</h1><h2>Offen</h2><div class="k">'+Z('@','Leitungsführung Lindenhof','seit Di 17:20','<span class="marke leer">du wartest</span>')+'</div>'
+ +B('dienst','<b>Zusage</b> · von dir: Pläne schicken, bis Fr 11.12.<div class="klein">Claude kennt sie, die Seite zeigt sie nicht</div>')
+ +'<h2>Kennungen</h2><div class="k">E-Mail · Telefon</div><h2>Kontakt</h2><div class="k">Zuletzt Di per E-Mail<div class="klein">Erster Kontakt: Mai 2025, 6 Unterhaltungen</div></div>',
+ was:'Hier stünde „du wartest“, weil deine Antwort die letzte war. Dass du dabei etwas zugesagt hast, sieht man nicht.',wege:[['ok','Zurück → Personen','personen'],['fehlt','Offen → Unterhaltung','u_mehmet']],luecken:[]},
+p_karin:{t:'Person „Nicht für Claude“',grp:'Personen (CRM)',st:'gebaut',tab:'personen',zurueck:['personen','Personen'],
+ html:'<h1>Karin Oswald</h1><h2>Kennungen</h2><div class="k">E-Mail · k.oswald@beirat-lindenau.example</div><h2>Kontakt</h2><div class="k">Zuletzt vor 3 Wochen per E-Mail</div><div class="k zeile"><div class="rest"><b>Nicht für Claude</b><div class="klein">Claude sieht diese Person und ihre Nachrichten nicht</div></div><span class="chip an">an</span></div>',
+ was:'Mit „Nicht für Claude“ bleiben Person, Kennungen, Notiz, Merkmale und alle Nachrichten mit ihr Claude verborgen. Dasselbe geht je Konto in den Einstellungen (hier: Mail Beirat).',
+ wege:[['ok','Zurück → Personen','personen'],['fehlt','Hinweis, dass das ganze Konto „Mail Beirat“ ohnehin ausgenommen ist → Einstellungen','einstellungen']],
+ luecken:['Ist ein Konto ausgenommen, zeigt der Schalter an der Person trotzdem „aus“. Man sieht nicht, dass Claude sie sowieso nicht liest.']},
+termine:{t:'Termine',grp:'Termine',st:'gebaut',tab:'termine',
+ html:'<h1>Termine</h1><p class="klein">Privat und dienstlich, die nächsten 14 Tage</p><div class="k" style="background:var(--tint)">1 Vermutung wartet auf dich</div>'
+ +B('vorschlag','Der Hinweis als Link: '+A('t_steuer','zur Vermutung'))
+ +'<div class="tag">Heute</div>'+G('t_bau',Z('14:00','Baubesprechung Lindenhof','Sicher · Einladung per Mail · 4 Teilnehmer'))
+ +'<div class="tag">Morgen</div>'+G('t_steuer',Z('10:00','Besprechung Steuererklärung','<span class="marke leer">Vermutet</span> · Nachricht vom 10.12.'))
+ +'<div class="tag">So 13.12.</div>'+G('t_essen',Z('12:30','Essen bei Renate','Herkunft unbekannt')),
+ was:'Alle Termine aller Kalender, 14 Tage, mit der Herkunft: sicher (Einladung per Mail), vermutet (Claude), bestätigt (du), unbekannt.',
+ wege:[['ok','Termin → Termin','t_bau'],['fehlt','„1 Vermutung wartet auf dich“ → zur Vermutung','t_steuer']],
+ luecken:['„1 Vermutung wartet auf dich“ sagt, dass etwas zu tun ist, führt aber nicht hin.']},
+t_bau:{t:'Termin',grp:'Termine',st:'gebaut',tab:'termine',zurueck:['termine','Termine'],
+ html:'<h1 style="font-size:23px">Baubesprechung Lindenhof</h1><p class="klein">Heute 14:00–15:30 · Lindenhof 3, Baustellencontainer</p><h2>Woher kommt der Termin?</h2><div class="k"><span class="marke">Sicher</span><p style="margin:6px 0">Die Einladung kam per Mail und trägt dieselbe Termin-Kennung.</p><div class="klein">Beleg · Nachricht vom 3.12.</div>'
+ +'<div data-st="arbeit" data-label="in Arbeit" class="klein" style="padding:4px 8px;margin:6px 0">Sicher · Mail von Jonas A.</div>'+A('u_jonas','<span class="knopf zwei">Unterhaltung öffnen</span>')+'</div>'
+ +'<h2>Was bisher war</h2><div class="k">'+Z('JA','Jonas Albrecht','Kontakt seit März 2025 · zuletzt heute<br>E-Mail, WhatsApp · 14 Unterhaltungen')+'<div style="margin-top:6px"><span class="marke">Wartet auf dich</span></div></div>'
+ +'<div class="k">'+Z('MY','Mehmet Yilmaz','Kontakt seit Mai 2025 · zuletzt Di<br>E-Mail · 6 Unterhaltungen')+'<div style="margin-top:6px"><span class="marke leer">Du wartest auf Antwort</span></div></div>'
+ +'<p class="klein">und 2 weitere · alle anzeigen</p>'
+ +B('vorschlag','Teilnehmer als Link zur '+A('p_jonas','Person')+', Marke als Link zur '+A('u_jonas','Unterhaltung')),
+ was:'Vor dem Termin: woher er kommt (mit Beleg) und was bisher mit jedem Teilnehmer war.',
+ wege:[['ok','Unterhaltung öffnen → Unterhaltung','u_jonas'],['bruch','Zurück → immer Termine, auch wenn man von Heute kam','termine'],['fehlt','Teilnehmer → Person','p_jonas'],['fehlt','„Wartet auf dich“ → Unterhaltung','u_jonas'],['fehlt','„Wer ist das?“ für unbekannte Teilnehmer','p_svenja']],
+ luecken:['Die Teilnehmerkarten zeigen viel über die Person, führen aber nicht zu ihr.','Gerade hier fehlt „Wer ist das?“ für jemanden, den man noch nicht kennt.']},
+t_steuer:{t:'Termin (vermutet)',grp:'Termine',st:'gebaut',tab:'termine',zurueck:['termine','Termine'],
+ html:'<h1 style="font-size:23px">Besprechung Steuererklärung</h1><p class="klein">Morgen 10:00–11:00 · Kalender Büro</p><h2>Woher kommt der Termin?</h2><div class="k"><span class="marke leer">Vermutet</span><p style="margin:6px 0">Claude denkt: Der Termin gehört zu dieser Nachricht.</p><div class="klein">Beleg · Nachricht vom 10.12.</div>'+A('u_helene','<span class="knopf zwei">Unterhaltung öffnen</span>')+'<div>'+A('termine','<span class="knopf">Ja, stimmt</span>')+'<span class="knopf zwei">Nein, verwerfen</span></div></div>'
+ +'<h2>Was bisher war</h2><div class="k">'+Z('HV','Dr. Helene Voss','Kontakt seit Januar 2024 · zuletzt heute<br>WhatsApp, E-Mail · 9 Unterhaltungen')+'<div style="margin-top:6px"><span class="marke">Wartet auf dich</span></div></div>',
+ was:'Eine Vermutung von Claude: Du bestätigst oder verwirfst sie. Bestätigt heißt danach „Von dir bestätigt“.',
+ wege:[['ok','Unterhaltung öffnen → Unterhaltung','u_helene'],['ok','Ja, stimmt / Nein, verwerfen','termine'],['bruch','Zurück → Termine','termine'],['fehlt','Teilnehmer → Person','p_helene']],luecken:[]},
+t_essen:{t:'Termin (Herkunft unbekannt)',grp:'Termine',st:'gebaut',tab:'termine',zurueck:['termine','Termine'],
+ html:'<h1 style="font-size:23px">Essen bei Renate</h1><p class="klein">So 13.12. 12:30 · Kalender Privat</p><h2>Woher kommt der Termin?</h2><div class="k"><span class="marke leer">Herkunft unbekannt</span><p style="margin:6px 0">Zu diesem Termin wurde keine Nachricht gefunden. Er steht nur im Kalender.</p></div><h2>Was bisher war</h2><div class="k">Nur du</div>'
+ +B('vorschlag','Passende Unterhaltung: '+A('u_familie','Familie Sommer · „Wer kommt am Sonntag zum Essen?“')+'<div class="klein">Claude könnte die Herkunft vorschlagen; dann wird sie „vermutet“</div>'),
+ was:'Leerer Zustand: kein Beleg, keine Teilnehmer.',wege:[['bruch','Zurück → Termine','termine']],luecken:[]},
+suche:{t:'Suche',grp:'Suche',st:'gebaut',tab:'suche',
+ html:'<h1>Suche</h1><div class="feld" style="color:var(--ink)">Lindenhof</div><p class="klein">5 Treffer in 3 Unterhaltungen</p>'
+ +G('u_jonas',Z('@','Angebot Lindenhof','Jonas Albrecht · 2 Treffer<br>„…das Angebot für den <b>Lindenhof</b>…“'))
+ +G('u_mehmet',Z('@','Leitungsführung Lindenhof','Mehmet Yilmaz · 2 Treffer'))
+ +G('u_jonas',Z('@','Einladung: Baubesprechung Lindenhof','Jonas Albrecht · 1 Treffer'))
+ +B('vorschlag','Auch Personen und Termine finden: '+A('p_jonas','Jonas Albrecht')+' · '+A('t_bau','Baubesprechung Lindenhof')),
+ was:'Volltext über alle Nachrichten, gebündelt je Unterhaltung. Seit heute fertig.',
+ wege:[['ok','Treffer → Unterhaltung','u_jonas'],['bruch','Zurück aus der Unterhaltung → Eingang, die Treffer sind weg','eingang'],['fehlt','Personen und Termine als Treffer','p_jonas']],
+ luecken:['Wer eine Unterhaltung aus den Treffern öffnet, landet beim Zurück im Eingang und muss neu suchen.','Personen sucht man auf „Personen“, Termine gar nicht; zwei Suchfelder mit verschiedenem Inhalt.']},
+einstellungen:{t:'Einstellungen',grp:'Einstellungen',st:'gebaut',tab:'einstellungen',
+ html:'<h1>Einstellungen</h1><h2>Quellen</h2>'
+ +'<div class="k">'+Z('@','Mail Privat','läuft · Zuletzt abgerufen vor 4 Minuten')+'</div><div class="k">'+Z('@','Mail Beirat','läuft · Nicht für Claude: an')+'</div><div class="k hinweis-g">'+Z('W','WhatsApp','gestört · Seit 3 Stunden keine Verbindung')+'</div><div class="k">'+Z('K','Kalender Büro','läuft')+'</div><div class="k">'+Z('in','LinkedIn','läuft · Zuletzt abgerufen vor 2 Stunden')+'</div>'
+ +'<h2>Gruppen · 1 neu</h2><div class="k">'+Z('W','Familie Sommer','wird eingelesen','<span class="knapp">Nicht einlesen</span>')+'</div><div class="k">'+Z('W','Laufgruppe Dienstag','noch nicht entschieden')+'<span class="knopf">Einlesen</span><span class="knopf zwei">Nicht einlesen</span></div>'
+ +B('arbeit','<b>Angemeldete Geräte</b><div class="zeile" style="margin-top:6px"><div class="rest">iPhone <span class="marke">dieses Gerät</span><div class="klein">Zuletzt heute</div></div></div><div class="zeile" style="margin-top:6px"><div class="rest">MacBook<div class="klein">Zuletzt gestern</div></div><span class="knapp">Entziehen</span></div><span class="knopf zwei">Gerät hinzufügen</span><div class="klein">Gib diesen Code auf dem neuen Gerät ein: 4821 7730. Er gilt zehn Minuten und nur einmal.</div>')
+ +B('arbeit','<b>Zugänge von Claude</b><div class="zeile" style="margin-top:6px"><div class="rest">claude.ai<div class="klein">Letzter Zugriff heute 06:30</div></div><span class="knapp">Widerrufen</span></div>')
+ +B('vorschlag','<span class="knapp">Claude verbinden</span> '+A('claude','So verbindest du Claude')+'<div class="klein">heute führt aus der App kein Weg dorthin</div>')
+ +B('arbeit','<b>Dieses Gerät</b><div>'+A('anmelden','<span class="knopf zwei">Abmelden</span>')+'</div>')
+ +B('geplant','<b>Mitteilungen</b><div class="klein">Schalter für Mitteilungen auf diesem Gerät, vier Anlässe</div>')
+ +B('geplant','<b>Ohne Netz</b><div class="klein">Vorrat der letzten 30 Tage auf diesem Gerät · Version</div>'),
+ was:'Quellen mit Zustand und „Nicht für Claude“ je Konto, Gruppen einlesen oder nicht (abgewählte werden nach 30 Tagen gelöscht). In Arbeit: Geräte, Zugänge von Claude, Abmelden. Geplant: Mitteilungen, Vorrat, Version.',
+ wege:[['ok','Gruppen: Einlesen / Nicht einlesen (mit Rückfrage)',''],['ok','Abmelden → Anmelden (in Arbeit)','anmelden'],['ok','Gerät hinzufügen → Code für das neue Gerät (in Arbeit)','erstes'],['fehlt','Claude verbinden → Seite des Dienstes','claude'],['fehlt','Gestörte Quelle: was jetzt zu tun ist','']],
+ luecken:['Eine gestörte Quelle sagt nur „gestört“. Was man tun kann oder ob jemand schon daran ist, steht nirgends.','Den Zugang von Claude kann man hier widerrufen, aber nicht anlegen; dafür muss man den Weg in claude.ai kennen.']},
+claude:{t:'Claude verbinden',grp:'Außerhalb der App',st:'gebaut',offen:1,
+ html:'<div style="padding-top:5vh"><p class="klein">Seite des Dienstes, geöffnet aus claude.ai</p><h1>Claude verbinden</h1><p>Claude möchte sich mit deinem Eingang verbinden.</p><div class="k">Claude darf deine Nachrichten lesen und einordnen. Es kann nichts senden, verschieben oder löschen. Was du als „Nicht für Claude“ markiert hast, bleibt unsichtbar.</div><span class="knopf">Mit Passkey bestätigen</span><span class="knopf zwei">Abbrechen</span><p class="klein" style="margin-top:14px">Danach geht es zurück zu claude.ai.</p></div>',
+ was:'Erscheint, wenn man in claude.ai den Konnektor hinzufügt. Bestätigt wird mit demselben Passkey wie in der App. Gehört zum Dienst, nicht zur Web-App.',
+ wege:[['ok','Mit Passkey bestätigen → zurück zu claude.ai (nach außen)',''],['ok','Widerrufen später in Einstellungen, Zugänge von Claude (in Arbeit)','einstellungen'],['fehlt','Aus der App hierher','einstellungen']],
+ luecken:['Kein Weg aus der App hierher und keine Anleitung, wie man den Konnektor in claude.ai einträgt.']},
+ohnenetz:{t:'Ohne Netz',grp:'Außerhalb der App',st:'geplant',offen:1,
+ html:'<div class="k" style="margin-top:8px"><span class="pill st-gebaut">heute</span><h1 style="font-size:22px;margin-top:8px">Anmelden</h1><p class="leise">Mit dem Passkey dieses Geräts.</p><span class="knopf">Mit Passkey anmelden</span><p style="color:var(--fehler)">Das hat nicht geklappt. Bitte versuche es noch einmal.</p></div>'
+ +B('geplant','<b>Ohne Netz · Stand von 07:58</b><div class="klein">Heute, Eingang, Unterhaltungen, Personen und Termine der letzten 30 Tage zum Lesen; Knöpfe, die etwas ändern, sind aus.</div>'+A('heute','<span class="knopf zwei">Weiter lesen</span>')),
+ was:'Heute zeigt die App ohne Netz nur die Anmeldung mit einem allgemeinen Fehler. Mit der installierbaren App (geplant) bleibt der Vorrat der letzten 30 Tage lesbar.',
+ wege:[['bruch','Heute: Anmelden mit Fehlertext, sonst nichts','anmelden'],['ok','Geplant: Lesen aus dem Vorrat','heute']],
+ luecken:['Der Fehlertext sagt nicht, dass das Netz fehlt.']},
+};
+const REIHE=['anmelden','erstes','heute','ueberblick','eingang','u_jonas','u_helene','u_svenja','u_mehmet','u_familie','personen','p_jonas','p_svenja','p_helene','p_mehmet','p_karin','termine','t_bau','t_steuer','t_essen','suche','einstellungen','claude','ohnenetz'];
+const LANDKARTE=['anmelden','erstes','heute','ueberblick','eingang','u_jonas','personen','p_jonas','p_svenja','termine','t_bau','suche','einstellungen','claude','ohnenetz'];
+
+
+const ABL=[
+{t:'1. Morgens den Tag überblicken',aus:'Du öffnest die App am Morgen. Claude hat um 06:30 den Überblick abgelegt.',
+ s:[['claude','Morgen-Sitzung liest Eingang, Termine und Offenes und legt den Überblick mit Belegen ab.',''],['du','„Heute“ öffnen: Überblick, Störungen, „Wartet auf dich · 3“, Termine bis morgen.','heute'],['du','Überblick antippen, Beleg [1] öffnet die Unterhaltung mit Jonas.','ueberblick'],['du','Zurück: man landet im Eingang statt auf „Heute“.','eingang'],['du','„Heute“ erneut wählen, Termin „Baubesprechung“ öffnen.','t_bau']],
+ ende:'Du weißt, was heute wartet und welche Termine anstehen.',
+ b:['Rückweg aus Unterhaltung und Termin landet nicht dort, wo man herkam.','„Mehr anzeigen“ verliert den Filter „Wartet auf dich“.','Offene Zusagen fehlen im Überblick der App, obwohl Claude sie im Text nennen kann.']},
+{t:'2. Eine Nachricht kommt und wartet auf mich',aus:'Jonas schickt um 08:12 das Angebot per Mail.',
+ s:[['dienst','Abruf holt die Mail, ordnet sie der Unterhaltung und Person zu; letzte Nachricht von Jonas, also „wartet auf dich“.',''],['claude','Einschätzung „wichtig“ und Zusammenfassung mit Beleg.',''],['du','Auf „Heute“ unter „Wartet auf dich“ oder im Eingang erscheint die Zeile.','eingang'],['du','Unterhaltung öffnen, Einschätzung lesen, „In der Mail-App öffnen“, dort antworten.','u_jonas'],['dienst','Beim nächsten Abruf ist deine Antwort die letzte Nachricht: „wartet auf dich“ verschwindet.','']],
+ ende:'Die Unterhaltung wartet nicht mehr; an der Person steht „du wartest“.',
+ b:['Ohne Mitteilung erfährt man erst beim Öffnen davon (Mitteilungen sind geplant).','Was keine Antwort braucht, kann man nicht selbst als erledigt abhaken.','Antworten geht nur in der Original-App; bei WhatsApp und LinkedIn fehlt heute sogar der Knopf dorthin.']},
+{t:'3. Vor einem Termin wissen, wer das ist und woher er kommt',aus:'Um 13:45 steht die Baubesprechung an.',
+ s:[['du','„Heute“ oder „Termine“: Baubesprechung öffnen.','t_bau'],['dienst','„Sicher“: Die Einladung kam per Mail. Beleg und „Unterhaltung öffnen“.','u_jonas'],['dienst','„Was bisher war“: je Teilnehmer Kontakt seit, zuletzt, Kanäle, Zahl der Unterhaltungen, ob etwas wartet.','t_bau'],['du','Mehr über Jonas: über „Personen“ suchen, weil die Karte nicht verlinkt ist.','p_jonas']],
+ ende:'Du weißt, wer kommt, was offen ist und woher der Termin stammt.',
+ b:['Teilnehmerkarte führt nicht zur Person, „Wartet auf dich“ nicht zur Unterhaltung.','Für Unbekannte fehlt „Wer ist das?“ genau an dieser Stelle.','Merkmale, Zusagen und Notiz der Teilnehmer stehen nicht am Termin.']},
+{t:'4. Eine neue Person taucht auf und wird zusammengeführt',aus:'Jonas schreibt erstmals per WhatsApp von einer neuen Nummer.',
+ s:[['dienst','Aus der unbekannten Nummer entsteht eine eigene Person „Jonas A.“.',''],['claude','Claude erkennt die Signatur und schlägt vor: dieselbe Person wie Jonas Albrecht.',''],['du','„Personen“: „Dieselbe Person? · 1“, „Ja, dieselbe Person“.','personen'],['dienst','Beide Kennungen gehören jetzt zu Jonas; Unterhaltungen und letzter Kontakt zählen zusammen.','p_jonas'],['du','War es falsch: an der Person „Trennen“; die Kennung wird wieder eine eigene Person.','p_jonas']],
+ ende:'Eine Person mit allen Kanälen; der Vorschlag ist erledigt.',
+ b:['Der Vorschlag nennt keinen Grund.','Eine Zusammenführung zurücknehmen geht nicht mit „Trennen“, wenn die Kennung mit einer anderen Person kam; dafür gibt es keinen Knopf.','Vorschläge sieht man nur auf „Personen“; kein Hinweis auf „Heute“ oder an der Unterhaltung.']},
+{t:'5. LinkedIn-Kontakt abgleichen und recherchieren (wichtigste Funktion)',aus:'Svenja Thal schreibt über LinkedIn; du kennst den Namen nur vage.',
+ s:[['dienst','LinkedIn-Abruf liefert Kontakte und Nachrichten.',''],['dienst','Abgleich: Der Name passt zu einem Kontakt, „vermutet“; hat das Profil schon eine eigene Person, entsteht ein Vorschlag „Dieselbe Person?“.','personen'],['du','Vorschlag bestätigen (heute ohne Grund sichtbar).','personen'],['dienst','„Wer ist das?“: zeigt Suchwörter (Name, Firma aus der Mailadresse), schlägt im Internet nach, prüft die Quellen.','p_svenja'],['du','Ergebnis „nachgeschlagen, nicht bestätigt“: „Passt“ oder „Falsche Person“.','p_svenja']],
+ ende:'Du weißt, wer Svenja ist, mit Quelle; das Profil gehört zur Person.',
+ b:['Der Dienst kann Abgleich und Nachschlagen, aber keine Seite zeigt sie und kein Issue plant die Seite.','Einstieg fehlt an der Unterhaltung, am Termin-Teilnehmer und an der Person.','Das Profil auf LinkedIn öffnen geht nur von Hand; automatisches Lesen verbietet LinkedIn.']},
+{t:'6. Zusage geben und nachhalten',aus:'Du schreibst Mehmet: „Schicke ich dir bis Freitag.“',
+ s:[['claude','Claude erkennt die Zusage und merkt sie mit Beleg: von dir an Mehmet, bis Freitag.','u_mehmet'],['du','In der App: nirgends zu sehen, weder an der Unterhaltung, an Mehmet noch auf „Heute“.','p_mehmet'],['du','Nachfragen geht nur in claude.ai: „Was habe ich zugesagt?“',''],['claude','Nach dem Versand der Pläne hakt Claude die Zusage ab.','']],
+ ende:'Heute endet der Ablauf nur im Gespräch mit Claude.',
+ b:['Zusagen sind die größte unsichtbare Sache in der App.','Selbst abhaken kannst du nicht; nur Claude kann es.']},
+{t:'7. Claude fragen und das Ergebnis in der App wiederfinden',aus:'In claude.ai: „Was wollte Jonas, und wer ist Mehmet?“',
+ s:[['claude','Liest über den Konnektor: Unterhaltung, Person, Offenes.',''],['claude','Antwortet im Chat und legt ab: Zusammenfassung der Unterhaltung, Notiz an Mehmet, Merkmal „Elektriker“.',''],['du','Zusammenfassung steht in der Unterhaltung, mit Beleg und „Stimmt nicht“.','u_jonas'],['du','Notiz steht an der Person.','p_jonas'],['du','Merkmal und eine Zusammenfassung zur Person: nirgends.','p_jonas']],
+ ende:'Ein Teil findet sich wieder, ein Teil nicht.',
+ b:['Merkmale und Personen-Zusammenfassungen von Claude sind unsichtbar.','Die Antwort im Chat verlinkt nicht auf die Seite in der App.','Die Notiz kannst du nicht selbst ändern.']},
+{t:'8. Eine Quelle fällt aus',aus:'Der WhatsApp-Abruf bekommt ab 07:10 keine Verbindung.',
+ s:[['dienst','Zustand „gestört“, seit wann.','einstellungen'],['du','„Heute“: „Eine Quelle ist gestört · WhatsApp: seit 07:10 kein Abruf. Neues davon fehlt hier.“','heute'],['claude','Sieht die Störung und nennt sie im Überblick.','ueberblick'],['du','„Einstellungen, Quellen“: „gestört · Seit 3 Stunden keine Verbindung“.','einstellungen'],['dienst','Kommt die Verbindung zurück, holt der Abruf nach; der Hinweis verschwindet.','']],
+ ende:'Du weißt, dass etwas fehlt; beheben musst du es nicht selbst, gesagt wird es dir aber nicht.',
+ b:['Kein Weg von der Störung zu den Einstellungen.','Kein Satz, was jetzt geschieht oder ob du etwas tun musst.']},
+];
+
+const LCL=[["Rückwege","Unterhaltung, Termin und Suche führen beim Zurück dorthin, wo man herkam (Heute, Überblick, Termin, Treffer), nicht immer in den Eingang oder in „Termine“.","klein"],["„Mehr anzeigen“ auf Heute","Öffnet den Eingang mit dem Filter „Wartet auf dich“, damit die Liste dieselbe bleibt.","klein"],["Namen im Kopf der Unterhaltung","Werden zu Links auf die Person; die Seite der Person gibt es schon.","klein"],["Teilnehmer am Termin, Offenes an der Person","Teilnehmerkarten führen zur Person, „wartet auf dich“ und „du wartest“ zur Unterhaltung.","klein"],["Störung einer Quelle","Der Hinweis auf Heute führt zu Einstellungen, Quellen, und sagt in einem Satz, was jetzt geschieht.","klein"],["„1 Vermutung wartet auf dich“","Der Hinweis auf „Termine“ führt zu genau diesen Terminen.","klein"],["Grund beim Vorschlag „Dieselbe Person?“","Der Dienst kennt den Grund schon; die Seite zeigt ihn an.","klein"],["Anmelden mit Code","Auf „Anmelden“ ein Link „Ich habe einen Code“ zu „Erstes Gerät einrichten“; der Satz dort nennt beide Wege zum Code.","klein"],["Belege im Überblick","Springen direkt zur belegten Nachricht, wie es Belege in der Unterhaltung schon tun.","klein"],["Ohne Netz","Der Fehlertext sagt, dass das Netz fehlt, statt „hat nicht geklappt“.","klein"],["Beschreibung der Web-App","Die Beschreibung an den Stand anpassen: Personen-Seite ist fertig, Zeitleiste und Termine an der Person fehlen noch.","klein"]];
+const LBE=[["LinkedIn-Abgleich und „Wer ist das?“ sichtbar machen","Der Dienst kann beides, keine Seite zeigt es, und keine Aufgabe plant es. Laut dir die wichtigste Funktion. Siehe Frage 1.","groß","höchste Priorität"],["Zusagen sichtbar machen","Claude merkt Zusagen mit Beleg, du siehst sie nirgends. Siehe Frage 2.","mittel"],["Person: Unterhaltungen, Termine, Merkmale, Zusammenfassung","Die Beschreibung verspricht das, die Daten liegen vor, die Seite zeigt es nicht. Siehe Frage 3.","mittel"],["Selbst eingreifen: Notiz ändern, als erledigt abhaken","Heute schreibt nur Claude die Notiz, und „wartet auf dich“ verschwindet nur durch eine Antwort. Siehe Frage 4.","mittel"],["Suche auch nach Personen und Terminen","Heute zwei Suchfelder mit verschiedenem Inhalt, Termine gar nicht. Siehe Frage 5.","mittel"],["Claude verbinden aus der App","In Einstellungen eine kurze Anleitung, wie man den Zugang in claude.ai einträgt. Vorschlag: ja.","klein"],["Begriffe vereinheitlichen","„Wartet auf dich“, „Offen“ und „Vermutung“ heißen je nach Seite anders. Vorschlag: eine Liste der Wörter, die ich dir vorlege.","klein"],["Zusammenführung zurücknehmen","„Trennen“ hilft nur bei einer Kennung; ein ganzes Zusammenführen rückgängig machen geht nicht. Vorschlag: vorerst nicht, „Trennen“ reicht meist.","mittel"]];
+const FR=[{"t":"1. Wo erscheinen LinkedIn-Abgleich und „Wer ist das?“","m":["Ein Bereich auf der Seite der Person: Profil-Treffer mit „Passt“ oder „Falsche Person“, darunter Nachgeschlagenes mit Quellen; Einstieg auch über den Namen in der Unterhaltung und am Termin.","Eine eigene Seite „Abgleich“ mit allen offenen Vermutungen, die man nacheinander abarbeitet.","Beides: Bereich an der Person und eine Liste der offenen Vermutungen unter „Personen“."],"f":"Möglichkeit 1 ist am schnellsten und passt zu Ablauf 3 und 5. Möglichkeit 2 lohnt sich erst bei vielen Kontakten auf einmal. Möglichkeit 3 kostet am meisten.","e":"Möglichkeit 1 zuerst; die Liste kommt später, falls sich Vermutungen stauen."},{"t":"2. Wo sollen Zusagen sichtbar sein?","m":["Auf „Heute“ als Abschnitt „Du hast zugesagt“, dazu an der Unterhaltung und an der Person.","Nur an der Unterhaltung und an der Person.","Weiterhin nur im Gespräch mit Claude."],"f":"Möglichkeit 1 macht Zusagen zum Teil des Tagesablaufs; „Heute“ wird etwas länger. Möglichkeit 2 findet man nur, wenn man schon weiß, wo man sucht. Möglichkeit 3 lässt alles, wie es ist.","e":"Möglichkeit 1."},{"t":"3. Was gehört zusätzlich auf die Seite einer Person?","m":["Unterhaltungen mit der Person (neueste zuerst), kommende und vergangene Termine, Merkmale und die Zusammenfassung von Claude.","Nur Unterhaltungen und Termine; Merkmale und Zusammenfassung später.","So lassen, wie es ist."],"f":"Möglichkeit 1 macht die Person zur zentralen Seite des Adressbuchs, die Seite wird länger. Möglichkeit 2 bringt das Wichtigste mit halbem Aufwand.","e":"Möglichkeit 1, in der Reihenfolge Unterhaltungen, Termine, Merkmale, Zusammenfassung."},{"t":"4. Darfst du selbst eingreifen?","m":["Ja, beides: die Notiz selbst schreiben und ändern, und „wartet auf dich“ abhaken, wenn keine Antwort nötig ist (auch Zusagen).","Nur abhaken; die Notiz bleibt bei Claude.","Nein, beides bleibt wie heute."],"f":"Mit Möglichkeit 1 gehört die Notiz dir; Claude ergänzt nur mit Beleg. Abhaken verändert nichts an der Quelle, nur die Anzeige hier.","e":"Möglichkeit 1."},{"t":"5. Soll die Suche auch Personen und Termine finden?","m":["Ja: ein Suchfeld, Treffer getrennt nach Unterhaltungen, Personen und Terminen.","Nein: Suche bleibt bei Nachrichten, Personen sucht man auf „Personen“."],"f":"Möglichkeit 1 ersetzt zwei Suchfelder durch eines. Möglichkeit 2 kostet nichts, Termine bleiben unauffindbar.","e":"Möglichkeit 1."}];
+const SL=Object.assign({gebaut:'gebaut'},L);
+const SEK=[['landkarte','Landkarte'],['durchgang','Durchgang'],['ablaeufe','Abläufe'],['crm','Inbox und CRM'],['luecken','Lücken'],['fragen','Fragen']];
+const TABS=[['heute','Heute','☀︎'],['eingang','Eingang','✉︎'],['termine','Termine','▦'],['personen','Personen','◉'],['suche','Suche','⌕'],['einstellungen','Einstellungen','⚙︎']];
+const WER={du:'<span class="wer du">Du</span>',claude:'<span class="wer claude">Claude</span>',dienst:'<span class="wer">Dienst</span>'};
+const $id=x=>document.getElementById(x);
+function zeige(s){SEK.forEach(([k])=>{$id(k).hidden=k!==s});document.querySelectorAll('#reiter a').forEach(a=>a.classList.toggle('an',a.dataset.s===s));}
+$id('reiter').innerHTML=SEK.map(([k,t])=>'<a href="#'+k+'" data-s="'+k+'">'+t+'</a>').join('');
+$id('reiter').addEventListener('click',e=>{const a=e.target.closest('a');if(!a)return;e.preventDefault();zeige(a.dataset.s);history.replaceState(null,'','#'+a.dataset.s);});
+const wegLi=w=>'<li class="'+w[0]+'"'+(w[2]&&P[w[2]]?' data-go="'+w[2]+'"':'')+'>'+w[1]+'</li>';
+// Landkarte
+const grp={};LANDKARTE.forEach(id=>{(grp[P[id].grp]=grp[P[id].grp]||[]).push(id)});
+$id('karte').innerHTML=Object.keys(grp).map(g=>'<div class="gruppe">'+g+'</div><div class="raster">'+grp[g].map(id=>{const p=P[id];return '<div class="karte seite" data-seite="'+id+'"><h3>'+p.t+'<span class="pill st-'+p.st+'">'+SL[p.st]+'</span></h3><ul class="ziele">'+p.wege.map(wegLi).join('')+'</ul></div>'}).join('')+'</div>').join('');
+$id('karte').addEventListener('click',e=>{const k=e.target.closest('[data-seite]');if(k){oeffne(k.dataset.seite);}});
+// Durchgang
+$id('wahl').innerHTML=REIHE.map(id=>'<option value="'+id+'">'+P[id].t+(P[id].grp?' · '+P[id].grp:'')+'</option>').join('');
+function zeichne(id){const p=P[id];if(!p)return;$id('wahl').value=id;$id('g-oben').style.display=p.zurueck?'':'none';
+ $id('g-oben').innerHTML=(p.zurueck?'<a class="g-zurueck" data-go="'+p.zurueck[0]+'">‹ '+p.zurueck[1]+'</a>':'')+'<b>'+(p.zurueck?'':p.t)+'</b>';
+ $id('g-inhalt').innerHTML=p.html;$id('g-inhalt').scrollTop=0;
+ const l=$id('g-leiste');l.hidden=!!p.offen;l.style.display=p.offen?'none':'';
+ l.innerHTML=TABS.map(([k,t,i])=>'<a data-go="'+k+'" class="'+(p.tab===k?'an':'')+'"><span>'+i+'</span>'+t+'</a>').join('');
+ $id('notiz').innerHTML='<h2>'+p.t+' <span class="pill st-'+p.st+'">'+SL[p.st]+'</span></h2><p>'+p.was+'</p><div class="lbl">Wege von hier</div><ul class="ziele">'+p.wege.map(wegLi).join('')+'</ul>'+(p.luecken&&p.luecken.length?'<div class="lbl" style="margin-top:12px">Was hakt</div><ul>'+p.luecken.map(x=>'<li>'+x+'</li>').join('')+'</ul>':'');}
+function oeffne(id){zeige('durchgang');zeichne(id);history.replaceState(null,'','#durchgang');$id('durchgang').scrollIntoView({block:'start'});}
+document.querySelector('.durch').addEventListener('click',e=>{const a=e.target.closest('[data-go]');if(a&&P[a.dataset.go]){e.preventDefault();zeichne(a.dataset.go);}});
+$id('wahl').addEventListener('change',e=>zeichne(e.target.value));
+$id('vorsch').addEventListener('change',e=>document.body.classList.toggle('ohne-vorschlag',!e.target.checked));
+// Abläufe
+$id('abl').innerHTML=ABL.map(a=>'<div class="karte ablauf"><h3>'+a.t+'</h3><div class="drei"><div><div class="lbl">Auslöser</div>'+a.aus+'</div><div><div class="lbl">Schritte</div><ol>'+a.s.map(s=>'<li>'+WER[s[0]]+' '+(s[2]&&P[s[2]]?'<a href="#durchgang" data-seite="'+s[2]+'">'+s[1]+'</a>':s[1])+'</li>').join('')+'</ol></div><div><div class="lbl">Ende</div>'+a.ende+'</div></div><div class="brueche"><b>Wo es hakt</b><ul>'+a.b.map(x=>'<li>'+x+'</li>').join('')+'</ul></div></div>').join('');
+$id('abl').addEventListener('click',e=>{const a=e.target.closest('[data-seite]');if(a){e.preventDefault();oeffne(a.dataset.seite);}});
+// Lücken
+const lz=x=>'<div class="luecke"><div><b'+(x[3]?' class="vor"':'')+'>'+x[0]+(x[3]?' · '+x[3]:'')+'</b><p>'+x[1]+'</p></div><div class="aufwand">'+x[2]+'</div></div>';
+$id('l-claude').innerHTML=LCL.map(lz).join('');$id('l-du').innerHTML=LBE.map(lz).join('');
+// Fragen
+$id('fr').innerHTML=FR.map(f=>'<div class="karte frage"><h3>'+f.t+'</h3><div class="lbl">Möglichkeiten</div><ol>'+f.m.map(x=>'<li>'+x+'</li>').join('')+'</ol><div class="lbl">Was das bedeutet</div><p>'+f.f+'</p><div class="emp"><b>Empfehlung:</b> '+f.e+'</div></div>').join('');
+// Start
+const q=new URLSearchParams(location.search);const start=q.get('nur')||(location.hash||'#landkarte').slice(1);
+zeichne(q.get('seite')||'heute');zeige(SEK.some(s=>s[0]===start)?start:'landkarte');
+if(q.get('nur')){document.querySelector('.kopf').hidden=true;document.querySelector('.reiter').hidden=true;}
+if(q.get('ohne')==='vorschlag'){$id('vorsch').checked=false;document.body.classList.add('ohne-vorschlag');}
+</script></body></html>
