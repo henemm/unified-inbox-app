@@ -268,6 +268,11 @@ async def gruppen(anfrage: web.Request) -> web.Response:
     return _antwort({"gruppen": anfrage.app[SPEICHER].gruppen()})
 
 
+async def heute(anfrage: web.Request) -> web.Response:
+    _angaben(anfrage, set())
+    return _antwort(anfrage.app[SPEICHER].heute())
+
+
 async def termine(anfrage: web.Request) -> web.Response:
     angaben = _angaben(anfrage, {"von", "bis"})
     return _antwort({"termine": anfrage.app[SPEICHER].termine(**angaben)})
@@ -433,7 +438,8 @@ def app_bauen(einstellungen: Einstellungen, speicher: Speicher | None = None, ve
     app = web.Application(middlewares=[_fehler, _zugang], client_max_size=256 * 1024, handler_args={"access_log": None})
     app[EINSTELLUNGEN] = einstellungen
     app[SPEICHER] = speicher = speicher or Speicher(einstellungen.daten, einstellungen.landesvorwahl,
-                                                    einstellungen.antwortfrist_stunden, einstellungen.offen_tage)
+                                                    einstellungen.antwortfrist_stunden, einstellungen.offen_tage,
+                                                    zeitzone=einstellungen.zeitzone)
     app[ANMELDUNG] = Anmeldung(speicher, einstellungen.adresse, uhr=uhr)
     app[OAUTH] = oauth.Oauth(speicher, app[ANMELDUNG], einstellungen.adresse)
     try:
@@ -475,7 +481,7 @@ def app_bauen(einstellungen: Einstellungen, speicher: Speicher | None = None, ve
                           ("/api/unterhaltungen/{id}/einordnungen", unterhaltung_einordnungen),
                           ("/api/personen", personen), ("/api/gruppen", gruppen), ("/api/termine", termine), ("/api/termine/{id}", termin),
                           ("/api/personen/{id}", person), ("/api/personen/{id}/verlauf", person_verlauf), ("/api/merkmale", merkmale),
-                          ("/api/vorschlaege", vorschlaege), ("/api/offen/wartet-auf-mich", wartet_auf_mich),
+                          ("/api/vorschlaege", vorschlaege), ("/api/offen/wartet-auf-mich", wartet_auf_mich), ("/api/heute", heute),
                           ("/api/offen/ich-warte", ich_warte)):
         app.router.add_get(pfad, handler, expect_handler=_erwartung)
     app.router.add_post(MCP, mcp, expect_handler=_erwartung)
