@@ -1415,11 +1415,12 @@ class Speicher:
             self._vermerken(wer, "einordnung", neu, "gesetzt", ersetzt=ersetzt, tag=tag)
         return self.ueberblick(tag, fuer_claude=True)
 
-    def ueberblick(self, tag: str | None = None, fuer_claude: bool = False) -> dict | None:
+    def ueberblick(self, tag: str | None = None, fuer_claude: bool = False, ausfuehrlich: bool = False) -> dict | None:
         """Der gültige Überblick von Claude für einen Tag, ohne Tag der des neuesten Tags; None, wenn es keinen gibt.
         Abschnitte in der Reihenfolge ihres ersten Auftretens (lose Aussagen unter dem Namen ""), Aussagen darin wie
         geschrieben. Für Claude fehlt jede Aussage, von der ein Beleg nachträglich ausgenommen ist; sie zählt nur in
-        `fehlen`, und ein Abschnitt ohne sichtbare Aussage erscheint nicht."""
+        `fehlen`, und ein Abschnitt ohne sichtbare Aussage erscheint nicht. `ausfuehrlich` (Web-App): jeder Beleg als
+        {id, unterhaltung, zeit} statt nur der Nummer."""
         sql = "SELECT * FROM einordnungen WHERE art = 'ueberblick' AND wer = 'claude' AND stand = 'gilt'"
         if tag is None:
             z = self.db.execute(sql + " ORDER BY wert DESC, id DESC LIMIT 1").fetchone()
@@ -1427,11 +1428,11 @@ class Speicher:
             z = self.db.execute(sql + " AND wert = ? ORDER BY id DESC LIMIT 1", (regeln.tag_lesen(tag, "eingabe"),)).fetchone()
         if z is None:
             return None
-        sichtbar = ("SELECT n.id FROM ueberblick_belege b JOIN nachrichten n ON n.id = b.nachricht_id JOIN unterhaltungen u ON u.id = n.unterhaltung_id"
+        sichtbar = ("SELECT n.id, n.unterhaltung_id, n.zeit FROM ueberblick_belege b JOIN nachrichten n ON n.id = b.nachricht_id JOIN unterhaltungen u ON u.id = n.unterhaltung_id"
                     " JOIN konten k ON k.id = u.konto_id WHERE b.aussage_id = ?" + (_FUER_CLAUDE if fuer_claude else "") + " ORDER BY n.id")
         abschnitte, fehlen = {}, 0
         for a in self.db.execute("SELECT * FROM ueberblick_aussagen WHERE einordnung_id = ? ORDER BY reihe", (z["id"],)).fetchall():
-            belege = [b[0] for b in self.db.execute(sichtbar, (a["id"],))]
+            belege = [({"id": b[0], "unterhaltung": b[1], "zeit": b[2]} if ausfuehrlich else b[0]) for b in self.db.execute(sichtbar, (a["id"],))]
             alle = self.db.execute("SELECT COUNT(*) FROM ueberblick_belege WHERE aussage_id = ?", (a["id"],)).fetchone()[0]
             if fuer_claude and (not belege or len(belege) != alle):
                 fehlen += 1
@@ -1439,6 +1440,14 @@ class Speicher:
             abschnitte.setdefault(a["abschnitt"], []).append({"text": a["text"], "belege": belege})
         return {"id": z["id"], "tag": z["wert"], "am": z["am"], "wer": z["wer"], "fehlen": fehlen,
                 "abschnitte": [{"name": name, "aussagen": liste} for name, liste in abschnitte.items()]}
+
+    def ausnahmen(self, fuer_claude: bool = False) -> dict:
+        """Wie viel Claude wegen der Ausnahmen nicht sieht, nach festen Regeln gezählt: Konten mit „Nicht für Claude“ und
+        Unterhaltungen, die für Claude nicht sichtbar sind (dieselbe Bedingung wie überall). Für Claude gibt es das nicht."""
+        self._nicht_fuer_claude(fuer_claude)
+        konten = self.db.execute("SELECT COUNT(*) FROM konten WHERE nicht_fuer_claude = 1").fetchone()[0]
+        verborgen = self.db.execute("SELECT COUNT(*) FROM unterhaltungen u JOIN konten k ON k.id = u.konto_id WHERE NOT (1 = 1" + _FUER_CLAUDE + ")").fetchone()[0]
+        return {"konten": konten, "unterhaltungen": verborgen}
 
     def vorschlag_entscheiden(self, vorschlag_id: int, annehmen: bool, ziel: int | None = None, wer: str = "ich") -> dict:
         """Der Betreiber stimmt zu oder verwirft. Zustimmen führt die beiden zusammen (`ziel` bleibt bestehen; ohne

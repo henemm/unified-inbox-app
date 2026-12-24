@@ -103,7 +103,7 @@ nav {
 }
 
 nav a {
-  flex: 1 1 auto;
+  flex: 1 1 auto; /* sechs Einträge: das längste Wort („Einstellungen“) bekommt mehr Platz und bricht nicht um */
   display: flex;
   align-items: center;
   justify-content: center;
@@ -385,6 +385,34 @@ a.terminkarte time { flex: 0 0 auto; font-size: 13px; color: var(--mu); white-sp
 a.unterhaltung-link { display: inline-flex; align-items: center; min-height: 44px; font-size: 14px; font-weight: 600; color: var(--ac); text-decoration: underline; }
 .bisher .knopf { width: 100%; margin-top: 8px; color: var(--ac); }
 .bisher .marke { margin-top: 4px; }
+
+/* ---- Heute und Überblick (Paket 8d) ------------------------------------------------------------------------ */
+.heute-seite { max-width: 720px; }
+.heute-seite .datum { margin-top: 0; }
+.heute-seite h2.abschnitt { font-size: 15px; margin: 22px 2px 7px; }
+.heute-seite ul { list-style: none; margin: 0; padding: 0; }
+.karte.ueberblick { background: var(--tint); border-color: var(--ac); }
+.kartenkopf { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.kartenkopf h2, .karte.warnung h2 { font-size: 16px; margin: 0; }
+.kartenkopf a { display: inline-flex; align-items: center; min-height: 44px; color: var(--ink); }
+.aussagen li { margin: 4px 0; }
+.karte .fuss { font-size: 14px; color: var(--mu); }
+.karte.warnung { color: #5A3300; background: #FBEFD9; border-color: #E5C48E; }
+a.beleg { display: inline-flex; align-items: center; justify-content: center; min-width: 44px; min-height: 44px; color: var(--ink); text-decoration: none; }
+a.beleg span { display: inline-block; min-width: 24px; padding: 0 6px; font-size: 13px; line-height: 24px; text-align: center; color: var(--ac); background: var(--tint); border: 1px solid var(--ac); border-radius: 99px; }
+.termine .termin { display: flex; gap: 12px; margin-top: 9px; padding: 12px 14px; min-height: 44px; color: inherit; text-decoration: none; background: var(--sf); border: 1px solid var(--li); border-radius: 16px; }
+.termin .zeit { flex: 0 0 5.5rem; font-weight: 600; }
+.termin p { margin: 0; }
+.termin .herkunft { font-size: 14px; color: var(--mu); }
+.stufe { font-weight: 600; }
+.stufe.sicher, .stufe.bestaetigt { color: #1B6B3A; }
+.stufe.vermutet { color: #8A4B08; }
+a.mehr { display: inline-flex; align-items: center; min-height: 44px; margin-top: 8px; color: var(--ac); }
+@media (prefers-color-scheme: dark) {
+  .karte.warnung { color: #F5C98A; background: #3A2C14; border-color: #6B5428; }
+  .stufe.sicher, .stufe.bestaetigt { color: #7FD6A0; }
+  .stufe.vermutet { color: #F5C98A; }
+}
 
 /* ---- Einstellungen (Paket 4e) ------------------------------------------------------------------------------ */
 .einstellungen-inhalt .karte .karte { margin-top: 10px; }

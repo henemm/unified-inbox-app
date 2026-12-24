@@ -45,7 +45,7 @@ def erwartet(speicher, **filter_) -> list[dict]:
 async def test_vorgabe_zeigt_nur_persoenliches(dienst, monat, browser):  # AC-6
     speicher, _ = monat
     direkt = erwartet(speicher, art="direkt")
-    async with seite(dienst, browser, angemeldet=True) as s:
+    async with seite(dienst, browser, angemeldet=True, pfad="/#/eingang") as s:
         await eingang(s)
         assert s.url.endswith("#/eingang")
         assert await s.get_by_role("button", name=t("web.eingang.persoenlich")).get_attribute("aria-pressed") == "true"
@@ -65,7 +65,7 @@ async def test_wartet_auf_dich_zeichen_und_filter(dienst, monat, browser):  # AC
     direkt = erwartet(speicher, art="direkt")
     wartend = [u for u in direkt if u["wartet_auf_dich"]]
     assert wartend and len(wartend) < len(direkt)
-    async with seite(dienst, browser, angemeldet=True) as s:
+    async with seite(dienst, browser, angemeldet=True, pfad="/#/eingang") as s:
         await eingang(s)
         assert await s.locator(ZEILEN + " .zeichen").count() == len(wartend)
         assert t("web.eingang.zeichen") in await s.locator(ZEILEN + " .zeichen").first.inner_text()
@@ -84,7 +84,7 @@ async def test_kanal_und_zeitraum(dienst, monat, browser):  # AC-8
     woche = erwartet(speicher, art="direkt", tage=7)
     beides = erwartet(speicher, art="direkt", kanal="linkedin", tage=7)
     assert linkedin and len(woche) < len(erwartet(speicher, art="direkt")) and not beides
-    async with seite(dienst, browser, angemeldet=True) as s:
+    async with seite(dienst, browser, angemeldet=True, pfad="/#/eingang") as s:
         await eingang(s)
         kanal = s.get_by_label(t("web.eingang.alle_kanaele"))
         await kanal.select_option(label=t("web.kanal.linkedin"))
@@ -104,7 +104,7 @@ async def test_blaettern_und_alle_arten(dienst, monat, browser):  # AC-9
     speicher, _ = monat
     alle = erwartet(speicher)
     assert len(alle) > 20
-    async with seite(dienst, browser, angemeldet=True) as s:
+    async with seite(dienst, browser, angemeldet=True, pfad="/#/eingang") as s:
         await eingang(s)
         mehr = s.get_by_role("button", name=t("web.eingang.mehr"))
         assert await mehr.count() == 0  # persönlich sind weniger als ein Abschnitt
@@ -122,7 +122,7 @@ async def test_html_in_titeln_bleibt_text(dienst, monat, browser):  # AC-10
     speicher, _ = monat
     mail = next(u for u in erwartet(speicher, art="direkt") if u["konto"]["kanal"] == "mail" and u["titel"])
     speicher.db.execute("UPDATE unterhaltungen SET titel = ? WHERE id = ?", ("<img src=x onerror=alert(1)> Fett", mail["id"]))
-    async with seite(dienst, browser, angemeldet=True) as s:
+    async with seite(dienst, browser, angemeldet=True, pfad="/#/eingang") as s:
         await eingang(s)
         assert await s.locator("ul.eingang img, ul.eingang script").count() == 0
         assert "<img src=x onerror=alert(1)> Fett" in await s.locator("ul.eingang").inner_text()
@@ -131,7 +131,7 @@ async def test_html_in_titeln_bleibt_text(dienst, monat, browser):  # AC-10
 @pytest.mark.parametrize("browser", BROWSER)
 async def test_masse_im_eingang(dienst, monat, browser):  # AC-11
     for groesse in (HANDY, RECHNER):
-        async with seite(dienst, browser, groesse, angemeldet=True) as s:
+        async with seite(dienst, browser, groesse, angemeldet=True, pfad="/#/eingang") as s:
             await eingang(s)
             await s.get_by_role("button", name=t("web.eingang.persoenlich")).click()
             await warten_auf(s, 20)
@@ -152,7 +152,7 @@ async def test_masse_im_eingang(dienst, monat, browser):  # AC-11
 @pytest.mark.parametrize("browser", BROWSER)
 @pytest.mark.parametrize("farben", ["light", "dark"])
 async def test_barrierefreiheit_im_eingang(dienst, monat, browser, farben):  # AC-11
-    async with seite(dienst, browser, angemeldet=True, farben=farben) as s:
+    async with seite(dienst, browser, angemeldet=True, farben=farben, pfad="/#/eingang") as s:
         await eingang(s)
         await s.get_by_role("button", name=t("web.eingang.persoenlich")).click()
         await warten_auf(s, 20)

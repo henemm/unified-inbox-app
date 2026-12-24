@@ -1,7 +1,7 @@
 // Die Web-App: ein Modul ohne Bauschritt. Sichtbare Texte kommen nur aus /api/texte (Katalog de/en), nie aus dem Code.
 // Alles aus Antworten wird mit textContent gesetzt, nie als HTML.
 
-const NAV = ['eingang', 'termine', 'personen', 'suche', 'einstellungen'];
+const NAV = ['heute', 'eingang', 'termine', 'personen', 'suche', 'einstellungen'];
 const OFFEN = ['anmelden', 'erstes-geraet'];
 let T = {};
 let angemeldet = false;
@@ -12,7 +12,7 @@ function el(name, eigenschaften = {}, ...kinder) {
   const e = document.createElement(name);
   for (const [k, v] of Object.entries(eigenschaften)) {
     if (k === 'text') e.textContent = v;
-    else e.setAttribute(k, v);
+    else e.setAttribute(k, Array.isArray(v) ? v.join(' ') : v);
   }
   e.append(...kinder);
   return e;
@@ -623,6 +623,134 @@ function seiteSuche() {
   return el('main', { class: 'suche-seite' }, el('h1', { text: t('web.nav.suche') }), feld, summe, fehler, liste, leer, mehr);
 }
 
+// ---- Heute und Überblick (Paket 8d) ---------------------------------------------------------------------------
+
+const KARTE_AUSSAGEN = 3;
+
+function datumLang(iso) {
+  return new Date(iso).toLocaleDateString(document.documentElement.lang || undefined, { weekday: 'long', day: 'numeric', month: 'long' });
+}
+
+function uhrzeit(iso) {
+  return new Date(iso).toLocaleTimeString(document.documentElement.lang || undefined, { hour: '2-digit', minute: '2-digit' });
+}
+
+const zahlText = (n, eins, viele) => (n === 1 ? t(eins) : fmt(t(viele), { n }));
+
+// Belegnummern: dieselbe Nachricht trägt im ganzen Überblick dieselbe Nummer, in der Reihenfolge des ersten Auftretens.
+function belegNummern(x) {
+  const nummern = new Map();
+  for (const a of x.abschnitte) {
+    for (const aussage of a.aussagen) for (const b of aussage.belege) if (!nummern.has(b.id)) nummern.set(b.id, nummern.size + 1);
+  }
+  return nummern;
+}
+
+function aussageZeile(aussage, nummern) {
+  const belege = aussage.belege.map((b) => {
+    const nr = nummern.get(b.id);
+    return el('a', { class: 'beleg', href: '#/unterhaltung/' + b.unterhaltung,
+      'aria-label': t('web.unterhaltung.beleg') + ' ' + nr + ' (' + nachrichtZeit(b.zeit) + ')' }, el('span', { text: String(nr) }));
+  });
+  return el('li', {}, el('span', { text: aussage.text }), ' ', ...belege);
+}
+
+function ueberblickKarte(x, ausnahmen) {
+  const nummern = belegNummern(x);
+  const lose = x.abschnitte.find((a) => a.name === '')?.aussagen ?? [];
+  const aussagen = lose.length ? lose : x.abschnitte.flatMap((a) => a.aussagen).slice(0, KARTE_AUSSAGEN);
+  const teile = [zahlText(nummern.size, 'web.heute.belege_eins', 'web.heute.belege'), t('web.heute.von_claude')];
+  if (ausnahmen.konten > 0) teile.push(zahlText(ausnahmen.konten, 'web.heute.konten_eins', 'web.heute.konten'));
+  return el('section', { class: ['karte', 'ueberblick'] },
+    el('div', { class: 'kartenkopf' },
+      el('h2', {}, el('a', { href: '#/ueberblick', text: t('web.heute.karte') })),
+      el('time', { datetime: x.am, text: uhrzeit(x.am) })),
+    el('ul', { class: 'aussagen' }, ...aussagen.map((a) => el('li', { text: a.text }))),
+    el('p', { class: 'fuss', text: teile.join(' · ') }));
+}
+
+function terminZeile(x, morgen) {
+  const stufe = x.herkunft_stufe in { sicher: 1, vermutet: 1, bestaetigt: 1 } ? x.herkunft_stufe : 'unbekannt';
+  const zeit = x.ganztags ? t('web.heute.ganztags') : uhrzeit(x.beginn);
+  const herkunft = el('p', { class: 'herkunft' }, x.konto.bezeichnung + ' · ');
+  if (stufe === 'unbekannt') herkunft.append(t('web.heute.herkunft.unbekannt'));
+  else {
+    herkunft.append(el('span', { class: 'stufe ' + stufe, text: t('web.heute.herkunft.' + stufe) }));
+    const betreff = x.herkunft?.[0]?.nachricht?.betreff;
+    if (betreff) herkunft.append(' ' + betreff);
+  }
+  return el('li', {}, el('a', { class: 'termin', href: '#/termine/' + x.id },
+    el('span', { class: 'zeit', text: (morgen ? t('web.heute.morgen') + ' ' : '') + zeit }),
+    el('div', {}, el('p', { class: 'titel', text: x.titel }), herkunft)));
+}
+
+function quellenKarte(quellen) {
+  return el('section', { class: ['karte', 'warnung'] },
+    el('h2', { text: quellen.length === 1 ? t('web.heute.quelle_eine') : fmt(t('web.heute.quellen'), { n: quellen.length }) }),
+    ...quellen.map((q) => el('p', { text: fmt(t('web.heute.quelle_text'), { name: q.bezeichnung, seit: nachrichtZeit(q.seit) }) })));
+}
+
+function seiteHeute() {
+  const fehler = el('p', { class: 'fehler', role: 'alert' });
+  const inhalt = el('div', {});
+  async function laden() {
+    const [heute, ueberblick] = await Promise.allSettled([holen('/api/heute'), holen('/api/ueberblick')]);
+    if (heute.status !== 'fulfilled') {
+      fehler.textContent = t('web.fehler');
+      return;
+    }
+    const h = heute.value;
+    const x = ueberblick.status === 'fulfilled' ? ueberblick.value.ueberblick : null;
+    const ausnahmen = ueberblick.status === 'fulfilled' ? ueberblick.value.ausnahmen : { konten: 0, unterhaltungen: 0 };
+    const teile = [];
+    // Ein Überblick eines früheren Tages gilt hier als keiner.
+    if (x && x.tag === h.tag) teile.push(ueberblickKarte(x, ausnahmen));
+    else teile.push(el('section', { class: ['karte', 'warnung', 'ohne'] }, el('h2', { text: t('web.heute.ohne_titel') }), el('p', { text: t('web.heute.ohne_text') })));
+    if (h.wartet_auf_mich.anzahl > 0) {
+      teile.push(el('h2', { class: 'abschnitt', text: fmt(t('web.heute.wartet'), { n: h.wartet_auf_mich.anzahl }) }),
+        el('ul', { class: 'eingang' }, ...h.wartet_auf_mich.unterhaltungen.map(zeile)));
+      if (h.wartet_auf_mich.mehr) teile.push(el('a', { class: 'mehr', href: '#/eingang', text: t('web.eingang.mehr') }));
+    }
+    const termine = [...h.termine.heute.map((x2) => terminZeile(x2, false)), ...h.termine.morgen.map((x2) => terminZeile(x2, true))];
+    if (termine.length) teile.push(el('h2', { class: 'abschnitt', text: t('web.heute.termine') }), el('ul', { class: 'termine' }, ...termine));
+    if (h.quellen.length) teile.push(quellenKarte(h.quellen));
+    inhalt.replaceChildren(...teile);
+  }
+  laden();
+  return el('main', { class: 'heute-seite' }, el('h1', { text: t('web.nav.heute') }),
+    el('p', { class: ['datum', 'leise'], text: datumLang(new Date().toISOString()) }), fehler, inhalt);
+}
+
+function seiteUeberblick() {
+  const fehler = el('p', { class: 'fehler', role: 'alert' });
+  const inhalt = el('div', {});
+  async function laden() {
+    try {
+      const antwort = await holen('/api/ueberblick');
+      const x = antwort.ueberblick;
+      if (!x) return;
+      const nummern = belegNummern(x);
+      const zeilen = [el('p', { class: ['datum', 'leise'], text: fmt(t('web.ueberblick.zeile'), { datum: datumLang(x.tag + 'T12:00:00'), zeit: uhrzeit(x.am) }) })];
+      for (const a of x.abschnitte) {
+        if (a.name) zeilen.push(el('h2', { class: 'abschnitt', text: a.name }));
+        zeilen.push(el('ul', { class: 'aussagen' }, ...a.aussagen.map((aussage) => aussageZeile(aussage, nummern))));
+      }
+      const heute = await holen('/api/heute').catch(() => ({ quellen: [] }));
+      for (const q of heute.quellen) {
+        zeilen.push(el('section', { class: ['karte', 'warnung'] }, el('h2', { text: fmt(t('web.ueberblick.quelle_gestoert'), { name: q.bezeichnung }) }),
+          el('p', { text: fmt(t('web.ueberblick.quelle_seit'), { seit: nachrichtZeit(q.seit) }) })));
+      }
+      zeilen.push(el('p', { class: ['leise', 'ausnahmen'], text: zahlText(antwort.ausnahmen.unterhaltungen, 'web.ueberblick.ausnahmen_eine', 'web.ueberblick.ausnahmen') }));
+      inhalt.replaceChildren(...zeilen);
+    } catch {
+      fehler.textContent = t('web.fehler');
+    }
+  }
+  laden();
+  return el('main', { class: 'heute-seite' }, el('a', { class: 'zurueck', href: '#/heute', text: '‹ ' + t('web.ueberblick.zurueck') }),
+    el('h1', { text: t('web.ueberblick.titel') }), fehler, inhalt);
+}
+
 // ---- Termine und Termin (Paket 6g) ----------------------------------------------------------------------------
 
 const TERMIN_TAGE = 14;
@@ -852,7 +980,7 @@ function rahmen(aktiv, rest) {
   const nav = el('nav');
   for (const ziel of NAV) {
     const a = el('a', { href: '#/' + ziel, text: t('web.nav.' + ziel) });
-    if (ziel === aktiv) a.setAttribute('aria-current', 'page');
+    if (ziel === aktiv || (aktiv === 'ueberblick' && ziel === 'heute')) a.setAttribute('aria-current', 'page');
     // Sofort zeigen statt auf das spätere hashchange zu warten.
     a.addEventListener('click', (ereignis) => {
       ereignis.preventDefault();
@@ -861,7 +989,7 @@ function rahmen(aktiv, rest) {
     });
     nav.append(a);
   }
-  const inhalt = aktiv === 'eingang' ? seiteGeteilt()
+  const inhalt = aktiv === 'heute' ? seiteHeute() : aktiv === 'ueberblick' ? seiteUeberblick() : aktiv === 'eingang' ? seiteGeteilt()
     : aktiv === 'termine' ? (/^\d+$/.test(rest ?? '') ? seiteTermin(rest) : seiteTermine())
       : aktiv === 'personen' ? (/^\d+$/.test(rest ?? '') ? seitePerson(rest) : seitePersonen())
         : aktiv === 'suche' ? seiteSuche()
@@ -875,7 +1003,7 @@ function zeigen() {
   let ziel = erstes;
   const nummer = erstes === 'unterhaltung' && /^\d+$/.test(rest ?? '') ? rest : '';
   if (nummer) ziel = 'eingang';
-  const erlaubt = angemeldet ? NAV : OFFEN;
+  const erlaubt = angemeldet ? [...NAV, 'ueberblick'] : OFFEN;
   if (!erlaubt.includes(ziel)) {
     ziel = erlaubt[0];
     history.replaceState(null, '', '#/' + ziel);

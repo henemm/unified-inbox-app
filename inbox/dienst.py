@@ -287,6 +287,12 @@ async def heute(anfrage: web.Request) -> web.Response:
     return _antwort(anfrage.app[SPEICHER].heute())
 
 
+async def ueberblick(anfrage: web.Request) -> web.Response:
+    angaben = _angaben(anfrage, {"tag"})
+    speicher = anfrage.app[SPEICHER]
+    return _antwort({"ueberblick": speicher.ueberblick(angaben.get("tag"), ausfuehrlich=True), "ausnahmen": speicher.ausnahmen()})
+
+
 async def termine(anfrage: web.Request) -> web.Response:
     angaben = _angaben(anfrage, {"von", "bis"})
     return _antwort({"termine": anfrage.app[SPEICHER].termine(**angaben)})
@@ -560,7 +566,7 @@ def app_bauen(einstellungen: Einstellungen, speicher: Speicher | None = None, ve
                           ("/api/unterhaltungen/{id}/einordnungen", unterhaltung_einordnungen),
                           ("/api/personen", personen), ("/api/personenliste", personenliste), ("/api/gruppen", gruppen), ("/api/termine", termine), ("/api/termine/{id}", termin),
                           ("/api/personen/{id}", person), ("/api/personen/{id}/verlauf", person_verlauf), ("/api/merkmale", merkmale),
-                          ("/api/vorschlaege", vorschlaege), ("/api/offen/wartet-auf-mich", wartet_auf_mich), ("/api/heute", heute),
+                          ("/api/vorschlaege", vorschlaege), ("/api/offen/wartet-auf-mich", wartet_auf_mich), ("/api/heute", heute), ("/api/ueberblick", ueberblick),
                           ("/api/offen/ich-warte", ich_warte)):
         app.router.add_get(pfad, handler, expect_handler=_erwartung)
     app.router.add_post("/api/suche", suche_web, expect_handler=_erwartung)
