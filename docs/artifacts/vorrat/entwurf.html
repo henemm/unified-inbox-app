@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="de"><head><meta charset="utf-8"><title>Entwurf: Vorrat, ohne Netz, Version (#16)</title>
+<style>
+:root{--bg:#F2F4F0;--sf:#fff;--ink:#1A2521;--mu:#4C5752;--li:#D3D9D0;--ac:#1F6F5B;--auf:#fff;--tint:#E3EFEA;--warn:#FFF3D6;--warnr:#E3C77A;--fehler:#A1260F}
+*{box-sizing:border-box}body{margin:0;background:#E8EBE6;color:var(--ink);font:15px/1.45 system-ui,-apple-system,sans-serif;padding:28px}
+h1{font-size:24px;margin:0 0 4px}.sub{color:var(--mu);margin:0 0 22px}
+.zeile{display:grid;grid-template-columns:repeat(3,372px);gap:26px;margin-bottom:34px;align-items:start}
+.zelle h3{font-size:14px;min-height:42px;margin:0 0 8px;color:var(--mu);font-weight:600}.zelle h3 b{color:var(--ink)}
+.ph{width:372px;height:600px;border:1px solid #bfc6bc;border-radius:30px;overflow:hidden;background:var(--bg);display:flex;flex-direction:column;position:relative}
+.sb{height:28px;flex:none}.in{flex:1;overflow:hidden;padding:6px 18px 12px;position:relative}
+.nav{flex:none;height:64px;background:var(--sf);border-top:1px solid var(--li);display:flex;justify-content:space-around;align-items:center;font-size:11px;color:var(--mu);padding:0 4px}
+.nav span{padding:6px 5px;border-radius:12px}.nav .a{background:var(--tint);color:var(--ac);font-weight:700}
+h2{font-size:26px;line-height:1.15;margin:6px 0 10px}h4{font-size:15px;margin:14px 0 6px}
+.k{background:var(--sf);border:1px solid var(--li);border-radius:16px;padding:12px 14px;margin-bottom:10px}
+.k p{margin:0 0 4px}.k small,.mu{color:var(--mu);font-size:13px}
+.m{display:inline-block;font-size:11px;background:var(--tint);color:var(--ac);border-radius:8px;padding:1px 7px;font-weight:600}
+.b{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:0 16px;border-radius:22px;border:1px solid var(--li);background:var(--sf);font-weight:600;font-size:15px;margin:6px 8px 0 0}
+.b.h{background:var(--ac);color:var(--auf);border-color:var(--ac)}.b.x{opacity:.45}
+.off{background:var(--warn);border-bottom:1px solid var(--warnr);padding:8px 18px;font-size:13px;margin:0 -18px 8px;display:flex;gap:8px;align-items:center}
+.pille{position:absolute;left:50%;transform:translateX(-50%);bottom:12px;background:var(--ink);color:#fff;border-radius:20px;padding:8px 16px;font-size:13px;white-space:nowrap}
+.neu{background:var(--ac);color:var(--auf);margin:0 -18px 8px;padding:10px 18px;display:flex;justify-content:space-between;align-items:center;font-weight:600;font-size:14px}
+.neu i{font-style:normal;background:#fff;color:var(--ac);border-radius:16px;padding:6px 12px;min-height:32px;display:inline-flex;align-items:center}
+.sch{position:absolute;inset:0;background:rgba(26,37,33,.38);display:flex;align-items:flex-end;padding:14px}
+.blatt{background:var(--sf);border-radius:22px;padding:16px;width:100%}.blatt p{margin:0 0 6px}
+.such{border:1px solid var(--li);background:var(--sf);border-radius:14px;min-height:48px;padding:10px 14px;margin-bottom:8px}
+.leer{text-align:center;margin-top:120px}.leer .o{width:64px;height:64px;border-radius:32px;background:var(--tint);margin:0 auto 14px}
+.hint{background:var(--tint);border:1px solid #b9d6cb;border-radius:16px;padding:12px 14px;margin-bottom:10px}
+.symbole{display:flex;gap:10px}.sy{text-align:center;font-size:12px;color:var(--mu)}.sy svg{width:104px;height:104px;display:block;margin:0 auto 6px}
+.alt{display:inline-block;background:#fff;border:1px solid var(--li);border-radius:8px;padding:0 6px;font-size:12px;margin-left:6px;color:var(--ac)}
+.gr{margin-top:18px;border:1px dashed #9aa59e;border-radius:12px;padding:12px;color:var(--mu);font-size:13px}
+</style></head><body>
+<h1>Entwurf: Vorrat ohne Netz, Version, Löschen (#16)</h1>
+<p class="sub">Handy-Format, nur hell, erfundene Daten. „Heute“ ist der jetzige Stand der Seite, „Entwurf“ das Neue. Alle Texte sind Vorschläge zur Freigabe.</p>
+
+<div class="zeile">
+<div class="zelle"><h3><b>Heute</b> · Eingang, mit Netz</h3><div class="ph"><div class="sb"></div><div class="in"><h2>Eingang</h2>
+<div class="k"><p><b>Lena Muster</b> <span class="m">Signal</span></p><small>Passt Donnerstag um 10 Uhr? · gestern</small></div>
+<div class="k"><p><b>Café Beispiel</b> <span class="m">Mail</span></p><small>Ihre Reservierung für Freitag · Mo</small></div>
+<div class="k"><p><b>Tom Probe</b> <span class="m">WhatsApp</span></p><small>Danke für die Unterlagen! · So</small></div></div>
+<div class="nav"><span>Heute</span><span class="a">Eingang</span><span>Termine</span><span>Personen</span><span>Suche</span><span>Mehr</span></div></div></div>
+<div class="zelle"><h3><b>Entwurf A</b> · Hinweis ohne Netz, Leiste oben (Empfehlung)</h3><div class="ph"><div class="sb"></div><div class="in"><div class="off"><span style="color:#8a6d00">●</span> <span><b>Ohne Netz</b> · Stand vom 24.12., 07:42 Uhr</span></div><h2>Eingang</h2>
+<div class="k"><p><b>Lena Muster</b> <span class="m">Signal</span></p><small>Passt Donnerstag um 10 Uhr? · gestern</small></div>
+<div class="k"><p><b>Café Beispiel</b> <span class="m">Mail</span></p><small>Ihre Reservierung für Freitag · Mo</small></div>
+<div class="k"><p><b>Tom Probe</b> <span class="m">WhatsApp</span></p><small>Danke für die Unterlagen! · So</small></div></div>
+<div class="nav"><span>Heute</span><span class="a">Eingang</span><span>Termine</span><span>Personen</span><span>Suche</span><span>Mehr</span></div></div></div>
+<div class="zelle"><h3><b>Alternative B</b> · Kapsel unten, die sich nach 5 Sekunden einklappt</h3><div class="ph"><div class="sb"></div><div class="in"><h2>Eingang</h2>
+<div class="k"><p><b>Lena Muster</b> <span class="m">Signal</span></p><small>Passt Donnerstag um 10 Uhr? · gestern</small></div>
+<div class="k"><p><b>Café Beispiel</b> <span class="m">Mail</span></p><small>Ihre Reservierung für Freitag · Mo</small></div>
+<div class="k"><p><b>Tom Probe</b> <span class="m">WhatsApp</span></p><small>Danke für die Unterlagen! · So</small></div><div class="pille">Ohne Netz · Stand 07:42</div></div>
+<div class="nav"><span>Heute</span><span class="a">Eingang</span><span>Termine</span><span>Personen</span><span>Suche</span><span>Mehr</span></div></div></div>
+</div>
+
+<div class="zeile">
+<div class="zelle"><h3><b>Heute</b> · Termin, mit Netz</h3><div class="ph"><div class="sb"></div><div class="in"><h2>Treffen mit Lena</h2><p class="mu">Do 31.12., 10:00 Uhr</p>
+<div class="k"><p><b>Herkunft</b> <span class="m">vermutet</span></p><small>Aus einer Nachricht von Lena Muster (Signal)</small>
+<div><span class="b h">Bestätigen</span><span class="b">Verwerfen</span></div></div></div>
+<div class="nav"><span>Heute</span><span>Eingang</span><span class="a">Termine</span><span>Personen</span><span>Suche</span><span>Mehr</span></div></div></div>
+<div class="zelle"><h3><b>Entwurf</b> · gesperrte Knöpfe ohne Netz</h3><div class="ph"><div class="sb"></div><div class="in"><div class="off"><span style="color:#8a6d00">●</span> <span><b>Ohne Netz</b> · Stand vom 24.12., 07:42 Uhr</span></div><h2>Treffen mit Lena</h2><p class="mu">Do 31.12., 10:00 Uhr</p>
+<div class="k"><p><b>Herkunft</b> <span class="m">vermutet</span></p><small>Aus einer Nachricht von Lena Muster (Signal)</small>
+<div><span class="b h x">Bestätigen</span><span class="b x">Verwerfen</span></div><small>Nur mit Netz</small></div></div>
+<div class="nav"><span>Heute</span><span>Eingang</span><span class="a">Termine</span><span>Personen</span><span>Suche</span><span>Mehr</span></div></div></div>
+<div class="zelle"><h3><b>Entwurf</b> · Neue Version bereit</h3><div class="ph"><div class="sb"></div><div class="in"><div class="neu"><span>Neue Version bereit</span><i>Aktualisieren</i></div><h2>Heute</h2>
+<div class="k"><p><b>Überblick von heute früh</b></p><small>Zwei Termine, eine Antwort offen.</small></div>
+<div class="k"><p><b>Wartet auf dich</b></p><small>Lena Muster · Passt Donnerstag um 10 Uhr?</small></div></div>
+<div class="nav"><span class="a">Heute</span><span>Eingang</span><span>Termine</span><span>Personen</span><span>Suche</span><span>Mehr</span></div></div></div>
+</div>
+
+<div class="zeile">
+<div class="zelle"><h3><b>Heute</b> · Einstellungen (unten, gekürzt)</h3><div class="ph"><div class="sb"></div><div class="in"><h2>Einstellungen</h2><h4>Quellen</h4>
+<div class="k"><p><b>Mail privat</b> <span class="m">läuft</span></p><small>Letzter Abruf vor 4 Minuten</small></div>
+<h4>Gruppen</h4><div class="k"><p><b>Skatrunde</b></p><small>wird gelesen</small></div><div class="gr">Hier gibt es noch keinen Abschnitt „Dieses Gerät“ und keine Version.</div></div>
+<div class="nav"><span>Heute</span><span>Eingang</span><span>Termine</span><span>Personen</span><span>Suche</span><span class="a">Mehr</span></div></div></div>
+<div class="zelle"><h3><b>Entwurf</b> · Dieses Gerät und Version</h3><div class="ph"><div class="sb"></div><div class="in"><h2>Einstellungen</h2><h4>Dieses Gerät</h4>
+<div class="k"><p><b>Vorrat:</b> letzte 30 Tage, 412 Nachrichten</p><small>Dauerhaft gespeichert</small><div><span class="b">Vorrat löschen</span></div></div>
+<div class="k"><p><b>Abmelden</b></p><span class="b">Abmelden</span></div>
+<h4>Version</h4><div class="k"><p>Version 7f3a91 · aktuell</p><span class="b">Auf Neueres prüfen</span></div></div>
+<div class="nav"><span>Heute</span><span>Eingang</span><span>Termine</span><span>Personen</span><span>Suche</span><span class="a">Mehr</span></div></div></div>
+<div class="zelle"><h3><b>Entwurf</b> · Rückfrage Vorrat löschen</h3><div class="ph"><div class="sb"></div><div class="in"><h2>Einstellungen</h2><h4>Dieses Gerät</h4>
+<div class="k"><p><b>Vorrat:</b> letzte 30 Tage, 412 Nachrichten</p><div><span class="b">Vorrat löschen</span></div></div>
+<div class="sch"><div class="blatt"><p><b>Vorrat auf diesem Gerät löschen?</b></p><p class="mu">Die Nachrichten der letzten 30 Tage werden von diesem Gerät entfernt. Mit Netz lädt die App sie beim nächsten Start neu.</p><span class="b h">Endgültig löschen</span><span class="b">Abbrechen</span></div></div></div>
+<div class="nav"><span>Heute</span><span>Eingang</span><span>Termine</span><span>Personen</span><span>Suche</span><span class="a">Mehr</span></div></div></div>
+</div>
+
+<div class="zeile">
+<div class="zelle"><h3><b>Entwurf</b> · Ansage beim Abmelden</h3><div class="ph"><div class="sb"></div><div class="in"><h2>Einstellungen</h2><h4>Dieses Gerät</h4>
+<div class="k"><p><b>Abmelden</b></p><span class="b">Abmelden</span></div>
+<div class="sch"><div class="blatt"><p><b>Abmelden?</b></p><p class="mu">Auch der Vorrat auf diesem Gerät wird gelöscht. Danach ist die App ohne Netz leer.</p><span class="b h">Abmelden</span><span class="b">Abbrechen</span></div></div></div>
+<div class="nav"><span>Heute</span><span>Eingang</span><span>Termine</span><span>Personen</span><span>Suche</span><span class="a">Mehr</span></div></div></div>
+<div class="zelle"><h3><b>Entwurf</b> · Kein Vorrat, ohne Netz</h3><div class="ph"><div class="sb"></div><div class="in"><div class="off"><span style="color:#8a6d00">●</span> <span><b>Ohne Netz</b></span></div><div class="leer"><div class="o"></div><h2>Kein Vorrat auf diesem Gerät</h2><p class="mu">Öffne die App einmal mit Netz, dann lädt sie die letzten 30 Tage.</p></div></div>
+<div class="nav"><span class="a">Heute</span><span>Eingang</span><span>Termine</span><span>Personen</span><span>Suche</span><span>Mehr</span></div></div></div>
+<div class="zelle"><h3><b>Entwurf</b> · Hinweis Startbildschirm (einmal, auf dem iPhone)</h3><div class="ph"><div class="sb"></div><div class="in"><h2>Heute</h2>
+<div class="hint"><p><b>Damit der Vorrat bleibt</b></p><p class="mu">Lege die App auf den Startbildschirm: Tippe auf „Teilen“ und wähle „Zum Home-Bildschirm“. Sonst löscht das iPhone ihn nach etwa einer Woche ohne Nutzung.</p><span class="b h">Verstanden</span></div>
+<div class="k"><p><b>Überblick von heute früh</b></p><small>Zwei Termine, eine Antwort offen.</small></div></div>
+<div class="nav"><span class="a">Heute</span><span>Eingang</span><span>Termine</span><span>Personen</span><span>Suche</span><span>Mehr</span></div></div></div>
+</div>
+
+<div class="zeile">
+<div class="zelle"><h3><b>Heute</b> · Suche</h3><div class="ph"><div class="sb"></div><div class="in"><h2>Suche</h2><div class="gr">Die Seite Suche entsteht gerade (#39) und kennt noch keinen Vorrat.</div></div>
+<div class="nav"><span>Heute</span><span>Eingang</span><span>Termine</span><span>Personen</span><span class="a">Suche</span><span>Mehr</span></div></div></div>
+<div class="zelle"><h3><b>Entwurf</b> · Suche im Vorrat, ohne Netz</h3><div class="ph"><div class="sb"></div><div class="in"><div class="off"><span style="color:#8a6d00">●</span> <span><b>Ohne Netz</b> · Suche im Vorrat</span></div><h2>Suche</h2><div class="such">Fahrplan</div>
+<div class="k"><p><b>Lena Muster</b> <span class="m">Signal</span></p><small>… der <b>Fahrplan</b> ändert sich ab Montag …</small></div>
+<div class="k"><p><b>Tom Probe</b> <span class="m">Mail</span></p><small>… neuer <b>Fahrplan</b> im Anhang …</small></div>
+<p class="mu">Gesucht wird nur in den letzten 30 Tagen auf diesem Gerät.</p></div>
+<div class="nav"><span>Heute</span><span>Eingang</span><span>Termine</span><span>Personen</span><span class="a">Suche</span><span>Mehr</span></div></div></div>
+<div class="zelle"><h3><b>Entwurf</b> · App-Symbol <span class="alt">A: Posteingang (Empfehlung)</span> <span class="alt">B: Zusammenfluss</span></h3>
+<div class="symbole">
+<div class="sy"><svg viewBox="0 0 100 100"><rect width="100" height="100" rx="22" fill="#E8EBE6" stroke="#bfc6bc"/><text x="50" y="58" text-anchor="middle" font-size="22" fill="#4C5752" font-family="system-ui">Heute</text></svg>Heute: Buchstabe vom Browser</div>
+<div class="sy"><svg viewBox="0 0 100 100"><rect width="100" height="100" rx="22" fill="#1F6F5B"/><path d="M24 54 L33 30 H67 L76 54 V70 H24Z" fill="none" stroke="#fff" stroke-width="5" stroke-linejoin="round"/><path d="M24 54 H40 Q42 62 50 62 Q58 62 60 54 H76" fill="none" stroke="#fff" stroke-width="5" stroke-linejoin="round"/></svg>A: Posteingang</div>
+<div class="sy"><svg viewBox="0 0 100 100"><rect width="100" height="100" rx="22" fill="#1F6F5B"/><g fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round"><path d="M24 30 Q50 30 50 50"/><path d="M24 50 H50"/><path d="M24 70 Q50 70 50 50"/><path d="M50 50 H76"/></g><circle cx="76" cy="50" r="6" fill="#fff"/></svg>B: Zusammenfluss</div>
+</div></div>
+</div>
+</body></html>
