@@ -225,6 +225,7 @@ Protokoll: Der Dienst schreibt kein Zugriffslog (Adressen enthalten Suchwörter)
 | `GET /api/unterhaltungen/<nr>/nachrichten?vor=&anzahl=` | Nachrichten in Abschnitten |
 | `GET /api/suche?q=&vor=&anzahl=` | Volltextsuche |
 | `GET /api/termine?von=&bis=` | Termine |
+| `GET /api/vorrat?stand=<n>` | Vorrat der letzten 30 Tage: bei gleichem Stand `{stand, unveraendert: true}`, sonst der ganze Schnappschuss (Unterhaltungen mit Nachrichten und Einordnungen, Personen mit Verlauf, Termine, Heute, Überblick); nur lesend, nur mit Sitzung |
 
 Fehler: `{"fehler": code, "meldung": Text}` in der Sprache der Anfrage; `unbekannt` ist 404, `anmeldung` 401, `intern` 500, alles andere 400. Unbekannte Angaben in der Adresse werden abgelehnt.
 
