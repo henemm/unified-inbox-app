@@ -9,6 +9,8 @@ Wants=network-online.target
 User=<BENUTZER>
 Group=<BENUTZER>
 WorkingDirectory=<ORDNER>/software
+# Alle Einstellungen der Instanz; gehört root (600), systemd liest sie vor dem Start
+EnvironmentFile=<ORDNER>/einstellungen.env
 ExecStart=<ORDNER>/python/bin/python -m inbox
 Restart=on-failure
 RestartSec=5
