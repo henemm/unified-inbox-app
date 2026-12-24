@@ -339,6 +339,18 @@ button.schalter[aria-checked="true"] i { background: var(--ac); }
 button.schalter[aria-checked="true"] i::after { left: 21px; }
 @media (prefers-color-scheme: dark) { .marke { color: #F5C98A; background: #3A2C14; } }
 
+/* ---- Suche (Paket 4d-2) --------------------------------------------------------------------------------------- */
+.suche-seite { max-width: 720px; }
+.suche-seite input[type="search"] { margin-top: 8px; }
+.suche-seite .summe { margin: 12px 2px 0; font-size: 14px; color: var(--mu); }
+.suche-seite .summe:empty { display: none; }
+ul.trefferliste { list-style: none; margin: 0; padding: 0; }
+a.treffer { display: block; margin-top: 9px; padding: 12px 14px; color: var(--ink); text-decoration: none; background: var(--sf); border: 1px solid var(--li); border-radius: 16px; overflow-wrap: anywhere; }
+a.treffer .kopf { margin: 0 0 4px; }
+a.treffer small { font-size: 14px; color: var(--mu); }
+a.treffer .auszug { margin: 4px 0 0; font-size: 14px; color: var(--mu); }
+.suche-seite mark { color: var(--ink); background: var(--tint); border-radius: 4px; padding: 0 2px; font-weight: 600; }
+.suche-seite .knopf { width: 100%; margin-top: 12px; }
 /* Termine und Termin (Entwurf Variante A): Karten nach Tagen, Herkunft als Zeichen; „Woher“ oben auf der Terminseite */
 :root { --bern: #8A4B08; --bern-bg: #FBEFD9; }
 @media (prefers-color-scheme: dark) { :root { --bern: #F5C98A; --bern-bg: #3A2C14; } }
