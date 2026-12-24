@@ -1,0 +1,14 @@
+# Zeitgeber der Morgen-Sitzung (docs/konnektor.md, „Tagesüberblick“). Kopie nach /etc/systemd/system/, dann
+# `systemctl daemon-reload && systemctl enable --now inbox-morgen.timer`.
+[Unit]
+Description=Unified Inbox: Morgen-Sitzung (Tagesüberblick)
+
+[Timer]
+# Serverzeit; der Überblick soll vor dem Aufstehen stehen.
+OnCalendar=*-*-* 05:45:00
+RandomizedDelaySec=5min
+# Ein verpasster Lauf wird nicht nachgeholt: ein Überblick von gestern Mittag hilft niemandem, „Heute“ zeigt die feste Fassung.
+Persistent=false
+
+[Install]
+WantedBy=timers.target

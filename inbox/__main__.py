@@ -1,6 +1,7 @@
 """Start des Dienstes: python -m inbox. Die Einstellungen kommen aus der Umgebung (betrieb/einstellungen.beispiel).
 
 Zugänge für den Konnektor, bis die Web-App sie zeigt: python -m inbox zugang anlegen "<Bezeichnung>" | liste | widerrufen <Nummer>.
+`python -m inbox morgen [auswerten]` ist die Morgen-Sitzung (inbox/morgen.py).
 `python -m inbox code` stellt auf dem Server einen Code zum Koppeln eines Geräts aus (der erste geht nur so)."""
 import logging
 import sqlite3
@@ -8,7 +9,7 @@ import sys
 
 from aiohttp import web
 
-from . import texte
+from . import morgen, texte
 from .anmeldung import CODE_GILT, Anmeldung
 from .dienst import app_bauen
 from .einstellungen import laden
@@ -66,9 +67,19 @@ def code() -> None:
                      adresse=einstellungen.adresse))
 
 
+def morgen_sitzung(angaben: list[str]) -> int:
+    """Die Morgen-Sitzung (Issue #24); Ausgang 0 nur, wenn ein Überblick abgelegt wurde."""
+    try:
+        return morgen.kommando(angaben, laden())
+    except Fehler as f:
+        raise SystemExit(texte.text(texte.VORGABE, "fehler." + f.code, **f.angaben)) from None
+
+
 def main() -> None:
     if sys.argv[1:2] == ["zugang"]:
         return zugang(sys.argv[2:])
+    if sys.argv[1:2] == ["morgen"]:
+        raise SystemExit(morgen_sitzung(sys.argv[2:]))
     if sys.argv[1:] == ["code"]:
         return code()
     if sys.argv[1:]:
