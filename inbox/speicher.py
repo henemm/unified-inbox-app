@@ -1937,6 +1937,29 @@ class Speicher:
             self._vermerken(wer, "termin", h["termin_id"], "herkunft_" + stufe, nachricht=h["nachricht_id"])
         return {"id": h["id"], "termin": h["termin_id"], "stufe": stufe}
 
+    def herkunft_vorschlagen(self, termin_id: int, belege, wer: str = "claude") -> dict:
+        """Claude vermutet, dass Nachrichten der Anlass eines Termins sind: nur mit Beleg (Nummern von Nachrichten, die
+        Claude sehen darf, sonst `beleg_fehlt` oder `beleg_unbekannt`; verborgene klingen wie nicht vorhandene) und nur für
+        einen Termin, den Claude sehen darf. Neu entsteht die Stufe `vermutet`; eine vorhandene Herkunft (sicher, bestätigt,
+        verworfen, schon vermutet) bleibt unverändert. Antwort: {termin, herkunft: [{id, nachricht, stufe, neu}]}."""
+        if wer != "claude":
+            raise Fehler("eingabe")
+        belege = self._belege_lesen(belege)
+        ergebnis = []
+        with self._schreiben() as db:
+            termin = self._eins("SELECT t.id FROM termine t JOIN konten k ON k.id = t.konto_id WHERE t.id = ?" + _FUER_CLAUDE_TERMIN,
+                                self._nummer(termin_id))["id"]
+            self._belege_pruefen(db, belege)
+            for nachricht in belege:
+                alt = db.execute("SELECT id, stufe FROM herkunft WHERE termin_id = ? AND nachricht_id = ?", (termin, nachricht)).fetchone()
+                if alt is None:
+                    nummer = db.execute("INSERT INTO herkunft (termin_id, nachricht_id, stufe, grundlage, wer, am) VALUES (?, ?, 'vermutet', 'vermutung', ?, ?)",
+                                        (termin, nachricht, wer, _jetzt())).lastrowid
+                    self._vermerken(wer, "termin", termin, "herkunft_vermutet", nachricht=nachricht)
+                ergebnis.append({"id": nummer if alt is None else alt["id"], "nachricht": nachricht,
+                                 "stufe": "vermutet" if alt is None else alt["stufe"], "neu": alt is None})
+        return {"termin": termin, "herkunft": ergebnis}
+
     def _herkunft(self, termin_id: int, fuer_claude: bool) -> list[dict]:
         """Die Herkunft eines Termins ohne Verworfenes, mit der Nachricht als Beleg; für Claude nur aus Unterhaltungen, die er sehen darf."""
         sql = ("SELECT h.*, n.zeit, n.betreff, n.unterhaltung_id FROM herkunft h JOIN nachrichten n ON n.id = h.nachricht_id"

@@ -254,6 +254,13 @@ def _teilnehmer(speicher: Speicher, kennung: dict, sprache: str, personen: list[
                       kontakt=texte.text(sprache, schluessel))
 
 
+def _herkunft_zeile(termin: dict, sprache: str) -> str:
+    """Herkunft eines Termins: Stufe und die Nachrichten als Beleg (verworfene und verborgene sind schon weggelassen)."""
+    stufe = texte.text(sprache, "konnektor.herkunft_stufe." + termin["herkunft_stufe"])
+    belege = ", ".join(str(h["nachricht"]["id"]) for h in termin["herkunft"])
+    return texte.text(sprache, "konnektor.herkunft", stufe=stufe) + (" · " + texte.text(sprache, "konnektor.belege", nummern=belege) if belege else "")
+
+
 def termine_lesen(speicher: Speicher, e: dict, sprache: str) -> tuple[str, dict]:
     t = lambda schluessel, **angaben: texte.text(sprache, schluessel, **angaben)  # noqa: E731
     von, bis = _zeitraum(e)
@@ -264,6 +271,7 @@ def termine_lesen(speicher: Speicher, e: dict, sprache: str) -> tuple[str, dict]
         zeilen.append(_zeile(t("konnektor.termin", nummer=termin["id"]), _kopf(termin["konto"]["bezeichnung"]),
                              t("konnektor.zeitraum", beginn=termin["beginn"], ende=termin["ende"] or ""),
                              t("konnektor.teilnehmer", namen="; ".join(teilnehmer)) if teilnehmer else ""))
+        zeilen.append(_herkunft_zeile(termin, sprache))
         ort = t("konnektor.ort", ort=_kopf(termin["ort"])) if _kopf(termin["ort"]) else ""
         zeilen.append(_bereich(ort, t("konnektor.titel", titel=_kopf(termin["titel"])) if _kopf(termin["titel"]) else ""))
     geliefert = {"termine": [termin["id"] for termin in termine], "personen": list(dict.fromkeys(personen)),
@@ -334,6 +342,14 @@ def zusammenfuehren_vorschlagen(speicher: Speicher, e: dict, sprache: str) -> tu
     v = speicher.zusammenfuehren_vorschlagen(e["person_a"], e["person_b"], {"text": e["text"], "belege": e["belege"]})
     return (texte.text(sprache, "konnektor.vorgeschlagen", nummer=v["id"]),
             {"personen": [e["person_a"], e["person_b"]], "nachrichten": v["belege"]})
+
+
+def herkunft_vorschlagen(speicher: Speicher, e: dict, sprache: str) -> tuple[str, dict]:
+    x = speicher.herkunft_vorschlagen(e["termin"], e["belege"])
+    neu = [h["nachricht"] for h in x["herkunft"] if h["neu"]]
+    schluessel = "konnektor.herkunft_vermutet" if neu else "konnektor.herkunft_unveraendert"
+    return (texte.text(sprache, schluessel, nummer=x["termin"], nachrichten=", ".join(str(n) for n in neu)),
+            {"termine": [x["termin"]], "nachrichten": [h["nachricht"] for h in x["herkunft"]]})
 
 
 def zusage_merken(speicher: Speicher, e: dict, sprache: str) -> tuple[str, dict]:
@@ -418,6 +434,8 @@ WERKZEUGE = {
     "zusammenfuehren_vorschlagen": Werkzeug("konnektor.werkzeug.zusammenfuehren_vorschlagen", _schema({
         "person_a": _NUMMER, "person_b": _NUMMER, "text": _TEXT, "belege": _BELEGE},
         ("person_a", "person_b", "text", "belege")), zusammenfuehren_vorschlagen),
+    "herkunft_vorschlagen": Werkzeug("konnektor.werkzeug.herkunft_vorschlagen", _schema(
+        {"termin": _NUMMER, "belege": _BELEGE}, ("termin", "belege")), herkunft_vorschlagen),
     "zusage_merken": Werkzeug("konnektor.werkzeug.zusage_merken", _schema({
         "unterhaltung": _NUMMER, "person": _NUMMER, "richtung": {"type": "string", "enum": ["von_mir", "an_mich"]},
         "text": _TEXT, "bis": {"type": "string"}, "belege": _BELEGE}, ("richtung", "text", "belege")), zusage_merken),
