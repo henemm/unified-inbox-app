@@ -263,6 +263,14 @@ async def termine(anfrage: web.Request) -> web.Response:
     return _antwort({"termine": anfrage.app[SPEICHER].termine(**angaben)})
 
 
+async def herkunft_bestaetigen(anfrage: web.Request) -> web.Response:
+    return _antwort(anfrage.app[SPEICHER].herkunft_entscheiden(_nummer(anfrage), True))
+
+
+async def herkunft_verwerfen(anfrage: web.Request) -> web.Response:
+    return _antwort(anfrage.app[SPEICHER].herkunft_entscheiden(_nummer(anfrage), False))
+
+
 async def mcp(anfrage: web.Request) -> web.Response:
     """Eine JSON-RPC-Nachricht des Konnektors; eine Benachrichtigung bekommt 202 ohne Inhalt."""
     sprache = _sprache(anfrage)
@@ -455,6 +463,8 @@ def app_bauen(einstellungen: Einstellungen, speicher: Speicher | None = None, ve
                           ("/api/offen/ich-warte", ich_warte)):
         app.router.add_get(pfad, handler, expect_handler=_erwartung)
     app.router.add_post(MCP, mcp, expect_handler=_erwartung)
+    app.router.add_post("/api/herkunft/{id}/bestaetigen", herkunft_bestaetigen, expect_handler=_erwartung)
+    app.router.add_post("/api/herkunft/{id}/verwerfen", herkunft_verwerfen, expect_handler=_erwartung)
     _anmeldung_einhaengen(app)
     _oauth_einhaengen(app)
     seiten.einhaengen(app, _erwartung)
