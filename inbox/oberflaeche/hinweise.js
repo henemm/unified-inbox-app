@@ -42,7 +42,7 @@ const knopf = (text, aktion, klasse = 'knopf') => {
   return b;
 };
 
-const vorsatz = (schluessel) => el('span', { class: 'nur-sr', text: t(schluessel) + ': ' });
+const vorsatz = (schluessel) => el('span', { class: 'nur-sr', text: t(schluessel) ? t(schluessel) + ': ' : '' });
 
 // ---- 1 Leiste oben: deckend, nicht schließbar, höchstens eine (Ohne Netz vor Neue Version), höchstens ein Knopf --------
 
@@ -98,7 +98,7 @@ export function karten() {
 // ---- 3 Zeile am Ort: eine je Stelle, eine neue ersetzt die alte ---------------------------------------------------
 
 export function ort() {
-  const zeile = el('p', { class: 'ortzeile' });
+  const zeile = el('p', { class: 'ortzeile', role: 'status' });
   const setzen = (art, text, rolle, klasse, aktion) => {
     zeile.replaceChildren(zeichen(art), el('span', {}, vorsatz('web.hinweis.' + art), text));
     if (aktion) zeile.append(' ', knopf(aktion.text, aktion.tun, 'link'));
@@ -108,7 +108,7 @@ export function ort() {
   zeile.fehler = (text) => setzen('achtung', text, 'alert', 'fehler');
   zeile.erledigt = (text, aktion) => setzen('erledigt', text, 'status', 'erledigt', aktion);
   zeile.hinweis = (text) => setzen('hinweis', text, 'status', 'hinweis');
-  zeile.leeren = () => { zeile.replaceChildren(); zeile.className = 'ortzeile'; zeile.removeAttribute('role'); };
+  zeile.leeren = () => { zeile.replaceChildren(); zeile.className = 'ortzeile'; zeile.setAttribute('role', 'status'); };
   return zeile;
 }
 
@@ -124,7 +124,10 @@ export function rueckfrage({ id, knopf: knopfText, frage, ja: jaText, nein: nein
   ausloeser.addEventListener('click', () => { dialog.hidden = false; ausloeser.hidden = true; nein.focus(); });
   nein.addEventListener('click', zu);
   dialog.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.preventDefault(); zu(); } });
-  ja.addEventListener('click', () => tun(ja));
+  ja.addEventListener('click', async () => {
+    try { await tun(ja); } catch { return; }  // bei Fehler bleibt die Rückfrage offen, der Aufrufer meldet ihn
+    if (dialog.isConnected && !dialog.hidden) zu();
+  });
   return el('div', {}, ausloeser, dialog);
 }
 
@@ -173,4 +176,4 @@ export function entsperren(schaltflaeche) {
 // ---- 6 Mitteilung: nur die Texte (Anlass, sonst nichts); gesendet wird noch nichts (#26) -----------------------------
 
 export const MITTEILUNGEN = ['ueberblick', 'person', 'quelle'];
-export const mitteilungText = (anlass) => t('web.hinweis.mitteilung.' + anlass);
+export const mitteilungText = (anlass) => (MITTEILUNGEN.includes(anlass) ? t('web.hinweis.mitteilung.' + anlass) : '');

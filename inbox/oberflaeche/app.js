@@ -1,7 +1,7 @@
 // Die Web-App: ein Modul ohne Bauschritt. Sichtbare Texte kommen nur aus /api/texte (Katalog de/en), nie aus dem Code.
 // Alles aus Antworten wird mit textContent gesetzt, nie als HTML.
 
-import { setzeTexte } from '/hinweise.js';
+import { setzeTexte, karten as hinweisKarten, ort, rueckfrage, leerstelle } from '/hinweise.js';
 
 const NAV = ['heute', 'eingang', 'termine', 'personen', 'suche', 'einstellungen'];
 const OFFEN = ['anmelden', 'erstes-geraet'];
@@ -80,19 +80,21 @@ async function anlegen(code, name) {
   });
 }
 
+const versteckt = (e) => { e.hidden = true; return e; };
+
 // ---- Seiten ---------------------------------------------------------------------------------------------------
 
 function knopfMitFehler(text, ablauf) {
-  const fehler = el('p', { class: 'fehler', role: 'alert' });
+  const fehler = ort();
   const knopf = el('button', { type: 'button', text });
   knopf.addEventListener('click', async () => {
     knopf.disabled = true;
-    fehler.textContent = '';
+    fehler.leeren();
     try {
       await ablauf();
       location.reload();
     } catch {
-      fehler.textContent = t('web.fehler');
+      fehler.fehler(t('web.fehler'));
       knopf.disabled = false;
     }
   });
@@ -159,8 +161,8 @@ function seiteEingang() {
   let nummer = 0;
   let weiter = null;
   const liste = el('ul', { class: 'eingang' });
-  const leer = el('p', { class: 'leer', text: t('web.eingang.leer'), hidden: '' });
-  const fehler = el('p', { class: 'fehler', role: 'alert' });
+  const leer = versteckt(leerstelle(t('web.eingang.leer')));
+  const fehler = ort();
   const mehr = el('button', { type: 'button', class: 'mehr', text: t('web.eingang.mehr'), hidden: '' });
 
   async function laden(neu) {
@@ -176,14 +178,14 @@ function seiteEingang() {
       if (!antwort.ok) throw new Error(String(antwort.status));
       const daten = await antwort.json();
       if (mein !== nummer) return;
-      fehler.textContent = '';
+      fehler.leeren();
       if (neu) liste.replaceChildren();
       liste.append(...daten.unterhaltungen.map(zeile));
       weiter = daten.weiter;
       mehr.hidden = !weiter;
       leer.hidden = liste.children.length > 0;
     } catch {
-      if (mein === nummer) fehler.textContent = t('web.fehler');
+      if (mein === nummer) fehler.fehler(t('web.fehler'));
     }
   }
 
@@ -278,7 +280,7 @@ function seiteUnterhaltung(nummer) {
   const wurzel = el('div', { class: 'unterhaltung' });
   const kopf = el('div', { class: 'kopf-unterhaltung' });
   const karten = el('div', { class: 'einordnungen' });
-  const fehler = el('p', { class: 'fehler', role: 'alert' });
+  const fehler = ort();
   const frueher = el('button', { type: 'button', class: 'mehr', text: t('web.unterhaltung.frueher'), hidden: '' });
   const verlauf = el('div', { class: 'nachrichten' });
   const original = el('div', { class: 'original-weg' });
@@ -336,7 +338,7 @@ function seiteUnterhaltung(nummer) {
         await senden(`/api/einordnungen/${e.id}/verwerfen`, {});
         k.remove();
       } catch {
-        fehler.textContent = t('web.fehler');
+        fehler.fehler(t('web.fehler'));
         stimmtNicht.disabled = false;
       }
     });
@@ -357,10 +359,10 @@ function seiteUnterhaltung(nummer) {
       karten.append(...e.einordnungen.map(karte));
       await nachladen(true);
     } catch {
-      fehler.textContent = t('web.fehler');
+      fehler.fehler(t('web.fehler'));
     }
   })();
-  frueher.addEventListener('click', () => nachladen(false).catch(() => { fehler.textContent = t('web.fehler'); }));
+  frueher.addEventListener('click', () => nachladen(false).catch(() => { fehler.fehler(t('web.fehler')); }));
   const zurueck = el('a', { class: 'zurueck', href: '#/eingang' }, el('span', { 'aria-hidden': 'true', text: '‹ ' }), t('web.nav.eingang'));
   wurzel.append(zurueck, kopf, karten, fehler, frueher, verlauf, original);
   return wurzel;
@@ -386,8 +388,8 @@ function seitePersonen() {
   const feld = el('input', { type: 'search', id: 'personen-suche', 'aria-label': t('web.personen.suchen'), placeholder: t('web.personen.suchen'), autocomplete: 'off' });
   const vorschlaege = el('section', { class: 'vorschlaege', hidden: '' });
   const liste = el('ul', { class: 'personenliste' });
-  const leer = el('p', { class: 'leer', text: t('web.eingang.leer'), hidden: '' });
-  const fehler = el('p', { class: 'fehler', role: 'alert' });
+  const leer = versteckt(leerstelle(t('web.eingang.leer')));
+  const fehler = ort();
   let nummer = 0;
 
   function vorschlag(v) {
@@ -404,7 +406,7 @@ function seitePersonen() {
           await senden('/api/vorschlaege/' + v.id + '/' + aktion, {});
           laden();
         } catch {
-          fehler.textContent = t('web.fehler');
+          fehler.fehler(t('web.fehler'));
           k.disabled = false;
         }
       });
@@ -432,7 +434,7 @@ function seitePersonen() {
         const paar = x.personen.map((p) => p.id).sort().join('-');
         return !paare.has(paar) && paare.add(paar);
       }) };
-      fehler.textContent = '';
+      fehler.leeren();
       liste.replaceChildren(...l.personen.map(zeile));
       leer.hidden = l.personen.length > 0;
       vorschlaege.hidden = v.vorschlaege.length === 0;
@@ -440,7 +442,7 @@ function seitePersonen() {
         ? [el('h2', { text: fmt(t('web.personen.vorschlaege'), { n: v.vorschlaege.length }) }), ...v.vorschlaege.map(vorschlag), el('h2', { text: t('web.personen.alle') })]
         : []));
     } catch {
-      if (mein === nummer) fehler.textContent = t('web.fehler');
+      if (mein === nummer) fehler.fehler(t('web.fehler'));
     }
   }
   let warten;
@@ -452,7 +454,7 @@ function seitePersonen() {
 function seitePerson(id) {
   const kopf = el('h1');
   const rest = el('div', { class: 'person-inhalt' });
-  const fehler = el('p', { class: 'fehler', role: 'alert' });
+  const fehler = ort();
   const karte = (...kinder) => el('div', { class: 'karte' }, ...kinder);
 
   async function laden() {
@@ -460,7 +462,7 @@ function seitePerson(id) {
       const [{ person: p }, wartet, ich, zuletzt] = await Promise.all([
         holen('/api/personen/' + id), holen('/api/offen/wartet-auf-mich?person=' + id),
         holen('/api/offen/ich-warte?person=' + id), holen('/api/unterhaltungen?anzahl=1&person=' + id)]);
-      fehler.textContent = '';
+      fehler.leeren();
       kopf.textContent = p.name;
       document.title = p.name;
       const teile = [];
@@ -482,7 +484,7 @@ function seitePerson(id) {
       teile.push(schalter(p), vergessen(p));
       rest.replaceChildren(...teile);
     } catch {
-      fehler.textContent = t('web.fehler');
+      fehler.fehler(t('web.fehler'));
     }
   }
 
@@ -494,7 +496,7 @@ function seitePerson(id) {
         await senden('/api/personen/' + id + '/trennen', { art: k.art, wert: k.wert });
         laden();
       } catch {
-        fehler.textContent = t('web.fehler');
+        fehler.fehler(t('web.fehler'));
         b.disabled = false;
       }
     });
@@ -502,25 +504,22 @@ function seitePerson(id) {
   }
 
   function vergessen(p) {
-    const knopf = el('button', { type: 'button', class: 'knopf', text: t('web.person.vergessen') });
-    const frage = el('div', { class: 'karte', role: 'alertdialog', 'aria-labelledby': 'vergessen-frage', hidden: true });
-    const ja = el('button', { type: 'button', class: 'knopf', text: t('web.person.vergessen_ja') });
-    const nein = el('button', { type: 'button', class: 'knopf', text: t('web.person.vergessen_nein') });
-    frage.append(el('p', { id: 'vergessen-frage', text: fmt(t('web.person.vergessen_frage'), { name: p.name }) }), ja, nein);
-    knopf.addEventListener('click', () => { frage.hidden = false; knopf.hidden = true; nein.focus(); });
-    nein.addEventListener('click', () => { frage.hidden = true; knopf.hidden = false; knopf.focus(); });
-    ja.addEventListener('click', async () => {
-      ja.disabled = nein.disabled = true;
-      try {
-        await senden('/api/personen/' + id + '/vergessen', {});
-        history.pushState(null, '', '#/personen');
-        zeigen();
-      } catch {
-        fehler.textContent = t('web.fehler');
-        ja.disabled = nein.disabled = false;
-      }
-    });
-    return el('div', { class: 'vergessen' }, knopf, frage);
+    return el('div', { class: 'vergessen' }, rueckfrage({
+      id: 'vergessen-frage', knopf: t('web.person.vergessen'), frage: fmt(t('web.person.vergessen_frage'), { name: p.name }),
+      ja: t('web.person.vergessen_ja'), nein: t('web.person.vergessen_nein'), endgueltig: true,
+      tun: async (ja) => {
+        ja.disabled = true;
+        try {
+          await senden('/api/personen/' + id + '/vergessen', {});
+          history.pushState(null, '', '#/personen');
+          zeigen();
+        } catch (e) {
+          fehler.fehler(t('web.fehler'));
+          ja.disabled = false;
+          throw e;
+        }
+      },
+    }));
   }
 
   function schalter(p) {
@@ -532,7 +531,7 @@ function seitePerson(id) {
         await senden('/api/personen/' + id + '/aendern', { nicht_fuer_claude: b.getAttribute('aria-checked') !== 'true' });
         laden();
       } catch {
-        fehler.textContent = t('web.fehler');
+        fehler.fehler(t('web.fehler'));
         b.disabled = false;
       }
     });
@@ -563,8 +562,8 @@ function seiteSuche() {
   const feld = el('input', { type: 'search', id: 'suchwort', 'aria-label': t('web.suche.feld'), placeholder: t('web.suche.feld'), autocomplete: 'off', value: letzteSuche });
   const summe = el('p', { class: 'summe', role: 'status' });
   const liste = el('ul', { class: 'trefferliste' });
-  const leer = el('p', { class: 'leer', text: t('web.eingang.leer'), hidden: '' });
-  const fehler = el('p', { class: 'fehler', role: 'alert' });
+  const leerPlatz = el('div');
+  const fehler = ort();
   const mehr = el('button', { type: 'button', class: 'knopf', text: t('web.suche.mehr'), hidden: '' });
   let nummer = 0;
   let weiter = null;
@@ -587,7 +586,8 @@ function seiteSuche() {
       ? fmt(anzahl === 1 ? t('web.suche.treffer_einer') : t('web.suche.treffer_eine'), { n: anzahl })
       : fmt(t('web.suche.treffer'), { n: anzahl, m });
     liste.replaceChildren(...[...gebuendelt.values()].map(karte));
-    leer.hidden = anzahl > 0 || !letzteSuche;
+    leerPlatz.replaceChildren(...(anzahl > 0 || !letzteSuche ? []
+      : [leerstelle(fmt(t('web.hinweis.suche.keine'), { wort: letzteSuche }), { tipp: t('web.hinweis.suche.keine_tipp') })]));
     mehr.hidden = !weiter;
   }
 
@@ -600,7 +600,7 @@ function seiteSuche() {
       anzahl = 0;
       weiter = null;
     }
-    if (!q) { fehler.textContent = ''; zeigen_(); return; }
+    if (!q) { fehler.leeren(); zeigen_(); return; }
     try {
       const antwort = await senden('/api/suche', { q, anzahl: 50, ...(fortsetzen && weiter ? { vor: weiter } : {}) });
       if (mein !== nummer) return;
@@ -611,10 +611,10 @@ function seiteSuche() {
         anzahl += 1;
       }
       weiter = antwort.weiter;
-      fehler.textContent = '';
+      fehler.leeren();
     } catch {
       if (mein !== nummer) return;
-      fehler.textContent = t('web.fehler');
+      fehler.fehler(t('web.fehler'));
     }
     zeigen_();
   }
@@ -622,7 +622,7 @@ function seiteSuche() {
   feld.addEventListener('input', () => { clearTimeout(warten); warten = setTimeout(() => suchen(false), 250); });
   mehr.addEventListener('click', () => suchen(true));
   if (letzteSuche) suchen(false);
-  return el('main', { class: 'suche-seite' }, el('h1', { text: t('web.nav.suche') }), feld, summe, fehler, liste, leer, mehr);
+  return el('main', { class: 'suche-seite' }, el('h1', { text: t('web.nav.suche') }), feld, summe, fehler, liste, leerPlatz, mehr);
 }
 
 // ---- Heute und Überblick (Paket 8d) ---------------------------------------------------------------------------
@@ -706,22 +706,29 @@ function terminZeile(x, morgen) {
     el('div', {}, el('p', { class: 'titel', text: x.titel }), herkunft)));
 }
 
+// Eine Seite lädt nicht: eine Karte mit „Noch einmal“ statt einer Fehlerzeile (#130).
+function ladefehler(hinweise, seite, laden) {
+  hinweise.setzen('laden', { art: 'achtung', titel: fmt(t('web.hinweis.seite_laedt_nicht'), { seite: t('web.nav.' + seite) }),
+    aktion: { text: t('web.hinweis.noch_einmal'), tun: laden } });
+}
+
 function seiteHeute() {
-  const fehler = el('p', { class: 'fehler', role: 'alert' });
+  const hinweise = hinweisKarten();
   const inhalt = el('div', {});
   async function laden() {
     const [heute, ueberblick] = await Promise.allSettled([holen('/api/heute'), holen('/api/ueberblick')]);
     if (heute.status !== 'fulfilled') {
-      fehler.textContent = t('web.fehler');
+      ladefehler(hinweise, 'heute', laden);
       return;
     }
+    hinweise.entfernen('laden');
     const h = heute.value;
     const x = ueberblick.status === 'fulfilled' ? ueberblick.value.ueberblick : null;
     const ausnahmen = ueberblick.status === 'fulfilled' ? ueberblick.value.ausnahmen : { konten: 0, unterhaltungen: 0 };
     const teile = [];
     // Ein Überblick eines früheren Tages gilt hier als keiner.
-    if (x && x.tag === h.tag) teile.push(ueberblickKarte(x, ausnahmen));
-    else teile.push(el('section', { class: ['karte', 'warnung', 'ohne'] }, el('h2', { text: t('web.heute.ohne_titel') }), el('p', { text: t('web.heute.ohne_text') })));
+    if (x && x.tag === h.tag) { hinweise.entfernen('ohne'); teile.push(ueberblickKarte(x, ausnahmen)); }
+    else hinweise.setzen('ohne', { art: 'hinweis', titel: t('web.heute.ohne_titel'), text: t('web.heute.ohne_text') });
     if (h.wartet_auf_mich.anzahl > 0) {
       teile.push(el('h2', { class: 'abschnitt', text: fmt(t('web.heute.wartet'), { n: h.wartet_auf_mich.anzahl }) }),
         el('ul', { class: 'eingang' }, ...h.wartet_auf_mich.unterhaltungen.map(zeile)));
@@ -733,15 +740,16 @@ function seiteHeute() {
   }
   laden();
   return el('main', { class: 'heute-seite' }, el('h1', { text: t('web.nav.heute') }),
-    el('p', { class: ['datum', 'leise'], text: datumLang(new Date().toISOString()) }), fehler, inhalt);
+    el('p', { class: ['datum', 'leise'], text: datumLang(new Date().toISOString()) }), hinweise.wurzel, inhalt);
 }
 
 function seiteUeberblick() {
-  const fehler = el('p', { class: 'fehler', role: 'alert' });
+  const hinweise = hinweisKarten();
   const inhalt = el('div', {});
   async function laden() {
     try {
       const antwort = await holen('/api/ueberblick');
+      hinweise.entfernen('laden');
       const x = antwort.ueberblick;
       if (!x) return;
       const nummern = belegNummern(x);
@@ -751,19 +759,17 @@ function seiteUeberblick() {
         zeilen.push(el('ul', { class: 'aussagen' }, ...a.aussagen.map((aussage) => aussageZeile(aussage, nummern))));
       }
       const heute = await holen('/api/heute').catch(() => ({ quellen: [] }));
-      for (const q of heute.quellen) {
-        zeilen.push(el('section', { class: ['karte', 'warnung'] }, el('h2', { text: fmt(t('web.ueberblick.quelle_gestoert'), { name: q.bezeichnung }) }),
-          el('p', { text: fmt(t('web.ueberblick.quelle_seit'), { seit: nachrichtZeit(q.seit) }) })));
-      }
+      heute.quellen.forEach((q, i) => hinweise.setzen('quelle' + i, { art: 'achtung', titel: fmt(t('web.ueberblick.quelle_gestoert'), { name: q.bezeichnung }),
+        text: fmt(t('web.ueberblick.quelle_seit'), { seit: nachrichtZeit(q.seit) }) }));
       zeilen.push(el('p', { class: ['leise', 'ausnahmen'], text: zahlText(antwort.ausnahmen.unterhaltungen, 'web.ueberblick.ausnahmen_eine', 'web.ueberblick.ausnahmen') }));
       inhalt.replaceChildren(...zeilen);
     } catch {
-      fehler.textContent = t('web.fehler');
+      ladefehler(hinweise, 'heute', laden);
     }
   }
   laden();
   return el('main', { class: 'heute-seite' }, el('a', { class: 'zurueck', href: '#/heute', text: '‹ ' + t('web.ueberblick.zurueck') }),
-    el('h1', { text: t('web.ueberblick.titel') }), fehler, inhalt);
+    el('h1', { text: t('web.ueberblick.titel') }), hinweise.wurzel, inhalt);
 }
 
 // ---- Termine und Termin (Paket 6g) ----------------------------------------------------------------------------
@@ -803,11 +809,11 @@ function terminKarte(x) {
 
 function seiteTermine() {
   const liste = el('div', { class: 'termine-liste' });
-  const hinweis = el('p', { class: 'vermutung-hinweis', role: 'status', hidden: '' });
-  const leer = el('p', { class: 'leer', text: t('web.termine.leer'), hidden: '' });
-  const fehler = el('p', { class: 'fehler', role: 'alert' });
-  (async () => {
+  const hinweise = hinweisKarten();
+  const leer = versteckt(leerstelle(t('web.termine.leer')));
+  const laden = async () => {
     try {
+      hinweise.entfernen('laden');
       const heute = new Date();
       const bis = new Date(heute.getFullYear(), heute.getMonth(), heute.getDate() + TERMIN_TAGE);
       const daten = await holen('/api/termine?' + new URLSearchParams({ von: tagSchluessel(heute), bis: tagSchluessel(bis) }));
@@ -817,17 +823,18 @@ function seiteTermine() {
         tage.set(schluessel, [...(tage.get(schluessel) ?? []), x]);
       }
       const vermutet = daten.termine.filter((x) => stufeVon(x) === 'vermutet').length;
-      hinweis.hidden = vermutet === 0;
-      hinweis.textContent = vermutet === 1 ? t('web.termine.vermutung_eine') : fmt(t('web.termine.vermutung_mehrere'), { n: vermutet });
+      if (vermutet === 0) hinweise.entfernen('vermutung');
+      else hinweise.setzen('vermutung', { art: 'hinweis', text: vermutet === 1 ? t('web.termine.vermutung_eine') : fmt(t('web.termine.vermutung_mehrere'), { n: vermutet }) });
       leer.hidden = daten.termine.length > 0;
       liste.replaceChildren(...[...tage.values()].flatMap((gruppe) => [
         el('h2', { text: tagKopf(terminBeginn(gruppe[0])) }), el('ul', { class: 'terminliste' }, ...gruppe.map(terminKarte))]));
     } catch {
-      fehler.textContent = t('web.fehler');
+      ladefehler(hinweise, 'termine', laden);
     }
-  })();
+  };
+  laden();
   return el('main', { class: 'termine-seite' }, el('h1', { text: t('web.nav.termine') }),
-    el('p', { class: 'leise', text: t('web.termine.untertitel') }), hinweis, fehler, liste, leer);
+    el('p', { class: 'leise', text: t('web.termine.untertitel') }), hinweise.wurzel, liste, leer);
 }
 
 function belegBlock(h, entscheiden) {
@@ -868,7 +875,7 @@ function seiteTermin(id) {
   const meta = el('p', { class: 'meta' });
   const woher = el('section', { class: 'woher' });
   const bisher = el('div', { class: 'bisher' });
-  const fehler = el('p', { class: 'fehler', role: 'alert' });
+  const fehler = ort();
 
   async function entscheiden(knopf, herkunft, aktion) {
     knopf.disabled = true;
@@ -876,7 +883,7 @@ function seiteTermin(id) {
       await senden(`/api/herkunft/${herkunft}/${aktion}`, {});
       await laden();
     } catch {
-      fehler.textContent = t('web.fehler');
+      fehler.fehler(t('web.fehler'));
       knopf.disabled = false;
     }
   }
@@ -884,7 +891,7 @@ function seiteTermin(id) {
   async function laden() {
     try {
       const { termin: x } = await holen('/api/termine/' + id);
-      fehler.textContent = '';
+      fehler.leeren();
       document.title = x.titel;
       kopf.textContent = x.titel;
       const von = terminBeginn(x);
@@ -906,7 +913,7 @@ function seiteTermin(id) {
         ...(andere.length ? karten : [el('div', { class: 'karte' }, el('b', { text: t('web.termin.nur_du') }), el('p', { class: 'nebenzeile', text: t('web.termin.keine_weiteren') }))]),
         ...(rest.length ? [mehr] : []));
     } catch {
-      fehler.textContent = t('web.fehler');
+      fehler.fehler(t('web.fehler'));
     }
   }
 
@@ -923,7 +930,7 @@ function dauer(iso) {
 
 function seiteEinstellungen() {
   const inhalt = el('div', { class: 'einstellungen-inhalt' });
-  const fehler = el('p', { class: 'fehler', role: 'alert' });
+  const fehler = ort();
   const karte = (...kinder) => el('div', { class: 'karte' }, ...kinder);
 
   async function aendern(knopf, pfad, daten) {
@@ -931,9 +938,11 @@ function seiteEinstellungen() {
     try {
       await senden(pfad, daten);
       laden();
+      return true;
     } catch {
-      fehler.textContent = t('web.fehler');
+      fehler.fehler(t('web.fehler'));
       knopf.disabled = false;
+      return false;
     }
   }
 
@@ -968,22 +977,13 @@ function seiteEinstellungen() {
     return karte(el('p', {}, el('b', { text: g.titel })), el('small', { text: t('web.einstellungen.wird_nicht_gelesen') }), waehlen(g, true, t('web.einstellungen.einlesen'), false));
   }
 
-  // Rückfrage auf der Seite: erst der Text, dann „ja“ oder „Abbrechen“; ein einzelner Tipp ändert nichts.
-  function rueckfrage(id, knopfText, frageText, jaText, neinText, tun) {
-    const knopf = el('button', { type: 'button', class: 'knopf', text: knopfText });
-    const frage = el('div', { class: 'karte', role: 'alertdialog', 'aria-labelledby': id, hidden: true });
-    const ja = el('button', { type: 'button', class: 'knopf', text: jaText });
-    ja.classList.add('haupt');
-    const nein = el('button', { type: 'button', class: 'knopf', text: neinText });
-    frage.append(el('p', { id, text: frageText }), el('div', { class: 'knoepfe' }, ja, nein));
-    knopf.addEventListener('click', () => { frage.hidden = false; knopf.hidden = true; nein.focus(); });
-    nein.addEventListener('click', () => { frage.hidden = true; knopf.hidden = false; knopf.focus(); });
-    ja.addEventListener('click', () => tun(ja));
-    return el('div', {}, knopf, frage);
-  }
+  // Rückfrage (Baustein): schließt nach gelungener Aktion, bei einem Fehler bleibt sie offen.
+  const frage = (id, knopf, text, ja, nein, tun, endgueltig = false) => rueckfrage({
+    id, knopf, frage: text, ja, nein, endgueltig, tun: async (b) => { if (!(await tun(b))) throw new Error('fehlgeschlagen'); },
+  });
 
   function abwaehlen(g, text) {
-    return rueckfrage('abwahl-' + g.id, text, fmt(t('web.einstellungen.abwahl_frage'), { gruppe: g.titel }), t('web.einstellungen.abwahl_ja'),
+    return frage('abwahl-' + g.id, text, fmt(t('web.einstellungen.abwahl_frage'), { gruppe: g.titel }), t('web.einstellungen.abwahl_ja'),
       t('web.einstellungen.abwahl_nein'), (ja) => aendern(ja, '/api/gruppen/' + g.id + '/waehlen', { ausgewaehlt: false }));
   }
 
@@ -992,35 +992,37 @@ function seiteEinstellungen() {
     try {
       await senden('/api/anmeldung/geraete/' + g.nummer + '/entziehen', {});
       if (g.aktuell) { angemeldet = false; zeigen(); } else laden();
+      return true;
     } catch (e) {
-      fehler.textContent = t(e.message === '409' ? 'web.einstellungen.letztes_geraet' : 'web.fehler');
+      fehler.fehler(t(e.message === '409' ? 'web.einstellungen.letztes_geraet' : 'web.fehler'));
       ja.disabled = false;
+      return false;
     }
   }
 
   function geraet(g) {
     return karte(el('p', {}, el('b', { text: g.name }), g.aktuell ? ' ' : '', g.aktuell ? el('span', { class: 'marke', text: t('web.einstellungen.dieses_geraet') }) : ''),
       el('small', { text: fmt(t('web.einstellungen.geraet_zuletzt'), { wann: wann(g.zuletzt) }) }),
-      rueckfrage('entziehen-' + g.nummer, t('web.einstellungen.entziehen'), fmt(t('web.einstellungen.entziehen_frage'), { name: g.name }),
+      frage('entziehen-' + g.nummer, t('web.einstellungen.entziehen'), fmt(t('web.einstellungen.entziehen_frage'), { name: g.name }),
         t('web.einstellungen.entziehen'), t('web.einstellungen.abbrechen'), (ja) => entziehen(ja, g)));
   }
 
   function zugang(z) {
     return karte(el('p', {}, el('b', { text: z.bezeichnung })),
       el('small', { text: z.zuletzt ? fmt(t('web.einstellungen.zugriff'), { wann: wann(z.zuletzt) }) : t('web.einstellungen.kein_zugriff') }),
-      rueckfrage('widerruf-' + z.id, t('web.einstellungen.widerrufen'), fmt(t('web.einstellungen.widerrufen_frage'), { name: z.bezeichnung }),
+      frage('widerruf-' + z.id, t('web.einstellungen.widerrufen'), fmt(t('web.einstellungen.widerrufen_frage'), { name: z.bezeichnung }),
         t('web.einstellungen.widerrufen'), t('web.einstellungen.abbrechen'), (ja) => aendern(ja, '/api/zugaenge/' + z.id + '/widerrufen', {})));
   }
 
   function hinzufuegen() {
-    const satz = el('p', { role: 'status' });
+    const satz = ort();
     const b = el('button', { type: 'button', class: 'knopf', text: t('web.einstellungen.geraet_hinzufuegen') });
     b.addEventListener('click', async () => {
       try {
         const { code } = await senden('/api/anmeldung/code', {});
-        satz.textContent = fmt(t('web.einstellungen.code_satz'), { code });
-        fehler.textContent = '';
-      } catch { fehler.textContent = t('web.fehler'); }
+        satz.erledigt(fmt(t('web.einstellungen.code_satz'), { code }));
+        fehler.leeren();
+      } catch { fehler.fehler(t('web.fehler')); }
     });
     return karte(b, satz);
   }
@@ -1034,7 +1036,7 @@ function seiteEinstellungen() {
         angemeldet = false;
         history.replaceState(null, '', '#/anmelden');
         zeigen();
-      } catch { fehler.textContent = t('web.fehler'); b.disabled = false; }
+      } catch { fehler.fehler(t('web.fehler')); b.disabled = false; }
     });
     return karte(b);
   }
@@ -1043,7 +1045,7 @@ function seiteEinstellungen() {
     try {
       const [{ konten }, { gruppen }, { geraete }, { zugaenge }] = await Promise.all([holen('/api/konten'), holen('/api/gruppen'),
         holen('/api/anmeldung/geraete'), holen('/api/zugaenge')]);
-      fehler.textContent = '';
+      fehler.leeren();
       const neu = gruppen.filter((g) => g.ausgewaehlt === null).length;
       inhalt.replaceChildren(el('h2', { text: t('web.einstellungen.quellen') }), ...konten.map(quelle),
         ...(gruppen.length ? [el('h2', { text: neu ? fmt(t('web.einstellungen.gruppen_neu'), { n: neu }) : t('web.einstellungen.gruppen') }), ...gruppen.map(gruppe)] : []),
@@ -1051,7 +1053,7 @@ function seiteEinstellungen() {
         ...(zugaenge.length ? [el('h2', { text: t('web.einstellungen.zugaenge') }), ...zugaenge.map(zugang)] : []),
         el('h2', { text: t('web.einstellungen.dieses') }), abmelden());
     } catch {
-      fehler.textContent = t('web.fehler');
+      fehler.fehler(t('web.fehler'));
     }
   }
 
@@ -1178,8 +1180,8 @@ async function starten() {
   addEventListener('hashchange', zeigen);
   addEventListener('resize', leistePruefen);
   zeigen();
-  const fehler = document.querySelector('.fehler');
-  if (gestoert && fehler) fehler.textContent = t('web.fehler');
+  const fehler = document.querySelector('.ortzeile');
+  if (gestoert && fehler) fehler.fehler(t('web.fehler'));
 }
 
 starten();

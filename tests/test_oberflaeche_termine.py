@@ -48,7 +48,7 @@ async def test_liste_nach_tagen_mit_herkunft_und_hinweis(dienst, monat, browser)
         assert [await k.locator("b").inner_text() for k in await s.locator(KARTEN).all()] == ["Gartenfest besprechen", "Angebot Werkstatt", "Zahnarzt"]
         assert await s.locator("main h2").count() == 2  # morgen, und der Tag danach mit zwei Terminen
         assert (await s.locator("main h2").first.inner_text()).startswith(t("web.termine.morgen") + " · ")
-        assert await s.get_by_role("status").inner_text() == t("web.termine.vermutung_eine")
+        assert (await s.locator(".hinweiskarte.hinweis p").inner_text()) == t("web.termine.vermutung_eine")
         zeichen = [await z.inner_text() for z in await s.locator(".terminkarte .stufe").all()]
         assert zeichen[0] == "Sicher · Einladung von Jonas A."  # #50
         assert zeichen[1] == "Vermutet · Mail von Jonas A."

@@ -83,8 +83,8 @@ async def test_reihenfolge_und_wortlaut(dienst, monat, browser):  # AC-3, AC-4
         fuss = await _text(s, ".karte.ueberblick .fuss")
         assert fuss.startswith("3 Belege · von Claude zusammengefasst · ") and fuss.endswith(" ausgenommen")
         assert await s.locator(".karte.ueberblick time").count() == 1
-        assert await s.locator(".karte.warnung").count() == 0  # die Störung steht an Setup, nicht hier (#85)
-        assert await s.locator(".karte.ohne").count() == 0
+        assert await s.locator(".hinweiskarte.achtung").count() == 0  # die Störung steht an Setup, nicht hier (#85)
+        assert await s.locator(".hinweiskarte.hinweis").count() == 0
 
 
 @pytest.mark.parametrize("browser", BROWSER)
@@ -110,9 +110,9 @@ async def test_ohne_ueberblick_frueherer_tag_und_ausfall(dienst, monat, browser)
     wartende(speicher, 1)
 
     async def hinweis(s):
-        await s.locator(".karte.ohne").wait_for()
-        assert await _text(s, ".karte.ohne h2") == "Heute ohne Überblick von Claude"
-        assert await _text(s, ".karte.ohne p") == "Die Morgen-Sitzung hat heute nicht geliefert. Unten steht, was der Dienst selbst weiß."
+        await s.locator(".hinweiskarte.hinweis").wait_for()
+        assert (await _text(s, ".hinweiskarte.hinweis b")).endswith("Heute ohne Überblick von Claude")
+        assert await _text(s, ".hinweiskarte.hinweis p") == "Die Morgen-Sitzung hat heute nicht geliefert. Unten steht, was der Dienst selbst weiß."
         assert await s.locator(".karte.ueberblick").count() == 0
         assert await s.locator("h2.abschnitt").count() >= 1  # der Rest bleibt
 
@@ -143,7 +143,7 @@ async def test_seite_ueberblick_mit_belegnummern(dienst, monat, browser):  # AC-
     speicher.konto_zustand_setzen(quelle, "gestoert", "anmeldung")
     async with seite(dienst, browser, HANDY, angemeldet=True, pfad="/#/ueberblick") as s:
         await s.locator("ul.aussagen").first.wait_for()
-        assert await s.locator("main img, main b").count() == 0
+        assert await s.locator("main img, main b:not(.hinweiskarte-titel)").count() == 0
         assert [x.strip() for x in await s.locator("main h2.abschnitt").all_inner_texts()] == ["Wesentliches <b>seit</b> gestern", "Zusagen, die fällig werden"]
         nummern = [x.strip() for x in await s.locator("a.beleg").all_inner_texts()]
         erste = sorted([a["id"], b["id"]]) + sorted([b["id"], c["id"]])  # die Belege einer Aussage stehen nach Nachrichtennummer
@@ -256,3 +256,18 @@ async def test_termine_nennen_den_beleg(dienst, monat, browser):  # #50
         assert zeilen[1] == f"Kalender privat · vermutet {art} von {wer}"
         assert zeilen[2] == f"Kalender privat · bestätigt {art} von {wer}"
         assert zeilen[3] == "Kalender privat · Herkunft unbekannt"
+
+
+@pytest.mark.parametrize("browser", BROWSER)
+async def test_seite_laedt_nicht_karte_mit_noch_einmal(dienst, monat, browser):  # #130
+    async with seite(dienst, browser, HANDY, angemeldet=True) as s:
+        await s.locator(".karte.ueberblick, .hinweiskarte").first.wait_for()
+        await s.route("**/api/heute", lambda r: r.abort())
+        await s.reload()
+        karte = s.locator(".hinweiskarte.achtung")
+        await karte.wait_for()
+        assert "lädt gerade nicht" in await karte.inner_text()
+        await s.unroute("**/api/heute")
+        await karte.get_by_role("button", name=t("web.hinweis.noch_einmal")).click()
+        await s.locator(".karte.ueberblick, h2.abschnitt, .hinweiskarte.hinweis").first.wait_for()
+        assert await s.locator(".hinweiskarte.achtung").count() == 0

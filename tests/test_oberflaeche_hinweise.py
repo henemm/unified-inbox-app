@@ -104,7 +104,7 @@ async def test_zeile_am_ort(dienst, browser):  # AC-3
         await s.evaluate("() => z.hinweis('WhatsApp liefert keinen Weg.')")
         assert "WhatsApp" in await z.inner_text()
         await s.evaluate("() => z.leeren()")
-        assert await z.inner_text() == "" and await z.get_attribute("role") is None
+        assert await z.inner_text() == "" and await z.get_attribute("role") == "status"  # die Live-Region bleibt am Element (#130)
 
 
 @pytest.mark.parametrize("browser", BROWSER)
@@ -180,3 +180,24 @@ async def test_kontrast_leiste_und_karten(dienst, browser, groesse, farben):  # 
         # Leiste und Karte gleichzeitig (zwei zugleich), ohne dass die Leiste die Karte verdeckt
         leiste, karte = await s.locator("#leiste").bounding_box(), await s.locator(".hinweiskarte").first.bounding_box()
         assert leiste["y"] + leiste["height"] <= karte["y"]
+
+
+@pytest.mark.parametrize("browser", BROWSER)
+async def test_haertung_vorsatz_mitteilung_rueckfrage(dienst, browser):  # #130
+    async with seite(dienst, browser, HANDY) as s:
+        await bereit(s)
+        assert await s.evaluate("() => h.mitteilungText('unbekannt')") == ""
+        assert await s.evaluate("() => h.mitteilungText('quelle')") == "Eine Quelle fällt länger aus."
+        await s.evaluate("""() => {
+          h.setzeTexte(() => '');  // ohne Katalog bleibt der Vorsatz leer, kein „: “
+          const z = h.ort(); z.fehler('Kaputt'); document.getElementById('probe').append(z); window.z = z;
+          let n = 0;
+          document.getElementById('probe').append(h.rueckfrage({id: 'r', knopf: 'Weg', frage: 'Sicher?', ja: 'Ja', nein: 'Nein',
+            tun: async () => { if (++n === 1) throw new Error('x'); }}));
+        }""")
+        assert await s.locator(".ortzeile .nur-sr").inner_text() == ""
+        await s.get_by_role("button", name="Weg").click()
+        await s.get_by_role("button", name="Ja").click()
+        assert await s.get_by_role("alertdialog").count() == 1  # Fehler: bleibt offen
+        await s.get_by_role("button", name="Ja").click()
+        assert await s.get_by_role("alertdialog").count() == 0  # gelungen: schließt
