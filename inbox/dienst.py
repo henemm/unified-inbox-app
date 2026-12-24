@@ -177,9 +177,17 @@ async def konten(anfrage: web.Request) -> web.Response:
     return _antwort({"konten": anfrage.app[SPEICHER].konten()})
 
 
+def _null_eins(angaben: dict, name: str) -> bool:
+    if angaben[name] not in ("0", "1"):
+        raise Fehler("eingabe")
+    return angaben[name] == "1"
+
+
 async def unterhaltungen(anfrage: web.Request) -> web.Response:
-    angaben = _angaben(anfrage, {"vor", "anzahl", "kanal", "art", "konto", "person"})
+    angaben = _angaben(anfrage, {"vor", "anzahl", "kanal", "art", "konto", "person", "persoenlich"})
     filter_ = {name: angaben[name] for name in ("kanal", "art") if name in angaben}
+    if "persoenlich" in angaben:
+        filter_["persoenlich"] = _null_eins(angaben, "persoenlich")
     for name in ("konto", "person"):
         if name in angaben:
             filter_[name] = _zahl(angaben[name])
@@ -187,15 +195,39 @@ async def unterhaltungen(anfrage: web.Request) -> web.Response:
 
 
 async def eingang(anfrage: web.Request) -> web.Response:
-    angaben = _angaben(anfrage, {"vor", "anzahl", "kanal", "art", "wartet", "tage"})
+    angaben = _angaben(anfrage, {"vor", "anzahl", "kanal", "art", "wartet", "tage", "persoenlich"})
+    filter_ = _eingang_filter(angaben)
+    if "persoenlich" in angaben:
+        filter_["persoenlich"] = _null_eins(angaben, "persoenlich")
+    return _antwort(anfrage.app[SPEICHER].eingang(**_abschnitt(angaben), **filter_))
+
+
+def _eingang_filter(angaben: dict) -> dict:
     filter_ = {name: angaben[name] for name in ("kanal", "art") if name in angaben}
     if "wartet" in angaben:
-        if angaben["wartet"] not in ("0", "1"):
-            raise Fehler("eingabe")
-        filter_["wartet"] = angaben["wartet"] == "1"
+        filter_["wartet"] = _null_eins(angaben, "wartet")
     if "tage" in angaben:
         filter_["tage"] = _zahl(angaben["tage"])
-    return _antwort(anfrage.app[SPEICHER].eingang(**_abschnitt(angaben), **filter_))
+    return filter_
+
+
+async def eingang_ausgeblendet(anfrage: web.Request) -> web.Response:
+    """Wie viele Unterhaltungen „Persönlich“ im Eingang ausblendet (dieselben Filter wie der Eingang)."""
+    angaben = _angaben(anfrage, {"kanal", "art", "wartet", "tage"})
+    return _antwort(anfrage.app[SPEICHER].ausgeblendet(**_eingang_filter(angaben)))
+
+
+async def absender_persoenlich_liste(anfrage: web.Request) -> web.Response:
+    _angaben(anfrage, set())
+    return _antwort({"absender": anfrage.app[SPEICHER].absender_persoenlich_liste()})
+
+
+async def absender_persoenlich(anfrage: web.Request) -> web.Response:
+    daten = await _koerper(anfrage, {"art", "wert", "persoenlich"})
+    if "persoenlich" not in daten:
+        raise Fehler("eingabe")
+    kennung = {name: daten[name] for name in ("art", "wert") if name in daten}
+    return _antwort({"absender": anfrage.app[SPEICHER].absender_persoenlich(kennung, daten["persoenlich"])})
 
 
 async def unterhaltung(anfrage: web.Request) -> web.Response:
@@ -686,7 +718,8 @@ def app_bauen(einstellungen: Einstellungen, speicher: Speicher | None = None, ve
     app.on_cleanup.append(schliessen)
     app.on_response_prepare.append(_koepfe)
     for pfad, handler in ((GESUNDHEIT, gesundheit), ("/api/stand", stand), ("/api/konten", konten), ("/api/zugaenge", zugaenge),
-                          ("/api/eingang", eingang), ("/api/unterhaltungen", unterhaltungen), ("/api/unterhaltungen/{id}", unterhaltung),
+                          ("/api/eingang", eingang), ("/api/eingang/ausgeblendet", eingang_ausgeblendet),
+                          ("/api/absender/persoenlich", absender_persoenlich_liste), ("/api/unterhaltungen", unterhaltungen), ("/api/unterhaltungen/{id}", unterhaltung),
                           ("/api/unterhaltungen/{id}/nachrichten", nachrichten), ("/api/suche", suche),
                           ("/api/unterhaltungen/{id}/einordnungen", unterhaltung_einordnungen),
                           ("/api/personen", personen), ("/api/personenliste", personenliste), ("/api/gruppen", gruppen), ("/api/termine", termine), ("/api/termine/{id}", termin),
@@ -705,7 +738,7 @@ def app_bauen(einstellungen: Einstellungen, speicher: Speicher | None = None, ve
                           ("/api/personen/{id}/nachschlagen", nachschlagen_anstossen), ("/api/personen/{id}/nachschlagen/passt", nachschlagen_passt),
                           ("/api/personen/{id}/nachschlagen/falsch", nachschlagen_falsch),
                           ("/api/unterhaltungen/{id}/wartend", unterhaltung_wartend), ("/api/unterhaltungen/{id}/erledigt", unterhaltung_erledigt),
-                          ("/api/gruppen/{id}/waehlen", gruppe_waehlen), ("/api/konten/{id}/aendern", konto_aendern), ("/api/zugaenge/{id}/widerrufen", zugang_widerrufen)):
+                          ("/api/absender/persoenlich", absender_persoenlich), ("/api/gruppen/{id}/waehlen", gruppe_waehlen), ("/api/konten/{id}/aendern", konto_aendern), ("/api/zugaenge/{id}/widerrufen", zugang_widerrufen)):
         app.router.add_post(pfad, handler, expect_handler=_erwartung)
     _anmeldung_einhaengen(app)
     _oauth_einhaengen(app)
