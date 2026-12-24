@@ -9,7 +9,7 @@ version: "1.0"
 tags: [web-app, heute, ueberblick, oberflaeche]
 ---
 
-# Web-App: Startseite „Heute“ und Seite „Überblick“ (Issue #25, Paket 8d, Teil von Epic #9)
+# Web-App: Startseite „Heute“ und Seite „Überblick“ (Issue #25, Paket 8d, Teil von Vorhaben #6)
 
 ## Purpose
 
@@ -31,10 +31,10 @@ Maßgeblich ist der freigegebene Entwurf im Wortlaut (Kommentar in #25, Betreibe
 | Schnittstelle (vom Leitstand genehmigt) | `GET /api/ueberblick` (optional `tag`) → `{ueberblick}` oder `{ueberblick: null}`; Aufbau wie `Speicher.ueberblick`, je Beleg `{id, unterhaltung, zeit}`; dazu `ausnahmen: {konten, unterhaltungen}` (Zahlen). Für den Betreiber ungefiltert; Konnektor unverändert; nur lesen. |
 | Ausnahmen zählen | Nach festen Regeln aus dem Speicher: `konten` = Konten mit „Nicht für Claude“; `unterhaltungen` = Unterhaltungen, die für Claude nicht sichtbar sind (dieselbe Bedingung `_FUER_CLAUDE`, negiert). Wird das mehr als etwa 20 Zeilen, entfällt die Unterhaltungszahl und der Leitstand erfährt es. |
 | Heute, von oben | Überschrift „Heute“ mit Datum („Donnerstag, 24. Dezember“); Karte „Überblick von heute früh“ mit Uhrzeit rechts, kurzem Text und Fußzeile „{n} Belege · von Claude zusammengefasst · {k} Konten ausgenommen“; „Wartet auf dich · {n}“ (Karten wie im Eingang); „Termine heute und morgen“; bei gestörter Quelle die bernsteinfarbene Karte „Eine Quelle ist gestört“. |
-| Karte kurz | Auf Heute: die losen Aussagen ohne Abschnitt, sonst höchstens die ersten drei Aussagen; Weg zum ganzen Überblick bleibt (Tipp auf die Karte). |
+| Karte kurz | Auf Heute: die losen Aussagen ohne Abschnitt, sonst höchstens die ersten drei Aussagen, ohne Belegnummern (die Fußzeile nennt ihre Zahl); der Weg zum ganzen Überblick ist die Überschrift der Karte als Link. |
 | Ohne Überblick | Die grüne Karte entfällt; an ihrer Stelle bernsteinfarben „Heute ohne Überblick von Claude“ / „Die Morgen-Sitzung hat heute nicht geliefert. Unten steht, was der Dienst selbst weiß.“ Der Rest bleibt. Das gilt auch, wenn nur der Abruf des Überblicks fehlschlägt, und **wenn der neueste Überblick von einem früheren Tag ist**. |
 | Seite Überblick | „‹ Heute“, Überschrift „Überblick“, Zeile „{Wochentag, Datum} · {Uhrzeit} · von Claude“ (ein früherer Überblick nur hier, mit seinem Tag). Abschnitte wie abgelegt (vorgesehen: „Wesentliches seit gestern“, „Wartet auf dich“, „Termine heute und morgen“, „Zusagen, die fällig werden“). An jeder Aussage kleine Belegnummern (1, 2, 3 …, dieselbe Nachricht = dieselbe Nummer), ein Tipp öffnet die Unterhaltung. Unten „{Konto} gestört“ / „Seit {Zeit} kein Abruf.“ und „Nicht berücksichtigt wegen Ausnahmen: {n} Unterhaltungen.“ |
-| Termine | Links Uhrzeit, rechts Titel, darunter „{Kalender} · {sicher/vermutet} {Herkunft}“ oder „{Kalender} · Herkunft unbekannt“ (sicher grün, vermutet bernstein). **Kein Link** zum Termin (#22). |
+| Termine | Links Uhrzeit, rechts Titel, darunter „{Kalender} · {sicher/vermutet} {Herkunft}“ oder „{Kalender} · Herkunft unbekannt“ (sicher und vom Betreiber bestätigt grün, vermutet bernstein; eine bestätigte Herkunft heißt „bestätigt“, nicht „vermutet“). **Kein Link** zum Termin, solange die Seite Termin (#22) nicht in `origin/main` ist; steht sie beim Zusammenführen dort, führen die Termine dorthin. |
 | Reiner Text | Kein HTML aus Antworten, nichts nachgeladen, nur der eigene Dienst; nur angemeldet. |
 
 ## Scope
@@ -51,11 +51,11 @@ Etwa 250 Zeilen App-Code in 6 Dateien (`speicher.py`, `dienst.py`, `app.js`, `ap
 - **AC-6:** GIVEN der neueste Überblick ist von einem früheren Tag, es gibt keinen oder der Abruf schlägt fehl / THEN auf Heute erscheint „Heute ohne Überblick von Claude“ mit dem Satz des Entwurfs, die grüne Karte fehlt, der Rest bleibt; `#/ueberblick` zeigt den alten Überblick mit seinem Tag.
 - **AC-7:** GIVEN die Seite Überblick / THEN Abschnitte in Reihenfolge, Belegnummern an den Aussagen (gleiche Nachricht gleiche Nummer), ein Tipp öffnet `#/unterhaltung/<Nummer>`; unten die gestörte Quelle und „Nicht berücksichtigt wegen Ausnahmen: n Unterhaltungen.“
 - **AC-8:** GIVEN Aussage- und Abschnittstexte mit HTML / THEN sie erscheinen als Text, es entsteht kein Element.
-- **AC-9:** GIVEN Termine heute und morgen, mit und ohne Herkunft / THEN Uhrzeit links, Titel, Zeile „Kalender · Stufe Herkunft“ bzw. „Herkunft unbekannt“, **ohne Link** zum Termin.
-- **AC-10:** GIVEN mehr als zehn Wartende / THEN „mehr“ führt zum Eingang mit „wartet auf mich“; eine Karte führt zur Unterhaltung.
+- **AC-9:** GIVEN Termine heute und morgen, mit sicherer, vermuteter, bestätigter und ohne Herkunft / THEN bestätigt und sicher grün, vermutet bernstein; Uhrzeit links, Titel, Zeile „Kalender · Stufe Herkunft“ bzw. „Herkunft unbekannt“, **ohne Link** zum Termin.
+- **AC-10:** GIVEN mehr als zehn Wartende / THEN „Mehr anzeigen“ führt zum Eingang; eine Karte führt zur Unterhaltung.
 - **AC-11:** GIVEN beide Kataloge / THEN gleiche `web.heute.*` und `web.ueberblick.*` mit gleichen Platzhaltern; `app.js` ohne sichtbaren Text.
 - **AC-12:** GIVEN 390 und 1280 px, hell und dunkel, Chromium, Firefox, WebKit / THEN Tippflächen ≥ 44 px, kein Seitwärtsrollen, axe ohne Verstoß, Belege per Tastatur erreichbar.
 
 ## Definition of Done
 
-Alle Kriterien durch Tests belegt (erst rot, dann grün), vollständiger Lauf grün; die Seite im Browser am Handy-Format in heller Darstellung mit erfundenen Daten durchgespielt, auch ohne Überblick; `docs/umsetzung.md`, `docs/web-app.md`, Issues #25 und #9 aktualisiert; vor dem Zusammenführen `origin/main` eingearbeitet (parallel #14 und #28).
+Alle Kriterien durch Tests belegt (erst rot, dann grün), vollständiger Lauf grün; die Seite im Browser am Handy-Format in heller Darstellung mit erfundenen Daten durchgespielt, auch ohne Überblick; `docs/umsetzung.md`, `docs/web-app.md`, Issues #25 und #6 aktualisiert; vor dem Zusammenführen `origin/main` eingearbeitet (parallel #14 und #28).

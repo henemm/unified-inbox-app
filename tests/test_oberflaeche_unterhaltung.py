@@ -41,7 +41,7 @@ async def oeffnen(s, nummer: int):
 @pytest.mark.parametrize("browser", BROWSER)
 async def test_zeile_oeffnet_die_unterhaltung(dienst, faden, browser):  # AC-5
     speicher, u, n = faden
-    async with seite(dienst, browser, HANDY, angemeldet=True) as s:
+    async with seite(dienst, browser, HANDY, angemeldet=True, pfad="/#/eingang") as s:
         await s.wait_for_selector(ZEILEN)
         zeile = s.locator(ZEILEN).filter(has_text=u["titel"]).first
         await zeile.click()
@@ -65,7 +65,7 @@ async def test_eigene_rechts_fremde_links_als_reiner_text(dienst, faden, browser
     speicher, u, n = faden
     speicher.db.execute("UPDATE nachrichten SET text = ? WHERE id = ?", ("<img src=x onerror=alert(1)> Hallo <b>fett</b>", n[0]["id"]))
     anfragen = []
-    async with seite(dienst, browser, HANDY, angemeldet=True) as s:
+    async with seite(dienst, browser, HANDY, angemeldet=True, pfad="/#/eingang") as s:
         s.on("request", lambda r: anfragen.append(r.url))
         await oeffnen(s, u["id"])
         assert await s.locator(".detail img, .detail script, .detail .text b").count() == 0
@@ -87,7 +87,7 @@ async def test_einschaetzung_mit_beleg_und_stimmt_nicht(dienst, faden, browser):
     speicher, u, n = faden
     e = speicher.einordnung_setzen("einschaetzung", {"unterhaltung": u["id"]}, "wichtig", "Wartet auf eine Zusage.", [n[0]["id"]])
     speicher.einordnung_setzen("zusammenfassung", {"unterhaltung": u["id"]}, "", "Es geht um einen Termin.", [n[0]["id"]])
-    async with seite(dienst, browser, HANDY, angemeldet=True) as s:
+    async with seite(dienst, browser, HANDY, angemeldet=True, pfad="/#/eingang") as s:
         await oeffnen(s, u["id"])
         karte = s.locator(".detail .einordnung").first
         await karte.wait_for()
@@ -113,14 +113,14 @@ async def test_weg_zur_original_app_nur_mit_sicherer_adresse(dienst, faden, brow
     speicher, u, n = faden
     speicher.db.execute("UPDATE nachrichten SET adresse = ? WHERE id = ?", ("message://%3Cabc%40beispiel.example%3E", n[0]["id"]))
     speicher.db.execute("UPDATE nachrichten SET adresse = ? WHERE id = ?", ("javascript:alert(1)", n[-1]["id"]))
-    async with seite(dienst, browser, HANDY, angemeldet=True) as s:
+    async with seite(dienst, browser, HANDY, angemeldet=True, pfad="/#/eingang") as s:
         await oeffnen(s, u["id"])
         link = s.get_by_role("link", name=t("web.unterhaltung.original_mail"))
         assert await link.count() == 1
         assert await link.get_attribute("href") == "message://%3Cabc%40beispiel.example%3E"
         assert "noopener" in await link.get_attribute("rel")
     speicher.db.execute("UPDATE nachrichten SET adresse = 'javascript:alert(1)'")
-    async with seite(dienst, browser, HANDY, angemeldet=True) as s:
+    async with seite(dienst, browser, HANDY, angemeldet=True, pfad="/#/eingang") as s:
         await oeffnen(s, u["id"])
         assert await s.locator(".detail a.original").count() == 0
 
@@ -129,7 +129,7 @@ async def test_weg_zur_original_app_nur_mit_sicherer_adresse(dienst, faden, brow
 async def test_anhang_wird_genannt_nicht_geoeffnet(dienst, monat, browser):  # AC-9
     speicher, _ = monat
     zeile = speicher.db.execute("SELECT n.unterhaltung_id, a.name FROM anhaenge a JOIN nachrichten n ON n.id = a.nachricht_id LIMIT 1").fetchone()
-    async with seite(dienst, browser, HANDY, angemeldet=True) as s:
+    async with seite(dienst, browser, HANDY, angemeldet=True, pfad="/#/eingang") as s:
         await oeffnen(s, zeile[0])
         anhang = s.locator(".detail .anhang").first
         assert await anhang.inner_text() == texte_de.TEXTE["web.unterhaltung.anhang"].replace("{name}", zeile[1])
@@ -150,7 +150,7 @@ async def test_fruehere_nachrichten_in_abschnitten(dienst, faden, browser):  # A
         neu["text"] = f"Zwischenstand {i}"
         speicher.rohnachricht_aufnehmen(konto, neu)
     assert basis
-    async with seite(dienst, browser, HANDY, angemeldet=True) as s:
+    async with seite(dienst, browser, HANDY, angemeldet=True, pfad="/#/eingang") as s:
         await oeffnen(s, u["id"])
         erste = await s.locator(".detail .nachricht").count()
         assert 0 < erste < len(n) + 40
@@ -164,7 +164,7 @@ async def test_fruehere_nachrichten_in_abschnitten(dienst, faden, browser):  # A
 @pytest.mark.parametrize("browser", BROWSER)
 async def test_rechner_ansicht_geteilt_liste_bleibt(dienst, faden, browser):  # AC-11
     speicher, u, n = faden
-    async with seite(dienst, browser, RECHNER, angemeldet=True) as s:
+    async with seite(dienst, browser, RECHNER, angemeldet=True, pfad="/#/eingang") as s:
         await s.wait_for_selector(ZEILEN)
         await s.get_by_role("button", name=t("web.eingang.wartet")).click()
         await s.get_by_role("button", name=t("web.eingang.wartet")).wait_for()
@@ -187,7 +187,7 @@ async def test_masse_in_der_unterhaltung(dienst, faden, browser):  # AC-12
     speicher.einordnung_setzen("einschaetzung", {"unterhaltung": u["id"]}, "wichtig", "Wartet auf eine Zusage.", [n[0]["id"]])
     speicher.db.execute("UPDATE nachrichten SET adresse = 'message://x' WHERE id = ?", (n[0]["id"],))
     for groesse in (HANDY, RECHNER):
-        async with seite(dienst, browser, groesse, angemeldet=True) as s:
+        async with seite(dienst, browser, groesse, angemeldet=True, pfad="/#/eingang") as s:
             await oeffnen(s, u["id"])
             fehler = await s.evaluate("""() => {
               const f = [], de = document.documentElement;
@@ -209,7 +209,7 @@ async def test_barrierefreiheit_in_der_unterhaltung(dienst, faden, browser, farb
     speicher, u, n = faden
     speicher.einordnung_setzen("einschaetzung", {"unterhaltung": u["id"]}, "wichtig", "Wartet auf eine Zusage.", [n[0]["id"]])
     speicher.db.execute("UPDATE nachrichten SET adresse = 'message://x' WHERE id = ?", (n[0]["id"],))
-    async with seite(dienst, browser, groesse, angemeldet=True, farben=farben) as s:
+    async with seite(dienst, browser, groesse, angemeldet=True, farben=farben, pfad="/#/eingang") as s:
         await oeffnen(s, u["id"])
         verstoesse = [(v["id"], v["help"]) for v in (await axe_modul.Axe().run(s)).response["violations"]]
         assert not verstoesse, (farben, verstoesse)

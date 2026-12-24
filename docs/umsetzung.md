@@ -20,7 +20,7 @@ Die Pakete sind auf dem Stand der Entscheidungen vom 23.12.2026 ([`adr/0002-zuga
 | 6a | Kalendertermine aus iCal-Daten lesen | #75 (Vorhaben #7) | Server oder Cloud | gebaut, siehe [Stand der Technik](#stand-der-technik-nach-paket-6a-kalenderdaten-lesen) |
 | 6b | Terminserien in Einzeltermine auflösen | #17 (Vorhaben #4) | Cloud | gebaut, siehe [Stand der Technik](#stand-der-technik-nach-paket-6b-terminserien) |
 | 7 | WhatsApp und Signal über Beeper | #8 | Cloud: nach Erkundung, dann Server oder Gerät | offen |
-| 8 | Heute, Tagesüberblick, Mitteilungen | #9 | Cloud: nach Erkundung, dann Server oder Gerät | in Arbeit: 8a und 8b gebaut |
+| 8 | Heute, Tagesüberblick, Mitteilungen | #9 | Cloud: nach Erkundung, dann Server oder Gerät | in Arbeit: 8a, 8b und 8d gebaut |
 | 8b | Überblick ablegen und lesen mit Belegpflicht | #84 (Vorhaben #9) | Cloud | gebaut, siehe [Stand der Technik](#stand-der-technik-nach-paket-8b-überblick-ablegen); endgültige Form des Überblicks entscheidet der Betreiber |
 | 9 | Betrieb | #10 | Server oder Gerät | offen |
 | 10 | iMessage über den iMac | #11 | Server oder Gerät | in Arbeit, aufgeteilt in 10a bis 10d; 10a (Annahme auf dem Server, #46) gebaut, siehe [Stand der Technik](#stand-der-technik-nach-paket-10a-imessage-annahme); 10b (Stille, #47) gebaut; 10c (Programm auf dem iMac, #48) gebaut; 10d (#49, Einrichtungsprogramm und Anleitung) gebaut, Einrichtung am iMac steht aus |
@@ -851,3 +851,13 @@ Kein neuer Dienst, keine neue Datenbankstufe; nur Speicher und Web-Schnittstelle
 - Web: `GET /api/heute` (ohne Parameter). Konnektor: `heute_lesen` mit den Abschnitten Wartet auf dich, Termine heute, Termine morgen, Gestörte Quellen.
 - Mit `fuer_claude` fehlt alles aus ausgenommenen Konten, auch die Belegnummern der Herkunft aus verborgenen Unterhaltungen.
 - Nicht dabei: die Seite „Heute“ (#25), Mitteilung, „Funkstille“.
+
+## Stand der Technik nach Paket 8d (Seiten Heute und Überblick)
+
+Spec: `docs/specs/fast/web-app-heute.md` (#25). Wortlaut und Aufbau nach dem vom Betreiber am 24.12.2026 freigegebenen Entwurf (Kommentar in #25).
+
+- **Schnittstelle:** `GET /api/ueberblick` (optional `tag`) → `{ueberblick, ausnahmen}`. Der Überblick wie `Speicher.ueberblick(..., ausfuehrlich=True)`, je Beleg `{id, unterhaltung, zeit}`, für den Betreiber ungefiltert; `ausnahmen` = `{konten, unterhaltungen}` aus `Speicher.ausnahmen()` (Konten mit „Nicht für Claude“; Unterhaltungen, die für Claude unsichtbar sind). Der Konnektor liefert unverändert nur Belegnummern.
+- **Oberfläche:** `#/heute` ist die Startseite (Karte „Überblick von heute früh“, Wartet auf dich, Termine heute und morgen, gestörte Quellen), `#/ueberblick` der ganze Überblick mit Belegnummern; ein Beleg führt zu `#/unterhaltung/<Nummer>`. Ein Überblick eines früheren Tages gilt auf Heute als keiner (Hinweis „Heute ohne Überblick von Claude“); die Seite Überblick zeigt ihn mit seinem Tag.
+- **Termine** stehen ohne Link zum Termin, bis die Seite Termin (#22) in `main` ist; die Herkunftsstufe „sicher“ und „bestätigt“ ist grün, „vermutet“ bernsteinfarben.
+- **Tests:** `tests/test_ueberblick_web.py`, `tests/test_oberflaeche_heute.py`; die übrigen Oberflächentests starten für den Eingang jetzt unter `#/eingang`, weil die Startseite Heute ist.
+

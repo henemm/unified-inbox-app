@@ -1,0 +1,238 @@
+"""Startseite „Heute“ und Seite „Überblick“ im echten Browser (docs/specs/fast/web-app-heute.md, AC-3 bis AC-12). Alle Daten sind erfunden."""
+from datetime import date, datetime, timedelta, timezone
+from zoneinfo import ZoneInfo
+
+import pytest
+
+import beispiel
+from inbox import texte_de
+from test_heute import wartende
+from test_oberflaeche import BROWSER, HANDY, RECHNER, axe_modul, dienst, seite, t  # noqa: F401 – dienst ist eine Fixture
+
+
+@pytest.fixture
+def monat(speicher):
+    tag = date.today() - timedelta(days=27)
+    return speicher, beispiel.anlegen(speicher, (tag - timedelta(days=tag.weekday())).isoformat())
+
+
+def _nachrichten(speicher, anzahl=3):
+    """Nachrichten aus Unterhaltungen, die Claude sehen darf: [(Nachricht, Unterhaltungsnummer)]."""
+    gefunden = []
+    for u in speicher.unterhaltungen(anzahl=200)["unterhaltungen"]:
+        try:
+            speicher.unterhaltung(u["id"], fuer_claude=True)
+        except Exception:  # noqa: BLE001 – für Claude ausgenommen
+            continue
+        gefunden += [(n, u["id"]) for n in speicher.nachrichten(u["id"])["nachrichten"][:1]]
+    assert len(gefunden) >= anzahl
+    return gefunden[:anzahl]
+
+
+def _heute(speicher) -> str:
+    return speicher.heute()["tag"]
+
+
+def _abgelegt(speicher, tag=None, lose=True):
+    (a, _), (b, _), (c, _) = _nachrichten(speicher)
+    aussagen = [{"abschnitt": "Wesentliches seit gestern", "text": "Ida plant den 70. Geburtstag", "belege": [a["id"], b["id"]]},
+                {"abschnitt": "Wesentliches seit gestern", "text": "Angebot für den Carport liegt vor", "belege": [b["id"]]},
+                {"abschnitt": "Zusagen, die fällig werden", "text": "Quartalszahlen bis Freitag", "belege": [c["id"]]},
+                {"abschnitt": "Zusagen, die fällig werden", "text": "Rückruf beim Steuerbüro", "belege": [a["id"]]}]
+    if lose:
+        aussagen.insert(0, {"text": "Zwei Dinge warten auf dich.", "belege": [a["id"]]})
+    speicher.ueberblick_setzen(tag or _heute(speicher), aussagen)
+    return a, b, c
+
+
+def _termine(speicher):
+    konto = speicher.konto_anlegen({"kanal": "kalender", "kurzname": "kal", "bezeichnung": "Kalender privat"})["id"]
+    jetzt = datetime.now(ZoneInfo("Europe/Berlin")).replace(hour=14, minute=0, second=0, microsecond=0)
+    heute, morgen = jetzt.astimezone(timezone.utc), (jetzt + timedelta(days=1)).astimezone(timezone.utc)
+    roh = lambda k, titel, beginn, **kw: speicher.termin_aufnehmen(konto, {  # noqa: E731
+        "kennung": k + "@kal.example", "titel": titel, "beginn": beginn.strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "ende": (beginn + timedelta(hours=1)).strftime("%Y-%m-%dT%H:%M:%SZ"), **kw})["termin"]
+    ids = [roh("t1", "Zahnarzt", heute), roh("t2", "Baubesprechung", heute + timedelta(hours=2)), roh("t3", "Elternabend", morgen),
+           roh("t4", "Tischler", heute + timedelta(hours=4))]
+    nachricht = _nachrichten(speicher, 1)[0][0]["id"]
+    for termin, stufe in ((ids[0], "sicher"), (ids[1], "vermutet"), (ids[3], "bestaetigt")):
+        speicher.db.execute("INSERT INTO herkunft (termin_id, nachricht_id, stufe, grundlage, wer, am) VALUES (?, ?, ?, 'einladung', 'dienst', '2026-12-24T07:00:00Z')",
+                            (termin, nachricht, stufe))
+    return ids
+
+
+async def _text(s, auswahl: str) -> str:
+    return (await s.locator(auswahl).first.inner_text()).strip()
+
+
+@pytest.mark.parametrize("browser", BROWSER)
+async def test_reihenfolge_und_wortlaut(dienst, monat, browser):  # AC-3, AC-4
+    speicher, _ = monat
+    _abgelegt(speicher)
+    _termine(speicher)
+    wartende(speicher, 2)
+    quelle = speicher.konto_anlegen({"kanal": "mail", "kurzname": "gm", "bezeichnung": "Geschäftliche E-Mail"})["id"]
+    speicher.konto_zustand_setzen(quelle, "gestoert", "anmeldung")
+    speicher.db.execute("UPDATE konten SET nicht_fuer_claude = 1 WHERE id IN (SELECT id FROM konten LIMIT 2)")
+    async with seite(dienst, browser, HANDY, angemeldet=True) as s:
+        await s.locator(".karte.ueberblick").wait_for()
+        assert await s.get_by_role("heading", level=1).inner_text() == "Heute"
+        koepfe = [x.strip() for x in await s.locator("main h2").all_inner_texts()]
+        wartet = speicher.heute()["wartet_auf_mich"]["anzahl"]
+        assert koepfe == [texte_de.TEXTE["web.heute.karte"], f"Wartet auf dich · {wartet}", "Termine heute und morgen", "Eine Quelle ist gestört"]
+        fuss = await _text(s, ".karte.ueberblick .fuss")
+        assert fuss.startswith("3 Belege · von Claude zusammengefasst · ") and fuss.endswith(" ausgenommen")
+        assert await s.locator(".karte.ueberblick time").count() == 1
+        assert "Geschäftliche E-Mail: seit " in await _text(s, ".karte.warnung")
+        assert "kein Abruf. Neues davon fehlt hier." in await _text(s, ".karte.warnung")
+        assert await s.locator(".karte.ohne").count() == 0
+
+
+@pytest.mark.parametrize("browser", BROWSER)
+async def test_karte_ist_kurz(dienst, monat, browser):  # AC-5
+    speicher, _ = monat
+    _abgelegt(speicher, lose=True)
+    async with seite(dienst, browser, HANDY, angemeldet=True) as s:
+        await s.locator(".karte.ueberblick").wait_for()
+        assert await s.locator(".karte.ueberblick .aussagen li").all_inner_texts() == ["Zwei Dinge warten auf dich."]
+        await s.locator(".karte.ueberblick h2 a").click()
+        await s.get_by_role("heading", level=1, name=t("web.ueberblick.titel")).wait_for()
+        assert s.url.endswith("#/ueberblick")
+    _abgelegt(speicher, lose=False)
+    async with seite(dienst, browser, HANDY, angemeldet=True) as s:
+        await s.locator(".karte.ueberblick").wait_for()
+        assert await s.locator(".karte.ueberblick .aussagen li").count() == 3
+        assert "Rückruf beim Steuerbüro" not in await _text(s, ".karte.ueberblick")
+
+
+@pytest.mark.parametrize("browser", BROWSER)
+async def test_ohne_ueberblick_frueherer_tag_und_ausfall(dienst, monat, browser):  # AC-6
+    speicher, _ = monat
+    wartende(speicher, 1)
+
+    async def hinweis(s):
+        await s.locator(".karte.ohne").wait_for()
+        assert await _text(s, ".karte.ohne h2") == "Heute ohne Überblick von Claude"
+        assert await _text(s, ".karte.ohne p") == "Die Morgen-Sitzung hat heute nicht geliefert. Unten steht, was der Dienst selbst weiß."
+        assert await s.locator(".karte.ueberblick").count() == 0
+        assert await s.locator("h2.abschnitt").count() >= 1  # der Rest bleibt
+
+    async with seite(dienst, browser, HANDY, angemeldet=True) as s:  # keiner
+        await hinweis(s)
+    gestern = (date.fromisoformat(_heute(speicher)) - timedelta(days=1)).isoformat()
+    _abgelegt(speicher, tag=gestern)
+    async with seite(dienst, browser, HANDY, angemeldet=True) as s:  # früherer Tag
+        await hinweis(s)
+        await s.goto(s.url.split("#")[0] + "#/ueberblick")
+        await s.locator("ul.aussagen").first.wait_for()
+        assert gestern.split("-")[2].lstrip("0") in await _text(s, ".datum")
+    _abgelegt(speicher)
+    async with seite(dienst, browser, HANDY, angemeldet=True) as s:  # Abruf schlägt fehl
+        await s.route("**/api/ueberblick", lambda r: r.abort())
+        await s.reload()
+        await hinweis(s)
+
+
+@pytest.mark.parametrize("browser", BROWSER)
+async def test_seite_ueberblick_mit_belegnummern(dienst, monat, browser):  # AC-7, AC-8
+    speicher, _ = monat
+    a, b, c = _abgelegt(speicher)
+    speicher.ueberblick_setzen(_heute(speicher), [
+        {"abschnitt": "Wesentliches <b>seit</b> gestern", "text": "<img src=x onerror=alert(1)> Ida", "belege": [a["id"], b["id"]]},
+        {"abschnitt": "Zusagen, die fällig werden", "text": "Quartalszahlen", "belege": [b["id"], c["id"]]}])
+    quelle = speicher.konto_anlegen({"kanal": "mail", "kurzname": "gm", "bezeichnung": "Geschäftliche E-Mail"})["id"]
+    speicher.konto_zustand_setzen(quelle, "gestoert", "anmeldung")
+    async with seite(dienst, browser, HANDY, angemeldet=True, pfad="/#/ueberblick") as s:
+        await s.locator("ul.aussagen").first.wait_for()
+        assert await s.locator("main img, main b").count() == 0
+        assert [x.strip() for x in await s.locator("main h2.abschnitt").all_inner_texts()] == ["Wesentliches <b>seit</b> gestern", "Zusagen, die fällig werden"]
+        nummern = [x.strip() for x in await s.locator("a.beleg").all_inner_texts()]
+        erste = sorted([a["id"], b["id"]]) + sorted([b["id"], c["id"]])  # die Belege einer Aussage stehen nach Nachrichtennummer
+        reihe = list(dict.fromkeys(erste))
+        assert nummern == [str(reihe.index(i) + 1) for i in erste]  # dieselbe Nachricht, dieselbe Nummer
+        assert "Geschäftliche E-Mail gestört" in await s.locator("main").inner_text()
+        assert "Seit " in await s.locator("main").inner_text() and " kein Abruf." in await s.locator("main").inner_text()
+        assert (await _text(s, ".ausnahmen")).startswith("Nicht berücksichtigt wegen Ausnahmen: ")
+        await s.locator("a.beleg").first.click()
+        await s.locator(".detail .nachricht").first.wait_for()
+        assert "#/unterhaltung/" in s.url
+    async with seite(dienst, browser, HANDY, angemeldet=True, pfad="/#/ueberblick") as s:
+        await s.locator("a.zurueck").click()
+        await s.get_by_role("heading", level=1, name="Heute", exact=True).wait_for()
+        assert s.url.endswith("#/heute")
+
+
+@pytest.mark.parametrize("browser", BROWSER)
+async def test_termine_ohne_link_mit_herkunft(dienst, monat, browser):  # AC-9
+    speicher, _ = monat
+    _termine(speicher)
+    async with seite(dienst, browser, HANDY, angemeldet=True) as s:
+        await s.locator(".termine .termin").first.wait_for()
+        zeilen = await s.locator(".termine .termin").all_inner_texts()
+        assert [x.strip() for x in await s.locator(".termine .titel").all_inner_texts()] == ["Zahnarzt", "Baubesprechung", "Tischler", "Elternabend"]
+        assert zeilen[3].startswith(t("web.heute.morgen"))
+        assert await s.locator(".termine a, .termine button").count() == 0
+        assert "Kalender privat · sicher" in zeilen[0] and "Kalender privat · vermutet" in zeilen[1]
+        assert "Kalender privat · bestätigt" in zeilen[2] and "vermutet" not in zeilen[2]
+        assert "Kalender privat · Herkunft unbekannt" in zeilen[3]
+        assert await s.locator(".stufe.sicher").count() == 1 and await s.locator(".stufe.vermutet").count() == 1
+        farbe = lambda auswahl: s.eval_on_selector(auswahl, "e => getComputedStyle(e).color")  # noqa: E731
+        assert await farbe(".stufe.sicher") == await farbe(".stufe.bestaetigt") != await farbe(".stufe.vermutet")
+
+
+@pytest.mark.parametrize("browser", BROWSER)
+async def test_wartende_mehr_fuehrt_zum_eingang(dienst, monat, browser):  # AC-10
+    speicher, _ = monat
+    wartende(speicher, 12)
+    async with seite(dienst, browser, HANDY, angemeldet=True) as s:
+        await s.locator("ul.eingang a.zeile").first.wait_for()
+        assert await s.locator("ul.eingang a.zeile").count() == 10
+        zeile = s.locator("ul.eingang a.zeile").first
+        ziel = await zeile.get_attribute("href")
+        assert ziel.startswith("#/unterhaltung/")
+        await s.locator("a.mehr").click()
+        await s.locator("ul.eingang a.zeile").first.wait_for()
+        assert s.url.endswith("#/eingang")
+
+
+@pytest.mark.parametrize("browser", BROWSER)
+@pytest.mark.parametrize("farben", ["light", "dark"])
+@pytest.mark.parametrize("groesse", [HANDY, RECHNER])
+@pytest.mark.parametrize("pfad", ["/#/heute", "/#/ueberblick"])
+async def test_masse_und_barrierefreiheit_mit_daten(dienst, monat, browser, farben, groesse, pfad):  # AC-12
+    speicher, _ = monat
+    _abgelegt(speicher)
+    _termine(speicher)
+    wartende(speicher, 2)
+    quelle = speicher.konto_anlegen({"kanal": "mail", "kurzname": "gm", "bezeichnung": "Geschäftliche E-Mail"})["id"]
+    speicher.konto_zustand_setzen(quelle, "gestoert", "verbindung")
+    async with seite(dienst, browser, groesse, angemeldet=True, farben=farben, pfad=pfad) as s:
+        await s.locator("main h2").first.wait_for()
+        await s.wait_for_timeout(200)
+        fehler = await s.evaluate("""() => {
+          const f = [], de = document.documentElement;
+          if (de.scrollWidth > de.clientWidth) f.push('seitwärts rollbar');
+          for (const e of document.querySelectorAll('a, button')) {
+            const r = e.getBoundingClientRect();
+            if (r.width && (r.height < 44 || r.width < 44) && !e.closest('nav') && e.className !== 'zeile') f.push('zu klein: ' + e.textContent.trim() + ' ' + r.width + 'x' + r.height);
+          }
+          return f;
+        }""")
+        assert not fehler, fehler
+        verstoesse = [(v["id"], v["help"]) for v in (await axe_modul.Axe().run(s)).response["violations"]]
+        assert not verstoesse, (farben, verstoesse)
+        await s.keyboard.press("Tab")
+        if pfad.endswith("ueberblick"):
+            gesehen = await s.evaluate("() => { const a = document.querySelector('a.beleg'); a.focus(); return document.activeElement === a; }")
+            assert gesehen
+
+
+@pytest.mark.parametrize("browser", BROWSER)
+async def test_navigation_bricht_am_handy_nicht_um(dienst, browser):  # AC-12
+    async with seite(dienst, browser, HANDY, angemeldet=True) as s:
+        await s.locator("nav a").first.wait_for()
+        hoehen = await s.eval_on_selector_all("nav a", "es => es.map(e => [e.textContent, e.getBoundingClientRect().height, e.scrollWidth <= e.clientWidth])")
+        assert all(ok for _, _, ok in hoehen) and len({round(h) for _, h, _ in hoehen}) == 1
+        umbruch = await s.evaluate("""() => { const a = [...document.querySelectorAll('nav a')].find(e => e.textContent === 'Einstellungen');
+          const r = document.createRange(); r.selectNodeContents(a); return r.getClientRects().length; }""")
+        assert umbruch == 1
