@@ -180,6 +180,17 @@ async def test_bestaetigungsseite_prueft_die_anfrage_vollstaendig(dienst):
         assert texte.text("de", "oauth.knopf") not in await antwort.text()
 
 
+async def test_fehlerseite_hat_viewport_wie_die_bestaetigungsseite(dienst):
+    # #31: ohne viewport-Angabe ist die Schrift am Handy winzig.
+    client_id = await programm(dienst)
+    _, challenge = paar()
+    fehler = await dienst.get("/oauth/authorize", params=anfrage_von(client_id, challenge, client_id="unbekannt"))
+    ok = await dienst.get("/oauth/authorize", params=anfrage_von(client_id, challenge))
+    assert fehler.status == 400
+    for antwort in (fehler, ok):
+        assert '<meta name="viewport" content="width=device-width, initial-scale=1">' in await antwort.text()
+
+
 async def test_bestaetigen_liefert_code_und_state(dienst):
     # AC-5
     pk = Passkey()

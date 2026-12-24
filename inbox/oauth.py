@@ -93,7 +93,9 @@ def seiten_koepfe(einmalwert: str) -> dict:
 
 def fehlerseite(sprache: str) -> str:
     t = lambda schluessel: html.escape(texte.text(sprache, schluessel))  # noqa: E731
-    return (f'<!doctype html><html lang="{sprache}"><meta charset="utf-8"><title>{t("oauth.titel")}</title>'
+    return (f'<!doctype html><html lang="{sprache}"><meta charset="utf-8">'
+            '<meta name="viewport" content="width=device-width, initial-scale=1">'
+            f'<title>{t("oauth.titel")}</title>'
             f'<h1>{t("oauth.titel")}</h1><p>{t("oauth.ungueltig")}</p></html>')
 
 
