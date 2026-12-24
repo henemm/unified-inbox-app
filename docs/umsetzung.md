@@ -1028,3 +1028,14 @@ Spec: `docs/specs/fast/antworten-senden-schnittstelle.md`. Der Senden-Weg aus #1
 - Seite zum Senden in der Web-App (Epic #9), Entwürfe, Anzeige des Protokolls.
 - Ein Absturz zwischen Senden und Ablage lässt `ablage = offen` stehen.
 - Neue Datenbank-Stufe: hier Stufe 18; wer parallel eine Stufe anlegt, zählt eins weiter.
+
+## Stand der Technik nach #118 (Stilprofil nach Regeln aus „Gesendet“)
+
+Spec: `docs/specs/fast/stilprofil.md` (#118). Grundlage für spätere Entwürfe; ohne Modell, nur Wortlisten und Zählregeln.
+
+- **Regeln:** `inbox/stil.py` (ohne Datenbank). `merkmale(text)` liest eine Mail ohne Zitat (ab `>`-Zeilen, „Am … schrieb“, „On … wrote“): Du oder Sie, Sprache (`de`/`en`), Anrede (samt Namen und als Anredewort), Gruß ohne Satzzeichen am Ende, Unterschrift (Zeile danach), Sätze zwischen Anrede und Gruß. `profil_aus` fasst zusammen: Mehrheit, bei Gleichstand die jüngere Mail; Länge als Median der Sätze (`kurz` bis 4, `mittel` bis 8, `lang`).
+- **Speicher:** Schema-Stufe 20, Tabelle `stilprofile` (docs/datenmodell.md). `stil_ermitteln(person|None)`, `stil_alle()`, `stil(person|None, fuer_claude)`, `stil_aendern`, `stil_zuruecksetzen` (nur `wer="ich"`), `stil_messen()`. Es zählen die letzten 30 gesendeten Mails mit eigenem Text (Kanal Mail, Richtung `ausgehend`), je Person die mit ihr als Empfänger (Rolle `an`, wirksame Zuordnung). Ab zwei Mails an eine Person gilt ihr Profil (`gilt` = `person`), Merkmal für Merkmal, wo es einen Wert hat. `abschnitt_aufnehmen` (der Abruf) rechnet nach neuen gesendeten Mails die Profile der Empfänger und das allgemeine in derselben Änderung neu.
+- **Nicht für Claude:** Eine ausgenommene Person ist für Claude `unbekannt`. Für Claude rechnet `stil` das Profil (Person und allgemein) beim Lesen nur aus Mails, die Claude in dem Moment sehen darf; gespeichert ist nur die Sicht des Betreibers samt seinen Änderungen. Ein Zitatkopf ist nur „Am <Datum> schrieb <Name>:“ bzw. „On <date> wrote:“ mit Doppelpunkt am Ende; ein Trenner „-- “ nach dem Gruß zählt nicht als Unterschrift.
+- **Schnittstelle:** `GET /api/stil`, `GET /api/personen/{id}/stil` → `{stil}`; `POST /api/stil/aendern` und `/api/personen/{id}/stil/aendern` (`{merkmal, wert}`), `POST …/stil/zuruecksetzen` (`{merkmal}` oder `{}` für alle). Konnektor: `stil_lesen` (optional `person`), nur lesen; kein Werkzeug zum Ändern.
+- **Messung:** `stil_messen()` sagt Anredewort, Gruß und Du/Sie jeder gesendeten Mail aus dem Profil der früheren Mails voraus; Bericht je Merkmal `{treffer, versuche, quote}`, ohne Inhalte. Gemessen wird nur, wo das Profil einen Wert hatte.
+- **Tests:** `tests/test_stil.py`. Oberfläche und Textkatalog der Seite folgen in #121.

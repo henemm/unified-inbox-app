@@ -466,6 +466,31 @@ async def person_aendern(anfrage: web.Request) -> web.Response:
     return _antwort({"person": anfrage.app[SPEICHER].person_aendern(_nummer(anfrage), daten)})
 
 
+def _stil_person(anfrage: web.Request) -> int | None:
+    """Stilprofil einer Person (`/api/personen/{id}/stil…`) oder das allgemeine (`/api/stil…`)."""
+    return _nummer(anfrage) if "id" in anfrage.match_info else None
+
+
+async def stil(anfrage: web.Request) -> web.Response:
+    """Stilprofil lesen (Issue #118); dieselbe Methode wie das Werkzeug `stil_lesen` des Konnektors."""
+    _angaben(anfrage, set())
+    return _antwort({"stil": anfrage.app[SPEICHER].stil(_stil_person(anfrage))})
+
+
+async def stil_aendern(anfrage: web.Request) -> web.Response:
+    """Ein Merkmal des Stilprofils festlegen; nur der Betreiber, der Konnektor hat dafür kein Werkzeug."""
+    daten = await _koerper(anfrage, {"merkmal", "wert"})
+    if set(daten) != {"merkmal", "wert"}:
+        raise Fehler("eingabe")
+    return _antwort({"stil": anfrage.app[SPEICHER].stil_aendern(_stil_person(anfrage), daten["merkmal"], daten["wert"])})
+
+
+async def stil_zuruecksetzen(anfrage: web.Request) -> web.Response:
+    """„Wie ermittelt“: ein Merkmal (ohne Angabe: alle) wieder aus den Mails ermitteln."""
+    daten = await _koerper(anfrage, {"merkmal"})
+    return _antwort({"stil": anfrage.app[SPEICHER].stil_zuruecksetzen(_stil_person(anfrage), daten.get("merkmal"))})
+
+
 async def person_notiz(anfrage: web.Request) -> web.Response:
     """Die eigene Notiz zu einer Person schreiben oder ändern (leer löscht sie); sie gehört dem Betreiber, Claude ändert sie nie."""
     daten = await _koerper(anfrage, {"notiz"})
@@ -817,7 +842,7 @@ def app_bauen(einstellungen: Einstellungen, speicher: Speicher | None = None, ve
                           ("/api/personen", personen), ("/api/personenliste", personenliste), ("/api/gruppen", gruppen), ("/api/termine", termine), ("/api/termine/{id}", termin),
                           ("/api/personen/{id}", person), ("/api/personen/{id}/verlauf", person_verlauf), ("/api/personen/{id}/nachschlagen", nachschlagen_vorschlag), ("/api/merkmale", merkmale),
                           ("/api/vorschlaege", vorschlaege), ("/api/offen/wartet-auf-mich", wartet_auf_mich), ("/api/heute", heute), ("/api/ueberblick", ueberblick), ("/api/vorrat", vorrat_abrufen),
-                          ("/api/offen/ich-warte", ich_warte)):
+                          ("/api/offen/ich-warte", ich_warte), ("/api/stil", stil), ("/api/personen/{id}/stil", stil)):
         app.router.add_get(pfad, handler, expect_handler=_erwartung)
     app.router.add_post("/api/suche", suche_web, expect_handler=_erwartung)
     app.router.add_post("/api/suche/alles", suche_alles_web, expect_handler=_erwartung)
@@ -831,6 +856,8 @@ def app_bauen(einstellungen: Einstellungen, speicher: Speicher | None = None, ve
                           ("/api/personen/{id}/linkedin/passt", linkedin_passt), ("/api/personen/{id}/linkedin/falsch", linkedin_falsch),
                           ("/api/personen/{id}/nachschlagen", nachschlagen_anstossen), ("/api/personen/{id}/nachschlagen/passt", nachschlagen_passt),
                           ("/api/personen/{id}/nachschlagen/falsch", nachschlagen_falsch),
+                          ("/api/stil/aendern", stil_aendern), ("/api/stil/zuruecksetzen", stil_zuruecksetzen),
+                          ("/api/personen/{id}/stil/aendern", stil_aendern), ("/api/personen/{id}/stil/zuruecksetzen", stil_zuruecksetzen),
                           ("/api/unterhaltungen/{id}/wartend", unterhaltung_wartend), ("/api/unterhaltungen/{id}/erledigt", unterhaltung_erledigt),
                           ("/api/absender/persoenlich", absender_persoenlich), ("/api/gruppen/{id}/waehlen", gruppe_waehlen), ("/api/konten/{id}/aendern", konto_aendern), ("/api/zugaenge/{id}/widerrufen", zugang_widerrufen)):
         app.router.add_post(pfad, handler, expect_handler=_erwartung)

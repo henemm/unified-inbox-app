@@ -18,7 +18,7 @@ from contextlib import contextmanager
 from datetime import date, datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
-from . import regeln
+from . import regeln, stil as stilregeln
 from .regeln import Fehler
 
 ABSCHNITT_VORGABE = 50  # so viele Einträge liefert ein Abschnitt, wenn nichts anderes verlangt ist
@@ -28,6 +28,8 @@ HEUTE_WARTET = 10  # so viele wartende Unterhaltungen nennt „Heute“ (die Zah
 HEUTE_ZUSAGEN = 10  # so viele offene Zusagen nennt „Heute“ (die Zahl aller steht daneben)
 TEXT_HOECHSTENS = 200_000  # längere Texte werden beim Aufnehmen gekürzt (Kennzeichen `gekuerzt`); das Original bleibt an der Quelle
 AUSZUG_ZEICHEN = 160  # Länge des Anrisses der letzten Nachricht in der Liste der Unterhaltungen
+STIL_MAILS_HOECHSTENS = 30  # so viele der letzten gesendeten Mails zählen für ein Stilprofil
+STIL_MINDESTENS = 2  # ab so vielen Mails an eine Person gilt ihr eigenes Profil
 BELEGE_HOECHSTENS = 20  # so viele Nachrichten hält ein Vorschlag höchstens als Beleg fest
 TAGE_HOECHSTENS = 3650  # so weit reicht der Zeitraum im Eingang höchstens zurück
 BETEILIGTE_HOECHSTENS = 8  # so viele Beteiligte nennt die Liste je Unterhaltung; die Zahl aller steht daneben
@@ -431,6 +433,17 @@ SCHEMA = (
         OR NEW.geaendert IS NOT OLD.geaendert OR NEW.geraet IS NOT OLD.geraet OR NEW.pruefwert IS NOT OLD.pruefwert
         OR NEW.unterhaltung IS NOT OLD.unterhaltung OR NEW.nachricht IS NOT OLD.nachricht
     BEGIN SELECT RAISE(ABORT, 'ausgang_unveraenderlich'); END;
+    """,
+    # Stufe 20 (Stilprofil, #118): je Person (leer: allgemein) und Merkmal eine Zeile, aus allen gesendeten Mails (Sicht
+    # des Betreibers). wert, mails, zuletzt: ermittelt; aenderung, geaendert: vom Betreiber geändert. Herkunft:
+    # `geaendert`, wenn eine Änderung da ist, sonst `ermittelt`. Was Claude sieht, rechnet `stil` beim Lesen, damit es
+    # jeder Änderung von „Nicht für Claude“ sofort folgt.
+    """
+    CREATE TABLE stilprofile (
+        id INTEGER PRIMARY KEY, person_id INTEGER REFERENCES personen(id) ON DELETE CASCADE,
+        merkmal TEXT NOT NULL, wert TEXT, mails INTEGER NOT NULL DEFAULT 0,
+        zuletzt TEXT, aenderung TEXT, geaendert TEXT);
+    CREATE UNIQUE INDEX stilprofile_eins ON stilprofile(coalesce(person_id, 0), merkmal);
     """,
 )
 ZUSAGEN = ("zugesagt", "abgesagt", "vielleicht", "offen")  # Zusage eines Teilnehmers; None heißt unbekannt
@@ -1873,6 +1886,180 @@ class Speicher:
             self._vermerken(wer, "vergessen", nummer, "vergessen")
         return {"vergessen": True, "kennungen": kennungen}
 
+    # ---- Stilprofil (Issue #118, docs/specs/fast/stilprofil.md) -------------------------------------------------------
+    # Aus den gesendeten Mails nach Regeln (inbox/stil.py), je Person und allgemein. Ändern darf nur der Betreiber, und
+    # das Ermitteln überschreibt seine Änderung nie. Wird eine Person gelöscht, geht ihr Profil mit (ON DELETE CASCADE).
+
+    _STIL_MAILS = ("SELECT n.id, n.zeit, n.text FROM nachrichten n JOIN unterhaltungen u ON u.id = n.unterhaltung_id"
+                   " JOIN konten k ON k.id = u.konto_id WHERE n.richtung = 'ausgehend' AND k.kanal = 'mail' AND n.text != ''")
+    _STIL_AN = (" AND EXISTS (SELECT 1 FROM empfaenger e JOIN kennungen ek ON ek.id = e.kennung_id WHERE e.nachricht_id = n.id"
+                " AND e.rolle = 'an' AND ek.person_id = ? AND ek.stand IN " + _WIRKSAM + ")")
+    _STIL_ZEILE = " WHERE coalesce(person_id, 0) = ?"
+
+    def _stil_quelle(self, person: int | None, fuer_claude: bool) -> list[tuple[dict, str]]:
+        """Die letzten gesendeten Mails mit eigenem Text, alt nach neu, als (Merkmale, Zeit). Zitate zählen nicht; für
+        Claude nur Mails, die Claude sehen darf."""
+        sql = self._STIL_MAILS + (self._STIL_AN if person is not None else "") + (_FUER_CLAUDE if fuer_claude else "")
+        mails = []
+        for z in self.db.execute(sql + " ORDER BY n.zeit DESC, n.id DESC", () if person is None else (person,)):
+            merkmale = stilregeln.merkmale(z["text"])
+            if not merkmale["leer"]:
+                mails.append((merkmale, z["zeit"]))
+                if len(mails) == STIL_MAILS_HOECHSTENS:
+                    break
+        return mails[::-1]
+
+    def _stil_ermittelt(self, person: int | None, fuer_claude: bool) -> dict:
+        """Das ermittelte Profil frisch aus den Mails: {merkmal: (wert, mails, zuletzt)}."""
+        mails = self._stil_quelle(person, fuer_claude)
+        profil = stilregeln.profil_aus([m for m, _ in mails], person is not None)
+        zuletzt = mails[-1][1] if mails else None
+        return {merkmal: (profil[merkmal], len(mails), zuletzt) for merkmal in stilregeln.MERKMALE}
+
+    def _stil_neu(self, person: int | None) -> None:
+        """Rechnet ein Profil neu (Sicht des Betreibers); nur innerhalb einer Änderung. Änderungen bleiben stehen."""
+        for merkmal, werte in self._stil_ermittelt(person, False).items():
+            if not self.db.execute("UPDATE stilprofile SET wert = ?, mails = ?, zuletzt = ?" + self._STIL_ZEILE + " AND merkmal = ?",
+                                   (*werte, person or 0, merkmal)).rowcount:
+                self.db.execute("INSERT INTO stilprofile (person_id, merkmal, wert, mails, zuletzt) VALUES (?, ?, ?, ?, ?)",
+                                (person, merkmal, *werte))
+
+    def _stil_personen(self, nachrichten: list[int] | None = None) -> list[int]:
+        """Personen, an die gesendete Mails gingen (alle oder an die genannten Nachrichten)."""
+        sql = ("SELECT DISTINCT p.id FROM nachrichten n JOIN konten k ON k.id = n.konto_id JOIN empfaenger e ON e.nachricht_id = n.id"
+               " JOIN kennungen ek ON ek.id = e.kennung_id JOIN personen p ON p.id = ek.person_id WHERE n.richtung = 'ausgehend'"
+               " AND k.kanal = 'mail' AND e.rolle = 'an' AND ek.stand IN " + _WIRKSAM + " AND p.aufgegangen_in IS NULL")
+        if nachrichten is None:
+            return [z[0] for z in self.db.execute(sql + " ORDER BY p.id")]
+        return [z[0] for z in self.db.execute(sql + " AND n.id IN (SELECT value FROM json_each(?)) ORDER BY p.id", (json.dumps(nachrichten),))]
+
+    def stil_ermitteln(self, person: int | None = None) -> dict:
+        """Rechnet das Profil einer Person (None: das allgemeine) aus den gesendeten Mails neu. Antwort wie `stil`."""
+        with self._schreiben():
+            nummer = None if person is None else self._person_zeile(person)["id"]
+            self._stil_neu(nummer)
+        return self.stil(nummer)
+
+    def stil_alle(self) -> dict:
+        """Rechnet die Profile aller Personen mit gesendeten Mails und das allgemeine neu. Antwort: {personen}."""
+        with self._schreiben():
+            personen = self._stil_personen()
+            for person in personen:
+                self._stil_neu(person)
+            self._stil_neu(None)
+        return {"personen": len(personen)}
+
+    def _stil_nach_abruf(self, ergebnisse: list[dict]) -> None:
+        """Nach neuen gesendeten Mails: Profile der Empfänger und das allgemeine neu, in derselben Änderung wie der Abruf."""
+        neu = json.dumps([e["nachricht"] for e in ergebnisse if e["nachricht"] is not None])
+        if not self.db.execute("SELECT 1 FROM nachrichten n JOIN konten k ON k.id = n.konto_id WHERE n.richtung = 'ausgehend'"
+                               " AND k.kanal = 'mail' AND n.id IN (SELECT value FROM json_each(?))", (neu,)).fetchone():
+            return
+        for person in self._stil_personen(json.loads(neu)):
+            self._stil_neu(person)
+        self._stil_neu(None)
+
+    def _stil_zeilen(self, person: int | None, fuer_claude: bool) -> dict:
+        """Die Merkmale eines Profils. Für den Betreiber das gespeicherte, für Claude beim Lesen gerechnet (nur aus Mails,
+        die Claude jetzt sehen darf); Änderungen des Betreibers gelten in beiden."""
+        zeilen = {z["merkmal"]: z for z in self.db.execute("SELECT * FROM stilprofile" + self._STIL_ZEILE, (person or 0,))}
+        ermittelt = self._stil_ermittelt(person, True) if fuer_claude else {
+            m: (z["wert"], z["mails"], z["zuletzt"]) for m, z in zeilen.items()}
+        merkmale = {}
+        for merkmal in stilregeln.MERKMALE:
+            a = zeilen.get(merkmal)
+            wert, mails, zuletzt = ermittelt.get(merkmal, (None, 0, None))
+            geaendert = a is not None and a["aenderung"] is not None
+            merkmale[merkmal] = {"wert": a["aenderung"] if geaendert else wert, "herkunft": "geaendert" if geaendert else "ermittelt",
+                                 "mails": mails, "zuletzt": zuletzt, "geaendert": a["geaendert"] if geaendert else None}
+        return merkmale
+
+    def stil(self, person: int | None = None, fuer_claude: bool = False) -> dict:
+        """Stilprofil einer Person oder (None) das allgemeine: {person, gilt, mails, merkmale: {merkmal: {wert, herkunft,
+        mails, zuletzt, geaendert}}}. Ab zwei Mails an die Person gilt ihr Profil (`gilt` = person), Merkmal für Merkmal,
+        wo es einen Wert hat; sonst das allgemeine. Für Claude ist eine ausgenommene Person unbekannt, und das allgemeine
+        Profil kommt nur aus Mails, die Claude sehen darf."""
+        allgemein = self._stil_zeilen(None, fuer_claude)
+        if person is None:
+            return {"person": None, "gilt": "allgemein", "mails": max(e["mails"] for e in allgemein.values()), "merkmale": allgemein}
+        nummer = self._person_zeile(person, fuer_claude)["id"]
+        eigen = self._stil_zeilen(nummer, fuer_claude)
+        mails = max(e["mails"] for e in eigen.values())
+        gilt = "person" if mails >= STIL_MINDESTENS else "allgemein"
+        merkmale = {m: eigen[m] if eigen[m]["herkunft"] == "geaendert" or (gilt == "person" and eigen[m]["wert"] is not None)
+                    else allgemein[m] for m in stilregeln.MERKMALE}
+        return {"person": nummer, "gilt": gilt, "mails": mails, "merkmale": merkmale}
+
+    @staticmethod
+    def _stil_wert(merkmal, wert) -> str:
+        """Prüft eine Änderung: feste Werte für Du/Sie, Sprache und Länge, sonst Text bis 80 Zeichen (nicht leer)."""
+        if not isinstance(merkmal, str) or merkmal not in stilregeln.MERKMALE:
+            raise Fehler("eingabe")
+        if merkmal in stilregeln.WERTE:
+            if not isinstance(wert, str) or wert not in stilregeln.WERTE[merkmal]:
+                raise Fehler("eingabe")
+            return wert
+        wert = regeln.text_lesen(wert, stilregeln.TEXT_HOECHSTENS, "eingabe", pflicht=True)
+        if "\n" in wert:
+            raise Fehler("eingabe")
+        return wert
+
+    def stil_aendern(self, person: int | None, merkmal: str, wert: str, wer: str = "ich") -> dict:
+        """Der Betreiber legt ein Merkmal fest (Herkunft `geaendert`); das Ermitteln überschreibt es nie. Antwort wie `stil`."""
+        self._nur_ich(wer)
+        wert = self._stil_wert(merkmal, wert)
+        with self._schreiben() as db:
+            nummer = None if person is None else self._person_zeile(person)["id"]
+            jetzt = _jetzt()
+            if not db.execute("UPDATE stilprofile SET aenderung = ?, geaendert = ?" + self._STIL_ZEILE + " AND merkmal = ?",
+                              (wert, jetzt, nummer or 0, merkmal)).rowcount:
+                db.execute("INSERT INTO stilprofile (person_id, merkmal, aenderung, geaendert) VALUES (?, ?, ?, ?)",
+                           (nummer, merkmal, wert, jetzt))
+        return self.stil(nummer)
+
+    def stil_zuruecksetzen(self, person: int | None = None, merkmal: str | None = None, wer: str = "ich") -> dict:
+        """„Wie ermittelt“: entfernt die Änderung eines Merkmals (None: aller) und ermittelt neu. Antwort wie `stil`."""
+        self._nur_ich(wer)
+        if merkmal is not None and (not isinstance(merkmal, str) or merkmal not in stilregeln.MERKMALE):
+            raise Fehler("eingabe")
+        with self._schreiben() as db:
+            nummer = None if person is None else self._person_zeile(person)["id"]
+            db.execute("UPDATE stilprofile SET aenderung = NULL, geaendert = NULL" + self._STIL_ZEILE + (" AND merkmal = ?" if merkmal else ""),
+                       (nummer or 0, *([merkmal] if merkmal else [])))
+            self._stil_neu(nummer)
+        return self.stil(nummer)
+
+    @staticmethod
+    def _stil_vorhersagen(bericht: dict, mail: dict, alle: list[dict], eigene: list[dict]) -> None:
+        """Sagt Anredewort, Gruß und Du/Sie einer Mail aus dem Profil der früheren Mails voraus und zählt Treffer."""
+        vorher = stilregeln.profil_aus(alle[-STIL_MAILS_HOECHSTENS:], person=False)
+        if len(eigene) >= STIL_MINDESTENS:
+            eigen = stilregeln.profil_aus(eigene[-STIL_MAILS_HOECHSTENS:], person=False)
+            vorher = {m: eigen[m] if eigen[m] is not None else vorher[m] for m in vorher}
+        for merkmal, wert in (("anrede", mail["anredewort"]), ("gruss", mail["gruss"]), ("du_sie", mail["du_sie"])):
+            if vorher[merkmal] is not None:
+                bericht[merkmal]["versuche"] += 1
+                bericht[merkmal]["treffer"] += vorher[merkmal] == wert
+
+    def stil_messen(self) -> dict:
+        """Nulllinie der Regeln: geht die gesendeten Mails zeitlich durch und sagt jede aus den früheren voraus. Bericht je
+        Merkmal (anrede, gruss, du_sie): {treffer, versuche, quote}; ohne Inhalte. Gemessen wird, wo das Profil einen Wert hatte."""
+        an = dict(self.db.execute(
+            "SELECT e.nachricht_id, min(ek.person_id) FROM empfaenger e JOIN kennungen ek ON ek.id = e.kennung_id WHERE e.rolle = 'an'"
+            " AND ek.person_id IS NOT NULL AND ek.stand IN " + _WIRKSAM + " GROUP BY e.nachricht_id").fetchall())
+        bericht = {m: {"treffer": 0, "versuche": 0} for m in ("anrede", "gruss", "du_sie")}
+        alle: list[dict] = []
+        je_person: dict[int, list[dict]] = {}
+        for z in self.db.execute(self._STIL_MAILS + " ORDER BY n.zeit, n.id").fetchall():
+            mail = stilregeln.merkmale(z["text"])
+            if mail["leer"]:
+                continue
+            eigene = je_person.setdefault(an[z["id"]], []) if z["id"] in an else []
+            self._stil_vorhersagen(bericht, mail, alle, eigene)
+            alle.append(mail)
+            eigene.append(mail)
+        return {m: {**e, "quote": round(e["treffer"] / e["versuche"], 3) if e["versuche"] else None} for m, e in bericht.items()}
+
     # ---- Gruppen ----------------------------------------------------------------------------------------------
     # Der Abruf kennt die Liste der Gruppen; gespeichert werden nur Nachrichten aus ausgewählten Gruppen (ADR 0002).
 
@@ -2013,6 +2200,7 @@ class Speicher:
         with self._schreiben() as db:
             konto = self._nachrichten_konto(konto_id)
             ergebnisse = [self._aufnehmen(konto, roh) for roh in rohnachrichten]
+            self._stil_nach_abruf(ergebnisse)  # neue gesendete Mails: Stilprofile neu (Issue #118)
             if marke is not None and marke_text != konto["marke"]:
                 db.execute("UPDATE konten SET marke = ? WHERE id = ?", (marke_text, konto["id"]))
         return {"aufgenommen": sum(e["aufgenommen"] for e in ergebnisse),

@@ -1,0 +1,209 @@
+FFFFFFFFFFFFFFFFFFFFFFFFFFEEEEEFFF                                       [100%]
+==================================== ERRORS ====================================
+____________ ERROR at setup of test_web_liest_allgemein_und_person _____________
+tests/test_stil.py:402: in dienst
+    s.stil_alle()
+    ^^^^^^^^^^^
+E   AttributeError: 'Speicher' object has no attribute 'stil_alle'
+_____________ ERROR at setup of test_web_aendert_und_setzt_zurueck _____________
+tests/test_stil.py:402: in dienst
+    s.stil_alle()
+    ^^^^^^^^^^^
+E   AttributeError: 'Speicher' object has no attribute 'stil_alle'
+____________ ERROR at setup of test_konnektor_liest_dieselben_werte ____________
+tests/test_stil.py:402: in dienst
+    s.stil_alle()
+    ^^^^^^^^^^^
+E   AttributeError: 'Speicher' object has no attribute 'stil_alle'
+___ ERROR at setup of test_konnektor_person_nicht_fuer_claude_wie_unbekannt ____
+tests/test_stil.py:402: in dienst
+    s.stil_alle()
+    ^^^^^^^^^^^
+E   AttributeError: 'Speicher' object has no attribute 'stil_alle'
+________ ERROR at setup of test_konnektor_hat_kein_werkzeug_zum_aendern ________
+tests/test_stil.py:402: in dienst
+    s.stil_alle()
+    ^^^^^^^^^^^
+E   AttributeError: 'Speicher' object has no attribute 'stil_alle'
+=================================== FAILURES ===================================
+__________________________ test_du_und_gegenfall_sie ___________________________
+tests/test_stil.py:109: in test_du_und_gegenfall_sie
+    assert stil.merkmale(DU.format(name="Jonas"))["du_sie"] == "du"
+           ^^^^^^^^^^^^^
+E   AttributeError: 'NoneType' object has no attribute 'merkmale'
+__________________ test_sie_nur_am_satzanfang_ist_kein_beleg ___________________
+tests/test_stil.py:115: in test_sie_nur_am_satzanfang_ist_kein_beleg
+    assert stil.merkmale(text)["du_sie"] is None
+           ^^^^^^^^^^^^^
+E   AttributeError: 'NoneType' object has no attribute 'merkmale'
+_________________ test_sprache_deutsch_und_gegenfall_englisch __________________
+tests/test_stil.py:121: in test_sprache_deutsch_und_gegenfall_englisch
+    assert stil.merkmale(DU.format(name="Jonas"))["sprache"] == "de"
+           ^^^^^^^^^^^^^
+E   AttributeError: 'NoneType' object has no attribute 'merkmale'
+_____________________ test_anrede_mit_namen_und_anredewort _____________________
+tests/test_stil.py:129: in test_anrede_mit_namen_und_anredewort
+    m = stil.merkmale(DU.format(name="Jonas"))
+        ^^^^^^^^^^^^^
+E   AttributeError: 'NoneType' object has no attribute 'merkmale'
+__________________________ test_ohne_anrede_kein_wert __________________________
+tests/test_stil.py:137: in test_ohne_anrede_kein_wert
+    m = stil.merkmale("kurze Rückfrage zum Dach: Kommst du am Freitag?\n\nViele Grüße\nRobin")
+        ^^^^^^^^^^^^^
+E   AttributeError: 'NoneType' object has no attribute 'merkmale'
+_________________ test_gruss_ohne_satzzeichen_und_unterschrift _________________
+tests/test_stil.py:142: in test_gruss_ohne_satzzeichen_und_unterschrift
+    m = stil.merkmale("Hallo Ida,\n\ndanke dir für alles.\n\nLiebe Grüße,\nRobin")
+        ^^^^^^^^^^^^^
+E   AttributeError: 'NoneType' object has no attribute 'merkmale'
+__________________________ test_ohne_gruss_kein_wert ___________________________
+tests/test_stil.py:149: in test_ohne_gruss_kein_wert
+    m = stil.merkmale(HI_OHNE_GRUSS.format(name="Jonas"))
+        ^^^^^^^^^^^^^
+E   AttributeError: 'NoneType' object has no attribute 'merkmale'
+_______________________ test_zitierter_text_zaehlt_nicht _______________________
+tests/test_stil.py:157: in test_zitierter_text_zaehlt_nicht
+    m = stil.merkmale(text)
+        ^^^^^^^^^^^^^
+E   AttributeError: 'NoneType' object has no attribute 'merkmale'
+____________________ test_saetze_zwischen_anrede_und_gruss _____________________
+tests/test_stil.py:170: in test_saetze_zwischen_anrede_und_gruss
+    assert stil.merkmale(text)["saetze"] == 3
+           ^^^^^^^^^^^^^
+E   AttributeError: 'NoneType' object has no attribute 'merkmale'
+____________________________ test_stufen_der_laenge ____________________________
+tests/test_stil.py:174: in test_stufen_der_laenge
+    assert [stil.stufe(n) for n in (1, 4, 5, 8, 9, 20)] == ["kurz", "kurz", "mittel", "mittel", "lang", "lang"]
+            ^^^^^^^^^^
+E   AttributeError: 'NoneType' object has no attribute 'stufe'
+________________ test_profil_mehrheit_und_gleichstand_juengere _________________
+tests/test_stil.py:179: in test_profil_mehrheit_und_gleichstand_juengere
+    assert stil.profil([du, du, sie], person=True)["du_sie"] == "du"
+           ^^^^^^^^^^^
+E   AttributeError: 'NoneType' object has no attribute 'profil'
+__________ test_profil_anrede_je_person_mit_namen_allgemein_nur_wort ___________
+tests/test_stil.py:186: in test_profil_anrede_je_person_mit_namen_allgemein_nur_wort
+    assert stil.profil(texte, person=True)["anrede"] == "Hallo Jonas"
+           ^^^^^^^^^^^
+E   AttributeError: 'NoneType' object has no attribute 'profil'
+____________________ test_profil_ohne_beleg_und_leere_mails ____________________
+tests/test_stil.py:191: in test_profil_ohne_beleg_und_leere_mails
+    leer = stil.profil(["", "   \n  "], person=False)
+           ^^^^^^^^^^^
+E   AttributeError: 'NoneType' object has no attribute 'profil'
+__________________________ test_profil_laenge_median ___________________________
+tests/test_stil.py:200: in test_profil_laenge_median
+    assert stil.profil([mit(2), mit(3), mit(10)], person=True)["laenge"] == "kurz"
+           ^^^^^^^^^^^
+E   AttributeError: 'NoneType' object has no attribute 'profil'
+_____________________ test_ermitteln_aus_gesendeten_mails ______________________
+tests/test_stil.py:212: in test_ermitteln_aus_gesendeten_mails
+    s.stil_ermitteln(jonas)
+    ^^^^^^^^^^^^^^^^
+E   AttributeError: 'Speicher' object has no attribute 'stil_ermitteln'
+_______________________ test_nur_gesendete_mails_zaehlen _______________________
+tests/test_stil.py:228: in test_nur_gesendete_mails_zaehlen
+    s.stil_ermitteln(jonas)
+    ^^^^^^^^^^^^^^^^
+E   AttributeError: 'Speicher' object has no attribute 'stil_ermitteln'
+_____________________ test_nur_die_letzten_dreissig_mails ______________________
+tests/test_stil.py:241: in test_nur_die_letzten_dreissig_mails
+    s.stil_ermitteln(None)
+    ^^^^^^^^^^^^^^^^
+E   AttributeError: 'Speicher' object has no attribute 'stil_ermitteln'
+___________________ test_gilt_allgemein_bis_zur_zweiten_mail ___________________
+tests/test_stil.py:255: in test_gilt_allgemein_bis_zur_zweiten_mail
+    s.stil_alle()
+    ^^^^^^^^^^^
+E   AttributeError: 'Speicher' object has no attribute 'stil_alle'
+_________________ test_allgemeines_profil_aus_allen_gesendeten _________________
+tests/test_stil.py:272: in test_allgemeines_profil_aus_allen_gesendeten
+    s.stil_alle()
+    ^^^^^^^^^^^
+E   AttributeError: 'Speicher' object has no attribute 'stil_alle'
+__________________ test_herkunft_ermittelt_mit_zahl_und_zeit ___________________
+tests/test_stil.py:284: in test_herkunft_ermittelt_mit_zahl_und_zeit
+    s.stil_ermitteln(jonas)
+    ^^^^^^^^^^^^^^^^
+E   AttributeError: 'Speicher' object has no attribute 'stil_ermitteln'
+_____________ test_aendern_gilt_sofort_und_wird_nie_ueberschrieben _____________
+tests/test_stil.py:297: in test_aendern_gilt_sofort_und_wird_nie_ueberschrieben
+    s.stil_ermitteln(jonas)
+    ^^^^^^^^^^^^^^^^
+E   AttributeError: 'Speicher' object has no attribute 'stil_ermitteln'
+____________________________ test_aendern_allgemein ____________________________
+tests/test_stil.py:312: in test_aendern_allgemein
+    s.stil_ermitteln(None)
+    ^^^^^^^^^^^^^^^^
+E   AttributeError: 'Speicher' object has no attribute 'stil_ermitteln'
+______________________ test_aendern_prueft_werte_und_wer _______________________
+tests/test_stil.py:324: in test_aendern_prueft_werte_und_wer
+    s.stil_ermitteln(jonas)
+    ^^^^^^^^^^^^^^^^
+E   AttributeError: 'Speicher' object has no attribute 'stil_ermitteln'
+________________ test_zuruecksetzen_stellt_ermittelten_wert_her ________________
+tests/test_stil.py:347: in test_zuruecksetzen_stellt_ermittelten_wert_her
+    s.stil_ermitteln(jonas)
+    ^^^^^^^^^^^^^^^^
+E   AttributeError: 'Speicher' object has no attribute 'stil_ermitteln'
+_____________ test_person_nicht_fuer_claude_unbekannt_fuer_claude ______________
+tests/test_stil.py:368: in test_person_nicht_fuer_claude_unbekannt_fuer_claude
+    s.stil_alle()
+    ^^^^^^^^^^^
+E   AttributeError: 'Speicher' object has no attribute 'stil_alle'
+____ test_konto_nicht_fuer_claude_fliesst_nicht_ins_allgemeine_fuer_claude _____
+tests/test_stil.py:383: in test_konto_nicht_fuer_claude_fliesst_nicht_ins_allgemeine_fuer_claude
+    s.stil_alle()
+    ^^^^^^^^^^^
+E   AttributeError: 'Speicher' object has no attribute 'stil_alle'
+_______________ test_messen_treffer_versuche_quote_ohne_inhalte ________________
+tests/test_stil.py:507: in test_messen_treffer_versuche_quote_ohne_inhalte
+    bericht = s.stil_messen()
+              ^^^^^^^^^^^^^
+E   AttributeError: 'Speicher' object has no attribute 'stil_messen'. Did you mean: 'schliessen'?
+________________ test_messen_nur_wo_das_profil_einen_wert_hatte ________________
+tests/test_stil.py:525: in test_messen_nur_wo_das_profil_einen_wert_hatte
+    bericht = s.stil_messen()
+              ^^^^^^^^^^^^^
+E   AttributeError: 'Speicher' object has no attribute 'stil_messen'. Did you mean: 'schliessen'?
+________________________ test_messen_auf_leerem_bestand ________________________
+tests/test_stil.py:532: in test_messen_auf_leerem_bestand
+    bericht = bestand.speicher.stil_messen()
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   AttributeError: 'Speicher' object has no attribute 'stil_messen'. Did you mean: 'schliessen'?
+=========================== short test summary info ============================
+FAILED tests/test_stil.py::test_du_und_gegenfall_sie - AttributeError: 'NoneT...
+FAILED tests/test_stil.py::test_sie_nur_am_satzanfang_ist_kein_beleg - Attrib...
+FAILED tests/test_stil.py::test_sprache_deutsch_und_gegenfall_englisch - Attr...
+FAILED tests/test_stil.py::test_anrede_mit_namen_und_anredewort - AttributeEr...
+FAILED tests/test_stil.py::test_ohne_anrede_kein_wert - AttributeError: 'None...
+FAILED tests/test_stil.py::test_gruss_ohne_satzzeichen_und_unterschrift - Att...
+FAILED tests/test_stil.py::test_ohne_gruss_kein_wert - AttributeError: 'NoneT...
+FAILED tests/test_stil.py::test_zitierter_text_zaehlt_nicht - AttributeError:...
+FAILED tests/test_stil.py::test_saetze_zwischen_anrede_und_gruss - AttributeE...
+FAILED tests/test_stil.py::test_stufen_der_laenge - AttributeError: 'NoneType...
+FAILED tests/test_stil.py::test_profil_mehrheit_und_gleichstand_juengere - At...
+FAILED tests/test_stil.py::test_profil_anrede_je_person_mit_namen_allgemein_nur_wort
+FAILED tests/test_stil.py::test_profil_ohne_beleg_und_leere_mails - Attribute...
+FAILED tests/test_stil.py::test_profil_laenge_median - AttributeError: 'NoneT...
+FAILED tests/test_stil.py::test_ermitteln_aus_gesendeten_mails - AttributeErr...
+FAILED tests/test_stil.py::test_nur_gesendete_mails_zaehlen - AttributeError:...
+FAILED tests/test_stil.py::test_nur_die_letzten_dreissig_mails - AttributeErr...
+FAILED tests/test_stil.py::test_gilt_allgemein_bis_zur_zweiten_mail - Attribu...
+FAILED tests/test_stil.py::test_allgemeines_profil_aus_allen_gesendeten - Att...
+FAILED tests/test_stil.py::test_herkunft_ermittelt_mit_zahl_und_zeit - Attrib...
+FAILED tests/test_stil.py::test_aendern_gilt_sofort_und_wird_nie_ueberschrieben
+FAILED tests/test_stil.py::test_aendern_allgemein - AttributeError: 'Speicher...
+FAILED tests/test_stil.py::test_aendern_prueft_werte_und_wer - AttributeError...
+FAILED tests/test_stil.py::test_zuruecksetzen_stellt_ermittelten_wert_her - A...
+FAILED tests/test_stil.py::test_person_nicht_fuer_claude_unbekannt_fuer_claude
+FAILED tests/test_stil.py::test_konto_nicht_fuer_claude_fliesst_nicht_ins_allgemeine_fuer_claude
+FAILED tests/test_stil.py::test_messen_treffer_versuche_quote_ohne_inhalte - ...
+FAILED tests/test_stil.py::test_messen_nur_wo_das_profil_einen_wert_hatte - A...
+FAILED tests/test_stil.py::test_messen_auf_leerem_bestand - AttributeError: '...
+ERROR tests/test_stil.py::test_web_liest_allgemein_und_person - AttributeErro...
+ERROR tests/test_stil.py::test_web_aendert_und_setzt_zurueck - AttributeError...
+ERROR tests/test_stil.py::test_konnektor_liest_dieselben_werte - AttributeErr...
+ERROR tests/test_stil.py::test_konnektor_person_nicht_fuer_claude_wie_unbekannt
+ERROR tests/test_stil.py::test_konnektor_hat_kein_werkzeug_zum_aendern - Attr...
+29 failed, 5 errors in 0.84s
