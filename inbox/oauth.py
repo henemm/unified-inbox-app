@@ -84,10 +84,31 @@ def formular_lesen(roh: bytes) -> dict:
     return daten
 
 
+# Gestaltung wie die Web-App (Entwurf A in #31, Handy-Format). Ein eingebetteter Stil-Block, in der Richtlinie nur
+# per Hash erlaubt: kein unsafe-inline, keine Stil-Datei, keine style-Attribute.
+_STIL = """
+body{margin:0;background:#F2F4F0;color:#1A2521;font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+main{max-width:480px;margin:0 auto;padding:48px 20px 24px}
+h1{font-size:28px;line-height:1.15;margin:0 0 8px}
+p{margin:0 0 8px}
+.frage{font-size:18px;font-weight:600;margin-bottom:16px}
+.karte{background:#fff;border:1px solid #D3D9D0;border-radius:12px;padding:14px 16px;margin-bottom:16px}
+.karte p{margin:0}
+.fehler{border-color:#A1260F;color:#A1260F;font-weight:600}
+.still{color:#4C5752;font-size:15px}
+button{display:block;width:100%;min-height:48px;margin-top:12px;padding:10px 16px;font:inherit;font-weight:600;border-radius:12px;cursor:pointer}
+.haupt{color:#fff;background:#1F6F5B;border:1px solid #1F6F5B;margin-top:20px}
+.zweit{color:#1F6F5B;background:#fff;border:1px solid #1F6F5B}
+[hidden]{display:none}
+"""
+_STIL_HASH = base64.b64encode(hashlib.sha256(_STIL.encode()).digest()).decode()
+_STIL_BLOCK = f"<style>{_STIL}</style>"
+
+
 def seiten_koepfe(einmalwert: str) -> dict:
-    """Köpfe der Bestätigungsseite: nur die eigene Schrift mit Einmalwert, nicht einbettbar, keine Formulare."""
-    return {"Content-Security-Policy": f"default-src 'none'; script-src 'nonce-{einmalwert}'; connect-src 'self';"
-                                       " frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
+    """Köpfe der Bestätigungsseite: nur die eigene Schrift mit Einmalwert und der eigene Stil per Hash, nicht einbettbar, keine Formulare."""
+    return {"Content-Security-Policy": f"default-src 'none'; script-src 'nonce-{einmalwert}'; style-src 'sha256-{_STIL_HASH}';"
+                                       " connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
             "X-Frame-Options": "DENY"}
 
 
@@ -95,8 +116,8 @@ def fehlerseite(sprache: str) -> str:
     t = lambda schluessel: html.escape(texte.text(sprache, schluessel))  # noqa: E731
     return (f'<!doctype html><html lang="{sprache}"><meta charset="utf-8">'
             '<meta name="viewport" content="width=device-width, initial-scale=1">'
-            f'<title>{t("oauth.titel")}</title>'
-            f'<h1>{t("oauth.titel")}</h1><p>{t("oauth.ungueltig")}</p></html>')
+            f'<title>{t("oauth.titel")}</title>{_STIL_BLOCK}'
+            f'<main><h1>{t("oauth.titel")}</h1><div class="karte fehler"><p>{t("oauth.ungueltig")}</p></div></main></html>')
 
 
 _SCHRIFT = """
@@ -196,11 +217,12 @@ class Oauth:
         host = urlsplit(anfrage["redirect_uri"]).hostname or ""
         return (f'<!doctype html><html lang="{sprache}"><meta charset="utf-8">'
                 '<meta name="viewport" content="width=device-width, initial-scale=1">'
-                f'<title>{t("oauth.titel")}</title><h1>{t("oauth.titel")}</h1><p>{t("oauth.frage")}</p>'
-                f'<p>{t("oauth.darf")}</p><p>{t("oauth.rueckweg", host=host)}</p>'
-                f'<p id="fehler" hidden>{t("oauth.misslungen")}</p>'
-                f'<button id="knopf" type="button">{t("oauth.knopf")}</button> '
-                f'<button id="abbrechen" type="button">{t("oauth.abbrechen")}</button>'
+                f'<title>{t("oauth.titel")}</title>{_STIL_BLOCK}'
+                f'<main><h1>{t("oauth.titel")}</h1><p class="frage">{t("oauth.frage")}</p>'
+                f'<div class="karte"><p>{t("oauth.darf")}</p></div><p class="still">{t("oauth.rueckweg", host=host)}</p>'
+                f'<div id="fehler" class="karte fehler" hidden><p>{t("oauth.misslungen")}</p></div>'
+                f'<button id="knopf" class="haupt" type="button">{t("oauth.knopf")}</button>'
+                f'<button id="abbrechen" class="zweit" type="button">{t("oauth.abbrechen")}</button></main>'
                 f'<script type="application/json" id="anfrage">{daten}</script>'
                 f'<script nonce="{einmalwert}">{_SCHRIFT}</script></html>')
 
