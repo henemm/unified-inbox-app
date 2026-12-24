@@ -34,7 +34,8 @@ class Postfach:
 
 @dataclass(frozen=True)
 class Kalender:
-    """Zugang zu einem Kalender: `caldav` (Benutzer, Passwort, Titel des Kalenders im Konto) oder `abo` (die Adresse selbst ist das Geheimnis)."""
+    """Zugang zu einem Kalender: `caldav` (Benutzer, Passwort, Titel des Kalenders im Konto), `abo` (die Adresse selbst ist
+    das Geheimnis) oder `google` (Googles Kalender-Schnittstelle mit Client-ID, Geheimnis und Erneuerungsschlüssel)."""
     kurzname: str  # zugleich der Kurzname des Kontos
     art: str
     adresse: str = field(repr=False)
@@ -43,6 +44,9 @@ class Kalender:
     titel: str = ""
     bezeichnung: str = ""
     zeitzone: str = "UTC"  # gilt für Zeiten ohne Zone, wenn der Kalender selbst keine nennt
+    client_id: str = ""  # nur bei `google`: die Anwendung bei Google (Desktop-App)
+    client_geheimnis: str = field(default="", repr=False)
+    erneuerung: str = field(default="", repr=False)  # Erneuerungsschlüssel aus der einmaligen Anmeldung
 
 
 @dataclass(frozen=True)
@@ -126,7 +130,9 @@ def _postfaecher(u) -> tuple[Postfach, ...]:
 
 
 KALENDER_VORSATZ = "INBOX_" + "KALENDER_"
-KALENDER_ANGABEN = ("ART", "ADRESSE", "BENUTZER", "PASSWORT", "TITEL", "BEZEICHNUNG", "ZEITZONE")
+KALENDER_ANGABEN = ("ART", "ADRESSE", "BENUTZER", "PASSWORT", "TITEL", "BEZEICHNUNG", "ZEITZONE", "CLIENT_ID", "CLIENT_GEHEIMNIS",
+                    "ERNEUERUNG")
+GOOGLE_ADRESSE = "https://www.googleapis.com/calendar/v3/calendars/primary/events"  # Hauptkalender über die Schnittstelle
 
 
 def _kalender(u) -> tuple[Kalender, ...]:
@@ -141,20 +147,28 @@ def _kalender(u) -> tuple[Kalender, ...]:
         vorsatz = KALENDER_VORSATZ + kurzname.upper().replace("-", "_") + "_"
         a = {name: u.get(vorsatz + name, "").strip() for name in KALENDER_ANGABEN}
         a["PASSWORT"] = u.get(vorsatz + "PASSWORT", "")
+        if a["ART"] == "google":
+            a["ADRESSE"] = a["ADRESSE"] or GOOGLE_ADRESSE
+            a["BENUTZER"] = a["PASSWORT"] = a["TITEL"] = ""
+        else:
+            a["CLIENT_ID"] = a["CLIENT_GEHEIMNIS"] = a["ERNEUERUNG"] = ""
         try:
             ziel = urlsplit(a["ADRESSE"])
             # Nur verschlüsselt; unverschlüsselt allein zum eigenen Rechner (Tests gegen einen Ersatz-Server).
-            if a["ART"] not in ("caldav", "abo") or not ziel.hostname or ziel.username or ziel.password or \
+            if a["ART"] not in ("caldav", "abo", "google") or not ziel.hostname or ziel.username or ziel.password or \
                     not (ziel.scheme == "https" or (ziel.scheme == "http" and ziel.hostname == "127.0.0.1")):
                 raise Fehler("kalender")
             if a["ART"] == "caldav" and not (a["BENUTZER"] and a["PASSWORT"].strip() and a["TITEL"]):
+                raise Fehler("kalender")
+            if a["ART"] == "google" and not (a["CLIENT_ID"] and a["CLIENT_GEHEIMNIS"] and a["ERNEUERUNG"]):
                 raise Fehler("kalender")
             bezeichnung = regeln.text_lesen(a["BEZEICHNUNG"] or kurzname, 80, "kalender", pflicht=True)
             zone = a["ZEITZONE"] or "UTC"
             ZoneInfo(zone)
         except (Fehler, ValueError, KeyError, ZoneInfoNotFoundError, OSError):
             raise Fehler("kalender", kalender=kurzname) from None  # nennt den Kalender, nie eine seiner Angaben
-        ergebnis.append(Kalender(kurzname, a["ART"], a["ADRESSE"], a["BENUTZER"], a["PASSWORT"], a["TITEL"], bezeichnung, zone))
+        ergebnis.append(Kalender(kurzname, a["ART"], a["ADRESSE"], a["BENUTZER"], a["PASSWORT"], a["TITEL"], bezeichnung, zone,
+                                 a["CLIENT_ID"], a["CLIENT_GEHEIMNIS"], a["ERNEUERUNG"]))
     return tuple(ergebnis)
 
 

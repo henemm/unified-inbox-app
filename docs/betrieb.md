@@ -71,12 +71,31 @@ Der Code gilt nur kurz; mit ihm legt das erste Gerät in der Web-App seinen Pass
 ## Einrichtung der Quellen (einmalig)
 
 1. Postfächer (alle): Konten erfassen, app-spezifische Passwörter erzeugen und eintragen; Rückblick 24 Monate.
-2. Kalender: ein privater (iCloud) und ein dienstlicher (Google).
+2. Kalender: ein privater (iCloud) und ein dienstlicher (Google, Art `google`, siehe unten).
 3. Beeper: Konto anlegen, Server einrichten, je Netzwerk verbinden (WhatsApp und Signal per QR-Code mit dem Handy, LinkedIn zuletzt).
 4. iMac: Programm einrichten (Anleitung im Abschnitt „iMac zu Hause“).
 5. Erstes Gerät: Code vom Server holen, Passkey anlegen, Web-App zum Startbildschirm hinzufügen, Mitteilungen einschalten.
 6. Gruppen auswählen, Ausnahmen für Claude setzen.
 7. Konnektor in der Claude-App verbinden.
+
+### Dienstlicher Google-Kalender (Art `google`)
+
+Die Privatadresse eines Google-Kalenders (Art `abo`) liefert keine fremden Teilnehmer. Die Art `google` liest den
+Hauptkalender über Googles Kalender-Schnittstelle, nur lesend (Bereich `calendar.events.readonly`). Je Durchgang geht ein
+POST an Googles Token-Adresse, an den Kalender nur GET. Entzieht Google die Anmeldung, steht das Konto auf „gestört“
+(Grund `anmeldung`); Termine werden dabei nicht gelöscht.
+
+1. Anwendung bei Google, angelegt vom dienstlichen Konto selbst: Nutzertyp „persönlich“ (Ersatz: „intern“, danach
+   „extern“ ohne Prüfung), Anwendungstyp „Desktop-App“, Calendar API im Projekt aktivieren. Die angebotene Datei
+   herunterladen.
+2. Einmalige Anmeldung auf dem Rechner mit dem Browser des Betreibers. Claude legt die Datei ab und startet im Hintergrund
+   `python3 -m inbox.google_kalender --client <Datei> --ziel <Zieldatei> --kurzname <name>`. Das Programm lauscht nur
+   auf 127.0.0.1 und gibt nur die Adresse der Anmeldeseite aus; der Betreiber öffnet sie und erlaubt das Lesen.
+3. Nach der Rückkehr stehen `INBOX_KALENDER_<NAME>_CLIENT_ID`, `_CLIENT_GEHEIMNIS` und `_ERNEUERUNG` in der
+   Zieldatei (Rechte 0600), das Programm endet. Claude überträgt die Zeilen in die Einstellungen der Instanz, setzt
+   `INBOX_KALENDER_<NAME>_ART=google` und löscht die Zieldatei und die heruntergeladene Datei.
+4. Der Kurzname bleibt der des bisherigen Abo-Kalenders: Kennungen und Folgen stimmen überein, nichts wird doppelt.
+   Lehnt Google mit `admin_policy_enforced` ab, muss der Verwalter der Organisation die Anwendung zulassen.
 
 ## Überwachung
 
