@@ -296,3 +296,46 @@ button.knapp, button.beleg {
   .geteilt > .detail { border-left: 1px solid var(--li); min-height: 100vh; }
   .geteilt .zurueck { display: none; }
 }
+
+/* ---- Personen und Person (Paket 4d) ------------------------------------------------------------------------ */
+.personen-seite { max-width: 720px; }
+.personen-seite h2 { font-size: 15px; margin: 18px 2px 7px; }
+.personen-seite input[type="search"] { margin-top: 8px; }
+.personen-seite small, .personen-seite .nebenzeile { display: block; font-size: 14px; color: var(--mu); }
+ul.personenliste { list-style: none; margin: 0; padding: 0; }
+ul.personenliste a, .karte {
+  display: block;
+  margin-top: 9px;
+  padding: 12px 14px;
+  color: var(--ink);
+  text-decoration: none;
+  background: var(--sf);
+  border: 1px solid var(--li);
+  border-radius: 16px;
+}
+.karte p { margin: 4px 0; }
+.knoepfe { display: flex; gap: 8px; margin-top: 10px; }
+.knopf {
+  flex: 1;
+  width: auto;
+  margin: 0;
+  min-height: 44px;
+  padding: 4px 12px;
+  color: var(--ink);
+  background: var(--sf);
+  border: 1px solid var(--li);
+}
+.knopf.haupt { color: var(--auf-ac); background: var(--ac); border-color: var(--ac); }
+.kennung { display: flex; justify-content: space-between; align-items: center; gap: 8px; overflow-wrap: anywhere; }
+.kennung .knopf { flex: 0 0 auto; min-width: 44px; color: var(--ac); }
+.marke { display: inline-block; padding: 1px 9px; font-size: 13px; font-weight: 600; color: #8A4B08; background: #FBEFD9; border-radius: 99px; }
+button.schalter {
+  display: flex; justify-content: space-between; align-items: center; gap: 8px;
+  margin-top: 9px; padding: 12px 14px; color: var(--ink); background: var(--sf); border: 1px solid var(--li); border-radius: 16px;
+  text-align: left;
+}
+button.schalter i { flex: 0 0 44px; height: 26px; border-radius: 99px; background: var(--mu); position: relative; }
+button.schalter i::after { content: ""; position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%; background: var(--sf); transition: left 0.2s; }
+button.schalter[aria-checked="true"] i { background: var(--ac); }
+button.schalter[aria-checked="true"] i::after { left: 21px; }
+@media (prefers-color-scheme: dark) { .marke { color: #F5C98A; background: #3A2C14; } }

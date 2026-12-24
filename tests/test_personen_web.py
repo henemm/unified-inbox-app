@@ -1,0 +1,112 @@
+"""Personen und Person für die Web-App (Paket 4d, Issue #14): Liste, Entscheiden, Notiz-Schalter, Trennen. Alle Daten erfunden."""
+import pytest
+
+import beispiel
+from inbox.dienst import ANMELDUNG, app_bauen
+from inbox.einstellungen import Einstellungen
+from test_dienst import MIT, SCHLUESSEL
+from passkey import Passkey
+
+ADRESSE = "https://posteingang.example"
+
+
+@pytest.fixture
+async def dienst(aiohttp_client, monat):
+    speicher, nummern = monat
+    app = app_bauen(Einstellungen(daten=":memory:", schluessel=SCHLUESSEL, adresse=ADRESSE), speicher)
+    return await aiohttp_client(app), speicher, nummern, app
+
+
+async def lesen(client, pfad, status=200):
+    antwort = await client.get(pfad, headers=MIT)
+    assert antwort.status == status, await antwort.text()
+    return await antwort.json()
+
+
+async def schreiben(client, pfad, daten=None, status=200, koepfe=MIT):
+    antwort = await client.post(pfad, json=daten, headers=koepfe)
+    assert antwort.status == status, await antwort.text()
+    return await antwort.json()
+
+
+async def test_liste_nach_letztem_kontakt_mit_kanaelen(dienst):
+    client, speicher, nummern, _ = dienst
+    liste = (await lesen(client, "/api/personenliste"))["personen"]
+    assert {p["id"] for p in liste} == {p["id"] for p in speicher.personen()}
+    zeiten = [p["letzter"] for p in liste if p["letzter"]]
+    assert zeiten == sorted(zeiten, reverse=True)
+    assert all(p["letzter"] for p in liste[:len(zeiten)]) and all(not p["letzter"] for p in liste[len(zeiten):])
+    jonas = next(p for p in liste if p["name"] == "Jonas Albrecht")
+    assert jonas["kanaele"] == sorted(jonas["kanaele"]) and jonas["kanaele"]
+    assert set(jonas) == {"id", "name", "kanaele", "letzter"}
+
+
+async def test_liste_suche_nach_namen_und_kennung(dienst):
+    client, _, _, _ = dienst
+    namen = [p["name"] for p in (await lesen(client, "/api/personenliste?q=sommer"))["personen"]]
+    assert namen and all("sommer" in n.lower() for n in namen)
+    assert (await lesen(client, "/api/personenliste?q=" + beispiel.JONAS_MAIL.upper()))["personen"][0]["name"] == "Jonas Albrecht"
+    assert (await lesen(client, "/api/personenliste?q=gibtesnicht"))["personen"] == []
+    await lesen(client, "/api/personenliste?x=1", 400)
+
+
+async def test_vorschlag_annehmen_und_verwerfen(dienst):
+    client, speicher, nummern, _ = dienst
+    erste, zweite = nummern["personen"]["Ida Sommer"], nummern["personen"]["Wolfgang Sommer"]
+    v1 = None
+    for e in nummern["ergebnisse"]:  # ein Beleg, den Claude sehen darf
+        try:
+            v1 = speicher.zusammenfuehren_vorschlagen(erste, zweite, {"belege": [e["nachricht"]]})
+            break
+        except Exception:  # noqa: BLE001
+            continue
+    assert v1
+    antwort = await schreiben(client, f"/api/vorschlaege/{v1['id']}/annehmen")
+    assert antwort["stand"] == "angenommen"
+    await schreiben(client, f"/api/vorschlaege/{v1['id']}/verwerfen", status=400)  # schon entschieden
+
+
+async def test_nicht_fuer_claude_schalten_und_nur_das(dienst):
+    client, speicher, nummern, _ = dienst
+    pid = nummern["personen"]["Ida Sommer"]
+    await schreiben(client, f"/api/personen/{pid}/aendern", {"nicht_fuer_claude": True})
+    assert speicher.person(pid)["nicht_fuer_claude"] is True
+    await schreiben(client, f"/api/personen/{pid}/aendern", {"name": "Anders"}, status=400)
+    await schreiben(client, f"/api/personen/{pid}/aendern", {"nicht_fuer_claude": False})
+    assert speicher.person(pid)["nicht_fuer_claude"] is False
+
+
+async def test_trennen_loescht_nichts_und_laesst_sich_wieder_zusammenfuehren(dienst):
+    client, speicher, nummern, _ = dienst
+    pid = nummern["personen"]["Jonas Albrecht"]
+    vorher = len(speicher.person(pid)["kennungen"])
+    antwort = await schreiben(client, f"/api/personen/{pid}/trennen", {"art": "linkedin", "wert": beispiel.JONAS_LINKEDIN})
+    assert len(antwort["person"]["kennungen"]) == vorher - 1
+    if antwort["neu"]:  # die Kennung wurde wieder ein eigener Kontakt: dann geht es auch wieder zusammen
+        speicher.personen_zusammenfuehren(pid, antwort["neu"]["id"])
+        assert len(speicher.person(pid)["kennungen"]) == vorher
+    await schreiben(client, f"/api/personen/{pid}/trennen", {"art": "linkedin"}, status=400)
+
+
+async def test_schreibend_nur_mit_passender_herkunft(dienst):
+    client, speicher, nummern, app = dienst
+    anmeldung = app[ANMELDUNG]
+    aufgabe = anmeldung.aufgabe_anlegen(anmeldung.code_ausstellen()["code"], "Telefon Dachs")["aufgabe"]
+    sitzung = anmeldung.anlegen(Passkey().anlegen(aufgabe, herkunft=ADRESSE, rp_id=anmeldung.rp_id))
+    pid = nummern["personen"]["Ida Sommer"]
+    pfad = f"/api/personen/{pid}/aendern"
+    for koepfe in ({}, {"Origin": "https://boese.example"}, {"Origin": "null"}):
+        antwort = await client.post(pfad, json={"nicht_fuer_claude": True}, headers=koepfe, cookies={"__Host-sitzung": sitzung})
+        assert antwort.status == 401
+    assert speicher.person(pid)["nicht_fuer_claude"] is False
+    antwort = await client.post(pfad, json={"nicht_fuer_claude": True}, headers={"Origin": ADRESSE}, cookies={"__Host-sitzung": sitzung})
+    assert antwort.status == 200
+    antwort = await client.post(pfad, data="kein json", headers={"Origin": ADRESSE}, cookies={"__Host-sitzung": sitzung})
+    assert antwort.status == 400
+
+
+def test_liste_fuer_claude_ohne_ausgenommene(monat):
+    speicher, nummern = monat
+    alle = {p["name"] for p in speicher.personen_liste()}
+    fuer_claude = {p["name"] for p in speicher.personen_liste(fuer_claude=True)}
+    assert "Dr. Helene Voss" in alle and "Dr. Helene Voss" not in fuer_claude

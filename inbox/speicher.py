@@ -742,6 +742,27 @@ class Speicher:
         zeilen = self.db.execute(sql + " ORDER BY p.name COLLATE NOCASE, p.id", werte).fetchall()
         return [self._person_aus(z, fuer_claude) for z in zeilen]
 
+    def personen_liste(self, suche: str | None = None, fuer_claude: bool = False) -> list[dict]:
+        """Für die Seite „Personen“: je Person Name, Kanäle und Zeit des letzten Kontakts (direkte Unterhaltungen), nach
+        letztem Kontakt, wer noch keinen hat, zuletzt nach Namen. `suche` trifft Namen und Kennungen (ohne Groß und Klein)."""
+        kontakte: dict[int, list] = {}
+        for z in self.db.execute(
+                "SELECT pk.person_id, u.letzte_zeit, k.kanal FROM kennungen pk JOIN beteiligte b ON b.kennung_id = pk.id"
+                " JOIN unterhaltungen u ON u.id = b.unterhaltung_id JOIN konten k ON k.id = u.konto_id"
+                " WHERE pk.stand IN " + _WIRKSAM + " AND u.anzahl > 0 AND u.art = 'direkt'" + (_FUER_CLAUDE if fuer_claude else "")):
+            kontakte.setdefault(z["person_id"], []).append((z["letzte_zeit"], z["kanal"]))
+        text = (suche or "").strip().casefold()
+        liste = []
+        for p in self.personen(fuer_claude=fuer_claude):
+            if text and text not in p["name"].casefold() and not any(text in k["wert"].casefold() for k in p["kennungen"]):
+                continue
+            eigene = kontakte.get(p["id"], [])
+            liste.append({"id": p["id"], "name": p["name"], "kanaele": sorted({k for _, k in eigene}),
+                          "letzter": max((z for z, _ in eigene), default=None)})
+        # Wer Kontakt hat, nach dem letzten zuerst; die ohne Kontakt danach, nach Namen (personen() liefert sie schon so).
+        mit = sorted((p for p in liste if p["letzter"]), key=lambda p: p["letzter"], reverse=True)
+        return mit + [p for p in liste if not p["letzter"]]
+
     def merkmale(self, fuer_claude: bool = False) -> list[dict]:
         """Alle benutzten Merkmale mit der Zahl der Personen, die sie tragen (zum Auswählen und Filtern)."""
         zeilen = self.db.execute("SELECT m.merkmal, COUNT(*) AS anzahl FROM merkmale m JOIN personen p ON p.id = m.person_id"

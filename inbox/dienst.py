@@ -226,6 +226,11 @@ async def personen(anfrage: web.Request) -> web.Response:
     return _antwort({"personen": anfrage.app[SPEICHER].personen(**angaben)})
 
 
+async def personenliste(anfrage: web.Request) -> web.Response:
+    angaben = _angaben(anfrage, {"q"})
+    return _antwort({"personen": anfrage.app[SPEICHER].personen_liste(angaben.get("q"))})
+
+
 async def person(anfrage: web.Request) -> web.Response:
     _angaben(anfrage, set())
     return _antwort({"person": anfrage.app[SPEICHER].person(_nummer(anfrage))})
@@ -289,6 +294,36 @@ async def herkunft_bestaetigen(anfrage: web.Request) -> web.Response:
 
 async def herkunft_verwerfen(anfrage: web.Request) -> web.Response:
     return _antwort(anfrage.app[SPEICHER].herkunft_entscheiden(_nummer(anfrage), False))
+
+
+async def _koerper(anfrage: web.Request, erlaubt: set[str]) -> dict:
+    """Der Inhalt eines schreibenden Aufrufs: ein JSON-Objekt, das nur erlaubte Felder trägt."""
+    try:
+        daten = await anfrage.json()
+    except (ValueError, RecursionError):
+        raise Fehler("eingabe") from None
+    if not isinstance(daten, dict) or set(daten) - erlaubt:
+        raise Fehler("eingabe")
+    return daten
+
+
+async def vorschlag_annehmen(anfrage: web.Request) -> web.Response:
+    return _antwort(anfrage.app[SPEICHER].vorschlag_entscheiden(_nummer(anfrage), True))
+
+
+async def vorschlag_verwerfen(anfrage: web.Request) -> web.Response:
+    return _antwort(anfrage.app[SPEICHER].vorschlag_entscheiden(_nummer(anfrage), False))
+
+
+async def person_aendern(anfrage: web.Request) -> web.Response:
+    """Von der Seite aus nur der Schalter „Nicht für Claude“; Name, Notiz und Merkmale gibt die Seite nicht frei."""
+    daten = await _koerper(anfrage, {"nicht_fuer_claude"})
+    return _antwort({"person": anfrage.app[SPEICHER].person_aendern(_nummer(anfrage), daten)})
+
+
+async def person_trennen(anfrage: web.Request) -> web.Response:
+    daten = await _koerper(anfrage, {"art", "wert"})
+    return _antwort(anfrage.app[SPEICHER].kennung_loesen(_nummer(anfrage), daten))
 
 
 async def mcp(anfrage: web.Request) -> web.Response:
@@ -479,7 +514,7 @@ def app_bauen(einstellungen: Einstellungen, speicher: Speicher | None = None, ve
                           ("/api/eingang", eingang), ("/api/unterhaltungen", unterhaltungen), ("/api/unterhaltungen/{id}", unterhaltung),
                           ("/api/unterhaltungen/{id}/nachrichten", nachrichten), ("/api/suche", suche),
                           ("/api/unterhaltungen/{id}/einordnungen", unterhaltung_einordnungen),
-                          ("/api/personen", personen), ("/api/gruppen", gruppen), ("/api/termine", termine), ("/api/termine/{id}", termin),
+                          ("/api/personen", personen), ("/api/personenliste", personenliste), ("/api/gruppen", gruppen), ("/api/termine", termine), ("/api/termine/{id}", termin),
                           ("/api/personen/{id}", person), ("/api/personen/{id}/verlauf", person_verlauf), ("/api/merkmale", merkmale),
                           ("/api/vorschlaege", vorschlaege), ("/api/offen/wartet-auf-mich", wartet_auf_mich), ("/api/heute", heute),
                           ("/api/offen/ich-warte", ich_warte)):
@@ -488,6 +523,9 @@ def app_bauen(einstellungen: Einstellungen, speicher: Speicher | None = None, ve
     app.router.add_post("/api/herkunft/{id}/bestaetigen", herkunft_bestaetigen, expect_handler=_erwartung)
     app.router.add_post("/api/herkunft/{id}/verwerfen", herkunft_verwerfen, expect_handler=_erwartung)
     app.router.add_post("/api/einordnungen/{id}/verwerfen", einordnung_verwerfen, expect_handler=_erwartung)
+    for pfad, handler in (("/api/vorschlaege/{id}/annehmen", vorschlag_annehmen), ("/api/vorschlaege/{id}/verwerfen", vorschlag_verwerfen),
+                          ("/api/personen/{id}/aendern", person_aendern), ("/api/personen/{id}/trennen", person_trennen)):
+        app.router.add_post(pfad, handler, expect_handler=_erwartung)
     _anmeldung_einhaengen(app)
     _oauth_einhaengen(app)
     seiten.einhaengen(app, _erwartung)
