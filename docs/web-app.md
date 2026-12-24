@@ -96,6 +96,22 @@ Web-Push von Hand, Anlässe:
 
 Die Mitteilung selbst enthält **keinen Nachrichtentext**, nur den Anlass, weil Mitteilungen über die Dienste von Apple und Google laufen und auf dem Sperrbildschirm stehen.
 
+## Hinweise
+
+Alle Hinweise kommen aus gemeinsamen Bausteinen in `inbox/oberflaeche/hinweise.js`, geordnet nach Reichweite (Entwurf „Richtung A“, #62; Spec `docs/specs/fast/web-app-hinweise.md`, #86):
+
+| Reichweite | Baustein | Regeln |
+|---|---|---|
+| Ganze App | Leiste oben (`#leiste`) | deckend, nicht schließbar, höchstens eine (Ohne Netz vor Neue Version), höchstens ein Knopf, `role=status` nur gefüllt |
+| Eine Seite | Karte (`karten()`) | unter der Überschrift, höchstens zwei, Achtung vor Hinweis, Gleiches gebündelt; Achtung `role=alert`, Hinweis `role=status` |
+| Eine Stelle | Zeile am Ort (`ort()`) | eine je Stelle, neue ersetzt alte; Fehler, Erledigt, Hinweis |
+| Eine Handlung | Rückfrage (`rueckfrage()`) | Fokus auf „Abbrechen“, Escape bricht ab, Rot nur bei endgültig |
+| Eine Liste | Leerstelle (`leerstelle()`) | Text, Tipp, Weg |
+| Ein Knopf | gesperrt (`sperren()`) | bleibt fokussierbar, „Nur mit Netz“ per `aria-describedby` |
+| Außerhalb der App | Mitteilung (`mitteilungText()`) | nur drei Texte, kein Name, kein Nachrichtentext |
+
+Stand: Die Bausteine, ihre Texte (`web.hinweis.*`) und Tests sind da. Die bestehenden Seiten nutzen sie noch nicht (Umstellung als eigenes Issue unter #80). Ohne Funktion bleiben „Ohne Netz“, „Neue Version“, Mitteilungen und „Gemeldet/Zurücknehmen“ (folgen in #55, #57, #58, #26).
+
 ## Stand der Technik nach Paket 4b
 
 Spec: `docs/specs/fast/web-app-grundgeruest.md` (#57). Gebaut sind Anmeldeseite, Rahmen und Navigation; Heute und die übrigen Seiten folgen; der Eingang steht seit Paket 4c, die Unterhaltung seit 4c-2, Personen und Person seit 4d, die Suche seit 4d-2, Einstellungen (Quellen und Gruppen) seit 4e-1 (siehe `docs/umsetzung.md`).

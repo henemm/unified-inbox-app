@@ -505,3 +505,57 @@ a.mehr { display: inline-flex; align-items: center; min-height: 44px; margin-top
 /* ---- Einstellungen (Paket 4e) ------------------------------------------------------------------------------ */
 .einstellungen-inhalt .karte .karte { margin-top: 10px; }
 .einstellungen-inhalt .karte > .knopf { width: 100%; margin-top: 10px; }
+
+/* ---- Hinweise (#86): Leiste oben, Karte auf der Seite, Zeile am Ort, Rückfrage, gesperrter Knopf -------------------- */
+:root { --hinweis: #8A4B08; --warn-bg: #FBEFD9; --warn-rand: #E5C48E; --warn-ink: #5A3300; --rot: #B3261E; --auf-rot: #FFFFFF; }
+@media (prefers-color-scheme: dark) {
+  :root { --hinweis: #F2B266; --warn-bg: #3A2C14; --warn-rand: #6B5428; --warn-ink: #F5C98A; --rot: #FF8A78; --auf-rot: #2A0B06; }
+}
+
+#leiste {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 48px;
+  padding: 8px 16px;
+  font-weight: 600;
+}
+#leiste[hidden] { display: none; }
+#leiste.leiste-netz { color: var(--bg); background: var(--ink); }
+#leiste.leiste-version { color: var(--ink); background: var(--tint); border-bottom: 1px solid var(--ac); }
+#leiste .leiste-text { flex: 1; }
+#leiste .knopf { flex: 0 0 auto; min-height: 36px; padding: 4px 14px; border-radius: 99px; }
+@media (min-width: 768px) { #leiste { margin-left: calc(var(--navbreite) + 12px); } }
+
+.zeichen { flex: 0 0 auto; }
+.hinweiskarten { display: flex; flex-direction: column; gap: 10px; margin: 12px 0; }
+.hinweiskarten:empty { display: none; }
+.hinweiskarte { display: flex; gap: 12px; padding: 14px 16px; border-radius: 16px; border: 1px solid var(--li); background: var(--sf); color: var(--ink); }
+.hinweiskarte.achtung { color: var(--warn-ink); background: var(--warn-bg); border-color: var(--warn-rand); }
+.hinweiskarte .zeichen { margin-top: 2px; }
+.hinweiskarte.hinweis .zeichen { color: var(--ac); }
+.hinweiskarte-inhalt { flex: 1; }
+.hinweiskarte-inhalt p { margin: 2px 0; }
+.hinweiskarte-titel { display: block; }
+.hinweiskarte .knopf { flex: none; width: auto; margin-top: 8px; color: var(--ac); background: var(--tint); border-color: var(--tint); }
+
+.ortzeile { display: flex; gap: 8px; align-items: flex-start; margin: 12px 0 0; font-size: 15px; color: var(--mu); }
+.ortzeile:empty { display: none; }
+.ortzeile.fehler { color: var(--fehler); font-weight: 600; }
+.ortzeile.erledigt { color: var(--ac); }
+.ortzeile .zeichen { width: 18px; height: 18px; margin-top: 2px; }
+button.link { display: inline; width: auto; min-height: 44px; margin: 0; padding: 0 4px; color: var(--ac); background: none; border: 0; text-decoration: underline; }
+
+.rueckfrage[hidden] { display: none; }
+.knopf.rot { color: var(--auf-rot); background: var(--rot); border-color: var(--rot); }
+
+.leer { text-align: center; }
+.leer button.link { margin-top: 4px; }
+
+.knopf.gesperrt, button.gesperrt { display: inline-flex; align-items: center; justify-content: center; gap: 8px; color: var(--mu); background: var(--tint); border-color: var(--li); cursor: not-allowed; }
+.gesperrt-text { display: block; margin-top: 4px; font-size: 13px; color: var(--mu); }
+.nur-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.ortzeile button.link { flex: 0 0 auto; white-space: nowrap; }

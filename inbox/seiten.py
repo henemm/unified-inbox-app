@@ -18,7 +18,7 @@ RICHTLINIE = ("default-src 'none'; script-src 'self'; style-src 'self'; img-src 
 TEXTE = "/api/texte"
 # Pfad → (Datei im Ordner `oberflaeche` oder None, Inhaltstyp)
 DATEIEN = {"/": ("index.html", "text/html"), "/app.js": ("app.js", "text/javascript"),
-           "/app.css": ("app.css", "text/css"), "/robots.txt": (None, "text/plain")}
+           "/app.css": ("app.css", "text/css"), "/hinweise.js": ("hinweise.js", "text/javascript"), "/robots.txt": (None, "text/plain")}
 ROBOTS = "User-agent: *\nDisallow: /\n"
 # Ohne Sitzung erreichbar, nur GET.
 OFFEN = (*DATEIEN, TEXTE)
