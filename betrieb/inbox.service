@@ -34,6 +34,7 @@ ProtectKernelLogs=yes
 ProtectControlGroups=yes
 ProtectClock=yes
 ProtectHostname=yes
+PrivateIPC=yes
 NoNewPrivileges=yes
 RestrictNamespaces=yes
 RestrictRealtime=yes

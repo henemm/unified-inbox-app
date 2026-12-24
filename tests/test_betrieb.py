@@ -377,7 +377,7 @@ def test_dienst_ist_abgeschottet():
     text = _ohne_kommentare("inbox.service")
     for zeile in ("User=<BENUTZER>", "Group=<BENUTZER>", "WorkingDirectory=<ORDNER>/software", "UMask=0077",
                   "ExecStart=<ORDNER>/python/bin/python -m inbox", "NoNewPrivileges=yes", "ProtectSystem=strict",
-                  "ProtectHome=yes", "CapabilityBoundingSet=", "ReadWritePaths=<ORDNER>/daten", "MemoryMax=512M",
+                  "ProtectHome=yes", "PrivateIPC=yes", "CapabilityBoundingSet=", "ReadWritePaths=<ORDNER>/daten", "MemoryMax=512M",
                   "InaccessiblePaths=-/dev/shm -/dev/mqueue -/run/lock -/run/screen"):
         assert re.search(f"^{re.escape(zeile)}$", text, re.M), zeile
     assert text.count("ReadWritePaths") == 1
@@ -395,6 +395,22 @@ def test_protokollform_enthaelt_keine_suchwoerter():
     web = _ohne_kommentare("nginx-inbox.conf")
     assert web.count("access_log ") == web.count("server_name ") == 2
     assert all("inbox_ohne_angaben" in z for z in web.splitlines() if "access_log" in z)
+
+
+def test_roher_pfad_mit_punkt_als_pfadteil_ist_gesperrt():
+    assert "if ($inbox_roh) { return 404; }" in _ohne_kommentare("nginx-inbox.conf")
+    karte = re.search(r"map \$request_uri \$inbox_roh \{(.*?)\n\}", _ohne_kommentare("nginx-inbox-zone.conf"), re.S).group(1)
+    # nginx liest in Anführungszeichen „\\\\“ als „\\“.
+    muster = [re.compile(m.replace("\\\\", "\\"), re.I) for m in re.findall(r'"~\*?([^"]+)"\s+1;', karte)]
+
+    def gesperrt(pfad):
+        return any(m.search(pfad) for m in muster)
+
+    for pfad in ("/.", "/./", "/api/./gesundheit", "/api/.", "/.?x=1", "/./app.js", "/api/../x", "/api//x", "/api/\\x", "/#"):
+        assert gesperrt(pfad), pfad
+    for pfad in ("/", "/app.js", "/robots.txt", "/api/gesundheit", "/.well-known/oauth-protected-resource",
+                 "/.well-known/oauth-authorization-server", "/?x=/./", "/api/suche?q=/./", "/api/suche?q=a/."):
+        assert not gesperrt(pfad), pfad
 
 
 def test_enge_bremse_nur_fuer_die_offenen_anmeldeschritte():
