@@ -40,9 +40,9 @@ Für eine Claude-Sitzung am Server, als root. Vorausgesetzt sind Linux mit syste
 6. **Zertifikat:** `certbot certonly --nginx -d inbox.example.org`, bevor die Seite eingespielt wird (nginx startet nicht mit einem Zertifikat, das es noch nicht gibt). Die Erneuerung läuft danach von selbst.
 7. **Web-Server:** `betrieb/nginx-inbox-zone.conf` nach `/etc/nginx/conf.d/`, `betrieb/nginx-inbox.conf` in den Ordner der Seiten, Platzhalter ersetzen (`<ZERTIFIKAT>` ist `fullchain.pem`, `<ZERTIFIKAT-SCHLUESSEL>` ist `privkey.pem` aus dem Ordner von certbot). Vorher `/etc/nginx` sichern, dann `nginx -t` und erst danach `systemctl reload nginx`.
 8. **Von außen prüfen:** `/` antwortet 200, `/api/stand` und `/mcp` 401, `/annahme/imessage/marke` und `/api/../annahme/imessage/marke` 404 (mit `curl --path-as-is`).
-9. **Adress-Sperre (fail2ban), falls vorhanden:** Sie sperrt über die Zeilen „limiting requests“ im Fehlerprotokoll; die schreibt nur `/api/anmeldung/`. Die Adressen, von denen die Claude-App kommt (Anthropic veröffentlicht sie), gehören in die Ausnahmen.
+9. **Adress-Sperre (fail2ban), falls vorhanden:** Sie sperrt über die Zeilen „limiting requests“ im Fehlerprotokoll; die schreiben nur die drei offenen Anmeldeschritte (`/api/anmeldung/aufgabe`, `anlegen`, `anmelden`). Die Adressen, von denen die Claude-App kommt (Anthropic veröffentlicht sie), gehören in die Ausnahmen.
 
-Die Protokolle des Web-Servers enthalten keine Suchwörter: Notiert wird nur der Pfad, und Fehlerzeilen, die die volle Anfrage nennen, sind außer bei der Anmeldung abgeschaltet. Wer die Vorlage ändert, muss das erhalten.
+Die Protokolle des Web-Servers enthalten keine Suchwörter: Notiert wird nur der Pfad, und Fehlerzeilen, die die volle Anfrage nennen, sind außer bei den drei offenen Anmeldeschritten abgeschaltet. Wer die Vorlage ändert, muss das erhalten.
 
 **Erstes Gerät und Zugänge.** Die Einstellungsdatei hat keine Form, die eine Shell lesen kann (nicht mit `source` laden). Die Befehle des Dienstes laufen darum über systemd, unter demselben Benutzer; `<EINSTELLUNGEN>` ist der volle Pfad der Datei aus Schritt 3:
 

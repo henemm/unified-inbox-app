@@ -346,3 +346,24 @@ def test_protokollform_enthaelt_keine_suchwoerter():
     web = _ohne_kommentare("nginx-inbox.conf")
     assert web.count("access_log ") == web.count("server_name ") == 2
     assert all("inbox_ohne_angaben" in z for z in web.splitlines() if "access_log" in z)
+
+
+def test_enge_bremse_nur_fuer_die_offenen_anmeldeschritte():
+    """Die übrigen Wege unter /api/anmeldung/ laufen über /api/: Die Web-App fragt die Geräte bei jedem Start ab."""
+    # Gelesen statt importiert: Diese Datei läuft auch ohne die Abhängigkeiten des Dienstes.
+    dienst = (WURZEL / "inbox" / "dienst.py").read_text(encoding="utf-8")
+    offen = re.findall(r'"([^"]+)"', re.search(r"^OHNE_SITZUNG = \((.*?)\)", dienst, re.M | re.S).group(1))
+    assert len(offen) == 3
+    web = _ohne_kommentare("nginx-inbox.conf")
+    orte = dict(re.findall(r"location ([^{]+?)\s*\{([^}]*)\}", web))
+    eng = {ort for ort, inhalt in orte.items() if "zone=inbox_anmeldung burst=5 nodelay;" in inhalt}
+    assert eng == {f"= {pfad}" for pfad in offen}
+    assert {ort for ort in orte if "/api/anmeldung" in ort} == eng
+    assert {ort for ort, inhalt in orte.items() if re.search(r"error_log \S+ error;", inhalt)} == eng
+    assert "zone=inbox_web burst=60 nodelay;" in orte["/api/"]
+    # Fehlerzeilen nennen die volle Anfrage: Mit Angaben nach dem Fragezeichen sind genau diese Orte nicht erreichbar.
+    assert "if ($inbox_anmeldung_angaben) { return 404; }" in web
+    karte = re.search(r"map \"\$uri\$is_args\" \$inbox_anmeldung_angaben \{(.*?)\n\}", _ohne_kommentare("nginx-inbox-zone.conf"), re.S)
+    muster = re.search(r'"~([^"]+)"\s+1;', karte.group(1)).group(1)
+    assert all(re.search(muster, pfad + "?") and not re.search(muster, pfad) for pfad in offen)
+    assert not re.search(muster, "/api/anmeldung/geraete?")
