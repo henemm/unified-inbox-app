@@ -2223,20 +2223,63 @@ class Speicher:
             sql, werte = sql + " AND t.beginn < ?", werte + [regeln.tag_lesen(bis) + "U"]  # „U“ liegt hinter „T…“
         if fuer_claude:
             sql += _FUER_CLAUDE_TERMIN
-        ergebnis = []
-        for z in self.db.execute(sql + " ORDER BY t.beginn, t.id", werte).fetchall():
-            veranstalter = self._kennungen(" WHERE kn.id = ?", z["veranstalter_id"])
-            herkunft = self._herkunft(z["id"], fuer_claude)
-            stufe = next((x for x in ("bestaetigt", "sicher", "vermutet") if any(h["stufe"] == x for h in herkunft)), "unbekannt")
-            ergebnis.append({
-                "id": z["id"], "kennung": z["quelle_kennung"], "folge": z["folge"], "titel": z["titel"], "beginn": z["beginn"], "ende": z["ende"],
-                "ganztags": bool(z["ganztags"]), "ort": z["ort"],
-                "konto": {"id": z["konto_id"], "kanal": z["kanal"], "bezeichnung": z["bezeichnung"]},
-                "veranstalter": veranstalter[0] if veranstalter else None,
-                "teilnehmer": self._kennungen(" JOIN teilnehmer t ON t.kennung_id = kn.id WHERE t.termin_id = ? ORDER BY kn.id", z["id"]),
-                "herkunft": herkunft, "herkunft_stufe": stufe,
-            })
-        return ergebnis
+        return [self._termin_aus(z, fuer_claude) for z in self.db.execute(sql + " ORDER BY t.beginn, t.id", werte).fetchall()]
+
+    def _termin_aus(self, z, fuer_claude: bool) -> dict:
+        veranstalter = self._kennungen(" WHERE kn.id = ?", z["veranstalter_id"])
+        herkunft = self._herkunft(z["id"], fuer_claude)
+        stufe = next((x for x in ("bestaetigt", "sicher", "vermutet") if any(h["stufe"] == x for h in herkunft)), "unbekannt")
+        return {
+            "id": z["id"], "kennung": z["quelle_kennung"], "folge": z["folge"], "titel": z["titel"], "beginn": z["beginn"], "ende": z["ende"],
+            "ganztags": bool(z["ganztags"]), "ort": z["ort"],
+            "konto": {"id": z["konto_id"], "kanal": z["kanal"], "bezeichnung": z["bezeichnung"]},
+            "veranstalter": veranstalter[0] if veranstalter else None,
+            "teilnehmer": self._kennungen(" JOIN teilnehmer t ON t.kennung_id = kn.id WHERE t.termin_id = ? ORDER BY kn.id", z["id"]),
+            "herkunft": herkunft, "herkunft_stufe": stufe,
+        }
+
+    def _kontakt(self, kennung_ids: list[int], fuer_claude: bool) -> dict:
+        """Vorgeschichte mit einer Person (oder einer Kennung ohne Person), wie bei `person`: erster und letzter Kontakt,
+        Kanäle, Zahl der Unterhaltungen. Direkte Unterhaltungen zählen ganz, aus Gruppen nur, was sie selbst geschrieben hat."""
+        marken = ", ".join("?" * len(kennung_ids))
+        claude = _FUER_CLAUDE if fuer_claude else ""
+        von_u = (" FROM unterhaltungen u JOIN konten k ON k.id = u.konto_id WHERE u.anzahl > 0 AND EXISTS (SELECT 1 FROM beteiligte pb"
+                 " WHERE pb.unterhaltung_id = u.id AND pb.kennung_id IN (" + marken + "))" + claude)
+        direkt = self.db.execute("SELECT MIN(u.erste_zeit), MAX(u.letzte_zeit)" + von_u + " AND u.art = 'direkt'", kennung_ids).fetchone()
+        selbst = self.db.execute("SELECT MIN(n.zeit), MAX(n.zeit) FROM nachrichten n JOIN unterhaltungen u ON u.id = n.unterhaltung_id"
+                                 " JOIN konten k ON k.id = u.konto_id WHERE n.absender_id IN (" + marken + ")" + claude, kennung_ids).fetchone()
+        zeiten = [x for x in (*direkt, *selbst) if x]
+        return {"erster": min(zeiten) if zeiten else None, "letzter": max(zeiten) if zeiten else None,
+                "kanaele": [x[0] for x in self.db.execute("SELECT DISTINCT k.kanal" + von_u + " ORDER BY k.kanal", kennung_ids)],
+                "unterhaltungen": self.db.execute("SELECT COUNT(*)" + von_u, kennung_ids).fetchone()[0]}
+
+    def termin(self, termin_id: int, jetzt: str | None = None, fuer_claude: bool = False) -> dict:
+        """Ein einzelner (nicht abgesagter) Termin mit allem, was die Seite „Termin“ braucht: Kopf und Herkunft wie in `termine`;
+        je Teilnehmer `kontakt` (erster und letzter Kontakt, Kanäle, Unterhaltungen; bei eigenen Kennungen None) und `offen`
+        (Unterhaltungen mit den Teilnehmern, in denen sie auf mich warten oder ich auf sie). Für Claude gilt wie in `termine`:
+        ein Termin mit ausgenommenem Konto oder verborgenem Teilnehmer ist unbekannt. `jetzt` nur für Proben."""
+        z = self._eins("SELECT t.*, k.kanal, k.bezeichnung FROM termine t JOIN konten k ON k.id = t.konto_id WHERE t.abgesagt = 0 AND t.id = ?"
+                       + (_FUER_CLAUDE_TERMIN if fuer_claude else ""), self._nummer(termin_id))
+        termin = self._termin_aus(z, fuer_claude)
+        jetzt = _jetzt() if jetzt is None else regeln.zeitpunkt_lesen(jetzt)
+        zeilen = self.db.execute("SELECT kn.id, kn.person_id, kn.stand, kn.eigen FROM kennungen kn JOIN teilnehmer t ON t.kennung_id = kn.id"
+                                 " WHERE t.termin_id = ? ORDER BY kn.id", (z["id"],)).fetchall()
+        personen = []
+        for kennung, zeile in zip(termin["teilnehmer"], zeilen):
+            if zeile["eigen"]:
+                kennung["kontakt"] = None
+                continue
+            wirksam = zeile["person_id"] is not None and zeile["stand"] in ("sicher", "bestaetigt")
+            ids = [x[0] for x in self.db.execute("SELECT id FROM kennungen WHERE person_id = ? AND stand IN " + _WIRKSAM + " ORDER BY id",
+                                                 (zeile["person_id"],))] if wirksam else [zeile["id"]]
+            kennung["kontakt"] = self._kontakt(ids, fuer_claude)
+            if wirksam and zeile["person_id"] not in personen:
+                personen.append(zeile["person_id"])
+        termin["offen"] = {}
+        for welche in ("wartet_auf_mich", "ich_warte"):
+            gefunden = {u["id"]: u for p in personen for u in self._offen_zeilen(welche, p, jetzt, None, fuer_claude)}
+            termin["offen"][welche] = [self._unterhaltung_aus(u) for u in sorted(gefunden.values(), key=lambda u: (u["letzte_zeit"], u["id"]), reverse=True)]
+        return termin
 
     # ---- Konnektor: Zugänge und Leseprotokoll ---------------------------------------------------------------------
     # Zugänge und Protokoll sieht und verwaltet nur der Besitzer; für Claude gibt es sie nicht.

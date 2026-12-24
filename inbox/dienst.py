@@ -263,6 +263,11 @@ async def termine(anfrage: web.Request) -> web.Response:
     return _antwort({"termine": anfrage.app[SPEICHER].termine(**angaben)})
 
 
+async def termin(anfrage: web.Request) -> web.Response:
+    _angaben(anfrage, set())
+    return _antwort({"termin": anfrage.app[SPEICHER].termin(_nummer(anfrage))})
+
+
 async def herkunft_bestaetigen(anfrage: web.Request) -> web.Response:
     return _antwort(anfrage.app[SPEICHER].herkunft_entscheiden(_nummer(anfrage), True))
 
@@ -457,7 +462,7 @@ def app_bauen(einstellungen: Einstellungen, speicher: Speicher | None = None, ve
     for pfad, handler in ((GESUNDHEIT, gesundheit), ("/api/stand", stand), ("/api/konten", konten),
                           ("/api/eingang", eingang), ("/api/unterhaltungen", unterhaltungen), ("/api/unterhaltungen/{id}", unterhaltung),
                           ("/api/unterhaltungen/{id}/nachrichten", nachrichten), ("/api/suche", suche),
-                          ("/api/personen", personen), ("/api/gruppen", gruppen), ("/api/termine", termine),
+                          ("/api/personen", personen), ("/api/gruppen", gruppen), ("/api/termine", termine), ("/api/termine/{id}", termin),
                           ("/api/personen/{id}", person), ("/api/personen/{id}/verlauf", person_verlauf), ("/api/merkmale", merkmale),
                           ("/api/vorschlaege", vorschlaege), ("/api/offen/wartet-auf-mich", wartet_auf_mich),
                           ("/api/offen/ich-warte", ich_warte)):
