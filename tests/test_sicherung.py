@@ -73,9 +73,9 @@ class Instanz:
         datei = self.tmp / "meldungen"
         return datei.read_text().splitlines() if datei.exists() else []
 
-    def wiederherstellen(self, quelle, ziel, schluessel=None):
+    def wiederherstellen(self, quelle, ziel, schluessel=None, cwd=None):
         return subprocess.run(["bash", str(WIEDER), "--schluessel", str(schluessel or self.schluessel), str(quelle), str(ziel)],
-                              env=self.umgebung, capture_output=True, text=True, timeout=60)
+                              env=self.umgebung, capture_output=True, text=True, timeout=60, cwd=cwd)
 
     def notizen(self, pfad):
         with closing(sqlite3.connect(pfad)) as db:
@@ -108,6 +108,15 @@ def test_wiederherstellung_hat_gleichen_inhalt_auch_aus_dem_journal(inst):
     assert r.returncode == 0, r.stdout + r.stderr
     assert inst.notizen(ziel) == inst.notizen(inst.db) == ["Hallo Anna", "Treffen mit Berta", "nur im Journal"]
     assert stat.S_IMODE(ziel.stat().st_mode) == 0o600
+    assert [p.name for p in inst.tmp.iterdir() if p.name.startswith(".")] == []
+
+
+def test_wiederherstellung_mit_relativem_zielpfad(inst):
+    assert inst.sichern().returncode == 0
+    (stand,) = inst.staende()
+    r = inst.wiederherstellen(stand, "ziel.sqlite", cwd=inst.tmp)
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert inst.notizen(inst.tmp / "ziel.sqlite") == inst.notizen(inst.db)
     assert [p.name for p in inst.tmp.iterdir() if p.name.startswith(".")] == []
 
 
