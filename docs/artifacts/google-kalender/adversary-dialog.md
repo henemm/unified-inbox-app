@@ -40,6 +40,49 @@ Testlauf des Prüfers: 148 bestanden, 0 fehlgeschlagen (gezielte Tests). Prüfsk
 - error= ohne Wert gilt nicht als Fehler (F005); stiller Socket blockiert den einthreadigen Server (F006). Code reference: inbox/google_kalender.py:218
 - web-Client-Datei, kaputtes JSON, Kurzname ../x werden abgelehnt. Code reference: inbox/google_kalender.py:275
 
+### Runde 3 (Auto-Nachprüfung der behobenen Befunde)
+**Adversary:** Diff der Nachbesserung gelesen, jeden Befund mit Varianten nachgestellt. Gezielter Lauf: 160 bestanden, 0 fehlgeschlagen.
+**Implementierer:**
+- F001 behoben: error muss Text sein, nur reason-Werte vom Typ Text zählen. Code reference: inbox/google_kalender.py:93, Code reference: inbox/google_kalender.py:111. Test test_f001_fehlerkoerper_vom_falschen_typ_ergeben_den_grund_nach_der_festlegung (4 Fälle) grün, kein Termin gelöscht.
+- F002 behoben: 200 ohne items-Liste → antwort. Code reference: inbox/google_kalender.py:106. Test test_f002_antwort_ohne_liste_der_termine_ist_kaputt_und_loescht_nichts ({}, items None, items Objekt) grün.
+- F004 behoben: OSError → Fehlerseite google.anmeldung_fehler (500), keine Werte in stdout/stderr. Code reference: inbox/google_kalender.py:257. Test test_f004_zieldatei_nicht_schreibbar_zeigt_die_fehlerseite grün.
+- F005 behoben: keep_blank_values. Code reference: inbox/google_kalender.py:226. Test test_f005_leerer_fehler_bei_der_rueckkehr_gilt_als_fehler grün.
+- F006 behoben: timeout = 10 je Verbindung. Code reference: inbox/google_kalender.py:220. Test test_f006_stille_verbindung_blockiert_die_anmeldehilfe_nicht grün.
+- Unverändert und grün: Code reference: inbox/abruf_kalender.py:106, Code reference: inbox/einstellungen.py:150, Code reference: inbox/texte_de.py:247, Code reference: inbox/texte_en.py:247. Regression AC-1 bis AC-9, caldav/abo grün.
+
+Neuer Befund F008 (LOW, edge_case): leeres code= löst einen Tausch mit leerem Code aus statt sofortiger Fehlerseite (inbox/google_kalender.py:244). Klarstellung Tech Lead: harmlos, Google lehnt ab, es erscheint die Fehlerseite, nichts wird geschrieben oder ausgegeben; bleibt so.
+
+## Code-Belege
+
+Code reference: inbox/google_kalender.py:139
+Code reference: inbox/google_kalender.py:146
+Code reference: inbox/google_kalender.py:170
+Code reference: inbox/abruf_kalender.py:106
+Code reference: inbox/google_kalender.py:182
+Code reference: inbox/google_kalender.py:48
+Code reference: inbox/google_kalender.py:122
+Code reference: inbox/google_kalender.py:91
+Code reference: inbox/google_kalender.py:108
+Code reference: inbox/einstellungen.py:49
+Code reference: inbox/einstellungen.py:150
+Code reference: inbox/einstellungen.py:158
+Code reference: inbox/texte_de.py:119
+Code reference: inbox/texte_de.py:247
+Code reference: inbox/texte_en.py:119
+Code reference: inbox/texte_en.py:247
+Code reference: inbox/google_kalender.py:93
+Code reference: inbox/google_kalender.py:106
+Code reference: inbox/google_kalender.py:209
+Code reference: inbox/google_kalender.py:243
+Code reference: inbox/google_kalender.py:227
+Code reference: inbox/google_kalender.py:269
+Code reference: inbox/google_kalender.py:218
+Code reference: inbox/google_kalender.py:275
+Code reference: inbox/google_kalender.py:111
+Code reference: inbox/google_kalender.py:257
+Code reference: inbox/google_kalender.py:226
+Code reference: inbox/google_kalender.py:220
+
 ## Befunde
 
 ```json
@@ -74,4 +117,26 @@ Echte Google-Antworten und ob die Organisation die Anwendung zulässt (admin_pol
 
 ## Verdict
 
-VERIFIED (Runde 1 und 2; Befunde F001, F002, F004–F006 als Verbesserung behoben, siehe Nachprüfung)
+VERIFIED (Runde 1 und 2, Nachprüfung der Befunde F001, F002, F004–F006: behoben und VERIFIED; F003, F007, F008 per Klarstellung belassen)
+
+## Geprüfte Dateien
+
+- sha256:b960c3de3f35cb23bcf5b423d6f78775e8bc4dc5637319b39034292e4e1022e9  inbox/abruf_kalender.py
+- sha256:d830672d7f57e0781ef126d032378b8667dd6f9244af4bbcfb5c3f896a853f04  inbox/einstellungen.py
+- sha256:78933405ee49316d124d2b7fac29e6393cf2f4929413abc6d085fe7a473b66b5  inbox/google_kalender.py
+- sha256:ef7c5a1495c3bb116e59d26ca081493bce9dbc212c5f764b552ecf149390d139  inbox/texte_de.py
+- sha256:61f7b505ed17b7e0678ebb49e45a8f14f8f70ac6f424db2d086b25de6e3f9ac0  inbox/texte_en.py
+
+## Prüfbasis
+
+- base: 195b3511f9cbd0b58bbaa874e79c3bdda7765a7b
+- blob:1f986a699113bd3ca76ec8d9685159c9b0d70748  inbox/abruf_kalender.py
+- blob:de8d4536bf0f986f36abf0638ad3737b30dadfc5  inbox/einstellungen.py
+- blob:3788017c8a6eeda1715c952eeefa760bb8a3010e  inbox/google_kalender.py
+- blob:15b098b7e5c714f1afdd5e5ffdb8338daad80c17  inbox/texte_de.py
+- blob:6d6b49add81e6ef60378942d2dec0779b1ea9106  inbox/texte_en.py
+- fp:dd0e2241c1aedaed07dc6656dddb5432827b5360447d761a5bd2728ce2cc6a24  inbox/abruf_kalender.py
+- fp:1b32d67be8a520e8110776364ec552f9b6036a8c058ae24af2edf15086a81297  inbox/einstellungen.py
+- fp:325deb25abf005526a7c793afbd74b8f69481526e41b24d3066645d2fdbc78df  inbox/google_kalender.py
+- fp:a28baf946506ac9cae1c98db1f26cbfd4b792a414e61b7d0a77e83903de89673  inbox/texte_de.py
+- fp:9c328056e63588300caac7f83350be483473cf7a5ae50f86b4532785cb69ab56  inbox/texte_en.py
