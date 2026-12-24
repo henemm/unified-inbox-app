@@ -67,3 +67,25 @@ INBOX_ANNAHME_STILLE_MINUTEN=30
 INBOX_CLAUDE_BEFEHL=claude
 INBOX_CLAUDE_MODELL=sonnet
 INBOX_CLAUDE_ZEITLIMIT=180
+
+# Kalender (nur lesend): Kurznamen, mit Komma getrennt. Leer: Es wird kein Kalender abgeholt. Der Kurzname wird zum Konto
+# im Dienst; ihn später zu ändern legt ein neues Konto an. Je Kalender eine Gruppe von Angaben unter
+# KALENDER_<NAME>_… mit dem Vorsatz INBOX_ (<NAME> in Großbuchstaben, „_“ statt „-“). Die Verbindung ist immer verschlüsselt, und die
+# Zugangsdaten gehen nur an den Anbieter, bei dem der Kalender liegt. Beispiel für INBOX_KALENDER=kal-privat:
+INBOX_KALENDER=
+# Art „caldav“ (etwa iCloud: Adresse des Anbieters, Benutzer, app-spezifisches Passwort, Titel des Kalenders im Konto)
+# oder „abo“ (die geheime Adresse mit den Kalenderdaten, etwa die private Adresse eines Google-Kalenders; dann kein
+# Benutzer, Passwort und Titel).
+# INBOX_KALENDER_KAL_PRIVAT_ART=caldav
+# INBOX_KALENDER_KAL_PRIVAT_ADRESSE=https://caldav.example.org/
+# INBOX_KALENDER_KAL_PRIVAT_BENUTZER=<Anmeldename>
+# INBOX_KALENDER_KAL_PRIVAT_PASSWORT=<app-spezifisches Passwort>
+# INBOX_KALENDER_KAL_PRIVAT_TITEL=Privat
+# INBOX_KALENDER_KAL_PRIVAT_BEZEICHNUNG=Kalender privat
+# Zeitzone für Termine, deren Kalender keine nennt (Name aus der Zeitzonen-Datenbank). Leer: UTC.
+# INBOX_KALENDER_KAL_PRIVAT_ZEITZONE=Europe/Berlin
+# Wie viele Monate zurück und voraus Termine geholt werden (Serien werden bis dahin aufgelöst), und alle wie viele
+# Sekunden der Kalender gelesen wird (60 bis 86400). Was an der Quelle in diesem Zeitraum nicht mehr steht, verschwindet auch hier.
+INBOX_KALENDER_RUECKBLICK=24
+INBOX_KALENDER_VORSCHAU=12
+INBOX_KALENDER_TAKT=900

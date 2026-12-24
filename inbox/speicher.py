@@ -1892,6 +1892,20 @@ class Speicher:
             db.executemany("INSERT INTO teilnehmer (termin_id, kennung_id) VALUES (?, ?)", [(nummer, k) for k in teilnehmer])
         return {"aufgenommen": True, "grund": grund, "termin": nummer}
 
+    def termine_abgleichen(self, konto_id: int, behalten: set[tuple[str, str]], von: str, bis: str) -> int:
+        """Entfernt die Termine eines Kalender-Kontos, die zwischen `von` und `bis` (Zeitpunkte mit Zone) beginnen und an der
+        Quelle nicht mehr stehen (`behalten`: Paare aus Kennung und folge). Was außerhalb des Zeitraums liegt, bleibt.
+        Liefert die Zahl der entfernten Termine."""
+        with self._schreiben() as db:
+            konto = self._eins("SELECT * FROM konten WHERE id = ?", self._nummer(konto_id))
+            if konto["kanal"] != "kalender":
+                raise Fehler("konto_kanal")
+            weg = [(z["id"],) for z in db.execute("SELECT id, quelle_kennung, folge FROM termine WHERE konto_id = ? AND beginn >= ? AND beginn < ?",
+                                                    (konto["id"], regeln.zeitpunkt_lesen(von), regeln.zeitpunkt_lesen(bis)))
+                   if (z["quelle_kennung"], z["folge"]) not in behalten]
+            db.executemany("DELETE FROM termine WHERE id = ?", weg)
+        return len(weg)
+
     # ---- Lesen ------------------------------------------------------------------------------------------------
 
     def _kennungen(self, sql: str, *werte) -> list[dict]:

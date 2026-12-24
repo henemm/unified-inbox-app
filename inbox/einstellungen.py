@@ -4,6 +4,8 @@ from __future__ import annotations
 import os
 import re
 from dataclasses import dataclass, field
+from urllib.parse import urlsplit
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from . import regeln
 from .regeln import Fehler
@@ -31,6 +33,19 @@ class Postfach:
 
 
 @dataclass(frozen=True)
+class Kalender:
+    """Zugang zu einem Kalender: `caldav` (Benutzer, Passwort, Titel des Kalenders im Konto) oder `abo` (die Adresse selbst ist das Geheimnis)."""
+    kurzname: str  # zugleich der Kurzname des Kontos
+    art: str
+    adresse: str = field(repr=False)
+    benutzer: str = ""
+    passwort: str = field(default="", repr=False)
+    titel: str = ""
+    bezeichnung: str = ""
+    zeitzone: str = "UTC"  # gilt für Zeiten ohne Zone, wenn der Kalender selbst keine nennt
+
+
+@dataclass(frozen=True)
 class Einstellungen:
     daten: str = "inbox.sqlite"  # INBOX_DATEN: Pfad der SQLite-Datei
     host: str = "127.0.0.1"  # INBOX_HOST
@@ -43,6 +58,10 @@ class Einstellungen:
     postfaecher: tuple[Postfach, ...] = ()  # INBOX_POSTFAECHER: Kurznamen, mit Komma getrennt; Angaben je Postfach siehe oben
     mail_rueckblick: int = 24  # INBOX_MAIL_RUECKBLICK: so viele Monate holt der erste Abruf eines Postfachs
     mail_takt: int = 60  # INBOX_MAIL_TAKT: alle so viele Sekunden sieht der Abruf nach neuen Mails
+    kalender: tuple[Kalender, ...] = ()  # INBOX_KALENDER: Kurznamen, mit Komma getrennt; Angaben je Kalender siehe KALENDER_ANGABEN
+    kalender_rueckblick: int = 24  # INBOX_KALENDER_RUECKBLICK: so viele Monate zurück werden Termine geholt
+    kalender_vorschau: int = 12  # INBOX_KALENDER_VORSCHAU: so viele Monate voraus (Serien werden bis dahin aufgelöst)
+    kalender_takt: int = 900  # INBOX_KALENDER_TAKT: alle so viele Sekunden wird der Kalender gelesen
     linkedin_token: str = field(default="", repr=False)  # INBOX_LINKEDIN_TOKEN: Schlüssel der amtlichen Schnittstelle; leer: kein Abruf
     linkedin_takt: int = 3600  # INBOX_LINKEDIN_TAKT: alle so viele Sekunden wird der Bestand gelesen
     linkedin_rueckblick: int = 24  # INBOX_LINKEDIN_RUECKBLICK: Nachrichten der letzten so vielen Monate
@@ -100,6 +119,39 @@ def _postfaecher(u) -> tuple[Postfach, ...]:
             raise Fehler("postfach", postfach=kurzname) from None  # nennt das Postfach, nie eine seiner Angaben
         ergebnis.append(Postfach(kurzname=kurzname, host=angaben["HOST"], benutzer=angaben["BENUTZER"], passwort=angaben["PASSWORT"],
                                  port=port, adressen=adressen, bezeichnung=bezeichnung, gesendet=gesendet))
+    return tuple(ergebnis)
+
+
+KALENDER_VORSATZ = "INBOX_" + "KALENDER_"
+KALENDER_ANGABEN = ("ART", "ADRESSE", "BENUTZER", "PASSWORT", "TITEL", "BEZEICHNUNG", "ZEITZONE")
+
+
+def _kalender(u) -> tuple[Kalender, ...]:
+    ergebnis = []
+    for kurzname in [k.strip() for k in u.get("INBOX_KALENDER", "").split(",") if k.strip()]:
+        try:
+            regeln.kurzname_lesen(kurzname)
+        except Fehler:
+            raise Fehler("kalender_name") from None
+        if kurzname in [k.kurzname for k in ergebnis]:
+            raise Fehler("kalender_name")
+        vorsatz = KALENDER_VORSATZ + kurzname.upper().replace("-", "_") + "_"
+        a = {name: u.get(vorsatz + name, "").strip() for name in KALENDER_ANGABEN}
+        a["PASSWORT"] = u.get(vorsatz + "PASSWORT", "")
+        try:
+            ziel = urlsplit(a["ADRESSE"])
+            # Nur verschlüsselt; unverschlüsselt allein zum eigenen Rechner (Tests gegen einen Ersatz-Server).
+            if a["ART"] not in ("caldav", "abo") or not ziel.hostname or ziel.username or ziel.password or \
+                    not (ziel.scheme == "https" or (ziel.scheme == "http" and ziel.hostname == "127.0.0.1")):
+                raise Fehler("kalender")
+            if a["ART"] == "caldav" and not (a["BENUTZER"] and a["PASSWORT"].strip() and a["TITEL"]):
+                raise Fehler("kalender")
+            bezeichnung = regeln.text_lesen(a["BEZEICHNUNG"] or kurzname, 80, "kalender", pflicht=True)
+            zone = a["ZEITZONE"] or "UTC"
+            ZoneInfo(zone)
+        except (Fehler, ValueError, KeyError, ZoneInfoNotFoundError, OSError):
+            raise Fehler("kalender", kalender=kurzname) from None  # nennt den Kalender, nie eine seiner Angaben
+        ergebnis.append(Kalender(kurzname, a["ART"], a["ADRESSE"], a["BENUTZER"], a["PASSWORT"], a["TITEL"], bezeichnung, zone))
     return tuple(ergebnis)
 
 
@@ -162,6 +214,11 @@ def laden(umgebung=None) -> Einstellungen:
     takt = _zahl(u.get("INBOX_MAIL_TAKT", "") or str(vorgabe.mail_takt), 10, 86400)
     if takt is None:
         raise Fehler("mail_takt")
+    kalender_rueckblick = _zahl(u.get("INBOX_KALENDER_RUECKBLICK", "") or str(vorgabe.kalender_rueckblick), 1, 120)
+    kalender_vorschau = _zahl(u.get("INBOX_KALENDER_VORSCHAU", "") or str(vorgabe.kalender_vorschau), 1, 60)
+    kalender_takt = _zahl(u.get("INBOX_KALENDER_TAKT", "") or str(vorgabe.kalender_takt), 60, 86400)
+    if None in (kalender_rueckblick, kalender_vorschau, kalender_takt):
+        raise Fehler("kalender_einstellung")
     linkedin_takt = _zahl(u.get("INBOX_LINKEDIN_TAKT", "") or str(vorgabe.linkedin_takt), 60, 86400)
     if linkedin_takt is None:
         raise Fehler("linkedin_takt")
@@ -181,6 +238,7 @@ def laden(umgebung=None) -> Einstellungen:
         postfaecher=_postfaecher(u),
         mail_rueckblick=rueckblick,
         mail_takt=takt,
+        kalender=_kalender(u), kalender_rueckblick=kalender_rueckblick, kalender_vorschau=kalender_vorschau, kalender_takt=kalender_takt,
         linkedin_token=u.get("INBOX_LINKEDIN_TOKEN", "").strip(), linkedin_takt=linkedin_takt, linkedin_rueckblick=linkedin_rueckblick,
         **annahme, **_claude(u),
     )

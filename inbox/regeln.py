@@ -21,7 +21,7 @@ EMPFAENGER_ROLLEN = ("an", "kopie", "blindkopie")
 KONTO_ZUSTAENDE = ("neu", "laeuft", "gestoert", "angehalten")
 # Warum ein Konto gestört ist (Text im Katalog unter `stoerung.<code>`): Anmeldung abgelehnt, Server nicht erreichbar,
 # unerwartete Antwort des Servers, Ordner „Gesendet“ nicht gefunden, Fehler im Dienst selbst.
-ZUSTAND_GRUENDE = ("anmeldung", "verbindung", "antwort", "ordner_gesendet", "schluessel", "pause", "intern", "still")
+ZUSTAND_GRUENDE = ("anmeldung", "verbindung", "antwort", "ordner_gesendet", "schluessel", "pause", "intern", "still", "kalender")
 # In solchen Unterhaltungen werden Absender und Empfänger zu Personen; Rundschreiben und automatische Absender nicht.
 KONTAKT_ARTEN = ("direkt", "gruppe")
 # Stand der Zuordnung einer Kennung zu einer Person. Nach außen gilt die Person nur bei `sicher` und `bestaetigt`;

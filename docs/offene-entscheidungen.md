@@ -108,3 +108,9 @@ Diese Fragen entscheidet der Betreiber erst, wenn Messwerte vorliegen:
 - Trägt Beeper Server auf dem Linux-Server? Zwischenstand: Er läuft dort ohne Bildschirm; ob er mit verbundenem Signal über eine Woche stabil bleibt, ist offen. Wenn nicht: selbst betriebene Brücken oder Verzicht auf einzelne Kanäle.
 - Lässt sich der dienstliche Google-Kalender anbinden (hängt an den Freigaben des Kontos)? Über die Privatadresse des Kalenders geht es grundsätzlich; fremde Teilnehmer liefert dieser Weg nicht.
 - Unterstützt die Claude-App für eigene Konnektoren die gewünschte Anmeldung? Ja, über eine Webseite des Dienstes mit Passkey; der ganze Ablauf ist mit erfundenen Daten belegt. Verbunden wird einmal am Rechner, danach steht der Konnektor auch auf dem iPhone bereit. Eine Entscheidung braucht es dafür nicht.
+
+### Kalender: Vorschau und Zeitzone beim Abruf
+
+- **Entscheidung (24.12.2026):** Der Abruf holt Termine 24 Monate zurück und 12 Monate voraus (beides einstellbar). Zeiten ohne Zone gelten in der je Kalender eingestellten Zone, ohne Angabe als UTC.
+- **Begründung:** Serien lassen sich nur in einem begrenzten Zeitraum in Einzeltermine auflösen; ein Jahr voraus deckt Planung und Einladungen ab, ohne den Speicher mit Terminen in ferner Zukunft zu füllen. UTC ist die vorsichtige Vorgabe, weil die Instanz keine Ortszeit kennt (nichts Instanzspezifisches im Repo).
+- **Umkehrbar:** Ja, beides sind Einstellungen.
