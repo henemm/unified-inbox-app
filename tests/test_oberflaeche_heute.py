@@ -240,3 +240,20 @@ async def test_navigation_bricht_am_handy_nicht_um(dienst, browser):  # AC-12
         umbruch = await s.evaluate("""() => { const a = [...document.querySelectorAll('nav a')].find(e => e.textContent === 'Einstellungen');
           const r = document.createRange(); r.selectNodeContents(a); return r.getClientRects().length; }""")
         assert umbruch == 1
+
+
+@pytest.mark.parametrize("browser", BROWSER)
+async def test_termine_nennen_den_beleg(dienst, monat, browser):  # #50
+    speicher, _ = monat
+    ids = _termine(speicher)
+    nachricht = speicher.termin(ids[0])["herkunft"][0]["nachricht"]
+    wer = nachricht["von"]["person"]["name"] if nachricht["von"] and nachricht["von"].get("person") else (nachricht["von"] or {}).get("name") or (nachricht["von"] or {}).get("wert")
+    assert wer, "der Beispielmonat nennt einen Absender"
+    art = "Mail" if nachricht["kanal"] == "mail" else "Nachricht"
+    async with seite(dienst, browser, HANDY, angemeldet=True) as s:
+        await s.locator(".termine .termin").first.wait_for()
+        zeilen = [" ".join(z.split()) for z in await s.locator(".termine .termin .herkunft").all_inner_texts()]
+        assert zeilen[0] == f"Kalender privat · sicher Einladung von {wer}"
+        assert zeilen[1] == f"Kalender privat · vermutet {art} von {wer}"
+        assert zeilen[2] == f"Kalender privat · bestätigt {art} von {wer}"
+        assert zeilen[3] == "Kalender privat · Herkunft unbekannt"
