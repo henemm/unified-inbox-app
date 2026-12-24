@@ -51,6 +51,9 @@ INBOX_POSTFAECHER=
 # INBOX_POSTFACH_MAIL_PRIVAT_SMTP_PORT=465
 # INBOX_POSTFACH_MAIL_PRIVAT_SMTP_BENUTZER=
 # INBOX_POSTFACH_MAIL_PRIVAT_SMTP_PASSWORT=
+# Kopie jeder gesendeten Antwort im Ordner „Gesendet“ ablegen: auto (Vorgabe: ja, außer der SMTP-Server legt selbst ab,
+# etwa Gmail oder Microsoft 365/Outlook), ja oder nein. Scheitert die Ablage, bleibt die Antwort trotzdem gesendet.
+# INBOX_POSTFACH_MAIL_PRIVAT_SMTP_ABLEGEN=auto
 
 # Wie viele Monate der erste Abruf eines Postfachs zurückgeht, und alle wie viele Sekunden nach Neuem gesehen wird.
 INBOX_MAIL_RUECKBLICK=24

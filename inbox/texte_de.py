@@ -53,6 +53,8 @@ TEXTE = {
     "fehler.anmeldung": "Bitte zuerst anmelden.",
     "fehler.zu_viele": "Zu viele Versuche in kurzer Zeit. Bitte warte eine Minute und versuche es dann noch einmal.",
     "fehler.letztes_geraet": "Das ist dein letztes Gerät. Füge zuerst ein weiteres Gerät hinzu, sonst kommst du nicht mehr hinein.",
+    "fehler.nur_sitzung": "Senden geht nur aus der angemeldeten Web-App.",
+    "fehler.nur_lesen": "Das Postfach „{postfach}“ ist nur zum Lesen eingerichtet; von dort wird nichts gesendet.",
     "fehler.eingabe": "Diese Angaben kann ich nicht lesen.",
     "fehler.anzahl": "Bitte eine Anzahl zwischen 1 und {hoechstens} angeben.",
     "fehler.marke": "Diese Stelle zum Weiterblättern gibt es nicht.",

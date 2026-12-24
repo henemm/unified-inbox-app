@@ -8,8 +8,9 @@ die es ankommt, wie ein echter Server:
 - Er führt Buch über jeden Befehl (`protokoll`) und kann seinen ganzen Zustand zum Vergleichen ausgeben (`zustand`).
 - Er kann mitten im Abruf die Verbindung kappen (`abbruch_nach`).
 
-Er kennt nur, was der Abruf und die Gegenproben brauchen: CAPABILITY, LOGIN, LIST, EXAMINE, SELECT, UID SEARCH,
-UID FETCH, UID STORE, NOOP, LOGOUT.
+Er kennt nur, was der Abruf, die Ablage einer gesendeten Antwort und die Gegenproben brauchen: CAPABILITY, LOGIN, LIST,
+EXAMINE, SELECT, UID SEARCH, UID FETCH, UID STORE, APPEND (mit Literal), NOOP, LOGOUT. Mit `ablage_ablehnen` weist er
+jedes APPEND ab.
 """
 from __future__ import annotations
 
@@ -26,6 +27,7 @@ import beispiel
 BENUTZER, PASSWORT = "robin", "erfundenes Passwort 7!"
 _MONATE = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
 _WORT = re.compile(r'"(?:[^"\\]|\\.)*"|\S+')
+_APPEND = re.compile(r'(?P<ordner>"(?:[^"\\]|\\.)*"|\S+)(?: \((?P<kennzeichen>[^)]*)\))?(?: "[^"]*")? \{(?P<laenge>\d+)\}')
 BERLIN = timezone(timedelta(hours=1))
 
 
@@ -51,6 +53,7 @@ class Postfach:
         self.fetch_anzahl = 0
         self.ohne_uidnext = False  # nennt beim Öffnen die nächste Nummer nicht
         self.nummer_hinten = False  # schreibt UID und Eingangszeit hinter den Inhalt statt davor
+        self.ablage_ablehnen = False  # weist jedes APPEND ab (wie ein Server, der das Ablegen verweigert)
         self.verbindungen = 0
         self.sperre = threading.RLock()
         self.server = None
@@ -191,6 +194,20 @@ class _Sitzung:
             for o in p.ordner.values():
                 self.senden(f'* LIST ({" ".join(o.merkmale) or chr(92) + "HasNoChildren"}) "/" "{o.name}"')
             self.senden('* LIST (\\Noselect \\HasChildren) "/" "Archiv"')
+        elif befehl == "APPEND":
+            treffer = _APPEND.fullmatch(rest)
+            if not treffer:
+                self.senden(f"{kennung} BAD APPEND ohne Literal")
+                return True
+            self.senden("+ weiter")  # Fortsetzung: jetzt kommt der Inhalt als Literal
+            self.v.wfile.flush()
+            daten = self.v.rfile.read(int(treffer.group("laenge")))
+            self.v.rfile.readline()  # das Zeilenende hinter dem Literal
+            ordner = _name(treffer.group("ordner"))
+            if p.ablage_ablehnen or ordner not in p.ordner:
+                self.senden(f"{kennung} NO [TRYCREATE] Ablegen abgelehnt")
+                return True
+            p.ablegen(ordner, daten, datetime.now(BERLIN), (treffer.group("kennzeichen") or "").split())
         elif befehl in ("EXAMINE", "SELECT"):
             o = p.ordner.get(_name(rest.strip()))
             if o is None:
