@@ -715,6 +715,11 @@ async def test_ac9_ausgenommenes_konto_liefert_claude_nichts(li, server, speiche
 
 # ---- Schema, Konto und Dienst ------------------------------------------------------------------------------------------
 
+def unterhaltungszeilen(s) -> list[tuple]:
+    """Die Unterhaltungen als Zeilen der Tabelle; `Speicher.unterhaltungen` liest Tabellen, die eine alte Stufe noch nicht hat."""
+    return [tuple(z) for z in s.db.execute("SELECT id, konto_id, titel, anzahl, letzte_zeit FROM unterhaltungen ORDER BY id")]
+
+
 async def test_stufe_4_kommt_zu_einer_vorhandenen_datei_der_stufe_3(li, server, tmp_path, monkeypatch):
     assert len(speicher_modul.SCHEMA) >= 4, "Stufe 4 (linkedin_kontakte) fehlt"
     pfad = str(tmp_path / "inbox.sqlite")
@@ -726,11 +731,11 @@ async def test_stufe_4_kommt_zu_einer_vorhandenen_datei_der_stufe_3(li, server, 
                                           "von": {"art": "mail", "wert": "ida@sommer-familie.example", "name": "Ida Sommer"}})
         assert alt.db.execute("PRAGMA user_version").fetchone()[0] == 3
         assert not alt.db.execute("SELECT 1 FROM sqlite_master WHERE name = 'linkedin_kontakte'").fetchone()
-        davor = (alt.stand(), alt.konten(), alt.personen(), alt.unterhaltungen())
+        davor = (alt.stand(), alt.konten(), alt.personen(), unterhaltungszeilen(alt))
         alt.schliessen()
     neu = Speicher(pfad)
     assert neu.db.execute("PRAGMA user_version").fetchone()[0] == len(speicher_modul.SCHEMA)
-    assert (neu.stand(), neu.konten(), neu.personen(), neu.unterhaltungen()) == davor and kontakte(neu) == set()
+    assert (neu.stand(), neu.konten(), neu.personen(), unterhaltungszeilen(neu)) == davor and kontakte(neu) == set()
     assert await lauf(li, neu, li.konto_einrichten(neu)) == ""
     assert kontakte(neu) == KONTAKTE and "Alte Mail" in texte_im_speicher(neu)
     neu.schliessen()

@@ -78,6 +78,8 @@ class Einstellungen:
 
     # INBOX_ANTWORTFRIST_STUNDEN: Ist die letzte Nachricht einer Unterhaltung an mich älter, „wartet sie auf mich“.
     antwortfrist_stunden: int = 24
+    # INBOX_WARTEZEIT_STUNDEN: Ist meine letzte Nachricht (mit Frage oder von Hand als wartend markiert) älter, „wartest du“.
+    warte_stunden: int = 48
     # INBOX_OFFEN_TAGE: Ist die letzte Nachricht älter, gilt die Unterhaltung nicht mehr als offen (sie ist Geschichte).
     offen_tage: int = 90
     zeitzone: str = "Europe/Berlin"  # INBOX_ZEITZONE: Zeitzone der Instanz; in ihr gelten „heute“, „morgen“ und die Tagesgrenzen
@@ -206,6 +208,9 @@ def laden(umgebung=None) -> Einstellungen:
     frist = _zahl(u.get("INBOX_ANTWORTFRIST_STUNDEN", "") or str(vorgabe.antwortfrist_stunden), 1, 8760)
     if frist is None:
         raise Fehler("antwortfrist")
+    warte_stunden = _zahl(u.get("INBOX_WARTEZEIT_STUNDEN", "") or str(vorgabe.warte_stunden), 1, 8760)
+    if warte_stunden is None:
+        raise Fehler("wartezeit")
     offen_tage = _zahl(u.get("INBOX_OFFEN_TAGE", "") or str(vorgabe.offen_tage), 1, 3650)
     if offen_tage is None:
         raise Fehler("offen_tage")
@@ -240,6 +245,7 @@ def laden(umgebung=None) -> Einstellungen:
         schluessel=schluessel,
         landesvorwahl=vorwahl,
         antwortfrist_stunden=frist,
+        warte_stunden=warte_stunden,
         offen_tage=offen_tage,
         zeitzone=zeitzone,
         postfaecher=_postfaecher(u),

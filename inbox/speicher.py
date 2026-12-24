@@ -345,6 +345,13 @@ SCHEMA = (
     """
     ALTER TABLE teilnehmer ADD COLUMN quelle TEXT NOT NULL DEFAULT 'kalender';
     """,
+    # Stufe 13 (Wartezeiten, #81): „Wartet auf dich“ von Hand abgehakt. Gilt für die Nachricht, die beim Abhaken die
+    # letzte war; die nächste eingehende Nachricht hebt es auf (wie bei `wartend`).
+    """
+    CREATE TABLE erledigt (
+        unterhaltung_id INTEGER PRIMARY KEY REFERENCES unterhaltungen(id) ON DELETE CASCADE,
+        nachricht_id INTEGER NOT NULL REFERENCES nachrichten(id) ON DELETE CASCADE, am TEXT NOT NULL, wer TEXT NOT NULL);
+    """,
 )
 
 _MARKE = re.compile(r"^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z)~(\d{1,18})$")
@@ -445,13 +452,14 @@ def _auszug(text: str) -> str:
 
 class Speicher:
     def __init__(self, pfad: str, landesvorwahl: str = "49", antwortfrist_stunden: int = 24, offen_tage: int = 90,
-                 zeitzone: str = "Europe/Berlin"):
+                 zeitzone: str = "Europe/Berlin", warte_stunden: int = 48):
         try:
             self.zeitzone = ZoneInfo(zeitzone)  # Zeitzone der Instanz: „heute“ und die Tagesgrenzen (gespeichert wird in UTC)
         except (KeyError, ValueError, OSError):
             raise Fehler("zeitzone") from None
         self.landesvorwahl = landesvorwahl
         self.antwortfrist_stunden = antwortfrist_stunden  # ab wann eine unbeantwortete Nachricht „wartet auf mich“ ist
+        self.warte_stunden = warte_stunden  # ab wann eine unbeantwortete eigene Nachricht „Du wartest“ ist
         self.offen_tage = offen_tage  # ältere letzte Nachrichten gelten nicht mehr als offen
         self.db = sqlite3.connect(pfad, isolation_level=None)
         self.db.row_factory = sqlite3.Row
@@ -1866,6 +1874,7 @@ class Speicher:
             db.execute("UPDATE einordnungen SET unterhaltung_id = ? WHERE unterhaltung_id = ?", (bleibt, weg))
             db.execute("UPDATE verlauf SET gegenstand_id = ? WHERE gegenstand = 'unterhaltung' AND gegenstand_id = ?", (bleibt, weg))
             db.execute("UPDATE OR IGNORE wartend SET unterhaltung_id = ? WHERE unterhaltung_id = ?", (bleibt, weg))
+            db.execute("UPDATE OR IGNORE erledigt SET unterhaltung_id = ? WHERE unterhaltung_id = ?", (bleibt, weg))
             db.execute("UPDATE unterhaltungen SET titel = ? WHERE id = ? AND titel = ''", (gefunden[weg]["titel"], bleibt))
             db.execute("DELETE FROM unterhaltungen WHERE id = ?", (weg,))
         db.execute("UPDATE unterhaltungen SET anzahl = (SELECT COUNT(*) FROM nachrichten WHERE unterhaltung_id = :u),"
@@ -2136,9 +2145,15 @@ class Speicher:
             "beteiligte": beteiligte, "beteiligte_anzahl": anzahl,
             "wartend": bool(letzte and self.db.execute("SELECT 1 FROM wartend WHERE unterhaltung_id = ? AND nachricht_id = ?",
                                                        (z["id"], letzte["id"])).fetchone()),
+            "erledigt": bool(letzte and self._erledigt(z["id"], letzte["id"])),
             "letzte": letzte and {"id": letzte["id"], "zeit": letzte["zeit"], "richtung": letzte["richtung"],
                                   "auszug": _auszug(letzte["text"] or letzte["betreff"])},
         }
+
+    def _erledigt(self, unterhaltung_id: int, nachricht_id: int) -> bool:
+        """Ist „Wartet auf dich“ für diese letzte Nachricht von Hand abgehakt?"""
+        return self.db.execute("SELECT 1 FROM erledigt WHERE unterhaltung_id = ? AND nachricht_id = ?",
+                               (unterhaltung_id, nachricht_id)).fetchone() is not None
 
     _UNTERHALTUNG = ("SELECT u.*, k.kanal, k.bezeichnung FROM unterhaltungen u JOIN konten k ON k.id = u.konto_id"
                      " WHERE u.anzahl > 0")
@@ -2194,7 +2209,8 @@ class Speicher:
             for u in seite["unterhaltungen"]:
                 letzte = u["letzte"]
                 u["wartet_auf_dich"] = bool(u["art"] == "direkt" and letzte and regeln.offen(
-                    letzte["richtung"], letzte["zeit"], "", False, jetzt, self.antwortfrist_stunden, self.offen_tage) == "wartet_auf_mich")
+                    letzte["richtung"], letzte["zeit"], "", False, jetzt, self.antwortfrist_stunden, self.offen_tage,
+                    self.warte_stunden) == "wartet_auf_mich" and not self._erledigt(u["id"], letzte["id"]))
                 if u["wartet_auf_dich"] or not wartet:
                     liste.append(u)
             marke = seite["weiter"]
@@ -2220,7 +2236,8 @@ class Speicher:
                " FROM unterhaltungen u JOIN konten k ON k.id = u.konto_id"
                " JOIN nachrichten n ON n.id = (SELECT id FROM nachrichten WHERE unterhaltung_id = u.id ORDER BY zeit DESC, id DESC LIMIT 1)"
                " LEFT JOIN wartend w ON w.unterhaltung_id = u.id AND w.nachricht_id = n.id"
-               " WHERE u.art = 'direkt' AND u.anzahl > 0 AND n.richtung = ? AND u.letzte_zeit >= ?")
+               " WHERE u.art = 'direkt' AND u.anzahl > 0 AND n.richtung = ? AND u.letzte_zeit >= ?"
+               " AND NOT EXISTS (SELECT 1 FROM erledigt e WHERE e.unterhaltung_id = u.id AND e.nachricht_id = n.id)")
         werte: list = ["eingehend" if welche == "wartet_auf_mich" else "ausgehend", regeln.offen_seit(jetzt, self.offen_tage)]
         if person is not None:
             sql, werte = sql + _MIT_PERSON, werte + [person]
@@ -2231,7 +2248,7 @@ class Speicher:
         for z in self.db.execute(sql + " ORDER BY u.letzte_zeit DESC, u.id DESC", werte):
             richtung = "eingehend" if welche == "wartet_auf_mich" else "ausgehend"
             if regeln.offen(richtung, z["n_zeit"], z["n_text"] or z["n_betreff"], z["markiert"] is not None, jetzt,
-                            self.antwortfrist_stunden, self.offen_tage) == welche:
+                            self.antwortfrist_stunden, self.offen_tage, self.warte_stunden) == welche:
                 yield z
 
     def _offen(self, welche: str, vor, anzahl, person, jetzt, fuer_claude: bool) -> dict:
@@ -2279,6 +2296,27 @@ class Speicher:
             elif not wartend and gilt:
                 db.execute("DELETE FROM wartend WHERE unterhaltung_id = ?", (u["id"],))
                 self._vermerken(wer, "unterhaltung", u["id"], "wartend", wert=False)
+        return self.unterhaltung(u["id"])
+
+    def unterhaltung_erledigt(self, unterhaltung_id: int, erledigt: bool, wer: str = "ich") -> dict:
+        """Hakt „Wartet auf dich“ von Hand ab (oder nimmt das zurück). Geht nur, wenn die letzte Nachricht einer persönlichen
+        Unterhaltung eingehend ist; die nächste eingehende Nachricht hebt das Abhaken von selbst auf."""
+        self._nur_ich(wer)
+        erledigt = bool(_wahr(erledigt))
+        with self._schreiben() as db:
+            u = self._unterhaltung_zeile(unterhaltung_id, False)
+            letzte = db.execute("SELECT id, richtung FROM nachrichten WHERE unterhaltung_id = ? ORDER BY zeit DESC, id DESC LIMIT 1",
+                                (u["id"],)).fetchone()
+            gilt = self._erledigt(u["id"], letzte["id"])
+            if erledigt and not gilt:
+                if u["art"] != "direkt" or letzte["richtung"] != "eingehend":
+                    raise Fehler("erledigt_nicht_moeglich")
+                db.execute("INSERT OR REPLACE INTO erledigt (unterhaltung_id, nachricht_id, am, wer) VALUES (?, ?, ?, ?)",
+                           (u["id"], letzte["id"], _jetzt(), wer))
+                self._vermerken(wer, "unterhaltung", u["id"], "erledigt", wert=True)
+            elif not erledigt and gilt:
+                db.execute("DELETE FROM erledigt WHERE unterhaltung_id = ?", (u["id"],))
+                self._vermerken(wer, "unterhaltung", u["id"], "erledigt", wert=False)
         return self.unterhaltung(u["id"])
 
     def _nachricht_aus(self, z) -> dict:

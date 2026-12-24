@@ -83,6 +83,8 @@ TEXTE = {
     "fehler.zusammenfuehrung_reihenfolge": "Diese Person ist inzwischen selbst mit einer anderen zusammengeführt. Bitte zuerst das zurücknehmen.",
     "fehler.wartend_nicht_moeglich": "„Ich warte“ geht nur in einer persönlichen Unterhaltung, deren letzte Nachricht von dir ist.",
     "fehler.antwortfrist": "Die Antwortfrist muss eine Zahl von Stunden zwischen 1 und 8760 sein.",
+    "fehler.wartezeit": "Die Wartezeit muss eine Zahl von Stunden zwischen 1 und 8760 sein.",
+    "fehler.erledigt_nicht_moeglich": "Abhaken geht nur in einer persönlichen Unterhaltung, deren letzte Nachricht an dich ging.",
     "fehler.offen_tage": "Die Zahl der Tage, nach denen nichts mehr als offen gilt, muss zwischen 1 und 3650 liegen.",
     "fehler.kennung_zusammengefuehrt": "Diese Adresse oder Nummer kam durch eine Zusammenführung dazu. Bitte die Zusammenführung zurücknehmen.",
     "fehler.zeitpunkt": "Das ist kein gültiger Zeitpunkt.",

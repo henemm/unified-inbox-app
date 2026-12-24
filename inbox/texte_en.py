@@ -83,6 +83,8 @@ TEXTE = {
     "fehler.zusammenfuehrung_reihenfolge": "This person has since been merged with another one. Please undo that first.",
     "fehler.wartend_nicht_moeglich": "“I am waiting” only works in a personal conversation whose last message is yours.",
     "fehler.antwortfrist": "The reply period must be a number of hours between 1 and 8760.",
+    "fehler.wartezeit": "The waiting period must be a number of hours between 1 and 8760.",
+    "fehler.erledigt_nicht_moeglich": "Ticking off only works in a personal conversation whose last message was sent to you.",
     "fehler.offen_tage": "The number of days after which nothing counts as open must be between 1 and 3650.",
     "fehler.kennung_zusammengefuehrt": "This address or number came with a merge. Please undo the merge instead.",
     "fehler.zeitpunkt": "This is not a valid point in time.",

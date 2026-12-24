@@ -21,6 +21,9 @@ INBOX_LANDESVORWAHL=49
 # „Wartet auf mich“: ab wie vielen Stunden ohne Antwort eine Nachricht an mich als wartend gilt.
 INBOX_ANTWORTFRIST_STUNDEN=24
 
+# „Du wartest“: ab wie vielen Stunden ohne Antwort meine Nachricht mit Frage (oder von Hand als wartend markiert) als wartend gilt.
+INBOX_WARTEZEIT_STUNDEN=48
+
 # Nach so vielen Tagen gilt eine unbeantwortete Unterhaltung nicht mehr als offen, sondern als Geschichte.
 INBOX_OFFEN_TAGE=90
 # Zeitzone der Instanz: In ihr gelten „heute“, „morgen“ und die Tagesgrenzen von 0 bis 24 Uhr. Eine unbekannte Zeitzone verhindert den Start.

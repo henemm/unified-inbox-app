@@ -204,6 +204,7 @@ Was die Sitzungen für Paket 2 (E-Mail, #3) und Paket 3 (Personen, #4) wissen m�
 | `INBOX_SCHLUESSEL` | leer | vorläufiger Zugang zur Lese-Schnittstelle, mindestens 32 Zeichen |
 | `INBOX_LANDESVORWAHL` | `49` | für Telefonnummern in nationaler Schreibweise |
 | `INBOX_ANTWORTFRIST_STUNDEN` | `24` | ab wann eine unbeantwortete Nachricht „auf mich wartet“ (Paket 3) |
+| `INBOX_WARTEZEIT_STUNDEN` | `48` | ab wann eine eigene unbeantwortete Nachricht mit Frage (oder von Hand als wartend markiert) „Du wartest“ ist (#81) |
 | `INBOX_OFFEN_TAGE` | `90` | danach gilt eine unbeantwortete Unterhaltung nicht mehr als offen (Paket 3) |
 | `INBOX_ZEITZONE` | `Europe/Berlin` | Zeitzone der Instanz: in ihr gelten „heute“, „morgen“ und die Tagesgrenzen (Paket 8a); eine unbekannte verhindert den Start |
 
@@ -456,7 +457,7 @@ Spec mit Akzeptanzkriterien: `docs/specs/feature/personen.md`. Was sich gegenüb
 
 Lesend (alle mit `fuer_claude`): `person` (mit `kontakt`, `offen`, `zusammengefuehrt`, Zahl der `vorschlaege`), `personen(merkmal=)`, `merkmale`, `vorschlaege(stand=, person=)`, `verlauf(person, vor, anzahl)`, `unterhaltungen(person=)` als Kontakt-Geschichte, `wartet_auf_mich` und `ich_warte` (`vor`, `anzahl`, `person`, `jetzt` für Proben). Der Kopf einer Unterhaltung trägt neu `wartend`.
 
-Schreibend, nur für den Betreiber (`wer="ich"`, sonst `nur_ich`): `person_anlegen`, `person_aendern`, `kennung_zuordnen`, `kennung_loesen`, `personen_zusammenfuehren`, `zusammenfuehrung_zuruecknehmen`, `vorschlag_entscheiden`, `person_vergessen`, `unterhaltung_wartend`.
+Schreibend, nur für den Betreiber (`wer="ich"`, sonst `nur_ich`): `person_anlegen`, `person_aendern`, `kennung_zuordnen`, `kennung_loesen`, `personen_zusammenfuehren`, `zusammenfuehrung_zuruecknehmen`, `vorschlag_entscheiden`, `person_vergessen`, `unterhaltung_wartend`, `unterhaltung_erledigt` („Wartet auf dich“ abhaken, #81). Der Kopf einer Unterhaltung trägt außer `wartend` auch `erledigt`; die Web-Schnittstelle schreibt beides über `POST /api/unterhaltungen/{id}/wartend` (`{"wartend": bool}`) und `…/erledigt` (`{"erledigt": bool}`).
 
 Schreibend für Claude: allein `zusammenfuehren_vorschlagen(person_a, person_b, {text, belege})`. Ohne Beleg `beleg_fehlt`; Personen und Belege müssen für Claude sichtbar sein. **Paket 5** hängt dieses Werkzeug an und ruft sonst nur die lesenden Methoden mit `fuer_claude=True` auf.
 

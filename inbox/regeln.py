@@ -410,16 +410,19 @@ def offen_seit(jetzt: str, tage: int) -> str:
     return zeitpunkt_lesen(_zeit(jetzt) - timedelta(days=tage))
 
 
-def offen(richtung: str, zeit: str, text: str, markiert: bool, jetzt: str, frist_stunden: int, tage: int) -> str:
+def offen(richtung: str, zeit: str, text: str, markiert: bool, jetzt: str, frist_stunden: int, tage: int, warte_stunden: int = 48) -> str:
     """Was an einer direkten Unterhaltung offen ist, gemessen an ihrer letzten Nachricht (Zeiten in UTC, wie gespeichert).
 
     `wartet_auf_mich`: Die letzte Nachricht ist eingehend und älter als die Frist.
-    `ich_warte`: Die letzte Nachricht ist ausgehend und enthält eine Frage oder ist als wartend markiert.
+    `ich_warte`: Die letzte Nachricht ist ausgehend, enthält eine Frage oder ist als wartend markiert, und ist älter als
+    `warte_stunden` (Vorgabe 48; gilt auch für selbst Markiertes).
     Leer: nichts offen, auch wenn die letzte Nachricht älter ist als `tage` (dann ist es Geschichte)."""
     if zeit < offen_seit(jetzt, tage):
         return ""
     if richtung == "eingehend":
         return "wartet_auf_mich" if _zeit(zeit) <= _zeit(jetzt) - timedelta(hours=frist_stunden) else ""
+    if _zeit(zeit) > _zeit(jetzt) - timedelta(hours=warte_stunden):
+        return ""
     return "ich_warte" if markiert or enthaelt_frage(text) else ""
 
 
