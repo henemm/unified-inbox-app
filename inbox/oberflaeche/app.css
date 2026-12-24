@@ -399,6 +399,11 @@ ul.personenliste a, .karte {
   border-radius: 16px;
 }
 .karte p { margin: 4px 0; }
+/* Seite der Person (#88): Abschnitte in der Reihenfolge des Entwurfs, Namen als Link zur Person. */
+a.person-link { display: inline-flex; align-items: center; min-height: 44px; vertical-align: middle; color: inherit; text-decoration: underline; text-underline-offset: 2px; }
+.personen-seite h3 { font-size: 14px; font-weight: 600; color: var(--mu); margin: 12px 2px 0; }
+.personen-seite .merkmale { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 2px; }
+.karte .grund { font-size: 14px; color: var(--mu); }
 .knoepfe { display: flex; gap: 8px; margin-top: 10px; }
 .knopf {
   flex: 1;

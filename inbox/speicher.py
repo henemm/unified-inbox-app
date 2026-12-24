@@ -23,6 +23,7 @@ from .regeln import Fehler
 
 ABSCHNITT_VORGABE = 50  # so viele Einträge liefert ein Abschnitt, wenn nichts anderes verlangt ist
 ABSCHNITT_HOECHSTENS = 200
+TERMINE_PERSON_HOECHSTENS = 100  # so viele Termine einer Person liefert `termine(person=…)` höchstens auf einmal
 HEUTE_WARTET = 10  # so viele wartende Unterhaltungen nennt „Heute“ (die Zahl aller steht daneben)
 TEXT_HOECHSTENS = 200_000  # längere Texte werden beim Aufnehmen gekürzt (Kennzeichen `gekuerzt`); das Original bleibt an der Quelle
 AUSZUG_ZEICHEN = 160  # Länge des Anrisses der letzten Nachricht in der Liste der Unterhaltungen
@@ -833,7 +834,20 @@ class Speicher:
                                                             for m in aufgegangen],
                 "vorschlaege": len(self.vorschlaege(person=nummer, fuer_claude=fuer_claude)),
                 "linkedin": self._linkedin(z, fuer_claude), **self._nachgeschlagen(z, fuer_claude),
-                **({} if fuer_claude else {"eintraege": self.eintraege(person=nummer)})}
+                **({} if fuer_claude else {"eintraege": self.eintraege(person=nummer),
+                                           "zusammenfassungen": self._zusammenfassungen(nummer)})}
+
+    def _zusammenfassungen(self, person_id: int) -> list[dict]:
+        """Für die Seite der Person (nur der Betreiber): geltende Zusammenfassungen von Claude mit Text und Belegen (Nummer, Zeit)."""
+        ergebnis = []
+        for e in self.einordnungen(person=person_id):
+            if e["art"] != "zusammenfassung":
+                continue
+            zeiten = dict(self.db.execute("SELECT id, zeit FROM nachrichten WHERE id IN (SELECT nachricht_id FROM belege WHERE einordnung_id = ?)",
+                                          (e["id"],)).fetchall())
+            ergebnis.append({"id": e["id"], "text": e["text"], "am": e["am"], "herkunft": e["wer"],
+                             "belege": [{"id": b, "zeit": zeiten[b]} for b in e["belege"]]})
+        return ergebnis
 
     def personen(self, merkmal: str | None = None, fuer_claude: bool = False) -> list[dict]:
         """Alle Personen nach Namen; mit `merkmal` nur die, die es tragen."""
@@ -2582,10 +2596,20 @@ class Speicher:
         return {"treffer": treffer, "weiter": _marke(zeilen[-1]["zeit"], zeilen[-1]["id"]) if mehr else None}
 
     def termine(self, von: str | None = None, bis: str | None = None, fuer_claude: bool = False,
-                beruehrt: tuple[str, str, str, str] | None = None) -> list[dict]:
+                beruehrt: tuple[str, str, str, str] | None = None, person: int | None = None, anzahl: int | None = None,
+                absteigend: bool = False) -> list[dict]:
         """Termine, deren Beginn im Zeitraum liegt (Tage als JJJJ-MM-TT, beide eingeschlossen), nach Beginn geordnet; abgesagte fehlen.
-        `beruehrt` (erster Tag, letzter Tag, Anfang und Ende in UTC) nimmt stattdessen alle, die diesen Zeitraum berühren (Vorauswahl)."""
+        `beruehrt` (erster Tag, letzter Tag, Anfang und Ende in UTC) nimmt stattdessen alle, die diesen Zeitraum berühren (Vorauswahl).
+        Mit `person` nur die, bei denen eine wirksame Kennung dieser Person Teilnehmer ist (unbekannte Person: Fehler „unbekannt“);
+        `absteigend` kehrt die Folge um, `anzahl` (1 bis TERMINE_PERSON_HOECHSTENS) begrenzt sie."""
+        if not isinstance(absteigend, bool) or (anzahl is not None and (isinstance(anzahl, bool) or not isinstance(anzahl, int)
+                                                                       or not 1 <= anzahl <= TERMINE_PERSON_HOECHSTENS)):
+            raise Fehler("eingabe")
         sql, werte = "SELECT t.*, k.kanal, k.bezeichnung FROM termine t JOIN konten k ON k.id = t.konto_id WHERE t.abgesagt = 0", []
+        if person is not None:
+            sql += (" AND EXISTS (SELECT 1 FROM teilnehmer tt JOIN kennungen tk ON tk.id = tt.kennung_id WHERE tt.termin_id = t.id"
+                    " AND tk.person_id = ? AND tk.stand IN " + _WIRKSAM + ")")
+            werte.append(self._person_zeile(person)["id"])  # für Claude filtert die Ausnahmeregel der Termine (wie ohne `person`)
         if beruehrt is not None:
             sql += (" AND ((t.ganztags = 1 AND substr(t.beginn, 1, 10) <= ? AND substr(COALESCE(t.ende, t.beginn), 1, 10) >= ?)"
                     " OR (t.ganztags = 0 AND t.beginn < ? AND (t.ende > ? OR (COALESCE(t.ende, t.beginn) <= t.beginn AND t.beginn >= ?))))")
@@ -2596,7 +2620,10 @@ class Speicher:
             sql, werte = sql + " AND t.beginn < ?", werte + [regeln.tag_lesen(bis) + "U"]  # „U“ liegt hinter „T…“
         if fuer_claude:
             sql += _FUER_CLAUDE_TERMIN
-        return [self._termin_aus(z, fuer_claude) for z in self.db.execute(sql + " ORDER BY t.beginn, t.id", werte).fetchall()]
+        sql += " ORDER BY t.beginn DESC, t.id DESC" if absteigend else " ORDER BY t.beginn, t.id"
+        if anzahl is not None:
+            sql, werte = sql + " LIMIT ?", werte + [anzahl]
+        return [self._termin_aus(z, fuer_claude) for z in self.db.execute(sql, werte).fetchall()]
 
     def _termin_aus(self, z, fuer_claude: bool) -> dict:
         veranstalter = self._kennungen(" WHERE kn.id = ?", z["veranstalter_id"])

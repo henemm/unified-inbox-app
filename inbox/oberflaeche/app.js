@@ -269,7 +269,7 @@ function nachricht(n) {
   const eigen = n.richtung === 'ausgehend';
   const e = el('article', { class: 'nachricht' + (eigen ? ' eigen' : ''), 'data-id': String(n.id), tabindex: '-1' });
   const absender = n.von && (n.von.person?.name || n.von.name || n.von.wert);
-  if (!eigen && absender) e.append(el('p', { class: 'absender' }, el('b', { text: absender })));
+  if (!eigen && absender) e.append(el('p', { class: 'absender' }, personLink(n.von.person, el('b', { text: absender }))));
   e.append(el('p', { class: 'text', text: n.text || n.betreff || '' }),
     ...n.anhaenge.map((a) => el('p', { class: 'anhang', text: t('web.unterhaltung.anhang').replace('{name}', a.name) })),
     el('time', { datetime: n.zeit, text: nachrichtZeit(n.zeit) }));
@@ -349,11 +349,15 @@ function seiteUnterhaltung(nummer) {
     try {
       const [u, e] = await Promise.all([holen(`/api/unterhaltungen/${nummer}`), holen(`/api/unterhaltungen/${nummer}/einordnungen`)]);
       const unt = u.unterhaltung;
-      const andere = unt.beteiligte.filter((b) => !b.eigen).map((b) => b.person?.name || b.name || b.wert);
+      const beteiligte = unt.beteiligte.filter((b) => !b.eigen);
+      const andere = beteiligte.map((b) => b.person?.name || b.name || b.wert);
       const titel = unt.titel || andere.join(', ') || t('web.eingang.ohne_titel');
+      // Namen bekannter Personen führen zu ihrer Seite (Kopf der Unterhaltung).
+      const namenListe = () => beteiligte.flatMap((b, i) => [...(i ? [', '] : []), personLink(b.person, el('span', { text: andere[i] }))]);
       wurzel.dataset.kanal = unt.konto.kanal;
-      kopf.append(el('h1', { text: titel }),
-        ...(andere.length && titel !== andere.join(', ') ? [el('p', { class: 'personen', text: andere.join(', ') })] : []),
+      const ohneTitel = andere.length && titel === andere.join(', ');
+      kopf.append(el('h1', {}, ...(ohneTitel ? namenListe() : [titel])),
+        ...(andere.length && !ohneTitel ? [el('p', { class: 'personen' }, ...namenListe())] : []),
         el('p', { class: 'meta', text: t('web.kanal.' + unt.konto.kanal) + ' · ' + t('web.unterhaltung.art.' + unt.art) }));
       document.title = titel;
       karten.append(...e.einordnungen.map(karte));
@@ -394,9 +398,11 @@ function seitePersonen() {
 
   function vorschlag(v) {
     const [a, b] = v.personen;
-    const namen = a.name === b.name ? a.name : a.name + ' · ' + b.name;
-    const karte = el('div', { class: 'karte' }, el('b', { text: namen }),
-      ...[...a.kennungen, ...b.kennungen].map((k) => el('small', { class: 'nebenzeile', text: kennungName(k.art) + ' ' + k.wert })));
+    // Je Grund ein Satz „Warum: …“; bei Claude dessen eigener Text (bleibt Text).
+    const warum = v.gruende.map((g) => el('p', { class: 'grund', text: t('web.personen.warum') + ' '
+      + (g.grund === 'claude' && g.text ? g.text : t('web.personen.grund.' + g.grund)) }));
+    const karte = el('div', { class: 'karte' }, el('b', {}, personLink(a, a.name), ' · ', personLink(b, b.name)),
+      ...[...a.kennungen, ...b.kennungen].map((k) => el('small', { class: 'nebenzeile', text: kennungName(k.art) + ' ' + k.wert })), ...warum);
     const entscheiden = (aktion, text, haupt) => {
       const k = el('button', { type: 'button', class: 'knopf', text });
       if (haupt) k.classList.add('haupt');
@@ -429,10 +435,13 @@ function seitePersonen() {
         q ? { vorschlaege: [] } : holen('/api/vorschlaege')]);
       if (mein !== nummer) return;
       // Entschieden wird je Paar: Mehrere Gründe für dasselbe Paar ergeben nur eine Karte.
-      const paare = new Set();
+      const paare = new Map();
       const v = { vorschlaege: roh.vorschlaege.filter((x) => {
         const paar = x.personen.map((p) => p.id).sort().join('-');
-        return !paare.has(paar) && paare.add(paar);
+        if (paare.has(paar)) { paare.get(paar).gruende.push(x); return false; }
+        paare.set(paar, x);
+        x.gruende = [x];
+        return true;
       }) };
       fehler.leeren();
       liste.replaceChildren(...l.personen.map(zeile));
@@ -451,21 +460,88 @@ function seitePersonen() {
   return el('main', { class: 'personen-seite' }, el('h1', { text: t('web.nav.personen') }), feld, fehler, vorschlaege, liste, leer);
 }
 
+// „‹ Zurück“ der Person-Seite: dorthin, woher man kam (Today, Inbox, Unterhaltung, Meets, Termin), sonst People.
+function rueckweg() {
+  const ziele = [[/^#\/heute$/, 'web.nav.heute'], [/^#\/eingang$/, 'web.nav.eingang'], [/^#\/unterhaltung\/\d+$/, 'web.person.zurueck_unterhaltung'],
+    [/^#\/termine$/, 'web.nav.termine'], [/^#\/termine\/\d+$/, 'web.person.zurueck_termin'], [/^#\/personen$/, 'web.person.zurueck']];
+  const treffer = ziele.find(([muster]) => muster.test(vorigeSeite));
+  return treffer ? [vorigeSeite, t(treffer[1])] : ['#/personen', t('web.person.zurueck')];
+}
+
+// Name einer bekannten Person als Link zu ihrer Seite; ohne Person bleibt es Text.
+const personLink = (person, inhalt) => (person ? el('a', { class: 'person-link', href: '#/personen/' + person.id }, inhalt) : inhalt);
+
+function personTerminZeile(x) {
+  const zeit = x.ganztags ? t('web.termine.ganztags') : uhr(terminBeginn(x));
+  return el('li', {}, el('a', { class: 'termin', href: '#/termine/' + x.id },
+    el('span', { class: 'zeit', text: kurzTag(terminBeginn(x)) }),
+    el('div', {}, el('p', { class: 'titel', text: x.titel }), el('p', { class: 'herkunft', text: [zeit, x.konto.bezeichnung].join(' · ') }))));
+}
+
+function personUnterhaltungen(id, p, erste) {
+  const liste = el('ul', { class: 'eingang' }, ...erste.unterhaltungen.map(zeile));
+  const alle = el('button', { type: 'button', class: 'mehr', text: t('web.person.alle_anzeigen') });
+  alle.hidden = !erste.weiter;
+  let weiter = erste.weiter;
+  alle.addEventListener('click', async () => {
+    alle.disabled = true;
+    try {
+      while (weiter) {
+        const daten = await holen('/api/unterhaltungen?' + new URLSearchParams({ person: id, anzahl: '50', vor: weiter }));
+        liste.append(...daten.unterhaltungen.map(zeile));
+        weiter = daten.weiter;
+      }
+      alle.hidden = true;
+    } catch {
+      alle.disabled = false;
+    }
+  });
+  return el('section', { 'data-abschnitt': 'unterhaltungen' },
+    el('h2', { text: fmt(t('web.person.unterhaltungen'), { n: p.kontakt.unterhaltungen }) }), liste, alle);
+}
+
+function personTermine(kommende, vergangene) {
+  if (!kommende.termine.length && !vergangene.termine.length) return [];
+  const gruppe = (schluessel, liste) => (liste.length ? [el('h3', { text: t(schluessel) }), el('ul', { class: 'termine' }, ...liste.map(personTerminZeile))] : []);
+  return [el('section', { 'data-abschnitt': 'termine' }, el('h2', { text: t('web.person.termine') }),
+    ...gruppe('web.person.kommende', kommende.termine), ...gruppe('web.person.vergangene', vergangene.termine))];
+}
+
+function personEinordnungen(p) {
+  const teile = [el('section', { 'data-abschnitt': 'woher' }, el('h2', { text: t('web.person.woher') }),
+    el('p', { class: 'leise', text: t('web.person.woher_leer') }))];
+  if (p.merkmale.length) {
+    teile.push(el('section', { 'data-abschnitt': 'merkmale' }, el('h2', { text: t('web.person.merkmale') }),
+      el('p', { class: 'merkmale' }, ...p.merkmale.map((m) => el('span', { class: 'marke', text: m })))));
+  }
+  for (const z of p.zusammenfassungen ?? []) {
+    teile.push(el('section', { class: 'einordnung', 'data-abschnitt': 'zusammenfassung', 'aria-label': t('web.person.zusammenfassung') },
+      el('p', { class: 'klein' }, el('b', { text: t('web.person.zusammenfassung') }), ' ', el('span', { class: 'zeichen', text: t('web.person.von_claude') })),
+      el('p', { text: z.text }),
+      el('p', { class: 'klein', text: zahlText(z.belege.length, 'web.person.belege_eins', 'web.person.belege') })));
+  }
+  return teile;
+}
+
 function seitePerson(id) {
   const kopf = el('h1');
   const rest = el('div', { class: 'person-inhalt' });
   const fehler = ort();
   const karte = (...kinder) => el('div', { class: 'karte' }, ...kinder);
+  const heute = new Date();
+  const gestern = new Date(heute.getFullYear(), heute.getMonth(), heute.getDate() - 1);
 
   async function laden() {
     try {
-      const [{ person: p }, wartet, ich, zuletzt] = await Promise.all([
+      const [{ person: p }, wartet, ich, zuletzt, kommende, vergangene] = await Promise.all([
         holen('/api/personen/' + id), holen('/api/offen/wartet-auf-mich?person=' + id),
-        holen('/api/offen/ich-warte?person=' + id), holen('/api/unterhaltungen?anzahl=1&person=' + id)]);
+        holen('/api/offen/ich-warte?person=' + id), holen('/api/unterhaltungen?anzahl=3&person=' + id),
+        holen('/api/termine?' + new URLSearchParams({ person: id, von: tagSchluessel(heute), anzahl: '5' })),
+        holen('/api/termine?' + new URLSearchParams({ person: id, bis: tagSchluessel(gestern), anzahl: '5', absteigend: '1' }))]);
       fehler.leeren();
       kopf.textContent = p.name;
       document.title = p.name;
-      const teile = [];
+      const teile = [personUnterhaltungen(id, p, zuletzt), ...personTermine(kommende, vergangene), ...personEinordnungen(p)];
       if (p.notiz) teile.push(karte(el('small', { text: t('web.person.notiz') }), el('p', { text: p.notiz })));
       const offen = [...wartet.unterhaltungen.map((u) => [u, t('web.eingang.zeichen')]), ...ich.unterhaltungen.map((u) => [u, t('web.person.ich_warte')])];
       if (offen.length) {
@@ -539,7 +615,8 @@ function seitePerson(id) {
   }
 
   laden();
-  return el('main', { class: 'personen-seite' }, el('a', { class: 'zurueck', href: '#/personen', text: '‹ ' + t('web.person.zurueck') }), kopf, fehler, rest);
+  const [zurueckZiel, zurueckText] = rueckweg();
+  return el('main', { class: 'personen-seite' }, el('a', { class: 'zurueck', href: zurueckZiel, text: '‹ ' + zurueckText }), kopf, fehler, rest);
 }
 
 // ---- Suche (Paket 4d-2) -----------------------------------------------------------------------------------------
@@ -862,7 +939,7 @@ function teilnehmerKarte(k, offen) {
     el('p', { class: 'nebenzeile', text: fmt(t('web.termin.kanaele'), { kanaele: kanalNamen(kontakt.kanaele), n: kontakt.unterhaltungen }) })];
   const marken = [[offen.wartet_auf_mich, 'web.termin.wartet'], [offen.ich_warte, 'web.termin.ich_warte']]
     .filter(([liste]) => liste.some(meine)).map(([, text]) => el('span', { class: 'marke', text: t(text) }));
-  return el('div', { class: 'karte' }, el('b', { text: k.person?.name || k.name || k.wert }), ...zeilen, ...marken);
+  return el('div', { class: 'karte' }, personLink(k.person, el('b', { text: k.person?.name || k.name || k.wert })), ...zeilen, ...marken);
 }
 
 function satzHerkunft(stufe, h) {
@@ -1137,6 +1214,10 @@ function rahmen(aktiv, rest) {
   return [inhalt, nav];
 }
 
+// Die Seite davor (Hash) für „‹ Zurück“ der Person-Seite; nach dem Neuladen ist sie unbekannt.
+let vorigeSeite = '';
+let jetzigeSeite = '';
+
 function zeigen() {
   const [erstes, rest] = location.hash.replace(/^#\//, '').split('/');
   let ziel = erstes;
@@ -1147,6 +1228,7 @@ function zeigen() {
     ziel = erlaubt[0];
     history.replaceState(null, '', '#/' + ziel);
   }
+  if (location.hash !== jetzigeSeite) [vorigeSeite, jetzigeSeite] = [jetzigeSeite, location.hash];
   const app = document.getElementById('app');
   document.body.classList.toggle('rahmen', angemeldet);
   const vorhanden = app.querySelector('.geteilt');
