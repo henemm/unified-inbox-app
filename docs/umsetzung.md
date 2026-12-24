@@ -188,6 +188,10 @@ Was die Sitzungen für Paket 2 (E-Mail, #3) und Paket 3 (Personen, #4) wissen m�
 | `inbox/dienst.py` | HTTP, JSON; reicht nur an `Speicher` weiter; `app_bauen()` |
 | `inbox/texte.py`, `texte_de.py`, `texte_en.py` | Textkatalog je Sprache |
 | `betrieb/einstellungen.beispiel` | Vorlage der Einstellungen (nur Platzhalter) |
+| `betrieb/inbox.service` | Vorlage des Systemdienstes, abgeschottet |
+| `betrieb/nginx-inbox.conf`, `betrieb/nginx-inbox-zone.conf` | Vorlagen für den Web-Server: Positivliste, Bremsen, Protokoll ohne Suchwörter |
+| `betrieb/aktualisieren.sh` | neuen Stand einspielen, bei Misserfolg zurück samt Datenbank; Anleitung in [`betrieb.md`](betrieb.md#server-einrichten) |
+| `tests/test_betrieb.py` | Tests zum Aktualisieren und zu den Vorlagen |
 | `tests/beispiel.py` | der erfundene Monat über alle Kanäle |
 
 ### Einstellungen

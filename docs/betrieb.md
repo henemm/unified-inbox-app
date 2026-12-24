@@ -19,6 +19,41 @@ Grundriss. Die Schritt-für-Schritt-Anleitung (Teil für den Betreiber in einfac
 - **Nicht öffentlich:** Beeper Server, die Annahme für iMessage, Verwaltungsbefehle.
 - Platzbedarf grob: Text von Zehntausenden Nachrichten liegt im Bereich weniger hundert Megabyte; Anhänge werden nicht dauerhaft gespeichert.
 
+## Server einrichten
+
+Für eine Claude-Sitzung am Server, als root. Vorausgesetzt sind Linux mit systemd, nginx, certbot, git, curl und Python ab 3.12 samt `venv`. Alle Vorlagen liegen in `betrieb/`. Zu ersetzen sind überall `<ORDNER>` (Ordner der Instanz, voller Pfad), `<BENUTZER>` (Benutzer des Dienstes) und `inbox.example.org` (Adresse der Instanz).
+
+1. **Benutzer ohne Anmeldung:** `useradd --system --user-group --no-create-home --shell /usr/sbin/nologin <BENUTZER>`
+2. **Ordner:** `install -d -m 755 <ORDNER>`, dann `git clone https://github.com/henemm/unified-inbox-app <ORDNER>/software`. Wem was gehört:
+
+   | Pfad | Besitzer, Rechte | Warum |
+   |---|---|---|
+   | `software/`, `python-…/`, `python` | root | der Dienst kann seinen eigenen Code nicht ändern |
+   | Einstellungsdatei | root, 600 | systemd liest sie und reicht die Werte weiter |
+   | `daten/` | `<BENUTZER>`, 700 | der einzige Ort, an den der Dienst schreibt |
+   | `sicherung/` | root, 700 | Datenbank vor jeder Aktualisierung |
+
+   `python-…/`, `daten/` und `sicherung/` legt das Skript in Schritt 5 an.
+3. **Einstellungen:** `betrieb/einstellungen.beispiel` kopieren (`install -m 600`); wohin, steht in den ersten Zeilen der Vorlage. Eintragen: `INBOX_DATEN=<ORDNER>/daten/inbox.sqlite`, `INBOX_ADRESSE`, `INBOX_CLAUDE_BEFEHL=aus` (die Suche über Claude Code braucht ein Heimatverzeichnis, das der abgeschottete Dienst nicht sieht). `INBOX_SCHLUESSEL` bleibt leer.
+4. **Dienst:** `betrieb/inbox.service` nach `/etc/systemd/system/` kopieren, Platzhalter ersetzen, `systemctl daemon-reload`, `systemctl enable inbox`.
+5. **Erster Start:** `bash <ORDNER>/software/betrieb/aktualisieren.sh --ordner <ORDNER> --benutzer <BENUTZER>` baut die Python-Umgebung, legt die Ordner an, startet den Dienst und wartet, bis er gesund ist. Danach antwortet `curl http://127.0.0.1:8747/api/gesundheit` mit `{"ok": true}`; `ss -ltnp` zeigt den Dienst nur auf `127.0.0.1`.
+6. **Zertifikat:** `certbot certonly --nginx -d inbox.example.org`, bevor die Seite eingespielt wird (nginx startet nicht mit einem Zertifikat, das es noch nicht gibt). Die Erneuerung läuft danach von selbst.
+7. **Web-Server:** `betrieb/nginx-inbox-zone.conf` nach `/etc/nginx/conf.d/`, `betrieb/nginx-inbox.conf` in den Ordner der Seiten, Platzhalter ersetzen (`<ZERTIFIKAT>` ist `fullchain.pem`, `<ZERTIFIKAT-SCHLUESSEL>` ist `privkey.pem` aus dem Ordner von certbot). Vorher `/etc/nginx` sichern, dann `nginx -t` und erst danach `systemctl reload nginx`.
+8. **Von außen prüfen:** `/` antwortet 200, `/api/stand` und `/mcp` 401, `/annahme/imessage/marke` und `/api/../annahme/imessage/marke` 404 (mit `curl --path-as-is`).
+9. **Adress-Sperre (fail2ban), falls vorhanden:** Sie sperrt über die Zeilen „limiting requests“ im Fehlerprotokoll; die schreiben nur die drei offenen Anmeldeschritte (`/api/anmeldung/aufgabe`, `anlegen`, `anmelden`). Die Adressen, von denen die Claude-App kommt (Anthropic veröffentlicht sie), gehören in die Ausnahmen.
+
+Die Protokolle des Web-Servers enthalten keine Suchwörter: Notiert wird nur der Pfad, und Fehlerzeilen, die die volle Anfrage nennen, sind außer bei den drei offenen Anmeldeschritten abgeschaltet. Wer die Vorlage ändert, muss das erhalten.
+
+**Erstes Gerät und Zugänge.** Die Einstellungsdatei hat keine Form, die eine Shell lesen kann (nicht mit `source` laden). Die Befehle des Dienstes laufen darum über systemd, unter demselben Benutzer; `<EINSTELLUNGEN>` ist der volle Pfad der Datei aus Schritt 3:
+
+```
+systemd-run --pipe --wait --collect --uid=<BENUTZER> --gid=<BENUTZER> \
+  -p EnvironmentFile=<EINSTELLUNGEN> -p WorkingDirectory=<ORDNER>/software -p UMask=0077 \
+  <ORDNER>/python/bin/python -m inbox code
+```
+
+Der Code gilt nur kurz; mit ihm legt das erste Gerät in der Web-App seinen Passkey an. Ein Zugang für Claude Code entsteht genauso mit `-m inbox zugang anlegen "<Bezeichnung>"` am Ende; der Schlüssel erscheint genau einmal. `zugang liste` und `zugang widerrufen <Nummer>` gehen ebenso.
+
 ## iMac zu Hause
 
 - Ein Hintergrunddienst, der beim Anmelden startet.
@@ -62,7 +97,12 @@ Das größte Betriebsrisiko ist nicht der Absturz, sondern **stilles Fehlen**: E
 
 ## Aktualisieren
 
-- Der Dienst: neue Fassung aus dem Repo, Neustart; Schema-Stufen laufen von selbst.
+- Der Dienst: als root `bash <ORDNER>/software/betrieb/aktualisieren.sh --ordner <ORDNER> --benutzer <BENUTZER>`; ein bestimmter Stand mit `--stand <Commit>`. Schema-Stufen laufen von selbst.
+  - Die Python-Umgebung entsteht, solange der alte Stand noch läuft. Dann hält der Dienst, die Datenbank wird gesichert und geprüft, der neue Stand startet.
+  - Ist er nach 30 Sekunden nicht gesund oder scheitert ein Schritt, kommen alter Stand, alte Umgebung und die gesicherte Datenbank zurück. Was der neue Stand bis dahin geschrieben hat, ist dann weg und wird neu abgeholt.
+  - Ausgang 0: läuft oder nichts zu tun. 1: nicht eingespielt, der alte Zustand gilt. 2: Auch der Rückweg ist gescheitert, von Hand nachsehen.
+  - Aufgehoben werden die letzten fünf Sicherungen sowie die aktuelle und die vorige Umgebung. Die tägliche Sicherung ersetzt das nicht.
+  - Änderungen an `betrieb/inbox.service` und den Vorlagen für nginx spielt das Skript nicht ein; das geschieht von Hand.
 - Die Web-App kündigt eine neue Version an und wartet auf den Tipp.
 - Beeper Server: Aktualisierungen zuerst beobachten, weil sich dessen Schnittstelle ändern kann; der Beeper-Abrufer hat dafür eigene Tests gegen aufgezeichnete, erfundene Antworten.
 
