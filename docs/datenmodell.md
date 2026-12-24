@@ -61,6 +61,11 @@ Das Kennzeichen „Gruppe ausgewählt“ an der Unterhaltung hat drei Werte:
 - Für direkte Chats, Mails und Termine hat das Kennzeichen keine Bedeutung.
 - **Abwählen einer Gruppe** ([Entscheidungen](offene-entscheidungen.md#gruppe-wieder-abwählen)): Die Unterhaltung merkt sich den Zeitpunkt der Abwahl. Ab dann kommt nichts Neues hinzu, und der Konnektor liefert aus der Gruppe nichts mehr aus. Nach 30 Tagen löscht der Dienst ihre Nachrichten endgültig, samt Anhängen, Suchindex und den Einordnungen, die sich nur auf diese Nachrichten stützen; der Eintrag der Gruppe bleibt. Wird die Gruppe vorher wieder ausgewählt, verfällt die Frist, und es wird nichts gelöscht.
 
+### Persönlich
+- **Persönlich** ist eine Sicht auf die Unterhaltungen, keine neue Art: alle direkten Unterhaltungen plus Gruppen, die der Betreiber ausgewählt hat. Rundschreiben und automatische Mails sind es nicht, abgewählte und noch unentschiedene Gruppen auch nicht.
+- Der Betreiber kann einen **Absender** dauerhaft als persönlich festlegen (Tabelle `persoenliche_absender`, ein Eintrag je Kennung). Die Festlegung hängt an der Kennung, geht der Einstufung vor, gilt auch für ältere Nachrichten und bleibt bei neuen und beim erneuten Einlesen. Sie gilt für Unterhaltungen, die keine Gruppe sind; eigene Kennungen lassen sich nicht festlegen. Der Konnektor hat dafür kein Werkzeug.
+- Jede Unterhaltung trägt das Feld `persoenlich` (0 oder 1).
+
 ### Einstufung von Mails (feste Regeln)
 
 | Art | Woran erkannt |

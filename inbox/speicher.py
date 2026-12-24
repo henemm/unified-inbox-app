@@ -352,6 +352,12 @@ SCHEMA = (
         unterhaltung_id INTEGER PRIMARY KEY REFERENCES unterhaltungen(id) ON DELETE CASCADE,
         nachricht_id INTEGER NOT NULL REFERENCES nachrichten(id) ON DELETE CASCADE, am TEXT NOT NULL, wer TEXT NOT NULL);
     """,
+    # Stufe 14 („Persönlich“, #83): Absender, die der Betreiber dauerhaft als persönlich festgelegt hat. Sie hängen an der
+    # Kennung, nicht an einer Nachricht; darum gelten sie rückwirkend, für neue Nachrichten und nach erneutem Einlesen.
+    """
+    CREATE TABLE persoenliche_absender (
+        kennung_id INTEGER PRIMARY KEY REFERENCES kennungen(id) ON DELETE CASCADE, am TEXT NOT NULL, wer TEXT NOT NULL);
+    """,
 )
 
 _MARKE = re.compile(r"^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z)~(\d{1,18})$")
@@ -371,6 +377,11 @@ _FUER_CLAUDE_TERMIN = (
     " AND k.nicht_fuer_claude = 0 AND NOT EXISTS (SELECT 1 FROM kennungen tk"
     " WHERE (tk.verborgen = 1 OR tk.person_id IN (SELECT id FROM verborgene_personen)) AND (tk.id = t.veranstalter_id OR tk.id IN"
     " (SELECT kennung_id FROM teilnehmer WHERE termin_id = t.id)))")
+# „Persönlich“ (erwartet den Namen u): direkt, eine ausgewählte Gruppe oder eine Unterhaltung (außer Gruppen), in der ein vom
+# Betreiber als persönlich festgelegter Absender geschrieben hat; die Festlegung geht den Regeln der Einstufung vor.
+_FESTGELEGT = (" EXISTS (SELECT 1 FROM nachrichten pn JOIN persoenliche_absender pa ON pa.kennung_id = pn.absender_id"
+               " WHERE pn.unterhaltung_id = u.id)")
+_PERSOENLICH = ("(u.art = 'direkt' OR (u.art = 'gruppe' AND u.gruppe_ausgewaehlt IS 1) OR (u.art != 'gruppe' AND" + _FESTGELEGT + "))")
 _WIRKSAM = "('sicher', 'bestaetigt')"
 # Eine Kennung, die Claude sehen darf: Sie kommt in mindestens einer Unterhaltung vor, die Claude sehen darf.
 # Erwartet den Namen kn (kennungen).
@@ -2191,7 +2202,7 @@ class Speicher:
         return {
             "id": z["id"], "titel": z["titel"], "art": z["art"],
             "konto": {"id": z["konto_id"], "kanal": z["kanal"], "bezeichnung": z["bezeichnung"]},
-            "gruppe_ausgewaehlt": None if wahl is None else bool(wahl),
+            "gruppe_ausgewaehlt": None if wahl is None else bool(wahl), "persoenlich": self._persoenlich_grund(z),
             "erste_zeit": z["erste_zeit"], "letzte_zeit": z["letzte_zeit"], "anzahl": z["anzahl"],
             "beteiligte": beteiligte, "beteiligte_anzahl": anzahl,
             "wartend": bool(letzte and self.db.execute("SELECT 1 FROM wartend WHERE unterhaltung_id = ? AND nachricht_id = ?",
@@ -2201,6 +2212,14 @@ class Speicher:
                                   "auszug": _auszug(letzte["text"] or letzte["betreff"])},
         }
 
+    def _persoenlich_grund(self, z) -> str | None:
+        """Warum die Unterhaltung zu „Persönlich“ zählt (`direkt`, `gruppe`, `absender`) oder `None`, wenn sie ausgeblendet ist."""
+        if z["art"] == "direkt":
+            return "direkt"
+        if z["art"] == "gruppe":
+            return "gruppe" if z["gruppe_ausgewaehlt"] == 1 else None
+        return "absender" if self.db.execute("SELECT" + _FESTGELEGT.replace("u.id", "?"), (z["id"],)).fetchone()[0] else None
+
     def _erledigt(self, unterhaltung_id: int, nachricht_id: int) -> bool:
         """Ist „Wartet auf dich“ für diese letzte Nachricht von Hand abgehakt?"""
         return self.db.execute("SELECT 1 FROM erledigt WHERE unterhaltung_id = ? AND nachricht_id = ?",
@@ -2209,13 +2228,7 @@ class Speicher:
     _UNTERHALTUNG = ("SELECT u.*, k.kanal, k.bezeichnung FROM unterhaltungen u JOIN konten k ON k.id = u.konto_id"
                      " WHERE u.anzahl > 0")
 
-    def unterhaltungen(self, vor: str | None = None, anzahl: int = ABSCHNITT_VORGABE, kanal: str | None = None,
-                       art: str | None = None, konto: int | None = None, person: int | None = None,
-                       fuer_claude: bool = False, seit: str | None = None) -> dict:
-        """Unterhaltungen, neueste zuerst, in Abschnitten: {unterhaltungen, weiter}. `weiter` ist die Marke für den
-        nächsten (älteren) Abschnitt oder leer, wenn es keinen gibt; sie kommt als `vor` wieder herein.
-        Mit `person` ist es deren Kontakt-Geschichte: alle Unterhaltungen über alle Kanäle, an denen sie beteiligt ist."""
-        anzahl, marke = _anzahl(anzahl), _marke_lesen(vor)
+    def _unterhaltung_filter(self, kanal, art, konto, person, fuer_claude, seit, persoenlich) -> tuple[str, list]:
         sql, werte = self._UNTERHALTUNG, []
         if kanal is not None:
             if kanal not in regeln.KANAELE:
@@ -2231,10 +2244,24 @@ class Speicher:
             sql, werte = sql + _MIT_PERSON, werte + [self._person_zeile(person, fuer_claude)["id"]]
         if seit is not None:
             sql, werte = sql + " AND u.letzte_zeit >= ?", werte + [seit]
+        if persoenlich is not None:
+            if not isinstance(persoenlich, bool):
+                raise Fehler("eingabe")
+            sql += (" AND " if persoenlich else " AND NOT ") + _PERSOENLICH
+        return sql + (_FUER_CLAUDE if fuer_claude else ""), werte
+
+    def unterhaltungen(self, vor: str | None = None, anzahl: int = ABSCHNITT_VORGABE, kanal: str | None = None,
+                       art: str | None = None, konto: int | None = None, person: int | None = None,
+                       fuer_claude: bool = False, seit: str | None = None, persoenlich: bool | None = None) -> dict:
+        """Unterhaltungen, neueste zuerst, in Abschnitten: {unterhaltungen, weiter}. `weiter` ist die Marke für den
+        nächsten (älteren) Abschnitt oder leer, wenn es keinen gibt; sie kommt als `vor` wieder herein.
+        Mit `person` ist es deren Kontakt-Geschichte: alle Unterhaltungen über alle Kanäle, an denen sie beteiligt ist.
+        `persoenlich=True` zeigt nur „Persönlich“ (direkt, ausgewählte Gruppen, festgelegte Absender), `False` genau das
+        Übrige, das dann ausgeblendet ist."""
+        anzahl, marke = _anzahl(anzahl), _marke_lesen(vor)
+        sql, werte = self._unterhaltung_filter(kanal, art, konto, person, fuer_claude, seit, persoenlich)
         if marke:
             sql, werte = sql + " AND (u.letzte_zeit, u.id) < (?, ?)", werte + list(marke)
-        if fuer_claude:
-            sql += _FUER_CLAUDE
         zeilen = self.db.execute(sql + " ORDER BY u.letzte_zeit DESC, u.id DESC LIMIT ?", werte + [anzahl + 1]).fetchall()
         mehr, zeilen = len(zeilen) > anzahl, zeilen[:anzahl]
         return {"unterhaltungen": [self._unterhaltung_aus(z) for z in zeilen],
@@ -2242,11 +2269,11 @@ class Speicher:
 
     def eingang(self, vor: str | None = None, anzahl: int = ABSCHNITT_VORGABE, kanal: str | None = None,
                 art: str | None = None, wartet: bool = False, tage: int | None = None, jetzt: str | None = None,
-                fuer_claude: bool = False) -> dict:
+                fuer_claude: bool = False, persoenlich: bool | None = None) -> dict:
         """Der Eingang der Web-App: Unterhaltungen wie `unterhaltungen`, je mit `wartet_auf_dich` (die Regel von
         `regeln.offen`). `wartet` zeigt nur diese, `tage` nur Unterhaltungen mit letzter Nachricht in den letzten `tage`
         Tagen. Mit `wartet` blättert der Speicher selbst, bis der Abschnitt voll ist; `weiter` zeigt dann auf den letzten
-        gelieferten Eintrag. `jetzt` nur für Proben."""
+        gelieferten Eintrag. `persoenlich` filtert wie bei `unterhaltungen`. `jetzt` nur für Proben."""
         anzahl = _anzahl(anzahl)
         if not isinstance(wartet, bool) or (tage is not None and (isinstance(tage, bool) or not isinstance(tage, int)
                                                                  or not 1 <= tage <= TAGE_HOECHSTENS)):
@@ -2256,7 +2283,7 @@ class Speicher:
         liste, marke = [], vor
         while True:
             seite = self.unterhaltungen(vor=marke, anzahl=ABSCHNITT_HOECHSTENS if wartet else anzahl, kanal=kanal,
-                                        art=art, seit=seit, fuer_claude=fuer_claude)
+                                        art=art, seit=seit, fuer_claude=fuer_claude, persoenlich=persoenlich)
             for u in seite["unterhaltungen"]:
                 letzte = u["letzte"]
                 u["wartet_auf_dich"] = bool(u["art"] == "direkt" and letzte and regeln.offen(
@@ -2271,6 +2298,50 @@ class Speicher:
                 break
         mehr, liste = len(liste) > anzahl, liste[:anzahl]
         return {"unterhaltungen": liste, "weiter": _marke(liste[-1]["letzte_zeit"], liste[-1]["id"]) if mehr else None}
+
+    def ausgeblendet(self, kanal: str | None = None, art: str | None = None, wartet: bool = False, tage: int | None = None,
+                     jetzt: str | None = None, fuer_claude: bool = False) -> dict:
+        """Wie viele Unterhaltungen „Persönlich“ ausblendet: {ausgeblendet}. Dieselben Filter wie `eingang`; die Zahl
+        ist die Länge der Liste, die `eingang(persoenlich=False)` mit denselben Filtern liefert."""
+        if wartet:
+            zahl, marke = 0, None
+            while True:
+                seite = self.eingang(vor=marke, anzahl=ABSCHNITT_HOECHSTENS, kanal=kanal, art=art, wartet=True, tage=tage,
+                                     jetzt=jetzt, fuer_claude=fuer_claude, persoenlich=False)
+                zahl, marke = zahl + len(seite["unterhaltungen"]), seite["weiter"]
+                if not marke:
+                    return {"ausgeblendet": zahl}
+        if not isinstance(wartet, bool) or (tage is not None and (isinstance(tage, bool) or not isinstance(tage, int)
+                                                                 or not 1 <= tage <= TAGE_HOECHSTENS)):
+            raise Fehler("eingabe")
+        seit = None if tage is None else regeln.offen_seit(_jetzt() if jetzt is None else regeln.zeitpunkt_lesen(jetzt), tage)
+        sql, werte = self._unterhaltung_filter(kanal, art, None, None, fuer_claude, seit, False)
+        return {"ausgeblendet": self.db.execute("SELECT COUNT(*) FROM (" + sql + ")", werte).fetchone()[0]}
+
+    def absender_persoenlich(self, angabe: dict, persoenlich: bool, wer: str = "ich") -> dict:
+        """Legt einen Absender dauerhaft als persönlich fest (`True`) oder hebt das auf (`False`). Die Festlegung geht
+        den Regeln der Einstufung vor, gilt auch für ältere Nachrichten und bleibt bei neuen und beim erneuten Einlesen.
+        Eigene Kennungen sind ausgeschlossen. Zweimal dasselbe ändert nichts. Antwort: {art, wert, persoenlich}."""
+        self._nur_ich(wer)
+        wert = _wahr(persoenlich)
+        with self._schreiben() as db:
+            kennung = self._kennung(_nur(angabe, {"art", "wert"}))
+            if kennung["eigen"]:
+                raise Fehler("eigene_kennung")
+            if wert:
+                if db.execute("INSERT OR IGNORE INTO persoenliche_absender (kennung_id, am, wer) VALUES (?, ?, ?)",
+                              (kennung["id"], _jetzt(), wer)).rowcount:
+                    self._vermerken(wer, "kennung", kennung["id"], "persoenlich", persoenlich=True)
+            elif db.execute("DELETE FROM persoenliche_absender WHERE kennung_id = ?", (kennung["id"],)).rowcount:
+                self._vermerken(wer, "kennung", kennung["id"], "persoenlich", persoenlich=False)
+        return {"art": kennung["art"], "wert": kennung["wert"], "persoenlich": bool(wert)}
+
+    def absender_persoenlich_liste(self, fuer_claude: bool = False) -> list[dict]:
+        """Alle Absender, die der Betreiber als persönlich festgelegt hat. Claude bekommt sie nicht (Einstellung des Betreibers)."""
+        if fuer_claude:
+            return []
+        return [{"art": z["art"], "wert": z["wert"]} for z in self.db.execute(
+            "SELECT kn.art, kn.wert FROM persoenliche_absender pa JOIN kennungen kn ON kn.id = pa.kennung_id ORDER BY pa.am, kn.id")]
 
     def _unterhaltung_zeile(self, unterhaltung_id, fuer_claude: bool):
         return self._eins(self._UNTERHALTUNG + " AND u.id = ?" + (_FUER_CLAUDE if fuer_claude else ""), self._nummer(unterhaltung_id))

@@ -1,0 +1,20 @@
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       AttributeError: 'Speicher' object has no attribute 'absender_persoenlich_liste'
+
+tests/test_persoenlich.py:221: AttributeError
+=========================== short test summary info ============================
+FAILED tests/test_persoenlich.py::test_persoenlich_ist_direkt_plus_gewaehlte_gruppen
+FAILED tests/test_persoenlich.py::test_gruppe_waehlen_und_abwaehlen_wirkt_sofort
+FAILED tests/test_persoenlich.py::test_zahl_der_ausgeblendeten_stimmt_mit_der_liste_ueberein
+FAILED tests/test_persoenlich.py::test_zahl_ohne_nachrichten_und_leer - Attri...
+FAILED tests/test_persoenlich.py::test_absender_festlegen_holt_rundschreiben_nach_persoenlich_auch_rueckwirkend
+FAILED tests/test_persoenlich.py::test_festlegung_ueberlebt_neue_nachrichten_und_erneutes_einlesen
+FAILED tests/test_persoenlich.py::test_festlegung_gilt_auch_fuer_einen_absender_ohne_bisherige_nachricht
+FAILED tests/test_persoenlich.py::test_aufheben_stellt_den_alten_zustand_wieder_her
+FAILED tests/test_persoenlich.py::test_absender_in_einer_nicht_gewaehlten_gruppe_holt_sie_nicht_zurueck
+FAILED tests/test_persoenlich.py::test_unterhaltung_nennt_ob_und_warum_sie_persoenlich_ist
+FAILED tests/test_persoenlich.py::test_nur_der_betreiber_und_nur_gueltige_eingaben
+FAILED tests/test_persoenlich.py::test_filter_fuer_claude_bleibt_streng - Typ...
+FAILED tests/test_persoenlich.py::test_adressen_persoenlich - AssertionError:...
+FAILED tests/test_persoenlich.py::test_ohne_sitzung_sind_die_adressen_gesperrt
+14 failed in 0.83s
