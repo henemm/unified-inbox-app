@@ -5,7 +5,8 @@ der Instanz (`INBOX_SCHLUESSEL`, Kopf `Authorization: Bearer …`). Jede Anfrage
 ist die Antwort auf alles dieselbe, auch auf Pfade, die es nicht gibt. Offen sind allein die Gesundheitsprüfung, die
 nicht verrät, was hier läuft, die drei Schritte der Anmeldung selbst und die Hülle der Web-App ohne Daten (`seiten`). Den Konnektor für Claude (`/mcp`) öffnet
 allein ein gültiger, nicht widerrufener Konnektor-Zugang; weder der Schlüssel der Instanz noch eine Sitzung öffnen ihn,
-und ein Konnektor-Schlüssel nichts anderes.
+und ein Konnektor-Schlüssel nichts anderes. Senden (`POST /api/nachrichten/{id}/antwort`, #124) öffnet allein eine
+Sitzung; der Schlüssel der Instanz bekommt dort `nur_sitzung`.
 """
 from __future__ import annotations
 
@@ -16,7 +17,7 @@ import secrets
 
 from aiohttp import web
 
-from . import abruf_kalender, abruf_linkedin, abruf_mail, annahme_imessage, konnektor, nachschlagen, oauth, regeln, seiten, texte, vorrat
+from . import abruf_kalender, abruf_linkedin, abruf_mail, annahme_imessage, konnektor, nachschlagen, oauth, regeln, seiten, senden, texte, vorrat
 from .anmeldung import Anmeldung
 from .bremse import Bremse, herkunft
 from .einstellungen import Einstellungen
@@ -29,11 +30,14 @@ ANMELDUNG = web.AppKey("anmeldung", Anmeldung)
 SUCHE = web.AppKey("suche", object)  # die Suchfunktion für „Wer ist das?“ (`nachschlagen.suche_claude`, in Tests ein Ersatz)
 NACHSCHLAGEN_LAEUFT = web.AppKey("nachschlagen_laeuft", set)  # Personen, zu denen gerade nachgeschlagen wird
 OAUTH = web.AppKey("oauth", oauth.Oauth)
+VERBINDEN = web.AppKey("verbinden", object)  # in Tests: Ersatz der Verbindung zum Postfach (IMAP), sonst None
+SMTP_VERBINDEN = web.AppKey("smtp_verbinden", object)  # in Tests: Ersatz der Verbindung zum SMTP-Server, sonst None
 SITZUNG_WERT = web.RequestKey("sitzung", str)  # Wert der Sitzung, die die Anfrage geöffnet hat
 HERKUNFT = web.RequestKey("herkunft", str)  # Herkunft der Anfrage (inbox/bremse.py), für Bremse und Fehlversuche
 BREMSE_ENG = web.AppKey("bremse_eng", Bremse)
 BREMSE_WEIT = web.AppKey("bremse_weit", Bremse)
-_STATUS = {"unbekannt": 404, "anmeldung": 401, "letztes_geraet": 409, "zu_viele": 429, "intern": 500}
+_STATUS = {"unbekannt": 404, "anmeldung": 401, "nur_sitzung": 403, "letztes_geraet": 409, "nur_lesen": 409, "zu_viele": 429,
+           "intern": 500}
 _LOG = logging.getLogger("inbox.dienst")
 # Auf jeder Antwort: nichts zwischenspeichern, nichts für Suchmaschinen, und kein Hinweis darauf, womit der Dienst gebaut ist.
 _KOEPFE = {"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer",
@@ -396,6 +400,29 @@ async def _koerper(anfrage: web.Request, erlaubt: set[str]) -> dict:
     return daten
 
 
+async def antwort_senden(anfrage: web.Request) -> web.Response:
+    """Sendet eine Antwort auf eine E-Mail, nur mit Sitzung: Der Schlüssel der Instanz sendet nicht, der Konnektor kommt
+    hier gar nicht hin. Das Gerät im Protokoll ist der Name des Passkeys der Sitzung."""
+    nummer = _nummer(anfrage)
+    sitzung = anfrage.get(SITZUNG_WERT)
+    if sitzung is None:
+        raise Fehler("nur_sitzung")
+    daten = await _koerper(anfrage, {"text", "einmal_schluessel", "herkunft", "geaendert"})
+    speicher = anfrage.app[SPEICHER]
+    bezug = speicher.antwort_bezug(nummer)
+    postfach = next((p for p in anfrage.app[EINSTELLUNGEN].postfaecher if p.kurzname == bezug["konto"]), None)
+    if postfach is None or bezug["kanal"] != "mail":
+        raise Fehler("unbekannt")
+    geraet = next((g["name"] for g in anfrage.app[ANMELDUNG].geraete(sitzung) if g["aktuell"]), None)
+    if geraet is None:  # die Sitzung endete gerade
+        raise Fehler("anmeldung")
+    eintrag = await senden.antwort_senden_async(
+        speicher, postfach, nummer, daten.get("text"), herkunft=daten.get("herkunft"), geaendert=daten.get("geaendert"),
+        geraet=geraet, einmal_schluessel=daten.get("einmal_schluessel"), verbinden=anfrage.app[SMTP_VERBINDEN],
+        imap_verbinden=anfrage.app[VERBINDEN])
+    return _antwort({"ausgang": eintrag})
+
+
 async def vorschlag_annehmen(anfrage: web.Request) -> web.Response:
     return _antwort(anfrage.app[SPEICHER].vorschlag_entscheiden(_nummer(anfrage), True))
 
@@ -699,9 +726,10 @@ async def _gruppen_aufraeumen(speicher: Speicher) -> None:
         await asyncio.sleep(GRUPPEN_TAKT)
 
 
-def app_bauen(einstellungen: Einstellungen, speicher: Speicher | None = None, verbinden=None, uhr=None, internetsuche=None) -> web.Application:
+def app_bauen(einstellungen: Einstellungen, speicher: Speicher | None = None, verbinden=None, uhr=None, internetsuche=None,
+              smtp_verbinden=None) -> web.Application:
     """Baut den Dienst. Für jedes Postfach aus den Einstellungen gibt es danach ein Konto, und mit dem Dienst läuft sein
-    Abruf im Hintergrund. `verbinden` ersetzt in Tests die Verbindung zum Mail-Server, `uhr` die Zeit der Anmeldung, `internetsuche` die Suche im Internet. Kein Zugriffsprotokoll (es nennte
+    Abruf im Hintergrund. `verbinden` ersetzt in Tests die Verbindung zum Mail-Server (IMAP), `smtp_verbinden` die zum Versand, `uhr` die Zeit der Anmeldung, `internetsuche` die Suche im Internet. Kein Zugriffsprotokoll (es nennte
     Adressen und Suchwörter); daneben, wenn eingestellt, der Empfangsweg der iMessage-Annahme."""
     app = web.Application(middlewares=[_fehler, _zugang], client_max_size=256 * 1024, handler_args={"access_log": None})
     app[EINSTELLUNGEN] = einstellungen
@@ -714,6 +742,7 @@ def app_bauen(einstellungen: Einstellungen, speicher: Speicher | None = None, ve
     app[BREMSE_ENG] = Bremse(je_minute=10, vorrat=5, uhr=uhr)
     app[BREMSE_WEIT] = Bremse(je_minute=600, vorrat=100, uhr=uhr)
     app[OAUTH] = oauth.Oauth(speicher, app[ANMELDUNG], einstellungen.adresse)
+    app[VERBINDEN], app[SMTP_VERBINDEN] = verbinden, smtp_verbinden
     try:
         postfaecher = [(abruf_mail.konto_einrichten(speicher, zugang), zugang) for zugang in einstellungen.postfaecher]
         kalender = [(abruf_kalender.konto_einrichten(speicher, zugang), zugang) for zugang in einstellungen.kalender]
@@ -763,6 +792,7 @@ def app_bauen(einstellungen: Einstellungen, speicher: Speicher | None = None, ve
     app.router.add_post("/api/herkunft/{id}/bestaetigen", herkunft_bestaetigen, expect_handler=_erwartung)
     app.router.add_post("/api/herkunft/{id}/verwerfen", herkunft_verwerfen, expect_handler=_erwartung)
     app.router.add_post("/api/einordnungen/{id}/verwerfen", einordnung_verwerfen, expect_handler=_erwartung)
+    app.router.add_post("/api/nachrichten/{id}/antwort", antwort_senden, expect_handler=_erwartung)
     for pfad, handler in (("/api/vorschlaege/{id}/annehmen", vorschlag_annehmen), ("/api/vorschlaege/{id}/verwerfen", vorschlag_verwerfen),
                           ("/api/personen/{id}/aendern", person_aendern), ("/api/personen/{id}/notiz", person_notiz), ("/api/zusagen/{id}/erledigt", zusage_abhaken), ("/api/personen/{id}/trennen", person_trennen), ("/api/personen/{id}/vergessen", person_vergessen),
                           ("/api/personen/{id}/linkedin/passt", linkedin_passt), ("/api/personen/{id}/linkedin/falsch", linkedin_falsch),

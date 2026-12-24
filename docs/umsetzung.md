@@ -25,7 +25,7 @@ Die Pakete sind auf dem Stand der Entscheidungen vom 23.12.2026 ([`adr/0002-zuga
 | 9 | Betrieb | #10 | Server oder Gerät | offen |
 | 10 | iMessage über den iMac | #11 | Server oder Gerät | in Arbeit, aufgeteilt in 10a bis 10d; 10a (Annahme auf dem Server, #46) gebaut, siehe [Stand der Technik](#stand-der-technik-nach-paket-10a-imessage-annahme); 10b (Stille, #47) gebaut; 10c (Programm auf dem iMac, #48) gebaut; 10d (#49, Einrichtungsprogramm und Anleitung) gebaut, Einrichtung am iMac steht aus |
 | 11 | LinkedIn über Beeper | #12 | Cloud: nach Erkundung, dann Server oder Gerät | offen |
-| 12 | Antworten (Ausbaustufe) | #13 | Cloud: nach Erkundung | in Arbeit: Senden-Weg E-Mail mit Ausgangs-Protokoll (#117) gebaut, siehe [Stand der Technik](#stand-der-technik-nach-117-senden-weg-e-mail); Entwürfe, Seiten und Chat-Kanäle offen |
+| 12 | Antworten (Ausbaustufe) | #13 | Cloud: nach Erkundung | in Arbeit: Senden-Weg E-Mail mit Ausgangs-Protokoll (#117) gebaut, siehe [Stand der Technik](#stand-der-technik-nach-117-senden-weg-e-mail); Senden-Schnittstelle nur mit Sitzung und Ablage in „Gesendet“ (#124) gebaut, siehe [Stand der Technik](#stand-der-technik-nach-124-senden-schnittstelle); Entwürfe, Seiten und Chat-Kanäle offen |
 | 13a | LinkedIn abrufen (Kontakte, Nachrichten) | #39 (Vorhaben #25) | Cloud | gebaut, siehe [Stand der Technik](#stand-der-technik-nach-paket-13a-linkedin-abrufen); Verzug am echten Konto noch nicht gemessen |
 | 13b | LinkedIn-Kontakte mit Personen abgleichen | #36 (Vorhaben #25) | Cloud: sofort, dann Server oder Gerät | gebaut, siehe [Stand der Technik](#stand-der-technik-nach-paket-13b-abgleich-mit-linkedin-kontakten); Seiten dazu kommen mit #5 |
 | 14a | „Wer ist das?“: Suchwörter, Quellenprüfung, Bestätigen, Verlauf | #37 (Vorhaben #25) | Cloud: sofort, dann Server oder Gerät | in Arbeit |
@@ -936,7 +936,7 @@ Spec: `docs/specs/feature/antworten-senden-email.md`. Erster Baustein der Ausbau
 
 ### Einstellungen
 
-Je Postfach, alle optional: `INBOX_POSTFACH_<NAME>_SMTP_HOST`, `_SMTP_PORT` (Vorgabe 465), `_SMTP_BENUTZER`, `_SMTP_PASSWORT`. Fehlen Benutzer oder Passwort, gelten die des IMAP-Zugangs. **Ohne `_SMTP_HOST` sendet der Dienst von diesem Postfach nichts** (`postfach`); das Postfach bleibt „nur lesen“. Die Verbindung ist immer verschlüsselt (Port 465 von Anfang an, sonst STARTTLS) und prüft das Zertifikat.
+Je Postfach, alle optional: `INBOX_POSTFACH_<NAME>_SMTP_HOST`, `_SMTP_PORT` (Vorgabe 465), `_SMTP_BENUTZER`, `_SMTP_PASSWORT`. Fehlen Benutzer oder Passwort, gelten die des IMAP-Zugangs. **Ohne `_SMTP_HOST` sendet der Dienst von diesem Postfach nichts** (seit #124 `nur_lesen`); das Postfach bleibt „nur lesen“. Die Verbindung ist immer verschlüsselt (Port 465 von Anfang an, sonst STARTTLS) und prüft das Zertifikat.
 
 ### Regeln, die man kennen muss
 
@@ -964,3 +964,34 @@ Spec: `docs/specs/fast/teilnehmer-zusage.md`. Der Kalender-Abruf speichert je Te
 - **Speicher:** `termin_aufnehmen` nimmt `zusage` je Teilnehmer an und vergleicht sie mit; ändert sich nur eine Zusage, lautet die Antwort `geaendert`. Bei doppelter Adresse gilt die erste Angabe. `termine()` und `termin()` liefern `zusage` je Teilnehmer, ohne Angabe `None`.
 - **Einladungen:** Teilnehmer aus Einladungs-Mails bleiben bei NULL, bis der Kalender dieselbe Person liefert; ältere Zeilen füllen sich beim nächsten Abruf.
 - **Tests:** `tests/test_kalender.py`, `tests/test_herkunft.py`, `tests/test_google_kalender.py`.
+
+## Stand der Technik nach #124 (Senden-Schnittstelle)
+
+Spec: `docs/specs/fast/antworten-senden-schnittstelle.md`. Der Senden-Weg aus #117 bekommt seine einzige Tür in der Web-Schnittstelle und legt nach dem Senden eine Kopie in „Gesendet“ ab. Eine Seite zum Senden gibt es noch nicht.
+
+### Aufbau
+
+| Datei | Inhalt |
+|---|---|
+| `inbox/dienst.py` | `POST /api/nachrichten/{id}/antwort` (Körper `{text, einmal_schluessel, herkunft, geaendert}`, Antwort `{"ausgang": <Eintrag>}`); nur mit Sitzung, Gerät aus dem Passkey der Sitzung, Postfach aus dem Konto der Nachricht; `app_bauen(..., smtp_verbinden=)` für Tests |
+| `inbox/senden.py` | in Teile zerlegt (`_beginnen`, `_ergebnis`); `antwort_senden_async` (Netz im Nebenfaden, mit Ablage), `kopie_ablegen` (IMAP APPEND), `ablegen_noetig`; `antwort_senden` blockiert weiter und legt nicht ab (`keine`) |
+| `inbox/speicher.py` | Datenbank-Stufe 18: Spalten `ablage`, `ablage_text`, Trigger `ausgang_nur_ergebnis` ersetzt; `ausgang_ablage`; `ausgang_ergebnis` setzt bei Misserfolg die Ablage auf `keine` |
+| `inbox/einstellungen.py` | `SmtpZugang.ablegen`, Einstellung `_SMTP_ABLEGEN` |
+| `tests/test_senden_schnittstelle.py`, `tests/postfach.py` | Tests der Route; das nachgestellte Postfach kennt APPEND mit Literal und kann es abweisen (`ablage_ablehnen`) |
+
+### Einstellungen
+
+`INBOX_POSTFACH_<NAME>_SMTP_ABLEGEN`: `auto` (Vorgabe), `ja` oder `nein`. `auto` legt ab, außer der SMTP-Server legt selbst ab (`smtp.gmail.com`, `smtp.googlemail.com`, `smtp.office365.com`, `smtp-mail.outlook.com`, `smtp.live.com`). Ein anderer Wert lehnt die Einstellungen ab (`postfach`). Der Ordner „Gesendet“ wird gefunden wie beim Abruf (`_GESENDET`, Kennzeichen `\Sent`, übliche Namen).
+
+### Regeln, die man kennen muss
+
+- **Nur Sitzung:** Schlüssel der Instanz → `nur_sitzung` (403); ohne Zugang oder mit Konnektor-Schlüssel → `anmeldung` (401); Sitzung ohne passenden `Origin` → `anmeldung`.
+- **Fehler:** Postfach ohne SMTP-Zugang → `nur_lesen` (409, früher `postfach`); unbekannte Nachricht oder keine Mail eines eingestellten Postfachs → `unbekannt`; fehlender oder leerer Text → `eingabe`.
+- **Ablage getrennt vom Senden:** `ablage` geht von `offen` auf `abgelegt`, `fehler` (Grund aus `regeln.ZUSTAND_GRUENDE`, etwa `ordner_gesendet` oder `antwort`) oder `keine`; das Ergebnis bleibt `gesendet`. Ein späterer Abruf findet die Kopie über die Message-ID und legt keine zweite Nachricht an.
+- **Einmal-Schlüssel** gilt auch über die Route: dieselbe Anfrage zweimal sendet einmal, legt einmal ab und liefert denselben Eintrag.
+
+### Offen
+
+- Seite zum Senden in der Web-App (Epic #9), Entwürfe, Anzeige des Protokolls.
+- Ein Absturz zwischen Senden und Ablage lässt `ablage = offen` stehen.
+- Neue Datenbank-Stufe: hier Stufe 18; wer parallel eine Stufe anlegt, zählt eins weiter.

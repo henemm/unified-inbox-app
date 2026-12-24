@@ -394,9 +394,31 @@ SCHEMA = (
     """
     ALTER TABLE teilnehmer ADD COLUMN zusage TEXT CHECK (zusage IS NULL OR zusage IN ('zugesagt', 'abgesagt', 'vielleicht', 'offen'));
     """,
+    # Stufe 18 (Senden über die Schnittstelle, #124): Ob die Kopie einer Sendung im Ordner „Gesendet“ liegt, getrennt vom
+    # Ergebnis des Sendens. `ablage`: offen, abgelegt, fehler (Grund in `ablage_text`) oder keine. Der Trigger erlaubt
+    # die Ergebnisfelder nur, solange das Ergebnis „offen“ ist, die Ablagefelder nur, solange die Ablage „offen“ ist und
+    # das Ergebnis nicht mehr (zugleich mit dem Ergebnis also erlaubt); alles Übrige bleibt unveränderlich. Frühere
+    # Einträge wurden nie abgelegt: `keine`.
+    """
+    ALTER TABLE ausgang ADD COLUMN ablage TEXT NOT NULL DEFAULT 'offen' CHECK (ablage IN ('offen', 'abgelegt', 'fehler', 'keine'));
+    ALTER TABLE ausgang ADD COLUMN ablage_text TEXT NOT NULL DEFAULT '';
+    DROP TRIGGER ausgang_nur_ergebnis;
+    UPDATE ausgang SET ablage = 'keine';
+    CREATE TRIGGER ausgang_nur_ergebnis BEFORE UPDATE ON ausgang
+    WHEN (OLD.ergebnis != 'offen' AND (NEW.ergebnis IS NOT OLD.ergebnis OR NEW.fehlertext IS NOT OLD.fehlertext
+                                       OR NEW.message_id IS NOT OLD.message_id))
+        OR ((OLD.ablage != 'offen' OR NEW.ergebnis = 'offen') AND (NEW.ablage IS NOT OLD.ablage OR NEW.ablage_text IS NOT OLD.ablage_text))
+        OR NEW.id IS NOT OLD.id OR NEW.einmal_schluessel IS NOT OLD.einmal_schluessel
+        OR NEW.zeit IS NOT OLD.zeit OR NEW.konto IS NOT OLD.konto OR NEW.an_name IS NOT OLD.an_name
+        OR NEW.an_adresse IS NOT OLD.an_adresse OR NEW.betreff IS NOT OLD.betreff OR NEW.herkunft IS NOT OLD.herkunft
+        OR NEW.geaendert IS NOT OLD.geaendert OR NEW.geraet IS NOT OLD.geraet OR NEW.pruefwert IS NOT OLD.pruefwert
+        OR NEW.unterhaltung IS NOT OLD.unterhaltung OR NEW.nachricht IS NOT OLD.nachricht
+    BEGIN SELECT RAISE(ABORT, 'ausgang_unveraenderlich'); END;
+    """,
 )
 ZUSAGEN = ("zugesagt", "abgesagt", "vielleicht", "offen")  # Zusage eines Teilnehmers; None heißt unbekannt
 AUSGANG_ERGEBNISSE = ("gesendet", "abgelehnt", "teilweise", "fehler")  # Endwerte; davor steht jeder Eintrag auf „offen“
+AUSGANG_ABLAGEN = ("abgelegt", "fehler", "keine")  # Endwerte der Ablage in „Gesendet“; davor „offen“
 
 _MARKE = re.compile(r"^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z)~(\d{1,18})$")
 _ROH_FELDER = {"kennung", "unterhaltung", "zeit", "von", "an", "richtung", "betreff", "text", "original", "adresse",
@@ -2737,12 +2759,24 @@ class Speicher:
         return self.ausgang_holen(nummer)
 
     def ausgang_ergebnis(self, nummer: int, ergebnis: str, fehlertext: str = "") -> dict:
-        """Setzt das Ergebnis eines offenen Eintrags; ein schon entschiedener lässt sich nicht mehr ändern."""
+        """Setzt das Ergebnis eines offenen Eintrags; ein schon entschiedener lässt sich nicht mehr ändern. Was nicht
+        gesendet ist, wird auch nicht abgelegt: Dann steht die Ablage zugleich auf „keine“."""
         if ergebnis not in AUSGANG_ERGEBNISSE:
             raise Fehler("eingabe")
         text = regeln.text_lesen(fehlertext or "", 1000, "eingabe", kuerzen=True)
         with self._schreiben() as db:
-            if db.execute("UPDATE ausgang SET ergebnis = ?, fehlertext = ? WHERE id = ?", (ergebnis, text, self._nummer(nummer))).rowcount != 1:
+            if db.execute("UPDATE ausgang SET ergebnis = ?, fehlertext = ?, ablage = CASE WHEN ? = 'gesendet' THEN ablage ELSE 'keine' END"
+                          " WHERE id = ?", (ergebnis, text, ergebnis, self._nummer(nummer))).rowcount != 1:
+                raise Fehler("unbekannt")
+        return self.ausgang_holen(nummer)
+
+    def ausgang_ablage(self, nummer: int, ablage: str, text: str = "") -> dict:
+        """Setzt, ob die Kopie einer Sendung in „Gesendet“ liegt; eine entschiedene Ablage lässt sich nicht mehr ändern."""
+        if ablage not in AUSGANG_ABLAGEN:
+            raise Fehler("eingabe")
+        grund = regeln.text_lesen(text or "", 1000, "eingabe", kuerzen=True)
+        with self._schreiben() as db:
+            if db.execute("UPDATE ausgang SET ablage = ?, ablage_text = ? WHERE id = ?", (ablage, grund, self._nummer(nummer))).rowcount != 1:
                 raise Fehler("unbekannt")
         return self.ausgang_holen(nummer)
 
