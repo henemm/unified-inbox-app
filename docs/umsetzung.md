@@ -31,6 +31,7 @@ Die Pakete sind auf dem Stand der Entscheidungen vom 23.12.2026 ([`adr/0002-zuga
 | 14a | „Wer ist das?“: Suchwörter, Quellenprüfung, Bestätigen, Verlauf | #37 (Vorhaben #25) | Cloud: sofort, dann Server oder Gerät | in Arbeit |
 | 14b | „Wer ist das?“: echte Suche über `claude -p` (Abo, kein Schlüssel), Probelauf | #44 (Vorhaben #25) | Server oder Gerät mit angemeldetem `claude` | gebaut, Probelauf belegt (24.12.2026) |
 | – | Messung vor „Meets“ und „Termin“: wie viele Termine eine erkennbare Person haben, je Weg (Kalender, Einladung, Name im Titel, Claude) | #105 | Cloud: sofort (Probe), dann Server (Lauf nach #107) | Probe gebaut und mit erfundenen Daten geprüft (24.12.2026): `docs/context/proben/termine_personen.py`; echter Lauf folgt nach #107 mit Freigabe des Betreibers |
+| – | Echte Quellen in Stufen anschließen, Gelesen-Zustand belegen | #107 | Server, je Stufe mit Ja des Betreibers | Werkzeuge gebaut und mit erfundenen Daten geprüft (24.12.2026): `betrieb/zugaenge_uebernehmen.py` (Zugänge gewählter Quellen in die Einstellungen) und `docs/context/proben/gelesen.py` (Stand vorher und nachher, Vergleich), Ablauf in [Betrieb](betrieb.md#echte-quellen-anschließen); die Läufe an echten Quellen stehen aus, Stufe 1 ist ein Postfach |
 
 ## Wo ein Paket läuft
 
