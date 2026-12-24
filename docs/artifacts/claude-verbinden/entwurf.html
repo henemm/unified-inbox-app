@@ -1,0 +1,46 @@
+<!doctype html><html lang="de"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Entwurf: Seite „Claude verbinden“ (#31)</title>
+<style>
+body{margin:0;background:#E9ECE7;color:#1A2521;font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;padding:24px 16px 48px}
+header{max-width:1200px;margin:0 auto 20px}header h2{margin:0 0 4px;font-size:26px}header p{margin:0;color:#4C5752}
+.grid{max-width:1200px;margin:0 auto;display:grid;gap:28px}
+.cols{display:flex;gap:28px;flex-wrap:wrap;justify-content:center}
+.c{display:flex;flex-direction:column;align-items:center;gap:8px}
+.c b{font-size:15px}.c span{font-size:13px;color:#4C5752;max-width:300px;text-align:center}
+.ph{width:300px;height:560px;border:8px solid #1A2521;border-radius:34px;overflow:hidden;background:#fff;box-shadow:0 6px 18px rgba(0,0,0,.15)}
+.scr{width:100%;height:100%;overflow:hidden}
+h4.band{max-width:1200px;margin:8px auto 0;font-size:18px;border-bottom:1px solid #D3D9D0;padding-bottom:4px}
+/* Heute: Standardschrift des Browsers, hier mit viewport (nach dem Fix) */
+.h{background:#fff;font:16px/normal "Times New Roman",serif;color:#000;padding:8px 8px}
+.h h1{font:bold 32px "Times New Roman",serif;margin:21px 0}.h p{margin:16px 0}
+.h button{font:13px Arial,sans-serif;margin:2px}
+/* Entwurf: Farben und Schrift der Web-App */
+.a{padding:48px 20px 24px;font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:#1A2521}
+.a h1{font-size:28px;line-height:1.15;margin:0 0 8px}
+.a p{margin:0 0 8px}
+.a .fr{font-size:18px;font-weight:600;margin-bottom:16px}
+.a .karte{background:#fff;border:1px solid #D3D9D0;border-radius:12px;padding:14px 16px;margin-bottom:16px}.a .karte p{margin:0}
+.a .karte.fe{border-color:#A1260F;color:#A1260F;font-weight:600}
+.a .mu{color:#4C5752;font-size:15px;margin-bottom:8px}
+.a button{display:block;width:100%;min-height:48px;margin-top:12px;padding:10px 16px;font:inherit;font-weight:600;border-radius:12px;cursor:pointer}
+.a .pri{color:#fff;background:#1F6F5B;border:1px solid #1F6F5B;margin-top:20px}
+.a .sek{color:#1F6F5B;background:#fff;border:1px solid #1F6F5B}
+/* Alternative B */
+.b{text-align:center}.b .mark{width:56px;height:56px;margin:0 auto 16px;border-radius:50%;background:#E3EFEA;color:#1F6F5B;font-size:28px;line-height:56px;font-weight:700}
+.b .mark.fe2{background:#FBE9E5;color:#A1260F}
+.b .tint{background:#E3EFEA;border-radius:12px;padding:14px 16px;text-align:left;margin:16px 0}
+.b .fe3{color:#A1260F;font-weight:600}
+.b .lnk{background:none;border:none;color:#4C5752;text-decoration:underline;font-weight:600;min-height:44px}
+</style>
+<header><h2>Seite „Claude verbinden“ – Entwurf der Gestaltung (#31)</h2><p>Nur hell, Handy-Format, Wortlaut unverändert wie in #3 freigegeben. Alle Daten erfunden (Rückweg: claude.ai).</p></header>
+<h4 class="band">Bestätigungsseite</h4>
+<div class="cols">
+<div class="c"><b>Heute</b><div class="ph"><div class="scr" style="background:#fff"><div class="h"><h1>Claude verbinden</h1><p>Claude möchte sich mit deinem Eingang verbinden.</p><p>Claude darf deine Nachrichten lesen und einordnen. Es kann nichts senden, verschieben oder löschen. Was du als „Nicht für Claude“ markiert hast, bleibt unsichtbar.</p><p>Danach geht es zurück zu claude.ai.</p><button>Mit Passkey bestätigen</button> <button>Abbrechen</button></div></div></div><span>Standardschrift des Browsers, keine Farben, Knöpfe winzig.</span></div>
+<div class="c"><b>Entwurf A – wie die Web-App</b><div class="ph"><div class="scr" style="background:#F2F4F0"><main class="a"><h1>Claude verbinden</h1><p class="fr">Claude möchte sich mit deinem Eingang verbinden.</p><div class="karte"><p>Claude darf deine Nachrichten lesen und einordnen. Es kann nichts senden, verschieben oder löschen. Was du als „Nicht für Claude“ markiert hast, bleibt unsichtbar.</p></div><p class="mu">Danach geht es zurück zu claude.ai.</p><button class="pri">Mit Passkey bestätigen</button><button class="sek">Abbrechen</button></main></div></div><span>Grüner Hauptknopf, Erklärung in weißer Karte, „Abbrechen“ als Knopf mit Rand.</span></div>
+<div class="c"><b>Alternative B – ruhiger</b><div class="ph"><div class="scr" style="background:#F2F4F0"><main class="a b"><div class="mark" aria-hidden="true">✓</div><h1>Claude verbinden</h1><p class="fr">Claude möchte sich mit deinem Eingang verbinden.</p><p class="tint">Claude darf deine Nachrichten lesen und einordnen. Es kann nichts senden, verschieben oder löschen. Was du als „Nicht für Claude“ markiert hast, bleibt unsichtbar.</p><p class="mu">Danach geht es zurück zu claude.ai.</p><button class="pri">Mit Passkey bestätigen</button><button class="lnk">Abbrechen</button></main></div></div><span>Zentriert, Erklärung auf grüner Fläche, „Abbrechen“ nur als Textlink (weniger Gewicht).</span></div>
+</div>
+<h4 class="band">Fehlerseite</h4>
+<div class="cols">
+<div class="c"><b>Heute</b><div class="ph"><div class="scr" style="background:#fff"><div class="h"><h1>Claude verbinden</h1><p>Diese Anfrage ist nicht gültig. Bitte starte die Verbindung noch einmal in Claude.</p></div></div></div><span>Mit viewport-Angabe (Fix), sonst unverändert.</span></div>
+<div class="c"><b>Entwurf A</b><div class="ph"><div class="scr" style="background:#F2F4F0"><main class="a"><h1>Claude verbinden</h1><div class="karte fe"><p>Diese Anfrage ist nicht gültig. Bitte starte die Verbindung noch einmal in Claude.</p></div></main></div></div><span>Meldung in roter Karte, Schrift der Web-App.</span></div>
+<div class="c"><b>Alternative B</b><div class="ph"><div class="scr" style="background:#F2F4F0"><main class="a b"><div class="mark fe2" aria-hidden="true">!</div><h1>Claude verbinden</h1><p class="fe3">Diese Anfrage ist nicht gültig. Bitte starte die Verbindung noch einmal in Claude.</p></main></div></div><span>Zentriert, rotes Zeichen, Meldung in Rot.</span></div>
+</div></html>
