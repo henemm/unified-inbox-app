@@ -566,7 +566,7 @@ Spec mit Akzeptanzkriterien: `docs/specs/fast/linkedin-abgleich.md`. Modell: [Da
 - **Datenbank-Stufe 5:** Spalte `namensschluessel` an `linkedin_kontakte` (vorhandene Zeilen nachgefüllt) und Tabelle `linkedin_abgelehnt`. Gespeichert werden nur Entscheidungen; Treffer rechnet `person()` beim Lesen (Feld `linkedin`).
 - **Vorschlag `linkedin`**, wenn das Profil schon eine eigene Person hat; er entsteht beim Aufnehmen von Kontakten und Nachrichten und bei `personen_abgleichen`, in jeder Reihenfolge.
 - **Entscheiden:** `Speicher.linkedin_entscheiden(person, profil, ja, wer)`, nur `wer="ich"`. Zurück über `kennung_loesen` oder `zusammenfuehrung_zuruecknehmen`.
-- **Keine neue Web-Adresse;** `GET /api/personen/<id>` zeigt das Feld `linkedin`. Die Seiten dazu kommen mit #5.
+- **Keine neue Web-Adresse;** `GET /api/personen/<id>` zeigt das Feld `linkedin`. Die Seiten dazu kommen mit #5. **Seit #84:** schreibend `POST /api/personen/<nr>/linkedin/passt|falsch` (Inhalt `{"profil"}`; „Falsche Person“ gilt dauerhaft).
 
 ### Offen
 
@@ -780,6 +780,7 @@ Spec: `docs/specs/fast/web-app-personen.md` (#14). Seiten „Personen“ (`#/per
 
 - **Schnittstelle:** `GET /api/personenliste?q` (`Speicher.personen_liste`), dazu schreibend `POST /api/vorschlaege/{id}/annehmen|verwerfen`, `POST /api/personen/{id}/aendern` (nur `nicht_fuer_claude`) und `POST /api/personen/{id}/trennen`; Schutz gegen fremde Seiten über die bestehende Prüfung des `Origin`.
 - **Trennen** ohne Rückfrage: nichts wird gelöscht; zurück geht es im Speicher mit `personen_zusammenfuehren`, in der Web-App gibt es dafür noch keinen Knopf (das Paar gilt als verworfen und wird nicht wieder vorgeschlagen).
+- **LinkedIn und „Wer ist das?“ im Dienst** (#84, Epic #80; Regeln 6, 6a, 6b): `GET /api/personen/<nr>/nachschlagen` zeigt die Suchwörter vorab (schreibt und sucht nichts), `POST /api/personen/<nr>/nachschlagen` mit `{"name", "firma"}` (beide vom Betreiber, nur sie gehen hinaus) schlägt nach, `POST …/nachschlagen/passt|falsch` entscheidet das Ergebnis. Die Suche läuft in einem eigenen Faden, damit der Dienst weiterläuft; je Person nur eine zugleich. Für Claude gibt es dazu kein Werkzeug (nur Lesen über `person`). Seiten dazu: #89.
 - **Person vergessen** (#40, `docs/specs/fast/web-app-person-vergessen.md`): `POST /api/personen/{id}/vergessen` mit leerem Inhalt, Knopf unten auf der Seite mit Rückfrage auf der Seite (Wortlaut vom PO); Abbrechen ändert nichts, die Nachrichten bleiben.
 - **Offen:** Suche (#39), Notiz und Merkmale bearbeiten, Termine der Person.
 

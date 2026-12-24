@@ -16,7 +16,7 @@ import secrets
 
 from aiohttp import web
 
-from . import abruf_kalender, abruf_linkedin, abruf_mail, annahme_imessage, konnektor, oauth, seiten, texte, vorrat
+from . import abruf_kalender, abruf_linkedin, abruf_mail, annahme_imessage, konnektor, nachschlagen, oauth, regeln, seiten, texte, vorrat
 from .anmeldung import Anmeldung
 from .einstellungen import Einstellungen
 from .regeln import Fehler
@@ -25,6 +25,8 @@ from .speicher import Speicher
 SPEICHER = web.AppKey("speicher", Speicher)
 EINSTELLUNGEN = web.AppKey("einstellungen", Einstellungen)
 ANMELDUNG = web.AppKey("anmeldung", Anmeldung)
+SUCHE = web.AppKey("suche", object)  # die Suchfunktion für „Wer ist das?“ (`nachschlagen.suche_claude`, in Tests ein Ersatz)
+NACHSCHLAGEN_LAEUFT = web.AppKey("nachschlagen_laeuft", set)  # Personen, zu denen gerade nachgeschlagen wird
 OAUTH = web.AppKey("oauth", oauth.Oauth)
 SITZUNG_WERT = web.RequestKey("sitzung", str)  # Wert der Sitzung, die die Anfrage geöffnet hat
 _STATUS = {"unbekannt": 404, "anmeldung": 401, "letztes_geraet": 409, "intern": 500}
@@ -382,6 +384,72 @@ async def person_vergessen(anfrage: web.Request) -> web.Response:
     return _antwort(anfrage.app[SPEICHER].person_vergessen(_nummer(anfrage)))
 
 
+def _profil(daten: dict) -> str:
+    if not isinstance(daten.get("profil"), str):
+        raise Fehler("eingabe")
+    return daten["profil"]
+
+
+async def linkedin_passt(anfrage: web.Request) -> web.Response:
+    """„Passt“: bestätigt einen vermuteten LinkedIn-Treffer (Regel 6a). Nur ein Tipp des Betreibers ändert etwas."""
+    daten = await _koerper(anfrage, {"profil"})
+    return _antwort({"person": anfrage.app[SPEICHER].linkedin_entscheiden(_nummer(anfrage), _profil(daten), True)})
+
+
+async def linkedin_falsch(anfrage: web.Request) -> web.Response:
+    """„Falsche Person“: gilt dauerhaft, auch nach neuem Abruf."""
+    daten = await _koerper(anfrage, {"profil"})
+    return _antwort({"person": anfrage.app[SPEICHER].linkedin_entscheiden(_nummer(anfrage), _profil(daten), False)})
+
+
+async def nachschlagen_vorschlag(anfrage: web.Request) -> web.Response:
+    """Die Suchwörter, die beim Nachschlagen hinausgingen (Regel 6b: vorher sichtbar). Schreibt und sucht nichts."""
+    _angaben(anfrage, set())
+    return _antwort(anfrage.app[SPEICHER].nachschlagen_vorschlag(_nummer(anfrage)))
+
+
+async def nachschlagen_anstossen(anfrage: web.Request) -> web.Response:
+    """Schlägt auf Tipp des Betreibers nach (Regel 6b). Name und Firma kommen vom Betreiber und gehen allein hinaus. Die Suche
+    läuft in einem eigenen Faden, damit der Dienst (Abrufe, Seiten) währenddessen weiterläuft; das Speichern und die
+    Prüfungen übernimmt unverändert `Speicher.nachschlagen`."""
+    daten = await _koerper(anfrage, {"name", "firma"})
+    if not all(isinstance(daten.get(k), str) for k in ("name", "firma")):
+        raise Fehler("eingabe")
+    speicher, nummer = anfrage.app[SPEICHER], _nummer(anfrage)
+    laeuft = anfrage.app[NACHSCHLAGEN_LAEUFT]
+    if nummer in laeuft:
+        raise Fehler("laeuft")
+    name, firma = regeln.suchwoerter_lesen(daten["name"], daten["firma"])  # Fehler vor dem Suchen
+    if speicher.nachschlagen_vorschlag(nummer)["gesperrt"]:
+        raise Fehler("gesperrt")
+    laeuft.add(nummer)
+    try:
+        suche = anfrage.app[SUCHE]
+        try:
+            ergebnis = await asyncio.to_thread(suche, name, firma)
+            fehler = None
+        except Exception as f:  # noqa: BLE001 – weitergegeben, nachdem der Speicher die Zeile verworfen hat
+            ergebnis, fehler = None, f
+
+        def gefunden(_name, _firma):
+            if fehler is not None:
+                raise fehler
+            return ergebnis
+        return _antwort({"person": speicher.nachschlagen(nummer, name, firma, gefunden)})
+    finally:
+        laeuft.discard(nummer)
+
+
+async def nachschlagen_passt(anfrage: web.Request) -> web.Response:
+    await _koerper(anfrage, set())
+    return _antwort({"person": anfrage.app[SPEICHER].nachschlagen_entscheiden(_nummer(anfrage), True)})
+
+
+async def nachschlagen_falsch(anfrage: web.Request) -> web.Response:
+    await _koerper(anfrage, set())
+    return _antwort({"person": anfrage.app[SPEICHER].nachschlagen_entscheiden(_nummer(anfrage), False)})
+
+
 async def mcp(anfrage: web.Request) -> web.Response:
     """Eine JSON-RPC-Nachricht des Konnektors; eine Benachrichtigung bekommt 202 ohne Inhalt."""
     sprache = _sprache(anfrage)
@@ -535,15 +603,17 @@ async def _gruppen_aufraeumen(speicher: Speicher) -> None:
         await asyncio.sleep(GRUPPEN_TAKT)
 
 
-def app_bauen(einstellungen: Einstellungen, speicher: Speicher | None = None, verbinden=None, uhr=None) -> web.Application:
+def app_bauen(einstellungen: Einstellungen, speicher: Speicher | None = None, verbinden=None, uhr=None, internetsuche=None) -> web.Application:
     """Baut den Dienst. Für jedes Postfach aus den Einstellungen gibt es danach ein Konto, und mit dem Dienst läuft sein
-    Abruf im Hintergrund. `verbinden` ersetzt in Tests die Verbindung zum Mail-Server, `uhr` die Zeit der Anmeldung. Kein Zugriffsprotokoll (es nennte
+    Abruf im Hintergrund. `verbinden` ersetzt in Tests die Verbindung zum Mail-Server, `uhr` die Zeit der Anmeldung, `internetsuche` die Suche im Internet. Kein Zugriffsprotokoll (es nennte
     Adressen und Suchwörter); daneben, wenn eingestellt, der Empfangsweg der iMessage-Annahme."""
     app = web.Application(middlewares=[_fehler, _zugang], client_max_size=256 * 1024, handler_args={"access_log": None})
     app[EINSTELLUNGEN] = einstellungen
     app[SPEICHER] = speicher = speicher or Speicher(einstellungen.daten, einstellungen.landesvorwahl,
                                                     einstellungen.antwortfrist_stunden, einstellungen.offen_tage,
                                                     zeitzone=einstellungen.zeitzone)
+    app[SUCHE] = internetsuche or nachschlagen.suche_claude(einstellungen)
+    app[NACHSCHLAGEN_LAEUFT] = set()
     app[ANMELDUNG] = Anmeldung(speicher, einstellungen.adresse, uhr=uhr)
     app[OAUTH] = oauth.Oauth(speicher, app[ANMELDUNG], einstellungen.adresse)
     try:
@@ -585,7 +655,7 @@ def app_bauen(einstellungen: Einstellungen, speicher: Speicher | None = None, ve
                           ("/api/unterhaltungen/{id}/nachrichten", nachrichten), ("/api/suche", suche),
                           ("/api/unterhaltungen/{id}/einordnungen", unterhaltung_einordnungen),
                           ("/api/personen", personen), ("/api/personenliste", personenliste), ("/api/gruppen", gruppen), ("/api/termine", termine), ("/api/termine/{id}", termin),
-                          ("/api/personen/{id}", person), ("/api/personen/{id}/verlauf", person_verlauf), ("/api/merkmale", merkmale),
+                          ("/api/personen/{id}", person), ("/api/personen/{id}/verlauf", person_verlauf), ("/api/personen/{id}/nachschlagen", nachschlagen_vorschlag), ("/api/merkmale", merkmale),
                           ("/api/vorschlaege", vorschlaege), ("/api/offen/wartet-auf-mich", wartet_auf_mich), ("/api/heute", heute), ("/api/ueberblick", ueberblick), ("/api/vorrat", vorrat_abrufen),
                           ("/api/offen/ich-warte", ich_warte)):
         app.router.add_get(pfad, handler, expect_handler=_erwartung)
@@ -596,6 +666,9 @@ def app_bauen(einstellungen: Einstellungen, speicher: Speicher | None = None, ve
     app.router.add_post("/api/einordnungen/{id}/verwerfen", einordnung_verwerfen, expect_handler=_erwartung)
     for pfad, handler in (("/api/vorschlaege/{id}/annehmen", vorschlag_annehmen), ("/api/vorschlaege/{id}/verwerfen", vorschlag_verwerfen),
                           ("/api/personen/{id}/aendern", person_aendern), ("/api/personen/{id}/trennen", person_trennen), ("/api/personen/{id}/vergessen", person_vergessen),
+                          ("/api/personen/{id}/linkedin/passt", linkedin_passt), ("/api/personen/{id}/linkedin/falsch", linkedin_falsch),
+                          ("/api/personen/{id}/nachschlagen", nachschlagen_anstossen), ("/api/personen/{id}/nachschlagen/passt", nachschlagen_passt),
+                          ("/api/personen/{id}/nachschlagen/falsch", nachschlagen_falsch),
                           ("/api/gruppen/{id}/waehlen", gruppe_waehlen), ("/api/konten/{id}/aendern", konto_aendern), ("/api/zugaenge/{id}/widerrufen", zugang_widerrufen)):
         app.router.add_post(pfad, handler, expect_handler=_erwartung)
     _anmeldung_einhaengen(app)
