@@ -16,8 +16,9 @@ Die Pakete sind auf dem Stand der Entscheidungen vom 23.12.2026 ([`adr/0002-zuga
 | 3 | Personen (Mini-CRM) | #4 | Cloud: sofort | fertig (23.12.2026), siehe [Stand der Technik](#stand-der-technik-nach-paket-3-personen) |
 | 4 | Web-App mit Passkey-Anmeldung | #5 | Cloud: nach Erkundung | in Arbeit, aufgeteilt in Teile; Teil (a) Anmeldung im Dienst (#56) gebaut, siehe [Stand der Technik](#stand-der-technik-nach-paket-4a-anmeldung-mit-passkey); Teil (b) Grundgerüst der Web-App (#57) gebaut, siehe [Stand der Technik](#stand-der-technik-nach-paket-4b-grundgerüst-der-web-app); die übrigen Seiten folgen in eigenen Teil-Issues |
 | 5 | Konnektor für Claude | #6 | Cloud: nach Erkundung | in Arbeit, aufgeteilt in Teile; Teil (a) Grundgerüst (#51) gebaut, siehe [Stand der Technik](#stand-der-technik-nach-paket-5a-konnektor-grundgerüst); Teil (b) übrige Lese-Werkzeuge (#52) gebaut, siehe [Stand der Technik](#stand-der-technik-nach-paket-5b-übrige-lese-werkzeuge); Einordnen mit Belegpflicht (#53) gebaut; Zusagen merken und erledigen (#71) gebaut; Teil (d) Anmeldung der Claude-App mit Passkey (OAuth, #54) gebaut, siehe [Stand der Technik](#stand-der-technik-nach-paket-5d-anmeldung-der-claude-app-oauth); Probe am Server mit der echten Claude-App (#55) folgt |
-| 6 | Kalender und Herkunft von Terminen | #7 | Cloud: nach Erkundung | in Arbeit: 6a gebaut |
+| 6 | Kalender und Herkunft von Terminen | #7 | Cloud: nach Erkundung | in Arbeit: 6a und 6b gebaut |
 | 6a | Kalendertermine aus iCal-Daten lesen | #75 (Vorhaben #7) | Server oder Cloud | gebaut, siehe [Stand der Technik](#stand-der-technik-nach-paket-6a-kalenderdaten-lesen) |
+| 6b | Terminserien in Einzeltermine auflösen | #17 (Vorhaben #4) | Cloud | gebaut, siehe [Stand der Technik](#stand-der-technik-nach-paket-6b-terminserien) |
 | 7 | WhatsApp und Signal über Beeper | #8 | Cloud: nach Erkundung, dann Server oder Gerät | offen |
 | 8 | Heute, Tagesüberblick, Mitteilungen | #9 | Cloud: nach Erkundung, dann Server oder Gerät | in Arbeit: 8b gebaut |
 | 8b | Überblick ablegen und lesen mit Belegpflicht | #84 (Vorhaben #9) | Cloud | gebaut, siehe [Stand der Technik](#stand-der-technik-nach-paket-8b-überblick-ablegen); endgültige Form des Überblicks entscheidet der Betreiber |
@@ -757,7 +758,18 @@ Spec mit Akzeptanzkriterien: `docs/specs/fast/kalender-lesen.md`. Bisher ruft ni
 - **Dauer statt Ende:** Tage und Wochen zählen nach Ortszeit (auch über die Zeitumstellung), Stunden genau.
 - **Datenbank, Stufe 9:** `termine.abgesagt`. `termin_aufnehmen` nimmt die Angabe `abgesagt` an; `termine()` liefert abgesagte Termine nicht, sie bleiben aber samt Verknüpfungen gespeichert ([Entscheidung](offene-entscheidungen.md#kalender-abgesagte-termine)).
 
-Offen: Wiederholungsregeln und Ausnahmen (#76), Abruf, Einstellungen und an der Quelle verschwundene Termine (#77), sichere Herkunft über die Einladung (#78), Anzeige abgesagter Termine (#81). Zeitzonen mit Windows-Namen (etwa „W. Europe Standard Time“) gelten als unbekannt; wie oft sie vorkommen, zeigt die Zahl `uebergangen` im Betrieb.
+Offen: Abruf, Einstellungen und an der Quelle verschwundene Termine (#77), sichere Herkunft über die Einladung (#78), Anzeige abgesagter Termine (#81). Zeitzonen mit Windows-Namen (etwa „W. Europe Standard Time“) gelten als unbekannt; wie oft sie vorkommen, zeigt die Zahl `uebergangen` im Betrieb.
+
+## Stand der Technik nach Paket 6b (Terminserien)
+
+Spec mit Akzeptanzkriterien: `docs/specs/fast/terminserien.md`. Wie 6a ruft im Dienst noch nichts diese Funktion auf; Abruf und Wahl des Zeitraums kommen mit #18.
+
+- **`inbox/serien.py`:** reine Rechnung, nur Standardbibliothek, keine neue Bibliothek (Begründung und Ausweg `dateutil.rrule` in der Spec). Unterstützt: `FREQ` täglich bis jährlich, `INTERVAL`, `COUNT`, `UNTIL`, `BYDAY` (mit Zahl bei monatlich und jährlich mit `BYMONTH`), `BYMONTHDAY`, `BYMONTH`, `BYSETPOS`, `WKST`, `RDATE`, `EXDATE`. Alles andere (stündlich, `BYWEEKNO`, …) wirft einen Fehler; der Stamm wird dann übergangen und gezählt.
+- **`termine_lesen(text, zeitzone, von=None, bis=None)`:** Mit Zeitraum ersetzt jeder Stamm seine Einzeltermine, die `[von, bis)` berühren; ohne Zeitraum fehlen die Stämme wie in 6a. Ein geänderter Einzeltermin (`RECURRENCE-ID`) gewinnt gegen den regulären mit gleicher `folge`, auch wenn er außerhalb des Zeitraums liegt (dann fehlt er selbst im Ergebnis).
+- **Zeit:** Die Uhrzeit bleibt in der Zone des Stamms gleich, UTC wandert mit der Zeitumstellung. Lücke im Frühjahr: Versatz vor der Lücke; doppelte Stunde im Herbst: die erste. Der Beginn des Stamms zählt nur mit, wenn er zur Regel passt.
+- **Grenzen:** höchstens 1000 Einzeltermine je Serie und 100 000 Rechenschritte, sonst wird der Stamm übergangen.
+
+Offen: Abruf (#18), Anzeige (#22). Wie oft nicht unterstützte Regeln vorkommen, zeigt die Zahl `uebergangen` im Betrieb.
 
 ## Stand der Technik nach Paket 8b (Überblick ablegen)
 
