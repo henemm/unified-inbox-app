@@ -1,6 +1,8 @@
 """Anmeldung der Claude-App mit Passkey (docs/specs/fast/konnektor-oauth.md, AC-1 bis AC-14). Alle Daten sind erfunden."""
+import base64
 import hashlib
 import json
+import re
 import secrets
 from urllib.parse import parse_qs, urlsplit
 
@@ -189,6 +191,25 @@ async def test_fehlerseite_hat_viewport_wie_die_bestaetigungsseite(dienst):
     assert fehler.status == 400
     for antwort in (fehler, ok):
         assert '<meta name="viewport" content="width=device-width, initial-scale=1">' in await antwort.text()
+
+
+async def test_seiten_tragen_die_gestaltung_der_web_app_mit_engster_richtlinie(dienst):
+    # #31 (Variante A): ein eingebetteter Stil-Block, in der Richtlinie nur per Hash erlaubt, nie unsafe-inline.
+    client_id = await programm(dienst)
+    _, challenge = paar()
+    fehler = await dienst.get("/oauth/authorize", params=anfrage_von(client_id, challenge, client_id="unbekannt"))
+    ok = await dienst.get("/oauth/authorize", params=anfrage_von(client_id, challenge))
+    for antwort in (fehler, ok):
+        text, richtlinie = await antwort.text(), antwort.headers["Content-Security-Policy"]
+        bloecke = re.findall(r"<style>(.*?)</style>", text, re.S)
+        assert len(bloecke) == 1 and "<link" not in text and 'style="' not in text
+        hash_ = base64.b64encode(hashlib.sha256(bloecke[0].encode()).digest()).decode()
+        assert f"style-src 'sha256-{hash_}'" in richtlinie
+        assert "unsafe-inline" not in richtlinie and "default-src 'none'" in richtlinie
+        assert "<main>" in text
+    text = await ok.text()
+    assert 'class="karte"' in text and 'id="abbrechen"' in text and 'id="knopf"' in text
+    assert 'class="karte fehler"' in await fehler.text()
 
 
 async def test_bestaetigen_liefert_code_und_state(dienst):

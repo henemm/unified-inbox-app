@@ -101,6 +101,26 @@ async def test_trennen(dienst, monat, browser):
 
 
 @pytest.mark.parametrize("browser", BROWSER)
+async def test_vergessen_abbrechen_aendert_nichts_dann_endgueltig(dienst, monat, browser):
+    speicher, nummern = monat
+    pid = nummern["personen"]["Ida Sommer"]
+    nachrichten = speicher.db.execute("SELECT COUNT(*) FROM nachrichten").fetchone()[0]
+    async with seite(dienst, browser, angemeldet=True, pfad=f"/#/personen/{pid}") as s:
+        await s.get_by_role("heading", level=1, name="Ida Sommer").wait_for()
+        await s.get_by_role("button", name=t("web.person.vergessen")).click()
+        frage = s.get_by_role("alertdialog")
+        assert (await frage.inner_text()).startswith(texte.text("de", "web.person.vergessen_frage", name="Ida Sommer"))
+        await frage.get_by_role("button", name=t("web.person.vergessen_nein")).click()
+        await s.get_by_role("button", name=t("web.person.vergessen")).wait_for()
+        assert speicher.person(pid)["name"] == "Ida Sommer"
+        await s.get_by_role("button", name=t("web.person.vergessen")).click()
+        await s.get_by_role("button", name=t("web.person.vergessen_ja")).click()
+        await personen(s)
+        assert pid not in {p["id"] for p in speicher.personen()}
+        assert speicher.db.execute("SELECT COUNT(*) FROM nachrichten").fetchone()[0] == nachrichten
+
+
+@pytest.mark.parametrize("browser", BROWSER)
 async def test_text_aus_namen_bleibt_text(dienst, monat, browser):
     speicher, nummern = monat
     pid = nummern["personen"]["Ida Sommer"]
