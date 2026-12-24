@@ -699,7 +699,7 @@ Spec mit Akzeptanzkriterien: `docs/specs/fast/konnektor-oauth.md`. Teil (d) des 
 - **Alle Geheimnisse nur als SHA-256** (Code, Zugangs- und Erneuerungsschlüssel); keines steht in Antworten oder Protokoll. Fehler sind knappe JSON-Codes nach dem Verfahren, nie ein Grund im Klartext oder ein interner Fehler.
 - **Programm-Anmeldung ist offen** (so verlangt es das Verfahren), deshalb begrenzt: höchstens 100 Programme, Programme ohne Zugang weichen nach einem Tag, Name höchstens 80 Zeichen.
 - **Ohne `INBOX_ADRESSE`** lehnen alle diese Adressen ab wie jede Adresse ohne Zugang.
-- **Bestätigungsseite** nicht einbettbar (`Content-Security-Policy` mit `frame-ancestors 'none'`). Beide Seiten (Bestätigung und Fehlerseite) tragen die viewport-Angabe (#31, 24.12.2026). Die Gestaltung in den Farben der Web-App steht als Entwurf beim Betreiber zur Entscheidung (#31, offen); sie braucht eine Stil-Freigabe in der Richtlinie, vorgesehen ist die engste Form (ein Stil-Block mit Hash).
+- **Bestätigungsseite** nicht einbettbar (`Content-Security-Policy` mit `frame-ancestors 'none'`). Beide Seiten (Bestätigung und Fehlerseite) tragen die viewport-Angabe (#31, 24.12.2026). Beide Seiten tragen die Gestaltung der Web-App (Variante A, vom Betreiber am 24.12.2026 gewählt, #31): Farben, Karte für die Erklärung, Hauptknopf „Mit Passkey bestätigen“ und gut sichtbarer Knopf „Abbrechen“. Die Richtlinie erlaubt dafür die engste Form: genau ein eingebetteter Stil-Block per Hash (`style-src 'sha256-…'`), kein `unsafe-inline`, keine Stil-Datei. Nachweis im Handy-Format: `docs/artifacts/claude-verbinden/nachweis.png`.
 - Der Schlüssel der Instanz und eine Sitzung öffnen `/mcp` weiterhin nicht.
 
 ### Offen
