@@ -19,6 +19,8 @@ jobs:
         with:
           python-version: "3.12"
           cache: pip
+      # Die Tests der Sicherung nutzen das echte age (auf dem Server aus den Paketquellen von Ubuntu 24.04).
+      - run: sudo apt-get install -y --no-install-recommends age
       - run: pip install -r requirements.txt
       - id: playwright
         run: echo "version=$(python -c 'from importlib.metadata import version; print(version("playwright"))')" >> "$GITHUB_OUTPUT"

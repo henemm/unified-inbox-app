@@ -1,0 +1,13 @@
+# Zeitgeber der täglichen Sicherung. Kopie nach /etc/systemd/system/, dann
+# `systemctl daemon-reload && systemctl enable --now inbox-sicherung.timer`.
+[Unit]
+Description=Unified Inbox: tägliche Sicherung
+
+[Timer]
+OnCalendar=*-*-* 03:30:00
+RandomizedDelaySec=10min
+# Ist der Server zur Zeit aus gewesen, läuft die Sicherung beim nächsten Start nach.
+Persistent=true
+
+[Install]
+WantedBy=timers.target
