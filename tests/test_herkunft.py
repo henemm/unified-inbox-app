@@ -201,3 +201,32 @@ async def test_web_ohne_schluessel_und_mit_unbekannter_nummer(dienst):
     assert (await dienst.post("/api/herkunft/1/bestaetigen")).status == 401
     antwort = await dienst.post("/api/herkunft/999/bestaetigen", headers=MIT)
     assert antwort.status == 404 and (await antwort.json())["fehler"] == "unbekannt"
+
+
+# ---- #111: Zusage der Teilnehmer (docs/specs/fast/teilnehmer-zusage.md) ---------------------------------------------
+
+def test_ac5_einladungs_teilnehmer_hat_keine_zusage_bis_der_kalender_ihn_liefert(welt):
+    # AC-5 (#111): Teilnehmer aus der Einladungs-Mail tragen None; fehlt einer im Kalender, bleibt er mit None,
+    # liefert ihn der Kalender mit Zusage, trägt er diese (und seine Zeile gilt als „kalender“).
+    s, post, kalender, termin = welt
+    s.rohnachricht_aufnehmen(post, einladung())
+    zusagen = {k["wert"]: k["zusage"] for k in termin_von(s, termin)["teilnehmer"]}
+    assert zusagen == {"robin@keller.example": None, "ida.sommer@lindenhof.example": None, "ben.wolf@lindenhof.example": None}
+
+    assert s.termin_aufnehmen(kalender, {
+        "kennung": "hoffest-1", "titel": "Hoffest", "beginn": "2026-11-20T15:00:00+01:00", "ende": "2026-11-20T18:00:00+01:00",
+        "teilnehmer": [{"art": "mail", "wert": "robin@keller.example", "zusage": "zugesagt"},
+                       {"art": "mail", "wert": "ida.sommer@lindenhof.example", "name": "Ida Sommer", "zusage": "vielleicht"}]})["grund"] == "geaendert"
+    t = termin_von(s, termin)
+    assert {k["wert"]: k["zusage"] for k in t["teilnehmer"]} == {
+        "robin@keller.example": "zugesagt", "ida.sommer@lindenhof.example": "vielleicht", "ben.wolf@lindenhof.example": None}
+    assert {k["wert"]: k["zusage"] for k in s.termin(termin)["teilnehmer"]} == {
+        "robin@keller.example": "zugesagt", "ida.sommer@lindenhof.example": "vielleicht", "ben.wolf@lindenhof.example": None}
+    quellen = {r[0]: r[1] for r in s.db.execute(
+        "SELECT kn.wert, t.quelle FROM teilnehmer t JOIN kennungen kn ON kn.id = t.kennung_id WHERE t.termin_id = ?", (termin,))}
+    assert quellen == {"robin@keller.example": "kalender", "ida.sommer@lindenhof.example": "kalender", "ben.wolf@lindenhof.example": "einladung"}
+
+    # Eine weitere Einladungs-Mail ändert die Zusagen aus dem Kalender nicht.
+    s.rohnachricht_aufnehmen(post, einladung(2))
+    assert {k["wert"]: k["zusage"] for k in termin_von(s, termin)["teilnehmer"]} == {
+        "robin@keller.example": "zugesagt", "ida.sommer@lindenhof.example": "vielleicht", "ben.wolf@lindenhof.example": None}

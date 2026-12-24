@@ -119,6 +119,7 @@ Die Prüfung sitzt an einer Stelle im `speicher`, nicht in den einzelnen Werkzeu
 - **Kalender:** ein privater (iCloud) und ein dienstlicher (Google), je ein Konto. **Alle Termine** aus beiden werden eingelesen und verknüpft.
 - **Termin:** Kennung aus dem Kalender, Titel, Beginn, Ende, Ort, Veranstalter, Teilnehmer (als Kennungen, also zu Personen auflösbar).
 - **Abgesagt** (seit Datenbank-Stufe 9, #75): Ein an der Quelle abgesagter Termin wird ausgeblendet, nicht gelöscht; er bleibt samt Teilnehmern und Herkunft gespeichert ([Entscheidung](offene-entscheidungen.md#kalender-abgesagte-termine)).
+- **Zusage eines Teilnehmers** (seit Datenbank-Stufe 17, #111): Spalte `teilnehmer.zusage` mit `zugesagt`, `abgesagt`, `vielleicht` oder `offen` (aus `PARTSTAT` des Kalenders, bei Google aus `responseStatus`); NULL heißt unbekannt, etwa wenn der Kalender nichts angibt. Jeder Abruf gleicht sie mit dem Kalender ab. Teilnehmer aus Einladungs-Mails haben NULL, bis der Kalender dieselbe Person liefert; ältere Zeilen bleiben NULL bis zum nächsten Abruf.
 - **Herkunft:** Verbindung zwischen Termin und Nachricht mit **Grundlage** und **Stufe**:
 
 | Stufe | Grundlage | Wer legt sie an |

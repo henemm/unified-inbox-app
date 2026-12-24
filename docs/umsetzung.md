@@ -16,7 +16,7 @@ Die Pakete sind auf dem Stand der Entscheidungen vom 23.12.2026 ([`adr/0002-zuga
 | 3 | Personen (Mini-CRM) | #4 | Cloud: sofort | fertig (23.12.2026), siehe [Stand der Technik](#stand-der-technik-nach-paket-3-personen) |
 | 4 | Web-App mit Passkey-Anmeldung | #5 | Cloud: nach Erkundung | in Arbeit, aufgeteilt in Teile; Teil (a) Anmeldung im Dienst (#56) gebaut, siehe [Stand der Technik](#stand-der-technik-nach-paket-4a-anmeldung-mit-passkey); Teil (b) Grundgerüst der Web-App (#57) gebaut, siehe [Stand der Technik](#stand-der-technik-nach-paket-4b-grundgerüst-der-web-app); Teil (c) Eingang (#13) gebaut, siehe [Stand der Technik](#stand-der-technik-nach-paket-4c-eingang); Teil (c-2) Unterhaltung (#30) gebaut, siehe [Stand der Technik](#stand-der-technik-nach-paket-4c-2-unterhaltung); Teil (d) Personen und Person (#14) gebaut, siehe [Stand der Technik](#stand-der-technik-nach-paket-4d-personen-und-person), „Person vergessen“ (#40) gebaut, Einstellungen Teil 1 (#46) gebaut, siehe [Stand der Technik](#stand-der-technik-nach-paket-4e-1-einstellungen-quellen-und-gruppen), Suche (#39) gebaut, siehe [Stand der Technik](#stand-der-technik-nach-paket-4d-2-suche); die übrigen Seiten in eigenen Teil-Issues |
 | 5 | Konnektor für Claude | #6 | Cloud: nach Erkundung | in Arbeit, aufgeteilt in Teile; Teil (a) Grundgerüst (#51) gebaut, siehe [Stand der Technik](#stand-der-technik-nach-paket-5a-konnektor-grundgerüst); Teil (b) übrige Lese-Werkzeuge (#52) gebaut, siehe [Stand der Technik](#stand-der-technik-nach-paket-5b-übrige-lese-werkzeuge); Einordnen mit Belegpflicht (#53) gebaut; Zusagen merken und erledigen (#71) gebaut; Teil (d) Anmeldung der Claude-App mit Passkey (OAuth, #54) gebaut, siehe [Stand der Technik](#stand-der-technik-nach-paket-5d-anmeldung-der-claude-app-oauth); Probe am Server mit der echten Claude-App (#55) folgt |
-| 6 | Kalender und Herkunft von Terminen | #7 | Cloud: nach Erkundung | in Arbeit: 6a bis 6g gebaut; dienstlicher Google-Kalender über die Schnittstelle (#106) gebaut, Anmeldung am Server steht aus |
+| 6 | Kalender und Herkunft von Terminen | #7 | Cloud: nach Erkundung | in Arbeit: 6a bis 6g gebaut; dienstlicher Google-Kalender über die Schnittstelle (#106) gebaut, Anmeldung am Server steht aus; Zusage der Teilnehmer (#111) gebaut |
 | 6a | Kalendertermine aus iCal-Daten lesen | #75 (Vorhaben #7) | Server oder Cloud | gebaut, siehe [Stand der Technik](#stand-der-technik-nach-paket-6a-kalenderdaten-lesen) |
 | 6b | Terminserien in Einzeltermine auflösen | #17 (Vorhaben #4) | Cloud | gebaut, siehe [Stand der Technik](#stand-der-technik-nach-paket-6b-terminserien) |
 | 7 | WhatsApp und Signal über Beeper | #8 | Cloud: nach Erkundung, dann Server oder Gerät | offen |
@@ -273,7 +273,7 @@ Antwort: `{aufgenommen, grund, nachricht, unterhaltung}` mit `grund` leer, `dopp
 - `beteiligte` einer Unterhaltung sind alle Absender und Empfänger außer den eigenen Kennungen, dazu die Beteiligten, die der Abrufer für den Chat nennt. **Ein Chat-Abrufer nennt sie immer**, sonst ist eine eigene Nachricht an eine Person mit „Nicht für Claude“ für Claude sichtbar, bis die Person selbst schreibt.
 - Inhalte aus der Quelle (Betreff, Namen, Titel, Namen von Anhängen) werden bei Überlänge gekürzt, nie abgelehnt; Zeichen, die sich nicht speichern lassen, werden durch „�“ ersetzt. Abgelehnt wird nur, was der Abrufer selbst falsch macht (fehlende Kennung, Zeit ohne Zeitzone, unbekannte Felder). Eine Adresse, die keine ist, lehnt die Nachricht ab; der Mail-Abrufer lässt einen solchen Absender oder Empfänger weg.
 
-`termin_aufnehmen(konto_id, roh)`: `{kennung, folge, titel, beginn, ende, ganztags, ort, veranstalter, teilnehmer, abgesagt}` (`abgesagt` seit Paket 6a). Die Termine einer Serie teilen ihre `kennung`; `folge` (bei einem Einzeltermin leer) hält sie auseinander, üblich ist der ursprüngliche Beginn des einzelnen Termins. Antwort mit `grund` leer, `geaendert` oder `unveraendert`.
+`termin_aufnehmen(konto_id, roh)`: `{kennung, folge, titel, beginn, ende, ganztags, ort, veranstalter, teilnehmer, abgesagt}` (`abgesagt` seit Paket 6a). Die Termine einer Serie teilen ihre `kennung`; `folge` (bei einem Einzeltermin leer) hält sie auseinander, üblich ist der ursprüngliche Beginn des einzelnen Termins. Ein Teilnehmer darf `zusage` tragen (`zugesagt`, `abgesagt`, `vielleicht`, `offen` oder `None`, seit Stufe 17, #111); jeder andere Wert lehnt mit `eingabe` ab. Antwort mit `grund` leer, `geaendert` oder `unveraendert`.
 
 ### Datenbank, Stufe 1
 
@@ -333,7 +333,7 @@ Bewusst so gelassen:
 
 - Wird ein unveränderter Termin erneut geliefert und bringt nur einen bisher fehlenden Namen zu einer Kennung mit, lautet die Antwort `unveraendert`, der Stand zählt aber weiter. Das ist richtig: Es hat sich etwas geändert, nur nicht am Termin.
 - Blättern durch die Unterhaltungen bei sich änderndem Bestand und Anfragen, die kein gültiges HTTP sind: als Grenzen oben beschrieben.
-- Zusage und Rolle eines Teilnehmers an einem Termin speichert Stufe 1 nicht; Paket 6 (Kalender) ergänzt sie in einer neuen Stufe.
+- Zusage und Rolle eines Teilnehmers an einem Termin speichert Stufe 1 nicht. Die Zusage ergänzt Stufe 17 (#111, siehe unten); die Rolle bleibt offen.
 
 Stufe 1 wurde nach der Prüfung noch geändert, weil sie nirgends in Betrieb war. Ab jetzt gilt: nur noch anhängen.
 
@@ -821,6 +821,7 @@ Spec mit Akzeptanzkriterien: `docs/specs/fast/kalender-lesen.md`. Bisher ruft ni
 - **Übergangen und gezählt** wird ein Eintrag ohne Kennung, mit kaputter Zeit, mit Ende vor dem Beginn oder mit unbekannter Zeitzone. Nicht gezählt werden der Stamm einer Serie und ein Eintrag, den eine höhere `SEQUENCE` im selben Text verdrängt.
 - **Dauer statt Ende:** Tage und Wochen zählen nach Ortszeit (auch über die Zeitumstellung), Stunden genau.
 - **Datenbank, Stufe 9:** `termine.abgesagt`. `termin_aufnehmen` nimmt die Angabe `abgesagt` an; `termine()` liefert abgesagte Termine nicht, sie bleiben aber samt Verknüpfungen gespeichert ([Entscheidung](offene-entscheidungen.md#kalender-abgesagte-termine)).
+- **Zusage der Teilnehmer (#111, Spec `docs/specs/fast/teilnehmer-zusage.md`, Datenbank-Stufe 17):** `termine_lesen` liefert je Teilnehmer `zusage` aus `PARTSTAT` (`zugesagt`, `abgesagt`, `vielleicht`, `offen`; fehlt die Angabe oder steht etwas anderes da, `None`), der Veranstalter keine. `termin_aufnehmen` speichert sie in `teilnehmer.zusage` und gleicht sie ab (nur eine andere Zusage ergibt `geaendert`, ein unbekannter Wert `eingabe`); `termine` und `termin` liefern sie je Teilnehmer. Teilnehmer aus Einladungs-Mails bleiben `None`. Anzeige in Web-App und Konnektor folgt mit den Seiten (#88, #93).
 
 Offen: Abruf, Einstellungen und an der Quelle verschwundene Termine (#77), sichere Herkunft über die Einladung (#78), Anzeige abgesagter Termine (#81). Zeitzonen mit Windows-Namen (etwa „W. Europe Standard Time“) gelten als unbekannt; wie oft sie vorkommen, zeigt die Zahl `uebergangen` im Betrieb.
 
@@ -842,7 +843,7 @@ Spec mit Akzeptanzkriterien: `docs/specs/fast/kalender-abruf.md`.
 - **`inbox/abruf_kalender.py`:** `abrufen` holt die Termine eines Kalenders (`caldav` mit Titel des Kalenders im Konto, oder `abo` mit geheimer Adresse), löst Serien auf (6b), nimmt sie mit `termin_aufnehmen` auf und entfernt mit `Speicher.termine_abgleichen`, was im Zeitraum an der Quelle fehlt. Nur GET, PROPFIND, REPORT; Zugangsdaten nur an den Anbieter, Weiterleitungen woandershin werden nicht befolgt. Zustand, Pausen und Protokoll über `abruf_mail.lauf` und `schleife`.
 - **Einstellungen:** `INBOX_KALENDER` (Kurznamen) und je Kalender `INBOX_KALENDER_<NAME>_ART|ADRESSE|BENUTZER|PASSWORT|TITEL|BEZEICHNUNG|ZEITZONE`; dazu `INBOX_KALENDER_RUECKBLICK` (24 Monate), `_VORSCHAU` (12) und `_TAKT` (900 s). Der Dienst legt je Kalender ein Konto der Art `kalender` an und startet die Schleife.
 - **Störungsgrund `kalender`:** Titel nicht gefunden oder Adresse unbekannt (HTTP 404); Text unter `stoerung.kalender`.
-- **Art `google` (#106, Spec `docs/specs/fast/google-kalender.md`):** `inbox/google_kalender.py` liest den Hauptkalender über die Calendar API v3 (ein POST an die Token-Adresse je Durchgang, sonst nur GET, höchstens 50 Seiten) und setzt jedes Ereignis in iCalendar-Text um, der wie beim Abo durch `kalender.termine_lesen` läuft; Veranstalter und Teilnehmer kommen mit, Räume nicht, Zusagen werden noch nicht gespeichert (#111). Einstellungen `…_CLIENT_ID`, `…_CLIENT_GEHEIMNIS`, `…_ERNEUERUNG`, `…_ADRESSE` optional. Einmalige Anmeldung mit `python3 -m inbox.google_kalender` (siehe `docs/betrieb.md`).
+- **Art `google` (#106, Spec `docs/specs/fast/google-kalender.md`):** `inbox/google_kalender.py` liest den Hauptkalender über die Calendar API v3 (ein POST an die Token-Adresse je Durchgang, sonst nur GET, höchstens 50 Seiten) und setzt jedes Ereignis in iCalendar-Text um, der wie beim Abo durch `kalender.termine_lesen` läuft; Veranstalter und Teilnehmer kommen mit, Räume nicht, die Zusage je Teilnehmer wird gespeichert (#111). Einstellungen `…_CLIENT_ID`, `…_CLIENT_GEHEIMNIS`, `…_ERNEUERUNG`, `…_ADRESSE` optional. Einmalige Anmeldung mit `python3 -m inbox.google_kalender` (siehe `docs/betrieb.md`).
 - **Offen aus der Prüfung von #75:** Windows-Zonennamen werden weiter übergangen; wie oft, zeigt `uebergangen` im Ergebnis des Durchgangs (noch nicht im Protokoll). Ein Abruf gegen echte Konten ist nicht Teil dieses Pakets.
 
 ## Stand der Technik nach Paket 8b (Überblick ablegen)
@@ -951,3 +952,13 @@ Je Postfach, alle optional: `INBOX_POSTFACH_<NAME>_SMTP_HOST`, `_SMTP_PORT` (Vor
 - Schnittstelle in der Web-App, Entwurf, Freigabe durch Tipp, Anzeige des Protokolls (Seiten folgen).
 - Chat-Kanäle, jeweils eigene Entscheidung des Betreibers.
 - Neue Datenbank-Stufe: Wer als zweiter nach `main` kommt, zählt die Stufe eins weiter (hier Stufe 16, weil #109 Stufe 15 belegt).
+
+## Stand der Technik nach #111 (Zusage der Teilnehmer)
+
+Spec: `docs/specs/fast/teilnehmer-zusage.md`. Der Kalender-Abruf speichert je Teilnehmer, ob er zugesagt hat.
+
+- **Datenbank, Stufe 17:** Spalte `teilnehmer.zusage` (`zugesagt`, `abgesagt`, `vielleicht`, `offen` oder NULL, per CHECK abgesichert).
+- **Kalender:** `PARTSTAT` (auch klein geschrieben) wird auf diese Werte abgebildet; fehlt er oder ist er anders (etwa `DELEGATED`), bleibt die Zusage NULL und der Teilnehmer sonst unverändert. Bei Google gilt `responseStatus`, den der Google-Weg auf `PARTSTAT` abbildet.
+- **Speicher:** `termin_aufnehmen` nimmt `zusage` je Teilnehmer an und vergleicht sie mit; ändert sich nur eine Zusage, lautet die Antwort `geaendert`. Bei doppelter Adresse gilt die erste Angabe. `termine()` und `termin()` liefern `zusage` je Teilnehmer, ohne Angabe `None`.
+- **Einladungen:** Teilnehmer aus Einladungs-Mails bleiben bei NULL, bis der Kalender dieselbe Person liefert; ältere Zeilen füllen sich beim nächsten Abruf.
+- **Tests:** `tests/test_kalender.py`, `tests/test_herkunft.py`, `tests/test_google_kalender.py`.

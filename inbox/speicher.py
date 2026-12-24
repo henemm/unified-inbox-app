@@ -388,7 +388,13 @@ SCHEMA = (
         OR NEW.unterhaltung IS NOT OLD.unterhaltung OR NEW.nachricht IS NOT OLD.nachricht
     BEGIN SELECT RAISE(ABORT, 'ausgang_unveraenderlich'); END;
     """,
+    # Stufe 17 (Zusage der Teilnehmer, #111): Wie ein Teilnehmer auf den Termin geantwortet hat, laut Kalender. NULL heißt
+    # unbekannt (der Kalender nennt nichts, oder die Zeile stammt aus einer Einladungs-Mail); der nächste Abruf füllt sie.
+    """
+    ALTER TABLE teilnehmer ADD COLUMN zusage TEXT CHECK (zusage IS NULL OR zusage IN ('zugesagt', 'abgesagt', 'vielleicht', 'offen'));
+    """,
 )
+ZUSAGEN = ("zugesagt", "abgesagt", "vielleicht", "offen")  # Zusage eines Teilnehmers; None heißt unbekannt
 AUSGANG_ERGEBNISSE = ("gesendet", "abgelehnt", "teilweise", "fehler")  # Endwerte; davor steht jeder Eintrag auf „offen“
 
 _MARKE = re.compile(r"^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z)~(\d{1,18})$")
@@ -2087,9 +2093,9 @@ class Speicher:
 
         `roh`: kennung (Termin-Kennung des Kalenders), folge (nur bei Serien: was diesen einen Termin der Serie
         kennzeichnet, etwa sein ursprünglicher Beginn), titel, beginn, ende (mit Zeitzone; bei ganztags=True Tage als
-        JJJJ-MM-TT, das Ende ist der letzte Tag selbst), ort, veranstalter {art, wert, name}, teilnehmer [{art, wert, name}],
-        abgesagt (bleibt gespeichert, `termine` liefert ihn nicht; ohne Angabe gilt er als nicht abgesagt).
-        Derselbe Termin unverändert ändert nichts; mit anderen Angaben wird er aktualisiert.
+        JJJJ-MM-TT, das Ende ist der letzte Tag selbst), ort, veranstalter {art, wert, name}, teilnehmer [{art, wert, name, zusage}],
+        abgesagt (bleibt gespeichert, `termine` liefert ihn nicht; ohne Angabe gilt er als nicht abgesagt). zusage: ZUSAGEN oder None.
+        Derselbe Termin unverändert ändert nichts; mit anderen Angaben (auch nur einer anderen Zusage) wird er aktualisiert.
         Antwort: {aufgenommen, grund, termin}; grund ist leer (neu), `geaendert` oder `unveraendert`.
         """
         roh = _nur(roh, _TERMIN_FELDER)
@@ -2109,7 +2115,7 @@ class Speicher:
             if konto["kanal"] != "kalender":
                 raise Fehler("konto_kanal")
             veranstalter = self._kennung(roh["veranstalter"])["id"] if roh.get("veranstalter") is not None else None
-            teilnehmer = sorted({self._kennung(angabe)["id"] for angabe in _liste(roh.get("teilnehmer"))})
+            teilnehmer = self._teilnehmer_angaben(roh.get("teilnehmer"))
             neu = (titel, beginn, ende, ganztags, ort, veranstalter, abgesagt)
             alt = db.execute("SELECT * FROM termine WHERE konto_id = ? AND quelle_kennung = ? AND folge = ?",
                              (konto["id"], kennung, folge)).fetchone()
@@ -2121,17 +2127,30 @@ class Speicher:
                 grund = ""
             else:
                 nummer = alt["id"]
-                bisher = [z[0] for z in db.execute("SELECT kennung_id FROM teilnehmer WHERE termin_id = ? AND quelle = 'kalender' ORDER BY kennung_id", (nummer,))]
+                bisher = [tuple(z) for z in db.execute("SELECT kennung_id, zusage FROM teilnehmer WHERE termin_id = ? AND quelle = 'kalender' ORDER BY kennung_id", (nummer,))]
                 if neu == tuple(alt[s] for s in ("titel", "beginn", "ende", "ganztags", "ort", "veranstalter_id", "abgesagt")) and bisher == teilnehmer:
                     return {"aufgenommen": False, "grund": "unveraendert", "termin": nummer}
                 db.execute("UPDATE termine SET titel = ?, beginn = ?, ende = ?, ganztags = ?, ort = ?, veranstalter_id = ?, abgesagt = ?, geaendert = ?"
                            " WHERE id = ?", (*neu, jetzt, nummer))
                 db.execute("DELETE FROM teilnehmer WHERE termin_id = ? AND quelle = 'kalender'", (nummer,))
                 grund = "geaendert"
-            db.executemany("INSERT INTO teilnehmer (termin_id, kennung_id) VALUES (?, ?)"
-                           " ON CONFLICT (termin_id, kennung_id) DO UPDATE SET quelle = 'kalender'", [(nummer, k) for k in teilnehmer])
+            db.executemany("INSERT INTO teilnehmer (termin_id, kennung_id, zusage) VALUES (?, ?, ?) ON CONFLICT (termin_id, kennung_id)"
+                           " DO UPDATE SET quelle = 'kalender', zusage = excluded.zusage", [(nummer, k, z) for k, z in teilnehmer])
             self._einladungen_verknuepfen(termin_id=nummer)
         return {"aufgenommen": True, "grund": grund, "termin": nummer}
+
+    def _teilnehmer_angaben(self, angaben) -> list[tuple[int, str | None]]:
+        """(Kennung, Zusage) je Teilnehmer eines Termins, nach Kennung sortiert; bei doppelter Kennung gilt die erste
+        Angabe. Eine Zusage außerhalb von ZUSAGEN (None heißt unbekannt) lehnt er mit `eingabe` ab."""
+        teilnehmer: dict[int, str | None] = {}
+        for angabe in _liste(angaben):
+            zusage = angabe.get("zusage") if isinstance(angabe, dict) else None
+            if zusage is not None and zusage not in ZUSAGEN:
+                raise Fehler("eingabe")
+            if isinstance(angabe, dict):
+                angabe = {k: v for k, v in angabe.items() if k != "zusage"}
+            teilnehmer.setdefault(self._kennung(angabe)["id"], zusage)
+        return sorted(teilnehmer.items())
 
     def _einladungen_verknuepfen(self, termin_id: int | None = None, nachricht_id: int | None = None) -> None:
         """Verbindet Termine und Nachrichten mit derselben Termin-Kennung (einer der beiden ist angegeben): Die Herkunft ist
@@ -2561,13 +2580,17 @@ class Speicher:
         veranstalter = self._kennungen(" WHERE kn.id = ?", z["veranstalter_id"])
         herkunft = self._herkunft(z["id"], fuer_claude)
         stufe = next((x for x in ("bestaetigt", "sicher", "vermutet") if any(h["stufe"] == x for h in herkunft)), "unbekannt")
+        teilnehmer = self._kennungen(" JOIN teilnehmer t ON t.kennung_id = kn.id WHERE t.termin_id = ? ORDER BY kn.id", z["id"])
+        zusagen = self.db.execute("SELECT t.zusage FROM teilnehmer t JOIN kennungen kn ON kn.id = t.kennung_id WHERE t.termin_id = ?"
+                                  " ORDER BY kn.id", (z["id"],)).fetchall()
+        for kennung, zeile in zip(teilnehmer, zusagen):
+            kennung["zusage"] = zeile[0]
         return {
             "id": z["id"], "kennung": z["quelle_kennung"], "folge": z["folge"], "titel": z["titel"], "beginn": z["beginn"], "ende": z["ende"],
             "ganztags": bool(z["ganztags"]), "ort": z["ort"],
             "konto": {"id": z["konto_id"], "kanal": z["kanal"], "bezeichnung": z["bezeichnung"]},
             "veranstalter": veranstalter[0] if veranstalter else None,
-            "teilnehmer": self._kennungen(" JOIN teilnehmer t ON t.kennung_id = kn.id WHERE t.termin_id = ? ORDER BY kn.id", z["id"]),
-            "herkunft": herkunft, "herkunft_stufe": stufe,
+            "teilnehmer": teilnehmer, "herkunft": herkunft, "herkunft_stufe": stufe,
         }
 
     def _kontakt(self, kennung_ids: list[int], fuer_claude: bool) -> dict:
