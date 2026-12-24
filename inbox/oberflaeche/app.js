@@ -810,6 +810,90 @@ function seiteTermin(id) {
   return el('main', { class: 'termine-seite' }, el('a', { class: 'zurueck', href: '#/termine', text: '‹ ' + t('web.termin.zurueck') }), kopf, meta, fehler, woher, bisher);
 }
 
+// Zeit seit einem Zeitpunkt als Zahl mit Einheit („4 Minuten“), für „vor {dauer}“ und „seit {dauer}“.
+function dauer(iso) {
+  const minuten = Math.max(0, Math.round((Date.now() - new Date(iso)) / 60000));
+  const [wert, einheit] = minuten < 60 ? [minuten, 'minute'] : minuten < 1440 ? [Math.round(minuten / 60), 'hour'] : [Math.round(minuten / 1440), 'day'];
+  return new Intl.NumberFormat(document.documentElement.lang || undefined, { style: 'unit', unit: einheit, unitDisplay: 'long' }).format(wert);
+}
+
+function seiteEinstellungen() {
+  const inhalt = el('div', { class: 'einstellungen-inhalt' });
+  const fehler = el('p', { class: 'fehler', role: 'alert' });
+  const karte = (...kinder) => el('div', { class: 'karte' }, ...kinder);
+
+  async function aendern(knopf, pfad, daten) {
+    knopf.disabled = true;
+    try {
+      await senden(pfad, daten);
+      laden();
+    } catch {
+      fehler.textContent = t('web.fehler');
+      knopf.disabled = false;
+    }
+  }
+
+  function zustandText(k) {
+    if (k.zustand === 'laeuft') return k.letzter_abruf ? fmt(t('web.einstellungen.abruf'), { dauer: dauer(k.letzter_abruf) }) : '';
+    if (k.zustand === 'gestoert') return fmt(t('web.einstellungen.seit_stoerung'), { dauer: dauer(k.zustand_seit) });
+    return t('web.einstellungen.zustand_' + k.zustand);
+  }
+
+  function quelle(k) {
+    const marke = k.zustand === 'laeuft' ? 'web.einstellungen.laeuft' : k.zustand === 'gestoert' ? 'web.einstellungen.gestoert' : '';
+    const b = el('button', { type: 'button', class: 'schalter', role: 'switch', 'aria-checked': String(k.nicht_fuer_claude) },
+      el('span', { text: t('web.person.nicht_fuer_claude') }), el('i'));
+    b.addEventListener('click', () => aendern(b, '/api/konten/' + k.id + '/aendern', { nicht_fuer_claude: b.getAttribute('aria-checked') !== 'true' }));
+    return karte(el('p', {}, el('b', { text: k.bezeichnung || t('web.kanal.' + k.kanal) }), ' ', marke ? el('span', { class: 'marke', text: t(marke) }) : ''),
+      el('small', { text: zustandText(k) }), b);
+  }
+
+  function waehlen(g, ausgewaehlt, text, haupt) {
+    const b = el('button', { type: 'button', class: 'knopf', text });
+    b.classList.toggle('haupt', haupt);
+    b.addEventListener('click', () => aendern(b, '/api/gruppen/' + g.id + '/waehlen', { ausgewaehlt }));
+    return b;
+  }
+
+  function gruppe(g) {
+    if (g.ausgewaehlt === null) {
+      return karte(el('p', {}, el('b', { text: g.titel }), ' ', el('span', { class: 'marke', text: t('web.einstellungen.offen') })),
+        el('div', { class: 'knoepfe' }, waehlen(g, true, t('web.einstellungen.einlesen'), true), abwaehlen(g, t('web.einstellungen.nicht_einlesen'))));
+    }
+    if (g.ausgewaehlt) return karte(el('p', {}, el('b', { text: g.titel })), el('small', { text: t('web.einstellungen.wird_gelesen') }), abwaehlen(g, t('web.einstellungen.nicht_einlesen')));
+    return karte(el('p', {}, el('b', { text: g.titel })), el('small', { text: t('web.einstellungen.wird_nicht_gelesen') }), waehlen(g, true, t('web.einstellungen.einlesen'), false));
+  }
+
+  function abwaehlen(g, text) {
+    const knopf = el('button', { type: 'button', class: 'knopf', text });
+    const frage = el('div', { class: 'karte', role: 'alertdialog', 'aria-labelledby': 'abwahl-' + g.id, hidden: true });
+    const ja = el('button', { type: 'button', class: 'knopf', text: t('web.einstellungen.abwahl_ja') });
+    ja.classList.add('haupt');
+    const nein = el('button', { type: 'button', class: 'knopf', text: t('web.einstellungen.abwahl_nein') });
+    frage.append(el('p', { id: 'abwahl-' + g.id, text: fmt(t('web.einstellungen.abwahl_frage'), { gruppe: g.titel }) }),
+      el('div', { class: 'knoepfe' }, ja, nein));
+    knopf.addEventListener('click', () => { frage.hidden = false; knopf.hidden = true; nein.focus(); });
+    nein.addEventListener('click', () => { frage.hidden = true; knopf.hidden = false; knopf.focus(); });
+    ja.addEventListener('click', () => aendern(ja, '/api/gruppen/' + g.id + '/waehlen', { ausgewaehlt: false }));
+    return el('div', {}, knopf, frage);
+  }
+
+  async function laden() {
+    try {
+      const [{ konten }, { gruppen }] = await Promise.all([holen('/api/konten'), holen('/api/gruppen')]);
+      fehler.textContent = '';
+      const neu = gruppen.filter((g) => g.ausgewaehlt === null).length;
+      inhalt.replaceChildren(el('h2', { text: t('web.einstellungen.quellen') }), ...konten.map(quelle),
+        ...(gruppen.length ? [el('h2', { text: neu ? fmt(t('web.einstellungen.gruppen_neu'), { n: neu }) : t('web.einstellungen.gruppen') }), ...gruppen.map(gruppe)] : []));
+    } catch {
+      fehler.textContent = t('web.fehler');
+    }
+  }
+
+  laden();
+  return el('main', { class: 'personen-seite' }, el('h1', { text: t('web.nav.einstellungen') }), fehler, inhalt);
+}
+
 function rahmen(aktiv, rest) {
   const nav = el('nav');
   for (const ziel of NAV) {
@@ -826,7 +910,8 @@ function rahmen(aktiv, rest) {
   const inhalt = aktiv === 'heute' ? seiteHeute() : aktiv === 'ueberblick' ? seiteUeberblick() : aktiv === 'eingang' ? seiteGeteilt()
     : aktiv === 'termine' ? (/^\d+$/.test(rest ?? '') ? seiteTermin(rest) : seiteTermine())
       : aktiv === 'personen' ? (/^\d+$/.test(rest ?? '') ? seitePerson(rest) : seitePersonen())
-      : el('main', {}, el('h1', { text: t('web.nav.' + aktiv) }));
+        : aktiv === 'einstellungen' ? seiteEinstellungen()
+          : el('main', {}, el('h1', { text: t('web.nav.' + aktiv) }));
   return [inhalt, nav];
 }
 

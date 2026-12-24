@@ -1217,3 +1217,45 @@ async def test_heute_lesen_beschreibung_in_beiden_sprachen_und_eingaben(dienst, 
     assert speicher.leseprotokoll(zugang=nummer) == []
     englisch, fehler = await aufruf(dienst, schluessel, "heute_lesen", **{"Accept-Language": "en"})
     assert not fehler and not any(a in englisch for a in ABSCHNITTE_DE)
+
+
+# ---- Ausnahme „Nicht für Claude“ je Konto wirkt sofort (Issue #46, Paket 4e) ----------------------------------------
+
+async def test_konto_ausnahme_aus_der_web_app_wirkt_sofort_in_jedem_werkzeug(dienst, zugang):
+    speicher, _, schluessel = zugang
+    u, n = _sichtbar(speicher)
+    konto = speicher.unterhaltung(u)["konto"]["id"]
+    meine = {x["id"] for x in speicher.unterhaltungen(anzahl=200)["unterhaltungen"] if x["konto"]["id"] == konto}
+    meine_nachrichten = [m["id"] for x in meine for m in speicher.nachrichten(x, anzahl=200)["nachrichten"]]
+    wort = speicher.nachricht(n[0])["betreff"].split()[0] if speicher.nachricht(n[0])["betreff"] else ""
+
+    async def lesen_alle():
+        """Alles, was Claude sieht: jede Unterhaltung aus dem Eingang, jede Unterhaltung einzeln, jede Nachricht, die Suche."""
+        gesehen, eingaben = set(), {}
+        for _ in range(60):
+            text, fehler = await aufruf(dienst, schluessel, "eingang_lesen", eingaben)
+            assert not fehler
+            gesehen |= set(nummern(text, "Unterhaltung"))
+            if not weiter(text):
+                break
+            eingaben = {"weiter": weiter(text)}
+        einzeln = {x: await aufruf(dienst, schluessel, "unterhaltung_lesen", {"unterhaltung": x}) for x in meine}
+        nachrichten = {m: await aufruf(dienst, schluessel, "nachricht_lesen", {"nachricht": m}) for m in meine_nachrichten}
+        suche = await aufruf(dienst, schluessel, "suchen", {"text": wort}) if wort else ("", False)
+        return gesehen, einzeln, nachrichten, suche
+
+    gesehen, einzeln, nachrichten, suche = await lesen_alle()
+    assert gesehen & meine and all(not f for _, f in einzeln.values()) and all(not f for _, f in nachrichten.values())
+    speicher.konto_nicht_fuer_claude(konto, True)  # dieselbe Methode wie die Seite Einstellungen
+    gesehen, einzeln, nachrichten, suche = await lesen_alle()
+    unbekannt, _ = await aufruf(dienst, schluessel, "unterhaltung_lesen", {"unterhaltung": max(meine) + 10000})
+    assert not gesehen & meine
+    assert all(f and t == unbekannt for t, f in einzeln.values())
+    assert all(f for _, f in nachrichten.values())
+    assert not set(nummern(suche[0], "Unterhaltung")) & meine
+    for name in ("quellen_zustand", "personen_suchen", "offenes_lesen", "termine_lesen", "heute_lesen"):
+        text, fehler = await aufruf(dienst, schluessel, name, {"text": "a"} if name == "personen_suchen" else {})
+        assert not set(nummern(text, "Unterhaltung")) & meine, name
+    speicher.konto_nicht_fuer_claude(konto, False)  # und ebenso sofort zurück
+    gesehen, einzeln, _, _ = await lesen_alle()
+    assert gesehen & meine and all(not f for _, f in einzeln.values())

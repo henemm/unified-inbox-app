@@ -401,3 +401,7 @@ a.mehr { display: inline-flex; align-items: center; min-height: 44px; margin-top
   .stufe.sicher, .stufe.bestaetigt { color: #7FD6A0; }
   .stufe.vermutet { color: #F5C98A; }
 }
+
+/* ---- Einstellungen (Paket 4e) ------------------------------------------------------------------------------ */
+.einstellungen-inhalt .karte .karte { margin-top: 10px; }
+.einstellungen-inhalt .karte > .knopf { width: 100%; margin-top: 10px; }

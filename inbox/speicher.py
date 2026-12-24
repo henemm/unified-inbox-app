@@ -30,6 +30,7 @@ BELEGE_HOECHSTENS = 20  # so viele Nachrichten hält ein Vorschlag höchstens al
 TAGE_HOECHSTENS = 3650  # so weit reicht der Zeitraum im Eingang höchstens zurück
 BETEILIGTE_HOECHSTENS = 8  # so viele Beteiligte nennt die Liste je Unterhaltung; die Zahl aller steht daneben
 ZUGANG_ARTEN = ("schluessel", "claude_app")  # eigener Schlüssel (Claude Code) oder Anmeldung aus der Claude-App
+GRUPPE_FRIST_TAGE = 30  # so lange bleiben die Nachrichten einer abgewählten Gruppe, bis sie gelöscht werden
 LESEPROTOKOLL_TAGE = 90  # so lange bleibt ein Eintrag im Leseprotokoll
 LESEPROTOKOLL_ARTEN = ("unterhaltungen", "nachrichten", "personen", "termine", "konten")
 EINSCHAETZUNGEN = ("wichtig", "kann_warten", "erledigt")
@@ -597,6 +598,18 @@ class Speicher:
     def konten(self, fuer_claude: bool = False) -> list[dict]:
         bedingung = " WHERE nicht_fuer_claude = 0" if fuer_claude else ""
         return [self._konto_aus(z) for z in self.db.execute("SELECT * FROM konten" + bedingung + " ORDER BY id")]
+
+    def konto_nicht_fuer_claude(self, konto_id: int, ausgenommen: bool, wer: str = "ich") -> dict:
+        """Setzt oder nimmt die Ausnahme „Nicht für Claude“ eines Kontos. Sie wirkt sofort: Alle Abfragen für Claude
+        prüfen das Konto bei jedem Aufruf."""
+        self._nur_ich(wer)
+        wert = _wahr(ausgenommen)
+        with self._schreiben() as db:
+            z = self._eins("SELECT * FROM konten WHERE id = ?", self._nummer(konto_id))
+            if z["nicht_fuer_claude"] != wert:
+                db.execute("UPDATE konten SET nicht_fuer_claude = ? WHERE id = ?", (wert, z["id"]))
+                self._vermerken(wer, "konto", z["id"], "nicht_fuer_claude", nicht_fuer_claude=bool(wert))
+        return self.konto(z["id"])
 
     def konto_marke(self, konto_id: int) -> dict:
         """Die Marke des Abrufers: bis wohin er die Quelle abgeholt hat (Form je Quelle). Leer vor dem ersten Abruf.
@@ -1665,7 +1678,7 @@ class Speicher:
     def gruppe_waehlen(self, unterhaltung_id: int, ausgewaehlt: bool, wer: str = "ich") -> dict:
         """Entscheidet, ob eine Gruppe eingelesen wird. Nach einem Nein kommt nichts Neues hinzu, und Claude bekommt aus
         der Gruppe nichts mehr; die Unterhaltung merkt sich den Zeitpunkt. Das Löschen der schon gespeicherten Nachrichten
-        nach 30 Tagen baut das Paket für die Chat-Kanäle; ein Ja davor nimmt die Abwahl zurück."""
+        nach 30 Tagen macht `abgewaehlte_gruppen_loeschen`; ein Ja davor nimmt die Abwahl zurück."""
         self._nur_ich(wer)
         wert = _wahr(ausgewaehlt)
         with self._schreiben() as db:
@@ -1688,6 +1701,25 @@ class Speicher:
                                  + (_FUER_CLAUDE if fuer_claude else "")
                                  + " ORDER BY u.gruppe_ausgewaehlt IS NOT NULL, u.titel COLLATE NOCASE, u.id")
         return [self._gruppe_aus(z) for z in zeilen]
+
+    def abgewaehlte_gruppen_loeschen(self, jetzt: datetime | None = None) -> int:
+        """Löscht die gespeicherten Nachrichten der Gruppen, die seit mindestens `GRUPPE_FRIST_TAGE` Tagen auf „nicht
+        einlesen“ stehen, samt den Einordnungen, die sich nur auf sie stützen. Die Gruppe selbst bleibt (als Entscheidung
+        „nicht einlesen“). Gibt die Zahl der geleerten Gruppen zurück; ein zweiter Lauf findet nichts mehr."""
+        grenze = ((jetzt or datetime.now(timezone.utc)) - timedelta(days=GRUPPE_FRIST_TAGE)).strftime("%Y-%m-%dT%H:%M:%SZ")
+        with self._schreiben() as db:
+            gruppen = [z[0] for z in db.execute("SELECT id FROM unterhaltungen WHERE art = 'gruppe' AND gruppe_ausgewaehlt = 0"
+                                                " AND abgewaehlt_am != '' AND abgewaehlt_am <= ? AND anzahl > 0", (grenze,))]
+            for gruppe in gruppen:
+                stuetzen = [z[0] for z in db.execute("SELECT DISTINCT b.einordnung_id FROM belege b JOIN nachrichten n"
+                                                     " ON n.id = b.nachricht_id WHERE n.unterhaltung_id = ?", (gruppe,))]
+                geloescht = db.execute("DELETE FROM nachrichten WHERE unterhaltung_id = ?", (gruppe,)).rowcount
+                db.execute("DELETE FROM einordnungen WHERE unterhaltung_id = ?", (gruppe,))
+                db.executemany("DELETE FROM einordnungen WHERE id = ? AND NOT EXISTS (SELECT 1 FROM belege WHERE einordnung_id = ?)",
+                               [(e, e) for e in stuetzen])
+                db.execute("UPDATE unterhaltungen SET anzahl = 0, erste_zeit = NULL, letzte_zeit = NULL WHERE id = ?", (gruppe,))
+                self._vermerken("ich", "unterhaltung", gruppe, "gruppe_geleert", nachrichten=geloescht)
+        return len(gruppen)
 
     # ---- Aufnehmen --------------------------------------------------------------------------------------------
 
