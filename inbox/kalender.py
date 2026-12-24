@@ -2,7 +2,7 @@
 
 Hier gibt es weder Netz noch Datenbank. Was in einem Kalender steht, ist Daten fremder Herkunft: Es wird gelesen,
 gesäubert und gekürzt, nie als Anweisung verstanden. Ein kaputter Eintrag wird übergangen und gezählt, die anderen
-werden gelesen. Wiederholungsregeln wertet dieses Modul nicht aus (#76).
+werden gelesen. Wiederholungsregeln löst `serien.py` im Zeitraum auf (#17).
 """
 from __future__ import annotations
 
@@ -12,7 +12,7 @@ import zoneinfo
 from datetime import date, datetime, timedelta, timezone
 from functools import cached_property, lru_cache
 
-from . import regeln
+from . import regeln, serien
 from .regeln import Fehler
 
 TEILNEHMER_HOECHSTENS = 500
@@ -202,26 +202,62 @@ def _termin(teil: _Teil, zeitzone: str) -> dict:
     }
 
 
-def termine_lesen(text: str, zeitzone: str) -> dict:
+def _zeiten(angaben: list[tuple[dict, str]], ortszone: str) -> list[date | datetime]:
+    """EXDATE und RDATE: mehrere Zeilen, je Zeile eine Liste; eine Zeitspanne (PERIOD) wird nicht gelesen."""
+    return [_zeit((zusaetze, stueck.strip()), ortszone) for zusaetze, wert in angaben for stueck in wert.split(",")]
+
+
+def _serie(teil: _Teil, zeitzone: str, von: datetime, bis: datetime) -> list[dict]:
+    """Die Einzeltermine eines Serien-Stamms im Zeitraum; ValueError, wenn die Serie nicht gelesen werden kann."""
+    ortszone = (teil.kalender.zone if teil.kalender else "") or zeitzone
+    basis, beginn = _termin(teil, zeitzone), _zeit(teil.erste("DTSTART"), ortszone)
+    ende, ganz = _ende(teil, beginn, ortszone), not isinstance(beginn, datetime)
+    laenge = ende - beginn if ganz else ende.astimezone(timezone.utc) - beginn.astimezone(timezone.utc)
+    starts = serien.einzeltermine(beginn, teil.wert("RRULE").strip(), _zeiten(teil.alle("RDATE"), ortszone),
+                                  _zeiten(teil.alle("EXDATE"), ortszone), laenge + timedelta(days=1) if ganz else laenge, von, bis)
+    return [{**basis, "folge": _als_text(s), "beginn": _als_text(s),
+             "ende": _als_text(s + laenge if ganz else s.astimezone(timezone.utc) + laenge)} for s in starts]
+
+
+def _im_zeitraum(termin: dict, von: datetime, bis: datetime) -> bool:
+    """Überschneidet sich der Termin (Zeiten wie gespeichert) mit [von, bis)?"""
+    if termin["ganztags"]:
+        anfang = datetime.fromisoformat(termin["beginn"]).replace(tzinfo=timezone.utc)
+        schluss = datetime.fromisoformat(termin["ende"]).replace(tzinfo=timezone.utc) + timedelta(days=1)
+    else:
+        anfang, schluss = (datetime.fromisoformat(termin[f]) for f in ("beginn", "ende"))
+    return anfang < bis and (schluss > von or anfang >= von)
+
+
+def termine_lesen(text: str, zeitzone: str, von: datetime | None = None, bis: datetime | None = None) -> dict:
     """Liest Kalenderdaten: {termine, uebergangen}. Jeder Termin passt unverändert in `Speicher.termin_aufnehmen`.
 
     `zeitzone`: gilt für Zeiten ohne Zone, wenn der Kalender selbst keine nennt; `uebergangen`: Zahl der Einträge ohne
-    Kennung, mit kaputter Zeit oder unbekannter Zone. Der Stamm einer Serie fehlt und zählt nicht dazu (#76). Steht ein
-    Termin doppelt im Text, gilt die höhere SEQUENCE, bei Gleichstand der spätere Eintrag.
+    Kennung, mit kaputter Zeit, unbekannter Zone oder einer Serie, die nicht aufgelöst werden kann (siehe `serien.py`).
+    `von`/`bis` (Zeitpunkte mit Zone): Ist der Zeitraum gegeben, ersetzt jede Serie ihre Einzeltermine, die sich mit
+    [von, bis) überschneiden; ein geänderter Einzeltermin (RECURRENCE-ID) gewinnt gegen den regulären. Ohne Zeitraum fehlen
+    die Serien-Stämme und zählen nicht dazu. Steht ein Termin doppelt im Text, gilt die höhere SEQUENCE, bei Gleichstand
+    der spätere Eintrag.
     """
     gelesen: dict[tuple[str, str], tuple[int, dict]] = {}
     uebergangen = 0
     for teil in _zerlegen(text):
-        if not teil.erste("RECURRENCE-ID") and (teil.erste("RRULE") or teil.erste("RDATE")):
+        stamm = not teil.erste("RECURRENCE-ID") and (teil.erste("RRULE") or teil.erste("RDATE"))
+        if stamm and (von is None or bis is None):
             continue
         try:
-            termin = _termin(teil, zeitzone)
+            # Einzeltermine einer Serie stehen unter jeder SEQUENCE zurück: Ein geänderter Einzeltermin gewinnt immer.
+            eintraege = [(-1, t) for t in _serie(teil, zeitzone, von, bis)] if stamm else [(None, _termin(teil, zeitzone))]
         except (ValueError, OverflowError, Fehler):
             uebergangen += 1
             continue
         stand = re.fullmatch(r"\s*(\d{1,10})\s*", teil.wert("SEQUENCE"), re.ASCII)
-        nummer = int(stand[1]) if stand else 0
-        schluessel = (termin["kennung"], termin["folge"])
-        if schluessel not in gelesen or nummer >= gelesen[schluessel][0]:
-            gelesen[schluessel] = (nummer, termin)
-    return {"termine": [termin for _, termin in gelesen.values()], "uebergangen": uebergangen}
+        for rang, termin in eintraege:
+            nummer = (int(stand[1]) if stand else 0) if rang is None else rang
+            schluessel = (termin["kennung"], termin["folge"])
+            if schluessel not in gelesen or nummer >= gelesen[schluessel][0]:
+                gelesen[schluessel] = (nummer, termin)
+    termine = [termin for _, termin in gelesen.values()]
+    if von is not None and bis is not None:  # auch geänderte Einzeltermine: nur, was den Zeitraum berührt
+        termine = [t for t in termine if _im_zeitraum(t, von, bis)]
+    return {"termine": termine, "uebergangen": uebergangen}
