@@ -16,7 +16,7 @@ Die Pakete sind auf dem Stand der Entscheidungen vom 23.12.2026 ([`adr/0002-zuga
 | 3 | Personen (Mini-CRM) | #4 | Cloud: sofort | fertig (23.12.2026), siehe [Stand der Technik](#stand-der-technik-nach-paket-3-personen) |
 | 4 | Web-App mit Passkey-Anmeldung | #5 | Cloud: nach Erkundung | in Arbeit, aufgeteilt in Teile; Teil (a) Anmeldung im Dienst (#56) gebaut, siehe [Stand der Technik](#stand-der-technik-nach-paket-4a-anmeldung-mit-passkey); Teil (b) Grundgerüst der Web-App (#57) gebaut, siehe [Stand der Technik](#stand-der-technik-nach-paket-4b-grundgerüst-der-web-app); die übrigen Seiten folgen in eigenen Teil-Issues |
 | 5 | Konnektor für Claude | #6 | Cloud: nach Erkundung | in Arbeit, aufgeteilt in Teile; Teil (a) Grundgerüst (#51) gebaut, siehe [Stand der Technik](#stand-der-technik-nach-paket-5a-konnektor-grundgerüst); Teil (b) übrige Lese-Werkzeuge (#52) gebaut, siehe [Stand der Technik](#stand-der-technik-nach-paket-5b-übrige-lese-werkzeuge); Einordnen mit Belegpflicht (#53) gebaut; Zusagen merken und erledigen (#71) gebaut; Teil (d) Anmeldung der Claude-App mit Passkey (OAuth, #54) gebaut, siehe [Stand der Technik](#stand-der-technik-nach-paket-5d-anmeldung-der-claude-app-oauth); Probe am Server mit der echten Claude-App (#55) folgt |
-| 6 | Kalender und Herkunft von Terminen | #7 | Cloud: nach Erkundung | in Arbeit: 6a und 6b gebaut |
+| 6 | Kalender und Herkunft von Terminen | #7 | Cloud: nach Erkundung | in Arbeit: 6a bis 6c gebaut |
 | 6a | Kalendertermine aus iCal-Daten lesen | #75 (Vorhaben #7) | Server oder Cloud | gebaut, siehe [Stand der Technik](#stand-der-technik-nach-paket-6a-kalenderdaten-lesen) |
 | 6b | Terminserien in Einzeltermine auflösen | #17 (Vorhaben #4) | Cloud | gebaut, siehe [Stand der Technik](#stand-der-technik-nach-paket-6b-terminserien) |
 | 7 | WhatsApp und Signal über Beeper | #8 | Cloud: nach Erkundung, dann Server oder Gerät | offen |
@@ -762,7 +762,7 @@ Offen: Abruf, Einstellungen und an der Quelle verschwundene Termine (#77), siche
 
 ## Stand der Technik nach Paket 6b (Terminserien)
 
-Spec mit Akzeptanzkriterien: `docs/specs/fast/terminserien.md`. Wie 6a ruft im Dienst noch nichts diese Funktion auf; Abruf und Wahl des Zeitraums kommen mit #18.
+Spec mit Akzeptanzkriterien: `docs/specs/fast/terminserien.md`. Wie 6a ruft im Dienst noch nichts diese Funktion auf; Abruf und Wahl des Zeitraums kamen mit #18 (6c).
 
 - **`inbox/serien.py`:** reine Rechnung, nur Standardbibliothek, keine neue Bibliothek (Begründung und Ausweg `dateutil.rrule` in der Spec). Unterstützt: `FREQ` täglich bis jährlich, `INTERVAL`, `COUNT`, `UNTIL`, `BYDAY` (mit Zahl bei monatlich und jährlich mit `BYMONTH`), `BYMONTHDAY`, `BYMONTH`, `BYSETPOS`, `WKST`, `RDATE`, `EXDATE`. Alles andere (stündlich, `BYWEEKNO`, …) wirft einen Fehler; der Stamm wird dann übergangen und gezählt.
 - **`termine_lesen(text, zeitzone, von=None, bis=None)`:** Mit Zeitraum ersetzt jeder Stamm seine Einzeltermine, die `[von, bis)` berühren; ohne Zeitraum fehlen die Stämme wie in 6a. Ein geänderter Einzeltermin (`RECURRENCE-ID`) gewinnt gegen den regulären mit gleicher `folge`, auch wenn er außerhalb des Zeitraums liegt (dann fehlt er selbst im Ergebnis).
@@ -770,6 +770,15 @@ Spec mit Akzeptanzkriterien: `docs/specs/fast/terminserien.md`. Wie 6a ruft im D
 - **Grenzen:** höchstens 1000 Einzeltermine je Serie und 100 000 Rechenschritte, sonst wird der Stamm übergangen.
 
 Offen: Abruf (#18), Anzeige (#22). Wie oft nicht unterstützte Regeln vorkommen, zeigt die Zahl `uebergangen` im Betrieb.
+
+## Stand der Technik nach Paket 6c (Kalender abrufen)
+
+Spec mit Akzeptanzkriterien: `docs/specs/fast/kalender-abruf.md`.
+
+- **`inbox/abruf_kalender.py`:** `abrufen` holt die Termine eines Kalenders (`caldav` mit Titel des Kalenders im Konto, oder `abo` mit geheimer Adresse), löst Serien auf (6b), nimmt sie mit `termin_aufnehmen` auf und entfernt mit `Speicher.termine_abgleichen`, was im Zeitraum an der Quelle fehlt. Nur GET, PROPFIND, REPORT; Zugangsdaten nur an den Anbieter, Weiterleitungen woandershin werden nicht befolgt. Zustand, Pausen und Protokoll über `abruf_mail.lauf` und `schleife`.
+- **Einstellungen:** `INBOX_KALENDER` (Kurznamen) und je Kalender `INBOX_KALENDER_<NAME>_ART|ADRESSE|BENUTZER|PASSWORT|TITEL|BEZEICHNUNG|ZEITZONE`; dazu `INBOX_KALENDER_RUECKBLICK` (24 Monate), `_VORSCHAU` (12) und `_TAKT` (900 s). Der Dienst legt je Kalender ein Konto der Art `kalender` an und startet die Schleife.
+- **Störungsgrund `kalender`:** Titel nicht gefunden oder Adresse unbekannt (HTTP 404); Text unter `stoerung.kalender`.
+- **Offen aus der Prüfung von #75:** Windows-Zonennamen werden weiter übergangen; wie oft, zeigt `uebergangen` im Ergebnis des Durchgangs (noch nicht im Protokoll). Ein Abruf gegen echte Konten ist nicht Teil dieses Pakets.
 
 ## Stand der Technik nach Paket 8b (Überblick ablegen)
 

@@ -170,11 +170,14 @@ def test_vorlage_der_einstellungen_nennt_jede_einstellung_und_keinen_echten_wert
     assert geladen.port == Einstellungen().port and geladen.schluessel == "" and geladen.postfaecher == ()
     # Die Angaben je Postfach stehen als Beispiel in Kommentaren (ein Postfach gibt es in der Vorlage nicht).
     beispiele = dict(z[2:].split("=", 1) for z in vorlage.splitlines() if z.startswith("# INBOX_"))
-    assert set(beispiele) == {"INBOX_POSTFACH_MAIL_PRIVAT_" + angabe for angabe in einstellungen_modul.POSTFACH_ANGABEN}
+    assert set(beispiele) == {"INBOX_POSTFACH_MAIL_PRIVAT_" + angabe for angabe in einstellungen_modul.POSTFACH_ANGABEN} | {
+        "INBOX_KALENDER_KAL_PRIVAT_" + angabe for angabe in einstellungen_modul.KALENDER_ANGABEN}
     assert beispiele["INBOX_POSTFACH_MAIL_PRIVAT_HOST"].endswith(".example.org") and beispiele["INBOX_POSTFACH_MAIL_PRIVAT_PASSWORT"].startswith("<")
     # Auch mit dem Beispiel-Postfach lässt sich die Vorlage laden.
     postfach, = einstellungen_modul.laden({**zeilen, **beispiele, "INBOX_POSTFAECHER": "mail-privat"}).postfaecher
     assert (postfach.kurzname, postfach.port, postfach.adressen, postfach.bezeichnung) == ("mail-privat", 993, ("ich@example.org",), "Mail privat")
+    kalender, = einstellungen_modul.laden({**zeilen, **beispiele, "INBOX_KALENDER": "kal-privat"}).kalender
+    assert (kalender.kurzname, kalender.art, kalender.zeitzone) == ("kal-privat", "caldav", "Europe/Berlin")
 
 
 # ---- Lesen der Beispieldaten (AC-04) -------------------------------------------------------------------------------

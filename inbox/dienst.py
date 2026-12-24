@@ -16,7 +16,7 @@ import secrets
 
 from aiohttp import web
 
-from . import abruf_linkedin, abruf_mail, annahme_imessage, konnektor, oauth, seiten, texte
+from . import abruf_kalender, abruf_linkedin, abruf_mail, annahme_imessage, konnektor, oauth, seiten, texte
 from .anmeldung import Anmeldung
 from .einstellungen import Einstellungen
 from .regeln import Fehler
@@ -403,6 +403,7 @@ def app_bauen(einstellungen: Einstellungen, speicher: Speicher | None = None, ve
     app[OAUTH] = oauth.Oauth(speicher, app[ANMELDUNG], einstellungen.adresse)
     try:
         postfaecher = [(abruf_mail.konto_einrichten(speicher, zugang), zugang) for zugang in einstellungen.postfaecher]
+        kalender = [(abruf_kalender.konto_einrichten(speicher, zugang), zugang) for zugang in einstellungen.kalender]
         linkedin = abruf_linkedin.konto_einrichten(speicher) if einstellungen.linkedin_token else None
         annahme_imessage.anhaengen(app, einstellungen, speicher)
     except Fehler:
@@ -414,6 +415,10 @@ def app_bauen(einstellungen: Einstellungen, speicher: Speicher | None = None, ve
         for konto_id, zugang in postfaecher:
             abrufe.append(asyncio.create_task(abruf_mail.schleife(
                 speicher, konto_id, zugang, takt=einstellungen.mail_takt, rueckblick=einstellungen.mail_rueckblick, verbinden=verbinden)))
+        for konto_id, zugang in kalender:
+            abrufe.append(asyncio.create_task(abruf_mail.schleife(
+                speicher, konto_id, zugang, takt=einstellungen.kalender_takt, abruf=abruf_kalender.abrufen,
+                rueckblick=einstellungen.kalender_rueckblick, vorschau=einstellungen.kalender_vorschau)))
         if linkedin is not None:
             abrufe.append(asyncio.create_task(abruf_mail.schleife(
                 speicher, linkedin, abruf_linkedin.Zugang(einstellungen.linkedin_token), takt=einstellungen.linkedin_takt,
