@@ -100,6 +100,14 @@ async def test_abruf_des_dienstes_ist_gleich_lesen_mit_select_nicht(server, tmp_
     assert ergebnis["urteil"] == "ABWEICHUNG" and ergebnis["ende"] == 1 and zahlen(ergebnis)["geaendert"] > 0
 
 
+def test_recent_ist_keine_abweichung(server, tmp_path):  # Befund der Gegenprüfung: \Recent setzt jeder fremde SELECT
+    vorher = stand(server, tmp_path / "vorher.json")
+    server.ordner["INBOX"].nachrichten[2].kennzeichen.add("\\Recent")
+    server.ordner["INBOX"].nachrichten[3].kennzeichen.add("\\RECENT")
+    ergebnis = gelesen.vergleich(vorher, stand(server, tmp_path / "nachher.json"))
+    assert ergebnis["urteil"] == "GLEICH" and ergebnis["ende"] == 0 and zahlen(ergebnis)["geaendert"] == 0
+
+
 def test_neu_nummerierter_und_fehlender_ordner(server, tmp_path):  # AC-5
     vorher = stand(server, tmp_path / "vorher.json")
     server.ordner["Sent Messages"].gueltigkeit += 1

@@ -65,7 +65,8 @@ def _ordner_messen(postfach: ImapPostfach, name: str) -> dict:
         kopf = block[0] if isinstance(block, tuple) else block
         nummer, kennzeichen = _NUMMER.search(kopf or b""), _KENNZEICHEN.search(kopf or b"")
         if nummer and kennzeichen:
-            worte = sorted(kennzeichen.group(1).decode("ascii", "replace").split())
+            # \Recent gehört zur Sitzung (jeder fremde SELECT ändert es), nicht zur Nachricht: zählt nicht mit.
+            worte = sorted(w for w in kennzeichen.group(1).decode("ascii", "replace").split() if w.lower() != "\\recent")
             nachrichten[nummer.group(1).decode()] = [pruefsumme(" ".join(worte)), int("\\seen" in [w.lower() for w in worte])]
     return {"gueltigkeit": gueltigkeit, "naechste": hoechste + 1, "zahl": zahl, "nachrichten": nachrichten}
 
