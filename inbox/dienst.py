@@ -321,6 +321,21 @@ async def person_aendern(anfrage: web.Request) -> web.Response:
     return _antwort({"person": anfrage.app[SPEICHER].person_aendern(_nummer(anfrage), daten)})
 
 
+async def gruppe_waehlen(anfrage: web.Request) -> web.Response:
+    daten = await _koerper(anfrage, {"ausgewaehlt"})
+    if "ausgewaehlt" not in daten:
+        raise Fehler("eingabe")
+    return _antwort({"gruppe": anfrage.app[SPEICHER].gruppe_waehlen(_nummer(anfrage), daten["ausgewaehlt"])})
+
+
+async def konto_aendern(anfrage: web.Request) -> web.Response:
+    """Von der Seite aus nur der Schalter „Nicht für Claude“."""
+    daten = await _koerper(anfrage, {"nicht_fuer_claude"})
+    if "nicht_fuer_claude" not in daten:
+        raise Fehler("eingabe")
+    return _antwort({"konto": anfrage.app[SPEICHER].konto_nicht_fuer_claude(_nummer(anfrage), daten["nicht_fuer_claude"])})
+
+
 async def person_trennen(anfrage: web.Request) -> web.Response:
     daten = await _koerper(anfrage, {"art", "wert"})
     return _antwort(anfrage.app[SPEICHER].kennung_loesen(_nummer(anfrage), daten))
@@ -472,6 +487,19 @@ def _oauth_einhaengen(app: web.Application) -> None:
         app.router.add_post(pfad, handler, expect_handler=_erwartung)
 
 
+GRUPPEN_TAKT = 6 * 3600  # Sekunden zwischen zwei Läufen, die abgewählte Gruppen nach 30 Tagen leeren
+
+
+async def _gruppen_aufraeumen(speicher: Speicher) -> None:
+    """Leert beim Start und dann regelmäßig die Gruppen, deren Abwahl 30 Tage alt ist (Hinweis der Seite Einstellungen)."""
+    while True:
+        try:
+            speicher.abgewaehlte_gruppen_loeschen()
+        except Exception:  # ein Fehler darf den Dienst nicht beenden; beim nächsten Lauf wird es erneut versucht
+            logging.getLogger(__name__).exception("abgewählte Gruppen leeren")
+        await asyncio.sleep(GRUPPEN_TAKT)
+
+
 def app_bauen(einstellungen: Einstellungen, speicher: Speicher | None = None, verbinden=None, uhr=None) -> web.Application:
     """Baut den Dienst. Für jedes Postfach aus den Einstellungen gibt es danach ein Konto, und mit dem Dienst läuft sein
     Abruf im Hintergrund. `verbinden` ersetzt in Tests die Verbindung zum Mail-Server, `uhr` die Zeit der Anmeldung. Kein Zugriffsprotokoll (es nennte
@@ -501,6 +529,7 @@ def app_bauen(einstellungen: Einstellungen, speicher: Speicher | None = None, ve
             abrufe.append(asyncio.create_task(abruf_mail.schleife(
                 speicher, konto_id, zugang, takt=einstellungen.kalender_takt, abruf=abruf_kalender.abrufen,
                 rueckblick=einstellungen.kalender_rueckblick, vorschau=einstellungen.kalender_vorschau)))
+        abrufe.append(asyncio.create_task(_gruppen_aufraeumen(speicher)))
         if linkedin is not None:
             abrufe.append(asyncio.create_task(abruf_mail.schleife(
                 speicher, linkedin, abruf_linkedin.Zugang(einstellungen.linkedin_token), takt=einstellungen.linkedin_takt,
@@ -530,7 +559,8 @@ def app_bauen(einstellungen: Einstellungen, speicher: Speicher | None = None, ve
     app.router.add_post("/api/herkunft/{id}/verwerfen", herkunft_verwerfen, expect_handler=_erwartung)
     app.router.add_post("/api/einordnungen/{id}/verwerfen", einordnung_verwerfen, expect_handler=_erwartung)
     for pfad, handler in (("/api/vorschlaege/{id}/annehmen", vorschlag_annehmen), ("/api/vorschlaege/{id}/verwerfen", vorschlag_verwerfen),
-                          ("/api/personen/{id}/aendern", person_aendern), ("/api/personen/{id}/trennen", person_trennen), ("/api/personen/{id}/vergessen", person_vergessen)):
+                          ("/api/personen/{id}/aendern", person_aendern), ("/api/personen/{id}/trennen", person_trennen), ("/api/personen/{id}/vergessen", person_vergessen),
+                          ("/api/gruppen/{id}/waehlen", gruppe_waehlen), ("/api/konten/{id}/aendern", konto_aendern)):
         app.router.add_post(pfad, handler, expect_handler=_erwartung)
     _anmeldung_einhaengen(app)
     _oauth_einhaengen(app)
