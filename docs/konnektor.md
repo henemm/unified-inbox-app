@@ -45,7 +45,7 @@ Namen und Beschreibungen stehen im Textkatalog, Deutsch und Englisch.
 | `termine_lesen` | Termine eines Zeitraums |
 | `heute_lesen` | Heute aus festen Regeln, ohne Angaben: wartet auf dich, Termine heute und morgen, gestörte Quellen |
 | `termin_lesen` | entfällt: `termine_lesen` nennt Teilnehmer und Vorgeschichte je Person |
-| `offenes_lesen` | „wartet auf mich“, „ich warte“, offene Zusagen |
+| `offenes_lesen` | „wartet auf mich“ (ab 24 Stunden, von Hand Abgehaktes fehlt), „ich warte“ (ab 48 Stunden, auch von Hand Markiertes), offene Zusagen; markieren und abhaken kann nur der Betreiber in der Web-App, Claude hat dafür kein Werkzeug (#81) |
 | `quellen_zustand` | läuft jeder Abruf, seit wann ist etwas gestört |
 
 ### Einordnen (nur im eigenen System)

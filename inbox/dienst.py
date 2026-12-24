@@ -347,6 +347,25 @@ async def person_aendern(anfrage: web.Request) -> web.Response:
     return _antwort({"person": anfrage.app[SPEICHER].person_aendern(_nummer(anfrage), daten)})
 
 
+async def _schalter(anfrage: web.Request, feld: str) -> bool:
+    daten = await _koerper(anfrage, {feld})
+    if feld not in daten:
+        raise Fehler("eingabe")
+    return daten[feld]
+
+
+async def unterhaltung_wartend(anfrage: web.Request) -> web.Response:
+    """„Du wartest“ von Hand setzen oder aufheben (dieselbe Methode wie überall; nur der Betreiber, Claude schreibt hier nicht)."""
+    wartend = await _schalter(anfrage, "wartend")
+    return _antwort({"unterhaltung": anfrage.app[SPEICHER].unterhaltung_wartend(_nummer(anfrage), wartend)})
+
+
+async def unterhaltung_erledigt(anfrage: web.Request) -> web.Response:
+    """„Wartet auf dich“ von Hand abhaken oder zurücknehmen; gilt bis zur nächsten eingehenden Nachricht."""
+    erledigt = await _schalter(anfrage, "erledigt")
+    return _antwort({"unterhaltung": anfrage.app[SPEICHER].unterhaltung_erledigt(_nummer(anfrage), erledigt)})
+
+
 async def gruppe_waehlen(anfrage: web.Request) -> web.Response:
     daten = await _koerper(anfrage, {"ausgewaehlt"})
     if "ausgewaehlt" not in daten:
@@ -611,7 +630,7 @@ def app_bauen(einstellungen: Einstellungen, speicher: Speicher | None = None, ve
     app[EINSTELLUNGEN] = einstellungen
     app[SPEICHER] = speicher = speicher or Speicher(einstellungen.daten, einstellungen.landesvorwahl,
                                                     einstellungen.antwortfrist_stunden, einstellungen.offen_tage,
-                                                    zeitzone=einstellungen.zeitzone)
+                                                    zeitzone=einstellungen.zeitzone, warte_stunden=einstellungen.warte_stunden)
     app[SUCHE] = internetsuche or nachschlagen.suche_claude(einstellungen)
     app[NACHSCHLAGEN_LAEUFT] = set()
     app[ANMELDUNG] = Anmeldung(speicher, einstellungen.adresse, uhr=uhr)
@@ -669,6 +688,7 @@ def app_bauen(einstellungen: Einstellungen, speicher: Speicher | None = None, ve
                           ("/api/personen/{id}/linkedin/passt", linkedin_passt), ("/api/personen/{id}/linkedin/falsch", linkedin_falsch),
                           ("/api/personen/{id}/nachschlagen", nachschlagen_anstossen), ("/api/personen/{id}/nachschlagen/passt", nachschlagen_passt),
                           ("/api/personen/{id}/nachschlagen/falsch", nachschlagen_falsch),
+                          ("/api/unterhaltungen/{id}/wartend", unterhaltung_wartend), ("/api/unterhaltungen/{id}/erledigt", unterhaltung_erledigt),
                           ("/api/gruppen/{id}/waehlen", gruppe_waehlen), ("/api/konten/{id}/aendern", konto_aendern), ("/api/zugaenge/{id}/widerrufen", zugang_widerrufen)):
         app.router.add_post(pfad, handler, expect_handler=_erwartung)
     _anmeldung_einhaengen(app)

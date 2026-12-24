@@ -257,14 +257,15 @@ def test_offen_wartet_auf_mich_und_ich_warte():
     # AC-18: gemessen an der letzten Nachricht einer direkten Unterhaltung.
     jetzt = "2026-11-30T11:00:00Z"
 
-    def offen(richtung, zeit, text="", markiert=False, frist=24, tage=90):
-        return regeln.offen(richtung, zeit, text, markiert, jetzt, frist, tage)
+    def offen(richtung, zeit, text="", markiert=False, frist=24, tage=90, warte=48):
+        return regeln.offen(richtung, zeit, text, markiert, jetzt, frist, tage, warte)
 
     assert offen("eingehend", "2026-11-29T11:00:00Z") == "wartet_auf_mich"  # genau so alt wie die Frist
     assert offen("eingehend", "2026-11-29T11:00:01Z") == ""  # noch in der Frist
     assert offen("eingehend", "2026-11-29T11:00:01Z", frist=1) == "wartet_auf_mich"
     assert offen("eingehend", "2026-11-20T08:00:00Z", "Kommst du?", markiert=True) == "wartet_auf_mich"
-    assert offen("ausgehend", "2026-11-30T10:59:00Z", "Passt Dienstag?") == "ich_warte"  # sofort, ohne Frist
+    assert offen("ausgehend", "2026-11-30T10:59:00Z", "Passt Dienstag?") == ""  # erst nach der Wartezeit (Grenzen: tests/test_wartezeiten.py)
+    assert offen("ausgehend", "2026-11-28T11:00:00Z", "Passt Dienstag?") == "ich_warte"  # genau 48 Stunden
     assert offen("ausgehend", "2026-11-20T08:00:00Z", "Ja, passt.") == ""
     assert offen("ausgehend", "2026-11-20T08:00:00Z", "Ja, passt.", markiert=True) == "ich_warte"
     assert offen("ausgehend", "2026-11-20T08:00:00Z", "> Passt Dienstag?\nJa.") == ""

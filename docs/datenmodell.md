@@ -89,8 +89,8 @@ Gebaut mit Paket 3; Akzeptanzkriterien in [`specs/feature/personen.md`](specs/fe
 ### Was das Mini-CRM daraus rechnet
 
 - Kontakt-Geschichte: alle Unterhaltungen einer Person über alle Kanäle, zeitlich geordnet. Erster und letzter Kontakt zählen direkte Unterhaltungen ganz, aus Gruppen nur, was die Person selbst geschrieben hat.
-- „Wartet auf mich“: letzte Nachricht einer direkten Unterhaltung ist eingehend und älter als eine einstellbare Frist (Vorgabe 24 Stunden).
-- „Ich warte“: letzte Nachricht ist ausgehend und enthält eine Frage oder ist als wartend markiert. Eine neue Nachricht hebt die Markierung auf.
+- „Wartet auf mich“ (in der Web-App „Wartet auf dich“): letzte Nachricht einer direkten Unterhaltung ist eingehend und älter als eine einstellbare Frist (Vorgabe 24 Stunden). Der Betreiber kann es von Hand abhaken (Tabelle `erledigt`: Unterhaltung, die Nachricht, die beim Abhaken die letzte war, Zeit, wer); das gilt nur bis zur nächsten eingehenden Nachricht, denn dann ist die letzte Nachricht eine andere.
+- „Ich warte“ (in der Web-App „Du wartest“): letzte Nachricht ist ausgehend, enthält eine Frage oder ist von Hand als wartend markiert (Tabelle `wartend`, gleicher Aufbau), und ist älter als eine einstellbare Wartezeit (Vorgabe 48 Stunden; gilt auch für Markiertes). Eine neue Nachricht hebt die Markierung auf.
 - Beides nur, solange die letzte Nachricht nicht älter ist als eine zweite Frist (Vorgabe 90 Tage); danach ist es Geschichte.
 - Funkstille: Personen mit Merkmal (etwa „wichtig“), deren letzter Kontakt länger zurückliegt als gewünscht. Noch nicht gebaut ([Entscheidungen](offene-entscheidungen.md#personen-was-von-selbst-geschieht-und-was-nur-vorgeschlagen-wird)).
 
