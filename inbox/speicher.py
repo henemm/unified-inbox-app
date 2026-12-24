@@ -364,7 +364,32 @@ SCHEMA = (
     ALTER TABLE aufgaben ADD COLUMN weg TEXT NOT NULL DEFAULT 'web' CHECK (weg IN ('web', 'oauth'));
     CREATE INDEX aufgaben_weg ON aufgaben(weg, zweck);
     """,
+    # Stufe 16 (Ausgangs-Protokoll, #117): Jede Sendung, bevor sie losgeht. Ohne Fremdschlüssel und mit Werten statt
+    # Verweisen, damit das Löschen von Konto, Person oder Unterhaltung den Eintrag nicht mitreißt. Die Trigger verhindern
+    # jedes Löschen; ändern lassen sich nur Ergebnis, Fehlertext und Message-ID, und nur solange das Ergebnis „offen“ ist.
+    """
+    CREATE TABLE ausgang (
+        id INTEGER PRIMARY KEY, einmal_schluessel TEXT NOT NULL UNIQUE, zeit TEXT NOT NULL, konto TEXT NOT NULL,
+        an_name TEXT NOT NULL DEFAULT '', an_adresse TEXT NOT NULL, betreff TEXT NOT NULL DEFAULT '', herkunft TEXT NOT NULL,
+        geaendert INTEGER NOT NULL, geraet TEXT NOT NULL, pruefwert TEXT NOT NULL, message_id TEXT NOT NULL DEFAULT '',
+        unterhaltung INTEGER, nachricht INTEGER, fehlertext TEXT NOT NULL DEFAULT '',
+        ergebnis TEXT NOT NULL DEFAULT 'offen' CHECK (ergebnis IN ('offen', 'gesendet', 'abgelehnt', 'teilweise', 'fehler')));
+    CREATE TRIGGER ausgang_nie_loeschen BEFORE DELETE ON ausgang BEGIN SELECT RAISE(ABORT, 'ausgang_unveraenderlich'); END;
+    -- REPLACE löscht bei einem Konflikt still die alte Zeile, ohne dass der DELETE-Trigger feuert; darum bricht ein
+    -- Einfügen mit schon vergebener Nummer oder schon vergebenem Einmal-Schlüssel hier ab.
+    CREATE TRIGGER ausgang_nie_ersetzen BEFORE INSERT ON ausgang
+    WHEN EXISTS (SELECT 1 FROM ausgang WHERE id = NEW.id OR einmal_schluessel = NEW.einmal_schluessel)
+    BEGIN SELECT RAISE(ABORT, 'ausgang_unveraenderlich'); END;
+    CREATE TRIGGER ausgang_nur_ergebnis BEFORE UPDATE ON ausgang
+    WHEN OLD.ergebnis != 'offen' OR NEW.id IS NOT OLD.id OR NEW.einmal_schluessel IS NOT OLD.einmal_schluessel
+        OR NEW.zeit IS NOT OLD.zeit OR NEW.konto IS NOT OLD.konto OR NEW.an_name IS NOT OLD.an_name
+        OR NEW.an_adresse IS NOT OLD.an_adresse OR NEW.betreff IS NOT OLD.betreff OR NEW.herkunft IS NOT OLD.herkunft
+        OR NEW.geaendert IS NOT OLD.geaendert OR NEW.geraet IS NOT OLD.geraet OR NEW.pruefwert IS NOT OLD.pruefwert
+        OR NEW.unterhaltung IS NOT OLD.unterhaltung OR NEW.nachricht IS NOT OLD.nachricht
+    BEGIN SELECT RAISE(ABORT, 'ausgang_unveraenderlich'); END;
+    """,
 )
+AUSGANG_ERGEBNISSE = ("gesendet", "abgelehnt", "teilweise", "fehler")  # Endwerte; davor steht jeder Eintrag auf „offen“
 
 _MARKE = re.compile(r"^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z)~(\d{1,18})$")
 _ROH_FELDER = {"kennung", "unterhaltung", "zeit", "von", "an", "richtung", "betreff", "text", "original", "adresse",
@@ -2609,6 +2634,82 @@ class Speicher:
                 "wartet_auf_mich": {"anzahl": len(wartend), "unterhaltungen": [self._unterhaltung_aus(z) for z in wartend[:HEUTE_WARTET]],
                                     "mehr": len(wartend) > HEUTE_WARTET},
                 "termine": {"heute": je_tag[tag], "morgen": je_tag[morgen]}, "quellen": quellen}
+
+    # ---- Ausgang: Bezug einer Antwort und Protokoll jeder Sendung (#117) --------------------------------------------
+
+    def antwort_bezug(self, nachricht_id: int, fuer_claude: bool = False) -> dict:
+        """Worauf sich eine Antwort bezieht: Konto, Unterhaltung, Kennung, Betreff, Absender und die früheren Verweise
+        des Fadens (die bekannten älter als die Nachricht, älteste zuerst). `Reply-To` kennt der Speicher nicht."""
+        self._nicht_fuer_claude(fuer_claude)  # Senden ist allein Sache des Betreibers
+        z = self._eins("SELECT n.id, n.konto_id, n.unterhaltung_id, n.quelle_kennung, n.zeit, n.betreff, k.kurzname, k.kanal,"
+                       " kn.art AS von_art, kn.wert AS von_wert, kn.name AS von_name FROM nachrichten n"
+                       " JOIN konten k ON k.id = n.konto_id LEFT JOIN kennungen kn ON kn.id = n.absender_id WHERE n.id = ?",
+                       self._nummer(nachricht_id))
+        verweise = [v[0] for v in self.db.execute(
+            "SELECT v.kennung FROM verweise v LEFT JOIN nachrichten n ON n.konto_id = v.konto_id AND n.quelle_kennung = v.kennung"
+            " WHERE v.konto_id = ? AND v.unterhaltung_id = ? AND v.kennung != ? AND (n.zeit IS NULL OR n.zeit <= ?)"
+            " ORDER BY n.zeit IS NOT NULL, n.zeit, v.kennung", (z["konto_id"], z["unterhaltung_id"], z["quelle_kennung"], z["zeit"]))]
+        return {"nachricht": z["id"], "konto_id": z["konto_id"], "konto": z["kurzname"], "kanal": z["kanal"],
+                "unterhaltung": z["unterhaltung_id"], "kennung": z["quelle_kennung"], "betreff": z["betreff"],
+                "von": {"art": z["von_art"], "wert": z["von_wert"], "name": z["von_name"] or ""} if z["von_art"] else None,
+                "verweise": verweise}
+
+    @staticmethod
+    def _herkunft_lesen(herkunft) -> str:
+        """Herkunft des Entwurfs: {art: betreiber} oder {art: claude, zeit, belege}; ein Entwurf von Claude braucht Belege."""
+        _nur(herkunft, {"art", "zeit", "belege"})
+        if herkunft.get("art") == "betreiber" and set(herkunft) == {"art"}:
+            return json.dumps(herkunft)
+        if herkunft.get("art") != "claude":
+            raise Fehler("eingabe")
+        belege = _liste(herkunft.get("belege"))
+        if not belege or any(isinstance(b, bool) or not isinstance(b, int) or not 0 < b <= _GROESSTE_ZAHL for b in belege):
+            raise Fehler("beleg_fehlt")
+        return json.dumps({"art": "claude", "zeit": regeln.zeitpunkt_lesen(herkunft.get("zeit")), "belege": belege})
+
+    def ausgang_anlegen(self, daten: dict) -> dict:
+        """Legt den Protokoll-Eintrag einer Sendung mit Ergebnis „offen“ an, bevor sie losgeht. Ein schon vergebener
+        Einmal-Schlüssel scheitert an der Datenbank (sqlite3.IntegrityError)."""
+        d = _nur(daten, {"einmal_schluessel", "konto", "an_name", "an_adresse", "betreff", "herkunft", "geaendert",
+                         "geraet", "pruefwert", "message_id", "unterhaltung", "nachricht"})
+        werte = (regeln.text_lesen(d.get("einmal_schluessel"), 200, "eingabe", pflicht=True),
+                 _jetzt(), regeln.kurzname_lesen(d.get("konto")), regeln.text_lesen(d.get("an_name") or "", 1000, "eingabe"),
+                 regeln.mailadresse_lesen(d.get("an_adresse")), regeln.text_lesen(d.get("betreff") or "", 1000, "eingabe"),
+                 self._herkunft_lesen(d.get("herkunft")), _wahr(d.get("geaendert")),
+                 regeln.text_lesen(d.get("geraet"), 200, "eingabe", pflicht=True),
+                 regeln.text_lesen(d.get("pruefwert"), 64, "eingabe", pflicht=True),
+                 regeln.text_lesen(d.get("message_id") or "", 1000, "eingabe"),
+                 *[None if d.get(n) is None else self._nummer(d.get(n)) for n in ("unterhaltung", "nachricht")])
+        with self._schreiben() as db:
+            nummer = db.execute("INSERT INTO ausgang (einmal_schluessel, zeit, konto, an_name, an_adresse, betreff, herkunft,"
+                                " geaendert, geraet, pruefwert, message_id, unterhaltung, nachricht)"
+                                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", werte).lastrowid
+        return self.ausgang_holen(nummer)
+
+    def ausgang_ergebnis(self, nummer: int, ergebnis: str, fehlertext: str = "") -> dict:
+        """Setzt das Ergebnis eines offenen Eintrags; ein schon entschiedener lässt sich nicht mehr ändern."""
+        if ergebnis not in AUSGANG_ERGEBNISSE:
+            raise Fehler("eingabe")
+        text = regeln.text_lesen(fehlertext or "", 1000, "eingabe", kuerzen=True)
+        with self._schreiben() as db:
+            if db.execute("UPDATE ausgang SET ergebnis = ?, fehlertext = ? WHERE id = ?", (ergebnis, text, self._nummer(nummer))).rowcount != 1:
+                raise Fehler("unbekannt")
+        return self.ausgang_holen(nummer)
+
+    def ausgang_holen(self, nummer: int | None = None, einmal_schluessel: str | None = None,
+                     fuer_claude: bool = False) -> dict | None:
+        """Ein Protokoll-Eintrag nach Nummer (unbekannt: Fehler) oder nach Einmal-Schlüssel (unbekannt: nichts)."""
+        self._nicht_fuer_claude(fuer_claude)  # das Protokoll sieht nur der Besitzer
+        if nummer is not None:
+            z = self._eins("SELECT * FROM ausgang WHERE id = ?", self._nummer(nummer))
+        else:
+            z = self.db.execute("SELECT * FROM ausgang WHERE einmal_schluessel = ?", (einmal_schluessel,)).fetchone()
+            if z is None:
+                return None
+        e = dict(z)
+        e["nummer"] = e.pop("id")
+        e["herkunft"], e["geaendert"] = json.loads(e["herkunft"]), bool(e["geaendert"])
+        return e
 
     # ---- Konnektor: Zugänge und Leseprotokoll ---------------------------------------------------------------------
     # Zugänge und Protokoll sieht und verwaltet nur der Besitzer; für Claude gibt es sie nicht.

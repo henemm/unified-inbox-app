@@ -45,6 +45,12 @@ INBOX_POSTFAECHER=
 # INBOX_POSTFACH_MAIL_PRIVAT_BEZEICHNUNG=Mail privat
 # Name des Ordners „Gesendet“. Nur nötig, wenn der Dienst ihn nicht von selbst findet (Zustand „gestört“ mit Hinweis).
 # INBOX_POSTFACH_MAIL_PRIVAT_GESENDET=
+# Versand von Antworten (SMTP), nur wenn gewünscht. Ohne _SMTP_HOST sendet der Dienst von diesem Postfach nichts.
+# Port 465: verschlüsselt von Anfang an (Vorgabe); 587: über STARTTLS. Fehlen Benutzer oder Passwort, gelten die oben.
+# INBOX_POSTFACH_MAIL_PRIVAT_SMTP_HOST=smtp.example.org
+# INBOX_POSTFACH_MAIL_PRIVAT_SMTP_PORT=465
+# INBOX_POSTFACH_MAIL_PRIVAT_SMTP_BENUTZER=
+# INBOX_POSTFACH_MAIL_PRIVAT_SMTP_PASSWORT=
 
 # Wie viele Monate der erste Abruf eines Postfachs zurückgeht, und alle wie viele Sekunden nach Neuem gesehen wird.
 INBOX_MAIL_RUECKBLICK=24

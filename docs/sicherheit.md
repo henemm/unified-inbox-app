@@ -74,6 +74,8 @@ Gefährlich wird eine KI, wenn drei Dinge zusammenkommen: Zugriff auf Vertraulic
 
 Mit der Ausbaustufe „Antworten“ bleibt es dabei: Claude entwirft, gesendet wird nur durch einen Tipp in der Web-App.
 
+Der Senden-Weg für E-Mail (#117) ist so gebaut: Gesendet wird nur von einem Postfach mit eigenem SMTP-Zugang (ohne Einstellung bleibt es „nur lesen“), verschlüsselt und mit geprüftem Zertifikat. Empfänger ist allein der Absender der beantworteten Mail. Jede Sendung steht vorher im Ausgangs-Protokoll, das sich nur anhängen lässt und nie den Text, sondern nur seinen Prüfwert trägt; ein Einmal-Schlüssel verhindert Doppelsendungen. Der Konnektor hat dafür kein Werkzeug.
+
 ## Server
 
 Entscheidung: Der Dienst läuft auf einem vorhandenen Server, zusammen mit anderen Diensten.

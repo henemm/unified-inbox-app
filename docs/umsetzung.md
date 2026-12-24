@@ -25,7 +25,7 @@ Die Pakete sind auf dem Stand der Entscheidungen vom 23.12.2026 ([`adr/0002-zuga
 | 9 | Betrieb | #10 | Server oder Gerät | offen |
 | 10 | iMessage über den iMac | #11 | Server oder Gerät | in Arbeit, aufgeteilt in 10a bis 10d; 10a (Annahme auf dem Server, #46) gebaut, siehe [Stand der Technik](#stand-der-technik-nach-paket-10a-imessage-annahme); 10b (Stille, #47) gebaut; 10c (Programm auf dem iMac, #48) gebaut; 10d (#49, Einrichtungsprogramm und Anleitung) gebaut, Einrichtung am iMac steht aus |
 | 11 | LinkedIn über Beeper | #12 | Cloud: nach Erkundung, dann Server oder Gerät | offen |
-| 12 | Antworten (Ausbaustufe) | #13 | Cloud: nach Erkundung | offen |
+| 12 | Antworten (Ausbaustufe) | #13 | Cloud: nach Erkundung | in Arbeit: Senden-Weg E-Mail mit Ausgangs-Protokoll (#117) gebaut, siehe [Stand der Technik](#stand-der-technik-nach-117-senden-weg-e-mail); Entwürfe, Seiten und Chat-Kanäle offen |
 | 13a | LinkedIn abrufen (Kontakte, Nachrichten) | #39 (Vorhaben #25) | Cloud | gebaut, siehe [Stand der Technik](#stand-der-technik-nach-paket-13a-linkedin-abrufen); Verzug am echten Konto noch nicht gemessen |
 | 13b | LinkedIn-Kontakte mit Personen abgleichen | #36 (Vorhaben #25) | Cloud: sofort, dann Server oder Gerät | gebaut, siehe [Stand der Technik](#stand-der-technik-nach-paket-13b-abgleich-mit-linkedin-kontakten); Seiten dazu kommen mit #5 |
 | 14a | „Wer ist das?“: Suchwörter, Quellenprüfung, Bestätigen, Verlauf | #37 (Vorhaben #25) | Cloud: sofort, dann Server oder Gerät | in Arbeit |
@@ -915,3 +915,38 @@ Spec: `docs/specs/fast/persoenlich.md`. Nur der Dienst; die Seite folgt getrennt
 - **Speicher:** `unterhaltungen(persoenlich=…)` und `eingang(persoenlich=…)` filtern (`True` persönlich, `False` der Rest, `None` alles); `ausgeblendet(…)` zählt, was „Persönlich“ im Eingang ausblendet (gleiche Filter wie `eingang`); `absender_persoenlich(angabe, persoenlich)` legt fest oder hebt auf (nur der Betreiber, Fehler `eigene_kennung` bei eigener Kennung); `absender_persoenlich_liste()`. Der Kopf jeder Unterhaltung trägt `persoenlich`.
 - **Adressen:** `GET /api/eingang` und `GET /api/unterhaltungen` mit `persoenlich=0|1`; `GET /api/eingang/ausgeblendet` (`kanal`, `art`, `wartet`, `tage`) → `{ausgeblendet}`; `GET /api/absender/persoenlich` → `{absender: [{art, wert}]}`; `POST /api/absender/persoenlich` mit `{art, wert, persoenlich}` → `{absender: {art, wert, persoenlich}}`.
 - **Tests:** `tests/test_persoenlich.py`.
+
+## Stand der Technik nach #117 (Senden-Weg E-Mail)
+
+Spec: `docs/specs/feature/antworten-senden-email.md`. Erster Baustein der Ausbaustufe „Antworten“ (Paket 12): Der Dienst kann eine Antwort auf eine Mail über den SMTP-Zugang des Postfachs senden und protokolliert jede Sendung. Gebaut ist nur der Weg im Dienst; Adresse in der Web-Schnittstelle, Entwurf und Seite zum Freigeben folgen getrennt. Der Konnektor bekommt kein Werkzeug dafür.
+
+### Aufbau
+
+| Datei | Inhalt |
+|---|---|
+| `inbox/senden.py` (neu) | `antwort_senden(...)`: Mail bauen, Eintrag anlegen, übermitteln, Ergebnis eintragen, bei Erfolg die Mail als ausgehende Nachricht in die Unterhaltung aufnehmen |
+| `inbox/speicher.py` | Datenbank-Stufe 16 (Tabelle `ausgang`), `antwort_bezug`, `ausgang_anlegen`, `ausgang_ergebnis`, `ausgang_holen` |
+| `inbox/einstellungen.py` | `SmtpZugang`, Feld `smtp` am `Postfach` |
+| `betrieb/einstellungen.beispiel` | Vorlage der neuen Einstellungen (nur Platzhalter) |
+| `tests/test_senden.py`, `tests/smtp_server.py` | Tests gegen einen nachgestellten SMTP-Server, nur mit erfundenen Daten |
+
+### Einstellungen
+
+Je Postfach, alle optional: `INBOX_POSTFACH_<NAME>_SMTP_HOST`, `_SMTP_PORT` (Vorgabe 465), `_SMTP_BENUTZER`, `_SMTP_PASSWORT`. Fehlen Benutzer oder Passwort, gelten die des IMAP-Zugangs. **Ohne `_SMTP_HOST` sendet der Dienst von diesem Postfach nichts** (`postfach`); das Postfach bleibt „nur lesen“. Die Verbindung ist immer verschlüsselt (Port 465 von Anfang an, sonst STARTTLS) und prüft das Zertifikat.
+
+### Regeln, die man kennen muss
+
+- **Empfänger ist allein der Absender der beantworteten Nachricht**, eine Mailadresse; `Reply-To` wird nicht gelesen. Die Nachricht muss zum Postfach gehören, sonst `unbekannt`. Absenderadresse ist die erste eigene Adresse des Postfachs, sonst der Benutzer, wenn er eine Adresse ist; geraten wird nicht.
+- **Eintrag vor dem Senden:** Das Ausgangs-Protokoll (`ausgang`) bekommt den Eintrag mit Ergebnis `offen`, bevor etwas hinausgeht; danach steht dort `gesendet`, `abgelehnt` (alle Empfänger abgewiesen), `teilweise` oder `fehler` samt Fehlertext des Servers ohne Zugangsdaten. Schlägt schon das Vorbereiten fehl, gibt es weder Eintrag noch Sendung.
+- **Protokoll nur anhängen:** Löschen und Ersetzen verhindern Trigger; ändern lassen sich nur Ergebnis, Fehlertext und Message-ID, und nur solange das Ergebnis `offen` ist. Der Eintrag trägt Werte statt Verweisen (kein Fremdschlüssel), damit das Löschen von Konto, Person oder Unterhaltung ihn nicht mitreißt.
+- **Kein Text im Protokoll,** nur sein SHA-256-Prüfwert. Der Text steht allein in der Unterhaltung.
+- **Einmal-Schlüssel:** Dieselbe Antwort geht nie zweimal hinaus; ein schon benutzter Schlüssel liefert den gespeicherten Eintrag, auch bei gleichzeitigem Aufruf.
+- **Herkunft** des Entwurfs (Claude mit Zeit und Belegen, oder der Betreiber), ob er vor dem Senden geändert wurde, und das Gerät des Tipps stehen im Eintrag.
+- **Kopfzeilen:** Ein Zeilenumbruch in einem Kopfwert lehnt die Antwort ab (`eingabe`); `In-Reply-To` und `References` setzen den Faden fort, der Betreff bekommt „Re: “.
+- **Unerwartete Fehler** lassen keinen Eintrag auf `offen` stehen (`fehler`, nur die Art des Fehlers).
+
+### Offen
+
+- Schnittstelle in der Web-App, Entwurf, Freigabe durch Tipp, Anzeige des Protokolls (Seiten folgen).
+- Chat-Kanäle, jeweils eigene Entscheidung des Betreibers.
+- Neue Datenbank-Stufe: Wer als zweiter nach `main` kommt, zählt die Stufe eins weiter (hier Stufe 16, weil #109 Stufe 15 belegt).
