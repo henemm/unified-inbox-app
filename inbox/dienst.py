@@ -335,6 +335,12 @@ async def person_trennen(anfrage: web.Request) -> web.Response:
     return _antwort(anfrage.app[SPEICHER].kennung_loesen(_nummer(anfrage), daten))
 
 
+async def person_vergessen(anfrage: web.Request) -> web.Response:
+    """Unumkehrbar; die Rückfrage stellt die Seite. Schreibend, also gilt der Schutz gegen fremde Seiten (Origin) wie überall."""
+    await _koerper(anfrage, set())
+    return _antwort(anfrage.app[SPEICHER].person_vergessen(_nummer(anfrage)))
+
+
 async def mcp(anfrage: web.Request) -> web.Response:
     """Eine JSON-RPC-Nachricht des Konnektors; eine Benachrichtigung bekommt 202 ohne Inhalt."""
     sprache = _sprache(anfrage)
@@ -534,7 +540,7 @@ def app_bauen(einstellungen: Einstellungen, speicher: Speicher | None = None, ve
     app.router.add_post("/api/herkunft/{id}/verwerfen", herkunft_verwerfen, expect_handler=_erwartung)
     app.router.add_post("/api/einordnungen/{id}/verwerfen", einordnung_verwerfen, expect_handler=_erwartung)
     for pfad, handler in (("/api/vorschlaege/{id}/annehmen", vorschlag_annehmen), ("/api/vorschlaege/{id}/verwerfen", vorschlag_verwerfen),
-                          ("/api/personen/{id}/aendern", person_aendern), ("/api/personen/{id}/trennen", person_trennen)):
+                          ("/api/personen/{id}/aendern", person_aendern), ("/api/personen/{id}/trennen", person_trennen), ("/api/personen/{id}/vergessen", person_vergessen)):
         app.router.add_post(pfad, handler, expect_handler=_erwartung)
     _anmeldung_einhaengen(app)
     _oauth_einhaengen(app)

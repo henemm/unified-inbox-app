@@ -51,10 +51,13 @@ CREATE TABLE message_attachment_join (message_id INTEGER, attachment_id INTEGER)
 
 # ---- erfundene chat.db ----------------------------------------------------------------------------------------------
 
+# Festgehaltene Uhr: Eingetragene und erwartete Zeit dürfen nicht über einen Sekundenwechsel auseinanderlaufen.
+JETZT = datetime.now(timezone.utc).replace(microsecond=0)
+
+
 def vor_tagen(tage: float) -> int:
-    """Zeit im Format von chat.db (Nanosekunden ab 2001), ganze Sekunden, `tage` vor jetzt."""
-    jetzt = datetime.now(timezone.utc).replace(microsecond=0)
-    return int((jetzt - timedelta(days=tage) - APPLE).total_seconds()) * 1_000_000_000
+    """Zeit im Format von chat.db (Nanosekunden ab 2001), ganze Sekunden, `tage` vor JETZT."""
+    return int((JETZT - timedelta(days=tage) - APPLE).total_seconds()) * 1_000_000_000
 
 
 def zeit_text(apple_ns: int) -> str:
