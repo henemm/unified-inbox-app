@@ -69,6 +69,7 @@ TEXTE = {
     "fehler.kennung": "Please give an address, a number or a profile.",
     "fehler.kennung_art": "I do not know this kind of address.",
     "fehler.kennung_vergeben": "This address or number already belongs to another person.",
+    "fehler.eigene_kennung": "One of your own addresses or numbers cannot be set as a sender.",
     "fehler.kennung_eigen": "This is one of your own addresses or numbers.",
     "fehler.nur_ich": "Only the owner may do this.",
     "fehler.person_dieselbe": "This is the same person twice.",

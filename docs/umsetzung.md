@@ -906,3 +906,11 @@ Spec: `docs/specs/fast/web-app-heute.md` (#25). Wortlaut und Aufbau nach dem vom
 - **Termine** führen zu `#/termine/<Nummer>` (Seite Termin, #22); die Herkunftsstufe „sicher“ und „bestätigt“ ist grün, „vermutet“ bernsteinfarben.
 - **Tests:** `tests/test_ueberblick_web.py`, `tests/test_oberflaeche_heute.py`; die übrigen Oberflächentests starten für den Eingang jetzt unter `#/eingang`, weil die Startseite Heute ist.
 
+## Stand der Technik nach #83 (Dienst „Persönlich“)
+
+Spec: `docs/specs/fast/persoenlich.md`. Nur der Dienst; die Seite folgt getrennt.
+
+- **Datenbank, Stufe 14:** Tabelle `persoenliche_absender` (Kennung, Zeitpunkt, wer).
+- **Speicher:** `unterhaltungen(persoenlich=…)` und `eingang(persoenlich=…)` filtern (`True` persönlich, `False` der Rest, `None` alles); `ausgeblendet(…)` zählt, was „Persönlich“ im Eingang ausblendet (gleiche Filter wie `eingang`); `absender_persoenlich(angabe, persoenlich)` legt fest oder hebt auf (nur der Betreiber, Fehler `eigene_kennung` bei eigener Kennung); `absender_persoenlich_liste()`. Der Kopf jeder Unterhaltung trägt `persoenlich`.
+- **Adressen:** `GET /api/eingang` und `GET /api/unterhaltungen` mit `persoenlich=0|1`; `GET /api/eingang/ausgeblendet` (`kanal`, `art`, `wartet`, `tage`) → `{ausgeblendet}`; `GET /api/absender/persoenlich` → `{absender: [{art, wert}]}`; `POST /api/absender/persoenlich` mit `{art, wert, persoenlich}` → `{absender: {art, wert, persoenlich}}`.
+- **Tests:** `tests/test_persoenlich.py`.

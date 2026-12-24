@@ -138,6 +138,8 @@ class Server:
 
 @pytest.fixture
 def server(tmp_path):
+    if shutil.which("flock") is None:
+        pytest.skip("flock fehlt (etwa auf macOS); das Skript läuft nur auf dem Linux-Server, die CI prüft es dort")
     return Server(tmp_path)
 
 

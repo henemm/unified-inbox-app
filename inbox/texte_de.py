@@ -69,6 +69,7 @@ TEXTE = {
     "fehler.kennung": "Bitte eine Adresse, eine Nummer oder ein Profil angeben.",
     "fehler.kennung_art": "Diese Art von Adresse kenne ich nicht.",
     "fehler.kennung_vergeben": "Diese Adresse oder Nummer gehört schon zu einer anderen Person.",
+    "fehler.eigene_kennung": "Eine eigene Adresse oder Nummer lässt sich nicht als Absender festlegen.",
     "fehler.kennung_eigen": "Das ist eine deiner eigenen Adressen oder Nummern.",
     "fehler.nur_ich": "Das darf nur der Besitzer selbst.",
     "fehler.person_dieselbe": "Das ist zweimal dieselbe Person.",
