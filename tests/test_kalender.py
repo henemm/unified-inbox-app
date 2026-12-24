@@ -391,3 +391,188 @@ def test_bestehende_datenbank_wird_ohne_verlust_gehoben(tmp_path):
         assert t["id"] == 70 and [k["wert"] for k in t["teilnehmer"]] == ["ole@lindenhof.example"]
     finally:
         neu.schliessen()
+
+
+# ---- #111: Zusage der Teilnehmer (docs/specs/fast/teilnehmer-zusage.md) ---------------------------------------------
+
+def zusagen(eintrag: dict) -> dict:
+    """Zusage je Adresse, wie sie gelesen oder gespeichert ist."""
+    return {t["wert"]: t["zusage"] for t in eintrag["teilnehmer"]}
+
+
+def test_ac1_zusage_aus_partstat_auch_klein_geschrieben():
+    # AC-1 (#111): ACCEPTED, DECLINED, TENTATIVE und NEEDS-ACTION, Groß-/Kleinschreibung egal.
+    eintrag = einer(
+        "DTSTART:20260714T100000Z",
+        "ATTENDEE;CN=Ole Beispiel;PARTSTAT=ACCEPTED:mailto:ole@beispiel.test",
+        "ATTENDEE;CN=Ida Muster;PARTSTAT=DECLINED:mailto:ida@muster.example",
+        "ATTENDEE;CN=Ben Wolf;PARTSTAT=TENTATIVE:mailto:ben@beispiel.test",
+        "ATTENDEE;CN=Lea Kurz;PARTSTAT=NEEDS-ACTION:mailto:lea@muster.example",
+        "ATTENDEE;PARTSTAT=accepted:mailto:jo@beispiel.test",
+        "ATTENDEE;PARTSTAT=Declined:mailto:kim@muster.example",
+        "ATTENDEE;partstat=tentative:mailto:tom@beispiel.test",
+        'ATTENDEE;PARTSTAT="needs-action":mailto:uta@muster.example')
+    assert zusagen(eintrag) == {
+        "ole@beispiel.test": "zugesagt", "ida@muster.example": "abgesagt", "ben@beispiel.test": "vielleicht",
+        "lea@muster.example": "offen", "jo@beispiel.test": "zugesagt", "kim@muster.example": "abgesagt",
+        "tom@beispiel.test": "vielleicht", "uta@muster.example": "offen"}
+
+
+def test_ac1_doppelte_adresse_behaelt_die_zusage_des_ersten_eintrags():
+    # AC-1 (#111), Festlegung „Einlesen“: Bei doppelter Adresse gilt der erste Eintrag samt dessen Zusage.
+    eintrag = einer("DTSTART:20260714T100000Z",
+                    "ATTENDEE;CN=Ole Beispiel;PARTSTAT=DECLINED:mailto:ole@beispiel.test",
+                    "ATTENDEE;CN=Ole B.;PARTSTAT=ACCEPTED:mailto:Ole@Beispiel.test")
+    assert eintrag["teilnehmer"] == [{"art": "mail", "wert": "ole@beispiel.test", "name": "Ole Beispiel", "zusage": "abgesagt"}]
+
+
+@pytest.mark.parametrize("zeile", [
+    "ATTENDEE;CN=Ole Beispiel:mailto:ole@beispiel.test",  # ohne PARTSTAT
+    "ATTENDEE;CN=Ole Beispiel;PARTSTAT=DELEGATED:mailto:ole@beispiel.test",
+    "ATTENDEE;CN=Ole Beispiel;PARTSTAT=COMPLETED:mailto:ole@beispiel.test",
+    "ATTENDEE;CN=Ole Beispiel;PARTSTAT=X-VIELLEICHT:mailto:ole@beispiel.test",
+    "ATTENDEE;CN=Ole Beispiel;PARTSTAT=:mailto:ole@beispiel.test",
+    "ATTENDEE;CN=Ole Beispiel;PARTSTAT=zugesagt:mailto:ole@beispiel.test",  # der gespeicherte Wert ist keine Angabe des Kalenders
+])
+def test_ac2_ohne_oder_mit_anderem_partstat_ist_die_zusage_unbekannt(zeile):
+    # AC-2 (#111): Zusage None, der Teilnehmer bleibt sonst unverändert erhalten.
+    eintrag = einer("DTSTART:20260714T100000Z", zeile)
+    assert eintrag["teilnehmer"] == [{"art": "mail", "wert": "ole@beispiel.test", "name": "Ole Beispiel", "zusage": None}]
+    assert eintrag["veranstalter"] is None
+
+
+def test_ac2_veranstalter_bekommt_keine_zusage_und_raeume_bleiben_draussen():
+    # AC-2 (#111), Festlegung „Einlesen“: Die Regeln zu Räumen bleiben, der Veranstalter trägt keine Zusage.
+    eintrag = einer("DTSTART:20260714T100000Z",
+                    "ORGANIZER;CN=Mara Beispiel;PARTSTAT=ACCEPTED:mailto:mara@beispiel.test",
+                    "ATTENDEE;CUTYPE=ROOM;CN=Raum Blau;PARTSTAT=ACCEPTED:mailto:raum-blau@beispiel.test",
+                    "ATTENDEE;CN=Ida Muster;PARTSTAT=TENTATIVE:mailto:ida@muster.example")
+    assert eintrag["veranstalter"] == {"art": "mail", "wert": "mara@beispiel.test", "name": "Mara Beispiel"}
+    assert zusagen(eintrag) == {"ida@muster.example": "vielleicht"}
+
+
+def _hoffest(**mehr) -> dict:
+    """Ein Termin, wie ihn ein Kalender liefert, mit Zusagen je Teilnehmer."""
+    return {"kennung": "hoffest@beispiel.test", "titel": "Hoffest", "beginn": "2026-07-14T10:00:00Z",
+            "ende": "2026-07-14T11:00:00Z",
+            "teilnehmer": [{"art": "mail", "wert": "ole@beispiel.test", "name": "Ole Beispiel", "zusage": "zugesagt"},
+                           {"art": "mail", "wert": "ida@muster.example", "name": "Ida Muster", "zusage": "abgesagt"},
+                           {"art": "mail", "wert": "ben@beispiel.test", "name": "Ben Wolf", "zusage": "vielleicht"},
+                           {"art": "mail", "wert": "lea@muster.example", "name": "Lea Kurz", "zusage": "offen"},
+                           {"art": "mail", "wert": "jo@beispiel.test", "name": "Jo Berg", "zusage": None},
+                           {"art": "mail", "wert": "kim@muster.example", "name": "Kim Kurz"}],
+            **mehr}
+
+
+ERWARTET = {"ole@beispiel.test": "zugesagt", "ida@muster.example": "abgesagt", "ben@beispiel.test": "vielleicht",
+            "lea@muster.example": "offen", "jo@beispiel.test": None, "kim@muster.example": None}
+
+
+def test_ac3_gespeicherte_zusage_liefern_termine_und_termin(speicher, konto):
+    # AC-3 (#111): Jeder Teilnehmer liefert seine Zusage, ohne Angabe None; die übrigen Felder bleiben gleich.
+    neu = speicher.termin_aufnehmen(konto, _hoffest())
+    assert neu == {"aufgenommen": True, "grund": "", "termin": neu["termin"]}
+    (t,) = speicher.termine()
+    assert zusagen(t) == ERWARTET
+    assert all(set(k) == {"art", "wert", "name", "eigen", "person", "zusage"} for k in t["teilnehmer"])
+    einzeln = speicher.termin(neu["termin"])
+    assert zusagen(einzeln) == ERWARTET
+    assert all(set(k) == {"art", "wert", "name", "eigen", "person", "zusage", "kontakt"} for k in einzeln["teilnehmer"])
+
+
+def test_ac3_zusage_aus_dem_kalendertext_steht_im_speicher(speicher, konto):
+    # AC-3 (#111): Was termine_lesen liefert, geht unverändert in den Speicher und kommt mit der Zusage zurück.
+    text = kalender(termin("SUMMARY:Hoffest", "DTSTART:20260714T100000Z",
+                           "ATTENDEE;CN=Ole Beispiel;PARTSTAT=ACCEPTED:mailto:ole@beispiel.test",
+                           "ATTENDEE;CN=Ida Muster;PARTSTAT=DELEGATED:mailto:ida@muster.example",
+                           "ATTENDEE;CN=Ben Wolf:mailto:ben@beispiel.test"))
+    assert [a["aufgenommen"] for a in aufnehmen(speicher, konto, text)] == [True]
+    (t,) = speicher.termine()
+    assert zusagen(t) == {"ole@beispiel.test": "zugesagt", "ida@muster.example": None, "ben@beispiel.test": None}
+
+
+def test_ac4_nur_eine_geaenderte_zusage_ergibt_geaendert(speicher, konto, monkeypatch):
+    # AC-4 (#111): Neue Zusage → geaendert (Zeitpunkt geaendert neu), alles gleich → unveraendert.
+    monkeypatch.setattr(speicher_modul, "_jetzt", lambda: "2026-07-01T08:00:00Z")
+    nummer = speicher.termin_aufnehmen(konto, _hoffest())["termin"]
+    stand = speicher.stand()
+    monkeypatch.setattr(speicher_modul, "_jetzt", lambda: "2026-07-02T08:00:00Z")
+    assert speicher.termin_aufnehmen(konto, _hoffest()) == {"aufgenommen": False, "grund": "unveraendert", "termin": nummer}
+    assert speicher.stand() == stand
+
+    anders = _hoffest()
+    anders["teilnehmer"][0] = {**anders["teilnehmer"][0], "zusage": "abgesagt"}
+    assert speicher.termin_aufnehmen(konto, anders) == {"aufgenommen": True, "grund": "geaendert", "termin": nummer}
+    assert speicher.stand() == stand + 1
+    assert speicher.db.execute("SELECT geaendert FROM termine WHERE id = ?", (nummer,)).fetchone()[0] == "2026-07-02T08:00:00Z"
+    assert zusagen(speicher.termine()[0]) == {**ERWARTET, "ole@beispiel.test": "abgesagt"}
+    assert zusagen(speicher.termin(nummer)) == {**ERWARTET, "ole@beispiel.test": "abgesagt"}
+    assert speicher.termin_aufnehmen(konto, anders)["grund"] == "unveraendert"
+
+    # Von einer Zusage zu „unbekannt“ ist ebenfalls eine Änderung.
+    unbekannt = _hoffest()
+    unbekannt["teilnehmer"][1] = {**unbekannt["teilnehmer"][1], "zusage": None}
+    assert speicher.termin_aufnehmen(konto, unbekannt)["grund"] == "geaendert"
+    assert zusagen(speicher.termine()[0]) == {**ERWARTET, "ida@muster.example": None}
+
+
+@pytest.mark.parametrize("wert", ["ja", "ACCEPTED", "accepted", "Zugesagt", "delegiert", "", 1, True, ["zugesagt"]])
+def test_ac6_ungueltige_zusage_wird_mit_eingabe_abgelehnt(speicher, konto, wert):
+    # AC-6 (#111): Nur die vier Werte oder None; sonst Fehler eingabe, und nichts wird gespeichert.
+    from inbox.regeln import Fehler
+    roh = _hoffest()
+    roh["teilnehmer"][0] = {**roh["teilnehmer"][0], "zusage": wert}
+    stand = speicher.stand()
+    with pytest.raises(Fehler, match="^eingabe$"):
+        speicher.termin_aufnehmen(konto, roh)
+    assert speicher.termine() == [] and speicher.stand() == stand
+    # Gegenprobe: Mit den gültigen Werten (und None) nimmt er denselben Termin an.
+    assert speicher.termin_aufnehmen(konto, _hoffest())["aufgenommen"] is True
+
+
+def test_ac6_die_datenbank_laesst_keinen_ungueltigen_wert_zu(speicher, konto):
+    # AC-6 (#111): Die Spalte teilnehmer.zusage ist per CHECK abgesichert.
+    import sqlite3
+    speicher.termin_aufnehmen(konto, _hoffest())
+    with pytest.raises(sqlite3.IntegrityError):
+        speicher.db.execute("UPDATE teilnehmer SET zusage = 'ja'")
+    speicher.db.rollback()
+    assert sorted(z[0] for z in speicher.db.execute("SELECT DISTINCT zusage FROM teilnehmer WHERE zusage IS NOT NULL")) == [
+        "abgesagt", "offen", "vielleicht", "zugesagt"]
+
+
+def test_ac6_bestehende_teilnehmer_bleiben_beim_hochstufen_mit_unbekannter_zusage(tmp_path):
+    # AC-6 (#111): Eine Datei der Stufe vor der Zusage (laut Spec 15) wird hochgestuft; Teilnehmer bleiben, Zusage NULL.
+    import re
+    stufe = next((i for i, sql in enumerate(speicher_modul.SCHEMA)
+                  if re.search(r"teilnehmer\s+ADD\s+COLUMN\s+zusage\b", sql, re.I)), None)
+    assert stufe is not None, "Stufe mit der Spalte teilnehmer.zusage fehlt"
+    pfad = str(tmp_path / "bestand.db")
+    with pytest.MonkeyPatch.context() as m:
+        m.setattr(speicher_modul, "SCHEMA", speicher_modul.SCHEMA[:stufe])
+        alt = Speicher(pfad)
+        assert "zusage" not in {z[1] for z in alt.db.execute("PRAGMA table_info(teilnehmer)")}
+        konto = alt.konto_anlegen({"kanal": "kalender", "kurzname": "hofkalender", "bezeichnung": "Hofkalender"})["id"]
+        # Direkt geschrieben, wie es das Programm vor der neuen Stufe tat.
+        alt.db.executemany("INSERT INTO kennungen (id, art, wert, name, erstellt) VALUES (?, 'mail', ?, ?, '2026-07-01T00:00:00Z')",
+                           [(900, "ole@beispiel.test", "Ole Beispiel"), (901, "ida@muster.example", "Ida Muster")])
+        alt.db.execute("INSERT INTO termine (id, konto_id, quelle_kennung, titel, beginn, ende, ort, veranstalter_id, aufgenommen, geaendert)"
+                       " VALUES (70, ?, 'hoffest@beispiel.test', 'Hoffest', '2026-07-14T10:00:00Z', '2026-07-14T11:00:00Z', 'Scheune', NULL,"
+                       " '2026-07-01T00:00:00Z', '2026-07-01T00:00:00Z')", (konto,))
+        alt.db.execute("INSERT INTO teilnehmer (termin_id, kennung_id, quelle) VALUES (70, 900, 'kalender')")
+        alt.db.execute("INSERT INTO teilnehmer (termin_id, kennung_id, quelle) VALUES (70, 901, 'einladung')")
+        alt.db.commit()
+        vorher = sorted(tuple(z) for z in alt.db.execute("SELECT termin_id, kennung_id, quelle FROM teilnehmer"))
+        assert alt.db.execute("PRAGMA user_version").fetchone()[0] == stufe
+        alt.schliessen()
+
+    neu = Speicher(pfad)
+    try:
+        assert neu.db.execute("PRAGMA user_version").fetchone()[0] == len(speicher_modul.SCHEMA) > stufe
+        assert sorted(tuple(z) for z in neu.db.execute("SELECT termin_id, kennung_id, quelle FROM teilnehmer")) == vorher
+        assert [z[0] for z in neu.db.execute("SELECT zusage FROM teilnehmer")] == [None, None]
+        (t,) = neu.termine()
+        assert t["id"] == 70 and zusagen(t) == {"ole@beispiel.test": None, "ida@muster.example": None}
+        assert zusagen(neu.termin(70)) == {"ole@beispiel.test": None, "ida@muster.example": None}
+    finally:
+        neu.schliessen()

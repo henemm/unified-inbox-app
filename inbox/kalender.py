@@ -109,11 +109,16 @@ def _person(zusaetze: dict, wert: str) -> dict | None:
     return {"art": "mail", "wert": adressen[0], "name": _einzeilig(zusaetze.get("CN", ""), NAME_HOECHSTENS)}
 
 
+# PARTSTAT am ATTENDEE; fehlt die Angabe oder steht etwas anderes da (etwa DELEGATED), ist die Zusage unbekannt (None).
+_ZUSAGEN = {"ACCEPTED": "zugesagt", "DECLINED": "abgesagt", "TENTATIVE": "vielleicht", "NEEDS-ACTION": "offen"}
+
+
 def _teilnehmer(teil: _Teil) -> list[dict]:
     personen: dict[str, dict] = {}
     for zusaetze, wert in teil.alle("ATTENDEE"):
         person = _person(zusaetze, wert)
         if person:
+            person["zusage"] = _ZUSAGEN.get(zusaetze.get("PARTSTAT", "").strip().upper())
             personen.setdefault(person["wert"], person)
         if len(personen) >= TEILNEHMER_HOECHSTENS:
             break

@@ -605,3 +605,29 @@ def test_f006_stille_verbindung_blockiert_die_anmeldehilfe_nicht(gk, google, tmp
         still.close()
     finally:
         server.server_close()
+
+
+# ---- #111: Zusage der Teilnehmer (docs/specs/fast/teilnehmer-zusage.md) ---------------------------------------------
+
+def test_ac7_zusage_aus_response_status_wird_gespeichert_und_gelesen(google, speicher):
+    """AC-7 (#111): GIVEN die Besprechung mit responseStatus je Teilnehmer / WHEN ein Durchgang mit Art google läuft /
+    THEN steht die Zusage gespeichert und gelesen beim jeweiligen Teilnehmer; der Raum bleibt draußen."""
+    google.seiten = [[BESPRECHUNG]]
+    _, ergebnis = holen(speicher, zugang(google))
+    assert ergebnis["aufgenommen"] == 1
+    erwartet = {"tina.muster@firma.beispiel.test": "zugesagt", "ina.weber@firma.beispiel.test": "offen",
+                "jo.berg@kunde.beispiel.test": "vielleicht", "lea.kurz@kunde.beispiel.test": "abgesagt"}
+    (termin,) = speicher.termine()
+    assert {p["wert"]: p["zusage"] for p in termin["teilnehmer"]} == erwartet
+    assert {p["wert"]: p["zusage"] for p in speicher.termin(termin["id"])["teilnehmer"]} == erwartet
+    gespeichert = {z[0]: z[1] for z in speicher.db.execute(
+        "SELECT kn.wert, t.zusage FROM teilnehmer t JOIN kennungen kn ON kn.id = t.kennung_id WHERE t.termin_id = ?", (termin["id"],))}
+    assert gespeichert == erwartet
+
+    # Eine neue Antwort bei Google erscheint beim nächsten Durchgang.
+    geaendert = {**BESPRECHUNG, "attendees": [{**p, "responseStatus": "accepted"} if p["email"].startswith("ina.") else p
+                                              for p in BESPRECHUNG["attendees"]]}
+    google.seiten = [[geaendert]]
+    _, ergebnis = holen(speicher, zugang(google))
+    assert ergebnis["geaendert"] == 1
+    assert {p["wert"]: p["zusage"] for p in speicher.termine()[0]["teilnehmer"]} == {**erwartet, "ina.weber@firma.beispiel.test": "zugesagt"}
