@@ -409,6 +409,15 @@ def _liste(wert) -> list:
     return wert
 
 
+def _markierter_auszug(text: str, anfang: str, ende: str) -> str:
+    """Auszug mit Leerraum wie bisher; mit Markierung wird jede Fundstelle zu U+0002 … U+0003, fremde solche Zeichen entfallen."""
+    if not anfang:
+        return " ".join(text.split())
+    teile = re.split(f"({re.escape(anfang)}|{re.escape(ende)})", text)
+    ergebnis = "".join("\x02" if t == anfang else "\x03" if t == ende else t.replace("\x02", "").replace("\x03", "") for t in teile)
+    return " ".join(ergebnis.split())
+
+
 def _anzahl(wert) -> int:
     if isinstance(wert, bool) or not isinstance(wert, int) or not 1 <= wert <= ABSCHNITT_HOECHSTENS:
         raise Fehler("anzahl", hoechstens=ABSCHNITT_HOECHSTENS)
@@ -2068,11 +2077,15 @@ class Speicher:
 
     def _herkunft(self, termin_id: int, fuer_claude: bool) -> list[dict]:
         """Die Herkunft eines Termins ohne Verworfenes, mit der Nachricht als Beleg; für Claude nur aus Unterhaltungen, die er sehen darf."""
-        sql = ("SELECT h.*, n.zeit, n.betreff, n.unterhaltung_id FROM herkunft h JOIN nachrichten n ON n.id = h.nachricht_id"
+        sql = ("SELECT h.*, n.zeit, n.betreff, n.unterhaltung_id, n.richtung, k.kanal AS kanal, kn.art AS von_art, kn.wert AS von_wert,"
+               " kn.name AS von_name, kn.eigen AS von_eigen, kn.stand AS von_stand, kn.person_id AS von_person_id, p.name AS von_person_name"
+               " FROM herkunft h JOIN nachrichten n ON n.id = h.nachricht_id"
                " JOIN unterhaltungen u ON u.id = n.unterhaltung_id JOIN konten k ON k.id = u.konto_id"
+               " LEFT JOIN kennungen kn ON kn.id = n.absender_id LEFT JOIN personen p ON p.id = kn.person_id"
                " WHERE h.termin_id = ? AND h.stufe != 'verworfen'" + (_FUER_CLAUDE if fuer_claude else "") + " ORDER BY n.zeit, h.id")
         return [{"id": z["id"], "stufe": z["stufe"], "grundlage": z["grundlage"], "wer": z["wer"], "am": z["am"],
-                 "nachricht": {"id": z["nachricht_id"], "zeit": z["zeit"], "betreff": z["betreff"], "unterhaltung": z["unterhaltung_id"]}}
+                 "nachricht": {"id": z["nachricht_id"], "zeit": z["zeit"], "betreff": z["betreff"], "unterhaltung": z["unterhaltung_id"],
+                               "kanal": z["kanal"], "richtung": z["richtung"], "von": self._kennung_aus(z, "von_")}}
                 for z in self.db.execute(sql, (termin_id,))]
 
     def termine_abgleichen(self, konto_id: int, behalten: set[tuple[str, str]], von: str, bis: str) -> int:
@@ -2292,20 +2305,22 @@ class Speicher:
                " WHERE n.id = ?" + (_FUER_CLAUDE if fuer_claude else ""))
         return self._nachricht_aus(self._eins(sql, self._nummer(nachricht_id)))
 
-    def suche(self, text: str, vor: str | None = None, anzahl: int = 20, fuer_claude: bool = False) -> dict:
+    def suche(self, text: str, vor: str | None = None, anzahl: int = 20, fuer_claude: bool = False, markiert: bool = False) -> dict:
         """Volltextsuche über Betreff und Text aller Nachrichten: {treffer, weiter}, neueste zuerst.
 
-        Jeder Treffer nennt Nachricht, Unterhaltung und einen Auszug rund um die Fundstelle."""
+        Jeder Treffer nennt Nachricht, Unterhaltung und einen Auszug rund um die Fundstelle. Mit `markiert` steht die
+        Fundstelle zwischen U+0002 und U+0003; solche Zeichen aus dem Nachrichtentext selbst sind dann entfernt."""
         anfrage = regeln.suchanfrage(text)
+        anfang, ende = (f"\x01{secrets.token_hex(8)}<", f">{secrets.token_hex(8)}\x01") if markiert else ("", "")
         anzahl, marke = _anzahl(anzahl), _marke_lesen(vor)
         sql = ("SELECT n.id, n.zeit, n.richtung, n.betreff, n.unterhaltung_id, u.titel, u.art, u.konto_id, k.kanal,"
-               " k.bezeichnung, snippet(volltext, -1, '', '', '…', 24) AS auszug, kn.art AS von_art, kn.wert AS von_wert,"
+               " k.bezeichnung, snippet(volltext, -1, ?, ?, '…', 24) AS auszug, kn.art AS von_art, kn.wert AS von_wert,"
                " kn.name AS von_name, kn.eigen AS von_eigen, kn.stand AS von_stand, kn.person_id AS von_person_id,"
                " p.name AS von_person_name"
                " FROM volltext JOIN nachrichten n ON n.id = volltext.rowid JOIN unterhaltungen u ON u.id = n.unterhaltung_id"
                " JOIN konten k ON k.id = u.konto_id LEFT JOIN kennungen kn ON kn.id = n.absender_id"
                " LEFT JOIN personen p ON p.id = kn.person_id WHERE volltext MATCH ?")
-        werte = [anfrage]
+        werte = [anfang, ende, anfrage]
         if marke:
             sql, werte = sql + " AND (n.zeit, n.id) < (?, ?)", werte + list(marke)
         if fuer_claude:
@@ -2314,7 +2329,7 @@ class Speicher:
         mehr, zeilen = len(zeilen) > anzahl, zeilen[:anzahl]
         treffer = [{
             "nachricht": z["id"], "zeit": z["zeit"], "richtung": z["richtung"], "betreff": z["betreff"],
-            "auszug": " ".join(z["auszug"].split()), "von": self._kennung_aus(z, "von_"),
+            "auszug": _markierter_auszug(z["auszug"], anfang, ende), "von": self._kennung_aus(z, "von_"),
             "unterhaltung": {"id": z["unterhaltung_id"], "titel": z["titel"], "art": z["art"],
                              "konto": {"id": z["konto_id"], "kanal": z["kanal"], "bezeichnung": z["bezeichnung"]}},
         } for z in zeilen]

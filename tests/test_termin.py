@@ -115,3 +115,29 @@ async def test_schnittstelle_liefert_den_termin(aiohttp_client, welt):
     t = (await antwort.json())["termin"]
     assert t["id"] == termin and "offen" in t and teilnehmer(t, "ida.sommer@lindenhof.example")["kontakt"]["kanaele"] == ["mail"]
     assert (await client.get("/api/termine/9999", headers=MIT)).status == 404
+
+
+def test_beleg_nennt_absender_und_kanal(welt):  # #50
+    s, termin = welt
+    beleg = s.termin(termin, jetzt=JETZT)["herkunft"][0]["nachricht"]
+    assert beleg["kanal"] == "mail" and beleg["richtung"] == "eingehend"
+    assert (beleg["von"]["name"], beleg["von"]["wert"], beleg["von"]["eigen"]) == ("Ida Sommer", "ida.sommer@lindenhof.example", False)
+    assert s.termine()[0]["herkunft"][0]["nachricht"]["von"]["name"] == "Ida Sommer"  # Liste und Termin über dieselbe Methode
+
+
+def test_beleg_eigene_nachricht_und_fehlender_absender(welt):  # #50
+    s, termin = welt
+    s.db.execute("UPDATE nachrichten SET absender_id = (SELECT id FROM kennungen WHERE eigen = 1) WHERE termin_kennung = 'hoffest-1'")
+    von = s.termin(termin, jetzt=JETZT)["herkunft"][0]["nachricht"]["von"]
+    assert von["eigen"] is True
+    s.db.execute("UPDATE nachrichten SET absender_id = NULL WHERE termin_kennung = 'hoffest-1'")
+    assert s.termin(termin, jetzt=JETZT)["herkunft"][0]["nachricht"]["von"] is None
+
+
+def test_beleg_absender_aus_ausgenommener_quelle_fehlt_fuer_claude(welt):  # #50
+    s, termin = welt
+    assert "Ida Sommer" in str(s.termin(termin, fuer_claude=True, jetzt=JETZT)["herkunft"])
+    s.db.execute("UPDATE konten SET nicht_fuer_claude = 1 WHERE kanal = 'mail'")
+    assert s.termin(termin, fuer_claude=True, jetzt=JETZT)["herkunft"] == []
+    assert all(x["herkunft"] == [] for x in s.termine(fuer_claude=True))
+    assert s.termin(termin, jetzt=JETZT)["herkunft"][0]["nachricht"]["von"]["name"] == "Ida Sommer"  # die Web-App sieht es weiter

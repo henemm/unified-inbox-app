@@ -221,6 +221,15 @@ async def suche(anfrage: web.Request) -> web.Response:
     return _antwort(anfrage.app[SPEICHER].suche(angaben.get("q", ""), **_abschnitt(angaben)))
 
 
+async def suche_web(anfrage: web.Request) -> web.Response:
+    """Suche der Web-App: das Suchwort steht im Inhalt, nie in der Adresse (so landet es in keinem Zugriffslog davor)."""
+    daten = await _koerper(anfrage, {"q", "vor", "anzahl"})
+    angaben = {k: str(v) for k, v in daten.items() if k != "q"}
+    if not isinstance(daten.get("q"), str) or not all(isinstance(v, (str, int)) and not isinstance(v, bool) for k, v in daten.items() if k != "q"):
+        raise Fehler("eingabe")
+    return _antwort(anfrage.app[SPEICHER].suche(daten["q"], markiert=True, **_abschnitt(angaben)))
+
+
 async def personen(anfrage: web.Request) -> web.Response:
     angaben = _angaben(anfrage, {"merkmal"})
     return _antwort({"personen": anfrage.app[SPEICHER].personen(**angaben)})
@@ -569,6 +578,7 @@ def app_bauen(einstellungen: Einstellungen, speicher: Speicher | None = None, ve
                           ("/api/vorschlaege", vorschlaege), ("/api/offen/wartet-auf-mich", wartet_auf_mich), ("/api/heute", heute), ("/api/ueberblick", ueberblick), ("/api/vorrat", vorrat_abrufen),
                           ("/api/offen/ich-warte", ich_warte)):
         app.router.add_get(pfad, handler, expect_handler=_erwartung)
+    app.router.add_post("/api/suche", suche_web, expect_handler=_erwartung)
     app.router.add_post(MCP, mcp, expect_handler=_erwartung)
     app.router.add_post("/api/herkunft/{id}/bestaetigen", herkunft_bestaetigen, expect_handler=_erwartung)
     app.router.add_post("/api/herkunft/{id}/verwerfen", herkunft_verwerfen, expect_handler=_erwartung)

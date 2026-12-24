@@ -11,7 +11,7 @@ In diesem System liegt besonders viel Vertrauliches: alle privaten und geschäft
 | Server wird über einen anderen Dienst übernommen | liest die Datenbank | eigener Benutzer, enge Rechte, abgeschotteter Dienst |
 | Nachricht enthält Anweisungen an die KI | Claude trägt Inhalte über ein anderes Werkzeug hinaus | siehe „Untergeschobene Anweisungen“; nicht vollständig lösbar |
 | Sicherung gerät in falsche Hände | liest alles | Sicherung wird verschlüsselt, bevor sie den Server verlässt |
-| Handy geht verloren | 30 Tage Nachrichten liegen auf dem Gerät | Gerätesperre des Handys; Gerät abmelden stoppt Nachschub, löscht aber nichts aus der Ferne |
+| Handy geht verloren | 30 Tage Nachrichten liegen auf dem Gerät | Gerätesperre des Handys; Gerät entziehen stoppt Nachschub, löscht aber nichts aus der Ferne; das Gerät löscht seinen Vorrat selbst, sobald es mit Netz die 401 des Dienstes bekommt (nur diese, nie bei Netzfehlern oder fremden Seiten) |
 | Konto bei einem Chat-Netzwerk wird gesperrt | Kanal verloren, bei WhatsApp die Nummer | nur lesen, Reihenfolge der Kanäle, Anhalten bei Warnzeichen |
 | Zugangsdaten der Postfächer werden gestohlen | voller Zugriff auf die Postfächer | app-spezifische Passwörter (einzeln widerrufbar), Datei nur für den Dienst lesbar |
 
@@ -85,7 +85,7 @@ Entscheidung: Der Dienst läuft auf einem vorhandenen Server, zusammen mit ander
 - **Unterwegs:** immer TLS.
 - **Sicherungen:** werden auf dem Server verschlüsselt, bevor sie ihn verlassen. Der Schlüssel zum Entschlüsseln liegt nicht auf dem Server.
 - **Datenbank im Betrieb:** zunächst unverschlüsselt. Eine verschlüsselte Datenbank schützt nicht vor jemandem, der den laufenden Server übernommen hat. Schutz kommt aus Abschottung und Rechten.
-- **Auf dem Handy:** Der Vorrat liegt im Speicher des Browsers und ist so gut geschützt wie das Gerät.
+- **Auf dem Handy:** Der Vorrat liegt im Speicher des Browsers und ist so gut geschützt wie das Gerät. Er wird gelöscht bei „Abmelden“ auf dem Gerät, bei „Vorrat löschen“ und bei der 401-Antwort des Dienstes (Entzug des Geräts, Ablauf der Sitzung); ein Gerät ohne Netz behält ihn. Die Hülle (Skript, Gestaltung) liegt im Cache des Service Workers, die API nie.
 
 ## Sperrrisiko der Chat-Kanäle
 
