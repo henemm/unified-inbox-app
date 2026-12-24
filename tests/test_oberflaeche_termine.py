@@ -50,8 +50,8 @@ async def test_liste_nach_tagen_mit_herkunft_und_hinweis(dienst, monat, browser)
         assert (await s.locator("main h2").first.inner_text()).startswith(t("web.termine.morgen") + " · ")
         assert await s.get_by_role("status").inner_text() == t("web.termine.vermutung_eine")
         zeichen = [await z.inner_text() for z in await s.locator(".terminkarte .stufe").all()]
-        assert zeichen[0] == t("web.herkunft.zeile_sicher")
-        assert zeichen[1].startswith("Vermutet · Nachricht vom ")
+        assert zeichen[0] == "Sicher · Einladung von Jonas A."  # #50
+        assert zeichen[1] == "Vermutet · Mail von Jonas A."
         assert zeichen[2] == t("web.herkunft.unbekannt")
 
 
@@ -62,6 +62,7 @@ async def test_vermutung_bestaetigen_und_verwerfen(dienst, monat, browser):
         await s.get_by_role("heading", level=1, name="Angebot Werkstatt").wait_for()
         woher = await s.locator(".woher").inner_text()
         assert t("web.herkunft.vermutet") in woher and f"„{BETREFF}“" in woher
+        assert "Claude denkt: gehört zur Mail von Jonas Albrecht." in woher and "Beleg · Mail vom 5.11." in woher  # #50
         await s.get_by_role("link", name=t("web.termin.unterhaltung")).click()
         await s.get_by_role("heading", level=1, name=BETREFF).wait_for()
         assert s.url.endswith(f"#/unterhaltung/{nummern['unterhaltung']}")
@@ -69,6 +70,7 @@ async def test_vermutung_bestaetigen_und_verwerfen(dienst, monat, browser):
         await s.get_by_role("button", name=t("web.termin.ja")).click()
         await s.wait_for_selector(".woher-bestaetigt")
         assert speicher.termin(nummern["werkstatt"])["herkunft_stufe"] == "bestaetigt"
+        assert "bestätigt, dass er zur Mail von Jonas Albrecht gehört." in await s.locator(".woher").inner_text()  # #50
         await s.get_by_role("button", name=t("web.termin.doch_nicht")).click()
         await s.wait_for_selector(".woher-unbekannt")
         assert speicher.termin(nummern["werkstatt"])["herkunft_stufe"] == "unbekannt"
@@ -81,7 +83,7 @@ async def test_sicher_und_vorgeschichte(dienst, monat, browser):
     async with seite(dienst, browser, angemeldet=True, pfad=f"/#/termine/{nummern['gartenfest']}") as s:
         await s.get_by_role("heading", level=1, name="Gartenfest besprechen").wait_for()
         woher = await s.locator(".woher").inner_text()
-        assert t("web.herkunft.sicher") in woher and t("web.termin.satz_sicher") in woher
+        assert t("web.herkunft.sicher") in woher and "Die Einladung kam per Mail von Jonas Albrecht und trägt dieselbe Termin-Kennung." in woher
         assert await s.get_by_role("button", name=t("web.termin.nicht_sicher")).count() == 1
         assert await s.get_by_role("button", name=t("web.termin.ja")).count() == 0
         karte = await s.locator(".bisher .karte").first.inner_text()
@@ -131,3 +133,28 @@ async def test_masse_und_barrierefreiheit(dienst, monat, browser, seite_):
             assert not fehler, (groesse, fehler)
             verstoesse = [(v["id"], v["help"]) for v in (await axe_modul.Axe().run(s)).response["violations"]]
             assert not verstoesse, (farben, verstoesse)
+
+
+@pytest.mark.parametrize("browser", BROWSER)
+async def test_beleg_eigene_nachricht_fehlender_absender_und_anderer_kanal(dienst, monat, browser):  # #50
+    speicher, nummern = monat
+    seite_termin = f"/#/termine/{nummern['werkstatt']}"
+    speicher.db.execute("UPDATE nachrichten SET richtung = 'ausgehend' WHERE betreff = ?", (BETREFF,))
+    async with seite(dienst, browser, angemeldet=True, pfad="/#/termine") as s:
+        await s.wait_for_selector(KARTEN)
+        assert "Vermutet · Mail von dir" in await s.locator(".terminkarte .stufe").nth(1).inner_text()
+    speicher.db.execute("UPDATE nachrichten SET richtung = 'eingehend', absender_id = NULL WHERE betreff = ?", (BETREFF,))
+    async with seite(dienst, browser, angemeldet=True, pfad=seite_termin) as s:
+        woher = await (await s.wait_for_selector(".woher")).inner_text()
+        assert "Claude denkt: gehört zur Mail vom 5.11." in woher
+    speicher.db.execute("UPDATE konten SET kanal = 'whatsapp' WHERE id = (SELECT konto_id FROM nachrichten WHERE betreff = ? LIMIT 1)", (BETREFF,))
+    async with seite(dienst, browser, angemeldet=True, pfad=seite_termin) as s:
+        woher = await (await s.wait_for_selector(".woher")).inner_text()
+        assert "gehört zur Nachricht vom 5.11." in woher and "Beleg · Nachricht vom 5.11." in woher
+
+
+def test_beleg_texte_gibt_es_auf_englisch():  # #50
+    from inbox import texte
+    assert texte.text("en", "web.herkunft.zeile_vermutet", beleg="email from Jonas A.") == "Guessed · email from Jonas A."
+    assert texte.text("en", "web.beleg.von", art="message", wer="Jonas A.") == "message from Jonas A."
+    assert texte.text("en", "web.termin.satz_bestaetigt", wann="20/12", beleg="email from Jonas Albrecht").endswith("belongs to the email from Jonas Albrecht.")
