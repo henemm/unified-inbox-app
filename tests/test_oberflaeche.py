@@ -1,10 +1,12 @@
 """Oberfläche der Web-App im echten Browser (docs/specs/fast/web-app-grundgeruest.md, AC-6 bis AC-16).
 
 Der Dienst läuft auf einem lokalen Port, der Browser benutzt ihn wie ein Nutzer. Passkey-Ablauf nur in Chromium mit
-virtuellem Passkey (CDP); in Firefox und WebKit wird die Sitzung direkt angelegt. Fehlt ein Browser, wird übersprungen.
+virtuellem Passkey (CDP); in Firefox und WebKit wird die Sitzung direkt angelegt. Fehlt ein Browser, wird übersprungen,
+auf GitHub (CI) schlägt der Test stattdessen fehl.
 Alle Daten sind erfunden.
 """
 import json
+import os
 import socket
 from contextlib import asynccontextmanager
 
@@ -25,10 +27,20 @@ BROWSER = ("chromium", "firefox", "webkit")
 NAV = ("eingang", "termine", "personen", "suche", "einstellungen")
 HANDY, RECHNER = {"width": 390, "height": 844}, {"width": 1280, "height": 800}
 SITZUNG = "__Host-sitzung"
+SITZUNG_KOPF = "X-Test-Sitzung"
 
 
 def t(schluessel: str, sprache: str = "de") -> str:
     return texte.text(sprache, schluessel)
+
+
+@web.middleware
+async def sitzung_aus_kopf(request, handler):
+    """Nur für WebKit: Unter Linux sendet es Secure-Cookies nicht über http, auch nicht an localhost
+    (https://bugs.webkit.org/show_bug.cgi?id=232088). Der Test schickt die Sitzung deshalb als Kopfzeile."""
+    if wert := request.headers.get(SITZUNG_KOPF):
+        request = request.clone(headers={**request.headers, "Cookie": f"{SITZUNG}={wert}"})
+    return await handler(request)
 
 
 @pytest.fixture
@@ -40,6 +52,7 @@ async def dienst(monat):
     adresse = f"http://localhost:{port}"
     speicher, _ = monat
     app = app_bauen(Einstellungen(daten=":memory:", schluessel=SCHLUESSEL, adresse=adresse), speicher)
+    app.middlewares.insert(0, sitzung_aus_kopf)
     runner = web.AppRunner(app)
     await runner.setup()
     await web.TCPSite(runner, "127.0.0.1", port).start()
@@ -60,10 +73,14 @@ async def seite(dienst, browser: str, groesse=HANDY, angemeldet: bool = False, f
         try:
             b = await getattr(pw, browser).launch()
         except Exception as f:  # noqa: BLE001 – Browser nicht installiert
+            if os.environ.get("CI"):
+                raise
             pytest.skip(f"{browser} nicht verfügbar: {type(f).__name__}")
         try:
             kontext = await b.new_context(viewport=groesse, color_scheme=farben, locale="de-DE")
-            if angemeldet:
+            if angemeldet and browser == "webkit":
+                await kontext.set_extra_http_headers({SITZUNG_KOPF: sitzung_direkt(adresse, anmeldung)})
+            elif angemeldet:
                 await kontext.add_cookies([{"name": SITZUNG, "value": sitzung_direkt(adresse, anmeldung),
                                             # Mit "url" auf http lehnt Chromium ein Secure-Cookie ab; host-only über Domain und Pfad.
                                             "domain": "localhost", "path": "/",

@@ -14,7 +14,7 @@ Die Pakete sind auf dem Stand der Entscheidungen vom 23.12.2026 ([`adr/0002-zuga
 | 1 | Grundgerüst | #2 | Cloud: sofort | fertig (23.12.2026), siehe [Stand der Technik](#stand-der-technik-nach-paket-1-grundgerüst) |
 | 2 | E-Mail | #3 | Cloud: sofort | fertig (23.12.2026), siehe [Stand der Technik](#stand-der-technik-nach-paket-2-e-mail); echte Postfächer einrichten gehört zu Paket 9 |
 | 3 | Personen (Mini-CRM) | #4 | Cloud: sofort | fertig (23.12.2026), siehe [Stand der Technik](#stand-der-technik-nach-paket-3-personen) |
-| 4 | Web-App mit Passkey-Anmeldung | #5 | Cloud: nach Erkundung | in Arbeit, aufgeteilt in Teile; Teil (a) Anmeldung im Dienst (#56) gebaut, siehe [Stand der Technik](#stand-der-technik-nach-paket-4a-anmeldung-mit-passkey); Teil (b) Grundgerüst der Web-App (#57) gebaut, siehe [Stand der Technik](#stand-der-technik-nach-paket-4b-grundgerüst-der-web-app); Teil (c) Eingang (#13) gebaut, siehe [Stand der Technik](#stand-der-technik-nach-paket-4c-eingang); Teil (c-2) Unterhaltung (#30) gebaut, siehe [Stand der Technik](#stand-der-technik-nach-paket-4c-2-unterhaltung); Teil (d) Personen und Person (#14) gebaut, siehe [Stand der Technik](#stand-der-technik-nach-paket-4d-personen-und-person), Suche (#39) und „Person vergessen“ (#40) folgen; die übrigen Seiten in eigenen Teil-Issues |
+| 4 | Web-App mit Passkey-Anmeldung | #5 | Cloud: nach Erkundung | in Arbeit, aufgeteilt in Teile; Teil (a) Anmeldung im Dienst (#56) gebaut, siehe [Stand der Technik](#stand-der-technik-nach-paket-4a-anmeldung-mit-passkey); Teil (b) Grundgerüst der Web-App (#57) gebaut, siehe [Stand der Technik](#stand-der-technik-nach-paket-4b-grundgerüst-der-web-app); Teil (c) Eingang (#13) gebaut, siehe [Stand der Technik](#stand-der-technik-nach-paket-4c-eingang); Teil (c-2) Unterhaltung (#30) gebaut, siehe [Stand der Technik](#stand-der-technik-nach-paket-4c-2-unterhaltung); Teil (d) Personen und Person (#14) gebaut, siehe [Stand der Technik](#stand-der-technik-nach-paket-4d-personen-und-person), „Person vergessen“ (#40) gebaut, Suche (#39) folgt; die übrigen Seiten in eigenen Teil-Issues |
 | 5 | Konnektor für Claude | #6 | Cloud: nach Erkundung | in Arbeit, aufgeteilt in Teile; Teil (a) Grundgerüst (#51) gebaut, siehe [Stand der Technik](#stand-der-technik-nach-paket-5a-konnektor-grundgerüst); Teil (b) übrige Lese-Werkzeuge (#52) gebaut, siehe [Stand der Technik](#stand-der-technik-nach-paket-5b-übrige-lese-werkzeuge); Einordnen mit Belegpflicht (#53) gebaut; Zusagen merken und erledigen (#71) gebaut; Teil (d) Anmeldung der Claude-App mit Passkey (OAuth, #54) gebaut, siehe [Stand der Technik](#stand-der-technik-nach-paket-5d-anmeldung-der-claude-app-oauth); Probe am Server mit der echten Claude-App (#55) folgt |
 | 6 | Kalender und Herkunft von Terminen | #7 | Cloud: nach Erkundung | in Arbeit: 6a bis 6g gebaut |
 | 6a | Kalendertermine aus iCal-Daten lesen | #75 (Vorhaben #7) | Server oder Cloud | gebaut, siehe [Stand der Technik](#stand-der-technik-nach-paket-6a-kalenderdaten-lesen) |
@@ -699,7 +699,7 @@ Spec mit Akzeptanzkriterien: `docs/specs/fast/konnektor-oauth.md`. Teil (d) des 
 - **Alle Geheimnisse nur als SHA-256** (Code, Zugangs- und Erneuerungsschlüssel); keines steht in Antworten oder Protokoll. Fehler sind knappe JSON-Codes nach dem Verfahren, nie ein Grund im Klartext oder ein interner Fehler.
 - **Programm-Anmeldung ist offen** (so verlangt es das Verfahren), deshalb begrenzt: höchstens 100 Programme, Programme ohne Zugang weichen nach einem Tag, Name höchstens 80 Zeichen.
 - **Ohne `INBOX_ADRESSE`** lehnen alle diese Adressen ab wie jede Adresse ohne Zugang.
-- **Bestätigungsseite** nicht einbettbar (`Content-Security-Policy` mit `frame-ancestors 'none'`). Beide Seiten (Bestätigung und Fehlerseite) tragen die viewport-Angabe (#31, 24.12.2026). Die Gestaltung in den Farben der Web-App steht als Entwurf beim Betreiber zur Entscheidung (#31, offen); sie braucht eine Stil-Freigabe in der Richtlinie, vorgesehen ist die engste Form (ein Stil-Block mit Hash).
+- **Bestätigungsseite** nicht einbettbar (`Content-Security-Policy` mit `frame-ancestors 'none'`). Beide Seiten (Bestätigung und Fehlerseite) tragen die viewport-Angabe (#31, 24.12.2026). Beide Seiten tragen die Gestaltung der Web-App (Variante A, vom Betreiber am 24.12.2026 gewählt, #31): Farben, Karte für die Erklärung, Hauptknopf „Mit Passkey bestätigen“ und gut sichtbarer Knopf „Abbrechen“. Die Richtlinie erlaubt dafür die engste Form: genau ein eingebetteter Stil-Block per Hash (`style-src 'sha256-…'`), kein `unsafe-inline`, keine Stil-Datei. Nachweis im Handy-Format: `docs/artifacts/claude-verbinden/nachweis.png`.
 - Der Schlüssel der Instanz und eine Sitzung öffnen `/mcp` weiterhin nicht.
 
 ### Offen
@@ -748,7 +748,7 @@ Spec mit Akzeptanzkriterien: `docs/specs/fast/web-app-grundgeruest.md` (#57, Tei
 
 - **Dateien:** `inbox/seiten.py` (liefert die Oberfläche aus), `inbox/oberflaeche/index.html`, `app.js`, `app.css`; Texte unter `web.*` in `inbox/texte_de.py` und `texte_en.py`.
 - **`python -m inbox code`** nennt jetzt zusätzlich `Einrichten unter: {adresse}/#/erstes-geraet`.
-- **Oberflächentests:** `tests/test_oberflaeche.py` mit Playwright in Chromium, Firefox und WebKit, dazu Kontrastprüfung mit `axe-playwright-python`. Beide Werkzeuge stehen in `requirements.in` und `requirements.txt`. **Die Browser einmalig einrichten:** `.venv/bin/python -m playwright install`.
+- **Oberflächentests:** `tests/test_oberflaeche.py` mit Playwright in Chromium, Firefox und WebKit, dazu Kontrastprüfung mit `axe-playwright-python`. Beide Werkzeuge stehen in `requirements.in` und `requirements.txt`. **Die Browser einmalig einrichten:** `.venv/bin/python -m playwright install`. Auf GitHub installiert sie der Testlauf selbst (mit Zwischenspeicher); fehlt dort einer, schlägt der Lauf fehl. WebKit sendet unter Linux keine Secure-Cookies über `http://localhost`; die Tests schicken die Sitzung dort als eigene Kopfzeile.
 
 ## Stand der Technik nach Paket 4c (Eingang)
 
@@ -774,7 +774,8 @@ Spec: `docs/specs/fast/web-app-personen.md` (#14). Seiten „Personen“ (`#/per
 
 - **Schnittstelle:** `GET /api/personenliste?q` (`Speicher.personen_liste`), dazu schreibend `POST /api/vorschlaege/{id}/annehmen|verwerfen`, `POST /api/personen/{id}/aendern` (nur `nicht_fuer_claude`) und `POST /api/personen/{id}/trennen`; Schutz gegen fremde Seiten über die bestehende Prüfung des `Origin`.
 - **Trennen** ohne Rückfrage: nichts wird gelöscht; zurück geht es im Speicher mit `personen_zusammenfuehren`, in der Web-App gibt es dafür noch keinen Knopf (das Paar gilt als verworfen und wird nicht wieder vorgeschlagen).
-- **Offen:** Suche (#39), „Person vergessen“ mit Rückfrage (#40, Text liegt beim PO), Notiz und Merkmale bearbeiten, Termine der Person.
+- **Person vergessen** (#40, `docs/specs/fast/web-app-person-vergessen.md`): `POST /api/personen/{id}/vergessen` mit leerem Inhalt, Knopf unten auf der Seite mit Rückfrage auf der Seite (Wortlaut vom PO); Abbrechen ändert nichts, die Nachrichten bleiben.
+- **Offen:** Suche (#39), Notiz und Merkmale bearbeiten, Termine der Person.
 
 ## Stand der Technik nach Paket 6a (Kalenderdaten lesen)
 

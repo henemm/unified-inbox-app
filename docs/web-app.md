@@ -42,7 +42,7 @@ Startseite.
 - Offenes: wartet auf mich, ich warte, Zusagen.
 - Kommende und vergangene Termine mit dieser Person.
 - Schalter „Nicht für Claude“.
-- „Trennen“ für falsch zusammengeführte Kennungen, „Person vergessen“.
+- „Trennen“ für falsch zusammengeführte Kennungen, „Person vergessen“ (ganz unten, mit Rückfrage auf der Seite; Nachrichten bleiben).
 
 ### Termine
 
