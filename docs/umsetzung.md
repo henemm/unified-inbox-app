@@ -273,7 +273,7 @@ Antwort: `{aufgenommen, grund, nachricht, unterhaltung}` mit `grund` leer, `dopp
 - `beteiligte` einer Unterhaltung sind alle Absender und Empfänger außer den eigenen Kennungen, dazu die Beteiligten, die der Abrufer für den Chat nennt. **Ein Chat-Abrufer nennt sie immer**, sonst ist eine eigene Nachricht an eine Person mit „Nicht für Claude“ für Claude sichtbar, bis die Person selbst schreibt.
 - Inhalte aus der Quelle (Betreff, Namen, Titel, Namen von Anhängen) werden bei Überlänge gekürzt, nie abgelehnt; Zeichen, die sich nicht speichern lassen, werden durch „�“ ersetzt. Abgelehnt wird nur, was der Abrufer selbst falsch macht (fehlende Kennung, Zeit ohne Zeitzone, unbekannte Felder). Eine Adresse, die keine ist, lehnt die Nachricht ab; der Mail-Abrufer lässt einen solchen Absender oder Empfänger weg.
 
-`termin_aufnehmen(konto_id, roh)`: `{kennung, folge, titel, beginn, ende, ganztags, ort, veranstalter, teilnehmer, abgesagt}` (`abgesagt` seit Paket 6a). Die Termine einer Serie teilen ihre `kennung`; `folge` (bei einem Einzeltermin leer) hält sie auseinander, üblich ist der ursprüngliche Beginn des einzelnen Termins. Antwort mit `grund` leer, `geaendert` oder `unveraendert`.
+`termin_aufnehmen(konto_id, roh)`: `{kennung, folge, titel, beginn, ende, ganztags, ort, veranstalter, teilnehmer, abgesagt}` (`abgesagt` seit Paket 6a). Die Termine einer Serie teilen ihre `kennung`; `folge` (bei einem Einzeltermin leer) hält sie auseinander, üblich ist der ursprüngliche Beginn des einzelnen Termins. Ein Teilnehmer darf `zusage` tragen (`zugesagt`, `abgesagt`, `vielleicht`, `offen` oder `None`, seit Stufe 17, #111); jeder andere Wert lehnt mit `eingabe` ab. Antwort mit `grund` leer, `geaendert` oder `unveraendert`.
 
 ### Datenbank, Stufe 1
 
@@ -333,7 +333,7 @@ Bewusst so gelassen:
 
 - Wird ein unveränderter Termin erneut geliefert und bringt nur einen bisher fehlenden Namen zu einer Kennung mit, lautet die Antwort `unveraendert`, der Stand zählt aber weiter. Das ist richtig: Es hat sich etwas geändert, nur nicht am Termin.
 - Blättern durch die Unterhaltungen bei sich änderndem Bestand und Anfragen, die kein gültiges HTTP sind: als Grenzen oben beschrieben.
-- Zusage und Rolle eines Teilnehmers an einem Termin speichert Stufe 1 nicht; Paket 6 (Kalender) ergänzt sie in einer neuen Stufe.
+- Zusage und Rolle eines Teilnehmers an einem Termin speichert Stufe 1 nicht. Die Zusage ergänzt Stufe 17 (#111, siehe unten); die Rolle bleibt offen.
 
 Stufe 1 wurde nach der Prüfung noch geändert, weil sie nirgends in Betrieb war. Ab jetzt gilt: nur noch anhängen.
 
@@ -952,3 +952,13 @@ Je Postfach, alle optional: `INBOX_POSTFACH_<NAME>_SMTP_HOST`, `_SMTP_PORT` (Vor
 - Schnittstelle in der Web-App, Entwurf, Freigabe durch Tipp, Anzeige des Protokolls (Seiten folgen).
 - Chat-Kanäle, jeweils eigene Entscheidung des Betreibers.
 - Neue Datenbank-Stufe: Wer als zweiter nach `main` kommt, zählt die Stufe eins weiter (hier Stufe 16, weil #109 Stufe 15 belegt).
+
+## Stand der Technik nach #111 (Zusage der Teilnehmer)
+
+Spec: `docs/specs/fast/teilnehmer-zusage.md`. Der Kalender-Abruf speichert je Teilnehmer, ob er zugesagt hat.
+
+- **Datenbank, Stufe 17:** Spalte `teilnehmer.zusage` (`zugesagt`, `abgesagt`, `vielleicht`, `offen` oder NULL, per CHECK abgesichert).
+- **Kalender:** `PARTSTAT` (auch klein geschrieben) wird auf diese Werte abgebildet; fehlt er oder ist er anders (etwa `DELEGATED`), bleibt die Zusage NULL und der Teilnehmer sonst unverändert. Bei Google gilt `responseStatus`, den der Google-Weg auf `PARTSTAT` abbildet.
+- **Speicher:** `termin_aufnehmen` nimmt `zusage` je Teilnehmer an und vergleicht sie mit; ändert sich nur eine Zusage, lautet die Antwort `geaendert`. Bei doppelter Adresse gilt die erste Angabe. `termine()` und `termin()` liefern `zusage` je Teilnehmer, ohne Angabe `None`.
+- **Einladungen:** Teilnehmer aus Einladungs-Mails bleiben bei NULL, bis der Kalender dieselbe Person liefert; ältere Zeilen füllen sich beim nächsten Abruf.
+- **Tests:** `tests/test_kalender.py`, `tests/test_herkunft.py`, `tests/test_google_kalender.py`.
