@@ -90,7 +90,7 @@ def _zeichen(zugang: einstellungen.Kalender) -> str:
                             "client_secret": zugang.client_geheimnis})
     if status == 200 and _wert_ok(daten.get("access_token")):
         return daten["access_token"]
-    if status in (400, 401) and daten.get("error") in _ANMELDUNG:
+    if status in (400, 401) and isinstance(daten.get("error"), str) and daten["error"] in _ANMELDUNG:
         raise Gestoert("anmeldung")
     raise Gestoert("pause" if status == 429 else "antwort")
 
@@ -103,12 +103,13 @@ def _seite(zugang: einstellungen.Kalender, zeichen: str, abfrage: dict) -> dict:
         "Authorization": "Bearer " + zeichen, "Accept": "application/json", "User-Agent": "unified-inbox"})
     status, roh = _senden(anfrage, _NurHeimat(zugang.adresse))
     daten = _json(roh)
-    if status == 200 and daten is not None and isinstance(daten.get("items", []), list):
+    if status == 200 and daten is not None and isinstance(daten.get("items"), list):  # ohne Liste: nie „alles weg“
         return daten
     if status == 403:
         fehler = (daten or {}).get("error")
         liste = fehler.get("errors") if isinstance(fehler, dict) else None
-        gruende = {e.get("reason") for e in liste if isinstance(e, dict)} if isinstance(liste, list) else set()
+        gruende = {e["reason"] for e in liste if isinstance(e, dict) and isinstance(e.get("reason"), str)} \
+            if isinstance(liste, list) else set()
         raise Gestoert("pause" if gruende & _KONTINGENT else "anmeldung")
     raise Gestoert({401: "anmeldung", 404: "kalender", 429: "pause"}.get(status, "antwort"))
 
@@ -124,7 +125,7 @@ def ical_texte(zugang: einstellungen.Kalender, von: datetime, bis: datetime) -> 
     ereignisse = []
     for _ in range(SEITEN_HOECHSTENS):
         daten = _seite(zugang, zeichen, abfrage)
-        ereignisse += daten.get("items") or []
+        ereignisse += daten["items"]
         marke = daten.get("nextPageToken")
         if not marke:
             return [ical_text(ereignisse)]
@@ -216,12 +217,13 @@ def _schreiben(server, erneuerung: str) -> None:
 
 
 class _Anmeldung(http.server.BaseHTTPRequestHandler):
+    timeout = 10  # Sekunden je Verbindung: Eine stille Verbindung hält den Server nicht auf
     def do_GET(self):  # noqa: N802
         teile = urlsplit(self.path)
         if teile.path == "/":
             return self._weiter()
         if teile.path == RUECKKEHR_PFAD:
-            return self._rueckkehr(parse_qs(teile.query))
+            return self._rueckkehr(parse_qs(teile.query, keep_blank_values=True))
         self._seite(404, "google.anmeldung_fehler")
 
     def _weiter(self):
@@ -250,7 +252,10 @@ class _Anmeldung(http.server.BaseHTTPRequestHandler):
             status, daten = 0, {}
         if status != 200 or not _wert_ok(daten.get("refresh_token")):
             return self._seite(400, "google.anmeldung_fehler")
-        _schreiben(s, daten["refresh_token"])
+        try:
+            _schreiben(s, daten["refresh_token"])
+        except OSError:  # Verweis statt Datei, fehlender Ordner, Rechte: nichts ausgeben, was einen Wert nennt
+            return self._seite(500, "google.anmeldung_fehler")
         s.fertig = True
         self._seite(200, "google.anmeldung_fertig")
 

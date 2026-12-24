@@ -510,3 +510,98 @@ def test_ac9_falscher_state_oder_fehler_von_google_schreibt_keine_datei(gk, goog
     finally:
         server.shutdown()
         server.server_close()
+
+
+# ---- Befunde der Gegenprüfung ----------------------------------------------------------------------------------------
+
+@pytest.mark.parametrize("ort, status, koerper, grund", [
+    ("token", 400, {"error": ["invalid_grant"]}, "antwort"),
+    ("token", 401, {"error": {"code": "invalid_client"}}, "antwort"),
+    ("kalender", 403, {"error": {"errors": [{"reason": ["a"]}]}}, "anmeldung"),
+    ("kalender", 403, {"error": {"errors": [{"reason": {"x": 1}}]}}, "anmeldung"),
+])
+def test_f001_fehlerkoerper_vom_falschen_typ_ergeben_den_grund_nach_der_festlegung(google, speicher, ort, status, koerper, grund):
+    """GIVEN ein Fehlerkörper, dessen error oder reason eine Liste oder ein Objekt ist / WHEN ein Durchgang läuft / THEN
+    gilt der Grund nach der Festlegung (nicht intern), und kein Termin wird gelöscht."""
+    google.seiten = [[einfach("a-1@google.com", "11", "Arzt")]]
+    konto, _ = holen(speicher, zugang(google))
+    if ort == "token":
+        google.token_antwort = (status, koerper)
+    else:
+        google.kalender_antwort = (status, koerper)
+    assert asyncio.run(abruf_mail.lauf(speicher, konto, zugang(google), abruf=abruf_kalender.abrufen, jetzt=JETZT)) == grund
+    assert alle(speicher) == [("Arzt", "2026-06-11T08:00:00Z")]
+
+
+@pytest.mark.parametrize("koerper", [{}, {"kind": "calendar#events"}, {"items": None}, {"items": {"a": 1}}])
+def test_f002_antwort_ohne_liste_der_termine_ist_kaputt_und_loescht_nichts(google, speicher, koerper):
+    """GIVEN eine 200-Antwort ohne Liste unter items / WHEN ein Durchgang läuft / THEN ist das Konto gestört mit Grund
+    antwort, und der Abgleich entfernt keinen Termin."""
+    google.seiten = [[einfach("a-1@google.com", "11", "Arzt")]]
+    konto, _ = holen(speicher, zugang(google))
+    google.kalender_antwort = (200, koerper)
+    assert asyncio.run(abruf_mail.lauf(speicher, konto, zugang(google), abruf=abruf_kalender.abrufen, jetzt=JETZT)) == "antwort"
+    assert (speicher.konto(konto)["zustand"], speicher.konto(konto)["zustand_grund"]) == ("gestoert", "antwort")
+    assert alle(speicher) == [("Arzt", "2026-06-11T08:00:00Z")]
+
+
+@pytest.mark.parametrize("fall", ["ordner_fehlt", "verweis"])
+def test_f004_zieldatei_nicht_schreibbar_zeigt_die_fehlerseite(gk, google, tmp_path, capsys, fall):
+    """GIVEN die Zieldatei lässt sich nicht schreiben (Ordner fehlt, Verweis statt Datei) / WHEN die Rückkehr gültig ist /
+    THEN zeigt die Seite den Fehlertext aus dem Textkatalog, nichts wird geschrieben und keiner der Werte ausgegeben."""
+    google.token_antwort = (200, ZUGANG_MIT_ERNEUERUNG)
+    client = _client(tmp_path)
+    if fall == "ordner_fehlt":
+        ziel = tmp_path / "fehlt" / "google.env"
+    else:
+        ziel, anderswo = tmp_path / "google.env", tmp_path / "anderswo.env"
+        ziel.symlink_to(anderswo)
+    server = gk.anmeldehilfe(str(client), str(ziel), "kal-dienst", port=0)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        _, q = _start(server)
+        status, _, seite = ohne_weiterleitung(q["redirect_uri"] + "?" + urlencode({"state": q["state"], "code": CODE}))
+        assert zeigt(seite, "google.anmeldung_fehler") and not zeigt(seite, "google.anmeldung_fertig")
+        assert status != 200
+    finally:
+        server.shutdown()
+        server.server_close()
+    assert not (tmp_path / "fehlt").exists() and not (tmp_path / "anderswo.env").exists()
+    ausgabe = capsys.readouterr()
+    for wert in (CLIENT_ID, GEHEIMNIS, ERNEUERUNG, CODE, ZEICHEN):
+        assert wert not in ausgabe.out + ausgabe.err
+
+
+def test_f005_leerer_fehler_bei_der_rueckkehr_gilt_als_fehler(gk, google, tmp_path):
+    """GIVEN die Anmeldehilfe läuft / WHEN die Rückkehr mit richtigem state, Code und einem leeren error kommt / THEN ist
+    das ein Fehler: keine Datei, kein Tausch, Fehlerseite."""
+    google.token_antwort = (200, ZUGANG_MIT_ERNEUERUNG)
+    client, ziel = _client(tmp_path), tmp_path / "google.env"
+    server = gk.anmeldehilfe(str(client), str(ziel), "kal-dienst", port=0)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        _, q = _start(server)
+        _, _, seite = ohne_weiterleitung(q["redirect_uri"] + "?" + urlencode({"state": q["state"], "code": CODE, "error": ""}))
+        assert zeigt(seite, "google.anmeldung_fehler") and not zeigt(seite, "google.anmeldung_fertig")
+        assert not ziel.exists() and google.token_anfragen() == []
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
+def test_f006_stille_verbindung_blockiert_die_anmeldehilfe_nicht(gk, google, tmp_path, monkeypatch):
+    """GIVEN die Anmeldehilfe bedient eine Anfrage nach der anderen / WHEN eine Verbindung aufgeht und nichts sendet /
+    THEN gilt ein Zeitlimit je Verbindung (höchstens 10 Sekunden), danach ist der Server wieder frei."""
+    server = gk.anmeldehilfe(str(_client(tmp_path)), str(tmp_path / "google.env"), "kal-dienst", port=0)
+    try:
+        assert 0 < (server.RequestHandlerClass.timeout or 0) <= 10
+        monkeypatch.setattr(server.RequestHandlerClass, "timeout", 0.3)
+        import socket
+        still = socket.create_connection(("127.0.0.1", server.server_port))
+        faden = threading.Thread(target=server.handle_request, daemon=True)
+        faden.start()
+        faden.join(5)
+        assert not faden.is_alive()
+        still.close()
+    finally:
+        server.server_close()
