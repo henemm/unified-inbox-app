@@ -183,16 +183,22 @@ select.chip {
 
 ul.eingang { list-style: none; margin: 0; padding: 0; }
 
-ul.eingang > li {
+ul.eingang > li { margin-top: 9px; }
+
+ul.eingang a.zeile {
   display: flex;
   gap: 10px;
   align-items: flex-start;
-  margin-top: 9px;
+  min-height: 44px;
   padding: 12px 14px;
+  color: inherit;
+  text-decoration: none;
   background: var(--sf);
   border: 1px solid var(--li);
   border-radius: 16px;
 }
+
+ul.eingang a.zeile[aria-current="true"] { border: 2px solid var(--ac); padding: 11px 13px; }
 
 ul.eingang .kanal {
   flex: 0 0 28px;
@@ -212,7 +218,7 @@ ul.eingang p { margin: 0; }
 ul.eingang .anriss { font-size: 14px; color: var(--mu); }
 ul.eingang time { flex: 0 0 auto; font-size: 13px; color: var(--mu); white-space: nowrap; }
 
-ul.eingang .zeichen {
+ul.eingang .zeichen, .einordnung .zeichen {
   display: inline-block;
   padding: 1px 9px;
   font-size: 13px;
@@ -223,9 +229,70 @@ ul.eingang .zeichen {
 }
 
 @media (prefers-color-scheme: dark) {
-  ul.eingang .zeichen { color: #F5C98A; background: #3A2C14; }
+  ul.eingang .zeichen, .einordnung .zeichen { color: #F5C98A; background: #3A2C14; }
 }
 
 .leer { margin-top: 24px; color: var(--mu); }
 
 button.mehr { margin: 16px auto 0; width: auto; color: var(--ink); background: var(--sf); border-color: var(--li); }
+
+/* Unterhaltung (Entwurf): eigene Nachrichten rechts, fremde links, Einschätzung als getönte Karte; am Rechner neben der Liste */
+.geteilt { max-width: none; padding: 0; }
+.geteilt > .eingang-seite, .geteilt > .detail { padding: 24px 20px; max-width: 720px; }
+.geteilt:not([data-detail="1"]) > .detail { display: none; }
+.geteilt[data-detail="1"] > .eingang-seite { display: none; }
+
+.detail h1 { font-size: 22px; line-height: 1.2; margin: 4px 0; }
+.klein, .meta { font-size: 14px; color: var(--mu); margin: 0 0 6px; }
+.personen { margin: 0; color: var(--ac); font-weight: 600; }
+
+.zurueck, a.original {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--ac);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+a.original { margin-top: 12px; text-decoration: underline; }
+
+.einordnung { margin: 12px 0; padding: 12px 14px; background: var(--tint); border: 1px solid var(--tint); border-radius: 16px; }
+.einordnung p { margin: 0 0 6px; }
+.belege { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+
+button.knapp, button.beleg {
+  display: inline-flex;
+  align-items: center;
+  width: auto;
+  margin: 4px 8px 0 0;
+  min-height: 44px;
+  color: var(--ac);
+  background: var(--sf);
+  border-color: var(--li);
+}
+
+.nachrichten { display: flex; flex-direction: column; gap: 9px; margin-top: 12px; }
+
+.nachricht {
+  align-self: flex-start;
+  max-width: 85%;
+  padding: 10px 14px;
+  background: var(--sf);
+  border: 1px solid var(--li);
+  border-radius: 16px;
+}
+
+.nachricht.eigen { align-self: flex-end; background: var(--tint); border-color: var(--tint); }
+.nachricht:focus { outline: 3px solid var(--ac); outline-offset: 2px; }
+.nachricht p { margin: 0; }
+.nachricht .text { white-space: pre-wrap; }
+.nachricht .anhang { margin-top: 6px; font-size: 14px; color: var(--mu); }
+.nachricht time { display: block; margin-top: 4px; font-size: 13px; color: var(--mu); }
+
+@media (min-width: 1100px) {
+  .geteilt { display: grid; grid-template-columns: minmax(340px, 420px) 1fr; align-items: start; }
+  .geteilt:not([data-detail="1"]) > .detail, .geteilt[data-detail="1"] > .eingang-seite { display: block; }
+  .geteilt > .detail { border-left: 1px solid var(--li); min-height: 100vh; }
+  .geteilt .zurueck { display: none; }
+}

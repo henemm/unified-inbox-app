@@ -206,6 +206,16 @@ async def nachrichten(anfrage: web.Request) -> web.Response:
     return _antwort(anfrage.app[SPEICHER].nachrichten(_nummer(anfrage), **_abschnitt(angaben)))
 
 
+async def unterhaltung_einordnungen(anfrage: web.Request) -> web.Response:
+    _angaben(anfrage, set())
+    return _antwort({"einordnungen": anfrage.app[SPEICHER].einordnungen_zur_seite(_nummer(anfrage))})
+
+
+async def einordnung_verwerfen(anfrage: web.Request) -> web.Response:
+    anfrage.app[SPEICHER].einordnung_verwerfen(_nummer(anfrage))
+    return _antwort({"ok": True})
+
+
 async def suche(anfrage: web.Request) -> web.Response:
     angaben = _angaben(anfrage, {"q", "vor", "anzahl"})
     return _antwort(anfrage.app[SPEICHER].suche(angaben.get("q", ""), **_abschnitt(angaben)))
@@ -462,6 +472,7 @@ def app_bauen(einstellungen: Einstellungen, speicher: Speicher | None = None, ve
     for pfad, handler in ((GESUNDHEIT, gesundheit), ("/api/stand", stand), ("/api/konten", konten),
                           ("/api/eingang", eingang), ("/api/unterhaltungen", unterhaltungen), ("/api/unterhaltungen/{id}", unterhaltung),
                           ("/api/unterhaltungen/{id}/nachrichten", nachrichten), ("/api/suche", suche),
+                          ("/api/unterhaltungen/{id}/einordnungen", unterhaltung_einordnungen),
                           ("/api/personen", personen), ("/api/gruppen", gruppen), ("/api/termine", termine), ("/api/termine/{id}", termin),
                           ("/api/personen/{id}", person), ("/api/personen/{id}/verlauf", person_verlauf), ("/api/merkmale", merkmale),
                           ("/api/vorschlaege", vorschlaege), ("/api/offen/wartet-auf-mich", wartet_auf_mich),
@@ -470,6 +481,7 @@ def app_bauen(einstellungen: Einstellungen, speicher: Speicher | None = None, ve
     app.router.add_post(MCP, mcp, expect_handler=_erwartung)
     app.router.add_post("/api/herkunft/{id}/bestaetigen", herkunft_bestaetigen, expect_handler=_erwartung)
     app.router.add_post("/api/herkunft/{id}/verwerfen", herkunft_verwerfen, expect_handler=_erwartung)
+    app.router.add_post("/api/einordnungen/{id}/verwerfen", einordnung_verwerfen, expect_handler=_erwartung)
     _anmeldung_einhaengen(app)
     _oauth_einhaengen(app)
     seiten.einhaengen(app, _erwartung)

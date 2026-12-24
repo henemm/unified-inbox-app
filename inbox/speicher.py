@@ -1292,6 +1292,35 @@ class Speicher:
                              "angaben": json.loads(z["angaben"] or "{}"), "belege": belege})
         return ergebnis
 
+    def einordnungen_zur_seite(self, unterhaltung_id: int, fuer_claude: bool = False) -> list[dict]:
+        """Einschätzung und Zusammenfassung von Claude zu einer Unterhaltung für die Seite „Unterhaltung“, älteste zuerst,
+        je mit Wert, Text und den Belegen (Nummer und Zeit der Nachricht). Der Betreiber sieht sie auch, wenn die Unterhaltung
+        für Claude ausgenommen ist, Claude nicht (wie bei `einordnungen`); Zusagen gehören nicht hierher."""
+        nummer = self._unterhaltung_zeile(unterhaltung_id, fuer_claude)["id"]
+        ergebnis = []
+        for e in self.einordnungen(unterhaltung=nummer, fuer_claude=fuer_claude):
+            if e["art"] not in ("einschaetzung", "zusammenfassung"):
+                continue
+            zeiten = dict(self.db.execute("SELECT id, zeit FROM nachrichten WHERE id IN (SELECT nachricht_id FROM belege WHERE einordnung_id = ?)",
+                                          (e["id"],)).fetchall())
+            ergebnis.append({"id": e["id"], "art": e["art"], "wert": e["wert"], "text": e["text"], "am": e["am"],
+                             "belege": [{"id": b, "zeit": zeiten[b]} for b in e["belege"]]})
+        return ergebnis
+
+    def einordnung_verwerfen(self, einordnung_id: int, wer: str = "ich") -> dict:
+        """„Stimmt nicht“: Der Betreiber nimmt eine geltende Einschätzung oder Zusammenfassung von Claude zu einer Unterhaltung
+        zurück. Sie gilt dann nicht mehr (Stand `verworfen`), Claude liest sie nicht mehr, der Verlauf vermerkt es. Alles andere
+        (Zusagen, Einordnungen zu Personen, Verworfenes, Unbekanntes) gilt als unbekannt."""
+        self._nur_ich(wer)
+        nummer = self._nummer(einordnung_id)
+        with self._schreiben() as db:
+            if not db.execute("SELECT 1 FROM einordnungen WHERE id = ? AND wer = 'claude' AND stand = 'gilt'"
+                              " AND art IN ('einschaetzung', 'zusammenfassung') AND unterhaltung_id IS NOT NULL", (nummer,)).fetchone():
+                raise Fehler("unbekannt")
+            db.execute("UPDATE einordnungen SET stand = 'verworfen' WHERE id = ?", (nummer,))
+            self._vermerken(wer, "einordnung", nummer, "verworfen")
+        return {"id": nummer}
+
     # ---- Überblick von Claude (je Tag, jede Aussage mit Beleg) -------------------------------------------------------
 
     def _aussage_lesen(self, aussage) -> tuple[str, str, list[int]]:
