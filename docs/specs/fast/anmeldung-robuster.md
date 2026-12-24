@@ -35,7 +35,7 @@ Dateigrenze von `dienst.py` schont. Nicht dabei: B3, B4, B6, Meldungen bei Häuf
    Verbindung. Ein vom Aufrufer gesetzter `X-Forwarded-For` wird nie gelesen. IPv6-Adressen zählen je /64-Netz,
    IPv4 je Adresse; Unlesbares zählt als eine gemeinsame Herkunft „unbekannt“.
 5. **Begrenzte Zähltabellen:** Eimer und Fehlversuchs-Zähler stehen nur im Speicher des Dienstes, je höchstens
-   10 000 Herkünfte; volle, ruhende Einträge (Eimer voll, Sperre abgelaufen) fallen zuerst weg, die am längsten unbenutzten zuerst; aktive Einträge (Eimer nicht voll, Sperre läuft) werden nie verdrängt.
+   10 000 Herkünfte; volle, ruhende Einträge (Eimer voll, Sperre abgelaufen) fallen zuerst weg, danach die ältesten.
    Ist die Tabelle trotzdem voll, teilen sich neue Herkünfte einen gemeinsamen Eimer (lieber zu streng als offen).
 6. **Web-Server-Vorlage:** `/oauth/aufgabe` und `/oauth/bestaetigen` kommen unter die enge Zone `inbox_anmeldung`
    (Vorrat 5); die übrigen Claude-App-Pfade bleiben in `inbox_konnektor`.
@@ -96,15 +96,3 @@ Konnektor antworten.
 - [ ] Fehlversuche je Herkunft, Gesamtgrenze 500, acht Ziffern (AC-3 bis AC-5)
 - [ ] Bremse eng und großzügig, 429 mit Text, Herkunft, /64, begrenzte Tabelle (AC-6 bis AC-10)
 - [ ] Vorlage des Web-Servers (AC-11)
-
-## Klarstellungen
-
-Vom Tech Lead nach der Gegenprüfung (2026-12-24):
-
-- **Volle Tabellen (Punkt 5):** „danach die ältesten“ heißt: unter den ruhenden Einträgen die am längsten unbenutzten
-  zuerst. Aktive Einträge werden nie verdrängt, sonst könnte ein Angreifer mit vielen Herkünften eine laufende Sperre
-  aufheben. Ruht keiner, teilen sich neue Herkünfte den gemeinsamen Eintrag (lieber zu streng als offen).
-- **Gesamtgrenze 500:** Es zählen nur Fehler, solange ein Code offen ist; ohne offenen Code gibt es nichts zu erraten.
-  Versuche einer gesperrten Herkunft werden nicht geprüft und zählen nicht mit.
-- **Restzähler:** Verfallen Codes von selbst, beginnt der Gesamtzähler nicht neu; Restfehler zählen beim nächsten Code
-  mit. Das macht die Grenze nur strenger und braucht viele Herkünfte, bleibt deshalb so.

@@ -162,6 +162,18 @@ Confirmation:
 kein Sprachprofil konfiguriert (`precondition_origins.default_lang`)
 
 
+## Klarstellungen
+
+Vom Tech Lead nach der Gegenprüfung (2026-12-24):
+
+- **Volle Tabellen (Spec Punkt 5, Befund F001):** „danach die ältesten“ heißt: unter den ruhenden Einträgen die am längsten unbenutzten
+  zuerst. Aktive Einträge werden nie verdrängt, sonst könnte ein Angreifer mit vielen Herkünften eine laufende Sperre
+  aufheben. Ruht keiner, teilen sich neue Herkünfte den gemeinsamen Eintrag (lieber zu streng als offen).
+- **Gesamtgrenze 500:** Es zählen nur Fehler, solange ein Code offen ist; ohne offenen Code gibt es nichts zu erraten.
+  Versuche einer gesperrten Herkunft werden nicht geprüft und zählen nicht mit.
+- **Restzähler (Befund F002):** Verfallen Codes von selbst, beginnt der Gesamtzähler nicht neu; Restfehler zählen beim nächsten Code
+  mit. Das macht die Grenze nur strenger und braucht viele Herkünfte, bleibt deshalb so.
+
 ## Verdict
 
 VERDICT: VERIFIED
@@ -232,6 +244,40 @@ Nur LOW-Befunde (F001 Spec-Klarstellung, F002 bis F004 ohne praktische Wirkung).
 - fp:9df97419d0b5f6ef9f0f9a71913e956978aca5d1617740cec958ec2ac408ae2a  inbox/oauth.py
 - fp:7a9b6e685035ef1aadff37ef1d7245b8d9afc1619677a87f898bf56012e6063c  inbox/oberflaeche/app.js
 - fp:7f957c9e382a06360c7e81cdd2269fb9a8af4f28787b44a5a845f9aefa1e1490  inbox/speicher.py
+- fp:dd233e414e35ce899c96312aea7da616bda5d94312b3d97c3c1c41407d948f89  inbox/texte_de.py
+- fp:6fbe0e1ce3337121fa467e25a8aa8f8fba6416cbc1edc7e40f3a4f652a25a52b  inbox/texte_en.py
+
+## Geprüfte Dateien
+
+- sha256:964de46db5ac7d26b1a18dc8a7e722167d054e6f7575c32f6469c6634bfc2800  betrieb/nginx-inbox.conf
+- sha256:3aed02a6b1eefe0798eee515566dae321a13d0f01ac217531f83a101d994a5ed  inbox/anmeldung.py
+- sha256:896280dd49b714c7717381e5c5bad07ff103c0f152e1f4a1b28a84211106a90f  inbox/bremse.py
+- sha256:d2954e6468d6607bb28f9f18cc544c08f026a941663f637c7e314ad5896366f8  inbox/dienst.py
+- sha256:1f6cf3df3701040786d41ef8566b2d0a8b2cde2c8e90412190484c18be362a02  inbox/oauth.py
+- sha256:702a038670717fbdf8e72f62d67cce46e5c228285cb7ff0bbe137f9820ae7807  inbox/oberflaeche/app.js
+- sha256:b10b42942fd4a6505875abdb9038a830c40328dc52c24b6af2568a1974bc9572  inbox/speicher.py
+- sha256:87be705fa2b1249bd30fe45c58e191c447577400c40ac8ffb17cf033daf22e49  inbox/texte_de.py
+- sha256:950603be335d9c453f73115b0b51de71fbe1b2443fc52cabf3bd2ada16b1f4e1  inbox/texte_en.py
+
+## Prüfbasis
+
+- base: 47c69f25404283848a076431e72a4694b60d5a21
+- blob:ca7a8e22a80f53a21d1ec8f9bc741cb216617887  betrieb/nginx-inbox.conf
+- blob:f2497ae837defb14ba8ffccdd412d05555840a02  inbox/anmeldung.py
+- blob:d7cbc682c0085f846118260239e89ba6890be809  inbox/bremse.py
+- blob:0e7c81867c852ea43c1d52a733cdec417ae06861  inbox/dienst.py
+- blob:cbac6bc1b2c1a529642224bcb64407ebee0afbf7  inbox/oauth.py
+- blob:8517786b005600d32db19eb79bdd84ea0818f5c1  inbox/oberflaeche/app.js
+- blob:ba6e94b6a5565ae492bc3a22f9dfe32ecc81d39d  inbox/speicher.py
+- blob:a91b51bfcf2735407c5f6aeaff564c3af741dab2  inbox/texte_de.py
+- blob:dfd663bdeba1c408188380d13301e5df43db9db8  inbox/texte_en.py
+- fp:f033fd55487268cc929132bf200ed46094f2ecf289751d93fc04a18055a5e3a8  betrieb/nginx-inbox.conf
+- fp:98721d6e119be95d01115c41b6c06cf3137f1558f272a8195cdca11d40015cc0  inbox/anmeldung.py
+- fp:e11a0e7ad996fac4e3c583c5f64e5522227e5f6258e5799ce7a22e2e9f012e14  inbox/bremse.py
+- fp:9f43ae33ec8e8fcbdccb03fbc02875b9b33e2407844ce07120af1fd612197812  inbox/dienst.py
+- fp:9df97419d0b5f6ef9f0f9a71913e956978aca5d1617740cec958ec2ac408ae2a  inbox/oauth.py
+- fp:7a9b6e685035ef1aadff37ef1d7245b8d9afc1619677a87f898bf56012e6063c  inbox/oberflaeche/app.js
+- fp:834d5042a312e3dedd1a9a1d367e8134b5ab07004f33123e2c71ba043f8a62b0  inbox/speicher.py
 - fp:dd233e414e35ce899c96312aea7da616bda5d94312b3d97c3c1c41407d948f89  inbox/texte_de.py
 - fp:6fbe0e1ce3337121fa467e25a8aa8f8fba6416cbc1edc7e40f3a4f652a25a52b  inbox/texte_en.py
 
