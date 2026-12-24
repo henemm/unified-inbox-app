@@ -1,0 +1,478 @@
+FFFFFFFFFFFFFFFFFF                                                       [100%]
+=================================== FAILURES ===================================
+____________ test_schluessel_der_instanz_und_ohne_zugang_abgelehnt _____________
+
+bauen = <function bauen.<locals>.dienst at 0x109b344a0>
+speicher = <inbox.speicher.Speicher object at 0x1094c56d0>
+smtp = <smtp_server.SmtpServer object at 0x1094c6e70>
+
+    async def test_schluessel_der_instanz_und_ohne_zugang_abgelehnt(bauen, speicher, smtp):  # AC-1
+>       client, nummer = await bauen()
+                         ^^^^^^^^^^^^^
+
+tests/test_senden_schnittstelle.py:90: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_senden_schnittstelle.py:55: in dienst
+    postfaecher = postfaecher or (zugang(),)
+                                  ^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+kurzname = 'mail-privat', smtp_host = 'smtp.example.org', ablegen = 'auto'
+mit_smtp = True
+
+    def zugang(kurzname="mail-privat", smtp_host="smtp.example.org", ablegen="auto", mit_smtp=True) -> Postfach:
+>       smtp = SmtpZugang(host=smtp_host, port=465, benutzer="robin", passwort="geheim-erfunden", ablegen=ablegen) if mit_smtp else None
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       TypeError: SmtpZugang.__init__() got an unexpected keyword argument 'ablegen'
+
+tests/test_senden_schnittstelle.py:30: TypeError
+_______________________ test_konnektor_kann_nicht_senden _______________________
+
+bauen = <function bauen.<locals>.dienst at 0x109bad080>
+speicher = <inbox.speicher.Speicher object at 0x10941db80>
+smtp = <smtp_server.SmtpServer object at 0x1094c7aa0>
+
+    async def test_konnektor_kann_nicht_senden(bauen, speicher, smtp):  # AC-2
+>       client, nummer = await bauen()
+                         ^^^^^^^^^^^^^
+
+tests/test_senden_schnittstelle.py:118: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_senden_schnittstelle.py:55: in dienst
+    postfaecher = postfaecher or (zugang(),)
+                                  ^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+kurzname = 'mail-privat', smtp_host = 'smtp.example.org', ablegen = 'auto'
+mit_smtp = True
+
+    def zugang(kurzname="mail-privat", smtp_host="smtp.example.org", ablegen="auto", mit_smtp=True) -> Postfach:
+>       smtp = SmtpZugang(host=smtp_host, port=465, benutzer="robin", passwort="geheim-erfunden", ablegen=ablegen) if mit_smtp else None
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       TypeError: SmtpZugang.__init__() got an unexpected keyword argument 'ablegen'
+
+tests/test_senden_schnittstelle.py:30: TypeError
+_____________________ test_fremder_origin_abgelehnt[None] ______________________
+
+bauen = <function bauen.<locals>.dienst at 0x109bad260>
+speicher = <inbox.speicher.Speicher object at 0x1094c6f90>
+smtp = <smtp_server.SmtpServer object at 0x1094c4770>, herkunft = None
+
+    @pytest.mark.parametrize("herkunft", [None, "https://fremd.example"])
+    async def test_fremder_origin_abgelehnt(bauen, speicher, smtp, herkunft):  # AC-3
+>       client, nummer = await bauen()
+                         ^^^^^^^^^^^^^
+
+tests/test_senden_schnittstelle.py:136: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_senden_schnittstelle.py:55: in dienst
+    postfaecher = postfaecher or (zugang(),)
+                                  ^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+kurzname = 'mail-privat', smtp_host = 'smtp.example.org', ablegen = 'auto'
+mit_smtp = True
+
+    def zugang(kurzname="mail-privat", smtp_host="smtp.example.org", ablegen="auto", mit_smtp=True) -> Postfach:
+>       smtp = SmtpZugang(host=smtp_host, port=465, benutzer="robin", passwort="geheim-erfunden", ablegen=ablegen) if mit_smtp else None
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       TypeError: SmtpZugang.__init__() got an unexpected keyword argument 'ablegen'
+
+tests/test_senden_schnittstelle.py:30: TypeError
+_____________ test_fremder_origin_abgelehnt[https://fremd.example] _____________
+
+bauen = <function bauen.<locals>.dienst at 0x109bae520>
+speicher = <inbox.speicher.Speicher object at 0x1094c6480>
+smtp = <smtp_server.SmtpServer object at 0x1094c6660>
+herkunft = 'https://fremd.example'
+
+    @pytest.mark.parametrize("herkunft", [None, "https://fremd.example"])
+    async def test_fremder_origin_abgelehnt(bauen, speicher, smtp, herkunft):  # AC-3
+>       client, nummer = await bauen()
+                         ^^^^^^^^^^^^^
+
+tests/test_senden_schnittstelle.py:136: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_senden_schnittstelle.py:55: in dienst
+    postfaecher = postfaecher or (zugang(),)
+                                  ^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+kurzname = 'mail-privat', smtp_host = 'smtp.example.org', ablegen = 'auto'
+mit_smtp = True
+
+    def zugang(kurzname="mail-privat", smtp_host="smtp.example.org", ablegen="auto", mit_smtp=True) -> Postfach:
+>       smtp = SmtpZugang(host=smtp_host, port=465, benutzer="robin", passwort="geheim-erfunden", ablegen=ablegen) if mit_smtp else None
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       TypeError: SmtpZugang.__init__() got an unexpected keyword argument 'ablegen'
+
+tests/test_senden_schnittstelle.py:30: TypeError
+__________________ test_senden_mit_sitzung_geraet_aus_passkey __________________
+
+bauen = <function bauen.<locals>.dienst at 0x109baed40>
+speicher = <inbox.speicher.Speicher object at 0x1094c69f0>
+smtp = <smtp_server.SmtpServer object at 0x10941e630>
+
+    async def test_senden_mit_sitzung_geraet_aus_passkey(bauen, speicher, smtp):  # AC-4
+>       client, nummer = await bauen()
+                         ^^^^^^^^^^^^^
+
+tests/test_senden_schnittstelle.py:146: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_senden_schnittstelle.py:55: in dienst
+    postfaecher = postfaecher or (zugang(),)
+                                  ^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+kurzname = 'mail-privat', smtp_host = 'smtp.example.org', ablegen = 'auto'
+mit_smtp = True
+
+    def zugang(kurzname="mail-privat", smtp_host="smtp.example.org", ablegen="auto", mit_smtp=True) -> Postfach:
+>       smtp = SmtpZugang(host=smtp_host, port=465, benutzer="robin", passwort="geheim-erfunden", ablegen=ablegen) if mit_smtp else None
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       TypeError: SmtpZugang.__init__() got an unexpected keyword argument 'ablegen'
+
+tests/test_senden_schnittstelle.py:30: TypeError
+____________________________ test_kopie_in_gesendet ____________________________
+
+bauen = <function bauen.<locals>.dienst at 0x109bae0c0>
+speicher = <inbox.speicher.Speicher object at 0x1094c7350>
+smtp = <smtp_server.SmtpServer object at 0x1094d6510>
+imap = <postfach.Postfach object at 0x1094c8410>
+
+    async def test_kopie_in_gesendet(bauen, speicher, smtp, imap):  # AC-5
+>       client, nummer = await bauen()
+                         ^^^^^^^^^^^^^
+
+tests/test_senden_schnittstelle.py:158: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_senden_schnittstelle.py:55: in dienst
+    postfaecher = postfaecher or (zugang(),)
+                                  ^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+kurzname = 'mail-privat', smtp_host = 'smtp.example.org', ablegen = 'auto'
+mit_smtp = True
+
+    def zugang(kurzname="mail-privat", smtp_host="smtp.example.org", ablegen="auto", mit_smtp=True) -> Postfach:
+>       smtp = SmtpZugang(host=smtp_host, port=465, benutzer="robin", passwort="geheim-erfunden", ablegen=ablegen) if mit_smtp else None
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       TypeError: SmtpZugang.__init__() got an unexpected keyword argument 'ablegen'
+
+tests/test_senden_schnittstelle.py:30: TypeError
+____________ test_ablage_scheitert_senden_bleibt_erfolgt[abgelehnt] ____________
+
+bauen = <function bauen.<locals>.dienst at 0x109baea20>
+speicher = <inbox.speicher.Speicher object at 0x1094c9730>
+smtp = <smtp_server.SmtpServer object at 0x1094c8230>
+imap = <postfach.Postfach object at 0x1094ca6f0>, ursache = 'abgelehnt'
+
+    @pytest.mark.parametrize("ursache", ["abgelehnt", "kein_ordner"])
+    async def test_ablage_scheitert_senden_bleibt_erfolgt(bauen, speicher, smtp, imap, ursache):  # AC-6
+        if ursache == "abgelehnt":
+            imap.ablage_ablehnen = True
+        else:
+            del imap.ordner["Sent"]
+>       client, nummer = await bauen()
+                         ^^^^^^^^^^^^^
+
+tests/test_senden_schnittstelle.py:181: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_senden_schnittstelle.py:55: in dienst
+    postfaecher = postfaecher or (zugang(),)
+                                  ^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+kurzname = 'mail-privat', smtp_host = 'smtp.example.org', ablegen = 'auto'
+mit_smtp = True
+
+    def zugang(kurzname="mail-privat", smtp_host="smtp.example.org", ablegen="auto", mit_smtp=True) -> Postfach:
+>       smtp = SmtpZugang(host=smtp_host, port=465, benutzer="robin", passwort="geheim-erfunden", ablegen=ablegen) if mit_smtp else None
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       TypeError: SmtpZugang.__init__() got an unexpected keyword argument 'ablegen'
+
+tests/test_senden_schnittstelle.py:30: TypeError
+___________ test_ablage_scheitert_senden_bleibt_erfolgt[kein_ordner] ___________
+
+bauen = <function bauen.<locals>.dienst at 0x109bafc40>
+speicher = <inbox.speicher.Speicher object at 0x1094cad50>
+smtp = <smtp_server.SmtpServer object at 0x1094c8470>
+imap = <postfach.Postfach object at 0x1094c9610>, ursache = 'kein_ordner'
+
+    @pytest.mark.parametrize("ursache", ["abgelehnt", "kein_ordner"])
+    async def test_ablage_scheitert_senden_bleibt_erfolgt(bauen, speicher, smtp, imap, ursache):  # AC-6
+        if ursache == "abgelehnt":
+            imap.ablage_ablehnen = True
+        else:
+            del imap.ordner["Sent"]
+>       client, nummer = await bauen()
+                         ^^^^^^^^^^^^^
+
+tests/test_senden_schnittstelle.py:181: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_senden_schnittstelle.py:55: in dienst
+    postfaecher = postfaecher or (zugang(),)
+                                  ^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+kurzname = 'mail-privat', smtp_host = 'smtp.example.org', ablegen = 'auto'
+mit_smtp = True
+
+    def zugang(kurzname="mail-privat", smtp_host="smtp.example.org", ablegen="auto", mit_smtp=True) -> Postfach:
+>       smtp = SmtpZugang(host=smtp_host, port=465, benutzer="robin", passwort="geheim-erfunden", ablegen=ablegen) if mit_smtp else None
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       TypeError: SmtpZugang.__init__() got an unexpected keyword argument 'ablegen'
+
+tests/test_senden_schnittstelle.py:30: TypeError
+____________ test_ablegen_einstellung[smtp.example.org-nein-keine] _____________
+
+bauen = <function bauen.<locals>.dienst at 0x109b744a0>
+speicher = <inbox.speicher.Speicher object at 0x1094ca240>
+smtp = <smtp_server.SmtpServer object at 0x1094e09b0>
+imap = <postfach.Postfach object at 0x1094e2ae0>, smtp_host = 'smtp.example.org'
+ablegen = 'nein', erwartet = 'keine'
+
+    @pytest.mark.parametrize("smtp_host, ablegen, erwartet", [
+        ("smtp.example.org", "nein", "keine"), ("smtp.gmail.com", "auto", "keine"), ("smtp.office365.com", "auto", "keine"),
+        ("smtp.gmail.com", "ja", "abgelegt"), ("smtp.example.org", "ja", "abgelegt")])
+    async def test_ablegen_einstellung(bauen, speicher, smtp, imap, smtp_host, ablegen, erwartet):  # AC-7
+>       client, nummer = await bauen(zugang(smtp_host=smtp_host, ablegen=ablegen))
+                                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_senden_schnittstelle.py:195: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+kurzname = 'mail-privat', smtp_host = 'smtp.example.org', ablegen = 'nein'
+mit_smtp = True
+
+    def zugang(kurzname="mail-privat", smtp_host="smtp.example.org", ablegen="auto", mit_smtp=True) -> Postfach:
+>       smtp = SmtpZugang(host=smtp_host, port=465, benutzer="robin", passwort="geheim-erfunden", ablegen=ablegen) if mit_smtp else None
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       TypeError: SmtpZugang.__init__() got an unexpected keyword argument 'ablegen'
+
+tests/test_senden_schnittstelle.py:30: TypeError
+_____________ test_ablegen_einstellung[smtp.gmail.com-auto-keine] ______________
+
+bauen = <function bauen.<locals>.dienst at 0x109b74a40>
+speicher = <inbox.speicher.Speicher object at 0x1094e2b70>
+smtp = <smtp_server.SmtpServer object at 0x1094e32c0>
+imap = <postfach.Postfach object at 0x1094e6150>, smtp_host = 'smtp.gmail.com'
+ablegen = 'auto', erwartet = 'keine'
+
+    @pytest.mark.parametrize("smtp_host, ablegen, erwartet", [
+        ("smtp.example.org", "nein", "keine"), ("smtp.gmail.com", "auto", "keine"), ("smtp.office365.com", "auto", "keine"),
+        ("smtp.gmail.com", "ja", "abgelegt"), ("smtp.example.org", "ja", "abgelegt")])
+    async def test_ablegen_einstellung(bauen, speicher, smtp, imap, smtp_host, ablegen, erwartet):  # AC-7
+>       client, nummer = await bauen(zugang(smtp_host=smtp_host, ablegen=ablegen))
+                                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_senden_schnittstelle.py:195: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+kurzname = 'mail-privat', smtp_host = 'smtp.gmail.com', ablegen = 'auto'
+mit_smtp = True
+
+    def zugang(kurzname="mail-privat", smtp_host="smtp.example.org", ablegen="auto", mit_smtp=True) -> Postfach:
+>       smtp = SmtpZugang(host=smtp_host, port=465, benutzer="robin", passwort="geheim-erfunden", ablegen=ablegen) if mit_smtp else None
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       TypeError: SmtpZugang.__init__() got an unexpected keyword argument 'ablegen'
+
+tests/test_senden_schnittstelle.py:30: TypeError
+___________ test_ablegen_einstellung[smtp.office365.com-auto-keine] ____________
+
+bauen = <function bauen.<locals>.dienst at 0x109b74ea0>
+speicher = <inbox.speicher.Speicher object at 0x1094e5400>
+smtp = <smtp_server.SmtpServer object at 0x1094e6180>
+imap = <postfach.Postfach object at 0x1094e6d80>
+smtp_host = 'smtp.office365.com', ablegen = 'auto', erwartet = 'keine'
+
+    @pytest.mark.parametrize("smtp_host, ablegen, erwartet", [
+        ("smtp.example.org", "nein", "keine"), ("smtp.gmail.com", "auto", "keine"), ("smtp.office365.com", "auto", "keine"),
+        ("smtp.gmail.com", "ja", "abgelegt"), ("smtp.example.org", "ja", "abgelegt")])
+    async def test_ablegen_einstellung(bauen, speicher, smtp, imap, smtp_host, ablegen, erwartet):  # AC-7
+>       client, nummer = await bauen(zugang(smtp_host=smtp_host, ablegen=ablegen))
+                                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_senden_schnittstelle.py:195: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+kurzname = 'mail-privat', smtp_host = 'smtp.office365.com', ablegen = 'auto'
+mit_smtp = True
+
+    def zugang(kurzname="mail-privat", smtp_host="smtp.example.org", ablegen="auto", mit_smtp=True) -> Postfach:
+>       smtp = SmtpZugang(host=smtp_host, port=465, benutzer="robin", passwort="geheim-erfunden", ablegen=ablegen) if mit_smtp else None
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       TypeError: SmtpZugang.__init__() got an unexpected keyword argument 'ablegen'
+
+tests/test_senden_schnittstelle.py:30: TypeError
+_____________ test_ablegen_einstellung[smtp.gmail.com-ja-abgelegt] _____________
+
+bauen = <function bauen.<locals>.dienst at 0x109b75800>
+speicher = <inbox.speicher.Speicher object at 0x1094e7170>
+smtp = <smtp_server.SmtpServer object at 0x1094e4e60>
+imap = <postfach.Postfach object at 0x1094e7410>, smtp_host = 'smtp.gmail.com'
+ablegen = 'ja', erwartet = 'abgelegt'
+
+    @pytest.mark.parametrize("smtp_host, ablegen, erwartet", [
+        ("smtp.example.org", "nein", "keine"), ("smtp.gmail.com", "auto", "keine"), ("smtp.office365.com", "auto", "keine"),
+        ("smtp.gmail.com", "ja", "abgelegt"), ("smtp.example.org", "ja", "abgelegt")])
+    async def test_ablegen_einstellung(bauen, speicher, smtp, imap, smtp_host, ablegen, erwartet):  # AC-7
+>       client, nummer = await bauen(zugang(smtp_host=smtp_host, ablegen=ablegen))
+                                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_senden_schnittstelle.py:195: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+kurzname = 'mail-privat', smtp_host = 'smtp.gmail.com', ablegen = 'ja'
+mit_smtp = True
+
+    def zugang(kurzname="mail-privat", smtp_host="smtp.example.org", ablegen="auto", mit_smtp=True) -> Postfach:
+>       smtp = SmtpZugang(host=smtp_host, port=465, benutzer="robin", passwort="geheim-erfunden", ablegen=ablegen) if mit_smtp else None
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       TypeError: SmtpZugang.__init__() got an unexpected keyword argument 'ablegen'
+
+tests/test_senden_schnittstelle.py:30: TypeError
+____________ test_ablegen_einstellung[smtp.example.org-ja-abgelegt] ____________
+
+bauen = <function bauen.<locals>.dienst at 0x109b765c0>
+speicher = <inbox.speicher.Speicher object at 0x1094e7320>
+smtp = <smtp_server.SmtpServer object at 0x1094e7ec0>
+imap = <postfach.Postfach object at 0x1094e89b0>, smtp_host = 'smtp.example.org'
+ablegen = 'ja', erwartet = 'abgelegt'
+
+    @pytest.mark.parametrize("smtp_host, ablegen, erwartet", [
+        ("smtp.example.org", "nein", "keine"), ("smtp.gmail.com", "auto", "keine"), ("smtp.office365.com", "auto", "keine"),
+        ("smtp.gmail.com", "ja", "abgelegt"), ("smtp.example.org", "ja", "abgelegt")])
+    async def test_ablegen_einstellung(bauen, speicher, smtp, imap, smtp_host, ablegen, erwartet):  # AC-7
+>       client, nummer = await bauen(zugang(smtp_host=smtp_host, ablegen=ablegen))
+                                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_senden_schnittstelle.py:195: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+kurzname = 'mail-privat', smtp_host = 'smtp.example.org', ablegen = 'ja'
+mit_smtp = True
+
+    def zugang(kurzname="mail-privat", smtp_host="smtp.example.org", ablegen="auto", mit_smtp=True) -> Postfach:
+>       smtp = SmtpZugang(host=smtp_host, port=465, benutzer="robin", passwort="geheim-erfunden", ablegen=ablegen) if mit_smtp else None
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       TypeError: SmtpZugang.__init__() got an unexpected keyword argument 'ablegen'
+
+tests/test_senden_schnittstelle.py:30: TypeError
+________________________ test_ablegen_einstellung_lesen ________________________
+
+    def test_ablegen_einstellung_lesen():  # AC-7 (Einstellungen)
+        mit = {**POSTFACH, "INBOX_POSTFACH_MAIL_PRIVAT_SMTP_HOST": "smtp.example.org"}
+>       assert einstellungen.laden(mit).postfaecher[0].smtp.ablegen == "auto"
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       AttributeError: 'SmtpZugang' object has no attribute 'ablegen'
+
+tests/test_senden_schnittstelle.py:204: AttributeError
+________________________ test_ohne_senden_keine_ablage _________________________
+
+bauen = <function bauen.<locals>.dienst at 0x109b77740>
+speicher = <inbox.speicher.Speicher object at 0x1094e8770>
+smtp = <smtp_server.SmtpServer object at 0x1094ebf50>
+imap = <postfach.Postfach object at 0x1094ea720>
+
+    async def test_ohne_senden_keine_ablage(bauen, speicher, smtp, imap):  # AC-8
+        smtp.abgelehnt = {ANNA}
+>       client, nummer = await bauen()
+                         ^^^^^^^^^^^^^
+
+tests/test_senden_schnittstelle.py:215: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_senden_schnittstelle.py:55: in dienst
+    postfaecher = postfaecher or (zugang(),)
+                                  ^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+kurzname = 'mail-privat', smtp_host = 'smtp.example.org', ablegen = 'auto'
+mit_smtp = True
+
+    def zugang(kurzname="mail-privat", smtp_host="smtp.example.org", ablegen="auto", mit_smtp=True) -> Postfach:
+>       smtp = SmtpZugang(host=smtp_host, port=465, benutzer="robin", passwort="geheim-erfunden", ablegen=ablegen) if mit_smtp else None
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       TypeError: SmtpZugang.__init__() got an unexpected keyword argument 'ablegen'
+
+tests/test_senden_schnittstelle.py:30: TypeError
+_______________________________ test_fehlertexte _______________________________
+
+bauen = <function bauen.<locals>.dienst at 0x109b77f60>
+speicher = <inbox.speicher.Speicher object at 0x1094e7b30>
+smtp = <smtp_server.SmtpServer object at 0x1094e5400>
+
+    async def test_fehlertexte(bauen, speicher, smtp):  # AC-9
+>       client, nummer = await bauen(zugang(), zugang(kurzname="mail-lesen", mit_smtp=False))
+                                     ^^^^^^^^
+
+tests/test_senden_schnittstelle.py:225: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+kurzname = 'mail-privat', smtp_host = 'smtp.example.org', ablegen = 'auto'
+mit_smtp = True
+
+    def zugang(kurzname="mail-privat", smtp_host="smtp.example.org", ablegen="auto", mit_smtp=True) -> Postfach:
+>       smtp = SmtpZugang(host=smtp_host, port=465, benutzer="robin", passwort="geheim-erfunden", ablegen=ablegen) if mit_smtp else None
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       TypeError: SmtpZugang.__init__() got an unexpected keyword argument 'ablegen'
+
+tests/test_senden_schnittstelle.py:30: TypeError
+____________________ test_protokoll_ablage_unveraenderlich _____________________
+
+speicher = <inbox.speicher.Speicher object at 0x1094e5700>
+
+    def test_protokoll_ablage_unveraenderlich(speicher):  # AC-10
+        eintrag = _eintrag(speicher)
+>       assert eintrag["ablage"] == "offen" and eintrag["ablage_text"] == ""
+               ^^^^^^^^^^^^^^^^^
+E       KeyError: 'ablage'
+
+tests/test_senden_schnittstelle.py:250: KeyError
+______________________ test_einmal_schluessel_ueber_route ______________________
+
+bauen = <function bauen.<locals>.dienst at 0x109b768e0>
+speicher = <inbox.speicher.Speicher object at 0x1094e0230>
+smtp = <smtp_server.SmtpServer object at 0x1094e3320>
+imap = <postfach.Postfach object at 0x1094e3c80>
+
+    async def test_einmal_schluessel_ueber_route(bauen, speicher, smtp, imap):  # AC-11
+>       client, nummer = await bauen()
+                         ^^^^^^^^^^^^^
+
+tests/test_senden_schnittstelle.py:275: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_senden_schnittstelle.py:55: in dienst
+    postfaecher = postfaecher or (zugang(),)
+                                  ^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+kurzname = 'mail-privat', smtp_host = 'smtp.example.org', ablegen = 'auto'
+mit_smtp = True
+
+    def zugang(kurzname="mail-privat", smtp_host="smtp.example.org", ablegen="auto", mit_smtp=True) -> Postfach:
+>       smtp = SmtpZugang(host=smtp_host, port=465, benutzer="robin", passwort="geheim-erfunden", ablegen=ablegen) if mit_smtp else None
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       TypeError: SmtpZugang.__init__() got an unexpected keyword argument 'ablegen'
+
+tests/test_senden_schnittstelle.py:30: TypeError
+=========================== short test summary info ============================
+FAILED tests/test_senden_schnittstelle.py::test_schluessel_der_instanz_und_ohne_zugang_abgelehnt
+FAILED tests/test_senden_schnittstelle.py::test_konnektor_kann_nicht_senden
+FAILED tests/test_senden_schnittstelle.py::test_fremder_origin_abgelehnt[None]
+FAILED tests/test_senden_schnittstelle.py::test_fremder_origin_abgelehnt[https://fremd.example]
+FAILED tests/test_senden_schnittstelle.py::test_senden_mit_sitzung_geraet_aus_passkey
+FAILED tests/test_senden_schnittstelle.py::test_kopie_in_gesendet - TypeError...
+FAILED tests/test_senden_schnittstelle.py::test_ablage_scheitert_senden_bleibt_erfolgt[abgelehnt]
+FAILED tests/test_senden_schnittstelle.py::test_ablage_scheitert_senden_bleibt_erfolgt[kein_ordner]
+FAILED tests/test_senden_schnittstelle.py::test_ablegen_einstellung[smtp.example.org-nein-keine]
+FAILED tests/test_senden_schnittstelle.py::test_ablegen_einstellung[smtp.gmail.com-auto-keine]
+FAILED tests/test_senden_schnittstelle.py::test_ablegen_einstellung[smtp.office365.com-auto-keine]
+FAILED tests/test_senden_schnittstelle.py::test_ablegen_einstellung[smtp.gmail.com-ja-abgelegt]
+FAILED tests/test_senden_schnittstelle.py::test_ablegen_einstellung[smtp.example.org-ja-abgelegt]
+FAILED tests/test_senden_schnittstelle.py::test_ablegen_einstellung_lesen - A...
+FAILED tests/test_senden_schnittstelle.py::test_ohne_senden_keine_ablage - Ty...
+FAILED tests/test_senden_schnittstelle.py::test_fehlertexte - TypeError: Smtp...
+FAILED tests/test_senden_schnittstelle.py::test_protokoll_ablage_unveraenderlich
+FAILED tests/test_senden_schnittstelle.py::test_einmal_schluessel_ueber_route
+18 failed in 8.46s

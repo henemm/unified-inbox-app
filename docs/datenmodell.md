@@ -153,6 +153,12 @@ Web-App und Konnektor sind aus dem Internet erreichbar. Wer hinein darf, steht i
 
 Diese Tabellen kommen nicht mit dem Grundgerüst. Passkey, Kopplungs-Code und Sitzung gibt es seit Paket 4a (Datenbank-Stufe 8, Tabellen `passkeys`, `kopplungscodes`, `sitzungen`, dazu `aufgaben` für die einmaligen Aufgaben einer Anmeldung). Seit Stufe 15 trägt jede Aufgabe ihren Weg (`web` für die Web-App, `oauth` für die Bestätigung der Claude-App); eingelöst wird sie nur auf demselben Weg. Der Konnektor-Zugang entsteht mit der Web-App (Paket 4), das Leseprotokoll mit dem Konnektor (Paket 5). Die Prüfungen stehen in der Klasse `Anmeldung` (`inbox/anmeldung.py`): `code_ausstellen`, `aufgabe_anlegen`, `anlegen`, `aufgabe_anmelden`, `anmelden`, `bestaetigen`, `sitzung_pruefen`, `abmelden`, `geraete`, `entziehen`.
 
+## Ausgangs-Protokoll
+
+Jede Sendung steht in `ausgang`, bevor sie losgeht (Stufe 16, #117): Einmal-Schlüssel, Zeit, Konto, Empfänger, Betreff, Herkunft des Entwurfs, ob er geändert wurde, Gerät (Name des Passkeys der Sitzung), Prüfwert des Textes (nie der Text), Message-ID, Unterhaltung und Nachricht als Werte ohne Fremdschlüssel, `ergebnis` (`offen`, `gesendet`, `abgelehnt`, `teilweise`, `fehler`) mit `fehlertext`.
+
+Seit Stufe 17 (#124) steht daneben, ob die Kopie im Ordner „Gesendet“ liegt: `ablage` (`offen`, `abgelegt`, `fehler` mit Grund in `ablage_text`, oder `keine`: so eingestellt, der Server legt selbst ab, oder nicht gesendet). Die Ablage ist vom Ergebnis getrennt: Scheitert sie, bleibt die Sendung `gesendet`. Trigger verhindern jedes Löschen und Ersetzen; die Ergebnisfelder ändern sich nur, solange `ergebnis = 'offen'` ist, die Ablagefelder nur, solange `ablage = 'offen'` ist und `ergebnis` nicht mehr `offen` (zugleich mit dem Ergebnis erlaubt), alles Übrige nie. Einträge aus Stufe 16 stehen auf `keine`.
+
 ## Verlauf
 
 Änderungen an Personen, Zuordnungen und Einschätzungen werden protokolliert (wer, wann, was). Ebenso, wer wann eine Gruppe ausgewählt oder eine Ausnahme für Claude gesetzt hat.

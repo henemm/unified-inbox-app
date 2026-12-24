@@ -16,7 +16,8 @@ SCHLUESSEL_MINDESTENS = 32  # kürzere Schlüssel lehnt der Dienst ab (sie stehe
 _HOST = re.compile(r"[A-Za-z0-9]([A-Za-z0-9.-]{0,251}[A-Za-z0-9])?")
 POSTFACH_VORSATZ = "INBOX_" + "POSTFACH_"
 POSTFACH_ANGABEN = ("HOST", "PORT", "BENUTZER", "PASSWORT", "ADRESSEN", "BEZEICHNUNG", "GESENDET",
-                    "SMTP_HOST", "SMTP_PORT", "SMTP_BENUTZER", "SMTP_PASSWORT")  # SMTP_…: optional, für das Senden
+                    "SMTP_HOST", "SMTP_PORT", "SMTP_BENUTZER", "SMTP_PASSWORT", "SMTP_ABLEGEN")  # SMTP_…: optional, für das Senden
+SMTP_ABLEGEN = ("auto", "ja", "nein")  # Kopie einer gesendeten Antwort in „Gesendet“ ablegen (auto: außer der Server tut es selbst)
 _MODELL = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:\[\]-]*")
 
 
@@ -27,6 +28,7 @@ class SmtpZugang:
     port: int = 465
     benutzer: str = ""
     passwort: str = field(default="", repr=False)  # taucht in keiner Ausgabe des Objekts auf
+    ablegen: str = "auto"  # einer aus SMTP_ABLEGEN
 
 
 @dataclass(frozen=True)
@@ -113,13 +115,17 @@ def _zahl(wert: str, von: int, bis: int) -> int | None:
 
 def _smtp(angaben: dict) -> SmtpZugang | None:
     """SMTP-Zugang eines Postfachs; fehlen Benutzer oder Passwort, gelten die des IMAP-Zugangs."""
+    ablegen = angaben["SMTP_ABLEGEN"].lower() or "auto"
+    if ablegen not in SMTP_ABLEGEN:
+        raise Fehler("postfach")
     if not angaben["SMTP_HOST"]:
         return None
     port = _zahl(angaben["SMTP_PORT"] or "465", 1, 65535)
     if port is None or not _HOST.fullmatch(angaben["SMTP_HOST"]):
         raise Fehler("postfach")
     passwort = angaben["SMTP_PASSWORT"] if angaben["SMTP_PASSWORT"].strip() else angaben["PASSWORT"]
-    return SmtpZugang(host=angaben["SMTP_HOST"], port=port, benutzer=angaben["SMTP_BENUTZER"] or angaben["BENUTZER"], passwort=passwort)
+    return SmtpZugang(host=angaben["SMTP_HOST"], port=port, benutzer=angaben["SMTP_BENUTZER"] or angaben["BENUTZER"], passwort=passwort,
+                      ablegen=ablegen)
 
 
 def _postfaecher(u) -> tuple[Postfach, ...]:

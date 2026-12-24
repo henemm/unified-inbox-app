@@ -76,6 +76,12 @@ Mit der Ausbaustufe „Antworten“ bleibt es dabei: Claude entwirft, gesendet w
 
 Der Senden-Weg für E-Mail (#117) ist so gebaut: Gesendet wird nur von einem Postfach mit eigenem SMTP-Zugang (ohne Einstellung bleibt es „nur lesen“), verschlüsselt und mit geprüftem Zertifikat. Empfänger ist allein der Absender der beantworteten Mail. Jede Sendung steht vorher im Ausgangs-Protokoll, das sich nur anhängen lässt und nie den Text, sondern nur seinen Prüfwert trägt; ein Einmal-Schlüssel verhindert Doppelsendungen. Der Konnektor hat dafür kein Werkzeug.
 
+Seit #124 hat der Senden-Weg seine Tür: `POST /api/nachrichten/{id}/antwort`, nur mit angemeldeter Sitzung der Web-App und passendem `Origin`. Der Schlüssel der Instanz wird dort abgelehnt (`nur_sitzung`), ein Konnektor-Zugang kommt gar nicht hin, und der Konnektor bindet den Senden-Weg auch mittelbar nicht ein (ein Test prüft seine Importe). Im Protokoll steht als Gerät der Name des Passkeys der Sitzung.
+
+**Erste Schreibstelle an einer Quelle, Ausnahme zu „nur lesen“:** Nach erfolgreichem Senden legt der Dienst eine Kopie der gesendeten Mail im Ordner „Gesendet“ des Postfachs ab (IMAP APPEND, als gelesen). Das ist alles, was er dort schreibt: eine neue Mail, je Sendung einmal, nichts markieren, verschieben oder löschen. Der Abruf bleibt nur lesend und öffnet Ordner weiter mit EXAMINE. Abschalten lässt sich die Ablage je Postfach (`_SMTP_ABLEGEN=nein`); bei `auto` unterbleibt sie für Server, die selbst ablegen (Gmail, Microsoft 365/Outlook). Scheitert sie, bleibt die Antwort gesendet und der Grund steht getrennt im Protokoll, ohne Zugangsdaten.
+
+Grenzen: Ein Absturz zwischen Senden und Ablage oder ein Datenbankfehler beim Speichern der Ablage lässt `ablage = offen` stehen; die Antwort meldet dann trotzdem `gesendet`. Die Trigger schützen das Protokoll gegen Ändern und Löschen über SQL, nicht gegen das Löschen der Datenbankdatei oder `DROP TABLE`.
+
 ## Server
 
 Entscheidung: Der Dienst läuft auf einem vorhandenen Server, zusammen mit anderen Diensten.
@@ -99,7 +105,7 @@ Entscheidung: Der Dienst läuft auf einem vorhandenen Server, zusammen mit ander
 Siehe [Kanäle](kanaele.md). Grundsätze:
 
 - Jeder Chat-Kanal wird einzeln eingeschaltet, LinkedIn zuletzt.
-- Nur lesen. Nichts als gelesen markieren.
+- Nur lesen. Nichts als gelesen markieren. (Einzige Ausnahme bei E-Mail: die Kopie einer gesendeten Antwort in „Gesendet“, siehe oben.)
 - Zeigt ein Netzwerk Warnzeichen (Abmeldung, Sicherheitsabfrage, Warnhinweis), wird der Kanal angehalten und gemeldet, nicht wiederholt neu verbunden.
 
 ## Datenschutz

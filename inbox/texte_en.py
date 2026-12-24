@@ -53,6 +53,8 @@ TEXTE = {
     "fehler.anmeldung": "Please sign in first.",
     "fehler.zu_viele": "Too many attempts in a short time. Please wait a minute and try again.",
     "fehler.letztes_geraet": "This is your last device. Add another device first, or you will be locked out.",
+    "fehler.nur_sitzung": "Sending only works from the signed-in web app.",
+    "fehler.nur_lesen": "The mailbox “{postfach}” is set up for reading only; nothing is sent from it.",
     "fehler.eingabe": "I cannot read these details.",
     "fehler.anzahl": "Please give a number between 1 and {hoechstens}.",
     "fehler.marke": "This position for paging does not exist.",
