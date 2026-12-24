@@ -245,7 +245,7 @@ async def test_wieder_anmelden(dienst):  # AC-9
 async def test_fehler_bei_falschem_code_und_abbruch(dienst):  # AC-10
     async with seite(dienst, "chromium", pfad="/#/erstes-geraet") as s:
         cdp, kennung = await virtueller_passkey(s)
-        await erstes_geraet(s, "000000")
+        await erstes_geraet(s, "00000000")
         await s.get_by_text(t("web.fehler")).wait_for()
         knopf = s.get_by_role("button", name=t("web.erstes.knopf"))
         assert await knopf.is_enabled()
@@ -272,7 +272,7 @@ async def test_fremder_text_bleibt_text(dienst):  # AC-15
         await s.route("**/api/texte", texte_veraendern)
         await s.reload()
         await virtueller_passkey(s)
-        await erstes_geraet(s, "000000")
+        await erstes_geraet(s, "00000000")
         await s.get_by_text(boese, exact=True).wait_for()
         assert await s.locator("img[src='x']").count() == 0
         assert await s.evaluate("window.__ausgefuehrt") is None
