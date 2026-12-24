@@ -1,0 +1,8 @@
+# Einstellungen der Morgen-Sitzung (inbox/morgen.py, Dienst inbox-morgen.service). Kopie nach <ORDNER>/morgen.env, Rechte 600.
+# Form: je Zeile NAME=wert, ohne Leerzeichen um „=“ und ohne Anführungszeichen. Hier stehen nur Platzhalter.
+
+# Schlüssel eines eigenen Konnektor-Zugangs: `python -m inbox zugang anlegen "Morgen-Sitzung"` (zeigt ihn genau einmal).
+# Er unterscheidet sich vom Schlüssel der Instanz und ist in der Web-App sichtbar und widerrufbar.
+INBOX_MORGEN_SCHLUESSEL=
+# Überwachungs-Adresse (https), die nur nach einem abgelegten Überblick aufgerufen wird; leer: keine Meldung.
+INBOX_MORGEN_MELDUNG=
