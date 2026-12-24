@@ -362,7 +362,13 @@ async def vorrat_abrufen(anfrage: web.Request) -> web.Response:
 
 
 async def termine(anfrage: web.Request) -> web.Response:
-    angaben = _angaben(anfrage, {"von", "bis"})
+    angaben = _angaben(anfrage, {"von", "bis", "person", "anzahl", "absteigend"})
+    if "person" in angaben:
+        angaben["person"] = _zahl(angaben["person"])
+    if "anzahl" in angaben:
+        angaben["anzahl"] = _zahl(angaben["anzahl"])
+    if "absteigend" in angaben:
+        angaben["absteigend"] = _null_eins(angaben, "absteigend")
     return _antwort({"termine": anfrage.app[SPEICHER].termine(**angaben)})
 
 

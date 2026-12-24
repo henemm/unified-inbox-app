@@ -268,7 +268,8 @@ def daten(erster_tag: str = ERSTER_TAG) -> dict:
             "teilnehmer": [{"art": "mail", "wert": HELENE_MAIL, "name": "Dr. Helene Voss"}]}),
         ("kalender-privat", {
             "kennung": "papa-70@kalender.example", "titel": "Papas 70. Geburtstag", "beginn": tag(27).isoformat(),
-            "ende": tag(27).isoformat(), "ganztags": True, "ort": "Gasthof Zur Linde"}),
+            "ende": tag(27).isoformat(), "ganztags": True, "ort": "Gasthof Zur Linde",
+            "teilnehmer": [{"art": "mail", "wert": IDA_MAIL, "name": "Ida Sommer"}]}),
     ]
     return {"nachrichten": nachrichten, "termine": termine, "erster_tag": erster_tag, "letzter_tag": tag(TAGE - 1).isoformat()}
 

@@ -787,7 +787,8 @@ Spec: `docs/specs/fast/web-app-personen.md` (#14). Seiten „Personen“ (`#/per
 - **Trennen** ohne Rückfrage: nichts wird gelöscht; zurück geht es im Speicher mit `personen_zusammenfuehren`, in der Web-App gibt es dafür noch keinen Knopf (das Paar gilt als verworfen und wird nicht wieder vorgeschlagen).
 - **LinkedIn und „Wer ist das?“ im Dienst** (#84, Epic #80; Regeln 6, 6a, 6b): `GET /api/personen/<nr>/nachschlagen` zeigt die Suchwörter vorab (schreibt und sucht nichts), `POST /api/personen/<nr>/nachschlagen` mit `{"name", "firma"}` (beide vom Betreiber, nur sie gehen hinaus) schlägt nach, `POST …/nachschlagen/passt|falsch` entscheidet das Ergebnis. Die Suche läuft in einem eigenen Faden, damit der Dienst weiterläuft; je Person nur eine zugleich. Für Claude gibt es dazu kein Werkzeug (nur Lesen über `person`). Seiten dazu: #89.
 - **Person vergessen** (#40, `docs/specs/fast/web-app-person-vergessen.md`): `POST /api/personen/{id}/vergessen` mit leerem Inhalt, Knopf unten auf der Seite mit Rückfrage auf der Seite (Wortlaut vom PO); Abbrechen ändert nichts, die Nachrichten bleiben.
-- **Offen:** Suche (#39), Notiz und Merkmale bearbeiten, Termine der Person.
+- **Seite der Person** (#88, Epic #80, `docs/specs/fast/web-app-person-seite.md`): `GET /api/termine?person=<nr>&anzahl=1..100&absteigend=0|1` (Termine mit einer wirksamen Kennung der Person als Teilnehmer; unbekannte Person 404), `person().zusammenfassungen` nur für den Betreiber. Die Seite zeigt Unterhaltungen, Termine, „Woher du sie kennst“, Merkmale und Zusammenfassung vor dem bisherigen Rest; Namen in Unterhaltung, Termin und Vorschlag führen zur Person, „‹ Zurück“ zur Seite davor.
+- **Offen:** Suche (#39), Notiz und Merkmale bearbeiten.
 
 ## Stand der Technik nach Paket 4d-2 (Suche)
 

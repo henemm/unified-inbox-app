@@ -25,22 +25,19 @@ Startseite.
 ### Unterhaltung
 
 - Nachrichten in zeitlicher Folge, eigene rechts, fremde links.
-- Kopf: Person(en) mit Weg zur Personen-Seite (bis #14 als Text).
+- Kopf und Absender: Namen bekannter Personen führen zur Seite der Person (#88).
 - Einschätzung und Zusammenfassung, als solche gekennzeichnet, mit „stimmt nicht“ zum Ändern.
 - „In der Original-App öffnen“, soweit der Kanal das hergibt.
 
 ### Personen
 
 - Liste mit Suche; Sortierung nach letztem Kontakt.
-- Offene Vorschläge zum Zusammenführen oben, mit „Ja, dieselbe Person“ und „Nein“.
+- Offene Vorschläge zum Zusammenführen oben, mit „Ja, dieselbe Person“ und „Nein“; jede Karte nennt den Grund („Warum: …“) und verlinkt beide Namen (#88).
 
 ### Person
 
-- Name, Merkmale, Notiz.
-- Kennungen je Kanal.
-- Zeitleiste über alle Kanäle: erster Kontakt, letzter Kontakt, Unterhaltungen (noch nicht gebaut).
-- Offenes: wartet auf mich, ich warte, Zusagen.
-- Kommende und vergangene Termine mit dieser Person (noch nicht gebaut).
+- Reihenfolge nach dem Entwurf (#62, #88): Unterhaltungen (die 3 neuesten, „Alle anzeigen“ lädt den Rest), Termine (Kommende ab heute, Vergangene bis gestern, je bis 5), „Woher du sie kennst“ (noch leer, #69), Merkmale (entfällt ohne), Zusammenfassung von Claude (entfällt ohne), dann Notiz, Offenes, Kennungen, Kontakt.
+- „‹ Zurück“ führt dorthin, woher man kam (Today, Inbox, Unterhaltung, Meets, Termin, People); nach dem Neuladen zu People.
 - Schalter „Nicht für Claude“.
 - „Trennen“ für falsch zusammengeführte Kennungen, „Person vergessen“ (ganz unten, mit Rückfrage auf der Seite; Nachrichten bleiben).
 
@@ -119,7 +116,7 @@ Spec: `docs/specs/fast/web-app-grundgeruest.md` (#57). Gebaut sind Anmeldeseite,
 - **Auslieferung:** `inbox/seiten.py` liefert `index.html`, `app.js` und `app.css` aus `inbox/oberflaeche/`. Diese Pfade sind ohne Anmeldung offen, die Daten-Schnittstelle bleibt hinter der Anmeldung.
 - **Inhaltsrichtlinie:** streng, nur eigene Quellen, kein Inline-Skript, kein nachgeladenes Fremdes.
 - **Seiten und Hash-Adressen:** Die App wählt die Seite über den Teil hinter `#/`. Die Anmeldung liegt unter `#/anmelden`, das Einrichten des ersten Geräts unter `#/erstes-geraet`, im Rahmen folgen `#/heute` (Startseite), `#/ueberblick`, `#/eingang`, `#/termine`, `#/personen`, `#/suche`, `#/einstellungen`; zum Einrichten führt auch die Ausgabe von `python -m inbox code` (`Einrichten unter: {adresse}/#/erstes-geraet`).
-- **Navigation (Gestaltung A, #85):** Rahmen nur für angemeldete Geräte; unangemeldet zeigt die Adresse nur die Anmeldung. Fünf Punkte Today · Inbox · Meets · People · Setup (die Seitenüberschriften heißen ebenso, in Deutsch und Englisch). Am Handy eine schwebende Glasleiste unten, die Suche ein runder Knopf rechts daneben; ab 768 px eine Glasseitenleiste links mit „Suche“ vor Setup. Die Leiste prüft nach dem Zeichnen und bei Größenänderung selbst, ob jeder Name passt und jeder Eintrag mindestens 44 px breit bleibt; sonst zeigt sie nur Symbole (Klasse `nur`), die Namen bleiben als Beschriftung. Die rote Zahl an Setup zählt gestörte Quellen (aus `/api/heute`), ohne Störung fehlt sie; der Name lautet dann „Setup, N Quellen gestört“. Noch nicht umgestellt: die Optik der Einzelseiten (Karten, Listen, Knöpfe) folgt in einem eigenen Schritt unter #80. Fehlen an der Person noch: Zeitleiste über alle Kanäle und Termine.
+- **Navigation (Gestaltung A, #85):** Rahmen nur für angemeldete Geräte; unangemeldet zeigt die Adresse nur die Anmeldung. Fünf Punkte Today · Inbox · Meets · People · Setup (die Seitenüberschriften heißen ebenso, in Deutsch und Englisch). Am Handy eine schwebende Glasleiste unten, die Suche ein runder Knopf rechts daneben; ab 768 px eine Glasseitenleiste links mit „Suche“ vor Setup. Die Leiste prüft nach dem Zeichnen und bei Größenänderung selbst, ob jeder Name passt und jeder Eintrag mindestens 44 px breit bleibt; sonst zeigt sie nur Symbole (Klasse `nur`), die Namen bleiben als Beschriftung. Die rote Zahl an Setup zählt gestörte Quellen (aus `/api/heute`), ohne Störung fehlt sie; der Name lautet dann „Setup, N Quellen gestört“. Noch nicht umgestellt: die Optik der Einzelseiten (Karten, Listen, Knöpfe) folgt in einem eigenen Schritt unter #80.
 - **Texte:** alle sichtbaren Texte aus dem Katalog (`web.*`), deutsch und englisch.
 - **Tests:** `tests/test_oberflaeche*.py` (Leiste: `test_oberflaeche_leiste.py`) mit Playwright in Chromium, Firefox und WebKit, dazu Kontrast mit `axe-playwright-python`. Browser einmalig einrichten: `.venv/bin/python -m playwright install`.
 
