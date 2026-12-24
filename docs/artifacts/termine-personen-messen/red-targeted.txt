@@ -1,0 +1,262 @@
+EEEEEEEEEFE                                                              [100%]
+==================================== ERRORS ====================================
+________ ERROR at setup of test_ac1_je_weg_genau_die_passenden_termine _________
+
+    @pytest.fixture
+    def probe():
+        spec = importlib.util.spec_from_file_location("termine_personen", PROBE)
+        modul = importlib.util.module_from_spec(spec)
+>       spec.loader.exec_module(modul)
+
+tests/test_proben_termine.py:23: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+<frozen importlib._bootstrap_external>:995: in exec_module
+    ???
+<frozen importlib._bootstrap_external>:1132: in get_code
+    ???
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <_frozen_importlib_external.SourceFileLoader object at 0x107efca70>
+path = 'docs/context/proben/termine_personen.py'
+
+>   ???
+E   FileNotFoundError: [Errno 2] No such file or directory: 'docs/context/proben/termine_personen.py'
+
+<frozen importlib._bootstrap_external>:1190: FileNotFoundError
+_____ ERROR at setup of test_ac2_nur_eigene_kennungen_ergeben_keine_person _____
+
+    @pytest.fixture
+    def probe():
+        spec = importlib.util.spec_from_file_location("termine_personen", PROBE)
+        modul = importlib.util.module_from_spec(spec)
+>       spec.loader.exec_module(modul)
+
+tests/test_proben_termine.py:23: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+<frozen importlib._bootstrap_external>:995: in exec_module
+    ???
+<frozen importlib._bootstrap_external>:1132: in get_code
+    ???
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <_frozen_importlib_external.SourceFileLoader object at 0x107eed820>
+path = 'docs/context/proben/termine_personen.py'
+
+>   ???
+E   FileNotFoundError: [Errno 2] No such file or directory: 'docs/context/proben/termine_personen.py'
+
+<frozen importlib._bootstrap_external>:1190: FileNotFoundError
+____ ERROR at setup of test_ac3_serie_ganztags_abgesagt_nur_als_gesamtzahl _____
+
+    @pytest.fixture
+    def probe():
+        spec = importlib.util.spec_from_file_location("termine_personen", PROBE)
+        modul = importlib.util.module_from_spec(spec)
+>       spec.loader.exec_module(modul)
+
+tests/test_proben_termine.py:23: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+<frozen importlib._bootstrap_external>:995: in exec_module
+    ???
+<frozen importlib._bootstrap_external>:1132: in get_code
+    ???
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <_frozen_importlib_external.SourceFileLoader object at 0x107efe000>
+path = 'docs/context/proben/termine_personen.py'
+
+>   ???
+E   FileNotFoundError: [Errno 2] No such file or directory: 'docs/context/proben/termine_personen.py'
+
+<frozen importlib._bootstrap_external>:1190: FileNotFoundError
+_____ ERROR at setup of test_ac4_kommend_und_vergangen_je_konto_und_gesamt _____
+
+    @pytest.fixture
+    def probe():
+        spec = importlib.util.spec_from_file_location("termine_personen", PROBE)
+        modul = importlib.util.module_from_spec(spec)
+>       spec.loader.exec_module(modul)
+
+tests/test_proben_termine.py:23: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+<frozen importlib._bootstrap_external>:995: in exec_module
+    ???
+<frozen importlib._bootstrap_external>:1132: in get_code
+    ???
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <_frozen_importlib_external.SourceFileLoader object at 0x107efd970>
+path = 'docs/context/proben/termine_personen.py'
+
+>   ???
+E   FileNotFoundError: [Errno 2] No such file or directory: 'docs/context/proben/termine_personen.py'
+
+<frozen importlib._bootstrap_external>:1190: FileNotFoundError
+________ ERROR at setup of test_ac4_der_stichtag_verschiebt_die_grenze _________
+
+    @pytest.fixture
+    def probe():
+        spec = importlib.util.spec_from_file_location("termine_personen", PROBE)
+        modul = importlib.util.module_from_spec(spec)
+>       spec.loader.exec_module(modul)
+
+tests/test_proben_termine.py:23: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+<frozen importlib._bootstrap_external>:995: in exec_module
+    ???
+<frozen importlib._bootstrap_external>:1132: in get_code
+    ???
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <_frozen_importlib_external.SourceFileLoader object at 0x107efe3c0>
+path = 'docs/context/proben/termine_personen.py'
+
+>   ???
+E   FileNotFoundError: [Errno 2] No such file or directory: 'docs/context/proben/termine_personen.py'
+
+<frozen importlib._bootstrap_external>:1190: FileNotFoundError
+_ ERROR at setup of test_ac5_regeln_einmal_claude_nur_zusaetzlich_verworfen_nirgends _
+
+    @pytest.fixture
+    def probe():
+        spec = importlib.util.spec_from_file_location("termine_personen", PROBE)
+        modul = importlib.util.module_from_spec(spec)
+>       spec.loader.exec_module(modul)
+
+tests/test_proben_termine.py:23: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+<frozen importlib._bootstrap_external>:995: in exec_module
+    ???
+<frozen importlib._bootstrap_external>:1132: in get_code
+    ???
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <_frozen_importlib_external.SourceFileLoader object at 0x107f03530>
+path = 'docs/context/proben/termine_personen.py'
+
+>   ???
+E   FileNotFoundError: [Errno 2] No such file or directory: 'docs/context/proben/termine_personen.py'
+
+<frozen importlib._bootstrap_external>:1190: FileNotFoundError
+_ ERROR at setup of test_ac6_name_ohne_fremde_kennung_zaehlt_nicht_schreibweise_schon _
+
+    @pytest.fixture
+    def probe():
+        spec = importlib.util.spec_from_file_location("termine_personen", PROBE)
+        modul = importlib.util.module_from_spec(spec)
+>       spec.loader.exec_module(modul)
+
+tests/test_proben_termine.py:23: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+<frozen importlib._bootstrap_external>:995: in exec_module
+    ???
+<frozen importlib._bootstrap_external>:1132: in get_code
+    ???
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <_frozen_importlib_external.SourceFileLoader object at 0x107f01760>
+path = 'docs/context/proben/termine_personen.py'
+
+>   ???
+E   FileNotFoundError: [Errno 2] No such file or directory: 'docs/context/proben/termine_personen.py'
+
+<frozen importlib._bootstrap_external>:1190: FileNotFoundError
+___ ERROR at setup of test_ac8_einwortiger_name_eigene_zahl_nicht_in_regeln ____
+
+    @pytest.fixture
+    def probe():
+        spec = importlib.util.spec_from_file_location("termine_personen", PROBE)
+        modul = importlib.util.module_from_spec(spec)
+>       spec.loader.exec_module(modul)
+
+tests/test_proben_termine.py:23: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+<frozen importlib._bootstrap_external>:995: in exec_module
+    ???
+<frozen importlib._bootstrap_external>:1132: in get_code
+    ???
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <_frozen_importlib_external.SourceFileLoader object at 0x107f021e0>
+path = 'docs/context/proben/termine_personen.py'
+
+>   ???
+E   FileNotFoundError: [Errno 2] No such file or directory: 'docs/context/proben/termine_personen.py'
+
+<frozen importlib._bootstrap_external>:1190: FileNotFoundError
+_______ ERROR at setup of test_ac7_datei_unveraendert_ausgabe_ohne_daten _______
+
+    @pytest.fixture
+    def probe():
+        spec = importlib.util.spec_from_file_location("termine_personen", PROBE)
+        modul = importlib.util.module_from_spec(spec)
+>       spec.loader.exec_module(modul)
+
+tests/test_proben_termine.py:23: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+<frozen importlib._bootstrap_external>:995: in exec_module
+    ???
+<frozen importlib._bootstrap_external>:1132: in get_code
+    ???
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <_frozen_importlib_external.SourceFileLoader object at 0x107f00110>
+path = 'docs/context/proben/termine_personen.py'
+
+>   ???
+E   FileNotFoundError: [Errno 2] No such file or directory: 'docs/context/proben/termine_personen.py'
+
+<frozen importlib._bootstrap_external>:1190: FileNotFoundError
+________ ERROR at setup of test_ac7_fehlende_datei_wird_nicht_angelegt _________
+
+    @pytest.fixture
+    def probe():
+        spec = importlib.util.spec_from_file_location("termine_personen", PROBE)
+        modul = importlib.util.module_from_spec(spec)
+>       spec.loader.exec_module(modul)
+
+tests/test_proben_termine.py:23: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+<frozen importlib._bootstrap_external>:995: in exec_module
+    ???
+<frozen importlib._bootstrap_external>:1132: in get_code
+    ???
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <_frozen_importlib_external.SourceFileLoader object at 0x107f4e240>
+path = 'docs/context/proben/termine_personen.py'
+
+>   ???
+E   FileNotFoundError: [Errno 2] No such file or directory: 'docs/context/proben/termine_personen.py'
+
+<frozen importlib._bootstrap_external>:1190: FileNotFoundError
+=================================== FAILURES ===================================
+__________________ test_ac7_probe_laeuft_von_der_befehlszeile __________________
+
+welt = <test_proben_termine.Welt object at 0x107f02db0>
+
+    def test_ac7_probe_laeuft_von_der_befehlszeile(welt):
+        volle_welt(welt)
+        vorher = pruefsumme(welt.pfad)
+        lauf = subprocess.run([sys.executable, str(PROBE), str(welt.pfad), "--stichtag", STICHTAG],
+                              capture_output=True, text=True, timeout=60)
+>       assert lauf.returncode == 0, lauf.stderr
+E       AssertionError: /opt/homebrew/Cellar/python@3.12/3.12.15/Frameworks/Python.framework/Versions/3.12/Resources/Python.app/Contents/MacOS/Python: can't open file 'docs/context/proben/termine_personen.py': [Errno 2] No such file or directory
+E         
+E       assert 2 == 0
+E        +  where 2 = CompletedProcess(args=['<pfad> '<pfad> [Errno 2] No such file or directory\n").returncode
+
+tests/test_proben_termine.py:191: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_proben_termine.py::test_ac7_probe_laeuft_von_der_befehlszeile
+ERROR tests/test_proben_termine.py::test_ac1_je_weg_genau_die_passenden_termine
+ERROR tests/test_proben_termine.py::test_ac2_nur_eigene_kennungen_ergeben_keine_person
+ERROR tests/test_proben_termine.py::test_ac3_serie_ganztags_abgesagt_nur_als_gesamtzahl
+ERROR tests/test_proben_termine.py::test_ac4_kommend_und_vergangen_je_konto_und_gesamt
+ERROR tests/test_proben_termine.py::test_ac4_der_stichtag_verschiebt_die_grenze
+ERROR tests/test_proben_termine.py::test_ac5_regeln_einmal_claude_nur_zusaetzlich_verworfen_nirgends
+ERROR tests/test_proben_termine.py::test_ac6_name_ohne_fremde_kennung_zaehlt_nicht_schreibweise_schon
+ERROR tests/test_proben_termine.py::test_ac8_einwortiger_name_eigene_zahl_nicht_in_regeln
+ERROR tests/test_proben_termine.py::test_ac7_datei_unveraendert_ausgabe_ohne_daten
+ERROR tests/test_proben_termine.py::test_ac7_fehlende_datei_wird_nicht_angelegt
+1 failed, 10 errors in 0.12s

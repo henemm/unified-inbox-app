@@ -30,6 +30,7 @@ Die Pakete sind auf dem Stand der Entscheidungen vom 23.12.2026 ([`adr/0002-zuga
 | 13b | LinkedIn-Kontakte mit Personen abgleichen | #36 (Vorhaben #25) | Cloud: sofort, dann Server oder Gerät | gebaut, siehe [Stand der Technik](#stand-der-technik-nach-paket-13b-abgleich-mit-linkedin-kontakten); Seiten dazu kommen mit #5 |
 | 14a | „Wer ist das?“: Suchwörter, Quellenprüfung, Bestätigen, Verlauf | #37 (Vorhaben #25) | Cloud: sofort, dann Server oder Gerät | in Arbeit |
 | 14b | „Wer ist das?“: echte Suche über `claude -p` (Abo, kein Schlüssel), Probelauf | #44 (Vorhaben #25) | Server oder Gerät mit angemeldetem `claude` | gebaut, Probelauf belegt (24.12.2026) |
+| – | Messung vor „Meets“ und „Termin“: wie viele Termine eine erkennbare Person haben, je Weg (Kalender, Einladung, Name im Titel, Claude) | #105 | Cloud: sofort (Probe), dann Server (Lauf nach #107) | Probe gebaut und mit erfundenen Daten geprüft (24.12.2026): `docs/context/proben/termine_personen.py`; echter Lauf folgt nach #107 mit Freigabe des Betreibers |
 
 ## Wo ein Paket läuft
 
