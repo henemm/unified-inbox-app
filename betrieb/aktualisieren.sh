@@ -10,7 +10,8 @@
 #
 # Im Ordner der Instanz:
 #   software/            git-Klon, gehört root
-#   python               Verweis auf python-<Prüfwert der requirements-betrieb.txt>, je Fassung eine Umgebung
+#   python               Verweis auf python-<Prüfwert der requirements-betrieb.txt>, je Fassung eine Umgebung;
+#                        mit -2, -3 … dahinter, wenn die laufende unfertig war und daneben neu gebaut wurde
 #   daten/inbox.sqlite   gehört dem Benutzer des Dienstes
 #   sicherung/           Datenbank vor jeder Aktualisierung, die letzten 5, nur für root
 #
@@ -114,18 +115,43 @@ ende() {
     exit "$code"
 }
 
-# Baut die Umgebung des neuen Stands, solange der alte noch läuft. Die Datei .fertig steht erst am Schluss darin.
+umgebung_fertig() {
+    [ -e "$ORDNER/$1/.fertig" ] && "$ORDNER/$1/bin/python" -m pip --version > /dev/null 2>&1
+}
+
+# Zeigt der Verweis „python“ auf diese Umgebung (auch, wenn es sie nicht mehr gibt)?
+umgebung_laeuft() {
+    [ "$(readlink -m -- "$ORDNER/$1")" = "$(readlink -m -- "$ORDNER/python")" ]
+}
+
+# Ist das eine Umgebung für die Pakete des neuen Stands, mit oder ohne Zähler?
+umgebung_passt() {
+    [[ "$1" == "$PAKETE" || "$1" == "$PAKETE"-* ]]
+}
+
+# Bestimmt NEU_PYTHON: eine fertige Umgebung mit denselben Paketen, zuerst die laufende; sonst wird eine gebaut, solange
+# der alte Stand noch läuft. Die laufende bleibt dabei immer unberührt, auch wenn sie unfertig ist. Die Datei .fertig
+# steht erst am Schluss darin.
 umgebung_bauen() {
-    if [ -e "$ORDNER/$NEU_PYTHON/.fertig" ] && "$ORDNER/$NEU_PYTHON/bin/python" -m pip --version > /dev/null 2>&1; then
-        return
-    fi
+    local eintrag nummer=2
+    for eintrag in "$ORDNER/$ALT_PYTHON" "$ORDNER/$PAKETE" "$ORDNER/$PAKETE"-*; do
+        NEU_PYTHON="${eintrag##*/}"
+        if umgebung_passt "$NEU_PYTHON" && umgebung_fertig "$NEU_PYTHON"; then
+            return 0
+        fi
+    done
+    NEU_PYTHON="$PAKETE"
+    while umgebung_laeuft "$NEU_PYTHON"; do
+        NEU_PYTHON="$PAKETE-$nummer"
+        nummer=$((nummer + 1))
+    done
     meldung "Umgebung $NEU_PYTHON wird gebaut …"
     UNFERTIG="$ORDNER/$NEU_PYTHON"
     rm -rf -- "$UNFERTIG"
-    python3 -m venv "$UNFERTIG"
+    python3 -m venv "$UNFERTIG" || abbruch "Die Umgebung $NEU_PYTHON ließ sich nicht anlegen."
     # Nur fertige Pakete: Beim Einspielen läuft so kein fremder Code als root.
     "$UNFERTIG/bin/python" -m pip install --quiet --no-cache-dir --disable-pip-version-check --only-binary :all: \
-        -r "$ZWISCHEN/requirements.txt"
+        -r "$ZWISCHEN/requirements.txt" || abbruch "Die Pakete für $NEU_PYTHON ließen sich nicht einspielen."
     touch "$UNFERTIG/.fertig"
     UNFERTIG=""
 }
@@ -191,8 +217,8 @@ main() {
     [ ! -L "$ORDNER/python" ] || ALT_PYTHON=$(readlink -- "$ORDNER/python")
     ZWISCHEN=$(mktemp -d)
     git -C "$SOFTWARE" show "$NEU:requirements-betrieb.txt" > "$ZWISCHEN/requirements.txt"
-    NEU_PYTHON="python-$(sha256sum < "$ZWISCHEN/requirements.txt" | cut -c1-12)"
-    if [ "$NEU" = "$ALT" ] && [ "$NEU_PYTHON" = "$ALT_PYTHON" ] && gesund; then
+    PAKETE="python-$(sha256sum < "$ZWISCHEN/requirements.txt" | cut -c1-12)"
+    if [ "$NEU" = "$ALT" ] && umgebung_passt "$ALT_PYTHON" && gesund; then
         meldung "Stand ${NEU:0:12} läuft schon, nichts zu tun."
         return 0
     fi

@@ -23,6 +23,8 @@ UMask=0077
 ProtectSystem=strict
 ProtectHome=yes
 ReadWritePaths=<ORDNER>/daten
+# Für alle beschreibbare Ordner, die er sich sonst mit dem Server teilte; „-“: Fehlt einer, startet der Dienst trotzdem
+InaccessiblePaths=-/dev/shm -/dev/mqueue -/run/lock -/run/screen
 PrivateTmp=yes
 PrivateDevices=yes
 ProtectProc=invisible

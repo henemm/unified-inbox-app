@@ -220,6 +220,54 @@ def test_gescheiterte_umgebung_veraendert_nichts(eingerichtet, fall):
     assert not [z for z in s.protokoll() if z.startswith(("stop", "start"))]
 
 
+def _unfertig(s, art):
+    """Macht die laufende Umgebung unfertig und gibt ihren Ordner zurück."""
+    umgebung = s.ordner / os.readlink(s.ordner / "python")
+    if art == "ohne-fertig":
+        (umgebung / ".fertig").unlink()
+    else:
+        (umgebung / "bin" / "python").write_text("#!/bin/bash\nexit 1\n")
+    return umgebung
+
+
+@pytest.mark.parametrize("fall", ["venv-kaputt", "pip-kaputt"])
+@pytest.mark.parametrize("art", ["ohne-fertig", "pip-fehlt"])
+def test_laufende_umgebung_bleibt_wenn_der_neubau_scheitert(eingerichtet, art, fall):
+    s = eingerichtet
+    umgebung = _unfertig(s, art)
+    s.neuer_stand(2)  # dieselben Pakete
+    vorher, dateien = s.bild(), {p: p.read_bytes() for p in umgebung.rglob("*") if p.is_file()}
+    s.merke(fall)
+    r = s.lauf()
+    assert r.returncode == 1 and re.search(r"^Fehler: ", r.stderr, re.M)
+    assert s.bild() == vorher and {p: p.read_bytes() for p in umgebung.rglob("*") if p.is_file()} == dateien
+    assert (s.tmp / "an").exists() and not [z for z in s.protokoll() if z.startswith(("stop", "start"))]
+
+
+@pytest.mark.parametrize("art", ["ohne-fertig", "pip-fehlt"])
+def test_unfertige_laufende_umgebung_wird_daneben_neu_gebaut(eingerichtet, art):
+    s = eingerichtet
+    alt = _unfertig(s, art)
+    s.neuer_stand(2)
+    r = s.lauf()
+    assert r.returncode == 0, r.stdout + r.stderr
+    neu = os.readlink(s.ordner / "python")
+    assert neu != alt.name and alt.is_dir() and (s.ordner / neu / ".fertig").exists()
+    r = s.lauf()
+    assert r.returncode == 0 and "nichts zu tun" in r.stdout
+    # Neuer Stand, dieselben Pakete: kein erneuter Bau.
+    s.neuer_stand(3)
+    assert s.lauf().returncode == 0
+    assert os.readlink(s.ordner / "python") == neu and not [z for z in s.protokoll() if z.startswith("venv")]
+    # Andere Pakete: Es bleiben die aktuelle und die vorige; zurück zu den alten Paketen gilt die vorhandene.
+    s.neuer_stand(4, "aiohttp==4\n")
+    assert s.lauf().returncode == 0
+    assert {p.name for p in s.ordner.glob("python-*")} == {neu, os.readlink(s.ordner / "python")}
+    s.neuer_stand(5, "aiohttp==1\n")
+    assert s.lauf().returncode == 0
+    assert os.readlink(s.ordner / "python") == neu and not [z for z in s.protokoll() if z.startswith("venv")]
+
+
 def test_zweiter_lauf_hat_nichts_zu_tun(eingerichtet):
     r = eingerichtet.lauf()
     assert r.returncode == 0 and "nichts zu tun" in r.stdout
@@ -329,7 +377,8 @@ def test_dienst_ist_abgeschottet():
     text = _ohne_kommentare("inbox.service")
     for zeile in ("User=<BENUTZER>", "Group=<BENUTZER>", "WorkingDirectory=<ORDNER>/software", "UMask=0077",
                   "ExecStart=<ORDNER>/python/bin/python -m inbox", "NoNewPrivileges=yes", "ProtectSystem=strict",
-                  "ProtectHome=yes", "CapabilityBoundingSet=", "ReadWritePaths=<ORDNER>/daten", "MemoryMax=512M"):
+                  "ProtectHome=yes", "CapabilityBoundingSet=", "ReadWritePaths=<ORDNER>/daten", "MemoryMax=512M",
+                  "InaccessiblePaths=-/dev/shm -/dev/mqueue -/run/lock -/run/screen"):
         assert re.search(f"^{re.escape(zeile)}$", text, re.M), zeile
     assert text.count("ReadWritePaths") == 1
 
@@ -361,9 +410,12 @@ def test_enge_bremse_nur_fuer_die_offenen_anmeldeschritte():
     assert {ort for ort in orte if "/api/anmeldung" in ort} == eng
     assert {ort for ort, inhalt in orte.items() if re.search(r"error_log \S+ error;", inhalt)} == eng
     assert "zone=inbox_web burst=60 nodelay;" in orte["/api/"]
-    # Fehlerzeilen nennen die volle Anfrage: Mit Angaben nach dem Fragezeichen sind genau diese Orte nicht erreichbar.
+    # Fehlerzeilen nennen die volle Anfrage und den Referer: Mit Angaben darin sind genau diese Orte nicht erreichbar.
     assert "if ($inbox_anmeldung_angaben) { return 404; }" in web
-    karte = re.search(r"map \"\$uri\$is_args\" \$inbox_anmeldung_angaben \{(.*?)\n\}", _ohne_kommentare("nginx-inbox-zone.conf"), re.S)
+    karte = re.search(r"map \"\$uri\$is_args\$http_referer\" \$inbox_anmeldung_angaben \{(.*?)\n\}", _ohne_kommentare("nginx-inbox-zone.conf"), re.S)
     muster = re.search(r'"~([^"]+)"\s+1;', karte.group(1)).group(1)
     assert all(re.search(muster, pfad + "?") and not re.search(muster, pfad) for pfad in offen)
+    herkunft = "https://inbox.example.org/"
+    assert all(re.search(muster, pfad + herkunft + z) for pfad in offen for z in ("?q=a", "#/a"))
+    assert not any(re.search(muster, pfad + herkunft) for pfad in offen)
     assert not re.search(muster, "/api/anmeldung/geraete?")
