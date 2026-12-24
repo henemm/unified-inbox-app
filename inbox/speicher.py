@@ -764,12 +764,14 @@ class Speicher:
         zeilen = self.db.execute(sql + " ORDER BY p.name COLLATE NOCASE, p.id", werte).fetchall()
         return [self._person_aus(z, fuer_claude) for z in zeilen]
 
-    def personen_in(self, unterhaltungen: list[int]) -> list[int]:
-        """Nummern der Personen (ohne die in anderen aufgegangenen), die in den genannten Unterhaltungen beteiligt sind."""
+    def personen_in(self, unterhaltungen: list[int], fuer_claude: bool = False) -> list[int]:
+        """Nummern der Personen (ohne die in anderen aufgegangenen), die in den genannten Unterhaltungen beteiligt sind.
+        Für Claude fehlen ausgenommene Personen und Personen, die nur in ausgenommenen Unterhaltungen vorkommen."""
         zeilen = self.db.execute(
             "SELECT DISTINCT p.id FROM kennungen kn JOIN beteiligte b ON b.kennung_id = kn.id JOIN personen p ON p.id = kn.person_id"
+            " JOIN unterhaltungen u ON u.id = b.unterhaltung_id JOIN konten k ON k.id = u.konto_id"
             " WHERE kn.stand IN " + _WIRKSAM + " AND p.aufgegangen_in IS NULL AND b.unterhaltung_id IN (SELECT value FROM json_each(?))"
-            " ORDER BY p.id", (json.dumps(unterhaltungen),))
+            + (_PERSON_FUER_CLAUDE + _FUER_CLAUDE if fuer_claude else "") + " ORDER BY p.id", (json.dumps(unterhaltungen),))
         return [z[0] for z in zeilen]
 
     def personen_liste(self, suche: str | None = None, fuer_claude: bool = False) -> list[dict]:
