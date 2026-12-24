@@ -50,15 +50,16 @@ Entschieden sind zwei Kalender:
 
 **Alle Termine** aus beiden Kalendern werden eingelesen und mit Nachrichten und Personen verknüpft.
 
-Zwei mögliche Wege, beide nur lesend:
+Drei Wege, alle nur lesend:
 
-- **Geheime Abo-Adresse** des Kalenders (iCalendar): am einfachsten, kein Konto-Zugang nötig.
+- **Geheime Abo-Adresse** des Kalenders (iCalendar): am einfachsten, kein Konto-Zugang nötig; liefert bei Google keine fremden Teilnehmer.
 - **CalDAV:** liefert Teilnehmer und Änderungen genauer; bei iCloud mit app-spezifischem Passwort.
+- **Google-Kalender-Schnittstelle** (Art `google`, #106): für den dienstlichen Google-Kalender, mit Veranstalter und Teilnehmern. Die Anmeldung geschieht einmal über eine lokale Hilfe, die den Erneuerungsschlüssel holt und in die Einstellungen schreibt. Einzelheiten: [Betrieb](betrieb.md).
 
 **Zu prüfen im Erkundungs-Paket** (braucht die Zugänge):
 
 1. Welcher Weg liefert beim iCloud-Kalender Teilnehmer und Termin-Kennung?
-2. Lässt sich der dienstliche Google-Kalender anbinden? Das hängt an den Freigaben des dienstlichen Kontos. Trägt es nicht, entscheidet der Betreiber neu ([Entscheidungen](offene-entscheidungen.md#kommt-aus-der-erkundung-zurück)).
+2. Lässt sich der dienstliche Google-Kalender anbinden? Der Weg über die Schnittstelle ist gebaut (#106); ob er trägt, hängt an den Freigaben des dienstlichen Kontos. Trägt es nicht, entscheidet der Betreiber neu ([Entscheidungen](offene-entscheidungen.md#kommt-aus-der-erkundung-zurück)).
 
 ## WhatsApp, Signal, LinkedIn über Beeper
 
