@@ -1732,7 +1732,19 @@ class Speicher:
             for gruppe in gruppen:
                 stuetzen = [z[0] for z in db.execute("SELECT DISTINCT b.einordnung_id FROM belege b JOIN nachrichten n"
                                                      " ON n.id = b.nachricht_id WHERE n.unterhaltung_id = ?", (gruppe,))]
+                aus_gruppe = " IN (SELECT n.id FROM nachrichten n WHERE n.unterhaltung_id = ?)"
+                aussagen = [z[0] for z in db.execute("SELECT DISTINCT aussage_id FROM ueberblick_belege WHERE nachricht_id" + aus_gruppe, (gruppe,))]
+                vorschlaege = [z[0] for z in db.execute("SELECT DISTINCT vorschlag_id FROM vorschlag_belege WHERE nachricht_id" + aus_gruppe, (gruppe,))]
                 geloescht = db.execute("DELETE FROM nachrichten WHERE unterhaltung_id = ?", (gruppe,)).rowcount
+                # Was Claude aus diesen Nachrichten geschrieben hat, geht mit: Aussagen des Überblicks (samt leer gewordenem
+                # Überblick) und die Texte der Vorschläge; ein offener Vorschlag ohne Beleg fällt ganz weg.
+                db.executemany("DELETE FROM ueberblick_aussagen WHERE id = ?", [(a,) for a in aussagen])
+                db.execute("DELETE FROM einordnungen WHERE art = 'ueberblick' AND NOT EXISTS"
+                           " (SELECT 1 FROM ueberblick_aussagen WHERE einordnung_id = einordnungen.id)")
+                for v in vorschlaege:
+                    db.execute("DELETE FROM vorschlaege WHERE id = ? AND stand = 'offen' AND NOT EXISTS"
+                               " (SELECT 1 FROM vorschlag_belege WHERE vorschlag_id = ?)", (v, v))
+                    db.execute("UPDATE vorschlaege SET text = '' WHERE id = ?", (v,))
                 db.execute("DELETE FROM einordnungen WHERE unterhaltung_id = ?", (gruppe,))
                 db.executemany("DELETE FROM einordnungen WHERE id = ? AND NOT EXISTS (SELECT 1 FROM belege WHERE einordnung_id = ?)",
                                [(e, e) for e in stuetzen])
