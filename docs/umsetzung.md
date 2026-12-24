@@ -783,7 +783,16 @@ Spec: `docs/specs/fast/web-app-einstellungen-quellen-gruppen.md` (#46, Teil von 
 
 - **Schnittstelle:** `POST /api/gruppen/{id}/waehlen` (`Speicher.gruppe_waehlen`) und `POST /api/konten/{id}/aendern` (nur `nicht_fuer_claude`, `Speicher.konto_nicht_fuer_claude`, wirkt sofort in jedem Werkzeug des Konnektors).
 - **Löschen nach 30 Tagen** (bisher nicht gebaut): `Speicher.abgewaehlte_gruppen_loeschen` beim Start und alle 6 Stunden; die Rückfrage der Seite verspricht nur, was geschieht.
-- **Offen:** Geräte, Zugänge von Claude, Abmelden (#47); Vorrat, Version, Aktualisieren (#16).
+- **Offen:** Vorrat, Version, Aktualisieren (#16).
+
+## Stand der Technik nach Paket 4e-2 (Einstellungen: Geräte, Zugänge von Claude, Abmelden)
+
+Teil 2 von #15 (#47). Gleiche Seite, drei neue Abschnitte nach dem freigegebenen Entwurf.
+
+- **Schnittstelle:** `GET /api/zugaenge` (ohne Schlüssel, ohne Widerrufene) und `POST /api/zugaenge/{id}/widerrufen` (`Speicher.zugang_widerrufen`); Geräte, Code und Abmelden nutzen die Wege von Paket 4a. Widerruf und Entziehen wirken sofort: der nächste Aufruf des Konnektors bzw. des Geräts wird mit 401 abgelehnt (Tests).
+- **Letztes Gerät:** `Anmeldung.entziehen` lehnt das letzte nicht entzogene Gerät mit 409 und verständlichem Text ab; das eigene Gerät lässt sich entziehen, solange ein anderes bleibt.
+- **Rückfrage** auf der Seite (wie bei der Gruppen-Abwahl) vor „Entziehen“ und „Widerrufen“; „Abmelden“ ohne Rückfrage. „Gerät hinzufügen“ zeigt den Code auf der Seite.
+- **Nach dem Leeren einer abgewählten Gruppe** (`abgewaehlte_gruppen_loeschen`) gehen jetzt auch die Aussagen des Überblicks und die Begründungen der Vorschläge mit, die sich auf ihre Nachrichten stützen (vorher blieb ihr Text stehen); Herkunft von Terminen und Volltextsuche waren schon leer (Test).
 
 ## Stand der Technik nach Paket 6a (Kalenderdaten lesen)
 

@@ -736,27 +736,87 @@ function seiteEinstellungen() {
     return karte(el('p', {}, el('b', { text: g.titel })), el('small', { text: t('web.einstellungen.wird_nicht_gelesen') }), waehlen(g, true, t('web.einstellungen.einlesen'), false));
   }
 
-  function abwaehlen(g, text) {
-    const knopf = el('button', { type: 'button', class: 'knopf', text });
-    const frage = el('div', { class: 'karte', role: 'alertdialog', 'aria-labelledby': 'abwahl-' + g.id, hidden: true });
-    const ja = el('button', { type: 'button', class: 'knopf', text: t('web.einstellungen.abwahl_ja') });
-    ja.classList.add('haupt');
-    const nein = el('button', { type: 'button', class: 'knopf', text: t('web.einstellungen.abwahl_nein') });
-    frage.append(el('p', { id: 'abwahl-' + g.id, text: fmt(t('web.einstellungen.abwahl_frage'), { gruppe: g.titel }) }),
-      el('div', { class: 'knoepfe' }, ja, nein));
+  // Rückfrage auf der Seite: erst der Text, dann „ja“ oder „Abbrechen“; ein einzelner Tipp ändert nichts.
+  function rueckfrage(id, knopfText, frageText, jaText, neinText, tun) {
+    const knopf = el('button', { type: 'button', class: 'knopf', text: knopfText });
+    const frage = el('div', { class: 'karte', role: 'alertdialog', 'aria-labelledby': id, hidden: true });
+    const ja = el('button', { type: 'button', class: 'knopf haupt', text: jaText });
+    const nein = el('button', { type: 'button', class: 'knopf', text: neinText });
+    frage.append(el('p', { id, text: frageText }), el('div', { class: 'knoepfe' }, ja, nein));
     knopf.addEventListener('click', () => { frage.hidden = false; knopf.hidden = true; nein.focus(); });
     nein.addEventListener('click', () => { frage.hidden = true; knopf.hidden = false; knopf.focus(); });
-    ja.addEventListener('click', () => aendern(ja, '/api/gruppen/' + g.id + '/waehlen', { ausgewaehlt: false }));
+    ja.addEventListener('click', () => tun(ja));
     return el('div', {}, knopf, frage);
+  }
+
+  function abwaehlen(g, text) {
+    return rueckfrage('abwahl-' + g.id, text, fmt(t('web.einstellungen.abwahl_frage'), { gruppe: g.titel }), t('web.einstellungen.abwahl_ja'),
+      t('web.einstellungen.abwahl_nein'), (ja) => aendern(ja, '/api/gruppen/' + g.id + '/waehlen', { ausgewaehlt: false }));
+  }
+
+  async function entziehen(ja, g) {
+    ja.disabled = true;
+    try {
+      await senden('/api/anmeldung/geraete/' + g.nummer + '/entziehen', {});
+      if (g.aktuell) { angemeldet = false; zeigen(); } else laden();
+    } catch (e) {
+      fehler.textContent = t(e.message === '409' ? 'web.einstellungen.letztes_geraet' : 'web.fehler');
+      ja.disabled = false;
+    }
+  }
+
+  function geraet(g) {
+    return karte(el('p', {}, el('b', { text: g.name }), g.aktuell ? ' ' : '', g.aktuell ? el('span', { class: 'marke', text: t('web.einstellungen.dieses_geraet') }) : ''),
+      el('small', { text: fmt(t('web.einstellungen.geraet_zuletzt'), { wann: wann(g.zuletzt) }) }),
+      rueckfrage('entziehen-' + g.nummer, t('web.einstellungen.entziehen'), fmt(t('web.einstellungen.entziehen_frage'), { name: g.name }),
+        t('web.einstellungen.entziehen'), t('web.einstellungen.abbrechen'), (ja) => entziehen(ja, g)));
+  }
+
+  function zugang(z) {
+    return karte(el('p', {}, el('b', { text: z.bezeichnung })),
+      el('small', { text: z.zuletzt ? fmt(t('web.einstellungen.zugriff'), { wann: wann(z.zuletzt) }) : t('web.einstellungen.kein_zugriff') }),
+      rueckfrage('widerruf-' + z.id, t('web.einstellungen.widerrufen'), fmt(t('web.einstellungen.widerrufen_frage'), { name: z.bezeichnung }),
+        t('web.einstellungen.widerrufen'), t('web.einstellungen.abbrechen'), (ja) => aendern(ja, '/api/zugaenge/' + z.id + '/widerrufen', {})));
+  }
+
+  function hinzufuegen() {
+    const satz = el('p', { role: 'status' });
+    const b = el('button', { type: 'button', class: 'knopf', text: t('web.einstellungen.geraet_hinzufuegen') });
+    b.addEventListener('click', async () => {
+      try {
+        const { code } = await senden('/api/anmeldung/code', {});
+        satz.textContent = fmt(t('web.einstellungen.code_satz'), { code });
+        fehler.textContent = '';
+      } catch { fehler.textContent = t('web.fehler'); }
+    });
+    return karte(b, satz);
+  }
+
+  function abmelden() {
+    const b = el('button', { type: 'button', class: 'knopf', text: t('web.einstellungen.abmelden') });
+    b.addEventListener('click', async () => {
+      b.disabled = true;
+      try {
+        await senden('/api/anmeldung/abmelden', {});
+        angemeldet = false;
+        history.replaceState(null, '', '#/anmelden');
+        zeigen();
+      } catch { fehler.textContent = t('web.fehler'); b.disabled = false; }
+    });
+    return karte(b);
   }
 
   async function laden() {
     try {
-      const [{ konten }, { gruppen }] = await Promise.all([holen('/api/konten'), holen('/api/gruppen')]);
+      const [{ konten }, { gruppen }, { geraete }, { zugaenge }] = await Promise.all([holen('/api/konten'), holen('/api/gruppen'),
+        holen('/api/anmeldung/geraete'), holen('/api/zugaenge')]);
       fehler.textContent = '';
       const neu = gruppen.filter((g) => g.ausgewaehlt === null).length;
       inhalt.replaceChildren(el('h2', { text: t('web.einstellungen.quellen') }), ...konten.map(quelle),
-        ...(gruppen.length ? [el('h2', { text: neu ? fmt(t('web.einstellungen.gruppen_neu'), { n: neu }) : t('web.einstellungen.gruppen') }), ...gruppen.map(gruppe)] : []));
+        ...(gruppen.length ? [el('h2', { text: neu ? fmt(t('web.einstellungen.gruppen_neu'), { n: neu }) : t('web.einstellungen.gruppen') }), ...gruppen.map(gruppe)] : []),
+        el('h2', { text: t('web.einstellungen.geraete') }), ...geraete.filter((g) => !g.entzogen).map(geraet), hinzufuegen(),
+        ...(zugaenge.length ? [el('h2', { text: t('web.einstellungen.zugaenge') }), ...zugaenge.map(zugang)] : []),
+        el('h2', { text: t('web.einstellungen.dieses') }), abmelden());
     } catch {
       fehler.textContent = t('web.fehler');
     }

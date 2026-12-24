@@ -114,3 +114,13 @@ Diese Fragen entscheidet der Betreiber erst, wenn Messwerte vorliegen:
 - **Entscheidung (24.12.2026):** Der Abruf holt Termine 24 Monate zurück und 12 Monate voraus (beides einstellbar). Zeiten ohne Zone gelten in der je Kalender eingestellten Zone, ohne Angabe als UTC.
 - **Begründung:** Serien lassen sich nur in einem begrenzten Zeitraum in Einzeltermine auflösen; ein Jahr voraus deckt Planung und Einladungen ab, ohne den Speicher mit Terminen in ferner Zukunft zu füllen. UTC ist die vorsichtige Vorgabe, weil die Instanz keine Ortszeit kennt (nichts Instanzspezifisches im Repo).
 - **Umkehrbar:** Ja, beides sind Einstellungen.
+
+### Einstellungen: Texte für Entziehen, Widerrufen, Gerät hinzufügen
+
+- **Entscheidung (24.12.2026, mit Rückmeldung des Leitstands):** Vor „Entziehen“ und „Widerrufen“ fragt die Seite nach (wie bei der Gruppen-Abwahl), „Abmelden“ ohne Rückfrage. Neue Texte, wörtlich:
+  - Entziehen: „„{Gerät}“ entziehen? Das Gerät ist danach abgemeldet und kommt nur mit einem neuen Code wieder hinein.“ Knöpfe „Entziehen“, „Abbrechen“.
+  - Widerrufen: „„{Zugang}“ widerrufen? Dieser Zugang kann danach nichts mehr lesen. Du kannst Claude später neu verbinden.“ Knöpfe „Widerrufen“, „Abbrechen“.
+  - Gerät hinzufügen: „Gib diesen Code auf dem neuen Gerät ein: {code}. Er gilt zehn Minuten und nur einmal.“
+  - Letztes Gerät: „Das ist dein letztes Gerät. Füge zuerst ein weiteres Gerät hinzu, sonst kommst du nicht mehr hinein.“; Zugang ohne Zugriff: „Noch kein Zugriff“.
+- **Begründung:** Es kann mehrere Zugänge geben; die anderen lesen nach einem Widerruf weiter, deshalb „Dieser Zugang“. Das letzte Gerät lässt sich nicht entziehen, damit sich der Betreiber nicht aussperrt; ein entzogenes Gerät kommt nur mit einem neuen Code (und neuem Passkey) wieder hinein (Test).
+- **Umkehrbar:** Ja, es sind nur Texte und eine Sperre im Dienst.
