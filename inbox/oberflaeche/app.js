@@ -519,6 +519,88 @@ function seitePerson(id) {
   return el('main', { class: 'personen-seite' }, el('a', { class: 'zurueck', href: '#/personen', text: '‹ ' + t('web.person.zurueck') }), kopf, fehler, rest);
 }
 
+// ---- Suche (Paket 4d-2) -----------------------------------------------------------------------------------------
+// Das Suchwort geht nur im Inhalt der Anfrage zum Dienst, nie in einer Adresse; es bleibt im Feld und im Arbeitsspeicher der Seite.
+
+let letzteSuche = '';
+
+function auszugMarkiert(text) {
+  // Der Dienst setzt jede Fundstelle zwischen U+0002 und U+0003; alles wird als Text eingefügt.
+  const knoten = [];
+  text.split('\u0002').forEach((teil, i) => {
+    const [fund, rest] = i === 0 ? [null, teil] : teil.split('\u0003');
+    if (fund !== null) knoten.push(el('mark', { text: fund }));
+    knoten.push(rest ?? '');
+  });
+  return knoten;
+}
+
+function seiteSuche() {
+  const feld = el('input', { type: 'search', id: 'suchwort', 'aria-label': t('web.suche.feld'), placeholder: t('web.suche.feld'), autocomplete: 'off', value: letzteSuche });
+  const summe = el('p', { class: 'summe', role: 'status' });
+  const liste = el('ul', { class: 'trefferliste' });
+  const leer = el('p', { class: 'leer', text: t('web.eingang.leer'), hidden: '' });
+  const fehler = el('p', { class: 'fehler', role: 'alert' });
+  const mehr = el('button', { type: 'button', class: 'knopf', text: t('web.suche.mehr'), hidden: '' });
+  let nummer = 0;
+  let weiter = null;
+  let gebuendelt = new Map();
+  let anzahl = 0;
+
+  function karte(u) {
+    const gegenueber = u.treffer.map((x) => x.von).find((v) => v && !v.eigen);
+    const wer = gegenueber ? gegenueber.person?.name || gegenueber.name || gegenueber.wert : '';
+    const titel = u.titel || (u.konto.kanal === 'mail' ? t('web.eingang.ohne_titel') : wer);
+    const kopf = el('p', { class: 'kopf' }, el('b', { text: titel }));
+    if (wer && wer !== titel) kopf.append(' ', el('small', { text: '· ' + wer }));
+    return el('li', {}, el('a', { class: 'treffer', href: '#/unterhaltung/' + u.id }, kopf,
+      ...u.treffer.map((x) => el('p', { class: 'auszug' }, ...auszugMarkiert(x.auszug)))));
+  }
+
+  function zeigen_() {
+    const m = gebuendelt.size;
+    summe.textContent = anzahl === 0 ? '' : m === 1
+      ? fmt(anzahl === 1 ? t('web.suche.treffer_einer') : t('web.suche.treffer_eine'), { n: anzahl })
+      : fmt(t('web.suche.treffer'), { n: anzahl, m });
+    liste.replaceChildren(...[...gebuendelt.values()].map(karte));
+    leer.hidden = anzahl > 0 || !letzteSuche;
+    mehr.hidden = !weiter;
+  }
+
+  async function suchen(fortsetzen) {
+    const mein = ++nummer;
+    const q = feld.value.trim();
+    if (!fortsetzen) {
+      letzteSuche = q;
+      gebuendelt = new Map();
+      anzahl = 0;
+      weiter = null;
+    }
+    if (!q) { fehler.textContent = ''; zeigen_(); return; }
+    try {
+      const antwort = await senden('/api/suche', { q, anzahl: 50, ...(fortsetzen && weiter ? { vor: weiter } : {}) });
+      if (mein !== nummer) return;
+      for (const x of antwort.treffer) {
+        const u = x.unterhaltung;
+        if (!gebuendelt.has(u.id)) gebuendelt.set(u.id, { ...u, treffer: [] });
+        gebuendelt.get(u.id).treffer.push(x);
+        anzahl += 1;
+      }
+      weiter = antwort.weiter;
+      fehler.textContent = '';
+    } catch {
+      if (mein !== nummer) return;
+      fehler.textContent = t('web.fehler');
+    }
+    zeigen_();
+  }
+  let warten;
+  feld.addEventListener('input', () => { clearTimeout(warten); warten = setTimeout(() => suchen(false), 250); });
+  mehr.addEventListener('click', () => suchen(true));
+  if (letzteSuche) suchen(false);
+  return el('main', { class: 'suche-seite' }, el('h1', { text: t('web.nav.suche') }), feld, summe, fehler, liste, leer, mehr);
+}
+
 function rahmen(aktiv, rest) {
   const nav = el('nav');
   for (const ziel of NAV) {
@@ -534,7 +616,8 @@ function rahmen(aktiv, rest) {
   }
   const inhalt = aktiv === 'eingang' ? seiteGeteilt()
     : aktiv === 'personen' ? (/^\d+$/.test(rest ?? '') ? seitePerson(rest) : seitePersonen())
-      : el('main', {}, el('h1', { text: t('web.nav.' + aktiv) }));
+      : aktiv === 'suche' ? seiteSuche()
+        : el('main', {}, el('h1', { text: t('web.nav.' + aktiv) }));
   return [inhalt, nav];
 }
 

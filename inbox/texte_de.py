@@ -318,5 +318,10 @@ TEXTE = {
     "web.person.ich_warte": "du wartest",
     "web.person.seit": "seit {wann}",
     "web.kennung.telefon": "Telefon",
+    "web.suche.treffer": "{n} Treffer in {m} Unterhaltungen",
+    "web.suche.treffer_eine": "{n} Treffer in einer Unterhaltung",
+    "web.suche.treffer_einer": "1 Treffer in einer Unterhaltung",
+    "web.suche.mehr": "Weitere Treffer laden",
+    "web.suche.feld": "Suchwort eingeben",
     "web.fehler": "Das hat nicht geklappt. Bitte versuche es noch einmal.",
 }
