@@ -39,7 +39,7 @@ from contextlib import closing
 from pathlib import Path
 
 try:
-    with closing(sqlite3.connect(Path(sys.argv[1]).as_uri() + "?mode=ro", uri=True)) as db:
+    with closing(sqlite3.connect(Path(sys.argv[1]).resolve().as_uri() + "?mode=ro", uri=True)) as db:
         ergebnis = db.execute("PRAGMA integrity_check").fetchone()[0]
 except sqlite3.Error as f:
     sys.exit(f"nicht lesbar: {f}")
