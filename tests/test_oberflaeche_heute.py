@@ -163,21 +163,25 @@ async def test_seite_ueberblick_mit_belegnummern(dienst, monat, browser):  # AC-
 
 
 @pytest.mark.parametrize("browser", BROWSER)
-async def test_termine_ohne_link_mit_herkunft(dienst, monat, browser):  # AC-9
+async def test_termine_mit_link_und_herkunft(dienst, monat, browser):  # AC-9
     speicher, _ = monat
-    _termine(speicher)
+    ids = _termine(speicher)
     async with seite(dienst, browser, HANDY, angemeldet=True) as s:
         await s.locator(".termine .termin").first.wait_for()
         zeilen = await s.locator(".termine .termin").all_inner_texts()
         assert [x.strip() for x in await s.locator(".termine .titel").all_inner_texts()] == ["Zahnarzt", "Baubesprechung", "Tischler", "Elternabend"]
         assert zeilen[3].startswith(t("web.heute.morgen"))
-        assert await s.locator(".termine a, .termine button").count() == 0
+        links = await s.locator(".termine a.termin").evaluate_all("es => es.map(e => e.getAttribute('href'))")
+        assert links == [f"#/termine/{i}" for i in (ids[0], ids[1], ids[3], ids[2])]  # nach Beginn, morgen zuletzt
         assert "Kalender privat · sicher" in zeilen[0] and "Kalender privat · vermutet" in zeilen[1]
         assert "Kalender privat · bestätigt" in zeilen[2] and "vermutet" not in zeilen[2]
         assert "Kalender privat · Herkunft unbekannt" in zeilen[3]
         assert await s.locator(".stufe.sicher").count() == 1 and await s.locator(".stufe.vermutet").count() == 1
         farbe = lambda auswahl: s.eval_on_selector(auswahl, "e => getComputedStyle(e).color")  # noqa: E731
         assert await farbe(".stufe.sicher") == await farbe(".stufe.bestaetigt") != await farbe(".stufe.vermutet")
+        await s.locator(".termine a.termin").first.click()  # Klick öffnet die Seite Termin
+        await s.get_by_role("heading", level=1, name="Zahnarzt").wait_for()
+        assert s.url.endswith(f"#/termine/{ids[0]}")
 
 
 @pytest.mark.parametrize("browser", BROWSER)

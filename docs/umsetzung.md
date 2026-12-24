@@ -16,7 +16,7 @@ Die Pakete sind auf dem Stand der Entscheidungen vom 23.12.2026 ([`adr/0002-zuga
 | 3 | Personen (Mini-CRM) | #4 | Cloud: sofort | fertig (23.12.2026), siehe [Stand der Technik](#stand-der-technik-nach-paket-3-personen) |
 | 4 | Web-App mit Passkey-Anmeldung | #5 | Cloud: nach Erkundung | in Arbeit, aufgeteilt in Teile; Teil (a) Anmeldung im Dienst (#56) gebaut, siehe [Stand der Technik](#stand-der-technik-nach-paket-4a-anmeldung-mit-passkey); Teil (b) Grundgerüst der Web-App (#57) gebaut, siehe [Stand der Technik](#stand-der-technik-nach-paket-4b-grundgerüst-der-web-app); Teil (c) Eingang (#13) gebaut, siehe [Stand der Technik](#stand-der-technik-nach-paket-4c-eingang); Teil (c-2) Unterhaltung (#30) gebaut, siehe [Stand der Technik](#stand-der-technik-nach-paket-4c-2-unterhaltung); Teil (d) Personen und Person (#14) gebaut, siehe [Stand der Technik](#stand-der-technik-nach-paket-4d-personen-und-person), „Person vergessen“ (#40) gebaut, Suche (#39) folgt; die übrigen Seiten in eigenen Teil-Issues |
 | 5 | Konnektor für Claude | #6 | Cloud: nach Erkundung | in Arbeit, aufgeteilt in Teile; Teil (a) Grundgerüst (#51) gebaut, siehe [Stand der Technik](#stand-der-technik-nach-paket-5a-konnektor-grundgerüst); Teil (b) übrige Lese-Werkzeuge (#52) gebaut, siehe [Stand der Technik](#stand-der-technik-nach-paket-5b-übrige-lese-werkzeuge); Einordnen mit Belegpflicht (#53) gebaut; Zusagen merken und erledigen (#71) gebaut; Teil (d) Anmeldung der Claude-App mit Passkey (OAuth, #54) gebaut, siehe [Stand der Technik](#stand-der-technik-nach-paket-5d-anmeldung-der-claude-app-oauth); Probe am Server mit der echten Claude-App (#55) folgt |
-| 6 | Kalender und Herkunft von Terminen | #7 | Cloud: nach Erkundung | in Arbeit: 6a bis 6f gebaut |
+| 6 | Kalender und Herkunft von Terminen | #7 | Cloud: nach Erkundung | in Arbeit: 6a bis 6g gebaut |
 | 6a | Kalendertermine aus iCal-Daten lesen | #75 (Vorhaben #7) | Server oder Cloud | gebaut, siehe [Stand der Technik](#stand-der-technik-nach-paket-6a-kalenderdaten-lesen) |
 | 6b | Terminserien in Einzeltermine auflösen | #17 (Vorhaben #4) | Cloud | gebaut, siehe [Stand der Technik](#stand-der-technik-nach-paket-6b-terminserien) |
 | 7 | WhatsApp und Signal über Beeper | #8 | Cloud: nach Erkundung, dann Server oder Gerät | offen |
@@ -853,12 +853,21 @@ Kein neuer Dienst, keine neue Datenbankstufe; nur Speicher und Web-Schnittstelle
 - Mit `fuer_claude` fehlt alles aus ausgenommenen Konten, auch die Belegnummern der Herkunft aus verborgenen Unterhaltungen.
 - Nicht dabei: die Seite „Heute“ (#25), Mitteilung, „Funkstille“.
 
+## Stand der Technik nach Paket 6g (Seiten Termine und Termin)
+
+Spec: `docs/specs/fast/web-app-termine.md` (#22). Nur Oberfläche, Texte und Tests; Dienst, Schnittstellen und Datenbank unverändert.
+
+- **Seiten:** `#/termine` (nächste 14 Tage nach Tagen, Herkunftszeichen je Termin, Hinweis auf wartende Vermutungen) und `#/termine/<Nummer>` („Woher kommt der Termin?“ mit Beleg und Knöpfen, darunter Vorgeschichte und Offenes je Teilnehmer). „Termine“ steht in der Navigation zwischen Eingang und Personen.
+- **Herkunft entscheiden:** je Beleg über `/api/herkunft/{id}/bestaetigen` und `/verwerfen`; die Seite lädt danach neu.
+- **Offen:** der Herkunftsname im Zeichen („Mail von Jonas A.“ im Entwurf) fehlt, weil der Dienst den Absender des Belegs nicht liefert.
+- **Tests:** `tests/test_oberflaeche_termine.py`.
+
 ## Stand der Technik nach Paket 8d (Seiten Heute und Überblick)
 
 Spec: `docs/specs/fast/web-app-heute.md` (#25). Wortlaut und Aufbau nach dem vom Betreiber am 24.12.2026 freigegebenen Entwurf (Kommentar in #25).
 
 - **Schnittstelle:** `GET /api/ueberblick` (optional `tag`) → `{ueberblick, ausnahmen}`. Der Überblick wie `Speicher.ueberblick(..., ausfuehrlich=True)`, je Beleg `{id, unterhaltung, zeit}`, für den Betreiber ungefiltert; `ausnahmen` = `{konten, unterhaltungen}` aus `Speicher.ausnahmen()` (Konten mit „Nicht für Claude“; Unterhaltungen, die für Claude unsichtbar sind). Der Konnektor liefert unverändert nur Belegnummern.
 - **Oberfläche:** `#/heute` ist die Startseite (Karte „Überblick von heute früh“, Wartet auf dich, Termine heute und morgen, gestörte Quellen), `#/ueberblick` der ganze Überblick mit Belegnummern; ein Beleg führt zu `#/unterhaltung/<Nummer>`. Ein Überblick eines früheren Tages gilt auf Heute als keiner (Hinweis „Heute ohne Überblick von Claude“); die Seite Überblick zeigt ihn mit seinem Tag.
-- **Termine** stehen ohne Link zum Termin, bis die Seite Termin (#22) in `main` ist; die Herkunftsstufe „sicher“ und „bestätigt“ ist grün, „vermutet“ bernsteinfarben.
+- **Termine** führen zu `#/termine/<Nummer>` (Seite Termin, #22); die Herkunftsstufe „sicher“ und „bestätigt“ ist grün, „vermutet“ bernsteinfarben.
 - **Tests:** `tests/test_ueberblick_web.py`, `tests/test_oberflaeche_heute.py`; die übrigen Oberflächentests starten für den Eingang jetzt unter `#/eingang`, weil die Startseite Heute ist.
 

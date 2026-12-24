@@ -49,6 +49,10 @@ Startseite.
 - Kommende Termine aus beiden Kalendern (privat und dienstlich), alle werden verknüpft.
 - Termin-Seite: Herkunft mit Stufe (sicher, vermutet, bestätigt) und Beleg; Teilnehmer mit Kurzfassung der Vorgeschichte; vermutete Herkunft bestätigen oder verwerfen.
 
+### Termine, gebaut (Paket 6g, #22)
+
+Spec: `docs/specs/fast/web-app-termine.md`. Adressen `#/termine` und `#/termine/<Nummer>`; die Seite „Heute“ verlinkt ihre Termine dorthin.
+
 ### Suche
 
 Volltext über alles, Treffer nach Unterhaltung gebündelt. Ohne Netz nur über den Vorrat.
@@ -96,7 +100,7 @@ Spec: `docs/specs/fast/web-app-grundgeruest.md` (#57). Gebaut sind Anmeldeseite,
 
 - **Auslieferung:** `inbox/seiten.py` liefert `index.html`, `app.js` und `app.css` aus `inbox/oberflaeche/`. Diese Pfade sind ohne Anmeldung offen, die Daten-Schnittstelle bleibt hinter der Anmeldung.
 - **Inhaltsrichtlinie:** streng, nur eigene Quellen, kein Inline-Skript, kein nachgeladenes Fremdes.
-- **Seiten und Hash-Adressen:** Die App wählt die Seite über den Teil hinter `#/`. Die Anmeldung liegt unter `#/anmelden`, das Einrichten des ersten Geräts unter `#/erstes-geraet`, im Rahmen folgen `#/heute` (Startseite), `#/ueberblick`, `#/eingang`, `#/personen`, `#/suche`, `#/einstellungen`; zum Einrichten führt auch die Ausgabe von `python -m inbox code` (`Einrichten unter: {adresse}/#/erstes-geraet`).
+- **Seiten und Hash-Adressen:** Die App wählt die Seite über den Teil hinter `#/`. Die Anmeldung liegt unter `#/anmelden`, das Einrichten des ersten Geräts unter `#/erstes-geraet`, im Rahmen folgen `#/heute` (Startseite), `#/ueberblick`, `#/eingang`, `#/termine`, `#/personen`, `#/suche`, `#/einstellungen`; zum Einrichten führt auch die Ausgabe von `python -m inbox code` (`Einrichten unter: {adresse}/#/erstes-geraet`).
 - **Navigation:** Rahmen mit Navigation für angemeldete Geräte; unangemeldet zeigt die Adresse nur die Anmeldung.
 - **Texte:** alle sichtbaren Texte aus dem Katalog (`web.*`), deutsch und englisch.
 - **Tests:** `tests/test_oberflaeche.py` mit Playwright in Chromium, Firefox und WebKit, dazu Kontrast mit `axe-playwright-python`. Browser einmalig einrichten: `.venv/bin/python -m playwright install`.

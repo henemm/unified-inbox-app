@@ -24,7 +24,7 @@ playwright_api = pytest.importorskip("playwright.async_api")
 axe_modul = pytest.importorskip("axe_playwright_python.async_playwright")
 
 BROWSER = ("chromium", "firefox", "webkit")
-NAV = ("heute", "eingang", "personen", "suche", "einstellungen")
+NAV = ("heute", "eingang", "termine", "personen", "suche", "einstellungen")
 HANDY, RECHNER = {"width": 390, "height": 844}, {"width": 1280, "height": 800}
 SITZUNG = "__Host-sitzung"
 SITZUNG_KOPF = "X-Test-Sitzung"
