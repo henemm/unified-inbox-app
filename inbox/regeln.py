@@ -1,0 +1,490 @@
+"""Fachregeln ohne Datenhaltung: Prüfen und einheitliche Schreibweise.
+
+Web-Schnittstelle, Konnektor und Abrufer nutzen dieselben Regeln; nichts hiervon kennt HTTP oder SQLite.
+"""
+from __future__ import annotations
+
+import re
+import unicodedata
+import urllib.parse
+from datetime import date, datetime, timedelta, timezone
+
+SPRACHEN = ("de", "en")
+# Kanäle, über die etwas hereinkommt. Ein Konto hat genau einen Kanal.
+KANAELE = ("mail", "whatsapp", "signal", "imessage", "linkedin", "kalender")
+# Arten einer Unterhaltung (docs/datenmodell.md); eine persönliche Mail ist „direkt“.
+UNTERHALTUNG_ARTEN = ("direkt", "gruppe", "rundschreiben", "automatisch")
+RICHTUNGEN = ("eingehend", "ausgehend")
+# Arten einer Kennung: Mailadresse, Telefonnummer, sonst das Profil in einem Netzwerk (Wert, wie die Quelle ihn nennt).
+KENNUNG_ARTEN = ("mail", "telefon", "whatsapp", "signal", "imessage", "linkedin")
+EMPFAENGER_ROLLEN = ("an", "kopie", "blindkopie")
+KONTO_ZUSTAENDE = ("neu", "laeuft", "gestoert", "angehalten")
+# Warum ein Konto gestört ist (Text im Katalog unter `stoerung.<code>`): Anmeldung abgelehnt, Server nicht erreichbar,
+# unerwartete Antwort des Servers, Ordner „Gesendet“ nicht gefunden, Fehler im Dienst selbst.
+ZUSTAND_GRUENDE = ("anmeldung", "verbindung", "antwort", "ordner_gesendet", "schluessel", "pause", "intern", "still")
+# In solchen Unterhaltungen werden Absender und Empfänger zu Personen; Rundschreiben und automatische Absender nicht.
+KONTAKT_ARTEN = ("direkt", "gruppe")
+# Stand der Zuordnung einer Kennung zu einer Person. Nach außen gilt die Person nur bei `sicher` und `bestaetigt`;
+# `vergessen`: Die Person wurde vergessen, die Kennung bekommt von selbst keine neue.
+ZUORDNUNG_STAENDE = ("", "sicher", "bestaetigt", "vorgeschlagen", "vergessen")
+WIRKSAM = ("sicher", "bestaetigt")
+# Warum zwei Personen dieselbe sein könnten. `getrennt` hält fest, dass der Betreiber ein Paar getrennt hat.
+VORSCHLAG_GRUENDE = ("gleicher_name", "signatur", "adresse_aehnlich", "claude", "getrennt", "linkedin")
+VORSCHLAG_STAENDE = ("offen", "angenommen", "verworfen")
+# Was im Verlauf einer Person stehen kann.
+VERLAUF_PERSON = ("angelegt", "entstanden", "umbenannt", "notiz", "merkmale", "nicht_fuer_claude", "kennung_zugeordnet",
+                  "kennung_geloest", "zusammengefuehrt", "getrennt", "vorschlag_verworfen", "vergessen",
+                  "nachgeschlagen", "nachschlagen_bestaetigt", "nachschlagen_verworfen")
+NOTIZ_HOECHSTENS = 10_000
+MERKMAL_LAENGE = 40
+MERKMALE_HOECHSTENS = 30
+SIGNATUR_ZEILEN = 12  # so viele Zeilen am Ende einer Nachricht gelten als Signatur
+
+_MAIL = re.compile(r"^[^@\s<>()\[\],;:\"\\]+@[^@\s<>()\[\],;:\"\\]+\.[^@\s<>()\[\],;:\"\\.]+$")
+_TELEFON = re.compile(r"^\+[1-9]\d{6,14}$")  # internationales Format (E.164)
+_KURZNAME = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*$")
+SUCHE_WOERTER = 10  # mehr Wörter einer Suche werden abgelehnt
+SUCHE_WORTLAENGE = 60
+_KAPUTT = re.compile(r"[\ud800-\udfff\x00]")  # halbe Zeichenpaare (aus nicht lesbaren Bytes) und Nullzeichen
+# Zeichen, die in einer Adresse nichts verloren haben: Steuerzeichen, unsichtbare Zeichen, Leerraum aller Art.
+_UNSICHTBAR = ("Cc", "Cf", "Cs", "Co", "Cn", "Zs", "Zl", "Zp")
+_WHATSAPP = re.compile(r"^(\d{7,15})@s\.whatsapp\.net$")
+_LINKEDIN = re.compile(r"^(?:https?://)?(?:[a-z]{1,3}\.)?linkedin\.com/in/([^/?#\s]+)/?(?:[?#]\S*)?$", re.IGNORECASE)
+# Absender, denen man nicht antworten kann: Sie werden nie von selbst zu einer Person.
+_OHNE_ANTWORT = re.compile(r"^(no[-_.]?reply|do[-_.]?not[-_.]?reply|nicht[-_.]?antworten|mailer-daemon|postmaster|bounces?)([-+.].*)?$")
+# Was im Text wie eine Telefonnummer aussieht: beginnt mit +, 00 oder 0, danach Ziffern mit den üblichen Trennern.
+_NUMMER_IM_TEXT = re.compile(r"(?<![\w+])(?:\+|00|0)\d(?:[ \t./()\-–]{0,3}\d){6,16}(?!\w)")
+_TITEL = {"dr", "prof", "ing", "dipl", "med", "herr", "frau", "mr", "mrs", "ms"}
+SIGNATUR_ZEILE = 300  # längere Zeilen sind keine Signatur
+
+
+class Fehler(Exception):
+    """Fachlicher Fehler; `code` ist zugleich der Schlüssel des Textes im Textkatalog (`fehler.<code>`)."""
+
+    def __init__(self, code: str, **angaben):
+        super().__init__(code)
+        self.code = code
+        self.angaben = angaben
+
+
+def lesbar(wert: str) -> str:
+    """Ersetzt, was sich nicht speichern lässt (halbe Zeichenpaare aus nicht lesbaren Bytes, Nullzeichen) durch „�“."""
+    return _KAPUTT.sub("\ufffd", wert)
+
+
+def text_lesen(wert, laenge: int, code: str, pflicht: bool = False, kuerzen: bool = False) -> str:
+    """Freitext säubern (Ränder weg) und auf eine Höchstlänge prüfen.
+
+    Mit `kuerzen` wird ein zu langer Text abgeschnitten statt abgelehnt: für Inhalte fremder Herkunft (Betreff, Name),
+    an denen keine ganze Nachricht scheitern soll."""
+    if wert is None:
+        wert = ""
+    if not isinstance(wert, str):
+        raise Fehler(code)
+    wert = lesbar(wert).strip()
+    if kuerzen:
+        wert = wert[:laenge].rstrip()
+    if len(wert) > laenge or (pflicht and not wert):
+        raise Fehler(code)
+    return wert
+
+
+def kurzname_lesen(wert) -> str:
+    """Kurzname eines Kontos: Kleinbuchstaben, Ziffern, Bindestriche. Unter ihm stehen die Zugangsdaten in den Einstellungen."""
+    if not isinstance(wert, str) or len(wert) > 40 or not _KURZNAME.fullmatch(wert):
+        raise Fehler("kurzname")
+    return wert
+
+
+def mailadresse_lesen(wert) -> str:
+    """Mailadresse in einheitlicher Schreibweise: ohne Ränder und spitze Klammern, klein geschrieben.
+
+    Bewusst keine weiteren Kunststücke (Punkte oder „+zusatz“ bleiben stehen): Zwei Schreibweisen, die ein Anbieter
+    gleich behandelt, führt erst die Personen-Logik zusammen, nicht die Schreibweise.
+    """
+    if not isinstance(wert, str):
+        raise Fehler("mailadresse")
+    wert = wert.strip()
+    if wert.startswith("<") and wert.endswith(">"):
+        wert = wert[1:-1].strip()
+    wert = unicodedata.normalize("NFC", wert).lower()  # dieselbe Adresse, gleich wie die Umlaute zusammengesetzt sind
+    if len(wert) > 254 or not _MAIL.fullmatch(wert) or ".." in wert.split("@")[1]:
+        raise Fehler("mailadresse")
+    if any(unicodedata.category(zeichen) in _UNSICHTBAR for zeichen in wert):
+        raise Fehler("mailadresse")
+    return wert
+
+
+def telefonnummer_lesen(wert, landesvorwahl: str = "49") -> str:
+    """Telefonnummer im internationalen Format (`+4917139200…`).
+
+    Erlaubt sind die üblichen Schreibweisen: Leerzeichen, Striche aller Art, Punkte, Schrägstriche und Klammern als
+    Trenner (auch unsichtbare Zeichen, wie sie beim Kopieren aus Kontakten mitkommen), „(0)“ hinter der Landesvorwahl,
+    `00` statt `+` und die nationale Schreibweise mit führender Null; sie bekommt die Landesvorwahl der Instanz.
+    Steht hinter der eigenen Landesvorwahl noch die Null der Ortsvorwahl (`+49 0171 …`), fällt sie weg; nur in Italien
+    (39) gehört sie zur Nummer. Eine Nummer ohne `+`, `00` oder führende Null ist nicht eindeutig und wird abgelehnt.
+    """
+    if not isinstance(wert, str):
+        raise Fehler("telefonnummer")
+    wert = "".join(z for z in wert if unicodedata.category(z) not in ("Cf", "Zs")).strip()
+    plus = wert.startswith("+")
+    wert = wert.replace("(0)", "") if plus or wert.startswith("00") else wert
+    ziffern = "".join(z for z in (wert[1:] if plus else wert) if z not in " \t./()" and unicodedata.category(z) != "Pd")
+    if not (ziffern.isascii() and ziffern.isdigit()):
+        raise Fehler("telefonnummer")
+    if plus:
+        nummer = "+" + ziffern
+    elif ziffern.startswith("00"):
+        nummer = "+" + ziffern[2:]
+    elif ziffern.startswith("0"):
+        nummer = "+" + landesvorwahl + ziffern[1:]
+    else:
+        raise Fehler("telefonnummer")
+    if landesvorwahl != "39" and nummer.startswith("+" + landesvorwahl + "0"):
+        nummer = "+" + landesvorwahl + nummer[len(landesvorwahl) + 1:].lstrip("0")
+    if not _TELEFON.fullmatch(nummer):
+        raise Fehler("telefonnummer")
+    return nummer
+
+
+def kennung_lesen(art, wert, landesvorwahl: str = "49") -> tuple[str, str]:
+    """Art und Wert einer Kennung in einheitlicher Schreibweise.
+
+    Profile eines Netzwerks bleiben, wie die Quelle sie nennt (nur die Ränder fallen weg): Ihre Kennungen sind
+    undurchsichtig, und Groß- und Kleinschreibung kann dort etwas bedeuten. Zwei Ausnahmen: Ein Chat-Profil, das
+    selbst eine Nummer oder Adresse ist, und ein LinkedIn-Profil, das als Adresse der Profilseite kommt.
+    """
+    if art == "mail":
+        return art, mailadresse_lesen(wert)
+    if art == "telefon":
+        return art, telefonnummer_lesen(wert, landesvorwahl)
+    if art not in KENNUNG_ARTEN:
+        raise Fehler("kennung_art")
+    wert = unicodedata.normalize("NFC", text_lesen(wert, 200, "kennung", pflicht=True))
+    # Gleiche Nummer, gleiche Adresse: Ein Chat-Profil, das eine vollständige Nummer (oder bei iMessage eine
+    # Mailadresse) ist, wird zu dieser Nummer oder Adresse. So ist es über alle Kanäle dieselbe Kennung.
+    if art in ("whatsapp", "signal", "imessage"):
+        jid = _WHATSAPP.fullmatch(wert) if art == "whatsapp" else None
+        nummer = "+" + jid.group(1) if jid else wert
+        if nummer.startswith("+"):
+            try:
+                return "telefon", telefonnummer_lesen(nummer, landesvorwahl)
+            except Fehler:
+                pass
+        if art == "imessage" and "@" in wert:
+            try:
+                return "mail", mailadresse_lesen(wert)
+            except Fehler:
+                pass
+    if art == "linkedin":
+        profil = _LINKEDIN.fullmatch(wert)
+        if profil:
+            return art, profil.group(1).lower()
+    return art, wert
+
+
+def zeitpunkt_lesen(wert) -> str:
+    """Zeitpunkt mit Zeitzone (ISO 8601) als UTC in der Form JJJJ-MM-TTTHH:MM:SSZ; so lässt er sich als Text ordnen.
+
+    Ob ein Zeitpunkt glaubhaft ist (eine Mail aus dem Jahr 999 oder 2999), prüft das nicht; das entscheidet der Abrufer."""
+    if isinstance(wert, datetime):
+        zeit = wert
+    else:
+        try:
+            zeit = datetime.fromisoformat(wert)
+        except (TypeError, ValueError):
+            raise Fehler("zeitpunkt") from None
+    if zeit.tzinfo is None:
+        raise Fehler("zeitpunkt")
+    try:
+        zeit = zeit.astimezone(timezone.utc)
+    except (OverflowError, ValueError):
+        raise Fehler("zeitpunkt") from None
+    # Das Jahr immer vierstellig (strftime füllt es nicht überall auf), sonst stimmt die Ordnung als Text nicht.
+    return f"{zeit.year:04d}-{zeit.month:02d}-{zeit.day:02d}T{zeit.hour:02d}:{zeit.minute:02d}:{zeit.second:02d}Z"
+
+
+def tag_lesen(wert, code: str = "datum") -> str:
+    """Datum als JJJJ-MM-TT prüfen und so zurückgeben."""
+    try:
+        if not isinstance(wert, str) or not re.fullmatch(r"\d{4}-\d{2}-\d{2}", wert) or not wert.isascii():
+            raise ValueError
+        return date.fromisoformat(wert).isoformat()
+    except ValueError:
+        raise Fehler(code) from None
+
+
+def suchanfrage(eingabe) -> str:
+    """Macht aus dem, was jemand ins Suchfeld tippt, eine Anfrage an den Volltext (FTS5).
+
+    Jedes Wort steht in Anführungszeichen (damit kein Zeichen der Eingabe als Befehl an die Suche gilt) und zählt als
+    Wortanfang; alle Wörter müssen vorkommen.
+    """
+    if not isinstance(eingabe, str):
+        raise Fehler("suche_leer")
+    woerter = [w for w in (re.sub(r"[^\w]+", " ", teil).strip() for teil in eingabe.split()) if w]
+    if not woerter:
+        raise Fehler("suche_leer")
+    if len(woerter) > SUCHE_WOERTER or any(len(w) > SUCHE_WORTLAENGE for w in woerter):
+        raise Fehler("suche_lang", woerter=SUCHE_WOERTER)
+    return " ".join(f'"{w}"*' for w in woerter)
+
+
+# ---- „Wer ist das?“ (#37) ----------------------------------------------------------------------------------------
+
+# Allgemeine Mailanbieter: Ihre Domain sagt nichts über die Firma.
+ALLGEMEINE_ANBIETER = ("gmail", "googlemail", "web.de", "gmx", "icloud", "me", "outlook", "hotmail", "live", "yahoo",
+                       "t-online", "freenet", "posteo", "proton")
+# Zweite Ebene unter einer Länderendung (beispiel.co.uk): Die Firma steht dann eine Ebene weiter links.
+ZWEITE_EBENEN = ("co", "com", "org", "net", "ac", "gov", "edu", "ltd", "plc")
+SUCHWORT_LAENGE = 120
+_HOST = re.compile(r"[a-z0-9.-]+")
+ANGABE_LAENGE = 2000
+LINKEDIN_SUCHE = "https://www.linkedin.com/search/results/people/?keywords="
+NACHSCHLAGEN_STAENDE = ("laeuft", "ungeprueft", "bestaetigt", "verworfen")
+NACHSCHLAGEN_ANGABEN = ("rolle", "firma", "hintergrund")
+
+
+def firma_aus_adresse(adresse) -> str:
+    """Firmenname aus der Domain einer Mailadresse, ohne Endung und Unterdomänen; bei allgemeinen Anbietern leer."""
+    if not isinstance(adresse, str) or "@" not in adresse:
+        return ""
+    teile = adresse.rsplit("@", 1)[1].strip().lower().rstrip(".").split(".")
+    if len(teile) > 2 and teile[-2] in ZWEITE_EBENEN:
+        teile = teile[:-2] + [teile[-2] + "." + teile[-1]]
+    if len(teile) < 2 or not teile[-2]:
+        return ""
+    name = teile[-2]
+    return "" if name in ALLGEMEINE_ANBIETER or f"{name}.{teile[-1]}" in ALLGEMEINE_ANBIETER else name
+
+
+def _suchwort(wert, pflicht: bool) -> str:
+    if isinstance(wert, str) and any(unicodedata.category(z) in ("Cc", "Cf", "Zl", "Zp") for z in wert):
+        raise Fehler("eingabe")  # Zeilenumbrüche und Steuerzeichen
+    return text_lesen(wert, SUCHWORT_LAENGE, "eingabe", pflicht=pflicht)
+
+
+def suchwoerter_lesen(name, firma) -> tuple[str, str]:
+    """Die Suchwörter, die beim Nachschlagen hinausgehen: Name (Pflicht) und Firma (darf leer sein)."""
+    return _suchwort(name, True), _suchwort(firma, False)
+
+
+def linkedin_suchverweis(name: str, firma: str) -> str:
+    """Verweis auf die Personensuche von LinkedIn; er wird nur angezeigt, nie abgerufen."""
+    woerter = " ".join(w.strip() for w in (name or "", firma or "") if w and w.strip())
+    return LINKEDIN_SUCHE + urllib.parse.quote_plus(woerter)
+
+
+def _angabe(wert, urls: set) -> dict:
+    """Eine Angabe mit Quelle; die Quelle muss unter den gelieferten Suchergebnissen stehen und nicht auf LinkedIn liegen."""
+    if not isinstance(wert, dict) or not isinstance(wert.get("quelle"), str) or wert["quelle"] not in urls:
+        raise Fehler("ohne_quelle")
+    quelle = wert["quelle"]
+    # Backslash, Leerraum und Steuerzeichen lesen Browser anders als Python (`linkedin.com\@evil.de`): ablehnen.
+    if "\\" in quelle or any(z.isspace() or unicodedata.category(z)[0] == "C" for z in quelle):
+        raise Fehler("ohne_quelle")
+    try:
+        teile = urllib.parse.urlsplit(quelle)
+        host = (teile.hostname or "").lower()
+    except ValueError:
+        raise Fehler("ohne_quelle") from None
+    # Nur einfache Hosts: Browser lesen „%2E“, „。“ oder Vollbreite als Punkt bzw. Buchstaben (Punycode bleibt erlaubt).
+    if "%" in teile.netloc or not _HOST.fullmatch(host):
+        raise Fehler("ohne_quelle")
+    host = host.rstrip(".")
+    if teile.scheme.lower() not in ("http", "https") or not host or host == "linkedin.com" or host.endswith(".linkedin.com"):
+        raise Fehler("ohne_quelle")
+    return {"text": text_lesen(wert.get("text"), ANGABE_LAENGE, "eingabe", pflicht=True), "quelle": wert["quelle"]}
+
+
+def ergebnis_pruefen(ergebnis, gelieferte_urls) -> dict:
+    """Prüft das Ergebnis einer Suche: Rolle, Firma, Hintergrund (je eine Angabe oder leer) und Unklares (Liste).
+    Jede Angabe braucht eine Quelle aus `gelieferte_urls`; sonst `ohne_quelle`."""
+    if not isinstance(ergebnis, dict) or not isinstance(ergebnis.get("unklar") or [], list):
+        raise Fehler("ohne_quelle")
+    urls = {u for u in gelieferte_urls if isinstance(u, str)}
+    geprueft = {k: None if ergebnis.get(k) is None else _angabe(ergebnis[k], urls) for k in NACHSCHLAGEN_ANGABEN}
+    geprueft["unklar"] = [_angabe(u, urls) for u in ergebnis.get("unklar") or []]
+    return geprueft
+
+
+# ---- Personen (Paket 3) --------------------------------------------------------------------------------------------
+
+def automatischer_absender(art: str, wert: str) -> bool:
+    """Ist das eine Adresse ohne Antwortmöglichkeit (noreply@…, mailer-daemon@… und ähnliche)?"""
+    return art == "mail" and bool(_OHNE_ANTWORT.fullmatch(wert.split("@")[0]))
+
+
+def person_entsteht(unterhaltung_art: str, kennung_art: str, wert: str, eigen: bool, stand: str, hat_person: bool) -> bool:
+    """Wird aus dieser Kennung von selbst eine Person? Nur aus Beteiligten persönlicher Unterhaltungen und Gruppen;
+    nie aus Rundschreiben, automatischen Absendern, eigenen Kennungen oder einer Kennung, deren Person vergessen wurde."""
+    if unterhaltung_art not in KONTAKT_ARTEN or eigen or hat_person or stand != "":
+        return False
+    return not automatischer_absender(kennung_art, wert)
+
+
+def namensschluessel(name) -> str:
+    """Woran zwei Namen als gleich gelten: ohne Titel, Akzente, Groß- und Kleinschreibung und Reihenfolge der Wörter
+    („Yilmaz, Mehmet“ wie „Mehmet Yilmaz“). Leer, wenn der Name für einen Vergleich zu wenig hergibt (ein einzelnes
+    Wort wie „Papa“, eine Adresse, eine Nummer)."""
+    if not isinstance(name, str) or "@" in name:
+        return ""
+    zerlegt = unicodedata.normalize("NFKD", name.casefold().replace("ı", "i"))
+    ohne_akzent = "".join(z for z in zerlegt if not unicodedata.combining(z))
+    woerter = [w.strip("-") for w in re.split(r"[^\w-]+", ohne_akzent)]
+    woerter = [w for w in woerter if w and not w.isdigit() and not all(teil in _TITEL for teil in w.split("-"))]
+    if len(woerter) < 2 or not all(any(z.isalpha() for z in w) for w in woerter):
+        return ""
+    return " ".join(sorted(woerter))
+
+
+def namenstreffer(a: str, b: str) -> str:
+    """Passen zwei Namensschlüssel zueinander? „genau“: gleich. „aehnlich“: die Wörter des einen stecken alle im anderen
+    (Zusatz, zweiter Vorname), „ue“ gilt wie „ü“, beide mit mindestens zwei Wörtern. Sonst leer."""
+    if not a or not b:
+        return ""
+    if a == b:
+        return "genau"
+    x, y = (frozenset(re.sub(r"([aou])e", r"\1", w) for w in s.split()) for s in (a, b))
+    return "aehnlich" if min(len(x), len(y)) >= 2 and (x <= y or y <= x) else ""
+
+
+def adresse_grundform(wert: str) -> str:
+    """Mailadresse ohne den Zusatz hinter „+“ (`ida+rechnung@…` wird `ida@…`). Zwei Adressen mit derselben Grundform
+    gehören vermutlich derselben Person; sicher ist das nicht, darum nur ein Vorschlag."""
+    lokal, _, domain = wert.partition("@")
+    plus = lokal.find("+")
+    return (lokal[:plus] if plus > 0 else lokal) + "@" + domain
+
+
+def signatur_nummern(text: str, landesvorwahl: str = "49") -> list[str]:
+    """Telefonnummern aus den letzten Zeilen einer Nachricht (der Signatur), im internationalen Format.
+    Zitierte Zeilen („> …“) zählen nicht. Der Text ist dabei nur Daten: Es wird nichts ausgeführt, nur gelesen."""
+    zeilen = [z for z in text.splitlines() if z.strip() and not z.lstrip().startswith(">")][-SIGNATUR_ZEILEN:]
+    nummern = []
+    for zeile in zeilen:
+        if len(zeile) > SIGNATUR_ZEILE:
+            continue
+        for fund in _NUMMER_IM_TEXT.finditer(zeile):
+            try:
+                nummer = telefonnummer_lesen(fund.group(), landesvorwahl)
+            except Fehler:
+                continue
+            if nummer not in nummern:
+                nummern.append(nummer)
+    return nummern
+
+
+def enthaelt_frage(text: str) -> bool:
+    """Steht in der Nachricht selbst eine Frage? Zitierte Zeilen und Adressen (mit „?“ darin) zählen nicht."""
+    for zeile in text.splitlines():
+        if "?" in zeile and not zeile.lstrip().startswith(">"):
+            if any("?" in wort and "://" not in wort for wort in zeile.split()):
+                return True
+    return False
+
+
+def _zeit(wert: str) -> datetime:
+    return datetime.strptime(wert, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
+
+
+def offen_seit(jetzt: str, tage: int) -> str:
+    """Ältester Zeitpunkt, ab dem eine letzte Nachricht noch als offen gilt."""
+    return zeitpunkt_lesen(_zeit(jetzt) - timedelta(days=tage))
+
+
+def offen(richtung: str, zeit: str, text: str, markiert: bool, jetzt: str, frist_stunden: int, tage: int) -> str:
+    """Was an einer direkten Unterhaltung offen ist, gemessen an ihrer letzten Nachricht (Zeiten in UTC, wie gespeichert).
+
+    `wartet_auf_mich`: Die letzte Nachricht ist eingehend und älter als die Frist.
+    `ich_warte`: Die letzte Nachricht ist ausgehend und enthält eine Frage oder ist als wartend markiert.
+    Leer: nichts offen, auch wenn die letzte Nachricht älter ist als `tage` (dann ist es Geschichte)."""
+    if zeit < offen_seit(jetzt, tage):
+        return ""
+    if richtung == "eingehend":
+        return "wartet_auf_mich" if _zeit(zeit) <= _zeit(jetzt) - timedelta(hours=frist_stunden) else ""
+    return "ich_warte" if markiert or enthaelt_frage(text) else ""
+
+
+def notiz_lesen(wert, bisher: int = 0, code: str = "notiz") -> str:
+    """Die freie Notiz zu einer Person. Ist die bisherige schon länger als erlaubt (nach einer Zusammenführung), darf
+    die neue so lang bleiben, aber nicht länger werden."""
+    return text_lesen(wert, max(NOTIZ_HOECHSTENS, bisher), code)
+
+
+def merkmale_lesen(wert, bekannte=(), bisher: int = 0) -> list[str]:
+    """Merkmale einer Person: freie kurze Wörter, jedes einmal. Gibt es ein Merkmal schon in anderer Groß- und
+    Kleinschreibung (`bekannte`), gilt die vorhandene Schreibweise, damit „Familie“ und „familie“ nicht auseinanderlaufen."""
+    if not isinstance(wert, list):
+        raise Fehler("merkmal")
+    vorhanden = {b.casefold(): b for b in bekannte}
+    ergebnis: dict[str, str] = {}
+    for eintrag in wert:
+        merkmal = " ".join(text_lesen(eintrag, 10 * MERKMAL_LAENGE, "merkmal", pflicht=True).split())
+        if len(merkmal) > MERKMAL_LAENGE:
+            raise Fehler("merkmal")
+        ergebnis.setdefault(merkmal.casefold(), vorhanden.get(merkmal.casefold(), merkmal))
+    if len(ergebnis) > max(MERKMALE_HOECHSTENS, bisher):  # nach einer Zusammenführung können es mehr sein; mehr werden dürfen sie nicht
+        raise Fehler("merkmale_viele", hoechstens=MERKMALE_HOECHSTENS)
+    return sorted(ergebnis.values(), key=str.casefold)
+
+
+def zusammenfuehren(ziel: dict, quelle: dict) -> dict:
+    """Was die bleibende Person nach einer Zusammenführung trägt. Beide als {notiz, merkmale, nicht_fuer_claude}.
+
+    Notizen werden aneinandergehängt, Merkmale vereinigt; „Nicht für Claude“ gilt, sobald es an einer der beiden stand
+    (die vorsichtigere Seite gewinnt)."""
+    notizen = [n for n in (ziel["notiz"], quelle["notiz"]) if n]
+    vorhanden = {m.casefold() for m in ziel["merkmale"]}
+    return {"notiz": "\n\n".join(notizen),
+            "merkmale": list(ziel["merkmale"]) + [m for m in quelle["merkmale"] if m.casefold() not in vorhanden],
+            "nicht_fuer_claude": bool(ziel["nicht_fuer_claude"] or quelle["nicht_fuer_claude"])}
+
+
+def trennen(aktuell: dict, vorher: dict, nachher: dict, kennzeichen_fest: bool) -> dict:
+    """Was die bleibende Person nach dem Zurücknehmen einer Zusammenführung trägt.
+
+    `vorher` und `nachher` sind ihr Zustand unmittelbar vor und nach der Zusammenführung, `aktuell` der von jetzt.
+    Was die Zusammenführung hinzugetan hat, geht wieder weg; was der Betreiber seither geändert hat, bleibt:
+    eine seither bearbeitete Notiz, und „Nicht für Claude“, wenn er es seither ausdrücklich gesetzt hat."""
+    dazu = {m.casefold() for m in nachher["merkmale"]} - {m.casefold() for m in vorher["merkmale"]}
+    kennzeichen = bool(aktuell["nicht_fuer_claude"])
+    if not kennzeichen_fest and kennzeichen == bool(nachher["nicht_fuer_claude"]):
+        kennzeichen = bool(vorher["nicht_fuer_claude"])
+    return {"notiz": vorher["notiz"] if aktuell["notiz"] == nachher["notiz"] else aktuell["notiz"],
+            "merkmale": [m for m in aktuell["merkmale"] if m.casefold() not in dazu],
+            "nicht_fuer_claude": kennzeichen}
+
+
+# ---- Einstufung von Mails (docs/datenmodell.md) -----------------------------------------------------------------------
+
+_LISTEN_KOEPFE = ("list-unsubscribe", "list-id", "list-post")
+_OHNE_ANTWORT_MUSTER = ("noreply", "donotreply", "nichtantworten", "keineantwort", "noanswer")
+_POSTDIENST = ("mailer-daemon", "postmaster")
+
+
+def mail_einstufen(kopf: dict, absender: str = "", empfaenger_sichtbar: bool = True) -> str:
+    """Art einer Mail nach festen Regeln: `automatisch`, `rundschreiben` oder `direkt` (persönlich).
+
+    `kopf`: Kopfzeilen mit klein geschriebenem Namen; `absender`: Adresse des Absenders; `empfaenger_sichtbar`: Nennt
+    die Mail überhaupt Empfänger (An oder Kopie)? Die Reihenfolge entscheidet bei Mails mit mehreren Kennzeichen:
+    Was sich selbst als automatisch ausweist, ist automatisch; sonst machen Listen-Kennzeichen ein Rundschreiben (auch
+    wenn der Absender `noreply` heißt); ein Absender ohne Antwortmöglichkeit allein ist automatisch; eine Mail an
+    verborgene Empfänger ist ein Rundschreiben. Der Inhalt der Mail spielt keine Rolle.
+    """
+    def wert(name: str) -> str:
+        eintrag = kopf.get(name)
+        return eintrag.strip().lower() if isinstance(eintrag, str) else ""
+
+    lokal = absender.rsplit("@", 1)[0].lower() if isinstance(absender, str) else ""
+    if (wert("auto-submitted") not in ("", "no") or wert("precedence") == "auto_reply" or wert("return-path") == "<>"
+            or wert("content-type").startswith("multipart/report") or wert("x-autoreply") or wert("x-autorespond")
+            or lokal in _POSTDIENST):
+        return "automatisch"
+    if any(wert(name) for name in _LISTEN_KOEPFE) or wert("precedence") in ("bulk", "list", "junk"):
+        return "rundschreiben"
+    if any(muster in re.sub(r"[-_.+]", "", lokal) for muster in _OHNE_ANTWORT_MUSTER):
+        return "automatisch"
+    if not empfaenger_sichtbar:
+        return "rundschreiben"
+    return "direkt"

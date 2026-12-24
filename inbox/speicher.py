@@ -1,0 +1,2348 @@
+"""Datenhaltung in SQLite und alle Handlungen.
+
+`Speicher` ist die eine Stelle, über die gelesen und geschrieben wird: Abrufer, Web-Schnittstelle und Konnektor
+rufen dieselben Methoden auf. Neue Fähigkeiten kommen zuerst hierher, dann in die Türen.
+
+Lesende Methoden kennen `fuer_claude`: Mit `True` fehlt alles, was als „Nicht für Claude“ markiert ist (Konto oder
+Person), auch in Suche und Zählungen. Der Konnektor ruft immer so auf, die Web-Schnittstelle nie.
+"""
+from __future__ import annotations
+
+import hashlib
+import hmac
+import json
+import re
+import secrets
+import sqlite3
+from contextlib import contextmanager
+from datetime import datetime, timedelta, timezone
+
+from . import regeln
+from .regeln import Fehler
+
+ABSCHNITT_VORGABE = 50  # so viele Einträge liefert ein Abschnitt, wenn nichts anderes verlangt ist
+ABSCHNITT_HOECHSTENS = 200
+TEXT_HOECHSTENS = 200_000  # längere Texte werden beim Aufnehmen gekürzt (Kennzeichen `gekuerzt`); das Original bleibt an der Quelle
+AUSZUG_ZEICHEN = 160  # Länge des Anrisses der letzten Nachricht in der Liste der Unterhaltungen
+BELEGE_HOECHSTENS = 20  # so viele Nachrichten hält ein Vorschlag höchstens als Beleg fest
+BETEILIGTE_HOECHSTENS = 8  # so viele Beteiligte nennt die Liste je Unterhaltung; die Zahl aller steht daneben
+ZUGANG_ARTEN = ("schluessel", "claude_app")  # eigener Schlüssel (Claude Code) oder Anmeldung aus der Claude-App
+LESEPROTOKOLL_TAGE = 90  # so lange bleibt ein Eintrag im Leseprotokoll
+LESEPROTOKOLL_ARTEN = ("unterhaltungen", "nachrichten", "personen", "termine", "konten")
+EINSCHAETZUNGEN = ("wichtig", "kann_warten", "erledigt")
+EINORDNUNG_TEXT = 500  # so lang darf der Text einer Einordnung von Claude höchstens sein
+# Worauf sich eine Einordnung von Claude beziehen kann, je Art.
+EINORDNUNG_BEZUEGE = {"einschaetzung": ("unterhaltung",), "zusammenfassung": ("unterhaltung", "person"),
+                      "notiz": ("person",), "merkmal": ("person",), "zusage": ("unterhaltung", "person")}
+ZUSAGE_RICHTUNGEN = ("von_mir", "an_mich")  # wer etwas zugesagt hat: ich selbst oder die andere Seite
+ZUSAGEN_HOECHSTENS = 20  # so viele offene Zusagen von Claude hält ein Bezug höchstens
+UEBERBLICK_AUSSAGEN = 30  # so viele Aussagen hat ein Überblick höchstens
+UEBERBLICK_ABSCHNITT = 80  # so lang darf der Name eines Abschnitts im Überblick höchstens sein
+
+# Jede Stufe hebt das Schema um eins an (PRAGMA user_version); neue Stufen nur anhängen, eine alte nie ändern.
+SCHEMA = (
+    # Stufe 1 (Grundgerüst): alle Tabellen aus docs/datenmodell.md mit den Kennzeichen aus ADR 0002. Tabellen für
+    # Passkeys, Sitzungen, Konnektor-Zugänge und das Leseprotokoll kommen mit Web-App und Konnektor.
+    """
+    -- Der Stand zählt bei jeder wirksamen Änderung weiter („gibt es Neues?“).
+    CREATE TABLE stand (id INTEGER PRIMARY KEY CHECK (id = 1), nummer INTEGER NOT NULL);
+    INSERT INTO stand (id, nummer) VALUES (1, 0);
+
+    -- Konto: eine angebundene Quelle. Zugangsdaten stehen nie hier, sondern unter dem Kurznamen in den Einstellungen
+    -- der Instanz. `marke` gehört dem Abrufer (Form je Quelle, als JSON); zustand: neu, laeuft, gestoert, angehalten.
+    CREATE TABLE konten (
+        id INTEGER PRIMARY KEY, kanal TEXT NOT NULL, kurzname TEXT NOT NULL UNIQUE, bezeichnung TEXT NOT NULL,
+        nicht_fuer_claude INTEGER NOT NULL DEFAULT 0,
+        zustand TEXT NOT NULL DEFAULT 'neu', zustand_seit TEXT, zustand_grund TEXT NOT NULL DEFAULT '',
+        marke TEXT NOT NULL DEFAULT '', letzter_abruf TEXT, erstellt TEXT NOT NULL);
+
+    -- Person: entsteht aus Kennungen (Paket 3). `notiz` ist die freie Notiz des Betreibers.
+    CREATE TABLE personen (
+        id INTEGER PRIMARY KEY, name TEXT NOT NULL, notiz TEXT NOT NULL DEFAULT '',
+        nicht_fuer_claude INTEGER NOT NULL DEFAULT 0, erstellt TEXT NOT NULL, geaendert TEXT NOT NULL);
+    CREATE TABLE merkmale (
+        person_id INTEGER NOT NULL REFERENCES personen(id) ON DELETE CASCADE, merkmal TEXT NOT NULL,
+        PRIMARY KEY (person_id, merkmal)) WITHOUT ROWID;
+
+    -- Kennung: Adresse, Nummer oder Profil in einheitlicher Schreibweise; gehört zu höchstens einer Person.
+    -- stand der Zuordnung: '' (keine), sicher, bestaetigt, vorgeschlagen. eigen = 1: gehört dem Betreiber selbst.
+    -- name: der Anzeigename, den die Quelle zuerst genannt hat.
+    CREATE TABLE kennungen (
+        id INTEGER PRIMARY KEY, art TEXT NOT NULL, wert TEXT NOT NULL, name TEXT NOT NULL DEFAULT '',
+        person_id INTEGER REFERENCES personen(id) ON DELETE SET NULL, stand TEXT NOT NULL DEFAULT '',
+        eigen INTEGER NOT NULL DEFAULT 0, erstellt TEXT NOT NULL, UNIQUE (art, wert));
+    CREATE INDEX kennungen_person ON kennungen(person_id);
+
+    -- Unterhaltung: Gesprächsfaden (Mail) oder Chat in einem Konto. art: direkt, gruppe, rundschreiben, automatisch.
+    -- gruppe_ausgewaehlt nur bei Gruppen: leer = noch nicht entschieden, 1 = einlesen, 0 = nicht einlesen.
+    -- abgewaehlt_am: seit wann eine Gruppe auf „nicht einlesen“ steht (sonst leer). 30 Tage danach werden ihre
+    -- gespeicherten Nachrichten gelöscht (docs/offene-entscheidungen.md, „Gruppe wieder abwählen“).
+    CREATE TABLE unterhaltungen (
+        id INTEGER PRIMARY KEY, konto_id INTEGER NOT NULL REFERENCES konten(id) ON DELETE CASCADE,
+        quelle_kennung TEXT NOT NULL, titel TEXT NOT NULL DEFAULT '', art TEXT NOT NULL,
+        gruppe_ausgewaehlt INTEGER, abgewaehlt_am TEXT NOT NULL DEFAULT '',
+        erste_zeit TEXT, letzte_zeit TEXT, anzahl INTEGER NOT NULL DEFAULT 0,
+        erstellt TEXT NOT NULL, UNIQUE (konto_id, quelle_kennung));
+    CREATE INDEX unterhaltungen_zeit ON unterhaltungen(letzte_zeit, id);
+
+    -- Nachricht: quelle_kennung macht „nicht doppelt“. original: Verweis des Abrufers auf das Original an der Quelle;
+    -- adresse: zum Öffnen in der Original-App; termin_kennung: Kennung des Termins, wenn die Nachricht eine Einladung trägt.
+    -- absender_id ist leer, wenn die Quelle keinen brauchbaren Absender nennt (etwa eine Unzustellbarkeits-Meldung).
+    CREATE TABLE nachrichten (
+        id INTEGER PRIMARY KEY, konto_id INTEGER NOT NULL REFERENCES konten(id) ON DELETE CASCADE,
+        unterhaltung_id INTEGER NOT NULL REFERENCES unterhaltungen(id) ON DELETE CASCADE,
+        quelle_kennung TEXT NOT NULL, zeit TEXT NOT NULL, richtung TEXT NOT NULL,
+        absender_id INTEGER REFERENCES kennungen(id),
+        betreff TEXT NOT NULL DEFAULT '', text TEXT NOT NULL DEFAULT '', gekuerzt INTEGER NOT NULL DEFAULT 0,
+        original TEXT NOT NULL DEFAULT '', adresse TEXT NOT NULL DEFAULT '', termin_kennung TEXT NOT NULL DEFAULT '',
+        aufgenommen TEXT NOT NULL, UNIQUE (konto_id, quelle_kennung));
+    CREATE INDEX nachrichten_unterhaltung ON nachrichten(unterhaltung_id, zeit, id);
+    CREATE INDEX nachrichten_zeit ON nachrichten(zeit, id);
+    CREATE INDEX nachrichten_absender ON nachrichten(absender_id);
+    CREATE INDEX nachrichten_termin ON nachrichten(termin_kennung) WHERE termin_kennung != '';
+    CREATE TABLE empfaenger (
+        nachricht_id INTEGER NOT NULL REFERENCES nachrichten(id) ON DELETE CASCADE,
+        kennung_id INTEGER NOT NULL REFERENCES kennungen(id), rolle TEXT NOT NULL DEFAULT 'an',
+        PRIMARY KEY (nachricht_id, kennung_id)) WITHOUT ROWID;
+    CREATE INDEX empfaenger_kennung ON empfaenger(kennung_id);
+    -- Anhang: nur Name, Art und Größe; der Inhalt wird nicht gespeichert.
+    CREATE TABLE anhaenge (
+        id INTEGER PRIMARY KEY, nachricht_id INTEGER NOT NULL REFERENCES nachrichten(id) ON DELETE CASCADE,
+        name TEXT NOT NULL DEFAULT '', art TEXT NOT NULL DEFAULT '', groesse INTEGER);
+    CREATE INDEX anhaenge_nachricht ON anhaenge(nachricht_id);
+    -- Wer an einer Unterhaltung beteiligt ist (Absender und Empfänger, ohne die eigenen Kennungen zur Zeit der
+    -- Aufnahme): für den Kopf der Unterhaltung, die Kontakt-Geschichte und die Ausnahmen für Claude.
+    CREATE TABLE beteiligte (
+        unterhaltung_id INTEGER NOT NULL REFERENCES unterhaltungen(id) ON DELETE CASCADE,
+        kennung_id INTEGER NOT NULL REFERENCES kennungen(id),
+        PRIMARY KEY (unterhaltung_id, kennung_id)) WITHOUT ROWID;
+    CREATE INDEX beteiligte_kennung ON beteiligte(kennung_id);
+
+    -- Volltext über Betreff und Text; die Auslöser halten ihn im Gleichschritt mit den Nachrichten.
+    CREATE VIRTUAL TABLE volltext USING fts5(
+        betreff, text, content='nachrichten', content_rowid='id', tokenize='unicode61 remove_diacritics 2');
+    CREATE TRIGGER nachrichten_volltext_neu AFTER INSERT ON nachrichten BEGIN
+        INSERT INTO volltext (rowid, betreff, text) VALUES (new.id, new.betreff, new.text);
+    END;
+    CREATE TRIGGER nachrichten_volltext_weg AFTER DELETE ON nachrichten BEGIN
+        INSERT INTO volltext (volltext, rowid, betreff, text) VALUES ('delete', old.id, old.betreff, old.text);
+    END;
+    CREATE TRIGGER nachrichten_volltext_anders AFTER UPDATE OF betreff, text ON nachrichten BEGIN
+        INSERT INTO volltext (volltext, rowid, betreff, text) VALUES ('delete', old.id, old.betreff, old.text);
+        INSERT INTO volltext (rowid, betreff, text) VALUES (new.id, new.betreff, new.text);
+    END;
+
+    -- Termin aus einem Kalender-Konto; quelle_kennung ist die Termin-Kennung des Kalenders (dieselbe, die eine Einladung
+    -- per Mail trägt). Die Termine einer Serie teilen sie; `folge` unterscheidet sie dann (leer bei einzelnen Terminen).
+    -- Zeiten in UTC, bei ganztägigen Terminen Tage (JJJJ-MM-TT, das Ende ist der letzte Tag selbst).
+    CREATE TABLE termine (
+        id INTEGER PRIMARY KEY, konto_id INTEGER NOT NULL REFERENCES konten(id) ON DELETE CASCADE,
+        quelle_kennung TEXT NOT NULL, folge TEXT NOT NULL DEFAULT '', titel TEXT NOT NULL DEFAULT '',
+        beginn TEXT NOT NULL, ende TEXT NOT NULL, ganztags INTEGER NOT NULL DEFAULT 0, ort TEXT NOT NULL DEFAULT '',
+        veranstalter_id INTEGER REFERENCES kennungen(id), aufgenommen TEXT NOT NULL, geaendert TEXT NOT NULL,
+        UNIQUE (konto_id, quelle_kennung, folge));
+    CREATE INDEX termine_beginn ON termine(beginn, id);
+    CREATE INDEX termine_kennung ON termine(quelle_kennung);
+    CREATE TABLE teilnehmer (
+        termin_id INTEGER NOT NULL REFERENCES termine(id) ON DELETE CASCADE,
+        kennung_id INTEGER NOT NULL REFERENCES kennungen(id),
+        PRIMARY KEY (termin_id, kennung_id)) WITHOUT ROWID;
+    CREATE INDEX teilnehmer_kennung ON teilnehmer(kennung_id);
+    -- Herkunft: Verbindung zwischen Termin und Nachricht. stufe: sicher, vermutet, bestaetigt, verworfen;
+    -- wer: dienst, claude, ich.
+    CREATE TABLE herkunft (
+        id INTEGER PRIMARY KEY, termin_id INTEGER NOT NULL REFERENCES termine(id) ON DELETE CASCADE,
+        nachricht_id INTEGER NOT NULL REFERENCES nachrichten(id) ON DELETE CASCADE,
+        stufe TEXT NOT NULL, grundlage TEXT NOT NULL DEFAULT '', wer TEXT NOT NULL, am TEXT NOT NULL,
+        UNIQUE (termin_id, nachricht_id));
+    CREATE INDEX herkunft_nachricht ON herkunft(nachricht_id);
+
+    -- Was Claude oder der Betreiber einordnet, getrennt von den Tatsachen. art: einschaetzung, zusage,
+    -- zusammenfassung, ueberblick, …; worauf es sich bezieht, steht in höchstens einer der drei Spalten.
+    -- stand: gilt, vorgeschlagen, verworfen, ersetzt; wer: claude, ich. Ohne Beleg nimmt der Dienst nichts von Claude an.
+    CREATE TABLE einordnungen (
+        id INTEGER PRIMARY KEY, art TEXT NOT NULL,
+        unterhaltung_id INTEGER REFERENCES unterhaltungen(id) ON DELETE CASCADE,
+        person_id INTEGER REFERENCES personen(id) ON DELETE CASCADE,
+        termin_id INTEGER REFERENCES termine(id) ON DELETE CASCADE,
+        wert TEXT NOT NULL DEFAULT '', text TEXT NOT NULL DEFAULT '', angaben TEXT NOT NULL DEFAULT '{}',
+        stand TEXT NOT NULL DEFAULT 'gilt', wer TEXT NOT NULL, am TEXT NOT NULL);
+    CREATE INDEX einordnungen_unterhaltung ON einordnungen(unterhaltung_id);
+    CREATE INDEX einordnungen_person ON einordnungen(person_id);
+    CREATE INDEX einordnungen_termin ON einordnungen(termin_id);
+    CREATE TABLE belege (
+        einordnung_id INTEGER NOT NULL REFERENCES einordnungen(id) ON DELETE CASCADE,
+        nachricht_id INTEGER NOT NULL REFERENCES nachrichten(id) ON DELETE CASCADE,
+        PRIMARY KEY (einordnung_id, nachricht_id)) WITHOUT ROWID;
+    CREATE INDEX belege_nachricht ON belege(nachricht_id);
+
+    -- Verlauf: wer hat wann was geändert. gegenstand: konto, person, kennung, unterhaltung, einordnung, …
+    CREATE TABLE verlauf (
+        id INTEGER PRIMARY KEY, am TEXT NOT NULL, wer TEXT NOT NULL, gegenstand TEXT NOT NULL,
+        gegenstand_id INTEGER NOT NULL, art TEXT NOT NULL, angaben TEXT NOT NULL DEFAULT '{}');
+    CREATE INDEX verlauf_gegenstand ON verlauf(gegenstand, gegenstand_id, id);
+    """,
+    # Stufe 2 (Personen, Paket 3): Vorschläge, Zusammenführungen, Signaturen, „ich warte“.
+    """
+    -- aufgegangen_in: Diese Person wurde mit einer anderen zusammengeführt und ruht, bis das zurückgenommen wird. Ihre
+    -- Zeile bleibt unverändert stehen (Name, Notiz, Merkmale), nur ihre Kennungen gehören solange der anderen.
+    -- namensschluessel: woran zwei Namen als gleich gelten (regeln.namensschluessel); leer, wenn der Name zu wenig hergibt.
+    ALTER TABLE personen ADD COLUMN aufgegangen_in INTEGER REFERENCES personen(id) ON DELETE CASCADE;
+    ALTER TABLE personen ADD COLUMN namensschluessel TEXT NOT NULL DEFAULT '';
+    UPDATE personen SET namensschluessel = namensschluessel(name);
+    CREATE INDEX personen_namensschluessel ON personen(namensschluessel) WHERE namensschluessel != '';
+    CREATE INDEX personen_aufgegangen ON personen(aufgegangen_in) WHERE aufgegangen_in IS NOT NULL;
+    -- verborgen: Die Kennung gehörte einer Person mit „Nicht für Claude“, die vergessen wurde. Ihre Nachrichten bleiben
+    -- für Claude verborgen, auch ohne Person.
+    ALTER TABLE kennungen ADD COLUMN verborgen INTEGER NOT NULL DEFAULT 0;
+
+    -- Vorschlag, zwei Personen zusammenzuführen (person_a < person_b). grund: gleicher_name, signatur, adresse_aehnlich,
+    -- claude, getrennt; stand: offen, angenommen, verworfen; wer: dienst, claude, ich. Wirksam wird nichts, bevor der
+    -- Betreiber zustimmt. Ein verworfenes Paar wird nicht wieder vorgeschlagen. text: Begründung von Claude.
+    CREATE TABLE vorschlaege (
+        id INTEGER PRIMARY KEY, person_a INTEGER NOT NULL REFERENCES personen(id) ON DELETE CASCADE,
+        person_b INTEGER NOT NULL REFERENCES personen(id) ON DELETE CASCADE, grund TEXT NOT NULL,
+        stand TEXT NOT NULL DEFAULT 'offen', wer TEXT NOT NULL, am TEXT NOT NULL, entschieden_am TEXT NOT NULL DEFAULT '',
+        text TEXT NOT NULL DEFAULT '', UNIQUE (person_a, person_b, grund), CHECK (person_a < person_b));
+    CREATE INDEX vorschlaege_b ON vorschlaege(person_b);
+    CREATE TABLE vorschlag_belege (
+        vorschlag_id INTEGER NOT NULL REFERENCES vorschlaege(id) ON DELETE CASCADE,
+        nachricht_id INTEGER NOT NULL REFERENCES nachrichten(id) ON DELETE CASCADE,
+        PRIMARY KEY (vorschlag_id, nachricht_id)) WITHOUT ROWID;
+    CREATE INDEX vorschlag_belege_nachricht ON vorschlag_belege(nachricht_id);
+
+    -- Zusammenführung: quelle ist in ziel aufgegangen. abbild (JSON) hält fest, was zum Zurücknehmen nötig ist: die
+    -- Kennungen der Quelle mit ihrem Stand und das Ziel unmittelbar vorher und nachher. kennzeichen_fest: Der
+    -- Betreiber hat „Nicht für Claude“ seither ausdrücklich gesetzt; dann bleibt es beim Trennen stehen.
+    CREATE TABLE zusammenfuehrungen (
+        id INTEGER PRIMARY KEY, ziel_id INTEGER NOT NULL REFERENCES personen(id) ON DELETE CASCADE,
+        quelle_id INTEGER NOT NULL REFERENCES personen(id) ON DELETE CASCADE, am TEXT NOT NULL, wer TEXT NOT NULL,
+        abbild TEXT NOT NULL, kennzeichen_fest INTEGER NOT NULL DEFAULT 0, zurueckgenommen_am TEXT NOT NULL DEFAULT '');
+    CREATE INDEX zusammenfuehrungen_ziel ON zusammenfuehrungen(ziel_id);
+    CREATE INDEX zusammenfuehrungen_quelle ON zusammenfuehrungen(quelle_id);
+
+    -- Telefonnummern, die eine eingehende Nachricht in ihren letzten Zeilen nennt (die Signatur): Grundlage für den
+    -- Vorschlag „die Signatur nennt eine bekannte Nummer“, gleich in welcher Reihenfolge Mail und Chat eintreffen.
+    CREATE TABLE signaturen (
+        wert TEXT NOT NULL, nachricht_id INTEGER NOT NULL REFERENCES nachrichten(id) ON DELETE CASCADE,
+        PRIMARY KEY (wert, nachricht_id)) WITHOUT ROWID;
+    CREATE INDEX signaturen_nachricht ON signaturen(nachricht_id);
+
+    -- „Ich warte“ von Hand: gilt für die Nachricht, die beim Markieren die letzte war; eine neuere hebt es auf.
+    CREATE TABLE wartend (
+        unterhaltung_id INTEGER PRIMARY KEY REFERENCES unterhaltungen(id) ON DELETE CASCADE,
+        nachricht_id INTEGER NOT NULL REFERENCES nachrichten(id) ON DELETE CASCADE, am TEXT NOT NULL, wer TEXT NOT NULL);
+
+    -- Wen Claude nicht sieht: Personen mit „Nicht für Claude“, und im Zweifel auch die, für die ein offener Vorschlag
+    -- sagt, sie könnten eine solche Person sein.
+    CREATE VIEW verborgene_personen AS
+        SELECT id FROM personen WHERE nicht_fuer_claude = 1
+        UNION SELECT v.person_a FROM vorschlaege v JOIN personen p ON p.id = v.person_b WHERE v.stand = 'offen' AND p.nicht_fuer_claude = 1
+        UNION SELECT v.person_b FROM vorschlaege v JOIN personen p ON p.id = v.person_a WHERE v.stand = 'offen' AND p.nicht_fuer_claude = 1;
+    """,
+    # Stufe 3 (E-Mail): Gesprächsfäden. Eine Mail nennt keine Faden-Kennung, sondern die Kennungen der Mails, auf die sie
+    # sich bezieht. Hier steht je Konto, zu welcher Unterhaltung eine Nachrichten-Kennung gehört: die der gespeicherten
+    # Mails und die aller Mails, auf die sie verweisen (auch solcher, die noch nicht abgeholt sind).
+    """
+    CREATE TABLE verweise (
+        konto_id INTEGER NOT NULL REFERENCES konten(id) ON DELETE CASCADE, kennung TEXT NOT NULL,
+        unterhaltung_id INTEGER NOT NULL REFERENCES unterhaltungen(id) ON DELETE CASCADE,
+        PRIMARY KEY (konto_id, kennung)) WITHOUT ROWID;
+    CREATE INDEX verweise_unterhaltung ON verweise(unterhaltung_id);
+    """,
+    # Stufe 4 (LinkedIn): die eigenen Kontakte, auch ohne jede Nachricht. Sie sind keine Personen; den Abgleich macht #36.
+    # profil: einheitliche Schreibweise wie in `kennungen.wert`; verbunden_am: Tag (JJJJ-MM-TT) oder leer.
+    """
+    CREATE TABLE linkedin_kontakte (
+        konto_id INTEGER NOT NULL REFERENCES konten(id) ON DELETE CASCADE, profil TEXT NOT NULL, name TEXT NOT NULL,
+        verbunden_am TEXT NOT NULL, PRIMARY KEY (konto_id, profil)) WITHOUT ROWID;
+    """,
+    # Stufe 5 (Abgleich mit LinkedIn, #36): Gespeichert werden nur Entscheidungen, Treffer werden beim Lesen berechnet.
+    # linkedin_abgelehnt: „Nein“ zu einem Kontakt ohne eigene Person (hat er eine, gilt das Paar als verworfen).
+    """
+    ALTER TABLE linkedin_kontakte ADD COLUMN namensschluessel TEXT NOT NULL DEFAULT '';
+    UPDATE linkedin_kontakte SET namensschluessel = namensschluessel(name);
+    CREATE INDEX linkedin_kontakte_schluessel ON linkedin_kontakte(namensschluessel);
+    CREATE TABLE linkedin_abgelehnt (
+        person_id INTEGER NOT NULL REFERENCES personen(id) ON DELETE CASCADE, profil TEXT NOT NULL,
+        PRIMARY KEY (person_id, profil)) WITHOUT ROWID;
+    """,
+    # Stufe 6 („Wer ist das?“, #37): eine Zeile je Suche im Internet. stand: laeuft, ungeprueft, bestaetigt oder verworfen;
+    # ergebnis: das geprüfte Ergebnis als JSON (leer, solange die Suche läuft oder wenn sie abgelehnt wurde).
+    """
+    CREATE TABLE nachschlagen (
+        id INTEGER PRIMARY KEY, person_id INTEGER NOT NULL REFERENCES personen(id) ON DELETE CASCADE, am TEXT NOT NULL,
+        name TEXT NOT NULL, firma TEXT NOT NULL, stand TEXT NOT NULL, ergebnis TEXT NOT NULL DEFAULT '', wer TEXT NOT NULL);
+    CREATE INDEX nachschlagen_person ON nachschlagen(person_id, stand);
+    """,
+    # Stufe 7 (Konnektor, #51): Zugänge für Claude und das Leseprotokoll. Vom Schlüssel steht nur sein SHA-256-Hash hier.
+    # Das Leseprotokoll hält je Werkzeugaufruf die Nummern des Gelieferten fest (JSON-Listen), nie Text, Betreff oder Namen.
+    """
+    CREATE TABLE konnektor_zugaenge (
+        id INTEGER PRIMARY KEY, art TEXT NOT NULL CHECK (art IN ('schluessel', 'claude_app')), bezeichnung TEXT NOT NULL,
+        schluessel_hash TEXT NOT NULL UNIQUE, angelegt TEXT NOT NULL, zuletzt TEXT, widerrufen TEXT);
+    CREATE TABLE leseprotokoll (
+        id INTEGER PRIMARY KEY, zugang INTEGER NOT NULL REFERENCES konnektor_zugaenge(id) ON DELETE CASCADE,
+        zeit TEXT NOT NULL, werkzeug TEXT NOT NULL, unterhaltungen TEXT NOT NULL, nachrichten TEXT NOT NULL,
+        personen TEXT NOT NULL, termine TEXT NOT NULL, konten TEXT NOT NULL);
+    CREATE INDEX leseprotokoll_zeit ON leseprotokoll(zeit);
+    CREATE INDEX leseprotokoll_zugang ON leseprotokoll(zugang);
+    """,
+    # Stufe 8 (Anmeldung mit Passkey, #56): Geheimnisse (Code, Sitzung, Aufgabe) stehen nie im Klartext hier, nur ihr
+    # Prüfwert (SHA-256). Zeiten wie überall als JJJJ-MM-TTThh:mm:ssZ; entzogen und beendet sind leer, solange es gilt.
+    """
+    CREATE TABLE passkeys (
+        id INTEGER PRIMARY KEY, kennung TEXT NOT NULL UNIQUE, x TEXT NOT NULL, y TEXT NOT NULL, zaehler INTEGER NOT NULL,
+        name TEXT NOT NULL, angelegt TEXT NOT NULL, zuletzt TEXT NOT NULL, entzogen TEXT);
+    CREATE TABLE kopplungscodes (id INTEGER PRIMARY KEY, pruefwert TEXT NOT NULL, bis TEXT NOT NULL);
+    CREATE TABLE aufgaben (
+        id INTEGER PRIMARY KEY, wert TEXT NOT NULL UNIQUE, zweck TEXT NOT NULL CHECK (zweck IN ('anmelden', 'anlegen')),
+        code_id INTEGER, name TEXT, bis TEXT NOT NULL);
+    CREATE TABLE sitzungen (
+        id INTEGER PRIMARY KEY, pruefwert TEXT NOT NULL UNIQUE, passkey_id INTEGER NOT NULL REFERENCES passkeys(id) ON DELETE CASCADE,
+        angelegt TEXT NOT NULL, zuletzt TEXT NOT NULL, beendet TEXT);
+    CREATE INDEX sitzungen_passkey ON sitzungen(passkey_id);
+    """,
+    # Stufe 9 (Kalender, #75): Ein an der Quelle abgesagter Termin bleibt samt Verknüpfungen gespeichert, `termine()`
+    # liefert ihn nicht.
+    """
+    ALTER TABLE termine ADD COLUMN abgesagt INTEGER NOT NULL DEFAULT 0;
+    """,
+    # Stufe 10 (Anmeldung der Claude-App, #54): angemeldete Programme und Codes nach OAuth. Code, Zugangs- und
+    # Erneuerungsschlüssel stehen nur als Prüfwert (SHA-256) hier. gilt_bis leer = unbefristet (Schlüssel für Claude Code);
+    # client_id verbindet einen Zugang der Claude-App mit dem Programm, das ihn bekam.
+    """
+    CREATE TABLE oauth_programme (
+        client_id TEXT PRIMARY KEY, name TEXT NOT NULL, redirect_uri TEXT NOT NULL, angelegt TEXT NOT NULL);
+    CREATE TABLE oauth_codes (
+        pruefwert TEXT PRIMARY KEY, client_id TEXT NOT NULL, redirect_uri TEXT NOT NULL, code_challenge TEXT NOT NULL,
+        passkey_id INTEGER NOT NULL, bis TEXT NOT NULL);
+    ALTER TABLE konnektor_zugaenge ADD COLUMN gilt_bis TEXT;
+    ALTER TABLE konnektor_zugaenge ADD COLUMN erneuerung_hash TEXT;
+    ALTER TABLE konnektor_zugaenge ADD COLUMN erneuerung_bis TEXT;
+    ALTER TABLE konnektor_zugaenge ADD COLUMN client_id TEXT;
+    """,
+    # Stufe 11 (Überblick, #84): Der Überblick eines Tags ist eine Einordnung der Art `ueberblick` ohne Bezug (Tag in
+    # `wert`); seine Aussagen stehen hier in der geschriebenen Reihenfolge (reihe), jede mit eigenen Belegen.
+    # abschnitt: Überschrift, unter der die Aussage steht; leer heißt lose.
+    """
+    CREATE TABLE ueberblick_aussagen (
+        id INTEGER PRIMARY KEY, einordnung_id INTEGER NOT NULL REFERENCES einordnungen(id) ON DELETE CASCADE,
+        reihe INTEGER NOT NULL, abschnitt TEXT NOT NULL DEFAULT '', text TEXT NOT NULL);
+    CREATE INDEX ueberblick_aussagen_einordnung ON ueberblick_aussagen(einordnung_id, reihe);
+    CREATE TABLE ueberblick_belege (
+        aussage_id INTEGER NOT NULL REFERENCES ueberblick_aussagen(id) ON DELETE CASCADE,
+        nachricht_id INTEGER NOT NULL REFERENCES nachrichten(id) ON DELETE CASCADE,
+        PRIMARY KEY (aussage_id, nachricht_id)) WITHOUT ROWID;
+    CREATE INDEX ueberblick_belege_nachricht ON ueberblick_belege(nachricht_id);
+    """,
+)
+
+_MARKE = re.compile(r"^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z)~(\d{1,18})$")
+_ROH_FELDER = {"kennung", "unterhaltung", "zeit", "von", "an", "richtung", "betreff", "text", "original", "adresse",
+               "anhaenge", "termin_kennung", "verweise"}
+VERWEISE_HOECHSTENS = 100  # so viele Verweise einer Mail zählen für den Faden (die ersten und die letzten)
+MARKE_HOECHSTENS = 20_000  # Zeichen der Marke eines Kontos als JSON
+_TERMIN_FELDER = {"kennung", "folge", "titel", "beginn", "ende", "ganztags", "ort", "veranstalter", "teilnehmer",
+                  "abgesagt"}
+_GROESSTE_ZAHL = 2 ** 63 - 1  # mehr fasst eine Spalte nicht
+# Ausnahmen für Claude als Bedingung; erwartet die Namen u (unterhaltungen) und k (konten) in der Abfrage.
+# Aus Gruppen bekommt Claude nur, was ausgewählt ist: Nach einer Abwahl liegen die alten Nachrichten noch 30 Tage hier.
+_FUER_CLAUDE = (
+    " AND k.nicht_fuer_claude = 0 AND NOT (u.art = 'gruppe' AND u.gruppe_ausgewaehlt IS NOT 1) AND NOT EXISTS (SELECT 1 FROM beteiligte b JOIN kennungen bk ON bk.id = b.kennung_id"
+    " WHERE b.unterhaltung_id = u.id AND (bk.verborgen = 1 OR bk.person_id IN (SELECT id FROM verborgene_personen)))")
+_FUER_CLAUDE_TERMIN = (
+    " AND k.nicht_fuer_claude = 0 AND NOT EXISTS (SELECT 1 FROM kennungen tk"
+    " WHERE (tk.verborgen = 1 OR tk.person_id IN (SELECT id FROM verborgene_personen)) AND (tk.id = t.veranstalter_id OR tk.id IN"
+    " (SELECT kennung_id FROM teilnehmer WHERE termin_id = t.id)))")
+_WIRKSAM = "('sicher', 'bestaetigt')"
+# Eine Kennung, die Claude sehen darf: Sie kommt in mindestens einer Unterhaltung vor, die Claude sehen darf.
+# Erwartet den Namen kn (kennungen).
+_KENNUNG_FUER_CLAUDE = (
+    " AND EXISTS (SELECT 1 FROM beteiligte pb JOIN unterhaltungen u ON u.id = pb.unterhaltung_id JOIN konten k ON k.id = u.konto_id"
+    " WHERE pb.kennung_id = kn.id AND u.anzahl > 0" + _FUER_CLAUDE + ")")
+# Eine Person, die Claude sehen darf: nicht verborgen und mit mindestens einer solchen Kennung. Erwartet den Namen p.
+_PERSON_FUER_CLAUDE = (
+    " AND p.id NOT IN (SELECT id FROM verborgene_personen) AND EXISTS (SELECT 1 FROM kennungen kn"
+    " WHERE kn.person_id = p.id AND kn.stand IN " + _WIRKSAM + _KENNUNG_FUER_CLAUDE + ")")
+# Unterhaltungen, an denen eine Person beteiligt ist; erwartet den Namen u und die Nummer der Person als Wert.
+_MIT_PERSON = (" AND EXISTS (SELECT 1 FROM beteiligte pb JOIN kennungen pk ON pk.id = pb.kennung_id"
+               " WHERE pb.unterhaltung_id = u.id AND pk.person_id = ? AND pk.stand IN " + _WIRKSAM + ")")
+
+
+def _schluessel_hash(schluessel: str) -> str:
+    # „surrogatepass“: Ein Schlüssel aus einem Kopf, der kein gültiger Text ist, darf die Prüfung nicht zum Absturz bringen.
+    return hashlib.sha256(schluessel.encode("utf-8", "surrogatepass")).hexdigest()
+
+
+def _jetzt() -> str:
+    return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def _wahr(wert, code: str = "eingabe") -> int:
+    if not isinstance(wert, bool):
+        raise Fehler(code)
+    return int(wert)
+
+
+def _nur(daten, erlaubt) -> dict:
+    """Eingabe muss ein Objekt sein und darf nur bekannte Felder tragen (Tippfehler fallen so auf)."""
+    if not isinstance(daten, dict) or set(daten) - set(erlaubt):
+        raise Fehler("eingabe")
+    return daten
+
+
+def _liste(wert) -> list:
+    if wert is None:
+        return []
+    if not isinstance(wert, list):
+        raise Fehler("eingabe")
+    return wert
+
+
+def _anzahl(wert) -> int:
+    if isinstance(wert, bool) or not isinstance(wert, int) or not 1 <= wert <= ABSCHNITT_HOECHSTENS:
+        raise Fehler("anzahl", hoechstens=ABSCHNITT_HOECHSTENS)
+    return wert
+
+
+def _marke_lesen(wert) -> tuple[str, int] | None:
+    """Marke zum Weiterblättern: Zeitpunkt und Nummer des letzten gelieferten Eintrags."""
+    if wert is None:
+        return None
+    m = _MARKE.fullmatch(wert) if isinstance(wert, str) else None
+    if not m:
+        raise Fehler("marke")
+    return m.group(1), int(m.group(2))
+
+
+def _marke(zeit: str, nummer: int) -> str:
+    return f"{zeit}~{nummer}"
+
+
+def _auszug(text: str) -> str:
+    kurz = " ".join(text.split())
+    return kurz if len(kurz) <= AUSZUG_ZEICHEN else kurz[:AUSZUG_ZEICHEN - 1].rstrip() + "…"
+
+
+class Speicher:
+    def __init__(self, pfad: str, landesvorwahl: str = "49", antwortfrist_stunden: int = 24, offen_tage: int = 90):
+        self.landesvorwahl = landesvorwahl
+        self.antwortfrist_stunden = antwortfrist_stunden  # ab wann eine unbeantwortete Nachricht „wartet auf mich“ ist
+        self.offen_tage = offen_tage  # ältere letzte Nachrichten gelten nicht mehr als offen
+        self.db = sqlite3.connect(pfad, isolation_level=None)
+        self.db.row_factory = sqlite3.Row
+        self.db.create_function("namensschluessel", 1, regeln.namensschluessel, deterministic=True)
+        self.db.execute("PRAGMA foreign_keys = ON")
+        if pfad != ":memory:":
+            self.db.execute("PRAGMA journal_mode = WAL")
+        self._schema()
+
+    def schliessen(self) -> None:
+        self.db.close()
+
+    # ---- Grundlagen -------------------------------------------------------------------------------------------
+
+    def _schema(self) -> None:
+        stufe = self.db.execute("PRAGMA user_version").fetchone()[0]
+        if stufe > len(SCHEMA):  # die Datei kommt von einem neueren Programm; ein älteres würde sie falsch lesen
+            self.db.close()
+            raise Fehler("schema_neuer")
+        for nummer in range(stufe, len(SCHEMA)):
+            self.db.executescript("BEGIN;" + SCHEMA[nummer] + f"PRAGMA user_version = {nummer + 1}; COMMIT;")
+        self._abgleich = len(SCHEMA) >= 5  # ohne Stufe 5 (nur in Tests mit verkürztem Schema) kein Abgleich mit LinkedIn
+
+    class _Schreiben:
+        """Eine Änderung als Ganzes: alles oder nichts. Hat sie etwas bewirkt, zählt der Stand eins weiter."""
+
+        def __init__(self, speicher: "Speicher"):
+            self.speicher = speicher
+
+        def __enter__(self):
+            self.speicher.db.execute("BEGIN IMMEDIATE")
+            self.vorher = self.speicher.db.total_changes
+            return self.speicher.db
+
+        def __exit__(self, art, wert, spur):
+            db = self.speicher.db
+            if art is None:
+                if db.total_changes != self.vorher:
+                    db.execute("UPDATE stand SET nummer = nummer + 1 WHERE id = 1")
+                db.execute("COMMIT")
+            else:
+                db.execute("ROLLBACK")
+            return False
+
+    def _schreiben(self) -> "Speicher._Schreiben":
+        return Speicher._Schreiben(self)
+
+    def _eins(self, sql: str, *werte):
+        zeile = self.db.execute(sql, werte).fetchone()
+        if zeile is None:
+            raise Fehler("unbekannt")
+        return zeile
+
+    def _nummer(self, wert) -> int:
+        if isinstance(wert, bool) or not isinstance(wert, int) or not 0 < wert <= _GROESSTE_ZAHL:
+            raise Fehler("unbekannt")
+        return wert
+
+    def _vermerken(self, wer: str, gegenstand: str, nummer: int, art: str, **angaben) -> None:
+        """Eintrag im Verlauf; nur innerhalb einer Änderung aufrufen."""
+        self.db.execute("INSERT INTO verlauf (am, wer, gegenstand, gegenstand_id, art, angaben) VALUES (?, ?, ?, ?, ?, ?)",
+                        (_jetzt(), wer, gegenstand, nummer, art, json.dumps(angaben, ensure_ascii=False)))
+
+    def stand(self) -> int:
+        """Zähler, der bei jeder wirksamen Änderung weiterzählt."""
+        return self.db.execute("SELECT nummer FROM stand WHERE id = 1").fetchone()[0]
+
+    def bereit(self) -> bool:
+        """Antwortet die Datenbank? (Für die Gesundheitsprüfung.)"""
+        return self.db.execute("SELECT 1").fetchone()[0] == 1
+
+    # ---- Kennungen --------------------------------------------------------------------------------------------
+
+    def _kennung(self, angabe, code: str = "eingabe") -> sqlite3.Row:
+        """Kennung zu einer Angabe {art, wert, name}; legt sie an, wenn es sie noch nicht gibt."""
+        angabe = _nur(angabe, {"art", "wert", "name"})
+        art, wert = regeln.kennung_lesen(angabe.get("art"), angabe.get("wert"), self.landesvorwahl)
+        name = regeln.text_lesen(angabe.get("name"), 200, code, kuerzen=True)
+        zeile = self.db.execute("SELECT * FROM kennungen WHERE art = ? AND wert = ?", (art, wert)).fetchone()
+        if zeile is None:
+            nummer = self.db.execute("INSERT INTO kennungen (art, wert, name, erstellt) VALUES (?, ?, ?, ?)",
+                                     (art, wert, name, _jetzt())).lastrowid
+        elif name and not zeile["name"]:
+            self.db.execute("UPDATE kennungen SET name = ? WHERE id = ?", (name, zeile["id"]))
+            nummer = zeile["id"]
+        else:
+            return zeile
+        return self.db.execute("SELECT * FROM kennungen WHERE id = ?", (nummer,)).fetchone()
+
+    @staticmethod
+    def _kennung_aus(z, vorsatz: str = "") -> dict | None:
+        """Kennung, wie sie nach außen geht; die Person nur, wenn die Zuordnung wirksam ist."""
+        if z[vorsatz + "art"] is None:  # Nachricht ohne Absender
+            return None
+        person = None
+        if z[vorsatz + "person_id"] is not None and z[vorsatz + "stand"] in ("sicher", "bestaetigt"):
+            person = {"id": z[vorsatz + "person_id"], "name": z[vorsatz + "person_name"]}
+        return {"art": z[vorsatz + "art"], "wert": z[vorsatz + "wert"], "name": z[vorsatz + "name"],
+                "eigen": bool(z[vorsatz + "eigen"]), "person": person}
+
+    _KENNUNG_SPALTEN = ("kn.art, kn.wert, kn.name, kn.eigen, kn.stand, kn.person_id, p.name AS person_name"
+                        " FROM kennungen kn LEFT JOIN personen p ON p.id = kn.person_id")
+
+    def eigene_kennung_anlegen(self, angabe: dict, wer: str = "ich") -> dict:
+        """Legt fest, dass eine Adresse oder Nummer dem Betreiber selbst gehört; daraus ergibt sich die Richtung
+        später aufgenommener Nachrichten. Zweimal dasselbe ändert nichts."""
+        self._nur_ich(wer)
+        with self._schreiben():
+            kennung = self._kennung(_nur(angabe, {"art", "wert", "name"}))
+            if kennung["person_id"] is not None:
+                # Die Adresse kam schon in Nachrichten vor, und aus ihr ist von selbst eine Person entstanden: Die war ich
+                # selbst und verschwindet. Eine Person, an der schon etwas festgelegt ist, wird nicht stillschweigend gelöscht.
+                person = self._selbst_entstanden(kennung["person_id"])
+                if person is None or self.db.execute("SELECT COUNT(*) FROM kennungen WHERE person_id = ?", (person["id"],)).fetchone()[0] != 1:
+                    raise Fehler("kennung_vergeben")
+                self.db.execute("UPDATE kennungen SET person_id = NULL, stand = '' WHERE id = ?", (kennung["id"],))
+                self.db.execute("DELETE FROM verlauf WHERE gegenstand = 'person' AND gegenstand_id IN"
+                                " (SELECT ? UNION SELECT id FROM personen WHERE aufgegangen_in = ?)", (person["id"], person["id"]))
+                self.db.execute("DELETE FROM personen WHERE id = ?", (person["id"],))
+            if not kennung["eigen"]:
+                self.db.execute("UPDATE kennungen SET eigen = 1 WHERE id = ?", (kennung["id"],))
+                self._vermerken(wer, "kennung", kennung["id"], "eigen")
+        return {"art": kennung["art"], "wert": kennung["wert"], "name": kennung["name"], "eigen": True, "person": None}
+
+    # ---- Konten -----------------------------------------------------------------------------------------------
+
+    @staticmethod
+    def _konto_aus(z) -> dict:
+        return {"id": z["id"], "kanal": z["kanal"], "kurzname": z["kurzname"], "bezeichnung": z["bezeichnung"],
+                "nicht_fuer_claude": bool(z["nicht_fuer_claude"]), "zustand": z["zustand"],
+                "zustand_seit": z["zustand_seit"], "zustand_grund": z["zustand_grund"], "letzter_abruf": z["letzter_abruf"]}
+
+    def konto_anlegen(self, daten: dict, wer: str = "ich") -> dict:
+        self._nur_ich(wer)
+        daten = _nur(daten, {"kanal", "kurzname", "bezeichnung", "nicht_fuer_claude"})
+        if daten.get("kanal") not in regeln.KANAELE:
+            raise Fehler("kanal")
+        kurzname = regeln.kurzname_lesen(daten.get("kurzname"))
+        bezeichnung = regeln.text_lesen(daten.get("bezeichnung"), 80, "bezeichnung", pflicht=True)
+        ausnahme = _wahr(daten.get("nicht_fuer_claude", False))
+        with self._schreiben() as db:
+            if db.execute("SELECT 1 FROM konten WHERE kurzname = ?", (kurzname,)).fetchone():
+                raise Fehler("kurzname_vergeben")
+            nummer = db.execute("INSERT INTO konten (kanal, kurzname, bezeichnung, nicht_fuer_claude, erstellt) VALUES (?, ?, ?, ?, ?)",
+                                (daten["kanal"], kurzname, bezeichnung, ausnahme, _jetzt())).lastrowid
+            self._vermerken(wer, "konto", nummer, "angelegt", kanal=daten["kanal"], nicht_fuer_claude=bool(ausnahme))
+        return self.konto(nummer)
+
+    def konto(self, konto_id: int, fuer_claude: bool = False) -> dict:
+        bedingung = " AND nicht_fuer_claude = 0" if fuer_claude else ""
+        return self._konto_aus(self._eins("SELECT * FROM konten WHERE id = ?" + bedingung, self._nummer(konto_id)))
+
+    def konten(self, fuer_claude: bool = False) -> list[dict]:
+        bedingung = " WHERE nicht_fuer_claude = 0" if fuer_claude else ""
+        return [self._konto_aus(z) for z in self.db.execute("SELECT * FROM konten" + bedingung + " ORDER BY id")]
+
+    def konto_marke(self, konto_id: int) -> dict:
+        """Die Marke des Abrufers: bis wohin er die Quelle abgeholt hat (Form je Quelle). Leer vor dem ersten Abruf.
+        Sie verrät nichts über Inhalte und ist nur für den Abrufer da, nie für eine Tür nach außen."""
+        marke = self._eins("SELECT marke FROM konten WHERE id = ?", self._nummer(konto_id))["marke"]
+        return json.loads(marke) if marke else {}
+
+    def konto_zustand_setzen(self, konto_id: int, zustand: str, grund: str = "") -> dict:
+        """Hält fest, wie es um den Abruf eines Kontos steht: `laeuft`, `gestoert` (mit Grund) oder `angehalten`.
+
+        `zustand_seit` ändert sich nur, wenn der Zustand wechselt: Ein gestörtes Konto bleibt „gestört seit“ dem ersten
+        Fehlversuch, auch wenn der Grund wechselt. `laeuft` hält zusätzlich den Zeitpunkt des Abrufs fest; das allein
+        zählt den Stand nicht weiter (sonst gäbe es jede Minute scheinbar Neues)."""
+        if zustand not in regeln.KONTO_ZUSTAENDE or zustand == "neu":
+            raise Fehler("zustand")
+        if (grund not in regeln.ZUSTAND_GRUENDE) if zustand == "gestoert" else (grund != ""):
+            raise Fehler("zustand")
+        with self._schreiben() as db:
+            konto = self._eins("SELECT * FROM konten WHERE id = ?", self._nummer(konto_id))
+            if (konto["zustand"], konto["zustand_grund"]) != (zustand, grund):
+                seit = konto["zustand_seit"] if konto["zustand"] == zustand else _jetzt()
+                db.execute("UPDATE konten SET zustand = ?, zustand_grund = ?, zustand_seit = ? WHERE id = ?",
+                           (zustand, grund, seit, konto["id"]))
+        if zustand == "laeuft":
+            self.db.execute("UPDATE konten SET letzter_abruf = ? WHERE id = ?", (_jetzt(), konto["id"]))
+        return self.konto(konto["id"])
+
+    # ---- Personen (Paket 3, docs/specs/feature/personen.md) ---------------------------------------------------------
+    # Personen entstehen von selbst aus Absendern und Empfängern. Was der Dienst nur vermutet, schlägt er vor; wirksam
+    # wird es erst, wenn der Betreiber zustimmt. Ändern, zuordnen, zusammenführen, trennen und vergessen darf nur er.
+
+    @staticmethod
+    def _nur_ich(wer: str) -> None:
+        if wer != "ich":
+            raise Fehler("nur_ich")
+
+    def _person_zeile(self, person_id, fuer_claude: bool = False) -> sqlite3.Row:
+        """Eine Person, die es gibt (nicht in einer anderen aufgegangen) und die der Fragende sehen darf."""
+        return self._eins("SELECT p.* FROM personen p WHERE p.id = ? AND p.aufgegangen_in IS NULL"
+                          + (_PERSON_FUER_CLAUDE if fuer_claude else ""), self._nummer(person_id))
+
+    def _merkmale(self, person_id: int) -> list[str]:
+        return [m[0] for m in self.db.execute("SELECT merkmal FROM merkmale WHERE person_id = ? ORDER BY merkmal COLLATE NOCASE, merkmal",
+                                              (person_id,))]
+
+    def person_anlegen(self, daten: dict, wer: str = "ich") -> dict:
+        """Legt eine Person mit festgelegten Kennungen an (Stand der Zuordnung: bestätigt)."""
+        self._nur_ich(wer)
+        daten = _nur(daten, {"name", "kennungen", "nicht_fuer_claude"})
+        name = regeln.text_lesen(daten.get("name"), 120, "name", pflicht=True)
+        ausnahme = _wahr(daten.get("nicht_fuer_claude", False))
+        with self._schreiben() as db:
+            jetzt = _jetzt()
+            nummer = db.execute("INSERT INTO personen (name, namensschluessel, nicht_fuer_claude, erstellt, geaendert) VALUES (?, ?, ?, ?, ?)",
+                                (name, regeln.namensschluessel(name), ausnahme, jetzt, jetzt)).lastrowid
+            for angabe in _liste(daten.get("kennungen")):
+                kennung = self._kennung(angabe)
+                if kennung["eigen"]:
+                    raise Fehler("kennung_eigen")
+                if kennung["person_id"] == nummer:  # dieselbe Kennung zweimal genannt, etwa in zwei Schreibweisen
+                    continue
+                if kennung["person_id"] is not None:
+                    self._uebernehmen(nummer, kennung["person_id"], wer)
+                    continue
+                self._kennung_geben(nummer, kennung)
+            self._vermerken(wer, "person", nummer, "angelegt", nicht_fuer_claude=bool(ausnahme))
+            self._vorschlaege_suchen(nummer)
+        return self.person(nummer)
+
+    def _kennung_geben(self, person_id: int, kennung: sqlite3.Row) -> None:
+        """Der Betreiber gibt einer Person eine Kennung (Stand: bestätigt). Trägt die Kennung noch den Vermerk einer
+        vergessenen Person „Nicht für Claude“, geht er an die Person über: Dort ist er sichtbar und lässt sich aufheben."""
+        self.db.execute("UPDATE kennungen SET person_id = ?, stand = 'bestaetigt', verborgen = 0 WHERE id = ?", (person_id, kennung["id"]))
+        if kennung["verborgen"]:
+            self.db.execute("UPDATE personen SET nicht_fuer_claude = 1 WHERE id = ?", (person_id,))
+
+    def _uebernehmen(self, person_id: int, andere_id: int, wer: str) -> None:
+        """Der Betreiber nennt für eine Person eine Kennung, die schon eine andere Person hat. Ist jene nur von selbst
+        entstanden und hat er an ihr noch nichts festgelegt, geht sie in dieser auf (wie jede Zusammenführung lässt sich
+        das zurücknehmen). Sonst wird abgelehnt: Zwei gepflegte Personen führt er ausdrücklich zusammen."""
+        andere = self._selbst_entstanden(andere_id)
+        if andere is None:
+            raise Fehler("kennung_vergeben")
+        self._zusammenfuehren(self.db.execute("SELECT * FROM personen WHERE id = ?", (person_id,)).fetchone(), andere, wer)
+
+    def _selbst_entstanden(self, person_id: int) -> sqlite3.Row | None:
+        """Die Person, wenn sie nur von selbst entstanden ist und der Betreiber an ihr noch nichts festgelegt hat
+        (keine bestätigte Kennung, keine Notiz, kein Merkmal, kein Kennzeichen, kein eigener Name, keine Zusammenführung);
+        sonst nichts."""
+        db = self.db
+        person = db.execute("SELECT * FROM personen WHERE id = ? AND aufgegangen_in IS NULL AND notiz = '' AND nicht_fuer_claude = 0",
+                            (person_id,)).fetchone()
+        if (person is None
+                or db.execute("SELECT 1 FROM kennungen WHERE person_id = ? AND stand != 'sicher'", (person_id,)).fetchone()
+                or db.execute("SELECT 1 FROM merkmale WHERE person_id = ?", (person_id,)).fetchone()
+                or db.execute("SELECT 1 FROM zusammenfuehrungen WHERE ziel_id = ? AND zurueckgenommen_am = ''", (person_id,)).fetchone()
+                or db.execute("SELECT 1 FROM verlauf WHERE gegenstand = 'person' AND gegenstand_id = ? AND art = 'umbenannt' AND wer = 'ich'",
+                              (person_id,)).fetchone()):
+            return None
+        return person
+
+    def _person_aus(self, z, fuer_claude: bool = False) -> dict:
+        kennungen = self.db.execute("SELECT kn.art, kn.wert, kn.name, kn.stand FROM kennungen kn WHERE kn.person_id = ?"
+                                    + (_KENNUNG_FUER_CLAUDE if fuer_claude else "") + " ORDER BY kn.art, kn.wert", (z["id"],))
+        return {"id": z["id"], "name": z["name"], "notiz": z["notiz"], "nicht_fuer_claude": bool(z["nicht_fuer_claude"]),
+                "merkmale": self._merkmale(z["id"]), "kennungen": [dict(k) for k in kennungen]}
+
+    def person(self, person_id: int, fuer_claude: bool = False) -> dict:
+        """Eine Person mit dem, was das Mini-CRM zu ihr rechnet: `kontakt` (erster und letzter Kontakt, Kanäle, Anzahl
+        der Unterhaltungen), `offen` (Zahl der Unterhaltungen, in denen sie auf mich wartet oder ich auf sie),
+        `zusammengefuehrt` (Personen, die in ihr aufgegangen sind, zum Wieder-Trennen) und die Zahl offener Vorschläge."""
+        z = self._person_zeile(person_id, fuer_claude)
+        nummer, claude = z["id"], (_FUER_CLAUDE if fuer_claude else "")
+        eigene = "(SELECT id FROM kennungen WHERE person_id = ? AND stand IN " + _WIRKSAM + ")"
+        von_u = " FROM unterhaltungen u JOIN konten k ON k.id = u.konto_id WHERE u.anzahl > 0"
+        # Kontakt: direkte Unterhaltungen mit ihr ganz, aus Gruppen und allem anderen nur, was sie selbst geschrieben hat.
+        direkt = self.db.execute("SELECT MIN(u.erste_zeit), MAX(u.letzte_zeit)" + von_u + " AND u.art = 'direkt'" + _MIT_PERSON + claude,
+                                 (nummer,)).fetchone()
+        selbst = self.db.execute("SELECT MIN(n.zeit), MAX(n.zeit) FROM nachrichten n JOIN unterhaltungen u ON u.id = n.unterhaltung_id"
+                                 " JOIN konten k ON k.id = u.konto_id WHERE n.absender_id IN " + eigene + claude, (nummer,)).fetchone()
+        zeiten = [t for t in (*direkt, *selbst) if t]
+        kanaele = [k[0] for k in self.db.execute("SELECT DISTINCT k.kanal" + von_u + _MIT_PERSON + claude + " ORDER BY k.kanal", (nummer,))]
+        anzahl = self.db.execute("SELECT COUNT(*)" + von_u + _MIT_PERSON + claude, (nummer,)).fetchone()[0]
+        jetzt = _jetzt()
+        aufgegangen = self.db.execute(
+            "SELECT m.id, m.am, q.id AS person_id, q.name FROM zusammenfuehrungen m JOIN personen q ON q.id = m.quelle_id"
+            " WHERE m.ziel_id = ? AND m.zurueckgenommen_am = '' ORDER BY m.id", (nummer,)).fetchall()
+        return {**self._person_aus(z, fuer_claude),
+                "kontakt": {"erster": min(zeiten) if zeiten else None, "letzter": max(zeiten) if zeiten else None,
+                            "kanaele": kanaele, "unterhaltungen": anzahl},
+                "offen": {welche: sum(1 for _ in self._offen_zeilen(welche, nummer, jetzt, None, fuer_claude))
+                          for welche in ("wartet_auf_mich", "ich_warte")},
+                "zusammengefuehrt": [] if fuer_claude else [{"id": m["id"], "am": m["am"], "person": {"id": m["person_id"], "name": m["name"]}}
+                                                            for m in aufgegangen],
+                "vorschlaege": len(self.vorschlaege(person=nummer, fuer_claude=fuer_claude)),
+                "linkedin": self._linkedin(z, fuer_claude), **self._nachgeschlagen(z, fuer_claude)}
+
+    def personen(self, merkmal: str | None = None, fuer_claude: bool = False) -> list[dict]:
+        """Alle Personen nach Namen; mit `merkmal` nur die, die es tragen."""
+        sql, werte = "SELECT p.* FROM personen p WHERE p.aufgegangen_in IS NULL" + (_PERSON_FUER_CLAUDE if fuer_claude else ""), []
+        if merkmal is not None:
+            sql, werte = sql + " AND EXISTS (SELECT 1 FROM merkmale m WHERE m.person_id = p.id AND m.merkmal = ?)", [merkmal]
+        zeilen = self.db.execute(sql + " ORDER BY p.name COLLATE NOCASE, p.id", werte).fetchall()
+        return [self._person_aus(z, fuer_claude) for z in zeilen]
+
+    def merkmale(self, fuer_claude: bool = False) -> list[dict]:
+        """Alle benutzten Merkmale mit der Zahl der Personen, die sie tragen (zum Auswählen und Filtern)."""
+        zeilen = self.db.execute("SELECT m.merkmal, COUNT(*) AS anzahl FROM merkmale m JOIN personen p ON p.id = m.person_id"
+                                 " WHERE p.aufgegangen_in IS NULL" + (_PERSON_FUER_CLAUDE if fuer_claude else "")
+                                 + " GROUP BY m.merkmal ORDER BY m.merkmal COLLATE NOCASE, m.merkmal")
+        return [{"merkmal": z["merkmal"], "anzahl": z["anzahl"]} for z in zeilen]
+
+    def person_aendern(self, person_id: int, daten: dict, wer: str = "ich") -> dict:
+        """Ändert Name, Notiz, Merkmale oder „Nicht für Claude“; nur genannte Felder. Ohne Änderung geschieht nichts."""
+        self._nur_ich(wer)
+        daten = _nur(daten, {"name", "notiz", "merkmale", "nicht_fuer_claude"})
+        with self._schreiben() as db:
+            z = self._person_zeile(person_id)
+            nummer, geaendert = z["id"], False
+            if "name" in daten:
+                name = regeln.text_lesen(daten["name"], 120, "name", pflicht=True)
+                if name != z["name"]:
+                    db.execute("UPDATE personen SET name = ?, namensschluessel = ? WHERE id = ?", (name, regeln.namensschluessel(name), nummer))
+                    self._vermerken(wer, "person", nummer, "umbenannt", alt=z["name"], neu=name)
+                    geaendert = True
+            if "notiz" in daten:
+                notiz = regeln.notiz_lesen(daten["notiz"], len(z["notiz"]))
+                if notiz != z["notiz"]:
+                    db.execute("UPDATE personen SET notiz = ? WHERE id = ?", (notiz, nummer))
+                    self._vermerken(wer, "person", nummer, "notiz")  # der Text einer Notiz steht nie im Verlauf
+                    geaendert = True
+            if "merkmale" in daten:
+                bisher = self._merkmale(nummer)
+                neu = regeln.merkmale_lesen(daten["merkmale"], [m[0] for m in db.execute("SELECT DISTINCT merkmal FROM merkmale")], len(bisher))
+                dazu, weg = [m for m in neu if m not in bisher], [m for m in bisher if m not in neu]
+                if dazu or weg:
+                    db.executemany("DELETE FROM merkmale WHERE person_id = ? AND merkmal = ?", [(nummer, m) for m in weg])
+                    db.executemany("INSERT INTO merkmale (person_id, merkmal) VALUES (?, ?)", [(nummer, m) for m in dazu])
+                    self._vermerken(wer, "person", nummer, "merkmale", dazu=dazu, weg=weg)
+                    geaendert = True
+            if "nicht_fuer_claude" in daten:
+                ausnahme = _wahr(daten["nicht_fuer_claude"])
+                if ausnahme != z["nicht_fuer_claude"]:
+                    db.execute("UPDATE personen SET nicht_fuer_claude = ? WHERE id = ?", (ausnahme, nummer))
+                    self._vermerken(wer, "person", nummer, "nicht_fuer_claude", wert=bool(ausnahme))
+                    geaendert = True
+                if ausnahme:  # ausdrücklich gesetzt: bleibt auch stehen, wenn eine Zusammenführung zurückgenommen wird
+                    db.execute("UPDATE zusammenfuehrungen SET kennzeichen_fest = 1 WHERE ziel_id = ? AND zurueckgenommen_am = ''"
+                               " AND kennzeichen_fest = 0", (nummer,))
+            if geaendert:
+                db.execute("UPDATE personen SET geaendert = ? WHERE id = ?", (_jetzt(), nummer))
+                if "name" in daten:
+                    self._vorschlaege_suchen(nummer)
+        return self.person(nummer)
+
+    # ---- Personen entstehen von selbst ------------------------------------------------------------------------------
+
+    def _person_entsteht(self, kennung: sqlite3.Row) -> int:
+        name, jetzt = kennung["name"] or kennung["wert"], _jetzt()
+        nummer = self.db.execute("INSERT INTO personen (name, namensschluessel, erstellt, geaendert) VALUES (?, ?, ?, ?)",
+                                 (name, regeln.namensschluessel(name), jetzt, jetzt)).lastrowid
+        self.db.execute("UPDATE kennungen SET person_id = ?, stand = 'sicher' WHERE id = ?", (nummer, kennung["id"]))
+        self._vermerken("dienst", "person", nummer, "entstanden", kennung={"art": kennung["art"], "wert": kennung["wert"]})
+        return nummer
+
+    def _kontakte(self, unterhaltung_art: str, kennung_ids: list[int], nachricht_id: int | None = None,
+                  absender_id: int | None = None, text: str = "") -> int:
+        """Nach dem Aufnehmen einer Nachricht: Aus den Beteiligten werden Personen, soweit die Regeln es vorsehen, und
+        der Dienst sucht Gründe für Vorschläge. Gibt die Zahl neuer Personen zurück. Nur innerhalb einer Änderung."""
+        if unterhaltung_art not in regeln.KONTAKT_ARTEN:
+            return 0
+        neue, betroffen = [], set()
+        for kennung_id in dict.fromkeys(kennung_ids):
+            z = self.db.execute("SELECT kn.*, p.name AS person_name FROM kennungen kn LEFT JOIN personen p ON p.id = kn.person_id"
+                                " WHERE kn.id = ?", (kennung_id,)).fetchone()
+            if regeln.person_entsteht(unterhaltung_art, z["art"], z["wert"], bool(z["eigen"]), z["stand"], z["person_id"] is not None):
+                neue.append(self._person_entsteht(z))
+            elif z["person_id"] is not None and z["stand"] == "sicher" and z["name"] and z["person_name"] == z["wert"]:
+                # Die Person hieß bisher wie ihre Adresse, weil die Quelle keinen Namen nannte; jetzt gibt es einen.
+                self.db.execute("UPDATE personen SET name = ?, namensschluessel = ?, geaendert = ? WHERE id = ?",
+                                (z["name"], regeln.namensschluessel(z["name"]), _jetzt(), z["person_id"]))
+                self._vermerken("dienst", "person", z["person_id"], "umbenannt", alt=z["wert"], neu=z["name"])
+                betroffen.add(z["person_id"])
+        if nachricht_id is not None and absender_id is not None:
+            nummern = regeln.signatur_nummern(text, self.landesvorwahl)
+            self.db.executemany("INSERT OR IGNORE INTO signaturen (wert, nachricht_id) VALUES (?, ?)", [(n, nachricht_id) for n in nummern])
+            absender = self.db.execute("SELECT person_id FROM kennungen WHERE id = ? AND stand IN " + _WIRKSAM, (absender_id,)).fetchone()
+            if absender and absender["person_id"] is not None:  # nur diese eine Nachricht prüfen, nicht alle des Absenders
+                for nummer in nummern:
+                    z = self.db.execute("SELECT person_id FROM kennungen WHERE art = 'telefon' AND wert = ? AND person_id IS NOT NULL"
+                                        " AND stand IN " + _WIRKSAM, (nummer,)).fetchone()
+                    if z:
+                        self._vorschlag(absender["person_id"], z["person_id"], "signatur", belege=[nachricht_id])
+        for person_id in dict.fromkeys(neue + sorted(betroffen)):
+            self._vorschlaege_suchen(person_id)
+        return len(neue)
+
+    def personen_abgleichen(self) -> dict:
+        """Holt für vorhandene Daten nach, was sonst beim Aufnehmen geschieht: Personen aus Beteiligten, Nummern aus
+        Signaturen, Vorschläge. Gedacht für Daten aus der Zeit vor diesem Paket; ein zweiter Lauf ändert nichts."""
+        with self._schreiben() as db:
+            vorher = db.execute("SELECT COUNT(*) FROM vorschlaege").fetchone()[0]
+            neue = 0
+            for art in regeln.KONTAKT_ARTEN:
+                ids = [z[0] for z in db.execute(
+                    "SELECT DISTINCT b.kennung_id FROM beteiligte b JOIN unterhaltungen u ON u.id = b.unterhaltung_id"
+                    " WHERE u.art = ? AND u.anzahl > 0 ORDER BY b.kennung_id", (art,))]
+                neue += self._kontakte(art, ids)
+            eingehend = db.execute(
+                "SELECT n.id, n.text FROM nachrichten n JOIN unterhaltungen u ON u.id = n.unterhaltung_id"
+                " WHERE n.richtung = 'eingehend' AND n.absender_id IS NOT NULL AND u.art IN ('direkt', 'gruppe')").fetchall()
+            for n in eingehend:
+                db.executemany("INSERT OR IGNORE INTO signaturen (wert, nachricht_id) VALUES (?, ?)",
+                               [(nummer, n["id"]) for nummer in regeln.signatur_nummern(n["text"], self.landesvorwahl)])
+            for z in db.execute("SELECT id FROM personen WHERE aufgegangen_in IS NULL ORDER BY id").fetchall():
+                self._vorschlaege_suchen(z["id"])
+            return {"personen": neue, "vorschlaege": db.execute("SELECT COUNT(*) FROM vorschlaege").fetchone()[0] - vorher}
+
+    # ---- Vorschläge -------------------------------------------------------------------------------------------------
+
+    def _vorschlag(self, person_1: int, person_2: int, grund: str, wer: str = "dienst", belege=(), text: str = "") -> int | None:
+        """Hält fest, dass zwei Personen dieselbe sein könnten. Nichts wird dadurch wirksam. Ein Paar, das der Betreiber
+        schon verworfen hat, wird nicht wieder vorgeschlagen (dann kommt nichts zurück)."""
+        a, b = sorted((person_1, person_2))
+        if a == b or self.db.execute("SELECT COUNT(*) FROM personen WHERE id IN (?, ?) AND aufgegangen_in IS NULL", (a, b)).fetchone()[0] != 2:
+            return None
+        if self.db.execute("SELECT 1 FROM vorschlaege WHERE person_a = ? AND person_b = ? AND stand = 'verworfen'", (a, b)).fetchone():
+            return None
+        z = self.db.execute("SELECT id, stand FROM vorschlaege WHERE person_a = ? AND person_b = ? AND grund = ?", (a, b, grund)).fetchone()
+        if z is None:
+            nummer = self.db.execute("INSERT INTO vorschlaege (person_a, person_b, grund, wer, am, text) VALUES (?, ?, ?, ?, ?, ?)",
+                                     (a, b, grund, wer, _jetzt(), text)).lastrowid
+        elif z["stand"] != "offen":
+            return None
+        else:
+            nummer = z["id"]
+        for nachricht in belege:  # wenige Belege genügen; nicht jede weitere Mail mit derselben Signatur ist einer
+            if self.db.execute("SELECT COUNT(*) FROM vorschlag_belege WHERE vorschlag_id = ?", (nummer,)).fetchone()[0] >= BELEGE_HOECHSTENS:
+                break
+            self.db.execute("INSERT OR IGNORE INTO vorschlag_belege (vorschlag_id, nachricht_id) VALUES (?, ?)", (nummer, nachricht))
+        return nummer
+
+    def _vorschlaege_suchen(self, person_id: int) -> None:
+        """Sucht Gründe, diese Person mit einer anderen zusammenzuführen (docs/datenmodell.md): gleicher Name, eine
+        Signatur nennt eine bekannte Nummer, Mailadressen unterscheiden sich nur im Zusatz hinter „+“."""
+        db = self.db
+        p = db.execute("SELECT * FROM personen WHERE id = ? AND aufgegangen_in IS NULL", (person_id,)).fetchone()
+        if p is None:
+            return
+        if p["namensschluessel"]:
+            for z in db.execute("SELECT id FROM personen WHERE namensschluessel = ? AND namensschluessel != '' AND id != ? AND aufgegangen_in IS NULL",
+                                (p["namensschluessel"], person_id)).fetchall():
+                self._vorschlag(person_id, z["id"], "gleicher_name")
+        for k in db.execute("SELECT art, wert FROM kennungen WHERE person_id = ? AND stand IN " + _WIRKSAM, (person_id,)).fetchall():
+            if k["art"] == "mail":
+                grundform = regeln.adresse_grundform(k["wert"])
+                lokal, _, domain = grundform.partition("@")
+                for z in db.execute(
+                        "SELECT wert, person_id FROM kennungen WHERE art = 'mail' AND person_id IS NOT NULL AND person_id != ?"
+                        " AND stand IN " + _WIRKSAM + " AND (wert = ? OR (wert >= ? AND wert < ?))",
+                        (person_id, grundform, lokal + "+", lokal + ",")).fetchall():  # „,“ folgt in der Ordnung auf „+“
+                    if regeln.adresse_grundform(z["wert"]) == grundform:
+                        self._vorschlag(person_id, z["person_id"], "adresse_aehnlich")
+            elif k["art"] == "telefon":  # Wer nennt diese Nummer in seiner Signatur?
+                for z in db.execute(
+                        "SELECT s.nachricht_id, ak.person_id FROM signaturen s JOIN nachrichten n ON n.id = s.nachricht_id"
+                        " JOIN kennungen ak ON ak.id = n.absender_id WHERE s.wert = ? AND ak.person_id IS NOT NULL"
+                        " AND ak.person_id != ? AND ak.stand IN " + _WIRKSAM, (k["wert"], person_id)).fetchall():
+                    self._vorschlag(person_id, z["person_id"], "signatur", belege=[z["nachricht_id"]])
+        # Und umgekehrt: Nennt eine Signatur dieser Person die Nummer einer anderen?
+        for z in db.execute(
+                "SELECT s.nachricht_id, tk.person_id FROM kennungen ak JOIN nachrichten n ON n.absender_id = ak.id"
+                " JOIN signaturen s ON s.nachricht_id = n.id JOIN kennungen tk ON tk.art = 'telefon' AND tk.wert = s.wert"
+                " WHERE ak.person_id = ? AND ak.stand IN " + _WIRKSAM + " AND tk.person_id IS NOT NULL AND tk.person_id != ?"
+                " AND tk.stand IN " + _WIRKSAM, (person_id, person_id)).fetchall():
+            self._vorschlag(person_id, z["person_id"], "signatur", belege=[z["nachricht_id"]])
+        self._linkedin_vorschlaege(p)
+
+    # ---- Abgleich mit LinkedIn-Kontakten (#36): Treffer werden beim Lesen berechnet, gespeichert wird nur Entschiedenes ----
+
+    _EIGENE_KONTAKTE = ("SELECT lk.* FROM kennungen kn JOIN linkedin_kontakte lk ON lk.profil = kn.wert JOIN konten k ON k.id = lk.konto_id"
+                        " WHERE kn.art = 'linkedin' AND kn.person_id = ? AND kn.stand IN " + _WIRKSAM)
+
+    def _kontakte_zum_namen(self, schluessel: str, claude: str = "") -> list[tuple[sqlite3.Row, str]]:
+        """Kontakte (je Profil einer), deren Name genau oder ähnlich zum Namensschlüssel passt, mit dem Grund."""
+        if not schluessel:
+            return []
+        gefunden: dict[str, tuple] = {}
+        for z in self.db.execute("SELECT lk.* FROM linkedin_kontakte lk JOIN konten k ON k.id = lk.konto_id WHERE lk.namensschluessel != ''"
+                                 + claude + " ORDER BY lk.profil, lk.konto_id"):
+            if z["profil"] not in gefunden and (grund := regeln.namenstreffer(schluessel, z["namensschluessel"])):
+                gefunden[z["profil"]] = (z, grund)
+        return list(gefunden.values())
+
+    def _profil_person(self, profil: str) -> int | None:
+        """Die Person, der das Profil schon gehört (aus Nachrichten oder zugeordnet), sonst nichts."""
+        z = self.db.execute("SELECT person_id FROM kennungen WHERE art = 'linkedin' AND wert = ? AND person_id IS NOT NULL AND stand IN "
+                            + _WIRKSAM, (profil,)).fetchone()
+        return z["person_id"] if z else None
+
+    def _linkedin_vorschlaege(self, p) -> None:
+        """Grund `linkedin`: Der Name der Person passt zu einem Kontakt, dessen Profil schon eine andere Person hat. Wer
+        selbst ein Profil hat, das ein Kontakt ist, bekommt keine Namensvermutung; geprüft wird dann umgekehrt."""
+        if not self._abgleich:
+            return
+        eigene = self.db.execute(self._EIGENE_KONTAKTE, (p["id"],)).fetchall()
+        if not eigene:
+            for kontakt, _ in self._kontakte_zum_namen(p["namensschluessel"]):
+                andere = self._profil_person(kontakt["profil"])
+                if andere is not None and not self._linkedin_abgelehnt(p["id"], kontakt["profil"]):
+                    self._vorschlag(p["id"], andere, "linkedin")
+            return
+        andere = self.db.execute(
+            "SELECT id, namensschluessel FROM personen q WHERE namensschluessel != '' AND id != ? AND aufgegangen_in IS NULL AND NOT EXISTS"
+            " (SELECT 1 FROM kennungen kn JOIN linkedin_kontakte lk ON lk.profil = kn.wert WHERE kn.art = 'linkedin' AND kn.person_id = q.id"
+            " AND kn.stand IN " + _WIRKSAM + ")", (p["id"],)).fetchall()
+        for kontakt in eigene:
+            for q in andere:
+                if (regeln.namenstreffer(q["namensschluessel"], kontakt["namensschluessel"])
+                        and not self._linkedin_abgelehnt(q["id"], kontakt["profil"])):
+                    self._vorschlag(p["id"], q["id"], "linkedin")
+
+    def _linkedin(self, p, fuer_claude: bool) -> list[dict]:
+        """Die LinkedIn-Kontakte einer Person: das eigene Profil, sonst die Treffer nach dem Namen mit ihrem Stand."""
+        if not self._abgleich:
+            return []
+        claude = " AND k.nicht_fuer_claude = 0" if fuer_claude else ""
+
+        def eintrag(k, stand: str, grund: str, mehrdeutig: bool) -> dict:
+            return {"profil": k["profil"], "name": k["name"], "verbunden_am": k["verbunden_am"], "stand": stand, "grund": grund,
+                    "mehrdeutig": mehrdeutig}
+        eigene: dict[str, dict] = {}
+        for k in self.db.execute(self._EIGENE_KONTAKTE + claude + " ORDER BY lk.profil, lk.konto_id", (p["id"],)):
+            eigene.setdefault(k["profil"], eintrag(k, "bestaetigt", "eigen", False))
+        if eigene:
+            return list(eigene.values())
+        treffer = self._kontakte_zum_namen(p["namensschluessel"], claude)
+        return [eintrag(k, "abgelehnt" if self._linkedin_abgelehnt(p["id"], k["profil"]) else "vermutet", grund, len(treffer) > 1)
+                for k, grund in treffer]
+
+    def _linkedin_abgelehnt(self, person_id: int, profil: str) -> bool:
+        """„Nein“ gilt: als Zeile in `linkedin_abgelehnt` (auch wenn das Profil erst danach eine eigene Person bekam) oder
+        als verworfenes Paar mit der Person des Profils."""
+        if self.db.execute("SELECT 1 FROM linkedin_abgelehnt WHERE person_id = ? AND profil = ?", (person_id, profil)).fetchone():
+            return True
+        andere = self._profil_person(profil)
+        if andere is None:
+            return False
+        a, b = sorted((person_id, andere))
+        return bool(self.db.execute("SELECT 1 FROM vorschlaege WHERE person_a = ? AND person_b = ? AND stand = 'verworfen'", (a, b)).fetchone())
+
+    def linkedin_entscheiden(self, person_id: int, profil: str, ja: bool, wer: str = "ich") -> dict:
+        """„Ja“ oder „Nein“ des Betreibers zu einem LinkedIn-Kontakt dieser Person. Ja: Hat das Profil schon eine
+        eigene Person, geht sie in dieser auf (zurück mit `zusammenfuehrung_zuruecknehmen`), sonst wird das Profil
+        zugeordnet (zurück mit `kennung_loesen`). Nein: Das Paar gilt als verworfen; ohne eigene Person wird die Ablehnung
+        vermerkt. Ein späteres Ja ersetzt ein Nein. Antwort: die Person."""
+        self._nur_ich(wer)
+        ja = bool(_wahr(ja))
+        art, profil = regeln.kennung_lesen("linkedin", profil, self.landesvorwahl)
+        if art != "linkedin":
+            raise Fehler("eingabe")
+        with self._schreiben() as db:
+            person = self._person_zeile(person_id)
+            nummer = person["id"]
+            kontakt = self._eins("SELECT * FROM linkedin_kontakte WHERE profil = ? ORDER BY konto_id LIMIT 1", profil)
+            andere = self._profil_person(profil)
+            if andere == nummer:
+                if not ja:
+                    raise Fehler("eingabe")  # das eigene Profil löst man mit `kennung_loesen`
+            elif andere is not None and ja:
+                db.execute("DELETE FROM linkedin_abgelehnt WHERE person_id = ? AND profil = ?", (nummer, profil))
+                self._zusammenfuehren(person, self._person_zeile(andere), wer)
+            elif andere is not None:
+                self._vorschlag(nummer, andere, "linkedin", wer)
+                a, b = sorted((nummer, andere))
+                db.execute("UPDATE vorschlaege SET stand = 'verworfen', entschieden_am = ? WHERE person_a = ? AND person_b = ? AND stand = 'offen'",
+                           (_jetzt(), a, b))
+                self._vermerken(wer, "person", nummer, "vorschlag_verworfen", mit=andere)
+                self._vermerken(wer, "person", andere, "vorschlag_verworfen", mit=nummer)
+            elif ja:
+                kennung = self._kennung({"art": "linkedin", "wert": profil, "name": kontakt["name"]})
+                if kennung["eigen"]:
+                    raise Fehler("kennung_eigen")
+                db.execute("DELETE FROM linkedin_abgelehnt WHERE person_id = ? AND profil = ?", (nummer, profil))
+                self._kennung_geben(nummer, kennung)
+                db.execute("UPDATE personen SET geaendert = ? WHERE id = ?", (_jetzt(), nummer))
+                self._vermerken(wer, "person", nummer, "kennung_zugeordnet", kennung={"art": "linkedin", "wert": profil})
+                self._vorschlaege_suchen(nummer)
+            elif db.execute("INSERT OR IGNORE INTO linkedin_abgelehnt (person_id, profil) VALUES (?, ?)", (nummer, profil)).rowcount:
+                self._vermerken(wer, "person", nummer, "vorschlag_verworfen", profil=profil)
+        return self.person(nummer)
+
+    # ---- „Wer ist das?“ (#37) -----------------------------------------------------------------------------------
+    # Nachgeschlagen wird nur auf Tipp des Betreibers; hinaus gehen allein Name und Firma. Die Suche selbst ist eine
+    # übergebene Funktion `suche(name, firma) -> (ergebnis, gelieferte_urls)`.
+
+    def _gesperrt(self, nummer: int) -> bool:
+        """Person mit „Nicht für Claude“ oder im Zweifel verborgen: Zu ihr wird nicht nachgeschlagen."""
+        return bool(self.db.execute("SELECT 1 FROM verborgene_personen WHERE id = ?", (nummer,)).fetchone())
+
+    def _vorschlag_nachschlagen(self, z, fuer_claude: bool = False) -> tuple[str, str]:
+        """Name der Person und Firma aus ihrer ersten geschäftlichen Mailadresse (für Claude nur aus sichtbaren)."""
+        for k in self.db.execute("SELECT kn.wert FROM kennungen kn WHERE kn.person_id = ? AND kn.art = 'mail' AND kn.stand IN " + _WIRKSAM
+                                 + (_KENNUNG_FUER_CLAUDE if fuer_claude else "") + " ORDER BY kn.id", (z["id"],)):
+            if firma := regeln.firma_aus_adresse(k["wert"]):
+                return z["name"], firma
+        return z["name"], ""
+
+    def _nachgeschlagen(self, z, fuer_claude: bool) -> dict:
+        """Felder für `person()`: das neueste nicht verworfene Ergebnis und der Suchverweis auf LinkedIn."""
+        verweis = regeln.linkedin_suchverweis(*self._vorschlag_nachschlagen(z, fuer_claude))
+        n = self.db.execute("SELECT * FROM nachschlagen WHERE person_id = ? AND stand != 'verworfen' ORDER BY id DESC LIMIT 1",
+                            (z["id"],)).fetchone()
+        if n is None or (fuer_claude and self._gesperrt(z["id"])):
+            return {"nachgeschlagen": None, "linkedin_suche": verweis}
+        ergebnis = json.loads(n["ergebnis"]) if n["ergebnis"] else {}
+        angaben = {k: ergebnis.get(k) for k in regeln.NACHSCHLAGEN_ANGABEN}
+        return {"nachgeschlagen": {"stand": n["stand"], "am": n["am"], "suchwoerter": {"name": n["name"], "firma": n["firma"]},
+                                   **angaben, "unklar": ergebnis.get("unklar", [])},
+                "linkedin_suche": verweis}
+
+    def nachschlagen_vorschlag(self, person_id: int, fuer_claude: bool = False) -> dict:
+        """Was beim Nachschlagen hinausginge (Name, Firma), der Suchverweis und ob die Person gesperrt ist. Schreibt nichts."""
+        z = self._person_zeile(person_id, fuer_claude)
+        name, firma = self._vorschlag_nachschlagen(z, fuer_claude)
+        return {"name": name, "firma": firma, "linkedin_suche": regeln.linkedin_suchverweis(name, firma),
+                "gesperrt": self._gesperrt(z["id"])}
+
+    def nachschlagen(self, person_id: int, name: str, firma: str, suche, wer: str = "ich") -> dict:
+        """Schlägt auf Tipp des Betreibers zu einer Person nach. Die Suche erhält nur Name und Firma; ihr Ergebnis wird
+        geprüft und als `ungeprueft` gespeichert. Abgelehnt oder fehlgeschlagen: Die Zeile wird verworfen, der Fehler
+        weitergegeben. Antwort: die Person."""
+        self._nur_ich(wer)
+        with self._schreiben() as db:
+            nummer = self._person_zeile(person_id)["id"]
+            if self._gesperrt(nummer):
+                raise Fehler("gesperrt")
+            if db.execute("SELECT 1 FROM nachschlagen WHERE person_id = ? AND stand = 'laeuft'", (nummer,)).fetchone():
+                raise Fehler("laeuft")
+            name, firma = regeln.suchwoerter_lesen(name, firma)
+            zeile = db.execute("INSERT INTO nachschlagen (person_id, am, name, firma, stand, wer) VALUES (?, ?, ?, ?, 'laeuft', ?)",
+                               (nummer, _jetzt(), name, firma, wer)).lastrowid
+            self._vermerken(wer, "person", nummer, "nachgeschlagen", name=name, firma=firma)
+        try:
+            ergebnis, urls = suche(name, firma)
+            geprueft = regeln.ergebnis_pruefen(ergebnis, urls)
+        except BaseException:
+            with self._schreiben() as db:
+                db.execute("UPDATE nachschlagen SET stand = 'verworfen' WHERE id = ?", (zeile,))
+            raise
+        with self._schreiben() as db:
+            db.execute("UPDATE nachschlagen SET stand = 'ungeprueft', ergebnis = ? WHERE id = ?",
+                       (json.dumps(geprueft, ensure_ascii=False), zeile))
+        return self.person(nummer)
+
+    def nachschlagen_entscheiden(self, person_id: int, passt: bool, wer: str = "ich") -> dict:
+        """„Passt“ oder „Falsche Person“ des Betreibers zum neuesten ungeprüften Ergebnis. Antwort: die Person."""
+        self._nur_ich(wer)
+        passt = bool(_wahr(passt))
+        with self._schreiben() as db:
+            nummer = self._person_zeile(person_id)["id"]
+            zeile = self._eins("SELECT id FROM nachschlagen WHERE person_id = ? AND stand = 'ungeprueft' ORDER BY id DESC LIMIT 1", nummer)
+            db.execute("UPDATE nachschlagen SET stand = ? WHERE id = ?", ("bestaetigt" if passt else "verworfen", zeile["id"]))
+            self._vermerken(wer, "person", nummer, "nachschlagen_bestaetigt" if passt else "nachschlagen_verworfen")
+        return self.person(nummer)
+
+    def _vorschlag_aus(self, z, fuer_claude: bool) -> dict:
+        belege = self.db.execute(
+            "SELECT n.id FROM vorschlag_belege vb JOIN nachrichten n ON n.id = vb.nachricht_id JOIN unterhaltungen u ON u.id = n.unterhaltung_id"
+            " JOIN konten k ON k.id = u.konto_id WHERE vb.vorschlag_id = ?" + (_FUER_CLAUDE if fuer_claude else "") + " ORDER BY n.id", (z["id"],))
+        personen = [self._person_aus(self.db.execute("SELECT * FROM personen WHERE id = ?", (nummer,)).fetchone(), fuer_claude)
+                    for nummer in (z["person_a"], z["person_b"])]
+        return {"id": z["id"], "grund": z["grund"], "stand": z["stand"], "wer": z["wer"], "am": z["am"], "text": z["text"],
+                "personen": personen, "belege": [b[0] for b in belege]}
+
+    def vorschlaege(self, stand: str = "offen", person: int | None = None, fuer_claude: bool = False) -> list[dict]:
+        """Vorschläge zum Zusammenführen: je Paar und Grund einer, mit beiden Personen und den Belegen (Nummern von
+        Nachrichten). Entschieden wird je Paar (`vorschlag_entscheiden`)."""
+        if stand not in regeln.VORSCHLAG_STAENDE:
+            raise Fehler("eingabe")
+        sql = ("SELECT v.* FROM vorschlaege v JOIN personen x ON x.id = v.person_a JOIN personen y ON y.id = v.person_b"
+               " WHERE v.stand = ?")
+        werte: list = [stand]
+        if stand == "offen":  # entscheiden lässt sich nur über Personen, die es beide gibt (keine ruht in einer anderen)
+            sql += " AND x.aufgegangen_in IS NULL AND y.aufgegangen_in IS NULL"
+        if fuer_claude:
+            for name in ("x", "y"):
+                sql += " AND EXISTS (SELECT 1 FROM personen p WHERE p.id = " + name + ".id" + _PERSON_FUER_CLAUDE + ")"
+        if person is not None:
+            nummer = self._person_zeile(person, fuer_claude)["id"]
+            sql, werte = sql + " AND ? IN (v.person_a, v.person_b)", werte + [nummer]
+        if fuer_claude:  # stützt sich ein Vorschlag nur auf Nachrichten, die Claude nicht sehen darf, gibt es ihn für Claude nicht
+            sql += (" AND (NOT EXISTS (SELECT 1 FROM vorschlag_belege vb WHERE vb.vorschlag_id = v.id) OR EXISTS (SELECT 1 FROM vorschlag_belege vb"
+                    " JOIN nachrichten n ON n.id = vb.nachricht_id JOIN unterhaltungen u ON u.id = n.unterhaltung_id"
+                    " JOIN konten k ON k.id = u.konto_id WHERE vb.vorschlag_id = v.id" + _FUER_CLAUDE + "))")
+        return [self._vorschlag_aus(z, fuer_claude) for z in self.db.execute(sql + " ORDER BY v.id", werte).fetchall()]
+
+    def zusammenfuehren_vorschlagen(self, person_a: int, person_b: int, daten: dict, wer: str = "claude") -> dict:
+        """Claude schlägt vor, zwei Personen zusammenzuführen: nur mit Beleg (Nummern von Nachrichten, auf die sich die
+        Vermutung stützt), nur für Personen und Nachrichten, die Claude sehen darf. Wirksam wird dadurch nichts."""
+        if wer != "claude":
+            raise Fehler("eingabe")
+        daten = _nur(daten, {"text", "belege"})
+        text = regeln.text_lesen(daten.get("text"), 500, "eingabe")
+        belege = _liste(daten.get("belege"))
+        if not belege:
+            raise Fehler("beleg_fehlt")
+        if len(belege) > 20:
+            raise Fehler("eingabe")
+        with self._schreiben() as db:
+            a, b = sorted((self._person_zeile(person_a, True)["id"], self._person_zeile(person_b, True)["id"]))
+            if a == b:
+                raise Fehler("person_dieselbe")
+            for nachricht in belege:
+                if not db.execute("SELECT 1 FROM nachrichten n JOIN unterhaltungen u ON u.id = n.unterhaltung_id JOIN konten k ON k.id = u.konto_id"
+                                  " WHERE n.id = ?" + _FUER_CLAUDE, (self._nummer_oder(nachricht, "beleg_unbekannt"),)).fetchone():
+                    raise Fehler("beleg_unbekannt")
+            nummer = self._vorschlag(a, b, "claude", wer, belege, text)
+            if nummer is None:
+                raise Fehler("vorschlag_entschieden")
+        return self._vorschlag_aus(self._eins("SELECT * FROM vorschlaege WHERE id = ?", nummer), True)
+
+    def _nummer_oder(self, wert, code: str) -> int:
+        try:
+            return self._nummer(wert)
+        except Fehler:
+            raise Fehler(code) from None
+
+    # ---- Einordnungen von Claude (Einschätzung, Zusammenfassung, Notiz, Merkmal, Zusage) --------------------------
+
+    def _belege_lesen(self, belege) -> list[int]:
+        """Belege einer Einordnung: Pflicht, höchstens BELEGE_HOECHSTENS Nummern, jede einmal."""
+        belege = _liste(belege)
+        if not belege:
+            raise Fehler("beleg_fehlt")
+        if len(belege) > BELEGE_HOECHSTENS:
+            raise Fehler("eingabe")
+        return list(dict.fromkeys(self._nummer_oder(b, "beleg_unbekannt") for b in belege))
+
+    def _belege_pruefen(self, db, belege: list[int]) -> None:
+        """Jeder Beleg muss eine Nachricht sein, die Claude sehen darf."""
+        for nachricht in belege:
+            if not db.execute("SELECT 1 FROM nachrichten n JOIN unterhaltungen u ON u.id = n.unterhaltung_id JOIN konten k ON k.id = u.konto_id"
+                              " WHERE n.id = ?" + _FUER_CLAUDE, (nachricht,)).fetchone():
+                raise Fehler("beleg_unbekannt")
+
+    def _einordnung_wert(self, art: str, wert: str, angaben) -> tuple[str, str]:
+        """Prüft den Wert je Art und die Zusatzangaben (nur bei der Zusage: `bis` als JJJJ-MM-TT); gibt (wert, angaben als JSON)."""
+        if art in ("einschaetzung", "zusage") and wert not in (EINSCHAETZUNGEN if art == "einschaetzung" else ZUSAGE_RICHTUNGEN):
+            raise Fehler("eingabe")
+        if art == "merkmal":
+            (wert,) = regeln.merkmale_lesen([wert], [m[0] for m in self.db.execute("SELECT DISTINCT merkmal FROM merkmale")])
+        elif art not in ("einschaetzung", "zusage"):
+            wert = ""
+        angaben = angaben or {}
+        if not isinstance(angaben, dict) or set(angaben) - ({"bis"} if art == "zusage" else set()):
+            raise Fehler("eingabe")
+        if angaben.get("bis") is not None:
+            angaben = {"bis": regeln.tag_lesen(angaben["bis"])}
+        return wert, json.dumps({k: v for k, v in angaben.items() if v is not None})
+
+    def _zusage_pruefen(self, db, spalte: str, nummer: int, wert: str, text: str) -> None:
+        """Eine Zusage ersetzt nie eine frühere: Dubletten (gleiche Richtung, gleicher Text ohne Groß/Klein, offen) und mehr
+        als ZUSAGEN_HOECHSTENS offene je Bezug lehnt der Dienst ab."""
+        offen = db.execute(f"SELECT wert, text FROM einordnungen WHERE art = 'zusage' AND {spalte}_id = ? AND wer = 'claude'"
+                           " AND stand = 'gilt'", (nummer,)).fetchall()
+        if any(z["wert"] == wert and z["text"].casefold() == text.casefold() for z in offen):
+            raise Fehler("zusage_doppelt")
+        if len(offen) >= ZUSAGEN_HOECHSTENS:
+            raise Fehler("zusagen_voll", anzahl=ZUSAGEN_HOECHSTENS)
+
+    def einordnung_setzen(self, art: str, bezug: dict, wert: str, text: str, belege, wer: str = "claude",
+                          angaben: dict | None = None) -> dict:
+        """Claude ordnet etwas ein: gilt sofort, nur mit Beleg (Nummern von Nachrichten, die Claude sehen darf) und nur
+        für eine Unterhaltung oder Person, die Claude sehen darf. Bezug: {"unterhaltung": n} oder {"person": n}. Eine
+        frühere Einordnung von Claude gleicher Art und gleichen Bezugs (beim Merkmal: gleichen Werts) wird ersetzt, eine
+        Zusage (wert = Richtung, angaben = {"bis": …}) ersetzt nie; Einordnungen des Betreibers bleiben, wie sie sind.
+        Notiz und Merkmale der Person selbst ändern sich nie."""
+        if wer != "claude" or art not in EINORDNUNG_BEZUEGE or not isinstance(bezug, dict) or len(bezug) != 1:
+            raise Fehler("eingabe")
+        (spalte, ziel), = bezug.items()
+        if spalte not in EINORDNUNG_BEZUEGE[art]:
+            raise Fehler("eingabe")
+        text = regeln.text_lesen(text, EINORDNUNG_TEXT, "eingabe", pflicht=art in ("zusammenfassung", "notiz", "zusage"))
+        wert, angaben = self._einordnung_wert(art, wert, angaben)
+        belege = self._belege_lesen(belege)
+        with self._schreiben() as db:
+            nummer = (self._unterhaltung_zeile(ziel, True) if spalte == "unterhaltung" else self._person_zeile(ziel, True))["id"]
+            self._belege_pruefen(db, belege)
+            if art == "zusage":
+                self._zusage_pruefen(db, spalte, nummer, wert, text)
+            # Merkmale gelten ohne Groß- und Kleinschreibung als gleich (wie bei den Merkmalen der Person).
+            ersetzt = [] if art == "zusage" else [
+                z["id"] for z in db.execute(f"SELECT id, wert FROM einordnungen WHERE art = ? AND {spalte}_id = ? AND wer = 'claude'"
+                                            " AND stand = 'gilt'", (art, nummer))
+                if art != "merkmal" or z["wert"].casefold() == wert.casefold()]
+            db.executemany("UPDATE einordnungen SET stand = 'ersetzt' WHERE id = ?", [(alt,) for alt in ersetzt])
+            neu = db.execute(f"INSERT INTO einordnungen (art, {spalte}_id, wert, text, angaben, stand, wer, am) VALUES (?, ?, ?, ?, ?, 'gilt', ?, ?)",
+                             (art, nummer, wert, text, angaben, wer, _jetzt())).lastrowid
+            db.executemany("INSERT INTO belege (einordnung_id, nachricht_id) VALUES (?, ?)", [(neu, b) for b in belege])
+            for alt in ersetzt:
+                self._vermerken(wer, "einordnung", alt, "ersetzt", durch=neu)
+            self._vermerken(wer, "einordnung", neu, "gesetzt", ersetzt=ersetzt)
+        return self.einordnungen(**{spalte: nummer}, fuer_claude=True)[-1]
+
+    def zusagen(self, unterhaltung: int | None = None, person: int | None = None, fuer_claude: bool = False) -> list[dict]:
+        """Offene Zusagen von Claude zu einer Unterhaltung oder Person (ohne Angabe: alle), älteste zuerst, je mit Bezug,
+        Richtung (wert), `bis` (oder None) und Belegen. Für Claude fehlen sie wie die übrigen Einordnungen, sobald ihr Bezug
+        oder ein Beleg ausgenommen ist."""
+        if unterhaltung is not None or person is not None:
+            bezuege = [("unterhaltung", unterhaltung) if unterhaltung is not None else ("person", person)]
+        else:
+            bezuege = [("unterhaltung", z[0]) if z[0] is not None else ("person", z[1]) for z in self.db.execute(
+                "SELECT DISTINCT unterhaltung_id, person_id FROM einordnungen WHERE art = 'zusage' AND wer = 'claude' AND stand = 'gilt'")]
+        ergebnis = [{**x, "unterhaltung": None, "person": None, spalte: nummer, "bis": x["angaben"].get("bis")}
+                    for spalte, nummer in bezuege for x in self.einordnungen(**{spalte: nummer}, fuer_claude=fuer_claude)
+                    if x["art"] == "zusage"]
+        return sorted(ergebnis, key=lambda x: x["id"])
+
+    def zusage_erledigen(self, zusage: int, belege, wer: str = "claude") -> dict:
+        """Claude hakt eine eigene, offene Zusage ab, die Claude sehen darf, mit Beleg: Stand `erledigt`, die Belege werden
+        ergänzt, der Verlauf vermerkt es. Fremde, erledigte, unbekannte und ausgenommene Zusagen gelten als unbekannt."""
+        if wer != "claude":
+            raise Fehler("eingabe")
+        nummer = self._nummer(zusage)
+        belege = self._belege_lesen(belege)
+        with self._schreiben() as db:
+            z = db.execute("SELECT unterhaltung_id, person_id FROM einordnungen WHERE id = ? AND art = 'zusage' AND wer = 'claude'"
+                           " AND stand = 'gilt'", (nummer,)).fetchone()
+            bezug = ({"unterhaltung": z[0]} if z[0] is not None else {"person": z[1]}) if z else {}
+            if not bezug or nummer not in [x["id"] for x in self.zusagen(**bezug, fuer_claude=True)]:
+                raise Fehler("unbekannt")
+            self._belege_pruefen(db, belege)
+            db.execute("UPDATE einordnungen SET stand = 'erledigt' WHERE id = ?", (nummer,))
+            db.executemany("INSERT OR IGNORE INTO belege (einordnung_id, nachricht_id) VALUES (?, ?)", [(nummer, b) for b in belege])
+            self._vermerken(wer, "einordnung", nummer, "erledigt", belege=belege)
+        alle = [b[0] for b in self.db.execute("SELECT nachricht_id FROM belege WHERE einordnung_id = ? ORDER BY 1", (nummer,))]
+        return {"id": nummer, **bezug, "belege": alle}
+
+    def einordnungen(self, unterhaltung: int | None = None, person: int | None = None, fuer_claude: bool = False) -> list[dict]:
+        """Gültige Einordnungen von Claude zu einer Unterhaltung oder Person, älteste zuerst, je mit den Nummern der
+        Belege. Für Claude fehlt eine Einordnung ganz, sobald ihr Bezug oder einer ihrer Belege nachträglich ausgenommen
+        ist (sie könnte sonst Ausgenommenes verraten). Ersetzte erscheinen nicht."""
+        spalte, ziel = ("unterhaltung_id", unterhaltung) if unterhaltung is not None else ("person_id", person)
+        if fuer_claude:
+            try:
+                (self._unterhaltung_zeile if unterhaltung is not None else self._person_zeile)(ziel, True)
+            except Fehler:
+                return []
+        zeilen = self.db.execute("SELECT * FROM einordnungen WHERE " + spalte + " = ? AND wer = 'claude' AND stand = 'gilt'"
+                                 " ORDER BY id", (self._nummer(ziel),)).fetchall()
+        sql = ("SELECT n.id FROM belege b JOIN nachrichten n ON n.id = b.nachricht_id JOIN unterhaltungen u ON u.id = n.unterhaltung_id"
+               " JOIN konten k ON k.id = u.konto_id WHERE b.einordnung_id = ?" + (_FUER_CLAUDE if fuer_claude else "") + " ORDER BY n.id")
+        ergebnis = []
+        for z in zeilen:
+            belege = [b[0] for b in self.db.execute(sql, (z["id"],))]
+            if fuer_claude and len(belege) != self.db.execute("SELECT COUNT(*) FROM belege WHERE einordnung_id = ?", (z["id"],)).fetchone()[0]:
+                continue
+            ergebnis.append({"id": z["id"], "art": z["art"], "wert": z["wert"], "text": z["text"], "wer": z["wer"], "am": z["am"],
+                             "angaben": json.loads(z["angaben"] or "{}"), "belege": belege})
+        return ergebnis
+
+    # ---- Überblick von Claude (je Tag, jede Aussage mit Beleg) -------------------------------------------------------
+
+    def _aussage_lesen(self, aussage) -> tuple[str, str, list[int]]:
+        """Eine Aussage des Überblicks prüfen: (Abschnitt, Text, Belege ohne Doppelte)."""
+        aussage = _nur(aussage, {"text", "abschnitt", "belege"})
+        text = regeln.text_lesen(aussage.get("text"), EINORDNUNG_TEXT, "eingabe", pflicht=True)
+        abschnitt = regeln.text_lesen(aussage.get("abschnitt"), UEBERBLICK_ABSCHNITT, "eingabe")
+        belege = _liste(aussage.get("belege"))
+        if not belege:
+            raise Fehler("beleg_fehlt")
+        if len(belege) > BELEGE_HOECHSTENS:
+            raise Fehler("eingabe")
+        return abschnitt, text, list(dict.fromkeys(self._nummer_oder(b, "beleg_unbekannt") for b in belege))
+
+    def ueberblick_setzen(self, tag: str, aussagen, wer: str = "claude") -> dict:
+        """Claude legt den Überblick eines Tags (JJJJ-MM-TT) ab: 1 bis 30 Aussagen, jede mit Belegen (Nummern von
+        Nachrichten, die Claude sehen darf). Gilt sofort und ersetzt den früheren Überblick von Claude für denselben Tag.
+        Ist eine Aussage fehlerhaft, wird nichts gespeichert, auch nicht die übrigen."""
+        if wer != "claude":
+            raise Fehler("eingabe")
+        tag = regeln.tag_lesen(tag, "eingabe")
+        aussagen = _liste(aussagen)
+        if not 1 <= len(aussagen) <= UEBERBLICK_AUSSAGEN:
+            raise Fehler("eingabe")
+        aussagen = [self._aussage_lesen(a) for a in aussagen]
+        with self._schreiben() as db:
+            for nachricht in dict.fromkeys(b for _, _, belege in aussagen for b in belege):
+                if not db.execute("SELECT 1 FROM nachrichten n JOIN unterhaltungen u ON u.id = n.unterhaltung_id JOIN konten k ON k.id = u.konto_id"
+                                  " WHERE n.id = ?" + _FUER_CLAUDE, (nachricht,)).fetchone():
+                    raise Fehler("beleg_unbekannt")
+            ersetzt = [z[0] for z in db.execute("SELECT id FROM einordnungen WHERE art = 'ueberblick' AND wert = ? AND wer = 'claude'"
+                                                " AND stand = 'gilt'", (tag,))]
+            db.executemany("UPDATE einordnungen SET stand = 'ersetzt' WHERE id = ?", [(alt,) for alt in ersetzt])
+            neu = db.execute("INSERT INTO einordnungen (art, wert, stand, wer, am) VALUES ('ueberblick', ?, 'gilt', ?, ?)",
+                             (tag, wer, _jetzt())).lastrowid
+            for reihe, (abschnitt, text, belege) in enumerate(aussagen, 1):
+                aussage = db.execute("INSERT INTO ueberblick_aussagen (einordnung_id, reihe, abschnitt, text) VALUES (?, ?, ?, ?)",
+                                     (neu, reihe, abschnitt, text)).lastrowid
+                db.executemany("INSERT INTO ueberblick_belege (aussage_id, nachricht_id) VALUES (?, ?)", [(aussage, b) for b in belege])
+            for alt in ersetzt:
+                self._vermerken(wer, "einordnung", alt, "ersetzt", durch=neu)
+            self._vermerken(wer, "einordnung", neu, "gesetzt", ersetzt=ersetzt, tag=tag)
+        return self.ueberblick(tag, fuer_claude=True)
+
+    def ueberblick(self, tag: str | None = None, fuer_claude: bool = False) -> dict | None:
+        """Der gültige Überblick von Claude für einen Tag, ohne Tag der des neuesten Tags; None, wenn es keinen gibt.
+        Abschnitte in der Reihenfolge ihres ersten Auftretens (lose Aussagen unter dem Namen ""), Aussagen darin wie
+        geschrieben. Für Claude fehlt jede Aussage, von der ein Beleg nachträglich ausgenommen ist; sie zählt nur in
+        `fehlen`, und ein Abschnitt ohne sichtbare Aussage erscheint nicht."""
+        sql = "SELECT * FROM einordnungen WHERE art = 'ueberblick' AND wer = 'claude' AND stand = 'gilt'"
+        if tag is None:
+            z = self.db.execute(sql + " ORDER BY wert DESC, id DESC LIMIT 1").fetchone()
+        else:
+            z = self.db.execute(sql + " AND wert = ? ORDER BY id DESC LIMIT 1", (regeln.tag_lesen(tag, "eingabe"),)).fetchone()
+        if z is None:
+            return None
+        sichtbar = ("SELECT n.id FROM ueberblick_belege b JOIN nachrichten n ON n.id = b.nachricht_id JOIN unterhaltungen u ON u.id = n.unterhaltung_id"
+                    " JOIN konten k ON k.id = u.konto_id WHERE b.aussage_id = ?" + (_FUER_CLAUDE if fuer_claude else "") + " ORDER BY n.id")
+        abschnitte, fehlen = {}, 0
+        for a in self.db.execute("SELECT * FROM ueberblick_aussagen WHERE einordnung_id = ? ORDER BY reihe", (z["id"],)).fetchall():
+            belege = [b[0] for b in self.db.execute(sichtbar, (a["id"],))]
+            alle = self.db.execute("SELECT COUNT(*) FROM ueberblick_belege WHERE aussage_id = ?", (a["id"],)).fetchone()[0]
+            if fuer_claude and (not belege or len(belege) != alle):
+                fehlen += 1
+                continue
+            abschnitte.setdefault(a["abschnitt"], []).append({"text": a["text"], "belege": belege})
+        return {"id": z["id"], "tag": z["wert"], "am": z["am"], "wer": z["wer"], "fehlen": fehlen,
+                "abschnitte": [{"name": name, "aussagen": liste} for name, liste in abschnitte.items()]}
+
+    def vorschlag_entscheiden(self, vorschlag_id: int, annehmen: bool, ziel: int | None = None, wer: str = "ich") -> dict:
+        """Der Betreiber stimmt zu oder verwirft. Zustimmen führt die beiden zusammen (`ziel` bleibt bestehen; ohne
+        Angabe die ältere Person). Verwerfen gilt für das Paar: Es wird nicht wieder vorgeschlagen.
+        Antwort: {stand, person, zusammenfuehrung}; die letzten beiden nur nach dem Zustimmen."""
+        self._nur_ich(wer)
+        annehmen = bool(_wahr(annehmen))
+        with self._schreiben() as db:
+            v = self._eins("SELECT * FROM vorschlaege WHERE id = ?", self._nummer(vorschlag_id))
+            if v["stand"] != "offen":
+                raise Fehler("vorschlag_entschieden")
+            a, b = self._person_zeile(v["person_a"]), self._person_zeile(v["person_b"])
+            if not annehmen:
+                if ziel is not None:
+                    raise Fehler("eingabe")
+                db.execute("UPDATE vorschlaege SET stand = 'verworfen', entschieden_am = ? WHERE person_a = ? AND person_b = ? AND stand = 'offen'",
+                           (_jetzt(), a["id"], b["id"]))
+                self._vermerken(wer, "person", a["id"], "vorschlag_verworfen", mit=b["id"])
+                self._vermerken(wer, "person", b["id"], "vorschlag_verworfen", mit=a["id"])
+                return {"stand": "verworfen", "person": None, "zusammenfuehrung": None}
+            if ziel is not None and (isinstance(ziel, bool) or ziel not in (a["id"], b["id"])):
+                raise Fehler("eingabe")
+            bleibt, geht = (b, a) if ziel == b["id"] else (a, b)
+            nummer = self._zusammenfuehren(bleibt, geht, wer)
+        return {"stand": "angenommen", "person": self.person(bleibt["id"]), "zusammenfuehrung": nummer}
+
+    # ---- Zusammenführen und Trennen ---------------------------------------------------------------------------------
+
+    def _zustand(self, z) -> dict:
+        return {"notiz": z["notiz"], "merkmale": self._merkmale(z["id"]), "nicht_fuer_claude": bool(z["nicht_fuer_claude"])}
+
+    def _zusammenfuehren(self, ziel, quelle, wer: str) -> int:
+        """`quelle` geht in `ziel` auf. Gelöscht wird nichts: Die Zeile der Quelle bleibt stehen, nur ihre Kennungen
+        wandern. Was zum Zurücknehmen nötig ist, hält das Abbild fest."""
+        db, jetzt = self.db, _jetzt()
+        vorher = self._zustand(ziel)
+        nachher = regeln.zusammenfuehren(vorher, self._zustand(quelle))
+        kennungen = [[k["id"], k["stand"]] for k in db.execute("SELECT id, stand FROM kennungen WHERE person_id = ? ORDER BY id", (quelle["id"],))]
+        # Was über die Quelle vermutet oder verworfen ist, gilt jetzt auch für das Ziel: Ein offener Vorschlag mit einer
+        # dritten Person bleibt sichtbar (und verbirgt sie im Zweifel vor Claude), ein verworfenes Paar bleibt verworfen.
+        # Die Zeilen der Quelle bleiben stehen; die Kopien am Ziel merkt sich das Abbild, damit das Zurücknehmen sie entfernt.
+        kopien = []
+        for v in db.execute("SELECT * FROM vorschlaege WHERE ? IN (person_a, person_b) AND stand IN ('offen', 'verworfen')", (quelle["id"],)).fetchall():
+            dritte = v["person_b"] if v["person_a"] == quelle["id"] else v["person_a"]
+            a, b = sorted((ziel["id"], dritte))
+            if dritte == ziel["id"] or db.execute("SELECT 1 FROM vorschlaege WHERE person_a = ? AND person_b = ? AND grund = ?",
+                                                  (a, b, v["grund"])).fetchone():
+                continue
+            kopie = db.execute("INSERT INTO vorschlaege (person_a, person_b, grund, stand, wer, am, entschieden_am, text) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                               (a, b, v["grund"], v["stand"], v["wer"], v["am"], v["entschieden_am"], v["text"])).lastrowid
+            db.execute("INSERT INTO vorschlag_belege (vorschlag_id, nachricht_id) SELECT ?, nachricht_id FROM vorschlag_belege WHERE vorschlag_id = ?",
+                       (kopie, v["id"]))
+            kopien.append([kopie, v["stand"]])
+        nummer = db.execute("INSERT INTO zusammenfuehrungen (ziel_id, quelle_id, am, wer, abbild) VALUES (?, ?, ?, ?, ?)",
+                            (ziel["id"], quelle["id"], jetzt, wer,
+                             json.dumps({"vorher": vorher, "nachher": nachher, "kennungen": kennungen, "vorschlaege": kopien},
+                                        ensure_ascii=False))).lastrowid
+        db.execute("UPDATE kennungen SET person_id = ?, stand = CASE WHEN stand = 'vorgeschlagen' THEN stand ELSE 'bestaetigt' END"
+                   " WHERE person_id = ?", (ziel["id"], quelle["id"]))
+        db.execute("UPDATE personen SET aufgegangen_in = ? WHERE id = ?", (ziel["id"], quelle["id"]))
+        db.execute("UPDATE personen SET notiz = ?, nicht_fuer_claude = ?, geaendert = ? WHERE id = ?",
+                   (nachher["notiz"], nachher["nicht_fuer_claude"], jetzt, ziel["id"]))
+        db.executemany("INSERT OR IGNORE INTO merkmale (person_id, merkmal) VALUES (?, ?)", [(ziel["id"], m) for m in nachher["merkmale"]])
+        a, b = sorted((ziel["id"], quelle["id"]))
+        db.execute("UPDATE vorschlaege SET stand = 'angenommen', entschieden_am = ? WHERE person_a = ? AND person_b = ? AND stand = 'offen'",
+                   (jetzt, a, b))
+        self._vermerken(wer, "person", ziel["id"], "zusammengefuehrt", mit=quelle["id"], zusammenfuehrung=nummer)
+        self._vermerken(wer, "person", quelle["id"], "zusammengefuehrt", mit=ziel["id"], zusammenfuehrung=nummer)
+        return nummer
+
+    def personen_zusammenfuehren(self, ziel_id: int, quelle_id: int, wer: str = "ich") -> dict:
+        """Zwei Personen werden eine: `ziel` bleibt, `quelle` geht darin auf. Antwort: {person, zusammenfuehrung}; mit
+        der Nummer der Zusammenführung lässt sie sich vollständig zurücknehmen."""
+        self._nur_ich(wer)
+        with self._schreiben():
+            ziel, quelle = self._person_zeile(ziel_id), self._person_zeile(quelle_id)
+            if ziel["id"] == quelle["id"]:
+                raise Fehler("person_dieselbe")
+            nummer = self._zusammenfuehren(ziel, quelle, wer)
+        return {"person": self.person(ziel["id"]), "zusammenfuehrung": nummer}
+
+    def _getrennt(self, person_1: int, person_2: int, wer: str) -> None:
+        """Hält fest, dass der Betreiber zwei Personen getrennt hat: Das Paar gilt als verworfen."""
+        a, b = sorted((person_1, person_2))
+        jetzt = _jetzt()
+        self.db.execute("UPDATE vorschlaege SET stand = 'verworfen', entschieden_am = ? WHERE person_a = ? AND person_b = ?"
+                        " AND stand != 'verworfen'", (jetzt, a, b))
+        self.db.execute("INSERT OR IGNORE INTO vorschlaege (person_a, person_b, grund, stand, wer, am, entschieden_am)"
+                        " VALUES (?, ?, 'getrennt', 'verworfen', ?, ?, ?)", (a, b, wer, jetzt, jetzt))
+
+    def zusammenfuehrung_zuruecknehmen(self, zusammenfuehrung_id: int, wer: str = "ich") -> dict:
+        """Nimmt eine Zusammenführung vollständig zurück: Beide Personen stehen wieder da wie vorher, die Kennungen mit
+        ihrem alten Stand. Was der Betreiber seither an der bleibenden Person geändert hat, bleibt bei ihr.
+        Mehrere Zusammenführungen werden in umgekehrter Reihenfolge zurückgenommen. Antwort: {ziel, quelle}."""
+        self._nur_ich(wer)
+        with self._schreiben() as db:
+            m = self._eins("SELECT * FROM zusammenfuehrungen WHERE id = ?", self._nummer(zusammenfuehrung_id))
+            if m["zurueckgenommen_am"]:
+                raise Fehler("zusammenfuehrung_zurueck")
+            ziel = self._eins("SELECT * FROM personen WHERE id = ?", m["ziel_id"])
+            # Erst die jüngere: wenn das Ziel selbst in einer anderen Person aufgegangen ist, oder wenn danach noch eine
+            # weitere Person in ihm aufgegangen ist (sonst stimmte, was das Abbild über „vorher“ weiß, nicht mehr).
+            if ziel["aufgegangen_in"] is not None or db.execute(
+                    "SELECT 1 FROM zusammenfuehrungen WHERE ziel_id = ? AND id > ? AND zurueckgenommen_am = ''", (ziel["id"], m["id"])).fetchone():
+                raise Fehler("zusammenfuehrung_reihenfolge")
+            abbild, jetzt = json.loads(m["abbild"]), _jetzt()
+            for kennung_id, stand in abbild["kennungen"]:  # nur, was noch beim Ziel liegt (eine Kennung kann inzwischen gelöst sein)
+                db.execute("UPDATE kennungen SET person_id = ?, stand = ? WHERE id = ? AND person_id = ?",
+                           (m["quelle_id"], stand, kennung_id, ziel["id"]))
+            db.execute("UPDATE personen SET aufgegangen_in = NULL WHERE id = ?", (m["quelle_id"],))
+            felder = regeln.trennen(self._zustand(ziel), abbild["vorher"], abbild["nachher"], bool(m["kennzeichen_fest"]))
+            db.execute("UPDATE personen SET notiz = ?, nicht_fuer_claude = ?, geaendert = ? WHERE id = ?",
+                       (felder["notiz"], felder["nicht_fuer_claude"], jetzt, ziel["id"]))
+            db.executemany("DELETE FROM merkmale WHERE person_id = ? AND merkmal = ?",
+                           [(ziel["id"], merkmal) for merkmal in self._merkmale(ziel["id"]) if merkmal not in felder["merkmale"]])
+            if m["kennzeichen_fest"] and felder["nicht_fuer_claude"]:
+                # Der Betreiber hat „Nicht für Claude“ gesetzt, als beide eine Person waren: Es gilt für beide weiter.
+                db.execute("UPDATE personen SET nicht_fuer_claude = 1 WHERE id = ?", (m["quelle_id"],))
+            for kopie, stand in abbild.get("vorschlaege", []):  # Kopien am Ziel, über die seither nicht entschieden wurde
+                db.execute("DELETE FROM vorschlaege WHERE id = ? AND stand = ?", (kopie, stand))
+            # Das Abbild wird nicht mehr gebraucht; es enthielte sonst weiter Notizen und Merkmale.
+            db.execute("UPDATE zusammenfuehrungen SET zurueckgenommen_am = ?, abbild = '{}' WHERE id = ?", (jetzt, m["id"]))
+            self._getrennt(ziel["id"], m["quelle_id"], wer)
+            self._vermerken(wer, "person", ziel["id"], "getrennt", mit=m["quelle_id"], zusammenfuehrung=m["id"])
+            self._vermerken(wer, "person", m["quelle_id"], "getrennt", mit=ziel["id"], zusammenfuehrung=m["id"])
+        return {"ziel": self.person(ziel["id"]), "quelle": self.person(m["quelle_id"])}
+
+    def kennung_zuordnen(self, person_id: int, angabe: dict, wer: str = "ich") -> dict:
+        """Der Betreiber legt fest, dass eine Adresse, Nummer oder ein Profil zu dieser Person gehört (Stand:
+        bestätigt). Gehört sie einer Person, die nur von selbst entstanden ist, geht diese in der genannten auf (das lässt
+        sich zurücknehmen). Gehört sie einer Person, an der schon etwas festgelegt ist, wird abgelehnt: Dann sind die beiden
+        ausdrücklich zusammenzuführen."""
+        self._nur_ich(wer)
+        with self._schreiben() as db:
+            nummer = self._person_zeile(person_id)["id"]
+            kennung = self._kennung(_nur(angabe, {"art", "wert", "name"}))
+            if kennung["eigen"]:
+                raise Fehler("kennung_eigen")
+            if kennung["person_id"] is not None and kennung["person_id"] != nummer:
+                self._uebernehmen(nummer, kennung["person_id"], wer)
+            elif kennung["person_id"] != nummer or kennung["stand"] != "bestaetigt":
+                self._kennung_geben(nummer, kennung)
+                db.execute("UPDATE personen SET geaendert = ? WHERE id = ?", (_jetzt(), nummer))
+                self._vermerken(wer, "person", nummer, "kennung_zugeordnet", kennung={"art": kennung["art"], "wert": kennung["wert"]})
+                self._vorschlaege_suchen(nummer)
+        return self.person(nummer)
+
+    def kennung_loesen(self, person_id: int, angabe: dict, wer: str = "ich") -> dict:
+        """Nimmt eine Kennung wieder aus einer Person heraus. Kommt sie in Unterhaltungen vor, wird sie wieder ein
+        eigener Kontakt; dass die beiden dieselbe Person seien, gilt dann als verworfen. Antwort: {person, neu}."""
+        self._nur_ich(wer)
+        angabe = _nur(angabe, {"art", "wert"})
+        art, wert = regeln.kennung_lesen(angabe.get("art"), angabe.get("wert"), self.landesvorwahl)
+        with self._schreiben() as db:
+            nummer = self._person_zeile(person_id)["id"]
+            person = self._person_zeile(nummer)
+            kennung = self._eins("SELECT * FROM kennungen WHERE art = ? AND wert = ? AND person_id = ?", art, wert, nummer)
+            for m in db.execute("SELECT abbild FROM zusammenfuehrungen WHERE ziel_id = ? AND zurueckgenommen_am = ''", (nummer,)).fetchall():
+                if kennung["id"] in [k[0] for k in json.loads(m["abbild"])["kennungen"]]:
+                    raise Fehler("kennung_zusammengefuehrt")  # sie kam mit einer anderen Person: die Zusammenführung zurücknehmen
+            db.execute("UPDATE kennungen SET person_id = NULL, stand = '' WHERE id = ?", (kennung["id"],))
+            db.execute("UPDATE personen SET geaendert = ? WHERE id = ?", (_jetzt(), nummer))
+            self._vermerken(wer, "person", nummer, "kennung_geloest", kennung={"art": art, "wert": wert})
+            neu = None
+            for z in db.execute("SELECT DISTINCT u.art FROM beteiligte b JOIN unterhaltungen u ON u.id = b.unterhaltung_id"
+                                " WHERE b.kennung_id = ? AND u.anzahl > 0 AND u.art IN ('direkt', 'gruppe')", (kennung["id"],)).fetchall():
+                if regeln.person_entsteht(z["art"], art, wert, False, "", False):
+                    neu = self._person_entsteht(self.db.execute("SELECT * FROM kennungen WHERE id = ?", (kennung["id"],)).fetchone())
+                    if person["nicht_fuer_claude"]:  # im Zweifel verborgen: Das Kennzeichen geht mit
+                        db.execute("UPDATE personen SET nicht_fuer_claude = 1 WHERE id = ?", (neu,))
+                    self._getrennt(nummer, neu, wer)
+                    self._vorschlaege_suchen(neu)
+                    break
+        return {"person": self.person(nummer), "neu": self.person(neu) if neu is not None else None}
+
+    # ---- Verlauf und Vergessen --------------------------------------------------------------------------------------
+
+    def verlauf(self, person: int, vor: str | None = None, anzahl: int = ABSCHNITT_VORGABE, fuer_claude: bool = False) -> dict:
+        """Änderungsverlauf einer Person, neueste zuerst, in Abschnitten: {eintraege, weiter}. Jeder Eintrag nennt wer,
+        wann, was (`art`) und die Angaben dazu; `mit` ist die Nummer einer anderen Person, `mit_name` ihr heutiger Name.
+        Für Claude ohne Angaben und ohne Einträge über andere Personen."""
+        anzahl, marke = _anzahl(anzahl), _marke_lesen(vor)
+        sql, werte = "SELECT * FROM verlauf WHERE gegenstand = 'person' AND gegenstand_id = ?", [self._person_zeile(person, fuer_claude)["id"]]
+        if marke:
+            sql, werte = sql + " AND (am, id) < (?, ?)", werte + list(marke)
+        zeilen = self.db.execute(sql + " ORDER BY am DESC, id DESC LIMIT ?", werte + [anzahl + 1]).fetchall()
+        mehr, zeilen = len(zeilen) > anzahl, zeilen[:anzahl]
+        eintraege = []
+        for z in zeilen:
+            angaben = json.loads(z["angaben"])
+            if fuer_claude:
+                # Claude erfährt, dass und wann sich etwas geändert hat, aber keine Einzelheiten: Alte Namen, Adressen
+                # und andere Personen könnten aus Verborgenem stammen. Einträge über andere Personen fehlen ganz.
+                if "mit" in angaben:
+                    continue
+                angaben = {}
+            elif "mit" in angaben:
+                andere = self.db.execute("SELECT name FROM personen WHERE id = ?", (angaben["mit"],)).fetchone()
+                angaben["mit_name"] = andere["name"] if andere else None
+            eintraege.append({"id": z["id"], "am": z["am"], "wer": z["wer"], "art": z["art"], "angaben": angaben})
+        return {"eintraege": eintraege, "weiter": _marke(zeilen[-1]["am"], zeilen[-1]["id"]) if mehr else None}
+
+    def person_vergessen(self, person_id: int, wer: str = "ich") -> dict:
+        """„Person vergessen“: löscht die Person mit Notiz, Merkmalen, Einordnungen zur Person, Vorschlägen,
+        Zusammenführungen (samt den Personen, die in ihr aufgegangen sind) und ihrem Verlauf. Die Nachrichten bleiben
+        als Nachrichten ohne Kontakt: Ihre Kennungen haben keine Person mehr und bekommen von selbst keine neue."""
+        self._nur_ich(wer)
+        with self._schreiben() as db:
+            nummer = self._person_zeile(person_id)["id"]
+            alle = [z[0] for z in db.execute(
+                "WITH RECURSIVE alle(id) AS (SELECT ? UNION SELECT p.id FROM personen p JOIN alle ON p.aufgegangen_in = alle.id)"
+                " SELECT id FROM alle", (nummer,))]
+            verborgen = db.execute("SELECT nicht_fuer_claude FROM personen WHERE id = ?", (nummer,)).fetchone()[0]
+            # War die Person „Nicht für Claude“, bleiben ihre Nachrichten das auch ohne sie: Der Vermerk wandert an die Kennungen.
+            kennungen = db.execute("UPDATE kennungen SET person_id = NULL, stand = 'vergessen', verborgen = ? WHERE person_id = ?",
+                                   (verborgen, nummer)).rowcount
+            for n in alle:  # ihr eigener Verlauf und was im Verlauf anderer Personen auf sie verweist
+                db.execute("DELETE FROM verlauf WHERE gegenstand = 'person' AND (gegenstand_id = ? OR json_extract(angaben, '$.mit') = ?)", (n, n))
+            db.execute("DELETE FROM personen WHERE id = ?", (nummer,))  # alles Übrige hängt daran und geht mit
+            # Ohne Namen: nur dass und wann. Nicht unter „person“, denn die Nummer kann später eine andere Person tragen.
+            self._vermerken(wer, "vergessen", nummer, "vergessen")
+        return {"vergessen": True, "kennungen": kennungen}
+
+    # ---- Gruppen ----------------------------------------------------------------------------------------------
+    # Der Abruf kennt die Liste der Gruppen; gespeichert werden nur Nachrichten aus ausgewählten Gruppen (ADR 0002).
+
+    def gruppe_melden(self, konto_id: int, daten: dict) -> dict:
+        """Macht eine Gruppe bekannt, ohne Nachrichten: Sie steht danach als „noch nicht entschieden“ da."""
+        daten = _nur(daten, {"kennung", "titel"})
+        with self._schreiben():
+            konto = self._nachrichten_konto(konto_id)
+            gruppe = self._unterhaltung(konto["id"], {**daten, "art": "gruppe"})
+            if gruppe["art"] != "gruppe":  # unter dieser Kennung gibt es schon eine andere Unterhaltung
+                raise Fehler("unterhaltung_art")
+        return self._gruppe_aus(self._eins("SELECT * FROM unterhaltungen WHERE id = ?", gruppe["id"]))
+
+    def gruppe_waehlen(self, unterhaltung_id: int, ausgewaehlt: bool, wer: str = "ich") -> dict:
+        """Entscheidet, ob eine Gruppe eingelesen wird. Nach einem Nein kommt nichts Neues hinzu, und Claude bekommt aus
+        der Gruppe nichts mehr; die Unterhaltung merkt sich den Zeitpunkt. Das Löschen der schon gespeicherten Nachrichten
+        nach 30 Tagen baut das Paket für die Chat-Kanäle; ein Ja davor nimmt die Abwahl zurück."""
+        self._nur_ich(wer)
+        wert = _wahr(ausgewaehlt)
+        with self._schreiben() as db:
+            z = self._eins("SELECT * FROM unterhaltungen WHERE id = ? AND art = 'gruppe'", self._nummer(unterhaltung_id))
+            if z["gruppe_ausgewaehlt"] != wert:
+                db.execute("UPDATE unterhaltungen SET gruppe_ausgewaehlt = ?, abgewaehlt_am = ? WHERE id = ?",
+                           (wert, "" if wert else _jetzt(), z["id"]))
+                self._vermerken(wer, "unterhaltung", z["id"], "gruppe_gewaehlt", ausgewaehlt=bool(wert))
+        return self._gruppe_aus(self._eins("SELECT * FROM unterhaltungen WHERE id = ?", z["id"]))
+
+    @staticmethod
+    def _gruppe_aus(z) -> dict:
+        wahl = z["gruppe_ausgewaehlt"]
+        return {"id": z["id"], "konto": z["konto_id"], "titel": z["titel"], "anzahl": z["anzahl"],
+                "ausgewaehlt": None if wahl is None else bool(wahl), "abgewaehlt_am": z["abgewaehlt_am"] or None}
+
+    def gruppen(self, fuer_claude: bool = False) -> list[dict]:
+        """Alle bekannten Gruppen mit ihrer Entscheidung; noch nicht entschiedene zuerst."""
+        zeilen = self.db.execute("SELECT u.* FROM unterhaltungen u JOIN konten k ON k.id = u.konto_id WHERE u.art = 'gruppe'"
+                                 + (_FUER_CLAUDE if fuer_claude else "")
+                                 + " ORDER BY u.gruppe_ausgewaehlt IS NOT NULL, u.titel COLLATE NOCASE, u.id")
+        return [self._gruppe_aus(z) for z in zeilen]
+
+    # ---- Aufnehmen --------------------------------------------------------------------------------------------
+
+    def _nachrichten_konto(self, konto_id) -> sqlite3.Row:
+        konto = self._eins("SELECT * FROM konten WHERE id = ?", self._nummer(konto_id))
+        if konto["kanal"] == "kalender":
+            raise Fehler("konto_kanal")
+        return konto
+
+    def _unterhaltung(self, konto_id: int, angabe) -> sqlite3.Row:
+        """Unterhaltung zu einer Angabe {kennung, titel, art}; legt sie an, wenn es sie noch nicht gibt."""
+        angabe = _nur(angabe, {"kennung", "titel", "art", "beteiligte"})
+        kennung = regeln.text_lesen(angabe.get("kennung"), 1000, "eingabe", pflicht=True)
+        titel = regeln.text_lesen(angabe.get("titel"), 300, "eingabe", kuerzen=True)
+        art = angabe.get("art", "direkt")
+        if art not in regeln.UNTERHALTUNG_ARTEN:
+            raise Fehler("unterhaltung_art")
+        z = self.db.execute("SELECT * FROM unterhaltungen WHERE konto_id = ? AND quelle_kennung = ?", (konto_id, kennung)).fetchone()
+        if z is None:
+            nummer = self.db.execute("INSERT INTO unterhaltungen (konto_id, quelle_kennung, titel, art, erstellt) VALUES (?, ?, ?, ?, ?)",
+                                     (konto_id, kennung, titel, art, _jetzt())).lastrowid
+        elif titel and not z["titel"]:
+            self.db.execute("UPDATE unterhaltungen SET titel = ? WHERE id = ?", (titel, z["id"]))
+            nummer = z["id"]
+        else:
+            return z
+        return self.db.execute("SELECT * FROM unterhaltungen WHERE id = ?", (nummer,)).fetchone()
+
+    def rohnachricht_aufnehmen(self, konto_id: int, roh: dict) -> dict:
+        """Nimmt eine Nachricht auf, wie ein Abrufer sie liefert. Dieselbe Nachricht zweimal ändert nichts.
+
+        `roh`: kennung (der Quelle, eindeutig im Konto), unterhaltung {kennung, titel, art, beteiligte}, zeit (mit
+        Zeitzone), von {art, wert, name} (leer, wenn die Quelle keinen brauchbaren Absender nennt), an [{art, wert, name,
+        rolle}], richtung (nur wenn die Quelle sie selbst weiß; sonst ergibt sie sich aus den eigenen Kennungen),
+        betreff, text, original, adresse, anhaenge [{name, art, groesse}], termin_kennung (bei einer Einladung),
+        verweise (nur Mail: die Kennungen der Nachrichten, auf die sich diese bezieht, älteste zuerst).
+
+        Mit `verweise` (auch einer leeren Liste) sucht der Speicher den Gesprächsfaden selbst: Die Nachricht kommt in die
+        Unterhaltung, zu der ihre eigene Kennung oder einer ihrer Verweise schon gehört (der jüngste Verweis zählt
+        zuerst), sonst beginnt sie eine neue. `unterhaltung` nennt dann keine Kennung, nur Titel und Art.
+
+        `unterhaltung.beteiligte` [{art, wert, name}] nennt, wer außer mir im Chat ist. Ein Abrufer für Chats gibt das
+        immer mit: Sonst wüsste der Dienst bei einer eigenen Nachricht ohne Empfänger nicht, an wen sie ging, und die
+        Ausnahme „Nicht für Claude“ einer Person griffe erst, wenn sie selbst schreibt.
+
+        Antwort: {aufgenommen, grund, nachricht, unterhaltung}; grund ist leer, `doppelt` oder
+        `gruppe_nicht_ausgewaehlt` (dann ist nur die Gruppe bekannt, die Nachricht ist nicht gespeichert).
+        """
+        with self._schreiben():
+            return self._aufnehmen(self._nachrichten_konto(konto_id), roh)
+
+    def abschnitt_aufnehmen(self, konto_id: int, rohnachrichten: list, marke: dict | None = None) -> dict:
+        """Nimmt einen Abschnitt eines Abrufs auf: mehrere Rohnachrichten und die Marke, bis zu der die Quelle damit
+        abgeholt ist, als eine Änderung. Alles oder nichts: Bricht der Dienst mittendrin ab, fehlt der ganze Abschnitt,
+        und die alte Marke gilt; nach dem Neustart holt der Abrufer ihn noch einmal.
+
+        Antwort: {aufgenommen, doppelt, ergebnisse} mit der Antwort von `rohnachricht_aufnehmen` je Nachricht."""
+        rohnachrichten = _liste(rohnachrichten)
+        if marke is not None:
+            if not isinstance(marke, dict):
+                raise Fehler("eingabe")
+            try:
+                marke_text = json.dumps(marke, ensure_ascii=False, sort_keys=True, allow_nan=False)
+            except (TypeError, ValueError):
+                raise Fehler("eingabe") from None
+            if len(marke_text) > MARKE_HOECHSTENS:
+                raise Fehler("eingabe")
+        with self._schreiben() as db:
+            konto = self._nachrichten_konto(konto_id)
+            ergebnisse = [self._aufnehmen(konto, roh) for roh in rohnachrichten]
+            if marke is not None and marke_text != konto["marke"]:
+                db.execute("UPDATE konten SET marke = ? WHERE id = ?", (marke_text, konto["id"]))
+        return {"aufgenommen": sum(e["aufgenommen"] for e in ergebnisse),
+                "doppelt": sum(e["grund"] == "doppelt" for e in ergebnisse), "ergebnisse": ergebnisse}
+
+    def linkedin_kontakte_aufnehmen(self, konto_id: int, kontakte: dict[str, tuple[str, str]]) -> None:
+        """Merkt sich Kontakte: Profil -> (Name, Tag). Ein neuer Name ersetzt den alten; wer an der Quelle fehlt, bleibt."""
+        with self._schreiben() as db:
+            db.executemany("INSERT INTO linkedin_kontakte (konto_id, profil, name, verbunden_am, namensschluessel) VALUES (?, ?, ?, ?, ?)"
+                           " ON CONFLICT DO UPDATE SET (name, verbunden_am, namensschluessel) ="
+                           " (excluded.name, excluded.verbunden_am, excluded.namensschluessel)"
+                           " WHERE (name, verbunden_am) != (excluded.name, excluded.verbunden_am)",
+                           [(self._nummer(konto_id), profil, name, tag, regeln.namensschluessel(name))
+                            for profil, (name, tag) in kontakte.items()])
+            # Profile, die schon eine Person aus Nachrichten haben: Passt der Name zu einer anderen, ein Vorschlag.
+            for z in db.execute("SELECT DISTINCT kn.person_id FROM kennungen kn JOIN linkedin_kontakte lk ON lk.profil = kn.wert"
+                                " WHERE kn.art = 'linkedin' AND kn.person_id IS NOT NULL AND kn.stand IN " + _WIRKSAM).fetchall():
+                self._vorschlaege_suchen(z["person_id"])
+
+    def _faden(self, konto_id: int, kennung: str, verweise: list[str]):
+        """Die Unterhaltung, zu der eine Mail nach ihren Verweisen gehört, oder nichts.
+
+        Verbindet die Mail mehrere bisher getrennte Unterhaltungen, werden sie eine. Das kommt vor, weil die Ordner
+        nacheinander abgeholt werden: Eine Antwort im Eingang bezieht sich auf eine eigene Mail, die erst später aus
+        „Gesendet“ kommt. Es bleibt die Unterhaltung mit der ältesten Nachricht; die anderen gibt es danach nicht mehr."""
+        gefunden = {}
+        for bezug in [*reversed(verweise), kennung]:
+            z = self.db.execute("SELECT u.* FROM verweise v JOIN unterhaltungen u ON u.id = v.unterhaltung_id"
+                                " WHERE v.konto_id = ? AND v.kennung = ?", (konto_id, bezug)).fetchone()
+            if z:
+                gefunden.setdefault(z["id"], z)
+        if len(gefunden) < 2:
+            return next(iter(gefunden.values()), None)
+        bleibt = min(gefunden.values(), key=lambda z: (z["erste_zeit"] or "9", z["id"]))["id"]
+        db = self.db
+        for weg in gefunden:
+            if weg == bleibt:
+                continue
+            db.execute("UPDATE nachrichten SET unterhaltung_id = ? WHERE unterhaltung_id = ?", (bleibt, weg))
+            db.execute("INSERT OR IGNORE INTO beteiligte (unterhaltung_id, kennung_id) SELECT ?, kennung_id FROM beteiligte"
+                       " WHERE unterhaltung_id = ?", (bleibt, weg))
+            db.execute("UPDATE verweise SET unterhaltung_id = ? WHERE unterhaltung_id = ?", (bleibt, weg))
+            db.execute("UPDATE einordnungen SET unterhaltung_id = ? WHERE unterhaltung_id = ?", (bleibt, weg))
+            db.execute("UPDATE verlauf SET gegenstand_id = ? WHERE gegenstand = 'unterhaltung' AND gegenstand_id = ?", (bleibt, weg))
+            db.execute("UPDATE OR IGNORE wartend SET unterhaltung_id = ? WHERE unterhaltung_id = ?", (bleibt, weg))
+            db.execute("UPDATE unterhaltungen SET titel = ? WHERE id = ? AND titel = ''", (gefunden[weg]["titel"], bleibt))
+            db.execute("DELETE FROM unterhaltungen WHERE id = ?", (weg,))
+        db.execute("UPDATE unterhaltungen SET anzahl = (SELECT COUNT(*) FROM nachrichten WHERE unterhaltung_id = :u),"
+                   " erste_zeit = (SELECT MIN(zeit) FROM nachrichten WHERE unterhaltung_id = :u),"
+                   " letzte_zeit = (SELECT MAX(zeit) FROM nachrichten WHERE unterhaltung_id = :u) WHERE id = :u", {"u": bleibt})
+        return db.execute("SELECT * FROM unterhaltungen WHERE id = ?", (bleibt,)).fetchone()
+
+    def _aufnehmen(self, konto, roh) -> dict:
+        """Eine Rohnachricht aufnehmen; nur innerhalb einer Änderung aufrufen."""
+        roh = _nur(roh, _ROH_FELDER)
+        # Kennungen müssen ganz passen (an ihnen hängt „nicht doppelt“); Inhalte fremder Herkunft werden notfalls gekürzt,
+        # damit an einem überlangen Betreff keine ganze Nachricht scheitert.
+        kennung = regeln.text_lesen(roh.get("kennung"), 1000, "eingabe", pflicht=True)
+        zeit = regeln.zeitpunkt_lesen(roh.get("zeit"))
+        richtung = roh.get("richtung")
+        if richtung is not None and richtung not in regeln.RICHTUNGEN:
+            raise Fehler("richtung")
+        betreff = regeln.text_lesen(roh.get("betreff"), 1000, "eingabe", kuerzen=True)
+        text = "" if roh.get("text") is None else roh["text"]
+        if not isinstance(text, str):
+            raise Fehler("eingabe")
+        text = regeln.lesbar(text)
+        gekuerzt = len(text) > TEXT_HOECHSTENS
+        text = text[:TEXT_HOECHSTENS]
+        original = regeln.text_lesen(roh.get("original"), 1000, "eingabe")
+        adresse = regeln.text_lesen(roh.get("adresse"), 2000, "eingabe")
+        termin_kennung = regeln.text_lesen(roh.get("termin_kennung"), 1000, "eingabe")
+        anhaenge = []
+        for anhang in _liste(roh.get("anhaenge")):
+            anhang = _nur(anhang, {"name", "art", "groesse"})
+            groesse = anhang.get("groesse")
+            if groesse is not None and (isinstance(groesse, bool) or not isinstance(groesse, int) or not 0 <= groesse <= _GROESSTE_ZAHL):
+                raise Fehler("eingabe")
+            anhaenge.append((regeln.text_lesen(anhang.get("name"), 300, "eingabe", kuerzen=True),
+                             regeln.text_lesen(anhang.get("art"), 100, "eingabe", kuerzen=True), groesse))
+        empfaenger_roh = _liste(roh.get("an"))
+        unterhaltung_roh = {"kennung": kennung} if roh.get("unterhaltung") is None else roh["unterhaltung"]
+        im_chat_roh = _liste(_nur(unterhaltung_roh, {"kennung", "titel", "art", "beteiligte"}).get("beteiligte"))
+        verweise = None
+        if roh.get("verweise") is not None:
+            if roh.get("unterhaltung") is not None and "kennung" in roh["unterhaltung"]:
+                raise Fehler("eingabe")  # entweder nennt die Quelle den Faden selbst oder die Verweise, nicht beides
+            verweise = list(dict.fromkeys(regeln.text_lesen(v, 1000, "eingabe", pflicht=True) for v in _liste(roh["verweise"])))
+            if len(verweise) > VERWEISE_HOECHSTENS:
+                verweise = verweise[:1] + verweise[1 - VERWEISE_HOECHSTENS:]
+        db = self.db
+        schon = db.execute("SELECT id, unterhaltung_id, richtung, absender_id FROM nachrichten WHERE konto_id = ? AND quelle_kennung = ?",
+                           (konto["id"], kennung)).fetchone()
+        if schon:
+            if verweise is not None and richtung == "ausgehend" and schon["richtung"] != "ausgehend":
+                # Dieselbe Mail lag schon im Eingang und kommt jetzt aus „Gesendet“: Sie ist von mir. Ihr Absender ist
+                # dann kein Beteiligter mehr, außer er kommt in der Unterhaltung auch sonst vor.
+                db.execute("UPDATE nachrichten SET richtung = 'ausgehend' WHERE id = ?", (schon["id"],))
+                db.execute(
+                    "DELETE FROM beteiligte WHERE unterhaltung_id = :u AND kennung_id = :k AND NOT EXISTS (SELECT 1 FROM nachrichten n"
+                    " WHERE n.unterhaltung_id = :u AND ((n.absender_id = :k AND n.richtung = 'eingehend') OR EXISTS"
+                    " (SELECT 1 FROM empfaenger e WHERE e.nachricht_id = n.id AND e.kennung_id = :k)))",
+                    {"u": schon["unterhaltung_id"], "k": schon["absender_id"]})
+            return {"aufgenommen": False, "grund": "doppelt", "nachricht": schon["id"], "unterhaltung": schon["unterhaltung_id"]}
+        if verweise is None:
+            unterhaltung = self._unterhaltung(konto["id"], unterhaltung_roh)
+        else:
+            unterhaltung = self._faden(konto["id"], kennung, verweise)
+            if unterhaltung is None:
+                wurzel = verweise[0] if verweise else kennung
+                if len(wurzel) > 900:
+                    wurzel = hashlib.sha256(wurzel.encode("utf-8", "replace")).hexdigest()
+                unterhaltung = self._unterhaltung(konto["id"], {**unterhaltung_roh, "kennung": "faden:" + wurzel})
+        if unterhaltung["art"] == "gruppe" and not unterhaltung["gruppe_ausgewaehlt"]:
+            return {"aufgenommen": False, "grund": "gruppe_nicht_ausgewaehlt", "nachricht": None, "unterhaltung": unterhaltung["id"]}
+        absender = self._kennung(roh["von"]) if roh.get("von") is not None else None
+        im_chat = [self._kennung(angabe) for angabe in im_chat_roh]
+        empfaenger = {}
+        for angabe in empfaenger_roh:
+            angabe = dict(_nur(angabe, {"art", "wert", "name", "rolle"}))
+            rolle = angabe.pop("rolle", "an")
+            if rolle not in regeln.EMPFAENGER_ROLLEN:
+                raise Fehler("eingabe")
+            z = self._kennung(angabe)
+            empfaenger.setdefault(z["id"], (z, rolle))
+        # Nennt die Quelle selbst „von mir“, ist der Absender mein eigenes Profil dort und kein Beteiligter.
+        von_mir = richtung == "ausgehend" or (richtung is None and bool(absender and absender["eigen"]))
+        if richtung is None:
+            richtung = "ausgehend" if von_mir else "eingehend"
+        nummer = db.execute(
+            "INSERT INTO nachrichten (konto_id, unterhaltung_id, quelle_kennung, zeit, richtung, absender_id, betreff, text,"
+            " gekuerzt, original, adresse, termin_kennung, aufgenommen) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (konto["id"], unterhaltung["id"], kennung, zeit, richtung, absender and absender["id"], betreff, text, int(gekuerzt),
+             original, adresse, termin_kennung, _jetzt())).lastrowid
+        for z, rolle in empfaenger.values():
+            db.execute("INSERT INTO empfaenger (nachricht_id, kennung_id, rolle) VALUES (?, ?, ?)", (nummer, z["id"], rolle))
+        for name, art, groesse in anhaenge:
+            db.execute("INSERT INTO anhaenge (nachricht_id, name, art, groesse) VALUES (?, ?, ?, ?)", (nummer, name, art, groesse))
+        dabei = [z["id"] for z in ([] if von_mir or absender is None else [absender]) + [z for z, _ in empfaenger.values()] + im_chat
+                 if not z["eigen"]]
+        for kennung_id in dabei:
+            db.execute("INSERT OR IGNORE INTO beteiligte (unterhaltung_id, kennung_id) VALUES (?, ?)", (unterhaltung["id"], kennung_id))
+        # Paket 3: Aus den Beteiligten werden Personen, und der Dienst sucht Gründe für Vorschläge.
+        self._kontakte(unterhaltung["art"], dabei, nummer, None if von_mir or absender is None else absender["id"], text)
+        db.execute("UPDATE unterhaltungen SET anzahl = anzahl + 1, erste_zeit = min(coalesce(erste_zeit, ?), ?),"
+                   " letzte_zeit = max(coalesce(letzte_zeit, ?), ?) WHERE id = ?", (zeit, zeit, zeit, zeit, unterhaltung["id"]))
+        if verweise is not None:
+            if unterhaltung["erste_zeit"] is not None and zeit < unterhaltung["erste_zeit"]:
+                # Diese Mail ist älter als alles, was vom Faden schon da ist (der Eingang wird vor „Gesendet“ abgeholt):
+                # Art und Titel des Fadens kommen von seiner ersten Mail, nicht von der zuerst abgeholten.
+                titel = regeln.text_lesen(unterhaltung_roh.get("titel"), 300, "eingabe", kuerzen=True)
+                db.execute("UPDATE unterhaltungen SET art = ?, titel = CASE WHEN ? != '' THEN ? ELSE titel END WHERE id = ?",
+                           (unterhaltung_roh.get("art", "direkt"), titel, titel, unterhaltung["id"]))
+            db.executemany("INSERT OR IGNORE INTO verweise (konto_id, kennung, unterhaltung_id) VALUES (?, ?, ?)",
+                           [(konto["id"], bezug, unterhaltung["id"]) for bezug in [kennung, *verweise]])
+        return {"aufgenommen": True, "grund": "", "nachricht": nummer, "unterhaltung": unterhaltung["id"]}
+
+    def termin_aufnehmen(self, konto_id: int, roh: dict) -> dict:
+        """Nimmt einen Termin aus einem Kalender-Konto auf (nur Ablage; die Verknüpfung mit Nachrichten kommt mit Paket 6).
+
+        `roh`: kennung (Termin-Kennung des Kalenders), folge (nur bei Serien: was diesen einen Termin der Serie
+        kennzeichnet, etwa sein ursprünglicher Beginn), titel, beginn, ende (mit Zeitzone; bei ganztags=True Tage als
+        JJJJ-MM-TT, das Ende ist der letzte Tag selbst), ort, veranstalter {art, wert, name}, teilnehmer [{art, wert, name}],
+        abgesagt (bleibt gespeichert, `termine` liefert ihn nicht; ohne Angabe gilt er als nicht abgesagt).
+        Derselbe Termin unverändert ändert nichts; mit anderen Angaben wird er aktualisiert.
+        Antwort: {aufgenommen, grund, termin}; grund ist leer (neu), `geaendert` oder `unveraendert`.
+        """
+        roh = _nur(roh, _TERMIN_FELDER)
+        kennung = regeln.text_lesen(roh.get("kennung"), 1000, "eingabe", pflicht=True)
+        folge = regeln.text_lesen(roh.get("folge"), 100, "eingabe")
+        titel = regeln.text_lesen(roh.get("titel"), 500, "eingabe", kuerzen=True)
+        ort = regeln.text_lesen(roh.get("ort"), 500, "eingabe", kuerzen=True)
+        ganztags = _wahr(roh.get("ganztags", False))
+        abgesagt = _wahr(roh.get("abgesagt", False))
+        lesen = regeln.tag_lesen if ganztags else regeln.zeitpunkt_lesen
+        beginn = lesen(roh.get("beginn"))
+        ende = lesen(roh.get("ende")) if roh.get("ende") is not None else beginn
+        if ende < beginn:
+            raise Fehler("zeitraum")
+        with self._schreiben() as db:
+            konto = self._eins("SELECT * FROM konten WHERE id = ?", self._nummer(konto_id))
+            if konto["kanal"] != "kalender":
+                raise Fehler("konto_kanal")
+            veranstalter = self._kennung(roh["veranstalter"])["id"] if roh.get("veranstalter") is not None else None
+            teilnehmer = sorted({self._kennung(angabe)["id"] for angabe in _liste(roh.get("teilnehmer"))})
+            neu = (titel, beginn, ende, ganztags, ort, veranstalter, abgesagt)
+            alt = db.execute("SELECT * FROM termine WHERE konto_id = ? AND quelle_kennung = ? AND folge = ?",
+                             (konto["id"], kennung, folge)).fetchone()
+            jetzt = _jetzt()
+            if alt is None:
+                nummer = db.execute(
+                    "INSERT INTO termine (konto_id, quelle_kennung, folge, titel, beginn, ende, ganztags, ort, veranstalter_id, abgesagt, aufgenommen, geaendert)"
+                    " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", (konto["id"], kennung, folge, *neu, jetzt, jetzt)).lastrowid
+                grund = ""
+            else:
+                nummer = alt["id"]
+                bisher = [z[0] for z in db.execute("SELECT kennung_id FROM teilnehmer WHERE termin_id = ? ORDER BY kennung_id", (nummer,))]
+                if neu == tuple(alt[s] for s in ("titel", "beginn", "ende", "ganztags", "ort", "veranstalter_id", "abgesagt")) and bisher == teilnehmer:
+                    return {"aufgenommen": False, "grund": "unveraendert", "termin": nummer}
+                db.execute("UPDATE termine SET titel = ?, beginn = ?, ende = ?, ganztags = ?, ort = ?, veranstalter_id = ?, abgesagt = ?, geaendert = ?"
+                           " WHERE id = ?", (*neu, jetzt, nummer))
+                db.execute("DELETE FROM teilnehmer WHERE termin_id = ?", (nummer,))
+                grund = "geaendert"
+            db.executemany("INSERT INTO teilnehmer (termin_id, kennung_id) VALUES (?, ?)", [(nummer, k) for k in teilnehmer])
+        return {"aufgenommen": True, "grund": grund, "termin": nummer}
+
+    # ---- Lesen ------------------------------------------------------------------------------------------------
+
+    def _kennungen(self, sql: str, *werte) -> list[dict]:
+        return [self._kennung_aus(z) for z in self.db.execute("SELECT " + self._KENNUNG_SPALTEN + sql, werte)]
+
+    def _unterhaltung_aus(self, z) -> dict:
+        beteiligte = self._kennungen(" JOIN beteiligte b ON b.kennung_id = kn.id WHERE b.unterhaltung_id = ?"
+                                     " ORDER BY kn.id LIMIT ?", z["id"], BETEILIGTE_HOECHSTENS)
+        anzahl = self.db.execute("SELECT COUNT(*) FROM beteiligte WHERE unterhaltung_id = ?", (z["id"],)).fetchone()[0]
+        letzte = self.db.execute("SELECT id, zeit, richtung, betreff, text FROM nachrichten WHERE unterhaltung_id = ?"
+                                 " ORDER BY zeit DESC, id DESC LIMIT 1", (z["id"],)).fetchone()
+        wahl = z["gruppe_ausgewaehlt"]
+        return {
+            "id": z["id"], "titel": z["titel"], "art": z["art"],
+            "konto": {"id": z["konto_id"], "kanal": z["kanal"], "bezeichnung": z["bezeichnung"]},
+            "gruppe_ausgewaehlt": None if wahl is None else bool(wahl),
+            "erste_zeit": z["erste_zeit"], "letzte_zeit": z["letzte_zeit"], "anzahl": z["anzahl"],
+            "beteiligte": beteiligte, "beteiligte_anzahl": anzahl,
+            "wartend": bool(letzte and self.db.execute("SELECT 1 FROM wartend WHERE unterhaltung_id = ? AND nachricht_id = ?",
+                                                       (z["id"], letzte["id"])).fetchone()),
+            "letzte": letzte and {"id": letzte["id"], "zeit": letzte["zeit"], "richtung": letzte["richtung"],
+                                  "auszug": _auszug(letzte["text"] or letzte["betreff"])},
+        }
+
+    _UNTERHALTUNG = ("SELECT u.*, k.kanal, k.bezeichnung FROM unterhaltungen u JOIN konten k ON k.id = u.konto_id"
+                     " WHERE u.anzahl > 0")
+
+    def unterhaltungen(self, vor: str | None = None, anzahl: int = ABSCHNITT_VORGABE, kanal: str | None = None,
+                       art: str | None = None, konto: int | None = None, person: int | None = None,
+                       fuer_claude: bool = False) -> dict:
+        """Unterhaltungen, neueste zuerst, in Abschnitten: {unterhaltungen, weiter}. `weiter` ist die Marke für den
+        nächsten (älteren) Abschnitt oder leer, wenn es keinen gibt; sie kommt als `vor` wieder herein.
+        Mit `person` ist es deren Kontakt-Geschichte: alle Unterhaltungen über alle Kanäle, an denen sie beteiligt ist."""
+        anzahl, marke = _anzahl(anzahl), _marke_lesen(vor)
+        sql, werte = self._UNTERHALTUNG, []
+        if kanal is not None:
+            if kanal not in regeln.KANAELE:
+                raise Fehler("kanal")
+            sql, werte = sql + " AND k.kanal = ?", werte + [kanal]
+        if art is not None:
+            if art not in regeln.UNTERHALTUNG_ARTEN:
+                raise Fehler("unterhaltung_art")
+            sql, werte = sql + " AND u.art = ?", werte + [art]
+        if konto is not None:
+            sql, werte = sql + " AND u.konto_id = ?", werte + [self._nummer(konto)]
+        if person is not None:
+            sql, werte = sql + _MIT_PERSON, werte + [self._person_zeile(person, fuer_claude)["id"]]
+        if marke:
+            sql, werte = sql + " AND (u.letzte_zeit, u.id) < (?, ?)", werte + list(marke)
+        if fuer_claude:
+            sql += _FUER_CLAUDE
+        zeilen = self.db.execute(sql + " ORDER BY u.letzte_zeit DESC, u.id DESC LIMIT ?", werte + [anzahl + 1]).fetchall()
+        mehr, zeilen = len(zeilen) > anzahl, zeilen[:anzahl]
+        return {"unterhaltungen": [self._unterhaltung_aus(z) for z in zeilen],
+                "weiter": _marke(zeilen[-1]["letzte_zeit"], zeilen[-1]["id"]) if mehr else None}
+
+    def _unterhaltung_zeile(self, unterhaltung_id, fuer_claude: bool):
+        return self._eins(self._UNTERHALTUNG + " AND u.id = ?" + (_FUER_CLAUDE if fuer_claude else ""), self._nummer(unterhaltung_id))
+
+    def unterhaltung(self, unterhaltung_id: int, fuer_claude: bool = False) -> dict:
+        """Kopf einer Unterhaltung. Eine für Claude ausgenommene gibt es für Claude nicht (`unbekannt`)."""
+        return self._unterhaltung_aus(self._unterhaltung_zeile(unterhaltung_id, fuer_claude))
+
+    # ---- Offenes: „Wartet auf mich“ und „Ich warte“ (regeln.offen) -------------------------------------------------
+
+    def _offen_zeilen(self, welche: str, person: int | None, jetzt: str, marke, fuer_claude: bool):
+        """Direkte Unterhaltungen, an denen gemessen an ihrer letzten Nachricht etwas offen ist, neueste zuerst."""
+        sql = ("SELECT u.*, k.kanal, k.bezeichnung, n.zeit AS n_zeit, n.text AS n_text, n.betreff AS n_betreff, w.nachricht_id AS markiert"
+               " FROM unterhaltungen u JOIN konten k ON k.id = u.konto_id"
+               " JOIN nachrichten n ON n.id = (SELECT id FROM nachrichten WHERE unterhaltung_id = u.id ORDER BY zeit DESC, id DESC LIMIT 1)"
+               " LEFT JOIN wartend w ON w.unterhaltung_id = u.id AND w.nachricht_id = n.id"
+               " WHERE u.art = 'direkt' AND u.anzahl > 0 AND n.richtung = ? AND u.letzte_zeit >= ?")
+        werte: list = ["eingehend" if welche == "wartet_auf_mich" else "ausgehend", regeln.offen_seit(jetzt, self.offen_tage)]
+        if person is not None:
+            sql, werte = sql + _MIT_PERSON, werte + [person]
+        if marke:
+            sql, werte = sql + " AND (u.letzte_zeit, u.id) < (?, ?)", werte + list(marke)
+        if fuer_claude:
+            sql += _FUER_CLAUDE
+        for z in self.db.execute(sql + " ORDER BY u.letzte_zeit DESC, u.id DESC", werte):
+            richtung = "eingehend" if welche == "wartet_auf_mich" else "ausgehend"
+            if regeln.offen(richtung, z["n_zeit"], z["n_text"] or z["n_betreff"], z["markiert"] is not None, jetzt,
+                            self.antwortfrist_stunden, self.offen_tage) == welche:
+                yield z
+
+    def _offen(self, welche: str, vor, anzahl, person, jetzt, fuer_claude: bool) -> dict:
+        anzahl, marke = _anzahl(anzahl), _marke_lesen(vor)
+        jetzt = _jetzt() if jetzt is None else regeln.zeitpunkt_lesen(jetzt)
+        if person is not None:
+            person = self._person_zeile(person, fuer_claude)["id"]
+        zeilen = []
+        for z in self._offen_zeilen(welche, person, jetzt, marke, fuer_claude):
+            zeilen.append(z)
+            if len(zeilen) > anzahl:
+                break
+        mehr, zeilen = len(zeilen) > anzahl, zeilen[:anzahl]
+        return {"unterhaltungen": [self._unterhaltung_aus(z) for z in zeilen],
+                "weiter": _marke(zeilen[-1]["letzte_zeit"], zeilen[-1]["id"]) if mehr else None}
+
+    def wartet_auf_mich(self, vor: str | None = None, anzahl: int = ABSCHNITT_VORGABE, person: int | None = None,
+                        jetzt: str | None = None, fuer_claude: bool = False) -> dict:
+        """Direkte Unterhaltungen, deren letzte Nachricht eingehend und älter als die Antwortfrist ist: {unterhaltungen,
+        weiter}, neueste zuerst. Mit `person` nur die mit ihr. `jetzt` (Zeitpunkt mit Zeitzone) nur für Proben."""
+        return self._offen("wartet_auf_mich", vor, anzahl, person, jetzt, fuer_claude)
+
+    def ich_warte(self, vor: str | None = None, anzahl: int = ABSCHNITT_VORGABE, person: int | None = None,
+                  jetzt: str | None = None, fuer_claude: bool = False) -> dict:
+        """Direkte Unterhaltungen, deren letzte Nachricht von mir ist und eine Frage enthält oder die ich als wartend
+        markiert habe: {unterhaltungen, weiter}, neueste zuerst."""
+        return self._offen("ich_warte", vor, anzahl, person, jetzt, fuer_claude)
+
+    def unterhaltung_wartend(self, unterhaltung_id: int, wartend: bool, wer: str = "ich") -> dict:
+        """Markiert, dass ich in dieser Unterhaltung auf eine Antwort warte (oder nimmt das zurück). Geht nur, wenn die
+        letzte Nachricht von mir ist; die nächste Nachricht hebt die Markierung von selbst auf."""
+        self._nur_ich(wer)
+        wartend = bool(_wahr(wartend))
+        with self._schreiben() as db:
+            u = self._unterhaltung_zeile(unterhaltung_id, False)
+            letzte = db.execute("SELECT id, richtung FROM nachrichten WHERE unterhaltung_id = ? ORDER BY zeit DESC, id DESC LIMIT 1",
+                                (u["id"],)).fetchone()
+            gilt = db.execute("SELECT 1 FROM wartend WHERE unterhaltung_id = ? AND nachricht_id = ?", (u["id"], letzte["id"])).fetchone()
+            if wartend and not gilt:
+                if u["art"] != "direkt" or letzte["richtung"] != "ausgehend":
+                    raise Fehler("wartend_nicht_moeglich")
+                db.execute("INSERT OR REPLACE INTO wartend (unterhaltung_id, nachricht_id, am, wer) VALUES (?, ?, ?, ?)",
+                           (u["id"], letzte["id"], _jetzt(), wer))
+                self._vermerken(wer, "unterhaltung", u["id"], "wartend", wert=True)
+            elif not wartend and gilt:
+                db.execute("DELETE FROM wartend WHERE unterhaltung_id = ?", (u["id"],))
+                self._vermerken(wer, "unterhaltung", u["id"], "wartend", wert=False)
+        return self.unterhaltung(u["id"])
+
+    def _nachricht_aus(self, z) -> dict:
+        return {
+            "id": z["id"], "unterhaltung": z["unterhaltung_id"], "zeit": z["zeit"], "richtung": z["richtung"],
+            "von": self._kennung_aus(z, "von_"),
+            "an": [{**self._kennung_aus(e), "rolle": e["rolle"]} for e in self.db.execute(
+                "SELECT e.rolle, " + self._KENNUNG_SPALTEN + " JOIN empfaenger e ON e.kennung_id = kn.id"
+                " WHERE e.nachricht_id = ? ORDER BY kn.id", (z["id"],))],
+            "betreff": z["betreff"], "text": z["text"], "gekuerzt": bool(z["gekuerzt"]), "adresse": z["adresse"],
+            "termin_kennung": z["termin_kennung"],
+            "anhaenge": [dict(a) for a in self.db.execute(
+                "SELECT name, art, groesse FROM anhaenge WHERE nachricht_id = ? ORDER BY id", (z["id"],))],
+        }
+
+    _NACHRICHT = ("SELECT n.*, kn.art AS von_art, kn.wert AS von_wert, kn.name AS von_name, kn.eigen AS von_eigen,"
+                  " kn.stand AS von_stand, kn.person_id AS von_person_id, p.name AS von_person_name"
+                  " FROM nachrichten n LEFT JOIN kennungen kn ON kn.id = n.absender_id LEFT JOIN personen p ON p.id = kn.person_id")
+
+    def nachrichten(self, unterhaltung_id: int, vor: str | None = None, anzahl: int = ABSCHNITT_VORGABE,
+                    fuer_claude: bool = False) -> dict:
+        """Nachrichten einer Unterhaltung in Abschnitten: {nachrichten, weiter}. Der jüngste Abschnitt kommt zuerst,
+        darin stehen die Nachrichten in zeitlicher Folge; `weiter` führt zum nächstälteren Abschnitt."""
+        anzahl, marke = _anzahl(anzahl), _marke_lesen(vor)
+        nummer = self._unterhaltung_zeile(unterhaltung_id, fuer_claude)["id"]
+        sql, werte = self._NACHRICHT + " WHERE n.unterhaltung_id = ?", [nummer]
+        if marke:
+            sql, werte = sql + " AND (n.zeit, n.id) < (?, ?)", werte + list(marke)
+        zeilen = self.db.execute(sql + " ORDER BY n.zeit DESC, n.id DESC LIMIT ?", werte + [anzahl + 1]).fetchall()
+        mehr, zeilen = len(zeilen) > anzahl, zeilen[:anzahl]
+        return {"nachrichten": [self._nachricht_aus(z) for z in reversed(zeilen)],
+                "weiter": _marke(zeilen[-1]["zeit"], zeilen[-1]["id"]) if mehr else None}
+
+    def nachricht(self, nachricht_id: int, fuer_claude: bool = False) -> dict:
+        """Eine Nachricht vollständig. Für Claude meldet sich eine aus ausgenommener Unterhaltung, ausgenommenem Konto
+        oder mit ausgenommener Person wie eine unbekannte (`unbekannt`)."""
+        sql = (self._NACHRICHT + " JOIN unterhaltungen u ON u.id = n.unterhaltung_id JOIN konten k ON k.id = u.konto_id"
+               " WHERE n.id = ?" + (_FUER_CLAUDE if fuer_claude else ""))
+        return self._nachricht_aus(self._eins(sql, self._nummer(nachricht_id)))
+
+    def suche(self, text: str, vor: str | None = None, anzahl: int = 20, fuer_claude: bool = False) -> dict:
+        """Volltextsuche über Betreff und Text aller Nachrichten: {treffer, weiter}, neueste zuerst.
+
+        Jeder Treffer nennt Nachricht, Unterhaltung und einen Auszug rund um die Fundstelle."""
+        anfrage = regeln.suchanfrage(text)
+        anzahl, marke = _anzahl(anzahl), _marke_lesen(vor)
+        sql = ("SELECT n.id, n.zeit, n.richtung, n.betreff, n.unterhaltung_id, u.titel, u.art, u.konto_id, k.kanal,"
+               " k.bezeichnung, snippet(volltext, -1, '', '', '…', 24) AS auszug, kn.art AS von_art, kn.wert AS von_wert,"
+               " kn.name AS von_name, kn.eigen AS von_eigen, kn.stand AS von_stand, kn.person_id AS von_person_id,"
+               " p.name AS von_person_name"
+               " FROM volltext JOIN nachrichten n ON n.id = volltext.rowid JOIN unterhaltungen u ON u.id = n.unterhaltung_id"
+               " JOIN konten k ON k.id = u.konto_id LEFT JOIN kennungen kn ON kn.id = n.absender_id"
+               " LEFT JOIN personen p ON p.id = kn.person_id WHERE volltext MATCH ?")
+        werte = [anfrage]
+        if marke:
+            sql, werte = sql + " AND (n.zeit, n.id) < (?, ?)", werte + list(marke)
+        if fuer_claude:
+            sql += _FUER_CLAUDE
+        zeilen = self.db.execute(sql + " ORDER BY n.zeit DESC, n.id DESC LIMIT ?", werte + [anzahl + 1]).fetchall()
+        mehr, zeilen = len(zeilen) > anzahl, zeilen[:anzahl]
+        treffer = [{
+            "nachricht": z["id"], "zeit": z["zeit"], "richtung": z["richtung"], "betreff": z["betreff"],
+            "auszug": " ".join(z["auszug"].split()), "von": self._kennung_aus(z, "von_"),
+            "unterhaltung": {"id": z["unterhaltung_id"], "titel": z["titel"], "art": z["art"],
+                             "konto": {"id": z["konto_id"], "kanal": z["kanal"], "bezeichnung": z["bezeichnung"]}},
+        } for z in zeilen]
+        return {"treffer": treffer, "weiter": _marke(zeilen[-1]["zeit"], zeilen[-1]["id"]) if mehr else None}
+
+    def termine(self, von: str | None = None, bis: str | None = None, fuer_claude: bool = False) -> list[dict]:
+        """Termine, deren Beginn im Zeitraum liegt (Tage als JJJJ-MM-TT, beide eingeschlossen), nach Beginn geordnet; abgesagte fehlen."""
+        sql, werte = "SELECT t.*, k.kanal, k.bezeichnung FROM termine t JOIN konten k ON k.id = t.konto_id WHERE t.abgesagt = 0", []
+        if von is not None:
+            sql, werte = sql + " AND t.beginn >= ?", werte + [regeln.tag_lesen(von)]
+        if bis is not None:
+            sql, werte = sql + " AND t.beginn < ?", werte + [regeln.tag_lesen(bis) + "U"]  # „U“ liegt hinter „T…“
+        if fuer_claude:
+            sql += _FUER_CLAUDE_TERMIN
+        ergebnis = []
+        for z in self.db.execute(sql + " ORDER BY t.beginn, t.id", werte).fetchall():
+            veranstalter = self._kennungen(" WHERE kn.id = ?", z["veranstalter_id"])
+            ergebnis.append({
+                "id": z["id"], "kennung": z["quelle_kennung"], "folge": z["folge"], "titel": z["titel"], "beginn": z["beginn"], "ende": z["ende"],
+                "ganztags": bool(z["ganztags"]), "ort": z["ort"],
+                "konto": {"id": z["konto_id"], "kanal": z["kanal"], "bezeichnung": z["bezeichnung"]},
+                "veranstalter": veranstalter[0] if veranstalter else None,
+                "teilnehmer": self._kennungen(" JOIN teilnehmer t ON t.kennung_id = kn.id WHERE t.termin_id = ? ORDER BY kn.id", z["id"]),
+            })
+        return ergebnis
+
+    # ---- Konnektor: Zugänge und Leseprotokoll ---------------------------------------------------------------------
+    # Zugänge und Protokoll sieht und verwaltet nur der Besitzer; für Claude gibt es sie nicht.
+
+    @staticmethod
+    def _nicht_fuer_claude(fuer_claude: bool) -> None:
+        if fuer_claude:
+            raise Fehler("nur_ich")
+
+    def zugang_anlegen(self, art: str, bezeichnung: str) -> tuple[int, str]:
+        """Neuer Zugang für den Konnektor: (Nummer, Schlüssel). Der Schlüssel erscheint nur hier im Klartext."""
+        if art not in ZUGANG_ARTEN:
+            raise Fehler("eingabe")
+        bezeichnung = regeln.text_lesen(bezeichnung, 80, "bezeichnung", pflicht=True)
+        schluessel = secrets.token_urlsafe(32)
+        with self._schreiben() as db:
+            nummer = db.execute("INSERT INTO konnektor_zugaenge (art, bezeichnung, schluessel_hash, angelegt) VALUES (?, ?, ?, ?)",
+                                (art, bezeichnung, _schluessel_hash(schluessel), _jetzt())).lastrowid
+        return nummer, schluessel
+
+    def zugang_pruefen(self, schluessel: str) -> int | None:
+        """Nummer des gültigen, nicht widerrufenen Zugangs zu diesem Schlüssel, sonst None. Verglichen wird der Hash, in
+        konstanter Zeit und mit jedem Zugang. Ein Treffer setzt den letzten Zugriff (ohne den Stand weiterzuzählen)."""
+        if not isinstance(schluessel, str) or not 0 < len(schluessel) <= 200:
+            return None
+        gesucht, nummer = _schluessel_hash(schluessel).encode(), None
+        # Ein befristeter Zugang (Claude-App) gilt nach `gilt_bis` nicht mehr; ohne Frist gilt er bis zum Widerruf.
+        for z in self.db.execute("SELECT id, schluessel_hash FROM konnektor_zugaenge WHERE widerrufen IS NULL"
+                                 " AND (gilt_bis IS NULL OR gilt_bis >= ?)", (_jetzt(),)).fetchall():
+            if hmac.compare_digest(z["schluessel_hash"].encode(), gesucht):
+                nummer = z["id"]
+        if nummer is not None:
+            self.db.execute("UPDATE konnektor_zugaenge SET zuletzt = ? WHERE id = ?", (_jetzt(), nummer))
+        return nummer
+
+    def zugaenge(self, fuer_claude: bool = False) -> list[dict]:
+        """Alle Zugänge ohne Schlüssel und ohne Hash, älteste zuerst."""
+        self._nicht_fuer_claude(fuer_claude)
+        return [dict(z) for z in self.db.execute(
+            "SELECT id, art, bezeichnung, angelegt, zuletzt, widerrufen FROM konnektor_zugaenge ORDER BY id")]
+
+    def zugang_widerrufen(self, zugang_id: int) -> None:
+        """Widerruft einen Zugang; er öffnet ab sofort nichts mehr. Ein zweiter Widerruf ändert nichts."""
+        with self._schreiben() as db:
+            nummer = self._eins("SELECT id FROM konnektor_zugaenge WHERE id = ?", self._nummer(zugang_id))["id"]
+            db.execute("UPDATE konnektor_zugaenge SET widerrufen = ? WHERE id = ? AND widerrufen IS NULL", (_jetzt(), nummer))
+
+    def lesen_protokollieren(self, zugang: int, werkzeug: str, geliefert: dict) -> None:
+        """Ein Eintrag im Leseprotokoll: welcher Zugang wann mit welchem Werkzeug was bekam, nur als Nummern je Art.
+        Dabei fallen Einträge älter als LESEPROTOKOLL_TAGE weg. Kein Teil einer Änderung am Eingang (Stand bleibt)."""
+        if set(geliefert) - set(LESEPROTOKOLL_ARTEN):
+            raise Fehler("eingabe")
+        jetzt = datetime.now(timezone.utc)
+        grenze = (jetzt - timedelta(days=LESEPROTOKOLL_TAGE)).strftime("%Y-%m-%dT%H:%M:%SZ")
+        listen = [json.dumps([self._nummer(n) for n in geliefert.get(art, [])]) for art in LESEPROTOKOLL_ARTEN]
+        self.db.execute("BEGIN IMMEDIATE")
+        try:
+            self.db.execute("DELETE FROM leseprotokoll WHERE zeit < ?", (grenze,))
+            self.db.execute("INSERT INTO leseprotokoll (zugang, zeit, werkzeug, " + ", ".join(LESEPROTOKOLL_ARTEN)
+                            + ") VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                            (self._nummer(zugang), jetzt.strftime("%Y-%m-%dT%H:%M:%SZ"), werkzeug, *listen))
+        except BaseException:
+            self.db.execute("ROLLBACK")
+            raise
+        self.db.execute("COMMIT")
+
+    def leseprotokoll(self, zugang: int | None = None, fuer_claude: bool = False) -> list[dict]:
+        """Einträge des Leseprotokolls, älteste zuerst; mit `zugang` nur die dieses Zugangs."""
+        self._nicht_fuer_claude(fuer_claude)
+        sql, werte = "SELECT * FROM leseprotokoll", []
+        if zugang is not None:
+            sql, werte = sql + " WHERE zugang = ?", [self._nummer(zugang)]
+        return [{"id": z["id"], "zugang": z["zugang"], "zeit": z["zeit"], "werkzeug": z["werkzeug"],
+                 "geliefert": {art: json.loads(z[art]) for art in LESEPROTOKOLL_ARTEN}}
+                for z in self.db.execute(sql + " ORDER BY id", werte)]
+
+    # ---- Anmeldung (inbox/anmeldung.py prüft, hier steht nur, was gespeichert ist) -------------------------------
+    # Diese Änderungen zählen den Stand der Daten nicht weiter: Sie betreffen den Zugang, nicht die Nachrichten.
+
+    @contextmanager
+    def _still(self):
+        """Eine Änderung als Ganzes, ohne den Stand weiterzuzählen."""
+        self.db.execute("BEGIN IMMEDIATE")
+        try:
+            yield self.db
+        except BaseException:
+            self.db.execute("ROLLBACK")
+            raise
+        self.db.execute("COMMIT")
+
+    def code_anlegen(self, pruefwert: str, bis: str, jetzt: str) -> None:
+        with self._still() as db:
+            db.execute("DELETE FROM kopplungscodes WHERE bis < ?", (jetzt,))
+            db.execute("INSERT INTO kopplungscodes (pruefwert, bis) VALUES (?, ?)", (pruefwert, bis))
+
+    def code_einloesen(self, pruefwert: str, jetzt: str) -> int | None:
+        """Nummer des gültigen Codes mit diesem Prüfwert, der damit verbraucht ist; sonst None. Vergleich zeitkonstant."""
+        with self._still() as db:
+            db.execute("DELETE FROM kopplungscodes WHERE bis < ?", (jetzt,))
+            treffer = None
+            for zeile in db.execute("SELECT id, pruefwert FROM kopplungscodes").fetchall():
+                if hmac.compare_digest(zeile["pruefwert"], pruefwert):
+                    treffer = zeile["id"]
+            if treffer is not None:
+                db.execute("DELETE FROM kopplungscodes WHERE id = ?", (treffer,))
+            return treffer
+
+    def codes_verwerfen(self) -> None:
+        with self._still() as db:
+            db.execute("DELETE FROM kopplungscodes")
+
+    def aufgabe_anlegen(self, wert: str, zweck: str, code_id: int | None, name: str | None, bis: str, jetzt: str,
+                        hoechstens: int) -> None:
+        """Neue Aufgabe; abgelaufene und alle über die `hoechstens` neuesten hinaus fallen weg."""
+        with self._still() as db:
+            db.execute("DELETE FROM aufgaben WHERE bis < ?", (jetzt,))
+            db.execute("INSERT INTO aufgaben (wert, zweck, code_id, name, bis) VALUES (?, ?, ?, ?, ?)", (wert, zweck, code_id, name, bis))
+            db.execute("DELETE FROM aufgaben WHERE id NOT IN (SELECT id FROM aufgaben ORDER BY id DESC LIMIT ?)", (hoechstens,))
+
+    def aufgabe_verbrauchen(self, wert: str) -> sqlite3.Row | None:
+        """Die Aufgabe mit diesem Prüfwert; sie ist danach gelöscht, gleich was die Prüfung ergibt."""
+        with self._still() as db:
+            zeile = db.execute("SELECT * FROM aufgaben WHERE wert = ?", (wert,)).fetchone()
+            if zeile is not None:
+                db.execute("DELETE FROM aufgaben WHERE id = ?", (zeile["id"],))
+            return zeile
+
+    def passkey_anlegen(self, kennung: str, x: str, y: str, zaehler: int, name: str, sitzung: str, jetzt: str) -> bool:
+        """Legt den Passkey und seine erste Sitzung an; eine schon bekannte Kennung wird nicht noch einmal angelegt."""
+        with self._still() as db:
+            if db.execute("SELECT 1 FROM passkeys WHERE kennung = ?", (kennung,)).fetchone():
+                return False
+            nummer = db.execute("INSERT INTO passkeys (kennung, x, y, zaehler, name, angelegt, zuletzt) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                                (kennung, x, y, zaehler, name, jetzt, jetzt)).lastrowid
+            db.execute("INSERT INTO sitzungen (pruefwert, passkey_id, angelegt, zuletzt) VALUES (?, ?, ?, ?)", (sitzung, nummer, jetzt, jetzt))
+            return True
+
+    def passkey(self, kennung: str) -> sqlite3.Row | None:
+        """Ein Passkey, der nicht entzogen ist."""
+        return self.db.execute("SELECT * FROM passkeys WHERE kennung = ? AND entzogen IS NULL", (kennung,)).fetchone()
+
+    def passkey_benutzt(self, nummer: int, zaehler: int, jetzt: str) -> None:
+        with self._still() as db:
+            db.execute("UPDATE passkeys SET zaehler = ?, zuletzt = ? WHERE id = ?", (zaehler, jetzt, nummer))
+
+    def passkeys(self) -> list[sqlite3.Row]:
+        return self.db.execute("SELECT id, name, angelegt, zuletzt, entzogen FROM passkeys ORDER BY id").fetchall()
+
+    def passkey_entziehen(self, nummer, jetzt: str) -> None:
+        """Entzieht den Passkey und beendet alle seine Sitzungen."""
+        nummer = self._nummer(nummer)
+        with self._still() as db:
+            self._eins("SELECT 1 FROM passkeys WHERE id = ?", nummer)
+            db.execute("UPDATE passkeys SET entzogen = ? WHERE id = ? AND entzogen IS NULL", (jetzt, nummer))
+            db.execute("UPDATE sitzungen SET beendet = ? WHERE passkey_id = ? AND beendet IS NULL", (jetzt, nummer))
+
+    def sitzung_anlegen(self, pruefwert: str, passkey_id: int, jetzt: str) -> None:
+        with self._still() as db:
+            db.execute("INSERT INTO sitzungen (pruefwert, passkey_id, angelegt, zuletzt) VALUES (?, ?, ?, ?)", (pruefwert, passkey_id, jetzt, jetzt))
+
+    def sitzung(self, pruefwert: str) -> sqlite3.Row | None:
+        """Eine laufende Sitzung eines nicht entzogenen Passkeys."""
+        return self.db.execute(
+            "SELECT s.* FROM sitzungen s JOIN passkeys p ON p.id = s.passkey_id"
+            " WHERE s.pruefwert = ? AND s.beendet IS NULL AND p.entzogen IS NULL", (pruefwert,)).fetchone()
+
+    def sitzung_benutzt(self, pruefwert: str, jetzt: str) -> None:
+        with self._still() as db:
+            db.execute("UPDATE sitzungen SET zuletzt = ? WHERE pruefwert = ?", (jetzt, pruefwert))
+
+    def sitzung_beenden(self, pruefwert: str, jetzt: str) -> None:
+        with self._still() as db:
+            db.execute("UPDATE sitzungen SET beendet = ? WHERE pruefwert = ? AND beendet IS NULL", (jetzt, pruefwert))
+
+    # ---- Anmeldung der Claude-App (inbox/oauth.py prüft, hier steht nur, was gespeichert ist) ---------------------
+
+    def programm_anlegen(self, client_id: str, name: str, redirect_uri: str, jetzt: str, grenze: str, hoechstens: int) -> bool:
+        """Legt ein Programm an. Vorher fallen Programme ohne Zugang weg, die vor `grenze` angelegt sind; sind es danach
+        noch `hoechstens`, wird keines angelegt (False)."""
+        with self._still() as db:
+            db.execute("DELETE FROM oauth_programme WHERE angelegt < ? AND client_id NOT IN"
+                       " (SELECT client_id FROM konnektor_zugaenge WHERE client_id IS NOT NULL)", (grenze,))
+            if db.execute("SELECT COUNT(*) FROM oauth_programme").fetchone()[0] >= hoechstens:
+                return False
+            db.execute("INSERT INTO oauth_programme (client_id, name, redirect_uri, angelegt) VALUES (?, ?, ?, ?)",
+                       (client_id, name, redirect_uri, jetzt))
+            return True
+
+    def programm(self, client_id: str) -> sqlite3.Row | None:
+        return self.db.execute("SELECT * FROM oauth_programme WHERE client_id = ?", (client_id,)).fetchone()
+
+    def oauth_code_anlegen(self, pruefwert: str, client_id: str, redirect_uri: str, challenge: str, passkey_id: int,
+                           bis: str, jetzt: str) -> None:
+        """Neuer Code; abgelaufene fallen dabei weg."""
+        with self._still() as db:
+            db.execute("DELETE FROM oauth_codes WHERE bis < ?", (jetzt,))
+            db.execute("INSERT INTO oauth_codes (pruefwert, client_id, redirect_uri, code_challenge, passkey_id, bis)"
+                       " VALUES (?, ?, ?, ?, ?, ?)", (pruefwert, client_id, redirect_uri, challenge, passkey_id, bis))
+
+    def oauth_code_verbrauchen(self, pruefwert: str) -> sqlite3.Row | None:
+        """Der Code mit diesem Prüfwert; er ist danach gelöscht, gleich was die Prüfung ergibt."""
+        with self._still() as db:
+            zeile = db.execute("SELECT * FROM oauth_codes WHERE pruefwert = ?", (pruefwert,)).fetchone()
+            if zeile is not None:
+                db.execute("DELETE FROM oauth_codes WHERE pruefwert = ?", (pruefwert,))
+            return zeile
+
+    def oauth_codes_verwerfen(self, client_id: str) -> None:
+        """Alle offenen Codes eines Programms gelten nicht mehr (nach einem misslungenen Tausch)."""
+        with self._still() as db:
+            db.execute("DELETE FROM oauth_codes WHERE client_id = ?", (client_id,))
+
+    def oauth_zugang_anlegen(self, client_id: str, bezeichnung: str, schluessel_hash: str, gilt_bis: str,
+                             erneuerung_hash: str, erneuerung_bis: str, jetzt: str) -> int:
+        """Neuer Zugang der Art `claude_app` mit befristetem Zugangs- und Erneuerungsschlüssel (beide nur als Prüfwert)."""
+        with self._still() as db:
+            return db.execute(
+                "INSERT INTO konnektor_zugaenge (art, bezeichnung, schluessel_hash, angelegt, gilt_bis, erneuerung_hash,"
+                " erneuerung_bis, client_id) VALUES ('claude_app', ?, ?, ?, ?, ?, ?, ?)",
+                (bezeichnung, schluessel_hash, jetzt, gilt_bis, erneuerung_hash, erneuerung_bis, client_id)).lastrowid
+
+    def oauth_erneuern(self, alter_hash: str, client_id: str, schluessel_hash: str, gilt_bis: str, erneuerung_hash: str,
+                       erneuerung_bis: str, jetzt: str) -> bool:
+        """Ersetzt Zugangs- und Erneuerungsschlüssel des Zugangs mit diesem Erneuerungsschlüssel, wenn er gilt (nicht
+        widerrufen, nicht abgelaufen, vom selben Programm). Verglichen wird in konstanter Zeit mit jedem Zugang."""
+        with self._still() as db:
+            treffer = None
+            for z in db.execute("SELECT id, erneuerung_hash, client_id FROM konnektor_zugaenge WHERE art = 'claude_app'"
+                                " AND widerrufen IS NULL AND erneuerung_hash IS NOT NULL AND erneuerung_bis >= ?", (jetzt,)).fetchall():
+                if hmac.compare_digest(z["erneuerung_hash"], alter_hash) and hmac.compare_digest(z["client_id"], client_id):
+                    treffer = z["id"]
+            if treffer is None:
+                return False
+            db.execute("UPDATE konnektor_zugaenge SET schluessel_hash = ?, gilt_bis = ?, erneuerung_hash = ?, erneuerung_bis = ?"
+                       " WHERE id = ?", (schluessel_hash, gilt_bis, erneuerung_hash, erneuerung_bis, treffer))
+            return True

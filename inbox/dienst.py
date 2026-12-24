@@ -1,0 +1,447 @@
+"""Die Schnittstelle des Dienstes (HTTP, JSON). Sie reicht nur an `Speicher` und `Anmeldung` weiter.
+
+Zugang: Die Schnittstelle öffnet eine Sitzung nach der Anmeldung mit Passkey (Cookie `__Host-sitzung`) oder der Schlüssel
+der Instanz (`INBOX_SCHLUESSEL`, Kopf `Authorization: Bearer …`). Jede Anfrage geht zuerst durch `_zugang`; ohne beides
+ist die Antwort auf alles dieselbe, auch auf Pfade, die es nicht gibt. Offen sind allein die Gesundheitsprüfung, die
+nicht verrät, was hier läuft, die drei Schritte der Anmeldung selbst und die Hülle der Web-App ohne Daten (`seiten`). Den Konnektor für Claude (`/mcp`) öffnet
+allein ein gültiger, nicht widerrufener Konnektor-Zugang; weder der Schlüssel der Instanz noch eine Sitzung öffnen ihn,
+und ein Konnektor-Schlüssel nichts anderes.
+"""
+from __future__ import annotations
+
+import asyncio
+import hmac
+import logging
+import secrets
+
+from aiohttp import web
+
+from . import abruf_linkedin, abruf_mail, annahme_imessage, konnektor, oauth, seiten, texte
+from .anmeldung import Anmeldung
+from .einstellungen import Einstellungen
+from .regeln import Fehler
+from .speicher import Speicher
+
+SPEICHER = web.AppKey("speicher", Speicher)
+EINSTELLUNGEN = web.AppKey("einstellungen", Einstellungen)
+ANMELDUNG = web.AppKey("anmeldung", Anmeldung)
+OAUTH = web.AppKey("oauth", oauth.Oauth)
+SITZUNG_WERT = web.RequestKey("sitzung", str)  # Wert der Sitzung, die die Anfrage geöffnet hat
+_STATUS = {"unbekannt": 404, "anmeldung": 401, "intern": 500}
+_LOG = logging.getLogger("inbox.dienst")
+# Auf jeder Antwort: nichts zwischenspeichern, nichts für Suchmaschinen, und kein Hinweis darauf, womit der Dienst gebaut ist.
+_KOEPFE = {"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer",
+           "X-Robots-Tag": "noindex, nofollow", "Server": "-"}
+ZUGANG = web.RequestKey("zugang", int)  # Nummer des Konnektor-Zugangs einer Anfrage an `/mcp`
+GESUNDHEIT = "/api/gesundheit"
+MCP = "/mcp"
+SITZUNG = "__Host-sitzung"
+SITZUNG_COOKIE_TAGE = 90  # so lange hält der Browser das Cookie; ob die Sitzung gilt, entscheidet der Dienst
+# Ohne Sitzung erreichbar (nur POST): die Schritte der Anmeldung. Sie prüfen selbst und lehnen alles Übrige ab.
+OHNE_SITZUNG = ("/api/anmeldung/aufgabe", "/api/anmeldung/anlegen", "/api/anmeldung/anmelden")
+# Ohne Sitzung erreichbar, aber nur mit eingestellter Adresse: die Anmeldung der Claude-App (inbox/oauth.py).
+BESCHREIBUNG_RESSOURCE = "/.well-known/oauth-protected-resource"
+OAUTH_OFFEN = {("GET", BESCHREIBUNG_RESSOURCE), ("GET", "/.well-known/oauth-authorization-server"), ("POST", "/oauth/register"),
+               ("GET", "/oauth/authorize"), ("POST", "/oauth/aufgabe"), ("POST", "/oauth/bestaetigen"), ("POST", "/oauth/token")}
+
+
+def _sprache(anfrage: web.Request) -> str:
+    return texte.sprache_aus_kopf(anfrage.headers.get("Accept-Language"))
+
+
+def _antwort(daten, status: int = 200) -> web.Response:
+    return web.json_response(daten, status=status)
+
+
+async def _koepfe(anfrage: web.Request, antwort: web.StreamResponse) -> None:
+    antwort.headers.update(_KOEPFE)
+
+
+def _fehler_antwort(anfrage: web.Request, f: Fehler) -> web.Response:
+    meldung = texte.text(_sprache(anfrage), "fehler." + f.code, **f.angaben)
+    return _antwort({"fehler": f.code, "meldung": meldung}, _STATUS.get(f.code, 400))
+
+
+@web.middleware
+async def _fehler(anfrage: web.Request, handler):
+    """Fachliche Fehler werden zu einer Antwort mit Kennung und Text in der Sprache der Anfrage."""
+    try:
+        return await handler(anfrage)
+    except Fehler as f:
+        return _fehler_antwort(anfrage, f)
+    except oauth.Abweisung as a:  # Abweisungen der Anmeldung der Claude-App: nach dem Verfahren, ohne Grund im Klartext
+        return _antwort({"error": a.code}, 400)
+    except (web.HTTPNotFound, web.HTTPMethodNotAllowed):
+        return _fehler_antwort(anfrage, Fehler("unbekannt"))
+    except web.HTTPException:
+        raise
+    except Exception as f:  # noqa: BLE001 – hier endet jeder unerwartete Fehler
+        # Ins Protokoll kommt nur die Art des Fehlers, nie sein Text: Der könnte Inhalte von Nachrichten enthalten.
+        _LOG.error("Unerwarteter Fehler: %s", type(f).__name__)
+        return _fehler_antwort(anfrage, Fehler("intern"))
+
+
+@web.middleware
+async def _zugang(anfrage: web.Request, handler):
+    """Die eine Stelle, durch die jede Anfrage geht: Schlüssel der Instanz oder gültige Sitzung (Konnektor-Zugang: #6)."""
+    if ((anfrage.path == GESUNDHEIT or anfrage.path in seiten.OFFEN) and anfrage.method == "GET") or (
+            anfrage.path in OHNE_SITZUNG and anfrage.method == "POST"):
+        return await handler(anfrage)
+    adresse = anfrage.app[EINSTELLUNGEN].adresse
+    if (anfrage.method, anfrage.path) in OAUTH_OFFEN:
+        if not adresse:
+            raise Fehler("anmeldung")
+        return await handler(anfrage)
+    if anfrage.path == MCP:
+        kopf = anfrage.headers.get("Authorization", "")
+        zugang = anfrage.app[SPEICHER].zugang_pruefen(kopf[len("Bearer "):]) if kopf.startswith("Bearer ") else None
+        if zugang is None:
+            # Der Hinweis auf die Beschreibung lässt die Claude-App die Anmeldung beginnen (RFC 9728).
+            antwort = _fehler_antwort(anfrage, Fehler("anmeldung"))
+            if adresse:
+                antwort.headers["WWW-Authenticate"] = f'Bearer resource_metadata="{adresse}{BESCHREIBUNG_RESSOURCE}"'
+            return antwort
+        anfrage[ZUGANG] = zugang
+        return await handler(anfrage)
+    anmeldung = anfrage.app[ANMELDUNG]
+    # Ohne Adresse der Instanz gibt es keine Anmeldung: Dann lehnt jeder Anmelde-Endpunkt ab, auch mit dem Schlüssel.
+    if anfrage.path.startswith("/api/anmeldung/") and not anmeldung.rp_id:
+        raise Fehler("anmeldung")
+    if schluessel_passt(anfrage.app[EINSTELLUNGEN].schluessel, anfrage.headers.get("Authorization", "")):
+        return await handler(anfrage)
+    wert = anfrage.cookies.get(SITZUNG)
+    passkey = anmeldung.sitzung_pruefen(wert)
+    if passkey is None:
+        raise Fehler("anmeldung")
+    # Schreiben mit Sitzung nur von der eigenen Seite: Ein fremder Browser-Tab schickt das Cookie sonst mit.
+    if anfrage.method not in ("GET", "HEAD") and anfrage.headers.get("Origin") != anmeldung.adresse:
+        raise Fehler("anmeldung")
+    anfrage[SITZUNG_WERT] = wert
+    return await handler(anfrage)
+
+
+def schluessel_passt(schluessel: str, kopf: str) -> bool:
+    """Trägt der Kopf `Authorization` genau den Schlüssel der Instanz? Ohne eingestellten Schlüssel passt nichts."""
+    if not schluessel:
+        return False
+    # „surrogatepass“: Bytes im Kopf, die kein Text sind, dürfen den Vergleich nicht zum Absturz bringen.
+    return hmac.compare_digest(kopf.encode("utf-8", "surrogatepass"), ("Bearer " + schluessel).encode())
+
+
+async def _erwartung(anfrage: web.Request) -> None:
+    """Der Kopf `Expect` wird nicht eigens beantwortet. Sonst antwortete die Bibliothek darauf schon vor der Prüfung des
+    Zugangs und mit einer anderen Antwort als auf alles Übrige."""
+
+
+def _angaben(anfrage: web.Request, erlaubt: set[str]) -> dict:
+    """Angaben aus der Adresse (?a=b); unbekannte oder doppelte werden abgelehnt."""
+    angaben = anfrage.query
+    if set(angaben) - erlaubt or len(angaben) != len(set(angaben)):
+        raise Fehler("eingabe")
+    return dict(angaben)
+
+
+def _zahl(wert: str, code: str = "eingabe") -> int:
+    if not (wert.isascii() and wert.isdigit() and len(wert) <= 18):
+        raise Fehler(code)
+    return int(wert)
+
+
+def _abschnitt(angaben: dict) -> dict:
+    """`vor` und `anzahl` so, wie der Speicher sie erwartet."""
+    ergebnis = {}
+    if "vor" in angaben:
+        ergebnis["vor"] = angaben["vor"]
+    if "anzahl" in angaben:
+        ergebnis["anzahl"] = _zahl(angaben["anzahl"])
+    return ergebnis
+
+
+def _nummer(anfrage: web.Request) -> int:
+    return _zahl(anfrage.match_info["id"], "unbekannt")
+
+
+async def gesundheit(anfrage: web.Request) -> web.Response:
+    return _antwort({"ok": anfrage.app[SPEICHER].bereit()})
+
+
+async def stand(anfrage: web.Request) -> web.Response:
+    _angaben(anfrage, set())
+    return _antwort({"stand": anfrage.app[SPEICHER].stand()})
+
+
+async def konten(anfrage: web.Request) -> web.Response:
+    _angaben(anfrage, set())
+    return _antwort({"konten": anfrage.app[SPEICHER].konten()})
+
+
+async def unterhaltungen(anfrage: web.Request) -> web.Response:
+    angaben = _angaben(anfrage, {"vor", "anzahl", "kanal", "art", "konto", "person"})
+    filter_ = {name: angaben[name] for name in ("kanal", "art") if name in angaben}
+    for name in ("konto", "person"):
+        if name in angaben:
+            filter_[name] = _zahl(angaben[name])
+    return _antwort(anfrage.app[SPEICHER].unterhaltungen(**_abschnitt(angaben), **filter_))
+
+
+async def unterhaltung(anfrage: web.Request) -> web.Response:
+    _angaben(anfrage, set())
+    return _antwort({"unterhaltung": anfrage.app[SPEICHER].unterhaltung(_nummer(anfrage))})
+
+
+async def nachrichten(anfrage: web.Request) -> web.Response:
+    angaben = _angaben(anfrage, {"vor", "anzahl"})
+    return _antwort(anfrage.app[SPEICHER].nachrichten(_nummer(anfrage), **_abschnitt(angaben)))
+
+
+async def suche(anfrage: web.Request) -> web.Response:
+    angaben = _angaben(anfrage, {"q", "vor", "anzahl"})
+    return _antwort(anfrage.app[SPEICHER].suche(angaben.get("q", ""), **_abschnitt(angaben)))
+
+
+async def personen(anfrage: web.Request) -> web.Response:
+    angaben = _angaben(anfrage, {"merkmal"})
+    return _antwort({"personen": anfrage.app[SPEICHER].personen(**angaben)})
+
+
+async def person(anfrage: web.Request) -> web.Response:
+    _angaben(anfrage, set())
+    return _antwort({"person": anfrage.app[SPEICHER].person(_nummer(anfrage))})
+
+
+async def person_verlauf(anfrage: web.Request) -> web.Response:
+    angaben = _angaben(anfrage, {"vor", "anzahl"})
+    return _antwort(anfrage.app[SPEICHER].verlauf(_nummer(anfrage), **_abschnitt(angaben)))
+
+
+async def merkmale(anfrage: web.Request) -> web.Response:
+    _angaben(anfrage, set())
+    return _antwort({"merkmale": anfrage.app[SPEICHER].merkmale()})
+
+
+async def vorschlaege(anfrage: web.Request) -> web.Response:
+    angaben = _angaben(anfrage, {"stand", "person"})
+    if "person" in angaben:
+        angaben["person"] = _zahl(angaben["person"])
+    return _antwort({"vorschlaege": anfrage.app[SPEICHER].vorschlaege(**angaben)})
+
+
+def _offen(angaben: dict) -> dict:
+    ergebnis = _abschnitt(angaben)
+    if "person" in angaben:
+        ergebnis["person"] = _zahl(angaben["person"])
+    return ergebnis
+
+
+async def wartet_auf_mich(anfrage: web.Request) -> web.Response:
+    return _antwort(anfrage.app[SPEICHER].wartet_auf_mich(**_offen(_angaben(anfrage, {"vor", "anzahl", "person"}))))
+
+
+async def ich_warte(anfrage: web.Request) -> web.Response:
+    return _antwort(anfrage.app[SPEICHER].ich_warte(**_offen(_angaben(anfrage, {"vor", "anzahl", "person"}))))
+
+
+async def gruppen(anfrage: web.Request) -> web.Response:
+    _angaben(anfrage, set())
+    return _antwort({"gruppen": anfrage.app[SPEICHER].gruppen()})
+
+
+async def termine(anfrage: web.Request) -> web.Response:
+    angaben = _angaben(anfrage, {"von", "bis"})
+    return _antwort({"termine": anfrage.app[SPEICHER].termine(**angaben)})
+
+
+async def mcp(anfrage: web.Request) -> web.Response:
+    """Eine JSON-RPC-Nachricht des Konnektors; eine Benachrichtigung bekommt 202 ohne Inhalt."""
+    sprache = _sprache(anfrage)
+    try:
+        nachricht = await anfrage.json()
+    except (ValueError, RecursionError):  # auch tief verschachteltes JSON ist unlesbar, kein interner Fehler
+        return _antwort(konnektor.fehler_antwort(None, konnektor.UNLESBAR, sprache))
+    antwort = konnektor.bearbeiten(anfrage.app[SPEICHER], anfrage[ZUGANG], nachricht, sprache)
+    return web.Response(status=202) if antwort is None else _antwort(antwort)
+
+
+async def _nichts(anfrage: web.Request) -> web.Response:
+    raise Fehler("unbekannt")
+
+
+async def _eingabe(anfrage: web.Request) -> dict:
+    """Der Inhalt einer Anfrage zur Anmeldung; was kein JSON-Objekt ist, ist eine Abweisung."""
+    try:
+        daten = await anfrage.json()
+    except (ValueError, RecursionError):  # auch zu tief verschachteltes JSON ist nur eine Abweisung
+        raise Fehler("anmeldung") from None
+    if not isinstance(daten, dict):
+        raise Fehler("anmeldung")
+    return daten
+
+
+def _mit_sitzung(wert: str) -> web.Response:
+    antwort = _antwort({"ok": True})
+    antwort.set_cookie(SITZUNG, wert, max_age=SITZUNG_COOKIE_TAGE * 86400, path="/", secure=True, httponly=True, samesite="Strict")
+    return antwort
+
+
+async def anmeldung_aufgabe(anfrage: web.Request) -> web.Response:
+    daten, anmeldung = await _eingabe(anfrage), anfrage.app[ANMELDUNG]
+    if daten.get("zweck") == "anmelden":
+        return _antwort(anmeldung.aufgabe_anmelden())
+    if daten.get("zweck") == "anlegen":
+        return _antwort(anmeldung.aufgabe_anlegen(daten.get("code"), daten.get("name")))
+    raise Fehler("anmeldung")
+
+
+async def anmeldung_anlegen(anfrage: web.Request) -> web.Response:
+    return _mit_sitzung(anfrage.app[ANMELDUNG].anlegen(await _eingabe(anfrage)))
+
+
+async def anmeldung_anmelden(anfrage: web.Request) -> web.Response:
+    return _mit_sitzung(anfrage.app[ANMELDUNG].anmelden(await _eingabe(anfrage)))
+
+
+async def anmeldung_abmelden(anfrage: web.Request) -> web.Response:
+    anfrage.app[ANMELDUNG].abmelden(anfrage.get(SITZUNG_WERT))
+    antwort = _antwort({"ok": True})
+    antwort.del_cookie(SITZUNG, path="/", secure=True, httponly=True, samesite="Strict")
+    return antwort
+
+
+async def anmeldung_geraete(anfrage: web.Request) -> web.Response:
+    _angaben(anfrage, set())
+    return _antwort({"geraete": anfrage.app[ANMELDUNG].geraete(anfrage.get(SITZUNG_WERT))})
+
+
+async def anmeldung_code(anfrage: web.Request) -> web.Response:
+    return _antwort(anfrage.app[ANMELDUNG].code_ausstellen())
+
+
+async def anmeldung_entziehen(anfrage: web.Request) -> web.Response:
+    anfrage.app[ANMELDUNG].entziehen(_nummer(anfrage))
+    return _antwort({"ok": True})
+
+
+def _anmeldung_einhaengen(app: web.Application) -> None:
+    for pfad, handler in zip(OHNE_SITZUNG, (anmeldung_aufgabe, anmeldung_anlegen, anmeldung_anmelden)):
+        app.router.add_post(pfad, handler, expect_handler=_erwartung)
+    for pfad, handler in (("/api/anmeldung/abmelden", anmeldung_abmelden), ("/api/anmeldung/code", anmeldung_code),
+                          ("/api/anmeldung/geraete/{id}/entziehen", anmeldung_entziehen)):
+        app.router.add_post(pfad, handler, expect_handler=_erwartung)
+    app.router.add_get("/api/anmeldung/geraete", anmeldung_geraete, expect_handler=_erwartung)
+
+
+async def _oauth_eingabe(anfrage: web.Request):
+    """JSON-Inhalt einer Anfrage an die Anmeldung der Claude-App; Unlesbares ist eine Abweisung nach dem Verfahren."""
+    try:
+        return await anfrage.json()
+    except (ValueError, RecursionError):
+        raise oauth.Abweisung("invalid_request") from None
+
+
+async def oauth_ressource(anfrage: web.Request) -> web.Response:
+    return _antwort(anfrage.app[OAUTH].beschreibung_ressource())
+
+
+async def oauth_server(anfrage: web.Request) -> web.Response:
+    return _antwort(anfrage.app[OAUTH].beschreibung_server())
+
+
+async def oauth_register(anfrage: web.Request) -> web.Response:
+    return _antwort(anfrage.app[OAUTH].programm_anmelden(await _oauth_eingabe(anfrage)), 201)
+
+
+async def oauth_authorize(anfrage: web.Request) -> web.Response:
+    """Die Bestätigungsseite; eine ungültige Anfrage bekommt eine Fehlerseite, nie eine Umleitung."""
+    sprache, einmalwert = _sprache(anfrage), secrets.token_urlsafe(16)
+    try:
+        if len(anfrage.query) != len(set(anfrage.query)):
+            raise oauth.Abweisung("invalid_request")
+        seite, status = anfrage.app[OAUTH].seite(dict(anfrage.query), sprache, einmalwert), 200
+    except oauth.Abweisung:
+        seite, status = oauth.fehlerseite(sprache), 400
+    antwort = web.Response(text=seite, status=status, content_type="text/html")
+    antwort.headers.update(oauth.seiten_koepfe(einmalwert))
+    return antwort
+
+
+async def oauth_aufgabe(anfrage: web.Request) -> web.Response:
+    return _antwort(anfrage.app[ANMELDUNG].aufgabe_anmelden())
+
+
+async def oauth_bestaetigen(anfrage: web.Request) -> web.Response:
+    daten = await _oauth_eingabe(anfrage)
+    if not isinstance(daten, dict):
+        raise oauth.Abweisung("invalid_request")
+    weiter = anfrage.app[OAUTH].bestaetigen(daten.get("anfrage"), daten.get("antwort"), anfrage.headers.get("Origin"))
+    return _antwort({"weiter": weiter})
+
+
+async def oauth_token(anfrage: web.Request) -> web.Response:
+    if anfrage.content_type != "application/x-www-form-urlencoded":
+        raise oauth.Abweisung("invalid_request")
+    return _antwort(anfrage.app[OAUTH].tauschen(oauth.formular_lesen(await anfrage.read())))
+
+
+def _oauth_einhaengen(app: web.Application) -> None:
+    app.router.add_get(BESCHREIBUNG_RESSOURCE, oauth_ressource, expect_handler=_erwartung)
+    app.router.add_get("/.well-known/oauth-authorization-server", oauth_server, expect_handler=_erwartung)
+    app.router.add_get("/oauth/authorize", oauth_authorize, expect_handler=_erwartung)
+    for pfad, handler in (("/oauth/register", oauth_register), ("/oauth/aufgabe", oauth_aufgabe),
+                          ("/oauth/bestaetigen", oauth_bestaetigen), ("/oauth/token", oauth_token)):
+        app.router.add_post(pfad, handler, expect_handler=_erwartung)
+
+
+def app_bauen(einstellungen: Einstellungen, speicher: Speicher | None = None, verbinden=None, uhr=None) -> web.Application:
+    """Baut den Dienst. Für jedes Postfach aus den Einstellungen gibt es danach ein Konto, und mit dem Dienst läuft sein
+    Abruf im Hintergrund. `verbinden` ersetzt in Tests die Verbindung zum Mail-Server, `uhr` die Zeit der Anmeldung. Kein Zugriffsprotokoll (es nennte
+    Adressen und Suchwörter); daneben, wenn eingestellt, der Empfangsweg der iMessage-Annahme."""
+    app = web.Application(middlewares=[_fehler, _zugang], client_max_size=256 * 1024, handler_args={"access_log": None})
+    app[EINSTELLUNGEN] = einstellungen
+    app[SPEICHER] = speicher = speicher or Speicher(einstellungen.daten, einstellungen.landesvorwahl,
+                                                    einstellungen.antwortfrist_stunden, einstellungen.offen_tage)
+    app[ANMELDUNG] = Anmeldung(speicher, einstellungen.adresse, uhr=uhr)
+    app[OAUTH] = oauth.Oauth(speicher, app[ANMELDUNG], einstellungen.adresse)
+    try:
+        postfaecher = [(abruf_mail.konto_einrichten(speicher, zugang), zugang) for zugang in einstellungen.postfaecher]
+        linkedin = abruf_linkedin.konto_einrichten(speicher) if einstellungen.linkedin_token else None
+        annahme_imessage.anhaengen(app, einstellungen, speicher)
+    except Fehler:
+        speicher.schliessen()
+        raise
+    abrufe: list[asyncio.Task] = []
+
+    async def starten(app):
+        for konto_id, zugang in postfaecher:
+            abrufe.append(asyncio.create_task(abruf_mail.schleife(
+                speicher, konto_id, zugang, takt=einstellungen.mail_takt, rueckblick=einstellungen.mail_rueckblick, verbinden=verbinden)))
+        if linkedin is not None:
+            abrufe.append(asyncio.create_task(abruf_mail.schleife(
+                speicher, linkedin, abruf_linkedin.Zugang(einstellungen.linkedin_token), takt=einstellungen.linkedin_takt,
+                abruf=abruf_linkedin.abrufen, rueckblick=einstellungen.linkedin_rueckblick)))
+
+    async def schliessen(app):
+        # Erst die Abrufe beenden, dann die Datenbank schließen.
+        for abruf in abrufe:
+            abruf.cancel()
+        await asyncio.gather(*abrufe, return_exceptions=True)
+        app[SPEICHER].schliessen()
+
+    app.on_startup.append(starten)
+    app.on_cleanup.append(schliessen)
+    app.on_response_prepare.append(_koepfe)
+    for pfad, handler in ((GESUNDHEIT, gesundheit), ("/api/stand", stand), ("/api/konten", konten),
+                          ("/api/unterhaltungen", unterhaltungen), ("/api/unterhaltungen/{id}", unterhaltung),
+                          ("/api/unterhaltungen/{id}/nachrichten", nachrichten), ("/api/suche", suche),
+                          ("/api/personen", personen), ("/api/gruppen", gruppen), ("/api/termine", termine),
+                          ("/api/personen/{id}", person), ("/api/personen/{id}/verlauf", person_verlauf), ("/api/merkmale", merkmale),
+                          ("/api/vorschlaege", vorschlaege), ("/api/offen/wartet-auf-mich", wartet_auf_mich),
+                          ("/api/offen/ich-warte", ich_warte)):
+        app.router.add_get(pfad, handler, expect_handler=_erwartung)
+    app.router.add_post(MCP, mcp, expect_handler=_erwartung)
+    _anmeldung_einhaengen(app)
+    _oauth_einhaengen(app)
+    seiten.einhaengen(app, _erwartung)
+    # Alles Übrige (unbekannter Pfad, andere Methode) landet hier statt bei der Bibliothek, damit auch dafür gilt: erst
+    # der Zugang, dann die Antwort.
+    app.router.add_route("*", "/{rest:.*}", _nichts, expect_handler=_erwartung)
+    return app

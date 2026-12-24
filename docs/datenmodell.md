@@ -1,0 +1,161 @@
+# Datenmodell
+
+Entwurf, auf dem Stand der Entscheidungen vom 23.12.2026 ([`adr/0002-zugang-im-internet.md`](adr/0002-zugang-im-internet.md)). Hier steht, was es gibt und wie es zusammenhängt. Die endgültigen Tabellen für Nachrichten, Personen und Termine entstehen im Grundgerüst (Paket 1), die für Anmeldung und Zugänge mit der Web-App (Paket 4), das Leseprotokoll mit dem Konnektor (Paket 5).
+
+## Überblick
+
+```
+Konto ──< Unterhaltung ──< Nachricht ──< Anhang
+                │              │
+                │              ├── Absender  ─┐
+                │              └── Empfänger ─┼──> Kennung >── Person
+                │                             │                  │
+Termin ──< Teilnehmer ────────────────────────┘                  ├──< Notiz
+   │                                                             └──< Merkmal
+   └──< Herkunft >── Nachricht
+
+Einschätzung, Zusage, Überblick  ──< Beleg >── Nachricht
+
+Passkey ──< Sitzung                  (Anmeldung an der Web-App)
+Konnektor-Zugang ──< Leseprotokoll   (Zugänge von Claude)
+```
+
+Zwei Kennzeichen ziehen sich durch das Modell: **„Nicht für Claude“** an Konto und Person, **„Gruppe ausgewählt“** an der Unterhaltung.
+
+## Quellen
+
+- **Konto:** eine angebundene Quelle (etwa „Mail privat“, „WhatsApp“, „Kalender“). Art, Bezeichnung, Zustand (läuft, gestört seit …), Abruf-Marke, Kennzeichen **„Nicht für Claude“** (siehe [Ausnahmen für Claude](#ausnahmen-für-claude)). Zugangsdaten stehen nicht in der Datenbank, sondern in den Einstellungen der Instanz.
+- **Eigene Kennungen:** die Adressen und Nummern des Betreibers selbst. Daraus ergibt sich die Richtung jeder Nachricht.
+- **LinkedIn-Kontakt:** ein eigener Kontakt auf LinkedIn (Profil, Name, Tag der Verbindung), auch wenn es nie eine Nachricht gab. Er ist keine Person und keine Kennung. Schlüssel ist das Profil in derselben Schreibweise wie bei Kennungen. Was an der Quelle verschwindet, bleibt. Seit Datenbank-Stufe 5 (#36) trägt er den Namensschlüssel seines Namens (beim Aufnehmen berechnet, ältere Zeilen nachgefüllt).
+
+### Abgleich mit LinkedIn-Kontakten (#36)
+
+Akzeptanzkriterien in [`specs/fast/linkedin-abgleich.md`](specs/fast/linkedin-abgleich.md).
+
+- **Treffer** werden beim Lesen berechnet, nicht gespeichert: *genau* bei gleichem Namensschlüssel, *ähnlich*, wenn die Wörter des einen Namens alle im anderen stecken (Zusatz, zweiter Vorname; „ue“ gilt wie „ü“; beide mit mindestens zwei Wörtern). Passen mehrere Kontakte, gelten alle und sind *mehrdeutig*. Der Name aus einer Mailadresse zählt nicht.
+- **An der Person** steht das Feld `linkedin`: je Kontakt Profil, Name, Tag der Verbindung, Stand (*bestätigt*, *vermutet*, *abgelehnt*), Grund (*eigen*, *genau*, *ähnlich*) und ob es mehrdeutig ist. Hat die Person schon ein Profil, das ein Kontakt ist, steht nur dieses da. Ein vermuteter Treffer ändert die Person nicht, und aus einem Kontakt ohne Nachricht entsteht keine Person.
+- **Hat das Profil schon eine eigene Person** (aus LinkedIn-Nachrichten), entsteht zusätzlich ein Vorschlag mit dem Grund `linkedin`; dafür gelten die Regeln der Vorschläge (Verwerfen, „Nicht für Claude“, Zusammenführen).
+- **Entscheiden** darf nur der Betreiber: „Ja“ ordnet das Profil zu oder führt mit der Person des Profils zusammen; „Nein“ verwirft das Paar oder steht, ohne eigene Person, in der Tabelle **`linkedin_abgelehnt`** (Person, Profil). Ein „Nein“ gilt auch, wenn das Profil später eine eigene Person bekommt. Alles ist umkehrbar: über das Lösen der Kennung, das Zurücknehmen der Zusammenführung (danach gilt das Paar als abgelehnt) oder ein späteres „Ja“.
+
+## Unterhaltungen und Nachrichten
+
+- **Unterhaltung:** Bündel zusammengehöriger Nachrichten in einem Konto. Bei Mail der Gesprächsfaden (über die Verweise im Kopf der Mail), bei Chats der Chat. Titel, Art (direkt, Gruppe, Rundschreiben, automatisch), letzter Zeitpunkt. Bei Gruppen-Chats dazu das Kennzeichen **„Gruppe ausgewählt“** (siehe [Gruppen](#gruppen)).
+- **Nachricht:** Kennung der Quelle (für „nicht doppelt“; LinkedIn nennt keine, dort ist sie ein Prüfwert aus Unterhaltung, Absender, Zeitpunkt und Text; als Absender zählt „ich“ oder „Gegenüber“, nur in Gruppen das Profil oder der Name), Zeitpunkt, Richtung (eingehend, ausgehend), Absender, Empfänger, Betreff, Text, Verweis auf das Original, Adresse zum Öffnen in der Original-App, soweit es eine gibt.
+- **Anhang:** zunächst nur Name, Art und Größe. Der Inhalt wird erst auf Wunsch geholt und nicht dauerhaft gespeichert (spart Platz und verkleinert, was im Ernstfall abhandenkommen kann).
+- **Volltext:** ein Suchindex über Betreff und Text (SQLite FTS5).
+
+### Gruppen
+
+Entschieden: Aus Gruppen-Chats werden Nachrichten **nur gespeichert, wenn die Gruppe ausgewählt ist**.
+
+Das Kennzeichen „Gruppe ausgewählt“ an der Unterhaltung hat drei Werte:
+
+| Wert | Bedeutung | Was gespeichert wird |
+|---|---|---|
+| noch nicht entschieden | Gruppe ist neu aufgetaucht | nur der Eintrag der Gruppe (Konto, Kennung, Titel), keine Nachrichten |
+| ausgewählt | „einlesen“ | Nachrichten wie in jeder anderen Unterhaltung |
+| nicht ausgewählt | „nicht einlesen“ | nur der Eintrag der Gruppe, keine Nachrichten (nach einer Abwahl noch 30 Tage die alten, siehe unten) |
+
+- Der Abruf kennt die Liste der Gruppen und legt für jede einen Eintrag an, damit die Web-App sie zur Auswahl zeigen kann.
+- Das Kennzeichen setzt nur der Betreiber in der Web-App. Der Konnektor hat dafür kein Werkzeug.
+- Für direkte Chats, Mails und Termine hat das Kennzeichen keine Bedeutung.
+- **Abwählen einer Gruppe** ([Entscheidungen](offene-entscheidungen.md#gruppe-wieder-abwählen)): Die Unterhaltung merkt sich den Zeitpunkt der Abwahl. Ab dann kommt nichts Neues hinzu, und der Konnektor liefert aus der Gruppe nichts mehr aus. Nach 30 Tagen löscht der Dienst ihre Nachrichten endgültig, samt Anhängen, Suchindex und den Einordnungen, die sich nur auf diese Nachrichten stützen; der Eintrag der Gruppe bleibt. Wird die Gruppe vorher wieder ausgewählt, verfällt die Frist, und es wird nichts gelöscht.
+
+### Einstufung von Mails (feste Regeln)
+
+| Art | Woran erkannt |
+|---|---|
+| persönlich | an mich direkt adressiert, keine Listen-Kennzeichen |
+| Rundschreiben | Listen-Kennzeichen im Kopf (Abmelde-Adresse, Listen-Kennung) |
+| automatisch | Absender ohne Antwortmöglichkeit, Kennzeichen für automatische Mails |
+
+Die Einstufung ist ein Vorschlag des Dienstes und lässt sich je Absender festlegen.
+
+## Personen und Kennungen
+
+Gebaut mit Paket 3; Akzeptanzkriterien in [`specs/feature/personen.md`](specs/feature/personen.md).
+
+- **Person:** Anzeigename, freie Notiz, Merkmale, erster und letzter Kontakt (errechnet), Kennzeichen **„Nicht für Claude“** (siehe [Ausnahmen für Claude](#ausnahmen-für-claude)).
+- **Kennung:** Art (Mailadresse, Telefonnummer, Profil je Netzwerk), Wert in einheitlicher Schreibweise (Adressen klein geschrieben, Nummern im internationalen Format; ein Chat-Profil, das selbst eine Nummer ist, wird zu dieser Nummer), gehört zu höchstens einer Person, mit **Stand der Zuordnung**:
+  - *sicher:* vom Dienst erkannt (die Person ist aus dieser Kennung entstanden);
+  - *bestätigt:* vom Betreiber festgelegt, auch durch eine Zusammenführung;
+  - *vorgeschlagen:* Vermutung, noch nicht wirksam (vorgesehen, bisher erzeugt das nichts);
+  - *vergessen:* Die Person wurde vergessen; die Kennung bekommt von selbst keine neue.
+- **Personen entstehen von selbst** aus den Beteiligten persönlicher Unterhaltungen und ausgewählter Gruppen: je Adresse oder Nummer eine Person. **Keine Person** entsteht für Rundschreiben, automatische Absender und Adressen ohne Antwortmöglichkeit; sie werden als Absender geführt, nicht als Kontakt.
+- **Vorschlag:** die Vermutung, zwei Personen seien dieselbe, mit Grund, Urheber (Dienst oder Claude) und Belegen (Nachrichten). Der Dienst schlägt vor bei gleichem Namen, wenn eine Mail-Signatur die Nummer einer anderen Person nennt, bei Mailadressen, die sich nur im Zusatz hinter „+“ unterscheiden, und wenn ein Name zu einem LinkedIn-Kontakt passt, dessen Profil eine andere Person hat (Grund `linkedin`); Claude darf über den Konnektor ebenfalls vorschlagen, nur mit Beleg. **Wirksam wird ein Vorschlag erst nach Bestätigung.** Ein verworfenes Paar wird nicht wieder vorgeschlagen.
+- **Zusammenführung:** Zwei Personen werden eine; eine bleibt, die andere geht in ihr auf. Gelöscht wird dabei nichts: Die aufgenommene Person ruht (mit Name, Notiz, Merkmalen), nur ihre Kennungen gehören solange der anderen. Darum lässt sich **jede Zusammenführung vollständig zurücknehmen**; was der Betreiber seither an der bleibenden Person geändert hat, bleibt bei ihr.
+- **Signatur:** Telefonnummern aus den letzten Zeilen eingehender Nachrichten, als Grundlage für Vorschläge.
+
+### Was das Mini-CRM daraus rechnet
+
+- Kontakt-Geschichte: alle Unterhaltungen einer Person über alle Kanäle, zeitlich geordnet. Erster und letzter Kontakt zählen direkte Unterhaltungen ganz, aus Gruppen nur, was die Person selbst geschrieben hat.
+- „Wartet auf mich“: letzte Nachricht einer direkten Unterhaltung ist eingehend und älter als eine einstellbare Frist (Vorgabe 24 Stunden).
+- „Ich warte“: letzte Nachricht ist ausgehend und enthält eine Frage oder ist als wartend markiert. Eine neue Nachricht hebt die Markierung auf.
+- Beides nur, solange die letzte Nachricht nicht älter ist als eine zweite Frist (Vorgabe 90 Tage); danach ist es Geschichte.
+- Funkstille: Personen mit Merkmal (etwa „wichtig“), deren letzter Kontakt länger zurückliegt als gewünscht. Noch nicht gebaut ([Entscheidungen](offene-entscheidungen.md#personen-was-von-selbst-geschieht-und-was-nur-vorgeschlagen-wird)).
+
+## Ausnahmen für Claude
+
+Entschieden: Ausnahmen gibt es **je Konto und je Person**, als Kennzeichen „Nicht für Claude“.
+
+- Der Konnektor liefert Ausgenommenes nie aus: keine Nachrichten, Personen und Termine, auch nicht in Suche, Zählungen oder als Teilnehmer eines Termins.
+- **Konto ausgenommen:** Alles aus diesem Konto bleibt Claude verborgen (Unterhaltungen, Nachrichten, bei einem Kalender-Konto die Termine, bei LinkedIn auch die Kontakte im Feld `linkedin` einer Person).
+- **Person ausgenommen:** Die Person selbst, ihre Kennungen, Notizen und Merkmale sowie die Nachrichten, in denen sie Absender oder Empfänger ist, bleiben Claude verborgen.
+- **Im Zweifel verborgen:** Eine Person, die ein offener Vorschlag mit einer ausgenommenen Person verbindet, bleibt bis zur Entscheidung ebenfalls verborgen. Eine Person, die Claude in keiner sichtbaren Unterhaltung begegnet (etwa nur in einem ausgenommenen Konto), gibt es für Claude nicht; von den Adressen einer Person sieht Claude nur die, die in sichtbaren Unterhaltungen vorkommen.
+- Grenzfälle (etwa eine ausgewählte Gruppe, in der eine ausgenommene Person mitschreibt, oder ein Termin mit einer ausgenommenen Person unter mehreren Teilnehmern) regelt das Konnektor-Paket im Einzelnen. Im Zweifel wird nicht ausgeliefert.
+- Das Kennzeichen setzt nur der Betreiber in der Web-App. Der Konnektor hat dafür kein Werkzeug.
+- Die Ausnahme betrifft **nur Claude**. In der Web-App, in der Suche dort und im Vorrat auf dem Handy bleibt alles sichtbar.
+- Der Tagesüberblick nennt, wie viel wegen Ausnahmen nicht berücksichtigt wurde. Das ist eine einzige Gesamtzahl, die der Dienst selbst beisteuert; sie nennt keine Konten, Personen oder Inhalte. Alle anderen Zählungen des Konnektors (etwa „wartet auf mich“) rechnen Ausgenommenes nicht mit.
+
+Die Prüfung sitzt an einer Stelle im `speicher`, nicht in den einzelnen Werkzeugen, damit kein Werkzeug sie vergessen kann.
+
+## Termine und Herkunft
+
+- **Kalender:** ein privater (iCloud) und ein dienstlicher (Google), je ein Konto. **Alle Termine** aus beiden werden eingelesen und verknüpft.
+- **Termin:** Kennung aus dem Kalender, Titel, Beginn, Ende, Ort, Veranstalter, Teilnehmer (als Kennungen, also zu Personen auflösbar).
+- **Abgesagt** (seit Datenbank-Stufe 9, #75): Ein an der Quelle abgesagter Termin wird ausgeblendet, nicht gelöscht; er bleibt samt Teilnehmern und Herkunft gespeichert ([Entscheidung](offene-entscheidungen.md#kalender-abgesagte-termine)).
+- **Herkunft:** Verbindung zwischen Termin und Nachricht mit **Grundlage** und **Stufe**:
+
+| Stufe | Grundlage | Wer legt sie an |
+|---|---|---|
+| sicher | Einladung in einer Mail trägt dieselbe Termin-Kennung | der Dienst |
+| vermutet | Nachricht nennt Datum, Uhrzeit oder Anlass; zeitliche Nähe | Claude, mit Beleg |
+| bestätigt | Betreiber hat zugestimmt | Web-App |
+
+Ein Termin kann mehrere Herkunfts-Nachrichten haben (Vorschlag, Zusage, Verschiebung).
+
+## Was Claude schreibt
+
+Alles in eigenen Tabellen, getrennt von den Tatsachen:
+
+- **Einschätzung** zu einer Unterhaltung: wichtig, kann warten, erledigt; kurzer Grund.
+- **Zusage:** wer hat wem was bis wann zugesagt; offen oder erledigt. Abgelegt in `einordnungen` mit art `zusage`, wert = Richtung (`von_mir` oder `an_mich`), text = Inhalt (höchstens 500 Zeichen), angaben = `{"bis": "JJJJ-MM-TT"}` (optional), Bezug Unterhaltung oder Person; stand `gilt` heißt offen, `erledigt` nach dem Abhaken (Belege werden dabei ergänzt). Eine Zusage ersetzt nie eine frühere.
+- **Zusammenfassung** einer Unterhaltung oder der Geschichte mit einer Person.
+- **Überblick:** der Tagesüberblick als gegliederter Text.
+- **Vorschläge:** Zusammenführen von Personen, Herkunft eines Termins.
+
+Jeder dieser Einträge trägt: **wer** (Claude oder Betreiber), **wann**, **Belege** (Nummern der Nachrichten). Ohne Beleg nimmt der Dienst ihn nicht an. Der Betreiber kann jeden Eintrag ändern oder verwerfen; seine Entscheidung gilt und wird von einer neuen Einschätzung nicht überschrieben.
+
+## Anmeldung und Zugänge
+
+Web-App und Konnektor sind aus dem Internet erreichbar. Wer hinein darf, steht in eigenen Tabellen, getrennt von den Nachrichten. Geheimnisse (Sitzungs-Kennungen, Zugangs-Schlüssel, Kopplungs-Codes) werden nie im Klartext gespeichert, sondern nur als Prüfwert.
+
+- **Passkey:** ein gekoppeltes Gerät des Betreibers. Bezeichnung, öffentlicher Schlüssel, Kennung des Passkeys, Zähler, angelegt am, zuletzt benutzt, entzogen am. Einzeln entziehbar.
+- **Kopplungs-Code:** kurzlebig und einmalig. Das erste Gerät bekommt ihn vom Server auf der Kommandozeile, weitere Geräte von einem schon angemeldeten Gerät.
+- **Sitzung:** eine Anmeldung der Web-App. Gehört zu einem Passkey, läuft ab und wird bei Gebrauch verlängert. Wird der Passkey entzogen, enden seine Sitzungen.
+- **Konnektor-Zugang:** ein Zugang von Claude. Art (Claude-App über die Anmeldung für eigene Konnektoren, oder eigener Schlüssel für Claude Code und die morgendliche Sitzung im privaten Netz), Bezeichnung, angelegt am, letzter Zugriff, widerrufen am. Einzeln sichtbar und widerrufbar.
+- **Leseprotokoll:** je Aufruf des Konnektors ein Eintrag: welcher Zugang, wann, welches Werkzeug, welche Unterhaltungen, Nachrichten, Personen oder Termine geliefert wurden (als Nummern). Das Protokoll enthält **keinen Nachrichtentext**. Wie lange es aufbewahrt wird, legt das Konnektor-Paket fest.
+
+Diese Tabellen kommen nicht mit dem Grundgerüst. Passkey, Kopplungs-Code und Sitzung gibt es seit Paket 4a (Datenbank-Stufe 8, Tabellen `passkeys`, `kopplungscodes`, `sitzungen`, dazu `aufgaben` für die einmaligen Aufgaben einer Anmeldung). Der Konnektor-Zugang entsteht mit der Web-App (Paket 4), das Leseprotokoll mit dem Konnektor (Paket 5). Die Prüfungen stehen in der Klasse `Anmeldung` (`inbox/anmeldung.py`): `code_ausstellen`, `aufgabe_anlegen`, `anlegen`, `aufgabe_anmelden`, `anmelden`, `bestaetigen`, `sitzung_pruefen`, `abmelden`, `geraete`, `entziehen`.
+
+## Verlauf
+
+Änderungen an Personen, Zuordnungen und Einschätzungen werden protokolliert (wer, wann, was). Ebenso, wer wann eine Gruppe ausgewählt oder eine Ausnahme für Claude gesetzt hat.
+
+## Aufbewahrung
+
+- **Rückblick beim ersten Abruf:** alle Postfächer, 24 Monate. Chats so weit die Quelle liefert (wird in der Erkundung gemessen). Kalender: legt das Kalender-Paket fest (Vorschlag: ebenfalls 24 Monate, damit Termine und Mails zusammenpassen).
+- Der Rückblick sagt nur, wie weit der erste Abruf zurückgeht. Danach wächst der Bestand; eine Höchstdauer der Aufbewahrung ist noch nicht festgelegt. Sie zu begrenzen ist als Ziel genannt ([Sicherheit](sicherheit.md#datenschutz)).
+- **Löschen an der Quelle wird nicht nachvollzogen** (entschieden). Was einmal abgeholt wurde, bleibt hier, auch wenn es im Postfach oder im Chat später gelöscht wird. Der Abruf fragt deshalb nicht nach Gelöschtem.
+- „Person vergessen“ löscht Person, Notizen, Merkmale, Einschätzungen zur Person, Vorschläge, Zusammenführungen und ihren Verlauf; die Nachrichten bleiben als Nachrichten ohne Kontakt, bis sie eigens gelöscht werden. An den Kennungen bleibt der Vermerk „vergessen“, damit aus ihnen von selbst keine neue Person entsteht.
+- **Vorrat ohne Netz:** Die Web-App hält die letzten 30 Tage in der Datenbank des Browsers bereit ([Web-App](web-app.md#ohne-netz)). Das ist eine Kopie auf dem Gerät, keine eigene Tabelle auf dem Server.

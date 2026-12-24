@@ -1,0 +1,69 @@
+# Einstellungen einer Instanz der Unified Inbox. Kopie nach <ORDNER>/einstellungen.env, Rechte 600, nur für den
+# Benutzer des Dienstes lesbar. Form: je Zeile NAME=wert, ohne Leerzeichen um „=“ und ohne Anführungszeichen.
+# Hier stehen nur Platzhalter; die echten Werte gibt es nur in der Kopie auf dem Server, nie im Repo.
+
+# Datenbank (eine SQLite-Datei) und wo der Dienst lauscht; der Web-Server davor reicht von außen hierher durch.
+INBOX_DATEN=/srv/inbox/daten/inbox.sqlite
+INBOX_HOST=127.0.0.1
+INBOX_PORT=8747
+
+# Öffentliche Adresse der Instanz, mit https und ohne Schrägstrich am Ende.
+INBOX_ADRESSE=https://inbox.example.org
+
+# Schlüssel der Instanz: vorläufiger Zugang zur Lese-Schnittstelle (Kopf „Authorization: Bearer <Schlüssel>“), bis die
+# Anmeldung mit Passkeys steht. Mindestens 32 Zeichen, lang und zufällig. Leer: Die Schnittstelle bleibt ganz zu.
+INBOX_SCHLUESSEL=
+
+# Landesvorwahl für Telefonnummern, die ohne sie geschrieben sind (0171 … wird zu +49171 …); ohne „+“.
+INBOX_LANDESVORWAHL=49
+
+# „Wartet auf mich“: ab wie vielen Stunden ohne Antwort eine Nachricht an mich als wartend gilt.
+INBOX_ANTWORTFRIST_STUNDEN=24
+
+# Nach so vielen Tagen gilt eine unbeantwortete Unterhaltung nicht mehr als offen, sondern als Geschichte.
+INBOX_OFFEN_TAGE=90
+# Postfächer: Kurznamen, mit Komma getrennt (Kleinbuchstaben, Ziffern, Bindestriche). Leer: Es wird keine Mail abgeholt.
+# Der Kurzname wird zum Konto im Dienst; ihn später zu ändern legt ein neues Konto an.
+INBOX_POSTFAECHER=
+
+# Je Postfach eine Gruppe von Angaben unter INBOX_POSTFACH_<NAME>_…; <NAME> ist der Kurzname in Großbuchstaben, mit
+# „_“ statt „-“. Die Verbindung ist immer verschlüsselt (IMAP über TLS); der Abruf liest nur und verändert am Postfach
+# nichts. Beispiel für INBOX_POSTFAECHER=mail-privat (die Zeilen in der Kopie ohne „# “ eintragen):
+# INBOX_POSTFACH_MAIL_PRIVAT_HOST=imap.example.org
+# INBOX_POSTFACH_MAIL_PRIVAT_PORT=993
+# INBOX_POSTFACH_MAIL_PRIVAT_BENUTZER=<Anmeldename des Postfachs>
+# INBOX_POSTFACH_MAIL_PRIVAT_PASSWORT=<Passwort; bei iCloud und Google ein app-spezifisches Passwort>
+# Die eigenen Adressen dieses Postfachs, mit Komma getrennt (auch Zweitadressen); daran erkennt der Dienst „von mir“.
+# INBOX_POSTFACH_MAIL_PRIVAT_ADRESSEN=ich@example.org
+# Wie das Postfach im Dienst heißt (höchstens 80 Zeichen). Leer: der Kurzname.
+# INBOX_POSTFACH_MAIL_PRIVAT_BEZEICHNUNG=Mail privat
+# Name des Ordners „Gesendet“. Nur nötig, wenn der Dienst ihn nicht von selbst findet (Zustand „gestört“ mit Hinweis).
+# INBOX_POSTFACH_MAIL_PRIVAT_GESENDET=
+
+# Wie viele Monate der erste Abruf eines Postfachs zurückgeht, und alle wie viele Sekunden nach Neuem gesehen wird.
+INBOX_MAIL_RUECKBLICK=24
+INBOX_MAIL_TAKT=60
+
+# LinkedIn (amtliche Schnittstelle, nur lesend): Schlüssel (leer: kein Abruf), Takt in Sekunden, Rückblick in Monaten.
+INBOX_LINKEDIN_TOKEN=
+INBOX_LINKEDIN_TAKT=3600
+INBOX_LINKEDIN_RUECKBLICK=24
+
+# iMessage über den iMac: Der iMac schiebt seine Nachrichten an einen zweiten Empfangsweg, der nur im privaten Netz
+# lauscht. Adresse dieses Rechners im privaten Netz (100.64.0.0/10) und Port; leer: Der Weg startet nicht.
+INBOX_ANNAHME_HOST=
+INBOX_ANNAHME_PORT=8748
+# Schlüssel des iMac (Kopf „Authorization: Bearer <Schlüssel>“): kann nur einliefern, nichts lesen. Mindestens 32
+# Zeichen, lang und zufällig, und nicht derselbe wie INBOX_SCHLUESSEL. Leer: Der Weg startet nicht.
+INBOX_ANNAHME_SCHLUESSEL=
+# So viele Monate holt der iMac beim ersten Mal zurück, und so viele Anfragen je Minute nimmt der Weg höchstens an.
+INBOX_IMESSAGE_RUECKBLICK_MONATE=12
+INBOX_ANNAHME_ANFRAGEN_JE_MINUTE=60
+# Meldet sich der iMac so viele Minuten nicht (1 bis 10080), steht das iMessage-Konto auf „gestört“.
+INBOX_ANNAHME_STILLE_MINUTEN=30
+
+# „Wer ist das?“: Suche im Internet über Claude Code (`claude -p`, Abo, kein Schlüssel). Befehl oder Pfad („aus“
+# schaltet die Suche ab), Modell, Zeitlimit einer Suche in Sekunden (10 bis 900).
+INBOX_CLAUDE_BEFEHL=claude
+INBOX_CLAUDE_MODELL=sonnet
+INBOX_CLAUDE_ZEITLIMIT=180

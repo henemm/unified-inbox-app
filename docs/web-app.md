@@ -1,0 +1,106 @@
+# Web-App
+
+Installierbare Web-App (PWA): ohne Bauschritt, ein Skript-Modul, Texte aus dem Katalog, strenge Inhaltsrichtlinie, Service Worker mit Versionshinweis. Gestaltung und Wortlaut werden vor dem Bauen als Entwurf mit erfundenen Daten gezeigt und freigegeben.
+
+Die Web-App ist aus dem Internet erreichbar (Entscheidung vom 23.12.2026), ohne Tailscale auf dem Handy.
+
+## Seiten
+
+### Heute
+
+Startseite.
+
+- Tagesüberblick (von Claude, sonst die Fassung aus festen Regeln)
+- „Wartet auf dich“
+- Termine heute und morgen, je mit einer Zeile Herkunft
+- Hinweis, falls eine Quelle gestört ist
+
+### Eingang
+
+- Unterhaltungen aller Kanäle, neueste zuerst; Kanal als kleines Zeichen.
+- Filter: Kanal, Art (persönlich, Rundschreiben, automatisch), „wartet auf mich“, Zeitraum.
+- Vorgabe: nur Persönliches.
+- Blättern in Abschnitten statt alles zu laden.
+
+### Unterhaltung
+
+- Nachrichten in zeitlicher Folge, eigene rechts, fremde links.
+- Kopf: Person(en) mit Weg zur Personen-Seite.
+- Einschätzung und Zusammenfassung, als solche gekennzeichnet, mit „stimmt nicht“ zum Ändern.
+- „In der Original-App öffnen“, soweit der Kanal das hergibt.
+
+### Personen
+
+- Liste mit Suche; Sortierung nach letztem Kontakt.
+- Offene Vorschläge zum Zusammenführen oben, mit „Ja, dieselbe Person“ und „Nein“.
+
+### Person
+
+- Name, Merkmale, Notiz.
+- Kennungen je Kanal.
+- Zeitleiste über alle Kanäle: erster Kontakt, letzter Kontakt, Unterhaltungen.
+- Offenes: wartet auf mich, ich warte, Zusagen.
+- Kommende und vergangene Termine mit dieser Person.
+- Schalter „Nicht für Claude“.
+- „Trennen“ für falsch zusammengeführte Kennungen, „Person vergessen“.
+
+### Termine
+
+- Kommende Termine aus beiden Kalendern (privat und dienstlich), alle werden verknüpft.
+- Termin-Seite: Herkunft mit Stufe (sicher, vermutet, bestätigt) und Beleg; Teilnehmer mit Kurzfassung der Vorgeschichte; vermutete Herkunft bestätigen oder verwerfen.
+
+### Suche
+
+Volltext über alles, Treffer nach Unterhaltung gebündelt. Ohne Netz nur über den Vorrat.
+
+### Einstellungen
+
+- Quellen und ihr Zustand, letzter erfolgreicher Abruf; je Konto der Schalter „Nicht für Claude“.
+- **Gruppen:** Liste aller Gruppen-Chats mit „einlesen“ oder „nicht einlesen“; neue Gruppen stehen als „noch nicht entschieden“ oben. Wird eine Gruppe abgewählt, sagt die App vorher, was geschieht: Es kommt nichts Neues mehr, die gespeicherten Nachrichten werden nach 30 Tagen gelöscht, bis dahin lässt sich die Abwahl zurücknehmen.
+- Dieses Gerät: Mitteilungen ein und aus, Vorrat löschen, abmelden.
+- Passkeys und angemeldete Geräte, einzeln entziehbar.
+- Zugänge von Claude, einzeln widerrufbar, mit letztem Zugriff.
+- Version, „Auf Neueres prüfen“, „Aktualisieren“.
+
+## Anmeldung
+
+- **Nur mit Passkey** (Fingerabdruck, Gesicht oder Geräte-Code). Kein Passwort.
+- Erstes Gerät: einmaliger, kurzlebiger Code vom Server. Weitere Geräte: von einem angemeldeten Gerät aus koppeln.
+- Unangemeldet zeigt die Adresse nur die Anmeldung.
+- Einzelheiten in [Sicherheit](sicherheit.md#zugang).
+
+## Ohne Netz
+
+Entscheidung: Die App hält **die letzten 30 Tage** bereit.
+
+- Die App selbst kommt aus dem Vorrat des Service Workers.
+- Nachrichten, Personen und Termine der letzten 30 Tage liegen in der Datenbank des Browsers (IndexedDB; hier ist die Menge der Grund) und werden bei jedem Start abgeglichen.
+- Ohne Netz: lesen und im Vorrat suchen. Ändern (bestätigen, einstufen) zunächst nur mit Netz.
+- Folge: Auf einem verlorenen Handy liegen 30 Tage Nachrichten, geschützt durch die Sperre des Geräts. Abmelden aus der Ferne stoppt den Nachschub, löscht aber nichts. „Vorrat löschen“ gibt es je Gerät.
+- Was als „Nicht für Claude“ gilt, liegt trotzdem im Vorrat; die Ausnahme betrifft nur Claude.
+
+## Mitteilungen
+
+Web-Push von Hand, Anlässe:
+
+- Tagesüberblick ist da.
+- Nachricht einer Person mit dem Merkmal „sofort melden“ (einstellbar, Vorgabe aus).
+- Eine Quelle ist seit längerem gestört.
+- Eine neue Gruppe wartet auf die Entscheidung „einlesen oder nicht“ (gebündelt, höchstens einmal am Tag).
+
+Die Mitteilung selbst enthält **keinen Nachrichtentext**, nur den Anlass, weil Mitteilungen über die Dienste von Apple und Google laufen und auf dem Sperrbildschirm stehen.
+
+## Stand der Technik nach Paket 4b
+
+Spec: `docs/specs/fast/web-app-grundgeruest.md` (#57). Gebaut sind Anmeldeseite, Rahmen und Navigation; Heute, Eingang und die übrigen Seiten folgen.
+
+- **Auslieferung:** `inbox/seiten.py` liefert `index.html`, `app.js` und `app.css` aus `inbox/oberflaeche/`. Diese Pfade sind ohne Anmeldung offen, die Daten-Schnittstelle bleibt hinter der Anmeldung.
+- **Inhaltsrichtlinie:** streng, nur eigene Quellen, kein Inline-Skript, kein nachgeladenes Fremdes.
+- **Seiten und Hash-Adressen:** Die App wählt die Seite über den Teil hinter `#/`. Die Anmeldung liegt unter `#/anmelden`, das Einrichten des ersten Geräts unter `#/erstes-geraet`, im Rahmen folgen `#/eingang`, `#/personen`, `#/suche`, `#/einstellungen`; zum Einrichten führt auch die Ausgabe von `python -m inbox code` (`Einrichten unter: {adresse}/#/erstes-geraet`).
+- **Navigation:** Rahmen mit Navigation für angemeldete Geräte; unangemeldet zeigt die Adresse nur die Anmeldung.
+- **Texte:** alle sichtbaren Texte aus dem Katalog (`web.*`), deutsch und englisch.
+- **Tests:** `tests/test_oberflaeche.py` mit Playwright in Chromium, Firefox und WebKit, dazu Kontrast mit `axe-playwright-python`. Browser einmalig einrichten: `.venv/bin/python -m playwright install`.
+
+## Eigenheiten, die aus den Vorprojekten bekannt sind
+
+Von Anfang an beachten: Höhenausgleich der abgelegten App auf dem iPhone, kein Überrollen, Eingabefelder mindestens 16 px, Tippflächen mindestens 44 px, Versionshinweis ohne Phantom-Updates, Bitte um dauerhaften Speicher, großer Vorrat in IndexedDB, Kontrastprüfung hell und dunkel, Tests der Oberfläche in Chromium, Firefox und WebKit.

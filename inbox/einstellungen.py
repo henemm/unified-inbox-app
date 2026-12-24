@@ -1,0 +1,186 @@
+"""Einstellungen der Instanz. Sie kommen aus der Umgebung, nie aus dem Repo."""
+from __future__ import annotations
+
+import os
+import re
+from dataclasses import dataclass, field
+
+from . import regeln
+from .regeln import Fehler
+
+SCHLUESSEL_MINDESTENS = 32  # kürzere Schlüssel lehnt der Dienst ab (sie stehen vor allen Nachrichten)
+# Je Postfach stehen diese Angaben unter INBOX_POSTFACH_<NAME>_…; <NAME> ist der Kurzname in Großbuchstaben, mit „_“
+# statt „-“ (Kurzname „mail-privat“: INBOX_POSTFACH_MAIL_PRIVAT_HOST).
+_HOST = re.compile(r"[A-Za-z0-9]([A-Za-z0-9.-]{0,251}[A-Za-z0-9])?")
+POSTFACH_VORSATZ = "INBOX_" + "POSTFACH_"
+POSTFACH_ANGABEN = ("HOST", "PORT", "BENUTZER", "PASSWORT", "ADRESSEN", "BEZEICHNUNG", "GESENDET")
+_MODELL = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:\[\]-]*")
+
+
+@dataclass(frozen=True)
+class Postfach:
+    """Zugang zu einem Postfach (IMAP über TLS). Das Passwort steht nur in den Einstellungen der Instanz."""
+    kurzname: str  # zugleich der Kurzname des Kontos
+    host: str
+    benutzer: str
+    passwort: str = field(repr=False)  # taucht in keiner Ausgabe des Objekts auf
+    port: int = 993
+    adressen: tuple[str, ...] = ()  # die eigenen Adressen dieses Postfachs
+    bezeichnung: str = ""
+    gesendet: str = ""  # Name des Ordners „Gesendet“, wenn er sich nicht von selbst findet
+
+
+@dataclass(frozen=True)
+class Einstellungen:
+    daten: str = "inbox.sqlite"  # INBOX_DATEN: Pfad der SQLite-Datei
+    host: str = "127.0.0.1"  # INBOX_HOST
+    port: int = 8747  # INBOX_PORT
+    adresse: str = ""  # INBOX_ADRESSE: öffentliche Adresse der Instanz, ohne Schrägstrich am Ende
+    # INBOX_SCHLUESSEL: vorläufiger Zugang zur Lese-Schnittstelle, bis die Anmeldung (Paket 4) steht. Ohne ihn bleibt
+    # die Schnittstelle ganz zu.
+    schluessel: str = ""
+    landesvorwahl: str = "49"  # INBOX_LANDESVORWAHL: Vorwahl für Telefonnummern in nationaler Schreibweise, ohne „+“
+    postfaecher: tuple[Postfach, ...] = ()  # INBOX_POSTFAECHER: Kurznamen, mit Komma getrennt; Angaben je Postfach siehe oben
+    mail_rueckblick: int = 24  # INBOX_MAIL_RUECKBLICK: so viele Monate holt der erste Abruf eines Postfachs
+    mail_takt: int = 60  # INBOX_MAIL_TAKT: alle so viele Sekunden sieht der Abruf nach neuen Mails
+    linkedin_token: str = field(default="", repr=False)  # INBOX_LINKEDIN_TOKEN: Schlüssel der amtlichen Schnittstelle; leer: kein Abruf
+    linkedin_takt: int = 3600  # INBOX_LINKEDIN_TAKT: alle so viele Sekunden wird der Bestand gelesen
+    linkedin_rueckblick: int = 24  # INBOX_LINKEDIN_RUECKBLICK: Nachrichten der letzten so vielen Monate
+    # Annahme für iMessage (Paket 10a): Der iMac schiebt seine Nachrichten über einen zweiten Empfangsweg im privaten
+    # Netz. Ohne Adresse oder Schlüssel startet er nicht.
+    annahme_host: str = ""  # INBOX_ANNAHME_HOST: Adresse im privaten Netz, an die sich der Annahmeweg bindet
+    annahme_port: int = 8748  # INBOX_ANNAHME_PORT
+    # INBOX_ANNAHME_SCHLUESSEL: kann nur einliefern, nichts lesen; muss sich vom Schlüssel der Instanz unterscheiden
+    annahme_schluessel: str = field(default="", repr=False)
+    imessage_rueckblick_monate: int = 12  # INBOX_IMESSAGE_RUECKBLICK_MONATE: so weit zurück holt der iMac beim ersten Mal
+    annahme_anfragen_je_minute: int = 60  # INBOX_ANNAHME_ANFRAGEN_JE_MINUTE: mehr Anfragen bekommen 429
+    # INBOX_ANNAHME_STILLE_MINUTEN: Meldet sich der iMac so lange nicht, steht das Konto auf „gestört“ (Grund „still“).
+    annahme_stille_minuten: int = 30
+
+    # INBOX_ANTWORTFRIST_STUNDEN: Ist die letzte Nachricht einer Unterhaltung an mich älter, „wartet sie auf mich“.
+    antwortfrist_stunden: int = 24
+    # INBOX_OFFEN_TAGE: Ist die letzte Nachricht älter, gilt die Unterhaltung nicht mehr als offen (sie ist Geschichte).
+    offen_tage: int = 90
+
+    # „Wer ist das?“ (#44): Die Suche läuft über `claude -p` (Abo, kein Schlüssel).
+    claude_befehl: str = "claude"  # INBOX_CLAUDE_BEFEHL: Befehl oder Pfad von Claude Code; „aus“ schaltet die Suche ab
+    claude_modell: str = "sonnet"  # INBOX_CLAUDE_MODELL
+    claude_zeitlimit: int = 180  # INBOX_CLAUDE_ZEITLIMIT: so viele Sekunden darf eine Suche dauern (10 bis 900)
+
+
+def _zahl(wert: str, von: int, bis: int) -> int | None:
+    if wert.isascii() and wert.isdigit() and len(wert) <= 9 and von <= int(wert) <= bis:
+        return int(wert)
+    return None
+
+
+def _postfaecher(u) -> tuple[Postfach, ...]:
+    ergebnis = []
+    for kurzname in [k.strip() for k in u.get("INBOX_POSTFAECHER", "").split(",") if k.strip()]:
+        try:
+            regeln.kurzname_lesen(kurzname)
+        except Fehler:
+            raise Fehler("postfach_name") from None
+        if kurzname in [p.kurzname for p in ergebnis]:
+            raise Fehler("postfach_name")
+        vorsatz = POSTFACH_VORSATZ + kurzname.upper().replace("-", "_") + "_"
+        angaben = {name: u.get(vorsatz + name, "").strip() for name in POSTFACH_ANGABEN}
+        angaben["PASSWORT"] = u.get(vorsatz + "PASSWORT", "")  # ein Passwort darf mit Leerzeichen enden
+        try:
+            # Der Server ist ein Name oder eine Adresse, ohne „imaps://“ und ohne Port (der steht in _PORT).
+            if not (angaben["BENUTZER"] and angaben["PASSWORT"].strip() and _HOST.fullmatch(angaben["HOST"])):
+                raise Fehler("postfach")
+            port = _zahl(angaben["PORT"] or "993", 1, 65535)
+            if port is None:
+                raise Fehler("postfach")
+            adressen = tuple(dict.fromkeys(regeln.mailadresse_lesen(a) for a in angaben["ADRESSEN"].split(",") if a.strip()))
+            bezeichnung = regeln.text_lesen(angaben["BEZEICHNUNG"] or kurzname, 80, "postfach", pflicht=True)
+            gesendet = regeln.text_lesen(angaben["GESENDET"], 200, "postfach")
+        except Fehler:
+            raise Fehler("postfach", postfach=kurzname) from None  # nennt das Postfach, nie eine seiner Angaben
+        ergebnis.append(Postfach(kurzname=kurzname, host=angaben["HOST"], benutzer=angaben["BENUTZER"], passwort=angaben["PASSWORT"],
+                                 port=port, adressen=adressen, bezeichnung=bezeichnung, gesendet=gesendet))
+    return tuple(ergebnis)
+
+
+def _annahme(u, schluessel: str) -> dict:
+    """Einstellungen der iMessage-Annahme; ein zu kurzer Schlüssel oder derselbe wie der der Instanz verhindert den Start."""
+    vorgabe = Einstellungen()
+    annahme_schluessel = u.get("INBOX_ANNAHME_SCHLUESSEL", "")
+    if annahme_schluessel and (len(annahme_schluessel) < SCHLUESSEL_MINDESTENS or annahme_schluessel == schluessel):
+        raise Fehler("annahme_schluessel")  # nennt den Schlüssel nie
+    port = _zahl(u.get("INBOX_ANNAHME_PORT", "") or str(vorgabe.annahme_port), 1, 65535)
+    if port is None:
+        raise Fehler("port")
+    monate = _zahl(u.get("INBOX_IMESSAGE_RUECKBLICK_MONATE", "") or str(vorgabe.imessage_rueckblick_monate), 1, 600)
+    je_minute = _zahl(u.get("INBOX_ANNAHME_ANFRAGEN_JE_MINUTE", "") or str(vorgabe.annahme_anfragen_je_minute), 1, 100_000)
+    stille = _zahl(u.get("INBOX_ANNAHME_STILLE_MINUTEN", "") or str(vorgabe.annahme_stille_minuten), 1, 10_080)
+    if monate is None or je_minute is None or stille is None:
+        raise Fehler("annahme")
+    return {"annahme_host": u.get("INBOX_ANNAHME_HOST", "").strip(), "annahme_port": port, "annahme_schluessel": annahme_schluessel,
+            "imessage_rueckblick_monate": monate, "annahme_anfragen_je_minute": je_minute,
+            "annahme_stille_minuten": stille}
+
+
+def _claude(u) -> dict:
+    """Einstellungen der Suche über `claude -p`; ungültige Werte verhindern den Start, der Fehler nennt den Wert nie."""
+    vorgabe = Einstellungen()
+    befehl = u.get("INBOX_CLAUDE_BEFEHL", "") or vorgabe.claude_befehl
+    if any(z.isspace() or not z.isprintable() for z in befehl):
+        raise Fehler("claude_befehl")
+    modell = u.get("INBOX_CLAUDE_MODELL", "") or vorgabe.claude_modell
+    if len(modell) > 100 or not _MODELL.fullmatch(modell):
+        raise Fehler("claude_modell")
+    zeitlimit = _zahl(u.get("INBOX_CLAUDE_ZEITLIMIT", "") or str(vorgabe.claude_zeitlimit), 10, 900)
+    if zeitlimit is None:
+        raise Fehler("claude_zeitlimit")
+    return {"claude_befehl": befehl, "claude_modell": modell, "claude_zeitlimit": zeitlimit}
+
+
+def laden(umgebung=None) -> Einstellungen:
+    u = os.environ if umgebung is None else umgebung
+    vorgabe = Einstellungen()
+    schluessel = u.get("INBOX_SCHLUESSEL", "")
+    if schluessel and len(schluessel) < SCHLUESSEL_MINDESTENS:
+        raise Fehler("schluessel_kurz", zeichen=SCHLUESSEL_MINDESTENS)
+    vorwahl = u.get("INBOX_LANDESVORWAHL", "") or vorgabe.landesvorwahl
+    if not (vorwahl.isascii() and vorwahl.isdigit() and 1 <= len(vorwahl) <= 3 and vorwahl[0] != "0"):
+        raise Fehler("landesvorwahl")
+    roh_port = u.get("INBOX_PORT", "") or str(vorgabe.port)
+    if not (roh_port.isascii() and roh_port.isdigit() and len(roh_port) <= 5 and 1 <= int(roh_port) <= 65535):
+        raise Fehler("port")
+    port = int(roh_port)
+    frist = _zahl(u.get("INBOX_ANTWORTFRIST_STUNDEN", "") or str(vorgabe.antwortfrist_stunden), 1, 8760)
+    if frist is None:
+        raise Fehler("antwortfrist")
+    offen_tage = _zahl(u.get("INBOX_OFFEN_TAGE", "") or str(vorgabe.offen_tage), 1, 3650)
+    if offen_tage is None:
+        raise Fehler("offen_tage")
+    rueckblick = _zahl(u.get("INBOX_MAIL_RUECKBLICK", "") or str(vorgabe.mail_rueckblick), 1, 600)
+    if rueckblick is None:
+        raise Fehler("mail_rueckblick")
+    takt = _zahl(u.get("INBOX_MAIL_TAKT", "") or str(vorgabe.mail_takt), 10, 86400)
+    if takt is None:
+        raise Fehler("mail_takt")
+    linkedin_takt = _zahl(u.get("INBOX_LINKEDIN_TAKT", "") or str(vorgabe.linkedin_takt), 60, 86400)
+    if linkedin_takt is None:
+        raise Fehler("linkedin_takt")
+    linkedin_rueckblick = _zahl(u.get("INBOX_LINKEDIN_RUECKBLICK", "") or str(vorgabe.linkedin_rueckblick), 1, 600)
+    if linkedin_rueckblick is None:
+        raise Fehler("linkedin_rueckblick")
+    annahme = _annahme(u, schluessel)
+    return Einstellungen(
+        daten=u.get("INBOX_DATEN", "") or vorgabe.daten,
+        host=u.get("INBOX_HOST", "") or vorgabe.host,
+        port=port,
+        adresse=u.get("INBOX_ADRESSE", "").rstrip("/"),
+        schluessel=schluessel,
+        landesvorwahl=vorwahl,
+        antwortfrist_stunden=frist,
+        offen_tage=offen_tage,
+        postfaecher=_postfaecher(u),
+        mail_rueckblick=rueckblick,
+        mail_takt=takt,
+        linkedin_token=u.get("INBOX_LINKEDIN_TOKEN", "").strip(), linkedin_takt=linkedin_takt, linkedin_rueckblick=linkedin_rueckblick,
+        **annahme, **_claude(u),
+    )

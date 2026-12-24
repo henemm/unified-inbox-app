@@ -1,0 +1,93 @@
+"""Start des Dienstes: python -m inbox. Die Einstellungen kommen aus der Umgebung (betrieb/einstellungen.beispiel).
+
+Zugänge für den Konnektor, bis die Web-App sie zeigt: python -m inbox zugang anlegen "<Bezeichnung>" | liste | widerrufen <Nummer>.
+`python -m inbox code` stellt auf dem Server einen Code zum Koppeln eines Geräts aus (der erste geht nur so)."""
+import logging
+import sqlite3
+import sys
+
+from aiohttp import web
+
+from . import texte
+from .anmeldung import CODE_GILT, Anmeldung
+from .dienst import app_bauen
+from .einstellungen import laden
+from .regeln import Fehler
+from .speicher import Speicher
+
+
+def _zugang_befehl(speicher: Speicher, angaben: list[str]) -> str:
+    """Führt einen Befehl `zugang …` aus und gibt die Ausgabe zurück. Den Schlüssel zeigt nur `anlegen`, genau einmal."""
+    t = lambda name, /, **werte: texte.text(texte.VORGABE, name, **werte)  # noqa: E731
+    if len(angaben) == 2 and angaben[0] == "anlegen":
+        nummer, schluessel = speicher.zugang_anlegen("schluessel", angaben[1])
+        return t("betrieb.zugang_angelegt", nummer=nummer, schluessel=schluessel)
+    if angaben == ["liste"]:
+        zeilen = [t("betrieb.zugang_zeile", nummer=z["id"], bezeichnung=z["bezeichnung"], angelegt=z["angelegt"],
+                    zuletzt=z["zuletzt"] or t("betrieb.zugang_nie"),
+                    widerrufen=t("betrieb.zugang_widerrufen_am", zeit=z["widerrufen"]) if z["widerrufen"] else "")
+                  for z in speicher.zugaenge()]
+        return "\n".join(zeilen) or t("betrieb.zugang_keine")
+    if len(angaben) == 2 and angaben[0] == "widerrufen" and angaben[1].isascii() and angaben[1].isdigit():
+        speicher.zugang_widerrufen(int(angaben[1]))
+        return t("betrieb.zugang_widerrufen", nummer=int(angaben[1]))
+    raise SystemExit(t("betrieb.zugang_aufruf"))
+
+
+def zugang(angaben: list[str]) -> None:
+    try:
+        speicher = Speicher(laden().daten)
+    except Fehler as f:
+        raise SystemExit(texte.text(texte.VORGABE, "fehler." + f.code, **f.angaben)) from None
+    except sqlite3.Error:
+        raise SystemExit(texte.text(texte.VORGABE, "betrieb.daten")) from None
+    try:
+        print(_zugang_befehl(speicher, angaben))
+    except Fehler as f:
+        raise SystemExit(texte.text(texte.VORGABE, "fehler." + f.code, **f.angaben)) from None
+    finally:
+        speicher.schliessen()
+
+
+def code() -> None:
+    """Gibt einen neuen Kopplungs-Code aus; gespeichert wird nur sein Prüfwert."""
+    try:
+        einstellungen = laden()
+        speicher = Speicher(einstellungen.daten)
+    except Fehler as f:
+        raise SystemExit(texte.text(texte.VORGABE, "fehler." + f.code, **f.angaben)) from None
+    except sqlite3.Error:
+        raise SystemExit(texte.text(texte.VORGABE, "betrieb.daten")) from None
+    try:
+        neu = Anmeldung(speicher, einstellungen.adresse).code_ausstellen()
+    finally:
+        speicher.schliessen()
+    print(texte.text(texte.VORGABE, "betrieb.code", code=neu["code"], bis=neu["bis"], minuten=CODE_GILT.seconds // 60,
+                     adresse=einstellungen.adresse))
+
+
+def main() -> None:
+    if sys.argv[1:2] == ["zugang"]:
+        return zugang(sys.argv[2:])
+    if sys.argv[1:] == ["code"]:
+        return code()
+    if sys.argv[1:]:
+        raise SystemExit(texte.text(texte.VORGABE, "betrieb.aufruf"))
+    try:
+        einstellungen = laden()
+        app = app_bauen(einstellungen)
+    except Fehler as f:
+        raise SystemExit(texte.text(texte.VORGABE, "fehler." + f.code, **f.angaben)) from None
+    except sqlite3.Error:
+        raise SystemExit(texte.text(texte.VORGABE, "betrieb.daten")) from None
+    # Protokolle des Dienstes enthalten nie Inhalte von Nachrichten. Darum kein Zugriffslog (Adressen enthalten
+    # Suchwörter), und die Bibliothek schweigt: Sie schriebe bei fehlerhaften Anfragen deren rohe Zeilen mit, samt
+    # Suchwort oder Schlüssel. Unerwartete Fehler meldet der Dienst selbst, nur mit ihrer Art (inbox.dienst).
+    logging.getLogger("aiohttp.server").disabled = True
+    logging.getLogger("aiohttp.web").disabled = True
+    logging.basicConfig(level=logging.WARNING, format="%(asctime)s %(name)s %(message)s")
+    web.run_app(app, host=einstellungen.host, port=einstellungen.port, access_log=None)
+
+
+if __name__ == "__main__":
+    main()

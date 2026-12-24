@@ -1,0 +1,110 @@
+# Entscheidungen des Betreibers
+
+## Entschieden (23.12.2026)
+
+| Nr. | Frage | Entscheidung |
+|---|---|---|
+| – | Repo | `unified-inbox`, öffentlich (seit 24.12.2026) |
+| – | Umfang | erst nur lesen, Antworten als spätere Ausbaustufe |
+| 1 | Claude auch vom Handy? | Ja. Konnektor im offenen Internet, lesen und einordnen |
+| 1b | Web-App im Internet? | Ja, mit Passkey-Anmeldung |
+| 2 | Welche Kalender? | Ein privater (iCloud) und ein dienstlicher (Google); alle Termine werden verknüpft |
+| 3 | Welcher Mac für iMessage? | der iMac |
+| 4 | Postfächer und Rückblick | alle Postfächer, 24 Monate |
+| 5 | Eigener Server? | Nein, bleibt auf dem vorhandenen Server |
+| 6 | LinkedIn | **Neu am 23.12.2026:** Abgleich und Recherche sind wahrscheinlich die wichtigste Funktion. Gewünscht: „Wen kenne ich schon?“ und „Wer ist diese Person?“. Zuerst über die amtliche Datenschnittstelle von LinkedIn (#25), vor Signal und WhatsApp. Beeper für LinkedIn ist zurückgestellt (vorher: voll über Beeper) |
+| 6a | LinkedIn: wie Treffer erscheinen | Sofort bei der Person, als „vermutet“ gekennzeichnet; ein Tipp bestätigt. LinkedIn-Nachrichten kommen erst nach der Bestätigung dazu. Nicht gewählt: erst nach Bestätigung in einer Liste |
+| 6b | LinkedIn: wann nachgeschlagen wird | Nur wenn der Betreiber tippt; Suchwörter (Name und Firma) vorher sichtbar und änderbar. Nicht gewählt: von selbst vor Terminen |
+| 7 | Gruppen-Chats | nur ausgewählte Gruppen werden eingelesen |
+| 8 | Ohne Netz auf dem Handy | die letzten 30 Tage |
+| 9 | Löschen an der Quelle | wird nicht nachvollzogen |
+| 10 | Ausnahmen für Claude | je Konto und je Person |
+| 11 | Gruppe wieder abwählen | Es kommt sofort nichts Neues mehr; die gespeicherten Nachrichten der Gruppe werden nach 30 Tagen gelöscht. Bis dahin lässt sich die Abwahl zurücknehmen. (Vom Tech Lead entschieden, siehe unten.) |
+
+Begründungen, Abweichungen von der Empfehlung und Folgen: [`adr/0002-zugang-im-internet.md`](adr/0002-zugang-im-internet.md).
+
+## Vom Tech Lead entschieden
+
+Der Betreiber hat am 23.12.2026 festgelegt: Fragen, die er nicht beurteilen kann oder will, entscheidet Claude als Tech Lead nach bewährter Praxis. Solche Entscheidungen stehen hier mit Begründung; der Betreiber kann jede davon jederzeit ändern.
+
+### Konnektor: wie lange das Leseprotokoll bleibt
+
+- **Entscheidung (23.12.2026):** Das Leseprotokoll des Konnektors wird 90 Tage aufbewahrt; danach löscht der Dienst die Einträge. Es enthält nur Nummern (Zugang, Werkzeug, gelieferte Unterhaltungen, Nachrichten, Personen, Termine), nie Nachrichtentext.
+- **Warum:** Lang genug, um einen auffälligen Zugriff auch Wochen später nachzuvollziehen; kurz genug, um nicht dauerhaft ein zweites Abbild des Lesens anzulegen. Ohne Text ist das Protokoll selbst wenig vertraulich. Umkehrbar: Die Frist ist eine Zahl im Dienst.
+- **Wo es gebaut wird:** Konnektor (Paket 5).
+
+### Gruppe wieder abwählen
+
+- **Entscheidung:** Wird eine Gruppe abgewählt, kommt sofort nichts Neues mehr hinzu, und Claude bekommt aus ihr nichts mehr. Die schon gespeicherten Nachrichten der Gruppe werden nach 30 Tagen endgültig gelöscht, samt den Einordnungen, die sich nur auf sie stützen. In diesen 30 Tagen lässt sich die Abwahl mit einem Tipp zurücknehmen.
+- **Warum:** Der Betreiber hat sich gegen „einlesen und ausblenden“ und für „nur ausgewählte Gruppen“ entschieden; Nachrichten einer nicht gewollten Gruppe sollen also gar nicht hier liegen. Dauerhaft behalten widerspräche dem und dem Grundsatz, nur so viel zu speichern wie nötig. Die Frist schützt vor einem Fehltipp, denn was gelöscht ist, lässt sich nicht sicher neu abholen.
+- **Wo es gebaut wird:** Web-App (Paket 4) und Chat-Kanäle (Paket 7).
+
+### Personen: was von selbst geschieht und was nur vorgeschlagen wird
+
+Entschieden mit Paket 3 (Personen) am 23.12.2026.
+
+- **Eine Person je Adresse oder Nummer, sonst nur Vorschläge.** Von selbst verbindet der Dienst nur, was nachweislich dasselbe ist: dieselbe Adresse, dieselbe Nummer (auch wenn sie bei Signal, WhatsApp und iMessage vorkommt). Alles andere (gleicher Name, Nummer in einer Mail-Signatur, fast gleiche Mailadresse, Vermutung von Claude) ist ein Vorschlag und ändert nichts, bis der Betreiber zustimmt. **Warum:** Eine falsche Zusammenführung zeigt Nachrichten bei der falschen Person; ein übersehener Vorschlag kostet nur einen Tipp.
+- **„Nicht dieselbe Person“ gilt dauerhaft.** Verwirft der Betreiber einen Vorschlag oder trennt er zwei Personen wieder, schlägt der Dienst dieses Paar nicht mehr vor. **Warum:** Seine Entscheidung gilt und wird nicht von einer neuen Vermutung überschrieben.
+- **Im Zweifel verborgen.** Führt man eine Person mit „Nicht für Claude“ mit einer anderen zusammen, trägt die gemeinsame Person das Kennzeichen. Schon ein offener Vorschlag, der eine Person mit einer ausgenommenen verbindet, verbirgt auch sie vor Claude, bis entschieden ist. Claude sieht eine Person außerdem nur, wenn es mindestens eine Unterhaltung mit ihr sehen darf, und von ihren Adressen nur die, die dort vorkommen. **Warum:** Grundsatz „im Zweifel wird nicht ausgeliefert“.
+- **Nur der Betreiber pflegt Personen.** Claude kann Zusammenführungen vorschlagen (mit Beleg), aber weder Personen ändern noch Vorschläge entscheiden, Kennzeichen setzen oder Personen vergessen. Notizen von Claude zu einer Person kommen später als eigene, gekennzeichnete Einträge (Konnektor, Paket 5), nicht in die Notiz des Betreibers.
+- **Fristen für „Offenes“.** „Wartet auf mich“ gilt ab 24 Stunden ohne Antwort; nach 90 Tagen gilt eine unbeantwortete Unterhaltung nicht mehr als offen, sondern als Geschichte (sonst stünde nach dem ersten Abruf jede unbeantwortete Mail der letzten zwei Jahre in der Liste). Beides ist je Instanz einstellbar. „Ich warte“ erkennt der Dienst an einem Fragezeichen in der eigenen letzten Nachricht; zusätzlich lässt sich eine Unterhaltung von Hand als wartend markieren.
+- **„Person vergessen“ merkt sich die Adresse, nicht die Person.** Nach dem Vergessen bleiben die Nachrichten ohne Kontakt, und aus derselben Adresse entsteht von selbst keine neue Person. Dafür bleibt an der Adresse der Vermerk „vergessen“ stehen (und der Name, den die Quelle an den Nachrichten nennt). **Warum:** Sonst wäre die Person mit der nächsten Nachricht wieder da.
+- **Noch nicht gebaut: „Funkstille“.** Dafür fehlt die Angabe, nach wie langer Zeit sich das Programm melden soll und für wen; das fragt die Sitzung für die Seite „Heute“ (Paket 8).
+
+### LinkedIn: wie der Abruf arbeitet
+
+Entschieden mit Paket 13a (#39) am 23.12.2026.
+
+- **Der ganze Bestand, einmal je Stunde; die Änderungen (Changelog) vorerst nicht.** Dort stehen nur interne Personen-Kennungen ohne Profiladresse. Neu entschieden wird nach der Messung des Verzugs (#36). **Warum:** Den ganzen Bestand zu lesen dauert nur wenige Sekunden und kann nichts verpassen.
+- **Keine Marke am Konto, die Kennung ist ein Prüfwert.** LinkedIn nennt keine Kennung je Nachricht; sie wird aus Unterhaltung, Absender, Zeitpunkt und Text gerechnet. Als Absender zählt „ich“ oder „Gegenüber“, damit eine geänderte Profiladresse nichts verdoppelt; nur in Gruppen zählt das Profil oder, wo es fehlt, der Name. **Bekannte Grenzen:** Ändert in einer ausgewählten Gruppe jemand seine Profiladresse, kommen seine Nachrichten im Rückblick noch einmal. Dasselbe gilt dort für eine Nachricht ohne Absenderprofil, wenn später ein zweiter Mensch mit demselben Namen dazukommt. Nennt der Bestand in einem Gespräch zu zweit alte und neue Adresse nebeneinander, gilt es als Gruppe, und Neues daraus kommt nicht mehr herein. Wird ein Text an der Quelle nachträglich geändert, steht danach auch die neue Fassung als eigene Nachricht da; dadurch geht nichts verloren.
+- **Kommt in ein Gespräch zu zweit später jemand dazu,** bleibt das schon Gespeicherte, und Neues daraus kommt nicht mehr herein. Zur Auswahl steht es bisher nicht. **Warum:** Aus Gruppen wird nur gespeichert, was ausgewählt ist.
+- **Tragen zwei Profile den eigenen Namen gleich oft,** gilt das eigene Profil als nicht bestimmbar: Es werden nur Kontakte gespeichert, und das Konto ist gestört. **Warum:** Lieber keine Nachrichten als solche mit falscher Richtung.
+- **Beteiligte ohne Profil:** Ein unbekannter Name zählt als weiteres Gegenüber, das Gespräch gilt dann als Gruppe; ebenso, wenn ein bekannter Name in einer Zeile öfter steht, als es Profile dazu gibt. Als Profil gelten nur Adressen der Form `linkedin.com/in/…`. Hat das einzige Gegenüber kein Profil, wird das Gespräch übergangen; im Protokoll steht nur die Zahl. **Warum:** Ohne Profil lässt sich niemand sicher zuordnen, und eine Gruppe soll nicht unbemerkt eingelesen werden. **Bekannte Grenze:** Heißt jemand ohne Profil genau wie ich oder das Gegenüber und steht nie mit ihm in derselben Zeile, ist er nicht zu unterscheiden.
+- **Eigene Profiladresse gewechselt:** Nennt der Bestand danach alte und neue Adresse nebeneinander, gilt die seltenere als fremde Person, und Gespräche mit ihr erscheinen als Gruppe. Neues daraus kommt erst nach der Auswahl; war das Gespräch schon gespeichert, gar nicht.
+- **Leeres Postfach oder nie etwas gesendet:** Das eigene Profil ist dann nicht bestimmbar, und das Konto steht auf „gestört“ (Grund `antwort`), obwohl der Abruf klappt. Die Kontakte sind trotzdem da.
+
+### LinkedIn: Abgleich mit Personen
+
+Entschieden mit Paket 13b (#36) am 23.12.2026.
+
+- **Passt ein Name genau zu einem Kontakt und ähnlich zu einem anderen, gelten beide.** Beide stehen als „vermutet“ und mehrdeutig da, keiner wird bevorzugt (anders als eine erste Probe, die genaue Treffer vorzog). **Warum:** So steht es in der Spec, und es ist die vorsichtigere Variante: Der Betreiber sieht alle Kandidaten und entscheidet selbst; ein bevorzugter Treffer könnte den richtigen verdecken.
+- **Ein „Nein“ gilt auch später.** Bekommt ein abgelehnter Kontakt danach eine eigene Person (etwa durch eine erste LinkedIn-Nachricht), wird er nicht wieder vermutet und nicht vorgeschlagen; ein „Ja“ bleibt jederzeit möglich. **Warum:** Seine Entscheidung gilt und wird nicht von einer neuen Vermutung überschrieben.
+- **Eine zurückgenommene Zusammenführung gilt als „Nein“.** **Warum:** Wer sie zurücknimmt, hält sie für falsch; das gilt für jede Zusammenführung so (Paket 3).
+
+### „Wer ist das?“: Personen mit „Nicht für Claude“
+
+Entschieden mit Paket 14a (#37) am 23.12.2026.
+
+- **Entscheidung:** Für eine Person mit „Nicht für Claude“ gibt es kein Nachschlagen im Internet. Es bleibt nur der LinkedIn-Suchverweis zum Selbstöffnen. Das gilt auch für Personen, die nach den Regeln der Ausnahmen „im Zweifel verborgen“ sind.
+- **Warum:** Das Kennzeichen heißt, Claude bekommt nichts über diese Person. Das Nachschlagen läuft über eine Claude-Sitzung, also bekäme sie zumindest Name und Firma. Die vorsichtige Variante lässt sich jederzeit lockern, die andere nicht zurücknehmen.
+
+### Kalender: abgesagte Termine
+
+- **Entscheidung (24.12.2026):** Ein abgesagter Termin wird ausgeblendet, nicht gelöscht. Er bleibt mit Teilnehmern und seiner Verbindung zu Nachrichten gespeichert; wird die Absage zurückgenommen, erscheint er wieder.
+- **Warum:** Löschen ließe sich nicht zurücknehmen und nähme die Herkunft des Termins mit. Umkehrbar: Ob und wie abgesagte Termine zu sehen sind, entscheidet sich mit der Seite „Termine“ (#81).
+
+## Offen
+
+### LinkedIn: Name aus der Mailadresse
+
+Personen ohne Anzeigenamen (nur `vorname.nachname@…`) werden bisher nicht mit LinkedIn-Kontakten abgeglichen. Ob der Name aus der Adresse als Grundlage für eine Vermutung reichen soll, ist offen (#36).
+
+### LinkedIn: Verzug am echten Konto
+
+Wie schnell eine neue Nachricht oder ein neuer Kontakt im Bestand steht, ist noch nicht gemessen; das geschieht erst nach einer neuen Freigabe des Betreibers (#36).
+
+### Name
+
+„Unified Inbox“ ist ein Arbeitstitel.
+
+### Liste der Postfächer
+
+Entschieden ist „alle“. Welche Konten das im Einzelnen sind, wird bei der Einrichtung erfasst.
+
+### Kommt aus der Erkundung zurück
+
+Diese Fragen entscheidet der Betreiber erst, wenn Messwerte vorliegen:
+
+- Trägt Beeper Server auf dem Linux-Server? Zwischenstand: Er läuft dort ohne Bildschirm; ob er mit verbundenem Signal über eine Woche stabil bleibt, ist offen. Wenn nicht: selbst betriebene Brücken oder Verzicht auf einzelne Kanäle.
+- Lässt sich der dienstliche Google-Kalender anbinden (hängt an den Freigaben des Kontos)? Über die Privatadresse des Kalenders geht es grundsätzlich; fremde Teilnehmer liefert dieser Weg nicht.
+- Unterstützt die Claude-App für eigene Konnektoren die gewünschte Anmeldung? Ja, über eine Webseite des Dienstes mit Passkey; der ganze Ablauf ist mit erfundenen Daten belegt. Verbunden wird einmal am Rechner, danach steht der Konnektor auch auf dem iPhone bereit. Eine Entscheidung braucht es dafür nicht.

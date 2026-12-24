@@ -1,0 +1,5 @@
+# Einstellungen des Arbeitsablaufs (agent-os-openspec) für dieses Repo; alles Übrige sind die Vorgaben des Plugins.
+qa_gate:
+  # Die ganze Testreihe, wie auf GitHub; lokal aus der virtuellen Umgebung des Repos.
+  test_command: ".venv/bin/python -m pytest -q -p no:cacheprovider tests/"
+  run_timeout: 600

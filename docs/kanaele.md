@@ -1,0 +1,150 @@
+# Kanäle
+
+Stand der Recherche: 23.12.2026, mit den Entscheidungen des Betreibers vom selben Tag ([`adr/0002-zugang-im-internet.md`](adr/0002-zugang-im-internet.md)). Alles mit „zu prüfen“ wird im Erkundungs-Paket am echten System ausprobiert, bevor darauf gebaut wird.
+
+## Übersicht
+
+| Kanal | Weg | Läuft auf | Offizielle Schnittstelle | Sperrrisiko | Reihenfolge |
+|---|---|---|---|---|---|
+| E-Mail (Google, iCloud, IMAP) | IMAP, nur lesend | Server | ja | keines | 1 |
+| Kalender (iCloud, Google) | Abo-Adresse oder CalDAV, nur lesend | Server | ja | keines | 2 |
+| Signal | Beeper Server | Server | nein | gering | 3 |
+| WhatsApp | Beeper Server | Server | nein | vorhanden | 3, nach Signal |
+| iMessage | Programm auf dem Mac zu Hause | iMac | nein | gering | 4 |
+| LinkedIn | amtliche Datenschnittstelle von LinkedIn (#25), Beeper zurückgestellt | Server | ja | keines durch fremde Programme | nach E-Mail und Kalender, vor Signal |
+
+## Was für alle Kanäle gilt
+
+- **Nur lesen.** Kein Abruf verändert etwas an der Quelle: nichts wird als gelesen markiert, verschoben oder gelöscht.
+- **Löschen an der Quelle wird nicht nachvollzogen.** Was einmal abgeholt wurde, bleibt im System, auch wenn es an der Quelle später gelöscht wird.
+- **Gruppen-Chats nur ausgewählt.** Aus Gruppen werden Nachrichten nur gespeichert, wenn die Gruppe in der Web-App ausgewählt wurde (siehe [Gruppen](#gruppen)).
+- **Ausnahmen für Claude.** Jedes Konto kann als „Nicht für Claude“ markiert werden; dann liefert der Konnektor nichts daraus aus ([Datenmodell](datenmodell.md#ausnahmen-für-claude)).
+- **Nichts Instanzspezifisches im Repo.** Welche Konten es im Einzelnen sind, steht samt Zugangsdaten nur in den Einstellungen der Instanz.
+
+## E-Mail
+
+- **Welche Postfächer:** alle. Die einzelnen Konten werden bei der Einrichtung erfasst.
+- **Rückblick:** Der erste Abruf holt die letzten 24 Monate.
+- **Protokoll:** IMAP mit der Standardbibliothek. Ordner werden **nur lesend** geöffnet; dadurch ändert der Abruf keine Gelesen-Markierung.
+- **Welche Ordner:** Eingang und Gesendet (für die Richtung und „ich warte“). Werbung und Spam nicht.
+- **Marke:** je Ordner die Gültigkeits-Kennung und die höchste abgeholte Nummer. Ändert der Server die Gültigkeits-Kennung, wird der Ordner neu abgeglichen; doppelte Nachrichten verhindert die Nachrichten-Kennung im Kopf der Mail.
+- **Neues erfahren:** regelmäßig nachsehen (Vorgabe: jede Minute, einstellbar); dauerhafte Verbindung mit Benachrichtigung als spätere Verbesserung.
+- **Anmeldung:**
+  - iCloud: app-spezifisches Passwort.
+  - Google: app-spezifisches Passwort, sofern das Konto es erlaubt; sonst Anmeldung über OAuth. Ob ein Konto es erlaubt, zeigt sich beim Einrichten.
+  - Andere: Benutzer und Passwort des Postfachs.
+- **Fäden:** über die Verweise im Kopf der Mail; bei Google zusätzlich die Faden-Kennung des Dienstes, falls verfügbar.
+- **Datenmenge:** Google liefert über IMAP höchstens 2.500 MB je Tag und sperrt danach vorübergehend. Der erste Abruf muss diese Sperre als Pause behandeln.
+- **Einladungen:** Kalender-Anhänge werden gelesen; ihre Termin-Kennung ist die sichere Brücke zum Kalender.
+
+**Gebaut (Paket 2, 23.12.2026):** Abruf mit Benutzer und Passwort über eine verschlüsselte Verbindung, Eingang und Gesendet, Marke, Fäden über die Verweise, Einstufung, Einladungen, Zustand je Postfach. **Nicht gebaut:** Anmeldung über OAuth und die Faden-Kennung von Google; ob ein Konto sie braucht, zeigt die Erkundung. Einzelheiten: [Umsetzung](umsetzung.md#stand-der-technik-nach-paket-2-e-mail).
+
+## Kalender
+
+Entschieden sind zwei Kalender:
+
+| Kalender | Wofür | Anbieter |
+|---|---|---|
+| privater Kalender | privat | iCloud |
+| dienstlicher Kalender | dienstlich | Google |
+
+**Alle Termine** aus beiden Kalendern werden eingelesen und mit Nachrichten und Personen verknüpft.
+
+Zwei mögliche Wege, beide nur lesend:
+
+- **Geheime Abo-Adresse** des Kalenders (iCalendar): am einfachsten, kein Konto-Zugang nötig.
+- **CalDAV:** liefert Teilnehmer und Änderungen genauer; bei iCloud mit app-spezifischem Passwort.
+
+**Zu prüfen im Erkundungs-Paket** (braucht die Zugänge):
+
+1. Welcher Weg liefert beim iCloud-Kalender Teilnehmer und Termin-Kennung?
+2. Lässt sich der dienstliche Google-Kalender anbinden? Das hängt an den Freigaben des dienstlichen Kontos. Trägt es nicht, entscheidet der Betreiber neu ([Entscheidungen](offene-entscheidungen.md#kommt-aus-der-erkundung-zurück)).
+
+## WhatsApp, Signal, LinkedIn über Beeper
+
+**Was Beeper ist:** eine App, die viele Chat-Netzwerke bündelt. Sie bringt eine lokale Schnittstelle mit (und einen eigenen MCP-Server), über die sich Chats und Nachrichten lesen und Nachrichten senden lassen. Es gibt eine Ausgabe ohne Bildschirm („Beeper Server“), die über ein Kommandozeilen-Werkzeug eingerichtet wird.
+
+**So wird es genutzt:**
+
+- Beeper Server läuft auf demselben Server wie der Dienst und ist nur von dort erreichbar.
+- Der Abrufer fragt die Schnittstelle nach Chats und neuen Nachrichten und nutzt, wenn es trägt, den Ereignis-Strom für Neues.
+- Die Konten werden einmalig verbunden (je nach Netzwerk per QR-Code oder Anmeldung).
+- **Es wird nichts gesendet** und nichts als gelesen markiert.
+
+**Reihenfolge:** erst Signal (geringstes Risiko), nach einer ruhigen Woche WhatsApp, LinkedIn als letzter Kanal (siehe [LinkedIn](#linkedin)).
+
+**Kosten:** Die kostenlose Stufe erlaubt fünf verbundene Konten, eines je Netzwerk. Die bezahlte Stufe (9,99 $ im Monat) erlaubt zehn Konten und bis zu drei je Netzwerk. Für drei Chat-Netzwerke reicht die kostenlose Stufe.
+
+### Gruppen
+
+Entschieden: Es werden **nur ausgewählte Gruppen** eingelesen.
+
+- Der Abruf sieht die Liste der Gruppen, speichert aber Nachrichten nur aus Gruppen, die in der Web-App ausgewählt wurden.
+- Eine neue Gruppe erscheint in der Web-App als „noch nicht entschieden“. Bis zur Entscheidung wird aus ihr nichts gespeichert.
+- Direkte Chats mit einer einzelnen Person sind davon nicht berührt; sie werden immer eingelesen.
+
+### LinkedIn
+
+**Geändert am 23.12.2026 (#25):** Zuerst kommt die amtliche Schnittstelle, über die Mitglieder in der EU ihre eigenen Daten abrufen (Kontakte mit Name, Profiladresse und Verbindungsdatum; Nachrichten in beide Richtungen). Fremde Profile liest das Programm nie automatisch aus, das verbietet LinkedIn. „Wer ist diese Person?“ beantwortet eine Recherche im offenen Internet mit Quellen und Verweis auf das Profil. Das Folgende gilt nur noch, falls Beeper später dazukommt.
+
+**Gebaut (#39):** Der Dienst liest den ganzen Bestand stündlich, nur lesend. Direkte Nachrichten der letzten 24 Monate werden gespeichert, Gruppen nur gemeldet, bis sie ausgewählt sind. Nachrichten aus allen Ordnern zählen, auch aus einem Spam-Ordner, falls es ihn im Bestand gibt. Unterhaltungen, deren einziges Gegenüber kein Profil hat (etwa gelöschte Konten), werden übergangen. Einzelheiten: [Umsetzung](umsetzung.md#stand-der-technik-nach-paket-13a-linkedin-abrufen).
+
+**Am echten Konto noch zu bestätigen (#36, ausgegeben werden nur Zahlen):**
+
+- Verzug: Wie schnell steht eine neue Nachricht im Bestand?
+- Trennzeichen zwischen mehreren Empfängern (Namen und Adressen); nicht dokumentiert. Der Abruf trennt Namen an Komma und Semikolon, Adressen auch an Leerraum. Passt etwas nicht zusammen, gilt die Unterhaltung als Gruppe.
+- Status, mit dem LinkedIn das Ende des Bestands meldet; dokumentiert ist nur der Wortlaut „No data found“. Der Abruf nimmt ihn bei 4xx an, außer bei 401, 403 und 429. Bei jedem anderen Status gilt das Konto als gestört, damit nie ein halber Bestand für den ganzen gehalten wird.
+- Form der Profiladressen: Der Abruf kennt `linkedin.com/in/…`. Mit angehängter Sprache (`/in/name/de`) gilt eine Adresse als „ohne Profil“, der Kontakt oder das Gespräch wird übergangen. Zu zählen ist, wie viele Adressen nicht erkannt werden.
+
+Ursprünglich entschieden: LinkedIn wird **voll über Beeper** angebunden, wie WhatsApp und Signal. Einen Vorbehalt gibt es nicht mehr, wohl aber die Reihenfolge:
+
+- LinkedIn ist der **letzte Kanal**.
+- Eingeschaltet wird es erst nach einer ruhigen Zeit mit den anderen: WhatsApp und Signal laufen seit mindestens vier Wochen ohne Warnzeichen.
+- Wie bei jedem Chat-Kanal gilt dauerhaft: Bei einem Warnzeichen wird der Kanal angehalten und gemeldet, nie von selbst neu verbunden. In den ersten zwei Wochen wird LinkedIn zusätzlich eng beobachtet.
+
+**Ergebnis der Erkundung bisher** (23.12.2026, ohne Konto gemessen):
+
+- Beeper Server startet auf dem Linux-Server ohne Bildschirm und ist nur vom Server selbst erreichbar.
+- Es gibt einen Zugang, der nur lesen darf. Der Abrufer bekommt ausschließlich diesen.
+- Der Ereignis-Strom wiederholt nach einem Abbruch nichts. Er ist höchstens Anstoß; regelmäßiges Nachsehen mit Marke ist Pflicht.
+- Die Liste der Chats bringt je Chat eine Vorschau der letzten Nachricht mit. Der Abrufer verwirft sie bei nicht ausgewählten Gruppen sofort, bevor etwas gespeichert oder protokolliert wird.
+- Rückblick laut Beeper: Signal nur, wenn beim Verbinden „Nachrichtenverlauf übertragen“ gewählt wird; WhatsApp meist rund ein Jahr; LinkedIn die 10 neuesten Unterhaltungen mit je 20 Nachrichten.
+
+**Noch zu prüfen, braucht ein Beeper-Konto mit Signal:**
+
+1. Welche Netzwerke bietet der Server zum Verbinden an?
+2. Bleiben die Verbindungen über Tage stabil (WhatsApp verlangt ein regelmäßig erreichbares Telefon)?
+3. Wie weit reicht der Rückblick tatsächlich?
+4. Scheitert Senden mit dem Lese-Zugang wirklich, und bleibt beim Abholen die Gelesen-Markierung unberührt?
+5. Wie viel Speicher braucht der Server mit verbundenen Konten?
+
+**Risiken:**
+
+- **Sperrung:** Keines der drei Netzwerke erlaubt fremde Programme für private Konten. Bei WhatsApp kann das Konto gesperrt werden, im schlimmsten Fall dauerhaft. Nur lesen, ein einzelnes privates Konto und kein Massenverkehr senken das Risiko, beseitigen es aber nicht.
+- **LinkedIn** achtet besonders auf ungewöhnliche Anmeldungen, etwa aus einem Rechenzentrum, und hat das höchste Sperrrisiko aller Kanäle. Deshalb kommt es zuletzt.
+- **Reife:** Beeper nennt die Schnittstelle selbst experimentell und empfiehlt sie für den persönlichen Gebrauch. Sie kann sich ändern.
+- **Abhängigkeit:** ein Anbieter in der Mitte. Abgefedert durch die austauschbare Abruf-Schicht.
+
+**Ausweichweg:** selbst betriebene Brücken (mautrix) mit eigenem Matrix-Server. Mehr Unabhängigkeit, deutlich mehr Wartung. Wird nur gebaut, wenn Beeper Server im Erkundungs-Paket nicht trägt.
+
+## iMessage
+
+iMessage gibt es nur auf Apple-Geräten. Entschieden: Dieser Teil läuft auf dem **Mac zu Hause**.
+
+**Empfohlener Weg:** ein kleines eigenes Programm auf dem iMac.
+
+- Liest die Nachrichten-Datenbank des iMacs **nur lesend** (braucht dafür einmalig die Freigabe „Festplattenvollzugriff“).
+- Merkt sich die letzte übertragene Zeile und **schiebt** Neues über das private Netz an den Server. Die Annahme auf dem Server ist nur im privaten Netz erreichbar, nicht aus dem Internet.
+- Ist der iMac aus oder im Ruhezustand, passiert nichts; beim nächsten Start wird nachgetragen. Alle anderen Kanäle laufen unabhängig davon weiter.
+
+**Zu prüfen:** Neuere macOS-Versionen legen den Text mancher Nachrichten in einem verpackten Format ab, das eigens ausgelesen werden muss. Alternative, falls das zu wacklig ist: Beeper auf dem iMac, dessen Schnittstelle der Server über das private Netz abfragt.
+
+**Voraussetzung:** Der iMac läuft möglichst durchgehend und ist bei iMessage angemeldet.
+
+## Quellen
+
+- Beeper Desktop API und MCP: https://developers.beeper.com/desktop-api/
+- Beeper Kommandozeile und Server: https://developers.beeper.com/desktop-api-reference/cli
+- Fernzugriff auf die Beeper-Schnittstelle: https://developers.beeper.com/desktop-api/advanced/remote-access
+- Beeper-Tarife: https://help.beeper.com/en_US/beeper-plus/beeper-plus-and-beeper-plus-plus-faqs
+- Selbst betriebene Brücken: https://developers.beeper.com/bridges/self-hosting/ und https://docs.mau.fi/bridges/
