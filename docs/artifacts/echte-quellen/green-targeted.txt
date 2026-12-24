@@ -1,0 +1,15 @@
+============================= test session starts ==============================
+platform darwin -- Python 3.13.18, pytest-9.2.0, pluggy-1.7.0
+rootdir: /Users/hem/Developer/unified-inbox-app/.claude/worktrees/soft-wishing-globe
+configfile: pytest.ini
+plugins: aiohttp-1.1.1, asyncio-1.5.0
+asyncio: mode=Mode.AUTO, debug=False, asyncio_default_fixture_loop_scope=function, asyncio_default_test_loop_scope=function
+collected 64 items
+
+tests/test_proben_gelesen.py .......                                     [ 10%]
+tests/test_zugaenge_uebernehmen.py ....                                  [ 17%]
+tests/test_abruf_mail.py .............................                   [ 62%]
+tests/test_proben_zugaenge.py ..................                         [ 90%]
+tests/test_einstellungen_web.py ......                                   [100%]
+
+============================== 64 passed in 4.26s ==============================

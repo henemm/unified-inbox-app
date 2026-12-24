@@ -97,6 +97,26 @@ POST an Googles Token-Adresse, an den Kalender nur GET. Entzieht Google die Anme
 4. Der Kurzname bleibt der des bisherigen Abo-Kalenders: Kennungen und Folgen stimmen überein, nichts wird doppelt.
    Lehnt Google mit `admin_policy_enforced` ab, muss der Verwalter der Organisation die Anwendung zulassen.
 
+## Echte Quellen anschließen
+
+Die echten Quellen kommen in Stufen in den Dienst: zuerst ein Postfach, dann die übrigen, danach Kalender und LinkedIn. Jede Stufe beginnt erst mit dem Ja des Betreibers. Die Zugänge liegen schon geschützt am Server, in der Datei, die die Eingabeseite (`docs/context/proben/zugaenge_seite.py`) geschrieben hat (Rechte 600). Zwei Werkzeuge helfen; beide geben nur Kurznamen und Zahlen aus, nie einen Wert, einen Ordner- oder Anmeldenamen:
+
+- `betrieb/zugaenge_uebernehmen.py` überträgt die Angaben der gewählten Quellen in die Einstellungen der Instanz: je Postfach nur die zum Lesen (nie SMTP), je Kalender alle, von LinkedIn nur den Schlüssel. Die übrigen Zeilen bleiben, wie sie sind. Lässt sich die neue Fassung nicht laden oder fehlt ein Kurzname, endet es mit 1 und schreibt nichts; sonst liegt die alte Fassung als `<EINSTELLUNGEN>.vorher-<Zeit>` daneben.
+- `docs/context/proben/gelesen.py` hält den Gelesen-Zustand eines Postfachs fest (`stand`: nur EXAMINE und Kennzeichen, Namen nur als Prüfsumme, Rechte 600) und vergleicht zwei Stände (`vergleich`). `GLEICH` (Ende 0) heißt: An den Nachrichten von vorher hat sich nichts geändert, nichts ist verschwunden, kein Ordner ist neu nummeriert oder fehlt; neue Mails zählen nicht.
+
+Ablauf je Stufe, als root im Ordner `<ORDNER>/software`. `<ZUGAENGE>` ist die Zugangsdatei, `<EINSTELLUNGEN>` die Einstellungsdatei aus Schritt 3, `<kurz>` der Kurzname der Quelle. Die Stand-Dateien kommen nach `<ORDNER>/sicherung/` (nur root). Zwischen den beiden Ständen das Postfach nicht in einem Mailprogramm lesen oder markieren, sonst zählt das als Abweichung.
+
+1. **Stand vorher** (die Zugänge kommen hier noch aus der Zugangsdatei):
+   ```
+   systemd-run --pipe --wait --collect -p EnvironmentFile=<ZUGAENGE> -p WorkingDirectory=<ORDNER>/software -p UMask=0077 \
+     <ORDNER>/python/bin/python docs/context/proben/gelesen.py stand <ORDNER>/sicherung/gelesen-vorher.json --name <kurz>
+   ```
+2. **Übernehmen:** `<ORDNER>/python/bin/python betrieb/zugaenge_uebernehmen.py <ZUGAENGE> <EINSTELLUNGEN> --postfach <kurz>` (spätere Stufen mit weiteren `--postfach`, `--kalender` oder `--linkedin`). Die Ausgabe nennt je Quelle die Zahl der übertragenen Angaben.
+3. **Neustart:** `systemctl restart inbox`; danach antwortet `curl http://127.0.0.1:8747/api/gesundheit` mit `{"ok": true}`.
+4. **Ersten Abruf abwarten:** Das Konto steht in der Web-App auf „läuft“, und `journalctl -u inbox` meldet keinen Fehler zu ihm. Der erste Abruf holt den Rückblick und kann eine Weile dauern.
+5. **Stand nachher:** wie Schritt 1, aber mit `-p EnvironmentFile=<EINSTELLUNGEN>` und `gelesen-nachher.json`.
+6. **Vergleich:** `<ORDNER>/python/bin/python docs/context/proben/gelesen.py vergleich <ORDNER>/sicherung/gelesen-vorher.json <ORDNER>/sicherung/gelesen-nachher.json`. Bei `GLEICH` ist die Stufe belegt; Ausgabe des Vergleichs im Issue festhalten, dann die Stand-Dateien und die Sicherung der Einstellungen löschen. Bei `ABWEICHUNG` (oder einem gestörten Postfach) den Dienst anhalten (`systemctl stop inbox`), die alte Fassung zurücklegen (`install -m 600 <EINSTELLUNGEN>.vorher-<Zeit> <EINSTELLUNGEN>`), den Dienst wieder starten und die Ursache klären, bevor es weitergeht.
+
 ## Überwachung
 
 Das größte Betriebsrisiko ist nicht der Absturz, sondern **stilles Fehlen**: Ein Kanal liefert nichts mehr, und niemand merkt es.
