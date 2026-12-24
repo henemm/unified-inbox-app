@@ -33,8 +33,8 @@ Der Dienst lässt nur noch zu, wer sich mit einem Passkey angemeldet hat. Das er
   - `aufgaben`: wert, zweck (`anmelden` | `anlegen`), code_id, name, bis
   - `sitzungen`: pruefwert, passkey_id, angelegt, zuletzt, beendet
 - Geheimnisse (Code, Sitzung) werden nie im Klartext gespeichert, nur als Prüfwert (SHA-256). Vergleiche zeitkonstant.
-- Aufgabe (Challenge): 32 Zufallsbytes, gilt 2 Minuten, wird beim ersten Gebrauch gelöscht, ob die Prüfung gelingt oder nicht. Höchstens 100 offene Aufgaben; bei mehr fallen die ältesten weg. Damit ist eine Wiederholung ausgeschlossen, auch bei Passkeys mit Zähler 0 (iCloud).
-- Kopplungs-Code: 6 Ziffern, gilt 10 Minuten, einmal verwendbar. Den ersten stellt `python -m inbox code` auf der Kommandozeile aus; weitere stellt ein angemeldetes Gerät aus. Bremse: Nach 5 falschen Code-Eingaben verfallen alle offenen Codes (der Code ist das einzige erratbare Geheimnis). Die Bremse je Herkunft im Web-Server kommt mit Paket 9.
+- Aufgabe (Challenge): 32 Zufallsbytes, gilt 2 Minuten, wird beim ersten Gebrauch gelöscht, ob die Prüfung gelingt oder nicht. Seit #109 trägt jede Aufgabe ihren Weg (`web` Web-App, `oauth` Bestätigungsseite der Claude-App) und taugt nur für diesen; je Weg und Zweck höchstens 1000 offene, darüber wird eine neue abgelehnt (keine wird verdrängt). Damit ist eine Wiederholung ausgeschlossen, auch bei Passkeys mit Zähler 0 (iCloud).
+- Kopplungs-Code: 8 Ziffern (seit #109, vorher 6), gilt 10 Minuten, einmal verwendbar. Den ersten stellt `python -m inbox code` auf der Kommandozeile aus; weitere stellt ein angemeldetes Gerät aus. Bremse (seit #109): Falsche Code-Eingaben zählen je Herkunft; nach 5 Fehlversuchen ist nur diese Herkunft 10 Minuten für Codes gesperrt (Ablehnung wie bei einem falschen Code). Alle offenen Codes verfallen erst nach 500 Fehlversuchen insgesamt (der Code ist das einzige erratbare Geheimnis). Dazu bremst der Dienst die offenen Anmeldeschritte je Herkunft selbst (docs/sicherheit.md, „Bremsen“).
 - Sitzung: Cookie `__Host-sitzung` mit `Secure`, `HttpOnly`, `SameSite=Strict`, `Path=/`; Wert aus 32 Zufallsbytes. Verfällt nach 14 Tagen ohne Gebrauch und spätestens 90 Tage nach der Anmeldung. Gebrauch verlängert; `zuletzt` wird höchstens einmal je Stunde geschrieben.
 - Schreibende Aufrufe (alles außer GET) mit Sitzung werden nur angenommen, wenn der Kopf `Origin` genau `INBOX_ADRESSE` ist (Schutz gegen fremde Seiten).
 - Der Schlüssel der Instanz (`INBOX_SCHLUESSEL`, Bearer) bleibt als zweiter Zugang erhalten. Der Bearer-Zweig für `/mcp` gehört zu #6.
@@ -108,7 +108,7 @@ Nach der Gegenprüfung am 23.12.2026 (Auslegung des Tech Leads):
 
 - AC-21 gilt ohne Ausnahme: Ohne `INBOX_ADRESSE` antworten alle Anmelde-Endpunkte `anmeldung`, auch `POST /api/anmeldung/code` und `GET /api/anmeldung/geraete` mit dem Schlüssel der Instanz; ohne Adresse lässt sich kein Passkey anlegen. Die Kommandozeile `python -m inbox code` bleibt unberührt.
 - Unlesbares oder zu tief verschachteltes JSON an den Anmelde-Endpunkten ergibt `anmeldung`, nie einen internen Fehler (AC-4, AC-18).
-- AC-10: Der Zähler der Fehlversuche gilt für den ganzen Dienst und nur bis zum nächsten Neustart; eine Bremse je Herkunft kommt mit Paket 9 (Betrieb).
+- AC-10: Seit #109 zählen Fehlversuche je Herkunft (Sperre nach 5 für 10 Minuten) und insgesamt (Verfall aller offenen Codes nach 500); beide Zähler stehen nur im Speicher des Dienstes und gelten bis zum nächsten Neustart (docs/specs/fast/anmeldung-robuster.md).
 
 ## Test Plan
 

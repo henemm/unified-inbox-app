@@ -924,7 +924,7 @@ Spec: `docs/specs/feature/antworten-senden-email.md`. Erster Baustein der Ausbau
 | Datei | Inhalt |
 |---|---|
 | `inbox/senden.py` (neu) | `antwort_senden(...)`: Mail bauen, Eintrag anlegen, übermitteln, Ergebnis eintragen, bei Erfolg die Mail als ausgehende Nachricht in die Unterhaltung aufnehmen |
-| `inbox/speicher.py` | Datenbank-Stufe 15 (Tabelle `ausgang`), `antwort_bezug`, `ausgang_anlegen`, `ausgang_ergebnis`, `ausgang_holen` |
+| `inbox/speicher.py` | Datenbank-Stufe 16 (Tabelle `ausgang`), `antwort_bezug`, `ausgang_anlegen`, `ausgang_ergebnis`, `ausgang_holen` |
 | `inbox/einstellungen.py` | `SmtpZugang`, Feld `smtp` am `Postfach` |
 | `betrieb/einstellungen.beispiel` | Vorlage der neuen Einstellungen (nur Platzhalter) |
 | `tests/test_senden.py`, `tests/smtp_server.py` | Tests gegen einen nachgestellten SMTP-Server, nur mit erfundenen Daten |
@@ -948,4 +948,4 @@ Je Postfach, alle optional: `INBOX_POSTFACH_<NAME>_SMTP_HOST`, `_SMTP_PORT` (Vor
 
 - Schnittstelle in der Web-App, Entwurf, Freigabe durch Tipp, Anzeige des Protokolls (Seiten folgen).
 - Chat-Kanäle, jeweils eigene Entscheidung des Betreibers.
-- Neue Datenbank-Stufe: Wer als zweiter nach `main` kommt, zählt die Stufe eins weiter (hier Stufe 15).
+- Neue Datenbank-Stufe: Wer als zweiter nach `main` kommt, zählt die Stufe eins weiter (hier Stufe 16, weil #109 Stufe 15 belegt).

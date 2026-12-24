@@ -248,16 +248,70 @@ def test_aufgabe_taugt_nur_fuer_ihren_zweck(anmeldung):
     abgelehnt(anmeldung.anmelden, pk.anmelden(zum_anlegen))
 
 
-def test_hoechstens_hundert_offene_aufgaben(anmeldung, speicher):
+def test_aufgaben_je_weg_begrenzt_ohne_verdraengung(anmeldung, speicher, uhr):
+    """AC-1 (#109): GIVEN eine Anmeldung der Web-App hat ihre Aufgabe bekommen
+    WHEN danach über die Claude-App-Seite und die Web-App mehr Aufgaben angefordert werden, als die Obergrenze zulässt
+    THEN gelingt die Anmeldung mit der ersten Aufgabe weiter, und überzählige neue Aufgaben werden abgelehnt."""
     pk = Passkey()
     angelegt(anmeldung, pk)
-    aelteste = anmeldung.aufgabe_anmelden()["aufgabe"]
-    for _ in range(100):
-        anmeldung.aufgabe_anmelden()
-    assert zeilen(speicher, "aufgaben") == 100
-    abgelehnt(anmeldung.anmelden, pk.anmelden(aelteste))
-    anmeldung.anmelden(pk.anmelden(anmeldung.aufgabe_anmelden()["aufgabe"]))
-    assert zeilen(speicher, "aufgaben") <= 100
+    erste = anmeldung.aufgabe_anmelden()["aufgabe"]  # Weg der Web-App (Vorgabe)
+    for _ in range(1000):
+        anmeldung.aufgabe_anmelden(weg="oauth")
+    abgelehnt(anmeldung.aufgabe_anmelden, weg="oauth")  # Obergrenze des Wegs `oauth` erreicht
+    for _ in range(999):
+        anmeldung.aufgabe_anmelden(weg="web")
+    abgelehnt(anmeldung.aufgabe_anmelden, weg="web")  # 1000 offene Aufgaben über die Web-App, die erste eingeschlossen
+    assert zeilen(speicher, "aufgaben") == 2000
+    aufgabe_anlegen(anmeldung)  # jeder Zweck hat seine eigene Obergrenze
+    anmeldung.anmelden(pk.anmelden(erste))  # nichts wurde verdrängt
+    anmeldung.aufgabe_anmelden(weg="web")  # die verbrauchte Aufgabe macht Platz
+    uhr.vor(seconds=121)
+    anmeldung.aufgabe_anmelden(weg="oauth")  # abgelaufene fallen weg
+
+
+def test_aufgabe_taugt_nur_fuer_ihren_weg(anmeldung):
+    """AC-2 (#109): GIVEN eine Aufgabe, die über einen Weg entstand
+    WHEN sie über den anderen Weg eingelöst wird
+    THEN lehnt der Dienst ab, und die Aufgabe ist verbraucht."""
+    pk = Passkey()
+    angelegt(anmeldung, pk)
+    von_claude = anmeldung.aufgabe_anmelden(weg="oauth")["aufgabe"]
+    abgelehnt(anmeldung.anmelden, pk.anmelden(von_claude))  # Anmeldung der Web-App mit einer Aufgabe der Claude-App
+    abgelehnt(anmeldung.bestaetigen, pk.anmelden(von_claude), weg="oauth")  # verbraucht
+    von_web = anmeldung.aufgabe_anmelden(weg="web")["aufgabe"]
+    abgelehnt(anmeldung.bestaetigen, pk.anmelden(von_web), weg="oauth")
+    abgelehnt(anmeldung.anmelden, pk.anmelden(von_web))  # verbraucht
+    anmeldung.bestaetigen(pk.anmelden(anmeldung.aufgabe_anmelden(weg="oauth")["aufgabe"]), weg="oauth")
+    anmeldung.anmelden(pk.anmelden(anmeldung.aufgabe_anmelden(weg="web")["aufgabe"]))
+
+
+def test_bestehende_aufgaben_gelten_nach_der_neuen_stufe_als_web(tmp_path, monkeypatch, uhr):
+    """AC-1/AC-2 (#109), Migrationsstufe: GIVEN eine Datei der Stufe 13 mit einer offenen Aufgabe
+    WHEN der Dienst sie mit der neuen Stufe öffnet
+    THEN trägt die Aufgabe den Weg `web` und taugt für die Anmeldung der Web-App."""
+    from inbox import speicher as speicher_modul
+    from inbox.speicher import Speicher
+
+    pfad = str(tmp_path / "inbox.sqlite")
+    roh = [b"\x07" * 32, b"\x08" * 32]
+    with monkeypatch.context() as m:
+        m.setattr(speicher_modul, "SCHEMA", speicher_modul.SCHEMA[:13])
+        alt = Speicher(pfad)
+        assert "weg" not in {z[1] for z in alt.db.execute("PRAGMA table_info(aufgaben)")}
+        alt.db.executemany("INSERT INTO aufgaben (wert, zweck, code_id, name, bis) VALUES (?, 'anmelden', NULL, NULL, ?)",
+                           [(hashlib.sha256(r).hexdigest(), "2026-12-23T09:02:00Z") for r in roh])
+        alt.db.commit()
+        alt.schliessen()
+    neu = Speicher(pfad)
+    try:
+        assert neu.db.execute("PRAGMA user_version").fetchone()[0] == len(speicher_modul.SCHEMA) >= 14
+        assert [z[0] for z in neu.db.execute("SELECT weg FROM aufgaben")] == ["web", "web"]
+        a, pk = Anmeldung(neu, ADRESSE, uhr=uhr), Passkey()
+        angelegt(a, pk)
+        abgelehnt(a.bestaetigen, pk.anmelden(b64e(roh[0])), weg="oauth")
+        a.anmelden(pk.anmelden(b64e(roh[1])))
+    finally:
+        neu.schliessen()
 
 
 def test_aufgabe_ist_zufaellig_und_lang_genug(anmeldung):
@@ -272,9 +326,10 @@ def test_aufgabe_nennt_den_vertrauenspartner(anmeldung):
 
 # ---- Kopplungs-Code (AC-8 bis AC-11, Teil Kommandozeile in test_dienst.py) ----------------------------------------
 
-def test_code_hat_sechs_ziffern_und_gilt_zehn_minuten(anmeldung, speicher, uhr):
+def test_code_hat_acht_ziffern_und_gilt_zehn_minuten(anmeldung, speicher, uhr):
+    # AC-5 (#109): acht Ziffern statt sechs.
     code = anmeldung.code_ausstellen()
-    assert re.fullmatch(r"\d{6}", code["code"])
+    assert re.fullmatch(r"\d{8}", code["code"])
     assert code["bis"] == "2026-12-23T09:10:00Z"
     gespeichert = speicher.db.execute("SELECT pruefwert FROM kopplungscodes").fetchone()[0]
     assert code["code"] not in str(gespeichert)
@@ -299,25 +354,79 @@ def test_code_braucht_einen_geraetenamen(anmeldung):
 
 
 def test_falscher_code_und_falsche_formen(anmeldung):
-    anmeldung.code_ausstellen()
-    for code in ("", "12345", "1234567", "abcdef", None, 123456, "１２３４５６"):
-        abgelehnt(anmeldung.aufgabe_anlegen, code, GERAET)
-
-
-def _anderer_code(code: str) -> str:
-    return f"{(int(code) + 1) % 1_000_000:06d}"
-
-
-def test_nach_fuenf_falschen_codes_verfallen_alle_offenen(anmeldung):
-    erster, zweiter = anmeldung.code_ausstellen()["code"], anmeldung.code_ausstellen()["code"]
-    falsch = next(c for c in (f"{n:06d}" for n in range(1_000_000)) if c not in (erster, zweiter))
-    for _ in range(4):
+    """AC-5 (#109): GIVEN ein offener Code mit acht Ziffern WHEN etwas anderes als acht Ziffern kommt, auch sein Anfang
+    mit sechs Ziffern, THEN lehnt der Dienst ab; der Code selbst gilt danach weiter."""
+    code = anmeldung.code_ausstellen()["code"]
+    for falsch in ("", "12345", "1234567", "123456789", "abcdefgh", None, 12345678, "１２３４５６７８", code[:6], code[:7],
+                   code + "0", " " + code):
         abgelehnt(anmeldung.aufgabe_anlegen, falsch, GERAET)
-    anmeldung.aufgabe_anlegen(erster, GERAET)  # nach vier Fehlern gilt der Code noch
-    abgelehnt(anmeldung.aufgabe_anlegen, falsch, GERAET)  # der fünfte
-    abgelehnt(anmeldung.aufgabe_anlegen, zweiter, GERAET)  # jetzt auch der richtige nicht mehr
+    anmeldung.aufgabe_anlegen(code, GERAET, herkunft="192.0.2.10")  # die bisherige Herkunft ist nach fünf Fehlern gesperrt
+
+
+FREMD, BETREIBER = "198.51.100.66", "192.0.2.10"
+
+
+def _falscher(*richtige: str) -> str:
+    return next(c for c in (f"{n:08d}" for n in range(100)) if c not in richtige)
+
+
+def test_fehlversuche_sperren_nur_die_eigene_herkunft(anmeldung, uhr):
+    """AC-3 (#109): GIVEN ein gültiger Kopplungs-Code des Betreibers
+    WHEN eine fremde Herkunft fünfmal und mehr einen falschen Code eingibt
+    THEN ist nur diese Herkunft zehn Minuten gesperrt (Ablehnung wie bei einem falschen Code), und der Code des
+    Betreibers gelingt von seiner Herkunft weiter."""
+    erster, zweiter, dritter = (anmeldung.code_ausstellen()["code"] for _ in range(3))
+    falsch = _falscher(erster, zweiter, dritter)
+    for _ in range(4):
+        abgelehnt(anmeldung.aufgabe_anlegen, falsch, GERAET, herkunft=FREMD)
+    anmeldung.aufgabe_anlegen(erster, GERAET, herkunft=FREMD)  # nach vier Fehlern ist die Herkunft noch frei
+    abgelehnt(anmeldung.aufgabe_anlegen, falsch, GERAET, herkunft=FREMD)  # der fünfte
+    for _ in range(20):
+        abgelehnt(anmeldung.aufgabe_anlegen, falsch, GERAET, herkunft=FREMD)  # und weiter
+    abgelehnt(anmeldung.aufgabe_anlegen, zweiter, GERAET, herkunft=FREMD)  # gesperrt: auch ein richtiger Code nicht
+    anmeldung.aufgabe_anlegen(dritter, GERAET, herkunft=BETREIBER)  # der Betreiber kommt durch
+    noch_einer = "198.51.100.67"  # eine zweite fremde Herkunft, zur selben Zeit gesperrt
+    for _ in range(5):
+        abgelehnt(anmeldung.aufgabe_anlegen, falsch, GERAET, herkunft=noch_einer)
+    uhr.vor(minutes=9, seconds=59)
+    abgelehnt(anmeldung.aufgabe_anlegen, anmeldung.code_ausstellen()["code"], GERAET, herkunft=noch_einer)
+    uhr.vor(seconds=2)
+    anmeldung.aufgabe_anlegen(anmeldung.code_ausstellen()["code"], GERAET, herkunft=FREMD)  # nach zehn Minuten wieder frei
+
+
+def test_nach_500_falschen_codes_insgesamt_verfallen_alle_offenen(anmeldung):
+    """AC-4 (#109): GIVEN offene Kopplungs-Codes
+    WHEN insgesamt 500 falsche Eingaben aus beliebigen Herkünften eingehen
+    THEN verfallen alle offenen Codes, und der Zähler beginnt neu."""
+    erster, zweiter = anmeldung.code_ausstellen()["code"], anmeldung.code_ausstellen()["code"]
+    falsch = _falscher(erster, zweiter)
+    for n in range(500):  # jede Herkunft höchstens zweimal: keine wird gesperrt
+        abgelehnt(anmeldung.aufgabe_anlegen, falsch, GERAET, herkunft=f"198.51.100.{n // 2}")
+    abgelehnt(anmeldung.aufgabe_anlegen, erster, GERAET, herkunft=BETREIBER)
+    abgelehnt(anmeldung.aufgabe_anlegen, zweiter, GERAET, herkunft=BETREIBER)
     neuer = anmeldung.code_ausstellen()["code"]
-    anmeldung.aufgabe_anlegen(neuer, GERAET)  # ein neu ausgestellter Code gilt wieder
+    falsch = _falscher(neuer)
+    for n in range(499):  # der Zähler hat neu begonnen: 499 reichen nicht
+        abgelehnt(anmeldung.aufgabe_anlegen, falsch, GERAET, herkunft=f"203.0.113.{n // 2}")
+    anmeldung.aufgabe_anlegen(neuer, GERAET, herkunft=BETREIBER)
+
+
+def test_fehlversuchs_zaehler_bleibt_begrenzt(anmeldung):
+    """AC-10 (#109): GIVEN mehr als 10 000 verschiedene Herkünfte
+    WHEN sie nacheinander einen falschen Code eingeben
+    THEN hat die Zähltabelle höchstens 10 000 Einträge, und eine Herkunft wird nach fünf Fehlern weiter gesperrt."""
+    code = anmeldung.code_ausstellen()["code"]
+    falsch = _falscher(code)
+    for n in range(10_500):
+        abgelehnt(anmeldung.aufgabe_anlegen, falsch, GERAET, herkunft=f"2001:db8:{n:x}::/64")
+        if n % 500 == 499:  # alle 500 Fehler verfallen die Codes; ein neuer hält den Rest am Laufen
+            code = anmeldung.code_ausstellen()["code"]
+    assert len(anmeldung.fehlversuche) <= 10_000
+    for _ in range(5):
+        abgelehnt(anmeldung.aufgabe_anlegen, falsch, GERAET, herkunft=FREMD)
+    abgelehnt(anmeldung.aufgabe_anlegen, code, GERAET, herkunft=FREMD)
+    assert len(anmeldung.fehlversuche) <= 10_000
+    anmeldung.aufgabe_anlegen(code, GERAET, herkunft=BETREIBER)
 
 
 def test_aufgabe_zum_anlegen_traegt_den_geraetenamen_bis_zum_passkey(anmeldung, speicher):

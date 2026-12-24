@@ -465,9 +465,10 @@ def test_enge_bremse_nur_fuer_die_offenen_anmeldeschritte():
     web = _ohne_kommentare("nginx-inbox.conf")
     orte = dict(re.findall(r"location ([^{]+?)\s*\{([^}]*)\}", web))
     eng = {ort for ort, inhalt in orte.items() if "zone=inbox_anmeldung burst=5 nodelay;" in inhalt}
-    assert eng == {f"= {pfad}" for pfad in offen}
-    assert {ort for ort in orte if "/api/anmeldung" in ort} == eng
-    assert {ort for ort, inhalt in orte.items() if re.search(r"error_log \S+ error;", inhalt)} == eng
+    # Seit #109 (AC-11) stehen auch die Bestätigungsschritte der Claude-App unter der engen Zone.
+    assert eng == {f"= {pfad}" for pfad in offen} | {"= /oauth/aufgabe", "= /oauth/bestaetigen"}
+    assert {ort for ort in orte if "/api/anmeldung" in ort} == {f"= {pfad}" for pfad in offen}
+    assert {f"= {pfad}" for pfad in offen} <= {ort for ort, inhalt in orte.items() if re.search(r"error_log \S+ error;", inhalt)} <= eng
     assert "zone=inbox_web burst=60 nodelay;" in orte["/api/"]
     # Fehlerzeilen nennen die volle Anfrage und den Referer: Mit Angaben darin sind genau diese Orte nicht erreichbar.
     assert "if ($inbox_anmeldung_angaben) { return 404; }" in web
@@ -478,3 +479,19 @@ def test_enge_bremse_nur_fuer_die_offenen_anmeldeschritte():
     assert all(re.search(muster, pfad + herkunft + z) for pfad in offen for z in ("?q=a", "#/a"))
     assert not any(re.search(muster, pfad + herkunft) for pfad in offen)
     assert not re.search(muster, "/api/anmeldung/geraete?")
+
+
+def test_bestaetigung_der_claude_app_unter_der_engen_zone():
+    """AC-11 (#109): GIVEN die Vorlage des Web-Servers WHEN sie geprüft wird
+    THEN stehen `/oauth/aufgabe` und `/oauth/bestaetigen` unter der engen Zone, die übrigen Claude-App-Pfade unter der
+    großzügigen; die Herkunft setzt der Web-Server selbst (`X-Real-IP` aus der Gegenstelle), `X-Forwarded-For` nie."""
+    web = _ohne_kommentare("nginx-inbox.conf")
+    orte = dict(re.findall(r"location ([^{]+?)\s*\{([^}]*)\}", web))
+    for ort in ("= /oauth/aufgabe", "= /oauth/bestaetigen"):
+        assert ort in orte, ort
+        assert "limit_req zone=inbox_anmeldung burst=5 nodelay;" in orte[ort], ort
+        assert "inbox_konnektor" not in orte[ort] and "proxy_pass http://127.0.0.1:8747;" in orte[ort], ort
+    for ort in ("= /mcp", "/oauth/", "= /.well-known/oauth-protected-resource", "= /.well-known/oauth-authorization-server"):
+        assert "limit_req zone=inbox_konnektor burst=100 nodelay;" in orte[ort], ort
+    assert "proxy_set_header X-Real-IP $remote_addr;" in web
+    assert "X-Forwarded-For" not in web

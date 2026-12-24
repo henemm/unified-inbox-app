@@ -33,8 +33,8 @@ Alles andere hört nur auf dem Server selbst oder im privaten Netz: Beeper Serve
 - Sitzung als geschütztes Cookie; läuft ab und wird bei Gebrauch verlängert.
 - Liste der Geräte und Passkeys in den Einstellungen, einzeln entziehbar.
 - Ohne gültige Sitzung antwortet die Schnittstelle auf alles gleich (keine Hinweise, was es gäbe).
-- **Gebaut (Paket 4a, #56):** Kopplungscode mit 6 Ziffern, 10 Minuten gültig, einmal verwendbar; nach 5 falschen Eingaben verfallen alle offenen Codes (Zähler dienstweit, bis zum Neustart). Aufgabe (Challenge) gilt 2 Minuten und wird nach dem ersten Gebrauch verworfen, auch bei Misserfolg. Sitzungs-Cookie `__Host-sitzung` mit `Secure`, `HttpOnly`, `SameSite=Strict`; verfällt nach 14 Tagen ohne Gebrauch, spätestens nach 90 Tagen. Schreibende Aufrufe nur mit passendem `Origin`. Code und Sitzung stehen nur als Prüfwert in der Datenbank. Alle Fehlschläge bei Anmeldung und Code lauten gleich. Entzug eines Geräts beendet seine Sitzungen sofort.
-- **Grenzen:** nur ES256, kein Herstellernachweis; Bremse je Herkunft kommt mit dem Betrieb (Paket 9). Ohne `INBOX_ADRESSE` sind die Anmelde-Adressen zu.
+- **Gebaut (Paket 4a, #56):** Kopplungscode mit 8 Ziffern (seit #109, vorher 6), 10 Minuten gültig, einmal verwendbar. Falsche Eingaben zählen je Herkunft: nach 5 Fehlversuchen ist nur diese Herkunft 10 Minuten für Codes gesperrt (die Ablehnung sieht aus wie bei einem falschen Code); alle offenen Codes verfallen erst nach 500 Fehlversuchen insgesamt, solange Codes offen sind (Zähler im Speicher des Dienstes, bis zum Neustart). Die Ratechance je Code bleibt 1 zu 200 000 wie vorher mit 5 Versuchen auf 6 Ziffern, aber wenige Versuche von fremder Seite lassen den Code des Betreibers nicht mehr verfallen. Aufgabe (Challenge) gilt 2 Minuten und wird nach dem ersten Gebrauch verworfen, auch bei Misserfolg. Jede Aufgabe trägt ihren Weg (`web` Seite der Web-App, `oauth` Bestätigungsseite der Claude-App) und taugt nur für diesen; je Weg und Zweck höchstens 1000 offene, darüber wird eine neue abgelehnt, ausgegebene werden nie verdrängt (#109). Sitzungs-Cookie `__Host-sitzung` mit `Secure`, `HttpOnly`, `SameSite=Strict`; verfällt nach 14 Tagen ohne Gebrauch, spätestens nach 90 Tagen. Schreibende Aufrufe nur mit passendem `Origin`. Code und Sitzung stehen nur als Prüfwert in der Datenbank. Alle Fehlschläge bei Anmeldung und Code lauten gleich. Entzug eines Geräts beendet seine Sitzungen sofort.
+- **Grenzen:** nur ES256, kein Herstellernachweis; Bremse je Herkunft im Web-Server und im Dienst (unten, „Bremsen“). Ohne `INBOX_ADRESSE` sind die Anmelde-Adressen zu.
 - Die Seite verrät unangemeldet nicht, was sie ist, und ist für Suchmaschinen gesperrt.
 
 ### Konnektor
@@ -48,6 +48,11 @@ Alles andere hört nur auf dem Server selbst oder im privaten Netz: Beeper Serve
 ### Bremsen
 
 Begrenzung von Anmeldeversuchen und Anfragen je Herkunft im Web-Server und im Dienst; auffällige Häufungen werden gemeldet.
+
+- **Im Dienst (#109, `inbox/bremse.py`):** Token-Eimer je Herkunft in `_zugang`. Eng (10 je Minute, Vorrat 5) für die offenen Anmeldeschritte `/api/anmeldung/aufgabe`, `…/anlegen`, `…/anmelden`, `/oauth/aufgabe`, `/oauth/bestaetigen`; großzügig (600 je Minute, Vorrat 100) für `/mcp`, `/oauth/register`, `/oauth/authorize`, `/oauth/token` und die beiden Beschreibungen. Darüber antwortet der Dienst 429 mit `zu_viele`. Gesundheitsprüfung und Seiten ohne Anmeldung bremst er nicht.
+- **Herkunft:** Kommt die Verbindung von der eigenen Maschine (Loopback, der eigene Web-Server), gilt `X-Real-IP`, den die Vorlage des Web-Servers selbst aus der Gegenstelle setzt; sonst die Gegenstelle. `X-Forwarded-For` wird nie gelesen. IPv6 zählt je /64-Netz, IPv4 je Adresse, Unlesbares als eine gemeinsame Herkunft.
+- **Begrenzte Tabellen:** Eimer und Fehlversuchs-Zähler stehen nur im Speicher, je höchstens 10 000 Herkünfte; ruhende Einträge (Eimer voll, keine laufende Sperre) fallen zuerst weg, die am längsten unbenutzten vorn. Ruht keiner, teilen sich neue Herkünfte einen gemeinsamen Eintrag (lieber zu streng als offen).
+- **Im Web-Server:** Zone `inbox_anmeldung` (Vorrat 5) für die drei Anmeldeschritte und seit #109 auch `/oauth/aufgabe` und `/oauth/bestaetigen`; die übrigen Claude-App-Pfade und `/mcp` in `inbox_konnektor`.
 
 ## Untergeschobene Anweisungen
 
