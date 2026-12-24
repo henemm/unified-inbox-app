@@ -57,6 +57,7 @@ Regeln, Speicherung, Lesen und Ändern, Messung. Rund 250 Zeilen App-Code.
 - **AC-6:** Die Web-Schnittstelle liest und ändert, der Konnektor liest nur (kein Werkzeug zum Ändern); beide liefern dieselben Werte.
 - **AC-7:** `stil_messen` über einen erfundenen Bestand liefert je Merkmal Treffer, Versuche und Quote; der Bericht steht im Issue, ohne Inhalte aus Mails.
 - **AC-8:** Alle Tests nutzen nur erfundene Daten; die bestehende Testsuite bleibt grün.
+- **AC-9:** Vor dem Schließen von #118 läuft `stil_messen` einmal auf der Instanz an den echten gesendeten Mails; ins Issue kommen nur Treffer, Versuche und Quote je Merkmal, keine Inhalte, Namen oder Adressen.
 
 ## Test Plan
 
