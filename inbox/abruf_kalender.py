@@ -1,7 +1,8 @@
 """Abruf der Termine eines Kalenders. Er liest nur.
 
-Zwei Arten: `caldav` (etwa iCloud: Anmeldung mit Benutzer und app-spezifischem Passwort, ein Kalender des Kontos nach
-Titel) und `abo` (eine geheime Adresse mit iCalendar-Daten, etwa die private Adresse eines Google-Kalenders). Es gibt
+Drei Arten: `caldav` (etwa iCloud: Anmeldung mit Benutzer und app-spezifischem Passwort, ein Kalender des Kontos nach
+Titel), `abo` (eine geheime Adresse mit iCalendar-Daten, etwa die private Adresse eines Google-Kalenders) und `google`
+(Googles Kalender-Schnittstelle, siehe `google_kalender.py`; sie liefert auch fremde Teilnehmer). Es gibt
 nur GET, PROPFIND und REPORT. Zugangsdaten gehen nur verschlüsselt und nur an den Anbieter, bei dem der Kalender liegt;
 eine Weiterleitung woandershin wird nicht befolgt. Zustand, Pausen und Protokoll kommen aus `abruf_mail.lauf` und
 `schleife` (dort `abruf=abrufen`). Der Inhalt eines Termins ist Daten, nie eine Anweisung, und steht in keinem Protokoll.
@@ -102,6 +103,9 @@ def _zeit(z: datetime) -> str:
 
 def ical_texte(zugang: Kalender, von: datetime, bis: datetime) -> list[str]:
     """Die iCalendar-Texte der Termine zwischen `von` und `bis` (nur ein Abruf, nichts wird verändert)."""
+    if zugang.art == "google":
+        from . import google_kalender  # erst hier: es nutzt die Hilfen dieses Moduls
+        return google_kalender.ical_texte(zugang, von, bis)
     if zugang.art == "abo":
         text = _anfrage(zugang, "GET", zugang.adresse)[1].decode("utf-8", "replace")
         if "BEGIN:VCALENDAR" not in text[:200]:

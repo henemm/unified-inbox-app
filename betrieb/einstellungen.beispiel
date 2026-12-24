@@ -96,6 +96,13 @@ INBOX_KALENDER=
 # INBOX_KALENDER_KAL_PRIVAT_BEZEICHNUNG=Kalender privat
 # Zeitzone für Termine, deren Kalender keine nennt (Name aus der Zeitzonen-Datenbank). Leer: UTC.
 # INBOX_KALENDER_KAL_PRIVAT_ZEITZONE=Europe/Berlin
+# Art „google“ (Hauptkalender über Googles Kalender-Schnittstelle, nur lesend; liefert anders als „abo“ auch fremde
+# Teilnehmer): dann ART=google und diese drei Angaben, die die einmalige Anmeldung (docs/betrieb.md) in eine eigene Datei
+# schreibt; Benutzer, Passwort und Titel entfallen, die Adresse ist optional (Vorgabe: der Hauptkalender). Bei anderen
+# Arten zählen sie nicht. Beim Wechsel von „abo“ auf „google“ den Kurznamen behalten: Dann wird nichts doppelt angelegt.
+# INBOX_KALENDER_KAL_PRIVAT_CLIENT_ID=<Client-ID der Desktop-App>
+# INBOX_KALENDER_KAL_PRIVAT_CLIENT_GEHEIMNIS=<Clientschlüssel>
+# INBOX_KALENDER_KAL_PRIVAT_ERNEUERUNG=<Erneuerungsschlüssel aus der Anmeldung>
 # Wie viele Monate zurück und voraus Termine geholt werden (Serien werden bis dahin aufgelöst), und alle wie viele
 # Sekunden der Kalender gelesen wird (60 bis 86400). Was an der Quelle in diesem Zeitraum nicht mehr steht, verschwindet auch hier.
 INBOX_KALENDER_RUECKBLICK=24

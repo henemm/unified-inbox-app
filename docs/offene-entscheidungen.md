@@ -106,7 +106,7 @@ Entschieden ist „alle“. Welche Konten das im Einzelnen sind, wird bei der Ei
 Diese Fragen entscheidet der Betreiber erst, wenn Messwerte vorliegen:
 
 - Trägt Beeper Server auf dem Linux-Server? Zwischenstand: Er läuft dort ohne Bildschirm; ob er mit verbundenem Signal über eine Woche stabil bleibt, ist offen. Wenn nicht: selbst betriebene Brücken oder Verzicht auf einzelne Kanäle.
-- Lässt sich der dienstliche Google-Kalender anbinden (hängt an den Freigaben des Kontos)? Über die Privatadresse des Kalenders geht es grundsätzlich; fremde Teilnehmer liefert dieser Weg nicht.
+- Lässt sich der dienstliche Google-Kalender anbinden (hängt an den Freigaben des Kontos)? Über die Privatadresse des Kalenders geht es grundsätzlich, fremde Teilnehmer liefert dieser Weg aber nicht. Darum liest die Art `google` (#106) über Googles Kalender-Schnittstelle mit Veranstalter und Teilnehmern; offen bleibt, ob die Organisation die Anwendung zulässt.
 - Unterstützt die Claude-App für eigene Konnektoren die gewünschte Anmeldung? Ja, über eine Webseite des Dienstes mit Passkey; der ganze Ablauf ist mit erfundenen Daten belegt. Verbunden wird einmal am Rechner, danach steht der Konnektor auch auf dem iPhone bereit. Eine Entscheidung braucht es dafür nicht.
 
 ### Kalender: Vorschau und Zeitzone beim Abruf
