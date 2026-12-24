@@ -20,13 +20,18 @@ from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.asymmetric import ec
 
+from .bremse import UNBEKANNT, Fehlversuche
 from .regeln import Fehler
 from .speicher import Speicher
 
 AUFGABE_GILT = timedelta(minutes=2)
-AUFGABEN_HOECHSTENS = 100
+AUFGABEN_HOECHSTENS = 1000  # offene Aufgaben je Weg und Zweck; darüber wird eine neue abgelehnt, keine verdrängt
+WEGE = ("web", "oauth")  # Seite der Web-App, Bestätigungsseite der Claude-App
 CODE_GILT = timedelta(minutes=10)
-CODE_FEHLVERSUCHE = 5  # danach verfallen alle offenen Codes
+CODE_ZIFFERN = 8
+CODE_FEHLVERSUCHE = 5  # je Herkunft; danach ist sie `CODE_SPERRE` lang für Codes gesperrt
+CODE_SPERRE = timedelta(minutes=10)
+CODE_FEHLVERSUCHE_GESAMT = 500  # aus allen Herkünften; danach verfallen alle offenen Codes
 SITZUNG_RUHE = timedelta(days=14)  # so lange darf eine Sitzung unbenutzt bleiben
 SITZUNG_HOECHSTENS = timedelta(days=90)  # so lange gilt sie höchstens nach der Anmeldung
 SITZUNG_SCHREIBEN = timedelta(hours=1)  # Gebrauch wird höchstens so oft gespeichert
@@ -152,7 +157,8 @@ class Anmeldung:
         self.adresse = adresse
         self.rp_id = (urlsplit(adresse).hostname or "") if adresse else ""
         self._uhr = uhr or (lambda: datetime.now(timezone.utc))
-        self._fehlversuche = 0  # falsche Code-Eingaben seit dem letzten Verfall aller Codes
+        self.fehlversuche = Fehlversuche(CODE_FEHLVERSUCHE, CODE_SPERRE.total_seconds())
+        self._fehlversuche_gesamt = 0  # falsche Code-Eingaben bei offenen Codes seit dem letzten Verfall aller Codes
 
     def _jetzt(self) -> datetime:
         return self._uhr().replace(microsecond=0)
@@ -164,54 +170,66 @@ class Anmeldung:
     # ---- Kopplungs-Codes --------------------------------------------------------------------------------------
 
     def code_ausstellen(self) -> dict:
-        """Neuer Code für ein Gerät: sechs Ziffern, zehn Minuten, einmal. Gespeichert wird nur sein Prüfwert."""
-        code = f"{secrets.randbelow(1_000_000):06d}"
+        """Neuer Code für ein Gerät: acht Ziffern, zehn Minuten, einmal. Gespeichert wird nur sein Prüfwert."""
+        code = f"{secrets.randbelow(10 ** CODE_ZIFFERN):0{CODE_ZIFFERN}d}"
         jetzt = self._jetzt()
         bis = _zeit(jetzt + CODE_GILT)
         self.speicher.code_anlegen(_pruefwert(code.encode()), bis, _zeit(jetzt))
         return {"code": code, "bis": bis}
 
-    def _code_einloesen(self, code) -> int:
+    def _code_einloesen(self, code, herkunft: str) -> int:
+        """Löst einen Code ein. Eine gesperrte Herkunft wird abgelehnt wie bei einem falschen Code, ohne Prüfung."""
+        jetzt = self._jetzt()
+        if self.fehlversuche.gesperrt(herkunft, jetzt.timestamp()):
+            raise _abgelehnt()
         nummer = None
-        if isinstance(code, str) and len(code) == 6 and code.isascii() and code.isdigit():
-            nummer = self.speicher.code_einloesen(_pruefwert(code.encode()), _zeit(self._jetzt()))
+        if isinstance(code, str) and len(code) == CODE_ZIFFERN and code.isascii() and code.isdigit():
+            nummer = self.speicher.code_einloesen(_pruefwert(code.encode()), _zeit(jetzt))
         if nummer is None:
-            # Der Code ist das einzige erratbare Geheimnis: Nach einigen Fehlern gilt keiner der offenen mehr.
-            self._fehlversuche += 1
-            if self._fehlversuche >= CODE_FEHLVERSUCHE:
-                self.speicher.codes_verwerfen()
-                self._fehlversuche = 0
+            self.fehlversuche.fehler(herkunft, jetzt.timestamp())
+            # Der Code ist das einzige erratbare Geheimnis: Nach vielen Fehlern insgesamt gilt keiner der offenen mehr.
+            # Ohne offenen Code gibt es nichts zu erraten; solche Fehler zählen nicht mit.
+            if self.speicher.codes_offen(_zeit(jetzt)):
+                self._fehlversuche_gesamt += 1
+                if self._fehlversuche_gesamt >= CODE_FEHLVERSUCHE_GESAMT:
+                    self.speicher.codes_verwerfen()
+                    self._fehlversuche_gesamt = 0
             raise _abgelehnt()
         return nummer
 
     # ---- Aufgaben ---------------------------------------------------------------------------------------------
 
-    def _aufgabe(self, zweck: str, code_id: int | None = None, name: str | None = None) -> dict:
+    def _aufgabe(self, zweck: str, weg: str, code_id: int | None = None, name: str | None = None) -> dict:
+        if weg not in WEGE:
+            raise _abgelehnt()
         wert = secrets.token_bytes(32)
         jetzt = self._jetzt()
-        self.speicher.aufgabe_anlegen(_pruefwert(wert), zweck, code_id, name, _zeit(jetzt + AUFGABE_GILT), _zeit(jetzt),
-                                      AUFGABEN_HOECHSTENS)
+        if not self.speicher.aufgabe_anlegen(_pruefwert(wert), zweck, weg, code_id, name, _zeit(jetzt + AUFGABE_GILT),
+                                             _zeit(jetzt), AUFGABEN_HOECHSTENS):
+            raise _abgelehnt()
         return {"aufgabe": _b64e(wert), "rp_id": self.rp_id}
 
-    def aufgabe_anmelden(self) -> dict:
+    def aufgabe_anmelden(self, weg: str = "web") -> dict:
+        """Aufgabe zum Anmelden; `weg` sagt, wo sie entsteht (`web` Web-App, `oauth` Bestätigungsseite der Claude-App)."""
         self._bereit()
-        return self._aufgabe("anmelden")
+        return self._aufgabe("anmelden", weg)
 
-    def aufgabe_anlegen(self, code, name) -> dict:
-        """Aufgabe zum Anlegen eines Passkeys; braucht einen gültigen Code (der damit verbraucht ist) und einen Gerätenamen."""
+    def aufgabe_anlegen(self, code, name, herkunft: str = UNBEKANNT) -> dict:
+        """Aufgabe zum Anlegen eines Passkeys; braucht einen gültigen Code (der damit verbraucht ist) und einen Gerätenamen.
+        Falsche Codes zählen je `herkunft` (inbox/bremse.py)."""
         self._bereit()
         if not isinstance(name, str) or not 1 <= len(name.strip()) <= NAME_HOECHSTENS:
             raise _abgelehnt()
-        return self._aufgabe("anlegen", self._code_einloesen(code), name.strip())
+        return self._aufgabe("anlegen", "web", self._code_einloesen(code, herkunft), name.strip())
 
-    def _einloesen(self, client: bytes, zweck: str):
+    def _einloesen(self, client: bytes, zweck: str, weg: str = "web"):
         """Prüft die Angaben des Browsers und verbraucht die Aufgabe, gleich wie die übrige Prüfung ausgeht."""
         daten = json.loads(client)
         if not isinstance(daten, dict):
             raise TypeError
         aufgabe = self.speicher.aufgabe_verbrauchen(_pruefwert(_b64(daten["challenge"])))
         typ = "webauthn.create" if zweck == "anlegen" else "webauthn.get"
-        if (aufgabe is None or aufgabe["zweck"] != zweck or aufgabe["bis"] < _zeit(self._jetzt()) or daten.get("type") != typ
+        if (aufgabe is None or aufgabe["zweck"] != zweck or aufgabe["weg"] != weg or aufgabe["bis"] < _zeit(self._jetzt()) or daten.get("type") != typ
                 or daten.get("origin") != self.adresse or daten.get("crossOrigin")):
             raise ValueError
         return aufgabe
@@ -244,13 +262,13 @@ class Anmeldung:
             raise _abgelehnt()
         return wert
 
-    def bestaetigen(self, antwort) -> int:
+    def bestaetigen(self, antwort, weg: str = "web") -> int:
         """Prüft eine Antwort zum Anmelden, ohne eine Sitzung anzulegen (Bestätigungsseite des Konnektors), und gibt die
-        Nummer des Passkeys zurück."""
+        Nummer des Passkeys zurück. Die Aufgabe muss über denselben `weg` entstanden sein."""
         self._bereit()
         with _abweisen():
             client, ad, unterschrift = _felder(antwort, "clientDataJSON", "authenticatorData", "signature")
-            self._einloesen(client, "anmelden")
+            self._einloesen(client, "anmelden", weg)
             _, zaehler = self._kopf(ad)
             passkey = self.speicher.passkey(antwort["id"]) if isinstance(antwort["id"], str) else None
             if passkey is None:

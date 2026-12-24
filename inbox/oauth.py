@@ -232,7 +232,7 @@ class Oauth:
             raise Abweisung("invalid_request")
         geprueft = self.anfrage_pruefen(anfrage)
         try:
-            passkey_id = self.anmeldung.bestaetigen(antwort)
+            passkey_id = self.anmeldung.bestaetigen(antwort, weg="oauth")  # nur Aufgaben der Bestätigungsseite (#109)
         except Fehler:
             raise Abweisung("invalid_request") from None
         code, jetzt = secrets.token_urlsafe(32), self._jetzt()

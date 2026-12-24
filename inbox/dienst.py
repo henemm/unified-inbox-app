@@ -18,6 +18,7 @@ from aiohttp import web
 
 from . import abruf_kalender, abruf_linkedin, abruf_mail, annahme_imessage, konnektor, nachschlagen, oauth, regeln, seiten, texte, vorrat
 from .anmeldung import Anmeldung
+from .bremse import Bremse, herkunft
 from .einstellungen import Einstellungen
 from .regeln import Fehler
 from .speicher import Speicher
@@ -29,7 +30,10 @@ SUCHE = web.AppKey("suche", object)  # die Suchfunktion für „Wer ist das?“ 
 NACHSCHLAGEN_LAEUFT = web.AppKey("nachschlagen_laeuft", set)  # Personen, zu denen gerade nachgeschlagen wird
 OAUTH = web.AppKey("oauth", oauth.Oauth)
 SITZUNG_WERT = web.RequestKey("sitzung", str)  # Wert der Sitzung, die die Anfrage geöffnet hat
-_STATUS = {"unbekannt": 404, "anmeldung": 401, "letztes_geraet": 409, "intern": 500}
+HERKUNFT = web.RequestKey("herkunft", str)  # Herkunft der Anfrage (inbox/bremse.py), für Bremse und Fehlversuche
+BREMSE_ENG = web.AppKey("bremse_eng", Bremse)
+BREMSE_WEIT = web.AppKey("bremse_weit", Bremse)
+_STATUS = {"unbekannt": 404, "anmeldung": 401, "letztes_geraet": 409, "zu_viele": 429, "intern": 500}
 _LOG = logging.getLogger("inbox.dienst")
 # Auf jeder Antwort: nichts zwischenspeichern, nichts für Suchmaschinen, und kein Hinweis darauf, womit der Dienst gebaut ist.
 _KOEPFE = {"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer",
@@ -45,6 +49,9 @@ OHNE_SITZUNG = ("/api/anmeldung/aufgabe", "/api/anmeldung/anlegen", "/api/anmeld
 BESCHREIBUNG_RESSOURCE = "/.well-known/oauth-protected-resource"
 OAUTH_OFFEN = {("GET", BESCHREIBUNG_RESSOURCE), ("GET", "/.well-known/oauth-authorization-server"), ("POST", "/oauth/register"),
                ("GET", "/oauth/authorize"), ("POST", "/oauth/aufgabe"), ("POST", "/oauth/bestaetigen"), ("POST", "/oauth/token")}
+# Bremse je Herkunft (#109): eng für die offenen Anmeldeschritte, großzügig für Konnektor und übrige Claude-App-Pfade.
+BREMSE_ENG_PFADE = frozenset(OHNE_SITZUNG + ("/oauth/aufgabe", "/oauth/bestaetigen"))
+BREMSE_WEIT_PFADE = frozenset({p for _, p in OAUTH_OFFEN} - BREMSE_ENG_PFADE | {"/mcp"})
 
 
 def _sprache(anfrage: web.Request) -> str:
@@ -85,9 +92,12 @@ async def _fehler(anfrage: web.Request, handler):
 
 @web.middleware
 async def _zugang(anfrage: web.Request, handler):
-    """Die eine Stelle, durch die jede Anfrage geht: Schlüssel der Instanz oder gültige Sitzung (Konnektor-Zugang: #6)."""
-    if ((anfrage.path == GESUNDHEIT or anfrage.path in seiten.OFFEN) and anfrage.method == "GET") or (
-            anfrage.path in OHNE_SITZUNG and anfrage.method == "POST"):
+    """Die eine Stelle, durch die jede Anfrage geht: Schlüssel der Instanz oder gültige Sitzung (Konnektor-Zugang: #6).
+    Gesundheitsprüfung und Seiten ohne Anmeldung kommen ungebremst durch, alles andere erst durch die Bremse."""
+    if (anfrage.path == GESUNDHEIT or anfrage.path in seiten.OFFEN) and anfrage.method == "GET":
+        return await handler(anfrage)
+    _bremsen(anfrage)
+    if anfrage.path in OHNE_SITZUNG and anfrage.method == "POST":
         return await handler(anfrage)
     adresse = anfrage.app[EINSTELLUNGEN].adresse
     if (anfrage.method, anfrage.path) in OAUTH_OFFEN:
@@ -120,6 +130,19 @@ async def _zugang(anfrage: web.Request, handler):
         raise Fehler("anmeldung")
     anfrage[SITZUNG_WERT] = wert
     return await handler(anfrage)
+
+
+def _bremsen(anfrage: web.Request) -> None:
+    """Merkt die Herkunft der Anfrage und bremst sie auf den gebremsten Pfaden: zu viele ergeben `zu_viele` (429)."""
+    quelle = anfrage[HERKUNFT] = herkunft(anfrage.remote, anfrage.headers)
+    if anfrage.path in BREMSE_ENG_PFADE:
+        bremse = anfrage.app[BREMSE_ENG]
+    elif anfrage.path in BREMSE_WEIT_PFADE:
+        bremse = anfrage.app[BREMSE_WEIT]
+    else:
+        return
+    if not bremse.erlaubt(quelle):
+        raise Fehler("zu_viele")
 
 
 def schluessel_passt(schluessel: str, kopf: str) -> bool:
@@ -520,9 +543,9 @@ def _mit_sitzung(wert: str) -> web.Response:
 async def anmeldung_aufgabe(anfrage: web.Request) -> web.Response:
     daten, anmeldung = await _eingabe(anfrage), anfrage.app[ANMELDUNG]
     if daten.get("zweck") == "anmelden":
-        return _antwort(anmeldung.aufgabe_anmelden())
+        return _antwort(anmeldung.aufgabe_anmelden(weg="web"))
     if daten.get("zweck") == "anlegen":
-        return _antwort(anmeldung.aufgabe_anlegen(daten.get("code"), daten.get("name")))
+        return _antwort(anmeldung.aufgabe_anlegen(daten.get("code"), daten.get("name"), herkunft=anfrage[HERKUNFT]))
     raise Fehler("anmeldung")
 
 
@@ -599,7 +622,7 @@ async def oauth_authorize(anfrage: web.Request) -> web.Response:
 
 
 async def oauth_aufgabe(anfrage: web.Request) -> web.Response:
-    return _antwort(anfrage.app[ANMELDUNG].aufgabe_anmelden())
+    return _antwort(anfrage.app[ANMELDUNG].aufgabe_anmelden(weg="oauth"))
 
 
 async def oauth_bestaetigen(anfrage: web.Request) -> web.Response:
@@ -650,6 +673,8 @@ def app_bauen(einstellungen: Einstellungen, speicher: Speicher | None = None, ve
     app[SUCHE] = internetsuche or nachschlagen.suche_claude(einstellungen)
     app[NACHSCHLAGEN_LAEUFT] = set()
     app[ANMELDUNG] = Anmeldung(speicher, einstellungen.adresse, uhr=uhr)
+    app[BREMSE_ENG] = Bremse(je_minute=10, vorrat=5, uhr=uhr)
+    app[BREMSE_WEIT] = Bremse(je_minute=600, vorrat=100, uhr=uhr)
     app[OAUTH] = oauth.Oauth(speicher, app[ANMELDUNG], einstellungen.adresse)
     try:
         postfaecher = [(abruf_mail.konto_einrichten(speicher, zugang), zugang) for zugang in einstellungen.postfaecher]

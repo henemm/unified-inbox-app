@@ -1,0 +1,257 @@
+============================= test session starts ==============================
+platform darwin -- Python 3.12.15, pytest-9.2.0, pluggy-1.7.0
+rootdir: ~/Developer/unified-inbox-app/.claude/worktrees/issue-109-anmeldung
+configfile: pytest.ini
+plugins: aiohttp-1.1.1, asyncio-1.5.0
+asyncio: mode=Mode.AUTO, debug=False, asyncio_default_fixture_loop_scope=function, asyncio_default_test_loop_scope=function
+collected 309 items
+
+tests/test_anmeldung.py ................................................ [ 15%]
+.............................                                            [ 24%]
+tests/test_dienst_anmeldung.py ..........................                [ 33%]
+tests/test_oauth.py ......................                               [ 40%]
+tests/test_betrieb.py F.EEEEEEEEEEEEEEEEEEEEEEEEE...........             [ 52%]
+tests/test_speicher.py ................................................. [ 68%]
+.........                                                                [ 71%]
+tests/test_oberflaeche_einstellungen.py ........................         [ 79%]
+tests/test_oberflaeche.py .............................................. [ 94%]
+..................                                                       [100%]
+
+==================================== ERRORS ====================================
+_ ERROR at setup of test_neuer_stand_laeuft_und_datenbank_ist_vorher_gesichert _
+tests/test_betrieb.py:147: in eingerichtet
+    assert r.returncode == 0, r.stdout + r.stderr
+E   AssertionError: $TMPDIR/pytest-of-hem/pytest-15727/test_neuer_stand_laeuft_und_da0/instanz/software/betrieb/aktualisieren.sh: Zeile 214: flock: Kommando nicht gefunden
+E     Fehler: Eine andere Aktualisierung läuft gerade.
+E     
+E   assert 1 == 0
+E    +  where 1 = CompletedProcess(args=['bash', '$TMPDIR/pytest-of-hem/pytest-15727/te...trieb/aktualisieren.sh: Zeile 214: flock: Kommando nicht gefunden\nFehler: Eine andere Aktualisierung läuft gerade.\n').returncode
+_________________ ERROR at setup of test_angaben_als_argumente _________________
+tests/test_betrieb.py:147: in eingerichtet
+    assert r.returncode == 0, r.stdout + r.stderr
+E   AssertionError: $TMPDIR/pytest-of-hem/pytest-15727/test_angaben_als_argumente0/instanz/software/betrieb/aktualisieren.sh: Zeile 214: flock: Kommando nicht gefunden
+E     Fehler: Eine andere Aktualisierung läuft gerade.
+E     
+E   assert 1 == 0
+E    +  where 1 = CompletedProcess(args=['bash', '$TMPDIR/pytest-of-hem/pytest-15727/te...trieb/aktualisieren.sh: Zeile 214: flock: Kommando nicht gefunden\nFehler: Eine andere Aktualisierung läuft gerade.\n').returncode
+_ ERROR at setup of test_ungesunder_stand_geht_samt_datenbank_zurueck[krank-2] _
+tests/test_betrieb.py:147: in eingerichtet
+    assert r.returncode == 0, r.stdout + r.stderr
+E   AssertionError: $TMPDIR/pytest-of-hem/pytest-15727/test_ungesunder_stand_geht_sam0/instanz/software/betrieb/aktualisieren.sh: Zeile 214: flock: Kommando nicht gefunden
+E     Fehler: Eine andere Aktualisierung läuft gerade.
+E     
+E   assert 1 == 0
+E    +  where 1 = CompletedProcess(args=['bash', '$TMPDIR/pytest-of-hem/pytest-15727/te...trieb/aktualisieren.sh: Zeile 214: flock: Kommando nicht gefunden\nFehler: Eine andere Aktualisierung läuft gerade.\n').returncode
+_ ERROR at setup of test_ungesunder_stand_geht_samt_datenbank_zurueck[start-kaputt-2] _
+tests/test_betrieb.py:147: in eingerichtet
+    assert r.returncode == 0, r.stdout + r.stderr
+E   AssertionError: $TMPDIR/pytest-of-hem/pytest-15727/test_ungesunder_stand_geht_sam1/instanz/software/betrieb/aktualisieren.sh: Zeile 214: flock: Kommando nicht gefunden
+E     Fehler: Eine andere Aktualisierung läuft gerade.
+E     
+E   assert 1 == 0
+E    +  where 1 = CompletedProcess(args=['bash', '$TMPDIR/pytest-of-hem/pytest-15727/te...trieb/aktualisieren.sh: Zeile 214: flock: Kommando nicht gefunden\nFehler: Eine andere Aktualisierung läuft gerade.\n').returncode
+_________ ERROR at setup of test_rueckweg_entfernt_reste_des_journals __________
+tests/test_betrieb.py:147: in eingerichtet
+    assert r.returncode == 0, r.stdout + r.stderr
+E   AssertionError: $TMPDIR/pytest-of-hem/pytest-15727/test_rueckweg_entfernt_reste_d0/instanz/software/betrieb/aktualisieren.sh: Zeile 214: flock: Kommando nicht gefunden
+E     Fehler: Eine andere Aktualisierung läuft gerade.
+E     
+E   assert 1 == 0
+E    +  where 1 = CompletedProcess(args=['bash', '$TMPDIR/pytest-of-hem/pytest-15727/te...trieb/aktualisieren.sh: Zeile 214: flock: Kommando nicht gefunden\nFehler: Eine andere Aktualisierung läuft gerade.\n').returncode
+_ ERROR at setup of test_gescheiterte_umgebung_veraendert_nichts[venv-kaputt] __
+tests/test_betrieb.py:147: in eingerichtet
+    assert r.returncode == 0, r.stdout + r.stderr
+E   AssertionError: $TMPDIR/pytest-of-hem/pytest-15727/test_gescheiterte_umgebung_ver0/instanz/software/betrieb/aktualisieren.sh: Zeile 214: flock: Kommando nicht gefunden
+E     Fehler: Eine andere Aktualisierung läuft gerade.
+E     
+E   assert 1 == 0
+E    +  where 1 = CompletedProcess(args=['bash', '$TMPDIR/pytest-of-hem/pytest-15727/te...trieb/aktualisieren.sh: Zeile 214: flock: Kommando nicht gefunden\nFehler: Eine andere Aktualisierung läuft gerade.\n').returncode
+__ ERROR at setup of test_gescheiterte_umgebung_veraendert_nichts[pip-kaputt] __
+tests/test_betrieb.py:147: in eingerichtet
+    assert r.returncode == 0, r.stdout + r.stderr
+E   AssertionError: $TMPDIR/pytest-of-hem/pytest-15727/test_gescheiterte_umgebung_ver1/instanz/software/betrieb/aktualisieren.sh: Zeile 214: flock: Kommando nicht gefunden
+E     Fehler: Eine andere Aktualisierung läuft gerade.
+E     
+E   assert 1 == 0
+E    +  where 1 = CompletedProcess(args=['bash', '$TMPDIR/pytest-of-hem/pytest-15727/te...trieb/aktualisieren.sh: Zeile 214: flock: Kommando nicht gefunden\nFehler: Eine andere Aktualisierung läuft gerade.\n').returncode
+_ ERROR at setup of test_laufende_umgebung_bleibt_wenn_der_neubau_scheitert[ohne-fertig-venv-kaputt] _
+tests/test_betrieb.py:147: in eingerichtet
+    assert r.returncode == 0, r.stdout + r.stderr
+E   AssertionError: $TMPDIR/pytest-of-hem/pytest-15727/test_laufende_umgebung_bleibt_0/instanz/software/betrieb/aktualisieren.sh: Zeile 214: flock: Kommando nicht gefunden
+E     Fehler: Eine andere Aktualisierung läuft gerade.
+E     
+E   assert 1 == 0
+E    +  where 1 = CompletedProcess(args=['bash', '$TMPDIR/pytest-of-hem/pytest-15727/te...trieb/aktualisieren.sh: Zeile 214: flock: Kommando nicht gefunden\nFehler: Eine andere Aktualisierung läuft gerade.\n').returncode
+_ ERROR at setup of test_laufende_umgebung_bleibt_wenn_der_neubau_scheitert[ohne-fertig-pip-kaputt] _
+tests/test_betrieb.py:147: in eingerichtet
+    assert r.returncode == 0, r.stdout + r.stderr
+E   AssertionError: $TMPDIR/pytest-of-hem/pytest-15727/test_laufende_umgebung_bleibt_1/instanz/software/betrieb/aktualisieren.sh: Zeile 214: flock: Kommando nicht gefunden
+E     Fehler: Eine andere Aktualisierung läuft gerade.
+E     
+E   assert 1 == 0
+E    +  where 1 = CompletedProcess(args=['bash', '$TMPDIR/pytest-of-hem/pytest-15727/te...trieb/aktualisieren.sh: Zeile 214: flock: Kommando nicht gefunden\nFehler: Eine andere Aktualisierung läuft gerade.\n').returncode
+_ ERROR at setup of test_laufende_umgebung_bleibt_wenn_der_neubau_scheitert[pip-fehlt-venv-kaputt] _
+tests/test_betrieb.py:147: in eingerichtet
+    assert r.returncode == 0, r.stdout + r.stderr
+E   AssertionError: $TMPDIR/pytest-of-hem/pytest-15727/test_laufende_umgebung_bleibt_2/instanz/software/betrieb/aktualisieren.sh: Zeile 214: flock: Kommando nicht gefunden
+E     Fehler: Eine andere Aktualisierung läuft gerade.
+E     
+E   assert 1 == 0
+E    +  where 1 = CompletedProcess(args=['bash', '$TMPDIR/pytest-of-hem/pytest-15727/te...trieb/aktualisieren.sh: Zeile 214: flock: Kommando nicht gefunden\nFehler: Eine andere Aktualisierung läuft gerade.\n').returncode
+_ ERROR at setup of test_laufende_umgebung_bleibt_wenn_der_neubau_scheitert[pip-fehlt-pip-kaputt] _
+tests/test_betrieb.py:147: in eingerichtet
+    assert r.returncode == 0, r.stdout + r.stderr
+E   AssertionError: $TMPDIR/pytest-of-hem/pytest-15727/test_laufende_umgebung_bleibt_3/instanz/software/betrieb/aktualisieren.sh: Zeile 214: flock: Kommando nicht gefunden
+E     Fehler: Eine andere Aktualisierung läuft gerade.
+E     
+E   assert 1 == 0
+E    +  where 1 = CompletedProcess(args=['bash', '$TMPDIR/pytest-of-hem/pytest-15727/te...trieb/aktualisieren.sh: Zeile 214: flock: Kommando nicht gefunden\nFehler: Eine andere Aktualisierung läuft gerade.\n').returncode
+_ ERROR at setup of test_unfertige_laufende_umgebung_wird_daneben_neu_gebaut[ohne-fertig] _
+tests/test_betrieb.py:147: in eingerichtet
+    assert r.returncode == 0, r.stdout + r.stderr
+E   AssertionError: $TMPDIR/pytest-of-hem/pytest-15727/test_unfertige_laufende_umgebu0/instanz/software/betrieb/aktualisieren.sh: Zeile 214: flock: Kommando nicht gefunden
+E     Fehler: Eine andere Aktualisierung läuft gerade.
+E     
+E   assert 1 == 0
+E    +  where 1 = CompletedProcess(args=['bash', '$TMPDIR/pytest-of-hem/pytest-15727/te...trieb/aktualisieren.sh: Zeile 214: flock: Kommando nicht gefunden\nFehler: Eine andere Aktualisierung läuft gerade.\n').returncode
+_ ERROR at setup of test_unfertige_laufende_umgebung_wird_daneben_neu_gebaut[pip-fehlt] _
+tests/test_betrieb.py:147: in eingerichtet
+    assert r.returncode == 0, r.stdout + r.stderr
+E   AssertionError: $TMPDIR/pytest-of-hem/pytest-15727/test_unfertige_laufende_umgebu1/instanz/software/betrieb/aktualisieren.sh: Zeile 214: flock: Kommando nicht gefunden
+E     Fehler: Eine andere Aktualisierung läuft gerade.
+E     
+E   assert 1 == 0
+E    +  where 1 = CompletedProcess(args=['bash', '$TMPDIR/pytest-of-hem/pytest-15727/te...trieb/aktualisieren.sh: Zeile 214: flock: Kommando nicht gefunden\nFehler: Eine andere Aktualisierung läuft gerade.\n').returncode
+____________ ERROR at setup of test_zweiter_lauf_hat_nichts_zu_tun _____________
+tests/test_betrieb.py:147: in eingerichtet
+    assert r.returncode == 0, r.stdout + r.stderr
+E   AssertionError: $TMPDIR/pytest-of-hem/pytest-15727/test_zweiter_lauf_hat_nichts_z0/instanz/software/betrieb/aktualisieren.sh: Zeile 214: flock: Kommando nicht gefunden
+E     Fehler: Eine andere Aktualisierung läuft gerade.
+E     
+E   assert 1 == 0
+E    +  where 1 = CompletedProcess(args=['bash', '$TMPDIR/pytest-of-hem/pytest-15727/te...trieb/aktualisieren.sh: Zeile 214: flock: Kommando nicht gefunden\nFehler: Eine andere Aktualisierung läuft gerade.\n').returncode
+_____ ERROR at setup of test_gleicher_stand_aber_nicht_gesund_startet_neu ______
+tests/test_betrieb.py:147: in eingerichtet
+    assert r.returncode == 0, r.stdout + r.stderr
+E   AssertionError: $TMPDIR/pytest-of-hem/pytest-15727/test_gleicher_stand_aber_nicht0/instanz/software/betrieb/aktualisieren.sh: Zeile 214: flock: Kommando nicht gefunden
+E     Fehler: Eine andere Aktualisierung läuft gerade.
+E     
+E   assert 1 == 0
+E    +  where 1 = CompletedProcess(args=['bash', '$TMPDIR/pytest-of-hem/pytest-15727/te...trieb/aktualisieren.sh: Zeile 214: flock: Kommando nicht gefunden\nFehler: Eine andere Aktualisierung läuft gerade.\n').returncode
+__ ERROR at setup of test_beschaedigte_datenbank_bricht_ab_und_startet_wieder __
+tests/test_betrieb.py:147: in eingerichtet
+    assert r.returncode == 0, r.stdout + r.stderr
+E   AssertionError: $TMPDIR/pytest-of-hem/pytest-15727/test_beschaedigte_datenbank_br0/instanz/software/betrieb/aktualisieren.sh: Zeile 214: flock: Kommando nicht gefunden
+E     Fehler: Eine andere Aktualisierung läuft gerade.
+E     
+E   assert 1 == 0
+E    +  where 1 = CompletedProcess(args=['bash', '$TMPDIR/pytest-of-hem/pytest-15727/te...trieb/aktualisieren.sh: Zeile 214: flock: Kommando nicht gefunden\nFehler: Eine andere Aktualisierung läuft gerade.\n').returncode
+________ ERROR at setup of test_verweis_statt_datenbank_wird_abgelehnt _________
+tests/test_betrieb.py:147: in eingerichtet
+    assert r.returncode == 0, r.stdout + r.stderr
+E   AssertionError: $TMPDIR/pytest-of-hem/pytest-15727/test_verweis_statt_datenbank_w0/instanz/software/betrieb/aktualisieren.sh: Zeile 214: flock: Kommando nicht gefunden
+E     Fehler: Eine andere Aktualisierung läuft gerade.
+E     
+E   assert 1 == 0
+E    +  where 1 = CompletedProcess(args=['bash', '$TMPDIR/pytest-of-hem/pytest-15727/te...trieb/aktualisieren.sh: Zeile 214: flock: Kommando nicht gefunden\nFehler: Eine andere Aktualisierung läuft gerade.\n').returncode
+___________ ERROR at setup of test_fehler_im_neuen_code_geht_zurueck ___________
+tests/test_betrieb.py:147: in eingerichtet
+    assert r.returncode == 0, r.stdout + r.stderr
+E   AssertionError: $TMPDIR/pytest-of-hem/pytest-15727/test_fehler_im_neuen_code_geht0/instanz/software/betrieb/aktualisieren.sh: Zeile 214: flock: Kommando nicht gefunden
+E     Fehler: Eine andere Aktualisierung läuft gerade.
+E     
+E   assert 1 == 0
+E    +  where 1 = CompletedProcess(args=['bash', '$TMPDIR/pytest-of-hem/pytest-15727/te...trieb/aktualisieren.sh: Zeile 214: flock: Kommando nicht gefunden\nFehler: Eine andere Aktualisierung läuft gerade.\n').returncode
+____________ ERROR at setup of test_abbruch_von_aussen_geht_zurueck ____________
+tests/test_betrieb.py:147: in eingerichtet
+    assert r.returncode == 0, r.stdout + r.stderr
+E   AssertionError: $TMPDIR/pytest-of-hem/pytest-15727/test_abbruch_von_aussen_geht_z0/instanz/software/betrieb/aktualisieren.sh: Zeile 214: flock: Kommando nicht gefunden
+E     Fehler: Eine andere Aktualisierung läuft gerade.
+E     
+E   assert 1 == 0
+E    +  where 1 = CompletedProcess(args=['bash', '$TMPDIR/pytest-of-hem/pytest-15727/te...trieb/aktualisieren.sh: Zeile 214: flock: Kommando nicht gefunden\nFehler: Eine andere Aktualisierung läuft gerade.\n').returncode
+_____________ ERROR at setup of test_nur_ein_lauf_zur_selben_zeit ______________
+tests/test_betrieb.py:147: in eingerichtet
+    assert r.returncode == 0, r.stdout + r.stderr
+E   AssertionError: $TMPDIR/pytest-of-hem/pytest-15727/test_nur_ein_lauf_zur_selben_z0/instanz/software/betrieb/aktualisieren.sh: Zeile 214: flock: Kommando nicht gefunden
+E     Fehler: Eine andere Aktualisierung läuft gerade.
+E     
+E   assert 1 == 0
+E    +  where 1 = CompletedProcess(args=['bash', '$TMPDIR/pytest-of-hem/pytest-15727/te...trieb/aktualisieren.sh: Zeile 214: flock: Kommando nicht gefunden\nFehler: Eine andere Aktualisierung läuft gerade.\n').returncode
+______ ERROR at setup of test_lokale_aenderung_bricht_vor_dem_anhalten_ab ______
+tests/test_betrieb.py:147: in eingerichtet
+    assert r.returncode == 0, r.stdout + r.stderr
+E   AssertionError: $TMPDIR/pytest-of-hem/pytest-15727/test_lokale_aenderung_bricht_v0/instanz/software/betrieb/aktualisieren.sh: Zeile 214: flock: Kommando nicht gefunden
+E     Fehler: Eine andere Aktualisierung läuft gerade.
+E     
+E   assert 1 == 0
+E    +  where 1 = CompletedProcess(args=['bash', '$TMPDIR/pytest-of-hem/pytest-15727/te...trieb/aktualisieren.sh: Zeile 214: flock: Kommando nicht gefunden\nFehler: Eine andere Aktualisierung läuft gerade.\n').returncode
+__ ERROR at setup of test_alte_umgebungen_und_sicherungen_werden_aufgeraeumt ___
+tests/test_betrieb.py:147: in eingerichtet
+    assert r.returncode == 0, r.stdout + r.stderr
+E   AssertionError: $TMPDIR/pytest-of-hem/pytest-15727/test_alte_umgebungen_und_siche0/instanz/software/betrieb/aktualisieren.sh: Zeile 214: flock: Kommando nicht gefunden
+E     Fehler: Eine andere Aktualisierung läuft gerade.
+E     
+E   assert 1 == 0
+E    +  where 1 = CompletedProcess(args=['bash', '$TMPDIR/pytest-of-hem/pytest-15727/te...trieb/aktualisieren.sh: Zeile 214: flock: Kommando nicht gefunden\nFehler: Eine andere Aktualisierung läuft gerade.\n').returncode
+____ ERROR at setup of test_name_der_sicherung_behaelt_fuehrende_nullen[.] _____
+tests/test_betrieb.py:147: in eingerichtet
+    assert r.returncode == 0, r.stdout + r.stderr
+E   AssertionError: $TMPDIR/pytest-of-hem/pytest-15727/test_name_der_sicherung_behael0/instanz/software/betrieb/aktualisieren.sh: Zeile 214: flock: Kommando nicht gefunden
+E     Fehler: Eine andere Aktualisierung läuft gerade.
+E     
+E   assert 1 == 0
+E    +  where 1 = CompletedProcess(args=['bash', '$TMPDIR/pytest-of-hem/pytest-15727/te...trieb/aktualisieren.sh: Zeile 214: flock: Kommando nicht gefunden\nFehler: Eine andere Aktualisierung läuft gerade.\n').returncode
+____ ERROR at setup of test_name_der_sicherung_behaelt_fuehrende_nullen[,] _____
+tests/test_betrieb.py:147: in eingerichtet
+    assert r.returncode == 0, r.stdout + r.stderr
+E   AssertionError: $TMPDIR/pytest-of-hem/pytest-15727/test_name_der_sicherung_behael1/instanz/software/betrieb/aktualisieren.sh: Zeile 214: flock: Kommando nicht gefunden
+E     Fehler: Eine andere Aktualisierung läuft gerade.
+E     
+E   assert 1 == 0
+E    +  where 1 = CompletedProcess(args=['bash', '$TMPDIR/pytest-of-hem/pytest-15727/te...trieb/aktualisieren.sh: Zeile 214: flock: Kommando nicht gefunden\nFehler: Eine andere Aktualisierung läuft gerade.\n').returncode
+________ ERROR at setup of test_name_der_sicherung_nennt_die_echte_zeit ________
+tests/test_betrieb.py:147: in eingerichtet
+    assert r.returncode == 0, r.stdout + r.stderr
+E   AssertionError: $TMPDIR/pytest-of-hem/pytest-15727/test_name_der_sicherung_nennt_0/instanz/software/betrieb/aktualisieren.sh: Zeile 214: flock: Kommando nicht gefunden
+E     Fehler: Eine andere Aktualisierung läuft gerade.
+E     
+E   assert 1 == 0
+E    +  where 1 = CompletedProcess(args=['bash', '$TMPDIR/pytest-of-hem/pytest-15727/te...trieb/aktualisieren.sh: Zeile 214: flock: Kommando nicht gefunden\nFehler: Eine andere Aktualisierung läuft gerade.\n').returncode
+=================================== FAILURES ===================================
+_____________________ test_erste_einrichtung_laeuft_durch ______________________
+tests/test_betrieb.py:153: in test_erste_einrichtung_laeuft_durch
+    assert r.returncode == 0, r.stdout + r.stderr
+E   AssertionError: $TMPDIR/pytest-of-hem/pytest-15727/test_erste_einrichtung_laeuft_0/instanz/software/betrieb/aktualisieren.sh: Zeile 214: flock: Kommando nicht gefunden
+E     Fehler: Eine andere Aktualisierung läuft gerade.
+E     
+E   assert 1 == 0
+E    +  where 1 = CompletedProcess(args=['bash', '$TMPDIR/pytest-of-hem/pytest-15727/te...trieb/aktualisieren.sh: Zeile 214: flock: Kommando nicht gefunden\nFehler: Eine andere Aktualisierung läuft gerade.\n').returncode
+=========================== short test summary info ============================
+FAILED tests/test_betrieb.py::test_erste_einrichtung_laeuft_durch - Assertion...
+ERROR tests/test_betrieb.py::test_neuer_stand_laeuft_und_datenbank_ist_vorher_gesichert
+ERROR tests/test_betrieb.py::test_angaben_als_argumente - AssertionError: /pr...
+ERROR tests/test_betrieb.py::test_ungesunder_stand_geht_samt_datenbank_zurueck[krank-2]
+ERROR tests/test_betrieb.py::test_ungesunder_stand_geht_samt_datenbank_zurueck[start-kaputt-2]
+ERROR tests/test_betrieb.py::test_rueckweg_entfernt_reste_des_journals - Asse...
+ERROR tests/test_betrieb.py::test_gescheiterte_umgebung_veraendert_nichts[venv-kaputt]
+ERROR tests/test_betrieb.py::test_gescheiterte_umgebung_veraendert_nichts[pip-kaputt]
+ERROR tests/test_betrieb.py::test_laufende_umgebung_bleibt_wenn_der_neubau_scheitert[ohne-fertig-venv-kaputt]
+ERROR tests/test_betrieb.py::test_laufende_umgebung_bleibt_wenn_der_neubau_scheitert[ohne-fertig-pip-kaputt]
+ERROR tests/test_betrieb.py::test_laufende_umgebung_bleibt_wenn_der_neubau_scheitert[pip-fehlt-venv-kaputt]
+ERROR tests/test_betrieb.py::test_laufende_umgebung_bleibt_wenn_der_neubau_scheitert[pip-fehlt-pip-kaputt]
+ERROR tests/test_betrieb.py::test_unfertige_laufende_umgebung_wird_daneben_neu_gebaut[ohne-fertig]
+ERROR tests/test_betrieb.py::test_unfertige_laufende_umgebung_wird_daneben_neu_gebaut[pip-fehlt]
+ERROR tests/test_betrieb.py::test_zweiter_lauf_hat_nichts_zu_tun - AssertionE...
+ERROR tests/test_betrieb.py::test_gleicher_stand_aber_nicht_gesund_startet_neu
+ERROR tests/test_betrieb.py::test_beschaedigte_datenbank_bricht_ab_und_startet_wieder
+ERROR tests/test_betrieb.py::test_verweis_statt_datenbank_wird_abgelehnt - As...
+ERROR tests/test_betrieb.py::test_fehler_im_neuen_code_geht_zurueck - Asserti...
+ERROR tests/test_betrieb.py::test_abbruch_von_aussen_geht_zurueck - Assertion...
+ERROR tests/test_betrieb.py::test_nur_ein_lauf_zur_selben_zeit - AssertionErr...
+ERROR tests/test_betrieb.py::test_lokale_aenderung_bricht_vor_dem_anhalten_ab
+ERROR tests/test_betrieb.py::test_alte_umgebungen_und_sicherungen_werden_aufgeraeumt
+ERROR tests/test_betrieb.py::test_name_der_sicherung_behaelt_fuehrende_nullen[.]
+ERROR tests/test_betrieb.py::test_name_der_sicherung_behaelt_fuehrende_nullen[,]
+ERROR tests/test_betrieb.py::test_name_der_sicherung_nennt_die_echte_zeit - A...
+============= 1 failed, 283 passed, 25 errors in 199.21s (0:03:19) =============

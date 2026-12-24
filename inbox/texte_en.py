@@ -51,6 +51,7 @@ TEXTE = {
     "verlauf.nachschlagen_verworfen": "lookup rejected (wrong person)",
     "fehler.unbekannt": "This does not exist (any more).",
     "fehler.anmeldung": "Please sign in first.",
+    "fehler.zu_viele": "Too many attempts in a short time. Please wait a minute and try again.",
     "fehler.letztes_geraet": "This is your last device. Add another device first, or you will be locked out.",
     "fehler.eingabe": "I cannot read these details.",
     "fehler.anzahl": "Please give a number between 1 and {hoechstens}.",
