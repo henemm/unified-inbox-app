@@ -1,0 +1,138 @@
+"""Die Seiten „Personen“ und „Person“ im echten Browser (Paket 4d, Issue #14). Alle Daten sind erfunden."""
+from datetime import date, timedelta
+
+import pytest
+
+import beispiel
+from inbox import texte
+from test_oberflaeche import BROWSER, HANDY, RECHNER, axe_modul, dienst, seite, t  # noqa: F401 – dienst ist eine Fixture
+
+
+@pytest.fixture
+def monat(speicher):
+    tag = date.today() - timedelta(days=27)
+    nummern = beispiel.anlegen(speicher, (tag - timedelta(days=tag.weekday())).isoformat())
+    erste, zweite = nummern["personen"]["Ida Sommer"], nummern["personen"]["Wolfgang Sommer"]
+    for e in nummern["ergebnisse"]:  # ein offener Vorschlag mit einem Beleg, den Claude sehen darf
+        try:
+            speicher.zusammenfuehren_vorschlagen(erste, zweite, {"belege": [e["nachricht"]]})
+            break
+        except Exception:  # noqa: BLE001
+            continue
+    assert speicher.vorschlaege()
+    return speicher, nummern
+
+
+ZEILEN = "ul.personenliste > li"
+
+
+def paare(speicher) -> int:
+    """Offene Vorschläge je Paar von Personen: Entschieden wird je Paar, die Seite zeigt je Paar eine Karte."""
+    return len({tuple(sorted(p["id"] for p in v["personen"])) for v in speicher.vorschlaege()})
+
+
+async def personen(s):
+    await s.wait_for_selector(ZEILEN)
+
+
+@pytest.mark.parametrize("browser", BROWSER)
+async def test_liste_vorschlag_und_suche(dienst, monat, browser):
+    speicher, _ = monat
+    erwartet = [p["name"] for p in speicher.personen_liste()]
+    async with seite(dienst, browser, angemeldet=True, pfad="/#/personen") as s:
+        await personen(s)
+        assert [await z.locator("b").inner_text() for z in await s.locator(ZEILEN).all()] == erwartet
+        offen = paare(speicher)
+        assert offen >= 1 and await s.locator(".vorschlaege .karte").count() == offen
+        assert texte.text("de", "web.personen.vorschlaege", n=offen) in await s.locator(".vorschlaege h2").first.inner_text()
+        await s.get_by_placeholder(t("web.personen.suchen")).fill("falkner-gibt-es-nicht")
+        await s.wait_for_selector(".leer:not([hidden])")
+        await s.get_by_placeholder(t("web.personen.suchen")).fill("albrecht")
+        await s.wait_for_function("() => document.querySelectorAll('ul.personenliste > li').length === 1")
+        assert "Jonas Albrecht" in await s.locator(ZEILEN).inner_text()
+
+
+@pytest.mark.parametrize("browser", BROWSER)
+@pytest.mark.parametrize("entscheidung,stand", [("ja", "angenommen"), ("nein", "verworfen")])
+async def test_vorschlag_entscheiden(dienst, monat, browser, entscheidung, stand):
+    speicher, _ = monat
+    vorher, offen = len(speicher.personen_liste()), paare(speicher)
+    async with seite(dienst, browser, angemeldet=True, pfad="/#/personen") as s:
+        await personen(s)
+        await s.get_by_role("button", name=t("web.personen." + entscheidung)).first.click()
+        await s.wait_for_function("(n) => document.querySelectorAll('.vorschlaege .karte').length < n", arg=offen)
+        assert paare(speicher) < offen
+        assert len(speicher.personen_liste()) == (vorher - 1 if stand == "angenommen" else vorher)
+        await s.wait_for_function("(n) => document.querySelectorAll('ul.personenliste > li').length === n", arg=len(speicher.personen_liste()))
+
+
+@pytest.mark.parametrize("browser", BROWSER)
+async def test_person_zeigt_alles_und_schaltet_nicht_fuer_claude(dienst, monat, browser):
+    speicher, nummern = monat
+    pid = nummern["personen"]["Jonas Albrecht"]
+    async with seite(dienst, browser, angemeldet=True, pfad="/#/personen") as s:
+        await personen(s)
+        await s.get_by_role("link", name="Jonas Albrecht").click()
+        await s.get_by_role("heading", level=1, name="Jonas Albrecht").wait_for()
+        assert s.url.endswith(f"#/personen/{pid}")
+        text = await s.locator("main").inner_text()
+        for k in speicher.person(pid)["kennungen"]:
+            assert k["wert"] in text
+        assert t("web.person.kontakt") in text and "Zuletzt" in text
+        schalter = s.get_by_role("switch", name=t("web.person.nicht_fuer_claude"))
+        assert await schalter.get_attribute("aria-checked") == "false"
+        await schalter.click()
+        await s.wait_for_selector('[role="switch"][aria-checked="true"]')
+        assert speicher.person(pid)["nicht_fuer_claude"] is True
+        await s.get_by_role("link", name="‹ " + t("web.person.zurueck")).click()
+        await personen(s)
+
+
+@pytest.mark.parametrize("browser", BROWSER)
+async def test_trennen(dienst, monat, browser):
+    speicher, nummern = monat
+    pid = nummern["personen"]["Jonas Albrecht"]
+    vorher = len(speicher.person(pid)["kennungen"])
+    async with seite(dienst, browser, angemeldet=True, pfad=f"/#/personen/{pid}") as s:
+        await s.get_by_role("heading", level=1, name="Jonas Albrecht").wait_for()
+        await s.get_by_role("button", name=t("web.person.trennen") + ": LinkedIn " + beispiel.JONAS_LINKEDIN).click()
+        await s.wait_for_function("(n) => document.querySelectorAll('.kennung').length === n", arg=vorher - 1)
+        assert len(speicher.person(pid)["kennungen"]) == vorher - 1
+
+
+@pytest.mark.parametrize("browser", BROWSER)
+async def test_text_aus_namen_bleibt_text(dienst, monat, browser):
+    speicher, nummern = monat
+    pid = nummern["personen"]["Ida Sommer"]
+    speicher.person_aendern(pid, {"name": "<img src=x onerror=alert(1)> Ida", "notiz": "<b>fett</b>"})
+    async with seite(dienst, browser, angemeldet=True, pfad=f"/#/personen/{pid}") as s:
+        await s.get_by_role("heading", level=1).wait_for()
+        assert await s.locator("main img, main b:has-text('fett')").count() == 0
+        assert "<b>fett</b>" in await s.locator("main").inner_text()
+
+
+SEITEN = ("/#/personen", "/#/personen/{id}")
+
+
+@pytest.mark.parametrize("browser", BROWSER)
+@pytest.mark.parametrize("seite_", SEITEN)
+async def test_masse_und_barrierefreiheit(dienst, monat, browser, seite_):
+    _, nummern = monat
+    pfad = seite_.format(id=nummern["personen"]["Jonas Albrecht"])
+    for groesse, farben in ((HANDY, "light"), (RECHNER, "light"), (HANDY, "dark")):
+        async with seite(dienst, browser, groesse, angemeldet=True, farben=farben, pfad=pfad) as s:
+            await s.wait_for_selector(ZEILEN + ", .karte")
+            fehler = await s.evaluate("""() => {
+              const f = [], de = document.documentElement;
+              if (de.scrollWidth > de.clientWidth) f.push('seitwärts rollbar');
+              for (const e of document.querySelectorAll('a, button, input, select')) {
+                const r = e.getBoundingClientRect();
+                if (!r.width) continue;
+                if (r.height < 44) f.push('zu niedrig: ' + (e.textContent || e.id).trim() + ' ' + r.height);
+                if (/INPUT|SELECT/.test(e.tagName) && parseFloat(getComputedStyle(e).fontSize) < 16) f.push('Schrift unter 16 px');
+              }
+              return f;
+            }""")
+            assert not fehler, (groesse, fehler)
+            verstoesse = [(v["id"], v["help"]) for v in (await axe_modul.Axe().run(s)).response["violations"]]
+            assert not verstoesse, (farben, verstoesse)
