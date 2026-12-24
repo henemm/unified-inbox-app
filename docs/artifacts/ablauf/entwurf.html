@@ -246,11 +246,12 @@ eingang:{t:'Inbox',grp:'Tagesablauf',st:'gebaut',tab:'eingang',
  +G('u_jonas',Z('@','Jonas Albrecht','Angebot Lindenhof · Di 08:12',W))
  +G('u_helene',Z('W','Dr. Helene Voss','Steuerbelege · Di 07:48',W))
  +G('u_svenja',Z('in','Svenja Thal','Messe Hannover · Di',W))
- +G('u_mehmet',Z('@','Mehmet Yilmaz','Leitungsführung Lindenhof · Di'))
+ +G('u_mehmet',Z('@','Mehmet Yilmaz','Leitungsführung Lindenhof · Mo'))
  +G('u_familie',Z('W','Familie Sommer','Gruppe · Wer kommt am Sonntag zum Essen? · Mo'))
+ +B('neu','<div class="klein">Ausgewählte Gruppen wie „Familie Sommer“ zählen zu „Persönlich“.</div><p style="margin:10px 0 6px"><a class="knapp">12 ausgeblendet</a></p><div class="k">'+Z('@','Holzhandel Brandt','Newsletter · Mo 06:00','<span class="knapp">Doch persönlich</span>')+'</div><div class="klein">„Doch persönlich“ gilt für diesen Absender dauerhaft.</div>')
  +'<p><span class="knapp">Mehr anzeigen</span></p>',
- was:'Alle Unterhaltungen über alle Kanäle, neueste zuerst. Filter: Persönlich (Vorgabe), Wartet auf dich, Kanal, Zeitraum. Rundschreiben und Automatisches stehen nur ohne den Filter „Persönlich“. Breit: Liste links, Unterhaltung rechts.',
- wege:[['ok','Zeile → Unterhaltung','u_jonas'],['fehlt','Name in der Zeile → Person','p_jonas']],
+ was:'Alle Unterhaltungen über alle Kanäle, neueste zuerst. Filter: Persönlich (Vorgabe), Wartet auf dich, Kanal, Zeitraum. Entschieden 24.12.: Die Inbox öffnet mit „Persönlich“; ausgewählte Gruppen zählen dazu. Unten steht die Zahl der ausgeblendeten Nachrichten („12 ausgeblendet“), ein Tipp zeigt sie. An einer ausgeblendeten Nachricht steht „Doch persönlich“; das gilt für den Absender dauerhaft. Breit: Liste links, Unterhaltung rechts.',
+ wege:[['ok','Zeile → Unterhaltung','u_jonas'],['fehlt','Name in der Zeile → Person','p_jonas'],['fehlt','„12 ausgeblendet“ → zeigt die ausgeblendeten Nachrichten (entschieden 24.12.)',''],['fehlt','„Doch persönlich“ → Absender gilt dauerhaft als persönlich (entschieden 24.12.)','']],
  luecken:['Kein Weg von der Inbox zur Person.']},
 u_jonas:{t:'Unterhaltung',grp:'Tagesablauf',st:'gebaut',tab:'eingang',zurueck:['eingang','Inbox'],
  html:'<h1 style="font-size:22px">Angebot Lindenhof</h1><p class="klein">E-Mail · persönlich · Jonas Albrecht, du</p>'
