@@ -253,8 +253,9 @@ def test_ohne_smtp_nur_lesen_und_rueckfall(speicher, konto, server):  # AC-11
     ohne = einstellungen.laden(POSTFACH).postfaecher[0]
     assert ohne.smtp is None
     nummer = aufnehmen(speicher, konto, rohmail())
-    with pytest.raises(Fehler):
+    with pytest.raises(Fehler) as fehler:
         antworten(speicher, server, nummer, z=ohne)
+    assert fehler.value.code == "nur_lesen"  # #124: eigener Fehler statt „postfach“
     assert ausgang(speicher) == [] and server.mails == []
 
     mit = einstellungen.laden({**POSTFACH, "INBOX_POSTFACH_MAIL_PRIVAT_SMTP_HOST": "smtp.example.org"}).postfaecher[0]

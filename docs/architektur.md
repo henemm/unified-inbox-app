@@ -99,6 +99,10 @@ Dazu kommt die Anmeldung der Claude-App am Konnektor (`inbox/oauth.py`, [Stand d
 - **Web-Schnittstelle** für die Web-App: JSON, Blättern über Marken, ein Stand-Zähler für „gibt es Neues?“, Abgleich des 30-Tage-Vorrats.
 - **Konnektor** für Claude: dieselben Handlungen als Werkzeuge, gefiltert um die Ausnahmen ([Konnektor](konnektor.md)). Gebaut ist das Grundgerüst: `POST /mcp` (MCP als JSON-RPC, von Hand), ein eigener Schlüssel je Zugang (nur als Hash gespeichert, widerrufbar), neun Lese-Werkzeuge (Eingang, Unterhaltung, Quellen, Nachricht, Suche, Personen, Offenes, Termine) mit `fuer_claude=True`, fremde Inhalte zwischen festen Marken, ein Leseprotokoll mit 90 Tagen Aufbewahrung ([Stand der Technik](umsetzung.md#stand-der-technik-nach-paket-5a-konnektor-grundgerüst)).
 
+### Senden (Ausbaustufe „Antworten“)
+
+Die einzige Tür zum Senden ist `POST /api/nachrichten/{id}/antwort` der Web-Schnittstelle (#124), und sie öffnet nur mit angemeldeter Sitzung und passendem `Origin`; der Schlüssel der Instanz bekommt `nur_sitzung`, der Konnektor erreicht sie nicht und hat kein Werkzeug zum Senden (er importiert `senden` auch mittelbar nicht). `senden.py` arbeitet in Teilen: Eintrag „offen“ im Protokoll, Übermitteln an den SMTP-Server im Nebenfaden, Ergebnis eintragen, dann eine Kopie in „Gesendet“ ablegen (IMAP APPEND, ebenfalls im Nebenfaden), Ablage eintragen. Die Datenbank bleibt im Hauptfaden, weil SQLite an seinen Faden gebunden ist. Die Ablage ist die einzige Stelle, an der der Dienst an einer Quelle schreibt; der Abruf (`abruf_mail.py`) bleibt nur lesend.
+
 ### Keine KI im Dienst
 
 Der Dienst ruft kein Sprachmodell auf. Alles Unscharfe (zusammenfassen, einschätzen, Herkunft vermuten) macht Claude von außen über den Konnektor und schreibt das Ergebnis mit Beleg zurück. Vorteile: Der Dienst bleibt einfach und prüfbar, er funktioniert auch ohne KI, und es ist immer sichtbar, was Tatsache und was Einschätzung ist.
