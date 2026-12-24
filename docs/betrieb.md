@@ -31,7 +31,7 @@ Für eine Claude-Sitzung am Server, als root. Vorausgesetzt sind Linux mit syste
    | `software/`, `python-…/`, `python` | root | der Dienst kann seinen eigenen Code nicht ändern |
    | Einstellungsdatei | root, 600 | systemd liest sie und reicht die Werte weiter |
    | `daten/` | `<BENUTZER>`, 700 | der einzige Ort, an den der Dienst schreibt |
-   | `sicherung/` | root, 700 | Datenbank vor jeder Aktualisierung |
+   | `sicherung/` | root, 700 | Datenbank vor jeder Aktualisierung; `taeglich/`: verschlüsselte Tagessicherungen |
 
    `python-…/`, `daten/` und `sicherung/` legt das Skript in Schritt 5 an.
 3. **Einstellungen:** `betrieb/einstellungen.beispiel` kopieren (`install -m 600`); wohin, steht in den ersten Zeilen der Vorlage. Eintragen: `INBOX_DATEN=<ORDNER>/daten/inbox.sqlite`, `INBOX_ADRESSE`, `INBOX_CLAUDE_BEFEHL=aus` (die Suche über Claude Code braucht ein Heimatverzeichnis, das der abgeschottete Dienst nicht sieht). `INBOX_SCHLUESSEL` bleibt leer.
@@ -90,10 +90,19 @@ Das größte Betriebsrisiko ist nicht der Absturz, sondern **stilles Fehlen**: E
 
 ## Sicherung und Wiederherstellung
 
-- Täglich über die Backup-Schnittstelle von SQLite, geprüft, verschlüsselt, die letzten 14 Stände.
-- Eine verschlüsselte Kopie außerhalb des Servers.
-- Wiederherstellung wird einmal geübt und beschrieben.
+- **Täglich** (Zeitgeber `inbox-sicherung.timer`, 03:30 Uhr Serverzeit mit bis zu 10 Minuten Streuung, holt Verpasstes nach) läuft `betrieb/sichern.sh`: Sicherung über die Backup-Schnittstelle von SQLite, `integrity_check`, Verschlüsselung mit **age**, die letzten 14 Stände unter `sicherung/taeglich/`, dann die Kopie außerhalb des Servers, zuletzt die Erfolgsmeldung an die Überwachungs-Adresse.
+- **Schlüssel:** Verschlüsselt wird mit einem öffentlichen Schlüssel (`INBOX_SICHERUNG_EMPFAENGER`). Der private Schlüssel entsteht auf dem eigenen Rechner (`age-keygen -o schluessel.txt`) und liegt nie auf dem Server; er gehört zusätzlich an einen zweiten sicheren Ort (ohne ihn ist jede Sicherung wertlos).
+- **Kopie:** `INBOX_SICHERUNG_KOPIE_BEFEHL` ist ein Programm mit vollem Pfad, das die verschlüsselte Datei übernimmt und nur dann mit 0 endet, wenn es die Kopie geprüft hat; Ziel und Weg stehen darin, nicht im Repo. Vorlage: `betrieb/kopie.beispiel` (rsync, Prüfsumme am Ziel).
+- **Meldung:** Die Adresse `INBOX_SICHERUNG_MELDUNG` wird erst nach geprüfter Sicherung und geprüfter Kopie aufgerufen. Bei jedem Fehler (Datenbank beschädigt, Schlüssel oder Einstellung fehlt, Kopie oder Meldung scheitert) endet das Skript mit 1, und es geht keine Meldung hinaus; die Überwachung schlägt dann an, weil sie ausbleibt.
+- **Einrichten** (nur auf dem Server, durch eine Claude-Sitzung als root): `apt install age`; `betrieb/sicherung.beispiel` nach `<ORDNER>/sicherung.env` kopieren (`install -m 600`) und die Werte eintragen; `betrieb/inbox-sicherung.service` und `.timer` nach `/etc/systemd/system/` kopieren (`<ORDNER>` ersetzen); `systemctl daemon-reload && systemctl enable --now inbox-sicherung.timer`; einmal `systemctl start inbox-sicherung.service` und mit `journalctl -u inbox-sicherung` prüfen, dass die Meldung ankam.
+- **Wiederherstellen** (die Datenbank des Dienstes wird ersetzt; zuerst prüfen, dass es nötig ist):
+  1. Den privaten Schlüssel nur für diesen Schritt als Datei bereitlegen (Besitzer root, 600).
+  2. `systemctl stop inbox`, die alte Datenbank samt `-wal` und `-shm` zur Seite legen (nicht löschen).
+  3. `bash <ORDNER>/software/betrieb/wiederherstellen.sh --schluessel <SCHLUESSELDATEI> <ORDNER>/sicherung/taeglich/inbox-<Zeit>.sqlite.age <ORDNER>/daten/inbox.sqlite` (oder eine Kopie von außerhalb). Das Skript entschlüsselt, prüft mit `integrity_check` und überschreibt nie ein vorhandenes Ziel.
+  4. `chown <BENUTZER>:<BENUTZER> <ORDNER>/daten/inbox.sqlite`, `systemctl start inbox`, `curl http://127.0.0.1:8747/api/gesundheit` prüfen, dann den Schlüssel wieder entfernen.
+  5. **Üben:** Dasselbe vor den ersten echten Daten einmal mit einer Wegwerf-Kopie des Ordners (Ziel an einem anderen Ort, ohne den Dienst anzuhalten) durchspielen und das Ergebnis im Issue vermerken. Die Tests (`tests/test_sicherung.py`) belegen denselben Weg mit erfundenen Daten.
 - Im schlimmsten Fall lässt sich fast alles neu abholen. Nicht neu abholbar sind Notizen, Merkmale, bestätigte Zuordnungen, Einschätzungen, Auswahl der Gruppen und Ausnahmen. Sie sind der eigentliche Wert der Sicherung.
+- Die Sicherung vor einer Aktualisierung (`aktualisieren.sh`, die letzten fünf in `sicherung/`) bleibt davon getrennt und unverschlüsselt auf dem Server; sie gilt nur dem Rückweg.
 
 ## Aktualisieren
 

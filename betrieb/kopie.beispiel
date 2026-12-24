@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+# Beispiel für INBOX_SICHERUNG_KOPIE_BEFEHL: bringt die verschlüsselte Sicherung (erstes Argument) auf einen anderen
+# Rechner und prüft dort die Prüfsumme. Ausgang 0 nur, wenn die Kopie stimmt. Als ausführbare Datei außerhalb des Repos
+# ablegen (Besitzer root, 700) und die Platzhalter ersetzen; jeder andere Weg (etwa rclone) geht genauso.
+set -euo pipefail
+ZIEL="<BENUTZER>@kopie.example.org"
+PFAD="<PFAD AUF DEM ZIELRECHNER>"
+SSH=(ssh -i "<SCHLUESSELDATEI>" -o BatchMode=yes)
+datei="$1"
+name="${datei##*/}"
+rsync -e "${SSH[*]}" --chmod=F600 -- "$datei" "$ZIEL:$PFAD/"
+lokal=$(sha256sum < "$datei" | cut -d' ' -f1)
+fern=$("${SSH[@]}" "$ZIEL" "sha256sum < '$PFAD/$name'" | cut -d' ' -f1)
+[ -n "$lokal" ] && [ "$lokal" = "$fern" ]
