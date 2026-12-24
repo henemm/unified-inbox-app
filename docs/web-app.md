@@ -81,6 +81,8 @@ Entscheidung: Die App hält **die letzten 30 Tage** bereit.
 - Nachrichten, Personen und Termine der letzten 30 Tage liegen in der Datenbank des Browsers (IndexedDB; hier ist die Menge der Grund) und werden bei jedem Start abgeglichen.
 - Ohne Netz: lesen und im Vorrat suchen. Ändern (bestätigen, einstufen) zunächst nur mit Netz.
 - Folge: Auf einem verlorenen Handy liegen 30 Tage Nachrichten, geschützt durch die Sperre des Geräts. Abmelden aus der Ferne stoppt den Nachschub, löscht aber nichts. „Vorrat löschen“ gibt es je Gerät.
+- **Löschregeln auf dem Gerät** (Entscheidung vom 24.12.2026, Spec `specs/feature/web-app-vorrat.md`): „Abmelden“ auf diesem Gerät löscht den Vorrat, mit Ansage. Antwortet der Dienst auf den Abgleich mit seiner eigenen 401 (JSON, `fehler: anmeldung`), also nach Entzug des Geräts oder Ablauf der Sitzung, löscht das Gerät den Vorrat; Netzfehler, 5xx, Umleitungen und fremde Seiten löschen nie. Nach „Person vergessen“ gleicht das Gerät sofort ab, andere beim nächsten Start. Der Abgleich ersetzt den Vorrat ganz (ganz oder gar nicht), so verschwinden auch geleerte Gruppen.
+- Der Schalter „Mitteilungen“ unter „Dieses Gerät“ kommt mit dem Web-Push (#26).
 - Was als „Nicht für Claude“ gilt, liegt trotzdem im Vorrat; die Ausnahme betrifft nur Claude.
 
 ## Mitteilungen
@@ -96,7 +98,7 @@ Die Mitteilung selbst enthält **keinen Nachrichtentext**, nur den Anlass, weil 
 
 ## Stand der Technik nach Paket 4b
 
-Spec: `docs/specs/fast/web-app-grundgeruest.md` (#57). Gebaut sind Anmeldeseite, Rahmen und Navigation; Heute und die übrigen Seiten folgen; der Eingang steht seit Paket 4c, die Unterhaltung seit 4c-2, Personen und Person seit 4d, Einstellungen (Quellen und Gruppen) seit 4e-1 (siehe `docs/umsetzung.md`).
+Spec: `docs/specs/fast/web-app-grundgeruest.md` (#57). Gebaut sind Anmeldeseite, Rahmen und Navigation; Heute und die übrigen Seiten folgen; der Eingang steht seit Paket 4c, die Unterhaltung seit 4c-2, Personen und Person seit 4d, die Suche seit 4d-2, Einstellungen (Quellen und Gruppen) seit 4e-1 (siehe `docs/umsetzung.md`).
 
 - **Auslieferung:** `inbox/seiten.py` liefert `index.html`, `app.js` und `app.css` aus `inbox/oberflaeche/`. Diese Pfade sind ohne Anmeldung offen, die Daten-Schnittstelle bleibt hinter der Anmeldung.
 - **Inhaltsrichtlinie:** streng, nur eigene Quellen, kein Inline-Skript, kein nachgeladenes Fremdes.

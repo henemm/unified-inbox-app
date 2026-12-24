@@ -1,10 +1,12 @@
 """Die Seite „Einstellungen“, Teil 1, im echten Browser (Paket 4e, Issue #46): Quellen und Gruppen. Alle Daten sind erfunden."""
+import re
 from datetime import date, timedelta
 
 import pytest
 
 import beispiel
 from inbox import texte
+from passkey import Passkey
 from test_oberflaeche import BROWSER, HANDY, RECHNER, axe_modul, dienst, seite, t  # noqa: F401 – dienst ist eine Fixture
 
 
@@ -94,3 +96,79 @@ async def test_masse_und_barrierefreiheit(dienst, monat, browser):
             assert not fehler, (groesse, fehler)
             verstoesse = [(v["id"], v["help"]) for v in (await axe_modul.Axe().run(s)).response["violations"]]
             assert not verstoesse, (farben, verstoesse)
+
+
+# ---- Teil 2 (Issue #47): Geräte, Zugänge von Claude, Abmelden ------------------------------------------------------
+
+def zweites_geraet(dienst, name="MacBook"):
+    adresse, anmeldung = dienst
+    aufgabe = anmeldung.aufgabe_anlegen(anmeldung.code_ausstellen()["code"], name)["aufgabe"]
+    anmeldung.anlegen(Passkey().anlegen(aufgabe, herkunft=adresse, rp_id=anmeldung.rp_id))
+
+
+@pytest.mark.parametrize("browser", BROWSER)
+async def test_geraete_und_zugaenge_wie_im_entwurf(dienst, monat, browser):
+    speicher, _ = monat
+    speicher.zugang_anlegen("claude_app", "Claude-App")
+    zweites_geraet(dienst)
+    async with seite(dienst, browser, angemeldet=True, pfad="/#/einstellungen") as s:
+        await s.get_by_role("heading", level=2, name=t("web.einstellungen.geraete")).wait_for()
+        dieses = karte(s, "Telefon Dachs")
+        assert t("web.einstellungen.dieses_geraet") in await dieses.inner_text()
+        assert texte.text("de", "web.einstellungen.geraet_zuletzt", wann="heute") in await dieses.inner_text()
+        assert t("web.einstellungen.dieses_geraet") not in await karte(s, "MacBook").inner_text()
+        assert await s.get_by_role("button", name=t("web.einstellungen.geraet_hinzufuegen")).count() == 1
+        assert t("web.einstellungen.kein_zugriff") in await karte(s, "Claude-App").inner_text()
+        assert await s.get_by_role("heading", level=2, name=t("web.einstellungen.zugaenge")).count() == 1
+        assert await s.get_by_role("button", name=t("web.einstellungen.abmelden")).count() == 1
+
+
+@pytest.mark.parametrize("browser", BROWSER)
+async def test_widerrufen_nur_nach_rueckfrage(dienst, monat, browser):
+    speicher, _ = monat
+    nummer, schluessel = speicher.zugang_anlegen("claude_app", "Claude-App")
+    async with seite(dienst, browser, angemeldet=True, pfad="/#/einstellungen") as s:
+        await karte(s, "Claude-App").wait_for()
+        await karte(s, "Claude-App").get_by_role("button", name=t("web.einstellungen.widerrufen"), exact=True).click()
+        frage = s.get_by_role("alertdialog")
+        assert texte.text("de", "web.einstellungen.widerrufen_frage", name="Claude-App") == await frage.locator("p").inner_text()
+        assert speicher.zugang_pruefen(schluessel) == nummer  # ein Tipp allein ändert nichts
+        await frage.get_by_role("button", name=t("web.einstellungen.abbrechen")).click()
+        assert speicher.zugang_pruefen(schluessel) == nummer
+        await karte(s, "Claude-App").get_by_role("button", name=t("web.einstellungen.widerrufen"), exact=True).click()
+        await s.get_by_role("alertdialog").get_by_role("button", name=t("web.einstellungen.widerrufen")).click()
+        await s.wait_for_function("() => !document.body.innerText.includes('Claude-App')")
+        assert speicher.zugang_pruefen(schluessel) is None  # wirkt sofort
+
+
+@pytest.mark.parametrize("browser", BROWSER)
+async def test_geraet_entziehen_nur_nach_rueckfrage_und_hinzufuegen_zeigt_den_code(dienst, monat, browser):
+    zweites_geraet(dienst)
+    _, anmeldung = dienst
+    async with seite(dienst, browser, angemeldet=True, pfad="/#/einstellungen") as s:
+        await karte(s, "MacBook").wait_for()
+        await karte(s, "MacBook").get_by_role("button", name=t("web.einstellungen.entziehen"), exact=True).click()
+        frage = s.get_by_role("alertdialog")
+        assert texte.text("de", "web.einstellungen.entziehen_frage", name="MacBook") == await frage.locator("p").inner_text()
+        await frage.get_by_role("button", name=t("web.einstellungen.abbrechen")).click()
+        assert sorted(g["name"] for g in anmeldung.geraete() if not g["entzogen"]) == ["MacBook", "Telefon Dachs"]
+        await karte(s, "MacBook").get_by_role("button", name=t("web.einstellungen.entziehen"), exact=True).click()
+        await s.get_by_role("alertdialog").get_by_role("button", name=t("web.einstellungen.entziehen")).click()
+        await s.wait_for_function("() => !document.body.innerText.includes('MacBook')")
+        assert [g["name"] for g in anmeldung.geraete() if not g["entzogen"]] == ["Telefon Dachs"]
+        # Das letzte Gerät lässt sich nicht entziehen: verständlicher Text, weiter angemeldet.
+        await karte(s, "Telefon Dachs").get_by_role("button", name=t("web.einstellungen.entziehen"), exact=True).click()
+        await s.get_by_role("alertdialog").get_by_role("button", name=t("web.einstellungen.entziehen")).click()
+        await s.get_by_text(t("web.einstellungen.letztes_geraet")).wait_for()
+        await s.get_by_role("button", name=t("web.einstellungen.geraet_hinzufuegen")).click()
+        await s.wait_for_function("() => /\\d{6}/.test(document.querySelector('[role=status]').textContent)")
+        satz = await s.get_by_role("status").inner_text()
+        assert re.search(r"\b\d{6}\b", satz) and "zehn Minuten" in satz
+
+
+@pytest.mark.parametrize("browser", BROWSER)
+async def test_abmelden_fuehrt_zur_anmeldung(dienst, monat, browser):
+    async with seite(dienst, browser, angemeldet=True, pfad="/#/einstellungen") as s:
+        await s.get_by_role("button", name=t("web.einstellungen.abmelden")).click()
+        await s.get_by_role("heading", level=1, name=t("web.anmelden.titel")).wait_for()
+        assert (await s.evaluate("fetch('/api/stand').then(r => r.status)")) == 401

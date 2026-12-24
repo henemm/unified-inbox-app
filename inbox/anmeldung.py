@@ -300,5 +300,9 @@ class Anmeldung:
                  "entzogen": z["entzogen"], "aktuell": z["id"] == aktuell} for z in self.speicher.passkeys()]
 
     def entziehen(self, nummer) -> None:
-        """Entzieht einen Passkey: Er meldet sich nicht mehr an, und alle seine Sitzungen sind beendet."""
+        """Entzieht einen Passkey: Er meldet sich nicht mehr an, und alle seine Sitzungen sind beendet. Das letzte Gerät
+        lässt sich nicht entziehen: Sonst käme der Betreiber nur noch mit einem Code vom Server wieder hinein."""
+        aktive = [z["id"] for z in self.speicher.passkeys() if z["entzogen"] is None]
+        if len(aktive) == 1 and str(nummer) == str(aktive[0]):
+            raise Fehler("letztes_geraet")
         self.speicher.passkey_entziehen(nummer, _zeit(self._jetzt()))

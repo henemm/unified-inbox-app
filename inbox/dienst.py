@@ -16,7 +16,7 @@ import secrets
 
 from aiohttp import web
 
-from . import abruf_kalender, abruf_linkedin, abruf_mail, annahme_imessage, konnektor, oauth, seiten, texte
+from . import abruf_kalender, abruf_linkedin, abruf_mail, annahme_imessage, konnektor, oauth, seiten, texte, vorrat
 from .anmeldung import Anmeldung
 from .einstellungen import Einstellungen
 from .regeln import Fehler
@@ -27,7 +27,7 @@ EINSTELLUNGEN = web.AppKey("einstellungen", Einstellungen)
 ANMELDUNG = web.AppKey("anmeldung", Anmeldung)
 OAUTH = web.AppKey("oauth", oauth.Oauth)
 SITZUNG_WERT = web.RequestKey("sitzung", str)  # Wert der Sitzung, die die Anfrage geöffnet hat
-_STATUS = {"unbekannt": 404, "anmeldung": 401, "intern": 500}
+_STATUS = {"unbekannt": 404, "anmeldung": 401, "letztes_geraet": 409, "intern": 500}
 _LOG = logging.getLogger("inbox.dienst")
 # Auf jeder Antwort: nichts zwischenspeichern, nichts für Suchmaschinen, und kein Hinweis darauf, womit der Dienst gebaut ist.
 _KOEPFE = {"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer",
@@ -221,6 +221,15 @@ async def suche(anfrage: web.Request) -> web.Response:
     return _antwort(anfrage.app[SPEICHER].suche(angaben.get("q", ""), **_abschnitt(angaben)))
 
 
+async def suche_web(anfrage: web.Request) -> web.Response:
+    """Suche der Web-App: das Suchwort steht im Inhalt, nie in der Adresse (so landet es in keinem Zugriffslog davor)."""
+    daten = await _koerper(anfrage, {"q", "vor", "anzahl"})
+    angaben = {k: str(v) for k, v in daten.items() if k != "q"}
+    if not isinstance(daten.get("q"), str) or not all(isinstance(v, (str, int)) and not isinstance(v, bool) for k, v in daten.items() if k != "q"):
+        raise Fehler("eingabe")
+    return _antwort(anfrage.app[SPEICHER].suche(daten["q"], markiert=True, **_abschnitt(angaben)))
+
+
 async def personen(anfrage: web.Request) -> web.Response:
     angaben = _angaben(anfrage, {"merkmal"})
     return _antwort({"personen": anfrage.app[SPEICHER].personen(**angaben)})
@@ -284,6 +293,15 @@ async def ueberblick(anfrage: web.Request) -> web.Response:
     return _antwort({"ueberblick": speicher.ueberblick(angaben.get("tag"), ausfuehrlich=True), "ausnahmen": speicher.ausnahmen()})
 
 
+async def vorrat_abrufen(anfrage: web.Request) -> web.Response:
+    """Vorrat der letzten 30 Tage: bei gleichem Stand nur die Kurzantwort, sonst der ganze Schnappschuss (nur lesend)."""
+    angaben = _angaben(anfrage, {"stand"})
+    speicher = anfrage.app[SPEICHER]
+    if "stand" in angaben and _zahl(angaben["stand"]) == speicher.stand():
+        return _antwort({"stand": speicher.stand(), "unveraendert": True})
+    return _antwort(vorrat.schnappschuss(speicher))
+
+
 async def termine(anfrage: web.Request) -> web.Response:
     angaben = _angaben(anfrage, {"von", "bis"})
     return _antwort({"termine": anfrage.app[SPEICHER].termine(**angaben)})
@@ -340,6 +358,17 @@ async def konto_aendern(anfrage: web.Request) -> web.Response:
     if "nicht_fuer_claude" not in daten:
         raise Fehler("eingabe")
     return _antwort({"konto": anfrage.app[SPEICHER].konto_nicht_fuer_claude(_nummer(anfrage), daten["nicht_fuer_claude"])})
+
+
+async def zugaenge(anfrage: web.Request) -> web.Response:
+    """Die Zugänge von Claude für die Einstellungen: ohne Schlüssel, ohne die schon widerrufenen."""
+    _angaben(anfrage, set())
+    return _antwort({"zugaenge": [z for z in anfrage.app[SPEICHER].zugaenge() if z["widerrufen"] is None]})
+
+
+async def zugang_widerrufen(anfrage: web.Request) -> web.Response:
+    anfrage.app[SPEICHER].zugang_widerrufen(_nummer(anfrage))
+    return _antwort({"ok": True})
 
 
 async def person_trennen(anfrage: web.Request) -> web.Response:
@@ -551,22 +580,23 @@ def app_bauen(einstellungen: Einstellungen, speicher: Speicher | None = None, ve
     app.on_startup.append(starten)
     app.on_cleanup.append(schliessen)
     app.on_response_prepare.append(_koepfe)
-    for pfad, handler in ((GESUNDHEIT, gesundheit), ("/api/stand", stand), ("/api/konten", konten),
+    for pfad, handler in ((GESUNDHEIT, gesundheit), ("/api/stand", stand), ("/api/konten", konten), ("/api/zugaenge", zugaenge),
                           ("/api/eingang", eingang), ("/api/unterhaltungen", unterhaltungen), ("/api/unterhaltungen/{id}", unterhaltung),
                           ("/api/unterhaltungen/{id}/nachrichten", nachrichten), ("/api/suche", suche),
                           ("/api/unterhaltungen/{id}/einordnungen", unterhaltung_einordnungen),
                           ("/api/personen", personen), ("/api/personenliste", personenliste), ("/api/gruppen", gruppen), ("/api/termine", termine), ("/api/termine/{id}", termin),
                           ("/api/personen/{id}", person), ("/api/personen/{id}/verlauf", person_verlauf), ("/api/merkmale", merkmale),
-                          ("/api/vorschlaege", vorschlaege), ("/api/offen/wartet-auf-mich", wartet_auf_mich), ("/api/heute", heute), ("/api/ueberblick", ueberblick),
+                          ("/api/vorschlaege", vorschlaege), ("/api/offen/wartet-auf-mich", wartet_auf_mich), ("/api/heute", heute), ("/api/ueberblick", ueberblick), ("/api/vorrat", vorrat_abrufen),
                           ("/api/offen/ich-warte", ich_warte)):
         app.router.add_get(pfad, handler, expect_handler=_erwartung)
+    app.router.add_post("/api/suche", suche_web, expect_handler=_erwartung)
     app.router.add_post(MCP, mcp, expect_handler=_erwartung)
     app.router.add_post("/api/herkunft/{id}/bestaetigen", herkunft_bestaetigen, expect_handler=_erwartung)
     app.router.add_post("/api/herkunft/{id}/verwerfen", herkunft_verwerfen, expect_handler=_erwartung)
     app.router.add_post("/api/einordnungen/{id}/verwerfen", einordnung_verwerfen, expect_handler=_erwartung)
     for pfad, handler in (("/api/vorschlaege/{id}/annehmen", vorschlag_annehmen), ("/api/vorschlaege/{id}/verwerfen", vorschlag_verwerfen),
                           ("/api/personen/{id}/aendern", person_aendern), ("/api/personen/{id}/trennen", person_trennen), ("/api/personen/{id}/vergessen", person_vergessen),
-                          ("/api/gruppen/{id}/waehlen", gruppe_waehlen), ("/api/konten/{id}/aendern", konto_aendern)):
+                          ("/api/gruppen/{id}/waehlen", gruppe_waehlen), ("/api/konten/{id}/aendern", konto_aendern), ("/api/zugaenge/{id}/widerrufen", zugang_widerrufen)):
         app.router.add_post(pfad, handler, expect_handler=_erwartung)
     _anmeldung_einhaengen(app)
     _oauth_einhaengen(app)

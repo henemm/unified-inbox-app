@@ -541,6 +541,88 @@ function seitePerson(id) {
   return el('main', { class: 'personen-seite' }, el('a', { class: 'zurueck', href: '#/personen', text: '‹ ' + t('web.person.zurueck') }), kopf, fehler, rest);
 }
 
+// ---- Suche (Paket 4d-2) -----------------------------------------------------------------------------------------
+// Das Suchwort geht nur im Inhalt der Anfrage zum Dienst, nie in einer Adresse; es bleibt im Feld und im Arbeitsspeicher der Seite.
+
+let letzteSuche = '';
+
+function auszugMarkiert(text) {
+  // Der Dienst setzt jede Fundstelle zwischen U+0002 und U+0003; alles wird als Text eingefügt.
+  const knoten = [];
+  text.split('\u0002').forEach((teil, i) => {
+    const [fund, rest] = i === 0 ? [null, teil] : teil.split('\u0003');
+    if (fund !== null) knoten.push(el('mark', { text: fund }));
+    knoten.push(rest ?? '');
+  });
+  return knoten;
+}
+
+function seiteSuche() {
+  const feld = el('input', { type: 'search', id: 'suchwort', 'aria-label': t('web.suche.feld'), placeholder: t('web.suche.feld'), autocomplete: 'off', value: letzteSuche });
+  const summe = el('p', { class: 'summe', role: 'status' });
+  const liste = el('ul', { class: 'trefferliste' });
+  const leer = el('p', { class: 'leer', text: t('web.eingang.leer'), hidden: '' });
+  const fehler = el('p', { class: 'fehler', role: 'alert' });
+  const mehr = el('button', { type: 'button', class: 'knopf', text: t('web.suche.mehr'), hidden: '' });
+  let nummer = 0;
+  let weiter = null;
+  let gebuendelt = new Map();
+  let anzahl = 0;
+
+  function karte(u) {
+    const gegenueber = u.treffer.map((x) => x.von).find((v) => v && !v.eigen);
+    const wer = gegenueber ? gegenueber.person?.name || gegenueber.name || gegenueber.wert : '';
+    const titel = u.titel || (u.konto.kanal === 'mail' ? t('web.eingang.ohne_titel') : wer);
+    const kopf = el('p', { class: 'kopf' }, el('b', { text: titel }));
+    if (wer && wer !== titel) kopf.append(' ', el('small', { text: '· ' + wer }));
+    return el('li', {}, el('a', { class: 'treffer', href: '#/unterhaltung/' + u.id }, kopf,
+      ...u.treffer.map((x) => el('p', { class: 'auszug' }, ...auszugMarkiert(x.auszug)))));
+  }
+
+  function zeigen_() {
+    const m = gebuendelt.size;
+    summe.textContent = anzahl === 0 ? '' : m === 1
+      ? fmt(anzahl === 1 ? t('web.suche.treffer_einer') : t('web.suche.treffer_eine'), { n: anzahl })
+      : fmt(t('web.suche.treffer'), { n: anzahl, m });
+    liste.replaceChildren(...[...gebuendelt.values()].map(karte));
+    leer.hidden = anzahl > 0 || !letzteSuche;
+    mehr.hidden = !weiter;
+  }
+
+  async function suchen(fortsetzen) {
+    const mein = ++nummer;
+    const q = feld.value.trim();
+    if (!fortsetzen) {
+      letzteSuche = q;
+      gebuendelt = new Map();
+      anzahl = 0;
+      weiter = null;
+    }
+    if (!q) { fehler.textContent = ''; zeigen_(); return; }
+    try {
+      const antwort = await senden('/api/suche', { q, anzahl: 50, ...(fortsetzen && weiter ? { vor: weiter } : {}) });
+      if (mein !== nummer) return;
+      for (const x of antwort.treffer) {
+        const u = x.unterhaltung;
+        if (!gebuendelt.has(u.id)) gebuendelt.set(u.id, { ...u, treffer: [] });
+        gebuendelt.get(u.id).treffer.push(x);
+        anzahl += 1;
+      }
+      weiter = antwort.weiter;
+      fehler.textContent = '';
+    } catch {
+      if (mein !== nummer) return;
+      fehler.textContent = t('web.fehler');
+    }
+    zeigen_();
+  }
+  let warten;
+  feld.addEventListener('input', () => { clearTimeout(warten); warten = setTimeout(() => suchen(false), 250); });
+  mehr.addEventListener('click', () => suchen(true));
+  if (letzteSuche) suchen(false);
+  return el('main', { class: 'suche-seite' }, el('h1', { text: t('web.nav.suche') }), feld, summe, fehler, liste, leer, mehr);
+}
+
 // ---- Heute und Überblick (Paket 8d) ---------------------------------------------------------------------------
 
 const KARTE_AUSSAGEN = 3;
@@ -587,6 +669,26 @@ function ueberblickKarte(x, ausnahmen) {
     el('p', { class: 'fuss', text: teile.join(' · ') }));
 }
 
+// ---- Beleg einer Herkunft: Kanal und Absender (#50) ---------------------------------------------------------
+
+const kurzTagZahl = (iso) => new Date(iso).toLocaleDateString(document.documentElement.lang || undefined, { day: 'numeric', month: 'numeric' });
+const kurzName = (name) => {
+  const teile = name.trim().split(/\s+/);
+  return teile.length > 1 && !name.includes('@') ? teile[0] + ' ' + teile[teile.length - 1][0] + '.' : name;
+};
+// Wer schrieb: „dir“ bei eigenen Nachrichten, der Name der Person, sonst Name oder Kennung; leer, wenn die Quelle keinen Absender nennt.
+function belegWer(n, kurz) {
+  if (n.richtung === 'ausgehend' || n.von?.eigen) return t('web.beleg.dir');
+  const name = n.von && (n.von.person?.name || n.von.name || n.von.wert);
+  return name ? (kurz ? kurzName(name) : name) : '';
+}
+// „Mail von Jonas A.“, „Einladung von Jonas Albrecht“, ohne Absender „Mail vom 14.12.“
+function belegText(n, { kurz = false, einladung = false } = {}) {
+  const art = t(einladung ? 'web.beleg.einladung' : n.kanal === 'mail' ? 'web.beleg.mail' : 'web.beleg.nachricht');
+  const wer = belegWer(n, kurz);
+  return wer ? fmt(t('web.beleg.von'), { art, wer }) : fmt(t('web.beleg.vom'), { art, wann: kurzTagZahl(n.zeit) });
+}
+
 function terminZeile(x, morgen) {
   const stufe = x.herkunft_stufe in { sicher: 1, vermutet: 1, bestaetigt: 1 } ? x.herkunft_stufe : 'unbekannt';
   const zeit = x.ganztags ? t('web.heute.ganztags') : uhrzeit(x.beginn);
@@ -594,8 +696,8 @@ function terminZeile(x, morgen) {
   if (stufe === 'unbekannt') herkunft.append(t('web.heute.herkunft.unbekannt'));
   else {
     herkunft.append(el('span', { class: 'stufe ' + stufe, text: t('web.heute.herkunft.' + stufe) }));
-    const betreff = x.herkunft?.[0]?.nachricht?.betreff;
-    if (betreff) herkunft.append(' ' + betreff);
+    const beleg = x.herkunft.find((e) => e.stufe === stufe)?.nachricht;
+    if (beleg) herkunft.append(' ' + belegText(beleg, { einladung: stufe === 'sicher' }));
   }
   return el('li', {}, el('a', { class: 'termin', href: '#/termine/' + x.id },
     el('span', { class: 'zeit', text: (morgen ? t('web.heute.morgen') + ' ' : '') + zeit }),
@@ -687,8 +789,10 @@ const namen = (x) => x.teilnehmer.filter((k) => !k.eigen).map((k) => k.person?.n
 
 function herkunftZeile(x) {
   const h = x.herkunft.find((e) => e.stufe === x.herkunft_stufe);
-  const text = x.herkunft_stufe === 'vermutet' ? fmt(t('web.herkunft.zeile_vermutet'), { wann: kurzTag(new Date(h.nachricht.zeit)) })
-    : t('web.herkunft.' + (x.herkunft_stufe === 'sicher' ? 'zeile_sicher' : x.herkunft_stufe));
+  const sicher = x.herkunft_stufe === 'sicher';
+  const text = x.herkunft_stufe === 'vermutet' ? fmt(t('web.herkunft.zeile_vermutet'), { beleg: belegText(h.nachricht, { kurz: true }) })
+    : sicher && belegWer(h.nachricht, true) ? fmt(t('web.herkunft.zeile_sicher_von'), { beleg: belegText(h.nachricht, { kurz: true, einladung: true }) })
+    : t('web.herkunft.' + (sicher ? 'zeile_sicher' : x.herkunft_stufe));
   return el('span', { class: ['stufe', 'stufe-' + x.herkunft_stufe].join(' '), text });
 }
 
@@ -732,7 +836,7 @@ function seiteTermine() {
 }
 
 function belegBlock(h, entscheiden) {
-  const zeit = new Date(h.nachricht.zeit).toLocaleDateString(document.documentElement.lang || undefined, { day: 'numeric', month: 'numeric' });
+  const zeit = kurzTagZahl(h.nachricht.zeit);
   const knopf = (text, aktion, haupt) => {
     const k = el('button', { type: 'button', class: 'knopf' + (haupt ? ' haupt' : ''), text });
     k.addEventListener('click', () => entscheiden(k, h.id, aktion));
@@ -741,7 +845,7 @@ function belegBlock(h, entscheiden) {
   const knoepfe = h.stufe === 'vermutet' ? [knopf(t('web.termin.ja'), 'bestaetigen', true), knopf(t('web.termin.nein'), 'verwerfen', false)]
     : [knopf(t(h.stufe === 'sicher' ? 'web.termin.nicht_sicher' : 'web.termin.doch_nicht'), 'verwerfen', false)];
   return el('div', { class: 'beleg-block' },
-    el('p', { class: 'klein', text: fmt(t('web.termin.beleg'), { wann: zeit }) }),
+    el('p', { class: 'klein', text: fmt(t('web.termin.beleg'), { art: t('web.beleg.' + (h.nachricht.kanal === 'mail' ? 'mail' : 'nachricht')), wann: zeit }) }),
     ...(h.nachricht.betreff ? [el('p', { class: 'zitat', text: '„' + h.nachricht.betreff + '“' })] : []),
     el('a', { class: 'unterhaltung-link', href: '#/unterhaltung/' + h.nachricht.unterhaltung, text: t('web.termin.unterhaltung') }),
     el('div', { class: 'knoepfe' }, ...knoepfe));
@@ -757,6 +861,11 @@ function teilnehmerKarte(k, offen) {
   const marken = [[offen.wartet_auf_mich, 'web.termin.wartet'], [offen.ich_warte, 'web.termin.ich_warte']]
     .filter(([liste]) => liste.some(meine)).map(([, text]) => el('span', { class: 'marke', text: t(text) }));
   return el('div', { class: 'karte' }, el('b', { text: k.person?.name || k.name || k.wert }), ...zeilen, ...marken);
+}
+
+function satzHerkunft(stufe, h) {
+  const wer = h && stufe === 'sicher' ? belegWer(h.nachricht, false) : '';
+  return fmt(t('web.termin.satz_' + stufe + (wer ? '_von' : '')), { wann: h ? wann(h.am) : '', wer, beleg: h ? belegText(h.nachricht) : '' });
 }
 
 function seiteTermin(id) {
@@ -790,7 +899,7 @@ function seiteTermin(id) {
       const beleg = x.herkunft.find((e) => e.stufe === stufe);
       woher.className = ['woher', 'woher-' + stufe].join(' ');
       woher.replaceChildren(el('h2', { text: t('web.termin.woher') }), el('p', { class: 'woher-stufe', text: t('web.herkunft.' + stufe) }),
-        el('p', { text: fmt(t('web.termin.satz_' + stufe), { wann: beleg ? wann(beleg.am) : '' }) }),
+        el('p', { text: satzHerkunft(stufe, beleg) }),
         ...x.herkunft.map((h) => belegBlock(h, entscheiden)));
       const andere = x.teilnehmer.filter((k) => !k.eigen);
       const karten = andere.map((k) => teilnehmerKarte(k, x.offen));
@@ -864,27 +973,88 @@ function seiteEinstellungen() {
     return karte(el('p', {}, el('b', { text: g.titel })), el('small', { text: t('web.einstellungen.wird_nicht_gelesen') }), waehlen(g, true, t('web.einstellungen.einlesen'), false));
   }
 
-  function abwaehlen(g, text) {
-    const knopf = el('button', { type: 'button', class: 'knopf', text });
-    const frage = el('div', { class: 'karte', role: 'alertdialog', 'aria-labelledby': 'abwahl-' + g.id, hidden: true });
-    const ja = el('button', { type: 'button', class: 'knopf', text: t('web.einstellungen.abwahl_ja') });
+  // Rückfrage auf der Seite: erst der Text, dann „ja“ oder „Abbrechen“; ein einzelner Tipp ändert nichts.
+  function rueckfrage(id, knopfText, frageText, jaText, neinText, tun) {
+    const knopf = el('button', { type: 'button', class: 'knopf', text: knopfText });
+    const frage = el('div', { class: 'karte', role: 'alertdialog', 'aria-labelledby': id, hidden: true });
+    const ja = el('button', { type: 'button', class: 'knopf', text: jaText });
     ja.classList.add('haupt');
-    const nein = el('button', { type: 'button', class: 'knopf', text: t('web.einstellungen.abwahl_nein') });
-    frage.append(el('p', { id: 'abwahl-' + g.id, text: fmt(t('web.einstellungen.abwahl_frage'), { gruppe: g.titel }) }),
-      el('div', { class: 'knoepfe' }, ja, nein));
+    const nein = el('button', { type: 'button', class: 'knopf', text: neinText });
+    frage.append(el('p', { id, text: frageText }), el('div', { class: 'knoepfe' }, ja, nein));
     knopf.addEventListener('click', () => { frage.hidden = false; knopf.hidden = true; nein.focus(); });
     nein.addEventListener('click', () => { frage.hidden = true; knopf.hidden = false; knopf.focus(); });
-    ja.addEventListener('click', () => aendern(ja, '/api/gruppen/' + g.id + '/waehlen', { ausgewaehlt: false }));
+    ja.addEventListener('click', () => tun(ja));
     return el('div', {}, knopf, frage);
+  }
+
+  function abwaehlen(g, text) {
+    return rueckfrage('abwahl-' + g.id, text, fmt(t('web.einstellungen.abwahl_frage'), { gruppe: g.titel }), t('web.einstellungen.abwahl_ja'),
+      t('web.einstellungen.abwahl_nein'), (ja) => aendern(ja, '/api/gruppen/' + g.id + '/waehlen', { ausgewaehlt: false }));
+  }
+
+  async function entziehen(ja, g) {
+    ja.disabled = true;
+    try {
+      await senden('/api/anmeldung/geraete/' + g.nummer + '/entziehen', {});
+      if (g.aktuell) { angemeldet = false; zeigen(); } else laden();
+    } catch (e) {
+      fehler.textContent = t(e.message === '409' ? 'web.einstellungen.letztes_geraet' : 'web.fehler');
+      ja.disabled = false;
+    }
+  }
+
+  function geraet(g) {
+    return karte(el('p', {}, el('b', { text: g.name }), g.aktuell ? ' ' : '', g.aktuell ? el('span', { class: 'marke', text: t('web.einstellungen.dieses_geraet') }) : ''),
+      el('small', { text: fmt(t('web.einstellungen.geraet_zuletzt'), { wann: wann(g.zuletzt) }) }),
+      rueckfrage('entziehen-' + g.nummer, t('web.einstellungen.entziehen'), fmt(t('web.einstellungen.entziehen_frage'), { name: g.name }),
+        t('web.einstellungen.entziehen'), t('web.einstellungen.abbrechen'), (ja) => entziehen(ja, g)));
+  }
+
+  function zugang(z) {
+    return karte(el('p', {}, el('b', { text: z.bezeichnung })),
+      el('small', { text: z.zuletzt ? fmt(t('web.einstellungen.zugriff'), { wann: wann(z.zuletzt) }) : t('web.einstellungen.kein_zugriff') }),
+      rueckfrage('widerruf-' + z.id, t('web.einstellungen.widerrufen'), fmt(t('web.einstellungen.widerrufen_frage'), { name: z.bezeichnung }),
+        t('web.einstellungen.widerrufen'), t('web.einstellungen.abbrechen'), (ja) => aendern(ja, '/api/zugaenge/' + z.id + '/widerrufen', {})));
+  }
+
+  function hinzufuegen() {
+    const satz = el('p', { role: 'status' });
+    const b = el('button', { type: 'button', class: 'knopf', text: t('web.einstellungen.geraet_hinzufuegen') });
+    b.addEventListener('click', async () => {
+      try {
+        const { code } = await senden('/api/anmeldung/code', {});
+        satz.textContent = fmt(t('web.einstellungen.code_satz'), { code });
+        fehler.textContent = '';
+      } catch { fehler.textContent = t('web.fehler'); }
+    });
+    return karte(b, satz);
+  }
+
+  function abmelden() {
+    const b = el('button', { type: 'button', class: 'knopf', text: t('web.einstellungen.abmelden') });
+    b.addEventListener('click', async () => {
+      b.disabled = true;
+      try {
+        await senden('/api/anmeldung/abmelden', {});
+        angemeldet = false;
+        history.replaceState(null, '', '#/anmelden');
+        zeigen();
+      } catch { fehler.textContent = t('web.fehler'); b.disabled = false; }
+    });
+    return karte(b);
   }
 
   async function laden() {
     try {
-      const [{ konten }, { gruppen }] = await Promise.all([holen('/api/konten'), holen('/api/gruppen')]);
+      const [{ konten }, { gruppen }, { geraete }, { zugaenge }] = await Promise.all([holen('/api/konten'), holen('/api/gruppen'),
+        holen('/api/anmeldung/geraete'), holen('/api/zugaenge')]);
       fehler.textContent = '';
       const neu = gruppen.filter((g) => g.ausgewaehlt === null).length;
       inhalt.replaceChildren(el('h2', { text: t('web.einstellungen.quellen') }), ...konten.map(quelle),
-        ...(gruppen.length ? [el('h2', { text: neu ? fmt(t('web.einstellungen.gruppen_neu'), { n: neu }) : t('web.einstellungen.gruppen') }), ...gruppen.map(gruppe)] : []));
+        ...(gruppen.length ? [el('h2', { text: neu ? fmt(t('web.einstellungen.gruppen_neu'), { n: neu }) : t('web.einstellungen.gruppen') }), ...gruppen.map(gruppe)] : []),
+        el('h2', { text: t('web.einstellungen.geraete') }), ...geraete.filter((g) => !g.entzogen).map(geraet), hinzufuegen(),
+        ...(zugaenge.length ? [el('h2', { text: t('web.einstellungen.zugaenge') }), ...zugaenge.map(zugang)] : []),
+        el('h2', { text: t('web.einstellungen.dieses') }), abmelden());
     } catch {
       fehler.textContent = t('web.fehler');
     }
@@ -910,7 +1080,8 @@ function rahmen(aktiv, rest) {
   const inhalt = aktiv === 'heute' ? seiteHeute() : aktiv === 'ueberblick' ? seiteUeberblick() : aktiv === 'eingang' ? seiteGeteilt()
     : aktiv === 'termine' ? (/^\d+$/.test(rest ?? '') ? seiteTermin(rest) : seiteTermine())
       : aktiv === 'personen' ? (/^\d+$/.test(rest ?? '') ? seitePerson(rest) : seitePersonen())
-        : aktiv === 'einstellungen' ? seiteEinstellungen()
+        : aktiv === 'suche' ? seiteSuche()
+          : aktiv === 'einstellungen' ? seiteEinstellungen()
           : el('main', {}, el('h1', { text: t('web.nav.' + aktiv) }));
   return [inhalt, nav];
 }
