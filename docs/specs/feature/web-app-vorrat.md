@@ -25,7 +25,7 @@ Im Vorgänger (`henemm/unified-inbox` #61) steht nur der Aufgabentext, keine Kom
 
 | Thema | Festlegung |
 |---|---|
-| Manifest | `/manifest.webmanifest` (Name, Kurzname, `display: standalone`, `start_url: /`, `scope: /`, Farben, Symbole 192 und 512 px, maskierbar; bis das zentrale Design der App (#62) das endgültige Symbol liefert, ein schlichtes Platzhalter-Symbol, das dann ausgetauscht wird), ohne Sitzung abrufbar wie die übrige Hülle. Apple-Symbol und `theme-color` im `index.html`. |
+| Manifest | `/manifest.webmanifest` (Name, Kurzname, `display: standalone`, `start_url: /`, `scope: /`, Farben, Symbole 192 und 512 px, maskierbar; bis das endgültige Symbol (#149) vorliegt, ein schlichtes Platzhalter-Symbol, das dann ausgetauscht wird), ohne Sitzung abrufbar wie die übrige Hülle. Apple-Symbol und `theme-color` im `index.html`. |
 | Inhaltsrichtlinie | Um `manifest-src 'self'` und `worker-src 'self'` erweitert; sonst unverändert streng (kein Inline-Code, nichts Fremdes). |
 | Dauerhafter Speicher | Nach der ersten Anmeldung und dem ersten gelungenen Abgleich `navigator.storage.persist()`; das Ergebnis steht in den Einstellungen. Auf iPhone gilt: Eine nicht abgelegte Seite verliert ihren Speicher nach etwa einer Woche ohne Nutzung; abgelegt bleibt er. Die App weist darauf einmal hin („Zum Startbildschirm hinzufügen, damit der Vorrat bleibt“). Vor dem Bauen von Teil 3 an der aktuellen WebKit-Dokumentation belegen. |
 
