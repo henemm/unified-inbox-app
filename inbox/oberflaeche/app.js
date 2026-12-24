@@ -132,6 +132,8 @@ function zeitText(iso) {
   return d.toLocaleDateString(sprache, { day: 'numeric', month: 'short' });
 }
 
+const unterhaltungNummer = () => /^#\/unterhaltung\/(\d+)$/.exec(location.hash)?.[1] ?? '';
+
 function zeile(u) {
   const gegenueber = u.beteiligte.find((b) => !b.eigen);
   const anderer = gegenueber ? gegenueber.person?.name || gegenueber.name || gegenueber.wert : '';
@@ -140,12 +142,14 @@ function zeile(u) {
   const betreff = gruppe ? '' : u.titel || (u.konto.kanal === 'mail' ? t('web.eingang.ohne_titel') : '');
   const kopf = el('p', { class: 'kopf' }, el('b', { text: name }));
   if (u.wartet_auf_dich) kopf.append(' ', el('span', { class: 'zeichen', text: t('web.eingang.zeichen') }));
-  return el('li', {},
+  const a = el('a', { class: 'zeile', href: '#/unterhaltung/' + u.id },
     el('span', { class: 'kanal', role: 'img', 'aria-label': t('web.kanal.' + u.konto.kanal), text: t('web.kanalzeichen.' + u.konto.kanal) }),
     el('div', { class: 'inhalt' }, kopf,
       ...(betreff ? [el('p', { class: 'betreff', text: betreff })] : []),
       el('p', { class: 'anriss', text: u.letzte?.auszug ?? '' })),
     el('time', { datetime: u.letzte_zeit, text: zeitText(u.letzte_zeit) }));
+  if (unterhaltungNummer() === String(u.id)) a.setAttribute('aria-current', 'true');
+  return el('li', {}, a);
 }
 
 function seiteEingang() {
@@ -201,7 +205,7 @@ function seiteEingang() {
   };
   mehr.addEventListener('click', () => laden(false));
   laden(true);
-  return el('main', { class: 'eingang-seite' },
+  return el('div', { class: 'eingang-seite' },
     el('h1', { text: t('web.nav.eingang') }),
     el('div', { class: 'filter' },
       schalter('persoenlich', t('web.eingang.persoenlich')),
@@ -213,7 +217,309 @@ function seiteEingang() {
     fehler, liste, leer, mehr);
 }
 
-function rahmen(aktiv) {
+// ---- Unterhaltung ---------------------------------------------------------------------------------------------
+
+const NACHRICHTEN_ABSCHNITT = 30;
+const ORIGINAL_SCHEMATA = ['https:', 'message:', 'whatsapp:', 'sgnl:', 'imessage:', 'linkedin:'];
+
+function nachrichtZeit(iso) {
+  const sprache = document.documentElement.lang || undefined;
+  const d = new Date(iso);
+  const heute = new Date().toDateString() === d.toDateString();
+  const tag = heute ? new Intl.RelativeTimeFormat(sprache, { numeric: 'auto' }).format(0, 'day')
+    : d.toLocaleDateString(sprache, { day: 'numeric', month: 'short' });
+  return tag + ', ' + d.toLocaleTimeString(sprache, { hour: '2-digit', minute: '2-digit' });
+}
+
+// Verweise in die Original-App nur mit bekanntem Schema; alles andere (etwa javascript:) wird nie zum Link.
+function originalAdresse(adresse) {
+  try {
+    return ORIGINAL_SCHEMATA.includes(new URL(adresse).protocol) ? adresse : '';
+  } catch {
+    return '';
+  }
+}
+// ---- Personen und Person (Paket 4d) ---------------------------------------------------------------------------
+
+const fmt = (text, werte) => text.replace(/\{(\w+)\}/g, (_, k) => werte[k]);
+
+function wann(iso) {
+  const sprache = document.documentElement.lang || undefined;
+  const d = new Date(iso);
+  const tage = Math.round((new Date().setHours(0, 0, 0, 0) - new Date(d).setHours(0, 0, 0, 0)) / 86400000);
+  if (tage <= 1) return new Intl.RelativeTimeFormat(sprache, { numeric: 'auto' }).format(-Math.max(tage, 0), 'day');
+  if (tage < 7) return d.toLocaleDateString(sprache, { weekday: 'long' });
+  return d.toLocaleDateString(sprache, { day: 'numeric', month: 'short' });
+}
+
+const kennungName = (art) => (art === 'telefon' ? t('web.kennung.telefon') : t('web.kanal.' + art));
+const kanalNamen = (liste) => liste.map((k) => t('web.kanal.' + k)).join(', ');
+
+async function holen(pfad) {
+  const antwort = await fetch(pfad);
+  if (!antwort.ok) throw new Error(String(antwort.status));
+  return antwort.json();
+}
+
+function nachricht(n) {
+  const eigen = n.richtung === 'ausgehend';
+  const e = el('article', { class: 'nachricht' + (eigen ? ' eigen' : ''), 'data-id': String(n.id), tabindex: '-1' });
+  const absender = n.von && (n.von.person?.name || n.von.name || n.von.wert);
+  if (!eigen && absender) e.append(el('p', { class: 'absender' }, el('b', { text: absender })));
+  e.append(el('p', { class: 'text', text: n.text || n.betreff || '' }),
+    ...n.anhaenge.map((a) => el('p', { class: 'anhang', text: t('web.unterhaltung.anhang').replace('{name}', a.name) })),
+    el('time', { datetime: n.zeit, text: nachrichtZeit(n.zeit) }));
+  return e;
+}
+
+function seiteUnterhaltung(nummer) {
+  const wurzel = el('div', { class: 'unterhaltung' });
+  const kopf = el('div', { class: 'kopf-unterhaltung' });
+  const karten = el('div', { class: 'einordnungen' });
+  const fehler = el('p', { class: 'fehler', role: 'alert' });
+  const frueher = el('button', { type: 'button', class: 'mehr', text: t('web.unterhaltung.frueher'), hidden: '' });
+  const verlauf = el('div', { class: 'nachrichten' });
+  const original = el('div', { class: 'original-weg' });
+  let weiter = null;
+  let geladen = [];
+
+  function ersetzen() {
+    original.replaceChildren();
+    const mit = geladen.findLast((n) => originalAdresse(n.adresse));
+    if (mit) {
+      const mail = wurzel.dataset.kanal === 'mail';
+      original.append(el('a', { class: 'original', href: mit.adresse, rel: ['noopener', 'noreferrer'].join(' '),
+        text: t(mail ? 'web.unterhaltung.original_mail' : 'web.unterhaltung.original') }));
+    }
+  }
+
+  async function nachladen(neu) {
+    const q = new URLSearchParams({ anzahl: String(NACHRICHTEN_ABSCHNITT) });
+    if (!neu && weiter) q.set('vor', weiter);
+    const daten = await holen(`/api/unterhaltungen/${nummer}/nachrichten?` + q);
+    geladen = [...daten.nachrichten, ...geladen];
+    verlauf.prepend(...daten.nachrichten.map(nachricht));
+    weiter = daten.weiter;
+    frueher.hidden = !weiter;
+    ersetzen();
+  }
+
+  async function springen(id) {
+    let ziel = verlauf.querySelector(`[data-id="${id}"]`);
+    while (!ziel && weiter) {
+      await nachladen(false);
+      ziel = verlauf.querySelector(`[data-id="${id}"]`);
+    }
+    if (!ziel) return;
+    ziel.focus();
+    ziel.scrollIntoView({ block: 'center' });
+  }
+
+  function karte(e) {
+    const stimmtNicht = el('button', { type: 'button', class: 'knapp', text: t('web.unterhaltung.stimmt_nicht') });
+    const k = el('section', { class: 'einordnung', 'aria-label': t('web.unterhaltung.' + e.art) },
+      el('p', { class: 'klein' }, el('b', { text: t('web.unterhaltung.' + e.art) }),
+        ...(e.wert ? [' ', el('span', { class: 'zeichen', text: t('web.einschaetzung.' + e.wert) })] : [])),
+      ...(e.text ? [el('p', { text: e.text })] : []),
+      el('div', { class: 'belege' }, el('span', { class: 'klein', text: t('web.unterhaltung.beleg') }),
+        ...e.belege.map((b) => {
+          const k2 = el('button', { type: 'button', class: 'beleg', text: nachrichtZeit(b.zeit) });
+          k2.addEventListener('click', () => springen(b.id));
+          return k2;
+        })),
+      stimmtNicht);
+    stimmtNicht.addEventListener('click', async () => {
+      stimmtNicht.disabled = true;
+      try {
+        await senden(`/api/einordnungen/${e.id}/verwerfen`, {});
+        k.remove();
+      } catch {
+        fehler.textContent = t('web.fehler');
+        stimmtNicht.disabled = false;
+      }
+    });
+    return k;
+  }
+
+  (async () => {
+    try {
+      const [u, e] = await Promise.all([holen(`/api/unterhaltungen/${nummer}`), holen(`/api/unterhaltungen/${nummer}/einordnungen`)]);
+      const unt = u.unterhaltung;
+      const andere = unt.beteiligte.filter((b) => !b.eigen).map((b) => b.person?.name || b.name || b.wert);
+      const titel = unt.titel || andere.join(', ') || t('web.eingang.ohne_titel');
+      wurzel.dataset.kanal = unt.konto.kanal;
+      kopf.append(el('h1', { text: titel }),
+        ...(andere.length && titel !== andere.join(', ') ? [el('p', { class: 'personen', text: andere.join(', ') })] : []),
+        el('p', { class: 'meta', text: t('web.kanal.' + unt.konto.kanal) + ' · ' + t('web.unterhaltung.art.' + unt.art) }));
+      document.title = titel;
+      karten.append(...e.einordnungen.map(karte));
+      await nachladen(true);
+    } catch {
+      fehler.textContent = t('web.fehler');
+    }
+  })();
+  frueher.addEventListener('click', () => nachladen(false).catch(() => { fehler.textContent = t('web.fehler'); }));
+  const zurueck = el('a', { class: 'zurueck', href: '#/eingang' }, el('span', { 'aria-hidden': 'true', text: '‹ ' }), t('web.nav.eingang'));
+  wurzel.append(zurueck, kopf, karten, fehler, frueher, verlauf, original);
+  return wurzel;
+}
+
+// Liste links und Unterhaltung rechts (Entwurf „Am Rechner und Tablet“); am Handy zeigt die Seite nur eines von beiden.
+// Die Liste bleibt beim Wechsel der Unterhaltung stehen, damit Filter und Stelle erhalten bleiben.
+function seiteGeteilt() {
+  return el('main', { class: 'geteilt' }, seiteEingang(), el('div', { class: 'detail' }));
+}
+
+function detailZeigen(wurzel, nummer) {
+  wurzel.dataset.detail = nummer ? '1' : '';
+  wurzel.querySelector('.detail').replaceChildren(...(nummer ? [seiteUnterhaltung(nummer)] : []));
+  for (const a of wurzel.querySelectorAll('a.zeile')) {
+    if (a.getAttribute('href') === '#/unterhaltung/' + nummer) a.setAttribute('aria-current', 'true');
+    else a.removeAttribute('aria-current');
+  }
+  if (!nummer) document.title = wurzel.querySelector('h1').textContent;
+}
+
+function seitePersonen() {
+  const feld = el('input', { type: 'search', id: 'personen-suche', 'aria-label': t('web.personen.suchen'), placeholder: t('web.personen.suchen'), autocomplete: 'off' });
+  const vorschlaege = el('section', { class: 'vorschlaege', hidden: '' });
+  const liste = el('ul', { class: 'personenliste' });
+  const leer = el('p', { class: 'leer', text: t('web.eingang.leer'), hidden: '' });
+  const fehler = el('p', { class: 'fehler', role: 'alert' });
+  let nummer = 0;
+
+  function vorschlag(v) {
+    const [a, b] = v.personen;
+    const namen = a.name === b.name ? a.name : a.name + ' · ' + b.name;
+    const karte = el('div', { class: 'karte' }, el('b', { text: namen }),
+      ...[...a.kennungen, ...b.kennungen].map((k) => el('small', { class: 'nebenzeile', text: kennungName(k.art) + ' ' + k.wert })));
+    const entscheiden = (aktion, text, haupt) => {
+      const k = el('button', { type: 'button', class: 'knopf', text });
+      if (haupt) k.classList.add('haupt');
+      k.addEventListener('click', async () => {
+        k.disabled = true;
+        try {
+          await senden('/api/vorschlaege/' + v.id + '/' + aktion, {});
+          laden();
+        } catch {
+          fehler.textContent = t('web.fehler');
+          k.disabled = false;
+        }
+      });
+      return k;
+    };
+    karte.append(el('div', { class: 'knoepfe' }, entscheiden('annehmen', t('web.personen.ja'), true), entscheiden('verwerfen', t('web.personen.nein'), false)));
+    return karte;
+  }
+
+  function zeile(p) {
+    const klein = p.letzter ? fmt(t('web.personen.zuletzt'), { wann: wann(p.letzter), kanaele: kanalNamen(p.kanaele) }) : t('web.personen.kein_kontakt');
+    return el('li', {}, el('a', { href: '#/personen/' + p.id }, el('b', { text: p.name }), el('small', { class: 'nebenzeile', text: klein })));
+  }
+
+  async function laden() {
+    const mein = ++nummer;
+    const q = feld.value.trim();
+    try {
+      const [l, roh] = await Promise.all([holen('/api/personenliste' + (q ? '?q=' + encodeURIComponent(q) : '')),
+        q ? { vorschlaege: [] } : holen('/api/vorschlaege')]);
+      if (mein !== nummer) return;
+      // Entschieden wird je Paar: Mehrere Gründe für dasselbe Paar ergeben nur eine Karte.
+      const paare = new Set();
+      const v = { vorschlaege: roh.vorschlaege.filter((x) => {
+        const paar = x.personen.map((p) => p.id).sort().join('-');
+        return !paare.has(paar) && paare.add(paar);
+      }) };
+      fehler.textContent = '';
+      liste.replaceChildren(...l.personen.map(zeile));
+      leer.hidden = l.personen.length > 0;
+      vorschlaege.hidden = v.vorschlaege.length === 0;
+      vorschlaege.replaceChildren(...(v.vorschlaege.length
+        ? [el('h2', { text: fmt(t('web.personen.vorschlaege'), { n: v.vorschlaege.length }) }), ...v.vorschlaege.map(vorschlag), el('h2', { text: t('web.personen.alle') })]
+        : []));
+    } catch {
+      if (mein === nummer) fehler.textContent = t('web.fehler');
+    }
+  }
+  let warten;
+  feld.addEventListener('input', () => { clearTimeout(warten); warten = setTimeout(laden, 200); });
+  laden();
+  return el('main', { class: 'personen-seite' }, el('h1', { text: t('web.nav.personen') }), feld, fehler, vorschlaege, liste, leer);
+}
+
+function seitePerson(id) {
+  const kopf = el('h1');
+  const rest = el('div', { class: 'person-inhalt' });
+  const fehler = el('p', { class: 'fehler', role: 'alert' });
+  const karte = (...kinder) => el('div', { class: 'karte' }, ...kinder);
+
+  async function laden() {
+    try {
+      const [{ person: p }, wartet, ich, zuletzt] = await Promise.all([
+        holen('/api/personen/' + id), holen('/api/offen/wartet-auf-mich?person=' + id),
+        holen('/api/offen/ich-warte?person=' + id), holen('/api/unterhaltungen?anzahl=1&person=' + id)]);
+      fehler.textContent = '';
+      kopf.textContent = p.name;
+      document.title = p.name;
+      const teile = [];
+      if (p.notiz) teile.push(karte(el('small', { text: t('web.person.notiz') }), el('p', { text: p.notiz })));
+      const offen = [...wartet.unterhaltungen.map((u) => [u, t('web.eingang.zeichen')]), ...ich.unterhaltungen.map((u) => [u, t('web.person.ich_warte')])];
+      if (offen.length) {
+        teile.push(el('h2', { text: t('web.person.offen') }),
+          ...offen.map(([u, zeichen]) => karte(el('p', {}, el('span', { class: 'marke', text: zeichen }), ' ',
+            (u.titel || t('web.eingang.ohne_titel')) + ', ' + fmt(t('web.person.seit'), { wann: wann(u.letzte_zeit) })))));
+      }
+      const kennungen = p.kennungen.map((k) => el('p', { class: 'kennung' }, el('span', { text: kennungName(k.art) + ': ' + k.wert }),
+        ...(p.kennungen.length > 1 ? [trennen(k)] : [])));
+      teile.push(el('h2', { text: t('web.person.kennungen') }), karte(...kennungen));
+      const k = p.kontakt;
+      const art = zuletzt.unterhaltungen[0]?.konto.kanal;
+      teile.push(el('h2', { text: t('web.person.kontakt') }), karte(
+        ...(k.letzter ? [el('p', {}, el('b', { text: fmt(t('web.person.zuletzt'), { wann: wann(k.letzter), kanal: art ? t('web.kanal.' + art) : kanalNamen(k.kanaele) }) }))] : []),
+        ...(k.erster ? [el('small', { text: fmt(t('web.person.erster'), { monat: new Date(k.erster).toLocaleDateString(document.documentElement.lang || undefined, { month: 'long', year: 'numeric' }), n: k.unterhaltungen }) })] : [])));
+      teile.push(schalter(p));
+      rest.replaceChildren(...teile);
+    } catch {
+      fehler.textContent = t('web.fehler');
+    }
+  }
+
+  function trennen(k) {
+    const b = el('button', { type: 'button', class: 'knopf', text: t('web.person.trennen'), 'aria-label': t('web.person.trennen') + ': ' + kennungName(k.art) + ' ' + k.wert });
+    b.addEventListener('click', async () => {
+      b.disabled = true;
+      try {
+        await senden('/api/personen/' + id + '/trennen', { art: k.art, wert: k.wert });
+        laden();
+      } catch {
+        fehler.textContent = t('web.fehler');
+        b.disabled = false;
+      }
+    });
+    return b;
+  }
+
+  function schalter(p) {
+    const b = el('button', { type: 'button', class: 'schalter', role: 'switch', 'aria-checked': String(p.nicht_fuer_claude) },
+      el('span', { text: t('web.person.nicht_fuer_claude') }), el('i'));
+    b.addEventListener('click', async () => {
+      b.disabled = true;
+      try {
+        await senden('/api/personen/' + id + '/aendern', { nicht_fuer_claude: b.getAttribute('aria-checked') !== 'true' });
+        laden();
+      } catch {
+        fehler.textContent = t('web.fehler');
+        b.disabled = false;
+      }
+    });
+    return b;
+  }
+
+  laden();
+  return el('main', { class: 'personen-seite' }, el('a', { class: 'zurueck', href: '#/personen', text: '‹ ' + t('web.person.zurueck') }), kopf, fehler, rest);
+}
+
+function rahmen(aktiv, rest) {
   const nav = el('nav');
   for (const ziel of NAV) {
     const a = el('a', { href: '#/' + ziel, text: t('web.nav.' + ziel) });
@@ -226,12 +532,17 @@ function rahmen(aktiv) {
     });
     nav.append(a);
   }
-  const inhalt = aktiv === 'eingang' ? seiteEingang() : el('main', {}, el('h1', { text: t('web.nav.' + aktiv) }));
+  const inhalt = aktiv === 'eingang' ? seiteGeteilt()
+    : aktiv === 'personen' ? (/^\d+$/.test(rest ?? '') ? seitePerson(rest) : seitePersonen())
+      : el('main', {}, el('h1', { text: t('web.nav.' + aktiv) }));
   return [inhalt, nav];
 }
 
 function zeigen() {
-  let ziel = location.hash.replace(/^#\//, '');
+  const [erstes, rest] = location.hash.replace(/^#\//, '').split('/');
+  let ziel = erstes;
+  const nummer = erstes === 'unterhaltung' && /^\d+$/.test(rest ?? '') ? rest : '';
+  if (nummer) ziel = 'eingang';
   const erlaubt = angemeldet ? NAV : OFFEN;
   if (!erlaubt.includes(ziel)) {
     ziel = erlaubt[0];
@@ -239,9 +550,15 @@ function zeigen() {
   }
   const app = document.getElementById('app');
   document.body.classList.toggle('rahmen', angemeldet);
-  if (angemeldet) app.replaceChildren(...rahmen(ziel));
+  const vorhanden = app.querySelector('.geteilt');
+  if (angemeldet && ziel === 'eingang' && vorhanden) {
+    detailZeigen(vorhanden, nummer);
+    return;
+  }
+  if (angemeldet) app.replaceChildren(...rahmen(ziel, rest));
   else app.replaceChildren(ziel === 'erstes-geraet' ? seiteErstesGeraet() : seiteAnmelden());
-  document.title = app.querySelector('h1').textContent;
+  if (nummer) detailZeigen(app.querySelector('.geteilt'), nummer);
+  else document.title = app.querySelector('h1').textContent;
 }
 
 async function starten() {

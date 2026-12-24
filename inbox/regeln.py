@@ -214,6 +214,23 @@ def tag_lesen(wert, code: str = "datum") -> str:
         raise Fehler(code) from None
 
 
+def tag_grenzen(tag: str, zone) -> tuple[str, str]:
+    """Anfang und Ende (ausschließlich) eines Tages in der Zeitzone `zone`, als UTC-Zeitpunkte; ein Tag mit Zeitumstellung dauert 23 oder 25 Stunden."""
+    tag = date.fromisoformat(tag_lesen(tag))
+    von, bis = (datetime(t.year, t.month, t.day, tzinfo=zone).astimezone(timezone.utc) for t in (tag, tag + timedelta(days=1)))
+    return von.strftime("%Y-%m-%dT%H:%M:%SZ"), bis.strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def termin_beruehrt(beginn: str, ende: str | None, ganztags: bool, tag: str, zone) -> bool:
+    """Berührt der Termin diesen Tag? Das Ende zählt ausschließlich; ohne Dauer zählt der Beginn; ganztägig gilt vom ersten bis zum letzten Tag einschließlich."""
+    if ganztags:
+        return beginn[:10] <= tag <= (ende or beginn)[:10]
+    von, bis = tag_grenzen(tag, zone)
+    if not ende or ende <= beginn:
+        return von <= beginn < bis
+    return beginn < bis and ende > von
+
+
 def suchanfrage(eingabe) -> str:
     """Macht aus dem, was jemand ins Suchfeld tippt, eine Anfrage an den Volltext (FTS5).
 

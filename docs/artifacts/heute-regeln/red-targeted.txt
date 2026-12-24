@@ -1,0 +1,51 @@
+============================= test session starts ==============================
+platform darwin -- Python 3.13.18, pytest-9.2.0, pluggy-1.7.0
+rootdir: /Users/hem/Developer/unified-inbox-app/.claude/worktrees/issue-23-heute
+configfile: pytest.ini
+plugins: aiohttp-1.1.1, asyncio-1.5.0
+...
+E   AssertionError: Das gibt es nicht (mehr).
+E   assert not True
+_________ test_heute_lesen_ohne_termine_und_ohne_stoerung_bleibt_ruhig _________
+tests/test_konnektor.py:1204: in test_heute_lesen_ohne_termine_und_ohne_stoerung_bleibt_ruhig
+    assert not fehler and all(a in text for a in ABSCHNITTE_DE[:3]) and not any(v in text for v in VERBORGEN)
+E   assert (not True)
+________ test_heute_lesen_beschreibung_in_beiden_sprachen_und_eingaben _________
+tests/test_konnektor.py:1212: in test_heute_lesen_beschreibung_in_beiden_sprachen_und_eingaben
+    assert werkzeuge["heute_lesen"]["description"] == texte.text(sprache, konnektor.WERKZEUGE["heute_lesen"].beschreibung)
+           ^^^^^^^^^^^^^^^^^^^^^^^^
+E   KeyError: 'heute_lesen'
+=========================== short test summary info ============================
+FAILED tests/test_heute.py::test_ac1_zwoelf_wartende_zaehlt_alle_und_nennt_zehn_neueste_zuerst
+FAILED tests/test_heute.py::test_ac1_genau_zehn_hat_kein_mehr_und_keine_gibt_leere_liste
+FAILED tests/test_heute.py::test_ac1_aufbau_der_antwort - AttributeError: 'Sp...
+FAILED tests/test_heute.py::test_ac1_im_beispielmonat_zaehlt_wie_wartet_auf_mich
+FAILED tests/test_heute.py::test_ac2_termine_unter_jedem_beruehrten_tag_nach_beginn
+FAILED tests/test_heute.py::test_ac2_mehrtaegiger_termin_der_gestern_begann_steht_unter_heute_und_morgen
+FAILED tests/test_heute.py::test_ac2_ganztaegig_vom_ersten_bis_zum_letzten_tag_einschliesslich
+FAILED tests/test_heute.py::test_ac2_termin_ist_schlank_mit_herkunft - Attrib...
+FAILED tests/test_heute.py::test_ac3_quellen_nur_gestoert_und_angehalten - At...
+FAILED tests/test_heute.py::test_ac4_fuer_claude_ohne_ausgenommene_unterhaltungen_termine_und_quellen
+FAILED tests/test_heute.py::test_ac4_termine_mit_verborgener_person_oder_konto_fehlen_nur_fuer_claude
+FAILED tests/test_heute.py::test_ac4_herkunft_aus_verborgener_unterhaltung_fehlt_nur_fuer_claude
+FAILED tests/test_heute.py::test_ac7_ungueltiger_tag_wird_mit_datum_abgelehnt[gestern]
+FAILED tests/test_heute.py::test_ac7_ungueltiger_tag_wird_mit_datum_abgelehnt[2026-13-45]
+FAILED tests/test_heute.py::test_ac7_ungueltiger_tag_wird_mit_datum_abgelehnt[2026-12-24T10:00]
+FAILED tests/test_heute.py::test_ac7_ungueltiger_tag_wird_mit_datum_abgelehnt[24.12.2026]
+FAILED tests/test_heute.py::test_ac7_ungueltiger_tag_wird_mit_datum_abgelehnt[]
+FAILED tests/test_heute.py::test_ac7_ungueltiger_tag_wird_mit_datum_abgelehnt[5]
+FAILED tests/test_heute.py::test_ac8_kurz_nach_mitternacht_ortszeit_gilt_schon_der_neue_tag
+FAILED tests/test_heute.py::test_ac8_zeitzone_ist_in_der_vorgabe_berlin - Att...
+FAILED tests/test_heute.py::test_ac8_tag_mit_25_stunden_bei_der_zeitumstellung_im_herbst
+FAILED tests/test_heute.py::test_ac8_tag_mit_23_stunden_bei_der_zeitumstellung_im_fruehjahr
+FAILED tests/test_heute.py::test_ac8_ungueltige_zeitzone_verhindert_den_start
+FAILED tests/test_dienst.py::test_heute_liefert_dasselbe_wie_der_speicher - A...
+FAILED tests/test_dienst.py::test_einstellung_zeitzone_aus_der_umgebung - Att...
+FAILED tests/test_dienst.py::test_fehler_mit_kennung_und_text_in_der_sprache_der_anfrage
+FAILED tests/test_konnektor.py::test_initialize_mit_anweisung_und_werkzeugliste
+FAILED tests/test_konnektor.py::test_ausgenommenes_in_den_neuen_werkzeugen_ueber_die_ganze_tabelle
+FAILED tests/test_konnektor.py::test_kein_werkzeug_aendert_ausnahmen_gruppen_oder_zugaenge
+FAILED tests/test_konnektor.py::test_heute_lesen_vier_abschnitte_marken_herkunft_und_nichts_verborgenes
+FAILED tests/test_konnektor.py::test_heute_lesen_ohne_termine_und_ohne_stoerung_bleibt_ruhig
+FAILED tests/test_konnektor.py::test_heute_lesen_beschreibung_in_beiden_sprachen_und_eingaben
+======================== 32 failed, 86 passed in 4.18s =========================

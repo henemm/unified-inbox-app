@@ -14,13 +14,13 @@ Die Pakete sind auf dem Stand der Entscheidungen vom 23.12.2026 ([`adr/0002-zuga
 | 1 | Grundgerüst | #2 | Cloud: sofort | fertig (23.12.2026), siehe [Stand der Technik](#stand-der-technik-nach-paket-1-grundgerüst) |
 | 2 | E-Mail | #3 | Cloud: sofort | fertig (23.12.2026), siehe [Stand der Technik](#stand-der-technik-nach-paket-2-e-mail); echte Postfächer einrichten gehört zu Paket 9 |
 | 3 | Personen (Mini-CRM) | #4 | Cloud: sofort | fertig (23.12.2026), siehe [Stand der Technik](#stand-der-technik-nach-paket-3-personen) |
-| 4 | Web-App mit Passkey-Anmeldung | #5 | Cloud: nach Erkundung | in Arbeit, aufgeteilt in Teile; Teil (a) Anmeldung im Dienst (#56) gebaut, siehe [Stand der Technik](#stand-der-technik-nach-paket-4a-anmeldung-mit-passkey); Teil (b) Grundgerüst der Web-App (#57) gebaut, siehe [Stand der Technik](#stand-der-technik-nach-paket-4b-grundgerüst-der-web-app); Teil (c) Eingang (#13) gebaut, siehe [Stand der Technik](#stand-der-technik-nach-paket-4c-eingang); die Unterhaltung folgt in #30, die übrigen Seiten in eigenen Teil-Issues |
+| 4 | Web-App mit Passkey-Anmeldung | #5 | Cloud: nach Erkundung | in Arbeit, aufgeteilt in Teile; Teil (a) Anmeldung im Dienst (#56) gebaut, siehe [Stand der Technik](#stand-der-technik-nach-paket-4a-anmeldung-mit-passkey); Teil (b) Grundgerüst der Web-App (#57) gebaut, siehe [Stand der Technik](#stand-der-technik-nach-paket-4b-grundgerüst-der-web-app); Teil (c) Eingang (#13) gebaut, siehe [Stand der Technik](#stand-der-technik-nach-paket-4c-eingang); Teil (c-2) Unterhaltung (#30) gebaut, siehe [Stand der Technik](#stand-der-technik-nach-paket-4c-2-unterhaltung); Teil (d) Personen und Person (#14) gebaut, siehe [Stand der Technik](#stand-der-technik-nach-paket-4d-personen-und-person), Suche (#39) und „Person vergessen“ (#40) folgen; die übrigen Seiten in eigenen Teil-Issues |
 | 5 | Konnektor für Claude | #6 | Cloud: nach Erkundung | in Arbeit, aufgeteilt in Teile; Teil (a) Grundgerüst (#51) gebaut, siehe [Stand der Technik](#stand-der-technik-nach-paket-5a-konnektor-grundgerüst); Teil (b) übrige Lese-Werkzeuge (#52) gebaut, siehe [Stand der Technik](#stand-der-technik-nach-paket-5b-übrige-lese-werkzeuge); Einordnen mit Belegpflicht (#53) gebaut; Zusagen merken und erledigen (#71) gebaut; Teil (d) Anmeldung der Claude-App mit Passkey (OAuth, #54) gebaut, siehe [Stand der Technik](#stand-der-technik-nach-paket-5d-anmeldung-der-claude-app-oauth); Probe am Server mit der echten Claude-App (#55) folgt |
 | 6 | Kalender und Herkunft von Terminen | #7 | Cloud: nach Erkundung | in Arbeit: 6a bis 6f gebaut |
 | 6a | Kalendertermine aus iCal-Daten lesen | #75 (Vorhaben #7) | Server oder Cloud | gebaut, siehe [Stand der Technik](#stand-der-technik-nach-paket-6a-kalenderdaten-lesen) |
 | 6b | Terminserien in Einzeltermine auflösen | #17 (Vorhaben #4) | Cloud | gebaut, siehe [Stand der Technik](#stand-der-technik-nach-paket-6b-terminserien) |
 | 7 | WhatsApp und Signal über Beeper | #8 | Cloud: nach Erkundung, dann Server oder Gerät | offen |
-| 8 | Heute, Tagesüberblick, Mitteilungen | #9 | Cloud: nach Erkundung, dann Server oder Gerät | in Arbeit: 8b gebaut |
+| 8 | Heute, Tagesüberblick, Mitteilungen | #9 | Cloud: nach Erkundung, dann Server oder Gerät | in Arbeit: 8a und 8b gebaut |
 | 8b | Überblick ablegen und lesen mit Belegpflicht | #84 (Vorhaben #9) | Cloud | gebaut, siehe [Stand der Technik](#stand-der-technik-nach-paket-8b-überblick-ablegen); endgültige Form des Überblicks entscheidet der Betreiber |
 | 9 | Betrieb | #10 | Server oder Gerät | offen |
 | 10 | iMessage über den iMac | #11 | Server oder Gerät | in Arbeit, aufgeteilt in 10a bis 10d; 10a (Annahme auf dem Server, #46) gebaut, siehe [Stand der Technik](#stand-der-technik-nach-paket-10a-imessage-annahme); 10b (Stille, #47) gebaut; 10c (Programm auf dem iMac, #48) gebaut; 10d (#49, Einrichtungsprogramm und Anleitung) gebaut, Einrichtung am iMac steht aus |
@@ -201,6 +201,7 @@ Was die Sitzungen für Paket 2 (E-Mail, #3) und Paket 3 (Personen, #4) wissen m�
 | `INBOX_LANDESVORWAHL` | `49` | für Telefonnummern in nationaler Schreibweise |
 | `INBOX_ANTWORTFRIST_STUNDEN` | `24` | ab wann eine unbeantwortete Nachricht „auf mich wartet“ (Paket 3) |
 | `INBOX_OFFEN_TAGE` | `90` | danach gilt eine unbeantwortete Unterhaltung nicht mehr als offen (Paket 3) |
+| `INBOX_ZEITZONE` | `Europe/Berlin` | Zeitzone der Instanz: in ihr gelten „heute“, „morgen“ und die Tagesgrenzen (Paket 8a); eine unbekannte verhindert den Start |
 
 Jede neue Einstellung kommt in `einstellungen.py` **und** in die Vorlage; ein Test hält beide gleich.
 
@@ -514,7 +515,7 @@ Bewusst so gelassen:
 - **Paket 4 (Web-App):** Seiten „Personen“ und „Person“ haben alles Nötige im Speicher. Die Liste der Personen kommt in einem Stück (bei einigen tausend Personen noch vertretbar; wenn nicht, bekommt sie Abschnitte). `vorschlaege()` liefert je Paar und Grund eine Zeile; die Seite fasst sie je Paar zusammen, entschieden wird ohnehin je Paar. Texte für Gründe, Stände und Verlauf stehen im Katalog (`grund.*`, `vorschlag.*`, `zuordnung.*`, `verlauf.*`, `offen.*`) und gehören in den Entwurf, den der Betreiber freigibt.
 - **Paket 5 (Konnektor):** siehe oben; dazu Notizen von Claude zu Personen als Einordnungen, nicht in `personen.notiz`.
 - **Paket 6 (Kalender):** Teilnehmer von Terminen sind Kennungen. Personen entstehen daraus bisher nicht von selbst (nur aus Unterhaltungen); ob ein Teilnehmer ohne jede Nachricht eine Person wird, entscheidet Paket 6.
-- **Paket 8 (Heute):** „Funkstille“ fehlt noch und braucht eine Produktentscheidung ([Entscheidungen](offene-entscheidungen.md#personen-was-von-selbst-geschieht-und-was-nur-vorgeschlagen-wird)).
+- **Paket 8 (Heute):** Die Regeln für „Heute“ stehen (Paket 8a, ohne Seite); „Funkstille“ fehlt noch und braucht eine Produktentscheidung ([Entscheidungen](offene-entscheidungen.md#personen-was-von-selbst-geschieht-und-was-nur-vorgeschlagen-wird)).
 
 
 ## Stand der Technik nach Paket 13a (LinkedIn abrufen)
@@ -754,9 +755,26 @@ Spec mit Akzeptanzkriterien: `docs/specs/fast/web-app-grundgeruest.md` (#57, Tei
 Spec: `docs/specs/fast/web-app-eingang.md` (#13). Die Seite „Eingang“ zeigt die Unterhaltungen aller Kanäle, neueste zuerst, nach dem freigegebenen Entwurf (Variante A).
 
 - **Schnittstelle:** `GET /api/eingang?vor&anzahl&kanal&art&wartet&tage` liefert `{unterhaltungen, weiter}`, je Unterhaltung wie `/api/unterhaltungen` plus `wartet_auf_dich`. Dahinter `Speicher.eingang`; die Regel für „wartet auf dich“ bleibt `regeln.offen`. Mit `wartet=1` blättert der Speicher selbst, bis der Abschnitt voll ist.
-- **Oberfläche:** `app.js` (`seiteEingang`), Filter „Persönlich“ (Vorgabe an), „Wartet auf dich“, Kanal, Zeitraum; „Mehr anzeigen“ hängt den nächsten Abschnitt (20) an. Die Zeilen führen noch nirgends hin; die Seite „Unterhaltung“ kommt mit #30.
+- **Oberfläche:** `app.js` (`seiteEingang`), Filter „Persönlich“ (Vorgabe an), „Wartet auf dich“, Kanal, Zeitraum; „Mehr anzeigen“ hängt den nächsten Abschnitt (20) an. Die Zeilen führen zur Seite „Unterhaltung“ (#30, siehe unten).
 - **Texte:** `web.eingang.*`, `web.kanal.*`, `web.kanalzeichen.*`. Vom Tech Lead ergänzt (nicht im Entwurf, umkehrbar): „Letzte 7 Tage“, „Letzte 30 Tage“, „Mehr anzeigen“, „Nichts gefunden.“, „(ohne Betreff)“.
 - **Tests:** `tests/test_eingang.py`, `tests/test_oberflaeche_eingang.py` (Chromium, Firefox, WebKit, Kontrast hell und dunkel).
+
+## Stand der Technik nach Paket 4c-2 (Unterhaltung)
+
+Spec: `docs/specs/fast/web-app-unterhaltung.md` (#30). Eine Zeile im Eingang öffnet `#/unterhaltung/<Nummer>`; am Rechner steht sie rechts neben der Liste (ab 1100 px), am Handy allein.
+
+- **Schnittstellen:** `GET /api/unterhaltungen/{id}/einordnungen` (Einschätzung und Zusammenfassung von Claude mit Belegen; `Speicher.einordnungen_zur_seite`) und `POST /api/einordnungen/{id}/verwerfen` („Stimmt nicht“; `Speicher.einordnung_verwerfen`, Stand `verworfen`, Verlauf `ich`). Nachrichten und Kopf kommen aus den vorhandenen Pfaden.
+- **Oberfläche:** `app.js` (`seiteUnterhaltung`, `seiteGeteilt`); Nachrichten nur als Text (`textContent`, `pre-wrap`), Anhänge nur als Name, Link „In der Mail-App öffnen“ nur bei bekannter Adresse mit sicherem Schema (`https`, `message`, `whatsapp`, `sgnl`, `imessage`, `linkedin`); heute liefert noch kein Abrufer eine Adresse, der Link erscheint also erst, wenn einer sie füllt.
+- **Texte:** `web.unterhaltung.*`, `web.einschaetzung.*`. Vom Tech Lead ergänzt (nicht im Entwurf, umkehrbar): „Zusammenfassung von Claude“, „Beleg“ (Zeile mit der Zeit der belegten Nachricht, Tipp springt dorthin), „In der Original-App öffnen“, „Frühere Nachrichten anzeigen“, Wörter der Art und Werte der Einschätzung.
+- **Offen:** Personen im Kopf sind Text; der Weg zur Personen-Seite kommt mit #14. LinkedIn zeigt sich wie jeder Kanal; die eigene Darstellung aus dem freigegebenen Entwurf (#25) und der Weg zum Profil hängen an #10.
+- **Tests:** `tests/test_unterhaltung.py`, `tests/test_oberflaeche_unterhaltung.py` (Chromium, Firefox, WebKit, Kontrast hell und dunkel, Handy und Rechner).
+## Stand der Technik nach Paket 4d (Personen und Person)
+
+Spec: `docs/specs/fast/web-app-personen.md` (#14). Seiten „Personen“ (`#/personen`) und „Person“ (`#/personen/<Nummer>`) nach dem freigegebenen Entwurf.
+
+- **Schnittstelle:** `GET /api/personenliste?q` (`Speicher.personen_liste`), dazu schreibend `POST /api/vorschlaege/{id}/annehmen|verwerfen`, `POST /api/personen/{id}/aendern` (nur `nicht_fuer_claude`) und `POST /api/personen/{id}/trennen`; Schutz gegen fremde Seiten über die bestehende Prüfung des `Origin`.
+- **Trennen** ohne Rückfrage: nichts wird gelöscht; zurück geht es im Speicher mit `personen_zusammenfuehren`, in der Web-App gibt es dafür noch keinen Knopf (das Paar gilt als verworfen und wird nicht wieder vorgeschlagen).
+- **Offen:** Suche (#39), „Person vergessen“ mit Rückfrage (#40, Text liegt beim PO), Notiz und Merkmale bearbeiten, Termine der Person.
 
 ## Stand der Technik nach Paket 6a (Kalenderdaten lesen)
 
@@ -824,3 +842,12 @@ Kein neuer Dienst, keine neue Datenbankstufe; nur Speicher und Web-Schnittstelle
 - **Kontakt:** gerechnet wie bei `person()` (direkte Unterhaltungen ganz, aus Gruppen nur Eigenes); hat die Kennung keine wirksame Person, zählt nur sie selbst.
 - **Web:** `GET /api/termine/{id}` mit `{termin}`; unbekannt oder abgesagt gibt 404.
 - **Für Claude:** gilt wie bei `termine` (ausgenommenes Konto oder verborgener Teilnehmer: `unbekannt`; Herkunft, Kontakt und Offenes nur aus sichtbaren Unterhaltungen). Der Konnektor hat dafür kein eigenes Werkzeug; er nutzt dieselbe Methode mit `fuer_claude=True`, sobald eins nötig ist.
+
+## Stand der Technik nach Paket 8a (Heute aus Regeln)
+
+- `Speicher.heute(tag, jetzt, fuer_claude)` liefert allein aus festen Regeln (ohne KI): `wartet_auf_mich` (Zahl aller, höchstens 10 Unterhaltungen, `mehr`), `termine` von heute und morgen und `quellen` (Konten im Zustand gestört oder angehalten).
+- Ein Termin steht unter jedem Tag, den er berührt; das Ende zählt ausschließlich, ein Termin ohne Dauer steht unter dem Tag seines Beginns, ganztägige gelten vom ersten bis zum letzten Tag einschließlich.
+- Tag und Tagesgrenzen gelten in der Zeitzone der Instanz (`INBOX_ZEITZONE`, Vorgabe `Europe/Berlin`; ungültig verhindert den Start). Tage mit Zeitumstellung dauern 23 oder 25 Stunden; gespeichert bleibt in UTC.
+- Web: `GET /api/heute` (ohne Parameter). Konnektor: `heute_lesen` mit den Abschnitten Wartet auf dich, Termine heute, Termine morgen, Gestörte Quellen.
+- Mit `fuer_claude` fehlt alles aus ausgenommenen Konten, auch die Belegnummern der Herkunft aus verborgenen Unterhaltungen.
+- Nicht dabei: die Seite „Heute“ (#25), Mitteilung, „Funkstille“.

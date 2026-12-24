@@ -80,6 +80,7 @@ class Einstellungen:
     antwortfrist_stunden: int = 24
     # INBOX_OFFEN_TAGE: Ist die letzte Nachricht älter, gilt die Unterhaltung nicht mehr als offen (sie ist Geschichte).
     offen_tage: int = 90
+    zeitzone: str = "Europe/Berlin"  # INBOX_ZEITZONE: Zeitzone der Instanz; in ihr gelten „heute“, „morgen“ und die Tagesgrenzen
 
     # „Wer ist das?“ (#44): Die Suche läuft über `claude -p` (Abo, kein Schlüssel).
     claude_befehl: str = "claude"  # INBOX_CLAUDE_BEFEHL: Befehl oder Pfad von Claude Code; „aus“ schaltet die Suche ab
@@ -208,6 +209,11 @@ def laden(umgebung=None) -> Einstellungen:
     offen_tage = _zahl(u.get("INBOX_OFFEN_TAGE", "") or str(vorgabe.offen_tage), 1, 3650)
     if offen_tage is None:
         raise Fehler("offen_tage")
+    zeitzone = u.get("INBOX_ZEITZONE", "") or vorgabe.zeitzone
+    try:
+        ZoneInfo(zeitzone)
+    except (ZoneInfoNotFoundError, ValueError, OSError):
+        raise Fehler("zeitzone") from None
     rueckblick = _zahl(u.get("INBOX_MAIL_RUECKBLICK", "") or str(vorgabe.mail_rueckblick), 1, 600)
     if rueckblick is None:
         raise Fehler("mail_rueckblick")
@@ -235,6 +241,7 @@ def laden(umgebung=None) -> Einstellungen:
         landesvorwahl=vorwahl,
         antwortfrist_stunden=frist,
         offen_tage=offen_tage,
+        zeitzone=zeitzone,
         postfaecher=_postfaecher(u),
         mail_rueckblick=rueckblick,
         mail_takt=takt,

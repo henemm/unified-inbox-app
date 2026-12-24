@@ -26,7 +26,7 @@ Jeder Zugang ist in der Web-App sichtbar und widerrufbar. Der Konnektor protokol
 
 ## Werkzeuge
 
-Gebaut sind alle Lese-Werkzeuge der Tabelle bis auf `ueberblick_lesen` (kommt mit dem Tagesüberblick) und `termin_lesen`, das in `termine_lesen` aufgeht. Die Geschichte mit einer Person liefert `eingang_lesen` mit dem Filter „person“, einen eigenen `kontakt_verlauf` gibt es nicht.
+Gebaut sind alle Lese-Werkzeuge der Tabelle (auch `heute_lesen`, Paket 8a) bis auf `ueberblick_lesen` (kommt mit dem Tagesüberblick) und `termin_lesen`, das in `termine_lesen` aufgeht. Die Geschichte mit einer Person liefert `eingang_lesen` mit dem Filter „person“, einen eigenen `kontakt_verlauf` gibt es nicht.
 
 Namen und Beschreibungen stehen im Textkatalog, Deutsch und Englisch.
 
@@ -43,6 +43,7 @@ Namen und Beschreibungen stehen im Textkatalog, Deutsch und Englisch.
 | `person_lesen` | Person mit Kennungen, Notizen, Merkmalen, Offenem |
 | `kontakt_verlauf` | entfällt: `eingang_lesen` mit Filter „person“ |
 | `termine_lesen` | Termine eines Zeitraums |
+| `heute_lesen` | Heute aus festen Regeln, ohne Angaben: wartet auf dich, Termine heute und morgen, gestörte Quellen |
 | `termin_lesen` | entfällt: `termine_lesen` nennt Teilnehmer und Vorgeschichte je Person |
 | `offenes_lesen` | „wartet auf mich“, „ich warte“, offene Zusagen |
 | `quellen_zustand` | läuft jeder Abruf, seit wann ist etwas gestört |

@@ -1,0 +1,232 @@
+"""Heute aus festen Regeln (Speicher.heute, Issue #23, AC-1 bis AC-4, AC-7, AC-8). Alle Daten sind erfunden."""
+from zoneinfo import ZoneInfo
+
+import pytest
+
+import beispiel
+from inbox.regeln import Fehler
+from inbox.speicher import Speicher
+
+JETZT = "2026-12-24T10:00:00Z"
+TAG = "2026-12-24"
+MORGEN = "2026-12-25"
+
+
+@pytest.fixture
+def kalender(speicher) -> int:
+    return speicher.konto_anlegen({"kanal": "kalender", "kurzname": "kal", "bezeichnung": "Kalender"})["id"]
+
+
+def termin(speicher, konto: int, kennung: str, beginn: str, ende: str, **kw) -> int:
+    roh = {"kennung": kennung + "@kalender.example", "titel": "Termin " + kennung, "beginn": beginn, "ende": ende, **kw}
+    ergebnis = speicher.termin_aufnehmen(konto, roh)
+    assert ergebnis["aufgenommen"]
+    return ergebnis["termin"]
+
+
+def titel(liste: list[dict]) -> list[str]:
+    return [t["titel"] for t in liste]
+
+
+def wartende(speicher, anzahl: int) -> int:
+    konto = speicher.konto_anlegen({"kanal": "whatsapp", "kurzname": "wa", "bezeichnung": "WhatsApp"})["id"]
+    for i in range(anzahl):
+        gegenueber = {"art": "telefon", "wert": f"+4917100000{i:02d}", "name": f"Gegenüber {i}"}
+        speicher.rohnachricht_aufnehmen(konto, {
+            "kennung": f"chat{i}:1", "unterhaltung": {"kennung": f"chat{i}", "titel": f"Chat {i}", "art": "direkt", "beteiligte": [gegenueber]},
+            "zeit": f"2026-12-01T{8 + i:02d}:00:00Z", "richtung": "eingehend", "von": gegenueber, "an": [], "text": f"Hallo {i}"})
+    return konto
+
+
+# ---- AC-1 ------------------------------------------------------------------------------------------------------------
+
+def test_ac1_zwoelf_wartende_zaehlt_alle_und_nennt_zehn_neueste_zuerst(speicher):
+    wartende(speicher, 12)
+    w = speicher.heute(tag=TAG, jetzt=JETZT)["wartet_auf_mich"]
+    erwartet = speicher.wartet_auf_mich(anzahl=200, jetzt=JETZT)["unterhaltungen"]
+    assert len(erwartet) == 12
+    assert w["anzahl"] == 12 and w["mehr"] is True and len(w["unterhaltungen"]) == 10
+    assert [u["id"] for u in w["unterhaltungen"]] == [u["id"] for u in erwartet[:10]]
+    assert w["unterhaltungen"][0]["titel"] == "Chat 11"
+
+
+def test_ac1_genau_zehn_hat_kein_mehr_und_keine_gibt_leere_liste(speicher):
+    assert speicher.heute(tag=TAG, jetzt=JETZT)["wartet_auf_mich"] == {"anzahl": 0, "unterhaltungen": [], "mehr": False}
+    wartende(speicher, 10)
+    w = speicher.heute(tag=TAG, jetzt=JETZT)["wartet_auf_mich"]
+    assert (w["anzahl"], len(w["unterhaltungen"]), w["mehr"]) == (10, 10, False)
+
+
+def test_ac1_aufbau_der_antwort(speicher):
+    h = speicher.heute(tag=TAG, jetzt=JETZT)
+    assert set(h) == {"tag", "morgen", "zeitzone", "wartet_auf_mich", "termine", "quellen"}
+    assert (h["tag"], h["morgen"], h["zeitzone"]) == (TAG, MORGEN, "Europe/Berlin")
+    assert h["termine"] == {"heute": [], "morgen": []} and h["quellen"] == []
+
+
+def test_ac1_im_beispielmonat_zaehlt_wie_wartet_auf_mich(monat):
+    speicher, _ = monat
+    jetzt = "2026-12-01T10:00:00Z"
+    w = speicher.heute(tag="2026-12-01", jetzt=jetzt)["wartet_auf_mich"]
+    erwartet = speicher.wartet_auf_mich(anzahl=200, jetzt=jetzt)["unterhaltungen"]
+    assert w["anzahl"] == len(erwartet) and [u["id"] for u in w["unterhaltungen"]] == [u["id"] for u in erwartet[:10]]
+
+
+# ---- AC-2 ------------------------------------------------------------------------------------------------------------
+
+def test_ac2_termine_unter_jedem_beruehrten_tag_nach_beginn(speicher, kalender):
+    # Berlin im Dezember: UTC plus eine Stunde; heute ist von 2026-12-23T23:00Z bis 2026-12-24T23:00Z.
+    termin(speicher, kalender, "a-ueber-mitternacht", "2026-12-23T22:00:00Z", "2026-12-24T00:00:00Z")
+    termin(speicher, kalender, "b-mittag", "2026-12-24T09:00:00Z", "2026-12-24T10:00:00Z")
+    termin(speicher, kalender, "c-heute-bis-morgen", "2026-12-24T22:00:00Z", "2026-12-25T01:00:00Z")
+    termin(speicher, kalender, "d-endet-um-null-uhr", "2026-12-23T22:00:00Z", "2026-12-23T23:00:00Z")
+    termin(speicher, kalender, "e-nur-morgen", "2026-12-25T10:00:00Z", "2026-12-25T11:00:00Z")
+    termin(speicher, kalender, "f-anderer-tag", "2026-12-27T10:00:00Z", "2026-12-27T11:00:00Z")
+    termin(speicher, kalender, "g-gestern", "2026-12-22T10:00:00Z", "2026-12-22T11:00:00Z")
+    termin(speicher, kalender, "h-abgesagt", "2026-12-24T12:00:00Z", "2026-12-24T13:00:00Z", abgesagt=True)
+    termin(speicher, kalender, "i-ohne-ende-heute", "2026-12-24T12:00:00Z", "2026-12-24T12:00:00Z")
+    termin(speicher, kalender, "j-ohne-ende-morgens", "2026-12-24T23:30:00Z", "2026-12-24T23:30:00Z")
+    t = speicher.heute(tag=TAG, jetzt=JETZT)["termine"]
+    assert titel(t["heute"]) == ["Termin a-ueber-mitternacht", "Termin b-mittag", "Termin i-ohne-ende-heute", "Termin c-heute-bis-morgen"]
+    assert titel(t["morgen"]) == ["Termin c-heute-bis-morgen", "Termin j-ohne-ende-morgens", "Termin e-nur-morgen"]
+
+
+def test_ac2_mehrtaegiger_termin_der_gestern_begann_steht_unter_heute_und_morgen(speicher, kalender):
+    termin(speicher, kalender, "lang", "2026-12-22T10:00:00Z", "2026-12-26T10:00:00Z")
+    t = speicher.heute(tag=TAG, jetzt=JETZT)["termine"]
+    assert titel(t["heute"]) == titel(t["morgen"]) == ["Termin lang"]
+
+
+def test_ac2_ganztaegig_vom_ersten_bis_zum_letzten_tag_einschliesslich(speicher, kalender):
+    termin(speicher, kalender, "bis-heute", "2026-12-22", "2026-12-24", ganztags=True)
+    termin(speicher, kalender, "nur-gestern", "2026-12-23", "2026-12-23", ganztags=True)
+    termin(speicher, kalender, "nur-morgen", "2026-12-25", "2026-12-25", ganztags=True)
+    termin(speicher, kalender, "heute-bis-uebermorgen", "2026-12-24", "2026-12-26", ganztags=True)
+    t = speicher.heute(tag=TAG, jetzt=JETZT)["termine"]
+    assert titel(t["heute"]) == ["Termin bis-heute", "Termin heute-bis-uebermorgen"]
+    assert titel(t["morgen"]) == ["Termin heute-bis-uebermorgen", "Termin nur-morgen"]
+    assert all(e["ganztags"] for e in t["heute"])
+
+
+def test_ac2_termin_ist_schlank_mit_herkunft(monat):
+    speicher, _ = monat
+    t = speicher.heute(tag="2026-11-12", jetzt="2026-11-12T08:00:00Z")["termine"]["heute"]
+    assert titel(t) == ["Baubesprechung Lindenhof"]
+    assert set(t[0]) == {"id", "titel", "beginn", "ende", "ganztags", "ort", "konto", "herkunft", "herkunft_stufe"}
+    assert t[0]["herkunft_stufe"] == "sicher" and t[0]["herkunft"] and t[0]["herkunft"][0]["nachricht"]["id"]
+    assert t[0]["konto"]["bezeichnung"] == "Kalender Büro"
+
+
+# ---- AC-3 ------------------------------------------------------------------------------------------------------------
+
+def test_ac3_quellen_nur_gestoert_und_angehalten(speicher):
+    ids = {n: speicher.konto_anlegen({"kanal": "mail", "kurzname": n, "bezeichnung": "Konto " + n})["id"]
+           for n in ("laeuft", "gestoert", "angehalten", "neu")}
+    speicher.konto_zustand_setzen(ids["laeuft"], "laeuft")
+    gestoert = speicher.konto_zustand_setzen(ids["gestoert"], "gestoert", "verbindung")
+    speicher.konto_zustand_setzen(ids["angehalten"], "angehalten")
+    q = speicher.heute(tag=TAG, jetzt=JETZT)["quellen"]
+    assert sorted(x["id"] for x in q) == sorted((ids["gestoert"], ids["angehalten"]))
+    z = next(x for x in q if x["id"] == ids["gestoert"])
+    assert (z["zustand"], z["grund"], z["seit"], z["kanal"], z["bezeichnung"]) == ("gestoert", "verbindung", gestoert["zustand_seit"], "mail", "Konto gestoert")
+    assert "letzter_abruf" in z
+    assert next(x for x in q if x["id"] == ids["angehalten"])["zustand"] == "angehalten"
+
+
+# ---- AC-4 ------------------------------------------------------------------------------------------------------------
+
+def test_ac4_fuer_claude_ohne_ausgenommene_unterhaltungen_termine_und_quellen(monat):
+    speicher, n = monat
+    jetzt = "2026-12-01T10:00:00Z"
+    alle = speicher.heute(tag="2026-12-01", jetzt=jetzt)
+    sichtbar = speicher.heute(tag="2026-12-01", jetzt=jetzt, fuer_claude=True)
+    assert alle["wartet_auf_mich"]["anzahl"] == len(speicher.wartet_auf_mich(anzahl=200, jetzt=jetzt)["unterhaltungen"])
+    assert sichtbar["wartet_auf_mich"]["anzahl"] == len(speicher.wartet_auf_mich(anzahl=200, jetzt=jetzt, fuer_claude=True)["unterhaltungen"])
+    assert sichtbar["wartet_auf_mich"]["anzahl"] < alle["wartet_auf_mich"]["anzahl"]  # eine wartet im Konto „Mail Beirat“
+    speicher.konto_zustand_setzen(n["konten"]["mail-beirat"], "gestoert", "verbindung")
+    assert [q["bezeichnung"] for q in speicher.heute(tag="2026-12-01", jetzt=jetzt)["quellen"]] == ["Mail Beirat"]
+    assert speicher.heute(tag="2026-12-01", jetzt=jetzt, fuer_claude=True)["quellen"] == []
+
+
+def test_ac4_termine_mit_verborgener_person_oder_konto_fehlen_nur_fuer_claude(monat):
+    speicher, n = monat
+    beirat = speicher.konto_anlegen({"kanal": "kalender", "kurzname": "kal-beirat", "bezeichnung": "Kalender Beirat", "nicht_fuer_claude": True})["id"]
+    speicher.termin_aufnehmen(beirat, {"kennung": "beirat-sitzung@beirat-lindenau.example", "titel": "Beiratssitzung",
+                                                          "beginn": "2026-11-24T17:00:00Z", "ende": "2026-11-24T18:00:00Z"})
+    jetzt = "2026-11-24T08:00:00Z"
+    alle = titel(speicher.heute(tag="2026-11-24", jetzt=jetzt)["termine"]["heute"])
+    sichtbar = titel(speicher.heute(tag="2026-11-24", jetzt=jetzt, fuer_claude=True)["termine"]["heute"])
+    assert {"Besprechung Steuererklärung", "Beiratssitzung"} <= set(alle)
+    assert not {"Besprechung Steuererklärung", "Beiratssitzung"} & set(sichtbar)
+
+
+def test_ac4_herkunft_aus_verborgener_unterhaltung_fehlt_nur_fuer_claude(monat):
+    speicher, n = monat
+    versteckt = speicher.rohnachricht_aufnehmen(n["konten"]["mail-beirat"], {
+        "kennung": "<beirat-einl.1@beirat-lindenau.example>", "unterhaltung": {"kennung": "faden:beirat-einl", "titel": "Beirat Einladung", "art": "direkt"},
+        "zeit": "2026-11-11T09:00:00+01:00", "von": {"art": "mail", "wert": "fred@muster-beirat.example", "name": "Fred Muster"},
+        "an": [{"art": "mail", "wert": beispiel.ICH_BEIRAT, "name": beispiel.ICH}], "betreff": "Einladung", "text": "Bitte kommen.",
+        "original": "INBOX/versteckt", "anhaenge": [], "termin_kennung": beispiel.EINLADUNG})["nachricht"]
+    jetzt = "2026-11-12T08:00:00Z"
+    ohne = speicher.heute(tag="2026-11-12", jetzt=jetzt)["termine"]["heute"][0]
+    mit = speicher.heute(tag="2026-11-12", jetzt=jetzt, fuer_claude=True)["termine"]["heute"][0]
+    assert versteckt in {h["nachricht"]["id"] for h in ohne["herkunft"]}
+    assert versteckt not in {h["nachricht"]["id"] for h in mit["herkunft"]} and mit["herkunft"]
+
+
+# ---- AC-7 ------------------------------------------------------------------------------------------------------------
+
+@pytest.mark.parametrize("tag", ["gestern", "2026-13-45", "2026-12-24T10:00", "24.12.2026", "", 5])
+def test_ac7_ungueltiger_tag_wird_mit_datum_abgelehnt(speicher, tag):
+    with pytest.raises(Fehler, match="^datum$"):
+        speicher.heute(tag=tag, jetzt=JETZT)
+
+
+# ---- AC-8 ------------------------------------------------------------------------------------------------------------
+
+def test_ac8_kurz_nach_mitternacht_ortszeit_gilt_schon_der_neue_tag():
+    jetzt = "2026-12-23T23:30:00Z"  # 00:30 am 24.12. in Berlin
+    berlin = Speicher(":memory:", zeitzone="Europe/Berlin")
+    utc = Speicher(":memory:", zeitzone="UTC")
+    try:
+        h = berlin.heute(jetzt=jetzt)
+        assert (h["tag"], h["morgen"], h["zeitzone"]) == ("2026-12-24", "2026-12-25", "Europe/Berlin")
+        h = utc.heute(jetzt=jetzt)
+        assert (h["tag"], h["morgen"], h["zeitzone"]) == ("2026-12-23", "2026-12-24", "UTC")
+    finally:
+        berlin.schliessen()
+        utc.schliessen()
+
+
+def test_ac8_zeitzone_ist_in_der_vorgabe_berlin(speicher):
+    assert speicher.heute(jetzt="2026-07-01T22:30:00Z")["tag"] == "2026-07-02"  # Sommerzeit: 00:30 Ortszeit
+
+
+def test_ac8_tag_mit_25_stunden_bei_der_zeitumstellung_im_herbst(speicher, kalender):
+    # 25.10.2026: heute ist von 2026-10-24T22:00Z bis 2026-10-25T23:00Z.
+    termin(speicher, kalender, "spaet", "2026-10-25T22:30:00Z", "2026-10-25T22:45:00Z")  # 23:30 Ortszeit am 25.
+    termin(speicher, kalender, "frueh", "2026-10-24T22:30:00Z", "2026-10-24T23:00:00Z")  # 00:30 Ortszeit am 25.
+    termin(speicher, kalender, "naechster", "2026-10-25T23:30:00Z", "2026-10-25T23:45:00Z")  # 00:30 am 26.
+    t = speicher.heute(tag="2026-10-25", jetzt="2026-10-25T10:00:00Z")["termine"]
+    assert titel(t["heute"]) == ["Termin frueh", "Termin spaet"]
+    assert titel(t["morgen"]) == ["Termin naechster"]
+
+
+def test_ac8_tag_mit_23_stunden_bei_der_zeitumstellung_im_fruehjahr(speicher, kalender):
+    # 28.03.2027: heute ist von 2027-03-27T23:00Z bis 2027-03-28T22:00Z.
+    termin(speicher, kalender, "spaet", "2027-03-28T21:30:00Z", "2027-03-28T21:45:00Z")  # 23:30 Ortszeit am 28.
+    termin(speicher, kalender, "naechster", "2027-03-28T23:30:00Z", "2027-03-28T23:45:00Z")  # 01:30 Ortszeit am 29.
+    termin(speicher, kalender, "frueh", "2027-03-27T23:30:00Z", "2027-03-27T23:45:00Z")  # 00:30 Ortszeit am 28.
+    t = speicher.heute(tag="2027-03-28", jetzt="2027-03-28T10:00:00Z")["termine"]
+    assert titel(t["heute"]) == ["Termin frueh", "Termin spaet"]
+    assert titel(t["morgen"]) == ["Termin naechster"]
+
+
+def test_ac8_ungueltige_zeitzone_verhindert_den_start():
+    with pytest.raises(Fehler, match="^zeitzone$"):
+        Speicher(":memory:", zeitzone="Nowhere/Land")
+    s = Speicher(":memory:", zeitzone="Europe/Vienna")
+    try:
+        assert s.zeitzone == ZoneInfo("Europe/Vienna")
+    finally:
+        s.schliessen()

@@ -15,13 +15,15 @@ import re
 import secrets
 import sqlite3
 from contextlib import contextmanager
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
+from zoneinfo import ZoneInfo
 
 from . import regeln
 from .regeln import Fehler
 
 ABSCHNITT_VORGABE = 50  # so viele Einträge liefert ein Abschnitt, wenn nichts anderes verlangt ist
 ABSCHNITT_HOECHSTENS = 200
+HEUTE_WARTET = 10  # so viele wartende Unterhaltungen nennt „Heute“ (die Zahl aller steht daneben)
 TEXT_HOECHSTENS = 200_000  # längere Texte werden beim Aufnehmen gekürzt (Kennzeichen `gekuerzt`); das Original bleibt an der Quelle
 AUSZUG_ZEICHEN = 160  # Länge des Anrisses der letzten Nachricht in der Liste der Unterhaltungen
 BELEGE_HOECHSTENS = 20  # so viele Nachrichten hält ein Vorschlag höchstens als Beleg fest
@@ -432,7 +434,12 @@ def _auszug(text: str) -> str:
 
 
 class Speicher:
-    def __init__(self, pfad: str, landesvorwahl: str = "49", antwortfrist_stunden: int = 24, offen_tage: int = 90):
+    def __init__(self, pfad: str, landesvorwahl: str = "49", antwortfrist_stunden: int = 24, offen_tage: int = 90,
+                 zeitzone: str = "Europe/Berlin"):
+        try:
+            self.zeitzone = ZoneInfo(zeitzone)  # Zeitzone der Instanz: „heute“ und die Tagesgrenzen (gespeichert wird in UTC)
+        except (KeyError, ValueError, OSError):
+            raise Fehler("zeitzone") from None
         self.landesvorwahl = landesvorwahl
         self.antwortfrist_stunden = antwortfrist_stunden  # ab wann eine unbeantwortete Nachricht „wartet auf mich“ ist
         self.offen_tage = offen_tage  # ältere letzte Nachrichten gelten nicht mehr als offen
@@ -734,6 +741,27 @@ class Speicher:
             sql, werte = sql + " AND EXISTS (SELECT 1 FROM merkmale m WHERE m.person_id = p.id AND m.merkmal = ?)", [merkmal]
         zeilen = self.db.execute(sql + " ORDER BY p.name COLLATE NOCASE, p.id", werte).fetchall()
         return [self._person_aus(z, fuer_claude) for z in zeilen]
+
+    def personen_liste(self, suche: str | None = None, fuer_claude: bool = False) -> list[dict]:
+        """Für die Seite „Personen“: je Person Name, Kanäle und Zeit des letzten Kontakts (direkte Unterhaltungen), nach
+        letztem Kontakt, wer noch keinen hat, zuletzt nach Namen. `suche` trifft Namen und Kennungen (ohne Groß und Klein)."""
+        kontakte: dict[int, list] = {}
+        for z in self.db.execute(
+                "SELECT pk.person_id, u.letzte_zeit, k.kanal FROM kennungen pk JOIN beteiligte b ON b.kennung_id = pk.id"
+                " JOIN unterhaltungen u ON u.id = b.unterhaltung_id JOIN konten k ON k.id = u.konto_id"
+                " WHERE pk.stand IN " + _WIRKSAM + " AND u.anzahl > 0 AND u.art = 'direkt'" + (_FUER_CLAUDE if fuer_claude else "")):
+            kontakte.setdefault(z["person_id"], []).append((z["letzte_zeit"], z["kanal"]))
+        text = (suche or "").strip().casefold()
+        liste = []
+        for p in self.personen(fuer_claude=fuer_claude):
+            if text and text not in p["name"].casefold() and not any(text in k["wert"].casefold() for k in p["kennungen"]):
+                continue
+            eigene = kontakte.get(p["id"], [])
+            liste.append({"id": p["id"], "name": p["name"], "kanaele": sorted({k for _, k in eigene}),
+                          "letzter": max((z for z, _ in eigene), default=None)})
+        # Wer Kontakt hat, nach dem letzten zuerst; die ohne Kontakt danach, nach Namen (personen() liefert sie schon so).
+        mit = sorted((p for p in liste if p["letzter"]), key=lambda p: p["letzter"], reverse=True)
+        return mit + [p for p in liste if not p["letzter"]]
 
     def merkmale(self, fuer_claude: bool = False) -> list[dict]:
         """Alle benutzten Merkmale mit der Zahl der Personen, die sie tragen (zum Auswählen und Filtern)."""
@@ -1291,6 +1319,35 @@ class Speicher:
             ergebnis.append({"id": z["id"], "art": z["art"], "wert": z["wert"], "text": z["text"], "wer": z["wer"], "am": z["am"],
                              "angaben": json.loads(z["angaben"] or "{}"), "belege": belege})
         return ergebnis
+
+    def einordnungen_zur_seite(self, unterhaltung_id: int, fuer_claude: bool = False) -> list[dict]:
+        """Einschätzung und Zusammenfassung von Claude zu einer Unterhaltung für die Seite „Unterhaltung“, älteste zuerst,
+        je mit Wert, Text und den Belegen (Nummer und Zeit der Nachricht). Der Betreiber sieht sie auch, wenn die Unterhaltung
+        für Claude ausgenommen ist, Claude nicht (wie bei `einordnungen`); Zusagen gehören nicht hierher."""
+        nummer = self._unterhaltung_zeile(unterhaltung_id, fuer_claude)["id"]
+        ergebnis = []
+        for e in self.einordnungen(unterhaltung=nummer, fuer_claude=fuer_claude):
+            if e["art"] not in ("einschaetzung", "zusammenfassung"):
+                continue
+            zeiten = dict(self.db.execute("SELECT id, zeit FROM nachrichten WHERE id IN (SELECT nachricht_id FROM belege WHERE einordnung_id = ?)",
+                                          (e["id"],)).fetchall())
+            ergebnis.append({"id": e["id"], "art": e["art"], "wert": e["wert"], "text": e["text"], "am": e["am"],
+                             "belege": [{"id": b, "zeit": zeiten[b]} for b in e["belege"]]})
+        return ergebnis
+
+    def einordnung_verwerfen(self, einordnung_id: int, wer: str = "ich") -> dict:
+        """„Stimmt nicht“: Der Betreiber nimmt eine geltende Einschätzung oder Zusammenfassung von Claude zu einer Unterhaltung
+        zurück. Sie gilt dann nicht mehr (Stand `verworfen`), Claude liest sie nicht mehr, der Verlauf vermerkt es. Alles andere
+        (Zusagen, Einordnungen zu Personen, Verworfenes, Unbekanntes) gilt als unbekannt."""
+        self._nur_ich(wer)
+        nummer = self._nummer(einordnung_id)
+        with self._schreiben() as db:
+            if not db.execute("SELECT 1 FROM einordnungen WHERE id = ? AND wer = 'claude' AND stand = 'gilt'"
+                              " AND art IN ('einschaetzung', 'zusammenfassung') AND unterhaltung_id IS NOT NULL", (nummer,)).fetchone():
+                raise Fehler("unbekannt")
+            db.execute("UPDATE einordnungen SET stand = 'verworfen' WHERE id = ?", (nummer,))
+            self._vermerken(wer, "einordnung", nummer, "verworfen")
+        return {"id": nummer}
 
     # ---- Überblick von Claude (je Tag, jede Aussage mit Beleg) -------------------------------------------------------
 
@@ -2214,9 +2271,15 @@ class Speicher:
         } for z in zeilen]
         return {"treffer": treffer, "weiter": _marke(zeilen[-1]["zeit"], zeilen[-1]["id"]) if mehr else None}
 
-    def termine(self, von: str | None = None, bis: str | None = None, fuer_claude: bool = False) -> list[dict]:
-        """Termine, deren Beginn im Zeitraum liegt (Tage als JJJJ-MM-TT, beide eingeschlossen), nach Beginn geordnet; abgesagte fehlen."""
+    def termine(self, von: str | None = None, bis: str | None = None, fuer_claude: bool = False,
+                beruehrt: tuple[str, str, str, str] | None = None) -> list[dict]:
+        """Termine, deren Beginn im Zeitraum liegt (Tage als JJJJ-MM-TT, beide eingeschlossen), nach Beginn geordnet; abgesagte fehlen.
+        `beruehrt` (erster Tag, letzter Tag, Anfang und Ende in UTC) nimmt stattdessen alle, die diesen Zeitraum berühren (Vorauswahl)."""
         sql, werte = "SELECT t.*, k.kanal, k.bezeichnung FROM termine t JOIN konten k ON k.id = t.konto_id WHERE t.abgesagt = 0", []
+        if beruehrt is not None:
+            sql += (" AND ((t.ganztags = 1 AND substr(t.beginn, 1, 10) <= ? AND substr(COALESCE(t.ende, t.beginn), 1, 10) >= ?)"
+                    " OR (t.ganztags = 0 AND t.beginn < ? AND (t.ende > ? OR (COALESCE(t.ende, t.beginn) <= t.beginn AND t.beginn >= ?))))")
+            werte += [beruehrt[1], beruehrt[0], beruehrt[3], beruehrt[2], beruehrt[2]]
         if von is not None:
             sql, werte = sql + " AND t.beginn >= ?", werte + [regeln.tag_lesen(von)]
         if bis is not None:
@@ -2280,6 +2343,28 @@ class Speicher:
             gefunden = {u["id"]: u for p in personen for u in self._offen_zeilen(welche, p, jetzt, None, fuer_claude)}
             termin["offen"][welche] = [self._unterhaltung_aus(u) for u in sorted(gefunden.values(), key=lambda u: (u["letzte_zeit"], u["id"]), reverse=True)]
         return termin
+
+    def heute(self, tag: str | None = None, jetzt: str | None = None, fuer_claude: bool = False) -> dict:
+        """„Heute“ aus festen Regeln: was auf mich wartet, die Termine von heute und morgen, gestörte Quellen. Tag und Tagesgrenzen
+        gelten in der Zeitzone der Instanz. `tag` (JJJJ-MM-TT) und `jetzt` nur für Proben."""
+        jetzt = _jetzt() if jetzt is None else regeln.zeitpunkt_lesen(jetzt)
+        if tag is None:
+            tag = datetime.fromisoformat(jetzt[:-1] + "+00:00").astimezone(self.zeitzone).date().isoformat()
+        tag = regeln.tag_lesen(tag)
+        morgen = (date.fromisoformat(tag) + timedelta(days=1)).isoformat()
+        wartend = list(self._offen_zeilen("wartet_auf_mich", None, jetzt, None, fuer_claude))
+        von_utc, bis_utc = regeln.tag_grenzen(tag, self.zeitzone)[0], regeln.tag_grenzen(morgen, self.zeitzone)[1]
+        termine = self.termine(fuer_claude=fuer_claude, beruehrt=(tag, morgen, von_utc, bis_utc))
+        schlank = ("id", "titel", "beginn", "ende", "ganztags", "ort", "konto", "herkunft", "herkunft_stufe")
+        je_tag = {t: [{k: x[k] for k in schlank} for x in termine
+                      if regeln.termin_beruehrt(x["beginn"], x["ende"], x["ganztags"], t, self.zeitzone)] for t in (tag, morgen)}
+        quellen = [{"id": k["id"], "kanal": k["kanal"], "bezeichnung": k["bezeichnung"], "zustand": k["zustand"], "seit": k["zustand_seit"],
+                    "grund": k["zustand_grund"], "letzter_abruf": k["letzter_abruf"]}
+                   for k in self.konten(fuer_claude=fuer_claude) if k["zustand"] in ("gestoert", "angehalten")]
+        return {"tag": tag, "morgen": morgen, "zeitzone": self.zeitzone.key,
+                "wartet_auf_mich": {"anzahl": len(wartend), "unterhaltungen": [self._unterhaltung_aus(z) for z in wartend[:HEUTE_WARTET]],
+                                    "mehr": len(wartend) > HEUTE_WARTET},
+                "termine": {"heute": je_tag[tag], "morgen": je_tag[morgen]}, "quellen": quellen}
 
     # ---- Konnektor: Zugänge und Leseprotokoll ---------------------------------------------------------------------
     # Zugänge und Protokoll sieht und verwaltet nur der Besitzer; für Claude gibt es sie nicht.
