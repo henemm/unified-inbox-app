@@ -161,8 +161,8 @@ async def test_geraet_entziehen_nur_nach_rueckfrage_und_hinzufuegen_zeigt_den_co
         await s.get_by_role("alertdialog").get_by_role("button", name=t("web.einstellungen.entziehen")).click()
         await s.get_by_text(t("web.einstellungen.letztes_geraet")).wait_for()
         await s.get_by_role("button", name=t("web.einstellungen.geraet_hinzufuegen")).click()
-        await s.wait_for_function("() => /\\d{8}/.test(document.querySelector('[role=status]').textContent)")
-        satz = await s.get_by_role("status").inner_text()
+        await s.wait_for_function("() => /\\d{8}/.test(document.querySelector('.ortzeile.erledigt')?.textContent ?? '')")
+        satz = await s.locator(".ortzeile.erledigt").inner_text()
         assert re.search(r"\b\d{8}\b", satz) and "zehn Minuten" in satz
 
 

@@ -273,6 +273,7 @@ async def test_fremder_text_bleibt_text(dienst):  # AC-15
         await s.reload()
         await virtueller_passkey(s)
         await erstes_geraet(s, "00000000")
-        await s.get_by_text(boese, exact=True).wait_for()
+        await s.locator(".ortzeile.fehler").wait_for()
+        assert boese in await s.locator(".ortzeile.fehler").inner_text()
         assert await s.locator("img[src='x']").count() == 0
         assert await s.evaluate("window.__ausgefuehrt") is None
