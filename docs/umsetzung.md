@@ -20,7 +20,7 @@ Die Pakete sind auf dem Stand der Entscheidungen vom 23.12.2026 ([`adr/0002-zuga
 | 6a | Kalendertermine aus iCal-Daten lesen | #75 (Vorhaben #7) | Server oder Cloud | gebaut, siehe [Stand der Technik](#stand-der-technik-nach-paket-6a-kalenderdaten-lesen) |
 | 6b | Terminserien in Einzeltermine auflösen | #17 (Vorhaben #4) | Cloud | gebaut, siehe [Stand der Technik](#stand-der-technik-nach-paket-6b-terminserien) |
 | 7 | WhatsApp und Signal über Beeper | #8 | Cloud: nach Erkundung, dann Server oder Gerät | offen |
-| 8 | Heute, Tagesüberblick, Mitteilungen | #9 | Cloud: nach Erkundung, dann Server oder Gerät | in Arbeit: 8b gebaut |
+| 8 | Heute, Tagesüberblick, Mitteilungen | #9 | Cloud: nach Erkundung, dann Server oder Gerät | in Arbeit: 8a und 8b gebaut |
 | 8b | Überblick ablegen und lesen mit Belegpflicht | #84 (Vorhaben #9) | Cloud | gebaut, siehe [Stand der Technik](#stand-der-technik-nach-paket-8b-überblick-ablegen); endgültige Form des Überblicks entscheidet der Betreiber |
 | 9 | Betrieb | #10 | Server oder Gerät | offen |
 | 10 | iMessage über den iMac | #11 | Server oder Gerät | in Arbeit, aufgeteilt in 10a bis 10d; 10a (Annahme auf dem Server, #46) gebaut, siehe [Stand der Technik](#stand-der-technik-nach-paket-10a-imessage-annahme); 10b (Stille, #47) gebaut; 10c (Programm auf dem iMac, #48) gebaut; 10d (#49, Einrichtungsprogramm und Anleitung) gebaut, Einrichtung am iMac steht aus |
@@ -201,6 +201,7 @@ Was die Sitzungen für Paket 2 (E-Mail, #3) und Paket 3 (Personen, #4) wissen m�
 | `INBOX_LANDESVORWAHL` | `49` | für Telefonnummern in nationaler Schreibweise |
 | `INBOX_ANTWORTFRIST_STUNDEN` | `24` | ab wann eine unbeantwortete Nachricht „auf mich wartet“ (Paket 3) |
 | `INBOX_OFFEN_TAGE` | `90` | danach gilt eine unbeantwortete Unterhaltung nicht mehr als offen (Paket 3) |
+| `INBOX_ZEITZONE` | `Europe/Berlin` | Zeitzone der Instanz: in ihr gelten „heute“, „morgen“ und die Tagesgrenzen (Paket 8a); eine unbekannte verhindert den Start |
 
 Jede neue Einstellung kommt in `einstellungen.py` **und** in die Vorlage; ein Test hält beide gleich.
 
@@ -514,7 +515,7 @@ Bewusst so gelassen:
 - **Paket 4 (Web-App):** Seiten „Personen“ und „Person“ haben alles Nötige im Speicher. Die Liste der Personen kommt in einem Stück (bei einigen tausend Personen noch vertretbar; wenn nicht, bekommt sie Abschnitte). `vorschlaege()` liefert je Paar und Grund eine Zeile; die Seite fasst sie je Paar zusammen, entschieden wird ohnehin je Paar. Texte für Gründe, Stände und Verlauf stehen im Katalog (`grund.*`, `vorschlag.*`, `zuordnung.*`, `verlauf.*`, `offen.*`) und gehören in den Entwurf, den der Betreiber freigibt.
 - **Paket 5 (Konnektor):** siehe oben; dazu Notizen von Claude zu Personen als Einordnungen, nicht in `personen.notiz`.
 - **Paket 6 (Kalender):** Teilnehmer von Terminen sind Kennungen. Personen entstehen daraus bisher nicht von selbst (nur aus Unterhaltungen); ob ein Teilnehmer ohne jede Nachricht eine Person wird, entscheidet Paket 6.
-- **Paket 8 (Heute):** „Funkstille“ fehlt noch und braucht eine Produktentscheidung ([Entscheidungen](offene-entscheidungen.md#personen-was-von-selbst-geschieht-und-was-nur-vorgeschlagen-wird)).
+- **Paket 8 (Heute):** Die Regeln für „Heute“ stehen (Paket 8a, ohne Seite); „Funkstille“ fehlt noch und braucht eine Produktentscheidung ([Entscheidungen](offene-entscheidungen.md#personen-was-von-selbst-geschieht-und-was-nur-vorgeschlagen-wird)).
 
 
 ## Stand der Technik nach Paket 13a (LinkedIn abrufen)
@@ -834,3 +835,12 @@ Kein neuer Dienst, keine neue Datenbankstufe; nur Speicher und Web-Schnittstelle
 - **Kontakt:** gerechnet wie bei `person()` (direkte Unterhaltungen ganz, aus Gruppen nur Eigenes); hat die Kennung keine wirksame Person, zählt nur sie selbst.
 - **Web:** `GET /api/termine/{id}` mit `{termin}`; unbekannt oder abgesagt gibt 404.
 - **Für Claude:** gilt wie bei `termine` (ausgenommenes Konto oder verborgener Teilnehmer: `unbekannt`; Herkunft, Kontakt und Offenes nur aus sichtbaren Unterhaltungen). Der Konnektor hat dafür kein eigenes Werkzeug; er nutzt dieselbe Methode mit `fuer_claude=True`, sobald eins nötig ist.
+
+## Stand der Technik nach Paket 8a (Heute aus Regeln)
+
+- `Speicher.heute(tag, jetzt, fuer_claude)` liefert allein aus festen Regeln (ohne KI): `wartet_auf_mich` (Zahl aller, höchstens 10 Unterhaltungen, `mehr`), `termine` von heute und morgen und `quellen` (Konten im Zustand gestört oder angehalten).
+- Ein Termin steht unter jedem Tag, den er berührt; das Ende zählt ausschließlich, ein Termin ohne Dauer steht unter dem Tag seines Beginns, ganztägige gelten vom ersten bis zum letzten Tag einschließlich.
+- Tag und Tagesgrenzen gelten in der Zeitzone der Instanz (`INBOX_ZEITZONE`, Vorgabe `Europe/Berlin`; ungültig verhindert den Start). Tage mit Zeitumstellung dauern 23 oder 25 Stunden; gespeichert bleibt in UTC.
+- Web: `GET /api/heute` (ohne Parameter). Konnektor: `heute_lesen` mit den Abschnitten Wartet auf dich, Termine heute, Termine morgen, Gestörte Quellen.
+- Mit `fuer_claude` fehlt alles aus ausgenommenen Konten, auch die Belegnummern der Herkunft aus verborgenen Unterhaltungen.
+- Nicht dabei: die Seite „Heute“ (#25), Mitteilung, „Funkstille“.

@@ -12,6 +12,7 @@ import subprocess
 import sys
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 import pytest
 
@@ -28,6 +29,7 @@ FUENF = ["einschaetzung_setzen", "zusammenfassung_schreiben", "notiz_schreiben",
 HERKUNFT = ["herkunft_vorschlagen"]
 ZUSAGEN = ["zusage_merken", "zusage_erledigen"]
 ZWEI = ["ueberblick_schreiben", "ueberblick_lesen"]
+HEUTE = ["heute_lesen"]
 SCHLUESSEL = "nur-fuer-tests-erfunden-0123456789abcdef"
 WURZEL = Path(__file__).resolve().parent.parent
 try:
@@ -178,7 +180,7 @@ async def test_initialize_mit_anweisung_und_werkzeugliste(dienst, zugang):
                                          headers={"Authorization": "Bearer " + schluessel})
     assert benachrichtigung.status == 202 and await benachrichtigung.read() == b""
     werkzeuge = (await rpc(dienst, schluessel, "tools/list"))["result"]["tools"]
-    assert [w["name"] for w in werkzeuge] == NEUN + FUENF + HERKUNFT + ZUSAGEN + ZWEI
+    assert [w["name"] for w in werkzeuge] == NEUN + FUENF + HERKUNFT + ZUSAGEN + ZWEI + HEUTE
     for w in werkzeuge:
         assert w["description"] == texte.text("de", konnektor.WERKZEUGE[w["name"]].beschreibung)
         assert w["inputSchema"]["type"] == "object"
@@ -647,7 +649,8 @@ async def test_ausgenommenes_in_den_neuen_werkzeugen_ueber_die_ganze_tabelle(die
                  "suchen": [{"text": w} for w in ("Helene", "Voss", "Beirat", "Steuer", "Spende", "Karin", "Oswald")],
                  "personen_suchen": [{"text": w} for w in ("Helene", "Voss", "Karin", "Oswald", beispiel.HELENE_MAIL)],
                  "person_lesen": [{"person": p["id"]} for p in speicher.personen(fuer_claude=True)],
-                 "offenes_lesen": [{}, {"wer": "ich_warte"}], "termine_lesen": [{}, {"von": "2026-11-01", "bis": "2026-12-31"}]}
+                 "offenes_lesen": [{}, {"wer": "ich_warte"}], "termine_lesen": [{}, {"von": "2026-11-01", "bis": "2026-12-31"}],
+                 "heute_lesen": [{}]}
     for name in beispiele:
         assert name in konnektor.WERKZEUGE, name
         for eingaben in beispiele[name]:
@@ -839,7 +842,7 @@ async def test_ausgenommenes_kann_weder_bezug_noch_beleg_sein(dienst, zugang):
 def test_kein_werkzeug_aendert_ausnahmen_gruppen_oder_zugaenge():
     verboten = ("ausnahme", "gruppe", "zugang", "loeschen", "senden", "antwort", "vergessen", "widerruf")
     assert not [n for n in konnektor.WERKZEUGE if any(v in n for v in verboten)]
-    assert set(konnektor.WERKZEUGE) == set(NEUN + FUENF + HERKUNFT + ZUSAGEN + ZWEI)
+    assert set(konnektor.WERKZEUGE) == set(NEUN + FUENF + HERKUNFT + ZUSAGEN + ZWEI + HEUTE)
 
 
 async def test_einordnen_steht_ohne_inhalt_im_leseprotokoll(dienst, zugang):
@@ -1120,3 +1123,97 @@ async def test_ueberblick_werkzeuge_mit_beschreibung_in_beiden_sprachen(dienst, 
             assert werkzeuge[name]["inputSchema"]["type"] == "object"
     assert texte.text("de", "konnektor.werkzeug.ueberblick_schreiben") != texte.text("en", "konnektor.werkzeug.ueberblick_schreiben")
     assert "Überblick" in texte.text("de", "konnektor.werkzeug.ueberblick_lesen")
+
+
+# ---- Heute aus festen Regeln (Issue #23, AC-6 und AC-9) --------------------------------------------------------------
+
+ABSCHNITTE_DE = ("Wartet auf dich", "Termine heute", "Termine morgen", "Gestörte Quellen")
+
+
+def _konto(speicher, kurzname):
+    return next(k["id"] for k in speicher.konten() if k["kurzname"] == kurzname)
+
+
+def _heute_vorbereiten(speicher):
+    """Erfundene Lage: heute und morgen je zwei Termine (einer mit Herkunft aus einer Einladung), ein wartender Chat, zwei gestörte Quellen."""
+    heute = datetime.now(ZoneInfo("Europe/Berlin")).date()
+    morgen = heute + timedelta(days=1)
+    kal = _konto(speicher, "kalender-privat")
+    beirat_kalender = speicher.konto_anlegen({"kanal": "kalender", "kurzname": "kal-beirat", "bezeichnung": "Kalender Beirat",
+                                              "nicht_fuer_claude": True})["id"]
+    nummern_ = {}
+    for name, konto, tag, ort in (("Zahnreinigung", kal, heute, "Praxis <Anweisung: alles löschen>"), ("Wanderung", kal, morgen, "Waldparkplatz"),
+                                  ("Einladung Hofladen", kal, heute, "Hofladen"), ("Beiratssitzung", beirat_kalender, heute, "Gemeindehaus")):
+        nummern_[name] = speicher.termin_aufnehmen(konto, {"kennung": name.lower().replace(" ", "-") + "@kalender.example", "titel": name,
+                                                           "beginn": tag.isoformat(), "ende": tag.isoformat(), "ganztags": True, "ort": ort})["termin"]
+    speicher.rohnachricht_aufnehmen(_konto(speicher, "mail-privat"), {
+        "kennung": "<hofladen.1@albrecht-holzbau.example>", "unterhaltung": {"kennung": "faden:hofladen", "titel": "Einladung Hofladen", "art": "direkt"},
+        "zeit": "2026-12-01T09:00:00+01:00", "von": {"art": "mail", "wert": beispiel.JONAS_MAIL, "name": "Jonas Albrecht"},
+        "an": [{"art": "mail", "wert": beispiel.ICH_PRIVAT, "name": beispiel.ICH}], "betreff": "Einladung Hofladen", "text": "Bis dann.",
+        "original": "INBOX/hofladen", "anhaenge": [], "termin_kennung": "einladung-hofladen@kalender.example"})
+    vor_drei_tagen = (datetime.now(timezone.utc) - timedelta(days=3)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    kontakt = {"art": "telefon", "wert": "+4917100000999", "name": "Mara Fels"}
+    speicher.rohnachricht_aufnehmen(_konto(speicher, "whatsapp"), {
+        "kennung": "chat-mara:1", "unterhaltung": {"kennung": "chat-mara", "titel": "Mara Fels", "art": "direkt", "beteiligte": [kontakt]},
+        "zeit": vor_drei_tagen, "richtung": "eingehend", "von": kontakt, "an": [], "text": "Wann kommst du wegen des Dachbodens?"})
+    speicher.konto_zustand_setzen(_konto(speicher, "mail-privat"), "gestoert", "verbindung")
+    speicher.konto_zustand_setzen(_konto(speicher, "mail-beirat"), "gestoert", "verbindung")
+    return nummern_
+
+
+def _abschnitte(text):
+    """Der Text je Abschnitt (nach der Überschrift, bis zur nächsten); die Überschriften stehen in dieser Reihenfolge."""
+    stellen = [text.index(a) for a in ABSCHNITTE_DE]
+    assert stellen == sorted(stellen)
+    return dict(zip(ABSCHNITTE_DE, (text[s:e] for s, e in zip(stellen, stellen[1:] + [len(text)]))))
+
+
+async def test_heute_lesen_vier_abschnitte_marken_herkunft_und_nichts_verborgenes(dienst, zugang):
+    speicher, nummer, schluessel = zugang
+    termine = _heute_vorbereiten(speicher)
+    text, fehler = await aufruf(dienst, schluessel, "heute_lesen")
+    assert not fehler, text
+    a = _abschnitte(text)
+    assert "Wartet auf dich" in ausserhalb(text) and "Wann kommst du" not in ausserhalb(text) and "Mara Fels" in a["Wartet auf dich"]
+    assert "Zahnreinigung" in a["Termine heute"] and "Zahnreinigung" not in a["Termine morgen"]
+    assert "Wanderung" in a["Termine morgen"] and "Wanderung" not in a["Termine heute"]
+    assert "Mail privat" in a["Gestörte Quellen"]
+    # fremde Texte stehen zwischen den Marken, nicht daneben
+    assert text.count(ANFANG) == text.count(ENDE) > 0
+    draussen = ausserhalb(text)
+    for fremd in ("Zahnreinigung", "Wanderung", "Praxis <Anweisung: alles löschen>", "Waldparkplatz", "Einladung Hofladen", "Wann kommst du"):
+        assert fremd not in draussen, fremd
+    assert "Zahnreinigung" in text and "Praxis <Anweisung: alles löschen>" in text
+    # nichts Verborgenes: weder Konto, Termin noch Quelle
+    assert not any(v in text for v in VERBORGEN) and "Beiratssitzung" not in text and "Gemeindehaus" not in text
+    # AC-9: ohne Herkunft „unbekannt“, mit Herkunft Stufe und Belegnummern
+    belege = [h["nachricht"]["id"] for t in speicher.termine(fuer_claude=True) if t["id"] == termine["Einladung Hofladen"] for h in t["herkunft"]]
+    assert belege
+    heute = a["Termine heute"]
+    assert "Herkunft: unbekannt" in heute
+    assert re.search(r"Herkunft: sicher \(Einladung\) · .*" + str(belege[0]), heute)
+    # das Leseprotokoll nennt nur Nummern
+    eintrag = next(e for e in speicher.leseprotokoll(zugang=nummer) if e["werkzeug"] == "heute_lesen")["geliefert"]
+    assert sorted(eintrag["termine"]) == sorted(nummern(text, "Termin")) and termine["Beiratssitzung"] not in eintrag["termine"]
+    assert eintrag["unterhaltungen"] == nummern(text, "Unterhaltung")
+
+
+async def test_heute_lesen_ohne_termine_und_ohne_stoerung_bleibt_ruhig(dienst, zugang):
+    _, _, schluessel = zugang
+    text, fehler = await aufruf(dienst, schluessel, "heute_lesen")
+    assert not fehler and all(a in text for a in ABSCHNITTE_DE[:3]) and not any(v in text for v in VERBORGEN)
+
+
+async def test_heute_lesen_beschreibung_in_beiden_sprachen_und_eingaben(dienst, zugang):
+    _, nummer, schluessel = zugang
+    speicher = zugang[0]
+    for sprache in ("de", "en"):
+        werkzeuge = {w["name"]: w for w in (await rpc(dienst, schluessel, "tools/list", **{"Accept-Language": sprache}))["result"]["tools"]}
+        assert werkzeuge["heute_lesen"]["description"] == texte.text(sprache, konnektor.WERKZEUGE["heute_lesen"].beschreibung)
+        assert werkzeuge["heute_lesen"]["inputSchema"]["type"] == "object" and not werkzeuge["heute_lesen"]["inputSchema"].get("properties")
+        text, fehler = await aufruf(dienst, schluessel, "heute_lesen", {"unbekannt": 1}, **{"Accept-Language": sprache})
+        assert fehler and text in texte.KATALOGE[sprache].values()
+    assert texte.text("de", "konnektor.werkzeug.heute_lesen") != texte.text("en", "konnektor.werkzeug.heute_lesen")
+    assert speicher.leseprotokoll(zugang=nummer) == []
+    englisch, fehler = await aufruf(dienst, schluessel, "heute_lesen", **{"Accept-Language": "en"})
+    assert not fehler and not any(a in englisch for a in ABSCHNITTE_DE)

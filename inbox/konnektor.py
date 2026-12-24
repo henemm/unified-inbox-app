@@ -142,14 +142,18 @@ def unterhaltung_lesen(speicher: Speicher, e: dict, sprache: str) -> tuple[str, 
     return "\n".join(zeilen + _weiter(sprache, abschnitt["weiter"])), geliefert
 
 
+def _konto_zeile(sprache: str, k: dict, seit, grund) -> str:
+    t = lambda schluessel, **angaben: texte.text(sprache, schluessel, **angaben)  # noqa: E731
+    return _zeile(t("konnektor.konto", nummer=k["id"]), _kopf(k["bezeichnung"]), t("kanal." + k["kanal"]),
+                  t("zustand." + k["zustand"]), t("konnektor.seit", zeit=seit) if seit else "",
+                  t("konnektor.abruf", zeit=k["letzter_abruf"]) if k["letzter_abruf"] else "",
+                  t("stoerung." + grund) if grund in regeln.ZUSTAND_GRUENDE else "")
+
+
 def quellen_zustand(speicher: Speicher, e: dict, sprache: str) -> tuple[str, dict]:
     t = lambda schluessel, **angaben: texte.text(sprache, schluessel, **angaben)  # noqa: E731
     konten = speicher.konten(fuer_claude=True)
-    zeilen = [_zeile(t("konnektor.konto", nummer=k["id"]), _kopf(k["bezeichnung"]), t("kanal." + k["kanal"]),
-                     t("zustand." + k["zustand"]), t("konnektor.seit", zeit=k["zustand_seit"]) if k["zustand_seit"] else "",
-                     t("konnektor.abruf", zeit=k["letzter_abruf"]) if k["letzter_abruf"] else "",
-                     t("stoerung." + k["zustand_grund"]) if k["zustand_grund"] in regeln.ZUSTAND_GRUENDE else "")
-              for k in konten]
+    zeilen = [_konto_zeile(sprache, k, k["zustand_seit"], k["zustand_grund"]) for k in konten]
     return "\n".join(zeilen or [t("konnektor.leer")]), {"konten": [k["id"] for k in konten]}
 
 
@@ -261,22 +265,49 @@ def _herkunft_zeile(termin: dict, sprache: str) -> str:
     return texte.text(sprache, "konnektor.herkunft", stufe=stufe) + (" · " + texte.text(sprache, "konnektor.belege", nummern=belege) if belege else "")
 
 
-def termine_lesen(speicher: Speicher, e: dict, sprache: str) -> tuple[str, dict]:
+def _termin_zeilen(speicher: Speicher, termine: list[dict], sprache: str, personen: list[int]) -> list[str]:
     t = lambda schluessel, **angaben: texte.text(sprache, schluessel, **angaben)  # noqa: E731
-    von, bis = _zeitraum(e)
-    termine = speicher.termine(von=von, bis=bis, fuer_claude=True)[:TERMINE_HOECHSTENS]
-    zeilen, personen = [], []
+    zeilen = []
     for termin in termine:
-        teilnehmer = [_teilnehmer(speicher, k, sprache, personen) for k in termin["teilnehmer"] if not k["eigen"]]
+        teilnehmer = [_teilnehmer(speicher, k, sprache, personen) for k in termin.get("teilnehmer", []) if not k["eigen"]]
         zeilen.append(_zeile(t("konnektor.termin", nummer=termin["id"]), _kopf(termin["konto"]["bezeichnung"]),
                              t("konnektor.zeitraum", beginn=termin["beginn"], ende=termin["ende"] or ""),
                              t("konnektor.teilnehmer", namen="; ".join(teilnehmer)) if teilnehmer else ""))
         zeilen.append(_herkunft_zeile(termin, sprache))
         ort = t("konnektor.ort", ort=_kopf(termin["ort"])) if _kopf(termin["ort"]) else ""
         zeilen.append(_bereich(ort, t("konnektor.titel", titel=_kopf(termin["titel"])) if _kopf(termin["titel"]) else ""))
+    return zeilen
+
+
+def termine_lesen(speicher: Speicher, e: dict, sprache: str) -> tuple[str, dict]:
+    t = lambda schluessel, **angaben: texte.text(sprache, schluessel, **angaben)  # noqa: E731
+    von, bis = _zeitraum(e)
+    termine = speicher.termine(von=von, bis=bis, fuer_claude=True)[:TERMINE_HOECHSTENS]
+    personen: list[int] = []
+    zeilen = _termin_zeilen(speicher, termine, sprache, personen)
     geliefert = {"termine": [termin["id"] for termin in termine], "personen": list(dict.fromkeys(personen)),
                  "konten": list(dict.fromkeys(termin["konto"]["id"] for termin in termine))}
     return "\n".join(zeilen or [t("konnektor.leer")]), geliefert
+
+
+def heute_lesen(speicher: Speicher, e: dict, sprache: str) -> tuple[str, dict]:
+    t = lambda schluessel, **angaben: texte.text(sprache, schluessel, **angaben)  # noqa: E731
+    h = speicher.heute(fuer_claude=True)
+    w = h["wartet_auf_mich"]
+    liste, geliefert = _liste(w["unterhaltungen"], None, sprache)
+    personen = list(geliefert["personen"])
+    zeilen = [t("konnektor.heute.wartet", anzahl=w["anzahl"]), liste]
+    if w["mehr"]:
+        zeilen.append(t("konnektor.heute.mehr", anzahl=w["anzahl"] - len(w["unterhaltungen"])))
+    for schluessel, tag in (("heute", h["tag"]), ("morgen", h["morgen"])):
+        liste_t = h["termine"][schluessel]
+        zeilen += [t("konnektor.heute." + schluessel, tag=tag)] + (_termin_zeilen(speicher, liste_t, sprache, personen) or [t("konnektor.leer")])
+    zeilen.append(t("konnektor.heute.quellen"))
+    zeilen += [_konto_zeile(sprache, q, q["seit"], q["grund"]) for q in h["quellen"]] or [t("konnektor.leer")]
+    alle = h["termine"]["heute"] + h["termine"]["morgen"]
+    geliefert = {**geliefert, "personen": list(dict.fromkeys(personen)), "termine": list(dict.fromkeys(x["id"] for x in alle)),
+                 "konten": list(dict.fromkeys([x["konto"]["id"] for x in alle] + [q["id"] for q in h["quellen"]]))}
+    return "\n".join(zeilen), geliefert
 
 
 # ---- Einordnen (immer mit Beleg) ------------------------------------------------------------------------------------
@@ -446,6 +477,7 @@ WERKZEUGE = {
             "type": "object", "properties": {"text": _TEXT, "abschnitt": _TEXT, "belege": _BELEGE},
             "required": ["text", "belege"], "additionalProperties": False}}}, ("tag", "aussagen")), ueberblick_schreiben),
     "ueberblick_lesen": Werkzeug("konnektor.werkzeug.ueberblick_lesen", _schema({"tag": _TEXT}), ueberblick_lesen),
+    "heute_lesen": Werkzeug("konnektor.werkzeug.heute_lesen", _schema({}), heute_lesen),
 }
 
 

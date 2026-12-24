@@ -22,6 +22,8 @@ INBOX_ANTWORTFRIST_STUNDEN=24
 
 # Nach so vielen Tagen gilt eine unbeantwortete Unterhaltung nicht mehr als offen, sondern als Geschichte.
 INBOX_OFFEN_TAGE=90
+# Zeitzone der Instanz: In ihr gelten „heute“, „morgen“ und die Tagesgrenzen von 0 bis 24 Uhr. Eine unbekannte Zeitzone verhindert den Start.
+INBOX_ZEITZONE=Europe/Berlin
 # Postfächer: Kurznamen, mit Komma getrennt (Kleinbuchstaben, Ziffern, Bindestriche). Leer: Es wird keine Mail abgeholt.
 # Der Kurzname wird zum Konto im Dienst; ihn später zu ändern legt ein neues Konto an.
 INBOX_POSTFAECHER=

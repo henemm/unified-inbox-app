@@ -15,13 +15,15 @@ import re
 import secrets
 import sqlite3
 from contextlib import contextmanager
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
+from zoneinfo import ZoneInfo
 
 from . import regeln
 from .regeln import Fehler
 
 ABSCHNITT_VORGABE = 50  # so viele Einträge liefert ein Abschnitt, wenn nichts anderes verlangt ist
 ABSCHNITT_HOECHSTENS = 200
+HEUTE_WARTET = 10  # so viele wartende Unterhaltungen nennt „Heute“ (die Zahl aller steht daneben)
 TEXT_HOECHSTENS = 200_000  # längere Texte werden beim Aufnehmen gekürzt (Kennzeichen `gekuerzt`); das Original bleibt an der Quelle
 AUSZUG_ZEICHEN = 160  # Länge des Anrisses der letzten Nachricht in der Liste der Unterhaltungen
 BELEGE_HOECHSTENS = 20  # so viele Nachrichten hält ein Vorschlag höchstens als Beleg fest
@@ -432,7 +434,12 @@ def _auszug(text: str) -> str:
 
 
 class Speicher:
-    def __init__(self, pfad: str, landesvorwahl: str = "49", antwortfrist_stunden: int = 24, offen_tage: int = 90):
+    def __init__(self, pfad: str, landesvorwahl: str = "49", antwortfrist_stunden: int = 24, offen_tage: int = 90,
+                 zeitzone: str = "Europe/Berlin"):
+        try:
+            self.zeitzone = ZoneInfo(zeitzone)  # Zeitzone der Instanz: „heute“ und die Tagesgrenzen (gespeichert wird in UTC)
+        except (KeyError, ValueError, OSError):
+            raise Fehler("zeitzone") from None
         self.landesvorwahl = landesvorwahl
         self.antwortfrist_stunden = antwortfrist_stunden  # ab wann eine unbeantwortete Nachricht „wartet auf mich“ ist
         self.offen_tage = offen_tage  # ältere letzte Nachrichten gelten nicht mehr als offen
@@ -2243,9 +2250,15 @@ class Speicher:
         } for z in zeilen]
         return {"treffer": treffer, "weiter": _marke(zeilen[-1]["zeit"], zeilen[-1]["id"]) if mehr else None}
 
-    def termine(self, von: str | None = None, bis: str | None = None, fuer_claude: bool = False) -> list[dict]:
-        """Termine, deren Beginn im Zeitraum liegt (Tage als JJJJ-MM-TT, beide eingeschlossen), nach Beginn geordnet; abgesagte fehlen."""
+    def termine(self, von: str | None = None, bis: str | None = None, fuer_claude: bool = False,
+                beruehrt: tuple[str, str, str, str] | None = None) -> list[dict]:
+        """Termine, deren Beginn im Zeitraum liegt (Tage als JJJJ-MM-TT, beide eingeschlossen), nach Beginn geordnet; abgesagte fehlen.
+        `beruehrt` (erster Tag, letzter Tag, Anfang und Ende in UTC) nimmt stattdessen alle, die diesen Zeitraum berühren (Vorauswahl)."""
         sql, werte = "SELECT t.*, k.kanal, k.bezeichnung FROM termine t JOIN konten k ON k.id = t.konto_id WHERE t.abgesagt = 0", []
+        if beruehrt is not None:
+            sql += (" AND ((t.ganztags = 1 AND substr(t.beginn, 1, 10) <= ? AND substr(COALESCE(t.ende, t.beginn), 1, 10) >= ?)"
+                    " OR (t.ganztags = 0 AND t.beginn < ? AND (t.ende > ? OR (COALESCE(t.ende, t.beginn) <= t.beginn AND t.beginn >= ?))))")
+            werte += [beruehrt[1], beruehrt[0], beruehrt[3], beruehrt[2], beruehrt[2]]
         if von is not None:
             sql, werte = sql + " AND t.beginn >= ?", werte + [regeln.tag_lesen(von)]
         if bis is not None:
@@ -2309,6 +2322,28 @@ class Speicher:
             gefunden = {u["id"]: u for p in personen for u in self._offen_zeilen(welche, p, jetzt, None, fuer_claude)}
             termin["offen"][welche] = [self._unterhaltung_aus(u) for u in sorted(gefunden.values(), key=lambda u: (u["letzte_zeit"], u["id"]), reverse=True)]
         return termin
+
+    def heute(self, tag: str | None = None, jetzt: str | None = None, fuer_claude: bool = False) -> dict:
+        """„Heute“ aus festen Regeln: was auf mich wartet, die Termine von heute und morgen, gestörte Quellen. Tag und Tagesgrenzen
+        gelten in der Zeitzone der Instanz. `tag` (JJJJ-MM-TT) und `jetzt` nur für Proben."""
+        jetzt = _jetzt() if jetzt is None else regeln.zeitpunkt_lesen(jetzt)
+        if tag is None:
+            tag = datetime.fromisoformat(jetzt[:-1] + "+00:00").astimezone(self.zeitzone).date().isoformat()
+        tag = regeln.tag_lesen(tag)
+        morgen = (date.fromisoformat(tag) + timedelta(days=1)).isoformat()
+        wartend = list(self._offen_zeilen("wartet_auf_mich", None, jetzt, None, fuer_claude))
+        von_utc, bis_utc = regeln.tag_grenzen(tag, self.zeitzone)[0], regeln.tag_grenzen(morgen, self.zeitzone)[1]
+        termine = self.termine(fuer_claude=fuer_claude, beruehrt=(tag, morgen, von_utc, bis_utc))
+        schlank = ("id", "titel", "beginn", "ende", "ganztags", "ort", "konto", "herkunft", "herkunft_stufe")
+        je_tag = {t: [{k: x[k] for k in schlank} for x in termine
+                      if regeln.termin_beruehrt(x["beginn"], x["ende"], x["ganztags"], t, self.zeitzone)] for t in (tag, morgen)}
+        quellen = [{"id": k["id"], "kanal": k["kanal"], "bezeichnung": k["bezeichnung"], "zustand": k["zustand"], "seit": k["zustand_seit"],
+                    "grund": k["zustand_grund"], "letzter_abruf": k["letzter_abruf"]}
+                   for k in self.konten(fuer_claude=fuer_claude) if k["zustand"] in ("gestoert", "angehalten")]
+        return {"tag": tag, "morgen": morgen, "zeitzone": self.zeitzone.key,
+                "wartet_auf_mich": {"anzahl": len(wartend), "unterhaltungen": [self._unterhaltung_aus(z) for z in wartend[:HEUTE_WARTET]],
+                                    "mehr": len(wartend) > HEUTE_WARTET},
+                "termine": {"heute": je_tag[tag], "morgen": je_tag[morgen]}, "quellen": quellen}
 
     # ---- Konnektor: Zugänge und Leseprotokoll ---------------------------------------------------------------------
     # Zugänge und Protokoll sieht und verwaltet nur der Besitzer; für Claude gibt es sie nicht.
