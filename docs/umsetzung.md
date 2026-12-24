@@ -16,7 +16,7 @@ Die Pakete sind auf dem Stand der Entscheidungen vom 23.12.2026 ([`adr/0002-zuga
 | 3 | Personen (Mini-CRM) | #4 | Cloud: sofort | fertig (23.12.2026), siehe [Stand der Technik](#stand-der-technik-nach-paket-3-personen) |
 | 4 | Web-App mit Passkey-Anmeldung | #5 | Cloud: nach Erkundung | in Arbeit, aufgeteilt in Teile; Teil (a) Anmeldung im Dienst (#56) gebaut, siehe [Stand der Technik](#stand-der-technik-nach-paket-4a-anmeldung-mit-passkey); Teil (b) Grundgerüst der Web-App (#57) gebaut, siehe [Stand der Technik](#stand-der-technik-nach-paket-4b-grundgerüst-der-web-app); Teil (c) Eingang (#13) gebaut, siehe [Stand der Technik](#stand-der-technik-nach-paket-4c-eingang); die Unterhaltung folgt in #30, die übrigen Seiten in eigenen Teil-Issues |
 | 5 | Konnektor für Claude | #6 | Cloud: nach Erkundung | in Arbeit, aufgeteilt in Teile; Teil (a) Grundgerüst (#51) gebaut, siehe [Stand der Technik](#stand-der-technik-nach-paket-5a-konnektor-grundgerüst); Teil (b) übrige Lese-Werkzeuge (#52) gebaut, siehe [Stand der Technik](#stand-der-technik-nach-paket-5b-übrige-lese-werkzeuge); Einordnen mit Belegpflicht (#53) gebaut; Zusagen merken und erledigen (#71) gebaut; Teil (d) Anmeldung der Claude-App mit Passkey (OAuth, #54) gebaut, siehe [Stand der Technik](#stand-der-technik-nach-paket-5d-anmeldung-der-claude-app-oauth); Probe am Server mit der echten Claude-App (#55) folgt |
-| 6 | Kalender und Herkunft von Terminen | #7 | Cloud: nach Erkundung | in Arbeit: 6a bis 6d und 6f gebaut |
+| 6 | Kalender und Herkunft von Terminen | #7 | Cloud: nach Erkundung | in Arbeit: 6a bis 6f gebaut |
 | 6a | Kalendertermine aus iCal-Daten lesen | #75 (Vorhaben #7) | Server oder Cloud | gebaut, siehe [Stand der Technik](#stand-der-technik-nach-paket-6a-kalenderdaten-lesen) |
 | 6b | Terminserien in Einzeltermine auflösen | #17 (Vorhaben #4) | Cloud | gebaut, siehe [Stand der Technik](#stand-der-technik-nach-paket-6b-terminserien) |
 | 7 | WhatsApp und Signal über Beeper | #8 | Cloud: nach Erkundung, dann Server oder Gerät | offen |
@@ -816,3 +816,11 @@ Kein neuer Dienst, kein neues Schema (#21). Speicher: `herkunft_vorschlagen(term
 - **Wirkung:** Je Beleg entsteht eine Herkunft der Stufe `vermutet` (Grundlage `vermutung`, wer `claude`), im Verlauf als `herkunft_vermutet`. Eine schon vorhandene Zeile (sicher, bestätigt, verworfen, vermutet) bleibt unverändert; die Antwort sagt je Beleg `neu` oder nicht. Derselbe Vorschlag noch einmal ändert nichts.
 - **Bestätigen und Verwerfen:** nur durch den Betreiber über die Wege aus 6d (`herkunft_entscheiden`, `/api/herkunft/{id}/bestaetigen` und `/verwerfen`). Der Konnektor hat dafür kein Werkzeug.
 - **Lesen:** `termine_lesen` zeigt je Termin eine Zeile „Herkunft: …“ mit Stufe und den Nachrichten als Beleg (verworfene und verborgene fehlen).
+## Stand der Technik nach Paket 6e (Vorgeschichte je Teilnehmer und Offenes rund um den Termin)
+
+Kein neuer Dienst, keine neue Datenbankstufe; nur Speicher und Web-Schnittstelle (die Seite „Termin“ kommt mit #22). Tests: `tests/test_termin.py`.
+
+- **Speicher:** `termin(termin_id, jetzt=None, fuer_claude=False)` liefert einen nicht abgesagten Termin mit Kopf und Herkunft wie `termine()` (gemeinsame Hilfe `_termin_aus`), dazu je Teilnehmer `kontakt` (`erster`, `letzter`, `kanaele`, `unterhaltungen`; für eigene Kennungen `None`) und `offen` (`wartet_auf_mich`, `ich_warte`: direkte Unterhaltungen mit den Personen unter den Teilnehmern, neueste zuerst, ohne Doppelte).
+- **Kontakt:** gerechnet wie bei `person()` (direkte Unterhaltungen ganz, aus Gruppen nur Eigenes); hat die Kennung keine wirksame Person, zählt nur sie selbst.
+- **Web:** `GET /api/termine/{id}` mit `{termin}`; unbekannt oder abgesagt gibt 404.
+- **Für Claude:** gilt wie bei `termine` (ausgenommenes Konto oder verborgener Teilnehmer: `unbekannt`; Herkunft, Kontakt und Offenes nur aus sichtbaren Unterhaltungen). Der Konnektor hat dafür kein eigenes Werkzeug; er nutzt dieselbe Methode mit `fuer_claude=True`, sobald eins nötig ist.
