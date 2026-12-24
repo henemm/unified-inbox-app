@@ -385,3 +385,7 @@ a.terminkarte time { flex: 0 0 auto; font-size: 13px; color: var(--mu); white-sp
 a.unterhaltung-link { display: inline-flex; align-items: center; min-height: 44px; font-size: 14px; font-weight: 600; color: var(--ac); text-decoration: underline; }
 .bisher .knopf { width: 100%; margin-top: 8px; color: var(--ac); }
 .bisher .marke { margin-top: 4px; }
+
+/* ---- Einstellungen (Paket 4e) ------------------------------------------------------------------------------ */
+.einstellungen-inhalt .karte .karte { margin-top: 10px; }
+.einstellungen-inhalt .karte > .knopf { width: 100%; margin-top: 10px; }

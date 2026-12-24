@@ -37,7 +37,7 @@ Der Betreiber hat am 23.12.2026 festgelegt: Fragen, die er nicht beurteilen kann
 
 - **Entscheidung:** Wird eine Gruppe abgewählt, kommt sofort nichts Neues mehr hinzu, und Claude bekommt aus ihr nichts mehr. Die schon gespeicherten Nachrichten der Gruppe werden nach 30 Tagen endgültig gelöscht, samt den Einordnungen, die sich nur auf sie stützen. In diesen 30 Tagen lässt sich die Abwahl mit einem Tipp zurücknehmen.
 - **Warum:** Der Betreiber hat sich gegen „einlesen und ausblenden“ und für „nur ausgewählte Gruppen“ entschieden; Nachrichten einer nicht gewollten Gruppe sollen also gar nicht hier liegen. Dauerhaft behalten widerspräche dem und dem Grundsatz, nur so viel zu speichern wie nötig. Die Frist schützt vor einem Fehltipp, denn was gelöscht ist, lässt sich nicht sicher neu abholen.
-- **Wo es gebaut wird:** Web-App (Paket 4) und Chat-Kanäle (Paket 7).
+- **Wo es gebaut wird:** Web-App (Paket 4; Löschen nach 30 Tagen und Rücknahme seit #46) und Chat-Kanäle (Paket 7).
 
 ### Personen: was von selbst geschieht und was nur vorgeschlagen wird
 
