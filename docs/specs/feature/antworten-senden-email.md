@@ -154,3 +154,12 @@ GIVEN/WHEN/THEN-Fälle stehen je Kriterium in den Acceptance Criteria.
 ## Changelog
 
 - 2026-12-24: Initial spec created
+
+## Klarstellungen
+
+- 2026-12-24 (Tech Lead): Stufe 14 ist bereits vergeben (`persoenliche_absender`, früher #83); die Tabelle `ausgang` kommt als Schema-Stufe 15. Gemeint ist „die nächste freie Stufe“.
+- 2026-12-24 (Tech Lead): Für das Lesen von Empfänger, Kennung, Betreff und Verweisen der beantworteten Nachricht kommt die lesende Methode `Speicher.antwort_bezug` hinzu, damit `senden.py` nicht direkt auf die Datenbank zugreift. `References` setzt sich aus den gespeicherten Verweisen der Unterhaltung bis zur beantworteten Nachricht zusammen, weil die Verweise einer einzelnen Nachricht nicht gespeichert sind.
+- 2026-12-24 (Tech Lead): Fehler nutzen bis #124 die vorhandenen Fehlercodes (`postfach`, `eingabe`, `unbekannt`, `beleg_fehlt`); eigene Texte folgen mit der Route.
+- 2026-12-24 (Tech Lead): AC-8 meint mit „Ergebnis“ die drei Ergebnisfelder `ergebnis`, `fehlertext` und `message_id`; nur sie sind änderbar, und nur solange `ergebnis = 'offen'`. Auch ein Ersetzen über `INSERT OR REPLACE`/`REPLACE` darf keinen Eintrag entfernen.
+- 2026-12-24 (Tech Lead): Jede unerwartete Ausnahme beim Senden setzt das Ergebnis auf `fehler`, bevor sie weitergereicht wird; ein Eintrag bleibt nur bei einem Absturz des Prozesses `offen`. Nach `fehler` braucht ein neuer Versuch einen neuen Einmal-Schlüssel.
+- 2026-12-24 (Tech Lead): Zwei bestehende Wächter-Tests (Liste schreibender Methoden, Tabellen späterer Stufen) bekommen je einen Eintrag für die neue Tabelle und Methoden, wie bei früheren Stufen.

@@ -408,7 +408,7 @@ def test_stufe_6_kommt_zu_einer_vorhandenen_datei_der_stufe_5(tmp_path, monkeypa
         assert neu.db.execute("PRAGMA user_version").fetchone()[0] == len(speicher_modul.SCHEMA)
         assert {"id", "person_id", "am", "name", "firma", "stand", "ergebnis", "wer"} <= {z[1] for z in neu.db.execute("PRAGMA table_info(nachschlagen)")}
         assert {t: z for t, z in inhalt(neu).items() if t not in {"nachschlagen", "konnektor_zugaenge", "leseprotokoll", "passkeys", "kopplungscodes", "aufgaben", "sitzungen", "oauth_programme", "oauth_codes",
-                                                         "ueberblick_aussagen", "ueberblick_belege", "erledigt", "persoenliche_absender"}} == vorher  # spätere Stufen legen nur leere Tabellen an
+                                                         "ueberblick_aussagen", "ueberblick_belege", "erledigt", "persoenliche_absender", "ausgang"}} == vorher  # spätere Stufen legen nur leere Tabellen an
         p = person_von(neu, ERIKA_MAIL)
         neu.nachschlagen(p["id"], ERIKA, "beispiel", ErsatzSuche())
         assert neu.person(p["id"])["nachgeschlagen"]["stand"] == "ungeprueft"

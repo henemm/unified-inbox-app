@@ -652,7 +652,7 @@ def test_jede_lesende_methode_kennt_die_ausnahmen_fuer_claude():
                   "code_anlegen", "code_einloesen", "codes_verwerfen", "aufgabe_anlegen",
                   "aufgabe_verbrauchen", "passkey_anlegen", "passkey_benutzt", "passkey_entziehen", "sitzung_anlegen",
                   "sitzung_benutzt", "sitzung_beenden", "programm_anlegen", "oauth_code_anlegen", "oauth_code_verbrauchen",
-                  "oauth_codes_verwerfen", "oauth_zugang_anlegen", "oauth_erneuern"}
+                  "oauth_codes_verwerfen", "oauth_zugang_anlegen", "oauth_erneuern", "ausgang_anlegen", "ausgang_ergebnis"}
     # Verraten nichts über Konten, Personen oder Nachrichten; `konto_marke` ist nur für den Abrufer da, die Passkeys und
     # Sitzungen nur für die Anmeldung (inbox/anmeldung.py).
     ohne_inhalt = {"stand", "bereit", "konto_marke", "passkey", "passkeys", "sitzung", "programm"}

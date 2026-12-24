@@ -15,8 +15,18 @@ SCHLUESSEL_MINDESTENS = 32  # kürzere Schlüssel lehnt der Dienst ab (sie stehe
 # statt „-“ (Kurzname „mail-privat“: INBOX_POSTFACH_MAIL_PRIVAT_HOST).
 _HOST = re.compile(r"[A-Za-z0-9]([A-Za-z0-9.-]{0,251}[A-Za-z0-9])?")
 POSTFACH_VORSATZ = "INBOX_" + "POSTFACH_"
-POSTFACH_ANGABEN = ("HOST", "PORT", "BENUTZER", "PASSWORT", "ADRESSEN", "BEZEICHNUNG", "GESENDET")
+POSTFACH_ANGABEN = ("HOST", "PORT", "BENUTZER", "PASSWORT", "ADRESSEN", "BEZEICHNUNG", "GESENDET",
+                    "SMTP_HOST", "SMTP_PORT", "SMTP_BENUTZER", "SMTP_PASSWORT")  # SMTP_…: optional, für das Senden
 _MODELL = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:\[\]-]*")
+
+
+@dataclass(frozen=True)
+class SmtpZugang:
+    """Zugang zum Versand eines Postfachs: Port 465 verschlüsselt von Anfang an, sonst (587) über STARTTLS."""
+    host: str
+    port: int = 465
+    benutzer: str = ""
+    passwort: str = field(default="", repr=False)  # taucht in keiner Ausgabe des Objekts auf
 
 
 @dataclass(frozen=True)
@@ -30,6 +40,7 @@ class Postfach:
     adressen: tuple[str, ...] = ()  # die eigenen Adressen dieses Postfachs
     bezeichnung: str = ""
     gesendet: str = ""  # Name des Ordners „Gesendet“, wenn er sich nicht von selbst findet
+    smtp: SmtpZugang | None = None  # leer: Von diesem Postfach wird nichts gesendet
 
 
 @dataclass(frozen=True)
@@ -96,6 +107,17 @@ def _zahl(wert: str, von: int, bis: int) -> int | None:
     return None
 
 
+def _smtp(angaben: dict) -> SmtpZugang | None:
+    """SMTP-Zugang eines Postfachs; fehlen Benutzer oder Passwort, gelten die des IMAP-Zugangs."""
+    if not angaben["SMTP_HOST"]:
+        return None
+    port = _zahl(angaben["SMTP_PORT"] or "465", 1, 65535)
+    if port is None or not _HOST.fullmatch(angaben["SMTP_HOST"]):
+        raise Fehler("postfach")
+    passwort = angaben["SMTP_PASSWORT"] if angaben["SMTP_PASSWORT"].strip() else angaben["PASSWORT"]
+    return SmtpZugang(host=angaben["SMTP_HOST"], port=port, benutzer=angaben["SMTP_BENUTZER"] or angaben["BENUTZER"], passwort=passwort)
+
+
 def _postfaecher(u) -> tuple[Postfach, ...]:
     ergebnis = []
     for kurzname in [k.strip() for k in u.get("INBOX_POSTFAECHER", "").split(",") if k.strip()]:
@@ -108,6 +130,7 @@ def _postfaecher(u) -> tuple[Postfach, ...]:
         vorsatz = POSTFACH_VORSATZ + kurzname.upper().replace("-", "_") + "_"
         angaben = {name: u.get(vorsatz + name, "").strip() for name in POSTFACH_ANGABEN}
         angaben["PASSWORT"] = u.get(vorsatz + "PASSWORT", "")  # ein Passwort darf mit Leerzeichen enden
+        angaben["SMTP_PASSWORT"] = u.get(vorsatz + "SMTP_PASSWORT", "")
         try:
             # Der Server ist ein Name oder eine Adresse, ohne „imaps://“ und ohne Port (der steht in _PORT).
             if not (angaben["BENUTZER"] and angaben["PASSWORT"].strip() and _HOST.fullmatch(angaben["HOST"])):
@@ -118,10 +141,11 @@ def _postfaecher(u) -> tuple[Postfach, ...]:
             adressen = tuple(dict.fromkeys(regeln.mailadresse_lesen(a) for a in angaben["ADRESSEN"].split(",") if a.strip()))
             bezeichnung = regeln.text_lesen(angaben["BEZEICHNUNG"] or kurzname, 80, "postfach", pflicht=True)
             gesendet = regeln.text_lesen(angaben["GESENDET"], 200, "postfach")
+            smtp = _smtp(angaben)
         except Fehler:
             raise Fehler("postfach", postfach=kurzname) from None  # nennt das Postfach, nie eine seiner Angaben
         ergebnis.append(Postfach(kurzname=kurzname, host=angaben["HOST"], benutzer=angaben["BENUTZER"], passwort=angaben["PASSWORT"],
-                                 port=port, adressen=adressen, bezeichnung=bezeichnung, gesendet=gesendet))
+                                 port=port, adressen=adressen, bezeichnung=bezeichnung, gesendet=gesendet, smtp=smtp))
     return tuple(ergebnis)
 
 

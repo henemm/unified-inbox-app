@@ -286,3 +286,43 @@ def test_zeilenumbruch_im_kopf_abgelehnt(speicher, konto, server, betreff):  # A
         antworten(speicher, server, nummer, schluessel="k-2")
     assert server.mails == [] and ausgang(speicher) == []
     assert not any(b.upper().startswith("RCPT") and "boese" in b for b in server.befehle)
+
+
+# ---- Nachträge aus der Gegenprüfung (Klarstellungen der Spec) ------------------------------------------------------
+
+def test_ersetzen_entfernt_keinen_eintrag(speicher, konto, server):  # AC-8 (Klarstellung: auch kein Ersetzen)
+    nummer = aufnehmen(speicher, konto, rohmail())
+    eintrag = antworten(speicher, server, nummer)
+    offen = _eintrag(speicher, schluessel="k-offen")
+    spalten = "(id, einmal_schluessel, zeit, konto, an_adresse, herkunft, geaendert, geraet, pruefwert)"
+    for sql, werte in ((f"REPLACE INTO ausgang {spalten} VALUES (?, 'k-neu', 'z', 'x', 'x@y.example', '{{}}', 0, 'g', 'p')",
+                        (eintrag["nummer"],)),
+                       (f"INSERT OR REPLACE INTO ausgang {spalten} VALUES (NULL, ?, 'z', 'x', 'x@y.example', '{{}}', 0, 'g', 'p')",
+                        ("k-1",)),
+                       ("UPDATE OR REPLACE ausgang SET einmal_schluessel = 'k-1' WHERE id = ?", (offen["nummer"],)),
+                       ("UPDATE OR REPLACE ausgang SET id = ? WHERE id = ?", (eintrag["nummer"], offen["nummer"]))):
+        with pytest.raises(sqlite3.DatabaseError):
+            speicher.db.execute(sql, werte)
+    assert speicher.ausgang_holen(eintrag["nummer"]) == eintrag
+    assert speicher.ausgang_holen(offen["nummer"]) == offen
+    assert len(ausgang(speicher)) == 2
+
+
+def test_unerwarteter_fehler_beim_senden_setzt_fehler(speicher, konto, server):  # AC-5 (Klarstellung)
+    nummer = aufnehmen(speicher, konto, rohmail())
+
+    class Kaputt:
+        def send_message(self, *args, **kwargs):
+            raise ValueError("unerwartet")
+
+        def quit(self):
+            pass
+
+        def close(self):
+            pass
+
+    with pytest.raises(ValueError):
+        antworten(speicher, server, nummer, schluessel="k-kaputt", verbinden=lambda _z: Kaputt())
+    eintrag = speicher.ausgang_holen(einmal_schluessel="k-kaputt")
+    assert eintrag["ergebnis"] == "fehler" and eintrag["fehlertext"]
+    assert "geheim" not in eintrag["fehlertext"]
