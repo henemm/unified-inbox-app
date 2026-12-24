@@ -60,7 +60,7 @@ def test_kataloge_nennen_jeden_kanal_und_jede_art():
                 | {"zuordnung." + z for z in regeln.ZUORDNUNG_STAENDE if z and z != "vergessen"}
                 | {"grund." + g for g in regeln.VORSCHLAG_GRUENDE} | {"stoerung." + g for g in regeln.ZUSTAND_GRUENDE} | {"vorschlag." + v for v in regeln.VORSCHLAG_STAENDE}
                 | {"verlauf." + v for v in regeln.VERLAUF_PERSON} | {"offen.wartet_auf_mich", "offen.ich_warte"} | set(WORTLAUTE))
-    assert {k for k in texte.KATALOGE["de"] if not k.startswith(("fehler.", "betrieb.", "konnektor.", "oauth.", "web."))} == erwartet
+    assert {k for k in texte.KATALOGE["de"] if not k.startswith(("fehler.", "betrieb.", "konnektor.", "google.", "oauth.", "web."))} == erwartet
 
 
 def test_text_mit_angaben_und_rueckfall_auf_deutsch():
