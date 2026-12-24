@@ -1,0 +1,135 @@
+<!doctype html><html lang="de"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Entwurf: Seiten „Termine“ und „Termin“ (#22)</title>
+<style>
+body{margin:0;background:#E9ECE7;color:#1A2521;font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;padding:24px 16px 48px}
+header{max-width:1500px;margin:0 auto 20px}header h2{margin:0 0 4px;font-size:26px}header p{margin:0;color:#4C5752}
+h4.band{max-width:1500px;margin:28px auto 12px;font-size:18px;border-bottom:1px solid #D3D9D0;padding-bottom:4px}
+.cols{display:flex;gap:28px;flex-wrap:wrap;justify-content:center;max-width:1500px;margin:0 auto}
+.c{display:flex;flex-direction:column;align-items:center;gap:8px}
+.c b{font-size:15px}.c span.u{font-size:13px;color:#4C5752;max-width:340px;text-align:center}
+.ph{width:340px;height:700px;border:8px solid #1A2521;border-radius:34px;overflow:hidden;background:#F2F4F0;box-shadow:0 6px 18px rgba(0,0,0,.15);position:relative}
+.scr{height:100%;overflow:hidden;padding:20px 16px 0}
+.nav{position:absolute;left:0;right:0;bottom:0;height:56px;display:flex;background:#fff;border-top:1px solid #D3D9D0}
+.nav i{flex:1;font-style:normal;font-size:12px;font-weight:600;color:#4C5752;display:flex;align-items:center;justify-content:center;text-align:center}
+.nav i.on{color:#1F6F5B;background:#E3EFEA}
+h1{font-size:26px;line-height:1.15;margin:0 0 4px}
+p{margin:0 0 6px}.mu{color:#4C5752;font-size:14px}
+.tag{font-size:14px;font-weight:700;color:#4C5752;margin:14px 0 4px}
+.k{background:#fff;border:1px solid #D3D9D0;border-radius:16px;padding:11px 13px;margin-top:8px}
+.k .t{display:flex;gap:8px;justify-content:space-between;align-items:flex-start}
+.k .ti{font-weight:600}
+.k .z{font-size:13px;color:#4C5752;white-space:nowrap}
+.k .m{font-size:14px;color:#4C5752}
+.z-s,.z-b,.z-v,.z-u{display:inline-block;padding:1px 9px;font-size:13px;font-weight:600;border-radius:99px;margin-top:5px}
+.z-s{color:#17543F;background:#E3EFEA}.z-b{color:#fff;background:#1F6F5B}
+.z-v{color:#8A4B08;background:#FBEFD9}.z-u{color:#4C5752;background:#E8EBE6;border:1px dashed #8A948E}
+.kan{display:inline-flex;width:22px;height:22px;border-radius:7px;background:#E3EFEA;color:#1F6F5B;font-size:11px;font-weight:700;align-items:center;justify-content:center;margin-right:6px}
+.btn{display:block;width:100%;min-height:44px;margin-top:8px;border-radius:12px;font:inherit;font-weight:600;border:1px solid #1F6F5B;text-align:center;line-height:42px}
+.pri{color:#fff;background:#1F6F5B}.sek{color:#1F6F5B;background:#fff}
+.zeile{display:flex;gap:8px}.zeile .btn{flex:1}
+.beleg{background:#F2F4F0;border-radius:10px;padding:8px 10px;margin-top:8px;font-size:14px}
+.beleg .qq{display:block;color:#1A2521;font-style:normal;margin-top:2px}
+.lk{color:#1F6F5B;font-weight:600;font-size:14px;text-decoration:underline}
+.gross{border-radius:16px;padding:14px 14px;margin-top:12px}
+.gross.s{background:#E3EFEA;border:1px solid #1F6F5B}
+.gross.v{background:#FBEFD9;border:1px solid #8A4B08}
+.gross .h{font-size:13px;font-weight:700;letter-spacing:.02em;text-transform:uppercase;color:#4C5752}
+.gross .st{font-size:20px;font-weight:700;line-height:1.2;margin:2px 0 4px}
+.pers .n{font-weight:600}.pers .v{font-size:14px;color:#4C5752}
+.off{font-size:13px;font-weight:600;color:#8A4B08;background:#FBEFD9;border-radius:99px;padding:1px 9px;display:inline-block;margin-top:4px}
+.band2{border-left:5px solid #1F6F5B;padding-left:10px}
+.band2.v{border-color:#8A4B08}.band2.u{border-color:#8A948E}
+.klein{font-size:12px;color:#4C5752}
+.tbl{width:100%;border-collapse:collapse;font-size:14px;margin-top:6px}.tbl td{padding:5px 0;border-top:1px solid #E3E7E0;vertical-align:top}.tbl td:first-child{color:#4C5752;width:34%}
+.ban{background:#FBEFD9;color:#8A4B08;border-radius:12px;padding:8px 12px;font-weight:600;font-size:14px;margin:10px 0 0}
+</style>
+<header><h2>Seiten „Termine“ und „Termin“ – Entwurf der Gestaltung (#22)</h2><p>Nur hell, Handy-Format, Farben und Karten wie im Eingang. Alle Daten und Namen erfunden. Je Seite zwei Varianten; Empfehlung jeweils Variante A.</p></header>
+
+<h4 class="band">Seite „Termine“ – Liste</h4>
+<div class="cols">
+<div class="c"><b>Variante A – nach Tagen, Herkunft in jeder Zeile (Empfehlung)</b>
+<div class="ph"><div class="scr"><h1>Termine</h1><p class="mu">Privat und dienstlich, die nächsten 14 Tage</p>
+<div class="ban">1 Vermutung wartet auf dich</div>
+<div class="tag">Morgen · Fr 25.12.</div>
+<div class="k"><div class="t"><span class="ti">Gartenfest besprechen</span><span class="z">10:00</span></div><div class="m">Sabine Roth, Mehmet Yilmaz · privat</div><span class="z-s">Sicher · Einladung per Mail</span></div>
+<div class="tag">Mo 28.12.</div>
+<div class="k"><div class="t"><span class="ti">Angebot Werkstatt</span><span class="z">09:30</span></div><div class="m">Jonas Albrecht · dienstlich</div><span class="z-v">Vermutet · Mail von Jonas A.</span></div>
+<div class="k"><div class="t"><span class="ti">Zahnarzt</span><span class="z">14:00</span></div><div class="m">privat</div><span class="z-u">Herkunft unbekannt</span></div>
+<div class="tag">Mi 30.12.</div>
+<div class="k"><div class="t"><span class="ti">Jahresabschluss Team</span><span class="z">ganztags</span></div><div class="m">5 Teilnehmer · dienstlich</div><span class="z-b">Von dir bestätigt</span></div>
+</div><div class="nav"><i>Eingang</i><i class="on">Termine</i><i>Personen</i><i>Suche</i><i>Mehr</i></div></div>
+<span class="u">Gleiche Karten wie im Eingang. Die Herkunft steht in jeder Zeile als Zeichen: grün sicher, bernstein vermutet, grau unbekannt. Reihenfolge nur nach Zeit.</span></div>
+
+<div class="c"><b>Variante B – nach Herkunft gruppiert</b>
+<div class="ph"><div class="scr"><h1>Termine</h1><p class="mu">Privat und dienstlich, die nächsten 14 Tage</p>
+<div class="tag">Zu prüfen (1)</div>
+<div class="k band2 v"><div class="t"><span class="ti">Angebot Werkstatt</span><span class="z">Mo 28.12.</span></div><div class="m">Claude vermutet: gehört zur Mail von Jonas Albrecht</div><div class="zeile"><span class="btn pri">Ja, stimmt</span><span class="btn sek">Nein</span></div></div>
+<div class="tag">Mit bekannter Herkunft (2)</div>
+<div class="k band2"><div class="t"><span class="ti">Gartenfest besprechen</span><span class="z">Fr 25.12.</span></div><div class="m">Einladung per Mail, Sabine Roth</div></div>
+<div class="k band2"><div class="t"><span class="ti">Jahresabschluss Team</span><span class="z">Mi 30.12.</span></div><div class="m">Von dir bestätigt</div></div>
+<div class="tag">Herkunft unbekannt (1)</div>
+<div class="k band2 u"><div class="t"><span class="ti">Zahnarzt</span><span class="z">Mo 28.12.</span></div><div class="m">Kein Hinweis gefunden</div></div>
+</div><div class="nav"><i>Eingang</i><i class="on">Termine</i><i>Personen</i><i>Suche</i><i>Mehr</i></div></div>
+<span class="u">Das Offene steht oben und lässt sich gleich in der Liste entscheiden. Preis: Die Liste ist nicht mehr nach Zeit geordnet; wann etwas ansteht, ist schwerer zu überblicken.</span></div>
+</div>
+
+<h4 class="band">Seite „Termin“ – ein Termin mit vermuteter Herkunft (schwierigster Fall)</h4>
+<div class="cols">
+<div class="c"><b>Variante A – Woher zuerst, dann die Teilnehmer (Empfehlung)</b>
+<div class="ph"><div class="scr"><p class="mu"><span class="lk">‹ Termine</span></p><h1>Angebot Werkstatt</h1><p class="mu">Mo 28.12. · 09:30–10:30 · dienstlich · Werkstatt Nord</p>
+<div class="gross v"><div class="h">Woher kommt der Termin?</div><div class="st">Vermutet</div>
+<p style="font-size:14px">Claude denkt: gehört zur Mail von Jonas Albrecht.</p>
+<div class="beleg">Beleg · Mail vom 14.12.<span class="qq">„Können wir das Angebot am 28. kurz durchgehen?“</span><span class="lk">Unterhaltung öffnen</span></div>
+<div class="zeile"><span class="btn pri">Ja, stimmt</span><span class="btn sek">Nein, verwerfen</span></div></div>
+<div class="tag">Was bisher war</div>
+<div class="k pers"><div class="n">Jonas Albrecht</div><div class="v">Kontakt seit 03.2025 · zuletzt vor 3 Tagen<br><span class="kan">M</span><span class="kan">W</span>2 Kanäle · 6 Unterhaltungen</div><span class="off">Wartet auf dich</span></div>
+<div class="k pers"><div class="n">Lena Berger</div><div class="v">Noch kein Kontakt</div></div>
+</div><div class="nav"><i>Eingang</i><i class="on">Termine</i><i>Personen</i><i>Suche</i><i>Mehr</i></div></div>
+<span class="u">In zehn Sekunden: großes Feld „Woher“ mit Stufe, Beleg und den zwei Knöpfen; darunter pro Person eine Zeile Vorgeschichte und das Offene als Zeichen.</span></div>
+
+<div class="c"><b>Variante B – Kopf kompakt, Herkunft als Tabelle</b>
+<div class="ph"><div class="scr"><p class="mu"><span class="lk">‹ Termine</span></p><h1>Angebot Werkstatt</h1><p class="mu">Mo 28.12. · 09:30–10:30 · dienstlich · Werkstatt Nord</p>
+<span class="z-v">Vermutet</span>
+<div class="k"><div class="tag" style="margin-top:0">Teilnehmer</div>
+<table class="tbl"><tr><td>Jonas Albrecht</td><td>seit 03.2025, zuletzt vor 3 Tagen, Mail und WhatsApp, 6 Unterhaltungen, <b>wartet auf dich</b></td></tr><tr><td>Lena Berger</td><td>noch kein Kontakt</td></tr></table></div>
+<div class="k"><div class="tag" style="margin-top:0">Herkunft</div>
+<p style="font-size:14px">Claude vermutet: gehört zur Mail von Jonas Albrecht vom 14.12.<br><span class="lk">Beleg ansehen</span></p>
+<div class="zeile"><span class="btn pri">Ja, stimmt</span><span class="btn sek">Nein, verwerfen</span></div></div>
+</div><div class="nav"><i>Eingang</i><i class="on">Termine</i><i>Personen</i><i>Suche</i><i>Mehr</i></div></div>
+<span class="u">Dichter, mehr auf einen Blick, aber die Herkunft steht unter den Personen und der Beleg ist erst nach einem weiteren Tipp zu sehen.</span></div>
+</div>
+
+<h4 class="band">Seite „Termin“ – die anderen Fälle (Variante A)</h4>
+<div class="cols">
+<div class="c"><b>Sicher</b>
+<div class="ph"><div class="scr"><p class="mu"><span class="lk">‹ Termine</span></p><h1>Gartenfest besprechen</h1><p class="mu">Fr 25.12. · 10:00–11:00 · privat · bei Sabine</p>
+<div class="gross s"><div class="h">Woher kommt der Termin?</div><div class="st">Sicher</div>
+<p style="font-size:14px">Die Einladung kam per Mail und trägt dieselbe Termin-Kennung.</p>
+<div class="beleg">Beleg · Mail von Sabine Roth, 12.12.<span class="qq">„Einladung: Gartenfest besprechen“</span><span class="lk">Unterhaltung öffnen</span></div>
+<span class="btn sek" style="margin-top:10px">Stimmt nicht, verwerfen</span></div>
+<div class="tag">Was bisher war</div>
+<div class="k pers"><div class="n">Sabine Roth</div><div class="v">Kontakt seit 06.2024 · zuletzt gestern<br><span class="kan">M</span>1 Kanal · 14 Unterhaltungen</div></div>
+<div class="k pers"><div class="n">Mehmet Yilmaz</div><div class="v">Kontakt seit 11.2025 · zuletzt vor 9 Tagen<br><span class="kan">M</span><span class="kan">W</span>2 Kanäle · 5 Unterhaltungen</div><span class="off">Du wartest auf Antwort</span></div>
+</div><div class="nav"><i>Eingang</i><i class="on">Termine</i><i>Personen</i><i>Suche</i><i>Mehr</i></div></div>
+<span class="u">Sicher braucht kein Bestätigen; Verwerfen bleibt möglich, falls die Einladung nicht dazugehört.</span></div>
+
+<div class="c"><b>Unbekannt</b>
+<div class="ph"><div class="scr"><p class="mu"><span class="lk">‹ Termine</span></p><h1>Zahnarzt</h1><p class="mu">Mo 28.12. · 14:00–14:45 · privat</p>
+<div class="gross" style="background:#E8EBE6;border:1px dashed #8A948E"><div class="h">Woher kommt der Termin?</div><div class="st">Herkunft unbekannt</div>
+<p style="font-size:14px">Zu diesem Termin wurde keine Nachricht gefunden. Er steht nur im Kalender.</p></div>
+<div class="tag">Was bisher war</div>
+<div class="k pers"><div class="n">Nur du</div><div class="v">Keine weiteren Teilnehmer</div></div>
+</div><div class="nav"><i>Eingang</i><i class="on">Termine</i><i>Personen</i><i>Suche</i><i>Mehr</i></div></div>
+<span class="u">Ehrlich leer statt geraten: nichts zu bestätigen, nichts zu verwerfen.</span></div>
+
+<div class="c"><b>Von dir bestätigt</b>
+<div class="ph"><div class="scr"><p class="mu"><span class="lk">‹ Termine</span></p><h1>Jahresabschluss Team</h1><p class="mu">Mi 30.12. · ganztags · dienstlich</p>
+<div class="gross s"><div class="h">Woher kommt der Termin?</div><div class="st">Von dir bestätigt</div>
+<p style="font-size:14px">Du hast am 20.12. bestätigt, dass er zur Mail von Jonas Albrecht gehört.</p>
+<div class="beleg">Beleg · Mail vom 18.12.<span class="qq">„Wann machen wir den Jahresabschluss?“</span><span class="lk">Unterhaltung öffnen</span></div>
+<span class="btn sek" style="margin-top:10px">Doch nicht, verwerfen</span></div>
+<div class="tag">Was bisher war</div>
+<div class="k pers"><div class="n">Jonas Albrecht</div><div class="v">Kontakt seit 03.2025 · zuletzt vor 3 Tagen<br><span class="kan">M</span><span class="kan">W</span>2 Kanäle · 6 Unterhaltungen</div></div>
+<p class="klein" style="margin-top:8px">und 4 weitere · alle anzeigen</p>
+</div><div class="nav"><i>Eingang</i><i class="on">Termine</i><i>Personen</i><i>Suche</i><i>Mehr</i></div></div>
+<span class="u">Lange Teilnehmerlisten werden nach den ersten drei gekürzt.</span></div>
+</div>
