@@ -36,6 +36,14 @@ warten_bis_gesund() {
     done
 }
 
+# UTC mit Millisekunden, etwa 20260102T030405006Z. Ohne das Programm date: Das von Ubuntu 26.04 (uutils) verliert bei
+# %3N führende Nullen, dann sortieren Sicherungen derselben Sekunde falsch und das Aufräumen löscht die falsche.
+zeitstempel() {
+    local jetzt=$EPOCHREALTIME bruch  # Sekunden, Punkt oder Komma je nach Sprache, sechs Stellen
+    bruch=${jetzt#*[.,]}
+    TZ=UTC printf '%(%Y%m%dT%H%M%S)T%sZ' "${jetzt%[.,]*}" "${bruch:0:3}"
+}
+
 # Über die Backup-Schnittstelle von SQLite, damit auch der Inhalt des Journals (-wal) mitkommt; danach geprüft.
 datenbank_sichern() {
     python3 -I - "$DB" "$1" <<'PYTHON'
@@ -236,7 +244,7 @@ main() {
     if [ -e "$DB" ]; then
         DB_BESITZER=$(stat -c %u:%g -- "$DB") DB_RECHTE=$(stat -c %a -- "$DB")
         local ziel
-        ziel="$ORDNER/sicherung/inbox-$(date -u +%Y%m%dT%H%M%S%3NZ)-${ALT:0:12}.sqlite"
+        ziel="$ORDNER/sicherung/inbox-$(zeitstempel)-${ALT:0:12}.sqlite"
         UNFERTIG="$ziel"
         (umask 077; datenbank_sichern "$ziel") || abbruch "Die Datenbank ließ sich nicht sichern."
         UNFERTIG=""

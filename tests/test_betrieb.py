@@ -2,6 +2,7 @@
 
 Das Skript läuft gegen ein echtes, temporäres git-Repo; `systemctl`, `python3 -m venv` samt pip und `curl` sind
 Attrappen. Kein Netz, keine Rechte als root. Die Datenbank ist eine echte SQLite-Datei."""
+import calendar
 import fcntl
 import getpass
 import os
@@ -64,6 +65,13 @@ chmod +x "$3/bin/python"
 CURL = """#!/bin/bash
 [ -e {t}/an ] || exit 7
 if [ -e {t}/krank-$(cat {o}/software/inbox/stand.txt) ]; then echo '{{"ok": false}}'; else echo '{{"ok": true}}'; fi
+"""
+# Wie date aus den uutils 0.10.0 (Ubuntu 26.04): Millisekunden verlieren führende Nullen, aus 005 wird 500.
+DATE = """#!/bin/bash
+ms=${EPOCHREALTIME#*[.,]}; ms=${ms:0:3}
+while [ "${ms#0}" != "$ms" ]; do ms=${ms#0}; done
+ms=${ms}000
+TZ=UTC printf '%(%Y%m%dT%H%M%S)T%sZ\\n' "${EPOCHREALTIME%[.,]*}" "${ms:0:3}"
 """
 
 
@@ -355,6 +363,39 @@ def test_alte_umgebungen_und_sicherungen_werden_aufgeraeumt(eingerichtet):
     assert {p.name for p in s.ordner.glob("python-*")} == set(links[-2:])
     sicherungen = sorted(s.sicherung.iterdir())
     assert [s.staende(p)[1] for p in sicherungen] == [3, 4, 5, 6, 7]
+
+
+@pytest.mark.parametrize("trenner", [".", ","])
+def test_name_der_sicherung_behaelt_fuehrende_nullen(eingerichtet, trenner):
+    """Drei Sicherungen in derselben Sekunde: Der Name muss nach der Zeit sortieren, in UTC, ohne das Programm date."""
+    s = eingerichtet
+    (s.tmp / "stubs" / "date").write_text(DATE)
+    (s.tmp / "stubs" / "date").chmod(0o755)
+    uhr = s.tmp / "uhr.sh"
+    s.umgebung.update(BASH_ENV=str(uhr), TZ="Asia/Tokyo")
+    erwartet = []
+    for nummer, bruch in ((2, "005999"), (3, "042000"), (4, "105000")):
+        # Nach unset ist EPOCHREALTIME eine gewöhnliche Variable; 1767225599 ist der 31.12.2025, 23:59:59 UTC.
+        uhr.write_text(f"unset EPOCHREALTIME; EPOCHREALTIME=1767225599{trenner}{bruch}\n")
+        erwartet.append(f"inbox-20251231T235959{bruch[:3]}Z-{s.head()[:12]}.sqlite")
+        s.neuer_stand(nummer)
+        r = s.lauf()
+        assert r.returncode == 0, r.stdout + r.stderr
+    sicherungen = sorted(s.sicherung.iterdir())
+    assert [p.name for p in sicherungen] == erwartet
+    assert [s.staende(p)[1] for p in sicherungen] == [1, 2, 3]
+
+
+def test_name_der_sicherung_nennt_die_echte_zeit(eingerichtet):
+    s = eingerichtet
+    s.umgebung["TZ"] = "Asia/Tokyo"
+    s.neuer_stand(2)
+    vorher = time.time()
+    assert s.lauf().returncode == 0
+    (sicherung,) = s.sicherung.iterdir()
+    teile = re.fullmatch(r"inbox-(\d{8}T\d{6})(\d{3})Z-[0-9a-f]{12}\.sqlite", sicherung.name)
+    zeit = calendar.timegm(time.strptime(teile[1], "%Y%m%dT%H%M%S")) + int(teile[2]) / 1000
+    assert vorher - 0.001 <= zeit <= time.time()
 
 
 # --- Vorlagen ---
