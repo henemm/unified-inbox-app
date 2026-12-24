@@ -704,12 +704,6 @@ function terminZeile(x, morgen) {
     el('div', {}, el('p', { class: 'titel', text: x.titel }), herkunft)));
 }
 
-function quellenKarte(quellen) {
-  return el('section', { class: ['karte', 'warnung'] },
-    el('h2', { text: quellen.length === 1 ? t('web.heute.quelle_eine') : fmt(t('web.heute.quellen'), { n: quellen.length }) }),
-    ...quellen.map((q) => el('p', { text: fmt(t('web.heute.quelle_text'), { name: q.bezeichnung, seit: nachrichtZeit(q.seit) }) })));
-}
-
 function seiteHeute() {
   const fehler = el('p', { class: 'fehler', role: 'alert' });
   const inhalt = el('div', {});
@@ -733,7 +727,6 @@ function seiteHeute() {
     }
     const termine = [...h.termine.heute.map((x2) => terminZeile(x2, false)), ...h.termine.morgen.map((x2) => terminZeile(x2, true))];
     if (termine.length) teile.push(el('h2', { class: 'abschnitt', text: t('web.heute.termine') }), el('ul', { class: 'termine' }, ...termine));
-    if (h.quellen.length) teile.push(quellenKarte(h.quellen));
     inhalt.replaceChildren(...teile);
   }
   laden();
@@ -1064,10 +1057,60 @@ function seiteEinstellungen() {
   return el('main', { class: 'personen-seite' }, el('h1', { text: t('web.nav.einstellungen') }), fehler, inhalt);
 }
 
+// Symbole der Leiste (Gestaltung A): Strichzeichnungen im Raster 24, in der Schriftfarbe, ohne eigene Farbe.
+const SYMBOLE = {
+  heute: [['circle', { cx: 12, cy: 12, r: 4.2 }], ['path', { d: 'M12 2.5v2.3M12 19.2v2.3M2.5 12h2.3M19.2 12h2.3M5.3 5.3l1.6 1.6M17.1 17.1l1.6 1.6M18.7 5.3l-1.6 1.6M6.9 17.1l-1.6 1.6' }]],
+  eingang: [['path', { d: 'M3.5 13.5 6 5h12l2.5 8.5V19H3.5z' }], ['path', { d: 'M3.5 13.5h5l1.2 2.3h4.6l1.2-2.3h5' }]],
+  termine: [['rect', { x: 3.5, y: 5, width: 17, height: 15, rx: 3 }], ['path', { d: 'M3.5 10h17M8 3v4M16 3v4' }]],
+  personen: [['circle', { cx: 12, cy: 8.5, r: 3.8 }], ['path', { d: 'M4.5 20c.8-4 3.8-6 7.5-6s6.7 2 7.5 6' }]],
+  suche: [['circle', { cx: 10.5, cy: 10.5, r: 6.5 }], ['path', { d: 'm15.5 15.5 5 5' }]],
+  einstellungen: [['path', { d: 'M4 7h9M17 7h3M4 17h3M11 17h9' }], ['circle', { cx: 15, cy: 7, r: 2.3 }], ['circle', { cx: 9, cy: 17, r: 2.3 }]],
+};
+
+function symbol(ziel) {
+  const ns = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(ns, 'svg');
+  for (const [k, v] of Object.entries({ viewBox: '0 0 24 24', width: 24, height: 24, fill: 'none', stroke: 'currentColor', 'stroke-width': 1.8, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true', focusable: 'false' })) svg.setAttribute(k, v);
+  for (const [name, eigenschaften] of SYMBOLE[ziel]) {
+    const teil = document.createElementNS(ns, name);
+    for (const [k, v] of Object.entries(eigenschaften)) teil.setAttribute(k, v);
+    svg.append(teil);
+  }
+  return svg;
+}
+
+// Selbstprüfung am Handy: Passt jeder Name in seinen Eintrag? Sonst zeigt die Leiste nur Symbole; die Namen bleiben als Beschriftung.
+function leistePruefen() {
+  const nav = document.querySelector('nav');
+  if (!nav) return;
+  nav.classList.remove('nur');
+  if (!matchMedia('(max-width: 767.98px)').matches) return;
+  const zuEng = [...nav.querySelectorAll('a:not(.sk)')].some((a) => {
+    const name = a.querySelector('span');
+    return a.clientWidth < 44 || name.scrollWidth > name.clientWidth;
+  });
+  if (zuEng) nav.classList.add('nur');
+}
+
+// Die Zahl gestörter Quellen sitzt an Setup; sie kommt erst nach dem Zeichnen der Seite dazu.
+async function stoerungZeigen(nav) {
+  try {
+    const n = (await holen('/api/heute')).quellen.length;
+    const link = nav.querySelector('a[href="#/einstellungen"]');
+    if (!n || !link.isConnected) return;
+    // Der gesprochene Name nennt die Störung; die Zahl selbst ist nur zum Sehen.
+    link.append(el('b', { class: 'zahl', 'aria-hidden': 'true', text: String(n) }),
+      el('span', { class: 'nur-sr', text: fmt(t(n === 1 ? 'web.nav.stoerung_eine' : 'web.nav.stoerung_mehr'), { n }) }));
+  } catch {
+    // Ohne Zahl bleibt Setup, wie es ist.
+  }
+}
+
 function rahmen(aktiv, rest) {
   const nav = el('nav');
   for (const ziel of NAV) {
-    const a = el('a', { href: '#/' + ziel, text: t('web.nav.' + ziel) });
+    const a = el('a', { href: '#/' + ziel }, symbol(ziel), el('span', { text: t('web.nav.' + ziel) }));
+    if (ziel === 'suche') a.classList.add('sk');
     if (ziel === aktiv || (aktiv === 'ueberblick' && ziel === 'heute')) a.setAttribute('aria-current', 'page');
     // Sofort zeigen statt auf das spätere hashchange zu warten.
     a.addEventListener('click', (ereignis) => {
@@ -1077,6 +1120,10 @@ function rahmen(aktiv, rest) {
     });
     nav.append(a);
   }
+  requestAnimationFrame(() => {
+    leistePruefen();
+    stoerungZeigen(nav);
+  });
   const inhalt = aktiv === 'heute' ? seiteHeute() : aktiv === 'ueberblick' ? seiteUeberblick() : aktiv === 'eingang' ? seiteGeteilt()
     : aktiv === 'termine' ? (/^\d+$/.test(rest ?? '') ? seiteTermin(rest) : seiteTermine())
       : aktiv === 'personen' ? (/^\d+$/.test(rest ?? '') ? seitePerson(rest) : seitePersonen())
@@ -1126,6 +1173,7 @@ async function starten() {
     gestoert = true;
   }
   addEventListener('hashchange', zeigen);
+  addEventListener('resize', leistePruefen);
   zeigen();
   const fehler = document.querySelector('.fehler');
   if (gestoert && fehler) fehler.textContent = t('web.fehler');

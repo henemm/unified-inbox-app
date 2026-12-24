@@ -10,8 +10,13 @@
   --auf-ac: #FFFFFF;
   --tint: #E3EFEA;
   --fehler: #A1260F;
-  --navbreite: 220px;
+  --navbreite: 244px;
   --leiste: 64px;
+  --glas: rgba(255, 255, 255, 0.74);
+  --linie: rgba(26, 37, 33, 0.11);
+  --schatten: 0 10px 30px rgba(26, 37, 33, 0.16);
+  --zahl: #B3261E;
+  --auf-zahl: #FFFFFF;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -25,6 +30,11 @@
     --auf-ac: #0B1A15;
     --tint: #21352D;
     --fehler: #FF9C87;
+    --glas: rgba(28, 36, 33, 0.72);
+    --linie: rgba(231, 238, 234, 0.12);
+    --schatten: 0 10px 30px rgba(0, 0, 0, 0.5);
+    --zahl: #FF8A78;
+    --auf-zahl: #2A0B06;
   }
 }
 
@@ -89,60 +99,138 @@ input:focus-visible, button:focus-visible, a:focus-visible { outline: 3px solid 
 .fehler { margin-top: 12px; color: var(--fehler); font-weight: 600; }
 .fehler:empty { display: none; }
 
-/* Rahmen mit Navigation: am Handy unten als Leiste, ab 768 px links als Spalte */
+/* Rahmen mit Navigation (Gestaltung A): am Handy eine schwebende Glasleiste mit fünf Punkten und rundem Suchknopf daneben,
+   ab 768 px eine Glasseitenleiste links. */
 nav {
   position: fixed;
-  left: 0;
-  right: 0;
-  bottom: 0;
+  left: 14px;
+  right: 86px;
+  bottom: calc(22px + env(safe-area-inset-bottom));
+  height: var(--leiste);
   display: flex;
-  background: var(--sf);
-  border-top: 1px solid var(--li);
-  padding-bottom: env(safe-area-inset-bottom);
-  z-index: 1;
+  padding: 4px;
+  background: var(--glas);
+  -webkit-backdrop-filter: blur(18px) saturate(180%);
+  backdrop-filter: blur(18px) saturate(180%);
+  border: 1px solid var(--linie);
+  border-radius: 32px;
+  box-shadow: var(--schatten);
+  z-index: 5;
 }
 
 nav a {
-  flex: 1 1 auto; /* sechs Einträge: das längste Wort („Einstellungen“) bekommt mehr Platz und bricht nicht um */
+  position: relative;
+  flex: 1 1 0;
   display: flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
-  min-height: var(--leiste);
-  padding: 4px 0;
-  font-size: 12px;
+  gap: 2px;
+  min-height: 44px;
+  border-radius: 28px;
+  font-size: 10px;
   font-weight: 600;
+  line-height: 1.2;
   color: var(--mu);
-  text-align: center;
   text-decoration: none;
+  transition: background-color 0.25s ease, color 0.25s ease;
 }
 
-nav a[aria-current="page"] { color: var(--ac); background: var(--tint); }
+nav a span { display: block; max-width: 100%; overflow: hidden; white-space: nowrap; }
 
-.rahmen main { padding-bottom: calc(var(--leiste) + 24px + env(safe-area-inset-bottom)); }
+nav a[aria-current="page"] { color: var(--ac); background: color-mix(in srgb, var(--ac) 14%, transparent); }
+
+/* Der Suchknopf liegt im Dokument zwischen People und Setup, am Handy aber rund neben der Leiste. */
+nav a.sk {
+  position: absolute;
+  top: -1px;
+  left: calc(100% + 9px);
+  flex: none;
+  width: var(--leiste);
+  height: var(--leiste);
+  background: var(--glas);
+  -webkit-backdrop-filter: blur(18px) saturate(180%);
+  backdrop-filter: blur(18px) saturate(180%);
+  border: 1px solid var(--linie);
+  border-radius: 50%;
+  box-shadow: var(--schatten);
+}
+
+nav a.sk[aria-current="page"] { background: color-mix(in srgb, var(--ac) 14%, var(--glas)); }
+nav a span.nur-sr, nav a.sk span, nav.nur a span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+/* Störungszahl an Setup */
+nav b.zahl {
+  position: absolute;
+  top: 3px;
+  left: calc(50% + 6px);
+  min-width: 18px;
+  height: 18px;
+  padding: 0 4px;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 18px;
+  text-align: center;
+  color: var(--auf-zahl);
+  background: var(--zahl);
+  border-radius: 99px;
+}
+
+.rahmen main { padding-bottom: calc(var(--leiste) + 22px + 24px + env(safe-area-inset-bottom)); }
 
 @media (min-width: 768px) {
   nav {
-    top: 0;
+    top: 12px;
     right: auto;
+    bottom: 12px;
+    left: 12px;
     width: var(--navbreite);
+    height: auto;
     flex-direction: column;
     gap: 4px;
-    padding: 24px 12px;
-    border-top: 0;
-    border-right: 1px solid var(--li);
+    padding: 18px 10px;
+    border-radius: 24px;
   }
 
   nav a {
     flex: 0 0 auto;
+    flex-direction: row;
     justify-content: flex-start;
+    gap: 12px;
     min-height: 44px;
-    padding: 9px 12px;
-    font-size: 16px;
-    text-align: left;
-    border-radius: 10px;
+    padding: 9px 14px;
+    font-size: 15px;
+    font-weight: 550;
+    border-radius: 16px;
   }
 
-  .rahmen main { margin-left: var(--navbreite); padding: 32px; }
+  nav a.sk {
+    position: relative;
+    top: auto;
+    left: auto;
+    width: auto;
+    height: auto;
+    background: none;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    border: 0;
+    border-radius: 16px;
+    box-shadow: none;
+  }
+
+  nav a.sk[aria-current="page"] { background: color-mix(in srgb, var(--ac) 14%, transparent); }
+  nav a.sk span, nav.nur a span { position: static; width: auto; height: auto; overflow: visible; clip-path: none; }
+  nav b.zahl { position: static; margin-left: auto; }
+
+  .rahmen main { margin-left: calc(var(--navbreite) + 12px); padding: 32px; }
+}
+
+@media (prefers-contrast: more) {
+  nav, nav a.sk { background: var(--sf); -webkit-backdrop-filter: none; backdrop-filter: none; border-color: var(--mu); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  nav a { transition: none; }
 }
 
 /* Eingang (Entwurf Variante A): Filter als Chips, Unterhaltungen als Karten in zeitlicher Folge */

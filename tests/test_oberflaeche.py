@@ -151,9 +151,9 @@ async def test_rahmen_mit_navigation(dienst, browser):  # AC-12 (Firefox und Web
             assert await ueberschrift(s) == t("web.nav.heute")
             nav = (await s.get_by_role("navigation").bounding_box())
             if groesse is HANDY:
-                assert nav["y"] > groesse["height"] / 2 and nav["width"] >= groesse["width"] - 1
+                assert nav["y"] > groesse["height"] / 2 and nav["width"] < groesse["width"] - 60  # schwebende Leiste (#85)
             else:
-                assert nav["x"] <= 1 and nav["width"] < groesse["width"] / 2 and nav["height"] >= groesse["height"] - 1
+                assert nav["x"] <= 16 and nav["width"] < groesse["width"] / 2 and nav["height"] >= groesse["height"] - 40
             for schluessel in NAV:
                 eintrag = s.get_by_role("navigation").get_by_role("link", name=t("web.nav." + schluessel))
                 await eintrag.click()
