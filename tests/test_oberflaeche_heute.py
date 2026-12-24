@@ -76,15 +76,14 @@ async def test_reihenfolge_und_wortlaut(dienst, monat, browser):  # AC-3, AC-4
     speicher.db.execute("UPDATE konten SET nicht_fuer_claude = 1 WHERE id IN (SELECT id FROM konten LIMIT 2)")
     async with seite(dienst, browser, HANDY, angemeldet=True) as s:
         await s.locator(".karte.ueberblick").wait_for()
-        assert await s.get_by_role("heading", level=1).inner_text() == "Heute"
+        assert await s.get_by_role("heading", level=1).inner_text() == "Today"
         koepfe = [x.strip() for x in await s.locator("main h2").all_inner_texts()]
         wartet = speicher.heute()["wartet_auf_mich"]["anzahl"]
-        assert koepfe == [texte_de.TEXTE["web.heute.karte"], f"Wartet auf dich · {wartet}", "Termine heute und morgen", "Eine Quelle ist gestört"]
+        assert koepfe == [texte_de.TEXTE["web.heute.karte"], f"Wartet auf dich · {wartet}", "Termine heute und morgen"]
         fuss = await _text(s, ".karte.ueberblick .fuss")
         assert fuss.startswith("3 Belege · von Claude zusammengefasst · ") and fuss.endswith(" ausgenommen")
         assert await s.locator(".karte.ueberblick time").count() == 1
-        assert "Geschäftliche E-Mail: seit " in await _text(s, ".karte.warnung")
-        assert "kein Abruf. Neues davon fehlt hier." in await _text(s, ".karte.warnung")
+        assert await s.locator(".karte.warnung").count() == 0  # die Störung steht an Setup, nicht hier (#85)
         assert await s.locator(".karte.ohne").count() == 0
 
 
@@ -158,7 +157,7 @@ async def test_seite_ueberblick_mit_belegnummern(dienst, monat, browser):  # AC-
         assert "#/unterhaltung/" in s.url
     async with seite(dienst, browser, HANDY, angemeldet=True, pfad="/#/ueberblick") as s:
         await s.locator("a.zurueck").click()
-        await s.get_by_role("heading", level=1, name="Heute", exact=True).wait_for()
+        await s.get_by_role("heading", level=1, name="Today", exact=True).wait_for()
         assert s.url.endswith("#/heute")
 
 
@@ -235,10 +234,10 @@ async def test_masse_und_barrierefreiheit_mit_daten(dienst, monat, browser, farb
 async def test_navigation_bricht_am_handy_nicht_um(dienst, browser):  # AC-12
     async with seite(dienst, browser, HANDY, angemeldet=True) as s:
         await s.locator("nav a").first.wait_for()
-        hoehen = await s.eval_on_selector_all("nav a", "es => es.map(e => [e.textContent, e.getBoundingClientRect().height, e.scrollWidth <= e.clientWidth])")
+        hoehen = await s.eval_on_selector_all("nav a:not(.sk)", "es => es.map(e => [e.textContent, e.getBoundingClientRect().height, e.scrollWidth <= e.clientWidth])")
         assert all(ok for _, _, ok in hoehen) and len({round(h) for _, h, _ in hoehen}) == 1
-        umbruch = await s.evaluate("""() => { const a = [...document.querySelectorAll('nav a')].find(e => e.textContent === 'Einstellungen');
-          const r = document.createRange(); r.selectNodeContents(a); return r.getClientRects().length; }""")
+        umbruch = await s.evaluate("""() => { const a = [...document.querySelectorAll('nav a')].find(e => e.textContent === 'Setup');
+          const r = document.createRange(); r.selectNodeContents(a.querySelector('span')); return r.getClientRects().length; }""")
         assert umbruch == 1
 
 

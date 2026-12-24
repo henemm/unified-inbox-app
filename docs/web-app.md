@@ -13,7 +13,7 @@ Startseite.
 - Karte „Überblick von heute früh“ (Claudes Tagesüberblick, kurz; ohne ihn der Hinweis „Heute ohne Überblick von Claude“, der Rest bleibt)
 - „Wartet auf dich“
 - Termine heute und morgen, je mit einer Zeile Herkunft
-- Hinweis, falls eine Quelle gestört ist
+- keine Störungskarte mehr: gestörte Quellen zählt die rote Zahl an Setup (siehe Navigation); Details stehen unter Setup und auf der Seite Überblick
 
 ### Eingang
 
@@ -38,9 +38,9 @@ Startseite.
 
 - Name, Merkmale, Notiz.
 - Kennungen je Kanal.
-- Zeitleiste über alle Kanäle: erster Kontakt, letzter Kontakt, Unterhaltungen.
+- Zeitleiste über alle Kanäle: erster Kontakt, letzter Kontakt, Unterhaltungen (noch nicht gebaut).
 - Offenes: wartet auf mich, ich warte, Zusagen.
-- Kommende und vergangene Termine mit dieser Person.
+- Kommende und vergangene Termine mit dieser Person (noch nicht gebaut).
 - Schalter „Nicht für Claude“.
 - „Trennen“ für falsch zusammengeführte Kennungen, „Person vergessen“ (ganz unten, mit Rückfrage auf der Seite; Nachrichten bleiben).
 
@@ -103,9 +103,9 @@ Spec: `docs/specs/fast/web-app-grundgeruest.md` (#57). Gebaut sind Anmeldeseite,
 - **Auslieferung:** `inbox/seiten.py` liefert `index.html`, `app.js` und `app.css` aus `inbox/oberflaeche/`. Diese Pfade sind ohne Anmeldung offen, die Daten-Schnittstelle bleibt hinter der Anmeldung.
 - **Inhaltsrichtlinie:** streng, nur eigene Quellen, kein Inline-Skript, kein nachgeladenes Fremdes.
 - **Seiten und Hash-Adressen:** Die App wählt die Seite über den Teil hinter `#/`. Die Anmeldung liegt unter `#/anmelden`, das Einrichten des ersten Geräts unter `#/erstes-geraet`, im Rahmen folgen `#/heute` (Startseite), `#/ueberblick`, `#/eingang`, `#/termine`, `#/personen`, `#/suche`, `#/einstellungen`; zum Einrichten führt auch die Ausgabe von `python -m inbox code` (`Einrichten unter: {adresse}/#/erstes-geraet`).
-- **Navigation:** Rahmen mit Navigation für angemeldete Geräte; unangemeldet zeigt die Adresse nur die Anmeldung.
+- **Navigation (Gestaltung A, #85):** Rahmen nur für angemeldete Geräte; unangemeldet zeigt die Adresse nur die Anmeldung. Fünf Punkte Today · Inbox · Meets · People · Setup (die Seitenüberschriften heißen ebenso, in Deutsch und Englisch). Am Handy eine schwebende Glasleiste unten, die Suche ein runder Knopf rechts daneben; ab 768 px eine Glasseitenleiste links mit „Suche“ vor Setup. Die Leiste prüft nach dem Zeichnen und bei Größenänderung selbst, ob jeder Name passt und jeder Eintrag mindestens 44 px breit bleibt; sonst zeigt sie nur Symbole (Klasse `nur`), die Namen bleiben als Beschriftung. Die rote Zahl an Setup zählt gestörte Quellen (aus `/api/heute`), ohne Störung fehlt sie; der Name lautet dann „Setup, N Quellen gestört“. Noch nicht umgestellt: die Optik der Einzelseiten (Karten, Listen, Knöpfe) folgt in einem eigenen Schritt unter #80. Fehlen an der Person noch: Zeitleiste über alle Kanäle und Termine.
 - **Texte:** alle sichtbaren Texte aus dem Katalog (`web.*`), deutsch und englisch.
-- **Tests:** `tests/test_oberflaeche.py` mit Playwright in Chromium, Firefox und WebKit, dazu Kontrast mit `axe-playwright-python`. Browser einmalig einrichten: `.venv/bin/python -m playwright install`.
+- **Tests:** `tests/test_oberflaeche*.py` (Leiste: `test_oberflaeche_leiste.py`) mit Playwright in Chromium, Firefox und WebKit, dazu Kontrast mit `axe-playwright-python`. Browser einmalig einrichten: `.venv/bin/python -m playwright install`.
 
 ## Eigenheiten, die aus den Vorprojekten bekannt sind
 
