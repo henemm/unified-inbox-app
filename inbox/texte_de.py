@@ -88,6 +88,7 @@ TEXTE = {
     "fehler.offen_tage": "Die Zahl der Tage, nach denen nichts mehr als offen gilt, muss zwischen 1 und 3650 liegen.",
     "fehler.kennung_zusammengefuehrt": "Diese Adresse oder Nummer kam durch eine Zusammenführung dazu. Bitte die Zusammenführung zurücknehmen.",
     "fehler.zeitpunkt": "Das ist kein gültiger Zeitpunkt.",
+    "fehler.verworfen_bekannt": "Das hast du schon verworfen; Claude legt es aus denselben Nachrichten nicht erneut an.",
     "fehler.zusage_doppelt": "Diese Zusage ist schon gemerkt und noch offen.",
     "fehler.zusagen_voll": "Hierzu sind schon {anzahl} Zusagen offen; bitte erst erledigte abhaken.",
     "fehler.datum": "Das ist kein gültiges Datum. Bitte als JJJJ-MM-TT angeben.",

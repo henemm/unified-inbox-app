@@ -88,6 +88,7 @@ TEXTE = {
     "fehler.offen_tage": "The number of days after which nothing counts as open must be between 1 and 3650.",
     "fehler.kennung_zusammengefuehrt": "This address or number came with a merge. Please undo the merge instead.",
     "fehler.zeitpunkt": "This is not a valid point in time.",
+    "fehler.verworfen_bekannt": "You already dismissed this; Claude does not add it again from the same messages.",
     "fehler.zusage_doppelt": "This commitment is already stored and still open.",
     "fehler.zusagen_voll": "There are already {anzahl} open commitments here; please mark finished ones as done first.",
     "fehler.datum": "This is not a valid date. Please use YYYY-MM-DD.",

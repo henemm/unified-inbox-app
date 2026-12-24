@@ -230,7 +230,7 @@ async def test_unterhaltungen_und_nachrichten_in_abschnitten(dienst, monat):
     assert buero["unterhaltungen"] and all(u["konto"]["bezeichnung"] == "Mail Büro" for u in buero["unterhaltungen"])
     # Eine Unterhaltung mit ihren Nachrichten, auch die aus dem Konto „Nicht für Claude“: Die Web-Schnittstelle zeigt alles.
     (faden,) = [u for u in alle if u["titel"] == "Angebot Dachstuhl Lindenhof"]
-    assert (await lesen(dienst, f"/api/unterhaltungen/{faden['id']}"))["unterhaltung"] == faden
+    assert (await lesen(dienst, f"/api/unterhaltungen/{faden['id']}"))["unterhaltung"] == {**faden, "eintraege": []}  # + Einträge von Claude (#82)
     juengste = await lesen(dienst, f"/api/unterhaltungen/{faden['id']}/nachrichten?anzahl=2")
     assert [n["richtung"] for n in juengste["nachrichten"]] == ["ausgehend", "eingehend"]
     aeltere = await lesen(dienst, f"/api/unterhaltungen/{faden['id']}/nachrichten?anzahl=2&vor={juengste['weiter']}")
