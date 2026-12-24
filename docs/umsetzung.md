@@ -748,7 +748,7 @@ Spec mit Akzeptanzkriterien: `docs/specs/fast/web-app-grundgeruest.md` (#57, Tei
 
 - **Dateien:** `inbox/seiten.py` (liefert die Oberfläche aus), `inbox/oberflaeche/index.html`, `app.js`, `app.css`; Texte unter `web.*` in `inbox/texte_de.py` und `texte_en.py`.
 - **`python -m inbox code`** nennt jetzt zusätzlich `Einrichten unter: {adresse}/#/erstes-geraet`.
-- **Oberflächentests:** `tests/test_oberflaeche.py` mit Playwright in Chromium, Firefox und WebKit, dazu Kontrastprüfung mit `axe-playwright-python`. Beide Werkzeuge stehen in `requirements.in` und `requirements.txt`. **Die Browser einmalig einrichten:** `.venv/bin/python -m playwright install`.
+- **Oberflächentests:** `tests/test_oberflaeche.py` mit Playwright in Chromium, Firefox und WebKit, dazu Kontrastprüfung mit `axe-playwright-python`. Beide Werkzeuge stehen in `requirements.in` und `requirements.txt`. **Die Browser einmalig einrichten:** `.venv/bin/python -m playwright install`. Auf GitHub installiert sie der Testlauf selbst (mit Zwischenspeicher); fehlt dort einer, schlägt der Lauf fehl. WebKit sendet unter Linux keine Secure-Cookies über `http://localhost`; die Tests schicken die Sitzung dort als eigene Kopfzeile.
 
 ## Stand der Technik nach Paket 4c (Eingang)
 
