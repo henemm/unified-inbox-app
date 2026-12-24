@@ -29,7 +29,7 @@ Vor dem Bau der Seiten „Meets“ und „Termin“ soll feststehen, wie viele T
 | Gezählte Termine | einmalig (`folge = ''`), nicht ganztags, nicht abgesagt. Kommend: `beginn` ≥ Stichtag, sonst vergangen. Serien, ganztägige und abgesagte Termine werden nur als Gesamtzahl ausgewiesen. |
 | Externe Person | eine Kennung mit `eigen = 0`. Gezählt wird ein Termin, wenn ein Weg mindestens eine solche Kennung liefert. |
 | Weg 1 Kalender | Veranstalter (`veranstalter_id`) oder Teilnehmer mit `quelle = 'kalender'`. |
-| Weg 2 Einladung | Herkunft mit `grundlage = 'einladung'`, `wer = 'dienst'`, Stufe nicht `verworfen`: Absender und Empfänger dieser Nachricht. Teilnehmer mit `quelle = 'einladung'` zählen nicht zusätzlich (siehe Klarstellungen). |
+| Weg 2 Einladung | Herkunft mit `grundlage = 'einladung'`, `wer = 'dienst'`, Stufe nicht `verworfen`: Absender und Empfänger dieser Nachricht (gleichwertig: Teilnehmer mit `quelle = 'einladung'`). |
 | Weg 3 Name im Titel | Der Titel enthält, als Wortfolge nach `regeln.namensschluessel`, den Namensschlüssel einer Person mit mindestens zwei Wörtern im Namen, die mindestens eine nicht eigene Kennung hat. Namen aus einem Wort (etwa nur ein Vorname) werden zusätzlich gemessen und als eigene Zahl „nur Vorname im Titel“ ausgewiesen, nicht in Weg 3 und nicht in „Regeln gesamt“, weil sie oft trügen; so zeigt die Messung beide Werte, und ob der einwortige Name zählt, kann danach entschieden werden. |
 | Regeln gesamt | Vereinigung von Weg 1 bis 3; sie steht vor Weg 4. |
 | Weg 4 Claude | Herkunft mit `wer = 'claude'` oder von Claude vermutet und vom Betreiber bestätigt (`grundlage != 'einladung'`, Stufe `vermutet` oder `bestaetigt`): Absender und Empfänger der Belegnachricht. Ausgewiesen wird, wie viele Termine Weg 4 zusätzlich zu den Regeln bringt. |
@@ -69,8 +69,3 @@ Inline beim Bauen (Fast Track), je Kriterium mindestens ein Test, zuerst rot, in
 ## Nicht hier
 
 Der Lauf an echten Daten (nach #107, Freigabe des Betreibers), die Folgerung daraus, der Bau der Seiten „Meets“ und „Termin“, neue Wege zur Person (etwa Zuordnung durch den Betreiber im Termin).
-
-## Klarstellungen
-
-- **Weg 2 (Tech Lead, 2026-12-24, nach der Gegenprüfung):** Weg 2 zählt nur über die Herkunft (`grundlage = 'einladung'`, `wer = 'dienst'`, Stufe nicht `verworfen`). Teilnehmer mit `quelle = 'einladung'` zählen nicht zusätzlich, weil sie nach einer verworfenen Einladung stehen bleiben und sonst AC-5 verletzen würden.
-- **Bekannte Verzerrung:** Bestätigt der Betreiber eine Vermutung von Claude, bevor die echte Einladung eintrifft, bleibt die Herkunft eine bestätigte Vermutung; der Termin zählt dann unter „zusätzlich durch Claude“ statt in Weg 2. Die Gesamtzahl stimmt; der Bericht des echten Laufs nennt das.

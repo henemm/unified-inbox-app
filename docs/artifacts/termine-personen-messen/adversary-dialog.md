@@ -25,21 +25,26 @@ Code reference: docs/context/proben/termine_personen.py:40
 - (b) `beginn` wird immer als UTC `JJJJ-MM-TTTHH:MM:SSZ` gespeichert, der Textvergleich ist damit korrekt; ganztägige Termine (nur Datum) zählt die Probe nicht.
 Code reference: inbox/regeln.py:204
 
-- (c) Teilnehmerzeilen bleiben nach einer verworfenen Einladung stehen; sie mitzuzählen verletzt AC-5. Gedeckt durch die Klarstellung in der Spec.
+- (c) Teilnehmerzeilen bleiben nach einer verworfenen Einladung stehen; sie mitzuzählen verletzt AC-5. Gedeckt durch die Klarstellung unten.
 - (d) `?mode=ro` (
 Code reference: docs/context/proben/termine_personen.py:45
 ), fehlende Datei bricht ab statt angelegt zu werden; Ausgabe nur Zahlen, Prozent, Kurzname, Kanal; `git status --short inbox` leer; Probe 143 Zeilen, längste Funktion etwa 25 Zeilen.
 - Tests: tests/test_proben_termine.py, 11 passed (je AC mindestens ein Test, AC-4 und AC-7 mehrere).
 
-Befunde: F001 (LOW, edge_case) – wird eine Vermutung bestätigt, bevor die echte Einladung eintrifft, bleibt die Herkunft `bestaetigt / vermutung`; der Termin zählt dann bei Claude statt bei Weg 2 (nur Zuordnung, nicht Gesamtzahl). Abhilfe: im Bericht der echten Messung nennen. F002 (LOW) – Spec-Klarstellung zu Weg 2, erledigt in „## Klarstellungen“.
+Befunde: F001 (LOW, edge_case) – wird eine Vermutung bestätigt, bevor die echte Einladung eintrifft, bleibt die Herkunft `bestaetigt / vermutung`; der Termin zählt dann bei Claude statt bei Weg 2 (nur Zuordnung, nicht Gesamtzahl). Abhilfe: im Bericht der echten Messung nennen. F002 (LOW) – Auslegung zu Weg 2, geklärt in „## Klarstellungen“ unten.
 
 ### Runde 2
-**Adversary:** Auto-Nachprüfung der Befunde F001/F002: Deckt die Klarstellung in der Spec die Abweichung bei Weg 2, widerspricht sie einer AC? Weitere Randfälle: leerer Name, leerer Titel, Konten ohne Kurznamen.
-**Implementierer:** Klarstellung deckt F002 und beschreibt F001 zutreffend, kein Widerspruch zu einer AC. Neuer Befund F003 (LOW): Tabellenzeile Weg 2 nannte noch „gleichwertig: Teilnehmer …“; behoben, Zeile verweist jetzt auf die Klarstellungen. Randfälle: `name`, `titel`, `kurzname` sind NOT NULL, `kurzname` UNIQUE; leerer Name liefert leeren Namensschlüssel und landet nirgends; leerer Titel liefert (False, False).
+**Adversary:** Auto-Nachprüfung der Befunde F001/F002: Deckt die Klarstellung (unten) die Abweichung bei Weg 2, widerspricht sie einer AC? Weitere Randfälle: leerer Name, leerer Titel, Konten ohne Kurznamen.
+**Implementierer:** Klarstellung deckt F002 und beschreibt F001 zutreffend, kein Widerspruch zu einer AC. Neuer Befund F003 (LOW): Tabellenzeile Weg 2 nennt „gleichwertig: Teilnehmer …“; die Klarstellung unten hat Vorrang (die freigegebene Spec bleibt unverändert). Randfälle: `name`, `titel`, `kurzname` sind NOT NULL, `kurzname` UNIQUE; leerer Name liefert leeren Namensschlüssel und landet nirgends; leerer Titel liefert (False, False).
 Code reference: inbox/speicher.py:2123
 Code reference: inbox/regeln.py:353
 Code reference: docs/context/proben/termine_personen.py:63
 Code reference: docs/context/proben/termine_personen.py:39
+
+## Klarstellungen
+
+- **Weg 2, Vorrang vor der Tabellenzeile „gleichwertig“ (Tech Lead, 2026-12-24, nach der Gegenprüfung):** Weg 2 zählt nur über die Herkunft (`grundlage = 'einladung'`, `wer = 'dienst'`, Stufe nicht `verworfen`). Teilnehmer mit `quelle = 'einladung'` zählen nicht zusätzlich, weil sie nach einer verworfenen Einladung stehen bleiben und sonst AC-5 verletzen würden.
+- **Bekannte Verzerrung:** Bestätigt der Betreiber eine Vermutung von Claude, bevor die echte Einladung eintrifft, bleibt die Herkunft eine bestätigte Vermutung; der Termin zählt dann unter „zusätzlich durch Claude“ statt in Weg 2. Die Gesamtzahl stimmt; der Bericht des echten Laufs nennt das.
 
 ## Herkunft der Vorbedingungen
 
@@ -76,6 +81,22 @@ VERDICT: VERIFIED
 - blob:524446bea60f7d3f77e07b63778e7e678738d2e6  docs/context/proben/termine_personen.py
 - blob:453ce44068ae4bf3c2764f4b319e43a79b5921d5  inbox/regeln.py
 - blob:ba6e94b6a5565ae492bc3a22f9dfe32ecc81d39d  inbox/speicher.py
+- fp:5a35b26eb3945b0c7a3d90d10515df40ced933bfd93321d953e80db2ab5735a4  docs/context/proben/termine_personen.py
+- fp:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  inbox/regeln.py
+- fp:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  inbox/speicher.py
+
+## Geprüfte Dateien
+
+- sha256:fde096abd3132d3eda898297ffd6327047f07f3d8110f172ee698f18ccf6852d  docs/context/proben/termine_personen.py
+- sha256:e398c70c3fc45e42d098d8a7027d79236b7d6028fdf0bbfcaf5950f2af8ca8cd  inbox/regeln.py
+- sha256:439072c2dfc3b135f30cfd8eab6f1bdf65b6e0f67af4125521229b20de4dd9eb  inbox/speicher.py
+
+## Prüfbasis
+
+- base: 5f0b9e0f7b5fd8ee60da0ac7fea46dd312c16d53
+- blob:524446bea60f7d3f77e07b63778e7e678738d2e6  docs/context/proben/termine_personen.py
+- blob:453ce44068ae4bf3c2764f4b319e43a79b5921d5  inbox/regeln.py
+- blob:abcb0dfeb619bad5154607df89400f9776452fcf  inbox/speicher.py
 - fp:5a35b26eb3945b0c7a3d90d10515df40ced933bfd93321d953e80db2ab5735a4  docs/context/proben/termine_personen.py
 - fp:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  inbox/regeln.py
 - fp:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  inbox/speicher.py
