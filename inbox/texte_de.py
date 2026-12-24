@@ -51,6 +51,7 @@ TEXTE = {
     "verlauf.nachschlagen_verworfen": "Nachgeschlagenes verworfen (falsche Person)",
     "fehler.unbekannt": "Das gibt es nicht (mehr).",
     "fehler.anmeldung": "Bitte zuerst anmelden.",
+    "fehler.zu_viele": "Zu viele Versuche in kurzer Zeit. Bitte warte eine Minute und versuche es dann noch einmal.",
     "fehler.letztes_geraet": "Das ist dein letztes Gerät. Füge zuerst ein weiteres Gerät hinzu, sonst kommst du nicht mehr hinein.",
     "fehler.eingabe": "Diese Angaben kann ich nicht lesen.",
     "fehler.anzahl": "Bitte eine Anzahl zwischen 1 und {hoechstens} angeben.",

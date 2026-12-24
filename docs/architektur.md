@@ -119,6 +119,7 @@ inbox/                 der Dienst
   regeln.py            Regeln ohne Datenhaltung
   anmeldung.py         Passkeys, Sitzungen, Konnektor-Zugänge
   oauth.py             Anmeldung der Claude-App am Konnektor (OAuth)
+  bremse.py            Anmeldebremse: Token-Eimer je Herkunft (#109, siehe sicherheit.md)
   dienst.py            Web-Schnittstelle, Auslieferung der Web-App
   konnektor.py         MCP
   abruf/               ein Modul je Quelle (imap, kalender, beeper, imessage)

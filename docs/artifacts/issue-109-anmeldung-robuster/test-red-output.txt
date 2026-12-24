@@ -1,0 +1,487 @@
+........................................................................ [  4%]
+........................................................................ [  8%]
+........................................................................ [ 13%]
+...............FFF..F..FFFF............................................. [ 17%]
+................................................F.EEEEEEEEEEEEEEEEEEEEEE [ 21%]
+EEE.........FF............................................F..F...FFF.FFF [ 26%]
+FFFFFF.................................................................. [ 30%]
+........................................................................ [ 34%]
+........................................................................ [ 39%]
+........................................................................ [ 43%]
+........................................................................ [ 48%]
+........................................................................ [ 52%]
+........................................................................ [ 56%]
+.......................................F................................ [ 61%]
+........................................................................ [ 65%]
+..FFF................................................................... [ 69%]
+........................................................................ [ 74%]
+........................................................................ [ 78%]
+........................................................................ [ 83%]
+........................................................................ [ 87%]
+........................................................................ [ 91%]
+........................................................................ [ 96%]
+..............................................................           [100%]
+==================================== ERRORS ====================================
+_ ERROR at setup of test_neuer_stand_laeuft_und_datenbank_ist_vorher_gesichert _
+tests/test_betrieb.py:147: in eingerichtet
+    assert r.returncode == 0, r.stdout + r.stderr
+E   AssertionError: $TMPDIR/pytest-of-hem/pytest-15696/test_neuer_stand_laeuft_und_da0/instanz/software/betrieb/aktualisieren.sh: Zeile 214: flock: Kommando nicht gefunden
+E     Fehler: Eine andere Aktualisierung läuft gerade.
+E     
+E   assert 1 == 0
+E    +  where 1 = CompletedProcess(args=['bash', '$TMPDIR/pytest-of-hem/pytest-15696/te...trieb/aktualisieren.sh: Zeile 214: flock: Kommando nicht gefunden\nFehler: Eine andere Aktualisierung läuft gerade.\n').returncode
+_________________ ERROR at setup of test_angaben_als_argumente _________________
+tests/test_betrieb.py:147: in eingerichtet
+    assert r.returncode == 0, r.stdout + r.stderr
+E   AssertionError: $TMPDIR/pytest-of-hem/pytest-15696/test_angaben_als_argumente0/instanz/software/betrieb/aktualisieren.sh: Zeile 214: flock: Kommando nicht gefunden
+E     Fehler: Eine andere Aktualisierung läuft gerade.
+E     
+E   assert 1 == 0
+E    +  where 1 = CompletedProcess(args=['bash', '$TMPDIR/pytest-of-hem/pytest-15696/te...trieb/aktualisieren.sh: Zeile 214: flock: Kommando nicht gefunden\nFehler: Eine andere Aktualisierung läuft gerade.\n').returncode
+_ ERROR at setup of test_ungesunder_stand_geht_samt_datenbank_zurueck[krank-2] _
+tests/test_betrieb.py:147: in eingerichtet
+    assert r.returncode == 0, r.stdout + r.stderr
+E   AssertionError: $TMPDIR/pytest-of-hem/pytest-15696/test_ungesunder_stand_geht_sam0/instanz/software/betrieb/aktualisieren.sh: Zeile 214: flock: Kommando nicht gefunden
+E     Fehler: Eine andere Aktualisierung läuft gerade.
+E     
+E   assert 1 == 0
+E    +  where 1 = CompletedProcess(args=['bash', '$TMPDIR/pytest-of-hem/pytest-15696/te...trieb/aktualisieren.sh: Zeile 214: flock: Kommando nicht gefunden\nFehler: Eine andere Aktualisierung läuft gerade.\n').returncode
+_ ERROR at setup of test_ungesunder_stand_geht_samt_datenbank_zurueck[start-kaputt-2] _
+tests/test_betrieb.py:147: in eingerichtet
+    assert r.returncode == 0, r.stdout + r.stderr
+E   AssertionError: $TMPDIR/pytest-of-hem/pytest-15696/test_ungesunder_stand_geht_sam1/instanz/software/betrieb/aktualisieren.sh: Zeile 214: flock: Kommando nicht gefunden
+E     Fehler: Eine andere Aktualisierung läuft gerade.
+E     
+E   assert 1 == 0
+E    +  where 1 = CompletedProcess(args=['bash', '$TMPDIR/pytest-of-hem/pytest-15696/te...trieb/aktualisieren.sh: Zeile 214: flock: Kommando nicht gefunden\nFehler: Eine andere Aktualisierung läuft gerade.\n').returncode
+_________ ERROR at setup of test_rueckweg_entfernt_reste_des_journals __________
+tests/test_betrieb.py:147: in eingerichtet
+    assert r.returncode == 0, r.stdout + r.stderr
+E   AssertionError: $TMPDIR/pytest-of-hem/pytest-15696/test_rueckweg_entfernt_reste_d0/instanz/software/betrieb/aktualisieren.sh: Zeile 214: flock: Kommando nicht gefunden
+E     Fehler: Eine andere Aktualisierung läuft gerade.
+E     
+E   assert 1 == 0
+E    +  where 1 = CompletedProcess(args=['bash', '$TMPDIR/pytest-of-hem/pytest-15696/te...trieb/aktualisieren.sh: Zeile 214: flock: Kommando nicht gefunden\nFehler: Eine andere Aktualisierung läuft gerade.\n').returncode
+_ ERROR at setup of test_gescheiterte_umgebung_veraendert_nichts[venv-kaputt] __
+tests/test_betrieb.py:147: in eingerichtet
+    assert r.returncode == 0, r.stdout + r.stderr
+E   AssertionError: $TMPDIR/pytest-of-hem/pytest-15696/test_gescheiterte_umgebung_ver0/instanz/software/betrieb/aktualisieren.sh: Zeile 214: flock: Kommando nicht gefunden
+E     Fehler: Eine andere Aktualisierung läuft gerade.
+E     
+E   assert 1 == 0
+E    +  where 1 = CompletedProcess(args=['bash', '$TMPDIR/pytest-of-hem/pytest-15696/te...trieb/aktualisieren.sh: Zeile 214: flock: Kommando nicht gefunden\nFehler: Eine andere Aktualisierung läuft gerade.\n').returncode
+__ ERROR at setup of test_gescheiterte_umgebung_veraendert_nichts[pip-kaputt] __
+tests/test_betrieb.py:147: in eingerichtet
+    assert r.returncode == 0, r.stdout + r.stderr
+E   AssertionError: $TMPDIR/pytest-of-hem/pytest-15696/test_gescheiterte_umgebung_ver1/instanz/software/betrieb/aktualisieren.sh: Zeile 214: flock: Kommando nicht gefunden
+E     Fehler: Eine andere Aktualisierung läuft gerade.
+E     
+E   assert 1 == 0
+E    +  where 1 = CompletedProcess(args=['bash', '$TMPDIR/pytest-of-hem/pytest-15696/te...trieb/aktualisieren.sh: Zeile 214: flock: Kommando nicht gefunden\nFehler: Eine andere Aktualisierung läuft gerade.\n').returncode
+_ ERROR at setup of test_laufende_umgebung_bleibt_wenn_der_neubau_scheitert[ohne-fertig-venv-kaputt] _
+tests/test_betrieb.py:147: in eingerichtet
+    assert r.returncode == 0, r.stdout + r.stderr
+E   AssertionError: $TMPDIR/pytest-of-hem/pytest-15696/test_laufende_umgebung_bleibt_0/instanz/software/betrieb/aktualisieren.sh: Zeile 214: flock: Kommando nicht gefunden
+E     Fehler: Eine andere Aktualisierung läuft gerade.
+E     
+E   assert 1 == 0
+E    +  where 1 = CompletedProcess(args=['bash', '$TMPDIR/pytest-of-hem/pytest-15696/te...trieb/aktualisieren.sh: Zeile 214: flock: Kommando nicht gefunden\nFehler: Eine andere Aktualisierung läuft gerade.\n').returncode
+_ ERROR at setup of test_laufende_umgebung_bleibt_wenn_der_neubau_scheitert[ohne-fertig-pip-kaputt] _
+tests/test_betrieb.py:147: in eingerichtet
+    assert r.returncode == 0, r.stdout + r.stderr
+E   AssertionError: $TMPDIR/pytest-of-hem/pytest-15696/test_laufende_umgebung_bleibt_1/instanz/software/betrieb/aktualisieren.sh: Zeile 214: flock: Kommando nicht gefunden
+E     Fehler: Eine andere Aktualisierung läuft gerade.
+E     
+E   assert 1 == 0
+E    +  where 1 = CompletedProcess(args=['bash', '$TMPDIR/pytest-of-hem/pytest-15696/te...trieb/aktualisieren.sh: Zeile 214: flock: Kommando nicht gefunden\nFehler: Eine andere Aktualisierung läuft gerade.\n').returncode
+_ ERROR at setup of test_laufende_umgebung_bleibt_wenn_der_neubau_scheitert[pip-fehlt-venv-kaputt] _
+tests/test_betrieb.py:147: in eingerichtet
+    assert r.returncode == 0, r.stdout + r.stderr
+E   AssertionError: $TMPDIR/pytest-of-hem/pytest-15696/test_laufende_umgebung_bleibt_2/instanz/software/betrieb/aktualisieren.sh: Zeile 214: flock: Kommando nicht gefunden
+E     Fehler: Eine andere Aktualisierung läuft gerade.
+E     
+E   assert 1 == 0
+E    +  where 1 = CompletedProcess(args=['bash', '$TMPDIR/pytest-of-hem/pytest-15696/te...trieb/aktualisieren.sh: Zeile 214: flock: Kommando nicht gefunden\nFehler: Eine andere Aktualisierung läuft gerade.\n').returncode
+_ ERROR at setup of test_laufende_umgebung_bleibt_wenn_der_neubau_scheitert[pip-fehlt-pip-kaputt] _
+tests/test_betrieb.py:147: in eingerichtet
+    assert r.returncode == 0, r.stdout + r.stderr
+E   AssertionError: $TMPDIR/pytest-of-hem/pytest-15696/test_laufende_umgebung_bleibt_3/instanz/software/betrieb/aktualisieren.sh: Zeile 214: flock: Kommando nicht gefunden
+E     Fehler: Eine andere Aktualisierung läuft gerade.
+E     
+E   assert 1 == 0
+E    +  where 1 = CompletedProcess(args=['bash', '$TMPDIR/pytest-of-hem/pytest-15696/te...trieb/aktualisieren.sh: Zeile 214: flock: Kommando nicht gefunden\nFehler: Eine andere Aktualisierung läuft gerade.\n').returncode
+_ ERROR at setup of test_unfertige_laufende_umgebung_wird_daneben_neu_gebaut[ohne-fertig] _
+tests/test_betrieb.py:147: in eingerichtet
+    assert r.returncode == 0, r.stdout + r.stderr
+E   AssertionError: $TMPDIR/pytest-of-hem/pytest-15696/test_unfertige_laufende_umgebu0/instanz/software/betrieb/aktualisieren.sh: Zeile 214: flock: Kommando nicht gefunden
+E     Fehler: Eine andere Aktualisierung läuft gerade.
+E     
+E   assert 1 == 0
+E    +  where 1 = CompletedProcess(args=['bash', '$TMPDIR/pytest-of-hem/pytest-15696/te...trieb/aktualisieren.sh: Zeile 214: flock: Kommando nicht gefunden\nFehler: Eine andere Aktualisierung läuft gerade.\n').returncode
+_ ERROR at setup of test_unfertige_laufende_umgebung_wird_daneben_neu_gebaut[pip-fehlt] _
+tests/test_betrieb.py:147: in eingerichtet
+    assert r.returncode == 0, r.stdout + r.stderr
+E   AssertionError: $TMPDIR/pytest-of-hem/pytest-15696/test_unfertige_laufende_umgebu1/instanz/software/betrieb/aktualisieren.sh: Zeile 214: flock: Kommando nicht gefunden
+E     Fehler: Eine andere Aktualisierung läuft gerade.
+E     
+E   assert 1 == 0
+E    +  where 1 = CompletedProcess(args=['bash', '$TMPDIR/pytest-of-hem/pytest-15696/te...trieb/aktualisieren.sh: Zeile 214: flock: Kommando nicht gefunden\nFehler: Eine andere Aktualisierung läuft gerade.\n').returncode
+____________ ERROR at setup of test_zweiter_lauf_hat_nichts_zu_tun _____________
+tests/test_betrieb.py:147: in eingerichtet
+    assert r.returncode == 0, r.stdout + r.stderr
+E   AssertionError: $TMPDIR/pytest-of-hem/pytest-15696/test_zweiter_lauf_hat_nichts_z0/instanz/software/betrieb/aktualisieren.sh: Zeile 214: flock: Kommando nicht gefunden
+E     Fehler: Eine andere Aktualisierung läuft gerade.
+E     
+E   assert 1 == 0
+E    +  where 1 = CompletedProcess(args=['bash', '$TMPDIR/pytest-of-hem/pytest-15696/te...trieb/aktualisieren.sh: Zeile 214: flock: Kommando nicht gefunden\nFehler: Eine andere Aktualisierung läuft gerade.\n').returncode
+_____ ERROR at setup of test_gleicher_stand_aber_nicht_gesund_startet_neu ______
+tests/test_betrieb.py:147: in eingerichtet
+    assert r.returncode == 0, r.stdout + r.stderr
+E   AssertionError: $TMPDIR/pytest-of-hem/pytest-15696/test_gleicher_stand_aber_nicht0/instanz/software/betrieb/aktualisieren.sh: Zeile 214: flock: Kommando nicht gefunden
+E     Fehler: Eine andere Aktualisierung läuft gerade.
+E     
+E   assert 1 == 0
+E    +  where 1 = CompletedProcess(args=['bash', '$TMPDIR/pytest-of-hem/pytest-15696/te...trieb/aktualisieren.sh: Zeile 214: flock: Kommando nicht gefunden\nFehler: Eine andere Aktualisierung läuft gerade.\n').returncode
+__ ERROR at setup of test_beschaedigte_datenbank_bricht_ab_und_startet_wieder __
+tests/test_betrieb.py:147: in eingerichtet
+    assert r.returncode == 0, r.stdout + r.stderr
+E   AssertionError: $TMPDIR/pytest-of-hem/pytest-15696/test_beschaedigte_datenbank_br0/instanz/software/betrieb/aktualisieren.sh: Zeile 214: flock: Kommando nicht gefunden
+E     Fehler: Eine andere Aktualisierung läuft gerade.
+E     
+E   assert 1 == 0
+E    +  where 1 = CompletedProcess(args=['bash', '$TMPDIR/pytest-of-hem/pytest-15696/te...trieb/aktualisieren.sh: Zeile 214: flock: Kommando nicht gefunden\nFehler: Eine andere Aktualisierung läuft gerade.\n').returncode
+________ ERROR at setup of test_verweis_statt_datenbank_wird_abgelehnt _________
+tests/test_betrieb.py:147: in eingerichtet
+    assert r.returncode == 0, r.stdout + r.stderr
+E   AssertionError: $TMPDIR/pytest-of-hem/pytest-15696/test_verweis_statt_datenbank_w0/instanz/software/betrieb/aktualisieren.sh: Zeile 214: flock: Kommando nicht gefunden
+E     Fehler: Eine andere Aktualisierung läuft gerade.
+E     
+E   assert 1 == 0
+E    +  where 1 = CompletedProcess(args=['bash', '$TMPDIR/pytest-of-hem/pytest-15696/te...trieb/aktualisieren.sh: Zeile 214: flock: Kommando nicht gefunden\nFehler: Eine andere Aktualisierung läuft gerade.\n').returncode
+___________ ERROR at setup of test_fehler_im_neuen_code_geht_zurueck ___________
+tests/test_betrieb.py:147: in eingerichtet
+    assert r.returncode == 0, r.stdout + r.stderr
+E   AssertionError: $TMPDIR/pytest-of-hem/pytest-15696/test_fehler_im_neuen_code_geht0/instanz/software/betrieb/aktualisieren.sh: Zeile 214: flock: Kommando nicht gefunden
+E     Fehler: Eine andere Aktualisierung läuft gerade.
+E     
+E   assert 1 == 0
+E    +  where 1 = CompletedProcess(args=['bash', '$TMPDIR/pytest-of-hem/pytest-15696/te...trieb/aktualisieren.sh: Zeile 214: flock: Kommando nicht gefunden\nFehler: Eine andere Aktualisierung läuft gerade.\n').returncode
+____________ ERROR at setup of test_abbruch_von_aussen_geht_zurueck ____________
+tests/test_betrieb.py:147: in eingerichtet
+    assert r.returncode == 0, r.stdout + r.stderr
+E   AssertionError: $TMPDIR/pytest-of-hem/pytest-15696/test_abbruch_von_aussen_geht_z0/instanz/software/betrieb/aktualisieren.sh: Zeile 214: flock: Kommando nicht gefunden
+E     Fehler: Eine andere Aktualisierung läuft gerade.
+E     
+E   assert 1 == 0
+E    +  where 1 = CompletedProcess(args=['bash', '$TMPDIR/pytest-of-hem/pytest-15696/te...trieb/aktualisieren.sh: Zeile 214: flock: Kommando nicht gefunden\nFehler: Eine andere Aktualisierung läuft gerade.\n').returncode
+_____________ ERROR at setup of test_nur_ein_lauf_zur_selben_zeit ______________
+tests/test_betrieb.py:147: in eingerichtet
+    assert r.returncode == 0, r.stdout + r.stderr
+E   AssertionError: $TMPDIR/pytest-of-hem/pytest-15696/test_nur_ein_lauf_zur_selben_z0/instanz/software/betrieb/aktualisieren.sh: Zeile 214: flock: Kommando nicht gefunden
+E     Fehler: Eine andere Aktualisierung läuft gerade.
+E     
+E   assert 1 == 0
+E    +  where 1 = CompletedProcess(args=['bash', '$TMPDIR/pytest-of-hem/pytest-15696/te...trieb/aktualisieren.sh: Zeile 214: flock: Kommando nicht gefunden\nFehler: Eine andere Aktualisierung läuft gerade.\n').returncode
+______ ERROR at setup of test_lokale_aenderung_bricht_vor_dem_anhalten_ab ______
+tests/test_betrieb.py:147: in eingerichtet
+    assert r.returncode == 0, r.stdout + r.stderr
+E   AssertionError: $TMPDIR/pytest-of-hem/pytest-15696/test_lokale_aenderung_bricht_v0/instanz/software/betrieb/aktualisieren.sh: Zeile 214: flock: Kommando nicht gefunden
+E     Fehler: Eine andere Aktualisierung läuft gerade.
+E     
+E   assert 1 == 0
+E    +  where 1 = CompletedProcess(args=['bash', '$TMPDIR/pytest-of-hem/pytest-15696/te...trieb/aktualisieren.sh: Zeile 214: flock: Kommando nicht gefunden\nFehler: Eine andere Aktualisierung läuft gerade.\n').returncode
+__ ERROR at setup of test_alte_umgebungen_und_sicherungen_werden_aufgeraeumt ___
+tests/test_betrieb.py:147: in eingerichtet
+    assert r.returncode == 0, r.stdout + r.stderr
+E   AssertionError: $TMPDIR/pytest-of-hem/pytest-15696/test_alte_umgebungen_und_siche0/instanz/software/betrieb/aktualisieren.sh: Zeile 214: flock: Kommando nicht gefunden
+E     Fehler: Eine andere Aktualisierung läuft gerade.
+E     
+E   assert 1 == 0
+E    +  where 1 = CompletedProcess(args=['bash', '$TMPDIR/pytest-of-hem/pytest-15696/te...trieb/aktualisieren.sh: Zeile 214: flock: Kommando nicht gefunden\nFehler: Eine andere Aktualisierung läuft gerade.\n').returncode
+____ ERROR at setup of test_name_der_sicherung_behaelt_fuehrende_nullen[.] _____
+tests/test_betrieb.py:147: in eingerichtet
+    assert r.returncode == 0, r.stdout + r.stderr
+E   AssertionError: $TMPDIR/pytest-of-hem/pytest-15696/test_name_der_sicherung_behael0/instanz/software/betrieb/aktualisieren.sh: Zeile 214: flock: Kommando nicht gefunden
+E     Fehler: Eine andere Aktualisierung läuft gerade.
+E     
+E   assert 1 == 0
+E    +  where 1 = CompletedProcess(args=['bash', '$TMPDIR/pytest-of-hem/pytest-15696/te...trieb/aktualisieren.sh: Zeile 214: flock: Kommando nicht gefunden\nFehler: Eine andere Aktualisierung läuft gerade.\n').returncode
+____ ERROR at setup of test_name_der_sicherung_behaelt_fuehrende_nullen[,] _____
+tests/test_betrieb.py:147: in eingerichtet
+    assert r.returncode == 0, r.stdout + r.stderr
+E   AssertionError: $TMPDIR/pytest-of-hem/pytest-15696/test_name_der_sicherung_behael1/instanz/software/betrieb/aktualisieren.sh: Zeile 214: flock: Kommando nicht gefunden
+E     Fehler: Eine andere Aktualisierung läuft gerade.
+E     
+E   assert 1 == 0
+E    +  where 1 = CompletedProcess(args=['bash', '$TMPDIR/pytest-of-hem/pytest-15696/te...trieb/aktualisieren.sh: Zeile 214: flock: Kommando nicht gefunden\nFehler: Eine andere Aktualisierung läuft gerade.\n').returncode
+________ ERROR at setup of test_name_der_sicherung_nennt_die_echte_zeit ________
+tests/test_betrieb.py:147: in eingerichtet
+    assert r.returncode == 0, r.stdout + r.stderr
+E   AssertionError: $TMPDIR/pytest-of-hem/pytest-15696/test_name_der_sicherung_nennt_0/instanz/software/betrieb/aktualisieren.sh: Zeile 214: flock: Kommando nicht gefunden
+E     Fehler: Eine andere Aktualisierung läuft gerade.
+E     
+E   assert 1 == 0
+E    +  where 1 = CompletedProcess(args=['bash', '$TMPDIR/pytest-of-hem/pytest-15696/te...trieb/aktualisieren.sh: Zeile 214: flock: Kommando nicht gefunden\nFehler: Eine andere Aktualisierung läuft gerade.\n').returncode
+=================================== FAILURES ===================================
+_______________ test_aufgaben_je_weg_begrenzt_ohne_verdraengung ________________
+tests/test_anmeldung.py:259: in test_aufgaben_je_weg_begrenzt_ohne_verdraengung
+    anmeldung.aufgabe_anmelden(weg="oauth")
+E   TypeError: Anmeldung.aufgabe_anmelden() got an unexpected keyword argument 'weg'
+____________________ test_aufgabe_taugt_nur_fuer_ihren_weg _____________________
+tests/test_anmeldung.py:278: in test_aufgabe_taugt_nur_fuer_ihren_weg
+    von_claude = anmeldung.aufgabe_anmelden(weg="oauth")["aufgabe"]
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   TypeError: Anmeldung.aufgabe_anmelden() got an unexpected keyword argument 'weg'
+_________ test_bestehende_aufgaben_gelten_nach_der_neuen_stufe_als_web _________
+tests/test_anmeldung.py:307: in test_bestehende_aufgaben_gelten_nach_der_neuen_stufe_als_web
+    assert neu.db.execute("PRAGMA user_version").fetchone()[0] == len(speicher_modul.SCHEMA) >= 14
+E   assert 13 >= 14
+E    +  where 13 = len(("\n    -- Der Stand zählt bei jeder wirksamen Änderung weiter („gibt es Neues?“).\n    CREATE TABLE stand (id INTEGER...L DEFAULT '', wer TEXT NOT NULL);\n    CREATE INDEX nachschlagen_person ON nachschlagen(person_id, stand);\n    ", ...))
+E    +    where ("\n    -- Der Stand zählt bei jeder wirksamen Änderung weiter („gibt es Neues?“).\n    CREATE TABLE stand (id INTEGER...L DEFAULT '', wer TEXT NOT NULL);\n    CREATE INDEX nachschlagen_person ON nachschlagen(person_id, stand);\n    ", ...) = <module 'inbox.speicher' from 'inbox/speicher.py'>.SCHEMA
+_______________ test_code_hat_acht_ziffern_und_gilt_zehn_minuten _______________
+tests/test_anmeldung.py:332: in test_code_hat_acht_ziffern_und_gilt_zehn_minuten
+    assert re.fullmatch(r"\d{8}", code["code"])
+E   AssertionError: assert None
+E    +  where None = <function fullmatch at 0x109328680>('\\d{8}', '017308')
+E    +    where <function fullmatch at 0x109328680> = re.fullmatch
+____________________ test_falscher_code_und_falsche_formen _____________________
+tests/test_anmeldung.py:363: in test_falscher_code_und_falsche_formen
+    anmeldung.aufgabe_anlegen(code, GERAET, herkunft="192.0.2.10")  # die bisherige Herkunft ist nach fünf Fehlern gesperrt
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   TypeError: Anmeldung.aufgabe_anlegen() got an unexpected keyword argument 'herkunft'
+______________ test_fehlversuche_sperren_nur_die_eigene_herkunft _______________
+tests/test_anmeldung.py:381: in test_fehlversuche_sperren_nur_die_eigene_herkunft
+    abgelehnt(anmeldung.aufgabe_anlegen, falsch, GERAET, herkunft=FREMD)
+tests/test_anmeldung.py:31: in abgelehnt
+    aufruf(*angaben, **benannt)
+E   TypeError: Anmeldung.aufgabe_anlegen() got an unexpected keyword argument 'herkunft'
+________ test_nach_500_falschen_codes_insgesamt_verfallen_alle_offenen _________
+tests/test_anmeldung.py:404: in test_nach_500_falschen_codes_insgesamt_verfallen_alle_offenen
+    abgelehnt(anmeldung.aufgabe_anlegen, falsch, GERAET, herkunft=f"198.51.100.{n // 2}")
+tests/test_anmeldung.py:31: in abgelehnt
+    aufruf(*angaben, **benannt)
+E   TypeError: Anmeldung.aufgabe_anlegen() got an unexpected keyword argument 'herkunft'
+__________________ test_fehlversuchs_zaehler_bleibt_begrenzt ___________________
+tests/test_anmeldung.py:421: in test_fehlversuchs_zaehler_bleibt_begrenzt
+    abgelehnt(anmeldung.aufgabe_anlegen, falsch, GERAET, herkunft=f"2001:db8:{n:x}::/64")
+tests/test_anmeldung.py:31: in abgelehnt
+    aufruf(*angaben, **benannt)
+E   TypeError: Anmeldung.aufgabe_anlegen() got an unexpected keyword argument 'herkunft'
+_____________________ test_erste_einrichtung_laeuft_durch ______________________
+tests/test_betrieb.py:153: in test_erste_einrichtung_laeuft_durch
+    assert r.returncode == 0, r.stdout + r.stderr
+E   AssertionError: $TMPDIR/pytest-of-hem/pytest-15696/test_erste_einrichtung_laeuft_0/instanz/software/betrieb/aktualisieren.sh: Zeile 214: flock: Kommando nicht gefunden
+E     Fehler: Eine andere Aktualisierung läuft gerade.
+E     
+E   assert 1 == 0
+E    +  where 1 = CompletedProcess(args=['bash', '$TMPDIR/pytest-of-hem/pytest-15696/te...trieb/aktualisieren.sh: Zeile 214: flock: Kommando nicht gefunden\nFehler: Eine andere Aktualisierung läuft gerade.\n').returncode
+____________ test_enge_bremse_nur_fuer_die_offenen_anmeldeschritte _____________
+tests/test_betrieb.py:467: in test_enge_bremse_nur_fuer_die_offenen_anmeldeschritte
+    assert eng == {f"= {pfad}" for pfad in offen} | {"= /oauth/aufgabe", "= /oauth/bestaetigen"}
+E   AssertionError: assert {'= /api/anme...dung/aufgabe'} == {'= /api/anme.../bestaetigen'}
+E     
+E     Extra items in the right set:
+E     '= /oauth/bestaetigen'
+E     '= /oauth/aufgabe'
+E     Use -v to get more diff
+____________ test_bestaetigung_der_claude_app_unter_der_engen_zone _____________
+tests/test_betrieb.py:489: in test_bestaetigung_der_claude_app_unter_der_engen_zone
+    assert ort in orte, ort
+E   AssertionError: = /oauth/aufgabe
+E   assert '= /oauth/aufgabe' in {'= /': ' limit_req zone=inbox_web burst=60 nodelay; proxy_pass http://127.0.0.1:8747; ', '= /app.js': ' limit_req zon....0.0.1:8747; ', '= /robots.txt': ' limit_req zone=inbox_web burst=60 nodelay; proxy_pass http://127.0.0.1:8747; ', ...}
+_______ test_angemeldetes_geraet_stellt_einen_code_fuer_das_naechste_aus _______
+tests/test_dienst_anmeldung.py:185: in test_angemeldetes_geraet_stellt_einen_code_fuer_das_naechste_aus
+    assert antwort.status == 200 and len(daten["code"]) == 8 and daten["code"].isdigit() and daten["bis"] == "2026-12-23T09:10:00Z"
+E   AssertionError: assert (200 == 200 and 6 == 8)
+E    +  where 200 = <ClientResponse(http://127.0.0.1:63272/api/anmeldung/code) [200 OK]>\n<CIMultiDictProxy('Content-Type': 'application/js...o-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'X-Robots-Tag': 'noindex, nofollow')>\n.status
+E    +  and   6 = len('608219')
+_____________ test_python_m_inbox_code_stellt_den_ersten_code_aus ______________
+tests/test_dienst_anmeldung.py:238: in test_python_m_inbox_code_stellt_den_ersten_code_aus
+    assert len(codes) == 1 and "10" in lauf.stdout and "Traceback" not in lauf.stderr
+E   assert (0 == 1)
+E    +  where 0 = len([])
+_______________________ test_textkataloge_haben_zu_viele _______________________
+tests/test_dienst_anmeldung.py:297: in test_textkataloge_haben_zu_viele
+    assert texte.KATALOGE["de"].get("fehler.zu_viele") == (
+E   AssertionError: assert None == 'Zu viele Versuche in kurzer Zeit. Bitte warte eine Minute und versuche es dann noch einmal.'
+E    +  where None = <built-in method get of dict object at 0x10bb41d40>('fehler.zu_viele')
+E    +    where <built-in method get of dict object at 0x10bb41d40> = {'kanal.mail': 'E-Mail', 'kanal.whatsapp': 'WhatsApp', 'kanal.signal': 'Signal', 'kanal.imessage': 'iMessage', ...}.get
+_____________________ test_eingabefeld_nimmt_acht_ziffern ______________________
+tests/test_dienst_anmeldung.py:306: in test_eingabefeld_nimmt_acht_ziffern
+    assert re.search(r"maxlength: '?8'?\b", feld), feld
+E   AssertionError: el('input', { id: 'code', name: 'code', inputmode: 'numeric', autocomplete: 'one-time-code' }
+E   assert None
+E    +  where None = <function search at 0x109328860>("maxlength: '?8'?\\b", "el('input', { id: 'code', name: 'code', inputmode: 'numeric', autocomplete: 'one-time-code' }")
+E    +    where <function search at 0x109328860> = re.search
+_____________ test_enge_bremse_je_herkunft_mit_429_in_der_sprache ______________
+tests/test_dienst_anmeldung.py:320: in test_enge_bremse_je_herkunft_mit_429_in_der_sprache
+    assert antwort.status == 429, (pfad, await antwort.text())
+E   AssertionError: ('/api/anmeldung/aufgabe', '{"aufgabe": "3io1vsZy80XXOwo8XxQKL9RbkytgT0aXEKjbnPcklPo", "rp_id": "inbox.example"}')
+E   assert 200 == 429
+E    +  where 200 = <ClientResponse(http://127.0.0.1:63282/api/anmeldung/aufgabe) [200 OK]>\n<CIMultiDictProxy('Content-Type': 'application...o-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'X-Robots-Tag': 'noindex, nofollow')>\n.status
+___________ test_grosszuegige_bremse_sperrt_die_claude_app_nicht_aus ___________
+tests/test_dienst_anmeldung.py:348: in test_grosszuegige_bremse_sperrt_die_claude_app_nicht_aus
+    assert (await schicken(mit_adresse, "/oauth/aufgabe", koepfe=claude)).status == 429  # eng ist erschöpft
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   AssertionError: assert 200 == 429
+E    +  where 200 = <ClientResponse(http://127.0.0.1:63286/oauth/aufgabe) [200 OK]>\n<CIMultiDictProxy('Content-Type': 'application/json; c...o-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'X-Robots-Tag': 'noindex, nofollow')>\n.status
+_____ test_bremse_zaehlt_die_echte_gegenstelle_nicht_mitgeschickte_koepfe ______
+tests/test_dienst_anmeldung.py:373: in test_bremse_zaehlt_die_echte_gegenstelle_nicht_mitgeschickte_koepfe
+    assert (await schicken(roh, "/api/anmeldung/aufgabe", ANMELDEN, koepfe={"X-Forwarded-For": "203.0.113.99"})).status == 429
+E   AssertionError: assert 200 == 429
+E    +  where 200 = <ClientResponse(http://127.0.0.1:63288/api/anmeldung/aufgabe) [200 OK]>\n<CIMultiDictProxy('Content-Type': 'application...o-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'X-Robots-Tag': 'noindex, nofollow')>\n.status
+____________________ test_herkunft_aus_gegenstelle_und_kopf ____________________
+tests/test_dienst_anmeldung.py:385: in test_herkunft_aus_gegenstelle_und_kopf
+    from inbox.bremse import herkunft
+E   ModuleNotFoundError: No module named 'inbox.bremse'
+___________ test_ipv6_aus_einem_64_netz_teilt_eimer_und_fehlversuche ___________
+tests/test_dienst_anmeldung.py:408: in test_ipv6_aus_einem_64_netz_teilt_eimer_und_fehlversuche
+    assert (await schicken(mit_adresse, "/api/anmeldung/aufgabe", ANMELDEN, koepfe=netz[2])).status == 429
+E   AssertionError: assert 200 == 429
+E    +  where 200 = <ClientResponse(http://127.0.0.1:63290/api/anmeldung/aufgabe) [200 OK]>\n<CIMultiDictProxy('Content-Type': 'application...o-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'X-Robots-Tag': 'noindex, nofollow')>\n.status
+________ test_fremde_fehlversuche_lassen_den_code_des_betreibers_gelten ________
+tests/test_dienst_anmeldung.py:441: in test_fremde_fehlversuche_lassen_den_code_des_betreibers_gelten
+    assert aufgabe.status == 200
+E   AssertionError: assert 401 == 200
+E    +  where 401 = <ClientResponse(http://127.0.0.1:63292/api/anmeldung/aufgabe) [401 Unauthorized]>\n<CIMultiDictProxy('Content-Type': 'a...o-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'X-Robots-Tag': 'noindex, nofollow')>\n.status
+____ test_aufgabe_der_claude_app_taugt_nicht_fuer_die_web_app_und_umgekehrt ____
+tests/test_dienst_anmeldung.py:453: in test_aufgabe_der_claude_app_taugt_nicht_fuer_die_web_app_und_umgekehrt
+    assert antwort.status == 401 and await antwort.json() == ABGEWIESEN
+E   AssertionError: assert (200 == 401)
+E    +  where 200 = <ClientResponse(http://127.0.0.1:63294/api/anmeldung/anmelden) [200 OK]>\n<CIMultiDictProxy('Content-Type': 'applicatio...o-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'X-Robots-Tag': 'noindex, nofollow')>\n.status
+________________________ test_bremse_eimer_je_herkunft _________________________
+tests/test_dienst_anmeldung.py:467: in test_bremse_eimer_je_herkunft
+    from inbox.bremse import Bremse
+E   ModuleNotFoundError: No module named 'inbox.bremse'
+____________ test_bremse_tabelle_bleibt_begrenzt_und_bremst_weiter _____________
+tests/test_dienst_anmeldung.py:484: in test_bremse_tabelle_bleibt_begrenzt_und_bremst_weiter
+    from inbox.bremse import Bremse
+E   ModuleNotFoundError: No module named 'inbox.bremse'
+____________ test_bremse_verdraengt_zuerst_volle_ruhende_eintraege _____________
+tests/test_dienst_anmeldung.py:498: in test_bremse_verdraengt_zuerst_volle_ruhende_eintraege
+    from inbox.bremse import Bremse
+E   ModuleNotFoundError: No module named 'inbox.bremse'
+______________ test_bestaetigen_nimmt_nur_aufgaben_der_claude_app ______________
+tests/test_oauth.py:430: in test_bestaetigen_nimmt_nur_aufgaben_der_claude_app
+    assert abgelehnt.status == 400 and "weiter" not in await abgelehnt.text()
+E   AssertionError: assert (200 == 400)
+E    +  where 200 = <ClientResponse(http://127.0.0.1:63711/oauth/bestaetigen) [200 OK]>\n<CIMultiDictProxy('Content-Type': 'application/jso...o-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'X-Robots-Tag': 'noindex, nofollow')>\n.status
+_ test_geraet_entziehen_nur_nach_rueckfrage_und_hinzufuegen_zeigt_den_code[chromium] _
+tests/test_oberflaeche_einstellungen.py:164: in test_geraet_entziehen_nur_nach_rueckfrage_und_hinzufuegen_zeigt_den_code
+    await s.wait_for_function("() => /\\d{8}/.test(document.querySelector('[role=status]').textContent)")
+../../../.venv/lib/python3.12/site-packages/playwright/async_api/_generated.py:21380: in wait_for_function
+    await self._impl_obj.wait_for_function(
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/page.py:1611: in wait_for_function
+    return await self._main_frame.wait_for_function(
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/frame.py:1197: in wait_for_function
+    result = await self._channel.waitForFunction(
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:410: in _mapped
+    return mapper(await awaitable)
+                  ^^^^^^^^^^^^^^^
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:394: in finish
+    raise e from None
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:353: in finish
+    result = await zone.run_async(lambda: awaitable)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/utils/zones.py:58: in run_async
+    return await func()
+           ^^^^^^^^^^^^
+E   playwright._impl._errors.TimeoutError: Page.wait_for_function: Timeout 4000ms exceeded.
+_ test_geraet_entziehen_nur_nach_rueckfrage_und_hinzufuegen_zeigt_den_code[firefox] _
+tests/test_oberflaeche_einstellungen.py:164: in test_geraet_entziehen_nur_nach_rueckfrage_und_hinzufuegen_zeigt_den_code
+    await s.wait_for_function("() => /\\d{8}/.test(document.querySelector('[role=status]').textContent)")
+../../../.venv/lib/python3.12/site-packages/playwright/async_api/_generated.py:21380: in wait_for_function
+    await self._impl_obj.wait_for_function(
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/page.py:1611: in wait_for_function
+    return await self._main_frame.wait_for_function(
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/frame.py:1197: in wait_for_function
+    result = await self._channel.waitForFunction(
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:410: in _mapped
+    return mapper(await awaitable)
+                  ^^^^^^^^^^^^^^^
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:394: in finish
+    raise e from None
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:353: in finish
+    result = await zone.run_async(lambda: awaitable)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/utils/zones.py:58: in run_async
+    return await func()
+           ^^^^^^^^^^^^
+E   playwright._impl._errors.TimeoutError: Page.wait_for_function: Timeout 4000ms exceeded.
+_ test_geraet_entziehen_nur_nach_rueckfrage_und_hinzufuegen_zeigt_den_code[webkit] _
+tests/test_oberflaeche_einstellungen.py:164: in test_geraet_entziehen_nur_nach_rueckfrage_und_hinzufuegen_zeigt_den_code
+    await s.wait_for_function("() => /\\d{8}/.test(document.querySelector('[role=status]').textContent)")
+../../../.venv/lib/python3.12/site-packages/playwright/async_api/_generated.py:21380: in wait_for_function
+    await self._impl_obj.wait_for_function(
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/page.py:1611: in wait_for_function
+    return await self._main_frame.wait_for_function(
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/frame.py:1197: in wait_for_function
+    result = await self._channel.waitForFunction(
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:410: in _mapped
+    return mapper(await awaitable)
+                  ^^^^^^^^^^^^^^^
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:394: in finish
+    raise e from None
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:353: in finish
+    result = await zone.run_async(lambda: awaitable)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/utils/zones.py:58: in run_async
+    return await func()
+           ^^^^^^^^^^^^
+E   playwright._impl._errors.TimeoutError: Page.wait_for_function: Timeout 4000ms exceeded.
+=========================== short test summary info ============================
+FAILED tests/test_anmeldung.py::test_aufgaben_je_weg_begrenzt_ohne_verdraengung
+FAILED tests/test_anmeldung.py::test_aufgabe_taugt_nur_fuer_ihren_weg - TypeE...
+FAILED tests/test_anmeldung.py::test_bestehende_aufgaben_gelten_nach_der_neuen_stufe_als_web
+FAILED tests/test_anmeldung.py::test_code_hat_acht_ziffern_und_gilt_zehn_minuten
+FAILED tests/test_anmeldung.py::test_falscher_code_und_falsche_formen - TypeE...
+FAILED tests/test_anmeldung.py::test_fehlversuche_sperren_nur_die_eigene_herkunft
+FAILED tests/test_anmeldung.py::test_nach_500_falschen_codes_insgesamt_verfallen_alle_offenen
+FAILED tests/test_anmeldung.py::test_fehlversuchs_zaehler_bleibt_begrenzt - T...
+FAILED tests/test_betrieb.py::test_erste_einrichtung_laeuft_durch - Assertion...
+FAILED tests/test_betrieb.py::test_enge_bremse_nur_fuer_die_offenen_anmeldeschritte
+FAILED tests/test_betrieb.py::test_bestaetigung_der_claude_app_unter_der_engen_zone
+FAILED tests/test_dienst_anmeldung.py::test_angemeldetes_geraet_stellt_einen_code_fuer_das_naechste_aus
+FAILED tests/test_dienst_anmeldung.py::test_python_m_inbox_code_stellt_den_ersten_code_aus
+FAILED tests/test_dienst_anmeldung.py::test_textkataloge_haben_zu_viele - Ass...
+FAILED tests/test_dienst_anmeldung.py::test_eingabefeld_nimmt_acht_ziffern - ...
+FAILED tests/test_dienst_anmeldung.py::test_enge_bremse_je_herkunft_mit_429_in_der_sprache
+FAILED tests/test_dienst_anmeldung.py::test_grosszuegige_bremse_sperrt_die_claude_app_nicht_aus
+FAILED tests/test_dienst_anmeldung.py::test_bremse_zaehlt_die_echte_gegenstelle_nicht_mitgeschickte_koepfe
+FAILED tests/test_dienst_anmeldung.py::test_herkunft_aus_gegenstelle_und_kopf
+FAILED tests/test_dienst_anmeldung.py::test_ipv6_aus_einem_64_netz_teilt_eimer_und_fehlversuche
+FAILED tests/test_dienst_anmeldung.py::test_fremde_fehlversuche_lassen_den_code_des_betreibers_gelten
+FAILED tests/test_dienst_anmeldung.py::test_aufgabe_der_claude_app_taugt_nicht_fuer_die_web_app_und_umgekehrt
+FAILED tests/test_dienst_anmeldung.py::test_bremse_eimer_je_herkunft - Module...
+FAILED tests/test_dienst_anmeldung.py::test_bremse_tabelle_bleibt_begrenzt_und_bremst_weiter
+FAILED tests/test_dienst_anmeldung.py::test_bremse_verdraengt_zuerst_volle_ruhende_eintraege
+FAILED tests/test_oauth.py::test_bestaetigen_nimmt_nur_aufgaben_der_claude_app
+FAILED tests/test_oberflaeche_einstellungen.py::test_geraet_entziehen_nur_nach_rueckfrage_und_hinzufuegen_zeigt_den_code[chromium]
+FAILED tests/test_oberflaeche_einstellungen.py::test_geraet_entziehen_nur_nach_rueckfrage_und_hinzufuegen_zeigt_den_code[firefox]
+FAILED tests/test_oberflaeche_einstellungen.py::test_geraet_entziehen_nur_nach_rueckfrage_und_hinzufuegen_zeigt_den_code[webkit]
+ERROR tests/test_betrieb.py::test_neuer_stand_laeuft_und_datenbank_ist_vorher_gesichert
+ERROR tests/test_betrieb.py::test_angaben_als_argumente - AssertionError: /pr...
+ERROR tests/test_betrieb.py::test_ungesunder_stand_geht_samt_datenbank_zurueck[krank-2]
+ERROR tests/test_betrieb.py::test_ungesunder_stand_geht_samt_datenbank_zurueck[start-kaputt-2]
+ERROR tests/test_betrieb.py::test_rueckweg_entfernt_reste_des_journals - Asse...
+ERROR tests/test_betrieb.py::test_gescheiterte_umgebung_veraendert_nichts[venv-kaputt]
+ERROR tests/test_betrieb.py::test_gescheiterte_umgebung_veraendert_nichts[pip-kaputt]
+ERROR tests/test_betrieb.py::test_laufende_umgebung_bleibt_wenn_der_neubau_scheitert[ohne-fertig-venv-kaputt]
+ERROR tests/test_betrieb.py::test_laufende_umgebung_bleibt_wenn_der_neubau_scheitert[ohne-fertig-pip-kaputt]
+ERROR tests/test_betrieb.py::test_laufende_umgebung_bleibt_wenn_der_neubau_scheitert[pip-fehlt-venv-kaputt]
+ERROR tests/test_betrieb.py::test_laufende_umgebung_bleibt_wenn_der_neubau_scheitert[pip-fehlt-pip-kaputt]
+ERROR tests/test_betrieb.py::test_unfertige_laufende_umgebung_wird_daneben_neu_gebaut[ohne-fertig]
+ERROR tests/test_betrieb.py::test_unfertige_laufende_umgebung_wird_daneben_neu_gebaut[pip-fehlt]
+ERROR tests/test_betrieb.py::test_zweiter_lauf_hat_nichts_zu_tun - AssertionE...
+ERROR tests/test_betrieb.py::test_gleicher_stand_aber_nicht_gesund_startet_neu
+ERROR tests/test_betrieb.py::test_beschaedigte_datenbank_bricht_ab_und_startet_wieder
+ERROR tests/test_betrieb.py::test_verweis_statt_datenbank_wird_abgelehnt - As...
+ERROR tests/test_betrieb.py::test_fehler_im_neuen_code_geht_zurueck - Asserti...
+ERROR tests/test_betrieb.py::test_abbruch_von_aussen_geht_zurueck - Assertion...
+ERROR tests/test_betrieb.py::test_nur_ein_lauf_zur_selben_zeit - AssertionErr...
+ERROR tests/test_betrieb.py::test_lokale_aenderung_bricht_vor_dem_anhalten_ab
+ERROR tests/test_betrieb.py::test_alte_umgebungen_und_sicherungen_werden_aufgeraeumt
+ERROR tests/test_betrieb.py::test_name_der_sicherung_behaelt_fuehrende_nullen[.]
+ERROR tests/test_betrieb.py::test_name_der_sicherung_behaelt_fuehrende_nullen[,]
+ERROR tests/test_betrieb.py::test_name_der_sicherung_nennt_die_echte_zeit - A...
+29 failed, 1592 passed, 25 errors in 381.95s (0:06:21)

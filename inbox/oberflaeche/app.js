@@ -108,7 +108,7 @@ function seiteAnmelden() {
 }
 
 function seiteErstesGeraet() {
-  const code = el('input', { id: 'code', name: 'code', inputmode: 'numeric', autocomplete: 'one-time-code' });
+  const code = el('input', { id: 'code', name: 'code', inputmode: 'numeric', autocomplete: 'one-time-code', maxlength: '8' });
   const name = el('input', { id: 'name', name: 'name', autocomplete: 'off' });
   return el('main', { class: 'zugang' },
     el('h1', { text: t('web.erstes.titel') }),

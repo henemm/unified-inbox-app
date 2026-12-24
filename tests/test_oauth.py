@@ -412,3 +412,22 @@ def test_textkataloge_haben_die_neuen_schluessel():
         for sprache in ("de", "en"):
             assert texte.KATALOGE[sprache]["oauth." + schluessel].strip()
     assert "{host}" in texte.KATALOGE["de"]["oauth.rueckweg"] and "{host}" in texte.KATALOGE["en"]["oauth.rueckweg"]
+
+
+async def test_bestaetigen_nimmt_nur_aufgaben_der_claude_app(dienst, monat):
+    """AC-2 (#109): GIVEN eine Aufgabe der Web-App (`/api/anmeldung/aufgabe`)
+    WHEN sie auf der Bestätigungsseite der Claude-App eingelöst wird
+    THEN lehnt der Dienst ab, kein Code entsteht, und die Aufgabe ist verbraucht; eine Aufgabe von `/oauth/aufgabe` gelingt."""
+    speicher, _ = monat
+    pk = Passkey()
+    await geraet_anlegen(dienst, pk)
+    client_id = await programm(dienst)
+    _, challenge = paar()
+    gut = anfrage_von(client_id, challenge)
+    von_web = await (await dienst.post("/api/anmeldung/aufgabe", json={"zweck": "anmelden"}, headers=HERKUNFT)).json()
+    antwort = pk.anmelden(von_web["aufgabe"])
+    abgelehnt = await dienst.post("/oauth/bestaetigen", json={"anfrage": gut, "antwort": antwort}, headers=HERKUNFT)
+    assert abgelehnt.status == 400 and "weiter" not in await abgelehnt.text()
+    assert speicher.db.execute("SELECT COUNT(*) FROM oauth_codes").fetchone()[0] == 0
+    assert speicher.db.execute("SELECT COUNT(*) FROM aufgaben").fetchone()[0] == 0
+    assert (await bestaetigen(dienst, pk, gut)).status == 200
