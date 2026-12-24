@@ -114,3 +114,10 @@ Diese Fragen entscheidet der Betreiber erst, wenn Messwerte vorliegen:
 - **Entscheidung (24.12.2026):** Der Abruf holt Termine 24 Monate zurück und 12 Monate voraus (beides einstellbar). Zeiten ohne Zone gelten in der je Kalender eingestellten Zone, ohne Angabe als UTC.
 - **Begründung:** Serien lassen sich nur in einem begrenzten Zeitraum in Einzeltermine auflösen; ein Jahr voraus deckt Planung und Einladungen ab, ohne den Speicher mit Terminen in ferner Zukunft zu füllen. UTC ist die vorsichtige Vorgabe, weil die Instanz keine Ortszeit kennt (nichts Instanzspezifisches im Repo).
 - **Umkehrbar:** Ja, beides sind Einstellungen.
+
+### Web-App: Löschregeln des Vorrats auf dem Gerät
+
+- **Entscheidung (24.12.2026):** (1) „Abmelden“ löscht den Vorrat dieses Geräts, mit Ansage vorher. (2) Ein Gerät löscht seinen Vorrat beim ersten Nein des Dienstes, aber nur bei dessen eigener 401-Antwort (JSON mit `fehler: anmeldung`); Netzfehler, 5xx, Umleitungen und fremde Anmeldeseiten (etwa Hotel-WLAN) löschen nie, mit Test. (3) Nach „Person vergessen“ gleicht das Gerät sofort ab; andere Geräte beim nächsten Start mit Netz. (4) Der Schalter „Mitteilungen“ kommt erst mit Web-Push (#26).
+- **Begründung:** Wer sich abmeldet oder dessen Zugang entzogen wurde, soll keine 30 Tage Nachrichten auf dem Gerät zurücklassen, soweit das Gerät es mitbekommt. Ein zu eifriges Löschen (bei Netzproblemen) kostet nur einen neuen Abgleich, ein zu spätes Löschen kostet Vertraulichkeit; deshalb löscht nur die eindeutige Antwort des eigenen Dienstes. Der Vorrat wird nie ohne diese Regeln ausgeliefert (Teil 4f-3).
+- **Grenze:** Ein Gerät, das nie wieder Netz hat, behält seinen Vorrat; geschützt nur durch die Gerätesperre (wie in `sicherheit.md`).
+- **Umkehrbar:** Ja.
