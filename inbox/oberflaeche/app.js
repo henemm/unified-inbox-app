@@ -740,7 +740,8 @@ function seiteEinstellungen() {
   function rueckfrage(id, knopfText, frageText, jaText, neinText, tun) {
     const knopf = el('button', { type: 'button', class: 'knopf', text: knopfText });
     const frage = el('div', { class: 'karte', role: 'alertdialog', 'aria-labelledby': id, hidden: true });
-    const ja = el('button', { type: 'button', class: 'knopf haupt', text: jaText });
+    const ja = el('button', { type: 'button', class: 'knopf', text: jaText });
+    ja.classList.add('haupt');
     const nein = el('button', { type: 'button', class: 'knopf', text: neinText });
     frage.append(el('p', { id, text: frageText }), el('div', { class: 'knoepfe' }, ja, nein));
     knopf.addEventListener('click', () => { frage.hidden = false; knopf.hidden = true; nein.focus(); });
