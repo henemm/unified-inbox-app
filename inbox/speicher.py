@@ -25,6 +25,7 @@ ABSCHNITT_HOECHSTENS = 200
 TEXT_HOECHSTENS = 200_000  # längere Texte werden beim Aufnehmen gekürzt (Kennzeichen `gekuerzt`); das Original bleibt an der Quelle
 AUSZUG_ZEICHEN = 160  # Länge des Anrisses der letzten Nachricht in der Liste der Unterhaltungen
 BELEGE_HOECHSTENS = 20  # so viele Nachrichten hält ein Vorschlag höchstens als Beleg fest
+TAGE_HOECHSTENS = 3650  # so weit reicht der Zeitraum im Eingang höchstens zurück
 BETEILIGTE_HOECHSTENS = 8  # so viele Beteiligte nennt die Liste je Unterhaltung; die Zahl aller steht daneben
 ZUGANG_ARTEN = ("schluessel", "claude_app")  # eigener Schlüssel (Claude Code) oder Anmeldung aus der Claude-App
 LESEPROTOKOLL_TAGE = 90  # so lange bleibt ein Eintrag im Leseprotokoll
@@ -1921,7 +1922,7 @@ class Speicher:
 
     def unterhaltungen(self, vor: str | None = None, anzahl: int = ABSCHNITT_VORGABE, kanal: str | None = None,
                        art: str | None = None, konto: int | None = None, person: int | None = None,
-                       fuer_claude: bool = False) -> dict:
+                       fuer_claude: bool = False, seit: str | None = None) -> dict:
         """Unterhaltungen, neueste zuerst, in Abschnitten: {unterhaltungen, weiter}. `weiter` ist die Marke für den
         nächsten (älteren) Abschnitt oder leer, wenn es keinen gibt; sie kommt als `vor` wieder herein.
         Mit `person` ist es deren Kontakt-Geschichte: alle Unterhaltungen über alle Kanäle, an denen sie beteiligt ist."""
@@ -1939,6 +1940,8 @@ class Speicher:
             sql, werte = sql + " AND u.konto_id = ?", werte + [self._nummer(konto)]
         if person is not None:
             sql, werte = sql + _MIT_PERSON, werte + [self._person_zeile(person, fuer_claude)["id"]]
+        if seit is not None:
+            sql, werte = sql + " AND u.letzte_zeit >= ?", werte + [seit]
         if marke:
             sql, werte = sql + " AND (u.letzte_zeit, u.id) < (?, ?)", werte + list(marke)
         if fuer_claude:
@@ -1947,6 +1950,37 @@ class Speicher:
         mehr, zeilen = len(zeilen) > anzahl, zeilen[:anzahl]
         return {"unterhaltungen": [self._unterhaltung_aus(z) for z in zeilen],
                 "weiter": _marke(zeilen[-1]["letzte_zeit"], zeilen[-1]["id"]) if mehr else None}
+
+    def eingang(self, vor: str | None = None, anzahl: int = ABSCHNITT_VORGABE, kanal: str | None = None,
+                art: str | None = None, wartet: bool = False, tage: int | None = None, jetzt: str | None = None,
+                fuer_claude: bool = False) -> dict:
+        """Der Eingang der Web-App: Unterhaltungen wie `unterhaltungen`, je mit `wartet_auf_dich` (die Regel von
+        `regeln.offen`). `wartet` zeigt nur diese, `tage` nur Unterhaltungen mit letzter Nachricht in den letzten `tage`
+        Tagen. Mit `wartet` blättert der Speicher selbst, bis der Abschnitt voll ist; `weiter` zeigt dann auf den letzten
+        gelieferten Eintrag. `jetzt` nur für Proben."""
+        anzahl = _anzahl(anzahl)
+        if not isinstance(wartet, bool) or (tage is not None and (isinstance(tage, bool) or not isinstance(tage, int)
+                                                                 or not 1 <= tage <= TAGE_HOECHSTENS)):
+            raise Fehler("eingabe")
+        jetzt = _jetzt() if jetzt is None else regeln.zeitpunkt_lesen(jetzt)
+        seit = None if tage is None else regeln.offen_seit(jetzt, tage)
+        liste, marke = [], vor
+        while True:
+            seite = self.unterhaltungen(vor=marke, anzahl=ABSCHNITT_HOECHSTENS if wartet else anzahl, kanal=kanal,
+                                        art=art, seit=seit, fuer_claude=fuer_claude)
+            for u in seite["unterhaltungen"]:
+                letzte = u["letzte"]
+                u["wartet_auf_dich"] = bool(u["art"] == "direkt" and letzte and regeln.offen(
+                    letzte["richtung"], letzte["zeit"], "", False, jetzt, self.antwortfrist_stunden, self.offen_tage) == "wartet_auf_mich")
+                if u["wartet_auf_dich"] or not wartet:
+                    liste.append(u)
+            marke = seite["weiter"]
+            if not wartet:
+                return seite
+            if not marke or len(liste) > anzahl:
+                break
+        mehr, liste = len(liste) > anzahl, liste[:anzahl]
+        return {"unterhaltungen": liste, "weiter": _marke(liste[-1]["letzte_zeit"], liste[-1]["id"]) if mehr else None}
 
     def _unterhaltung_zeile(self, unterhaltung_id, fuer_claude: bool):
         return self._eins(self._UNTERHALTUNG + " AND u.id = ?" + (_FUER_CLAUDE if fuer_claude else ""), self._nummer(unterhaltung_id))

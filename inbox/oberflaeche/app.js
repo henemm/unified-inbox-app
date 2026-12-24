@@ -116,6 +116,103 @@ function seiteErstesGeraet() {
     ...knopfMitFehler(t('web.erstes.knopf'), () => anlegen(code.value.trim(), name.value)));
 }
 
+// ---- Eingang --------------------------------------------------------------------------------------------------
+
+const ABSCHNITT = 20;
+const KANAELE = ['mail', 'whatsapp', 'signal', 'imessage', 'linkedin'];
+const ZEITRAEUME = [['', ''], ['7', '_woche'], ['30', '_monat']];
+
+function zeitText(iso) {
+  const sprache = document.documentElement.lang || undefined;
+  const d = new Date(iso);
+  const tage = Math.round((new Date().setHours(0, 0, 0, 0) - new Date(d).setHours(0, 0, 0, 0)) / 86400000);
+  if (tage <= 0) return d.toLocaleTimeString(sprache, { hour: '2-digit', minute: '2-digit' });
+  if (tage === 1) return new Intl.RelativeTimeFormat(sprache, { numeric: 'auto' }).format(-1, 'day');
+  if (tage < 7) return d.toLocaleDateString(sprache, { weekday: 'short' });
+  return d.toLocaleDateString(sprache, { day: 'numeric', month: 'short' });
+}
+
+function zeile(u) {
+  const gegenueber = u.beteiligte.find((b) => !b.eigen);
+  const anderer = gegenueber ? gegenueber.person?.name || gegenueber.name || gegenueber.wert : '';
+  const gruppe = u.art === 'gruppe';
+  const name = gruppe ? u.titel || anderer : anderer || u.titel;
+  const betreff = gruppe ? '' : u.titel || (u.konto.kanal === 'mail' ? t('web.eingang.ohne_titel') : '');
+  const kopf = el('p', { class: 'kopf' }, el('b', { text: name }));
+  if (u.wartet_auf_dich) kopf.append(' ', el('span', { class: 'zeichen', text: t('web.eingang.zeichen') }));
+  return el('li', {},
+    el('span', { class: 'kanal', role: 'img', 'aria-label': t('web.kanal.' + u.konto.kanal), text: t('web.kanalzeichen.' + u.konto.kanal) }),
+    el('div', { class: 'inhalt' }, kopf,
+      ...(betreff ? [el('p', { class: 'betreff', text: betreff })] : []),
+      el('p', { class: 'anriss', text: u.letzte?.auszug ?? '' })),
+    el('time', { datetime: u.letzte_zeit, text: zeitText(u.letzte_zeit) }));
+}
+
+function seiteEingang() {
+  const filter = { persoenlich: true, wartet: false, kanal: '', tage: '' };
+  let nummer = 0;
+  let weiter = null;
+  const liste = el('ul', { class: 'eingang' });
+  const leer = el('p', { class: 'leer', text: t('web.eingang.leer'), hidden: '' });
+  const fehler = el('p', { class: 'fehler', role: 'alert' });
+  const mehr = el('button', { type: 'button', class: 'mehr', text: t('web.eingang.mehr'), hidden: '' });
+
+  async function laden(neu) {
+    const mein = ++nummer;
+    const q = new URLSearchParams({ anzahl: String(ABSCHNITT) });
+    if (filter.persoenlich) q.set('art', 'direkt');
+    if (filter.wartet) q.set('wartet', '1');
+    if (filter.kanal) q.set('kanal', filter.kanal);
+    if (filter.tage) q.set('tage', filter.tage);
+    if (!neu && weiter) q.set('vor', weiter);
+    try {
+      const antwort = await fetch('/api/eingang?' + q);
+      if (!antwort.ok) throw new Error(String(antwort.status));
+      const daten = await antwort.json();
+      if (mein !== nummer) return;
+      fehler.textContent = '';
+      if (neu) liste.replaceChildren();
+      liste.append(...daten.unterhaltungen.map(zeile));
+      weiter = daten.weiter;
+      mehr.hidden = !weiter;
+      leer.hidden = liste.children.length > 0;
+    } catch {
+      if (mein === nummer) fehler.textContent = t('web.fehler');
+    }
+  }
+
+  const schalter = (name, text) => {
+    const k = el('button', { type: 'button', class: 'chip', 'aria-pressed': String(filter[name]), text });
+    k.addEventListener('click', () => {
+      filter[name] = !filter[name];
+      k.setAttribute('aria-pressed', String(filter[name]));
+      laden(true);
+    });
+    return k;
+  };
+  const auswahl = (name, bezeichnung, optionen) => {
+    const f = el('select', { class: 'chip', 'aria-label': bezeichnung },
+      ...optionen.map(([wert, text]) => el('option', { value: wert, text })));
+    f.addEventListener('change', () => {
+      filter[name] = f.value;
+      laden(true);
+    });
+    return f;
+  };
+  mehr.addEventListener('click', () => laden(false));
+  laden(true);
+  return el('main', { class: 'eingang-seite' },
+    el('h1', { text: t('web.nav.eingang') }),
+    el('div', { class: 'filter' },
+      schalter('persoenlich', t('web.eingang.persoenlich')),
+      schalter('wartet', t('web.eingang.wartet')),
+      auswahl('kanal', t('web.eingang.alle_kanaele'),
+        [['', t('web.eingang.alle_kanaele')], ...KANAELE.map((k) => [k, t('web.kanal.' + k)])]),
+      auswahl('tage', t('web.eingang.zeitraum'),
+        ZEITRAEUME.map(([wert, name]) => [wert, t('web.eingang.zeitraum' + name)]))),
+    fehler, liste, leer, mehr);
+}
+
 function rahmen(aktiv) {
   const nav = el('nav');
   for (const ziel of NAV) {
@@ -129,7 +226,8 @@ function rahmen(aktiv) {
     });
     nav.append(a);
   }
-  return [el('main', {}, el('h1', { text: t('web.nav.' + aktiv) })), nav];
+  const inhalt = aktiv === 'eingang' ? seiteEingang() : el('main', {}, el('h1', { text: t('web.nav.' + aktiv) }));
+  return [inhalt, nav];
 }
 
 function zeigen() {

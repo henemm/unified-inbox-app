@@ -184,6 +184,18 @@ async def unterhaltungen(anfrage: web.Request) -> web.Response:
     return _antwort(anfrage.app[SPEICHER].unterhaltungen(**_abschnitt(angaben), **filter_))
 
 
+async def eingang(anfrage: web.Request) -> web.Response:
+    angaben = _angaben(anfrage, {"vor", "anzahl", "kanal", "art", "wartet", "tage"})
+    filter_ = {name: angaben[name] for name in ("kanal", "art") if name in angaben}
+    if "wartet" in angaben:
+        if angaben["wartet"] not in ("0", "1"):
+            raise Fehler("eingabe")
+        filter_["wartet"] = angaben["wartet"] == "1"
+    if "tage" in angaben:
+        filter_["tage"] = _zahl(angaben["tage"])
+    return _antwort(anfrage.app[SPEICHER].eingang(**_abschnitt(angaben), **filter_))
+
+
 async def unterhaltung(anfrage: web.Request) -> web.Response:
     _angaben(anfrage, set())
     return _antwort({"unterhaltung": anfrage.app[SPEICHER].unterhaltung(_nummer(anfrage))})
@@ -430,7 +442,7 @@ def app_bauen(einstellungen: Einstellungen, speicher: Speicher | None = None, ve
     app.on_cleanup.append(schliessen)
     app.on_response_prepare.append(_koepfe)
     for pfad, handler in ((GESUNDHEIT, gesundheit), ("/api/stand", stand), ("/api/konten", konten),
-                          ("/api/unterhaltungen", unterhaltungen), ("/api/unterhaltungen/{id}", unterhaltung),
+                          ("/api/eingang", eingang), ("/api/unterhaltungen", unterhaltungen), ("/api/unterhaltungen/{id}", unterhaltung),
                           ("/api/unterhaltungen/{id}/nachrichten", nachrichten), ("/api/suche", suche),
                           ("/api/personen", personen), ("/api/gruppen", gruppen), ("/api/termine", termine),
                           ("/api/personen/{id}", person), ("/api/personen/{id}/verlauf", person_verlauf), ("/api/merkmale", merkmale),
