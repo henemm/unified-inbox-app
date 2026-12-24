@@ -1,7 +1,7 @@
 // Die Web-App: ein Modul ohne Bauschritt. Sichtbare Texte kommen nur aus /api/texte (Katalog de/en), nie aus dem Code.
 // Alles aus Antworten wird mit textContent gesetzt, nie als HTML.
 
-const NAV = ['eingang', 'personen', 'suche', 'einstellungen'];
+const NAV = ['eingang', 'termine', 'personen', 'suche', 'einstellungen'];
 const OFFEN = ['anmelden', 'erstes-geraet'];
 let T = {};
 let angemeldet = false;
@@ -541,6 +541,147 @@ function seitePerson(id) {
   return el('main', { class: 'personen-seite' }, el('a', { class: 'zurueck', href: '#/personen', text: '‹ ' + t('web.person.zurueck') }), kopf, fehler, rest);
 }
 
+// ---- Termine und Termin (Paket 6g) ----------------------------------------------------------------------------
+
+const TERMIN_TAGE = 14;
+const TEILNEHMER_ZUERST = 3;
+const tagSchluessel = (d) => [d.getFullYear(), d.getMonth() + 1, d.getDate()].map((n, i) => String(n).padStart(i ? 2 : 4, '0')).join('-');
+const tagVon = (iso) => new Date(+iso.slice(0, 4), +iso.slice(5, 7) - 1, +iso.slice(8, 10));
+const terminBeginn = (x) => (x.ganztags ? tagVon(x.beginn) : new Date(x.beginn));
+const kurzTag = (d) => d.toLocaleDateString(document.documentElement.lang || undefined, { weekday: 'short', day: 'numeric', month: 'numeric' });
+const uhr = (d) => d.toLocaleTimeString(document.documentElement.lang || undefined, { hour: '2-digit', minute: '2-digit' });
+const tagKopf = (d) => {
+  const tage = Math.round((d.setHours(0, 0, 0, 0) - new Date().setHours(0, 0, 0, 0)) / 86400000);
+  return (tage === 0 ? t('web.termine.heute') + ' · ' : tage === 1 ? t('web.termine.morgen') + ' · ' : '') + kurzTag(d);
+};
+const stufeVon = (x) => x.herkunft_stufe;
+const namen = (x) => x.teilnehmer.filter((k) => !k.eigen).map((k) => k.person?.name || k.name || k.wert);
+
+function herkunftZeile(x) {
+  const h = x.herkunft.find((e) => e.stufe === x.herkunft_stufe);
+  const text = x.herkunft_stufe === 'vermutet' ? fmt(t('web.herkunft.zeile_vermutet'), { wann: kurzTag(new Date(h.nachricht.zeit)) })
+    : t('web.herkunft.' + (x.herkunft_stufe === 'sicher' ? 'zeile_sicher' : x.herkunft_stufe));
+  return el('span', { class: ['stufe', 'stufe-' + x.herkunft_stufe].join(' '), text });
+}
+
+function terminKarte(x) {
+  const von = terminBeginn(x);
+  const andere = namen(x);
+  const mit = andere.length > 2 ? fmt(t('web.termine.teilnehmer'), { n: andere.length }) : andere.join(', ');
+  return el('li', {}, el('a', { class: 'terminkarte', href: '#/termine/' + x.id },
+    el('p', { class: 'kopf' }, el('b', { text: x.titel }), el('time', { datetime: x.beginn, text: x.ganztags ? t('web.termine.ganztags') : uhr(von) })),
+    el('p', { class: 'nebenzeile', text: [mit, x.konto.bezeichnung].filter(Boolean).join(' · ') }),
+    herkunftZeile(x)));
+}
+
+function seiteTermine() {
+  const liste = el('div', { class: 'termine-liste' });
+  const hinweis = el('p', { class: 'vermutung-hinweis', role: 'status', hidden: '' });
+  const leer = el('p', { class: 'leer', text: t('web.termine.leer'), hidden: '' });
+  const fehler = el('p', { class: 'fehler', role: 'alert' });
+  (async () => {
+    try {
+      const heute = new Date();
+      const bis = new Date(heute.getFullYear(), heute.getMonth(), heute.getDate() + TERMIN_TAGE);
+      const daten = await holen('/api/termine?' + new URLSearchParams({ von: tagSchluessel(heute), bis: tagSchluessel(bis) }));
+      const tage = new Map();
+      for (const x of daten.termine) {
+        const schluessel = tagSchluessel(terminBeginn(x));
+        tage.set(schluessel, [...(tage.get(schluessel) ?? []), x]);
+      }
+      const vermutet = daten.termine.filter((x) => stufeVon(x) === 'vermutet').length;
+      hinweis.hidden = vermutet === 0;
+      hinweis.textContent = vermutet === 1 ? t('web.termine.vermutung_eine') : fmt(t('web.termine.vermutung_mehrere'), { n: vermutet });
+      leer.hidden = daten.termine.length > 0;
+      liste.replaceChildren(...[...tage.values()].flatMap((gruppe) => [
+        el('h2', { text: tagKopf(terminBeginn(gruppe[0])) }), el('ul', { class: 'terminliste' }, ...gruppe.map(terminKarte))]));
+    } catch {
+      fehler.textContent = t('web.fehler');
+    }
+  })();
+  return el('main', { class: 'termine-seite' }, el('h1', { text: t('web.nav.termine') }),
+    el('p', { class: 'leise', text: t('web.termine.untertitel') }), hinweis, fehler, liste, leer);
+}
+
+function belegBlock(h, entscheiden) {
+  const zeit = new Date(h.nachricht.zeit).toLocaleDateString(document.documentElement.lang || undefined, { day: 'numeric', month: 'numeric' });
+  const knopf = (text, aktion, haupt) => {
+    const k = el('button', { type: 'button', class: 'knopf' + (haupt ? ' haupt' : ''), text });
+    k.addEventListener('click', () => entscheiden(k, h.id, aktion));
+    return k;
+  };
+  const knoepfe = h.stufe === 'vermutet' ? [knopf(t('web.termin.ja'), 'bestaetigen', true), knopf(t('web.termin.nein'), 'verwerfen', false)]
+    : [knopf(t(h.stufe === 'sicher' ? 'web.termin.nicht_sicher' : 'web.termin.doch_nicht'), 'verwerfen', false)];
+  return el('div', { class: 'beleg-block' },
+    el('p', { class: 'klein', text: fmt(t('web.termin.beleg'), { wann: zeit }) }),
+    ...(h.nachricht.betreff ? [el('p', { class: 'zitat', text: '„' + h.nachricht.betreff + '“' })] : []),
+    el('a', { class: 'unterhaltung-link', href: '#/unterhaltung/' + h.nachricht.unterhaltung, text: t('web.termin.unterhaltung') }),
+    el('div', { class: 'knoepfe' }, ...knoepfe));
+}
+
+function teilnehmerKarte(k, offen) {
+  const meine = (u) => u.beteiligte.some((b) => !b.eigen && ((b.person && k.person && b.person.id === k.person.id) || (b.art === k.art && b.wert === k.wert)));
+  const kontakt = k.kontakt;
+  const zeilen = !kontakt?.letzter ? [el('p', { class: 'nebenzeile', text: t('web.termin.kein_kontakt') })] : [
+    el('p', { class: 'nebenzeile', text: fmt(t('web.termin.kontakt'), {
+      erster: new Date(kontakt.erster).toLocaleDateString(document.documentElement.lang || undefined, { month: 'numeric', year: 'numeric' }), wann: wann(kontakt.letzter) }) }),
+    el('p', { class: 'nebenzeile', text: fmt(t('web.termin.kanaele'), { kanaele: kanalNamen(kontakt.kanaele), n: kontakt.unterhaltungen }) })];
+  const marken = [[offen.wartet_auf_mich, 'web.termin.wartet'], [offen.ich_warte, 'web.termin.ich_warte']]
+    .filter(([liste]) => liste.some(meine)).map(([, text]) => el('span', { class: 'marke', text: t(text) }));
+  return el('div', { class: 'karte' }, el('b', { text: k.person?.name || k.name || k.wert }), ...zeilen, ...marken);
+}
+
+function seiteTermin(id) {
+  const kopf = el('h1');
+  const meta = el('p', { class: 'meta' });
+  const woher = el('section', { class: 'woher' });
+  const bisher = el('div', { class: 'bisher' });
+  const fehler = el('p', { class: 'fehler', role: 'alert' });
+
+  async function entscheiden(knopf, herkunft, aktion) {
+    knopf.disabled = true;
+    try {
+      await senden(`/api/herkunft/${herkunft}/${aktion}`, {});
+      await laden();
+    } catch {
+      fehler.textContent = t('web.fehler');
+      knopf.disabled = false;
+    }
+  }
+
+  async function laden() {
+    try {
+      const { termin: x } = await holen('/api/termine/' + id);
+      fehler.textContent = '';
+      document.title = x.titel;
+      kopf.textContent = x.titel;
+      const von = terminBeginn(x);
+      const bisEnde = x.ende && !x.ganztags ? ' – ' + uhr(new Date(x.ende)) : '';
+      meta.textContent = [kurzTag(von), x.ganztags ? t('web.termine.ganztags') : uhr(von) + bisEnde, x.konto.bezeichnung, x.ort].filter(Boolean).join(' · ');
+      const stufe = x.herkunft_stufe;
+      const beleg = x.herkunft.find((e) => e.stufe === stufe);
+      woher.className = ['woher', 'woher-' + stufe].join(' ');
+      woher.replaceChildren(el('h2', { text: t('web.termin.woher') }), el('p', { class: 'woher-stufe', text: t('web.herkunft.' + stufe) }),
+        el('p', { text: fmt(t('web.termin.satz_' + stufe), { wann: beleg ? wann(beleg.am) : '' }) }),
+        ...x.herkunft.map((h) => belegBlock(h, entscheiden)));
+      const andere = x.teilnehmer.filter((k) => !k.eigen);
+      const karten = andere.map((k) => teilnehmerKarte(k, x.offen));
+      const rest = karten.slice(TEILNEHMER_ZUERST);
+      rest.forEach((k) => k.setAttribute('hidden', ''));
+      const mehr = el('button', { type: 'button', class: 'knopf', text: fmt(t('web.termin.mehr'), { n: rest.length }) });
+      mehr.addEventListener('click', () => { rest.forEach((k) => k.removeAttribute('hidden')); mehr.remove(); });
+      bisher.replaceChildren(el('h2', { text: t('web.termin.bisher') }),
+        ...(andere.length ? karten : [el('div', { class: 'karte' }, el('b', { text: t('web.termin.nur_du') }), el('p', { class: 'nebenzeile', text: t('web.termin.keine_weiteren') }))]),
+        ...(rest.length ? [mehr] : []));
+    } catch {
+      fehler.textContent = t('web.fehler');
+    }
+  }
+
+  laden();
+  return el('main', { class: 'termine-seite' }, el('a', { class: 'zurueck', href: '#/termine', text: '‹ ' + t('web.termin.zurueck') }), kopf, meta, fehler, woher, bisher);
+}
+
 function rahmen(aktiv, rest) {
   const nav = el('nav');
   for (const ziel of NAV) {
@@ -555,7 +696,8 @@ function rahmen(aktiv, rest) {
     nav.append(a);
   }
   const inhalt = aktiv === 'eingang' ? seiteGeteilt()
-    : aktiv === 'personen' ? (/^\d+$/.test(rest ?? '') ? seitePerson(rest) : seitePersonen())
+    : aktiv === 'termine' ? (/^\d+$/.test(rest ?? '') ? seiteTermin(rest) : seiteTermine())
+      : aktiv === 'personen' ? (/^\d+$/.test(rest ?? '') ? seitePerson(rest) : seitePersonen())
       : el('main', {}, el('h1', { text: t('web.nav.' + aktiv) }));
   return [inhalt, nav];
 }

@@ -103,18 +103,17 @@ nav {
 }
 
 nav a {
-  flex: 1 1 0;
+  flex: 1 1 auto;
   display: flex;
   align-items: center;
   justify-content: center;
   min-height: var(--leiste);
-  padding: 4px 2px;
-  font-size: 13px;
+  padding: 4px 0;
+  font-size: 12px;
   font-weight: 600;
   color: var(--mu);
   text-align: center;
   text-decoration: none;
-  overflow-wrap: anywhere;
 }
 
 nav a[aria-current="page"] { color: var(--ac); background: var(--tint); }
@@ -339,3 +338,38 @@ button.schalter i::after { content: ""; position: absolute; top: 3px; left: 3px;
 button.schalter[aria-checked="true"] i { background: var(--ac); }
 button.schalter[aria-checked="true"] i::after { left: 21px; }
 @media (prefers-color-scheme: dark) { .marke { color: #F5C98A; background: #3A2C14; } }
+
+/* Termine und Termin (Entwurf Variante A): Karten nach Tagen, Herkunft als Zeichen; „Woher“ oben auf der Terminseite */
+:root { --bern: #8A4B08; --bern-bg: #FBEFD9; }
+@media (prefers-color-scheme: dark) { :root { --bern: #F5C98A; --bern-bg: #3A2C14; } }
+
+.termine-seite { max-width: 720px; }
+.termine-seite h2 { font-size: 15px; margin: 18px 2px 7px; }
+.termine-seite .woher h2 { margin: 0; font-size: 13px; text-transform: uppercase; letter-spacing: 0.02em; color: var(--mu); }
+.termine-seite .leise { margin: 0 0 6px; }
+.termine-seite .nebenzeile { margin: 0; font-size: 14px; color: var(--mu); }
+.vermutung-hinweis { margin: 10px 0 0; padding: 8px 12px; font-weight: 600; font-size: 14px; color: var(--bern); background: var(--bern-bg); border-radius: 12px; }
+ul.terminliste { list-style: none; margin: 0; padding: 0; }
+a.terminkarte { display: block; margin-top: 8px; padding: 11px 13px; color: var(--ink); text-decoration: none; background: var(--sf); border: 1px solid var(--li); border-radius: 16px; }
+a.terminkarte .kopf { display: flex; justify-content: space-between; gap: 8px; margin: 0; }
+a.terminkarte time { flex: 0 0 auto; font-size: 13px; color: var(--mu); white-space: nowrap; }
+
+.stufe { display: inline-block; margin-top: 5px; padding: 1px 9px; font-size: 13px; font-weight: 600; border-radius: 99px; }
+.stufe-sicher { color: var(--ac); background: var(--tint); }
+.stufe-bestaetigt { color: var(--auf-ac); background: var(--ac); }
+.stufe-vermutet { color: var(--bern); background: var(--bern-bg); }
+.stufe-unbekannt { color: var(--mu); background: var(--bg); border: 1px dashed var(--mu); }
+
+.woher { margin-top: 12px; padding: 14px; border: 1px solid var(--ac); border-radius: 16px; background: var(--tint); }
+.woher-vermutet { border-color: var(--bern); background: var(--bern-bg); }
+.woher-unbekannt { border: 1px dashed var(--mu); background: var(--sf); }
+.woher p { margin: 2px 0 6px; }
+.woher .woher-stufe { margin: 2px 0 4px; font-size: 20px; font-weight: 700; line-height: 1.2; }
+.beleg-block { margin-top: 8px; padding: 8px 10px; background: var(--bg); border-radius: 10px; }
+.beleg-block p { margin: 0; font-size: 14px; }
+.beleg-block .zitat { color: var(--ink); overflow-wrap: anywhere; }
+.beleg-block .knoepfe { margin-top: 8px; }
+.beleg-block .knopf { flex: 1 1 0; }
+a.unterhaltung-link { display: inline-flex; align-items: center; min-height: 44px; font-size: 14px; font-weight: 600; color: var(--ac); text-decoration: underline; }
+.bisher .knopf { width: 100%; margin-top: 8px; color: var(--ac); }
+.bisher .marke { margin-top: 4px; }
