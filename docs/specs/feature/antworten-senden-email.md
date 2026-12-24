@@ -22,7 +22,7 @@ Der Dienst bekommt eine einzige Methode, die eine Antwort auf eine E-Mail über 
 ## Source
 
 - **Neu:** `inbox/senden.py` (Nachricht bauen, über SMTP senden, Ablauf mit Protokoll), `tests/smtp_server.py` (kleiner Test-SMTP-Server auf Basis von `socketserver`), `tests/test_senden.py`.
-- **Geändert:** `inbox/einstellungen.py` (`SmtpZugang`, `Postfach.smtp`), `inbox/speicher.py` (Schema-Stufe 15, Tabelle `ausgang`, Trigger, Methoden), `betrieb/einstellungen.beispiel` (SMTP-Schlüssel).
+- **Geändert:** `inbox/einstellungen.py` (`SmtpZugang`, `Postfach.smtp`), `inbox/speicher.py` (Schema-Stufe 14, Tabelle `ausgang`, Trigger, Methoden), `betrieb/einstellungen.beispiel` (SMTP-Schlüssel).
 - **Unverändert:** `inbox/abruf_mail.py` bleibt „nur lesen“; `inbox/konnektor.py` und `inbox/dienst.py` werden nicht angefasst.
 - **Grundlage:** `docs/context/antworten-senden-email.md` (Abschnitt „Analysis“, Entscheidungen des Tech-Leads vom 24.12.2026).
 - **Identifier:** `senden.antwort_senden`, `einstellungen.SmtpZugang`, `Speicher.ausgang_anlegen`, `Speicher.ausgang_ergebnis`, `Speicher.ausgang_holen`.
@@ -65,7 +65,7 @@ Feldliste von `ausgang`: Nummer, `einmal_schluessel`, Zeitpunkt, Konto (Kurzname
 | File | Change Type | Description |
 |------|-------------|-------------|
 | `inbox/einstellungen.py` | MODIFY | `SmtpZugang`, `Postfach.smtp`, Einlesen der SMTP-Schlüssel mit Rückfall (~35 Zeilen) |
-| `inbox/speicher.py` | MODIFY | Schema-Stufe 15, Tabelle `ausgang`, Trigger, drei Methoden (~70 Zeilen) |
+| `inbox/speicher.py` | MODIFY | Schema-Stufe 14, Tabelle `ausgang`, Trigger, drei Methoden (~70 Zeilen) |
 | `inbox/senden.py` | CREATE | Nachricht bauen, smtplib, Ablauf mit Protokoll und Aufnahme in die Unterhaltung (~130 Zeilen) |
 | `betrieb/einstellungen.beispiel` | MODIFY | SMTP-Schlüssel mit erfundenen Beispielwerten (~10 Zeilen) |
 | `tests/smtp_server.py` | CREATE | Test-SMTP-Server mit `socketserver` (~90 Zeilen) |
@@ -83,7 +83,7 @@ Route und Sitzungsprüfung in `dienst.py`, Gerät aus dem Passkey, IMAP-APPEND i
 ## Implementation Details
 
 1. `einstellungen.py`: Frozen Dataclass `SmtpZugang` (host, port, benutzer, passwort mit `repr=False`). `_postfaecher` liest die vier SMTP-Schlüssel; ist `_SMTP_HOST` leer oder fehlt, ist `smtp = None`. Fehlen Benutzer oder Passwort, gelten die des IMAP-Zugangs. Der Port ist vorgabegemäß 465.
-2. `speicher.py`: Neue Stufe 15 hängt an `SCHEMA` an. Die Trigger verhindern jedes DELETE; ein UPDATE ist nur erlaubt, wenn alle Spalten außer `ergebnis`, `fehlertext`, `message_id` gleich bleiben und der alte Wert von `ergebnis` `offen` ist. Da keine Fremdschlüssel bestehen, reißt das Löschen eines Kontos, einer Person oder einer Unterhaltung den Eintrag nicht mit.
+2. `speicher.py`: Neue Stufe 14 hängt an `SCHEMA` an. Die Trigger verhindern jedes DELETE; ein UPDATE ist nur erlaubt, wenn alle Spalten außer `ergebnis`, `fehlertext`, `message_id` gleich bleiben und der alte Wert von `ergebnis` `offen` ist. Da keine Fremdschlüssel bestehen, reißt das Löschen eines Kontos, einer Person oder einer Unterhaltung den Eintrag nicht mit.
 3. `senden.py`: `antwort_senden(speicher, postfach, nachricht_nr, text, herkunft, geaendert, geraet, einmal_schluessel, verbinden=None)`. Reihenfolge: Schlüssel schon vorhanden, dann gespeicherten Eintrag zurückgeben; Empfänger und Kopfzeilen bestimmen; Nachricht bauen und dabei auf Injektion prüfen (ein Fehler hier legt keinen Eintrag an und sendet nicht); Eintrag `offen` anlegen; senden; Ergebnis setzen (Annahme = `gesendet`; alle Empfänger abgelehnt = `abgelehnt`; einige abgelehnt = `teilweise`; Verbindungs-, TLS- oder Anmeldefehler = `fehler`); bei `gesendet` die Mail als `rohnachricht(…, gesendet=True)` über `abschnitt_aufnehmen` aufnehmen. Der spätere Abruf aus „Gesendet“ legt sie wegen `quelle_kennung` (Message-ID) nicht doppelt an.
 4. Ein Konto ohne `smtp` führt zu einem klaren Fehler vor dem Eintrag.
 5. `tests/smtp_server.py`: Spricht `EHLO`, `MAIL FROM`, `RCPT TO`, `DATA`, `QUIT`; hält die empfangenen Mails zur Prüfung vor; lässt sich so einstellen, dass er den Empfänger ablehnt, nur einen von mehreren Empfängern ablehnt oder mit einem Fehlercode antwortet.
@@ -154,4 +154,3 @@ GIVEN/WHEN/THEN-Fälle stehen je Kriterium in den Acceptance Criteria.
 ## Changelog
 
 - 2026-12-24: Initial spec created
-- 2026-12-24: Stufe 14 ist inzwischen durch #83 belegt, das Protokoll wird Stufe 15

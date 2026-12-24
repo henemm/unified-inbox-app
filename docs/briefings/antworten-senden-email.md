@@ -1,3 +1,9 @@
+---
+spec_file: docs/specs/feature/antworten-senden-email.md
+spec_sha256: 46cda9a0a143532657e0185621ee42e3b3096743f4ac81282e735f7f95a9fcd3
+spec_frozen_sha256: 338fd5529c8e879cbdde6522aba9e36c103daa2a85c9a65eb647c562c053e3d8
+---
+
 # PO-Briefing: antworten-senden-email
 
 - **Spec:** docs/specs/feature/antworten-senden-email.md
@@ -18,9 +24,8 @@ Automatische Tests gegen einen eigenen Test-Mailserver belegen jedes Kriterium; 
 
 ## Kritische Anmerkungen
 
-- Das Issue selbst war nicht lesbar; geprüft wurde gegen das Kontext-Dokument. Teilweise Abdeckung der Anfrage (Route, Gesendet-Ablage) folgt bewusst erst in #124.
 - Test zu „nur einer von mehreren Empfängern abgelehnt“ passt kaum zu genau einem Empfänger; die Spec erklärt nicht, wie das entsteht.
-- Ein Absturz nach „offen“ bleibt sichtbar offen; ein Löschen der Datenbankdatei fängt der Schutz nicht ab (dokumentiert).
+- Ein Absturz nach „offen“ bleibt ohne Nachtrag sichtbar offen; ein Löschen der Datenbankdatei fängt der Schutz nicht ab (dokumentiert).
 
 ## Freigabe-Frage
 
