@@ -1,0 +1,293 @@
+FFFFF.FFFFFFFF                                                           [100%]
+=================================== FAILURES ===================================
+________ test_treffer_gebuendelt_und_oeffnen_die_unterhaltung[chromium] ________
+tests/test_oberflaeche_suche.py:40: in test_treffer_gebuendelt_und_oeffnen_die_unterhaltung
+    await s.wait_for_function("(n) => document.querySelectorAll('section[data-bereich=unterhaltungen] ul > li').length === n", arg=len(unterhaltungen))
+../../../.venv/lib/python3.12/site-packages/playwright/async_api/_generated.py:21380: in wait_for_function
+    await self._impl_obj.wait_for_function(
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/page.py:1611: in wait_for_function
+    return await self._main_frame.wait_for_function(
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/frame.py:1197: in wait_for_function
+    result = await self._channel.waitForFunction(
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:410: in _mapped
+    return mapper(await awaitable)
+                  ^^^^^^^^^^^^^^^
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:394: in finish
+    raise e from None
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:353: in finish
+    result = await zone.run_async(lambda: awaitable)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/utils/zones.py:58: in run_async
+    return await func()
+           ^^^^^^^^^^^^
+E   playwright._impl._errors.TimeoutError: Page.wait_for_function: Timeout 4000ms exceeded.
+______________ test_eine_unterhaltung_leer_und_zurueck[chromium] _______________
+tests/test_oberflaeche_suche.py:59: in test_eine_unterhaltung_leer_und_zurueck
+    await s.wait_for_function("() => document.querySelectorAll('section[data-bereich=unterhaltungen] ul > li').length === 2")
+../../../.venv/lib/python3.12/site-packages/playwright/async_api/_generated.py:21380: in wait_for_function
+    await self._impl_obj.wait_for_function(
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/page.py:1611: in wait_for_function
+    return await self._main_frame.wait_for_function(
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/frame.py:1197: in wait_for_function
+    result = await self._channel.waitForFunction(
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:410: in _mapped
+    return mapper(await awaitable)
+                  ^^^^^^^^^^^^^^^
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:394: in finish
+    raise e from None
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:353: in finish
+    result = await zone.run_async(lambda: awaitable)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/utils/zones.py:58: in run_async
+    return await func()
+           ^^^^^^^^^^^^
+E   playwright._impl._errors.TimeoutError: Page.wait_for_function: Timeout 4000ms exceeded.
+_____________________ test_weitere_treffer_laden[chromium] _____________________
+tests/test_oberflaeche_suche.py:87: in test_weitere_treffer_laden
+    assert await s.locator(".summe").inner_text() == texte.text("de", "web.suche.zaehl.unterhaltung")
+                                                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+inbox/texte.py:14: in text
+    return katalog[schluessel].format(**angaben) if angaben else katalog[schluessel]
+                                                                 ^^^^^^^^^^^^^^^^^^^
+E   KeyError: 'web.suche.zaehl.unterhaltung'
+_______________________ test_text_bleibt_text[chromium] ________________________
+tests/test_oberflaeche_suche.py:99: in test_text_bleibt_text
+    await s.wait_for_selector(KARTEN)
+../../../.venv/lib/python3.12/site-packages/playwright/async_api/_generated.py:21514: in wait_for_selector
+    await self._impl_obj.wait_for_selector(
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/page.py:464: in wait_for_selector
+    return await self._main_frame.wait_for_selector(
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/frame.py:406: in wait_for_selector
+    result = await self._channel.waitForSelector(
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:410: in _mapped
+    return mapper(await awaitable)
+                  ^^^^^^^^^^^^^^^
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:394: in finish
+    raise e from None
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:353: in finish
+    result = await zone.run_async(lambda: awaitable)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/utils/zones.py:58: in run_async
+    return await func()
+           ^^^^^^^^^^^^
+E   playwright._impl._errors.TimeoutError: Page.wait_for_selector: Timeout 4000ms exceeded.
+E   Call log:
+E     - waiting for locator("section[data-bereich=\"unterhaltungen\"] ul > li") to be visible
+__________________ test_masse_und_barrierefreiheit[chromium] ___________________
+tests/test_oberflaeche_suche.py:109: in test_masse_und_barrierefreiheit
+    await s.wait_for_selector(KARTEN)
+../../../.venv/lib/python3.12/site-packages/playwright/async_api/_generated.py:21514: in wait_for_selector
+    await self._impl_obj.wait_for_selector(
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/page.py:464: in wait_for_selector
+    return await self._main_frame.wait_for_selector(
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/frame.py:406: in wait_for_selector
+    result = await self._channel.waitForSelector(
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:410: in _mapped
+    return mapper(await awaitable)
+                  ^^^^^^^^^^^^^^^
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:394: in finish
+    raise e from None
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:353: in finish
+    result = await zone.run_async(lambda: awaitable)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/utils/zones.py:58: in run_async
+    return await func()
+           ^^^^^^^^^^^^
+E   playwright._impl._errors.TimeoutError: Page.wait_for_selector: Timeout 4000ms exceeded.
+E   Call log:
+E     - waiting for locator("section[data-bereich=\"unterhaltungen\"] ul > li") to be visible
+____ test_bereiche_in_fester_reihenfolge_mit_zahl_und_zaehlzeile[chromium] _____
+tests/test_oberflaeche_suche.py:146: in test_bereiche_in_fester_reihenfolge_mit_zahl_und_zaehlzeile
+    await s.wait_for_selector('section[data-bereich="termine"]')
+../../../.venv/lib/python3.12/site-packages/playwright/async_api/_generated.py:21514: in wait_for_selector
+    await self._impl_obj.wait_for_selector(
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/page.py:464: in wait_for_selector
+    return await self._main_frame.wait_for_selector(
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/frame.py:406: in wait_for_selector
+    result = await self._channel.waitForSelector(
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:410: in _mapped
+    return mapper(await awaitable)
+                  ^^^^^^^^^^^^^^^
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:394: in finish
+    raise e from None
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:353: in finish
+    result = await zone.run_async(lambda: awaitable)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/utils/zones.py:58: in run_async
+    return await func()
+           ^^^^^^^^^^^^
+E   playwright._impl._errors.TimeoutError: Page.wait_for_selector: Timeout 4000ms exceeded.
+E   Call log:
+E     - waiting for locator("section[data-bereich=\"termine\"]") to be visible
+_______ test_bereich_ohne_treffer_fehlt_auch_in_der_zaehlzeile[chromium] _______
+tests/test_oberflaeche_suche.py:161: in test_bereich_ohne_treffer_fehlt_auch_in_der_zaehlzeile
+    await s.wait_for_selector('section[data-bereich="termine"]')
+../../../.venv/lib/python3.12/site-packages/playwright/async_api/_generated.py:21514: in wait_for_selector
+    await self._impl_obj.wait_for_selector(
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/page.py:464: in wait_for_selector
+    return await self._main_frame.wait_for_selector(
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/frame.py:406: in wait_for_selector
+    result = await self._channel.waitForSelector(
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:410: in _mapped
+    return mapper(await awaitable)
+                  ^^^^^^^^^^^^^^^
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:394: in finish
+    raise e from None
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:353: in finish
+    result = await zone.run_async(lambda: awaitable)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/utils/zones.py:58: in run_async
+    return await func()
+           ^^^^^^^^^^^^
+E   playwright._impl._errors.TimeoutError: Page.wait_for_selector: Timeout 4000ms exceeded.
+E   Call log:
+E     - waiting for locator("section[data-bereich=\"termine\"]") to be visible
+____ test_tipp_oeffnet_person_und_termin_ohne_suchwort_in_adresse[chromium] ____
+tests/test_oberflaeche_suche.py:173: in test_tipp_oeffnet_person_und_termin_ohne_suchwort_in_adresse
+    await s.wait_for_selector('section[data-bereich="termine"]')
+../../../.venv/lib/python3.12/site-packages/playwright/async_api/_generated.py:21514: in wait_for_selector
+    await self._impl_obj.wait_for_selector(
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/page.py:464: in wait_for_selector
+    return await self._main_frame.wait_for_selector(
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/frame.py:406: in wait_for_selector
+    result = await self._channel.waitForSelector(
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:410: in _mapped
+    return mapper(await awaitable)
+                  ^^^^^^^^^^^^^^^
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:394: in finish
+    raise e from None
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:353: in finish
+    result = await zone.run_async(lambda: awaitable)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/utils/zones.py:58: in run_async
+    return await func()
+           ^^^^^^^^^^^^
+E   playwright._impl._errors.TimeoutError: Page.wait_for_selector: Timeout 4000ms exceeded.
+E   Call log:
+E     - waiting for locator("section[data-bereich=\"termine\"]") to be visible
+________________ test_person_nennt_wo_der_treffer_lag[chromium] ________________
+tests/test_oberflaeche_suche.py:188: in test_person_nennt_wo_der_treffer_lag
+    await s.wait_for_selector('section[data-bereich="personen"]')
+../../../.venv/lib/python3.12/site-packages/playwright/async_api/_generated.py:21514: in wait_for_selector
+    await self._impl_obj.wait_for_selector(
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/page.py:464: in wait_for_selector
+    return await self._main_frame.wait_for_selector(
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/frame.py:406: in wait_for_selector
+    result = await self._channel.waitForSelector(
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:410: in _mapped
+    return mapper(await awaitable)
+                  ^^^^^^^^^^^^^^^
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:394: in finish
+    raise e from None
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:353: in finish
+    result = await zone.run_async(lambda: awaitable)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/utils/zones.py:58: in run_async
+    return await func()
+           ^^^^^^^^^^^^
+E   playwright._impl._errors.TimeoutError: Page.wait_for_selector: Timeout 4000ms exceeded.
+E   Call log:
+E     - waiting for locator("section[data-bereich=\"personen\"]") to be visible
+____________________ test_weitere_personen_laden[chromium] _____________________
+tests/test_oberflaeche_suche.py:202: in test_weitere_personen_laden
+    await bereich.get_by_role("button", name=t("web.suche.mehr")).wait_for()
+../../../.venv/lib/python3.12/site-packages/playwright/async_api/_generated.py:13800: in wait_for
+    await self._impl_obj.wait_for(state=state, timeout=to_milliseconds(timeout))
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/locator.py:959: in wait_for
+    await self._frame._channel.waitForSelector(
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:410: in _mapped
+    return mapper(await awaitable)
+                  ^^^^^^^^^^^^^^^
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:394: in finish
+    raise e from None
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:353: in finish
+    result = await zone.run_async(lambda: awaitable)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/utils/zones.py:58: in run_async
+    return await func()
+           ^^^^^^^^^^^^
+E   playwright._impl._errors.TimeoutError: Locator.wait_for: Timeout 4000ms exceeded.
+E   Call log:
+E     - waiting for locator("section[data-bereich=\"personen\"]").get_by_role("button", name="Weitere Treffer laden") to be visible
+_____________________ test_weitere_termine_laden[chromium] _____________________
+tests/test_oberflaeche_suche.py:219: in test_weitere_termine_laden
+    await bereich.get_by_role("button", name=t("web.suche.mehr")).wait_for()
+../../../.venv/lib/python3.12/site-packages/playwright/async_api/_generated.py:13800: in wait_for
+    await self._impl_obj.wait_for(state=state, timeout=to_milliseconds(timeout))
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/locator.py:959: in wait_for
+    await self._frame._channel.waitForSelector(
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:410: in _mapped
+    return mapper(await awaitable)
+                  ^^^^^^^^^^^^^^^
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:394: in finish
+    raise e from None
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:353: in finish
+    result = await zone.run_async(lambda: awaitable)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/utils/zones.py:58: in run_async
+    return await func()
+           ^^^^^^^^^^^^
+E   playwright._impl._errors.TimeoutError: Locator.wait_for: Timeout 4000ms exceeded.
+E   Call log:
+E     - waiting for locator("section[data-bereich=\"termine\"]").get_by_role("button", name="Weitere Treffer laden") to be visible
+_____________ test_personen_und_termine_text_bleibt_text[chromium] _____________
+tests/test_oberflaeche_suche.py:233: in test_personen_und_termine_text_bleibt_text
+    await s.wait_for_selector('section[data-bereich="termine"]')
+../../../.venv/lib/python3.12/site-packages/playwright/async_api/_generated.py:21514: in wait_for_selector
+    await self._impl_obj.wait_for_selector(
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/page.py:464: in wait_for_selector
+    return await self._main_frame.wait_for_selector(
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/frame.py:406: in wait_for_selector
+    result = await self._channel.waitForSelector(
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:410: in _mapped
+    return mapper(await awaitable)
+                  ^^^^^^^^^^^^^^^
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:394: in finish
+    raise e from None
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:353: in finish
+    result = await zone.run_async(lambda: awaitable)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/utils/zones.py:58: in run_async
+    return await func()
+           ^^^^^^^^^^^^
+E   playwright._impl._errors.TimeoutError: Page.wait_for_selector: Timeout 4000ms exceeded.
+E   Call log:
+E     - waiting for locator("section[data-bereich=\"termine\"]") to be visible
+________ test_masse_und_barrierefreiheit_ueber_alle_bereiche[chromium] _________
+tests/test_oberflaeche_suche.py:243: in test_masse_und_barrierefreiheit_ueber_alle_bereiche
+    await s.wait_for_selector('section[data-bereich="termine"]')
+../../../.venv/lib/python3.12/site-packages/playwright/async_api/_generated.py:21514: in wait_for_selector
+    await self._impl_obj.wait_for_selector(
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/page.py:464: in wait_for_selector
+    return await self._main_frame.wait_for_selector(
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/frame.py:406: in wait_for_selector
+    result = await self._channel.waitForSelector(
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:410: in _mapped
+    return mapper(await awaitable)
+                  ^^^^^^^^^^^^^^^
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:394: in finish
+    raise e from None
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:353: in finish
+    result = await zone.run_async(lambda: awaitable)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/utils/zones.py:58: in run_async
+    return await func()
+           ^^^^^^^^^^^^
+E   playwright._impl._errors.TimeoutError: Page.wait_for_selector: Timeout 4000ms exceeded.
+E   Call log:
+E     - waiting for locator("section[data-bereich=\"termine\"]") to be visible
+=========================== short test summary info ============================
+FAILED tests/test_oberflaeche_suche.py::test_treffer_gebuendelt_und_oeffnen_die_unterhaltung[chromium]
+FAILED tests/test_oberflaeche_suche.py::test_eine_unterhaltung_leer_und_zurueck[chromium]
+FAILED tests/test_oberflaeche_suche.py::test_weitere_treffer_laden[chromium]
+FAILED tests/test_oberflaeche_suche.py::test_text_bleibt_text[chromium] - pla...
+FAILED tests/test_oberflaeche_suche.py::test_masse_und_barrierefreiheit[chromium]
+FAILED tests/test_oberflaeche_suche.py::test_bereiche_in_fester_reihenfolge_mit_zahl_und_zaehlzeile[chromium]
+FAILED tests/test_oberflaeche_suche.py::test_bereich_ohne_treffer_fehlt_auch_in_der_zaehlzeile[chromium]
+FAILED tests/test_oberflaeche_suche.py::test_tipp_oeffnet_person_und_termin_ohne_suchwort_in_adresse[chromium]
+FAILED tests/test_oberflaeche_suche.py::test_person_nennt_wo_der_treffer_lag[chromium]
+FAILED tests/test_oberflaeche_suche.py::test_weitere_personen_laden[chromium]
+FAILED tests/test_oberflaeche_suche.py::test_weitere_termine_laden[chromium]
+FAILED tests/test_oberflaeche_suche.py::test_personen_und_termine_text_bleibt_text[chromium]
+FAILED tests/test_oberflaeche_suche.py::test_masse_und_barrierefreiheit_ueber_alle_bereiche[chromium]
+13 failed, 1 passed, 28 deselected in 56.97s
