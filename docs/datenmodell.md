@@ -132,7 +132,7 @@ Ein Termin kann mehrere Herkunfts-Nachrichten haben (Vorschlag, Zusage, Verschie
 
 ## Stilprofil (#118)
 
-Aus den gesendeten Mails nach Regeln ermittelt (`inbox/stil.py`), je Person und allgemein. Tabelle `stilprofile`, eine Zeile je Person (leer: allgemein) und Merkmal, aus allen gesendeten Mails (Sicht des Betreibers):
+Aus den gesendeten Mails nach Regeln ermittelt (`inbox/stil.py`), je Person und allgemein. Tabelle `stilprofile` (seit Datenbank-Stufe 20), eine Zeile je Person (leer: allgemein) und Merkmal, aus allen gesendeten Mails (Sicht des Betreibers):
 
 - **merkmal:** `du_sie` (`du`/`sie`), `sprache` (`de`/`en`), `anrede`, `gruss`, `unterschrift` (Text bis 80 Zeichen), `laenge` (`kurz`/`mittel`/`lang`).
 - **Ermittelt:** `wert`, `mails` (Zahl der Mails, höchstens die letzten 30), `zuletzt` (Zeit der jüngsten Mail).
