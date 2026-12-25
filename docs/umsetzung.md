@@ -823,6 +823,16 @@ Teil 2 von #15 (#47). Gleiche Seite, drei neue Abschnitte nach dem freigegebenen
 - **Rückfrage** auf der Seite (wie bei der Gruppen-Abwahl) vor „Entziehen“ und „Widerrufen“; „Abmelden“ ohne Rückfrage. „Gerät hinzufügen“ zeigt den Code auf der Seite.
 - **Nach dem Leeren einer abgewählten Gruppe** (`abgewaehlte_gruppen_loeschen`) gehen jetzt auch die Aussagen des Überblicks und die Begründungen der Vorschläge mit, die sich auf ihre Nachrichten stützen (vorher blieb ihr Text stehen); Herkunft von Terminen und Volltextsuche waren schon leer (Test).
 
+## Stand der Technik nach Paket 4f-3 (Vorrat auf dem Gerät)
+
+Spec: `docs/specs/feature/web-app-vorrat.md`, Abschnitt „Paket 4f-3 (Issue #57)“ (Teil von #16). Einzelheiten: [Web-App](web-app.md#ohne-netz).
+
+- **Vorrat:** `inbox/oberflaeche/vorrat.js` (in der Hülle) hält die letzten 30 Tage in IndexedDB `vorrat`. Ein Schnappschuss von `GET /api/vorrat` ersetzt ihn in einer Transaktion; bei gleichem Stand ändert sich nur der Zeitpunkt. Zuschnitt auf 30 Tage bei jedem Start.
+- **Ohne Netz:** Heute, Überblick, Eingang (mit Filtern und Zahl der Ausgeblendeten) und Unterhaltung lesen aus dem Vorrat; die Leiste zeigt „Ohne Netz · Stand von …“, ändernde Knöpfe sind gesperrt. Die erste gelungene Antwort des Dienstes oder das Ereignis `online` hebt das auf. Ein 5xx auf die Geräteabfrage beim Start gilt wie ein Netzfehler.
+- **Löschregeln:** „Vorrat löschen“ (Rückfrage mit Zahl), „Abmelden“ (mit Ansage, Vorrat vor der Abmeldung weg) und die eigene 401 des Dienstes (JSON `fehler: anmeldung`) löschen; ein Abgleich, der vor dem Löschen begann, verwirft sein Ergebnis. „Person vergessen“ gleicht sofort ab.
+- **Dienst:** Der Schnappschuss trägt je Unterhaltung `wartet_auf_dich` (Regel des Eingangs).
+- **Offen:** Personen, Person, Termine und Suche ohne Netz (#58); Durchlauf im Simulator.
+
 ## Stand der Technik nach Paket 6a (Kalenderdaten lesen)
 
 Spec mit Akzeptanzkriterien: `docs/specs/fast/kalender-lesen.md`. Bisher ruft nichts im Dienst diese Funktion auf; der Abruf kommt mit #77.

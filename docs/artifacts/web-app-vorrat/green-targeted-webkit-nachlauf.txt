@@ -1,0 +1,11 @@
+============================= test session starts ==============================
+platform darwin -- Python 3.12.15, pytest-9.2.0, pluggy-1.7.0
+rootdir: ~/Developer/unified-inbox-app/.claude/worktrees/issue-57-vorrat
+configfile: pytest.ini
+plugins: aiohttp-1.1.1, asyncio-1.5.0
+asyncio: mode=Mode.AUTO, debug=False, asyncio_default_fixture_loop_scope=function, asyncio_default_test_loop_scope=function
+collected 21 items / 14 deselected / 7 selected
+
+tests/test_oberflaeche_vorrat.py .......                                 [100%]
+
+====================== 7 passed, 14 deselected in 35.25s =======================

@@ -170,5 +170,6 @@ async def test_geraet_entziehen_nur_nach_rueckfrage_und_hinzufuegen_zeigt_den_co
 async def test_abmelden_fuehrt_zur_anmeldung(dienst, monat, browser):
     async with seite(dienst, browser, angemeldet=True, pfad="/#/einstellungen") as s:
         await s.get_by_role("button", name=t("web.einstellungen.abmelden")).click()
+        await s.get_by_role("alertdialog").get_by_role("button", name=t("web.vorrat.abmelden_ja")).click()  # Ansage (#57)
         await s.get_by_role("heading", level=1, name=t("web.anmelden.titel")).wait_for()
         assert (await s.evaluate("fetch('/api/stand').then(r => r.status)")) == 401

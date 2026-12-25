@@ -1,13 +1,21 @@
 """Vorrat auf dem Gerät, Löschregeln und Lesen ohne Netz (Issue #57, Paket 4f-3; docs/specs/feature/web-app-vorrat.md,
 AC-1 bis AC-10 und AC-12). Echter Dienst, echter Browser, alle Daten erfunden. Offline mit `context.set_offline`."""
+import asyncio
 import json
+import socket
 from datetime import date, timedelta
 
 import pytest
+from aiohttp import web
 
 import beispiel
 from inbox import texte
-from test_oberflaeche import BROWSER, HANDY, dienst, seite, t  # noqa: F401 – dienst ist eine Fixture
+from inbox.dienst import ANMELDUNG, app_bauen
+from inbox.einstellungen import Einstellungen
+from test_dienst import SCHLUESSEL
+from test_oberflaeche import BROWSER, HANDY, seite, sitzung_aus_kopf, t
+
+UMLEITEN = "X-Test-Umleitung"
 
 NEUE_SCHLUESSEL = ("zeile", "loeschen", "loeschen_frage", "loeschen_ja", "loeschen_nein", "abmelden_frage", "abmelden_ja",
                    "abmelden_nein", "leer", "startbildschirm", "dauerhaft_ja", "dauerhaft_nein")
@@ -28,11 +36,55 @@ NAMEN = """async () => {
 }"""
 
 
+@web.middleware
+async def umleiten(anfrage, handler):
+    """Für AC-7 „Umleitung“: 302 auf eine Anmeldeseite des WLANs, wie ein Netz mit Vorschaltseite. Der eigene Dienst
+    leitet um, weil WebKit in Playwright `fulfill` mit 302 nicht kann und eine fremde Adresse an der Richtlinie scheitert."""
+    if anfrage.headers.get(UMLEITEN) and anfrage.path == "/api/vorrat":
+        raise web.HTTPFound("/wlan-anmeldung")
+    return await handler(anfrage)
+
+
+@pytest.fixture
+async def dienst(monat):
+    """Wie `test_oberflaeche.dienst`, dazu die Umleitung auf Zuruf (Kopfzeile `X-Test-Umleitung`)."""
+    with socket.socket() as so:
+        so.bind(("127.0.0.1", 0))
+        port = so.getsockname()[1]
+    adresse = f"http://localhost:{port}"
+    speicher, _ = monat
+    app = app_bauen(Einstellungen(daten=":memory:", schluessel=SCHLUESSEL, adresse=adresse), speicher)
+    app.middlewares.insert(0, sitzung_aus_kopf)
+    app.middlewares.insert(0, umleiten)
+    runner = web.AppRunner(app)
+    await runner.setup()
+    await web.TCPSite(runner, "127.0.0.1", port).start()
+    yield adresse, app[ANMELDUNG]
+    await runner.cleanup()
+
+
 @pytest.fixture
 def monat(speicher):
-    tag = date.today() - timedelta(days=27)  # der ganze Beispielmonat liegt in den letzten 30 Tagen
-    nummern = beispiel.anlegen(speicher, (tag - timedelta(days=tag.weekday())).isoformat())
+    # Der ganze Beispielmonat liegt in den letzten 30 Tagen: er beginnt am ersten Montag ab heute − 29 Tagen.
+    ab = date.today() - timedelta(days=29)
+    nummern = beispiel.anlegen(speicher, (ab + timedelta(days=(7 - ab.weekday()) % 7)).isoformat())
     return speicher, nummern
+
+
+async def warten(s, ausdruck, sekunden=4.0):
+    """Wartet, bis der (auch asynchrone) Ausdruck im Browser wahr ist. `wait_for_function` wartet ein Versprechen nicht
+    ab, sondern wertet es sofort als wahr; deshalb hier eine Schleife mit `evaluate`."""
+    for _ in range(int(sekunden / 0.05)):
+        if await s.evaluate(ausdruck):
+            return
+        await asyncio.sleep(0.05)
+    raise AssertionError("Zeit abgelaufen: " + ausdruck[:120])
+
+
+async def huelle_bereit(s):
+    """Vor dem Abschalten des Netzes: Der Worker ist aktiv, die Hülle liegt in seinem Cache."""
+    await warten(s, """async () => { const r = await Promise.race([navigator.serviceWorker.ready, new Promise((ok) => setTimeout(ok, 300))]);
+      return Boolean(r && r.active && r.active.state === 'activated'); }""")
 
 
 async def vorrat(s, name):
@@ -40,7 +92,7 @@ async def vorrat(s, name):
 
 
 async def vorrat_gefuellt(s):
-    await s.wait_for_function("""async () => {
+    await warten(s, """async () => {
       if (!(await indexedDB.databases()).some((d) => d.name === 'vorrat')) return false;
       const db = await new Promise((ok) => { const r = indexedDB.open('vorrat'); r.onsuccess = () => ok(r.result); });
       try {
@@ -56,6 +108,22 @@ async def ueberschrift_da(s):
 
 async def text(s):
     return await s.locator("#app").inner_text()
+
+
+# Sichtbarer Text ohne die Zeilen „Nur mit Netz“ und das Schloss gesperrter Knöpfe (die prüft AC-5); jede herausgenommene
+# Zeile muss genau dieser Text sein.
+OHNE_SPERRTEXT = """() => {
+  const zeilen = [...document.querySelectorAll('#app .gesperrt-text')];
+  const knoepfe = [...document.querySelectorAll('#app .gesperrt')];
+  const schloesser = knoepfe.flatMap((k) => [...k.querySelectorAll('.zeichen')]);
+  const texte = zeilen.map((z) => z.textContent);
+  for (const z of [...zeilen, ...schloesser]) z.style.display = 'none';
+  for (const k of knoepfe) k.classList.remove('gesperrt');  // Gestaltung des gesperrten Knopfs ändert die Zeilen
+  const sichtbar = document.querySelector('#app').innerText;
+  for (const z of [...zeilen, ...schloesser]) z.style.display = '';
+  for (const k of knoepfe) k.classList.add('gesperrt');
+  return [sichtbar, texte];
+}"""
 
 
 def test_texte_in_beiden_sprachen():  # AC-12
@@ -102,7 +170,7 @@ async def test_abgebrochener_schnappschuss_laesst_vorrat_unveraendert(dienst, mo
         assert json.dumps([await vorrat(s, n) for n in SPEICHER]) == vorher  # zerschnittene Antwort: alles beim Alten
         await s.unroute("**/api/vorrat*")
         await s.reload()
-        await s.wait_for_function("""async () => JSON.stringify(await new Promise((ok) => { const r = indexedDB.open('vorrat');
+        await warten(s, """async () => JSON.stringify(await new Promise((ok) => { const r = indexedDB.open('vorrat');
           r.onsuccess = () => { const q = r.result.transaction('personen').objectStore('personen').getAll(); q.onsuccess = () => { r.result.close(); ok(q.result); }; }; }))
           .includes('Ida Sommer') === false""")  # der vollständige Schnappschuss ersetzt den Vorrat: die vergessene Person ist weg
         assert await vorrat(s, "nachrichten")  # die Nachrichten bleiben
@@ -123,7 +191,7 @@ async def test_zuschneiden_nach_30_tagen_auch_bei_unveraendertem_stand(dienst, m
         assert any(n.get("alt_markiert") for n in await vorrat(s, "nachrichten"))
         await s.reload()
         await ueberschrift_da(s)
-        await s.wait_for_function("""async () => !JSON.stringify(await new Promise((ok) => { const r = indexedDB.open('vorrat');
+        await warten(s, """async () => !JSON.stringify(await new Promise((ok) => { const r = indexedDB.open('vorrat');
           r.onsuccess = () => { const q = r.result.transaction('nachrichten').objectStore('nachrichten').getAll(); q.onsuccess = () => { r.result.close(); ok(q.result); }; }; })).includes('alt_markiert')""")
         assert len(await vorrat(s, "nachrichten")) > 5  # die jungen Nachrichten bleiben
 
@@ -141,6 +209,7 @@ async def test_ohne_netz_gleicher_inhalt_wie_mit_netz(dienst, monat, browser):  
             await s.wait_for_timeout(500)
             await ueberschrift_da(s)
             mit[ziel] = await text(s)
+        await huelle_bereit(s)
         await s.context.set_offline(True)
         await s.reload()
         await ueberschrift_da(s)
@@ -150,7 +219,9 @@ async def test_ohne_netz_gleicher_inhalt_wie_mit_netz(dienst, monat, browser):  
         for ziel in seiten:
             await s.evaluate("(z) => { location.hash = z; }", ziel)
             await s.wait_for_timeout(500)
-            assert await text(s) == mit[ziel], ziel
+            sichtbar, gesperrt = await s.evaluate(OHNE_SPERRTEXT)
+            assert sichtbar == mit[ziel], ziel
+            assert all(g == t("web.hinweis.nur_mit_netz") for g in gesperrt), ziel
         assert t("web.hinweis.nur_mit_netz")  # Text vorhanden; Sperren prüft AC-5
 
 
@@ -163,6 +234,7 @@ async def test_knoepfe_ohne_netz_gesperrt_mit_netz_wieder_frei(dienst, monat, br
         await ueberschrift_da(s)
         anfragen = []
         s.on("request", lambda r: anfragen.append(r.method + " " + r.url) if r.method == "POST" else None)
+        await huelle_bereit(s)
         await s.context.set_offline(True)
         await s.reload()
         await ueberschrift_da(s)
@@ -186,6 +258,7 @@ async def test_ohne_netz_und_ohne_vorrat_zeigt_anmeldung(dienst, monat, browser)
     async with seite(dienst, browser, HANDY, angemeldet=True) as s:
         await vorrat_gefuellt(s)
         await s.evaluate("() => new Promise((ok) => { const r = indexedDB.deleteDatabase('vorrat'); r.onsuccess = ok; r.onblocked = ok; })")
+        await huelle_bereit(s)
         await s.context.set_offline(True)
         await s.reload()
         await s.get_by_role("heading", level=1, name=t("web.anmelden.titel")).wait_for()
@@ -207,9 +280,10 @@ async def test_vorrat_loeschen_mit_rueckfrage(dienst, monat, browser):  # AC-6 (
         assert len(await vorrat(s, "nachrichten")) == n
         await s.get_by_role("button", name=t("web.vorrat.loeschen")).click()
         await s.get_by_role("alertdialog").get_by_role("button", name=t("web.vorrat.loeschen_ja")).click()
-        await s.wait_for_function("""async () => !(await indexedDB.databases()).some((d) => d.name === 'vorrat')""")
+        await warten(s, """async () => !(await indexedDB.databases()).some((d) => d.name === 'vorrat')""")
         assert await s.get_by_role("heading", level=1).count() == 1  # die Seite bleibt
         assert await s.evaluate("async () => (await caches.keys()).length") > 0  # der Hüllen-Cache bleibt
+        await huelle_bereit(s)
         await s.context.set_offline(True)
         await s.reload()
         await s.get_by_role("heading", level=1).wait_for()
@@ -248,7 +322,7 @@ async def test_person_vergessen_stoesst_abgleich_an(dienst, monat, browser):  # 
         nachrichten = len(await vorrat(s, "nachrichten"))
         await s.get_by_role("button", name=t("web.person.vergessen")).click()
         await s.get_by_role("alertdialog").get_by_role("button", name=t("web.person.vergessen_ja")).click()
-        await s.wait_for_function("""async () => !JSON.stringify(await new Promise((ok) => { const r = indexedDB.open('vorrat');
+        await warten(s, """async () => !JSON.stringify(await new Promise((ok) => { const r = indexedDB.open('vorrat');
           r.onsuccess = () => { const q = r.result.transaction('personen').objectStore('personen').getAll(); q.onsuccess = () => { r.result.close(); ok(q.result); }; }; })).includes('Ida Sommer')""")
         assert len(await vorrat(s, "nachrichten")) == nachrichten  # die Nachrichten bleiben
 
@@ -259,7 +333,7 @@ def antwort_aus(art):
     zusagen = {
         "netz": lambda r: r.abort(),
         "500": lambda r: r.fulfill(status=500, content_type="application/json", body="{}"),
-        "umleitung": lambda r: r.fulfill(status=302, headers={"Location": "/wlan-anmeldung"}),
+        "umleitung": lambda r: r.continue_(headers={**r.request.headers, UMLEITEN: "1"}),
         "fremd": lambda r: r.fulfill(status=200, content_type="text/html", body="<html><body>Willkommen im WLAN</body></html>"),
         "401_ohne_json": lambda r: r.fulfill(status=401, content_type="text/html", body="<html>Nein</html>"),
         "401_anderes_json": lambda r: r.fulfill(status=401, content_type="application/json", body='{"fehler": "etwas"}'),
@@ -283,6 +357,8 @@ async def test_andere_antworten_loeschen_nie(dienst, monat, browser, art):  # AC
     async with seite(dienst, browser, HANDY, angemeldet=True, worker=False) as s:
         await vorrat_gefuellt(s)
         vorher = json.dumps([await vorrat(s, n) for n in SPEICHER if n != "meta"])
+        umgeleitet = []
+        s.on("response", lambda a: umgeleitet.append(a.status) if "/api/vorrat" in a.url and a.status == 302 else None)
         await s.route("**/api/vorrat*", antwort_aus(art))
         await s.reload()
         await ueberschrift_da(s)
@@ -290,3 +366,128 @@ async def test_andere_antworten_loeschen_nie(dienst, monat, browser, art):  # AC
         assert await s.evaluate(DA)
         assert json.dumps([await vorrat(s, n) for n in SPEICHER if n != "meta"]) == vorher
         assert await s.get_by_role("navigation").count() == 1  # die App zeigt weiter aus dem Vorrat
+        assert art != "umleitung" or umgeleitet  # die Umleitung kam wirklich an
+
+
+# ---- Nachträge aus der Prüfung (Adversary F001 bis F003) ------------------------------------------------------------
+
+# „weg“: keine Datenbank `vorrat` (das Öffnen bräuchte ein Anlegen); unabhängig von `indexedDB.databases()`.
+WEG = """() => new Promise((ok) => { const r = indexedDB.open('vorrat');
+  r.onupgradeneeded = () => r.transaction.abort();
+  r.onsuccess = () => { r.result.close(); ok('da'); }; r.onerror = () => ok('weg'); })"""
+
+
+async def abmelden_bestaetigen(s):
+    await s.get_by_role("button", name=t("web.einstellungen.abmelden"), exact=True).click()
+    await s.get_by_role("alertdialog").get_by_role("button", name=t("web.vorrat.abmelden_ja")).click()
+    await s.get_by_role("heading", level=1, name=t("web.anmelden.titel")).wait_for()
+
+
+async def vorrat_loeschen_bestaetigen(s):
+    await s.get_by_role("button", name=t("web.vorrat.loeschen")).click()
+    await s.get_by_role("alertdialog").get_by_role("button", name=t("web.vorrat.loeschen_ja")).click()
+    await s.get_by_text(t("web.vorrat.leer")).wait_for()
+
+
+async def abgemeldet_beim_lesen(s):
+    await s.route("**/api/eingang*", lambda r: r.fulfill(status=401, content_type="application/json", body='{"fehler": "anmeldung"}'))
+    await s.evaluate("() => { location.hash = '#/eingang'; }")
+    await s.get_by_role("heading", level=1, name=t("web.anmelden.titel")).wait_for()
+
+
+@pytest.mark.parametrize("ausloeser", ("abmelden", "loeschen", "401"))
+@pytest.mark.parametrize("browser", BROWSER)
+async def test_laufender_abgleich_legt_geloeschten_vorrat_nicht_neu_an(dienst, monat, browser, ausloeser):  # F001, Löschregeln
+    async with seite(dienst, browser, HANDY, angemeldet=True, pfad="/#/einstellungen", worker=False) as s:
+        await vorrat_gefuellt(s)
+        freigabe = asyncio.Event()
+
+        async def bremsen(route):
+            # Der ganze Schnappschuss, geholt solange die Sitzung gilt, kommt erst nach dem Löschen an.
+            antwort = await route.fetch(url=route.request.url.split("?")[0])
+            await freigabe.wait()
+            await route.fulfill(response=antwort)
+        await s.route("**/api/vorrat*", bremsen)
+        await s.reload()
+        await ueberschrift_da(s)
+        await s.wait_for_timeout(300)  # der Abgleich ist unterwegs
+        await {"abmelden": abmelden_bestaetigen, "loeschen": vorrat_loeschen_bestaetigen, "401": abgemeldet_beim_lesen}[ausloeser](s)
+        assert await s.evaluate(WEG) == "weg"
+        freigabe.set()
+        await s.wait_for_timeout(1000)
+        assert await s.evaluate(WEG) == "weg"  # die späte Antwort legt den Vorrat nicht wieder an
+
+
+@pytest.mark.parametrize("browser", BROWSER)
+async def test_ein_netzfehler_haelt_ohne_netz_nicht_fest(dienst, monat, browser):  # F002
+    async with seite(dienst, browser, HANDY, angemeldet=True, worker=False) as s:
+        await vorrat_gefuellt(s)
+        abgebrochen = []
+
+        async def einmal(route):
+            if abgebrochen:
+                await route.continue_()
+            else:
+                abgebrochen.append(route.request.url)
+                await route.abort()
+        await s.route("**/api/eingang?*", einmal)
+        await s.evaluate("() => { location.hash = '#/eingang'; }")
+        # Die Anfrage der Liste brach ab; ihre Zeilen kommen also aus dem Vorrat (der Netzfehler wurde erkannt).
+        await warten(s, "() => document.querySelectorAll('ul.eingang li').length > 0")
+        assert abgebrochen
+        await s.evaluate("() => { location.hash = '#/heute'; }")
+        await ueberschrift_da(s)
+        await warten(s, "() => document.querySelector('#leiste').hidden")
+        await s.wait_for_timeout(300)
+        assert await s.locator("#app [data-gesperrt]").count() == 0
+        assert await s.locator("#app button.gesperrt").count() == 0
+
+
+@pytest.mark.parametrize("browser", BROWSER)
+async def test_5xx_beim_start_wie_netzfehler(dienst, monat, browser):  # F003
+    async with seite(dienst, browser, HANDY, angemeldet=True, worker=False) as s:
+        await vorrat_gefuellt(s)
+        vorher = json.dumps([await vorrat(s, n) for n in SPEICHER if n != "meta"])
+        await s.route("**/api/anmeldung/geraete", lambda r: r.fulfill(status=503, content_type="application/json", body="{}"))
+        await s.reload()
+        await ueberschrift_da(s)
+        assert await s.get_by_role("navigation").count() == 1  # angemeldet aus dem Vorrat, nicht die Anmeldung
+        await s.wait_for_timeout(500)
+        assert json.dumps([await vorrat(s, n) for n in SPEICHER if n != "meta"]) == vorher
+
+
+async def abmelden_antippen(s):
+    await s.get_by_role("button", name=t("web.einstellungen.abmelden"), exact=True).click()
+    await s.get_by_role("alertdialog").get_by_role("button", name=t("web.vorrat.abmelden_ja")).click()
+
+
+@pytest.mark.parametrize("browser", BROWSER)
+async def test_abgleich_waehrend_des_abmeldens_legt_nichts_an(dienst, monat, browser):  # F006
+    async with seite(dienst, browser, HANDY, angemeldet=True, pfad="/#/einstellungen", worker=False) as s:
+        await vorrat_gefuellt(s)
+        freigabe = asyncio.Event()
+
+        async def anhalten(route):
+            await freigabe.wait()
+            await route.continue_()
+        await s.route("**/api/anmeldung/abmelden", anhalten)
+        await abmelden_antippen(s)
+        await warten(s, f"async () => (await ({WEG})()) === 'weg'")  # gelöscht, die Abmeldung ist noch unterwegs
+        await s.evaluate("() => window.dispatchEvent(new Event('online'))")  # stößt einen Abgleich an
+        await s.wait_for_timeout(1000)
+        assert await s.evaluate(WEG) == "weg"  # der Abgleich im Fenster vor dem Abmelden legt nichts an
+        freigabe.set()
+        await s.get_by_role("heading", level=1, name=t("web.anmelden.titel")).wait_for()
+        assert await s.evaluate(WEG) == "weg"
+
+
+@pytest.mark.parametrize("browser", BROWSER)
+async def test_fehlgeschlagenes_abmelden_gibt_den_abgleich_wieder_frei(dienst, monat, browser):  # F006
+    async with seite(dienst, browser, HANDY, angemeldet=True, pfad="/#/einstellungen", worker=False) as s:
+        await vorrat_gefuellt(s)
+        await s.route("**/api/anmeldung/abmelden", lambda r: r.fulfill(status=500, content_type="application/json", body="{}"))
+        await abmelden_antippen(s)
+        await s.get_by_text(t("web.fehler")).wait_for()
+        assert await s.get_by_role("navigation").count() == 1  # weiter angemeldet
+        await s.evaluate("() => window.dispatchEvent(new Event('online'))")
+        await vorrat_gefuellt(s)  # der nächste Abgleich füllt den Vorrat wieder
