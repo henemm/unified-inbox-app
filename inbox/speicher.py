@@ -438,6 +438,11 @@ _FUER_CLAUDE_TERMIN = (
     " AND k.nicht_fuer_claude = 0 AND NOT EXISTS (SELECT 1 FROM kennungen tk"
     " WHERE (tk.verborgen = 1 OR tk.person_id IN (SELECT id FROM verborgene_personen)) AND (tk.id = t.veranstalter_id OR tk.id IN"
     " (SELECT kennung_id FROM teilnehmer WHERE termin_id = t.id)))")
+# Meets (#93, erwartet den Namen t): nur einmalige Termine mit einer externen Kennung oder ganz ohne bekannte Beteiligte.
+_EXTERN_TERMIN = (
+    " AND t.folge = '' AND (EXISTS (SELECT 1 FROM kennungen ek WHERE ist_extern(ek.art, ek.wert, ek.eigen) AND (ek.id = t.veranstalter_id"
+    " OR ek.id IN (SELECT kennung_id FROM teilnehmer WHERE termin_id = t.id)))"
+    " OR (t.veranstalter_id IS NULL AND NOT EXISTS (SELECT 1 FROM teilnehmer WHERE termin_id = t.id)))")
 # „Persönlich“ (erwartet den Namen u): direkt, eine ausgewählte Gruppe oder eine Unterhaltung (außer Gruppen), in der ein vom
 # Betreiber als persönlich festgelegter Absender geschrieben hat; die Festlegung geht den Regeln der Einstufung vor.
 _FESTGELEGT = (" EXISTS (SELECT 1 FROM nachrichten pn JOIN persoenliche_absender pa ON pa.kennung_id = pn.absender_id"
@@ -538,7 +543,7 @@ def _auszug(text: str) -> str:
 
 class Speicher:
     def __init__(self, pfad: str, landesvorwahl: str = "49", antwortfrist_stunden: int = 24, offen_tage: int = 90,
-                 zeitzone: str = "Europe/Berlin", warte_stunden: int = 48):
+                 zeitzone: str = "Europe/Berlin", warte_stunden: int = 48, eigene_domaenen: tuple[str, ...] = ()):
         try:
             self.zeitzone = ZoneInfo(zeitzone)  # Zeitzone der Instanz: „heute“ und die Tagesgrenzen (gespeichert wird in UTC)
         except (KeyError, ValueError, OSError):
@@ -547,9 +552,11 @@ class Speicher:
         self.antwortfrist_stunden = antwortfrist_stunden  # ab wann eine unbeantwortete Nachricht „wartet auf mich“ ist
         self.warte_stunden = warte_stunden  # ab wann eine unbeantwortete eigene Nachricht „Du wartest“ ist
         self.offen_tage = offen_tage  # ältere letzte Nachrichten gelten nicht mehr als offen
+        self.eigene_domaenen = frozenset(d.lower() for d in eigene_domaenen)  # Mail-Adressen dieser Domänen gelten als eigen (#93)
         self.db = sqlite3.connect(pfad, isolation_level=None)
         self.db.row_factory = sqlite3.Row
         self.db.create_function("namensschluessel", 1, regeln.namensschluessel, deterministic=True)
+        self.db.create_function("ist_extern", 3, self._ist_extern, deterministic=True)
         self.db.execute("PRAGMA foreign_keys = ON")
         if pfad != ":memory:":
             self.db.execute("PRAGMA journal_mode = WAL")
@@ -557,6 +564,10 @@ class Speicher:
 
     def schliessen(self) -> None:
         self.db.close()
+
+    def _ist_extern(self, art: str, wert: str, eigen) -> bool:
+        """Extern ist eine Kennung, die nicht eigen ist und, bei einer Mail-Adresse, nicht zu einer eigenen Domäne gehört."""
+        return not eigen and not (art == "mail" and wert.rpartition("@")[2].lower() in self.eigene_domaenen)
 
     # ---- Grundlagen -------------------------------------------------------------------------------------------
 
@@ -2657,12 +2668,13 @@ class Speicher:
 
     def termine(self, von: str | None = None, bis: str | None = None, fuer_claude: bool = False,
                 beruehrt: tuple[str, str, str, str] | None = None, person: int | None = None, anzahl: int | None = None,
-                absteigend: bool = False) -> list[dict]:
+                absteigend: bool = False, extern: bool = False) -> list[dict]:
         """Termine, deren Beginn im Zeitraum liegt (Tage als JJJJ-MM-TT, beide eingeschlossen), nach Beginn geordnet; abgesagte fehlen.
         `beruehrt` (erster Tag, letzter Tag, Anfang und Ende in UTC) nimmt stattdessen alle, die diesen Zeitraum berühren (Vorauswahl).
         Mit `person` nur die, bei denen eine wirksame Kennung dieser Person Teilnehmer ist (unbekannte Person: Fehler „unbekannt“);
-        `absteigend` kehrt die Folge um, `anzahl` (1 bis TERMINE_PERSON_HOECHSTENS) begrenzt sie."""
-        if not isinstance(absteigend, bool) or (anzahl is not None and (isinstance(anzahl, bool) or not isinstance(anzahl, int)
+        `absteigend` kehrt die Folge um, `anzahl` (1 bis TERMINE_PERSON_HOECHSTENS) begrenzt sie. Mit `extern` nur einmalige
+        Termine (ohne `folge`), bei denen eine Kennung extern ist oder gar keine Beteiligten bekannt sind (#93)."""
+        if not isinstance(absteigend, bool) or not isinstance(extern, bool) or (anzahl is not None and (isinstance(anzahl, bool) or not isinstance(anzahl, int)
                                                                        or not 1 <= anzahl <= TERMINE_PERSON_HOECHSTENS)):
             raise Fehler("eingabe")
         sql, werte = "SELECT t.*, k.kanal, k.bezeichnung FROM termine t JOIN konten k ON k.id = t.konto_id WHERE t.abgesagt = 0", []
@@ -2680,6 +2692,8 @@ class Speicher:
             sql, werte = sql + " AND t.beginn < ?", werte + [regeln.tag_lesen(bis) + "U"]  # „U“ liegt hinter „T…“
         if fuer_claude:
             sql += _FUER_CLAUDE_TERMIN
+        if extern:
+            sql += _EXTERN_TERMIN
         sql += " ORDER BY t.beginn DESC, t.id DESC" if absteigend else " ORDER BY t.beginn, t.id"
         if anzahl is not None:
             sql, werte = sql + " LIMIT ?", werte + [anzahl]
@@ -2694,12 +2708,14 @@ class Speicher:
                                   " ORDER BY kn.id", (z["id"],)).fetchall()
         for kennung, zeile in zip(teilnehmer, zusagen):
             kennung["zusage"] = zeile[0]
+        leute = veranstalter + teilnehmer
         return {
             "id": z["id"], "kennung": z["quelle_kennung"], "folge": z["folge"], "titel": z["titel"], "beginn": z["beginn"], "ende": z["ende"],
             "ganztags": bool(z["ganztags"]), "ort": z["ort"],
             "konto": {"id": z["konto_id"], "kanal": z["kanal"], "bezeichnung": z["bezeichnung"]},
             "veranstalter": veranstalter[0] if veranstalter else None,
             "teilnehmer": teilnehmer, "herkunft": herkunft, "herkunft_stufe": stufe,
+            "extern": any(self._ist_extern(k["art"], k["wert"], k["eigen"]) for k in leute), "teilnehmer_unbekannt": not leute,
         }
 
     def _kontakt(self, kennung_ids: list[int], fuer_claude: bool) -> dict:
@@ -2791,8 +2807,8 @@ class Speicher:
         morgen = (date.fromisoformat(tag) + timedelta(days=1)).isoformat()
         wartend = list(self._offen_zeilen("wartet_auf_mich", None, jetzt, None, fuer_claude))
         von_utc, bis_utc = regeln.tag_grenzen(tag, self.zeitzone)[0], regeln.tag_grenzen(morgen, self.zeitzone)[1]
-        termine = self.termine(fuer_claude=fuer_claude, beruehrt=(tag, morgen, von_utc, bis_utc))
-        schlank = ("id", "titel", "beginn", "ende", "ganztags", "ort", "konto", "herkunft", "herkunft_stufe")
+        termine = self.termine(fuer_claude=fuer_claude, beruehrt=(tag, morgen, von_utc, bis_utc), extern=True)
+        schlank = ("id", "titel", "beginn", "ende", "ganztags", "ort", "konto", "herkunft", "herkunft_stufe", "teilnehmer_unbekannt")
         je_tag = {t: [{k: x[k] for k in schlank} for x in termine
                       if regeln.termin_beruehrt(x["beginn"], x["ende"], x["ganztags"], t, self.zeitzone)] for t in (tag, morgen)}
         quellen = [{"id": k["id"], "kanal": k["kanal"], "bezeichnung": k["bezeichnung"], "zustand": k["zustand"], "seit": k["zustand_seit"],

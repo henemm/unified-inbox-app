@@ -1,0 +1,60 @@
+<!DOCTYPE html><html lang="de"><head><meta charset="utf-8"><title>Meets: nur einmalige Termine mit Externen (#93)</title>
+<style>
+:root{--bg:#F2F4F0;--sf:#fff;--ink:#1A2521;--mu:#4C5752;--li:#D3D9D0;--ac:#1F6F5B;--tint:#E3EFEA}
+*{box-sizing:border-box}body{margin:0;padding:24px;background:#fff;color:var(--ink);font:15px/1.4 -apple-system,"SF Pro Text",Helvetica,Arial,sans-serif}
+h1{font-size:20px;margin:0 0 4px}.lead{color:var(--mu);margin:0 0 18px;max-width:1100px}
+.reihe{display:flex;gap:22px;align-items:flex-start}
+.spalte{width:340px}.spalte>h2{font-size:15px;margin:0 0 2px}.spalte>p{margin:0 0 10px;color:var(--mu);font-size:13px;min-height:54px}
+.tel{background:var(--bg);border:1px solid var(--li);border-radius:26px;padding:18px 14px 16px}
+.tel h3{font-size:28px;margin:4px 4px 0}.leise{color:var(--mu);margin:2px 4px 8px;font-size:14px}
+.tag{font-size:15px;font-weight:600;color:var(--mu);margin:14px 4px 6px}
+.karte{background:var(--sf);border:1px solid var(--li);border-radius:16px;padding:11px 13px;margin-top:8px}
+.kopf{display:flex;justify-content:space-between;gap:8px;margin:0}.kopf time{font-size:13px;color:var(--mu)}
+.nz{margin:0;font-size:14px;color:var(--mu)}
+.stufe{display:inline-block;font-size:12px;font-weight:600;border-radius:999px;padding:1px 8px;margin-top:3px}
+.s-sicher{background:var(--tint);color:#14503F}.s-unb{background:#ECEDEE;color:#47504C}.s-verm{background:#FFF3DA;color:#7A4A00;border:1px solid #E5B24A}
+.marke{display:inline-block;font-size:12px;font-weight:600;border-radius:999px;padding:1px 8px;margin-top:3px;background:#fff;color:#47504C;border:1px dashed #8C968F}
+.abschnitt{margin:16px 4px 2px;font-size:13px;text-transform:uppercase;letter-spacing:.02em;color:var(--mu);font-weight:600}
+.erkl{margin:0 4px 4px;font-size:13px;color:var(--mu)}
+.neu{background:#FFF3DA;border-radius:4px;padding:0 3px}
+</style></head><body>
+<h1>Meets: nur einmalige Termine mit externen Personen (#93)</h1>
+<p class="lead">Erfundene Beispieldaten. Links der heutige Stand (alle Termine der nächsten 14 Tage, auch eigene und regelmäßige). Rechts zwei Varianten, wie ein Termin aussieht, zu dem der Kalender <b>keine Teilnehmer geliefert</b> hat und auch keine Einladungsmail vorliegt (Google-Abo): Er darf nicht still verschwinden. Gelb hinterlegt: neuer Text.</p>
+<div class="reihe">
+
+<div class="spalte"><h2>Heute</h2><p>Alles, auch Serien und eigene Termine.</p><div class="tel"><h3>Meets</h3><p class="leise">Privat und dienstlich, die nächsten 14 Tage</p>
+<div class="tag">Heute</div>
+<div class="karte"><p class="kopf"><b>Baubesprechung Lindenhof</b><time>14:00</time></p><p class="nz">Jonas Albrecht, Mehmet Yilmaz, +2 · Dienst</p><span class="stufe s-sicher">sicher</span></div>
+<div class="karte"><p class="kopf"><b>Wöchentliche Teamrunde</b><time>16:00</time></p><p class="nz">Dienst</p><span class="stufe s-unb">Herkunft unbekannt</span></div>
+<div class="tag">Morgen</div>
+<div class="karte"><p class="kopf"><b>Zahnarzt</b><time>08:30</time></p><p class="nz">Privat</p><span class="stufe s-unb">Herkunft unbekannt</span></div>
+<div class="karte"><p class="kopf"><b>Besprechung Steuererklärung</b><time>10:00</time></p><p class="nz">Dr. Helene Voss · Dienst</p><span class="stufe s-verm">vermutet</span></div>
+<div class="tag">Dienstag, 29. Dezember</div>
+<div class="karte"><p class="kopf"><b>Wöchentliche Teamrunde</b><time>16:00</time></p><p class="nz">Dienst</p><span class="stufe s-unb">Herkunft unbekannt</span></div>
+<div class="karte"><p class="kopf"><b>Mittagessen</b><time>12:30</time></p><p class="nz">Privat</p><span class="stufe s-unb">Herkunft unbekannt</span></div>
+</div></div>
+
+<div class="spalte"><h2>Variante A: Marke an der Karte</h2><p>Gefiltert, in der Zeitfolge. Termine ohne gelieferte Teilnehmer bleiben mit einer Marke in der Liste.</p><div class="tel"><h3>Meets</h3><p class="leise"><span class="neu">Einmalige Termine mit anderen, die nächsten 14 Tage</span></p>
+<div class="tag">Heute</div>
+<div class="karte"><p class="kopf"><b>Baubesprechung Lindenhof</b><time>14:00</time></p><p class="nz">Jonas Albrecht, Mehmet Yilmaz, +2 · Dienst</p><span class="stufe s-sicher">sicher</span></div>
+<div class="tag">Morgen</div>
+<div class="karte"><p class="kopf"><b>Besprechung Steuererklärung</b><time>10:00</time></p><p class="nz">Dr. Helene Voss · Dienst</p><span class="stufe s-verm">vermutet</span></div>
+<div class="tag">Dienstag, 29. Dezember</div>
+<div class="karte"><p class="kopf"><b>Mittagessen</b><time>12:30</time></p><p class="nz">Privat</p><span class="marke neu">Teilnehmer unbekannt</span></div>
+<div class="tag">Donnerstag, 31. Dezember</div>
+<div class="karte"><p class="kopf"><b>Treffen mit Lea Brandt</b><time>15:00</time></p><p class="nz">Lea Brandt · Privat</p><span class="stufe s-unb">Herkunft unbekannt</span></div>
+</div></div>
+
+<div class="spalte"><h2>Variante B: eigener Abschnitt</h2><p>Gefiltert; Termine ohne gelieferte Teilnehmer stehen getrennt am Ende, mit einem Satz Erklärung.</p><div class="tel"><h3>Meets</h3><p class="leise"><span class="neu">Einmalige Termine mit anderen, die nächsten 14 Tage</span></p>
+<div class="tag">Heute</div>
+<div class="karte"><p class="kopf"><b>Baubesprechung Lindenhof</b><time>14:00</time></p><p class="nz">Jonas Albrecht, Mehmet Yilmaz, +2 · Dienst</p><span class="stufe s-sicher">sicher</span></div>
+<div class="tag">Morgen</div>
+<div class="karte"><p class="kopf"><b>Besprechung Steuererklärung</b><time>10:00</time></p><p class="nz">Dr. Helene Voss · Dienst</p><span class="stufe s-verm">vermutet</span></div>
+<div class="tag">Donnerstag, 31. Dezember</div>
+<div class="karte"><p class="kopf"><b>Treffen mit Lea Brandt</b><time>15:00</time></p><p class="nz">Lea Brandt · Privat</p><span class="stufe s-unb">Herkunft unbekannt</span></div>
+<div class="abschnitt"><span class="neu">Teilnehmer unbekannt · 1</span></div>
+<p class="erkl"><span class="neu">Der Kalender hat zu diesen Terminen keine Teilnehmer geliefert.</span></p>
+<div class="karte"><p class="kopf"><b>Mittagessen</b><time>Di 12:30</time></p><p class="nz">Privat</p></div>
+</div></div>
+
+</div></body></html>

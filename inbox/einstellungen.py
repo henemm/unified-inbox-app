@@ -100,6 +100,8 @@ class Einstellungen:
     # INBOX_OFFEN_TAGE: Ist die letzte Nachricht älter, gilt die Unterhaltung nicht mehr als offen (sie ist Geschichte).
     offen_tage: int = 90
     zeitzone: str = "Europe/Berlin"  # INBOX_ZEITZONE: Zeitzone der Instanz; in ihr gelten „heute“, „morgen“ und die Tagesgrenzen
+    # INBOX_EIGENE_DOMAENEN: kommagetrennte Domänen der eigenen Firma; Adressen dort gelten in Meets und Today als eigen (#93).
+    eigene_domaenen: tuple[str, ...] = ()
 
     # „Wer ist das?“ (#44): Die Suche läuft über `claude -p` (Abo, kein Schlüssel).
     claude_befehl: str = "claude"  # INBOX_CLAUDE_BEFEHL: Befehl oder Pfad von Claude Code; „aus“ schaltet die Suche ab
@@ -236,6 +238,15 @@ def _claude(u) -> dict:
     return {"claude_befehl": befehl, "claude_modell": modell, "claude_zeitlimit": zeitlimit}
 
 
+def _eigene_domaenen(u) -> tuple[str, ...]:
+    """Domänen klein geschrieben; eine Angabe mit Leerzeichen oder „@“, ohne Punkt oder zu lang verhindert den Start."""
+    domaenen = tuple(d.strip().lower() for d in u.get("INBOX_EIGENE_DOMAENEN", "").split(",") if d.strip())
+    for d in domaenen:
+        if len(d) > 253 or "." not in d.strip(".") or any(z.isspace() or z == "@" for z in d):
+            raise Fehler("eigene_domaenen")
+    return domaenen
+
+
 def laden(umgebung=None) -> Einstellungen:
     u = os.environ if umgebung is None else umgebung
     vorgabe = Einstellungen()
@@ -291,7 +302,7 @@ def laden(umgebung=None) -> Einstellungen:
         antwortfrist_stunden=frist,
         warte_stunden=warte_stunden,
         offen_tage=offen_tage,
-        zeitzone=zeitzone,
+        zeitzone=zeitzone, eigene_domaenen=_eigene_domaenen(u),
         postfaecher=_postfaecher(u),
         mail_rueckblick=rueckblick,
         mail_takt=takt,

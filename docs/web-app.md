@@ -57,6 +57,8 @@ Startseite.
 
 Spec: `docs/specs/fast/web-app-termine.md`. Adressen `#/termine` und `#/termine/<Nummer>`; die Seite „Heute“ verlinkt ihre Termine dorthin.
 
+Im Dienst gebaut (#93): Meets und Today zeigen nur einmalige Termine mit mindestens einer externen Person. `GET /api/termine?extern=1` liefert diese Auswahl, `heute` filtert ebenso; Termine ohne bekannte Teilnehmer kommen mit `teilnehmer_unbekannt` mit, damit die Seite sie erkennbar zeigen kann. Die Anzeige folgt nach der Wahl des Entwurfs (A oder B) im Issue.
+
 ### Suche
 
 Volltext über alles, Treffer nach Unterhaltung gebündelt. Ohne Netz nur über den Vorrat.
