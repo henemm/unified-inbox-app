@@ -237,6 +237,11 @@ def suchanfrage(eingabe) -> str:
     Jedes Wort steht in Anführungszeichen (damit kein Zeichen der Eingabe als Befehl an die Suche gilt) und zählt als
     Wortanfang; alle Wörter müssen vorkommen.
     """
+    return " ".join(f'"{w}"*' for w in _suchwoerter(eingabe))
+
+
+def _suchwoerter(eingabe) -> list[str]:
+    """Die Wörter des Suchfelds, geprüft auf Leere und Länge (`suche_leer`, `suche_lang`)."""
     if not isinstance(eingabe, str):
         raise Fehler("suche_leer")
     woerter = [w for w in (re.sub(r"[^\w]+", " ", teil).strip() for teil in eingabe.split()) if w]
@@ -244,7 +249,18 @@ def suchanfrage(eingabe) -> str:
         raise Fehler("suche_leer")
     if len(woerter) > SUCHE_WOERTER or any(len(w) > SUCHE_WORTLAENGE for w in woerter):
         raise Fehler("suche_lang", woerter=SUCHE_WOERTER)
-    return " ".join(f'"{w}"*' for w in woerter)
+    return woerter
+
+
+def vergleichstext(text: str | None) -> str:
+    """Zum Vergleichen: ohne Groß- und Kleinschreibung und ohne Akzente."""
+    zerlegt = unicodedata.normalize("NFKD", (text or "").casefold())
+    return "".join(z for z in zerlegt if not unicodedata.combining(z))
+
+
+def vergleichswoerter(eingabe) -> list[str]:
+    """Die Wörter des Suchfelds als Vergleichstext, für die Suche nach Personen und Terminen (Prüfung wie `suchanfrage`)."""
+    return [w for wort in _suchwoerter(eingabe) for w in vergleichstext(wort).split()]
 
 
 # ---- „Wer ist das?“ (#37) ----------------------------------------------------------------------------------------

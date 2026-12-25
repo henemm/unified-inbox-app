@@ -1,0 +1,58 @@
+============================= test session starts ==============================
+platform darwin -- Python 3.12.15, pytest-9.2.0, pluggy-1.7.0
+rootdir: /Users/hem/Developer/unified-inbox-app/.claude/worktrees/suche-92
+configfile: pytest.ini
+plugins: aiohttp-1.1.1, asyncio-1.5.0
+asyncio: mode=Mode.AUTO, debug=False, asyncio_default_fixture_loop_scope=function, asyncio_default_test_loop_scope=function
+collected 14 items
+
+tests/test_suche_alles.py FFFFFFFFFFFFFF                                 [100%]
+
+=================================== FAILURES ===================================
+E   AttributeError: 'Speicher' object has no attribute 'suche_alles'
+/Users/hem/Developer/unified-inbox-app/.claude/worktrees/suche-92/tests/test_suche_alles.py:45: AttributeError: 'Speicher' object has no attribute 'suche_alles'
+E   AttributeError: 'Speicher' object has no attribute 'suche_alles'
+/Users/hem/Developer/unified-inbox-app/.claude/worktrees/suche-92/tests/test_suche_alles.py:63: AttributeError: 'Speicher' object has no attribute 'suche_alles'
+E   AttributeError: 'Speicher' object has no attribute 'suche_alles'
+/Users/hem/Developer/unified-inbox-app/.claude/worktrees/suche-92/tests/test_suche_alles.py:81: AttributeError: 'Speicher' object has no attribute 'suche_alles'
+E   AttributeError: 'Speicher' object has no attribute 'suche_alles'
+/Users/hem/Developer/unified-inbox-app/.claude/worktrees/suche-92/tests/test_suche_alles.py:96: AttributeError: 'Speicher' object has no attribute 'suche_alles'
+E   AttributeError: 'Speicher' object has no attribute 'suche_alles'
+/Users/hem/Developer/unified-inbox-app/.claude/worktrees/suche-92/tests/test_suche_alles.py:113: AttributeError: 'Speicher' object has no attribute 'suche_alles'
+E   AttributeError: 'Speicher' object has no attribute 'suche_alles'
+/Users/hem/Developer/unified-inbox-app/.claude/worktrees/suche-92/tests/test_suche_alles.py:129: AttributeError: 'Speicher' object has no attribute 'suche_alles'
+E   AttributeError: 'Speicher' object has no attribute 'suche_alles'
+/Users/hem/Developer/unified-inbox-app/.claude/worktrees/suche-92/tests/test_suche_alles.py:148: AttributeError: 'Speicher' object has no attribute 'suche_alles'
+E   AttributeError: 'Speicher' object has no attribute 'suche_alles'
+/Users/hem/Developer/unified-inbox-app/.claude/worktrees/suche-92/tests/test_suche_alles.py:160: AttributeError: 'Speicher' object has no attribute 'suche_alles'
+E   AttributeError: 'Speicher' object has no attribute 'suche_alles'
+/Users/hem/Developer/unified-inbox-app/.claude/worktrees/suche-92/tests/test_suche_alles.py:160: AttributeError: 'Speicher' object has no attribute 'suche_alles'
+E   AttributeError: 'Speicher' object has no attribute 'suche_alles'
+/Users/hem/Developer/unified-inbox-app/.claude/worktrees/suche-92/tests/test_suche_alles.py:160: AttributeError: 'Speicher' object has no attribute 'suche_alles'
+E   AttributeError: 'Speicher' object has no attribute 'suche_alles'
+/Users/hem/Developer/unified-inbox-app/.claude/worktrees/suche-92/tests/test_suche_alles.py:160: AttributeError: 'Speicher' object has no attribute 'suche_alles'
+E   AssertionError: {"fehler": "unbekannt", "meldung": "Das gibt es nicht (mehr)."}
+    assert 404 == 200
+     +  where 404 = <ClientResponse(http://127.0.0.1:57560/api/suche/alles?q=Albrecht) [404 Not Found]>\n<CIMultiDictProxy('Content-Type': ...o-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'X-Robots-Tag': 'noindex, nofollow')>\n.status
+/Users/hem/Developer/unified-inbox-app/.claude/worktrees/suche-92/tests/test_suche_alles.py:182: AssertionError: {"fehler": "unbekannt", "meldung": "Das gibt es nicht (mehr)."}
+E   AssertionError: assert (404 == 400)
+     +  where 404 = <ClientResponse(http://127.0.0.1:57562/api/suche/alles) [404 Not Found]>\n<CIMultiDictProxy('Content-Type': 'applicatio...o-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'X-Robots-Tag': 'noindex, nofollow')>\n.status
+/Users/hem/Developer/unified-inbox-app/.claude/worktrees/suche-92/tests/test_suche_alles.py:204: AssertionError: assert (404 == 400)
+E   AssertionError: assert '/api/suche/alles' in '# Architektur\n\n## Überblick\n\n```\n  Quellen                         Server (ein Dienst)                    Zugäng..., großer Vorrat in IndexedDB, Kontrastprüfung hell und dunkel, Tests der Oberfläche in Chromium, Firefox und WebKit.\n'
+/Users/hem/Developer/unified-inbox-app/.claude/worktrees/suche-92/tests/test_suche_alles.py:216: AssertionError: assert '/api/suche/alles' in '# Architektur\n\n## Überblick\n\n```\n  Quellen                         Server (ein Dienst)                    Zugäng..., großer Vorrat in IndexedDB, Kontrastprüfung hell und dunkel, Tests der Oberfläche in Chromium, Firefox und WebKit.\n'
+=========================== short test summary info ============================
+FAILED tests/test_suche_alles.py::test_ac1_ein_name_findet_person_nachrichten_und_termine
+FAILED tests/test_suche_alles.py::test_ac2_personen_ueber_namen_kennungen_und_merkmale
+FAILED tests/test_suche_alles.py::test_ac2_namenstreffer_vor_kennungstreffern
+FAILED tests/test_suche_alles.py::test_ac3_termine_ueber_titel_ort_veranstalter_teilnehmer
+FAILED tests/test_suche_alles.py::test_ac4_vergessene_person_wird_nirgends_gefunden
+FAILED tests/test_suche_alles.py::test_ac5_fuer_claude_fehlt_verborgenes - At...
+FAILED tests/test_suche_alles.py::test_ac6_anzahl_begrenzt_jede_art_und_mehr
+FAILED tests/test_suche_alles.py::test_ac6_fehler_wie_bei_suche[-suche_leer]
+FAILED tests/test_suche_alles.py::test_ac6_fehler_wie_bei_suche[  ** -suche_leer]
+FAILED tests/test_suche_alles.py::test_ac6_fehler_wie_bei_suche[None-suche_leer]
+FAILED tests/test_suche_alles.py::test_ac6_fehler_wie_bei_suche[a b c d e f g h i j k-suche_lang]
+FAILED tests/test_suche_alles.py::test_ac7_get_und_post_wie_suche_ohne_aenderung
+FAILED tests/test_suche_alles.py::test_ac7_anmeldung_und_eingaben - Assertion...
+FAILED tests/test_suche_alles.py::test_ac8_keine_neue_stufe_und_doku - Assert...
+============================== 14 failed in 0.21s ==============================
