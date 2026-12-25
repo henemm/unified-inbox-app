@@ -572,6 +572,7 @@ TEXTE = {
     "web.hinweis.mitteilung.ueberblick": "Der Überblick des Tages ist fertig.",
     "web.hinweis.mitteilung.person": "Eine ausgewählte Person hat geschrieben.",
     "web.hinweis.mitteilung.quelle": "Eine Quelle fällt länger aus.",
+    "web.hinweis.mitteilung.probe": "Probe: Mitteilungen kommen auf diesem Gerät an.",
 }
 
 # Die Web-App erhält nur `web.*` (/api/texte); dieselben Wortlaute zum Nachschlagen gelten dort unter `web.person.wer.*`.
