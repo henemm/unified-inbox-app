@@ -148,3 +148,8 @@ Diese Fragen entscheidet der Betreiber erst, wenn Messwerte vorliegen:
   - „Wieder offen“ / „Reopen“
 - **Begründung:** Sie folgen aus „mit Möglichkeit zum Zurücknehmen“ und „abhaken“ in #87: Jede Festlegung braucht den Gegenknopf mit eigenem Text.
 - **Umkehrbar:** Ja, es sind nur Texte im Textkatalog.
+
+### Suche über alles: Bereiche untereinander (Variante A)
+- **Entscheidung (vom Tech Lead, #92):** Die Suchseite zeigt Unterhaltungen, Personen und Termine als Bereiche untereinander (in dieser Reihenfolge); Bereiche ohne Treffer fehlen. Treffer sind gelb markiert, Personen nennen, wo der Treffer lag („Gefunden im Namen / in der Kennung / im Merkmal“).
+- **Begründung:** Fortsetzung des freigegebenen Entwurfs der Suche plus Bereich Personen nach der Produktentscheidung M1; die Variante B (andere Bedienform) wäre eine neue Bedienung ohne Gewinn.
+- **Umkehrbar:** Ja, nur Oberfläche und Texte.
