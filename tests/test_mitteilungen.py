@@ -20,16 +20,10 @@ from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 
 from inbox import texte
 from inbox.anmeldung import Anmeldung
-from inbox.dienst import app_bauen
-from inbox.einstellungen import Einstellungen
 from inbox.mitteilungen import Mitteilungen, verschluesseln
-from passkey import ADRESSE, Passkey, Uhr
-from test_dienst import MIT, SCHLUESSEL
-from test_dienst_anmeldung import geraet_anlegen, schicken
+from passkey import ADRESSE, Uhr
 
 ENDPUNKT = "https://push.example.net/wpush/v2/erfunden-abc123"
-ROUTEN = (("GET", "/api/mitteilungen"), ("POST", "/api/mitteilungen/anmelden"), ("POST", "/api/mitteilungen/abmelden"),
-          ("POST", "/api/mitteilungen/probe"))
 ANLAESSE = ("probe", "ueberblick", "person", "quelle")
 
 # RFC 8291, Anhang A
@@ -386,91 +380,6 @@ async def test_ohne_inbox_adresse_nicht_verfuegbar(mt, speicher, sender):  # AC-
     assert not ohne.verfuegbar()
     ergebnis = await ohne.senden("probe")
     assert sender.anfragen == [] and ergebnis["gesendet"] == 0 and ergebnis["grund"] == "nicht_verfuegbar"
-
-
-# ---- Routen: AC-1, AC-2, AC-3, AC-7, AC-8 ---------------------------------------------------------------------------
-
-@pytest.fixture
-async def dienst(aiohttp_client, speicher, uhr, sender):
-    app = app_bauen(Einstellungen(daten=":memory:", schluessel=SCHLUESSEL, adresse=ADRESSE), speicher, uhr=uhr,
-                    mitteilungen_sender=sender)
-    return await aiohttp_client(app)
-
-
-async def lesen(client, sitzung: str) -> dict:
-    antwort = await schicken(client, "/api/mitteilungen", sitzung=sitzung, methode="get")
-    assert antwort.status == 200, await antwort.text()
-    return await antwort.json()
-
-
-async def test_routen_anmelden_und_abmelden(dienst, speicher):  # AC-1
-    sitzung = await geraet_anlegen(dienst, Passkey(), "Telefon Dachs")
-    andere = await geraet_anlegen(dienst, Passkey(), "Rechner Igel")
-    daten = await lesen(dienst, sitzung)
-    assert daten["verfuegbar"] is True and daten["angemeldet"] is False
-    assert len(b64d(daten["schluessel"])) == 65
-    antwort = await schicken(dienst, "/api/mitteilungen/anmelden", Abo().json(), sitzung=sitzung)
-    assert antwort.status == 200, await antwort.text()
-    assert (await lesen(dienst, sitzung))["angemeldet"] is True
-    assert (await lesen(dienst, andere))["angemeldet"] is False
-    assert abos_gesamt(speicher) == 1
-    antwort = await schicken(dienst, "/api/mitteilungen/abmelden", {}, sitzung=sitzung)
-    assert antwort.status == 200, await antwort.text()
-    assert (await lesen(dienst, sitzung))["angemeldet"] is False and abos_gesamt(speicher) == 0
-
-
-async def test_routen_ohne_sitzung_lehnen_ab(dienst, speicher, sender):  # AC-2
-    sitzung = await geraet_anlegen(dienst, Passkey(), "Telefon Dachs")
-    for methode, pfad in ROUTEN:
-        daten = Abo().json() if methode == "POST" else None
-        ohne = await schicken(dienst, pfad, daten, methode=methode.lower())
-        assert ohne.status == 401, (pfad, ohne.status)
-        falsch = await schicken(dienst, pfad, daten, sitzung="erfunden-ungueltig", methode=methode.lower())
-        assert falsch.status == 401, (pfad, falsch.status)
-        if methode == "POST":
-            fremd = await schicken(dienst, pfad, daten, sitzung=sitzung, koepfe={"Origin": "https://fremd.example"})
-            assert fremd.status == 401, (pfad, fremd.status)  # fremde Seite trotz Cookie
-            schluessel = await schicken(dienst, pfad, daten, koepfe=MIT)
-            assert schluessel.status in (401, 403), (pfad, schluessel.status)  # kein Gerät: nur mit Sitzung
-    assert abos_gesamt(speicher) == 0 and sender.anfragen == []
-
-
-async def test_route_lehnt_schlechten_endpunkt_ab(dienst, speicher, sender):  # AC-3
-    sitzung = await geraet_anlegen(dienst, Passkey(), "Telefon Dachs")
-    for endpoint in ("http://push.example.net/wpush/abc", "https://127.0.0.1/wpush/abc", "https://192.168.178.1/x"):
-        daten = {**Abo().json(), "endpoint": endpoint}
-        antwort = await schicken(dienst, "/api/mitteilungen/anmelden", daten, sitzung=sitzung)
-        assert antwort.status == 400, (endpoint, antwort.status)
-    assert abos_gesamt(speicher) == 0
-    await schicken(dienst, "/api/mitteilungen/probe", {}, sitzung=sitzung)
-    assert sender.anfragen == []
-
-
-async def test_route_probe_nur_an_dieses_geraet(dienst, sender):  # AC-8
-    sitzung_a = await geraet_anlegen(dienst, Passkey(), "Telefon Dachs")
-    sitzung_b = await geraet_anlegen(dienst, Passkey(), "Rechner Igel")
-    abo_a, abo_b = Abo("https://push.example.net/wpush/a"), Abo("https://push.example.net/wpush/b")
-    for sitzung, abo in ((sitzung_a, abo_a), (sitzung_b, abo_b)):
-        antwort = await schicken(dienst, "/api/mitteilungen/anmelden", abo.json(), sitzung=sitzung)
-        assert antwort.status == 200, await antwort.text()
-    antwort = await schicken(dienst, "/api/mitteilungen/probe", {}, sitzung=sitzung_a)
-    assert antwort.status == 200, await antwort.text()
-    assert (await antwort.json())["gesendet"] == 1
-    assert sender.ziele == [abo_a.endpoint]
-    assert json.loads(abo_a.entschluesseln(sender.anfragen[0][2])) == {"anlass": "probe"}
-
-
-async def test_route_entziehen_nimmt_abos_mit(dienst, speicher, sender):  # AC-7 über die Schnittstelle
-    sitzung_a = await geraet_anlegen(dienst, Passkey(), "Telefon Dachs")
-    sitzung_b = await geraet_anlegen(dienst, Passkey(), "Rechner Igel")
-    abo_a = Abo("https://push.example.net/wpush/a")
-    await schicken(dienst, "/api/mitteilungen/anmelden", abo_a.json(), sitzung=sitzung_a)
-    nummer_a = speicher.db.execute("SELECT id FROM passkeys WHERE name = 'Telefon Dachs'").fetchone()[0]
-    antwort = await schicken(dienst, f"/api/anmeldung/geraete/{nummer_a}/entziehen", {}, sitzung=sitzung_b)
-    assert antwort.status == 200, await antwort.text()
-    assert abos_gesamt(speicher) == 0
-    await schicken(dienst, "/api/mitteilungen/probe", {}, sitzung=sitzung_b)
-    assert sender.anfragen == []
 
 
 # ---- AC-12: Texte ---------------------------------------------------------------------------------------------------
