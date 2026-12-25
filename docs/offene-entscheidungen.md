@@ -27,6 +27,13 @@ Begründungen, Abweichungen von der Empfehlung und Folgen: [`adr/0002-zugang-im-
 
 Der Betreiber hat am 23.12.2026 festgelegt: Fragen, die er nicht beurteilen kann oder will, entscheidet Claude als Tech Lead nach bewährter Praxis. Solche Entscheidungen stehen hier mit Begründung; der Betreiber kann jede davon jederzeit ändern.
 
+### Heute: Abhaken und leerer Zustand (#91)
+
+Entschieden am 25.12.2026.
+
+- **Abhaken nur bei Zusagen.** Auf Heute lassen sich nur Zusagen abhaken; „Wartet auf dich“ und „Du wartest“ erledigt der Betreiber in der Unterhaltung (Knöpfe aus #87). Der Betreiber kann das ändern.
+- **Leerzeile.** Ist auf Heute nichts offen (weder Wartendes, „Du wartest“, Zusagen noch Termine), steht „Gerade ist nichts offen.“ / „Nothing is open right now.“ Der Betreiber kann den Text ändern.
+
 ### Konnektor: wie lange das Leseprotokoll bleibt
 
 - **Entscheidung (23.12.2026):** Das Leseprotokoll des Konnektors wird 90 Tage aufbewahrt; danach löscht der Dienst die Einträge. Es enthält nur Nummern (Zugang, Werkzeug, gelieferte Unterhaltungen, Nachrichten, Personen, Termine), nie Nachrichtentext.
