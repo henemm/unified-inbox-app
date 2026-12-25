@@ -1536,9 +1536,43 @@ function heuteListe(art, daten, hinweise) {
   return wurzel;
 }
 
+// Sicherheitsmeldungen (#177): je offene Meldung eine Achtungskarte; Zeiten in der Zeitzone der Instanz.
+function meldungZeit(iso, zeitzone) {
+  const sprache = document.documentElement.lang || undefined;
+  const teile = new Intl.DateTimeFormat(sprache, { timeZone: zeitzone, day: '2-digit', month: '2-digit', hour: '2-digit',
+    minute: '2-digit', hour12: false, timeZoneName: 'short' }).formatToParts(new Date(iso));
+  const w = Object.fromEntries(teile.map((x) => [x.type, x.value]));
+  const tag = new Intl.DateTimeFormat(sprache, { timeZone: zeitzone, day: '2-digit', month: '2-digit' }).format(new Date(iso));
+  return { tag, zeit: w.hour + ':' + w.minute, zone: w.timeZoneName };
+}
+
+function meldungenZeigen(h, hinweise, gezeigt) {
+  for (const k of gezeigt) hinweise.entfernen(k);
+  gezeigt.clear();
+  for (const m of h.meldungen ?? []) {
+    const z = meldungZeit(m.zuletzt, h.zeitzone);
+    const art = m.anlass === 'neuer_zugang' ? 'zugang' : 'haeufung';
+    const schluessel = 'meldung' + m.id;
+    gezeigt.add(schluessel);
+    hinweise.setzen(schluessel, { art: 'achtung', titel: t('web.meldung.' + art + '.titel'),
+      text: fmt(t('web.meldung.' + art + '.text'), { n: m.anzahl, name: m.bezeichnung, ...z }),
+      aktion: { text: t('web.meldung.gesehen'), tun: async () => {
+        try {
+          await senden('/api/meldungen/' + m.id + '/quittieren', {});
+        } catch {
+          hinweise.setzen('aktion', { art: 'achtung', titel: t('web.fehler') });
+          return;
+        }
+        hinweise.entfernen(schluessel);
+        gezeigt.delete(schluessel);
+      } } });
+  }
+}
+
 function seiteHeute() {
   const hinweise = hinweisKarten();
   const inhalt = el('div', {});
+  const gezeigt = new Set();
   async function laden() {
     const [heute, ueberblick] = await Promise.allSettled([holen('/api/heute'), holen('/api/ueberblick')]);
     if (heute.status !== 'fulfilled') {
@@ -1547,6 +1581,7 @@ function seiteHeute() {
     }
     hinweise.entfernen('laden');
     const h = heute.value;
+    meldungenZeigen(h, hinweise, gezeigt);
     const x = ueberblick.status === 'fulfilled' ? ueberblick.value.ueberblick : null;
     const ausnahmen = ueberblick.status === 'fulfilled' ? ueberblick.value.ausnahmen : { konten: 0, unterhaltungen: 0 };
     const teile = [];

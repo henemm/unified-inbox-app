@@ -144,7 +144,7 @@ Was Claude sieht, wird beim Lesen aus den Mails gerechnet, die Claude in dem Mom
 
 ## Entwürfe (#119)
 
-Ein Entwurf ist ein eigenes Ding unter der beantworteten Mail. Tabelle `entwuerfe` (seit Datenbank-Stufe 23): Unterhaltung, beantwortete Nachricht, `herkunft` (`betreiber` oder `claude`), `text`, `annahmen` (Liste), `belege` (Nummern der Nachrichten, bei Claude Pflicht, 1–20, nur solche, die Claude sehen darf), `zeit`, `zustand` (`offen`, `verworfen`, `gesendet`), `geaendert` (vor dem Senden vom Betreiber geändert), `funde` (Ergebnis der Prüfung), `bis_nachricht` (höchste Nachrichten-Nummer der Unterhaltung beim Anlegen) und `ausgang_id` (Eintrag im Ausgangs-Protokoll nach dem Senden).
+Ein Entwurf ist ein eigenes Ding unter der beantworteten Mail. Tabelle `entwuerfe` (seit Datenbank-Stufe 24): Unterhaltung, beantwortete Nachricht, `herkunft` (`betreiber` oder `claude`), `text`, `annahmen` (Liste), `belege` (Nummern der Nachrichten, bei Claude Pflicht, 1–20, nur solche, die Claude sehen darf), `zeit`, `zustand` (`offen`, `verworfen`, `gesendet`), `geaendert` (vor dem Senden vom Betreiber geändert), `funde` (Ergebnis der Prüfung), `bis_nachricht` (höchste Nachrichten-Nummer der Unterhaltung beim Anlegen) und `ausgang_id` (Eintrag im Ausgangs-Protokoll nach dem Senden).
 
 - **Kein Empfänger:** Es gibt bewusst keine Spalten für Empfänger, Kopie, Konto, Betreff oder Anhang, und solche Eingaben werden abgelehnt. Empfänger ist immer der Absender der beantworteten Mail (`antwort_bezug`), nie etwas aus dem Text einer Nachricht. Ohne Absender gibt es keinen Entwurf.
 - **Ein offener Entwurf** je Mail und Herkunft; ein neuer ersetzt den offenen derselben Herkunft (der alte wird `verworfen`).

@@ -7,8 +7,9 @@ teilen sich neue Herkünfte einen gemeinsamen Eintrag: lieber zu streng als offe
 """
 from __future__ import annotations
 
+import hashlib
 import ipaddress
-from collections import OrderedDict
+from collections import OrderedDict, deque
 from datetime import datetime, timezone
 
 HERKUENFTE_HOECHSTENS = 10_000
@@ -126,3 +127,31 @@ class Fehlversuche:
         eintrag[0] += 1
         if eintrag[0] >= self.hoechstens:
             eintrag[1] = jetzt + self.sperre
+
+
+HAEUFUNG_FEHLER = 5  # so viele Fehlanmeldungen derselben Herkunft im Fenster ergeben eine Meldung (#177)
+HAEUFUNG_FENSTER = 600  # Sekunden (zehn Minuten)
+
+
+def kurzwert(herkunft: str) -> str:
+    """Kurzwert einer Herkunft zum Entprellen von Meldungen; die Adresse selbst wird nie gespeichert (#177)."""
+    return hashlib.sha256(herkunft.encode()).hexdigest()[:12]
+
+
+class Haeufung:
+    """Fehlanmeldungen je Herkunft in einem gleitenden Fenster von `fenster_sekunden`. Ein Eintrag ohne Fehler im
+    Fenster ruht und darf wegfallen."""
+
+    def __init__(self, fehler: int, fenster_sekunden: float):
+        self.schwelle, self.fenster = fehler, fenster_sekunden
+        # Eintrag: Zeitpunkte der Fehler im Fenster, höchstens `schwelle` (mehr braucht die Prüfung nicht)
+        self._tabelle = _Tabelle(lambda jetzt: deque(maxlen=fehler), lambda e, jetzt: not e or jetzt - e[-1] > self.fenster)
+
+    def fehler(self, herkunft: str, jetzt: float) -> int:
+        """Zählt einen Fehler und gibt die Zahl der Fehler im Fenster zurück (dieser eingeschlossen,
+        höchstens die Schwelle)."""
+        eintrag = self._tabelle.eintrag(herkunft, jetzt)
+        while eintrag and jetzt - eintrag[0] > self.fenster:
+            eintrag.popleft()
+        eintrag.append(jetzt)
+        return len(eintrag)
