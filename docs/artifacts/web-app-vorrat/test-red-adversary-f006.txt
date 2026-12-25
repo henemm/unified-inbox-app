@@ -1,0 +1,31 @@
+============================= test session starts ==============================
+platform darwin -- Python 3.12.15, pytest-9.2.0, pluggy-1.7.0
+rootdir: ~/Developer/unified-inbox-app/.claude/worktrees/issue-57-vorrat
+configfile: pytest.ini
+plugins: aiohttp-1.1.1, asyncio-1.5.0
+asyncio: mode=Mode.AUTO, debug=False, asyncio_default_fixture_loop_scope=function, asyncio_default_test_loop_scope=function
+collected 70 items / 64 deselected / 6 selected
+
+tests/test_oberflaeche_vorrat.py FFF...                                  [100%]
+
+=================================== FAILURES ===================================
+E   AssertionError: assert 'da' == 'weg'
+      
+      - weg
+      + da
+tests/test_oberflaeche_vorrat.py:478: AssertionError: assert 'da' == 'weg'
+E   AssertionError: assert 'da' == 'weg'
+      
+      - weg
+      + da
+tests/test_oberflaeche_vorrat.py:478: AssertionError: assert 'da' == 'weg'
+E   AssertionError: assert 'da' == 'weg'
+      
+      - weg
+      + da
+tests/test_oberflaeche_vorrat.py:478: AssertionError: assert 'da' == 'weg'
+=========================== short test summary info ============================
+FAILED tests/test_oberflaeche_vorrat.py::test_abgleich_waehrend_des_abmeldens_legt_nichts_an[chromium]
+FAILED tests/test_oberflaeche_vorrat.py::test_abgleich_waehrend_des_abmeldens_legt_nichts_an[firefox]
+FAILED tests/test_oberflaeche_vorrat.py::test_abgleich_waehrend_des_abmeldens_legt_nichts_an[webkit]
+================== 3 failed, 3 passed, 64 deselected in 9.67s ==================

@@ -541,3 +541,9 @@ def test_bestaetigung_der_claude_app_unter_der_engen_zone():
         assert "limit_req zone=inbox_konnektor burst=100 nodelay;" in orte[ort], ort
     assert "proxy_set_header X-Real-IP $remote_addr;" in web
     assert "X-Forwarded-For" not in web
+
+
+def test_vorrat_js_ist_ein_offener_weg_der_web_app():  # #57: neue Datei der Hülle, gleiche Drosselung wie /app.js
+    orte = dict(re.findall(r"location ([^{]+?)\s*\{([^}]*)\}", _ohne_kommentare("nginx-inbox.conf")))
+    assert orte["= /vorrat.js"] == orte["= /app.js"]
+    assert "zone=inbox_web burst=60 nodelay;" in orte["= /vorrat.js"] and "proxy_pass http://127.0.0.1:8747;" in orte["= /vorrat.js"]

@@ -2,7 +2,7 @@
 entity_id: web-app-vorrat
 type: feature
 created: 2026-12-24
-updated: 2026-12-24
+updated: 2026-12-25
 status: entwurf
 workflow: web-app-vorrat
 version: "1.0"
@@ -95,7 +95,7 @@ Reihenfolge nach dem Bauen der übrigen offenen Teile: #39, #47 und #50 ändern 
 2. Löschen beim ersten Nein des Dienstes, aber nur bei dessen eigener 401-Antwort im erwarteten Format; nie bei Netzfehler, 5xx, Umleitung oder fremder Seite.
 3. Der Schalter „Mitteilungen“ kommt mit #26.
 
-## Akzeptanzkriterien (gelten je Teil für den ihm zugeordneten Anteil)
+## Gesamtkriterien des Vorhabens #16 (je Teil der ihm zugeordnete Anteil; verbindlich für 4f-3 sind die AC-1 bis AC-12 unten)
 
 1. Die App lässt sich installieren: gültiges Manifest, Worker aktiv, Symbole erreichbar; ohne Sitzung nur die Hülle, nie Daten.
 2. Neuer Besuch, Neuladen und Prüflauf ohne Änderung zeigen keinen Hinweis auf Neues; nach geänderter Hülle genau einen, „Aktualisieren“ wechselt und lädt einmal neu.
@@ -107,3 +107,84 @@ Reihenfolge nach dem Bauen der übrigen offenen Teile: #39, #47 und #50 ändern 
 8. „Vorrat löschen“ leert die Datenbank, nicht die Hülle; die Zahl der Nachrichten stimmt.
 9. Suche ohne Netz findet Wörter im Vorrat, gebündelt nach Unterhaltung.
 10. Alle Texte aus dem Katalog (Deutsch und Englisch); Eingaben ≥ 16 px, Tippflächen ≥ 44 px; Kontrast hell und dunkel; Tests in Chromium, Firefox und WebKit grün.
+
+---
+
+# Paket 4f-3 (Issue #57): Vorrat auf dem Gerät, Löschregeln, Lesen ohne Netz
+
+Dieser Teil der Spec gilt für Issue #57 und ist der verbindliche Auftrag der Phase. Quellen: Abschnitte 1 bis 3 und „Was geschieht mit dem Vorrat bei …“ oben, Kontext `docs/context/web-app-vorrat.md`, Analyse vom 25.12.2026.
+
+## Scope
+
+**Gebaut wird (App-Code ≈ 260 Zeilen, Grenze 250 plus Reserve „Eingang vereinfachen“):**
+
+- Neue Datei `inbox/oberflaeche/vorrat.js` (in `DATEIEN` und `HUELLE` von `seiten.py` eingetragen, damit sie im Hüllen-Cache liegt und die Version mitzieht): IndexedDB `vorrat` mit den Speichern `unterhaltungen`, `nachrichten`, `einordnungen`, `personen`, `termine`, `heute`, `meta`; „ersetzen“ in **einer** Transaktion (ganz oder gar nicht); lokales Zuschneiden auf 30 Tage bei jedem Start; Löschen der ganzen Datenbank; Zählung der Nachrichten.
+- Abgleich: Beim Start zeigt die App sofort aus dem Vorrat (falls da) und fragt im Hintergrund `GET /api/vorrat?stand=<letzter>`. `{unveraendert: true}` ändert nichts außer dem Zeitpunkt des Abgleichs; ein Schnappschuss ersetzt den Vorrat. Erst nach dem ersten gelungenen Abgleich: `navigator.storage.persist()` (Ergebnis nur anzeigen, nichts versprechen) und, einmalig, der Hinweis zum Startbildschirm.
+- **Lesen ohne Netz** in `holen()`: Schlägt die Anfrage mit einem Netzfehler fehl (nicht bei einer Antwort des Dienstes, auch nicht bei 5xx), antwortet `holen()` für genau diese Pfade aus dem Vorrat: `/api/heute`, `/api/ueberblick`, `/api/eingang` (Filter `wartet`, `kanal`, `art`, `tage`, `persoenlich`, `vor`/`anzahl`), `/api/eingang/ausgeblendet`, `/api/unterhaltungen/{id}`, `/api/unterhaltungen/{id}/nachrichten`, `/api/unterhaltungen/{id}/einordnungen`. Jeder andere Pfad wirft wie bisher den Fehler. Personen, Person, Termine und Suche ohne Netz gehören nach 4f-4 (#58).
+- **Start ohne Netz:** Bei Netzfehler auf `/api/anmeldung/geraete` gilt die App als angemeldet, **wenn** ein Vorrat vorhanden ist; sonst zeigt sie wie bisher die Anmeldung mit dem Fehlertext. Eine Antwort des Dienstes entscheidet immer: 401 in der erwarteten Form löscht und zeigt die Anmeldung (siehe unten), jede andere Antwort ohne `ok` ändert den Anmeldezustand und den Vorrat nicht.
+- **Hinweis und Sperren:** Ohne Netz zeigt die Leiste oben `web.hinweis.ohne_netz` („Ohne Netz · Stand von {zeit}“, schon im Katalog) mit dem Zeitpunkt des letzten gelungenen Abgleichs; alle Knöpfe, die ändern (Bestätigen, Einstufen, Persönlich festlegen, Erledigt, Wartet/Abhaken, Senden), werden mit `sperren` gesperrt und tragen `web.hinweis.nur_mit_netz`. Beim Wiedererscheinen des Netzes (`online`-Ereignis) wird entsperrt und im Hintergrund abgeglichen.
+- **Einstellungen „Dieses Gerät“:** Zeile „Vorrat: letzte 30 Tage, {n} Nachrichten“ und „Vorrat löschen“ mit `rueckfrage` (Zahl in der Frage); „Abmelden“ löscht den Vorrat **vor** `POST /api/anmeldung/abmelden`, mit Ansage vorher; Ergebnis von `persist()` als kurze Zeile.
+- **Person vergessen:** Nach erfolgreichem `POST /api/personen/{id}/vergessen` stößt die App sofort einen Abgleich an (Hintergrund, ohne die Seite zu blockieren).
+- **Dienst (klein):** `vorrat.schnappschuss` trägt je Unterhaltung `wartet_auf_dich` (dieselbe Regel wie `Speicher.eingang`), damit der Browser die Regel nicht nachbaut. `persoenlich` je Unterhaltung kommt bereits aus `Speicher.unterhaltungen`.
+- Betrieb: Kein neuer Weg (`/api/vorrat` ist ein `/api/`-Weg, der Web-Server lässt ihn schon durch; im Test prüfen); `vorrat.js` ist ein neuer offener Weg und gehört in die Wegeliste von `betrieb/nginx-inbox.conf`, falls diese Liste Wege einzeln nennt.
+
+**Nicht Teil:** Personen, Person, Termine, Termin, Suche ohne Netz (4f-4); „Mehr anzeigen“ auf Heute ohne Netz (Knopf gesperrt); Überblick anderer Tage ohne Netz; Verfallsfrist des Vorrats ohne Abgleich (Produktentscheidung, siehe Alternativen); Mitteilungen (#26); Test auf Hennings Geräten.
+
+### Löschregeln (nie weglassen)
+
+| Auslöser | Folge |
+|---|---|
+| „Vorrat löschen“ (nach Rückfrage) | Datenbank `vorrat` ganz weg, Hüllen-Cache bleibt |
+| „Abmelden“ | Vorrat weg, dann Abmelden; schlägt Abmelden fehl, ist der Vorrat trotzdem weg (vorsichtigere Richtung) |
+| Antwort des Dienstes mit Status 401, Inhaltstyp `application/json` und `{"fehler": "anmeldung", …}` auf Abgleich oder Lesezugriff | Vorrat weg, Anmeldung zeigen |
+| Netzfehler, 5xx, 302/Umleitung, fremde Seite mit 200 (z. B. Anmeldeseite eines WLANs, kein JSON oder anderer Inhalt), 401 ohne dieses JSON | **nie** löschen |
+| Person vergessen auf diesem Gerät | sofortiger Abgleich (ersetzt den Vorrat) |
+
+Abgleich und Lesezugriff nutzen eine gemeinsame Prüfstelle für die 401-Erkennung (eine Funktion, ein Test je Fall).
+
+## Neue sichtbare Texte (Entwurf, mit der Spec zur Freigabe; Englisch vom Tech Lead)
+
+Schon freigegeben und wörtlich verwendet: „Vorrat: letzte 30 Tage, {n} Nachrichten“, „Vorrat löschen“, „Abmelden“. Schon im Katalog und wiederverwendet: `web.hinweis.ohne_netz`, `web.hinweis.nur_mit_netz`. Neu, Entwurf (Schlüssel ans Ende der Gruppe `web.vorrat.*`):
+
+| Schlüssel | Deutsch |
+|---|---|
+| `web.vorrat.loeschen_frage` | „Vorrat auf diesem Gerät löschen? {n} Nachrichten werden entfernt. Mit Netz lädt die App ihn beim nächsten Start neu.“ |
+| `web.vorrat.loeschen_ja` / `web.vorrat.loeschen_nein` | „Endgültig löschen“ / „Abbrechen“ |
+| `web.vorrat.abmelden_frage` | „Beim Abmelden wird auch der Vorrat auf diesem Gerät gelöscht. Mit Netz meldest du dich später wieder an.“ |
+| `web.vorrat.abmelden_ja` / `web.vorrat.abmelden_nein` | „Abmelden und löschen“ / „Abbrechen“ |
+| `web.vorrat.leer` | „Kein Vorrat auf diesem Gerät. Mit Netz wird er beim Start geladen.“ |
+| `web.vorrat.startbildschirm` | „Zum Startbildschirm hinzufügen, damit der Vorrat bleibt.“ (einmal, nur wo die App nicht schon abgelegt ist) |
+| `web.vorrat.dauerhaft_ja` / `web.vorrat.dauerhaft_nein` | „Speicher: dauerhaft“ / „Speicher: kann vom Gerät geleert werden“ |
+
+Hinweis zum WebKit-Beleg (Analyse 25.12.2026): Auf iPhone löscht Safari den Speicher einer nicht abgelegten Seite nach etwa 7 Tagen ohne Nutzung; abgelegte Apps sind davon ausgenommen (WebKit-Bugs 237350 und 209501). Die Wirkung von `persist()` auf iOS ist nicht belegt; die App verlässt sich nicht darauf.
+
+## Acceptance Criteria
+
+- **AC-1:** GIVEN ein Dienst mit erfundenen Daten und ein angemeldeter Browser / WHEN die App startet / THEN steht nach dem Hintergrundabgleich ein Vorrat in IndexedDB mit Unterhaltungen, Nachrichten, Einordnungen, Personen, Termine, Heute und `meta` (Stand, Zeitpunkt); ein zweiter Start mit gleichem Stand holt nur die Kurzantwort `unveraendert` und lässt die Daten gleich.
+- **AC-2:** GIVEN ein Vorrat und ein Schnappschuss, der mittendrin abbricht (Antwort zerschnitten oder Transaktion bricht ab) / WHEN der Abgleich läuft / THEN bleibt der alte Vorrat vollständig unverändert; ein vollständiger Schnappschuss ersetzt ihn ganz, Dinge, die er nicht mehr enthält, sind weg.
+- **AC-3:** GIVEN ein Vorrat mit einer Nachricht, die älter als 30 Tage ist / WHEN die App startet, auch bei unverändertem Stand / THEN ist diese Nachricht lokal entfernt; Nachrichten innerhalb der 30 Tage bleiben.
+- **AC-4:** GIVEN ein gefüllter Vorrat und kein Netz (`set_offline`) / WHEN die App neu gestartet wird / THEN gilt sie als angemeldet und zeigt Heute, Überblick, Eingang (mit den Filtern „Wartet auf dich“, Kanal, Tage und der Voreinstellung Persönlich samt Zahl der Ausgeblendeten) und eine Unterhaltung mit Nachrichten und Einordnungen mit demselben Inhalt wie mit Netz (Vergleich mit den Antworten des Dienstes); die Leiste zeigt „Ohne Netz · Stand von {zeit}“.
+- **AC-5:** GIVEN kein Netz und die Seite Unterhaltung / WHEN „Wartet“, „Erledigt“, „Persönlich“ oder Senden angeboten werden / THEN sind diese Knöpfe gesperrt mit „Nur mit Netz“ und lösen keine Anfrage aus; sobald das Netz wieder da ist, sind sie entsperrt und die Seite gleicht im Hintergrund ab.
+- **AC-6:** GIVEN kein Netz und kein Vorrat (frisch oder gelöscht) / WHEN die App startet / THEN zeigt sie die Anmeldung mit dem Fehlertext, nicht eine leere angemeldete Seite; nach einem „Vorrat löschen“ ohne Netz steht „Kein Vorrat auf diesem Gerät …“.
+- **AC-7:** GIVEN ein Vorrat / WHEN der Dienst auf den Abgleich mit 401, `application/json` und `{"fehler": "anmeldung"}` antwortet / THEN ist die Datenbank `vorrat` gelöscht und die Anmeldung steht da. GIVEN derselbe Vorrat / WHEN stattdessen Netzfehler, 500, 302 auf eine Anmeldeseite, 200 mit HTML einer fremden Seite oder 401 ohne dieses JSON kommt / THEN bleibt der Vorrat unverändert und die App zeigt weiter aus dem Vorrat (je Fall ein Test).
+- **AC-8:** GIVEN ein Vorrat / WHEN in den Einstellungen „Vorrat löschen“ getippt wird / THEN erscheint die Rückfrage auf der Seite (kein Browser-Dialog) mit der Zahl der Nachrichten; „Abbrechen“ ändert nichts; „Endgültig löschen“ leert die Datenbank (Zahl 0), der Hüllen-Cache und die Seite bleiben; die Zeile „Vorrat: letzte 30 Tage, {n} Nachrichten“ zeigt vorher die richtige Zahl.
+- **AC-9:** GIVEN ein Vorrat / WHEN „Abmelden“ getippt wird / THEN erscheint zuerst die Ansage, dass der Vorrat mitgelöscht wird; nach Bestätigung ist der Vorrat gelöscht, **bevor** `POST /api/anmeldung/abmelden` abgeschickt wird, und die Anmeldung steht da; „Abbrechen“ ändert nichts.
+- **AC-10:** GIVEN ein Vorrat mit einer Person / WHEN die Person vergessen wird / THEN stößt die App sofort danach einen Abgleich an; der Vorrat enthält die Person nicht mehr, die Nachrichten bleiben.
+- **AC-11:** GIVEN `vorrat.schnappschuss` mit einer Unterhaltung, in der die letzte Nachricht eingehend und offen ist, und einer erledigten / WHEN er gebaut wird / THEN trägt jede Unterhaltung `wartet_auf_dich` mit demselben Wert wie `Speicher.eingang`; alle bisherigen Schlüssel bleiben unverändert; ohne Sitzung antwortet `/api/vorrat` weiter mit 401 und `/vorrat.js` ist ohne Sitzung als Hülle erreichbar, liefert aber keine Daten.
+- **AC-12:** GIVEN die Kataloge und Dateien / WHEN auf Vollständigkeit geprüft / THEN stehen alle neuen `web.vorrat.*`-Schlüssel in Deutsch und Englisch, im Code stehen keine sichtbaren Texte, Tippflächen sind ≥ 44 px und Eingaben ≥ 16 px; die Tests AC-1 bis AC-10 laufen grün in Chromium, Firefox und WebKit.
+
+## Test Plan
+
+- **Python (`tests/test_vorrat.py`, `tests/test_oberflaeche_version.py`):** AC-11 (`wartet_auf_dich` im Schnappschuss, Hülle mit `vorrat.js`, ohne Sitzung keine Daten, `OFFEN` angepasst); Wegeliste im Betrieb, falls einzeln geführt (`tests/test_betrieb.py`).
+- **Browser (neu `tests/test_oberflaeche_vorrat.py`, Playwright, Chromium, Firefox, WebKit, nur erfundene Daten):** AC-1 bis AC-10 und AC-12. Offline mit `context.set_offline(True)`. Für AC-7 ein Testdienst, der gezielt 401-JSON, 401 ohne JSON, 500, 302 und 200 mit fremdem HTML liefert (je Fall ein Test, Vorrat vorher und nachher verglichen). Abbruch in AC-2 durch eine zerschnittene Antwort und durch eine fehlschlagende Transaktion.
+- **Vergleich mit/ohne Netz (AC-4):** dieselbe Seite einmal mit Netz, einmal offline; sichtbarer Text und Reihenfolge werden verglichen.
+- **TDD:** Alle Tests werden zuerst rot geschrieben (`/40-tdd-red`).
+- **Durchlauf im Simulator** (iPhone-Simulator, Safari und abgelegte App) mit dem ausgelieferten Stand; kein Test auf Hennings Geräten.
+
+## Definition of Done
+
+- Build und alle Tests grün (Python und Browser in drei Browsern), Test je Löschfall vorhanden und grün.
+- Durchlauf im Simulator belegt (Start mit Netz, Flugmodus, Neustart, Vorrat löschen, Abmelden).
+- Texte in beiden Katalogen, Entwurfstexte vom Betreiber mit der Spec freigegeben und danach als Kommentar im Issue festgehalten.
+- Dokumentation aktualisiert (`docs/web-app.md#ohne-netz`, `docs/umsetzung.md`), Abweichung „Abmelden löscht“ in `docs/offene-entscheidungen.md` bereits eingetragen.
+- Nebenwirkungen genannt: neue Datei `vorrat.js` (Hülle und Version ändern sich), kleine Änderung in `vorrat.py`, neue Textschlüssel, keine neuen Abhängigkeiten, keine neuen Berechtigungen.

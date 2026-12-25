@@ -9,6 +9,20 @@ from inbox import texte_de
 from test_heute import ich_wartende, wartende, zusagen_anlegen
 from test_oberflaeche import BROWSER, HANDY, RECHNER, axe_modul, dienst, seite, t  # noqa: F401 – dienst ist eine Fixture
 
+# Leert den Vorrat auf dem Gerät (#57), damit ein abgebrochener Abruf nicht aus ihm beantwortet wird. Erst wartet es den
+# Abgleich nach dem Start ab (höchstens 3 s), sonst füllte er den Vorrat danach wieder.
+VORRAT_LEEREN = """async () => {
+  const anfrage = (r) => new Promise((ok) => { r.onsuccess = () => ok(r.result); r.onerror = () => ok(null); });
+  for (let i = 0; i < 60; i++) {
+    const db = await anfrage(indexedDB.open('vorrat'));
+    const da = db && db.objectStoreNames.contains('meta') && (await anfrage(db.transaction('meta').objectStore('meta').count())) > 0;
+    if (db) db.close();
+    if (da) break;
+    await new Promise((ok) => setTimeout(ok, 50));
+  }
+  await new Promise((ok) => { const r = indexedDB.deleteDatabase('vorrat'); r.onsuccess = ok; r.onerror = ok; });
+}"""
+
 
 @pytest.fixture
 def monat(speicher, request):
@@ -136,6 +150,8 @@ async def test_ohne_ueberblick_frueherer_tag_und_ausfall(dienst, monat, browser)
         assert gestern.split("-")[2].lstrip("0") in await _text(s, ".datum")
     _abgelegt(speicher)
     async with seite(dienst, browser, HANDY, angemeldet=True, worker=False) as s:  # Abruf schlägt fehl
+        await s.evaluate(VORRAT_LEEREN)  # ohne Vorrat zeigt ein Netzfehler die Fehlerkarte (mit Vorrat: Lesen aus dem Vorrat, #57)
+        await s.route("**/api/vorrat*", lambda r: r.fulfill(status=503, content_type="application/json", body="{}"))  # kein neuer Vorrat
         await s.route("**/api/ueberblick", lambda r: r.abort())
         await s.reload()
         await hinweis(s)
@@ -271,6 +287,8 @@ async def test_termine_nennen_den_beleg(dienst, monat, browser):  # #50
 async def test_seite_laedt_nicht_karte_mit_noch_einmal(dienst, monat, browser):  # #130
     async with seite(dienst, browser, HANDY, angemeldet=True, worker=False) as s:
         await s.locator(".karte.ueberblick, .hinweiskarte").first.wait_for()
+        await s.evaluate(VORRAT_LEEREN)  # ohne Vorrat zeigt ein Netzfehler die Fehlerkarte (mit Vorrat: Lesen aus dem Vorrat, #57)
+        await s.route("**/api/vorrat*", lambda r: r.fulfill(status=503, content_type="application/json", body="{}"))  # kein neuer Vorrat
         await s.route("**/api/heute", lambda r: r.abort())
         await s.reload()
         karte = s.locator(".hinweiskarte.achtung")

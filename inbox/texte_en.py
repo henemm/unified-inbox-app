@@ -638,6 +638,18 @@ TEXTE = {
     "web.hinweis.mitteilung.person": "A selected person has written.",
     "web.hinweis.mitteilung.quelle": "A source has been down for a while.",
     "web.hinweis.mitteilung.probe": "Test: notifications arrive on this device.",
+    "web.vorrat.zeile": "Offline copy: last 30 days, {n} messages",
+    "web.vorrat.loeschen": "Delete offline copy",
+    "web.vorrat.loeschen_frage": "Delete the offline copy on this device? {n} messages will be removed. With a connection, the app loads it again at the next start.",
+    "web.vorrat.loeschen_ja": "Delete permanently",
+    "web.vorrat.loeschen_nein": "Cancel",
+    "web.vorrat.abmelden_frage": "Signing out also deletes the offline copy on this device. With a connection, you can sign in again later.",
+    "web.vorrat.abmelden_ja": "Sign out and delete",
+    "web.vorrat.abmelden_nein": "Cancel",
+    "web.vorrat.leer": "No offline copy on this device. With a connection, it is loaded at start.",
+    "web.vorrat.startbildschirm": "Add to your home screen so the offline copy is kept.",
+    "web.vorrat.dauerhaft_ja": "Storage: persistent",
+    "web.vorrat.dauerhaft_nein": "Storage: may be cleared by the device",
 }
 
 # Die Web-App erhält nur `web.*` (/api/texte); dieselben Wortlaute zum Nachschlagen gelten dort unter `web.person.wer.*`.

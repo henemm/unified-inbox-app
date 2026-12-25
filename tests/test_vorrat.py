@@ -136,3 +136,34 @@ def test_nicht_fuer_claude_liegt_im_vorrat_aber_keine_zugaenge(monat):
     konten = {u["konto"]["id"] for u in s["unterhaltungen"]}
     assert nummern["konten"]["mail-beirat"] in konten  # „Nicht für Claude“ gehört dem Betreiber und liegt im Vorrat
     assert "geraete" not in s and "konten" not in s
+
+
+# ---- Paket 4f-3 (Issue #57): wartet_auf_dich im Schnappschuss, vorrat.js als offene Hülle --------------------------------
+
+def test_schnappschuss_traegt_wartet_auf_dich_wie_der_eingang(monat):  # AC-11
+    speicher, _ = monat
+    s = vorrat.schnappschuss(speicher, SPAET)
+    eingang = {u["id"]: u["wartet_auf_dich"] for u in _alle(speicher.eingang, "unterhaltungen")}
+    assert s["unterhaltungen"] and all("wartet_auf_dich" in u for u in s["unterhaltungen"])
+    assert any(u["wartet_auf_dich"] for u in s["unterhaltungen"]) and not all(u["wartet_auf_dich"] for u in s["unterhaltungen"])
+    assert {u["id"]: u["wartet_auf_dich"] for u in s["unterhaltungen"] if u["id"] in eingang} == \
+        {i: w for i, w in eingang.items() if i in {u["id"] for u in s["unterhaltungen"]}}
+
+
+def _alle(abschnitt, schluessel):
+    liste, marke = [], None
+    while True:
+        seite = abschnitt(vor=marke, anzahl=100)
+        liste += seite[schluessel]
+        marke = seite["weiter"]
+        if not marke:
+            return liste
+
+
+async def test_vorrat_js_ist_offene_huelle_ohne_daten(dienst):  # AC-11
+    client, _, _ = dienst
+    antwort = await client.get("/vorrat.js")
+    assert antwort.status == 200 and antwort.content_type == "text/javascript"
+    assert "Content-Security-Policy" in antwort.headers
+    assert "indexedDB" in await antwort.text()
+    assert (await client.get("/api/vorrat")).status == 401  # ohne Sitzung weiter keine Daten

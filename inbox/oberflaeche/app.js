@@ -1,8 +1,9 @@
 // Die Web-App: ein Modul ohne Bauschritt. Sichtbare Texte kommen nur aus /api/texte (Katalog de/en), nie aus dem Code.
 // Alles aus Antworten wird mit textContent gesetzt, nie als HTML.
 
-import { setzeTexte, karten as hinweisKarten, ort, rueckfrage, leerstelle } from '/hinweise.js';
+import { setzeTexte, karten as hinweisKarten, ort, rueckfrage, leerstelle, leisteSetzen, leisteLeeren, sperren, entsperren } from '/hinweise.js';
 import { starten as versionStarten, abschnitt as versionAbschnitt } from '/version.js';
+import * as vorrat from '/vorrat.js';
 
 const NAV = ['heute', 'eingang', 'termine', 'personen', 'suche', 'einstellungen'];
 const OFFEN = ['anmelden', 'erstes-geraet'];
@@ -443,9 +444,90 @@ const kennungName = (art) => (art === 'telefon' ? t('web.kennung.telefon') : t('
 const kanalNamen = (liste) => liste.map((k) => t('web.kanal.' + k)).join(', ');
 
 async function holen(pfad) {
-  const antwort = await fetch(pfad);
-  if (!antwort.ok) throw new Error(String(antwort.status));
+  let antwort;
+  try {
+    antwort = await fetch(pfad);
+  } catch (f) {
+    // Nur bei einem Netzfehler, nie bei einer Antwort des Dienstes: dieselbe Antwort aus dem Vorrat, wo es sie gibt (#57).
+    // Ohne Vorrat (kein Stand) bleibt es beim Fehler.
+    const daten = await vorrat.lesen(pfad);
+    if (!daten) throw f;
+    netzWeg();
+    return daten;
+  }
+  if (ohneNetz) netzDa();  // eine Antwort heißt: das Netz ist wieder da
+  if (!antwort.ok) {
+    if (await abgemeldet(antwort)) abmeldenAufDiesemGeraet();
+    throw new Error(String(antwort.status));
+  }
   return antwort.json();
+}
+
+// ---- Vorrat auf dem Gerät (#57): Abgleich, Löschregeln, ohne Netz ----------------------------------------------
+
+let ohneNetz = false;
+let abmeldend = false; // vom Löschen vor dem Abmelden bis zur Antwort: kein Abgleich legt den Vorrat neu an
+const SPERRBAR = '#app button.knapp:not(.zahl), #app button.knopf';
+
+// Die eine Prüfstelle für Abgleich und Lesen: Nur 401 mit JSON `fehler: anmeldung` heißt abgemeldet. Netzfehler, 5xx,
+// Umleitung, eine fremde Seite oder 401 in anderer Form löschen nie.
+async function abgemeldet(antwort) {
+  if (antwort.status !== 401 || antwort.redirected || !(antwort.headers.get('Content-Type') || '').startsWith('application/json')) return false;
+  return (await antwort.clone().json().catch(() => ({}))).fehler === 'anmeldung';
+}
+
+async function abmeldenAufDiesemGeraet() {
+  await vorrat.loeschen().catch(() => {});
+  angemeldet = false;
+  history.replaceState(null, '', '#/anmelden');
+  zeigen();
+}
+
+function sperrenAlle() {
+  for (const b of document.querySelectorAll(SPERRBAR)) if (!b.closest('[data-ohne-netz]')) sperren(b);
+}
+
+async function netzWeg() {
+  if (ohneNetz) return;
+  ohneNetz = true;
+  sperrenAlle();
+  const m = await vorrat.meta();
+  if (ohneNetz) leisteSetzen('netz', { text: fmt(t('web.hinweis.ohne_netz'), { zeit: m ? nachrichtZeit(m.zeit) : '' }) });
+}
+
+function netzDa() {
+  ohneNetz = false;
+  leisteLeeren('netz');
+  for (const b of document.querySelectorAll('#app [data-gesperrt]')) entsperren(b);
+  abgleichen();
+}
+
+// Im Hintergrund: gleicher Stand ändert nur den Zeitpunkt, ein Schnappschuss ersetzt den Vorrat ganz oder gar nicht.
+async function abgleichen() {
+  if (abmeldend) return;
+  const seit = vorrat.jetzigeEpoche();
+  const m = await vorrat.meta();
+  let antwort;
+  try {
+    antwort = await fetch('/api/vorrat' + (m ? '?stand=' + encodeURIComponent(m.stand) : ''));
+  } catch {
+    return netzWeg();
+  }
+  if (ohneNetz) netzDa();
+  if (await abgemeldet(antwort)) return abmeldenAufDiesemGeraet();
+  if (!antwort.ok || antwort.redirected) return;
+  try {
+    const s = await antwort.json();
+    const jetzt = new Date().toISOString();
+    // Abgemeldet oder gelöscht, während die Antwort unterwegs war: verwerfen (Löschregeln).
+    if (!angemeldet || abmeldend || seit !== vorrat.jetzigeEpoche()) return;
+    if (s.unveraendert && m && s.stand === m.stand) await vorrat.bestaetigen(jetzt);
+    else if (!(await vorrat.ersetzen(s, jetzt, seit))) return;
+  } catch {
+    return;  // zerschnitten, fremder Inhalt oder abgebrochene Transaktion: der alte Vorrat bleibt
+  }
+  if (!m) navigator.storage?.persist?.().catch(() => {});  // nur ein Zusatz; die Einstellungen zeigen das Ergebnis
+  document.querySelector('.vorrat-karte')?.zeigen?.();
 }
 
 function nachricht(n) {
@@ -1281,6 +1363,7 @@ function seitePerson(id) {
         ja.disabled = true;
         try {
           await senden('/api/personen/' + id + '/vergessen', {});
+          abgleichen();  // sofort, damit die Person auch aus dem Vorrat verschwindet (#57)
           history.pushState(null, '', '#/personen');
           zeigen();
         } catch (e) {
@@ -1990,19 +2073,42 @@ function seiteEinstellungen() {
     return karte(b, satz);
   }
 
+  // Erst der Vorrat, dann die Sitzung (mit Ansage): Schlägt das Abmelden fehl, ist der Vorrat trotzdem weg.
   function abmelden() {
-    const b = el('button', { type: 'button', class: 'knopf', text: t('web.einstellungen.abmelden') });
-    b.addEventListener('click', async () => {
-      b.disabled = true;
-      try {
-        await senden('/api/anmeldung/abmelden', {});
+    return karte(frage('abmelden-frage', t('web.einstellungen.abmelden'), t('web.vorrat.abmelden_frage'), t('web.vorrat.abmelden_ja'),
+      t('web.vorrat.abmelden_nein'), async (ja) => {
+        ja.disabled = true;
+        abmeldend = true;
+        await vorrat.loeschen().catch(() => {});
+        try {
+          await senden('/api/anmeldung/abmelden', {});
+        } catch {
+          abmeldend = false;  // weiter angemeldet: der nächste Abgleich darf den Vorrat wieder anlegen
+          fehler.fehler(t('web.fehler'));
+          ja.disabled = false;
+          return false;
+        }
+        abmeldend = false;
         angemeldet = false;
         history.replaceState(null, '', '#/anmelden');
         zeigen();
-      } catch { fehler.fehler(t('web.fehler')); b.disabled = false; }
-    });
-    return karte(b);
+        return true;
+      }, true));
   }
+
+  // Vorrat mit Zahl und „Vorrat löschen“ (geht auch ohne Netz), dazu der Zustand des Speichers und der Startbildschirm.
+  const vorratKarte = el('div', { class: ['karte', 'vorrat-karte'], 'data-ohne-netz': '' });
+  vorratKarte.zeigen = async () => {
+    const [n, m, dauerhaft] = await Promise.all([vorrat.zaehlen(), vorrat.meta(), navigator.storage?.persisted?.().catch(() => null)]);
+    if (!m) return vorratKarte.replaceChildren(el('p', { text: t('web.vorrat.leer') }));
+    const abgelegt = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+    vorratKarte.replaceChildren(el('p', { text: fmt(t('web.vorrat.zeile'), { n }) }),
+      ...(typeof dauerhaft === 'boolean' ? [el('p', { class: 'leise', text: t(dauerhaft ? 'web.vorrat.dauerhaft_ja' : 'web.vorrat.dauerhaft_nein') })] : []),
+      ...(abgelegt ? [] : [el('p', { class: 'leise', text: t('web.vorrat.startbildschirm') })]),
+      frage('vorrat-frage', t('web.vorrat.loeschen'), fmt(t('web.vorrat.loeschen_frage'), { n }), t('web.vorrat.loeschen_ja'),
+        t('web.vorrat.loeschen_nein'), async () => { await vorrat.loeschen(); vorratKarte.zeigen(); return true; }, true));
+  };
+  const dieses = el('h2', { text: t('web.einstellungen.dieses') });
 
   async function laden() {
     try {
@@ -2014,7 +2120,7 @@ function seiteEinstellungen() {
         ...(gruppen.length ? [el('h2', { text: neu ? fmt(t('web.einstellungen.gruppen_neu'), { n: neu }) : t('web.einstellungen.gruppen') }), ...gruppen.map(gruppe)] : []),
         el('h2', { text: t('web.einstellungen.geraete') }), ...geraete.filter((g) => !g.entzogen).map(geraet), hinzufuegen(),
         el('h2', { text: t('web.einstellungen.zugaenge') }), ...zugaenge.map(zugang), ...verbinden(adresse),
-        el('h2', { text: t('web.einstellungen.dieses') }), abmelden(), ...version);
+        dieses, vorratKarte, abmelden(), ...version);
     } catch {
       fehler.fehler(t('web.fehler'));
     }
@@ -2022,7 +2128,8 @@ function seiteEinstellungen() {
 
   // Die Version steht auch da, wenn die Daten gerade nicht laden (etwa ohne Netz).
   const version = versionAbschnitt(karte, fmt, t);
-  inhalt.replaceChildren(...version);
+  inhalt.replaceChildren(dieses, vorratKarte, ...version);
+  vorratKarte.zeigen();
   laden();
   return el('main', { class: 'personen-seite' }, el('h1', { text: t('web.nav.einstellungen') }), fehler, inhalt);
 }
@@ -2154,17 +2261,27 @@ async function starten() {
   } catch {
     gestoert = true;
   }
+  await vorrat.zuschneiden().catch(() => {});
   try {
-    angemeldet = (await fetch('/api/anmeldung/geraete')).ok;
+    const antwort = await fetch('/api/anmeldung/geraete');
+    if (antwort.status >= 500) throw new Error(String(antwort.status));  // wie ein Netzfehler: der Vorrat zählt
+    angemeldet = antwort.ok;
+    if (await abgemeldet(antwort)) await vorrat.loeschen().catch(() => {});
   } catch {
     gestoert = true;
+    // Ohne Netz gilt die App als angemeldet, wenn ein Vorrat da ist; sonst zeigt sie die Anmeldung mit dem Fehlertext.
+    angemeldet = Boolean(await vorrat.meta());
+    if (angemeldet) netzWeg();
   }
   addEventListener('hashchange', zeigen);
   addEventListener('resize', leistePruefen);
+  addEventListener('online', netzDa);
+  new MutationObserver(() => { if (ohneNetz) sperrenAlle(); }).observe(document.getElementById('app'), { childList: true, subtree: true });
   zeigen();
   const fehler = document.querySelector('.ortzeile');
-  if (gestoert && fehler) fehler.fehler(t('web.fehler'));
+  if (gestoert && !ohneNetz && fehler) fehler.fehler(t('web.fehler'));
   versionStarten(t);
+  if (angemeldet && !ohneNetz) abgleichen();
 }
 
 starten();
