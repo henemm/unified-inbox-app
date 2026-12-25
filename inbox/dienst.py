@@ -14,12 +14,13 @@ import asyncio
 import hmac
 import logging
 import secrets
+from datetime import datetime
 
 from aiohttp import web
 
 from . import abruf_kalender, abruf_linkedin, abruf_mail, annahme_imessage, konnektor, nachschlagen, oauth, regeln, seiten, senden, texte, vorrat
 from .anmeldung import Anmeldung
-from .bremse import Bremse, herkunft
+from .bremse import HAEUFUNG_FEHLER, HAEUFUNG_FENSTER, Bremse, Haeufung, herkunft, kurzwert
 from .einstellungen import Einstellungen
 from .regeln import Fehler
 from .speicher import Speicher
@@ -36,6 +37,7 @@ SITZUNG_WERT = web.RequestKey("sitzung", str)  # Wert der Sitzung, die die Anfra
 HERKUNFT = web.RequestKey("herkunft", str)  # Herkunft der Anfrage (inbox/bremse.py), für Bremse und Fehlversuche
 BREMSE_ENG = web.AppKey("bremse_eng", Bremse)
 BREMSE_WEIT = web.AppKey("bremse_weit", Bremse)
+HAEUFUNG = web.AppKey("haeufung", Haeufung)  # Fehlanmeldungen je Herkunft für die Meldung (#177)
 _STATUS = {"unbekannt": 404, "anmeldung": 401, "nur_sitzung": 403, "letztes_geraet": 409, "nur_lesen": 409, "zu_viele": 429,
            "intern": 500}
 RETRY_LAEUFT = 2  # Sekunden bis zum nächsten Versuch, wenn derselbe Aufruf noch läuft
@@ -84,8 +86,12 @@ async def _fehler(anfrage: web.Request, handler):
     try:
         return await handler(anfrage)
     except Fehler as f:
+        if f.code == "anmeldung" and anfrage.path in OHNE_SITZUNG:
+            _fehlanmeldung(anfrage)
         return _fehler_antwort(anfrage, f)
     except oauth.Abweisung as a:  # Abweisungen der Anmeldung der Claude-App: nach dem Verfahren, ohne Grund im Klartext
+        if a.code in ("invalid_grant", "invalid_request") and anfrage.path in ("/oauth/bestaetigen", "/oauth/token"):
+            _fehlanmeldung(anfrage)
         return _antwort({"error": a.code}, 400)
     except (web.HTTPNotFound, web.HTTPMethodNotAllowed):
         return _fehler_antwort(anfrage, Fehler("unbekannt"))
@@ -151,6 +157,17 @@ def _bremsen(anfrage: web.Request) -> None:
         return
     if not bremse.erlaubt(quelle):
         raise Fehler("zu_viele")
+
+
+def _fehlanmeldung(anfrage: web.Request) -> None:
+    """Zählt eine abgewiesene Anmeldung je Herkunft; ab der Schwelle im Fenster meldet der Speicher eine Häufung (#177).
+    Gemeldet wird nur der Kurzwert der Herkunft, nie die Adresse. Die Bremse (429) kommt hier nie an."""
+    quelle, jetzt = anfrage.get(HERKUNFT), anfrage.app[OAUTH].jetzt_text()  # die Uhr des Dienstes, wie bei der Anmeldung
+    if quelle is None:
+        return
+    anzahl = anfrage.app[HAEUFUNG].fehler(quelle, datetime.fromisoformat(jetzt[:-1] + "+00:00").timestamp())
+    if anzahl >= HAEUFUNG_FEHLER:
+        anfrage.app[SPEICHER].meldung_anlegen("fehlanmeldungen", kurzwert(quelle), anzahl, jetzt)
 
 
 def schluessel_passt(schluessel: str, kopf: str) -> bool:
@@ -548,6 +565,14 @@ async def konto_aendern(anfrage: web.Request) -> web.Response:
     return _antwort({"konto": anfrage.app[SPEICHER].konto_nicht_fuer_claude(_nummer(anfrage), daten["nicht_fuer_claude"])})
 
 
+async def meldung_quittieren(anfrage: web.Request) -> web.Response:
+    """„Gesehen“ auf einer Meldung: nur mit Sitzung (der Schlüssel der Instanz und der Konnektor bekommen `anmeldung`)."""
+    if SITZUNG_WERT not in anfrage:
+        raise Fehler("anmeldung")
+    anfrage.app[SPEICHER].meldung_quittieren(_nummer(anfrage), anfrage.app[OAUTH].jetzt_text())
+    return _antwort({"ok": True})
+
+
 async def zugaenge(anfrage: web.Request) -> web.Response:
     """Die Zugänge von Claude für die Einstellungen: ohne Schlüssel, ohne die schon widerrufenen. Dazu die Adresse der
     Instanz (INBOX_ADRESSE, leer wenn nicht eingestellt) für die Anleitung „Claude verbinden“."""
@@ -808,6 +833,7 @@ def app_bauen(einstellungen: Einstellungen, speicher: Speicher | None = None, ve
     app[BREMSE_ENG] = Bremse(je_minute=10, vorrat=5, uhr=uhr)
     app[BREMSE_WEIT] = Bremse(je_minute=600, vorrat=100, uhr=uhr)
     app[OAUTH] = oauth.Oauth(speicher, app[ANMELDUNG], einstellungen.adresse, uhr=uhr)
+    app[HAEUFUNG] = Haeufung(HAEUFUNG_FEHLER, HAEUFUNG_FENSTER)
     app[VERBINDEN], app[SMTP_VERBINDEN] = verbinden, smtp_verbinden
     try:
         postfaecher = [(abruf_mail.konto_einrichten(speicher, zugang), zugang) for zugang in einstellungen.postfaecher]
@@ -868,7 +894,8 @@ def app_bauen(einstellungen: Einstellungen, speicher: Speicher | None = None, ve
                           ("/api/stil/aendern", stil_aendern), ("/api/stil/zuruecksetzen", stil_zuruecksetzen),
                           ("/api/personen/{id}/stil/aendern", stil_aendern), ("/api/personen/{id}/stil/zuruecksetzen", stil_zuruecksetzen),
                           ("/api/unterhaltungen/{id}/wartend", unterhaltung_wartend), ("/api/unterhaltungen/{id}/erledigt", unterhaltung_erledigt),
-                          ("/api/absender/persoenlich", absender_persoenlich), ("/api/gruppen/{id}/waehlen", gruppe_waehlen), ("/api/konten/{id}/aendern", konto_aendern), ("/api/zugaenge/{id}/widerrufen", zugang_widerrufen)):
+                          ("/api/absender/persoenlich", absender_persoenlich), ("/api/gruppen/{id}/waehlen", gruppe_waehlen), ("/api/konten/{id}/aendern", konto_aendern), ("/api/zugaenge/{id}/widerrufen", zugang_widerrufen),
+                          ("/api/meldungen/{id}/quittieren", meldung_quittieren)):
         app.router.add_post(pfad, handler, expect_handler=_erwartung)
     _anmeldung_einhaengen(app)
     _oauth_einhaengen(app)

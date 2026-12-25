@@ -465,6 +465,14 @@ SCHEMA = (
     CREATE TRIGGER push_abos_entzug AFTER UPDATE OF entzogen ON passkeys WHEN NEW.entzogen IS NOT NULL
     BEGIN DELETE FROM push_abos WHERE passkey_id = NEW.id; END;
     """,
+    # Stufe 23 (Sicherheitsmeldungen, #177): gehäufte Fehlanmeldungen (Schlüssel: Kurzwert der Herkunft, nie die Adresse)
+    # und neue Zugänge der Claude-App (Schlüssel: Zugangsnummer). Je Anlass und Schlüssel höchstens eine offene Meldung.
+    """
+    CREATE TABLE sicherheitsmeldungen (
+        id INTEGER PRIMARY KEY, anlass TEXT NOT NULL CHECK (anlass IN ('fehlanmeldungen', 'neuer_zugang')),
+        schluessel TEXT NOT NULL, anzahl INTEGER NOT NULL, angelegt TEXT NOT NULL, zuletzt TEXT NOT NULL, quittiert TEXT);
+    CREATE UNIQUE INDEX sicherheitsmeldungen_offen ON sicherheitsmeldungen(anlass, schluessel) WHERE quittiert IS NULL;
+    """,
 )
 ZUSAGEN = ("zugesagt", "abgesagt", "vielleicht", "offen")  # Zusage eines Teilnehmers; None heißt unbekannt
 AUSGANG_ERGEBNISSE = ("gesendet", "abgelehnt", "teilweise", "fehler")  # Endwerte; davor steht jeder Eintrag auf „offen“
@@ -1491,9 +1499,12 @@ class Speicher:
     def _verworfenes_pruefen(self, db, art: str, spalte: str, nummer: int, wert: str, text: str, belege: list[int]) -> None:
         """Was der Betreiber verworfen hat, legt Claude aus derselben Nachricht nicht erneut an: gleiche Art und gleicher Bezug
         (bei Einschätzung und Merkmal auch gleicher Wert, bei der Zusage gleiche Richtung und gleicher Text) und mindestens
-        ein gemeinsamer Beleg. Ein Woher-Text, den der Betreiber leer gespeichert hat (`frei`), sperrt keinen Beleg."""
+        ein gemeinsamer Beleg. Ein Woher-Text, den der Betreiber leer gespeichert hat (`frei`), sperrt keinen Beleg.
+        Es zählen nur verworfene Einträge, die Claude sehen darf (F002)."""
         for z in db.execute(f"SELECT id, wert, text, angaben FROM einordnungen WHERE art = ? AND {spalte}_id = ? AND wer = 'claude'"
                             " AND stand = 'verworfen'", (art, nummer)).fetchall():
+            if not self._sichtbar_fuer_claude(db, z["id"]):
+                continue
             gleich = {"einschaetzung": z["wert"] == wert, "merkmal": z["wert"].casefold() == wert.casefold(),
                       "zusage": z["wert"] == wert and z["text"].casefold() == text.casefold(),
                       "woher": not json.loads(z["angaben"] or "{}").get("frei")}.get(art, True)
@@ -3128,7 +3139,8 @@ class Speicher:
                 "wartet_auf_mich": {"anzahl": len(wartend), "unterhaltungen": [self._unterhaltung_aus(z) for z in wartend[:HEUTE_WARTET]],
                                     "mehr": len(wartend) > HEUTE_WARTET},
                 **self._heute_listen(jetzt, alle, fuer_claude),
-                "termine": {"heute": je_tag[tag], "morgen": je_tag[morgen]}, "quellen": quellen}
+                "termine": {"heute": je_tag[tag], "morgen": je_tag[morgen]}, "quellen": quellen,
+                **({} if fuer_claude else {"meldungen": self.meldungen_offen()})}
 
     # ---- Ausgang: Bezug einer Antwort und Protokoll jeder Sendung (#117) --------------------------------------------
 
@@ -3478,10 +3490,43 @@ class Speicher:
                              erneuerung_hash: str, erneuerung_bis: str, jetzt: str) -> int:
         """Neuer Zugang der Art `claude_app` mit befristetem Zugangs- und Erneuerungsschlüssel (beide nur als Prüfwert)."""
         with self._still() as db:
-            return db.execute(
+            nummer = db.execute(
                 "INSERT INTO konnektor_zugaenge (art, bezeichnung, schluessel_hash, angelegt, gilt_bis, erneuerung_hash,"
                 " erneuerung_bis, client_id) VALUES ('claude_app', ?, ?, ?, ?, ?, ?, ?)",
                 (bezeichnung, schluessel_hash, jetzt, gilt_bis, erneuerung_hash, erneuerung_bis, client_id)).lastrowid
+        self.meldung_anlegen("neuer_zugang", str(nummer), jetzt=jetzt)  # der Betreiber erfährt von jedem neuen Zugang (#177)
+        return nummer
+
+    # ---- Sicherheitsmeldungen (#177): nur für den Betreiber, Claude sieht sie nie ------------------------------------
+
+    def meldung_anlegen(self, anlass: str, schluessel: str, anzahl: int = 1, jetzt: str | None = None) -> int:
+        """Legt eine offene Meldung an; ist zu Anlass und Schlüssel schon eine offen, zählt sie um eins hoch (`zuletzt`
+        rückt nach). Hier hängt später auch Push (#26) an."""
+        if anlass not in ("fehlanmeldungen", "neuer_zugang"):
+            raise Fehler("eingabe")
+        jetzt = jetzt or _jetzt()
+        with self._schreiben() as db:
+            offen = db.execute("SELECT id FROM sicherheitsmeldungen WHERE anlass = ? AND schluessel = ? AND quittiert IS NULL",
+                               (anlass, schluessel)).fetchone()
+            if offen is not None:
+                db.execute("UPDATE sicherheitsmeldungen SET anzahl = anzahl + 1, zuletzt = ? WHERE id = ?", (jetzt, offen["id"]))
+                return offen["id"]
+            return db.execute("INSERT INTO sicherheitsmeldungen (anlass, schluessel, anzahl, angelegt, zuletzt) VALUES (?, ?, ?, ?, ?)",
+                              (anlass, schluessel, anzahl, jetzt, jetzt)).lastrowid
+
+    def meldungen_offen(self, fuer_claude: bool = False) -> list[dict]:
+        """Offene Meldungen, neueste zuerst; bei einem neuen Zugang mit seiner Bezeichnung."""
+        self._nicht_fuer_claude(fuer_claude)
+        return [dict(z) for z in self.db.execute(
+            "SELECT m.id, m.anlass, m.anzahl, z.bezeichnung, m.zuletzt FROM sicherheitsmeldungen m"
+            " LEFT JOIN konnektor_zugaenge z ON m.anlass = 'neuer_zugang' AND z.id = CAST(m.schluessel AS INTEGER)"
+            " WHERE m.quittiert IS NULL ORDER BY m.zuletzt DESC, m.id DESC")]
+
+    def meldung_quittieren(self, meldung_id: int, jetzt: str | None = None) -> None:
+        """„Gesehen“: die Meldung ist nicht mehr offen. Schon quittiert: ohne Wirkung."""
+        with self._schreiben() as db:
+            nummer = self._eins("SELECT id FROM sicherheitsmeldungen WHERE id = ?", self._nummer(meldung_id))["id"]
+            db.execute("UPDATE sicherheitsmeldungen SET quittiert = ? WHERE id = ? AND quittiert IS NULL", (jetzt or _jetzt(), nummer))
 
     def oauth_erneuern(self, alter_hash: str, client_id: str, schluessel_hash: str, gilt_bis: str, erneuerung_hash: str,
                        erneuerung_bis: str, jetzt: str, wiedervorlage_ab: str) -> bool:

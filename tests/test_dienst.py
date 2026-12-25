@@ -199,7 +199,7 @@ async def test_heute_liefert_dasselbe_wie_der_speicher(dienst, monat):
     """AC-5: Anmeldung wie bei den übrigen Wegen (PFADE oben), keine Parameter, gleiche Angaben wie Speicher.heute."""
     speicher, _ = monat
     antwort = await lesen(dienst, "/api/heute")
-    assert antwort == speicher.heute() and set(antwort) == {"tag", "morgen", "zeitzone", "wartet_auf_mich", "ich_warte", "zusagen", "termine", "quellen"}
+    assert antwort == speicher.heute() and set(antwort) == {"tag", "morgen", "zeitzone", "wartet_auf_mich", "ich_warte", "zusagen", "termine", "quellen", "meldungen"}
     assert antwort["zeitzone"] == "Europe/Berlin"
 
 
