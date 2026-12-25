@@ -59,7 +59,7 @@ def test_ac1_genau_zehn_hat_kein_mehr_und_keine_gibt_leere_liste(speicher):
 
 def test_ac1_aufbau_der_antwort(speicher):
     h = speicher.heute(tag=TAG, jetzt=JETZT)
-    assert set(h) == {"tag", "morgen", "zeitzone", "wartet_auf_mich", "termine", "quellen"}
+    assert set(h) == {"tag", "morgen", "zeitzone", "wartet_auf_mich", "ich_warte", "zusagen", "termine", "quellen"}
     assert (h["tag"], h["morgen"], h["zeitzone"]) == (TAG, MORGEN, "Europe/Berlin")
     assert h["termine"] == {"heute": [], "morgen": []} and h["quellen"] == []
 
@@ -230,3 +230,291 @@ def test_ac8_ungueltige_zeitzone_verhindert_den_start():
         assert s.zeitzone == ZoneInfo("Europe/Vienna")
     finally:
         s.schliessen()
+
+
+# ---- #91: „Du wartest“ und Zusagen (docs/specs/feature/heute-zusagen.md, AC-1 bis AC-4, AC-11) -------------------------
+
+ICH = {"art": "telefon", "wert": beispiel.ICH_TELEFON, "name": "Ich"}
+
+
+def ich_wartende(speicher, anzahl: int, ausnahme: bool = False) -> list[tuple[int, int]]:
+    """Direkte Unterhaltungen, deren letzte Nachricht von mir ist (älter als 48 Stunden, mit Fragezeichen): [(Unterhaltung, Nachricht)]."""
+    konto = speicher.konto_anlegen({"kanal": "whatsapp", "kurzname": "wb" + ("x" if ausnahme else ""), "bezeichnung": "WhatsApp zwei"})["id"]
+    ergebnis = []
+    for i in range(anzahl):
+        gegenueber = {"art": "telefon", "wert": f"+4917200000{i:02d}", "name": f"Partner {i}"}
+        if ausnahme:
+            speicher.person_anlegen({"name": f"Partner {i}", "nicht_fuer_claude": True, "kennungen": [gegenueber]})
+        r = speicher.rohnachricht_aufnehmen(konto, {
+            "kennung": f"ich{i}:1", "unterhaltung": {"kennung": f"ich{i}", "titel": f"Ich {i}", "art": "direkt", "beteiligte": [gegenueber]},
+            "zeit": f"2026-12-01T{8 + i:02d}:00:00Z", "richtung": "ausgehend", "von": ICH, "an": [gegenueber], "text": f"Passt dir das {i}?"})
+        ergebnis.append((r["unterhaltung"], r["nachricht"]))
+    return ergebnis
+
+
+def zusagen_anlegen(speicher, anzahl: int, richtung: str = "von_mir", mit_bis: bool = False) -> list[dict]:
+    konto = speicher.konto_anlegen({"kanal": "whatsapp", "kurzname": "wzvon" if richtung == "von_mir" else "wzan", "bezeichnung": "WhatsApp Zusagen"})["id"]
+    ergebnis = []
+    for i in range(anzahl):
+        gegenueber = {"art": "telefon", "wert": f"+4917300000{i:02d}" if richtung == "von_mir" else f"+4917400000{i:02d}", "name": f"Zusager {richtung} {i}"}
+        speicher.person_anlegen({"name": gegenueber["name"], "kennungen": [gegenueber]})
+        r = speicher.rohnachricht_aufnehmen(konto, {
+            "kennung": f"z{i}:1", "unterhaltung": {"kennung": f"z{i}", "titel": f"Zusage {i}", "art": "direkt", "beteiligte": [gegenueber]},
+            "zeit": f"2026-12-20T{8 + i:02d}:00:00Z", "richtung": "eingehend", "von": gegenueber, "an": [], "text": f"Hallo {i}"})
+        angaben = {"bis": f"2026-12-{10 + i:02d}"} if mit_bis else None
+        ergebnis.append(speicher.einordnung_setzen("zusage", {"unterhaltung": r["unterhaltung"]}, richtung, f"Zusage {richtung} {i}", [r["nachricht"]],
+                                                   angaben=angaben))
+    return ergebnis
+
+
+def test_ac1_ich_warte_zaehlt_alle_nennt_zehn_neueste_zuerst(speicher):
+    assert speicher.heute(tag=TAG, jetzt=JETZT)["ich_warte"] == {"anzahl": 0, "unterhaltungen": [], "mehr": False}
+    ich_wartende(speicher, 12)
+    w = speicher.heute(tag=TAG, jetzt=JETZT)["ich_warte"]
+    erwartet = speicher.ich_warte(anzahl=200, jetzt=JETZT)["unterhaltungen"]
+    assert len(erwartet) == 12 and w["anzahl"] == 12 and w["mehr"] is True and len(w["unterhaltungen"]) == 10
+    assert [u["id"] for u in w["unterhaltungen"]] == [u["id"] for u in erwartet[:10]] and w["unterhaltungen"][0]["titel"] == "Ich 11"
+
+
+def test_ac1_jung_ohne_markierung_zaehlt_nicht(speicher):
+    ich_wartende(speicher, 2)
+    konto = speicher.konto_anlegen({"kanal": "whatsapp", "kurzname": "wj", "bezeichnung": "WhatsApp jung"})["id"]
+    g = {"art": "telefon", "wert": "+491725555555", "name": "Jung"}
+    speicher.rohnachricht_aufnehmen(konto, {"kennung": "j:1", "unterhaltung": {"kennung": "j", "titel": "Jung", "art": "direkt", "beteiligte": [g]},
+                                            "zeit": "2026-12-24T09:00:00Z", "richtung": "ausgehend", "von": ICH, "an": [g], "text": "Passt das?"})
+    w = speicher.heute(tag=TAG, jetzt=JETZT)["ich_warte"]
+    assert w["anzahl"] == 2 and {u["titel"] for u in w["unterhaltungen"]} == {"Ich 0", "Ich 1"}
+
+
+def test_ac2_zusagen_beide_richtungen_nur_offene_mit_bis_zuerst(speicher):
+    von_mir = zusagen_anlegen(speicher, 2, "von_mir", mit_bis=True)
+    an_mich = zusagen_anlegen(speicher, 2, "an_mich")
+    speicher.zusage_abhaken(an_mich[0]["id"], True)
+    z = speicher.heute(tag=TAG, jetzt=JETZT)["zusagen"]
+    assert z["anzahl"] == 3 and z["mehr"] is False
+    assert [e["id"] for e in z["eintraege"]] == [von_mir[0]["id"], von_mir[1]["id"], an_mich[1]["id"]]
+    assert [e["bis"] for e in z["eintraege"]] == ["2026-12-10", "2026-12-11", None]
+    assert [e["richtung"] for e in z["eintraege"]] == ["von_mir", "von_mir", "an_mich"] and z["eintraege"][0]["text"] == "Zusage von_mir 0"
+
+
+def test_ac2_zwoelf_zusagen_nennen_zehn(speicher):
+    zusagen_anlegen(speicher, 12)
+    z = speicher.heute(tag=TAG, jetzt=JETZT)["zusagen"]
+    assert (z["anzahl"], len(z["eintraege"]), z["mehr"]) == (12, 10, True)
+    assert [e["id"] for e in z["eintraege"]] == sorted(e["id"] for e in z["eintraege"])  # ohne bis: ältere Nummern zuerst
+
+
+def test_ac3_bezug_unterhaltung_mit_person_und_nur_person(speicher):
+    mit_u, = zusagen_anlegen(speicher, 1)
+    ida = next(p["id"] for p in speicher.personen() if p["name"] == "Zusager von_mir 0")
+    nur_p = {"id": speicher.db.execute("INSERT INTO einordnungen (art, person_id, wert, text, angaben, stand, wer, am) VALUES"
+                                       " ('zusage', ?, 'an_mich', 'Rückruf', '{}', 'gilt', 'claude', '2026-12-20T00:00:00Z')", (ida,)).lastrowid}
+    e = {x["id"]: x for x in speicher.heute(tag=TAG, jetzt=JETZT)["zusagen"]["eintraege"]}
+    assert e[mit_u["id"]]["unterhaltung"]["titel"] == "Zusage 0" and e[mit_u["id"]]["person"] == {"id": ida, "name": "Zusager von_mir 0"}
+    assert e[nur_p["id"]]["unterhaltung"] is None and e[nur_p["id"]]["person"] == {"id": ida, "name": "Zusager von_mir 0"}
+
+
+def test_ac4_fuer_claude_ohne_ausgenommene_unterhaltungen_termine_und_quellen(monat):
+    speicher, n = monat
+    jetzt = "2026-12-01T10:00:00Z"
+    alle = speicher.heute(tag="2026-12-01", jetzt=jetzt)
+    sichtbar = speicher.heute(tag="2026-12-01", jetzt=jetzt, fuer_claude=True)
+    assert alle["wartet_auf_mich"]["anzahl"] == len(speicher.wartet_auf_mich(anzahl=200, jetzt=jetzt)["unterhaltungen"])
+    assert sichtbar["wartet_auf_mich"]["anzahl"] == len(speicher.wartet_auf_mich(anzahl=200, jetzt=jetzt, fuer_claude=True)["unterhaltungen"])
+    assert sichtbar["wartet_auf_mich"]["anzahl"] < alle["wartet_auf_mich"]["anzahl"]  # eine wartet im Konto „Mail Beirat“
+    speicher.konto_zustand_setzen(n["konten"]["mail-beirat"], "gestoert", "verbindung")
+    assert [q["bezeichnung"] for q in speicher.heute(tag="2026-12-01", jetzt=jetzt)["quellen"]] == ["Mail Beirat"]
+    assert speicher.heute(tag="2026-12-01", jetzt=jetzt, fuer_claude=True)["quellen"] == []
+
+
+def test_ac4_termine_mit_verborgener_person_oder_konto_fehlen_nur_fuer_claude(monat):
+    speicher, n = monat
+    beirat = speicher.konto_anlegen({"kanal": "kalender", "kurzname": "kal-beirat", "bezeichnung": "Kalender Beirat", "nicht_fuer_claude": True})["id"]
+    speicher.termin_aufnehmen(beirat, {"kennung": "beirat-sitzung@beirat-lindenau.example", "titel": "Beiratssitzung",
+                                                          "beginn": "2026-11-24T17:00:00Z", "ende": "2026-11-24T18:00:00Z"})
+    jetzt = "2026-11-24T08:00:00Z"
+    alle = titel(speicher.heute(tag="2026-11-24", jetzt=jetzt)["termine"]["heute"])
+    sichtbar = titel(speicher.heute(tag="2026-11-24", jetzt=jetzt, fuer_claude=True)["termine"]["heute"])
+    assert {"Besprechung Steuererklärung", "Beiratssitzung"} <= set(alle)
+    assert not {"Besprechung Steuererklärung", "Beiratssitzung"} & set(sichtbar)
+
+
+def test_ac4_herkunft_aus_verborgener_unterhaltung_fehlt_nur_fuer_claude(monat):
+    speicher, n = monat
+    versteckt = speicher.rohnachricht_aufnehmen(n["konten"]["mail-beirat"], {
+        "kennung": "<beirat-einl.1@beirat-lindenau.example>", "unterhaltung": {"kennung": "faden:beirat-einl", "titel": "Beirat Einladung", "art": "direkt"},
+        "zeit": "2026-11-11T09:00:00+01:00", "von": {"art": "mail", "wert": "fred@muster-beirat.example", "name": "Fred Muster"},
+        "an": [{"art": "mail", "wert": beispiel.ICH_BEIRAT, "name": beispiel.ICH}], "betreff": "Einladung", "text": "Bitte kommen.",
+        "original": "INBOX/versteckt", "anhaenge": [], "termin_kennung": beispiel.EINLADUNG})["nachricht"]
+    jetzt = "2026-11-12T08:00:00Z"
+    ohne = speicher.heute(tag="2026-11-12", jetzt=jetzt)["termine"]["heute"][0]
+    mit = speicher.heute(tag="2026-11-12", jetzt=jetzt, fuer_claude=True)["termine"]["heute"][0]
+    assert versteckt in {h["nachricht"]["id"] for h in ohne["herkunft"]}
+    assert versteckt not in {h["nachricht"]["id"] for h in mit["herkunft"]} and mit["herkunft"]
+
+
+# ---- AC-7 ------------------------------------------------------------------------------------------------------------
+
+@pytest.mark.parametrize("tag", ["gestern", "2026-13-45", "2026-12-24T10:00", "24.12.2026", "", 5])
+def test_ac7_ungueltiger_tag_wird_mit_datum_abgelehnt(speicher, tag):
+    with pytest.raises(Fehler, match="^datum$"):
+        speicher.heute(tag=tag, jetzt=JETZT)
+
+
+# ---- AC-8 ------------------------------------------------------------------------------------------------------------
+
+def test_ac8_kurz_nach_mitternacht_ortszeit_gilt_schon_der_neue_tag():
+    jetzt = "2026-12-23T23:30:00Z"  # 00:30 am 24.12. in Berlin
+    berlin = Speicher(":memory:", zeitzone="Europe/Berlin")
+    utc = Speicher(":memory:", zeitzone="UTC")
+    try:
+        h = berlin.heute(jetzt=jetzt)
+        assert (h["tag"], h["morgen"], h["zeitzone"]) == ("2026-12-24", "2026-12-25", "Europe/Berlin")
+        h = utc.heute(jetzt=jetzt)
+        assert (h["tag"], h["morgen"], h["zeitzone"]) == ("2026-12-23", "2026-12-24", "UTC")
+    finally:
+        berlin.schliessen()
+        utc.schliessen()
+
+
+def test_ac8_zeitzone_ist_in_der_vorgabe_berlin(speicher):
+    assert speicher.heute(jetzt="2026-07-01T22:30:00Z")["tag"] == "2026-07-02"  # Sommerzeit: 00:30 Ortszeit
+
+
+def test_ac8_tag_mit_25_stunden_bei_der_zeitumstellung_im_herbst(speicher, kalender):
+    # 25.10.2026: heute ist von 2026-10-24T22:00Z bis 2026-10-25T23:00Z.
+    termin(speicher, kalender, "spaet", "2026-10-25T22:30:00Z", "2026-10-25T22:45:00Z")  # 23:30 Ortszeit am 25.
+    termin(speicher, kalender, "frueh", "2026-10-24T22:30:00Z", "2026-10-24T23:00:00Z")  # 00:30 Ortszeit am 25.
+    termin(speicher, kalender, "naechster", "2026-10-25T23:30:00Z", "2026-10-25T23:45:00Z")  # 00:30 am 26.
+    t = speicher.heute(tag="2026-10-25", jetzt="2026-10-25T10:00:00Z")["termine"]
+    assert titel(t["heute"]) == ["Termin frueh", "Termin spaet"]
+    assert titel(t["morgen"]) == ["Termin naechster"]
+
+
+def test_ac8_tag_mit_23_stunden_bei_der_zeitumstellung_im_fruehjahr(speicher, kalender):
+    # 28.03.2027: heute ist von 2027-03-27T23:00Z bis 2027-03-28T22:00Z.
+    termin(speicher, kalender, "spaet", "2027-03-28T21:30:00Z", "2027-03-28T21:45:00Z")  # 23:30 Ortszeit am 28.
+    termin(speicher, kalender, "naechster", "2027-03-28T23:30:00Z", "2027-03-28T23:45:00Z")  # 01:30 Ortszeit am 29.
+    termin(speicher, kalender, "frueh", "2027-03-27T23:30:00Z", "2027-03-27T23:45:00Z")  # 00:30 Ortszeit am 28.
+    t = speicher.heute(tag="2027-03-28", jetzt="2027-03-28T10:00:00Z")["termine"]
+    assert titel(t["heute"]) == ["Termin frueh", "Termin spaet"]
+    assert titel(t["morgen"]) == ["Termin naechster"]
+
+
+def test_ac8_ungueltige_zeitzone_verhindert_den_start():
+    with pytest.raises(Fehler, match="^zeitzone$"):
+        Speicher(":memory:", zeitzone="Nowhere/Land")
+    s = Speicher(":memory:", zeitzone="Europe/Vienna")
+    try:
+        assert s.zeitzone == ZoneInfo("Europe/Vienna")
+    finally:
+        s.schliessen()
+
+
+# ---- #91: „Du wartest“ und Zusagen (docs/specs/feature/heute-zusagen.md, AC-1 bis AC-4, AC-11) -------------------------
+
+ICH = {"art": "telefon", "wert": beispiel.ICH_TELEFON, "name": "Ich"}
+
+
+def ich_wartende(speicher, anzahl: int, ausnahme: bool = False) -> list[tuple[int, int]]:
+    """Direkte Unterhaltungen, deren letzte Nachricht von mir ist (älter als 48 Stunden, mit Fragezeichen): [(Unterhaltung, Nachricht)]."""
+    konto = speicher.konto_anlegen({"kanal": "whatsapp", "kurzname": "wb" + ("x" if ausnahme else ""), "bezeichnung": "WhatsApp zwei"})["id"]
+    ergebnis = []
+    for i in range(anzahl):
+        gegenueber = {"art": "telefon", "wert": f"+4917200000{i:02d}", "name": f"Partner {i}"}
+        if ausnahme:
+            speicher.person_anlegen({"name": f"Partner {i}", "nicht_fuer_claude": True, "kennungen": [gegenueber]})
+        r = speicher.rohnachricht_aufnehmen(konto, {
+            "kennung": f"ich{i}:1", "unterhaltung": {"kennung": f"ich{i}", "titel": f"Ich {i}", "art": "direkt", "beteiligte": [gegenueber]},
+            "zeit": f"2026-12-01T{8 + i:02d}:00:00Z", "richtung": "ausgehend", "von": ICH, "an": [gegenueber], "text": f"Passt dir das {i}?"})
+        ergebnis.append((r["unterhaltung"], r["nachricht"]))
+    return ergebnis
+
+
+def zusagen_anlegen(speicher, anzahl: int, richtung: str = "von_mir", mit_bis: bool = False) -> list[dict]:
+    konto = speicher.konto_anlegen({"kanal": "whatsapp", "kurzname": "wzvon" if richtung == "von_mir" else "wzan", "bezeichnung": "WhatsApp Zusagen"})["id"]
+    ergebnis = []
+    for i in range(anzahl):
+        gegenueber = {"art": "telefon", "wert": f"+4917300000{i:02d}" if richtung == "von_mir" else f"+4917400000{i:02d}", "name": f"Zusager {richtung} {i}"}
+        speicher.person_anlegen({"name": gegenueber["name"], "kennungen": [gegenueber]})
+        r = speicher.rohnachricht_aufnehmen(konto, {
+            "kennung": f"z{i}:1", "unterhaltung": {"kennung": f"z{i}", "titel": f"Zusage {i}", "art": "direkt", "beteiligte": [gegenueber]},
+            "zeit": f"2026-12-20T{8 + i:02d}:00:00Z", "richtung": "eingehend", "von": gegenueber, "an": [], "text": f"Hallo {i}"})
+        angaben = {"bis": f"2026-12-{10 + i:02d}"} if mit_bis else None
+        ergebnis.append(speicher.einordnung_setzen("zusage", {"unterhaltung": r["unterhaltung"]}, richtung, f"Zusage {richtung} {i}", [r["nachricht"]],
+                                                   angaben=angaben))
+    return ergebnis
+
+
+def test_ac1_ich_warte_zaehlt_alle_nennt_zehn_neueste_zuerst(speicher):
+    assert speicher.heute(tag=TAG, jetzt=JETZT)["ich_warte"] == {"anzahl": 0, "unterhaltungen": [], "mehr": False}
+    ich_wartende(speicher, 12)
+    w = speicher.heute(tag=TAG, jetzt=JETZT)["ich_warte"]
+    erwartet = speicher.ich_warte(anzahl=200, jetzt=JETZT)["unterhaltungen"]
+    assert len(erwartet) == 12 and w["anzahl"] == 12 and w["mehr"] is True and len(w["unterhaltungen"]) == 10
+    assert [u["id"] for u in w["unterhaltungen"]] == [u["id"] for u in erwartet[:10]] and w["unterhaltungen"][0]["titel"] == "Ich 11"
+
+
+def test_ac1_jung_ohne_markierung_zaehlt_nicht(speicher):
+    ich_wartende(speicher, 2)
+    konto = speicher.konto_anlegen({"kanal": "whatsapp", "kurzname": "wj", "bezeichnung": "WhatsApp jung"})["id"]
+    g = {"art": "telefon", "wert": "+491725555555", "name": "Jung"}
+    speicher.rohnachricht_aufnehmen(konto, {"kennung": "j:1", "unterhaltung": {"kennung": "j", "titel": "Jung", "art": "direkt", "beteiligte": [g]},
+                                            "zeit": "2026-12-24T09:00:00Z", "richtung": "ausgehend", "von": ICH, "an": [g], "text": "Passt das?"})
+    w = speicher.heute(tag=TAG, jetzt=JETZT)["ich_warte"]
+    assert w["anzahl"] == 2 and {u["titel"] for u in w["unterhaltungen"]} == {"Ich 0", "Ich 1"}
+
+
+def test_ac2_zusagen_beide_richtungen_nur_offene_mit_bis_zuerst(speicher):
+    von_mir = zusagen_anlegen(speicher, 2, "von_mir", mit_bis=True)
+    an_mich = zusagen_anlegen(speicher, 2, "an_mich")
+    speicher.zusage_abhaken(an_mich[0]["id"], True)
+    z = speicher.heute(tag=TAG, jetzt=JETZT)["zusagen"]
+    assert z["anzahl"] == 3 and z["mehr"] is False
+    assert [e["id"] for e in z["eintraege"]] == [von_mir[0]["id"], von_mir[1]["id"], an_mich[1]["id"]]
+    assert [e["bis"] for e in z["eintraege"]] == ["2026-12-10", "2026-12-11", None]
+    assert [e["richtung"] for e in z["eintraege"]] == ["von_mir", "von_mir", "an_mich"] and z["eintraege"][0]["text"] == "Zusage von_mir 0"
+
+
+def test_ac2_zwoelf_zusagen_nennen_zehn(speicher):
+    zusagen_anlegen(speicher, 12)
+    z = speicher.heute(tag=TAG, jetzt=JETZT)["zusagen"]
+    assert (z["anzahl"], len(z["eintraege"]), z["mehr"]) == (12, 10, True)
+    assert [e["id"] for e in z["eintraege"]] == sorted(e["id"] for e in z["eintraege"])  # ohne bis: ältere Nummern zuerst
+
+
+def test_ac3_bezug_unterhaltung_mit_person_und_nur_person(speicher):
+    mit_u, = zusagen_anlegen(speicher, 1)
+    ida = speicher.person_anlegen({"name": "Ida Nurperson", "kennungen": [{"art": "mail", "wert": "ida.nur@beispiel.test"}]})["id"]
+    nur_p = {"id": speicher.db.execute("INSERT INTO einordnungen (art, person_id, wert, text, angaben, stand, wer, am) VALUES"
+                                       " ('zusage', ?, 'an_mich', 'Rückruf', '{}', 'gilt', 'claude', '2026-12-20T00:00:00Z')", (ida,)).lastrowid}
+    e = {x["id"]: x for x in speicher.heute(tag=TAG, jetzt=JETZT)["zusagen"]["eintraege"]}
+    assert e[mit_u["id"]]["unterhaltung"]["titel"] == "Zusage 0" and e[mit_u["id"]]["person"]["name"] == "Zusager von_mir 0"
+    assert set(e[mit_u["id"]]["person"]) == {"id", "name"}
+    assert e[nur_p["id"]]["unterhaltung"] is None and e[nur_p["id"]]["person"] == {"id": ida, "name": "Ida Nurperson"}
+
+
+def test_ac4_fuer_claude_ohne_ausgenommenes_betreiber_sieht_alles(speicher):
+    ich_wartende(speicher, 2, ausnahme=True)
+    ich_wartende(speicher, 1)
+    zusagen_anlegen(speicher, 1)
+    sperre = speicher.person_anlegen({"name": "Gesperrt Zusage", "nicht_fuer_claude": True, "kennungen": [{"art": "mail", "wert": "gesperrt@beispiel.test"}]})["id"]
+    speicher.db.execute("INSERT INTO einordnungen (art, person_id, wert, text, angaben, stand, wer, am) VALUES ('zusage', ?, 'von_mir', 'Geheim', '{}', 'gilt', 'claude', '2026-12-20T00:00:00Z')", (sperre,))
+    ich_alle = speicher.heute(tag=TAG, jetzt=JETZT)
+    ich_claude = speicher.heute(tag=TAG, jetzt=JETZT, fuer_claude=True)
+    assert ich_alle["ich_warte"]["anzahl"] > ich_claude["ich_warte"]["anzahl"]
+    assert ich_alle["zusagen"]["anzahl"] == 2 and ich_claude["zusagen"]["anzahl"] == 1
+    assert "Geheim" not in str(ich_claude) and "Geheim" in str(ich_alle)
+
+
+def test_ac11_alle_hebt_die_grenze_nur_der_genannten_liste_auf(speicher):
+    ich_wartende(speicher, 12)
+    zusagen_anlegen(speicher, 12)
+    a = speicher.heute(tag=TAG, jetzt=JETZT, alle="ich_warte")
+    assert (len(a["ich_warte"]["unterhaltungen"]), a["ich_warte"]["mehr"]) == (12, False)
+    assert (len(a["zusagen"]["eintraege"]), a["zusagen"]["mehr"]) == (10, True)
+    b = speicher.heute(tag=TAG, jetzt=JETZT, alle="zusagen")
+    assert (len(b["zusagen"]["eintraege"]), b["zusagen"]["mehr"]) == (12, False)
+    assert (len(b["ich_warte"]["unterhaltungen"]), b["ich_warte"]["mehr"]) == (10, True)
+    with pytest.raises(Fehler):
+        speicher.heute(tag=TAG, jetzt=JETZT, alle="sonstwas")

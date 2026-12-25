@@ -199,8 +199,15 @@ async def test_heute_liefert_dasselbe_wie_der_speicher(dienst, monat):
     """AC-5: Anmeldung wie bei den übrigen Wegen (PFADE oben), keine Parameter, gleiche Angaben wie Speicher.heute."""
     speicher, _ = monat
     antwort = await lesen(dienst, "/api/heute")
-    assert antwort == speicher.heute() and set(antwort) == {"tag", "morgen", "zeitzone", "wartet_auf_mich", "termine", "quellen"}
+    assert antwort == speicher.heute() and set(antwort) == {"tag", "morgen", "zeitzone", "wartet_auf_mich", "ich_warte", "zusagen", "termine", "quellen"}
     assert antwort["zeitzone"] == "Europe/Berlin"
+
+
+async def test_heute_alle_hebt_die_grenze_einer_liste_auf(dienst, monat):
+    """#91 AC-11: `alle=ich_warte` bzw. `alle=zusagen` wie Speicher.heute(alle=…)."""
+    speicher, _ = monat
+    for name in ("ich_warte", "zusagen"):
+        assert await lesen(dienst, "/api/heute?alle=" + name) == speicher.heute(alle=name)
 
 
 def test_einstellung_zeitzone_aus_der_umgebung():
@@ -302,7 +309,8 @@ async def test_fehler_mit_kennung_und_text_in_der_sprache_der_anfrage(dienst):
             ("/api/unterhaltungen?anzahl=5&anzahl=6", 400, "eingabe", {}), ("/api/konten?x=1", 400, "eingabe", {}),
             ("/api/suche", 400, "suche_leer", {}), ("/api/suche?q=", 400, "suche_leer", {}), ("/api/suche?q=%2A%2A", 400, "suche_leer", {}),
             ("/api/suche?q=a+b+c+d+e+f+g+h+i+j+k", 400, "suche_lang", {"woerter": 10}), ("/api/termine?von=morgen", 400, "datum", {}),
-            ("/api/heute?x=1", 400, "eingabe", {}), ("/api/heute?tag=2026-12-24", 400, "eingabe", {})):
+            ("/api/heute?x=1", 400, "eingabe", {}), ("/api/heute?tag=2026-12-24", 400, "eingabe", {}),
+            ("/api/heute?alle=sonstwas", 400, "eingabe", {}), ("/api/heute?alle=zusagen&alle=ich_warte", 400, "eingabe", {})):
         for sprache in ("de", "en"):
             antwort = await lesen(dienst, pfad, status, **{"Accept-Language": sprache})
             assert antwort == {"fehler": code, "meldung": texte.text(sprache, "fehler." + code, **angaben)}, pfad
