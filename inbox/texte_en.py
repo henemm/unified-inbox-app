@@ -331,6 +331,37 @@ TEXTE = {
     "web.heute.ich_warte": "You are waiting · {n}",
     "web.heute.zusagen": "Commitments · {n}",
     "web.heute.marke_ich_warte": "you are waiting",
+    "web.heute.marke_entwurf": "Reply draft ready",
+    # Replies in the conversation (#120).
+    "web.antwort.titel": "Reply draft",
+    "web.antwort.von_claude": "by Claude",
+    "web.antwort.an": "To",
+    "web.antwort.von": "From",
+    "web.antwort.betreff": "Subject",
+    "web.antwort.annahme": "Claude assumes: {annahme} If that is wrong, change the text.",
+    "web.antwort.stil": "In your style with {name}: {merkmale}",
+    "web.antwort.stil_ansehen": "View style",
+    "web.antwort.senden": "Send …",
+    "web.antwort.bearbeiten": "Edit",
+    "web.antwort.verwerfen": "Discard",
+    "web.antwort.rueckfrage": "Send this mail now?",
+    "web.antwort.rueckfrage_text": "To {adresse}, from {konto}. This cannot be undone.",
+    "web.antwort.senden_jetzt": "Send",
+    "web.antwort.abbrechen": "Cancel",
+    "web.antwort.gesendet": "Sent to {adresse}. It is in the outbox.",
+    "web.antwort.eigene": "Your reply",
+    "web.antwort.eigene_stil": "Greeting and closing from your style with {name}: {du_sie}. You write the text.",
+    "web.antwort.behalten": "Keep as draft",
+    "web.antwort.pruefen": "Check this draft carefully",
+    "web.antwort.fund.adresse": "It names an address that belongs to no one in this conversation: {wert}.",
+    "web.antwort.fund.link": "It names a link that does not appear in this conversation: {wert}.",
+    "web.antwort.fund.telefon": "It names a phone number that belongs to no one in this conversation: {wert}.",
+    "web.antwort.fund.iban": "It names an account number that does not appear in this conversation: {wert}.",
+    "web.antwort.fund.betrag": "It names an amount that does not appear in this conversation: {wert}.",
+    "web.antwort.empfaenger_bleibt": "The recipient stays {name}.",
+    "web.antwort.beleg_eins": "{n} message",
+    "web.antwort.beleg_mehr": "{n} messages",
+    "web.antwort.sichern": "Save",
     "web.heute.zusage_von_mir": "You to {name}",
     "web.heute.zusage_an_mich": "{name} to you",
     "web.heute.zusage_bis": "by {tag}",
@@ -673,3 +704,8 @@ TEXTE = {
 # Die Web-App erhält nur `web.*` (/api/texte); dieselben Wortlaute zum Nachschlagen gelten dort unter `web.person.wer.*`.
 TEXTE.update({"web.person.wer." + k.removeprefix("nachschlagen."): v for k, v in list(TEXTE.items()) if k.startswith("nachschlagen.")})
 TEXTE["web.person.wer.gesperrt"] = TEXTE["fehler.gesperrt"]
+# Antworten (#120): der Hinweis auf einen veralteten Entwurf, wie ihn der Dienst nennt; Stilwerte in der Stilzeile.
+TEXTE["web.fehler.veraltet"] = TEXTE["fehler.veraltet"]
+TEXTE["web.stil.knapp.kurz"] = "short"
+TEXTE["web.stil.knapp.mittel"] = "medium"
+TEXTE["web.stil.knapp.lang"] = "long"

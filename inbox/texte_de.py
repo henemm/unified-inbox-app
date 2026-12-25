@@ -331,6 +331,37 @@ TEXTE = {
     "web.heute.ich_warte": "Du wartest · {n}",
     "web.heute.zusagen": "Zusagen · {n}",
     "web.heute.marke_ich_warte": "du wartest",
+    "web.heute.marke_entwurf": "Antwort-Entwurf liegt bereit",
+    # Antworten in der Unterhaltung (#120), freigegeben am 24.12.2026; Funde, Belege und „Sichern“ vom Tech Lead ergänzt.
+    "web.antwort.titel": "Antwort-Entwurf",
+    "web.antwort.von_claude": "von Claude",
+    "web.antwort.an": "An",
+    "web.antwort.von": "Von",
+    "web.antwort.betreff": "Betreff",
+    "web.antwort.annahme": "Annahme von Claude: {annahme} Stimmt das nicht, ändere den Text.",
+    "web.antwort.stil": "Im Stil mit {name}: {merkmale}",
+    "web.antwort.stil_ansehen": "Stil ansehen",
+    "web.antwort.senden": "Senden …",
+    "web.antwort.bearbeiten": "Bearbeiten",
+    "web.antwort.verwerfen": "Verwerfen",
+    "web.antwort.rueckfrage": "Diese Mail jetzt senden?",
+    "web.antwort.rueckfrage_text": "An {adresse}, von {konto}. Zurückholen geht danach nicht.",
+    "web.antwort.senden_jetzt": "Senden",
+    "web.antwort.abbrechen": "Abbrechen",
+    "web.antwort.gesendet": "Gesendet an {adresse}. Steht im Ausgang.",
+    "web.antwort.eigene": "Deine Antwort",
+    "web.antwort.eigene_stil": "Anrede und Gruß aus deinem Stil mit {name}: {du_sie}. Den Text schreibst du.",
+    "web.antwort.behalten": "Als Entwurf behalten",
+    "web.antwort.pruefen": "Prüfe diesen Entwurf genau",
+    "web.antwort.fund.adresse": "Er nennt eine Adresse, die zu niemandem in dieser Unterhaltung gehört: {wert}.",
+    "web.antwort.fund.link": "Er nennt einen Link, der in dieser Unterhaltung nicht vorkommt: {wert}.",
+    "web.antwort.fund.telefon": "Er nennt eine Telefonnummer, die zu niemandem in dieser Unterhaltung gehört: {wert}.",
+    "web.antwort.fund.iban": "Er nennt eine Kontonummer, die in dieser Unterhaltung nicht vorkommt: {wert}.",
+    "web.antwort.fund.betrag": "Er nennt einen Betrag, der in dieser Unterhaltung nicht vorkommt: {wert}.",
+    "web.antwort.empfaenger_bleibt": "Der Empfänger bleibt {name}.",
+    "web.antwort.beleg_eins": "{n} Nachricht",
+    "web.antwort.beleg_mehr": "{n} Nachrichten",
+    "web.antwort.sichern": "Sichern",
     "web.heute.zusage_von_mir": "Du an {name}",
     "web.heute.zusage_an_mich": "{name} an dich",
     "web.heute.zusage_bis": "bis {tag}",
@@ -673,3 +704,8 @@ TEXTE = {
 # Die Web-App erhält nur `web.*` (/api/texte); dieselben Wortlaute zum Nachschlagen gelten dort unter `web.person.wer.*`.
 TEXTE.update({"web.person.wer." + k.removeprefix("nachschlagen."): v for k, v in list(TEXTE.items()) if k.startswith("nachschlagen.")})
 TEXTE["web.person.wer.gesperrt"] = TEXTE["fehler.gesperrt"]
+# Antworten (#120): der Hinweis auf einen veralteten Entwurf, wie ihn der Dienst nennt; Stilwerte in der Stilzeile.
+TEXTE["web.fehler.veraltet"] = TEXTE["fehler.veraltet"]
+TEXTE["web.stil.knapp.kurz"] = "kurz"
+TEXTE["web.stil.knapp.mittel"] = "mittel"
+TEXTE["web.stil.knapp.lang"] = "lang"
