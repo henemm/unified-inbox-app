@@ -1,0 +1,78 @@
+/Users/hem/Developer/unified-inbox-app/.claude/worktrees/issue-119/tests/test_entwuerfe.py:41: AttributeError: 'Speicher' object has no attribute 'entwurf_anlegen'. Did you mean: 'sitzung_anlegen'?
+E   AttributeError: 'Speicher' object has no attribute 'entwurf_anlegen'. Did you mean: 'sitzung_anlegen'?
+/Users/hem/Developer/unified-inbox-app/.claude/worktrees/issue-119/tests/test_entwuerfe.py:41: AttributeError: 'Speicher' object has no attribute 'entwurf_anlegen'. Did you mean: 'sitzung_anlegen'?
+E   AttributeError: 'Speicher' object has no attribute 'entwurf_anlegen'. Did you mean: 'sitzung_anlegen'?
+/Users/hem/Developer/unified-inbox-app/.claude/worktrees/issue-119/tests/test_entwuerfe.py:41: AttributeError: 'Speicher' object has no attribute 'entwurf_anlegen'. Did you mean: 'sitzung_anlegen'?
+E   AttributeError: 'Speicher' object has no attribute 'entwurf_anlegen'. Did you mean: 'sitzung_anlegen'?
+/Users/hem/Developer/unified-inbox-app/.claude/worktrees/issue-119/tests/test_entwuerfe.py:41: AttributeError: 'Speicher' object has no attribute 'entwurf_anlegen'. Did you mean: 'sitzung_anlegen'?
+E   AttributeError: 'Speicher' object has no attribute 'entwurf_anlegen'. Did you mean: 'sitzung_anlegen'?
+/Users/hem/Developer/unified-inbox-app/.claude/worktrees/issue-119/tests/test_entwuerfe.py:41: AttributeError: 'Speicher' object has no attribute 'entwurf_anlegen'. Did you mean: 'sitzung_anlegen'?
+E   AttributeError: 'Speicher' object has no attribute 'entwurf_anlegen'. Did you mean: 'sitzung_anlegen'?
+/Users/hem/Developer/unified-inbox-app/.claude/worktrees/issue-119/tests/test_entwuerfe.py:41: AttributeError: 'Speicher' object has no attribute 'entwurf_anlegen'. Did you mean: 'sitzung_anlegen'?
+E   AttributeError: 'Speicher' object has no attribute 'entwurf_anlegen'. Did you mean: 'sitzung_anlegen'?
+/Users/hem/Developer/unified-inbox-app/.claude/worktrees/issue-119/tests/test_entwuerfe.py:41: AttributeError: 'Speicher' object has no attribute 'entwurf_anlegen'. Did you mean: 'sitzung_anlegen'?
+E   AttributeError: 'Speicher' object has no attribute 'entwurf_anlegen'. Did you mean: 'sitzung_anlegen'?
+/Users/hem/Developer/unified-inbox-app/.claude/worktrees/issue-119/tests/test_entwuerfe.py:45: AttributeError: 'Speicher' object has no attribute 'entwurf_anlegen'. Did you mean: 'sitzung_anlegen'?
+E   sqlite3.OperationalError: no such function: namensschluessel
+/Users/hem/Developer/unified-inbox-app/.claude/worktrees/issue-119/tests/test_entwuerfe.py:327: sqlite3.OperationalError: no such function: namensschluessel
+=========================== short test summary info ============================
+FAILED tests/test_entwuerfe.py::test_entwurf_des_betreibers_wird_angelegt_und_gelesen
+FAILED tests/test_entwuerfe.py::test_entwurf_von_claude_mit_belegen_und_annahmen
+FAILED tests/test_entwuerfe.py::test_claude_ohne_beleg_wird_abgelehnt[belege0]
+FAILED tests/test_entwuerfe.py::test_claude_ohne_beleg_wird_abgelehnt[None]
+FAILED tests/test_entwuerfe.py::test_mehr_als_zwanzig_belege_werden_abgelehnt
+FAILED tests/test_entwuerfe.py::test_beleg_auf_unsichtbare_nachricht_wird_abgelehnt
+FAILED tests/test_entwuerfe.py::test_text_leer_oder_wer_unbekannt_wird_abgelehnt
+FAILED tests/test_entwuerfe.py::test_ohne_absender_wird_auch_dem_betreiber_abgelehnt
+FAILED tests/test_entwuerfe.py::test_entwurf_unbekannt_und_fuer_claude_unsichtbar
+FAILED tests/test_entwuerfe.py::test_entwurf_hat_keine_spalten_fuer_empfaenger_und_mehr
+FAILED tests/test_entwuerfe.py::test_unbekannte_felder_werden_abgelehnt[an]
+FAILED tests/test_entwuerfe.py::test_unbekannte_felder_werden_abgelehnt[empfaenger]
+FAILED tests/test_entwuerfe.py::test_unbekannte_felder_werden_abgelehnt[cc]
+FAILED tests/test_entwuerfe.py::test_unbekannte_felder_werden_abgelehnt[bcc]
+FAILED tests/test_entwuerfe.py::test_unbekannte_felder_werden_abgelehnt[kopie]
+FAILED tests/test_entwuerfe.py::test_unbekannte_felder_werden_abgelehnt[konto]
+FAILED tests/test_entwuerfe.py::test_unbekannte_felder_werden_abgelehnt[betreff]
+FAILED tests/test_entwuerfe.py::test_unbekannte_felder_werden_abgelehnt[anhang]
+FAILED tests/test_entwuerfe.py::test_unbekannte_felder_werden_abgelehnt[anhaenge]
+FAILED tests/test_entwuerfe.py::test_unbekannte_felder_werden_abgelehnt[reply_to]
+FAILED tests/test_entwuerfe.py::test_unbekannte_felder_werden_abgelehnt[an_adresse]
+FAILED tests/test_entwuerfe.py::test_empfaenger_bleibt_der_absender_der_bezugsmail
+FAILED tests/test_entwuerfe.py::test_sperre_konto_nicht_fuer_claude - Attribu...
+FAILED tests/test_entwuerfe.py::test_sperre_person_nicht_fuer_claude - Attrib...
+FAILED tests/test_entwuerfe.py::test_sperre_unterhaltungsart[gruppe] - Attrib...
+FAILED tests/test_entwuerfe.py::test_sperre_unterhaltungsart[rundschreiben]
+FAILED tests/test_entwuerfe.py::test_sperre_unterhaltungsart[automatisch] - A...
+FAILED tests/test_entwuerfe.py::test_claude_darf_in_einer_direkten_unterhaltung
+FAILED tests/test_entwuerfe.py::test_hoechstzahl_je_tag_und_neuer_tag - Attri...
+FAILED tests/test_entwuerfe.py::test_tag_richtet_sich_nach_instanzzeit - Attr...
+FAILED tests/test_entwuerfe.py::test_neuer_entwurf_ersetzt_den_offenen_derselben_herkunft
+FAILED tests/test_entwuerfe.py::test_ersetzen_zaehlt_zur_hoechstzahl - Attrib...
+FAILED tests/test_entwuerfe.py::test_veraltet_wird_beim_lesen_berechnet - Att...
+FAILED tests/test_entwuerfe.py::test_nachricht_vor_dem_entwurf_macht_nicht_veraltet
+FAILED tests/test_entwuerfe.py::test_nicht_offener_entwurf_laesst_sich_nicht_senden[veraltet]
+FAILED tests/test_entwuerfe.py::test_nicht_offener_entwurf_laesst_sich_nicht_senden[verworfen]
+FAILED tests/test_entwuerfe.py::test_nicht_offener_entwurf_laesst_sich_nicht_senden[gesendet]
+FAILED tests/test_entwuerfe.py::test_senden_uebergibt_herkunft_belege_und_traegt_ausgang_ein
+FAILED tests/test_entwuerfe.py::test_senden_eines_betreiber_entwurfs_hat_herkunft_betreiber
+FAILED tests/test_entwuerfe.py::test_zweites_senden_erzeugt_keine_zweite_mail
+FAILED tests/test_entwuerfe.py::test_senden_nimmt_genau_einen_entwurf - Attri...
+FAILED tests/test_entwuerfe.py::test_geaenderter_entwurf_meldet_das_beim_senden
+FAILED tests/test_entwuerfe.py::test_bearbeiten_setzt_geaendert_nur_bei_anderem_text
+FAILED tests/test_entwuerfe.py::test_bearbeiten_prueft_neu - AttributeError: ...
+FAILED tests/test_entwuerfe.py::test_bearbeiten_und_verwerfen_nur_durch_den_betreiber
+FAILED tests/test_entwuerfe.py::test_verwerfen_setzt_verworfen_und_wirkt_nur_auf_offene
+FAILED tests/test_entwuerfe.py::test_claude_entwurf_mit_fremder_adresse_traegt_den_fund
+FAILED tests/test_entwuerfe.py::test_bekannte_adresse_der_beteiligten_ist_kein_fund
+FAILED tests/test_entwuerfe.py::test_wert_aus_eigener_ausgehender_mail_ist_bekannt
+FAILED tests/test_entwuerfe.py::test_entwurf_des_betreibers_hat_nie_funde - A...
+FAILED tests/test_entwuerfe.py::test_neue_stufe_haengt_nur_an_und_verliert_nichts
+51 failed, 1 passed in 1.73s
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests/test_entwurf_pruefung.py:8: in <module>
+    from inbox import entwurf_pruefung
+E   ImportError: cannot import name 'entwurf_pruefung' from 'inbox' (/Users/hem/Developer/unified-inbox-app/.claude/worktrees/issue-119/inbox/__init__.py)
+=========================== short test summary info ============================
+ERROR tests/test_entwurf_pruefung.py
+!!!!!!!!!!!!!!!!!!!! Interrupted: 1 error during collection !!!!!!!!!!!!!!!!!!!!
+1 error in 0.44s

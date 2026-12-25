@@ -142,6 +142,16 @@ Aus den gesendeten Mails nach Regeln ermittelt (`inbox/stil.py`), je Person und 
 
 Was Claude sieht, wird beim Lesen aus den Mails gerechnet, die Claude in dem Moment sehen darf (nicht gespeichert); so folgt es jeder Änderung von „Nicht für Claude“ an Konto, Person oder Kennung sofort. Wird eine Person gelöscht, geht ihr Profil mit.
 
+## Entwürfe (#119)
+
+Ein Entwurf ist ein eigenes Ding unter der beantworteten Mail. Tabelle `entwuerfe` (seit Datenbank-Stufe 24): Unterhaltung, beantwortete Nachricht, `herkunft` (`betreiber` oder `claude`), `text`, `annahmen` (Liste), `belege` (Nummern der Nachrichten, bei Claude Pflicht, 1–20, nur solche, die Claude sehen darf), `zeit`, `zustand` (`offen`, `verworfen`, `gesendet`), `geaendert` (vor dem Senden vom Betreiber geändert), `funde` (Ergebnis der Prüfung), `bis_nachricht` (höchste Nachrichten-Nummer der Unterhaltung beim Anlegen) und `ausgang_id` (Eintrag im Ausgangs-Protokoll nach dem Senden).
+
+- **Kein Empfänger:** Es gibt bewusst keine Spalten für Empfänger, Kopie, Konto, Betreff oder Anhang, und solche Eingaben werden abgelehnt. Empfänger ist immer der Absender der beantworteten Mail (`antwort_bezug`), nie etwas aus dem Text einer Nachricht. Ohne Absender gibt es keinen Entwurf.
+- **Ein offener Entwurf** je Mail und Herkunft; ein neuer ersetzt den offenen derselben Herkunft (der alte wird `verworfen`).
+- **Veraltet** wird beim Lesen berechnet: ein offener Entwurf, dessen Unterhaltung eine Nachricht mit höherer Nummer als `bis_nachricht` hat, also nach dem Anlegen eine aufgenommen hat (nicht nach dem Datum der Mail, das der Absender setzt). Er lässt sich nicht senden; der Einlese-Pfad setzt nichts.
+- **Für Claude gesperrt** (`gesperrt`): Konto oder Person „Nicht für Claude“, Unterhaltungen außer `direkt` (Gruppe, Rundschreiben, automatisch) und automatische Absender. Höchstens 20 Entwürfe von Claude je Kalendertag der Instanzzeit (`tageshoechstzahl`, Ersetzen zählt mit). Ändern und Verwerfen nur durch den Betreiber.
+- **Prüfung** (`inbox/entwurf_pruefung.py`, nur Regeln): Adressen, Links, Telefonnummern, IBAN und Beträge, die weder bei den Beteiligten noch in der Unterhaltung noch in eigenen Mails stehen, werden `funde` (`{art, wert}`). Nur für Entwürfe von Claude, nach jeder Änderung neu.
+
 ## Was Claude schreibt
 
 Alles in eigenen Tabellen, getrennt von den Tatsachen:

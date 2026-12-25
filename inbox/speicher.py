@@ -18,7 +18,7 @@ from contextlib import contextmanager
 from datetime import date, datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
-from . import regeln, stil as stilregeln
+from . import entwurf_pruefung, regeln, stil as stilregeln
 from .regeln import Fehler
 
 ABSCHNITT_VORGABE = 50  # so viele Einträge liefert ein Abschnitt, wenn nichts anderes verlangt ist
@@ -49,6 +49,9 @@ OHNE_WOHER_HOECHSTENS = 15  # so viele Personen ohne Woher-Text bekommt Claude j
 OHNE_WOHER_NEU_TAGE = 7  # wessen erster Kontakt so viele Tage zurückliegt, kommt in der Auswahl zuerst
 UEBERBLICK_AUSSAGEN = 30  # so viele Aussagen hat ein Überblick höchstens
 UEBERBLICK_ABSCHNITT = 80  # so lang darf der Name eines Abschnitts im Überblick höchstens sein
+ENTWURF_TEXT = 20_000  # so lang darf der Text eines Entwurfs höchstens sein
+ENTWURF_ANNAHMEN = 20  # so viele Annahmen trägt ein Entwurf höchstens, je höchstens EINORDNUNG_TEXT Zeichen
+ENTWUERFE_JE_TAG = 20  # so viele Entwürfe darf Claude je Kalendertag der Instanzzeit anlegen (Ersetzen zählt mit)
 
 # Jede Stufe hebt das Schema um eins an (PRAGMA user_version); neue Stufen nur anhängen, eine alte nie ändern.
 SCHEMA = (
@@ -472,6 +475,21 @@ SCHEMA = (
         id INTEGER PRIMARY KEY, anlass TEXT NOT NULL CHECK (anlass IN ('fehlanmeldungen', 'neuer_zugang')),
         schluessel TEXT NOT NULL, anzahl INTEGER NOT NULL, angelegt TEXT NOT NULL, zuletzt TEXT NOT NULL, quittiert TEXT);
     CREATE UNIQUE INDEX sicherheitsmeldungen_offen ON sicherheitsmeldungen(anlass, schluessel) WHERE quittiert IS NULL;
+    """,
+    # Stufe 24 (Entwürfe, #119): ein Entwurf unter der beantworteten Mail. herkunft: betreiber oder claude; annahmen,
+    # belege und funde als JSON; zustand: offen, verworfen, gesendet; geaendert = 1: vor dem Senden geändert. Es gibt
+    # bewusst keine Spalten für Empfänger, Kopie, Konto, Betreff oder Anhang: Empfänger ist immer der Absender der
+    # beantworteten Mail. Je Mail und Herkunft ein offener Entwurf; veraltet: Nachricht mit id > bis_nachricht (beim Anlegen).
+    """
+    CREATE TABLE entwuerfe (
+        id INTEGER PRIMARY KEY, unterhaltung_id INTEGER NOT NULL REFERENCES unterhaltungen(id) ON DELETE CASCADE,
+        nachricht_id INTEGER NOT NULL REFERENCES nachrichten(id) ON DELETE CASCADE,
+        herkunft TEXT NOT NULL CHECK (herkunft IN ('betreiber', 'claude')), text TEXT NOT NULL,
+        annahmen TEXT NOT NULL DEFAULT '[]', belege TEXT NOT NULL DEFAULT '[]', zeit TEXT NOT NULL, bis_nachricht INTEGER NOT NULL DEFAULT 0,
+        zustand TEXT NOT NULL DEFAULT 'offen' CHECK (zustand IN ('offen', 'verworfen', 'gesendet')),
+        geaendert INTEGER NOT NULL DEFAULT 0, funde TEXT NOT NULL DEFAULT '[]', ausgang_id INTEGER REFERENCES ausgang(id));
+    CREATE UNIQUE INDEX entwuerfe_ein_offener ON entwuerfe(nachricht_id, herkunft) WHERE zustand = 'offen';
+    CREATE INDEX entwuerfe_tag ON entwuerfe(herkunft, zeit);
     """,
 )
 ZUSAGEN = ("zugesagt", "abgesagt", "vielleicht", "offen")  # Zusage eines Teilnehmers; None heißt unbekannt
@@ -3306,6 +3324,145 @@ class Speicher:
         return [{"id": z["id"], "zugang": z["zugang"], "zeit": z["zeit"], "werkzeug": z["werkzeug"],
                  "geliefert": {art: json.loads(z[art]) for art in LESEPROTOKOLL_ARTEN}}
                 for z in self.db.execute(sql + " ORDER BY id", werte)]
+
+    # ---- Entwürfe unter der beantworteten Mail (#119) --------------------------------------------------------------
+    # Der Empfänger ist nie Teil eines Entwurfs: Gesendet wird immer an den Absender der beantworteten Mail (antwort_bezug).
+    # Erwartet die Namen u (unterhaltungen) und k (konten), damit _FUER_CLAUDE angehängt werden kann.
+
+    _ENTWURF = ("SELECT e.*, EXISTS (SELECT 1 FROM nachrichten sp WHERE sp.unterhaltung_id = e.unterhaltung_id AND sp.id > e.bis_nachricht)"
+                " AS spaeter FROM entwuerfe e JOIN unterhaltungen u ON u.id = e.unterhaltung_id JOIN konten k ON k.id = u.konto_id"
+                " WHERE 1")
+
+    @staticmethod
+    def _entwurf_aus(z) -> dict:
+        """Ein offener Entwurf ist `veraltet`, sobald die Unterhaltung eine spätere Nachricht hat (beim Lesen berechnet)."""
+        return {"id": z["id"], "nachricht": z["nachricht_id"], "unterhaltung": z["unterhaltung_id"], "herkunft": z["herkunft"],
+                "text": z["text"], "annahmen": json.loads(z["annahmen"]), "belege": json.loads(z["belege"]), "zeit": z["zeit"],
+                "zustand": z["zustand"], "geaendert": bool(z["geaendert"]), "funde": json.loads(z["funde"]),
+                "ausgang_id": z["ausgang_id"], "veraltet": z["zustand"] == "offen" and bool(z["spaeter"])}
+
+    def entwurf(self, entwurf_id: int, fuer_claude: bool = False) -> dict:
+        """Ein Entwurf; für Claude nur aus Unterhaltungen, die Claude sehen darf, sonst `unbekannt`."""
+        return self._entwurf_aus(self._eins(self._ENTWURF + " AND e.id = ?" + (_FUER_CLAUDE if fuer_claude else ""),
+                                            self._nummer(entwurf_id)))
+
+    def entwuerfe(self, nachricht_id: int, fuer_claude: bool = False) -> list[dict]:
+        """Alle Entwürfe unter einer Mail, älteste zuerst; für Claude nur, wenn Claude die Unterhaltung sehen darf."""
+        claude = _FUER_CLAUDE if fuer_claude else ""
+        nummer = self._eins("SELECT n.id FROM nachrichten n JOIN unterhaltungen u ON u.id = n.unterhaltung_id"
+                            " JOIN konten k ON k.id = u.konto_id WHERE n.id = ?" + claude, self._nummer(nachricht_id))["id"]
+        return [self._entwurf_aus(z) for z in self.db.execute(self._ENTWURF + " AND e.nachricht_id = ?" + claude + " ORDER BY e.id",
+                                                              (nummer,))]
+
+    def entwurf_anlegen(self, nachricht_id: int, text: str, wer: str, annahmen=None, belege=None, **unbekannt) -> dict:
+        """Neuer Entwurf unter der beantworteten Mail; ersetzt den offenen derselben Mail und Herkunft (der wird verworfen).
+        `wer=ich`: Herkunft betreiber, ohne Belege, ohne Prüfung. `wer=claude`: Belege Pflicht (Nachrichten, die Claude
+        sehen darf), gesperrt bei Ausnahmen für Claude, Unterhaltungen außer `direkt` und automatischen Absendern,
+        höchstens ENTWUERFE_JE_TAG je Tag; der Text wird geprüft (inbox/entwurf_pruefung.py). Weitere Felder (Empfänger,
+        Kopie, Konto, Betreff, Anhang …) gibt es nicht: Sie werden abgelehnt."""
+        if unbekannt or wer not in ("ich", "claude"):
+            raise Fehler("eingabe")
+        text = regeln.text_lesen(text, ENTWURF_TEXT, "eingabe", pflicht=True)
+        annahmen = [regeln.text_lesen(a, EINORDNUNG_TEXT, "eingabe", pflicht=True) for a in _liste(annahmen)]
+        claude = wer == "claude"
+        if len(annahmen) > ENTWURF_ANNAHMEN or (not claude and _liste(belege)):
+            raise Fehler("eingabe")
+        belege = self._belege_lesen(belege) if claude else []
+        herkunft = "claude" if claude else "betreiber"
+        with self._schreiben() as db:
+            ziel = self._entwurf_ziel(db, nachricht_id, claude)
+            if claude:
+                self._belege_pruefen(db, belege)
+                self._entwurf_hoechstzahl(db)
+            funde = self._entwurf_funde(db, ziel["unterhaltung_id"], text) if claude else []
+            db.execute("UPDATE entwuerfe SET zustand = 'verworfen' WHERE nachricht_id = ? AND herkunft = ? AND zustand = 'offen'",
+                       (ziel["id"], herkunft))
+            nummer = db.execute("INSERT INTO entwuerfe (unterhaltung_id, nachricht_id, herkunft, text, annahmen, belege, zeit, funde, bis_nachricht)"
+                                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, (SELECT MAX(id) FROM nachrichten WHERE unterhaltung_id = ?))",
+                                (ziel["unterhaltung_id"], ziel["id"], herkunft, text, json.dumps(annahmen, ensure_ascii=False),
+                                 json.dumps(belege), _jetzt(), json.dumps(funde, ensure_ascii=False), ziel["unterhaltung_id"])).lastrowid
+        return self.entwurf(nummer)
+
+    def _entwurf_ziel(self, db, nachricht_id, claude: bool):
+        """Die beantwortete Mail; ohne Absender kein Entwurf. Für Claude gelten die Sperren (`gesperrt`)."""
+        z = self._eins("SELECT n.id, n.unterhaltung_id, u.art, kn.art AS von_art, kn.wert AS von_wert FROM nachrichten n"
+                       " JOIN unterhaltungen u ON u.id = n.unterhaltung_id LEFT JOIN kennungen kn ON kn.id = n.absender_id"
+                       " WHERE n.id = ?", self._nummer(nachricht_id))
+        if not z["von_wert"]:
+            raise Fehler("eingabe")
+        if claude:
+            sichtbar = db.execute("SELECT 1 FROM unterhaltungen u JOIN konten k ON k.id = u.konto_id WHERE u.id = ?" + _FUER_CLAUDE,
+                                  (z["unterhaltung_id"],)).fetchone()
+            if not sichtbar or z["art"] != "direkt" or regeln.automatischer_absender(z["von_art"], z["von_wert"]):
+                raise Fehler("gesperrt")
+        return z
+
+    def _entwurf_hoechstzahl(self, db) -> None:
+        """Höchstens ENTWUERFE_JE_TAG Entwürfe von Claude je Kalendertag der Instanzzeit."""
+        tag = datetime.fromisoformat(_jetzt()[:-1] + "+00:00").astimezone(self.zeitzone).date()
+        grenzen = [datetime(t.year, t.month, t.day, tzinfo=self.zeitzone).astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+                   for t in (tag, tag + timedelta(days=1))]
+        if db.execute("SELECT COUNT(*) FROM entwuerfe WHERE herkunft = 'claude' AND zeit >= ? AND zeit < ?",
+                      grenzen).fetchone()[0] >= ENTWUERFE_JE_TAG:
+            raise Fehler("tageshoechstzahl", hoechstens=ENTWUERFE_JE_TAG)
+
+    def _entwurf_funde(self, db, unterhaltung_id: int, text: str) -> list[dict]:
+        """Prüfung nach Regeln; bekannt ist, was bei den Beteiligten, in der Unterhaltung oder in eigenen Mails steht."""
+        bekannt = [w for z in db.execute("SELECT kn.wert, kn.name FROM beteiligte b JOIN kennungen kn ON kn.id = b.kennung_id"
+                                         " WHERE b.unterhaltung_id = ?", (unterhaltung_id,)) for w in z]
+        bekannt += [w for z in db.execute("SELECT betreff, text FROM nachrichten WHERE unterhaltung_id = ?", (unterhaltung_id,)) for w in z]
+        bekannt += [z[0] for z in db.execute("SELECT wert FROM kennungen WHERE eigen = 1")]
+        bekannt += [z[0] for z in db.execute("SELECT n.text FROM nachrichten n JOIN konten k ON k.id = n.konto_id"
+                                             " WHERE n.richtung = 'ausgehend' AND k.kanal = 'mail' AND n.text != ''")]
+        return entwurf_pruefung.funde(text, bekannt, self.landesvorwahl)
+
+    def _offener_entwurf(self, entwurf_id):
+        z = self._eins("SELECT * FROM entwuerfe WHERE id = ?", self._nummer(entwurf_id))
+        if z["zustand"] != "offen":
+            raise Fehler("nicht_offen")
+        return z
+
+    def entwurf_aendern(self, entwurf_id: int, text: str, wer: str) -> dict:
+        """Der Betreiber ändert einen offenen Entwurf: `geaendert`, sobald der Text abweicht; die Prüfung läuft neu."""
+        if wer != "ich":
+            raise Fehler("eingabe")
+        text = regeln.text_lesen(text, ENTWURF_TEXT, "eingabe", pflicht=True)
+        with self._schreiben() as db:
+            z = self._offener_entwurf(entwurf_id)
+            funde = self._entwurf_funde(db, z["unterhaltung_id"], text) if z["herkunft"] == "claude" else []
+            db.execute("UPDATE entwuerfe SET text = ?, funde = ?, geaendert = ? WHERE id = ?",
+                       (text, json.dumps(funde, ensure_ascii=False), int(bool(z["geaendert"]) or text != z["text"]), z["id"]))
+        return self.entwurf(z["id"])
+
+    def entwurf_verwerfen(self, entwurf_id: int, wer: str) -> dict:
+        """Der Betreiber verwirft einen offenen Entwurf."""
+        if wer != "ich":
+            raise Fehler("eingabe")
+        with self._schreiben() as db:
+            z = self._offener_entwurf(entwurf_id)
+            db.execute("UPDATE entwuerfe SET zustand = 'verworfen' WHERE id = ?", (z["id"],))
+        return self.entwurf(z["id"])
+
+    def entwurf_senden_vorbereiten(self, entwurf_id: int, fuer_claude: bool = False) -> dict:
+        """Was der Senden-Weg (#117) für genau einen offenen, nicht veralteten Entwurf braucht: Mail, Text, `geaendert`
+        und Herkunft (betreiber, oder claude mit Zeit und Belegen). Den Empfänger bestimmt allein antwort_bezug."""
+        self._nicht_fuer_claude(fuer_claude)  # Senden ist allein Sache des Betreibers
+        e = self.entwurf(entwurf_id)
+        if e["zustand"] != "offen":
+            raise Fehler("nicht_offen")
+        if e["veraltet"]:
+            raise Fehler("veraltet")
+        herkunft = {"art": "betreiber"} if e["herkunft"] == "betreiber" else {"art": "claude", "zeit": e["zeit"], "belege": e["belege"]}
+        return {"entwurf": e["id"], "nachricht": e["nachricht"], "text": e["text"], "geaendert": e["geaendert"], "herkunft": herkunft}
+
+    def entwurf_gesendet(self, entwurf_id: int, ausgang_id: int) -> dict:
+        """Nach dem Senden: Zustand `gesendet` mit dem Protokoll-Eintrag; ein zweites Mal geht nicht (`nicht_offen`)."""
+        with self._schreiben() as db:
+            z = self._offener_entwurf(entwurf_id)
+            if self._eins("SELECT nachricht FROM ausgang WHERE id = ?", self._nummer(ausgang_id))["nachricht"] != z["nachricht_id"]:
+                raise Fehler("eingabe")
+            db.execute("UPDATE entwuerfe SET zustand = 'gesendet', ausgang_id = ? WHERE id = ?", (ausgang_id, z["id"]))
+        return self.entwurf(z["id"])
 
     # ---- Anmeldung (inbox/anmeldung.py prüft, hier steht nur, was gespeichert ist) -------------------------------
     # Diese Änderungen zählen den Stand der Daten nicht weiter: Sie betreffen den Zugang, nicht die Nachrichten.
