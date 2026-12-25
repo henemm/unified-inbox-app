@@ -291,7 +291,23 @@ def test_passt_bestaetigt(erika):
     antwort = s.nachschlagen_entscheiden(p["id"], True)
     assert antwort["nachgeschlagen"]["stand"] == "bestaetigt"
     assert zeilen(s, p["id"]) == [("bestaetigt", ERIKA, "beispiel")]
-    with fehler("unbekannt"):  # keine ungeprüfte Zeile mehr
+    with fehler("unbekannt"):  # „Passt“ gilt nur für ein ungeprüftes Ergebnis
+        s.nachschlagen_entscheiden(p["id"], True)
+    assert zeilen(s, p["id"]) == [("bestaetigt", ERIKA, "beispiel")]
+
+
+def test_stimmt_nicht_nimmt_die_bestaetigung_zurueck(erika):  # #89, AC-6
+    s, _, p = erika
+    s.nachschlagen(p["id"], ERIKA, "beispiel", ErsatzSuche())
+    s.nachschlagen_entscheiden(p["id"], True)
+    s.nachschlagen(p["id"], ERIKA, "", ErsatzSuche())
+    s.nachschlagen_entscheiden(p["id"], True)
+    antwort = s.nachschlagen_entscheiden(p["id"], False)  # das neueste bestätigte wird verworfen
+    assert zeilen(s, p["id"]) == [("bestaetigt", ERIKA, "beispiel"), ("verworfen", ERIKA, "")]
+    assert antwort["nachgeschlagen"]["suchwoerter"]["firma"] == "beispiel"
+    s.nachschlagen_entscheiden(p["id"], False)
+    assert s.person(p["id"])["nachgeschlagen"] is None and arten(s, p["id"]).count("nachschlagen_verworfen") == 2
+    with fehler("unbekannt"):  # nichts mehr da
         s.nachschlagen_entscheiden(p["id"], False)
 
 
@@ -315,8 +331,9 @@ def test_nur_verworfen_zeigt_nichts(erika):
 
 def test_entscheiden_ohne_ergebnis_ist_unbekannt(erika):
     s, _, p = erika
-    with fehler("unbekannt"):
-        s.nachschlagen_entscheiden(p["id"], True)
+    for passt in (True, False):
+        with fehler("unbekannt"):
+            s.nachschlagen_entscheiden(p["id"], passt)
     with fehler("unbekannt"):
         s.nachschlagen(999_999, ERIKA, "", ErsatzSuche())
 
@@ -355,6 +372,8 @@ def test_nur_ich_darf_nachschlagen_und_entscheiden(erika, wer):
         s.nachschlagen(p["id"], ERIKA, "beispiel", suche, wer=wer)
     assert suche.aufrufe == [] and inhalt(s) == vorher
     s.nachschlagen(p["id"], ERIKA, "beispiel", ErsatzSuche())
+    s.nachschlagen_entscheiden(p["id"], True)
+    s.nachschlagen(p["id"], ERIKA, "", ErsatzSuche())
     vorher = inhalt(s)
     for passt in (True, False):
         with fehler("nur_ich"):

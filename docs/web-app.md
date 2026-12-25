@@ -36,7 +36,8 @@ Startseite.
 
 ### Person
 
-- Reihenfolge nach dem Entwurf (#62, #88): Unterhaltungen (die 3 neuesten, „Alle anzeigen“ lädt den Rest), Termine (Kommende ab heute, Vergangene bis gestern, je bis 5), „Woher du sie kennst“ (noch leer, #69), Merkmale (entfällt ohne), Zusammenfassung von Claude (entfällt ohne), dann Notiz, Offenes, Kennungen, Kontakt.
+- Reihenfolge nach dem Entwurf (#62, #88): Unterhaltungen (die 3 neuesten, „Alle anzeigen“ lädt den Rest), Termine (Kommende ab heute, Vergangene bis gestern, je bis 5), „Wer ist das?“ (#89), „Woher du sie kennst“ (noch leer, #69), Merkmale (entfällt ohne), Zusammenfassung von Claude (entfällt ohne), dann Notiz, Offenes, Kennungen, Kontakt.
+- „Wer ist das?“ (#89, `docs/specs/fast/web-app-wer-ist-das.md`): vermutete LinkedIn-Treffer mit Grund und „Passt“ / „Falsche Person“ (bei mehreren der Hinweis, keiner vorgewählt; abgelehnte verschwinden), ein bestätigter als „LinkedIn-Profil verknüpft“. Ohne Ergebnis stehen die Suchwörter und was hinausgeht vor dem Tipp; „Ändern“ erlaubt andere Wörter, „Im Internet nachschlagen“ sucht erst auf Tipp. Das Ergebnis „von Claude“ mit Quellen (Link nur bei `http`/`https`), Unklarem und Datum; „Passt“ / „Falsche Person“, bestätigt „Stimmt nicht“. Fehler des Dienstes erscheinen mit seinem Text im Bereich; bei „Nicht für Claude“ gibt es keinen Knopf. Der LinkedIn-Verweis öffnet nur einen neuen Tab.
 - „‹ Zurück“ führt dorthin, woher man kam (Today, Inbox, Unterhaltung, Meets, Termin, People); nach dem Neuladen zu People.
 - Schalter „Nicht für Claude“.
 - „Trennen“ für falsch zusammengeführte Kennungen, „Person vergessen“ (ganz unten, mit Rückfrage auf der Seite; Nachrichten bleiben).

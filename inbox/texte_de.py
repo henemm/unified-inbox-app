@@ -421,6 +421,23 @@ TEXTE = {
     "web.person.belege": "{n} Nachrichten",
     "web.person.zurueck_unterhaltung": "Unterhaltung",
     "web.person.zurueck_termin": "Termin",
+    # „Wer ist das?“ auf der Seite der Person (#89); die Wortlaute zum Nachschlagen werden unten aus `nachschlagen.*` übernommen.
+    "web.person.wer.marke": "LinkedIn-Kontakt",
+    "web.person.wer.vermutet": "vermutet",
+    "web.person.wer.verbunden": "Verbunden seit {monat}",
+    "web.person.wer.warum_genau": "Warum: der Name passt zu einem LinkedIn-Kontakt",
+    "web.person.wer.warum_aehnlich": "Warum: der Name ist ähnlich wie bei einem LinkedIn-Kontakt",
+    "web.person.wer.mehrdeutig": "Mehrere LinkedIn-Kontakte passen zum Namen.",
+    "web.person.wer.verknuepft": "LinkedIn-Profil verknüpft",
+    "web.person.wer.bestaetigt": "von dir bestätigt",
+    "web.person.wer.leer": "Noch nichts nachgeschlagen.",
+    "web.person.wer.nur_name": "Es geht nur der Name hinaus.",
+    "web.person.wer.laeuft": "Es wird nachgeschlagen …",
+    "web.person.wer.name": "Name",
+    "web.person.wer.firma": "Firma",
+    "web.person.wer.abbrechen": "Abbrechen",
+    "web.person.wer.nachgeschlagen": "Nachgeschlagen",
+    "web.person.wer.stimmt_nicht": "Stimmt nicht",
     "web.personen.warum": "Warum:",
     "web.personen.grund.gleicher_name": "Beide tragen denselben Namen.",
     "web.personen.grund.signatur": "Eine Signatur nennt eine Adresse oder Nummer der anderen Person.",
@@ -488,3 +505,7 @@ TEXTE = {
     "web.hinweis.mitteilung.person": "Eine ausgewählte Person hat geschrieben.",
     "web.hinweis.mitteilung.quelle": "Eine Quelle fällt länger aus.",
 }
+
+# Die Web-App erhält nur `web.*` (/api/texte); dieselben Wortlaute zum Nachschlagen gelten dort unter `web.person.wer.*`.
+TEXTE.update({"web.person.wer." + k.removeprefix("nachschlagen."): v for k, v in list(TEXTE.items()) if k.startswith("nachschlagen.")})
+TEXTE["web.person.wer.gesperrt"] = TEXTE["fehler.gesperrt"]

@@ -1,0 +1,14 @@
+============================= test session starts ==============================
+platform darwin -- Python 3.12.15, pytest-9.2.0, pluggy-1.7.0
+rootdir: .
+configfile: pytest.ini
+plugins: aiohttp-1.1.1, asyncio-1.5.0
+asyncio: mode=Mode.AUTO, debug=False, asyncio_default_fixture_loop_scope=function, asyncio_default_test_loop_scope=function
+collected 76 items
+
+tests/test_oberflaeche_personen.py ......                                [  7%]
+tests/test_oberflaeche_wer_ist_das.py .................................. [ 52%]
+...                                                                      [ 56%]
+tests/test_oberflaeche_person_seite.py ................................. [100%]
+
+======================== 76 passed in 100.72s (0:01:40) ========================

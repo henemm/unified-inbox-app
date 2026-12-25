@@ -564,3 +564,12 @@ button.link { display: inline; width: auto; min-height: 44px; margin: 0; padding
 .version-satz { margin: 0; color: var(--ink); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .version-satz + .knoepfe:empty { display: none; }
 .version-satz + .knoepfe .knopf { flex: 0 1 auto; min-height: 44px; min-width: 44px; }
+
+/* „Wer ist das?“ auf der Seite der Person (#89) */
+[data-abschnitt="wer"] .wer-treffer { margin-bottom: 10px; }
+[data-abschnitt="wer"] .wer-treffer p { margin: 0 0 4px; }
+.wer-nachschlagen, .wer-ergebnis { overflow-wrap: anywhere; }
+.wer-nachschlagen > p { margin: 0 0 6px; }
+.wer-ergebnis .wer-angabe { margin: 8px 0; }
+.wer-nachschlagen a { padding: 14px 0; /* Trefferfläche mindestens 44 px, der Link bleibt im Textfluss */ color: var(--ac); text-decoration: underline; }
+.wer-felder label:first-child { margin-top: 8px; }

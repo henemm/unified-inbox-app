@@ -1,0 +1,205 @@
+============================= test session starts ==============================
+platform darwin -- Python 3.12.15, pytest-9.2.0, pluggy-1.7.0
+rootdir: .
+configfile: pytest.ini
+plugins: aiohttp-1.1.1, asyncio-1.5.0
+asyncio: mode=Mode.AUTO, debug=False, asyncio_default_fixture_loop_scope=function, asyncio_default_test_loop_scope=function
+collected 125 items
+
+tests/test_nachschlagen.py .......................................F..... [ 36%]
+...........................................                              [ 70%]
+tests/test_oberflaeche_wer_ist_das.py FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF [ 97%]
+FFF                                                                      [100%]
+
+=================================== FAILURES ===================================
+E   inbox.regeln.Fehler: unbekannt
+./inbox/speicher.py:598: inbox.regeln.Fehler: unbekannt
+E   playwright._impl._errors.TimeoutError: Locator.wait_for: Timeout 4000ms exceeded.
+    Call log:
+      - waiting for locator("[data-abschnitt=\"wer\"]") to be visible
+.venv/lib/python3.12/site-packages/playwright/_impl/utils/zones.py:58: playwright._impl._errors.TimeoutError: Locator.wait_for: Timeout 4000ms exceeded.
+E   playwright._impl._errors.TimeoutError: Locator.wait_for: Timeout 4000ms exceeded.
+    Call log:
+      - waiting for locator("[data-abschnitt=\"wer\"]") to be visible
+.venv/lib/python3.12/site-packages/playwright/_impl/utils/zones.py:58: playwright._impl._errors.TimeoutError: Locator.wait_for: Timeout 4000ms exceeded.
+E   playwright._impl._errors.TimeoutError: Locator.wait_for: Timeout 4000ms exceeded.
+    Call log:
+      - waiting for locator("[data-abschnitt=\"wer\"]") to be visible
+.venv/lib/python3.12/site-packages/playwright/_impl/utils/zones.py:58: playwright._impl._errors.TimeoutError: Locator.wait_for: Timeout 4000ms exceeded.
+E   playwright._impl._errors.TimeoutError: Locator.wait_for: Timeout 4000ms exceeded.
+    Call log:
+      - waiting for locator("[data-abschnitt=\"wer\"]") to be visible
+.venv/lib/python3.12/site-packages/playwright/_impl/utils/zones.py:58: playwright._impl._errors.TimeoutError: Locator.wait_for: Timeout 4000ms exceeded.
+E   playwright._impl._errors.TimeoutError: Locator.wait_for: Timeout 4000ms exceeded.
+    Call log:
+      - waiting for locator("[data-abschnitt=\"wer\"]") to be visible
+.venv/lib/python3.12/site-packages/playwright/_impl/utils/zones.py:58: playwright._impl._errors.TimeoutError: Locator.wait_for: Timeout 4000ms exceeded.
+E   playwright._impl._errors.TimeoutError: Locator.wait_for: Timeout 4000ms exceeded.
+    Call log:
+      - waiting for locator("[data-abschnitt=\"wer\"]") to be visible
+.venv/lib/python3.12/site-packages/playwright/_impl/utils/zones.py:58: playwright._impl._errors.TimeoutError: Locator.wait_for: Timeout 4000ms exceeded.
+E   playwright._impl._errors.TimeoutError: Locator.wait_for: Timeout 4000ms exceeded.
+    Call log:
+      - waiting for locator("[data-abschnitt=\"wer\"]") to be visible
+.venv/lib/python3.12/site-packages/playwright/_impl/utils/zones.py:58: playwright._impl._errors.TimeoutError: Locator.wait_for: Timeout 4000ms exceeded.
+E   playwright._impl._errors.TimeoutError: Locator.wait_for: Timeout 4000ms exceeded.
+    Call log:
+      - waiting for locator("[data-abschnitt=\"wer\"]") to be visible
+.venv/lib/python3.12/site-packages/playwright/_impl/utils/zones.py:58: playwright._impl._errors.TimeoutError: Locator.wait_for: Timeout 4000ms exceeded.
+E   playwright._impl._errors.TimeoutError: Locator.wait_for: Timeout 4000ms exceeded.
+    Call log:
+      - waiting for locator("[data-abschnitt=\"wer\"]") to be visible
+.venv/lib/python3.12/site-packages/playwright/_impl/utils/zones.py:58: playwright._impl._errors.TimeoutError: Locator.wait_for: Timeout 4000ms exceeded.
+E   playwright._impl._errors.TimeoutError: Locator.wait_for: Timeout 4000ms exceeded.
+    Call log:
+      - waiting for locator("[data-abschnitt=\"wer\"]") to be visible
+.venv/lib/python3.12/site-packages/playwright/_impl/utils/zones.py:58: playwright._impl._errors.TimeoutError: Locator.wait_for: Timeout 4000ms exceeded.
+E   playwright._impl._errors.TimeoutError: Locator.wait_for: Timeout 4000ms exceeded.
+    Call log:
+      - waiting for locator("[data-abschnitt=\"wer\"]") to be visible
+.venv/lib/python3.12/site-packages/playwright/_impl/utils/zones.py:58: playwright._impl._errors.TimeoutError: Locator.wait_for: Timeout 4000ms exceeded.
+E   playwright._impl._errors.TimeoutError: Locator.wait_for: Timeout 4000ms exceeded.
+    Call log:
+      - waiting for locator("[data-abschnitt=\"wer\"]") to be visible
+.venv/lib/python3.12/site-packages/playwright/_impl/utils/zones.py:58: playwright._impl._errors.TimeoutError: Locator.wait_for: Timeout 4000ms exceeded.
+E   playwright._impl._errors.TimeoutError: Locator.wait_for: Timeout 4000ms exceeded.
+    Call log:
+      - waiting for locator("[data-abschnitt=\"wer\"]") to be visible
+.venv/lib/python3.12/site-packages/playwright/_impl/utils/zones.py:58: playwright._impl._errors.TimeoutError: Locator.wait_for: Timeout 4000ms exceeded.
+E   playwright._impl._errors.TimeoutError: Locator.wait_for: Timeout 4000ms exceeded.
+    Call log:
+      - waiting for locator("[data-abschnitt=\"wer\"]") to be visible
+.venv/lib/python3.12/site-packages/playwright/_impl/utils/zones.py:58: playwright._impl._errors.TimeoutError: Locator.wait_for: Timeout 4000ms exceeded.
+E   playwright._impl._errors.TimeoutError: Locator.wait_for: Timeout 4000ms exceeded.
+    Call log:
+      - waiting for locator("[data-abschnitt=\"wer\"]") to be visible
+.venv/lib/python3.12/site-packages/playwright/_impl/utils/zones.py:58: playwright._impl._errors.TimeoutError: Locator.wait_for: Timeout 4000ms exceeded.
+E   playwright._impl._errors.TimeoutError: Locator.wait_for: Timeout 4000ms exceeded.
+    Call log:
+      - waiting for locator("[data-abschnitt=\"wer\"]").locator(".wer-ergebnis") to be visible
+.venv/lib/python3.12/site-packages/playwright/_impl/utils/zones.py:58: playwright._impl._errors.TimeoutError: Locator.wait_for: Timeout 4000ms exceeded.
+E   playwright._impl._errors.TimeoutError: Locator.wait_for: Timeout 4000ms exceeded.
+    Call log:
+      - waiting for locator("[data-abschnitt=\"wer\"]").locator(".wer-ergebnis") to be visible
+.venv/lib/python3.12/site-packages/playwright/_impl/utils/zones.py:58: playwright._impl._errors.TimeoutError: Locator.wait_for: Timeout 4000ms exceeded.
+E   playwright._impl._errors.TimeoutError: Locator.wait_for: Timeout 4000ms exceeded.
+    Call log:
+      - waiting for locator("[data-abschnitt=\"wer\"]").locator(".wer-ergebnis") to be visible
+.venv/lib/python3.12/site-packages/playwright/_impl/utils/zones.py:58: playwright._impl._errors.TimeoutError: Locator.wait_for: Timeout 4000ms exceeded.
+E   KeyError: 'web.person.wer.gesperrt'
+./inbox/texte.py:13: KeyError: 'web.person.wer.gesperrt'
+E   KeyError: 'web.person.wer.gesperrt'
+./inbox/texte.py:13: KeyError: 'web.person.wer.gesperrt'
+E   KeyError: 'web.person.wer.gesperrt'
+./inbox/texte.py:13: KeyError: 'web.person.wer.gesperrt'
+E   playwright._impl._errors.TimeoutError: Locator.wait_for: Timeout 4000ms exceeded.
+    Call log:
+      - waiting for locator("[data-abschnitt=\"wer\"]") to be visible
+.venv/lib/python3.12/site-packages/playwright/_impl/utils/zones.py:58: playwright._impl._errors.TimeoutError: Locator.wait_for: Timeout 4000ms exceeded.
+E   playwright._impl._errors.TimeoutError: Locator.wait_for: Timeout 4000ms exceeded.
+    Call log:
+      - waiting for locator("[data-abschnitt=\"wer\"]") to be visible
+.venv/lib/python3.12/site-packages/playwright/_impl/utils/zones.py:58: playwright._impl._errors.TimeoutError: Locator.wait_for: Timeout 4000ms exceeded.
+E   playwright._impl._errors.TimeoutError: Locator.wait_for: Timeout 4000ms exceeded.
+    Call log:
+      - waiting for locator("[data-abschnitt=\"wer\"]") to be visible
+.venv/lib/python3.12/site-packages/playwright/_impl/utils/zones.py:58: playwright._impl._errors.TimeoutError: Locator.wait_for: Timeout 4000ms exceeded.
+E   playwright._impl._errors.TimeoutError: Locator.wait_for: Timeout 4000ms exceeded.
+    Call log:
+      - waiting for locator("[data-abschnitt=\"wer\"]") to be visible
+.venv/lib/python3.12/site-packages/playwright/_impl/utils/zones.py:58: playwright._impl._errors.TimeoutError: Locator.wait_for: Timeout 4000ms exceeded.
+E   playwright._impl._errors.TimeoutError: Locator.wait_for: Timeout 4000ms exceeded.
+    Call log:
+      - waiting for locator("[data-abschnitt=\"wer\"]") to be visible
+.venv/lib/python3.12/site-packages/playwright/_impl/utils/zones.py:58: playwright._impl._errors.TimeoutError: Locator.wait_for: Timeout 4000ms exceeded.
+E   playwright._impl._errors.TimeoutError: Locator.wait_for: Timeout 4000ms exceeded.
+    Call log:
+      - waiting for locator("[data-abschnitt=\"wer\"]") to be visible
+.venv/lib/python3.12/site-packages/playwright/_impl/utils/zones.py:58: playwright._impl._errors.TimeoutError: Locator.wait_for: Timeout 4000ms exceeded.
+E   playwright._impl._errors.TimeoutError: Locator.wait_for: Timeout 4000ms exceeded.
+    Call log:
+      - waiting for locator("[data-abschnitt=\"wer\"]").locator(".wer-ergebnis") to be visible
+.venv/lib/python3.12/site-packages/playwright/_impl/utils/zones.py:58: playwright._impl._errors.TimeoutError: Locator.wait_for: Timeout 4000ms exceeded.
+E   playwright._impl._errors.TimeoutError: Locator.wait_for: Timeout 4000ms exceeded.
+    Call log:
+      - waiting for locator("[data-abschnitt=\"wer\"]").locator(".wer-ergebnis") to be visible
+.venv/lib/python3.12/site-packages/playwright/_impl/utils/zones.py:58: playwright._impl._errors.TimeoutError: Locator.wait_for: Timeout 4000ms exceeded.
+E   playwright._impl._errors.TimeoutError: Locator.wait_for: Timeout 4000ms exceeded.
+    Call log:
+      - waiting for locator("[data-abschnitt=\"wer\"]").locator(".wer-ergebnis") to be visible
+.venv/lib/python3.12/site-packages/playwright/_impl/utils/zones.py:58: playwright._impl._errors.TimeoutError: Locator.wait_for: Timeout 4000ms exceeded.
+E   AssertionError: assert set() == {'web.person....r.firma', ...}
+      
+      Extra items in the right set:
+      'web.person.wer.firma'
+      'web.person.wer.name'
+      'web.person.wer.warum_aehnlich'
+      'web.person.wer.hinweis'
+      'web.person.wer.am'...
+      
+      ...Full output truncated, use '-vv' to show
+./tests/test_oberflaeche_wer_ist_das.py:290: AssertionError: assert set() == {'web.person....r.firma', ...}
+E   playwright._impl._errors.TimeoutError: Locator.wait_for: Timeout 4000ms exceeded.
+    Call log:
+      - waiting for locator("[data-abschnitt=\"wer\"]").locator(".wer-ergebnis") to be visible
+.venv/lib/python3.12/site-packages/playwright/_impl/utils/zones.py:58: playwright._impl._errors.TimeoutError: Locator.wait_for: Timeout 4000ms exceeded.
+E   playwright._impl._errors.TimeoutError: Locator.wait_for: Timeout 4000ms exceeded.
+    Call log:
+      - waiting for locator("[data-abschnitt=\"wer\"]").locator(".wer-ergebnis") to be visible
+.venv/lib/python3.12/site-packages/playwright/_impl/utils/zones.py:58: playwright._impl._errors.TimeoutError: Locator.wait_for: Timeout 4000ms exceeded.
+E   playwright._impl._errors.TimeoutError: Locator.wait_for: Timeout 4000ms exceeded.
+    Call log:
+      - waiting for locator("[data-abschnitt=\"wer\"]").locator(".wer-ergebnis") to be visible
+.venv/lib/python3.12/site-packages/playwright/_impl/utils/zones.py:58: playwright._impl._errors.TimeoutError: Locator.wait_for: Timeout 4000ms exceeded.
+E   playwright._impl._errors.TimeoutError: Locator.wait_for: Timeout 4000ms exceeded.
+    Call log:
+      - waiting for locator("[data-abschnitt=\"wer\"]").locator(".wer-ergebnis") to be visible
+.venv/lib/python3.12/site-packages/playwright/_impl/utils/zones.py:58: playwright._impl._errors.TimeoutError: Locator.wait_for: Timeout 4000ms exceeded.
+E   playwright._impl._errors.TimeoutError: Locator.wait_for: Timeout 4000ms exceeded.
+    Call log:
+      - waiting for locator("[data-abschnitt=\"wer\"]").locator(".wer-ergebnis") to be visible
+.venv/lib/python3.12/site-packages/playwright/_impl/utils/zones.py:58: playwright._impl._errors.TimeoutError: Locator.wait_for: Timeout 4000ms exceeded.
+E   playwright._impl._errors.TimeoutError: Locator.wait_for: Timeout 4000ms exceeded.
+    Call log:
+      - waiting for locator("[data-abschnitt=\"wer\"]").locator(".wer-ergebnis") to be visible
+.venv/lib/python3.12/site-packages/playwright/_impl/utils/zones.py:58: playwright._impl._errors.TimeoutError: Locator.wait_for: Timeout 4000ms exceeded.
+=========================== short test summary info ============================
+FAILED tests/test_nachschlagen.py::test_stimmt_nicht_nimmt_die_bestaetigung_zurueck
+FAILED tests/test_oberflaeche_wer_ist_das.py::test_bereich_steht_zwischen_terminen_und_woher[chromium]
+FAILED tests/test_oberflaeche_wer_ist_das.py::test_bereich_steht_zwischen_terminen_und_woher[firefox]
+FAILED tests/test_oberflaeche_wer_ist_das.py::test_bereich_steht_zwischen_terminen_und_woher[webkit]
+FAILED tests/test_oberflaeche_wer_ist_das.py::test_vermuteter_treffer_und_passt[chromium]
+FAILED tests/test_oberflaeche_wer_ist_das.py::test_vermuteter_treffer_und_passt[firefox]
+FAILED tests/test_oberflaeche_wer_ist_das.py::test_vermuteter_treffer_und_passt[webkit]
+FAILED tests/test_oberflaeche_wer_ist_das.py::test_falsche_person_laesst_den_treffer_verschwinden[chromium]
+FAILED tests/test_oberflaeche_wer_ist_das.py::test_falsche_person_laesst_den_treffer_verschwinden[firefox]
+FAILED tests/test_oberflaeche_wer_ist_das.py::test_falsche_person_laesst_den_treffer_verschwinden[webkit]
+FAILED tests/test_oberflaeche_wer_ist_das.py::test_mehrere_treffer_mit_hinweis_und_keiner_vorgewaehlt[chromium]
+FAILED tests/test_oberflaeche_wer_ist_das.py::test_mehrere_treffer_mit_hinweis_und_keiner_vorgewaehlt[firefox]
+FAILED tests/test_oberflaeche_wer_ist_das.py::test_mehrere_treffer_mit_hinweis_und_keiner_vorgewaehlt[webkit]
+FAILED tests/test_oberflaeche_wer_ist_das.py::test_nachschlagen_mit_geaenderten_suchwoertern_und_entscheiden[chromium]
+FAILED tests/test_oberflaeche_wer_ist_das.py::test_nachschlagen_mit_geaenderten_suchwoertern_und_entscheiden[firefox]
+FAILED tests/test_oberflaeche_wer_ist_das.py::test_nachschlagen_mit_geaenderten_suchwoertern_und_entscheiden[webkit]
+FAILED tests/test_oberflaeche_wer_ist_das.py::test_falsche_person_beim_nachgeschlagenen_fuehrt_zurueck[chromium]
+FAILED tests/test_oberflaeche_wer_ist_das.py::test_falsche_person_beim_nachgeschlagenen_fuehrt_zurueck[firefox]
+FAILED tests/test_oberflaeche_wer_ist_das.py::test_falsche_person_beim_nachgeschlagenen_fuehrt_zurueck[webkit]
+FAILED tests/test_oberflaeche_wer_ist_das.py::test_gesperrte_person_hat_keinen_knopf[chromium]
+FAILED tests/test_oberflaeche_wer_ist_das.py::test_gesperrte_person_hat_keinen_knopf[firefox]
+FAILED tests/test_oberflaeche_wer_ist_das.py::test_gesperrte_person_hat_keinen_knopf[webkit]
+FAILED tests/test_oberflaeche_wer_ist_das.py::test_fehler_der_suche_erscheint_im_bereich_und_aendert_nichts[chromium]
+FAILED tests/test_oberflaeche_wer_ist_das.py::test_fehler_der_suche_erscheint_im_bereich_und_aendert_nichts[firefox]
+FAILED tests/test_oberflaeche_wer_ist_das.py::test_fehler_der_suche_erscheint_im_bereich_und_aendert_nichts[webkit]
+FAILED tests/test_oberflaeche_wer_ist_das.py::test_linkedin_verweis_oeffnet_nur_in_neuem_tab[chromium]
+FAILED tests/test_oberflaeche_wer_ist_das.py::test_linkedin_verweis_oeffnet_nur_in_neuem_tab[firefox]
+FAILED tests/test_oberflaeche_wer_ist_das.py::test_linkedin_verweis_oeffnet_nur_in_neuem_tab[webkit]
+FAILED tests/test_oberflaeche_wer_ist_das.py::test_skript_im_ergebnis_laeuft_nicht_und_fremde_quelle_ist_kein_link[chromium]
+FAILED tests/test_oberflaeche_wer_ist_das.py::test_skript_im_ergebnis_laeuft_nicht_und_fremde_quelle_ist_kein_link[firefox]
+FAILED tests/test_oberflaeche_wer_ist_das.py::test_skript_im_ergebnis_laeuft_nicht_und_fremde_quelle_ist_kein_link[webkit]
+FAILED tests/test_oberflaeche_wer_ist_das.py::test_alle_texte_stehen_in_beiden_katalogen
+FAILED tests/test_oberflaeche_wer_ist_das.py::test_bereich_barrierefrei_hell_und_dunkel[light-chromium]
+FAILED tests/test_oberflaeche_wer_ist_das.py::test_bereich_barrierefrei_hell_und_dunkel[light-firefox]
+FAILED tests/test_oberflaeche_wer_ist_das.py::test_bereich_barrierefrei_hell_und_dunkel[light-webkit]
+FAILED tests/test_oberflaeche_wer_ist_das.py::test_bereich_barrierefrei_hell_und_dunkel[dark-chromium]
+FAILED tests/test_oberflaeche_wer_ist_das.py::test_bereich_barrierefrei_hell_und_dunkel[dark-firefox]
+FAILED tests/test_oberflaeche_wer_ist_das.py::test_bereich_barrierefrei_hell_und_dunkel[dark-webkit]
+================== 38 failed, 87 passed in 174.22s (0:02:54) ===================
