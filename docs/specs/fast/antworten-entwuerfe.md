@@ -63,3 +63,11 @@ Automatisierte Tests mit erfundenen Daten (`tests/beispiel.py`), zuerst rot: `te
 ## Definition of Done
 
 Alle Acceptance Criteria erfüllt, neue und bestehende Tests grün, `datenmodell.md` und `sicherheit.md` für Teil 1 aktualisiert, `umsetzung.md` vermerkt den Stand, nur erfundene Daten, Gegenprüfung (Adversary) zur Schutzlogik bestanden.
+
+## Known Limitations
+
+Aus der Gegenprüfung (Adversary), nicht Teil dieses Auftrags:
+
+- **Getarnte Werte (F001, hoch):** Die Prüfung erkennt nur Standardschreibweisen. Nicht erkannt werden Adressen mit Zeichen ohne Breite, Vollbreit-@ oder „[at]“, Links ohne Schema (`evil.example/login`), Telefonnummern mit Punkten, IBAN mit geschütztem Leerzeichen oder in Kleinbuchstaben und Beträge wie „50 Euros“ oder „500k EUR“. Wird in **#190** geschlossen; muss vor #178 ausgeliefert sein. Bis dahin entstehen über den Konnektor keine Claude-Entwürfe.
+- **F003 (gering):** `entwurf_gesendet` prüft nur die Zugehörigkeit des Protokolleintrags zur Bezugsmail; der Schutz vor Doppelsenden liegt am Einmal-Schlüssel von #117 (Teil 2, #178).
+- **F004 (gering):** Der Fehlertext `fehler.gesperrt` passt nicht zu Entwürfen; die Tageszählung sinkt, wenn die Mail gelöscht wird. Beides gehört zu #178.

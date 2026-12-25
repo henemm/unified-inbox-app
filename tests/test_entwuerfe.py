@@ -212,6 +212,19 @@ def test_nachricht_vor_dem_entwurf_macht_nicht_veraltet(speicher, konto, nachric
     assert not claude(speicher, nachricht)["veraltet"]
 
 
+def test_datum_in_der_zukunft_macht_nicht_veraltet(speicher, konto, uhr):  # AC-5 (Gegenprüfung F002)
+    n = aufnehmen(speicher, konto, rohmail().replace(b"Tue, 22 Dec 2026", b"Thu, 31 Dec 2099"))
+    e = claude(speicher, n)
+    assert not e["veraltet"] and speicher.entwurf_senden_vorbereiten(e["id"])["nachricht"] == n
+
+
+def test_spaeter_eingegangene_mail_mit_altem_datum_macht_veraltet(speicher, konto, nachricht, uhr):  # AC-5 (F002)
+    e = claude(speicher, nachricht)
+    neue_antwort(speicher, konto, "Mon, 01 Jan 2024 10:00:00 +0100")
+    assert speicher.entwurf(e["id"])["veraltet"]
+    assert code(speicher.entwurf_senden_vorbereiten, e["id"]) == "veraltet"
+
+
 @pytest.mark.parametrize("zustand", ["veraltet", "verworfen", "gesendet"])
 def test_nicht_offener_entwurf_laesst_sich_nicht_senden(speicher, konto, nachricht, uhr, zustand):  # AC-5
     e = claude(speicher, nachricht)
@@ -323,6 +336,7 @@ def test_entwurf_des_betreibers_hat_nie_funde(speicher, nachricht, uhr):  # AC-7
 def test_neue_stufe_haengt_nur_an_und_verliert_nichts(tmp_path):  # AC-9 (nächste freie Stufe)
     pfad = str(tmp_path / "alt.sqlite")
     db = sqlite3.connect(pfad)
+    db.create_function("namensschluessel", 1, speicher_modul.regeln.namensschluessel)  # wie in Speicher.__init__
     for nummer in range(len(speicher_modul.SCHEMA) - 1):  # alle Stufen vor der neuen
         db.executescript("BEGIN;" + speicher_modul.SCHEMA[nummer] + f"PRAGMA user_version = {nummer + 1}; COMMIT;")
     db.execute("INSERT INTO konten (kanal, kurzname, bezeichnung, nicht_fuer_claude, erstellt) VALUES ('mail', 'alt', 'Alt', 0, '2026-12-01T00:00:00Z')")
