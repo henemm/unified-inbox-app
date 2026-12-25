@@ -100,3 +100,14 @@ def test_nginx_laesst_neue_wege_durch():  # AC-8
         assert zeile, pfad
         assert "limit_req zone=inbox_web burst=60 nodelay" in zeile.group(1), pfad
         assert "proxy_pass http://127.0.0.1:8747" in zeile.group(1), pfad
+
+
+async def test_endgueltiges_symbol(dienst):  # #149: Symbol „Zusammenfluss“, auch im Browser-Tab
+    import struct
+    html = await (await dienst.get("/")).text()
+    assert '<link rel="icon" type="image/png" href="/symbol-192.png">' in html
+    for pfad, kante in (("/symbol-192.png", 192), ("/symbol-512.png", 512), ("/symbol-apple.png", 180)):
+        daten = await (await dienst.get(pfad)).read()
+        assert daten[:8] == b"\x89PNG\r\n\x1a\n", pfad
+        assert struct.unpack(">II", daten[16:24]) == (kante, kante), pfad
+        assert len(daten) > 2500, pfad  # nicht mehr das schlichte Platzhalter-Bild
