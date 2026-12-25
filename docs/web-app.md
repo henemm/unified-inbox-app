@@ -11,8 +11,12 @@ Die Web-App ist aus dem Internet erreichbar (Entscheidung vom 23.12.2026), ohne 
 Startseite.
 
 - Karte „Überblick von heute früh“ (Claudes Tagesüberblick, kurz; ohne ihn der Hinweis „Heute ohne Überblick von Claude“, der Rest bleibt)
-- „Wartet auf dich“
+- „Wartet auf dich · n“ (höchstens 10; „Mehr anzeigen“ öffnet den Eingang unter `#/eingang/wartet` mit „Wartet auf dich“ an und „Persönlich“ aus)
+- „Du wartest · n“ (#91): Unterhaltungen, in denen die letzte Nachricht von mir ist (Frage älter als 48 Stunden oder von Hand markiert), wie im Eingang mit der Marke „du wartest“; ein Tipp öffnet die Unterhaltung
+- „Zusagen · n“ (#91): offene Zusagen in beide Richtungen („→ Du an {Name}“, „← {Name} an dich“, mit „bis {Tag}“, wenn vorhanden), erst die mit Frist (früheste zuerst); ein Tipp führt zur Unterhaltung oder Person, „Erledigt“ hakt die Zusage ab (`POST /api/zusagen/{id}/erledigt`), schlägt das fehl, bleibt sie und eine Hinweiskarte erscheint
+- „Du wartest“ und „Zusagen“ zeigen höchstens 10 Zeilen; „Mehr anzeigen“ klappt die Liste an Ort und Stelle auf (`GET /api/heute?alle=ich_warte` bzw. `?alle=zusagen`)
 - Termine heute und morgen, je mit einer Zeile Herkunft
+- Ist nichts davon da, steht dort „Gerade ist nichts offen.“
 - keine Störungskarte mehr: gestörte Quellen zählt die rote Zahl an Setup (siehe Navigation); Details stehen unter Setup und auf der Seite Überblick
 
 ### Eingang

@@ -363,8 +363,8 @@ async def gruppen(anfrage: web.Request) -> web.Response:
 
 
 async def heute(anfrage: web.Request) -> web.Response:
-    _angaben(anfrage, set())
-    return _antwort(anfrage.app[SPEICHER].heute())
+    angaben = _angaben(anfrage, {"alle"})
+    return _antwort(anfrage.app[SPEICHER].heute(alle=angaben.get("alle")))
 
 
 async def ueberblick(anfrage: web.Request) -> web.Response:

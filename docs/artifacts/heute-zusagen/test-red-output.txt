@@ -1,0 +1,443 @@
+..F....................FFFFFFF.........FF............................... [ 53%]
+................................................FFFFFFFFFFFFFFF          [100%]
+=================================== FAILURES ===================================
+_________________________ test_ac1_aufbau_der_antwort __________________________
+tests/test_heute.py:62: in test_ac1_aufbau_der_antwort
+    assert set(h) == {"tag", "morgen", "zeitzone", "wartet_auf_mich", "ich_warte", "zusagen", "termine", "quellen"}
+E   AssertionError: assert {'morgen', 'q...', 'zeitzone'} == {'ich_warte',...uf_mich', ...}
+E     
+E     Extra items in the right set:
+E     'ich_warte'
+E     'zusagen'
+E     Use -v to get more diff
+___________ test_ac1_ich_warte_zaehlt_alle_nennt_zehn_neueste_zuerst ___________
+tests/test_heute.py:450: in test_ac1_ich_warte_zaehlt_alle_nennt_zehn_neueste_zuerst
+    assert speicher.heute(tag=TAG, jetzt=JETZT)["ich_warte"] == {"anzahl": 0, "unterhaltungen": [], "mehr": False}
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   KeyError: 'ich_warte'
+__________________ test_ac1_jung_ohne_markierung_zaehlt_nicht __________________
+tests/test_heute.py:464: in test_ac1_jung_ohne_markierung_zaehlt_nicht
+    w = speicher.heute(tag=TAG, jetzt=JETZT)["ich_warte"]
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   KeyError: 'ich_warte'
+_________ test_ac2_zusagen_beide_richtungen_nur_offene_mit_bis_zuerst __________
+tests/test_heute.py:472: in test_ac2_zusagen_beide_richtungen_nur_offene_mit_bis_zuerst
+    z = speicher.heute(tag=TAG, jetzt=JETZT)["zusagen"]
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   KeyError: 'zusagen'
+_____________________ test_ac2_zwoelf_zusagen_nennen_zehn ______________________
+tests/test_heute.py:481: in test_ac2_zwoelf_zusagen_nennen_zehn
+    z = speicher.heute(tag=TAG, jetzt=JETZT)["zusagen"]
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   KeyError: 'zusagen'
+____________ test_ac3_bezug_unterhaltung_mit_person_und_nur_person _____________
+tests/test_heute.py:491: in test_ac3_bezug_unterhaltung_mit_person_und_nur_person
+    e = {x["id"]: x for x in speicher.heute(tag=TAG, jetzt=JETZT)["zusagen"]["eintraege"]}
+                             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   KeyError: 'zusagen'
+________ test_ac4_fuer_claude_ohne_ausgenommenes_betreiber_sieht_alles _________
+tests/test_heute.py:505: in test_ac4_fuer_claude_ohne_ausgenommenes_betreiber_sieht_alles
+    assert ich_alle["ich_warte"]["anzahl"] > ich_claude["ich_warte"]["anzahl"]
+           ^^^^^^^^^^^^^^^^^^^^^
+E   KeyError: 'ich_warte'
+__________ test_ac11_alle_hebt_die_grenze_nur_der_genannten_liste_auf __________
+tests/test_heute.py:513: in test_ac11_alle_hebt_die_grenze_nur_der_genannten_liste_auf
+    a = speicher.heute(tag=TAG, jetzt=JETZT, alle="ich_warte")
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   TypeError: Speicher.heute() got an unexpected keyword argument 'alle'
+_________________ test_heute_liefert_dasselbe_wie_der_speicher _________________
+tests/test_dienst.py:202: in test_heute_liefert_dasselbe_wie_der_speicher
+    assert antwort == speicher.heute() and set(antwort) == {"tag", "morgen", "zeitzone", "wartet_auf_mich", "ich_warte", "zusagen", "termine", "quellen"}
+E   AssertionError: assert ({'tag': '2026...: False}, ...} == {'tag': '2026...: False}, ...}
+E     
+E     Omitting 6 identical items, use -vv to show
+E     Use -v to get more diff and {'morgen', 'q...', 'zeitzone'} == {'ich_warte',...uf_mich', ...}
+E     
+E     Extra items in the right set:
+E     'ich_warte'
+E     'zusagen'
+E     Use -v to get more diff)
+_______________ test_heute_alle_hebt_die_grenze_einer_liste_auf ________________
+tests/test_dienst.py:210: in test_heute_alle_hebt_die_grenze_einer_liste_auf
+    assert await lesen(dienst, "/api/heute?alle=" + name) == speicher.heute(alle=name)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests/test_dienst.py:39: in lesen
+    assert antwort.status == status, await antwort.text()
+E   AssertionError: {"fehler": "eingabe", "meldung": "Diese Angaben kann ich nicht lesen."}
+E   assert 400 == 200
+E    +  where 400 = <ClientResponse(http://127.0.0.1:54548/api/heute?alle=ich_warte) [400 Bad Request]>\n<CIMultiDictProxy('Content-Type': ...o-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'X-Robots-Tag': 'noindex, nofollow')>\n.status
+_________________ test_91_reihenfolge_texte_und_wege[chromium] _________________
+tests/test_oberflaeche_heute.py:289: in test_91_reihenfolge_texte_und_wege
+    await s.locator("ul.zusagen").wait_for()
+../../../.venv/lib/python3.12/site-packages/playwright/async_api/_generated.py:13800: in wait_for
+    await self._impl_obj.wait_for(state=state, timeout=to_milliseconds(timeout))
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/locator.py:959: in wait_for
+    await self._frame._channel.waitForSelector(
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:410: in _mapped
+    return mapper(await awaitable)
+                  ^^^^^^^^^^^^^^^
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:394: in finish
+    raise e from None
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:353: in finish
+    result = await zone.run_async(lambda: awaitable)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/utils/zones.py:58: in run_async
+    return await func()
+           ^^^^^^^^^^^^
+E   playwright._impl._errors.TimeoutError: Locator.wait_for: Timeout 4000ms exceeded.
+E   Call log:
+E     - waiting for locator("ul.zusagen") to be visible
+_________________ test_91_reihenfolge_texte_und_wege[firefox] __________________
+tests/test_oberflaeche_heute.py:289: in test_91_reihenfolge_texte_und_wege
+    await s.locator("ul.zusagen").wait_for()
+../../../.venv/lib/python3.12/site-packages/playwright/async_api/_generated.py:13800: in wait_for
+    await self._impl_obj.wait_for(state=state, timeout=to_milliseconds(timeout))
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/locator.py:959: in wait_for
+    await self._frame._channel.waitForSelector(
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:410: in _mapped
+    return mapper(await awaitable)
+                  ^^^^^^^^^^^^^^^
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:394: in finish
+    raise e from None
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:353: in finish
+    result = await zone.run_async(lambda: awaitable)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/utils/zones.py:58: in run_async
+    return await func()
+           ^^^^^^^^^^^^
+E   playwright._impl._errors.TimeoutError: Locator.wait_for: Timeout 4000ms exceeded.
+E   Call log:
+E     - waiting for locator("ul.zusagen") to be visible
+__________________ test_91_reihenfolge_texte_und_wege[webkit] __________________
+tests/test_oberflaeche_heute.py:289: in test_91_reihenfolge_texte_und_wege
+    await s.locator("ul.zusagen").wait_for()
+../../../.venv/lib/python3.12/site-packages/playwright/async_api/_generated.py:13800: in wait_for
+    await self._impl_obj.wait_for(state=state, timeout=to_milliseconds(timeout))
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/locator.py:959: in wait_for
+    await self._frame._channel.waitForSelector(
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:410: in _mapped
+    return mapper(await awaitable)
+                  ^^^^^^^^^^^^^^^
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:394: in finish
+    raise e from None
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:353: in finish
+    result = await zone.run_async(lambda: awaitable)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/utils/zones.py:58: in run_async
+    return await func()
+           ^^^^^^^^^^^^
+E   playwright._impl._errors.TimeoutError: Locator.wait_for: Timeout 4000ms exceeded.
+E   Call log:
+E     - waiting for locator("ul.zusagen") to be visible
+___________________ test_91_abhaken_und_fehlerfall[chromium] ___________________
+tests/test_oberflaeche_heute.py:304: in test_91_abhaken_und_fehlerfall
+    await s.locator("ul.zusagen").wait_for()
+../../../.venv/lib/python3.12/site-packages/playwright/async_api/_generated.py:13800: in wait_for
+    await self._impl_obj.wait_for(state=state, timeout=to_milliseconds(timeout))
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/locator.py:959: in wait_for
+    await self._frame._channel.waitForSelector(
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:410: in _mapped
+    return mapper(await awaitable)
+                  ^^^^^^^^^^^^^^^
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:394: in finish
+    raise e from None
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:353: in finish
+    result = await zone.run_async(lambda: awaitable)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/utils/zones.py:58: in run_async
+    return await func()
+           ^^^^^^^^^^^^
+E   playwright._impl._errors.TimeoutError: Locator.wait_for: Timeout 4000ms exceeded.
+E   Call log:
+E     - waiting for locator("ul.zusagen") to be visible
+___________________ test_91_abhaken_und_fehlerfall[firefox] ____________________
+tests/test_oberflaeche_heute.py:304: in test_91_abhaken_und_fehlerfall
+    await s.locator("ul.zusagen").wait_for()
+../../../.venv/lib/python3.12/site-packages/playwright/async_api/_generated.py:13800: in wait_for
+    await self._impl_obj.wait_for(state=state, timeout=to_milliseconds(timeout))
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/locator.py:959: in wait_for
+    await self._frame._channel.waitForSelector(
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:410: in _mapped
+    return mapper(await awaitable)
+                  ^^^^^^^^^^^^^^^
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:394: in finish
+    raise e from None
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:353: in finish
+    result = await zone.run_async(lambda: awaitable)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/utils/zones.py:58: in run_async
+    return await func()
+           ^^^^^^^^^^^^
+E   playwright._impl._errors.TimeoutError: Locator.wait_for: Timeout 4000ms exceeded.
+E   Call log:
+E     - waiting for locator("ul.zusagen") to be visible
+____________________ test_91_abhaken_und_fehlerfall[webkit] ____________________
+tests/test_oberflaeche_heute.py:304: in test_91_abhaken_und_fehlerfall
+    await s.locator("ul.zusagen").wait_for()
+../../../.venv/lib/python3.12/site-packages/playwright/async_api/_generated.py:13800: in wait_for
+    await self._impl_obj.wait_for(state=state, timeout=to_milliseconds(timeout))
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/locator.py:959: in wait_for
+    await self._frame._channel.waitForSelector(
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:410: in _mapped
+    return mapper(await awaitable)
+                  ^^^^^^^^^^^^^^^
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:394: in finish
+    raise e from None
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:353: in finish
+    result = await zone.run_async(lambda: awaitable)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/utils/zones.py:58: in run_async
+    return await func()
+           ^^^^^^^^^^^^
+E   playwright._impl._errors.TimeoutError: Locator.wait_for: Timeout 4000ms exceeded.
+E   Call log:
+E     - waiting for locator("ul.zusagen") to be visible
+______ test_91_mehr_anzeigen_wartet_oeffnet_eingang_mit_filter[chromium] _______
+tests/test_oberflaeche_heute.py:326: in test_91_mehr_anzeigen_wartet_oeffnet_eingang_mit_filter
+    await s.wait_for_url("**/#/eingang/wartet")
+../../../.venv/lib/python3.12/site-packages/playwright/async_api/_generated.py:21588: in wait_for_url
+    await self._impl_obj.wait_for_url(
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/page.py:714: in wait_for_url
+    return await self._main_frame.wait_for_url(
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/frame.py:356: in wait_for_url
+    await self.wait_for_navigation(url=url, wait_until=wait_until, timeout=timeout)
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:394: in finish
+    raise e from None
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:353: in finish
+    result = await zone.run_async(lambda: awaitable)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/utils/zones.py:58: in run_async
+    return await func()
+           ^^^^^^^^^^^^
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/frame.py:285: in rest
+    navigated_event: "channels.FrameNavigatedEvent" = await wait
+                                                      ^^^^^^^^^^
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/waiter.py:201: in wait_for_promise
+    raise rewrite_error_message(
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/waiter.py:184: in wait_for_promise
+    result = await race([promise, *self._failures])
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/utils/tasks.py:131: in race
+    return winner.result()
+           ^^^^^^^^^^^^^^^
+E   playwright._impl._errors.TimeoutError: Page.wait_for_url: Timeout 4000ms exceeded.
+E   =========================== logs ===========================
+E   waiting for navigation to "**/#/eingang/wartet" until "load"
+E   ============================================================
+_______ test_91_mehr_anzeigen_wartet_oeffnet_eingang_mit_filter[firefox] _______
+tests/test_oberflaeche_heute.py:326: in test_91_mehr_anzeigen_wartet_oeffnet_eingang_mit_filter
+    await s.wait_for_url("**/#/eingang/wartet")
+../../../.venv/lib/python3.12/site-packages/playwright/async_api/_generated.py:21588: in wait_for_url
+    await self._impl_obj.wait_for_url(
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/page.py:714: in wait_for_url
+    return await self._main_frame.wait_for_url(
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/frame.py:356: in wait_for_url
+    await self.wait_for_navigation(url=url, wait_until=wait_until, timeout=timeout)
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:394: in finish
+    raise e from None
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:353: in finish
+    result = await zone.run_async(lambda: awaitable)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/utils/zones.py:58: in run_async
+    return await func()
+           ^^^^^^^^^^^^
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/frame.py:285: in rest
+    navigated_event: "channels.FrameNavigatedEvent" = await wait
+                                                      ^^^^^^^^^^
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/waiter.py:201: in wait_for_promise
+    raise rewrite_error_message(
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/waiter.py:184: in wait_for_promise
+    result = await race([promise, *self._failures])
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/utils/tasks.py:131: in race
+    return winner.result()
+           ^^^^^^^^^^^^^^^
+E   playwright._impl._errors.TimeoutError: Page.wait_for_url: Timeout 4000ms exceeded.
+E   =========================== logs ===========================
+E   waiting for navigation to "**/#/eingang/wartet" until "load"
+E   ============================================================
+_______ test_91_mehr_anzeigen_wartet_oeffnet_eingang_mit_filter[webkit] ________
+tests/test_oberflaeche_heute.py:326: in test_91_mehr_anzeigen_wartet_oeffnet_eingang_mit_filter
+    await s.wait_for_url("**/#/eingang/wartet")
+../../../.venv/lib/python3.12/site-packages/playwright/async_api/_generated.py:21588: in wait_for_url
+    await self._impl_obj.wait_for_url(
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/page.py:714: in wait_for_url
+    return await self._main_frame.wait_for_url(
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/frame.py:356: in wait_for_url
+    await self.wait_for_navigation(url=url, wait_until=wait_until, timeout=timeout)
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:394: in finish
+    raise e from None
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:353: in finish
+    result = await zone.run_async(lambda: awaitable)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/utils/zones.py:58: in run_async
+    return await func()
+           ^^^^^^^^^^^^
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/frame.py:285: in rest
+    navigated_event: "channels.FrameNavigatedEvent" = await wait
+                                                      ^^^^^^^^^^
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/waiter.py:201: in wait_for_promise
+    raise rewrite_error_message(
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/waiter.py:184: in wait_for_promise
+    result = await race([promise, *self._failures])
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/utils/tasks.py:131: in race
+    return winner.result()
+           ^^^^^^^^^^^^^^^
+E   playwright._impl._errors.TimeoutError: Page.wait_for_url: Timeout 4000ms exceeded.
+E   =========================== logs ===========================
+E   waiting for navigation to "**/#/eingang/wartet" until "load"
+E   ============================================================
+________ test_91_aufklappen_an_ort_und_stelle_und_fehlerfall[chromium] _________
+tests/test_oberflaeche_heute.py:338: in test_91_aufklappen_an_ort_und_stelle_und_fehlerfall
+    await s.locator("ul.zusagen li").first.wait_for()
+../../../.venv/lib/python3.12/site-packages/playwright/async_api/_generated.py:13800: in wait_for
+    await self._impl_obj.wait_for(state=state, timeout=to_milliseconds(timeout))
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/locator.py:959: in wait_for
+    await self._frame._channel.waitForSelector(
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:410: in _mapped
+    return mapper(await awaitable)
+                  ^^^^^^^^^^^^^^^
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:394: in finish
+    raise e from None
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:353: in finish
+    result = await zone.run_async(lambda: awaitable)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/utils/zones.py:58: in run_async
+    return await func()
+           ^^^^^^^^^^^^
+E   playwright._impl._errors.TimeoutError: Locator.wait_for: Timeout 4000ms exceeded.
+E   Call log:
+E     - waiting for locator("ul.zusagen li").first to be visible
+_________ test_91_aufklappen_an_ort_und_stelle_und_fehlerfall[firefox] _________
+tests/test_oberflaeche_heute.py:338: in test_91_aufklappen_an_ort_und_stelle_und_fehlerfall
+    await s.locator("ul.zusagen li").first.wait_for()
+../../../.venv/lib/python3.12/site-packages/playwright/async_api/_generated.py:13800: in wait_for
+    await self._impl_obj.wait_for(state=state, timeout=to_milliseconds(timeout))
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/locator.py:959: in wait_for
+    await self._frame._channel.waitForSelector(
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:410: in _mapped
+    return mapper(await awaitable)
+                  ^^^^^^^^^^^^^^^
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:394: in finish
+    raise e from None
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:353: in finish
+    result = await zone.run_async(lambda: awaitable)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/utils/zones.py:58: in run_async
+    return await func()
+           ^^^^^^^^^^^^
+E   playwright._impl._errors.TimeoutError: Locator.wait_for: Timeout 4000ms exceeded.
+E   Call log:
+E     - waiting for locator("ul.zusagen li").first to be visible
+_________ test_91_aufklappen_an_ort_und_stelle_und_fehlerfall[webkit] __________
+tests/test_oberflaeche_heute.py:338: in test_91_aufklappen_an_ort_und_stelle_und_fehlerfall
+    await s.locator("ul.zusagen li").first.wait_for()
+../../../.venv/lib/python3.12/site-packages/playwright/async_api/_generated.py:13800: in wait_for
+    await self._impl_obj.wait_for(state=state, timeout=to_milliseconds(timeout))
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/locator.py:959: in wait_for
+    await self._frame._channel.waitForSelector(
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:410: in _mapped
+    return mapper(await awaitable)
+                  ^^^^^^^^^^^^^^^
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:394: in finish
+    raise e from None
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:353: in finish
+    result = await zone.run_async(lambda: awaitable)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/utils/zones.py:58: in run_async
+    return await func()
+           ^^^^^^^^^^^^
+E   playwright._impl._errors.TimeoutError: Locator.wait_for: Timeout 4000ms exceeded.
+E   Call log:
+E     - waiting for locator("ul.zusagen li").first to be visible
+________________ test_91_leerzustand_und_reiner_text[chromium] _________________
+tests/test_oberflaeche_heute.py:355: in test_91_leerzustand_und_reiner_text
+    await s.get_by_text("Gerade ist nichts offen.").wait_for()
+../../../.venv/lib/python3.12/site-packages/playwright/async_api/_generated.py:13800: in wait_for
+    await self._impl_obj.wait_for(state=state, timeout=to_milliseconds(timeout))
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/locator.py:959: in wait_for
+    await self._frame._channel.waitForSelector(
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:410: in _mapped
+    return mapper(await awaitable)
+                  ^^^^^^^^^^^^^^^
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:394: in finish
+    raise e from None
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:353: in finish
+    result = await zone.run_async(lambda: awaitable)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/utils/zones.py:58: in run_async
+    return await func()
+           ^^^^^^^^^^^^
+E   playwright._impl._errors.TimeoutError: Locator.wait_for: Timeout 4000ms exceeded.
+E   Call log:
+E     - waiting for get_by_text("Gerade ist nichts offen.") to be visible
+_________________ test_91_leerzustand_und_reiner_text[firefox] _________________
+tests/test_oberflaeche_heute.py:355: in test_91_leerzustand_und_reiner_text
+    await s.get_by_text("Gerade ist nichts offen.").wait_for()
+../../../.venv/lib/python3.12/site-packages/playwright/async_api/_generated.py:13800: in wait_for
+    await self._impl_obj.wait_for(state=state, timeout=to_milliseconds(timeout))
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/locator.py:959: in wait_for
+    await self._frame._channel.waitForSelector(
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:410: in _mapped
+    return mapper(await awaitable)
+                  ^^^^^^^^^^^^^^^
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:394: in finish
+    raise e from None
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:353: in finish
+    result = await zone.run_async(lambda: awaitable)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/utils/zones.py:58: in run_async
+    return await func()
+           ^^^^^^^^^^^^
+E   playwright._impl._errors.TimeoutError: Locator.wait_for: Timeout 4000ms exceeded.
+E   Call log:
+E     - waiting for get_by_text("Gerade ist nichts offen.") to be visible
+_________________ test_91_leerzustand_und_reiner_text[webkit] __________________
+tests/test_oberflaeche_heute.py:355: in test_91_leerzustand_und_reiner_text
+    await s.get_by_text("Gerade ist nichts offen.").wait_for()
+../../../.venv/lib/python3.12/site-packages/playwright/async_api/_generated.py:13800: in wait_for
+    await self._impl_obj.wait_for(state=state, timeout=to_milliseconds(timeout))
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/locator.py:959: in wait_for
+    await self._frame._channel.waitForSelector(
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:410: in _mapped
+    return mapper(await awaitable)
+                  ^^^^^^^^^^^^^^^
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:394: in finish
+    raise e from None
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:353: in finish
+    result = await zone.run_async(lambda: awaitable)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/utils/zones.py:58: in run_async
+    return await func()
+           ^^^^^^^^^^^^
+E   playwright._impl._errors.TimeoutError: Locator.wait_for: Timeout 4000ms exceeded.
+E   Call log:
+E     - waiting for get_by_text("Gerade ist nichts offen.") to be visible
+=========================== short test summary info ============================
+FAILED tests/test_heute.py::test_ac1_aufbau_der_antwort - AssertionError: ass...
+FAILED tests/test_heute.py::test_ac1_ich_warte_zaehlt_alle_nennt_zehn_neueste_zuerst
+FAILED tests/test_heute.py::test_ac1_jung_ohne_markierung_zaehlt_nicht - KeyE...
+FAILED tests/test_heute.py::test_ac2_zusagen_beide_richtungen_nur_offene_mit_bis_zuerst
+FAILED tests/test_heute.py::test_ac2_zwoelf_zusagen_nennen_zehn - KeyError: '...
+FAILED tests/test_heute.py::test_ac3_bezug_unterhaltung_mit_person_und_nur_person
+FAILED tests/test_heute.py::test_ac4_fuer_claude_ohne_ausgenommenes_betreiber_sieht_alles
+FAILED tests/test_heute.py::test_ac11_alle_hebt_die_grenze_nur_der_genannten_liste_auf
+FAILED tests/test_dienst.py::test_heute_liefert_dasselbe_wie_der_speicher - A...
+FAILED tests/test_dienst.py::test_heute_alle_hebt_die_grenze_einer_liste_auf
+FAILED tests/test_oberflaeche_heute.py::test_91_reihenfolge_texte_und_wege[chromium]
+FAILED tests/test_oberflaeche_heute.py::test_91_reihenfolge_texte_und_wege[firefox]
+FAILED tests/test_oberflaeche_heute.py::test_91_reihenfolge_texte_und_wege[webkit]
+FAILED tests/test_oberflaeche_heute.py::test_91_abhaken_und_fehlerfall[chromium]
+FAILED tests/test_oberflaeche_heute.py::test_91_abhaken_und_fehlerfall[firefox]
+FAILED tests/test_oberflaeche_heute.py::test_91_abhaken_und_fehlerfall[webkit]
+FAILED tests/test_oberflaeche_heute.py::test_91_mehr_anzeigen_wartet_oeffnet_eingang_mit_filter[chromium]
+FAILED tests/test_oberflaeche_heute.py::test_91_mehr_anzeigen_wartet_oeffnet_eingang_mit_filter[firefox]
+FAILED tests/test_oberflaeche_heute.py::test_91_mehr_anzeigen_wartet_oeffnet_eingang_mit_filter[webkit]
+FAILED tests/test_oberflaeche_heute.py::test_91_aufklappen_an_ort_und_stelle_und_fehlerfall[chromium]
+FAILED tests/test_oberflaeche_heute.py::test_91_aufklappen_an_ort_und_stelle_und_fehlerfall[firefox]
+FAILED tests/test_oberflaeche_heute.py::test_91_aufklappen_an_ort_und_stelle_und_fehlerfall[webkit]
+FAILED tests/test_oberflaeche_heute.py::test_91_leerzustand_und_reiner_text[chromium]
+FAILED tests/test_oberflaeche_heute.py::test_91_leerzustand_und_reiner_text[firefox]
+FAILED tests/test_oberflaeche_heute.py::test_91_leerzustand_und_reiner_text[webkit]
+25 failed, 110 passed in 155.76s (0:02:35)
