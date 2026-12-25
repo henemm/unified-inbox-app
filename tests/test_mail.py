@@ -87,6 +87,20 @@ def test_mail_ohne_kennung_bekommt_einen_pruefwert():
     assert mail.rohnachricht(lang, EINGANG)["kennung"].startswith("ohne-kennung:")
 
 
+def test_adresse_aus_der_message_id():  # #170 AC-1
+    daten = b"From: a@b.example\r\nMessage-ID: <abc@beispiel.example>\r\nSubject: x\r\n\r\ny\r\n"
+    assert mail.rohnachricht(daten, EINGANG)["adresse"] == "message://%3Cabc%40beispiel.example%3E"
+    sonder = b"From: a@b.example\r\nMessage-ID: <a/b+c%d@x.example>\r\nSubject: x\r\n\r\ny\r\n"
+    assert mail.rohnachricht(sonder, EINGANG)["adresse"] == "message://%3Ca%2Fb%2Bc%25d%40x.example%3E"
+    assert mail.rohnachricht(b"From: a@b.example\r\nSubject: x\r\n\r\ny\r\n", EINGANG)["adresse"] == ""
+    lang = b"Message-ID: <" + b"%" * 880 + b"@x.example>\r\nSubject: x\r\n\r\ny\r\n"
+    roh = mail.rohnachricht(lang, EINGANG)
+    speicher = Speicher(":memory:")
+    konto = speicher.konto_anlegen({"kanal": "mail", "kurzname": "pv", "bezeichnung": "privat"})["id"]
+    speicher.rohnachricht_aufnehmen(konto, roh)  # auch eine sehr lange Kennung hält die Aufnahme nicht auf
+    assert roh["kennung"].startswith("<%") and roh["adresse"] == ""  # zu lang für eine Adresse: ohne Pfeil
+
+
 # ---- Zeit ----------------------------------------------------------------------------------------------------------
 
 @pytest.mark.parametrize("datum, erwartet", [
