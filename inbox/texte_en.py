@@ -421,6 +421,23 @@ TEXTE = {
     "web.person.belege": "{n} messages",
     "web.person.zurueck_unterhaltung": "Conversation",
     "web.person.zurueck_termin": "Meeting",
+    # “Who is this?” on the person page (#89); the wording for looking up is taken from `nachschlagen.*` below.
+    "web.person.wer.marke": "LinkedIn contact",
+    "web.person.wer.vermutet": "probable",
+    "web.person.wer.verbunden": "Connected since {monat}",
+    "web.person.wer.warum_genau": "Why: the name matches a LinkedIn contact",
+    "web.person.wer.warum_aehnlich": "Why: the name is similar to a LinkedIn contact",
+    "web.person.wer.mehrdeutig": "Several LinkedIn contacts match the name.",
+    "web.person.wer.verknuepft": "LinkedIn profile linked",
+    "web.person.wer.bestaetigt": "confirmed by you",
+    "web.person.wer.leer": "Nothing looked up yet.",
+    "web.person.wer.nur_name": "Only the name is sent.",
+    "web.person.wer.laeuft": "Looking up …",
+    "web.person.wer.name": "Name",
+    "web.person.wer.firma": "Company",
+    "web.person.wer.abbrechen": "Cancel",
+    "web.person.wer.nachgeschlagen": "Looked up",
+    "web.person.wer.stimmt_nicht": "Not right",
     "web.personen.warum": "Why:",
     "web.personen.grund.gleicher_name": "Both have the same name.",
     "web.personen.grund.signatur": "A signature names an address or number of the other person.",
@@ -488,3 +505,7 @@ TEXTE = {
     "web.hinweis.mitteilung.person": "A selected person has written.",
     "web.hinweis.mitteilung.quelle": "A source has been down for a while.",
 }
+
+# Die Web-App erhält nur `web.*` (/api/texte); dieselben Wortlaute zum Nachschlagen gelten dort unter `web.person.wer.*`.
+TEXTE.update({"web.person.wer." + k.removeprefix("nachschlagen."): v for k, v in list(TEXTE.items()) if k.startswith("nachschlagen.")})
+TEXTE["web.person.wer.gesperrt"] = TEXTE["fehler.gesperrt"]

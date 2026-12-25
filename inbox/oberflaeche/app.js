@@ -42,7 +42,12 @@ async function senden(pfad, daten) {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(daten),
   });
-  if (!antwort.ok) throw new Error(String(antwort.status));
+  if (!antwort.ok) {
+    // Der Dienst nennt den Fehler mit seinem Text aus dem Katalog (`meldung`); nie der Rohtext der Antwort.
+    const f = new Error(String(antwort.status));
+    f.meldung = (await antwort.json().catch(() => ({}))).meldung;
+    throw f;
+  }
   return antwort.json();
 }
 
@@ -508,6 +513,129 @@ function personTermine(kommende, vergangene) {
     ...gruppe('web.person.kommende', kommende.termine), ...gruppe('web.person.vergangene', vergangene.termine))];
 }
 
+// ---- „Wer ist das?“ (#89): LinkedIn-Treffer bestätigen, auf Tipp nachschlagen, Nachgeschlagenes prüfen ------------------
+
+const monatJahr = (tag) => new Date(tag).toLocaleDateString(document.documentElement.lang || undefined, { month: 'long', year: 'numeric' });
+
+// Ein Knopf, der etwas an den Dienst schickt und danach die Seite neu lädt; ein Fehler erscheint am Ort, nichts ändert sich.
+function werKnopf(text, ablauf, fehler, laden) {
+  const b = el('button', { type: 'button', class: 'knopf', text });
+  b.addEventListener('click', async () => {
+    b.disabled = true;
+    fehler.leeren();
+    try {
+      await ablauf();
+      laden();
+    } catch (e) {
+      fehler.fehler(e.meldung || t('web.fehler'));
+      b.disabled = false;
+    }
+  });
+  return b;
+}
+
+function werTreffer(id, liste, fehler, laden) {
+  const sichtbar = liste.filter((x) => x.stand !== 'abgelehnt');
+  const teile = sichtbar.length > 1 && sichtbar.some((x) => x.mehrdeutig) ? [el('p', { class: 'leise', text: t('web.person.wer.mehrdeutig') })] : [];
+  for (const x of sichtbar) {
+    const ok = x.stand === 'bestaetigt';
+    const seit = x.verbunden_am ? [fmt(t('web.person.wer.verbunden'), { monat: monatJahr(x.verbunden_am) })] : [];
+    const karte = el('div', { class: ['karte', 'wer-treffer'] },
+      el('p', { class: 'klein' }, el('span', { class: 'marke', text: t(ok ? 'web.person.wer.verknuepft' : 'web.person.wer.marke') })),
+      el('p', {}, el('b', { text: x.name }), ...(ok ? [] : [' ', el('span', { class: 'leise', text: '· ' + t('web.person.wer.vermutet') })])),
+      el('p', { class: 'klein', text: (ok ? [...seit, t('web.person.wer.bestaetigt')] : seit).join(' · ') }));
+    if (!ok) {
+      const weg = (art) => () => senden('/api/personen/' + id + '/linkedin/' + art, { profil: x.profil });
+      karte.append(el('p', { class: 'klein', text: t(x.grund === 'aehnlich' ? 'web.person.wer.warum_aehnlich' : 'web.person.wer.warum_genau') }),
+        el('div', { class: 'knoepfe' }, werKnopf(t('web.person.wer.passt'), weg('passt'), fehler, laden),
+          werKnopf(t('web.person.wer.falsch'), weg('falsch'), fehler, laden)));
+    }
+    teile.push(karte);
+  }
+  return teile;
+}
+
+// Eine Quelle als Text; als Link nur, wenn sie mit http:// oder https:// beginnt.
+const werQuelle = (q) => (/^https?:\/\//i.test(q) ? el('a', { href: q, target: '_blank', rel: ['noopener', 'noreferrer'], text: q }) : el('span', { text: q }));
+
+function werAngabe(text, quelle) {
+  const [vorne, hinten = ''] = t('web.person.wer.quelle').split('{quelle}');
+  return el('div', { class: 'wer-angabe' }, el('p', { text }), el('p', { class: 'klein' }, vorne, werQuelle(quelle ?? ''), hinten));
+}
+
+function werErgebnis(id, n, fehler, laden) {
+  const ok = n.stand === 'bestaetigt';
+  const weg = (art) => () => senden('/api/personen/' + id + '/nachschlagen/' + art, {});
+  const am = new Date(n.am).toLocaleDateString(document.documentElement.lang || undefined, { day: 'numeric', month: 'long', year: 'numeric' });
+  const angaben = ['rolle', 'firma', 'hintergrund'].map((k) => n[k]).filter((a) => a && a.text);
+  return el('section', { class: ['einordnung', 'wer-ergebnis'], 'aria-label': t('web.person.wer.nachgeschlagen') },
+    el('p', { class: 'klein' }, el('b', { text: t('web.person.wer.nachgeschlagen') }), ' ', el('span', { class: 'zeichen', text: t('web.person.von_claude') }),
+      ' ', el('span', { class: 'zeichen', text: t(ok ? 'web.person.wer.bestaetigt' : 'web.person.wer.ungeprueft') })),
+    ...angaben.map((a) => werAngabe(a.text, a.quelle)),
+    ...(n.unklar ?? []).map((u) => werAngabe(fmt(t('web.person.wer.unklar'), { unklar: u.text }), u.quelle)),
+    el('p', { class: 'klein', text: fmt(t('web.person.wer.am'), { datum: am }) }),
+    el('div', { class: 'knoepfe' }, ...(ok ? [werKnopf(t('web.person.wer.stimmt_nicht'), weg('falsch'), fehler, laden)]
+      : [werKnopf(t('web.person.wer.passt'), weg('passt'), fehler, laden), werKnopf(t('web.person.wer.falsch'), weg('falsch'), fehler, laden)])));
+}
+
+function werFeld(schluessel, wert, geaendert) {
+  const nr = 'wer-' + schluessel.split('.').pop();
+  const feld = el('input', { id: nr, type: 'text', autocomplete: 'off' });
+  feld.value = wert;
+  feld.addEventListener('input', geaendert);
+  return [el('label', { for: nr, text: t(schluessel) }), feld];
+}
+
+// Ohne Ergebnis: was hinausginge, änderbar; gesucht wird erst auf Tipp und nur mit den angezeigten Wörtern.
+function werSuche(id, p, vorschlag, fehler, laden) {
+  if (vorschlag.gesperrt) return [el('p', { class: 'leise', text: t('web.person.wer.gesperrt') })];
+  const woerter = { name: vorschlag.name, firma: vorschlag.firma };
+  const gesucht = el('p');
+  const hinweis = el('p', { class: 'klein' });
+  const zeigen = () => {
+    gesucht.replaceChildren(t('web.person.wer.gesucht') + ' ', el('b', { text: [woerter.name, woerter.firma].filter(Boolean).join(', ') }));
+    hinweis.textContent = t(woerter.firma ? 'web.person.wer.hinweis' : 'web.person.wer.nur_name');
+  };
+  const [nameLabel, name] = werFeld('web.person.wer.name', woerter.name, () => { woerter.name = name.value; zeigen(); });
+  const [firmaLabel, firma] = werFeld('web.person.wer.firma', woerter.firma, () => { woerter.firma = firma.value; zeigen(); });
+  const abbrechen = el('button', { type: 'button', class: 'knopf', text: t('web.person.wer.abbrechen') });
+  const felder = versteckt(el('div', { class: 'wer-felder' }, nameLabel, name, firmaLabel, firma, el('div', { class: 'knoepfe' }, abbrechen)));
+  const aendern = el('button', { type: 'button', class: 'knopf', text: t('web.person.wer.aendern') });
+  const los = el('button', { type: 'button', class: ['knopf', 'haupt'], text: t('web.person.wer.los') });
+  aendern.addEventListener('click', () => { felder.hidden = false; aendern.hidden = true; name.focus(); });
+  abbrechen.addEventListener('click', () => {
+    Object.assign(woerter, { name: vorschlag.name, firma: vorschlag.firma });
+    name.value = woerter.name;
+    firma.value = woerter.firma;
+    felder.hidden = true;
+    aendern.hidden = false;
+    zeigen();
+  });
+  los.addEventListener('click', async () => {
+    los.disabled = true;
+    los.textContent = t('web.person.wer.laeuft');
+    fehler.leeren();
+    try {
+      await senden('/api/personen/' + id + '/nachschlagen', { name: woerter.name, firma: woerter.firma });
+      laden();
+    } catch (e) {
+      fehler.fehler(e.meldung || t('web.fehler'));
+      los.disabled = false;
+      los.textContent = t('web.person.wer.los');
+    }
+  });
+  zeigen();
+  return [el('p', { class: 'leise', text: t('web.person.wer.leer') }), gesucht, hinweis, felder, el('div', { class: 'knoepfe' }, los, aendern),
+    el('p', { class: 'klein' }, el('a', { href: p.linkedin_suche, target: '_blank', rel: ['noopener', 'noreferrer'], text: t('web.person.wer.linkedin') }))];
+}
+
+function personWer(id, p, vorschlag, laden) {
+  const fehler = ort();
+  const teil = el('div', { class: 'wer-nachschlagen' },
+    ...(p.nachgeschlagen ? [werErgebnis(id, p.nachgeschlagen, fehler, laden)] : werSuche(id, p, vorschlag, fehler, laden)), fehler);
+  return el('section', { 'data-abschnitt': 'wer' }, el('h2', { text: t('web.person.wer.titel') }), ...werTreffer(id, p.linkedin ?? [], fehler, laden), teil);
+}
+
 function personEinordnungen(p) {
   const teile = [el('section', { 'data-abschnitt': 'woher' }, el('h2', { text: t('web.person.woher') }),
     el('p', { class: 'leise', text: t('web.person.woher_leer') }))];
@@ -534,15 +662,16 @@ function seitePerson(id) {
 
   async function laden() {
     try {
-      const [{ person: p }, wartet, ich, zuletzt, kommende, vergangene] = await Promise.all([
+      const [{ person: p }, wartet, ich, zuletzt, kommende, vergangene, vorschlag] = await Promise.all([
         holen('/api/personen/' + id), holen('/api/offen/wartet-auf-mich?person=' + id),
         holen('/api/offen/ich-warte?person=' + id), holen('/api/unterhaltungen?anzahl=3&person=' + id),
         holen('/api/termine?' + new URLSearchParams({ person: id, von: tagSchluessel(heute), anzahl: '5' })),
-        holen('/api/termine?' + new URLSearchParams({ person: id, bis: tagSchluessel(gestern), anzahl: '5', absteigend: '1' }))]);
+        holen('/api/termine?' + new URLSearchParams({ person: id, bis: tagSchluessel(gestern), anzahl: '5', absteigend: '1' })),
+        holen('/api/personen/' + id + '/nachschlagen')]);
       fehler.leeren();
       kopf.textContent = p.name;
       document.title = p.name;
-      const teile = [personUnterhaltungen(id, p, zuletzt), ...personTermine(kommende, vergangene), ...personEinordnungen(p)];
+      const teile = [personUnterhaltungen(id, p, zuletzt), ...personTermine(kommende, vergangene), personWer(id, p, vorschlag, laden), ...personEinordnungen(p)];
       if (p.notiz) teile.push(karte(el('small', { text: t('web.person.notiz') }), el('p', { text: p.notiz })));
       const offen = [...wartet.unterhaltungen.map((u) => [u, t('web.eingang.zeichen')]), ...ich.unterhaltungen.map((u) => [u, t('web.person.ich_warte')])];
       if (offen.length) {

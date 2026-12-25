@@ -1257,12 +1257,15 @@ class Speicher:
         return self.person(nummer)
 
     def nachschlagen_entscheiden(self, person_id: int, passt: bool, wer: str = "ich") -> dict:
-        """„Passt“ oder „Falsche Person“ des Betreibers zum neuesten ungeprüften Ergebnis. Antwort: die Person."""
+        """„Passt“ oder „Falsche Person“ des Betreibers zum neuesten ungeprüften Ergebnis; „Stimmt nicht“ (passt=False)
+        nimmt ohne ungeprüftes Ergebnis das neueste bestätigte zurück (#89). Antwort: die Person."""
         self._nur_ich(wer)
         passt = bool(_wahr(passt))
         with self._schreiben() as db:
             nummer = self._person_zeile(person_id)["id"]
-            zeile = self._eins("SELECT id FROM nachschlagen WHERE person_id = ? AND stand = 'ungeprueft' ORDER BY id DESC LIMIT 1", nummer)
+            staende = "('ungeprueft')" if passt else "('ungeprueft', 'bestaetigt')"
+            zeile = self._eins("SELECT id FROM nachschlagen WHERE person_id = ? AND stand IN " + staende
+                               + " ORDER BY stand = 'ungeprueft' DESC, id DESC LIMIT 1", nummer)
             db.execute("UPDATE nachschlagen SET stand = ? WHERE id = ?", ("bestaetigt" if passt else "verworfen", zeile["id"]))
             self._vermerken(wer, "person", nummer, "nachschlagen_bestaetigt" if passt else "nachschlagen_verworfen")
         return self.person(nummer)
