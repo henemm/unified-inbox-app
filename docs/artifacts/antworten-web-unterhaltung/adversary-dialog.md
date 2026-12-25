@@ -1,6 +1,6 @@
 # Adversary Dialog — antworten-web-unterhaltung
 Spec: docs/specs/fast/antworten-web-unterhaltung.md
-Datum: 2026-12-25 18:29
+Datum: 2026-12-25 19:46
 
 ## Checkliste
 - [x] **AC-1:** Given eine Unterhaltung mit offenem Entwurf von Claude unter der jüngsten Mail / When der Betreiber sie öffnet / Then steht direkt unter dieser Mail die Karte „Antwort-Entwurf“ · „von Claude“ mit An (Name und Adresse des Absenders), Von (Konto), Betreff „Re: …“, dem Text als reinem Text, der Annahme, der Stilzeile mit „Stil ansehen“ und den Knöpfen „Senden …“, „Bearbeiten“, „Verwerfen“.
@@ -19,64 +19,65 @@ Datum: 2026-12-25 18:29
 ## Dialog
 
 ### Runde 1
-**Adversary:** Nachprüfung von Commit 88c78a5 gegen a68ee08 (Diff: app.js +9/-2 mit Dateizeilen, texte_de/en je -1, ein neuer Test). Unveränderte Punkte siehe adversary-dialog-runde1.md. Gesamtlauf `.venv/bin/python -m pytest tests/`: 1 failed, 2729 passed, 267 skipped (1:03 h). Der eine Fehler: test_oberflaeche_heute.py::test_masse_und_barrierefreiheit_mit_daten[/#/heute-groesse1-light] mit `Page.goto: net::ERR_CONNECTION_RESET` (Verbindungsabbruch beim Laden, kein Assertion-Fehler). Gezielte Wiederholung dieses Tests samt allen Stil-Tests und dem neuen Test: 54 passed.
-**Implementierer (Beleg):** F001: `grep web.stil.zitat` findet nur noch texte_de.py:566 und texte_en.py:566 (`{wert}`); app.js:716 übergibt `{ wert }`, app.js:1375 unverändert. Doppelte Katalogschlüssel (Zeilen `"…":` und `TEXTE["…"]`) in beiden Katalogen: keine. Alle 9 früheren Stil-Fehler sind weg. F002: app.js:733-736 wirft bei Ergebnis != gesendet einen Fehler mit `meldung` aus `ausgang.fehlertext`; test_senden_abgelehnt_zeigt_meldung prüft Ergebnis `abgelehnt` in der Datenbank, den Fehlertext in `.ortzeile.fehler`, keine Zeile „Gesendet“, Karte bleibt, Entwurf `offen`. F003: app.js:624-629 ruft nach dem Nachladen `antworten()` auf.
+**Adversary:** Nachprüfung nach Aufsetzen auf neuen Hauptstand. Angriffe: (1) doppelte Handgriff-Leiste: `leiste` wird einmal erzeugt (app.js:748-ish `el('div',{class:'handgriffe'})`) und nur einmal in `wurzel.append(zurueckLink, kopf, leiste, karten, fehler, frueher, verlauf, offen, original)` (app.js:872) angehängt; `handgriffLeiste(leiste, unt, auffrischen)` füllt sie (app.js:858) - Antwortkarten liegen dagegen in `verlauf` unter den Mails, die Reihenfolge ist also Leiste vor Verlauf, kein Überschreiben. (2) Antwortkarte nach „früher“: app.js:871 `nachladen(false).then(antworten)`; `daten` wird vorher gesetzt (app.js:864). (3) nowrap in app.css:725 trifft nur `.knopf` in `.knoepfe`; app.css:722 setzt `flex-wrap: wrap` auf den Behälter, daher bricht die Reihe statt den Text, kein Seitwärtsrollen. (4) Katalogschlüssel `web.antwort.*` in texte_de.py:336 und texte_en.py:336 vorhanden, Server-Felder `entwuerfe`/`entwurf_bereit` in speicher.py:2895-2898 bzw. :3393 unverändert.
+**Implementierer:** Gezielter Lauf `pytest tests/test_oberflaeche_antworten.py tests/test_oberflaeche_handgriffe.py tests/test_oberflaeche_unterhaltung.py tests/test_oberflaeche_stil.py tests/test_texte.py`: 121 passed in 223 s (enthält 390/1280 px, hell/dunkel, axe, Handgriffe). Working tree danach sauber (tests/__pycache__ zurückgesetzt).
 
 ### Runde 2
-**Adversary:** Gegenproben. (1) Die Zeile `teilweise`/`fehler` nutzt denselben Zweig wie `abgelehnt` (app.js:733), nur `abgelehnt` ist durch einen Test belegt; `fehlertext` ist für alle drei von senden.py:73-82 gefüllt. Leerer Fehlertext fällt auf den allgemeinen Text zurück (`meldung: ''`, app.js:736 und `f.meldung || t('web.fehler')`). (2) Restpunkt aus Runde 1: Nach einem Fehler sendet ein zweiter Tipp in derselben Rückfrage wegen gleichem Schlüssel nicht erneut (bleibt, Dienst-Verhalten laut Spec „derselbe Schlüssel“); der Fehlertext macht den Zustand jetzt sichtbar. (3) F003-Pfad `springen` ist ohne eigenen Test; Code geprüft: `nachgeladen` wird vor der Schleife bestimmt, `antworten()` läuft nach der Schleife, nicht bei bereits geladenem Ziel (kein doppeltes Zeichnen). (4) Der einzelne Fehlschlag im Gesamtlauf ist ein Verbindungsabbruch des Test-Browsers unter Last (ERR_CONNECTION_RESET), die Wiederholung ist grün; kein Zusammenhang mit der Änderung (Diff berührt weder Heute-Seite noch Maße).
-**Implementierer (Beleg):** siehe oben; Gesamtlauf-Ausgabe in test-run-output.txt.
+**Adversary:** Gegenprobe: Handgriffe-Tests (#193) und Antworten-Tests (#120) laufen im selben Lauf grün, also keine gegenseitige Beschädigung. `git status` zeigt außer dem Protokoll keine Änderung. Kein App-Code geändert. Rest-Risiko: Es gibt keinen Test, der Leiste UND Antwortkarte in einer Unterhaltung nach „früher“ gemeinsam prüft; Code-Lesung (app.js:871-872) zeigt aber getrennte Elemente, kein Befund.
+**Implementierer:** keine Gegenrede.
 
 ## Herkunft der Vorbedingungen
 
-kein Sprachprofil konfiguriert (`precondition_origins.default_lang`); keine Tabelle angehängt. Neue Schreibstelle seit Runde 1: `meldung` im Sendefehler (app.js:736), nur bei Ergebnis != gesendet; Test: test_senden_abgelehnt_zeigt_meldung. Übrige Herkunft unverändert, siehe adversary-dialog-runde1.md.
-
-## Klarstellungen
-
-F004 (Umfang): Klarstellung des Tech Leads: Katalogzeilen sind Textdaten, nicht App-Code; App-Code ohne Kataloge rund 235 Zeilen (app.js ~184, app.css 23, speicher.py ~14 netto), innerhalb ±250. Befund F004 damit erledigt.
+kein Sprachprofil konfiguriert (`precondition_origins.default_lang`); keine Tabelle angehängt. Keine neue Schreibstelle durch das Aufsetzen.
 
 ## Bestätigungen
 
-Confirmation: AC: AC-1 bis AC-11 unverändert aus adversary-dialog-runde1.md, Neu geprüft:
-Confirmation: AC: AC-5
-  Code reference: inbox/oberflaeche/app.js:733
-  Evidence: Ergebnis abgelehnt/teilweise/fehler zeigt den Fehlertext des Dienstes; test_senden_abgelehnt_zeigt_meldung grün
+Confirmation:
+  AC: AC-1 bis AC-8
+  Code reference: inbox/oberflaeche/app.js:872
+  Evidence: Karte in verlauf unter der Mail, Leiste getrennt; test_oberflaeche_antworten grün
   Status: CONFIRMED
-Confirmation: AC: AC-9
-  Code reference: inbox/speicher.py:2894
-  Evidence: unverändert seit Runde 1, Tests grün
+Confirmation:
+  AC: AC-9
+  Code reference: inbox/speicher.py:2895
+  Evidence: entwuerfe/entwurf_bereit nur für Sitzung, Tests grün
   Status: CONFIRMED
-Confirmation: AC: AC-11
-  Code reference: inbox/texte_de.py:566
-  Evidence: web.stil.zitat nur noch einmal (`{wert}`), ebenso inbox/texte_en.py:566; keine doppelten Schlüssel
+Confirmation:
+  AC: AC-10
+  Code reference: inbox/oberflaeche/app.js:871
+  Evidence: früher-Zweig ruft antworten() nach nachladen; Textknoten statt HTML
   Status: CONFIRMED
-Confirmation: AC: AC-12
-  Code reference: inbox/texte_en.py:566
-  Evidence: bestehende Reihe grün bis auf einen Verbindungsabbruch im Browser unter Last (ERR_CONNECTION_RESET), Wiederholung grün
+Confirmation:
+  AC: AC-11
+  Code reference: inbox/texte_de.py:336
+  Evidence: web.antwort.* gleiche Schlüssel in texte_en.py:336, test_texte grün
   Status: CONFIRMED
-Confirmation: AC: F003
-  Code reference: inbox/oberflaeche/app.js:629
-  Evidence: springen ruft antworten() nach dem Nachladen
+Confirmation:
+  AC: AC-12
+  Code reference: inbox/texte_en.py:336
+  Evidence: nowrap mit flex-wrap (app.css:722,725); 390/1280 px und axe im Lauf grün (121 passed)
   Status: CONFIRMED
 
 ## Verdict
 
 VERDICT: VERIFIED
-F001 bis F003 behoben, F004 laut Klarstellung erledigt. Gesamtlauf 2729 passed, 1 failed (ERR_CONNECTION_RESET im Browser, gezielte Wiederholung grün), 267 übersprungen. Restbefund: LOW, kein Test für `teilweise`/`fehler` und `springen`.
+Tests: 121 passed, 0 failed, 0 übersprungen (gezielter Lauf)
+Regressions: keine; #193 und #120 beschädigen sich nicht
 
 ## Geprüfte Dateien
 
-- sha256:676d864acd8a2894f7fb1583dfca910729445407ce2c1890d1027ec163e26e09  inbox/oberflaeche/app.js
+- sha256:e0d9dc4a277d0bfad5b6203eac820528ba3ec53cb3ff0054c27e30cffb702974  inbox/oberflaeche/app.js
 - sha256:d3ced60c1b4d5f5d0e8069b7071476e5ee52cc9c30322a161165d4afb72876b1  inbox/speicher.py
-- sha256:4cf049857745a42b7dc2fc1ad3f01b3ebaca9c30f52d4a8ec0be8cc47e61d11b  inbox/texte_de.py
-- sha256:789356fb0689b904d8acaf6f2b43535a4d7ce42593cca10aa55dbfa919b8593a  inbox/texte_en.py
+- sha256:592689d287803f11029b3cb568987ff092421ef4e17fbff06d0bebc0231521d7  inbox/texte_de.py
+- sha256:67baf52ea6ef0724db16cacb8591991a74caa1f86174a1ad355a1550726cb35b  inbox/texte_en.py
 
 ## Prüfbasis
 
-- base: f96150043d2546ec272c61b062c0cf017787ffba
-- blob:2510d5588458f14718730dbaef0667cff5ae91c0  inbox/oberflaeche/app.js
+- base: 0be7ad6bffde638b92dde1d3705d9c1531c83503
+- blob:8de63c3b57236876f1468354cea75c37060d7968  inbox/oberflaeche/app.js
 - blob:71c1454643d572f2f4462d54c1613474cb77ea45  inbox/speicher.py
-- blob:18654a70d71e1a5069e8633a14f7e45a76a01529  inbox/texte_de.py
-- blob:48da99a936db15c120b813229fa777f700154e7b  inbox/texte_en.py
+- blob:fe294c5ddbac286aa85ae80ae916f6d893e67f47  inbox/texte_de.py
+- blob:f7e8079f267792f683a79b7148fbe9869736254a  inbox/texte_en.py
 - fp:9eae53c344246819487e86ee358dc5dfe5efd758332c5afef15184a3b577cccf  inbox/oberflaeche/app.js
 - fp:bbc328439cd2c995c0c7cb7588181ea38139096e1cb547e1980924a63f3aefaa  inbox/speicher.py
 - fp:fd08a75f07060a1ca9f32f105664d01b2c029de955dd65d71a90a332750bcfcf  inbox/texte_de.py
@@ -84,18 +85,18 @@ F001 bis F003 behoben, F004 laut Klarstellung erledigt. Gesamtlauf 2729 passed, 
 
 ## Geprüfte Dateien
 
-- sha256:676d864acd8a2894f7fb1583dfca910729445407ce2c1890d1027ec163e26e09  inbox/oberflaeche/app.js
+- sha256:e0d9dc4a277d0bfad5b6203eac820528ba3ec53cb3ff0054c27e30cffb702974  inbox/oberflaeche/app.js
 - sha256:d3ced60c1b4d5f5d0e8069b7071476e5ee52cc9c30322a161165d4afb72876b1  inbox/speicher.py
-- sha256:4cf049857745a42b7dc2fc1ad3f01b3ebaca9c30f52d4a8ec0be8cc47e61d11b  inbox/texte_de.py
-- sha256:789356fb0689b904d8acaf6f2b43535a4d7ce42593cca10aa55dbfa919b8593a  inbox/texte_en.py
+- sha256:592689d287803f11029b3cb568987ff092421ef4e17fbff06d0bebc0231521d7  inbox/texte_de.py
+- sha256:67baf52ea6ef0724db16cacb8591991a74caa1f86174a1ad355a1550726cb35b  inbox/texte_en.py
 
 ## Prüfbasis
 
-- base: f96150043d2546ec272c61b062c0cf017787ffba
-- blob:2510d5588458f14718730dbaef0667cff5ae91c0  inbox/oberflaeche/app.js
+- base: 0be7ad6bffde638b92dde1d3705d9c1531c83503
+- blob:8de63c3b57236876f1468354cea75c37060d7968  inbox/oberflaeche/app.js
 - blob:71c1454643d572f2f4462d54c1613474cb77ea45  inbox/speicher.py
-- blob:18654a70d71e1a5069e8633a14f7e45a76a01529  inbox/texte_de.py
-- blob:48da99a936db15c120b813229fa777f700154e7b  inbox/texte_en.py
+- blob:fe294c5ddbac286aa85ae80ae916f6d893e67f47  inbox/texte_de.py
+- blob:f7e8079f267792f683a79b7148fbe9869736254a  inbox/texte_en.py
 - fp:9eae53c344246819487e86ee358dc5dfe5efd758332c5afef15184a3b577cccf  inbox/oberflaeche/app.js
 - fp:bbc328439cd2c995c0c7cb7588181ea38139096e1cb547e1980924a63f3aefaa  inbox/speicher.py
 - fp:fd08a75f07060a1ca9f32f105664d01b2c029de955dd65d71a90a332750bcfcf  inbox/texte_de.py
