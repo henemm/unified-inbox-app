@@ -1,3 +1,9 @@
+---
+spec_file: docs/specs/fast/meldung-haeufung-zugaenge.md
+spec_sha256: 108436178c572d77fd0dd4a22db902508d603613704baa48d6c1a1b9da3adc0b
+spec_frozen_sha256: 511c2e7ae1dcbb115244cb23f326b436a129ae40719b9f8b41a095fcd9ef5107
+---
+
 # PO-Briefing: meldung-haeufung-zugaenge
 
 - **Spec:** docs/specs/fast/meldung-haeufung-zugaenge.md
@@ -6,31 +12,32 @@
 
 ## Was gebaut wird
 
-Der Betreiber sieht auf „Heute“ eine Achtungskarte bei gehäuften Fehlanmeldungen oder neuen Claude-Zugängen und kann sie als „Gesehen“ abhaken.
+Du siehst auf „Heute“ eine Achtungskarte, wenn Anmeldungen gehäuft scheitern oder ein neuer Claude-Zugang entsteht.
 
 ## Sichtbare Änderung
 
-- **Heute:** „Heute“ zeigt keine Sicherheitshinweise; Fehlanmeldungen und neue Claude-Zugänge bleiben unbemerkt.
-- **Danach:** Nach fünf Fehlversuchen derselben Herkunft in zehn Minuten erscheint „Viele fehlgeschlagene Anmeldungen“. Verbindet sich eine Claude-App, erscheint „Neuer Zugang für Claude“ mit Name und Uhrzeit. „Gesehen“ blendet die Karte aus.
-- **Was wegfällt oder schlechter wird:** Nichts. Zusätzlich verändert ein für Claude unsichtbarer verworfener Eintrag Claudes Antwort nicht mehr.
+- **Heute:** Die Heute-Seite zeigt nur Hinweise zu Quellen-Störungen. Fehlanmeldungen und neue Zugänge bleiben unbemerkt.
+- **Danach:** Nach fünf Fehlversuchen derselben Herkunft in zehn Minuten erscheint die Karte „Viele fehlgeschlagene Anmeldungen“. Ein neuer Zugang erscheint als „Neuer Zugang für Claude“. „Gesehen“ blendet die Karte aus.
+- **Was wegfällt oder schlechter wird:** Nichts. Sicherheitsmeldungen stehen vor den Quellen-Störungen; die Seite zeigt weiter höchstens zwei Karten.
 
 ## Definition of Done
 
-Bei fünf Fehlversuchen und bei einem neuen Claude-Zugang erscheint auf „Heute“ je eine Karte, die „Gesehen“ entfernt.
+Fünf Fehlversuche und ein neuer Claude-Zugang erzeugen je eine Karte auf „Heute“, die „Gesehen“ entfernt, ohne dass Adressen sichtbar sind.
 
 ## Wie geprüft wird
 
-Automatische Tests samt Browsertests in drei Browsern prüfen Schwelle, Entprellen, Quittieren und Datenschutz; Push-Meldungen sind nicht Teil davon.
+Automatische Tests und Browser-Tests (drei Browser, Handy, Rechner, hell, dunkel) decken alle Kriterien ab; die Textwahl prüfen sie nicht.
 
 ## Kritische Anmerkungen
 
-- Die neuen Kartentexte sind nur Entwürfe; ihre Freigabe läuft separat über den Leitstand.
-- Schwelle (5 in 10 Minuten) stammt aus der Spec, nicht erkennbar aus dem Ticket.
+- Kartentexte und Wahl „Herkunft“ oder „vom selben Gerät oder Netz“ sind nicht freigegeben; Auslieferung wartet auf dich.
+- Der Testplan nennt Migration 21→22, die Spec aber Stufe 23; Stufe 22 gehört #119.
+- Der Name der Widerrufs-Seite („Setup“) ist in der Spec noch nicht gegen die App geprüft.
 
 ## Freigabe-Frage
 
-Keine – Ampel gruen.
+Gibst du die Kartentexte frei, und soll es „Herkunft“ oder „vom selben Gerät oder Netz“ heissen?
 
 ## Ampel
 
-Ampel: gruen
+Ampel: rot
