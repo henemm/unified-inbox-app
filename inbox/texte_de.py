@@ -93,6 +93,8 @@ TEXTE = {
     "fehler.handgriff_art": "Diesen Handgriff gibt es nicht.",
     "fehler.handgriff_zurueck": "Dieser Handgriff ist schon zurückgenommen.",
     "fehler.handgriff_ohne_absender": "In dieser Unterhaltung gibt es keinen fremden Absender, der sich festlegen ließe.",
+    "fehler.handgriff_bis": "„Später“ braucht einen Zeitpunkt in der Zukunft, höchstens ein Jahr voraus; andere Handgriffe haben keinen.",
+    "fehler.handgriff_ohne_antwort": "„Nur wenn keine Antwort kommt“ geht nur bei „Später“ und nur, wenn deine Nachricht die letzte ist.",
     "fehler.offen_tage": "Die Zahl der Tage, nach denen nichts mehr als offen gilt, muss zwischen 1 und 3650 liegen.",
     "fehler.kennung_zusammengefuehrt": "Diese Adresse oder Nummer kam durch eine Zusammenführung dazu. Bitte die Zusammenführung zurücknehmen.",
     "fehler.zeitpunkt": "Das ist kein gültiger Zeitpunkt.",

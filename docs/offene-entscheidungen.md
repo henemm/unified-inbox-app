@@ -167,3 +167,12 @@ Diese Fragen entscheidet der Betreiber erst, wenn Messwerte vorliegen:
 - **Entscheidung (vom Tech Lead, #92):** Die Suchseite zeigt Unterhaltungen, Personen und Termine als Bereiche untereinander (in dieser Reihenfolge); Bereiche ohne Treffer fehlen. Treffer sind gelb markiert, Personen nennen, wo der Treffer lag („Gefunden im Namen / in der Kennung / im Merkmal“).
 - **Begründung:** Fortsetzung des freigegebenen Entwurfs der Suche plus Bereich Personen nach der Produktentscheidung M1; die Variante B (andere Bedienform) wäre eine neue Bedienung ohne Gewinn.
 - **Umkehrbar:** Ja, nur Oberfläche und Texte.
+
+### Später: wann eine zurückgestellte Unterhaltung zurückkommt (#206)
+
+Entschieden am 25.12.2026, im Leitstand bestätigt.
+
+- **Entscheidung:** Eine zurückgestellte Unterhaltung kommt zum gewählten Zeitpunkt zurück, oder früher, sobald eine neue eingehende Nachricht kommt (eigene Antworten holen sie nicht zurück). Sie trägt dann eine Marke „wieder da“. Die Marke bleibt, bis ein weiterer Handgriff an dieser Unterhaltung folgt: Jeder weitere Handgriff (Erledigt, erneut Später oder jeder andere) löst das Später ab; ein erneutes Später ersetzt das alte. Später geht höchstens ein Jahr voraus.
+- **Warum:** Eine neue Nachricht soll nie unbemerkt im Zurückgestellten liegen. Die Rückkehr wird beim Lesen berechnet, ohne Zeitgeber im Hintergrund; so kann nichts liegen bleiben, wenn der Dienst eine Weile nicht lief. Dass jeder Handgriff ablöst, hält die Regel einfach: Wer eine Unterhaltung wieder anfasst, hat sie gesehen.
+- **Nicht gewählt:** nur der Zeitpunkt holt zurück (neue Nachrichten blieben bis dahin verborgen); nur Erledigt und erneutes Später lösen ab (ein Wichtig oder Nicht persönlich ließe eine alte Marke stehen).
+- **Umkehrbar:** Ja; die Regel steht an einer Stelle im Speicher, gespeichert wird nur der Handgriff mit Zeitpunkt.

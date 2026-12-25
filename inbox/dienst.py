@@ -676,9 +676,13 @@ async def unterhaltung_erledigt(anfrage: web.Request) -> web.Response:
 
 
 async def handgriff(anfrage: web.Request) -> web.Response:
-    """Ein Handgriff im Eingang ins Protokoll (#192); dieselbe Methode wie überall, nur der Betreiber."""
-    art = await _schalter(anfrage, "art")
-    return _antwort({"handgriff": anfrage.app[SPEICHER].handgriff(art, _nummer(anfrage))})
+    """Ein Handgriff im Eingang ins Protokoll (#192); dieselbe Methode wie überall, nur der Betreiber. Später trägt `bis`
+    und wahlweise `ohne_antwort` (#206)."""
+    daten = await _koerper(anfrage, {"art", "bis", "ohne_antwort"})
+    if "art" not in daten:
+        raise Fehler("eingabe")
+    return _antwort({"handgriff": anfrage.app[SPEICHER].handgriff(daten["art"], _nummer(anfrage), bis=daten.get("bis"),
+                                                                  ohne_antwort=daten.get("ohne_antwort", False))})
 
 
 async def handgriff_zurueck(anfrage: web.Request) -> web.Response:
