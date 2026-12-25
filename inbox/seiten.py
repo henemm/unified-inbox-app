@@ -1,11 +1,17 @@
-"""Auslieferung der Web-App: die Hülle (Seite, Skript, Gestaltung), `robots.txt` und die Texte der Seiten.
+"""Auslieferung der Web-App: die Hülle (Seite, Skripte, Gestaltung, Manifest, Symbole), der Service Worker,
+`robots.txt` und die Texte der Seiten.
 
 Die Hülle enthält keine Daten der Instanz und lässt sich deshalb ohne Sitzung öffnen; was dahinter liegt, holt sie
 erst nach der Anmeldung über die Schnittstelle. Jede ausgelieferte Datei trägt eine strenge Inhaltsrichtlinie: nur
 eigene Skripte, Stile und Verbindungen, kein Inline-Code, keine fremden Adressen.
+
+Die Version der Hülle ist ein Prüfwert über Pfad und Inhalt ihrer Dateien, beim Start berechnet (kein Zeitstempel):
+Gleiche Dateien ergeben einen gleichen `sw.js`, sonst meldete der Browser bei jedem Neustart eine neue Version.
 """
 from __future__ import annotations
 
+import hashlib
+import json
 from pathlib import Path
 
 from aiohttp import web
@@ -14,28 +20,66 @@ from . import texte
 
 ORDNER = Path(__file__).parent / "oberflaeche"
 RICHTLINIE = ("default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; "
-              "base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
+              "base-uri 'none'; form-action 'none'; frame-ancestors 'none'; manifest-src 'self'; worker-src 'self'")
 TEXTE = "/api/texte"
+WORKER = "/sw.js"
+MANIFEST = "/manifest.webmanifest"
+PLATZHALTER = "__VERSION__"
+FARBE = "#1F6F5B"  # Akzentfarbe der App (app.css, hell)
 # Pfad → (Datei im Ordner `oberflaeche` oder None, Inhaltstyp)
 DATEIEN = {"/": ("index.html", "text/html"), "/app.js": ("app.js", "text/javascript"),
-           "/app.css": ("app.css", "text/css"), "/hinweise.js": ("hinweise.js", "text/javascript"), "/robots.txt": (None, "text/plain")}
+           "/app.css": ("app.css", "text/css"), "/hinweise.js": ("hinweise.js", "text/javascript"),
+           "/version.js": ("version.js", "text/javascript"), "/symbol-192.png": ("symbol-192.png", "image/png"),
+           "/symbol-512.png": ("symbol-512.png", "image/png"), "/symbol-apple.png": ("symbol-apple.png", "image/png"),
+           "/robots.txt": (None, "text/plain")}
+# Die Hülle in fester Reihenfolge: daraus kommen Version und Cache-Liste des Workers.
+HUELLE = ("/", "/app.js", "/hinweise.js", "/version.js", "/app.css", MANIFEST, "/symbol-192.png", "/symbol-512.png",
+          "/symbol-apple.png")
 ROBOTS = "User-agent: *\nDisallow: /\n"
+# Texte auf Deutsch (Sprache der Instanz-Vorgabe), ohne Adresse der Instanz.
+MANIFEST_INHALT = {
+    "name": "Eingang", "short_name": "Eingang", "lang": "de", "display": "standalone", "start_url": "/", "scope": "/",
+    "background_color": "#F2F4F0", "theme_color": FARBE,
+    "icons": [{"src": f"/symbol-{g}.png", "sizes": f"{g}x{g}", "type": "image/png", "purpose": zweck}
+              for g in (192, 512) for zweck in ("any", "maskable")],
+}
 # Ohne Sitzung erreichbar, nur GET.
-OFFEN = (*DATEIEN, TEXTE)
+OFFEN = (*DATEIEN, MANIFEST, WORKER, TEXTE)
 
 
-def _ausliefern(inhalt: str, art: str) -> web.Response:
-    antwort = web.Response(text=inhalt, content_type=art, charset="utf-8")
+def _ausliefern(inhalt: str | bytes, art: str) -> web.Response:
+    if isinstance(inhalt, bytes):
+        antwort = web.Response(body=inhalt, content_type=art)
+    else:
+        antwort = web.Response(text=inhalt, content_type=art, charset="utf-8")
     antwort.headers["Content-Security-Policy"] = RICHTLINIE
     return antwort
 
 
-def _datei(name: str | None, art: str):
-    inhalt = (ORDNER / name).read_text(encoding="utf-8") if name else ROBOTS
-
+def _handler(inhalt: str | bytes, art: str, koepfe: dict | None = None):
     async def handler(anfrage: web.Request) -> web.Response:
-        return _ausliefern(inhalt, art)
+        antwort = _ausliefern(inhalt, art)
+        antwort.headers.update(koepfe or {})
+        return antwort
     return handler
+
+
+def _lesen(name: str | None) -> str | bytes:
+    if name is None:
+        return ROBOTS
+    if name.endswith(".png"):
+        return (ORDNER / name).read_bytes()
+    return (ORDNER / name).read_text(encoding="utf-8")
+
+
+def version_berechnen(inhalte: dict[str, str | bytes]) -> str:
+    """SHA-256 über Pfad und Inhalt aller Dateien der Hülle und den Worker selbst, die ersten 12 Hexzeichen."""
+    pruef = hashlib.sha256()
+    for pfad in sorted(inhalte):
+        inhalt = inhalte[pfad]
+        daten = inhalt if isinstance(inhalt, bytes) else inhalt.encode("utf-8")
+        pruef.update(pfad.encode("utf-8") + b"\0" + len(daten).to_bytes(8, "big") + daten)
+    return pruef.hexdigest()[:12]
 
 
 async def web_texte(anfrage: web.Request) -> web.Response:
@@ -49,6 +93,17 @@ async def web_texte(anfrage: web.Request) -> web.Response:
 
 
 def einhaengen(app: web.Application, erwartung) -> None:
-    for pfad, (name, art) in DATEIEN.items():
-        app.router.add_get(pfad, _datei(name, art), expect_handler=erwartung)
+    """Liest die Hülle beim Start, berechnet ihre Version und hängt alle offenen Wege ein."""
+    inhalte = {pfad: _lesen(name) for pfad, (name, _) in DATEIEN.items()}
+    manifest = json.dumps(MANIFEST_INHALT, ensure_ascii=False)
+    worker = (ORDNER / "sw.js").read_text(encoding="utf-8")
+    version = version_berechnen({**{p: inhalte[p] for p in HUELLE if p in inhalte}, MANIFEST: manifest, WORKER: worker})
+    inhalte["/"] = inhalte["/"].replace(PLATZHALTER, version)
+    worker = worker.replace(PLATZHALTER, version).replace("__HUELLE__", json.dumps(list(HUELLE)))
+    for pfad, (_, art) in DATEIEN.items():
+        app.router.add_get(pfad, _handler(inhalte[pfad], art), expect_handler=erwartung)
+    app.router.add_get(MANIFEST, _handler(manifest, "application/manifest+json"), expect_handler=erwartung)
+    # Der Browser fragt `sw.js` an seinem HTTP-Cache vorbei nach; gleiche Bytes heißen: kein Update.
+    app.router.add_get(WORKER, _handler(worker, "text/javascript", {"Cache-Control": "no-cache", "Service-Worker-Allowed": "/"}),
+                       expect_handler=erwartung)
     app.router.add_get(TEXTE, web_texte, expect_handler=erwartung)

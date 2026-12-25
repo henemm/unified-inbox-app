@@ -68,6 +68,8 @@ def _antwort(daten, status: int = 200) -> web.Response:
 
 async def _koepfe(anfrage: web.Request, antwort: web.StreamResponse) -> None:
     antwort.headers.update(_KOEPFE)
+    if anfrage.path == seiten.WORKER and antwort.status == 200:  # der Browser prüft den Worker selbst nach (#55)
+        antwort.headers["Cache-Control"] = "no-cache"
 
 
 def _fehler_antwort(anfrage: web.Request, f: Fehler) -> web.Response:

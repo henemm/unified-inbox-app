@@ -8,9 +8,10 @@ VORGABE = "de"
 
 
 def text(sprache: str, schluessel: str, /, **angaben) -> str:
-    """Text in der gewünschten Sprache; unbekannte Sprache fällt auf Deutsch zurück."""
+    """Text in der gewünschten Sprache; unbekannte Sprache fällt auf Deutsch zurück. Ohne Angaben bleibt die Vorlage
+    mit ihren Platzhaltern stehen (wie in `/api/texte`)."""
     katalog = KATALOGE.get(sprache, KATALOGE[VORGABE])
-    return katalog[schluessel].format(**angaben)
+    return katalog[schluessel].format(**angaben) if angaben else katalog[schluessel]
 
 
 def sprache_aus_kopf(kopf: str | None) -> str:

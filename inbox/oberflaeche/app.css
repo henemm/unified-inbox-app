@@ -559,3 +559,8 @@ button.link { display: inline; width: auto; min-height: 44px; margin: 0; padding
 .gesperrt-text { display: block; margin-top: 4px; font-size: 13px; color: var(--mu); }
 .nur-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .ortzeile button.link { flex: 0 0 auto; white-space: nowrap; }
+
+/* Abschnitt Version in den Einstellungen (#55): gleiche Karte und Knopfform wie „Dieses Gerät“, Tippfläche ≥ 44 px. */
+.version-satz { margin: 0; color: var(--ink); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.version-satz + .knoepfe:empty { display: none; }
+.version-satz + .knoepfe .knopf { flex: 0 1 auto; min-height: 44px; min-width: 44px; }

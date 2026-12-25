@@ -126,7 +126,7 @@ async def test_ohne_ueberblick_frueherer_tag_und_ausfall(dienst, monat, browser)
         await s.locator("ul.aussagen").first.wait_for()
         assert gestern.split("-")[2].lstrip("0") in await _text(s, ".datum")
     _abgelegt(speicher)
-    async with seite(dienst, browser, HANDY, angemeldet=True) as s:  # Abruf schlägt fehl
+    async with seite(dienst, browser, HANDY, angemeldet=True, worker=False) as s:  # Abruf schlägt fehl
         await s.route("**/api/ueberblick", lambda r: r.abort())
         await s.reload()
         await hinweis(s)
@@ -260,7 +260,7 @@ async def test_termine_nennen_den_beleg(dienst, monat, browser):  # #50
 
 @pytest.mark.parametrize("browser", BROWSER)
 async def test_seite_laedt_nicht_karte_mit_noch_einmal(dienst, monat, browser):  # #130
-    async with seite(dienst, browser, HANDY, angemeldet=True) as s:
+    async with seite(dienst, browser, HANDY, angemeldet=True, worker=False) as s:
         await s.locator(".karte.ueberblick, .hinweiskarte").first.wait_for()
         await s.route("**/api/heute", lambda r: r.abort())
         await s.reload()
