@@ -416,6 +416,22 @@ SCHEMA = (
         OR NEW.unterhaltung IS NOT OLD.unterhaltung OR NEW.nachricht IS NOT OLD.nachricht
     BEGIN SELECT RAISE(ABORT, 'ausgang_unveraenderlich'); END;
     """,
+    # Stufe 19 (Härtung der Senden-Schnittstelle, #143): Ablage und Ergebnis müssen zusammenpassen. Was nicht gesendet
+    # wurde (abgelehnt, teilweise, fehler), steht nie als abgelegt oder mit Ablagefehler im Protokoll, sondern auf `keine`.
+    """
+    DROP TRIGGER ausgang_nur_ergebnis;
+    CREATE TRIGGER ausgang_nur_ergebnis BEFORE UPDATE ON ausgang
+    WHEN (NEW.ergebnis IN ('abgelehnt', 'teilweise', 'fehler') AND NEW.ablage != 'keine')
+        OR (OLD.ergebnis != 'offen' AND (NEW.ergebnis IS NOT OLD.ergebnis OR NEW.fehlertext IS NOT OLD.fehlertext
+                                       OR NEW.message_id IS NOT OLD.message_id))
+        OR ((OLD.ablage != 'offen' OR NEW.ergebnis = 'offen') AND (NEW.ablage IS NOT OLD.ablage OR NEW.ablage_text IS NOT OLD.ablage_text))
+        OR NEW.id IS NOT OLD.id OR NEW.einmal_schluessel IS NOT OLD.einmal_schluessel
+        OR NEW.zeit IS NOT OLD.zeit OR NEW.konto IS NOT OLD.konto OR NEW.an_name IS NOT OLD.an_name
+        OR NEW.an_adresse IS NOT OLD.an_adresse OR NEW.betreff IS NOT OLD.betreff OR NEW.herkunft IS NOT OLD.herkunft
+        OR NEW.geaendert IS NOT OLD.geaendert OR NEW.geraet IS NOT OLD.geraet OR NEW.pruefwert IS NOT OLD.pruefwert
+        OR NEW.unterhaltung IS NOT OLD.unterhaltung OR NEW.nachricht IS NOT OLD.nachricht
+    BEGIN SELECT RAISE(ABORT, 'ausgang_unveraenderlich'); END;
+    """,
 )
 ZUSAGEN = ("zugesagt", "abgesagt", "vielleicht", "offen")  # Zusage eines Teilnehmers; None heißt unbekannt
 AUSGANG_ERGEBNISSE = ("gesendet", "abgelehnt", "teilweise", "fehler")  # Endwerte; davor steht jeder Eintrag auf „offen“

@@ -6,7 +6,9 @@ Die Kennungen AC-… verweisen auf docs/specs/fast/antworten-senden-schnittstell
 import ast
 import email
 import email.policy
+import asyncio
 import sqlite3
+import threading
 from pathlib import Path
 
 import pytest
@@ -306,3 +308,44 @@ def test_ablage_nur_nach_ergebnis(speicher):  # F-B
     # Mit dem Ergebnis zugleich darf sie wechseln (Nicht-gesendet: keine), danach auch einzeln.
     assert speicher.ausgang_ergebnis(nr, "gesendet")["ablage"] == "offen"
     assert speicher.ausgang_ablage(nr, "abgelegt")["ablage"] == "abgelegt"
+
+
+async def test_gleichzeitige_wiederholung_bekommt_laeuft(bauen, speicher, smtp, imap, monkeypatch):  # #143 (1)
+    from inbox import senden as senden_modul
+    echt, frei, begonnen = senden_modul.uebermitteln, threading.Event(), threading.Event()
+
+    def haltend(*args, **kwargs):
+        begonnen.set()
+        assert frei.wait(10)
+        return echt(*args, **kwargs)
+    monkeypatch.setattr(senden_modul, "uebermitteln", haltend)
+    client, nummer = await bauen()
+    wert = await sitzung(client)
+    erste = asyncio.ensure_future(schicken(client, pfad(nummer), koerper(schluessel="k-lauf"), sitzung=wert))
+    assert await asyncio.to_thread(begonnen.wait, 10)
+    zweite = await schicken(client, pfad(nummer), koerper(schluessel="k-lauf"), sitzung=wert)
+    assert zweite.status == 409 and zweite.headers["Retry-After"] == "2"
+    assert (await zweite.json())["fehler"] == "laeuft" and "ausgang" not in await zweite.json()
+    frei.set()
+    erste = await erste
+    assert erste.status == 200 and (await erste.json())["ausgang"]["ergebnis"] == "gesendet"
+    dritte = await schicken(client, pfad(nummer), koerper(schluessel="k-lauf"), sitzung=wert)
+    assert dritte.status == 200 and (await dritte.json()) == (await erste.json())
+    assert len(smtp.mails) == 1 and len(ausgang(speicher)) == 1
+
+
+def test_ablage_passt_zum_ergebnis(speicher):  # #143 (2), mit rohem SQL
+    nr = _eintrag(speicher)["nummer"]
+    for ergebnis in ("abgelehnt", "teilweise", "fehler"):
+        for ablage in ("abgelegt", "fehler", "offen"):
+            with pytest.raises(sqlite3.DatabaseError):
+                speicher.db.execute("UPDATE ausgang SET ergebnis = ?, ablage = ? WHERE id = ?", (ergebnis, ablage, nr))
+    assert speicher.ausgang_holen(nr)["ergebnis"] == "offen"
+    speicher.db.execute("UPDATE ausgang SET ergebnis = 'abgelehnt', ablage = 'keine' WHERE id = ?", (nr,))
+    assert speicher.ausgang_holen(nr)["ablage"] == "keine"
+    # Ein gesendeter Eintrag darf weiter abgelegt werden.
+    zweiter = speicher.ausgang_anlegen({"einmal_schluessel": "k-z", "konto": "mail-privat", "an_name": "Anna Beispiel",
+                                        "an_adresse": ANNA, "betreff": "Re: x", "herkunft": {"art": "betreiber"},
+                                        "geaendert": False, "geraet": "Telefon Dachs", "pruefwert": "0" * 64, "message_id": "<z@k.example>"})
+    speicher.ausgang_ergebnis(zweiter["nummer"], "gesendet")
+    assert speicher.ausgang_ablage(zweiter["nummer"], "abgelegt")["ablage"] == "abgelegt"

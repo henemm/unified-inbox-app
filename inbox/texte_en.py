@@ -151,7 +151,7 @@ TEXTE = {
     "nachschlagen.falsch": "Wrong person",
     "nachschlagen.linkedin": "Search LinkedIn for the name",
     "fehler.ohne_quelle": "The result does not give a found source for every detail and was discarded.",
-    "fehler.laeuft": "A lookup for this person is already running.",
+    "fehler.laeuft": "This is already running; please try again in a moment.",
     "fehler.gesperrt": "This person is not looked up because they are hidden from Claude.",
     "betrieb.zugang_aufruf": "Usage: python -m inbox zugang anlegen \"<label>\" | zugang liste | zugang widerrufen <number>",
     "betrieb.zugang_angelegt": "Access {nummer} created. Key (visible only now, please store it safely right away): {schluessel}",
