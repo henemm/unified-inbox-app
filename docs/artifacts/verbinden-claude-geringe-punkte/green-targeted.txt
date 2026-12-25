@@ -4,13 +4,14 @@ rootdir: /Users/hem/Developer/unified-inbox-app/.claude/worktrees/issue-110-geri
 configfile: pytest.ini
 plugins: aiohttp-1.1.1, asyncio-1.5.0
 asyncio: mode=Mode.AUTO, debug=False, asyncio_default_fixture_loop_scope=function, asyncio_default_test_loop_scope=function
-collected 159 items
+collected 165 items
 
 tests/test_oauth.py ..............................                       [ 18%]
-tests/test_konnektor.py ................................................ [ 49%]
-.............                                                            [ 57%]
-tests/test_seiten.py ..........                                          [ 63%]
-tests/test_speicher.py ................................................. [ 94%]
-.........                                                                [100%]
+tests/test_konnektor.py ................................................ [ 47%]
+.............                                                            [ 55%]
+tests/test_seiten.py ...........                                         [ 61%]
+tests/test_speicher.py ................................................. [ 91%]
+.........                                                                [ 96%]
+tests/test_installierbar.py .....                                        [100%]
 
-============================= 159 passed in 3.35s ==============================
+============================= 165 passed in 18.89s =============================

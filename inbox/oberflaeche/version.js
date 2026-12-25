@@ -15,6 +15,13 @@ let neugeladen = false; // Merker: genau ein Neuladen
 let anzeigen = null; // zeichnet den Abschnitt in den Einstellungen neu
 
 const sw = () => navigator.serviceWorker || null;
+// Trusted Types (#110): Die Richtlinie der Seite verlangt Skript-Adressen als TrustedScriptURL. Die einzige erlaubte
+// ist die des Workers; ohne Trusted Types im Browser bleibt es die einfache Adresse.
+const WORKER = '/sw.js';
+const richtlinie = globalThis.trustedTypes?.createPolicy('worker', {
+  createScriptURL: (u) => { if (u === WORKER) return u; throw new TypeError(u); },
+}) || null;
+const adresse = (u) => (richtlinie ? richtlinie.createScriptURL(u) : u);
 const seitenVersion = () => document.querySelector('meta[name="huellenversion"]')?.getAttribute('content') || '';
 
 function el(name, eigenschaften = {}, ...kinder) {
@@ -109,7 +116,7 @@ export async function starten(texte) {
   // Kein Neuladen bei der Erstinstallation: Ohne vorherigen steuernden Worker zählt nur ein getipptes „Aktualisieren“.
   sw().addEventListener('controllerchange', () => { if (hatteSteuernden || gewuenscht) neuladen(); });
   try {
-    registrierung = await sw().register('/sw.js', { scope: '/', updateViaCache: 'none' });
+    registrierung = await sw().register(adresse(WORKER), { scope: '/', updateViaCache: 'none' });
   } catch {
     return; // etwa im privaten Fenster: dann ohne Worker
   }

@@ -15,7 +15,8 @@ OFFEN = {"/": "text/html", "/app.js": "text/javascript", "/app.css": "text/css",
          "/api/texte": "application/json"}
 GESCHLOSSEN = ("/index.html", "/api/stand", "/api/personen", "/api/anmeldung/geraete", "/app.png", "/api/texte/de")
 RICHTLINIE = ("default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; "
-              "base-uri 'none'; form-action 'none'; frame-ancestors 'none'; require-trusted-types-for 'script'")  # #110
+              "base-uri 'none'; form-action 'none'; frame-ancestors 'none'; trusted-types worker; "
+              "require-trusted-types-for 'script'")  # #110
 
 
 @pytest.fixture
@@ -102,3 +103,12 @@ def test_skripte_der_web_app_schreiben_kein_html_und_fuehren_nichts_aus():  # #1
     stellen = re.compile(r"innerHTML|outerHTML|insertAdjacentHTML|document\.write|\beval\s*\(|new\s+Function|srcdoc")
     for datei in ordner.glob("*.js"):
         assert not stellen.search(datei.read_text(encoding="utf-8")), datei.name
+
+
+def test_worker_laden_nur_ueber_die_richtlinie():  # #110 AC-9: Skript-Adressen nur als TrustedScriptURL
+    ordner = Path(__file__).parent.parent / "inbox" / "oberflaeche"
+    roh = re.compile(r"""\.register\(\s*['"`]|new\s+(Shared)?Worker\s*\(|importScripts""")
+    for datei in ordner.glob("*.js"):
+        assert not roh.search(datei.read_text(encoding="utf-8")), datei.name
+    version = (ordner / "version.js").read_text(encoding="utf-8")
+    assert "createPolicy('worker'" in version and "createScriptURL" in version and "register(adresse(" in version
