@@ -389,3 +389,22 @@ def test_an_mich_ist_keine_persoenliche_unterhaltung_und_kein_kontakt():
     assert "an_mich" in regeln.UNTERHALTUNG_ARTEN
     assert "an_mich" not in regeln.KONTAKT_ARTEN
     assert regeln.person_entsteht("an_mich", "mail", "ida@sommer-familie.example", False, "", False) is False
+
+
+# ---- Fehlerwort im Betreff einer Meldung (#191, AC-2) ---------------------------------------------------------------
+
+@pytest.mark.parametrize("titel", [
+    "Sicherung fehlgeschlagen", "Fehler beim Abruf", "FEHLER: Speicher voll", "Drucker nicht erreichbar",
+    "Backup failed", "Job failure on host", "Error 503", "Website down", "Server ist DOWN!", "Lauf (failed)",
+    "Nicht erreichbar: Kamera",
+])
+def test_fehler_betreff_erkennt_fehlerwoerter(titel):
+    assert regeln.fehler_betreff(titel) is True
+
+
+@pytest.mark.parametrize("titel", [
+    "Prüfung fehlerfrei abgeschlossen", "Fehlerfrei", "Monthly cost breakdown", "Breakdown", "Download bereit",
+    "Errors", "Fehlerliste", "erreichbar ab Montag", "Ihre Sendung ist unterwegs", "", None,
+])
+def test_fehler_betreff_ignoriert_aehnliche_woerter(titel):
+    assert regeln.fehler_betreff(titel) is False
