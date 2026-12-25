@@ -574,6 +574,7 @@ TEXTE = {
     "web.hinweis.mitteilung.ueberblick": "Today’s overview is ready.",
     "web.hinweis.mitteilung.person": "A selected person has written.",
     "web.hinweis.mitteilung.quelle": "A source has been down for a while.",
+    "web.hinweis.mitteilung.probe": "Test: notifications arrive on this device.",
 }
 
 # Die Web-App erhält nur `web.*` (/api/texte); dieselben Wortlaute zum Nachschlagen gelten dort unter `web.person.wer.*`.
