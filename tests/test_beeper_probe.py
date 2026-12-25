@@ -93,6 +93,7 @@ class Nachbau:
         self.gesund, self.code_ok, self.registrieren = True, True, False
         self.fehlercode, self.umleitung, self.cli_kaputt = 0, "", ()
         self.kopplungen = {}                                # Netz -> Liste aus (Exit-Code, Status danach)
+        self.plaetze = {}                                   # Netz -> (Status der lokalen Brücke, Status sonst)
         self.aelteste, self.prozess, self.ausgabe = {}, None, ""
         self.server = ThreadingHTTPServer(("127.0.0.1", 0), self._griff())
         self.server.daemon_threads = True
@@ -116,9 +117,9 @@ class Nachbau:
         (self.stubs / name).write_text(text)
         (self.stubs / name).chmod(0o755)
 
-    def konf(self, ohne=None):
-        zeilen = [f'{k}="{v.format(stubs=self.stubs)}"\n' for k, v in KONF.items() if k != ohne]
-        (self.tmp / "probe.conf").write_text("".join(zeilen))
+    def konf(self, ohne=None, zeichen='"'):
+        zeilen = [f"{k}={zeichen}{v.format(stubs=self.stubs)}{zeichen}\n" for k, v in KONF.items() if k != ohne]
+        (self.tmp / "probe.conf").write_text("# Einstellungen\n\n" + "".join(zeilen))
 
     # --- HTTP ---
     def _griff(self):
@@ -219,6 +220,8 @@ class Nachbau:
                 f["knoepfe"].append(rest.pop(0))
             elif wort in ("--msgbox", "--yesno", "--inputbox", "--infobox"):
                 f["art"], f["text"] = wort[2:], rest.pop(0)
+        eingriffe = [a[0] for a in self.aufrufe("systemctl") if EINHEITEN[0] in a]
+        f["beeper_an"] = bool(eingriffe) and eingriffe[-1] in ("start", "enable")
         self.protokoll.append(("fenster", f))
         vorgabe = {"Anmeldung bei Beeper": "probe@beispiel.example", "Code aus der Mail": "123456"}
         return self._reaktion(f), vorgabe.get(f["titel"], "") if f["art"] == "inputbox" else ""
@@ -243,16 +246,23 @@ class Nachbau:
         elif befehl == "verify status --json":
             return 0, json.dumps({"verification": {"state": self._weiter(self.geraet)}})
         elif befehl == "bridges list --json":
-            return 0, json.dumps({"bridges": [{"id": f"local-{n}", "name": NETZE[n], "status": self._platz(n)}
-                                              for n in NETZE]})
+            liste = [b for n in NETZE for b in self._bruecken(n)]
+            return 0, json.dumps({"success": True, "data": liste, "error": None})
         elif befehl.startswith("accounts add"):
             return self._koppeln("signal" if "signal" in befehl else "whatsapp"), ""
         return 0, "{}" if "--json" in angaben else ""
 
-    def _platz(self, netz):
-        """Ein Konto belegt den Platz seines Netzes, verbunden oder nicht."""
+    def _bruecken(self, netz):
+        """Zwei Einträge je Netz wie beim echten Werkzeug. Es zählt der lokale: Ein Konto belegt dort den Platz, ob
+        verbunden oder nicht. Cloud-Eintrag und verschachteltes Konto sagen mit Absicht das Gegenteil."""
         belegt = any(k["netz"] == netz and k["folge"][0] is not None for k in self.konten)
-        return "limit_reached" if belegt else "available"
+        lokal, sonst = ("limit_reached", "available") if belegt else ("available", "limit_reached")
+        lokal, sonst = self.plaetze.get(netz, (lokal, sonst))
+        gleich = {"type": netz, "network": NETZE[netz], "displayName": NETZE[netz], "activeAccountCount": 1,
+                  "supportsMultipleAccounts": False}
+        return [{"id": netz, "provider": "cloud", "status": sonst, "accounts": [], **gleich},
+                {"id": f"local-{netz}", "provider": "local", **({"status": lokal} if lokal else {}), **gleich,
+                 "accounts": [{"id": i, "status": sonst} for i in (f"local-konto-{netz}", f"local-{netz}")]}]
 
     def _koppeln(self, netz):
         folge = self.kopplungen.get(netz) or []
@@ -267,7 +277,7 @@ class Nachbau:
                 "TERM": "xterm", "BP_TEST": "1", "BP_KONF": str(self.tmp / "probe.conf"), "BP_STAND": str(self.stand),
                 "BP_API": self.api, "BP_BHOME": str(self.bhome), "BP_CLI": str(self.stubs / "beeper"),
                 "BP_PY": str(QUELLE / "probe.py"), "BP_HC": str(self.stubs / "melder"), "BP_GRENZE": "60",
-                "BP_WARTE_VERBUNDEN": "1", "BP_WARTE_KOPPELN": "1", "BP_WARTE_GERAET": "1", "BP_TAKT": "0.1",
+                "BP_WARTE_VERBUNDEN": "0", "BP_WARTE_KOPPELN": "0", "BP_WARTE_GERAET": "1", "BP_TAKT": "0.1",
                 "BEEPER_PROBE_API": self.api, "BEEPER_PROBE_STAND": str(self.stand),
                 "BEEPER_PROBE_ZIEL": str(self.ziel), "BEEPER_PROBE_KONF": str(self.tmp / "probe.conf"),
                 "BEEPER_PROBE_DATEN": str(self.tmp / "daten"), "BEEPER_PROBE_DIENST": "active"} | mehr
@@ -361,6 +371,7 @@ def beendet(n, schritt):
         assert letzter_eingriff(n, einheit)[:2] == ["disable", "--now"]
     assert re.search(rf"abbruch schritt={re.escape(schritt)} ", n.datei("ablauf.log")), n.datei("ablauf.log")
     assert re.fullmatch(rf"(abgebrochen|angehalten) \S+ {re.escape(schritt)}\n", n.datei("zustand"))
+    assert not [f["titel"] for f in n.fenster() if "Beeper ist wieder ausgeschaltet" in f["text"] and f["beeper_an"]]
 
 
 def beide_reihenfolgen(*paare):
@@ -414,7 +425,7 @@ def test_ac3_nur_whatsapp_wird_gekoppelt(nachbau):
 @pytest.mark.parametrize("netz", NETZE)
 def test_ac4_belegter_platz_wird_nicht_gekoppelt(nachbau, netz, kennungen):
     ein_netz(nachbau, netz, *kennungen)
-    rc = nachbau.einrichten()
+    rc = nachbau.einrichten(BP_WARTE_VERBUNDEN="1")
     assert nachbau.gekoppelt() == []
     hinweis_belegt(nachbau, netz)
     assert rc != 0
@@ -461,6 +472,49 @@ def test_fehler_beim_koppeln_und_platz_frei_zeigt_neuen_code(nachbau, netz):
     laeuft(nachbau)
 
 
+@pytest.mark.parametrize("lokal, sonst, koppelt", [
+    ("available", "limit_reached", True), ("limit_reached", "available", False),
+    (None, "available", False), ("neuer_status", "available", False)])
+def test_platz_zaehlt_nur_am_eintrag_der_lokalen_bruecke(nachbau, lokal, sonst, koppelt):
+    """Weder der Cloud-Eintrag noch ein verschachteltes Konto zählt; ein unbekannter Status gilt als belegt."""
+    ein_netz(nachbau, "whatsapp", None)
+    nachbau.plaetze["whatsapp"] = (lokal, sonst)
+    nachbau.einrichten()
+    assert nachbau.gekoppelt() == (["local-whatsapp"] if koppelt else [])
+    if koppelt:
+        laeuft(nachbau)
+    else:
+        hinweis_belegt(nachbau, "whatsapp")
+
+
+@pytest.mark.parametrize("belegt", NETZE)
+def test_ein_belegtes_netz_verhindert_auch_die_kopplung_des_anderen(nachbau, belegt):
+    nachbau.konten = [konto(belegt, "disconnected")]
+    nachbau.einrichten()
+    assert nachbau.gekoppelt() == []
+    hinweis_belegt(nachbau, belegt)
+
+
+@pytest.mark.parametrize("kennungen", beide_reihenfolgen(("connected", ("disabled", WARNTEXT))))
+@pytest.mark.parametrize("netz", NETZE)
+def test_warntext_haelt_die_einrichtung_an(nachbau, netz, kennungen):
+    ein_netz(nachbau, netz, *kennungen)
+    assert nachbau.einrichten() != 0
+    assert nachbau.gekoppelt() == []
+    assert re.fullmatch(rf"angehalten \S+ {netz}:warntext\n", nachbau.datei("zustand"))
+    assert all(letzter_eingriff(nachbau, e)[:2] == ["disable", "--now"] for e in EINHEITEN)
+    letztes = nachbau.fenster()[-1]
+    assert (letztes["titel"], letztes["beeper_an"]) == ("Einrichtung beendet", False)
+    assert WARNTEXT not in nachbau.ausgabe + nachbau.datei("ablauf.log")
+
+
+def test_unlesbare_konten_werden_nicht_gekoppelt(nachbau):
+    nachbau.fehlercode = 500
+    nachbau.einrichten()
+    assert nachbau.gekoppelt() == []
+    beendet(nachbau, "konten")
+
+
 # --- Zusammengefasster Zustand je Netz (AC-6 bis AC-8) ---
 
 @pytest.mark.parametrize("kennungen", beide_reihenfolgen(("connected", "disabled")))
@@ -496,6 +550,17 @@ def test_konten_nennt_je_netz_eine_zeile(nachbau, eins, zwei, zusammen):
     assert sorted(lauf.stdout.splitlines()) == [f"signal {zusammen}", "whatsapp connected"]
 
 
+def test_konten_verraet_einen_warntext_ohne_seinen_wortlaut(nachbau):
+    ein_netz(nachbau, "signal", "connected", ("disabled", WARNTEXT))
+    lauf = nachbau.probe("konten")
+    assert sorted(lauf.stdout.splitlines()) == ["signal warntext", "whatsapp connected"]
+
+
+def test_ein_frueher_abgelegter_lesetoken_wird_nicht_mehr_benutzt(nachbau):
+    (nachbau.stand / "lesetoken").write_text("anderer-zugang")
+    assert nachbau.probe("konten").returncode == 0
+
+
 @pytest.mark.parametrize("fehlercode, erwartet", [(401, True), (403, True), (500, False)])
 def test_konten_meldet_abgelehnten_zugang_mit_eigenem_code(nachbau, fehlercode, erwartet):
     nachbau.fehlercode = fehlercode
@@ -516,6 +581,15 @@ def test_ac8_messung_nutzt_die_aktive_kennung(nachbau, netz, kennungen):
     tag = date.fromisoformat(wert["rueckblick"][netz])
     assert date(2026, 10, 10) <= tag <= date(2026, 10, 10) + timedelta(days=2)
     assert not [p for _, p in nachbau.aufrufe("anfrage") if f"accountIDs={alt}" in p]
+
+
+@pytest.mark.parametrize("tage", beide_reihenfolgen(("2026-10-10", "2026-03-03")))
+def test_rueckblick_bei_zwei_aktiven_kennungen_nimmt_den_fruehesten_tag(nachbau, tage):
+    ein_netz(nachbau, "signal", "connected", "connected")
+    nachbau.aelteste = {f"signal-{i}": f"{tag}T08:00:00Z" for i, tag in enumerate(tage, 1)}
+    nachbau.probe("messen")
+    tag = date.fromisoformat(nachbau.zeile("messwerte.jsonl")["rueckblick"]["signal"])
+    assert date(2026, 3, 3) <= tag <= date(2026, 3, 5)
 
 
 # --- Nur lesen (AC-9, AC-9b) ---
@@ -607,9 +681,11 @@ def test_ac10_abgleich_verlangt_keine_bestaetigung(nachbau, folge):
     laeuft(nachbau)
 
 
-def test_fehlende_bestaetigung_wird_weiter_verlangt(nachbau):
-    nachbau.geraet = ["needs-verification"]
-    nachbau.einrichten()
+@pytest.mark.parametrize("folge", [["needs-verification"], ["initializing"] * 5 + ["needs-verification"]])
+def test_fehlende_bestaetigung_wird_weiter_verlangt(nachbau, folge):
+    """Auch wenn sie erst nach dem Abgleich verlangt wird."""
+    nachbau.geraet = list(folge)
+    nachbau.einrichten(BP_WARTE_GERAET="10")
     assert len(nachbau.fenster("Neues Gerät bestätigen")) == 1
     assert ["verify"] in nachbau.aufrufe("beeper")
 
@@ -778,14 +854,30 @@ def test_waechter_meldet_nur_mit_allen_angaben(nachbau, ohne):
     assert gemeldet == ([] if ohne else [erwartet])
 
 
+@pytest.mark.parametrize("zeichen", ["", "'", '"'])
+def test_einstellungen_mit_und_ohne_anfuehrungszeichen(nachbau, zeichen):
+    nachbau.konf(zeichen=zeichen)
+    nachbau.probe("waechter", BEEPER_PROBE_DIENST="inactive")
+    nachbau.einrichten()
+    assert [a[-2] for a in nachbau.aufrufe("sudo")] == [KONF["LEITSTAND"]]
+    assert [a[1] for a in nachbau.aufrufe("melder")] == [KONF["LEITSTAND"]]
+
+
+def test_ohne_einstellungsdatei_beginnt_die_einrichtung_nicht(nachbau):
+    (nachbau.tmp / "probe.conf").unlink()
+    assert nachbau.einrichten() != 0
+    assert "probe.conf fehlt" in " ".join(nachbau.ausgabe.split())
+    assert nachbau.aufrufe("systemctl") == nachbau.fenster() == []
+
+
 VERBOTEN = {
     "Heimatpfad": r"/home/|/Users/",
     "IP-Adresse": r"\b(?!127\.0\.0\.1\b)\d{1,3}(?:\.\d{1,3}){3}\b",
-    "IPv6-Adresse": r"\[(?!::1\])[0-9a-fA-F]*:[0-9a-fA-F:]+\]",
+    "IPv6-Adresse": r"\b[0-9a-fA-F]{1,4}::|\b(?:[0-9a-fA-F]{1,4}:){4}",
     "Mail-Adresse": r"[\w.+-]+@[\w-]+\.[a-z]{2,}",
     "fremde Domain": r"\b(?!(?:[\w-]+\.)*beeper\.com\b)(?:[\w-]+\.)+(?:com|net|org|de|eu|io|dev|ch|at)\b",
     # Ein fest eingetragener Benutzer außer dem eigenen der Probe, als Aufruf in Bash oder Python.
-    "Benutzer": r"""sudo["',\s]+-u["',\s]+(?!beeper\b)[a-z]\w*|^(?:User|Group)=(?!(?:beeper|root)$).+""",
+    "Benutzer": r"""sudo -u ["']?(?!beeper\b)\w|["']-u["'], *["'](?!beeper\b)|^(?:User|Group)=(?!(?:beeper|root)$)""",
 }
 
 

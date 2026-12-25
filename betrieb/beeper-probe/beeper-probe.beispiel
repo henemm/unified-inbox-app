@@ -1,0 +1,15 @@
+# Einstellungen der Beeper-Probe (betrieb/beeper-probe/). Kopie nach /etc/beeper-probe.conf, Rechte 640, gehört root.
+# Form: je Zeile NAME=wert, ohne Leerzeichen um „=“, mit oder ohne Anführungszeichen,
+# ohne „$“ und andere Sonderzeichen der Shell.
+# Hier stehen nur Platzhalter; die echten Werte gibt es nur in der Kopie auf dem Server, nie im Repo.
+#
+# Meldungen über Ende, Abbruch und Anhalten der Probe gehen so hinaus, als MELDE_BENUTZER ausgeführt:
+#   MELDE_PROGRAMM send LEITSTAND "<Text>"
+# Fehlt eine der drei Angaben, wird nichts gemeldet; die Probe läuft trotzdem.
+
+# Empfänger der Meldungen.
+LEITSTAND=
+# Benutzer auf dem Server, unter dem das Programm läuft.
+MELDE_BENUTZER=
+# Voller Pfad des Programms.
+MELDE_PROGRAMM=
