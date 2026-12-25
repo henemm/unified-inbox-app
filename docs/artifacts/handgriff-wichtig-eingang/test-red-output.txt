@@ -1,0 +1,526 @@
+============================= test session starts ==============================
+platform darwin -- Python 3.13.18, pytest-9.2.0, pluggy-1.7.0
+rootdir: /Users/hem/Developer/unified-inbox-app/.claude/worktrees/enumerated-forging-plum
+configfile: pytest.ini
+plugins: aiohttp-1.1.1, asyncio-1.5.0
+asyncio: mode=Mode.AUTO, debug=False, asyncio_default_fixture_loop_scope=function, asyncio_default_test_loop_scope=function
+collected 46 items
+
+tests/test_handgriff_wichtig.py FFFFFFFFFFF                              [ 23%]
+tests/test_oberflaeche_wichtig.py FsFFsFFFsFFsFFsFFsFFsFFsFFsFFsFFsFF    [100%]
+
+=================================== FAILURES ===================================
+________________ test_wichtig_hat_wirkung_und_gilt_je_absender _________________
+tests/test_handgriff_wichtig.py:43: in test_wichtig_hat_wirkung_und_gilt_je_absender
+    assert wirkung(s, eintrag["id"]) == 1
+E   assert 0 == 1
+E    +  where 0 = wirkung(<inbox.speicher.Speicher object at 0x10b9e1e80>, 1)
+_______ test_wichtig_fuer_einen_anderen_absender_ist_ein_eigener_eintrag _______
+tests/test_handgriff_wichtig.py:54: in test_wichtig_fuer_einen_anderen_absender_ist_ein_eigener_eintrag
+    assert a["id"] != b["id"] and wirkung(s, a["id"]) == wirkung(s, b["id"]) == 1
+E   assert (1 != 2 and 0 == 1)
+E    +  where 0 = wirkung(<inbox.speicher.Speicher object at 0x10b9b7390>, 2)
+___________________ test_wichtig_ohne_gegenueber_geht_nicht ____________________
+tests/test_handgriff_wichtig.py:61: in test_wichtig_ohne_gegenueber_geht_nicht
+    with fehler("handgriff_ohne_absender"):
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   Failed: DID NOT RAISE Fehler
+______________ test_ruecknahme_hebt_wichtig_auf_und_bleibt_stehen ______________
+tests/test_handgriff_wichtig.py:72: in test_ruecknahme_hebt_wichtig_auf_und_bleibt_stehen
+    assert s.unterhaltung(u)["wichtig"] is True
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   KeyError: 'wichtig'
+___________ test_feld_wichtig_in_eingang_und_bereichen_auch_kuenftig ___________
+tests/test_handgriff_wichtig.py:87: in test_feld_wichtig_in_eingang_und_bereichen_auch_kuenftig
+    assert all(u["wichtig"] is False for u in alle_listen(s))
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests/test_handgriff_wichtig.py:87: in <genexpr>
+    assert all(u["wichtig"] is False for u in alle_listen(s))
+               ^^^^^^^^^^^^
+E   KeyError: 'wichtig'
+________________________ test_claude_sieht_das_feld_nie ________________________
+tests/test_handgriff_wichtig.py:103: in test_claude_sieht_das_feld_nie
+    assert s.unterhaltung(u)["wichtig"] is True  # für den Betreiber da …
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   KeyError: 'wichtig'
+_________________ test_wichtige_stehen_in_jedem_bereich_zuerst _________________
+tests/test_handgriff_wichtig.py:120: in test_wichtige_stehen_in_jedem_bereich_zuerst
+    assert nachher["wartet"] == [f["alt_wartet"], f["signal_wartet"], f["wartet"]]  # die ältere wichtige vor neueren
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   assert [12, 1, 2] == [2, 12, 1]
+E     
+E     At index 0 diff: 12 != 2
+E     Use -v to get more diff
+_____________ test_wichtige_stehen_auch_im_ersten_abschnitt_zuerst _____________
+tests/test_handgriff_wichtig.py:140: in test_wichtige_stehen_auch_im_ersten_abschnitt_zuerst
+    assert _ids(antwort["wartet"]["unterhaltungen"]) == [f["alt_wartet"]] and antwort["wartet"]["zahl"] == 3
+E   assert ([12] == [2]
+E     
+E     At index 0 diff: 12 != 2
+E     Use -v to get more diff)
+______________ test_ruecknahme_stellt_die_reihenfolge_wieder_her _______________
+tests/test_handgriff_wichtig.py:148: in test_ruecknahme_stellt_die_reihenfolge_wieder_her
+    assert reihenfolge(speicher) != vorher
+E   AssertionError: assert {'wartet': [12, 1, 2], 'persoenlich_neu': [4, 5, 3], 'rundschreiben': [11], 'braucht_dich': [8, 7], ...} != {'wartet': [12, 1, 2], 'persoenlich_neu': [4, 5, 3], 'rundschreiben': [11], 'braucht_dich': [8, 7], ...}
+E    +  where {'wartet': [12, 1, 2], 'persoenlich_neu': [4, 5, 3], 'rundschreiben': [11], 'braucht_dich': [8, 7], ...} = reihenfolge(<inbox.speicher.Speicher object at 0x10bc82850>)
+_______________________ test_dienst_wichtig_und_zurueck ________________________
+tests/test_handgriff_wichtig.py:164: in test_dienst_wichtig_und_zurueck
+    assert eintrag["art"] == "wichtig" and wirkung(s, eintrag["id"]) == 1
+E   AssertionError: assert ('wichtig' == 'wichtig'
+E     
+E       wichtig and 0 == 1)
+E    +  where 0 = wirkung(<inbox.speicher.Speicher object at 0x10bc82150>, 1)
+_____________________ test_dienst_wichtig_ohne_gegenueber ______________________
+tests/test_handgriff_wichtig.py:191: in test_dienst_wichtig_ohne_gegenueber
+    assert antwort.status == 400
+E   AssertionError: assert 200 == 400
+E    +  where 200 = <ClientResponse(http://127.0.0.1:50984/api/unterhaltungen/1/handgriff) [200 OK]>\n<CIMultiDictProxy('Content-Type': 'ap...o-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'X-Robots-Tag': 'noindex, nofollow')>\n.status
+______ test_leiste_mit_wichtig_und_nicht_mehr_wichtig[groesse0-chromium] _______
+tests/test_oberflaeche_wichtig.py:91: in test_leiste_mit_wichtig_und_nicht_mehr_wichtig
+    assert await knopf_texte(s) == [t("web.handgriff.erledigt"), t("web.handgriff.wichtig"), t("web.handgriff.doch_persoenlich")]
+                                                                 ^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests/test_oberflaeche.py:34: in t
+    return texte.text(sprache, schluessel)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+inbox/texte.py:14: in text
+    return katalog[schluessel].format(**angaben) if angaben else katalog[schluessel]
+                                                                 ^^^^^^^^^^^^^^^^^^^
+E   KeyError: 'web.handgriff.wichtig'
+_______ test_leiste_mit_wichtig_und_nicht_mehr_wichtig[groesse0-webkit] ________
+tests/test_oberflaeche_wichtig.py:91: in test_leiste_mit_wichtig_und_nicht_mehr_wichtig
+    assert await knopf_texte(s) == [t("web.handgriff.erledigt"), t("web.handgriff.wichtig"), t("web.handgriff.doch_persoenlich")]
+                                                                 ^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests/test_oberflaeche.py:34: in t
+    return texte.text(sprache, schluessel)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+inbox/texte.py:14: in text
+    return katalog[schluessel].format(**angaben) if angaben else katalog[schluessel]
+                                                                 ^^^^^^^^^^^^^^^^^^^
+E   KeyError: 'web.handgriff.wichtig'
+______ test_leiste_mit_wichtig_und_nicht_mehr_wichtig[groesse1-chromium] _______
+tests/test_oberflaeche_wichtig.py:91: in test_leiste_mit_wichtig_und_nicht_mehr_wichtig
+    assert await knopf_texte(s) == [t("web.handgriff.erledigt"), t("web.handgriff.wichtig"), t("web.handgriff.doch_persoenlich")]
+                                                                 ^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests/test_oberflaeche.py:34: in t
+    return texte.text(sprache, schluessel)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+inbox/texte.py:14: in text
+    return katalog[schluessel].format(**angaben) if angaben else katalog[schluessel]
+                                                                 ^^^^^^^^^^^^^^^^^^^
+E   KeyError: 'web.handgriff.wichtig'
+_______ test_leiste_mit_wichtig_und_nicht_mehr_wichtig[groesse1-webkit] ________
+tests/test_oberflaeche_wichtig.py:91: in test_leiste_mit_wichtig_und_nicht_mehr_wichtig
+    assert await knopf_texte(s) == [t("web.handgriff.erledigt"), t("web.handgriff.wichtig"), t("web.handgriff.doch_persoenlich")]
+                                                                 ^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests/test_oberflaeche.py:34: in t
+    return texte.text(sprache, schluessel)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+inbox/texte.py:14: in text
+    return katalog[schluessel].format(**angaben) if angaben else katalog[schluessel]
+                                                                 ^^^^^^^^^^^^^^^^^^^
+E   KeyError: 'web.handgriff.wichtig'
+________ test_hinweis_wichtig_verschwindet_nach_acht_sekunden[chromium] ________
+tests/test_oberflaeche_wichtig.py:122: in test_hinweis_wichtig_verschwindet_nach_acht_sekunden
+    await knopf(s, "web.handgriff.wichtig").click()
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests/test_oberflaeche_wichtig.py:69: in knopf
+    return leiste(s).get_by_role("button", name=t(schluessel), exact=True)
+                                                ^^^^^^^^^^^^^
+tests/test_oberflaeche.py:34: in t
+    return texte.text(sprache, schluessel)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+inbox/texte.py:14: in text
+    return katalog[schluessel].format(**angaben) if angaben else katalog[schluessel]
+                                                                 ^^^^^^^^^^^^^^^^^^^
+E   KeyError: 'web.handgriff.wichtig'
+_____________________ test_taste_w_in_der_liste[chromium] ______________________
+tests/test_oberflaeche_wichtig.py:143: in test_taste_w_in_der_liste
+    assert vorher.index(f"#/unterhaltung/{u['id']}") > 0 and await marke(s, u).count() == 0
+                                                                   ^^^^^^^^^^^
+tests/test_oberflaeche_wichtig.py:55: in marke
+    return zeile(s, u).get_by_text(t("web.eingang.marke_wichtig"), exact=True)
+                                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests/test_oberflaeche.py:34: in t
+    return texte.text(sprache, schluessel)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+inbox/texte.py:14: in text
+    return katalog[schluessel].format(**angaben) if angaben else katalog[schluessel]
+                                                                 ^^^^^^^^^^^^^^^^^^^
+E   KeyError: 'web.eingang.marke_wichtig'
+______________________ test_taste_w_in_der_liste[webkit] _______________________
+tests/test_oberflaeche_wichtig.py:143: in test_taste_w_in_der_liste
+    assert vorher.index(f"#/unterhaltung/{u['id']}") > 0 and await marke(s, u).count() == 0
+                                                                   ^^^^^^^^^^^
+tests/test_oberflaeche_wichtig.py:55: in marke
+    return zeile(s, u).get_by_text(t("web.eingang.marke_wichtig"), exact=True)
+                                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests/test_oberflaeche.py:34: in t
+    return texte.text(sprache, schluessel)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+inbox/texte.py:14: in text
+    return katalog[schluessel].format(**angaben) if angaben else katalog[schluessel]
+                                                                 ^^^^^^^^^^^^^^^^^^^
+E   KeyError: 'web.eingang.marke_wichtig'
+______________ test_taste_w_auf_die_offene_unterhaltung[chromium] ______________
+tests/test_oberflaeche_wichtig.py:182: in test_taste_w_auf_die_offene_unterhaltung
+    await s.locator(HINWEIS).get_by_text(hinweis_wichtig(u)).wait_for()
+                                         ^^^^^^^^^^^^^^^^^^
+tests/test_oberflaeche_wichtig.py:51: in hinweis_wichtig
+    return texte.text("de", "web.handgriff.hinweis_wichtig", name=name(u))
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+inbox/texte.py:14: in text
+    return katalog[schluessel].format(**angaben) if angaben else katalog[schluessel]
+           ^^^^^^^^^^^^^^^^^^^
+E   KeyError: 'web.handgriff.hinweis_wichtig'
+_______________ test_taste_w_auf_die_offene_unterhaltung[webkit] _______________
+tests/test_oberflaeche_wichtig.py:182: in test_taste_w_auf_die_offene_unterhaltung
+    await s.locator(HINWEIS).get_by_text(hinweis_wichtig(u)).wait_for()
+                                         ^^^^^^^^^^^^^^^^^^
+tests/test_oberflaeche_wichtig.py:51: in hinweis_wichtig
+    return texte.text("de", "web.handgriff.hinweis_wichtig", name=name(u))
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+inbox/texte.py:14: in text
+    return katalog[schluessel].format(**angaben) if angaben else katalog[schluessel]
+           ^^^^^^^^^^^^^^^^^^^
+E   KeyError: 'web.handgriff.hinweis_wichtig'
+_______________________ test_leiste_ohne_maus[chromium] ________________________
+tests/test_oberflaeche_wichtig.py:196: in test_leiste_ohne_maus
+    await knopf(s, "web.handgriff.wichtig").focus()
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests/test_oberflaeche_wichtig.py:69: in knopf
+    return leiste(s).get_by_role("button", name=t(schluessel), exact=True)
+                                                ^^^^^^^^^^^^^
+tests/test_oberflaeche.py:34: in t
+    return texte.text(sprache, schluessel)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+inbox/texte.py:14: in text
+    return katalog[schluessel].format(**angaben) if angaben else katalog[schluessel]
+                                                                 ^^^^^^^^^^^^^^^^^^^
+E   KeyError: 'web.handgriff.wichtig'
+________________________ test_leiste_ohne_maus[webkit] _________________________
+tests/test_oberflaeche_wichtig.py:196: in test_leiste_ohne_maus
+    await knopf(s, "web.handgriff.wichtig").focus()
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests/test_oberflaeche_wichtig.py:69: in knopf
+    return leiste(s).get_by_role("button", name=t(schluessel), exact=True)
+                                                ^^^^^^^^^^^^^
+tests/test_oberflaeche.py:34: in t
+    return texte.text(sprache, schluessel)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+inbox/texte.py:14: in text
+    return katalog[schluessel].format(**angaben) if angaben else katalog[schluessel]
+                                                                 ^^^^^^^^^^^^^^^^^^^
+E   KeyError: 'web.handgriff.wichtig'
+_____________ test_marke_und_gruene_kante[light-groesse0-chromium] _____________
+tests/test_oberflaeche_wichtig.py:221: in test_marke_und_gruene_kante
+    await oben(s, u)
+tests/test_oberflaeche_wichtig.py:60: in oben
+    await s.wait_for_function("([sel, id]) => document.querySelector(sel + ' > li')?.dataset.unterhaltung === id",
+../../../.venv/lib/python3.13/site-packages/playwright/async_api/_generated.py:21380: in wait_for_function
+    await self._impl_obj.wait_for_function(
+../../../.venv/lib/python3.13/site-packages/playwright/_impl/page.py:1611: in wait_for_function
+    return await self._main_frame.wait_for_function(
+../../../.venv/lib/python3.13/site-packages/playwright/_impl/frame.py:1197: in wait_for_function
+    result = await self._channel.waitForFunction(
+../../../.venv/lib/python3.13/site-packages/playwright/_impl/channel_owner.py:410: in _mapped
+    return mapper(await awaitable)
+                  ^^^^^^^^^^^^^^^
+../../../.venv/lib/python3.13/site-packages/playwright/_impl/channel_owner.py:394: in finish
+    raise e from None
+../../../.venv/lib/python3.13/site-packages/playwright/_impl/channel_owner.py:353: in finish
+    result = await zone.run_async(lambda: awaitable)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+../../../.venv/lib/python3.13/site-packages/playwright/_impl/utils/zones.py:58: in run_async
+    return await func()
+           ^^^^^^^^^^^^
+E   playwright._impl._errors.TimeoutError: Page.wait_for_function: Timeout 4000ms exceeded.
+______________ test_marke_und_gruene_kante[light-groesse0-webkit] ______________
+tests/test_oberflaeche_wichtig.py:221: in test_marke_und_gruene_kante
+    await oben(s, u)
+tests/test_oberflaeche_wichtig.py:60: in oben
+    await s.wait_for_function("([sel, id]) => document.querySelector(sel + ' > li')?.dataset.unterhaltung === id",
+../../../.venv/lib/python3.13/site-packages/playwright/async_api/_generated.py:21380: in wait_for_function
+    await self._impl_obj.wait_for_function(
+../../../.venv/lib/python3.13/site-packages/playwright/_impl/page.py:1611: in wait_for_function
+    return await self._main_frame.wait_for_function(
+../../../.venv/lib/python3.13/site-packages/playwright/_impl/frame.py:1197: in wait_for_function
+    result = await self._channel.waitForFunction(
+../../../.venv/lib/python3.13/site-packages/playwright/_impl/channel_owner.py:410: in _mapped
+    return mapper(await awaitable)
+                  ^^^^^^^^^^^^^^^
+../../../.venv/lib/python3.13/site-packages/playwright/_impl/channel_owner.py:394: in finish
+    raise e from None
+../../../.venv/lib/python3.13/site-packages/playwright/_impl/channel_owner.py:353: in finish
+    result = await zone.run_async(lambda: awaitable)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+../../../.venv/lib/python3.13/site-packages/playwright/_impl/utils/zones.py:58: in run_async
+    return await func()
+           ^^^^^^^^^^^^
+E   playwright._impl._errors.TimeoutError: Page.wait_for_function: Timeout 4000ms exceeded.
+_____________ test_marke_und_gruene_kante[light-groesse1-chromium] _____________
+tests/test_oberflaeche_wichtig.py:221: in test_marke_und_gruene_kante
+    await oben(s, u)
+tests/test_oberflaeche_wichtig.py:60: in oben
+    await s.wait_for_function("([sel, id]) => document.querySelector(sel + ' > li')?.dataset.unterhaltung === id",
+../../../.venv/lib/python3.13/site-packages/playwright/async_api/_generated.py:21380: in wait_for_function
+    await self._impl_obj.wait_for_function(
+../../../.venv/lib/python3.13/site-packages/playwright/_impl/page.py:1611: in wait_for_function
+    return await self._main_frame.wait_for_function(
+../../../.venv/lib/python3.13/site-packages/playwright/_impl/frame.py:1197: in wait_for_function
+    result = await self._channel.waitForFunction(
+../../../.venv/lib/python3.13/site-packages/playwright/_impl/channel_owner.py:410: in _mapped
+    return mapper(await awaitable)
+                  ^^^^^^^^^^^^^^^
+../../../.venv/lib/python3.13/site-packages/playwright/_impl/channel_owner.py:394: in finish
+    raise e from None
+../../../.venv/lib/python3.13/site-packages/playwright/_impl/channel_owner.py:353: in finish
+    result = await zone.run_async(lambda: awaitable)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+../../../.venv/lib/python3.13/site-packages/playwright/_impl/utils/zones.py:58: in run_async
+    return await func()
+           ^^^^^^^^^^^^
+E   playwright._impl._errors.TimeoutError: Page.wait_for_function: Timeout 4000ms exceeded.
+______________ test_marke_und_gruene_kante[light-groesse1-webkit] ______________
+tests/test_oberflaeche_wichtig.py:221: in test_marke_und_gruene_kante
+    await oben(s, u)
+tests/test_oberflaeche_wichtig.py:60: in oben
+    await s.wait_for_function("([sel, id]) => document.querySelector(sel + ' > li')?.dataset.unterhaltung === id",
+../../../.venv/lib/python3.13/site-packages/playwright/async_api/_generated.py:21380: in wait_for_function
+    await self._impl_obj.wait_for_function(
+../../../.venv/lib/python3.13/site-packages/playwright/_impl/page.py:1611: in wait_for_function
+    return await self._main_frame.wait_for_function(
+../../../.venv/lib/python3.13/site-packages/playwright/_impl/frame.py:1197: in wait_for_function
+    result = await self._channel.waitForFunction(
+../../../.venv/lib/python3.13/site-packages/playwright/_impl/channel_owner.py:410: in _mapped
+    return mapper(await awaitable)
+                  ^^^^^^^^^^^^^^^
+../../../.venv/lib/python3.13/site-packages/playwright/_impl/channel_owner.py:394: in finish
+    raise e from None
+../../../.venv/lib/python3.13/site-packages/playwright/_impl/channel_owner.py:353: in finish
+    result = await zone.run_async(lambda: awaitable)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+../../../.venv/lib/python3.13/site-packages/playwright/_impl/utils/zones.py:58: in run_async
+    return await func()
+           ^^^^^^^^^^^^
+E   playwright._impl._errors.TimeoutError: Page.wait_for_function: Timeout 4000ms exceeded.
+_____________ test_marke_und_gruene_kante[dark-groesse0-chromium] ______________
+tests/test_oberflaeche_wichtig.py:221: in test_marke_und_gruene_kante
+    await oben(s, u)
+tests/test_oberflaeche_wichtig.py:60: in oben
+    await s.wait_for_function("([sel, id]) => document.querySelector(sel + ' > li')?.dataset.unterhaltung === id",
+../../../.venv/lib/python3.13/site-packages/playwright/async_api/_generated.py:21380: in wait_for_function
+    await self._impl_obj.wait_for_function(
+../../../.venv/lib/python3.13/site-packages/playwright/_impl/page.py:1611: in wait_for_function
+    return await self._main_frame.wait_for_function(
+../../../.venv/lib/python3.13/site-packages/playwright/_impl/frame.py:1197: in wait_for_function
+    result = await self._channel.waitForFunction(
+../../../.venv/lib/python3.13/site-packages/playwright/_impl/channel_owner.py:410: in _mapped
+    return mapper(await awaitable)
+                  ^^^^^^^^^^^^^^^
+../../../.venv/lib/python3.13/site-packages/playwright/_impl/channel_owner.py:394: in finish
+    raise e from None
+../../../.venv/lib/python3.13/site-packages/playwright/_impl/channel_owner.py:353: in finish
+    result = await zone.run_async(lambda: awaitable)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+../../../.venv/lib/python3.13/site-packages/playwright/_impl/utils/zones.py:58: in run_async
+    return await func()
+           ^^^^^^^^^^^^
+E   playwright._impl._errors.TimeoutError: Page.wait_for_function: Timeout 4000ms exceeded.
+______________ test_marke_und_gruene_kante[dark-groesse0-webkit] _______________
+tests/test_oberflaeche_wichtig.py:221: in test_marke_und_gruene_kante
+    await oben(s, u)
+tests/test_oberflaeche_wichtig.py:60: in oben
+    await s.wait_for_function("([sel, id]) => document.querySelector(sel + ' > li')?.dataset.unterhaltung === id",
+../../../.venv/lib/python3.13/site-packages/playwright/async_api/_generated.py:21380: in wait_for_function
+    await self._impl_obj.wait_for_function(
+../../../.venv/lib/python3.13/site-packages/playwright/_impl/page.py:1611: in wait_for_function
+    return await self._main_frame.wait_for_function(
+../../../.venv/lib/python3.13/site-packages/playwright/_impl/frame.py:1197: in wait_for_function
+    result = await self._channel.waitForFunction(
+../../../.venv/lib/python3.13/site-packages/playwright/_impl/channel_owner.py:410: in _mapped
+    return mapper(await awaitable)
+                  ^^^^^^^^^^^^^^^
+../../../.venv/lib/python3.13/site-packages/playwright/_impl/channel_owner.py:394: in finish
+    raise e from None
+../../../.venv/lib/python3.13/site-packages/playwright/_impl/channel_owner.py:353: in finish
+    result = await zone.run_async(lambda: awaitable)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+../../../.venv/lib/python3.13/site-packages/playwright/_impl/utils/zones.py:58: in run_async
+    return await func()
+           ^^^^^^^^^^^^
+E   playwright._impl._errors.TimeoutError: Page.wait_for_function: Timeout 4000ms exceeded.
+_____________ test_marke_und_gruene_kante[dark-groesse1-chromium] ______________
+tests/test_oberflaeche_wichtig.py:221: in test_marke_und_gruene_kante
+    await oben(s, u)
+tests/test_oberflaeche_wichtig.py:60: in oben
+    await s.wait_for_function("([sel, id]) => document.querySelector(sel + ' > li')?.dataset.unterhaltung === id",
+../../../.venv/lib/python3.13/site-packages/playwright/async_api/_generated.py:21380: in wait_for_function
+    await self._impl_obj.wait_for_function(
+../../../.venv/lib/python3.13/site-packages/playwright/_impl/page.py:1611: in wait_for_function
+    return await self._main_frame.wait_for_function(
+../../../.venv/lib/python3.13/site-packages/playwright/_impl/frame.py:1197: in wait_for_function
+    result = await self._channel.waitForFunction(
+../../../.venv/lib/python3.13/site-packages/playwright/_impl/channel_owner.py:410: in _mapped
+    return mapper(await awaitable)
+                  ^^^^^^^^^^^^^^^
+../../../.venv/lib/python3.13/site-packages/playwright/_impl/channel_owner.py:394: in finish
+    raise e from None
+../../../.venv/lib/python3.13/site-packages/playwright/_impl/channel_owner.py:353: in finish
+    result = await zone.run_async(lambda: awaitable)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+../../../.venv/lib/python3.13/site-packages/playwright/_impl/utils/zones.py:58: in run_async
+    return await func()
+           ^^^^^^^^^^^^
+E   playwright._impl._errors.TimeoutError: Page.wait_for_function: Timeout 4000ms exceeded.
+______________ test_marke_und_gruene_kante[dark-groesse1-webkit] _______________
+tests/test_oberflaeche_wichtig.py:221: in test_marke_und_gruene_kante
+    await oben(s, u)
+tests/test_oberflaeche_wichtig.py:60: in oben
+    await s.wait_for_function("([sel, id]) => document.querySelector(sel + ' > li')?.dataset.unterhaltung === id",
+../../../.venv/lib/python3.13/site-packages/playwright/async_api/_generated.py:21380: in wait_for_function
+    await self._impl_obj.wait_for_function(
+../../../.venv/lib/python3.13/site-packages/playwright/_impl/page.py:1611: in wait_for_function
+    return await self._main_frame.wait_for_function(
+../../../.venv/lib/python3.13/site-packages/playwright/_impl/frame.py:1197: in wait_for_function
+    result = await self._channel.waitForFunction(
+../../../.venv/lib/python3.13/site-packages/playwright/_impl/channel_owner.py:410: in _mapped
+    return mapper(await awaitable)
+                  ^^^^^^^^^^^^^^^
+../../../.venv/lib/python3.13/site-packages/playwright/_impl/channel_owner.py:394: in finish
+    raise e from None
+../../../.venv/lib/python3.13/site-packages/playwright/_impl/channel_owner.py:353: in finish
+    result = await zone.run_async(lambda: awaitable)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+../../../.venv/lib/python3.13/site-packages/playwright/_impl/utils/zones.py:58: in run_async
+    return await func()
+           ^^^^^^^^^^^^
+E   playwright._impl._errors.TimeoutError: Page.wait_for_function: Timeout 4000ms exceeded.
+___________ test_fehler_bei_wichtig_bleibt_am_ort[groesse0-chromium] ___________
+tests/test_oberflaeche_wichtig.py:250: in test_fehler_bei_wichtig_bleibt_am_ort
+    await zeile(s, u).locator(".ortzeile.fehler").wait_for()
+../../../.venv/lib/python3.13/site-packages/playwright/async_api/_generated.py:13800: in wait_for
+    await self._impl_obj.wait_for(state=state, timeout=to_milliseconds(timeout))
+../../../.venv/lib/python3.13/site-packages/playwright/_impl/locator.py:959: in wait_for
+    await self._frame._channel.waitForSelector(
+../../../.venv/lib/python3.13/site-packages/playwright/_impl/channel_owner.py:410: in _mapped
+    return mapper(await awaitable)
+                  ^^^^^^^^^^^^^^^
+../../../.venv/lib/python3.13/site-packages/playwright/_impl/channel_owner.py:394: in finish
+    raise e from None
+../../../.venv/lib/python3.13/site-packages/playwright/_impl/channel_owner.py:353: in finish
+    result = await zone.run_async(lambda: awaitable)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+../../../.venv/lib/python3.13/site-packages/playwright/_impl/utils/zones.py:58: in run_async
+    return await func()
+           ^^^^^^^^^^^^
+E   playwright._impl._errors.TimeoutError: Locator.wait_for: Timeout 4000ms exceeded.
+E   Call log:
+E     - waiting for locator(".bereiche li[data-unterhaltung=\"25\"]").first.locator(".ortzeile.fehler") to be visible
+____________ test_fehler_bei_wichtig_bleibt_am_ort[groesse0-webkit] ____________
+tests/test_oberflaeche_wichtig.py:250: in test_fehler_bei_wichtig_bleibt_am_ort
+    await zeile(s, u).locator(".ortzeile.fehler").wait_for()
+../../../.venv/lib/python3.13/site-packages/playwright/async_api/_generated.py:13800: in wait_for
+    await self._impl_obj.wait_for(state=state, timeout=to_milliseconds(timeout))
+../../../.venv/lib/python3.13/site-packages/playwright/_impl/locator.py:959: in wait_for
+    await self._frame._channel.waitForSelector(
+../../../.venv/lib/python3.13/site-packages/playwright/_impl/channel_owner.py:410: in _mapped
+    return mapper(await awaitable)
+                  ^^^^^^^^^^^^^^^
+../../../.venv/lib/python3.13/site-packages/playwright/_impl/channel_owner.py:394: in finish
+    raise e from None
+../../../.venv/lib/python3.13/site-packages/playwright/_impl/channel_owner.py:353: in finish
+    result = await zone.run_async(lambda: awaitable)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+../../../.venv/lib/python3.13/site-packages/playwright/_impl/utils/zones.py:58: in run_async
+    return await func()
+           ^^^^^^^^^^^^
+E   playwright._impl._errors.TimeoutError: Locator.wait_for: Timeout 4000ms exceeded.
+E   Call log:
+E     - waiting for locator(".bereiche li[data-unterhaltung=\"25\"]").first.locator(".ortzeile.fehler") to be visible
+___________ test_fehler_bei_wichtig_bleibt_am_ort[groesse1-chromium] ___________
+tests/test_oberflaeche_wichtig.py:250: in test_fehler_bei_wichtig_bleibt_am_ort
+    await zeile(s, u).locator(".ortzeile.fehler").wait_for()
+../../../.venv/lib/python3.13/site-packages/playwright/async_api/_generated.py:13800: in wait_for
+    await self._impl_obj.wait_for(state=state, timeout=to_milliseconds(timeout))
+../../../.venv/lib/python3.13/site-packages/playwright/_impl/locator.py:959: in wait_for
+    await self._frame._channel.waitForSelector(
+../../../.venv/lib/python3.13/site-packages/playwright/_impl/channel_owner.py:410: in _mapped
+    return mapper(await awaitable)
+                  ^^^^^^^^^^^^^^^
+../../../.venv/lib/python3.13/site-packages/playwright/_impl/channel_owner.py:394: in finish
+    raise e from None
+../../../.venv/lib/python3.13/site-packages/playwright/_impl/channel_owner.py:353: in finish
+    result = await zone.run_async(lambda: awaitable)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+../../../.venv/lib/python3.13/site-packages/playwright/_impl/utils/zones.py:58: in run_async
+    return await func()
+           ^^^^^^^^^^^^
+E   playwright._impl._errors.TimeoutError: Locator.wait_for: Timeout 4000ms exceeded.
+E   Call log:
+E     - waiting for locator(".bereiche li[data-unterhaltung=\"25\"]").first.locator(".ortzeile.fehler") to be visible
+____________ test_fehler_bei_wichtig_bleibt_am_ort[groesse1-webkit] ____________
+tests/test_oberflaeche_wichtig.py:250: in test_fehler_bei_wichtig_bleibt_am_ort
+    await zeile(s, u).locator(".ortzeile.fehler").wait_for()
+../../../.venv/lib/python3.13/site-packages/playwright/async_api/_generated.py:13800: in wait_for
+    await self._impl_obj.wait_for(state=state, timeout=to_milliseconds(timeout))
+../../../.venv/lib/python3.13/site-packages/playwright/_impl/locator.py:959: in wait_for
+    await self._frame._channel.waitForSelector(
+../../../.venv/lib/python3.13/site-packages/playwright/_impl/channel_owner.py:410: in _mapped
+    return mapper(await awaitable)
+                  ^^^^^^^^^^^^^^^
+../../../.venv/lib/python3.13/site-packages/playwright/_impl/channel_owner.py:394: in finish
+    raise e from None
+../../../.venv/lib/python3.13/site-packages/playwright/_impl/channel_owner.py:353: in finish
+    result = await zone.run_async(lambda: awaitable)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+../../../.venv/lib/python3.13/site-packages/playwright/_impl/utils/zones.py:58: in run_async
+    return await func()
+           ^^^^^^^^^^^^
+E   playwright._impl._errors.TimeoutError: Locator.wait_for: Timeout 4000ms exceeded.
+E   Call log:
+E     - waiting for locator(".bereiche li[data-unterhaltung=\"25\"]").first.locator(".ortzeile.fehler") to be visible
+__________________ test_texte_wichtig_in_deutsch_und_englisch __________________
+tests/test_oberflaeche_wichtig.py:271: in test_texte_wichtig_in_deutsch_und_englisch
+    assert (texte.KATALOGE["de"].get(schluessel), texte.KATALOGE["en"].get(schluessel)) == (de, en), schluessel
+E   AssertionError: web.handgriff.wichtig
+E   assert (None, None) == ('Wichtig', 'Important')
+E     
+E     At index 0 diff: None != 'Wichtig'
+E     Use -v to get more diff
+=========================== short test summary info ============================
+FAILED tests/test_handgriff_wichtig.py::test_wichtig_hat_wirkung_und_gilt_je_absender
+FAILED tests/test_handgriff_wichtig.py::test_wichtig_fuer_einen_anderen_absender_ist_ein_eigener_eintrag
+FAILED tests/test_handgriff_wichtig.py::test_wichtig_ohne_gegenueber_geht_nicht
+FAILED tests/test_handgriff_wichtig.py::test_ruecknahme_hebt_wichtig_auf_und_bleibt_stehen
+FAILED tests/test_handgriff_wichtig.py::test_feld_wichtig_in_eingang_und_bereichen_auch_kuenftig
+FAILED tests/test_handgriff_wichtig.py::test_claude_sieht_das_feld_nie - KeyE...
+FAILED tests/test_handgriff_wichtig.py::test_wichtige_stehen_in_jedem_bereich_zuerst
+FAILED tests/test_handgriff_wichtig.py::test_wichtige_stehen_auch_im_ersten_abschnitt_zuerst
+FAILED tests/test_handgriff_wichtig.py::test_ruecknahme_stellt_die_reihenfolge_wieder_her
+FAILED tests/test_handgriff_wichtig.py::test_dienst_wichtig_und_zurueck - Ass...
+FAILED tests/test_handgriff_wichtig.py::test_dienst_wichtig_ohne_gegenueber
+FAILED tests/test_oberflaeche_wichtig.py::test_leiste_mit_wichtig_und_nicht_mehr_wichtig[groesse0-chromium]
+FAILED tests/test_oberflaeche_wichtig.py::test_leiste_mit_wichtig_und_nicht_mehr_wichtig[groesse0-webkit]
+FAILED tests/test_oberflaeche_wichtig.py::test_leiste_mit_wichtig_und_nicht_mehr_wichtig[groesse1-chromium]
+FAILED tests/test_oberflaeche_wichtig.py::test_leiste_mit_wichtig_und_nicht_mehr_wichtig[groesse1-webkit]
+FAILED tests/test_oberflaeche_wichtig.py::test_hinweis_wichtig_verschwindet_nach_acht_sekunden[chromium]
+FAILED tests/test_oberflaeche_wichtig.py::test_taste_w_in_der_liste[chromium]
+FAILED tests/test_oberflaeche_wichtig.py::test_taste_w_in_der_liste[webkit]
+FAILED tests/test_oberflaeche_wichtig.py::test_taste_w_auf_die_offene_unterhaltung[chromium]
+FAILED tests/test_oberflaeche_wichtig.py::test_taste_w_auf_die_offene_unterhaltung[webkit]
+FAILED tests/test_oberflaeche_wichtig.py::test_leiste_ohne_maus[chromium] - K...
+FAILED tests/test_oberflaeche_wichtig.py::test_leiste_ohne_maus[webkit] - Key...
+FAILED tests/test_oberflaeche_wichtig.py::test_marke_und_gruene_kante[light-groesse0-chromium]
+FAILED tests/test_oberflaeche_wichtig.py::test_marke_und_gruene_kante[light-groesse0-webkit]
+FAILED tests/test_oberflaeche_wichtig.py::test_marke_und_gruene_kante[light-groesse1-chromium]
+FAILED tests/test_oberflaeche_wichtig.py::test_marke_und_gruene_kante[light-groesse1-webkit]
+FAILED tests/test_oberflaeche_wichtig.py::test_marke_und_gruene_kante[dark-groesse0-chromium]
+FAILED tests/test_oberflaeche_wichtig.py::test_marke_und_gruene_kante[dark-groesse0-webkit]
+FAILED tests/test_oberflaeche_wichtig.py::test_marke_und_gruene_kante[dark-groesse1-chromium]
+FAILED tests/test_oberflaeche_wichtig.py::test_marke_und_gruene_kante[dark-groesse1-webkit]
+FAILED tests/test_oberflaeche_wichtig.py::test_fehler_bei_wichtig_bleibt_am_ort[groesse0-chromium]
+FAILED tests/test_oberflaeche_wichtig.py::test_fehler_bei_wichtig_bleibt_am_ort[groesse0-webkit]
+FAILED tests/test_oberflaeche_wichtig.py::test_fehler_bei_wichtig_bleibt_am_ort[groesse1-chromium]
+FAILED tests/test_oberflaeche_wichtig.py::test_fehler_bei_wichtig_bleibt_am_ort[groesse1-webkit]
+FAILED tests/test_oberflaeche_wichtig.py::test_texte_wichtig_in_deutsch_und_englisch
+================== 35 failed, 11 skipped in 63.54s (0:01:03) ===================
