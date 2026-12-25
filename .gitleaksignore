@@ -1,2 +1,3 @@
 # RFC-8291-Anhang-A-Testvektor (öffentliche Beispielwerte, kein Geheimnis), #26
 2e494ed5f1462ec0d78b38fbbbf710ab702f8297:tests/test_mitteilungen.py:generic-api-key:41
+b7df60ed4cfd81c9d340541fd721b5f340bcd608:tests/test_mitteilungen.py:generic-api-key:35
