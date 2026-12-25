@@ -390,7 +390,7 @@ async def vorrat_loeschen_bestaetigen(s):
 
 
 async def abgemeldet_beim_lesen(s):
-    await s.route("**/api/eingang*", lambda r: r.fulfill(status=401, content_type="application/json", body='{"fehler": "anmeldung"}'))
+    await s.route("**/api/eingang/bereiche*", lambda r: r.fulfill(status=401, content_type="application/json", body='{"fehler": "anmeldung"}'))
     await s.evaluate("() => { location.hash = '#/eingang'; }")
     await s.get_by_role("heading", level=1, name=t("web.anmelden.titel")).wait_for()
 
@@ -430,7 +430,7 @@ async def test_ein_netzfehler_haelt_ohne_netz_nicht_fest(dienst, monat, browser)
             else:
                 abgebrochen.append(route.request.url)
                 await route.abort()
-        await s.route("**/api/eingang?*", einmal)
+        await s.route("**/api/eingang/bereiche?*", einmal)
         await s.evaluate("() => { location.hash = '#/eingang'; }")
         # Die Anfrage der Liste brach ab; ihre Zeilen kommen also aus dem Vorrat (der Netzfehler wurde erkannt).
         await warten(s, "() => document.querySelectorAll('ul.eingang li').length > 0")

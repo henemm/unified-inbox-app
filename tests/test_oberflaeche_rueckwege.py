@@ -328,10 +328,6 @@ async def test_inbox_filter_bleibt_beim_rueckweg(dienst, welt, browser):  # AC-4
     kanal = u["konto"]["kanal"]
     async with seite(dienst, browser, HANDY, angemeldet=True, pfad="/#/eingang") as s:
         await s.locator(".eingang-seite .filter").wait_for(state="attached")
-        persoenlich = s.locator(".eingang-seite .filter button.chip", has_text=t("web.eingang.persoenlich"))
-        assert await persoenlich.get_attribute("aria-pressed") == "true"
-        await persoenlich.click()
-        assert await persoenlich.get_attribute("aria-pressed") == "false"
         await s.locator(".eingang-seite .filter select").first.select_option(kanal)
         await hash_setzen(s, f"#/unterhaltung/{u['id']}")  # wie ein Tipp auf die Zeile
         await unterhaltung_offen(s)
@@ -341,8 +337,6 @@ async def test_inbox_filter_bleibt_beim_rueckweg(dienst, welt, browser):  # AC-4
         await unterhaltung_offen(s)
         await rueckweg_pruefen(s, ZURUECK_UNTERHALTUNG, "#/eingang", "web.nav.eingang")
         await s.locator(".eingang-seite .filter").wait_for(state="attached")
-        persoenlich = s.locator(".eingang-seite .filter button.chip", has_text=t("web.eingang.persoenlich"))
-        assert await persoenlich.get_attribute("aria-pressed") == "false"
         assert await s.locator(".eingang-seite .filter select").first.input_value() == kanal
 
 

@@ -352,10 +352,13 @@ async def test_91_mehr_anzeigen_wartet_oeffnet_eingang_mit_filter(dienst, speich
     async with seite(dienst, browser, HANDY, angemeldet=True) as s:
         await s.get_by_role("link", name=t("web.eingang.mehr")).first.click()
         await s.wait_for_url("**/#/eingang/wartet")
-        assert await s.get_by_role("button", name=t("web.eingang.wartet")).get_attribute("aria-pressed") == "true"
-        assert await s.get_by_role("button", name=t("web.eingang.persoenlich")).get_attribute("aria-pressed") == "false"
+        # Dort stehen alle, die auf dich warten (#191: der Bereich „Wartet auf dich“ statt der Filterknöpfe).
+        await s.wait_for_function("() => document.querySelectorAll('.bereiche ul.eingang > li').length === 12")
+        assert await s.locator(".bereiche h2.abschnitt").inner_text() == t("web.eingang.bereich_wartet")
+        assert await s.locator(".bereiche ul.eingang .zeichen").count() == 12
         await s.goto(s.url.split("#")[0] + "#/eingang")
-        assert await s.get_by_role("button", name=t("web.eingang.persoenlich")).get_attribute("aria-pressed") == "true"
+        await s.locator(".bereiche h2.abschnitt").first.wait_for()
+        assert t("web.eingang.bereich_wartet") in await s.locator(".bereiche h2.abschnitt").first.inner_text()
 
 
 @pytest.mark.parametrize("browser", BROWSER)

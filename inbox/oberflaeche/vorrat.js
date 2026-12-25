@@ -116,6 +116,31 @@ function eingangFiltern(liste, q) {
     && (persoenlich === null || (persoenlich === '1') === (u.persoenlich !== null)));
 }
 
+// Dieselbe Regel wie `regeln.fehler_betreff` des Dienstes (#191): ein Fehlerwort als ganzes Wort im Betreff.
+const FEHLERWORT = /(?<![\p{L}\p{N}_])(fehlgeschlagen|fehler|nicht\s+erreichbar|failed|failure|error|down)(?![\p{L}\p{N}_])/iu;
+
+// Wie `Speicher.bereiche` des Dienstes: der Eingang in Bereichen aus dem Vorrat, mit denselben Regeln.
+function bereicheBilden(liste, q) {
+  const anzahl = Number(q.get('anzahl')) || ABSCHNITT;
+  const teile = { wartet: [], persoenlich_neu: [], braucht_dich: [], nichts_zu_tun: [], rundschreiben: [] };
+  for (const u of eingangFiltern(liste, q).sort((a, b) => (a.letzte_zeit === b.letzte_zeit ? b.id - a.id : a.letzte_zeit < b.letzte_zeit ? 1 : -1))) {
+    const bekannt = (u.beteiligte ?? []).some((k) => !k.eigen && k.person);
+    const persoenlich = !['automatisch', 'an_mich', 'rundschreiben'].includes(u.art) || u.persoenlich !== null || bekannt;
+    const name = persoenlich ? (u.art === 'direkt' && u.wartet_auf_dich ? 'wartet' : 'persoenlich_neu')
+      : u.art === 'rundschreiben' ? 'rundschreiben' : (typeof u.titel === 'string' && FEHLERWORT.test(u.titel) ? 'braucht_dich' : 'nichts_zu_tun');
+    teile[name].push(u);
+  }
+  const abschnittVon = (name, bis = anzahl) => teile[name].slice(0, bis).map((u) => ({ ...u, wartet_auf_dich: name === 'wartet' }));
+  const braucht = abschnittVon('braucht_dich', undefined);
+  return {
+    wartet: { zahl: teile.wartet.length, unterhaltungen: abschnittVon('wartet') },
+    persoenlich_neu: { zahl: teile.persoenlich_neu.length, unterhaltungen: abschnittVon('persoenlich_neu') },
+    meldungen: { zahl: teile.braucht_dich.length + teile.nichts_zu_tun.length, braucht_dich: braucht, nichts_zu_tun: abschnittVon('nichts_zu_tun') },
+    rundschreiben: { zahl: teile.rundschreiben.length, unterhaltungen: abschnittVon('rundschreiben') },
+    fehler: braucht,
+  };
+}
+
 const alle = (db, name) => fertig(db.transaction(name).objectStore(name).getAll());
 
 async function antwort(db, adresse) {
@@ -126,6 +151,7 @@ async function antwort(db, adresse) {
     const { teil, weiter } = abschnitt(eingangFiltern(await alle(db, 'unterhaltungen'), q), q, 'letzte_zeit');
     return { unterhaltungen: teil, weiter };
   }
+  if (p === '/api/eingang/bereiche') return bereicheBilden(await alle(db, 'unterhaltungen'), q);
   if (p === '/api/eingang/ausgeblendet') {
     q.set('persoenlich', '0');
     return { ausgeblendet: eingangFiltern(await alle(db, 'unterhaltungen'), q).length };

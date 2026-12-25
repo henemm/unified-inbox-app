@@ -1,0 +1,213 @@
+........................................................................ [ 37%]
+........................................................................ [ 75%]
+...............FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF                         [100%]
+=================================== FAILURES ===================================
+_____ test_fehler_betreff_erkennt_fehlerwoerter[Sicherung fehlgeschlagen] ______
+tests/test_regeln.py:402: in test_fehler_betreff_erkennt_fehlerwoerter
+    assert regeln.fehler_betreff(titel) is True
+           ^^^^^^^^^^^^^^^^^^^^^
+E   AttributeError: module 'inbox.regeln' has no attribute 'fehler_betreff'
+_________ test_fehler_betreff_erkennt_fehlerwoerter[Fehler beim Abruf] _________
+tests/test_regeln.py:402: in test_fehler_betreff_erkennt_fehlerwoerter
+    assert regeln.fehler_betreff(titel) is True
+           ^^^^^^^^^^^^^^^^^^^^^
+E   AttributeError: module 'inbox.regeln' has no attribute 'fehler_betreff'
+_______ test_fehler_betreff_erkennt_fehlerwoerter[FEHLER: Speicher voll] _______
+tests/test_regeln.py:402: in test_fehler_betreff_erkennt_fehlerwoerter
+    assert regeln.fehler_betreff(titel) is True
+           ^^^^^^^^^^^^^^^^^^^^^
+E   AttributeError: module 'inbox.regeln' has no attribute 'fehler_betreff'
+_____ test_fehler_betreff_erkennt_fehlerwoerter[Drucker nicht erreichbar] ______
+tests/test_regeln.py:402: in test_fehler_betreff_erkennt_fehlerwoerter
+    assert regeln.fehler_betreff(titel) is True
+           ^^^^^^^^^^^^^^^^^^^^^
+E   AttributeError: module 'inbox.regeln' has no attribute 'fehler_betreff'
+___________ test_fehler_betreff_erkennt_fehlerwoerter[Backup failed] ___________
+tests/test_regeln.py:402: in test_fehler_betreff_erkennt_fehlerwoerter
+    assert regeln.fehler_betreff(titel) is True
+           ^^^^^^^^^^^^^^^^^^^^^
+E   AttributeError: module 'inbox.regeln' has no attribute 'fehler_betreff'
+________ test_fehler_betreff_erkennt_fehlerwoerter[Job failure on host] ________
+tests/test_regeln.py:402: in test_fehler_betreff_erkennt_fehlerwoerter
+    assert regeln.fehler_betreff(titel) is True
+           ^^^^^^^^^^^^^^^^^^^^^
+E   AttributeError: module 'inbox.regeln' has no attribute 'fehler_betreff'
+_____________ test_fehler_betreff_erkennt_fehlerwoerter[Error 503] _____________
+tests/test_regeln.py:402: in test_fehler_betreff_erkennt_fehlerwoerter
+    assert regeln.fehler_betreff(titel) is True
+           ^^^^^^^^^^^^^^^^^^^^^
+E   AttributeError: module 'inbox.regeln' has no attribute 'fehler_betreff'
+___________ test_fehler_betreff_erkennt_fehlerwoerter[Website down] ____________
+tests/test_regeln.py:402: in test_fehler_betreff_erkennt_fehlerwoerter
+    assert regeln.fehler_betreff(titel) is True
+           ^^^^^^^^^^^^^^^^^^^^^
+E   AttributeError: module 'inbox.regeln' has no attribute 'fehler_betreff'
+_________ test_fehler_betreff_erkennt_fehlerwoerter[Server ist DOWN!] __________
+tests/test_regeln.py:402: in test_fehler_betreff_erkennt_fehlerwoerter
+    assert regeln.fehler_betreff(titel) is True
+           ^^^^^^^^^^^^^^^^^^^^^
+E   AttributeError: module 'inbox.regeln' has no attribute 'fehler_betreff'
+___________ test_fehler_betreff_erkennt_fehlerwoerter[Lauf (failed)] ___________
+tests/test_regeln.py:402: in test_fehler_betreff_erkennt_fehlerwoerter
+    assert regeln.fehler_betreff(titel) is True
+           ^^^^^^^^^^^^^^^^^^^^^
+E   AttributeError: module 'inbox.regeln' has no attribute 'fehler_betreff'
+_____ test_fehler_betreff_erkennt_fehlerwoerter[Nicht erreichbar: Kamera] ______
+tests/test_regeln.py:402: in test_fehler_betreff_erkennt_fehlerwoerter
+    assert regeln.fehler_betreff(titel) is True
+           ^^^^^^^^^^^^^^^^^^^^^
+E   AttributeError: module 'inbox.regeln' has no attribute 'fehler_betreff'
+_ test_fehler_betreff_ignoriert_aehnliche_woerter[Pr\xfcfung fehlerfrei abgeschlossen] _
+tests/test_regeln.py:410: in test_fehler_betreff_ignoriert_aehnliche_woerter
+    assert regeln.fehler_betreff(titel) is False
+           ^^^^^^^^^^^^^^^^^^^^^
+E   AttributeError: module 'inbox.regeln' has no attribute 'fehler_betreff'
+_________ test_fehler_betreff_ignoriert_aehnliche_woerter[Fehlerfrei] __________
+tests/test_regeln.py:410: in test_fehler_betreff_ignoriert_aehnliche_woerter
+    assert regeln.fehler_betreff(titel) is False
+           ^^^^^^^^^^^^^^^^^^^^^
+E   AttributeError: module 'inbox.regeln' has no attribute 'fehler_betreff'
+___ test_fehler_betreff_ignoriert_aehnliche_woerter[Monthly cost breakdown] ____
+tests/test_regeln.py:410: in test_fehler_betreff_ignoriert_aehnliche_woerter
+    assert regeln.fehler_betreff(titel) is False
+           ^^^^^^^^^^^^^^^^^^^^^
+E   AttributeError: module 'inbox.regeln' has no attribute 'fehler_betreff'
+__________ test_fehler_betreff_ignoriert_aehnliche_woerter[Breakdown] __________
+tests/test_regeln.py:410: in test_fehler_betreff_ignoriert_aehnliche_woerter
+    assert regeln.fehler_betreff(titel) is False
+           ^^^^^^^^^^^^^^^^^^^^^
+E   AttributeError: module 'inbox.regeln' has no attribute 'fehler_betreff'
+_______ test_fehler_betreff_ignoriert_aehnliche_woerter[Download bereit] _______
+tests/test_regeln.py:410: in test_fehler_betreff_ignoriert_aehnliche_woerter
+    assert regeln.fehler_betreff(titel) is False
+           ^^^^^^^^^^^^^^^^^^^^^
+E   AttributeError: module 'inbox.regeln' has no attribute 'fehler_betreff'
+___________ test_fehler_betreff_ignoriert_aehnliche_woerter[Errors] ____________
+tests/test_regeln.py:410: in test_fehler_betreff_ignoriert_aehnliche_woerter
+    assert regeln.fehler_betreff(titel) is False
+           ^^^^^^^^^^^^^^^^^^^^^
+E   AttributeError: module 'inbox.regeln' has no attribute 'fehler_betreff'
+_________ test_fehler_betreff_ignoriert_aehnliche_woerter[Fehlerliste] _________
+tests/test_regeln.py:410: in test_fehler_betreff_ignoriert_aehnliche_woerter
+    assert regeln.fehler_betreff(titel) is False
+           ^^^^^^^^^^^^^^^^^^^^^
+E   AttributeError: module 'inbox.regeln' has no attribute 'fehler_betreff'
+____ test_fehler_betreff_ignoriert_aehnliche_woerter[erreichbar ab Montag] _____
+tests/test_regeln.py:410: in test_fehler_betreff_ignoriert_aehnliche_woerter
+    assert regeln.fehler_betreff(titel) is False
+           ^^^^^^^^^^^^^^^^^^^^^
+E   AttributeError: module 'inbox.regeln' has no attribute 'fehler_betreff'
+_ test_fehler_betreff_ignoriert_aehnliche_woerter[Ihre Sendung ist unterwegs] __
+tests/test_regeln.py:410: in test_fehler_betreff_ignoriert_aehnliche_woerter
+    assert regeln.fehler_betreff(titel) is False
+           ^^^^^^^^^^^^^^^^^^^^^
+E   AttributeError: module 'inbox.regeln' has no attribute 'fehler_betreff'
+______________ test_fehler_betreff_ignoriert_aehnliche_woerter[] _______________
+tests/test_regeln.py:410: in test_fehler_betreff_ignoriert_aehnliche_woerter
+    assert regeln.fehler_betreff(titel) is False
+           ^^^^^^^^^^^^^^^^^^^^^
+E   AttributeError: module 'inbox.regeln' has no attribute 'fehler_betreff'
+____________ test_fehler_betreff_ignoriert_aehnliche_woerter[None] _____________
+tests/test_regeln.py:410: in test_fehler_betreff_ignoriert_aehnliche_woerter
+    assert regeln.fehler_betreff(titel) is False
+           ^^^^^^^^^^^^^^^^^^^^^
+E   AttributeError: module 'inbox.regeln' has no attribute 'fehler_betreff'
+_______________ test_einteilung_je_bereich_ohne_ueberschneidung ________________
+tests/test_eingang_bereiche.py:103: in test_einteilung_je_bereich_ohne_ueberschneidung
+    antwort = speicher.bereiche(anzahl=50)
+              ^^^^^^^^^^^^^^^^^
+E   AttributeError: 'Speicher' object has no attribute 'bereiche'
+_______________________ test_wartende_haben_das_zeichen ________________________
+tests/test_eingang_bereiche.py:127: in test_wartende_haben_das_zeichen
+    antwort = speicher.bereiche(anzahl=50)
+              ^^^^^^^^^^^^^^^^^
+E   AttributeError: 'Speicher' object has no attribute 'bereiche'
+___ test_zahl_gilt_fuer_den_ganzen_bereich_auch_ueber_einen_abschnitt_hinaus ___
+tests/test_eingang_bereiche.py:134: in test_zahl_gilt_fuer_den_ganzen_bereich_auch_ueber_einen_abschnitt_hinaus
+    antwort = speicher.bereiche(anzahl=1)
+              ^^^^^^^^^^^^^^^^^
+E   AttributeError: 'Speicher' object has no attribute 'bereiche'
+______________ test_fehlerzeile_nur_bei_meldungen_mit_fehlerwort _______________
+tests/test_eingang_bereiche.py:142: in test_fehlerzeile_nur_bei_meldungen_mit_fehlerwort
+    antwort = speicher.bereiche(anzahl=50)
+              ^^^^^^^^^^^^^^^^^
+E   AttributeError: 'Speicher' object has no attribute 'bereiche'
+__________________ test_bekannter_kontakt_bleibt_persoenlich ___________________
+tests/test_eingang_bereiche.py:158: in test_bekannter_kontakt_bleibt_persoenlich
+    teile = _einteilung(speicher.bereiche(anzahl=50))
+                        ^^^^^^^^^^^^^^^^^
+E   AttributeError: 'Speicher' object has no attribute 'bereiche'
+________________________ test_nichts_wird_ausgeblendet _________________________
+tests/test_eingang_bereiche.py:165: in test_nichts_wird_ausgeblendet
+    teile = _einteilung(speicher.bereiche(anzahl=50))
+                        ^^^^^^^^^^^^^^^^^
+E   AttributeError: 'Speicher' object has no attribute 'bereiche'
+________________________ test_filter_kanal_und_zeitraum ________________________
+tests/test_eingang_bereiche.py:173: in test_filter_kanal_und_zeitraum
+    nur_mail = _einteilung(speicher.bereiche(anzahl=50, kanal="mail"))
+                           ^^^^^^^^^^^^^^^^^
+E   AttributeError: 'Speicher' object has no attribute 'bereiche'
+____________________ test_route_liefert_bereiche_und_fehler ____________________
+tests/test_eingang_bereiche.py:200: in test_route_liefert_bereiche_und_fehler
+    antwort = await lesen(dienst, "/api/eingang/bereiche?anzahl=50")
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests/test_eingang_bereiche.py:194: in lesen
+    assert antwort.status == status, await antwort.text()
+E   AssertionError: {"fehler": "unbekannt", "meldung": "Das gibt es nicht (mehr)."}
+E   assert 404 == 200
+E    +  where 404 = <ClientResponse(http://127.0.0.1:60848/api/eingang/bereiche?anzahl=50) [404 Not Found]>\n<CIMultiDictProxy('Content-Typ...o-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'X-Robots-Tag': 'noindex, nofollow')>\n.status
+______________________ test_route_filter_wie_beim_eingang ______________________
+tests/test_eingang_bereiche.py:213: in test_route_filter_wie_beim_eingang
+    nur_mail = _einteilung(await lesen(dienst, "/api/eingang/bereiche?anzahl=50&kanal=mail"))
+                           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests/test_eingang_bereiche.py:194: in lesen
+    assert antwort.status == status, await antwort.text()
+E   AssertionError: {"fehler": "unbekannt", "meldung": "Das gibt es nicht (mehr)."}
+E   assert 404 == 200
+E    +  where 404 = <ClientResponse(http://127.0.0.1:60850/api/eingang/bereiche?anzahl=50&kanal=mail) [404 Not Found]>\n<CIMultiDictProxy('...o-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'X-Robots-Tag': 'noindex, nofollow')>\n.status
+________________________ test_route_nur_mit_schluessel _________________________
+tests/test_eingang_bereiche.py:224: in test_route_nur_mit_schluessel
+    assert (await dienst.get("/api/eingang/bereiche", headers=MIT)).status == 200
+E   AssertionError: assert 404 == 200
+E    +  where 404 = <ClientResponse(http://127.0.0.1:60852/api/eingang/bereiche) [404 Not Found]>\n<CIMultiDictProxy('Content-Type': 'appli...o-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'X-Robots-Tag': 'noindex, nofollow')>\n.status
+__________________ test_texte_der_bereiche_in_beiden_sprachen __________________
+tests/test_eingang_bereiche.py:236: in test_texte_der_bereiche_in_beiden_sprachen
+    assert schluessel in texte_de.TEXTE and schluessel in texte_en.TEXTE, schluessel
+E   AssertionError: web.eingang.bereich_wartet
+E   assert ('web.eingang.bereich_wartet' in {'kanal.mail': 'E-Mail', 'kanal.whatsapp': 'WhatsApp', 'kanal.signal': 'Signal', 'kanal.imessage': 'iMessage', ...})
+E    +  where {'kanal.mail': 'E-Mail', 'kanal.whatsapp': 'WhatsApp', 'kanal.signal': 'Signal', 'kanal.imessage': 'iMessage', ...} = texte_de.TEXTE
+=========================== short test summary info ============================
+FAILED tests/test_regeln.py::test_fehler_betreff_erkennt_fehlerwoerter[Sicherung fehlgeschlagen]
+FAILED tests/test_regeln.py::test_fehler_betreff_erkennt_fehlerwoerter[Fehler beim Abruf]
+FAILED tests/test_regeln.py::test_fehler_betreff_erkennt_fehlerwoerter[FEHLER: Speicher voll]
+FAILED tests/test_regeln.py::test_fehler_betreff_erkennt_fehlerwoerter[Drucker nicht erreichbar]
+FAILED tests/test_regeln.py::test_fehler_betreff_erkennt_fehlerwoerter[Backup failed]
+FAILED tests/test_regeln.py::test_fehler_betreff_erkennt_fehlerwoerter[Job failure on host]
+FAILED tests/test_regeln.py::test_fehler_betreff_erkennt_fehlerwoerter[Error 503]
+FAILED tests/test_regeln.py::test_fehler_betreff_erkennt_fehlerwoerter[Website down]
+FAILED tests/test_regeln.py::test_fehler_betreff_erkennt_fehlerwoerter[Server ist DOWN!]
+FAILED tests/test_regeln.py::test_fehler_betreff_erkennt_fehlerwoerter[Lauf (failed)]
+FAILED tests/test_regeln.py::test_fehler_betreff_erkennt_fehlerwoerter[Nicht erreichbar: Kamera]
+FAILED tests/test_regeln.py::test_fehler_betreff_ignoriert_aehnliche_woerter[Pr\xfcfung fehlerfrei abgeschlossen]
+FAILED tests/test_regeln.py::test_fehler_betreff_ignoriert_aehnliche_woerter[Fehlerfrei]
+FAILED tests/test_regeln.py::test_fehler_betreff_ignoriert_aehnliche_woerter[Monthly cost breakdown]
+FAILED tests/test_regeln.py::test_fehler_betreff_ignoriert_aehnliche_woerter[Breakdown]
+FAILED tests/test_regeln.py::test_fehler_betreff_ignoriert_aehnliche_woerter[Download bereit]
+FAILED tests/test_regeln.py::test_fehler_betreff_ignoriert_aehnliche_woerter[Errors]
+FAILED tests/test_regeln.py::test_fehler_betreff_ignoriert_aehnliche_woerter[Fehlerliste]
+FAILED tests/test_regeln.py::test_fehler_betreff_ignoriert_aehnliche_woerter[erreichbar ab Montag]
+FAILED tests/test_regeln.py::test_fehler_betreff_ignoriert_aehnliche_woerter[Ihre Sendung ist unterwegs]
+FAILED tests/test_regeln.py::test_fehler_betreff_ignoriert_aehnliche_woerter[]
+FAILED tests/test_regeln.py::test_fehler_betreff_ignoriert_aehnliche_woerter[None]
+FAILED tests/test_eingang_bereiche.py::test_einteilung_je_bereich_ohne_ueberschneidung
+FAILED tests/test_eingang_bereiche.py::test_wartende_haben_das_zeichen - Attr...
+FAILED tests/test_eingang_bereiche.py::test_zahl_gilt_fuer_den_ganzen_bereich_auch_ueber_einen_abschnitt_hinaus
+FAILED tests/test_eingang_bereiche.py::test_fehlerzeile_nur_bei_meldungen_mit_fehlerwort
+FAILED tests/test_eingang_bereiche.py::test_bekannter_kontakt_bleibt_persoenlich
+FAILED tests/test_eingang_bereiche.py::test_nichts_wird_ausgeblendet - Attrib...
+FAILED tests/test_eingang_bereiche.py::test_filter_kanal_und_zeitraum - Attri...
+FAILED tests/test_eingang_bereiche.py::test_route_liefert_bereiche_und_fehler
+FAILED tests/test_eingang_bereiche.py::test_route_filter_wie_beim_eingang - A...
+FAILED tests/test_eingang_bereiche.py::test_route_nur_mit_schluessel - Assert...
+FAILED tests/test_eingang_bereiche.py::test_texte_der_bereiche_in_beiden_sprachen
+33 failed, 159 passed in 0.57s

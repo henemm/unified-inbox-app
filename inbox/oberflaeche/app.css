@@ -329,6 +329,49 @@ ul.eingang .zeichen, ul.ausgeblendet .zeichen, .einordnung .zeichen, .belege .ze
 
 button.mehr { margin: 16px auto 0; width: auto; color: var(--ink); background: var(--sf); border-color: var(--li); }
 
+/* Eingang in Bereichen (#191, Entwurf Variante A): Fehlerzeilen oben, Bereiche untereinander, gesammelte Zeilen */
+.eingang-seite h2.abschnitt { display: flex; justify-content: space-between; gap: 8px; font-size: 15px; margin: 22px 2px 0; color: var(--mu); }
+.eingang-seite h2.abschnitt .anzahl { font-weight: 700; }
+a.alarm {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  margin-top: 8px;
+  padding: 10px 14px;
+  color: #7A1D0B;
+  font-weight: 600;
+  text-decoration: none;
+  background: #F9E3DE;
+  border-radius: 14px;
+  overflow-wrap: anywhere;
+}
+button.sammel {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 9px;
+  padding: 12px 14px;
+  text-align: left;
+  color: var(--ink);
+  background: var(--sf);
+  border: 1px solid var(--li);
+  border-radius: 16px;
+}
+button.sammel .inhalt { flex: 1 1 auto; min-width: 0; }
+button.sammel b, button.sammel .namen { display: block; }
+button.sammel .namen { font-size: 14px; font-weight: 400; color: var(--mu); overflow-wrap: anywhere; }
+button.sammel .anzahl { flex: 0 0 auto; font-weight: 700; color: var(--mu); }
+button.bereich-zurueck { width: auto; margin: 0; padding: 0 4px; color: var(--ac); background: none; border: 0; min-height: 44px; }
+.eingang-seite h2.bereich-titel { font-size: 22px; margin: 6px 2px 2px; }
+ul.eingang .zeichen.rot { color: #A1260F; background: #F9E3DE; }
+ul.eingang > li > button.knapp { margin-left: 14px; }
+details.buendel { margin: 4px 0 0 14px; }
+details.buendel > summary { display: flex; align-items: center; min-height: 44px; color: var(--ac); font-weight: 600; cursor: pointer; }
+@media (prefers-color-scheme: dark) {
+  a.alarm { color: #FFD2C8; background: #4A1A10; }
+  ul.eingang .zeichen.rot { color: #FFD2C8; background: #4A1A10; }
+}
+
 /* Unterhaltung (Entwurf): eigene Nachrichten rechts, fremde links, Einschätzung als getönte Karte; am Rechner neben der Liste */
 .geteilt { max-width: none; padding: 0; }
 .geteilt > .eingang-seite, .geteilt > .detail { padding: 24px 20px; max-width: 720px; }
@@ -598,11 +641,6 @@ button.link { display: inline; width: auto; min-height: 44px; margin: 0; padding
 .wer-nachschlagen a { padding: 14px 0; /* Trefferfläche mindestens 44 px, der Link bleibt im Textfluss */ color: var(--ac); text-decoration: underline; }
 .wer-felder label:first-child { margin-top: 8px; }
 
-/* Inbox „Persönlich“ (#87): „{n} ausgeblendet“ unter der Liste, darunter die Ausgeblendeten mit „Doch persönlich“ */
-button.zahl { margin-top: 16px; }
-.ausgeblendete { margin-top: 4px; }
-.ausgeblendete > .klein { margin-top: 12px; }
-ul.ausgeblendet > li > button.knapp { margin-left: 14px; }
 .offen-knopf { margin-top: 12px; }
 
 /* Einträge von Claude an Person und Unterhaltung (#90): „von Claude“ als Zeichen, Nachrichten als Verweise. */
