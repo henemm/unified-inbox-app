@@ -1082,3 +1082,14 @@ Spec: `docs/specs/fast/handgriffe-eingang.md` (#193, Teil von Epic #168). Nur Ob
 - **Fehler:** Schlägt ein Aufruf fehl, bleibt die Zeile stehen, die Meldung erscheint am Ort, es gibt kein Rückgängig.
 - **Texte:** Textkatalog Deutsch und Englisch (`texte_de.py`, `texte_en.py`).
 - **Tests:** `tests/test_oberflaeche_handgriffe.py` (Browser, erfundene Daten).
+
+## Stand der Technik nach #206 (Handgriff Später, Speicher und Dienst)
+
+Spec: `docs/specs/fast/handgriff-spaeter-dienst.md` (#206, Teil 2a von #193, Epic #168). Nur Speicher und Dienst; die Oberfläche (Wischen, Blatt, Taste S, Zeile unter „Gesammelt“) folgt mit #213.
+
+- **Später:** `POST /api/unterhaltungen/{id}/handgriff` mit `{"art": "spaeter", "bis": …, "ohne_antwort": …}` stellt eine Unterhaltung zurück (`bis` in der Zukunft, höchstens ein Jahr voraus). Fehler: `handgriff_bis`, `handgriff_ohne_antwort` (Texte Deutsch und Englisch).
+- **Eingang:** Zurückgestellte stehen in `GET /api/eingang/bereiche` nur im neuen Abschnitt `spaeter` und zählen in „Wartet auf dich“ nicht mit. Sie kommen beim Lesen zurück, sobald `bis` erreicht ist oder eine neue eingehende Nachricht kam, mit der Marke `spaeter.wieder_da`.
+- **Ablösung:** Jeder weitere Handgriff an der Unterhaltung löst ein geltendes Später ab; ein erneutes Später ersetzt das alte. Die Rücknahme holt die Unterhaltung ohne Marke zurück.
+- **Datenbank:** Stufe 26 (`handgriffe.bis`, `handgriffe.ohne_antwort`), bestehende Daten bleiben erhalten. Einzelheiten in `docs/datenmodell.md`.
+- **Offen:** `ohne_antwort` wird vorerst nur festgehalten und geprüft; eine eigene Wirkung beim Zurückkommen hat es noch nicht (die Spec #206 legt keine fest).
+- **Tests:** `tests/test_handgriffe.py`, `tests/test_eingang_bereiche.py` (erfundene Daten).

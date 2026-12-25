@@ -1,9 +1,10 @@
 """Protokoll der Handgriffe im Eingang (#192, Teil von #168). Alle Daten sind erfunden."""
 import itertools
+from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from inbox import regeln, speicher as speicher_modul
+from inbox import regeln, speicher as speicher_modul, texte, texte_de, texte_en
 from inbox.dienst import app_bauen
 from inbox.einstellungen import Einstellungen
 from inbox.speicher import Speicher
@@ -36,6 +37,21 @@ def liste(s, **filter_):
     return s.handgriffe(**filter_)["handgriffe"]
 
 
+def bis_in(**dauer) -> str:
+    """Ein Zeitpunkt von jetzt aus, als UTC wie im Speicher (#206)."""
+    return (datetime.now(timezone.utc) + timedelta(**dauer)).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def zusatz(art) -> dict:
+    """Später braucht ein bis (#206); die übrigen Arten nichts."""
+    return {"bis": bis_in(days=2)} if art == "spaeter" else {}
+
+
+def frueher(s):
+    """Die bisherigen Nachrichten kamen vor dem Handgriff an (sonst fiele ihre Ankunft in dieselbe Sekunde)."""
+    s.db.execute("UPDATE nachrichten SET aufgenommen = '2026-12-01T00:00:00Z'")
+
+
 def test_regel_betreff_muster_zeigt_die_form_nicht_den_inhalt():
     assert regeln.betreff_muster("Rechnung 2026-117 liegt bereit") == "rechnung # # liegt bereit"
     assert regeln.betreff_muster("  Re:  AW:  Ihre Bestellung   Nr. 55 ") == "ihre bestellung nr. #"
@@ -48,7 +64,7 @@ def test_jeder_handgriff_erzeugt_genau_einen_eintrag_mit_den_merkmalen(welt, art
     s, konto = welt
     u = eingehend(s, konto, "anna@beirat.example")["unterhaltung"]
     assert liste(s) == []
-    eintrag = s.handgriff(art, u)
+    eintrag = s.handgriff(art, u, **zusatz(art))
     alle = liste(s)
     assert len(alle) == 1 and alle[0]["id"] == eintrag["id"]
     assert eintrag["art"] == art and eintrag["unterhaltung"] == u
@@ -56,6 +72,7 @@ def test_jeder_handgriff_erzeugt_genau_einen_eintrag_mit_den_merkmalen(welt, art
     assert eintrag["konto"] == konto and eintrag["kanal"] == "mail"
     assert eintrag["betreff_muster"] == "rechnung # # liegt bereit"
     assert eintrag["geantwortet"] is False and eintrag["zurueckgenommen"] is None and eintrag["zeit"]
+    assert eintrag["bis"] == zusatz(art).get("bis") and eintrag["ohne_antwort"] is False  # AC-8
 
 
 def test_ob_geantwortet_wurde_wird_festgehalten(welt):
@@ -70,7 +87,7 @@ def test_kein_nachrichtentext_im_protokoll(welt):
     s, konto = welt
     u = eingehend(s, konto, "anna@beirat.example")["unterhaltung"]
     for art in ARTEN:
-        s.handgriff(art, u)
+        s.handgriff(art, u, **zusatz(art))
     zeilen = [tuple(z) for z in s.db.execute("SELECT * FROM handgriffe")]
     assert zeilen and not any("quark" in str(wert) or "Geheimer" in str(wert) for z in zeilen for wert in z)
 
@@ -204,7 +221,7 @@ def test_nur_der_betreiber_und_nur_bekanntes(welt):
 def test_ruecknahme_ohne_wirkung_markiert_nur_und_liste_filtert(welt):
     s, konto = welt
     u = eingehend(s, konto, "anna@beirat.example")["unterhaltung"]
-    a, b = s.handgriff("wichtig", u), s.handgriff("spaeter", u)
+    a, b = s.handgriff("wichtig", u), s.handgriff("spaeter", u, bis=bis_in(days=1))
     assert [e["id"] for e in liste(s)] == [b["id"], a["id"]]  # neueste zuerst
     assert [e["id"] for e in liste(s, art="wichtig")] == [a["id"]] and [e["id"] for e in liste(s, unterhaltung=u)] == [b["id"], a["id"]]
     s.handgriff_zuruecknehmen(b["id"])
@@ -227,7 +244,7 @@ def test_unterhaltung_und_absender_weg_loescht_den_eintrag_nicht_unterhaltung(we
 
 def test_bestehende_datenbank_wird_ohne_verlust_migriert(tmp_path, monkeypatch):
     pfad = str(tmp_path / "alt.db")
-    stufe = len(speicher_modul.SCHEMA) - 1
+    stufe = 24  # vor dem Protokoll der Handgriffe (Stufe 25)
     with monkeypatch.context() as m:
         m.setattr(speicher_modul, "SCHEMA", speicher_modul.SCHEMA[:stufe])
         alt = Speicher(pfad)
@@ -243,6 +260,142 @@ def test_bestehende_datenbank_wird_ohne_verlust_migriert(tmp_path, monkeypatch):
     assert {t: [tuple(z) for z in neu.db.execute(f"SELECT * FROM {t}")] for t in vorher} == vorher
     assert neu.handgriffe() == {"handgriffe": [], "weiter": None}
     assert neu.unterhaltung(u)["erledigt"] is True
+    neu.schliessen()
+
+
+# ---- Später mit Wiedervorlage (#206) -------------------------------------------------------------------------------
+
+def test_spaeter_setzen_traegt_bis_und_zeigt_die_marke(welt):  # AC-1
+    s, konto = welt
+    u = eingehend(s, konto, "anna@beirat.example")["unterhaltung"]
+    frueher(s)
+    assert s.unterhaltung(u)["spaeter"] is None
+    bis = (datetime.now(timezone.utc) + timedelta(days=3)).astimezone(timezone(timedelta(hours=1))).isoformat(timespec="seconds")
+    eintrag = s.handgriff("spaeter", u, bis=bis)
+    utc = regeln.zeitpunkt_lesen(bis)
+    assert eintrag["art"] == "spaeter" and eintrag["bis"] == utc and eintrag["ohne_antwort"] is False
+    assert s.db.execute("SELECT wirkung, bis, ohne_antwort FROM handgriffe WHERE id = ?", (eintrag["id"],)).fetchone()[:] == (1, utc, 0)
+    assert s.unterhaltung(u)["spaeter"] == {"handgriff": eintrag["id"], "bis": utc, "ohne_antwort": False, "wieder_da": False}
+
+
+@pytest.mark.parametrize("bis", [None, "morgen", "2026-13-40T10:00:00Z", "2027-01-05T10:00:00", 5, True,
+                                 bis_in(hours=-1), bis_in(seconds=-1), bis_in(days=400)])
+def test_spaeter_ohne_gueltiges_bis_wird_abgelehnt(welt, bis):  # AC-2
+    s, konto = welt
+    u = eingehend(s, konto, "anna@beirat.example")["unterhaltung"]
+    with fehler("handgriff_bis"):
+        s.handgriff("spaeter", u, bis=bis)
+    assert liste(s) == [] and s.unterhaltung(u)["spaeter"] is None
+
+
+def test_spaeter_ohne_bis_und_bis_bei_anderer_art(welt):  # AC-2
+    s, konto = welt
+    u = eingehend(s, konto, "anna@beirat.example")["unterhaltung"]
+    with fehler("handgriff_bis"):
+        s.handgriff("spaeter", u)
+    for art in ARTEN:
+        if art != "spaeter":
+            with fehler("handgriff_bis"):
+                s.handgriff(art, u, bis=bis_in(days=1))
+    assert liste(s) == []
+    assert s.handgriff("spaeter", u, bis=bis_in(days=364))["bis"]  # knapp ein Jahr geht
+
+
+def test_ohne_antwort_nur_wenn_die_letzte_nachricht_ausgehend_ist(welt):  # AC-3
+    s, konto = welt
+    eingehend(s, konto, "anna@beirat.example", faden="oa")
+    u = eingehend(s, konto, "anna@beirat.example", faden="oa")["unterhaltung"]
+    with fehler("handgriff_ohne_antwort"):
+        s.handgriff("spaeter", u, bis=bis_in(days=2), ohne_antwort=True)
+    with fehler("handgriff_ohne_antwort"):
+        s.handgriff("wichtig", u, ohne_antwort=True)
+    with fehler("eingabe"):
+        s.handgriff("spaeter", u, bis=bis_in(days=2), ohne_antwort="ja")
+    assert liste(s) == []
+    eingehend(s, konto, "anna@beirat.example", faden="oa", ausgehend=True)
+    s.db.execute("UPDATE nachrichten SET zeit = '2026-12-30T10:00:00Z' WHERE richtung = 'ausgehend'")  # meine Antwort ist die letzte
+    frueher(s)
+    eintrag = s.handgriff("spaeter", u, bis=bis_in(days=2), ohne_antwort=True)
+    assert eintrag["ohne_antwort"] is True and s.unterhaltung(u)["spaeter"]["ohne_antwort"] is True
+
+
+def test_rueckkehr_wenn_bis_erreicht_ist(welt):  # AC-5
+    s, konto = welt
+    u = eingehend(s, konto, "anna@beirat.example")["unterhaltung"]
+    frueher(s)
+    eintrag = s.handgriff("spaeter", u, bis=bis_in(days=2))
+    s.db.execute("UPDATE handgriffe SET bis = ? WHERE id = ?", (bis_in(seconds=-1), eintrag["id"]))  # die Zeit ist um
+    marke = s.unterhaltung(u)["spaeter"]
+    assert marke["wieder_da"] is True and marke["handgriff"] == eintrag["id"]
+    assert [e["id"] for e in liste(s)] == [eintrag["id"]]  # nichts wird von selbst eingetragen
+
+
+def test_rueckkehr_bei_neuer_eingehender_nachricht_aber_nicht_bei_eigener(welt):  # AC-5
+    s, konto = welt
+    u = eingehend(s, konto, "anna@beirat.example", faden="neu")["unterhaltung"]
+    frueher(s)
+    s.handgriff("spaeter", u, bis=bis_in(days=5))
+    eingehend(s, konto, "anna@beirat.example", faden="neu", ausgehend=True)
+    assert s.unterhaltung(u)["spaeter"]["wieder_da"] is False
+    eingehend(s, konto, "anna@beirat.example", faden="neu")
+    assert s.unterhaltung(u)["spaeter"]["wieder_da"] is True
+
+
+def test_weiterer_handgriff_loest_das_spaeter_ab(welt):  # AC-6
+    s, konto = welt
+    u = eingehend(s, konto, "anna@beirat.example")["unterhaltung"]
+    frueher(s)
+    alt = s.handgriff("spaeter", u, bis=bis_in(days=2))
+    neu = s.handgriff("spaeter", u, bis=bis_in(days=9))  # ein erneutes Später ersetzt das alte
+    assert s.unterhaltung(u)["spaeter"]["handgriff"] == neu["id"] and s.unterhaltung(u)["spaeter"]["bis"] == neu["bis"]
+    assert [e["id"] for e in liste(s, art="spaeter")] == [neu["id"]]
+    with fehler("handgriff_zurueck"):
+        s.handgriff_zuruecknehmen(alt["id"])
+    s.db.execute("UPDATE handgriffe SET bis = ? WHERE id = ?", (bis_in(seconds=-1), neu["id"]))
+    assert s.unterhaltung(u)["spaeter"]["wieder_da"] is True
+    erledigt = s.handgriff("erledigt", u)
+    assert s.unterhaltung(u)["spaeter"] is None and s.unterhaltung(u)["erledigt"] is True
+    assert [e["id"] for e in liste(s)] == [erledigt["id"]]
+    assert [e["zurueckgenommen"] is not None for e in liste(s, art="spaeter", zurueckgenommene=True)] == [True, True]
+
+
+def test_ruecknahme_des_spaeter(welt):  # AC-7
+    s, konto = welt
+    u = eingehend(s, konto, "anna@beirat.example")["unterhaltung"]
+    frueher(s)
+    eintrag = s.handgriff("spaeter", u, bis=bis_in(days=2))
+    zurueck = s.handgriff_zuruecknehmen(eintrag["id"])
+    assert zurueck["zurueckgenommen"] and zurueck["bis"] == eintrag["bis"] and s.unterhaltung(u)["spaeter"] is None
+    with fehler("handgriff_zurueck"):
+        s.handgriff_zuruecknehmen(eintrag["id"])
+
+
+def test_fehlertexte_des_spaeter_in_beiden_sprachen():  # AC-9
+    for code in ("handgriff_bis", "handgriff_ohne_antwort"):
+        schluessel = "fehler." + code
+        assert texte_de.TEXTE[schluessel] and texte_en.TEXTE[schluessel], schluessel
+        assert texte.text("de", schluessel) != texte.text("en", schluessel)
+
+
+def test_bestehende_datenbank_wird_ohne_verlust_auf_stufe_26_migriert(tmp_path, monkeypatch):  # AC-9
+    pfad = str(tmp_path / "alt.db")
+    assert len(speicher_modul.SCHEMA) == 26
+    with monkeypatch.context() as m:
+        m.setattr(speicher_modul, "SCHEMA", speicher_modul.SCHEMA[:25])
+        alt = Speicher(pfad)
+        konto = alt.konto_anlegen({"kanal": "mail", "kurzname": "mail", "bezeichnung": "mail"})["id"]
+        alt.eigene_kennung_anlegen({"art": "mail", "wert": "robin@keller.example"})
+        u = eingehend(alt, konto, "anna@beirat.example")["unterhaltung"]
+        alt.handgriff("wichtig", u)
+        alt.unterhaltung_erledigt(u, True)
+        vorher = {t: [tuple(z) for z in alt.db.execute(f"SELECT * FROM {t}")] for t in ("unterhaltungen", "nachrichten", "erledigt", "handgriffe")}
+        alt.schliessen()
+    neu = Speicher(pfad)
+    assert neu.db.execute("PRAGMA user_version").fetchone()[0] == 26
+    nachher = {t: [tuple(z) for z in neu.db.execute(f"SELECT * FROM {t}")] for t in vorher}
+    assert [z[:-2] for z in nachher.pop("handgriffe")] == vorher.pop("handgriffe") and nachher == vorher
+    assert [(e["art"], e["bis"], e["ohne_antwort"]) for e in neu.handgriffe()["handgriffe"]] == [("erledigt", None, False), ("wichtig", None, False)]
+    assert neu.unterhaltung(u)["spaeter"] is None and neu.unterhaltung(u)["erledigt"] is True
     neu.schliessen()
 
 
@@ -274,3 +427,34 @@ async def test_dienst_ruft_dieselben_methoden(dienst):
     assert (await client.post("/api/handgriffe/9999/zurueck", json={}, headers=MIT)).status == 404
     assert (await client.get("/api/handgriffe?art=oeffnen", headers=MIT)).status == 400
     assert (await client.get("/api/handgriffe")).status in (401, 403)  # ohne Sitzung nichts
+
+
+async def test_dienst_spaeter_mit_bis_und_ohne_antwort(dienst):  # AC-1, AC-2, AC-3, AC-7, AC-8, AC-9
+    client, s, konto = dienst
+    u = eingehend(s, konto, "anna@beirat.example")["unterhaltung"]
+    frueher(s)
+    pfad = f"/api/unterhaltungen/{u}/handgriff"
+    for koerper, code in (({"art": "spaeter"}, "handgriff_bis"), ({"art": "spaeter", "bis": "bald"}, "handgriff_bis"),
+                          ({"art": "wichtig", "bis": bis_in(days=1)}, "handgriff_bis"),
+                          ({"art": "spaeter", "bis": bis_in(days=1), "ohne_antwort": True}, "handgriff_ohne_antwort")):
+        for sprache in ("de", "en"):
+            antwort = await client.post(pfad, json=koerper, headers=MIT | {"Accept-Language": sprache})
+            assert antwort.status == 400
+            assert await antwort.json() == {"fehler": code, "meldung": texte.text(sprache, "fehler." + code)}
+    assert liste(s) == []
+    bis = bis_in(days=2)
+    antwort = await client.post(pfad, json={"art": "spaeter", "bis": bis, "ohne_antwort": False}, headers=MIT)
+    assert antwort.status == 200
+    eintrag = (await antwort.json())["handgriff"]
+    assert eintrag["art"] == "spaeter" and eintrag["bis"] == bis and eintrag["ohne_antwort"] is False
+    assert s.unterhaltung(u)["spaeter"] == {"handgriff": eintrag["id"], "bis": bis, "ohne_antwort": False, "wieder_da": False}
+    s.handgriff("wichtig", u)
+    gelesen = (await (await client.get("/api/handgriffe?zurueckgenommene=1", headers=MIT)).json())["handgriffe"]
+    assert [(e["art"], e["bis"], e["ohne_antwort"]) for e in gelesen] == [("wichtig", None, False), ("spaeter", bis, False)]
+    assert all({"bis", "ohne_antwort"} <= set(e) for e in gelesen) and "quark" not in str(gelesen) and "Geheimer" not in str(gelesen)
+    assert (await client.post(f"/api/handgriffe/{eintrag['id']}/zurueck", json={}, headers=MIT)).status == 400  # schon abgelöst
+    neu = (await (await client.post(pfad, json={"art": "spaeter", "bis": bis}, headers=MIT)).json())["handgriff"]
+    assert (await client.post(f"/api/handgriffe/{neu['id']}/zurueck", json={}, headers=MIT)).status == 200
+    assert s.unterhaltung(u)["spaeter"] is None
+    zweite = await client.post(f"/api/handgriffe/{neu['id']}/zurueck", json={}, headers=MIT)
+    assert zweite.status == 400 and (await zweite.json())["fehler"] == "handgriff_zurueck"
