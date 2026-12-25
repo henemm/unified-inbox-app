@@ -706,7 +706,6 @@ TEXTE.update({"web.person.wer." + k.removeprefix("nachschlagen."): v for k, v in
 TEXTE["web.person.wer.gesperrt"] = TEXTE["fehler.gesperrt"]
 # Antworten (#120): der Hinweis auf einen veralteten Entwurf, wie ihn der Dienst nennt; Stilwerte in der Stilzeile.
 TEXTE["web.fehler.veraltet"] = TEXTE["fehler.veraltet"]
-TEXTE["web.stil.zitat"] = "„{text}“"
 TEXTE["web.stil.knapp.kurz"] = "kurz"
 TEXTE["web.stil.knapp.mittel"] = "mittel"
 TEXTE["web.stil.knapp.lang"] = "lang"

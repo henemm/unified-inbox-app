@@ -801,10 +801,12 @@ function seiteUnterhaltung(nummer, anNachricht = '') {
 
   async function springen(id) {
     let ziel = verlauf.querySelector(`[data-id="${id}"]`);
+    const nachgeladen = !ziel && weiter;
     while (!ziel && weiter) {
       await nachladen(false);
       ziel = verlauf.querySelector(`[data-id="${id}"]`);
     }
+    if (nachgeladen) await antworten();  // Entwürfe unter den nachgeladenen Mails (#120)
     if (!ziel) return;
     ziel.focus();
     ziel.scrollIntoView({ block: 'center' });
@@ -892,7 +894,7 @@ function antwortKopf(c, n) {
 function antwortStilZeile(n, stil) {
   if (!n.von.person || !stil) return [];
   const w = (m) => stil.merkmale[m]?.wert;
-  const zitat = (m) => w(m) && fmt(t('web.stil.zitat'), { text: w(m) });
+  const zitat = (m) => w(m) && fmt(t('web.stil.zitat'), { wert: w(m) });
   const merkmale = [w('du_sie') && t('web.stil.wert.' + w('du_sie')), zitat('anrede'), zitat('gruss'),
     w('laenge') && t('web.stil.knapp.' + w('laenge'))].filter(Boolean).join(' · ');
   return [el('p', { class: 'stil-hinweis' }, fmt(t('web.antwort.stil'), { name: n.von.person.name.split(' ')[0], merkmale }), ' ',
@@ -909,7 +911,10 @@ function sendenMitRueckfrage(c, n, meldung, entwurfHolen) {
       try {
         const e = await entwurfHolen();
         const antwort = await senden(`/api/entwuerfe/${e.id}/senden`, { einmal_schluessel: schluessel });
-        if (antwort.ausgang.ergebnis !== 'gesendet') throw new Error(antwort.ausgang.ergebnis);
+        if (antwort.ausgang.ergebnis !== 'gesendet') {
+          // Nicht gesendet (abgelehnt, teilweise, Fehler): der Fehlertext des Dienstes aus dem Ausgang, sonst der allgemeine.
+          throw Object.assign(new Error(antwort.ausgang.ergebnis), { meldung: antwort.ausgang.fehlertext || '' });
+        }
         c.gesendet.set(n.id, antwort.ausgang.an_adresse);
         await c.neu();
       } catch (f) {

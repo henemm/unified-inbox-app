@@ -1,0 +1,152 @@
+........................................................................ [  2%]
+........................................................................ [  4%]
+........................................................................ [  7%]
+........................................................................ [  9%]
+....................................ssssssssssssssssssssssssssssssssssss [ 12%]
+ssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssss [ 14%]
+ssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssss [ 16%]
+sssssssssssssssssssssssssssssssssssssssssssss.............ssssssssssssss [ 19%]
+ssssssssssssssssssssssssssss............................................ [ 21%]
+........................................................................ [ 24%]
+........................................................................ [ 26%]
+........................................................................ [ 28%]
+........................................................................ [ 31%]
+........................................................................ [ 33%]
+........................................................................ [ 36%]
+........................................................................ [ 38%]
+........................................................................ [ 40%]
+........................................................................ [ 43%]
+........................................................................ [ 45%]
+........................................................................ [ 48%]
+........................................................................ [ 50%]
+........................................................................ [ 52%]
+........................................................................ [ 55%]
+........................................................................ [ 57%]
+........................................................................ [ 60%]
+........................................................................ [ 62%]
+........................................................................ [ 64%]
+........................................................................ [ 67%]
+........................................................................ [ 69%]
+.............................F.FF...F......F...FFF..F................... [ 72%]
+........................................................................ [ 74%]
+........................................................................ [ 76%]
+........................................................................ [ 79%]
+........................................................................ [ 81%]
+........................................................................ [ 84%]
+........................................................................ [ 86%]
+........................................................................ [ 88%]
+........................................................................ [ 91%]
+........................................................................ [ 93%]
+........................................................................ [ 96%]
+........................................................................ [ 98%]
+............................................                             [100%]
+=================================== FAILURES ===================================
+______________________ test_stil_zeigt_werte_und_herkunft ______________________
+tests/test_oberflaeche_stil.py:142: in test_stil_zeigt_werte_und_herkunft
+    erwartet = {"du_sie": [t("web.stil.wert.du")], "anrede": [zitat("Hallo Jonas")],
+                                                              ^^^^^^^^^^^^^^^^^^^^
+tests/test_oberflaeche_stil.py:65: in zitat
+    return texte.text("de", "web.stil.zitat", wert=wert)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+inbox/texte.py:14: in text
+    return katalog[schluessel].format(**angaben) if angaben else katalog[schluessel]
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   KeyError: 'text'
+______________ test_anrede_aendern_gilt_sofort_und_nach_neuladen _______________
+tests/test_oberflaeche_stil.py:176: in test_anrede_aendern_gilt_sofort_und_nach_neuladen
+    arg=zitat("Moin Jonas"))
+        ^^^^^^^^^^^^^^^^^^^
+tests/test_oberflaeche_stil.py:65: in zitat
+    return texte.text("de", "web.stil.zitat", wert=wert)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+inbox/texte.py:14: in text
+    return katalog[schluessel].format(**angaben) if angaben else katalog[schluessel]
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   KeyError: 'text'
+____________________ test_gruss_und_unterschrift_gemeinsam _____________________
+tests/test_oberflaeche_stil.py:197: in test_gruss_und_unterschrift_gemeinsam
+    arg=zitat("Bis bald"))
+        ^^^^^^^^^^^^^^^^^
+tests/test_oberflaeche_stil.py:65: in zitat
+    return texte.text("de", "web.stil.zitat", wert=wert)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+inbox/texte.py:14: in text
+    return katalog[schluessel].format(**angaben) if angaben else katalog[schluessel]
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   KeyError: 'text'
+__________________ test_wie_ermittelt_entfernt_die_aenderung ___________________
+tests/test_oberflaeche_stil.py:236: in test_wie_ermittelt_entfernt_die_aenderung
+    arg=zitat("Hallo Jonas"))
+        ^^^^^^^^^^^^^^^^^^^^
+tests/test_oberflaeche_stil.py:65: in zitat
+    return texte.text("de", "web.stil.zitat", wert=wert)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+inbox/texte.py:14: in text
+    return katalog[schluessel].format(**angaben) if angaben else katalog[schluessel]
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   KeyError: 'text'
+______________ test_gruss_ohne_unterschrift_sendet_nur_den_gruss _______________
+tests/test_oberflaeche_stil.py:327: in test_gruss_ohne_unterschrift_sendet_nur_den_gruss
+    await s.wait_for_function(zeile_enthaelt("gruss"), arg=zitat("Bis bald"))
+                                                           ^^^^^^^^^^^^^^^^^
+tests/test_oberflaeche_stil.py:65: in zitat
+    return texte.text("de", "web.stil.zitat", wert=wert)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+inbox/texte.py:14: in text
+    return katalog[schluessel].format(**angaben) if angaben else katalog[schluessel]
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   KeyError: 'text'
+___________ test_teilerfolg_beim_gruss_zeigt_den_gespeicherten_stand ___________
+tests/test_oberflaeche_stil.py:363: in test_teilerfolg_beim_gruss_zeigt_den_gespeicherten_stand
+    await s.wait_for_function(zeile_enthaelt("gruss"), arg=zitat("Bis bald"))
+                                                           ^^^^^^^^^^^^^^^^^
+tests/test_oberflaeche_stil.py:65: in zitat
+    return texte.text("de", "web.stil.zitat", wert=wert)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+inbox/texte.py:14: in text
+    return katalog[schluessel].format(**angaben) if angaben else katalog[schluessel]
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   KeyError: 'text'
+_______ test_teilerfolg_bei_wie_ermittelt_zeigt_den_gespeicherten_stand ________
+tests/test_oberflaeche_stil.py:387: in test_teilerfolg_bei_wie_ermittelt_zeigt_den_gespeicherten_stand
+    await s.wait_for_function(zeile_enthaelt("gruss"), arg=zitat("Viele Grüße"))
+                                                           ^^^^^^^^^^^^^^^^^^^^
+tests/test_oberflaeche_stil.py:65: in zitat
+    return texte.text("de", "web.stil.zitat", wert=wert)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+inbox/texte.py:14: in text
+    return katalog[schluessel].format(**angaben) if angaben else katalog[schluessel]
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   KeyError: 'text'
+_____________________ test_allgemein_bis_zur_zweiten_mail ______________________
+tests/test_oberflaeche_stil.py:405: in test_allgemein_bis_zur_zweiten_mail
+    assert zitat("Hallo") in await zeile(s, "anrede").inner_text()  # allgemein nur das Anredewort
+           ^^^^^^^^^^^^^^
+tests/test_oberflaeche_stil.py:65: in zitat
+    return texte.text("de", "web.stil.zitat", wert=wert)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+inbox/texte.py:14: in text
+    return katalog[schluessel].format(**angaben) if angaben else katalog[schluessel]
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   KeyError: 'text'
+_________________ test_texte_im_katalog_wortlich_und_englisch __________________
+tests/test_oberflaeche_stil.py:439: in test_texte_im_katalog_wortlich_und_englisch
+    assert de.get(schluessel) == wortlaut, schluessel
+E   AssertionError: web.stil.zitat
+E   assert '„{text}“' == '„{wert}“'
+E     
+E     - „{wert}“
+E     ?   ^ ^
+E     + „{text}“
+E     ?   ^ ^
+=========================== short test summary info ============================
+FAILED tests/test_oberflaeche_stil.py::test_stil_zeigt_werte_und_herkunft - K...
+FAILED tests/test_oberflaeche_stil.py::test_anrede_aendern_gilt_sofort_und_nach_neuladen
+FAILED tests/test_oberflaeche_stil.py::test_gruss_und_unterschrift_gemeinsam
+FAILED tests/test_oberflaeche_stil.py::test_wie_ermittelt_entfernt_die_aenderung
+FAILED tests/test_oberflaeche_stil.py::test_gruss_ohne_unterschrift_sendet_nur_den_gruss
+FAILED tests/test_oberflaeche_stil.py::test_teilerfolg_beim_gruss_zeigt_den_gespeicherten_stand
+FAILED tests/test_oberflaeche_stil.py::test_teilerfolg_bei_wie_ermittelt_zeigt_den_gespeicherten_stand
+FAILED tests/test_oberflaeche_stil.py::test_allgemein_bis_zur_zweiten_mail - ...
+FAILED tests/test_oberflaeche_stil.py::test_texte_im_katalog_wortlich_und_englisch
+9 failed, 2720 passed, 267 skipped in 1622.57s (0:27:02)

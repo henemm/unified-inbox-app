@@ -262,6 +262,24 @@ async def test_senden_mit_rueckfrage(dienst, anna, smtp, browser):  # AC-5  # no
     assert speicher.entwurf(e["id"])["zustand"] == "gesendet"
 
 
+@pytest.mark.parametrize("browser", BROWSER)
+async def test_senden_abgelehnt_zeigt_meldung(dienst, anna, smtp, browser):  # AC-5 (anderes Ergebnis)  # noqa: F811
+    speicher, _, nummer, u, _ = anna
+    e = claude(speicher, nummer)
+    smtp.abgelehnt = {ANNA}
+    async with seite(dienst, browser, HANDY, angemeldet=True) as s:
+        await oeffnen(s, u)
+        karte = s.locator(KARTE)
+        frage = await rueckfrage_oeffnen(s, karte)
+        await frage.get_by_role("button", name=t("web.antwort.senden_jetzt"), exact=True).click()
+        await karte.locator(".ortzeile.fehler").wait_for()
+        fehlertext = speicher.db.execute("SELECT ergebnis, fehlertext FROM ausgang").fetchone()
+        assert fehlertext[0] == "abgelehnt" and fehlertext[1]
+        assert fehlertext[1] in await karte.locator(".ortzeile.fehler").inner_text()
+        assert await s.locator(GESENDET).count() == 0 and await karte.count() == 1
+    assert speicher.entwurf(e["id"])["zustand"] == "offen"
+
+
 # ---- AC-6: Schutzkarte --------------------------------------------------------------------------------------------
 
 @pytest.mark.parametrize("browser", BROWSER)
