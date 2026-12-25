@@ -989,13 +989,13 @@ Spec: `docs/specs/fast/teilnehmer-zusage.md`. Der Kalender-Abruf speichert je Te
 
 ## Stand der Technik nach #93 (Meets: nur einmalige Termine mit Externen, Dienst-Teil)
 
-Spec: `docs/specs/fast/meets-extern.md`. Stand: Dienst-Teil fertig; die Anzeige in der Web-App wartet auf die Wahl A oder B im Issue #93. Keine neue Datenbank-Stufe.
+Spec: `docs/specs/fast/meets-extern.md`. Stand: Dienst-Teil und Anzeige fertig. Meets fragt `/api/termine?extern=1`; Termine ohne bekannte Teilnehmer bleiben in der Zeitfolge und tragen die Marke „Teilnehmer unbekannt“ (Entwurf A, Wahl des Betreibers 25.12.2026); Untertitel „Einmalige Termine mit anderen, die nächsten 14 Tage“. Keine neue Datenbank-Stufe.
 
 - **Speicher:** `termine(extern=True)` liefert nur Termine ohne `folge` (Serien und ihre Ausnahmen fallen heraus), bei denen Veranstalter oder ein Teilnehmer (auch aus Einladungs-Mails) extern ist, dazu Termine ganz ohne bekannte Beteiligte. Extern ist eine Kennung, die nicht `eigen` ist und, bei einer Mail-Adresse, nicht zu einer eigenen Domäne gehört (ohne Groß- und Kleinschreibung). Der Filter läuft in der Abfrage; `anzahl` zählt danach. Jeder Termin trägt `extern` und `teilnehmer_unbekannt`.
 - **Heute:** `heute` zeigt unter `termine` nur noch Termine nach diesem Filter, je mit `teilnehmer_unbekannt`.
 - **Einstellung:** `INBOX_EIGENE_DOMAENEN` (Fehler `eigene_domaenen`); der Dienst reicht sie an den Speicher.
 - **Web:** `GET /api/termine?extern=0|1`, anderes ergibt `eingabe`.
-- **Nicht dabei:** Anzeige in der Web-App, Konnektor-Werkzeug `termine_lesen` (#76), Seite der Person und Suche (zeigen weiter alle Termine).
+- **Nicht dabei:** Konnektor-Werkzeug `termine_lesen` (#76), Seite der Person und Suche (zeigen weiter alle Termine).
 - **Tests:** `tests/test_termine_extern.py`.
 
 ## Stand der Technik nach #124 (Senden-Schnittstelle)

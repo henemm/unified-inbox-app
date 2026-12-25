@@ -1271,6 +1271,7 @@ function terminKarte(x) {
   return el('li', {}, el('a', { class: 'terminkarte', href: '#/termine/' + x.id },
     el('p', { class: 'kopf' }, el('b', { text: x.titel }), el('time', { datetime: x.beginn, text: x.ganztags ? t('web.termine.ganztags') : uhr(von) })),
     el('p', { class: 'nebenzeile', text: [mit, x.konto.bezeichnung].filter(Boolean).join(' · ') }),
+    ...(x.teilnehmer_unbekannt ? [el('p', { class: 'nebenzeile' }, el('span', { class: 'marke', text: t('web.termine.teilnehmer_unbekannt') }))] : []),
     herkunftZeile(x)));
 }
 
@@ -1283,7 +1284,7 @@ function seiteTermine() {
       hinweise.entfernen('laden');
       const heute = new Date();
       const bis = new Date(heute.getFullYear(), heute.getMonth(), heute.getDate() + TERMIN_TAGE);
-      const daten = await holen('/api/termine?' + new URLSearchParams({ von: tagSchluessel(heute), bis: tagSchluessel(bis) }));
+      const daten = await holen('/api/termine?' + new URLSearchParams({ von: tagSchluessel(heute), bis: tagSchluessel(bis), extern: '1' }));
       const tage = new Map();
       for (const x of daten.termine) {
         const schluessel = tagSchluessel(terminBeginn(x));
