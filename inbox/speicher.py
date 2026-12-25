@@ -880,15 +880,15 @@ class Speicher:
                                            "zusammenfassungen": self._zusammenfassungen(nummer)})}
 
     def _zusammenfassungen(self, person_id: int) -> list[dict]:
-        """Für die Seite der Person (nur der Betreiber): geltende Zusammenfassungen von Claude mit Text und Belegen (Nummer, Zeit)."""
+        """Für die Seite der Person (nur der Betreiber): geltende Zusammenfassungen von Claude mit Text und Belegen (Nummer, Zeit, Unterhaltung)."""
         ergebnis = []
         for e in self.einordnungen(person=person_id):
             if e["art"] != "zusammenfassung":
                 continue
-            zeiten = dict(self.db.execute("SELECT id, zeit FROM nachrichten WHERE id IN (SELECT nachricht_id FROM belege WHERE einordnung_id = ?)",
-                                          (e["id"],)).fetchall())
+            zeiten = {z[0]: z[1:] for z in self.db.execute("SELECT id, zeit, unterhaltung_id FROM nachrichten WHERE id IN"
+                                                           " (SELECT nachricht_id FROM belege WHERE einordnung_id = ?)", (e["id"],))}
             ergebnis.append({"id": e["id"], "text": e["text"], "am": e["am"], "herkunft": e["wer"],
-                             "belege": [{"id": b, "zeit": zeiten[b]} for b in e["belege"]]})
+                             "belege": [{"id": b, "zeit": zeiten[b][0], "unterhaltung": zeiten[b][1]} for b in e["belege"]]})
         return ergebnis
 
     def personen(self, merkmal: str | None = None, fuer_claude: bool = False) -> list[dict]:
@@ -1509,17 +1509,17 @@ class Speicher:
 
     def einordnungen_zur_seite(self, unterhaltung_id: int, fuer_claude: bool = False) -> list[dict]:
         """Einschätzung und Zusammenfassung von Claude zu einer Unterhaltung für die Seite „Unterhaltung“, älteste zuerst,
-        je mit Wert, Text und den Belegen (Nummer und Zeit der Nachricht). Der Betreiber sieht sie auch, wenn die Unterhaltung
+        je mit Wert, Text und den Belegen (Nummer, Zeit und Unterhaltung der Nachricht). Der Betreiber sieht sie auch, wenn die Unterhaltung
         für Claude ausgenommen ist, Claude nicht (wie bei `einordnungen`); Zusagen gehören nicht hierher."""
         nummer = self._unterhaltung_zeile(unterhaltung_id, fuer_claude)["id"]
         ergebnis = []
         for e in self.einordnungen(unterhaltung=nummer, fuer_claude=fuer_claude):
             if e["art"] not in ("einschaetzung", "zusammenfassung"):
                 continue
-            zeiten = dict(self.db.execute("SELECT id, zeit FROM nachrichten WHERE id IN (SELECT nachricht_id FROM belege WHERE einordnung_id = ?)",
-                                          (e["id"],)).fetchall())
+            zeiten = {z[0]: z[1:] for z in self.db.execute("SELECT id, zeit, unterhaltung_id FROM nachrichten WHERE id IN"
+                                                           " (SELECT nachricht_id FROM belege WHERE einordnung_id = ?)", (e["id"],))}
             ergebnis.append({"id": e["id"], "art": e["art"], "wert": e["wert"], "text": e["text"], "am": e["am"],
-                             "belege": [{"id": b, "zeit": zeiten[b]} for b in e["belege"]]})
+                             "belege": [{"id": b, "zeit": zeiten[b][0], "unterhaltung": zeiten[b][1]} for b in e["belege"]]})
         return ergebnis
 
     def einordnung_verwerfen(self, einordnung_id: int, wer: str = "ich") -> dict:
@@ -1560,7 +1560,7 @@ class Speicher:
     def eintraege(self, unterhaltung: int | None = None, person: int | None = None, fuer_claude: bool = False) -> list[dict]:
         """Für den Betreiber: Zusagen (offene und abgehakte), Notizen und Merkmale, die Claude zu einer Unterhaltung oder
         Person angelegt hat, älteste zuerst. Jeder trägt `herkunft` (immer `claude`; die eigene Notiz und die Merkmale des
-        Betreibers stehen an der Person) und die stützenden Nachrichten (Nummer und Zeit). Für Claude gibt es diese Sicht nicht
+        Betreibers stehen an der Person) und die stützenden Nachrichten (Nummer, Zeit und Unterhaltung). Für Claude gibt es diese Sicht nicht
         (leer): Claude liest seine Einträge über `einordnungen` und `zusagen`."""
         if fuer_claude:
             return []
@@ -1569,8 +1569,8 @@ class Speicher:
                                  " AND stand IN ('gilt', 'erledigt') ORDER BY id", (ziel,)).fetchall()
         return [{"id": z["id"], "art": z["art"], "herkunft": "claude", "wert": z["wert"], "text": z["text"], "am": z["am"],
                  "erledigt": z["stand"] == "erledigt", "bis": json.loads(z["angaben"] or "{}").get("bis"),
-                 "belege": [{"id": b[0], "zeit": b[1]} for b in self.db.execute(
-                     "SELECT n.id, n.zeit FROM belege b JOIN nachrichten n ON n.id = b.nachricht_id WHERE b.einordnung_id = ? ORDER BY n.id", (z["id"],))]}
+                 "belege": [{"id": b[0], "zeit": b[1], "unterhaltung": b[2]} for b in self.db.execute(
+                     "SELECT n.id, n.zeit, n.unterhaltung_id FROM belege b JOIN nachrichten n ON n.id = b.nachricht_id WHERE b.einordnung_id = ? ORDER BY n.id", (z["id"],))]}
                 for z in zeilen]
 
     # ---- Überblick von Claude (je Tag, jede Aussage mit Beleg) -------------------------------------------------------

@@ -1,0 +1,707 @@
+.......FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF                           [100%]
+=================================== FAILURES ===================================
+_______ test_jeder_beleg_nennt_seine_unterhaltung_nur_fuer_den_betreiber _______
+tests/test_eintraege.py:163: in test_jeder_beleg_nennt_seine_unterhaltung_nur_fuer_den_betreiber
+    assert {b["id"]: b.get("unterhaltung") for b in e["belege"]} == erwartet, (name, e)
+E   AssertionError: ('eintraege an der Unterhaltung', {'id': 1, 'art': 'zusage', 'herkunft': 'claude', 'wert': 'von_mir', ...})
+E   assert {7: None, 45: None} == {7: 7, 45: 27}
+E     
+E     Differing items:
+E     {45: None} != {45: 27}
+E     {7: None} != {7: 7}
+E     Use -v to get more diff
+_______ test_belege_mit_unterhaltung_kommen_ueber_die_web_schnittstelle ________
+tests/test_eintraege.py:178: in test_belege_mit_unterhaltung_kommen_ueber_die_web_schnittstelle
+    assert [b["unterhaltung"] for e in person["eintraege"] for b in e["belege"]] == [u]
+            ^^^^^^^^^^^^^^^^^
+E   KeyError: 'unterhaltung'
+_ test_person_zeigt_eintraege_von_claude_und_eigenes_unterscheidbar[chromium] __
+tests/test_oberflaeche_eintraege.py:83: in test_person_zeigt_eintraege_von_claude_und_eigenes_unterscheidbar
+    await eintrag(s, w["e"]["notiz"]).wait_for()
+../../../.venv/lib/python3.12/site-packages/playwright/async_api/_generated.py:13800: in wait_for
+    await self._impl_obj.wait_for(state=state, timeout=to_milliseconds(timeout))
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/locator.py:959: in wait_for
+    await self._frame._channel.waitForSelector(
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:410: in _mapped
+    return mapper(await awaitable)
+                  ^^^^^^^^^^^^^^^
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:394: in finish
+    raise e from None
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:353: in finish
+    result = await zone.run_async(lambda: awaitable)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/utils/zones.py:58: in run_async
+    return await func()
+           ^^^^^^^^^^^^
+E   playwright._impl._errors.TimeoutError: Locator.wait_for: Timeout 4000ms exceeded.
+E   Call log:
+E     - waiting for locator("[data-eintrag=\"1\"]") to be visible
+__ test_person_zeigt_eintraege_von_claude_und_eigenes_unterscheidbar[firefox] __
+tests/test_oberflaeche_eintraege.py:83: in test_person_zeigt_eintraege_von_claude_und_eigenes_unterscheidbar
+    await eintrag(s, w["e"]["notiz"]).wait_for()
+../../../.venv/lib/python3.12/site-packages/playwright/async_api/_generated.py:13800: in wait_for
+    await self._impl_obj.wait_for(state=state, timeout=to_milliseconds(timeout))
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/locator.py:959: in wait_for
+    await self._frame._channel.waitForSelector(
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:410: in _mapped
+    return mapper(await awaitable)
+                  ^^^^^^^^^^^^^^^
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:394: in finish
+    raise e from None
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:353: in finish
+    result = await zone.run_async(lambda: awaitable)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/utils/zones.py:58: in run_async
+    return await func()
+           ^^^^^^^^^^^^
+E   playwright._impl._errors.TimeoutError: Locator.wait_for: Timeout 4000ms exceeded.
+E   Call log:
+E     - waiting for locator("[data-eintrag=\"1\"]") to be visible
+__ test_person_zeigt_eintraege_von_claude_und_eigenes_unterscheidbar[webkit] ___
+tests/test_oberflaeche_eintraege.py:83: in test_person_zeigt_eintraege_von_claude_und_eigenes_unterscheidbar
+    await eintrag(s, w["e"]["notiz"]).wait_for()
+../../../.venv/lib/python3.12/site-packages/playwright/async_api/_generated.py:13800: in wait_for
+    await self._impl_obj.wait_for(state=state, timeout=to_milliseconds(timeout))
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/locator.py:959: in wait_for
+    await self._frame._channel.waitForSelector(
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:410: in _mapped
+    return mapper(await awaitable)
+                  ^^^^^^^^^^^^^^^
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:394: in finish
+    raise e from None
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:353: in finish
+    result = await zone.run_async(lambda: awaitable)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/utils/zones.py:58: in run_async
+    return await func()
+           ^^^^^^^^^^^^
+E   playwright._impl._errors.TimeoutError: Locator.wait_for: Timeout 4000ms exceeded.
+E   Call log:
+E     - waiting for locator("[data-eintrag=\"1\"]") to be visible
+_ test_person_ohne_notiz_zeigt_nur_notiz_bearbeiten_und_keine_zusagen[chromium] _
+tests/test_oberflaeche_eintraege.py:131: in test_person_ohne_notiz_zeigt_nur_notiz_bearbeiten_und_keine_zusagen
+    await notiz.get_by_role("button", name=t("web.eintrag.notiz_bearbeiten")).wait_for()
+                                           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests/test_oberflaeche.py:34: in t
+    return texte.text(sprache, schluessel)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+inbox/texte.py:14: in text
+    return katalog[schluessel].format(**angaben) if angaben else katalog[schluessel]
+                                                                 ^^^^^^^^^^^^^^^^^^^
+E   KeyError: 'web.eintrag.notiz_bearbeiten'
+_ test_person_ohne_notiz_zeigt_nur_notiz_bearbeiten_und_keine_zusagen[firefox] _
+tests/test_oberflaeche_eintraege.py:131: in test_person_ohne_notiz_zeigt_nur_notiz_bearbeiten_und_keine_zusagen
+    await notiz.get_by_role("button", name=t("web.eintrag.notiz_bearbeiten")).wait_for()
+                                           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests/test_oberflaeche.py:34: in t
+    return texte.text(sprache, schluessel)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+inbox/texte.py:14: in text
+    return katalog[schluessel].format(**angaben) if angaben else katalog[schluessel]
+                                                                 ^^^^^^^^^^^^^^^^^^^
+E   KeyError: 'web.eintrag.notiz_bearbeiten'
+_ test_person_ohne_notiz_zeigt_nur_notiz_bearbeiten_und_keine_zusagen[webkit] __
+tests/test_oberflaeche_eintraege.py:131: in test_person_ohne_notiz_zeigt_nur_notiz_bearbeiten_und_keine_zusagen
+    await notiz.get_by_role("button", name=t("web.eintrag.notiz_bearbeiten")).wait_for()
+                                           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests/test_oberflaeche.py:34: in t
+    return texte.text(sprache, schluessel)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+inbox/texte.py:14: in text
+    return katalog[schluessel].format(**angaben) if angaben else katalog[schluessel]
+                                                                 ^^^^^^^^^^^^^^^^^^^
+E   KeyError: 'web.eintrag.notiz_bearbeiten'
+_ test_unterhaltung_zeigt_zusagen_und_verweis_springt_zur_nachricht[chromium] __
+tests/test_oberflaeche_eintraege.py:145: in test_unterhaltung_zeigt_zusagen_und_verweis_springt_zur_nachricht
+    await zeile.wait_for()
+../../../.venv/lib/python3.12/site-packages/playwright/async_api/_generated.py:13800: in wait_for
+    await self._impl_obj.wait_for(state=state, timeout=to_milliseconds(timeout))
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/locator.py:959: in wait_for
+    await self._frame._channel.waitForSelector(
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:410: in _mapped
+    return mapper(await awaitable)
+                  ^^^^^^^^^^^^^^^
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:394: in finish
+    raise e from None
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:353: in finish
+    result = await zone.run_async(lambda: awaitable)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/utils/zones.py:58: in run_async
+    return await func()
+           ^^^^^^^^^^^^
+E   playwright._impl._errors.TimeoutError: Locator.wait_for: Timeout 4000ms exceeded.
+E   Call log:
+E     - waiting for locator("[data-eintrag=\"5\"]") to be visible
+__ test_unterhaltung_zeigt_zusagen_und_verweis_springt_zur_nachricht[firefox] __
+tests/test_oberflaeche_eintraege.py:145: in test_unterhaltung_zeigt_zusagen_und_verweis_springt_zur_nachricht
+    await zeile.wait_for()
+../../../.venv/lib/python3.12/site-packages/playwright/async_api/_generated.py:13800: in wait_for
+    await self._impl_obj.wait_for(state=state, timeout=to_milliseconds(timeout))
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/locator.py:959: in wait_for
+    await self._frame._channel.waitForSelector(
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:410: in _mapped
+    return mapper(await awaitable)
+                  ^^^^^^^^^^^^^^^
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:394: in finish
+    raise e from None
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:353: in finish
+    result = await zone.run_async(lambda: awaitable)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/utils/zones.py:58: in run_async
+    return await func()
+           ^^^^^^^^^^^^
+E   playwright._impl._errors.TimeoutError: Locator.wait_for: Timeout 4000ms exceeded.
+E   Call log:
+E     - waiting for locator("[data-eintrag=\"5\"]") to be visible
+__ test_unterhaltung_zeigt_zusagen_und_verweis_springt_zur_nachricht[webkit] ___
+tests/test_oberflaeche_eintraege.py:145: in test_unterhaltung_zeigt_zusagen_und_verweis_springt_zur_nachricht
+    await zeile.wait_for()
+../../../.venv/lib/python3.12/site-packages/playwright/async_api/_generated.py:13800: in wait_for
+    await self._impl_obj.wait_for(state=state, timeout=to_milliseconds(timeout))
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/locator.py:959: in wait_for
+    await self._frame._channel.waitForSelector(
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:410: in _mapped
+    return mapper(await awaitable)
+                  ^^^^^^^^^^^^^^^
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:394: in finish
+    raise e from None
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:353: in finish
+    result = await zone.run_async(lambda: awaitable)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/utils/zones.py:58: in run_async
+    return await func()
+           ^^^^^^^^^^^^
+E   playwright._impl._errors.TimeoutError: Locator.wait_for: Timeout 4000ms exceeded.
+E   Call log:
+E     - waiting for locator("[data-eintrag=\"5\"]") to be visible
+_______ test_stimmt_nicht_entfernt_genau_den_eintrag_dauerhaft[chromium] _______
+tests/test_oberflaeche_eintraege.py:170: in test_stimmt_nicht_entfernt_genau_den_eintrag_dauerhaft
+    await eintrag(s, w["e"]["notiz"]).wait_for()
+../../../.venv/lib/python3.12/site-packages/playwright/async_api/_generated.py:13800: in wait_for
+    await self._impl_obj.wait_for(state=state, timeout=to_milliseconds(timeout))
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/locator.py:959: in wait_for
+    await self._frame._channel.waitForSelector(
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:410: in _mapped
+    return mapper(await awaitable)
+                  ^^^^^^^^^^^^^^^
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:394: in finish
+    raise e from None
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:353: in finish
+    result = await zone.run_async(lambda: awaitable)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/utils/zones.py:58: in run_async
+    return await func()
+           ^^^^^^^^^^^^
+E   playwright._impl._errors.TimeoutError: Locator.wait_for: Timeout 4000ms exceeded.
+E   Call log:
+E     - waiting for locator("[data-eintrag=\"1\"]") to be visible
+_______ test_stimmt_nicht_entfernt_genau_den_eintrag_dauerhaft[firefox] ________
+tests/test_oberflaeche_eintraege.py:170: in test_stimmt_nicht_entfernt_genau_den_eintrag_dauerhaft
+    await eintrag(s, w["e"]["notiz"]).wait_for()
+../../../.venv/lib/python3.12/site-packages/playwright/async_api/_generated.py:13800: in wait_for
+    await self._impl_obj.wait_for(state=state, timeout=to_milliseconds(timeout))
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/locator.py:959: in wait_for
+    await self._frame._channel.waitForSelector(
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:410: in _mapped
+    return mapper(await awaitable)
+                  ^^^^^^^^^^^^^^^
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:394: in finish
+    raise e from None
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:353: in finish
+    result = await zone.run_async(lambda: awaitable)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/utils/zones.py:58: in run_async
+    return await func()
+           ^^^^^^^^^^^^
+E   playwright._impl._errors.TimeoutError: Locator.wait_for: Timeout 4000ms exceeded.
+E   Call log:
+E     - waiting for locator("[data-eintrag=\"1\"]") to be visible
+________ test_stimmt_nicht_entfernt_genau_den_eintrag_dauerhaft[webkit] ________
+tests/test_oberflaeche_eintraege.py:170: in test_stimmt_nicht_entfernt_genau_den_eintrag_dauerhaft
+    await eintrag(s, w["e"]["notiz"]).wait_for()
+../../../.venv/lib/python3.12/site-packages/playwright/async_api/_generated.py:13800: in wait_for
+    await self._impl_obj.wait_for(state=state, timeout=to_milliseconds(timeout))
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/locator.py:959: in wait_for
+    await self._frame._channel.waitForSelector(
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:410: in _mapped
+    return mapper(await awaitable)
+                  ^^^^^^^^^^^^^^^
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:394: in finish
+    raise e from None
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:353: in finish
+    result = await zone.run_async(lambda: awaitable)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/utils/zones.py:58: in run_async
+    return await func()
+           ^^^^^^^^^^^^
+E   playwright._impl._errors.TimeoutError: Locator.wait_for: Timeout 4000ms exceeded.
+E   Call log:
+E     - waiting for locator("[data-eintrag=\"1\"]") to be visible
+_______________ test_stimmt_nicht_an_der_unterhaltung[chromium] ________________
+tests/test_oberflaeche_eintraege.py:195: in test_stimmt_nicht_an_der_unterhaltung
+    await eintrag(s, w["e"]["zusage_u"]).get_by_role("button", name=t("web.eintrag.stimmt_nicht")).click()
+                                                                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests/test_oberflaeche.py:34: in t
+    return texte.text(sprache, schluessel)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+inbox/texte.py:14: in text
+    return katalog[schluessel].format(**angaben) if angaben else katalog[schluessel]
+                                                                 ^^^^^^^^^^^^^^^^^^^
+E   KeyError: 'web.eintrag.stimmt_nicht'
+________________ test_stimmt_nicht_an_der_unterhaltung[firefox] ________________
+tests/test_oberflaeche_eintraege.py:195: in test_stimmt_nicht_an_der_unterhaltung
+    await eintrag(s, w["e"]["zusage_u"]).get_by_role("button", name=t("web.eintrag.stimmt_nicht")).click()
+                                                                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests/test_oberflaeche.py:34: in t
+    return texte.text(sprache, schluessel)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+inbox/texte.py:14: in text
+    return katalog[schluessel].format(**angaben) if angaben else katalog[schluessel]
+                                                                 ^^^^^^^^^^^^^^^^^^^
+E   KeyError: 'web.eintrag.stimmt_nicht'
+________________ test_stimmt_nicht_an_der_unterhaltung[webkit] _________________
+tests/test_oberflaeche_eintraege.py:195: in test_stimmt_nicht_an_der_unterhaltung
+    await eintrag(s, w["e"]["zusage_u"]).get_by_role("button", name=t("web.eintrag.stimmt_nicht")).click()
+                                                                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests/test_oberflaeche.py:34: in t
+    return texte.text(sprache, schluessel)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+inbox/texte.py:14: in text
+    return katalog[schluessel].format(**angaben) if angaben else katalog[schluessel]
+                                                                 ^^^^^^^^^^^^^^^^^^^
+E   KeyError: 'web.eintrag.stimmt_nicht'
+_______ test_stimmt_nicht_bei_dienstfehler_bleibt_mit_meldung[chromium] ________
+tests/test_oberflaeche_eintraege.py:208: in test_stimmt_nicht_bei_dienstfehler_bleibt_mit_meldung
+    await eintrag(s, w["e"]["notiz"]).get_by_role("button", name=t("web.eintrag.stimmt_nicht")).click()
+                                                                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests/test_oberflaeche.py:34: in t
+    return texte.text(sprache, schluessel)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+inbox/texte.py:14: in text
+    return katalog[schluessel].format(**angaben) if angaben else katalog[schluessel]
+                                                                 ^^^^^^^^^^^^^^^^^^^
+E   KeyError: 'web.eintrag.stimmt_nicht'
+________ test_stimmt_nicht_bei_dienstfehler_bleibt_mit_meldung[firefox] ________
+tests/test_oberflaeche_eintraege.py:208: in test_stimmt_nicht_bei_dienstfehler_bleibt_mit_meldung
+    await eintrag(s, w["e"]["notiz"]).get_by_role("button", name=t("web.eintrag.stimmt_nicht")).click()
+                                                                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests/test_oberflaeche.py:34: in t
+    return texte.text(sprache, schluessel)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+inbox/texte.py:14: in text
+    return katalog[schluessel].format(**angaben) if angaben else katalog[schluessel]
+                                                                 ^^^^^^^^^^^^^^^^^^^
+E   KeyError: 'web.eintrag.stimmt_nicht'
+________ test_stimmt_nicht_bei_dienstfehler_bleibt_mit_meldung[webkit] _________
+tests/test_oberflaeche_eintraege.py:208: in test_stimmt_nicht_bei_dienstfehler_bleibt_mit_meldung
+    await eintrag(s, w["e"]["notiz"]).get_by_role("button", name=t("web.eintrag.stimmt_nicht")).click()
+                                                                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests/test_oberflaeche.py:34: in t
+    return texte.text(sprache, schluessel)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+inbox/texte.py:14: in text
+    return katalog[schluessel].format(**angaben) if angaben else katalog[schluessel]
+                                                                 ^^^^^^^^^^^^^^^^^^^
+E   KeyError: 'web.eintrag.stimmt_nicht'
+_ test_notiz_bearbeiten_schreibt_aendert_und_loescht_nur_die_eigene[chromium] __
+tests/test_oberflaeche_eintraege.py:223: in test_notiz_bearbeiten_schreibt_aendert_und_loescht_nur_die_eigene
+    await eintrag(s, w["e"]["notiz"]).wait_for()
+../../../.venv/lib/python3.12/site-packages/playwright/async_api/_generated.py:13800: in wait_for
+    await self._impl_obj.wait_for(state=state, timeout=to_milliseconds(timeout))
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/locator.py:959: in wait_for
+    await self._frame._channel.waitForSelector(
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:410: in _mapped
+    return mapper(await awaitable)
+                  ^^^^^^^^^^^^^^^
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:394: in finish
+    raise e from None
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:353: in finish
+    result = await zone.run_async(lambda: awaitable)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/utils/zones.py:58: in run_async
+    return await func()
+           ^^^^^^^^^^^^
+E   playwright._impl._errors.TimeoutError: Locator.wait_for: Timeout 4000ms exceeded.
+E   Call log:
+E     - waiting for locator("[data-eintrag=\"1\"]") to be visible
+__ test_notiz_bearbeiten_schreibt_aendert_und_loescht_nur_die_eigene[firefox] __
+tests/test_oberflaeche_eintraege.py:223: in test_notiz_bearbeiten_schreibt_aendert_und_loescht_nur_die_eigene
+    await eintrag(s, w["e"]["notiz"]).wait_for()
+../../../.venv/lib/python3.12/site-packages/playwright/async_api/_generated.py:13800: in wait_for
+    await self._impl_obj.wait_for(state=state, timeout=to_milliseconds(timeout))
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/locator.py:959: in wait_for
+    await self._frame._channel.waitForSelector(
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:410: in _mapped
+    return mapper(await awaitable)
+                  ^^^^^^^^^^^^^^^
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:394: in finish
+    raise e from None
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:353: in finish
+    result = await zone.run_async(lambda: awaitable)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/utils/zones.py:58: in run_async
+    return await func()
+           ^^^^^^^^^^^^
+E   playwright._impl._errors.TimeoutError: Locator.wait_for: Timeout 4000ms exceeded.
+E   Call log:
+E     - waiting for locator("[data-eintrag=\"1\"]") to be visible
+__ test_notiz_bearbeiten_schreibt_aendert_und_loescht_nur_die_eigene[webkit] ___
+tests/test_oberflaeche_eintraege.py:223: in test_notiz_bearbeiten_schreibt_aendert_und_loescht_nur_die_eigene
+    await eintrag(s, w["e"]["notiz"]).wait_for()
+../../../.venv/lib/python3.12/site-packages/playwright/async_api/_generated.py:13800: in wait_for
+    await self._impl_obj.wait_for(state=state, timeout=to_milliseconds(timeout))
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/locator.py:959: in wait_for
+    await self._frame._channel.waitForSelector(
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:410: in _mapped
+    return mapper(await awaitable)
+                  ^^^^^^^^^^^^^^^
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:394: in finish
+    raise e from None
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:353: in finish
+    result = await zone.run_async(lambda: awaitable)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/utils/zones.py:58: in run_async
+    return await func()
+           ^^^^^^^^^^^^
+E   playwright._impl._errors.TimeoutError: Locator.wait_for: Timeout 4000ms exceeded.
+E   Call log:
+E     - waiting for locator("[data-eintrag=\"1\"]") to be visible
+________ test_erledigt_und_wieder_oeffnen_ueberleben_neuladen[chromium] ________
+tests/test_oberflaeche_eintraege.py:275: in test_erledigt_und_wieder_oeffnen_ueberleben_neuladen
+    await eintrag(s, erste).wait_for()
+../../../.venv/lib/python3.12/site-packages/playwright/async_api/_generated.py:13800: in wait_for
+    await self._impl_obj.wait_for(state=state, timeout=to_milliseconds(timeout))
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/locator.py:959: in wait_for
+    await self._frame._channel.waitForSelector(
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:410: in _mapped
+    return mapper(await awaitable)
+                  ^^^^^^^^^^^^^^^
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:394: in finish
+    raise e from None
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:353: in finish
+    result = await zone.run_async(lambda: awaitable)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/utils/zones.py:58: in run_async
+    return await func()
+           ^^^^^^^^^^^^
+E   playwright._impl._errors.TimeoutError: Locator.wait_for: Timeout 4000ms exceeded.
+E   Call log:
+E     - waiting for locator("[data-eintrag=\"3\"]") to be visible
+________ test_erledigt_und_wieder_oeffnen_ueberleben_neuladen[firefox] _________
+tests/test_oberflaeche_eintraege.py:275: in test_erledigt_und_wieder_oeffnen_ueberleben_neuladen
+    await eintrag(s, erste).wait_for()
+../../../.venv/lib/python3.12/site-packages/playwright/async_api/_generated.py:13800: in wait_for
+    await self._impl_obj.wait_for(state=state, timeout=to_milliseconds(timeout))
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/locator.py:959: in wait_for
+    await self._frame._channel.waitForSelector(
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:410: in _mapped
+    return mapper(await awaitable)
+                  ^^^^^^^^^^^^^^^
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:394: in finish
+    raise e from None
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:353: in finish
+    result = await zone.run_async(lambda: awaitable)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/utils/zones.py:58: in run_async
+    return await func()
+           ^^^^^^^^^^^^
+E   playwright._impl._errors.TimeoutError: Locator.wait_for: Timeout 4000ms exceeded.
+E   Call log:
+E     - waiting for locator("[data-eintrag=\"3\"]") to be visible
+_________ test_erledigt_und_wieder_oeffnen_ueberleben_neuladen[webkit] _________
+tests/test_oberflaeche_eintraege.py:275: in test_erledigt_und_wieder_oeffnen_ueberleben_neuladen
+    await eintrag(s, erste).wait_for()
+../../../.venv/lib/python3.12/site-packages/playwright/async_api/_generated.py:13800: in wait_for
+    await self._impl_obj.wait_for(state=state, timeout=to_milliseconds(timeout))
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/locator.py:959: in wait_for
+    await self._frame._channel.waitForSelector(
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:410: in _mapped
+    return mapper(await awaitable)
+                  ^^^^^^^^^^^^^^^
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:394: in finish
+    raise e from None
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:353: in finish
+    result = await zone.run_async(lambda: awaitable)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/utils/zones.py:58: in run_async
+    return await func()
+           ^^^^^^^^^^^^
+E   playwright._impl._errors.TimeoutError: Locator.wait_for: Timeout 4000ms exceeded.
+E   Call log:
+E     - waiting for locator("[data-eintrag=\"3\"]") to be visible
+________ test_zusagen_voll_erscheint_als_meldung_an_der_zeile[chromium] ________
+tests/test_oberflaeche_eintraege.py:308: in test_zusagen_voll_erscheint_als_meldung_an_der_zeile
+    await zeile.get_by_role("button", name=t("web.eintrag.wieder_oeffnen")).click()
+                                           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests/test_oberflaeche.py:34: in t
+    return texte.text(sprache, schluessel)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+inbox/texte.py:14: in text
+    return katalog[schluessel].format(**angaben) if angaben else katalog[schluessel]
+                                                                 ^^^^^^^^^^^^^^^^^^^
+E   KeyError: 'web.eintrag.wieder_oeffnen'
+________ test_zusagen_voll_erscheint_als_meldung_an_der_zeile[firefox] _________
+tests/test_oberflaeche_eintraege.py:308: in test_zusagen_voll_erscheint_als_meldung_an_der_zeile
+    await zeile.get_by_role("button", name=t("web.eintrag.wieder_oeffnen")).click()
+                                           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests/test_oberflaeche.py:34: in t
+    return texte.text(sprache, schluessel)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+inbox/texte.py:14: in text
+    return katalog[schluessel].format(**angaben) if angaben else katalog[schluessel]
+                                                                 ^^^^^^^^^^^^^^^^^^^
+E   KeyError: 'web.eintrag.wieder_oeffnen'
+_________ test_zusagen_voll_erscheint_als_meldung_an_der_zeile[webkit] _________
+tests/test_oberflaeche_eintraege.py:308: in test_zusagen_voll_erscheint_als_meldung_an_der_zeile
+    await zeile.get_by_role("button", name=t("web.eintrag.wieder_oeffnen")).click()
+                                           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests/test_oberflaeche.py:34: in t
+    return texte.text(sprache, schluessel)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+inbox/texte.py:14: in text
+    return katalog[schluessel].format(**angaben) if angaben else katalog[schluessel]
+                                                                 ^^^^^^^^^^^^^^^^^^^
+E   KeyError: 'web.eintrag.wieder_oeffnen'
+____________________ test_texte_stehen_in_beiden_katalogen _____________________
+tests/test_oberflaeche_eintraege.py:321: in test_texte_stehen_in_beiden_katalogen
+    assert de == en == {"web.eintrag." + k for k in erwartet}
+E   AssertionError: assert set() == {'web.eintrag...chricht', ...}
+E     
+E     Extra items in the right set:
+E     'web.eintrag.notiz_bearbeiten'
+E     'web.eintrag.hinweis'
+E     'web.eintrag.von_claude'
+E     'web.eintrag.zusagen'
+E     'web.eintrag.bis'...
+E     
+E     ...Full output truncated, use '-vv' to show
+________________ test_text_aus_eintraegen_bleibt_text[chromium] ________________
+tests/test_oberflaeche_eintraege.py:344: in test_text_aus_eintraegen_bleibt_text
+    await eintrag(s, zusage).wait_for()
+../../../.venv/lib/python3.12/site-packages/playwright/async_api/_generated.py:13800: in wait_for
+    await self._impl_obj.wait_for(state=state, timeout=to_milliseconds(timeout))
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/locator.py:959: in wait_for
+    await self._frame._channel.waitForSelector(
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:410: in _mapped
+    return mapper(await awaitable)
+                  ^^^^^^^^^^^^^^^
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:394: in finish
+    raise e from None
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:353: in finish
+    result = await zone.run_async(lambda: awaitable)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/utils/zones.py:58: in run_async
+    return await func()
+           ^^^^^^^^^^^^
+E   playwright._impl._errors.TimeoutError: Locator.wait_for: Timeout 4000ms exceeded.
+E   Call log:
+E     - waiting for locator("[data-eintrag=\"2\"]") to be visible
+________________ test_text_aus_eintraegen_bleibt_text[firefox] _________________
+tests/test_oberflaeche_eintraege.py:344: in test_text_aus_eintraegen_bleibt_text
+    await eintrag(s, zusage).wait_for()
+../../../.venv/lib/python3.12/site-packages/playwright/async_api/_generated.py:13800: in wait_for
+    await self._impl_obj.wait_for(state=state, timeout=to_milliseconds(timeout))
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/locator.py:959: in wait_for
+    await self._frame._channel.waitForSelector(
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:410: in _mapped
+    return mapper(await awaitable)
+                  ^^^^^^^^^^^^^^^
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:394: in finish
+    raise e from None
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:353: in finish
+    result = await zone.run_async(lambda: awaitable)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/utils/zones.py:58: in run_async
+    return await func()
+           ^^^^^^^^^^^^
+E   playwright._impl._errors.TimeoutError: Locator.wait_for: Timeout 4000ms exceeded.
+E   Call log:
+E     - waiting for locator("[data-eintrag=\"2\"]") to be visible
+_________________ test_text_aus_eintraegen_bleibt_text[webkit] _________________
+tests/test_oberflaeche_eintraege.py:344: in test_text_aus_eintraegen_bleibt_text
+    await eintrag(s, zusage).wait_for()
+../../../.venv/lib/python3.12/site-packages/playwright/async_api/_generated.py:13800: in wait_for
+    await self._impl_obj.wait_for(state=state, timeout=to_milliseconds(timeout))
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/locator.py:959: in wait_for
+    await self._frame._channel.waitForSelector(
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:410: in _mapped
+    return mapper(await awaitable)
+                  ^^^^^^^^^^^^^^^
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:394: in finish
+    raise e from None
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:353: in finish
+    result = await zone.run_async(lambda: awaitable)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/utils/zones.py:58: in run_async
+    return await func()
+           ^^^^^^^^^^^^
+E   playwright._impl._errors.TimeoutError: Locator.wait_for: Timeout 4000ms exceeded.
+E   Call log:
+E     - waiting for locator("[data-eintrag=\"2\"]") to be visible
+_________ test_eintraege_barrierefrei_hell_und_dunkel[light-chromium] __________
+tests/test_oberflaeche_eintraege.py:365: in test_eintraege_barrierefrei_hell_und_dunkel
+    await eintrag(s, w["e"]["zusage"]).wait_for()
+../../../.venv/lib/python3.12/site-packages/playwright/async_api/_generated.py:13800: in wait_for
+    await self._impl_obj.wait_for(state=state, timeout=to_milliseconds(timeout))
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/locator.py:959: in wait_for
+    await self._frame._channel.waitForSelector(
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:410: in _mapped
+    return mapper(await awaitable)
+                  ^^^^^^^^^^^^^^^
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:394: in finish
+    raise e from None
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:353: in finish
+    result = await zone.run_async(lambda: awaitable)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/utils/zones.py:58: in run_async
+    return await func()
+           ^^^^^^^^^^^^
+E   playwright._impl._errors.TimeoutError: Locator.wait_for: Timeout 4000ms exceeded.
+E   Call log:
+E     - waiting for locator("[data-eintrag=\"3\"]") to be visible
+__________ test_eintraege_barrierefrei_hell_und_dunkel[light-firefox] __________
+tests/test_oberflaeche_eintraege.py:365: in test_eintraege_barrierefrei_hell_und_dunkel
+    await eintrag(s, w["e"]["zusage"]).wait_for()
+../../../.venv/lib/python3.12/site-packages/playwright/async_api/_generated.py:13800: in wait_for
+    await self._impl_obj.wait_for(state=state, timeout=to_milliseconds(timeout))
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/locator.py:959: in wait_for
+    await self._frame._channel.waitForSelector(
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:410: in _mapped
+    return mapper(await awaitable)
+                  ^^^^^^^^^^^^^^^
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:394: in finish
+    raise e from None
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:353: in finish
+    result = await zone.run_async(lambda: awaitable)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/utils/zones.py:58: in run_async
+    return await func()
+           ^^^^^^^^^^^^
+E   playwright._impl._errors.TimeoutError: Locator.wait_for: Timeout 4000ms exceeded.
+E   Call log:
+E     - waiting for locator("[data-eintrag=\"3\"]") to be visible
+__________ test_eintraege_barrierefrei_hell_und_dunkel[light-webkit] ___________
+tests/test_oberflaeche_eintraege.py:365: in test_eintraege_barrierefrei_hell_und_dunkel
+    await eintrag(s, w["e"]["zusage"]).wait_for()
+../../../.venv/lib/python3.12/site-packages/playwright/async_api/_generated.py:13800: in wait_for
+    await self._impl_obj.wait_for(state=state, timeout=to_milliseconds(timeout))
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/locator.py:959: in wait_for
+    await self._frame._channel.waitForSelector(
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:410: in _mapped
+    return mapper(await awaitable)
+                  ^^^^^^^^^^^^^^^
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:394: in finish
+    raise e from None
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:353: in finish
+    result = await zone.run_async(lambda: awaitable)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/utils/zones.py:58: in run_async
+    return await func()
+           ^^^^^^^^^^^^
+E   playwright._impl._errors.TimeoutError: Locator.wait_for: Timeout 4000ms exceeded.
+E   Call log:
+E     - waiting for locator("[data-eintrag=\"3\"]") to be visible
+__________ test_eintraege_barrierefrei_hell_und_dunkel[dark-chromium] __________
+tests/test_oberflaeche_eintraege.py:365: in test_eintraege_barrierefrei_hell_und_dunkel
+    await eintrag(s, w["e"]["zusage"]).wait_for()
+../../../.venv/lib/python3.12/site-packages/playwright/async_api/_generated.py:13800: in wait_for
+    await self._impl_obj.wait_for(state=state, timeout=to_milliseconds(timeout))
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/locator.py:959: in wait_for
+    await self._frame._channel.waitForSelector(
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:410: in _mapped
+    return mapper(await awaitable)
+                  ^^^^^^^^^^^^^^^
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:394: in finish
+    raise e from None
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:353: in finish
+    result = await zone.run_async(lambda: awaitable)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/utils/zones.py:58: in run_async
+    return await func()
+           ^^^^^^^^^^^^
+E   playwright._impl._errors.TimeoutError: Locator.wait_for: Timeout 4000ms exceeded.
+E   Call log:
+E     - waiting for locator("[data-eintrag=\"3\"]") to be visible
+__________ test_eintraege_barrierefrei_hell_und_dunkel[dark-firefox] ___________
+tests/test_oberflaeche_eintraege.py:365: in test_eintraege_barrierefrei_hell_und_dunkel
+    await eintrag(s, w["e"]["zusage"]).wait_for()
+../../../.venv/lib/python3.12/site-packages/playwright/async_api/_generated.py:13800: in wait_for
+    await self._impl_obj.wait_for(state=state, timeout=to_milliseconds(timeout))
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/locator.py:959: in wait_for
+    await self._frame._channel.waitForSelector(
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:410: in _mapped
+    return mapper(await awaitable)
+                  ^^^^^^^^^^^^^^^
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:394: in finish
+    raise e from None
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:353: in finish
+    result = await zone.run_async(lambda: awaitable)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/utils/zones.py:58: in run_async
+    return await func()
+           ^^^^^^^^^^^^
+E   playwright._impl._errors.TimeoutError: Locator.wait_for: Timeout 4000ms exceeded.
+E   Call log:
+E     - waiting for locator("[data-eintrag=\"3\"]") to be visible
+___________ test_eintraege_barrierefrei_hell_und_dunkel[dark-webkit] ___________
+tests/test_oberflaeche_eintraege.py:365: in test_eintraege_barrierefrei_hell_und_dunkel
+    await eintrag(s, w["e"]["zusage"]).wait_for()
+../../../.venv/lib/python3.12/site-packages/playwright/async_api/_generated.py:13800: in wait_for
+    await self._impl_obj.wait_for(state=state, timeout=to_milliseconds(timeout))
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/locator.py:959: in wait_for
+    await self._frame._channel.waitForSelector(
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:410: in _mapped
+    return mapper(await awaitable)
+                  ^^^^^^^^^^^^^^^
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:394: in finish
+    raise e from None
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:353: in finish
+    result = await zone.run_async(lambda: awaitable)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/utils/zones.py:58: in run_async
+    return await func()
+           ^^^^^^^^^^^^
+E   playwright._impl._errors.TimeoutError: Locator.wait_for: Timeout 4000ms exceeded.
+E   Call log:
+E     - waiting for locator("[data-eintrag=\"3\"]") to be visible
+=========================== short test summary info ============================
+FAILED tests/test_eintraege.py::test_jeder_beleg_nennt_seine_unterhaltung_nur_fuer_den_betreiber
+FAILED tests/test_eintraege.py::test_belege_mit_unterhaltung_kommen_ueber_die_web_schnittstelle
+FAILED tests/test_oberflaeche_eintraege.py::test_person_zeigt_eintraege_von_claude_und_eigenes_unterscheidbar[chromium]
+FAILED tests/test_oberflaeche_eintraege.py::test_person_zeigt_eintraege_von_claude_und_eigenes_unterscheidbar[firefox]
+FAILED tests/test_oberflaeche_eintraege.py::test_person_zeigt_eintraege_von_claude_und_eigenes_unterscheidbar[webkit]
+FAILED tests/test_oberflaeche_eintraege.py::test_person_ohne_notiz_zeigt_nur_notiz_bearbeiten_und_keine_zusagen[chromium]
+FAILED tests/test_oberflaeche_eintraege.py::test_person_ohne_notiz_zeigt_nur_notiz_bearbeiten_und_keine_zusagen[firefox]
+FAILED tests/test_oberflaeche_eintraege.py::test_person_ohne_notiz_zeigt_nur_notiz_bearbeiten_und_keine_zusagen[webkit]
+FAILED tests/test_oberflaeche_eintraege.py::test_unterhaltung_zeigt_zusagen_und_verweis_springt_zur_nachricht[chromium]
+FAILED tests/test_oberflaeche_eintraege.py::test_unterhaltung_zeigt_zusagen_und_verweis_springt_zur_nachricht[firefox]
+FAILED tests/test_oberflaeche_eintraege.py::test_unterhaltung_zeigt_zusagen_und_verweis_springt_zur_nachricht[webkit]
+FAILED tests/test_oberflaeche_eintraege.py::test_stimmt_nicht_entfernt_genau_den_eintrag_dauerhaft[chromium]
+FAILED tests/test_oberflaeche_eintraege.py::test_stimmt_nicht_entfernt_genau_den_eintrag_dauerhaft[firefox]
+FAILED tests/test_oberflaeche_eintraege.py::test_stimmt_nicht_entfernt_genau_den_eintrag_dauerhaft[webkit]
+FAILED tests/test_oberflaeche_eintraege.py::test_stimmt_nicht_an_der_unterhaltung[chromium]
+FAILED tests/test_oberflaeche_eintraege.py::test_stimmt_nicht_an_der_unterhaltung[firefox]
+FAILED tests/test_oberflaeche_eintraege.py::test_stimmt_nicht_an_der_unterhaltung[webkit]
+FAILED tests/test_oberflaeche_eintraege.py::test_stimmt_nicht_bei_dienstfehler_bleibt_mit_meldung[chromium]
+FAILED tests/test_oberflaeche_eintraege.py::test_stimmt_nicht_bei_dienstfehler_bleibt_mit_meldung[firefox]
+FAILED tests/test_oberflaeche_eintraege.py::test_stimmt_nicht_bei_dienstfehler_bleibt_mit_meldung[webkit]
+FAILED tests/test_oberflaeche_eintraege.py::test_notiz_bearbeiten_schreibt_aendert_und_loescht_nur_die_eigene[chromium]
+FAILED tests/test_oberflaeche_eintraege.py::test_notiz_bearbeiten_schreibt_aendert_und_loescht_nur_die_eigene[firefox]
+FAILED tests/test_oberflaeche_eintraege.py::test_notiz_bearbeiten_schreibt_aendert_und_loescht_nur_die_eigene[webkit]
+FAILED tests/test_oberflaeche_eintraege.py::test_erledigt_und_wieder_oeffnen_ueberleben_neuladen[chromium]
+FAILED tests/test_oberflaeche_eintraege.py::test_erledigt_und_wieder_oeffnen_ueberleben_neuladen[firefox]
+FAILED tests/test_oberflaeche_eintraege.py::test_erledigt_und_wieder_oeffnen_ueberleben_neuladen[webkit]
+FAILED tests/test_oberflaeche_eintraege.py::test_zusagen_voll_erscheint_als_meldung_an_der_zeile[chromium]
+FAILED tests/test_oberflaeche_eintraege.py::test_zusagen_voll_erscheint_als_meldung_an_der_zeile[firefox]
+FAILED tests/test_oberflaeche_eintraege.py::test_zusagen_voll_erscheint_als_meldung_an_der_zeile[webkit]
+FAILED tests/test_oberflaeche_eintraege.py::test_texte_stehen_in_beiden_katalogen
+FAILED tests/test_oberflaeche_eintraege.py::test_text_aus_eintraegen_bleibt_text[chromium]
+FAILED tests/test_oberflaeche_eintraege.py::test_text_aus_eintraegen_bleibt_text[firefox]
+FAILED tests/test_oberflaeche_eintraege.py::test_text_aus_eintraegen_bleibt_text[webkit]
+FAILED tests/test_oberflaeche_eintraege.py::test_eintraege_barrierefrei_hell_und_dunkel[light-chromium]
+FAILED tests/test_oberflaeche_eintraege.py::test_eintraege_barrierefrei_hell_und_dunkel[light-firefox]
+FAILED tests/test_oberflaeche_eintraege.py::test_eintraege_barrierefrei_hell_und_dunkel[light-webkit]
+FAILED tests/test_oberflaeche_eintraege.py::test_eintraege_barrierefrei_hell_und_dunkel[dark-chromium]
+FAILED tests/test_oberflaeche_eintraege.py::test_eintraege_barrierefrei_hell_und_dunkel[dark-firefox]
+FAILED tests/test_oberflaeche_eintraege.py::test_eintraege_barrierefrei_hell_und_dunkel[dark-webkit]
+39 failed, 7 passed in 125.78s (0:02:05)

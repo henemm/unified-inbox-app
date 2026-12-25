@@ -32,6 +32,7 @@ Startseite.
 - Nachrichten in zeitlicher Folge, eigene rechts, fremde links.
 - Kopf und Absender: Namen bekannter Personen führen zur Seite der Person (#88).
 - Einschätzung und Zusammenfassung, als solche gekennzeichnet, mit „stimmt nicht“ zum Ändern.
+- Zusagen von Claude (#90) im Abschnitt „Zusagen“, gebaut wie an der Person; der Verweis „Nachricht · …“ springt zur Nachricht, wenn sie zur Unterhaltung gehört, sonst führt er zu deren Unterhaltung.
 - „In der Original-App öffnen“, soweit der Kanal das hergibt.
 - Bei direkten Unterhaltungen: „Ich warte auf Antwort“ (letzte Nachricht von mir, Gegenknopf „Nicht mehr warten“) oder „Erledigt, keine Antwort nötig“ (letzte Nachricht an mich, Gegenknopf „Wieder offen“), #87.
 
@@ -43,6 +44,7 @@ Startseite.
 ### Person
 
 - Reihenfolge nach dem Entwurf (#62, #88): Unterhaltungen (die 3 neuesten, „Alle anzeigen“ lädt den Rest), Termine (Kommende ab heute, Vergangene bis gestern, je bis 5), „Wer ist das?“ (#89), „Woher du sie kennst“ (noch leer, #69), Merkmale (entfällt ohne), Zusammenfassung von Claude (entfällt ohne), dann Notiz, Offenes, Kennungen, Kontakt.
+- Einträge von Claude (#90, `docs/specs/fast/web-app-claude-eintraege.md`): jeder trägt sichtbar und im `aria-label` „von Claude“, die stützenden Nachrichten als Verweise „Nachricht · <Zeit>“ zur Unterhaltung und „Stimmt nicht“ (entfernt genau diesen Eintrag; bei Fehler bleibt er, die Meldung erscheint). Merkmale von Claude stehen als Marken neben den eigenen, die Zusammenfassung bekommt Verweise statt der Zahl. Abschnitt „Notiz“: die eigene Notiz („von dir“) mit „Notiz bearbeiten“ (leer löscht sie), darunter die Notizen von Claude und einmal der Hinweis; ohne beides nur „Notiz bearbeiten“. Abschnitt „Zusagen“ (nur wenn es welche gibt): Richtung, Text, „bis <Tag>“, „Erledigt“ bzw. „Wieder öffnen“; offene zuerst, abgehakte durchgestrichen darunter; `zusagen_voll` erscheint an der Zeile. Texte unter `web.eintrag.*`.
 - „Wer ist das?“ (#89, `docs/specs/fast/web-app-wer-ist-das.md`): vermutete LinkedIn-Treffer mit Grund und „Passt“ / „Falsche Person“ (bei mehreren der Hinweis, keiner vorgewählt; abgelehnte verschwinden), ein bestätigter als „LinkedIn-Profil verknüpft“. Ohne Ergebnis stehen die Suchwörter und was hinausgeht vor dem Tipp; „Ändern“ erlaubt andere Wörter, „Im Internet nachschlagen“ sucht erst auf Tipp. Das Ergebnis „von Claude“ mit Quellen (Link nur bei `http`/`https`), Unklarem und Datum; „Passt“ / „Falsche Person“, bestätigt „Stimmt nicht“. Fehler des Dienstes erscheinen mit seinem Text im Bereich; bei „Nicht für Claude“ gibt es keinen Knopf. Der LinkedIn-Verweis öffnet nur einen neuen Tab.
 - „‹ Zurück“ führt dorthin, woher man kam (Today, Inbox, Unterhaltung, Meets, Termin, People); nach dem Neuladen zu People.
 - Schalter „Nicht für Claude“.
