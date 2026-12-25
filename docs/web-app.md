@@ -35,6 +35,8 @@ Startseite.
 - Zusagen von Claude (#90) im Abschnitt „Zusagen“, gebaut wie an der Person; der Verweis „Nachricht · …“ springt zur Nachricht, wenn sie zur Unterhaltung gehört, sonst führt er zu deren Unterhaltung.
 - „In der Original-App öffnen“, soweit der Kanal das hergibt.
 - Bei direkten Unterhaltungen: „Ich warte auf Antwort“ (letzte Nachricht von mir, Gegenknopf „Nicht mehr warten“) oder „Erledigt, keine Antwort nötig“ (letzte Nachricht an mich, Gegenknopf „Wieder offen“), #87.
+- „‹ Zurück“ führt dorthin, wo man herkam (Today, Überblick, Inbox, Termin, Suche, Person); bei direkt geöffneter Adresse oder nach dem Neuladen in die Inbox. Dieselbe Funktion `rueckweg(standard)` gilt für Termin (Standard Meets) und Person (Standard People); die Seite führt dazu einen kleinen Weg-Stapel, der bei einer schon bekannten Adresse zurückschneidet (kein Kreis Unterhaltung ↔ Person). Suchwort und Treffer der Suche sowie der Filter der Inbox bleiben beim Rückweg erhalten (#99).
+- Verweise [n] im Überblick und der Verweis im Beleg eines Termins öffnen `#/unterhaltung/<id>/nachricht/<nachrichten-id>`: Die Unterhaltung lädt frühere Abschnitte nach, rückt die Nachricht in die Mitte, setzt den Fokus und hebt sie etwa 3 Sekunden hervor (Klasse `markiert`). Unbekannte Nummer: die Unterhaltung öffnet sich wie sonst (#99).
 
 ### Personen
 

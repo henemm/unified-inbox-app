@@ -454,6 +454,7 @@ TEXTE = {
     "web.person.von_claude": "by Claude",
     "web.person.zurueck_unterhaltung": "Conversation",
     "web.person.zurueck_termin": "Meeting",
+    "web.rueckweg.person": "Person",
     # “Who is this?” on the person page (#89); the wording for looking up is taken from `nachschlagen.*` below.
     "web.person.wer.marke": "LinkedIn contact",
     "web.person.wer.vermutet": "probable",
