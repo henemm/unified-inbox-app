@@ -31,14 +31,14 @@ mit Nachrichtentext, andere Kanäle.
    löst die Probe aus.
 5. **Worker:** `push` holt den Text zum Anlass aus dem Textkatalog (`web.hinweis.mitteilung.<anlass>`, neu `…probe`)
    und zeigt die Mitteilung; `notificationclick` fokussiert ein offenes Fenster oder öffnet `/`.
-6. **Oberfläche (Entwurf Variante A, Kommentar im Issue):** Unter Einstellungen › Dieses Gerät ein Schalter „Mitteilungen
+6. **Oberfläche (Variante A, vom PO gewählt; Wortlaut der Texte im Issue-Kommentar zu #26, Variante B verworfen):** Unter Einstellungen › Dieses Gerät ein Schalter „Mitteilungen
    auf diesem Gerät“ (`role=switch`), bei „an“ zusätzlich „Probe senden“. Zustände: aus, an, vom Browser blockiert (Schalter
    gesperrt, Erklärung), iPhone ohne Home-Bildschirm (kein Schalter, Erklärung). Einschalten fragt die Erlaubnis des Browsers erst
    beim Tipp ab und meldet danach das Abo an. Ausschalten meldet es ab.
 
 ## Sichtbare Änderung
 
-Neuer Schalter mit den Texten aus dem Entwurf (Deutsch und Englisch im Textkatalog), Knopf „Probe senden“ und die
+Neuer Schalter „Mitteilungen auf diesem Gerät“ mit den vom PO freigegebenen Texten (Erklärsatz: „Ein kurzes Signal, wenn dein Überblick fertig ist, eine ausgewählte Person schreibt oder eine Quelle länger ausfällt. Nie mit Nachrichtentext.“) (Deutsch und Englisch im Textkatalog), Knopf „Probe senden“ und die
 Mitteilungstexte aus `web.hinweis.mitteilung.*` samt neuem Probetext. Sonst nichts Neues.
 
 ## Acceptance Criteria
