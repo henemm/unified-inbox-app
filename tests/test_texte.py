@@ -76,3 +76,26 @@ def test_sprache_aus_dem_kopf_der_anfrage():
     assert texte.sprache_aus_kopf("fr-FR, de;q=0.5") == "de"
     assert texte.sprache_aus_kopf("fr") == "de"
     assert texte.sprache_aus_kopf(None) == "de"
+
+
+# AC-9 (#87): die Texte der Inbox „Persönlich“, wörtlich wie im freigegebenen Entwurf und in docs/offene-entscheidungen.md.
+PERSOENLICH = {
+    "web.eingang.ausgeblendet": ("{n} ausgeblendet", "{n} hidden"),
+    "web.eingang.doch": ("Doch persönlich", "Mark as personal"),
+    "web.eingang.doch_erklaerung": ("„Doch persönlich“ gilt für diesen Absender dauerhaft.",
+                                    "“Mark as personal” applies to this sender permanently."),
+    "web.eingang.doch_hinweis": ("{name} gilt jetzt dauerhaft als persönlich.", "{name} now always counts as personal."),
+    "web.eingang.zuruecknehmen": ("Zurücknehmen", "Undo"),
+    "web.unterhaltung.warten": ("Ich warte auf Antwort", "I'm waiting for a reply"),
+    "web.unterhaltung.nicht_mehr_warten": ("Nicht mehr warten", "Stop waiting"),
+    "web.unterhaltung.abhaken": ("Erledigt, keine Antwort nötig", "Done, no reply needed"),
+    "web.unterhaltung.wieder_offen": ("Wieder offen", "Reopen"),
+}
+
+
+def test_texte_der_inbox_persoenlich_nur_im_katalog():
+    app = re.sub(r"^\s*//.*$", "", (PAKET / "oberflaeche" / "app.js").read_text(encoding="utf-8"), flags=re.M)  # ohne Kommentare
+    for schluessel, (de, en) in PERSOENLICH.items():
+        assert (texte.KATALOGE["de"].get(schluessel), texte.KATALOGE["en"].get(schluessel)) == (de, en), schluessel
+        assert platzhalter(de) == platzhalter(en), schluessel
+        assert de not in app and en not in app, schluessel
