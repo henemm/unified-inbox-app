@@ -38,7 +38,8 @@ GRUPPE_FRIST_TAGE = 30  # so lange bleiben die Nachrichten einer abgewählten Gr
 LESEPROTOKOLL_TAGE = 90  # so lange bleibt ein Eintrag im Leseprotokoll
 LESEPROTOKOLL_ARTEN = ("unterhaltungen", "nachrichten", "personen", "termine", "konten")
 EINSCHAETZUNGEN = ("wichtig", "kann_warten", "erledigt")
-# Handgriffe im Eingang, die das Protokoll festhält (#192). Wirkung haben nur erledigt, doch_persoenlich, nicht_persoenlich.
+# Handgriffe im Eingang, die das Protokoll festhält (#192). Wirkung haben nur erledigt, doch_persoenlich, nicht_persoenlich
+# und wichtig (#207: der Absender steht oben in seinem Bereich, solange der Eintrag gilt).
 HANDGRIFF_ARTEN = ("erledigt", "spaeter", "nicht_persoenlich", "doch_persoenlich", "wichtig", "original_antworten", "stimmt_nicht")
 EINORDNUNG_TEXT = 500  # so lang darf der Text einer Einordnung von Claude höchstens sein
 # Worauf sich eine Einordnung von Claude beziehen kann, je Art.
@@ -2695,7 +2696,8 @@ class Speicher:
     def _kennungen(self, sql: str, *werte) -> list[dict]:
         return [self._kennung_aus(z) for z in self.db.execute("SELECT " + self._KENNUNG_SPALTEN + sql, werte)]
 
-    def _unterhaltung_aus(self, z, jetzt: str | None = None) -> dict:
+    def _unterhaltung_aus(self, z, fuer_claude: bool = False, jetzt: str | None = None) -> dict:
+        """Kopf einer Unterhaltung; `wichtig` (#207) nur für den Betreiber, nie für Claude."""
         beteiligte = self._kennungen(" JOIN beteiligte b ON b.kennung_id = kn.id WHERE b.unterhaltung_id = ?"
                                      " ORDER BY kn.id LIMIT ?", z["id"], BETEILIGTE_HOECHSTENS)
         anzahl = self.db.execute("SELECT COUNT(*) FROM beteiligte WHERE unterhaltung_id = ?", (z["id"],)).fetchone()[0]
@@ -2714,7 +2716,12 @@ class Speicher:
             "spaeter": self._spaeter_marke(z["id"], jetzt),
             "letzte": letzte and {"id": letzte["id"], "zeit": letzte["zeit"], "richtung": letzte["richtung"],
                                   "auszug": _auszug(letzte["text"] or letzte["betreff"]), "adresse": letzte["adresse"]},
-        }
+        } | ({} if fuer_claude else {"wichtig": self._wichtig(z["id"])})
+
+    def _wichtig(self, unterhaltung_id: int) -> bool:
+        """Hat der fremde Absender der Unterhaltung einen geltenden Handgriff „wichtig“ mit Wirkung (#207)?"""
+        absender = self._handgriffe and self._absender_von(unterhaltung_id)  # ältere Datenbank: noch ohne Protokoll
+        return bool(absender) and self._handgriff_offen("wichtig", absender=absender, mit_wirkung=True) is not None
 
     def _persoenlich_grund(self, z) -> str | None:
         """Warum die Unterhaltung zu „Persönlich“ zählt (`direkt`, `gruppe`, `absender`) oder `None`, wenn sie ausgeblendet ist."""
@@ -2768,7 +2775,7 @@ class Speicher:
             sql, werte = sql + " AND (u.letzte_zeit, u.id) < (?, ?)", werte + list(marke)
         zeilen = self.db.execute(sql + " ORDER BY u.letzte_zeit DESC, u.id DESC LIMIT ?", werte + [anzahl + 1]).fetchall()
         mehr, zeilen = len(zeilen) > anzahl, zeilen[:anzahl]
-        return {"unterhaltungen": [self._unterhaltung_aus(z) for z in zeilen],
+        return {"unterhaltungen": [self._unterhaltung_aus(z, fuer_claude) for z in zeilen],
                 "weiter": _marke(zeilen[-1]["letzte_zeit"], zeilen[-1]["id"]) if mehr else None}
 
     def eingang(self, vor: str | None = None, anzahl: int = ABSCHNITT_VORGABE, kanal: str | None = None,
@@ -2849,7 +2856,8 @@ class Speicher:
         meldungen: {zahl, braucht_dich, nichts_zu_tun}, fehler}. Persönlich ist alles außer Meldungen (Art `automatisch`,
         `an_mich`) und Rundschreiben; bekannte Kontakte und festgelegte Absender bleiben persönlich. `fehler` sind die
         Meldungen mit einem Fehlerwort im Betreff; sie stehen in „Braucht dich“ und bleiben vollständig (nie gekürzt),
-        bis sie aus dem Zeitraum fallen. Nichts wird ausgeblendet. `zahl` zählt den ganzen Bereich, die übrigen Listen
+        bis sie aus dem Zeitraum fallen. Nichts wird ausgeblendet. Wichtige (#207) stehen in jedem Bereich zuerst, sonst
+        bleibt die Zeitfolge; für Claude gibt es diese Unterscheidung nicht. `zahl` zählt den ganzen Bereich, die übrigen Listen
         sind je höchstens ein Abschnitt. Filter wie `eingang`."""
         anzahl = _anzahl(anzahl)
         jetzt, seit = self._zeitraum(tage, jetzt)
@@ -2864,9 +2872,12 @@ class Speicher:
             else:
                 teile[self._bereich(z, jetzt)].append(z)
         teile["spaeter"] = [z for *_, z in sorted(spaeter, key=lambda e: e[:2])]
+        if not fuer_claude:  # wichtige zuerst, untereinander und danach unverändert nach Zeit (stabil sortiert)
+            for name in teile:
+                teile[name].sort(key=lambda z: not self._wichtig(z["id"]))
 
         def abschnitt(name: str, bis: int | None = anzahl) -> list[dict]:
-            return [self._unterhaltung_aus(z, jetzt) | {"wartet_auf_dich": name == "wartet"} for z in teile[name][:bis]]
+            return [self._unterhaltung_aus(z, fuer_claude, jetzt) | {"wartet_auf_dich": name == "wartet"} for z in teile[name][:bis]]
 
         braucht_dich = abschnitt("braucht_dich", None)  # Fehler bleiben sichtbar: nie gekürzt
         return {"wartet": {"zahl": len(teile["wartet"]), "unterhaltungen": abschnitt("wartet")},
@@ -2936,7 +2947,7 @@ class Speicher:
     def unterhaltung(self, unterhaltung_id: int, fuer_claude: bool = False) -> dict:
         """Kopf einer Unterhaltung. Eine für Claude ausgenommene gibt es für Claude nicht (`unbekannt`). Für den Betreiber
         mit `entwuerfe`: die Mails mit einem offenen Entwurf, älteste zuerst (#120); für Claude fehlt das Feld."""
-        u = self._unterhaltung_aus(self._unterhaltung_zeile(unterhaltung_id, fuer_claude))
+        u = self._unterhaltung_aus(self._unterhaltung_zeile(unterhaltung_id, fuer_claude), fuer_claude)
         if not fuer_claude:
             u["entwuerfe"] = [z[0] for z in self.db.execute(
                 "SELECT nachricht_id FROM entwuerfe WHERE unterhaltung_id = ? AND zustand = 'offen' GROUP BY nachricht_id"
@@ -2985,7 +2996,7 @@ class Speicher:
             if len(zeilen) > anzahl:
                 break
         mehr, zeilen = len(zeilen) > anzahl, zeilen[:anzahl]
-        return {"unterhaltungen": [self._unterhaltung_aus(z) for z in zeilen],
+        return {"unterhaltungen": [self._unterhaltung_aus(z, fuer_claude) for z in zeilen],
                 "weiter": _marke(zeilen[-1]["letzte_zeit"], zeilen[-1]["id"]) if mehr else None}
 
     def wartet_auf_mich(self, vor: str | None = None, anzahl: int = ABSCHNITT_VORGABE, person: int | None = None,
@@ -3125,9 +3136,10 @@ class Speicher:
     def handgriff(self, art, unterhaltung_id: int, wer: str = "ich", bis: str | None = None, ohne_antwort: bool = False) -> dict:
         """Ein Handgriff im Eingang (HANDGRIFF_ARTEN), nur vom Betreiber: genau ein Eintrag im Protokoll. erledigt hakt
         „Wartet auf dich“ ab, doch_persoenlich legt den Absender als persönlich fest, nicht_persoenlich hebt das auf;
-        spaeter stellt die Unterhaltung bis `bis` zurück (Zeitpunkt mit Zeitzone, in der Zukunft, höchstens ein Jahr voraus;
-        `ohne_antwort` nur, wenn die letzte Nachricht ausgehend ist, #206); die übrigen halten nur fest. Ist erledigt oder
-        doch_persoenlich schon so eingetragen, ändert sich nichts. Jeder weitere Handgriff löst ein geltendes Später ab."""
+        wichtig hebt den Absender hervor (#207); spaeter stellt die Unterhaltung bis `bis` zurück (Zeitpunkt mit Zeitzone, in der
+        Zukunft, höchstens ein Jahr voraus; `ohne_antwort` nur, wenn die letzte Nachricht ausgehend ist, #206); die übrigen halten
+        nur fest. Ist erledigt, doch_persoenlich oder wichtig schon so eingetragen, ändert sich nichts und der geltende Eintrag
+        kommt zurück. Jeder weitere Handgriff löst ein geltendes Später ab."""
         self._nur_ich(wer)
         if not isinstance(art, str) or art not in HANDGRIFF_ARTEN:
             raise Fehler("handgriff_art")
@@ -3157,6 +3169,11 @@ class Speicher:
                     raise Fehler("handgriff_ohne_absender")
                 wirkung = absender is not None and self._persoenlich_aendern(absender, art == "doch_persoenlich", wer)
                 alt = None if wirkung or art == "nicht_persoenlich" else self._handgriff_offen(art, absender=absender)
+            elif art == "wichtig":
+                if absender is None:
+                    raise Fehler("handgriff_ohne_absender")
+                alt = self._handgriff_offen(art, absender=absender, mit_wirkung=True)
+                wirkung = alt is None
             nummer = alt or self._handgriff_eintragen(art, u["id"], absender, wirkung, bis, ohne_antwort)
         return self._handgriff_aus(nummer)
 
@@ -3413,7 +3430,7 @@ class Speicher:
         termin["offen"] = {}
         for welche in ("wartet_auf_mich", "ich_warte"):
             gefunden = {u["id"]: u for p in personen for u in self._offen_zeilen(welche, p, jetzt, None, fuer_claude)}
-            termin["offen"][welche] = [self._unterhaltung_aus(u) for u in sorted(gefunden.values(), key=lambda u: (u["letzte_zeit"], u["id"]), reverse=True)]
+            termin["offen"][welche] = [self._unterhaltung_aus(u, fuer_claude) for u in sorted(gefunden.values(), key=lambda u: (u["letzte_zeit"], u["id"]), reverse=True)]
         return termin
 
     def _heute_zusage(self, z: dict, fuer_claude: bool) -> dict:
@@ -3446,7 +3463,7 @@ class Speicher:
         grenze_w = len(warte) if alle == "ich_warte" else HEUTE_WARTET
         zusagen = sorted(self.zusagen(fuer_claude=fuer_claude), key=lambda x: (x["bis"] is None, x["bis"] or "", x["id"]))
         grenze_z = len(zusagen) if alle == "zusagen" else HEUTE_ZUSAGEN
-        return {"ich_warte": {"anzahl": len(warte), "unterhaltungen": [self._unterhaltung_aus(z) for z in warte[:grenze_w]],
+        return {"ich_warte": {"anzahl": len(warte), "unterhaltungen": [self._unterhaltung_aus(z, fuer_claude) for z in warte[:grenze_w]],
                               "mehr": len(warte) > grenze_w},
                 "zusagen": {"anzahl": len(zusagen), "eintraege": [self._heute_zusage(z, fuer_claude) for z in zusagen[:grenze_z]],
                             "mehr": len(zusagen) > grenze_z}}
@@ -3470,7 +3487,7 @@ class Speicher:
                     "grund": k["zustand_grund"], "letzter_abruf": k["letzter_abruf"]}
                    for k in self.konten(fuer_claude=fuer_claude) if k["zustand"] in ("gestoert", "angehalten")]
         return {"tag": tag, "morgen": morgen, "zeitzone": self.zeitzone.key,
-                "wartet_auf_mich": {"anzahl": len(wartend), "unterhaltungen": [self._unterhaltung_aus(z) if fuer_claude else
+                "wartet_auf_mich": {"anzahl": len(wartend), "unterhaltungen": [self._unterhaltung_aus(z, True) if fuer_claude else
                                                                      {**self._unterhaltung_aus(z), "entwurf_bereit": self._entwurf_bereit(z["id"])}
                                                                      for z in wartend[:HEUTE_WARTET]],
                                     "mehr": len(wartend) > HEUTE_WARTET},

@@ -221,9 +221,9 @@ def test_nur_der_betreiber_und_nur_bekanntes(welt):
 def test_ruecknahme_ohne_wirkung_markiert_nur_und_liste_filtert(welt):
     s, konto = welt
     u = eingehend(s, konto, "anna@beirat.example")["unterhaltung"]
-    a, b = s.handgriff("wichtig", u), s.handgriff("spaeter", u, bis=bis_in(days=1))
+    a, b = s.handgriff("original_antworten", u), s.handgriff("spaeter", u, bis=bis_in(days=1))  # beide halten nur fest (wichtig wirkt seit #207)
     assert [e["id"] for e in liste(s)] == [b["id"], a["id"]]  # neueste zuerst
-    assert [e["id"] for e in liste(s, art="wichtig")] == [a["id"]] and [e["id"] for e in liste(s, unterhaltung=u)] == [b["id"], a["id"]]
+    assert [e["id"] for e in liste(s, art="original_antworten")] == [a["id"]] and [e["id"] for e in liste(s, unterhaltung=u)] == [b["id"], a["id"]]
     s.handgriff_zuruecknehmen(b["id"])
     assert [e["id"] for e in liste(s)] == [a["id"]]
     erste = s.handgriffe(anzahl=1)

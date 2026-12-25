@@ -1087,7 +1087,7 @@ Spec: `docs/specs/fast/antworten-web-routen-entwuerfe.md` (#201, abgeschnitten a
 Spec: `docs/specs/fast/handgriffe-eingang.md` (#193, Teil von Epic #168). Nur Oberfläche und Textkatalog; Dienst und Speicher (#192) bleiben unverändert.
 
 - **Handgriffe:** „Erledigt“, „Nicht persönlich“ und „Doch persönlich“ laufen über `POST /api/unterhaltungen/{id}/handgriff`; Rückgängig über `POST /api/handgriffe/{id}/zurueck`. Der Hinweis mit „Rückgängig“ bleibt 8 Sekunden.
-- **Bedienung:** Wischen nach rechts erledigt sofort (Handybreite, ohne Zwischenknopf); die Leiste der Unterhaltung zeigt „Erledigt“ und „Nicht persönlich“ bzw. „Doch persönlich“. Tasten am Rechner: E, N, P, Z, J, K und ? (Hilfe „Tasten im Eingang“); S und W sind noch ohne Wirkung (#206, #207).
+- **Bedienung:** Wischen nach rechts erledigt sofort (Handybreite, ohne Zwischenknopf); die Leiste der Unterhaltung zeigt „Erledigt“ und „Nicht persönlich“ bzw. „Doch persönlich“. Tasten am Rechner: E, N, P, Z, J, K, W (Wichtig, #207) und ? (Hilfe „Tasten im Eingang“); S ist noch ohne Wirkung (#206).
 - **Fehler:** Schlägt ein Aufruf fehl, bleibt die Zeile stehen, die Meldung erscheint am Ort, es gibt kein Rückgängig.
 - **Texte:** Textkatalog Deutsch und Englisch (`texte_de.py`, `texte_en.py`).
 - **Tests:** `tests/test_oberflaeche_handgriffe.py` (Browser, erfundene Daten).
