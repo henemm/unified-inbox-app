@@ -56,6 +56,25 @@ async def test_liste_nach_tagen_mit_herkunft_und_hinweis(dienst, monat, browser)
 
 
 @pytest.mark.parametrize("browser", BROWSER)
+async def test_nur_einmalige_termine_mit_anderen_und_marke_teilnehmer_unbekannt(dienst, monat, browser):
+    """#93, Entwurf A: Serien und rein eigene Termine fehlen; Termine ohne bekannte Teilnehmer bleiben in der Zeitfolge mit Marke."""
+    speicher, nummern = monat
+    kalender = nummern["kalender"]
+    ich = [{"art": "mail", "wert": beispiel.ICH_ARBEIT}]
+    jonas = [{"art": "mail", "wert": beispiel.JONAS_MAIL, "name": "Jonas Albrecht"}]
+    speicher.termin_aufnehmen(kalender, dict(kennung="serie-1@kalender.example", titel="Wöchentliche Teamrunde", beginn=wann(2, "16:00"),
+                                             ende=wann(2, "16:30"), teilnehmer=jonas, folge="2026-12-30T16:00:00Z"))
+    speicher.termin_aufnehmen(kalender, dict(kennung="eigen-1@kalender.example", titel="Steuerunterlagen sortieren", beginn=wann(2, "11:00"),
+                                             ende=wann(2, "12:00"), teilnehmer=ich))
+    async with seite(dienst, browser, angemeldet=True, pfad="/#/termine") as s:
+        await s.wait_for_selector(KARTEN)
+        assert [await k.locator("b").inner_text() for k in await s.locator(KARTEN).all()] == ["Gartenfest besprechen", "Angebot Werkstatt", "Zahnarzt"]
+        assert await s.locator(".terminkarte .marke").all_inner_texts() == [t("web.termine.teilnehmer_unbekannt")]
+        assert "Zahnarzt" in await s.locator(KARTEN, has=s.locator(".marke")).inner_text()
+        assert await s.locator("main > p.leise").inner_text() == t("web.termine.untertitel")
+
+
+@pytest.mark.parametrize("browser", BROWSER)
 async def test_vermutung_bestaetigen_und_verwerfen(dienst, monat, browser):
     speicher, nummern = monat
     async with seite(dienst, browser, angemeldet=True, pfad=f"/#/termine/{nummern['werkstatt']}") as s:
