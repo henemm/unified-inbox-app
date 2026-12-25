@@ -5,12 +5,14 @@ der Instanz (`INBOX_SCHLUESSEL`, Kopf `Authorization: Bearer …`). Jede Anfrage
 ist die Antwort auf alles dieselbe, auch auf Pfade, die es nicht gibt. Offen sind allein die Gesundheitsprüfung, die
 nicht verrät, was hier läuft, die drei Schritte der Anmeldung selbst und die Hülle der Web-App ohne Daten (`seiten`). Den Konnektor für Claude (`/mcp`) öffnet
 allein ein gültiger, nicht widerrufener Konnektor-Zugang; weder der Schlüssel der Instanz noch eine Sitzung öffnen ihn,
-und ein Konnektor-Schlüssel nichts anderes. Senden (`POST /api/nachrichten/{id}/antwort`, #124) öffnet allein eine
-Sitzung; der Schlüssel der Instanz bekommt dort `nur_sitzung`.
+und ein Konnektor-Schlüssel nichts anderes. Senden (`POST /api/nachrichten/{id}/antwort`, #124) und die Entwürfe
+(`/api/nachrichten/{id}/entwuerfe`, `/api/entwuerfe/{id}/…`, #201) öffnet allein eine Sitzung; der Schlüssel der Instanz
+bekommt dort `nur_sitzung`.
 """
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import hmac
 import logging
 import secrets
@@ -30,6 +32,7 @@ EINSTELLUNGEN = web.AppKey("einstellungen", Einstellungen)
 ANMELDUNG = web.AppKey("anmeldung", Anmeldung)
 SUCHE = web.AppKey("suche", object)  # die Suchfunktion für „Wer ist das?“ (`nachschlagen.suche_claude`, in Tests ein Ersatz)
 NACHSCHLAGEN_LAEUFT = web.AppKey("nachschlagen_laeuft", set)  # Personen, zu denen gerade nachgeschlagen wird
+ENTWURF_SENDET = web.AppKey("entwurf_sendet", set)  # Entwürfe, die gerade gesendet werden (Sperre je Entwurf, #201)
 OAUTH = web.AppKey("oauth", oauth.Oauth)
 VERBINDEN = web.AppKey("verbinden", object)  # in Tests: Ersatz der Verbindung zum Postfach (IMAP), sonst None
 SMTP_VERBINDEN = web.AppKey("smtp_verbinden", object)  # in Tests: Ersatz der Verbindung zum SMTP-Server, sonst None
@@ -444,36 +447,152 @@ async def _koerper(anfrage: web.Request, erlaubt: set[str]) -> dict:
     return daten
 
 
-async def antwort_senden(anfrage: web.Request) -> web.Response:
-    """Sendet eine Antwort auf eine E-Mail, nur mit Sitzung: Der Schlüssel der Instanz sendet nicht, der Konnektor kommt
-    hier gar nicht hin. Das Gerät im Protokoll ist der Name des Passkeys der Sitzung."""
-    nummer = _nummer(anfrage)
+def _nur_sitzung(anfrage: web.Request) -> str:
+    """Der Wert der Sitzung; der Schlüssel der Instanz bekommt `nur_sitzung`."""
     sitzung = anfrage.get(SITZUNG_WERT)
     if sitzung is None:
         raise Fehler("nur_sitzung")
-    daten = await _koerper(anfrage, {"text", "einmal_schluessel", "herkunft", "geaendert"})
-    speicher = anfrage.app[SPEICHER]
-    bezug = speicher.antwort_bezug(nummer)
+    return sitzung
+
+
+def _senden_weg(anfrage: web.Request, sitzung: str, nummer: int) -> tuple:
+    """Postfach der beantworteten Mail und Gerät der Sitzung (Name des Passkeys); andere Kanäle senden nicht."""
+    bezug = anfrage.app[SPEICHER].antwort_bezug(nummer)
     postfach = next((p for p in anfrage.app[EINSTELLUNGEN].postfaecher if p.kurzname == bezug["konto"]), None)
     if postfach is None or bezug["kanal"] != "mail":
         raise Fehler("unbekannt")
     geraet = next((g["name"] for g in anfrage.app[ANMELDUNG].geraete(sitzung) if g["aktuell"]), None)
     if geraet is None:  # die Sitzung endete gerade
         raise Fehler("anmeldung")
+    return postfach, geraet
+
+
+def _laeuft(anfrage: web.Request) -> web.Response:
+    """Derselbe Aufruf sendet noch: später noch einmal fragen, dann kommt das gespeicherte Endergebnis."""
+    antwort = _fehler_antwort(anfrage, Fehler("laeuft"))
+    antwort.set_status(409)
+    antwort.headers["Retry-After"] = str(RETRY_LAEUFT)
+    return antwort
+
+
+async def antwort_senden(anfrage: web.Request) -> web.Response:
+    """Sendet eine Antwort auf eine E-Mail, nur mit Sitzung: Der Schlüssel der Instanz sendet nicht, der Konnektor kommt
+    hier gar nicht hin. Das Gerät im Protokoll ist der Name des Passkeys der Sitzung."""
+    nummer = _nummer(anfrage)
+    sitzung = _nur_sitzung(anfrage)
+    daten = await _koerper(anfrage, {"text", "einmal_schluessel", "herkunft", "geaendert"})
+    postfach, geraet = _senden_weg(anfrage, sitzung, nummer)
     try:
         eintrag = await senden.antwort_senden_async(
-            speicher, postfach, nummer, daten.get("text"), herkunft=daten.get("herkunft"), geaendert=daten.get("geaendert"),
-            geraet=geraet, einmal_schluessel=daten.get("einmal_schluessel"), verbinden=anfrage.app[SMTP_VERBINDEN],
-            imap_verbinden=anfrage.app[VERBINDEN])
+            anfrage.app[SPEICHER], postfach, nummer, daten.get("text"), herkunft=daten.get("herkunft"),
+            geaendert=daten.get("geaendert"), geraet=geraet, einmal_schluessel=daten.get("einmal_schluessel"),
+            verbinden=anfrage.app[SMTP_VERBINDEN], imap_verbinden=anfrage.app[VERBINDEN])
     except Fehler as f:
         if f.code != "laeuft":
             raise
-        # Derselbe Einmal-Schlüssel sendet noch: später noch einmal fragen, dann kommt das gespeicherte Endergebnis.
-        antwort = _fehler_antwort(anfrage, f)
-        antwort.set_status(409)
-        antwort.headers["Retry-After"] = str(RETRY_LAEUFT)
-        return antwort
+        return _laeuft(anfrage)
     return _antwort({"ausgang": eintrag})
+
+
+# ---- Entwürfe (#201): nur mit Sitzung; der Empfänger kommt allein aus antwort_bezug ---------------------------------
+
+async def entwuerfe_liste(anfrage: web.Request) -> web.Response:
+    _nur_sitzung(anfrage)
+    return _antwort({"entwuerfe": anfrage.app[SPEICHER].entwuerfe(_nummer(anfrage))})
+
+
+async def entwurf_anlegen(anfrage: web.Request) -> web.Response:
+    _nur_sitzung(anfrage)
+    daten = await _koerper(anfrage, {"text"})
+    return _antwort({"entwurf": anfrage.app[SPEICHER].entwurf_anlegen(_nummer(anfrage), daten.get("text"), wer="ich")})
+
+
+async def entwurf_aendern(anfrage: web.Request) -> web.Response:
+    _nur_sitzung(anfrage)
+    if _nummer(anfrage) in anfrage.app[ENTWURF_SENDET]:  # wird gerade gesendet: nichts ändern
+        return _laeuft(anfrage)
+    daten = await _koerper(anfrage, {"text"})
+    return _antwort({"entwurf": anfrage.app[SPEICHER].entwurf_aendern(_nummer(anfrage), daten.get("text"), wer="ich")})
+
+
+async def entwurf_verwerfen(anfrage: web.Request) -> web.Response:
+    _nur_sitzung(anfrage)
+    if _nummer(anfrage) in anfrage.app[ENTWURF_SENDET]:  # wird gerade gesendet: nichts verwerfen
+        return _laeuft(anfrage)
+    if await anfrage.read():  # leerer Körper oder `{}`
+        await _koerper(anfrage, set())
+    return _antwort({"entwurf": anfrage.app[SPEICHER].entwurf_verwerfen(_nummer(anfrage), wer="ich")})
+
+
+def _passt_zum_entwurf(speicher: Speicher, eintrag: dict, entwurf: dict) -> bool:
+    """Ein Protokoll-Eintrag gehört zu genau diesem offenen Entwurf: dieselbe Mail, derselbe Text (Prüfwert), dieselbe
+    Herkunft und `geaendert`, und kein anderer Entwurf trägt ihn schon."""
+    herkunft = ({"art": "betreiber"} if entwurf["herkunft"] == "betreiber"
+                else {"art": "claude", "zeit": entwurf["zeit"], "belege": entwurf["belege"]})
+    return (eintrag["nachricht"] == entwurf["nachricht"] and eintrag["herkunft"] == herkunft
+            and eintrag["geaendert"] == entwurf["geaendert"]
+            and eintrag["pruefwert"] == hashlib.sha256(entwurf["text"].encode("utf-8")).hexdigest()
+            and not any(e["ausgang_id"] == eintrag["nummer"] for e in speicher.entwuerfe(entwurf["nachricht"])))
+
+
+def _schon_gesendet(speicher: Speicher, entwurf_id: int, schluessel) -> dict | None:
+    """Derselbe Einmal-Schlüssel noch einmal: der gespeicherte Eintrag, ohne zweite Mail. Brach der erste Aufruf nach dem
+    Senden ab, wird `gesendet` am Entwurf hier nachgesetzt. Ein Schlüssel, der zu einer anderen Sendung gehört, setzt
+    nichts: `nicht_offen` für einen nicht offenen Entwurf, sonst `eingabe`."""
+    if not isinstance(schluessel, str):
+        raise Fehler("eingabe")
+    eintrag = speicher.ausgang_holen(einmal_schluessel=schluessel)
+    if eintrag is None:
+        return None
+    entwurf = speicher.entwurf(entwurf_id)
+    if entwurf["zustand"] != "offen":
+        if entwurf["ausgang_id"] != eintrag["nummer"]:
+            raise Fehler("nicht_offen")
+        return {"entwurf": entwurf, "ausgang": eintrag}
+    if not _passt_zum_entwurf(speicher, eintrag, entwurf):
+        raise Fehler("eingabe")
+    if eintrag["ergebnis"] == "offen":
+        raise Fehler("laeuft")
+    if eintrag["ergebnis"] == "gesendet" and entwurf["zustand"] == "offen":
+        entwurf = speicher.entwurf_gesendet(entwurf_id, eintrag["nummer"])
+    return {"entwurf": entwurf, "ausgang": eintrag}
+
+
+async def _entwurf_uebergeben(anfrage: web.Request, sitzung: str, entwurf_id: int, schluessel: str) -> dict:
+    """Sendet genau diesen Entwurf: Text, Herkunft und `geaendert` kommen aus dem Speicher, nie aus dem Körper."""
+    speicher = anfrage.app[SPEICHER]
+    schon = _schon_gesendet(speicher, entwurf_id, schluessel)
+    if schon is not None:
+        return schon
+    vor = speicher.entwurf_senden_vorbereiten(entwurf_id)
+    postfach, geraet = _senden_weg(anfrage, sitzung, vor["nachricht"])
+    eintrag = await senden.antwort_senden_async(
+        speicher, postfach, vor["nachricht"], vor["text"], herkunft=vor["herkunft"], geaendert=vor["geaendert"],
+        geraet=geraet, einmal_schluessel=schluessel, verbinden=anfrage.app[SMTP_VERBINDEN],
+        imap_verbinden=anfrage.app[VERBINDEN])
+    if eintrag["ergebnis"] == "gesendet":
+        return {"entwurf": speicher.entwurf_gesendet(entwurf_id, eintrag["nummer"]), "ausgang": eintrag}
+    return {"entwurf": speicher.entwurf(entwurf_id), "ausgang": eintrag}
+
+
+async def entwurf_senden(anfrage: web.Request) -> web.Response:
+    """Sendet einen offenen, aktuellen Entwurf. Während derselbe Entwurf gerade gesendet wird, bekommt jeder weitere
+    Aufruf `laeuft` (409), auch mit anderem Einmal-Schlüssel."""
+    entwurf_id = _nummer(anfrage)
+    sitzung = _nur_sitzung(anfrage)
+    daten = await _koerper(anfrage, {"einmal_schluessel"})
+    sendet = anfrage.app[ENTWURF_SENDET]
+    if entwurf_id in sendet:
+        return _laeuft(anfrage)
+    sendet.add(entwurf_id)
+    try:
+        return _antwort(await _entwurf_uebergeben(anfrage, sitzung, entwurf_id, daten.get("einmal_schluessel")))
+    except Fehler as f:
+        if f.code != "laeuft":
+            raise
+        return _laeuft(anfrage)
+    finally:
+        sendet.discard(entwurf_id)
 
 
 async def vorschlag_annehmen(anfrage: web.Request) -> web.Response:
@@ -858,6 +977,7 @@ def app_bauen(einstellungen: Einstellungen, speicher: Speicher | None = None, ve
                                                     eigene_domaenen=einstellungen.eigene_domaenen)
     app[SUCHE] = internetsuche or nachschlagen.suche_claude(einstellungen)
     app[NACHSCHLAGEN_LAEUFT] = set()
+    app[ENTWURF_SENDET] = set()
     app[ANMELDUNG] = Anmeldung(speicher, einstellungen.adresse, uhr=uhr)
     app[BREMSE_ENG] = Bremse(je_minute=10, vorrat=5, uhr=uhr)
     app[BREMSE_WEIT] = Bremse(je_minute=600, vorrat=100, uhr=uhr)
@@ -916,6 +1036,10 @@ def app_bauen(einstellungen: Einstellungen, speicher: Speicher | None = None, ve
     app.router.add_post("/api/herkunft/{id}/verwerfen", herkunft_verwerfen, expect_handler=_erwartung)
     app.router.add_post("/api/einordnungen/{id}/verwerfen", einordnung_verwerfen, expect_handler=_erwartung)
     app.router.add_post("/api/nachrichten/{id}/antwort", antwort_senden, expect_handler=_erwartung)
+    app.router.add_get("/api/nachrichten/{id}/entwuerfe", entwuerfe_liste, expect_handler=_erwartung)
+    for pfad, handler in (("/api/nachrichten/{id}/entwuerfe", entwurf_anlegen), ("/api/entwuerfe/{id}/aendern", entwurf_aendern),
+                          ("/api/entwuerfe/{id}/verwerfen", entwurf_verwerfen), ("/api/entwuerfe/{id}/senden", entwurf_senden)):
+        app.router.add_post(pfad, handler, expect_handler=_erwartung)
     for pfad, handler in (("/api/vorschlaege/{id}/annehmen", vorschlag_annehmen), ("/api/vorschlaege/{id}/verwerfen", vorschlag_verwerfen),
                           ("/api/personen/{id}/aendern", person_aendern), ("/api/personen/{id}/notiz", person_notiz), ("/api/personen/{id}/woher", person_woher), ("/api/zusagen/{id}/erledigt", zusage_abhaken), ("/api/personen/{id}/trennen", person_trennen), ("/api/personen/{id}/vergessen", person_vergessen),
                           ("/api/personen/{id}/linkedin/passt", linkedin_passt), ("/api/personen/{id}/linkedin/falsch", linkedin_falsch),

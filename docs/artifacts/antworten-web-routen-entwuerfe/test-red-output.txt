@@ -1,0 +1,162 @@
+FFFFFFFFFFFFFFFFF                                                        [100%]
+=================================== FAILURES ===================================
+_____________________________ test_nur_mit_sitzung _____________________________
+tests/test_entwuerfe_web.py:100: in test_nur_mit_sitzung
+    assert mit.status == 403, (pfad, methode, mit.status)
+E   AssertionError: ('/api/nachrichten/1/entwuerfe', 'get', 404)
+E   assert 404 == 403
+E    +  where 404 = <ClientResponse(http://127.0.0.1:54642/api/nachrichten/1/entwuerfe) [404 Not Found]>\n<CIMultiDictProxy('Content-Type':...o-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'X-Robots-Tag': 'noindex, nofollow')>\n.status
+___________________ test_konnektor_erreicht_entwuerfe_nicht ____________________
+tests/test_entwuerfe_web.py:121: in test_konnektor_erreicht_entwuerfe_nicht
+    assert len(await lesen(client, nummer, await sitzung(client))) == 1
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests/test_entwuerfe_web.py:78: in lesen
+    assert antwort.status == 200, await antwort.text()
+E   AssertionError: {"fehler": "unbekannt", "meldung": "Das gibt es nicht (mehr)."}
+E   assert 404 == 200
+E    +  where 404 = <ClientResponse(http://127.0.0.1:54648/api/nachrichten/1/entwuerfe) [404 Not Found]>\n<CIMultiDictProxy('Content-Type':...o-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'X-Robots-Tag': 'noindex, nofollow')>\n.status
+_____________________ test_anlegen_lesen_aendern_verwerfen _____________________
+tests/test_entwuerfe_web.py:131: in test_anlegen_lesen_aendern_verwerfen
+    assert angelegt.status == 200, await angelegt.text()
+E   AssertionError: {"fehler": "unbekannt", "meldung": "Das gibt es nicht (mehr)."}
+E   assert 404 == 200
+E    +  where 404 = <ClientResponse(http://127.0.0.1:54654/api/nachrichten/1/entwuerfe) [404 Not Found]>\n<CIMultiDictProxy('Content-Type':...o-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'X-Robots-Tag': 'noindex, nofollow')>\n.status
+____________________ test_keine_felder_fuer_empfaenger[an] _____________________
+tests/test_entwuerfe_web.py:181: in test_keine_felder_fuer_empfaenger
+    assert antwort.status == 400, (pfad, antwort.status)
+E   AssertionError: ('/api/nachrichten/1/entwuerfe', 404)
+E   assert 404 == 400
+E    +  where 404 = <ClientResponse(http://127.0.0.1:54669/api/nachrichten/1/entwuerfe) [404 Not Found]>\n<CIMultiDictProxy('Content-Type':...o-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'X-Robots-Tag': 'noindex, nofollow')>\n.status
+__________________ test_keine_felder_fuer_empfaenger[anhang] ___________________
+tests/test_entwuerfe_web.py:181: in test_keine_felder_fuer_empfaenger
+    assert antwort.status == 400, (pfad, antwort.status)
+E   AssertionError: ('/api/nachrichten/1/entwuerfe', 404)
+E   assert 404 == 400
+E    +  where 404 = <ClientResponse(http://127.0.0.1:54682/api/nachrichten/1/entwuerfe) [404 Not Found]>\n<CIMultiDictProxy('Content-Type':...o-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'X-Robots-Tag': 'noindex, nofollow')>\n.status
+---------------------------- Captured log teardown -----------------------------
+ERROR    inbox.abruf:abruf_mail.py:372 Abruf mail-privat: unerwarteter Fehler ProgrammingError
+__________________ test_keine_felder_fuer_empfaenger[belege] ___________________
+tests/test_entwuerfe_web.py:181: in test_keine_felder_fuer_empfaenger
+    assert antwort.status == 400, (pfad, antwort.status)
+E   AssertionError: ('/api/nachrichten/1/entwuerfe', 404)
+E   assert 404 == 400
+E    +  where 404 = <ClientResponse(http://127.0.0.1:54687/api/nachrichten/1/entwuerfe) [404 Not Found]>\n<CIMultiDictProxy('Content-Type':...o-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'X-Robots-Tag': 'noindex, nofollow')>\n.status
+---------------------------- Captured log teardown -----------------------------
+ERROR    inbox.abruf:abruf_mail.py:343 Abruf mail-privat: unerwarteter Fehler ProgrammingError
+ERROR    inbox.abruf:abruf_mail.py:372 Abruf mail-privat: unerwarteter Fehler ProgrammingError
+__________________ test_keine_felder_fuer_empfaenger[betreff] __________________
+tests/test_entwuerfe_web.py:181: in test_keine_felder_fuer_empfaenger
+    assert antwort.status == 400, (pfad, antwort.status)
+E   AssertionError: ('/api/nachrichten/1/entwuerfe', 404)
+E   assert 404 == 400
+E    +  where 404 = <ClientResponse(http://127.0.0.1:54697/api/nachrichten/1/entwuerfe) [404 Not Found]>\n<CIMultiDictProxy('Content-Type':...o-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'X-Robots-Tag': 'noindex, nofollow')>\n.status
+---------------------------- Captured log teardown -----------------------------
+ERROR    inbox.abruf:abruf_mail.py:343 Abruf mail-privat: unerwarteter Fehler ProgrammingError
+ERROR    inbox.abruf:abruf_mail.py:372 Abruf mail-privat: unerwarteter Fehler ProgrammingError
+____________________ test_keine_felder_fuer_empfaenger[cc] _____________________
+tests/test_entwuerfe_web.py:181: in test_keine_felder_fuer_empfaenger
+    assert antwort.status == 400, (pfad, antwort.status)
+E   AssertionError: ('/api/nachrichten/1/entwuerfe', 404)
+E   assert 404 == 400
+E    +  where 404 = <ClientResponse(http://127.0.0.1:54707/api/nachrichten/1/entwuerfe) [404 Not Found]>\n<CIMultiDictProxy('Content-Type':...o-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'X-Robots-Tag': 'noindex, nofollow')>\n.status
+---------------------------- Captured log teardown -----------------------------
+ERROR    inbox.abruf:abruf_mail.py:343 Abruf mail-privat: unerwarteter Fehler ProgrammingError
+ERROR    inbox.abruf:abruf_mail.py:372 Abruf mail-privat: unerwarteter Fehler ProgrammingError
+________________ test_keine_felder_fuer_empfaenger[empfaenger] _________________
+tests/test_entwuerfe_web.py:181: in test_keine_felder_fuer_empfaenger
+    assert antwort.status == 400, (pfad, antwort.status)
+E   AssertionError: ('/api/nachrichten/1/entwuerfe', 404)
+E   assert 404 == 400
+E    +  where 404 = <ClientResponse(http://127.0.0.1:54722/api/nachrichten/1/entwuerfe) [404 Not Found]>\n<CIMultiDictProxy('Content-Type':...o-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'X-Robots-Tag': 'noindex, nofollow')>\n.status
+---------------------------- Captured log teardown -----------------------------
+ERROR    inbox.abruf:abruf_mail.py:343 Abruf mail-privat: unerwarteter Fehler ProgrammingError
+ERROR    inbox.abruf:abruf_mail.py:372 Abruf mail-privat: unerwarteter Fehler ProgrammingError
+___________________ test_keine_felder_fuer_empfaenger[konto] ___________________
+tests/test_entwuerfe_web.py:181: in test_keine_felder_fuer_empfaenger
+    assert antwort.status == 400, (pfad, antwort.status)
+E   AssertionError: ('/api/nachrichten/1/entwuerfe', 404)
+E   assert 404 == 400
+E    +  where 404 = <ClientResponse(http://127.0.0.1:54728/api/nachrichten/1/entwuerfe) [404 Not Found]>\n<CIMultiDictProxy('Content-Type':...o-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'X-Robots-Tag': 'noindex, nofollow')>\n.status
+---------------------------- Captured log teardown -----------------------------
+ERROR    inbox.abruf:abruf_mail.py:343 Abruf mail-privat: unerwarteter Fehler ProgrammingError
+ERROR    inbox.abruf:abruf_mail.py:372 Abruf mail-privat: unerwarteter Fehler ProgrammingError
+___________________ test_keine_felder_fuer_empfaenger[kopie] ___________________
+tests/test_entwuerfe_web.py:181: in test_keine_felder_fuer_empfaenger
+    assert antwort.status == 400, (pfad, antwort.status)
+E   AssertionError: ('/api/nachrichten/1/entwuerfe', 404)
+E   assert 404 == 400
+E    +  where 404 = <ClientResponse(http://127.0.0.1:54733/api/nachrichten/1/entwuerfe) [404 Not Found]>\n<CIMultiDictProxy('Content-Type':...o-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'X-Robots-Tag': 'noindex, nofollow')>\n.status
+____________________ test_keine_felder_fuer_empfaenger[wer] ____________________
+tests/test_entwuerfe_web.py:181: in test_keine_felder_fuer_empfaenger
+    assert antwort.status == 400, (pfad, antwort.status)
+E   AssertionError: ('/api/nachrichten/1/entwuerfe', 404)
+E   assert 404 == 400
+E    +  where 404 = <ClientResponse(http://127.0.0.1:54747/api/nachrichten/1/entwuerfe) [404 Not Found]>\n<CIMultiDictProxy('Content-Type':...o-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'X-Robots-Tag': 'noindex, nofollow')>\n.status
+---------------------------- Captured log teardown -----------------------------
+ERROR    inbox.abruf:abruf_mail.py:372 Abruf mail-privat: unerwarteter Fehler ProgrammingError
+_______________________ test_empfaenger_bleibt_absender ________________________
+tests/test_entwuerfe_web.py:196: in test_empfaenger_bleibt_absender
+    assert antwort.status == 200, await antwort.text()
+E   AssertionError: {"fehler": "unbekannt", "meldung": "Das gibt es nicht (mehr)."}
+E   assert 404 == 200
+E    +  where 404 = <ClientResponse(http://127.0.0.1:54762/api/entwuerfe/1/senden) [404 Not Found]>\n<CIMultiDictProxy('Content-Type': 'app...o-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'X-Robots-Tag': 'noindex, nofollow')>\n.status
+---------------------------- Captured log teardown -----------------------------
+ERROR    inbox.abruf:abruf_mail.py:343 Abruf mail-privat: unerwarteter Fehler ProgrammingError
+ERROR    inbox.abruf:abruf_mail.py:372 Abruf mail-privat: unerwarteter Fehler ProgrammingError
+__________________________ test_herkunft_im_protokoll __________________________
+tests/test_entwuerfe_web.py:212: in test_herkunft_im_protokoll
+    assert antwort.status == 400 and (await antwort.json())["fehler"] == "eingabe", falsch
+E   AssertionError: {'text': 'Anders'}
+E   assert (404 == 400)
+E    +  where 404 = <ClientResponse(http://127.0.0.1:54774/api/entwuerfe/1/senden) [404 Not Found]>\n<CIMultiDictProxy('Content-Type': 'app...o-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'X-Robots-Tag': 'noindex, nofollow')>\n.status
+---------------------------- Captured log teardown -----------------------------
+ERROR    inbox.abruf:abruf_mail.py:343 Abruf mail-privat: unerwarteter Fehler ProgrammingError
+ERROR    inbox.abruf:abruf_mail.py:372 Abruf mail-privat: unerwarteter Fehler ProgrammingError
+___________________________ test_genau_einmal_senden ___________________________
+tests/test_entwuerfe_web.py:241: in test_genau_einmal_senden
+    assert erste.status == zweite.status == 200, await zweite.text()
+E   AssertionError: {"fehler": "unbekannt", "meldung": "Das gibt es nicht (mehr)."}
+E   assert 404 == 200
+E    +  where 404 = <ClientResponse(http://127.0.0.1:54786/api/entwuerfe/1/senden) [404 Not Found]>\n<CIMultiDictProxy('Content-Type': 'app...o-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'X-Robots-Tag': 'noindex, nofollow')>\n.status
+---------------------------- Captured log teardown -----------------------------
+ERROR    inbox.abruf:abruf_mail.py:343 Abruf mail-privat: unerwarteter Fehler ProgrammingError
+ERROR    inbox.abruf:abruf_mail.py:372 Abruf mail-privat: unerwarteter Fehler ProgrammingError
+______________________ test_senden_nur_offen_und_aktuell _______________________
+tests/test_entwuerfe_web.py:279: in test_senden_nur_offen_und_aktuell
+    assert antwort.status != 200 and (await antwort.json())["fehler"] == "veraltet"
+E   AssertionError: assert (404 != 200 and 'unbekannt' == 'veraltet'
+E    +  where 404 = <ClientResponse(http://127.0.0.1:54800/api/entwuerfe/1/senden) [404 Not Found]>\n<CIMultiDictProxy('Content-Type': 'app...o-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'X-Robots-Tag': 'noindex, nofollow')>\n.status
+E     
+E     - veraltet
+E     + unbekannt)
+---------------------------- Captured log teardown -----------------------------
+ERROR    inbox.abruf:abruf_mail.py:343 Abruf mail-privat: unerwarteter Fehler ProgrammingError
+ERROR    inbox.abruf:abruf_mail.py:372 Abruf mail-privat: unerwarteter Fehler ProgrammingError
+____________________ test_wiederholung_setzt_gesendet_nach _____________________
+tests/test_entwuerfe_web.py:315: in test_wiederholung_setzt_gesendet_nach
+    assert len(smtp.mails) == 1 and len(ausgang(speicher)) == 1
+E   assert (0 == 1)
+E    +  where 0 = len([])
+E    +    where [] = <smtp_server.SmtpServer object at 0x10a233aa0>.mails
+---------------------------- Captured log teardown -----------------------------
+ERROR    inbox.abruf:abruf_mail.py:343 Abruf mail-privat: unerwarteter Fehler ProgrammingError
+ERROR    inbox.abruf:abruf_mail.py:372 Abruf mail-privat: unerwarteter Fehler ProgrammingError
+=========================== short test summary info ============================
+FAILED tests/test_entwuerfe_web.py::test_nur_mit_sitzung - AssertionError: ('...
+FAILED tests/test_entwuerfe_web.py::test_konnektor_erreicht_entwuerfe_nicht
+FAILED tests/test_entwuerfe_web.py::test_anlegen_lesen_aendern_verwerfen - As...
+FAILED tests/test_entwuerfe_web.py::test_keine_felder_fuer_empfaenger[an] - A...
+FAILED tests/test_entwuerfe_web.py::test_keine_felder_fuer_empfaenger[anhang]
+FAILED tests/test_entwuerfe_web.py::test_keine_felder_fuer_empfaenger[belege]
+FAILED tests/test_entwuerfe_web.py::test_keine_felder_fuer_empfaenger[betreff]
+FAILED tests/test_entwuerfe_web.py::test_keine_felder_fuer_empfaenger[cc] - A...
+FAILED tests/test_entwuerfe_web.py::test_keine_felder_fuer_empfaenger[empfaenger]
+FAILED tests/test_entwuerfe_web.py::test_keine_felder_fuer_empfaenger[konto]
+FAILED tests/test_entwuerfe_web.py::test_keine_felder_fuer_empfaenger[kopie]
+FAILED tests/test_entwuerfe_web.py::test_keine_felder_fuer_empfaenger[wer] - ...
+FAILED tests/test_entwuerfe_web.py::test_empfaenger_bleibt_absender - Asserti...
+FAILED tests/test_entwuerfe_web.py::test_herkunft_im_protokoll - AssertionErr...
+FAILED tests/test_entwuerfe_web.py::test_genau_einmal_senden - AssertionError...
+FAILED tests/test_entwuerfe_web.py::test_senden_nur_offen_und_aktuell - Asser...
+FAILED tests/test_entwuerfe_web.py::test_wiederholung_setzt_gesendet_nach - a...
+17 failed in 9.44s
