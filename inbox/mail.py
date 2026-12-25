@@ -12,6 +12,7 @@ import email.policy
 import email.utils
 import hashlib
 import re
+import urllib.parse
 from datetime import datetime, timedelta, timezone
 from html.parser import HTMLParser
 
@@ -19,6 +20,7 @@ from . import regeln
 from .regeln import Fehler
 
 KENNUNG_HOECHSTENS = 900  # längere Nachrichten-Kennungen werden durch einen Prüfwert ersetzt
+ADRESSE_HOECHSTENS = 2000  # so lang darf die Adresse zum Öffnen in der Mail-App werden (wie im Speicher)
 EMPFAENGER_HOECHSTENS = 500  # so viele Empfänger einer Mail werden gespeichert
 ANHAENGE_HOECHSTENS = 200
 KOPF_HOECHSTENS = 20_000  # so viele Zeichen einer Kopfzeile mit Adressen oder Kennungen werden gelesen
@@ -361,12 +363,21 @@ def rohnachricht(daten: bytes, eingang: datetime | None = None, original: str = 
 
     roh = {"kennung": kennung, "verweise": verweise, "unterhaltung": {"titel": titel_aus(betreff), "art": art_der_mail},
            "zeit": _zeit(mail, eingang), "an": empfaenger, "betreff": betreff, "text": text, "original": original[:1000],
-           "anhaenge": anhaenge, "termin_kennung": termin}
+           "anhaenge": anhaenge, "termin_kennung": termin, "adresse": mail_adresse(selbst[0] if selbst else "")}
     if absender:
         roh["von"] = {"art": "mail", "wert": absender[0][1], "name": absender[0][0]}
     if gesendet:
         roh["richtung"] = "ausgehend"
     return roh
+
+
+def mail_adresse(kennung: str) -> str:
+    """Adresse zum Öffnen der Mail in der Mail-App (message://%3C…%3E) aus ihrer Message-ID mit spitzen Klammern; leer
+    ohne Kennung oder wenn sie zu lang würde."""
+    if not kennung:
+        return ""
+    adresse = "message://%3C" + urllib.parse.quote(kennung[1:-1], safe="") + "%3E"
+    return adresse if len(adresse) <= ADRESSE_HOECHSTENS else ""
 
 
 def lesen(daten: bytes, eingang: datetime | None = None, original: str = "", gesendet: bool = False, eigene=()) -> dict:

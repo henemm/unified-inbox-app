@@ -1,0 +1,147 @@
+.................F...................................................... [ 32%]
+................................FF.s..s..s..s..s..s..s..s..s..s..s..s.Fs [ 65%]
+FFsFFsF.s..s..s..s..s..s..s..s..s..s..s..s..s..s..s..s..s..s..s..s..s..s [ 98%]
+.FsF                                                                     [100%]
+=================================== FAILURES ===================================
+_______________________ test_adresse_aus_der_message_id ________________________
+tests/test_mail.py:92: in test_adresse_aus_der_message_id
+    assert mail.rohnachricht(daten, EINGANG)["adresse"] == "message://%3Cabc%40beispiel.example%3E"
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   KeyError: 'adresse'
+________________________ test_letzte_nennt_die_adresse _________________________
+tests/test_eingang.py:136: in test_letzte_nennt_die_adresse
+    adressen = {x["id"]: x["letzte"]["adresse"] for x in liste if x["letzte"]}
+                         ^^^^^^^^^^^^^^^^^^^^^^
+E   KeyError: 'adresse'
+_______________ test_texte_fuer_kanal_und_verweis_nur_im_katalog _______________
+tests/test_eingang.py:148: in test_texte_fuer_kanal_und_verweis_nur_im_katalog
+    assert (texte_de.TEXTE.get(schluessel), texte_en.TEXTE.get(schluessel)) == (de, en), schluessel
+E   AssertionError: web.eingang.original
+E   assert (None, None) == ('Im Original... in original')
+E     
+E     At index 0 diff: None != 'Im Original öffnen'
+E     Use -v to get more diff
+__________ test_kachel_konto_und_pfeil_im_eingang[groesse0-chromium] ___________
+tests/test_oberflaeche_eingang.py:341: in test_kachel_konto_und_pfeil_im_eingang
+    zeilen_pruefen(zeilen, persoenlich, gesetzt)
+tests/test_oberflaeche_eingang.py:313: in zeilen_pruefen
+    assert (z["zeichen"], z["wort"]) == (t("web.kanalzeichen." + kanal), t("web.kanal." + kanal)), z  # AC-3
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   AssertionError: {'href': '#/unterhaltung/27', 'zeichen': None, 'wort': None, 'groesse': 0, ...}
+E   assert (None, None) == ('i', 'iMessage')
+E     
+E     At index 0 diff: None != 'i'
+E     Use -v to get more diff
+___________ test_kachel_konto_und_pfeil_im_eingang[groesse0-webkit] ____________
+tests/test_oberflaeche_eingang.py:341: in test_kachel_konto_und_pfeil_im_eingang
+    zeilen_pruefen(zeilen, persoenlich, gesetzt)
+tests/test_oberflaeche_eingang.py:313: in zeilen_pruefen
+    assert (z["zeichen"], z["wort"]) == (t("web.kanalzeichen." + kanal), t("web.kanal." + kanal)), z  # AC-3
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   AssertionError: {'href': '#/unterhaltung/27', 'zeichen': None, 'wort': None, 'groesse': 0, ...}
+E   assert (None, None) == ('i', 'iMessage')
+E     
+E     At index 0 diff: None != 'i'
+E     Use -v to get more diff
+__________ test_kachel_konto_und_pfeil_im_eingang[groesse1-chromium] ___________
+tests/test_oberflaeche_eingang.py:341: in test_kachel_konto_und_pfeil_im_eingang
+    zeilen_pruefen(zeilen, persoenlich, gesetzt)
+tests/test_oberflaeche_eingang.py:313: in zeilen_pruefen
+    assert (z["zeichen"], z["wort"]) == (t("web.kanalzeichen." + kanal), t("web.kanal." + kanal)), z  # AC-3
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   AssertionError: {'href': '#/unterhaltung/27', 'zeichen': None, 'wort': None, 'groesse': 0, ...}
+E   assert (None, None) == ('i', 'iMessage')
+E     
+E     At index 0 diff: None != 'i'
+E     Use -v to get more diff
+___________ test_kachel_konto_und_pfeil_im_eingang[groesse1-webkit] ____________
+tests/test_oberflaeche_eingang.py:341: in test_kachel_konto_und_pfeil_im_eingang
+    zeilen_pruefen(zeilen, persoenlich, gesetzt)
+tests/test_oberflaeche_eingang.py:313: in zeilen_pruefen
+    assert (z["zeichen"], z["wort"]) == (t("web.kanalzeichen." + kanal), t("web.kanal." + kanal)), z  # AC-3
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   AssertionError: {'href': '#/unterhaltung/27', 'zeichen': None, 'wort': None, 'groesse': 0, ...}
+E   assert (None, None) == ('i', 'iMessage')
+E     
+E     At index 0 diff: None != 'i'
+E     Use -v to get more diff
+_____________ test_pfeil_oeffnet_nicht_die_unterhaltung[chromium] ______________
+tests/test_oberflaeche_eingang.py:360: in test_pfeil_oeffnet_nicht_die_unterhaltung
+    await zeile.evaluate("""(li) => {
+../../../.venv/lib/python3.13/site-packages/playwright/async_api/_generated.py:11679: in evaluate
+    await self._impl_obj.evaluate(
+../../../.venv/lib/python3.13/site-packages/playwright/_impl/channel_owner.py:394: in finish
+    raise e from None
+../../../.venv/lib/python3.13/site-packages/playwright/_impl/channel_owner.py:353: in finish
+    result = await zone.run_async(lambda: awaitable)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+../../../.venv/lib/python3.13/site-packages/playwright/_impl/utils/zones.py:58: in run_async
+    return await func()
+           ^^^^^^^^^^^^
+../../../.venv/lib/python3.13/site-packages/playwright/_impl/locator.py:329: in evaluate
+    return await self._with_element(
+../../../.venv/lib/python3.13/site-packages/playwright/_impl/locator.py:175: in _with_element
+    return await task(handle, deadline - monotonic_time() if deadline else 0)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+../../../.venv/lib/python3.13/site-packages/playwright/_impl/js_handle.py:84: in evaluate
+    result = await self._channel.evaluateExpression(
+../../../.venv/lib/python3.13/site-packages/playwright/_impl/channel_owner.py:410: in _mapped
+    return mapper(await awaitable)
+                  ^^^^^^^^^^^^^^^
+E   playwright._impl._errors.Error: Locator.evaluate: TypeError: Cannot read properties of null (reading 'addEventListener')
+E       at eval (eval at evaluate (:377:30), <anonymous>:4:41)
+E       at UtilityScript.evaluate (<anonymous>:384:18)
+E       at UtilityScript.<anonymous> (<anonymous>:1:47)
+______________ test_pfeil_oeffnet_nicht_die_unterhaltung[webkit] _______________
+tests/test_oberflaeche_eingang.py:360: in test_pfeil_oeffnet_nicht_die_unterhaltung
+    await zeile.evaluate("""(li) => {
+../../../.venv/lib/python3.13/site-packages/playwright/async_api/_generated.py:11679: in evaluate
+    await self._impl_obj.evaluate(
+../../../.venv/lib/python3.13/site-packages/playwright/_impl/channel_owner.py:394: in finish
+    raise e from None
+../../../.venv/lib/python3.13/site-packages/playwright/_impl/channel_owner.py:353: in finish
+    result = await zone.run_async(lambda: awaitable)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+../../../.venv/lib/python3.13/site-packages/playwright/_impl/utils/zones.py:58: in run_async
+    return await func()
+           ^^^^^^^^^^^^
+../../../.venv/lib/python3.13/site-packages/playwright/_impl/locator.py:329: in evaluate
+    return await self._with_element(
+../../../.venv/lib/python3.13/site-packages/playwright/_impl/locator.py:175: in _with_element
+    return await task(handle, deadline - monotonic_time() if deadline else 0)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+../../../.venv/lib/python3.13/site-packages/playwright/_impl/js_handle.py:84: in evaluate
+    result = await self._channel.evaluateExpression(
+../../../.venv/lib/python3.13/site-packages/playwright/_impl/channel_owner.py:410: in _mapped
+    return mapper(await awaitable)
+                  ^^^^^^^^^^^^^^^
+E   playwright._impl._errors.Error: Locator.evaluate: TypeError: null is not an object (evaluating 'li.querySelector('a.original').addEventListener')
+______________ test_170_kachel_konto_und_pfeil_in_heute[chromium] ______________
+tests/test_oberflaeche_heute.py:437: in test_170_kachel_konto_und_pfeil_in_heute
+    assert (z["zeichen"], z["wort"]) == (t("web.kanalzeichen." + kanal), t("web.kanal." + kanal)) and z["groesse"] >= 11, z
+E   AssertionError: {'href': '#/unterhaltung/2', 'zeichen': None, 'wort': None, 'groesse': 0, ...}
+E   assert ((None, None) == ('W', 'WhatsApp')
+E     
+E     At index 0 diff: None != 'W'
+E     Use -v to get more diff)
+_______________ test_170_kachel_konto_und_pfeil_in_heute[webkit] _______________
+tests/test_oberflaeche_heute.py:437: in test_170_kachel_konto_und_pfeil_in_heute
+    assert (z["zeichen"], z["wort"]) == (t("web.kanalzeichen." + kanal), t("web.kanal." + kanal)) and z["groesse"] >= 11, z
+E   AssertionError: {'href': '#/unterhaltung/2', 'zeichen': None, 'wort': None, 'groesse': 0, ...}
+E   assert ((None, None) == ('W', 'WhatsApp')
+E     
+E     At index 0 diff: None != 'W'
+E     Use -v to get more diff)
+=========================== short test summary info ============================
+FAILED tests/test_mail.py::test_adresse_aus_der_message_id - KeyError: 'adresse'
+FAILED tests/test_eingang.py::test_letzte_nennt_die_adresse - KeyError: 'adre...
+FAILED tests/test_eingang.py::test_texte_fuer_kanal_und_verweis_nur_im_katalog
+FAILED tests/test_oberflaeche_eingang.py::test_kachel_konto_und_pfeil_im_eingang[groesse0-chromium]
+FAILED tests/test_oberflaeche_eingang.py::test_kachel_konto_und_pfeil_im_eingang[groesse0-webkit]
+FAILED tests/test_oberflaeche_eingang.py::test_kachel_konto_und_pfeil_im_eingang[groesse1-chromium]
+FAILED tests/test_oberflaeche_eingang.py::test_kachel_konto_und_pfeil_im_eingang[groesse1-webkit]
+FAILED tests/test_oberflaeche_eingang.py::test_pfeil_oeffnet_nicht_die_unterhaltung[chromium]
+FAILED tests/test_oberflaeche_eingang.py::test_pfeil_oeffnet_nicht_die_unterhaltung[webkit]
+FAILED tests/test_oberflaeche_heute.py::test_170_kachel_konto_und_pfeil_in_heute[chromium]
+FAILED tests/test_oberflaeche_heute.py::test_170_kachel_konto_und_pfeil_in_heute[webkit]
+11 failed, 171 passed, 38 skipped in 77.59s (0:01:17)

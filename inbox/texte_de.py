@@ -387,6 +387,8 @@ TEXTE = {
     "web.eingang.mehr": "Mehr anzeigen",
     "web.eingang.leer": "Nichts gefunden.",
     "web.eingang.ohne_titel": "(ohne Betreff)",
+    "web.eingang.original": "Im Original öffnen",
+    "web.eingang.konto": "Konto {name}",
     "web.eingang.ausgeblendet": "{n} ausgeblendet",
     "web.eingang.doch": "Doch persönlich",
     "web.eingang.doch_erklaerung": "„Doch persönlich“ gilt für diesen Absender dauerhaft.",

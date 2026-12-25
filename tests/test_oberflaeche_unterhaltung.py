@@ -169,7 +169,7 @@ async def test_rechner_ansicht_geteilt_liste_bleibt(dienst, faden, browser):  # 
         await s.wait_for_selector(ZEILEN)
         kanal = s.get_by_label(t("web.eingang.alle_kanaele"))
         await kanal.select_option("mail")
-        await s.wait_for_function("() => [...document.querySelectorAll('ul.eingang .kanal')].every((k) => k.textContent === '@')")
+        await s.wait_for_function("() => [...document.querySelectorAll('ul.eingang .kanal .kanalzeichen')].every((k) => k.textContent === '@')")
         await s.locator(ZEILEN).first.click()
         await s.locator(".detail .nachricht").first.wait_for()
         assert await s.locator("ul.eingang").first.is_visible() and await s.locator(".detail").is_visible()
