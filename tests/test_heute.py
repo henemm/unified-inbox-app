@@ -518,3 +518,28 @@ def test_ac11_alle_hebt_die_grenze_nur_der_genannten_liste_auf(speicher):
     assert (len(b["ich_warte"]["unterhaltungen"]), b["ich_warte"]["mehr"]) == (10, True)
     with pytest.raises(Fehler):
         speicher.heute(tag=TAG, jetzt=JETZT, alle="sonstwas")
+
+
+def _zusage_an_person(speicher, person_id: int) -> int:
+    return speicher.db.execute("INSERT INTO einordnungen (art, person_id, wert, text, angaben, stand, wer, am) VALUES"
+                               " ('zusage', ?, 'von_mir', 'Unterlagen schicken', '{}', 'gilt', 'claude', '2026-12-20T00:00:00Z')",
+                               (person_id,)).lastrowid
+
+
+def test_ac3_zusage_an_zusammengefuehrte_person_nennt_die_zielperson(speicher):
+    a = speicher.person_anlegen({"name": "Quelle Probe", "kennungen": [{"art": "telefon", "wert": "+491730000901"}]})["id"]
+    b = speicher.person_anlegen({"name": "Ziel Probe", "kennungen": [{"art": "telefon", "wert": "+491730000902"}]})["id"]
+    zid = _zusage_an_person(speicher, a)
+    speicher.personen_zusammenfuehren(b, a)
+    e = {x["id"]: x for x in speicher.heute(tag=TAG, jetzt=JETZT)["zusagen"]["eintraege"]}
+    assert e[zid]["unterhaltung"] is None and e[zid]["person"] == {"id": b, "name": "Ziel Probe"}
+
+
+def test_ac3_zusage_an_nicht_auffindbare_person_hat_keine_person(speicher):
+    a = speicher.person_anlegen({"name": "Quelle Kreis", "kennungen": [{"art": "telefon", "wert": "+491730000903"}]})["id"]
+    b = speicher.person_anlegen({"name": "Ziel Kreis", "kennungen": [{"art": "telefon", "wert": "+491730000904"}]})["id"]
+    zid = _zusage_an_person(speicher, a)
+    speicher.db.execute("UPDATE personen SET aufgegangen_in = ? WHERE id = ?", (b, a))
+    speicher.db.execute("UPDATE personen SET aufgegangen_in = ? WHERE id = ?", (a, b))  # kaputte Kette: Kreis ohne Ziel
+    e = {x["id"]: x for x in speicher.heute(tag=TAG, jetzt=JETZT)["zusagen"]["eintraege"]}
+    assert e[zid]["unterhaltung"] is None and e[zid]["person"] is None

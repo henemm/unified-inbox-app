@@ -892,7 +892,7 @@ Kein neuer Dienst, keine neue Datenbankstufe; nur Speicher und Web-Schnittstelle
 - `Speicher.heute(tag, jetzt, fuer_claude)` liefert allein aus festen Regeln (ohne KI): `wartet_auf_mich` (Zahl aller, höchstens 10 Unterhaltungen, `mehr`), `termine` von heute und morgen und `quellen` (Konten im Zustand gestört oder angehalten).
 - Ein Termin steht unter jedem Tag, den er berührt; das Ende zählt ausschließlich, ein Termin ohne Dauer steht unter dem Tag seines Beginns, ganztägige gelten vom ersten bis zum letzten Tag einschließlich.
 - Tag und Tagesgrenzen gelten in der Zeitzone der Instanz (`INBOX_ZEITZONE`, Vorgabe `Europe/Berlin`; ungültig verhindert den Start). Tage mit Zeitumstellung dauern 23 oder 25 Stunden; gespeichert bleibt in UTC.
-- Web: `GET /api/heute` (ohne Parameter). Konnektor: `heute_lesen` mit den Abschnitten Wartet auf dich, Termine heute, Termine morgen, Gestörte Quellen.
+- Web: `GET /api/heute` (ohne Parameter; seit #91 optional `alle`). Konnektor: `heute_lesen` mit den Abschnitten Wartet auf dich, Termine heute, Termine morgen, Gestörte Quellen.
 - Mit `fuer_claude` fehlt alles aus ausgenommenen Konten, auch die Belegnummern der Herkunft aus verborgenen Unterhaltungen.
 - Nicht dabei: die Seite „Heute“ (#25), Mitteilung, „Funkstille“.
 
@@ -913,6 +913,15 @@ Spec: `docs/specs/fast/web-app-heute.md` (#25). Wortlaut und Aufbau nach dem vom
 - **Oberfläche:** `#/heute` ist die Startseite (Karte „Überblick von heute früh“, Wartet auf dich, Termine heute und morgen, gestörte Quellen), `#/ueberblick` der ganze Überblick mit Belegnummern; ein Beleg führt zu `#/unterhaltung/<Nummer>`. Ein Überblick eines früheren Tages gilt auf Heute als keiner (Hinweis „Heute ohne Überblick von Claude“); die Seite Überblick zeigt ihn mit seinem Tag.
 - **Termine** führen zu `#/termine/<Nummer>` (Seite Termin, #22); die Herkunftsstufe „sicher“ und „bestätigt“ ist grün, „vermutet“ bernsteinfarben.
 - **Tests:** `tests/test_ueberblick_web.py`, `tests/test_oberflaeche_heute.py`; die übrigen Oberflächentests starten für den Eingang jetzt unter `#/eingang`, weil die Startseite Heute ist.
+
+## Stand der Technik nach #91 (Heute: „Du wartest“ und Zusagen)
+
+Spec: `docs/specs/feature/heute-zusagen.md` (Teil von Vorhaben #80).
+
+- **Speicher:** `heute(alle=None)` liefert zusätzlich `ich_warte` (`{anzahl, unterhaltungen, mehr}`, Regeln wie `ich_warte`) und `zusagen` (`{anzahl, eintraege, mehr}`, offene Zusagen beider Richtungen, erst mit `bis` nach Frist, dann ohne, je ältere Nummer zuerst; Eintrag `{id, richtung, text, bis, unterhaltung, person}`). Je höchstens 10 (`HEUTE_WARTET`, `HEUTE_ZUSAGEN`); `alle` (`ich_warte` oder `zusagen`) hebt die Grenze dieser einen Liste auf, ein anderer Wert ergibt `eingabe`. Mit `fuer_claude` fehlt Ausgenommenes; der Konnektor (`heute_lesen`) bleibt unverändert.
+- **Web:** `GET /api/heute` mit optionalem `alle` (anderer oder doppelter Wert: 400 `eingabe`).
+- **Oberfläche:** Heute zeigt „Du wartest · n“ und „Zusagen · n“ nach „Wartet auf dich“, Abhaken mit „Erledigt“, Aufklappen an Ort und Stelle, Leerzeile „Gerade ist nichts offen.“; „Mehr anzeigen“ unter „Wartet auf dich“ führt zu `#/eingang/wartet` (Eingang mit „Wartet auf dich“ an, „Persönlich“ aus).
+- **Tests:** `tests/test_heute.py`, `tests/test_dienst.py`, `tests/test_oberflaeche_heute.py`.
 
 ## Stand der Technik nach #83 (Dienst „Persönlich“)
 

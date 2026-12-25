@@ -11,9 +11,16 @@ from test_oberflaeche import BROWSER, HANDY, RECHNER, axe_modul, dienst, seite, 
 
 
 @pytest.fixture
-def monat(speicher):
+def monat(speicher, request):
+    if "ohne_beispiel" in request.fixturenames:  # #91: der Dienst startet leer, die Tests legen ihre Daten selbst an
+        return speicher, {}
     tag = date.today() - timedelta(days=27)
     return speicher, beispiel.anlegen(speicher, (tag - timedelta(days=tag.weekday())).isoformat())
+
+
+@pytest.fixture
+def ohne_beispiel():
+    """Angefordert von einem Test: `monat` legt keinen Beispielmonat an."""
 
 
 def _nachrichten(speicher, anzahl=3):
@@ -78,8 +85,10 @@ async def test_reihenfolge_und_wortlaut(dienst, monat, browser):  # AC-3, AC-4
         await s.locator(".karte.ueberblick").wait_for()
         assert await s.get_by_role("heading", level=1).inner_text() == "Today"
         koepfe = [x.strip() for x in await s.locator("main h2").all_inner_texts()]
-        wartet = speicher.heute()["wartet_auf_mich"]["anzahl"]
-        assert koepfe == [texte_de.TEXTE["web.heute.karte"], f"Wartet auf dich · {wartet}", "Termine heute und morgen"]
+        h = speicher.heute()
+        wartet, ich = h["wartet_auf_mich"]["anzahl"], h["ich_warte"]["anzahl"]
+        zusagen = [f"Zusagen · {h['zusagen']['anzahl']}"] if h["zusagen"]["anzahl"] else []
+        assert koepfe == [texte_de.TEXTE["web.heute.karte"], f"Wartet auf dich · {wartet}", f"Du wartest · {ich}", *zusagen, "Termine heute und morgen"]
         fuss = await _text(s, ".karte.ueberblick .fuss")
         assert fuss.startswith("3 Belege · von Claude zusammengefasst · ") and fuss.endswith(" ausgenommen")
         assert await s.locator(".karte.ueberblick time").count() == 1
@@ -189,13 +198,13 @@ async def test_wartende_mehr_fuehrt_zum_eingang(dienst, monat, browser):  # AC-1
     wartende(speicher, 12)
     async with seite(dienst, browser, HANDY, angemeldet=True) as s:
         await s.locator("ul.eingang a.zeile").first.wait_for()
-        assert await s.locator("ul.eingang a.zeile").count() == 10
+        assert await s.locator("ul.eingang:not(.ich-warte) a.zeile").count() == 10  # „Du wartest“ (#91) zählt hier nicht
         zeile = s.locator("ul.eingang a.zeile").first
         ziel = await zeile.get_attribute("href")
         assert ziel.startswith("#/unterhaltung/")
         await s.locator("a.mehr").click()
         await s.locator("ul.eingang a.zeile").first.wait_for()
-        assert s.url.endswith("#/eingang")
+        assert s.url.endswith("#/eingang/wartet")  # #91 AC-7: der Eingang öffnet mit dem Filter „Wartet auf dich“
 
 
 @pytest.mark.parametrize("browser", BROWSER)
@@ -280,7 +289,7 @@ def _uebersicht(s):
 
 
 @pytest.mark.parametrize("browser", BROWSER)
-async def test_91_reihenfolge_texte_und_wege(dienst, speicher, browser):  # AC-5, AC-8
+async def test_91_reihenfolge_texte_und_wege(dienst, speicher, ohne_beispiel, browser):  # AC-5, AC-8
     wartende(speicher, 2)
     ich_wartende(speicher, 2)
     von_mir, = zusagen_anlegen(speicher, 1, "von_mir", mit_bis=True)
@@ -288,7 +297,8 @@ async def test_91_reihenfolge_texte_und_wege(dienst, speicher, browser):  # AC-5
     async with seite(dienst, browser, HANDY, angemeldet=True) as s:
         await s.locator("ul.zusagen").wait_for()
         koepfe = [x.strip() for x in await _uebersicht(s).all_inner_texts()]
-        assert koepfe == ["Wartet auf dich · 2", "Du wartest · 2", "Zusagen · 2"]
+        wartet = speicher.heute()["wartet_auf_mich"]["anzahl"]  # die Unterhaltungen der Zusagen warten ebenfalls auf mich
+        assert koepfe == [f"Wartet auf dich · {wartet}", "Du wartest · 2", "Zusagen · 2"]
         assert await s.locator(".marke-ich-warte").count() == 2 and (await _text(s, ".marke-ich-warte")) == "du wartest"
         zeilen = s.locator("ul.zusagen li")
         assert "Du an Zusager von_mir 0" in await zeilen.nth(0).inner_text() and "bis" in await zeilen.nth(0).inner_text()
@@ -298,7 +308,7 @@ async def test_91_reihenfolge_texte_und_wege(dienst, speicher, browser):  # AC-5
 
 
 @pytest.mark.parametrize("browser", BROWSER)
-async def test_91_abhaken_und_fehlerfall(dienst, speicher, browser):  # AC-6
+async def test_91_abhaken_und_fehlerfall(dienst, speicher, ohne_beispiel, browser):  # AC-6
     a, b = zusagen_anlegen(speicher, 2, "von_mir")
     async with seite(dienst, browser, HANDY, angemeldet=True, worker=False) as s:
         await s.locator("ul.zusagen").wait_for()
@@ -308,10 +318,10 @@ async def test_91_abhaken_und_fehlerfall(dienst, speicher, browser):  # AC-6
         assert await s.locator("ul.zusagen li").count() == 2
         await s.unroute("**/api/zusagen/*/erledigt")
         await s.get_by_role("button", name="Erledigt").first.click()
-        await s.wait_for_function("document.querySelectorAll('ul.zusagen li').length === 1")
-        assert (await _uebersicht(s).all_inner_texts())[0].strip() == "Zusagen · 1"
+        await s.wait_for_function("() => document.querySelectorAll('ul.zusagen li').length === 1")
+        assert "Zusagen · 1" in [x.strip() for x in await _uebersicht(s).all_inner_texts()]
         await s.get_by_role("button", name="Erledigt").click()
-        await s.wait_for_function("document.querySelectorAll('ul.zusagen').length === 0")
+        await s.wait_for_function("() => document.querySelectorAll('ul.zusagen').length === 0")
         await s.reload()
         await s.get_by_role("heading", level=1).wait_for()
         assert await s.locator("ul.zusagen").count() == 0
@@ -319,7 +329,7 @@ async def test_91_abhaken_und_fehlerfall(dienst, speicher, browser):  # AC-6
 
 
 @pytest.mark.parametrize("browser", BROWSER)
-async def test_91_mehr_anzeigen_wartet_oeffnet_eingang_mit_filter(dienst, speicher, browser):  # AC-7
+async def test_91_mehr_anzeigen_wartet_oeffnet_eingang_mit_filter(dienst, speicher, ohne_beispiel, browser):  # AC-7
     wartende(speicher, 12)
     async with seite(dienst, browser, HANDY, angemeldet=True) as s:
         await s.get_by_role("link", name=t("web.eingang.mehr")).first.click()
@@ -331,7 +341,7 @@ async def test_91_mehr_anzeigen_wartet_oeffnet_eingang_mit_filter(dienst, speich
 
 
 @pytest.mark.parametrize("browser", BROWSER)
-async def test_91_aufklappen_an_ort_und_stelle_und_fehlerfall(dienst, speicher, browser):  # AC-12
+async def test_91_aufklappen_an_ort_und_stelle_und_fehlerfall(dienst, speicher, ohne_beispiel, browser):  # AC-12
     ich_wartende(speicher, 12)
     zusagen_anlegen(speicher, 12)
     async with seite(dienst, browser, HANDY, angemeldet=True, worker=False) as s:
@@ -343,14 +353,14 @@ async def test_91_aufklappen_an_ort_und_stelle_und_fehlerfall(dienst, speicher, 
         assert await s.locator("ul.zusagen li").count() == 10
         await s.unroute("**/api/heute?alle=*")
         await s.get_by_role("button", name=t("web.eingang.mehr")).nth(1).click()
-        await s.wait_for_function("document.querySelectorAll('ul.zusagen li').length === 12")
+        await s.wait_for_function("() => document.querySelectorAll('ul.zusagen li').length === 12")
         await s.get_by_role("button", name=t("web.eingang.mehr")).click()
-        await s.wait_for_function("document.querySelectorAll('ul.ich-warte li').length === 12")
+        await s.wait_for_function("() => document.querySelectorAll('ul.ich-warte li').length === 12")
         assert await s.get_by_role("button", name=t("web.eingang.mehr")).count() == 0
 
 
 @pytest.mark.parametrize("browser", BROWSER)
-async def test_91_leerzustand_und_reiner_text(dienst, speicher, browser):  # AC-9
+async def test_91_leerzustand_und_reiner_text(dienst, speicher, ohne_beispiel, browser):  # AC-9
     async with seite(dienst, browser, HANDY, angemeldet=True) as s:
         await s.get_by_text("Gerade ist nichts offen.").wait_for()
     z, = zusagen_anlegen(speicher, 1)

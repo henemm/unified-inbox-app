@@ -497,6 +497,15 @@ a.beleg span { display: inline-block; min-width: 24px; padding: 0 6px; font-size
 .stufe.sicher, .stufe.bestaetigt { color: #1B6B3A; }
 .stufe.vermutet { color: #8A4B08; }
 a.mehr { display: inline-flex; align-items: center; min-height: 44px; margin-top: 8px; color: var(--ac); }
+/* Heute: „Du wartest“ und Zusagen (#91) */
+ul.eingang .marke-ich-warte { display: inline-block; padding: 1px 9px; font-size: 13px; font-weight: 600; color: var(--ac); background: var(--tint); border-radius: 99px; }
+ul.zusagen li { display: flex; align-items: center; gap: 8px; margin-top: 9px; padding: 4px 8px 4px 14px; background: var(--sf); border: 1px solid var(--li); border-radius: 16px; }
+ul.zusagen .zusage-text { display: flex; flex: 1 1 auto; gap: 12px; align-items: center; min-height: 44px; min-width: 0; color: inherit; text-decoration: none; }
+ul.zusagen .richtung { flex: 0 0 auto; font-weight: 700; color: var(--ac); }
+ul.zusagen .inhalt { min-width: 0; overflow-wrap: anywhere; }
+ul.zusagen p { margin: 0; }
+ul.zusagen .wer { font-size: 14px; color: var(--mu); }
+ul.zusagen button.knapp { flex: 0 0 auto; margin: 0; }
 @media (prefers-color-scheme: dark) {
     .stufe.sicher, .stufe.bestaetigt { color: #7FD6A0; }
   .stufe.vermutet { color: #F5C98A; }

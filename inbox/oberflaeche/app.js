@@ -282,8 +282,10 @@ function ausgeblendete(filter, hauptNeu) {
   return { teile: [knopf, fehler, karte], aktualisieren: () => { zaehlen(); if (offen()) laden(true); } };
 }
 
-function seiteEingang() {
-  const filter = { persoenlich: true, wartet: false, kanal: '', tage: '' };
+// `vorfilter` „wartet“ (#/eingang/wartet): „Wartet auf dich“ an, „Persönlich“ aus; sonst „Persönlich“ an (#91).
+function seiteEingang(vorfilter = '') {
+  const wartet = vorfilter === 'wartet';
+  const filter = { persoenlich: !wartet, wartet, kanal: '', tage: '' };
   const liste = el('ul', { class: 'eingang' });
   const leer = versteckt(leerstelle(t('web.eingang.leer')));
   const fehler = ort();
@@ -509,13 +511,15 @@ function seiteUnterhaltung(nummer) {
 
 // Liste links und Unterhaltung rechts (Entwurf „Am Rechner und Tablet“); am Handy zeigt die Seite nur eines von beiden.
 // Die Liste bleibt beim Wechsel der Unterhaltung stehen, damit Filter und Stelle erhalten bleiben.
-function seiteGeteilt() {
-  return el('main', { class: 'geteilt' }, seiteEingang(), el('div', { class: 'detail' }));
+function seiteGeteilt(vorfilter = '') {
+  return el('main', { class: 'geteilt', 'data-vorfilter': vorfilter }, seiteEingang(vorfilter), el('div', { class: 'detail' }));
 }
 
 function detailZeigen(wurzel, nummer) {
   wurzel.dataset.detail = nummer ? '1' : '';
   wurzel.querySelector('.detail').replaceChildren(...(nummer ? [seiteUnterhaltung(nummer)] : []));
+  // „‹ Inbox“ führt zur Liste mit demselben Vorfilter zurück.
+  if (wurzel.dataset.vorfilter) wurzel.querySelector('.detail a.zurueck')?.setAttribute('href', '#/eingang/' + wurzel.dataset.vorfilter);
   for (const a of wurzel.querySelectorAll('a.zeile')) {
     if (a.getAttribute('href') === '#/unterhaltung/' + nummer) a.setAttribute('aria-current', 'true');
     else a.removeAttribute('aria-current');
@@ -1048,6 +1052,71 @@ function ladefehler(hinweise, seite, laden) {
     aktion: { text: t('web.hinweis.noch_einmal'), tun: laden } });
 }
 
+// „Du wartest“: wie die Zeile im Eingang, dazu die Marke „du wartest“ (#91).
+function zeileIchWarte(u) {
+  const li = zeile(u);
+  li.querySelector('.kopf').append(' ', el('span', { class: 'marke-ich-warte', text: t('web.heute.marke_ich_warte') }));
+  return li;
+}
+
+// Eine offene Zusage auf Heute: Richtung, Text, wer an wen, „bis …“; ein Tipp führt zum Bezug, „Erledigt“ hakt sie ab.
+function zusageZeile(z, abhaken) {
+  const name = z.person?.name || t('web.heute.jemand');
+  const unten = [fmt(t(z.richtung === 'von_mir' ? 'web.heute.zusage_von_mir' : 'web.heute.zusage_an_mich'), { name })];
+  if (z.bis) unten.push(fmt(t('web.heute.zusage_bis'), { tag: kurzTag(new Date(z.bis + 'T00:00:00')) }));
+  const ziel = z.unterhaltung ? '#/unterhaltung/' + z.unterhaltung.id : z.person ? '#/personen/' + z.person.id : null;
+  const inhalt = [el('span', { class: 'richtung', 'aria-hidden': 'true', text: z.richtung === 'von_mir' ? '→' : '←' }),
+    el('div', { class: 'inhalt' }, el('p', { class: 'text', text: z.text }), el('p', { class: 'wer', text: unten.join(' · ') }))];
+  const knopf = el('button', { type: 'button', class: 'knapp', text: t('web.heute.erledigt') });
+  const li = el('li', {}, ziel ? el('a', { class: 'zusage-text', href: ziel }, ...inhalt) : el('div', { class: 'zusage-text' }, ...inhalt), knopf);
+  knopf.addEventListener('click', () => abhaken(z, li));
+  return li;
+}
+
+// „Du wartest“ und „Zusagen“: Überschrift mit der ganzen Zahl, höchstens 10 Zeilen und „Mehr anzeigen“ zum Aufklappen an Ort und Stelle.
+function heuteListe(art, daten, hinweise) {
+  const ich = art === 'ich_warte';
+  const wurzel = el('div', { class: 'heute-liste' });
+  const kopf = el('h2', { class: 'abschnitt' });
+  const liste = el('ul', { class: ich ? ['eingang', 'ich-warte'] : 'zusagen' });
+  let anzahl = daten.anzahl;
+  const zaehlen = () => { kopf.textContent = fmt(t(ich ? 'web.heute.ich_warte' : 'web.heute.zusagen'), { n: anzahl }); };
+  async function abhaken(z, li) {
+    try {
+      await senden('/api/zusagen/' + z.id + '/erledigt', { erledigt: true });
+    } catch {
+      hinweise.setzen('aktion', { art: 'achtung', titel: t('web.fehler') });
+      return;
+    }
+    hinweise.entfernen('aktion');
+    li.remove();
+    anzahl -= 1;
+    if (anzahl > 0 && liste.children.length) zaehlen();
+    else wurzel.remove();
+  }
+  const zeigen = (d) => liste.replaceChildren(...(ich ? d.unterhaltungen.map(zeileIchWarte) : d.eintraege.map((z) => zusageZeile(z, abhaken))));
+  zeigen(daten);
+  zaehlen();
+  wurzel.append(kopf, liste);
+  if (daten.mehr) {
+    const mehr = el('button', { type: 'button', class: 'mehr', text: t('web.eingang.mehr') });
+    mehr.addEventListener('click', async () => {
+      try {
+        const d = (await holen('/api/heute?alle=' + art))[art];
+        hinweise.entfernen('aktion');
+        anzahl = d.anzahl;
+        zeigen(d);
+        zaehlen();
+        mehr.remove();
+      } catch {
+        hinweise.setzen('aktion', { art: 'achtung', titel: t('web.fehler') });
+      }
+    });
+    wurzel.append(mehr);
+  }
+  return wurzel;
+}
+
 function seiteHeute() {
   const hinweise = hinweisKarten();
   const inhalt = el('div', {});
@@ -1068,10 +1137,14 @@ function seiteHeute() {
     if (h.wartet_auf_mich.anzahl > 0) {
       teile.push(el('h2', { class: 'abschnitt', text: fmt(t('web.heute.wartet'), { n: h.wartet_auf_mich.anzahl }) }),
         el('ul', { class: 'eingang' }, ...h.wartet_auf_mich.unterhaltungen.map(zeile)));
-      if (h.wartet_auf_mich.mehr) teile.push(el('a', { class: 'mehr', href: '#/eingang', text: t('web.eingang.mehr') }));
+      if (h.wartet_auf_mich.mehr) teile.push(el('a', { class: 'mehr', href: '#/eingang/wartet', text: t('web.eingang.mehr') }));
     }
+    if (h.ich_warte.anzahl > 0) teile.push(heuteListe('ich_warte', h.ich_warte, hinweise));
+    if (h.zusagen.anzahl > 0) teile.push(heuteListe('zusagen', h.zusagen, hinweise));
     const termine = [...h.termine.heute.map((x2) => terminZeile(x2, false)), ...h.termine.morgen.map((x2) => terminZeile(x2, true))];
     if (termine.length) teile.push(el('h2', { class: 'abschnitt', text: t('web.heute.termine') }), el('ul', { class: 'termine' }, ...termine));
+    const offen = h.wartet_auf_mich.anzahl + h.ich_warte.anzahl + h.zusagen.anzahl + termine.length;
+    if (!offen) teile.push(leerstelle(t('web.heute.leer')));
     inhalt.replaceChildren(...teile);
   }
   laden();
@@ -1467,7 +1540,7 @@ function rahmen(aktiv, rest) {
     leistePruefen();
     stoerungZeigen(nav);
   });
-  const inhalt = aktiv === 'heute' ? seiteHeute() : aktiv === 'ueberblick' ? seiteUeberblick() : aktiv === 'eingang' ? seiteGeteilt()
+  const inhalt = aktiv === 'heute' ? seiteHeute() : aktiv === 'ueberblick' ? seiteUeberblick() : aktiv === 'eingang' ? seiteGeteilt(rest === 'wartet' ? rest : '')
     : aktiv === 'termine' ? (/^\d+$/.test(rest ?? '') ? seiteTermin(rest) : seiteTermine())
       : aktiv === 'personen' ? (/^\d+$/.test(rest ?? '') ? seitePerson(rest) : seitePersonen())
         : aktiv === 'suche' ? seiteSuche()
@@ -1495,7 +1568,7 @@ function zeigen() {
   const app = document.getElementById('app');
   document.body.classList.toggle('rahmen', angemeldet);
   const vorhanden = app.querySelector('.geteilt');
-  if (angemeldet && ziel === 'eingang' && vorhanden) {
+  if (angemeldet && ziel === 'eingang' && vorhanden && (nummer || vorhanden.dataset.vorfilter === (rest === 'wartet' ? rest : ''))) {
     detailZeigen(vorhanden, nummer);
     return;
   }

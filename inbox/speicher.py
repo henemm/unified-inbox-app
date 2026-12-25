@@ -25,6 +25,7 @@ ABSCHNITT_VORGABE = 50  # so viele Einträge liefert ein Abschnitt, wenn nichts 
 ABSCHNITT_HOECHSTENS = 200
 TERMINE_PERSON_HOECHSTENS = 100  # so viele Termine einer Person liefert `termine(person=…)` höchstens auf einmal
 HEUTE_WARTET = 10  # so viele wartende Unterhaltungen nennt „Heute“ (die Zahl aller steht daneben)
+HEUTE_ZUSAGEN = 10  # so viele offene Zusagen nennt „Heute“ (die Zahl aller steht daneben)
 TEXT_HOECHSTENS = 200_000  # längere Texte werden beim Aufnehmen gekürzt (Kennzeichen `gekuerzt`); das Original bleibt an der Quelle
 AUSZUG_ZEICHEN = 160  # Länge des Anrisses der letzten Nachricht in der Liste der Unterhaltungen
 BELEGE_HOECHSTENS = 20  # so viele Nachrichten hält ein Vorschlag höchstens als Beleg fest
@@ -2744,9 +2745,45 @@ class Speicher:
             termin["offen"][welche] = [self._unterhaltung_aus(u) for u in sorted(gefunden.values(), key=lambda u: (u["letzte_zeit"], u["id"]), reverse=True)]
         return termin
 
-    def heute(self, tag: str | None = None, jetzt: str | None = None, fuer_claude: bool = False) -> dict:
-        """„Heute“ aus festen Regeln: was auf mich wartet, die Termine von heute und morgen, gestörte Quellen. Tag und Tagesgrenzen
-        gelten in der Zeitzone der Instanz. `tag` (JJJJ-MM-TT) und `jetzt` nur für Proben."""
+    def _heute_zusage(self, z: dict, fuer_claude: bool) -> dict:
+        """Eine offene Zusage für „Heute“: Richtung, Text, `bis` und Bezug (Unterhaltung samt Person des Gegenübers oder nur Person)."""
+        unterhaltung, person = None, None
+        if z["unterhaltung"] is not None:
+            unterhaltung = self.unterhaltung(z["unterhaltung"], fuer_claude)
+            person = next((b["person"] for b in unterhaltung["beteiligte"] if b and not b["eigen"] and b["person"]), None)
+        else:
+            # Zusagen bleiben bei zusammengeführten Personen hängen: über `aufgegangen_in` zur Person, die es noch gibt.
+            person_id, gesehen = z["person"], set()
+            while person_id is not None and person_id not in gesehen:
+                gesehen.add(person_id)
+                zeile = self.db.execute("SELECT aufgegangen_in FROM personen WHERE id = ?", (person_id,)).fetchone()
+                if zeile is None or zeile["aufgegangen_in"] is None:
+                    break
+                person_id = zeile["aufgegangen_in"]
+            try:
+                zeile = self._person_zeile(person_id, fuer_claude)
+                person = {"id": zeile["id"], "name": zeile["name"]}
+            except Fehler:
+                person = None
+        return {"id": z["id"], "richtung": z["wert"], "text": z["text"], "bis": z["bis"], "unterhaltung": unterhaltung, "person": person}
+
+    def _heute_listen(self, jetzt: str, alle: str | None, fuer_claude: bool) -> dict:
+        """„Du wartest“ und die offenen Zusagen für „Heute“: je höchstens 10, mit `alle` die genannte Liste ganz."""
+        if alle not in (None, "ich_warte", "zusagen"):
+            raise Fehler("eingabe")
+        warte = list(self._offen_zeilen("ich_warte", None, jetzt, None, fuer_claude))
+        grenze_w = len(warte) if alle == "ich_warte" else HEUTE_WARTET
+        zusagen = sorted(self.zusagen(fuer_claude=fuer_claude), key=lambda x: (x["bis"] is None, x["bis"] or "", x["id"]))
+        grenze_z = len(zusagen) if alle == "zusagen" else HEUTE_ZUSAGEN
+        return {"ich_warte": {"anzahl": len(warte), "unterhaltungen": [self._unterhaltung_aus(z) for z in warte[:grenze_w]],
+                              "mehr": len(warte) > grenze_w},
+                "zusagen": {"anzahl": len(zusagen), "eintraege": [self._heute_zusage(z, fuer_claude) for z in zusagen[:grenze_z]],
+                            "mehr": len(zusagen) > grenze_z}}
+
+    def heute(self, tag: str | None = None, jetzt: str | None = None, fuer_claude: bool = False, alle: str | None = None) -> dict:
+        """„Heute“ aus festen Regeln: was auf mich wartet, worauf ich warte, offene Zusagen, die Termine von heute und morgen,
+        gestörte Quellen. Tag und Tagesgrenzen gelten in der Zeitzone der Instanz. `alle` (`ich_warte` oder `zusagen`) hebt die
+        Grenze dieser Liste auf. `tag` (JJJJ-MM-TT) und `jetzt` nur für Proben."""
         jetzt = _jetzt() if jetzt is None else regeln.zeitpunkt_lesen(jetzt)
         if tag is None:
             tag = datetime.fromisoformat(jetzt[:-1] + "+00:00").astimezone(self.zeitzone).date().isoformat()
@@ -2764,6 +2801,7 @@ class Speicher:
         return {"tag": tag, "morgen": morgen, "zeitzone": self.zeitzone.key,
                 "wartet_auf_mich": {"anzahl": len(wartend), "unterhaltungen": [self._unterhaltung_aus(z) for z in wartend[:HEUTE_WARTET]],
                                     "mehr": len(wartend) > HEUTE_WARTET},
+                **self._heute_listen(jetzt, alle, fuer_claude),
                 "termine": {"heute": je_tag[tag], "morgen": je_tag[morgen]}, "quellen": quellen}
 
     # ---- Ausgang: Bezug einer Antwort und Protokoll jeder Sendung (#117) --------------------------------------------
