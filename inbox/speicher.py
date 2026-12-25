@@ -539,9 +539,10 @@ _FUER_CLAUDE_TERMIN = (
     " AND k.nicht_fuer_claude = 0 AND NOT EXISTS (SELECT 1 FROM kennungen tk"
     " WHERE (tk.verborgen = 1 OR tk.person_id IN (SELECT id FROM verborgene_personen)) AND (tk.id = t.veranstalter_id OR tk.id IN"
     " (SELECT kennung_id FROM teilnehmer WHERE termin_id = t.id)))")
-# Meets (#93, erwartet den Namen t): nur einmalige Termine mit einer externen Kennung oder ganz ohne bekannte Beteiligte.
+# Meets (#93, erwartet den Namen t): nur einmalige Termine aus einem Buchungslink (#166), mit einer externen Kennung oder ganz
+# ohne bekannte Beteiligte.
 _EXTERN_TERMIN = (
-    " AND t.folge = '' AND (EXISTS (SELECT 1 FROM kennungen ek WHERE ist_extern(ek.art, ek.wert, ek.eigen) AND (ek.id = t.veranstalter_id"
+    " AND t.folge = '' AND (ist_buchung(t.titel) OR EXISTS (SELECT 1 FROM kennungen ek WHERE ist_extern(ek.art, ek.wert, ek.eigen) AND (ek.id = t.veranstalter_id"
     " OR ek.id IN (SELECT kennung_id FROM teilnehmer WHERE termin_id = t.id)))"
     " OR (t.veranstalter_id IS NULL AND NOT EXISTS (SELECT 1 FROM teilnehmer WHERE termin_id = t.id)))")
 # „Persönlich“ (erwartet den Namen u): direkt, eine ausgewählte Gruppe oder eine Unterhaltung (außer Gruppen), in der ein vom
@@ -651,7 +652,8 @@ def _auszug(text: str) -> str:
 
 class Speicher:
     def __init__(self, pfad: str, landesvorwahl: str = "49", antwortfrist_stunden: int = 24, offen_tage: int = 90,
-                 zeitzone: str = "Europe/Berlin", warte_stunden: int = 48, eigene_domaenen: tuple[str, ...] = ()):
+                 zeitzone: str = "Europe/Berlin", warte_stunden: int = 48, eigene_domaenen: tuple[str, ...] = (),
+                 buchungstitel: tuple[str, ...] = ()):
         try:
             self.zeitzone = ZoneInfo(zeitzone)  # Zeitzone der Instanz: „heute“ und die Tagesgrenzen (gespeichert wird in UTC)
         except (KeyError, ValueError, OSError):
@@ -661,10 +663,12 @@ class Speicher:
         self.warte_stunden = warte_stunden  # ab wann eine unbeantwortete eigene Nachricht „Du wartest“ ist
         self.offen_tage = offen_tage  # ältere letzte Nachrichten gelten nicht mehr als offen
         self.eigene_domaenen = frozenset(d.lower() for d in eigene_domaenen)  # Mail-Adressen dieser Domänen gelten als eigen (#93)
+        self.buchungstitel = tuple(b.lower() for b in buchungstitel)  # Titelanfänge der Buchungslinks: immer extern (#166)
         self.db = sqlite3.connect(pfad, isolation_level=None)
         self.db.row_factory = sqlite3.Row
         self.db.create_function("namensschluessel", 1, regeln.namensschluessel, deterministic=True)
         self.db.create_function("ist_extern", 3, self._ist_extern, deterministic=True)
+        self.db.create_function("ist_buchung", 1, self._ist_buchung, deterministic=True)
         self.db.execute("PRAGMA foreign_keys = ON")
         if pfad != ":memory:":
             self.db.execute("PRAGMA journal_mode = WAL")
@@ -676,6 +680,10 @@ class Speicher:
     def _ist_extern(self, art: str, wert: str, eigen) -> bool:
         """Extern ist eine Kennung, die nicht eigen ist und, bei einer Mail-Adresse, nicht zu einer eigenen Domäne gehört."""
         return not eigen and not (art == "mail" and wert.rpartition("@")[2].lower() in self.eigene_domaenen)
+
+    def _ist_buchung(self, titel) -> bool:
+        """Ein Buchungstermin beginnt mit einem der Titelanfänge der Buchungslinks (ohne Groß- und Kleinschreibung, #166)."""
+        return bool(self.buchungstitel) and (titel or "").lower().startswith(self.buchungstitel)
 
     # ---- Grundlagen -------------------------------------------------------------------------------------------
 
@@ -3354,13 +3362,15 @@ class Speicher:
         for kennung, zeile in zip(teilnehmer, zusagen):
             kennung["zusage"] = zeile[0]
         leute = veranstalter + teilnehmer
+        buchung = not z["folge"] and self._ist_buchung(z["titel"])  # einmaliger Termin aus einem Buchungslink (#166)
         return {
             "id": z["id"], "kennung": z["quelle_kennung"], "folge": z["folge"], "titel": z["titel"], "beginn": z["beginn"], "ende": z["ende"],
             "ganztags": bool(z["ganztags"]), "ort": z["ort"],
             "konto": {"id": z["konto_id"], "kanal": z["kanal"], "bezeichnung": z["bezeichnung"]},
             "veranstalter": veranstalter[0] if veranstalter else None,
             "teilnehmer": teilnehmer, "herkunft": herkunft, "herkunft_stufe": stufe,
-            "extern": any(self._ist_extern(k["art"], k["wert"], k["eigen"]) for k in leute), "teilnehmer_unbekannt": not leute,
+            "extern": buchung or any(self._ist_extern(k["art"], k["wert"], k["eigen"]) for k in leute),
+            "teilnehmer_unbekannt": not leute and not buchung,
         }
 
     def _kontakt(self, kennung_ids: list[int], fuer_claude: bool) -> dict:

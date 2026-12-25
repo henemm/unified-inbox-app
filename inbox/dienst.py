@@ -978,7 +978,8 @@ def app_bauen(einstellungen: Einstellungen, speicher: Speicher | None = None, ve
     app[SPEICHER] = speicher = speicher or Speicher(einstellungen.daten, einstellungen.landesvorwahl,
                                                     einstellungen.antwortfrist_stunden, einstellungen.offen_tage,
                                                     zeitzone=einstellungen.zeitzone, warte_stunden=einstellungen.warte_stunden,
-                                                    eigene_domaenen=einstellungen.eigene_domaenen)
+                                                    eigene_domaenen=einstellungen.eigene_domaenen,
+                                                    buchungstitel=einstellungen.buchungstitel)
     app[SUCHE] = internetsuche or nachschlagen.suche_claude(einstellungen)
     app[NACHSCHLAGEN_LAEUFT] = set()
     app[ENTWURF_SENDET] = set()
