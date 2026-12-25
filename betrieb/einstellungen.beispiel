@@ -28,6 +28,9 @@ INBOX_WARTEZEIT_STUNDEN=48
 INBOX_OFFEN_TAGE=90
 # Zeitzone der Instanz: In ihr gelten „heute“, „morgen“ und die Tagesgrenzen von 0 bis 24 Uhr. Eine unbekannte Zeitzone verhindert den Start.
 INBOX_ZEITZONE=Europe/Berlin
+# Domänen der eigenen Firma, mit Komma getrennt (etwa firma.example). Adressen dort zählen in Meets und Today nicht als extern.
+# Leer: Nur die eigenen Adressen der Postfächer gelten als eigen. Eine Angabe, die keine Domäne ist, verhindert den Start.
+INBOX_EIGENE_DOMAENEN=
 # Postfächer: Kurznamen, mit Komma getrennt (Kleinbuchstaben, Ziffern, Bindestriche). Leer: Es wird keine Mail abgeholt.
 # Der Kurzname wird zum Konto im Dienst; ihn später zu ändern legt ein neues Konto an.
 INBOX_POSTFAECHER=

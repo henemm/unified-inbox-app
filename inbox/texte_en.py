@@ -102,6 +102,7 @@ TEXTE = {
     "fehler.schluessel_kurz": "The key of this instance is too short: at least {zeichen} characters.",
     "fehler.annahme_schluessel": "The key of the iMessage intake must have at least 32 characters and differ from the key of this instance.",
     "fehler.annahme": "A setting of the iMessage intake is not a valid number.",
+    "fehler.eigene_domaenen": "Please list your own domains separated by commas, like “firma.example, team.example”.",
     "fehler.zeitzone": "I don't know this time zone. Please give it like “Europe/Berlin”.",
     "fehler.landesvorwahl": "The country code has one to three digits, without “+” and without a leading zero.",
     "fehler.port": "The port must be a number between 1 and 65535.",

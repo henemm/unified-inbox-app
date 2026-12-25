@@ -533,7 +533,8 @@ def test_termin_aufnehmen_aktualisieren_und_lesen(speicher):
                       "beginn": "2026-11-12T13:00:00Z", "ende": "2026-11-12T14:30:00Z", "ganztags": False, "ort": "Lindenhof 3",
                       "konto": {"id": kalender, "kanal": "kalender", "bezeichnung": "Kalender Büro"},
                       "veranstalter": {"art": "mail", "wert": "jonas.albrecht@albrecht-holzbau.example", "name": "Jonas Albrecht", "eigen": False, "person": None},
-                      "teilnehmer": termin["teilnehmer"], "folge": "", "herkunft": [], "herkunft_stufe": "unbekannt"}
+                      "teilnehmer": termin["teilnehmer"], "folge": "", "herkunft": [], "herkunft_stufe": "unbekannt",
+                      "extern": True, "teilnehmer_unbekannt": False}
     assert [t["wert"] for t in termin["teilnehmer"]] == ["robin.keller@buero-keller.example", "mehmet@yilmaz-elektro.example"]
     vorher, stand = inhalt(s), s.stand()
     assert s.termin_aufnehmen(kalender, roh_termin) == {"aufgenommen": False, "grund": "unveraendert", "termin": neu["termin"]}

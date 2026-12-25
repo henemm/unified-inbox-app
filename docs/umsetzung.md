@@ -210,6 +210,7 @@ Was die Sitzungen für Paket 2 (E-Mail, #3) und Paket 3 (Personen, #4) wissen m�
 | `INBOX_WARTEZEIT_STUNDEN` | `48` | ab wann eine eigene unbeantwortete Nachricht mit Frage (oder von Hand als wartend markiert) „Du wartest“ ist (#81) |
 | `INBOX_OFFEN_TAGE` | `90` | danach gilt eine unbeantwortete Unterhaltung nicht mehr als offen (Paket 3) |
 | `INBOX_ZEITZONE` | `Europe/Berlin` | Zeitzone der Instanz: in ihr gelten „heute“, „morgen“ und die Tagesgrenzen (Paket 8a); eine unbekannte verhindert den Start |
+| `INBOX_EIGENE_DOMAENEN` | leer | kommagetrennte Domänen der eigenen Firma; ihre Adressen gelten in Meets und Today als eigen (#93); eine Angabe, die keine Domäne ist, verhindert den Start |
 
 Jede neue Einstellung kommt in `einstellungen.py` **und** in die Vorlage; ein Test hält beide gleich.
 
@@ -233,7 +234,7 @@ Protokoll: Der Dienst schreibt kein Zugriffslog (Adressen enthalten Suchwörter)
 | `GET /api/unterhaltungen/<nr>/nachrichten?vor=&anzahl=` | Nachrichten in Abschnitten |
 | `GET /api/suche?q=&vor=&anzahl=` | Volltextsuche (Konnektor, Skripte) |
 | `POST /api/suche` `{q, vor, anzahl}` | dieselbe Suche für die Web-App: das Suchwort steht im Inhalt, nie in der Adresse; die Fundstelle im Auszug steht zwischen U+0002 und U+0003 (Zeichen gleicher Art aus dem Nachrichtentext sind entfernt) |
-| `GET /api/termine?von=&bis=` | Termine; auch `person=<nr>` (nur Termine dieser Person als Teilnehmer, unbekannte Person 404), `anzahl` (1–100), `absteigend` (0/1) (#88) |
+| `GET /api/termine?von=&bis=` | Termine; auch `person=<nr>` (nur Termine dieser Person als Teilnehmer, unbekannte Person 404), `anzahl` (1–100), `absteigend` (0/1) (#88), `extern` (0/1: nur einmalige Termine mit externen oder unbekannten Beteiligten, #93); je Termin `extern` und `teilnehmer_unbekannt` |
 | `GET /api/suche/alles?q=&anzahl=`, `POST /api/suche/alles` `{q, anzahl}` | ein Suchfeld für alles (#92): `{nachrichten, personen, termine}`; `nachrichten` ist die erste Seite von `/api/suche` (Blättern dort), `personen` und `termine` sind `{treffer, mehr}` mit höchstens `anzahl` (Vorgabe 20) je Art. Personen über Namen, Kennungen und Merkmale (Treffer wie `/api/personenliste` plus `gefunden_in`: `name`, `kennung`, `merkmal`; Namenstreffer zuerst), Termine über Titel, Ort, Veranstalter und Teilnehmer (Form wie `/api/termine`; kommende nach Beginn, dann vergangene, neueste zuerst). Ohne Groß- und Kleinschreibung und Akzente; Kennungen vergessener Personen zählen nie. POST für die Web-App wie bei `/api/suche` |
 | `GET /api/vorrat?stand=<n>` | Vorrat der letzten 30 Tage: bei gleichem Stand `{stand, unveraendert: true}`, sonst der ganze Schnappschuss (Unterhaltungen mit Nachrichten und Einordnungen, Personen mit Verlauf, Termine, Heute, Überblick); nur lesend, nur mit Sitzung |
 
@@ -976,6 +977,17 @@ Spec: `docs/specs/fast/teilnehmer-zusage.md`. Der Kalender-Abruf speichert je Te
 - **Speicher:** `termin_aufnehmen` nimmt `zusage` je Teilnehmer an und vergleicht sie mit; ändert sich nur eine Zusage, lautet die Antwort `geaendert`. Bei doppelter Adresse gilt die erste Angabe. `termine()` und `termin()` liefern `zusage` je Teilnehmer, ohne Angabe `None`.
 - **Einladungen:** Teilnehmer aus Einladungs-Mails bleiben bei NULL, bis der Kalender dieselbe Person liefert; ältere Zeilen füllen sich beim nächsten Abruf.
 - **Tests:** `tests/test_kalender.py`, `tests/test_herkunft.py`, `tests/test_google_kalender.py`.
+
+## Stand der Technik nach #93 (Meets: nur einmalige Termine mit Externen, Dienst-Teil)
+
+Spec: `docs/specs/fast/meets-extern.md`. Stand: Dienst-Teil fertig; die Anzeige in der Web-App wartet auf die Wahl A oder B im Issue #93. Keine neue Datenbank-Stufe.
+
+- **Speicher:** `termine(extern=True)` liefert nur Termine ohne `folge` (Serien und ihre Ausnahmen fallen heraus), bei denen Veranstalter oder ein Teilnehmer (auch aus Einladungs-Mails) extern ist, dazu Termine ganz ohne bekannte Beteiligte. Extern ist eine Kennung, die nicht `eigen` ist und, bei einer Mail-Adresse, nicht zu einer eigenen Domäne gehört (ohne Groß- und Kleinschreibung). Der Filter läuft in der Abfrage; `anzahl` zählt danach. Jeder Termin trägt `extern` und `teilnehmer_unbekannt`.
+- **Heute:** `heute` zeigt unter `termine` nur noch Termine nach diesem Filter, je mit `teilnehmer_unbekannt`.
+- **Einstellung:** `INBOX_EIGENE_DOMAENEN` (Fehler `eigene_domaenen`); der Dienst reicht sie an den Speicher.
+- **Web:** `GET /api/termine?extern=0|1`, anderes ergibt `eingabe`.
+- **Nicht dabei:** Anzeige in der Web-App, Konnektor-Werkzeug `termine_lesen` (#76), Seite der Person und Suche (zeigen weiter alle Termine).
+- **Tests:** `tests/test_termine_extern.py`.
 
 ## Stand der Technik nach #124 (Senden-Schnittstelle)
 
