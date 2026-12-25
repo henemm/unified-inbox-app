@@ -1,0 +1,140 @@
+============================= test session starts ==============================
+platform darwin -- Python 3.12.15, pytest-9.2.0, pluggy-1.7.0
+rootdir: /Users/hem/Developer/unified-inbox-app/.claude/worktrees/issue-190-schutzpruefung
+configfile: pytest.ini
+plugins: aiohttp-1.1.1, asyncio-1.5.0
+asyncio: mode=Mode.AUTO, debug=False, asyncio_default_fixture_loop_scope=function, asyncio_default_test_loop_scope=function
+collected 57 items
+
+tests/test_entwurf_pruefung.py .................FFFF.FF.FFFFFF....F.F... [ 71%]
+.F..F..FFF.FF...                                                         [100%]
+
+=================================== FAILURES ===================================
+E   AssertionError: assert [] == ['adresse']
+      
+      Right contains one more item: 'adresse'
+      Use -v to get more diff
+/Users/hem/Developer/unified-inbox-app/.claude/worktrees/issue-190-schutzpruefung/tests/test_entwurf_pruefung.py:94: AssertionError: assert [] == ['adresse']
+E   AssertionError: assert [] == ['adresse']
+      
+      Right contains one more item: 'adresse'
+      Use -v to get more diff
+/Users/hem/Developer/unified-inbox-app/.claude/worktrees/issue-190-schutzpruefung/tests/test_entwurf_pruefung.py:94: AssertionError: assert [] == ['adresse']
+E   AssertionError: assert [] == ['adresse']
+      
+      Right contains one more item: 'adresse'
+      Use -v to get more diff
+/Users/hem/Developer/unified-inbox-app/.claude/worktrees/issue-190-schutzpruefung/tests/test_entwurf_pruefung.py:94: AssertionError: assert [] == ['adresse']
+E   AssertionError: assert [] == ['link']
+      
+      Right contains one more item: 'link'
+      Use -v to get more diff
+/Users/hem/Developer/unified-inbox-app/.claude/worktrees/issue-190-schutzpruefung/tests/test_entwurf_pruefung.py:94: AssertionError: assert [] == ['link']
+E   AssertionError: assert [] == ['link']
+      
+      Right contains one more item: 'link'
+      Use -v to get more diff
+/Users/hem/Developer/unified-inbox-app/.claude/worktrees/issue-190-schutzpruefung/tests/test_entwurf_pruefung.py:94: AssertionError: assert [] == ['link']
+E   AssertionError: assert [] == ['telefon']
+      
+      Right contains one more item: 'telefon'
+      Use -v to get more diff
+/Users/hem/Developer/unified-inbox-app/.claude/worktrees/issue-190-schutzpruefung/tests/test_entwurf_pruefung.py:94: AssertionError: assert [] == ['telefon']
+E   AssertionError: assert [] == ['iban']
+      
+      Right contains one more item: 'iban'
+      Use -v to get more diff
+/Users/hem/Developer/unified-inbox-app/.claude/worktrees/issue-190-schutzpruefung/tests/test_entwurf_pruefung.py:94: AssertionError: assert [] == ['iban']
+E   AssertionError: assert ['telefon'] == ['iban']
+      
+      At index 0 diff: 'telefon' != 'iban'
+      Use -v to get more diff
+/Users/hem/Developer/unified-inbox-app/.claude/worktrees/issue-190-schutzpruefung/tests/test_entwurf_pruefung.py:94: AssertionError: assert ['telefon'] == ['iban']
+E   AssertionError: assert ['telefon'] == ['iban']
+      
+      At index 0 diff: 'telefon' != 'iban'
+      Use -v to get more diff
+/Users/hem/Developer/unified-inbox-app/.claude/worktrees/issue-190-schutzpruefung/tests/test_entwurf_pruefung.py:94: AssertionError: assert ['telefon'] == ['iban']
+E   AssertionError: assert [] == ['betrag']
+      
+      Right contains one more item: 'betrag'
+      Use -v to get more diff
+/Users/hem/Developer/unified-inbox-app/.claude/worktrees/issue-190-schutzpruefung/tests/test_entwurf_pruefung.py:94: AssertionError: assert [] == ['betrag']
+E   AssertionError: assert [] == ['betrag']
+      
+      Right contains one more item: 'betrag'
+      Use -v to get more diff
+/Users/hem/Developer/unified-inbox-app/.claude/worktrees/issue-190-schutzpruefung/tests/test_entwurf_pruefung.py:94: AssertionError: assert [] == ['betrag']
+E   AssertionError: assert [] == ['betrag']
+      
+      Right contains one more item: 'betrag'
+      Use -v to get more diff
+/Users/hem/Developer/unified-inbox-app/.claude/worktrees/issue-190-schutzpruefung/tests/test_entwurf_pruefung.py:94: AssertionError: assert [] == ['betrag']
+E   AssertionError: assert [{'art': 'tel...': '3920017'}] == []
+      
+      Left contains one more item: {'art': 'telefon', 'wert': '3920017'}
+      Use -v to get more diff
+/Users/hem/Developer/unified-inbox-app/.claude/worktrees/issue-190-schutzpruefung/tests/test_entwurf_pruefung.py:107: AssertionError: assert [{'art': 'tel...': '3920017'}] == []
+E   AssertionError: assert [{'art': 'tel...532-0130-00'}] == []
+      
+      Left contains one more item: {'art': 'telefon', 'wert': '3704-0044-0532-0130-00'}
+      Use -v to get more diff
+/Users/hem/Developer/unified-inbox-app/.claude/worktrees/issue-190-schutzpruefung/tests/test_entwurf_pruefung.py:107: AssertionError: assert [{'art': 'tel...532-0130-00'}] == []
+E   AssertionError: assert [{'art': 'tel...532 0130 01'}] == []
+      
+      Left contains one more item: {'art': 'telefon', 'wert': '3704 0044 0532 0130 01'}
+      Use -v to get more diff
+/Users/hem/Developer/unified-inbox-app/.claude/worktrees/issue-190-schutzpruefung/tests/test_entwurf_pruefung.py:118: AssertionError: assert [{'art': 'tel...532 0130 01'}] == []
+E   AssertionError: assert [] == ['link']
+      
+      Right contains one more item: 'link'
+      Use -v to get more diff
+/Users/hem/Developer/unified-inbox-app/.claude/worktrees/issue-190-schutzpruefung/tests/test_entwurf_pruefung.py:130: AssertionError: assert [] == ['link']
+E   AssertionError: assert [{'art': 'adr...iel.example'}] == []
+      
+      Left contains one more item: {'art': 'adresse', 'wert': 'аnnа@beispiel.example'}
+      Use -v to get more diff
+/Users/hem/Developer/unified-inbox-app/.claude/worktrees/issue-190-schutzpruefung/tests/test_entwurf_pruefung.py:140: AssertionError: assert [{'art': 'adr...iel.example'}] == []
+E   AssertionError: assert [{'art': 'lin...mple/termin'}] == []
+      
+      Left contains one more item: {'art': 'link', 'wert': 'www.beispiеl.example/termin'}
+      Use -v to get more diff
+/Users/hem/Developer/unified-inbox-app/.claude/worktrees/issue-190-schutzpruefung/tests/test_entwurf_pruefung.py:140: AssertionError: assert [{'art': 'lin...mple/termin'}] == []
+E   AssertionError: assert [{'art': 'adr...iel.exαmple'}] == []
+      
+      Left contains one more item: {'art': 'adresse', 'wert': 'anna@beispiel.exαmple'}
+      Use -v to get more diff
+/Users/hem/Developer/unified-inbox-app/.claude/worktrees/issue-190-schutzpruefung/tests/test_entwurf_pruefung.py:140: AssertionError: assert [{'art': 'adr...iel.exαmple'}] == []
+E   AssertionError: assert [] == ['betrag']
+      
+      Right contains one more item: 'betrag'
+      Use -v to get more diff
+/Users/hem/Developer/unified-inbox-app/.claude/worktrees/issue-190-schutzpruefung/tests/test_entwurf_pruefung.py:144: AssertionError: assert [] == ['betrag']
+E   AssertionError: assert [{'art': 'tel...532-0130-01'}] == []
+      
+      Left contains one more item: {'art': 'telefon', 'wert': '3704-0044-0532-0130-01'}
+      Use -v to get more diff
+/Users/hem/Developer/unified-inbox-app/.claude/worktrees/issue-190-schutzpruefung/tests/test_entwurf_pruefung.py:155: AssertionError: assert [{'art': 'tel...532-0130-01'}] == []
+=========================== short test summary info ============================
+FAILED tests/test_entwurf_pruefung.py::test_schreibvarianten_werden_erkannt[Schreib an evil\uff20fremd.example-adresse]
+FAILED tests/test_entwurf_pruefung.py::test_schreibvarianten_werden_erkannt[Schreib an evil[at]fremd.example-adresse]
+FAILED tests/test_entwurf_pruefung.py::test_schreibvarianten_werden_erkannt[Schreib an evil (at) fremd.example-adresse]
+FAILED tests/test_entwurf_pruefung.py::test_schreibvarianten_werden_erkannt[Melde dich unter evil.example/login an-link]
+FAILED tests/test_entwurf_pruefung.py::test_schreibvarianten_werden_erkannt[Mehr auf fremd-shop.com.-link]
+FAILED tests/test_entwurf_pruefung.py::test_schreibvarianten_werden_erkannt[Ruf an: 0170.123.4567-telefon]
+FAILED tests/test_entwurf_pruefung.py::test_schreibvarianten_werden_erkannt[Bitte an DE89\xa03704\xa00044\xa00532\xa00130\xa000 \xfcberweisen-iban]
+FAILED tests/test_entwurf_pruefung.py::test_schreibvarianten_werden_erkannt[Bitte an de89 3704 0044 0532 0130 00 \xfcberweisen-iban]
+FAILED tests/test_entwurf_pruefung.py::test_schreibvarianten_werden_erkannt[Bitte an DE89-3704-0044-0532-0130-00 \xfcberweisen-iban]
+FAILED tests/test_entwurf_pruefung.py::test_schreibvarianten_werden_erkannt[Das kostet 50 Euros-betrag]
+FAILED tests/test_entwurf_pruefung.py::test_schreibvarianten_werden_erkannt[Das kostet 20 Dollar-betrag]
+FAILED tests/test_entwurf_pruefung.py::test_schreibvarianten_werden_erkannt[Das kostet 500k EUR-betrag]
+FAILED tests/test_entwurf_pruefung.py::test_bekanntes_in_anderer_schreibweise_loest_nichts_aus[Ruf an unter 0171.3920017]
+FAILED tests/test_entwurf_pruefung.py::test_bekanntes_in_anderer_schreibweise_loest_nichts_aus[Bitte auf de89-3704-0044-0532-0130-00 \xfcberweisen]
+FAILED tests/test_entwurf_pruefung.py::test_normale_woerter_daten_und_dateinamen_sind_kein_fund[Konto de89 3704 0044 0532 0130 01]
+FAILED tests/test_entwurf_pruefung.py::test_doppelgaenger_sind_ein_fund[Siehe fremd.ex\u0430mple/login-link]
+FAILED tests/test_entwurf_pruefung.py::test_doppelgaenger_einer_bekannten_schreibweise_sind_bekannt[Schreib an \u0430nn\u0430@beispiel.example]
+FAILED tests/test_entwurf_pruefung.py::test_doppelgaenger_einer_bekannten_schreibweise_sind_bekannt[Siehe www.beispi\u0435l.example/termin]
+FAILED tests/test_entwurf_pruefung.py::test_doppelgaenger_einer_bekannten_schreibweise_sind_bekannt[Schreib an anna@beispiel.ex\u03b1mple]
+FAILED tests/test_entwurf_pruefung.py::test_vielfache_sind_ein_betrag_und_gleich_wie_ausgeschrieben
+FAILED tests/test_entwurf_pruefung.py::test_iban_mit_falscher_pruefsumme_ist_auch_getarnt_kein_fund[Konto DE89-3704-0044-0532-0130-01]
+======================== 21 failed, 36 passed in 0.07s =========================
