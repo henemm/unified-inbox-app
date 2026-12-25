@@ -1,5 +1,7 @@
 """Der Eingang (docs/specs/fast/web-app-eingang.md, AC-1 bis AC-5). Alle Daten sind erfunden."""
+import re
 from datetime import date, timedelta
+from pathlib import Path
 
 import pytest
 
@@ -119,3 +121,32 @@ def test_kataloge_stimmen_ueberein():  # AC-5
     for name in ("persoenlich", "wartet", "alle_kanaele", "zeitraum", "zeichen", "zeitraum_woche",
                  "zeitraum_monat", "mehr", "leer", "ohne_titel"):
         assert texte.text("de", "web.eingang." + name)
+
+
+# ---- Kanal und Verweis ins Original (#170) ---------------------------------------------------------------------------
+
+ADRESSE = "message://%3Cabc%40beispiel.example%3E"
+
+
+async def test_letzte_nennt_die_adresse(dienst, heute):  # #170 AC-2
+    speicher, _ = heute
+    u = speicher.bereiche(anzahl=20)["wartet"]["unterhaltungen"][0]
+    speicher.db.execute("UPDATE nachrichten SET adresse = ? WHERE id = ?", (ADRESSE, u["letzte"]["id"]))
+    liste, _ = await alle(dienst, anzahl=50)
+    adressen = {x["id"]: x["letzte"]["adresse"] for x in liste if x["letzte"]}
+    assert adressen.pop(u["id"]) == ADRESSE and adressen and set(adressen.values()) == {""}
+    b = await lesen(dienst, "/api/eingang/bereiche")
+    assert b["wartet"]["unterhaltungen"][0]["letzte"]["adresse"] == ADRESSE
+    assert all(x["letzte"]["adresse"] == "" for x in b["persoenlich_neu"]["unterhaltungen"])
+
+
+def test_texte_fuer_kanal_und_verweis_nur_im_katalog():  # #170 AC-8
+    neu = {"web.eingang.original": ("Im Original öffnen", "Open in original"), "web.eingang.konto": ("Konto {name}", "Account {name}")}
+    app = (Path(__file__).parents[1] / "inbox" / "oberflaeche" / "app.js").read_text(encoding="utf-8")
+    app = re.sub(r"^\s*//.*$", "", app, flags=re.M)  # ohne Kommentare
+    for schluessel, (de, en) in neu.items():
+        assert (texte_de.TEXTE.get(schluessel), texte_en.TEXTE.get(schluessel)) == (de, en), schluessel
+        for wort in (de.replace(" {name}", ""), en.replace(" {name}", "")):
+            assert not re.search(r"['\"`]" + re.escape(wort), app), (schluessel, wort)
+    assert texte.text("de", "web.eingang.konto", name="privat") == "Konto privat"
+    assert texte.text("en", "web.eingang.konto", name="privat") == "Account privat"

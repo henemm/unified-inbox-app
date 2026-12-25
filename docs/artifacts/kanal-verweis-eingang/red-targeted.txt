@@ -1,0 +1,80 @@
+============================= test session starts ==============================
+platform darwin -- Python 3.13.18, pytest-9.2.0, pluggy-1.7.0
+rootdir: /Users/hem/Developer/unified-inbox-app/.claude/worktrees/glistening-hugging-blossom
+configfile: pytest.ini
+plugins: aiohttp-1.1.1, asyncio-1.5.0
+asyncio: mode=Mode.AUTO, debug=False, asyncio_default_fixture_loop_scope=function, asyncio_default_test_loop_scope=function
+collected 117 items / 63 deselected / 54 selected
+
+tests/test_mail.py F                                                     [  1%]
+tests/test_eingang.py FF                                                 [  5%]
+tests/test_oberflaeche_eingang.py .s..s..s..s..s.FsFFsFFsF               [ 50%]
+tests/test_oberflaeche_heute.py .s..s..s..s..s..s..s..s.FsF              [100%]
+
+=================================== FAILURES ===================================
+E   KeyError: 'adresse'
+/Users/hem/Developer/unified-inbox-app/.claude/worktrees/glistening-hugging-blossom/tests/test_mail.py:92: KeyError: 'adresse'
+E   KeyError: 'adresse'
+/Users/hem/Developer/unified-inbox-app/.claude/worktrees/glistening-hugging-blossom/tests/test_eingang.py:136: KeyError: 'adresse'
+E   AssertionError: web.eingang.original
+    assert (None, None) == ('Im Original... in original')
+      
+      At index 0 diff: None != 'Im Original öffnen'
+      Use -v to get more diff
+/Users/hem/Developer/unified-inbox-app/.claude/worktrees/glistening-hugging-blossom/tests/test_eingang.py:148: AssertionError: web.eingang.original
+E   AssertionError: {'href': '#/unterhaltung/27', 'zeichen': None, 'wort': None, 'groesse': 0, ...}
+    assert (None, None) == ('i', 'iMessage')
+      
+      At index 0 diff: None != 'i'
+      Use -v to get more diff
+/Users/hem/Developer/unified-inbox-app/.claude/worktrees/glistening-hugging-blossom/tests/test_oberflaeche_eingang.py:313: AssertionError: {'href': '#/unterhaltung/27', 'zeichen': None, 'wort': None, 'groesse': 0, ...}
+E   AssertionError: {'href': '#/unterhaltung/27', 'zeichen': None, 'wort': None, 'groesse': 0, ...}
+    assert (None, None) == ('i', 'iMessage')
+      
+      At index 0 diff: None != 'i'
+      Use -v to get more diff
+/Users/hem/Developer/unified-inbox-app/.claude/worktrees/glistening-hugging-blossom/tests/test_oberflaeche_eingang.py:313: AssertionError: {'href': '#/unterhaltung/27', 'zeichen': None, 'wort': None, 'groesse': 0, ...}
+E   AssertionError: {'href': '#/unterhaltung/27', 'zeichen': None, 'wort': None, 'groesse': 0, ...}
+    assert (None, None) == ('i', 'iMessage')
+      
+      At index 0 diff: None != 'i'
+      Use -v to get more diff
+/Users/hem/Developer/unified-inbox-app/.claude/worktrees/glistening-hugging-blossom/tests/test_oberflaeche_eingang.py:313: AssertionError: {'href': '#/unterhaltung/27', 'zeichen': None, 'wort': None, 'groesse': 0, ...}
+E   AssertionError: {'href': '#/unterhaltung/27', 'zeichen': None, 'wort': None, 'groesse': 0, ...}
+    assert (None, None) == ('i', 'iMessage')
+      
+      At index 0 diff: None != 'i'
+      Use -v to get more diff
+/Users/hem/Developer/unified-inbox-app/.claude/worktrees/glistening-hugging-blossom/tests/test_oberflaeche_eingang.py:313: AssertionError: {'href': '#/unterhaltung/27', 'zeichen': None, 'wort': None, 'groesse': 0, ...}
+E   playwright._impl._errors.Error: Locator.evaluate: TypeError: Cannot read properties of null (reading 'addEventListener')
+        at eval (eval at evaluate (:377:30), <anonymous>:4:41)
+        at UtilityScript.evaluate (<anonymous>:384:18)
+        at UtilityScript.<anonymous> (<anonymous>:1:47)
+/Users/hem/Developer/unified-inbox-app/.venv/lib/python3.13/site-packages/playwright/_impl/channel_owner.py:410: playwright._impl._errors.Error: Locator.evaluate: TypeError: Cannot read properties of null (reading 'addEventListener')
+E   playwright._impl._errors.Error: Locator.evaluate: TypeError: null is not an object (evaluating 'li.querySelector('a.original').addEventListener')
+/Users/hem/Developer/unified-inbox-app/.venv/lib/python3.13/site-packages/playwright/_impl/channel_owner.py:410: playwright._impl._errors.Error: Locator.evaluate: TypeError: null is not an object (evaluating 'li.querySelector('a.original').addEventListener')
+E   AssertionError: {'href': '#/unterhaltung/2', 'zeichen': None, 'wort': None, 'groesse': 0, ...}
+    assert ((None, None) == ('W', 'WhatsApp')
+      
+      At index 0 diff: None != 'W'
+      Use -v to get more diff)
+/Users/hem/Developer/unified-inbox-app/.claude/worktrees/glistening-hugging-blossom/tests/test_oberflaeche_heute.py:437: AssertionError: {'href': '#/unterhaltung/2', 'zeichen': None, 'wort': None, 'groesse': 0, ...}
+E   AssertionError: {'href': '#/unterhaltung/2', 'zeichen': None, 'wort': None, 'groesse': 0, ...}
+    assert ((None, None) == ('W', 'WhatsApp')
+      
+      At index 0 diff: None != 'W'
+      Use -v to get more diff)
+/Users/hem/Developer/unified-inbox-app/.claude/worktrees/glistening-hugging-blossom/tests/test_oberflaeche_heute.py:437: AssertionError: {'href': '#/unterhaltung/2', 'zeichen': None, 'wort': None, 'groesse': 0, ...}
+=========================== short test summary info ============================
+FAILED tests/test_mail.py::test_adresse_aus_der_message_id - KeyError: 'adresse'
+FAILED tests/test_eingang.py::test_letzte_nennt_die_adresse - KeyError: 'adre...
+FAILED tests/test_eingang.py::test_texte_fuer_kanal_und_verweis_nur_im_katalog
+FAILED tests/test_oberflaeche_eingang.py::test_kachel_konto_und_pfeil_im_eingang[groesse0-chromium]
+FAILED tests/test_oberflaeche_eingang.py::test_kachel_konto_und_pfeil_im_eingang[groesse0-webkit]
+FAILED tests/test_oberflaeche_eingang.py::test_kachel_konto_und_pfeil_im_eingang[groesse1-chromium]
+FAILED tests/test_oberflaeche_eingang.py::test_kachel_konto_und_pfeil_im_eingang[groesse1-webkit]
+FAILED tests/test_oberflaeche_eingang.py::test_pfeil_oeffnet_nicht_die_unterhaltung[chromium]
+FAILED tests/test_oberflaeche_eingang.py::test_pfeil_oeffnet_nicht_die_unterhaltung[webkit]
+FAILED tests/test_oberflaeche_heute.py::test_170_kachel_konto_und_pfeil_in_heute[chromium]
+FAILED tests/test_oberflaeche_heute.py::test_170_kachel_konto_und_pfeil_in_heute[webkit]
+========== 11 failed, 26 passed, 17 skipped, 63 deselected in 35.03s ===========
