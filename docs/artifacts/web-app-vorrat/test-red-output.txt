@@ -1,0 +1,439 @@
+............FF....FFFFFFFFFFFFFFFFF.FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF     [100%]
+=================================== FAILURES ===================================
+E   AssertionError: assert ([{'id': 27, 'titel': '', 'art': 'direkt', 'konto': {'id': 6, 'kanal': 'imessage', 'bezeichnung': 'iMessage'}, ...}, {'...tel': 'Familie Sommer', 'art': 'gruppe', 'konto': {'id': 4, 'kanal': 'whatsapp', 'bezeichnung': 'WhatsApp'}, ...}, ...] and False)
+     +  where False = all(<generator object test_schnappschuss_traegt_wartet_auf_dich_wie_der_eingang.<locals>.<genexpr> at 0x107ae76b0>)
+/Users/hem/Developer/unified-inbox-app/.claude/worktrees/issue-57-vorrat/tests/test_vorrat.py:147: AssertionError: assert ([{'id': 27, 'titel': '', 'art': 'direkt', 'konto': {'id': 6, 'kanal': 'imessage', 'bezeichnung': 'iMessage'}, ...}, {'...tel': 'Familie Sommer', 'art': 'gruppe', 'konto': {'id': 4, 'kanal': 'whatsapp', 'bezeichnung': 'WhatsApp'}, ...}, ...] and False)
+E   AssertionError: assert (401 == 200)
+     +  where 401 = <ClientResponse(http://127.0.0.1:60992/vorrat.js) [401 Unauthorized]>\n<CIMultiDictProxy('Content-Type': 'application/j...o-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'X-Robots-Tag': 'noindex, nofollow')>\n.status
+/Users/hem/Developer/unified-inbox-app/.claude/worktrees/issue-57-vorrat/tests/test_vorrat.py:166: AssertionError: assert (401 == 200)
+E   AssertionError: /vorrat.js
+    assert None
+/Users/hem/Developer/unified-inbox-app/.claude/worktrees/issue-57-vorrat/tests/test_installierbar.py:100: AssertionError: /vorrat.js
+E   KeyError: 'web.vorrat.zeile'
+/Users/hem/Developer/unified-inbox-app/.claude/worktrees/issue-57-vorrat/tests/test_oberflaeche_vorrat.py:64: KeyError: 'web.vorrat.zeile'
+E   AssertionError: assert [] == ['einordnunge...termine', ...]
+      
+      Right contains 7 more items, first extra item: 'einordnungen'
+      Use -v to get more diff
+/Users/hem/Developer/unified-inbox-app/.claude/worktrees/issue-57-vorrat/tests/test_oberflaeche_vorrat.py:76: AssertionError: assert [] == ['einordnunge...termine', ...]
+E   AssertionError: assert [] == ['einordnunge...termine', ...]
+      
+      Right contains 7 more items, first extra item: 'einordnungen'
+      Use -v to get more diff
+/Users/hem/Developer/unified-inbox-app/.claude/worktrees/issue-57-vorrat/tests/test_oberflaeche_vorrat.py:76: AssertionError: assert [] == ['einordnunge...termine', ...]
+E   AssertionError: assert [] == ['einordnunge...termine', ...]
+      
+      Right contains 7 more items, first extra item: 'einordnungen'
+      Use -v to get more diff
+/Users/hem/Developer/unified-inbox-app/.claude/worktrees/issue-57-vorrat/tests/test_oberflaeche_vorrat.py:76: AssertionError: assert [] == ['einordnunge...termine', ...]
+E   playwright._impl._errors.TimeoutError: Page.wait_for_function: Timeout 4000ms exceeded.
+/Users/hem/Developer/unified-inbox-app/.venv/lib/python3.12/site-packages/playwright/_impl/utils/zones.py:58: playwright._impl._errors.TimeoutError: Page.wait_for_function: Timeout 4000ms exceeded.
+E   playwright._impl._errors.TimeoutError: Page.wait_for_function: Timeout 4000ms exceeded.
+/Users/hem/Developer/unified-inbox-app/.venv/lib/python3.12/site-packages/playwright/_impl/utils/zones.py:58: playwright._impl._errors.TimeoutError: Page.wait_for_function: Timeout 4000ms exceeded.
+E   playwright._impl._errors.TimeoutError: Page.wait_for_function: Timeout 4000ms exceeded.
+/Users/hem/Developer/unified-inbox-app/.venv/lib/python3.12/site-packages/playwright/_impl/utils/zones.py:58: playwright._impl._errors.TimeoutError: Page.wait_for_function: Timeout 4000ms exceeded.
+E   playwright._impl._errors.Error: Page.evaluate: NotFoundError: Failed to execute 'transaction' on 'IDBDatabase': One of the specified object stores was not found.
+        at eval (eval at evaluate (:377:30), <anonymous>:3:25)
+        at async <anonymous>:388:23
+/Users/hem/Developer/unified-inbox-app/.venv/lib/python3.12/site-packages/playwright/_impl/utils/zones.py:58: playwright._impl._errors.Error: Page.evaluate: NotFoundError: Failed to execute 'transaction' on 'IDBDatabase': One of the specified object stores was not found.
+E   playwright._impl._errors.Error: Page.evaluate: IDBDatabase.transaction: 'nachrichten' is not a known object store name
+    @debugger eval code line 377 > eval:3:25
+    async*evaluate@debugger eval code:384:18
+    @debugger eval code:1:47
+    @debugger eval code:1:705
+/Users/hem/Developer/unified-inbox-app/.venv/lib/python3.12/site-packages/playwright/_impl/utils/zones.py:58: playwright._impl._errors.Error: Page.evaluate: IDBDatabase.transaction: 'nachrichten' is not a known object store name
+E   playwright._impl._errors.Error: Page.evaluate: NotFoundError: Failed to execute 'transaction' on 'IDBDatabase': One of the specified object stores was not found.
+/Users/hem/Developer/unified-inbox-app/.venv/lib/python3.12/site-packages/playwright/_impl/utils/zones.py:58: playwright._impl._errors.Error: Page.evaluate: NotFoundError: Failed to execute 'transaction' on 'IDBDatabase': One of the specified object stores was not found.
+E   assert 0 == 1
+/Users/hem/Developer/unified-inbox-app/.claude/worktrees/issue-57-vorrat/tests/test_oberflaeche_vorrat.py:147: assert 0 == 1
+E   assert 0 == 1
+/Users/hem/Developer/unified-inbox-app/.claude/worktrees/issue-57-vorrat/tests/test_oberflaeche_vorrat.py:147: assert 0 == 1
+E   assert 0 == 1
+/Users/hem/Developer/unified-inbox-app/.claude/worktrees/issue-57-vorrat/tests/test_oberflaeche_vorrat.py:147: assert 0 == 1
+E   assert 0 > 0
+/Users/hem/Developer/unified-inbox-app/.claude/worktrees/issue-57-vorrat/tests/test_oberflaeche_vorrat.py:170: assert 0 > 0
+E   assert 0 > 0
+/Users/hem/Developer/unified-inbox-app/.claude/worktrees/issue-57-vorrat/tests/test_oberflaeche_vorrat.py:170: assert 0 > 0
+E   playwright._impl._errors.Error: Page.reload: WebKit encountered an internal error
+    Call log:
+      - waiting for navigation until "load"
+/Users/hem/Developer/unified-inbox-app/.venv/lib/python3.12/site-packages/playwright/_impl/utils/zones.py:58: playwright._impl._errors.Error: Page.reload: WebKit encountered an internal error
+E   playwright._impl._errors.Error: Page.reload: NS_ERROR_OFFLINE
+    Call log:
+      - waiting for navigation until "load"
+/Users/hem/Developer/unified-inbox-app/.venv/lib/python3.12/site-packages/playwright/_impl/utils/zones.py:58: playwright._impl._errors.Error: Page.reload: NS_ERROR_OFFLINE
+E   playwright._impl._errors.Error: Page.reload: WebKit encountered an internal error
+    Call log:
+      - waiting for navigation until "load"
+/Users/hem/Developer/unified-inbox-app/.venv/lib/python3.12/site-packages/playwright/_impl/utils/zones.py:58: playwright._impl._errors.Error: Page.reload: WebKit encountered an internal error
+E   TypeError: object of type 'NoneType' has no len()
+/Users/hem/Developer/unified-inbox-app/.claude/worktrees/issue-57-vorrat/tests/test_oberflaeche_vorrat.py:200: TypeError: object of type 'NoneType' has no len()
+E   TypeError: object of type 'NoneType' has no len()
+/Users/hem/Developer/unified-inbox-app/.claude/worktrees/issue-57-vorrat/tests/test_oberflaeche_vorrat.py:200: TypeError: object of type 'NoneType' has no len()
+E   TypeError: object of type 'NoneType' has no len()
+/Users/hem/Developer/unified-inbox-app/.claude/worktrees/issue-57-vorrat/tests/test_oberflaeche_vorrat.py:200: TypeError: object of type 'NoneType' has no len()
+E   KeyError: 'web.vorrat.abmelden_frage'
+------------------------------ Captured log call -------------------------------
+ERROR    playwright:connection.py:292 Error occurred in event listener
+Traceback (most recent call last):
+  File "/Users/hem/Developer/unified-inbox-app/.venv/lib/python3.12/site-packages/playwright/_impl/network.py", line 1284, in _handle_impl
+    return await self._handle_internal(route)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/hem/Developer/unified-inbox-app/.venv/lib/python3.12/site-packages/playwright/_impl/network.py", line 1341, in _handle_internal
+    handled, _ = await asyncio.gather(handled_promise, result)
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/hem/Developer/unified-inbox-app/.claude/worktrees/issue-57-vorrat/tests/test_oberflaeche_vorrat.py", line 227, in abfangen
+    stand.append(await s.evaluate(DA))  # beim Abschicken muss der Vorrat schon weg sein
+                 ^^^^^^^^^^^^^^^^^^^^
+  File "/Users/hem/Developer/unified-inbox-app/.venv/lib/python3.12/site-packages/playwright/async_api/_generated.py", line 16939, in evaluate
+    await self._impl_obj.evaluate(
+  File "/Users/hem/Developer/unified-inbox-app/.venv/lib/python3.12/site-packages/playwright/_impl/page.py", line 895, in evaluate
+    return await self._main_frame.evaluate(expression=expression, arg=arg)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/hem/Developer/unified-inbox-app/.venv/lib/python3.12/site-packages/playwright/_impl/frame.py", line 380, in evaluate
+    result = await self._channel.evaluateExpression(
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/hem/Developer/unified-inbox-app/.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py", line 410, in _mapped
+    return mapper(await awaitable)
+                  ^^^^^^^^^^^^^^^
+  File "/Users/hem/Developer/unified-inbox-app/.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py", line 394, in finish
+    raise e from None
+  File "/Users/hem/Developer/unified-inbox-app/.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py", line 353, in finish
+    result = await zone.run_async(lambda: awaitable)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/hem/Developer/unified-inbox-app/.venv/lib/python3.12/site-packages/playwright/_impl/utils/zones.py", line 58, in run_async
+    return await func()
+           ^^^^^^^^^^^^
+playwright._impl._errors.TargetClosedError: Page.evaluate: Target page, context or browser has been closed
+
+During handling of the above exception, another exception occurred:
+
+Traceback (most recent call last):
+  File "/Users/hem/Developer/unified-inbox-app/.venv/lib/python3.12/site-packages/playwright/_impl/event_emitter.py", line 113, in on_done
+    self._handle_listener_error(type, e)
+  File "/Users/hem/Developer/unified-inbox-app/.venv/lib/python3.12/site-packages/playwright/_impl/event_emitter.py", line 122, in _handle_listener_error
+    raise error
+  File "/Users/hem/Developer/unified-inbox-app/.venv/lib/python3.12/site-packages/playwright/_impl/page.py", line 348, in _on_route
+    handled = await route_handler.handle(route)
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/hem/Developer/unified-inbox-app/.venv/lib/python3.12/site-packages/playwright/_impl/network.py", line 1278, in handle
+    return await self._saved_zone.run_async(lambda: self._handle_impl(route))
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/hem/Developer/unified-inbox-app/.venv/lib/python3.12/site-packages/playwright/_impl/utils/zones.py", line 58, in run_async
+    return await func()
+           ^^^^^^^^^^^^
+  File "/Users/hem/Developer/unified-inbox-app/.venv/lib/python3.12/site-packages/playwright/_impl/network.py", line 1299, in _handle_impl
+    raise e
+  File "/Users/hem/Developer/unified-inbox-app/.venv/lib/python3.12/site-packages/playwright/_impl/network.py", line 1284, in _handle_impl
+    return await self._handle_internal(route)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/hem/Developer/unified-inbox-app/.venv/lib/python3.12/site-packages/playwright/_impl/network.py", line 1341, in _handle_internal
+    handled, _ = await asyncio.gather(handled_promise, result)
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/hem/Developer/unified-inbox-app/.claude/worktrees/issue-57-vorrat/tests/test_oberflaeche_vorrat.py", line 227, in abfangen
+    stand.append(await s.evaluate(DA))  # beim Abschicken muss der Vorrat schon weg sein
+                 ^^^^^^^^^^^^^^^^^^^^
+  File "/Users/hem/Developer/unified-inbox-app/.venv/lib/python3.12/site-packages/playwright/async_api/_generated.py", line 16939, in evaluate
+    await self._impl_obj.evaluate(
+  File "/Users/hem/Developer/unified-inbox-app/.venv/lib/python3.12/site-packages/playwright/_impl/page.py", line 895, in evaluate
+    return await self._main_frame.evaluate(expression=expression, arg=arg)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/hem/Developer/unified-inbox-app/.venv/lib/python3.12/site-packages/playwright/_impl/frame.py", line 380, in evaluate
+    result = await self._channel.evaluateExpression(
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/hem/Developer/unified-inbox-app/.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py", line 410, in _mapped
+    return mapper(await awaitable)
+                  ^^^^^^^^^^^^^^^
+  File "/Users/hem/Developer/unified-inbox-app/.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py", line 394, in finish
+    raise e from None
+  File "/Users/hem/Developer/unified-inbox-app/.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py", line 353, in finish
+    result = await zone.run_async(lambda: awaitable)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/hem/Developer/unified-inbox-app/.venv/lib/python3.12/site-packages/playwright/_impl/utils/zones.py", line 58, in run_async
+    return await func()
+           ^^^^^^^^^^^^
+playwright._impl._errors.TargetClosedError: "Page.evaluate: Target page, context or browser has been closed" while running route callback.
+Consider awaiting `await page.unroute_all(behavior='ignoreErrors')`
+before the end of the test to ignore remaining routes in flight.
+/Users/hem/Developer/unified-inbox-app/.claude/worktrees/issue-57-vorrat/inbox/texte.py:14: KeyError: 'web.vorrat.abmelden_frage'
+E   KeyError: 'web.vorrat.abmelden_frage'
+------------------------------ Captured log call -------------------------------
+ERROR    playwright:connection.py:292 Error occurred in event listener
+Traceback (most recent call last):
+  File "/Users/hem/Developer/unified-inbox-app/.venv/lib/python3.12/site-packages/playwright/_impl/network.py", line 1284, in _handle_impl
+    return await self._handle_internal(route)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/hem/Developer/unified-inbox-app/.venv/lib/python3.12/site-packages/playwright/_impl/network.py", line 1341, in _handle_internal
+    handled, _ = await asyncio.gather(handled_promise, result)
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/hem/Developer/unified-inbox-app/.claude/worktrees/issue-57-vorrat/tests/test_oberflaeche_vorrat.py", line 227, in abfangen
+    stand.append(await s.evaluate(DA))  # beim Abschicken muss der Vorrat schon weg sein
+                 ^^^^^^^^^^^^^^^^^^^^
+  File "/Users/hem/Developer/unified-inbox-app/.venv/lib/python3.12/site-packages/playwright/async_api/_generated.py", line 16939, in evaluate
+    await self._impl_obj.evaluate(
+  File "/Users/hem/Developer/unified-inbox-app/.venv/lib/python3.12/site-packages/playwright/_impl/page.py", line 895, in evaluate
+    return await self._main_frame.evaluate(expression=expression, arg=arg)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/hem/Developer/unified-inbox-app/.venv/lib/python3.12/site-packages/playwright/_impl/frame.py", line 380, in evaluate
+    result = await self._channel.evaluateExpression(
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/hem/Developer/unified-inbox-app/.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py", line 410, in _mapped
+    return mapper(await awaitable)
+                  ^^^^^^^^^^^^^^^
+  File "/Users/hem/Developer/unified-inbox-app/.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py", line 394, in finish
+    raise e from None
+  File "/Users/hem/Developer/unified-inbox-app/.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py", line 353, in finish
+    result = await zone.run_async(lambda: awaitable)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/hem/Developer/unified-inbox-app/.venv/lib/python3.12/site-packages/playwright/_impl/utils/zones.py", line 58, in run_async
+    return await func()
+           ^^^^^^^^^^^^
+playwright._impl._errors.TargetClosedError: Page.evaluate: Target page, context or browser has been closed
+
+During handling of the above exception, another exception occurred:
+
+Traceback (most recent call last):
+  File "/Users/hem/Developer/unified-inbox-app/.venv/lib/python3.12/site-packages/playwright/_impl/event_emitter.py", line 113, in on_done
+    self._handle_listener_error(type, e)
+  File "/Users/hem/Developer/unified-inbox-app/.venv/lib/python3.12/site-packages/playwright/_impl/event_emitter.py", line 122, in _handle_listener_error
+    raise error
+  File "/Users/hem/Developer/unified-inbox-app/.venv/lib/python3.12/site-packages/playwright/_impl/page.py", line 348, in _on_route
+    handled = await route_handler.handle(route)
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/hem/Developer/unified-inbox-app/.venv/lib/python3.12/site-packages/playwright/_impl/network.py", line 1278, in handle
+    return await self._saved_zone.run_async(lambda: self._handle_impl(route))
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/hem/Developer/unified-inbox-app/.venv/lib/python3.12/site-packages/playwright/_impl/utils/zones.py", line 58, in run_async
+    return await func()
+           ^^^^^^^^^^^^
+  File "/Users/hem/Developer/unified-inbox-app/.venv/lib/python3.12/site-packages/playwright/_impl/network.py", line 1299, in _handle_impl
+    raise e
+  File "/Users/hem/Developer/unified-inbox-app/.venv/lib/python3.12/site-packages/playwright/_impl/network.py", line 1284, in _handle_impl
+    return await self._handle_internal(route)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/hem/Developer/unified-inbox-app/.venv/lib/python3.12/site-packages/playwright/_impl/network.py", line 1341, in _handle_internal
+    handled, _ = await asyncio.gather(handled_promise, result)
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/hem/Developer/unified-inbox-app/.claude/worktrees/issue-57-vorrat/tests/test_oberflaeche_vorrat.py", line 227, in abfangen
+    stand.append(await s.evaluate(DA))  # beim Abschicken muss der Vorrat schon weg sein
+                 ^^^^^^^^^^^^^^^^^^^^
+  File "/Users/hem/Developer/unified-inbox-app/.venv/lib/python3.12/site-packages/playwright/async_api/_generated.py", line 16939, in evaluate
+    await self._impl_obj.evaluate(
+  File "/Users/hem/Developer/unified-inbox-app/.venv/lib/python3.12/site-packages/playwright/_impl/page.py", line 895, in evaluate
+    return await self._main_frame.evaluate(expression=expression, arg=arg)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/hem/Developer/unified-inbox-app/.venv/lib/python3.12/site-packages/playwright/_impl/frame.py", line 380, in evaluate
+    result = await self._channel.evaluateExpression(
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/hem/Developer/unified-inbox-app/.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py", line 410, in _mapped
+    return mapper(await awaitable)
+                  ^^^^^^^^^^^^^^^
+  File "/Users/hem/Developer/unified-inbox-app/.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py", line 394, in finish
+    raise e from None
+  File "/Users/hem/Developer/unified-inbox-app/.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py", line 353, in finish
+    result = await zone.run_async(lambda: awaitable)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/hem/Developer/unified-inbox-app/.venv/lib/python3.12/site-packages/playwright/_impl/utils/zones.py", line 58, in run_async
+    return await func()
+           ^^^^^^^^^^^^
+playwright._impl._errors.TargetClosedError: "Page.evaluate: Target page, context or browser has been closed" while running route callback.
+Consider awaiting `await page.unroute_all(behavior='ignoreErrors')`
+before the end of the test to ignore remaining routes in flight.
+/Users/hem/Developer/unified-inbox-app/.claude/worktrees/issue-57-vorrat/inbox/texte.py:14: KeyError: 'web.vorrat.abmelden_frage'
+E   KeyError: 'web.vorrat.abmelden_frage'
+------------------------------ Captured log call -------------------------------
+ERROR    playwright:connection.py:292 Error occurred in event listener
+Traceback (most recent call last):
+  File "/Users/hem/Developer/unified-inbox-app/.venv/lib/python3.12/site-packages/playwright/_impl/network.py", line 1284, in _handle_impl
+    return await self._handle_internal(route)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/hem/Developer/unified-inbox-app/.venv/lib/python3.12/site-packages/playwright/_impl/network.py", line 1341, in _handle_internal
+    handled, _ = await asyncio.gather(handled_promise, result)
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/hem/Developer/unified-inbox-app/.claude/worktrees/issue-57-vorrat/tests/test_oberflaeche_vorrat.py", line 227, in abfangen
+    stand.append(await s.evaluate(DA))  # beim Abschicken muss der Vorrat schon weg sein
+                 ^^^^^^^^^^^^^^^^^^^^
+  File "/Users/hem/Developer/unified-inbox-app/.venv/lib/python3.12/site-packages/playwright/async_api/_generated.py", line 16939, in evaluate
+    await self._impl_obj.evaluate(
+  File "/Users/hem/Developer/unified-inbox-app/.venv/lib/python3.12/site-packages/playwright/_impl/page.py", line 895, in evaluate
+    return await self._main_frame.evaluate(expression=expression, arg=arg)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/hem/Developer/unified-inbox-app/.venv/lib/python3.12/site-packages/playwright/_impl/frame.py", line 380, in evaluate
+    result = await self._channel.evaluateExpression(
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/hem/Developer/unified-inbox-app/.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py", line 410, in _mapped
+    return mapper(await awaitable)
+                  ^^^^^^^^^^^^^^^
+  File "/Users/hem/Developer/unified-inbox-app/.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py", line 394, in finish
+    raise e from None
+  File "/Users/hem/Developer/unified-inbox-app/.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py", line 353, in finish
+    result = await zone.run_async(lambda: awaitable)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/hem/Developer/unified-inbox-app/.venv/lib/python3.12/site-packages/playwright/_impl/utils/zones.py", line 58, in run_async
+    return await func()
+           ^^^^^^^^^^^^
+playwright._impl._errors.TargetClosedError: Page.evaluate: Target page, context or browser has been closed
+
+During handling of the above exception, another exception occurred:
+
+Traceback (most recent call last):
+  File "/Users/hem/Developer/unified-inbox-app/.venv/lib/python3.12/site-packages/playwright/_impl/event_emitter.py", line 113, in on_done
+    self._handle_listener_error(type, e)
+  File "/Users/hem/Developer/unified-inbox-app/.venv/lib/python3.12/site-packages/playwright/_impl/event_emitter.py", line 122, in _handle_listener_error
+    raise error
+  File "/Users/hem/Developer/unified-inbox-app/.venv/lib/python3.12/site-packages/playwright/_impl/page.py", line 348, in _on_route
+    handled = await route_handler.handle(route)
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/hem/Developer/unified-inbox-app/.venv/lib/python3.12/site-packages/playwright/_impl/network.py", line 1278, in handle
+    return await self._saved_zone.run_async(lambda: self._handle_impl(route))
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/hem/Developer/unified-inbox-app/.venv/lib/python3.12/site-packages/playwright/_impl/utils/zones.py", line 58, in run_async
+    return await func()
+           ^^^^^^^^^^^^
+  File "/Users/hem/Developer/unified-inbox-app/.venv/lib/python3.12/site-packages/playwright/_impl/network.py", line 1299, in _handle_impl
+    raise e
+  File "/Users/hem/Developer/unified-inbox-app/.venv/lib/python3.12/site-packages/playwright/_impl/network.py", line 1284, in _handle_impl
+    return await self._handle_internal(route)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/hem/Developer/unified-inbox-app/.venv/lib/python3.12/site-packages/playwright/_impl/network.py", line 1341, in _handle_internal
+    handled, _ = await asyncio.gather(handled_promise, result)
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/hem/Developer/unified-inbox-app/.claude/worktrees/issue-57-vorrat/tests/test_oberflaeche_vorrat.py", line 227, in abfangen
+    stand.append(await s.evaluate(DA))  # beim Abschicken muss der Vorrat schon weg sein
+                 ^^^^^^^^^^^^^^^^^^^^
+  File "/Users/hem/Developer/unified-inbox-app/.venv/lib/python3.12/site-packages/playwright/async_api/_generated.py", line 16939, in evaluate
+    await self._impl_obj.evaluate(
+  File "/Users/hem/Developer/unified-inbox-app/.venv/lib/python3.12/site-packages/playwright/_impl/page.py", line 895, in evaluate
+    return await self._main_frame.evaluate(expression=expression, arg=arg)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/hem/Developer/unified-inbox-app/.venv/lib/python3.12/site-packages/playwright/_impl/frame.py", line 380, in evaluate
+    result = await self._channel.evaluateExpression(
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/hem/Developer/unified-inbox-app/.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py", line 410, in _mapped
+    return mapper(await awaitable)
+                  ^^^^^^^^^^^^^^^
+  File "/Users/hem/Developer/unified-inbox-app/.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py", line 394, in finish
+    raise e from None
+  File "/Users/hem/Developer/unified-inbox-app/.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py", line 353, in finish
+    result = await zone.run_async(lambda: awaitable)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/hem/Developer/unified-inbox-app/.venv/lib/python3.12/site-packages/playwright/_impl/utils/zones.py", line 58, in run_async
+    return await func()
+           ^^^^^^^^^^^^
+playwright._impl._errors.TargetClosedError: "Page.evaluate: Target page, context or browser has been closed" while running route callback.
+Consider awaiting `await page.unroute_all(behavior='ignoreErrors')`
+before the end of the test to ignore remaining routes in flight.
+/Users/hem/Developer/unified-inbox-app/.claude/worktrees/issue-57-vorrat/inbox/texte.py:14: KeyError: 'web.vorrat.abmelden_frage'
+E   AssertionError: assert 'Ida Sommer' in 'null'
+     +  where 'null' = <function dumps at 0x106034ae0>(None)
+     +    where <function dumps at 0x106034ae0> = json.dumps
+/Users/hem/Developer/unified-inbox-app/.claude/worktrees/issue-57-vorrat/tests/test_oberflaeche_vorrat.py:247: AssertionError: assert 'Ida Sommer' in 'null'
+E   AssertionError: assert 'Ida Sommer' in 'null'
+     +  where 'null' = <function dumps at 0x106034ae0>(None)
+     +    where <function dumps at 0x106034ae0> = json.dumps
+/Users/hem/Developer/unified-inbox-app/.claude/worktrees/issue-57-vorrat/tests/test_oberflaeche_vorrat.py:247: AssertionError: assert 'Ida Sommer' in 'null'
+E   AssertionError: assert 'Ida Sommer' in 'null'
+     +  where 'null' = <function dumps at 0x106034ae0>(None)
+     +    where <function dumps at 0x106034ae0> = json.dumps
+/Users/hem/Developer/unified-inbox-app/.claude/worktrees/issue-57-vorrat/tests/test_oberflaeche_vorrat.py:247: AssertionError: assert 'Ida Sommer' in 'null'
+E   playwright._impl._errors.TimeoutError: Locator.wait_for: Timeout 4000ms exceeded.
+    Call log:
+      - waiting for get_by_role("heading", name="Anmelden", level=1) to be visible
+/Users/hem/Developer/unified-inbox-app/.venv/lib/python3.12/site-packages/playwright/_impl/utils/zones.py:58: playwright._impl._errors.TimeoutError: Locator.wait_for: Timeout 4000ms exceeded.
+E   playwright._impl._errors.TimeoutError: Locator.wait_for: Timeout 4000ms exceeded.
+    Call log:
+      - waiting for get_by_role("heading", name="Anmelden", level=1) to be visible
+/Users/hem/Developer/unified-inbox-app/.venv/lib/python3.12/site-packages/playwright/_impl/utils/zones.py:58: playwright._impl._errors.TimeoutError: Locator.wait_for: Timeout 4000ms exceeded.
+E   playwright._impl._errors.TimeoutError: Locator.wait_for: Timeout 4000ms exceeded.
+    Call log:
+      - waiting for get_by_role("heading", name="Anmelden", level=1) to be visible
+/Users/hem/Developer/unified-inbox-app/.venv/lib/python3.12/site-packages/playwright/_impl/utils/zones.py:58: playwright._impl._errors.TimeoutError: Locator.wait_for: Timeout 4000ms exceeded.
+E   assert False
+/Users/hem/Developer/unified-inbox-app/.claude/worktrees/issue-57-vorrat/tests/test_oberflaeche_vorrat.py:290: assert False
+E   assert False
+/Users/hem/Developer/unified-inbox-app/.claude/worktrees/issue-57-vorrat/tests/test_oberflaeche_vorrat.py:290: assert False
+E   assert False
+/Users/hem/Developer/unified-inbox-app/.claude/worktrees/issue-57-vorrat/tests/test_oberflaeche_vorrat.py:290: assert False
+E   assert False
+/Users/hem/Developer/unified-inbox-app/.claude/worktrees/issue-57-vorrat/tests/test_oberflaeche_vorrat.py:290: assert False
+E   assert False
+/Users/hem/Developer/unified-inbox-app/.claude/worktrees/issue-57-vorrat/tests/test_oberflaeche_vorrat.py:290: assert False
+E   assert False
+/Users/hem/Developer/unified-inbox-app/.claude/worktrees/issue-57-vorrat/tests/test_oberflaeche_vorrat.py:290: assert False
+E   assert False
+/Users/hem/Developer/unified-inbox-app/.claude/worktrees/issue-57-vorrat/tests/test_oberflaeche_vorrat.py:290: assert False
+E   assert False
+/Users/hem/Developer/unified-inbox-app/.claude/worktrees/issue-57-vorrat/tests/test_oberflaeche_vorrat.py:290: assert False
+E   assert False
+/Users/hem/Developer/unified-inbox-app/.claude/worktrees/issue-57-vorrat/tests/test_oberflaeche_vorrat.py:290: assert False
+E   assert False
+/Users/hem/Developer/unified-inbox-app/.claude/worktrees/issue-57-vorrat/tests/test_oberflaeche_vorrat.py:290: assert False
+E   assert False
+/Users/hem/Developer/unified-inbox-app/.claude/worktrees/issue-57-vorrat/tests/test_oberflaeche_vorrat.py:290: assert False
+E   assert False
+/Users/hem/Developer/unified-inbox-app/.claude/worktrees/issue-57-vorrat/tests/test_oberflaeche_vorrat.py:290: assert False
+E   assert False
+/Users/hem/Developer/unified-inbox-app/.claude/worktrees/issue-57-vorrat/tests/test_oberflaeche_vorrat.py:290: assert False
+E   assert False
+/Users/hem/Developer/unified-inbox-app/.claude/worktrees/issue-57-vorrat/tests/test_oberflaeche_vorrat.py:290: assert False
+E   assert False
+/Users/hem/Developer/unified-inbox-app/.claude/worktrees/issue-57-vorrat/tests/test_oberflaeche_vorrat.py:290: assert False
+E   assert False
+/Users/hem/Developer/unified-inbox-app/.claude/worktrees/issue-57-vorrat/tests/test_oberflaeche_vorrat.py:290: assert False
+E   assert False
+/Users/hem/Developer/unified-inbox-app/.claude/worktrees/issue-57-vorrat/tests/test_oberflaeche_vorrat.py:290: assert False
+E   assert False
+/Users/hem/Developer/unified-inbox-app/.claude/worktrees/issue-57-vorrat/tests/test_oberflaeche_vorrat.py:290: assert False
+=========================== short test summary info ============================
+FAILED tests/test_vorrat.py::test_schnappschuss_traegt_wartet_auf_dich_wie_der_eingang
+FAILED tests/test_vorrat.py::test_vorrat_js_ist_offene_huelle_ohne_daten - As...
+FAILED tests/test_installierbar.py::test_nginx_laesst_neue_wege_durch - Asser...
+FAILED tests/test_oberflaeche_vorrat.py::test_texte_in_beiden_sprachen - KeyE...
+FAILED tests/test_oberflaeche_vorrat.py::test_vorrat_wird_gefuellt_zweiter_start_aendert_nichts[chromium]
+FAILED tests/test_oberflaeche_vorrat.py::test_vorrat_wird_gefuellt_zweiter_start_aendert_nichts[firefox]
+FAILED tests/test_oberflaeche_vorrat.py::test_vorrat_wird_gefuellt_zweiter_start_aendert_nichts[webkit]
+FAILED tests/test_oberflaeche_vorrat.py::test_abgebrochener_schnappschuss_laesst_vorrat_unveraendert[chromium]
+FAILED tests/test_oberflaeche_vorrat.py::test_abgebrochener_schnappschuss_laesst_vorrat_unveraendert[firefox]
+FAILED tests/test_oberflaeche_vorrat.py::test_abgebrochener_schnappschuss_laesst_vorrat_unveraendert[webkit]
+FAILED tests/test_oberflaeche_vorrat.py::test_zuschneiden_nach_30_tagen_auch_bei_unveraendertem_stand[chromium]
+FAILED tests/test_oberflaeche_vorrat.py::test_zuschneiden_nach_30_tagen_auch_bei_unveraendertem_stand[firefox]
+FAILED tests/test_oberflaeche_vorrat.py::test_zuschneiden_nach_30_tagen_auch_bei_unveraendertem_stand[webkit]
+FAILED tests/test_oberflaeche_vorrat.py::test_ohne_netz_gleicher_inhalt_wie_mit_netz[chromium]
+FAILED tests/test_oberflaeche_vorrat.py::test_ohne_netz_gleicher_inhalt_wie_mit_netz[firefox]
+FAILED tests/test_oberflaeche_vorrat.py::test_ohne_netz_gleicher_inhalt_wie_mit_netz[webkit]
+FAILED tests/test_oberflaeche_vorrat.py::test_knoepfe_ohne_netz_gesperrt_mit_netz_wieder_frei[chromium]
+FAILED tests/test_oberflaeche_vorrat.py::test_knoepfe_ohne_netz_gesperrt_mit_netz_wieder_frei[firefox]
+FAILED tests/test_oberflaeche_vorrat.py::test_knoepfe_ohne_netz_gesperrt_mit_netz_wieder_frei[webkit]
+FAILED tests/test_oberflaeche_vorrat.py::test_ohne_netz_und_ohne_vorrat_zeigt_anmeldung[firefox]
+FAILED tests/test_oberflaeche_vorrat.py::test_ohne_netz_und_ohne_vorrat_zeigt_anmeldung[webkit]
+FAILED tests/test_oberflaeche_vorrat.py::test_vorrat_loeschen_mit_rueckfrage[chromium]
+FAILED tests/test_oberflaeche_vorrat.py::test_vorrat_loeschen_mit_rueckfrage[firefox]
+FAILED tests/test_oberflaeche_vorrat.py::test_vorrat_loeschen_mit_rueckfrage[webkit]
+FAILED tests/test_oberflaeche_vorrat.py::test_abmelden_loescht_vorrat_vor_dem_abmelden[chromium]
+FAILED tests/test_oberflaeche_vorrat.py::test_abmelden_loescht_vorrat_vor_dem_abmelden[firefox]
+FAILED tests/test_oberflaeche_vorrat.py::test_abmelden_loescht_vorrat_vor_dem_abmelden[webkit]
+FAILED tests/test_oberflaeche_vorrat.py::test_person_vergessen_stoesst_abgleich_an[chromium]
+FAILED tests/test_oberflaeche_vorrat.py::test_person_vergessen_stoesst_abgleich_an[firefox]
+FAILED tests/test_oberflaeche_vorrat.py::test_person_vergessen_stoesst_abgleich_an[webkit]
+FAILED tests/test_oberflaeche_vorrat.py::test_erwartete_401_loescht_und_zeigt_anmeldung[chromium]
+FAILED tests/test_oberflaeche_vorrat.py::test_erwartete_401_loescht_und_zeigt_anmeldung[firefox]
+FAILED tests/test_oberflaeche_vorrat.py::test_erwartete_401_loescht_und_zeigt_anmeldung[webkit]
+FAILED tests/test_oberflaeche_vorrat.py::test_andere_antworten_loeschen_nie[chromium-netz]
+FAILED tests/test_oberflaeche_vorrat.py::test_andere_antworten_loeschen_nie[chromium-500]
+FAILED tests/test_oberflaeche_vorrat.py::test_andere_antworten_loeschen_nie[chromium-umleitung]
+FAILED tests/test_oberflaeche_vorrat.py::test_andere_antworten_loeschen_nie[chromium-fremd]
+FAILED tests/test_oberflaeche_vorrat.py::test_andere_antworten_loeschen_nie[chromium-401_ohne_json]
+FAILED tests/test_oberflaeche_vorrat.py::test_andere_antworten_loeschen_nie[chromium-401_anderes_json]
+FAILED tests/test_oberflaeche_vorrat.py::test_andere_antworten_loeschen_nie[firefox-netz]
+FAILED tests/test_oberflaeche_vorrat.py::test_andere_antworten_loeschen_nie[firefox-500]
+FAILED tests/test_oberflaeche_vorrat.py::test_andere_antworten_loeschen_nie[firefox-umleitung]
+FAILED tests/test_oberflaeche_vorrat.py::test_andere_antworten_loeschen_nie[firefox-fremd]
+FAILED tests/test_oberflaeche_vorrat.py::test_andere_antworten_loeschen_nie[firefox-401_ohne_json]
+FAILED tests/test_oberflaeche_vorrat.py::test_andere_antworten_loeschen_nie[firefox-401_anderes_json]
+FAILED tests/test_oberflaeche_vorrat.py::test_andere_antworten_loeschen_nie[webkit-netz]
+FAILED tests/test_oberflaeche_vorrat.py::test_andere_antworten_loeschen_nie[webkit-500]
+FAILED tests/test_oberflaeche_vorrat.py::test_andere_antworten_loeschen_nie[webkit-umleitung]
+FAILED tests/test_oberflaeche_vorrat.py::test_andere_antworten_loeschen_nie[webkit-fremd]
+FAILED tests/test_oberflaeche_vorrat.py::test_andere_antworten_loeschen_nie[webkit-401_ohne_json]
+FAILED tests/test_oberflaeche_vorrat.py::test_andere_antworten_loeschen_nie[webkit-401_anderes_json]
+51 failed, 17 passed in 167.38s (0:02:47)

@@ -94,7 +94,7 @@ def test_texte_version_in_beiden_sprachen():  # AC-7
 
 def test_nginx_laesst_neue_wege_durch():  # AC-8
     konf = re.sub(r"#.*", "", (BETRIEB / "nginx-inbox.conf").read_text(encoding="utf-8"))
-    for pfad in ("/hinweise.js", "/version.js", "/sw.js", "/manifest.webmanifest", "/symbol-192.png", "/symbol-512.png",
+    for pfad in ("/hinweise.js", "/version.js", "/vorrat.js", "/sw.js", "/manifest.webmanifest", "/symbol-192.png", "/symbol-512.png",
                  "/symbol-apple.png"):
         zeile = re.search(rf"location = {re.escape(pfad)}\s*\{{([^}}]*)\}}", konf)
         assert zeile, pfad
