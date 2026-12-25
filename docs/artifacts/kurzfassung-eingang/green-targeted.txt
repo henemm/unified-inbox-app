@@ -4,9 +4,9 @@ rootdir: /Users/hem/Developer/unified-inbox-app/.claude/worktrees/pure-singing-e
 configfile: pytest.ini
 plugins: aiohttp-1.1.1, asyncio-1.5.0
 asyncio: mode=Mode.AUTO, debug=False, asyncio_default_fixture_loop_scope=function, asyncio_default_test_loop_scope=function
-collected 20 items
+collected 21 items
 
-tests/test_kurzfassung.py ..............                                 [ 70%]
-tests/test_texte.py ......                                               [100%]
+tests/test_kurzfassung.py ..............                                 [ 66%]
+tests/test_texte.py .......                                              [100%]
 
-============================== 20 passed in 0.11s ==============================
+============================== 21 passed in 0.10s ==============================
