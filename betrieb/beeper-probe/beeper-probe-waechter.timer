@@ -1,0 +1,10 @@
+[Unit]
+Description=Beeper-Probe Wächter alle 5 Minuten (unified-inbox #5)
+
+[Timer]
+OnBootSec=3min
+OnUnitActiveSec=5min
+AccuracySec=30s
+
+[Install]
+WantedBy=timers.target

@@ -117,6 +117,17 @@ Ablauf je Stufe, als root im Ordner `<ORDNER>/software`. `<ZUGAENGE>` ist die Zu
 5. **Stand nachher:** wie Schritt 1, aber mit `-p EnvironmentFile=<EINSTELLUNGEN>` und `gelesen-nachher.json`.
 6. **Vergleich:** `<ORDNER>/python/bin/python docs/context/proben/gelesen.py vergleich <ORDNER>/sicherung/gelesen-vorher.json <ORDNER>/sicherung/gelesen-nachher.json`. Bei `GLEICH` ist die Stufe belegt; ins öffentliche Issue kommt nur das Ergebnis (vorher/nachher `GLEICH` oder `UNGLEICH`), nie Stückzahlen oder andere Messzahlen der Instanz, dann die Stand-Dateien und die Sicherung der Einstellungen löschen. Bei `ABWEICHUNG` (oder einem gestörten Postfach) den Dienst anhalten (`systemctl stop inbox`), die alte Fassung zurücklegen (`install -m 600 <EINSTELLUNGEN>.vorher-<Zeit> <EINSTELLUNGEN>`), den Dienst wieder starten und die Ursache klären, bevor es weitergeht.
 
+## Beeper-Probe (#5)
+
+Nur für die befristete [Probe mit echtem Konto](kanaele.md#probe-mit-echtem-konto-5). Vorausgesetzt sind der Benutzer `beeper` mit Beeper Server und dem Beeper-Werkzeug unter `/var/lib/beeper` sowie `whiptail`, `jq` und `curl`. Alle Dateien liegen in `betrieb/beeper-probe/`. Installiert wird durch eine Claude-Sitzung als root, im Ordner der Software:
+
+1. **Programme:** `install -m 755 betrieb/beeper-probe/beeper-probe /usr/local/sbin/beeper-probe` und `install -D -m 644 betrieb/beeper-probe/probe.py /usr/local/lib/beeper-probe/probe.py`
+2. **Vorlagen:** `install -m 644 betrieb/beeper-probe/*.service betrieb/beeper-probe/*.timer /etc/systemd/system/`, dann `systemctl daemon-reload`. **Nichts einschalten:** Das macht erst die Einrichtung.
+3. **Einstellungen:** `betrieb/beeper-probe/beeper-probe.beispiel` nach `/etc/beeper-probe.conf` kopieren (`install -m 600`) und eintragen, wohin Meldungen gehen. Fehlt eine Angabe, wird nichts gemeldet; die Probe läuft trotzdem. Eine vorhandene Datei nicht überschreiben, nur ergänzen.
+4. **Prüfen:** Installierte Dateien mit dem Repo vergleichen (`cmp`); `systemctl is-active beeper-server beeper-probe-waechter.timer beeper-probe-messung.timer` nennt dreimal `inactive`.
+
+Bedient wird die Probe mit `beeper-probe einrichten` (geführtes Fenster, nur zusammen mit dem Betreiber), `beeper-probe stand` und `beeper-probe halt [Grund]`. Nach einem Anhalten verbindet nichts von selbst neu.
+
 ## Überwachung
 
 Das größte Betriebsrisiko ist nicht der Absturz, sondern **stilles Fehlen**: Ein Kanal liefert nichts mehr, und niemand merkt es.

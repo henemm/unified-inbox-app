@@ -1,0 +1,7 @@
+# Vorgaben von gitleaks, dazu eng gefasste Ausnahmen für Werte, die belegt öffentlich sind.
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Fester, öffentlicher Client-Name der Beeper-Anmeldung, kein Geheimnis (github.com/beeper/cli, packages/cli/src/lib/setup-login.ts), #5"
+regexes = ['''^setup-login-public-client$''']

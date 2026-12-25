@@ -1,0 +1,50 @@
+===== Teil 1 von 3 =====
+============================= test session starts ==============================
+platform linux -- Python 3.12.3, pytest-9.2.0, pluggy-1.7.0
+rootdir: <repo>
+configfile: pytest.ini
+plugins: asyncio-1.5.0, aiohttp-1.1.1
+asyncio: mode=Mode.AUTO, debug=False, asyncio_default_fixture_loop_scope=function, asyncio_default_test_loop_scope=function
+collected 225 items / 197 deselected / 28 selected
+
+tests/test_beeper_probe.py ............................                  [100%]
+
+============================= slowest 3 durations ==============================
+2.53s call     tests/test_beeper_probe.py::test_ac5_fehler_beim_koppeln_aber_verbunden_gilt_als_gelungen[whatsapp-danach1]
+2.52s call     tests/test_beeper_probe.py::test_ac5_fehler_beim_koppeln_aber_verbunden_gilt_als_gelungen[signal-danach1]
+2.27s call     tests/test_beeper_probe.py::test_fehler_beim_koppeln_und_platz_frei_zeigt_neuen_code[whatsapp]
+===================== 28 passed, 197 deselected in 50.54s ======================
+===== Teil 2 von 3 =====
+============================= test session starts ==============================
+platform linux -- Python 3.12.3, pytest-9.2.0, pluggy-1.7.0
+rootdir: <repo>
+configfile: pytest.ini
+plugins: asyncio-1.5.0, aiohttp-1.1.1
+asyncio: mode=Mode.AUTO, debug=False, asyncio_default_fixture_loop_scope=function, asyncio_default_test_loop_scope=function
+collected 225 items / 194 deselected / 31 selected
+
+tests/test_beeper_probe.py ...............................               [100%]
+
+============================= slowest 3 durations ==============================
+2.97s call     tests/test_beeper_probe.py::test_ac11_nach_jedem_abbruch_ist_alles_aus[dienst-startet-nicht]
+2.68s call     tests/test_beeper_probe.py::test_ac11_nach_jedem_abbruch_ist_alles_aus[whatsapp-dreimal]
+2.53s call     tests/test_beeper_probe.py::test_ac11_nach_jedem_abbruch_ist_alles_aus[signal-dreimal]
+===================== 31 passed, 194 deselected in 48.90s ======================
+===== Teil 3 von 3 =====
+============================= test session starts ==============================
+platform linux -- Python 3.12.3, pytest-9.2.0, pluggy-1.7.0
+rootdir: <repo>
+configfile: pytest.ini
+plugins: asyncio-1.5.0, aiohttp-1.1.1
+asyncio: mode=Mode.AUTO, debug=False, asyncio_default_fixture_loop_scope=function, asyncio_default_test_loop_scope=function
+collected 225 items / 59 deselected / 166 selected
+
+tests/test_beeper_probe.py ............................................. [ 27%]
+........................................................................ [ 70%]
+.................................................                        [100%]
+
+============================= slowest 3 durations ==============================
+5.12s call     tests/test_beeper_probe.py::test_letzter_blick_nach_gelungener_kopplung[signal-reconnect_required-False]
+5.07s call     tests/test_beeper_probe.py::test_letzter_blick_nach_gelungener_kopplung[signal-connecting-True]
+4.95s call     tests/test_beeper_probe.py::test_letzter_blick_nach_gelungener_kopplung[whatsapp-reconnect_required-False]
+================ 166 passed, 59 deselected in 119.78s (0:01:59) ================

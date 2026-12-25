@@ -1,0 +1,10 @@
+[Unit]
+Description=Beeper-Probe Messung stündlich (unified-inbox #5)
+
+[Timer]
+OnCalendar=hourly
+RandomizedDelaySec=2min
+Persistent=true
+
+[Install]
+WantedBy=timers.target

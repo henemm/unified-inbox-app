@@ -1,0 +1,9 @@
+[Unit]
+Description=Beeper-Probe Messung (unified-inbox #5)
+After=beeper-server.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 /usr/local/lib/beeper-probe/probe.py messen
+UMask=0077
+TimeoutStartSec=15min

@@ -1,0 +1,32 @@
+# Beeper Server für unified-inbox, eigener Benutzer, nur 127.0.0.1.
+# Erst einschalten (enable --now), wenn das Beeper-Konto angemeldet wird: vorher ist die
+# Ersteinrichtung für jeden lokalen Benutzer offen.
+[Unit]
+Description=Beeper Server (unified-inbox)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=beeper
+Group=beeper
+WorkingDirectory=/var/lib/beeper
+Environment=HOME=/var/lib/beeper
+Environment=BEEPER_SERVER_DATA_DIR=/var/lib/beeper/daten
+ExecStart=/var/lib/beeper/.beeper/bin/beeper-server --host=127.0.0.1 --port=23373 --data-dir=/var/lib/beeper/daten
+SuccessExitStatus=143
+Restart=on-failure
+RestartSec=30
+UMask=0077
+MemoryHigh=1G
+MemoryMax=1500M
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+ReadWritePaths=/var/lib/beeper
+
+[Install]
+WantedBy=multi-user.target
