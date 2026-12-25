@@ -2683,7 +2683,7 @@ class Speicher:
         beteiligte = self._kennungen(" JOIN beteiligte b ON b.kennung_id = kn.id WHERE b.unterhaltung_id = ?"
                                      " ORDER BY kn.id LIMIT ?", z["id"], BETEILIGTE_HOECHSTENS)
         anzahl = self.db.execute("SELECT COUNT(*) FROM beteiligte WHERE unterhaltung_id = ?", (z["id"],)).fetchone()[0]
-        letzte = self.db.execute("SELECT id, zeit, richtung, betreff, text FROM nachrichten WHERE unterhaltung_id = ?"
+        letzte = self.db.execute("SELECT id, zeit, richtung, betreff, text, adresse FROM nachrichten WHERE unterhaltung_id = ?"
                                  " ORDER BY zeit DESC, id DESC LIMIT 1", (z["id"],)).fetchone()
         wahl = z["gruppe_ausgewaehlt"]
         return {
@@ -2696,7 +2696,7 @@ class Speicher:
                                                        (z["id"], letzte["id"])).fetchone()),
             "erledigt": bool(letzte and self._erledigt(z["id"], letzte["id"])),
             "letzte": letzte and {"id": letzte["id"], "zeit": letzte["zeit"], "richtung": letzte["richtung"],
-                                  "auszug": _auszug(letzte["text"] or letzte["betreff"])},
+                                  "auszug": _auszug(letzte["text"] or letzte["betreff"]), "adresse": letzte["adresse"]},
         }
 
     def _persoenlich_grund(self, z) -> str | None:
