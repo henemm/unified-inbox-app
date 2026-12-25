@@ -894,59 +894,117 @@ function auszugMarkiert(text) {
   return knoten;
 }
 
+const SUCHE_ABSCHNITT = 50;
+const SUCHE_HOECHSTENS = 200;  // so viele Personen oder Termine liefert der Dienst höchstens auf einmal
+const SUCHE_EINZAHL = { unterhaltungen: 'unterhaltung', personen: 'person', termine: 'termin' };
+
+// „3 Unterhaltungen · 2 Personen · 1 Termin“; Bereiche ohne Treffer fehlen.
+function sucheZaehlung(zahlen) {
+  return Object.entries(zahlen).filter(([, n]) => n)
+    .map(([art, n]) => fmt(t('web.suche.zaehl.' + (n === 1 ? SUCHE_EINZAHL[art] : art)), { n })).join(' · ');
+}
+
+function sucheUnterhaltung(u) {
+  const gegenueber = u.treffer.map((x) => x.von).find((v) => v && !v.eigen);
+  const wer = gegenueber ? gegenueber.person?.name || gegenueber.name || gegenueber.wert : '';
+  const titel = u.titel || (u.konto.kanal === 'mail' ? t('web.eingang.ohne_titel') : wer);
+  const kopf = el('p', { class: 'kopf' },
+    el('span', { class: 'kanal', role: 'img', 'aria-label': t('web.kanal.' + u.konto.kanal), text: t('web.kanalzeichen.' + u.konto.kanal) }),
+    ' ', el('b', { text: titel }));
+  if (wer && wer !== titel) kopf.append(' ', el('small', { text: '· ' + wer }));
+  return el('li', {}, el('a', { class: 'treffer', href: '#/unterhaltung/' + u.id }, kopf,
+    ...u.treffer.map((x) => el('p', { class: 'auszug' }, ...auszugMarkiert(x.auszug)))));
+}
+
+function suchePerson(p) {
+  const wo = p.gefunden_in.map((x) => t('web.suche.gefunden.' + x)).join(' · ');
+  const klein = p.letzter ? fmt(t('web.personen.zuletzt'), { wann: wann(p.letzter), kanaele: kanalNamen(p.kanaele) }) : t('web.personen.kein_kontakt');
+  return el('li', {}, el('a', { href: '#/personen/' + p.id }, el('b', { text: p.name }),
+    el('small', { class: 'nebenzeile', text: wo }), el('small', { class: 'nebenzeile', text: klein })));
+}
+
+// Ein Bereich mit Überschrift samt Zahl; ohne Treffer fehlt er ganz.
+function sucheBereich(art, zeilen, liste, mehr) {
+  if (!zeilen.length) return [];
+  const knopf = el('button', { type: 'button', class: 'knopf', text: t('web.suche.mehr') });
+  knopf.addEventListener('click', () => { knopf.disabled = true; mehr(); });
+  return [el('section', { 'data-bereich': art },
+    el('h2', { class: 'abschnitt' }, t('web.suche.bereich.' + art), ' ', el('small', {}, '· ', el('span', { class: 'zahl', text: String(zeilen.length) }))),
+    el('ul', { class: liste }, ...zeilen), ...(mehr ? [knopf] : []))];
+}
+
+function sucheBuendeln(stand, treffer) {
+  for (const x of treffer) {
+    const u = x.unterhaltung;
+    if (!stand.gebuendelt.has(u.id)) stand.gebuendelt.set(u.id, { ...u, treffer: [] });
+    stand.gebuendelt.get(u.id).treffer.push(x);
+  }
+}
+
+function sucheStandAus(a) {
+  const stand = { gebuendelt: new Map(), weiter: a.nachrichten.weiter, personen: a.personen.treffer, personenMehr: a.personen.mehr,
+    termine: a.termine.treffer, termineMehr: a.termine.mehr };
+  sucheBuendeln(stand, a.nachrichten.treffer);
+  return stand;
+}
+
+// Holt den nächsten Abschnitt eines Bereichs; die zurückgegebene Funktion hängt ihn an, die bisherigen Treffer bleiben stehen.
+async function sucheNachladen(stand, art, q) {
+  if (art === 'unterhaltungen') {
+    const a = await senden('/api/suche', { q, anzahl: SUCHE_ABSCHNITT, vor: stand.weiter });
+    return () => { sucheBuendeln(stand, a.treffer); stand.weiter = a.weiter; };
+  }
+  const a = await senden('/api/suche/alles', { q, anzahl: Math.min(SUCHE_HOECHSTENS, stand[art].length + SUCHE_ABSCHNITT) });
+  return () => {
+    stand[art].push(...a[art].treffer.slice(stand[art].length));
+    stand[art + 'Mehr'] = a[art].mehr && stand[art].length < SUCHE_HOECHSTENS;
+  };
+}
+
+function sucheBereiche(s, weitere) {
+  return [
+    ...sucheBereich('unterhaltungen', [...s.gebuendelt.values()].map(sucheUnterhaltung), 'trefferliste', s.weiter && (() => weitere('unterhaltungen'))),
+    ...sucheBereich('personen', s.personen.map(suchePerson), 'personenliste', s.personenMehr && (() => weitere('personen'))),
+    ...sucheBereich('termine', s.termine.map(personTerminZeile), 'termine', s.termineMehr && (() => weitere('termine')))];
+}
+
 function seiteSuche() {
   const feld = el('input', { type: 'search', id: 'suchwort', 'aria-label': t('web.suche.feld'), placeholder: t('web.suche.feld'), autocomplete: 'off', value: letzteSuche });
   const summe = el('p', { class: 'summe', role: 'status' });
-  const liste = el('ul', { class: 'trefferliste' });
-  const leerPlatz = el('div');
-  const fehler = ort();
-  const mehr = el('button', { type: 'button', class: 'knopf', text: t('web.suche.mehr'), hidden: '' });
+  const [platz, leerPlatz, fehler] = [el('div'), el('div'), ort()];
   let nummer = 0;
-  let weiter = null;
-  let gebuendelt = new Map();
-  let anzahl = 0;
-
-  function karte(u) {
-    const gegenueber = u.treffer.map((x) => x.von).find((v) => v && !v.eigen);
-    const wer = gegenueber ? gegenueber.person?.name || gegenueber.name || gegenueber.wert : '';
-    const titel = u.titel || (u.konto.kanal === 'mail' ? t('web.eingang.ohne_titel') : wer);
-    const kopf = el('p', { class: 'kopf' }, el('b', { text: titel }));
-    if (wer && wer !== titel) kopf.append(' ', el('small', { text: '· ' + wer }));
-    return el('li', {}, el('a', { class: 'treffer', href: '#/unterhaltung/' + u.id }, kopf,
-      ...u.treffer.map((x) => el('p', { class: 'auszug' }, ...auszugMarkiert(x.auszug)))));
-  }
-
+  let stand = null;  // {gebuendelt, weiter, personen, personenMehr, termine, termineMehr}
   function zeigen_() {
-    const m = gebuendelt.size;
-    summe.textContent = anzahl === 0 ? '' : m === 1
-      ? fmt(anzahl === 1 ? t('web.suche.treffer_einer') : t('web.suche.treffer_eine'), { n: anzahl })
-      : fmt(t('web.suche.treffer'), { n: anzahl, m });
-    liste.replaceChildren(...[...gebuendelt.values()].map(karte));
-    leerPlatz.replaceChildren(...(anzahl > 0 || !letzteSuche ? []
+    const s = stand || { gebuendelt: new Map(), personen: [], termine: [] };
+    const zahlen = { unterhaltungen: s.gebuendelt.size, personen: s.personen.length, termine: s.termine.length };
+    summe.textContent = sucheZaehlung(zahlen);
+    platz.replaceChildren(...sucheBereiche(s, weitere));
+    leerPlatz.replaceChildren(...(!stand || summe.textContent ? []
       : [leerstelle(fmt(t('web.hinweis.suche.keine'), { wort: letzteSuche }), { tipp: t('web.hinweis.suche.keine_tipp') })]));
-    mehr.hidden = !weiter;
   }
-
-  async function suchen(fortsetzen) {
+  async function weitere(art) {
+    const mein = nummer;
+    try {
+      const anhaengen = await sucheNachladen(stand, art, letzteSuche);
+      if (mein !== nummer) return;
+      anhaengen();
+      fehler.leeren();
+    } catch {
+      if (mein !== nummer) return;
+      fehler.fehler(t('web.fehler'));
+    }
+    zeigen_();
+  }
+  async function suchen() {
     const mein = ++nummer;
     const q = feld.value.trim();
-    if (!fortsetzen) {
-      letzteSuche = q;
-      gebuendelt = new Map();
-      anzahl = 0;
-      weiter = null;
-    }
+    letzteSuche = q;
+    stand = null;
     if (!q) { fehler.leeren(); zeigen_(); return; }
     try {
-      const antwort = await senden('/api/suche', { q, anzahl: 50, ...(fortsetzen && weiter ? { vor: weiter } : {}) });
+      const a = await senden('/api/suche/alles', { q, anzahl: SUCHE_ABSCHNITT });
       if (mein !== nummer) return;
-      for (const x of antwort.treffer) {
-        const u = x.unterhaltung;
-        if (!gebuendelt.has(u.id)) gebuendelt.set(u.id, { ...u, treffer: [] });
-        gebuendelt.get(u.id).treffer.push(x);
-        anzahl += 1;
-      }
-      weiter = antwort.weiter;
+      stand = sucheStandAus(a);
       fehler.leeren();
     } catch {
       if (mein !== nummer) return;
@@ -955,10 +1013,9 @@ function seiteSuche() {
     zeigen_();
   }
   let warten;
-  feld.addEventListener('input', () => { clearTimeout(warten); warten = setTimeout(() => suchen(false), 250); });
-  mehr.addEventListener('click', () => suchen(true));
-  if (letzteSuche) suchen(false);
-  return el('main', { class: 'suche-seite' }, el('h1', { text: t('web.nav.suche') }), feld, summe, fehler, liste, leerPlatz, mehr);
+  feld.addEventListener('input', () => { clearTimeout(warten); warten = setTimeout(suchen, 250); });
+  if (letzteSuche) suchen();
+  return el('main', { class: 'suche-seite' }, el('h1', { text: t('web.nav.suche') }), feld, summe, fehler, platz, leerPlatz);
 }
 
 // ---- Heute und Überblick (Paket 8d) ---------------------------------------------------------------------------

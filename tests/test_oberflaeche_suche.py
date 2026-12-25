@@ -43,7 +43,7 @@ async def test_treffer_gebuendelt_und_oeffnen_die_unterhaltung(dienst, monat, br
         assert {(await m.inner_text()).lower() for m in await s.locator("mark").all()} == {"angebot"}
         # Das Suchwort steht nie in einer Adresse (weder der Schnittstelle noch der Seite).
         assert not [a for a in anfragen if "angebot" in a.lower()] and "angebot" not in s.url.lower()
-        assert any(a.endswith("/api/suche") for a in anfragen)
+        assert any(a.endswith("/api/suche/alles") for a in anfragen)  # #92: ein Aufruf für alle Bereiche
         ziel = unterhaltungen.pop()
         await s.locator(f'a.treffer[href="#/unterhaltung/{ziel}"]').click()
         await s.wait_for_function("(n) => location.hash === '#/unterhaltung/' + n", arg=ziel)
