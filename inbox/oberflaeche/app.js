@@ -1603,16 +1603,18 @@ function stilGueltig(merkmal, wert) {
 function stilFeld(merkmal, wert) {
   const id = 'stil-feld-' + merkmal;
   const feld = STIL_WERTE[merkmal]
-    ? el('select', { id }, ...STIL_WERTE[merkmal].map((w) => el('option', { value: w, text: t('web.stil.wert.' + w) })))
+    ? el('select', { id }, ...(wert == null ? [el('option', { value: '', text: '–' })] : []),
+      ...STIL_WERTE[merkmal].map((w) => el('option', { value: w, text: t('web.stil.wert.' + w) })))
     : el('input', { id, type: 'text', maxlength: String(STIL_HOECHSTENS), autocomplete: 'off' });
-  feld.value = wert ?? (STIL_WERTE[merkmal] ? STIL_WERTE[merkmal][0] : '');
+  feld.value = wert ?? '';
   return [el('label', { for: id, text: t('web.stil.' + merkmal) }), feld];
 }
 
 // Block zum Ändern (web.stil.aendern_titel) an der Zeile. Gesendet werden nur geänderte Felder, und erst wenn alle
 // gültig sind; ein Feld ohne Wert, das leer bleibt, zählt als unverändert. Scheitert ein Aufruf nach einem gelungenen
 // (Gruß und Unterschrift), zeigt `teilweise` den gespeicherten Stand; der Block bleibt offen mit der Meldung.
-function stilBlock(pfad, merkmale, stil, laden, teilweise) {
+// `titel` (Setup, #182) ersetzt den Namen des ersten Merkmals.
+function stilBlock(pfad, merkmale, stil, laden, teilweise, titel) {
   const felder = merkmale.map((m) => stilFeld(m, stil.merkmale[m].wert));
   const fehler = ort();
   const sichern = el('button', { type: 'button', class: ['knopf', 'haupt'], text: t('web.stil.sichern') });
@@ -1640,27 +1642,29 @@ function stilBlock(pfad, merkmale, stil, laden, teilweise) {
     tun(sichern, werte.map(([merkmal, wert]) => ['/aendern', { merkmal, wert }]));
   });
   zuruecksetzen.addEventListener('click', () => tun(zuruecksetzen, merkmale.map((merkmal) => ['/zuruecksetzen', { merkmal }])));
-  const block = el('fieldset', { class: 'stil-block' }, el('legend', { text: fmt(t('web.stil.aendern_titel'), { merkmal: t('web.stil.' + merkmale[0]) }) }),
+  const block = el('fieldset', { class: 'stil-block' }, el('legend', { text: fmt(t('web.stil.aendern_titel'), { merkmal: titel ?? t('web.stil.' + merkmale[0]) }) }),
     ...felder.flat(), fehler, el('div', { class: 'knoepfe' }, sichern, zuruecksetzen));
   block.melden = () => fehler.fehler(t('web.fehler'));
   return block;
 }
 
-function stilZeile(pfad, merkmale, stil, laden, teilweise) {
+// Mit `titel` (Setup, #182) steht die Zeile unter diesem Titel und auch ohne Wert da („–“); an der Person ohne Titel
+// entfällt eine Zeile ohne Wert.
+function stilZeile(pfad, merkmale, stil, laden, teilweise, titel) {
   const eintraege = merkmale.map((m) => stil.merkmale[m]);
   const werte = merkmale.filter((m) => stil.merkmale[m].wert != null).map((m) => stilAnzeige(m, stil.merkmale[m].wert));
-  if (!werte.length) return null;
-  const titel = fmt(t('web.stil.aendern_titel'), { merkmal: t('web.stil.' + merkmale[0]) });
-  const knopf = el('button', { type: 'button', class: 'knapp', text: t('web.stil.aendern'), 'aria-label': titel, 'aria-expanded': 'false' });
+  if (!werte.length && !titel) return null;
+  const name = titel ?? t('web.stil.' + merkmale[0]);
+  const knopf = el('button', { type: 'button', class: 'knapp', text: t('web.stil.aendern'), 'aria-label': fmt(t('web.stil.aendern_titel'), { merkmal: name }), 'aria-expanded': 'false' });
   const platz = el('div');
   const zeile = el('div', { class: 'stil-zeile', 'data-merkmal': merkmale[0] },
-    el('div', { class: 'stil-kopf' }, el('span', { class: 'leise', text: t('web.stil.' + merkmale[0]) }), el('b', { text: werte.join(' · ') }), knopf));
+    el('div', { class: 'stil-kopf' }, el('span', { class: 'leise', text: name }), el('b', { text: werte.length ? werte.join(' · ') : '–' }), knopf));
   const geaendert = eintraege.filter((e) => e.herkunft === 'geaendert').map((e) => e.geaendert).sort().pop();
   if (geaendert) zeile.append(el('p', { class: ['klein', 'leise'], text: fmt(t('web.stil.geaendert'), { tag: kurzTagZahl(geaendert) }) }));
   zeile.append(platz);
   zeile.oeffnen = () => {
     knopf.setAttribute('aria-expanded', 'true');
-    platz.replaceChildren(stilBlock(pfad, merkmale, stil, laden, teilweise));
+    platz.replaceChildren(stilBlock(pfad, merkmale, stil, laden, teilweise, titel));
     platz.querySelector('input, select').focus();
     return platz.firstChild;
   };
@@ -2352,6 +2356,48 @@ function dauer(iso) {
   return new Intl.NumberFormat(document.documentElement.lang || undefined, { style: 'unit', unit: einheit, unitDisplay: 'long' }).format(wert);
 }
 
+// ---- Setup „Antworten“ (#182): Schalter fürs Vorbereiten, Senden je Mail-Konto, Stil allgemein und Unterschrift -------
+
+// Der Schalter steht sofort um; scheitert das Sichern, springt er zurück, und die Meldung erscheint.
+function antwortenSchalter(vorbereiten, fehler) {
+  const b = el('button', { type: 'button', class: 'schalter', role: 'switch', 'aria-checked': String(vorbereiten) },
+    el('span', { text: t('web.antworten.vorbereiten') }), el('i'));
+  let laeuft = false;
+  b.addEventListener('click', async () => {
+    if (laeuft) return;
+    laeuft = true;
+    const an = b.getAttribute('aria-checked') !== 'true';
+    b.setAttribute('aria-checked', String(an));
+    try {
+      await senden('/api/antworten/aendern', { vorbereiten: an });
+      fehler.leeren();
+    } catch {
+      b.setAttribute('aria-checked', String(!an));
+      fehler.fehler(t('web.fehler'));
+    }
+    laeuft = false;
+  });
+  return b;
+}
+
+function antwortenKonto(k) {
+  return el('p', { 'data-konto': k.kurzname }, el('b', { text: k.name }), ' · ',
+    k.senden ? t('web.antworten.senden_eingerichtet') : t('web.antworten.nur_lesen'),
+    ...(k.senden ? [] : [' ', el('a', { class: 'weg', href: t('web.antworten.senden_einrichten_ziel'), text: t('web.antworten.senden_einrichten') })]));
+}
+
+function einstellungenAntworten(daten, stil, laden, fehler) {
+  const pfad = '/api/stil';
+  const teilweise = async () => false;  // die Meldung steht im offenen Block; erneutes Sichern sendet, was noch fehlt
+  return el('section', { 'data-abschnitt': 'antworten' }, el('h2', { text: t('web.antworten.titel') }),
+    el('div', { class: 'karte' }, antwortenSchalter(daten.vorbereiten, fehler),
+      el('p', { class: ['klein', 'leise'], text: t('web.antworten.vorbereiten_satz') }), ...daten.konten.map(antwortenKonto),
+      el('h3', { text: t('web.antworten.stil_allgemein') }),
+      stilZeile(pfad, ['du_sie', 'anrede', 'gruss', 'laenge', 'sprache'], stil, laden, teilweise, t('web.antworten.neue_kontakte')),
+      stilZeile(pfad, ['unterschrift'], stil, laden, teilweise, t('web.stil.unterschrift')),
+      el('p', { class: ['klein', 'leise'], text: t('web.stil.allgemein') })));
+}
+
 function seiteEinstellungen() {
   const inhalt = el('div', { class: 'einstellungen-inhalt' });
   const fehler = ort();
@@ -2521,12 +2567,13 @@ function seiteEinstellungen() {
 
   async function laden() {
     try {
-      const [{ konten }, { gruppen }, { geraete }, { zugaenge, adresse }] = await Promise.all([holen('/api/konten'), holen('/api/gruppen'),
-        holen('/api/anmeldung/geraete'), holen('/api/zugaenge')]);
+      const [{ konten }, { gruppen }, { geraete }, { zugaenge, adresse }, antworten, { stil }] = await Promise.all([holen('/api/konten'),
+        holen('/api/gruppen'), holen('/api/anmeldung/geraete'), holen('/api/zugaenge'), holen('/api/antworten'), holen('/api/stil')]);
       fehler.leeren();
       const neu = gruppen.filter((g) => g.ausgewaehlt === null).length;
       inhalt.replaceChildren(el('h2', { text: t('web.einstellungen.quellen') }), ...konten.map(quelle),
         ...(gruppen.length ? [el('h2', { text: neu ? fmt(t('web.einstellungen.gruppen_neu'), { n: neu }) : t('web.einstellungen.gruppen') }), ...gruppen.map(gruppe)] : []),
+        einstellungenAntworten(antworten, stil, laden, fehler),
         el('h2', { text: t('web.einstellungen.geraete') }), ...geraete.filter((g) => !g.entzogen).map(geraet), hinzufuegen(),
         el('h2', { text: t('web.einstellungen.zugaenge') }), ...zugaenge.map(zugang), ...verbinden(adresse),
         dieses, vorratKarte, abmelden(), ...version);
