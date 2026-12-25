@@ -1083,6 +1083,15 @@ Spec: `docs/specs/fast/handgriffe-eingang.md` (#193, Teil von Epic #168). Nur Ob
 - **Texte:** Textkatalog Deutsch und Englisch (`texte_de.py`, `texte_en.py`).
 - **Tests:** `tests/test_oberflaeche_handgriffe.py` (Browser, erfundene Daten).
 
+## Stand der Technik nach #170 (Kanal und Verweis im Eingang)
+
+Spec: `docs/specs/fast/kanal-verweis-eingang.md` (#170, Variante B vom 25.12.2026).
+
+- **Mail:** `mail.rohnachricht` setzt `adresse` = `message://%3C<Message-ID>%3E` (ohne spitze Klammern, prozentkodiert; `mail.mail_adresse`), leer ohne Message-ID oder wenn die Adresse länger als 2000 Zeichen würde (Grenze des Speichers).
+- **Speicher:** Die Unterhaltungszeile nennt `letzte.adresse` (leer, wenn unbekannt); keine neue Spalte.
+- **Oberfläche:** `zeile()` (Eingang und „Heute“) mit `kanalKachel`, Konto-Zeile bei Mail (`web.eingang.konto`) und `originalPfeil` (`web.eingang.original`); der Pfeil ist ein eigener Link im `li` neben `a.zeile` und gibt weder Tipp noch Wischen an die Zeile weiter.
+- **Offen:** Verweise für WhatsApp, Signal, iMessage und LinkedIn aus den Abrufern und der Verweis auf die einzelne Mail in Gmail im Browser sind #212.
+
 ## Stand der Technik nach #120 (Antworten in der Unterhaltung)
 
 Spec: `docs/specs/fast/antworten-web-unterhaltung.md`. Oberfläche in `inbox/oberflaeche/app.js` und `app.css`, Texte `web.antwort.*` und `web.heute.marke_entwurf`; keine neue Route, kein Schema, Senden-Weg und Konnektor unverändert.

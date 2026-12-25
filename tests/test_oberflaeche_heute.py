@@ -227,11 +227,15 @@ async def test_wartende_mehr_fuehrt_zum_eingang(dienst, monat, browser):  # AC-1
 @pytest.mark.parametrize("farben", ["light", "dark"])
 @pytest.mark.parametrize("groesse", [HANDY, RECHNER])
 @pytest.mark.parametrize("pfad", ["/#/heute", "/#/ueberblick"])
-async def test_masse_und_barrierefreiheit_mit_daten(dienst, monat, browser, farben, groesse, pfad):  # AC-12
+async def test_masse_und_barrierefreiheit_mit_daten(dienst, monat, browser, farben, groesse, pfad):  # AC-12; #170 AC-9
     speicher, _ = monat
     _abgelegt(speicher)
     _termine(speicher)
     wartende(speicher, 2)
+    _mail_wartet(speicher)
+    for u in speicher.heute()["wartet_auf_mich"]["unterhaltungen"][:3]:
+        speicher.db.execute("UPDATE nachrichten SET adresse = ? WHERE id = ? AND adresse = ''",
+                            ("whatsapp://send?phone=4917100000001", u["letzte"]["id"]))
     quelle = speicher.konto_anlegen({"kanal": "mail", "kurzname": "gm", "bezeichnung": "Geschäftliche E-Mail"})["id"]
     speicher.konto_zustand_setzen(quelle, "gestoert", "verbindung")
     async with seite(dienst, browser, groesse, angemeldet=True, farben=farben, pfad=pfad) as s:
@@ -390,3 +394,63 @@ async def test_91_leerzustand_und_reiner_text(dienst, speicher, ohne_beispiel, b
         await s.locator("ul.zusagen").wait_for()
         assert await s.get_by_text("Gerade ist nichts offen.").count() == 0
         assert await s.locator("ul.zusagen b, ul.zusagen img").count() == 0 and "<b>fett</b>" in await _text(s, "ul.zusagen")
+
+
+# ---- #170: Kanal und Verweis ins Original (docs/specs/fast/kanal-verweis-eingang.md) --------------------------------
+
+MAIL_ADRESSE = "message://%3Cgruss-170%40sommer-familie.example%3E"
+
+
+def _mail_wartet(speicher) -> int:
+    """Eine Mail von Ida, die auf Antwort wartet, mit Adresse zum Öffnen in der Mail-App."""
+    konto = speicher.konto_anlegen({"kanal": "mail", "kurzname": "pv", "bezeichnung": "privat"})["id"]
+    ida = {"art": "mail", "wert": "ida@sommer-familie.example", "name": "Ida Sommer"}
+    speicher.rohnachricht_aufnehmen(konto, {
+        "kennung": "<gruss-170@sommer-familie.example>", "verweise": [], "unterhaltung": {"titel": "Grüße", "art": "direkt"},
+        "zeit": "2026-12-01T07:00:00Z", "richtung": "eingehend", "von": ida, "an": [], "betreff": "Grüße", "text": "Hallo",
+        "adresse": MAIL_ADRESSE})
+    return konto
+
+
+@pytest.mark.parametrize("browser", BROWSER)
+async def test_170_kachel_konto_und_pfeil_in_heute(dienst, speicher, ohne_beispiel, browser):  # #170 AC-3 bis AC-7
+    wartende(speicher, 2)
+    _mail_wartet(speicher)
+    liste = speicher.heute()["wartet_auf_mich"]["unterhaltungen"]
+    chat = next(u for u in liste if u["konto"]["kanal"] == "whatsapp")
+    speicher.db.execute("UPDATE nachrichten SET adresse = ? WHERE id = ?", ("javascript:alert(1)", chat["letzte"]["id"]))
+    mail_u = next(u for u in liste if u["konto"]["kanal"] == "mail")
+    async with seite(dienst, browser, HANDY, angemeldet=True) as s:
+        await s.locator("ul.eingang a.zeile").first.wait_for()
+        zeilen = await s.evaluate("""() => [...document.querySelectorAll('ul.eingang > li')].map((li) => {
+          const a = li.querySelector(':scope > a.zeile'), wort = a.querySelector('.kanal .kanalwort');
+          const p = li.querySelector(':scope > a.original'), r = p?.getBoundingClientRect();
+          return { href: a.getAttribute('href'), zeichen: a.querySelector('.kanal .kanalzeichen')?.textContent ?? null,
+            wort: wort?.textContent ?? null, groesse: wort ? parseFloat(getComputedStyle(wort).fontSize) : 0,
+            konto: a.querySelector('.konto')?.textContent ?? null, verschachtelt: a.querySelectorAll('a').length,
+            pfeil: p ? [p.getAttribute('href'), p.getAttribute('aria-label'), r.width, r.height] : null };
+        })""")
+        assert len(zeilen) == len(liste) == 3
+        for z in zeilen:
+            u = next(u for u in liste if z["href"] == f"#/unterhaltung/{u['id']}")
+            kanal = u["konto"]["kanal"]
+            assert (z["zeichen"], z["wort"]) == (t("web.kanalzeichen." + kanal), t("web.kanal." + kanal)) and z["groesse"] >= 11, z
+            assert z["konto"] == ("Konto privat" if kanal == "mail" else None) and z["verschachtelt"] == 0, z
+            if u["id"] == mail_u["id"]:
+                ziel, name, breite, hoehe = z["pfeil"]
+                assert ziel == MAIL_ADRESSE and name == t("web.eingang.original") and breite >= 44 and hoehe >= 44, z
+            else:
+                assert z["pfeil"] is None, z  # ohne oder mit unbekannter Adresse (javascript:)
+        # Der Pfeil gibt den Tipp nicht an die Zeile weiter; das Verlassen der Seite hält der Test an.
+        zeile = s.locator("ul.eingang > li").filter(has=s.locator(f'a.zeile[href="#/unterhaltung/{mail_u["id"]}"]'))
+        await zeile.evaluate("""(li) => {
+          window.zeileGetippt = 0;
+          li.addEventListener('click', () => { window.zeileGetippt += 1; });
+          li.querySelector('a.original').addEventListener('click', (e) => e.preventDefault());
+        }""")
+        vorher = await s.evaluate("location.hash")
+        await zeile.get_by_role("link", name=t("web.eingang.original"), exact=True).click()
+        await s.wait_for_timeout(300)
+        assert await s.evaluate("location.hash") == vorher and await s.evaluate("window.zeileGetippt") == 0
+        await zeile.locator("a.zeile").click()
+        await s.wait_for_function("(h) => location.hash === h", arg=f"#/unterhaltung/{mail_u['id']}")
