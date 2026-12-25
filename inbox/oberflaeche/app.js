@@ -156,6 +156,8 @@ function zeile(u) {
   const betreff = gruppe ? '' : u.titel || (u.konto.kanal === 'mail' ? t('web.eingang.ohne_titel') : '');
   const kopf = el('p', { class: 'kopf' }, el('b', { text: name }));
   if (u.wartet_auf_dich) kopf.append(' ', el('span', { class: 'zeichen', text: t('web.eingang.zeichen') }));
+  // Eine wichtige Person (#207): Marke als Wort und grüne Kante; der Dienst stellt sie in ihrem Bereich nach oben.
+  if (u.wichtig) kopf.append(' ', el('span', { class: 'marke-wichtig', text: t('web.eingang.marke_wichtig') }));
   const a = el('a', { class: 'zeile', href: '#/unterhaltung/' + u.id },
     el('span', { class: 'kanal', role: 'img', 'aria-label': t('web.kanal.' + u.konto.kanal), text: t('web.kanalzeichen.' + u.konto.kanal) }),
     el('div', { class: 'inhalt' }, kopf,
@@ -164,6 +166,7 @@ function zeile(u) {
     el('time', { datetime: u.letzte_zeit, text: zeitText(u.letzte_zeit) }));
   if (unterhaltungNummer() === String(u.id)) a.setAttribute('aria-current', 'true');
   const li = el('li', { 'data-unterhaltung': String(u.id) }, a);
+  if (u.wichtig) li.classList.add('wichtig');
   zeileHandgriffe(li, u);
   return li;
 }
@@ -339,34 +342,47 @@ function zeileHandgriffe(li, u) {
   wischen(li.querySelector('a.zeile'), () => li.handgriff('erledigt'));
 }
 
-// Die Leiste einer Unterhaltung mit einem Gegenüber: Erledigt und, je nach Einstufung, Nicht oder Doch persönlich.
-// `auffrischen` lädt danach den Stand vom Dienst; die Tasten rufen stelle.handgriff.
+// Die Leiste einer Unterhaltung mit einem Gegenüber: Erledigt, Wichtig bzw. Nicht mehr wichtig (#207) und, je nach
+// Einstufung, Nicht oder Doch persönlich. `auffrischen` lädt danach den Stand vom Dienst; die Tasten rufen stelle.handgriff.
+// „Nicht mehr wichtig“ nimmt den geltenden Eintrag zurück: Der Handgriff wichtig liefert ihn, ohne einen neuen anzulegen.
 function handgriffLeiste(stelle, unt, auffrischen) {
   stelle.handgriff = null;
   if (!einGegenueber(unt)) return stelle.replaceChildren();
   const fehler = ort();
-  const knoepfe = ['erledigt', unt.persoenlich ? 'nicht_persoenlich' : 'doch_persoenlich'].map((art) => {
+  const knoepfe = ['erledigt', unt.wichtig ? 'nicht_mehr_wichtig' : 'wichtig', unt.persoenlich ? 'nicht_persoenlich' : 'doch_persoenlich'].map((art) => {
     const k = el('button', { type: 'button', class: 'knapp', 'data-art': art, text: t('web.handgriff.' + art) });
     k.addEventListener('click', () => stelle.handgriff(art));
     return k;
   });
   stelle.handgriff = async (art) => {
     const fokus = stelle.contains(document.activeElement);
+    const platz = knoepfe.indexOf(document.activeElement);
+    const aufheben = art === 'nicht_mehr_wichtig';
     for (const k of knoepfe) k.disabled = true;
-    const h = await handgriffSenden(art, unt, fehler);
+    let h = await handgriffSenden(aufheben ? 'wichtig' : art, unt, fehler);
+    if (h && aufheben) {
+      try {
+        await senden(`/api/handgriffe/${h.id}/zurueck`, {});
+        if (handgriffStand.letzter?.h.id === h.id) hinweisLeeren();
+      } catch (f) {
+        fehler.fehler(f.meldung || t('web.fehler'));
+        h = null;
+      }
+    }
     for (const k of knoepfe) k.disabled = false;
     if (!h) return;
-    hinweisZeigen(h, unt, auffrischen);
+    if (!aufheben) hinweisZeigen(h, unt, auffrischen);
     await auffrischen();
-    if (fokus) (stelle.querySelector(`[data-art="${art}"]`) ?? stelle.querySelector('button'))?.focus();
+    // Der Fokus bleibt auf demselben Knopf oder an derselben Stelle der Leiste (Wichtig wird zu Nicht mehr wichtig).
+    if (fokus) (stelle.querySelector(`[data-art="${art}"]`) ?? stelle.querySelectorAll('button')[platz] ?? stelle.querySelector('button'))?.focus();
   };
   return stelle.replaceChildren(...knoepfe, fehler);
 }
 
-// Tasten im Eingang, nicht in Eingabefeldern: E, N und P auf die markierte Zeile oder die offene Unterhaltung, Z nimmt den
-// letzten Handgriff zurück, J und K springen zwischen den Zeilen, ? zeigt die Hilfe. S und W kommen erst mit #206 und #207.
-const TASTEN_ARTEN = { e: 'erledigt', n: 'nicht_persoenlich', p: 'doch_persoenlich' };
-const TASTEN_HILFE = ['e', 'n', 'p', 'z', 'jk', 'hilfe'];
+// Tasten im Eingang, nicht in Eingabefeldern: E, W (#207), N und P auf die markierte Zeile oder die offene Unterhaltung,
+// Z nimmt den letzten Handgriff zurück, J und K springen zwischen den Zeilen, ? zeigt die Hilfe. S kommt erst mit #206.
+const TASTEN_ARTEN = { e: 'erledigt', w: 'wichtig', n: 'nicht_persoenlich', p: 'doch_persoenlich' };
+const TASTEN_HILFE = ['e', 'w', 'n', 'p', 'z', 'jk', 'hilfe'];
 
 function tastenHilfe() {
   const zurueck = document.activeElement;

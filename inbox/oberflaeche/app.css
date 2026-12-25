@@ -292,6 +292,9 @@ ul.eingang a.zeile, ul.ausgeblendet a.zeile {
 }
 
 ul.eingang a.zeile[aria-current="true"], ul.ausgeblendet a.zeile[aria-current="true"] { border: 2px solid var(--ac); padding: 11px 13px; }
+/* Wichtige Person (#207): grüne Kante in der App-Farbe und die Marke „wichtig“ als Wort */
+ul.eingang > li.wichtig > a.zeile { border-left: 4px solid var(--ac); padding-left: 11px; }
+ul.eingang .marke-wichtig { display: inline-block; padding: 1px 9px; font-size: 13px; font-weight: 600; color: var(--ac); background: var(--tint); border-radius: 99px; }
 
 ul.eingang .kanal, ul.ausgeblendet .kanal {
   flex: 0 0 28px;

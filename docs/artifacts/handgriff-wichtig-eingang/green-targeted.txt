@@ -1,0 +1,19 @@
+============================= test session starts ==============================
+platform darwin -- Python 3.13.18, pytest-9.2.0, pluggy-1.7.0
+rootdir: /Users/hem/Developer/unified-inbox-app/.claude/worktrees/enumerated-forging-plum
+configfile: pytest.ini
+plugins: aiohttp-1.1.1, asyncio-1.5.0
+asyncio: mode=Mode.AUTO, debug=False, asyncio_default_fixture_loop_scope=function, asyncio_default_test_loop_scope=function
+collected 244 items
+
+tests/test_handgriff_wichtig.py ...........                              [  4%]
+tests/test_oberflaeche_wichtig.py .s..s...s..s..s..s..s..s..s..s..s..    [ 18%]
+tests/test_handgriffe.py ........................                        [ 28%]
+tests/test_oberflaeche_handgriffe.py .s..s..s..s..s..s..s..s..s..        [ 40%]
+tests/test_eingang_bereiche.py ............                              [ 45%]
+tests/test_oberflaeche_eingang.py .s..s..s..s..s..s..s..s..s..s..s..s.   [ 59%]
+tests/test_personen.py ........................................          [ 76%]
+tests/test_speicher.py ................................................. [ 96%]
+.........                                                                [100%]
+
+================== 212 passed, 32 skipped in 79.52s (0:01:19) ==================

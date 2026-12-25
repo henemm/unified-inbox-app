@@ -205,8 +205,7 @@ async def test_tasten_im_eingang(dienst, monat, browser):  # AC-4, AC-7
         await s.wait_for_function("(sel) => !document.querySelector(sel).textContent.trim()", arg=HINWEIS)
         assert speicher.absender_persoenlich_liste() == []
         vorher = len(anfragen)
-        for taste in ("s", "w"):  # Später und Wichtig kommen erst mit #206 und #207
-            await s.keyboard.press(taste)
+        await s.keyboard.press("s")  # Später kommt erst mit #206; W (Wichtig, #207) prüft test_oberflaeche_wichtig.py
         await s.get_by_label(t("web.eingang.alle_kanaele")).focus()
         await s.keyboard.press("e")  # nicht in Eingabefeldern
         await s.wait_for_timeout(300)

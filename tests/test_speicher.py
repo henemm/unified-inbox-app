@@ -425,7 +425,8 @@ def test_volltext_folgt_den_nachrichten(post):
 
 def test_fuer_claude_fehlt_alles_ausgenommene(monat):
     s, nummern = monat
-    alle = s.unterhaltungen(anzahl=200)["unterhaltungen"]
+    # Das Feld wichtig (#207) gibt es nur für den Betreiber; verglichen wird ohne es.
+    alle = [{k: v for k, v in u.items() if k != "wichtig"} for u in s.unterhaltungen(anzahl=200)["unterhaltungen"]]
     claude = s.unterhaltungen(anzahl=200, fuer_claude=True)["unterhaltungen"]
     fehlt = [u for u in alle if u not in claude]
     # Es fehlen genau: das Konto „Mail Beirat“ und die Unterhaltungen mit Dr. Helene Voss (Mail und Signal).
