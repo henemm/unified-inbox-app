@@ -571,5 +571,5 @@ button.link { display: inline; width: auto; min-height: 44px; margin: 0; padding
 .wer-nachschlagen, .wer-ergebnis { overflow-wrap: anywhere; }
 .wer-nachschlagen > p { margin: 0 0 6px; }
 .wer-ergebnis .wer-angabe { margin: 8px 0; }
-.wer-ergebnis a, .wer-nachschlagen a { color: var(--ac); }
+.wer-nachschlagen a { padding: 14px 0; /* Trefferfläche mindestens 44 px, der Link bleibt im Textfluss */ color: var(--ac); text-decoration: underline; }
 .wer-felder label:first-child { margin-top: 8px; }

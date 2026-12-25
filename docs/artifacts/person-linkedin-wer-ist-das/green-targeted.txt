@@ -4,16 +4,11 @@ rootdir: .
 configfile: pytest.ini
 plugins: aiohttp-1.1.1, asyncio-1.5.0
 asyncio: mode=Mode.AUTO, debug=False, asyncio_default_fixture_loop_scope=function, asyncio_default_test_loop_scope=function
-collected 194 items
+collected 76 items
 
-tests/test_nachschlagen.py ............................................. [ 23%]
-...........................................                              [ 45%]
-tests/test_oberflaeche_wer_ist_das.py .................................. [ 62%]
-...                                                                      [ 64%]
-tests/test_oberflaeche_person_seite.py ................................. [ 81%]
-                                                                         [ 81%]
-tests/test_linkedin_nachschlagen_web.py ......................           [ 92%]
-tests/test_eingang.py .....                                              [ 95%]
-tests/test_seiten.py .........                                           [100%]
+tests/test_oberflaeche_personen.py ......                                [  7%]
+tests/test_oberflaeche_wer_ist_das.py .................................. [ 52%]
+...                                                                      [ 56%]
+tests/test_oberflaeche_person_seite.py ................................. [100%]
 
-======================== 194 passed in 74.84s (0:01:14) ========================
+======================== 76 passed in 100.72s (0:01:40) ========================
