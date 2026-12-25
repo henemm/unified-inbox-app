@@ -22,6 +22,8 @@ import pytest
 WURZEL = Path(__file__).resolve().parents[1]
 BETRIEB = WURZEL / "betrieb"
 SKRIPT = BETRIEB / "aktualisieren.sh"
+# Das Skript sperrt mit `flock` (Linux-Server); wo das Programm fehlt (macOS), läuft die Prüfung nur auf GitHub.
+pytestmark = pytest.mark.skipif(shutil.which("flock") is None, reason="flock fehlt (nur Linux)")
 VORLAGEN = ("inbox.service", "nginx-inbox-zone.conf", "nginx-inbox.conf", "aktualisieren.sh")
 
 # Startet der Dienst, hebt der Stand die Schemastufe (user_version) und hinterlässt Reste im Journal.

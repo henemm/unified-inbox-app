@@ -80,6 +80,8 @@ Seit #124 hat der Senden-Weg seine Tür: `POST /api/nachrichten/{id}/antwort`, n
 
 **Erste Schreibstelle an einer Quelle, Ausnahme zu „nur lesen“:** Nach erfolgreichem Senden legt der Dienst eine Kopie der gesendeten Mail im Ordner „Gesendet“ des Postfachs ab (IMAP APPEND, als gelesen). Das ist alles, was er dort schreibt: eine neue Mail, je Sendung einmal, nichts markieren, verschieben oder löschen. Der Abruf bleibt nur lesend und öffnet Ordner weiter mit EXAMINE. Abschalten lässt sich die Ablage je Postfach (`_SMTP_ABLEGEN=nein`); bei `auto` unterbleibt sie für Server, die selbst ablegen (Gmail, Microsoft 365/Outlook). Scheitert sie, bleibt die Antwort gesendet und der Grund steht getrennt im Protokoll, ohne Zugangsdaten.
 
+Stilprofil (#118): Es wird nur aus gesendeten Mails gerechnet und speichert Merkmale (Du/Sie, Sprache, Anrede, Gruß, Unterschrift bis 80 Zeichen, Länge), keine Mailtexte. Für Claude gilt „Nicht für Claude“: Eine ausgenommene Person ist `unbekannt`, und das Profil wird beim Lesen nur aus Mails gerechnet, die Claude sehen darf. Der Konnektor kann es nur lesen (`stil_lesen`), nicht ändern. Die Messung auf der Instanz läuft getrennt in #133.
+
 Grenzen: Ein Absturz zwischen Senden und Ablage oder ein Datenbankfehler beim Speichern der Ablage lässt `ablage = offen` stehen; die Antwort meldet dann trotzdem `gesendet`. Die Trigger schützen das Protokoll gegen Ändern und Löschen über SQL, nicht gegen das Löschen der Datenbankdatei oder `DROP TABLE`.
 
 ## Server

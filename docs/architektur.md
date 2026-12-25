@@ -105,6 +105,8 @@ Die einzige Tür zum Senden ist `POST /api/nachrichten/{id}/antwort` der Web-Sch
 
 ### Keine KI im Dienst
 
+Auch das Stilprofil (#118, `inbox/stil.py`, Tabelle `stilprofile` seit Datenbank-Stufe 20) entsteht ohne Modell: Wortlisten und Zählregeln über die gesendeten Mails. Claude liest es über den Konnektor (`stil_lesen`) nur und ändert es nicht ([Stand der Technik](umsetzung.md#stand-der-technik-nach-118-stilprofil-nach-regeln-aus-gesendet)).
+
 Der Dienst ruft kein Sprachmodell auf. Alles Unscharfe (zusammenfassen, einschätzen, Herkunft vermuten) macht Claude von außen über den Konnektor und schreibt das Ergebnis mit Beleg zurück. Vorteile: Der Dienst bleibt einfach und prüfbar, er funktioniert auch ohne KI, und es ist immer sichtbar, was Tatsache und was Einschätzung ist.
 
 ## „Wer ist das?“ (Teil 14a)

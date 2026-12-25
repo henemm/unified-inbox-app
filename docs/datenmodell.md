@@ -130,6 +130,16 @@ Die Prüfung sitzt an einer Stelle im `speicher`, nicht in den einzelnen Werkzeu
 
 Ein Termin kann mehrere Herkunfts-Nachrichten haben (Vorschlag, Zusage, Verschiebung).
 
+## Stilprofil (#118)
+
+Aus den gesendeten Mails nach Regeln ermittelt (`inbox/stil.py`), je Person und allgemein. Tabelle `stilprofile` (seit Datenbank-Stufe 20), eine Zeile je Person (leer: allgemein) und Merkmal, aus allen gesendeten Mails (Sicht des Betreibers):
+
+- **merkmal:** `du_sie` (`du`/`sie`), `sprache` (`de`/`en`), `anrede`, `gruss`, `unterschrift` (Text bis 80 Zeichen), `laenge` (`kurz`/`mittel`/`lang`).
+- **Ermittelt:** `wert`, `mails` (Zahl der Mails, höchstens die letzten 30), `zuletzt` (Zeit der jüngsten Mail).
+- **Geändert:** `aenderung`, `geaendert` (Zeit); gilt auch in dem, was Claude sieht. Herkunft ist `geaendert`, solange eine Änderung da ist, sonst `ermittelt`; das Ermitteln überschreibt eine Änderung nie, erst „Wie ermittelt“ (`stil_zuruecksetzen`) entfernt sie.
+
+Was Claude sieht, wird beim Lesen aus den Mails gerechnet, die Claude in dem Moment sehen darf (nicht gespeichert); so folgt es jeder Änderung von „Nicht für Claude“ an Konto, Person oder Kennung sofort. Wird eine Person gelöscht, geht ihr Profil mit.
+
 ## Was Claude schreibt
 
 Alles in eigenen Tabellen, getrennt von den Tatsachen:

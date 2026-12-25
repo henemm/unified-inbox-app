@@ -226,6 +226,25 @@ def person_lesen(speicher: Speicher, e: dict, sprache: str) -> tuple[str, dict]:
     return "\n".join(zeilen), {"personen": [p["id"]]}
 
 
+def stil_lesen(speicher: Speicher, e: dict, sprache: str) -> tuple[str, dict]:
+    """Stilprofil einer Person oder das allgemeine (Issue #118), nur lesen; Werte aus eigenen Mails stehen auf einer Zeile."""
+    t = lambda schluessel, **angaben: texte.text(sprache, schluessel, **angaben)  # noqa: E731
+    profil = speicher.stil(e.get("person"), fuer_claude=True)
+    if profil["person"] is None:
+        zeilen = [t("konnektor.stil_kopf_allgemein", mails=profil["mails"])]
+    else:
+        zeilen = [_zeile(t("konnektor.person_kopf", nummer=profil["person"]),
+                         t("konnektor.stil_kopf_person", gilt=t("konnektor.stil_gilt." + profil["gilt"]), mails=profil["mails"]))]
+    for merkmal, eintrag in profil["merkmale"].items():
+        if eintrag["herkunft"] == "geaendert":
+            herkunft = t("konnektor.stil_geaendert", am=eintrag["geaendert"])
+        else:
+            herkunft = t("konnektor.stil_ermittelt", mails=eintrag["mails"], zuletzt=eintrag["zuletzt"] or "–")
+        wert = _kopf(eintrag["wert"]) if eintrag["wert"] is not None else t("konnektor.stil_ohne")
+        zeilen.append(f"{t('konnektor.stil.' + merkmal)}: {wert} ({herkunft})")
+    return "\n".join(zeilen), ({"personen": [profil["person"]]} if profil["person"] is not None else {})
+
+
 def offenes_lesen(speicher: Speicher, e: dict, sprache: str) -> tuple[str, dict]:
     wer = e.get("wer", "wartet_auf_mich")
     if wer not in OFFEN_ARTEN:
@@ -478,6 +497,7 @@ WERKZEUGE = {
             "required": ["text", "belege"], "additionalProperties": False}}}, ("tag", "aussagen")), ueberblick_schreiben),
     "ueberblick_lesen": Werkzeug("konnektor.werkzeug.ueberblick_lesen", _schema({"tag": _TEXT}), ueberblick_lesen),
     "heute_lesen": Werkzeug("konnektor.werkzeug.heute_lesen", _schema({}), heute_lesen),
+    "stil_lesen": Werkzeug("konnektor.werkzeug.stil_lesen", _schema({"person": _NUMMER}), stil_lesen),
 }
 
 
