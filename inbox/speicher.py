@@ -38,6 +38,8 @@ GRUPPE_FRIST_TAGE = 30  # so lange bleiben die Nachrichten einer abgewählten Gr
 LESEPROTOKOLL_TAGE = 90  # so lange bleibt ein Eintrag im Leseprotokoll
 LESEPROTOKOLL_ARTEN = ("unterhaltungen", "nachrichten", "personen", "termine", "konten")
 EINSCHAETZUNGEN = ("wichtig", "kann_warten", "erledigt")
+# Handgriffe im Eingang, die das Protokoll festhält (#192). Wirkung haben nur erledigt, doch_persoenlich, nicht_persoenlich.
+HANDGRIFF_ARTEN = ("erledigt", "spaeter", "nicht_persoenlich", "doch_persoenlich", "wichtig", "original_antworten", "stimmt_nicht")
 EINORDNUNG_TEXT = 500  # so lang darf der Text einer Einordnung von Claude höchstens sein
 # Worauf sich eine Einordnung von Claude beziehen kann, je Art.
 EINORDNUNG_BEZUEGE = {"einschaetzung": ("unterhaltung",), "zusammenfassung": ("unterhaltung", "person"),
@@ -491,6 +493,23 @@ SCHEMA = (
     CREATE UNIQUE INDEX entwuerfe_ein_offener ON entwuerfe(nachricht_id, herkunft) WHERE zustand = 'offen';
     CREATE INDEX entwuerfe_tag ON entwuerfe(herkunft, zeit);
     """,
+    # Stufe 25 (Protokoll der Handgriffe, #192): je Handgriff im Eingang ein Eintrag mit Zeit, Art, Absender, Konto, Kanal,
+    # Betreff-Muster (regeln.betreff_muster, nie der Betreff selbst, nie Nachrichtentext) und ob geantwortet wurde.
+    # wirkung = 1: der Handgriff hat etwas geändert, das die Rücknahme wieder aufhebt. Zurückgenommen wird nur markiert
+    # (zurueck), nie gelöscht; verschwinden Unterhaltung, Kennung oder Konto, bleibt der Eintrag mit leerem Verweis.
+    """
+    CREATE TABLE handgriffe (
+        id INTEGER PRIMARY KEY, zeit TEXT NOT NULL,
+        art TEXT NOT NULL CHECK (art IN ('erledigt', 'spaeter', 'nicht_persoenlich', 'doch_persoenlich', 'wichtig', 'original_antworten', 'stimmt_nicht')),
+        unterhaltung_id INTEGER REFERENCES unterhaltungen(id) ON DELETE SET NULL,
+        absender_id INTEGER REFERENCES kennungen(id) ON DELETE SET NULL,
+        konto_id INTEGER REFERENCES konten(id) ON DELETE SET NULL, kanal TEXT NOT NULL DEFAULT '',
+        betreff_muster TEXT NOT NULL DEFAULT '', geantwortet INTEGER NOT NULL DEFAULT 0,
+        wirkung INTEGER NOT NULL DEFAULT 0, zurueck TEXT);
+    CREATE INDEX handgriffe_zeit ON handgriffe(zeit, id);
+    CREATE INDEX handgriffe_unterhaltung ON handgriffe(unterhaltung_id);
+    CREATE INDEX handgriffe_absender ON handgriffe(absender_id);
+    """,
 )
 ZUSAGEN = ("zugesagt", "abgesagt", "vielleicht", "offen")  # Zusage eines Teilnehmers; None heißt unbekannt
 AUSGANG_ERGEBNISSE = ("gesendet", "abgelehnt", "teilweise", "fehler")  # Endwerte; davor steht jeder Eintrag auf „offen“
@@ -661,6 +680,7 @@ class Speicher:
         for nummer in range(stufe, len(SCHEMA)):
             self.db.executescript("BEGIN;" + SCHEMA[nummer] + f"PRAGMA user_version = {nummer + 1}; COMMIT;")
         self._abgleich = len(SCHEMA) >= 5  # ohne Stufe 5 (nur in Tests mit verkürztem Schema) kein Abgleich mit LinkedIn
+        self._handgriffe = len(SCHEMA) >= 25  # ohne Stufe 25 (nur in Tests mit verkürztem Schema) kein Protokoll der Handgriffe
 
     class _Schreiben:
         """Eine Änderung als Ganzes: alles oder nichts. Hat sie etwas bewirkt, zählt der Stand eins weiter."""
@@ -2389,6 +2409,8 @@ class Speicher:
             db.execute("UPDATE verlauf SET gegenstand_id = ? WHERE gegenstand = 'unterhaltung' AND gegenstand_id = ?", (bleibt, weg))
             db.execute("UPDATE OR IGNORE wartend SET unterhaltung_id = ? WHERE unterhaltung_id = ?", (bleibt, weg))
             db.execute("UPDATE OR IGNORE erledigt SET unterhaltung_id = ? WHERE unterhaltung_id = ?", (bleibt, weg))
+            if self._handgriffe:
+                db.execute("UPDATE handgriffe SET unterhaltung_id = ? WHERE unterhaltung_id = ?", (bleibt, weg))
             db.execute("UPDATE unterhaltungen SET titel = ? WHERE id = ? AND titel = ''", (gefunden[weg]["titel"], bleibt))
             db.execute("DELETE FROM unterhaltungen WHERE id = ?", (weg,))
         db.execute("UPDATE unterhaltungen SET anzahl = (SELECT COUNT(*) FROM nachrichten WHERE unterhaltung_id = :u),"
@@ -2840,13 +2862,23 @@ class Speicher:
             kennung = self._kennung(_nur(angabe, {"art", "wert"}))
             if kennung["eigen"]:
                 raise Fehler("eigene_kennung")
-            if wert:
-                if db.execute("INSERT OR IGNORE INTO persoenliche_absender (kennung_id, am, wer) VALUES (?, ?, ?)",
-                              (kennung["id"], _jetzt(), wer)).rowcount:
-                    self._vermerken(wer, "kennung", kennung["id"], "persoenlich", persoenlich=True)
-            elif db.execute("DELETE FROM persoenliche_absender WHERE kennung_id = ?", (kennung["id"],)).rowcount:
-                self._vermerken(wer, "kennung", kennung["id"], "persoenlich", persoenlich=False)
+            if self._persoenlich_aendern(kennung["id"], wert, wer):  # protokolliert selbst (#192)
+                if wert:
+                    self._von_hand("doch_persoenlich", "nicht_persoenlich", absender=kennung["id"])
+                else:
+                    self._von_hand("nicht_persoenlich", "doch_persoenlich", absender=kennung["id"])
         return {"art": kennung["art"], "wert": kennung["wert"], "persoenlich": bool(wert)}
+
+    def _persoenlich_aendern(self, kennung_id: int, persoenlich: bool, wer: str) -> bool:
+        """Legt einen Absender fest oder hebt das auf; True, wenn sich etwas geändert hat. Nur innerhalb einer Änderung."""
+        if persoenlich:
+            sql, werte = "INSERT OR IGNORE INTO persoenliche_absender (kennung_id, am, wer) VALUES (?, ?, ?)", (kennung_id, _jetzt(), wer)
+        else:
+            sql, werte = "DELETE FROM persoenliche_absender WHERE kennung_id = ?", (kennung_id,)
+        if not self.db.execute(sql, werte).rowcount:
+            return False
+        self._vermerken(wer, "kennung", kennung_id, "persoenlich", persoenlich=bool(persoenlich))
+        return True
 
     def absender_persoenlich_liste(self, fuer_claude: bool = False) -> list[dict]:
         """Alle Absender, die der Betreiber als persönlich festgelegt hat. Claude bekommt sie nicht (Einstellung des Betreibers)."""
@@ -2937,21 +2969,158 @@ class Speicher:
         Unterhaltung eingehend ist; die nächste eingehende Nachricht hebt das Abhaken von selbst auf."""
         self._nur_ich(wer)
         erledigt = bool(_wahr(erledigt))
-        with self._schreiben() as db:
+        with self._schreiben():
             u = self._unterhaltung_zeile(unterhaltung_id, False)
-            letzte = db.execute("SELECT id, richtung FROM nachrichten WHERE unterhaltung_id = ? ORDER BY zeit DESC, id DESC LIMIT 1",
-                                (u["id"],)).fetchone()
-            gilt = self._erledigt(u["id"], letzte["id"])
-            if erledigt and not gilt:
-                if u["art"] != "direkt" or letzte["richtung"] != "eingehend":
-                    raise Fehler("erledigt_nicht_moeglich")
-                db.execute("INSERT OR REPLACE INTO erledigt (unterhaltung_id, nachricht_id, am, wer) VALUES (?, ?, ?, ?)",
-                           (u["id"], letzte["id"], _jetzt(), wer))
-                self._vermerken(wer, "unterhaltung", u["id"], "erledigt", wert=True)
-            elif not erledigt and gilt:
-                db.execute("DELETE FROM erledigt WHERE unterhaltung_id = ?", (u["id"],))
-                self._vermerken(wer, "unterhaltung", u["id"], "erledigt", wert=False)
+            if self._erledigt_aendern(u, erledigt, wer):  # protokolliert selbst; Zurücknehmen ist das Rückgängig (#192)
+                if erledigt:
+                    self._von_hand("erledigt", None, unterhaltung=u["id"])
+                else:
+                    self._von_hand(None, "erledigt", unterhaltung=u["id"])
         return self.unterhaltung(u["id"])
+
+    def _erledigt_aendern(self, u, erledigt: bool, wer: str) -> bool:
+        """Hakt ab oder nimmt das zurück; True, wenn sich etwas geändert hat. Nur innerhalb einer Änderung."""
+        db = self.db
+        letzte = db.execute("SELECT id, richtung FROM nachrichten WHERE unterhaltung_id = ? ORDER BY zeit DESC, id DESC LIMIT 1",
+                            (u["id"],)).fetchone()
+        gilt = self._erledigt(u["id"], letzte["id"])
+        if erledigt and not gilt:
+            if u["art"] != "direkt" or letzte["richtung"] != "eingehend":
+                raise Fehler("erledigt_nicht_moeglich")
+            db.execute("INSERT OR REPLACE INTO erledigt (unterhaltung_id, nachricht_id, am, wer) VALUES (?, ?, ?, ?)",
+                       (u["id"], letzte["id"], _jetzt(), wer))
+        elif not erledigt and gilt:
+            db.execute("DELETE FROM erledigt WHERE unterhaltung_id = ?", (u["id"],))
+        else:
+            return False
+        self._vermerken(wer, "unterhaltung", u["id"], "erledigt", wert=erledigt)
+        return True
+
+    # ---- Protokoll der Handgriffe (#192) ------------------------------------------------------------------------
+    # Was der Betreiber im Eingang tut, ohne Nachrichtentext: Grundlage für spätere Regeln. Öffnen und Lesen zählen nicht.
+
+    _HANDGRIFF = ("SELECT h.*, kn.art AS absender_art, kn.wert AS absender_wert FROM handgriffe h"
+                  " LEFT JOIN kennungen kn ON kn.id = h.absender_id")
+
+    def _handgriff_aus(self, nummer: int) -> dict:
+        z = self._eins(self._HANDGRIFF + " WHERE h.id = ?", nummer)
+        absender = None if z["absender_art"] is None else {"art": z["absender_art"], "wert": z["absender_wert"]}
+        return {"id": z["id"], "zeit": z["zeit"], "art": z["art"], "unterhaltung": z["unterhaltung_id"], "absender": absender,
+                "konto": z["konto_id"], "kanal": z["kanal"], "betreff_muster": z["betreff_muster"],
+                "geantwortet": bool(z["geantwortet"]), "zurueckgenommen": z["zurueck"]}
+
+    def _absender_von(self, unterhaltung_id: int) -> int | None:
+        """Der fremde Absender der letzten eingehenden Nachricht einer Unterhaltung."""
+        z = self.db.execute("SELECT n.absender_id FROM nachrichten n JOIN kennungen kn ON kn.id = n.absender_id"
+                            " WHERE n.unterhaltung_id = ? AND n.richtung = 'eingehend' AND kn.eigen = 0"
+                            " ORDER BY n.zeit DESC, n.id DESC LIMIT 1", (unterhaltung_id,)).fetchone()
+        return z and z[0]
+
+    def _handgriff_eintragen(self, art: str, unterhaltung_id: int | None, absender_id: int | None, wirkung: bool) -> int:
+        """Schreibt einen Eintrag; nur innerhalb einer Änderung. Ohne Unterhaltung gilt die, in der der Absender zuletzt
+        geschrieben hat. Vom Betreff bleibt nur das Muster der letzten Nachricht, vom Text nichts."""
+        db = self.db
+        if unterhaltung_id is None and absender_id is not None:
+            z = db.execute("SELECT unterhaltung_id FROM nachrichten WHERE absender_id = ? ORDER BY zeit DESC, id DESC LIMIT 1",
+                           (absender_id,)).fetchone()
+            unterhaltung_id = z and z[0]
+        if art == "erledigt" and unterhaltung_id is not None:  # ein neues Abhaken löst ein älteres, noch geltendes ab
+            db.execute("UPDATE handgriffe SET zurueck = ? WHERE art = 'erledigt' AND unterhaltung_id = ? AND zurueck IS NULL",
+                       (_jetzt(), unterhaltung_id))
+        u = unterhaltung_id and db.execute(
+            "SELECT u.konto_id, k.kanal, (SELECT betreff FROM nachrichten WHERE unterhaltung_id = u.id ORDER BY zeit DESC, id DESC"
+            " LIMIT 1) AS betreff, EXISTS (SELECT 1 FROM nachrichten WHERE unterhaltung_id = u.id AND richtung = 'ausgehend')"
+            " AS geantwortet FROM unterhaltungen u JOIN konten k ON k.id = u.konto_id WHERE u.id = ?", (unterhaltung_id,)).fetchone()
+        if u:
+            kanal = u["kanal"]
+        else:  # ohne Unterhaltung: der Kanal folgt der Art der Kennung (mail ergibt mail)
+            kennung = absender_id and db.execute("SELECT art FROM kennungen WHERE id = ?", (absender_id,)).fetchone()
+            kanal = kennung["art"] if kennung else ""
+        return db.execute(
+            "INSERT INTO handgriffe (zeit, art, unterhaltung_id, absender_id, konto_id, kanal, betreff_muster, geantwortet, wirkung)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (_jetzt(), art, unterhaltung_id, absender_id, u["konto_id"] if u else None, kanal,
+             regeln.betreff_muster(u["betreff"]) if u else "", int(bool(u and u["geantwortet"])), int(wirkung))).lastrowid
+
+    def _handgriff_offen(self, art: str, unterhaltung: int | None = None, absender: int | None = None,
+                         mit_wirkung: bool = False) -> int | None:
+        """Der jüngste geltende Eintrag dieser Art zum Absender (wenn genannt) oder zur Unterhaltung; mit_wirkung: nur
+        einer, der etwas geändert hat."""
+        spalte, wert = ("absender_id", absender) if absender is not None else ("unterhaltung_id", unterhaltung)
+        z = self.db.execute(f"SELECT id FROM handgriffe WHERE art = ? AND {spalte} = ? AND zurueck IS NULL"
+                            + (" AND wirkung = 1" if mit_wirkung else "") + " ORDER BY id DESC LIMIT 1", (art, wert)).fetchone()
+        return z and z[0]
+
+    def _von_hand(self, art: str | None, gegenteil: str | None, unterhaltung: int | None = None, absender: int | None = None) -> None:
+        """Abhaken und Aufheben von Hand: Gilt ein Eintrag des Gegenteils, der etwas geändert hat, ist das dessen Rückgängig
+        und er wird als zurückgenommen markiert; sonst entsteht ein Eintrag mit Wirkung. Nur innerhalb einer Änderung."""
+        if not self._handgriffe:
+            return
+        alt = gegenteil and self._handgriff_offen(gegenteil, unterhaltung, absender, mit_wirkung=True)
+        if alt:
+            self.db.execute("UPDATE handgriffe SET zurueck = ? WHERE id = ?", (_jetzt(), alt))
+        elif art:
+            self._handgriff_eintragen(art, unterhaltung, absender, True)
+
+    def handgriff(self, art, unterhaltung_id: int, wer: str = "ich") -> dict:
+        """Ein Handgriff im Eingang (HANDGRIFF_ARTEN), nur vom Betreiber: genau ein Eintrag im Protokoll. erledigt hakt
+        „Wartet auf dich“ ab, doch_persoenlich legt den Absender als persönlich fest, nicht_persoenlich hebt das auf;
+        die übrigen halten nur fest. Ist erledigt oder doch_persoenlich schon so eingetragen, ändert sich nichts."""
+        self._nur_ich(wer)
+        if not isinstance(art, str) or art not in HANDGRIFF_ARTEN:
+            raise Fehler("handgriff_art")
+        with self._schreiben():
+            u = self._unterhaltung_zeile(unterhaltung_id, False)
+            absender, wirkung, alt = self._absender_von(u["id"]), False, None
+            if art == "erledigt":
+                wirkung = self._erledigt_aendern(u, True, wer)
+                alt = None if wirkung else self._handgriff_offen(art, u["id"])
+            elif art in ("doch_persoenlich", "nicht_persoenlich"):
+                if absender is None and art == "doch_persoenlich":
+                    raise Fehler("handgriff_ohne_absender")
+                wirkung = absender is not None and self._persoenlich_aendern(absender, art == "doch_persoenlich", wer)
+                alt = None if wirkung or art == "nicht_persoenlich" else self._handgriff_offen(art, absender=absender)
+            nummer = alt or self._handgriff_eintragen(art, u["id"], absender, wirkung)
+        return self._handgriff_aus(nummer)
+
+    def handgriff_zuruecknehmen(self, handgriff_id: int, wer: str = "ich") -> dict:
+        """Nimmt einen Handgriff zurück: Seine Wirkung wird aufgehoben, der Eintrag bleibt als zurückgenommen stehen.
+        Eine zweite Rücknahme lehnt der Speicher ab (handgriff_zurueck)."""
+        self._nur_ich(wer)
+        nummer = self._nummer(handgriff_id)
+        with self._schreiben() as db:
+            z = self._eins("SELECT * FROM handgriffe WHERE id = ?", nummer)
+            if z["zurueck"] is not None:
+                raise Fehler("handgriff_zurueck")
+            if z["wirkung"] and z["art"] == "erledigt" and z["unterhaltung_id"] is not None:
+                if db.execute("DELETE FROM erledigt WHERE unterhaltung_id = ?", (z["unterhaltung_id"],)).rowcount:
+                    self._vermerken(wer, "unterhaltung", z["unterhaltung_id"], "erledigt", wert=False)
+            elif z["wirkung"] and z["art"] in ("doch_persoenlich", "nicht_persoenlich") and z["absender_id"] is not None:
+                self._persoenlich_aendern(z["absender_id"], z["art"] == "nicht_persoenlich", wer)
+            db.execute("UPDATE handgriffe SET zurueck = ? WHERE id = ?", (_jetzt(), nummer))
+        return self._handgriff_aus(nummer)
+
+    def handgriffe(self, vor: str | None = None, anzahl: int = ABSCHNITT_VORGABE, art: str | None = None,
+                   unterhaltung: int | None = None, zurueckgenommene: bool = False, fuer_claude: bool = False) -> dict:
+        """Das Protokoll, neueste zuerst, in Abschnitten: {handgriffe, weiter}. Zurückgenommene nur mit zurueckgenommene.
+        Nur für den Betreiber; Claude bekommt es nicht (nur_ich)."""
+        self._nicht_fuer_claude(fuer_claude)
+        anzahl, marke = _anzahl(anzahl), _marke_lesen(vor)
+        if art is not None and (not isinstance(art, str) or art not in HANDGRIFF_ARTEN):
+            raise Fehler("handgriff_art")
+        sql, werte = "SELECT id, zeit FROM handgriffe WHERE 1", []
+        if not _wahr(zurueckgenommene):
+            sql += " AND zurueck IS NULL"
+        if art is not None:
+            sql, werte = sql + " AND art = ?", werte + [art]
+        if unterhaltung is not None:
+            sql, werte = sql + " AND unterhaltung_id = ?", werte + [self._nummer(unterhaltung)]
+        if marke:
+            sql, werte = sql + " AND (zeit, id) < (?, ?)", werte + list(marke)
+        zeilen = self.db.execute(sql + " ORDER BY zeit DESC, id DESC LIMIT ?", werte + [anzahl + 1]).fetchall()
+        mehr, zeilen = len(zeilen) > anzahl, zeilen[:anzahl]
+        return {"handgriffe": [self._handgriff_aus(z["id"]) for z in zeilen],
+                "weiter": _marke(zeilen[-1]["zeit"], zeilen[-1]["id"]) if mehr else None}
 
     def _nachricht_aus(self, z) -> dict:
         return {

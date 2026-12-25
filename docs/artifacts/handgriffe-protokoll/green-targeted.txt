@@ -1,0 +1,29 @@
+============================= test session starts ==============================
+platform darwin -- Python 3.13.18, pytest-9.2.0, pluggy-1.7.0
+rootdir: /Users/hem/Developer/unified-inbox-app/.claude/worktrees/logical-petting-sutton
+configfile: pytest.ini
+plugins: aiohttp-1.1.1, asyncio-1.5.0
+asyncio: mode=Mode.AUTO, debug=False, asyncio_default_fixture_loop_scope=function, asyncio_default_test_loop_scope=function
+collected 587 items
+
+tests/test_handgriffe.py ........................                        [  4%]
+tests/test_nachschlagen.py ............................................. [ 11%]
+...........................................                              [ 19%]
+tests/test_texte.py ......                                               [ 20%]
+tests/test_speicher.py ................................................. [ 28%]
+.........                                                                [ 29%]
+tests/test_meldungen.py .................                                [ 32%]
+tests/test_kalender.py ................................................. [ 41%]
+................................                                         [ 46%]
+tests/test_linkedin_abgleich.py ...............................          [ 51%]
+tests/test_personen.py ........................................          [ 58%]
+tests/test_persoenlich.py ................                               [ 61%]
+tests/test_wartezeiten.py ................                               [ 64%]
+tests/test_regeln.py ................................................... [ 72%]
+........................................................................ [ 85%]
+....................................                                     [ 91%]
+tests/test_dienst.py .......................................             [ 97%]
+tests/test_eingang.py .....                                              [ 98%]
+tests/test_unterhaltung.py .......                                       [100%]
+
+============================= 587 passed in 6.01s ==============================

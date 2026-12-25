@@ -1,0 +1,399 @@
+FFFFFFFFFFFFFFFFFFFFF                                                    [100%]
+=================================== FAILURES ===================================
+__________ test_regel_betreff_muster_zeigt_die_form_nicht_den_inhalt ___________
+
+    def test_regel_betreff_muster_zeigt_die_form_nicht_den_inhalt():
+>       assert regeln.betreff_muster("Rechnung 2026-117 liegt bereit") == "rechnung # # liegt bereit"
+               ^^^^^^^^^^^^^^^^^^^^^
+E       AttributeError: module 'inbox.regeln' has no attribute 'betreff_muster'
+
+tests/test_handgriffe.py:40: AttributeError
+_ test_jeder_handgriff_erzeugt_genau_einen_eintrag_mit_den_merkmalen[erledigt] _
+
+welt = (<inbox.speicher.Speicher object at 0x10bcf1550>, 1), art = 'erledigt'
+
+    @pytest.mark.parametrize("art", ARTEN)
+    def test_jeder_handgriff_erzeugt_genau_einen_eintrag_mit_den_merkmalen(welt, art):
+        s, konto = welt
+        u = eingehend(s, konto, "anna@beirat.example")["unterhaltung"]
+>       assert liste(s) == []
+               ^^^^^^^^
+
+tests/test_handgriffe.py:50: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+s = <inbox.speicher.Speicher object at 0x10bcf1550>, filter_ = {}
+
+    def liste(s, **filter_):
+>       return s.handgriffe(**filter_)["handgriffe"]
+               ^^^^^^^^^^^^
+E       AttributeError: 'Speicher' object has no attribute 'handgriffe'
+
+tests/test_handgriffe.py:36: AttributeError
+_ test_jeder_handgriff_erzeugt_genau_einen_eintrag_mit_den_merkmalen[spaeter] __
+
+welt = (<inbox.speicher.Speicher object at 0x10bcb2e90>, 1), art = 'spaeter'
+
+    @pytest.mark.parametrize("art", ARTEN)
+    def test_jeder_handgriff_erzeugt_genau_einen_eintrag_mit_den_merkmalen(welt, art):
+        s, konto = welt
+        u = eingehend(s, konto, "anna@beirat.example")["unterhaltung"]
+>       assert liste(s) == []
+               ^^^^^^^^
+
+tests/test_handgriffe.py:50: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+s = <inbox.speicher.Speicher object at 0x10bcb2e90>, filter_ = {}
+
+    def liste(s, **filter_):
+>       return s.handgriffe(**filter_)["handgriffe"]
+               ^^^^^^^^^^^^
+E       AttributeError: 'Speicher' object has no attribute 'handgriffe'
+
+tests/test_handgriffe.py:36: AttributeError
+_ test_jeder_handgriff_erzeugt_genau_einen_eintrag_mit_den_merkmalen[nicht_persoenlich] _
+
+welt = (<inbox.speicher.Speicher object at 0x10bcb3b10>, 1)
+art = 'nicht_persoenlich'
+
+    @pytest.mark.parametrize("art", ARTEN)
+    def test_jeder_handgriff_erzeugt_genau_einen_eintrag_mit_den_merkmalen(welt, art):
+        s, konto = welt
+        u = eingehend(s, konto, "anna@beirat.example")["unterhaltung"]
+>       assert liste(s) == []
+               ^^^^^^^^
+
+tests/test_handgriffe.py:50: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+s = <inbox.speicher.Speicher object at 0x10bcb3b10>, filter_ = {}
+
+    def liste(s, **filter_):
+>       return s.handgriffe(**filter_)["handgriffe"]
+               ^^^^^^^^^^^^
+E       AttributeError: 'Speicher' object has no attribute 'handgriffe'
+
+tests/test_handgriffe.py:36: AttributeError
+_ test_jeder_handgriff_erzeugt_genau_einen_eintrag_mit_den_merkmalen[doch_persoenlich] _
+
+welt = (<inbox.speicher.Speicher object at 0x10bcb3ed0>, 1)
+art = 'doch_persoenlich'
+
+    @pytest.mark.parametrize("art", ARTEN)
+    def test_jeder_handgriff_erzeugt_genau_einen_eintrag_mit_den_merkmalen(welt, art):
+        s, konto = welt
+        u = eingehend(s, konto, "anna@beirat.example")["unterhaltung"]
+>       assert liste(s) == []
+               ^^^^^^^^
+
+tests/test_handgriffe.py:50: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+s = <inbox.speicher.Speicher object at 0x10bcb3ed0>, filter_ = {}
+
+    def liste(s, **filter_):
+>       return s.handgriffe(**filter_)["handgriffe"]
+               ^^^^^^^^^^^^
+E       AttributeError: 'Speicher' object has no attribute 'handgriffe'
+
+tests/test_handgriffe.py:36: AttributeError
+_ test_jeder_handgriff_erzeugt_genau_einen_eintrag_mit_den_merkmalen[wichtig] __
+
+welt = (<inbox.speicher.Speicher object at 0x10be3c050>, 1), art = 'wichtig'
+
+    @pytest.mark.parametrize("art", ARTEN)
+    def test_jeder_handgriff_erzeugt_genau_einen_eintrag_mit_den_merkmalen(welt, art):
+        s, konto = welt
+        u = eingehend(s, konto, "anna@beirat.example")["unterhaltung"]
+>       assert liste(s) == []
+               ^^^^^^^^
+
+tests/test_handgriffe.py:50: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+s = <inbox.speicher.Speicher object at 0x10be3c050>, filter_ = {}
+
+    def liste(s, **filter_):
+>       return s.handgriffe(**filter_)["handgriffe"]
+               ^^^^^^^^^^^^
+E       AttributeError: 'Speicher' object has no attribute 'handgriffe'
+
+tests/test_handgriffe.py:36: AttributeError
+_ test_jeder_handgriff_erzeugt_genau_einen_eintrag_mit_den_merkmalen[original_antworten] _
+
+welt = (<inbox.speicher.Speicher object at 0x10be3c190>, 1)
+art = 'original_antworten'
+
+    @pytest.mark.parametrize("art", ARTEN)
+    def test_jeder_handgriff_erzeugt_genau_einen_eintrag_mit_den_merkmalen(welt, art):
+        s, konto = welt
+        u = eingehend(s, konto, "anna@beirat.example")["unterhaltung"]
+>       assert liste(s) == []
+               ^^^^^^^^
+
+tests/test_handgriffe.py:50: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+s = <inbox.speicher.Speicher object at 0x10be3c190>, filter_ = {}
+
+    def liste(s, **filter_):
+>       return s.handgriffe(**filter_)["handgriffe"]
+               ^^^^^^^^^^^^
+E       AttributeError: 'Speicher' object has no attribute 'handgriffe'
+
+tests/test_handgriffe.py:36: AttributeError
+_ test_jeder_handgriff_erzeugt_genau_einen_eintrag_mit_den_merkmalen[stimmt_nicht] _
+
+welt = (<inbox.speicher.Speicher object at 0x10be3c2d0>, 1)
+art = 'stimmt_nicht'
+
+    @pytest.mark.parametrize("art", ARTEN)
+    def test_jeder_handgriff_erzeugt_genau_einen_eintrag_mit_den_merkmalen(welt, art):
+        s, konto = welt
+        u = eingehend(s, konto, "anna@beirat.example")["unterhaltung"]
+>       assert liste(s) == []
+               ^^^^^^^^
+
+tests/test_handgriffe.py:50: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+s = <inbox.speicher.Speicher object at 0x10be3c2d0>, filter_ = {}
+
+    def liste(s, **filter_):
+>       return s.handgriffe(**filter_)["handgriffe"]
+               ^^^^^^^^^^^^
+E       AttributeError: 'Speicher' object has no attribute 'handgriffe'
+
+tests/test_handgriffe.py:36: AttributeError
+_________________ test_ob_geantwortet_wurde_wird_festgehalten __________________
+
+welt = (<inbox.speicher.Speicher object at 0x10be3c550>, 1)
+
+    def test_ob_geantwortet_wurde_wird_festgehalten(welt):
+        s, konto = welt
+        eingehend(s, konto, "anna@beirat.example", faden="f")
+        eingehend(s, konto, "anna@beirat.example", faden="f", ausgehend=True)
+        u = eingehend(s, konto, "anna@beirat.example", faden="f")["unterhaltung"]
+>       assert s.handgriff("wichtig", u)["geantwortet"] is True
+               ^^^^^^^^^^^
+E       AttributeError: 'Speicher' object has no attribute 'handgriff'
+
+tests/test_handgriffe.py:66: AttributeError
+____________________ test_kein_nachrichtentext_im_protokoll ____________________
+
+welt = (<inbox.speicher.Speicher object at 0x10bcb3b10>, 1)
+
+    def test_kein_nachrichtentext_im_protokoll(welt):
+        s, konto = welt
+        u = eingehend(s, konto, "anna@beirat.example")["unterhaltung"]
+        for art in ARTEN:
+>           s.handgriff(art, u)
+            ^^^^^^^^^^^
+E           AttributeError: 'Speicher' object has no attribute 'handgriff'
+
+tests/test_handgriffe.py:73: AttributeError
+________________ test_oeffnen_und_lesen_erzeugen_keinen_eintrag ________________
+
+welt = (<inbox.speicher.Speicher object at 0x10bcb3ed0>, 1)
+
+    def test_oeffnen_und_lesen_erzeugen_keinen_eintrag(welt):
+        s, konto = welt
+        u = eingehend(s, konto, "anna@beirat.example")["unterhaltung"]
+        s.unterhaltung(u), s.unterhaltungen(), s.eingang(), s.wartet_auf_mich(), s.eintraege(unterhaltung=u)
+>       assert liste(s) == [] and s.db.execute("SELECT COUNT(*) FROM handgriffe").fetchone()[0] == 0
+               ^^^^^^^^
+
+tests/test_handgriffe.py:82: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+s = <inbox.speicher.Speicher object at 0x10bcb3ed0>, filter_ = {}
+
+    def liste(s, **filter_):
+>       return s.handgriffe(**filter_)["handgriffe"]
+               ^^^^^^^^^^^^
+E       AttributeError: 'Speicher' object has no attribute 'handgriffe'
+
+tests/test_handgriffe.py:36: AttributeError
+______ test_erledigt_wirkt_wie_bisher_und_ruecknahme_nimmt_beides_zurueck ______
+
+welt = (<inbox.speicher.Speicher object at 0x10be3c2d0>, 1)
+
+    def test_erledigt_wirkt_wie_bisher_und_ruecknahme_nimmt_beides_zurueck(welt):
+        s, konto = welt
+        u = eingehend(s, konto, "anna@beirat.example")["unterhaltung"]
+>       eintrag = s.handgriff("erledigt", u)
+                  ^^^^^^^^^^^
+E       AttributeError: 'Speicher' object has no attribute 'handgriff'
+
+tests/test_handgriffe.py:91: AttributeError
+_ test_altes_abhaken_von_hand_wird_ebenfalls_protokolliert_und_zurueckgenommen _
+
+welt = (<inbox.speicher.Speicher object at 0x10be3c190>, 1)
+
+    def test_altes_abhaken_von_hand_wird_ebenfalls_protokolliert_und_zurueckgenommen(welt):
+        s, konto = welt
+        u = eingehend(s, konto, "anna@beirat.example")["unterhaltung"]
+        s.unterhaltung_erledigt(u, True)
+>       assert [e["art"] for e in liste(s)] == ["erledigt"]
+                                  ^^^^^^^^
+
+tests/test_handgriffe.py:105: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+s = <inbox.speicher.Speicher object at 0x10be3c190>, filter_ = {}
+
+    def liste(s, **filter_):
+>       return s.handgriffe(**filter_)["handgriffe"]
+               ^^^^^^^^^^^^
+E       AttributeError: 'Speicher' object has no attribute 'handgriffe'
+
+tests/test_handgriffe.py:36: AttributeError
+___ test_doch_persoenlich_legt_den_absender_fest_und_ruecknahme_hebt_es_auf ____
+
+welt = (<inbox.speicher.Speicher object at 0x10be3c7d0>, 1)
+
+    def test_doch_persoenlich_legt_den_absender_fest_und_ruecknahme_hebt_es_auf(welt):
+        s, konto = welt
+        u = eingehend(s, konto, "info@laden.example")["unterhaltung"]
+>       eintrag = s.handgriff("doch_persoenlich", u)
+                  ^^^^^^^^^^^
+E       AttributeError: 'Speicher' object has no attribute 'handgriff'
+
+tests/test_handgriffe.py:113: AttributeError
+_ test_absender_persoenlich_aufheben_ist_nicht_persoenlich_und_ruecknahme_stellt_wieder_her _
+
+welt = (<inbox.speicher.Speicher object at 0x10be3c910>, 1)
+
+    def test_absender_persoenlich_aufheben_ist_nicht_persoenlich_und_ruecknahme_stellt_wieder_her(welt):
+        s, konto = welt
+        eingehend(s, konto, "info@laden.example")
+        kennung = {"art": "mail", "wert": "info@laden.example"}
+        s.absender_persoenlich(kennung, False)  # nichts festgelegt, nichts geändert: kein Eintrag
+>       assert liste(s) == []
+               ^^^^^^^^
+
+tests/test_handgriffe.py:124: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+s = <inbox.speicher.Speicher object at 0x10be3c910>, filter_ = {}
+
+    def liste(s, **filter_):
+>       return s.handgriffe(**filter_)["handgriffe"]
+               ^^^^^^^^^^^^
+E       AttributeError: 'Speicher' object has no attribute 'handgriffe'
+
+tests/test_handgriffe.py:36: AttributeError
+____________ test_doch_persoenlich_ohne_fremden_absender_geht_nicht ____________
+
+welt = (<inbox.speicher.Speicher object at 0x10be3ca50>, 1)
+
+    def test_doch_persoenlich_ohne_fremden_absender_geht_nicht(welt):
+        s, konto = welt
+        u = eingehend(s, konto, "robin@keller.example", ausgehend=True)["unterhaltung"]
+        with fehler("handgriff_ohne_absender"):
+>           s.handgriff("doch_persoenlich", u)
+            ^^^^^^^^^^^
+E           AttributeError: 'Speicher' object has no attribute 'handgriff'
+
+tests/test_handgriffe.py:141: AttributeError
+___________________ test_nur_der_betreiber_und_nur_bekanntes ___________________
+
+welt = (<inbox.speicher.Speicher object at 0x10be3cb90>, 1)
+
+    def test_nur_der_betreiber_und_nur_bekanntes(welt):
+        s, konto = welt
+        u = eingehend(s, konto, "anna@beirat.example")["unterhaltung"]
+        for wer in HANDELNDE:
+            with fehler("nur_ich"):
+>               s.handgriff("wichtig", u, wer=wer)
+                ^^^^^^^^^^^
+E               AttributeError: 'Speicher' object has no attribute 'handgriff'
+
+tests/test_handgriffe.py:150: AttributeError
+_________ test_ruecknahme_ohne_wirkung_markiert_nur_und_liste_filtert __________
+
+welt = (<inbox.speicher.Speicher object at 0x10be3ce10>, 1)
+
+    def test_ruecknahme_ohne_wirkung_markiert_nur_und_liste_filtert(welt):
+        s, konto = welt
+        u = eingehend(s, konto, "anna@beirat.example")["unterhaltung"]
+>       a, b = s.handgriff("wichtig", u), s.handgriff("spaeter", u)
+               ^^^^^^^^^^^
+E       AttributeError: 'Speicher' object has no attribute 'handgriff'
+
+tests/test_handgriffe.py:168: AttributeError
+__ test_unterhaltung_und_absender_weg_loescht_den_eintrag_nicht_unterhaltung ___
+
+welt = (<inbox.speicher.Speicher object at 0x10be3ccd0>, 1)
+
+    def test_unterhaltung_und_absender_weg_loescht_den_eintrag_nicht_unterhaltung(welt):
+        s, konto = welt
+        u = eingehend(s, konto, "anna@beirat.example")["unterhaltung"]
+>       s.handgriff("wichtig", u)
+        ^^^^^^^^^^^
+E       AttributeError: 'Speicher' object has no attribute 'handgriff'
+
+tests/test_handgriffe.py:183: AttributeError
+_____________ test_bestehende_datenbank_wird_ohne_verlust_migriert _____________
+
+tmp_path = PosixPath('/private/var/folders/dk/p4qd3_xx6ls6_xybmqzfgs1h0000gn/T/pytest-of-hem/pytest-5595/test_bestehende_datenbank_wird0')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x10bc63ce0>
+
+    def test_bestehende_datenbank_wird_ohne_verlust_migriert(tmp_path, monkeypatch):
+        pfad = str(tmp_path / "alt.db")
+        stufe = len(speicher_modul.SCHEMA) - 1
+        with monkeypatch.context() as m:
+            m.setattr(speicher_modul, "SCHEMA", speicher_modul.SCHEMA[:stufe])
+            alt = Speicher(pfad)
+            konto = alt.konto_anlegen({"kanal": "mail", "kurzname": "mail", "bezeichnung": "mail"})["id"]
+            alt.eigene_kennung_anlegen({"art": "mail", "wert": "robin@keller.example"})
+            u = eingehend(alt, konto, "anna@beirat.example")["unterhaltung"]
+            alt.unterhaltung_erledigt(u, True)
+            assert alt.db.execute("PRAGMA user_version").fetchone()[0] == stufe
+            vorher = {t: [tuple(z) for z in alt.db.execute(f"SELECT * FROM {t}")] for t in ("konten", "kennungen", "unterhaltungen", "nachrichten", "erledigt", "verlauf")}
+            alt.schliessen()
+        neu = Speicher(pfad)
+        assert neu.db.execute("PRAGMA user_version").fetchone()[0] == len(speicher_modul.SCHEMA) > stufe
+        assert {t: [tuple(z) for z in neu.db.execute(f"SELECT * FROM {t}")] for t in vorher} == vorher
+>       assert neu.handgriffe() == {"handgriffe": [], "weiter": None}
+               ^^^^^^^^^^^^^^
+E       AttributeError: 'Speicher' object has no attribute 'handgriffe'
+
+tests/test_handgriffe.py:205: AttributeError
+_____________________ test_dienst_ruft_dieselben_methoden ______________________
+
+dienst = (<aiohttp.test_utils.TestClient object at 0x10bcf3770>, <inbox.speicher.Speicher object at 0x10be3d450>, 1)
+
+    async def test_dienst_ruft_dieselben_methoden(dienst):
+        client, s, konto = dienst
+        u = eingehend(s, konto, "anna@beirat.example")["unterhaltung"]
+        antwort = await client.post(f"/api/unterhaltungen/{u}/handgriff", json={"art": "wichtig"}, headers=MIT)
+>       assert antwort.status == 200
+E       AssertionError: assert 404 == 200
+E        +  where 404 = <ClientResponse(http://127.0.0.1:55053/api/unterhaltungen/1/handgriff) [404 Not Found]>\n<CIMultiDictProxy('Content-Typ...o-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'X-Robots-Tag': 'noindex, nofollow')>\n.status
+
+tests/test_handgriffe.py:220: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_handgriffe.py::test_regel_betreff_muster_zeigt_die_form_nicht_den_inhalt
+FAILED tests/test_handgriffe.py::test_jeder_handgriff_erzeugt_genau_einen_eintrag_mit_den_merkmalen[erledigt]
+FAILED tests/test_handgriffe.py::test_jeder_handgriff_erzeugt_genau_einen_eintrag_mit_den_merkmalen[spaeter]
+FAILED tests/test_handgriffe.py::test_jeder_handgriff_erzeugt_genau_einen_eintrag_mit_den_merkmalen[nicht_persoenlich]
+FAILED tests/test_handgriffe.py::test_jeder_handgriff_erzeugt_genau_einen_eintrag_mit_den_merkmalen[doch_persoenlich]
+FAILED tests/test_handgriffe.py::test_jeder_handgriff_erzeugt_genau_einen_eintrag_mit_den_merkmalen[wichtig]
+FAILED tests/test_handgriffe.py::test_jeder_handgriff_erzeugt_genau_einen_eintrag_mit_den_merkmalen[original_antworten]
+FAILED tests/test_handgriffe.py::test_jeder_handgriff_erzeugt_genau_einen_eintrag_mit_den_merkmalen[stimmt_nicht]
+FAILED tests/test_handgriffe.py::test_ob_geantwortet_wurde_wird_festgehalten
+FAILED tests/test_handgriffe.py::test_kein_nachrichtentext_im_protokoll - Att...
+FAILED tests/test_handgriffe.py::test_oeffnen_und_lesen_erzeugen_keinen_eintrag
+FAILED tests/test_handgriffe.py::test_erledigt_wirkt_wie_bisher_und_ruecknahme_nimmt_beides_zurueck
+FAILED tests/test_handgriffe.py::test_altes_abhaken_von_hand_wird_ebenfalls_protokolliert_und_zurueckgenommen
+FAILED tests/test_handgriffe.py::test_doch_persoenlich_legt_den_absender_fest_und_ruecknahme_hebt_es_auf
+FAILED tests/test_handgriffe.py::test_absender_persoenlich_aufheben_ist_nicht_persoenlich_und_ruecknahme_stellt_wieder_her
+FAILED tests/test_handgriffe.py::test_doch_persoenlich_ohne_fremden_absender_geht_nicht
+FAILED tests/test_handgriffe.py::test_nur_der_betreiber_und_nur_bekanntes - A...
+FAILED tests/test_handgriffe.py::test_ruecknahme_ohne_wirkung_markiert_nur_und_liste_filtert
+FAILED tests/test_handgriffe.py::test_unterhaltung_und_absender_weg_loescht_den_eintrag_nicht_unterhaltung
+FAILED tests/test_handgriffe.py::test_bestehende_datenbank_wird_ohne_verlust_migriert
+FAILED tests/test_handgriffe.py::test_dienst_ruft_dieselben_methoden - Assert...
+21 failed in 0.28s
