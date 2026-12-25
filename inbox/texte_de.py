@@ -151,7 +151,7 @@ TEXTE = {
     "nachschlagen.falsch": "Falsche Person",
     "nachschlagen.linkedin": "Auf LinkedIn nach dem Namen suchen",
     "fehler.ohne_quelle": "Das Ergebnis nennt nicht zu jeder Angabe eine gefundene Quelle und wurde verworfen.",
-    "fehler.laeuft": "Zu dieser Person wird gerade schon nachgeschlagen.",
+    "fehler.laeuft": "Das läuft gerade schon; bitte gleich noch einmal versuchen.",
     "fehler.gesperrt": "Zu dieser Person wird nicht nachgeschlagen, weil sie für Claude verborgen ist.",
     "betrieb.zugang_aufruf": "Aufruf: python -m inbox zugang anlegen \"<Bezeichnung>\" | zugang liste | zugang widerrufen <Nummer>",
     "betrieb.zugang_angelegt": "Zugang {nummer} angelegt. Schlüssel (nur jetzt sichtbar, bitte gleich sicher ablegen): {schluessel}",

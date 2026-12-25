@@ -162,6 +162,14 @@ def kopie_ablegen(postfach: Postfach, nachricht: EmailMessage, verbinden=None) -
         imap.abmelden()
 
 
+def _fertig(eintrag: dict) -> dict:
+    """Ein Eintrag, der schon ein Ergebnis hat, geht unverändert zurück. Steht er noch auf „offen“, sendet der erste
+    Aufruf mit diesem Einmal-Schlüssel noch: Die Wiederholung bekommt „läuft“ (409) statt eines halben Eintrags."""
+    if eintrag["ergebnis"] == "offen":
+        raise Fehler("laeuft")
+    return eintrag
+
+
 def _beginnen(speicher: Speicher, postfach: Postfach, nachricht_nr: int, text: str, herkunft: dict, geaendert: bool,
               geraet: str, einmal_schluessel: str) -> tuple[dict, tuple | None]:
     """Erster Teil (Datenbank): der Eintrag „offen“ vor dem Senden. Ist der Einmal-Schlüssel schon benutzt, kommt der
@@ -170,7 +178,7 @@ def _beginnen(speicher: Speicher, postfach: Postfach, nachricht_nr: int, text: s
         raise Fehler("eingabe")
     schon = speicher.ausgang_holen(einmal_schluessel=einmal_schluessel)
     if schon is not None:
-        return schon, None
+        return _fertig(schon), None
     bezug, nachricht, von = _vorbereiten(speicher, postfach, nachricht_nr, text)
     try:
         eintrag = speicher.ausgang_anlegen({
@@ -179,7 +187,7 @@ def _beginnen(speicher: Speicher, postfach: Postfach, nachricht_nr: int, text: s
             "geaendert": geaendert, "geraet": geraet, "pruefwert": hashlib.sha256(text.encode("utf-8")).hexdigest(),
             "message_id": str(nachricht["Message-ID"]), "unterhaltung": bezug["unterhaltung"], "nachricht": bezug["nachricht"]})
     except sqlite3.IntegrityError:  # derselbe Schlüssel kam gleichzeitig noch einmal (UNIQUE oder Trigger)
-        return speicher.ausgang_holen(einmal_schluessel=einmal_schluessel), None
+        return _fertig(speicher.ausgang_holen(einmal_schluessel=einmal_schluessel)), None
     return eintrag, (bezug, nachricht, von)
 
 

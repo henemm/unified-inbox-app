@@ -38,6 +38,7 @@ BREMSE_ENG = web.AppKey("bremse_eng", Bremse)
 BREMSE_WEIT = web.AppKey("bremse_weit", Bremse)
 _STATUS = {"unbekannt": 404, "anmeldung": 401, "nur_sitzung": 403, "letztes_geraet": 409, "nur_lesen": 409, "zu_viele": 429,
            "intern": 500}
+RETRY_LAEUFT = 2  # Sekunden bis zum nächsten Versuch, wenn derselbe Aufruf noch läuft
 _LOG = logging.getLogger("inbox.dienst")
 # Auf jeder Antwort: nichts zwischenspeichern, nichts für Suchmaschinen, und kein Hinweis darauf, womit der Dienst gebaut ist.
 _KOEPFE = {"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer",
@@ -435,10 +436,19 @@ async def antwort_senden(anfrage: web.Request) -> web.Response:
     geraet = next((g["name"] for g in anfrage.app[ANMELDUNG].geraete(sitzung) if g["aktuell"]), None)
     if geraet is None:  # die Sitzung endete gerade
         raise Fehler("anmeldung")
-    eintrag = await senden.antwort_senden_async(
-        speicher, postfach, nummer, daten.get("text"), herkunft=daten.get("herkunft"), geaendert=daten.get("geaendert"),
-        geraet=geraet, einmal_schluessel=daten.get("einmal_schluessel"), verbinden=anfrage.app[SMTP_VERBINDEN],
-        imap_verbinden=anfrage.app[VERBINDEN])
+    try:
+        eintrag = await senden.antwort_senden_async(
+            speicher, postfach, nummer, daten.get("text"), herkunft=daten.get("herkunft"), geaendert=daten.get("geaendert"),
+            geraet=geraet, einmal_schluessel=daten.get("einmal_schluessel"), verbinden=anfrage.app[SMTP_VERBINDEN],
+            imap_verbinden=anfrage.app[VERBINDEN])
+    except Fehler as f:
+        if f.code != "laeuft":
+            raise
+        # Derselbe Einmal-Schlüssel sendet noch: später noch einmal fragen, dann kommt das gespeicherte Endergebnis.
+        antwort = _fehler_antwort(anfrage, f)
+        antwort.set_status(409)
+        antwort.headers["Retry-After"] = str(RETRY_LAEUFT)
+        return antwort
     return _antwort({"ausgang": eintrag})
 
 
