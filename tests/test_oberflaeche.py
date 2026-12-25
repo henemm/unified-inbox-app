@@ -67,7 +67,10 @@ def sitzung_direkt(adresse: str, anmeldung) -> str:
 
 
 @asynccontextmanager
-async def seite(dienst, browser: str, groesse=HANDY, angemeldet: bool = False, farben: str = "light", pfad: str = "/"):
+async def seite(dienst, browser: str, groesse=HANDY, angemeldet: bool = False, farben: str = "light", pfad: str = "/",
+                worker: bool = True):
+    """worker=False sperrt den Service Worker (#55): Anfragen einer von ihm gesteuerten Seite fängt `route` in WebKit
+    nicht ab, Tests mit `route` brauchen ihn deshalb aus."""
     adresse, anmeldung = dienst
     async with playwright_api.async_playwright() as pw:
         try:
@@ -77,7 +80,8 @@ async def seite(dienst, browser: str, groesse=HANDY, angemeldet: bool = False, f
                 raise
             pytest.skip(f"{browser} nicht verfügbar: {type(f).__name__}")
         try:
-            kontext = await b.new_context(viewport=groesse, color_scheme=farben, locale="de-DE")
+            kontext = await b.new_context(viewport=groesse, color_scheme=farben, locale="de-DE",
+                                          service_workers="allow" if worker else "block")
             if angemeldet and browser == "webkit":
                 await kontext.set_extra_http_headers({SITZUNG_KOPF: sitzung_direkt(adresse, anmeldung)})
             elif angemeldet:
@@ -268,7 +272,7 @@ async def test_fremder_text_bleibt_text(dienst):  # AC-15
         daten["web.fehler"] = boese
         await route.fulfill(response=antwort, body=json.dumps(daten))
 
-    async with seite(dienst, "chromium", pfad="/#/erstes-geraet") as s:
+    async with seite(dienst, "chromium", pfad="/#/erstes-geraet", worker=False) as s:
         await s.route("**/api/texte", texte_veraendern)
         await s.reload()
         await virtueller_passkey(s)

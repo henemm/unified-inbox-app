@@ -1,0 +1,73 @@
+FFFFFFFFFFFFFFFF                                                         [100%]
+=================================== FAILURES ===================================
+E   AssertionError: /manifest.webmanifest
+    assert 401 == 200
+     +  where 401 = <ClientResponse(http://127.0.0.1:65301/manifest.webmanifest) [401 Unauthorized]>\n<CIMultiDictProxy('Content-Type': 'ap...o-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'X-Robots-Tag': 'noindex, nofollow')>\n.status
+/Users/hem/Developer/unified-inbox-app/.claude/worktrees/web-app-installierbar-55/tests/test_installierbar.py:43: AssertionError: /manifest.webmanifest
+E   KeyError: 'Content-Security-Policy'
+/Users/hem/Developer/unified-inbox-app/.claude/worktrees/web-app-installierbar-55/tests/test_installierbar.py:62: KeyError: 'Content-Security-Policy'
+E   AssertionError: assert ('no-store' == 'no-cache'
+      
+      - no-cache
+      + no-store)
+/Users/hem/Developer/unified-inbox-app/.claude/worktrees/web-app-installierbar-55/tests/test_installierbar.py:73: AssertionError: assert ('no-store' == 'no-cache'
+E   KeyError: 'web.version.titel'
+/Users/hem/Developer/unified-inbox-app/.claude/worktrees/web-app-installierbar-55/tests/test_installierbar.py:90: KeyError: 'web.version.titel'
+E   AssertionError: /hinweise.js
+    assert None
+/Users/hem/Developer/unified-inbox-app/.claude/worktrees/web-app-installierbar-55/tests/test_installierbar.py:100: AssertionError: /hinweise.js
+E   playwright._impl._errors.Error: Page.evaluate: Error: kein Worker
+        at eval (eval at evaluate (:377:30), <anonymous>:1:99)
+/Users/hem/Developer/unified-inbox-app/.venv/lib/python3.12/site-packages/playwright/_impl/utils/zones.py:58: playwright._impl._errors.Error: Page.evaluate: Error: kein Worker
+E   playwright._impl._errors.Error: Page.evaluate: kein Worker
+    @debugger eval code line 377 > eval:1:99
+    setTimeout handler*@debugger eval code line 377 > eval:1:87
+    @debugger eval code line 377 > eval:1:52
+    evaluate@debugger eval code:384:18
+    @debugger eval code:1:47
+    @debugger eval code:1:252
+/Users/hem/Developer/unified-inbox-app/.venv/lib/python3.12/site-packages/playwright/_impl/utils/zones.py:58: playwright._impl._errors.Error: Page.evaluate: kein Worker
+E   playwright._impl._errors.Error: Page.evaluate: Error: kein Worker
+/Users/hem/Developer/unified-inbox-app/.venv/lib/python3.12/site-packages/playwright/_impl/utils/zones.py:58: playwright._impl._errors.Error: Page.evaluate: Error: kein Worker
+E   playwright._impl._errors.Error: Page.evaluate: Error: kein Worker
+        at eval (eval at evaluate (:377:30), <anonymous>:1:99)
+/Users/hem/Developer/unified-inbox-app/.venv/lib/python3.12/site-packages/playwright/_impl/utils/zones.py:58: playwright._impl._errors.Error: Page.evaluate: Error: kein Worker
+E   playwright._impl._errors.Error: Page.evaluate: kein Worker
+    @debugger eval code line 377 > eval:1:99
+    setTimeout handler*@debugger eval code line 377 > eval:1:87
+    @debugger eval code line 377 > eval:1:52
+    evaluate@debugger eval code:384:18
+    @debugger eval code:1:47
+    @debugger eval code:1:252
+/Users/hem/Developer/unified-inbox-app/.venv/lib/python3.12/site-packages/playwright/_impl/utils/zones.py:58: playwright._impl._errors.Error: Page.evaluate: kein Worker
+E   playwright._impl._errors.Error: Page.evaluate: Error: kein Worker
+/Users/hem/Developer/unified-inbox-app/.venv/lib/python3.12/site-packages/playwright/_impl/utils/zones.py:58: playwright._impl._errors.Error: Page.evaluate: Error: kein Worker
+E   playwright._impl._errors.Error: Page.evaluate: Error: kein Worker
+        at eval (eval at evaluate (:377:30), <anonymous>:1:99)
+/Users/hem/Developer/unified-inbox-app/.venv/lib/python3.12/site-packages/playwright/_impl/utils/zones.py:58: playwright._impl._errors.Error: Page.evaluate: Error: kein Worker
+E   KeyError: 'web.version.titel'
+/Users/hem/Developer/unified-inbox-app/.claude/worktrees/web-app-installierbar-55/inbox/texte.py:13: KeyError: 'web.version.titel'
+E   KeyError: 'web.version.titel'
+/Users/hem/Developer/unified-inbox-app/.claude/worktrees/web-app-installierbar-55/inbox/texte.py:13: KeyError: 'web.version.titel'
+E   KeyError: 'web.version.titel'
+/Users/hem/Developer/unified-inbox-app/.claude/worktrees/web-app-installierbar-55/inbox/texte.py:13: KeyError: 'web.version.titel'
+E   KeyError: 'web.version.titel'
+/Users/hem/Developer/unified-inbox-app/.claude/worktrees/web-app-installierbar-55/inbox/texte.py:13: KeyError: 'web.version.titel'
+=========================== short test summary info ============================
+FAILED tests/test_installierbar.py::test_manifest_und_symbole_ohne_sitzung - ...
+FAILED tests/test_installierbar.py::test_richtlinie_und_nur_huelle_ohne_sitzung
+FAILED tests/test_installierbar.py::test_sw_version_stabil_und_abhaengig_von_der_huelle
+FAILED tests/test_installierbar.py::test_texte_version_in_beiden_sprachen - K...
+FAILED tests/test_installierbar.py::test_nginx_laesst_neue_wege_durch - Asser...
+FAILED tests/test_oberflaeche_version.py::test_kein_phantom_hinweis[chromium]
+FAILED tests/test_oberflaeche_version.py::test_kein_phantom_hinweis[firefox]
+FAILED tests/test_oberflaeche_version.py::test_kein_phantom_hinweis[webkit]
+FAILED tests/test_oberflaeche_version.py::test_neue_version_hinweis_und_aktualisieren[chromium]
+FAILED tests/test_oberflaeche_version.py::test_neue_version_hinweis_und_aktualisieren[firefox]
+FAILED tests/test_oberflaeche_version.py::test_neue_version_hinweis_und_aktualisieren[webkit]
+FAILED tests/test_oberflaeche_version.py::test_start_ohne_netz[chromium] - pl...
+FAILED tests/test_oberflaeche_version.py::test_einstellungen_abschnitt_version[chromium]
+FAILED tests/test_oberflaeche_version.py::test_einstellungen_abschnitt_version[firefox]
+FAILED tests/test_oberflaeche_version.py::test_einstellungen_abschnitt_version[webkit]
+FAILED tests/test_oberflaeche_version.py::test_ohne_worker_nur_version[chromium]
+16 failed in 30.65s

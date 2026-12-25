@@ -2,6 +2,7 @@
 // Alles aus Antworten wird mit textContent gesetzt, nie als HTML.
 
 import { setzeTexte, karten as hinweisKarten, ort, rueckfrage, leerstelle } from '/hinweise.js';
+import { starten as versionStarten, abschnitt as versionAbschnitt } from '/version.js';
 
 const NAV = ['heute', 'eingang', 'termine', 'personen', 'suche', 'einstellungen'];
 const OFFEN = ['anmelden', 'erstes-geraet'];
@@ -1128,12 +1129,15 @@ function seiteEinstellungen() {
         ...(gruppen.length ? [el('h2', { text: neu ? fmt(t('web.einstellungen.gruppen_neu'), { n: neu }) : t('web.einstellungen.gruppen') }), ...gruppen.map(gruppe)] : []),
         el('h2', { text: t('web.einstellungen.geraete') }), ...geraete.filter((g) => !g.entzogen).map(geraet), hinzufuegen(),
         ...(zugaenge.length ? [el('h2', { text: t('web.einstellungen.zugaenge') }), ...zugaenge.map(zugang)] : []),
-        el('h2', { text: t('web.einstellungen.dieses') }), abmelden());
+        el('h2', { text: t('web.einstellungen.dieses') }), abmelden(), ...version);
     } catch {
       fehler.fehler(t('web.fehler'));
     }
   }
 
+  // Die Version steht auch da, wenn die Daten gerade nicht laden (etwa ohne Netz).
+  const version = versionAbschnitt(karte, fmt, t);
+  inhalt.replaceChildren(...version);
   laden();
   return el('main', { class: 'personen-seite' }, el('h1', { text: t('web.nav.einstellungen') }), fehler, inhalt);
 }
@@ -1226,7 +1230,8 @@ function zeigen() {
   const erlaubt = angemeldet ? [...NAV, 'ueberblick'] : OFFEN;
   if (!erlaubt.includes(ziel)) {
     ziel = erlaubt[0];
-    history.replaceState(null, '', '#/' + ziel);
+    // Ohne Adresse bleibt sie leer: Ein Umschreiben überschriebe einen gerade laufenden Wechsel der Adresse.
+    if (location.hash) history.replaceState(null, '', '#/' + ziel);
   }
   if (location.hash !== jetzigeSeite) [vorigeSeite, jetzigeSeite] = [jetzigeSeite, location.hash];
   const app = document.getElementById('app');
@@ -1264,6 +1269,7 @@ async function starten() {
   zeigen();
   const fehler = document.querySelector('.ortzeile');
   if (gestoert && fehler) fehler.fehler(t('web.fehler'));
+  versionStarten(t);
 }
 
 starten();

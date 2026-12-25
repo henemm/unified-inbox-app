@@ -111,11 +111,21 @@ Alle Hinweise kommen aus gemeinsamen Bausteinen in `inbox/oberflaeche/hinweise.j
 
 Stand: Die Bausteine, ihre Texte (`web.hinweis.*`) und Tests sind da. Die bestehenden Seiten nutzen sie noch nicht (Umstellung als eigenes Issue unter #80). Ohne Funktion bleiben „Ohne Netz“, „Neue Version“, Mitteilungen und „Gemeldet/Zurücknehmen“ (folgen in #55, #57, #58, #26).
 
+## Installierbar und Versionshinweis (#55)
+
+Spec: `docs/specs/feature/web-app-installierbar.md`.
+
+- **Manifest und Symbole:** `/manifest.webmanifest` (als Wörterbuch in `inbox/seiten.py`) und die Platzhalter-Symbole `/symbol-192.png`, `/symbol-512.png`, `/symbol-apple.png` (schlichtes Quadrat in der Akzentfarbe, bis #149 das endgültige Symbol bringt). Alles ohne Sitzung, nur GET; die Inhaltsrichtlinie erlaubt dazu `manifest-src 'self'` und `worker-src 'self'`.
+- **Hülle und Version:** Die Liste `HUELLE` in `inbox/seiten.py` nennt alle Dateien der Hülle. Ihre Version ist SHA-256 (12 Hexzeichen) über Pfad und Inhalt, beim Start berechnet; sie steht in `sw.js` und als `<meta name="huellenversion">` in `index.html`. Gleiche Dateien ergeben gleiche Bytes von `sw.js`, daher kein Phantom-Update nach einem Neustart.
+- **Service Worker (`sw.js`):** legt die Hülle und die Texte in `huelle-<version>` ab und löscht ältere Caches dieser Art. Die Seite kommt mit Netz vom Dienst, ohne Netz aus dem Cache; `/api/texte` mit Netz zuerst. Andere Wege unter `/api/` und Anfragen außer GET fasst er nie an. Kein Sofort-Übernehmen: Ein neuer Worker wartet auf `{art: 'uebernehmen'}`.
+- **Prüfen (`version.js`):** beim Start, wenn die App wieder sichtbar wird (höchstens alle 6 Stunden, nur mit Netz) und mit „Auf Neueres prüfen“ in den Einstellungen. Neues zeigt die Leiste oben „Neue Version bereit“ mit „Aktualisieren“; der Tipp übernimmt den neuen Worker und lädt genau einmal neu.
+- **Betrieb:** Die Vorlage `betrieb/nginx-inbox.conf` lässt die neuen Wege mit derselben Drosselung wie `/app.js` durch.
+
 ## Stand der Technik nach Paket 4b
 
 Spec: `docs/specs/fast/web-app-grundgeruest.md` (#57). Gebaut sind Anmeldeseite, Rahmen und Navigation; Heute und die übrigen Seiten folgen; der Eingang steht seit Paket 4c, die Unterhaltung seit 4c-2, Personen und Person seit 4d, die Suche seit 4d-2, Einstellungen (Quellen und Gruppen) seit 4e-1 (siehe `docs/umsetzung.md`).
 
-- **Auslieferung:** `inbox/seiten.py` liefert `index.html`, `app.js` und `app.css` aus `inbox/oberflaeche/`. Diese Pfade sind ohne Anmeldung offen, die Daten-Schnittstelle bleibt hinter der Anmeldung.
+- **Auslieferung:** `inbox/seiten.py` liefert `index.html`, `app.js`, `app.css` und die übrige Hülle (siehe oben) aus `inbox/oberflaeche/`. Diese Pfade sind ohne Anmeldung offen, die Daten-Schnittstelle bleibt hinter der Anmeldung.
 - **Inhaltsrichtlinie:** streng, nur eigene Quellen, kein Inline-Skript, kein nachgeladenes Fremdes.
 - **Seiten und Hash-Adressen:** Die App wählt die Seite über den Teil hinter `#/`. Die Anmeldung liegt unter `#/anmelden`, das Einrichten des ersten Geräts unter `#/erstes-geraet`, im Rahmen folgen `#/heute` (Startseite), `#/ueberblick`, `#/eingang`, `#/termine`, `#/personen`, `#/suche`, `#/einstellungen`; zum Einrichten führt auch die Ausgabe von `python -m inbox code` (`Einrichten unter: {adresse}/#/erstes-geraet`).
 - **Navigation (Gestaltung A, #85):** Rahmen nur für angemeldete Geräte; unangemeldet zeigt die Adresse nur die Anmeldung. Fünf Punkte Today · Inbox · Meets · People · Setup (die Seitenüberschriften heißen ebenso, in Deutsch und Englisch). Am Handy eine schwebende Glasleiste unten, die Suche ein runder Knopf rechts daneben; ab 768 px eine Glasseitenleiste links mit „Suche“ vor Setup. Die Leiste prüft nach dem Zeichnen und bei Größenänderung selbst, ob jeder Name passt und jeder Eintrag mindestens 44 px breit bleibt; sonst zeigt sie nur Symbole (Klasse `nur`), die Namen bleiben als Beschriftung. Die rote Zahl an Setup zählt gestörte Quellen (aus `/api/heute`), ohne Störung fehlt sie; der Name lautet dann „Setup, N Quellen gestört“. Noch nicht umgestellt: die Optik der Einzelseiten (Karten, Listen, Knöpfe) folgt in einem eigenen Schritt unter #80.

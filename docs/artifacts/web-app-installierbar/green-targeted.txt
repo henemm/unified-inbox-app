@@ -1,0 +1,16 @@
+============================= test session starts ==============================
+platform darwin -- Python 3.12.15, pytest-9.2.0, pluggy-1.7.0
+rootdir: /Users/hem/Developer/unified-inbox-app/.claude/worktrees/web-app-installierbar-55
+configfile: pytest.ini
+plugins: aiohttp-1.1.1, asyncio-1.5.0
+asyncio: mode=Mode.AUTO, debug=False, asyncio_default_fixture_loop_scope=function, asyncio_default_test_loop_scope=function
+collected 105 items
+
+tests/test_installierbar.py .....                                        [  4%]
+tests/test_oberflaeche_version.py ...........                            [ 15%]
+tests/test_betrieb.py ssssssssssssssssssssssssssssss...........          [ 54%]
+tests/test_texte.py .....                                                [ 59%]
+tests/test_seiten.py .........                                           [ 67%]
+tests/test_oberflaeche_hinweise.py ..................................    [100%]
+
+================== 75 passed, 30 skipped in 122.93s (0:02:02) ==================

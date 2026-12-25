@@ -45,7 +45,7 @@ async def test_alles_andere_bleibt_geschlossen(dienst):  # AC-1
 async def test_koepfe_der_ausgelieferten_dateien(dienst):  # AC-2
     for pfad in OFFEN:
         k = (await dienst.get(pfad)).headers
-        assert k["Content-Security-Policy"] == RICHTLINIE, pfad
+        assert k["Content-Security-Policy"] == RICHTLINIE + "; manifest-src 'self'; worker-src 'self'", pfad  # #55
         assert k["Cache-Control"] == "no-store", pfad
         assert k["X-Robots-Tag"] == "noindex, nofollow", pfad
         assert k["X-Content-Type-Options"] == "nosniff", pfad

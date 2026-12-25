@@ -1,0 +1,73 @@
+// Service Worker der Web-App (#55): hält die Hülle für den Start ohne Netz bereit, sonst nichts.
+// Der Dienst setzt beim Start die Version und die Liste der Hülle ein; gleiche Hülle heißt gleiche Bytes, also kein Update.
+// Kein Sofort-Übernehmen: Ein neuer Worker wartet, bis die Seite ihn mit {art: 'uebernehmen'} ruft.
+// Daten der Schnittstelle fasst er nie an: nur GET, nur die Hülle und /api/texte.
+
+const VERSION = '__VERSION__';
+const HUELLE = __HUELLE__;
+const CACHE = 'huelle-' + VERSION;
+const TEXTE = '/api/texte';
+
+self.addEventListener('install', (ereignis) => {
+  // Die Texte gehören zum Start ohne Netz; fehlen sie gerade, holt sie der nächste Abruf mit Netz nach.
+  ereignis.waitUntil(caches.open(CACHE).then((cache) => Promise.all([
+    cache.addAll(HUELLE.map((pfad) => new Request(pfad, { cache: 'reload' }))),
+    fetch(TEXTE, { cache: 'reload' }).then((antwort) => antwort.ok && cache.put(texteSchluessel(), antwort)).catch(() => {}),
+  ])));
+});
+
+self.addEventListener('activate', (ereignis) => {
+  ereignis.waitUntil(caches.keys().then((namen) => Promise.all(
+    namen.filter((name) => name.startsWith('huelle-') && name !== CACHE).map((name) => caches.delete(name)))));
+});
+
+self.addEventListener('message', (ereignis) => {
+  const art = ereignis.data && ereignis.data.art;
+  if (art === 'version' && ereignis.ports[0]) ereignis.ports[0].postMessage({ version: VERSION });
+  if (art === 'uebernehmen') self.skipWaiting();
+});
+
+// Texte: mit Netz zuerst, bei Erfolg in den Cache der Hülle, sonst aus ihm. Der Schlüssel enthält die Sprache.
+const texteSchluessel = () => TEXTE + '?sprache=' + encodeURIComponent(self.navigator.language || '');
+
+async function texte(anfrage) {
+  const schluessel = texteSchluessel();
+  const cache = await caches.open(CACHE);
+  try {
+    const antwort = await fetch(anfrage);
+    if (antwort.ok) await cache.put(schluessel, antwort.clone());
+    return antwort;
+  } catch (fehler) {
+    const alt = await cache.match(schluessel);
+    if (alt) return alt;
+    throw fehler;
+  }
+}
+
+// Seite: mit Netz zuerst; ohne Netz die Seite aus dem Cache der Hülle.
+async function seite(anfrage) {
+  try {
+    return await fetch(anfrage);
+  } catch (fehler) {
+    const alt = await caches.match('/', { cacheName: CACHE });
+    if (alt) return alt;
+    throw fehler;
+  }
+}
+
+// Übrige Dateien der Hülle: aus dem Cache dieser Version, sonst vom Netz.
+async function datei(anfrage, pfad) {
+  const alt = await caches.match(pfad, { cacheName: CACHE });
+  return alt || fetch(anfrage);
+}
+
+self.addEventListener('fetch', (ereignis) => {
+  const anfrage = ereignis.request;
+  if (anfrage.method !== 'GET') return;
+  const adresse = new URL(anfrage.url);
+  if (adresse.origin !== self.location.origin) return;
+  if (adresse.pathname === TEXTE) ereignis.respondWith(texte(anfrage));
+  else if (anfrage.mode === 'navigate' || adresse.pathname === '/') {
+    if (adresse.pathname === '/') ereignis.respondWith(seite(anfrage));
+  } else if (HUELLE.includes(adresse.pathname)) ereignis.respondWith(datei(anfrage, adresse.pathname));
+});
