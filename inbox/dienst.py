@@ -550,6 +550,29 @@ async def unterhaltung_erledigt(anfrage: web.Request) -> web.Response:
     return _antwort({"unterhaltung": anfrage.app[SPEICHER].unterhaltung_erledigt(_nummer(anfrage), erledigt)})
 
 
+async def handgriff(anfrage: web.Request) -> web.Response:
+    """Ein Handgriff im Eingang ins Protokoll (#192); dieselbe Methode wie überall, nur der Betreiber."""
+    art = await _schalter(anfrage, "art")
+    return _antwort({"handgriff": anfrage.app[SPEICHER].handgriff(art, _nummer(anfrage))})
+
+
+async def handgriff_zurueck(anfrage: web.Request) -> web.Response:
+    """Nimmt einen Handgriff zurück: Wirkung aufgehoben, Eintrag bleibt als zurückgenommen."""
+    await _koerper(anfrage, set())
+    return _antwort({"handgriff": anfrage.app[SPEICHER].handgriff_zuruecknehmen(_nummer(anfrage))})
+
+
+async def handgriffe(anfrage: web.Request) -> web.Response:
+    """Das Protokoll der Handgriffe, neueste zuerst, mit Seitenmarke."""
+    angaben = _angaben(anfrage, {"vor", "anzahl", "art", "unterhaltung", "zurueckgenommene"})
+    filter_ = {"art": angaben["art"]} if "art" in angaben else {}
+    if "unterhaltung" in angaben:
+        filter_["unterhaltung"] = _zahl(angaben["unterhaltung"])
+    if "zurueckgenommene" in angaben:
+        filter_["zurueckgenommene"] = _null_eins(angaben, "zurueckgenommene")
+    return _antwort(anfrage.app[SPEICHER].handgriffe(**_abschnitt(angaben), **filter_))
+
+
 async def gruppe_waehlen(anfrage: web.Request) -> web.Response:
     daten = await _koerper(anfrage, {"ausgewaehlt"})
     if "ausgewaehlt" not in daten:
@@ -877,7 +900,7 @@ def app_bauen(einstellungen: Einstellungen, speicher: Speicher | None = None, ve
                           ("/api/personen", personen), ("/api/personenliste", personenliste), ("/api/gruppen", gruppen), ("/api/termine", termine), ("/api/termine/{id}", termin),
                           ("/api/personen/{id}", person), ("/api/personen/{id}/verlauf", person_verlauf), ("/api/personen/{id}/nachschlagen", nachschlagen_vorschlag), ("/api/merkmale", merkmale),
                           ("/api/vorschlaege", vorschlaege), ("/api/offen/wartet-auf-mich", wartet_auf_mich), ("/api/heute", heute), ("/api/ueberblick", ueberblick), ("/api/vorrat", vorrat_abrufen),
-                          ("/api/offen/ich-warte", ich_warte), ("/api/stil", stil), ("/api/personen/{id}/stil", stil)):
+                          ("/api/offen/ich-warte", ich_warte), ("/api/stil", stil), ("/api/personen/{id}/stil", stil), ("/api/handgriffe", handgriffe)):
         app.router.add_get(pfad, handler, expect_handler=_erwartung)
     app.router.add_post("/api/suche", suche_web, expect_handler=_erwartung)
     app.router.add_post("/api/suche/alles", suche_alles_web, expect_handler=_erwartung)
@@ -895,7 +918,8 @@ def app_bauen(einstellungen: Einstellungen, speicher: Speicher | None = None, ve
                           ("/api/personen/{id}/stil/aendern", stil_aendern), ("/api/personen/{id}/stil/zuruecksetzen", stil_zuruecksetzen),
                           ("/api/unterhaltungen/{id}/wartend", unterhaltung_wartend), ("/api/unterhaltungen/{id}/erledigt", unterhaltung_erledigt),
                           ("/api/absender/persoenlich", absender_persoenlich), ("/api/gruppen/{id}/waehlen", gruppe_waehlen), ("/api/konten/{id}/aendern", konto_aendern), ("/api/zugaenge/{id}/widerrufen", zugang_widerrufen),
-                          ("/api/meldungen/{id}/quittieren", meldung_quittieren)):
+                          ("/api/meldungen/{id}/quittieren", meldung_quittieren), ("/api/unterhaltungen/{id}/handgriff", handgriff),
+                          ("/api/handgriffe/{id}/zurueck", handgriff_zurueck)):
         app.router.add_post(pfad, handler, expect_handler=_erwartung)
     _anmeldung_einhaengen(app)
     _oauth_einhaengen(app)

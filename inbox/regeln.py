@@ -67,6 +67,19 @@ class Fehler(Exception):
         self.angaben = angaben
 
 
+# Antwort- und Weiterleitungs-Vorsatz am Anfang eines Betreffs (Re:, AW:, Fwd:, WG: …), auch mehrfach und mit Zähler.
+_BETREFF_VORSATZ = re.compile(r"^\s*((re|aw|antw|fwd?|wg|wtr)\s*(\[\d+\])?\s*:\s*)+", re.IGNORECASE)
+BETREFF_MUSTER_LAENGE = 60
+
+
+def betreff_muster(betreff: str | None) -> str:
+    """Die Form eines Betreffs ohne seinen Inhalt (#192): ohne Antwort-Vorsatz, kleingeschrieben, jede Ziffernfolge als #
+    (Trenner zwischen zwei # als Leerzeichen), Leerraum zusammengefasst, höchstens BETREFF_MUSTER_LAENGE Zeichen."""
+    muster = re.sub(r"\d+", "#", _BETREFF_VORSATZ.sub("", betreff or "").lower())
+    muster = " ".join(re.sub(r"(?<=#)[-–/.:,](?=#)", " ", muster).split())
+    return muster[:BETREFF_MUSTER_LAENGE].rstrip()
+
+
 def lesbar(wert: str) -> str:
     """Ersetzt, was sich nicht speichern lässt (halbe Zeichenpaare aus nicht lesbaren Bytes, Nullzeichen) durch „�“."""
     return _KAPUTT.sub("\ufffd", wert)

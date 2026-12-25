@@ -1,0 +1,276 @@
+"""Protokoll der Handgriffe im Eingang (#192, Teil von #168). Alle Daten sind erfunden."""
+import itertools
+
+import pytest
+
+from inbox import regeln, speicher as speicher_modul
+from inbox.dienst import app_bauen
+from inbox.einstellungen import Einstellungen
+from inbox.speicher import Speicher
+from test_dienst import MIT, SCHLUESSEL
+from test_personen import HANDELNDE, fehler
+
+_NR = itertools.count(1)
+ARTEN = ("erledigt", "spaeter", "nicht_persoenlich", "doch_persoenlich", "wichtig", "original_antworten", "stimmt_nicht")
+
+
+def eingehend(s, konto, von, betreff="Rechnung 2026-117 liegt bereit", text="Geheimer Nachrichtentext quark", faden=None, ausgehend=False):
+    nr = next(_NR)
+    ich, er = {"art": "mail", "wert": "robin@keller.example"}, {"art": "mail", "wert": von}
+    return s.rohnachricht_aufnehmen(konto, {
+        "kennung": f"<h{nr}@test.example>", "unterhaltung": {"kennung": faden or f"faden-{nr}", "art": "direkt"},
+        "zeit": f"2026-12-0{1 + nr % 8}T10:00:00Z", "von": ich if ausgehend else er, "an": [er if ausgehend else ich],
+        "betreff": betreff, "text": text})
+
+
+@pytest.fixture
+def welt():
+    s = Speicher(":memory:")
+    konto = s.konto_anlegen({"kanal": "mail", "kurzname": "mail", "bezeichnung": "mail"})["id"]
+    s.eigene_kennung_anlegen({"art": "mail", "wert": "robin@keller.example"})
+    yield s, konto
+    s.schliessen()
+
+
+def liste(s, **filter_):
+    return s.handgriffe(**filter_)["handgriffe"]
+
+
+def test_regel_betreff_muster_zeigt_die_form_nicht_den_inhalt():
+    assert regeln.betreff_muster("Rechnung 2026-117 liegt bereit") == "rechnung # # liegt bereit"
+    assert regeln.betreff_muster("  Re:  AW:  Ihre Bestellung   Nr. 55 ") == "ihre bestellung nr. #"
+    assert regeln.betreff_muster("") == "" and regeln.betreff_muster(None) == ""
+    assert len(regeln.betreff_muster("wort " * 100)) <= 60
+
+
+@pytest.mark.parametrize("art", ARTEN)
+def test_jeder_handgriff_erzeugt_genau_einen_eintrag_mit_den_merkmalen(welt, art):
+    s, konto = welt
+    u = eingehend(s, konto, "anna@beirat.example")["unterhaltung"]
+    assert liste(s) == []
+    eintrag = s.handgriff(art, u)
+    alle = liste(s)
+    assert len(alle) == 1 and alle[0]["id"] == eintrag["id"]
+    assert eintrag["art"] == art and eintrag["unterhaltung"] == u
+    assert eintrag["absender"] == {"art": "mail", "wert": "anna@beirat.example"}
+    assert eintrag["konto"] == konto and eintrag["kanal"] == "mail"
+    assert eintrag["betreff_muster"] == "rechnung # # liegt bereit"
+    assert eintrag["geantwortet"] is False and eintrag["zurueckgenommen"] is None and eintrag["zeit"]
+
+
+def test_ob_geantwortet_wurde_wird_festgehalten(welt):
+    s, konto = welt
+    eingehend(s, konto, "anna@beirat.example", faden="f")
+    eingehend(s, konto, "anna@beirat.example", faden="f", ausgehend=True)
+    u = eingehend(s, konto, "anna@beirat.example", faden="f")["unterhaltung"]
+    assert s.handgriff("wichtig", u)["geantwortet"] is True
+
+
+def test_kein_nachrichtentext_im_protokoll(welt):
+    s, konto = welt
+    u = eingehend(s, konto, "anna@beirat.example")["unterhaltung"]
+    for art in ARTEN:
+        s.handgriff(art, u)
+    zeilen = [tuple(z) for z in s.db.execute("SELECT * FROM handgriffe")]
+    assert zeilen and not any("quark" in str(wert) or "Geheimer" in str(wert) for z in zeilen for wert in z)
+
+
+def test_oeffnen_und_lesen_erzeugen_keinen_eintrag(welt):
+    s, konto = welt
+    u = eingehend(s, konto, "anna@beirat.example")["unterhaltung"]
+    s.unterhaltung(u), s.unterhaltungen(), s.eingang(), s.wartet_auf_mich(), s.eintraege(unterhaltung=u)
+    assert liste(s) == [] and s.db.execute("SELECT COUNT(*) FROM handgriffe").fetchone()[0] == 0
+    with fehler("handgriff_art"):
+        s.handgriff("oeffnen", u)  # Öffnen ist kein Handgriff
+    assert liste(s) == []
+
+
+def test_erledigt_wirkt_wie_bisher_und_ruecknahme_nimmt_beides_zurueck(welt):
+    s, konto = welt
+    u = eingehend(s, konto, "anna@beirat.example")["unterhaltung"]
+    eintrag = s.handgriff("erledigt", u)
+    assert s.unterhaltung(u)["erledigt"] is True and len(liste(s)) == 1
+    assert s.handgriff("erledigt", u)["id"] == eintrag["id"] and len(liste(s)) == 1  # zweimal dasselbe ändert nichts
+    zurueck = s.handgriff_zuruecknehmen(eintrag["id"])
+    assert zurueck["zurueckgenommen"] and s.unterhaltung(u)["erledigt"] is False
+    assert liste(s) == [] and len(liste(s, zurueckgenommene=True)) == 1
+    with fehler("handgriff_zurueck"):
+        s.handgriff_zuruecknehmen(eintrag["id"])
+
+
+def test_altes_abhaken_von_hand_wird_ebenfalls_protokolliert_und_zurueckgenommen(welt):
+    s, konto = welt
+    u = eingehend(s, konto, "anna@beirat.example")["unterhaltung"]
+    s.unterhaltung_erledigt(u, True)
+    assert [e["art"] for e in liste(s)] == ["erledigt"]
+    s.unterhaltung_erledigt(u, False)  # das ist selbst Rückgängig: kein neuer Eintrag, der alte ist zurückgenommen
+    assert liste(s) == [] and len(liste(s, zurueckgenommene=True)) == 1
+
+
+def test_neues_abhaken_loest_das_alte_ab(welt):
+    s, konto = welt
+    u = eingehend(s, konto, "anna@beirat.example", faden="abl")["unterhaltung"]
+    e1 = s.handgriff("erledigt", u)
+    s.rohnachricht_aufnehmen(konto, {  # eine spätere eingehende Nachricht hebt das Abhaken von selbst auf
+        "kennung": "<spaeter@test.example>", "unterhaltung": {"kennung": "abl", "art": "direkt"}, "zeit": "2026-12-20T10:00:00Z",
+        "von": {"art": "mail", "wert": "anna@beirat.example"}, "an": [{"art": "mail", "wert": "robin@keller.example"}],
+        "betreff": "Noch eine Frage", "text": "Erfundener Text"})
+    assert s.unterhaltung(u)["erledigt"] is False
+    e2 = s.handgriff("erledigt", u)
+    assert e2["id"] != e1["id"] and [e["id"] for e in liste(s)] == [e2["id"]]  # e1 ist abgelöst
+    with fehler("handgriff_zurueck"):
+        s.handgriff_zuruecknehmen(e1["id"])
+    assert s.unterhaltung(u)["erledigt"] is True  # die Rücknahme von e1 hebt e2 nicht auf
+    s.handgriff_zuruecknehmen(e2["id"])
+    assert s.unterhaltung(u)["erledigt"] is False
+
+
+def test_ohne_unterhaltung_folgt_der_kanal_der_kennung(welt):
+    s, _ = welt
+    for kennung in ({"art": "mail", "wert": "neu@laden.example"}, {"art": "telefon", "wert": "+4915112345678"}):
+        s.absender_persoenlich(kennung, True)
+        eintrag = liste(s)[0]
+        assert eintrag["absender"]["art"] == kennung["art"] and eintrag["kanal"] == kennung["art"]
+        assert eintrag["unterhaltung"] is None and eintrag["konto"] is None and eintrag["betreff_muster"] == ""
+
+
+def test_wirkungsloses_gegenteil_ist_kein_rueckgaengig(welt):
+    s, konto = welt
+    u = eingehend(s, konto, "info@laden.example")["unterhaltung"]
+    kennung = {"art": "mail", "wert": "info@laden.example"}
+    ohne = s.handgriff("nicht_persoenlich", u)  # nichts festgelegt: der Eintrag hat keine Wirkung
+    s.absender_persoenlich(kennung, True)  # also kein Rückgängig davon, sondern ein neuer Eintrag
+    alle = liste(s)
+    assert [e["art"] for e in alle] == ["doch_persoenlich", "nicht_persoenlich"] and alle[1]["id"] == ohne["id"]
+    s.handgriff_zuruecknehmen(alle[0]["id"])
+    assert s.absender_persoenlich_liste() == []
+
+
+def test_doch_persoenlich_legt_den_absender_fest_und_ruecknahme_hebt_es_auf(welt):
+    s, konto = welt
+    u = eingehend(s, konto, "info@laden.example")["unterhaltung"]
+    eintrag = s.handgriff("doch_persoenlich", u)
+    assert s.absender_persoenlich_liste() == [{"art": "mail", "wert": "info@laden.example"}]
+    s.handgriff_zuruecknehmen(eintrag["id"])
+    assert s.absender_persoenlich_liste() == [] and liste(s) == []
+
+
+def test_absender_persoenlich_aufheben_ist_nicht_persoenlich_und_ruecknahme_stellt_wieder_her(welt):
+    s, konto = welt
+    eingehend(s, konto, "info@laden.example")
+    kennung = {"art": "mail", "wert": "info@laden.example"}
+    s.absender_persoenlich(kennung, False)  # nichts festgelegt, nichts geändert: kein Eintrag
+    assert liste(s) == []
+    s.absender_persoenlich(kennung, True)
+    s.absender_persoenlich(kennung, False)  # nimmt das Doch persönlich zurück: der Eintrag ist zurückgenommen
+    assert liste(s) == [] and len(liste(s, zurueckgenommene=True)) == 1
+    s.absender_persoenlich(kennung, True)
+    s.db.execute("UPDATE handgriffe SET zurueck = '2026-12-01T00:00:00Z'")  # Festlegung ohne gültigen Eintrag, z. B. alt
+    s.absender_persoenlich(kennung, False)
+    eintrag = liste(s)[0]
+    assert eintrag["art"] == "nicht_persoenlich" and eintrag["absender"] == kennung
+    s.handgriff_zuruecknehmen(eintrag["id"])
+    assert s.absender_persoenlich_liste() == [kennung]
+
+
+def test_doch_persoenlich_ohne_fremden_absender_geht_nicht(welt):
+    s, konto = welt
+    u = eingehend(s, konto, "robin@keller.example", ausgehend=True)["unterhaltung"]
+    with fehler("handgriff_ohne_absender"):
+        s.handgriff("doch_persoenlich", u)
+    assert liste(s) == []
+
+
+def test_nur_der_betreiber_und_nur_bekanntes(welt):
+    s, konto = welt
+    u = eingehend(s, konto, "anna@beirat.example")["unterhaltung"]
+    for wer in HANDELNDE:
+        with fehler("nur_ich"):
+            s.handgriff("wichtig", u, wer=wer)
+    eintrag = s.handgriff("wichtig", u)
+    for wer in HANDELNDE:
+        with fehler("nur_ich"):
+            s.handgriff_zuruecknehmen(eintrag["id"], wer=wer)
+    with fehler("unbekannt"):
+        s.handgriff("wichtig", 999)
+    with fehler("unbekannt"):
+        s.handgriff_zuruecknehmen(999)
+    for falsch in (None, 3, "", "Erledigt"):
+        with fehler("handgriff_art"):
+            s.handgriff(falsch, u)
+    assert len(liste(s)) == 1
+
+
+def test_ruecknahme_ohne_wirkung_markiert_nur_und_liste_filtert(welt):
+    s, konto = welt
+    u = eingehend(s, konto, "anna@beirat.example")["unterhaltung"]
+    a, b = s.handgriff("wichtig", u), s.handgriff("spaeter", u)
+    assert [e["id"] for e in liste(s)] == [b["id"], a["id"]]  # neueste zuerst
+    assert [e["id"] for e in liste(s, art="wichtig")] == [a["id"]] and [e["id"] for e in liste(s, unterhaltung=u)] == [b["id"], a["id"]]
+    s.handgriff_zuruecknehmen(b["id"])
+    assert [e["id"] for e in liste(s)] == [a["id"]]
+    erste = s.handgriffe(anzahl=1)
+    assert len(erste["handgriffe"]) == 1 and erste["weiter"] is None
+    s.handgriff("stimmt_nicht", u)
+    erste = s.handgriffe(anzahl=1)
+    assert erste["weiter"] and [e["id"] for e in s.handgriffe(vor=erste["weiter"], anzahl=5)["handgriffe"]] == [a["id"]]
+
+
+def test_unterhaltung_und_absender_weg_loescht_den_eintrag_nicht_unterhaltung(welt):
+    s, konto = welt
+    u = eingehend(s, konto, "anna@beirat.example")["unterhaltung"]
+    s.handgriff("wichtig", u)
+    s.db.execute("DELETE FROM unterhaltungen WHERE id = ?", (u,))
+    eintrag = liste(s)[0]
+    assert eintrag["unterhaltung"] is None and eintrag["kanal"] == "mail" and eintrag["betreff_muster"]
+
+
+def test_bestehende_datenbank_wird_ohne_verlust_migriert(tmp_path, monkeypatch):
+    pfad = str(tmp_path / "alt.db")
+    stufe = len(speicher_modul.SCHEMA) - 1
+    with monkeypatch.context() as m:
+        m.setattr(speicher_modul, "SCHEMA", speicher_modul.SCHEMA[:stufe])
+        alt = Speicher(pfad)
+        konto = alt.konto_anlegen({"kanal": "mail", "kurzname": "mail", "bezeichnung": "mail"})["id"]
+        alt.eigene_kennung_anlegen({"art": "mail", "wert": "robin@keller.example"})
+        u = eingehend(alt, konto, "anna@beirat.example")["unterhaltung"]
+        alt.unterhaltung_erledigt(u, True)
+        assert alt.db.execute("PRAGMA user_version").fetchone()[0] == stufe
+        vorher = {t: [tuple(z) for z in alt.db.execute(f"SELECT * FROM {t}")] for t in ("konten", "kennungen", "unterhaltungen", "nachrichten", "erledigt", "verlauf")}
+        alt.schliessen()
+    neu = Speicher(pfad)
+    assert neu.db.execute("PRAGMA user_version").fetchone()[0] == len(speicher_modul.SCHEMA) > stufe
+    assert {t: [tuple(z) for z in neu.db.execute(f"SELECT * FROM {t}")] for t in vorher} == vorher
+    assert neu.handgriffe() == {"handgriffe": [], "weiter": None}
+    assert neu.unterhaltung(u)["erledigt"] is True
+    neu.schliessen()
+
+
+@pytest.fixture
+async def dienst(aiohttp_client, welt):
+    s, konto = welt
+    return await aiohttp_client(app_bauen(Einstellungen(daten=":memory:", schluessel=SCHLUESSEL), s)), s, konto
+
+
+async def test_dienst_ruft_dieselben_methoden(dienst):
+    client, s, konto = dienst
+    u = eingehend(s, konto, "anna@beirat.example")["unterhaltung"]
+    antwort = await client.post(f"/api/unterhaltungen/{u}/handgriff", json={"art": "wichtig"}, headers=MIT)
+    assert antwort.status == 200
+    eintrag = (await antwort.json())["handgriff"]
+    assert eintrag["art"] == "wichtig" and liste(s)[0]["id"] == eintrag["id"]
+    gelesen = await (await client.get("/api/handgriffe?art=wichtig", headers=MIT)).json()
+    assert [e["id"] for e in gelesen["handgriffe"]] == [eintrag["id"]] and gelesen["weiter"] is None
+    antwort = await client.post(f"/api/handgriffe/{eintrag['id']}/zurueck", json={}, headers=MIT)
+    assert antwort.status == 200 and (await antwort.json())["handgriff"]["zurueckgenommen"]
+    assert (await (await client.get("/api/handgriffe", headers=MIT)).json())["handgriffe"] == []
+    assert len((await (await client.get("/api/handgriffe?zurueckgenommene=1", headers=MIT)).json())["handgriffe"]) == 1
+    # Falsche Eingaben und Pfade
+    assert (await client.post(f"/api/unterhaltungen/{u}/handgriff", json={"art": "oeffnen"}, headers=MIT)).status == 400
+    assert (await client.post(f"/api/unterhaltungen/{u}/handgriff", json={}, headers=MIT)).status == 400
+    assert (await client.post(f"/api/unterhaltungen/{u}/handgriff", json={"art": "wichtig", "x": 1}, headers=MIT)).status == 400
+    assert (await client.post("/api/unterhaltungen/9999/handgriff", json={"art": "wichtig"}, headers=MIT)).status == 404
+    assert (await client.post(f"/api/handgriffe/{eintrag['id']}/zurueck", json={}, headers=MIT)).status == 400
+    assert (await client.post("/api/handgriffe/9999/zurueck", json={}, headers=MIT)).status == 404
+    assert (await client.get("/api/handgriffe?art=oeffnen", headers=MIT)).status == 400
+    assert (await client.get("/api/handgriffe")).status in (401, 403)  # ohne Sitzung nichts

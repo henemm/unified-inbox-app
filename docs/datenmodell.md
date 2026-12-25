@@ -183,6 +183,15 @@ Jede Sendung steht in `ausgang`, bevor sie losgeht (Stufe 16, #117): Einmal-Schl
 
 Seit Stufe 18 (#124) steht daneben, ob die Kopie im Ordner „Gesendet“ liegt: `ablage` (`offen`, `abgelegt`, `fehler` mit Grund in `ablage_text`, oder `keine`: so eingestellt, der Server legt selbst ab, oder nicht gesendet). Die Ablage ist vom Ergebnis getrennt: Scheitert sie, bleibt die Sendung `gesendet`. Trigger verhindern jedes Löschen und Ersetzen; die Ergebnisfelder ändern sich nur, solange `ergebnis = 'offen'` ist, die Ablagefelder nur, solange `ablage = 'offen'` ist und `ergebnis` nicht mehr `offen` (zugleich mit dem Ergebnis erlaubt), alles Übrige nie. Einträge aus früheren Stufen stehen auf `keine`.
 
+## Protokoll der Handgriffe (#192)
+
+Was der Betreiber im Eingang tut, steht in `handgriffe` (Stufe 25): Grundlage für spätere Regeln, noch ohne Oberfläche und ohne Regeln daraus. Je Handgriff ein Eintrag mit Zeit, Art (`erledigt`, `spaeter`, `nicht_persoenlich`, `doch_persoenlich`, `wichtig`, `original_antworten`, `stimmt_nicht`), Unterhaltung, Absender (Kennung der letzten eingehenden Nachricht, nie eine eigene), Konto, Kanal, Betreff-Muster und ob in der Unterhaltung geantwortet wurde (`geantwortet`). Nachrichtentext steht nie darin, der Betreff nur als Muster (`regeln.betreff_muster`: ohne Antwort-Vorsatz, kleingeschrieben, jede Ziffernfolge als `#`, höchstens 60 Zeichen). Öffnen, Lesen und Auflisten erzeugen keinen Eintrag.
+
+- **Wirkung:** `erledigt` hakt „Wartet auf dich“ ab, `doch_persoenlich` legt den Absender als persönlich fest, `nicht_persoenlich` hebt das auf; die übrigen halten nur fest. `wirkung` = 1 heißt, der Handgriff hat etwas geändert.
+- **Rücknahme:** hebt die Wirkung auf (nur wenn `wirkung` = 1) und setzt `zurueck` auf den Zeitpunkt; gelöscht wird nichts, eine zweite Rücknahme lehnt der Dienst ab (`handgriff_zurueck`). Abhaken von Hand (`unterhaltung_erledigt`) und Festlegen oder Aufheben eines Absenders (`absender_persoenlich`) protokollieren selbst; ihr Rückgängig markiert den geltenden Eintrag des Gegenteils als zurückgenommen, statt einen neuen anzulegen, aber nur, wenn dieser etwas geändert hat (sonst entsteht ein neuer Eintrag). Ein neues Abhaken löst einen älteren, noch geltenden `erledigt`-Eintrag derselben Unterhaltung ab (er gilt als zurückgenommen). Ohne Unterhaltung folgt der Kanal der Art der Kennung.
+- **Verweise:** Unterhaltung, Kennung und Konto sind Fremdschlüssel mit `ON DELETE SET NULL`: Verschwinden sie, bleibt der Eintrag mit Kanal und Muster stehen.
+- Nur der Betreiber macht Handgriffe (`nur_ich`). Web-Schnittstelle: `POST /api/unterhaltungen/{id}/handgriff` (`{"art": …}`), `POST /api/handgriffe/{id}/zurueck`, `GET /api/handgriffe` (neueste zuerst, `vor`, `anzahl`, `art`, `unterhaltung`, `zurueckgenommene=1` zeigt auch Zurückgenommene). Der Konnektor hat dafür kein Werkzeug.
+
 ## Verlauf
 
 Änderungen an Personen, Zuordnungen und Einschätzungen werden protokolliert (wer, wann, was). Ebenso, wer wann eine Gruppe ausgewählt oder eine Ausnahme für Claude gesetzt hat.
