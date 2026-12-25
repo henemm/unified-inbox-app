@@ -768,6 +768,19 @@ function seiteUnterhaltung(nummer, anNachricht = '') {
   const leiste = el('div', { class: 'handgriffe' });
   let weiter = null;
   let geladen = [];
+  let daten = null;  // Kopf der Unterhaltung, für die Antworten (#120)
+  const gesendet = new Map();  // Nachricht → Adresse der eben gesendeten Antwort
+  const antworten = () => antwortenZeigen({ unt: daten, verlauf, geladen: () => geladen, gesendet, springen, neu: neuZeichnen })
+    .catch(() => { fehler.fehler(t('web.fehler')); });
+
+  async function neuZeichnen() {
+    daten = (await holen(`/api/unterhaltungen/${nummer}`)).unterhaltung;
+    geladen = [];
+    weiter = null;
+    verlauf.replaceChildren();
+    await nachladen(true);
+    await antworten();
+  }
 
   function ersetzen() {
     original.replaceChildren();
@@ -804,10 +817,12 @@ function seiteUnterhaltung(nummer, anNachricht = '') {
 
   async function springen(id) {
     let ziel = verlauf.querySelector(`[data-id="${id}"]`);
+    const nachgeladen = !ziel && weiter;
     while (!ziel && weiter) {
       await nachladen(false);
       ziel = verlauf.querySelector(`[data-id="${id}"]`);
     }
+    if (nachgeladen) await antworten();  // Entwürfe unter den nachgeladenen Mails (#120)
     if (!ziel) return;
     ziel.focus();
     ziel.scrollIntoView({ block: 'center' });
@@ -861,15 +876,182 @@ function seiteUnterhaltung(nummer, anNachricht = '') {
       handgriffLeiste(leiste, unt, auffrischen);
       karten.append(...zusagenAbschnitt((unt.eintraege ?? []).filter((x) => x.art === 'zusage'), fehler,
         (b) => (b.unterhaltung === unt.id ? (springen(b.id), true) : false)));
+      daten = unt;
       await nachladen(true);
+      await antworten();
       if (anNachricht) await springen(anNachricht);
     } catch {
       fehler.fehler(t('web.fehler'));
     }
   })();
-  frueher.addEventListener('click', () => nachladen(false).catch(() => { fehler.fehler(t('web.fehler')); }));
+  frueher.addEventListener('click', () => nachladen(false).then(antworten).catch(() => { fehler.fehler(t('web.fehler')); }));
   wurzel.append(zurueckLink('#/eingang'), kopf, leiste, karten, fehler, frueher, verlauf, offen, original);
   return wurzel;
+}
+
+// ---- Antworten in der Unterhaltung (#120): Entwurf unter der Mail, eigene Antwort, Senden nur nach der Rückfrage ------
+// Der Empfänger ist immer der Absender der beantworteten Mail; die Seite zeigt ihn nur an. Alles bleibt reiner Text.
+
+const reBetreff = (b) => (b.toLowerCase().startsWith('re:') ? b : ('Re: ' + b).trim());
+
+function knopfAntwort(text, haupt, tun) {
+  const k = el('button', { type: 'button', class: 'knopf' + (haupt ? ' haupt' : ''), text });
+  k.addEventListener('click', tun);
+  return k;
+}
+
+function antwortKopf(c, n) {
+  const zeile = (k, ...inhalt) => el('p', { class: 'kopfzeile' }, el('strong', { text: t(k) }), ' ', ...inhalt);
+  const name = n.von.person?.name || n.von.name;
+  return [zeile('web.antwort.an', el('span', { class: 'schloss', 'aria-hidden': 'true' }), name ? name + ' · ' + n.von.wert : n.von.wert),
+    zeile('web.antwort.von', c.unt.konto.bezeichnung), zeile('web.antwort.betreff', reBetreff(n.betreff || c.unt.titel || ''))];
+}
+
+function antwortStilZeile(n, stil) {
+  if (!n.von.person || !stil) return [];
+  const w = (m) => stil.merkmale[m]?.wert;
+  const zitat = (m) => w(m) && fmt(t('web.stil.zitat'), { wert: w(m) });
+  const merkmale = [w('du_sie') && t('web.stil.wert.' + w('du_sie')), zitat('anrede'), zitat('gruss'),
+    w('laenge') && t('web.stil.knapp.' + w('laenge'))].filter(Boolean).join(' · ');
+  return [el('p', { class: 'stil-hinweis' }, fmt(t('web.antwort.stil'), { name: n.von.person.name.split(' ')[0], merkmale }), ' ',
+    el('a', { class: 'verweis', href: '#/personen/' + n.von.person.id, text: t('web.antwort.stil_ansehen') }))];
+}
+
+// „Senden …“ mit Rückfrage; ein neuer Einmal-Schlüssel je geöffneter Rückfrage, ein zweiter Tipp sendet nicht erneut.
+function sendenMitRueckfrage(c, n, meldung, entwurfHolen) {
+  let schluessel = '';
+  let laufend = null;
+  const w = rueckfrage({ id: 'rueckfrage-' + n.id, knopf: t('web.antwort.senden'), frage: t('web.antwort.rueckfrage'),
+    ja: t('web.antwort.senden_jetzt'), nein: t('web.antwort.abbrechen'), tun: (ja) => (laufend ??= (async () => {
+      ja.disabled = true;
+      try {
+        const e = await entwurfHolen();
+        const antwort = await senden(`/api/entwuerfe/${e.id}/senden`, { einmal_schluessel: schluessel });
+        if (antwort.ausgang.ergebnis !== 'gesendet') {
+          // Nicht gesendet (abgelehnt, teilweise, Fehler): der Fehlertext des Dienstes aus dem Ausgang, sonst der allgemeine.
+          throw Object.assign(new Error(antwort.ausgang.ergebnis), { meldung: antwort.ausgang.fehlertext || '' });
+        }
+        c.gesendet.set(n.id, antwort.ausgang.an_adresse);
+        await c.neu();
+      } catch (f) {
+        meldung.fehler(f.meldung || t('web.fehler'));
+        throw f;
+      } finally {
+        ja.disabled = false;
+        laufend = null;
+      }
+    })()) });
+  w.classList.add('senden-weg');
+  w.querySelector('.rueckfrage p').after(el('p', { text: fmt(t('web.antwort.rueckfrage_text'), { adresse: n.von.wert, konto: c.unt.konto.bezeichnung }) }));
+  w.querySelector('button').addEventListener('click', () => { schluessel = crypto.randomUUID(); });
+  return w;
+}
+
+function schutzkarte(n, e) {
+  return el('div', { class: 'schutzkarte', role: 'note' }, el('p', {}, el('strong', { text: t('web.antwort.pruefen') })),
+    ...e.funde.map((f) => el('p', { text: fmt(t('web.antwort.fund.' + f.art), { wert: f.wert }) })),
+    el('p', { text: fmt(t('web.antwort.empfaenger_bleibt'), { name: n.von.person?.name || n.von.name || n.von.wert }) }));
+}
+
+function entwurfKnoepfe(c, n, e, k, meldung, bearbeiten) {
+  const verwerfen = knopfAntwort(t('web.antwort.verwerfen'), false, async () => {
+    verwerfen.disabled = true;
+    try {
+      await senden(`/api/entwuerfe/${e.id}/verwerfen`, {});
+      await c.neu();
+    } catch (f) {
+      meldung.fehler(f.meldung || t('web.fehler'));
+      verwerfen.disabled = false;
+    }
+  });
+  if (e.veraltet) return el('div', { class: 'knoepfe' }, verwerfen);
+  const pruefen = e.funde.length > 0;
+  const sendenWeg = sendenMitRueckfrage(c, n, meldung, async () => e);
+  if (!pruefen) sendenWeg.querySelector('button').classList.add('haupt');
+  const b = knopfAntwort(t('web.antwort.bearbeiten'), pruefen, bearbeiten);
+  return el('div', { class: 'knoepfe' }, ...(pruefen ? [b, verwerfen, sendenWeg] : [sendenWeg, b, verwerfen]));
+}
+
+function entwurfKarte(c, n, e, stil) {
+  const k = el('section', { class: 'entwurf', 'aria-label': t('web.antwort.titel') });
+  const text = el('p', { class: 'entwurf-text', text: e.text });
+  const meldung = ort();
+  const belege = e.belege.length ? [el('div', { class: 'belege' }, knopfAntwort(fmt(t(e.belege.length === 1 ? 'web.antwort.beleg_eins'
+    : 'web.antwort.beleg_mehr'), { n: e.belege.length }), false, () => c.springen(e.belege[0])))] : [];
+  belege[0]?.firstChild.classList.replace('knopf', 'beleg');
+  const bearbeiten = () => {
+    const feld = el('textarea', { 'aria-label': t('web.antwort.titel'), rows: '8' });
+    feld.value = e.text;
+    const sichern = knopfAntwort(t('web.antwort.sichern'), true, async () => {
+      sichern.disabled = true;
+      try {
+        k.replaceWith(entwurfKarte(c, n, (await senden(`/api/entwuerfe/${e.id}/aendern`, { text: feld.value })).entwurf, stil));
+      } catch (f) {
+        meldung.fehler(f.meldung || t('web.fehler'));
+        sichern.disabled = false;
+      }
+    });
+    const zurueck = knopfAntwort(t('web.antwort.abbrechen'), false, () => k.replaceWith(entwurfKarte(c, n, e, stil)));
+    k.querySelector('.knoepfe').replaceWith(el('div', { class: 'knoepfe' }, sichern, zurueck));
+    text.replaceWith(feld);
+    feld.focus();
+  };
+  k.append(el('p', { class: 'klein' }, el('strong', { text: t('web.antwort.titel') }), ' ', el('span', { class: 'zeichen', text: t('web.antwort.von_claude') })),
+    ...antwortKopf(c, n), text,
+    ...e.annahmen.map((a) => el('p', { class: 'annahme', text: fmt(t('web.antwort.annahme'), { annahme: a }) })),
+    ...antwortStilZeile(n, stil), ...belege,
+    ...(e.veraltet ? [el('p', { class: 'veraltet', text: t('web.fehler.veraltet') })] : e.funde.length ? [schutzkarte(n, e)] : []),
+    entwurfKnoepfe(c, n, e, k, meldung, bearbeiten), meldung);
+  return k;
+}
+
+// „Deine Antwort“: ein Textfeld, vorbelegt aus dem Stil (oder der gespeicherte Entwurf des Betreibers). Kein Claude.
+function eigeneAntwort(c, n, stil, e) {
+  const w = (m) => stil?.merkmale[m]?.wert;
+  const feld = el('textarea', { 'aria-label': t('web.antwort.eigene'), rows: '8' });
+  feld.value = e ? e.text : [w('anrede') ?? '', '', '', w('gruss'), w('unterschrift')].filter((x) => x != null).join('\n');
+  const meldung = ort();
+  let entwurf = e;
+  const sichern = async () => {
+    if (!entwurf) entwurf = (await senden(`/api/nachrichten/${n.id}/entwuerfe`, { text: feld.value })).entwurf;
+    else if (feld.value !== entwurf.text) entwurf = (await senden(`/api/entwuerfe/${entwurf.id}/aendern`, { text: feld.value })).entwurf;
+    return entwurf;
+  };
+  const behalten = knopfAntwort(t('web.antwort.behalten'), false, () => sichern().then(() => meldung.leeren(),
+    (f) => meldung.fehler(f.meldung || t('web.fehler'))));
+  const sendenWeg = sendenMitRueckfrage(c, n, meldung, sichern);
+  sendenWeg.querySelector('button').classList.add('haupt');
+  const hinweis = n.von.person && w('du_sie') ? [el('p', { class: 'stil-hinweis', text: fmt(t('web.antwort.eigene_stil'),
+    { name: n.von.person.name, du_sie: t('web.stil.wert.' + w('du_sie')) }) })] : [];
+  return el('section', { class: 'eigene-antwort', 'aria-label': t('web.antwort.eigene') },
+    el('p', { class: 'klein' }, el('strong', { text: t('web.antwort.eigene') })), ...antwortKopf(c, n), feld, ...hinweis,
+    el('div', { class: 'knoepfe' }, sendenWeg, behalten), meldung);
+}
+
+// Setzt Karten, „Deine Antwort“ und „Gesendet an …“ unter die geladenen Mails; ein Entwurf unter einer nicht geladenen Mail
+// erscheint erst mit „Frühere Nachrichten anzeigen“.
+async function antwortenZeigen(c) {
+  for (const x of c.verlauf.querySelectorAll('.entwurf, .eigene-antwort, .gesendet')) x.remove();
+  const mails = c.geladen();
+  const ids = (c.unt.entwuerfe ?? []).filter((id) => mails.some((n) => n.id === id));
+  const offen = (await Promise.all(ids.map((id) => holen(`/api/nachrichten/${id}/entwuerfe`))))
+    .flatMap((l) => l.entwuerfe.filter((e) => e.zustand === 'offen'));
+  const direkt = c.unt.art === 'direkt' && c.unt.konto.kanal === 'mail';
+  const juengste = direkt ? mails.findLast((n) => n.richtung === 'eingehend' && n.von) : null;
+  const stile = new Map();
+  const stilVon = async (n) => {
+    const pfad = n.von.person ? `/api/personen/${n.von.person.id}/stil` : '/api/stil';
+    if (!stile.has(pfad)) stile.set(pfad, holen(pfad).then((d) => d.stil, () => null));
+    return stile.get(pfad);
+  };
+  for (const n of mails.filter((m) => m.von && (m === juengste || c.gesendet.has(m.id) || offen.some((e) => e.nachricht === m.id)))) {
+    const stil = await stilVon(n);
+    const unter = offen.filter((e) => e.nachricht === n.id);
+    const teile = unter.map((e) => (e.herkunft === 'claude' ? entwurfKarte(c, n, e, stil) : eigeneAntwort(c, n, stil, e)));
+    if (c.gesendet.has(n.id)) teile.unshift(el('p', { class: 'gesendet', role: 'status', text: fmt(t('web.antwort.gesendet'), { adresse: c.gesendet.get(n.id) }) }));
+    else if (n === juengste && !unter.length) teile.push(eigeneAntwort(c, n, stil, null));
+    c.verlauf.querySelector(`.nachricht[data-id="${n.id}"]`)?.after(...teile);
+  }
 }
 
 // Liste links und Unterhaltung rechts (Entwurf „Am Rechner und Tablet“); am Handy zeigt die Seite nur eines von beiden.
@@ -1820,6 +2002,13 @@ function ladefehler(hinweise, seite, laden) {
     aktion: { text: t('web.hinweis.noch_einmal'), tun: laden } });
 }
 
+// „Wartet auf dich“: wie die Zeile im Eingang, dazu die Marke, wenn ein Antwort-Entwurf bereitliegt (#120).
+function zeileWartet(u) {
+  const li = zeile(u);
+  if (u.entwurf_bereit) li.querySelector('.kopf').append(' ', el('span', { class: 'marke-entwurf', text: t('web.heute.marke_entwurf') }));
+  return li;
+}
+
 // „Du wartest“: wie die Zeile im Eingang, dazu die Marke „du wartest“ (#91).
 function zeileIchWarte(u) {
   const li = zeile(u);
@@ -1939,7 +2128,7 @@ function seiteHeute() {
     else hinweise.setzen('ohne', { art: 'hinweis', titel: t('web.heute.ohne_titel'), text: t('web.heute.ohne_text') });
     if (h.wartet_auf_mich.anzahl > 0) {
       teile.push(el('h2', { class: 'abschnitt', text: fmt(t('web.heute.wartet'), { n: h.wartet_auf_mich.anzahl }) }),
-        el('ul', { class: 'eingang' }, ...h.wartet_auf_mich.unterhaltungen.map(zeile)));
+        el('ul', { class: 'eingang' }, ...h.wartet_auf_mich.unterhaltungen.map(zeileWartet)));
       if (h.wartet_auf_mich.mehr) teile.push(el('a', { class: 'mehr', href: '#/eingang/wartet', text: t('web.eingang.mehr') }));
     }
     if (h.ich_warte.anzahl > 0) teile.push(heuteListe('ich_warte', h.ich_warte, hinweise));

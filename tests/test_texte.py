@@ -99,3 +99,52 @@ def test_texte_der_inbox_persoenlich_nur_im_katalog():
         assert (texte.KATALOGE["de"].get(schluessel), texte.KATALOGE["en"].get(schluessel)) == (de, en), schluessel
         assert platzhalter(de) == platzhalter(en), schluessel
         assert de not in app and en not in app, schluessel
+
+
+# AC-11 (#120): die Texte für Antworten, Deutsch wörtlich wie freigegeben (PO, 24.12.2026) bzw. vom Tech Lead ergänzt;
+# Englisch muss es mit denselben Platzhaltern geben. docs/specs/fast/antworten-web-unterhaltung.md
+ANTWORTEN = {
+    "web.antwort.titel": "Antwort-Entwurf",
+    "web.antwort.von_claude": "von Claude",
+    "web.antwort.an": "An",
+    "web.antwort.von": "Von",
+    "web.antwort.betreff": "Betreff",
+    "web.antwort.annahme": "Annahme von Claude: {annahme} Stimmt das nicht, ändere den Text.",
+    "web.antwort.stil": "Im Stil mit {name}: {merkmale}",
+    "web.antwort.stil_ansehen": "Stil ansehen",
+    "web.antwort.senden": "Senden …",
+    "web.antwort.bearbeiten": "Bearbeiten",
+    "web.antwort.verwerfen": "Verwerfen",
+    "web.antwort.rueckfrage": "Diese Mail jetzt senden?",
+    "web.antwort.rueckfrage_text": "An {adresse}, von {konto}. Zurückholen geht danach nicht.",
+    "web.antwort.senden_jetzt": "Senden",
+    "web.antwort.abbrechen": "Abbrechen",
+    "web.antwort.gesendet": "Gesendet an {adresse}. Steht im Ausgang.",
+    "web.antwort.eigene": "Deine Antwort",
+    "web.antwort.eigene_stil": "Anrede und Gruß aus deinem Stil mit {name}: {du_sie}. Den Text schreibst du.",
+    "web.antwort.behalten": "Als Entwurf behalten",
+    "web.antwort.pruefen": "Prüfe diesen Entwurf genau",
+    "web.antwort.fund.adresse": "Er nennt eine Adresse, die zu niemandem in dieser Unterhaltung gehört: {wert}.",
+    "web.antwort.fund.link": "Er nennt einen Link, der in dieser Unterhaltung nicht vorkommt: {wert}.",
+    "web.antwort.fund.telefon": "Er nennt eine Telefonnummer, die zu niemandem in dieser Unterhaltung gehört: {wert}.",
+    "web.antwort.fund.iban": "Er nennt eine Kontonummer, die in dieser Unterhaltung nicht vorkommt: {wert}.",
+    "web.antwort.fund.betrag": "Er nennt einen Betrag, der in dieser Unterhaltung nicht vorkommt: {wert}.",
+    "web.antwort.empfaenger_bleibt": "Der Empfänger bleibt {name}.",
+    "web.antwort.beleg_eins": "{n} Nachricht",
+    "web.antwort.beleg_mehr": "{n} Nachrichten",
+    "web.antwort.sichern": "Sichern",
+    "web.heute.marke_entwurf": "Antwort-Entwurf liegt bereit",
+}
+
+
+def test_texte_der_antworten_wortlich_und_nur_im_katalog():
+    de, en = texte.KATALOGE["de"], texte.KATALOGE["en"]
+    app = re.sub(r"^\s*//.*$", "", (PAKET / "oberflaeche" / "app.js").read_text(encoding="utf-8"), flags=re.M)  # ohne Kommentare
+    assert {s for s in de if s.startswith("web.antwort.")} == {s for s in ANTWORTEN if s.startswith("web.antwort.")}
+    for schluessel, wortlaut in ANTWORTEN.items():
+        assert de.get(schluessel) == wortlaut, schluessel
+        assert schluessel in en and en[schluessel].strip(), schluessel
+        assert platzhalter(en[schluessel]) == platzhalter(wortlaut), schluessel
+        # Sichtbarer Text steht nie in app.js (kurze Wörter wie „An“ prüft nur der Katalog).
+        if len(wortlaut) > 8:
+            assert wortlaut not in app and en[schluessel] not in app, schluessel
