@@ -25,7 +25,7 @@ Die Pakete sind auf dem Stand der Entscheidungen vom 23.12.2026 ([`adr/0002-zuga
 | 9 | Betrieb | #10 | Server oder Gerät | offen |
 | 10 | iMessage über den iMac | #11 | Server oder Gerät | in Arbeit, aufgeteilt in 10a bis 10d; 10a (Annahme auf dem Server, #46) gebaut, siehe [Stand der Technik](#stand-der-technik-nach-paket-10a-imessage-annahme); 10b (Stille, #47) gebaut; 10c (Programm auf dem iMac, #48) gebaut; 10d (#49, Einrichtungsprogramm und Anleitung) gebaut, Einrichtung am iMac steht aus |
 | 11 | LinkedIn über Beeper | #12 | Cloud: nach Erkundung, dann Server oder Gerät | offen |
-| 12 | Antworten (Ausbaustufe) | #13 | Cloud: nach Erkundung | in Arbeit: Senden-Weg E-Mail mit Ausgangs-Protokoll (#117) gebaut, siehe [Stand der Technik](#stand-der-technik-nach-117-senden-weg-e-mail); Senden-Schnittstelle nur mit Sitzung und Ablage in „Gesendet“ (#124) gebaut, siehe [Stand der Technik](#stand-der-technik-nach-124-senden-schnittstelle); Entwürfe, Seiten und Chat-Kanäle offen |
+| 12 | Antworten (Ausbaustufe) | #13 | Cloud: nach Erkundung | in Arbeit: Senden-Weg E-Mail mit Ausgangs-Protokoll (#117) gebaut, siehe [Stand der Technik](#stand-der-technik-nach-117-senden-weg-e-mail); Senden-Schnittstelle nur mit Sitzung und Ablage in „Gesendet“ (#124) gebaut, siehe [Stand der Technik](#stand-der-technik-nach-124-senden-schnittstelle); Entwürfe im Speicher mit Schutzprüfung (#119, Teil 1) gebaut, siehe [Stand der Technik](#stand-der-technik-nach-119-entwürfe-teil-1-speicher-und-prüfung); Werkzeug und Seiten für Entwürfe (#178), Chat-Kanäle offen |
 | 13a | LinkedIn abrufen (Kontakte, Nachrichten) | #39 (Vorhaben #25) | Cloud | gebaut, siehe [Stand der Technik](#stand-der-technik-nach-paket-13a-linkedin-abrufen); Verzug am echten Konto noch nicht gemessen |
 | 13b | LinkedIn-Kontakte mit Personen abgleichen | #36 (Vorhaben #25) | Cloud: sofort, dann Server oder Gerät | gebaut, siehe [Stand der Technik](#stand-der-technik-nach-paket-13b-abgleich-mit-linkedin-kontakten); Seiten dazu kommen mit #5 |
 | 14a | „Wer ist das?“: Suchwörter, Quellenprüfung, Bestätigen, Verlauf | #37 (Vorhaben #25) | Cloud: sofort, dann Server oder Gerät | in Arbeit |
@@ -1044,3 +1044,11 @@ Spec: `docs/specs/fast/stilprofil.md` (#118). Grundlage für spätere Entwürfe;
 - **Messung:** `stil_messen()` sagt Anredewort, Gruß und Du/Sie jeder gesendeten Mail aus dem Profil der früheren Mails voraus; Bericht je Merkmal `{treffer, versuche, quote}`, ohne Inhalte. Gemessen wird nur, wo das Profil einen Wert hatte. Die Messung auf der echten Instanz (AC-9 der Spec) ist als #133 abgetrennt; hier sind nur das Werkzeug und seine Tests fertig.
 - **Tests:** `tests/test_stil.py`.
 - **Oberfläche (#121, gebaut):** Abschnitt „Dein Stil mit {Name}“ an der Person vor „Notiz“ mit Ändern und „Wie ermittelt“, Satz unter „Nicht für Claude“; nur `app.js`, `app.css` und Texte `web.stil.*`, kein Dienst- oder Schemawechsel. Spec: `docs/specs/fast/antworten-web-stil-setup.md`, Tests: `tests/test_oberflaeche_stil.py`. Setup-Abschnitt „Antworten“ (#182) und Ausgang (#181) folgen.
+
+## Stand der Technik nach #119 (Entwürfe, Teil 1: Speicher und Prüfung)
+
+Spec: `docs/specs/fast/antworten-entwuerfe.md` (#119). Fundament für Entwürfe; Konnektor-Werkzeug, Web-Routen und Texte folgen in #178.
+
+- **Speicher:** Schema-Stufe 24, Tabelle `entwuerfe` (docs/datenmodell.md). `entwurf_anlegen(nachricht, text, wer, annahmen, belege)`, `entwurf(id, fuer_claude)`, `entwuerfe(nachricht, fuer_claude)`, `entwurf_aendern`, `entwurf_verwerfen` (nur `wer="ich"`), `entwurf_senden_vorbereiten(id)` (Nachricht, Text, `geaendert`, Herkunft für `antwort_senden_async`) und `entwurf_gesendet(id, ausgang)`. Sperren, Belege und Höchstzahl (20 je Tag der Instanzzeit) prüft der Speicher; `veraltet` wird beim Lesen nach der Aufnahme-Reihenfolge berechnet (nicht nach dem Datum der Mail).
+- **Prüfung:** `inbox/entwurf_pruefung.py`, nur Regeln: `funde(text, bekannt)` für Adressen, Links, Telefonnummern (ab 7 Ziffern), IBAN (Prüfsumme mod 97) und Beträge (nur mit Währung), nach Normalisierung.
+- **Tests:** `tests/test_entwuerfe.py`, `tests/test_entwurf_pruefung.py`.
