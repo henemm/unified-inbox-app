@@ -323,3 +323,62 @@ async def test_wiederholung_setzt_gesendet_nach(bauen, speicher, smtp, monkeypat
     gesendet = speicher.entwurf(e["id"])
     assert gesendet["zustand"] == "gesendet" and gesendet["ausgang_id"] == inhalt["ausgang"]["nummer"]
     assert inhalt["entwurf"]["zustand"] == "gesendet"
+
+
+# ---- Gegenprüfung: fremder Einmal-Schlüssel, Sperre auch für Ändern und Verwerfen ----------------------------------
+
+async def test_fremder_schluessel_setzt_nicht_gesendet(bauen, speicher, smtp):  # AC-7 (F001, F003)
+    client, konto, nummer = await bauen()
+    wert = await sitzung(client)
+    a, b = ich(speicher, nummer), claude(speicher, nummer, "Vorschlag von Claude")
+    erste = await senden(client, a["id"], wert, "k-a")
+    assert erste.status == 200 and (await erste.json())["entwurf"]["zustand"] == "gesendet"
+    # Derselbe Schlüssel für einen anderen Entwurf derselben Mail: nicht als Wiederholung anerkannt.
+    zweite = await senden(client, b["id"], wert, "k-a")
+    assert zweite.status == 400 and (await zweite.json())["fehler"] == "eingabe"
+    assert speicher.entwurf(b["id"])["zustand"] == "offen" and speicher.entwurf(b["id"])["ausgang_id"] is None
+
+    # Ein über `/antwort` verbrauchter Schlüssel ebenso.
+    n = eigene_mail(speicher, konto, "<f2@beispiel.example>", "Fremder Schlüssel")
+    c = ich(speicher, n)
+    direkt = await schicken(client, f"/api/nachrichten/{n}/antwort", {"text": "Kurz und direkt.", "einmal_schluessel": "k-direkt",
+                                                                       "herkunft": {"art": "betreiber"}, "geaendert": False}, sitzung=wert)
+    assert direkt.status == 200, await direkt.text()
+    dritte = await senden(client, c["id"], wert, "k-direkt")
+    assert dritte.status == 400 and (await dritte.json())["fehler"] == "eingabe"
+    assert speicher.entwurf(c["id"])["zustand"] == "offen"
+
+    # Ein verworfener Entwurf mit fremdem Schlüssel: `nicht_offen`, kein fremder Eintrag.
+    m = eigene_mail(speicher, konto, "<f3@beispiel.example>", "Verworfen und fremd")
+    weg = ich(speicher, m)
+    speicher.entwurf_verwerfen(weg["id"], "ich")
+    vierte = await senden(client, weg["id"], wert, "k-a")
+    assert vierte.status != 200 and (await vierte.json())["fehler"] == "nicht_offen"
+    assert len(smtp.mails) == 2 and len(ausgang(speicher)) == 2
+
+
+async def test_aendern_verwerfen_waehrend_senden(bauen, speicher, smtp, monkeypatch):  # AC-7 (F002)
+    client, _, nummer = await bauen()
+    wert = await sitzung(client)
+    e = ich(speicher, nummer)
+    echt, frei, begonnen = senden_modul.uebermitteln, threading.Event(), threading.Event()
+
+    def haltend(*args, **kwargs):
+        begonnen.set()
+        assert frei.wait(10)
+        return echt(*args, **kwargs)
+    monkeypatch.setattr(senden_modul, "uebermitteln", haltend)
+    laufend = asyncio.ensure_future(senden(client, e["id"], wert, "k-sperre"))
+    try:
+        assert await asyncio.to_thread(begonnen.wait, 10)
+        for was, daten in (("aendern", {"text": "Doch anders."}), ("verwerfen", {})):
+            antwort = await asyncio.wait_for(schicken(client, route(e["id"], was), daten, sitzung=wert), 5)
+            assert antwort.status == 409 and antwort.headers["Retry-After"] == "2", was
+            assert (await antwort.json())["fehler"] == "laeuft", was
+    finally:
+        frei.set()
+    laufend = await laufend
+    assert laufend.status == 200 and (await laufend.json())["entwurf"]["zustand"] == "gesendet"
+    gesendet = speicher.entwurf(e["id"])
+    assert gesendet["zustand"] == "gesendet" and gesendet["text"] == MEIN_TEXT and not gesendet["geaendert"]
+    assert len(smtp.mails) == 1
