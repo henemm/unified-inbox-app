@@ -27,6 +27,15 @@ Begründungen, Abweichungen von der Empfehlung und Folgen: [`adr/0002-zugang-im-
 
 Der Betreiber hat am 23.12.2026 festgelegt: Fragen, die er nicht beurteilen kann oder will, entscheidet Claude als Tech Lead nach bewährter Praxis. Solche Entscheidungen stehen hier mit Begründung; der Betreiber kann jede davon jederzeit ändern.
 
+### Beeper: voller Zugang, feste Leseliste (#5)
+
+Entschieden am 25.12.2026.
+
+- **Entscheidung:** Die Probe misst mit dem vollen Zugang. Das Messprogramm darf nur Anfragen von einer festen Leseliste stellen; alles andere weist es ab, bevor etwas hinausgeht. Tests belegen, dass Senden und Gelesen-Markieren nie hinausgehen.
+- **Warum:** Beeper Server ohne Bildschirm gibt keinen Zugang aus, der nur lesen darf ([Beeper](https://developers.beeper.com/desktop-api/auth), [Meldung bei Beeper](https://github.com/beeper/cli/issues/84)). Der Schutz liegt damit bei unserem Programm statt bei Beeper.
+- **Nicht gewählt:** warten, bis Beeper das nachliefert (Termin unbekannt, WhatsApp trennt die Kopplung nach 30 Tagen ohne Verbindung); Beeper auf dem Mac (neue Kopplung nötig, der iMac müsste immer laufen).
+- **Vor jedem Dauerbetrieb** prüft eine unabhängige Sitzung den Zugang erneut (#108). Gibt Beeper bis dahin einen reinen Lese-Zugang aus, wird dieser genommen.
+
 ### Heute: Abhaken und leerer Zustand (#91)
 
 Entschieden am 25.12.2026.

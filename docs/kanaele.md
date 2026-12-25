@@ -106,7 +106,7 @@ Ursprünglich entschieden: LinkedIn wird **voll über Beeper** angebunden, wie W
 **Ergebnis der Erkundung bisher** (23.12.2026, ohne Konto gemessen):
 
 - Beeper Server startet auf dem Linux-Server ohne Bildschirm und ist nur vom Server selbst erreichbar.
-- Es gibt einen Zugang, der nur lesen darf. Der Abrufer bekommt ausschließlich diesen.
+- **Berichtigt am 25.12.2026:** Einen Zugang, der nur lesen darf, gibt Beeper Server ohne Bildschirm nicht aus. Gemessen war am 23.12.2026 nur, dass der Server die Rechte `read` und `write` nennt und eine Anmeldung mit `read` annimmt. Ausgestellt wird der Zugang erst nach einer Bestätigung in der Beeper-App mit Bildschirm; laut [Beeper](https://developers.beeper.com/desktop-api/auth) bleibt auf dem Server nur der volle Zugang, der Mangel ist dort [gemeldet](https://github.com/beeper/cli/issues/84). Deshalb darf unser Programm nur Anfragen von einer festen Leseliste stellen ([Entscheidung](offene-entscheidungen.md#beeper-voller-zugang-feste-leseliste-5)).
 - Der Ereignis-Strom wiederholt nach einem Abbruch nichts. Er ist höchstens Anstoß; regelmäßiges Nachsehen mit Marke ist Pflicht.
 - Die Liste der Chats bringt je Chat eine Vorschau der letzten Nachricht mit. Der Abrufer verwirft sie bei nicht ausgewählten Gruppen sofort, bevor etwas gespeichert oder protokolliert wird.
 - Rückblick laut Beeper: Signal nur, wenn beim Verbinden „Nachrichtenverlauf übertragen“ gewählt wird; WhatsApp meist rund ein Jahr; LinkedIn die 10 neuesten Unterhaltungen mit je 20 Nachrichten.
@@ -116,7 +116,7 @@ Ursprünglich entschieden: LinkedIn wird **voll über Beeper** angebunden, wie W
 1. Welche Netzwerke bietet der Server zum Verbinden an?
 2. Bleiben die Verbindungen über Tage stabil (WhatsApp verlangt ein regelmäßig erreichbares Telefon)?
 3. Wie weit reicht der Rückblick tatsächlich?
-4. Scheitert Senden mit dem Lese-Zugang wirklich, und bleibt beim Abholen die Gelesen-Markierung unberührt?
+4. Bleibt beim Abholen die Gelesen-Markierung unberührt?
 5. Wie viel Speicher braucht der Server mit verbundenen Konten?
 
 **Risiken:**
@@ -140,7 +140,7 @@ Ursprünglich entschieden: LinkedIn wird **voll über Beeper** angebunden, wie W
 - Die Kopplungs-Codes erscheinen nur in diesem Fenster, nie in einem Issue, im Repo oder unter einer öffentlichen Adresse.
 - Beeper Server läuft nur für die Probe und ist nur vom Server selbst erreichbar; das prüft das Einrichten, bevor ein Konto verbunden wird.
 - In der Probe wird **nur gelesen**: nichts gesendet, nichts als gelesen markiert, nichts in der Datenbank des Dienstes gespeichert. Ausgegeben und protokolliert werden nur Zahlen, nie Inhalte oder Namen.
-- Gemessen wird mit dem Zugang, der nur lesen darf. Ein einziger Versuch prüft, dass er nicht schreiben kann: eine Gelesen-Markierung für einen Chat, den es nicht gibt. Abgewiesen heißt bestanden.
+- Gemessen wird mit dem vollen Zugang, einen anderen gibt es auf dem Server nicht. Das Messprogramm stellt nur Anfragen von einer festen Leseliste; Senden und Gelesen-Markieren weist es ab, bevor etwas hinausgeht. Tests belegen das.
 
 **Was gemessen wird:**
 
