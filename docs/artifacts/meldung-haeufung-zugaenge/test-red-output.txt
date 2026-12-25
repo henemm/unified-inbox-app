@@ -1,0 +1,352 @@
+FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF...                           [100%]
+=================================== FAILURES ===================================
+____________________ test_schwelle_und_fenster_stehen_fest _____________________
+tests/test_meldungen.py:53: in test_schwelle_und_fenster_stehen_fest
+    assert bremse.HAEUFUNG_FEHLER == 5
+           ^^^^^^^^^^^^^^^^^^^^^^
+E   AttributeError: module 'inbox.bremse' has no attribute 'HAEUFUNG_FEHLER'
+______________ test_haeufung_zaehlt_je_herkunft_bis_zur_schwelle _______________
+tests/test_meldungen.py:59: in test_haeufung_zaehlt_je_herkunft_bis_zur_schwelle
+    h = bremse.Haeufung(bremse.HAEUFUNG_FEHLER, bremse.HAEUFUNG_FENSTER)
+        ^^^^^^^^^^^^^^^
+E   AttributeError: module 'inbox.bremse' has no attribute 'Haeufung'
+____________ test_haeufung_vergisst_fehler_ausserhalb_des_fensters _____________
+tests/test_meldungen.py:68: in test_haeufung_vergisst_fehler_ausserhalb_des_fensters
+    h = bremse.Haeufung(bremse.HAEUFUNG_FEHLER, bremse.HAEUFUNG_FENSTER)
+        ^^^^^^^^^^^^^^^
+E   AttributeError: module 'inbox.bremse' has no attribute 'Haeufung'
+____________________ test_kurzwert_ist_sha256_ohne_adresse _____________________
+tests/test_meldungen.py:80: in test_kurzwert_ist_sha256_ohne_adresse
+    wert = bremse.kurzwert(herkunft)
+           ^^^^^^^^^^^^^^^
+E   AttributeError: module 'inbox.bremse' has no attribute 'kurzwert'
+_____________________ test_meldung_anlegen_und_offen_lesen _____________________
+tests/test_meldungen.py:90: in test_meldung_anlegen_und_offen_lesen
+    nummer = speicher.meldung_anlegen("fehlanmeldungen", KURZ_A, anzahl=5, jetzt=T1)
+             ^^^^^^^^^^^^^^^^^^^^^^^^
+E   AttributeError: 'Speicher' object has no attribute 'meldung_anlegen'. Did you mean: 'sitzung_anlegen'?
+____________________ test_unbekannter_anlass_wird_abgelehnt ____________________
+tests/test_meldungen.py:100: in test_unbekannter_anlass_wird_abgelehnt
+    speicher.meldung_anlegen("irgendwas", KURZ_A, jetzt=T1)
+    ^^^^^^^^^^^^^^^^^^^^^^^^
+E   AttributeError: 'Speicher' object has no attribute 'meldung_anlegen'. Did you mean: 'sitzung_anlegen'?
+________________ test_entprellen_zaehlt_die_offene_meldung_hoch ________________
+tests/test_meldungen.py:107: in test_entprellen_zaehlt_die_offene_meldung_hoch
+    nummer = speicher.meldung_anlegen("fehlanmeldungen", KURZ_A, anzahl=5, jetzt=T1)
+             ^^^^^^^^^^^^^^^^^^^^^^^^
+E   AttributeError: 'Speicher' object has no attribute 'meldung_anlegen'. Did you mean: 'sitzung_anlegen'?
+_______ test_andere_herkunft_oder_anderer_anlass_ist_eine_eigene_meldung _______
+tests/test_meldungen.py:118: in test_andere_herkunft_oder_anderer_anlass_ist_eine_eigene_meldung
+    a = speicher.meldung_anlegen("fehlanmeldungen", KURZ_A, anzahl=5, jetzt=T1)
+        ^^^^^^^^^^^^^^^^^^^^^^^^
+E   AttributeError: 'Speicher' object has no attribute 'meldung_anlegen'. Did you mean: 'sitzung_anlegen'?
+_____________________________ test_neueste_zuerst ______________________________
+tests/test_meldungen.py:124: in test_neueste_zuerst
+    alt = speicher.meldung_anlegen("fehlanmeldungen", KURZ_A, anzahl=5, jetzt=T1)
+          ^^^^^^^^^^^^^^^^^^^^^^^^
+E   AttributeError: 'Speicher' object has no attribute 'meldung_anlegen'. Did you mean: 'sitzung_anlegen'?
+_________ test_neuer_zugang_der_claude_app_meldet_sich_mit_bezeichnung _________
+tests/test_meldungen.py:132: in test_neuer_zugang_der_claude_app_meldet_sich_mit_bezeichnung
+    (m,) = speicher.meldungen_offen()
+           ^^^^^^^^^^^^^^^^^^^^^^^^
+E   AttributeError: 'Speicher' object has no attribute 'meldungen_offen'
+______________ test_schluessel_zugang_des_betreibers_meldet_nicht ______________
+tests/test_meldungen.py:143: in test_schluessel_zugang_des_betreibers_meldet_nicht
+    assert speicher.meldungen_offen() == []
+           ^^^^^^^^^^^^^^^^^^^^^^^^
+E   AttributeError: 'Speicher' object has no attribute 'meldungen_offen'
+________ test_quittieren_schliesst_und_die_naechste_haeufung_meldet_neu ________
+tests/test_meldungen.py:149: in test_quittieren_schliesst_und_die_naechste_haeufung_meldet_neu
+    alt = speicher.meldung_anlegen("fehlanmeldungen", KURZ_A, anzahl=5, jetzt=T1)
+          ^^^^^^^^^^^^^^^^^^^^^^^^
+E   AttributeError: 'Speicher' object has no attribute 'meldung_anlegen'. Did you mean: 'sitzung_anlegen'?
+______________________ test_quittieren_unbekannter_nummer ______________________
+tests/test_meldungen.py:166: in test_quittieren_unbekannter_nummer
+    speicher.meldung_quittieren(nummer)
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   AttributeError: 'Speicher' object has no attribute 'meldung_quittieren'
+______________________ test_claude_sieht_keine_meldungen _______________________
+tests/test_meldungen.py:172: in test_claude_sieht_keine_meldungen
+    speicher.meldung_anlegen("fehlanmeldungen", KURZ_A, anzahl=5, jetzt=T1)
+    ^^^^^^^^^^^^^^^^^^^^^^^^
+E   AttributeError: 'Speicher' object has no attribute 'meldung_anlegen'. Did you mean: 'sitzung_anlegen'?
+_________________ test_in_der_datenbank_steht_nur_der_kurzwert _________________
+tests/test_meldungen.py:185: in test_in_der_datenbank_steht_nur_der_kurzwert
+    speicher.meldung_anlegen("fehlanmeldungen", bremse.kurzwert(herkunft), anzahl=5, jetzt=T1)
+    ^^^^^^^^^^^^^^^^^^^^^^^^
+E   AttributeError: 'Speicher' object has no attribute 'meldung_anlegen'. Did you mean: 'sitzung_anlegen'?
+_______ test_bestehende_datenbank_bekommt_die_meldungsstufe_ohne_verlust _______
+tests/test_meldungen.py:195: in test_bestehende_datenbank_bekommt_die_meldungsstufe_ohne_verlust
+    assert stufe is not None, "keine Schemastufe mit der Tabelle sicherheitsmeldungen"
+E   AssertionError: keine Schemastufe mit der Tabelle sicherheitsmeldungen
+E   assert None is not None
+______ test_unsichtbarer_verworfener_eintrag_blockiert_kein_neues_anlegen ______
+tests/test_meldungen.py:228: in test_unsichtbarer_verworfener_eintrag_blockiert_kein_neues_anlegen
+    neu = speicher.einordnung_setzen("einschaetzung", {"unterhaltung": u}, "wichtig", "Frist", n[:1])
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+inbox/speicher.py:1465: in einordnung_setzen
+    self._verworfenes_pruefen(db, art, spalte, nummer, wert, text, belege)
+inbox/speicher.py:1444: in _verworfenes_pruefen
+    raise Fehler("verworfen_bekannt")
+E   inbox.regeln.Fehler: verworfen_bekannt
+____________ test_fuenf_falsche_kopplungs_codes_melden_genau_einmal ____________
+tests/test_dienst_meldungen.py:64: in test_fuenf_falsche_kopplungs_codes_melden_genau_einmal
+    assert _haeufungen(speicher) == []  # vier lösen nichts aus
+           ^^^^^^^^^^^^^^^^^^^^^
+tests/test_dienst_meldungen.py:38: in _haeufungen
+    return [z for z in _zeilen(speicher) if z["anlass"] == "fehlanmeldungen"]
+                       ^^^^^^^^^^^^^^^^^
+tests/test_dienst_meldungen.py:34: in _zeilen
+    return [dict(z) for z in speicher.db.execute("SELECT * FROM sicherheitsmeldungen ORDER BY id")]
+                             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   sqlite3.OperationalError: no such table: sicherheitsmeldungen
+_____________ test_weitere_fehler_zaehlen_die_offene_meldung_hoch ______________
+tests/test_dienst_meldungen.py:82: in test_weitere_fehler_zaehlen_die_offene_meldung_hoch
+    (zeile,) = _haeufungen(speicher)
+               ^^^^^^^^^^^^^^^^^^^^^
+tests/test_dienst_meldungen.py:38: in _haeufungen
+    return [z for z in _zeilen(speicher) if z["anlass"] == "fehlanmeldungen"]
+                       ^^^^^^^^^^^^^^^^^
+tests/test_dienst_meldungen.py:34: in _zeilen
+    return [dict(z) for z in speicher.db.execute("SELECT * FROM sicherheitsmeldungen ORDER BY id")]
+                             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   sqlite3.OperationalError: no such table: sicherheitsmeldungen
+___________________ test_alle_anmeldepfade_zaehlen_zusammen ____________________
+tests/test_dienst_meldungen.py:99: in test_alle_anmeldepfade_zaehlen_zusammen
+    assert _haeufungen(speicher) == []
+           ^^^^^^^^^^^^^^^^^^^^^
+tests/test_dienst_meldungen.py:38: in _haeufungen
+    return [z for z in _zeilen(speicher) if z["anlass"] == "fehlanmeldungen"]
+                       ^^^^^^^^^^^^^^^^^
+tests/test_dienst_meldungen.py:34: in _zeilen
+    return [dict(z) for z in speicher.db.execute("SELECT * FROM sicherheitsmeldungen ORDER BY id")]
+                             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   sqlite3.OperationalError: no such table: sicherheitsmeldungen
+_____________________ test_token_mit_falscher_form_zaehlt ______________________
+tests/test_dienst_meldungen.py:114: in test_token_mit_falscher_form_zaehlt
+    assert [z["anzahl"] for z in _haeufungen(speicher)] == [5]
+                                 ^^^^^^^^^^^^^^^^^^^^^
+tests/test_dienst_meldungen.py:38: in _haeufungen
+    return [z for z in _zeilen(speicher) if z["anlass"] == "fehlanmeldungen"]
+                       ^^^^^^^^^^^^^^^^^
+tests/test_dienst_meldungen.py:34: in _zeilen
+    return [dict(z) for z in speicher.db.execute("SELECT * FROM sicherheitsmeldungen ORDER BY id")]
+                             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   sqlite3.OperationalError: no such table: sicherheitsmeldungen
+________________ test_verschiedene_herkuenfte_zaehlen_getrennt _________________
+tests/test_dienst_meldungen.py:123: in test_verschiedene_herkuenfte_zaehlen_getrennt
+    assert _haeufungen(speicher) == []
+           ^^^^^^^^^^^^^^^^^^^^^
+tests/test_dienst_meldungen.py:38: in _haeufungen
+    return [z for z in _zeilen(speicher) if z["anlass"] == "fehlanmeldungen"]
+                       ^^^^^^^^^^^^^^^^^
+tests/test_dienst_meldungen.py:34: in _zeilen
+    return [dict(z) for z in speicher.db.execute("SELECT * FROM sicherheitsmeldungen ORDER BY id")]
+                             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   sqlite3.OperationalError: no such table: sicherheitsmeldungen
+__________ test_fehler_ausserhalb_des_fensters_zaehlen_nicht_zusammen __________
+tests/test_dienst_meldungen.py:136: in test_fehler_ausserhalb_des_fensters_zaehlen_nicht_zusammen
+    assert _haeufungen(speicher) == []
+           ^^^^^^^^^^^^^^^^^^^^^
+tests/test_dienst_meldungen.py:38: in _haeufungen
+    return [z for z in _zeilen(speicher) if z["anlass"] == "fehlanmeldungen"]
+                       ^^^^^^^^^^^^^^^^^
+tests/test_dienst_meldungen.py:34: in _zeilen
+    return [dict(z) for z in speicher.db.execute("SELECT * FROM sicherheitsmeldungen ORDER BY id")]
+                             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   sqlite3.OperationalError: no such table: sicherheitsmeldungen
+_______________ test_bremse_und_programm_anmelden_zaehlen_nicht ________________
+tests/test_dienst_meldungen.py:155: in test_bremse_und_programm_anmelden_zaehlen_nicht
+    assert _haeufungen(speicher) == []
+           ^^^^^^^^^^^^^^^^^^^^^
+tests/test_dienst_meldungen.py:38: in _haeufungen
+    return [z for z in _zeilen(speicher) if z["anlass"] == "fehlanmeldungen"]
+                       ^^^^^^^^^^^^^^^^^
+tests/test_dienst_meldungen.py:34: in _zeilen
+    return [dict(z) for z in speicher.db.execute("SELECT * FROM sicherheitsmeldungen ORDER BY id")]
+                             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   sqlite3.OperationalError: no such table: sicherheitsmeldungen
+_____________ test_neuer_zugang_der_claude_app_erscheint_auf_heute _____________
+tests/test_dienst_meldungen.py:166: in test_neuer_zugang_der_claude_app_erscheint_auf_heute
+    (m,) = (await heute(mit_adresse))["meldungen"]
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   KeyError: 'meldungen'
+_____________________ test_schluessel_zugang_meldet_nicht ______________________
+tests/test_dienst_meldungen.py:179: in test_schluessel_zugang_meldet_nicht
+    assert (await heute(mit_adresse))["meldungen"] == []
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   KeyError: 'meldungen'
+____________________ test_quittieren_mit_sitzung_und_origin ____________________
+tests/test_dienst_meldungen.py:188: in test_quittieren_mit_sitzung_und_origin
+    nummer = speicher.meldung_anlegen("fehlanmeldungen", kurz("192.0.2.41"), anzahl=5, jetzt="2026-12-23T08:59:00Z")
+             ^^^^^^^^^^^^^^^^^^^^^^^^
+E   AttributeError: 'Speicher' object has no attribute 'meldung_anlegen'. Did you mean: 'sitzung_anlegen'?
+____________ test_nach_quittieren_meldet_die_naechste_haeufung_neu _____________
+tests/test_dienst_meldungen.py:216: in test_nach_quittieren_meldet_die_naechste_haeufung_neu
+    (alt,) = _haeufungen(speicher)
+             ^^^^^^^^^^^^^^^^^^^^^
+tests/test_dienst_meldungen.py:38: in _haeufungen
+    return [z for z in _zeilen(speicher) if z["anlass"] == "fehlanmeldungen"]
+                       ^^^^^^^^^^^^^^^^^
+tests/test_dienst_meldungen.py:34: in _zeilen
+    return [dict(z) for z in speicher.db.execute("SELECT * FROM sicherheitsmeldungen ORDER BY id")]
+                             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   sqlite3.OperationalError: no such table: sicherheitsmeldungen
+____________ test_claude_kann_meldungen_weder_lesen_noch_quittieren ____________
+tests/test_dienst_meldungen.py:233: in test_claude_kann_meldungen_weder_lesen_noch_quittieren
+    (zeile,) = _haeufungen(speicher)
+               ^^^^^^^^^^^^^^^^^^^^^
+tests/test_dienst_meldungen.py:38: in _haeufungen
+    return [z for z in _zeilen(speicher) if z["anlass"] == "fehlanmeldungen"]
+                       ^^^^^^^^^^^^^^^^^
+tests/test_dienst_meldungen.py:34: in _zeilen
+    return [dict(z) for z in speicher.db.execute("SELECT * FROM sicherheitsmeldungen ORDER BY id")]
+                             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   sqlite3.OperationalError: no such table: sicherheitsmeldungen
+___________ test_keine_adresse_in_datenbank_antworten_und_protokoll ____________
+tests/test_dienst_meldungen.py:260: in test_keine_adresse_in_datenbank_antworten_und_protokoll
+    for z in _haeufungen(speicher):
+             ^^^^^^^^^^^^^^^^^^^^^
+tests/test_dienst_meldungen.py:38: in _haeufungen
+    return [z for z in _zeilen(speicher) if z["anlass"] == "fehlanmeldungen"]
+                       ^^^^^^^^^^^^^^^^^
+tests/test_dienst_meldungen.py:34: in _zeilen
+    return [dict(z) for z in speicher.db.execute("SELECT * FROM sicherheitsmeldungen ORDER BY id")]
+                             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   sqlite3.OperationalError: no such table: sicherheitsmeldungen
+________________________ test_texte_in_beiden_sprachen _________________________
+tests/test_oberflaeche_meldungen.py:39: in test_texte_in_beiden_sprachen
+    assert texte.KATALOGE[sprache].get("web.meldung." + k), (sprache, k)
+E   AssertionError: ('de', 'haeufung.titel')
+E   assert None
+E    +  where None = <built-in method get of dict object at 0x10b005ac0>(('web.meldung.' + 'haeufung.titel'))
+E    +    where <built-in method get of dict object at 0x10b005ac0> = {'kanal.mail': 'E-Mail', 'kanal.whatsapp': 'WhatsApp', 'kanal.signal': 'Signal', 'kanal.imessage': 'iMessage', ...}.get
+__________ test_karten_auf_heute_und_gesehen[chromium-groesse0-light] __________
+tests/test_oberflaeche_meldungen.py:54: in test_karten_auf_heute_und_gesehen
+    _meldungen(speicher)
+tests/test_oberflaeche_meldungen.py:31: in _meldungen
+    speicher.meldung_anlegen("fehlanmeldungen", "0123456789ab", anzahl=5, jetzt=ZEIT)
+    ^^^^^^^^^^^^^^^^^^^^^^^^
+E   AttributeError: 'Speicher' object has no attribute 'meldung_anlegen'. Did you mean: 'sitzung_anlegen'?
+__________ test_karten_auf_heute_und_gesehen[chromium-groesse0-dark] ___________
+tests/test_oberflaeche_meldungen.py:54: in test_karten_auf_heute_und_gesehen
+    _meldungen(speicher)
+tests/test_oberflaeche_meldungen.py:31: in _meldungen
+    speicher.meldung_anlegen("fehlanmeldungen", "0123456789ab", anzahl=5, jetzt=ZEIT)
+    ^^^^^^^^^^^^^^^^^^^^^^^^
+E   AttributeError: 'Speicher' object has no attribute 'meldung_anlegen'. Did you mean: 'sitzung_anlegen'?
+__________ test_karten_auf_heute_und_gesehen[chromium-groesse1-light] __________
+tests/test_oberflaeche_meldungen.py:54: in test_karten_auf_heute_und_gesehen
+    _meldungen(speicher)
+tests/test_oberflaeche_meldungen.py:31: in _meldungen
+    speicher.meldung_anlegen("fehlanmeldungen", "0123456789ab", anzahl=5, jetzt=ZEIT)
+    ^^^^^^^^^^^^^^^^^^^^^^^^
+E   AttributeError: 'Speicher' object has no attribute 'meldung_anlegen'. Did you mean: 'sitzung_anlegen'?
+__________ test_karten_auf_heute_und_gesehen[chromium-groesse1-dark] ___________
+tests/test_oberflaeche_meldungen.py:54: in test_karten_auf_heute_und_gesehen
+    _meldungen(speicher)
+tests/test_oberflaeche_meldungen.py:31: in _meldungen
+    speicher.meldung_anlegen("fehlanmeldungen", "0123456789ab", anzahl=5, jetzt=ZEIT)
+    ^^^^^^^^^^^^^^^^^^^^^^^^
+E   AttributeError: 'Speicher' object has no attribute 'meldung_anlegen'. Did you mean: 'sitzung_anlegen'?
+__________ test_karten_auf_heute_und_gesehen[firefox-groesse0-light] ___________
+tests/test_oberflaeche_meldungen.py:54: in test_karten_auf_heute_und_gesehen
+    _meldungen(speicher)
+tests/test_oberflaeche_meldungen.py:31: in _meldungen
+    speicher.meldung_anlegen("fehlanmeldungen", "0123456789ab", anzahl=5, jetzt=ZEIT)
+    ^^^^^^^^^^^^^^^^^^^^^^^^
+E   AttributeError: 'Speicher' object has no attribute 'meldung_anlegen'. Did you mean: 'sitzung_anlegen'?
+___________ test_karten_auf_heute_und_gesehen[firefox-groesse0-dark] ___________
+tests/test_oberflaeche_meldungen.py:54: in test_karten_auf_heute_und_gesehen
+    _meldungen(speicher)
+tests/test_oberflaeche_meldungen.py:31: in _meldungen
+    speicher.meldung_anlegen("fehlanmeldungen", "0123456789ab", anzahl=5, jetzt=ZEIT)
+    ^^^^^^^^^^^^^^^^^^^^^^^^
+E   AttributeError: 'Speicher' object has no attribute 'meldung_anlegen'. Did you mean: 'sitzung_anlegen'?
+__________ test_karten_auf_heute_und_gesehen[firefox-groesse1-light] ___________
+tests/test_oberflaeche_meldungen.py:54: in test_karten_auf_heute_und_gesehen
+    _meldungen(speicher)
+tests/test_oberflaeche_meldungen.py:31: in _meldungen
+    speicher.meldung_anlegen("fehlanmeldungen", "0123456789ab", anzahl=5, jetzt=ZEIT)
+    ^^^^^^^^^^^^^^^^^^^^^^^^
+E   AttributeError: 'Speicher' object has no attribute 'meldung_anlegen'. Did you mean: 'sitzung_anlegen'?
+___________ test_karten_auf_heute_und_gesehen[firefox-groesse1-dark] ___________
+tests/test_oberflaeche_meldungen.py:54: in test_karten_auf_heute_und_gesehen
+    _meldungen(speicher)
+tests/test_oberflaeche_meldungen.py:31: in _meldungen
+    speicher.meldung_anlegen("fehlanmeldungen", "0123456789ab", anzahl=5, jetzt=ZEIT)
+    ^^^^^^^^^^^^^^^^^^^^^^^^
+E   AttributeError: 'Speicher' object has no attribute 'meldung_anlegen'. Did you mean: 'sitzung_anlegen'?
+___________ test_karten_auf_heute_und_gesehen[webkit-groesse0-light] ___________
+tests/test_oberflaeche_meldungen.py:54: in test_karten_auf_heute_und_gesehen
+    _meldungen(speicher)
+tests/test_oberflaeche_meldungen.py:31: in _meldungen
+    speicher.meldung_anlegen("fehlanmeldungen", "0123456789ab", anzahl=5, jetzt=ZEIT)
+    ^^^^^^^^^^^^^^^^^^^^^^^^
+E   AttributeError: 'Speicher' object has no attribute 'meldung_anlegen'. Did you mean: 'sitzung_anlegen'?
+___________ test_karten_auf_heute_und_gesehen[webkit-groesse0-dark] ____________
+tests/test_oberflaeche_meldungen.py:54: in test_karten_auf_heute_und_gesehen
+    _meldungen(speicher)
+tests/test_oberflaeche_meldungen.py:31: in _meldungen
+    speicher.meldung_anlegen("fehlanmeldungen", "0123456789ab", anzahl=5, jetzt=ZEIT)
+    ^^^^^^^^^^^^^^^^^^^^^^^^
+E   AttributeError: 'Speicher' object has no attribute 'meldung_anlegen'. Did you mean: 'sitzung_anlegen'?
+___________ test_karten_auf_heute_und_gesehen[webkit-groesse1-light] ___________
+tests/test_oberflaeche_meldungen.py:54: in test_karten_auf_heute_und_gesehen
+    _meldungen(speicher)
+tests/test_oberflaeche_meldungen.py:31: in _meldungen
+    speicher.meldung_anlegen("fehlanmeldungen", "0123456789ab", anzahl=5, jetzt=ZEIT)
+    ^^^^^^^^^^^^^^^^^^^^^^^^
+E   AttributeError: 'Speicher' object has no attribute 'meldung_anlegen'. Did you mean: 'sitzung_anlegen'?
+___________ test_karten_auf_heute_und_gesehen[webkit-groesse1-dark] ____________
+tests/test_oberflaeche_meldungen.py:54: in test_karten_auf_heute_und_gesehen
+    _meldungen(speicher)
+tests/test_oberflaeche_meldungen.py:31: in _meldungen
+    speicher.meldung_anlegen("fehlanmeldungen", "0123456789ab", anzahl=5, jetzt=ZEIT)
+    ^^^^^^^^^^^^^^^^^^^^^^^^
+E   AttributeError: 'Speicher' object has no attribute 'meldung_anlegen'. Did you mean: 'sitzung_anlegen'?
+=========================== short test summary info ============================
+FAILED tests/test_meldungen.py::test_schwelle_und_fenster_stehen_fest - Attri...
+FAILED tests/test_meldungen.py::test_haeufung_zaehlt_je_herkunft_bis_zur_schwelle
+FAILED tests/test_meldungen.py::test_haeufung_vergisst_fehler_ausserhalb_des_fensters
+FAILED tests/test_meldungen.py::test_kurzwert_ist_sha256_ohne_adresse - Attri...
+FAILED tests/test_meldungen.py::test_meldung_anlegen_und_offen_lesen - Attrib...
+FAILED tests/test_meldungen.py::test_unbekannter_anlass_wird_abgelehnt - Attr...
+FAILED tests/test_meldungen.py::test_entprellen_zaehlt_die_offene_meldung_hoch
+FAILED tests/test_meldungen.py::test_andere_herkunft_oder_anderer_anlass_ist_eine_eigene_meldung
+FAILED tests/test_meldungen.py::test_neueste_zuerst - AttributeError: 'Speich...
+FAILED tests/test_meldungen.py::test_neuer_zugang_der_claude_app_meldet_sich_mit_bezeichnung
+FAILED tests/test_meldungen.py::test_schluessel_zugang_des_betreibers_meldet_nicht
+FAILED tests/test_meldungen.py::test_quittieren_schliesst_und_die_naechste_haeufung_meldet_neu
+FAILED tests/test_meldungen.py::test_quittieren_unbekannter_nummer - Attribut...
+FAILED tests/test_meldungen.py::test_claude_sieht_keine_meldungen - Attribute...
+FAILED tests/test_meldungen.py::test_in_der_datenbank_steht_nur_der_kurzwert
+FAILED tests/test_meldungen.py::test_bestehende_datenbank_bekommt_die_meldungsstufe_ohne_verlust
+FAILED tests/test_meldungen.py::test_unsichtbarer_verworfener_eintrag_blockiert_kein_neues_anlegen
+FAILED tests/test_dienst_meldungen.py::test_fuenf_falsche_kopplungs_codes_melden_genau_einmal
+FAILED tests/test_dienst_meldungen.py::test_weitere_fehler_zaehlen_die_offene_meldung_hoch
+FAILED tests/test_dienst_meldungen.py::test_alle_anmeldepfade_zaehlen_zusammen
+FAILED tests/test_dienst_meldungen.py::test_token_mit_falscher_form_zaehlt - ...
+FAILED tests/test_dienst_meldungen.py::test_verschiedene_herkuenfte_zaehlen_getrennt
+FAILED tests/test_dienst_meldungen.py::test_fehler_ausserhalb_des_fensters_zaehlen_nicht_zusammen
+FAILED tests/test_dienst_meldungen.py::test_bremse_und_programm_anmelden_zaehlen_nicht
+FAILED tests/test_dienst_meldungen.py::test_neuer_zugang_der_claude_app_erscheint_auf_heute
+FAILED tests/test_dienst_meldungen.py::test_schluessel_zugang_meldet_nicht - ...
+FAILED tests/test_dienst_meldungen.py::test_quittieren_mit_sitzung_und_origin
+FAILED tests/test_dienst_meldungen.py::test_nach_quittieren_meldet_die_naechste_haeufung_neu
+FAILED tests/test_dienst_meldungen.py::test_claude_kann_meldungen_weder_lesen_noch_quittieren
+FAILED tests/test_dienst_meldungen.py::test_keine_adresse_in_datenbank_antworten_und_protokoll
+FAILED tests/test_oberflaeche_meldungen.py::test_texte_in_beiden_sprachen - A...
+FAILED tests/test_oberflaeche_meldungen.py::test_karten_auf_heute_und_gesehen[chromium-groesse0-light]
+FAILED tests/test_oberflaeche_meldungen.py::test_karten_auf_heute_und_gesehen[chromium-groesse0-dark]
+FAILED tests/test_oberflaeche_meldungen.py::test_karten_auf_heute_und_gesehen[chromium-groesse1-light]
+FAILED tests/test_oberflaeche_meldungen.py::test_karten_auf_heute_und_gesehen[chromium-groesse1-dark]
+FAILED tests/test_oberflaeche_meldungen.py::test_karten_auf_heute_und_gesehen[firefox-groesse0-light]
+FAILED tests/test_oberflaeche_meldungen.py::test_karten_auf_heute_und_gesehen[firefox-groesse0-dark]
+FAILED tests/test_oberflaeche_meldungen.py::test_karten_auf_heute_und_gesehen[firefox-groesse1-light]
+FAILED tests/test_oberflaeche_meldungen.py::test_karten_auf_heute_und_gesehen[firefox-groesse1-dark]
+FAILED tests/test_oberflaeche_meldungen.py::test_karten_auf_heute_und_gesehen[webkit-groesse0-light]
+FAILED tests/test_oberflaeche_meldungen.py::test_karten_auf_heute_und_gesehen[webkit-groesse0-dark]
+FAILED tests/test_oberflaeche_meldungen.py::test_karten_auf_heute_und_gesehen[webkit-groesse1-light]
+FAILED tests/test_oberflaeche_meldungen.py::test_karten_auf_heute_und_gesehen[webkit-groesse1-dark]
+43 failed, 3 passed in 6.23s
