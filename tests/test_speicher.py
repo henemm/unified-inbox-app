@@ -656,7 +656,7 @@ def test_jede_lesende_methode_kennt_die_ausnahmen_fuer_claude():
                   "oauth_codes_verwerfen", "oauth_zugang_anlegen", "oauth_erneuern", "ausgang_anlegen", "ausgang_ergebnis",
                   "ausgang_ablage",
                   "stil_ermitteln", "stil_alle", "stil_aendern", "stil_zuruecksetzen",
-                  "push_schluessel", "push_abo_setzen", "push_abo_entfernen", "push_abo_verwerfen"}
+                  "push_schluessel", "push_abo_setzen", "push_abo_entfernen", "push_abo_verwerfen", "meldung_anlegen", "meldung_quittieren"}
     # Verraten nichts über Konten, Personen oder Nachrichten; `konto_marke` ist nur für den Abrufer da, die Passkeys und
     # Sitzungen nur für die Anmeldung (inbox/anmeldung.py), `codes_offen` nur für die Gesamtgrenze der Fehlversuche (#109).
     # `stil_messen` liefert nur Zahlen (Treffer, Versuche, Quote).

@@ -59,7 +59,7 @@ def test_ac1_genau_zehn_hat_kein_mehr_und_keine_gibt_leere_liste(speicher):
 
 def test_ac1_aufbau_der_antwort(speicher):
     h = speicher.heute(tag=TAG, jetzt=JETZT)
-    assert set(h) == {"tag", "morgen", "zeitzone", "wartet_auf_mich", "ich_warte", "zusagen", "termine", "quellen"}
+    assert set(h) == {"tag", "morgen", "zeitzone", "wartet_auf_mich", "ich_warte", "zusagen", "termine", "quellen", "meldungen"}  # Meldungen: #177
     assert (h["tag"], h["morgen"], h["zeitzone"]) == (TAG, MORGEN, "Europe/Berlin")
     assert h["termine"] == {"heute": [], "morgen": []} and h["quellen"] == []
 
