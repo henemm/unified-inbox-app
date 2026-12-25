@@ -128,3 +128,53 @@ async def test_ohne_sitzung_geht_nichts(dienst, stoff):
         assert (await dienst.post(pfad, json=body)).status == 401
         assert (await dienst.get(pfad, headers=MIT)).status >= 400
     assert speicher.zusagen(unterhaltung=u) and speicher.person(ida)["notiz"] == ""
+
+
+def _andere_sichtbare_nachricht(speicher, u):
+    """Eine Nachricht, die Claude sehen darf, aus einer anderen Unterhaltung als `u` (für Belege über Unterhaltungen hinweg)."""
+    for v in speicher.unterhaltungen(anzahl=200, fuer_claude=True)["unterhaltungen"]:
+        if v["id"] != u:
+            n = speicher.nachrichten(v["id"], anzahl=1, fuer_claude=True)["nachrichten"]
+            if n:
+                return v["id"], n[0]["id"]
+    raise AssertionError("keine zweite Unterhaltung")
+
+
+def test_jeder_beleg_nennt_seine_unterhaltung_nur_fuer_den_betreiber(stoff):  # Issue #90, AC-6
+    speicher, _, u, n, ida = stoff
+    v, fremd = _andere_sichtbare_nachricht(speicher, u)
+    belege = [n[0], fremd]
+    speicher.einordnung_setzen("zusage", {"unterhaltung": u}, "von_mir", "Angebot schicken", belege)
+    speicher.einordnung_setzen("zusage", {"person": ida}, "an_mich", "Rückruf", belege)
+    speicher.einordnung_setzen("notiz", {"person": ida}, "", "Mag kurze Mails.", belege)
+    speicher.einordnung_setzen("merkmal", {"person": ida}, "Familie", "", belege)
+    speicher.einordnung_setzen("zusammenfassung", {"person": ida}, "", "Plant das Hoffest mit.", belege)
+    speicher.einordnung_setzen("zusammenfassung", {"unterhaltung": u}, "", "Es geht um das Angebot.", belege)
+    speicher.einordnung_setzen("einschaetzung", {"unterhaltung": u}, "wichtig", "", belege)
+    erwartet = {n[0]: u, fremd: v}
+    person = speicher.person(ida)
+    gruppen = {"eintraege an der Unterhaltung": speicher.eintraege(unterhaltung=u),
+               "eintraege an der Person": person["eintraege"],
+               "zusammenfassungen": person["zusammenfassungen"],
+               "einordnungen_zur_seite": speicher.einordnungen_zur_seite(u)}
+    for name, eintraege in gruppen.items():
+        assert eintraege, name
+        for e in eintraege:
+            assert {b["id"]: b.get("unterhaltung") for b in e["belege"]} == erwartet, (name, e)
+            assert all(set(b) == {"id", "zeit", "unterhaltung"} for b in e["belege"]), (name, e)
+    # Für Claude ändert sich nichts: keine dieser Sichten, die eigenen Einordnungen nennen nur Nummern.
+    claude = speicher.person(ida, fuer_claude=True)
+    assert "eintraege" not in claude and "zusammenfassungen" not in claude
+    assert speicher.eintraege(unterhaltung=u, fuer_claude=True) == [] and speicher.eintraege(person=ida, fuer_claude=True) == []
+    for e in speicher.einordnungen(unterhaltung=u, fuer_claude=True) + speicher.einordnungen(person=ida, fuer_claude=True):
+        assert all(isinstance(b, int) for b in e["belege"]), e
+
+
+async def test_belege_mit_unterhaltung_kommen_ueber_die_web_schnittstelle(dienst, stoff):  # Issue #90, AC-6
+    speicher, _, u, n, ida = stoff
+    speicher.einordnung_setzen("notiz", {"person": ida}, "", "Mag kurze Mails.", n[:1])
+    speicher.einordnung_setzen("zusage", {"unterhaltung": u}, "von_mir", "Angebot schicken", n[:1])
+    person = (await web(dienst, "get", f"/api/personen/{ida}"))["person"]
+    assert [b["unterhaltung"] for e in person["eintraege"] for b in e["belege"]] == [u]
+    unterhaltung = (await web(dienst, "get", f"/api/unterhaltungen/{u}"))["unterhaltung"]
+    assert [b["unterhaltung"] for e in unterhaltung["eintraege"] for b in e["belege"]] == [u]

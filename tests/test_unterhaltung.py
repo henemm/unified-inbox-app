@@ -65,7 +65,7 @@ async def test_einordnungen_der_unterhaltung_mit_beleg(dienst, faden):  # AC-1
     assert arten == ["einschaetzung", "zusammenfassung"]  # Zusagen gehören nicht auf diese Seite
     e = antwort["einordnungen"][0]
     assert (e["wert"], e["text"]) == ("wichtig", "Wartet auf eine Zusage.")
-    assert e["belege"] == [{"id": n[0]["id"], "zeit": n[0]["zeit"]}]
+    assert e["belege"] == [{"id": n[0]["id"], "zeit": n[0]["zeit"], "unterhaltung": u}]  # Unterhaltung seit #90
     assert [b["id"] for b in antwort["einordnungen"][1]["belege"]] == [n[0]["id"], n[1]["id"]]
     await lesen(dienst, "/api/unterhaltungen/999999/einordnungen", 404)
     await lesen(dienst, f"/api/unterhaltungen/{u}/einordnungen?x=1", 400)

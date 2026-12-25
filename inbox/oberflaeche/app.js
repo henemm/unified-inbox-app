@@ -512,6 +512,8 @@ function seiteUnterhaltung(nummer, anNachricht = '') {
       document.title = titel;
       karten.append(...e.einordnungen.map(karte));
       offenKnopf(offen, unt);
+      karten.append(...zusagenAbschnitt((unt.eintraege ?? []).filter((x) => x.art === 'zusage'), fehler,
+        (b) => (b.unterhaltung === unt.id ? (springen(b.id), true) : false)));
       await nachladen(true);
       if (anNachricht) await springen(anNachricht);
     } catch {
@@ -791,20 +793,180 @@ function personWer(id, p, vorschlag, laden) {
   return el('section', { 'data-abschnitt': 'wer' }, el('h2', { text: t('web.person.wer.titel') }), ...werTreffer(id, p.linkedin ?? [], fehler, laden), teil);
 }
 
-function personEinordnungen(p) {
+// ---- Einträge von Claude (#90): Zusagen, Notizen, Merkmale mit ihren Nachrichten; eigene Notiz ------------------------
+// Die Seite schreibt nur Abhaken, Verwerfen und die eigene Notiz; Texte aus Einträgen bleiben Text.
+
+const vonClaude = () => el('span', { class: 'zeichen', text: t('web.eintrag.von_claude') });
+const mitClaude = (name) => name + ', ' + t('web.eintrag.von_claude');
+
+// Jede stützende Nachricht als Verweis zu ihrer Unterhaltung; `springen` (Seite „Unterhaltung“) übernimmt Nachrichten,
+// die dort stehen, und gibt dann true zurück.
+function belegVerweise(e, springen) {
+  return el('span', { class: 'belege' }, vonClaude(), ...e.belege.map((b) => {
+    const a = el('a', { class: 'verweis', href: '#/unterhaltung/' + b.unterhaltung, text: fmt(t('web.eintrag.nachricht'), { zeit: nachrichtZeit(b.zeit) }) });
+    if (springen) a.addEventListener('click', (ev) => { if (springen(b)) ev.preventDefault(); });
+    return a;
+  }));
+}
+
+// „Stimmt nicht“: der Eintrag verschwindet sofort; bei Fehler bleibt er, die Meldung erscheint am Ort. Danach räumt
+// `nachher` leere Teile weg und nennt, wohin der Fokus gehen soll; sonst geht er zum nächsten Eintrag oder zur Überschrift.
+function nachbarEintrag(zeile, richtung) {
+  let x = zeile[richtung];
+  while (x && !x.matches('[data-eintrag]')) x = x[richtung];
+  return x;
+}
+
+function fokusSetzen(ziel) {
+  if (!ziel) return;
+  if (!ziel.matches('button, a, textarea')) ziel.setAttribute('tabindex', '-1');
+  ziel.focus();
+}
+
+function stimmtNicht(e, zeile, fehler, nachher) {
+  const b = el('button', { type: 'button', class: 'knapp', text: t('web.eintrag.stimmt_nicht') });
+  b.addEventListener('click', async () => {
+    b.disabled = true;
+    try {
+      await senden(`/api/einordnungen/${e.id}/verwerfen`, {});
+      fehler.leeren();
+      const naechster = nachbarEintrag(zeile, 'nextElementSibling') ?? nachbarEintrag(zeile, 'previousElementSibling');
+      const kopf = zeile.closest('.unterhaltung, main')?.querySelector('h1');
+      zeile.remove();
+      const rueckfall = nachher?.();
+      fokusSetzen(naechster?.querySelector('button') ?? rueckfall ?? kopf);
+    } catch (f) {
+      fehler.fehler(f.meldung || t('web.fehler'));
+      b.disabled = false;
+    }
+  });
+  return b;
+}
+
+// Abschnitt „Zusagen“ (Person und Unterhaltung): offene zuerst, abgehakte durchgestrichen darunter.
+function zusagenAbschnitt(zusagen, fehler, springen) {
+  if (!zusagen.length) return [];
+  const liste = el('ul', { class: 'zusagen' });
+  const abschnitt = el('section', { 'data-abschnitt': 'zusagen' }, el('h2', { text: t('web.eintrag.zusagen') }), liste);
+  const tag = (bis) => new Date(bis + 'T00:00').toLocaleDateString(document.documentElement.lang || undefined, { day: 'numeric', month: 'short' });
+
+  function zeile(z) {
+    const meldung = ort();
+    const umschalten = el('button', { type: 'button', class: 'knapp', text: t(z.erledigt ? 'web.eintrag.wieder_oeffnen' : 'web.eintrag.erledigt') });
+    const li = el('li', { class: ['einordnung', 'zusage', ...(z.erledigt ? ['erledigt'] : [])], 'data-eintrag': String(z.id), 'aria-label': mitClaude(z.text) },
+      el('p', {}, el('b', { text: t('web.eintrag.' + z.wert) }), ' ', el('span', { class: 'text', text: z.text }),
+        ...(z.bis ? [' ', el('span', { class: 'leise', text: fmt(t('web.eintrag.bis'), { tag: tag(z.bis) }) })] : [])),
+      belegVerweise(z, springen));
+    li.append(el('div', {}, umschalten, stimmtNicht(z, li, fehler, () => {
+      zusagen.splice(zusagen.indexOf(z), 1);
+      if (!zusagen.length) abschnitt.remove();  // nur wenn es welche gibt
+    })), meldung);
+    umschalten.addEventListener('click', async () => {
+      umschalten.disabled = true;
+      try {
+        await senden(`/api/zusagen/${z.id}/erledigt`, { erledigt: !z.erledigt });
+        z.erledigt = !z.erledigt;
+        zeichnen();
+        liste.querySelector(`[data-eintrag="${z.id}"] button`)?.focus();
+      } catch (f) {
+        meldung.fehler(f.meldung || t('web.fehler'));
+        umschalten.disabled = false;
+      }
+    });
+    return li;
+  }
+
+  function zeichnen() {
+    liste.replaceChildren(...[...zusagen.filter((z) => !z.erledigt), ...zusagen.filter((z) => z.erledigt)].map(zeile));
+  }
+  zeichnen();
+  return [abschnitt];
+}
+
+function personEinordnungen(p, fehler) {
   const teile = [el('section', { 'data-abschnitt': 'woher' }, el('h2', { text: t('web.person.woher') }),
     el('p', { class: 'leise', text: t('web.person.woher_leer') }))];
-  if (p.merkmale.length) {
-    teile.push(el('section', { 'data-abschnitt': 'merkmale' }, el('h2', { text: t('web.person.merkmale') }),
-      el('p', { class: 'merkmale' }, ...p.merkmale.map((m) => el('span', { class: 'marke', text: m })))));
+  const merkmale = (p.eintraege ?? []).filter((e) => e.art === 'merkmal');
+  if (p.merkmale.length || merkmale.length) {
+    const ul = el('ul', { class: 'merkmale-claude' });
+    const kopf = el('h2', { text: t('web.person.merkmale') });
+    const abschnitt = el('section', { 'data-abschnitt': 'merkmale' }, kopf,
+      ...(p.merkmale.length ? [el('p', { class: 'merkmale' }, ...p.merkmale.map((m) => el('span', { class: 'marke', text: m })))] : []),
+      ...(merkmale.length ? [ul] : []));
+    ul.append(...merkmale.map((m) => {
+      const li = el('li', { 'data-eintrag': String(m.id), 'aria-label': mitClaude(m.wert) }, el('span', { class: 'marke', text: m.wert }), ' ', belegVerweise(m));
+      li.append(stimmtNicht(m, li, fehler, () => {
+        if (ul.children.length) return undefined;
+        ul.remove();
+        if (p.merkmale.length) return kopf;
+        abschnitt.remove();
+        return undefined;
+      }));
+      return li;
+    }));
+    teile.push(abschnitt);
   }
   for (const z of p.zusammenfassungen ?? []) {
-    teile.push(el('section', { class: 'einordnung', 'data-abschnitt': 'zusammenfassung', 'aria-label': t('web.person.zusammenfassung') },
-      el('p', { class: 'klein' }, el('b', { text: t('web.person.zusammenfassung') }), ' ', el('span', { class: 'zeichen', text: t('web.person.von_claude') })),
-      el('p', { text: z.text }),
-      el('p', { class: 'klein', text: zahlText(z.belege.length, 'web.person.belege_eins', 'web.person.belege') })));
+    const k = el('article', { class: 'einordnung', 'data-eintrag': String(z.id), 'aria-label': mitClaude(t('web.person.zusammenfassung')) },
+      el('p', { class: 'klein' }, el('b', { text: t('web.person.zusammenfassung') })), el('p', { text: z.text }), belegVerweise(z));
+    const abschnitt = el('section', { 'data-abschnitt': 'zusammenfassung', 'aria-label': t('web.person.zusammenfassung') }, k);
+    k.append(stimmtNicht(z, k, fehler, () => { abschnitt.remove(); }));
+    teile.push(abschnitt);
   }
   return teile;
+}
+
+// Abschnitt „Notiz“: die eigene Notiz (bearbeitbar, leer löscht sie), darunter die Notizen von Claude.
+function personNotiz(id, p, fehler, laden) {
+  const claude = (p.eintraege ?? []).filter((e) => e.art === 'notiz');
+  const bearbeiten = el('button', { type: 'button', class: 'knapp', text: t('web.eintrag.notiz_bearbeiten') });
+  const editor = el('div', { class: 'notiz-editor' });
+  const kopf = el('h2', { text: t('web.eintrag.notiz') });
+  const abschnitt = el('section', { 'data-abschnitt': 'notiz' }, kopf);
+  const hinweis = el('p', { class: ['klein', 'leise'], text: t('web.eintrag.hinweis') });
+  if (p.notiz) {
+    abschnitt.append(el('article', { class: ['karte', 'eigene-notiz'], 'aria-label': t('web.eintrag.notiz') + ', ' + t('web.eintrag.von_dir') },
+      el('p', { text: p.notiz }), el('p', { class: ['klein', 'leise'], text: t('web.eintrag.von_dir') })));
+  }
+  abschnitt.append(bearbeiten, editor);
+  for (const n of claude) {
+    const k = el('article', { class: 'einordnung', 'data-eintrag': String(n.id), 'aria-label': mitClaude(t('web.eintrag.notiz')) },
+      el('p', { text: n.text }), belegVerweise(n));
+    k.append(stimmtNicht(n, k, fehler, () => {
+      // Ohne eigene und ohne Notiz von Claude zeigt der Abschnitt nur „Notiz bearbeiten“.
+      if (!p.notiz && !abschnitt.querySelector('[data-eintrag]')) hinweis.remove();
+      return kopf;
+    }));
+    abschnitt.append(k);
+  }
+  if (p.notiz || claude.length) abschnitt.append(hinweis);
+
+  bearbeiten.addEventListener('click', () => {
+    const feld = el('textarea', { rows: '4', 'aria-label': t('web.eintrag.notiz') });
+    feld.value = p.notiz;
+    const speichern = el('button', { type: 'button', class: ['knopf', 'haupt'], text: t('web.eintrag.speichern') });
+    const abbrechen = el('button', { type: 'button', class: 'knopf', text: t('web.eintrag.abbrechen') });
+    speichern.addEventListener('click', async () => {
+      speichern.disabled = true;
+      try {
+        await senden('/api/personen/' + id + '/notiz', { notiz: feld.value });
+        fehler.leeren();
+        await laden();
+      } catch (f) {
+        fehler.fehler(f.meldung || t('web.fehler'));
+        speichern.disabled = false;
+      }
+    });
+    abbrechen.addEventListener('click', () => {
+      editor.replaceChildren();
+      bearbeiten.hidden = false;
+      bearbeiten.focus();
+    });
+    editor.replaceChildren(feld, el('div', { class: 'knoepfe' }, speichern, abbrechen));
+    bearbeiten.hidden = true;
+    feld.focus();
+  });
+  return abschnitt;
 }
 
 function seitePerson(id) {
@@ -826,8 +988,8 @@ function seitePerson(id) {
       fehler.leeren();
       kopf.textContent = p.name;
       document.title = p.name;
-      const teile = [personUnterhaltungen(id, p, zuletzt), ...personTermine(kommende, vergangene), personWer(id, p, vorschlag, laden), ...personEinordnungen(p)];
-      if (p.notiz) teile.push(karte(el('small', { text: t('web.person.notiz') }), el('p', { text: p.notiz })));
+      const teile = [personUnterhaltungen(id, p, zuletzt), ...personTermine(kommende, vergangene), personWer(id, p, vorschlag, laden), ...personEinordnungen(p, fehler),
+        personNotiz(id, p, fehler, laden), ...zusagenAbschnitt((p.eintraege ?? []).filter((e) => e.art === 'zusage'), fehler)];
       const offen = [...wartet.unterhaltungen.map((u) => [u, t('web.eingang.zeichen')]), ...ich.unterhaltungen.map((u) => [u, t('web.person.ich_warte')])];
       if (offen.length) {
         teile.push(el('h2', { text: t('web.person.offen') }),
