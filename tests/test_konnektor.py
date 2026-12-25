@@ -20,7 +20,8 @@ import beispiel
 from inbox import texte
 from inbox.dienst import app_bauen
 from inbox.einstellungen import Einstellungen
-from inbox.speicher import Speicher
+from inbox.regeln import Fehler
+from inbox.speicher import ZUSAGEN_HOECHSTENS, Speicher
 
 NEUN = ["eingang_lesen", "unterhaltung_lesen", "quellen_zustand", "nachricht_lesen", "suchen", "personen_suchen",
         "person_lesen", "offenes_lesen", "termine_lesen"]
@@ -1260,3 +1261,52 @@ async def test_konto_ausnahme_aus_der_web_app_wirkt_sofort_in_jedem_werkzeug(die
     speicher.konto_nicht_fuer_claude(konto, False)  # und ebenso sofort zurück
     gesehen, einzeln, _, _ = await lesen_alle()
     assert gesehen & meine and all(not f for _, f in einzeln.values())
+
+
+# ---- Einträge mit nachträglich ausgenommenen Belegen zählen für Claude nicht (#110, B6) -----------------------------
+
+def _unsichtbar_machen(speicher, einordnung_id):
+    """Ein Beleg der Einordnung gehört nachträglich zu einem für Claude ausgenommenen Konto."""
+    speicher.db.execute("INSERT INTO belege (einordnung_id, nachricht_id) VALUES (?, ?)", (einordnung_id, _verborgene_nachricht(speicher)))
+
+
+def test_unsichtbare_zusage_macht_neue_nicht_zur_dublette(monat):
+    # AC-6
+    speicher, _ = monat
+    u, n = _sichtbar(speicher)
+    speicher.einordnung_setzen("zusage", {"unterhaltung": u}, "von_mir", "Angebot schicken", n[:1])
+    (alt,) = _zusagen(speicher, unterhaltung_id=u)
+    _unsichtbar_machen(speicher, alt["id"])
+    assert speicher.zusagen(unterhaltung=u, fuer_claude=True) == []
+    speicher.einordnung_setzen("zusage", {"unterhaltung": u}, "von_mir", "Angebot schicken", n[:1])  # kein zusage_doppelt
+    assert [z["stand"] for z in _zusagen(speicher, unterhaltung_id=u)] == ["gilt", "gilt"]  # die unsichtbare bleibt unverändert
+
+
+def test_unsichtbare_zusagen_zaehlen_nicht_zur_grenze(monat):
+    # AC-7
+    speicher, _ = monat
+    u, n = _sichtbar(speicher)
+    hoechstens = ZUSAGEN_HOECHSTENS
+    for i in range(hoechstens):
+        speicher.einordnung_setzen("zusage", {"unterhaltung": u}, "von_mir", f"Aufgabe {i}", n[:1])
+    for z in _zusagen(speicher, unterhaltung_id=u)[:3]:
+        _unsichtbar_machen(speicher, z["id"])
+    for i in range(3):  # nur 17 sichtbare: drei weitere passen
+        speicher.einordnung_setzen("zusage", {"unterhaltung": u}, "von_mir", f"Neu {i}", n[:1])
+    with pytest.raises(Fehler) as fehler:  # nun sind 20 sichtbar, die 21. wird abgelehnt
+        speicher.einordnung_setzen("zusage", {"unterhaltung": u}, "von_mir", "Eine zu viel", n[:1])
+    assert fehler.value.code == "zusagen_voll" and fehler.value.angaben == {"anzahl": hoechstens}
+
+
+def test_unsichtbare_einordnung_wird_nicht_ersetzt(monat):
+    # AC-8
+    speicher, _ = monat
+    u, n = _sichtbar(speicher)
+    speicher.einordnung_setzen("einschaetzung", {"unterhaltung": u}, "wichtig", "Frist", n[:1])
+    (alt,) = _einordnungen(speicher, art="einschaetzung", unterhaltung_id=u)
+    _unsichtbar_machen(speicher, alt["id"])
+    vorher = speicher.db.execute("SELECT COUNT(*) FROM verlauf").fetchone()[0]
+    speicher.einordnung_setzen("einschaetzung", {"unterhaltung": u}, "kann_warten", "Doch nicht", n[:1])
+    assert [z["stand"] for z in _einordnungen(speicher, art="einschaetzung", unterhaltung_id=u)] == ["gilt", "gilt"]
+    assert not speicher.db.execute("SELECT 1 FROM verlauf WHERE gegenstand_id = ? AND art = 'ersetzt'", (alt["id"],)).fetchone()
+    assert speicher.db.execute("SELECT COUNT(*) FROM verlauf").fetchone()[0] == vorher + 1  # nur der neue Eintrag

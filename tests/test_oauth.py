@@ -1,6 +1,7 @@
 """Anmeldung der Claude-App mit Passkey (docs/specs/fast/konnektor-oauth.md, AC-1 bis AC-14). Alle Daten sind erfunden."""
 import base64
 import hashlib
+import html
 import json
 import re
 import secrets
@@ -209,6 +210,7 @@ async def test_seiten_tragen_die_gestaltung_der_web_app_mit_engster_richtlinie(d
         assert "<main>" in text
     text = await ok.text()
     assert 'class="karte"' in text and 'id="abbrechen"' in text and 'id="knopf"' in text
+    assert "require-trusted-types-for 'script'" in ok.headers["Content-Security-Policy"]  # #110 AC-9
     assert 'class="karte fehler"' in await fehler.text()
 
 
@@ -325,7 +327,6 @@ async def test_erneuern_ersetzt_die_schluessel_desselben_zugangs(dienst, monat):
     assert neu["access_token"] != tausch["access_token"] and neu["refresh_token"] != tausch["refresh_token"] and neu["expires_in"] == 3600
     await mcp(dienst, neu["access_token"])
     await mcp(dienst, tausch["access_token"], status=401)
-    await fehler_ist(await erneuern(dienst, client_id, tausch["refresh_token"]), "invalid_grant")
     assert speicher.db.execute("SELECT COUNT(*) FROM konnektor_zugaenge").fetchone()[0] == 1
     assert (await erneuern(dienst, client_id, neu["refresh_token"])).status == 200
 
@@ -408,7 +409,7 @@ async def test_ohne_adresse_lehnt_jede_oauth_adresse_ab(ohne_adresse):
 
 def test_textkataloge_haben_die_neuen_schluessel():
     # AC-14
-    for schluessel in ("titel", "frage", "darf", "rueckweg", "knopf", "abbrechen", "misslungen", "ungueltig"):
+    for schluessel in ("titel", "frage", "darf", "rueckweg", "knopf", "abbrechen", "misslungen", "ungueltig", "warnung"):
         for sprache in ("de", "en"):
             assert texte.KATALOGE[sprache]["oauth." + schluessel].strip()
     assert "{host}" in texte.KATALOGE["de"]["oauth.rueckweg"] and "{host}" in texte.KATALOGE["en"]["oauth.rueckweg"]
@@ -431,3 +432,99 @@ async def test_bestaetigen_nimmt_nur_aufgaben_der_claude_app(dienst, monat):
     assert speicher.db.execute("SELECT COUNT(*) FROM oauth_codes").fetchone()[0] == 0
     assert speicher.db.execute("SELECT COUNT(*) FROM aufgaben").fetchone()[0] == 0
     assert (await bestaetigen(dienst, pk, gut)).status == 200
+
+
+# ---- Geringe Punkte aus der Prüfung (#110, docs/specs/fast/verbinden-claude-geringe-punkte.md) ---------------------------
+
+async def test_bestaetigungsseite_warnt_vor_untergeschobenem_link(dienst):
+    # AC-1
+    client_id = await programm(dienst)
+    _, challenge = paar()
+    for sprache, kopf in (("de", {}), ("en", {"Accept-Language": "en"})):
+        text = await (await dienst.get("/oauth/authorize", params=anfrage_von(client_id, challenge), headers=kopf)).text()
+        warnung = html.escape(texte.text(sprache, "oauth.warnung"))
+        assert warnung in text, sprache
+        assert text.index(warnung) < text.index('id="knopf"'), sprache  # vor dem Knopf
+    assert texte.text("de", "oauth.warnung") == "Nur bestätigen, wenn du gerade selbst in der Claude-App verbindest."
+    assert texte.text("en", "oauth.warnung") == "Only confirm if you are connecting in the Claude app yourself right now."
+
+
+def _zugang_zeile(speicher):
+    return speicher.db.execute("SELECT id, widerrufen FROM konnektor_zugaenge WHERE art = 'claude_app'").fetchone()
+
+
+async def test_doppelte_vorlage_nach_netzfehler_stellt_neue_schluessel_aus(dienst, monat, uhr):
+    # AC-2
+    speicher, _ = monat
+    client_id, erst, _ = await verbinden(dienst)
+    verloren = await (await erneuern(dienst, client_id, erst["refresh_token"])).json()  # Antwort kam nie an
+    uhr.vor(seconds=20)
+    antwort = await erneuern(dienst, client_id, erst["refresh_token"])
+    assert antwort.status == 200
+    neu = await antwort.json()
+    await mcp(dienst, neu["access_token"])
+    await mcp(dienst, verloren["access_token"], status=401)  # nur die zuletzt ausgestellten gelten
+    await mcp(dienst, erst["access_token"], status=401)
+    await fehler_ist(await erneuern(dienst, client_id, verloren["refresh_token"]), "invalid_grant")  # ältere Generation: nur abgewiesen
+    assert _zugang_zeile(speicher)["widerrufen"] is None
+    assert (await erneuern(dienst, client_id, neu["refresh_token"])).status == 200
+
+
+async def test_alter_schluessel_nach_der_frist_oder_nach_gebrauch_widerruft_den_zugang(dienst, monat, uhr):
+    # AC-3
+    speicher, _ = monat
+    client_id, erst, _ = await verbinden(dienst)
+    neu = await (await erneuern(dienst, client_id, erst["refresh_token"])).json()
+    uhr.vor(seconds=31)
+    await fehler_ist(await erneuern(dienst, client_id, erst["refresh_token"]), "invalid_grant")
+    assert _zugang_zeile(speicher)["widerrufen"] is not None
+    await mcp(dienst, neu["access_token"], status=401)
+    await fehler_ist(await erneuern(dienst, client_id, neu["refresh_token"]), "invalid_grant")
+
+
+async def test_alter_schluessel_nach_gebrauch_des_neuen_zugangs_widerruft_auch_in_der_frist(dienst, monat):
+    # AC-3
+    speicher, _ = monat
+    client_id, erst, _ = await verbinden(dienst)
+    neu = await (await erneuern(dienst, client_id, erst["refresh_token"])).json()
+    await mcp(dienst, neu["access_token"])  # der neue Zugangsschlüssel wird benutzt
+    await fehler_ist(await erneuern(dienst, client_id, erst["refresh_token"]), "invalid_grant")
+    assert _zugang_zeile(speicher)["widerrufen"] is not None
+    await mcp(dienst, neu["access_token"], status=401)
+    await fehler_ist(await erneuern(dienst, client_id, neu["refresh_token"]), "invalid_grant")
+
+
+async def test_alter_schluessel_eines_fremden_programms_widerruft_nichts(dienst, monat):
+    # AC-4
+    speicher, _ = monat
+    client_id, erst, _ = await verbinden(dienst)
+    neu = await (await erneuern(dienst, client_id, erst["refresh_token"])).json()
+    fremd = await programm(dienst)
+    await fehler_ist(await erneuern(dienst, fremd, erst["refresh_token"]), "invalid_grant")
+    await fehler_ist(await erneuern(dienst, client_id, "unbekannt"), "invalid_grant")
+    assert _zugang_zeile(speicher)["widerrufen"] is None
+    await mcp(dienst, neu["access_token"])
+
+
+async def test_wiederholung_im_fenster_verlaengert_die_frist_nicht(dienst, monat, uhr):
+    # AC-5
+    speicher, _ = monat
+    client_id, erst, _ = await verbinden(dienst)
+    await erneuern(dienst, client_id, erst["refresh_token"])
+    uhr.vor(seconds=20)
+    assert (await erneuern(dienst, client_id, erst["refresh_token"])).status == 200  # Wiederholung im Fenster
+    uhr.vor(seconds=20)  # 40 s nach der ersten Erneuerung, aber nur 20 s nach der Wiederholung
+    await fehler_ist(await erneuern(dienst, client_id, erst["refresh_token"]), "invalid_grant")
+    assert _zugang_zeile(speicher)["widerrufen"] is not None
+
+
+def test_richtlinie_der_bestaetigungsseite_verlangt_trusted_types():
+    # AC-9
+    from inbox import oauth
+    assert "require-trusted-types-for 'script'" in oauth.seiten_koepfe("x")["Content-Security-Policy"]
+
+
+def test_skript_der_bestaetigungsseite_schreibt_kein_html_und_fuehrt_nichts_aus():
+    # AC-9
+    from inbox import oauth
+    assert not re.search(r"innerHTML|outerHTML|insertAdjacentHTML|document\.write|\beval\s*\(|new\s+Function|srcdoc", oauth._SCHRIFT)

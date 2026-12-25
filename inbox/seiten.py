@@ -20,7 +20,9 @@ from . import texte
 
 ORDNER = Path(__file__).parent / "oberflaeche"
 RICHTLINIE = ("default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; "
-              "base-uri 'none'; form-action 'none'; frame-ancestors 'none'; manifest-src 'self'; worker-src 'self'")
+              "base-uri 'none'; form-action 'none'; frame-ancestors 'none'; trusted-types worker; "
+              "require-trusted-types-for 'script'; "
+              "manifest-src 'self'; worker-src 'self'")
 TEXTE = "/api/texte"
 WORKER = "/sw.js"
 MANIFEST = "/manifest.webmanifest"

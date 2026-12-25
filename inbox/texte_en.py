@@ -276,6 +276,7 @@ TEXTE = {
     "oauth.darf": "Claude may read and classify your messages. It cannot send, move or delete anything. Whatever you marked “Not for Claude” stays invisible.",
     "oauth.rueckweg": "Afterwards you return to {host}.",
     "oauth.knopf": "Confirm with passkey",
+    "oauth.warnung": "Only confirm if you are connecting in the Claude app yourself right now.",
     "oauth.abbrechen": "Cancel",
     "oauth.misslungen": "That did not work. Please try again in Claude.",
     "oauth.ungueltig": "This request is not valid. Please start the connection again in Claude.",
