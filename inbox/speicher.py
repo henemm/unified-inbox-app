@@ -2782,16 +2782,16 @@ class Speicher:
             return "wartet" if z["art"] == "direkt" and self._wartet(z["id"], letzte, jetzt) else "persoenlich_neu"
         if z["art"] == "rundschreiben":
             return "rundschreiben"
-        fehler = regeln.fehler_betreff(z["titel"]) and not (z["letzte_id"] and self._erledigt(z["id"], z["letzte_id"]))
-        return "braucht_dich" if fehler else "nichts_zu_tun"
+        return "braucht_dich" if regeln.fehler_betreff(z["titel"]) else "nichts_zu_tun"
 
     def bereiche(self, anzahl: int = ABSCHNITT_VORGABE, kanal: str | None = None, tage: int | None = None,
                  jetzt: str | None = None, fuer_claude: bool = False) -> dict:
         """Der Eingang in Bereichen (#191): {wartet, persoenlich_neu, rundschreiben: {zahl, unterhaltungen},
         meldungen: {zahl, braucht_dich, nichts_zu_tun}, fehler}. Persönlich ist alles außer Meldungen (Art `automatisch`,
         `an_mich`) und Rundschreiben; bekannte Kontakte und festgelegte Absender bleiben persönlich. `fehler` sind die
-        Meldungen mit einem Fehlerwort im Betreff, solange nicht abgehakt; sie stehen in „Braucht dich“. Nichts wird
-        ausgeblendet. `zahl` zählt den ganzen Bereich, die Listen sind je höchstens ein Abschnitt. Filter wie `eingang`."""
+        Meldungen mit einem Fehlerwort im Betreff; sie stehen in „Braucht dich“ und bleiben vollständig (nie gekürzt),
+        bis sie aus dem Zeitraum fallen. Nichts wird ausgeblendet. `zahl` zählt den ganzen Bereich, die übrigen Listen
+        sind je höchstens ein Abschnitt. Filter wie `eingang`."""
         anzahl = _anzahl(anzahl)
         jetzt, seit = self._zeitraum(tage, jetzt)
         sql, werte = self._unterhaltung_filter(kanal, None, None, None, fuer_claude, seit, None)
@@ -2800,10 +2800,10 @@ class Speicher:
         for z in self.db.execute(sql + " ORDER BY u.letzte_zeit DESC, u.id DESC", werte).fetchall():
             teile[self._bereich(z, jetzt)].append(z)
 
-        def abschnitt(name: str) -> list[dict]:
-            return [self._unterhaltung_aus(z) | {"wartet_auf_dich": name == "wartet"} for z in teile[name][:anzahl]]
+        def abschnitt(name: str, bis: int | None = anzahl) -> list[dict]:
+            return [self._unterhaltung_aus(z) | {"wartet_auf_dich": name == "wartet"} for z in teile[name][:bis]]
 
-        braucht_dich = abschnitt("braucht_dich")
+        braucht_dich = abschnitt("braucht_dich", None)  # Fehler bleiben sichtbar: nie gekürzt
         return {"wartet": {"zahl": len(teile["wartet"]), "unterhaltungen": abschnitt("wartet")},
                 "persoenlich_neu": {"zahl": len(teile["persoenlich_neu"]), "unterhaltungen": abschnitt("persoenlich_neu")},
                 "meldungen": {"zahl": len(teile["braucht_dich"]) + len(teile["nichts_zu_tun"]), "braucht_dich": braucht_dich,

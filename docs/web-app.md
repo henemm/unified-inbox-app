@@ -22,10 +22,10 @@ Startseite.
 ### Eingang
 
 - Bereiche untereinander, keine Reiter (#191): ganz oben je Fehler einer Meldung die Zeile „Meldung braucht dich: <Betreff>“, dann „Wartet auf dich“ (direkte Unterhaltungen, auf die geantwortet werden muss) und „Neu und persönlich“ (übrige persönliche Unterhaltungen), darunter unter „Gesammelt“ je eine Zeile „Meldungen“ (Art automatisch und an mich) und „Rundschreiben“ mit Zahl und den ersten Absendern. Neueste zuerst; Kanal als kleines Zeichen.
-- Ein Tipp auf eine gesammelte Zeile öffnet den Bereich („‹ Eingang“ führt zurück). „Meldungen“ gliedert sich in „Braucht dich“ (Fehlerwort im Betreff, solange nicht erledigt) und „Nichts zu tun“; gleichartige Unterhaltungen desselben Absenders stehen gebündelt („{n} ähnliche“ klappt sie auf). An jeder mit einem Absender steht „Doch persönlich“ (gilt dauerhaft, „Zurücknehmen“ hebt es auf).
+- Ein Tipp auf eine gesammelte Zeile öffnet den Bereich („‹ Eingang“ führt zurück). „Meldungen“ gliedert sich in „Braucht dich“ (Fehlerwort im Betreff; alle Fehlerzeilen bleiben sichtbar, bis sie aus dem Zeitraum fallen) und „Nichts zu tun“; gleichartige Unterhaltungen desselben Absenders stehen gebündelt („{n} ähnliche“ klappt sie auf). An jeder mit einem Absender steht „Doch persönlich“ (gilt dauerhaft, „Zurücknehmen“ hebt es auf).
 - Einteilung nur nach festen Regeln: Art (#174), festgelegte Absender, bekannte Kontakte. Bekannte Kontakte (mit Person) bleiben immer persönlich. Nichts wird ausgeblendet (#168); auch nicht ausgewählte Gruppen stehen bei „Neu und persönlich“.
 - Filter: Kanal und Zeitraum. „Mehr anzeigen“ unter „Wartet auf dich“ öffnet `#/eingang/wartet` (alle Wartenden in Abschnitten).
-- Schnittstelle: `GET /api/eingang/bereiche?anzahl&kanal&tage` → `{wartet, persoenlich_neu, rundschreiben: {zahl, unterhaltungen}, meldungen: {zahl, braucht_dich, nichts_zu_tun}, fehler}` (je Liste höchstens ein Abschnitt, `zahl` für den ganzen Bereich); dahinter `Speicher.bereiche`, die Fehlerwort-Regel ist `regeln.fehler_betreff`.
+- Schnittstelle: `GET /api/eingang/bereiche?anzahl&kanal&tage` → `{wartet, persoenlich_neu, rundschreiben: {zahl, unterhaltungen}, meldungen: {zahl, braucht_dich, nichts_zu_tun}, fehler}` (je Liste höchstens ein Abschnitt, außer `fehler` und `braucht_dich`, die vollständig sind; `zahl` für den ganzen Bereich); dahinter `Speicher.bereiche`, die Fehlerwort-Regel ist `regeln.fehler_betreff`.
 
 ### Unterhaltung
 

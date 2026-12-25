@@ -21,6 +21,10 @@ Dateien: `inbox/regeln.py` (Fehlerwort-Regel), `inbox/speicher.py` (`bereiche`),
 - **AC-3:** Ein bekannter Kontakt mit Art `automatisch` wird nie in „Meldungen“ geräumt (bleibt in den persönlichen Bereichen); nichts wird ausgeblendet.
 - **AC-4:** Browser-Durchlauf auf Rechner- und Handybreite im Simulator/Browser mit hellen Bildern im Issue: Bereiche untereinander, Fehlerzeile oben, Tipp auf „Meldungen“ öffnet den Bereich.
 
+## Klarstellungen
+
+- Meldungen lassen sich nicht erledigen (nur direkte Unterhaltungen). „Bleibt oben, solange nicht erledigt“ heißt daher: Die Fehlerzeile bleibt, bis sie aus dem gewählten Zeitraum fällt. Fehlerzeilen werden nie gekürzt. (Tech Lead, 25.12.2026)
+
 ## Test Plan
 
 `tests/test_regeln.py` (Fehlerwort-Regel), `tests/test_eingang_bereiche.py` (Speicher: Einteilung, Fehlerzeile, Kontakt-Schutz), `tests/test_dienst.py`-Muster für die Route (Antwortform, Filter), Browser-Durchlauf der Oberfläche. Erst rot, dann grün; danach der ganze Lauf.

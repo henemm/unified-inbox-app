@@ -134,7 +134,7 @@ def test_zahl_gilt_fuer_den_ganzen_bereich_auch_ueber_einen_abschnitt_hinaus(fae
     antwort = speicher.bereiche(anzahl=1)
     assert antwort["wartet"]["zahl"] == 3 and len(antwort["wartet"]["unterhaltungen"]) == 1
     assert antwort["meldungen"]["zahl"] == 5
-    assert len(antwort["meldungen"]["braucht_dich"]) <= 1 and len(antwort["meldungen"]["nichts_zu_tun"]) <= 1
+    assert len(antwort["meldungen"]["nichts_zu_tun"]) <= 1  # „Braucht dich“ bleibt vollständig (Fehler bleiben sichtbar)
 
 
 def test_fehlerzeile_nur_bei_meldungen_mit_fehlerwort(faelle):  # AC-2
@@ -238,3 +238,11 @@ def test_texte_der_bereiche_in_beiden_sprachen():  # AC-1, AC-2 (sichtbare Texte
         assert sorted(re.findall(r"\{(\w+)\}", de)) == sorted(re.findall(r"\{(\w+)\}", en)), schluessel
         assert texte.text("de", schluessel) and texte.text("en", schluessel)
     assert "{betreff}" in texte_de.TEXTE["web.eingang.fehler_meldung"]
+
+
+def test_fehlerzeilen_bleiben_vollstaendig(faelle):  # AC-2 (Fehler bleiben sichtbar, auch über einen Abschnitt hinaus)
+    speicher, f = faelle
+    antwort = speicher.bereiche(anzahl=1)
+    assert set(_ids(antwort["fehler"])) == {f["sicherung"], f["down"]}
+    assert set(_ids(antwort["meldungen"]["braucht_dich"])) == {f["sicherung"], f["down"]}
+    assert len(antwort["meldungen"]["nichts_zu_tun"]) == 1 and antwort["meldungen"]["zahl"] == 5
