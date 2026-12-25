@@ -57,7 +57,9 @@ Spec: `docs/specs/fast/web-app-termine.md`. Adressen `#/termine` und `#/termine/
 
 Volltext über alles, Treffer nach Unterhaltung gebündelt. Ohne Netz nur über den Vorrat.
 
-Im Dienst gebaut (#92): `GET /api/suche/alles?q=` und `POST /api/suche/alles` `{q, anzahl}` liefern Nachrichten, Personen und Termine in einer Anfrage, nach Art getrennt (Einzelheiten in `docs/umsetzung.md`, Schnittstelle). Die Seite nutzt das erst nach #88.
+Im Dienst gebaut (#92): `GET /api/suche/alles?q=` und `POST /api/suche/alles` `{q, anzahl}` liefern Nachrichten, Personen und Termine in einer Anfrage, nach Art getrennt (Einzelheiten in `docs/umsetzung.md`, Schnittstelle).
+
+Die Seite (#92, Spec `docs/specs/fast/web-app-suche-alles.md`, Variante A des Entwurfs) ruft `POST /api/suche/alles` auf und zeigt untereinander die Bereiche Unterhaltungen, Personen und Termine, je mit kleiner Überschrift samt Zahl; Bereiche ohne Treffer fehlen. Darüber die Zählzeile „3 Unterhaltungen · 2 Personen · 1 Termin“ (nur Bereiche mit Treffern). Unterhaltungen gebündelt mit Kanalzeichen und gelb markierten Fundstellen (Tipp: `#/unterhaltung/<id>`), Personen mit „Gefunden im Namen / in der Kennung / im Merkmal“ und „zuletzt …“ (Tipp: `#/personen/<id>`), Termine mit Titel, Beginn (ganztags ohne Uhrzeit) und Konto (Tipp: `#/termine/<id>`). „Weitere Treffer laden“ je Bereich: Unterhaltungen blättern über `POST /api/suche` mit `vor`, Personen und Termine holen `/api/suche/alles` mit größerer `anzahl` (höchstens 200) und hängen die neuen an. Das Suchwort steht nie in Adresse, Titel oder Browser-Speicher; Leer-, Fehler- und Ohne-Netz-Zustand wie zuvor.
 
 ### Einstellungen
 

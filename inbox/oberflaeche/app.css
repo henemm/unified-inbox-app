@@ -442,6 +442,11 @@ a.treffer small { font-size: 14px; color: var(--mu); }
 a.treffer .auszug { margin: 4px 0 0; font-size: 14px; color: var(--mu); }
 .suche-seite mark { color: var(--ink); background: var(--tint); border-radius: 4px; padding: 0 2px; font-weight: 600; }
 .suche-seite .knopf { width: 100%; margin-top: 12px; }
+/* Suche über alles (#92): Bereiche Unterhaltungen, Personen, Termine untereinander, Überschrift samt Zahl. */
+.suche-seite h2.abschnitt { font-size: 15px; margin: 22px 2px 7px; }
+.suche-seite h2.abschnitt small { font-weight: 400; color: var(--mu); }
+.suche-seite .personenliste small { display: block; font-size: 14px; color: var(--mu); }
+a.treffer .kanal { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; vertical-align: middle; font-size: 12px; font-weight: 700; color: var(--ac); background: var(--tint); border-radius: 8px; }
 /* Termine und Termin (Entwurf Variante A): Karten nach Tagen, Herkunft als Zeichen; „Woher“ oben auf der Terminseite */
 :root { --bern: #8A4B08; --bern-bg: #FBEFD9; }
 @media (prefers-color-scheme: dark) { :root { --bern: #F5C98A; --bern-bg: #3A2C14; } }
