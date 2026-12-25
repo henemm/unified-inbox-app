@@ -81,7 +81,7 @@ SCHEMA = (
         eigen INTEGER NOT NULL DEFAULT 0, erstellt TEXT NOT NULL, UNIQUE (art, wert));
     CREATE INDEX kennungen_person ON kennungen(person_id);
 
-    -- Unterhaltung: Gesprächsfaden (Mail) oder Chat in einem Konto. art: direkt, gruppe, rundschreiben, automatisch.
+    -- Unterhaltung: Gesprächsfaden (Mail) oder Chat in einem Konto. art: direkt, gruppe, rundschreiben, automatisch, an_mich.
     -- gruppe_ausgewaehlt nur bei Gruppen: leer = noch nicht entschieden, 1 = einlesen, 0 = nicht einlesen.
     -- abgewaehlt_am: seit wann eine Gruppe auf „nicht einlesen“ steht (sonst leer). 30 Tage danach werden ihre
     -- gespeicherten Nachrichten gelöscht (docs/offene-entscheidungen.md, „Gruppe wieder abwählen“).
@@ -451,6 +451,16 @@ SCHEMA = (
     """
     ALTER TABLE konnektor_zugaenge ADD COLUMN vorher_hash TEXT;
     ALTER TABLE konnektor_zugaenge ADD COLUMN erneuert TEXT;
+    """,
+    # Stufe 22 (Web-Push, #26): das VAPID-Schlüsselpaar des Dienstes (eine Zeile, privater Teil als base64url) und die
+    # Abos der Geräte; je Passkey höchstens eines, jeder Endpunkt nur einmal. Wird ein Gerät entzogen, fallen seine Abos weg.
+    """
+    CREATE TABLE push_schluessel (id INTEGER PRIMARY KEY CHECK (id = 1), privat TEXT NOT NULL, angelegt TEXT NOT NULL);
+    CREATE TABLE push_abos (
+        id INTEGER PRIMARY KEY, passkey_id INTEGER NOT NULL UNIQUE REFERENCES passkeys(id) ON DELETE CASCADE,
+        endpoint TEXT NOT NULL UNIQUE, p256dh TEXT NOT NULL, auth TEXT NOT NULL, angelegt TEXT NOT NULL);
+    CREATE TRIGGER push_abos_entzug AFTER UPDATE OF entzogen ON passkeys WHEN NEW.entzogen IS NOT NULL
+    BEGIN DELETE FROM push_abos WHERE passkey_id = NEW.id; END;
     """,
 )
 ZUSAGEN = ("zugesagt", "abgesagt", "vielleicht", "offen")  # Zusage eines Teilnehmers; None heißt unbekannt
@@ -3311,6 +3321,40 @@ class Speicher:
     def sitzung_beenden(self, pruefwert: str, jetzt: str) -> None:
         with self._still() as db:
             db.execute("UPDATE sitzungen SET beendet = ? WHERE pruefwert = ? AND beendet IS NULL", (jetzt, pruefwert))
+
+    # ---- Mitteilungen auf dem Gerät (inbox/mitteilungen.py prüft, hier steht nur, was gespeichert ist) -----------
+
+    def push_schluessel(self, neu: str, jetzt: str) -> str:
+        """Der private VAPID-Schlüssel; gibt es noch keinen, wird `neu` abgelegt."""
+        with self._still() as db:
+            db.execute("INSERT OR IGNORE INTO push_schluessel (id, privat, angelegt) VALUES (1, ?, ?)", (neu, jetzt))
+            return db.execute("SELECT privat FROM push_schluessel WHERE id = 1").fetchone()[0]
+
+    def push_abo_setzen(self, passkey_id: int, endpoint: str, p256dh: str, auth: str, jetzt: str) -> bool:
+        """Das Abo eines nicht entzogenen Passkeys; es ersetzt sein früheres und jedes andere mit demselben Endpunkt."""
+        with self._still() as db:
+            if not db.execute("SELECT 1 FROM passkeys WHERE id = ? AND entzogen IS NULL", (passkey_id,)).fetchone():
+                return False
+            db.execute("DELETE FROM push_abos WHERE passkey_id = ? OR endpoint = ?", (passkey_id, endpoint))
+            db.execute("INSERT INTO push_abos (passkey_id, endpoint, p256dh, auth, angelegt) VALUES (?, ?, ?, ?, ?)",
+                       (passkey_id, endpoint, p256dh, auth, jetzt))
+            return True
+
+    def push_abo_entfernen(self, passkey_id: int) -> None:
+        with self._still() as db:
+            db.execute("DELETE FROM push_abos WHERE passkey_id = ?", (passkey_id,))
+
+    def push_abo_verwerfen(self, nummer: int) -> None:
+        """Ein abgelaufenes Abo (der Push-Dienst kennt es nicht mehr)."""
+        with self._still() as db:
+            db.execute("DELETE FROM push_abos WHERE id = ?", (nummer,))
+
+    def push_abos(self, passkey_id: int | None = None) -> list[sqlite3.Row]:
+        """Die Abos nicht entzogener Geräte, auf Wunsch nur das eines Geräts."""
+        sql = "SELECT a.* FROM push_abos a JOIN passkeys p ON p.id = a.passkey_id WHERE p.entzogen IS NULL"
+        if passkey_id is None:
+            return self.db.execute(sql + " ORDER BY a.id").fetchall()
+        return self.db.execute(sql + " AND a.passkey_id = ? ORDER BY a.id", (passkey_id,)).fetchall()
 
     # ---- Anmeldung der Claude-App (inbox/oauth.py prüft, hier steht nur, was gespeichert ist) ---------------------
 

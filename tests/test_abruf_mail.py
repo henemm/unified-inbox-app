@@ -317,8 +317,8 @@ async def test_absturz_beim_speichern_eines_abschnitts_hinterlaesst_nichts_halbe
 async def test_eine_mail_die_der_speicher_ablehnt_haelt_den_abruf_nicht_auf(speicher, konto, server, monkeypatch):
     echt = mail.lesen
 
-    def lesen(daten, eingang=None, original="", gesendet=False):
-        roh = echt(daten, eingang, original, gesendet)
+    def lesen(daten, eingang=None, original="", gesendet=False, eigene=()):
+        roh = echt(daten, eingang, original, gesendet, eigene)
         if roh["kennung"] == beispiel.ANWEISUNG:
             roh["zeit"] = "kein Zeitpunkt"  # so etwas darf der Leser nie liefern; wenn doch, bleibt nichts stecken
         return roh
@@ -328,6 +328,19 @@ async def test_eine_mail_die_der_speicher_ablehnt_haelt_den_abruf_nicht_auf(spei
     assert speicher.db.execute("SELECT COUNT(*) FROM nachrichten").fetchone()[0] == 14  # keine Mail fehlt
     ersatz = speicher.db.execute("SELECT quelle_kennung, original, text, betreff FROM nachrichten WHERE quelle_kennung LIKE 'nicht-lesbar:%'").fetchall()
     assert [tuple(z) for z in ersatz] == [("nicht-lesbar:imap:INBOX;1700000001;9", "imap:INBOX;1700000001;9", "", "")]
+
+
+async def test_der_abruf_reicht_die_eigenen_adressen_an_die_einstufung_durch(speicher, konto, server, monkeypatch):
+    """Eine Mail nur an eigene Adressen ist `an_mich`; dafür braucht das Lesen die Adressen des Postfachs (#174)."""
+    echt, gesehen = mail.lesen, set()
+
+    def lesen(daten, eingang=None, original="", gesendet=False, eigene=()):
+        gesehen.add(eigene)
+        return echt(daten, eingang, original, gesendet, eigene)
+
+    monkeypatch.setattr(mail, "lesen", lesen)
+    assert await lauf(speicher, konto, server) == ""
+    assert gesehen == {(beispiel.ICH_PRIVAT, beispiel.ICH_ARBEIT)}
     assert speicher.konto_marke(konto)["eingang"]["nummer"] == 12
     ab = len(server.protokoll)
     assert await lauf(speicher, konto, server) == "" and "UID FETCH" not in server.befehle(ab)

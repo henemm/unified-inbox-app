@@ -1,0 +1,571 @@
+<!doctype html><html lang="de"><head><meta charset="utf-8"><style>/* Gestaltung der Web-App nach dem freigegebenen Entwurf (Grün, heller Grund); dunkel bei prefers-color-scheme: dark. */
+:root {
+  color-scheme: light dark;
+  --bg: #F2F4F0;
+  --sf: #FFFFFF;
+  --ink: #1A2521;
+  --mu: #4C5752;
+  --li: #D3D9D0;
+  --ac: #1F6F5B;
+  --auf-ac: #FFFFFF;
+  --tint: #E3EFEA;
+  --fehler: #A1260F;
+  --navbreite: 244px;
+  --leiste: 64px;
+  --glas: rgba(255, 255, 255, 0.74);
+  --linie: rgba(26, 37, 33, 0.11);
+  --schatten: 0 10px 30px rgba(26, 37, 33, 0.16);
+  --zahl: #B3261E;
+  --auf-zahl: #FFFFFF;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #121815;
+    --sf: #1B2420;
+    --ink: #E6ECE8;
+    --mu: #A9B5AF;
+    --li: #34413B;
+    --ac: #6CCBAE;
+    --auf-ac: #0B1A15;
+    --tint: #21352D;
+    --fehler: #FF9C87;
+    --glas: rgba(28, 36, 33, 0.72);
+    --linie: rgba(231, 238, 234, 0.12);
+    --schatten: 0 10px 30px rgba(0, 0, 0, 0.5);
+    --zahl: #FF8A78;
+    --auf-zahl: #2A0B06;
+  }
+}
+
+* { box-sizing: border-box; min-width: 0; }
+
+html, body { margin: 0; overscroll-behavior: none; }
+
+body {
+  min-height: 100vh;
+  min-height: 100dvh;
+  background: var(--bg);
+  color: var(--ink);
+  font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  -webkit-text-size-adjust: 100%;
+  overflow-x: hidden;
+}
+
+h1 { font-size: 28px; line-height: 1.15; margin: 0 0 8px; overflow-wrap: anywhere; }
+p { margin: 0 0 8px; overflow-wrap: anywhere; }
+
+main { padding: 24px 20px; max-width: 640px; }
+
+/* Seiten „Anmelden“ und „Erstes Gerät“ */
+.zugang { margin: 0 auto; padding-top: 18vh; }
+.leise { color: var(--mu); }
+.hinweis { margin-top: 40px; font-size: 15px; color: var(--mu); }
+
+label { display: block; margin: 16px 0 6px; font-weight: 600; }
+
+input {
+  display: block;
+  width: 100%;
+  min-height: 48px;
+  padding: 10px 12px;
+  font: inherit;
+  font-size: 16px;
+  color: var(--ink);
+  background: var(--sf);
+  border: 1px solid var(--mu);
+  border-radius: 12px;
+}
+
+button {
+  display: block;
+  width: 100%;
+  min-height: 48px;
+  margin-top: 16px;
+  padding: 10px 16px;
+  font: inherit;
+  font-weight: 600;
+  color: var(--auf-ac);
+  background: var(--ac);
+  border: 1px solid var(--ac);
+  border-radius: 12px;
+  cursor: pointer;
+}
+
+button:disabled { opacity: 0.6; cursor: default; }
+
+input:focus-visible, button:focus-visible, a:focus-visible { outline: 3px solid var(--ac); outline-offset: 2px; }
+
+
+/* Rahmen mit Navigation (Gestaltung A): am Handy eine schwebende Glasleiste mit fünf Punkten und rundem Suchknopf daneben,
+   ab 768 px eine Glasseitenleiste links. */
+nav {
+  position: fixed;
+  left: 14px;
+  right: 86px;
+  bottom: calc(22px + env(safe-area-inset-bottom));
+  height: var(--leiste);
+  display: flex;
+  padding: 4px;
+  background: var(--glas);
+  -webkit-backdrop-filter: blur(18px) saturate(180%);
+  backdrop-filter: blur(18px) saturate(180%);
+  border: 1px solid var(--linie);
+  border-radius: 32px;
+  box-shadow: var(--schatten);
+  z-index: 5;
+}
+
+nav a {
+  position: relative;
+  flex: 1 1 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-height: 44px;
+  border-radius: 28px;
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1.2;
+  color: var(--mu);
+  text-decoration: none;
+  transition: background-color 0.25s ease, color 0.25s ease;
+}
+
+nav a span { display: block; max-width: 100%; overflow: hidden; white-space: nowrap; }
+
+nav a[aria-current="page"] { color: var(--ac); background: color-mix(in srgb, var(--ac) 14%, transparent); }
+
+/* Der Suchknopf liegt im Dokument zwischen People und Setup, am Handy aber rund neben der Leiste. */
+nav a.sk {
+  position: absolute;
+  top: -1px;
+  left: calc(100% + 9px);
+  flex: none;
+  width: var(--leiste);
+  height: var(--leiste);
+  background: var(--glas);
+  -webkit-backdrop-filter: blur(18px) saturate(180%);
+  backdrop-filter: blur(18px) saturate(180%);
+  border: 1px solid var(--linie);
+  border-radius: 50%;
+  box-shadow: var(--schatten);
+}
+
+nav a.sk[aria-current="page"] { background: color-mix(in srgb, var(--ac) 14%, var(--glas)); }
+nav a span.nur-sr, nav a.sk span, nav.nur a span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+/* Störungszahl an Setup */
+nav b.zahl {
+  position: absolute;
+  top: 3px;
+  left: calc(50% + 6px);
+  min-width: 18px;
+  height: 18px;
+  padding: 0 4px;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 18px;
+  text-align: center;
+  color: var(--auf-zahl);
+  background: var(--zahl);
+  border-radius: 99px;
+}
+
+.rahmen main { padding-bottom: calc(var(--leiste) + 22px + 24px + env(safe-area-inset-bottom)); }
+
+@media (min-width: 768px) {
+  nav {
+    top: 12px;
+    right: auto;
+    bottom: 12px;
+    left: 12px;
+    width: var(--navbreite);
+    height: auto;
+    flex-direction: column;
+    gap: 4px;
+    padding: 18px 10px;
+    border-radius: 24px;
+  }
+
+  nav a {
+    flex: 0 0 auto;
+    flex-direction: row;
+    justify-content: flex-start;
+    gap: 12px;
+    min-height: 44px;
+    padding: 9px 14px;
+    font-size: 15px;
+    font-weight: 550;
+    border-radius: 16px;
+  }
+
+  nav a.sk {
+    position: relative;
+    top: auto;
+    left: auto;
+    width: auto;
+    height: auto;
+    background: none;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    border: 0;
+    border-radius: 16px;
+    box-shadow: none;
+  }
+
+  nav a.sk[aria-current="page"] { background: color-mix(in srgb, var(--ac) 14%, transparent); }
+  nav a.sk span, nav.nur a span { position: static; width: auto; height: auto; overflow: visible; clip-path: none; }
+  nav b.zahl { position: static; margin-left: auto; }
+
+  .rahmen main { margin-left: calc(var(--navbreite) + 12px); padding: 32px; }
+}
+
+@media (prefers-contrast: more) {
+  nav, nav a.sk { background: var(--sf); -webkit-backdrop-filter: none; backdrop-filter: none; border-color: var(--mu); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  nav a { transition: none; }
+}
+
+/* Eingang (Entwurf Variante A): Filter als Chips, Unterhaltungen als Karten in zeitlicher Folge */
+[hidden] { display: none !important; }
+
+.eingang-seite { max-width: 720px; }
+
+.filter { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; }
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  width: auto;
+  margin: 0;
+  min-height: 44px;
+  padding: 6px 14px;
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--ink);
+  background: var(--sf);
+  border: 1px solid var(--li);
+  border-radius: 99px;
+}
+
+button.chip[aria-pressed="true"] { color: var(--auf-ac); background: var(--ac); border-color: var(--ac); }
+select.chip {
+  appearance: none;
+  -webkit-appearance: none;
+  max-width: 100%;
+  height: 44px;
+  padding-right: 34px;
+  background-image: linear-gradient(45deg, transparent 50%, var(--mu) 50%), linear-gradient(135deg, var(--mu) 50%, transparent 50%);
+  background-position: calc(100% - 19px) 19px, calc(100% - 14px) 19px;
+  background-size: 5px 5px;
+  background-repeat: no-repeat;
+}
+
+ul.eingang { list-style: none; margin: 0; padding: 0; }
+
+ul.eingang > li { margin-top: 9px; }
+
+ul.eingang a.zeile {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  min-height: 44px;
+  padding: 12px 14px;
+  color: inherit;
+  text-decoration: none;
+  background: var(--sf);
+  border: 1px solid var(--li);
+  border-radius: 16px;
+}
+
+ul.eingang a.zeile[aria-current="true"] { border: 2px solid var(--ac); padding: 11px 13px; }
+
+ul.eingang .kanal {
+  flex: 0 0 28px;
+  height: 28px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--ac);
+  background: var(--tint);
+  border-radius: 8px;
+}
+
+ul.eingang .inhalt { flex: 1 1 auto; }
+ul.eingang p { margin: 0; }
+ul.eingang .anriss { font-size: 14px; color: var(--mu); }
+ul.eingang time { flex: 0 0 auto; font-size: 13px; color: var(--mu); white-space: nowrap; }
+
+ul.eingang .zeichen, .einordnung .zeichen {
+  display: inline-block;
+  padding: 1px 9px;
+  font-size: 13px;
+  font-weight: 600;
+  color: #8A4B08;
+  background: #FBEFD9;
+  border-radius: 99px;
+}
+
+@media (prefers-color-scheme: dark) {
+  ul.eingang .zeichen, .einordnung .zeichen { color: #F5C98A; background: #3A2C14; }
+}
+
+.leer { margin-top: 24px; color: var(--mu); }
+
+button.mehr { margin: 16px auto 0; width: auto; color: var(--ink); background: var(--sf); border-color: var(--li); }
+
+/* Unterhaltung (Entwurf): eigene Nachrichten rechts, fremde links, Einschätzung als getönte Karte; am Rechner neben der Liste */
+.geteilt { max-width: none; padding: 0; }
+.geteilt > .eingang-seite, .geteilt > .detail { padding: 24px 20px; max-width: 720px; }
+.geteilt:not([data-detail="1"]) > .detail { display: none; }
+.geteilt[data-detail="1"] > .eingang-seite { display: none; }
+
+.detail h1 { font-size: 22px; line-height: 1.2; margin: 4px 0; }
+.klein, .meta { font-size: 14px; color: var(--mu); margin: 0 0 6px; }
+.personen { margin: 0; color: var(--ac); font-weight: 600; }
+
+.zurueck, a.original {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--ac);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+a.original { margin-top: 12px; text-decoration: underline; }
+
+.einordnung { margin: 12px 0; padding: 12px 14px; background: var(--tint); border: 1px solid var(--tint); border-radius: 16px; }
+.einordnung p { margin: 0 0 6px; }
+.belege { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+
+button.knapp, button.beleg {
+  display: inline-flex;
+  align-items: center;
+  width: auto;
+  margin: 4px 8px 0 0;
+  min-height: 44px;
+  color: var(--ac);
+  background: var(--sf);
+  border-color: var(--li);
+}
+
+.nachrichten { display: flex; flex-direction: column; gap: 9px; margin-top: 12px; }
+
+.nachricht {
+  align-self: flex-start;
+  max-width: 85%;
+  padding: 10px 14px;
+  background: var(--sf);
+  border: 1px solid var(--li);
+  border-radius: 16px;
+}
+
+.nachricht.eigen { align-self: flex-end; background: var(--tint); border-color: var(--tint); }
+.nachricht:focus { outline: 3px solid var(--ac); outline-offset: 2px; }
+.nachricht p { margin: 0; }
+.nachricht .text { white-space: pre-wrap; }
+.nachricht .anhang { margin-top: 6px; font-size: 14px; color: var(--mu); }
+.nachricht time { display: block; margin-top: 4px; font-size: 13px; color: var(--mu); }
+
+@media (min-width: 1100px) {
+  .geteilt { display: grid; grid-template-columns: minmax(340px, 420px) 1fr; align-items: start; }
+  .geteilt:not([data-detail="1"]) > .detail, .geteilt[data-detail="1"] > .eingang-seite { display: block; }
+  .geteilt > .detail { border-left: 1px solid var(--li); min-height: 100vh; }
+  .geteilt .zurueck { display: none; }
+}
+
+/* ---- Personen und Person (Paket 4d) ------------------------------------------------------------------------ */
+.personen-seite { max-width: 720px; }
+.personen-seite h2 { font-size: 15px; margin: 18px 2px 7px; }
+.personen-seite input[type="search"] { margin-top: 8px; }
+.personen-seite small, .personen-seite .nebenzeile { display: block; font-size: 14px; color: var(--mu); }
+ul.personenliste { list-style: none; margin: 0; padding: 0; }
+ul.personenliste a, .karte {
+  display: block;
+  margin-top: 9px;
+  padding: 12px 14px;
+  color: var(--ink);
+  text-decoration: none;
+  background: var(--sf);
+  border: 1px solid var(--li);
+  border-radius: 16px;
+}
+.karte p { margin: 4px 0; }
+/* Seite der Person (#88): Abschnitte in der Reihenfolge des Entwurfs, Namen als Link zur Person. */
+a.person-link { display: inline-flex; align-items: center; min-height: 44px; vertical-align: middle; color: inherit; text-decoration: underline; text-underline-offset: 2px; }
+.personen-seite h3 { font-size: 14px; font-weight: 600; color: var(--mu); margin: 12px 2px 0; }
+.personen-seite .merkmale { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 2px; }
+.karte .grund { font-size: 14px; color: var(--mu); }
+.knoepfe { display: flex; gap: 8px; margin-top: 10px; }
+.knopf {
+  flex: 1;
+  width: auto;
+  margin: 0;
+  min-height: 44px;
+  padding: 4px 12px;
+  color: var(--ink);
+  background: var(--sf);
+  border: 1px solid var(--li);
+}
+.knopf.haupt { color: var(--auf-ac); background: var(--ac); border-color: var(--ac); }
+.kennung { display: flex; justify-content: space-between; align-items: center; gap: 8px; overflow-wrap: anywhere; }
+.kennung .knopf { flex: 0 0 auto; min-width: 44px; color: var(--ac); }
+.marke { display: inline-block; padding: 1px 9px; font-size: 13px; font-weight: 600; color: #8A4B08; background: #FBEFD9; border-radius: 99px; }
+button.schalter {
+  display: flex; justify-content: space-between; align-items: center; gap: 8px;
+  margin-top: 9px; padding: 12px 14px; color: var(--ink); background: var(--sf); border: 1px solid var(--li); border-radius: 16px;
+  text-align: left;
+}
+button.schalter i { flex: 0 0 44px; height: 26px; border-radius: 99px; background: var(--mu); position: relative; }
+button.schalter i::after { content: ""; position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%; background: var(--sf); transition: left 0.2s; }
+button.schalter[aria-checked="true"] i { background: var(--ac); }
+button.schalter[aria-checked="true"] i::after { left: 21px; }
+@media (prefers-color-scheme: dark) { .marke { color: #F5C98A; background: #3A2C14; } }
+
+/* ---- Suche (Paket 4d-2) --------------------------------------------------------------------------------------- */
+.suche-seite { max-width: 720px; }
+.suche-seite input[type="search"] { margin-top: 8px; }
+.suche-seite .summe { margin: 12px 2px 0; font-size: 14px; color: var(--mu); }
+.suche-seite .summe:empty { display: none; }
+ul.trefferliste { list-style: none; margin: 0; padding: 0; }
+a.treffer { display: block; margin-top: 9px; padding: 12px 14px; color: var(--ink); text-decoration: none; background: var(--sf); border: 1px solid var(--li); border-radius: 16px; overflow-wrap: anywhere; }
+a.treffer .kopf { margin: 0 0 4px; }
+a.treffer small { font-size: 14px; color: var(--mu); }
+a.treffer .auszug { margin: 4px 0 0; font-size: 14px; color: var(--mu); }
+.suche-seite mark { color: var(--ink); background: var(--tint); border-radius: 4px; padding: 0 2px; font-weight: 600; }
+.suche-seite .knopf { width: 100%; margin-top: 12px; }
+/* Termine und Termin (Entwurf Variante A): Karten nach Tagen, Herkunft als Zeichen; „Woher“ oben auf der Terminseite */
+:root { --bern: #8A4B08; --bern-bg: #FBEFD9; }
+@media (prefers-color-scheme: dark) { :root { --bern: #F5C98A; --bern-bg: #3A2C14; } }
+
+.termine-seite { max-width: 720px; }
+.termine-seite h2 { font-size: 15px; margin: 18px 2px 7px; }
+.termine-seite .woher h2 { margin: 0; font-size: 13px; text-transform: uppercase; letter-spacing: 0.02em; color: var(--mu); }
+.termine-seite .leise { margin: 0 0 6px; }
+.termine-seite .nebenzeile { margin: 0; font-size: 14px; color: var(--mu); }
+ul.terminliste { list-style: none; margin: 0; padding: 0; }
+a.terminkarte { display: block; margin-top: 8px; padding: 11px 13px; color: var(--ink); text-decoration: none; background: var(--sf); border: 1px solid var(--li); border-radius: 16px; }
+a.terminkarte .kopf { display: flex; justify-content: space-between; gap: 8px; margin: 0; }
+a.terminkarte time { flex: 0 0 auto; font-size: 13px; color: var(--mu); white-space: nowrap; }
+
+.stufe { display: inline-block; margin-top: 5px; padding: 1px 9px; font-size: 13px; font-weight: 600; border-radius: 99px; }
+.stufe-sicher { color: var(--ac); background: var(--tint); }
+.stufe-bestaetigt { color: var(--auf-ac); background: var(--ac); }
+.stufe-vermutet { color: var(--bern); background: var(--bern-bg); }
+.stufe-unbekannt { color: var(--mu); background: var(--bg); border: 1px dashed var(--mu); }
+
+.woher { margin-top: 12px; padding: 14px; border: 1px solid var(--ac); border-radius: 16px; background: var(--tint); }
+.woher-vermutet { border-color: var(--bern); background: var(--bern-bg); }
+.woher-unbekannt { border: 1px dashed var(--mu); background: var(--sf); }
+.woher p { margin: 2px 0 6px; }
+.woher .woher-stufe { margin: 2px 0 4px; font-size: 20px; font-weight: 700; line-height: 1.2; }
+.beleg-block { margin-top: 8px; padding: 8px 10px; background: var(--bg); border-radius: 10px; }
+.beleg-block p { margin: 0; font-size: 14px; }
+.beleg-block .zitat { color: var(--ink); overflow-wrap: anywhere; }
+.beleg-block .knoepfe { margin-top: 8px; }
+.beleg-block .knopf { flex: 1 1 0; }
+a.unterhaltung-link { display: inline-flex; align-items: center; min-height: 44px; font-size: 14px; font-weight: 600; color: var(--ac); text-decoration: underline; }
+.bisher .knopf { width: 100%; margin-top: 8px; color: var(--ac); }
+.bisher .marke { margin-top: 4px; }
+
+/* ---- Heute und Überblick (Paket 8d) ------------------------------------------------------------------------ */
+.heute-seite { max-width: 720px; }
+.heute-seite .datum { margin-top: 0; }
+.heute-seite h2.abschnitt { font-size: 15px; margin: 22px 2px 7px; }
+.heute-seite ul { list-style: none; margin: 0; padding: 0; }
+.karte.ueberblick { background: var(--tint); border-color: var(--ac); }
+.kartenkopf { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.kartenkopf h2 { font-size: 16px; margin: 0; }
+.kartenkopf a { display: inline-flex; align-items: center; min-height: 44px; color: var(--ink); }
+.aussagen li { margin: 4px 0; }
+.karte .fuss { font-size: 14px; color: var(--mu); }
+a.beleg { display: inline-flex; align-items: center; justify-content: center; min-width: 44px; min-height: 44px; color: var(--ink); text-decoration: none; }
+a.beleg span { display: inline-block; min-width: 24px; padding: 0 6px; font-size: 13px; line-height: 24px; text-align: center; color: var(--ac); background: var(--tint); border: 1px solid var(--ac); border-radius: 99px; }
+.termine .termin { display: flex; gap: 12px; margin-top: 9px; padding: 12px 14px; min-height: 44px; color: inherit; text-decoration: none; background: var(--sf); border: 1px solid var(--li); border-radius: 16px; }
+.termin .zeit { flex: 0 0 5.5rem; font-weight: 600; }
+.termin p { margin: 0; }
+.termin .herkunft { font-size: 14px; color: var(--mu); }
+.stufe { font-weight: 600; }
+.stufe.sicher, .stufe.bestaetigt { color: #1B6B3A; }
+.stufe.vermutet { color: #8A4B08; }
+a.mehr { display: inline-flex; align-items: center; min-height: 44px; margin-top: 8px; color: var(--ac); }
+@media (prefers-color-scheme: dark) {
+    .stufe.sicher, .stufe.bestaetigt { color: #7FD6A0; }
+  .stufe.vermutet { color: #F5C98A; }
+}
+
+/* ---- Einstellungen (Paket 4e) ------------------------------------------------------------------------------ */
+.einstellungen-inhalt .karte .karte { margin-top: 10px; }
+.einstellungen-inhalt .karte > .knopf { width: 100%; margin-top: 10px; }
+
+/* ---- Hinweise (#86): Leiste oben, Karte auf der Seite, Zeile am Ort, Rückfrage, gesperrter Knopf -------------------- */
+:root { --hinweis: #8A4B08; --warn-bg: #FBEFD9; --warn-rand: #E5C48E; --warn-ink: #5A3300; --rot: #B3261E; --auf-rot: #FFFFFF; }
+@media (prefers-color-scheme: dark) {
+  :root { --hinweis: #F2B266; --warn-bg: #3A2C14; --warn-rand: #6B5428; --warn-ink: #F5C98A; --rot: #FF8A78; --auf-rot: #2A0B06; }
+}
+
+#leiste {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 48px;
+  padding: 8px 16px;
+  font-weight: 600;
+}
+#leiste[hidden] { display: none; }
+#leiste.leiste-netz { color: var(--bg); background: var(--ink); }
+#leiste.leiste-version { color: var(--ink); background: var(--tint); border-bottom: 1px solid var(--ac); }
+#leiste .leiste-text { flex: 1; }
+#leiste .knopf { flex: 0 0 auto; min-height: 36px; padding: 4px 14px; border-radius: 99px; }
+@media (min-width: 768px) { #leiste { margin-left: calc(var(--navbreite) + 12px); } }
+
+.zeichen { flex: 0 0 auto; }
+.hinweiskarten { display: flex; flex-direction: column; gap: 10px; margin: 12px 0; }
+.hinweiskarten:empty { display: none; }
+.hinweiskarte { display: flex; gap: 12px; padding: 14px 16px; border-radius: 16px; border: 1px solid var(--li); background: var(--sf); color: var(--ink); }
+.hinweiskarte.achtung { color: var(--warn-ink); background: var(--warn-bg); border-color: var(--warn-rand); }
+.hinweiskarte .zeichen { margin-top: 2px; }
+.hinweiskarte.hinweis .zeichen { color: var(--ac); }
+.hinweiskarte-inhalt { flex: 1; }
+.hinweiskarte-inhalt p { margin: 2px 0; }
+.hinweiskarte-titel { display: block; }
+.hinweiskarte .knopf { flex: none; width: auto; margin-top: 8px; color: var(--ac); background: var(--tint); border-color: var(--tint); }
+
+.ortzeile { display: flex; gap: 8px; align-items: flex-start; margin: 12px 0 0; font-size: 15px; color: var(--mu); }
+.ortzeile:empty { margin: 0; height: 0; overflow: hidden; }
+.ortzeile.fehler { color: var(--fehler); font-weight: 600; }
+.ortzeile.erledigt { color: var(--ac); }
+.ortzeile .zeichen { width: 18px; height: 18px; margin-top: 2px; }
+button.link { display: inline; width: auto; min-height: 44px; margin: 0; padding: 0 4px; color: var(--ac); background: none; border: 0; text-decoration: underline; }
+
+.rueckfrage[hidden] { display: none; }
+.knopf.rot { color: var(--auf-rot); background: var(--rot); border-color: var(--rot); }
+
+.leer { text-align: center; }
+.leer button.link { margin-top: 4px; }
+
+.knopf.gesperrt, button.gesperrt { display: inline-flex; align-items: center; justify-content: center; gap: 8px; color: var(--mu); background: var(--tint); border-color: var(--li); cursor: not-allowed; }
+.gesperrt-text { display: block; margin-top: 4px; font-size: 13px; color: var(--mu); }
+.nur-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.ortzeile button.link { flex: 0 0 auto; white-space: nowrap; }
+
+/* Abschnitt Version in den Einstellungen (#55): gleiche Karte und Knopfform wie „Dieses Gerät“, Tippfläche ≥ 44 px. */
+.version-satz { margin: 0; color: var(--ink); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.version-satz + .knoepfe:empty { display: none; }
+.version-satz + .knoepfe .knopf { flex: 0 1 auto; min-height: 44px; min-width: 44px; }
+
+body{padding:24px;background:#e9ece7;display:grid;grid-template-columns:repeat(2,360px);gap:22px;align-items:start}
+.zu h3{font:600 15px system-ui;margin:0 0 8px;color:#1A2521}.sb{background:var(--bg);padding:14px;border-radius:18px;border:1px solid var(--li)}
+.sb h2{margin:0 0 6px}.sb small{display:block;margin-top:7px;color:var(--mu)}.sb .knopf{margin-top:10px}
+</style></head><body><section class="zu"><h3>B1 · Knopf statt Schalter</h3><div class="sb"><h2>Dieses Gerät</h2><small>Ein kurzes Signal, wenn dein Überblick fertig ist, eine ausgewählte Person schreibt oder eine Quelle länger ausfällt. Nie mit Nachrichtentext.</small><button class="knopf haupt">Mitteilungen einschalten</button><button class="knopf">Abmelden</button><small>Version 1.4 (erfundene Beispieldaten)</small></div></section><section class="zu"><h3>B2 · Eingeschaltet</h3><div class="sb"><h2>Dieses Gerät</h2><small>Mitteilungen sind auf diesem Gerät an.</small><button class="knopf">Probe senden</button><button class="knopf">Ausschalten</button><button class="knopf">Abmelden</button><small>Version 1.4 (erfundene Beispieldaten)</small></div></section></body></html>
