@@ -13,7 +13,7 @@ SPRACHEN = ("de", "en")
 # Kanäle, über die etwas hereinkommt. Ein Konto hat genau einen Kanal.
 KANAELE = ("mail", "whatsapp", "signal", "imessage", "linkedin", "kalender")
 # Arten einer Unterhaltung (docs/datenmodell.md); eine persönliche Mail ist „direkt“.
-UNTERHALTUNG_ARTEN = ("direkt", "gruppe", "rundschreiben", "automatisch")
+UNTERHALTUNG_ARTEN = ("direkt", "gruppe", "rundschreiben", "automatisch", "an_mich")
 RICHTUNGEN = ("eingehend", "ausgehend")
 # Arten einer Kennung: Mailadresse, Telefonnummer, sonst das Profil in einem Netzwerk (Wert, wie die Quelle ihn nennt).
 KENNUNG_ARTEN = ("mail", "telefon", "whatsapp", "signal", "imessage", "linkedin")
@@ -497,16 +497,29 @@ def trennen(aktuell: dict, vorher: dict, nachher: dict, kennzeichen_fest: bool) 
 _LISTEN_KOEPFE = ("list-unsubscribe", "list-id", "list-post")
 _OHNE_ANTWORT_MUSTER = ("noreply", "donotreply", "nichtantworten", "keineantwort", "noanswer")
 _POSTDIENST = ("mailer-daemon", "postmaster")
+# Absender, deren ganzer Name vor dem „@“ (ohne Trennzeichen) einen Dienst nennt, nicht einen Menschen (#174).
+_DIENSTE = ("alert", "alerts", "alarm", "alarms", "notification", "notifications", "notify", "monitor", "monitoring",
+            "mailer")
 
 
-def mail_einstufen(kopf: dict, absender: str = "", empfaenger_sichtbar: bool = True) -> str:
-    """Art einer Mail nach festen Regeln: `automatisch`, `rundschreiben` oder `direkt` (persönlich).
+def nur_an_mich(empfaenger, eigene) -> bool:
+    """Geht die Mail nur an eigene Adressen (mindestens eine)? Groß- und Kleinschreibung zählt nicht."""
+    meine = {a.casefold() for a in eigene if isinstance(a, str)}
+    adressen = [a.casefold() for a in empfaenger if isinstance(a, str)]
+    return bool(adressen) and all(a in meine for a in adressen)
+
+
+def mail_einstufen(kopf: dict, absender: str = "", empfaenger_sichtbar: bool = True, empfaenger=(), eigene=()) -> str:
+    """Art einer Mail nach festen Regeln: `automatisch`, `rundschreiben`, `an_mich` oder `direkt` (persönlich).
 
     `kopf`: Kopfzeilen mit klein geschriebenem Namen; `absender`: Adresse des Absenders; `empfaenger_sichtbar`: Nennt
-    die Mail überhaupt Empfänger (An oder Kopie)? Die Reihenfolge entscheidet bei Mails mit mehreren Kennzeichen:
+    die Mail überhaupt Empfänger (An oder Kopie)? `empfaenger`: die lesbaren Empfängeradressen; `eigene`: die eigenen
+    Adressen. Die Reihenfolge entscheidet bei Mails mit mehreren Kennzeichen:
     Was sich selbst als automatisch ausweist, ist automatisch; sonst machen Listen-Kennzeichen ein Rundschreiben (auch
-    wenn der Absender `noreply` heißt); ein Absender ohne Antwortmöglichkeit allein ist automatisch; eine Mail an
-    verborgene Empfänger ist ein Rundschreiben. Der Inhalt der Mail spielt keine Rolle.
+    wenn der Absender `noreply` heißt); ein Absender ohne Antwortmöglichkeit oder ein Dienst-Absender (`alerts@`,
+    `monitoring@` …) allein ist automatisch; eine Mail von einer eigenen Adresse nur an eigene Adressen ist `an_mich`
+    (Notiz an sich selbst, Bericht eines eigenen Skripts); eine Mail an verborgene Empfänger ist ein Rundschreiben.
+    Der Inhalt der Mail spielt keine Rolle.
     """
     def wert(name: str) -> str:
         eintrag = kopf.get(name)
@@ -521,6 +534,10 @@ def mail_einstufen(kopf: dict, absender: str = "", empfaenger_sichtbar: bool = T
         return "rundschreiben"
     if any(muster in re.sub(r"[-_.+]", "", lokal) for muster in _OHNE_ANTWORT_MUSTER):
         return "automatisch"
+    if re.sub(r"[-_.]", "", lokal) in _DIENSTE:
+        return "automatisch"
+    if isinstance(absender, str) and nur_an_mich([absender], eigene) and nur_an_mich(empfaenger, eigene):
+        return "an_mich"
     if not empfaenger_sichtbar:
         return "rundschreiben"
     return "direkt"

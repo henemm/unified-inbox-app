@@ -347,3 +347,45 @@ def test_zusammenfuehren_und_trennen_der_felder():
 def test_mail_einstufen(kopf, absender, sichtbar, art):
     assert regeln.mail_einstufen(kopf, absender, sichtbar) == art
     assert art in regeln.UNTERHALTUNG_ARTEN
+
+
+EIGENE = ("robin@keller.example", "robin@privat.example")
+
+
+@pytest.mark.parametrize("kopf, absender, empfaenger, art", [
+    # Bericht eines eigenen Skripts: von mir an mich, ohne Kennzeichen (#174)
+    ({}, "robin@keller.example", ["robin@keller.example"], "an_mich"),
+    ({}, "Robin@Keller.example", ["robin@privat.example"], "an_mich"),  # Groß-/Kleinschreibung, zweite eigene Adresse
+    ({}, "robin@keller.example", ["robin@keller.example", "robin@privat.example"], "an_mich"),
+    # an jemand anderen dabei: eine Mail an mehrere ist keine Notiz an mich selbst
+    ({}, "robin@keller.example", ["robin@keller.example", "ida@sommer-familie.example"], "direkt"),
+    ({}, "robin@keller.example", ["ida@sommer-familie.example"], "direkt"),
+    # eine fremde Absenderadresse, die nur wie meine aussieht
+    ({}, "robin@keller.example.fremd", ["robin@keller.example"], "direkt"),
+    ({}, "ida@sommer-familie.example", ["robin@keller.example"], "direkt"),
+    # ohne lesbare Empfänger bleibt es, wie es war
+    ({}, "robin@keller.example", [], "direkt"),
+    # Kennzeichen gehen vor
+    ({"auto-submitted": "auto-generated"}, "robin@keller.example", ["robin@keller.example"], "automatisch"),
+    ({"list-id": "<x.example>"}, "robin@keller.example", ["robin@keller.example"], "rundschreiben"),
+    # Dienst-Alarme von Absendern ohne „noreply“ im Namen
+    ({}, "alerts@ueberwachung.example", ["robin@keller.example"], "automatisch"),
+    ({}, "Alert@dienst.example", ["robin@keller.example"], "automatisch"),
+    ({}, "notifications@forum.example", ["robin@keller.example"], "automatisch"),
+    ({}, "monitoring@hoster.example", ["robin@keller.example"], "automatisch"),
+    ({}, "no-reply-alerts@dienst.example", ["robin@keller.example"], "automatisch"),
+    # Ähnliche Namen echter Menschen bleiben persönlich
+    ({}, "alexandra@sommer-familie.example", ["robin@keller.example"], "direkt"),
+    ({}, "alert.hansen@sommer-familie.example", ["robin@keller.example"], "direkt"),
+    ({}, "statusbericht.ida@sommer-familie.example", ["robin@keller.example"], "direkt"),
+])
+def test_mail_einstufen_eigene_und_dienste(kopf, absender, empfaenger, art):
+    ergebnis = regeln.mail_einstufen(kopf, absender, True, empfaenger, EIGENE)
+    assert ergebnis == art
+    assert ergebnis in regeln.UNTERHALTUNG_ARTEN
+
+
+def test_an_mich_ist_keine_persoenliche_unterhaltung_und_kein_kontakt():
+    assert "an_mich" in regeln.UNTERHALTUNG_ARTEN
+    assert "an_mich" not in regeln.KONTAKT_ARTEN
+    assert regeln.person_entsteht("an_mich", "mail", "ida@sommer-familie.example", False, "", False) is False

@@ -145,6 +145,23 @@ def test_absender_in_einer_nicht_gewaehlten_gruppe_holt_sie_nicht_zurueck(welt):
     assert b["nein"] not in inhalt(s.unterhaltungen(persoenlich=True))
 
 
+def test_mail_an_mich_selbst_ist_nicht_persoenlich_und_bleibt_auffindbar(welt):
+    """Notizen an mich selbst (#174): nie Persönlich, nie „Wartet auf dich“, keine Person; über die Art und unter „Übrige“."""
+    s, k = welt
+    b = bestand(s, k)
+    personen = len(s.personen())
+    notiz = mail(s, k["mail"], "robin@keller.example", "Einkaufsliste", art="an_mich", zeit=ZEIT)["unterhaltung"]
+    gesendet = mail(s, k["mail"], "robin@keller.example", "Bericht", art="an_mich", zeit=ZEIT, ausgehend=True)["unterhaltung"]
+    assert {notiz, gesendet}.isdisjoint(inhalt(s.unterhaltungen(persoenlich=True)))
+    assert {notiz, gesendet} <= inhalt(s.unterhaltungen(persoenlich=False))
+    assert inhalt(s.unterhaltungen(art="an_mich")) == {notiz, gesendet}
+    assert {notiz, gesendet}.isdisjoint(inhalt(s.eingang(wartet=True)))
+    assert not any(u["wartet_auf_dich"] for u in s.eingang()["unterhaltungen"] if u["id"] in (notiz, gesendet))
+    grund = {u["id"]: u["persoenlich"] for u in s.unterhaltungen()["unterhaltungen"]}
+    assert grund[notiz] is None and grund[gesendet] is None and b["direkt"] in grund
+    assert len(s.personen()) == personen
+
+
 def test_unterhaltung_nennt_ob_und_warum_sie_persoenlich_ist(welt):
     s, k = welt
     b = bestand(s, k)

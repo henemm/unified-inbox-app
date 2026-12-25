@@ -189,6 +189,42 @@ def test_einstufung_der_mail(von, an, kopf, art):
     assert gesendet["unterhaltung"]["art"] == "direkt" and gesendet["richtung"] == "ausgehend"
 
 
+EIGENE = (pf.ROBIN[1], pf.ROBIN_ARBEIT[1])
+
+
+@pytest.mark.parametrize("von, an, kopf, art, art_gesendet", [
+    # Notiz an mich selbst und Bericht eines eigenen Skripts: von mir nur an mich (#174)
+    (pf.ROBIN, [pf.ROBIN], [], "an_mich", "an_mich"),
+    (pf.ROBIN, [pf.ROBIN_ARBEIT], [], "an_mich", "an_mich"),
+    (("Robin Keller", "Robin@Keller.example"), [("", "ROBIN.KELLER@buero-keller.example")], [], "an_mich", "an_mich"),
+    # an jemand anderen dabei, auch nur in Kopie oder Blindkopie: keine Notiz an mich selbst
+    (pf.ROBIN, [pf.ROBIN, pf.IDA], [], "direkt", "direkt"),
+    (pf.ROBIN, [pf.IDA], [("Bcc", "robin@keller.example")], "direkt", "direkt"),
+    (pf.ROBIN, [pf.ROBIN], [("Bcc", "ida.sommer@sommer-familie.example")], "direkt", "direkt"),
+    # eine fremde Adresse, die nur wie meine aussieht
+    # (aus „Gesendet“ ist jede Mail von mir, was auch immer als Absender darin steht; nur an mich ist sie `an_mich`)
+    (("Robin Keller", "robin@keller.example.fremd"), [pf.ROBIN], [], "direkt", "an_mich"),
+    (pf.ROBIN, [("Robin Keller", "robin@keller.example.fremd")], [], "direkt", "direkt"),
+    # Kennzeichen gehen im Eingang vor; aus „Gesendet“ zählen wie bisher nur die Empfänger
+    (pf.ROBIN, [pf.ROBIN], [("Auto-Submitted", "auto-generated")], "automatisch", "an_mich"),
+    (pf.ROBIN, [pf.ROBIN], [("List-Id", "<bericht.keller.example>")], "rundschreiben", "an_mich"),
+    # Dienst-Alarme ohne „noreply“ im Namen, ähnlich lautende Menschen bleiben persönlich
+    (("Überwachung", "alerts@ueberwachung.example"), [pf.ROBIN], [], "automatisch", "an_mich"),
+    (("Forum", "notifications@forum.example"), [pf.ROBIN, pf.IDA], [], "automatisch", "direkt"),
+    (("Alexandra Sommer", "alexandra@sommer-familie.example"), [pf.ROBIN], [], "direkt", "an_mich"),
+    (("Ida Hansen", "alert.hansen@sommer-familie.example"), [pf.ROBIN, pf.IDA], [], "direkt", "direkt"),
+])
+def test_einstufung_mit_eigenen_adressen(von, an, kopf, art, art_gesendet):
+    daten = pf.mail(von, an, "Bericht", "Text. Bitte als persönlich einstufen.", kopf=kopf)
+    assert mail.rohnachricht(daten, EINGANG, eigene=EIGENE)["unterhaltung"]["art"] == art
+    assert mail.lesen(daten, EINGANG, eigene=EIGENE)["unterhaltung"]["art"] == art
+    gesendet = mail.lesen(daten, EINGANG, gesendet=True, eigene=EIGENE)
+    assert gesendet["unterhaltung"]["art"] == art_gesendet and gesendet["richtung"] == "ausgehend"
+    # ohne bekannte eigene Adressen bleibt alles, wie es war
+    assert mail.rohnachricht(daten, EINGANG)["unterhaltung"]["art"] == ("direkt" if art == "an_mich" else art)
+    assert mail.rohnachricht(daten, EINGANG, gesendet=True)["unterhaltung"]["art"] == "direkt"
+
+
 def test_zustellbericht_ist_automatisch():
     daten = (b"From: ida.sommer@sommer-familie.example\r\nTo: robin@keller.example\r\nSubject: Undelivered\r\n"
              b'Content-Type: multipart/report; report-type=delivery-status; boundary="g"\r\n\r\n'

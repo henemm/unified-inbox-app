@@ -205,7 +205,8 @@ class ImapPostfach:
             if not treffer or int(treffer.group(1)) not in gewollt:
                 continue
             nummer = int(treffer.group(1))
-            roh = mail.lesen(block[1], _eingangszeit(kopf), f"imap:{ordner};{gueltigkeit};{nummer}", gesendet)
+            roh = mail.lesen(block[1], _eingangszeit(kopf), f"imap:{ordner};{gueltigkeit};{nummer}", gesendet,
+                             tuple(self.zugang.adressen))
             # Was im Eingang liegt, ist an mich, was auch immer als Absender darin steht: Der Absender einer Mail lässt
             # sich fälschen, auch auf eine eigene Adresse. „Von mir“ ist nur, was im Ordner „Gesendet“ liegt.
             roh.setdefault("richtung", "eingehend")
