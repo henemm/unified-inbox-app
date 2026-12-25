@@ -883,9 +883,71 @@ function zusagenAbschnitt(zusagen, fehler, springen) {
   return [abschnitt];
 }
 
-function personEinordnungen(p, fehler) {
-  const teile = [el('section', { 'data-abschnitt': 'woher' }, el('h2', { text: t('web.person.woher') }),
-    el('p', { class: 'leise', text: t('web.person.woher_leer') }))];
+// ---- „Woher du sie kennst“ (#69, Entwurf A): feste Zeile des Dienstes, darunter der Text von Claude oder der eigene --
+
+const tagKurz = (iso) => new Date(iso).toLocaleDateString(document.documentElement.lang || undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+
+// „Erster Kontakt: <b>{datum} per {kanal}</b>, …“: fett ist der Teil von {datum} bis {kanal}, wie im Entwurf.
+function woherErster(p) {
+  const e = p.woher.erster;
+  const vorlage = t(e.wer === 'ich' ? 'web.person.woher_erster_ich' : 'web.person.woher_erster_person');
+  const von = vorlage.indexOf('{datum}');
+  const bis = vorlage.indexOf('{kanal}') + '{kanal}'.length;
+  const werte = { datum: tagKurz(e.zeit), kanal: t('web.kanal.' + e.kanal), name: p.name };
+  return el('p', { class: 'fakt' }, fmt(vorlage.slice(0, von), werte), el('b', { text: fmt(vorlage.slice(von, bis), werte) }),
+    fmt(vorlage.slice(bis), werte));
+}
+
+function woherKnopf(text, ablauf, voll = false) {
+  const b = el('button', { type: 'button', class: voll ? ['knapp', 'voll'] : 'knapp', text });
+  b.addEventListener('click', ablauf);
+  return b;
+}
+
+function woherAnzeige(p, bearbeiten, verwerfen) {
+  const w = p.woher;
+  if (!w.text) return [el('p', { class: 'leise', text: t('web.person.woher_leer') }), woherKnopf(t('web.person.woher_selbst'), bearbeiten)];
+  if (w.herkunft === 'ich') {
+    return [el('div', { class: 'eigen' }, el('p', { text: w.text }), el('p', { class: ['klein', 'leise'], text: t('web.person.woher_von_dir') })),
+      woherKnopf(t('web.person.woher_aendern'), bearbeiten)];
+  }
+  return [el('div', { class: 'einordnung' }, el('p', { text: w.text }),
+    el('p', { class: ['zeile', 'klein'] }, el('span', { class: 'zeichen', text: t('web.person.von_claude') }),
+      ...w.belege.map((b) => el('a', { href: '#/unterhaltung/' + b.unterhaltung, text: fmt(t('web.person.woher_beleg'), { datum: tagKurz(b.zeit) }) }))),
+    woherKnopf(t('web.person.woher_stimmt_nicht'), verwerfen), woherKnopf(t('web.person.woher_aendern'), bearbeiten))];
+}
+
+function personWoher(p, laden) {
+  const fehler = ort();
+  const inhalt = el('div');
+  const tun = async (b, ablauf) => {
+    b.disabled = true;
+    fehler.leeren();
+    try {
+      await ablauf();
+      laden();
+    } catch (e) {
+      fehler.fehler(e.meldung || t('web.fehler'));
+      b.disabled = false;
+    }
+  };
+  const verwerfen = (ev) => tun(ev.currentTarget, () => senden(`/api/einordnungen/${p.woher.id}/verwerfen`, {}));
+  const anzeigen = () => inhalt.replaceChildren(...woherAnzeige(p, bearbeiten, verwerfen));
+  function bearbeiten() {
+    const feld = el('textarea', { id: 'woher-text', rows: '3', 'aria-label': t('web.person.woher') });
+    feld.value = p.woher.text ?? '';
+    const speichern = woherKnopf(t('web.person.woher_speichern'), () => tun(speichern, () => senden(`/api/personen/${p.id}/woher`, { text: feld.value })), true);
+    inhalt.replaceChildren(feld, el('p', { class: ['klein', 'leise'], text: t('web.person.woher_hinweis') }), speichern,
+      woherKnopf(t('web.person.woher_abbrechen'), () => { fehler.leeren(); anzeigen(); }));
+    feld.focus();
+  }
+  anzeigen();
+  return el('section', { class: 'woher', 'data-abschnitt': 'woher' }, el('h2', { text: t('web.person.woher') }),
+    ...(p.woher.erster ? [woherErster(p)] : []), inhalt, fehler);
+}
+
+function personEinordnungen(p, fehler, laden) {
+  const teile = [personWoher(p, laden)];
   const merkmale = (p.eintraege ?? []).filter((e) => e.art === 'merkmal');
   if (p.merkmale.length || merkmale.length) {
     const ul = el('ul', { class: 'merkmale-claude' });
@@ -988,7 +1050,7 @@ function seitePerson(id) {
       fehler.leeren();
       kopf.textContent = p.name;
       document.title = p.name;
-      const teile = [personUnterhaltungen(id, p, zuletzt), ...personTermine(kommende, vergangene), personWer(id, p, vorschlag, laden), ...personEinordnungen(p, fehler),
+      const teile = [personUnterhaltungen(id, p, zuletzt), ...personTermine(kommende, vergangene), personWer(id, p, vorschlag, laden), ...personEinordnungen(p, fehler, laden),
         personNotiz(id, p, fehler, laden), ...zusagenAbschnitt((p.eintraege ?? []).filter((e) => e.art === 'zusage'), fehler)];
       const offen = [...wartet.unterhaltungen.map((u) => [u, t('web.eingang.zeichen')]), ...ich.unterhaltungen.map((u) => [u, t('web.person.ich_warte')])];
       if (offen.length) {

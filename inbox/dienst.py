@@ -500,6 +500,14 @@ async def person_notiz(anfrage: web.Request) -> web.Response:
     return _antwort({"person": anfrage.app[SPEICHER].person_aendern(_nummer(anfrage), {"notiz": daten["notiz"]})})
 
 
+async def person_woher(anfrage: web.Request) -> web.Response:
+    """„Woher du sie kennst“ selbst schreiben (ersetzt den geltenden Text) oder leer speichern (gibt das Feld für Claude frei)."""
+    daten = await _koerper(anfrage, {"text"})
+    if "text" not in daten:
+        raise Fehler("eingabe")
+    return _antwort({"woher": anfrage.app[SPEICHER].woher_setzen(_nummer(anfrage), daten["text"])})
+
+
 async def zusage_abhaken(anfrage: web.Request) -> web.Response:
     """Eine Zusage von Claude abhaken oder wieder öffnen."""
     erledigt = await _schalter(anfrage, "erledigt")
@@ -853,7 +861,7 @@ def app_bauen(einstellungen: Einstellungen, speicher: Speicher | None = None, ve
     app.router.add_post("/api/einordnungen/{id}/verwerfen", einordnung_verwerfen, expect_handler=_erwartung)
     app.router.add_post("/api/nachrichten/{id}/antwort", antwort_senden, expect_handler=_erwartung)
     for pfad, handler in (("/api/vorschlaege/{id}/annehmen", vorschlag_annehmen), ("/api/vorschlaege/{id}/verwerfen", vorschlag_verwerfen),
-                          ("/api/personen/{id}/aendern", person_aendern), ("/api/personen/{id}/notiz", person_notiz), ("/api/zusagen/{id}/erledigt", zusage_abhaken), ("/api/personen/{id}/trennen", person_trennen), ("/api/personen/{id}/vergessen", person_vergessen),
+                          ("/api/personen/{id}/aendern", person_aendern), ("/api/personen/{id}/notiz", person_notiz), ("/api/personen/{id}/woher", person_woher), ("/api/zusagen/{id}/erledigt", zusage_abhaken), ("/api/personen/{id}/trennen", person_trennen), ("/api/personen/{id}/vergessen", person_vergessen),
                           ("/api/personen/{id}/linkedin/passt", linkedin_passt), ("/api/personen/{id}/linkedin/falsch", linkedin_falsch),
                           ("/api/personen/{id}/nachschlagen", nachschlagen_anstossen), ("/api/personen/{id}/nachschlagen/passt", nachschlagen_passt),
                           ("/api/personen/{id}/nachschlagen/falsch", nachschlagen_falsch),
