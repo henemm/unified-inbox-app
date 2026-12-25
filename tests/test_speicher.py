@@ -126,7 +126,8 @@ def test_rohnachricht_legt_alles_an_in_einheitlicher_schreibweise(post):
     kopf = s.unterhaltung(ergebnis["unterhaltung"])
     assert (kopf["titel"], kopf["art"], kopf["anzahl"], kopf["konto"]["kanal"]) == ("Papas 70.", "direkt", 1, "mail")
     assert kopf["erste_zeit"] == kopf["letzte_zeit"] == "2026-11-03T18:01:00Z"
-    assert kopf["letzte"] == {"id": ergebnis["nachricht"], "zeit": "2026-11-03T18:01:00Z", "richtung": "eingehend", "auszug": "Nachricht 1"}
+    assert kopf["letzte"] == {"id": ergebnis["nachricht"], "zeit": "2026-11-03T18:01:00Z", "richtung": "eingehend", "auszug": "Nachricht 1",
+                            "adresse": "message://n1"}
     # Beteiligt sind die anderen, nicht die eigene Adresse.
     assert [(b["art"], b["wert"], b["name"]) for b in kopf["beteiligte"]] == [
         ("mail", "ida.sommer@sommer-familie.example", "Ida Sommer"), ("telefon", "+491713920042", "Papa")]

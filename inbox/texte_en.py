@@ -354,6 +354,8 @@ TEXTE = {
     "web.eingang.mehr": "Show more",
     "web.eingang.leer": "Nothing found.",
     "web.eingang.ohne_titel": "(no subject)",
+    "web.eingang.original": "Open in original",
+    "web.eingang.konto": "Account {name}",
     "web.eingang.ausgeblendet": "{n} hidden",
     "web.eingang.doch": "Mark as personal",
     "web.eingang.doch_erklaerung": "“Mark as personal” applies to this sender permanently.",

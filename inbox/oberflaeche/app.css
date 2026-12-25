@@ -294,16 +294,42 @@ ul.eingang a.zeile, ul.ausgeblendet a.zeile {
 ul.eingang a.zeile[aria-current="true"], ul.ausgeblendet a.zeile[aria-current="true"] { border: 2px solid var(--ac); padding: 11px 13px; }
 
 ul.eingang .kanal, ul.ausgeblendet .kanal {
-  flex: 0 0 28px;
-  height: 28px;
+  flex: 0 0 64px;
+  min-height: 46px;
+  padding: 4px 2px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  line-height: 1.1;
+  color: var(--ac);
+  background: var(--tint);
+  border-radius: 14px;
+}
+
+/* Kachel und Verweis ins Original (#170, Entwurf Variante B): Kanalwort mindestens 11 px, Pfeil mindestens 44 × 44 px. */
+ul.eingang .kanalzeichen, ul.ausgeblendet .kanalzeichen { font-size: 15px; font-weight: 700; }
+ul.eingang .kanalwort, ul.ausgeblendet .kanalwort { font-size: 11px; font-weight: 700; white-space: nowrap; }
+ul.eingang .konto, ul.ausgeblendet .konto { margin-top: 2px; font-size: 12px; color: var(--mu); }
+ul.eingang li.mit-original, ul.ausgeblendet li.mit-original { position: relative; }
+ul.eingang li.mit-original > a.zeile time, ul.ausgeblendet li.mit-original > a.zeile time { min-width: 44px; padding-bottom: 50px; text-align: right; line-height: 20px; }
+ul.eingang a.original, ul.ausgeblendet a.original {
+  position: absolute;
+  top: 38px;
+  right: 14px;
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 12px;
+  width: 44px;
+  height: 44px;
+  font-size: 18px;
   font-weight: 700;
   color: var(--ac);
-  background: var(--tint);
-  border-radius: 8px;
+  text-decoration: none;
+  background: var(--sf);
+  border: 1px solid var(--ac);
+  border-radius: 50%;
 }
 
 ul.eingang .inhalt, ul.ausgeblendet .inhalt { flex: 1 1 auto; }

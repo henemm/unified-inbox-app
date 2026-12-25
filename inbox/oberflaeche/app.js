@@ -148,6 +148,26 @@ const unterhaltungNummer = () => /^#\/unterhaltung\/(\d+)$/.exec(location.hash)?
 
 const nameVon = (b) => b.person?.name || b.name || b.wert;
 
+// ---- Kanal und Verweis ins Original (#170) ---------------------------------------------------------------------
+// Kachel mit Zeichen und Kanalwort; der Pfeil ↗ öffnet die letzte Nachricht in der Original-App, nur bei bekanntem Schema
+// (originalAdresse und ORIGINAL_SCHEMATA wie auf der Seite „Unterhaltung“).
+
+function kanalKachel(kanal) {
+  return el('span', { class: 'kanal' }, el('b', { class: 'kanalzeichen', 'aria-hidden': 'true', text: t('web.kanalzeichen.' + kanal) }),
+    el('span', { class: 'kanalwort', text: t('web.kanal.' + kanal) }));
+}
+
+// Eigener Link neben dem Zeilenlink (nie darin); der Tipp geht nicht an die Zeile weiter.
+function originalPfeil(adresse) {
+  const ziel = originalAdresse(adresse);
+  if (!ziel) return null;
+  const name = t('web.eingang.original');
+  const a = el('a', { class: 'original', href: ziel, rel: ['noopener', 'noreferrer'], 'aria-label': name, title: name, text: '↗' });
+  a.addEventListener('click', (e) => e.stopPropagation());
+  a.addEventListener('pointerdown', (e) => e.stopPropagation());
+  return a;
+}
+
 function zeile(u) {
   const gegenueber = u.beteiligte.find((b) => !b.eigen);
   const anderer = gegenueber ? nameVon(gegenueber) : '';
@@ -157,13 +177,15 @@ function zeile(u) {
   const kopf = el('p', { class: 'kopf' }, el('b', { text: name }));
   if (u.wartet_auf_dich) kopf.append(' ', el('span', { class: 'zeichen', text: t('web.eingang.zeichen') }));
   const a = el('a', { class: 'zeile', href: '#/unterhaltung/' + u.id },
-    el('span', { class: 'kanal', role: 'img', 'aria-label': t('web.kanal.' + u.konto.kanal), text: t('web.kanalzeichen.' + u.konto.kanal) }),
+    kanalKachel(u.konto.kanal),
     el('div', { class: 'inhalt' }, kopf,
       ...(betreff ? [el('p', { class: 'betreff', text: betreff })] : []),
-      el('p', { class: 'anriss', text: u.letzte?.auszug ?? '' })),
+      el('p', { class: 'anriss', text: u.letzte?.auszug ?? '' }),
+      ...(u.konto.kanal === 'mail' ? [el('p', { class: 'konto', text: fmt(t('web.eingang.konto'), { name: u.konto.bezeichnung }) })] : [])),
     el('time', { datetime: u.letzte_zeit, text: zeitText(u.letzte_zeit) }));
   if (unterhaltungNummer() === String(u.id)) a.setAttribute('aria-current', 'true');
-  const li = el('li', { 'data-unterhaltung': String(u.id) }, a);
+  const pfeil = originalPfeil(u.letzte?.adresse);
+  const li = el('li', { 'data-unterhaltung': String(u.id), class: pfeil ? 'mit-original' : '' }, a, ...(pfeil ? [pfeil] : []));
   zeileHandgriffe(li, u);
   return li;
 }
