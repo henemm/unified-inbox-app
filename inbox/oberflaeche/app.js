@@ -163,7 +163,9 @@ function zeile(u) {
       el('p', { class: 'anriss', text: u.letzte?.auszug ?? '' })),
     el('time', { datetime: u.letzte_zeit, text: zeitText(u.letzte_zeit) }));
   if (unterhaltungNummer() === String(u.id)) a.setAttribute('aria-current', 'true');
-  return el('li', {}, a);
+  const li = el('li', { 'data-unterhaltung': String(u.id) }, a);
+  zeileHandgriffe(li, u);
+  return li;
 }
 
 // Dieselben Filter für Bereiche und Listen: Kanal und Zeitraum.
@@ -216,20 +218,181 @@ function zeileMitDoch(u, liste, festlegen, neuLaden) {
   const kennung = { art: wer.art, wert: wer.wert };
   li.dataset.kennung = JSON.stringify(kennung);
   const doch = el('button', { type: 'button', class: 'knapp', text: t('web.eingang.doch') });
-  const zeilenOrt = ort();
+  const zeilenOrt = li.querySelector('.ortzeile');
   doch.addEventListener('click', async () => {
     doch.disabled = true;
-    if (!await festlegen(kennung, true, zeilenOrt)) { doch.disabled = false; return; }
+    const h = await festlegen(u, zeilenOrt);
+    if (!h) { doch.disabled = false; return; }
     for (const x of [...liste.children]) if (x !== li && x.dataset.kennung === li.dataset.kennung) x.remove();
     delete li.dataset.kennung;
     li.replaceChildren(zeilenOrt);
     li.classList.add('festgelegt');
     zeilenOrt.erledigt(fmt(t('web.eingang.doch_hinweis'), { name: nameVon(wer) }), { text: t('web.eingang.zuruecknehmen'),
-      tun: async () => { if (await festlegen(kennung, false, zeilenOrt)) neuLaden(); } });
+      tun: async () => { if (await festlegen(u, zeilenOrt, h)) neuLaden(); } });
   });
   li.append(doch, zeilenOrt);
   return li;
 }
+
+// ---- Handgriffe im Eingang (#193) ------------------------------------------------------------------------------
+// Erledigt, Nicht persönlich und Doch persönlich über das Protokoll (#192): Wischen nach rechts, Leiste der Unterhaltung
+// und Tasten. Jeder Handgriff zeigt unten einen Hinweis mit „Rückgängig“ für 8 Sekunden; die Taste Z wirkt ebenso.
+
+const HANDGRIFF_MS = 8000;
+const WISCH_PX = 80;
+const handgriffStand = { letzter: null, uhr: 0 };
+let eingangAuffrischen = () => {};
+
+// Schickt einen Handgriff; ein Fehler steht an `stelle` (der Text des Dienstes aus dem Katalog), dann gibt es keinen Hinweis.
+async function handgriffSenden(art, u, stelle) {
+  stelle.leeren();
+  try {
+    return (await senden(`/api/unterhaltungen/${u.id}/handgriff`, { art })).handgriff;
+  } catch (f) {
+    stelle.fehler(f.meldung || t('web.fehler'));
+    return null;
+  }
+}
+
+function hinweisLeeren() {
+  clearTimeout(handgriffStand.uhr);
+  handgriffStand.letzter = null;
+  document.querySelector('.handgriff-hinweis')?.replaceChildren();
+}
+
+// Der Hinweis „Erledigt · Name“ mit „Rückgängig“; `nachher` stellt nach dem Zurücknehmen die Ansicht wieder her.
+function hinweisZeigen(h, u, nachher) {
+  const stelle = document.querySelector('.handgriff-hinweis');
+  if (!stelle) return;
+  clearTimeout(handgriffStand.uhr);
+  handgriffStand.letzter = { h, nachher };
+  const knopf = el('button', { type: 'button', class: 'link', text: t('web.handgriff.rueckgaengig') });
+  knopf.addEventListener('click', rueckgaengig);
+  stelle.replaceChildren(el('span', { text: fmt(t('web.handgriff.hinweis_' + h.art), { name: absender(u) }) }), knopf);
+  handgriffStand.uhr = setTimeout(hinweisLeeren, HANDGRIFF_MS);
+}
+
+async function rueckgaengig() {
+  const letzter = handgriffStand.letzter;
+  if (!letzter) return;
+  // Solange das Zurücknehmen läuft, gibt es kein zweites.
+  handgriffStand.letzter = null;
+  try {
+    await senden(`/api/handgriffe/${letzter.h.id}/zurueck`, {});
+    hinweisLeeren();
+    letzter.nachher();
+  } catch {
+    clearTimeout(handgriffStand.uhr);
+    document.querySelector('.handgriff-hinweis')?.replaceChildren(el('span', { text: t('web.fehler') }));
+    handgriffStand.uhr = setTimeout(hinweisLeeren, HANDGRIFF_MS);
+  }
+}
+
+// Wischen nach rechts mit Finger oder Stift: Die Zeile folgt, ein kurzer Weg bleibt ohne Wirkung.
+function wischen(a, tun) {
+  let start = null;
+  let weit = 0;
+  let gewischt = false;
+  const ende = (gilt) => {
+    if (start === null) return;
+    start = null;
+    a.style.transform = '';
+    if (!gilt || weit < WISCH_PX) return;
+    gewischt = true;
+    setTimeout(() => { gewischt = false; }, 400);
+    tun();
+  };
+  a.addEventListener('pointerdown', (e) => { if (e.pointerType !== 'mouse') { start = e.clientX; weit = 0; } });
+  a.addEventListener('pointermove', (e) => {
+    if (start === null) return;
+    weit = Math.max(0, e.clientX - start);
+    a.style.transform = `translateX(${weit}px)`;
+  });
+  a.addEventListener('pointerup', () => ende(true));
+  a.addEventListener('pointercancel', () => ende(false));
+  a.addEventListener('click', (e) => { if (gewischt) e.preventDefault(); });
+}
+
+const sichtbareZeilen = () => [...document.querySelectorAll('.bereiche li[data-unterhaltung]')].filter((li) => li.querySelector('a.zeile')?.offsetParent);
+
+function zeilenSprung(richtung) {
+  const zeilen = sichtbareZeilen();
+  const jetzt = zeilen.indexOf(document.activeElement?.closest('li[data-unterhaltung]'));
+  zeilen[jetzt < 0 ? 0 : Math.min(Math.max(jetzt + richtung, 0), zeilen.length - 1)]?.querySelector('a.zeile').focus();
+}
+
+// Eine Zeile des Eingangs nimmt Handgriffe an (li.handgriff, Wischen); Erledigt blendet sie aus, die übrigen laden neu.
+function zeileHandgriffe(li, u) {
+  const stelle = ort();
+  li.append(stelle);
+  li.handgriff = async (art) => {
+    const h = await handgriffSenden(art, u, stelle);
+    if (!h) return;
+    if (art === 'erledigt') {
+      const zeilen = sichtbareZeilen();
+      const i = zeilen.indexOf(li);
+      if (li.contains(document.activeElement)) (zeilen[i + 1] ?? zeilen[i - 1])?.querySelector('a.zeile').focus();
+      li.hidden = true;
+    } else eingangAuffrischen();
+    hinweisZeigen(h, u, () => { if (art === 'erledigt' && li.isConnected) li.hidden = false; else eingangAuffrischen(); });
+  };
+  wischen(li.querySelector('a.zeile'), () => li.handgriff('erledigt'));
+}
+
+// Die Leiste einer Unterhaltung mit einem Gegenüber: Erledigt und, je nach Einstufung, Nicht oder Doch persönlich.
+// `auffrischen` lädt danach den Stand vom Dienst; die Tasten rufen stelle.handgriff.
+function handgriffLeiste(stelle, unt, auffrischen) {
+  stelle.handgriff = null;
+  if (!einGegenueber(unt)) return stelle.replaceChildren();
+  const fehler = ort();
+  const knoepfe = ['erledigt', unt.persoenlich ? 'nicht_persoenlich' : 'doch_persoenlich'].map((art) => {
+    const k = el('button', { type: 'button', class: 'knapp', 'data-art': art, text: t('web.handgriff.' + art) });
+    k.addEventListener('click', () => stelle.handgriff(art));
+    return k;
+  });
+  stelle.handgriff = async (art) => {
+    const fokus = stelle.contains(document.activeElement);
+    for (const k of knoepfe) k.disabled = true;
+    const h = await handgriffSenden(art, unt, fehler);
+    for (const k of knoepfe) k.disabled = false;
+    if (!h) return;
+    hinweisZeigen(h, unt, auffrischen);
+    await auffrischen();
+    if (fokus) (stelle.querySelector(`[data-art="${art}"]`) ?? stelle.querySelector('button'))?.focus();
+  };
+  return stelle.replaceChildren(...knoepfe, fehler);
+}
+
+// Tasten im Eingang, nicht in Eingabefeldern: E, N und P auf die markierte Zeile oder die offene Unterhaltung, Z nimmt den
+// letzten Handgriff zurück, J und K springen zwischen den Zeilen, ? zeigt die Hilfe. S und W kommen erst mit #206 und #207.
+const TASTEN_ARTEN = { e: 'erledigt', n: 'nicht_persoenlich', p: 'doch_persoenlich' };
+const TASTEN_HILFE = ['e', 'n', 'p', 'z', 'jk', 'hilfe'];
+
+function tastenHilfe() {
+  const zurueck = document.activeElement;
+  const d = el('dialog', { class: 'tasten-hilfe', 'aria-labelledby': 'tasten-titel' },
+    el('h2', { id: 'tasten-titel', text: t('web.handgriff.tasten') }),
+    el('ul', {}, ...TASTEN_HILFE.map((x) => el('li', { text: t('web.handgriff.taste_' + x) }))),
+    el('form', { method: 'dialog' }, el('button', { type: 'submit', class: 'knapp', text: t('web.handgriff.schliessen') })));
+  d.addEventListener('close', () => { d.remove(); zurueck?.focus?.(); });
+  document.body.append(d);
+  d.showModal();
+}
+
+function eingangTaste(e) {
+  if (!document.querySelector('main.geteilt') || e.ctrlKey || e.metaKey || e.altKey || document.querySelector('dialog[open]')
+    || e.target.closest?.('input, textarea, select, [contenteditable]')) return;
+  const taste = e.key.toLowerCase();
+  if (TASTEN_ARTEN[taste]) {
+    const zeile = document.activeElement?.closest('.bereiche li[data-unterhaltung]');
+    (zeile?.handgriff ?? document.querySelector('.detail .handgriffe')?.handgriff)?.(TASTEN_ARTEN[taste]);
+  } else if (taste === 'z') rueckgaengig();
+  else if (taste === 'j' || taste === 'k') zeilenSprung(taste === 'j' ? 1 : -1);
+  else if (taste === '?') tastenHilfe();
+  else return;
+  e.preventDefault();
+}
+document.addEventListener('keydown', eingangTaste);
 
 // ---- Eingang in Bereichen (#191) -------------------------------------------------------------------------------
 // Bereiche untereinander statt Reiter: oben die Fehlerzeilen, dann „Wartet auf dich“ und „Neu und persönlich“, darunter
@@ -374,15 +537,16 @@ function seiteEingang(vorfilter = '') {
     await neu();
     inhalt.querySelector(`button.sammel[data-bereich="${war}"]`)?.focus();
   }
-  async function festlegen(kennung, persoenlich, zeilenOrt) {
+  // „Doch persönlich“ in Zeilen der gesammelten Bereiche über den Handgriff-Weg; mit `h` nimmt es diesen zurück.
+  async function festlegen(u, zeilenOrt, h = null) {
     try {
-      await senden('/api/absender/persoenlich', { ...kennung, persoenlich });
-      return true;
+      return (await (h ? senden(`/api/handgriffe/${h.id}/zurueck`, {}) : senden(`/api/unterhaltungen/${u.id}/handgriff`, { art: 'doch_persoenlich' }))).handgriff;
     } catch {
       zeilenOrt.fehler(t('web.fehler'));
-      return false;
+      return null;
     }
   }
+  eingangAuffrischen = neu;
 
   const auswahl = (name, bezeichnung, optionen) => {
     const f = el('select', { class: 'chip', 'aria-label': bezeichnung },
@@ -557,7 +721,10 @@ function offenKnopf(stelle, unt) {
   knopf.addEventListener('click', async () => {
     knopf.disabled = true;
     try {
-      const daten = await senden(`/api/unterhaltungen/${unt.id}/${feld}`, { [feld]: !unt[feld] });
+      // Abhaken läuft über den Handgriff-Weg (#193), das Aufheben wie bisher.
+      const daten = feld === 'erledigt' && !unt.erledigt
+        ? await senden(`/api/unterhaltungen/${unt.id}/handgriff`, { art: 'erledigt' }).then(() => ({ unterhaltung: { ...unt, erledigt: true } }))
+        : await senden(`/api/unterhaltungen/${unt.id}/${feld}`, { [feld]: !unt[feld] });
       offenKnopf(stelle, daten.unterhaltung);
       stelle.querySelector('button').focus();
     } catch {
@@ -582,6 +749,7 @@ function seiteUnterhaltung(nummer, anNachricht = '') {
   const verlauf = el('div', { class: 'nachrichten' });
   const original = el('div', { class: 'original-weg' });
   const offen = el('div', { class: 'offen-knopf' });
+  const leiste = el('div', { class: 'handgriffe' });
   let weiter = null;
   let geladen = [];
 
@@ -604,6 +772,18 @@ function seiteUnterhaltung(nummer, anNachricht = '') {
     weiter = daten.weiter;
     frueher.hidden = !weiter;
     ersetzen();
+  }
+
+  // Nach einem Handgriff oder Rückgängig: der Stand vom Dienst, dazu die Liste.
+  async function auffrischen() {
+    try {
+      const { unterhaltung: neu } = await holen(`/api/unterhaltungen/${nummer}`);
+      handgriffLeiste(leiste, neu, auffrischen);
+      offenKnopf(offen, neu);
+    } catch {
+      fehler.fehler(t('web.fehler'));
+    }
+    eingangAuffrischen();
   }
 
   async function springen(id) {
@@ -662,6 +842,7 @@ function seiteUnterhaltung(nummer, anNachricht = '') {
       document.title = titel;
       karten.append(...e.einordnungen.map(karte));
       offenKnopf(offen, unt);
+      handgriffLeiste(leiste, unt, auffrischen);
       karten.append(...zusagenAbschnitt((unt.eintraege ?? []).filter((x) => x.art === 'zusage'), fehler,
         (b) => (b.unterhaltung === unt.id ? (springen(b.id), true) : false)));
       await nachladen(true);
@@ -671,14 +852,15 @@ function seiteUnterhaltung(nummer, anNachricht = '') {
     }
   })();
   frueher.addEventListener('click', () => nachladen(false).catch(() => { fehler.fehler(t('web.fehler')); }));
-  wurzel.append(zurueckLink('#/eingang'), kopf, karten, fehler, frueher, verlauf, offen, original);
+  wurzel.append(zurueckLink('#/eingang'), kopf, leiste, karten, fehler, frueher, verlauf, offen, original);
   return wurzel;
 }
 
 // Liste links und Unterhaltung rechts (Entwurf „Am Rechner und Tablet“); am Handy zeigt die Seite nur eines von beiden.
 // Die Liste bleibt beim Wechsel der Unterhaltung stehen, damit Filter und Stelle erhalten bleiben.
 function seiteGeteilt(vorfilter = '') {
-  return el('main', { class: 'geteilt', 'data-vorfilter': vorfilter }, seiteEingang(vorfilter), el('div', { class: 'detail' }));
+  return el('main', { class: 'geteilt', 'data-vorfilter': vorfilter }, seiteEingang(vorfilter), el('div', { class: 'detail' }),
+    el('div', { class: 'handgriff-hinweis', role: 'status' }));
 }
 
 function detailZeigen(wurzel, nummer, anNachricht = '') {
