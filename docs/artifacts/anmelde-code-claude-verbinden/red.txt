@@ -1,0 +1,117 @@
+============================= test session starts ==============================
+platform darwin -- Python 3.12.15, pytest-9.2.0, pluggy-1.7.0
+rootdir: /Users/hem/Developer/unified-inbox-app/.claude/worktrees/issue-100-anmelde-code-claude-verbinden
+configfile: pytest.ini
+plugins: aiohttp-1.1.1, asyncio-1.5.0
+asyncio: mode=Mode.AUTO, debug=False, asyncio_default_fixture_loop_scope=function, asyncio_default_test_loop_scope=function
+collected 34 items
+
+tests/test_oberflaeche_anmelden_code.py FFFF...FFFFFFFFFFFFFFFFFFFFFFFFF [ 94%]
+FF                                                                       [100%]
+
+=================================== FAILURES ===================================
+E   KeyError: 'web.anmelden.code'
+/Users/hem/Developer/unified-inbox-app/.claude/worktrees/issue-100-anmelde-code-claude-verbinden/inbox/texte.py:14: KeyError: 'web.anmelden.code'
+E   KeyError: 'web.anmelden.code'
+/Users/hem/Developer/unified-inbox-app/.claude/worktrees/issue-100-anmelde-code-claude-verbinden/inbox/texte.py:14: KeyError: 'web.anmelden.code'
+E   KeyError: 'web.anmelden.code'
+/Users/hem/Developer/unified-inbox-app/.claude/worktrees/issue-100-anmelde-code-claude-verbinden/inbox/texte.py:14: KeyError: 'web.anmelden.code'
+E   AssertionError: assert ('Server' in 'Gib den Code ein, den der Server ausgegeben hat.' and 'Setup › Angemeldete Geräte › Gerät hinzufügen' in 'Gib den Code ein, den der Server ausgegeben hat.')
+/Users/hem/Developer/unified-inbox-app/.claude/worktrees/issue-100-anmelde-code-claude-verbinden/tests/test_oberflaeche_anmelden_code.py:63: AssertionError: assert ('Server' in 'Gib den Code ein, den der Server ausgegeben hat.' and 'Setup › Angemeldete Geräte › Gerät hinzufügen' in 'Gib den Code ein, den der Server ausgegeben hat.')
+E   playwright._impl._errors.TimeoutError: Locator.wait_for: Timeout 4000ms exceeded.
+    Call log:
+      - waiting for get_by_role("heading", name="Zugänge von Claude", level=2) to be visible
+/Users/hem/Developer/unified-inbox-app/.venv/lib/python3.12/site-packages/playwright/_impl/utils/zones.py:58: playwright._impl._errors.TimeoutError: Locator.wait_for: Timeout 4000ms exceeded.
+E   playwright._impl._errors.TimeoutError: Locator.wait_for: Timeout 4000ms exceeded.
+    Call log:
+      - waiting for get_by_role("heading", name="Zugänge von Claude", level=2) to be visible
+/Users/hem/Developer/unified-inbox-app/.venv/lib/python3.12/site-packages/playwright/_impl/utils/zones.py:58: playwright._impl._errors.TimeoutError: Locator.wait_for: Timeout 4000ms exceeded.
+E   playwright._impl._errors.TimeoutError: Locator.wait_for: Timeout 4000ms exceeded.
+    Call log:
+      - waiting for get_by_role("heading", name="Zugänge von Claude", level=2) to be visible
+/Users/hem/Developer/unified-inbox-app/.venv/lib/python3.12/site-packages/playwright/_impl/utils/zones.py:58: playwright._impl._errors.TimeoutError: Locator.wait_for: Timeout 4000ms exceeded.
+E   KeyError: 'web.einstellungen.verbinden'
+/Users/hem/Developer/unified-inbox-app/.claude/worktrees/issue-100-anmelde-code-claude-verbinden/inbox/texte.py:14: KeyError: 'web.einstellungen.verbinden'
+E   KeyError: 'web.einstellungen.verbinden'
+/Users/hem/Developer/unified-inbox-app/.claude/worktrees/issue-100-anmelde-code-claude-verbinden/inbox/texte.py:14: KeyError: 'web.einstellungen.verbinden'
+E   KeyError: 'web.einstellungen.verbinden'
+/Users/hem/Developer/unified-inbox-app/.claude/worktrees/issue-100-anmelde-code-claude-verbinden/inbox/texte.py:14: KeyError: 'web.einstellungen.verbinden'
+E   KeyError: 'web.einstellungen.verbinden'
+/Users/hem/Developer/unified-inbox-app/.claude/worktrees/issue-100-anmelde-code-claude-verbinden/inbox/texte.py:14: KeyError: 'web.einstellungen.verbinden'
+E   KeyError: 'web.einstellungen.verbinden'
+/Users/hem/Developer/unified-inbox-app/.claude/worktrees/issue-100-anmelde-code-claude-verbinden/inbox/texte.py:14: KeyError: 'web.einstellungen.verbinden'
+E   KeyError: 'web.einstellungen.verbinden'
+/Users/hem/Developer/unified-inbox-app/.claude/worktrees/issue-100-anmelde-code-claude-verbinden/inbox/texte.py:14: KeyError: 'web.einstellungen.verbinden'
+E   KeyError: 'web.einstellungen.verbinden'
+/Users/hem/Developer/unified-inbox-app/.claude/worktrees/issue-100-anmelde-code-claude-verbinden/inbox/texte.py:14: KeyError: 'web.einstellungen.verbinden'
+E   KeyError: 'web.einstellungen.verbinden'
+/Users/hem/Developer/unified-inbox-app/.claude/worktrees/issue-100-anmelde-code-claude-verbinden/inbox/texte.py:14: KeyError: 'web.einstellungen.verbinden'
+E   KeyError: 'web.einstellungen.verbinden'
+/Users/hem/Developer/unified-inbox-app/.claude/worktrees/issue-100-anmelde-code-claude-verbinden/inbox/texte.py:14: KeyError: 'web.einstellungen.verbinden'
+E   KeyError: 'adresse'
+/Users/hem/Developer/unified-inbox-app/.claude/worktrees/issue-100-anmelde-code-claude-verbinden/tests/test_oberflaeche_anmelden_code.py:135: KeyError: 'adresse'
+E   assert not <re.Match object; span=(31173, 31180), match='http://'>
+     +  where <re.Match object; span=(31173, 31180), match='http://'> = <function search at 0x1006f8860>('https?://(?!www\\.w3\\.org)', "// Die Web-App: ein Modul ohne Bauschritt. Sichtbare Texte kommen nur aus /api/texte (Katalog de/en), nie aus dem Cod...ctor('.ortzeile');\n  if (gestoert && fehler) fehler.fehler(t('web.fehler'));\n  versionStarten(t);\n}\n\nstarten();\n")
+     +    where <function search at 0x1006f8860> = re.search
+     +    and   "// Die Web-App: ein Modul ohne Bauschritt. Sichtbare Texte kommen nur aus /api/texte (Katalog de/en), nie aus dem Cod...ctor('.ortzeile');\n  if (gestoert && fehler) fehler.fehler(t('web.fehler'));\n  versionStarten(t);\n}\n\nstarten();\n" = read_text(encoding='utf-8')
+     +      where read_text = PosixPath('/Users/hem/Developer/unified-inbox-app/.claude/worktrees/issue-100-anmelde-code-claude-verbinden/inbox/oberflaeche/app.js').read_text
+/Users/hem/Developer/unified-inbox-app/.claude/worktrees/issue-100-anmelde-code-claude-verbinden/tests/test_oberflaeche_anmelden_code.py:139: assert not <re.Match object; span=(31173, 31180), match='http://'>
+E   KeyError: 'web.einstellungen.verbinden'
+/Users/hem/Developer/unified-inbox-app/.claude/worktrees/issue-100-anmelde-code-claude-verbinden/inbox/texte.py:14: KeyError: 'web.einstellungen.verbinden'
+E   KeyError: 'web.einstellungen.verbinden'
+/Users/hem/Developer/unified-inbox-app/.claude/worktrees/issue-100-anmelde-code-claude-verbinden/inbox/texte.py:14: KeyError: 'web.einstellungen.verbinden'
+E   KeyError: 'web.einstellungen.verbinden'
+/Users/hem/Developer/unified-inbox-app/.claude/worktrees/issue-100-anmelde-code-claude-verbinden/inbox/texte.py:14: KeyError: 'web.einstellungen.verbinden'
+E   KeyError: 'web.einstellungen.verbinden'
+/Users/hem/Developer/unified-inbox-app/.claude/worktrees/issue-100-anmelde-code-claude-verbinden/inbox/texte.py:14: KeyError: 'web.einstellungen.verbinden'
+E   KeyError: 'web.einstellungen.verbinden'
+/Users/hem/Developer/unified-inbox-app/.claude/worktrees/issue-100-anmelde-code-claude-verbinden/inbox/texte.py:14: KeyError: 'web.einstellungen.verbinden'
+E   KeyError: 'web.einstellungen.verbinden'
+/Users/hem/Developer/unified-inbox-app/.claude/worktrees/issue-100-anmelde-code-claude-verbinden/inbox/texte.py:14: KeyError: 'web.einstellungen.verbinden'
+E   KeyError: 'web.anmelden.code'
+/Users/hem/Developer/unified-inbox-app/.claude/worktrees/issue-100-anmelde-code-claude-verbinden/tests/test_oberflaeche_anmelden_code.py:179: KeyError: 'web.anmelden.code'
+E   KeyError: 'web.anmelden.code'
+/Users/hem/Developer/unified-inbox-app/.claude/worktrees/issue-100-anmelde-code-claude-verbinden/inbox/texte.py:14: KeyError: 'web.anmelden.code'
+E   KeyError: 'web.anmelden.code'
+/Users/hem/Developer/unified-inbox-app/.claude/worktrees/issue-100-anmelde-code-claude-verbinden/inbox/texte.py:14: KeyError: 'web.anmelden.code'
+E   KeyError: 'web.anmelden.code'
+/Users/hem/Developer/unified-inbox-app/.claude/worktrees/issue-100-anmelde-code-claude-verbinden/inbox/texte.py:14: KeyError: 'web.anmelden.code'
+E   KeyError: 'web.anmelden.code'
+/Users/hem/Developer/unified-inbox-app/.claude/worktrees/issue-100-anmelde-code-claude-verbinden/inbox/texte.py:14: KeyError: 'web.anmelden.code'
+E   KeyError: 'web.anmelden.code'
+/Users/hem/Developer/unified-inbox-app/.claude/worktrees/issue-100-anmelde-code-claude-verbinden/inbox/texte.py:14: KeyError: 'web.anmelden.code'
+E   KeyError: 'web.anmelden.code'
+/Users/hem/Developer/unified-inbox-app/.claude/worktrees/issue-100-anmelde-code-claude-verbinden/inbox/texte.py:14: KeyError: 'web.anmelden.code'
+=========================== short test summary info ============================
+FAILED tests/test_oberflaeche_anmelden_code.py::test_link_ich_habe_einen_code[chromium]
+FAILED tests/test_oberflaeche_anmelden_code.py::test_link_ich_habe_einen_code[firefox]
+FAILED tests/test_oberflaeche_anmelden_code.py::test_link_ich_habe_einen_code[webkit]
+FAILED tests/test_oberflaeche_anmelden_code.py::test_satz_mit_beiden_wegen_in_beiden_sprachen
+FAILED tests/test_oberflaeche_anmelden_code.py::test_claude_verbinden_immer_da_und_klappt[False-chromium]
+FAILED tests/test_oberflaeche_anmelden_code.py::test_claude_verbinden_immer_da_und_klappt[False-firefox]
+FAILED tests/test_oberflaeche_anmelden_code.py::test_claude_verbinden_immer_da_und_klappt[False-webkit]
+FAILED tests/test_oberflaeche_anmelden_code.py::test_claude_verbinden_immer_da_und_klappt[True-chromium]
+FAILED tests/test_oberflaeche_anmelden_code.py::test_claude_verbinden_immer_da_und_klappt[True-firefox]
+FAILED tests/test_oberflaeche_anmelden_code.py::test_claude_verbinden_immer_da_und_klappt[True-webkit]
+FAILED tests/test_oberflaeche_anmelden_code.py::test_fuenf_schritte_mit_adresse[chromium]
+FAILED tests/test_oberflaeche_anmelden_code.py::test_fuenf_schritte_mit_adresse[firefox]
+FAILED tests/test_oberflaeche_anmelden_code.py::test_fuenf_schritte_mit_adresse[webkit]
+FAILED tests/test_oberflaeche_anmelden_code.py::test_ohne_adresse_satz_statt_adresse[chromium]
+FAILED tests/test_oberflaeche_anmelden_code.py::test_ohne_adresse_satz_statt_adresse[firefox]
+FAILED tests/test_oberflaeche_anmelden_code.py::test_ohne_adresse_satz_statt_adresse[webkit]
+FAILED tests/test_oberflaeche_anmelden_code.py::test_dienst_liefert_adresse
+FAILED tests/test_oberflaeche_anmelden_code.py::test_keine_adresse_im_repo - ...
+FAILED tests/test_oberflaeche_anmelden_code.py::test_kopieren_legt_adresse_ab[chromium]
+FAILED tests/test_oberflaeche_anmelden_code.py::test_kopieren_legt_adresse_ab[firefox]
+FAILED tests/test_oberflaeche_anmelden_code.py::test_kopieren_legt_adresse_ab[webkit]
+FAILED tests/test_oberflaeche_anmelden_code.py::test_kopieren_misslingt_fehlertext[chromium]
+FAILED tests/test_oberflaeche_anmelden_code.py::test_kopieren_misslingt_fehlertext[firefox]
+FAILED tests/test_oberflaeche_anmelden_code.py::test_kopieren_misslingt_fehlertext[webkit]
+FAILED tests/test_oberflaeche_anmelden_code.py::test_neue_texte_in_beiden_katalogen
+FAILED tests/test_oberflaeche_anmelden_code.py::test_masse_und_barrierefreiheit[light-chromium]
+FAILED tests/test_oberflaeche_anmelden_code.py::test_masse_und_barrierefreiheit[light-firefox]
+FAILED tests/test_oberflaeche_anmelden_code.py::test_masse_und_barrierefreiheit[light-webkit]
+FAILED tests/test_oberflaeche_anmelden_code.py::test_masse_und_barrierefreiheit[dark-chromium]
+FAILED tests/test_oberflaeche_anmelden_code.py::test_masse_und_barrierefreiheit[dark-firefox]
+FAILED tests/test_oberflaeche_anmelden_code.py::test_masse_und_barrierefreiheit[dark-webkit]
+======================== 31 failed, 3 passed in 36.77s =========================

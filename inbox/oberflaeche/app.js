@@ -112,7 +112,8 @@ function seiteAnmelden() {
     el('h1', { text: t('web.anmelden.titel') }),
     el('p', { class: 'leise', text: t('web.anmelden.satz') }),
     ...knopfMitFehler(t('web.anmelden.knopf'), anmelden),
-    el('p', { class: 'hinweis', text: t('web.anmelden.neu') }));
+    el('p', { class: 'hinweis', text: t('web.anmelden.neu') }),
+    el('a', { class: 'weg', href: '#/erstes-geraet', text: t('web.anmelden.code') }));
 }
 
 function seiteErstesGeraet() {
@@ -1480,6 +1481,37 @@ function seiteEinstellungen() {
         t('web.einstellungen.widerrufen'), t('web.einstellungen.abbrechen'), (ja) => aendern(ja, '/api/zugaenge/' + z.id + '/widerrufen', {})));
   }
 
+  // Schritt 2 der Anleitung: die Adresse der Instanz mit /mcp und „Kopieren“; ohne eingestellte Adresse nur ein Satz.
+  function adresseSchritt(adresse) {
+    if (!adresse) return [el('p', { text: t('web.einstellungen.ohne_adresse') })];
+    const ziel = adresse + '/mcp';
+    const zeile = ort();
+    const b = el('button', { type: 'button', class: 'knopf', text: t('web.einstellungen.kopieren') });
+    b.addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText(ziel);
+        zeile.erledigt(t('web.einstellungen.kopiert'));
+      } catch { zeile.fehler(t('web.fehler')); }
+    });
+    return [el('div', { class: 'adresse' }, el('code', { text: ziel }), b), zeile];
+  }
+
+  // „Claude verbinden“: der Weg unter den Zugängen klappt die fünf Schritte darunter auf und zu.
+  function verbinden(adresse) {
+    const b = el('button', { type: 'button', class: 'link', 'aria-expanded': 'false', 'aria-controls': 'anleitung',
+      text: t('web.einstellungen.verbinden') });
+    const schritte = el('ol', { class: 'anleitung' }, ...[1, 2, 3, 4, 5].map((n) =>
+      el('li', {}, el('p', { text: t('web.einstellungen.schritt_' + n) }), ...(n === 2 ? adresseSchritt(adresse) : []))));
+    const kasten = versteckt(el('div', { id: 'anleitung', class: 'karte' },
+      el('p', { class: 'anleitung-titel', text: t('web.einstellungen.anleitung') }), schritte));
+    b.addEventListener('click', () => {
+      const auf = b.getAttribute('aria-expanded') !== 'true';
+      b.setAttribute('aria-expanded', String(auf));
+      kasten.hidden = !auf;
+    });
+    return [karte(b), kasten];
+  }
+
   function hinzufuegen() {
     const satz = ort();
     const b = el('button', { type: 'button', class: 'knopf', text: t('web.einstellungen.geraet_hinzufuegen') });
@@ -1509,14 +1541,14 @@ function seiteEinstellungen() {
 
   async function laden() {
     try {
-      const [{ konten }, { gruppen }, { geraete }, { zugaenge }] = await Promise.all([holen('/api/konten'), holen('/api/gruppen'),
+      const [{ konten }, { gruppen }, { geraete }, { zugaenge, adresse }] = await Promise.all([holen('/api/konten'), holen('/api/gruppen'),
         holen('/api/anmeldung/geraete'), holen('/api/zugaenge')]);
       fehler.leeren();
       const neu = gruppen.filter((g) => g.ausgewaehlt === null).length;
       inhalt.replaceChildren(el('h2', { text: t('web.einstellungen.quellen') }), ...konten.map(quelle),
         ...(gruppen.length ? [el('h2', { text: neu ? fmt(t('web.einstellungen.gruppen_neu'), { n: neu }) : t('web.einstellungen.gruppen') }), ...gruppen.map(gruppe)] : []),
         el('h2', { text: t('web.einstellungen.geraete') }), ...geraete.filter((g) => !g.entzogen).map(geraet), hinzufuegen(),
-        ...(zugaenge.length ? [el('h2', { text: t('web.einstellungen.zugaenge') }), ...zugaenge.map(zugang)] : []),
+        el('h2', { text: t('web.einstellungen.zugaenge') }), ...zugaenge.map(zugang), ...verbinden(adresse),
         el('h2', { text: t('web.einstellungen.dieses') }), abmelden(), ...version);
     } catch {
       fehler.fehler(t('web.fehler'));

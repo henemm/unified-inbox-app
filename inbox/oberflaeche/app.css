@@ -61,6 +61,14 @@ main { padding: 24px 20px; max-width: 640px; }
 .zugang { margin: 0 auto; padding-top: 18vh; }
 .leise { color: var(--mu); }
 .hinweis { margin-top: 40px; font-size: 15px; color: var(--mu); }
+a.weg { display: inline-flex; align-items: center; min-height: 44px; color: var(--ac); font-weight: 600; text-decoration: underline; }
+
+/* Setup: Anleitung „Claude verbinden“ (#100) */
+.anleitung-titel { font-size: 13px; font-weight: 600; color: var(--ac); }
+ol.anleitung { margin: 0; padding-left: 22px; }
+ol.anleitung > li { margin: 8px 0; }
+.adresse { padding: 10px 12px; border-radius: 10px; background: var(--tint); }
+.adresse code { display: block; margin-bottom: 8px; font-size: 14px; overflow-wrap: anywhere; user-select: all; }
 
 label { display: block; margin: 16px 0 6px; font-weight: 600; }
 
