@@ -45,7 +45,8 @@ def schnappschuss(speicher: Speicher, jetzt: str | None = None) -> dict:
     stand = speicher.stand()  # zuerst: Ändert sich währenddessen etwas, fragt das Gerät beim nächsten Mal erneut
     ab = datetime.fromisoformat(jetzt[:-1] + "+00:00").astimezone(speicher.zeitzone).date()
     seit = regeln.offen_seit(jetzt, TAGE_ZURUECK)
-    unterhaltungen = _alle(speicher.unterhaltungen, "unterhaltungen", seit=seit)
+    # Über den Eingang: dieselben Unterhaltungen seit `seit`, dazu `wartet_auf_dich` nach dessen Regel (#57).
+    unterhaltungen = _alle(speicher.eingang, "unterhaltungen", tage=TAGE_ZURUECK, jetzt=jetzt)
     for u in unterhaltungen:
         u["nachrichten"] = _nachrichten(speicher, u["id"], seit)
         u["einordnungen"] = speicher.einordnungen_zur_seite(u["id"])

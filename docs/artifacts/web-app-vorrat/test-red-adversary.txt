@@ -1,0 +1,85 @@
+============================= test session starts ==============================
+platform darwin -- Python 3.12.15, pytest-9.2.0, pluggy-1.7.0
+rootdir: ~/Developer/unified-inbox-app/.claude/worktrees/issue-57-vorrat
+configfile: pytest.ini
+plugins: aiohttp-1.1.1, asyncio-1.5.0
+asyncio: mode=Mode.AUTO, debug=False, asyncio_default_fixture_loop_scope=function, asyncio_default_test_loop_scope=function
+collected 64 items / 49 deselected / 15 selected
+
+tests/test_oberflaeche_vorrat.py FFFFFFFFFFFFFFF                         [100%]
+
+=================================== FAILURES ===================================
+E   AssertionError: assert 'da' == 'weg'
+      
+      - weg
+      + da
+tests/test_oberflaeche_vorrat.py:418: AssertionError: assert 'da' == 'weg'
+E   AssertionError: assert 'da' == 'weg'
+      
+      - weg
+      + da
+tests/test_oberflaeche_vorrat.py:418: AssertionError: assert 'da' == 'weg'
+E   AssertionError: assert 'da' == 'weg'
+      
+      - weg
+      + da
+tests/test_oberflaeche_vorrat.py:418: AssertionError: assert 'da' == 'weg'
+E   AssertionError: assert 'da' == 'weg'
+      
+      - weg
+      + da
+tests/test_oberflaeche_vorrat.py:418: AssertionError: assert 'da' == 'weg'
+E   AssertionError: assert 'da' == 'weg'
+      
+      - weg
+      + da
+tests/test_oberflaeche_vorrat.py:418: AssertionError: assert 'da' == 'weg'
+E   AssertionError: assert 'da' == 'weg'
+      
+      - weg
+      + da
+tests/test_oberflaeche_vorrat.py:418: AssertionError: assert 'da' == 'weg'
+E   AssertionError: assert 'da' == 'weg'
+      
+      - weg
+      + da
+tests/test_oberflaeche_vorrat.py:418: AssertionError: assert 'da' == 'weg'
+E   AssertionError: assert 'da' == 'weg'
+      
+      - weg
+      + da
+tests/test_oberflaeche_vorrat.py:418: AssertionError: assert 'da' == 'weg'
+E   AssertionError: assert 'da' == 'weg'
+      
+      - weg
+      + da
+tests/test_oberflaeche_vorrat.py:418: AssertionError: assert 'da' == 'weg'
+E   AssertionError: Zeit abgelaufen: () => document.querySelector('#leiste').hidden
+tests/test_oberflaeche_vorrat.py:81: AssertionError: Zeit abgelaufen: () => document.querySelector('#leiste').hidden
+E   AssertionError: Zeit abgelaufen: () => document.querySelector('#leiste').hidden
+tests/test_oberflaeche_vorrat.py:81: AssertionError: Zeit abgelaufen: () => document.querySelector('#leiste').hidden
+E   AssertionError: Zeit abgelaufen: () => document.querySelector('#leiste').hidden
+tests/test_oberflaeche_vorrat.py:81: AssertionError: Zeit abgelaufen: () => document.querySelector('#leiste').hidden
+E   assert 0 == 1
+tests/test_oberflaeche_vorrat.py:452: assert 0 == 1
+E   assert 0 == 1
+tests/test_oberflaeche_vorrat.py:452: assert 0 == 1
+E   assert 0 == 1
+tests/test_oberflaeche_vorrat.py:452: assert 0 == 1
+=========================== short test summary info ============================
+FAILED tests/test_oberflaeche_vorrat.py::test_laufender_abgleich_legt_geloeschten_vorrat_nicht_neu_an[chromium-abmelden]
+FAILED tests/test_oberflaeche_vorrat.py::test_laufender_abgleich_legt_geloeschten_vorrat_nicht_neu_an[chromium-loeschen]
+FAILED tests/test_oberflaeche_vorrat.py::test_laufender_abgleich_legt_geloeschten_vorrat_nicht_neu_an[chromium-401]
+FAILED tests/test_oberflaeche_vorrat.py::test_laufender_abgleich_legt_geloeschten_vorrat_nicht_neu_an[firefox-abmelden]
+FAILED tests/test_oberflaeche_vorrat.py::test_laufender_abgleich_legt_geloeschten_vorrat_nicht_neu_an[firefox-loeschen]
+FAILED tests/test_oberflaeche_vorrat.py::test_laufender_abgleich_legt_geloeschten_vorrat_nicht_neu_an[firefox-401]
+FAILED tests/test_oberflaeche_vorrat.py::test_laufender_abgleich_legt_geloeschten_vorrat_nicht_neu_an[webkit-abmelden]
+FAILED tests/test_oberflaeche_vorrat.py::test_laufender_abgleich_legt_geloeschten_vorrat_nicht_neu_an[webkit-loeschen]
+FAILED tests/test_oberflaeche_vorrat.py::test_laufender_abgleich_legt_geloeschten_vorrat_nicht_neu_an[webkit-401]
+FAILED tests/test_oberflaeche_vorrat.py::test_ein_netzfehler_haelt_ohne_netz_nicht_fest[chromium]
+FAILED tests/test_oberflaeche_vorrat.py::test_ein_netzfehler_haelt_ohne_netz_nicht_fest[firefox]
+FAILED tests/test_oberflaeche_vorrat.py::test_ein_netzfehler_haelt_ohne_netz_nicht_fest[webkit]
+FAILED tests/test_oberflaeche_vorrat.py::test_5xx_beim_start_wie_netzfehler[chromium]
+FAILED tests/test_oberflaeche_vorrat.py::test_5xx_beim_start_wie_netzfehler[firefox]
+FAILED tests/test_oberflaeche_vorrat.py::test_5xx_beim_start_wie_netzfehler[webkit]
+====================== 15 failed, 49 deselected in 54.55s ======================

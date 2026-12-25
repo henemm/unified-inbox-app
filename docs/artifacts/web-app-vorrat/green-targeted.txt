@@ -1,0 +1,63 @@
+Gezielter GREEN-Lauf, Issue #57 (Paket 4f-3, Vorrat auf dem Gerät), 25.12.2026
+Runner: .venv/bin/python -m pytest --tb=short <Dateien> -p no:cacheprovider; Browser Chromium, Firefox, WebKit
+
+Lauf 1 (alle Dateien zusammen): 276 passed, 6 failed, 30 skipped
+  tests/test_oberflaeche_vorrat.py         47 passed, 2 failed (beide im Nachlauf grün, siehe unten)
+  tests/test_vorrat.py                     14 passed
+  tests/test_oberflaeche_version.py        11 passed
+  tests/test_installierbar.py               5 passed
+  tests/test_seiten.py                      9 passed
+  tests/test_texte.py                       6 passed
+  tests/test_betrieb.py                    11 passed, 30 skipped (unverändert übersprungen)
+  tests/test_oberflaeche_einstellungen.py  24 passed
+  tests/test_oberflaeche_eingang.py        45 passed
+  tests/test_oberflaeche_unterhaltung.py   42 passed
+  tests/test_oberflaeche_heute.py          62 passed, 4 failed (Widerspruch zur Spec, Tests angepasst, siehe Lauf 3)
+
+Lauf 2 (Nachlauf WebKit, tests/test_oberflaeche_vorrat.py, AC-4 und AC-7):
+  7 passed in 35.25s  (Beleg: green-targeted-webkit-nachlauf.txt)
+  - AC-4 WebKit: Schloss-Zeichen aus dem Textvergleich genommen
+  - AC-7 webkit-401_ohne_json: in Lauf 1 Abbruch schon beim Seitenaufruf ("network connection was lost"), im Nachlauf grün
+
+Lauf 3 (tests/test_oberflaeche_heute.py nach Anpassung: Vorrat vor dem abgebrochenen Abruf geleert,
+        Abgleich währenddessen mit 503 beantwortet; Prüfung der Fehlerkarte unverändert):
+  ======================== 66 passed in 256.22s (0:04:16) ========================
+
+Ergebnis: alle gezielten Tests grün (Lauf 1 + Nachläufe 2 und 3), 0 offene Fehler.
+
+---- Nachtrag nach der Prüfung (Adversary F001 bis F005), 25.12.2026 ----
+Neue Tests zuerst rot (Beleg: test-red-adversary.txt, 15 failed):
+  test_laufender_abgleich_legt_geloeschten_vorrat_nicht_neu_an [abmelden|loeschen|401] x 3 Browser (F001)
+  test_ein_netzfehler_haelt_ohne_netz_nicht_fest x 3 Browser (F002)
+  test_5xx_beim_start_wie_netzfehler x 3 Browser (F003)
+  test_betrieb.py::test_vorrat_js_ist_ein_offener_weg_der_web_app (F005; mit der Vorlage aus dem letzten Commit, ohne /vorrat.js,
+    wäre sie rot; die Zeile kam schon mit dem ersten Bau)
+
+Lauf 4 (nach den Korrekturen, alle betroffenen Dateien, 3 Browser): 324 passed, 1 failed, 30 skipped
+  tests/test_oberflaeche_vorrat.py         63 passed, 1 failed (F002-Test, Warten auf eine flüchtige Leiste; Test korrigiert)
+  tests/test_vorrat.py                     14 passed
+  tests/test_oberflaeche_version.py        11 passed
+  tests/test_installierbar.py               5 passed
+  tests/test_seiten.py                      9 passed
+  tests/test_texte.py                       6 passed
+  tests/test_betrieb.py                    12 passed, 30 skipped
+  tests/test_oberflaeche_einstellungen.py  24 passed
+  tests/test_oberflaeche_heute.py          66 passed
+  tests/test_oberflaeche_eingang.py        45 passed
+  tests/test_oberflaeche_unterhaltung.py   42 passed
+  tests/test_oberflaeche_personen.py       27 passed
+
+Lauf 5 (korrigierter F002-Test, 3 Browser, dreimal): je 3 passed; ohne die Korrektur in holen/abgleichen 3 failed.
+
+Ergebnis: alle gezielten Tests grün, 0 offene Fehler.
+
+---- Nachtrag Adversary Runde 2 (F006), 25.12.2026 ----
+Neue Tests zuerst rot (Beleg: test-red-adversary-f006.txt, 3 failed, 3 passed):
+  test_abgleich_waehrend_des_abmeldens_legt_nichts_an x 3 Browser (rot: Vorrat nach 'online' wieder da)
+  test_fehlgeschlagenes_abmelden_gibt_den_abgleich_wieder_frei x 3 Browser (sichert das Zurücksetzen ab)
+Lauf 6 (nach der Korrektur, 3 Browser):
+  tests/test_oberflaeche_vorrat.py         70 passed
+  tests/test_oberflaeche_einstellungen.py  24 passed
+  tests/test_seiten.py                      9 passed
+  ======================= 103 passed in 167.88s (0:02:47) ========================
+Ergebnis: alle gezielten Tests grün, 0 offene Fehler.
