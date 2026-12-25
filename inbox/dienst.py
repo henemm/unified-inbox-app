@@ -383,13 +383,15 @@ async def vorrat_abrufen(anfrage: web.Request) -> web.Response:
 
 
 async def termine(anfrage: web.Request) -> web.Response:
-    angaben = _angaben(anfrage, {"von", "bis", "person", "anzahl", "absteigend"})
+    angaben = _angaben(anfrage, {"von", "bis", "person", "anzahl", "absteigend", "extern"})
     if "person" in angaben:
         angaben["person"] = _zahl(angaben["person"])
     if "anzahl" in angaben:
         angaben["anzahl"] = _zahl(angaben["anzahl"])
     if "absteigend" in angaben:
         angaben["absteigend"] = _null_eins(angaben, "absteigend")
+    if "extern" in angaben:
+        angaben["extern"] = _null_eins(angaben, "extern")
     return _antwort({"termine": anfrage.app[SPEICHER].termine(**angaben)})
 
 
@@ -752,7 +754,8 @@ def app_bauen(einstellungen: Einstellungen, speicher: Speicher | None = None, ve
     app[EINSTELLUNGEN] = einstellungen
     app[SPEICHER] = speicher = speicher or Speicher(einstellungen.daten, einstellungen.landesvorwahl,
                                                     einstellungen.antwortfrist_stunden, einstellungen.offen_tage,
-                                                    zeitzone=einstellungen.zeitzone, warte_stunden=einstellungen.warte_stunden)
+                                                    zeitzone=einstellungen.zeitzone, warte_stunden=einstellungen.warte_stunden,
+                                                    eigene_domaenen=einstellungen.eigene_domaenen)
     app[SUCHE] = internetsuche or nachschlagen.suche_claude(einstellungen)
     app[NACHSCHLAGEN_LAEUFT] = set()
     app[ANMELDUNG] = Anmeldung(speicher, einstellungen.adresse, uhr=uhr)

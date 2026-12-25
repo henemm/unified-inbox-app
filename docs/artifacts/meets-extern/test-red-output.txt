@@ -1,0 +1,91 @@
+FFFFFFFFFFFFF                                                            [100%]
+=================================== FAILURES ===================================
+______ test_ac1_serie_und_ausnahme_fallen_heraus_einmaliger_termin_bleibt ______
+tests/test_termine_extern.py:46: in test_ac1_serie_und_ausnahme_fallen_heraus_einmaliger_termin_bleibt
+    assert [t["id"] for t in speicher.termine(extern=True)] == [einmal]
+                             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   TypeError: Speicher.termine() got an unexpected keyword argument 'extern'
+_________ test_ac2_nur_eigene_beteiligte_fehlen_mit_filter_nicht_ohne __________
+tests/test_termine_extern.py:54: in test_ac2_nur_eigene_beteiligte_fehlen_mit_filter_nicht_ohne
+    assert "Termin intern" not in titel(speicher.termine(extern=True))
+                                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   TypeError: Speicher.termine() got an unexpected keyword argument 'extern'
+____ test_ac3_eigene_domaene_gilt_ohne_gross_und_kleinschreibung_als_eigen _____
+tests/test_termine_extern.py:61: in test_ac3_eigene_domaene_gilt_ohne_gross_und_kleinschreibung_als_eigen
+    s = mit_domaene("firma.example")
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests/test_termine_extern.py:35: in mit_domaene
+    s = Speicher(":memory:", eigene_domaenen=domaenen)
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   TypeError: Speicher.__init__() got an unexpected keyword argument 'eigene_domaenen'
+_____________ test_ac3_ohne_eigene_domaene_ist_der_kollege_extern ______________
+tests/test_termine_extern.py:73: in test_ac3_ohne_eigene_domaene_ist_der_kollege_extern
+    assert [t["id"] for t in speicher.termine(extern=True)] == [nummer]
+                             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   TypeError: Speicher.termine() got an unexpected keyword argument 'extern'
+_____ test_ac4_ohne_beteiligte_unbekannt_mit_externem_veranstalter_extern ______
+tests/test_termine_extern.py:81: in test_ac4_ohne_beteiligte_unbekannt_mit_externem_veranstalter_extern
+    t = {x["id"]: x for x in speicher.termine(extern=True)}
+                             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   TypeError: Speicher.termine() got an unexpected keyword argument 'extern'
+_________ test_ac5_einladungsmail_macht_den_termin_bekannt_und_extern __________
+tests/test_termine_extern.py:92: in test_ac5_einladungsmail_macht_den_termin_bekannt_und_extern
+    (vorher,) = speicher.termine(extern=True)
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   TypeError: Speicher.termine() got an unexpected keyword argument 'extern'
+____________________ test_ac6_anzahl_zaehlt_nach_dem_filter ____________________
+tests/test_termine_extern.py:109: in test_ac6_anzahl_zaehlt_nach_dem_filter
+    assert [t["id"] for t in speicher.termine(extern=True, anzahl=1)] == [erster]
+                             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   TypeError: Speicher.termine() got an unexpected keyword argument 'extern'
+_________________ test_ac6_extern_muss_ein_wahrheitswert_sein __________________
+tests/test_termine_extern.py:116: in test_ac6_extern_muss_ein_wahrheitswert_sein
+    speicher.termine(extern="ja")
+E   TypeError: Speicher.termine() got an unexpected keyword argument 'extern'
+________________ test_ac7_schnittstelle_filtert_nur_mit_extern _________________
+tests/test_termine_extern.py:135: in test_ac7_schnittstelle_filtert_nur_mit_extern
+    assert titel((await lesen(dienst, "/api/termine?extern=1"))["termine"]) == ["Termin extern"]
+                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests/test_termine_extern.py:130: in lesen
+    assert antwort.status == status, await antwort.text()
+E   AssertionError: {"fehler": "eingabe", "meldung": "Diese Angaben kann ich nicht lesen."}
+E   assert 400 == 200
+E    +  where 400 = <ClientResponse(http://127.0.0.1:54078/api/termine?extern=1) [400 Bad Request]>\n<CIMultiDictProxy('Content-Type': 'app...o-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'X-Robots-Tag': 'noindex, nofollow')>\n.status
+_______________ test_ac8_heute_zeigt_nur_externe_und_unbekannte ________________
+tests/test_termine_extern.py:149: in test_ac8_heute_zeigt_nur_externe_und_unbekannte
+    assert titel(h["termine"]["heute"]) == ["Termin extern"]
+E   AssertionError: assert ['Termin inte...ermin extern'] == ['Termin extern']
+E     
+E     At index 0 diff: 'Termin intern' != 'Termin extern'
+E     Left contains 2 more items, first extra item: 'Termin serie'
+E     Use -v to get more diff
+__________________ test_ac9_eigene_domaenen_aus_der_umgebung ___________________
+tests/test_termine_extern.py:158: in test_ac9_eigene_domaenen_aus_der_umgebung
+    assert einstellungen_modul.laden({}).eigene_domaenen == ()
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   AttributeError: 'Einstellungen' object has no attribute 'eigene_domaenen'
+______________ test_ac9_dienst_gibt_die_domaenen_an_den_speicher _______________
+tests/test_termine_extern.py:174: in test_ac9_dienst_gibt_die_domaenen_an_den_speicher
+    await aiohttp_client(app_bauen(Einstellungen(daten=":memory:", schluessel=SCHLUESSEL, eigene_domaenen=("firma.example",))))
+                                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   TypeError: Einstellungen.__init__() got an unexpected keyword argument 'eigene_domaenen'
+________________ test_ac10_ausnahme_fuer_claude_bleibt_wirksam _________________
+tests/test_termine_extern.py:185: in test_ac10_ausnahme_fuer_claude_bleibt_wirksam
+    assert [t["id"] for t in speicher.termine(extern=True, fuer_claude=True)] == [sichtbar]
+                             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   TypeError: Speicher.termine() got an unexpected keyword argument 'extern'
+=========================== short test summary info ============================
+FAILED tests/test_termine_extern.py::test_ac1_serie_und_ausnahme_fallen_heraus_einmaliger_termin_bleibt
+FAILED tests/test_termine_extern.py::test_ac2_nur_eigene_beteiligte_fehlen_mit_filter_nicht_ohne
+FAILED tests/test_termine_extern.py::test_ac3_eigene_domaene_gilt_ohne_gross_und_kleinschreibung_als_eigen
+FAILED tests/test_termine_extern.py::test_ac3_ohne_eigene_domaene_ist_der_kollege_extern
+FAILED tests/test_termine_extern.py::test_ac4_ohne_beteiligte_unbekannt_mit_externem_veranstalter_extern
+FAILED tests/test_termine_extern.py::test_ac5_einladungsmail_macht_den_termin_bekannt_und_extern
+FAILED tests/test_termine_extern.py::test_ac6_anzahl_zaehlt_nach_dem_filter
+FAILED tests/test_termine_extern.py::test_ac6_extern_muss_ein_wahrheitswert_sein
+FAILED tests/test_termine_extern.py::test_ac7_schnittstelle_filtert_nur_mit_extern
+FAILED tests/test_termine_extern.py::test_ac8_heute_zeigt_nur_externe_und_unbekannte
+FAILED tests/test_termine_extern.py::test_ac9_eigene_domaenen_aus_der_umgebung
+FAILED tests/test_termine_extern.py::test_ac9_dienst_gibt_die_domaenen_an_den_speicher
+FAILED tests/test_termine_extern.py::test_ac10_ausnahme_fuer_claude_bleibt_wirksam
+13 failed in 0.53s

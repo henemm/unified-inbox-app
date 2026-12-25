@@ -102,6 +102,7 @@ TEXTE = {
     "fehler.schluessel_kurz": "Der Schlüssel der Instanz ist zu kurz: mindestens {zeichen} Zeichen.",
     "fehler.annahme_schluessel": "Der Schlüssel der iMessage-Annahme muss mindestens 32 Zeichen lang sein und sich vom Schlüssel der Instanz unterscheiden.",
     "fehler.annahme": "Eine Einstellung der iMessage-Annahme ist keine gültige Zahl.",
+    "fehler.eigene_domaenen": "Die eigenen Domänen bitte kommagetrennt angeben, etwa „firma.example, team.example“.",
     "fehler.zeitzone": "Diese Zeitzone kenne ich nicht. Bitte so angeben wie „Europe/Berlin“.",
     "fehler.landesvorwahl": "Die Landesvorwahl besteht aus ein bis drei Ziffern, ohne „+“ und ohne führende Null.",
     "fehler.port": "Der Port muss eine Zahl zwischen 1 und 65535 sein.",
