@@ -512,7 +512,7 @@ def kurzfassung(titel, text, kanal: str, richtung: str, art: str) -> dict:
     eintraege = _protokoll(text)
     if eintraege is not None:
         fehler = [rest for stufe, rest in eintraege if stufe in _FEHLERSTUFEN]
-        ergebnis = {"art": "protokoll", "text": _gekuerzt(fehler[0]) if fehler else "", "zeilen": len(eintraege),
+        ergebnis = {"art": "protokoll", "text": _gekuerzt(next((f for f in fehler if f), "")), "zeilen": len(eintraege),
                     "fehler": len(fehler)}
     elif kanal == "mail":
         satz = _erster_satz(text)

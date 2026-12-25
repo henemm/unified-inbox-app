@@ -157,7 +157,7 @@ function kurzText(u, name) {
   if (!k) return u.letzte?.auszug ?? '';
   if (k.claude) return k.claude.text;
   const r = k.regel;
-  if (r.art === 'protokoll') return fmt(t(r.fehler ? 'web.kurz.protokoll_fehler' : 'web.kurz.protokoll_ok'), r);
+  if (r.art === 'protokoll') return fmt(t(!r.fehler ? 'web.kurz.protokoll_ok' : r.text ? 'web.kurz.protokoll_fehler' : 'web.kurz.protokoll_fehler_ohne_text'), r);
   if (r.art === 'chat') return r.text ? fmt(t('web.kurz.zitat'), { text: r.text }) : '';
   // Steht der Betreff schon oben als Name, entfällt er in der Kurzfassung (kein doppelter Betreff).
   if (!name || u.titel !== name) return r.text;

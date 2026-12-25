@@ -396,6 +396,7 @@ TEXTE = {
     "web.kurz.marke_fehler": "Fehler",
     "web.kurz.protokoll_ok": "Protokoll, {zeilen} Zeilen: keine Fehler",
     "web.kurz.protokoll_fehler": "Protokoll, {zeilen} Zeilen: {fehler} Fehler – {text}",
+    "web.kurz.protokoll_fehler_ohne_text": "Protokoll, {zeilen} Zeilen: {fehler} Fehler",
     "web.kurz.zitat": "„{text}“",
     "web.handgriff.erledigt": "Erledigt",
     "web.handgriff.nicht_persoenlich": "Nicht persönlich",

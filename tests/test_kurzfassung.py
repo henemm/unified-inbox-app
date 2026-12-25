@@ -26,6 +26,15 @@ def test_protokoll_mit_fehler_nennt_die_erste_fehlerzeile_und_die_marke():  # AC
     assert k["text"] == "Ping heimserver fehlgeschlagen (3 von 3)"
 
 
+def test_protokoll_fehlerzeile_ohne_text():  # AC-1, Adversary F001: kein hängender Gedankenstrich
+    k = kurz("x", "[error]\n[info]", art="automatisch")
+    assert (k["art"], k["zeilen"], k["fehler"], k["text"], k["marke"]) == ("protokoll", 2, 1, "", "fehler")
+    k = kurz("x", "[ERROR]\n[ERROR] Platte voll\n[INFO] weiter", art="automatisch")
+    assert (k["fehler"], k["text"]) == (2, "Platte voll")  # die erste Fehlerzeile mit Text
+    for texte_ in (texte_de.TEXTE, texte_en.TEXTE):
+        assert "–" not in texte_["web.kurz.protokoll_fehler_ohne_text"]
+
+
 def test_protokoll_mit_stufen_in_einer_zeile():  # AC-1
     k = kurz("Sicherung", " ".join(PROTOKOLL.split("\n")), art="automatisch")
     assert (k["art"], k["zeilen"], k["fehler"]) == ("protokoll", 4, 0)
