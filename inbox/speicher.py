@@ -81,7 +81,7 @@ SCHEMA = (
         eigen INTEGER NOT NULL DEFAULT 0, erstellt TEXT NOT NULL, UNIQUE (art, wert));
     CREATE INDEX kennungen_person ON kennungen(person_id);
 
-    -- Unterhaltung: Gesprächsfaden (Mail) oder Chat in einem Konto. art: direkt, gruppe, rundschreiben, automatisch.
+    -- Unterhaltung: Gesprächsfaden (Mail) oder Chat in einem Konto. art: direkt, gruppe, rundschreiben, automatisch, an_mich.
     -- gruppe_ausgewaehlt nur bei Gruppen: leer = noch nicht entschieden, 1 = einlesen, 0 = nicht einlesen.
     -- abgewaehlt_am: seit wann eine Gruppe auf „nicht einlesen“ steht (sonst leer). 30 Tage danach werden ihre
     -- gespeicherten Nachrichten gelöscht (docs/offene-entscheidungen.md, „Gruppe wieder abwählen“).

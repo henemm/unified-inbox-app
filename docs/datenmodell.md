@@ -39,7 +39,7 @@ Akzeptanzkriterien in [`specs/fast/linkedin-abgleich.md`](specs/fast/linkedin-ab
 
 ## Unterhaltungen und Nachrichten
 
-- **Unterhaltung:** Bündel zusammengehöriger Nachrichten in einem Konto. Bei Mail der Gesprächsfaden (über die Verweise im Kopf der Mail), bei Chats der Chat. Titel, Art (direkt, Gruppe, Rundschreiben, automatisch), letzter Zeitpunkt. Bei Gruppen-Chats dazu das Kennzeichen **„Gruppe ausgewählt“** (siehe [Gruppen](#gruppen)).
+- **Unterhaltung:** Bündel zusammengehöriger Nachrichten in einem Konto. Bei Mail der Gesprächsfaden (über die Verweise im Kopf der Mail), bei Chats der Chat. Titel, Art (direkt, Gruppe, Rundschreiben, automatisch, an mich selbst), letzter Zeitpunkt. Bei Gruppen-Chats dazu das Kennzeichen **„Gruppe ausgewählt“** (siehe [Gruppen](#gruppen)).
 - **Nachricht:** Kennung der Quelle (für „nicht doppelt“; LinkedIn nennt keine, dort ist sie ein Prüfwert aus Unterhaltung, Absender, Zeitpunkt und Text; als Absender zählt „ich“ oder „Gegenüber“, nur in Gruppen das Profil oder der Name), Zeitpunkt, Richtung (eingehend, ausgehend), Absender, Empfänger, Betreff, Text, Verweis auf das Original, Adresse zum Öffnen in der Original-App, soweit es eine gibt.
 - **Anhang:** zunächst nur Name, Art und Größe. Der Inhalt wird erst auf Wunsch geholt und nicht dauerhaft gespeichert (spart Platz und verkleinert, was im Ernstfall abhandenkommen kann).
 - **Volltext:** ein Suchindex über Betreff und Text (SQLite FTS5).
@@ -62,7 +62,7 @@ Das Kennzeichen „Gruppe ausgewählt“ an der Unterhaltung hat drei Werte:
 - **Abwählen einer Gruppe** ([Entscheidungen](offene-entscheidungen.md#gruppe-wieder-abwählen)): Die Unterhaltung merkt sich den Zeitpunkt der Abwahl. Ab dann kommt nichts Neues hinzu, und der Konnektor liefert aus der Gruppe nichts mehr aus. Nach 30 Tagen löscht der Dienst ihre Nachrichten endgültig, samt Anhängen, Suchindex und den Einordnungen, die sich nur auf diese Nachrichten stützen; der Eintrag der Gruppe bleibt. Wird die Gruppe vorher wieder ausgewählt, verfällt die Frist, und es wird nichts gelöscht.
 
 ### Persönlich
-- **Persönlich** ist eine Sicht auf die Unterhaltungen, keine neue Art: alle direkten Unterhaltungen plus Gruppen, die der Betreiber ausgewählt hat. Rundschreiben und automatische Mails sind es nicht, abgewählte und noch unentschiedene Gruppen auch nicht.
+- **Persönlich** ist eine Sicht auf die Unterhaltungen, keine neue Art: alle direkten Unterhaltungen plus Gruppen, die der Betreiber ausgewählt hat. Rundschreiben, automatische Mails und Mails an mich selbst sind es nicht, abgewählte und noch unentschiedene Gruppen auch nicht.
 - Der Betreiber kann einen **Absender** dauerhaft als persönlich festlegen (Tabelle `persoenliche_absender`, ein Eintrag je Kennung). Die Festlegung hängt an der Kennung, geht der Einstufung vor, gilt auch für ältere Nachrichten und bleibt bei neuen und beim erneuten Einlesen. Sie gilt für Unterhaltungen, die keine Gruppe sind; eigene Kennungen lassen sich nicht festlegen. Der Konnektor hat dafür kein Werkzeug.
 - Jede Unterhaltung trägt das Feld `persoenlich` (0 oder 1).
 
@@ -72,7 +72,8 @@ Das Kennzeichen „Gruppe ausgewählt“ an der Unterhaltung hat drei Werte:
 |---|---|
 | persönlich | an mich direkt adressiert, keine Listen-Kennzeichen |
 | Rundschreiben | Listen-Kennzeichen im Kopf (Abmelde-Adresse, Listen-Kennung) |
-| automatisch | Absender ohne Antwortmöglichkeit, Kennzeichen für automatische Mails |
+| automatisch | Absender ohne Antwortmöglichkeit, Dienst-Absender (ganzer Name vor dem „@“ ohne Trennzeichen: `alert(s)`, `alarm(s)`, `notification(s)`, `notify`, `monitor`, `monitoring`, `mailer`), Kennzeichen für automatische Mails |
+| an mich selbst (`an_mich`) | von einer eigenen Adresse nur an eigene Adressen (Notiz an sich selbst, Bericht eines eigenen Skripts), auch aus „Gesendet“; Kennzeichen für automatische Mails und Listen gehen vor. Nie Persönlich, nie „Wartet auf dich“ oder „Du wartest“, keine Person; auffindbar über die Art-Auswahl und unter „Übrige“ |
 
 Die Einstufung ist ein Vorschlag des Dienstes und lässt sich je Absender festlegen.
 
