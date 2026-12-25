@@ -1,3 +1,9 @@
+---
+spec_file: docs/specs/fast/antworten-entwuerfe.md
+spec_sha256: 4420015e3a8f4bcdb232d0f44603a6f8386eb2bba47e42598c7c77cf5007664f
+spec_frozen_sha256: 09bde8ac904fb700e6a35f11549012da28fec358679f932fe20380124e292b7e
+---
+
 # PO-Briefing: antworten-entwuerfe
 
 - **Spec:** docs/specs/fast/antworten-entwuerfe.md
