@@ -131,3 +131,13 @@ Diese Fragen entscheidet der Betreiber erst, wenn Messwerte vorliegen:
 - **Begründung:** Wer sich abmeldet oder dessen Zugang entzogen wurde, soll keine 30 Tage Nachrichten auf dem Gerät zurücklassen, soweit das Gerät es mitbekommt. Ein zu eifriges Löschen (bei Netzproblemen) kostet nur einen neuen Abgleich, ein zu spätes Löschen kostet Vertraulichkeit; deshalb löscht nur die eindeutige Antwort des eigenen Dienstes. Der Vorrat wird nie ohne diese Regeln ausgeliefert (Teil 4f-3).
 - **Grenze:** Ein Gerät, das nie wieder Netz hat, behält seinen Vorrat; geschützt nur durch die Gerätesperre (wie in `sicherheit.md`).
 - **Umkehrbar:** Ja.
+
+### Web-App: Inbox „Persönlich“ (#87), zusätzliche Texte
+
+- **Entscheidung (25.12.2026, Leitstand als Tech Lead):** Vier Texte kommen zu den im Entwurf freigegebenen hinzu, wörtlich:
+  - „{name} gilt jetzt dauerhaft als persönlich.“ / „{name} now always counts as personal.“
+  - „Zurücknehmen“ / „Undo“
+  - „Nicht mehr warten“ / „Stop waiting“
+  - „Wieder offen“ / „Reopen“
+- **Begründung:** Sie folgen aus „mit Möglichkeit zum Zurücknehmen“ und „abhaken“ in #87: Jede Festlegung braucht den Gegenknopf mit eigenem Text.
+- **Umkehrbar:** Ja, es sind nur Texte im Textkatalog.
