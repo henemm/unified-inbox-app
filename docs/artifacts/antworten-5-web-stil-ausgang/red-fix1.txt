@@ -1,0 +1,40 @@
+============================= test session starts ==============================
+platform darwin -- Python 3.13.18, pytest-9.2.0, pluggy-1.7.0
+rootdir: /Users/hem/Developer/unified-inbox-app/.claude/worktrees/snazzy-splashing-sutton
+configfile: pytest.ini
+plugins: aiohttp-1.1.1, asyncio-1.5.0
+asyncio: mode=Mode.AUTO, debug=False, asyncio_default_fixture_loop_scope=function, asyncio_default_test_loop_scope=function
+collected 29 items
+
+tests/test_oberflaeche_stil.py ..............FFFFFF.........             [100%]
+
+=================================== FAILURES ===================================
+E   playwright._impl._errors.TimeoutError: Page.wait_for_function: Timeout 4000ms exceeded.
+/Users/hem/Developer/unified-inbox-app/.venv/lib/python3.13/site-packages/playwright/_impl/utils/zones.py:58: playwright._impl._errors.TimeoutError: Page.wait_for_function: Timeout 4000ms exceeded.
+E   AssertionError: assert [{'merkmal': ...Hallo Jonas'}] == []
+      
+      Left contains one more item: {'merkmal': 'anrede', 'wert': 'Hallo Jonas'}
+      Use -v to get more diff
+/Users/hem/Developer/unified-inbox-app/.claude/worktrees/snazzy-splashing-sutton/tests/test_oberflaeche_stil.py:345: AssertionError: assert [{'merkmal': ...Hallo Jonas'}] == []
+E   AssertionError: assert [{'merkmal': ...rt': 'Robin'}] == []
+      
+      Left contains 2 more items, first extra item: {'merkmal': 'gruss', 'wert': 'Viele Grüße'}
+      Use -v to get more diff
+/Users/hem/Developer/unified-inbox-app/.claude/worktrees/snazzy-splashing-sutton/tests/test_oberflaeche_stil.py:345: AssertionError: assert [{'merkmal': ...rt': 'Robin'}] == []
+E   AssertionError: assert [{'merkmal': ...'wert': 'du'}] == []
+      
+      Left contains one more item: {'merkmal': 'du_sie', 'wert': 'du'}
+      Use -v to get more diff
+/Users/hem/Developer/unified-inbox-app/.claude/worktrees/snazzy-splashing-sutton/tests/test_oberflaeche_stil.py:345: AssertionError: assert [{'merkmal': ...'wert': 'du'}] == []
+E   playwright._impl._errors.TimeoutError: Page.wait_for_function: Timeout 4000ms exceeded.
+/Users/hem/Developer/unified-inbox-app/.venv/lib/python3.13/site-packages/playwright/_impl/utils/zones.py:58: playwright._impl._errors.TimeoutError: Page.wait_for_function: Timeout 4000ms exceeded.
+E   playwright._impl._errors.TimeoutError: Page.wait_for_function: Timeout 4000ms exceeded.
+/Users/hem/Developer/unified-inbox-app/.venv/lib/python3.13/site-packages/playwright/_impl/utils/zones.py:58: playwright._impl._errors.TimeoutError: Page.wait_for_function: Timeout 4000ms exceeded.
+=========================== short test summary info ============================
+FAILED tests/test_oberflaeche_stil.py::test_gruss_ohne_unterschrift_sendet_nur_den_gruss
+FAILED tests/test_oberflaeche_stil.py::test_sichern_ohne_aenderung_ruft_nichts_auf[anrede]
+FAILED tests/test_oberflaeche_stil.py::test_sichern_ohne_aenderung_ruft_nichts_auf[gruss]
+FAILED tests/test_oberflaeche_stil.py::test_sichern_ohne_aenderung_ruft_nichts_auf[du_sie]
+FAILED tests/test_oberflaeche_stil.py::test_teilerfolg_beim_gruss_zeigt_den_gespeicherten_stand
+FAILED tests/test_oberflaeche_stil.py::test_teilerfolg_bei_wie_ermittelt_zeigt_den_gespeicherten_stand
+======================== 6 failed, 23 passed in 28.21s =========================
