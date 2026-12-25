@@ -146,3 +146,25 @@ F001 behoben, F002 als Spec-Klarstellung geschlossen (Runde 3).
 - fp:8304596a6eb468e6e2fae0b457c01a30d3ff0ac40ac9f3cde95f463eb30b8a80  inbox/oberflaeche/app.js
 - fp:6f145649b4e79c910984bce0d38d6c8ebed33875fd45accc285797be57306bc0  inbox/speicher.py
 - fp:95731e982d69b16c73e2caeaa26f7c23fc80ca9f44c308866408cc4ef6194ab5  inbox/texte_de.py
+
+## Geprüfte Dateien
+
+- sha256:70f23a5a27674ee600812a54fbe72bba1c7beebf8863b82463c0123a4c109e45  inbox/bremse.py
+- sha256:1f71cf459ec2336f9679525b947478fb5426a1f9b806b928e8495ce21b504f63  inbox/dienst.py
+- sha256:b00c4d7f7655d59475b5ff4761772c0eb8c7cc49ede40a9031344ad83c829c29  inbox/oberflaeche/app.js
+- sha256:b05d767e1053f9b42137e89786e62b59c619bde0c04990d6547c0e8e1c662a53  inbox/speicher.py
+- sha256:c31c058d6d1d9e1148a5f9e6da0fa4262931b32f145688c087f2caaff5b34c3b  inbox/texte_de.py
+
+## Prüfbasis
+
+- base: a7c5e913eef221f71651c199809f1ab6adf003f3
+- blob:d90b4a13966528425eacd740ffadcd4e523b6103  inbox/bremse.py
+- blob:5924e56c90800fbc509a272e0960278a79d7af57  inbox/dienst.py
+- blob:008530cf8e5e1d5d73dee290c1de0d41991e0012  inbox/oberflaeche/app.js
+- blob:b075b22f38f189d4aed55fa491cbc11327958fab  inbox/speicher.py
+- blob:01792de206f30bd5e2a707b23d42d95548956e74  inbox/texte_de.py
+- fp:f146ea8e465df8c654932d2d68c6fe7aad32cc3ca8156b5187a19e2aa970153d  inbox/bremse.py
+- fp:ae2e76dd85d14abb3fc4e94987fa88a8c58269c2dfd2b466f3b3c167cc67ce05  inbox/dienst.py
+- fp:8304596a6eb468e6e2fae0b457c01a30d3ff0ac40ac9f3cde95f463eb30b8a80  inbox/oberflaeche/app.js
+- fp:6f145649b4e79c910984bce0d38d6c8ebed33875fd45accc285797be57306bc0  inbox/speicher.py
+- fp:95731e982d69b16c73e2caeaa26f7c23fc80ca9f44c308866408cc4ef6194ab5  inbox/texte_de.py
