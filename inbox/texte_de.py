@@ -454,6 +454,7 @@ TEXTE = {
     "web.person.von_claude": "von Claude",
     "web.person.zurueck_unterhaltung": "Unterhaltung",
     "web.person.zurueck_termin": "Termin",
+    "web.rueckweg.person": "Person",
     # „Wer ist das?“ auf der Seite der Person (#89); die Wortlaute zum Nachschlagen werden unten aus `nachschlagen.*` übernommen.
     "web.person.wer.marke": "LinkedIn-Kontakt",
     "web.person.wer.vermutet": "vermutet",

@@ -111,7 +111,7 @@ Ablauf je Stufe, als root im Ordner `<ORDNER>/software`. `<ZUGAENGE>` ist die Zu
    systemd-run --pipe --wait --collect -p EnvironmentFile=<ZUGAENGE> -p WorkingDirectory=<ORDNER>/software -p UMask=0077 \
      <ORDNER>/python/bin/python docs/context/proben/gelesen.py stand <ORDNER>/sicherung/gelesen-vorher.json --name <kurz>
    ```
-2. **Übernehmen:** `<ORDNER>/python/bin/python betrieb/zugaenge_uebernehmen.py <ZUGAENGE> <EINSTELLUNGEN> --postfach <kurz>` (spätere Stufen mit weiteren `--postfach`, `--kalender` oder `--linkedin`). Die Ausgabe nennt je Quelle die Zahl der übertragenen Angaben.
+2. **Übernehmen:** `<ORDNER>/python/bin/python betrieb/zugaenge_uebernehmen.py <ZUGAENGE> <EINSTELLUNGEN> --postfach <kurz>` (spätere Stufen mit weiteren `--postfach`, `--kalender` oder `--linkedin`). Ein Kurzname gilt für alle Kanäle nur einmal; heißt ein Kalender wie ein Postfach, lehnt das Werkzeug ab, und `--kalender <kurz>=<neuer Kurzname>` überträgt ihn unter einem anderen Namen. Die Ausgabe nennt je Quelle die Zahl der übertragenen Angaben.
 3. **Neustart:** `systemctl restart inbox`; danach antwortet `curl http://127.0.0.1:8747/api/gesundheit` mit `{"ok": true}`.
 4. **Ersten Abruf abwarten:** Das Konto steht in der Web-App auf „läuft“, und `journalctl -u inbox` meldet keinen Fehler zu ihm. Der erste Abruf holt den Rückblick und kann eine Weile dauern.
 5. **Stand nachher:** wie Schritt 1, aber mit `-p EnvironmentFile=<EINSTELLUNGEN>` und `gelesen-nachher.json`.

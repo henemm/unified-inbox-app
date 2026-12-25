@@ -6,9 +6,11 @@ Am Server als root, im Ordner der Software (Ablauf je Stufe in docs/betrieb.md):
 
 Übertragen werden je Postfach nur die Angaben zum Lesen (nie SMTP), je Kalender die Angaben aus
 `einstellungen.KALENDER_ANGABEN`, von LinkedIn nur der Schlüssel; der Kurzname kommt in die Liste dazu. Vorhandene
-Angaben derselben Quelle werden ersetzt, alle übrigen Zeilen bleiben, wie sie sind. Geschrieben wird erst, wenn sich die
-neue Fassung laden lässt und die gewählten Quellen enthält: dann liegt die alte Fassung als `<Einstellungen>.vorher-<Zeit>`
-daneben (Rechte 600), und die Datei wird in einem Schritt ersetzt (Rechte 600, Besitzer wie vorher).
+Angaben derselben Quelle werden ersetzt, alle übrigen Zeilen bleiben, wie sie sind. `alt=neu` statt `kurz` überträgt die
+Quelle unter einem anderen Kurznamen: Ein Kurzname gilt für alle Kanäle nur einmal, sonst startet der Dienst nicht (#172).
+Geschrieben wird erst, wenn sich die neue Fassung laden lässt und die gewählten Quellen enthält: dann liegt die alte
+Fassung als `<Einstellungen>.vorher-<Zeit>` daneben (Rechte 600), und die Datei wird in einem Schritt ersetzt (Rechte 600,
+Besitzer wie vorher).
 """
 from __future__ import annotations
 
@@ -24,6 +26,7 @@ from inbox import einstellungen  # noqa: E402
 
 LESE_ANGABEN = ("HOST", "PORT", "BENUTZER", "PASSWORT", "ADRESSEN", "BEZEICHNUNG", "GESENDET")
 LINKEDIN = "INBOX_LINKEDIN_TOKEN"
+VERGEBEN = {"linkedin", "imessage"}  # so heißen die Konten dieser Kanäle
 
 
 def werte(text: str) -> dict[str, str]:
@@ -40,16 +43,22 @@ def _teil(kurz: str) -> str:
     return kurz.upper().replace("-", "_") + "_"
 
 
+def _paar(angabe: str) -> tuple[str, str]:
+    """`alt=neu` oder `kurz`: der Kurzname in der Zugangsdatei und der in den Einstellungen."""
+    alt, _, neu = angabe.partition("=")
+    return alt, neu or alt
+
+
 def quellen(zugaenge: dict, postfaecher, kalender, linkedin: bool) -> tuple[dict, list[str]]:
     """Neue Werte je Name (None: die Angabe entfällt) und die Zeilen der Ausgabe. KeyError nennt eine fehlende Quelle."""
     neu, bericht = {}, []
     for art, liste, vorsatz, angaben, namen in (
             ("Postfach", "INBOX_POSTFAECHER", einstellungen.POSTFACH_VORSATZ, LESE_ANGABEN, postfaecher),
             ("Kalender", "INBOX_KALENDER", einstellungen.KALENDER_VORSATZ, einstellungen.KALENDER_ANGABEN, kalender)):
-        for kurz in namen:
-            if kurz not in _kurznamen(zugaenge, liste):
-                raise KeyError(f"{art} {kurz}")
-            teil = {vorsatz + _teil(kurz) + a: zugaenge.get(vorsatz + _teil(kurz) + a) for a in angaben}
+        for alt, kurz in map(_paar, namen):
+            if alt not in _kurznamen(zugaenge, liste):
+                raise KeyError(f"{art} {alt}")
+            teil = {vorsatz + _teil(kurz) + a: zugaenge.get(vorsatz + _teil(alt) + a) for a in angaben}
             neu |= teil
             bericht.append(f"{art} {kurz}: {sum(w is not None for w in teil.values())} Angaben")
     if linkedin:
@@ -89,6 +98,9 @@ def pruefen(text: str, postfaecher, kalender, linkedin: bool) -> str:
     except Exception as f:  # noqa: BLE001
         angaben = getattr(f, "angaben", {})
         return " ".join([getattr(f, "code", "ungültig"), *[str(angaben[k]) for k in ("postfach", "kalender") if k in angaben]])
+    namen = [q.kurzname for q in (*geladen.postfaecher, *geladen.kalender)]
+    if doppelt := sorted({n for n in namen if n in VERGEBEN or namen.count(n) > 1}):
+        return "Kurzname doppelt: " + ", ".join(doppelt)
     fehlt = (set(postfaecher) - {p.kurzname for p in geladen.postfaecher}) | (set(kalender) - {k.kurzname for k in geladen.kalender})
     return "unvollständig" if fehlt or (linkedin and not geladen.linkedin_token) else ""
 
@@ -119,6 +131,7 @@ def uebernehmen(zugangsdatei, datei, postfaecher=(), kalender=(), linkedin: bool
         neu, bericht = quellen(werte(Path(zugangsdatei).read_text("utf-8")), postfaecher, kalender, linkedin)
     except KeyError as f:
         return 1, [f"Fehlt in der Zugangsdatei: {f.args[0]}; nichts geschrieben"]
+    postfaecher, kalender = ([_paar(n)[1] for n in namen] for namen in (postfaecher, kalender))
     datei = Path(datei)
     alt = datei.read_bytes()
     text = fassung(alt.decode("utf-8"), neu, {"INBOX_POSTFAECHER": postfaecher, "INBOX_KALENDER": kalender})
