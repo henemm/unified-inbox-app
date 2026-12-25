@@ -41,9 +41,12 @@ EINSCHAETZUNGEN = ("wichtig", "kann_warten", "erledigt")
 EINORDNUNG_TEXT = 500  # so lang darf der Text einer Einordnung von Claude höchstens sein
 # Worauf sich eine Einordnung von Claude beziehen kann, je Art.
 EINORDNUNG_BEZUEGE = {"einschaetzung": ("unterhaltung",), "zusammenfassung": ("unterhaltung", "person"),
-                      "notiz": ("person",), "merkmal": ("person",), "zusage": ("unterhaltung", "person")}
+                      "notiz": ("person",), "merkmal": ("person",), "zusage": ("unterhaltung", "person"),
+                      "woher": ("person",)}
 ZUSAGE_RICHTUNGEN = ("von_mir", "an_mich")  # wer etwas zugesagt hat: ich selbst oder die andere Seite
 ZUSAGEN_HOECHSTENS = 20  # so viele offene Zusagen von Claude hält ein Bezug höchstens
+OHNE_WOHER_HOECHSTENS = 15  # so viele Personen ohne Woher-Text bekommt Claude je Morgen-Sitzung höchstens
+OHNE_WOHER_NEU_TAGE = 7  # wessen erster Kontakt so viele Tage zurückliegt, kommt in der Auswahl zuerst
 UEBERBLICK_AUSSAGEN = 30  # so viele Aussagen hat ein Überblick höchstens
 UEBERBLICK_ABSCHNITT = 80  # so lang darf der Name eines Abschnitts im Überblick höchstens sein
 
@@ -879,7 +882,7 @@ class Speicher:
 
     def person(self, person_id: int, fuer_claude: bool = False) -> dict:
         """Eine Person mit dem, was das Mini-CRM zu ihr rechnet: `kontakt` (erster und letzter Kontakt, Kanäle, Anzahl
-        der Unterhaltungen), `offen` (Zahl der Unterhaltungen, in denen sie auf mich wartet oder ich auf sie),
+        der Unterhaltungen), `woher` (erster Kontakt als Nachricht und der geltende Woher-Text), `offen` (Zahl der Unterhaltungen, in denen sie auf mich wartet oder ich auf sie),
         `zusammengefuehrt` (Personen, die in ihr aufgegangen sind, zum Wieder-Trennen) und die Zahl offener Vorschläge."""
         z = self._person_zeile(person_id, fuer_claude)
         nummer, claude = z["id"], (_FUER_CLAUDE if fuer_claude else "")
@@ -900,6 +903,7 @@ class Speicher:
         return {**self._person_aus(z, fuer_claude),
                 "kontakt": {"erster": min(zeiten) if zeiten else None, "letzter": max(zeiten) if zeiten else None,
                             "kanaele": kanaele, "unterhaltungen": anzahl},
+                "woher": self._woher(nummer, fuer_claude),
                 "offen": {welche: sum(1 for _ in self._offen_zeilen(welche, nummer, jetzt, None, fuer_claude))
                           for welche in ("wartet_auf_mich", "ich_warte")},
                 "zusammengefuehrt": [] if fuer_claude else [{"id": m["id"], "am": m["am"], "person": {"id": m["person_id"], "name": m["name"]}}
@@ -908,6 +912,49 @@ class Speicher:
                 "linkedin": self._linkedin(z, fuer_claude), **self._nachgeschlagen(z, fuer_claude),
                 **({} if fuer_claude else {"eintraege": self.eintraege(person=nummer),
                                            "zusammenfassungen": self._zusammenfassungen(nummer)})}
+
+    def _kontakt_nachricht(self, person_id: int, fuer_claude: bool, neueste: bool = False) -> dict | None:
+        """Die älteste (oder neueste) Nachricht, die eine Person betrifft, mit derselben Abgrenzung wie `kontakt`: direkte
+        Unterhaltungen mit ihr ganz, sonst nur, was sie selbst geschrieben hat. Termine zählen nicht. Ohne Nachricht None."""
+        z = self.db.execute(
+            "SELECT n.id, n.zeit, n.richtung, k.kanal FROM nachrichten n JOIN unterhaltungen u ON u.id = n.unterhaltung_id"
+            " JOIN konten k ON k.id = u.konto_id WHERE ((u.art = 'direkt'" + _MIT_PERSON + ") OR n.absender_id IN"
+            " (SELECT id FROM kennungen WHERE person_id = ? AND stand IN " + _WIRKSAM + "))" + (_FUER_CLAUDE if fuer_claude else "")
+            + " ORDER BY n.zeit " + ("DESC" if neueste else "") + ", n.id " + ("DESC" if neueste else "") + " LIMIT 1",
+            (person_id, person_id)).fetchone()
+        return z and {"zeit": z["zeit"], "kanal": z["kanal"], "nachricht": z["id"], "wer": "ich" if z["richtung"] == "ausgehend" else "person"}
+
+    def _woher(self, person_id: int, fuer_claude: bool) -> dict:
+        """„Woher du sie kennst“: `erster` (Nulllinie) und der geltende Text (von Claude oder vom Betreiber) mit Herkunft,
+        Nummer und Belegen. Für Claude fehlt ein Text von Claude, sobald einer seiner Belege ausgenommen ist."""
+        leer = {"erster": self._kontakt_nachricht(person_id, fuer_claude), "text": None, "herkunft": None, "id": None, "belege": []}
+        z = self.db.execute("SELECT id, text, wer FROM einordnungen WHERE art = 'woher' AND person_id = ? AND stand = 'gilt'"
+                            " ORDER BY id DESC LIMIT 1", (person_id,)).fetchone()
+        if not z:
+            return leer
+        belege = [{"id": b[0], "zeit": b[1], "unterhaltung": b[2]} for b in self.db.execute(
+            "SELECT n.id, n.zeit, n.unterhaltung_id FROM belege b JOIN nachrichten n ON n.id = b.nachricht_id JOIN unterhaltungen u"
+            " ON u.id = n.unterhaltung_id JOIN konten k ON k.id = u.konto_id WHERE b.einordnung_id = ?"
+            + (_FUER_CLAUDE if fuer_claude else "") + " ORDER BY n.zeit, n.id", (z["id"],))]
+        if fuer_claude and len(belege) != self.db.execute("SELECT COUNT(*) FROM belege WHERE einordnung_id = ?", (z["id"],)).fetchone()[0]:
+            return leer
+        return {**leer, "text": z["text"], "herkunft": z["wer"], "id": z["id"], "belege": belege}
+
+    def ohne_woher(self, fuer_claude: bool = False) -> list[dict]:
+        """Für die Morgen-Sitzung: bis zu OHNE_WOHER_HOECHSTENS Personen ohne geltenden Woher-Text, die mindestens eine
+        Nachricht haben, je {id, name, erster, letzter}. Zuerst die mit erstem Kontakt in den letzten OHNE_WOHER_NEU_TAGE
+        Tagen (neuester zuerst), danach die übrigen nach letztem Kontakt, neueste zuerst."""
+        mit_text = {z[0] for z in self.db.execute("SELECT person_id FROM einordnungen WHERE art = 'woher' AND stand = 'gilt'")}
+        grenze = (datetime.now(timezone.utc) - timedelta(days=OHNE_WOHER_NEU_TAGE)).strftime("%Y-%m-%dT%H:%M:%SZ")
+        liste = []
+        for p in self.personen(fuer_claude=fuer_claude):
+            erster = None if p["id"] in mit_text else self._kontakt_nachricht(p["id"], fuer_claude)
+            if erster:
+                letzter = self._kontakt_nachricht(p["id"], fuer_claude, neueste=True)
+                liste.append({"id": p["id"], "name": p["name"], "erster": erster, "letzter": letzter["zeit"]})
+        neu = sorted((p for p in liste if p["erster"]["zeit"] >= grenze), key=lambda p: p["erster"]["zeit"], reverse=True)
+        rest = sorted((p for p in liste if p["erster"]["zeit"] < grenze), key=lambda p: p["letzter"], reverse=True)
+        return (neu + rest)[:OHNE_WOHER_HOECHSTENS]
 
     def _zusammenfassungen(self, person_id: int) -> list[dict]:
         """Für die Seite der Person (nur der Betreiber): geltende Zusammenfassungen von Claude mit Text und Belegen (Nummer, Zeit, Unterhaltung)."""
@@ -1444,11 +1491,12 @@ class Speicher:
     def _verworfenes_pruefen(self, db, art: str, spalte: str, nummer: int, wert: str, text: str, belege: list[int]) -> None:
         """Was der Betreiber verworfen hat, legt Claude aus derselben Nachricht nicht erneut an: gleiche Art und gleicher Bezug
         (bei Einschätzung und Merkmal auch gleicher Wert, bei der Zusage gleiche Richtung und gleicher Text) und mindestens
-        ein gemeinsamer Beleg."""
-        for z in db.execute(f"SELECT id, wert, text FROM einordnungen WHERE art = ? AND {spalte}_id = ? AND wer = 'claude'"
+        ein gemeinsamer Beleg. Ein Woher-Text, den der Betreiber leer gespeichert hat (`frei`), sperrt keinen Beleg."""
+        for z in db.execute(f"SELECT id, wert, text, angaben FROM einordnungen WHERE art = ? AND {spalte}_id = ? AND wer = 'claude'"
                             " AND stand = 'verworfen'", (art, nummer)).fetchall():
             gleich = {"einschaetzung": z["wert"] == wert, "merkmal": z["wert"].casefold() == wert.casefold(),
-                      "zusage": z["wert"] == wert and z["text"].casefold() == text.casefold()}.get(art, True)
+                      "zusage": z["wert"] == wert and z["text"].casefold() == text.casefold(),
+                      "woher": not json.loads(z["angaben"] or "{}").get("frei")}.get(art, True)
             if gleich and db.execute("SELECT 1 FROM belege WHERE einordnung_id = ? AND nachricht_id IN (" + ",".join("?" * len(belege)) + ")",
                                      (z["id"], *belege)).fetchone():
                 raise Fehler("verworfen_bekannt")
@@ -1460,18 +1508,22 @@ class Speicher:
         frühere Einordnung von Claude gleicher Art und gleichen Bezugs (beim Merkmal: gleichen Werts), die Claude sehen
         darf, wird ersetzt, eine
         Zusage (wert = Richtung, angaben = {"bis": …}) ersetzt nie; Einordnungen des Betreibers bleiben, wie sie sind.
-        Notiz und Merkmale der Person selbst ändern sich nie."""
+        Notiz und Merkmale der Person selbst ändern sich nie. Einen Woher-Text schreibt Claude nur einmal: Gilt schon einer
+        (von Claude oder vom Betreiber), lehnt der Dienst mit `schon_da` ab."""
         if wer != "claude" or art not in EINORDNUNG_BEZUEGE or not isinstance(bezug, dict) or len(bezug) != 1:
             raise Fehler("eingabe")
         (spalte, ziel), = bezug.items()
         if spalte not in EINORDNUNG_BEZUEGE[art]:
             raise Fehler("eingabe")
-        text = regeln.text_lesen(text, EINORDNUNG_TEXT, "eingabe", pflicht=art in ("zusammenfassung", "notiz", "zusage"))
+        text = regeln.text_lesen(text, EINORDNUNG_TEXT, "eingabe", pflicht=art in ("zusammenfassung", "notiz", "zusage", "woher"))
         wert, angaben = self._einordnung_wert(art, wert, angaben)
         belege = self._belege_lesen(belege)
         with self._schreiben() as db:
             nummer = (self._unterhaltung_zeile(ziel, True) if spalte == "unterhaltung" else self._person_zeile(ziel, True))["id"]
             self._belege_pruefen(db, belege)
+            if art == "woher" and db.execute("SELECT 1 FROM einordnungen WHERE art = 'woher' AND person_id = ? AND stand = 'gilt'",
+                                             (nummer,)).fetchone():
+                raise Fehler("schon_da")  # ein geltender Woher-Text (von Claude oder vom Betreiber) bleibt, wie er ist
             self._verworfenes_pruefen(db, art, spalte, nummer, wert, text, belege)
             if art == "zusage":
                 self._zusage_pruefen(db, spalte, nummer, wert, text)
@@ -1488,6 +1540,34 @@ class Speicher:
                 self._vermerken(wer, "einordnung", alt, "ersetzt", durch=neu)
             self._vermerken(wer, "einordnung", neu, "gesetzt", ersetzt=ersetzt)
         return self.einordnungen(**{spalte: nummer}, fuer_claude=True)[-1]
+
+    def woher_schreiben(self, person_id: int, text: str, belege, wer: str = "claude") -> dict:
+        """Claude schreibt, woher der Betreiber eine Person kennt: einmalig und nur mit Beleg (`einordnung_setzen`)."""
+        return self.einordnung_setzen("woher", {"person": person_id}, "", text, belege, wer=wer)
+
+    def woher_setzen(self, person_id: int, text, wer: str = "ich") -> dict:
+        """Der Betreiber schreibt selbst, woher er eine Person kennt: Sein Text ersetzt den geltenden (Stand `ersetzt`, er
+        bleibt im Verlauf). Leer setzt den geltenden auf `verworfen` ohne Beleg-Sperre; das Feld ist wieder frei für Claude.
+        Antwort: `woher` wie in `person()`."""
+        self._nur_ich(wer)
+        if not isinstance(text, str):
+            raise Fehler("eingabe")  # null ist kein leerer Text: nur "" gibt das Feld frei
+        text = regeln.text_lesen(text, EINORDNUNG_TEXT, "eingabe")
+        with self._schreiben() as db:
+            nummer = self._person_zeile(person_id)["id"]
+            alt = [z[0] for z in db.execute("SELECT id FROM einordnungen WHERE art = 'woher' AND person_id = ? AND stand = 'gilt'", (nummer,))]
+            if not text:
+                db.executemany("UPDATE einordnungen SET stand = 'verworfen', angaben = '{\"frei\": true}' WHERE id = ?", [(a,) for a in alt])
+                for a in alt:
+                    self._vermerken(wer, "einordnung", a, "verworfen", frei=True)
+            else:
+                db.executemany("UPDATE einordnungen SET stand = 'ersetzt' WHERE id = ?", [(a,) for a in alt])
+                neu = db.execute("INSERT INTO einordnungen (art, person_id, text, stand, wer, am) VALUES ('woher', ?, ?, 'gilt', ?, ?)",
+                                 (nummer, text, wer, _jetzt())).lastrowid
+                for a in alt:
+                    self._vermerken(wer, "einordnung", a, "ersetzt", durch=neu)
+                self._vermerken(wer, "einordnung", neu, "gesetzt", ersetzt=alt)
+        return self._woher(nummer, False)
 
     def zusagen(self, unterhaltung: int | None = None, person: int | None = None, fuer_claude: bool = False) -> list[dict]:
         """Offene Zusagen von Claude zu einer Unterhaltung oder Person (ohne Angabe: alle), älteste zuerst, je mit Bezug,
@@ -1562,7 +1642,7 @@ class Speicher:
         return ergebnis
 
     def einordnung_verwerfen(self, einordnung_id: int, wer: str = "ich") -> dict:
-        """„Stimmt nicht“: Der Betreiber nimmt einen geltenden Eintrag von Claude zurück (Einschätzung, Zusammenfassung, Notiz,
+        """„Stimmt nicht“: Der Betreiber nimmt einen geltenden Eintrag von Claude zurück (Einschätzung, Zusammenfassung, Notiz, Woher,
         Merkmal, Zusage; zu einer Unterhaltung oder Person). Er gilt dann nicht mehr (Stand `verworfen`), Claude liest ihn nicht
         mehr und legt ihn aus denselben Nachrichten nicht erneut an, der Verlauf vermerkt es. Alles andere (Überblick,
         Eigenes, Verworfenes, Unbekanntes) gilt als unbekannt."""
@@ -1570,7 +1650,7 @@ class Speicher:
         nummer = self._nummer(einordnung_id)
         with self._schreiben() as db:
             if not db.execute("SELECT 1 FROM einordnungen WHERE id = ? AND wer = 'claude' AND stand = 'gilt'"
-                              " AND art IN ('einschaetzung', 'zusammenfassung', 'notiz', 'merkmal', 'zusage')"
+                              " AND art IN ('einschaetzung', 'zusammenfassung', 'notiz', 'merkmal', 'zusage', 'woher')"
                               " AND (unterhaltung_id IS NOT NULL OR person_id IS NOT NULL)", (nummer,)).fetchone():
                 raise Fehler("unbekannt")
             db.execute("UPDATE einordnungen SET stand = 'verworfen' WHERE id = ?", (nummer,))

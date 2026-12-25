@@ -23,7 +23,7 @@ NACHRICHTEN_JE_SEITE = 75
 TREFFER_JE_SEITE = 20
 PERSONEN_HOECHSTENS = 25
 TERMINE_HOECHSTENS = 50
-OFFEN_ARTEN = ("wartet_auf_mich", "ich_warte", "zusagen")
+OFFEN_ARTEN = ("wartet_auf_mich", "ich_warte", "zusagen", "ohne_woher")
 PROTOKOLL_VORGABE = "2025-06-18"
 METHODE_UNBEKANNT, ANFRAGE_UNGUELTIG, UNLESBAR = -32601, -32600, -32700
 _TYPEN = {"string": lambda w: isinstance(w, str), "boolean": lambda w: isinstance(w, bool),
@@ -222,7 +222,8 @@ def person_lesen(speicher: Speicher, e: dict, sprache: str) -> tuple[str, dict]:
                         kanaele=", ".join(t("kanal." + k) for k in kontakt["kanaele"]), anzahl=kontakt["unterhaltungen"]))
     zeilen.append(t("konnektor.offen", wartet=offen["wartet_auf_mich"], warte=offen["ich_warte"], vorschlaege=p["vorschlaege"]))
     zeilen.append(_bereich(p["notiz"], t("konnektor.notiz")))
-    zeilen += _einordnungen(speicher.einordnungen(person=p["id"], fuer_claude=True), sprache)
+    zeilen += _woher(p["woher"], sprache)
+    zeilen += _einordnungen([x for x in speicher.einordnungen(person=p["id"], fuer_claude=True) if x["art"] != "woher"], sprache)
     return "\n".join(zeilen), {"personen": [p["id"]]}
 
 
@@ -245,12 +246,38 @@ def stil_lesen(speicher: Speicher, e: dict, sprache: str) -> tuple[str, dict]:
     return "\n".join(zeilen), ({"personen": [profil["person"]]} if profil["person"] is not None else {})
 
 
+def _woher_erster(erster: dict, sprache: str) -> str:
+    return texte.text(sprache, "konnektor.woher_erster", zeit=erster["zeit"], kanal=texte.text(sprache, "kanal." + erster["kanal"]),
+                      wer=texte.text(sprache, "konnektor.woher_wer." + erster["wer"]))
+
+
+def _woher(woher: dict, sprache: str) -> list[str]:
+    """Nulllinie (erster Kontakt) und, falls vorhanden, der Woher-Text mit Herkunft und Belegen; der Text steht zwischen
+    den Marken (Claude kann ihn aus fremdem Inhalt geschrieben haben)."""
+    zeilen = [_woher_erster(woher["erster"], sprache)] if woher["erster"] else []
+    if woher["text"]:
+        belege = ", ".join(str(b["id"]) for b in woher["belege"])
+        zeilen.append(_zeile(texte.text(sprache, "konnektor.woher." + woher["herkunft"], nummer=woher["id"]),
+                             texte.text(sprache, "konnektor.belege", nummern=belege) if belege else ""))
+        zeilen.append(_bereich(woher["text"]))
+    return zeilen
+
+
+def _ohne_woher(liste: list[dict], sprache: str) -> tuple[str, dict]:
+    """Personen ohne Woher-Text für die Morgen-Sitzung: je Person Kopfzeile und erster Kontakt."""
+    zeilen = [_zeile(texte.text(sprache, "konnektor.person_kopf", nummer=p["id"]), _kopf(p["name"]), _woher_erster(p["erster"], sprache))
+              for p in liste]
+    return "\n".join(zeilen or [texte.text(sprache, "konnektor.leer")]), {"personen": [p["id"] for p in liste]}
+
+
 def offenes_lesen(speicher: Speicher, e: dict, sprache: str) -> tuple[str, dict]:
     wer = e.get("wer", "wartet_auf_mich")
     if wer not in OFFEN_ARTEN:
         raise Fehler("eingabe")
     if wer == "zusagen":
         return _zusagen(speicher.zusagen(person=e.get("person"), fuer_claude=True), sprache)
+    if wer == "ohne_woher":
+        return _ohne_woher(speicher.ohne_woher(fuer_claude=True), sprache)
     abschnitt = getattr(speicher, wer)(vor=e.get("weiter"), person=e.get("person"), fuer_claude=True)
     return _liste(abschnitt["unterhaltungen"], abschnitt["weiter"], sprache)
 
@@ -388,6 +415,11 @@ def merkmal_setzen(speicher: Speicher, e: dict, sprache: str) -> tuple[str, dict
     return _eingeordnet(x, "personen", e["person"], sprache)
 
 
+def woher_schreiben(speicher: Speicher, e: dict, sprache: str) -> tuple[str, dict]:
+    x = speicher.woher_schreiben(e["person"], e["text"], e["belege"])
+    return _eingeordnet(x, "personen", e["person"], sprache)
+
+
 def zusammenfuehren_vorschlagen(speicher: Speicher, e: dict, sprache: str) -> tuple[str, dict]:
     v = speicher.zusammenfuehren_vorschlagen(e["person_a"], e["person_b"], {"text": e["text"], "belege": e["belege"]})
     return (texte.text(sprache, "konnektor.vorgeschlagen", nummer=v["id"]),
@@ -498,6 +530,8 @@ WERKZEUGE = {
     "ueberblick_lesen": Werkzeug("konnektor.werkzeug.ueberblick_lesen", _schema({"tag": _TEXT}), ueberblick_lesen),
     "heute_lesen": Werkzeug("konnektor.werkzeug.heute_lesen", _schema({}), heute_lesen),
     "stil_lesen": Werkzeug("konnektor.werkzeug.stil_lesen", _schema({"person": _NUMMER}), stil_lesen),
+    "woher_schreiben": Werkzeug("konnektor.werkzeug.woher_schreiben", _schema(
+        {"person": _NUMMER, "text": _TEXT, "belege": _BELEGE}, ("person", "text", "belege")), woher_schreiben),
 }
 
 
