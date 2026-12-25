@@ -1,0 +1,113 @@
+============================= test session starts ==============================
+platform darwin -- Python 3.13.18, pytest-9.2.0, pluggy-1.7.0
+rootdir: /Users/hem/Developer/unified-inbox-app/.claude/worktrees/snazzy-splashing-sutton
+configfile: pytest.ini
+plugins: aiohttp-1.1.1, asyncio-1.5.0
+asyncio: mode=Mode.AUTO, debug=False, asyncio_default_fixture_loop_scope=function, asyncio_default_test_loop_scope=function
+collected 23 items
+
+tests/test_oberflaeche_stil.py F.FFFFFFFFFFFFFFFFFFFF.                   [100%]
+
+=================================== FAILURES ===================================
+E   playwright._impl._errors.TimeoutError: Locator.wait_for: Timeout 4000ms exceeded.
+    Call log:
+      - waiting for locator("[data-abschnitt=\"stil\"]") to be visible
+/Users/hem/Developer/unified-inbox-app/.venv/lib/python3.13/site-packages/playwright/_impl/utils/zones.py:58: playwright._impl._errors.TimeoutError: Locator.wait_for: Timeout 4000ms exceeded.
+E   playwright._impl._errors.TimeoutError: Locator.wait_for: Timeout 4000ms exceeded.
+    Call log:
+      - waiting for locator("[data-abschnitt=\"stil\"]") to be visible
+/Users/hem/Developer/unified-inbox-app/.venv/lib/python3.13/site-packages/playwright/_impl/utils/zones.py:58: playwright._impl._errors.TimeoutError: Locator.wait_for: Timeout 4000ms exceeded.
+E   playwright._impl._errors.TimeoutError: Locator.wait_for: Timeout 4000ms exceeded.
+    Call log:
+      - waiting for locator("[data-abschnitt=\"stil\"]") to be visible
+/Users/hem/Developer/unified-inbox-app/.venv/lib/python3.13/site-packages/playwright/_impl/utils/zones.py:58: playwright._impl._errors.TimeoutError: Locator.wait_for: Timeout 4000ms exceeded.
+E   playwright._impl._errors.TimeoutError: Locator.wait_for: Timeout 4000ms exceeded.
+    Call log:
+      - waiting for locator("[data-abschnitt=\"stil\"]") to be visible
+/Users/hem/Developer/unified-inbox-app/.venv/lib/python3.13/site-packages/playwright/_impl/utils/zones.py:58: playwright._impl._errors.TimeoutError: Locator.wait_for: Timeout 4000ms exceeded.
+E   playwright._impl._errors.TimeoutError: Locator.wait_for: Timeout 4000ms exceeded.
+    Call log:
+      - waiting for locator("[data-abschnitt=\"stil\"]") to be visible
+/Users/hem/Developer/unified-inbox-app/.venv/lib/python3.13/site-packages/playwright/_impl/utils/zones.py:58: playwright._impl._errors.TimeoutError: Locator.wait_for: Timeout 4000ms exceeded.
+E   playwright._impl._errors.TimeoutError: Locator.wait_for: Timeout 4000ms exceeded.
+    Call log:
+      - waiting for locator("[data-abschnitt=\"stil\"]") to be visible
+/Users/hem/Developer/unified-inbox-app/.venv/lib/python3.13/site-packages/playwright/_impl/utils/zones.py:58: playwright._impl._errors.TimeoutError: Locator.wait_for: Timeout 4000ms exceeded.
+E   playwright._impl._errors.TimeoutError: Locator.wait_for: Timeout 4000ms exceeded.
+    Call log:
+      - waiting for locator("[data-abschnitt=\"stil\"]") to be visible
+/Users/hem/Developer/unified-inbox-app/.venv/lib/python3.13/site-packages/playwright/_impl/utils/zones.py:58: playwright._impl._errors.TimeoutError: Locator.wait_for: Timeout 4000ms exceeded.
+E   playwright._impl._errors.TimeoutError: Locator.wait_for: Timeout 4000ms exceeded.
+    Call log:
+      - waiting for locator("[data-abschnitt=\"stil\"]") to be visible
+/Users/hem/Developer/unified-inbox-app/.venv/lib/python3.13/site-packages/playwright/_impl/utils/zones.py:58: playwright._impl._errors.TimeoutError: Locator.wait_for: Timeout 4000ms exceeded.
+E   playwright._impl._errors.TimeoutError: Locator.wait_for: Timeout 4000ms exceeded.
+    Call log:
+      - waiting for locator("[data-abschnitt=\"stil\"]") to be visible
+/Users/hem/Developer/unified-inbox-app/.venv/lib/python3.13/site-packages/playwright/_impl/utils/zones.py:58: playwright._impl._errors.TimeoutError: Locator.wait_for: Timeout 4000ms exceeded.
+E   playwright._impl._errors.TimeoutError: Locator.wait_for: Timeout 4000ms exceeded.
+    Call log:
+      - waiting for locator("[data-abschnitt=\"stil\"]") to be visible
+/Users/hem/Developer/unified-inbox-app/.venv/lib/python3.13/site-packages/playwright/_impl/utils/zones.py:58: playwright._impl._errors.TimeoutError: Locator.wait_for: Timeout 4000ms exceeded.
+E   playwright._impl._errors.TimeoutError: Locator.wait_for: Timeout 4000ms exceeded.
+    Call log:
+      - waiting for locator("[data-abschnitt=\"stil\"]") to be visible
+/Users/hem/Developer/unified-inbox-app/.venv/lib/python3.13/site-packages/playwright/_impl/utils/zones.py:58: playwright._impl._errors.TimeoutError: Locator.wait_for: Timeout 4000ms exceeded.
+E   playwright._impl._errors.TimeoutError: Locator.wait_for: Timeout 4000ms exceeded.
+    Call log:
+      - waiting for locator("[data-abschnitt=\"stil\"]") to be visible
+/Users/hem/Developer/unified-inbox-app/.venv/lib/python3.13/site-packages/playwright/_impl/utils/zones.py:58: playwright._impl._errors.TimeoutError: Locator.wait_for: Timeout 4000ms exceeded.
+E   playwright._impl._errors.TimeoutError: Locator.wait_for: Timeout 4000ms exceeded.
+    Call log:
+      - waiting for locator("[data-abschnitt=\"stil\"]") to be visible
+/Users/hem/Developer/unified-inbox-app/.venv/lib/python3.13/site-packages/playwright/_impl/utils/zones.py:58: playwright._impl._errors.TimeoutError: Locator.wait_for: Timeout 4000ms exceeded.
+E   KeyError: 'web.stil.ermittelt'
+/Users/hem/Developer/unified-inbox-app/.claude/worktrees/snazzy-splashing-sutton/inbox/texte.py:14: KeyError: 'web.stil.ermittelt'
+E   KeyError: 'web.stil.nicht_fuer_claude'
+/Users/hem/Developer/unified-inbox-app/.claude/worktrees/snazzy-splashing-sutton/inbox/texte.py:14: KeyError: 'web.stil.nicht_fuer_claude'
+E   KeyError: 'web.stil.nicht_fuer_claude'
+/Users/hem/Developer/unified-inbox-app/.claude/worktrees/snazzy-splashing-sutton/inbox/texte.py:14: KeyError: 'web.stil.nicht_fuer_claude'
+E   AssertionError: web.stil.titel
+    assert None == 'Dein Stil mit {name}'
+     +  where None = <built-in method get of dict object at 0x1097ea800>('web.stil.titel')
+     +    where <built-in method get of dict object at 0x1097ea800> = {'kanal.mail': 'E-Mail', 'kanal.whatsapp': 'WhatsApp', 'kanal.signal': 'Signal', 'kanal.imessage': 'iMessage', ...}.get
+/Users/hem/Developer/unified-inbox-app/.claude/worktrees/snazzy-splashing-sutton/tests/test_oberflaeche_stil.py:340: AssertionError: web.stil.titel
+E   playwright._impl._errors.TimeoutError: Locator.wait_for: Timeout 4000ms exceeded.
+    Call log:
+      - waiting for locator("[data-abschnitt=\"stil\"]") to be visible
+/Users/hem/Developer/unified-inbox-app/.venv/lib/python3.13/site-packages/playwright/_impl/utils/zones.py:58: playwright._impl._errors.TimeoutError: Locator.wait_for: Timeout 4000ms exceeded.
+E   playwright._impl._errors.TimeoutError: Locator.wait_for: Timeout 4000ms exceeded.
+    Call log:
+      - waiting for locator("[data-abschnitt=\"stil\"]") to be visible
+/Users/hem/Developer/unified-inbox-app/.venv/lib/python3.13/site-packages/playwright/_impl/utils/zones.py:58: playwright._impl._errors.TimeoutError: Locator.wait_for: Timeout 4000ms exceeded.
+E   playwright._impl._errors.TimeoutError: Locator.wait_for: Timeout 4000ms exceeded.
+    Call log:
+      - waiting for locator("[data-abschnitt=\"stil\"]") to be visible
+/Users/hem/Developer/unified-inbox-app/.venv/lib/python3.13/site-packages/playwright/_impl/utils/zones.py:58: playwright._impl._errors.TimeoutError: Locator.wait_for: Timeout 4000ms exceeded.
+E   playwright._impl._errors.TimeoutError: Locator.wait_for: Timeout 4000ms exceeded.
+    Call log:
+      - waiting for locator("[data-abschnitt=\"stil\"]") to be visible
+/Users/hem/Developer/unified-inbox-app/.venv/lib/python3.13/site-packages/playwright/_impl/utils/zones.py:58: playwright._impl._errors.TimeoutError: Locator.wait_for: Timeout 4000ms exceeded.
+=========================== short test summary info ============================
+FAILED tests/test_oberflaeche_stil.py::test_stil_zeigt_werte_und_herkunft - p...
+FAILED tests/test_oberflaeche_stil.py::test_anrede_aendern_gilt_sofort_und_nach_neuladen
+FAILED tests/test_oberflaeche_stil.py::test_gruss_und_unterschrift_gemeinsam
+FAILED tests/test_oberflaeche_stil.py::test_auswahl_aendern[du_sie-sie-web.stil.wert.sie]
+FAILED tests/test_oberflaeche_stil.py::test_auswahl_aendern[laenge-lang-web.stil.wert.lang]
+FAILED tests/test_oberflaeche_stil.py::test_auswahl_aendern[sprache-en-web.stil.wert.en]
+FAILED tests/test_oberflaeche_stil.py::test_wie_ermittelt_entfernt_die_aenderung
+FAILED tests/test_oberflaeche_stil.py::test_ungueltige_eingabe_bleibt_offen_mit_meldung[zu-lang]
+FAILED tests/test_oberflaeche_stil.py::test_ungueltige_eingabe_bleibt_offen_mit_meldung[leer]
+FAILED tests/test_oberflaeche_stil.py::test_ungueltige_eingabe_bleibt_offen_mit_meldung[unterschrift-leer]
+FAILED tests/test_oberflaeche_stil.py::test_ungueltige_eingabe_bleibt_offen_mit_meldung[gruss-zu-lang]
+FAILED tests/test_oberflaeche_stil.py::test_ungueltige_eingabe_bleibt_offen_mit_meldung[ausserhalb-der-auswahl]
+FAILED tests/test_oberflaeche_stil.py::test_dienstfehler_bleibt_offen_mit_meldung
+FAILED tests/test_oberflaeche_stil.py::test_allgemein_bis_zur_zweiten_mail - ...
+FAILED tests/test_oberflaeche_stil.py::test_satz_unter_nicht_fuer_claude[Jonas Albrecht]
+FAILED tests/test_oberflaeche_stil.py::test_satz_unter_nicht_fuer_claude[Dr. Helene Voss]
+FAILED tests/test_oberflaeche_stil.py::test_texte_im_katalog_wortlich_und_englisch
+FAILED tests/test_oberflaeche_stil.py::test_stil_barrierefrei_und_ohne_waagerechtes_scrollen[handy-light]
+FAILED tests/test_oberflaeche_stil.py::test_stil_barrierefrei_und_ohne_waagerechtes_scrollen[handy-dark]
+FAILED tests/test_oberflaeche_stil.py::test_stil_barrierefrei_und_ohne_waagerechtes_scrollen[rechner-light]
+FAILED tests/test_oberflaeche_stil.py::test_stil_barrierefrei_und_ohne_waagerechtes_scrollen[rechner-dark]
+=================== 21 failed, 2 passed in 76.86s (0:01:16) ====================

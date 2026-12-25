@@ -1031,6 +1031,123 @@ function personNotiz(id, p, fehler, laden) {
   return abschnitt;
 }
 
+// ---- Stil an der Person (#121): Werte aus dem Stilprofil (#118), ändern und zurücksetzen ---------------------------
+// Eine Zeile je Merkmal; „Gruß“ zeigt und ändert Gruß und Unterschrift zusammen. Feste Werte wie in inbox/stil.py.
+
+const STIL_ZEILEN = [['du_sie'], ['anrede'], ['gruss', 'unterschrift'], ['laenge'], ['sprache']];
+const STIL_WERTE = { du_sie: ['du', 'sie'], laenge: ['kurz', 'mittel', 'lang'], sprache: ['de', 'en'] };
+const STIL_HOECHSTENS = 80;
+
+function stilAnzeige(merkmal, wert) {
+  if (STIL_WERTE[merkmal]) return t('web.stil.wert.' + wert);
+  return merkmal === 'unterschrift' ? wert : fmt(t('web.stil.zitat'), { wert });
+}
+
+function stilGueltig(merkmal, wert) {
+  if (STIL_WERTE[merkmal]) return STIL_WERTE[merkmal].includes(wert);
+  return wert !== '' && [...wert].length <= STIL_HOECHSTENS && !wert.includes('\n');
+}
+
+function stilFeld(merkmal, wert) {
+  const id = 'stil-feld-' + merkmal;
+  const feld = STIL_WERTE[merkmal]
+    ? el('select', { id }, ...STIL_WERTE[merkmal].map((w) => el('option', { value: w, text: t('web.stil.wert.' + w) })))
+    : el('input', { id, type: 'text', maxlength: String(STIL_HOECHSTENS), autocomplete: 'off' });
+  feld.value = wert ?? (STIL_WERTE[merkmal] ? STIL_WERTE[merkmal][0] : '');
+  return [el('label', { for: id, text: t('web.stil.' + merkmal) }), feld];
+}
+
+// Block zum Ändern (web.stil.aendern_titel) an der Zeile. Gesendet werden nur geänderte Felder, und erst wenn alle
+// gültig sind; ein Feld ohne Wert, das leer bleibt, zählt als unverändert. Scheitert ein Aufruf nach einem gelungenen
+// (Gruß und Unterschrift), zeigt `teilweise` den gespeicherten Stand; der Block bleibt offen mit der Meldung.
+function stilBlock(pfad, merkmale, stil, laden, teilweise) {
+  const felder = merkmale.map((m) => stilFeld(m, stil.merkmale[m].wert));
+  const fehler = ort();
+  const sichern = el('button', { type: 'button', class: ['knopf', 'haupt'], text: t('web.stil.sichern') });
+  const zuruecksetzen = el('button', { type: 'button', class: 'knopf', text: t('web.stil.wie_ermittelt') });
+  async function tun(knopf, auftraege) {
+    if (!auftraege.length) return;
+    knopf.disabled = true;
+    let gelungen = 0;
+    try {
+      for (const [weg, daten] of auftraege) {
+        await senden(pfad + weg, daten);
+        gelungen += 1;
+      }
+      fehler.leeren();
+      await laden();
+    } catch {
+      if (gelungen && (await teilweise(merkmale[0]))) return;
+      fehler.fehler(t('web.fehler'));
+      knopf.disabled = false;
+    }
+  }
+  sichern.addEventListener('click', () => {
+    const werte = merkmale.map((m, i) => [m, felder[i][1].value.trim()]).filter(([m, w]) => w !== (stil.merkmale[m].wert ?? ''));
+    if (!werte.every(([m, w]) => stilGueltig(m, w))) return fehler.fehler(t('web.fehler'));
+    tun(sichern, werte.map(([merkmal, wert]) => ['/aendern', { merkmal, wert }]));
+  });
+  zuruecksetzen.addEventListener('click', () => tun(zuruecksetzen, merkmale.map((merkmal) => ['/zuruecksetzen', { merkmal }])));
+  const block = el('fieldset', { class: 'stil-block' }, el('legend', { text: fmt(t('web.stil.aendern_titel'), { merkmal: t('web.stil.' + merkmale[0]) }) }),
+    ...felder.flat(), fehler, el('div', { class: 'knoepfe' }, sichern, zuruecksetzen));
+  block.melden = () => fehler.fehler(t('web.fehler'));
+  return block;
+}
+
+function stilZeile(pfad, merkmale, stil, laden, teilweise) {
+  const eintraege = merkmale.map((m) => stil.merkmale[m]);
+  const werte = merkmale.filter((m) => stil.merkmale[m].wert != null).map((m) => stilAnzeige(m, stil.merkmale[m].wert));
+  if (!werte.length) return null;
+  const titel = fmt(t('web.stil.aendern_titel'), { merkmal: t('web.stil.' + merkmale[0]) });
+  const knopf = el('button', { type: 'button', class: 'knapp', text: t('web.stil.aendern'), 'aria-label': titel, 'aria-expanded': 'false' });
+  const platz = el('div');
+  const zeile = el('div', { class: 'stil-zeile', 'data-merkmal': merkmale[0] },
+    el('div', { class: 'stil-kopf' }, el('span', { class: 'leise', text: t('web.stil.' + merkmale[0]) }), el('b', { text: werte.join(' · ') }), knopf));
+  const geaendert = eintraege.filter((e) => e.herkunft === 'geaendert').map((e) => e.geaendert).sort().pop();
+  if (geaendert) zeile.append(el('p', { class: ['klein', 'leise'], text: fmt(t('web.stil.geaendert'), { tag: kurzTagZahl(geaendert) }) }));
+  zeile.append(platz);
+  zeile.oeffnen = () => {
+    knopf.setAttribute('aria-expanded', 'true');
+    platz.replaceChildren(stilBlock(pfad, merkmale, stil, laden, teilweise));
+    platz.querySelector('input, select').focus();
+    return platz.firstChild;
+  };
+  knopf.addEventListener('click', () => {
+    if (knopf.getAttribute('aria-expanded') !== 'true') return zeile.oeffnen();
+    knopf.setAttribute('aria-expanded', 'false');
+    platz.replaceChildren();
+  });
+  return zeile;
+}
+
+// Abschnitt Stil (web.stil.titel); ohne jeden Wert entfällt er. Nach einem Teilerfolg baut er sich aus dem neu
+// gelesenen Stil auf und öffnet den Block des Merkmals wieder, mit der Meldung.
+function personStil(id, p, stil, laden) {
+  if (!stil) return [];
+  const pfad = '/api/personen/' + id + '/stil';
+  const abschnitt = el('section', { 'data-abschnitt': 'stil' });
+  function aufbauen(stand) {
+    const zeilen = STIL_ZEILEN.map((merkmale) => stilZeile(pfad, merkmale, stand, laden, teilweise)).filter(Boolean);
+    const zuletzt = Object.values(stand.merkmale).map((e) => e.zuletzt).filter(Boolean).sort().pop();
+    const satz = stand.gilt === 'allgemein' ? t('web.stil.allgemein')
+      : fmt(t(zuletzt ? 'web.stil.ermittelt' : 'web.stil.ermittelt_ohne_zuletzt'), { n: stand.mails, name: p.name, wann: zuletzt ? wann(zuletzt) : '' });
+    abschnitt.replaceChildren(el('h2', { text: fmt(t('web.stil.titel'), { name: p.name }) }),
+      el('div', { class: 'karte' }, ...zeilen, el('p', { class: ['klein', 'leise'], text: satz })));
+    return zeilen;
+  }
+  async function teilweise(merkmal) {
+    try {
+      const zeile = aufbauen((await holen(pfad)).stil).find((z) => z.dataset.merkmal === merkmal);
+      if (!zeile) return false;
+      zeile.oeffnen().melden();
+      return true;
+    } catch {
+      return false;
+    }
+  }
+  return aufbauen(stil).length ? [abschnitt] : [];
+}
+
 function seitePerson(id) {
   const kopf = el('h1');
   const rest = el('div', { class: 'person-inhalt' });
@@ -1041,17 +1158,17 @@ function seitePerson(id) {
 
   async function laden() {
     try {
-      const [{ person: p }, wartet, ich, zuletzt, kommende, vergangene, vorschlag] = await Promise.all([
+      const [{ person: p }, wartet, ich, zuletzt, kommende, vergangene, vorschlag, stil] = await Promise.all([
         holen('/api/personen/' + id), holen('/api/offen/wartet-auf-mich?person=' + id),
         holen('/api/offen/ich-warte?person=' + id), holen('/api/unterhaltungen?anzahl=3&person=' + id),
         holen('/api/termine?' + new URLSearchParams({ person: id, von: tagSchluessel(heute), anzahl: '5' })),
         holen('/api/termine?' + new URLSearchParams({ person: id, bis: tagSchluessel(gestern), anzahl: '5', absteigend: '1' })),
-        holen('/api/personen/' + id + '/nachschlagen')]);
+        holen('/api/personen/' + id + '/nachschlagen'), holen('/api/personen/' + id + '/stil').then((a) => a.stil, () => null)]);
       fehler.leeren();
       kopf.textContent = p.name;
       document.title = p.name;
       const teile = [personUnterhaltungen(id, p, zuletzt), ...personTermine(kommende, vergangene), personWer(id, p, vorschlag, laden), ...personEinordnungen(p, fehler, laden),
-        personNotiz(id, p, fehler, laden), ...zusagenAbschnitt((p.eintraege ?? []).filter((e) => e.art === 'zusage'), fehler)];
+        ...personStil(id, p, stil, laden), personNotiz(id, p, fehler, laden), ...zusagenAbschnitt((p.eintraege ?? []).filter((e) => e.art === 'zusage'), fehler)];
       const offen = [...wartet.unterhaltungen.map((u) => [u, t('web.eingang.zeichen')]), ...ich.unterhaltungen.map((u) => [u, t('web.person.ich_warte')])];
       if (offen.length) {
         teile.push(el('h2', { text: t('web.person.offen') }),
@@ -1066,7 +1183,7 @@ function seitePerson(id) {
       teile.push(el('h2', { text: t('web.person.kontakt') }), karte(
         ...(k.letzter ? [el('p', {}, el('b', { text: fmt(t('web.person.zuletzt'), { wann: wann(k.letzter), kanal: art ? t('web.kanal.' + art) : kanalNamen(k.kanaele) }) }))] : []),
         ...(k.erster ? [el('small', { text: fmt(t('web.person.erster'), { monat: new Date(k.erster).toLocaleDateString(document.documentElement.lang || undefined, { month: 'long', year: 'numeric' }), n: k.unterhaltungen }) })] : [])));
-      teile.push(schalter(p), vergessen(p));
+      teile.push(schalter(p), el('p', { id: 'nicht-fuer-claude-satz', class: ['klein', 'leise'], text: t('web.stil.nicht_fuer_claude') }), vergessen(p));
       rest.replaceChildren(...teile);
     } catch {
       fehler.fehler(t('web.fehler'));
@@ -1108,8 +1225,8 @@ function seitePerson(id) {
   }
 
   function schalter(p) {
-    const b = el('button', { type: 'button', class: 'schalter', role: 'switch', 'aria-checked': String(p.nicht_fuer_claude) },
-      el('span', { text: t('web.person.nicht_fuer_claude') }), el('i'));
+    const b = el('button', { type: 'button', class: 'schalter', role: 'switch', 'aria-checked': String(p.nicht_fuer_claude),
+      'aria-describedby': 'nicht-fuer-claude-satz' }, el('span', { text: t('web.person.nicht_fuer_claude') }), el('i'));
     b.addEventListener('click', async () => {
       b.disabled = true;
       try {
