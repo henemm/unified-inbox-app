@@ -31,12 +31,13 @@ FARBE = "#1F6F5B"  # Akzentfarbe der App (app.css, hell)
 # Pfad → (Datei im Ordner `oberflaeche` oder None, Inhaltstyp)
 DATEIEN = {"/": ("index.html", "text/html"), "/app.js": ("app.js", "text/javascript"),
            "/app.css": ("app.css", "text/css"), "/hinweise.js": ("hinweise.js", "text/javascript"),
-           "/version.js": ("version.js", "text/javascript"), "/symbol-192.png": ("symbol-192.png", "image/png"),
+           "/version.js": ("version.js", "text/javascript"), "/vorrat.js": ("vorrat.js", "text/javascript"),
+           "/symbol-192.png": ("symbol-192.png", "image/png"),
            "/symbol-512.png": ("symbol-512.png", "image/png"), "/symbol-apple.png": ("symbol-apple.png", "image/png"),
            "/robots.txt": (None, "text/plain")}
 # Die Hülle in fester Reihenfolge: daraus kommen Version und Cache-Liste des Workers.
-HUELLE = ("/", "/app.js", "/hinweise.js", "/version.js", "/app.css", MANIFEST, "/symbol-192.png", "/symbol-512.png",
-          "/symbol-apple.png")
+HUELLE = ("/", "/app.js", "/hinweise.js", "/version.js", "/vorrat.js", "/app.css", MANIFEST, "/symbol-192.png",
+          "/symbol-512.png", "/symbol-apple.png")
 ROBOTS = "User-agent: *\nDisallow: /\n"
 # Texte auf Deutsch (Sprache der Instanz-Vorgabe), ohne Adresse der Instanz.
 MANIFEST_INHALT = {

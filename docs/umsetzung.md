@@ -804,7 +804,7 @@ Spec: `docs/specs/fast/web-app-suche.md` (#39). Seite „Suche“ (`#/suche`): S
 
 - **Suchwort nie in einer Adresse:** Die Seite ruft `POST /api/suche` auf; es steht weder in der Adresse der Schnittstelle noch hinter dem `#`, im Titel oder im Browser-Speicher (nur im Feld und im Arbeitsspeicher der Seite). Ein Test belegt es im echten Browser und im Protokoll des Dienstes.
 - **Hervorheben** über `Speicher.suche(markiert=True)`; die Seite setzt `<mark>` mit `textContent`.
-- **Offen:** Suche im Vorrat ohne Netz (#16).
+- **Offen:** Suche im Vorrat ohne Netz (#58).
 
 ## Stand der Technik nach Paket 4e-1 (Einstellungen: Quellen und Gruppen)
 
@@ -812,7 +812,7 @@ Spec: `docs/specs/fast/web-app-einstellungen-quellen-gruppen.md` (#46, Teil von 
 
 - **Schnittstelle:** `POST /api/gruppen/{id}/waehlen` (`Speicher.gruppe_waehlen`) und `POST /api/konten/{id}/aendern` (nur `nicht_fuer_claude`, `Speicher.konto_nicht_fuer_claude`, wirkt sofort in jedem Werkzeug des Konnektors).
 - **Löschen nach 30 Tagen** (bisher nicht gebaut): `Speicher.abgewaehlte_gruppen_loeschen` beim Start und alle 6 Stunden; die Rückfrage der Seite verspricht nur, was geschieht.
-- **Offen:** Vorrat, Version, Aktualisieren (#16).
+- **Offen:** Version, Aktualisieren (#16); der Vorrat ist mit #57 gebaut (siehe Paket 4f-3).
 
 ## Stand der Technik nach Paket 4e-2 (Einstellungen: Geräte, Zugänge von Claude, Abmelden)
 
@@ -822,6 +822,16 @@ Teil 2 von #15 (#47). Gleiche Seite, drei neue Abschnitte nach dem freigegebenen
 - **Letztes Gerät:** `Anmeldung.entziehen` lehnt das letzte nicht entzogene Gerät mit 409 und verständlichem Text ab; das eigene Gerät lässt sich entziehen, solange ein anderes bleibt.
 - **Rückfrage** auf der Seite (wie bei der Gruppen-Abwahl) vor „Entziehen“ und „Widerrufen“; „Abmelden“ ohne Rückfrage. „Gerät hinzufügen“ zeigt den Code auf der Seite.
 - **Nach dem Leeren einer abgewählten Gruppe** (`abgewaehlte_gruppen_loeschen`) gehen jetzt auch die Aussagen des Überblicks und die Begründungen der Vorschläge mit, die sich auf ihre Nachrichten stützen (vorher blieb ihr Text stehen); Herkunft von Terminen und Volltextsuche waren schon leer (Test).
+
+## Stand der Technik nach Paket 4f-3 (Vorrat auf dem Gerät)
+
+Spec: `docs/specs/feature/web-app-vorrat.md`, Abschnitt „Paket 4f-3 (Issue #57)“ (Teil von #16). Einzelheiten: [Web-App](web-app.md#ohne-netz).
+
+- **Vorrat:** `inbox/oberflaeche/vorrat.js` (in der Hülle) hält die letzten 30 Tage in IndexedDB `vorrat`. Ein Schnappschuss von `GET /api/vorrat` ersetzt ihn in einer Transaktion; bei gleichem Stand ändert sich nur der Zeitpunkt. Zuschnitt auf 30 Tage bei jedem Start.
+- **Ohne Netz:** Heute, Überblick, Eingang (mit Filtern und Zahl der Ausgeblendeten) und Unterhaltung lesen aus dem Vorrat; die Leiste zeigt „Ohne Netz · Stand von …“, ändernde Knöpfe sind gesperrt. Die erste gelungene Antwort des Dienstes oder das Ereignis `online` hebt das auf. Ein 5xx auf die Geräteabfrage beim Start gilt wie ein Netzfehler.
+- **Löschregeln:** „Vorrat löschen“ (Rückfrage mit Zahl), „Abmelden“ (mit Ansage, Vorrat vor der Abmeldung weg) und die eigene 401 des Dienstes (JSON `fehler: anmeldung`) löschen; ein Abgleich, der vor dem Löschen begann, verwirft sein Ergebnis. „Person vergessen“ gleicht sofort ab.
+- **Dienst:** Der Schnappschuss trägt je Unterhaltung `wartet_auf_dich` (Regel des Eingangs).
+- **Offen:** Personen, Person, Termine und Suche ohne Netz (#58); Durchlauf im Simulator.
 
 ## Stand der Technik nach Paket 6a (Kalenderdaten lesen)
 

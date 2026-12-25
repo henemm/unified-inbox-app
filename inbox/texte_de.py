@@ -624,6 +624,18 @@ TEXTE = {
     "web.hinweis.mitteilung.person": "Eine ausgewählte Person hat geschrieben.",
     "web.hinweis.mitteilung.quelle": "Eine Quelle fällt länger aus.",
     "web.hinweis.mitteilung.probe": "Probe: Mitteilungen kommen auf diesem Gerät an.",
+    "web.vorrat.zeile": "Vorrat: letzte 30 Tage, {n} Nachrichten",
+    "web.vorrat.loeschen": "Vorrat löschen",
+    "web.vorrat.loeschen_frage": "Vorrat auf diesem Gerät löschen? {n} Nachrichten werden entfernt. Mit Netz lädt die App ihn beim nächsten Start neu.",
+    "web.vorrat.loeschen_ja": "Endgültig löschen",
+    "web.vorrat.loeschen_nein": "Abbrechen",
+    "web.vorrat.abmelden_frage": "Beim Abmelden wird auch der Vorrat auf diesem Gerät gelöscht. Mit Netz meldest du dich später wieder an.",
+    "web.vorrat.abmelden_ja": "Abmelden und löschen",
+    "web.vorrat.abmelden_nein": "Abbrechen",
+    "web.vorrat.leer": "Kein Vorrat auf diesem Gerät. Mit Netz wird er beim Start geladen.",
+    "web.vorrat.startbildschirm": "Zum Startbildschirm hinzufügen, damit der Vorrat bleibt.",
+    "web.vorrat.dauerhaft_ja": "Speicher: dauerhaft",
+    "web.vorrat.dauerhaft_nein": "Speicher: kann vom Gerät geleert werden",
 }
 
 # Die Web-App erhält nur `web.*` (/api/texte); dieselben Wortlaute zum Nachschlagen gelten dort unter `web.person.wer.*`.
