@@ -378,6 +378,8 @@ button.knapp, button.beleg {
 
 .nachricht.eigen { align-self: flex-end; background: var(--tint); border-color: var(--tint); }
 .nachricht:focus { outline: 3px solid var(--ac); outline-offset: 2px; }
+/* Ziel eines Verweises (#99): etwa 3 s Rahmen und Tönung, ohne Bewegung */
+.nachricht.markiert { background: var(--tint); border-color: var(--ac); box-shadow: 0 0 0 1px var(--ac); }
 .nachricht p { margin: 0; }
 .nachricht .text { white-space: pre-wrap; }
 .nachricht .anhang { margin-top: 6px; font-size: 14px; color: var(--mu); }

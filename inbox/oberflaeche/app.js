@@ -284,9 +284,14 @@ function ausgeblendete(filter, hauptNeu) {
 }
 
 // `vorfilter` „wartet“ (#/eingang/wartet): „Wartet auf dich“ an, „Persönlich“ aus; sonst „Persönlich“ an (#91).
+// Der Filter liegt außerhalb der Seite und gilt beim Rückweg weiter (#99).
+let eingangStand = null;
+
 function seiteEingang(vorfilter = '') {
   const wartet = vorfilter === 'wartet';
-  const filter = { persoenlich: !wartet, wartet, kanal: '', tage: '' };
+  const filter = rueckkehr && eingangStand?.vorfilter === vorfilter ? eingangStand.filter
+    : { persoenlich: !wartet, wartet, kanal: '', tage: '' };
+  eingangStand = { vorfilter, filter };
   const liste = el('ul', { class: 'eingang' });
   const leer = versteckt(leerstelle(t('web.eingang.leer')));
   const fehler = ort();
@@ -311,6 +316,7 @@ function seiteEingang(vorfilter = '') {
   const auswahl = (name, bezeichnung, optionen) => {
     const f = el('select', { class: 'chip', 'aria-label': bezeichnung },
       ...optionen.map(([wert, text]) => el('option', { value: wert, text })));
+    f.value = filter[name];
     f.addEventListener('change', () => {
       filter[name] = f.value;
       neu();
@@ -412,7 +418,12 @@ function offenKnopf(stelle, unt) {
   return stelle.replaceChildren(knopf, fehler);
 }
 
-function seiteUnterhaltung(nummer) {
+// Adresse einer Unterhaltung an einer bestimmten Nachricht (#99): öffnet sie dort, mit Fokus und kurzer Hervorhebung.
+const nachrichtAdresse = (unterhaltung, nachricht) => `#/unterhaltung/${unterhaltung}/nachricht/${nachricht}`;
+const MARKIERT_MS = 3000;
+
+// `anNachricht`: Nummer der Nachricht, an die die Unterhaltung springt (leer: wie sonst).
+function seiteUnterhaltung(nummer, anNachricht = '') {
   const wurzel = el('div', { class: 'unterhaltung' });
   const kopf = el('div', { class: 'kopf-unterhaltung' });
   const karten = el('div', { class: 'einordnungen' });
@@ -454,6 +465,8 @@ function seiteUnterhaltung(nummer) {
     if (!ziel) return;
     ziel.focus();
     ziel.scrollIntoView({ block: 'center' });
+    ziel.classList.add('markiert');
+    setTimeout(() => ziel.classList.remove('markiert'), MARKIERT_MS);
   }
 
   function karte(e) {
@@ -500,13 +513,13 @@ function seiteUnterhaltung(nummer) {
       karten.append(...e.einordnungen.map(karte));
       offenKnopf(offen, unt);
       await nachladen(true);
+      if (anNachricht) await springen(anNachricht);
     } catch {
       fehler.fehler(t('web.fehler'));
     }
   })();
   frueher.addEventListener('click', () => nachladen(false).catch(() => { fehler.fehler(t('web.fehler')); }));
-  const zurueck = el('a', { class: 'zurueck', href: '#/eingang' }, el('span', { 'aria-hidden': 'true', text: '‹ ' }), t('web.nav.eingang'));
-  wurzel.append(zurueck, kopf, karten, fehler, frueher, verlauf, offen, original);
+  wurzel.append(zurueckLink('#/eingang'), kopf, karten, fehler, frueher, verlauf, offen, original);
   return wurzel;
 }
 
@@ -516,11 +529,9 @@ function seiteGeteilt(vorfilter = '') {
   return el('main', { class: 'geteilt', 'data-vorfilter': vorfilter }, seiteEingang(vorfilter), el('div', { class: 'detail' }));
 }
 
-function detailZeigen(wurzel, nummer) {
+function detailZeigen(wurzel, nummer, anNachricht = '') {
   wurzel.dataset.detail = nummer ? '1' : '';
-  wurzel.querySelector('.detail').replaceChildren(...(nummer ? [seiteUnterhaltung(nummer)] : []));
-  // „‹ Inbox“ führt zur Liste mit demselben Vorfilter zurück.
-  if (wurzel.dataset.vorfilter) wurzel.querySelector('.detail a.zurueck')?.setAttribute('href', '#/eingang/' + wurzel.dataset.vorfilter);
+  wurzel.querySelector('.detail').replaceChildren(...(nummer ? [seiteUnterhaltung(nummer, anNachricht)] : []));
   for (const a of wurzel.querySelectorAll('a.zeile')) {
     if (a.getAttribute('href') === '#/unterhaltung/' + nummer) a.setAttribute('aria-current', 'true');
     else a.removeAttribute('aria-current');
@@ -600,12 +611,22 @@ function seitePersonen() {
   return el('main', { class: 'personen-seite' }, el('h1', { text: t('web.nav.personen') }), feld, fehler, vorschlaege, liste, leer);
 }
 
-// „‹ Zurück“ der Person-Seite: dorthin, woher man kam (Today, Inbox, Unterhaltung, Meets, Termin), sonst People.
-function rueckweg() {
-  const ziele = [[/^#\/heute$/, 'web.nav.heute'], [/^#\/eingang$/, 'web.nav.eingang'], [/^#\/unterhaltung\/\d+$/, 'web.person.zurueck_unterhaltung'],
-    [/^#\/termine$/, 'web.nav.termine'], [/^#\/termine\/\d+$/, 'web.person.zurueck_termin'], [/^#\/personen$/, 'web.person.zurueck']];
-  const treffer = ziele.find(([muster]) => muster.test(vorigeSeite));
-  return treffer ? [vorigeSeite, t(treffer[1])] : ['#/personen', t('web.person.zurueck')];
+// „‹ Zurück“ von Unterhaltung, Termin und Person (#99): dorthin, woher man kam (die Seite davor im Weg-Stapel), sonst
+// `standard`. Liefert Ziel und Beschriftung.
+const RUECKWEGE = [[/^#\/heute$/, 'web.nav.heute'], [/^#\/ueberblick$/, 'web.ueberblick.titel'], [/^#\/eingang(\/wartet)?$/, 'web.nav.eingang'],
+  [/^#\/unterhaltung\/\d+(\/nachricht\/\d+)?$/, 'web.person.zurueck_unterhaltung'], [/^#\/termine$/, 'web.nav.termine'],
+  [/^#\/termine\/\d+$/, 'web.person.zurueck_termin'], [/^#\/suche$/, 'web.nav.suche'], [/^#\/personen\/\d+$/, 'web.rueckweg.person'],
+  [/^#\/personen$/, 'web.person.zurueck']];
+
+function rueckweg(standard) {
+  const davor = weg.length > 1 ? weg[weg.length - 2] : '';
+  const ziel = RUECKWEGE.some(([muster]) => muster.test(davor)) ? davor : standard;
+  return [ziel, t(RUECKWEGE.find(([muster]) => muster.test(ziel))[1])];
+}
+
+function zurueckLink(standard) {
+  const [ziel, text] = rueckweg(standard);
+  return el('a', { class: 'zurueck', href: ziel, text: '‹ ' + text });
 }
 
 // Name einer bekannten Person als Link zu ihrer Seite; ohne Person bleibt es Text.
@@ -879,8 +900,7 @@ function seitePerson(id) {
   }
 
   laden();
-  const [zurueckZiel, zurueckText] = rueckweg();
-  return el('main', { class: 'personen-seite' }, el('a', { class: 'zurueck', href: zurueckZiel, text: '‹ ' + zurueckText }), kopf, fehler, rest);
+  return el('main', { class: 'personen-seite' }, zurueckLink('#/personen'), kopf, fehler, rest);
 }
 
 // ---- Suche (Paket 4d-2) -----------------------------------------------------------------------------------------
@@ -1049,7 +1069,7 @@ function belegNummern(x) {
 function aussageZeile(aussage, nummern) {
   const belege = aussage.belege.map((b) => {
     const nr = nummern.get(b.id);
-    return el('a', { class: 'beleg', href: '#/unterhaltung/' + b.unterhaltung,
+    return el('a', { class: 'beleg', href: nachrichtAdresse(b.unterhaltung, b.id),
       'aria-label': t('web.unterhaltung.beleg') + ' ' + nr + ' (' + nachrichtZeit(b.zeit) + ')' }, el('span', { text: String(nr) }));
   });
   return el('li', {}, el('span', { text: aussage.text }), ' ', ...belege);
@@ -1317,7 +1337,7 @@ function belegBlock(h, entscheiden) {
   return el('div', { class: 'beleg-block' },
     el('p', { class: 'klein', text: fmt(t('web.termin.beleg'), { art: t('web.beleg.' + (h.nachricht.kanal === 'mail' ? 'mail' : 'nachricht')), wann: zeit }) }),
     ...(h.nachricht.betreff ? [el('p', { class: 'zitat', text: '„' + h.nachricht.betreff + '“' })] : []),
-    el('a', { class: 'unterhaltung-link', href: '#/unterhaltung/' + h.nachricht.unterhaltung, text: t('web.termin.unterhaltung') }),
+    el('a', { class: 'unterhaltung-link', href: nachrichtAdresse(h.nachricht.unterhaltung, h.nachricht.id), text: t('web.termin.unterhaltung') }),
     el('div', { class: 'knoepfe' }, ...knoepfe));
 }
 
@@ -1386,7 +1406,7 @@ function seiteTermin(id) {
   }
 
   laden();
-  return el('main', { class: 'termine-seite' }, el('a', { class: 'zurueck', href: '#/termine', text: '‹ ' + t('web.termin.zurueck') }), kopf, meta, fehler, woher, bisher);
+  return el('main', { class: 'termine-seite' }, zurueckLink('#/termine'), kopf, meta, fehler, woher, bisher);
 }
 
 // Zeit seit einem Zeitpunkt als Zahl mit Einheit („4 Minuten“), für „vor {dauer}“ und „seit {dauer}“.
@@ -1639,14 +1659,24 @@ function rahmen(aktiv, rest) {
   return [inhalt, nav];
 }
 
-// Die Seite davor (Hash) für „‹ Zurück“ der Person-Seite; nach dem Neuladen ist sie unbekannt.
-let vorigeSeite = '';
-let jetzigeSeite = '';
+// Weg-Stapel für „‹ Zurück“ (#99); nach dem Neuladen ist er leer. Eine Adresse, die schon im Stapel steht, schneidet
+// bis dorthin zurück (`rueckkehr`); ein Reiter (Adresse ohne Unterpunkt) beginnt einen neuen Stapel.
+let weg = [];
+let rueckkehr = false;
+
+function wegMerken(adresse) {
+  const stelle = weg.indexOf(adresse);
+  rueckkehr = stelle >= 0;
+  if (rueckkehr) weg = weg.slice(0, stelle + 1);
+  else if (/^#\/[^/]*$/.test(adresse)) weg = [adresse];
+  else weg.push(adresse);
+}
 
 function zeigen() {
-  const [erstes, rest] = location.hash.replace(/^#\//, '').split('/');
+  const [erstes, rest, unterpunkt, nr] = location.hash.replace(/^#\//, '').split('/');
   let ziel = erstes;
   const nummer = erstes === 'unterhaltung' && /^\d+$/.test(rest ?? '') ? rest : '';
+  const anNachricht = nummer && unterpunkt === 'nachricht' && /^\d+$/.test(nr ?? '') ? nr : '';
   if (nummer) ziel = 'eingang';
   const erlaubt = angemeldet ? [...NAV, 'ueberblick'] : OFFEN;
   if (!erlaubt.includes(ziel)) {
@@ -1654,17 +1684,17 @@ function zeigen() {
     // Ohne Adresse bleibt sie leer: Ein Umschreiben überschriebe einen gerade laufenden Wechsel der Adresse.
     if (location.hash) history.replaceState(null, '', '#/' + ziel);
   }
-  if (location.hash !== jetzigeSeite) [vorigeSeite, jetzigeSeite] = [jetzigeSeite, location.hash];
+  wegMerken(location.hash);
   const app = document.getElementById('app');
   document.body.classList.toggle('rahmen', angemeldet);
   const vorhanden = app.querySelector('.geteilt');
   if (angemeldet && ziel === 'eingang' && vorhanden && (nummer || vorhanden.dataset.vorfilter === (rest === 'wartet' ? rest : ''))) {
-    detailZeigen(vorhanden, nummer);
+    detailZeigen(vorhanden, nummer, anNachricht);
     return;
   }
   if (angemeldet) app.replaceChildren(...rahmen(ziel, rest));
   else app.replaceChildren(ziel === 'erstes-geraet' ? seiteErstesGeraet() : seiteAnmelden());
-  if (nummer) detailZeigen(app.querySelector('.geteilt'), nummer);
+  if (nummer) detailZeigen(app.querySelector('.geteilt'), nummer, anNachricht);
   else document.title = app.querySelector('h1').textContent;
 }
 
