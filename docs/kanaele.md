@@ -136,6 +136,8 @@ Ursprünglich entschieden: LinkedIn wird **voll über Beeper** angebunden, wie W
 
 - Der Betreiber ist genau einmal nötig, mit seinem Telefon, etwa 15 Minuten lang. In einem Fenster auf seinem eigenen Rechner tippt er seine Mail-Adresse für Beeper ein, dann den Code aus der Anmelde-Mail, und scannt nacheinander den Kopplungs-Code von Signal und von WhatsApp. Sonst drückt er nur Knöpfe; einen Befehl tippt er nicht. Die Schritte zeigt [das Bild mit erfundenen Daten](artifacts/5-beeper-probe/schritte.png).
 - Gibt es für die Mail-Adresse noch kein Beeper-Konto, zeigt das Fenster Beepers Nutzungsbedingungen und Datenschutzhinweise; nur mit „Ich stimme zu“ wird ein Konto angelegt. Bei Signal wählt er „Nachrichtenverlauf übertragen“, sonst lässt sich nicht messen, wie weit Beeper zurückreicht. WhatsApp kann er auslassen; dann läuft die Probe nur mit Signal.
+- **Weiterer Lauf mit bestehendem Konto:** Die Einrichtung sieht zuerst nach, ob Signal und WhatsApp noch verbunden sind, und wartet dafür je Netz bis zu 60 Sekunden. Was verbunden ist, wird übersprungen; ein Code erscheint nur für ein Netz, dessen Platz bei Beeper frei ist. Ist der Platz belegt, das Netz aber nicht verbunden, wird nichts neu gekoppelt: Die Einrichtung sagt es, endet und schaltet Beeper aus. Dasselbe gilt, wenn Beeper den gespeicherten Zugang ablehnt.
+- Ob eine Kopplung gelungen ist, entscheidet der Zustand des Netzes, nicht die Rückmeldung des Beeper-Werkzeugs: Im zweiten Lauf meldete es einen Fehler, obwohl WhatsApp verbunden war.
 - Bricht er ab, passt der Code dreimal nicht oder dauert die Einrichtung länger als 45 Minuten, wird Beeper sofort wieder ausgeschaltet.
 - Die Kopplungs-Codes erscheinen nur in diesem Fenster, nie in einem Issue, im Repo oder unter einer öffentlichen Adresse.
 - Beeper Server läuft nur für die Probe und ist nur vom Server selbst erreichbar; das prüft das Einrichten, bevor ein Konto verbunden wird.
@@ -150,6 +152,10 @@ Ursprünglich entschieden: LinkedIn wird **voll über Beeper** angebunden, wie W
 - Ausgewertet wird nach sieben Tagen; das Ergebnis kommt in dieses Dokument und in das Issue.
 
 **Warnzeichen und Anhalten:** Ein Wächter sieht alle fünf Minuten nach. Er hält Beeper sofort an und meldet es, wenn ein Konto neu verbunden werden will, eine Handlung verlangt oder abgeschaltet ist; wenn ein Konto verschwindet; wenn in Zustandstexten oder Protokollen von Sperre oder einem nicht erlaubten Programm die Rede ist; oder wenn eine Verbindung mehrfach hintereinander abreißt. Nach einem Anhalten wird nie von selbst neu verbunden; das entscheidet der Betreiber.
+
+**Zwei Kennungen je Netz:** Beeper kann ein Netz unter zwei Kennungen führen, eine davon abgeschaltet. Je Netz zählt ein Zustand: Eine abgeschaltete Kennung zählt nur, wenn es keine andere gibt; unter den übrigen zählt der schlechteste. Warntexte werden an allen Kennungen geprüft.
+
+**Programme:** `betrieb/beeper-probe/`, Installation in [`betrieb.md`](betrieb.md#beeper-probe-5).
 
 **Gut zu wissen:** Beeper Server legt in seinem Datenordner eine anonyme Kennung für die eigene Nutzungsstatistik an. Ob und was er damit sendet, wird in der Probe mit angesehen.
 

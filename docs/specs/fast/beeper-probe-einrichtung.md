@@ -92,3 +92,14 @@ Der dritte Lauf selbst (nur auf das Wort des Betreibers), der Abrufer für den D
 - Die neue Fassung ist auf dem Server installiert und stimmt mit dem Repo überein; Beeper-Dienst und beide Zeitgeber sind aus. In `/etc/beeper-probe.conf` sind Leitstand, Benutzer und Programm für Meldungen gesetzt.
 - `docs/kanaele.md` beschreibt Ablauf und Zugang so, wie sie sind; die Entscheidung zum Zugang steht in `docs/offene-entscheidungen.md`.
 - Issue #5 nennt den Stand und die neuen Texte im Wortlaut; es bleibt offen, bis die Messwoche ausgewertet ist.
+
+## Klarstellungen
+
+Vom Tech Lead am 25.12.2026 beim Schreiben der Tests festgelegt; Umfang und sichtbares Verhalten bleiben.
+
+- **Erst ausschalten, dann Hinweis:** Sagt ein Fenster „Beeper ist wieder ausgeschaltet“, ist Beeper zu diesem Zeitpunkt schon aus, auch wenn das Fenster offen bleibt.
+- **Warntext in der Einrichtung:** Trägt eine Kennung einen Warntext, hält die Einrichtung an wie der Wächter (Zustand „angehalten“, kein Koppeln, allgemeiner Abbruchtext).
+- **Beide Netze zuerst ansehen:** Bevor das erste Netz gekoppelt wird, steht für beide fest, ob sie verbunden, frei oder belegt sind. Ist eines belegt, wird auch das andere nicht gekoppelt.
+- **Geräteprüfung:** Geht der Abgleich in einen anderen Zustand als „bereit“ über, folgt die bisherige Aufforderung zum Bestätigen.
+- **Rückblick bei zwei aktiven Kennungen:** Es zählt der früheste Tag.
+- **Fehlt die ganze Einstellungsdatei,** endet die Einrichtung wie bisher sofort mit Hinweis.

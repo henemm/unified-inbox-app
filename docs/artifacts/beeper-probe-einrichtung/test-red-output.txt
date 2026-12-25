@@ -1,0 +1,722 @@
+===== Teil 1 von 2 =====
+FFFFFFFFFFFFFFFFFFFFFFFFFFF.FFF.F.                                       [100%]
+=================================== FAILURES ===================================
+_________ test_ac1_verbundene_netze_werden_nicht_gekoppelt[kennungen0] _________
+tests/test_beeper_probe.py:390: in test_ac1_verbundene_netze_werden_nicht_gekoppelt
+    assert nachbau.gekoppelt() == []
+E   AssertionError: assert ['local-signa...cal-whatsapp'] == []
+E     
+E     Left contains 2 more items, first extra item: 'local-signal'
+E     Use -v to get more diff
+_________ test_ac1_verbundene_netze_werden_nicht_gekoppelt[kennungen1] _________
+tests/test_beeper_probe.py:390: in test_ac1_verbundene_netze_werden_nicht_gekoppelt
+    assert nachbau.gekoppelt() == []
+E   AssertionError: assert ['local-signa...cal-whatsapp'] == []
+E     
+E     Left contains 2 more items, first extra item: 'local-signal'
+E     Use -v to get more diff
+_________ test_ac1_verbundene_netze_werden_nicht_gekoppelt[kennungen2] _________
+tests/test_beeper_probe.py:390: in test_ac1_verbundene_netze_werden_nicht_gekoppelt
+    assert nachbau.gekoppelt() == []
+E   AssertionError: assert ['local-signa...cal-whatsapp'] == []
+E     
+E     Left contains 2 more items, first extra item: 'local-signal'
+E     Use -v to get more diff
+_____ test_ac2_wartet_auf_ein_netz_das_erst_hochfaehrt[signal-connecting] ______
+tests/test_beeper_probe.py:401: in test_ac2_wartet_auf_ein_netz_das_erst_hochfaehrt
+    assert nachbau.gekoppelt() == []
+E   AssertionError: assert ['local-signa...cal-whatsapp'] == []
+E     
+E     Left contains 2 more items, first extra item: 'local-signal'
+E     Use -v to get more diff
+____ test_ac2_wartet_auf_ein_netz_das_erst_hochfaehrt[signal-disconnected] _____
+tests/test_beeper_probe.py:401: in test_ac2_wartet_auf_ein_netz_das_erst_hochfaehrt
+    assert nachbau.gekoppelt() == []
+E   AssertionError: assert ['local-signa...cal-whatsapp'] == []
+E     
+E     Left contains 2 more items, first extra item: 'local-signal'
+E     Use -v to get more diff
+________ test_ac2_wartet_auf_ein_netz_das_erst_hochfaehrt[signal-None] _________
+tests/test_beeper_probe.py:401: in test_ac2_wartet_auf_ein_netz_das_erst_hochfaehrt
+    assert nachbau.gekoppelt() == []
+E   AssertionError: assert ['local-signa...cal-whatsapp'] == []
+E     
+E     Left contains 2 more items, first extra item: 'local-signal'
+E     Use -v to get more diff
+____ test_ac2_wartet_auf_ein_netz_das_erst_hochfaehrt[whatsapp-connecting] _____
+tests/test_beeper_probe.py:401: in test_ac2_wartet_auf_ein_netz_das_erst_hochfaehrt
+    assert nachbau.gekoppelt() == []
+E   AssertionError: assert ['local-signa...cal-whatsapp'] == []
+E     
+E     Left contains 2 more items, first extra item: 'local-signal'
+E     Use -v to get more diff
+___ test_ac2_wartet_auf_ein_netz_das_erst_hochfaehrt[whatsapp-disconnected] ____
+tests/test_beeper_probe.py:401: in test_ac2_wartet_auf_ein_netz_das_erst_hochfaehrt
+    assert nachbau.gekoppelt() == []
+E   AssertionError: assert ['local-signa...cal-whatsapp'] == []
+E     
+E     Left contains 2 more items, first extra item: 'local-signal'
+E     Use -v to get more diff
+_______ test_ac2_wartet_auf_ein_netz_das_erst_hochfaehrt[whatsapp-None] ________
+tests/test_beeper_probe.py:401: in test_ac2_wartet_auf_ein_netz_das_erst_hochfaehrt
+    assert nachbau.gekoppelt() == []
+E   AssertionError: assert ['local-signa...cal-whatsapp'] == []
+E     
+E     Left contains 2 more items, first extra item: 'local-signal'
+E     Use -v to get more diff
+_____________________ test_ac3_nur_whatsapp_wird_gekoppelt _____________________
+tests/test_beeper_probe.py:408: in test_ac3_nur_whatsapp_wird_gekoppelt
+    assert nachbau.gekoppelt() == ["local-whatsapp"]
+E   AssertionError: assert ['local-signa...cal-whatsapp'] == ['local-whatsapp']
+E     
+E     At index 0 diff: 'local-signal' != 'local-whatsapp'
+E     Left contains one more item: 'local-whatsapp'
+E     Use -v to get more diff
+_______ test_ac4_belegter_platz_wird_nicht_gekoppelt[signal-kennungen0] ________
+tests/test_beeper_probe.py:418: in test_ac4_belegter_platz_wird_nicht_gekoppelt
+    assert nachbau.gekoppelt() == []
+E   AssertionError: assert ['local-signa...cal-whatsapp'] == []
+E     
+E     Left contains 2 more items, first extra item: 'local-signal'
+E     Use -v to get more diff
+_______ test_ac4_belegter_platz_wird_nicht_gekoppelt[signal-kennungen1] ________
+tests/test_beeper_probe.py:418: in test_ac4_belegter_platz_wird_nicht_gekoppelt
+    assert nachbau.gekoppelt() == []
+E   AssertionError: assert ['local-signa...cal-whatsapp'] == []
+E     
+E     Left contains 2 more items, first extra item: 'local-signal'
+E     Use -v to get more diff
+______ test_ac4_belegter_platz_wird_nicht_gekoppelt[whatsapp-kennungen0] _______
+tests/test_beeper_probe.py:418: in test_ac4_belegter_platz_wird_nicht_gekoppelt
+    assert nachbau.gekoppelt() == []
+E   AssertionError: assert ['local-signa...cal-whatsapp'] == []
+E     
+E     Left contains 2 more items, first extra item: 'local-signal'
+E     Use -v to get more diff
+______ test_ac4_belegter_platz_wird_nicht_gekoppelt[whatsapp-kennungen1] _______
+tests/test_beeper_probe.py:418: in test_ac4_belegter_platz_wird_nicht_gekoppelt
+    assert nachbau.gekoppelt() == []
+E   AssertionError: assert ['local-signa...cal-whatsapp'] == []
+E     
+E     Left contains 2 more items, first extra item: 'local-signal'
+E     Use -v to get more diff
+_ test_ac5_fehler_beim_koppeln_aber_verbunden_gilt_als_gelungen[signal-connected] _
+tests/test_beeper_probe.py:440: in test_ac5_fehler_beim_koppeln_aber_verbunden_gilt_als_gelungen
+    assert nachbau.gekoppelt() == [f"local-{netz}"]
+E   AssertionError: assert ['local-signa...cal-whatsapp'] == ['local-signal']
+E     
+E     Left contains 2 more items, first extra item: 'local-signal'
+E     Use -v to get more diff
+_ test_ac5_fehler_beim_koppeln_aber_verbunden_gilt_als_gelungen[signal-danach1] _
+tests/test_beeper_probe.py:440: in test_ac5_fehler_beim_koppeln_aber_verbunden_gilt_als_gelungen
+    assert nachbau.gekoppelt() == [f"local-{netz}"]
+E   AssertionError: assert ['local-signa...cal-whatsapp'] == ['local-signal']
+E     
+E     Left contains 2 more items, first extra item: 'local-signal'
+E     Use -v to get more diff
+_ test_ac5_fehler_beim_koppeln_aber_verbunden_gilt_als_gelungen[whatsapp-connected] _
+tests/test_beeper_probe.py:440: in test_ac5_fehler_beim_koppeln_aber_verbunden_gilt_als_gelungen
+    assert nachbau.gekoppelt() == [f"local-{netz}"]
+E   AssertionError: assert ['local-signa...cal-whatsapp'] == ['local-whatsapp']
+E     
+E     At index 0 diff: 'local-signal' != 'local-whatsapp'
+E     Left contains 2 more items, first extra item: 'local-whatsapp'
+E     Use -v to get more diff
+_ test_ac5_fehler_beim_koppeln_aber_verbunden_gilt_als_gelungen[whatsapp-danach1] _
+tests/test_beeper_probe.py:440: in test_ac5_fehler_beim_koppeln_aber_verbunden_gilt_als_gelungen
+    assert nachbau.gekoppelt() == [f"local-{netz}"]
+E   AssertionError: assert ['local-signa...cal-whatsapp'] == ['local-whatsapp']
+E     
+E     At index 0 diff: 'local-signal' != 'local-whatsapp'
+E     Left contains 2 more items, first extra item: 'local-whatsapp'
+E     Use -v to get more diff
+_____ test_fehler_beim_koppeln_und_platz_belegt_fuehrt_zum_hinweis[signal] _____
+tests/test_beeper_probe.py:450: in test_fehler_beim_koppeln_und_platz_belegt_fuehrt_zum_hinweis
+    assert nachbau.gekoppelt() == [f"local-{netz}"]
+E   AssertionError: assert ['local-signa...cal-whatsapp'] == ['local-signal']
+E     
+E     Left contains 2 more items, first extra item: 'local-signal'
+E     Use -v to get more diff
+____ test_fehler_beim_koppeln_und_platz_belegt_fuehrt_zum_hinweis[whatsapp] ____
+tests/test_beeper_probe.py:450: in test_fehler_beim_koppeln_und_platz_belegt_fuehrt_zum_hinweis
+    assert nachbau.gekoppelt() == [f"local-{netz}"]
+E   AssertionError: assert ['local-signa...cal-whatsapp'] == ['local-whatsapp']
+E     
+E     At index 0 diff: 'local-signal' != 'local-whatsapp'
+E     Left contains 2 more items, first extra item: 'local-whatsapp'
+E     Use -v to get more diff
+_______ test_fehler_beim_koppeln_und_platz_frei_zeigt_neuen_code[signal] _______
+tests/test_beeper_probe.py:459: in test_fehler_beim_koppeln_und_platz_frei_zeigt_neuen_code
+    assert nachbau.gekoppelt() == [f"local-{netz}"] * 2
+E   AssertionError: assert ['local-signa...cal-whatsapp'] == ['local-signa...local-signal']
+E     
+E     Left contains one more item: 'local-whatsapp'
+E     Use -v to get more diff
+______ test_fehler_beim_koppeln_und_platz_frei_zeigt_neuen_code[whatsapp] ______
+tests/test_beeper_probe.py:459: in test_fehler_beim_koppeln_und_platz_frei_zeigt_neuen_code
+    assert nachbau.gekoppelt() == [f"local-{netz}"] * 2
+E   AssertionError: assert ['local-signa...cal-whatsapp'] == ['local-whats...cal-whatsapp']
+E     
+E     At index 0 diff: 'local-signal' != 'local-whatsapp'
+E     Left contains one more item: 'local-whatsapp'
+E     Use -v to get more diff
+____________ test_ac10_abgleich_verlangt_keine_bestaetigung[folge0] ____________
+tests/test_beeper_probe.py:605: in test_ac10_abgleich_verlangt_keine_bestaetigung
+    assert nachbau.fenster("Neues Gerät bestätigen") == []
+E   AssertionError: assert [{'art': 'msg...: ['Weiter']}] == []
+E     
+E     Left contains one more item: {'art': 'msgbox', 'titel': 'Neues Gerät bestätigen', 'text': 'Beeper fragt jetzt auf einem anderen Gerät, auf dem du b...neue Gerät dazugehören darf.\n\nBestätige dort und folge danach den Hinweisen hier im Fenster.', 'knoepfe': ['Weiter']}
+E     Use -v to get more diff
+____________ test_ac10_abgleich_verlangt_keine_bestaetigung[folge1] ____________
+tests/test_beeper_probe.py:605: in test_ac10_abgleich_verlangt_keine_bestaetigung
+    assert nachbau.fenster("Neues Gerät bestätigen") == []
+E   AssertionError: assert [{'art': 'msg...: ['Weiter']}] == []
+E     
+E     Left contains one more item: {'art': 'msgbox', 'titel': 'Neues Gerät bestätigen', 'text': 'Beeper fragt jetzt auf einem anderen Gerät, auf dem du b...neue Gerät dazugehören darf.\n\nBestätige dort und folge danach den Hinweisen hier im Fenster.', 'knoepfe': ['Weiter']}
+E     Use -v to get more diff
+____________ test_ac10_abgleich_verlangt_keine_bestaetigung[folge2] ____________
+tests/test_beeper_probe.py:605: in test_ac10_abgleich_verlangt_keine_bestaetigung
+    assert nachbau.fenster("Neues Gerät bestätigen") == []
+E   AssertionError: assert [{'art': 'msg...: ['Weiter']}] == []
+E     
+E     Left contains one more item: {'art': 'msgbox', 'titel': 'Neues Gerät bestätigen', 'text': 'Beeper fragt jetzt auf einem anderen Gerät, auf dem du b...neue Gerät dazugehören darf.\n\nBestätige dort und folge danach den Hinweisen hier im Fenster.', 'knoepfe': ['Weiter']}
+E     Use -v to get more diff
+____________ test_ac10_abgleich_verlangt_keine_bestaetigung[folge3] ____________
+tests/test_beeper_probe.py:605: in test_ac10_abgleich_verlangt_keine_bestaetigung
+    assert nachbau.fenster("Neues Gerät bestätigen") == []
+E   AssertionError: assert [{'art': 'msg...: ['Weiter']}] == []
+E     
+E     Left contains one more item: {'art': 'msgbox', 'titel': 'Neues Gerät bestätigen', 'text': 'Beeper fragt jetzt auf einem anderen Gerät, auf dem du b...neue Gerät dazugehören darf.\n\nBestätige dort und folge danach den Hinweisen hier im Fenster.', 'knoepfe': ['Weiter']}
+E     Use -v to get more diff
+______________ test_text_willkommen_wenn_das_konto_schon_besteht _______________
+tests/test_beeper_probe.py:718: in test_text_willkommen_wenn_das_konto_schon_besteht
+    assert nachbau.fenster()[0]["text"] == absaetze(
+E   AssertionError: assert 'Das dauert e...usgeschaltet.' == 'Dein Beeper-...usgeschaltet.'
+E     
+E     - Dein Beeper-Konto ist schon angemeldet. Die Einrichtung sieht nach, ob Signal und WhatsApp noch verbunden sind, und startet dann die Probe. Das dauert wenige Minuten.
+E     + Das dauert etwa 15 Minuten. Du brauchst nur dein iPhone.
+E       
+E     - Halte dein iPhone bereit, falls doch ein QR-Code zu scannen ist.
+E     + So geht es: Mail-Adresse eintippen, Code aus der Mail eintippen, dann je einen QR-Code mit Signal und mit WhatsApp scannen. Sonst drückst du nur Knöpfe.
+E       ...
+E     
+E     ...Full output truncated, use '-vv' to show
+___________________________ test_text_beim_nachsehen ___________________________
+tests/test_beeper_probe.py:738: in test_text_beim_nachsehen
+    assert f"Einen Moment: Die Einrichtung sieht nach, ob {name} verbunden ist." in gezeigt
+E   AssertionError: assert 'Einen Moment: Die Einrichtung sieht nach, ob Signal verbunden ist.' in '\x1b[H\x1b[2J\x1b[3J Signal: Code mit dem iPhone scannen. Er gilt etwa eine Minute. \x1b[H\x1b[2J\x1b[3J WhatsApp: Co...rtig ist. Öffne WhatsApp auf dem iPhone wie gewohnt, mindestens alle zwölf Tage, sonst trennt WhatsApp die Verbindung.'
+___________________________ test_texte_der_kopplung ____________________________
+tests/test_beeper_probe.py:744: in test_texte_der_kopplung
+    assert nachbau.titel() == ["Beeper-Probe: Einrichtung", "Signal", "WhatsApp", "Fertig"]
+E   AssertionError: assert ['Beeper-Prob...pp', 'Fertig'] == ['Beeper-Prob...pp', 'Fertig']
+E     
+E     At index 1 diff: 'Schritt 1 von 2: Signal' != 'Signal'
+E     Use -v to get more diff
+_ test_text_fertig_nennt_die_uebertragung_nur_nach_neuer_kopplung_von_signal[gekoppelt0] _
+tests/test_beeper_probe.py:755: in test_text_fertig_nennt_die_uebertragung_nur_nach_neuer_kopplung_von_signal
+    assert (UEBERTRAGUNG in letztes["text"]) is ("signal" in gekoppelt)
+E   AssertionError: assert ('Lass Signal noch offen, bis dort die Übertragung fertig ist.' in 'Verbunden: Signal und WhatsApp.\n\nDie Probe läuft jetzt eine Woche, du musst nichts tun. Lass Signal noch offen, bis...tig ist.\nÖffne WhatsApp auf dem iPhone wie gewohnt, mindestens alle zwölf Tage, sonst trennt WhatsApp die Verbindung.') is ('signal' in ())
+_ test_text_fertig_nennt_die_uebertragung_nur_nach_neuer_kopplung_von_signal[gekoppelt2] _
+tests/test_beeper_probe.py:755: in test_text_fertig_nennt_die_uebertragung_nur_nach_neuer_kopplung_von_signal
+    assert (UEBERTRAGUNG in letztes["text"]) is ("signal" in gekoppelt)
+E   AssertionError: assert ('Lass Signal noch offen, bis dort die Übertragung fertig ist.' in 'Verbunden: Signal und WhatsApp.\n\nDie Probe läuft jetzt eine Woche, du musst nichts tun. Lass Signal noch offen, bis...tig ist.\nÖffne WhatsApp auf dem iPhone wie gewohnt, mindestens alle zwölf Tage, sonst trennt WhatsApp die Verbindung.') is ('signal' in ('whatsapp',))
+============================= slowest 4 durations ==============================
+1.19s call     tests/test_beeper_probe.py::test_text_willkommen_wenn_das_konto_schon_besteht
+1.14s call     tests/test_beeper_probe.py::test_ac10_abgleich_verlangt_keine_bestaetigung[folge2]
+1.12s call     tests/test_beeper_probe.py::test_fehler_beim_koppeln_und_platz_frei_zeigt_neuen_code[signal]
+1.06s call     tests/test_beeper_probe.py::test_text_willkommen_ohne_konto_bleibt
+=========================== short test summary info ============================
+FAILED tests/test_beeper_probe.py::test_ac1_verbundene_netze_werden_nicht_gekoppelt[kennungen0]
+FAILED tests/test_beeper_probe.py::test_ac1_verbundene_netze_werden_nicht_gekoppelt[kennungen1]
+FAILED tests/test_beeper_probe.py::test_ac1_verbundene_netze_werden_nicht_gekoppelt[kennungen2]
+FAILED tests/test_beeper_probe.py::test_ac2_wartet_auf_ein_netz_das_erst_hochfaehrt[signal-connecting]
+FAILED tests/test_beeper_probe.py::test_ac2_wartet_auf_ein_netz_das_erst_hochfaehrt[signal-disconnected]
+FAILED tests/test_beeper_probe.py::test_ac2_wartet_auf_ein_netz_das_erst_hochfaehrt[signal-None]
+FAILED tests/test_beeper_probe.py::test_ac2_wartet_auf_ein_netz_das_erst_hochfaehrt[whatsapp-connecting]
+FAILED tests/test_beeper_probe.py::test_ac2_wartet_auf_ein_netz_das_erst_hochfaehrt[whatsapp-disconnected]
+FAILED tests/test_beeper_probe.py::test_ac2_wartet_auf_ein_netz_das_erst_hochfaehrt[whatsapp-None]
+FAILED tests/test_beeper_probe.py::test_ac3_nur_whatsapp_wird_gekoppelt - Ass...
+FAILED tests/test_beeper_probe.py::test_ac4_belegter_platz_wird_nicht_gekoppelt[signal-kennungen0]
+FAILED tests/test_beeper_probe.py::test_ac4_belegter_platz_wird_nicht_gekoppelt[signal-kennungen1]
+FAILED tests/test_beeper_probe.py::test_ac4_belegter_platz_wird_nicht_gekoppelt[whatsapp-kennungen0]
+FAILED tests/test_beeper_probe.py::test_ac4_belegter_platz_wird_nicht_gekoppelt[whatsapp-kennungen1]
+FAILED tests/test_beeper_probe.py::test_ac5_fehler_beim_koppeln_aber_verbunden_gilt_als_gelungen[signal-connected]
+FAILED tests/test_beeper_probe.py::test_ac5_fehler_beim_koppeln_aber_verbunden_gilt_als_gelungen[signal-danach1]
+FAILED tests/test_beeper_probe.py::test_ac5_fehler_beim_koppeln_aber_verbunden_gilt_als_gelungen[whatsapp-connected]
+FAILED tests/test_beeper_probe.py::test_ac5_fehler_beim_koppeln_aber_verbunden_gilt_als_gelungen[whatsapp-danach1]
+FAILED tests/test_beeper_probe.py::test_fehler_beim_koppeln_und_platz_belegt_fuehrt_zum_hinweis[signal]
+FAILED tests/test_beeper_probe.py::test_fehler_beim_koppeln_und_platz_belegt_fuehrt_zum_hinweis[whatsapp]
+FAILED tests/test_beeper_probe.py::test_fehler_beim_koppeln_und_platz_frei_zeigt_neuen_code[signal]
+FAILED tests/test_beeper_probe.py::test_fehler_beim_koppeln_und_platz_frei_zeigt_neuen_code[whatsapp]
+FAILED tests/test_beeper_probe.py::test_ac10_abgleich_verlangt_keine_bestaetigung[folge0]
+FAILED tests/test_beeper_probe.py::test_ac10_abgleich_verlangt_keine_bestaetigung[folge1]
+FAILED tests/test_beeper_probe.py::test_ac10_abgleich_verlangt_keine_bestaetigung[folge2]
+FAILED tests/test_beeper_probe.py::test_ac10_abgleich_verlangt_keine_bestaetigung[folge3]
+FAILED tests/test_beeper_probe.py::test_text_willkommen_wenn_das_konto_schon_besteht
+FAILED tests/test_beeper_probe.py::test_text_beim_nachsehen - AssertionError:...
+FAILED tests/test_beeper_probe.py::test_texte_der_kopplung - AssertionError: ...
+FAILED tests/test_beeper_probe.py::test_text_fertig_nennt_die_uebertragung_nur_nach_neuer_kopplung_von_signal[gekoppelt0]
+FAILED tests/test_beeper_probe.py::test_text_fertig_nennt_die_uebertragung_nur_nach_neuer_kopplung_von_signal[gekoppelt2]
+31 failed, 3 passed, 117 deselected in 33.19s
+===== Teil 2 von 2 =====
+F.F....F...F...F...F...F...FFFFFFFFFFFFFFFF.FFFF.FFFFFFFFFFFFFFFFFFFFFFF [ 61%]
+FFFFFFFFFF......................FF...FFF...FF                            [100%]
+=================================== FAILURES ===================================
+_ test_ac6_waechter_laesst_abgeschaltete_zweite_kennung_gelten[signal-kennungen0] _
+tests/test_beeper_probe.py:471: in test_ac6_waechter_laesst_abgeschaltete_zweite_kennung_gelten
+    assert nachbau.datei("halt.log") == ""
+E   assert '{"grund": "s...:disabled"}\n' == ''
+E     
+E     + {"grund": "signal:disabled"}
+_ test_ac6_waechter_laesst_abgeschaltete_zweite_kennung_gelten[whatsapp-kennungen0] _
+tests/test_beeper_probe.py:471: in test_ac6_waechter_laesst_abgeschaltete_zweite_kennung_gelten
+    assert nachbau.datei("halt.log") == ""
+E   assert '{"grund": "w...:disabled"}\n' == ''
+E     
+E     + {"grund": "whatsapp:disabled"}
+________________ test_ac7_waechter_haelt_an[signal-kennungen3] _________________
+tests/test_beeper_probe.py:483: in test_ac7_waechter_haelt_an
+    assert nachbau.datei("halt.log"), "Wächter hat nicht angehalten"
+E   AssertionError: Wächter hat nicht angehalten
+E   assert ''
+E    +  where '' = datei('halt.log')
+E    +    where datei = <test_beeper_probe.Nachbau object at 0x71613f832750>.datei
+________________ test_ac7_waechter_haelt_an[signal-kennungen7] _________________
+tests/test_beeper_probe.py:483: in test_ac7_waechter_haelt_an
+    assert nachbau.datei("halt.log"), "Wächter hat nicht angehalten"
+E   AssertionError: Wächter hat nicht angehalten
+E   assert ''
+E    +  where '' = datei('halt.log')
+E    +    where datei = <test_beeper_probe.Nachbau object at 0x71613f8337d0>.datei
+________________ test_ac7_waechter_haelt_an[signal-kennungen11] ________________
+tests/test_beeper_probe.py:483: in test_ac7_waechter_haelt_an
+    assert nachbau.datei("halt.log"), "Wächter hat nicht angehalten"
+E   AssertionError: Wächter hat nicht angehalten
+E   assert ''
+E    +  where '' = datei('halt.log')
+E    +    where datei = <test_beeper_probe.Nachbau object at 0x71613f8331a0>.datei
+_______________ test_ac7_waechter_haelt_an[whatsapp-kennungen3] ________________
+tests/test_beeper_probe.py:483: in test_ac7_waechter_haelt_an
+    assert nachbau.datei("halt.log"), "Wächter hat nicht angehalten"
+E   AssertionError: Wächter hat nicht angehalten
+E   assert ''
+E    +  where '' = datei('halt.log')
+E    +    where datei = <test_beeper_probe.Nachbau object at 0x71613f83baa0>.datei
+_______________ test_ac7_waechter_haelt_an[whatsapp-kennungen7] ________________
+tests/test_beeper_probe.py:483: in test_ac7_waechter_haelt_an
+    assert nachbau.datei("halt.log"), "Wächter hat nicht angehalten"
+E   AssertionError: Wächter hat nicht angehalten
+E   assert ''
+E    +  where '' = datei('halt.log')
+E    +    where datei = <test_beeper_probe.Nachbau object at 0x71613f839310>.datei
+_______________ test_ac7_waechter_haelt_an[whatsapp-kennungen11] _______________
+tests/test_beeper_probe.py:483: in test_ac7_waechter_haelt_an
+    assert nachbau.datei("halt.log"), "Wächter hat nicht angehalten"
+E   AssertionError: Wächter hat nicht angehalten
+E   assert ''
+E    +  where '' = datei('halt.log')
+E    +    where datei = <test_beeper_probe.Nachbau object at 0x71613f83a990>.datei
+______ test_konten_nennt_je_netz_eine_zeile[connected-disabled-connected] ______
+tests/test_beeper_probe.py:496: in test_konten_nennt_je_netz_eine_zeile
+    assert sorted(lauf.stdout.splitlines()) == [f"signal {zusammen}", "whatsapp connected"]
+E   AssertionError: assert ['signal conn...pp connected'] == ['signal conn...pp connected']
+E     
+E     At index 1 diff: 'signal disabled' != 'whatsapp connected'
+E     Left contains one more item: 'whatsapp connected'
+E     Use -v to get more diff
+______ test_konten_nennt_je_netz_eine_zeile[disabled-connected-connected] ______
+tests/test_beeper_probe.py:496: in test_konten_nennt_je_netz_eine_zeile
+    assert sorted(lauf.stdout.splitlines()) == [f"signal {zusammen}", "whatsapp connected"]
+E   AssertionError: assert ['signal conn...pp connected'] == ['signal conn...pp connected']
+E     
+E     At index 1 diff: 'signal disabled' != 'whatsapp connected'
+E     Left contains one more item: 'whatsapp connected'
+E     Use -v to get more diff
+_______ test_konten_nennt_je_netz_eine_zeile[disabled-disabled-disabled] _______
+tests/test_beeper_probe.py:496: in test_konten_nennt_je_netz_eine_zeile
+    assert sorted(lauf.stdout.splitlines()) == [f"signal {zusammen}", "whatsapp connected"]
+E   AssertionError: assert ['signal disa...pp connected'] == ['signal disa...pp connected']
+E     
+E     At index 1 diff: 'signal disabled' != 'whatsapp connected'
+E     Left contains one more item: 'whatsapp connected'
+E     Use -v to get more diff
+____ test_konten_nennt_je_netz_eine_zeile[connected-connecting-connecting] _____
+tests/test_beeper_probe.py:496: in test_konten_nennt_je_netz_eine_zeile
+    assert sorted(lauf.stdout.splitlines()) == [f"signal {zusammen}", "whatsapp connected"]
+E   AssertionError: assert ['signal conn...pp connected'] == ['signal conn...pp connected']
+E     
+E     At index 0 diff: 'signal connected' != 'signal connecting'
+E     Left contains one more item: 'whatsapp connected'
+E     Use -v to get more diff
+____ test_konten_nennt_je_netz_eine_zeile[connecting-connected-connecting] _____
+tests/test_beeper_probe.py:496: in test_konten_nennt_je_netz_eine_zeile
+    assert sorted(lauf.stdout.splitlines()) == [f"signal {zusammen}", "whatsapp connected"]
+E   AssertionError: assert ['signal conn...pp connected'] == ['signal conn...pp connected']
+E     
+E     At index 0 diff: 'signal connected' != 'signal connecting'
+E     Left contains one more item: 'whatsapp connected'
+E     Use -v to get more diff
+__ test_konten_nennt_je_netz_eine_zeile[connecting-disconnected-disconnected] __
+tests/test_beeper_probe.py:496: in test_konten_nennt_je_netz_eine_zeile
+    assert sorted(lauf.stdout.splitlines()) == [f"signal {zusammen}", "whatsapp connected"]
+E   AssertionError: assert ['signal conn...pp connected'] == ['signal disc...pp connected']
+E     
+E     At index 0 diff: 'signal connecting' != 'signal disconnected'
+E     Left contains one more item: 'whatsapp connected'
+E     Use -v to get more diff
+__ test_konten_nennt_je_netz_eine_zeile[disconnected-connecting-disconnected] __
+tests/test_beeper_probe.py:496: in test_konten_nennt_je_netz_eine_zeile
+    assert sorted(lauf.stdout.splitlines()) == [f"signal {zusammen}", "whatsapp connected"]
+E   AssertionError: assert ['signal conn...pp connected'] == ['signal disc...pp connected']
+E     
+E     At index 0 diff: 'signal connecting' != 'signal disconnected'
+E     Left contains one more item: 'whatsapp connected'
+E     Use -v to get more diff
+__ test_konten_nennt_je_netz_eine_zeile[connected-disconnected-disconnected] ___
+tests/test_beeper_probe.py:496: in test_konten_nennt_je_netz_eine_zeile
+    assert sorted(lauf.stdout.splitlines()) == [f"signal {zusammen}", "whatsapp connected"]
+E   AssertionError: assert ['signal conn...pp connected'] == ['signal disc...pp connected']
+E     
+E     At index 0 diff: 'signal connected' != 'signal disconnected'
+E     Left contains one more item: 'whatsapp connected'
+E     Use -v to get more diff
+__ test_konten_nennt_je_netz_eine_zeile[disconnected-connected-disconnected] ___
+tests/test_beeper_probe.py:496: in test_konten_nennt_je_netz_eine_zeile
+    assert sorted(lauf.stdout.splitlines()) == [f"signal {zusammen}", "whatsapp connected"]
+E   AssertionError: assert ['signal conn...pp connected'] == ['signal disc...pp connected']
+E     
+E     At index 0 diff: 'signal connected' != 'signal disconnected'
+E     Left contains one more item: 'whatsapp connected'
+E     Use -v to get more diff
+___ test_konten_nennt_je_netz_eine_zeile[disconnected-disabled-disconnected] ___
+tests/test_beeper_probe.py:496: in test_konten_nennt_je_netz_eine_zeile
+    assert sorted(lauf.stdout.splitlines()) == [f"signal {zusammen}", "whatsapp connected"]
+E   AssertionError: assert ['signal disa...pp connected'] == ['signal disc...pp connected']
+E     
+E     At index 0 diff: 'signal disabled' != 'signal disconnected'
+E     Left contains one more item: 'whatsapp connected'
+E     Use -v to get more diff
+___ test_konten_nennt_je_netz_eine_zeile[disabled-disconnected-disconnected] ___
+tests/test_beeper_probe.py:496: in test_konten_nennt_je_netz_eine_zeile
+    assert sorted(lauf.stdout.splitlines()) == [f"signal {zusammen}", "whatsapp connected"]
+E   AssertionError: assert ['signal disa...pp connected'] == ['signal disc...pp connected']
+E     
+E     At index 0 diff: 'signal disabled' != 'signal disconnected'
+E     Left contains one more item: 'whatsapp connected'
+E     Use -v to get more diff
+_ test_konten_nennt_je_netz_eine_zeile[disconnected-reconnect_required-reconnect_required] _
+tests/test_beeper_probe.py:496: in test_konten_nennt_je_netz_eine_zeile
+    assert sorted(lauf.stdout.splitlines()) == [f"signal {zusammen}", "whatsapp connected"]
+E   AssertionError: assert ['signal disc...pp connected'] == ['signal reco...pp connected']
+E     
+E     At index 0 diff: 'signal disconnected' != 'signal reconnect_required'
+E     Left contains one more item: 'whatsapp connected'
+E     Use -v to get more diff
+_ test_konten_nennt_je_netz_eine_zeile[reconnect_required-disconnected-reconnect_required] _
+tests/test_beeper_probe.py:496: in test_konten_nennt_je_netz_eine_zeile
+    assert sorted(lauf.stdout.splitlines()) == [f"signal {zusammen}", "whatsapp connected"]
+E   AssertionError: assert ['signal disc...pp connected'] == ['signal reco...pp connected']
+E     
+E     At index 0 diff: 'signal disconnected' != 'signal reconnect_required'
+E     Left contains one more item: 'whatsapp connected'
+E     Use -v to get more diff
+_______ test_konten_meldet_abgelehnten_zugang_mit_eigenem_code[401-True] _______
+tests/test_beeper_probe.py:503: in test_konten_meldet_abgelehnten_zugang_mit_eigenem_code
+    assert rc != 0 and (rc == 3) is erwartet
+E   assert (1 != 0 and (1 == 3) is True)
+_______ test_konten_meldet_abgelehnten_zugang_mit_eigenem_code[403-True] _______
+tests/test_beeper_probe.py:503: in test_konten_meldet_abgelehnten_zugang_mit_eigenem_code
+    assert rc != 0 and (rc == 3) is erwartet
+E   assert (1 != 0 and (1 == 3) is True)
+_________ test_ac8_messung_nutzt_die_aktive_kennung[signal-kennungen0] _________
+tests/test_beeper_probe.py:515: in test_ac8_messung_nutzt_die_aktive_kennung
+    assert wert["konten"] == {netz: "connected", anderes(netz): "connected"}
+E   AssertionError: assert {'signal': 'd...: 'connected'} == {'signal': 'c...: 'connected'}
+E     
+E     Omitting 1 identical items, use -vv to show
+E     Differing items:
+E     {'signal': 'disabled'} != {'signal': 'connected'}
+E     Use -v to get more diff
+_________ test_ac8_messung_nutzt_die_aktive_kennung[signal-kennungen1] _________
+tests/test_beeper_probe.py:518: in test_ac8_messung_nutzt_die_aktive_kennung
+    assert not [p for _, p in nachbau.aufrufe("anfrage") if f"accountIDs={alt}" in p]
+E   AssertionError: assert not ['/v1/messages/search?accountIDs=signal-1&dateBefore=2026-12-25T07%3A41%3A02Z&limit=1', '/v1/messages/search?accountID...-12T02%3A49%3A20Z&limit=1', '/v1/messages/search?accountIDs=signal-1&dateBefore=2019-09-05T08%3A18%3A44Z&limit=1', ...]
+________ test_ac8_messung_nutzt_die_aktive_kennung[whatsapp-kennungen0] ________
+tests/test_beeper_probe.py:515: in test_ac8_messung_nutzt_die_aktive_kennung
+    assert wert["konten"] == {netz: "connected", anderes(netz): "connected"}
+E   AssertionError: assert {'whatsapp': ...: 'connected'} == {'whatsapp': ...: 'connected'}
+E     
+E     Omitting 1 identical items, use -vv to show
+E     Differing items:
+E     {'whatsapp': 'disabled'} != {'whatsapp': 'connected'}
+E     Use -v to get more diff
+________ test_ac8_messung_nutzt_die_aktive_kennung[whatsapp-kennungen1] ________
+tests/test_beeper_probe.py:518: in test_ac8_messung_nutzt_die_aktive_kennung
+    assert not [p for _, p in nachbau.aufrufe("anfrage") if f"accountIDs={alt}" in p]
+E   AssertionError: assert not ['/v1/messages/search?accountIDs=whatsapp-1&dateBefore=2026-12-25T07%3A41%3A02Z&limit=1', '/v1/messages/search?account...2T02%3A49%3A20Z&limit=1', '/v1/messages/search?accountIDs=whatsapp-1&dateBefore=2019-09-05T08%3A18%3A44Z&limit=1', ...]
+_______________ test_ac9_einrichtung_holt_keinen_anderen_zugang ________________
+tests/test_beeper_probe.py:540: in test_ac9_einrichtung_holt_keinen_anderen_zugang
+    assert set(nachbau.aufrufe("anfrage")) <= erlaubt
+E   AssertionError: assert {('GET', '/v1...th/register')} <= {('GET', '/v1..., '/v1/info')}
+E     
+E     Extra items in the left set:
+E     ('POST', '/oauth/register')
+_________________ test_ac9_befehl_lesetoken_gibt_es_nicht_mehr _________________
+tests/test_beeper_probe.py:545: in test_ac9_befehl_lesetoken_gibt_es_nicht_mehr
+    assert nachbau.aufrufe("anfrage") == []
+E   AssertionError: assert [('POST', '/oauth/register')] == []
+E     
+E     Left contains one more item: ('POST', '/oauth/register')
+E     Use -v to get more diff
+_ test_ac9b_nicht_gelistete_anfrage_geht_nie_hinaus[POST-/v1/chats/x/messages] _
+tests/test_beeper_probe.py:579: in test_ac9b_nicht_gelistete_anfrage_geht_nie_hinaus
+    with pytest.raises(Exception):  # noqa: B017  welche Ausnahme, bleibt der Umsetzung überlassen
+E   Failed: DID NOT RAISE Exception
+___ test_ac9b_nicht_gelistete_anfrage_geht_nie_hinaus[POST-/v1/chats/x/read] ___
+tests/test_beeper_probe.py:579: in test_ac9b_nicht_gelistete_anfrage_geht_nie_hinaus
+    with pytest.raises(Exception):  # noqa: B017  welche Ausnahme, bleibt der Umsetzung überlassen
+E   Failed: DID NOT RAISE Exception
+_____ test_ac9b_nicht_gelistete_anfrage_geht_nie_hinaus[POST-/v1/accounts] _____
+tests/test_beeper_probe.py:579: in test_ac9b_nicht_gelistete_anfrage_geht_nie_hinaus
+    with pytest.raises(Exception):  # noqa: B017  welche Ausnahme, bleibt der Umsetzung überlassen
+E   Failed: DID NOT RAISE Exception
+___ test_ac9b_nicht_gelistete_anfrage_geht_nie_hinaus[POST-/oauth/register] ____
+tests/test_beeper_probe.py:579: in test_ac9b_nicht_gelistete_anfrage_geht_nie_hinaus
+    with pytest.raises(Exception):  # noqa: B017  welche Ausnahme, bleibt der Umsetzung überlassen
+E   Failed: DID NOT RAISE Exception
+______ test_ac9b_nicht_gelistete_anfrage_geht_nie_hinaus[PUT-/v1/chats/x] ______
+tests/test_beeper_probe.py:579: in test_ac9b_nicht_gelistete_anfrage_geht_nie_hinaus
+    with pytest.raises(Exception):  # noqa: B017  welche Ausnahme, bleibt der Umsetzung überlassen
+E   Failed: DID NOT RAISE Exception
+_____ test_ac9b_nicht_gelistete_anfrage_geht_nie_hinaus[PATCH-/v1/chats/x] _____
+tests/test_beeper_probe.py:579: in test_ac9b_nicht_gelistete_anfrage_geht_nie_hinaus
+    with pytest.raises(Exception):  # noqa: B017  welche Ausnahme, bleibt der Umsetzung überlassen
+E   Failed: DID NOT RAISE Exception
+____ test_ac9b_nicht_gelistete_anfrage_geht_nie_hinaus[DELETE-/v1/chats/x] _____
+tests/test_beeper_probe.py:579: in test_ac9b_nicht_gelistete_anfrage_geht_nie_hinaus
+    with pytest.raises(Exception):  # noqa: B017  welche Ausnahme, bleibt der Umsetzung überlassen
+E   Failed: DID NOT RAISE Exception
+____ test_ac9b_nicht_gelistete_anfrage_geht_nie_hinaus[DELETE-/v1/accounts] ____
+tests/test_beeper_probe.py:579: in test_ac9b_nicht_gelistete_anfrage_geht_nie_hinaus
+    with pytest.raises(Exception):  # noqa: B017  welche Ausnahme, bleibt der Umsetzung überlassen
+E   Failed: DID NOT RAISE Exception
+___________ test_ac9b_nicht_gelistete_anfrage_geht_nie_hinaus[GET-/] ___________
+tests/test_beeper_probe.py:579: in test_ac9b_nicht_gelistete_anfrage_geht_nie_hinaus
+    with pytest.raises(Exception):  # noqa: B017  welche Ausnahme, bleibt der Umsetzung überlassen
+E   Failed: DID NOT RAISE Exception
+_______ test_ac9b_nicht_gelistete_anfrage_geht_nie_hinaus[GET-/v1/info] ________
+tests/test_beeper_probe.py:579: in test_ac9b_nicht_gelistete_anfrage_geht_nie_hinaus
+    with pytest.raises(Exception):  # noqa: B017  welche Ausnahme, bleibt der Umsetzung überlassen
+E   Failed: DID NOT RAISE Exception
+_____ test_ac9b_nicht_gelistete_anfrage_geht_nie_hinaus[GET-/v1/app/setup] _____
+tests/test_beeper_probe.py:579: in test_ac9b_nicht_gelistete_anfrage_geht_nie_hinaus
+    with pytest.raises(Exception):  # noqa: B017  welche Ausnahme, bleibt der Umsetzung überlassen
+E   Failed: DID NOT RAISE Exception
+___ test_ac9b_nicht_gelistete_anfrage_geht_nie_hinaus[GET-/oauth/authorize] ____
+tests/test_beeper_probe.py:579: in test_ac9b_nicht_gelistete_anfrage_geht_nie_hinaus
+    with pytest.raises(Exception):  # noqa: B017  welche Ausnahme, bleibt der Umsetzung überlassen
+E   Failed: DID NOT RAISE Exception
+____ test_ac9b_nicht_gelistete_anfrage_geht_nie_hinaus[GET-/v1/accounts/x] _____
+tests/test_beeper_probe.py:579: in test_ac9b_nicht_gelistete_anfrage_geht_nie_hinaus
+    with pytest.raises(Exception):  # noqa: B017  welche Ausnahme, bleibt der Umsetzung überlassen
+E   Failed: DID NOT RAISE Exception
+___ test_ac9b_nicht_gelistete_anfrage_geht_nie_hinaus[GET-/v1/chats/x/read] ____
+tests/test_beeper_probe.py:579: in test_ac9b_nicht_gelistete_anfrage_geht_nie_hinaus
+    with pytest.raises(Exception):  # noqa: B017  welche Ausnahme, bleibt der Umsetzung überlassen
+E   Failed: DID NOT RAISE Exception
+_ test_ac9b_nicht_gelistete_anfrage_geht_nie_hinaus[GET-/v1/chats/x/messages/1] _
+tests/test_beeper_probe.py:579: in test_ac9b_nicht_gelistete_anfrage_geht_nie_hinaus
+    with pytest.raises(Exception):  # noqa: B017  welche Ausnahme, bleibt der Umsetzung überlassen
+E   Failed: DID NOT RAISE Exception
+_____ test_ac9b_nicht_gelistete_anfrage_geht_nie_hinaus[GET-/v1/messages] ______
+tests/test_beeper_probe.py:579: in test_ac9b_nicht_gelistete_anfrage_geht_nie_hinaus
+    with pytest.raises(Exception):  # noqa: B017  welche Ausnahme, bleibt der Umsetzung überlassen
+E   Failed: DID NOT RAISE Exception
+_____ test_ac9b_nicht_gelistete_anfrage_geht_nie_hinaus[GET-/v2/accounts] ______
+tests/test_beeper_probe.py:579: in test_ac9b_nicht_gelistete_anfrage_geht_nie_hinaus
+    with pytest.raises(Exception):  # noqa: B017  welche Ausnahme, bleibt der Umsetzung überlassen
+E   Failed: DID NOT RAISE Exception
+______ test_ac9b_nicht_gelistete_anfrage_geht_nie_hinaus[GET-/v1/chats/] _______
+tests/test_beeper_probe.py:579: in test_ac9b_nicht_gelistete_anfrage_geht_nie_hinaus
+    with pytest.raises(Exception):  # noqa: B017  welche Ausnahme, bleibt der Umsetzung überlassen
+E   Failed: DID NOT RAISE Exception
+__ test_ac9b_nicht_gelistete_anfrage_geht_nie_hinaus[GET-/v1/chats//messages] __
+tests/test_beeper_probe.py:579: in test_ac9b_nicht_gelistete_anfrage_geht_nie_hinaus
+    with pytest.raises(Exception):  # noqa: B017  welche Ausnahme, bleibt der Umsetzung überlassen
+E   Failed: DID NOT RAISE Exception
+_____ test_ac9b_nicht_gelistete_anfrage_geht_nie_hinaus[GET-//v1/accounts] _____
+tests/test_beeper_probe.py:579: in test_ac9b_nicht_gelistete_anfrage_geht_nie_hinaus
+    with pytest.raises(Exception):  # noqa: B017  welche Ausnahme, bleibt der Umsetzung überlassen
+E   Failed: DID NOT RAISE Exception
+__ test_ac9b_nicht_gelistete_anfrage_geht_nie_hinaus[GET-/v1/chats/../oauth] ___
+tests/test_beeper_probe.py:579: in test_ac9b_nicht_gelistete_anfrage_geht_nie_hinaus
+    with pytest.raises(Exception):  # noqa: B017  welche Ausnahme, bleibt der Umsetzung überlassen
+E   Failed: DID NOT RAISE Exception
+_____ test_ac9b_nicht_gelistete_anfrage_geht_nie_hinaus[GET-/v1/chats/..] ______
+tests/test_beeper_probe.py:579: in test_ac9b_nicht_gelistete_anfrage_geht_nie_hinaus
+    with pytest.raises(Exception):  # noqa: B017  welche Ausnahme, bleibt der Umsetzung überlassen
+E   Failed: DID NOT RAISE Exception
+_ test_ac9b_nicht_gelistete_anfrage_geht_nie_hinaus[GET-/v1/chats/../messages] _
+tests/test_beeper_probe.py:579: in test_ac9b_nicht_gelistete_anfrage_geht_nie_hinaus
+    with pytest.raises(Exception):  # noqa: B017  welche Ausnahme, bleibt der Umsetzung überlassen
+E   Failed: DID NOT RAISE Exception
+___ test_ac9b_nicht_gelistete_anfrage_geht_nie_hinaus[GET-/v1/chats/%2e%2e] ____
+tests/test_beeper_probe.py:579: in test_ac9b_nicht_gelistete_anfrage_geht_nie_hinaus
+    with pytest.raises(Exception):  # noqa: B017  welche Ausnahme, bleibt der Umsetzung überlassen
+E   Failed: DID NOT RAISE Exception
+_ test_ac9b_nicht_gelistete_anfrage_geht_nie_hinaus[GET-/v1/chats/%2E%2E/messages] _
+tests/test_beeper_probe.py:579: in test_ac9b_nicht_gelistete_anfrage_geht_nie_hinaus
+    with pytest.raises(Exception):  # noqa: B017  welche Ausnahme, bleibt der Umsetzung überlassen
+E   Failed: DID NOT RAISE Exception
+__ test_ac9b_nicht_gelistete_anfrage_geht_nie_hinaus[GET-/v1/chats/x%2Fread] ___
+tests/test_beeper_probe.py:579: in test_ac9b_nicht_gelistete_anfrage_geht_nie_hinaus
+    with pytest.raises(Exception):  # noqa: B017  welche Ausnahme, bleibt der Umsetzung überlassen
+E   Failed: DID NOT RAISE Exception
+_ test_ac9b_nicht_gelistete_anfrage_geht_nie_hinaus[GET-/v1/chats/..%2f..%2foauth] _
+tests/test_beeper_probe.py:579: in test_ac9b_nicht_gelistete_anfrage_geht_nie_hinaus
+    with pytest.raises(Exception):  # noqa: B017  welche Ausnahme, bleibt der Umsetzung überlassen
+E   Failed: DID NOT RAISE Exception
+___ test_ac9b_nicht_gelistete_anfrage_geht_nie_hinaus[GET-/v1/accounts?x=1] ____
+tests/test_beeper_probe.py:579: in test_ac9b_nicht_gelistete_anfrage_geht_nie_hinaus
+    with pytest.raises(Exception):  # noqa: B017  welche Ausnahme, bleibt der Umsetzung überlassen
+E   Failed: DID NOT RAISE Exception
+_ test_ac9b_nicht_gelistete_anfrage_geht_nie_hinaus[GET-/v1/chats/x?y=/messages] _
+tests/test_beeper_probe.py:579: in test_ac9b_nicht_gelistete_anfrage_geht_nie_hinaus
+    with pytest.raises(Exception):  # noqa: B017  welche Ausnahme, bleibt der Umsetzung überlassen
+E   Failed: DID NOT RAISE Exception
+_____ test_ac9b_nicht_gelistete_anfrage_geht_nie_hinaus[GET-/v1/chats/x#y] _____
+tests/test_beeper_probe.py:579: in test_ac9b_nicht_gelistete_anfrage_geht_nie_hinaus
+    with pytest.raises(Exception):  # noqa: B017  welche Ausnahme, bleibt der Umsetzung überlassen
+E   Failed: DID NOT RAISE Exception
+____ test_ac9b_nicht_gelistete_anfrage_geht_nie_hinaus[GET-/v1/accounts\n] _____
+tests/test_beeper_probe.py:579: in test_ac9b_nicht_gelistete_anfrage_geht_nie_hinaus
+    with pytest.raises(Exception):  # noqa: B017  welche Ausnahme, bleibt der Umsetzung überlassen
+E   Failed: DID NOT RAISE Exception
+__________ test_ac13_abgelehnter_zugang_beendet_die_einrichtung[401] ___________
+tests/test_beeper_probe.py:687: in test_ac13_abgelehnter_zugang_beendet_die_einrichtung
+    assert nachbau.gekoppelt() == []
+E   AssertionError: assert ['local-signa...cal-whatsapp'] == []
+E     
+E     Left contains 2 more items, first extra item: 'local-signal'
+E     Use -v to get more diff
+__________ test_ac13_abgelehnter_zugang_beendet_die_einrichtung[403] ___________
+tests/test_beeper_probe.py:687: in test_ac13_abgelehnter_zugang_beendet_die_einrichtung
+    assert nachbau.gekoppelt() == []
+E   AssertionError: assert ['local-signa...cal-whatsapp'] == []
+E     
+E     Left contains 2 more items, first extra item: 'local-signal'
+E     Use -v to get more diff
+________ test_einrichtung_meldet_nur_mit_allen_angaben[MELDE_BENUTZER] _________
+tests/test_beeper_probe.py:766: in test_einrichtung_meldet_nur_mit_allen_angaben
+    assert ziele == ([] if ohne else [["send", KONF["LEITSTAND"]]])
+E   AssertionError: assert [['send', 'le...nd-beispiel']] == []
+E     
+E     Left contains one more item: ['send', 'leitstand-beispiel']
+E     Use -v to get more diff
+________ test_einrichtung_meldet_nur_mit_allen_angaben[MELDE_PROGRAMM] _________
+tests/test_beeper_probe.py:766: in test_einrichtung_meldet_nur_mit_allen_angaben
+    assert ziele == ([] if ohne else [["send", KONF["LEITSTAND"]]])
+E   AssertionError: assert [['send', 'le...nd-beispiel']] == []
+E     
+E     Left contains one more item: ['send', 'leitstand-beispiel']
+E     Use -v to get more diff
+_______________ test_waechter_meldet_nur_mit_allen_angaben[None] _______________
+tests/test_beeper_probe.py:778: in test_waechter_meldet_nur_mit_allen_angaben
+    assert gemeldet == ([] if ohne else [erwartet])
+E   AssertionError: assert [] == [['-u', 'beis...nd-beispiel']]
+E     
+E     Right contains one more item: ['-u', 'beispielnutzer', '-H', '<tmp>/pytest-17288/test_waechter_meldet_nur_mit_a0/stubs/melder', 'send', 'leitstand-beispiel']
+E     Use -v to get more diff
+______________________ test_ac12_keine_daten_der_instanz _______________________
+tests/test_beeper_probe.py:802: in test_ac12_keine_daten_der_instanz
+    assert funde == []
+E   AssertionError: assert ['beeper-prob...Adresse', ...] == []
+E     
+E     Left contains 10 more items, first extra item: 'beeper-probe:16: Heimatpfad'
+E     Use -v to get more diff
+______________________ test_ac12_vorlagen_liegen_im_repo _______________________
+tests/test_beeper_probe.py:808: in test_ac12_vorlagen_liegen_im_repo
+    assert {p.name for p in IM_REPO.glob("*.service")} | {p.name for p in IM_REPO.glob("*.timer")} == dienste
+E   AssertionError: assert set() == {'beeper-prob...rver.service'}
+E     
+E     Extra items in the right set:
+E     'beeper-probe-messung.timer'
+E     'beeper-probe-waechter.service'
+E     'beeper-server.service'
+E     'beeper-probe-messung.service'
+E     'beeper-probe-waechter.timer'
+E     Use -v to get more diff
+============================= slowest 4 durations ==============================
+2.39s call     tests/test_beeper_probe.py::test_ac11_nach_jedem_abbruch_ist_alles_aus[dienst-startet-nicht]
+1.37s call     tests/test_beeper_probe.py::test_ac11_nach_jedem_abbruch_ist_alles_aus[zeitgrenze]
+1.27s call     tests/test_beeper_probe.py::test_ac13_abgelehnter_zugang_beendet_die_einrichtung[401]
+1.26s call     tests/test_beeper_probe.py::test_neu_angelegtes_konto_bekommt_seinen_schluessel
+=========================== short test summary info ============================
+FAILED tests/test_beeper_probe.py::test_ac6_waechter_laesst_abgeschaltete_zweite_kennung_gelten[signal-kennungen0]
+FAILED tests/test_beeper_probe.py::test_ac6_waechter_laesst_abgeschaltete_zweite_kennung_gelten[whatsapp-kennungen0]
+FAILED tests/test_beeper_probe.py::test_ac7_waechter_haelt_an[signal-kennungen3]
+FAILED tests/test_beeper_probe.py::test_ac7_waechter_haelt_an[signal-kennungen7]
+FAILED tests/test_beeper_probe.py::test_ac7_waechter_haelt_an[signal-kennungen11]
+FAILED tests/test_beeper_probe.py::test_ac7_waechter_haelt_an[whatsapp-kennungen3]
+FAILED tests/test_beeper_probe.py::test_ac7_waechter_haelt_an[whatsapp-kennungen7]
+FAILED tests/test_beeper_probe.py::test_ac7_waechter_haelt_an[whatsapp-kennungen11]
+FAILED tests/test_beeper_probe.py::test_konten_nennt_je_netz_eine_zeile[connected-disabled-connected]
+FAILED tests/test_beeper_probe.py::test_konten_nennt_je_netz_eine_zeile[disabled-connected-connected]
+FAILED tests/test_beeper_probe.py::test_konten_nennt_je_netz_eine_zeile[disabled-disabled-disabled]
+FAILED tests/test_beeper_probe.py::test_konten_nennt_je_netz_eine_zeile[connected-connecting-connecting]
+FAILED tests/test_beeper_probe.py::test_konten_nennt_je_netz_eine_zeile[connecting-connected-connecting]
+FAILED tests/test_beeper_probe.py::test_konten_nennt_je_netz_eine_zeile[connecting-disconnected-disconnected]
+FAILED tests/test_beeper_probe.py::test_konten_nennt_je_netz_eine_zeile[disconnected-connecting-disconnected]
+FAILED tests/test_beeper_probe.py::test_konten_nennt_je_netz_eine_zeile[connected-disconnected-disconnected]
+FAILED tests/test_beeper_probe.py::test_konten_nennt_je_netz_eine_zeile[disconnected-connected-disconnected]
+FAILED tests/test_beeper_probe.py::test_konten_nennt_je_netz_eine_zeile[disconnected-disabled-disconnected]
+FAILED tests/test_beeper_probe.py::test_konten_nennt_je_netz_eine_zeile[disabled-disconnected-disconnected]
+FAILED tests/test_beeper_probe.py::test_konten_nennt_je_netz_eine_zeile[disconnected-reconnect_required-reconnect_required]
+FAILED tests/test_beeper_probe.py::test_konten_nennt_je_netz_eine_zeile[reconnect_required-disconnected-reconnect_required]
+FAILED tests/test_beeper_probe.py::test_konten_meldet_abgelehnten_zugang_mit_eigenem_code[401-True]
+FAILED tests/test_beeper_probe.py::test_konten_meldet_abgelehnten_zugang_mit_eigenem_code[403-True]
+FAILED tests/test_beeper_probe.py::test_ac8_messung_nutzt_die_aktive_kennung[signal-kennungen0]
+FAILED tests/test_beeper_probe.py::test_ac8_messung_nutzt_die_aktive_kennung[signal-kennungen1]
+FAILED tests/test_beeper_probe.py::test_ac8_messung_nutzt_die_aktive_kennung[whatsapp-kennungen0]
+FAILED tests/test_beeper_probe.py::test_ac8_messung_nutzt_die_aktive_kennung[whatsapp-kennungen1]
+FAILED tests/test_beeper_probe.py::test_ac9_einrichtung_holt_keinen_anderen_zugang
+FAILED tests/test_beeper_probe.py::test_ac9_befehl_lesetoken_gibt_es_nicht_mehr
+FAILED tests/test_beeper_probe.py::test_ac9b_nicht_gelistete_anfrage_geht_nie_hinaus[POST-/v1/chats/x/messages]
+FAILED tests/test_beeper_probe.py::test_ac9b_nicht_gelistete_anfrage_geht_nie_hinaus[POST-/v1/chats/x/read]
+FAILED tests/test_beeper_probe.py::test_ac9b_nicht_gelistete_anfrage_geht_nie_hinaus[POST-/v1/accounts]
+FAILED tests/test_beeper_probe.py::test_ac9b_nicht_gelistete_anfrage_geht_nie_hinaus[POST-/oauth/register]
+FAILED tests/test_beeper_probe.py::test_ac9b_nicht_gelistete_anfrage_geht_nie_hinaus[PUT-/v1/chats/x]
+FAILED tests/test_beeper_probe.py::test_ac9b_nicht_gelistete_anfrage_geht_nie_hinaus[PATCH-/v1/chats/x]
+FAILED tests/test_beeper_probe.py::test_ac9b_nicht_gelistete_anfrage_geht_nie_hinaus[DELETE-/v1/chats/x]
+FAILED tests/test_beeper_probe.py::test_ac9b_nicht_gelistete_anfrage_geht_nie_hinaus[DELETE-/v1/accounts]
+FAILED tests/test_beeper_probe.py::test_ac9b_nicht_gelistete_anfrage_geht_nie_hinaus[GET-/]
+FAILED tests/test_beeper_probe.py::test_ac9b_nicht_gelistete_anfrage_geht_nie_hinaus[GET-/v1/info]
+FAILED tests/test_beeper_probe.py::test_ac9b_nicht_gelistete_anfrage_geht_nie_hinaus[GET-/v1/app/setup]
+FAILED tests/test_beeper_probe.py::test_ac9b_nicht_gelistete_anfrage_geht_nie_hinaus[GET-/oauth/authorize]
+FAILED tests/test_beeper_probe.py::test_ac9b_nicht_gelistete_anfrage_geht_nie_hinaus[GET-/v1/accounts/x]
+FAILED tests/test_beeper_probe.py::test_ac9b_nicht_gelistete_anfrage_geht_nie_hinaus[GET-/v1/chats/x/read]
+FAILED tests/test_beeper_probe.py::test_ac9b_nicht_gelistete_anfrage_geht_nie_hinaus[GET-/v1/chats/x/messages/1]
+FAILED tests/test_beeper_probe.py::test_ac9b_nicht_gelistete_anfrage_geht_nie_hinaus[GET-/v1/messages]
+FAILED tests/test_beeper_probe.py::test_ac9b_nicht_gelistete_anfrage_geht_nie_hinaus[GET-/v2/accounts]
+FAILED tests/test_beeper_probe.py::test_ac9b_nicht_gelistete_anfrage_geht_nie_hinaus[GET-/v1/chats/]
+FAILED tests/test_beeper_probe.py::test_ac9b_nicht_gelistete_anfrage_geht_nie_hinaus[GET-/v1/chats//messages]
+FAILED tests/test_beeper_probe.py::test_ac9b_nicht_gelistete_anfrage_geht_nie_hinaus[GET-//v1/accounts]
+FAILED tests/test_beeper_probe.py::test_ac9b_nicht_gelistete_anfrage_geht_nie_hinaus[GET-/v1/chats/../oauth]
+FAILED tests/test_beeper_probe.py::test_ac9b_nicht_gelistete_anfrage_geht_nie_hinaus[GET-/v1/chats/..]
+FAILED tests/test_beeper_probe.py::test_ac9b_nicht_gelistete_anfrage_geht_nie_hinaus[GET-/v1/chats/../messages]
+FAILED tests/test_beeper_probe.py::test_ac9b_nicht_gelistete_anfrage_geht_nie_hinaus[GET-/v1/chats/%2e%2e]
+FAILED tests/test_beeper_probe.py::test_ac9b_nicht_gelistete_anfrage_geht_nie_hinaus[GET-/v1/chats/%2E%2E/messages]
+FAILED tests/test_beeper_probe.py::test_ac9b_nicht_gelistete_anfrage_geht_nie_hinaus[GET-/v1/chats/x%2Fread]
+FAILED tests/test_beeper_probe.py::test_ac9b_nicht_gelistete_anfrage_geht_nie_hinaus[GET-/v1/chats/..%2f..%2foauth]
+FAILED tests/test_beeper_probe.py::test_ac9b_nicht_gelistete_anfrage_geht_nie_hinaus[GET-/v1/accounts?x=1]
+FAILED tests/test_beeper_probe.py::test_ac9b_nicht_gelistete_anfrage_geht_nie_hinaus[GET-/v1/chats/x?y=/messages]
+FAILED tests/test_beeper_probe.py::test_ac9b_nicht_gelistete_anfrage_geht_nie_hinaus[GET-/v1/chats/x#y]
+FAILED tests/test_beeper_probe.py::test_ac9b_nicht_gelistete_anfrage_geht_nie_hinaus[GET-/v1/accounts\n]
+FAILED tests/test_beeper_probe.py::test_ac13_abgelehnter_zugang_beendet_die_einrichtung[401]
+FAILED tests/test_beeper_probe.py::test_ac13_abgelehnter_zugang_beendet_die_einrichtung[403]
+FAILED tests/test_beeper_probe.py::test_einrichtung_meldet_nur_mit_allen_angaben[MELDE_BENUTZER]
+FAILED tests/test_beeper_probe.py::test_einrichtung_meldet_nur_mit_allen_angaben[MELDE_PROGRAMM]
+FAILED tests/test_beeper_probe.py::test_waechter_meldet_nur_mit_allen_angaben[None]
+FAILED tests/test_beeper_probe.py::test_ac12_keine_daten_der_instanz - Assert...
+FAILED tests/test_beeper_probe.py::test_ac12_vorlagen_liegen_im_repo - Assert...
+67 failed, 50 passed, 34 deselected in 32.52s
