@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Entwurf: Woher du sie kennst (#69)</title>
+<style>
+  :root { --bg:#F2F4F0; --sf:#FFFFFF; --ink:#1A2521; --mu:#4C5752; --li:#D3D9D0; --ac:#1F6F5B; --tint:#E3EFEA; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; padding:28px; }
+  h1 { font-size:24px; margin:0 0 4px; }
+  .unter { color:var(--mu); margin:0 0 24px; font-size:15px; }
+  .reihe { display:flex; gap:28px; flex-wrap:wrap; align-items:flex-start; }
+  .spalte { width:400px; }
+  .spalte > h3 { font-size:15px; margin:0 0 10px; color:var(--mu); text-transform:uppercase; letter-spacing:.04em; }
+  .telefon { background:var(--bg); border:1px solid var(--li); border-radius:22px; padding:18px 18px 10px; margin-bottom:22px; }
+  h2 { font-size:16px; margin:0 0 8px; }
+  p { margin:0 0 8px; }
+  .leise { color:var(--mu); }
+  .klein { font-size:14px; }
+  .einordnung { margin:8px 0 10px; padding:12px 14px; background:var(--tint); border-radius:16px; }
+  .eigen { margin:8px 0 10px; padding:12px 14px; background:var(--sf); border:1px solid var(--li); border-radius:16px; }
+  .zeichen { display:inline-block; font-size:13px; font-weight:600; color:#8A4B08; background:#FBE9D0; border-radius:999px; padding:1px 8px; margin-right:6px; }
+  a { color:var(--ac); }
+  .zeile { display:flex; align-items:center; gap:6px; flex-wrap:wrap; }
+  .knapp { display:inline-block; min-height:44px; padding:9px 16px; font:inherit; font-weight:600; color:var(--ac); background:var(--sf); border:1px solid var(--li); border-radius:12px; margin:6px 8px 0 0; }
+  .voll { color:#fff; background:var(--ac); border-color:var(--ac); }
+  .fakt { font-size:14px; color:var(--mu); margin:0 0 6px; }
+  .fakt b { color:var(--ink); font-weight:600; }
+  textarea { width:100%; font:inherit; padding:10px 12px; border:1px solid var(--mu); border-radius:12px; background:var(--sf); }
+  .heute img { width:400px; border:1px solid var(--li); border-radius:12px; }
+  .b-kopf { font-size:15px; font-weight:600; margin:0 0 6px; }
+  .notiz { font-size:14px; color:var(--mu); max-width:400px; }
+</style>
+</head>
+<body>
+<h1>Woher du sie kennst</h1>
+<p class="unter">Seite einer Person, Bereich zwischen „Wer ist das?“ und „Merkmale“. Erfundene Daten.</p>
+
+<div class="reihe">
+  <div class="spalte heute">
+    <h3>Heute</h3>
+    <img src="heute.png" alt="Heute: Woher du sie kennst – Noch nicht eingetragen.">
+    <p class="notiz" style="margin-top:12px">Der Bereich ist da, aber immer leer.</p>
+  </div>
+
+  <div class="spalte">
+    <h3>Entwurf A (Empfehlung)</h3>
+
+    <p class="leise klein">1 · Claude hat den Anlass eingetragen</p>
+    <div class="telefon">
+      <h2>Woher du sie kennst</h2>
+      <p class="fakt">Erster Kontakt: <b>14. Sep. 2024 per Mail</b>, Ida Sommer hat zuerst geschrieben.</p>
+      <div class="einordnung">
+        <p>Ihr kennt euch vom Hoffest 2024: Sie hat dir danach die Fotos geschickt und gefragt, ob du beim nächsten Fest hilfst.</p>
+        <p class="zeile klein"><span class="zeichen">von Claude</span><a href="#">Nachricht · 14. Sep. 2024</a></p>
+        <button class="knapp">Stimmt nicht</button><button class="knapp">Ändern</button>
+      </div>
+    </div>
+
+    <p class="leise klein">2 · Noch kein Anlass eingetragen</p>
+    <div class="telefon">
+      <h2>Woher du sie kennst</h2>
+      <p class="fakt">Erster Kontakt: <b>3. März 2025 per iMessage</b>, du hast zuerst geschrieben.</p>
+      <p class="leise">Den Anlass in Worten ergänzt Claude bei einem der nächsten Morgenläufe.</p>
+      <button class="knapp">Selbst schreiben</button>
+    </div>
+
+    <p class="leise klein">3 · Du hast es selbst geschrieben</p>
+    <div class="telefon">
+      <h2>Woher du sie kennst</h2>
+      <p class="fakt">Erster Kontakt: <b>14. Sep. 2024 per Mail</b>, Ida Sommer hat zuerst geschrieben.</p>
+      <div class="eigen">
+        <p>Nachbarin vom Hof, kennen uns seit dem Umzug.</p>
+        <p class="klein leise">von dir</p>
+      </div>
+      <button class="knapp">Ändern</button>
+    </div>
+
+    <p class="leise klein">4 · Beim Ändern</p>
+    <div class="telefon">
+      <h2>Woher du sie kennst</h2>
+      <textarea rows="3">Nachbarin vom Hof, kennen uns seit dem Umzug.</textarea>
+      <p class="klein leise" style="margin-top:6px">Was du selbst schreibst, ändert Claude nie. Leer speichern gibt das Feld wieder für Claude frei.</p>
+      <button class="knapp voll">Speichern</button><button class="knapp">Abbrechen</button>
+    </div>
+  </div>
+
+  <div class="spalte">
+    <h3>Alternative B</h3>
+    <p class="leise klein">Anlass vorn, Tatsachen als eine Zeile darunter, ohne eigene Karte</p>
+    <div class="telefon">
+      <h2>Woher du sie kennst</h2>
+      <p class="b-kopf">Ihr kennt euch vom Hoffest 2024: Sie hat dir danach die Fotos geschickt und gefragt, ob du beim nächsten Fest hilfst.</p>
+      <p class="zeile klein"><span class="zeichen">von Claude</span><a href="#">Nachricht · 14. Sep. 2024</a></p>
+      <p class="fakt">Seit 14. Sep. 2024 · Mail · Ida Sommer schrieb zuerst</p>
+      <button class="knapp">Stimmt nicht</button><button class="knapp">Ändern</button>
+    </div>
+    <p class="notiz">B ist kürzer, mischt aber Claudes Einschätzung und die festen Tatsachen optisch; A trennt klar, was der Dienst sicher weiß (Zeile oben) und was Claude meint (grüne Karte wie bei Notiz und Zusammenfassung).</p>
+  </div>
+</div>
+</body>
+</html>

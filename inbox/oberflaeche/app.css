@@ -616,3 +616,28 @@ a.verweis { display: inline-flex; align-items: center; min-height: 44px; color: 
   color: var(--ink); background: var(--sf); border: 1px solid var(--mu); border-radius: 12px; resize: vertical;
 }
 .notiz-editor textarea:focus-visible { outline: 3px solid var(--ac); outline-offset: 2px; }
+
+/* „Woher du sie kennst“ (#69, Entwurf A): feste Zeile, Karte von Claude getönt, eigener Text weiß, Textfeld zum Ändern */
+.woher .fakt { font-size: 14px; color: var(--mu); margin: 0 0 6px; }
+.woher .fakt b { color: var(--ink); font-weight: 600; }
+.woher .eigen { margin: 8px 0 10px; padding: 12px 14px; background: var(--sf); border: 1px solid var(--li); border-radius: 16px; }
+.woher .eigen p { margin: 0 0 6px; }
+.woher .zeile { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.woher .zeile a { display: inline-flex; align-items: center; min-height: 44px; color: var(--ac); }
+.woher textarea { display: block; width: 100%; padding: 10px 12px; font: inherit; font-size: 16px; color: var(--ink); background: var(--sf); border: 1px solid var(--mu); border-radius: 12px; }
+button.knapp.voll { color: var(--auf-ac); background: var(--ac); border-color: var(--ac); }
+
+/* Dein Stil an der Person (#121): je Merkmal eine Zeile mit Wert und „Ändern“, darunter der Block zum Ändern. */
+.stil-zeile { padding: 6px 0; border-bottom: 1px solid var(--li); overflow-wrap: anywhere; }
+.stil-kopf { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; }
+.stil-kopf span { flex: 1 0 100%; font-size: 14px; }
+.stil-kopf b { flex: 1 1 auto; min-width: 0; font-weight: 600; }
+.stil-kopf button.knapp { flex: 0 0 auto; margin: 0; color: var(--ac); }
+.stil-block { min-width: 0; margin: 8px 0 4px; padding: 4px 12px 12px; border: 1px solid var(--li); border-radius: 12px; }
+.stil-block legend { padding: 0 4px; font-weight: 600; }
+.stil-block label { margin-top: 10px; }
+.stil-block select {
+  display: block; width: 100%; min-height: 48px; padding: 10px 12px; font: inherit; font-size: 16px;
+  color: var(--ink); background: var(--sf); border: 1px solid var(--mu); border-radius: 12px;
+}
+.stil-block select:focus-visible { outline: 3px solid var(--ac); outline-offset: 2px; }

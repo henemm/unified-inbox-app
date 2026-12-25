@@ -95,6 +95,7 @@ Gebaut mit Paket 3; Akzeptanzkriterien in [`specs/feature/personen.md`](specs/fe
 ### Was das Mini-CRM daraus rechnet
 
 - Kontakt-Geschichte: alle Unterhaltungen einer Person über alle Kanäle, zeitlich geordnet. Erster und letzter Kontakt zählen direkte Unterhaltungen ganz, aus Gruppen nur, was die Person selbst geschrieben hat.
+- „Woher du sie kennst“, Nulllinie (#69): `woher.erster = {zeit, kanal, nachricht, wer}` ist die älteste Nachricht mit derselben Abgrenzung wie der erste Kontakt; `wer` ist `ich` (ausgehend) oder `person`. Termine zählen nicht; ohne Nachricht ist `erster` leer. Rein aus Regeln, ohne Sprachmodell.
 - „Wartet auf mich“ (in der Web-App „Wartet auf dich“): letzte Nachricht einer direkten Unterhaltung ist eingehend und älter als eine einstellbare Frist (Vorgabe 24 Stunden). Der Betreiber kann es von Hand abhaken (Tabelle `erledigt`: Unterhaltung, die Nachricht, die beim Abhaken die letzte war, Zeit, wer); das gilt nur bis zur nächsten eingehenden Nachricht, denn dann ist die letzte Nachricht eine andere.
 - „Ich warte“ (in der Web-App „Du wartest“): letzte Nachricht ist ausgehend, enthält eine Frage oder ist von Hand als wartend markiert (Tabelle `wartend`, gleicher Aufbau), und ist älter als eine einstellbare Wartezeit (Vorgabe 48 Stunden; gilt auch für Markiertes). Eine neue Nachricht hebt die Markierung auf.
 - Beides nur, solange die letzte Nachricht nicht älter ist als eine zweite Frist (Vorgabe 90 Tage); danach ist es Geschichte.
@@ -158,6 +159,7 @@ Alles in eigenen Tabellen, getrennt von den Tatsachen:
 - **Einschätzung** zu einer Unterhaltung: wichtig, kann warten, erledigt; kurzer Grund.
 - **Zusage:** wer hat wem was bis wann zugesagt; offen oder erledigt. Abgelegt in `einordnungen` mit art `zusage`, wert = Richtung (`von_mir` oder `an_mich`), text = Inhalt (höchstens 500 Zeichen), angaben = `{"bis": "JJJJ-MM-TT"}` (optional), Bezug Unterhaltung oder Person; stand `gilt` heißt offen, `erledigt` nach dem Abhaken (Belege werden dabei ergänzt). Eine Zusage ersetzt nie eine frühere.
 - **Zusammenfassung** einer Unterhaltung oder der Geschichte mit einer Person.
+- **Woher du sie kennst** (#69): ein bis zwei Sätze zum Anlass, abgelegt in `einordnungen` mit art `woher`, Bezug Person (keine neue Datenbank-Stufe). Claude schreibt ihn einmalig mit Beleg; gilt schon einer (von Claude oder vom Betreiber), lehnt der Dienst mit `schon_da` ab, und nach „Stimmt nicht“ (stand `verworfen`) sperrt jeder gemeinsame Beleg (`verworfen_bekannt`). Der Betreiber schreibt seinen eigenen (wer `ich`, ohne Beleg); er ersetzt den geltenden (stand `ersetzt`). Leer gespeichert wird der geltende `verworfen` mit angaben `{"frei": true}`: das sperrt keinen Beleg, das Feld ist wieder frei für Claude. `person()` liefert `woher.text`, `woher.herkunft` (`claude` oder `ich`), `woher.id` und `woher.belege [{id, zeit, unterhaltung}]`.
 - **Überblick:** der Tagesüberblick als gegliederter Text.
 - **Vorschläge:** Zusammenführen von Personen, Herkunft eines Termins.
 

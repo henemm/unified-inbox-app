@@ -27,6 +27,15 @@ Begründungen, Abweichungen von der Empfehlung und Folgen: [`adr/0002-zugang-im-
 
 Der Betreiber hat am 23.12.2026 festgelegt: Fragen, die er nicht beurteilen kann oder will, entscheidet Claude als Tech Lead nach bewährter Praxis. Solche Entscheidungen stehen hier mit Begründung; der Betreiber kann jede davon jederzeit ändern.
 
+### Beeper: voller Zugang, feste Leseliste (#5)
+
+Entschieden am 25.12.2026.
+
+- **Entscheidung:** Die Probe misst mit dem vollen Zugang. Das Messprogramm darf nur Anfragen von einer festen Leseliste stellen; alles andere weist es ab, bevor etwas hinausgeht. Tests belegen, dass Senden und Gelesen-Markieren nie hinausgehen.
+- **Warum:** Beeper Server ohne Bildschirm gibt keinen Zugang aus, der nur lesen darf ([Beeper](https://developers.beeper.com/desktop-api/auth), [Meldung bei Beeper](https://github.com/beeper/cli/issues/84)). Der Schutz liegt damit bei unserem Programm statt bei Beeper.
+- **Nicht gewählt:** warten, bis Beeper das nachliefert (Termin unbekannt, WhatsApp trennt die Kopplung nach 30 Tagen ohne Verbindung); Beeper auf dem Mac (neue Kopplung nötig, der iMac müsste immer laufen).
+- **Vor jedem Dauerbetrieb** prüft eine unabhängige Sitzung den Zugang erneut (#108). Gibt Beeper bis dahin einen reinen Lese-Zugang aus, wird dieser genommen.
+
 ### Heute: Abhaken und leerer Zustand (#91)
 
 Entschieden am 25.12.2026.
@@ -84,6 +93,11 @@ Entschieden mit Paket 14a (#37) am 23.12.2026.
 
 - **Entscheidung:** Für eine Person mit „Nicht für Claude“ gibt es kein Nachschlagen im Internet. Es bleibt nur der LinkedIn-Suchverweis zum Selbstöffnen. Das gilt auch für Personen, die nach den Regeln der Ausnahmen „im Zweifel verborgen“ sind.
 - **Warum:** Das Kennzeichen heißt, Claude bekommt nichts über diese Person. Das Nachschlagen läuft über eine Claude-Sitzung, also bekäme sie zumindest Name und Firma. Die vorsichtige Variante lässt sich jederzeit lockern, die andere nicht zurücknehmen.
+
+### „Woher du sie kennst“ (#69)
+
+- **Entscheidung (25.12.2026):** Claude schreibt den Anlass in der Morgen-Sitzung, nach dem Tagesüberblick, für höchstens 15 Personen je Lauf (zuerst die mit erstem Kontakt in den letzten 7 Tagen, dann nach letztem Kontakt). Ohne belegbaren Anlass lässt Claude die Person aus. Einen Sonderlauf für den ganzen Bestand gibt es nicht; der Bestand füllt sich so nach und nach. Der Abgleich mit LinkedIn (#10) gehört nicht dazu.
+- **Warum:** Die Morgen-Sitzung läuft ohnehin täglich über das Abo, braucht keinen eigenen Zeitgeber und keine eigenen Zugänge; 15 je Lauf halten Dauer und Verbrauch klein. Der LinkedIn-Abgleich ist eine eigene Aufgabe mit eigenen Regeln. Umkehrbar: Zahl und Zeitpunkt lassen sich ändern, ohne Daten anzufassen.
 
 ### Kalender: abgesagte Termine
 

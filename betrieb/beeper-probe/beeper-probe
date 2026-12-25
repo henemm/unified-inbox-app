@@ -1,0 +1,594 @@
+#!/usr/bin/env bash
+# Beeper-Probe (unified-inbox #5): geführte Einrichtung, Anhalten, Stand.
+# Enthält keine Instanzdaten; Einstellungen in /etc/beeper-probe.conf (Vorlage: beeper-probe.beispiel).
+# Liegt auf dem Server unter /usr/local/sbin/beeper-probe, probe.py unter /usr/local/lib/beeper-probe/.
+# Aufruf: beeper-probe einrichten | halt [grund] | stand
+# Mail-Adresse, Code und Schlüssel stehen nie in Argumenten, Protokollen oder Ausgaben:
+# Sie gehen nur über Umgebung (jq, nur root lesbar) und stdin (curl) an die lokale API.
+set -euo pipefail
+umask 077
+
+KONF=${BP_KONF:-/etc/beeper-probe.conf}
+STAND=${BP_STAND:-/var/lib/beeper-probe}
+API=${BP_API:-http://127.0.0.1:23373}
+BHOME=${BP_BHOME:-/var/lib/beeper}
+CLI=${BP_CLI:-$BHOME/.npm-global/bin/beeper}
+PY=${BP_PY:-/usr/local/lib/beeper-probe/probe.py}
+GRENZE=${BP_GRENZE:-2700}          # Sekunden; danach bricht die Einrichtung ab
+WARTE_VERBUNDEN=${BP_WARTE_VERBUNDEN:-60}   # ganze Sekunden auf „verbunden“: nach dem Start und beim letzten Blick
+WARTE_KOPPELN=${BP_WARTE_KOPPELN:-20}       # nach einem Fehler beim Koppeln
+WARTE_GERAET=${BP_WARTE_GERAET:-60}         # auf das Ende des Abgleichs
+TAKT=${BP_TAKT:-2}                          # Pause zwischen zwei Blicken
+ZIEL=$BHOME/.beeper/targets/probe.json
+TEST=${BP_TEST:-0}
+export BEEPER_PROBE_API=$API BEEPER_PROBE_STAND=$STAND BEEPER_PROBE_ZIEL=$ZIEL BEEPER_PROBE_KONF=$KONF
+
+# Helle Fenster (whiptail).
+export NEWT_COLORS='root=black,white window=black,white border=gray,white shadow=white,lightgray
+title=black,white textbox=black,white button=black,lightgray actbutton=white,blue
+compactbutton=black,white entry=black,lightgray disentry=gray,white label=black,white
+listbox=black,white actlistbox=white,blue roottext=black,white emptyscale=white,lightgray
+fullscale=white,blue helpline=black,white'
+
+mkdir -p "$STAND"
+chmod 700 "$STAND"
+
+FERTIG=0
+SCHRITT=start
+KONTO=unbekannt
+ANGEMELDET=0        # 1 = die Anmeldung bestand schon vor diesem Lauf
+KONTEN=             # je Netz eine Zeile „netz zustand“, siehe konten_lesen
+LAGE=               # verbunden | frei | belegt, siehe netz_ansehen
+NETZE=              # verbundene Netze für den Zustand der Probe
+SIGNAL_NEU=0
+WPID=
+
+# Nur Schritte und Zahlen, nie Inhalte, Adressen, Codes oder Schlüssel.
+ereignis() { printf '%s %s\n' "$(date -Is)" "$*" >> "$STAND/ablauf.log"; }
+
+# Fehlt eine der drei Angaben in den Einstellungen, wird nichts gemeldet.
+melde() {
+  if [ -z "${LEITSTAND:-}" ] || [ -z "${MELDE_BENUTZER:-}" ] || [ -z "${MELDE_PROGRAMM:-}" ]; then return 0; fi
+  local programm=${BP_HC:-$MELDE_PROGRAMM}
+  if [ "$TEST" = 1 ]; then "$programm" send "$LEITSTAND" "$1" >/dev/null 2>&1 || true
+  else sudo -u "$MELDE_BENUTZER" -H "$programm" send "$LEITSTAND" "$1" >/dev/null 2>&1 || true; fi
+}
+
+cli() {
+  if [ "$TEST" = 1 ]; then "$CLI" "$@"; return; fi
+  sudo -u beeper env HOME="$BHOME" PATH="$BHOME/.bun/bin:/usr/bin:/bin" BEEPER_TARGET=probe \
+    sh -c 'cd "$HOME" && exec "$@"' sh "$CLI" "$@"
+}
+
+# --- Fenster ---------------------------------------------------------------
+groesse() {
+  local h w
+  h=$(tput lines 2>/dev/null || echo 24); w=$(tput cols 2>/dev/null || echo 80)
+  H=$(( h - 2 < 22 ? h - 2 : 22 )); W=$(( w - 4 < 76 ? w - 4 : 76 ))
+}
+# hinweis Titel Text [Knopf]
+hinweis() { groesse; whiptail --title "$1" --ok-button "${3:-Weiter}" --msgbox "$2" "$H" "$W" </dev/tty >/dev/tty || true; }
+# frage Titel Text Ja-Knopf Nein-Knopf -> 0 = ja
+frage() { groesse; whiptail --title "$1" --yes-button "$3" --no-button "$4" --yesno "$2" "$H" "$W" </dev/tty >/dev/tty; }
+# eingabe Titel Text -> Wert auf stdout, 1 = abgebrochen
+eingabe() { groesse; whiptail --title "$1" --ok-button "Weiter" --cancel-button "Abbrechen" --inputbox "$2" "$H" "$W" 3>&1 1>/dev/tty 2>&3 </dev/tty; }
+
+# --- Abbruch, Zeitgrenze, Aufräumen ----------------------------------------
+nachfahren() { local p; for p in $(pgrep -P "$1" || true); do nachfahren "$p"; echo "$p"; done; }
+
+waechter_starten() {
+  (
+    sleep "$GRENZE"
+    : > "$STAND/zeitgrenze"
+    kill -TERM $$ 2>/dev/null || true
+    # shellcheck disable=SC2046
+    kill -TERM $(nachfahren $$ | grep -vx "$BASHPID") 2>/dev/null || true
+  ) &
+  WPID=$!
+}
+
+dienst_aus() {
+  systemctl disable --now beeper-probe-waechter.timer beeper-probe-messung.timer >/dev/null 2>&1 || true
+  systemctl disable --now beeper-server.service >/dev/null 2>&1 || true
+}
+
+aufraeumen() {
+  local rc=$?
+  trap - EXIT INT TERM HUP
+  if [ -n "$WPID" ]; then kill "$WPID" 2>/dev/null || true; fi
+  rm -f "$STAND/antwort.json" "$STAND/ziel.neu"
+  [ "$FERTIG" = 1 ] && return 0
+  dienst_aus
+  local zeit=0
+  if [ -e "$STAND/zeitgrenze" ]; then zeit=1; rm -f "$STAND/zeitgrenze"; fi
+  grep -q '^angehalten' "$STAND/zustand" 2>/dev/null \
+    || printf 'abgebrochen %s %s\n' "$(date -Is)" "$SCHRITT" > "$STAND/zustand"
+  ereignis "einrichten abbruch schritt=$SCHRITT zeitgrenze=$zeit rc=$rc"
+  melde "Beeper-Probe (#5): Einrichtung abgebrochen bei Schritt $SCHRITT (Zeitgrenze: $zeit). Beeper ist wieder aus."
+  if [ -t 1 ] && [ "$zeit" = 1 ]; then
+    stty sane 2>/dev/null || true; clear || true
+    printf '\nDie Zeit für die Einrichtung ist abgelaufen. Beeper ist wieder ausgeschaltet\nund liest nichts mit. Du musst nichts tun: Claude meldet sich.\n\n'
+    read -r -t 120 -p "Enter drücken, um das Fenster zu schließen." _ </dev/tty || true
+  fi
+  return 0
+}
+
+# Abbruch durch Fehler: erst ausschalten, dann der Hinweis (er sagt, dass Beeper aus ist), dann aufräumen (EXIT).
+abbruch() {
+  SCHRITT=$1
+  dienst_aus
+  hinweis "Einrichtung beendet" "Hier ist etwas schiefgegangen. Beeper ist wieder ausgeschaltet und liest nichts mit.
+
+Du musst nichts tun: Claude sieht es und meldet sich." "Fenster schließen"
+  exit 1
+}
+
+# Abbruch durch den Betreiber.
+abbruch_hand() {
+  SCHRITT="$1-abgebrochen"
+  dienst_aus
+  hinweis "Einrichtung beendet" "Gut, die Einrichtung ist beendet. Beeper ist wieder ausgeschaltet und liest nichts mit.
+
+Du musst nichts tun." "Fenster schließen"
+  exit 1
+}
+
+# Der Platz des Netzes ist belegt, es ist aber nicht verbunden: nichts neu koppeln.
+abbruch_belegt() {
+  # $1 = Name für das Protokoll, $2 = Netz für den Text
+  SCHRITT="$1-belegt"
+  dienst_aus
+  hinweis "$2 ist nicht erreichbar" "$2 ist bei Beeper schon angemeldet, aber gerade nicht verbunden. Damit keine zweite Anmeldung entsteht, wird nichts neu gekoppelt.
+
+Beeper ist wieder ausgeschaltet und liest nichts mit. Du musst nichts tun: Claude sieht es und meldet sich." "Fenster schließen"
+  exit 1
+}
+
+# --- Dienst ------------------------------------------------------------------
+halt() {
+  local grund=${1:-hand}
+  dienst_aus
+  printf 'angehalten %s %s\n' "$(date -Is)" "$grund" > "$STAND/zustand"
+  ereignis "angehalten grund=$grund"
+}
+
+stand() {
+  printf 'zustand: %s\n' "$(cat "$STAND/zustand" 2>/dev/null || echo 'nicht gestartet')"
+  printf 'dienst: %s\n' "$(systemctl is-active beeper-server || true)"
+  tail -n 5 "$STAND/ablauf.log" 2>/dev/null || true
+}
+
+warte_auf_dienst() {
+  for _ in $(seq 1 60); do
+    curl -fsS -m 2 "$API/v1/info" >/dev/null 2>&1 && return 0
+    sleep 2
+  done
+  return 1
+}
+
+nur_lokal() {
+  # Jede offene Adresse des Dienstes muss lokal sein.
+  local fremd
+  fremd=$(ss -Hltnp 2>/dev/null | grep -F 'beeper' | awk '{print $4}' | grep -vE '^(127\.0\.0\.1|\[::1\]):' || true)
+  [ -z "$fremd" ]
+}
+
+# --- Anmeldung -----------------------------------------------------------------
+# setup Pfad: Körper von stdin, Antwort nach $STAND/antwort.json, HTTP-Status auf stdout.
+setup() {
+  local c
+  c=$(curl -sS -m 30 -o "$STAND/antwort.json" -w '%{http_code}' -X POST \
+    -H 'authorization: Bearer setup-login-public-client' -H 'content-type: application/json' \
+    --data-binary @- "$API/v1/app/setup/$1" 2>/dev/null) || true
+  printf '%s' "${c:-000}"
+}
+ok() { [[ "$1" == 2?? ]]; }
+
+mail_schicken() {
+  # $MAIL muss gesetzt sein; setzt ANFRAGE.
+  local c
+  c=$(printf '{}' | setup start)
+  ok "$c" || abbruch "anmeldung-start-$c"
+  ANFRAGE=$(jq -r '.setupRequestID // empty' "$STAND/antwort.json")
+  [ -n "$ANFRAGE" ] || abbruch anmeldung-start
+  c=$(MAIL="$MAIL" ID="$ANFRAGE" jq -nc '{email: env.MAIL, setupRequestID: env.ID}' | setup email)
+  ok "$c" || abbruch "anmeldung-mail-$c"
+  ereignis "anmeldung mail angefordert"
+}
+
+token_sichern() {
+  jq -e '.matrix.accessToken | strings' "$STAND/antwort.json" >/dev/null || return 1
+  jq --slurpfile a "$STAND/antwort.json" \
+    '.auth = {accessToken: $a[0].matrix.accessToken, source: "manual", tokenType: "Bearer"}' \
+    "$ZIEL" > "$STAND/ziel.neu" \
+    && jq -e '.auth.accessToken | strings' "$STAND/ziel.neu" >/dev/null \
+    && cat "$STAND/ziel.neu" > "$ZIEL" \
+    || { rm -f "$STAND/ziel.neu"; return 1; }   # cat behält Eigentümer und Rechte der Datei
+  rm -f "$STAND/ziel.neu"
+}
+
+registrieren() {
+  SCHRITT=zustimmung
+  frage "Neues Beeper-Konto" "Für diese Mail-Adresse gibt es noch kein Beeper-Konto. Die Einrichtung legt eines an, wenn du zustimmst.
+
+Nutzungsbedingungen von Beeper:  https://www.beeper.com/terms
+Datenschutzhinweise von Beeper:  https://www.beeper.com/privacy
+
+Mit „Ich stimme zu“ nimmst du beides an und das Konto wird angelegt. Ohne Zustimmung endet die Einrichtung, Beeper wird ausgeschaltet und es entsteht kein Konto." "Ich stimme zu" "Abbrechen" \
+    || { ereignis "zustimmung nein"; abbruch_hand zustimmung; }
+  ereignis "zustimmung ja"
+  SCHRITT=benutzername
+  local name versuch c vorschlag
+  vorschlag=$(jq -r '.usernameSuggestions[0] // empty' "$STAND/antwort.json")
+  cp "$STAND/antwort.json" "$STAND/anmeldung.json"
+  for versuch in 1 2 3; do
+    name=$(eingabe "Benutzername bei Beeper" "Wähle einen Benutzernamen für dein Beeper-Konto: Kleinbuchstaben, Ziffern, Punkt oder Strich.
+
+Lässt du das Feld leer, nimmt die Einrichtung den Vorschlag von Beeper.") \
+      || { rm -f "$STAND/anmeldung.json"; abbruch_hand benutzername; }
+    name=${name:-$vorschlag}
+    if ! [[ "$name" =~ ^[a-z0-9._-]{3,32}$ ]]; then
+      ereignis "benutzername ungueltig versuch=$versuch"
+      hinweis "Benutzername" "Dieser Name geht so nicht. Bitte nur Kleinbuchstaben, Ziffern, Punkt oder Strich, mindestens drei Zeichen."
+      continue
+    fi
+    c=$(NAME="$name" jq -c '{acceptTerms: true, leadToken, setupRequestID, username: env.NAME}' "$STAND/anmeldung.json" | setup register)
+    if ok "$c" && token_sichern; then
+      rm -f "$STAND/anmeldung.json"
+      ereignis "konto angelegt versuch=$versuch"
+      return 0
+    fi
+    ereignis "benutzername abgelehnt status=$c versuch=$versuch"
+    hinweis "Benutzername" "Beeper hat diesen Namen nicht angenommen, vermutlich ist er schon vergeben. Bitte einen anderen wählen."
+  done
+  rm -f "$STAND/anmeldung.json"
+  abbruch benutzername
+}
+
+anmelden() {
+  SCHRITT=mail
+  local versuch c code
+  for versuch in 1 2 3; do
+    MAIL=$(eingabe "Anmeldung bei Beeper" "Tippe die Mail-Adresse ein, mit der du bei Beeper angemeldet bist. Hast du noch kein Konto, nimm die Adresse, mit der du eines anlegen willst.
+
+Beeper schickt dorthin gleich einen Code.") || abbruch_hand mail
+    [[ "$MAIL" =~ ^[^[:space:]\"\\@]+@[^[:space:]\"\\@]+\.[^[:space:]\"\\@]+$ ]] && break
+    ereignis "mail ungueltig versuch=$versuch"
+    MAIL=
+    hinweis "Anmeldung bei Beeper" "Das sieht nicht nach einer Mail-Adresse aus. Bitte noch einmal."
+  done
+  [ -n "$MAIL" ] || abbruch mail-ungueltig
+  mail_schicken
+
+  SCHRITT=code
+  for versuch in 1 2 3; do
+    code=$(eingabe "Code aus der Mail" "Beeper hat dir gerade eine Mail mit einem Code geschickt. Tippe den Code hier ein.") \
+      || { MAIL=; abbruch_hand code; }
+    code=$(printf '%s' "$code" | tr -d ' -')
+    c=000
+    if [[ "$code" =~ ^[A-Za-z0-9]{4,12}$ ]]; then
+      c=$(CODE="$code" ID="$ANFRAGE" jq -nc '{response: env.CODE, setupRequestID: env.ID}' | setup response)
+    fi
+    code=
+    ok "$c" && break
+    ereignis "code falsch status=$c versuch=$versuch"
+    [ "$versuch" -lt 3 ] || { MAIL=; abbruch code; }
+    hinweis "Code aus der Mail" "Der Code hat nicht gepasst. Beeper schickt dir gleich eine neue Mail mit einem neuen Code."
+    mail_schicken
+  done
+  MAIL=
+  ereignis "code ok versuch=$versuch"
+
+  if token_sichern; then
+    KONTO=vorhanden
+  elif jq -e '.registrationRequired == true' "$STAND/antwort.json" >/dev/null; then
+    KONTO=neu
+    registrieren
+  else
+    SCHRITT=konto-unklar
+    ereignis "konto unklar"
+    if frage "Beeper-Konto" "Beepers Antwort lässt nicht erkennen, ob es dein Konto schon gibt. Hattest du schon ein Beeper-Konto?" "Ja, schon vorher" "Nein, ist neu"; then
+      KONTO=vorhanden
+    else
+      KONTO=neu
+    fi
+    ereignis "konto antwort=$KONTO"
+    [ "$(setup_zustand)" != needs-login ] || abbruch konto-unklar
+  fi
+  rm -f "$STAND/antwort.json"
+  ereignis "anmeldung ok konto=$KONTO"
+}
+
+setup_zustand() { curl -fsS -m 5 "$API/v1/app/setup" 2>/dev/null | jq -r '.state // "?"' || echo '?'; }
+
+pruefzustand() {
+  cli verify status --json 2>/dev/null | jq -r '[.. | .state? | strings][0] // "?"' || echo '?'
+}
+
+im_abgleich() { [ "$1" = initializing ] || [ "$1" = needs-first-sync ]; }
+
+geraet_pruefen() {
+  SCHRITT=geraetepruefung
+  local pruefung ende=$(( SECONDS + WARTE_GERAET ))
+  pruefung=$(pruefzustand)
+  ereignis "geraetepruefung vorher=$pruefung konto=$KONTO"
+  [ "$pruefung" != ready ] || return 0
+  if [ "$KONTO" = neu ]; then
+    cli verify reset-recovery-key --yes --json > "$STAND/wiederherstellung.json" || abbruch schluessel
+    chmod 600 "$STAND/wiederherstellung.json"
+    ereignis "wiederherstellungsschluessel abgelegt"
+  else
+    # Gleicht Beeper nur noch ab, ist keine Bestätigung nötig: abwarten, danach geht es so oder so weiter.
+    while im_abgleich "$pruefung" && [ "$SECONDS" -lt "$ende" ]; do
+      sleep "$TAKT"
+      pruefung=$(pruefzustand)
+    done
+    if [ "$pruefung" = ready ] || im_abgleich "$pruefung"; then
+      ereignis "geraetepruefung nachher=$pruefung"
+      return 0
+    fi
+    hinweis "Neues Gerät bestätigen" "Beeper fragt jetzt auf einem anderen Gerät, auf dem du bei Beeper angemeldet bist (etwa dem iPhone), ob dieses neue Gerät dazugehören darf.
+
+Bestätige dort und folge danach den Hinweisen hier im Fenster."
+    clear || true
+    cli verify || abbruch geraetepruefung
+  fi
+  ereignis "geraetepruefung nachher=$(pruefzustand)"
+}
+
+# --- Zustand der Netze ------------------------------------------------------------
+# Liest den Zustand beider Netze nach KONTEN; 1 = gerade nicht lesbar. Lehnt Beeper den Zugang ab, endet die
+# Einrichtung; trägt ein Netz einen Warntext, hält sie an wie der Wächter.
+konten_lesen() {
+  local rc=0 netz
+  KONTEN=$(python3 "$PY" konten 2>/dev/null) || rc=$?
+  [ "$rc" != 3 ] || abbruch zugang-abgelehnt
+  for netz in signal whatsapp; do
+    if hat_zustand "$netz" warntext; then halt "$netz:warntext"; abbruch "$netz-warntext"; fi
+  done
+  [ "$rc" = 0 ]
+}
+hat_zustand() { grep -qxF "$1 $2" <<<"$KONTEN"; }
+
+# warte_verbunden "Netz …" Sekunden -> 0 = alle verbunden, 1 = nicht alle verbunden, 2 = Konten nicht lesbar
+warte_verbunden() {
+  local beginn=$SECONDS rc grenze netz
+  while :; do
+    rc=0; grenze=$2
+    if ! konten_lesen; then rc=2; grenze=$WARTE_VERBUNDEN
+    else for netz in $1; do hat_zustand "$netz" connected || rc=1; done; fi
+    if [ "$rc" = 0 ] || [ $(( SECONDS - beginn )) -ge "$grenze" ]; then return "$rc"; fi
+    sleep "$TAKT"
+  done
+}
+
+nachsehen_zeigen() {
+  clear || true
+  printf '\nEinen Moment: Die Einrichtung sieht nach, ob %s verbunden ist.\n\n' "$1"
+}
+
+netz_ansehen() {
+  # $1 = Name für das Protokoll, $2 = Netz für den Text, $3 = Brücke; setzt LAGE
+  local rc=0 warte=0
+  SCHRITT=konten
+  [ "$ANGEMELDET" = 0 ] || warte=$WARTE_VERBUNDEN
+  nachsehen_zeigen "$2"
+  warte_verbunden "$1" "$warte" || rc=$?
+  case $rc in
+    0) LAGE=verbunden ;;
+    1) if platz_frei "$3"; then LAGE=frei; else LAGE=belegt; fi ;;
+    *) abbruch konten ;;
+  esac
+  ereignis "netz=$1 lage=$LAGE"
+}
+
+# --- Brücken und Koppeln ---------------------------------------------------------
+bruecken_lesen() { cli bridges list --json > "$STAND/bruecken.json" || abbruch bruecken; }
+bruecken_ids() { jq -r '[(.data // [])[] | .id | strings] | unique[]' "$STAND/bruecken.json"; }
+# Es zählt der Status der Brücke selbst, nicht der eines Kontos darunter; nur ein klares „available“ heißt frei.
+platz_frei() {
+  bruecken_lesen
+  ID="$1" jq -e '[(.data // [])[] | select(.id == env.ID) | .status] == ["available"]' "$STAND/bruecken.json" >/dev/null
+}
+
+bruecke() {
+  # $1 = signal|whatsapp; bevorzugt die auf dem Server laufende Brücke (local-…).
+  local treffer
+  treffer=$(bruecken_ids | grep -i "$1" || true)
+  printf '%s\n' "$treffer" | grep -m1 -i '^local-' || printf '%s\n' "$treffer" | grep -m1 .
+}
+
+koppeln() {
+  # $1 = Brücke, $2 = Name für das Protokoll, $3 = Netz für den Text
+  local versuch rc
+  for versuch in 1 2 3; do
+    clear || true
+    printf '\n%s: Code mit dem iPhone scannen. Er gilt etwa eine Minute.\n\n' "$3"
+    if cli accounts add "$1"; then
+      ereignis "koppeln netz=$2 ok versuch=$versuch"
+      return 0
+    fi
+    ereignis "koppeln netz=$2 fehler versuch=$versuch"
+    # Nach einem Fehler zählt der Zustand: Oft ist das Netz trotzdem verbunden.
+    nachsehen_zeigen "$3"
+    rc=0
+    warte_verbunden "$2" "$WARTE_KOPPELN" || rc=$?
+    if [ "$rc" = 0 ]; then ereignis "koppeln netz=$2 trotzdem verbunden"; return 0; fi
+    [ "$rc" = 1 ] || abbruch konten
+    platz_frei "$1" || abbruch_belegt "$2" "$3"
+    [ "$versuch" -lt 3 ] || return 1
+    frage "$3" "Das hat nicht geklappt, oder der Code ist abgelaufen." "Neuen Code zeigen" "Abbrechen" \
+      || abbruch_hand "$2"
+  done
+}
+
+willkommen() {
+  SCHRITT=willkommen
+  local text="Das dauert etwa 15 Minuten. Du brauchst nur dein iPhone.
+
+So geht es: Mail-Adresse eintippen, Code aus der Mail eintippen, dann je einen QR-Code mit Signal und mit WhatsApp scannen. Sonst drückst du nur Knöpfe.
+
+Beeper liest danach eine Woche lang mit und schreibt nichts. Du kannst jederzeit abbrechen, dann wird Beeper wieder ausgeschaltet."
+  if jq -e '.auth.accessToken | strings | length > 0' "$ZIEL" >/dev/null 2>&1; then
+    text="Dein Beeper-Konto ist schon angemeldet. Die Einrichtung sieht nach, ob Signal und WhatsApp noch verbunden sind, und startet dann die Probe. Das dauert wenige Minuten.
+
+Halte dein iPhone bereit, falls doch ein QR-Code zu scannen ist.
+
+Beeper liest danach eine Woche lang mit, die Probe schreibt nichts. Du kannst jederzeit abbrechen, dann wird Beeper wieder ausgeschaltet."
+  fi
+  frage "Beeper-Probe: Einrichtung" "$text" "Los geht's" "Jetzt nicht" || abbruch_hand willkommen
+  ereignis "einrichten start"
+}
+
+dienst_starten() {
+  SCHRITT=dienst
+  touch "$STAND/startmarke"
+  systemctl start beeper-server.service
+  warte_auf_dienst || abbruch dienst-startet-nicht
+  nur_lokal || { halt nicht-lokal; abbruch nicht-lokal; }
+  ereignis "dienst laeuft lokal datenordner_neu=$(find "$BHOME/daten" -maxdepth 1 -newer "$STAND/startmarke" 2>/dev/null | wc -l)"
+}
+
+konto_bereitstellen() {
+  local zustand
+  zustand=$(setup_zustand)
+  ereignis "setup zustand=$zustand"
+  cli targets show probe >/dev/null 2>&1 || cli targets add remote probe "$API" --default >/dev/null
+  [ -s "$ZIEL" ] || abbruch ziel
+  if [ "$zustand" = needs-login ]; then
+    anmelden
+  else
+    ANGEMELDET=1
+    SCHRITT=zugang
+    konten_lesen || true    # endet hier, wenn Beeper den gespeicherten Zugang ablehnt
+  fi
+  geraet_pruefen
+}
+
+signal_koppeln() {
+  # $1 = Brücke
+  SCHRITT=signal
+  hinweis "Signal" "Gleich erscheint hier ein QR-Code. Auf dem iPhone:
+Signal öffnen > Einstellungen > Gekoppelte Geräte > Neues Gerät koppeln, dann den Code scannen.
+
+Fragt Signal nach dem Nachrichtenverlauf, wähle „Nachrichtenverlauf übertragen“. Dann holt Beeper die Nachrichten der letzten 45 Tage dazu; sonst sieht es nur, was ab jetzt kommt, und Claude kann nicht messen, wie weit Beeper zurückreicht.
+
+Lass Signal offen, bis die Übertragung fertig ist." "Code zeigen"
+  koppeln "$1" signal Signal || abbruch signal
+}
+
+whatsapp_koppeln() {
+  # $1 = Brücke; ergänzt NETZE, wenn WhatsApp verbunden ist
+  SCHRITT=whatsapp
+  if frage "WhatsApp" "Gleich erscheint ein neuer QR-Code. Auf dem iPhone:
+WhatsApp öffnen > Einstellungen > Verknüpfte Geräte > Gerät hinzufügen, dann den Code scannen.
+
+Willst du WhatsApp jetzt nicht verbinden, läuft die Probe nur mit Signal." "Code zeigen" "WhatsApp jetzt nicht"; then
+    if koppeln "$1" whatsapp WhatsApp; then
+      NETZE=signal,whatsapp
+    elif frage "WhatsApp" "WhatsApp hat sich nicht verbinden lassen. Die Probe kann mit Signal allein laufen." "Nur mit Signal weiter" "Alles beenden"; then
+      ereignis "whatsapp ausgelassen grund=fehler"
+    else
+      abbruch_hand whatsapp
+    fi
+  else
+    ereignis "whatsapp ausgelassen grund=betreiber"
+  fi
+}
+
+netze_verbinden() {
+  # Setzt NETZE, und SIGNAL_NEU, wenn Signal in diesem Lauf gekoppelt wurde.
+  SCHRITT=bruecken
+  bruecken_lesen
+  local signal whatsapp signal_lage whatsapp_lage
+  signal=$(bruecke signal || true)
+  whatsapp=$(bruecke whatsapp || true)
+  ereignis "bruecken signal=${signal:-fehlt} whatsapp=${whatsapp:-fehlt}"
+  if [ -z "$signal" ] || [ -z "$whatsapp" ]; then abbruch bruecken; fi
+
+  # Erst beide ansehen, dann koppeln: Ist ein Platz belegt, wird auch das andere Netz nicht gekoppelt.
+  netz_ansehen signal Signal "$signal"; signal_lage=$LAGE
+  netz_ansehen whatsapp WhatsApp "$whatsapp"; whatsapp_lage=$LAGE
+  [ "$signal_lage" != belegt ] || abbruch_belegt signal Signal
+  [ "$whatsapp_lage" != belegt ] || abbruch_belegt whatsapp WhatsApp
+
+  if [ "$signal_lage" != verbunden ]; then
+    signal_koppeln "$signal"
+    # Vor WhatsApp noch einmal lesen: Ein Warntext hält hier an. Ob Signal verbunden ist, klärt der letzte Blick.
+    warte_verbunden signal 0 || [ $? = 1 ] || abbruch konten
+  fi
+  NETZE=signal
+  if [ "$whatsapp_lage" = verbunden ]; then NETZE=signal,whatsapp; else whatsapp_koppeln "$whatsapp"; fi
+  [ "$signal_lage" = verbunden ] || SIGNAL_NEU=1
+}
+
+# Vor dem Start müssen alle Netze der Probe in derselben Abfrage verbunden sein. Nach der Wartezeit genügt auch
+# „verbindet sich gerade“: Ein Abschalten würde eine laufende Übertragung abbrechen.
+letzter_blick() {
+  SCHRITT=konten
+  local name=Signal rc=0
+  [ "$NETZE" = signal ] || name=WhatsApp
+  nachsehen_zeigen "$name"
+  warte_verbunden "${NETZE//,/ }" "$WARTE_VERBUNDEN" || rc=$?
+  [ "$rc" != 2 ] || abbruch konten
+  bereit signal || abbruch_belegt signal Signal
+  [ "$NETZE" = signal ] || bereit whatsapp || abbruch_belegt whatsapp WhatsApp
+}
+bereit() { hat_zustand "$1" connected || hat_zustand "$1" connecting; }
+
+messung_starten() {
+  SCHRITT=start-messung
+  # Der Wächter erwartet genau diese Netze von Anfang an; Reste eines früheren Laufs zählen nicht.
+  jq -nc --arg netze "$NETZE" '{erwartet: ($netze | split(",")), gesehen: [], nicht_verbunden: {}}' \
+    > "$STAND/waechter.json"
+  systemctl enable beeper-server.service >/dev/null 2>&1
+  systemctl enable --now beeper-probe-waechter.timer beeper-probe-messung.timer >/dev/null 2>&1
+  printf 'laeuft seit %s netze=%s\n' "$(date -Is)" "$NETZE" > "$STAND/zustand"
+  FERTIG=1
+  ereignis "probe laeuft netze=$NETZE"
+  systemctl start --no-block beeper-probe-messung.service >/dev/null 2>&1 || true
+}
+
+fertig_zeigen() {
+  local text="Signal" uebertragung="" wa=""
+  if [ "$NETZE" != signal ]; then
+    text="Signal und WhatsApp"
+    wa="
+Öffne WhatsApp auf dem iPhone wie gewohnt, mindestens alle zwölf Tage, sonst trennt WhatsApp die Verbindung."
+  fi
+  [ "$SIGNAL_NEU" = 0 ] || uebertragung=" Lass Signal noch offen, bis dort die Übertragung fertig ist."
+  melde "Beeper-Probe (#5): Einrichtung fertig, verbunden: $text. Messung läuft eine Woche."
+  hinweis "Fertig" "Verbunden: $text.
+
+Die Probe läuft jetzt eine Woche, du musst nichts tun.$uebertragung$wa" "Fenster schließen"
+}
+
+einrichten() {
+  [ "$TEST" = 1 ] || [ "$(id -u)" -eq 0 ] || { echo "nur als root"; exit 1; }
+  [ -r "$KONF" ] || { echo "$KONF fehlt"; exit 1; }
+  # shellcheck source=/dev/null
+  . "$KONF"
+  if grep -q '^angehalten' "$STAND/zustand" 2>/dev/null; then
+    hinweis "Beeper-Probe" "Die Probe wurde angehalten und wird nicht neu verbunden. Du musst nichts tun." "Fenster schließen"
+    exit 1
+  fi
+  rm -f "$STAND/zeitgrenze"
+  trap aufraeumen EXIT
+  trap 'exit 130' INT TERM HUP
+  waechter_starten
+
+  willkommen
+  dienst_starten
+  konto_bereitstellen
+  netze_verbinden
+  letzter_blick
+  messung_starten
+  fertig_zeigen
+}
+
+case "${1:-}" in
+  einrichten) einrichten ;;
+  halt) halt "${2:-hand}" ;;
+  stand) stand ;;
+  *) echo "Aufruf: beeper-probe einrichten | halt [grund] | stand"; exit 2 ;;
+esac
