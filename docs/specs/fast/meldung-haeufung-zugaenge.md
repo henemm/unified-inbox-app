@@ -31,6 +31,10 @@ Neue Schemastufe (nächste freie) und Speicher-Methoden (`inbox/speicher.py`), Z
 | F002 (B6) | `_verworfenes_pruefen` zählt nur verworfene Einträge, die Claude sehen darf (Filter über `_sichtbar_fuer_claude`): ein unsichtbarer verworfener Eintrag verändert die Antwort an Claude nicht mehr. |
 | Nicht in diesem Paket | Push (#26), E-Mail an den Betreiber, Sperre oder Widerruf durch die Meldung selbst. |
 
+## Klarstellungen
+
+- Nach „Gesehen“ zählt das Zeitfenster weiter. Hält die Häufung an (die Schwelle ist im Fenster weiter erreicht), entsteht beim nächsten Fehler derselben Herkunft eine neue Meldung. Das ist gewollt: Ein andauernder Angriff soll erneut auffallen.
+
 ## Acceptance Criteria
 
 - **AC-1:** Fünf abgewiesene Anmeldeversuche derselben Herkunft innerhalb von zehn Minuten legen genau eine offene Meldung „Häufung“ an; vier lösen keine aus.

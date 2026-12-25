@@ -4,26 +4,15 @@ rootdir: /Users/hem/Developer/unified-inbox-app/.claude/worktrees/issue-177
 configfile: pytest.ini
 plugins: aiohttp-1.1.1, asyncio-1.5.0
 asyncio: mode=Mode.AUTO, debug=False, asyncio_default_fixture_loop_scope=function, asyncio_default_test_loop_scope=function
-collected 495 items
+collected 222 items
 
-tests/test_meldungen.py .................                                [  3%]
-tests/test_dienst_meldungen.py .............                             [  6%]
-tests/test_oberflaeche_meldungen.py ................                     [  9%]
-tests/test_oauth.py ..............................                       [ 15%]
-tests/test_dienst_anmeldung.py ..........................                [ 20%]
-tests/test_anmeldung.py ................................................ [ 30%]
-.............................                                            [ 36%]
-tests/test_heute.py ................................                     [ 42%]
-tests/test_oberflaeche_hinweise.py ..................................    [ 49%]
-tests/test_oberflaeche_heute.py ........................................ [ 57%]
-..........................                                               [ 62%]
-tests/test_konnektor.py ................................................ [ 72%]
-.............                                                            [ 75%]
-tests/test_speicher.py ................................................. [ 85%]
-.........                                                                [ 86%]
-tests/test_texte.py ......                                               [ 88%]
-tests/test_eintraege.py .........                                        [ 89%]
-tests/test_dienst.py .......................................             [ 97%]
-tests/test_oberflaeche_version.py ...........                            [100%]
+tests/test_nachschlagen.py ............................................. [ 20%]
+...........................................                              [ 39%]
+tests/test_speicher.py ................................................. [ 61%]
+.........                                                                [ 65%]
+tests/test_meldungen.py .................                                [ 73%]
+tests/test_dienst_meldungen.py .............                             [ 79%]
+tests/test_oberflaeche_meldungen.py ................                     [ 86%]
+tests/test_oauth.py ..............................                       [100%]
 
-======================= 495 passed in 339.49s (0:05:39) ========================
+============================= 222 passed in 33.46s =============================
