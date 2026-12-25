@@ -4,7 +4,7 @@ Speicher, Web-Schnittstelle und Textkatalog. Spec: docs/specs/fast/antworten-set
 Alle Daten sind erfunden; Rechner und Postfächer liegen unter der reservierten Endung `.example`.
 
 Schnittstelle, auf die sich diese Tests stützen:
-- Schema-Stufe 26 legt `app_einstellungen (schluessel, wert, geaendert)` an.
+- Schema-Stufe 27 legt `app_einstellungen (schluessel, wert, geaendert)` an.
 - `Speicher.antworten_lesen(wer=…)` → {"vorbereiten": bool}; ohne gespeicherten Wert gilt „an“.
 - `Speicher.antworten_aendern(vorbereiten=…, wer=…)` schreibt den Wert und vermerkt ihn im Verlauf; beide nur für „ich“.
 - `GET /api/antworten` → {"vorbereiten": bool, "konten": [{"kurzname", "name", "senden"}]} (nur Mail-Konten).
@@ -99,26 +99,26 @@ def verlauf(speicher) -> int:
 
 # ---- Speicher und Schema ---------------------------------------------------------------------------------------------
 
-def test_stufe_26_legt_app_einstellungen_an(speicher):
-    assert len(speicher_modul.SCHEMA) == 26
-    assert "app_einstellungen" in speicher_modul.SCHEMA[25]
+def test_stufe_27_legt_app_einstellungen_an(speicher):
+    assert len(speicher_modul.SCHEMA) == 27
+    assert "app_einstellungen" in speicher_modul.SCHEMA[26]
     spalten = {z[1] for z in speicher.db.execute("PRAGMA table_info(app_einstellungen)")}
     assert spalten == {"schluessel", "wert", "geaendert"}
 
 
-def test_bestehende_datenbank_der_stufe_25_bekommt_stufe_26_ohne_verlust(tmp_path, monkeypatch):
+def test_bestehende_datenbank_der_stufe_26_bekommt_stufe_27_ohne_verlust(tmp_path, monkeypatch):
     stufe = next(i for i, sql in enumerate(speicher_modul.SCHEMA) if "app_einstellungen" in sql)
-    assert stufe == 25
+    assert stufe == 26
     pfad = str(tmp_path / "inbox.sqlite")
     with monkeypatch.context() as m:
         m.setattr(speicher_modul, "SCHEMA", speicher_modul.SCHEMA[:stufe])
         alt = Speicher(pfad)
         konten_anlegen(alt)
-        assert alt.db.execute("PRAGMA user_version").fetchone()[0] == 25
+        assert alt.db.execute("PRAGMA user_version").fetchone()[0] == 26
         alt.schliessen()
     s = Speicher(pfad)
     try:
-        assert s.db.execute("PRAGMA user_version").fetchone()[0] == len(speicher_modul.SCHEMA) == 26
+        assert s.db.execute("PRAGMA user_version").fetchone()[0] == len(speicher_modul.SCHEMA) == 27
         assert len(s.konten()) == 3
         assert s.antworten_lesen(wer="ich") == {"vorbereiten": True}
         s.antworten_aendern(vorbereiten=False, wer="ich")

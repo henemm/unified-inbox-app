@@ -634,6 +634,23 @@ async def stil_zuruecksetzen(anfrage: web.Request) -> web.Response:
     return _antwort({"stil": anfrage.app[SPEICHER].stil_zuruecksetzen(_stil_person(anfrage), daten.get("merkmal"))})
 
 
+async def antworten(anfrage: web.Request) -> web.Response:
+    """Setup „Antworten“ (#182): der Schalter und je Mail-Konto, ob Senden eingerichtet ist (nur ja/nein, nie Zugangsdaten)."""
+    _angaben(anfrage, set())
+    smtp = {p.kurzname for p in anfrage.app[EINSTELLUNGEN].postfaecher if p.smtp is not None}
+    konten = [{"kurzname": k["kurzname"], "name": k["bezeichnung"], "senden": k["kurzname"] in smtp}
+              for k in anfrage.app[SPEICHER].konten() if k["kanal"] == "mail"]
+    return _antwort({**anfrage.app[SPEICHER].antworten_lesen(), "konten": konten})
+
+
+async def antworten_aendern(anfrage: web.Request) -> web.Response:
+    """Schaltet „Claude bereitet Antworten vor“; der Körper ist genau {"vorbereiten": true|false}."""
+    daten = await _koerper(anfrage, {"vorbereiten"})
+    if not isinstance(daten.get("vorbereiten"), bool):
+        raise Fehler("eingabe")
+    return _antwort(anfrage.app[SPEICHER].antworten_aendern(daten["vorbereiten"]))
+
+
 async def person_notiz(anfrage: web.Request) -> web.Response:
     """Die eigene Notiz zu einer Person schreiben oder ändern (leer löscht sie); sie gehört dem Betreiber, Claude ändert sie nie."""
     daten = await _koerper(anfrage, {"notiz"})
@@ -1031,7 +1048,8 @@ def app_bauen(einstellungen: Einstellungen, speicher: Speicher | None = None, ve
                           ("/api/personen", personen), ("/api/personenliste", personenliste), ("/api/gruppen", gruppen), ("/api/termine", termine), ("/api/termine/{id}", termin),
                           ("/api/personen/{id}", person), ("/api/personen/{id}/verlauf", person_verlauf), ("/api/personen/{id}/nachschlagen", nachschlagen_vorschlag), ("/api/merkmale", merkmale),
                           ("/api/vorschlaege", vorschlaege), ("/api/offen/wartet-auf-mich", wartet_auf_mich), ("/api/heute", heute), ("/api/ueberblick", ueberblick), ("/api/vorrat", vorrat_abrufen),
-                          ("/api/offen/ich-warte", ich_warte), ("/api/stil", stil), ("/api/personen/{id}/stil", stil), ("/api/handgriffe", handgriffe)):
+                          ("/api/offen/ich-warte", ich_warte), ("/api/stil", stil), ("/api/personen/{id}/stil", stil), ("/api/handgriffe", handgriffe),
+                          ("/api/antworten", antworten)):
         app.router.add_get(pfad, handler, expect_handler=_erwartung)
     app.router.add_post("/api/suche", suche_web, expect_handler=_erwartung)
     app.router.add_post("/api/suche/alles", suche_alles_web, expect_handler=_erwartung)
@@ -1054,7 +1072,7 @@ def app_bauen(einstellungen: Einstellungen, speicher: Speicher | None = None, ve
                           ("/api/unterhaltungen/{id}/wartend", unterhaltung_wartend), ("/api/unterhaltungen/{id}/erledigt", unterhaltung_erledigt),
                           ("/api/absender/persoenlich", absender_persoenlich), ("/api/gruppen/{id}/waehlen", gruppe_waehlen), ("/api/konten/{id}/aendern", konto_aendern), ("/api/zugaenge/{id}/widerrufen", zugang_widerrufen),
                           ("/api/meldungen/{id}/quittieren", meldung_quittieren), ("/api/unterhaltungen/{id}/handgriff", handgriff),
-                          ("/api/handgriffe/{id}/zurueck", handgriff_zurueck)):
+                          ("/api/handgriffe/{id}/zurueck", handgriff_zurueck), ("/api/antworten/aendern", antworten_aendern)):
         app.router.add_post(pfad, handler, expect_handler=_erwartung)
     _anmeldung_einhaengen(app)
     _oauth_einhaengen(app)

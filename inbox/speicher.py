@@ -516,6 +516,11 @@ SCHEMA = (
     ALTER TABLE handgriffe ADD COLUMN bis TEXT;
     ALTER TABLE handgriffe ADD COLUMN ohne_antwort INTEGER NOT NULL DEFAULT 0;
     """,
+    # Stufe 27 (Setup „Antworten“, #182): Einstellungen der App, die der Betreiber in der Oberfläche setzt (Schlüssel, Wert
+    # als Text, Zeit der letzten Änderung). Fehlt ein Schlüssel, gilt die Vorgabe der lesenden Methode.
+    """
+    CREATE TABLE app_einstellungen (schluessel TEXT PRIMARY KEY, wert TEXT NOT NULL, geaendert TEXT NOT NULL);
+    """,
 )
 SPAETER_HOECHSTENS_TAGE = 366  # „Später“ höchstens ein Jahr voraus, auch über einen Schalttag (#206)
 ZUSAGEN = ("zugesagt", "abgesagt", "vielleicht", "offen")  # Zusage eines Teilnehmers; None heißt unbekannt
@@ -2229,6 +2234,26 @@ class Speicher:
             alle.append(mail)
             eigene.append(mail)
         return {m: {**e, "quote": round(e["treffer"] / e["versuche"], 3) if e["versuche"] else None} for m, e in bericht.items()}
+
+    # ---- Setup „Antworten“ (#182): ob Claude jeden Morgen Antworten vorbereitet ----------------------------------
+
+    def antworten_lesen(self, wer: str = "ich") -> dict:
+        """{"vorbereiten": bool}; ohne gespeicherten Wert gilt „an“."""
+        self._nur_ich(wer)
+        zeile = self.db.execute("SELECT wert FROM app_einstellungen WHERE schluessel = 'antworten_vorbereiten'").fetchone()
+        return {"vorbereiten": zeile is None or zeile[0] == "an"}
+
+    def antworten_aendern(self, vorbereiten: bool, wer: str = "ich") -> dict:
+        """Schaltet das Vorbereiten an oder aus und vermerkt es im Verlauf. Antwort wie `antworten_lesen`."""
+        self._nur_ich(wer)
+        if not isinstance(vorbereiten, bool):
+            raise Fehler("eingabe")
+        with self._schreiben() as db:
+            db.execute("INSERT INTO app_einstellungen (schluessel, wert, geaendert) VALUES ('antworten_vorbereiten', ?, ?)"
+                       " ON CONFLICT (schluessel) DO UPDATE SET wert = excluded.wert, geaendert = excluded.geaendert",
+                       ("an" if vorbereiten else "aus", _jetzt()))
+            self._vermerken(wer, "einstellung", 0, "antworten_vorbereiten", vorbereiten=vorbereiten)
+        return self.antworten_lesen(wer)
 
     # ---- Gruppen ----------------------------------------------------------------------------------------------
     # Der Abruf kennt die Liste der Gruppen; gespeichert werden nur Nachrichten aus ausgewählten Gruppen (ADR 0002).

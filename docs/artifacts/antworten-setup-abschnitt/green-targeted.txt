@@ -1,0 +1,40 @@
+============================= test session starts ==============================
+platform darwin -- Python 3.12.15, pytest-9.2.0, pluggy-1.7.0
+rootdir: ~/unified-inbox-app/.claude/worktrees/graceful-bouncing-harbor
+configfile: pytest.ini
+plugins: aiohttp-1.1.1, asyncio-1.5.0
+asyncio: mode=Mode.AUTO, debug=False, asyncio_default_fixture_loop_scope=function, asyncio_default_test_loop_scope=function
+collected 874 items
+
+tests/test_antworten_einstellungen.py ........................           [  2%]
+tests/test_oberflaeche_antworten_setup.py ..............                 [  4%]
+tests/test_oberflaeche_stil.py .............................             [  7%]
+tests/test_oberflaeche_einstellungen.py ........................         [ 10%]
+tests/test_oberflaeche_anmelden_code.py ................................ [ 14%]
+..                                                                       [ 14%]
+tests/test_stil.py .......................................               [ 18%]
+tests/test_texte.py .......                                              [ 19%]
+tests/test_speicher.py ................................................. [ 25%]
+.........                                                                [ 26%]
+tests/test_handgriffe.py ........................                        [ 28%]
+tests/test_einstellungen_web.py ......                                   [ 29%]
+tests/test_einstellungen_geraete_web.py ....                             [ 30%]
+tests/test_dienst.py .......................................             [ 34%]
+tests/test_entwuerfe.py ................................................ [ 40%]
+......                                                                   [ 40%]
+tests/test_meldungen.py .................                                [ 42%]
+tests/test_abruf_linkedin.py ........................................... [ 47%]
+........................................................................ [ 55%]
+.......................                                                  [ 58%]
+tests/test_anmeldung.py ................................................ [ 63%]
+.............................                                            [ 67%]
+tests/test_kalender.py ................................................. [ 72%]
+................................                                         [ 76%]
+tests/test_linkedin_abgleich.py ...............................          [ 80%]
+tests/test_nachschlagen.py ............................................. [ 85%]
+...........................................                              [ 90%]
+tests/test_personen.py ........................................          [ 94%]
+tests/test_imessage_schieber.py ................................         [ 98%]
+tests/test_suche_alles.py ..............                                 [100%]
+
+======================= 874 passed in 152.27s (0:02:32) ========================

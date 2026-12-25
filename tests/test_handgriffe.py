@@ -244,7 +244,7 @@ def test_unterhaltung_und_absender_weg_loescht_den_eintrag_nicht_unterhaltung(we
 
 def test_bestehende_datenbank_wird_ohne_verlust_migriert(tmp_path, monkeypatch):
     pfad = str(tmp_path / "alt.db")
-    stufe = 24  # vor dem Protokoll der Handgriffe (Stufe 25)
+    stufe = next(i for i, sql in enumerate(speicher_modul.SCHEMA) if "CREATE TABLE handgriffe" in sql)  # vor Stufe 25
     with monkeypatch.context() as m:
         m.setattr(speicher_modul, "SCHEMA", speicher_modul.SCHEMA[:stufe])
         alt = Speicher(pfad)
@@ -379,7 +379,7 @@ def test_fehlertexte_des_spaeter_in_beiden_sprachen():  # AC-9
 
 def test_bestehende_datenbank_wird_ohne_verlust_auf_stufe_26_migriert(tmp_path, monkeypatch):  # AC-9
     pfad = str(tmp_path / "alt.db")
-    assert len(speicher_modul.SCHEMA) == 26
+    assert "ohne_antwort" in speicher_modul.SCHEMA[25]  # Stufe 26; spätere Stufen (#182) laufen mit
     with monkeypatch.context() as m:
         m.setattr(speicher_modul, "SCHEMA", speicher_modul.SCHEMA[:25])
         alt = Speicher(pfad)
@@ -391,7 +391,7 @@ def test_bestehende_datenbank_wird_ohne_verlust_auf_stufe_26_migriert(tmp_path, 
         vorher = {t: [tuple(z) for z in alt.db.execute(f"SELECT * FROM {t}")] for t in ("unterhaltungen", "nachrichten", "erledigt", "handgriffe")}
         alt.schliessen()
     neu = Speicher(pfad)
-    assert neu.db.execute("PRAGMA user_version").fetchone()[0] == 26
+    assert neu.db.execute("PRAGMA user_version").fetchone()[0] == len(speicher_modul.SCHEMA)
     nachher = {t: [tuple(z) for z in neu.db.execute(f"SELECT * FROM {t}")] for t in vorher}
     assert [z[:-2] for z in nachher.pop("handgriffe")] == vorher.pop("handgriffe") and nachher == vorher
     assert [(e["art"], e["bis"], e["ohne_antwort"]) for e in neu.handgriffe()["handgriffe"]] == [("erledigt", None, False), ("wichtig", None, False)]
