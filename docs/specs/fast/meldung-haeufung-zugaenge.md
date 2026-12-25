@@ -59,7 +59,7 @@ Alle AC grün (Unit- und UI-Tests, zuerst rot), Build und Gesamtlauf der Tests g
 
 ## Test Plan
 
-Unit: Schwelle, Fenster, Entprellen, Quittieren, Migration 21→22, F002 (zuerst rot). Dienst: Zählen an den echten Pfaden mit erfundenen Herkünften. UI: Playwright in drei Browsern, Handy und Rechner, hell und dunkel.
+Unit: Schwelle, Fenster, Entprellen, Quittieren, Migration von der bisherigen auf die neue Stufe, F002 (zuerst rot). Dienst: Zählen an den echten Pfaden mit erfundenen Herkünften. UI: Playwright in drei Browsern, Handy und Rechner, hell und dunkel.
 
 ## Abnahme
 
