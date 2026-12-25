@@ -1,0 +1,186 @@
+FFFFFFFFFFFFFFFFFFFFFFFF.                                                [100%]
+=================================== FAILURES ===================================
+___________ test_werkzeuge_stehen_in_der_liste_ohne_empfaengerfelder ___________
+tests/test_antwort_konnektor.py:48: in test_werkzeuge_stehen_in_der_liste_ohne_empfaengerfelder
+    assert {"antwort_vorbereiten", "antwort_entwerfen"} <= set(liste)
+E   AssertionError: assert {'antwort_ent..._vorbereiten'} <= {'eingang_les...t_lesen', ...}
+E     
+E     Extra items in the left set:
+E     'antwort_vorbereiten'
+E     'antwort_entwerfen'
+________________ test_jede_empfaengerangabe_wird_abgelehnt[an] _________________
+tests/test_antwort_konnektor.py:60: in test_jede_empfaengerangabe_wird_abgelehnt
+    assert fehler and text == texte.text("de", "fehler.eingabe")
+E   AssertionError: assert (True and 'Das gibt es nicht (mehr).' == 'Diese Angabe... nicht lesen.'
+E     
+E     - Diese Angaben kann ich nicht lesen.
+E     + Das gibt es nicht (mehr).)
+____________ test_jede_empfaengerangabe_wird_abgelehnt[empfaenger] _____________
+tests/test_antwort_konnektor.py:60: in test_jede_empfaengerangabe_wird_abgelehnt
+    assert fehler and text == texte.text("de", "fehler.eingabe")
+E   AssertionError: assert (True and 'Das gibt es nicht (mehr).' == 'Diese Angabe... nicht lesen.'
+E     
+E     - Diese Angaben kann ich nicht lesen.
+E     + Das gibt es nicht (mehr).)
+________________ test_jede_empfaengerangabe_wird_abgelehnt[cc] _________________
+tests/test_antwort_konnektor.py:60: in test_jede_empfaengerangabe_wird_abgelehnt
+    assert fehler and text == texte.text("de", "fehler.eingabe")
+E   AssertionError: assert (True and 'Das gibt es nicht (mehr).' == 'Diese Angabe... nicht lesen.'
+E     
+E     - Diese Angaben kann ich nicht lesen.
+E     + Das gibt es nicht (mehr).)
+________________ test_jede_empfaengerangabe_wird_abgelehnt[bcc] ________________
+tests/test_antwort_konnektor.py:60: in test_jede_empfaengerangabe_wird_abgelehnt
+    assert fehler and text == texte.text("de", "fehler.eingabe")
+E   AssertionError: assert (True and 'Das gibt es nicht (mehr).' == 'Diese Angabe... nicht lesen.'
+E     
+E     - Diese Angaben kann ich nicht lesen.
+E     + Das gibt es nicht (mehr).)
+_______________ test_jede_empfaengerangabe_wird_abgelehnt[kopie] _______________
+tests/test_antwort_konnektor.py:60: in test_jede_empfaengerangabe_wird_abgelehnt
+    assert fehler and text == texte.text("de", "fehler.eingabe")
+E   AssertionError: assert (True and 'Das gibt es nicht (mehr).' == 'Diese Angabe... nicht lesen.'
+E     
+E     - Diese Angaben kann ich nicht lesen.
+E     + Das gibt es nicht (mehr).)
+_______________ test_jede_empfaengerangabe_wird_abgelehnt[konto] _______________
+tests/test_antwort_konnektor.py:60: in test_jede_empfaengerangabe_wird_abgelehnt
+    assert fehler and text == texte.text("de", "fehler.eingabe")
+E   AssertionError: assert (True and 'Das gibt es nicht (mehr).' == 'Diese Angabe... nicht lesen.'
+E     
+E     - Diese Angaben kann ich nicht lesen.
+E     + Das gibt es nicht (mehr).)
+______________ test_jede_empfaengerangabe_wird_abgelehnt[betreff] ______________
+tests/test_antwort_konnektor.py:60: in test_jede_empfaengerangabe_wird_abgelehnt
+    assert fehler and text == texte.text("de", "fehler.eingabe")
+E   AssertionError: assert (True and 'Das gibt es nicht (mehr).' == 'Diese Angabe... nicht lesen.'
+E     
+E     - Diese Angaben kann ich nicht lesen.
+E     + Das gibt es nicht (mehr).)
+______________ test_jede_empfaengerangabe_wird_abgelehnt[anhang] _______________
+tests/test_antwort_konnektor.py:60: in test_jede_empfaengerangabe_wird_abgelehnt
+    assert fehler and text == texte.text("de", "fehler.eingabe")
+E   AssertionError: assert (True and 'Das gibt es nicht (mehr).' == 'Diese Angabe... nicht lesen.'
+E     
+E     - Diese Angaben kann ich nicht lesen.
+E     + Das gibt es nicht (mehr).)
+_____________ test_jede_empfaengerangabe_wird_abgelehnt[anhaenge] ______________
+tests/test_antwort_konnektor.py:60: in test_jede_empfaengerangabe_wird_abgelehnt
+    assert fehler and text == texte.text("de", "fehler.eingabe")
+E   AssertionError: assert (True and 'Das gibt es nicht (mehr).' == 'Diese Angabe... nicht lesen.'
+E     
+E     - Diese Angaben kann ich nicht lesen.
+E     + Das gibt es nicht (mehr).)
+_____________ test_jede_empfaengerangabe_wird_abgelehnt[reply_to] ______________
+tests/test_antwort_konnektor.py:60: in test_jede_empfaengerangabe_wird_abgelehnt
+    assert fehler and text == texte.text("de", "fehler.eingabe")
+E   AssertionError: assert (True and 'Das gibt es nicht (mehr).' == 'Diese Angabe... nicht lesen.'
+E     
+E     - Diese Angaben kann ich nicht lesen.
+E     + Das gibt es nicht (mehr).)
+____________ test_jede_empfaengerangabe_wird_abgelehnt[an_adresse] _____________
+tests/test_antwort_konnektor.py:60: in test_jede_empfaengerangabe_wird_abgelehnt
+    assert fehler and text == texte.text("de", "fehler.eingabe")
+E   AssertionError: assert (True and 'Das gibt es nicht (mehr).' == 'Diese Angabe... nicht lesen.'
+E     
+E     - Diese Angaben kann ich nicht lesen.
+E     + Das gibt es nicht (mehr).)
+___________ test_ohne_belege_oder_mit_unbekanntem_beleg_kein_entwurf ___________
+tests/test_antwort_konnektor.py:70: in test_ohne_belege_oder_mit_unbekanntem_beleg_kein_entwurf
+    assert fehler and text == texte.text("de", schluessel_text), belege
+E   AssertionError: []
+E   assert (True and 'Das gibt es nicht (mehr).' == 'Diese Angabe... nicht lesen.'
+E     
+E     - Diese Angaben kann ich nicht lesen.
+E     + Das gibt es nicht (mehr).)
+____________ test_verborgener_beleg_meldet_sich_wie_ein_unbekannter ____________
+tests/test_antwort_konnektor.py:82: in test_verborgener_beleg_meldet_sich_wie_ein_unbekannter
+    assert fehler and text == texte.text("de", "fehler.beleg_unbekannt")
+E   AssertionError: assert (True and 'Das gibt es nicht (mehr).' == 'Einen der ge...ibt es nicht.'
+E     
+E     - Einen der genannten Belege gibt es nicht.
+E     + Das gibt es nicht (mehr).)
+_ test_empfaenger_bleibt_der_absender_auch_wenn_die_mail_etwas_anderes_verlangt _
+tests/test_antwort_konnektor.py:95: in test_empfaenger_bleibt_der_absender_auch_wenn_die_mail_etwas_anderes_verlangt
+    assert not fehler, text
+E   AssertionError: Das gibt es nicht (mehr).
+E   assert not True
+__________ test_ein_aufruf_ein_entwurf_der_zweite_ersetzt_den_ersten ___________
+tests/test_antwort_konnektor.py:107: in test_ein_aufruf_ein_entwurf_der_zweite_ersetzt_den_ersten
+    assert [e["zustand"] for e in entwuerfe(speicher, nachricht)] == ["offen"]
+E   AssertionError: assert [] == ['offen']
+E     
+E     Right contains one more item: 'offen'
+E     Use -v to get more diff
+________ test_automatischer_absender_und_verborgene_mail_sind_gesperrt _________
+tests/test_antwort_konnektor.py:118: in test_automatischer_absender_und_verborgene_mail_sind_gesperrt
+    assert fehler and text == texte.text("de", "fehler.gesperrt_entwurf")
+                              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+inbox/texte.py:14: in text
+    return katalog[schluessel].format(**angaben) if angaben else katalog[schluessel]
+                                                                 ^^^^^^^^^^^^^^^^^^^
+E   KeyError: 'fehler.gesperrt_entwurf'
+__________________________ test_tageshoechstzahl_gilt __________________________
+tests/test_antwort_konnektor.py:131: in test_tageshoechstzahl_gilt
+    assert not (await aufruf(client, schluessel, "antwort_entwerfen", eingaben))[1]
+E   assert not True
+_______________ test_funde_stehen_in_der_antwort_ohne_marken[de] _______________
+tests/test_antwort_konnektor.py:145: in test_funde_stehen_in_der_antwort_ohne_marken
+    assert not fehler, text
+E   AssertionError: Das gibt es nicht (mehr).
+E   assert not True
+_______________ test_funde_stehen_in_der_antwort_ohne_marken[en] _______________
+tests/test_antwort_konnektor.py:145: in test_funde_stehen_in_der_antwort_ohne_marken
+    assert not fehler, text
+E   AssertionError: This does not exist (any more).
+E   assert not True
+____________________ test_ohne_funde_steht_keine_pruefzeile ____________________
+tests/test_antwort_konnektor.py:154: in test_ohne_funde_steht_keine_pruefzeile
+    assert "fund" not in text.lower() and texte.text("de", "konnektor.entwurf.pruefen") not in text
+                                          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+inbox/texte.py:14: in text
+    return katalog[schluessel].format(**angaben) if angaben else katalog[schluessel]
+                                                                 ^^^^^^^^^^^^^^^^^^^
+E   KeyError: 'konnektor.entwurf.pruefen'
+_____ test_vorbereiten_zeigt_mail_empfaenger_stil_und_drei_fruehere_mails ______
+tests/test_antwort_konnektor.py:164: in test_vorbereiten_zeigt_mail_empfaenger_stil_und_drei_fruehere_mails
+    assert not fehler, text
+E   AssertionError: Das gibt es nicht (mehr).
+E   assert not True
+___________ test_vorbereiten_ohne_fruehere_mails_und_verborgene_mail ___________
+tests/test_antwort_konnektor.py:175: in test_vorbereiten_ohne_fruehere_mails_und_verborgene_mail
+    assert not fehler and texte.text("de", "konnektor.antwort.keine_fruehere") in text
+E   assert (not True)
+____________ test_beide_aufrufe_stehen_ohne_inhalt_im_leseprotokoll ____________
+tests/test_antwort_konnektor.py:188: in test_beide_aufrufe_stehen_ohne_inhalt_im_leseprotokoll
+    assert [e["werkzeug"] for e in eintraege] == ["antwort_vorbereiten", "antwort_entwerfen"]
+E   AssertionError: assert [] == ['antwort_vor...rt_entwerfen']
+E     
+E     Right contains 2 more items, first extra item: 'antwort_vorbereiten'
+E     Use -v to get more diff
+=========================== short test summary info ============================
+FAILED tests/test_antwort_konnektor.py::test_werkzeuge_stehen_in_der_liste_ohne_empfaengerfelder
+FAILED tests/test_antwort_konnektor.py::test_jede_empfaengerangabe_wird_abgelehnt[an]
+FAILED tests/test_antwort_konnektor.py::test_jede_empfaengerangabe_wird_abgelehnt[empfaenger]
+FAILED tests/test_antwort_konnektor.py::test_jede_empfaengerangabe_wird_abgelehnt[cc]
+FAILED tests/test_antwort_konnektor.py::test_jede_empfaengerangabe_wird_abgelehnt[bcc]
+FAILED tests/test_antwort_konnektor.py::test_jede_empfaengerangabe_wird_abgelehnt[kopie]
+FAILED tests/test_antwort_konnektor.py::test_jede_empfaengerangabe_wird_abgelehnt[konto]
+FAILED tests/test_antwort_konnektor.py::test_jede_empfaengerangabe_wird_abgelehnt[betreff]
+FAILED tests/test_antwort_konnektor.py::test_jede_empfaengerangabe_wird_abgelehnt[anhang]
+FAILED tests/test_antwort_konnektor.py::test_jede_empfaengerangabe_wird_abgelehnt[anhaenge]
+FAILED tests/test_antwort_konnektor.py::test_jede_empfaengerangabe_wird_abgelehnt[reply_to]
+FAILED tests/test_antwort_konnektor.py::test_jede_empfaengerangabe_wird_abgelehnt[an_adresse]
+FAILED tests/test_antwort_konnektor.py::test_ohne_belege_oder_mit_unbekanntem_beleg_kein_entwurf
+FAILED tests/test_antwort_konnektor.py::test_verborgener_beleg_meldet_sich_wie_ein_unbekannter
+FAILED tests/test_antwort_konnektor.py::test_empfaenger_bleibt_der_absender_auch_wenn_die_mail_etwas_anderes_verlangt
+FAILED tests/test_antwort_konnektor.py::test_ein_aufruf_ein_entwurf_der_zweite_ersetzt_den_ersten
+FAILED tests/test_antwort_konnektor.py::test_automatischer_absender_und_verborgene_mail_sind_gesperrt
+FAILED tests/test_antwort_konnektor.py::test_tageshoechstzahl_gilt - assert n...
+FAILED tests/test_antwort_konnektor.py::test_funde_stehen_in_der_antwort_ohne_marken[de]
+FAILED tests/test_antwort_konnektor.py::test_funde_stehen_in_der_antwort_ohne_marken[en]
+FAILED tests/test_antwort_konnektor.py::test_ohne_funde_steht_keine_pruefzeile
+FAILED tests/test_antwort_konnektor.py::test_vorbereiten_zeigt_mail_empfaenger_stil_und_drei_fruehere_mails
+FAILED tests/test_antwort_konnektor.py::test_vorbereiten_ohne_fruehere_mails_und_verborgene_mail
+FAILED tests/test_antwort_konnektor.py::test_beide_aufrufe_stehen_ohne_inhalt_im_leseprotokoll
+24 failed, 1 passed in 0.80s
