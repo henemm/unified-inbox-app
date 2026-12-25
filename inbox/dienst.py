@@ -293,6 +293,21 @@ async def suche_web(anfrage: web.Request) -> web.Response:
     return _antwort(anfrage.app[SPEICHER].suche(daten["q"], markiert=True, **_abschnitt(angaben)))
 
 
+async def suche_alles(anfrage: web.Request) -> web.Response:
+    """Ein Suchfeld für alles (#92): Nachrichten, Personen und Termine nach Art getrennt."""
+    angaben = _angaben(anfrage, {"q", "anzahl"})
+    return _antwort(anfrage.app[SPEICHER].suche_alles(angaben.get("q", ""), **_abschnitt(angaben)))
+
+
+async def suche_alles_web(anfrage: web.Request) -> web.Response:
+    """Wie `suche_alles` für die Web-App: das Suchwort steht im Inhalt, nie in der Adresse; Fundstellen markiert."""
+    daten = await _koerper(anfrage, {"q", "anzahl"})
+    angaben = {k: str(v) for k, v in daten.items() if k != "q"}
+    if not isinstance(daten.get("q"), str) or not all(isinstance(v, (str, int)) and not isinstance(v, bool) for k, v in daten.items() if k != "q"):
+        raise Fehler("eingabe")
+    return _antwort(anfrage.app[SPEICHER].suche_alles(daten["q"], markiert=True, **_abschnitt(angaben)))
+
+
 async def personen(anfrage: web.Request) -> web.Response:
     angaben = _angaben(anfrage, {"merkmal"})
     return _antwort({"personen": anfrage.app[SPEICHER].personen(**angaben)})
@@ -780,7 +795,7 @@ def app_bauen(einstellungen: Einstellungen, speicher: Speicher | None = None, ve
     for pfad, handler in ((GESUNDHEIT, gesundheit), ("/api/stand", stand), ("/api/konten", konten), ("/api/zugaenge", zugaenge),
                           ("/api/eingang", eingang), ("/api/eingang/ausgeblendet", eingang_ausgeblendet),
                           ("/api/absender/persoenlich", absender_persoenlich_liste), ("/api/unterhaltungen", unterhaltungen), ("/api/unterhaltungen/{id}", unterhaltung),
-                          ("/api/unterhaltungen/{id}/nachrichten", nachrichten), ("/api/suche", suche),
+                          ("/api/unterhaltungen/{id}/nachrichten", nachrichten), ("/api/suche", suche), ("/api/suche/alles", suche_alles),
                           ("/api/unterhaltungen/{id}/einordnungen", unterhaltung_einordnungen),
                           ("/api/personen", personen), ("/api/personenliste", personenliste), ("/api/gruppen", gruppen), ("/api/termine", termine), ("/api/termine/{id}", termin),
                           ("/api/personen/{id}", person), ("/api/personen/{id}/verlauf", person_verlauf), ("/api/personen/{id}/nachschlagen", nachschlagen_vorschlag), ("/api/merkmale", merkmale),
@@ -788,6 +803,7 @@ def app_bauen(einstellungen: Einstellungen, speicher: Speicher | None = None, ve
                           ("/api/offen/ich-warte", ich_warte)):
         app.router.add_get(pfad, handler, expect_handler=_erwartung)
     app.router.add_post("/api/suche", suche_web, expect_handler=_erwartung)
+    app.router.add_post("/api/suche/alles", suche_alles_web, expect_handler=_erwartung)
     app.router.add_post(MCP, mcp, expect_handler=_erwartung)
     app.router.add_post("/api/herkunft/{id}/bestaetigen", herkunft_bestaetigen, expect_handler=_erwartung)
     app.router.add_post("/api/herkunft/{id}/verwerfen", herkunft_verwerfen, expect_handler=_erwartung)

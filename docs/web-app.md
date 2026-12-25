@@ -54,6 +54,8 @@ Spec: `docs/specs/fast/web-app-termine.md`. Adressen `#/termine` und `#/termine/
 
 Volltext über alles, Treffer nach Unterhaltung gebündelt. Ohne Netz nur über den Vorrat.
 
+Im Dienst gebaut (#92): `GET /api/suche/alles?q=` und `POST /api/suche/alles` `{q, anzahl}` liefern Nachrichten, Personen und Termine in einer Anfrage, nach Art getrennt (Einzelheiten in `docs/umsetzung.md`, Schnittstelle). Die Seite nutzt das erst nach #88.
+
 ### Einstellungen
 
 - Quellen und ihr Zustand, letzter erfolgreicher Abruf; je Konto der Schalter „Nicht für Claude“.

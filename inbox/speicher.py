@@ -502,6 +502,20 @@ def _anzahl(wert) -> int:
     return wert
 
 
+def _begrenzt(liste: list, anzahl: int) -> dict:
+    anzahl = _anzahl(anzahl)
+    return {"treffer": liste[:anzahl], "mehr": len(liste) > anzahl}
+
+
+def _fundstellen(woerter: list[str], felder: dict[str, list]) -> list[str] | None:
+    """Stehen alle Wörter (Vergleichstext) in einem der Felder? Dann die Namen der Felder mit Treffern, sonst None."""
+    texte = {name: [regeln.vergleichstext(w) for w in werte if w] for name, werte in felder.items()}
+    stellen = [name for name, werte in texte.items() if any(wort in w for wort in woerter for w in werte)]
+    if not all(any(wort in w for werte in texte.values() for w in werte) for wort in woerter):
+        return None
+    return stellen
+
+
 def _marke_lesen(wert) -> tuple[str, int] | None:
     """Marke zum Weiterblättern: Zeitpunkt und Nummer des letzten gelieferten Eintrags."""
     if wert is None:
@@ -870,17 +884,21 @@ class Speicher:
     def personen_liste(self, suche: str | None = None, fuer_claude: bool = False) -> list[dict]:
         """Für die Seite „Personen“: je Person Name, Kanäle und Zeit des letzten Kontakts (direkte Unterhaltungen), nach
         letztem Kontakt, wer noch keinen hat, zuletzt nach Namen. `suche` trifft Namen und Kennungen (ohne Groß und Klein)."""
+        text = (suche or "").strip().casefold()
+        return self._nach_kontakt([p for p in self.personen(fuer_claude=fuer_claude) if not text or text in p["name"].casefold()
+                                   or any(text in k["wert"].casefold() for k in p["kennungen"])], fuer_claude)
+
+    def _nach_kontakt(self, personen: list[dict], fuer_claude: bool) -> list[dict]:
+        """Je Person {id, name, kanaele, letzter} aus den direkten Unterhaltungen; nach letztem Kontakt, wer keinen hat,
+        danach in der mitgegebenen Reihenfolge."""
         kontakte: dict[int, list] = {}
         for z in self.db.execute(
                 "SELECT pk.person_id, u.letzte_zeit, k.kanal FROM kennungen pk JOIN beteiligte b ON b.kennung_id = pk.id"
                 " JOIN unterhaltungen u ON u.id = b.unterhaltung_id JOIN konten k ON k.id = u.konto_id"
                 " WHERE pk.stand IN " + _WIRKSAM + " AND u.anzahl > 0 AND u.art = 'direkt'" + (_FUER_CLAUDE if fuer_claude else "")):
             kontakte.setdefault(z["person_id"], []).append((z["letzte_zeit"], z["kanal"]))
-        text = (suche or "").strip().casefold()
         liste = []
-        for p in self.personen(fuer_claude=fuer_claude):
-            if text and text not in p["name"].casefold() and not any(text in k["wert"].casefold() for k in p["kennungen"]):
-                continue
+        for p in personen:
             eigene = kontakte.get(p["id"], [])
             liste.append({"id": p["id"], "name": p["name"], "kanaele": sorted({k for _, k in eigene}),
                           "letzter": max((z for z, _ in eigene), default=None)})
@@ -2594,6 +2612,44 @@ class Speicher:
                              "konto": {"id": z["konto_id"], "kanal": z["kanal"], "bezeichnung": z["bezeichnung"]}},
         } for z in zeilen]
         return {"treffer": treffer, "weiter": _marke(zeilen[-1]["zeit"], zeilen[-1]["id"]) if mehr else None}
+
+    def suche_alles(self, text: str, anzahl: int = 20, fuer_claude: bool = False, markiert: bool = False,
+                    jetzt: str | None = None) -> dict:
+        """Ein Suchfeld für alles (#92): {nachrichten, personen, termine}. `nachrichten` ist genau `suche` (erste Seite);
+        Personen und Termine sind {treffer, mehr}, je höchstens `anzahl`. Jedes Wort muss in einem der durchsuchten Felder
+        stehen, ohne Groß- und Kleinschreibung und ohne Akzente. Nur lesen. `jetzt` nur für Proben."""
+        nachrichten = self.suche(text, anzahl=anzahl, fuer_claude=fuer_claude, markiert=markiert)
+        woerter = regeln.vergleichswoerter(text)
+        jetzt = _jetzt() if jetzt is None else regeln.zeitpunkt_lesen(jetzt)
+        return {"nachrichten": nachrichten, "personen": _begrenzt(self._personen_treffer(woerter, fuer_claude), anzahl),
+                "termine": _begrenzt(self._termin_treffer(woerter, fuer_claude, jetzt), anzahl)}
+
+    def _personen_treffer(self, woerter: list[str], fuer_claude: bool) -> list[dict]:
+        """Personen, in deren Namen, Kennungen (Wert und Name) und Merkmalen alle Wörter stehen; Namenstreffer zuerst."""
+        gefunden = {}
+        for p in self.personen(fuer_claude=fuer_claude):
+            felder = {"name": [p["name"]], "kennung": [x for k in p["kennungen"] for x in (k["wert"], k["name"])],
+                      "merkmal": p["merkmale"]}
+            stellen = _fundstellen(woerter, felder)
+            if stellen is not None:
+                gefunden[p["id"]] = (p, stellen)
+        treffer = [{**z, "gefunden_in": gefunden[z["id"]][1]}
+                   for z in self._nach_kontakt([p for p, _ in gefunden.values()], fuer_claude)]
+        return sorted(treffer, key=lambda z: "name" not in z["gefunden_in"])
+
+    def _termin_treffer(self, woerter: list[str], fuer_claude: bool, jetzt: str) -> list[dict]:
+        """Termine, in deren Titel, Ort, Veranstalter und Teilnehmern (Name und Wert) alle Wörter stehen; Kennungen
+        vergessener Personen zählen nie. Kommende nach Beginn, dann die vergangenen, neueste zuerst."""
+        vergessen = {(z["art"], z["wert"]) for z in self.db.execute("SELECT art, wert FROM kennungen WHERE stand = 'vergessen'")}
+        kommend, vergangen = [], []
+        for t in self.termine(fuer_claude=fuer_claude):
+            leute = [k for k in [t["veranstalter"], *t["teilnehmer"]] if k and (k["art"], k["wert"]) not in vergessen]
+            felder = {"titel": [t["titel"]], "ort": [t["ort"]], "leute": [x for k in leute for x in (k["wert"], k["name"])]}
+            if _fundstellen(woerter, felder) is None:
+                continue
+            ist_kommend = t["beginn"][:10] >= jetzt[:10] if t["ganztags"] else t["beginn"] >= jetzt
+            (kommend if ist_kommend else vergangen).append(t)
+        return kommend + vergangen[::-1]  # termine() liefert nach Beginn aufsteigend
 
     def termine(self, von: str | None = None, bis: str | None = None, fuer_claude: bool = False,
                 beruehrt: tuple[str, str, str, str] | None = None, person: int | None = None, anzahl: int | None = None,
