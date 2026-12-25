@@ -679,3 +679,31 @@ button.knapp.voll { color: var(--auf-ac); background: var(--ac); border-color: v
   color: var(--ink); background: var(--sf); border: 1px solid var(--mu); border-radius: 12px;
 }
 .stil-block select:focus-visible { outline: 3px solid var(--ac); outline-offset: 2px; }
+
+/* Handgriffe im Eingang (#193): Wischen, Leiste der Unterhaltung, Hinweis mit Rückgängig, Tastenhilfe. */
+ul.eingang a.zeile { touch-action: pan-y; }
+.handgriffe { display: flex; flex-wrap: wrap; margin-top: 8px; }
+.handgriffe .ortzeile { flex-basis: 100%; }
+.handgriff-hinweis {
+  position: fixed;
+  left: 14px;
+  right: 14px;
+  bottom: calc(34px + var(--leiste) + env(safe-area-inset-bottom));
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 4px 8px 4px 16px;
+  color: var(--bg);
+  background: var(--ink);
+  border-radius: 16px;
+  box-shadow: var(--schatten);
+}
+.handgriff-hinweis:empty { padding: 0; box-shadow: none; }
+.handgriff-hinweis button.link { color: var(--bg); font-weight: 700; }
+@media (min-width: 768px) {
+  .handgriff-hinweis { left: calc(var(--navbreite) + 24px); right: auto; bottom: 24px; max-width: 520px; }
+}
+dialog.tasten-hilfe { max-width: 420px; color: var(--ink); background: var(--sf); border: 1px solid var(--li); border-radius: 16px; }
+dialog.tasten-hilfe ul { padding-left: 20px; }

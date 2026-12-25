@@ -1,0 +1,92 @@
+============================= test session starts ==============================
+platform darwin -- Python 3.13.18, pytest-9.2.0, pluggy-1.7.0
+rootdir: /Users/hem/Developer/unified-inbox-app/.claude/worktrees/issue-193-handgriffe
+configfile: pytest.ini
+plugins: aiohttp-1.1.1, asyncio-1.5.0
+asyncio: mode=Mode.AUTO, debug=False, asyncio_default_fixture_loop_scope=function, asyncio_default_test_loop_scope=function
+collected 28 items
+
+tests/test_oberflaeche_handgriffe.py FsFFsFFsFFsFFsFFsFFsFFsFFsFF        [100%]
+
+=================================== FAILURES ===================================
+E   playwright._impl._errors.TimeoutError: Locator.bounding_box: Timeout 4000ms exceeded.
+    Call log:
+      - waiting for locator(".bereiche li[data-unterhaltung=\"27\"]").first.locator("a.zeile")
+/Users/hem/Developer/unified-inbox-app/.venv/lib/python3.13/site-packages/playwright/_impl/channel_owner.py:410: playwright._impl._errors.TimeoutError: Locator.bounding_box: Timeout 4000ms exceeded.
+E   playwright._impl._errors.TimeoutError: Locator.bounding_box: Timeout 4000ms exceeded.
+    Call log:
+      - waiting for locator(".bereiche li[data-unterhaltung=\"27\"]").first.locator("a.zeile")
+/Users/hem/Developer/unified-inbox-app/.venv/lib/python3.13/site-packages/playwright/_impl/channel_owner.py:410: playwright._impl._errors.TimeoutError: Locator.bounding_box: Timeout 4000ms exceeded.
+E   playwright._impl._errors.TimeoutError: Locator.bounding_box: Timeout 4000ms exceeded.
+    Call log:
+      - waiting for locator(".bereiche li[data-unterhaltung=\"27\"]").first.locator("a.zeile")
+/Users/hem/Developer/unified-inbox-app/.venv/lib/python3.13/site-packages/playwright/_impl/channel_owner.py:410: playwright._impl._errors.TimeoutError: Locator.bounding_box: Timeout 4000ms exceeded.
+E   playwright._impl._errors.TimeoutError: Locator.bounding_box: Timeout 4000ms exceeded.
+    Call log:
+      - waiting for locator(".bereiche li[data-unterhaltung=\"27\"]").first.locator("a.zeile")
+/Users/hem/Developer/unified-inbox-app/.venv/lib/python3.13/site-packages/playwright/_impl/channel_owner.py:410: playwright._impl._errors.TimeoutError: Locator.bounding_box: Timeout 4000ms exceeded.
+E   KeyError: 'web.handgriff.erledigt'
+/Users/hem/Developer/unified-inbox-app/.claude/worktrees/issue-193-handgriffe/inbox/texte.py:14: KeyError: 'web.handgriff.erledigt'
+E   KeyError: 'web.handgriff.erledigt'
+/Users/hem/Developer/unified-inbox-app/.claude/worktrees/issue-193-handgriffe/inbox/texte.py:14: KeyError: 'web.handgriff.erledigt'
+E   KeyError: 'web.handgriff.erledigt'
+/Users/hem/Developer/unified-inbox-app/.claude/worktrees/issue-193-handgriffe/inbox/texte.py:14: KeyError: 'web.handgriff.erledigt'
+E   KeyError: 'web.handgriff.erledigt'
+/Users/hem/Developer/unified-inbox-app/.claude/worktrees/issue-193-handgriffe/inbox/texte.py:14: KeyError: 'web.handgriff.erledigt'
+E   KeyError: 'web.handgriff.doch_persoenlich'
+/Users/hem/Developer/unified-inbox-app/.claude/worktrees/issue-193-handgriffe/inbox/texte.py:14: KeyError: 'web.handgriff.doch_persoenlich'
+E   KeyError: 'web.handgriff.doch_persoenlich'
+/Users/hem/Developer/unified-inbox-app/.claude/worktrees/issue-193-handgriffe/inbox/texte.py:14: KeyError: 'web.handgriff.doch_persoenlich'
+E   AssertionError: j
+    assert '' == '27'
+      
+      - 27
+/Users/hem/Developer/unified-inbox-app/.claude/worktrees/issue-193-handgriffe/tests/test_oberflaeche_handgriffe.py:185: AssertionError: j
+E   AssertionError: j
+    assert '' == '27'
+      
+      - 27
+/Users/hem/Developer/unified-inbox-app/.claude/worktrees/issue-193-handgriffe/tests/test_oberflaeche_handgriffe.py:185: AssertionError: j
+E   KeyError: 'web.handgriff.hinweis_erledigt'
+/Users/hem/Developer/unified-inbox-app/.claude/worktrees/issue-193-handgriffe/inbox/texte.py:14: KeyError: 'web.handgriff.hinweis_erledigt'
+E   KeyError: 'web.handgriff.hinweis_erledigt'
+/Users/hem/Developer/unified-inbox-app/.claude/worktrees/issue-193-handgriffe/inbox/texte.py:14: KeyError: 'web.handgriff.hinweis_erledigt'
+E   playwright._impl._errors.TimeoutError: Locator.bounding_box: Timeout 4000ms exceeded.
+    Call log:
+      - waiting for locator(".bereiche li[data-unterhaltung=\"1\"]").first.locator("a.zeile")
+/Users/hem/Developer/unified-inbox-app/.venv/lib/python3.13/site-packages/playwright/_impl/channel_owner.py:410: playwright._impl._errors.TimeoutError: Locator.bounding_box: Timeout 4000ms exceeded.
+E   playwright._impl._errors.TimeoutError: Locator.bounding_box: Timeout 4000ms exceeded.
+    Call log:
+      - waiting for locator(".bereiche li[data-unterhaltung=\"1\"]").first.locator("a.zeile")
+/Users/hem/Developer/unified-inbox-app/.venv/lib/python3.13/site-packages/playwright/_impl/channel_owner.py:410: playwright._impl._errors.TimeoutError: Locator.bounding_box: Timeout 4000ms exceeded.
+E   IndexError: list index out of range
+/Users/hem/Developer/unified-inbox-app/.claude/worktrees/issue-193-handgriffe/tests/test_oberflaeche_handgriffe.py:283: IndexError: list index out of range
+E   IndexError: list index out of range
+/Users/hem/Developer/unified-inbox-app/.claude/worktrees/issue-193-handgriffe/tests/test_oberflaeche_handgriffe.py:283: IndexError: list index out of range
+E   AssertionError: web.handgriff.erledigt
+    assert (None, None) == ('Erledigt', 'Done')
+      
+      At index 0 diff: None != 'Erledigt'
+      Use -v to get more diff
+/Users/hem/Developer/unified-inbox-app/.claude/worktrees/issue-193-handgriffe/tests/test_oberflaeche_handgriffe.py:298: AssertionError: web.handgriff.erledigt
+=========================== short test summary info ============================
+FAILED tests/test_oberflaeche_handgriffe.py::test_wischen_erledigt_und_rueckgaengig[chromium]
+FAILED tests/test_oberflaeche_handgriffe.py::test_wischen_erledigt_und_rueckgaengig[webkit]
+FAILED tests/test_oberflaeche_handgriffe.py::test_hinweis_verschwindet_nach_acht_sekunden[chromium]
+FAILED tests/test_oberflaeche_handgriffe.py::test_hinweis_verschwindet_nach_acht_sekunden[webkit]
+FAILED tests/test_oberflaeche_handgriffe.py::test_leiste_in_der_unterhaltung[groesse0-chromium]
+FAILED tests/test_oberflaeche_handgriffe.py::test_leiste_in_der_unterhaltung[groesse0-webkit]
+FAILED tests/test_oberflaeche_handgriffe.py::test_leiste_in_der_unterhaltung[groesse1-chromium]
+FAILED tests/test_oberflaeche_handgriffe.py::test_leiste_in_der_unterhaltung[groesse1-webkit]
+FAILED tests/test_oberflaeche_handgriffe.py::test_gegenlaeufig_gilt_der_letzte[chromium]
+FAILED tests/test_oberflaeche_handgriffe.py::test_gegenlaeufig_gilt_der_letzte[webkit]
+FAILED tests/test_oberflaeche_handgriffe.py::test_tasten_im_eingang[chromium]
+FAILED tests/test_oberflaeche_handgriffe.py::test_tasten_im_eingang[webkit]
+FAILED tests/test_oberflaeche_handgriffe.py::test_tasten_auf_die_offene_unterhaltung[chromium]
+FAILED tests/test_oberflaeche_handgriffe.py::test_tasten_auf_die_offene_unterhaltung[webkit]
+FAILED tests/test_oberflaeche_handgriffe.py::test_fehler_bleibt_am_ort[chromium]
+FAILED tests/test_oberflaeche_handgriffe.py::test_fehler_bleibt_am_ort[webkit]
+FAILED tests/test_oberflaeche_handgriffe.py::test_bisherige_knoepfe_laufen_ueber_den_handgriff[chromium]
+FAILED tests/test_oberflaeche_handgriffe.py::test_bisherige_knoepfe_laufen_ueber_den_handgriff[webkit]
+FAILED tests/test_oberflaeche_handgriffe.py::test_neue_texte_nur_im_katalog
+======================== 19 failed, 9 skipped in 39.64s ========================

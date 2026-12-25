@@ -1072,3 +1072,13 @@ Spec: `docs/specs/fast/antworten-web-routen-entwuerfe.md` (#201, abgeschnitten a
 - **Senden:** `entwurf_senden_vorbereiten` liefert Nachricht, Text, `geaendert` und Herkunft für `antwort_senden_async`; Postfach, Gerät und Kanalprüfung wie bei `/antwort` (gemeinsame Hilfen `_nur_sitzung`, `_senden_weg`, `_laeuft`). Bei `gesendet` folgt `entwurf_gesendet`, sonst bleibt der Entwurf offen und die Antwort trägt den Eintrag.
 - **Genau einmal:** Ein schon benutzter Einmal-Schlüssel liefert den gespeicherten Eintrag und setzt `gesendet` nach, falls der erste Aufruf davor abbrach. Die Sperre je Entwurf (`ENTWURF_SENDET`, je laufendem Dienst) gibt einem gleichzeitigen zweiten Aufruf `laeuft` (409, `Retry-After`).
 - **Tests:** `tests/test_entwuerfe_web.py`.
+
+## Stand der Technik nach #193 (Handgriffe im Eingang, Teil 1)
+
+Spec: `docs/specs/fast/handgriffe-eingang.md` (#193, Teil von Epic #168). Nur Oberfläche und Textkatalog; Dienst und Speicher (#192) bleiben unverändert.
+
+- **Handgriffe:** „Erledigt“, „Nicht persönlich“ und „Doch persönlich“ laufen über `POST /api/unterhaltungen/{id}/handgriff`; Rückgängig über `POST /api/handgriffe/{id}/zurueck`. Der Hinweis mit „Rückgängig“ bleibt 8 Sekunden.
+- **Bedienung:** Wischen nach rechts erledigt sofort (Handybreite, ohne Zwischenknopf); die Leiste der Unterhaltung zeigt „Erledigt“ und „Nicht persönlich“ bzw. „Doch persönlich“. Tasten am Rechner: E, N, P, Z, J, K und ? (Hilfe „Tasten im Eingang“); S und W sind noch ohne Wirkung (#206, #207).
+- **Fehler:** Schlägt ein Aufruf fehl, bleibt die Zeile stehen, die Meldung erscheint am Ort, es gibt kein Rückgängig.
+- **Texte:** Textkatalog Deutsch und Englisch (`texte_de.py`, `texte_en.py`).
+- **Tests:** `tests/test_oberflaeche_handgriffe.py` (Browser, erfundene Daten).
