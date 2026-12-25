@@ -922,6 +922,15 @@ Spec: `docs/specs/fast/persoenlich.md`. Nur der Dienst; die Seite folgt getrennt
 - **Adressen:** `GET /api/eingang` und `GET /api/unterhaltungen` mit `persoenlich=0|1`; `GET /api/eingang/ausgeblendet` (`kanal`, `art`, `wartet`, `tage`) → `{ausgeblendet}`; `GET /api/absender/persoenlich` → `{absender: [{art, wert}]}`; `POST /api/absender/persoenlich` mit `{art, wert, persoenlich}` → `{absender: {art, wert, persoenlich}}`.
 - **Tests:** `tests/test_persoenlich.py`.
 
+## Stand der Technik nach #87 (Seite „Persönlich“)
+
+Spec: `docs/specs/fast/web-app-inbox-persoenlich.md` (Teil von #80). Nur die Seite; der Dienst stand mit #83 und #81.
+
+- **Eingang:** `app.js` (`seiteEingang`, `ausgeblendete`, `zeileMitDoch`, gemeinsames Blättern `blaettern`). „Persönlich“ schickt `persoenlich=1` statt `art=direkt`. Bei „Persönlich“ an holt die Seite `GET /api/eingang/ausgeblendet` mit denselben Filtern und zeigt „{n} ausgeblendet“ (`aria-expanded`, nur bei n > 0); ein Tipp lädt `GET /api/eingang?persoenlich=0` in Abschnitten von 20. „Doch persönlich“ nur an Unterhaltungen ohne Gruppe mit einem Gegenüber: `POST /api/absender/persoenlich`; danach ersetzt der Hinweis mit „Zurücknehmen“ die Zeile, weitere Zeilen desselben Absenders verschwinden, Zahl und Hauptliste laden neu.
+- **Unterhaltung:** `offenKnopf` zeigt bei direkten Unterhaltungen „Ich warte auf Antwort“ / „Nicht mehr warten“ (letzte Nachricht ausgehend, `POST /api/unterhaltungen/{id}/wartend`) oder „Erledigt, keine Antwort nötig“ / „Wieder offen“ (letzte eingehend, `…/erledigt`), jeweils mit dem Stand aus der Antwort.
+- **Texte:** `web.eingang.ausgeblendet|doch|doch_erklaerung|doch_hinweis|zuruecknehmen`, `web.unterhaltung.warten|nicht_mehr_warten|abhaken|wieder_offen`; die vier Zusatztexte stehen in `docs/offene-entscheidungen.md`.
+- **Tests:** `tests/test_oberflaeche_eingang.py`, `tests/test_oberflaeche_unterhaltung.py` (Chromium, Firefox, WebKit; Handy und Rechner, hell und dunkel, auch mit geöffneten Ausgeblendeten), `tests/test_texte.py`.
+
 ## Stand der Technik nach #117 (Senden-Weg E-Mail)
 
 Spec: `docs/specs/feature/antworten-senden-email.md`. Erster Baustein der Ausbaustufe „Antworten“ (Paket 12): Der Dienst kann eine Antwort auf eine Mail über den SMTP-Zugang des Postfachs senden und protokolliert jede Sendung. Gebaut ist nur der Weg im Dienst; Adresse in der Web-Schnittstelle, Entwurf und Seite zum Freigeben folgen getrennt. Der Konnektor bekommt kein Werkzeug dafür.

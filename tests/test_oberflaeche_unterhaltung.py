@@ -1,4 +1,5 @@
-"""Die Seite „Unterhaltung“ im echten Browser (docs/specs/fast/web-app-unterhaltung.md, AC-5 bis AC-12). Alle Daten sind erfunden."""
+"""Die Seite „Unterhaltung“ im echten Browser (docs/specs/fast/web-app-unterhaltung.md, AC-5 bis AC-12; „Ich warte auf
+Antwort“ und „Erledigt, keine Antwort nötig“: docs/specs/fast/web-app-inbox-persoenlich.md, AC-7 und AC-8). Alle Daten sind erfunden."""
 import copy
 from datetime import date, timedelta
 
@@ -213,3 +214,60 @@ async def test_barrierefreiheit_in_der_unterhaltung(dienst, faden, browser, farb
         await oeffnen(s, u["id"])
         verstoesse = [(v["id"], v["help"]) for v in (await axe_modul.Axe().run(s)).response["violations"]]
         assert not verstoesse, (farben, verstoesse)
+
+
+# ---- „Ich warte auf Antwort“ und „Erledigt, keine Antwort nötig“ (#87) ----------------------------------------------
+
+def auswahl(speicher) -> tuple[dict, dict, dict]:
+    """(direkt, letzte von mir), (direkt, letzte an mich und wartet auf mich), (Gruppe) aus dem Eingang."""
+    liste = speicher.eingang(anzahl=200)["unterhaltungen"]
+    aus = next(u for u in liste if u["art"] == "direkt" and u["letzte"]["richtung"] == "ausgehend")
+    ein = next(u for u in liste if u["art"] == "direkt" and u["letzte"]["richtung"] == "eingehend" and u["wartet_auf_dich"])
+    return aus, ein, next(u for u in liste if u["art"] == "gruppe")
+
+
+async def frisch(s, nummer: int):
+    """Die Unterhaltung nach einem echten Neuladen (sonst stünde kurz noch die vorige da)."""
+    await s.goto(s.url.split("#")[0] + f"#/unterhaltung/{nummer}")
+    await s.reload()
+    await s.locator(".detail .nachricht").first.wait_for()
+
+
+@pytest.mark.parametrize("browser", BROWSER)
+async def test_ich_warte_auf_antwort(dienst, monat, browser):  # #87 AC-7
+    speicher, _ = monat
+    aus, ein, gruppe = auswahl(speicher)
+    async with seite(dienst, browser, HANDY, angemeldet=True, pfad="/#/eingang") as s:
+        await frisch(s, aus["id"])
+        assert await s.get_by_role("button", name=t("web.unterhaltung.abhaken")).count() == 0
+        await s.get_by_role("button", name=t("web.unterhaltung.warten")).click()
+        await s.get_by_role("button", name=t("web.unterhaltung.nicht_mehr_warten")).wait_for()
+        assert speicher.unterhaltung(aus["id"])["wartend"] is True
+        assert await s.get_by_role("button", name=t("web.unterhaltung.warten")).count() == 0
+        await s.get_by_role("button", name=t("web.unterhaltung.nicht_mehr_warten")).click()
+        await s.get_by_role("button", name=t("web.unterhaltung.warten")).wait_for()
+        assert speicher.unterhaltung(aus["id"])["wartend"] is False
+        for andere in (ein, gruppe):
+            await frisch(s, andere["id"])
+            assert await s.get_by_role("button", name=t("web.unterhaltung.warten")).count() == 0
+            assert await s.get_by_role("button", name=t("web.unterhaltung.nicht_mehr_warten")).count() == 0
+        assert await s.get_by_role("button", name=t("web.unterhaltung.abhaken")).count() == 0  # Gruppe
+
+
+@pytest.mark.parametrize("browser", BROWSER)
+async def test_erledigt_keine_antwort_noetig(dienst, monat, browser):  # #87 AC-8
+    speicher, _ = monat
+    aus, ein, _ = auswahl(speicher)
+    async with seite(dienst, browser, HANDY, angemeldet=True, pfad="/#/eingang") as s:
+        await frisch(s, ein["id"])
+        await s.get_by_role("button", name=t("web.unterhaltung.abhaken")).click()
+        await s.get_by_role("button", name=t("web.unterhaltung.wieder_offen")).wait_for()
+        assert speicher.unterhaltung(ein["id"])["erledigt"] is True
+        eintrag = next(u for u in speicher.eingang(anzahl=200)["unterhaltungen"] if u["id"] == ein["id"])
+        assert eintrag["wartet_auf_dich"] is False
+        await s.get_by_role("button", name=t("web.unterhaltung.wieder_offen")).click()
+        await s.get_by_role("button", name=t("web.unterhaltung.abhaken")).wait_for()
+        assert speicher.unterhaltung(ein["id"])["erledigt"] is False
+        await frisch(s, aus["id"])
+        assert await s.get_by_role("button", name=t("web.unterhaltung.abhaken")).count() == 0
+        assert await s.get_by_role("button", name=t("web.unterhaltung.wieder_offen")).count() == 0

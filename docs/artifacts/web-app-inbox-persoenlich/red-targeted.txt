@@ -1,0 +1,162 @@
+============================= test session starts ==============================
+platform darwin -- Python 3.12.15, pytest-9.2.0, pluggy-1.7.0
+rootdir: ~/Developer/unified-inbox-app/.claude/worktrees/issue-87-inbox-persoenlich
+configfile: pytest.ini
+plugins: aiohttp-1.1.1, asyncio-1.5.0
+asyncio: mode=Mode.AUTO, debug=False, asyncio_default_fixture_loop_scope=function, asyncio_default_test_loop_scope=function
+collected 90 items
+
+tests/test_oberflaeche_eingang.py FFFFFFFFF......FFFFFFFFFFFFFFFFFFFFFFF [ 42%]
+FFFF                                                                     [ 46%]
+tests/test_oberflaeche_unterhaltung.py ................................. [ 83%]
+...FFFFFF                                                                [ 93%]
+tests/test_texte.py .....F                                               [100%]
+
+=================================== FAILURES ===================================
+E   AssertionError: assert ['#/unterhalt...tung/22', ...] == ['#/unterhalt...tung/23', ...]
+      
+      At index 4 diff: '#/unterhaltung/23' != '#/unterhaltung/1'
+      Right contains one more item: '#/unterhaltung/4'
+      Use -v to get more diff
+tests/test_oberflaeche_eingang.py:84: AssertionError: assert ['#/unterhalt...tung/22', ...] == ['#/unterhalt...tung/23', ...]
+E   AssertionError: assert ['#/unterhalt...tung/22', ...] == ['#/unterhalt...tung/23', ...]
+      
+      At index 4 diff: '#/unterhaltung/23' != '#/unterhaltung/1'
+      Right contains one more item: '#/unterhaltung/4'
+      Use -v to get more diff
+tests/test_oberflaeche_eingang.py:84: AssertionError: assert ['#/unterhalt...tung/22', ...] == ['#/unterhalt...tung/23', ...]
+E   AssertionError: assert ['#/unterhalt...tung/22', ...] == ['#/unterhalt...tung/23', ...]
+      
+      At index 4 diff: '#/unterhaltung/23' != '#/unterhaltung/1'
+      Right contains one more item: '#/unterhaltung/4'
+      Use -v to get more diff
+tests/test_oberflaeche_eingang.py:84: AssertionError: assert ['#/unterhalt...tung/22', ...] == ['#/unterhalt...tung/23', ...]
+E   playwright._impl._errors.TimeoutError: Page.wait_for_function: Timeout 4000ms exceeded.
+~/Developer/unified-inbox-app/.venv/lib/python3.12/site-packages/playwright/_impl/utils/zones.py:58: playwright._impl._errors.TimeoutError: Page.wait_for_function: Timeout 4000ms exceeded.
+E   playwright._impl._errors.TimeoutError: Page.wait_for_function: Timeout 4000ms exceeded.
+~/Developer/unified-inbox-app/.venv/lib/python3.12/site-packages/playwright/_impl/utils/zones.py:58: playwright._impl._errors.TimeoutError: Page.wait_for_function: Timeout 4000ms exceeded.
+E   playwright._impl._errors.TimeoutError: Page.wait_for_function: Timeout 4000ms exceeded.
+~/Developer/unified-inbox-app/.venv/lib/python3.12/site-packages/playwright/_impl/utils/zones.py:58: playwright._impl._errors.TimeoutError: Page.wait_for_function: Timeout 4000ms exceeded.
+E   playwright._impl._errors.TimeoutError: Page.wait_for_function: Timeout 4000ms exceeded.
+~/Developer/unified-inbox-app/.venv/lib/python3.12/site-packages/playwright/_impl/utils/zones.py:58: playwright._impl._errors.TimeoutError: Page.wait_for_function: Timeout 4000ms exceeded.
+E   playwright._impl._errors.TimeoutError: Page.wait_for_function: Timeout 4000ms exceeded.
+~/Developer/unified-inbox-app/.venv/lib/python3.12/site-packages/playwright/_impl/utils/zones.py:58: playwright._impl._errors.TimeoutError: Page.wait_for_function: Timeout 4000ms exceeded.
+E   playwright._impl._errors.TimeoutError: Page.wait_for_function: Timeout 4000ms exceeded.
+~/Developer/unified-inbox-app/.venv/lib/python3.12/site-packages/playwright/_impl/utils/zones.py:58: playwright._impl._errors.TimeoutError: Page.wait_for_function: Timeout 4000ms exceeded.
+E   KeyError: 'web.eingang.ausgeblendet'
+inbox/texte.py:13: KeyError: 'web.eingang.ausgeblendet'
+E   KeyError: 'web.eingang.ausgeblendet'
+inbox/texte.py:13: KeyError: 'web.eingang.ausgeblendet'
+E   KeyError: 'web.eingang.ausgeblendet'
+inbox/texte.py:13: KeyError: 'web.eingang.ausgeblendet'
+E   KeyError: 'web.eingang.ausgeblendet'
+inbox/texte.py:13: KeyError: 'web.eingang.ausgeblendet'
+E   KeyError: 'web.eingang.ausgeblendet'
+inbox/texte.py:13: KeyError: 'web.eingang.ausgeblendet'
+E   KeyError: 'web.eingang.ausgeblendet'
+inbox/texte.py:13: KeyError: 'web.eingang.ausgeblendet'
+E   KeyError: 'web.eingang.ausgeblendet'
+inbox/texte.py:13: KeyError: 'web.eingang.ausgeblendet'
+E   KeyError: 'web.eingang.ausgeblendet'
+inbox/texte.py:13: KeyError: 'web.eingang.ausgeblendet'
+E   KeyError: 'web.eingang.ausgeblendet'
+inbox/texte.py:13: KeyError: 'web.eingang.ausgeblendet'
+E   KeyError: 'web.eingang.ausgeblendet'
+inbox/texte.py:13: KeyError: 'web.eingang.ausgeblendet'
+E   KeyError: 'web.eingang.ausgeblendet'
+inbox/texte.py:13: KeyError: 'web.eingang.ausgeblendet'
+E   KeyError: 'web.eingang.ausgeblendet'
+inbox/texte.py:13: KeyError: 'web.eingang.ausgeblendet'
+E   KeyError: 'web.eingang.ausgeblendet'
+inbox/texte.py:13: KeyError: 'web.eingang.ausgeblendet'
+E   KeyError: 'web.eingang.ausgeblendet'
+inbox/texte.py:13: KeyError: 'web.eingang.ausgeblendet'
+E   KeyError: 'web.eingang.ausgeblendet'
+inbox/texte.py:13: KeyError: 'web.eingang.ausgeblendet'
+E   KeyError: 'web.eingang.ausgeblendet'
+inbox/texte.py:13: KeyError: 'web.eingang.ausgeblendet'
+E   KeyError: 'web.eingang.ausgeblendet'
+inbox/texte.py:13: KeyError: 'web.eingang.ausgeblendet'
+E   KeyError: 'web.eingang.ausgeblendet'
+inbox/texte.py:13: KeyError: 'web.eingang.ausgeblendet'
+E   KeyError: 'web.eingang.ausgeblendet'
+inbox/texte.py:13: KeyError: 'web.eingang.ausgeblendet'
+E   KeyError: 'web.eingang.ausgeblendet'
+inbox/texte.py:13: KeyError: 'web.eingang.ausgeblendet'
+E   KeyError: 'web.eingang.ausgeblendet'
+inbox/texte.py:13: KeyError: 'web.eingang.ausgeblendet'
+E   KeyError: 'web.eingang.ausgeblendet'
+inbox/texte.py:13: KeyError: 'web.eingang.ausgeblendet'
+E   KeyError: 'web.eingang.ausgeblendet'
+inbox/texte.py:13: KeyError: 'web.eingang.ausgeblendet'
+E   KeyError: 'web.eingang.ausgeblendet'
+inbox/texte.py:13: KeyError: 'web.eingang.ausgeblendet'
+E   KeyError: 'web.eingang.ausgeblendet'
+inbox/texte.py:13: KeyError: 'web.eingang.ausgeblendet'
+E   KeyError: 'web.eingang.ausgeblendet'
+inbox/texte.py:13: KeyError: 'web.eingang.ausgeblendet'
+E   KeyError: 'web.eingang.ausgeblendet'
+inbox/texte.py:13: KeyError: 'web.eingang.ausgeblendet'
+E   KeyError: 'web.unterhaltung.abhaken'
+inbox/texte.py:13: KeyError: 'web.unterhaltung.abhaken'
+E   KeyError: 'web.unterhaltung.abhaken'
+inbox/texte.py:13: KeyError: 'web.unterhaltung.abhaken'
+E   KeyError: 'web.unterhaltung.abhaken'
+inbox/texte.py:13: KeyError: 'web.unterhaltung.abhaken'
+E   KeyError: 'web.unterhaltung.abhaken'
+inbox/texte.py:13: KeyError: 'web.unterhaltung.abhaken'
+E   KeyError: 'web.unterhaltung.abhaken'
+inbox/texte.py:13: KeyError: 'web.unterhaltung.abhaken'
+E   KeyError: 'web.unterhaltung.abhaken'
+inbox/texte.py:13: KeyError: 'web.unterhaltung.abhaken'
+E   AssertionError: web.eingang.ausgeblendet
+    assert (None, None) == ('{n} ausgebl... '{n} hidden')
+      
+      At index 0 diff: None != '{n} ausgeblendet'
+      Use -v to get more diff
+tests/test_texte.py:99: AssertionError: web.eingang.ausgeblendet
+=========================== short test summary info ============================
+FAILED tests/test_oberflaeche_eingang.py::test_vorgabe_zeigt_nur_persoenliches[chromium]
+FAILED tests/test_oberflaeche_eingang.py::test_vorgabe_zeigt_nur_persoenliches[firefox]
+FAILED tests/test_oberflaeche_eingang.py::test_vorgabe_zeigt_nur_persoenliches[webkit]
+FAILED tests/test_oberflaeche_eingang.py::test_wartet_auf_dich_zeichen_und_filter[chromium]
+FAILED tests/test_oberflaeche_eingang.py::test_wartet_auf_dich_zeichen_und_filter[firefox]
+FAILED tests/test_oberflaeche_eingang.py::test_wartet_auf_dich_zeichen_und_filter[webkit]
+FAILED tests/test_oberflaeche_eingang.py::test_kanal_und_zeitraum[chromium]
+FAILED tests/test_oberflaeche_eingang.py::test_kanal_und_zeitraum[firefox] - ...
+FAILED tests/test_oberflaeche_eingang.py::test_kanal_und_zeitraum[webkit] - p...
+FAILED tests/test_oberflaeche_eingang.py::test_masse_im_eingang[chromium] - K...
+FAILED tests/test_oberflaeche_eingang.py::test_masse_im_eingang[firefox] - Ke...
+FAILED tests/test_oberflaeche_eingang.py::test_masse_im_eingang[webkit] - Key...
+FAILED tests/test_oberflaeche_eingang.py::test_barrierefreiheit_im_eingang[groesse0-light-chromium]
+FAILED tests/test_oberflaeche_eingang.py::test_barrierefreiheit_im_eingang[groesse0-light-firefox]
+FAILED tests/test_oberflaeche_eingang.py::test_barrierefreiheit_im_eingang[groesse0-light-webkit]
+FAILED tests/test_oberflaeche_eingang.py::test_barrierefreiheit_im_eingang[groesse0-dark-chromium]
+FAILED tests/test_oberflaeche_eingang.py::test_barrierefreiheit_im_eingang[groesse0-dark-firefox]
+FAILED tests/test_oberflaeche_eingang.py::test_barrierefreiheit_im_eingang[groesse0-dark-webkit]
+FAILED tests/test_oberflaeche_eingang.py::test_barrierefreiheit_im_eingang[groesse1-light-chromium]
+FAILED tests/test_oberflaeche_eingang.py::test_barrierefreiheit_im_eingang[groesse1-light-firefox]
+FAILED tests/test_oberflaeche_eingang.py::test_barrierefreiheit_im_eingang[groesse1-light-webkit]
+FAILED tests/test_oberflaeche_eingang.py::test_barrierefreiheit_im_eingang[groesse1-dark-chromium]
+FAILED tests/test_oberflaeche_eingang.py::test_barrierefreiheit_im_eingang[groesse1-dark-firefox]
+FAILED tests/test_oberflaeche_eingang.py::test_barrierefreiheit_im_eingang[groesse1-dark-webkit]
+FAILED tests/test_oberflaeche_eingang.py::test_zahl_der_ausgeblendeten_mit_filtern[chromium]
+FAILED tests/test_oberflaeche_eingang.py::test_zahl_der_ausgeblendeten_mit_filtern[firefox]
+FAILED tests/test_oberflaeche_eingang.py::test_zahl_der_ausgeblendeten_mit_filtern[webkit]
+FAILED tests/test_oberflaeche_eingang.py::test_ausgeblendete_zeigen_mit_mehr_anzeigen[chromium]
+FAILED tests/test_oberflaeche_eingang.py::test_ausgeblendete_zeigen_mit_mehr_anzeigen[firefox]
+FAILED tests/test_oberflaeche_eingang.py::test_ausgeblendete_zeigen_mit_mehr_anzeigen[webkit]
+FAILED tests/test_oberflaeche_eingang.py::test_doch_persoenlich_und_zuruecknehmen[chromium]
+FAILED tests/test_oberflaeche_eingang.py::test_doch_persoenlich_und_zuruecknehmen[firefox]
+FAILED tests/test_oberflaeche_eingang.py::test_doch_persoenlich_und_zuruecknehmen[webkit]
+FAILED tests/test_oberflaeche_eingang.py::test_ausgeblendete_gruppe_ohne_doch_persoenlich[chromium]
+FAILED tests/test_oberflaeche_eingang.py::test_ausgeblendete_gruppe_ohne_doch_persoenlich[firefox]
+FAILED tests/test_oberflaeche_eingang.py::test_ausgeblendete_gruppe_ohne_doch_persoenlich[webkit]
+FAILED tests/test_oberflaeche_unterhaltung.py::test_ich_warte_auf_antwort[chromium]
+FAILED tests/test_oberflaeche_unterhaltung.py::test_ich_warte_auf_antwort[firefox]
+FAILED tests/test_oberflaeche_unterhaltung.py::test_ich_warte_auf_antwort[webkit]
+FAILED tests/test_oberflaeche_unterhaltung.py::test_erledigt_keine_antwort_noetig[chromium]
+FAILED tests/test_oberflaeche_unterhaltung.py::test_erledigt_keine_antwort_noetig[firefox]
+FAILED tests/test_oberflaeche_unterhaltung.py::test_erledigt_keine_antwort_noetig[webkit]
+FAILED tests/test_texte.py::test_texte_der_inbox_persoenlich_nur_im_katalog
+================== 43 failed, 47 passed in 124.70s (0:02:04) ===================

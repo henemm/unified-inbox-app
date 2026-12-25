@@ -19,7 +19,8 @@ Startseite.
 
 - Unterhaltungen aller Kanäle, neueste zuerst; Kanal als kleines Zeichen.
 - Filter: Kanal, Art (persönlich, Rundschreiben, automatisch), „wartet auf mich“, Zeitraum.
-- Vorgabe: nur Persönliches.
+- Vorgabe: nur Persönliches (direkte Unterhaltungen, ausgewählte Gruppen, Absender mit „Doch persönlich“, #87).
+- Unter der Liste „{n} ausgeblendet“; ein Tipp zeigt die ausgeblendeten Unterhaltungen, an jeder mit einem Absender „Doch persönlich“ (gilt dauerhaft, „Zurücknehmen“ hebt es auf). Gruppen wählt man unter Einstellungen.
 - Blättern in Abschnitten statt alles zu laden.
 
 ### Unterhaltung
@@ -28,6 +29,7 @@ Startseite.
 - Kopf und Absender: Namen bekannter Personen führen zur Seite der Person (#88).
 - Einschätzung und Zusammenfassung, als solche gekennzeichnet, mit „stimmt nicht“ zum Ändern.
 - „In der Original-App öffnen“, soweit der Kanal das hergibt.
+- Bei direkten Unterhaltungen: „Ich warte auf Antwort“ (letzte Nachricht von mir, Gegenknopf „Nicht mehr warten“) oder „Erledigt, keine Antwort nötig“ (letzte Nachricht an mich, Gegenknopf „Wieder offen“), #87.
 
 ### Personen
 
