@@ -266,11 +266,11 @@ select.chip {
   background-repeat: no-repeat;
 }
 
-ul.eingang { list-style: none; margin: 0; padding: 0; }
+ul.eingang, ul.ausgeblendet { list-style: none; margin: 0; padding: 0; }
 
-ul.eingang > li { margin-top: 9px; }
+ul.eingang > li, ul.ausgeblendet > li { margin-top: 9px; }
 
-ul.eingang a.zeile {
+ul.eingang a.zeile, ul.ausgeblendet a.zeile {
   display: flex;
   gap: 10px;
   align-items: flex-start;
@@ -283,9 +283,9 @@ ul.eingang a.zeile {
   border-radius: 16px;
 }
 
-ul.eingang a.zeile[aria-current="true"] { border: 2px solid var(--ac); padding: 11px 13px; }
+ul.eingang a.zeile[aria-current="true"], ul.ausgeblendet a.zeile[aria-current="true"] { border: 2px solid var(--ac); padding: 11px 13px; }
 
-ul.eingang .kanal {
+ul.eingang .kanal, ul.ausgeblendet .kanal {
   flex: 0 0 28px;
   height: 28px;
   display: flex;
@@ -298,12 +298,12 @@ ul.eingang .kanal {
   border-radius: 8px;
 }
 
-ul.eingang .inhalt { flex: 1 1 auto; }
-ul.eingang p { margin: 0; }
-ul.eingang .anriss { font-size: 14px; color: var(--mu); }
-ul.eingang time { flex: 0 0 auto; font-size: 13px; color: var(--mu); white-space: nowrap; }
+ul.eingang .inhalt, ul.ausgeblendet .inhalt { flex: 1 1 auto; }
+ul.eingang p, ul.ausgeblendet p { margin: 0; }
+ul.eingang .anriss, ul.ausgeblendet .anriss { font-size: 14px; color: var(--mu); }
+ul.eingang time, ul.ausgeblendet time { flex: 0 0 auto; font-size: 13px; color: var(--mu); white-space: nowrap; }
 
-ul.eingang .zeichen, .einordnung .zeichen {
+ul.eingang .zeichen, ul.ausgeblendet .zeichen, .einordnung .zeichen {
   display: inline-block;
   padding: 1px 9px;
   font-size: 13px;
@@ -314,7 +314,7 @@ ul.eingang .zeichen, .einordnung .zeichen {
 }
 
 @media (prefers-color-scheme: dark) {
-  ul.eingang .zeichen, .einordnung .zeichen { color: #F5C98A; background: #3A2C14; }
+  ul.eingang .zeichen, ul.ausgeblendet .zeichen, .einordnung .zeichen { color: #F5C98A; background: #3A2C14; }
 }
 
 .leer { margin-top: 24px; color: var(--mu); }
@@ -573,3 +573,10 @@ button.link { display: inline; width: auto; min-height: 44px; margin: 0; padding
 .wer-ergebnis .wer-angabe { margin: 8px 0; }
 .wer-nachschlagen a { padding: 14px 0; /* Trefferfläche mindestens 44 px, der Link bleibt im Textfluss */ color: var(--ac); text-decoration: underline; }
 .wer-felder label:first-child { margin-top: 8px; }
+
+/* Inbox „Persönlich“ (#87): „{n} ausgeblendet“ unter der Liste, darunter die Ausgeblendeten mit „Doch persönlich“ */
+button.zahl { margin-top: 16px; }
+.ausgeblendete { margin-top: 4px; }
+.ausgeblendete > .klein { margin-top: 12px; }
+ul.ausgeblendet > li > button.knapp { margin-left: 14px; }
+.offen-knopf { margin-top: 12px; }

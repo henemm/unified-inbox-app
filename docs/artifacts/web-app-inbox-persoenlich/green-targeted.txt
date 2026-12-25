@@ -1,0 +1,16 @@
+============================= test session starts ==============================
+platform darwin -- Python 3.12.15, pytest-9.2.0, pluggy-1.7.0
+rootdir: ~/Developer/unified-inbox-app/.claude/worktrees/issue-87-inbox-persoenlich
+configfile: pytest.ini
+plugins: aiohttp-1.1.1, asyncio-1.5.0
+asyncio: mode=Mode.AUTO, debug=False, asyncio_default_fixture_loop_scope=function, asyncio_default_test_loop_scope=function
+collected 102 items
+
+tests/test_oberflaeche_eingang.py ...................................... [ 37%]
+.......                                                                  [ 44%]
+tests/test_oberflaeche_unterhaltung.py ................................. [ 76%]
+.........                                                                [ 85%]
+tests/test_texte.py ......                                               [ 91%]
+tests/test_seiten.py .........                                           [100%]
+
+======================= 102 passed in 100.98s (0:01:40) ========================

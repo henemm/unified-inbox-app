@@ -1,0 +1,35 @@
+============================= test session starts ==============================
+platform darwin -- Python 3.12.15, pytest-9.2.0, pluggy-1.7.0
+rootdir: ~/Developer/unified-inbox-app/.claude/worktrees/issue-87-inbox-persoenlich
+configfile: pytest.ini
+plugins: aiohttp-1.1.1, asyncio-1.5.0
+asyncio: mode=Mode.AUTO, debug=False, asyncio_default_fixture_loop_scope=function, asyncio_default_test_loop_scope=function
+collected 54 items / 50 deselected / 4 selected
+
+tests/test_oberflaeche_eingang.py FFF                                    [ 75%]
+tests/test_seiten.py F                                                   [100%]
+
+=================================== FAILURES ===================================
+E   playwright._impl._errors.TimeoutError: Locator.wait_for: Timeout 4000ms exceeded.
+    Call log:
+      - waiting for get_by_role("button", name="Zurücknehmen") to be visible
+~/Developer/unified-inbox-app/.venv/lib/python3.12/site-packages/playwright/_impl/utils/zones.py:58: playwright._impl._errors.TimeoutError: Locator.wait_for: Timeout 4000ms exceeded.
+E   playwright._impl._errors.TimeoutError: Locator.wait_for: Timeout 4000ms exceeded.
+    Call log:
+      - waiting for get_by_role("button", name="Zurücknehmen") to be visible
+~/Developer/unified-inbox-app/.venv/lib/python3.12/site-packages/playwright/_impl/utils/zones.py:58: playwright._impl._errors.TimeoutError: Locator.wait_for: Timeout 4000ms exceeded.
+E   playwright._impl._errors.TimeoutError: Locator.wait_for: Timeout 4000ms exceeded.
+    Call log:
+      - waiting for get_by_role("button", name="Zurücknehmen") to be visible
+~/Developer/unified-inbox-app/.venv/lib/python3.12/site-packages/playwright/_impl/utils/zones.py:58: playwright._impl._errors.TimeoutError: Locator.wait_for: Timeout 4000ms exceeded.
+E   AssertionError: ("  const knopf = el('button', { type: 'button', class: 'knapp zahl', 'aria-expanded': 'false', 'aria-controls': 'ausgeblendete', hidden: '' });", 'knapp zahl')
+    assert (not <re.Match object; span=(0, 10), match='knapp zahl'> or '/' in 'knapp zahl' or '.' in 'knapp zahl')
+     +  where <re.Match object; span=(0, 10), match='knapp zahl'> = <function search at 0x102800860>('[A-Za-zÄÖÜäöüß]{3,}\\s+[A-Za-zÄÖÜäöüß]{3,}', 'knapp zahl')
+     +    where <function search at 0x102800860> = re.search
+tests/test_seiten.py:97: AssertionError: ("  const knopf = el('button', { type: 'button', class: 'knapp zahl', 'aria-expanded': 'false', 'aria-controls': 'ausgeblendete', hidden: '' });", 'knapp zahl')
+=========================== short test summary info ============================
+FAILED tests/test_oberflaeche_eingang.py::test_letzter_absender_doch_persoenlich_und_zuruecknehmen[chromium]
+FAILED tests/test_oberflaeche_eingang.py::test_letzter_absender_doch_persoenlich_und_zuruecknehmen[firefox]
+FAILED tests/test_oberflaeche_eingang.py::test_letzter_absender_doch_persoenlich_und_zuruecknehmen[webkit]
+FAILED tests/test_seiten.py::test_keine_sichtbaren_texte_im_code - AssertionE...
+====================== 4 failed, 50 deselected in 15.72s =======================
