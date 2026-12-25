@@ -27,7 +27,7 @@ BROWSER = ("chromium",)
 KARTE = ".detail .entwurf"            # Entwurf von Claude unter der beantworteten Mail
 EIGENE = ".detail .eigene-antwort"    # Block „Deine Antwort“
 SCHUTZ = ".schutzkarte"
-RUECKFRAGE = ".rueckfrage"
+RUECKFRAGE = ".rueckfrage:not([hidden])"  # geschlossen bleibt sie verborgen stehen
 GESENDET = ".detail .gesendet"
 
 BO = "bo@beispiel.example"
@@ -229,7 +229,7 @@ async def test_rueckfrage_abbrechen(dienst, anna, smtp, browser):  # AC-4  # noq
         assert await frage.get_by_role("button", name=t("web.antwort.senden_jetzt"), exact=True).count() == 1
         assert (await s.evaluate("document.activeElement.textContent")).strip() == t("web.antwort.abbrechen")
         await frage.get_by_role("button", name=t("web.antwort.abbrechen")).click()
-        await s.wait_for_function("() => !document.querySelector('.rueckfrage')")
+        await s.wait_for_function("() => !document.querySelector('.rueckfrage:not([hidden])')")
         assert await karte.count() == 1
     assert smtp.mails == []
     assert speicher.entwurf(e["id"])["zustand"] == "offen"
@@ -249,7 +249,7 @@ async def test_senden_mit_rueckfrage(dienst, anna, smtp, browser):  # AC-5  # no
         await frage.get_by_role("button", name=t("web.antwort.senden_jetzt"), exact=True).wait_for()
         # Zweimal schnell hintereinander getippt: gesendet wird genau einmal.
         await s.evaluate("""() => {
-          const k = [...document.querySelectorAll('.rueckfrage button')].find((b) => b.textContent.trim() === %s);
+          const k = [...document.querySelectorAll('.rueckfrage:not([hidden]) button')].find((b) => b.textContent.trim() === %s);
           k.click(); k.click();
         }""" % json.dumps(t("web.antwort.senden_jetzt")))
         zeile = s.locator(GESENDET)

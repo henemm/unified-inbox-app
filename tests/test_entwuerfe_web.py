@@ -416,7 +416,7 @@ async def test_lesefelder_nur_fuer_sitzung(bauen, speicher, smtp):  # #120 AC-9
         assert "Vorschlag von Claude" not in text
 
     # Ein veralteter Entwurf ist nicht „bereit“, steht aber weiter unter seiner Mail.
-    neue_antwort(speicher, konto)
+    neue_antwort(speicher, konto, "Thu, 24 Dec 2026 08:00:00 +0100")  # vor jetzt, damit sie weiter auf mich wartet
     assert (await heute())[mit]["entwurf_bereit"] is False
     assert (await unterhaltung(mit))["entwuerfe"] == [nummer]
     # Verworfen: weder bereit noch unter der Mail.
