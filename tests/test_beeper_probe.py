@@ -70,6 +70,12 @@ SLEEP = """#!/bin/bash
 [ "$1" = 2 ] && set -- 0.02
 exec {sleep} "$@"
 """
+# Uhr im Schnelllauf (über BASH_ENV): Jede Pause zwischen zwei Blicken zählt zehn Sekunden, ohne zu warten.
+UHR = """sleep() {
+  [ "$1" = "$BP_TAKT" ] || { command sleep "$@"; return; }
+  SECONDS=$(( SECONDS + 10 )); echo pause >> "$HOME/pausen"
+}
+"""
 # Macht das Pseudo-Terminal zum steuernden Terminal (/dev/tty) und startet dann das Skript.
 STARTER = ("import fcntl, os, sys, termios; fcntl.ioctl(0, termios.TIOCSCTTY, 0); "
            "os.execvp(sys.argv[1], sys.argv[1:])")
@@ -92,7 +98,10 @@ class Nachbau:
         self.setup, self.geraet = "ready", ["ready"]        # geraet: Folge wie bei den Konten
         self.gesund, self.code_ok, self.registrieren = True, True, False
         self.fehlercode, self.umleitung, self.cli_kaputt = 0, "", ()
-        self.kopplungen = {}                                # Netz -> Liste aus (Exit-Code, Status danach)
+        self.kopplungen = {}                                # Netz -> Liste aus (Exit-Code, Status danach[, Warntext])
+        self.chats, self.nachrichten_ok = {}, True          # chats: Netz -> eigene Chat-Kennung
+        self.suche_kaputt = ()                              # Kennungen, bei denen die Suche scheitert
+        self.waechter_beim_einschalten = None               # Inhalt von waechter.json, als sein Zeitgeber anging
         self.plaetze = {}                                   # Netz -> (Status der lokalen Brücke, Status sonst)
         self.aelteste, self.prozess, self.ausgabe = {}, None, ""
         self.server = ThreadingHTTPServer(("127.0.0.1", 0), self._griff())
@@ -177,7 +186,7 @@ class Nachbau:
         return 200, {"setupRequestID": "a"}
 
     def _lesen(self, pfad, suche):
-        chats = [{"id": CHAT, "network": NETZE[n], "type": "single", "unreadCount": 2,
+        chats = [{"id": self.chats.get(n, CHAT), "network": NETZE[n], "type": "single", "unreadCount": 2,
                   "lastActivity": "2026-12-01T10:00:00Z", "lastReadMessageSortKey": "7"} for n in NETZE]
         if pfad == "/v1/accounts":
             stand = [(k, self._weiter(k["folge"])) for k in self.konten]
@@ -187,9 +196,11 @@ class Nachbau:
             return 200, {"items": chats, "hasMore": False}
         if pfad == "/v1/messages/search":
             kennung, vor = suche["accountIDs"][0], suche["dateBefore"][0]
+            if kennung in self.suche_kaputt:
+                return 500, {}
             return 200, {"items": [{"accountID": kennung}] if self.aelteste.get(kennung, "9") < vor else []}
         if pfad.endswith("/messages"):
-            return 200, {"items": [{"id": "1"}]}
+            return (200, {"items": [{"id": "1"}]}) if self.nachrichten_ok else (500, {})
         return (200, chats[0]) if pfad.startswith("/v1/chats/") else (404, {})
 
     @staticmethod
@@ -207,6 +218,8 @@ class Nachbau:
             rc, aus = self._werkzeug(angaben)
         elif name == "sudo":
             rc = 1
+        elif name == "systemctl" and angaben[0] == "enable" and EINHEITEN[1] in angaben:
+            self.waechter_beim_einschalten = self.datei("waechter.json")
         return {"rc": rc, "aus": aus, "err": err}
 
     def _fenster(self, angaben):
@@ -266,9 +279,9 @@ class Nachbau:
 
     def _koppeln(self, netz):
         folge = self.kopplungen.get(netz) or []
-        rc, status = folge.pop(0) if folge else (0, "connected")
+        rc, status, *text = folge.pop(0) if folge else (0, "connected")
         if status is not None:
-            self.konten = [k for k in self.konten if k["netz"] != netz] + [konto(netz, status)]
+            self.konten = [k for k in self.konten if k["netz"] != netz] + [konto(netz, status, 1, *text)]
         return rc
 
     # --- Läufe ---
@@ -501,11 +514,15 @@ def test_warntext_haelt_die_einrichtung_an(nachbau, netz, kennungen):
     ein_netz(nachbau, netz, *kennungen)
     assert nachbau.einrichten() != 0
     assert nachbau.gekoppelt() == []
-    assert re.fullmatch(rf"angehalten \S+ {netz}:warntext\n", nachbau.datei("zustand"))
-    assert all(letzter_eingriff(nachbau, e)[:2] == ["disable", "--now"] for e in EINHEITEN)
-    letztes = nachbau.fenster()[-1]
+    angehalten_wegen_warntext(nachbau, netz)
+
+
+def angehalten_wegen_warntext(n, netz):
+    assert re.fullmatch(rf"angehalten \S+ {netz}:warntext\n", n.datei("zustand")), n.datei("ablauf.log")
+    assert all(letzter_eingriff(n, e)[:2] == ["disable", "--now"] for e in EINHEITEN)
+    letztes = n.fenster()[-1]
     assert (letztes["titel"], letztes["beeper_an"]) == ("Einrichtung beendet", False)
-    assert WARNTEXT not in nachbau.ausgabe + nachbau.datei("ablauf.log")
+    assert WARNTEXT not in n.ausgabe + n.datei("ablauf.log")
 
 
 def test_unlesbare_konten_werden_nicht_gekoppelt(nachbau):
@@ -513,6 +530,227 @@ def test_unlesbare_konten_werden_nicht_gekoppelt(nachbau):
     nachbau.einrichten()
     assert nachbau.gekoppelt() == []
     beendet(nachbau, "konten")
+
+
+# --- Einrichtung: letzter Blick vor dem Start der Probe ---
+
+@pytest.mark.parametrize("danach, startet", [("disconnected", False), (["disconnected"] * 6 + ["connected"], True)])
+def test_letzter_blick_sieht_ein_netz_das_inzwischen_abfiel(nachbau, danach, startet):
+    """Signal ist beim Ansehen verbunden und fällt ab, während auf WhatsApp gewartet wird."""
+    folge = ["connected", "connected", *([danach] if isinstance(danach, str) else danach)]
+    nachbau.konten = [konto("signal", folge), konto("whatsapp", ["connecting"] * 4 + ["connected"])]
+    nachbau.einrichten(BP_WARTE_VERBUNDEN="3")
+    assert nachbau.gekoppelt() == []
+    if startet:
+        laeuft(nachbau)
+    else:
+        hinweis_belegt(nachbau, "signal")
+
+
+@pytest.mark.parametrize("danach, startet", [
+    ("connecting", True), (["disconnected"] * 3 + ["connected"], True), ("disconnected", False),
+    ("reconnect_required", False), ("voellig_neu", False)])
+@pytest.mark.parametrize("netz", NETZE)
+def test_letzter_blick_nach_gelungener_kopplung(nachbau, netz, danach, startet):
+    ein_netz(nachbau, netz, None)
+    nachbau.kopplungen[netz] = [(0, danach)]
+    nachbau.einrichten(BP_WARTE_VERBUNDEN="2")
+    assert nachbau.gekoppelt() == [f"local-{netz}"]
+    if startet:
+        laeuft(nachbau)
+    else:
+        hinweis_belegt(nachbau, netz)
+
+
+@pytest.mark.parametrize("netz, gekoppelt", [("signal", ["local-signal"]),
+                                             ("whatsapp", ["local-signal", "local-whatsapp"])])
+def test_warntext_nach_gelungener_kopplung_haelt_an(nachbau, netz, gekoppelt):
+    nachbau.konten = []
+    nachbau.kopplungen[netz] = [(0, "connected", WARNTEXT)]
+    assert nachbau.einrichten() != 0
+    assert nachbau.gekoppelt() == gekoppelt
+    angehalten_wegen_warntext(nachbau, netz)
+
+
+@pytest.mark.parametrize("fenster, gekoppelt", [("Gekoppelte Geräte", ["local-signal"]),
+                                                ("Verknüpfte Geräte", ["local-signal", "local-whatsapp"])])
+def test_unlesbare_konten_nach_gelungener_kopplung_beenden_die_einrichtung(nachbau, fenster, gekoppelt):
+    nachbau.konten = []
+    nachbau.antworten.append((fenster, lambda: setattr(nachbau, "fehlercode", 500) or 0))
+    assert nachbau.einrichten() != 0
+    assert nachbau.gekoppelt() == gekoppelt
+    beendet(nachbau, "konten")
+
+
+# --- Vorgaben für die Wartezeiten: leer gesetzt gilt der Wert aus dem Skript, die Uhr läuft im Schnelllauf ---
+
+def im_schnelllauf(n, **leer):
+    (n.tmp / "uhr").write_text(UHR)
+    n.einrichten(BASH_ENV=str(n.tmp / "uhr"), **leer)
+    pausen = n.tmp / "pausen"
+    return 10 * len(pausen.read_text().splitlines()) if pausen.exists() else 0
+
+
+@pytest.mark.parametrize("folge, gewartet", [("disconnected", 60), (["disconnected"] * 6 + ["connected"], 50)])
+def test_vorgabe_wartet_60_sekunden_auf_verbunden(nachbau, folge, gewartet):
+    ein_netz(nachbau, "signal", folge)  # der erste Blick gilt dem Zugang, ab dem zweiten zählt die Zeit
+    assert im_schnelllauf(nachbau, BP_WARTE_VERBUNDEN="") == gewartet
+    if gewartet < 60:
+        laeuft(nachbau)
+    else:
+        hinweis_belegt(nachbau, "signal")
+
+
+def test_vorgabe_wartet_60_sekunden_auf_den_abgleich(nachbau):
+    nachbau.geraet = ["initializing"]
+    assert im_schnelllauf(nachbau, BP_WARTE_GERAET="") == 60
+    laeuft(nachbau)
+
+
+# --- Wächter: erwartete Netze, Protokolle, Anhalten ---
+
+@pytest.mark.parametrize("ausgelassen, netze", [(True, ["signal"]), (False, ["signal", "whatsapp"])])
+def test_start_der_probe_legt_den_stand_des_waechters_neu_an(nachbau, ausgelassen, netze):
+    """Reste eines früheren Laufs zählen nicht; der neue Stand liegt da, bevor der Zeitgeber angeht."""
+    alt = {"gesehen": ["whatsapp"], "nicht_verbunden": {"signal": 2, "whatsapp": 5}, "fehler_folge": 5}
+    (nachbau.stand / "waechter.json").write_text(json.dumps(alt))
+    nachbau.konten = [konto("signal")]
+    nachbau.antworten.append(("WhatsApp jetzt nicht", 1 if ausgelassen else 0))
+    nachbau.einrichten()
+    laeuft(nachbau, ",".join(netze))
+    assert json.loads(nachbau.waechter_beim_einschalten) == {
+        "erwartet": netze, "gesehen": [], "nicht_verbunden": {}}
+    assert nachbau.probe("waechter").returncode == 0
+    assert nachbau.datei("halt.log") == ""
+
+
+def waechterstand(n, **stand):
+    (n.stand / "waechter.json").write_text(json.dumps({"gesehen": [], "nicht_verbunden": {}} | stand))
+
+
+def laeufe_bis_halt(n, hoechstens=12):
+    """Wie oft der Wächter lief, bis er anhielt, und der Grund; (None, None), wenn er es nicht tat."""
+    for lauf in range(1, hoechstens + 1):
+        assert n.probe("waechter").returncode == 0
+        if n.datei("halt.log"):
+            return lauf, n.zeile("halt.log")["grund"]
+    return None, None
+
+
+def test_waechter_laesst_einer_frischen_kopplung_zeit_und_zaehlt_getrennt_von_anfang_an(nachbau):
+    """„Verbindet sich gerade“ hält nie an, solange das Netz noch nicht verbunden war; „getrennt“ zählt danach bei null
+    los."""
+    ein_netz(nachbau, "whatsapp", None)
+    nachbau.kopplungen["whatsapp"] = [(0, "connecting")]
+    nachbau.einrichten()
+    laeuft(nachbau)
+    assert laeufe_bis_halt(nachbau) == (None, None)
+    ein_netz(nachbau, "whatsapp", "disconnected")
+    assert laeufe_bis_halt(nachbau) == (3, "whatsapp:disconnected-dauerhaft")
+
+
+ERWARTET, FRUEHER = {"erwartet": ["signal", "whatsapp"]}, {"gesehen": ["signal", "whatsapp"]}
+
+
+@pytest.mark.parametrize("stand, folge, ergebnis", [
+    (ERWARTET, "connecting", (None, None)),
+    (ERWARTET, "disconnected", (3, "signal:disconnected-dauerhaft")),
+    (ERWARTET, ["connected", "connecting"], (7, "signal:connecting-dauerhaft")),
+    (ERWARTET, ["connected", None], (2, "signal:verschwunden")),
+    (ERWARTET, None, (1, "signal:verschwunden")),
+    # Wechsel: „getrennt“ zählt ab dem ersten Mal, alles zusammen höchstens sechsmal.
+    (ERWARTET, ["connected", "connecting", "connecting", "disconnected"], (6, "signal:disconnected-dauerhaft")),
+    (ERWARTET, ["connected", *["connecting", "disconnected"] * 6], (7, "signal:disconnected-dauerhaft")),
+    (ERWARTET, ["disconnected", "disconnected", "connected", "disconnected", "connected"], (None, None)),
+    # Eine Datei ohne „erwartet“
+    (FRUEHER, "connecting", (6, "signal:connecting-dauerhaft")),
+    (FRUEHER, "disconnected", (3, "signal:disconnected-dauerhaft")),
+    (FRUEHER, None, (1, "signal:verschwunden")),
+    ({}, "disconnected", (None, None)), ({}, None, (None, None))])
+def test_waechter_zaehlt_erwartete_und_gesehene_netze(nachbau, stand, folge, ergebnis):
+    waechterstand(nachbau, **stand)
+    ein_netz(nachbau, "signal", folge)
+    assert laeufe_bis_halt(nachbau) == ergebnis
+
+
+@pytest.mark.parametrize("fehlt", ["gesehen", "nicht_verbunden"])
+def test_waechter_kommt_mit_einem_unvollstaendigen_stand_zurecht(nachbau, fehlt):
+    stand = {"erwartet": ["signal", "whatsapp"], "gesehen": [], "nicht_verbunden": {}}
+    del stand[fehlt]
+    (nachbau.stand / "waechter.json").write_text(json.dumps(stand))
+    ein_netz(nachbau, "signal", "disconnected")
+    assert laeufe_bis_halt(nachbau) == (3, "signal:disconnected-dauerhaft")
+    assert "fehler" not in nachbau.datei("waechter.jsonl")
+
+
+def beeper_protokoll(n, zeile):
+    logs = n.tmp / "daten" / "logs"
+    logs.mkdir(parents=True)
+    (logs / "beispiel.log").write_text(zeile + "\n")
+
+
+@pytest.mark.parametrize("zeile, signal_vorher, grund", [
+    (WARNTEXT, "connected", "protokoll:warnung"), ("session logged out", "disconnected", "protokoll:abmeldung"),
+    ("session logged out", "connecting", "protokoll:abmeldung"),
+    ("session logged out", "connected", None), ("alles in Ordnung", "disconnected", None)])
+@pytest.mark.parametrize("fehlercode", [401, 500])
+def test_waechter_liest_protokolle_auch_ohne_lesbare_konten(nachbau, fehlercode, zeile, signal_vorher, grund):
+    waechterstand(nachbau, **ERWARTET)
+    ein_netz(nachbau, "signal", signal_vorher)
+    nachbau.probe("waechter")
+    beeper_protokoll(nachbau, zeile)
+    nachbau.fehlercode = fehlercode
+    assert nachbau.probe("waechter").returncode == 0
+    wert = nachbau.zeile("waechter.jsonl")
+    assert wert["grund"] == grund and wert["fehler"]
+    assert (nachbau.zeile("halt.log")["grund"] if grund else nachbau.datei("halt.log")) == (grund or "")
+    assert json.loads(nachbau.datei("waechter.json"))["fehler_folge"] == 1
+
+
+def test_waechter_meldet_unlesbare_konten_einmal_beim_sechsten_mal(nachbau):
+    nachbau.fehlercode = 500
+    gemeldet = []
+    for _ in range(7):
+        nachbau.probe("waechter")
+        gemeldet.append(len(nachbau.aufrufe("sudo")))
+    assert gemeldet == [0, 0, 0, 0, 0, 1, 1]
+    assert nachbau.datei("halt.log") == ""
+
+
+@pytest.fixture
+def programme(probe_modul, monkeypatch):
+    """Der echte Weg ohne den Schalter für den Selbsttest; jeder Aufruf eines Programms ist ersetzt."""
+    aufrufe = []
+
+    def ersatz(befehl, **_):
+        aufrufe.append(befehl)
+        return subprocess.CompletedProcess(befehl, 0, "ActiveState=active\n" if befehl[0] == "systemctl" else "", "")
+
+    monkeypatch.delenv("BEEPER_PROBE_DIENST")
+    monkeypatch.setattr(probe_modul.subprocess, "run", ersatz)
+    return aufrufe
+
+
+def angehalten_und_gemeldet(n, aufrufe, grund):
+    assert [b[0] for b in aufrufe] == ["systemctl", "journalctl", "/usr/local/sbin/beeper-probe", "sudo"]
+    assert aufrufe[2] == ["/usr/local/sbin/beeper-probe", "halt", grund]
+    assert f"angehalten, Grund: {grund}." in aufrufe[3][-1]
+    assert n.datei("halt.log") == ""
+
+
+def test_waechter_ruft_zum_anhalten_die_einrichtung_mit_dem_grund_auf(nachbau, probe_modul, programme):
+    ein_netz(nachbau, "signal", ("connected", WARNTEXT))
+    probe_modul.waechter()
+    angehalten_und_gemeldet(nachbau, programme, "signal:warntext")
+
+
+def test_sechster_unlesbarer_lauf_mit_warnmuster_meldet_nur_den_halt(nachbau, probe_modul, programme):
+    waechterstand(nachbau, **ERWARTET, fehler_folge=5)
+    beeper_protokoll(nachbau, WARNTEXT)
+    nachbau.fehlercode = 500
+    probe_modul.waechter()
+    angehalten_und_gemeldet(nachbau, programme, "protokoll:warnung")
+    assert json.loads(nachbau.datei("waechter.json"))["fehler_folge"] == 6
 
 
 # --- Zusammengefasster Zustand je Netz (AC-6 bis AC-8) ---
@@ -590,6 +828,41 @@ def test_rueckblick_bei_zwei_aktiven_kennungen_nimmt_den_fruehesten_tag(nachbau,
     nachbau.probe("messen")
     tag = date.fromisoformat(nachbau.zeile("messwerte.jsonl")["rueckblick"]["signal"])
     assert date(2026, 3, 3) <= tag <= date(2026, 3, 5)
+
+
+@pytest.mark.parametrize("kennung", ["!erf/unden:beispiel.local", ".."])
+def test_messung_ueberspringt_einen_chat_der_nicht_auf_die_leseliste_passt(nachbau, kennung):
+    nachbau.chats["signal"] = kennung
+    nachbau.probe("messen")
+    wert = nachbau.zeile("messwerte.jsonl")
+    assert "fehler" not in wert
+    assert wert["lesetest"] == {"chats": 1, "nachrichten": 1, "veraendert": 0, "uebersprungen": 1}
+    assert set(wert["rueckblick"]) == set(NETZE)
+    assert {art_der_anfrage(*a) for a in nachbau.aufrufe("anfrage")} == set(LESELISTE)
+
+
+def test_messung_bestimmt_den_rueckblick_auch_wenn_der_lesetest_scheitert(nachbau):
+    nachbau.nachrichten_ok = False
+    nachbau.aelteste = {"signal-1": "2026-10-10T08:00:00Z"}
+    nachbau.probe("messen")
+    wert = nachbau.zeile("messwerte.jsonl")
+    assert wert["fehler"] == "RuntimeError:GET chats -> 500"
+    assert "lesetest" not in wert
+    assert wert["rueckblick"]["signal"].startswith("2026-10-1")
+    assert json.loads(nachbau.datei("rueckblick.json"))["zuletzt"]
+
+
+def test_naechste_messung_holt_einen_gescheiterten_rueckblick_nach(nachbau):
+    nachbau.aelteste = {f"{n}-1": "2026-10-10T08:00:00Z" for n in NETZE}
+    nachbau.suche_kaputt = ("signal-1",)
+    werte = []
+    for _ in range(3):
+        nachbau.probe("messen")
+        werte.append(nachbau.zeile("messwerte.jsonl").get("rueckblick"))
+        nachbau.suche_kaputt = ()
+    assert werte[0]["signal"] == "fehler:RuntimeError"
+    assert werte[1] and werte[1]["signal"] == werte[0]["whatsapp"]
+    assert werte[2] is None  # gelungen, also erst am nächsten Tag wieder
 
 
 # --- Nur lesen (AC-9, AC-9b) ---
@@ -900,3 +1173,4 @@ def test_ac12_vorlagen_liegen_im_repo():
     assert {p.name for p in IM_REPO.glob("*.service")} | {p.name for p in IM_REPO.glob("*.timer")} == dienste
     beispiel = (IM_REPO / "beeper-probe.beispiel").read_text()
     assert all(re.search(rf"^#?\s*{name}=", beispiel, re.M) for name in KONF)
+    assert "Rechte 600" in beispiel  # wie in docs/betrieb.md

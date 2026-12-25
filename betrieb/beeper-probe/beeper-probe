@@ -15,7 +15,7 @@ BHOME=${BP_BHOME:-/var/lib/beeper}
 CLI=${BP_CLI:-$BHOME/.npm-global/bin/beeper}
 PY=${BP_PY:-/usr/local/lib/beeper-probe/probe.py}
 GRENZE=${BP_GRENZE:-2700}          # Sekunden; danach bricht die Einrichtung ab
-WARTE_VERBUNDEN=${BP_WARTE_VERBUNDEN:-60}   # ganze Sekunden: je Netz nach dem Start auf „verbunden“
+WARTE_VERBUNDEN=${BP_WARTE_VERBUNDEN:-60}   # ganze Sekunden auf „verbunden“: nach dem Start und beim letzten Blick
 WARTE_KOPPELN=${BP_WARTE_KOPPELN:-20}       # nach einem Fehler beim Koppeln
 WARTE_GERAET=${BP_WARTE_GERAET:-60}         # auf das Ende des Abgleichs
 TAKT=${BP_TAKT:-2}                          # Pause zwischen zwei Blicken
@@ -350,13 +350,13 @@ konten_lesen() {
 }
 hat_zustand() { grep -qxF "$1 $2" <<<"$KONTEN"; }
 
-# warte_verbunden Netz Sekunden -> 0 = verbunden, 1 = nicht verbunden, 2 = Konten nicht lesbar
+# warte_verbunden "Netz …" Sekunden -> 0 = alle verbunden, 1 = nicht alle verbunden, 2 = Konten nicht lesbar
 warte_verbunden() {
-  local beginn=$SECONDS rc grenze
+  local beginn=$SECONDS rc grenze netz
   while :; do
     rc=0; grenze=$2
     if ! konten_lesen; then rc=2; grenze=$WARTE_VERBUNDEN
-    elif ! hat_zustand "$1" connected; then rc=1; fi
+    else for netz in $1; do hat_zustand "$netz" connected || rc=1; done; fi
     if [ "$rc" = 0 ] || [ $(( SECONDS - beginn )) -ge "$grenze" ]; then return "$rc"; fi
     sleep "$TAKT"
   done
@@ -512,14 +512,35 @@ netze_verbinden() {
   [ "$signal_lage" != belegt ] || abbruch_belegt signal Signal
   [ "$whatsapp_lage" != belegt ] || abbruch_belegt whatsapp WhatsApp
 
-  [ "$signal_lage" = verbunden ] || signal_koppeln "$signal"
+  if [ "$signal_lage" != verbunden ]; then
+    signal_koppeln "$signal"
+    # Vor WhatsApp noch einmal lesen: Ein Warntext hält hier an. Ob Signal verbunden ist, klärt der letzte Blick.
+    warte_verbunden signal 0 || [ $? = 1 ] || abbruch konten
+  fi
   NETZE=signal
   if [ "$whatsapp_lage" = verbunden ]; then NETZE=signal,whatsapp; else whatsapp_koppeln "$whatsapp"; fi
   [ "$signal_lage" = verbunden ] || SIGNAL_NEU=1
 }
 
+# Vor dem Start müssen alle Netze der Probe in derselben Abfrage verbunden sein. Nach der Wartezeit genügt auch
+# „verbindet sich gerade“: Ein Abschalten würde eine laufende Übertragung abbrechen.
+letzter_blick() {
+  SCHRITT=konten
+  local name=Signal rc=0
+  [ "$NETZE" = signal ] || name=WhatsApp
+  nachsehen_zeigen "$name"
+  warte_verbunden "${NETZE//,/ }" "$WARTE_VERBUNDEN" || rc=$?
+  [ "$rc" != 2 ] || abbruch konten
+  bereit signal || abbruch_belegt signal Signal
+  [ "$NETZE" = signal ] || bereit whatsapp || abbruch_belegt whatsapp WhatsApp
+}
+bereit() { hat_zustand "$1" connected || hat_zustand "$1" connecting; }
+
 messung_starten() {
   SCHRITT=start-messung
+  # Der Wächter erwartet genau diese Netze von Anfang an; Reste eines früheren Laufs zählen nicht.
+  jq -nc --arg netze "$NETZE" '{erwartet: ($netze | split(",")), gesehen: [], nicht_verbunden: {}}' \
+    > "$STAND/waechter.json"
   systemctl enable beeper-server.service >/dev/null 2>&1
   systemctl enable --now beeper-probe-waechter.timer beeper-probe-messung.timer >/dev/null 2>&1
   printf 'laeuft seit %s netze=%s\n' "$(date -Is)" "$NETZE" > "$STAND/zustand"
@@ -560,6 +581,7 @@ einrichten() {
   dienst_starten
   konto_bereitstellen
   netze_verbinden
+  letzter_blick
   messung_starten
   fertig_zeigen
 }

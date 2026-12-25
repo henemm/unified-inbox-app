@@ -205,6 +205,26 @@ def rueckblick(tok, kennungen):
         return "fehler:" + type(e).__name__
 
 
+def lesetest(tok, chats):
+    """Gelesen-Zustand: Nachrichten ungelesener Chats abrufen, danach Zähler vergleichen."""
+    zahl = {"chats": 0, "nachrichten": 0, "veraendert": 0, "uebersprungen": 0}
+    for n in dict.fromkeys(map(netz, chats)):
+        auswahl = sorted([c for c in chats if netz(c) == n and c.get("unreadCount")],
+                         key=lambda c: c.get("lastActivity") or "", reverse=True)[:5]
+        for c in auswahl:
+            pfad = "/v1/chats/" + urllib.parse.quote(c["id"], safe="")
+            if not gelistet("GET", pfad):  # etwa eine Kennung mit „/“
+                zahl["uebersprungen"] += 1
+                continue
+            vor = (c.get("unreadCount"), c.get("lastReadMessageSortKey"))
+            zahl["nachrichten"] += len(lesen(pfad + "/messages", tok).get("items", []))
+            nach = lesen(pfad, tok)
+            zahl["chats"] += 1
+            if (nach.get("unreadCount"), nach.get("lastReadMessageSortKey")) != vor:
+                zahl["veraendert"] += 1
+    return zahl
+
+
 def messen():
     t0 = jetzt()
     wert = {"zeit": iso(t0), "art": "messung"}
@@ -236,26 +256,14 @@ def messen():
             e["chats_ungelesen"] += 1 if c.get("unreadCount") else 0
             e["gruppen"] += 1 if c.get("type") == "group" else 0
         wert["chats"] = je
-        # Gelesen-Zustand: Nachrichten ungelesener Chats abrufen, danach Zähler vergleichen.
-        proben, veraendert, nachrichten = 0, 0, 0
-        for n in je:
-            auswahl = sorted([c for c in chats if netz(c) == n and c.get("unreadCount")],
-                             key=lambda c: c.get("lastActivity") or "", reverse=True)[:5]
-            for c in auswahl:
-                cid = urllib.parse.quote(c["id"], safe="")
-                vor = (c.get("unreadCount"), c.get("lastReadMessageSortKey"))
-                seite = lesen(f"/v1/chats/{cid}/messages", tok)
-                nachrichten += len(seite.get("items", []))
-                nach = lesen(f"/v1/chats/{cid}", tok)
-                proben += 1
-                if (nach.get("unreadCount"), nach.get("lastReadMessageSortKey")) != vor:
-                    veraendert += 1
-        wert["lesetest"] = {"chats": proben, "nachrichten": nachrichten, "veraendert": veraendert}
-        # Rückblick einmal am Tag.
-        z = zustand_laden("rueckblick.json", {})
-        if not z.get("zuletzt") or (t0 - dt.datetime.fromisoformat(z["zuletzt"])).total_seconds() > 20 * 3600:
-            wert["rueckblick"] = {n: rueckblick(tok, s["kennungen"]) for n, s in stand.items()}
-            zustand_sichern("rueckblick.json", {"zuletzt": t0.isoformat()})
+        try:
+            wert["lesetest"] = lesetest(tok, chats)
+        finally:  # Rückblick einmal am Tag, auch wenn der Lesetest scheitert.
+            z = zustand_laden("rueckblick.json", {})
+            if not z.get("zuletzt") or (t0 - dt.datetime.fromisoformat(z["zuletzt"])).total_seconds() > 20 * 3600:
+                wert["rueckblick"] = {n: rueckblick(tok, s["kennungen"]) for n, s in stand.items()}
+                if not any(str(tag).startswith("fehler:") for tag in wert["rueckblick"].values()):
+                    zustand_sichern("rueckblick.json", {"zuletzt": t0.isoformat()})
     except Exception as e:  # noqa: BLE001
         wert["fehler"] = type(e).__name__ + ":" + str(e)[:80]
     wert["dauer_s"] = round((jetzt() - t0).total_seconds(), 1)
@@ -315,8 +323,52 @@ def anhalten(grund):
            "Nächster Schritt: Messwerte auswerten und Ergebnis ins Issue #5.")
 
 
+def konten_pruefen(z, wert):
+    """Fragt die Konten ab und zählt in z mit; liefert den Grund zum Anhalten oder None.
+
+    „Getrennt“ und „verschwunden“ zählen für erwartete und gesehene Netze, „verbindet sich gerade“ nur für gesehene:
+    Nach einer frischen Kopplung kann die Übertragung lange dauern. Es reichen drei Läufe in Folge „getrennt“ oder
+    sechs ohne Verbindung.
+    """
+    grund, getrennt = None, z.setdefault("getrennt", {})
+    alle = {n: (s["status"], s["warntext"]) for n, s in je_netz(lesen("/v1/accounts", token())).items()}
+    wert["konten"] = {n: s for n, (s, _) in alle.items()}
+    stand = {n: v for n, v in alle.items() if n in ("whatsapp", "signal")}
+    z["offen"] = any(s != "connected" for s, _ in stand.values())
+    erwartet = [*z.get("erwartet", []), *z["gesehen"]]
+    for n in erwartet:
+        if n not in stand:
+            grund = f"{n}:verschwunden"
+    for n, (status, warntext) in stand.items():
+        if n not in z["gesehen"] and status == "connected":
+            z["gesehen"].append(n)
+        getrennt[n] = getrennt.get(n, 0) + 1 if status == "disconnected" and n in erwartet else 0
+        if warntext:
+            grund = f"{n}:warntext"
+        elif status in STATUS_HALT:
+            grund = f"{n}:{status}"
+        elif getrennt[n] or (status == "connecting" and n in z["gesehen"]):
+            z["nicht_verbunden"][n] = z["nicht_verbunden"].get(n, 0) + 1
+            if getrennt[n] >= 3 or z["nicht_verbunden"][n] >= 6:
+                grund = f"{n}:{status}-dauerhaft"
+        else:
+            z["nicht_verbunden"][n] = 0
+    return grund
+
+
+def protokoll_pruefen(wert, offen):
+    """Grund zum Anhalten aus den Protokollen; ein Abmeldemuster zählt nur, wenn ein Netz nicht verbunden ist."""
+    hart, abmeldung = protokoll_treffer(6)
+    wert["treffer"] = {"warnung": hart, "abmeldung": abmeldung}
+    if hart:
+        return "protokoll:warnung"
+    return "protokoll:abmeldung" if abmeldung and offen else None
+
+
 def waechter():
-    z = zustand_laden("waechter.json", {"gesehen": [], "nicht_verbunden": {}})
+    z = zustand_laden("waechter.json", {})
+    z.setdefault("gesehen", [])
+    z.setdefault("nicht_verbunden", {})
     wert = {"zeit": iso(jetzt()), "art": "waechter"}
     s = systemd("ActiveState")
     wert["dienst"] = s.get("ActiveState")
@@ -329,37 +381,19 @@ def waechter():
         anhaengen("waechter.jsonl", wert)
         return
     z["aus_gemeldet"] = False
+    # Bis die Konten gelesen sind, gilt der Stand vom letzten Mal.
+    z.setdefault("offen", any(z["nicht_verbunden"].values()))
     grund = None
     try:
-        alle = {n: (s["status"], s["warntext"]) for n, s in je_netz(lesen("/v1/accounts", token())).items()}
-        wert["konten"] = {n: s for n, (s, _) in alle.items()}
-        stand = {n: v for n, v in alle.items() if n in ("whatsapp", "signal")}
-        for n in z["gesehen"]:
-            if n not in stand:
-                grund = f"{n}:verschwunden"
-        for n, (status, warntext) in stand.items():
-            if n not in z["gesehen"] and status == "connected":
-                z["gesehen"].append(n)
-            if warntext:
-                grund = f"{n}:warntext"
-            elif status in STATUS_HALT:
-                grund = f"{n}:{status}"
-            elif status in ("disconnected", "connecting") and n in z["gesehen"]:
-                z["nicht_verbunden"][n] = z["nicht_verbunden"].get(n, 0) + 1
-                if z["nicht_verbunden"][n] >= (3 if status == "disconnected" else 6):
-                    grund = f"{n}:{status}-dauerhaft"
-            else:
-                z["nicht_verbunden"][n] = 0
-        hart, abmeldung = protokoll_treffer(6)
-        wert["treffer"] = {"warnung": hart, "abmeldung": abmeldung}
-        if hart:
-            grund = grund or "protokoll:warnung"
-        elif abmeldung and any(s != "connected" for s, _ in stand.values()):
-            grund = grund or "protokoll:abmeldung"
+        try:
+            grund = konten_pruefen(z, wert)
+        finally:  # auch wenn die Konten nicht lesbar sind
+            aus_protokoll = protokoll_pruefen(wert, z["offen"])
+            grund = grund or aus_protokoll
     except Exception as e:  # noqa: BLE001
         wert["fehler"] = type(e).__name__
         z["fehler_folge"] = z.get("fehler_folge", 0) + 1
-        if z["fehler_folge"] == 6:
+        if z["fehler_folge"] == 6 and not grund:
             melden("Beeper-Probe (#5): Der Wächter erreicht den Beeper-Dienst seit 30 Minuten nicht. Nichts angehalten.")
     else:
         z["fehler_folge"] = 0

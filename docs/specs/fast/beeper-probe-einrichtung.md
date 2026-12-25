@@ -103,3 +103,10 @@ Vom Tech Lead am 25.12.2026 beim Schreiben der Tests festgelegt; Umfang und sich
 - **Geräteprüfung:** Geht der Abgleich in einen anderen Zustand als „bereit“ über, folgt die bisherige Aufforderung zum Bestätigen.
 - **Rückblick bei zwei aktiven Kennungen:** Es zählt der früheste Tag.
 - **Fehlt die ganze Einstellungsdatei,** endet die Einrichtung wie bisher sofort mit Hinweis.
+
+Nach der ersten Runde der Gegenprüfung am 25.12.2026 ergänzt:
+
+- **Letzter Blick vor dem Start:** Bevor die Probe startet, liest die Einrichtung die Konten noch einmal, auch nach einer gelungenen Kopplung. Ein Warntext hält sie an, auch zwischen den beiden Kopplungen. Jedes Netz der Probe hat bis zu 60 Sekunden Zeit für „verbunden“; danach genügt auch „verbindet sich gerade“ (`connecting`), denn ein Abschalten würde eine laufende Übertragung abbrechen. Jeder andere Zustand führt zum Hinweis „… ist nicht erreichbar“, Schritt `<netz>-belegt`, Beeper aus.
+- **Erwartete Netze im Wächter:** Für die Netze, mit denen die Probe gestartet ist, zählt der Wächter „getrennt“ (`disconnected`) und „verschwunden“ von Anfang an, nicht erst, wenn er sie einmal verbunden gesehen hat. „Verbindet sich gerade“ (`connecting`) zählt weiterhin erst, wenn das Netz einmal verbunden war: Nach einer frischen Kopplung kann die Übertragung länger als 30 Minuten dauern, und nach „angehalten“ gibt es keinen neuen Start. Reste eines früheren Laufs zählen nicht. Angehalten wird nach drei Läufen in Folge „getrennt“ oder nach sechs Läufen in Folge ohne Verbindung; ein Wechsel von „verbindet sich gerade“ zu „getrennt“ beginnt für die Dreierfolge neu.
+- **Protokollsuche im Wächter:** Sie läuft auch, wenn die Konten nicht lesbar sind. Ein Warnmuster hält dann an; ein Abmeldemuster nur, wenn ein nicht verbundenes Netz bekannt ist.
+- **Lesetest:** Eine Chat-Kennung, die nicht auf die Leseliste passt, wird übersprungen und gezählt (`uebersprungen`). Der Rückblick wird auch dann bestimmt, wenn der Lesetest scheitert; scheitert er selbst, versucht es die nächste Messung wieder. Die Leseliste bleibt, wie sie ist.
