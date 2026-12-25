@@ -69,13 +69,14 @@ Die Seite (#92, Spec `docs/specs/fast/web-app-suche-alles.md`, Variante A des En
 - **Gruppen:** Liste aller Gruppen-Chats mit „einlesen“ oder „nicht einlesen“; neue Gruppen stehen als „noch nicht entschieden“ oben. Wird eine Gruppe abgewählt, sagt die App vorher, was geschieht: Es kommt nichts Neues mehr, die gespeicherten Nachrichten werden nach 30 Tagen gelöscht, bis dahin lässt sich die Abwahl zurücknehmen.
 - Dieses Gerät: Mitteilungen ein und aus, Vorrat löschen, abmelden.
 - Passkeys und angemeldete Geräte, einzeln entziehbar.
-- Zugänge von Claude, einzeln widerrufbar, mit letztem Zugriff.
+- Zugänge von Claude, einzeln widerrufbar, mit letztem Zugriff. Der Abschnitt steht immer da, auch ohne Zugang. Darunter klappt „Claude verbinden“ eine Anleitung in fünf Schritten auf (#100); Schritt 2 zeigt die Adresse der Instanz mit `/mcp` und „Kopieren“. Die Adresse kommt aus `INBOX_ADRESSE` (`GET /api/zugaenge` liefert sie als Feld `adresse`); ist sie nicht eingestellt, steht dort ein Satz statt der Adresse.
 - Version, „Auf Neueres prüfen“, „Aktualisieren“.
 
 ## Anmeldung
 
 - **Nur mit Passkey** (Fingerabdruck, Gesicht oder Geräte-Code). Kein Passwort.
 - Erstes Gerät: einmaliger, kurzlebiger Code vom Server. Weitere Geräte: von einem angemeldeten Gerät aus koppeln.
+- „Anmelden“ führt mit dem Link „Ich habe einen Code“ zu „Erstes Gerät einrichten“; dort nennt der Satz beide Wege zum Code (vom Server oder von einem angemeldeten Gerät über Setup › Angemeldete Geräte › Gerät hinzufügen).
 - Unangemeldet zeigt die Adresse nur die Anmeldung.
 - Einzelheiten in [Sicherheit](sicherheit.md#zugang).
 

@@ -505,9 +505,11 @@ async def konto_aendern(anfrage: web.Request) -> web.Response:
 
 
 async def zugaenge(anfrage: web.Request) -> web.Response:
-    """Die Zugänge von Claude für die Einstellungen: ohne Schlüssel, ohne die schon widerrufenen."""
+    """Die Zugänge von Claude für die Einstellungen: ohne Schlüssel, ohne die schon widerrufenen. Dazu die Adresse der
+    Instanz (INBOX_ADRESSE, leer wenn nicht eingestellt) für die Anleitung „Claude verbinden“."""
     _angaben(anfrage, set())
-    return _antwort({"zugaenge": [z for z in anfrage.app[SPEICHER].zugaenge() if z["widerrufen"] is None]})
+    return _antwort({"zugaenge": [z for z in anfrage.app[SPEICHER].zugaenge() if z["widerrufen"] is None],
+                     "adresse": anfrage.app[EINSTELLUNGEN].adresse})
 
 
 async def zugang_widerrufen(anfrage: web.Request) -> web.Response:

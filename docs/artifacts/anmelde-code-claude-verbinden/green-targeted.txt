@@ -1,0 +1,18 @@
+============================= test session starts ==============================
+platform darwin -- Python 3.12.15, pytest-9.2.0, pluggy-1.7.0
+rootdir: /Users/hem/Developer/unified-inbox-app/.claude/worktrees/issue-100-anmelde-code-claude-verbinden
+configfile: pytest.ini
+plugins: aiohttp-1.1.1, asyncio-1.5.0
+asyncio: mode=Mode.AUTO, debug=False, asyncio_default_fixture_loop_scope=function, asyncio_default_test_loop_scope=function
+collected 166 items
+
+tests/test_oberflaeche_anmelden_code.py ................................ [ 19%]
+..                                                                       [ 20%]
+tests/test_oberflaeche.py .............................................. [ 48%]
+..................                                                       [ 59%]
+tests/test_oberflaeche_einstellungen.py ........................         [ 73%]
+tests/test_texte.py ......                                               [ 77%]
+tests/test_einstellungen_geraete_web.py ....                             [ 79%]
+tests/test_oberflaeche_hinweise.py ..................................    [100%]
+
+======================= 166 passed in 170.24s (0:02:50) ========================
