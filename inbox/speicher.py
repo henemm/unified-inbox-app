@@ -2926,8 +2926,20 @@ class Speicher:
         return self._eins(self._UNTERHALTUNG + " AND u.id = ?" + (_FUER_CLAUDE if fuer_claude else ""), self._nummer(unterhaltung_id))
 
     def unterhaltung(self, unterhaltung_id: int, fuer_claude: bool = False) -> dict:
-        """Kopf einer Unterhaltung. Eine für Claude ausgenommene gibt es für Claude nicht (`unbekannt`)."""
-        return self._unterhaltung_aus(self._unterhaltung_zeile(unterhaltung_id, fuer_claude))
+        """Kopf einer Unterhaltung. Eine für Claude ausgenommene gibt es für Claude nicht (`unbekannt`). Für den Betreiber
+        mit `entwuerfe`: die Mails mit einem offenen Entwurf, älteste zuerst (#120); für Claude fehlt das Feld."""
+        u = self._unterhaltung_aus(self._unterhaltung_zeile(unterhaltung_id, fuer_claude))
+        if not fuer_claude:
+            u["entwuerfe"] = [z[0] for z in self.db.execute(
+                "SELECT nachricht_id FROM entwuerfe WHERE unterhaltung_id = ? AND zustand = 'offen' GROUP BY nachricht_id"
+                " ORDER BY nachricht_id", (u["id"],))]
+        return u
+
+    def _entwurf_bereit(self, unterhaltung_id: int) -> bool:
+        """Hat die Unterhaltung einen offenen Entwurf ohne spätere Nachricht (#120, Marke in Today)?"""
+        return self.db.execute("SELECT EXISTS (SELECT 1 FROM entwuerfe e WHERE e.unterhaltung_id = ? AND e.zustand = 'offen'"
+                               " AND NOT EXISTS (SELECT 1 FROM nachrichten n WHERE n.unterhaltung_id = e.unterhaltung_id"
+                               " AND n.id > e.bis_nachricht))", (unterhaltung_id,)).fetchone()[0] == 1
 
     # ---- Offenes: „Wartet auf mich“ und „Ich warte“ (regeln.offen) -------------------------------------------------
 
@@ -3448,7 +3460,9 @@ class Speicher:
                     "grund": k["zustand_grund"], "letzter_abruf": k["letzter_abruf"]}
                    for k in self.konten(fuer_claude=fuer_claude) if k["zustand"] in ("gestoert", "angehalten")]
         return {"tag": tag, "morgen": morgen, "zeitzone": self.zeitzone.key,
-                "wartet_auf_mich": {"anzahl": len(wartend), "unterhaltungen": [self._unterhaltung_aus(z) for z in wartend[:HEUTE_WARTET]],
+                "wartet_auf_mich": {"anzahl": len(wartend), "unterhaltungen": [self._unterhaltung_aus(z) if fuer_claude else
+                                                                     {**self._unterhaltung_aus(z), "entwurf_bereit": self._entwurf_bereit(z["id"])}
+                                                                     for z in wartend[:HEUTE_WARTET]],
                                     "mehr": len(wartend) > HEUTE_WARTET},
                 **self._heute_listen(jetzt, alle, fuer_claude),
                 "termine": {"heute": je_tag[tag], "morgen": je_tag[morgen]}, "quellen": quellen,

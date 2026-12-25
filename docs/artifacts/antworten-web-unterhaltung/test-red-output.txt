@@ -1,0 +1,295 @@
+FFFFFFFFFFFFFF...................F......F                                [100%]
+=================================== FAILURES ===================================
+_______________ test_entwurf_von_claude_unter_der_mail[chromium] _______________
+tests/test_oberflaeche_antworten.py:141: in test_entwurf_von_claude_unter_der_mail
+    await karte.wait_for()
+../../../.venv/lib/python3.12/site-packages/playwright/async_api/_generated.py:13800: in wait_for
+    await self._impl_obj.wait_for(state=state, timeout=to_milliseconds(timeout))
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/locator.py:959: in wait_for
+    await self._frame._channel.waitForSelector(
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:410: in _mapped
+    return mapper(await awaitable)
+                  ^^^^^^^^^^^^^^^
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:394: in finish
+    raise e from None
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:353: in finish
+    result = await zone.run_async(lambda: awaitable)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/utils/zones.py:58: in run_async
+    return await func()
+           ^^^^^^^^^^^^
+E   playwright._impl._errors.TimeoutError: Locator.wait_for: Timeout 4000ms exceeded.
+E   Call log:
+E     - waiting for locator(".detail .entwurf") to be visible
+______________________ test_entwurf_bearbeiten[chromium] _______________________
+tests/test_oberflaeche_antworten.py:172: in test_entwurf_bearbeiten
+    await karte.get_by_role("button", name=t("web.antwort.bearbeiten")).click()
+                                           ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests/test_oberflaeche_antworten.py:43: in t
+    text = texte_de.TEXTE[schluessel]
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   KeyError: 'web.antwort.bearbeiten'
+_______________________ test_entwurf_verwerfen[chromium] _______________________
+tests/test_oberflaeche_antworten.py:203: in test_entwurf_verwerfen
+    await karte.get_by_role("button", name=t("web.antwort.verwerfen")).click()
+                                           ^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests/test_oberflaeche_antworten.py:43: in t
+    text = texte_de.TEXTE[schluessel]
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   KeyError: 'web.antwort.verwerfen'
+_____________________ test_rueckfrage_abbrechen[chromium] ______________________
+tests/test_oberflaeche_antworten.py:224: in test_rueckfrage_abbrechen
+    await karte.wait_for()
+../../../.venv/lib/python3.12/site-packages/playwright/async_api/_generated.py:13800: in wait_for
+    await self._impl_obj.wait_for(state=state, timeout=to_milliseconds(timeout))
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/locator.py:959: in wait_for
+    await self._frame._channel.waitForSelector(
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:410: in _mapped
+    return mapper(await awaitable)
+                  ^^^^^^^^^^^^^^^
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:394: in finish
+    raise e from None
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:353: in finish
+    result = await zone.run_async(lambda: awaitable)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/utils/zones.py:58: in run_async
+    return await func()
+           ^^^^^^^^^^^^
+E   playwright._impl._errors.TimeoutError: Locator.wait_for: Timeout 4000ms exceeded.
+E   Call log:
+E     - waiting for locator(".detail .entwurf") to be visible
+_____________________ test_senden_mit_rueckfrage[chromium] _____________________
+tests/test_oberflaeche_antworten.py:247: in test_senden_mit_rueckfrage
+    await karte.wait_for()
+../../../.venv/lib/python3.12/site-packages/playwright/async_api/_generated.py:13800: in wait_for
+    await self._impl_obj.wait_for(state=state, timeout=to_milliseconds(timeout))
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/locator.py:959: in wait_for
+    await self._frame._channel.waitForSelector(
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:410: in _mapped
+    return mapper(await awaitable)
+                  ^^^^^^^^^^^^^^^
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:394: in finish
+    raise e from None
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:353: in finish
+    result = await zone.run_async(lambda: awaitable)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/utils/zones.py:58: in run_async
+    return await func()
+           ^^^^^^^^^^^^
+E   playwright._impl._errors.TimeoutError: Locator.wait_for: Timeout 4000ms exceeded.
+E   Call log:
+E     - waiting for locator(".detail .entwurf") to be visible
+__________________________ test_schutzkarte[chromium] __________________________
+tests/test_oberflaeche_antworten.py:277: in test_schutzkarte
+    await schutz.wait_for()
+../../../.venv/lib/python3.12/site-packages/playwright/async_api/_generated.py:13800: in wait_for
+    await self._impl_obj.wait_for(state=state, timeout=to_milliseconds(timeout))
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/locator.py:959: in wait_for
+    await self._frame._channel.waitForSelector(
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:410: in _mapped
+    return mapper(await awaitable)
+                  ^^^^^^^^^^^^^^^
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:394: in finish
+    raise e from None
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:353: in finish
+    result = await zone.run_async(lambda: awaitable)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/utils/zones.py:58: in run_async
+    return await func()
+           ^^^^^^^^^^^^
+E   playwright._impl._errors.TimeoutError: Locator.wait_for: Timeout 4000ms exceeded.
+E   Call log:
+E     - waiting for locator(".detail .entwurf").locator(".schutzkarte") to be visible
+_______________________ test_entwurf_veraltet[chromium] ________________________
+tests/test_oberflaeche_antworten.py:307: in test_entwurf_veraltet
+    await karte.wait_for()
+../../../.venv/lib/python3.12/site-packages/playwright/async_api/_generated.py:13800: in wait_for
+    await self._impl_obj.wait_for(state=state, timeout=to_milliseconds(timeout))
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/locator.py:959: in wait_for
+    await self._frame._channel.waitForSelector(
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:410: in _mapped
+    return mapper(await awaitable)
+                  ^^^^^^^^^^^^^^^
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:394: in finish
+    raise e from None
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:353: in finish
+    result = await zone.run_async(lambda: awaitable)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/utils/zones.py:58: in run_async
+    return await func()
+           ^^^^^^^^^^^^
+E   playwright._impl._errors.TimeoutError: Locator.wait_for: Timeout 4000ms exceeded.
+E   Call log:
+E     - waiting for locator(".detail .entwurf") to be visible
+________________________ test_eigene_antwort[chromium] _________________________
+tests/test_oberflaeche_antworten.py:325: in test_eigene_antwort
+    await block.wait_for()
+../../../.venv/lib/python3.12/site-packages/playwright/async_api/_generated.py:13800: in wait_for
+    await self._impl_obj.wait_for(state=state, timeout=to_milliseconds(timeout))
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/locator.py:959: in wait_for
+    await self._frame._channel.waitForSelector(
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:410: in _mapped
+    return mapper(await awaitable)
+                  ^^^^^^^^^^^^^^^
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:394: in finish
+    raise e from None
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:353: in finish
+    result = await zone.run_async(lambda: awaitable)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/utils/zones.py:58: in run_async
+    return await func()
+           ^^^^^^^^^^^^
+E   playwright._impl._errors.TimeoutError: Locator.wait_for: Timeout 4000ms exceeded.
+E   Call log:
+E     - waiting for locator(".detail .eigene-antwort") to be visible
+__________________________ test_today_marke[chromium] __________________________
+tests/test_oberflaeche_antworten.py:370: in test_today_marke
+    marke = t("web.heute.marke_entwurf")
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests/test_oberflaeche_antworten.py:43: in t
+    text = texte_de.TEXTE[schluessel]
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   KeyError: 'web.heute.marke_entwurf'
+_______________________ test_entwurf_nur_text[chromium] ________________________
+tests/test_oberflaeche_antworten.py:396: in test_entwurf_nur_text
+    await karte.wait_for()
+../../../.venv/lib/python3.12/site-packages/playwright/async_api/_generated.py:13800: in wait_for
+    await self._impl_obj.wait_for(state=state, timeout=to_milliseconds(timeout))
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/locator.py:959: in wait_for
+    await self._frame._channel.waitForSelector(
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:410: in _mapped
+    return mapper(await awaitable)
+                  ^^^^^^^^^^^^^^^
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:394: in finish
+    raise e from None
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:353: in finish
+    result = await zone.run_async(lambda: awaitable)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/utils/zones.py:58: in run_async
+    return await func()
+           ^^^^^^^^^^^^
+E   playwright._impl._errors.TimeoutError: Locator.wait_for: Timeout 4000ms exceeded.
+E   Call log:
+E     - waiting for locator(".detail .entwurf") to be visible
+_____________ test_antworten_zugaenglich[groesse0-light-chromium] ______________
+tests/test_oberflaeche_antworten.py:440: in test_antworten_zugaenglich
+    await karte.locator(SCHUTZ).wait_for()
+../../../.venv/lib/python3.12/site-packages/playwright/async_api/_generated.py:13800: in wait_for
+    await self._impl_obj.wait_for(state=state, timeout=to_milliseconds(timeout))
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/locator.py:959: in wait_for
+    await self._frame._channel.waitForSelector(
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:410: in _mapped
+    return mapper(await awaitable)
+                  ^^^^^^^^^^^^^^^
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:394: in finish
+    raise e from None
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:353: in finish
+    result = await zone.run_async(lambda: awaitable)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/utils/zones.py:58: in run_async
+    return await func()
+           ^^^^^^^^^^^^
+E   playwright._impl._errors.TimeoutError: Locator.wait_for: Timeout 4000ms exceeded.
+E   Call log:
+E     - waiting for locator(".detail .entwurf").locator(".schutzkarte") to be visible
+______________ test_antworten_zugaenglich[groesse0-dark-chromium] ______________
+tests/test_oberflaeche_antworten.py:440: in test_antworten_zugaenglich
+    await karte.locator(SCHUTZ).wait_for()
+../../../.venv/lib/python3.12/site-packages/playwright/async_api/_generated.py:13800: in wait_for
+    await self._impl_obj.wait_for(state=state, timeout=to_milliseconds(timeout))
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/locator.py:959: in wait_for
+    await self._frame._channel.waitForSelector(
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:410: in _mapped
+    return mapper(await awaitable)
+                  ^^^^^^^^^^^^^^^
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:394: in finish
+    raise e from None
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:353: in finish
+    result = await zone.run_async(lambda: awaitable)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/utils/zones.py:58: in run_async
+    return await func()
+           ^^^^^^^^^^^^
+E   playwright._impl._errors.TimeoutError: Locator.wait_for: Timeout 4000ms exceeded.
+E   Call log:
+E     - waiting for locator(".detail .entwurf").locator(".schutzkarte") to be visible
+_____________ test_antworten_zugaenglich[groesse1-light-chromium] ______________
+tests/test_oberflaeche_antworten.py:440: in test_antworten_zugaenglich
+    await karte.locator(SCHUTZ).wait_for()
+../../../.venv/lib/python3.12/site-packages/playwright/async_api/_generated.py:13800: in wait_for
+    await self._impl_obj.wait_for(state=state, timeout=to_milliseconds(timeout))
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/locator.py:959: in wait_for
+    await self._frame._channel.waitForSelector(
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:410: in _mapped
+    return mapper(await awaitable)
+                  ^^^^^^^^^^^^^^^
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:394: in finish
+    raise e from None
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:353: in finish
+    result = await zone.run_async(lambda: awaitable)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/utils/zones.py:58: in run_async
+    return await func()
+           ^^^^^^^^^^^^
+E   playwright._impl._errors.TimeoutError: Locator.wait_for: Timeout 4000ms exceeded.
+E   Call log:
+E     - waiting for locator(".detail .entwurf").locator(".schutzkarte") to be visible
+______________ test_antworten_zugaenglich[groesse1-dark-chromium] ______________
+tests/test_oberflaeche_antworten.py:440: in test_antworten_zugaenglich
+    await karte.locator(SCHUTZ).wait_for()
+../../../.venv/lib/python3.12/site-packages/playwright/async_api/_generated.py:13800: in wait_for
+    await self._impl_obj.wait_for(state=state, timeout=to_milliseconds(timeout))
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/locator.py:959: in wait_for
+    await self._frame._channel.waitForSelector(
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:410: in _mapped
+    return mapper(await awaitable)
+                  ^^^^^^^^^^^^^^^
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:394: in finish
+    raise e from None
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:353: in finish
+    result = await zone.run_async(lambda: awaitable)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/utils/zones.py:58: in run_async
+    return await func()
+           ^^^^^^^^^^^^
+E   playwright._impl._errors.TimeoutError: Locator.wait_for: Timeout 4000ms exceeded.
+E   Call log:
+E     - waiting for locator(".detail .entwurf").locator(".schutzkarte") to be visible
+_______________________ test_lesefelder_nur_fuer_sitzung _______________________
+tests/test_entwuerfe_web.py:407: in test_lesefelder_nur_fuer_sitzung
+    assert zeilen[mit]["entwurf_bereit"] is True and zeilen[ohne]["entwurf_bereit"] is False
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   KeyError: 'entwurf_bereit'
+---------------------------- Captured log teardown -----------------------------
+ERROR    inbox.abruf:abruf_mail.py:372 Abruf mail-privat: unerwarteter Fehler ProgrammingError
+_____________ test_texte_der_antworten_wortlich_und_nur_im_katalog _____________
+tests/test_texte.py:143: in test_texte_der_antworten_wortlich_und_nur_im_katalog
+    assert {s for s in de if s.startswith("web.antwort.")} == {s for s in ANTWORTEN if s.startswith("web.antwort.")}
+E   AssertionError: assert set() == {'web.antwort...eg_eins', ...}
+E     
+E     Extra items in the right set:
+E     'web.antwort.empfaenger_bleibt'
+E     'web.antwort.von'
+E     'web.antwort.senden'
+E     'web.antwort.rueckfrage_text'
+E     'web.antwort.behalten'...
+E     
+E     ...Full output truncated, use '-vv' to show
+=========================== short test summary info ============================
+FAILED tests/test_oberflaeche_antworten.py::test_entwurf_von_claude_unter_der_mail[chromium]
+FAILED tests/test_oberflaeche_antworten.py::test_entwurf_bearbeiten[chromium]
+FAILED tests/test_oberflaeche_antworten.py::test_entwurf_verwerfen[chromium]
+FAILED tests/test_oberflaeche_antworten.py::test_rueckfrage_abbrechen[chromium]
+FAILED tests/test_oberflaeche_antworten.py::test_senden_mit_rueckfrage[chromium]
+FAILED tests/test_oberflaeche_antworten.py::test_schutzkarte[chromium] - play...
+FAILED tests/test_oberflaeche_antworten.py::test_entwurf_veraltet[chromium]
+FAILED tests/test_oberflaeche_antworten.py::test_eigene_antwort[chromium] - p...
+FAILED tests/test_oberflaeche_antworten.py::test_today_marke[chromium] - KeyE...
+FAILED tests/test_oberflaeche_antworten.py::test_entwurf_nur_text[chromium]
+FAILED tests/test_oberflaeche_antworten.py::test_antworten_zugaenglich[groesse0-light-chromium]
+FAILED tests/test_oberflaeche_antworten.py::test_antworten_zugaenglich[groesse0-dark-chromium]
+FAILED tests/test_oberflaeche_antworten.py::test_antworten_zugaenglich[groesse1-light-chromium]
+FAILED tests/test_oberflaeche_antworten.py::test_antworten_zugaenglich[groesse1-dark-chromium]
+FAILED tests/test_entwuerfe_web.py::test_lesefelder_nur_fuer_sitzung - KeyErr...
+FAILED tests/test_texte.py::test_texte_der_antworten_wortlich_und_nur_im_katalog
+16 failed, 25 passed in 72.69s (0:01:12)

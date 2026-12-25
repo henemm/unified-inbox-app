@@ -707,3 +707,26 @@ ul.eingang a.zeile { touch-action: pan-y; }
 }
 dialog.tasten-hilfe { max-width: 420px; color: var(--ink); background: var(--sf); border: 1px solid var(--li); border-radius: 16px; }
 dialog.tasten-hilfe ul { padding-left: 20px; }
+/* Antworten in der Unterhaltung (#120): Entwurf von Claude getönt, „Deine Antwort“ weiß, Schutzkarte mit Warnfarbe. */
+.entwurf, .eigene-antwort { margin: 4px 0 8px; padding: 12px 14px; border: 1px solid var(--li); border-radius: 16px; overflow-wrap: anywhere; }
+.entwurf { background: var(--tint); border-color: var(--tint); }
+.eigene-antwort { background: var(--sf); }
+.entwurf p, .eigene-antwort p { margin: 0 0 6px; }
+.entwurf .zeichen { display: inline-block; padding: 1px 9px; font-size: 13px; font-weight: 600; color: var(--ac); background: var(--sf); border-radius: 99px; }
+.kopfzeile { font-size: 15px; }
+.schloss::before { content: "\1F512\FE0E"; margin-right: 4px; }
+.entwurf-text { margin: 10px 0; white-space: pre-wrap; }
+.annahme, .stil-hinweis, .veraltet { font-size: 14px; color: var(--mu); }
+.entwurf textarea, .eigene-antwort textarea { display: block; width: 100%; margin: 8px 0; padding: 10px 12px; font: inherit; font-size: 16px; color: var(--ink); background: var(--sf); border: 1px solid var(--mu); border-radius: 12px; }
+.schutzkarte { margin: 10px 0; padding: 10px 12px; color: #6B3A06; background: #FBEFD9; border-radius: 12px; }
+.entwurf .knoepfe, .eigene-antwort .knoepfe { flex-wrap: wrap; }
+.senden-weg { display: flex; flex: 1 0 auto; }
+.senden-weg > .knopf { flex: 1; }
+.entwurf .knoepfe .knopf, .eigene-antwort .knoepfe .knopf { flex: 1 0 auto; white-space: nowrap; }  /* lieber die Reihe umbrechen als den Knopftext */
+.senden-weg:has(> .rueckfrage:not([hidden])) { flex-basis: 100%; }
+.senden-weg .rueckfrage { flex: 1; margin: 0; }
+.gesendet { margin: 4px 0 8px; font-weight: 600; color: var(--ac); }
+ul.eingang .marke-entwurf { display: inline-block; padding: 1px 9px; font-size: 13px; font-weight: 600; color: var(--ac); background: var(--tint); border-radius: 99px; }
+@media (prefers-color-scheme: dark) {
+  .schutzkarte { color: #F5C98A; background: #3A2C14; }
+}
