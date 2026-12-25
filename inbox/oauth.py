@@ -28,6 +28,7 @@ SCOPE = "lesen"
 CODE_GILT = timedelta(seconds=60)
 ZUGANG_GILT = timedelta(hours=1)
 ERNEUERUNG_GILT = timedelta(days=90)
+WIEDERVORLAGE = timedelta(seconds=30)  # so lange darf der zuletzt ersetzte Erneuerungsschlüssel wiederholt werden (#110)
 PROGRAMME_HOECHSTENS = 100
 PROGRAMM_RUHE = timedelta(days=1)  # so alt darf ein Programm ohne Zugang werden, bevor es einem neuen weicht
 NAME_HOECHSTENS = 80
@@ -100,6 +101,8 @@ button{display:block;width:100%;min-height:48px;margin-top:12px;padding:10px 16p
 .haupt{color:#fff;background:#1F6F5B;border:1px solid #1F6F5B;margin-top:20px}
 .zweit{color:#1F6F5B;background:#fff;border:1px solid #1F6F5B}
 [hidden]{display:none}
+.warn{border-color:#9A6B00;background:#FFF8E6}
+.warn p{font-weight:600;color:#5C4100}
 """
 _STIL_HASH = base64.b64encode(hashlib.sha256(_STIL.encode()).digest()).decode()
 _STIL_BLOCK = f"<style>{_STIL}</style>"
@@ -108,7 +111,8 @@ _STIL_BLOCK = f"<style>{_STIL}</style>"
 def seiten_koepfe(einmalwert: str) -> dict:
     """Köpfe der Bestätigungsseite: nur die eigene Schrift mit Einmalwert und der eigene Stil per Hash, nicht einbettbar, keine Formulare."""
     return {"Content-Security-Policy": f"default-src 'none'; script-src 'nonce-{einmalwert}'; style-src 'sha256-{_STIL_HASH}';"
-                                       " connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
+                                       " connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none';"
+                                       " require-trusted-types-for 'script'",
             "X-Frame-Options": "DENY"}
 
 
@@ -153,6 +157,10 @@ class Oauth:
 
     def _jetzt(self) -> datetime:
         return self._uhr().replace(microsecond=0)
+
+    def jetzt_text(self) -> str:
+        """Die Zeit dieser Anmeldung wie in der Datenbank, für die Frist der Zugangsschlüssel (dieselbe Uhr wie beim Ausstellen)."""
+        return _zeit(self._jetzt())
 
     # ---- Beschreibungen (RFC 9728, RFC 8414) -------------------------------------------------------------------
 
@@ -220,6 +228,7 @@ class Oauth:
                 f'<title>{t("oauth.titel")}</title>{_STIL_BLOCK}'
                 f'<main><h1>{t("oauth.titel")}</h1><p class="frage">{t("oauth.frage")}</p>'
                 f'<div class="karte"><p>{t("oauth.darf")}</p></div><p class="still">{t("oauth.rueckweg", host=host)}</p>'
+                f'<div class="karte warn"><p>{t("oauth.warnung")}</p></div>'
                 f'<div id="fehler" class="karte fehler" hidden><p>{t("oauth.misslungen")}</p></div>'
                 f'<button id="knopf" class="haupt" type="button">{t("oauth.knopf")}</button>'
                 f'<button id="abbrechen" class="zweit" type="button">{t("oauth.abbrechen")}</button></main>'
@@ -271,13 +280,15 @@ class Oauth:
         return self._schluessel_antwort(schluessel, erneuerung)
 
     def _erneuern(self, daten: dict) -> dict:
-        """Ein Erneuerungsschlüssel gilt einmal; er ersetzt beide Schlüssel desselben Zugangs."""
+        """Ein Erneuerungsschlüssel gilt einmal; er ersetzt beide Schlüssel desselben Zugangs. Eine Wiederholung des
+        zuletzt ersetzten Schlüssels behandelt der Speicher (doppelte Vorlage oder Widerruf, #110)."""
         erneuerung, client_id = daten.get("refresh_token"), daten.get("client_id")
         if not (_wert(erneuerung) and _wert(client_id)) or daten.get("resource", self.ressource) != self.ressource:
             raise Abweisung("invalid_grant")
         schluessel, neu, jetzt = secrets.token_urlsafe(32), secrets.token_urlsafe(32), self._jetzt()
         if not self.speicher.oauth_erneuern(_pruefwert(erneuerung), client_id, _pruefwert(schluessel), _zeit(jetzt + ZUGANG_GILT),
-                                            _pruefwert(neu), _zeit(jetzt + ERNEUERUNG_GILT), _zeit(jetzt)):
+                                            _pruefwert(neu), _zeit(jetzt + ERNEUERUNG_GILT), _zeit(jetzt),
+                                            _zeit(jetzt - WIEDERVORLAGE)):
             raise Abweisung("invalid_grant")
         return self._schluessel_antwort(schluessel, neu)
 

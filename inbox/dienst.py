@@ -113,7 +113,8 @@ async def _zugang(anfrage: web.Request, handler):
         return await handler(anfrage)
     if anfrage.path == MCP:
         kopf = anfrage.headers.get("Authorization", "")
-        zugang = anfrage.app[SPEICHER].zugang_pruefen(kopf[len("Bearer "):]) if kopf.startswith("Bearer ") else None
+        zugang = (anfrage.app[SPEICHER].zugang_pruefen(kopf[len("Bearer "):], anfrage.app[OAUTH].jetzt_text())
+                  if kopf.startswith("Bearer ") else None)
         if zugang is None:
             # Der Hinweis auf die Beschreibung lässt die Claude-App die Anmeldung beginnen (RFC 9728).
             antwort = _fehler_antwort(anfrage, Fehler("anmeldung"))
@@ -798,7 +799,7 @@ def app_bauen(einstellungen: Einstellungen, speicher: Speicher | None = None, ve
     app[ANMELDUNG] = Anmeldung(speicher, einstellungen.adresse, uhr=uhr)
     app[BREMSE_ENG] = Bremse(je_minute=10, vorrat=5, uhr=uhr)
     app[BREMSE_WEIT] = Bremse(je_minute=600, vorrat=100, uhr=uhr)
-    app[OAUTH] = oauth.Oauth(speicher, app[ANMELDUNG], einstellungen.adresse)
+    app[OAUTH] = oauth.Oauth(speicher, app[ANMELDUNG], einstellungen.adresse, uhr=uhr)
     app[VERBINDEN], app[SMTP_VERBINDEN] = verbinden, smtp_verbinden
     try:
         postfaecher = [(abruf_mail.konto_einrichten(speicher, zugang), zugang) for zugang in einstellungen.postfaecher]
