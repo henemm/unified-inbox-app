@@ -311,7 +311,7 @@ ul.eingang p, ul.ausgeblendet p { margin: 0; }
 ul.eingang .anriss, ul.ausgeblendet .anriss { font-size: 14px; color: var(--mu); }
 ul.eingang time, ul.ausgeblendet time { flex: 0 0 auto; font-size: 13px; color: var(--mu); white-space: nowrap; }
 
-ul.eingang .zeichen, ul.ausgeblendet .zeichen, .einordnung .zeichen {
+ul.eingang .zeichen, ul.ausgeblendet .zeichen, .einordnung .zeichen, .belege .zeichen {
   display: inline-block;
   padding: 1px 9px;
   font-size: 13px;
@@ -322,7 +322,7 @@ ul.eingang .zeichen, ul.ausgeblendet .zeichen, .einordnung .zeichen {
 }
 
 @media (prefers-color-scheme: dark) {
-  ul.eingang .zeichen, ul.ausgeblendet .zeichen, .einordnung .zeichen { color: #F5C98A; background: #3A2C14; }
+  ul.eingang .zeichen, ul.ausgeblendet .zeichen, .einordnung .zeichen, .belege .zeichen { color: #F5C98A; background: #3A2C14; }
 }
 
 .leer { margin-top: 24px; color: var(--mu); }
@@ -602,3 +602,15 @@ button.zahl { margin-top: 16px; }
 .ausgeblendete > .klein { margin-top: 12px; }
 ul.ausgeblendet > li > button.knapp { margin-left: 14px; }
 .offen-knopf { margin-top: 12px; }
+
+/* Einträge von Claude an Person und Unterhaltung (#90): „von Claude“ als Zeichen, Nachrichten als Verweise. */
+ul.zusagen, ul.merkmale-claude { margin: 0; padding: 0; list-style: none; }
+ul.merkmale-claude li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin: 6px 2px; }
+.zusage, .eigene-notiz, [data-abschnitt="notiz"] .einordnung { overflow-wrap: anywhere; }
+.zusage.erledigt .text { text-decoration: line-through; }
+a.verweis { display: inline-flex; align-items: center; min-height: 44px; color: var(--ac); text-decoration: underline; text-underline-offset: 2px; }
+.notiz-editor textarea {
+  display: block; width: 100%; margin-top: 8px; padding: 10px 12px; font: inherit; font-size: 16px;
+  color: var(--ink); background: var(--sf); border: 1px solid var(--mu); border-radius: 12px; resize: vertical;
+}
+.notiz-editor textarea:focus-visible { outline: 3px solid var(--ac); outline-offset: 2px; }
