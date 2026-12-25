@@ -445,6 +445,13 @@ SCHEMA = (
         zuletzt TEXT, aenderung TEXT, geaendert TEXT);
     CREATE UNIQUE INDEX stilprofile_eins ON stilprofile(coalesce(person_id, 0), merkmal);
     """,
+    # Stufe 21 (alter Erneuerungsschlüssel, #110): Der zuletzt ersetzte Erneuerungsschlüssel (nur als Prüfwert) und der
+    # Zeitpunkt dieser Erneuerung. `erneuert` wird beim ersten Gebrauch des neuen Zugangsschlüssels geleert; nur solange
+    # es gesetzt ist, darf der alte Schlüssel kurz nach der Erneuerung noch einmal vorgelegt werden.
+    """
+    ALTER TABLE konnektor_zugaenge ADD COLUMN vorher_hash TEXT;
+    ALTER TABLE konnektor_zugaenge ADD COLUMN erneuert TEXT;
+    """,
 )
 ZUSAGEN = ("zugesagt", "abgesagt", "vielleicht", "offen")  # Zusage eines Teilnehmers; None heißt unbekannt
 AUSGANG_ERGEBNISSE = ("gesendet", "abgelehnt", "teilweise", "fehler")  # Endwerte; davor steht jeder Eintrag auf „offen“
@@ -1406,11 +1413,19 @@ class Speicher:
             angaben = {"bis": regeln.tag_lesen(angaben["bis"])}
         return wert, json.dumps({k: v for k, v in angaben.items() if v is not None})
 
+    @staticmethod
+    def _sichtbar_fuer_claude(db, einordnung_id: int) -> bool:
+        """Ob Claude die Einordnung sehen darf: kein Beleg nachträglich ausgenommen (wie bei `einordnungen`, #110)."""
+        return not db.execute("SELECT 1 FROM belege bl WHERE bl.einordnung_id = ? AND NOT EXISTS (SELECT 1 FROM nachrichten n"
+                              " JOIN unterhaltungen u ON u.id = n.unterhaltung_id JOIN konten k ON k.id = u.konto_id"
+                              " WHERE n.id = bl.nachricht_id" + _FUER_CLAUDE + ")", (einordnung_id,)).fetchone()
+
     def _zusage_pruefen(self, db, spalte: str, nummer: int, wert: str, text: str) -> None:
         """Eine Zusage ersetzt nie eine frühere: Dubletten (gleiche Richtung, gleicher Text ohne Groß/Klein, offen) und mehr
-        als ZUSAGEN_HOECHSTENS offene je Bezug lehnt der Dienst ab."""
-        offen = db.execute(f"SELECT wert, text FROM einordnungen WHERE art = 'zusage' AND {spalte}_id = ? AND wer = 'claude'"
-                           " AND stand = 'gilt'", (nummer,)).fetchall()
+        als ZUSAGEN_HOECHSTENS offene je Bezug lehnt der Dienst ab. Es zählen nur Zusagen, die Claude sehen darf."""
+        offen = [z for z in db.execute(f"SELECT id, wert, text FROM einordnungen WHERE art = 'zusage' AND {spalte}_id = ?"
+                                       " AND wer = 'claude' AND stand = 'gilt'", (nummer,)).fetchall()
+                 if self._sichtbar_fuer_claude(db, z["id"])]
         if any(z["wert"] == wert and z["text"].casefold() == text.casefold() for z in offen):
             raise Fehler("zusage_doppelt")
         if len(offen) >= ZUSAGEN_HOECHSTENS:
@@ -1432,7 +1447,8 @@ class Speicher:
                           angaben: dict | None = None) -> dict:
         """Claude ordnet etwas ein: gilt sofort, nur mit Beleg (Nummern von Nachrichten, die Claude sehen darf) und nur
         für eine Unterhaltung oder Person, die Claude sehen darf. Bezug: {"unterhaltung": n} oder {"person": n}. Eine
-        frühere Einordnung von Claude gleicher Art und gleichen Bezugs (beim Merkmal: gleichen Werts) wird ersetzt, eine
+        frühere Einordnung von Claude gleicher Art und gleichen Bezugs (beim Merkmal: gleichen Werts), die Claude sehen
+        darf, wird ersetzt, eine
         Zusage (wert = Richtung, angaben = {"bis": …}) ersetzt nie; Einordnungen des Betreibers bleiben, wie sie sind.
         Notiz und Merkmale der Person selbst ändern sich nie."""
         if wer != "claude" or art not in EINORDNUNG_BEZUEGE or not isinstance(bezug, dict) or len(bezug) != 1:
@@ -1453,7 +1469,7 @@ class Speicher:
             ersetzt = [] if art == "zusage" else [
                 z["id"] for z in db.execute(f"SELECT id, wert FROM einordnungen WHERE art = ? AND {spalte}_id = ? AND wer = 'claude'"
                                             " AND stand = 'gilt'", (art, nummer))
-                if art != "merkmal" or z["wert"].casefold() == wert.casefold()]
+                if (art != "merkmal" or z["wert"].casefold() == wert.casefold()) and self._sichtbar_fuer_claude(db, z["id"])]
             db.executemany("UPDATE einordnungen SET stand = 'ersetzt' WHERE id = ?", [(alt,) for alt in ersetzt])
             neu = db.execute(f"INSERT INTO einordnungen (art, {spalte}_id, wert, text, angaben, stand, wer, am) VALUES (?, ?, ?, ?, ?, 'gilt', ?, ?)",
                              (art, nummer, wert, text, angaben, wer, _jetzt())).lastrowid
@@ -3131,19 +3147,21 @@ class Speicher:
                                 (art, bezeichnung, _schluessel_hash(schluessel), _jetzt())).lastrowid
         return nummer, schluessel
 
-    def zugang_pruefen(self, schluessel: str) -> int | None:
+    def zugang_pruefen(self, schluessel: str, jetzt: str | None = None) -> int | None:
         """Nummer des gültigen, nicht widerrufenen Zugangs zu diesem Schlüssel, sonst None. Verglichen wird der Hash, in
-        konstanter Zeit und mit jedem Zugang. Ein Treffer setzt den letzten Zugriff (ohne den Stand weiterzuzählen)."""
+        konstanter Zeit und mit jedem Zugang. Ein Treffer setzt den letzten Zugriff (ohne den Stand weiterzuzählen).
+        `jetzt` ist die Zeit, gegen die die Frist eines befristeten Zugangs läuft (ohne Angabe die Uhr des Rechners)."""
         if not isinstance(schluessel, str) or not 0 < len(schluessel) <= 200:
             return None
         gesucht, nummer = _schluessel_hash(schluessel).encode(), None
         # Ein befristeter Zugang (Claude-App) gilt nach `gilt_bis` nicht mehr; ohne Frist gilt er bis zum Widerruf.
         for z in self.db.execute("SELECT id, schluessel_hash FROM konnektor_zugaenge WHERE widerrufen IS NULL"
-                                 " AND (gilt_bis IS NULL OR gilt_bis >= ?)", (_jetzt(),)).fetchall():
+                                 " AND (gilt_bis IS NULL OR gilt_bis >= ?)", (jetzt or _jetzt(),)).fetchall():
             if hmac.compare_digest(z["schluessel_hash"].encode(), gesucht):
                 nummer = z["id"]
         if nummer is not None:
-            self.db.execute("UPDATE konnektor_zugaenge SET zuletzt = ? WHERE id = ?", (_jetzt(), nummer))
+            # Der neue Zugangsschlüssel ist benutzt: der alte Erneuerungsschlüssel darf nicht mehr wiederholt werden (#110).
+            self.db.execute("UPDATE konnektor_zugaenge SET zuletzt = ?, erneuert = NULL WHERE id = ?", (_jetzt(), nummer))
         return nummer
 
     def zugaenge(self, fuer_claude: bool = False) -> list[dict]:
@@ -3342,17 +3360,33 @@ class Speicher:
                 (bezeichnung, schluessel_hash, jetzt, gilt_bis, erneuerung_hash, erneuerung_bis, client_id)).lastrowid
 
     def oauth_erneuern(self, alter_hash: str, client_id: str, schluessel_hash: str, gilt_bis: str, erneuerung_hash: str,
-                       erneuerung_bis: str, jetzt: str) -> bool:
+                       erneuerung_bis: str, jetzt: str, wiedervorlage_ab: str) -> bool:
         """Ersetzt Zugangs- und Erneuerungsschlüssel des Zugangs mit diesem Erneuerungsschlüssel, wenn er gilt (nicht
-        widerrufen, nicht abgelaufen, vom selben Programm). Verglichen wird in konstanter Zeit mit jedem Zugang."""
+        widerrufen, nicht abgelaufen, vom selben Programm). Verglichen wird in konstanter Zeit mit jedem Zugang.
+        Der zuletzt ersetzte Schlüssel (#110): Seit der ersten Erneuerung nicht vor `wiedervorlage_ab` und der neue
+        Zugangsschlüssel noch unbenutzt, gilt er als doppelte Vorlage und bekommt neue Schlüssel; sonst wird der Zugang
+        widerrufen. Beides nur für dasselbe Programm."""
         with self._still() as db:
-            treffer = None
-            for z in db.execute("SELECT id, erneuerung_hash, client_id FROM konnektor_zugaenge WHERE art = 'claude_app'"
-                                " AND widerrufen IS NULL AND erneuerung_hash IS NOT NULL AND erneuerung_bis >= ?", (jetzt,)).fetchall():
-                if hmac.compare_digest(z["erneuerung_hash"], alter_hash) and hmac.compare_digest(z["client_id"], client_id):
+            treffer = alt = None
+            for z in db.execute("SELECT id, erneuerung_hash, vorher_hash, erneuert, erneuerung_bis, client_id"
+                                " FROM konnektor_zugaenge WHERE art = 'claude_app' AND widerrufen IS NULL"
+                                " AND erneuerung_hash IS NOT NULL", ()).fetchall():
+                if not hmac.compare_digest(z["client_id"] or "", client_id):
+                    continue
+                if z["erneuerung_bis"] >= jetzt and hmac.compare_digest(z["erneuerung_hash"], alter_hash):
                     treffer = z["id"]
-            if treffer is None:
+                if z["vorher_hash"] is not None and hmac.compare_digest(z["vorher_hash"], alter_hash):
+                    alt = z
+            if treffer is not None:
+                db.execute("UPDATE konnektor_zugaenge SET schluessel_hash = ?, gilt_bis = ?, erneuerung_hash = ?,"
+                           " erneuerung_bis = ?, vorher_hash = ?, erneuert = ? WHERE id = ?",
+                           (schluessel_hash, gilt_bis, erneuerung_hash, erneuerung_bis, alter_hash, jetzt, treffer))
+                return True
+            if alt is None:
                 return False
-            db.execute("UPDATE konnektor_zugaenge SET schluessel_hash = ?, gilt_bis = ?, erneuerung_hash = ?, erneuerung_bis = ?"
-                       " WHERE id = ?", (schluessel_hash, gilt_bis, erneuerung_hash, erneuerung_bis, treffer))
-            return True
+            if alt["erneuert"] is not None and alt["erneuert"] >= wiedervorlage_ab:  # doppelte Vorlage, Frist unverändert
+                db.execute("UPDATE konnektor_zugaenge SET schluessel_hash = ?, gilt_bis = ?, erneuerung_hash = ?,"
+                           " erneuerung_bis = ? WHERE id = ?", (schluessel_hash, gilt_bis, erneuerung_hash, erneuerung_bis, alt["id"]))
+                return True
+            db.execute("UPDATE konnektor_zugaenge SET widerrufen = ? WHERE id = ?", (jetzt, alt["id"]))  # gestohlen
+            return False

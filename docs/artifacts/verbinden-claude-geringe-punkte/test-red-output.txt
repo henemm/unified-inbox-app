@@ -1,0 +1,92 @@
+.....F..............F.FFFF.FF........................................... [ 71%]
+................FFF..F.......                                            [100%]
+=================================== FAILURES ===================================
+_____ test_seiten_tragen_die_gestaltung_der_web_app_mit_engster_richtlinie _____
+tests/test_oauth.py:213: in test_seiten_tragen_die_gestaltung_der_web_app_mit_engster_richtlinie
+    assert "require-trusted-types-for 'script'" in ok.headers["Content-Security-Policy"]  # #110 AC-9
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   assert "require-trusted-types-for 'script'" in "default-src 'none'; script-src 'nonce-fXUThV7Yt8PiUcRQrOdavQ'; style-src 'sha256-LsmEYcPHsFe7DjPKHk16X4/RS4Prwkm1eLSFAXH7JNs='; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
+_________________ test_textkataloge_haben_die_neuen_schluessel _________________
+tests/test_oauth.py:414: in test_textkataloge_haben_die_neuen_schluessel
+    assert texte.KATALOGE[sprache]["oauth." + schluessel].strip()
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   KeyError: 'oauth.warnung'
+___________ test_bestaetigungsseite_warnt_vor_untergeschobenem_link ____________
+tests/test_oauth.py:445: in test_bestaetigungsseite_warnt_vor_untergeschobenem_link
+    warnung = html.escape(texte.text(sprache, "oauth.warnung"))
+                          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+inbox/texte.py:14: in text
+    return katalog[schluessel].format(**angaben) if angaben else katalog[schluessel]
+                                                                 ^^^^^^^^^^^^^^^^^^^
+E   KeyError: 'oauth.warnung'
+_______ test_doppelte_vorlage_nach_netzfehler_stellt_neue_schluessel_aus _______
+tests/test_oauth.py:463: in test_doppelte_vorlage_nach_netzfehler_stellt_neue_schluessel_aus
+    assert antwort.status == 200
+E   AssertionError: assert 400 == 200
+E    +  where 400 = <ClientResponse(http://127.0.0.1:55761/oauth/token) [400 Bad Request]>\n<CIMultiDictProxy('Content-Type': 'application/...o-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'X-Robots-Tag': 'noindex, nofollow')>\n.status
+_ test_alter_schluessel_nach_der_frist_oder_nach_gebrauch_widerruft_den_zugang _
+tests/test_oauth.py:480: in test_alter_schluessel_nach_der_frist_oder_nach_gebrauch_widerruft_den_zugang
+    assert _zugang_zeile(speicher)["widerrufen"] is not None
+E   assert None is not None
+_ test_alter_schluessel_nach_gebrauch_des_neuen_zugangs_widerruft_auch_in_der_frist _
+tests/test_oauth.py:492: in test_alter_schluessel_nach_gebrauch_des_neuen_zugangs_widerruft_auch_in_der_frist
+    assert _zugang_zeile(speicher)["widerrufen"] is not None
+E   assert None is not None
+___________ test_wiederholung_im_fenster_verlaengert_die_frist_nicht ___________
+tests/test_oauth.py:515: in test_wiederholung_im_fenster_verlaengert_die_frist_nicht
+    assert (await erneuern(dienst, client_id, erst["refresh_token"])).status == 200  # Wiederholung im Fenster
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   AssertionError: assert 400 == 200
+E    +  where 400 = <ClientResponse(http://127.0.0.1:55769/oauth/token) [400 Bad Request]>\n<CIMultiDictProxy('Content-Type': 'application/...o-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'X-Robots-Tag': 'noindex, nofollow')>\n.status
+________ test_richtlinie_der_bestaetigungsseite_verlangt_trusted_types _________
+tests/test_oauth.py:524: in test_richtlinie_der_bestaetigungsseite_verlangt_trusted_types
+    assert "require-trusted-types-for 'script'" in oauth.seiten_koepfe("x")["Content-Security-Policy"]
+E   assert "require-trusted-types-for 'script'" in "default-src 'none'; script-src 'nonce-x'; style-src 'sha256-LsmEYcPHsFe7DjPKHk16X4/RS4Prwkm1eLSFAXH7JNs='; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
+____________ test_unsichtbare_zusage_macht_neue_nicht_zur_dublette _____________
+tests/test_konnektor.py:1280: in test_unsichtbare_zusage_macht_neue_nicht_zur_dublette
+    speicher.einordnung_setzen("zusage", {"unterhaltung": u}, "von_mir", "Angebot schicken", n[:1])  # kein zusage_doppelt
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+inbox/speicher.py:1422: in einordnung_setzen
+    self._zusage_pruefen(db, spalte, nummer, wert, text)
+inbox/speicher.py:1386: in _zusage_pruefen
+    raise Fehler("zusage_doppelt")
+E   inbox.regeln.Fehler: zusage_doppelt
+______________ test_unsichtbare_zusagen_zaehlen_nicht_zur_grenze _______________
+tests/test_konnektor.py:1294: in test_unsichtbare_zusagen_zaehlen_nicht_zur_grenze
+    speicher.einordnung_setzen("zusage", {"unterhaltung": u}, "von_mir", f"Neu {i}", n[:1])
+inbox/speicher.py:1422: in einordnung_setzen
+    self._zusage_pruefen(db, spalte, nummer, wert, text)
+inbox/speicher.py:1388: in _zusage_pruefen
+    raise Fehler("zusagen_voll", anzahl=ZUSAGEN_HOECHSTENS)
+E   inbox.regeln.Fehler: zusagen_voll
+________________ test_unsichtbare_einordnung_wird_nicht_ersetzt ________________
+tests/test_konnektor.py:1309: in test_unsichtbare_einordnung_wird_nicht_ersetzt
+    assert [z["stand"] for z in _einordnungen(speicher, art="einschaetzung", unterhaltung_id=u)] == ["gilt", "gilt"]
+E   AssertionError: assert ['ersetzt', 'gilt'] == ['gilt', 'gilt']
+E     
+E     At index 0 diff: 'ersetzt' != 'gilt'
+E     Use -v to get more diff
+____________________ test_koepfe_der_ausgelieferten_dateien ____________________
+tests/test_seiten.py:48: in test_koepfe_der_ausgelieferten_dateien
+    assert k["Content-Security-Policy"] == RICHTLINIE + "; manifest-src 'self'; worker-src 'self'", pfad  # #55
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   AssertionError: /
+E   assert "default-src ...er-src 'self'" == "default-src ...er-src 'self'"
+E     
+E     Skipping 144 identical leading characters in diff, use -v to show
+E     - s 'none'; require-trusted-types-for 'script'; manifest-src 'self'; worker-src 'self'
+E     + s 'none'; manifest-src 'self'; worker-src 'self'
+=========================== short test summary info ============================
+FAILED tests/test_oauth.py::test_seiten_tragen_die_gestaltung_der_web_app_mit_engster_richtlinie
+FAILED tests/test_oauth.py::test_textkataloge_haben_die_neuen_schluessel - Ke...
+FAILED tests/test_oauth.py::test_bestaetigungsseite_warnt_vor_untergeschobenem_link
+FAILED tests/test_oauth.py::test_doppelte_vorlage_nach_netzfehler_stellt_neue_schluessel_aus
+FAILED tests/test_oauth.py::test_alter_schluessel_nach_der_frist_oder_nach_gebrauch_widerruft_den_zugang
+FAILED tests/test_oauth.py::test_alter_schluessel_nach_gebrauch_des_neuen_zugangs_widerruft_auch_in_der_frist
+FAILED tests/test_oauth.py::test_wiederholung_im_fenster_verlaengert_die_frist_nicht
+FAILED tests/test_oauth.py::test_richtlinie_der_bestaetigungsseite_verlangt_trusted_types
+FAILED tests/test_konnektor.py::test_unsichtbare_zusage_macht_neue_nicht_zur_dublette
+FAILED tests/test_konnektor.py::test_unsichtbare_zusagen_zaehlen_nicht_zur_grenze
+FAILED tests/test_konnektor.py::test_unsichtbare_einordnung_wird_nicht_ersetzt
+FAILED tests/test_seiten.py::test_koepfe_der_ausgelieferten_dateien - Asserti...
+12 failed, 89 passed in 5.39s
