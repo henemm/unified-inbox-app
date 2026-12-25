@@ -382,3 +382,43 @@ async def test_aendern_verwerfen_waehrend_senden(bauen, speicher, smtp, monkeypa
     gesendet = speicher.entwurf(e["id"])
     assert gesendet["zustand"] == "gesendet" and gesendet["text"] == MEIN_TEXT and not gesendet["geaendert"]
     assert len(smtp.mails) == 1
+
+
+# ---- Lesefelder für die Seite: `entwuerfe` und `entwurf_bereit` (Issue #120, docs/specs/fast/antworten-web-unterhaltung.md AC-9)
+
+async def test_lesefelder_nur_fuer_sitzung(bauen, speicher, smtp):  # #120 AC-9
+    client, konto, nummer = await bauen()
+    wert = await sitzung(client)
+    mit = speicher.nachricht(nummer)["unterhaltung"]
+    ohne = speicher.nachricht(eigene_mail(speicher, konto, "<l2@beispiel.example>", "Ohne Entwurf"))["unterhaltung"]
+    claude(speicher, nummer, "Vorschlag von Claude")
+
+    async def heute() -> dict:
+        antwort = await schicken(client, "/api/heute", sitzung=wert, methode="get")
+        assert antwort.status == 200, await antwort.text()
+        return {u["id"]: u for u in (await antwort.json())["wartet_auf_mich"]["unterhaltungen"]}
+
+    async def unterhaltung(nummer_u) -> dict:
+        antwort = await schicken(client, f"/api/unterhaltungen/{nummer_u}", sitzung=wert, methode="get")
+        assert antwort.status == 200, await antwort.text()
+        return (await antwort.json())["unterhaltung"]
+
+    zeilen = await heute()
+    assert zeilen[mit]["entwurf_bereit"] is True and zeilen[ohne]["entwurf_bereit"] is False
+    assert (await unterhaltung(mit))["entwuerfe"] == [nummer]
+    assert (await unterhaltung(ohne))["entwuerfe"] == []
+
+    # Für Claude (der Konnektor liest mit fuer_claude) fehlen beide Felder.
+    assert all("entwurf_bereit" not in u for u in speicher.heute(fuer_claude=True)["wartet_auf_mich"]["unterhaltungen"])
+    assert "entwuerfe" not in speicher.unterhaltung(mit, fuer_claude=True)
+    for werkzeug, angaben in ((konnektor.heute_lesen, {}), (konnektor.unterhaltung_lesen, {"unterhaltung": mit})):
+        text, _ = werkzeug(speicher, angaben, "de")
+        assert "Vorschlag von Claude" not in text
+
+    # Ein veralteter Entwurf ist nicht „bereit“, steht aber weiter unter seiner Mail.
+    neue_antwort(speicher, konto)
+    assert (await heute())[mit]["entwurf_bereit"] is False
+    assert (await unterhaltung(mit))["entwuerfe"] == [nummer]
+    # Verworfen: weder bereit noch unter der Mail.
+    speicher.entwurf_verwerfen(speicher.entwuerfe(nummer)[0]["id"], "ich")
+    assert (await unterhaltung(mit))["entwuerfe"] == []
