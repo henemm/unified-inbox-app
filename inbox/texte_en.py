@@ -396,6 +396,7 @@ TEXTE = {
     "web.kurz.marke_fehler": "Error",
     "web.kurz.protokoll_ok": "Log, {zeilen} lines: no errors",
     "web.kurz.protokoll_fehler": "Log, {zeilen} lines: {fehler} errors – {text}",
+    "web.kurz.zitat": "“{text}”",
     "web.handgriff.erledigt": "Done",
     "web.handgriff.nicht_persoenlich": "Not personal",
     "web.handgriff.doch_persoenlich": "Mark as personal",

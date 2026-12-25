@@ -34,3 +34,4 @@ Alle Tests grün, Browser-Durchlauf belegt (helle Bilder im Issue), Doku und Tex
 ## Changelog
 
 - 2026-12-25 (Leitstand-Berichtigung): Der Satz oben „Variante A, vom Betreiber freigegeben" ist falsch. Es gibt keine Entscheidung des Betreibers zu A oder B. Gebaut werden Regeln, Claude-Teil, „Stimmt nicht" und Messung; die Anordnung in der Zeile (Punkt 3, AC-6) folgt erst nach seiner Wahl und berücksichtigt Kachel links und Pfeil rechts aus #170 (Variante B).
+- 2026-12-25 (Entscheidung des Betreibers, Kommentar am Issue #175): Möglichkeit a gewählt. In jeder Zeile des Eingangs steht oben der Absender, darunter die Kurzfassung in einem Satz; Möglichkeit b verworfen. Die Zeile wird entsprechend gebaut, mit Kachel links und Pfeil rechts aus #170.

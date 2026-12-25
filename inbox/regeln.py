@@ -444,10 +444,11 @@ _STUFE = re.compile(r"(?:(?:\d{4}-\d{2}-\d{2}[T ])?\d{2}:\d{2}(?::\d{2}(?:[.,]\d
 _FEHLERSTUFEN = {"ERROR", "ERR", "CRITICAL", "CRIT", "FATAL", "ALERT", "EMERG"}
 _ANREDE = re.compile(r"^(hallo|hi|hey|moin|servus|liebe[rs]?|sehr\s+geehrte[rs]?|guten\s+(morgen|tag|abend)|dear|hello)\b[^.!?\n]{0,60}?[,!:]?\s*$",
                      re.IGNORECASE)
-_ANREDE_VORN = re.compile(r"^(hallo|hi|hey|moin|servus|liebe[rs]?|sehr\s+geehrte[rs]?|guten\s+(morgen|tag|abend)|dear|hello)\b[^.!?,\n]{0,60},\s*",
+_ANREDE_VORN = re.compile(r"^(hallo|hi|hey|moin|servus|liebe[rs]?|sehr\s+geehrte[rs]?|guten\s+(morgen|tag|abend)|dear|hello)\b[^!?,\n]{0,60},\s*",
                           re.IGNORECASE)
 _ZITAT_KOPF = re.compile(r"^\s*(am\s.{0,200}\sschrieb.{0,200}:|on\s.{0,200}\swrote:|-{2,}\s*(original|ursprüngliche).*)\s*$", re.IGNORECASE)
 _SATZENDE = re.compile(r"[.!?…](?=\s|$)")
+_ABKUERZUNGEN = {"dr", "prof", "nr", "bzw", "ca", "ggf", "vgl", "hr", "fr", "st", "usw", "inkl", "evtl", "mr", "mrs", "ms"}
 
 
 def _gekuerzt(text: str, laenge: int = KURZFASSUNG_ZEICHEN) -> str:
@@ -481,18 +482,22 @@ def _erster_satz(text: str) -> str:
         if zeile.lstrip().startswith(">"):
             continue
         zeilen.append(zeile.strip())
-    while zeilen and not zeilen[0]:
-        zeilen.pop(0)
-    if zeilen and _ANREDE.match(zeilen[0]):
-        zeilen.pop(0)
-    rest = " ".join(" ".join(zeilen).split())
-    rest = _ANREDE_VORN.sub("", rest, count=1)
-    ende = _SATZENDE.search(rest)
-    return rest[:ende.end()] if ende else rest
+    zeilen = [z for z in zeilen if z]
+    if zeilen:  # Anrede: eine eigene Zeile oder vorn in der ersten Zeile bis zum Komma
+        zeilen[0] = "" if _ANREDE.match(zeilen[0]) else _ANREDE_VORN.sub("", zeilen[0], count=1).strip()
+        zeilen = [z for z in zeilen if z]
+    # Der Satz endet am Satzzeichen (nicht nach einer Abkürzung wie „Dr.“), spätestens am Ende seiner ersten Zeile.
+    erste = " ".join(zeilen[0].split()) if zeilen else ""
+    for ende in _SATZENDE.finditer(erste):
+        wort = re.search(r"(\w+)\.$", erste[:ende.end()])
+        if not (wort and wort.group(1).casefold() in _ABKUERZUNGEN):
+            return erste[:ende.end()]
+    return erste
 
 
-def _gleich(a: str, b: str) -> bool:
-    return re.sub(r"[\W_]+", "", a).casefold() == re.sub(r"[\W_]+", "", b).casefold()
+def _im_betreff(satz: str, betreff: str) -> bool:
+    """Sagt der Satz nichts, was nicht schon im Betreff steht (Satzzeichen und Groß-/Kleinschreibung egal)?"""
+    return re.sub(r"[\W_]+", "", satz).casefold() in re.sub(r"[\W_]+", "", betreff).casefold()
 
 
 def kurzfassung(titel, text, kanal: str, richtung: str, art: str) -> dict:
@@ -511,7 +516,7 @@ def kurzfassung(titel, text, kanal: str, richtung: str, art: str) -> dict:
                     "fehler": len(fehler)}
     elif kanal == "mail":
         satz = _erster_satz(text)
-        teile = [titel] if titel and (not satz or _gleich(satz, titel)) else [t for t in (titel, satz) if t]
+        teile = [titel] if titel and (not satz or _im_betreff(satz, titel)) else [t for t in (titel, satz) if t]
         ergebnis = {"art": "mail", "text": _gekuerzt(" · ".join(teile)), "zeilen": 0, "fehler": 0}
     else:
         ergebnis = {"art": "chat", "text": _gekuerzt(text), "zeilen": 0, "fehler": 0}

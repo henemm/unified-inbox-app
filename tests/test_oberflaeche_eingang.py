@@ -4,6 +4,7 @@ Filter, Maße und Barrierefreiheit (docs/specs/fast/web-app-eingang.md, AC-8 bis
 
 Der Monat liegt relativ zu heute, damit „wartet auf dich“ und die Zeiträume mit der echten Uhr stimmen.
 """
+import os
 from collections import Counter
 from datetime import date, timedelta
 
@@ -267,3 +268,57 @@ async def test_doch_persoenlich_und_zuruecknehmen(dienst, monat, browser):  # #8
         await s.locator(SAMMEL).first.wait_for()
         neu = verweise(u for u in rund if von(u) == kennung)
         assert set(neu) <= set(await bereich_hrefs(s, 1))
+
+
+# ---- Kurzfassung in der Zeile (#175, docs/specs/fast/eingang-kurzfassung.md, AC-6) -------------------------------
+
+def mit_claude(speicher) -> dict:
+    """Gibt der ersten persönlichen Unterhaltung, die Claude sehen darf, eine Zusammenfassung von Claude."""
+    b = speicher.bereiche(anzahl=10)
+    for u in b["wartet"]["unterhaltungen"] + b["persoenlich_neu"]["unterhaltungen"]:
+        try:
+            e = speicher.einordnung_setzen("zusammenfassung", {"unterhaltung": u["id"]}, "", "Fragt nach dem Termin am Dienstag.",
+                                           [u["letzte"]["id"]])
+        except Exception:  # noqa: BLE001 – für Claude ausgenommen, die nächste nehmen
+            continue
+        return {**u, "einordnung": e}
+    raise AssertionError("keine Unterhaltung für Claude sichtbar")
+
+
+@pytest.mark.parametrize("browser", BROWSER)
+@pytest.mark.parametrize("groesse", [HANDY, RECHNER])
+async def test_kurzfassung_in_der_zeile(dienst, monat, browser, groesse):  # #175 AC-6
+    speicher, _ = monat
+    ziel = mit_claude(speicher)
+    b = speicher.bereiche(anzahl=20)
+    alle = {u["id"]: u for u in b["wartet"]["unterhaltungen"] + b["persoenlich_neu"]["unterhaltungen"]}
+    async with seite(dienst, browser, groesse, angemeldet=True, farben="light", pfad="/#/eingang") as s:
+        await eingang(s)
+        zeilen = s.locator(".bereiche > ul.eingang > li[data-unterhaltung]")
+        assert await zeilen.count()
+        assert await s.locator(".bereiche .anriss, .bereiche .betreff").count() == 0  # kein Rohauszug, kein Betreff
+        for li in await zeilen.all():
+            u = alle[int(await li.get_attribute("data-unterhaltung"))]
+            text = await li.inner_text()
+            if u["titel"]:
+                assert text.count(u["titel"]) <= 1, (u["titel"], text)  # kein doppelter Betreff
+            if u["letzte"]["auszug"] and len(u["letzte"]["auszug"]) > 140:
+                assert u["letzte"]["auszug"] not in text  # Kurzfassung statt Rohtext
+            assert await li.locator(".kurz-fuss .zeichen, .kurz-fuss .marke-frage").count() <= 1  # höchstens eine Marke
+        zeile = zeilen.filter(has=s.locator(f'a[href="#/unterhaltung/{ziel["id"]}"]'))
+        assert "✦" in await zeile.locator(".kurz").inner_text()
+        assert "Fragt nach dem Termin am Dienstag." in await zeile.locator(".kurz").inner_text()
+        assert t("web.kurz.von_claude") in await zeile.locator(".kurz-fuss").inner_text()
+        if os.environ.get("KURZFASSUNG_BILDER") and browser == BROWSER[0]:
+            await s.screenshot(path=os.path.join(os.environ["KURZFASSUNG_BILDER"], f"eingang-hell-{groesse['width']}.png"), full_page=True)
+        # „Stimmt nicht“: Zusammenfassung verworfen, Handgriff eingetragen, die Zeile fällt auf die Regel-Fassung zurück.
+        await zeile.get_by_role("button", name=t("web.kurz.stimmt_nicht")).click()
+        await zeile.locator(".kurz-fuss").get_by_text(t("web.kurz.aus_regeln")).wait_for()
+        assert await zeile.get_by_role("button", name=t("web.kurz.stimmt_nicht")).count() == 0
+        assert "✦" not in await zeile.inner_text()
+        for _ in range(40):  # der Handgriff folgt dem Verwerfen
+            if handgriffe := speicher.handgriffe(art="stimmt_nicht")["handgriffe"]:
+                break
+            await s.wait_for_timeout(50)
+        assert [h["unterhaltung"] for h in handgriffe] == [ziel["id"]]
+        assert next(x for x in speicher.unterhaltungen(anzahl=200)["unterhaltungen"] if x["id"] == ziel["id"])["kurzfassung"]["claude"] is None

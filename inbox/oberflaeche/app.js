@@ -148,22 +148,76 @@ const unterhaltungNummer = () => /^#\/unterhaltung\/(\d+)$/.exec(location.hash)?
 
 const nameVon = (b) => b.person?.name || b.name || b.wert;
 
-function zeile(u) {
+// ---- Kurzfassung in der Zeile (#175, Entwurf Variante A) -------------------------------------------------------
+// Absender oben, darunter die Kurzfassung in einem Satz: mit ✦ die von Claude (mit „Stimmt nicht“), sonst die aus
+// festen Regeln. Höchstens eine Marke: Fehler vor „wartet auf dich“ vor „Frage an dich“. Betreff und Rohauszug entfallen.
+
+function kurzText(u, name) {
+  const k = u.kurzfassung;
+  if (!k) return u.letzte?.auszug ?? '';
+  if (k.claude) return k.claude.text;
+  const r = k.regel;
+  if (r.art === 'protokoll') return fmt(t(r.fehler ? 'web.kurz.protokoll_fehler' : 'web.kurz.protokoll_ok'), r);
+  if (r.art === 'chat') return r.text ? fmt(t('web.kurz.zitat'), { text: r.text }) : '';
+  // Steht der Betreff schon oben als Name, entfällt er in der Kurzfassung (kein doppelter Betreff).
+  if (!name || u.titel !== name) return r.text;
+  return r.text === name ? '' : r.text.startsWith(name + ' · ') ? r.text.slice(name.length + 3) : r.text;
+}
+
+function kurzMarke(u, fehler) {
+  const marke = u.kurzfassung?.regel.marke;
+  if (fehler || marke === 'fehler') return el('span', { class: ['zeichen', 'rot'], text: t('web.kurz.marke_fehler') });
+  if (u.wartet_auf_dich) return el('span', { class: 'zeichen', text: t('web.eingang.zeichen') });
+  if (marke === 'frage') return el('span', { class: 'marke-frage', text: t('web.kurz.marke_frage') });
+  return null;
+}
+
+// Marke, Herkunft und „Stimmt nicht“ stehen unter dem Zeilenlink (ein Knopf darf nicht im Link stehen), an die Zeile angesetzt.
+// „Stimmt nicht“ verwirft die Zusammenfassung, trägt den Handgriff stimmt_nicht ein und zeigt wieder die Regel-Fassung.
+function kurzZeigen(li, u, name, fehler) {
+  const kurz = li.querySelector('.kurz');
+  const fuss = li.querySelector(':scope > .kurz-fuss');
+  const claude = u.kurzfassung?.claude;
+  const text = kurzText(u, name);
+  kurz.replaceChildren(...(claude ? [el('span', { class: 'claude', 'aria-hidden': 'true', text: '✦ ' })] : []), text);
+  kurz.hidden = !text;
+  const marke = kurzMarke(u, fehler);
+  fuss.replaceChildren(...(marke ? [marke] : []),
+    ...(u.kurzfassung ? [el('span', { class: 'herkunft', text: t(claude ? 'web.kurz.von_claude' : 'web.kurz.aus_regeln') })] : []));
+  fuss.hidden = !fuss.childElementCount;
+  li.classList.toggle('mit-kurz', !fuss.hidden);
+  if (!claude) return;
+  const knopf = el('button', { type: 'button', class: ['link', 'stimmt-nicht'], text: t('web.kurz.stimmt_nicht') });
+  knopf.addEventListener('click', async () => {
+    const stelle = li.querySelector(':scope > .ortzeile');
+    knopf.disabled = true;
+    try {
+      await senden(`/api/einordnungen/${claude.id}/verwerfen`, {});
+    } catch (f) {
+      stelle?.fehler(f.meldung || t('web.fehler'));
+      knopf.disabled = false;
+      return;
+    }
+    u.kurzfassung = { ...u.kurzfassung, claude: null };
+    kurzZeigen(li, u, name, fehler);
+    if (stelle) await handgriffSenden('stimmt_nicht', u, stelle);
+  });
+  fuss.append(knopf);
+}
+
+function zeile(u, { fehler = false } = {}) {
   const gegenueber = u.beteiligte.find((b) => !b.eigen);
   const anderer = gegenueber ? nameVon(gegenueber) : '';
   const gruppe = u.art === 'gruppe';
   const name = gruppe ? u.titel || anderer : anderer || u.titel;
-  const betreff = gruppe ? '' : u.titel || (u.konto.kanal === 'mail' ? t('web.eingang.ohne_titel') : '');
   const kopf = el('p', { class: 'kopf' }, el('b', { text: name }));
-  if (u.wartet_auf_dich) kopf.append(' ', el('span', { class: 'zeichen', text: t('web.eingang.zeichen') }));
   const a = el('a', { class: 'zeile', href: '#/unterhaltung/' + u.id },
     el('span', { class: 'kanal', role: 'img', 'aria-label': t('web.kanal.' + u.konto.kanal), text: t('web.kanalzeichen.' + u.konto.kanal) }),
-    el('div', { class: 'inhalt' }, kopf,
-      ...(betreff ? [el('p', { class: 'betreff', text: betreff })] : []),
-      el('p', { class: 'anriss', text: u.letzte?.auszug ?? '' })),
+    el('div', { class: 'inhalt' }, kopf, el('p', { class: 'kurz' })),
     el('time', { datetime: u.letzte_zeit, text: zeitText(u.letzte_zeit) }));
   if (unterhaltungNummer() === String(u.id)) a.setAttribute('aria-current', 'true');
-  const li = el('li', { 'data-unterhaltung': String(u.id) }, a);
+  const li = el('li', { 'data-unterhaltung': String(u.id) }, a, el('div', { class: 'kurz-fuss' }));
+  kurzZeigen(li, u, name, fehler);
   zeileHandgriffe(li, u);
   return li;
 }
@@ -418,11 +472,7 @@ function ueberschrift(text, zahl) {
 
 const fehlerText = (u) => fmt(t('web.eingang.fehler_meldung'), { betreff: u.titel || t('web.eingang.ohne_titel') });
 
-function fehlerZeile(u) {
-  const li = zeile(u);
-  li.querySelector('.kopf').append(' ', el('span', { class: ['zeichen', 'rot'], text: t('web.eingang.fehler_zeichen') }));
-  return li;
-}
+const fehlerZeile = (u) => zeile(u, { fehler: true });
 
 function sammelZeile(b, name, oeffnen) {
   const liste = name === 'meldungen'
