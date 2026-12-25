@@ -9,6 +9,8 @@ Schnittstelle, auf die sich diese Tests stützen (Namen wie in tests/test_meldun
   Seite: je offene Meldung eine `.hinweiskarte.achtung` mit Titel, Text und Schaltfläche „Gesehen“; „Gesehen“ ruft
          POST /api/meldungen/{id}/quittieren, danach ist die Karte weg. Zeiten in der Zeitzone der Instanz (Europe/Berlin).
 """
+import os
+
 import pytest
 
 from inbox import texte
@@ -56,6 +58,8 @@ async def test_karten_auf_heute_und_gesehen(dienst, monat, browser, groesse, far
         haeufung, zugang = _karte(s, HAEUFUNG[0]), _karte(s, ZUGANG[0])
         await haeufung.wait_for()
         await zugang.wait_for()
+        if os.environ.get("MELDUNG_BILD") and farben == "light" and groesse is RECHNER and browser == BROWSER[0]:
+            await s.screenshot(path=os.environ["MELDUNG_BILD"])  # Nachweisbild für das Qualitätstor
         for karte, (titel, text) in ((haeufung, HAEUFUNG), (zugang, ZUGANG)):
             assert await karte.count() == 1
             assert await karte.get_attribute("role") == "alert"
