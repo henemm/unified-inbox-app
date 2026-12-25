@@ -1,0 +1,15 @@
+FAILED tests/test_regeln.py::test_mail_einstufen_eigene_und_dienste[kopf5-robin@keller.example.fremd-empfaenger5-direkt]
+FAILED tests/test_regeln.py::test_mail_einstufen_eigene_und_dienste[kopf6-ida@sommer-familie.example-empfaenger6-direkt]
+FAILED tests/test_regeln.py::test_mail_einstufen_eigene_und_dienste[kopf7-robin@keller.example-empfaenger7-direkt]
+FAILED tests/test_regeln.py::test_mail_einstufen_eigene_und_dienste[kopf8-robin@keller.example-empfaenger8-automatisch]
+FAILED tests/test_regeln.py::test_mail_einstufen_eigene_und_dienste[kopf9-robin@keller.example-empfaenger9-rundschreiben]
+FAILED tests/test_regeln.py::test_mail_einstufen_eigene_und_dienste[kopf10-alerts@ueberwachung.example-empfaenger10-automatisch]
+FAILED tests/test_regeln.py::test_mail_einstufen_eigene_und_dienste[kopf11-Alert@dienst.example-empfaenger11-automatisch]
+FAILED tests/test_regeln.py::test_mail_einstufen_eigene_und_dienste[kopf12-notifications@forum.example-empfaenger12-automatisch]
+FAILED tests/test_regeln.py::test_mail_einstufen_eigene_und_dienste[kopf13-monitoring@hoster.example-empfaenger13-automatisch]
+FAILED tests/test_regeln.py::test_mail_einstufen_eigene_und_dienste[kopf14-no-reply-alerts@dienst.example-empfaenger14-automatisch]
+FAILED tests/test_regeln.py::test_mail_einstufen_eigene_und_dienste[kopf15-alexandra@sommer-familie.example-empfaenger15-direkt]
+FAILED tests/test_regeln.py::test_mail_einstufen_eigene_und_dienste[kopf16-alert.hansen@sommer-familie.example-empfaenger16-direkt]
+FAILED tests/test_regeln.py::test_mail_einstufen_eigene_und_dienste[kopf17-statusbericht.ida@sommer-familie.example-empfaenger17-direkt]
+FAILED tests/test_regeln.py::test_an_mich_ist_keine_persoenliche_unterhaltung_und_kein_kontakt
+19 failed, 140 passed in 0.17s

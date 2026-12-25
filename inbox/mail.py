@@ -294,16 +294,18 @@ def notbehelf(daten: bytes, eingang: datetime | None, original: str = "", gesend
     return roh
 
 
-def rohnachricht(daten: bytes, eingang: datetime | None = None, original: str = "", gesendet: bool = False) -> dict:
+def rohnachricht(daten: bytes, eingang: datetime | None = None, original: str = "", gesendet: bool = False,
+                 eigene=()) -> dict:
     """Liest eine Mail (RFC 5322) und liefert die Rohnachricht für `Speicher.rohnachricht_aufnehmen`.
 
     `eingang`: wann der Server die Mail angenommen hat; `original`: Verweis des Abrufers auf das Original; `gesendet`:
-    Die Mail liegt im Ordner „Gesendet“, ist also von mir, auch wenn ihr Absender keine bekannte eigene Adresse ist.
+    Die Mail liegt im Ordner „Gesendet“, ist also von mir, auch wenn ihr Absender keine bekannte eigene Adresse ist;
+    `eigene`: die eigenen Adressen des Postfachs (eine Mail nur an sie ist `an_mich`).
     """
     mail = email.message_from_bytes(daten, policy=email.policy.default)
     betreff = regeln.lesbar(_kopf(mail, "Subject"))
-    eigene = _kennungen(_roh(mail, "Message-ID"))
-    kennung = eigene[0] if eigene else ohne_kennung(daten)
+    selbst = _kennungen(_roh(mail, "Message-ID"))
+    kennung = selbst[0] if selbst else ohne_kennung(daten)
     verweise = [k for k in dict.fromkeys(_kennungen(_roh(mail, "References")) + _kennungen(_roh(mail, "In-Reply-To"))) if k != kennung]
 
     absender = _adressen(mail, "From")
@@ -342,8 +344,9 @@ def rohnachricht(daten: bytes, eingang: datetime | None = None, original: str = 
     if not text and htmls:
         text = html_zu_text("\n".join(htmls))
 
+    adressen = [e["wert"] for e in empfaenger]
     if gesendet:
-        art_der_mail = "direkt"
+        art_der_mail = "an_mich" if regeln.nur_an_mich(adressen, eigene) else "direkt"
     else:
         kopf = {name: _kopf(mail, name) for name in _EINSTUFUNG}
         try:
@@ -354,7 +357,7 @@ def rohnachricht(daten: bytes, eingang: datetime | None = None, original: str = 
         # Empfänger gelten als sichtbar, sobald die Mail welche nennt, auch wenn deren Adressen nicht lesbar sind.
         genannt = " ".join(_roh(mail, name) for name in ("To", "Cc")).strip().lower()
         sichtbar = bool(an or kopie) or bool(genannt and "undisclosed" not in genannt and not genannt.endswith(":;"))
-        art_der_mail = regeln.mail_einstufen(kopf, absender[0][1] if absender else "", sichtbar)
+        art_der_mail = regeln.mail_einstufen(kopf, absender[0][1] if absender else "", sichtbar, adressen, eigene)
 
     roh = {"kennung": kennung, "verweise": verweise, "unterhaltung": {"titel": titel_aus(betreff), "art": art_der_mail},
            "zeit": _zeit(mail, eingang), "an": empfaenger, "betreff": betreff, "text": text, "original": original[:1000],
@@ -366,9 +369,9 @@ def rohnachricht(daten: bytes, eingang: datetime | None = None, original: str = 
     return roh
 
 
-def lesen(daten: bytes, eingang: datetime | None = None, original: str = "", gesendet: bool = False) -> dict:
+def lesen(daten: bytes, eingang: datetime | None = None, original: str = "", gesendet: bool = False, eigene=()) -> dict:
     """Wie `rohnachricht`, scheitert aber nie: Lässt sich die Mail nicht lesen, kommt der Notbehelf."""
     try:
-        return rohnachricht(daten, eingang, original, gesendet)
+        return rohnachricht(daten, eingang, original, gesendet, eigene)
     except Exception:  # noqa: BLE001 – eine einzelne kaputte Mail hält den Abruf nicht auf
         return notbehelf(daten, eingang, original, gesendet)
