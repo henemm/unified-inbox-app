@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="de"><head><meta charset="utf-8"><title>Entwurf: Vorrat ohne Netz, Texte und Hinweise (#57)</title>
+<style>
+:root{--bg:#F2F4F0;--sf:#fff;--ink:#1A2521;--mu:#4C5752;--li:#D3D9D0;--ac:#1F6F5B;--tint:#E3EFEA;--rot:#B3261E;--auf-rot:#fff;--warn-ink:#8A4B08}
+*{box-sizing:border-box}body{margin:0;background:#E8EBE6;color:var(--ink);font:15px/1.45 system-ui,-apple-system,sans-serif;padding:28px;width:1290px}
+h1{font-size:24px;margin:0 0 4px}.sub{color:var(--mu);margin:0 0 22px;max-width:1100px}
+.zeile{display:grid;grid-template-columns:repeat(3,372px);gap:26px;margin-bottom:34px;align-items:start}
+.zelle h3{font-size:14px;min-height:40px;margin:0 0 8px;color:var(--mu);font-weight:600}.zelle h3 b{color:var(--ink)}
+.ph{width:372px;height:640px;border:1px solid #bfc6bc;border-radius:30px;overflow:hidden;background:var(--bg);display:flex;flex-direction:column}
+.sb{height:28px;flex:none}.in{flex:1;overflow:hidden;padding:6px 16px 12px}
+.nav{flex:none;height:64px;background:var(--sf);border-top:1px solid var(--li);display:flex;justify-content:space-around;align-items:center;font-size:11px;color:var(--mu)}
+.nav span{padding:6px 5px;border-radius:12px}.nav .a{background:var(--tint);color:var(--ac);font-weight:700}
+h2{font-size:26px;line-height:1.15;margin:6px 0 10px}h4{font-size:13px;text-transform:uppercase;letter-spacing:.02em;color:var(--mu);margin:16px 2px 6px}
+.k{background:var(--sf);border:1px solid var(--li);border-radius:16px;padding:12px 14px;margin-bottom:10px}
+.k p{margin:0 0 4px}.k small,.mu{color:var(--mu);font-size:13px}
+.m{display:inline-block;font-size:11px;background:var(--tint);color:var(--ac);border-radius:8px;padding:1px 7px;font-weight:600}
+.knopf{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:0 16px;border-radius:22px;border:1px solid var(--li);background:var(--sf);font-weight:600;font-size:15px;margin:6px 8px 0 0}
+.knopf.h{background:var(--ac);color:#fff;border-color:var(--ac)}.knopf.rot{background:var(--rot);color:var(--auf-rot);border-color:var(--rot)}
+.knopf.gesperrt{color:var(--mu);background:var(--tint);border-color:var(--li)}
+.gt{display:block;margin-top:4px;font-size:13px;color:var(--mu)}
+.leiste{margin:0 -16px 8px;min-height:48px;padding:8px 16px;font-weight:600;color:var(--bg);background:var(--ink);display:flex;gap:10px;align-items:center}
+.hk{display:flex;gap:12px;padding:14px 16px;border-radius:16px;border:1px solid var(--li);background:var(--sf);margin:10px 0}.hk svg{color:var(--ac);flex:none;margin-top:2px}
+.hk p{margin:2px 0}.hk .knopf{background:var(--tint);color:var(--ac);border-color:var(--tint)}
+.rf{border:1px solid var(--li);background:var(--sf);border-radius:16px;padding:14px;margin-top:10px}.rf p{margin:0 0 6px}
+.leer{text-align:center;margin-top:90px}.leer .o{width:64px;height:64px;border-radius:32px;background:var(--tint);margin:0 auto 14px}
+.gr{margin-top:16px;border:1px dashed #9aa59e;border-radius:12px;padding:10px 12px;color:var(--mu);font-size:13px}
+.emp{display:inline-block;background:var(--ac);color:#fff;border-radius:8px;padding:0 7px;font-size:12px;margin-left:6px}
+</style></head><body>
+<h1>Entwurf: Vorrat ohne Netz, Texte und Hinweise (#57)</h1>
+<p class="sub">Handy-Format, nur hell, erfundene Daten. „Heute“ ist der jetzige Stand, „Entwurf“ das Neue, gebaut aus den vorhandenen Hinweis-Bausteinen (Leiste oben, Hinweiskarte, Rückfrage auf der Seite, gesperrter Knopf). Alle neuen Texte sind Vorschläge zur Freigabe; „Vorrat: letzte 30 Tage, {n} Nachrichten“, „Vorrat löschen“ und „Abmelden“ sind schon freigegeben.</p>
+
+<div class="zeile">
+<div class="zelle"><h3><b>Heute</b> · Einstellungen, „Dieses Gerät“</h3><div class="ph"><div class="sb"></div><div class="in"><h2>Einstellungen</h2><h4>Dieses Gerät</h4>
+<div class="k"><p>Dieses Gerät ist angemeldet.</p><span class="knopf">Abmelden</span></div>
+<div class="gr">Hier gibt es noch keinen Vorrat und keine Zeile dazu.</div></div>
+<div class="nav"><span>Heute</span><span>Eingang</span><span>Termine</span><span>Personen</span><span>Suche</span><span class="a">Mehr</span></div></div></div>
+<div class="zelle"><h3><b>Entwurf</b> · Vorrat und Speicher-Zeile</h3><div class="ph"><div class="sb"></div><div class="in"><h2>Einstellungen</h2><h4>Dieses Gerät</h4>
+<div class="k"><p><b>Vorrat: letzte 30 Tage, 412 Nachrichten</b></p><small>Speicher: dauerhaft</small><br><span class="knopf">Vorrat löschen</span></div>
+<div class="k"><span class="knopf">Abmelden</span></div>
+<div class="hk"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 7.9v.2"/></svg><div><p><b>Hinweis</b></p><p>Zum Startbildschirm hinzufügen, damit der Vorrat bleibt.</p></div></div>
+<small class="mu">Die Karte erscheint nur einmal, und nur dort, wo die App nicht schon abgelegt ist. Ist der Speicher nicht gesichert, steht oben stattdessen „Speicher: kann vom Gerät geleert werden“.</small></div>
+<div class="nav"><span>Heute</span><span>Eingang</span><span>Termine</span><span>Personen</span><span>Suche</span><span class="a">Mehr</span></div></div></div>
+<div class="zelle"><h3><b>Entwurf</b> · Rückfrage „Vorrat löschen“ (Frage steht auf der Seite, kein Browser-Fenster)</h3><div class="ph"><div class="sb"></div><div class="in"><h2>Einstellungen</h2><h4>Dieses Gerät</h4>
+<div class="k"><p><b>Vorrat: letzte 30 Tage, 412 Nachrichten</b></p><small>Speicher: dauerhaft</small>
+<div class="rf"><p>Vorrat auf diesem Gerät löschen? 412 Nachrichten werden entfernt. Mit Netz lädt die App ihn beim nächsten Start neu.</p><span class="knopf rot">Endgültig löschen</span><span class="knopf">Abbrechen</span></div></div>
+<div class="k"><span class="knopf">Abmelden</span></div></div>
+<div class="nav"><span>Heute</span><span>Eingang</span><span>Termine</span><span>Personen</span><span>Suche</span><span class="a">Mehr</span></div></div></div>
+</div>
+
+<div class="zeile">
+<div class="zelle"><h3><b>Heute</b> · Eingang, mit Netz</h3><div class="ph"><div class="sb"></div><div class="in"><h2>Eingang</h2>
+<div class="k"><p><b>Lena Muster</b> <span class="m">Signal</span></p><small>Passt Donnerstag um 10 Uhr? · gestern</small></div>
+<div class="k"><p><b>Café Beispiel</b> <span class="m">Mail</span></p><small>Ihre Reservierung für Freitag · Mo</small></div>
+<div class="k"><p><b>Tom Probe</b> <span class="m">WhatsApp</span></p><small>Danke für die Unterlagen! · So</small></div></div>
+<div class="nav"><span>Heute</span><span class="a">Eingang</span><span>Termine</span><span>Personen</span><span>Suche</span><span>Mehr</span></div></div></div>
+<div class="zelle"><h3><b>Entwurf</b> · Eingang ohne Netz (Leiste und Text sind schon im Katalog)</h3><div class="ph"><div class="sb"></div><div class="in"><div class="leiste">Ohne Netz · Stand von 07:42 Uhr</div><h2>Eingang</h2>
+<div class="k"><p><b>Lena Muster</b> <span class="m">Signal</span></p><small>Passt Donnerstag um 10 Uhr? · gestern</small></div>
+<div class="k"><p><b>Café Beispiel</b> <span class="m">Mail</span></p><small>Ihre Reservierung für Freitag · Mo</small></div>
+<div class="k"><p><b>Tom Probe</b> <span class="m">WhatsApp</span></p><small>Danke für die Unterlagen! · So</small></div></div>
+<div class="nav"><span>Heute</span><span class="a">Eingang</span><span>Termine</span><span>Personen</span><span>Suche</span><span>Mehr</span></div></div></div>
+<div class="zelle"><h3><b>Entwurf</b> · Unterhaltung ohne Netz: Ändern-Knöpfe gesperrt (Text „Nur mit Netz“ ist schon im Katalog)</h3><div class="ph"><div class="sb"></div><div class="in"><div class="leiste">Ohne Netz · Stand von 07:42 Uhr</div><h2>Lena Muster</h2>
+<div class="k"><p>Passt Donnerstag um 10 Uhr?</p><small>gestern, 18:12</small></div>
+<span class="knopf gesperrt">Ich warte auf Antwort</span><span class="gt">Nur mit Netz</span>
+<span class="knopf gesperrt">Erledigt</span><span class="gt">Nur mit Netz</span></div>
+<div class="nav"><span>Heute</span><span class="a">Eingang</span><span>Termine</span><span>Personen</span><span>Suche</span><span>Mehr</span></div></div></div>
+</div>
+
+<div class="zeile">
+<div class="zelle"><h3><b>Entwurf</b> · Leerzustand: ohne Netz und ohne Vorrat</h3><div class="ph"><div class="sb"></div><div class="in"><div class="leer"><div class="o"></div><p><b>Kein Vorrat auf diesem Gerät.</b></p><p class="mu">Mit Netz wird er beim Start geladen.</p></div></div>
+<div class="nav"><span>Heute</span><span>Eingang</span><span>Termine</span><span>Personen</span><span>Suche</span><span>Mehr</span></div></div></div>
+<div class="zelle"><h3><b>Variante A · Abmelden mit eigener Rückfrage</b><span class="emp">Empfehlung</span></h3><div class="ph"><div class="sb"></div><div class="in"><h2>Einstellungen</h2><h4>Dieses Gerät</h4>
+<div class="k"><p><b>Vorrat: letzte 30 Tage, 412 Nachrichten</b></p><span class="knopf">Vorrat löschen</span></div>
+<div class="k"><div class="rf" style="margin:0"><p>Beim Abmelden wird auch der Vorrat auf diesem Gerät gelöscht. Mit Netz meldest du dich später wieder an.</p><span class="knopf rot">Abmelden und löschen</span><span class="knopf">Abbrechen</span></div></div></div>
+<div class="nav"><span>Heute</span><span>Eingang</span><span>Termine</span><span>Personen</span><span>Suche</span><span class="a">Mehr</span></div></div></div>
+<div class="zelle"><h3><b>Variante B · Zeile direkt am Knopf</b>, Abmelden tippt sofort</h3><div class="ph"><div class="sb"></div><div class="in"><h2>Einstellungen</h2><h4>Dieses Gerät</h4>
+<div class="k"><p><b>Vorrat: letzte 30 Tage, 412 Nachrichten</b></p><span class="knopf">Vorrat löschen</span></div>
+<div class="k"><span class="knopf">Abmelden</span><span class="gt">Beim Abmelden wird auch der Vorrat auf diesem Gerät gelöscht.</span></div></div>
+<div class="nav"><span>Heute</span><span>Eingang</span><span>Termine</span><span>Personen</span><span>Suche</span><span class="a">Mehr</span></div></div></div>
+</div>
+</body></html>
