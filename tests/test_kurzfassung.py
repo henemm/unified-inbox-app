@@ -107,7 +107,8 @@ async def test_route_und_antwortform(aiohttp_client, welt):  # AC-4, AC-5
     s, *_ = welt
     dienst = await aiohttp_client(app_bauen(Einstellungen(daten=":memory:", schluessel=SCHLUESSEL), s))
     b = await (await dienst.get("/api/eingang/bereiche", headers=MIT)).json()
-    assert b["persoenlich_neu"]["unterhaltungen"][0]["kurzfassung"]["regel"]["art"] == "mail"
+    zeilen = b["wartet"]["unterhaltungen"] + b["persoenlich_neu"]["unterhaltungen"]  # je nach Datum wartet sie schon
+    assert zeilen[0]["kurzfassung"]["regel"]["art"] == "mail"
     m = await dienst.get("/api/eingang/kurzfassung?tage=30", headers=MIT)
     assert m.status == 200 and (await m.json())["zeilen"] == 1
     assert (await dienst.get("/api/eingang/kurzfassung")).status == 401

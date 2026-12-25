@@ -268,6 +268,13 @@ async def eingang_bereiche(anfrage: web.Request) -> web.Response:
     return _antwort(anfrage.app[SPEICHER].bereiche(**_abschnitt(angaben), **_eingang_filter(angaben)))
 
 
+async def eingang_kurzfassung(anfrage: web.Request) -> web.Response:
+    """Messung der Kurzfassung in der Zeile (#175): Zeilen, davon mit Claude, verworfen und die Anteile; nur mit Sitzung."""
+    angaben = _angaben(anfrage, {"tage"})
+    tage = {"tage": _zahl(angaben["tage"])} if "tage" in angaben else {}
+    return _antwort(anfrage.app[SPEICHER].kurzfassung_messung(**tage))
+
+
 async def eingang_ausgeblendet(anfrage: web.Request) -> web.Response:
     """Wie viele Unterhaltungen „Persönlich“ im Eingang ausblendet (dieselben Filter wie der Eingang)."""
     angaben = _angaben(anfrage, {"kanal", "art", "wartet", "tage"})
@@ -1020,7 +1027,7 @@ def app_bauen(einstellungen: Einstellungen, speicher: Speicher | None = None, ve
     app.on_response_prepare.append(_koepfe)
     for pfad, handler in ((GESUNDHEIT, gesundheit), ("/api/stand", stand), ("/api/konten", konten), ("/api/zugaenge", zugaenge),
                           ("/api/eingang", eingang), ("/api/eingang/ausgeblendet", eingang_ausgeblendet),
-                          ("/api/eingang/bereiche", eingang_bereiche),
+                          ("/api/eingang/bereiche", eingang_bereiche), ("/api/eingang/kurzfassung", eingang_kurzfassung),
                           ("/api/absender/persoenlich", absender_persoenlich_liste), ("/api/unterhaltungen", unterhaltungen), ("/api/unterhaltungen/{id}", unterhaltung),
                           ("/api/unterhaltungen/{id}/nachrichten", nachrichten), ("/api/suche", suche), ("/api/suche/alles", suche_alles),
                           ("/api/unterhaltungen/{id}/einordnungen", unterhaltung_einordnungen),
