@@ -93,6 +93,8 @@ TEXTE = {
     "fehler.handgriff_art": "There is no such action.",
     "fehler.handgriff_zurueck": "This action has already been undone.",
     "fehler.handgriff_ohne_absender": "This conversation has no other sender that could be set.",
+    "fehler.handgriff_bis": "“Later” needs a time in the future, at most one year ahead; other actions take none.",
+    "fehler.handgriff_ohne_antwort": "“Only if no reply comes” works only with “Later” and only when your message is the last one.",
     "fehler.offen_tage": "The number of days after which nothing counts as open must be between 1 and 3650.",
     "fehler.kennung_zusammengefuehrt": "This address or number came with a merge. Please undo the merge instead.",
     "fehler.zeitpunkt": "This is not a valid point in time.",
