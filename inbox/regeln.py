@@ -52,6 +52,8 @@ _WHATSAPP = re.compile(r"^(\d{7,15})@s\.whatsapp\.net$")
 _LINKEDIN = re.compile(r"^(?:https?://)?(?:[a-z]{1,3}\.)?linkedin\.com/in/([^/?#\s]+)/?(?:[?#]\S*)?$", re.IGNORECASE)
 # Absender, denen man nicht antworten kann: Sie werden nie von selbst zu einer Person.
 _OHNE_ANTWORT = re.compile(r"^(no[-_.]?reply|do[-_.]?not[-_.]?reply|nicht[-_.]?antworten|mailer-daemon|postmaster|bounces?)([-+.].*)?$")
+# Fehlerwörter im Betreff einer Meldung (#191), je als ganzes Wort, Groß-/Kleinschreibung egal.
+_FEHLERWORT = re.compile(r"(?<!\w)(fehlgeschlagen|fehler|nicht\s+erreichbar|failed|failure|error|down)(?!\w)", re.IGNORECASE)
 # Was im Text wie eine Telefonnummer aussieht: beginnt mit +, 00 oder 0, danach Ziffern mit den üblichen Trennern.
 _NUMMER_IM_TEXT = re.compile(r"(?<![\w+])(?:\+|00|0)\d(?:[ \t./()\-–]{0,3}\d){6,16}(?!\w)")
 _TITEL = {"dr", "prof", "ing", "dipl", "med", "herr", "frau", "mr", "mrs", "ms"}
@@ -406,6 +408,11 @@ def signatur_nummern(text: str, landesvorwahl: str = "49") -> list[str]:
             if nummer not in nummern:
                 nummern.append(nummer)
     return nummern
+
+
+def fehler_betreff(titel) -> bool:
+    """Meldet der Betreff einen Fehler (ein Fehlerwort als ganzes Wort, etwa „fehlgeschlagen“, „down“)? Ohne Modell."""
+    return isinstance(titel, str) and _FEHLERWORT.search(titel) is not None
 
 
 def enthaelt_frage(text: str) -> bool:

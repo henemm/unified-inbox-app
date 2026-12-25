@@ -11,7 +11,7 @@ Die Web-App ist aus dem Internet erreichbar (Entscheidung vom 23.12.2026), ohne 
 Startseite.
 
 - Karte „Überblick von heute früh“ (Claudes Tagesüberblick, kurz; ohne ihn der Hinweis „Heute ohne Überblick von Claude“, der Rest bleibt)
-- „Wartet auf dich · n“ (höchstens 10; „Mehr anzeigen“ öffnet den Eingang unter `#/eingang/wartet` mit „Wartet auf dich“ an und „Persönlich“ aus)
+- „Wartet auf dich · n“ (höchstens 10; „Mehr anzeigen“ öffnet unter `#/eingang/wartet` alle, die auf dich warten)
 - „Du wartest · n“ (#91): Unterhaltungen, in denen die letzte Nachricht von mir ist (Frage älter als 48 Stunden oder von Hand markiert), wie im Eingang mit der Marke „du wartest“; ein Tipp öffnet die Unterhaltung
 - „Zusagen · n“ (#91): offene Zusagen in beide Richtungen („→ Du an {Name}“, „← {Name} an dich“, mit „bis {Tag}“, wenn vorhanden), erst die mit Frist (früheste zuerst); ein Tipp führt zur Unterhaltung oder Person, „Erledigt“ hakt die Zusage ab (`POST /api/zusagen/{id}/erledigt`), schlägt das fehl, bleibt sie und eine Hinweiskarte erscheint
 - „Du wartest“ und „Zusagen“ zeigen höchstens 10 Zeilen; „Mehr anzeigen“ klappt die Liste an Ort und Stelle auf (`GET /api/heute?alle=ich_warte` bzw. `?alle=zusagen`)
@@ -21,11 +21,11 @@ Startseite.
 
 ### Eingang
 
-- Unterhaltungen aller Kanäle, neueste zuerst; Kanal als kleines Zeichen.
-- Filter: Kanal, Art (persönlich, Rundschreiben, automatisch), „wartet auf mich“, Zeitraum.
-- Vorgabe: nur Persönliches (direkte Unterhaltungen, ausgewählte Gruppen, Absender mit „Doch persönlich“, #87).
-- Unter der Liste „{n} ausgeblendet“; ein Tipp zeigt die ausgeblendeten Unterhaltungen, an jeder mit einem Absender „Doch persönlich“ (gilt dauerhaft, „Zurücknehmen“ hebt es auf). Gruppen wählt man unter Einstellungen.
-- Blättern in Abschnitten statt alles zu laden.
+- Bereiche untereinander, keine Reiter (#191): ganz oben je Fehler einer Meldung die Zeile „Meldung braucht dich: <Betreff>“, dann „Wartet auf dich“ (direkte Unterhaltungen, auf die geantwortet werden muss) und „Neu und persönlich“ (übrige persönliche Unterhaltungen), darunter unter „Gesammelt“ je eine Zeile „Meldungen“ (Art automatisch und an mich) und „Rundschreiben“ mit Zahl und den ersten Absendern. Neueste zuerst; Kanal als kleines Zeichen.
+- Ein Tipp auf eine gesammelte Zeile öffnet den Bereich („‹ Eingang“ führt zurück). „Meldungen“ gliedert sich in „Braucht dich“ (Fehlerwort im Betreff, solange nicht erledigt) und „Nichts zu tun“; gleichartige Unterhaltungen desselben Absenders stehen gebündelt („{n} ähnliche“ klappt sie auf). An jeder mit einem Absender steht „Doch persönlich“ (gilt dauerhaft, „Zurücknehmen“ hebt es auf).
+- Einteilung nur nach festen Regeln: Art (#174), festgelegte Absender, bekannte Kontakte. Bekannte Kontakte (mit Person) bleiben immer persönlich. Nichts wird ausgeblendet (#168); auch nicht ausgewählte Gruppen stehen bei „Neu und persönlich“.
+- Filter: Kanal und Zeitraum. „Mehr anzeigen“ unter „Wartet auf dich“ öffnet `#/eingang/wartet` (alle Wartenden in Abschnitten).
+- Schnittstelle: `GET /api/eingang/bereiche?anzahl&kanal&tage` → `{wartet, persoenlich_neu, rundschreiben: {zahl, unterhaltungen}, meldungen: {zahl, braucht_dich, nichts_zu_tun}, fehler}` (je Liste höchstens ein Abschnitt, `zahl` für den ganzen Bereich); dahinter `Speicher.bereiche`, die Fehlerwort-Regel ist `regeln.fehler_betreff`.
 
 ### Unterhaltung
 

@@ -165,10 +165,9 @@ function zeile(u) {
   return el('li', {}, a);
 }
 
-// Dieselben Filter für Liste, Zahl und Ausgeblendete: Kanal, „Wartet auf dich“, Zeitraum.
+// Dieselben Filter für Bereiche und Listen: Kanal und Zeitraum.
 function eingangFilter(filter) {
   const q = new URLSearchParams();
-  if (filter.wartet) q.set('wartet', '1');
   if (filter.kanal) q.set('kanal', filter.kanal);
   if (filter.tage) q.set('tage', filter.tage);
   return q;
@@ -207,7 +206,7 @@ function einGegenueber(u) {
   return u.art !== 'gruppe' && andere.length === 1 ? andere[0] : null;
 }
 
-// Zeile einer ausgeblendeten Unterhaltung; „Doch persönlich“ ersetzt sie (und die desselben Absenders) durch den Hinweis
+// Zeile einer Meldung oder eines Rundschreibens; „Doch persönlich“ ersetzt sie (und die desselben Absenders) durch den Hinweis
 // mit „Zurücknehmen“.
 function zeileMitDoch(u, liste, festlegen, neuLaden) {
   const li = zeile(u);
@@ -231,88 +230,159 @@ function zeileMitDoch(u, liste, festlegen, neuLaden) {
   return li;
 }
 
-// „{n} ausgeblendet“ unter der Liste; ein Tipp zeigt die Ausgeblendeten mit „Doch persönlich“ (#87).
-function ausgeblendete(filter, hauptNeu) {
-  const knopf = el('button', { type: 'button', class: ['knapp', 'zahl'], 'aria-expanded': 'false', 'aria-controls': 'ausgeblendete', hidden: '' });
-  const liste = el('ul', { class: 'ausgeblendet' });
-  const mehr = el('button', { type: 'button', class: 'mehr', text: t('web.eingang.mehr'), hidden: '' });
-  const fehler = ort();
-  const karte = el('div', { id: 'ausgeblendete', class: 'ausgeblendete', hidden: '' }, liste, mehr,
-    el('p', { class: 'klein', text: t('web.eingang.doch_erklaerung') }));
-  const offen = () => knopf.getAttribute('aria-expanded') === 'true';
-  let zahlNummer = 0;
-  const laden = blaettern(liste, mehr, fehler, () => { const q = eingangFilter(filter); q.set('persoenlich', '0'); return q; },
-    (u) => zeileMitDoch(u, liste, festlegen, () => laden(true)));
+// ---- Eingang in Bereichen (#191) -------------------------------------------------------------------------------
+// Bereiche untereinander statt Reiter: oben die Fehlerzeilen, dann „Wartet auf dich“ und „Neu und persönlich“, darunter
+// Meldungen und Rundschreiben je als eine gesammelte Zeile; ein Tipp öffnet den Bereich. Nichts wird ausgeblendet (#168).
 
-  function setzen(auf) {
-    knopf.setAttribute('aria-expanded', String(auf));
-    karte.hidden = !auf;
-    if (auf) laden(true);
-    else laden.abbrechen();
+const SAMMEL = ['meldungen', 'rundschreiben'];
+const NAMEN_HOECHSTENS = 3;
+const BEREICH_HOECHSTENS = 200;
+
+const absender = (u) => { const b = u.beteiligte.find((x) => !x.eigen); return b ? nameVon(b) : u.titel; };
+
+// „A, B, C und 4 weitere“: die ersten Absender einer gesammelten Zeile, jeder einmal.
+function absenderNamen(liste) {
+  const namen = [...new Set(liste.map(absender).filter(Boolean))];
+  const erste = namen.slice(0, NAMEN_HOECHSTENS).join(', ');
+  const rest = namen.length - NAMEN_HOECHSTENS;
+  return rest > 0 ? fmt(t('web.eingang.weitere'), { namen: erste, n: rest }) : erste;
+}
+
+function ueberschrift(text, zahl) {
+  return el('h2', { class: 'abschnitt' }, el('span', { text }), ...(zahl === undefined ? [] : [el('span', { class: 'anzahl', text: String(zahl) })]));
+}
+
+const fehlerText = (u) => fmt(t('web.eingang.fehler_meldung'), { betreff: u.titel || t('web.eingang.ohne_titel') });
+
+function fehlerZeile(u) {
+  const li = zeile(u);
+  li.querySelector('.kopf').append(' ', el('span', { class: ['zeichen', 'rot'], text: t('web.eingang.fehler_zeichen') }));
+  return li;
+}
+
+function sammelZeile(b, name, oeffnen) {
+  const liste = name === 'meldungen'
+    ? [...b.meldungen.braucht_dich, ...b.meldungen.nichts_zu_tun].sort((x, y) => (x.letzte_zeit < y.letzte_zeit ? 1 : -1))
+    : b.rundschreiben.unterhaltungen;
+  const knopf = el('button', { type: 'button', class: 'sammel', 'data-bereich': name },
+    el('span', { class: 'inhalt' }, el('b', { text: t('web.eingang.bereich_' + name) }), el('span', { class: 'namen', text: absenderNamen(liste) })),
+    el('span', { class: 'anzahl', text: String(b[name].zahl) }));
+  knopf.addEventListener('click', () => oeffnen(name));
+  return knopf;
+}
+
+// Gleichartige Unterhaltungen desselben Absenders stehen gebündelt: die neueste als Zeile, die übrigen aufklappbar.
+function buendelListe(liste, festlegen, neu) {
+  const ul = el('ul', { class: 'eingang' });
+  const gruppen = new Map();
+  for (const u of liste) {
+    const wer = einGegenueber(u);
+    const schluessel = wer ? [u.art, wer.art, wer.wert].join('|') : 'u' + u.id;
+    gruppen.set(schluessel, [...(gruppen.get(schluessel) ?? []), u]);
   }
-  function zeigen(n, mein) {
-    if (mein !== zahlNummer) return;
-    knopf.textContent = fmt(t('web.eingang.ausgeblendet'), { n });
-    knopf.hidden = !n;
-    // Steht noch ein Hinweis mit „Zurücknehmen“, bleibt die Karte offen, auch wenn nichts mehr ausgeblendet ist.
-    if (!n && offen() && (!filter.persoenlich || !liste.querySelector('.festgelegt'))) setzen(false);
+  for (const [erste, ...rest] of gruppen.values()) {
+    const li = zeileMitDoch(erste, ul, festlegen, neu);
+    if (rest.length) {
+      li.append(el('details', { class: 'buendel' }, el('summary', { text: fmt(t('web.eingang.gebuendelt'), { n: rest.length }) }),
+        el('ul', { class: 'eingang' }, ...rest.map(zeile))));
+    }
+    ul.append(li);
   }
-  async function zaehlen() {
-    const mein = ++zahlNummer;
-    if (!filter.persoenlich) return zeigen(0, mein);
-    try {
-      zeigen((await holen('/api/eingang/ausgeblendet?' + eingangFilter(filter))).ausgeblendet, mein);
-    } catch {
-      if (mein === zahlNummer) fehler.fehler(t('web.fehler'));
+  return ul;
+}
+
+function uebersicht(b, oeffnen) {
+  const teile = b.fehler.map((u) => el('a', { class: 'alarm', href: '#/unterhaltung/' + u.id, text: fehlerText(u) }));
+  for (const name of ['wartet', 'persoenlich_neu']) {
+    const bereich = b[name];
+    if (!bereich.zahl) continue;
+    teile.push(ueberschrift(t('web.eingang.bereich_' + name), bereich.zahl), el('ul', { class: 'eingang' }, ...bereich.unterhaltungen.map(zeile)));
+    if (bereich.zahl <= bereich.unterhaltungen.length) continue;
+    if (name === 'wartet') teile.push(el('a', { class: 'mehr', href: '#/eingang/wartet', text: t('web.eingang.mehr') }));
+    else {
+      const mehr = el('button', { type: 'button', class: 'mehr', text: t('web.eingang.mehr') });
+      mehr.addEventListener('click', () => oeffnen(name));
+      teile.push(mehr);
     }
   }
-  const nachher = () => { zaehlen(); hauptNeu(); };
+  const sammel = SAMMEL.filter((name) => b[name].zahl);
+  if (sammel.length) teile.push(ueberschrift(t('web.eingang.gesammelt')), ...sammel.map((name) => sammelZeile(b, name, oeffnen)));
+  return teile.length ? teile : [leerstelle(t('web.eingang.leer'))];
+}
 
+function bereichOffen(b, name, zurueck, festlegen, neu) {
+  const knopf = el('button', { type: 'button', class: 'bereich-zurueck', text: '‹ ' + t('web.eingang.zurueck') });
+  knopf.addEventListener('click', zurueck);
+  const teile = [knopf, el('h2', { class: 'bereich-titel', tabindex: '-1', text: t('web.eingang.bereich_' + name) })];
+  if (SAMMEL.includes(name)) teile.push(el('p', { class: 'klein', text: t(`web.eingang.${name}_erklaerung`) }));
+  if (name === 'meldungen') {
+    const { braucht_dich: braucht, nichts_zu_tun: nichts } = b.meldungen;
+    if (braucht.length) teile.push(ueberschrift(t('web.eingang.braucht_dich'), braucht.length), el('ul', { class: 'eingang' }, ...braucht.map(fehlerZeile)));
+    if (nichts.length) teile.push(ueberschrift(t('web.eingang.nichts_zu_tun'), nichts.length), buendelListe(nichts, festlegen, neu));
+  } else if (name === 'rundschreiben') teile.push(buendelListe(b.rundschreiben.unterhaltungen, festlegen, neu));
+  else teile.push(el('ul', { class: 'eingang' }, ...b[name].unterhaltungen.map(zeile)));
+  if (!b[name].zahl) teile.push(leerstelle(t('web.eingang.leer')));
+  return teile;
+}
+
+// Alle, die auf dich warten (#/eingang/wartet, etwa von „Heute“), abschnittweise.
+function wartendeListe(filter, fehler) {
+  const liste = el('ul', { class: 'eingang' });
+  const leer = versteckt(leerstelle(t('web.eingang.leer')));
+  const mehr = el('button', { type: 'button', class: 'mehr', text: t('web.eingang.mehr'), hidden: '' });
+  const laden = blaettern(liste, mehr, fehler, () => { const q = eingangFilter(filter); q.set('wartet', '1'); return q; }, zeile,
+    () => { leer.hidden = liste.children.length > 0; });
+  return { teile: [ueberschrift(t('web.eingang.bereich_wartet')), liste, leer, mehr], laden: () => laden(true) };
+}
+
+// Filter und geöffneter Bereich liegen außerhalb der Seite und gelten beim Rückweg weiter (#99).
+let eingangStand = null;
+
+function seiteEingang(vorfilter = '') {
+  const stand = rueckkehr && eingangStand?.vorfilter === vorfilter ? eingangStand : { vorfilter, filter: { kanal: '', tage: '' }, offen: '' };
+  eingangStand = stand;
+  const { filter } = stand;
+  const fehler = ort();
+  const inhalt = el('div', { class: 'bereiche' });
+  const wartende = vorfilter === 'wartet' ? wartendeListe(filter, fehler) : null;
+  if (wartende) inhalt.append(...wartende.teile);
+  let nummer = 0;
+
+  async function neu() {
+    if (wartende) return wartende.laden();
+    const mein = ++nummer;
+    const q = eingangFilter(filter);
+    q.set('anzahl', String(stand.offen ? BEREICH_HOECHSTENS : ABSCHNITT));
+    try {
+      const b = await holen('/api/eingang/bereiche?' + q);
+      if (mein !== nummer) return;
+      fehler.leeren();
+      inhalt.replaceChildren(...(stand.offen ? bereichOffen(b, stand.offen, zurueck, festlegen, neu) : uebersicht(b, oeffnen)));
+    } catch {
+      if (mein === nummer) fehler.fehler(t('web.fehler'));
+    }
+  }
+  async function oeffnen(name) {
+    stand.offen = name;
+    await neu();
+    inhalt.querySelector('.bereich-titel')?.focus();
+  }
+  async function zurueck() {
+    const war = stand.offen;
+    stand.offen = '';
+    await neu();
+    inhalt.querySelector(`button.sammel[data-bereich="${war}"]`)?.focus();
+  }
   async function festlegen(kennung, persoenlich, zeilenOrt) {
     try {
       await senden('/api/absender/persoenlich', { ...kennung, persoenlich });
+      return true;
     } catch {
       zeilenOrt.fehler(t('web.fehler'));
       return false;
     }
-    nachher();
-    return true;
   }
 
-  knopf.addEventListener('click', () => setzen(!offen()));
-  return { teile: [knopf, fehler, karte], aktualisieren: () => { zaehlen(); if (offen()) laden(true); } };
-}
-
-// `vorfilter` „wartet“ (#/eingang/wartet): „Wartet auf dich“ an, „Persönlich“ aus; sonst „Persönlich“ an (#91).
-// Der Filter liegt außerhalb der Seite und gilt beim Rückweg weiter (#99).
-let eingangStand = null;
-
-function seiteEingang(vorfilter = '') {
-  const wartet = vorfilter === 'wartet';
-  const filter = rueckkehr && eingangStand?.vorfilter === vorfilter ? eingangStand.filter
-    : { persoenlich: !wartet, wartet, kanal: '', tage: '' };
-  eingangStand = { vorfilter, filter };
-  const liste = el('ul', { class: 'eingang' });
-  const leer = versteckt(leerstelle(t('web.eingang.leer')));
-  const fehler = ort();
-  const mehr = el('button', { type: 'button', class: 'mehr', text: t('web.eingang.mehr'), hidden: '' });
-  const laden = blaettern(liste, mehr, fehler, () => {
-    const q = eingangFilter(filter);
-    if (filter.persoenlich) q.set('persoenlich', '1');
-    return q;
-  }, zeile, () => { leer.hidden = liste.children.length > 0; });
-  const versteckte = ausgeblendete(filter, () => laden(true));
-  const neu = () => { laden(true); versteckte.aktualisieren(); };
-
-  const schalter = (name, text) => {
-    const k = el('button', { type: 'button', class: 'chip', 'aria-pressed': String(filter[name]), text });
-    k.addEventListener('click', () => {
-      filter[name] = !filter[name];
-      k.setAttribute('aria-pressed', String(filter[name]));
-      neu();
-    });
-    return k;
-  };
   const auswahl = (name, bezeichnung, optionen) => {
     const f = el('select', { class: 'chip', 'aria-label': bezeichnung },
       ...optionen.map(([wert, text]) => el('option', { value: wert, text })));
@@ -327,13 +397,11 @@ function seiteEingang(vorfilter = '') {
   return el('div', { class: 'eingang-seite' },
     el('h1', { text: t('web.nav.eingang') }),
     el('div', { class: 'filter' },
-      schalter('persoenlich', t('web.eingang.persoenlich')),
-      schalter('wartet', t('web.eingang.wartet')),
       auswahl('kanal', t('web.eingang.alle_kanaele'),
         [['', t('web.eingang.alle_kanaele')], ...KANAELE.map((k) => [k, t('web.kanal.' + k)])]),
       auswahl('tage', t('web.eingang.zeitraum'),
         ZEITRAEUME.map(([wert, name]) => [wert, t('web.eingang.zeitraum' + name)]))),
-    fehler, liste, leer, mehr, ...versteckte.teile);
+    fehler, inhalt);
 }
 
 // ---- Unterhaltung ---------------------------------------------------------------------------------------------

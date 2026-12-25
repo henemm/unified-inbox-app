@@ -259,6 +259,12 @@ def _eingang_filter(angaben: dict) -> dict:
     return filter_
 
 
+async def eingang_bereiche(anfrage: web.Request) -> web.Response:
+    """Der Eingang in Bereichen (#191): je Bereich Zahl und ein Abschnitt, dazu die Fehlerzeilen; Filter wie beim Eingang."""
+    angaben = _angaben(anfrage, {"anzahl", "kanal", "tage"})
+    return _antwort(anfrage.app[SPEICHER].bereiche(**_abschnitt(angaben), **_eingang_filter(angaben)))
+
+
 async def eingang_ausgeblendet(anfrage: web.Request) -> web.Response:
     """Wie viele Unterhaltungen „Persönlich“ im Eingang ausblendet (dieselben Filter wie der Eingang)."""
     angaben = _angaben(anfrage, {"kanal", "art", "wartet", "tage"})
@@ -871,6 +877,7 @@ def app_bauen(einstellungen: Einstellungen, speicher: Speicher | None = None, ve
     app.on_response_prepare.append(_koepfe)
     for pfad, handler in ((GESUNDHEIT, gesundheit), ("/api/stand", stand), ("/api/konten", konten), ("/api/zugaenge", zugaenge),
                           ("/api/eingang", eingang), ("/api/eingang/ausgeblendet", eingang_ausgeblendet),
+                          ("/api/eingang/bereiche", eingang_bereiche),
                           ("/api/absender/persoenlich", absender_persoenlich_liste), ("/api/unterhaltungen", unterhaltungen), ("/api/unterhaltungen/{id}", unterhaltung),
                           ("/api/unterhaltungen/{id}/nachrichten", nachrichten), ("/api/suche", suche), ("/api/suche/alles", suche_alles),
                           ("/api/unterhaltungen/{id}/einordnungen", unterhaltung_einordnungen),

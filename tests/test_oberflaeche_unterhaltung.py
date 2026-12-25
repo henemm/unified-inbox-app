@@ -55,7 +55,7 @@ async def test_zeile_oeffnet_die_unterhaltung(dienst, faden, browser):  # AC-5
         texte = await s.locator(".detail .nachricht").all_inner_texts()
         assert all(x["text"].strip().splitlines()[0][:30] in " ".join(texte) for x in n)
         # Am Handy steht die Unterhaltung allein; zurück führt in den Eingang.
-        assert not await s.locator("ul.eingang").is_visible()
+        assert not await s.locator(".eingang-seite").is_visible()
         await s.get_by_role("link", name=t("web.nav.eingang"), exact=False).first.click()
         await s.wait_for_selector(ZEILEN)
         assert s.url.endswith("#/eingang")
@@ -167,13 +167,14 @@ async def test_rechner_ansicht_geteilt_liste_bleibt(dienst, faden, browser):  # 
     speicher, u, n = faden
     async with seite(dienst, browser, RECHNER, angemeldet=True, pfad="/#/eingang") as s:
         await s.wait_for_selector(ZEILEN)
-        await s.get_by_role("button", name=t("web.eingang.wartet")).click()
-        await s.get_by_role("button", name=t("web.eingang.wartet")).wait_for()
+        kanal = s.get_by_label(t("web.eingang.alle_kanaele"))
+        await kanal.select_option("mail")
+        await s.wait_for_function("() => [...document.querySelectorAll('ul.eingang .kanal')].every((k) => k.textContent === '@')")
         await s.locator(ZEILEN).first.click()
         await s.locator(".detail .nachricht").first.wait_for()
-        assert await s.locator("ul.eingang").is_visible() and await s.locator(".detail").is_visible()
+        assert await s.locator("ul.eingang").first.is_visible() and await s.locator(".detail").is_visible()
         # Die Liste wurde nicht neu aufgebaut: Der Filter steht noch.
-        assert await s.get_by_role("button", name=t("web.eingang.wartet")).get_attribute("aria-pressed") == "true"
+        assert await kanal.input_value() == "mail"
         erster = await s.locator(".detail h1").inner_text()
         zeilen = await s.locator(ZEILEN).count()
         if zeilen > 1:

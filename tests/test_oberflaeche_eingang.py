@@ -1,5 +1,6 @@
-"""Die Seite „Eingang“ im echten Browser (docs/specs/fast/web-app-eingang.md, AC-6 bis AC-12; „Persönlich“ und
-Ausgeblendete: docs/specs/fast/web-app-inbox-persoenlich.md, AC-1 bis AC-6 und AC-10). Alle Daten sind erfunden.
+"""Die Seite „Eingang“ im echten Browser: Bereiche untereinander (docs/specs/fast/eingang-bereiche.md, #191, AC-4),
+Filter, Maße und Barrierefreiheit (docs/specs/fast/web-app-eingang.md, AC-8 bis AC-11) und „Doch persönlich“
+(docs/specs/fast/web-app-inbox-persoenlich.md, AC-4 und AC-5). Alle Daten sind erfunden.
 
 Der Monat liegt relativ zu heute, damit „wartet auf dich“ und die Zeiträume mit der echten Uhr stimmen.
 """
@@ -19,32 +20,12 @@ def monat(speicher):
     return speicher, beispiel.anlegen(speicher, (tag - timedelta(days=tag.weekday())).isoformat())
 
 
-ZEILEN = "ul.eingang > li"
-VERSTECKT = "ul.ausgeblendet > li"
+ZEILEN = ".bereiche ul.eingang > li"
+SAMMEL = ".bereiche button.sammel"
 
 
 async def eingang(s):
-    await s.wait_for_selector(ZEILEN + ", .leer")
-
-
-async def zaehlen(s) -> int:
-    return await s.locator(ZEILEN).count()
-
-
-async def warten_auf(s, zahl: int, sel: str = ZEILEN):
-    await s.wait_for_function("([sel, n]) => document.querySelectorAll(sel).length === n", arg=[sel, zahl])
-
-
-def zahl_text(n: int) -> str:
-    return texte.text("de", "web.eingang.ausgeblendet", n=n)
-
-
-async def zahl_ist(s, n: int):
-    """Der Knopf „{n} ausgeblendet“ zeigt n; bei 0 ist er nicht zu sehen."""
-    await s.wait_for_function("""(text) => {
-      const k = document.querySelector('button.zahl');
-      return text ? !!k && !k.hidden && k.textContent === text : !k || k.hidden;
-    }""", arg=zahl_text(n) if n else "")
+    await s.wait_for_selector(ZEILEN + ", .bereiche .leer")
 
 
 def von(u) -> tuple:
@@ -61,115 +42,161 @@ async def hrefs(s, sel: str) -> list[str]:
     return [await a.get_attribute("href") for a in await s.locator(sel + " a.zeile").all()]
 
 
-def erwartet(speicher, **filter_) -> list[dict]:
-    antwort, marke = [], None
-    while True:
-        a = speicher.eingang(vor=marke, anzahl=200, **filter_)
-        antwort += a["unterhaltungen"]
-        marke = a["weiter"]
-        if not marke:
-            return antwort
+def verweise(liste) -> list[str]:
+    return [f"#/unterhaltung/{u['id']}" for u in liste]
+
+
+async def bereich_hrefs(s, nummer: int) -> list[str]:
+    """Die Zeilen des n-ten Bereichs der Übersicht (0: „Wartet auf dich“, 1: „Neu und persönlich“)."""
+    return await hrefs(s, f".bereiche > ul.eingang:nth-of-type({nummer + 1})")
+
+
+async def warten_auf_hrefs(s, erwartet: list[str]):
+    await s.wait_for_function("""(soll) => {
+      const ist = [...document.querySelectorAll('.bereiche > ul.eingang a.zeile')].map((a) => a.getAttribute('href'));
+      return ist.length === soll.length && ist.every((h, i) => h === soll[i]);
+    }""", arg=erwartet)
+
+
+def meldung_mit_fehler(speicher, titel="Sicherung Heimserver fehlgeschlagen") -> dict:
+    """Gibt einer Meldung mit eigenem Absender (nicht gebündelt) einen Betreff mit Fehlerwort."""
+    nichts = speicher.bereiche(anzahl=200)["meldungen"]["nichts_zu_tun"]
+    zahl = Counter(von(u) for u in nichts)
+    u = next(u for u in reversed(nichts) if zahl[von(u)] == 1)
+    speicher.db.execute("UPDATE unterhaltungen SET titel = ? WHERE id = ?", (titel, u["id"]))
+    return u
 
 
 @pytest.mark.parametrize("browser", BROWSER)
-async def test_vorgabe_zeigt_nur_persoenliches(dienst, monat, browser):  # AC-6; #87 AC-1
+async def test_bereiche_untereinander(dienst, monat, browser):  # #191 AC-4
     speicher, _ = monat
-    direkt = erwartet(speicher, persoenlich=True)
-    arten = {u["art"] for u in erwartet(speicher)}
-    assert {"rundschreiben", "automatisch", "gruppe"} <= arten and "gruppe" in {u["art"] for u in direkt}
+    fehler = meldung_mit_fehler(speicher)
+    b = speicher.bereiche(anzahl=20)
+    assert b["wartet"]["zahl"] and b["persoenlich_neu"]["zahl"] and b["meldungen"]["zahl"] and b["rundschreiben"]["zahl"]
     anfragen = []
     async with seite(dienst, browser, angemeldet=True, pfad="/#/eingang") as s:
         s.on("request", lambda r: anfragen.append(r.url))
         await s.reload()
         await eingang(s)
-        assert await hrefs(s, "ul.eingang") == [f"#/unterhaltung/{u['id']}" for u in direkt]
-        liste = [a for a in anfragen if "/api/eingang?" in a]
-        assert liste and all("persoenlich=1" in a and "art=" not in a for a in liste), liste
-        assert s.url.endswith("#/eingang")
-        assert await s.get_by_role("button", name=t("web.eingang.persoenlich"), exact=True).get_attribute("aria-pressed") == "true"
-        assert await s.get_by_role("button", name=t("web.eingang.wartet")).get_attribute("aria-pressed") == "false"
-        assert await zaehlen(s) == len(direkt) < 20
-        erste = s.locator(ZEILEN).first
-        text = await erste.inner_text()
-        assert direkt[0]["letzte"]["auszug"][:40] in text
-        assert t("web.kanalzeichen." + direkt[0]["konto"]["kanal"]) in text
-        zeiten = [await z.get_attribute("datetime") for z in await s.locator(ZEILEN + " time").all()]
-        assert zeiten == sorted(zeiten, reverse=True) and all(zeiten)
+        # Ganz oben die Fehlerzeile, dann die Bereiche in fester Reihenfolge, ohne Reiter.
+        erstes = s.locator(".bereiche > *").first
+        assert await erstes.get_attribute("class") == "alarm"
+        assert await erstes.inner_text() == texte.text("de", "web.eingang.fehler_meldung", betreff="Sicherung Heimserver fehlgeschlagen")
+        assert await erstes.get_attribute("href") == f"#/unterhaltung/{fehler['id']}"
+        ueberschriften = [await h.inner_text() for h in await s.locator(".bereiche > h2.abschnitt > span:first-child").all()]
+        assert ueberschriften == [t("web.eingang.bereich_wartet"), t("web.eingang.bereich_persoenlich_neu"), t("web.eingang.gesammelt")]
+        assert await bereich_hrefs(s, 0) == verweise(b["wartet"]["unterhaltungen"])
+        assert await bereich_hrefs(s, 1) == verweise(b["persoenlich_neu"]["unterhaltungen"])
+        assert await s.locator(".filter button.chip").count() == 0  # „Persönlich“ und „Wartet auf dich“ entfallen
+        # Meldungen und Rundschreiben je als eine gesammelte Zeile mit Zahl und ersten Absendern.
+        assert [await k.get_attribute("data-bereich") for k in await s.locator(SAMMEL).all()] == ["meldungen", "rundschreiben"]
+        meldungen = s.locator(SAMMEL + '[data-bereich="meldungen"]')
+        assert await meldungen.locator(".anzahl").inner_text() == str(b["meldungen"]["zahl"])
+        assert t("web.eingang.bereich_meldungen") in await meldungen.inner_text()
+        rundschreiben = await s.locator(SAMMEL + '[data-bereich="rundschreiben"] .namen').inner_text()
+        assert name(b["rundschreiben"]["unterhaltungen"][0]) in rundschreiben
+        assert any("/api/eingang/bereiche?" in a for a in anfragen) and not any("/api/eingang?" in a for a in anfragen), anfragen
 
 
 @pytest.mark.parametrize("browser", BROWSER)
-async def test_wartet_auf_dich_zeichen_und_filter(dienst, monat, browser):  # AC-7
+async def test_wartet_auf_dich_zeichen(dienst, monat, browser):  # #191 AC-4; früher AC-7
     speicher, _ = monat
-    direkt = erwartet(speicher, persoenlich=True)
-    wartend = [u for u in direkt if u["wartet_auf_dich"]]
-    assert wartend and len(wartend) < len(direkt)
+    b = speicher.bereiche(anzahl=20)
     async with seite(dienst, browser, angemeldet=True, pfad="/#/eingang") as s:
         await eingang(s)
-        assert await s.locator(ZEILEN + " .zeichen").count() == len(wartend)
-        assert t("web.eingang.zeichen") in await s.locator(ZEILEN + " .zeichen").first.inner_text()
-        await s.get_by_role("button", name=t("web.eingang.wartet")).click()
-        await warten_auf(s, len(wartend))
-        assert await s.locator(ZEILEN + " .zeichen").count() == len(wartend)
-        assert await s.get_by_role("button", name=t("web.eingang.wartet")).get_attribute("aria-pressed") == "true"
-        await s.get_by_role("button", name=t("web.eingang.wartet")).click()
-        await warten_auf(s, len(direkt))
+        wartet = s.locator(".bereiche > ul.eingang:nth-of-type(1) > li")
+        assert await wartet.count() == len(b["wartet"]["unterhaltungen"])
+        assert await wartet.locator(".zeichen").count() == await wartet.count()
+        assert await s.locator(".bereiche > ul.eingang:nth-of-type(2) .zeichen").count() == 0
+        assert t("web.eingang.zeichen") in await wartet.locator(".zeichen").first.inner_text()
 
 
 @pytest.mark.parametrize("browser", BROWSER)
-async def test_kanal_und_zeitraum(dienst, monat, browser):  # AC-8
+async def test_meldungen_oeffnen_und_zurueck(dienst, monat, browser):  # #191 AC-4
     speicher, _ = monat
-    linkedin = erwartet(speicher, persoenlich=True, kanal="linkedin")
-    woche = erwartet(speicher, persoenlich=True, tage=7)
-    beides = erwartet(speicher, persoenlich=True, kanal="linkedin", tage=7)
-    assert linkedin and len(woche) < len(erwartet(speicher, persoenlich=True)) and not beides
+    fehler = meldung_mit_fehler(speicher)
+    m = speicher.bereiche(anzahl=200)["meldungen"]
+    buendel = Counter(von(u) for u in m["nichts_zu_tun"])
+    assert max(buendel.values()) > 1  # gleichartige vom selben Absender gibt es
+    for groesse in (HANDY, RECHNER):
+        async with seite(dienst, browser, groesse, angemeldet=True, pfad="/#/eingang") as s:
+            await eingang(s)
+            await s.locator(SAMMEL + '[data-bereich="meldungen"]').click()
+            titel = s.locator(".bereiche h2.bereich-titel")
+            await titel.wait_for()
+            assert await titel.inner_text() == t("web.eingang.bereich_meldungen")
+            assert await s.evaluate("document.activeElement.classList.contains('bereich-titel')")
+            abschnitte = [await h.inner_text() for h in await s.locator(".bereiche > h2.abschnitt > span:first-child").all()]
+            assert abschnitte == [t("web.eingang.braucht_dich"), t("web.eingang.nichts_zu_tun")]
+            braucht = s.locator(".bereiche > ul.eingang").first
+            assert await hrefs(s, ".bereiche > ul.eingang:nth-of-type(1)") == [f"#/unterhaltung/{fehler['id']}"]
+            assert await braucht.locator(".zeichen.rot").inner_text() == t("web.eingang.fehler_zeichen")
+            # „Nichts zu tun“: gebündelt je Absender, zusammen alle übrigen Meldungen.
+            nichts = ".bereiche > ul.eingang:nth-of-type(2)"
+            assert await s.locator(nichts + " > li").count() == len(buendel)
+            assert sorted(await hrefs(s, nichts)) == sorted(verweise(m["nichts_zu_tun"]))
+            gebuendelt = s.locator(nichts + " details.buendel > summary").first
+            assert await gebuendelt.inner_text() == texte.text("de", "web.eingang.gebuendelt", n=max(buendel.values()) - 1)
+            await s.get_by_role("button", name="‹ " + t("web.eingang.zurueck")).click()
+            await s.locator(SAMMEL).first.wait_for()
+            assert await s.evaluate("document.activeElement.dataset.bereich") == "meldungen"
+
+
+@pytest.mark.parametrize("browser", BROWSER)
+async def test_kanal_und_zeitraum(dienst, monat, browser):  # früher AC-8; #191 AC-1
+    speicher, _ = monat
+
+    def persoenlich(**f):
+        b = speicher.bereiche(anzahl=20, **f)
+        return verweise(b["wartet"]["unterhaltungen"] + b["persoenlich_neu"]["unterhaltungen"])
+
+    linkedin, woche, beides = persoenlich(kanal="linkedin"), persoenlich(tage=7), persoenlich(kanal="linkedin", tage=7)
+    assert linkedin and len(woche) < len(persoenlich()) and not beides
     async with seite(dienst, browser, angemeldet=True, pfad="/#/eingang") as s:
         await eingang(s)
         kanal = s.get_by_label(t("web.eingang.alle_kanaele"))
         await kanal.select_option(label=t("web.kanal.linkedin"))
-        await warten_auf(s, len(linkedin))
+        await warten_auf_hrefs(s, linkedin)
         zeitraum = s.get_by_label(t("web.eingang.zeitraum"))
         await zeitraum.select_option(label=t("web.eingang.zeitraum_woche"))
-        await s.wait_for_selector(".leer")
-        assert await s.locator(".leer").inner_text() == t("web.eingang.leer") and await zaehlen(s) == 0
+        await s.wait_for_selector(".bereiche .leer")
+        assert await s.locator(".bereiche .leer").inner_text() == t("web.eingang.leer")
         await kanal.select_option(value="")
-        await warten_auf(s, len(woche))
+        await warten_auf_hrefs(s, woche)
         await zeitraum.select_option(value="")
-        await warten_auf(s, len(erwartet(speicher, persoenlich=True)))
+        await warten_auf_hrefs(s, persoenlich())
 
 
 @pytest.mark.parametrize("browser", BROWSER)
-async def test_blaettern_und_alle_arten(dienst, monat, browser):  # AC-9
+async def test_nicht_ausgewaehlte_gruppe_bleibt_sichtbar(dienst, monat, browser):  # #191 AC-3 (#168)
     speicher, _ = monat
-    alle = erwartet(speicher)
-    assert len(alle) > 20
+    gruppe = next(u for u in speicher.bereiche(anzahl=200)["persoenlich_neu"]["unterhaltungen"] if u["art"] == "gruppe")
+    speicher.db.execute("UPDATE unterhaltungen SET gruppe_ausgewaehlt = 0 WHERE id = ?", (gruppe["id"],))
+    assert gruppe["id"] in {u["id"] for u in speicher.bereiche(anzahl=200)["persoenlich_neu"]["unterhaltungen"]}
     async with seite(dienst, browser, angemeldet=True, pfad="/#/eingang") as s:
         await eingang(s)
-        mehr = s.get_by_role("button", name=t("web.eingang.mehr"))
-        assert await mehr.count() == 0  # persönlich sind weniger als ein Abschnitt
-        await s.get_by_role("button", name=t("web.eingang.persoenlich"), exact=True).click()
-        await warten_auf(s, 20)
-        await mehr.click()
-        await warten_auf(s, len(alle))
-        assert await mehr.count() == 0
-        texte = [await z.inner_text() for z in await s.locator(ZEILEN).all()]
-        assert len(set(texte)) == len(texte)
+        assert f"#/unterhaltung/{gruppe['id']}" in await bereich_hrefs(s, 1)
 
 
 @pytest.mark.parametrize("browser", BROWSER)
-async def test_html_in_titeln_bleibt_text(dienst, monat, browser):  # AC-10
+async def test_html_in_titeln_bleibt_text(dienst, monat, browser):  # früher AC-10
     speicher, _ = monat
-    mail = next(u for u in erwartet(speicher, persoenlich=True) if u["konto"]["kanal"] == "mail" and u["titel"])
+    meldung_mit_fehler(speicher, "<img src=x onerror=alert(1)> Fehler")
+    b = speicher.bereiche(anzahl=20)
+    mail = next(u for u in b["wartet"]["unterhaltungen"] + b["persoenlich_neu"]["unterhaltungen"]
+                if u["konto"]["kanal"] == "mail" and u["titel"])
     speicher.db.execute("UPDATE unterhaltungen SET titel = ? WHERE id = ?", ("<img src=x onerror=alert(1)> Fett", mail["id"]))
     async with seite(dienst, browser, angemeldet=True, pfad="/#/eingang") as s:
         await eingang(s)
-        assert await s.locator("ul.eingang img, ul.eingang script").count() == 0
-        assert "<img src=x onerror=alert(1)> Fett" in await s.locator("ul.eingang").inner_text()
+        assert await s.locator(".bereiche img, .bereiche script").count() == 0
+        text = await s.locator(".bereiche").inner_text()
+        assert "<img src=x onerror=alert(1)> Fett" in text and "<img src=x onerror=alert(1)> Fehler" in text
 
 
 MASSE = """() => {
   const f = [], de = document.documentElement;
   if (de.scrollWidth > de.clientWidth) f.push('seitwärts rollbar');
-  for (const e of document.querySelectorAll('a, button, input, select')) {
+  for (const e of document.querySelectorAll('a, button, input, select, summary')) {
     const r = e.getBoundingClientRect();
     if (!r.width) continue;
     if (r.height < 44) f.push('zu niedrig: ' + (e.textContent || e.id).trim() + ' ' + r.height);
@@ -179,172 +206,64 @@ MASSE = """() => {
 }"""
 
 
-async def ausgeblendete_oeffnen(s, speicher):
-    n = speicher.ausgeblendet()["ausgeblendet"]
-    await s.get_by_role("button", name=zahl_text(n)).click()
-    await warten_auf(s, n, VERSTECKT)
+async def meldungen_oeffnen(s):
+    await s.locator(SAMMEL + '[data-bereich="meldungen"]').click()
+    await s.locator(".bereiche h2.bereich-titel").wait_for()
 
 
 @pytest.mark.parametrize("browser", BROWSER)
-async def test_masse_im_eingang(dienst, monat, browser):  # AC-11; #87 AC-10
+async def test_masse_im_eingang(dienst, monat, browser):  # früher AC-11; #191 AC-4
     speicher, _ = monat
+    meldung_mit_fehler(speicher)
     for groesse in (HANDY, RECHNER):
         async with seite(dienst, browser, groesse, angemeldet=True, pfad="/#/eingang") as s:
             await eingang(s)
-            await ausgeblendete_oeffnen(s, speicher)
-            assert not (fehler := await s.evaluate(MASSE)), (groesse, "ausgeblendete offen", fehler)
-            await s.get_by_role("button", name=t("web.eingang.persoenlich"), exact=True).click()
-            await warten_auf(s, 20)
             assert not (fehler := await s.evaluate(MASSE)), (groesse, fehler)
+            await meldungen_oeffnen(s)
+            assert not (fehler := await s.evaluate(MASSE)), (groesse, "Meldungen offen", fehler)
 
 
 @pytest.mark.parametrize("browser", BROWSER)
 @pytest.mark.parametrize("farben", ["light", "dark"])
 @pytest.mark.parametrize("groesse", [HANDY, RECHNER])
-async def test_barrierefreiheit_im_eingang(dienst, monat, browser, farben, groesse):  # AC-11; #87 AC-10
+async def test_barrierefreiheit_im_eingang(dienst, monat, browser, farben, groesse):  # früher AC-11; #191 AC-4
     speicher, _ = monat
+    meldung_mit_fehler(speicher)
     async with seite(dienst, browser, groesse, angemeldet=True, farben=farben, pfad="/#/eingang") as s:
         await eingang(s)
-        await ausgeblendete_oeffnen(s, speicher)
-        verstoesse = [(v["id"], v["help"]) for v in (await axe_modul.Axe().run(s)).response["violations"]]
-        assert not verstoesse, (farben, "ausgeblendete offen", verstoesse)
-        await s.get_by_role("button", name=t("web.eingang.persoenlich"), exact=True).click()
-        await warten_auf(s, 20)
         verstoesse = [(v["id"], v["help"]) for v in (await axe_modul.Axe().run(s)).response["violations"]]
         assert not verstoesse, (farben, verstoesse)
+        await meldungen_oeffnen(s)
+        verstoesse = [(v["id"], v["help"]) for v in (await axe_modul.Axe().run(s)).response["violations"]]
+        assert not verstoesse, (farben, "Meldungen offen", verstoesse)
 
 
-# ---- „Persönlich“, Ausgeblendete, „Doch persönlich“ (#87) ------------------------------------------------------------
-
-@pytest.mark.parametrize("browser", BROWSER)
-async def test_zahl_der_ausgeblendeten_mit_filtern(dienst, monat, browser):  # #87 AC-2
-    speicher, _ = monat
-    alle, mail, woche = speicher.ausgeblendet(), speicher.ausgeblendet(kanal="mail"), speicher.ausgeblendet(kanal="mail", tage=7)
-    assert alle["ausgeblendet"] > mail["ausgeblendet"] > 0 and not speicher.ausgeblendet(kanal="mail", tage=7, wartet=True)["ausgeblendet"]
-    async with seite(dienst, browser, angemeldet=True, pfad="/#/eingang") as s:
-        await eingang(s)
-        await zahl_ist(s, alle["ausgeblendet"])
-        knopf = s.locator("button.zahl")
-        assert await knopf.get_attribute("aria-expanded") == "false"
-        await s.get_by_label(t("web.eingang.alle_kanaele")).select_option(label=t("web.kanal.mail"))
-        await zahl_ist(s, mail["ausgeblendet"])
-        await s.get_by_label(t("web.eingang.zeitraum")).select_option(label=t("web.eingang.zeitraum_woche"))
-        await zahl_ist(s, woche["ausgeblendet"])
-        await s.get_by_role("button", name=t("web.eingang.wartet")).click()
-        await zahl_ist(s, 0)  # ohne Ausgeblendete kein Knopf
-        assert not await knopf.is_visible()
-        await s.get_by_role("button", name=t("web.eingang.wartet")).click()
-        await s.get_by_label(t("web.eingang.alle_kanaele")).select_option(value="")
-        await s.get_by_label(t("web.eingang.zeitraum")).select_option(value="")
-        await zahl_ist(s, alle["ausgeblendet"])
-        await s.get_by_role("button", name=t("web.eingang.persoenlich"), exact=True).click()
-        await warten_auf(s, 20)
-        await zahl_ist(s, 0)  # bei „Persönlich“ aus gibt es nichts auszublenden
-        assert not await knopf.is_visible()
-
-
-@pytest.mark.parametrize("browser", BROWSER)
-async def test_ausgeblendete_zeigen_mit_mehr_anzeigen(dienst, monat, browser):  # #87 AC-3
-    speicher, _ = monat
-    speicher.db.execute("UPDATE unterhaltungen SET art = 'automatisch' WHERE art = 'direkt'")
-    versteckt = erwartet(speicher, persoenlich=False)
-    assert len(versteckt) > 20
-    async with seite(dienst, browser, angemeldet=True, pfad="/#/eingang") as s:
-        await eingang(s)
-        knopf = s.get_by_role("button", name=zahl_text(len(versteckt)))
-        await knopf.click()
-        assert await knopf.get_attribute("aria-expanded") == "true"
-        await warten_auf(s, 20, VERSTECKT)
-        karte = s.locator(".ausgeblendete")
-        assert t("web.eingang.doch_erklaerung") in await karte.inner_text()
-        await karte.get_by_role("button", name=t("web.eingang.mehr")).click()
-        await warten_auf(s, len(versteckt), VERSTECKT)
-        assert await hrefs(s, "ul.ausgeblendet") == [f"#/unterhaltung/{u['id']}" for u in versteckt]
-        assert await karte.get_by_role("button", name=t("web.eingang.mehr")).count() == 0
-        await knopf.click()
-        assert await knopf.get_attribute("aria-expanded") == "false"
-        assert not await karte.is_visible() and await s.locator(VERSTECKT).count() == 0
-
+# ---- „Doch persönlich“ in Meldungen und Rundschreiben (#87) -------------------------------------------------------
 
 @pytest.mark.parametrize("browser", BROWSER)
 async def test_doch_persoenlich_und_zuruecknehmen(dienst, monat, browser):  # #87 AC-4, AC-5
     speicher, _ = monat
-    versteckt = erwartet(speicher, persoenlich=False)
-    kennung, anzahl = Counter(von(u) for u in versteckt).most_common(1)[0]
+    rund = speicher.bereiche(anzahl=200)["rundschreiben"]["unterhaltungen"]
+    kennung, anzahl = Counter(von(u) for u in rund).most_common(1)[0]
     assert anzahl > 1
-    ziel = next(u for u in versteckt if von(u) == kennung)
-    n, vorher = len(versteckt), len(erwartet(speicher, persoenlich=True))
+    ziel = next(u for u in rund if von(u) == kennung)
     async with seite(dienst, browser, angemeldet=True, pfad="/#/eingang") as s:
         await eingang(s)
-        await s.get_by_role("button", name=zahl_text(n)).click()
-        await warten_auf(s, n, VERSTECKT)
-        zeile = s.locator(VERSTECKT).filter(has=s.locator(f'a[href="#/unterhaltung/{ziel["id"]}"]'))
+        await s.locator(SAMMEL + '[data-bereich="rundschreiben"]').click()
+        await s.locator(".bereiche h2.bereich-titel").wait_for()
+        zeile = s.locator(".bereiche > ul.eingang > li").filter(has=s.locator(f'a[href="#/unterhaltung/{ziel["id"]}"]'))
         await zeile.get_by_role("button", name=t("web.eingang.doch")).click()
-        await zahl_ist(s, n - anzahl)
-        await warten_auf(s, n - anzahl, "ul.ausgeblendet > li:has(a.zeile)")
         hinweis = texte.text("de", "web.eingang.doch_hinweis", name=name(ziel))
-        assert hinweis in await s.locator(".ausgeblendete").inner_text()
+        await s.get_by_text(hinweis).wait_for()
         assert {"art": kennung[0], "wert": kennung[1]} in speicher.absender_persoenlich_liste()
-        await warten_auf(s, vorher + anzahl)  # die Hauptliste lädt neu, der Absender steht dort
-        assert f"#/unterhaltung/{ziel['id']}" in await hrefs(s, "ul.eingang")
-        # Zurücknehmen: wieder ausgeblendet, die Zahl stimmt wieder, die Festlegung ist aufgehoben.
+        # Zurücknehmen: die Festlegung ist aufgehoben, der Bereich lädt neu und zeigt den Absender wieder.
         await s.get_by_role("button", name=t("web.eingang.zuruecknehmen")).click()
-        await zahl_ist(s, n)
-        await warten_auf(s, vorher)
-        await warten_auf(s, n, VERSTECKT)
+        await zeile.get_by_role("button", name=t("web.eingang.doch")).wait_for()
         assert speicher.absender_persoenlich_liste() == []
-        # Der ganze Weg: öffnen, „Doch persönlich“, Seite neu laden, der Absender steht in der Inbox.
+        # Der ganze Weg: „Doch persönlich“, zurück zur Übersicht, der Absender steht bei „Neu und persönlich“.
         await zeile.get_by_role("button", name=t("web.eingang.doch")).click()
-        await zahl_ist(s, n - anzahl)
-        await s.reload()
-        await eingang(s)
-        await zahl_ist(s, n - anzahl)
-        assert f"#/unterhaltung/{ziel['id']}" in await hrefs(s, "ul.eingang")
-
-
-@pytest.mark.parametrize("browser", BROWSER)
-async def test_letzter_absender_doch_persoenlich_und_zuruecknehmen(dienst, monat, browser):  # #87 AC-4, AC-5
-    speicher, _ = monat
-    versteckt = erwartet(speicher, persoenlich=False)
-    kennung, anzahl = Counter(von(u) for u in versteckt).most_common(1)[0]
-    assert anzahl == 2
-    for art, wert in {von(u) for u in versteckt} - {kennung}:
-        speicher.absender_persoenlich({"art": art, "wert": wert}, True)
-    assert speicher.ausgeblendet()["ausgeblendet"] == anzahl
-    ziel = next(u for u in erwartet(speicher, persoenlich=False) if von(u) == kennung)
-    async with seite(dienst, browser, angemeldet=True, pfad="/#/eingang") as s:
-        await eingang(s)
-        await s.get_by_role("button", name=zahl_text(anzahl)).click()
-        await warten_auf(s, anzahl, VERSTECKT)
-        zeile = s.locator(VERSTECKT).filter(has=s.locator(f'a[href="#/unterhaltung/{ziel["id"]}"]'))
-        await zeile.get_by_role("button", name=t("web.eingang.doch")).click()
-        await zahl_ist(s, 0)  # nichts mehr ausgeblendet: kein Knopf, aber der Hinweis mit „Zurücknehmen“ bleibt
-        zurueck = s.get_by_role("button", name=t("web.eingang.zuruecknehmen"))
-        await zurueck.wait_for()
-        assert texte.text("de", "web.eingang.doch_hinweis", name=name(ziel)) in await s.locator(".ausgeblendete").inner_text()
-        assert {"art": kennung[0], "wert": kennung[1]} in speicher.absender_persoenlich_liste()
-        await zurueck.click()
-        await zahl_ist(s, anzahl)
-        await warten_auf(s, anzahl, VERSTECKT + ":has(a.zeile)")
-        assert {"art": kennung[0], "wert": kennung[1]} not in speicher.absender_persoenlich_liste()
-        assert await s.locator("button.zahl").get_attribute("aria-expanded") == "true"
-
-
-@pytest.mark.parametrize("browser", BROWSER)
-async def test_ausgeblendete_gruppe_ohne_doch_persoenlich(dienst, monat, browser):  # #87 AC-6
-    speicher, _ = monat
-    gruppe = next(u for u in erwartet(speicher, persoenlich=True) if u["art"] == "gruppe")
-    speicher.db.execute("UPDATE unterhaltungen SET gruppe_ausgewaehlt = 0, titel = ? WHERE id = ?",
-                        ("<img src=x onerror=alert(1)> Runde", gruppe["id"]))
-    versteckt = erwartet(speicher, persoenlich=False)
-    assert gruppe["id"] in {u["id"] for u in versteckt}
-    async with seite(dienst, browser, angemeldet=True, pfad="/#/eingang") as s:
-        await eingang(s)
-        await s.get_by_role("button", name=zahl_text(len(versteckt))).click()
-        await warten_auf(s, len(versteckt), VERSTECKT)
-        zeile = s.locator(VERSTECKT).filter(has=s.locator(f'a[href="#/unterhaltung/{gruppe["id"]}"]'))
-        assert await zeile.get_by_role("button", name=t("web.eingang.doch")).count() == 0
-        assert "<img src=x onerror=alert(1)> Runde" in await zeile.inner_text()
-        assert await s.locator(".ausgeblendete img, .ausgeblendete script").count() == 0
-        doch = s.locator(".ausgeblendete").get_by_role("button", name=t("web.eingang.doch"))
-        assert await doch.count() == len(versteckt) - 1
+        await s.get_by_text(hinweis).wait_for()
+        await s.get_by_role("button", name="‹ " + t("web.eingang.zurueck")).click()
+        await s.locator(SAMMEL).first.wait_for()
+        neu = verweise(u for u in rund if von(u) == kennung)
+        assert set(neu) <= set(await bereich_hrefs(s, 1))

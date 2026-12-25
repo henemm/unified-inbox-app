@@ -524,6 +524,13 @@ _FESTGELEGT = (" EXISTS (SELECT 1 FROM nachrichten pn JOIN persoenliche_absender
                " WHERE pn.unterhaltung_id = u.id)")
 _PERSOENLICH = ("(u.art = 'direkt' OR (u.art = 'gruppe' AND u.gruppe_ausgewaehlt IS 1) OR (u.art != 'gruppe' AND" + _FESTGELEGT + "))")
 _WIRKSAM = "('sicher', 'bestaetigt')"
+# Ein bekannter Kontakt ist beteiligt (erwartet den Namen u): eine fremde Kennung mit Person. Er bleibt persönlich (#191).
+_BEKANNT = (" EXISTS (SELECT 1 FROM beteiligte bb JOIN kennungen bk ON bk.id = bb.kennung_id WHERE bb.unterhaltung_id = u.id"
+            " AND bk.eigen = 0 AND bk.person_id IS NOT NULL AND bk.stand IN " + _WIRKSAM + ")")
+# Zusatzspalten für die Bereiche des Eingangs (erwartet den Namen u): persönlicher Bereich und letzte Nachricht.
+_BEREICH_SPALTEN = (", (u.art NOT IN ('automatisch', 'an_mich', 'rundschreiben') OR" + _FESTGELEGT + " OR" + _BEKANNT
+                    + ") AS persoenlich_bereich, (SELECT n.id FROM nachrichten n WHERE n.unterhaltung_id = u.id"
+                    " ORDER BY n.zeit DESC, n.id DESC LIMIT 1) AS letzte_id")
 # Eine Kennung, die Claude sehen darf: Sie kommt in mindestens einer Unterhaltung vor, die Claude sehen darf.
 # Erwartet den Namen kn (kennungen).
 _KENNUNG_FUER_CLAUDE = (
@@ -2743,10 +2750,7 @@ class Speicher:
             seite = self.unterhaltungen(vor=marke, anzahl=ABSCHNITT_HOECHSTENS if wartet else anzahl, kanal=kanal,
                                         art=art, seit=seit, fuer_claude=fuer_claude, persoenlich=persoenlich)
             for u in seite["unterhaltungen"]:
-                letzte = u["letzte"]
-                u["wartet_auf_dich"] = bool(u["art"] == "direkt" and letzte and regeln.offen(
-                    letzte["richtung"], letzte["zeit"], "", False, jetzt, self.antwortfrist_stunden, self.offen_tage,
-                    self.warte_stunden) == "wartet_auf_mich" and not self._erledigt(u["id"], letzte["id"]))
+                u["wartet_auf_dich"] = u["art"] == "direkt" and self._wartet(u["id"], u["letzte"], jetzt)
                 if u["wartet_auf_dich"] or not wartet:
                     liste.append(u)
             marke = seite["weiter"]
@@ -2756,6 +2760,56 @@ class Speicher:
                 break
         mehr, liste = len(liste) > anzahl, liste[:anzahl]
         return {"unterhaltungen": liste, "weiter": _marke(liste[-1]["letzte_zeit"], liste[-1]["id"]) if mehr else None}
+
+    def _wartet(self, unterhaltung_id: int, letzte, jetzt: str) -> bool:
+        """Wartet die letzte Nachricht auf meine Antwort (die Regel von `regeln.offen`) und ist nicht abgehakt?"""
+        return bool(letzte and regeln.offen(letzte["richtung"], letzte["zeit"], "", False, jetzt, self.antwortfrist_stunden,
+                                            self.offen_tage, self.warte_stunden) == "wartet_auf_mich"
+                    and not self._erledigt(unterhaltung_id, letzte["id"]))
+
+    @staticmethod
+    def _zeitraum(tage, jetzt) -> tuple[str, str | None]:
+        """Prüft `tage` und liefert (jetzt, ältester Zeitpunkt des Zeitraums oder nichts)."""
+        if tage is not None and (isinstance(tage, bool) or not isinstance(tage, int) or not 1 <= tage <= TAGE_HOECHSTENS):
+            raise Fehler("eingabe")
+        jetzt = _jetzt() if jetzt is None else regeln.zeitpunkt_lesen(jetzt)
+        return jetzt, None if tage is None else regeln.offen_seit(jetzt, tage)
+
+    def _bereich(self, z, jetzt: str) -> str:
+        """In welchen Bereich des Eingangs eine Unterhaltung gehört, nur nach festen Regeln (#191)."""
+        if z["persoenlich_bereich"]:
+            letzte = z["letzte_id"] and self._eins("SELECT id, richtung, zeit FROM nachrichten WHERE id = ?", z["letzte_id"])
+            return "wartet" if z["art"] == "direkt" and self._wartet(z["id"], letzte, jetzt) else "persoenlich_neu"
+        if z["art"] == "rundschreiben":
+            return "rundschreiben"
+        fehler = regeln.fehler_betreff(z["titel"]) and not (z["letzte_id"] and self._erledigt(z["id"], z["letzte_id"]))
+        return "braucht_dich" if fehler else "nichts_zu_tun"
+
+    def bereiche(self, anzahl: int = ABSCHNITT_VORGABE, kanal: str | None = None, tage: int | None = None,
+                 jetzt: str | None = None, fuer_claude: bool = False) -> dict:
+        """Der Eingang in Bereichen (#191): {wartet, persoenlich_neu, rundschreiben: {zahl, unterhaltungen},
+        meldungen: {zahl, braucht_dich, nichts_zu_tun}, fehler}. Persönlich ist alles außer Meldungen (Art `automatisch`,
+        `an_mich`) und Rundschreiben; bekannte Kontakte und festgelegte Absender bleiben persönlich. `fehler` sind die
+        Meldungen mit einem Fehlerwort im Betreff, solange nicht abgehakt; sie stehen in „Braucht dich“. Nichts wird
+        ausgeblendet. `zahl` zählt den ganzen Bereich, die Listen sind je höchstens ein Abschnitt. Filter wie `eingang`."""
+        anzahl = _anzahl(anzahl)
+        jetzt, seit = self._zeitraum(tage, jetzt)
+        sql, werte = self._unterhaltung_filter(kanal, None, None, None, fuer_claude, seit, None)
+        sql = sql.replace(" FROM unterhaltungen u ", _BEREICH_SPALTEN + " FROM unterhaltungen u ", 1)
+        teile = {name: [] for name in ("wartet", "persoenlich_neu", "braucht_dich", "nichts_zu_tun", "rundschreiben")}
+        for z in self.db.execute(sql + " ORDER BY u.letzte_zeit DESC, u.id DESC", werte).fetchall():
+            teile[self._bereich(z, jetzt)].append(z)
+
+        def abschnitt(name: str) -> list[dict]:
+            return [self._unterhaltung_aus(z) | {"wartet_auf_dich": name == "wartet"} for z in teile[name][:anzahl]]
+
+        braucht_dich = abschnitt("braucht_dich")
+        return {"wartet": {"zahl": len(teile["wartet"]), "unterhaltungen": abschnitt("wartet")},
+                "persoenlich_neu": {"zahl": len(teile["persoenlich_neu"]), "unterhaltungen": abschnitt("persoenlich_neu")},
+                "meldungen": {"zahl": len(teile["braucht_dich"]) + len(teile["nichts_zu_tun"]), "braucht_dich": braucht_dich,
+                              "nichts_zu_tun": abschnitt("nichts_zu_tun")},
+                "rundschreiben": {"zahl": len(teile["rundschreiben"]), "unterhaltungen": abschnitt("rundschreiben")},
+                "fehler": braucht_dich}
 
     def ausgeblendet(self, kanal: str | None = None, art: str | None = None, wartet: bool = False, tage: int | None = None,
                      jetzt: str | None = None, fuer_claude: bool = False) -> dict:
