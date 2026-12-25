@@ -156,3 +156,81 @@ async def test_person_seite_barrierefrei_und_masse(dienst, ida, browser, farben)
             assert not await s.evaluate("() => document.documentElement.scrollWidth > document.documentElement.clientWidth")
             ergebnis = await axe_modul.Axe().run(s)
             assert not [(v["id"], v["help"]) for v in ergebnis.response["violations"]], (browser, farben)
+
+
+# ---- #69: „Woher du sie kennst“ (docs/specs/fast/woher-du-sie-kennst.md, Entwurf A) ----------------------------------
+
+def _fakt_ende(speicher, nr):
+    """Der Satzteil nach dem Kanal, wie ihn die Seite für den ersten Kontakt zeigt."""
+    erster = speicher.person(nr)["woher"]["erster"]
+    vorlage = t("web.person.woher_erster_ich" if erster["wer"] == "ich" else "web.person.woher_erster_person")
+    return erster, vorlage.split("{kanal}")[1].replace("{name}", speicher.person(nr)["name"])
+
+
+async def _knoepfe(bereich):
+    return [x.strip() for x in await bereich.locator("button").all_inner_texts()]
+
+
+@pytest.mark.parametrize("browser", BROWSER)
+async def test_ac9_woher_in_drei_zustaenden_und_beim_aendern(dienst, ida, browser):
+    """AC-9: Zeile „Erster Kontakt …“, darunter leer mit „Selbst schreiben“, Karte „von Claude“ mit Beleg, „Stimmt nicht“
+    und „Ändern“ oder „von dir“ mit „Ändern“; Ändern zeigt Textfeld, Hinweis, „Speichern“, „Abbrechen“."""
+    speicher, nr = ida
+    erster, ende = _fakt_ende(speicher, nr)
+    pfad = f"/#/personen/{nr}"
+    async with seite(dienst, browser, HANDY, angemeldet=True, pfad=pfad) as s:
+        w = abschnitt(s, "woher")
+        await w.locator(".fakt").wait_for()
+        fakt = await w.locator(".fakt").inner_text()
+        assert fakt.startswith(t("web.person.woher_erster_ich").split("{datum}")[0]) and fakt.endswith(ende)
+        assert (await w.locator(".fakt b").inner_text()).endswith(t("web.kanal." + erster["kanal"]))
+        # leer
+        assert t("web.person.woher_leer") in await w.inner_text()
+        assert await _knoepfe(w) == [t("web.person.woher_selbst")]
+
+    # von Claude
+    speicher.woher_schreiben(nr, "Ihr kennt euch vom Hoffest.", [erster["nachricht"]])
+    async with seite(dienst, browser, HANDY, angemeldet=True, pfad=pfad) as s:
+        w = abschnitt(s, "woher")
+        await w.locator(".einordnung").wait_for()
+        text = await w.inner_text()
+        assert "Ihr kennt euch vom Hoffest." in text and t("web.person.von_claude") in text
+        beleg = w.locator(".einordnung a")
+        assert (await beleg.inner_text()).startswith(t("web.person.woher_beleg").split("{datum}")[0])
+        assert (await beleg.get_attribute("href")).startswith("#/unterhaltung/")
+        assert await _knoepfe(w) == [t("web.person.woher_stimmt_nicht"), t("web.person.woher_aendern")]
+        # Ändern: Textfeld, Hinweis, Speichern, Abbrechen; Speichern macht daraus den eigenen Text.
+        await w.get_by_role("button", name=t("web.person.woher_aendern")).click()
+        assert await w.locator("textarea").input_value() == "Ihr kennt euch vom Hoffest."
+        assert t("web.person.woher_hinweis") in await w.inner_text()
+        assert await _knoepfe(w) == [t("web.person.woher_speichern"), t("web.person.woher_abbrechen")]
+        await w.locator("textarea").fill("Nachbarin vom Hof.")
+        await w.get_by_role("button", name=t("web.person.woher_speichern")).click()
+        # eigen
+        await w.locator(".eigen").wait_for()
+        assert "Nachbarin vom Hof." in await w.inner_text() and t("web.person.woher_von_dir") in await w.inner_text()
+        assert await _knoepfe(w) == [t("web.person.woher_aendern")]
+        assert speicher.person(nr)["woher"]["herkunft"] == "ich"
+        # Abbrechen lässt alles, wie es war; leer speichern gibt das Feld frei.
+        await w.get_by_role("button", name=t("web.person.woher_aendern")).click()
+        await w.get_by_role("button", name=t("web.person.woher_abbrechen")).click()
+        assert await _knoepfe(w) == [t("web.person.woher_aendern")]
+        await w.get_by_role("button", name=t("web.person.woher_aendern")).click()
+        await w.locator("textarea").fill("")
+        await w.get_by_role("button", name=t("web.person.woher_speichern")).click()
+        await w.get_by_role("button", name=t("web.person.woher_selbst")).wait_for()
+        assert speicher.person(nr)["woher"]["text"] is None
+
+
+@pytest.mark.parametrize("browser", BROWSER)
+async def test_ac9_stimmt_nicht_nimmt_claudes_text_zurueck(dienst, ida, browser):
+    """AC-9: „Stimmt nicht“ an der Karte von Claude verwirft den Text; danach steht wieder der Leer-Hinweis."""
+    speicher, nr = ida
+    erster = speicher.person(nr)["woher"]["erster"]
+    speicher.woher_schreiben(nr, "Ihr kennt euch vom Hoffest.", [erster["nachricht"]])
+    async with seite(dienst, browser, RECHNER, angemeldet=True, pfad=f"/#/personen/{nr}") as s:
+        w = abschnitt(s, "woher")
+        await w.get_by_role("button", name=t("web.person.woher_stimmt_nicht")).click()
+        await w.get_by_role("button", name=t("web.person.woher_selbst")).wait_for()
+        assert speicher.person(nr)["woher"]["text"] is None
+        assert speicher.db.execute("SELECT stand FROM einordnungen WHERE art = 'woher'").fetchone()[0] == "verworfen"

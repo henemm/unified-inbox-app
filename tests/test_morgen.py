@@ -95,9 +95,10 @@ def test_argumente_erlauben_nur_werkzeuge_des_konnektors(einst):
 
 
 def test_nur_lesen_und_den_ueberblick_schreiben():
-    # Die Sitzung darf einordnen nur mit dem Überblick; alles andere Schreibende bleibt dem Betreiber und dem Gespräch.
+    # Die Sitzung darf einordnen nur mit dem Überblick und dem Woher-Text (#69, AC-8); alles andere Schreibende bleibt
+    # dem Betreiber und dem Gespräch.
     assert set(morgen.WERKZEUGE) <= set(konnektor.WERKZEUGE)
-    assert {n for n in morgen.WERKZEUGE if n.endswith("_schreiben")} == {"ueberblick_schreiben"}
+    assert {n for n in morgen.WERKZEUGE if n.endswith("_schreiben")} == {"ueberblick_schreiben", "woher_schreiben"}
     assert not {"einschaetzung_setzen", "zusage_merken", "notiz_schreiben", "merkmal_setzen"} & set(morgen.WERKZEUGE)
 
 

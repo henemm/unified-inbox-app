@@ -85,6 +85,11 @@ Entschieden mit Paket 14a (#37) am 23.12.2026.
 - **Entscheidung:** Für eine Person mit „Nicht für Claude“ gibt es kein Nachschlagen im Internet. Es bleibt nur der LinkedIn-Suchverweis zum Selbstöffnen. Das gilt auch für Personen, die nach den Regeln der Ausnahmen „im Zweifel verborgen“ sind.
 - **Warum:** Das Kennzeichen heißt, Claude bekommt nichts über diese Person. Das Nachschlagen läuft über eine Claude-Sitzung, also bekäme sie zumindest Name und Firma. Die vorsichtige Variante lässt sich jederzeit lockern, die andere nicht zurücknehmen.
 
+### „Woher du sie kennst“ (#69)
+
+- **Entscheidung (25.12.2026):** Claude schreibt den Anlass in der Morgen-Sitzung, nach dem Tagesüberblick, für höchstens 15 Personen je Lauf (zuerst die mit erstem Kontakt in den letzten 7 Tagen, dann nach letztem Kontakt). Ohne belegbaren Anlass lässt Claude die Person aus. Einen Sonderlauf für den ganzen Bestand gibt es nicht; der Bestand füllt sich so nach und nach. Der Abgleich mit LinkedIn (#10) gehört nicht dazu.
+- **Warum:** Die Morgen-Sitzung läuft ohnehin täglich über das Abo, braucht keinen eigenen Zeitgeber und keine eigenen Zugänge; 15 je Lauf halten Dauer und Verbrauch klein. Der LinkedIn-Abgleich ist eine eigene Aufgabe mit eigenen Regeln. Umkehrbar: Zahl und Zeitpunkt lassen sich ändern, ohne Daten anzufassen.
+
 ### Kalender: abgesagte Termine
 
 - **Entscheidung (24.12.2026):** Ein abgesagter Termin wird ausgeblendet, nicht gelöscht. Er bleibt mit Teilnehmern und seiner Verbindung zu Nachrichten gespeichert; wird die Absage zurückgenommen, erscheint er wieder.
