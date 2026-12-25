@@ -4,22 +4,9 @@ rootdir: .
 configfile: pytest.ini
 plugins: aiohttp-1.1.1, asyncio-1.5.0
 asyncio: mode=Mode.AUTO, debug=False, asyncio_default_fixture_loop_scope=function, asyncio_default_test_loop_scope=function
-collected 338 items
+collected 55 items
 
-tests/test_woher.py ................                                     [  4%]
-tests/test_oberflaeche_person_seite.py ................................. [ 14%]
-......                                                                   [ 16%]
-tests/test_herkunft.py ................                                  [ 21%]
-tests/test_herkunft_vorschlagen.py ..........                            [ 23%]
-tests/test_konnektor.py ................................................ [ 38%]
-..........                                                               [ 41%]
-tests/test_morgen.py .....................                               [ 47%]
-tests/test_personen.py ........................................          [ 59%]
-tests/test_personen_web.py ........                                      [ 61%]
-tests/test_texte.py ......                                               [ 63%]
-tests/test_speicher.py ................................................. [ 77%]
-.........                                                                [ 80%]
-tests/test_dienst.py .......................................             [ 92%]
-tests/test_oberflaeche_personen.py ...........................           [100%]
+tests/test_woher.py ................                                     [ 29%]
+tests/test_dienst.py .......................................             [100%]
 
-======================= 338 passed in 182.55s (0:03:02) ========================
+============================== 55 passed in 8.08s ==============================

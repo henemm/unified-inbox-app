@@ -1550,6 +1550,8 @@ class Speicher:
         bleibt im Verlauf). Leer setzt den geltenden auf `verworfen` ohne Beleg-Sperre; das Feld ist wieder frei für Claude.
         Antwort: `woher` wie in `person()`."""
         self._nur_ich(wer)
+        if not isinstance(text, str):
+            raise Fehler("eingabe")  # null ist kein leerer Text: nur "" gibt das Feld frei
         text = regeln.text_lesen(text, EINORDNUNG_TEXT, "eingabe")
         with self._schreiben() as db:
             nummer = self._person_zeile(person_id)["id"]

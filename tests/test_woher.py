@@ -207,6 +207,12 @@ async def test_ac6_web_speichert_eigenen_text_und_leer(web):
     assert welt.s.person(nr)["woher"]["text"] is None
     welt.s.woher_schreiben(nr, "Vom Hoffest 2024.", [n[1]])  # Claude darf wieder schreiben
     assert (await client.post(f"/api/personen/{nr}/woher", json={}, headers=MIT)).status == 400
+    # F001: text muss ein String sein; null oder eine Zahl lehnt der Dienst ab und ändert nichts.
+    await client.post(f"/api/personen/{nr}/woher", json={"text": "Nachbarin vom Hof."}, headers=MIT)
+    for falsch in (None, 5, ["x"]):
+        antwort = await client.post(f"/api/personen/{nr}/woher", json={"text": falsch}, headers=MIT)
+        assert antwort.status == 400 and (await antwort.json())["fehler"] == "eingabe"
+    assert welt.s.person(nr)["woher"]["text"] == "Nachbarin vom Hof."
     assert (await client.post(f"/api/personen/{nr}/woher", json={"text": "x"})).status == 401
     assert (await client.post("/api/personen/999/woher", json={"text": "x"}, headers=MIT)).status == 404
 
