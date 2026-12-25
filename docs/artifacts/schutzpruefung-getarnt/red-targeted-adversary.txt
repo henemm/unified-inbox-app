@@ -1,0 +1,27 @@
+============================= test session starts ==============================
+platform darwin -- Python 3.12.15, pytest-9.2.0, pluggy-1.7.0
+rootdir: /Users/hem/Developer/unified-inbox-app/.claude/worktrees/issue-190-schutzpruefung
+configfile: pytest.ini
+plugins: aiohttp-1.1.1, asyncio-1.5.0
+asyncio: mode=Mode.AUTO, debug=False, asyncio_default_fixture_loop_scope=function, asyncio_default_test_loop_scope=function
+collected 79 items
+
+tests/test_entwurf_pruefung.py ......................................... [ 51%]
+................FFFFF....F.FF..FFFFFF.                                   [100%]
+
+=========================== short test summary info ============================
+FAILED tests/test_entwurf_pruefung.py::test_nackte_domain_mit_pfad_auch_ohne_ascii_ist_ein_link[Melde dich auf b\xfccher-shop.com/login an]
+FAILED tests/test_entwurf_pruefung.py::test_nackte_domain_mit_pfad_auch_ohne_ascii_ist_ein_link[Siehe m\xfcller.example/x]
+FAILED tests/test_entwurf_pruefung.py::test_nackte_domain_mit_pfad_auch_ohne_ascii_ist_ein_link[Siehe \u0436\u0443\u043a.example/x]
+FAILED tests/test_entwurf_pruefung.py::test_nackte_domain_mit_pfad_auch_ohne_ascii_ist_ein_link[Siehe evil.xn--p1ai/login]
+FAILED tests/test_entwurf_pruefung.py::test_nackte_domain_mit_pfad_auch_ohne_ascii_ist_ein_link[Siehe 192.0.2.4/login]
+FAILED tests/test_entwurf_pruefung.py::test_ideographischer_punkt_ist_ein_punkt[Siehe evil\u3002example/login]
+FAILED tests/test_entwurf_pruefung.py::test_ideographischer_punkt_ist_ein_punkt[Siehe evil\uff61example/login]
+FAILED tests/test_entwurf_pruefung.py::test_unsichtbare_zeichen_werden_entfernt[Schreib an evil\ufe0f@fremd.example]
+FAILED tests/test_entwurf_pruefung.py::test_iban_mit_weiteren_trennern_ist_genau_ein_iban_fund[.]
+FAILED tests/test_entwurf_pruefung.py::test_iban_mit_weiteren_trennern_ist_genau_ein_iban_fund[/]
+FAILED tests/test_entwurf_pruefung.py::test_iban_mit_weiteren_trennern_ist_genau_ein_iban_fund[\n]
+FAILED tests/test_entwurf_pruefung.py::test_link_mit_port_und_pfad_auch_bei_ungelisteter_endung
+FAILED tests/test_entwurf_pruefung.py::test_ausgeschriebene_vielfache_sind_ein_betrag[Das kostet 2 Millionen Euro-Angebot \xfcber 2 Mio. EUR]
+FAILED tests/test_entwurf_pruefung.py::test_ausgeschriebene_vielfache_sind_ein_betrag[Das kostet 5 T\u20ac-Angebot \xfcber 5.000 EUR]
+======================== 14 failed, 65 passed in 0.05s =========================
