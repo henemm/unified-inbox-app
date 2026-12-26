@@ -198,6 +198,32 @@ def kennung_lesen(art, wert, landesvorwahl: str = "49") -> tuple[str, str]:
     return art, wert
 
 
+def original_adresse(kanal, art, beteiligte, landesvorwahl: str = "49") -> str:
+    """Adresse, die die Unterhaltung in der Original-App öffnet, oder ein leerer Text (#212).
+
+    Nur für eine direkte Unterhaltung mit genau einem Gegenüber. Die Adresse öffnet die Unterhaltung, nie die einzelne
+    Nachricht, und verändert an der Quelle nichts. WhatsApp und Signal brauchen eine Telefonnummer, iMessage eine Nummer
+    oder Mailadresse. LinkedIn bekommt keine: Die Schnittstelle liefert keine Adresse, die die Unterhaltung öffnet.
+    """
+    if art != "direkt" or kanal not in ("whatsapp", "signal", "imessage") or not isinstance(beteiligte, list):
+        return ""
+    try:
+        kennungen = {kennung_lesen(kanal, wert, landesvorwahl) for wert in beteiligte}
+    except Fehler:
+        return ""
+    if len(kennungen) != 1:
+        return ""
+    art_kennung, wert = kennungen.pop()
+    if art_kennung == "telefon":
+        if kanal == "whatsapp":
+            return "https://wa.me/" + wert[1:]
+        if kanal == "signal":
+            return "https://signal.me/#p/" + urllib.parse.quote(wert, safe="")
+    if kanal == "imessage" and art_kennung in ("telefon", "mail"):
+        return "imessage://" + urllib.parse.quote(wert, safe="")
+    return ""
+
+
 def zeitpunkt_lesen(wert) -> str:
     """Zeitpunkt mit Zeitzone (ISO 8601) als UTC in der Form JJJJ-MM-TTTHH:MM:SSZ; so lässt er sich als Text ordnen.
 

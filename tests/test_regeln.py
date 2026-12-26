@@ -408,3 +408,37 @@ def test_fehler_betreff_erkennt_fehlerwoerter(titel):
 ])
 def test_fehler_betreff_ignoriert_aehnliche_woerter(titel):
     assert regeln.fehler_betreff(titel) is False
+
+
+# ---- Verweis „Im Original öffnen“ (#212, AC-1, 2, 4, 6) --------------------------------------------------------------
+
+NUMMER = "+49 151 5550101"  # erfunden
+
+
+@pytest.mark.parametrize("kanal, beteiligte, erwartet", [
+    ("whatsapp", [NUMMER], "https://wa.me/491515550101"),
+    ("whatsapp", ["491515550101@s.whatsapp.net"], "https://wa.me/491515550101"),
+    ("whatsapp", [], ""), ("whatsapp", ["Ida"], ""), ("whatsapp", [NUMMER, "+49 151 5550102"], ""),
+    ("signal", [NUMMER], "https://signal.me/#p/%2B491515550101"),
+    ("signal", ["ida.17"], ""), ("signal", [], ""),
+    ("imessage", ["+491515550101"], "imessage://%2B491515550101"),
+    ("imessage", ["anna@beispiel.example"], "imessage://anna%40beispiel.example"),
+    ("imessage", ["+491515550101", "anna@beispiel.example"], ""),
+    ("linkedin", ["https://www.linkedin.com/in/ida-sommer-erfunden"], ""),
+    ("mail", ["anna@beispiel.example"], ""), ("unbekannt", [NUMMER], ""),
+])
+def test_original_adresse_direkt(kanal, beteiligte, erwartet):
+    assert regeln.original_adresse(kanal, "direkt", beteiligte) == erwartet
+
+
+@pytest.mark.parametrize("kanal", ["whatsapp", "signal", "imessage"])
+def test_original_adresse_gruppe_ist_leer(kanal):
+    assert regeln.original_adresse(kanal, "gruppe", ["+491515550101"]) == ""
+
+
+@pytest.mark.parametrize("kennung", ["a/b?c#d e", "javascript:alert(1)", "../x", "+49 151 5550101/?#", "a b@beispiel.example"])
+def test_original_adresse_nur_prozentkodiert_oder_leer(kennung):
+    for kanal in ("whatsapp", "signal", "imessage"):
+        adresse = regeln.original_adresse(kanal, "direkt", [kennung])
+        assert adresse == "" or (adresse.split("//", 1)[-1].split("#p/")[-1].replace("%", "").replace("@", "").replace(".", "").replace("-", "").replace("_", "").replace("+", "").isalnum()
+                                 and not any(z in adresse.split("://", 1)[1].replace("signal.me/#p/", "").replace("wa.me/", "") for z in " /?#:"))

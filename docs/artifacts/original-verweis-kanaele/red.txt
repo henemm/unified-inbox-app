@@ -1,0 +1,4 @@
+FAILED tests/test_annahme_imessage.py::test_zeile_traegt_die_adresse_der_unterhaltung[mehr0-imessage://%2B491515550101]
+FAILED tests/test_annahme_imessage.py::test_zeile_traegt_die_adresse_der_unterhaltung[mehr1-imessage://anna%40beispiel.example]
+FAILED tests/test_annahme_imessage.py::test_zeile_traegt_die_adresse_der_unterhaltung[mehr2-]
+25 failed, 249 deselected in 0.41s

@@ -1119,7 +1119,18 @@ Spec: `docs/specs/fast/kanal-verweis-eingang.md` (#170, Variante B vom 25.12.202
 - **Mail:** `mail.rohnachricht` setzt `adresse` = `message://%3C<Message-ID>%3E` (ohne spitze Klammern, prozentkodiert; `mail.mail_adresse`), leer ohne Message-ID oder wenn die Adresse länger als 2000 Zeichen würde (Grenze des Speichers).
 - **Speicher:** Die Unterhaltungszeile nennt `letzte.adresse` (leer, wenn unbekannt); keine neue Spalte.
 - **Oberfläche:** `zeile()` (Eingang und „Heute“) mit `kanalKachel`, Konto-Zeile bei Mail (`web.eingang.konto`) und `originalPfeil` (`web.eingang.original`); der Pfeil ist ein eigener Link im `li` neben `a.zeile` und gibt weder Tipp noch Wischen an die Zeile weiter.
-- **Offen:** Verweise für WhatsApp, Signal, iMessage und LinkedIn aus den Abrufern und der Verweis auf die einzelne Mail in Gmail im Browser sind #212.
+- **Weiter mit #212:** siehe unten.
+
+## Stand der Technik nach #212 (Im Original öffnen für Chat-Kanäle)
+
+Spec: `docs/specs/fast/original-verweis-kanaele.md` (#212).
+
+- **Eine Stelle:** `regeln.original_adresse(kanal, art, beteiligte)` liefert die Adresse oder einen leeren Text; nur `art == "direkt"` mit genau einem Gegenüber (Kennungen über `kennung_lesen` vereinheitlicht). WhatsApp: Telefonnummer → `https://wa.me/<Ziffern>`; Signal: Telefonnummer → `https://signal.me/#p/<+Nummer, prozentkodiert>`; iMessage: Nummer oder Mailadresse → `imessage://<prozentkodiert>`; LinkedIn, Mail und alles Ungültige → leer. Der Pfeil öffnet die Unterhaltung, nie die einzelne Nachricht.
+- **iMessage:** `annahme_imessage._abbilden` setzt `adresse` auf jeder Rohnachricht (bei Gruppen leer); der Speicher trägt sie als `letzte.adresse` in die Zeile, der Pfeil aus #170 erscheint von selbst.
+- **WhatsApp und Signal:** Regel fertig und getestet; der Abrufer über Beeper folgt mit #5 und ruft sie auf.
+- **LinkedIn:** kein Verweis; die Schnittstelle liefert nur eine eigene Gesprächskennung, die Profiladresse öffnete das Profil statt der Unterhaltung.
+- **Gmail im Browser:** geprüft, nicht gebaut. `rfc822msgid:` setzt ein Gmail-Konto und das passende angemeldete Konto im Browser voraus; beides weiß der Dienst nicht. Mail behält `message://` (Apple Mail).
+- **Tests:** `tests/test_regeln.py` (`original_adresse`), `tests/test_annahme_imessage.py` (`test_zeile_traegt_die_adresse_der_unterhaltung`).
 
 ## Stand der Technik nach #120 (Antworten in der Unterhaltung)
 

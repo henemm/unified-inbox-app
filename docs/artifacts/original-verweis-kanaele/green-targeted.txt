@@ -1,0 +1,12 @@
+============================= test session starts ==============================
+platform darwin -- Python 3.12.15, pytest-9.2.0, pluggy-1.7.0
+rootdir: /Users/hem/Developer/unified-inbox-app/.claude/worktrees/typed-fluttering-ritchie
+configfile: pytest.ini
+plugins: aiohttp-1.1.1, asyncio-1.5.0
+asyncio: mode=Mode.AUTO, debug=False, asyncio_default_fixture_loop_scope=function, asyncio_default_test_loop_scope=function
+collected 281 items / 256 deselected / 25 selected
+
+tests/test_regeln.py ......................                              [ 88%]
+tests/test_annahme_imessage.py ...                                       [100%]
+
+====================== 25 passed, 256 deselected in 0.24s ======================
