@@ -554,7 +554,7 @@ async def test_zeile_spaeter_unter_gesammelt(dienst, monat, browser, groesse):  
         await uhr(s, jetzt)
         await eingang(s)
         ohne = await sammel_stand(s)
-        assert [x for x, _ in ohne] == ["meldungen", "rundschreiben"]  # ohne Zurückgestellte keine Zeile „Später“
+        assert [x for x, _ in ohne] == ["sammel"]  # ohne Zurückgestellte keine Zeile „Später“
         # Genau eine: „<Name> · <wann>“ und die Zahl 1.
         speicher.handgriff("spaeter", a["id"], bis=iso(spaet))
         await s.reload()

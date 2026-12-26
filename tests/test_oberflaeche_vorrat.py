@@ -199,7 +199,15 @@ async def test_zuschneiden_nach_30_tagen_auch_bei_unveraendertem_stand(dienst, m
 @pytest.mark.parametrize("browser", BROWSER)
 async def test_ohne_netz_gleicher_inhalt_wie_mit_netz(dienst, monat, browser):  # AC-4
     speicher, _ = monat
-    unterhaltung = speicher.unterhaltungen()["unterhaltungen"][0]["id"]
+    # Bewertungen von Claude (#293): Eingang nach Dringlichkeit und Karte müssen ohne Netz gleich aussehen.
+    sichtbar = [u["id"] for u in speicher.unterhaltungen(anzahl=200, fuer_claude=True)["unterhaltungen"]]
+    for nummer, einschaetzung in zip(sichtbar, ("wartet_auf_dich", "zur_kenntnis", "rundschreiben", "meldung_braucht_dich", "antwort_auf_dich")):
+        belege = [n["id"] for n in speicher.nachrichten(nummer, anzahl=200)["nachrichten"]]
+        antwort = {"antwort": {"beantwortet": "nein", "reaktion": "info", "am_zug": "du", "naechster_schritt": "Nachfragen."}} \
+            if einschaetzung == "antwort_auf_dich" and any(n["richtung"] == "ausgehend" for n in speicher.nachrichten(nummer, anzahl=200)["nachrichten"]) else {}
+        speicher.bewertung_setzen(nummer, {"kurzfassung": f"Satz zu {einschaetzung}.", "einschaetzung": einschaetzung, "wichtig": False,
+                                           "grund": "erfundener Grund", "kernpunkte": [{"art": "frist", "text": "x", "datum": "2027-01-13"}], **antwort}, belege)
+    unterhaltung = sichtbar[0]
     seiten = ("#/heute", "#/eingang", "#/eingang/wartet", f"#/unterhaltung/{unterhaltung}")
     async with seite(dienst, browser, HANDY, angemeldet=True) as s:
         await vorrat_gefuellt(s)

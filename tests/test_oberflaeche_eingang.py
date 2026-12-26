@@ -91,17 +91,20 @@ async def test_bereiche_untereinander(dienst, monat, browser):  # #191 AC-4
         assert await erstes.inner_text() == texte.text("de", "web.eingang.fehler_meldung", betreff="Sicherung Heimserver fehlgeschlagen")
         assert await erstes.get_attribute("href") == f"#/unterhaltung/{fehler['id']}"
         ueberschriften = [await h.inner_text() for h in await s.locator(".bereiche > h2.abschnitt > span:first-child").all()]
-        assert ueberschriften == [t("web.eingang.bereich_wartet"), t("web.eingang.bereich_persoenlich_neu"), t("web.eingang.gesammelt")]
+        # Entwurf A (#293): ohne Bewertung von Claude folgen die Gruppen den festen Regeln.
+        assert ueberschriften == [t("web.eingang.gruppe_braucht_dich"), t("web.eingang.gruppe_uebrige")]
         assert await bereich_hrefs(s, 0) == verweise(b["wartet"]["unterhaltungen"])
         assert await bereich_hrefs(s, 1) == verweise(b["persoenlich_neu"]["unterhaltungen"])
         assert await s.locator(".filter button.chip").count() == 0  # „Persönlich“ und „Wartet auf dich“ entfallen
-        # Meldungen und Rundschreiben je als eine gesammelte Zeile mit Zahl und ersten Absendern.
-        assert [await k.get_attribute("data-bereich") for k in await s.locator(SAMMEL).all()] == ["meldungen", "rundschreiben"]
-        meldungen = s.locator(SAMMEL + '[data-bereich="meldungen"]')
-        assert await meldungen.locator(".anzahl").inner_text() == str(b["meldungen"]["zahl"])
-        assert t("web.eingang.bereich_meldungen") in await meldungen.inner_text()
-        rundschreiben = await s.locator(SAMMEL + '[data-bereich="rundschreiben"] .namen').inner_text()
-        assert name(b["rundschreiben"]["unterhaltungen"][0]) in rundschreiben
+        # Meldungen und Rundschreiben zusammen als eine Sammelzeile mit Zahl und ersten Absendern (ohne Bewertung keine Aussage).
+        assert [await k.get_attribute("data-bereich") for k in await s.locator(SAMMEL).all()] == ["sammel"]
+        sammel = s.locator(SAMMEL + '[data-bereich="sammel"]')
+        gesammelt = b["rundschreiben"]["zahl"] + len(b["meldungen"]["nichts_zu_tun"])
+        assert t("web.eingang.gruppe_sammel") + f" · {gesammelt}" in await sammel.inner_text()
+        assert name(b["rundschreiben"]["unterhaltungen"][0]) in await sammel.locator(".namen").inner_text()
+        assert t("web.eingang.sammel_nichts") not in await sammel.inner_text()  # Claude hat nichts gelesen: keine Zusicherung
+        # Zeilen ohne Bewertung tragen den Rückfall-Hinweis.
+        assert t("web.kurz.aus_regeln") in await s.locator(".bereiche > ul.eingang > li").first.inner_text()
         assert any("/api/eingang/bereiche?" in a for a in anfragen) and not any("/api/eingang?" in a for a in anfragen), anfragen
 
 
@@ -119,34 +122,30 @@ async def test_wartet_auf_dich_zeichen(dienst, monat, browser):  # #191 AC-4; fr
 
 
 @pytest.mark.parametrize("browser", BROWSER)
-async def test_meldungen_oeffnen_und_zurueck(dienst, monat, browser):  # #191 AC-4
+async def test_sammelzeile_oeffnen_und_zurueck(dienst, monat, browser):  # #191 AC-4; #293 (Entwurf A)
     speicher, _ = monat
-    fehler = meldung_mit_fehler(speicher)
-    m = speicher.bereiche(anzahl=200)["meldungen"]
-    buendel = Counter(von(u) for u in m["nichts_zu_tun"])
+    meldung_mit_fehler(speicher)
+    b = speicher.bereiche(anzahl=200)
+    alle = b["meldungen"]["nichts_zu_tun"] + b["rundschreiben"]["unterhaltungen"]
+    buendel = Counter(von(u) for u in alle)
     assert max(buendel.values()) > 1  # gleichartige vom selben Absender gibt es
     for groesse in (HANDY, RECHNER):
         async with seite(dienst, browser, groesse, angemeldet=True, pfad="/#/eingang") as s:
             await eingang(s)
-            await s.locator(SAMMEL + '[data-bereich="meldungen"]').click()
+            await s.locator(SAMMEL + '[data-bereich="sammel"]').click()
             titel = s.locator(".bereiche h2.bereich-titel")
             await titel.wait_for()
-            assert await titel.inner_text() == t("web.eingang.bereich_meldungen")
+            assert await titel.inner_text() == t("web.eingang.gruppe_sammel")
             assert await s.evaluate("document.activeElement.classList.contains('bereich-titel')")
-            abschnitte = [await h.inner_text() for h in await s.locator(".bereiche > h2.abschnitt > span:first-child").all()]
-            assert abschnitte == [t("web.eingang.braucht_dich"), t("web.eingang.nichts_zu_tun")]
-            braucht = s.locator(".bereiche > ul.eingang").first
-            assert await hrefs(s, ".bereiche > ul.eingang:nth-of-type(1)") == [f"#/unterhaltung/{fehler['id']}"]
-            assert await braucht.locator(".zeichen.rot").inner_text() == t("web.eingang.fehler_zeichen")
-            # „Nichts zu tun“: gebündelt je Absender, zusammen alle übrigen Meldungen.
-            nichts = ".bereiche > ul.eingang:nth-of-type(2)"
-            assert await s.locator(nichts + " > li").count() == len(buendel)
-            assert sorted(await hrefs(s, nichts)) == sorted(verweise(m["nichts_zu_tun"]))
-            gebuendelt = s.locator(nichts + " details.buendel > summary").first
+            # Gebündelt je Absender, zusammen alle Meldungen und Rundschreiben ohne die Fehlerzeilen (die stehen oben als Band).
+            liste = ".bereiche > ul.eingang"
+            assert await s.locator(liste + " > li").count() == len(buendel)
+            assert sorted(await hrefs(s, liste)) == sorted(verweise(alle))
+            gebuendelt = s.locator(liste + " details.buendel > summary").first
             assert await gebuendelt.inner_text() == texte.text("de", "web.eingang.gebuendelt", n=max(buendel.values()) - 1)
             await s.get_by_role("button", name="‹ " + t("web.eingang.zurueck")).click()
             await s.locator(SAMMEL).first.wait_for()
-            assert await s.evaluate("document.activeElement.dataset.bereich") == "meldungen"
+            assert await s.evaluate("document.activeElement.dataset.bereich") == "sammel"
 
 
 @pytest.mark.parametrize("browser", BROWSER)
@@ -214,7 +213,7 @@ MASSE = """() => {
 
 
 async def meldungen_oeffnen(s):
-    await s.locator(SAMMEL + '[data-bereich="meldungen"]').click()
+    await s.locator(SAMMEL + '[data-bereich="sammel"]').click()
     await s.locator(".bereiche h2.bereich-titel").wait_for()
 
 
@@ -258,7 +257,7 @@ async def test_doch_persoenlich_und_zuruecknehmen(dienst, monat, browser):  # #8
     ziel = next(u for u in rund if von(u) == kennung)
     async with seite(dienst, browser, angemeldet=True, pfad="/#/eingang") as s:
         await eingang(s)
-        await s.locator(SAMMEL + '[data-bereich="rundschreiben"]').click()
+        await s.locator(SAMMEL + '[data-bereich="sammel"]').click()
         await s.locator(".bereiche h2.bereich-titel").wait_for()
         zeile = s.locator(".bereiche > ul.eingang > li").filter(has=s.locator(f'a[href="#/unterhaltung/{ziel["id"]}"]'))
         await zeile.get_by_role("button", name=t("web.eingang.doch")).click()
@@ -402,8 +401,8 @@ async def test_kachel_konto_und_pfeil_im_eingang(dienst, monat, browser, groesse
         assert await pfeile.count() == sum(1 for a in gesetzt.values() if a in BEKANNT)
         # Auch die Zeilen in Meldungen und Rundschreiben tragen die Kachel (ohne Adresse: ohne Pfeil).
         await meldungen_oeffnen(s)
-        alle_meldungen = speicher.bereiche(anzahl=200)["meldungen"]
-        meldungen = alle_meldungen["braucht_dich"] + alle_meldungen["nichts_zu_tun"]
+        alle = speicher.bereiche(anzahl=200)  # Entwurf A (#293): Fehlerzeilen stehen oben als Band, die Sammelzeile hält den Rest
+        meldungen = alle["meldungen"]["nichts_zu_tun"] + alle["rundschreiben"]["unterhaltungen"]
         zeilen_pruefen(await s.evaluate(ZEILEN_LESEN, ".bereiche ul.eingang > li:has(> a.zeile)"), meldungen, gesetzt)
 
 
