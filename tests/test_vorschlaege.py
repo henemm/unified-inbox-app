@@ -29,6 +29,8 @@ inbox.konnektor: Werkzeuge korrekturen_lesen (tage) und regel_vorschlagen (art, 
 inbox.dienst (nur mit Sitzung)
   GET /api/regel-vorschlaege?zustand=  POST /api/regel-vorschlaege/ermitteln  POST /api/regel-vorschlaege/{id}/uebernehmen  POST /api/regel-vorschlaege/{id}/nein  (Vorsicht: /api/vorschlaege gehört den Personen)
 """
+import json
+
 import pytest
 
 from inbox import konnektor, speicher as speicher_modul, texte, texte_de, texte_en
@@ -62,7 +64,7 @@ def nachrichten(s, *unterhaltungen) -> list[int]:
 def schalter_an(s):
     """Die Messung (#271) zeigt Claude besser als die Regeln; erst dann erscheinen seine Vorschläge."""
     s.db.execute("INSERT INTO vorschlag_messungen (zeit, tage, korrekturen, regeln_entfallen, regeln_falsch, claude_entfallen, claude_falsch,"
-                 " claude_besser) VALUES ('2026-12-26T05:00:00Z', 30, 5, 0, 0, 5, 0, 1)")
+                 " claude_besser, claude_muster) VALUES ('2026-12-26T05:00:00Z', 30, 5, 0, 0, 5, 0, 1, ?)", (json.dumps([["domain", DOMAIN]]),))
 
 
 def gesamt(s, tabelle="regel_vorschlaege") -> int:

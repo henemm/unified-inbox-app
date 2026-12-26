@@ -277,3 +277,19 @@ async def test_schnittstelle_liefert_beide_zahlen(dienst):
     assert antwort["vorschlaege"]["claude"] == {"entfallen": 0, "falsch": 0} and antwort["korrigiert"] == 2
     _, claude = s.zugang_anlegen("schluessel", "Claude")
     assert (await client.get("/api/lernen/messung", headers={"Authorization": "Bearer " + claude})).status == 401
+
+
+def test_zwischen_zwei_messungen_vorgeschlagenes_erscheint_nicht(welt):
+    """GIVEN die letzte Messung zeigt Claude besser, danach schlägt Claude ein weiteres Muster vor (der Lauf scheitert danach)
+    THEN erscheint das ungemessene Muster nicht und ist nicht entscheidbar, bis eine Messung es erfasst; das Aufräumen löscht es."""
+    s, k = welt
+    g = gutscheine(s, k["mail"])
+    korrigieren(s, *g)
+    alt = claude_vorschlag(s, g)
+    s.vorschlag_messung_ablegen([("betreff", "Ihr Gutschein")])
+    w = ware(s, k["mail"])
+    zusatz = s.regel_vorschlag_machen("domain", DOMAIN, nachrichten(s, *w))
+    assert [x["id"] for x in s.regel_vorschlaege()] == [alt["id"]]
+    with pytest.raises(Fehler):
+        s.regel_vorschlag_uebernehmen(zusatz["id"])
+    assert s.claude_vorschlaege_aufraeumen() == 1 and [x["id"] for x in s.regel_vorschlaege()] == [alt["id"]]

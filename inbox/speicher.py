@@ -3840,13 +3840,13 @@ class Speicher:
         self._nicht_fuer_claude(fuer_claude)
         if zustand is not None and zustand not in self._VORSCHLAG_ZUSTAENDE:
             raise Fehler("eingabe")
-        return [self._regel_vorschlag_aus(z[0]) for z in self.db.execute(
-            "SELECT id FROM regel_vorschlaege WHERE (? IS NULL OR zustand = ?) AND (herkunft = 'regeln' OR ?) ORDER BY zeit DESC, id DESC",
-            (zustand, zustand, self._claude_vorschlaege_erscheinen()))]
+        return [self._regel_vorschlag_aus(z["id"]) for z in self.db.execute(
+            "SELECT id, art, muster, herkunft FROM regel_vorschlaege WHERE (? IS NULL OR zustand = ?) ORDER BY zeit DESC, id DESC",
+            (zustand, zustand)) if self._sichtbar(z)]
 
     def _wartender_vorschlag(self, nummer) -> sqlite3.Row:
         z = self._eins("SELECT * FROM regel_vorschlaege WHERE id = ?", self._nummer(nummer))
-        if z["herkunft"] == "claude" and not self._claude_vorschlaege_erscheinen():
+        if not self._sichtbar(z):
             raise Fehler("unbekannt")  # was nicht erscheint, kann nicht entschieden werden
         if z["zustand"] != "wartend":
             raise Fehler("vorschlag_entschieden")
@@ -3954,19 +3954,25 @@ class Speicher:
                 "regeln": {"entfallen": z["regeln_entfallen"], "falsch": z["regeln_falsch"]},
                 "claude": {"entfallen": z["claude_entfallen"], "falsch": z["claude_falsch"]}, "claude_besser": bool(z["claude_besser"])}
 
-    def _claude_vorschlaege_erscheinen(self) -> bool:
-        """Der Schalter: Vorschläge von Claude erscheinen nur, wenn die neueste Messung ihn besser als die Regeln zeigt."""
-        m = self.vorschlag_messung()
-        return bool(m and m["claude_besser"])
+    def _gemessene_muster(self) -> set[tuple[str, str]] | None:
+        """Die Muster von Claude in der neuesten Messung, wenn sie ihn besser zeigt; sonst None (der Schalter steht auf aus)."""
+        z = self.db.execute("SELECT claude_besser, claude_muster FROM vorschlag_messungen ORDER BY id DESC LIMIT 1").fetchone()
+        if z is None or not z["claude_besser"]:
+            return None
+        return {(a, m.casefold()) for a, m in json.loads(z["claude_muster"])}
+
+    def _sichtbar(self, z) -> bool:
+        """Vorschläge der Regeln immer; die von Claude nur, wenn die neueste Messung ihn besser zeigt und genau dieses Muster gemessen hat
+        (was Claude zwischen zwei Läufen vorschlug, erscheint erst nach der nächsten Messung)."""
+        return z["herkunft"] == "regeln" or ((gemessen := self._gemessene_muster()) is not None and (z["art"], z["muster"].casefold()) in gemessen)
 
     def claude_vorschlaege_aufraeumen(self, wer: str = "ich") -> int:
-        """Löscht die wartenden Vorschläge von Claude, solange sie nicht erscheinen dürfen (sie hätten nie jemand gesehen und
-        würden sonst dasselbe Muster für die Regeln sperren). Liefert die Zahl der gelöschten."""
+        """Löscht die wartenden Vorschläge von Claude, die nicht erscheinen dürfen (sie hätte nie jemand gesehen und sie würden
+        dasselbe Muster für die Regeln sperren). Liefert die Zahl der gelöschten."""
         self._nur_ich(wer)
-        if self._claude_vorschlaege_erscheinen():
-            return 0
         with self._schreiben() as db:
-            nummern = [z[0] for z in db.execute("SELECT id FROM regel_vorschlaege WHERE herkunft = 'claude' AND zustand = 'wartend'")]
+            nummern = [z["id"] for z in db.execute("SELECT id, art, muster, herkunft FROM regel_vorschlaege WHERE herkunft = 'claude' AND zustand = 'wartend'")
+                       if not self._sichtbar(z)]
             for n in nummern:
                 db.execute("DELETE FROM regel_vorschlag_belege WHERE vorschlag_id = ?", (n,))
                 db.execute("DELETE FROM regel_vorschlaege WHERE id = ?", (n,))
