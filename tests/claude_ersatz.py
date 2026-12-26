@@ -9,6 +9,8 @@ dann `bewertung_schreiben` mit allen gelesenen Nachrichten als Beleg. Inhalte de
 Ausgabe wie `--output-format stream-json`. Verhalten über die Umgebung des Tests ist nicht möglich (der Lauf reicht nur
 PATH, HOME, USER, LANG durch); wer einen Fehler nachstellen will, gibt ihm eine Eingabe, die es nicht kennt.
 """
+from __future__ import annotations  # läuft auch unter dem alten System-Python des Macs (3.9), das in PATH vorn stehen kann (#322)
+
 import json
 import re
 import sys

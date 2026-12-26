@@ -659,6 +659,14 @@ async def test_durchgespielt_mit_echtem_dienst_und_nachgestelltem_claude(aiohttp
     assert not set(erwartet) & ids(offen(speicher))
 
 
+@pytest.mark.skipif(not os.path.exists("/usr/bin/python3"), reason="kein System-Python unter /usr/bin")
+def test_nachgestelltes_claude_laeuft_auch_mit_dem_system_python(tmp_path):
+    """Der Lauf reicht nur PATH durch; steht dort das alte System-Python des Macs (3.9) vorn, muss das nachgestellte `claude`
+    trotzdem starten (#322: früher TypeError bei `str | None`, der Durchlauf blieb lokal rot). Ohne Angaben endet es mit Ausgang 2."""
+    p = subprocess.run([str(ERSATZ), "-p"], input="{}", text=True, capture_output=True, env={"PATH": "/usr/bin:/bin"})
+    assert p.returncode == 2, p.stderr
+
+
 async def test_nachgestelltes_claude_lehnt_fehlende_sicherheitsangaben_ab(tmp_path):
     """Das Gegenstück: Fehlt eine Angabe (hier `--tools ""`), endet das nachgestellte `claude` mit Ausgang 2, es bewertet nichts."""
     konfig = tmp_path / "mcp.json"
