@@ -107,7 +107,10 @@ INBOX_KALENDER=
 # INBOX_KALENDER_KAL_PRIVAT_ZEITZONE=Europe/Berlin
 # Nur caldav: ja schreibt Angaben zur Person in die Notiz einmaliger Termine (#76); ohne Angabe nein.
 # INBOX_KALENDER_KAL_PRIVAT_NOTIZ=nein
-# Art „google“ (Hauptkalender über Googles Kalender-Schnittstelle, nur lesend; liefert anders als „abo“ auch fremde
+# Nur google: ja legt für künftige Termine mit bekannter Person stumme Parallel-Termine an (#76, docs/betrieb.md); nein entfernt
+# alle wieder; ohne Angabe nein.
+# INBOX_KALENDER_KAL_PRIVAT_PARALLEL=nein
+# Art „google“ (Hauptkalender über Googles Kalender-Schnittstelle, der Abruf liest nur; liefert anders als „abo“ auch fremde
 # Teilnehmer): dann ART=google und diese drei Angaben, die die einmalige Anmeldung (docs/betrieb.md) in eine eigene Datei
 # schreibt; Benutzer, Passwort und Titel entfallen, die Adresse ist optional (Vorgabe: der Hauptkalender). Bei anderen
 # Arten zählen sie nicht. Beim Wechsel von „abo“ auf „google“ den Kurznamen behalten: Dann wird nichts doppelt angelegt.
