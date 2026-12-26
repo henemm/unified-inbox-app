@@ -127,6 +127,10 @@ Nachschlagen läuft über `speicher`: `nachschlagen_vorschlag` zeigt vorab, welc
 
 Ein Wächter in `mitteilungen.py` prüft jede Minute (`WAECHTER_TAKT`) drei Anlässe: Überblick fertig, eine ausgewählte Person hat geschrieben (`personen.sofort_melden`), eine Quelle ist seit mehr als 30 Minuten gestört (`AUSFALL_NACH`; angehaltene Konten zählen nicht). Er läuft nur mit `INBOX_ADRESSE`. Die Merker liegen in `app_einstellungen` und werden auch bei ausgeschaltetem Schalter fortgeschrieben, beim ersten Lauf gilt Vorhandenes als gemeldet. Je Anlass ein Schalter (Vorgabe an), der Geräte-Schalter bleibt die Hauptsperre. Die Nutzlast ist nur der Anlass, nie Name oder Text.
 
+## Wissensschicht (ADR 0005, #295)
+
+Was Claude über Nachrichten, Personen und Vorgänge weiß, liegt in der Datenbank (Stufen 38 bis 43): Extrakte je Nachricht, Akten je Person und Vorgang als Markdown mit Verweistabellen, Fassungen statt Überschreiben. Geschrieben wird nur über die Werkzeuge `extrakt_schreiben`, `akte_schreiben` und `vorgang_anlegen`, gelesen über `akten_liste`, `akten_suchen`, `akte_lesen`; der Dienst prüft Belege und Längen. Der Eingangslauf pflegt sie mit, ein Pflegelauf schreibt Akten neu, die sich auf Ausgenommenes oder Gelöschtes stützen. Die Web-App zeigt Marke „Vorgang“ und Auszüge (✦) aus denselben Methoden. Einzelheiten: [Datenmodell](datenmodell.md), [Konnektor](konnektor.md), [ADR 0005](adr/0005-wissensschicht.md).
+
 ## Austauschbarkeit
 
 Der unsicherste Teil ist die Anbindung der Chat-Kanäle (Beeper ist jung und nennt seine Schnittstelle selbst experimentell). Deshalb kennt nur der jeweilige Abrufer seine Quelle. Fällt Beeper weg, wird ein Abrufer ersetzt (etwa durch selbst betriebene Brücken); Datenbank, Web-App und Konnektor bleiben.

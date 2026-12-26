@@ -1,6 +1,6 @@
 # 0005 Wissensschicht in der Datenbank
 
-Stand: 26.12.2026, aus Bauschritt 6 von #287 (#295, Teil 6/6 ist #311). Grundlage sind die Messung im Konzept (`docs/specs/feature/claude-beim-eingang.md`, Abschnitt „Ablage: Datenbank oder Markdown“) und `0004-assistenz-mit-sprachmodell.md`. Dieser Eintrag lässt sich unabhängig von 0004 ändern.
+Stand: 26.12.2026, aus Bauschritt 6 von #287 (#295, gebaut in #306 bis #310, #315, #321; Doku mit #311). Grundlage sind die Messung im Konzept (`docs/specs/feature/claude-beim-eingang.md`, Abschnitt „Ablage: Datenbank oder Markdown“) und `0004-assistenz-mit-sprachmodell.md`. Dieser Eintrag lässt sich unabhängig von 0004 ändern.
 
 ## Entscheidung
 
@@ -26,7 +26,8 @@ Wird ein Konto, eine Person oder eine Unterhaltung nachträglich ausgenommen, fi
 
 ## Folgen
 
-- Neue Schema-Stufen (Extrakte und Vorgänge, Akten und Verweise), je Bauschritt eine; siehe `docs/datenmodell.md` nach dem Bau (#306 bis #310).
-- Konnektor bekommt fünf Werkzeuge (`docs/konnektor.md`).
-- Der Eingangslauf (0004) pflegt die Wissensschicht mit; sein Auftrag wird um Extrakt, Akte und die Regel für neue Vorgänge erweitert.
-- Die Anzeige (Marke „Vorgang“, Auszüge mit ✦) und die Seiten Vorgänge und Person-Akte folgen in #310 und #296.
+- Gebaut sind die Schema-Stufen 38 bis 43 (Extrakte und Vorgänge, Akten und Verweise, Akten bei Zusammenführung, gelöschte Belege, Feld `hinweis` der Bewertung); siehe `docs/datenmodell.md`.
+- Der Konnektor hat fünf neue Werkzeuge (`akten_liste`, `akten_suchen`, `akte_lesen`, `extrakt_schreiben`, `akte_schreiben`) und `vorgang_anlegen` (`docs/konnektor.md`). `akte_leeren` gibt es nur im Speicher: Der Eingangslauf leert eine Akte selbst, wenn sie ohne die ausgenommenen Belege nicht neu zu schreiben ist.
+- Der Eingangslauf (0004) pflegt die Wissensschicht mit (Extrakt je neuer eingehender Nachricht, Akte nur bei Änderung, neuer Vorgang nur nach der Regel oben); ein Pflegelauf schreibt Akten und Extrakte neu, die auf Ausgenommenes oder Gelöschtes zurückgehen.
+- Der Dienst liefert Marke „Vorgang“ und Auszüge (✦) an die Web-App (#310). Die Seiten Vorgänge und Person-Akte folgen in #296.
+- Gelöschte Belege wirken wie Ausnahmen: Akte oder Vorgang werden für Claude unsichtbar und stehen zum Neuschreiben an (Stufen 41 und 43).
