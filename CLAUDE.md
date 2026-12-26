@@ -11,6 +11,20 @@ Dieses Repo ist öffentlich. Es enthält die Software, das Konzept und erfundene
 - **Aufgaben nur als GitHub-Issues** in diesem Repo; ein Issue erst schließen, wenn es end-to-end erledigt ist.
 - **Form der Antworten an den Betreiber (jede Antwort, auch nach langer Arbeit):** Das Ergebnis steht zuerst, in ein bis zwei Sätzen, danach nur, was er entscheiden oder tun muss. Keine Dateinamen, Commit- oder PR-Nummern, Testzahlen, Werkzeug- oder Funktionsnamen, außer er fragt danach. Was nicht geklappt hat, in einem Satz mit dem nächsten Schritt. Kurze Absätze, keine langen Listen und Tabellen; Fachwörter, die sich nicht vermeiden lassen, in einem Halbsatz erklären. Technische Einzelheiten gehören in das Issue oder den Pull Request, nicht in den Chat.
 
+## Probewoche ohne Workflow-Plugin bis 02.01.2027
+
+PO-Entscheidung 26.12.2026 (henemm/agent-os-openspec#1655): Bis dahin arbeitet dieses Repo ohne das Plugin `agent-os-openspec`; es ist in `.claude/settings.json` ausgeschaltet. Dieser Abschnitt geht allen Regeln vor, die `/00-intake`, Workflow-Phasen, Gates, Spec, Briefing oder `approved` verlangen, auch den globalen.
+
+1. Issue samt Kommentaren lesen. Kein `/00-intake`, keine Spec, kein Briefing, keine Freigabe.
+2. In einer eigenen Arbeitskopie arbeiten (`EnterWorktree`), auch wenn nichts mehr es erzwingt.
+3. Das Verhalten nachstellen.
+4. Test zuerst rot, dann grün.
+5. App bzw. Dienst als Nutzer durchspielen.
+6. Bei mehr als rund 100 Zeilen App-Code prüft ein Teilagent unabhängig.
+7. PR, CI abwarten, Merge, Issue schließen.
+
+„Erst zeigen, dann bauen“ und alle übrigen Projektregeln gelten weiter. Sitzungen, die vor dem Umschalten einen Workflow begonnen haben, führen ihn zu Ende.
+
 Projekteigene Regeln:
 
 - **Kann oder will der Betreiber eine Frage nicht entscheiden** („keine Ahnung“), entscheidet Claude nach bewährter Praxis, wählt im Zweifel die vorsichtigere und umkehrbare Variante und trägt Entscheidung und Begründung in `docs/offene-entscheidungen.md` unter „Vom Tech Lead entschieden“ ein. Der Betreiber kann sie jederzeit ändern.
