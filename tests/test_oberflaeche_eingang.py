@@ -26,7 +26,13 @@ SAMMEL = ".bereiche button.sammel"
 
 
 async def eingang(s):
-    await s.wait_for_selector(ZEILEN + ", .bereiche .leer")
+    try:
+        await s.wait_for_selector(ZEILEN + ", .bereiche .leer")
+    except Exception as f:
+        if "Timeout" not in str(f):
+            raise
+        stand = await s.evaluate("() => ({url: location.href, bereit: document.readyState, sw: !!navigator.serviceWorker?.controller, html: document.body.innerText.slice(0, 400)})")
+        raise AssertionError(f"Eingang nicht aufgebaut: {stand}; Seite meldete: {getattr(s, 'diagnose', [])}") from f
 
 
 def von(u) -> tuple:

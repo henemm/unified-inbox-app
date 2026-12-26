@@ -1,0 +1,28 @@
+name: Beleg 259
+on:
+  push:
+    branches: [worktree-fix-259-unbestaendiger-test]
+jobs:
+  schleife:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        lauf: [1, 2, 3, 4, 5, 6]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - run: python -m playwright install --with-deps firefox
+      - name: Wiederholt unter Last
+        run: |
+          for i in 1 2 3 4; do (timeout 1500 sh -c 'while :; do :; done' &) ; done
+          fehl=0
+          for i in $(seq 1 40); do
+            python -m pytest -q -x -k "test_zeile_spaeter_unter_gesammelt and firefox" tests/test_oberflaeche_spaeter.py 2>&1 | tail -30 > lauf.txt || { fehl=$((fehl+1)); echo "=== Lauf $i FEHL"; cat lauf.txt; }
+          done
+          echo "Fehlläufe: $fehl von 40"
