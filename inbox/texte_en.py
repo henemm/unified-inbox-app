@@ -329,7 +329,7 @@ TEXTE = {
     "betrieb.mitteilung_probe_keine_geraete": "No test sent: no device has notifications turned on (Settings › This device).",
     "betrieb.mitteilung_probe_nicht_verfuegbar": "No test sent: notifications need the address of the instance (INBOX_ADRESSE).",
     "betrieb.mitteilung_aufruf": "Usage: python -m inbox mitteilung probe (sends a test to every device with notifications turned on).",
-    "google.anmeldung_fertig": "Signing in to Google worked. The calendar will now be fetched read-only; you can close this window.",
+    "google.anmeldung_fertig": "Signing in to Google worked. The calendar will now be fetched; you can close this window.",
     "google.anmeldung_fehler": "Signing in to Google did not work. Nothing was saved. Please open the sign-in page again.",
     "oauth.titel": "Connect Claude",
     "oauth.frage": "Claude wants to connect to your inbox.",
@@ -886,6 +886,10 @@ TEXTE["termin_notiz.ende"] = "--- End Unified Inbox ---"
 TEXTE["termin_notiz.zeile"] = "{name} · {woher} · last: {zuletzt}"
 TEXTE["termin_notiz.zeile_ohne_herkunft"] = "{name} · last: {zuletzt}"
 TEXTE["termin_notiz.weitere"] = "+ {n} more"
+# Parallel-Termin im Google-Kalender (#76): Titel mit den Namen, Hinweis in der Beschreibung.
+TEXTE["google.parallel_titel"] = "ⓘ {namen}"
+TEXTE["google.parallel_weitere"] = " + {n}"
+TEXTE["google.parallel_hinweis"] = "Created by Unified Inbox, changes automatically."
 # Die Web-App erhält nur `web.*` (/api/texte); dieselben Wortlaute zum Nachschlagen gelten dort unter `web.person.wer.*`.
 TEXTE.update({"web.person.wer." + k.removeprefix("nachschlagen."): v for k, v in list(TEXTE.items()) if k.startswith("nachschlagen.")})
 TEXTE["web.person.wer.gesperrt"] = TEXTE["fehler.gesperrt"]

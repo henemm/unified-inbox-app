@@ -1,7 +1,7 @@
-"""Der dienstliche Google-Kalender über Googles Kalender-Schnittstelle (Calendar API v3), nur lesend (#106).
+"""Der dienstliche Google-Kalender über Googles Kalender-Schnittstelle (Calendar API v3); der Abruf liest nur (#106).
 
 Abruf: Je Durchgang geht genau ein POST an die Token-Adresse (Erneuerungsschlüssel gegen ein Zugangszeichen, das nur im
-Arbeitsspeicher dieses Durchgangs lebt), an den Kalender nur GET. Jedes Ereignis wird in denselben iCalendar-Text umgesetzt,
+Arbeitsspeicher dieses Durchgangs lebt), an den Kalender nur GET. Geschrieben wird allein in `schreiben_google` (Parallel-Termine, #76). Jedes Ereignis wird in denselben iCalendar-Text umgesetzt,
 den der Abo-Weg liefert, und läuft durch `kalender.termine_lesen`. Feldinhalte sind Daten fremder Herkunft: maskiert nach
 RFC 5545, ohne Steuerzeichen, nie eine eigene Zeile.
 
@@ -35,7 +35,7 @@ from .regeln import Fehler
 
 TOKEN_ADRESSE = "https://oauth2.googleapis.com/token"
 ANMELDE_ADRESSE = "https://accounts.google.com/o/oauth2/v2/auth"
-BEREICH = "https://www.googleapis.com/auth/calendar.events.readonly"
+BEREICH = "https://www.googleapis.com/auth/calendar.events.owned"  # lesen und eigene Parallel-Termine schreiben (#76)
 ANMELDE_PORT = 8749  # fester Port der Anmeldehilfe auf 127.0.0.1
 RUECKKEHR_PFAD = "/rueckkehr"
 SEITEN_HOECHSTENS = 50
@@ -197,10 +197,17 @@ def _vevent(e: dict) -> list[str]:
     return zeilen
 
 
+def _eigener_parallel_termin(e) -> bool:
+    privat = (e.get("extendedProperties") or {}).get("private") if isinstance(e, dict) else None
+    return isinstance(privat, dict) and privat.get("inbox_parallel") == "1"
+
+
 def ical_text(ereignisse: list[dict]) -> str:
     """Ein VCALENDAR mit einem VEVENT je Ereignis; ohne Kennung oder Beginn übergeht `kalender.termine_lesen` es."""
     zeilen = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//unified-inbox//google-kalender//DE"]
     for e in ereignisse:
+        if _eigener_parallel_termin(e):
+            continue  # ein Termin der Inbox selbst (#76) ist nie ein Termin des Betreibers
         zeilen += ["BEGIN:VEVENT", *_vevent(e if isinstance(e, dict) else {}), "END:VEVENT"]
     return "\r\n".join(zeilen + ["END:VCALENDAR"]) + "\r\n"
 

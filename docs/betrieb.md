@@ -81,8 +81,9 @@ Der Code gilt nur kurz; mit ihm legt das erste Gerät in der Web-App seinen Pass
 ### Dienstlicher Google-Kalender (Art `google`)
 
 Die Privatadresse eines Google-Kalenders (Art `abo`) liefert keine fremden Teilnehmer. Die Art `google` liest den
-Hauptkalender über Googles Kalender-Schnittstelle, nur lesend (Bereich `calendar.events.readonly`). Je Durchgang geht ein
-POST an Googles Token-Adresse, an den Kalender nur GET. Entzieht Google die Anmeldung, steht das Konto auf „gestört“
+Hauptkalender über Googles Kalender-Schnittstelle (Bereich `calendar.events.owned`). Der Abruf liest nur: Je Durchgang geht ein
+POST an Googles Token-Adresse, an den Kalender GET. Schreiben tut nur der Parallel-Termin-Job (siehe unten), und nur mit
+`INBOX_KALENDER_<NAME>_PARALLEL=ja`. Entzieht Google die Anmeldung, steht das Konto auf „gestört“
 (Grund `anmeldung`); Termine werden dabei nicht gelöscht.
 
 1. Anwendung bei Google, angelegt vom dienstlichen Konto selbst: Nutzertyp „persönlich“ (Ersatz: „intern“, danach
@@ -90,12 +91,21 @@ POST an Googles Token-Adresse, an den Kalender nur GET. Entzieht Google die Anme
    herunterladen.
 2. Einmalige Anmeldung auf dem Rechner mit dem Browser des Betreibers. Claude legt die Datei ab und startet im Hintergrund
    `python3 -m inbox.google_kalender --client <Datei> --ziel <Zieldatei> --kurzname <name>`. Das Programm lauscht nur
-   auf 127.0.0.1 und gibt nur die Adresse der Anmeldeseite aus; der Betreiber öffnet sie und erlaubt das Lesen.
+   auf 127.0.0.1 und gibt nur die Adresse der Anmeldeseite aus; der Betreiber öffnet sie und stimmt zu (Lesen und Anlegen eigener Termine in seinem Kalender).
 3. Nach der Rückkehr stehen `INBOX_KALENDER_<NAME>_CLIENT_ID`, `_CLIENT_GEHEIMNIS` und `_ERNEUERUNG` in der
    Zieldatei (Rechte 0600), das Programm endet. Claude überträgt die Zeilen in die Einstellungen der Instanz, setzt
    `INBOX_KALENDER_<NAME>_ART=google` und löscht die Zieldatei und die heruntergeladene Datei.
 4. Der Kurzname bleibt der des bisherigen Abo-Kalenders: Kennungen und Folgen stimmen überein, nichts wird doppelt.
    Lehnt Google mit `admin_policy_enforced` ab, muss der Verwalter der Organisation die Anwendung zulassen.
+5. **Parallel-Termine (#76, ADR 0003):** `INBOX_KALENDER_<NAME>_PARALLEL=ja` schaltet sie ein (Vorgabe nein). Dann legt die Inbox
+   nach jedem Abruf für künftige Termine der nächsten 14 Tage mit mindestens einer bekannten Person einen stummen Termin an
+   (15 Minuten ab Beginn, Titel „ⓘ“ mit den Namen, Beschreibung mit Herkunft und letztem Thema). Ohne neue Zustimmung (alter
+   Schlüssel mit nur Lesebereich) steht im Konto der Kurzcode `recht`; der Abruf läuft weiter. **Ausschalten:** Schalter auf
+   `nein`; beim nächsten Durchgang entfernt die Inbox alle Parallel-Termine (Suche über den Merker). Erst danach den Kalender
+   aus den Einstellungen streichen, sonst bleiben sie stehen. Vergangene Parallel-Termine bleiben als Verlauf, bis der Schalter
+   auf `nein` steht. Löscht der Betreiber einen Parallel-Termin, bleibt er gelöscht; ändert er ihn, bleibt seine Fassung.
+   Hat die Instanz einen Kalender dieser Art schon mit dem alten Lesebereich eingerichtet, ist die Anmeldung (Schritte 2 und 3)
+   einmal zu wiederholen.
 
 ## Echte Quellen anschließen
 

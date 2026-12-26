@@ -99,6 +99,10 @@ Entschieden mit Paket 14a (#37) am 23.12.2026.
 - **Entscheidung (25.12.2026):** Claude schreibt den Anlass in der Morgen-Sitzung, nach dem Tagesüberblick, für höchstens 15 Personen je Lauf (zuerst die mit erstem Kontakt in den letzten 7 Tagen, dann nach letztem Kontakt). Ohne belegbaren Anlass lässt Claude die Person aus. Einen Sonderlauf für den ganzen Bestand gibt es nicht; der Bestand füllt sich so nach und nach. Der Abgleich mit LinkedIn (#10) gehört nicht dazu.
 - **Warum:** Die Morgen-Sitzung läuft ohnehin täglich über das Abo, braucht keinen eigenen Zeitgeber und keine eigenen Zugänge; 15 je Lauf halten Dauer und Verbrauch klein. Der LinkedIn-Abgleich ist eine eigene Aufgabe mit eigenen Regeln. Umkehrbar: Zahl und Zeitpunkt lassen sich ändern, ohne Daten anzufassen.
 
+### Kalender: Parallel-Termine im Google-Kalender (#76)
+
+Der Betreiber hat Darstellung B, die Nutzung ohne Ausnahme für interne Termine und den Verzicht auf das verborgene Feld entschieden (26.12.2026, #76). **Vom Tech Lead entschieden:** (1) Ganztägige Termine bekommen keinen Parallel-Termin, weil ein „Beginn“ fehlt, an dem ein Block von 15 Minuten stehen könnte. (2) Vergangene Termine bleiben unberührt, ihr Parallel-Termin bleibt als Verlauf stehen (erst der Schalter „nein“ entfernt ihn); so geht beim Vorbeigehen eines Termins nichts verloren. (3) Einen eigenen Handgriff „Parallel-Termine entfernen“ im Setup gibt es nicht; der Schalter „nein“ leistet dasselbe. (4) Ein Parallel-Termin, den der Betreiber geändert hat, zählt in der Anzeige des Kontos als Störung, bis er ihn löscht oder den Schalter ausschaltet. Der Betreiber kann das ändern.
+
 ### Kalender: abgesagte Termine
 
 - **Entscheidung (24.12.2026):** Ein abgesagter Termin wird ausgeblendet, nicht gelöscht. Er bleibt mit Teilnehmern und seiner Verbindung zu Nachrichten gespeichert; wird die Absage zurückgenommen, erscheint er wieder.

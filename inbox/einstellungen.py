@@ -61,6 +61,7 @@ class Kalender:
     client_geheimnis: str = field(default="", repr=False)
     erneuerung: str = field(default="", repr=False)  # Erneuerungsschlüssel aus der einmaligen Anmeldung
     notiz: bool = False  # INBOX_KALENDER_<KURZ>_NOTIZ=ja: Angaben zur Person in die Notiz einmaliger Termine schreiben (#76, nur caldav)
+    parallel: bool = False  # INBOX_KALENDER_<KURZ>_PARALLEL=ja: stumme Parallel-Termine mit den Angaben zur Person (#76, nur google)
 
 
 @dataclass(frozen=True)
@@ -166,7 +167,7 @@ def _postfaecher(u) -> tuple[Postfach, ...]:
 
 KALENDER_VORSATZ = "INBOX_" + "KALENDER_"
 KALENDER_ANGABEN = ("ART", "ADRESSE", "BENUTZER", "PASSWORT", "TITEL", "BEZEICHNUNG", "ZEITZONE", "CLIENT_ID", "CLIENT_GEHEIMNIS",
-                    "ERNEUERUNG", "NOTIZ")
+                    "ERNEUERUNG", "NOTIZ", "PARALLEL")
 GOOGLE_ADRESSE = "https://www.googleapis.com/calendar/v3/calendars/primary/events"  # Hauptkalender über die Schnittstelle
 
 
@@ -199,13 +200,15 @@ def _kalender(u) -> tuple[Kalender, ...]:
                 raise Fehler("kalender")
             bezeichnung = regeln.text_lesen(a["BEZEICHNUNG"] or kurzname, 80, "kalender", pflicht=True)
             zone = a["ZEITZONE"] or "UTC"
-            if a["NOTIZ"].lower() not in ("", "ja", "nein"):
+            if a["NOTIZ"].lower() not in ("", "ja", "nein") or a["PARALLEL"].lower() not in ("", "ja", "nein"):
                 raise Fehler("kalender")
+            if a["PARALLEL"].lower() == "ja" and a["ART"] != "google":
+                raise Fehler("kalender")  # Parallel-Termine gibt es nur im Google-Kalender
             ZoneInfo(zone)
         except (Fehler, ValueError, KeyError, ZoneInfoNotFoundError, OSError):
             raise Fehler("kalender", kalender=kurzname) from None  # nennt den Kalender, nie eine seiner Angaben
         ergebnis.append(Kalender(kurzname, a["ART"], a["ADRESSE"], a["BENUTZER"], a["PASSWORT"], a["TITEL"], bezeichnung, zone,
-                                 a["CLIENT_ID"], a["CLIENT_GEHEIMNIS"], a["ERNEUERUNG"], a["NOTIZ"].lower() == "ja"))
+                                 a["CLIENT_ID"], a["CLIENT_GEHEIMNIS"], a["ERNEUERUNG"], a["NOTIZ"].lower() == "ja", a["PARALLEL"].lower() == "ja"))
     return tuple(ergebnis)
 
 

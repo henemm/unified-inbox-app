@@ -9,7 +9,7 @@ Festgelegte Schnittstelle (die Umsetzung trifft genau diese Namen):
   Vorgabe `einstellungen.GOOGLE_ADRESSE` = "https://www.googleapis.com/calendar/v3/calendars/primary/events".
 - inbox.google_kalender (Modulkonstanten werden zur Laufzeit gelesen; die Tests ersetzen sie per monkeypatch):
   TOKEN_ADRESSE = "https://oauth2.googleapis.com/token", ANMELDE_ADRESSE = "https://accounts.google.com/o/oauth2/v2/auth",
-  BEREICH = "https://www.googleapis.com/auth/calendar.events.readonly", ANMELDE_PORT (fester Port der Anmeldehilfe).
+  BEREICH = "https://www.googleapis.com/auth/calendar.events.owned", ANMELDE_PORT (fester Port der Anmeldehilfe).
   `ical_text(ereignisse: list[dict]) -> str`: ein VCALENDAR mit einem VEVENT je Ereignis der Schnittstelle.
   `ical_texte(zugang: Kalender, von: datetime, bis: datetime) -> list[str]`: Abruf wie `abruf_kalender.ical_texte`,
   Störungen als `abruf_mail.Gestoert` mit Grund.
@@ -50,7 +50,7 @@ GEHEIMNIS = "erfundenes-client-geheimnis"
 ERNEUERUNG = "1//erfundener-erneuerungsschluessel"
 ZEICHEN = "ya29.erfundenes-zugangszeichen"
 CODE = "4/erfundener-anmeldecode"
-BEREICH = "https://www.googleapis.com/auth/calendar.events.readonly"
+BEREICH = "https://www.googleapis.com/auth/calendar.events.owned"
 KALENDER_PFAD = "/calendar/v3/calendars/primary/events"
 STANDARD_ADRESSE = "https://www.googleapis.com" + KALENDER_PFAD
 # So sieht die Datei aus, die Google für eine Desktop-App herunterladen lässt. Die Adressen darin zeigen ins Leere:
@@ -437,7 +437,7 @@ def _start(server):
 
 def test_ac8_anmeldehilfe_schreibt_die_drei_einstellungszeilen(gk, google, tmp_path, monkeypatch, capsys):
     """GIVEN die Anmeldehilfe läuft gegen einen nachgestellten Google-Dienst / WHEN der Browser die Startseite öffnet und
-    mit Code und richtigem state zurückkommt / THEN leitet die Startseite mit Bereich calendar.events.readonly, PKCE
+    mit Code und richtigem state zurückkommt / THEN leitet die Startseite mit Bereich calendar.events.owned, PKCE
     (S256), state, access_type=offline und prompt=consent zu Google, der Code wird mit dem passenden Prüfwert getauscht,
     die Zieldatei (0600) enthält genau die drei Einstellungszeilen des Kurznamens, die Rückkehrseite kommt aus dem
     Textkatalog, das Programm endet, und seine Ausgabe nennt keinen der Werte."""

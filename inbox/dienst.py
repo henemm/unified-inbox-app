@@ -20,7 +20,7 @@ from datetime import datetime
 
 from aiohttp import web
 
-from . import abruf_kalender, abruf_linkedin, abruf_mail, annahme_imessage, konnektor, nachschlagen, notiz_job, oauth, regeln, seiten, senden, texte, vorrat
+from . import abruf_kalender, abruf_linkedin, abruf_mail, annahme_imessage, konnektor, nachschlagen, notiz_job, oauth, parallel_job, regeln, seiten, senden, texte, vorrat
 from .anmeldung import Anmeldung
 from .bremse import HAEUFUNG_FEHLER, HAEUFUNG_FENSTER, Bremse, Haeufung, herkunft, kurzwert
 from .einstellungen import Einstellungen
@@ -1169,7 +1169,7 @@ def app_bauen(einstellungen: Einstellungen, speicher: Speicher | None = None, ve
                 speicher, konto_id, zugang, takt=einstellungen.mail_takt, rueckblick=einstellungen.mail_rueckblick, verbinden=verbinden)))
         for konto_id, zugang in kalender:
             abrufe.append(asyncio.create_task(abruf_mail.schleife(
-                speicher, konto_id, zugang, takt=einstellungen.kalender_takt, abruf=notiz_job.abrufen if zugang.art == "caldav" else abruf_kalender.abrufen,
+                speicher, konto_id, zugang, takt=einstellungen.kalender_takt, abruf={"caldav": notiz_job.abrufen, "google": parallel_job.abrufen}.get(zugang.art, abruf_kalender.abrufen),
                 rueckblick=einstellungen.kalender_rueckblick, vorschau=einstellungen.kalender_vorschau)))
         abrufe.append(asyncio.create_task(_gruppen_aufraeumen(speicher)))
         if app[MITTEILUNGEN].verfuegbar():  # der Wächter der Mitteilungen (#27), nur mit INBOX_ADRESSE
