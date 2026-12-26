@@ -1184,3 +1184,15 @@ Spec: `docs/specs/fast/morgen-antworten-vorbereiten.md` (#122, Teil von #9). Kei
 - `inbox/dienst.py`: vier Routen mit Sitzung unter `/api/mitteilungen` (Stand, anmelden, abmelden, Probe), Schlüssel der Instanz bekommt `nur_sitzung`; `app_bauen(…, mitteilung_sender=…)` tauscht den Versand in Tests. `python -m inbox mitteilung probe` (`inbox/__main__.py`) sendet die Probe an alle Geräte mit Abo.
 - Neue Texte (Deutsch und Englisch): `fehler.mitteilung_aus`, `betrieb.mitteilung_*`. Tests: `tests/test_mitteilungen_dienst.py`.
 - Noch offen in #26: Service Worker, Schalter unter Einstellungen › Dieses Gerät, `docs/sicherheit.md`.
+
+## Stand der Technik nach #235 (Woher der Teilnehmer am Termin, Paket 1)
+
+Spec: `docs/specs/feature/intro-herkunft.md`. Baut auf #69 auf; keine Schemaänderung, keine neue Abhängigkeit, keine neue schreibende Web-Adresse.
+
+- **Speicher (`inbox/speicher.py`):** `ohne_woher` stellt Personen mit bevorstehendem, nicht abgesagtem Termin (nicht eigen) voran, früherer Termin zuerst, danach die bisherigen Gruppen; Obergrenze 15 je Lauf unverändert, die Sperre „Nicht für Claude“ gilt weiter. Je Person das Feld `termin` (Nummer, Beginn) oder `None`. `termine` und `heute` liefern je Termin `teilnehmer_woher` (Liste {person, name, text, herkunft}; nur externe Teilnehmer mit geltendem Woher-Text, über `_teilnehmer_woher`). Ein Betreiber-Text wird weiter nie überschrieben (#69).
+- **Konnektor (`inbox/konnektor.py`):** `_ohne_woher` nennt je Person mit Termin dessen Nummer und Beginn (`konnektor.woher_termin`).
+- **Morgen-Sitzung (`inbox/morgen.py`):** Der Auftragstext verlangt Personen mit Termin zuerst und eine Vorstellung als „Intro durch <Name>: …“ mit der Vorstellungs-Mail als Beleg. Die Erkennung liegt bei Claude; die Regel-Nulllinie folgt in Paket 2 (#236).
+- **Seite (`inbox/oberflaeche/app.js`):** `terminZeile` zeigt bei unbekannter Herkunft die Zeile „Woher: <Name>: <Text>“ (erste Person, bei mehreren „+N“). Sichere und vermutete Herkunft zeigen wie bisher ihren Beleg.
+- **Texte:** `web.heute.woher`, `web.heute.woher_mehr`, `konnektor.woher_termin` (Deutsch und Englisch).
+- **Tests:** `tests/test_woher_termin.py` (erfundene Daten).
+- **Offen (AC-7):** Zeitgeber `inbox-morgen.timer` auf dem Server einrichten (`docs/betrieb.md`), Lauf anstoßen, echten Termin prüfen, Beleg nur in Worten per `workflow.py nachweis AC-7`; #235 erst danach schließen.
