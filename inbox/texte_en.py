@@ -320,6 +320,8 @@ TEXTE = {
     "fehler.morgen_meldung": "The report address of the morning session (INBOX_MORGEN_MELDUNG) must start with https://.",
     "betrieb.morgen_ok": "Overview for {tag} stored ({zuege} turns).",
     "betrieb.morgen_aus": "No overview stored for {tag} (reason: {grund}); “Today” shows the fixed version.",
+    "betrieb.lernen_ok": "Suggestions measured: rules {r_entfallen} saved/{r_falsch} wrong, Claude {c_entfallen} saved/{c_falsch} wrong, Claude shown: {besser}.",
+    "betrieb.lernen_aus": "No new measurement of the suggestions (reason: {grund}); the switch stays as it was.",
     "betrieb.morgen_woche": "Morning session {von} to {bis}: {laeufe} runs, {gelungen} succeeded, {gescheitert} failed. Usage: {eingabe} input, {ausgabe} output, {cache_schreiben} cache-write and {cache_lesen} cache-read tokens; on average {token} tokens and {dauer} seconds per run; calculated {kosten_usd} USD (subscription, not billed).",
     "betrieb.morgen_aufruf": "Usage: python -m inbox morgen | morgen auswerten",
     "betrieb.aufruf": "Usage: python -m inbox (starts the service), python -m inbox code (code for pairing a device), python -m inbox morgen (morning session), python -m inbox mitteilung probe (test notification) or python -m inbox zugang … (connector access); the settings come from the environment.",

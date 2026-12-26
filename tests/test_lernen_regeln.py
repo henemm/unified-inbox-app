@@ -498,7 +498,7 @@ def test_ac7_messung_an_erfundenen_daten_nachgerechnet(welt):
     THEN zählt sie die Unterhaltungen mit Nachricht im Zeitraum, davon die mit einem geltenden nicht_persoenlich,
     doch_persoenlich oder stimmt_nicht im Zeitraum, und den Anteil richtig = 1 − korrigiert/unterhaltungen."""
     s, k = welt
-    assert s.lernen_messung() == {"tage": 30, "unterhaltungen": 0, "korrigiert": 0, "anteil_richtig": None, "regeln": 0}
+    assert s.lernen_messung() == {"tage": 30, "unterhaltungen": 0, "korrigiert": 0, "anteil_richtig": None, "regeln": 0, "vorschlaege": None}
     brandt = mail(s, k["mail"], BRANDT, zeit=_vor(days=2))
     anna = mail(s, k["mail"], ANNA, zeit=_vor(days=5))
     krumm = mail(s, k["mail"], KRUMM, zeit=_vor(days=10))

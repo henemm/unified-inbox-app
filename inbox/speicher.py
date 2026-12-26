@@ -577,6 +577,15 @@ SCHEMA = (
         vorschlag_id INTEGER NOT NULL REFERENCES regel_vorschlaege(id) ON DELETE CASCADE,
         nachricht_id INTEGER NOT NULL REFERENCES nachrichten(id) ON DELETE CASCADE, PRIMARY KEY (vorschlag_id, nachricht_id));
     """,
+    # Stufe 33 (Messung der Vorschläge, #271): je Lauf eine Zeile, die neueste gilt. Zwei Spalten, die Regeln (Nulllinie) und Claude:
+    # wie viele Korrekturen entfallen wären und wie viele Unterhaltungen fälschlich weggeräumt worden wären; claude_besser ist der
+    # Schalter, ob Vorschläge von Claude erscheinen. Gespeichert sind nur Zahlen und die Muster von Claude, nie Nachrichtentext.
+    """
+    CREATE TABLE vorschlag_messungen (
+        id INTEGER PRIMARY KEY, zeit TEXT NOT NULL, tage INTEGER NOT NULL, korrekturen INTEGER NOT NULL,
+        regeln_entfallen INTEGER NOT NULL, regeln_falsch INTEGER NOT NULL, claude_entfallen INTEGER NOT NULL, claude_falsch INTEGER NOT NULL,
+        claude_besser INTEGER NOT NULL CHECK (claude_besser IN (0, 1)), claude_muster TEXT NOT NULL DEFAULT '[]');
+    """,
 )
 MITTEILUNG_ANLAESSE = ("ueberblick", "person", "quelle")  # Anlässe mit eigenem Schalter unter Setup (#27)
 SPAETER_HOECHSTENS_TAGE = 366  # „Später“ höchstens ein Jahr voraus, auch über einen Schalttag (#206)
@@ -3757,12 +3766,10 @@ class Speicher:
                 "betrifft": b["betrifft"], "beantwortet": b["beantwortet"], "nachrichten": len(b["nachrichten"]),
                 "absender": b["absender"], "beispiele": b["beispiele"]}
 
-    def regel_vorschlaege_ermitteln(self, wer: str = "ich") -> list[dict]:
-        """Der regelbasierte Vorschlaggeber, die Nulllinie (ohne Modell): Gleiche Domain oder gleicher Betreff-Anfang bei mindestens
-        3 eingehenden Nachrichten von mindestens 2 Absendern in Unterhaltungen ohne Antwort, ohne bekannten Kontakt und ohne
-        festgelegten Absender (ohne Gruppen und Meldungen). Legt wartende Vorschläge an, soweit es zum Muster noch keine Regel und
-        keinen wartenden oder abgelehnten Vorschlag gibt; liefert nur die neuen."""
-        self._nur_ich(wer)
+    def _regel_kandidaten(self) -> list[tuple[str, str, dict]]:
+        """Was die Regeln (ohne Modell) vorschlagen würden, gerechnet aus den Daten und ohne etwas zu verändern: Gleiche Domain oder
+        gleicher Betreff-Anfang bei mindestens 3 eingehenden Nachrichten von mindestens 2 Absendern in Unterhaltungen ohne Antwort,
+        ohne bekannten Kontakt und ohne festgelegten Absender (ohne Gruppen und Meldungen), jeweils mit der Bilanz des Dienstes."""
         zeilen = self.db.execute(
             "SELECT n.betreff, n.absender_id, mk.art, mk.wert FROM nachrichten n JOIN unterhaltungen u ON u.id = n.unterhaltung_id"
             " LEFT JOIN kennungen mk ON mk.id = n.absender_id WHERE n.richtung = 'eingehend' AND" + self._VORSCHLAG_BASIS
@@ -3779,18 +3786,27 @@ class Speicher:
             anfang = regeln.betreff_anfang([b for b, _ in gruppe])
             if len(gruppe) >= regeln.VORSCHLAG_NACHRICHTEN_MINDEST and len(anfang) >= regeln.BETREFF_ANFANG_MINDEST:
                 kandidaten.append(("betreff", anfang))
+        gueltig = []
+        for art, muster in sorted(kandidaten):
+            try:
+                art, muster = regeln.muster_lesen(art, muster)
+                bilanz = self._vorschlag_bilanz(art, muster)
+                self._vorschlag_grenzen(art, muster, bilanz)
+            except Fehler:
+                continue
+            gueltig.append((art, muster, bilanz))
+        return gueltig
+
+    def regel_vorschlaege_ermitteln(self, wer: str = "ich") -> list[dict]:
+        """Der regelbasierte Vorschlaggeber, die Nulllinie (ohne Modell), siehe _regel_kandidaten. Legt wartende Vorschläge an,
+        soweit es zum Muster noch keine Regel und keinen wartenden oder abgelehnten Vorschlag gibt; liefert nur die neuen."""
+        self._nur_ich(wer)
+        kandidaten = self._regel_kandidaten()
         neu = []
         with self._schreiben() as db:
-            for art, muster in sorted(kandidaten):
-                try:
-                    art, muster = regeln.muster_lesen(art, muster)
-                    if self._vorschlag_stand(art, muster)[0] is not None:
-                        continue
-                    bilanz = self._vorschlag_bilanz(art, muster)
-                    self._vorschlag_grenzen(art, muster, bilanz)
-                except Fehler:
-                    continue
-                neu.append(self._vorschlag_ablegen(db, art, muster, "regeln", bilanz["nachrichten"][:BELEGE_HOECHSTENS]))
+            for art, muster, bilanz in kandidaten:
+                if self._vorschlag_stand(art, muster)[0] is None:
+                    neu.append(self._vorschlag_ablegen(db, art, muster, "regeln", bilanz["nachrichten"][:BELEGE_HOECHSTENS]))
         return [self._regel_vorschlag_aus(n) for n in neu]
 
     def regel_vorschlag_machen(self, art, wert, belege, wer: str = "claude") -> dict:
@@ -3824,11 +3840,14 @@ class Speicher:
         self._nicht_fuer_claude(fuer_claude)
         if zustand is not None and zustand not in self._VORSCHLAG_ZUSTAENDE:
             raise Fehler("eingabe")
-        return [self._regel_vorschlag_aus(z[0]) for z in self.db.execute(
-            "SELECT id FROM regel_vorschlaege WHERE (? IS NULL OR zustand = ?) ORDER BY zeit DESC, id DESC", (zustand, zustand))]
+        return [self._regel_vorschlag_aus(z["id"]) for z in self.db.execute(
+            "SELECT id, art, muster, herkunft FROM regel_vorschlaege WHERE (? IS NULL OR zustand = ?) ORDER BY zeit DESC, id DESC",
+            (zustand, zustand)) if self._sichtbar(z)]
 
     def _wartender_vorschlag(self, nummer) -> sqlite3.Row:
         z = self._eins("SELECT * FROM regel_vorschlaege WHERE id = ?", self._nummer(nummer))
+        if not self._sichtbar(z):
+            raise Fehler("unbekannt")  # was nicht erscheint, kann nicht entschieden werden
         if z["zustand"] != "wartend":
             raise Fehler("vorschlag_entschieden")
         return z
@@ -3875,6 +3894,90 @@ class Speicher:
                           "betreff_anfang": " ".join((nachrichten[0]["betreff"] or "").split()[:4]) if nachrichten else ""})
         return liste
 
+    # ---- Messung der Vorschläge (#271) ---------------------------------------------------------------------------------
+    # Rückblick auf die Korrekturen der letzten Tage: Was hätte ein Satz von Mustern abgenommen, und was hätte er fälschlich
+    # weggeräumt? Zwei Spalten, die Regeln (Nulllinie, ohne Modell) und Claude; Claude erscheint nur, wenn er die Nulllinie schlägt.
+
+    def _rueckblick(self, muster: list[tuple[str, str]], seit: str) -> dict:
+        """Zählt für Muster (art, wert): `entfallen` = Unterhaltungen mit geltendem „Nicht persönlich“ im Zeitraum, in denen ein
+        Muster auf eine eingehende Nachricht passt und die der Betreiber nicht beantwortet oder zurückgeholt hat; `falsch` =
+        Unterhaltungen mit Treffer, die er beantwortet hat oder mit „Doch persönlich“ bzw. „Stimmt nicht“ zurückholte. Gruppen,
+        Meldungen und bekannte Kontakte erfasst kein Muster."""
+        treffer = {}
+        for art, wert in muster:
+            for z in self.db.execute(
+                    "SELECT u.id, EXISTS (SELECT 1 FROM handgriffe h WHERE h.unterhaltung_id = u.id AND h.zurueck IS NULL AND h.zeit >= ?1"
+                    " AND h.art = 'nicht_persoenlich') AS np, EXISTS (SELECT 1 FROM handgriffe h WHERE h.unterhaltung_id = u.id"
+                    " AND h.zurueck IS NULL AND h.zeit >= ?1 AND h.art IN ('doch_persoenlich', 'stimmt_nicht')) AS zurueck,"
+                    " NOT" + _OHNE_ANTWORT + " AS antwort FROM unterhaltungen u WHERE u.art NOT IN ('gruppe', 'automatisch', 'an_mich')"
+                    " AND NOT" + _KONTAKT + " AND " + _muster_passt("?2", "?3") + " AND (EXISTS (SELECT 1 FROM nachrichten rn"
+                    " WHERE rn.unterhaltung_id = u.id AND rn.zeit >= ?1) OR EXISTS (SELECT 1 FROM handgriffe h WHERE h.unterhaltung_id = u.id"
+                    " AND h.zurueck IS NULL AND h.zeit >= ?1))", (seit, art, wert)):
+                alt = treffer.get(z["id"], (0, 0, 0))
+                treffer[z["id"]] = (alt[0] or z["np"], alt[1] or z["zurueck"], alt[2] or z["antwort"])
+        falsch = sum(1 for _, zurueck, antwort in treffer.values() if zurueck or antwort)
+        return {"entfallen": sum(1 for np, zurueck, antwort in treffer.values() if np and not zurueck and not antwort), "falsch": falsch}
+
+    def vorschlag_messung_ablegen(self, claude, tage: int = 30, wer: str = "ich") -> dict:
+        """Misst und hält fest (eine Zeile, die neueste gilt): `claude` sind die Muster (art, wert), die Claude in diesem Lauf ohne
+        Fehler vorgeschlagen hat; die der Regeln rechnet der Dienst frisch (Nulllinie). Verändert keine Vorschläge und Regeln."""
+        self._nur_ich(wer)
+        if isinstance(tage, bool) or not isinstance(tage, int) or not 1 <= tage <= TAGE_HOECHSTENS:
+            raise Fehler("eingabe")
+        seit = regeln.offen_seit(_jetzt(), tage)
+        eigene = []
+        for art, wert in claude:
+            try:
+                eigene.append(regeln.muster_lesen(art, wert))
+            except Fehler:
+                continue
+        eigene = list(dict.fromkeys(eigene))
+        r = self._rueckblick([(a, m) for a, m, _ in self._regel_kandidaten()], seit)
+        c = self._rueckblick(eigene, seit)
+        korrekturen = self.db.execute(
+            "SELECT COUNT(DISTINCT unterhaltung_id) FROM handgriffe WHERE art = 'nicht_persoenlich' AND zurueck IS NULL AND zeit >= ?", (seit,)).fetchone()[0]
+        besser = c["entfallen"] > r["entfallen"] and c["falsch"] == 0
+        with self._schreiben() as db:
+            db.execute("INSERT INTO vorschlag_messungen (zeit, tage, korrekturen, regeln_entfallen, regeln_falsch, claude_entfallen, claude_falsch,"
+                       " claude_besser, claude_muster) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                       (_jetzt(), tage, korrekturen, r["entfallen"], r["falsch"], c["entfallen"], c["falsch"], int(besser),
+                        json.dumps(eigene, ensure_ascii=False)))
+        return self.vorschlag_messung()
+
+    def vorschlag_messung(self, fuer_claude: bool = False) -> dict | None:
+        """Die neueste Messung der Vorschläge (beide Spalten und der Schalter) oder None, wenn noch nie gemessen wurde. Nur der Betreiber."""
+        self._nicht_fuer_claude(fuer_claude)
+        z = self.db.execute("SELECT * FROM vorschlag_messungen ORDER BY id DESC LIMIT 1").fetchone()
+        if z is None:
+            return None
+        return {"zeit": z["zeit"], "tage": z["tage"], "korrekturen": z["korrekturen"],
+                "regeln": {"entfallen": z["regeln_entfallen"], "falsch": z["regeln_falsch"]},
+                "claude": {"entfallen": z["claude_entfallen"], "falsch": z["claude_falsch"]}, "claude_besser": bool(z["claude_besser"])}
+
+    def _gemessene_muster(self) -> set[tuple[str, str]] | None:
+        """Die Muster von Claude in der neuesten Messung, wenn sie ihn besser zeigt; sonst None (der Schalter steht auf aus)."""
+        z = self.db.execute("SELECT claude_besser, claude_muster FROM vorschlag_messungen ORDER BY id DESC LIMIT 1").fetchone()
+        if z is None or not z["claude_besser"]:
+            return None
+        return {(a, m.casefold()) for a, m in json.loads(z["claude_muster"])}
+
+    def _sichtbar(self, z) -> bool:
+        """Vorschläge der Regeln immer; die von Claude nur, wenn die neueste Messung ihn besser zeigt und genau dieses Muster gemessen hat
+        (was Claude zwischen zwei Läufen vorschlug, erscheint erst nach der nächsten Messung)."""
+        return z["herkunft"] == "regeln" or ((gemessen := self._gemessene_muster()) is not None and (z["art"], z["muster"].casefold()) in gemessen)
+
+    def claude_vorschlaege_aufraeumen(self, wer: str = "ich") -> int:
+        """Löscht die wartenden Vorschläge von Claude, die nicht erscheinen dürfen (sie hätte nie jemand gesehen und sie würden
+        dasselbe Muster für die Regeln sperren). Liefert die Zahl der gelöschten."""
+        self._nur_ich(wer)
+        with self._schreiben() as db:
+            nummern = [z["id"] for z in db.execute("SELECT id, art, muster, herkunft FROM regel_vorschlaege WHERE herkunft = 'claude' AND zustand = 'wartend'")
+                       if not self._sichtbar(z)]
+            for n in nummern:
+                db.execute("DELETE FROM regel_vorschlag_belege WHERE vorschlag_id = ?", (n,))
+                db.execute("DELETE FROM regel_vorschlaege WHERE id = ?", (n,))
+        return len(nummern)
+
     def lernen_messung(self, tage: int = 30, fuer_claude: bool = False) -> dict:
         """Wie oft die Einordnung stimmt: Unterhaltungen mit Nachricht in den letzten `tage` Tagen, davon die mit einem
         geltenden nicht_persoenlich, doch_persoenlich oder stimmt_nicht im Zeitraum (korrigiert), anteil_richtig =
@@ -3890,7 +3993,8 @@ class Speicher:
             " AND n.zeit >= ?)", (seit, seit)).fetchone()
         geltend = self.db.execute("SELECT COUNT(*) FROM absender_regeln WHERE aufgehoben IS NULL").fetchone()[0]
         return {"tage": tage, "unterhaltungen": z["alle"], "korrigiert": z["korrigiert"],
-                "anteil_richtig": 1 - z["korrigiert"] / z["alle"] if z["alle"] else None, "regeln": geltend}
+                "anteil_richtig": 1 - z["korrigiert"] / z["alle"] if z["alle"] else None, "regeln": geltend,
+                "vorschlaege": self.vorschlag_messung()}
 
     def _nachricht_aus(self, z) -> dict:
         return {

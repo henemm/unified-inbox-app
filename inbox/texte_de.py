@@ -320,6 +320,8 @@ TEXTE = {
     "fehler.morgen_meldung": "Die Meldeadresse der Morgen-Sitzung (INBOX_MORGEN_MELDUNG) muss mit https:// beginnen.",
     "betrieb.morgen_ok": "Überblick für {tag} abgelegt ({zuege} Züge).",
     "betrieb.morgen_aus": "Kein Überblick für {tag} abgelegt (Grund: {grund}); „Heute“ zeigt die feste Fassung.",
+    "betrieb.lernen_ok": "Vorschläge gemessen: Regeln {r_entfallen} entfallen/{r_falsch} falsch, Claude {c_entfallen} entfallen/{c_falsch} falsch, Claude erscheint: {besser}.",
+    "betrieb.lernen_aus": "Keine neue Messung der Vorschläge (Grund: {grund}); der Schalter bleibt, wie er war.",
     "betrieb.morgen_woche": "Morgen-Sitzung {von} bis {bis}: {laeufe} Läufe, {gelungen} gelungen, {gescheitert} gescheitert. Verbrauch: {eingabe} Eingabe-, {ausgabe} Ausgabe-, {cache_schreiben} Cache-Schreib- und {cache_lesen} Cache-Lese-Token; im Mittel {token} Token und {dauer} Sekunden je Lauf; gerechnet {kosten_usd} USD (Abo, nicht berechnet).",
     "betrieb.morgen_aufruf": "Aufruf: python -m inbox morgen | morgen auswerten",
     "betrieb.aufruf": "Aufruf: python -m inbox (startet den Dienst), python -m inbox code (Code zum Koppeln eines Geräts), python -m inbox morgen (Morgen-Sitzung), python -m inbox mitteilung probe (Probe-Mitteilung) oder python -m inbox zugang … (Zugänge für den Konnektor); die Einstellungen kommen aus der Umgebung.",

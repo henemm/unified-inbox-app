@@ -15,7 +15,7 @@ WorkingDirectory=<ORDNER>/software
 EnvironmentFile=<ORDNER>/einstellungen.env
 EnvironmentFile=<ORDNER>/morgen.env
 ExecStart=<ORDNER>/python/bin/python -m inbox morgen
-TimeoutStartSec=20min
+TimeoutStartSec=35min
 UMask=0077
 # Claude Code legt seine Anmeldung und Arbeitsdateien im Heimordner des Benutzers ab.
 ProtectSystem=strict
