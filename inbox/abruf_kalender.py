@@ -180,8 +180,13 @@ def _quelle_merken(speicher: Speicher, konto_id: int, schluessel: tuple[str, str
     if not adresse or folge:
         return
     bisher = speicher.schreibzustand(konto_id, kennung, folge)
-    if bisher is None or (bisher["adresse"], bisher["etag"]) != (adresse, etag):
-        speicher.schreibzustand_setzen(konto_id, kennung, folge, adresse=adresse, etag=etag)
+    if bisher is None or (bisher["adresse"], bisher["etag"]) != (adresse, etag) or bisher["fehler"] == "termin":
+        # der Termin steht an der Quelle: ein früheres „Termin nicht gefunden“ ist damit veraltet
+        # der Prüfwert gilt nur für den ETag, den der eigene Schreibvorgang gemerkt hat; ein anderer ETag heißt: der Termin ist anders
+        # Prüfwert mit Vorsatz „veraltet:“: gemerkt bleibt, dass ein eigener Abschnitt da war (zum Entfernen), aber er gilt nicht mehr als geschrieben
+        pruefwert = {"pruefwert": "veraltet:" + bisher["pruefwert"].removeprefix("veraltet:")} if bisher and bisher["pruefwert"] else {}
+        speicher.schreibzustand_setzen(konto_id, kennung, folge, adresse=adresse, etag=etag, **pruefwert,
+                                       **({"fehler": ""} if bisher and bisher["fehler"] == "termin" else {}))
 
 
 def konto_einrichten(speicher: Speicher, zugang: Kalender) -> int:

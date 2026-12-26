@@ -2886,6 +2886,11 @@ class Speicher:
                        f" ON CONFLICT (konto_id, kennung, folge) DO UPDATE SET zeit = excluded.zeit"
                        + "".join(f", {s} = excluded.{s}" for s in werte), (konto["id"], kennung, folge, _jetzt(), *werte.values()))
 
+    def schreibzustand_entfernen(self, konto_id: int, kennung: str, folge: str) -> None:
+        """Löscht den Schreibzustand eines einzelnen Termins (etwa wenn der Termin an der Quelle verschwunden ist)."""
+        with self._schreiben() as db:
+            db.execute("DELETE FROM schreibzustaende WHERE konto_id = ? AND kennung = ? AND folge = ?", (self._nummer(konto_id), kennung, folge))
+
     def schreibzustand_loeschen(self, konto_id: int) -> None:
         """Löscht alle Schreibzustände eines Kontos (etwa wenn der Schalter auf nein steht)."""
         with self._schreiben() as db:

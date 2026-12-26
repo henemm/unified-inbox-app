@@ -2904,7 +2904,7 @@ function seiteEinstellungen() {
       el('span', { text: t('web.person.nicht_fuer_claude') }), el('span', { class: 'regler' }));
     b.addEventListener('click', () => aendern(b, '/api/konten/' + k.id + '/aendern', { nicht_fuer_claude: b.getAttribute('aria-checked') !== 'true' }));
     return karte(el('p', {}, el('b', { text: k.bezeichnung || t('web.kanal.' + k.kanal) }), ' ', marke ? el('span', { class: 'marke', text: t(marke) }) : ''),
-      el('small', { text: zustandText(k) }), b);
+      el('small', { text: zustandText(k) }), k.notiz_fehler ? el('small', { text: fmt(t('web.einstellungen.notiz_fehler'), { n: k.notiz_fehler }) }) : '', b);
   }
 
   function waehlen(g, ausgewaehlt, text, haupt) {
