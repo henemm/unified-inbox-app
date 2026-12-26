@@ -119,7 +119,8 @@ async def test_konnektor_erreicht_entwuerfe_nicht(bauen, speicher, smtp):  # AC-
     assert entwuerfe_roh(speicher) == vorher
     # Mit Sitzung erreicht der Betreiber dieselbe Route (Gegenprobe: abgelehnt wurde der Zugang, nicht die Route).
     assert len(await lesen(client, nummer, await sitzung(client))) == 1
-    assert not [n for n in konnektor.WERKZEUGE if "send" in n or "entw" in n or "antwort" in n]
+    # antwort_vorbereiten/antwort_entwerfen (#178) legen nur Entwürfe ab; senden kann kein Werkzeug
+    assert not [n for n in konnektor.WERKZEUGE if "send" in n]
 
 
 # ---- Anlegen, lesen, ändern, verwerfen (AC-3) -----------------------------------------------------------------------

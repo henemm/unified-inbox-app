@@ -2093,6 +2093,28 @@ class Speicher:
                     break
         return mails[::-1]
 
+    def antwort_vorlagen(self, nachricht_id: int, anzahl: int = 3, fuer_claude: bool = False) -> list[dict]:
+        """Bis zu `anzahl` Mails des Betreibers, früher als die Mail, an ihren Absender (an seine Person, sonst an seine
+        Kennung), neueste zuerst, mit vollem Text (Zitate bleiben stehen). Nur lesen (#178); für Claude ist eine verborgene
+        Mail unbekannt, und es zählen nur Mails, die Claude sehen darf."""
+        claude = _FUER_CLAUDE if fuer_claude else ""
+        z = self._eins("SELECT n.id, n.zeit, n.absender_id, kn.person_id, kn.stand FROM nachrichten n"
+                       " JOIN unterhaltungen u ON u.id = n.unterhaltung_id JOIN konten k ON k.id = u.konto_id"
+                       " LEFT JOIN kennungen kn ON kn.id = n.absender_id WHERE n.id = ?" + claude, self._nummer(nachricht_id))
+        if z["absender_id"] is None:
+            return []
+        if z["person_id"] is not None and z["stand"] in ("sicher", "bestaetigt"):
+            an, wert = self._STIL_AN, z["person_id"]
+        else:
+            an, wert = (" AND EXISTS (SELECT 1 FROM empfaenger e WHERE e.nachricht_id = n.id AND e.rolle = 'an'"
+                        " AND e.kennung_id = ?)"), z["absender_id"]
+        sql = ("SELECT n.id, n.zeit, n.betreff, n.text, n.unterhaltung_id FROM nachrichten n"
+               " JOIN unterhaltungen u ON u.id = n.unterhaltung_id JOIN konten k ON k.id = u.konto_id"
+               " WHERE n.richtung = 'ausgehend' AND k.kanal = 'mail' AND n.text != '' AND n.zeit < ?" + an + claude
+               + " ORDER BY n.zeit DESC, n.id DESC LIMIT ?")
+        return [{"id": r["id"], "zeit": r["zeit"], "betreff": r["betreff"], "text": r["text"], "unterhaltung": r["unterhaltung_id"]}
+                for r in self.db.execute(sql, (z["zeit"], wert, anzahl))]
+
     def _stil_ermittelt(self, person: int | None, fuer_claude: bool) -> dict:
         """Das ermittelte Profil frisch aus den Mails: {merkmal: (wert, mails, zuletzt)}."""
         mails = self._stil_quelle(person, fuer_claude)

@@ -151,6 +151,7 @@ Ein Entwurf ist ein eigenes Ding unter der beantworteten Mail. Tabelle `entwuerf
 - **Veraltet** wird beim Lesen berechnet: ein offener Entwurf, dessen Unterhaltung eine Nachricht mit höherer Nummer als `bis_nachricht` hat, also nach dem Anlegen eine aufgenommen hat (nicht nach dem Datum der Mail, das der Absender setzt). Er lässt sich nicht senden; der Einlese-Pfad setzt nichts.
 - **Für Claude gesperrt** (`gesperrt`): Konto oder Person „Nicht für Claude“, Unterhaltungen außer `direkt` (Gruppe, Rundschreiben, automatisch) und automatische Absender. Höchstens 20 Entwürfe von Claude je Kalendertag der Instanzzeit (`tageshoechstzahl`, Ersetzen zählt mit). Ändern und Verwerfen nur durch den Betreiber.
 - **Prüfung** (`inbox/entwurf_pruefung.py`, nur Regeln): Adressen, Links, Telefonnummern, IBAN und Beträge, die weder bei den Beteiligten noch in der Unterhaltung noch in eigenen Mails stehen, werden `funde` (`{art, wert}`). Nur für Entwürfe von Claude, nach jeder Änderung neu.
+- **Vorlagen für Claude** (#178, nur lesen, keine neue Stufe): `antwort_vorlagen(nachricht)` liefert bis zu 3 gesendete Mails des Betreibers an den Absender, früher als die beantwortete Mail (an seine Person, sonst an seine Kennung), neueste zuerst, für Claude nur aus Quellen, die Claude sehen darf.
 
 ## Was Claude schreibt
 
