@@ -112,7 +112,8 @@ async def test_abschnitt_direkt_nach_gruppen_mit_den_texten(dienst, monat, groes
         ueberschriften = [u.strip() for u in await s.locator(".einstellungen-inhalt h2").all_inner_texts()]
         gruppen = next(i for i, u in enumerate(ueberschriften) if u.startswith(t("web.einstellungen.gruppen")))
         assert ueberschriften[gruppen + 1] == t("web.antworten.titel"), ueberschriften
-        assert ueberschriften[gruppen + 2] == t("web.einstellungen.geraete"), ueberschriften  # der Rest bleibt in Reihenfolge
+        assert ueberschriften[gruppen + 2] == t("web.gelernt.einstieg"), ueberschriften  # #246
+        assert ueberschriften[gruppen + 3] == t("web.einstellungen.geraete"), ueberschriften  # der Rest bleibt in Reihenfolge
         text = await abschnitt(s).inner_text()
         for schluessel in ("web.antworten.vorbereiten", "web.antworten.vorbereiten_satz", "web.antworten.stil_allgemein",
                            "web.antworten.neue_kontakte", "web.stil.unterschrift", "web.stil.allgemein"):

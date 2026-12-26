@@ -824,3 +824,12 @@ ul.eingang .marke-entwurf { display: inline-block; padding: 1px 9px; font-size: 
 @media (prefers-color-scheme: dark) {
   .schutzkarte { color: #F5C98A; background: #3A2C14; }
 }
+
+/* Seite „Gelernt“ (#246) */
+.karte .gross { font-size: 28px; font-weight: 700; margin: 2px 0; }
+.karte ul.beispiele { margin: 6px 0 0; padding-left: 18px; }
+.karte ul.beispiele[hidden] { display: none; }
+.gelernt-inhalt .knoepfe { flex-wrap: wrap; }
+.gelernt-inhalt .regel-zurueck { flex: 1 1 0; }
+.gelernt-inhalt .regel-zurueck > button.knopf { width: 100%; }
+.gelernt-inhalt .regel-zurueck:has(.rueckfrage:not([hidden])) { flex-basis: 100%; }
