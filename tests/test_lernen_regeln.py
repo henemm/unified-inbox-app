@@ -246,6 +246,38 @@ def test_ac2_gruppen_bleiben_wo_sie_sind(welt):
     assert all(bereich(s, u) == "rundschreiben" for u in direkt)
 
 
+def test_ac2_regel_wirkt_auch_in_wartet_auf_dich_heute_und_fuer_claude(welt):
+    """GIVEN Unterhaltungen von Möbelhaus Brandt, Anna und Lena (festgelegt) sowie Ida (Kontakt), alle warten auf Antwort;
+    Brandt hat auch in den Unterhaltungen mit Lena und Ida zuletzt geschrieben
+    WHEN der Betreiber die Regel für Brandt anlegt
+    THEN fehlen Brandts eigene Unterhaltungen in „Wartet auf dich“ (Offen-Liste, Heute, für Claude und über den Dienst-Weg
+    derselben Methode); Anna, Lena und Ida bleiben (Festlegung und Kontakt gehen vor)."""
+    s, k = welt
+    s.person_anlegen({"name": IDA[0], "kennungen": [kennung(IDA)]})
+    s.absender_persoenlich(kennung(LENA), True)
+    brandt = [mail(s, k["mail"], BRANDT, zeit=_vor(days=3)) for _ in range(2)]
+    anna = mail(s, k["mail"], ANNA, zeit=_vor(days=3))
+    mit_ida = mail(s, k["mail"], IDA, faden="tisch-ida", zeit=_vor(days=4))
+    mail(s, k["mail"], BRANDT, faden="tisch-ida", zeit=_vor(days=3))
+    mit_lena = mail(s, k["mail"], LENA, faden="tisch-lena", zeit=_vor(days=4))
+    mail(s, k["mail"], BRANDT, faden="tisch-lena", zeit=_vor(days=3))
+
+    def wartend(**f) -> set[int]:
+        return {u["id"] for u in s.wartet_auf_mich(anzahl=200, **f)["unterhaltungen"]}
+
+    def heute(**f) -> set[int]:
+        return {u["id"] for u in s.heute(**f)["wartet_auf_mich"]["unterhaltungen"]}
+
+    bleiben = {anna, mit_ida, mit_lena}
+    for liste in (wartend(), wartend(fuer_claude=True), heute(), heute(fuer_claude=True)):
+        assert set(brandt) | bleiben <= liste
+    eintrag = s.handgriff("nicht_persoenlich", brandt[0])
+    s.regel_anlegen(eintrag["id"], kennung(BRANDT))
+    for liste in (wartend(), wartend(fuer_claude=True), heute(), heute(fuer_claude=True)):
+        assert not set(brandt) & liste and bleiben <= liste
+    assert s.heute()["wartet_auf_mich"]["anzahl"] == len(heute())
+
+
 # ---- AC-3: Ablehnungen ---------------------------------------------------------------------------------------------
 
 def test_ac3_handgriff_muss_ein_geltendes_nicht_persoenlich_des_absenders_sein(welt):
@@ -264,8 +296,9 @@ def test_ac3_handgriff_muss_ein_geltendes_nicht_persoenlich_des_absenders_sein(w
                         (fremd["id"], ("Niemand", "niemand@unbekannt.example"))):
         with fehler("regel_ohne_handgriff"):
             s.regel_anlegen(nummer, kennung(wer))
-    with fehler("unbekannt"):
-        s.regel_anlegen(9999, kennung(BRANDT))
+    for unbekannt in (9999, 0, -1, "eins", None, True, 1.5):  # unbekannter oder ungültiger Handgriff: kein Beleg
+        with fehler("regel_ohne_handgriff"):
+            s.regel_anlegen(unbekannt, kennung(BRANDT))
     with fehler("unbekannt"):
         s.regel_zuruecknehmen(9999)
     assert s.regeln() == [] and zahl_der_regeln(s) == 0
@@ -400,6 +433,36 @@ def test_ac5_rueckgaengig_genau_dieses_doch_persoenlich_stellt_die_regel_wieder_
     assert [r["id"] for r in s.regeln()] == [regel["id"]] and s.regeln()[0]["aufgehoben"] is None
     assert all(bereich(s, u) == "rundschreiben" for u in unterhaltungen)
     assert s.absender_persoenlich_liste() == []
+
+
+def test_ac5_festlegung_als_persoenlich_hebt_die_regel_auf_und_ihr_aufheben_belebt_sie_nicht(welt):
+    """GIVEN eine geltende Regel für Möbelhaus Brandt
+    WHEN der Betreiber ihn auf der Personen-Seite als persönlich festlegt und die Festlegung später wieder aufhebt
+    THEN ist die Regel durch den Protokolleintrag der Festlegung aufgehoben, und nach dem Aufheben der Festlegung bleibt
+    sie aufgehoben: die Unterhaltungen stehen ohne neue Wahl nicht wieder unter „Rundschreiben“."""
+    s, k = welt
+    unterhaltungen, _, regel = mit_regel(s, k["mail"])
+    s.absender_persoenlich(kennung(BRANDT), True)
+    (doch,) = s.handgriffe(art="doch_persoenlich")["handgriffe"]
+    zeile = regel_zeile(s, regel["id"])
+    assert s.regeln() == [] and zeile["aufgehoben"] and zeile["aufgehoben_durch"] == doch["id"]
+    assert all(bereich(s, u) in PERSOENLICH for u in unterhaltungen)
+    s.absender_persoenlich(kennung(BRANDT), False)
+    assert s.regeln() == [] and regel_zeile(s, regel["id"])["aufgehoben"]
+    assert all(bereich(s, u) in PERSOENLICH for u in unterhaltungen)
+
+
+def test_ac5_rueckgaengig_genau_der_festlegung_stellt_die_regel_wieder_her(welt):
+    """GIVEN eine Regel für Möbelhaus Brandt, aufgehoben durch seine Festlegung als persönlich
+    WHEN der Betreiber genau diesen Protokolleintrag zurücknimmt
+    THEN gilt dieselbe Regel wieder und die Unterhaltungen stehen wieder unter „Rundschreiben“."""
+    s, k = welt
+    unterhaltungen, _, regel = mit_regel(s, k["mail"])
+    s.absender_persoenlich(kennung(BRANDT), True)
+    (doch,) = s.handgriffe(art="doch_persoenlich")["handgriffe"]
+    s.handgriff_zuruecknehmen(doch["id"])
+    assert [r["id"] for r in s.regeln()] == [regel["id"]] and s.absender_persoenlich_liste() == []
+    assert all(bereich(s, u) == "rundschreiben" for u in unterhaltungen)
 
 
 # ---- AC-6: Kontakt und Festlegung gehen der Regel vor ---------------------------------------------------------------
@@ -591,7 +654,9 @@ async def test_dienst_ablehnungen(dienst):  # AC-3
     for falsch in ({}, {"handgriff": eintrag["id"]}, {"absender": kennung(BRANDT)}, {"handgriff": "eins", "absender": kennung(BRANDT)},
                    {"handgriff": eintrag["id"], "absender": kennung(BRANDT), "x": 1}):
         assert (await client.post("/api/regeln", json=falsch, headers=MIT)).status == 400, falsch
-    assert (await client.post("/api/regeln", json={"handgriff": 9999, "absender": kennung(BRANDT)}, headers=MIT)).status == 404
+    for unbekannt in (9999, 0, -1, "eins", None):  # unbekannter Handgriff: 400 regel_ohne_handgriff, nicht 404 (AC-3)
+        antwort = await client.post("/api/regeln", json={"handgriff": unbekannt, "absender": kennung(BRANDT)}, headers=MIT)
+        assert antwort.status == 400 and (await antwort.json())["fehler"] == "regel_ohne_handgriff", unbekannt
     assert (await client.post("/api/regeln/9999/zurueck", json={}, headers=MIT)).status == 404
     assert (await client.get("/api/regeln?x=1", headers=MIT)).status == 400
     assert (await client.get("/api/regeln/vorschlaege", headers=MIT)).status == 404  # entfallen (Änderung 26.12.2026)

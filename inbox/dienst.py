@@ -755,7 +755,7 @@ async def handgriffe(anfrage: web.Request) -> web.Response:
 async def regel_anlegen(anfrage: web.Request) -> web.Response:
     """Absender-Regel auf ausdrückliche Wahl (#245): {handgriff, absender}; dieselbe Methode wie überall, nur der Betreiber."""
     daten = await _koerper(anfrage, {"handgriff", "absender"})
-    if set(daten) != {"handgriff", "absender"} or isinstance(daten["handgriff"], bool) or not isinstance(daten["handgriff"], int):
+    if set(daten) != {"handgriff", "absender"}:
         raise Fehler("eingabe")
     return _antwort({"regel": anfrage.app[SPEICHER].regel_anlegen(daten["handgriff"], daten["absender"])})
 

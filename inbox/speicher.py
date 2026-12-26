@@ -596,9 +596,9 @@ _KONTAKT = (" EXISTS (SELECT 1 FROM beteiligte bb JOIN kennungen bk ON bk.id = b
             " AND bk.eigen = 0 AND bk.person_id IS NOT NULL AND bk.stand = 'bestaetigt')")
 # Absender-Regel (#245, erwartet den Namen u): In der Unterhaltung (außer Gruppen und Meldungen) hat ein Absender mit geltender
 # Regel geschrieben, und weder eine Festlegung noch ein bekannter Kontakt halten sie persönlich; dann steht sie unter „Rundschreiben“.
-_REGEL_SPALTE = (", (u.art NOT IN ('gruppe', 'automatisch', 'an_mich') AND EXISTS (SELECT 1 FROM nachrichten rn JOIN absender_regeln ar"
-                 " ON ar.kennung_id = rn.absender_id WHERE rn.unterhaltung_id = u.id AND ar.aufgehoben IS NULL) AND NOT" + _FESTGELEGT
-                 + " AND NOT" + _KONTAKT + ") AS regel_bereich")
+_REGEL_GILT = (" (EXISTS (SELECT 1 FROM nachrichten rn JOIN absender_regeln ar ON ar.kennung_id = rn.absender_id"
+               " WHERE rn.unterhaltung_id = u.id AND ar.aufgehoben IS NULL) AND NOT" + _FESTGELEGT + " AND NOT" + _KONTAKT + ")")
+_REGEL_SPALTE = ", (u.art NOT IN ('gruppe', 'automatisch', 'an_mich') AND" + _REGEL_GILT + ") AS regel_bereich"
 # Eine Kennung, die Claude sehen darf: Sie kommt in mindestens einer Unterhaltung vor, die Claude sehen darf.
 # Erwartet den Namen kn (kennungen).
 _KENNUNG_FUER_CLAUDE = (
@@ -3169,8 +3169,9 @@ class Speicher:
             if kennung["eigen"]:
                 raise Fehler("eigene_kennung")
             if self._persoenlich_aendern(kennung["id"], wert, wer):  # protokolliert selbst (#192)
-                if wert:
-                    self._von_hand("doch_persoenlich", "nicht_persoenlich", absender=kennung["id"])
+                if wert:  # hebt wie „Doch persönlich“ eine geltende Regel auf (#245)
+                    eintrag = self._von_hand("doch_persoenlich", "nicht_persoenlich", absender=kennung["id"])
+                    self._regel_doch("doch_persoenlich", kennung["id"], eintrag)
                 else:
                     self._von_hand("nicht_persoenlich", "doch_persoenlich", absender=kennung["id"])
         return {"art": kennung["art"], "wert": kennung["wert"], "persoenlich": bool(wert)}
@@ -3229,6 +3230,8 @@ class Speicher:
             sql, werte = sql + " AND (u.letzte_zeit, u.id) < (?, ?)", werte + list(marke)
         if fuer_claude:
             sql += _FUER_CLAUDE
+        if welche == "wartet_auf_mich" and self._absender_regeln:  # Regel-Unterhaltungen stehen unter „Rundschreiben“ (#245)
+            sql += " AND NOT" + _REGEL_GILT
         for z in self.db.execute(sql + " ORDER BY u.letzte_zeit DESC, u.id DESC", werte):
             richtung = "eingehend" if welche == "wartet_auf_mich" else "ausgehend"
             if welche == "wartet_auf_mich" and self._zurueckgestellt(z["id"], jetzt):  # Später: zählt nicht mit (#206)
@@ -3376,16 +3379,19 @@ class Speicher:
                             + (" AND wirkung = 1" if mit_wirkung else "") + " ORDER BY id DESC LIMIT 1", (art, wert)).fetchone()
         return z and z[0]
 
-    def _von_hand(self, art: str | None, gegenteil: str | None, unterhaltung: int | None = None, absender: int | None = None) -> None:
+    def _von_hand(self, art: str | None, gegenteil: str | None, unterhaltung: int | None = None,
+                  absender: int | None = None) -> int | None:
         """Abhaken und Aufheben von Hand: Gilt ein Eintrag des Gegenteils, der etwas geändert hat, ist das dessen Rückgängig
-        und er wird als zurückgenommen markiert; sonst entsteht ein Eintrag mit Wirkung. Nur innerhalb einer Änderung."""
+        und er wird als zurückgenommen markiert; sonst entsteht ein Eintrag mit Wirkung (seine Nummer kommt zurück). Nur
+        innerhalb einer Änderung."""
         if not self._handgriffe:
-            return
+            return None
         alt = gegenteil and self._handgriff_offen(gegenteil, unterhaltung, absender, mit_wirkung=True)
         if alt:
             self.db.execute("UPDATE handgriffe SET zurueck = ? WHERE id = ?", (_jetzt(), alt))
         elif art:
-            self._handgriff_eintragen(art, unterhaltung, absender, True)
+            return self._handgriff_eintragen(art, unterhaltung, absender, True)
+        return None
 
     def handgriff(self, art, unterhaltung_id: int, wer: str = "ich", bis: str | None = None, ohne_antwort: bool = False) -> dict:
         """Ein Handgriff im Eingang (HANDGRIFF_ARTEN), nur vom Betreiber: genau ein Eintrag im Protokoll. erledigt hakt
@@ -3514,7 +3520,7 @@ class Speicher:
             eintrag["regel_angebot"] = {"absender": dict(kn), "ziel": "rundschreiben", "handgriff": eintrag["id"]}
         return eintrag
 
-    def _regel_doch(self, art: str, absender: int | None, nummer: int) -> None:
+    def _regel_doch(self, art: str, absender: int | None, nummer: int | None) -> None:
         """„Doch persönlich“ hebt die geltende Regel des Absenders auf (aufgehoben_durch); nur innerhalb einer Änderung."""
         if art == "doch_persoenlich" and self._absender_regeln and absender is not None:
             self.db.execute("UPDATE absender_regeln SET aufgehoben = ?, aufgehoben_durch = ? WHERE kennung_id = ? AND aufgehoben IS NULL",
@@ -3541,11 +3547,13 @@ class Speicher:
         self._nur_ich(wer)
         angabe = _nur(absender, {"art", "wert"})
         art, wert = regeln.kennung_lesen(angabe.get("art"), angabe.get("wert"), self.landesvorwahl)
-        nummer = self._nummer(handgriff_id)
+        if isinstance(handgriff_id, bool) or not isinstance(handgriff_id, int) or not 0 < handgriff_id <= _GROESSTE_ZAHL:
+            raise Fehler("regel_ohne_handgriff")  # ein unbekannter oder ungültiger Handgriff ist kein Beleg
+        nummer = handgriff_id
         with self._schreiben() as db:
-            h = self._eins("SELECT * FROM handgriffe WHERE id = ?", nummer)
+            h = db.execute("SELECT * FROM handgriffe WHERE id = ?", (nummer,)).fetchone()
             kn = db.execute("SELECT id FROM kennungen WHERE art = ? AND wert = ?", (art, wert)).fetchone()
-            if h["zurueck"] is not None or h["art"] != "nicht_persoenlich" or kn is None or not db.execute(
+            if h is None or h["zurueck"] is not None or h["art"] != "nicht_persoenlich" or kn is None or not db.execute(
                     "SELECT 1 FROM nachrichten WHERE unterhaltung_id = ? AND absender_id = ?", (h["unterhaltung_id"], kn["id"])).fetchone():
                 raise Fehler("regel_ohne_handgriff")
             if not self._regelfaehig(kn["id"], ohne_regel=False):
