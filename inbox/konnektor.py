@@ -611,6 +611,65 @@ def antwort_entwerfen(speicher: Speicher, e: dict, sprache: str) -> tuple[str, d
     return "\n".join(zeilen), geliefert
 
 
+# ---- Wissensschicht: Akten und Extrakte (#308) -------------------------------------------------------------------------
+
+def _akte_kopf(a: dict, sprache: str, mit_daten: bool = True) -> str:
+    """Kopfzeile einer Akte; der Name stammt aus Nachrichten und steht darum nur bereinigt in der Zeile."""
+    t = lambda schluessel, **angaben: texte.text(sprache, schluessel, **angaben)  # noqa: E731
+    return _zeile(t("konnektor.akte.kopf", art=a["art"], nummer=a["gegenstand"]), _kopf(a["name"]),
+                  t("konnektor.akte.fassung", fassung=a["fassung"]) if mit_daten else "",
+                  t("konnektor.akte.angelegt", zeit=a["angelegt"]) if mit_daten else "",
+                  t("konnektor.akte.geaendert", zeit=a["am"]) if mit_daten else "")
+
+
+def _akten_zeilen(akten: list[dict], sprache: str, neu: bool) -> tuple[str, dict]:
+    t = lambda schluessel, **angaben: texte.text(sprache, schluessel, **angaben)  # noqa: E731
+    zeilen = [_akte_kopf(a, sprache) for a in akten]
+    return "\n".join(zeilen or [t("konnektor.leer")]), {"personen": [a["gegenstand"] for a in akten if a["art"] == "person"]}
+
+
+def akten_liste(speicher: Speicher, e: dict, sprache: str) -> tuple[str, dict]:
+    t = lambda schluessel, **angaben: texte.text(sprache, schluessel, **angaben)  # noqa: E731
+    akten = speicher.akten(e.get("art"), fuer_claude=True)
+    text, geliefert = _akten_zeilen(akten, sprache, False)
+    neu = [a for a in speicher.akten_neu_zu_schreiben(True) if e.get("art") in (None, a["art"])]
+    extrakte = speicher.extrakte_neu_zu_schreiben() if e.get("art") is None else []
+    if neu:
+        text += "\n" + "\n".join([t("konnektor.akte.neu")] + [_akte_kopf(a, sprache, False) for a in neu])
+        geliefert["personen"] += [a["gegenstand"] for a in neu if a["art"] == "person"]
+    if extrakte:
+        text += "\n" + t("konnektor.extrakt.neu", nachrichten=", ".join(str(n) for n in extrakte))
+    return text, geliefert
+
+
+def akten_suchen(speicher: Speicher, e: dict, sprache: str) -> tuple[str, dict]:
+    if not e["text"].strip():
+        raise Fehler("suche_leer")
+    return _akten_zeilen(speicher.akten(e.get("art"), e["text"], fuer_claude=True), sprache, False)
+
+
+def akte_lesen(speicher: Speicher, e: dict, sprache: str) -> tuple[str, dict]:
+    t = lambda schluessel, **angaben: texte.text(sprache, schluessel, **angaben)  # noqa: E731
+    a = speicher.akte(e["art"], e["gegenstand"], fuer_claude=True)
+    zeilen = [_akte_kopf(a, sprache), t("konnektor.belege", nummern=", ".join(str(n) for n in a["belege"]))]
+    if a["fassungen"]:
+        zeilen.append(t("konnektor.akte.fruehere", anzahl=len(a["fassungen"])))
+    zeilen.append(_bereich(a["text"]))
+    return "\n".join(zeilen), {"personen": [a["gegenstand"]] if a["art"] == "person" else [], "nachrichten": a["belege"]}
+
+
+def extrakt_schreiben(speicher: Speicher, e: dict, sprache: str) -> tuple[str, dict]:
+    x = speicher.extrakt_setzen(e["nachricht"], e["text"], e.get("person"), e.get("vorgang"))
+    return (texte.text(sprache, "konnektor.extrakt.geschrieben", nachricht=x["nachricht"]),
+            {"nachrichten": [x["nachricht"]], "personen": [x["person"]["id"]] if x["person"] else []})
+
+
+def akte_schreiben(speicher: Speicher, e: dict, sprache: str) -> tuple[str, dict]:
+    a = speicher.akte_schreiben(e["art"], e["gegenstand"], e["text"], e["belege"])
+    return (texte.text(sprache, "konnektor.akte.geschrieben", fassung=a["fassung"], art=a["art"], nummer=a["gegenstand"]),
+            {"nachrichten": a["belege"], "personen": [a["gegenstand"]] if a["art"] == "person" else []})
+
+
 def _schema(eigenschaften: dict, pflicht: tuple = ()) -> dict:
     schema = {"type": "object", "properties": eigenschaften, "additionalProperties": False}
     return {**schema, "required": list(pflicht)} if pflicht else schema
@@ -619,6 +678,7 @@ def _schema(eigenschaften: dict, pflicht: tuple = ()) -> dict:
 _WEITER = {"type": "string"}
 _BELEGE = {"type": "array", "items": {"type": "integer"}, "minItems": 1, "maxItems": 20}
 _NUMMER, _TEXT = {"type": "integer"}, {"type": "string"}
+_AKTE_ART = {"type": "string", "enum": ["person", "vorgang"]}
 WERKZEUGE = {
     "eingang_lesen": Werkzeug("konnektor.werkzeug.eingang_lesen", _schema({
         "seit": {"type": "string"}, "kanal": {"type": "string", "enum": [k for k in regeln.KANAELE if k != "kalender"]},
@@ -689,6 +749,13 @@ WERKZEUGE = {
             "am_zug": {"type": "string", "enum": list(ANTWORT_AM_ZUG)}, "offen": _TEXT, "naechster_schritt": _TEXT},
             "required": ["beantwortet", "reaktion", "am_zug", "naechster_schritt"], "additionalProperties": False},
         "belege": _BELEGE}, ("unterhaltung", "kurzfassung", "einschaetzung", "wichtig", "grund", "belege")), bewertung_schreiben),
+    "akten_liste": Werkzeug("konnektor.werkzeug.akten_liste", _schema({"art": _AKTE_ART}), akten_liste),
+    "akten_suchen": Werkzeug("konnektor.werkzeug.akten_suchen", _schema({"text": _TEXT, "art": _AKTE_ART}, ("text",)), akten_suchen),
+    "akte_lesen": Werkzeug("konnektor.werkzeug.akte_lesen", _schema({"art": _AKTE_ART, "gegenstand": _NUMMER}, ("art", "gegenstand")), akte_lesen),
+    "extrakt_schreiben": Werkzeug("konnektor.werkzeug.extrakt_schreiben", _schema({
+        "nachricht": _NUMMER, "text": _TEXT, "person": _NUMMER, "vorgang": _NUMMER}, ("nachricht", "text")), extrakt_schreiben),
+    "akte_schreiben": Werkzeug("konnektor.werkzeug.akte_schreiben", _schema({
+        "art": _AKTE_ART, "gegenstand": _NUMMER, "text": _TEXT, "belege": _BELEGE}, ("art", "gegenstand", "text", "belege")), akte_schreiben),
 }
 
 

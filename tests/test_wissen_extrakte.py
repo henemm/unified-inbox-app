@@ -39,7 +39,7 @@ def test_schema_stufe_hebt_eine_aeltere_datenbank_an(tmp_path):
     datei = str(tmp_path / "alt.sqlite")
     alt = Speicher(datei)
     stufe = modul.SCHEMA.index(next(s for s in modul.SCHEMA if "CREATE TABLE vorgaenge" in s))
-    alt.db.executescript("DROP TABLE akte_belege; DROP TABLE akten; DROP TABLE extrakte; DROP TABLE vorgang_belege; DROP TABLE vorgaenge; PRAGMA user_version = %d;" % stufe)
+    alt.db.executescript("DROP TRIGGER IF EXISTS akte_beleg_geloescht; DROP TABLE akte_belege; DROP TABLE akten; DROP TABLE extrakte; DROP TABLE vorgang_belege; DROP TABLE vorgaenge; PRAGMA user_version = %d;" % stufe)
     alt.schliessen()
     neu = Speicher(datei)
     assert neu.db.execute("PRAGMA user_version").fetchone()[0] == len(modul.SCHEMA)

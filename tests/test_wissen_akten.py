@@ -32,7 +32,7 @@ def test_schema_stufe_hebt_eine_aeltere_datenbank_an(tmp_path):
     datei = str(tmp_path / "alt.sqlite")
     alt = Speicher(datei)
     stufe = modul.SCHEMA.index(next(s for s in modul.SCHEMA if "CREATE TABLE akten" in s))
-    alt.db.executescript("DROP TABLE akte_belege; DROP TABLE akten; PRAGMA user_version = %d;" % stufe)
+    alt.db.executescript("DROP TRIGGER IF EXISTS akte_beleg_geloescht; DROP TABLE akte_belege; DROP TABLE akten; PRAGMA user_version = %d;" % stufe)
     alt.schliessen()
     neu = Speicher(datei)
     assert neu.db.execute("PRAGMA user_version").fetchone()[0] == len(modul.SCHEMA)
@@ -165,7 +165,7 @@ def test_akte_neu_schreiben_nach_ausnahme(monat):
     speicher.akte_schreiben("person", p, "Mit ausgenommenem Beleg.", n[:1])
     speicher.db.execute("INSERT INTO akte_belege (akte_id, nachricht_id) SELECT id, ? FROM akten", (verborgen[0],))
     neu = speicher.akte_schreiben("person", p, "Ohne.", n[:1])  # Neuschreiben ohne die ausgenommenen Belege
-    assert neu["fassung"] == 2 and speicher.akte("person", p, fuer_claude=True)["fassungen"] == []
+    assert neu["fassung"] == 1 and speicher.akte("person", p)["fassung"] == 2 and speicher.akte("person", p, fuer_claude=True)["fassungen"] == []
 
 
 def test_vorgangsakte_fuer_claude_unbekannt_wenn_vorgang_ausgenommen(monat):

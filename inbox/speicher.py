@@ -685,6 +685,16 @@ SCHEMA = (
         PRIMARY KEY (akte_id, nachricht_id)) WITHOUT ROWID;
     CREATE INDEX akte_belege_nachricht ON akte_belege(nachricht_id);
     """,
+    # Stufe 40 (Wissensschicht 3/6, #308): Wird eine Nachricht gelöscht (etwa die einer abgewählten Gruppe nach der Frist), fällt
+    # ihre Verweiszeile weg, und die Akte sähe wieder unbeanstandet aus. Darum merkt sich die Akte das (`neu` = 1): Für Claude
+    # unsichtbar, zum Neuschreiben vorgemerkt; die nächste Fassung beginnt mit 0.
+    """
+    ALTER TABLE akten ADD COLUMN neu INTEGER NOT NULL DEFAULT 0;
+    CREATE TRIGGER akte_beleg_geloescht BEFORE DELETE ON nachrichten
+    BEGIN
+        UPDATE akten SET neu = 1 WHERE stand = 'gilt' AND id IN (SELECT akte_id FROM akte_belege WHERE nachricht_id = OLD.id);
+    END;
+    """,
 )
 MITTEILUNG_ANLAESSE = ("ueberblick", "person", "quelle")  # Anlässe mit eigenem Schalter unter Setup (#27)
 SPAETER_HOECHSTENS_TAGE = 366  # „Später“ höchstens ein Jahr voraus, auch über einen Schalttag (#206)
@@ -2181,7 +2191,7 @@ class Speicher:
 
     _AKTE_SICHTBAR = (" AND NOT EXISTS (SELECT 1 FROM akte_belege ab WHERE ab.akte_id = a.id AND NOT EXISTS (SELECT 1 FROM nachrichten n"
                       " JOIN unterhaltungen u ON u.id = n.unterhaltung_id JOIN konten k ON k.id = u.konto_id WHERE n.id = ab.nachricht_id" + _FUER_CLAUDE + "))"
-                      " AND EXISTS (SELECT 1 FROM akte_belege ab WHERE ab.akte_id = a.id)")
+                      " AND EXISTS (SELECT 1 FROM akte_belege ab WHERE ab.akte_id = a.id) AND a.neu = 0")
 
     def _akte_gegenstand(self, art: str, gegenstand, fuer_claude: bool) -> tuple[int, str]:
         """Person oder Vorgang, zu dem die Akte gehört, und sein Name; für Claude `unbekannt`, wenn Claude ihn nicht sehen darf."""
@@ -2221,6 +2231,10 @@ class Speicher:
         ergebnis = self._akte_aus(zeilen[0], name)
         ergebnis["angelegt"] = self._akte_erste(art, gegenstand, fuer_claude)
         ergebnis["fassungen"] = [{k: v for k, v in self._akte_aus(z, name).items() if k not in ("art", "gegenstand", "name")} for z in zeilen[1:]]
+        if fuer_claude:  # Claude zählt nur Fassungen, die er sehen darf: Die echte Nummer verriete eine ausgeblendete
+            ergebnis["fassung"] = len(zeilen)
+            for i, f in enumerate(ergebnis["fassungen"]):
+                f["fassung"] = len(zeilen) - 1 - i
         return ergebnis
 
     def akten(self, art: str | None = None, suche: str | None = None, fuer_claude: bool = False) -> list[dict]:
@@ -2240,6 +2254,9 @@ class Speicher:
                 continue
             eintrag = self._akte_aus(z, name, mit_text=False)
             eintrag["angelegt"] = self._akte_erste(z["art"], gegenstand, fuer_claude)
+            if fuer_claude:
+                spalte = "person_id" if z["art"] == "person" else "vorgang_id"
+                eintrag["fassung"] = self.db.execute(f"SELECT COUNT(*) FROM akten a WHERE a.{spalte} = ?" + self._AKTE_SICHTBAR, (gegenstand,)).fetchone()[0]
             ergebnis.append(eintrag)
         return sorted(ergebnis, key=lambda e: (e["name"].casefold(), e["art"]))
 
@@ -2258,7 +2275,7 @@ class Speicher:
             alt = db.execute(f"SELECT id, fassung FROM akten WHERE {spalte} = ? AND stand = 'gilt'", (gegenstand,)).fetchone()
             if alt:
                 db.execute("UPDATE akten SET stand = 'ersetzt' WHERE id = ?", (alt["id"],))
-            fassung = (alt["fassung"] if alt else 0) + 1
+            fassung = db.execute(f"SELECT COALESCE(MAX(fassung), 0) + 1 FROM akten WHERE {spalte} = ?", (gegenstand,)).fetchone()[0]  # auch nach dem Leeren
             nummer = db.execute(f"INSERT INTO akten (art, {spalte}, fassung, text, stand, wer, am) VALUES (?, ?, ?, ?, 'gilt', ?, ?)",
                                 (art, gegenstand, fassung, text, wer, _jetzt())).lastrowid
             db.executemany("INSERT INTO akte_belege (akte_id, nachricht_id) VALUES (?, ?)", [(nummer, b) for b in sorted(belege)])
@@ -2266,6 +2283,47 @@ class Speicher:
                 self._vermerken(wer, "akte", alt["id"], "ersetzt", durch=nummer)
             self._vermerken(wer, "akte", nummer, "gesetzt", akte=art, fuer=gegenstand, fassung=fassung, belege=sorted(belege))
         return self.akte(art, gegenstand, fuer_claude=True)
+
+    def akten_neu_zu_schreiben(self, fuer_claude: bool = False) -> list[dict]:
+        """Die geltenden Akten, die Claude nicht mehr sehen darf, weil sich einer ihrer Belege nachträglich auf Ausgenommenes stützt
+        (Konto, Person oder Unterhaltung wurde „Nicht für Claude“), während Person oder Vorgang selbst für Claude sichtbar sind:
+        Sie stehen zum Neuschreiben ohne die ausgenommenen Belege an (`akte_schreiben`) oder zum Leeren (`akte_leeren`). Nur
+        {art, gegenstand, name}: weder Fassung noch Belege noch Text noch Datum. Gehört die Akte zu einem ausgenommenen Gegenstand,
+        fehlt sie hier (Claude erfährt nichts über ihn); sie bleibt dem Betreiber."""
+        ergebnis = []
+        for z in self.db.execute("SELECT a.* FROM akten a WHERE a.stand = 'gilt' AND a.id NOT IN (SELECT a.id FROM akten a WHERE 1 = 1"
+                                 + self._AKTE_SICHTBAR + ") ORDER BY a.id"):
+            try:
+                gegenstand, name = self._akte_gegenstand(z["art"], z["person_id"] if z["art"] == "person" else z["vorgang_id"], fuer_claude)
+            except Fehler:
+                continue
+            ergebnis.append({"art": z["art"], "gegenstand": gegenstand, "name": name})
+        return sorted(ergebnis, key=lambda e: (e["name"].casefold(), e["art"]))
+
+    def akte_leeren(self, art: str, gegenstand, wer: str = "claude") -> None:
+        """Leert die geltende Akte, die zum Neuschreiben ansteht (`akten_neu_zu_schreiben`), statt sie neu zu schreiben: Sie gilt nicht
+        mehr, die Fassungen bleiben für den Betreiber. Sonst `unbekannt`. Es löst nichts aus."""
+        if wer != "claude":
+            raise Fehler("eingabe")
+        with self._schreiben() as db:
+            gegenstand, _ = self._akte_gegenstand(art, gegenstand, True)
+            if not any(e["art"] == art and e["gegenstand"] == gegenstand for e in self.akten_neu_zu_schreiben(True)):
+                raise Fehler("unbekannt")
+            spalte = "person_id" if art == "person" else "vorgang_id"
+            alt = db.execute(f"SELECT id FROM akten WHERE {spalte} = ? AND stand = 'gilt'", (gegenstand,)).fetchone()
+            db.execute("UPDATE akten SET stand = 'ersetzt' WHERE id = ?", (alt["id"],))
+            self._vermerken(wer, "akte", alt["id"], "geleert", akte=art, fuer=gegenstand)
+
+    def extrakte_neu_zu_schreiben(self) -> list[int]:
+        """Nachrichten (Nummern), die Claude sehen darf und deren geltender Extrakt auf eine Person oder einen Vorgang zeigt, die
+        Claude nachträglich nicht mehr sehen darf: Der Extrakt erscheint für Claude ohne sie und steht zum Neuschreiben an."""
+        ergebnis = []
+        for z in self.db.execute("SELECT nachricht_id, person_id, vorgang_id FROM extrakte WHERE stand = 'gilt'"
+                                 " AND (person_id IS NOT NULL OR vorgang_id IS NOT NULL) ORDER BY nachricht_id"):
+            x = self.extrakt(z["nachricht_id"], fuer_claude=True)
+            if x is not None and ((z["person_id"] is not None and x["person"] is None) or (z["vorgang_id"] is not None and x["vorgang"] is None)):
+                ergebnis.append(z["nachricht_id"])
+        return sorted(set(ergebnis))
 
     # ---- Warteschlange des Eingangslaufs (#292) ---------------------------------------------------------------------
 
