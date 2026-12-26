@@ -1183,3 +1183,13 @@ Spec: `docs/specs/fast/morgen-antworten-vorbereiten.md` (#122, Teil von #9). Kei
 - `inbox/dienst.py`: vier Routen mit Sitzung unter `/api/mitteilungen` (Stand, anmelden, abmelden, Probe), Schlüssel der Instanz bekommt `nur_sitzung`; `app_bauen(…, mitteilung_sender=…)` tauscht den Versand in Tests. `python -m inbox mitteilung probe` (`inbox/__main__.py`) sendet die Probe an alle Geräte mit Abo.
 - Neue Texte (Deutsch und Englisch): `fehler.mitteilung_aus`, `betrieb.mitteilung_*`. Tests: `tests/test_mitteilungen_dienst.py`.
 - Noch offen in #26: Service Worker, Schalter unter Einstellungen › Dieses Gerät, `docs/sicherheit.md`.
+
+## Stand der Technik nach #76, Paket P1 (Angaben zur Person im Termin)
+
+Spec: `docs/specs/feature/termin-angaben-zur-person.md`. P1 ist nur der Unterbau: Es wird noch nichts in einen Kalender geschrieben, `schreiben_kalender.py`, Schalter, Job und ADR 0003 folgen mit P2 und P3, und die Probe P0 steht aus.
+
+- **Abschnitt (`inbox/termin_notiz.py`, reine Funktionen):** `abschnitt(personen, sprache)` baut den Block zwischen den Marken, je Person eine Zeile `{name, woher, zuletzt}` (höchstens 5 Personen, 400 Zeichen für die Zeilen, Rest als „+ n weitere“). `bereinigen` entfernt Umbrüche, Steuerzeichen, Links, Adressen, Nummern und Strichfolgen, damit nichts die Marken fälschen kann. `einsetzen` ersetzt den vorhandenen Abschnitt oder hängt ihn nach einer Leerzeile an; `entfernen` nimmt ihn samt Leerzeile heraus; `vorhanden` erkennt ihn; `pruefwert` ist der SHA-256 des Abschnitts. Marken in jeder Sprache des Katalogs, jede auf eigener Zeile; eine Anfangs-Marke ohne Ende-Marke bleibt normaler Text.
+- **Texte:** `termin_notiz.anfang`, `.ende`, `.zeile`, `.zeile_ohne_herkunft`, `.weitere` in `inbox/texte_de.py` und `inbox/texte_en.py`.
+- **Speicher:** Schema-Stufe 28, Tabelle `schreibzustaende` je Kalender-Konto, Kennung und folge: `adresse`, `etag`, `pruefwert`, `zeit`, `fehler`. Ohne Fremdschlüssel auf `termine`, damit der Zustand einen an der Quelle entfernten Termin überdauert; Löschen mit dem Konto. Methoden `schreibzustand`, `schreibzustaende`, `schreibzustand_setzen` (nur genannte Felder, nur Kalender-Konten) und `schreibzustand_loeschen` (alle eines Kontos).
+- **Abruf (`inbox/abruf_kalender.py`):** Bei CalDAV merkt der Abruf Adresse und ETag je einmaligem Termin im Schreibzustand (`_quelle_merken`, schreibt nur bei Änderung). Der Abruf bleibt rein lesend; `termin_aufnehmen` liest DESCRIPTION weiterhin nicht.
+- **Tests:** `tests/test_termin_notiz.py` sowie die Tests zu Speicher und Abruf.

@@ -132,6 +132,8 @@ Die Prüfung sitzt an einer Stelle im `speicher`, nicht in den einzelnen Werkzeu
 
 Ein Termin kann mehrere Herkunfts-Nachrichten haben (Vorschlag, Zusage, Verschiebung).
 
+- **Schreibzustand** (Stufe 28, #76): je einmaligem Termin eines Kalender-Kontos Adresse und ETag an der Quelle, Prüfwert des Abschnitts „Unified Inbox“ in den Notizen, Zeit und letzter Fehler. Das ist Unterbau für das spätere Schreiben (Paket P2); noch schreibt der Dienst nichts in Kalender. Der Zustand hängt am Konto, nicht am Termin, und überlebt einen an der Quelle entfernten Termin.
+
 ## Stilprofil (#118)
 
 Aus den gesendeten Mails nach Regeln ermittelt (`inbox/stil.py`), je Person und allgemein. Tabelle `stilprofile` (seit Datenbank-Stufe 20), eine Zeile je Person (leer: allgemein) und Merkmal, aus allen gesendeten Mails (Sicht des Betreibers):
