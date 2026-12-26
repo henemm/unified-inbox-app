@@ -144,12 +144,17 @@ async def test_entwurf_von_claude_unter_der_mail(dienst, anna, browser):  # AC-1
         assert await karte.count() == 1
         assert await direkt_unter(s, KARTE, nummer)
         text = await karte.inner_text()
-        assert t("web.antwort.titel") in text and t("web.antwort.von_claude") in text
+        assert t("web.antwort.titel") in text
         for zeile in (t("web.antwort.an"), "Anna Beispiel", ANNA, t("web.antwort.von"), KONTO, t("web.antwort.betreff"), "Re: Termin"):
             assert zeile in text, zeile
         assert await karte.locator("input, textarea, select").count() == 0  # der Empfänger ist nicht änderbar
         assert ENTWURF.splitlines()[2] in text and "Robin" in text
         assert t("web.antwort.annahme", annahme=ANNAHME) in text
+        # #339: freigegebene Wortlaute, die Annahme steht gelb hervorgehoben
+        assert "✦ Entwurf von Claude – noch nicht gesendet" in text
+        assert f"Angenommen, nicht belegt: {ANNAHME} – bitte prüfen." in text
+        farbe = await karte.locator(".annahme").evaluate("e => getComputedStyle(e).backgroundColor")
+        assert farbe == "rgb(251, 239, 217)", farbe
         assert t("web.antwort.stil", name="Anna", merkmale=f"Sie · „{ANREDE}“ · „{GRUSS}“") in text
         stil = karte.get_by_role("link", name=t("web.antwort.stil_ansehen"))
         assert await stil.get_attribute("href") == f"#/personen/{person}"

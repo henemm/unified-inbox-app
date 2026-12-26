@@ -1135,7 +1135,7 @@ function vertretungBlock(v) {
     }
   });
   return el('section', { class: ['entwurf', 'vertretung'], hidden: '', 'aria-label': fmt(t('web.vertretung.titel'), { name: v.name }) },
-    el('p', { class: 'klein' }, el('strong', { text: fmt(t('web.vertretung.titel'), { name: v.name }) }), ' ', el('span', { class: 'zeichen', text: t('web.antwort.von_claude') })),
+    el('p', { class: 'klein' }, el('strong', { text: fmt(t('web.vertretung.titel'), { name: v.name }) })),
     el('p', { class: 'entwurf-text', text: v.text }), el('p', { class: 'klein', text: fmt(t('web.vertretung.hinweis'), { name: v.name }) }),
     el('div', { class: 'knoepfe' }, kopieren, meldung));
 }
@@ -1500,7 +1500,7 @@ function entwurfKarte(c, n, e, stil) {
     text.replaceWith(feld);
     feld.focus();
   };
-  k.append(el('p', { class: 'klein' }, el('strong', { text: t('web.antwort.titel') }), ' ', el('span', { class: 'zeichen', text: t('web.antwort.von_claude') })),
+  k.append(el('p', { class: 'klein' }, el('strong', { text: t('web.antwort.titel') })),
     ...antwortKopf(c, n), text,
     ...e.annahmen.map((a) => el('p', { class: 'annahme', text: fmt(t('web.antwort.annahme'), { annahme: a }) })),
     ...antwortStilZeile(n, stil), ...belege,

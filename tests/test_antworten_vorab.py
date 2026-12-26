@@ -129,5 +129,6 @@ async def test_an_vertretung_schreiben_zeigt_nur_einen_text_zum_kopieren(dienst,
         await karte.get_by_role("button", name=t("web.vertretung.schreiben")).click()
         await block.wait_for(state="visible")
         assert VERTRETUNG["text"] in await block.inner_text()
+        assert f"✦ Entwurf an die Vertretung ({VERTRETUNG['name']}) – noch nicht gesendet" in await block.inner_text()  # #339
         assert await block.get_by_role("button", name=t("web.antwort.senden")).count() == 0  # es gibt keinen Weg zu senden
         assert await block.locator("button").count() == 1  # nur „Text kopieren“
