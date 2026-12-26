@@ -1232,7 +1232,7 @@ Spec: `docs/specs/feature/intro-herkunft.md`. Baut auf #69 auf; keine Schemaänd
 - **Seite (`inbox/oberflaeche/app.js`):** `terminZeile` zeigt bei unbekannter Herkunft die Zeile „Woher: <Name>: <Text>“ (erste Person, bei mehreren „+N“). Sichere und vermutete Herkunft zeigen wie bisher ihren Beleg.
 - **Texte:** `web.heute.woher`, `web.heute.woher_mehr`, `konnektor.woher_termin` (Deutsch und Englisch).
 - **Tests:** `tests/test_woher_termin.py` (erfundene Daten).
-- **Offen (AC-7):** Zeitgeber `inbox-morgen.timer` auf dem Server einrichten (`docs/betrieb.md`), Lauf anstoßen, echten Termin prüfen, Beleg nur in Worten per `workflow.py nachweis AC-7`; #235 erst danach schließen.
+- **AC-7 belegt (26.12.2026, nur Zahlen):** Zeitgeber `inbox-morgen.timer` läuft auf dem Server unter dem Benutzer `inbox` (täglich, Entscheidung in `docs/offene-entscheidungen.md`); zwei angestoßene Läufe gelangen. Danach hatten 26 von 60 Teilnehmern künftiger Termine einen Woher-Eintrag (alle mit Beleg, 1 davon „Intro durch …“); am Termin-Tag 7.1. hat der Termin mit der Vorstellung die Herkunft „Intro durch …“ mit Beleg.
 
 ## Stand der Technik nach #245 (Absender-Regel „Immer für diesen Absender“)
 
