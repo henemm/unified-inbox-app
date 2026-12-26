@@ -956,6 +956,7 @@ class Speicher:
         for nummer in range(stufe, len(SCHEMA)):
             self.db.executescript("BEGIN;" + SCHEMA[nummer] + f"PRAGMA user_version = {nummer + 1}; COMMIT;")
         self._hinweis = len(SCHEMA) >= 42  # ohne Stufe 42 (nur in Tests mit verkürztem Schema) kein Hinweis in der Bewertung (#309)
+        self._wissen = len(SCHEMA) >= 38  # ohne Stufe 38 (nur in Tests mit verkürztem Schema) weder Vorgang noch Auszug in der Anzeige (#310)
         self._akten_neu = len(SCHEMA) >= 40  # ohne Stufe 40 (nur in Tests mit verkürztem Schema) keine Akten bei Zusammenführung (#315)
         self._abgleich = len(SCHEMA) >= 5  # ohne Stufe 5 (nur in Tests mit verkürztem Schema) kein Abgleich mit LinkedIn
         self._handgriffe = len(SCHEMA) >= 25  # ohne Stufe 25 (nur in Tests mit verkürztem Schema) kein Protokoll der Handgriffe
@@ -2220,6 +2221,15 @@ class Speicher:
             self._vermerken(wer, "extrakt", neu, "gesetzt", ersetzt=alt, nachricht=nachricht)
         return self.extrakt(nachricht, fuer_claude=True)
 
+    def _person_bleibend(self, person_id: int) -> int:
+        """Die Person, in der eine zusammengeführte aufgegangen ist (der Kette nach); eine, die es noch gibt, bleibt sie selbst (#310)."""
+        for _ in range(20):
+            z = self.db.execute("SELECT aufgegangen_in FROM personen WHERE id = ?", (person_id,)).fetchone()
+            if z is None or z[0] is None:
+                break
+            person_id = z[0]
+        return person_id
+
     def extrakt(self, nachricht: int, fuer_claude: bool = False) -> dict | None:
         """Der geltende Extrakt einer Nachricht oder nichts. Für Claude fehlt er, wenn die Nachricht ausgenommen ist; ein
         ausgenommener Vorgang oder eine ausgenommene Person fehlt darin (`None`). {id, nachricht, text, person, vorgang, stand, wer, am}."""
@@ -2235,7 +2245,7 @@ class Speicher:
         person = vorgang = None
         if z["person_id"] is not None:
             try:
-                p = self._person_zeile(z["person_id"], fuer_claude)
+                p = self._person_zeile(self._person_bleibend(z["person_id"]), fuer_claude)
                 person = {"id": p["id"], "name": p["name"]}
             except Fehler:
                 pass
@@ -3702,7 +3712,29 @@ class Speicher:
                                                          letzte["richtung"] if letzte else "eingehend", z["art"]),
                             "claude": self._kurzfassung_claude(z["id"])},
         } | ({} if fuer_claude else {"wichtig": self._wichtig(z["id"]), "bewertung": self._bewertung_aktuell(z["id"]),
-                                   "claude_sieht": self._claude_sieht(z["id"])})
+                                   "claude_sieht": self._claude_sieht(z["id"]), "vorgang": self._vorgang_marke(z["id"])})
+
+    def _vorgang_marke(self, unterhaltung_id: int) -> dict | None:
+        """Die Marke „Vorgang“ für den Betreiber (#310): der Vorgang aus dem neuesten geltenden Extrakt der Unterhaltung, der einen
+        Vorgang nennt. Nur was Claude sehen darf und was gilt (nicht ersetzt); sonst nichts. {id, name}."""
+        if not self._wissen:
+            return None
+        z = self.db.execute(
+            "SELECT v.id, v.name FROM extrakte e JOIN vorgaenge v ON v.id = e.vorgang_id JOIN nachrichten n ON n.id = e.nachricht_id"
+            " JOIN unterhaltungen u ON u.id = n.unterhaltung_id JOIN konten k ON k.id = u.konto_id"
+            " WHERE u.id = ? AND e.stand = 'gilt'" + _FUER_CLAUDE + self._VORGANG_SICHTBAR + " ORDER BY n.zeit DESC, n.id DESC, e.id DESC LIMIT 1",
+            (unterhaltung_id,)).fetchone()
+        return z and {"id": z["id"], "name": z["name"]}
+
+    def _extrakt_anzeige(self, nachricht_id: int) -> dict | None:
+        """Der Auszug einer Nachricht für den Betreiber (#310, ✦): der geltende Extrakt, nur wenn Claude die Nachricht sehen darf."""
+        if not self._wissen:
+            return None
+        z = self.db.execute(
+            "SELECT e.text FROM extrakte e JOIN nachrichten n ON n.id = e.nachricht_id JOIN unterhaltungen u ON u.id = n.unterhaltung_id"
+            " JOIN konten k ON k.id = u.konto_id WHERE e.nachricht_id = ? AND e.stand = 'gilt'" + _FUER_CLAUDE + " ORDER BY e.id DESC LIMIT 1",
+            (nachricht_id,)).fetchone()
+        return z and {"text": z["text"]}
 
     def _claude_sieht(self, unterhaltung_id: int) -> bool:
         """Darf Claude die Unterhaltung sehen (nicht ausgenommen)? Nur für den Betreiber, für den Hinweis in der Zeile (#293)."""
@@ -4752,7 +4784,7 @@ class Speicher:
                 "anteil_richtig": 1 - z["korrigiert"] / z["alle"] if z["alle"] else None, "regeln": geltend,
                 "vorschlaege": self.vorschlag_messung()}
 
-    def _nachricht_aus(self, z) -> dict:
+    def _nachricht_aus(self, z, fuer_claude: bool = False) -> dict:
         return {
             "id": z["id"], "unterhaltung": z["unterhaltung_id"], "zeit": z["zeit"], "richtung": z["richtung"],
             "von": self._kennung_aus(z, "von_"),
@@ -4764,7 +4796,7 @@ class Speicher:
             "termin_kennung": z["termin_kennung"], "automatisch": bool(z["automatisch"]) if "automatisch" in z.keys() else False,
             "anhaenge": [dict(a) for a in self.db.execute(
                 "SELECT name, art, groesse FROM anhaenge WHERE nachricht_id = ? ORDER BY id", (z["id"],))],
-        }
+        } | ({} if fuer_claude else {"extrakt": self._extrakt_anzeige(z["id"])})
 
     _NACHRICHT = ("SELECT n.*, kn.art AS von_art, kn.wert AS von_wert, kn.name AS von_name, kn.eigen AS von_eigen,"
                   " kn.stand AS von_stand, kn.person_id AS von_person_id, p.name AS von_person_name"
@@ -4790,7 +4822,7 @@ class Speicher:
                     break
                 behalten += 1
             mehr, zeilen = mehr or behalten < len(zeilen), zeilen[:behalten]
-        return {"nachrichten": [self._nachricht_aus(z) for z in reversed(zeilen)],
+        return {"nachrichten": [self._nachricht_aus(z, fuer_claude) for z in reversed(zeilen)],
                 "weiter": _marke(zeilen[-1]["zeit"], zeilen[-1]["id"]) if mehr else None}
 
     def nachricht(self, nachricht_id: int, fuer_claude: bool = False) -> dict:
@@ -4798,7 +4830,7 @@ class Speicher:
         oder mit ausgenommener Person wie eine unbekannte (`unbekannt`)."""
         sql = (self._NACHRICHT + " JOIN unterhaltungen u ON u.id = n.unterhaltung_id JOIN konten k ON k.id = u.konto_id"
                " WHERE n.id = ?" + (_FUER_CLAUDE if fuer_claude else ""))
-        return self._nachricht_aus(self._eins(sql, self._nummer(nachricht_id)))
+        return self._nachricht_aus(self._eins(sql, self._nummer(nachricht_id)), fuer_claude)
 
     def suche(self, text: str, vor: str | None = None, anzahl: int = 20, fuer_claude: bool = False, markiert: bool = False) -> dict:
         """Volltextsuche über Betreff und Text aller Nachrichten: {treffer, weiter}, neueste zuerst.
