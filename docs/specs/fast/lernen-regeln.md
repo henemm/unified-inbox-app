@@ -40,5 +40,8 @@ inbox/speicher.py (Schema-Stufe 28 Tabelle absender_regeln mit Kennung, Ziel, Ze
 ## Definition of Done
 Alle Tests grün (ganze Reihe), Migration belegt, Doku nachgezogen, PR gemergt, Issue #245 geschlossen, Leitstand benachrichtigt (Weiterarbeit #250).
 
+## Klarstellungen
+- Schema-Stufe: Seit #243 belegt `schreibzustaende` auf main schon Stufe 28. Die Tabelle `absender_regeln` kommt deshalb als Stufe 29; AC-9 und Scope meinen „die Vorstufe wird auf die neue Stufe migriert“ (28 → 29).
+
 ## Test Plan
 tests/test_lernen_regeln.py zuerst rot, dann grün; danach die ganze Testreihe.
