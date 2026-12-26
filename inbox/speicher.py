@@ -536,6 +536,17 @@ SCHEMA = (
     """
     ALTER TABLE personen ADD COLUMN sofort_melden INTEGER;
     """,
+    # Stufe 30 (Absender-Regel „Immer für diesen Absender“, #245): entsteht nur durch ausdrückliche Wahl des Betreibers, mit
+    # dem begründenden „Nicht persönlich“ als Beleg (handgriff_id). Aufgehoben wird nur markiert (aufgehoben), nie gelöscht;
+    # hebt ein „Doch persönlich“ sie auf, steht dessen Handgriff in aufgehoben_durch. Nie Nachrichtentext.
+    """
+    CREATE TABLE absender_regeln (
+        id INTEGER PRIMARY KEY, kennung_id INTEGER NOT NULL REFERENCES kennungen(id) ON DELETE CASCADE,
+        ziel TEXT NOT NULL DEFAULT 'rundschreiben' CHECK (ziel IN ('rundschreiben')), zeit TEXT NOT NULL,
+        handgriff_id INTEGER REFERENCES handgriffe(id) ON DELETE SET NULL, aufgehoben TEXT,
+        aufgehoben_durch INTEGER REFERENCES handgriffe(id) ON DELETE SET NULL);
+    CREATE INDEX absender_regeln_kennung ON absender_regeln(kennung_id, aufgehoben);
+    """,
 )
 MITTEILUNG_ANLAESSE = ("ueberblick", "person", "quelle")  # Anlässe mit eigenem Schalter unter Setup (#27)
 SPAETER_HOECHSTENS_TAGE = 366  # „Später“ höchstens ein Jahr voraus, auch über einen Schalttag (#206)
@@ -588,6 +599,15 @@ _BEREICH_SPALTEN = (", (u.art NOT IN ('automatisch', 'an_mich', 'rundschreiben')
                     + ") AS persoenlich_bereich, 0 AS marke_np," + _LETZTE_SPALTE)
 _BEREICH_SPALTEN_MARKE = (", (" + _FESTGELEGT + " OR (NOT" + _MARKE_NP + " AND (u.art NOT IN ('automatisch', 'an_mich', 'rundschreiben') OR"
                           + _BEKANNT + "))) AS persoenlich_bereich," + _MARKE_NP + " AS marke_np," + _LETZTE_SPALTE)
+# Bekannter Kontakt für Absender-Regeln (#245, erwartet den Namen u): eine fremde Kennung, deren Person der Betreiber bestätigt
+# hat. Die Person, die der Dienst aus jedem Absender von selbst anlegt (stand `sicher`), zählt hier nicht, sonst ginge keine Regel.
+_KONTAKT = (" EXISTS (SELECT 1 FROM beteiligte bb JOIN kennungen bk ON bk.id = bb.kennung_id WHERE bb.unterhaltung_id = u.id"
+            " AND bk.eigen = 0 AND bk.person_id IS NOT NULL AND bk.stand = 'bestaetigt')")
+# Absender-Regel (#245, erwartet den Namen u): In der Unterhaltung (außer Gruppen und Meldungen) hat ein Absender mit geltender
+# Regel geschrieben, und weder eine Festlegung noch ein bekannter Kontakt halten sie persönlich; dann steht sie unter „Rundschreiben“.
+_REGEL_GILT = (" (EXISTS (SELECT 1 FROM nachrichten rn JOIN absender_regeln ar ON ar.kennung_id = rn.absender_id"
+               " WHERE rn.unterhaltung_id = u.id AND ar.aufgehoben IS NULL) AND NOT" + _FESTGELEGT + " AND NOT" + _KONTAKT + ")")
+_REGEL_SPALTE = ", (u.art NOT IN ('gruppe', 'automatisch', 'an_mich') AND" + _REGEL_GILT + ") AS regel_bereich"
 # Eine Kennung, die Claude sehen darf: Sie kommt in mindestens einer Unterhaltung vor, die Claude sehen darf.
 # Erwartet den Namen kn (kennungen).
 _KENNUNG_FUER_CLAUDE = (
@@ -727,6 +747,7 @@ class Speicher:
         self._abgleich = len(SCHEMA) >= 5  # ohne Stufe 5 (nur in Tests mit verkürztem Schema) kein Abgleich mit LinkedIn
         self._handgriffe = len(SCHEMA) >= 25  # ohne Stufe 25 (nur in Tests mit verkürztem Schema) kein Protokoll der Handgriffe
         self._spaeter = len(SCHEMA) >= 26  # ohne Stufe 26 (nur in Tests mit verkürztem Schema) kein Später mit Wiedervorlage
+        self._absender_regeln = len(SCHEMA) >= 30  # ohne Stufe 30 (nur in Tests mit verkürztem Schema) keine Absender-Regeln
 
     class _Schreiben:
         """Eine Änderung als Ganzes: alles oder nichts. Hat sie etwas bewirkt, zählt der Stand eins weiter."""
@@ -3091,10 +3112,10 @@ class Speicher:
 
     def _bereich(self, z, jetzt: str) -> str:
         """In welchen Bereich des Eingangs eine Unterhaltung gehört, nur nach festen Regeln (#191)."""
-        if z["persoenlich_bereich"]:
+        if z["persoenlich_bereich"] and not z["regel_bereich"]:
             letzte = z["letzte_id"] and self._eins("SELECT id, richtung, zeit FROM nachrichten WHERE id = ?", z["letzte_id"])
             return "wartet" if z["art"] == "direkt" and self._wartet(z["id"], letzte, jetzt) else "persoenlich_neu"
-        if z["art"] == "rundschreiben" or z["marke_np"]:
+        if z["art"] == "rundschreiben" or z["marke_np"] or z["regel_bereich"]:
             return "rundschreiben"
         return "braucht_dich" if regeln.fehler_betreff(z["titel"]) else "nichts_zu_tun"
 
@@ -3110,7 +3131,9 @@ class Speicher:
         anzahl = _anzahl(anzahl)
         jetzt, seit = self._zeitraum(tage, jetzt)
         sql, werte = self._unterhaltung_filter(kanal, None, None, None, fuer_claude, seit, None)
-        sql = sql.replace(" FROM unterhaltungen u ", (_BEREICH_SPALTEN_MARKE if self._handgriffe else _BEREICH_SPALTEN) + " FROM unterhaltungen u ", 1)
+        spalten = ((_BEREICH_SPALTEN_MARKE if self._handgriffe else _BEREICH_SPALTEN)
+                   + (_REGEL_SPALTE if self._absender_regeln else ", 0 AS regel_bereich"))
+        sql = sql.replace(" FROM unterhaltungen u ", spalten + " FROM unterhaltungen u ", 1)
         teile = {name: [] for name in ("wartet", "persoenlich_neu", "braucht_dich", "nichts_zu_tun", "rundschreiben")}
         spaeter = []  # Zurückgestellte (#206): nur hier, nach bis aufsteigend
         for z in self.db.execute(sql + " ORDER BY u.letzte_zeit DESC, u.id DESC", werte).fetchall():
@@ -3165,8 +3188,9 @@ class Speicher:
             if kennung["eigen"]:
                 raise Fehler("eigene_kennung")
             if self._persoenlich_aendern(kennung["id"], wert, wer):  # protokolliert selbst (#192)
-                if wert:
-                    self._von_hand("doch_persoenlich", "nicht_persoenlich", absender=kennung["id"])
+                if wert:  # hebt wie „Doch persönlich“ eine geltende Regel auf (#245)
+                    eintrag = self._von_hand("doch_persoenlich", "nicht_persoenlich", absender=kennung["id"])
+                    self._regel_doch("doch_persoenlich", kennung["id"], eintrag)
                 else:
                     self._von_hand("nicht_persoenlich", "doch_persoenlich", absender=kennung["id"])
         return {"art": kennung["art"], "wert": kennung["wert"], "persoenlich": bool(wert)}
@@ -3225,6 +3249,8 @@ class Speicher:
             sql, werte = sql + " AND (u.letzte_zeit, u.id) < (?, ?)", werte + list(marke)
         if fuer_claude:
             sql += _FUER_CLAUDE
+        if welche == "wartet_auf_mich" and self._absender_regeln:  # Regel-Unterhaltungen stehen unter „Rundschreiben“ (#245)
+            sql += " AND NOT" + _REGEL_GILT
         for z in self.db.execute(sql + " ORDER BY u.letzte_zeit DESC, u.id DESC", werte):
             richtung = "eingehend" if welche == "wartet_auf_mich" else "ausgehend"
             if welche == "wartet_auf_mich" and self._zurueckgestellt(z["id"], jetzt):  # Später: zählt nicht mit (#206)
@@ -3372,16 +3398,19 @@ class Speicher:
                             + (" AND wirkung = 1" if mit_wirkung else "") + " ORDER BY id DESC LIMIT 1", (art, wert)).fetchone()
         return z and z[0]
 
-    def _von_hand(self, art: str | None, gegenteil: str | None, unterhaltung: int | None = None, absender: int | None = None) -> None:
+    def _von_hand(self, art: str | None, gegenteil: str | None, unterhaltung: int | None = None,
+                  absender: int | None = None) -> int | None:
         """Abhaken und Aufheben von Hand: Gilt ein Eintrag des Gegenteils, der etwas geändert hat, ist das dessen Rückgängig
-        und er wird als zurückgenommen markiert; sonst entsteht ein Eintrag mit Wirkung. Nur innerhalb einer Änderung."""
+        und er wird als zurückgenommen markiert; sonst entsteht ein Eintrag mit Wirkung (seine Nummer kommt zurück). Nur
+        innerhalb einer Änderung."""
         if not self._handgriffe:
-            return
+            return None
         alt = gegenteil and self._handgriff_offen(gegenteil, unterhaltung, absender, mit_wirkung=True)
         if alt:
             self.db.execute("UPDATE handgriffe SET zurueck = ? WHERE id = ?", (_jetzt(), alt))
         elif art:
-            self._handgriff_eintragen(art, unterhaltung, absender, True)
+            return self._handgriff_eintragen(art, unterhaltung, absender, True)
+        return None
 
     def handgriff(self, art, unterhaltung_id: int, wer: str = "ich", bis: str | None = None, ohne_antwort: bool = False) -> dict:
         """Ein Handgriff im Eingang (HANDGRIFF_ARTEN), nur vom Betreiber: genau ein Eintrag im Protokoll. erledigt hakt
@@ -3425,7 +3454,8 @@ class Speicher:
                 alt = self._handgriff_offen(art, absender=absender, mit_wirkung=True)
                 wirkung = alt is None
             nummer = alt or self._handgriff_eintragen(art, u["id"], absender, wirkung, bis, ohne_antwort)
-        return self._handgriff_aus(nummer)
+            self._regel_doch(art, absender, nummer)
+        return self._mit_angebot(self._handgriff_aus(nummer), absender)
 
     @staticmethod
     def _spaeter_bis(bis) -> str:
@@ -3455,6 +3485,7 @@ class Speicher:
                     self._vermerken(wer, "unterhaltung", z["unterhaltung_id"], "erledigt", wert=False)
             elif z["wirkung"] and z["art"] in ("doch_persoenlich", "nicht_persoenlich") and z["absender_id"] is not None:
                 self._persoenlich_aendern(z["absender_id"], z["art"] == "nicht_persoenlich", wer)
+            self._regel_nach_ruecknahme(z)
             db.execute("UPDATE handgriffe SET zurueck = ? WHERE id = ?", (_jetzt(), nummer))
         return self._handgriff_aus(nummer)
 
@@ -3479,6 +3510,111 @@ class Speicher:
         mehr, zeilen = len(zeilen) > anzahl, zeilen[:anzahl]
         return {"handgriffe": [self._handgriff_aus(z["id"]) for z in zeilen],
                 "weiter": _marke(zeilen[-1]["zeit"], zeilen[-1]["id"]) if mehr else None}
+
+    # ---- Absender-Regeln „Immer für diesen Absender“ (#245) -------------------------------------------------------
+    # Eine Regel entsteht nur durch ausdrückliche Wahl des Betreibers; ohne sie gilt „Nicht persönlich“ nur für die eine Mail.
+
+    _REGEL_ZEILE = ("SELECT r.*, kn.art, kn.wert, kn.name, h.zeit AS beleg_zeit, h.unterhaltung_id AS beleg_unterhaltung"
+                    " FROM absender_regeln r JOIN kennungen kn ON kn.id = r.kennung_id LEFT JOIN handgriffe h ON h.id = r.handgriff_id")
+
+    def _regel_aus(self, nummer: int) -> dict:
+        z = self._eins(self._REGEL_ZEILE + " WHERE r.id = ?", nummer)
+        belege = [] if z["beleg_zeit"] is None else [{"zeit": z["beleg_zeit"], "unterhaltung": z["beleg_unterhaltung"]}]
+        return {"id": z["id"], "absender": {"art": z["art"], "wert": z["wert"], "name": z["name"]}, "ziel": z["ziel"],
+                "zeit": z["zeit"], "belege": belege, "aufgehoben": z["aufgehoben"]}
+
+    def _regelfaehig(self, kennung_id: int, ohne_regel: bool = True) -> bool:
+        """Keine eigene Kennung, kein bekannter Kontakt (Person vom Betreiber bestätigt, wie _KONTAKT), nicht als persönlich
+        festgelegt; mit ohne_regel gilt auch noch keine Regel für den Absender."""
+        sql = ("SELECT 1 FROM kennungen kn WHERE kn.id = ? AND kn.eigen = 0 AND NOT (kn.person_id IS NOT NULL AND kn.stand = 'bestaetigt')"
+               " AND NOT EXISTS (SELECT 1 FROM persoenliche_absender WHERE kennung_id = kn.id)")
+        if ohne_regel:
+            sql += " AND NOT EXISTS (SELECT 1 FROM absender_regeln WHERE kennung_id = kn.id AND aufgehoben IS NULL)"
+        return self.db.execute(sql, (kennung_id,)).fetchone() is not None
+
+    def _mit_angebot(self, eintrag: dict, absender: int | None) -> dict:
+        """Ein „Nicht persönlich“ bei einem regelfähigen Absender trägt das Angebot „Immer für diesen Absender“ (regel_angebot)."""
+        if eintrag["art"] == "nicht_persoenlich" and self._absender_regeln and absender is not None and self._regelfaehig(absender):
+            kn = self.db.execute("SELECT art, wert, name FROM kennungen WHERE id = ?", (absender,)).fetchone()
+            eintrag["regel_angebot"] = {"absender": dict(kn), "ziel": "rundschreiben", "handgriff": eintrag["id"]}
+        return eintrag
+
+    def _regel_doch(self, art: str, absender: int | None, nummer: int | None) -> None:
+        """„Doch persönlich“ hebt die geltende Regel des Absenders auf (aufgehoben_durch); nur innerhalb einer Änderung."""
+        if art == "doch_persoenlich" and self._absender_regeln and absender is not None:
+            self.db.execute("UPDATE absender_regeln SET aufgehoben = ?, aufgehoben_durch = ? WHERE kennung_id = ? AND aufgehoben IS NULL",
+                            (_jetzt(), nummer, absender))
+
+    def _regel_nach_ruecknahme(self, z) -> None:
+        """Rücknahme eines Handgriffs: Das begründende „Nicht persönlich“ hebt seine Regel auf; die Rücknahme eines „Doch
+        persönlich“ stellt die Regel wieder her, die es aufgehoben hat, solange ihr Beleg gilt und keine andere Regel für den
+        Absender gilt. Nur innerhalb einer Änderung."""
+        if not self._absender_regeln:
+            return
+        if z["art"] == "nicht_persoenlich":
+            self.db.execute("UPDATE absender_regeln SET aufgehoben = ? WHERE handgriff_id = ? AND aufgehoben IS NULL", (_jetzt(), z["id"]))
+        elif z["art"] == "doch_persoenlich":
+            self.db.execute("UPDATE absender_regeln SET aufgehoben = NULL, aufgehoben_durch = NULL WHERE aufgehoben_durch = ?"
+                            " AND handgriff_id IN (SELECT id FROM handgriffe WHERE zurueck IS NULL) AND NOT EXISTS (SELECT 1"
+                            " FROM absender_regeln a WHERE a.kennung_id = absender_regeln.kennung_id AND a.aufgehoben IS NULL)", (z["id"],))
+
+    def regel_anlegen(self, handgriff_id: int, absender: dict, wer: str = "ich") -> dict:
+        """Legt auf ausdrückliche Wahl eine Regel an: Unterhaltungen (außer Gruppen), in denen der Absender geschrieben hat,
+        stehen unter „Rundschreiben“, auch frühere und künftige. Geprüft wird nur der Beleg: ein geltendes „Nicht persönlich“
+        in einer Unterhaltung, in der er geschrieben hat (sonst regel_ohne_handgriff), und ein regelfähiger Absender (sonst
+        regel_absender). Gilt schon eine Regel für ihn, kommt sie zurück."""
+        self._nur_ich(wer)
+        angabe = _nur(absender, {"art", "wert"})
+        art, wert = regeln.kennung_lesen(angabe.get("art"), angabe.get("wert"), self.landesvorwahl)
+        if isinstance(handgriff_id, bool) or not isinstance(handgriff_id, int) or not 0 < handgriff_id <= _GROESSTE_ZAHL:
+            raise Fehler("regel_ohne_handgriff")  # ein unbekannter oder ungültiger Handgriff ist kein Beleg
+        nummer = handgriff_id
+        with self._schreiben() as db:
+            h = db.execute("SELECT * FROM handgriffe WHERE id = ?", (nummer,)).fetchone()
+            kn = db.execute("SELECT id FROM kennungen WHERE art = ? AND wert = ?", (art, wert)).fetchone()
+            if h is None or h["zurueck"] is not None or h["art"] != "nicht_persoenlich" or kn is None or not db.execute(
+                    "SELECT 1 FROM nachrichten WHERE unterhaltung_id = ? AND absender_id = ?", (h["unterhaltung_id"], kn["id"])).fetchone():
+                raise Fehler("regel_ohne_handgriff")
+            if not self._regelfaehig(kn["id"], ohne_regel=False):
+                raise Fehler("regel_absender")
+            alt = db.execute("SELECT id FROM absender_regeln WHERE kennung_id = ? AND aufgehoben IS NULL", (kn["id"],)).fetchone()
+            regel = alt[0] if alt else db.execute("INSERT INTO absender_regeln (kennung_id, ziel, zeit, handgriff_id)"
+                                                  " VALUES (?, 'rundschreiben', ?, ?)", (kn["id"], _jetzt(), nummer)).lastrowid
+        return self._regel_aus(regel)
+
+    def regel_zuruecknehmen(self, regel_id: int, wer: str = "ich") -> dict:
+        """Hebt eine Regel auf (Rückgängig): Sie bleibt als aufgehoben stehen, die Unterhaltungen stehen wieder wie vorher.
+        Eine zweite Rücknahme lehnt der Speicher ab (regel_zurueck)."""
+        self._nur_ich(wer)
+        nummer = self._nummer(regel_id)
+        with self._schreiben() as db:
+            if self._eins("SELECT aufgehoben FROM absender_regeln WHERE id = ?", nummer)["aufgehoben"] is not None:
+                raise Fehler("regel_zurueck")
+            db.execute("UPDATE absender_regeln SET aufgehoben = ? WHERE id = ?", (_jetzt(), nummer))
+        return self._regel_aus(nummer)
+
+    def regeln(self, fuer_claude: bool = False) -> list[dict]:
+        """Die geltenden Regeln mit Absender, Ziel, Zeitpunkt und Beleg, neueste zuerst. Nur für den Betreiber (nur_ich)."""
+        self._nicht_fuer_claude(fuer_claude)
+        return [self._regel_aus(z[0]) for z in self.db.execute(
+            "SELECT id FROM absender_regeln WHERE aufgehoben IS NULL ORDER BY zeit DESC, id DESC")]
+
+    def lernen_messung(self, tage: int = 30, fuer_claude: bool = False) -> dict:
+        """Wie oft die Einordnung stimmt: Unterhaltungen mit Nachricht in den letzten `tage` Tagen, davon die mit einem
+        geltenden nicht_persoenlich, doch_persoenlich oder stimmt_nicht im Zeitraum (korrigiert), anteil_richtig =
+        1 − korrigiert/unterhaltungen (ohne Unterhaltungen None) und die Zahl geltender Regeln. Nur für den Betreiber."""
+        self._nicht_fuer_claude(fuer_claude)
+        if isinstance(tage, bool) or not isinstance(tage, int) or not 1 <= tage <= TAGE_HOECHSTENS:
+            raise Fehler("eingabe")
+        seit = regeln.offen_seit(_jetzt(), tage)
+        z = self.db.execute(
+            "SELECT COUNT(*) AS alle, COALESCE(SUM(EXISTS (SELECT 1 FROM handgriffe h WHERE h.unterhaltung_id = u.id"
+            " AND h.zurueck IS NULL AND h.zeit >= ? AND h.art IN ('nicht_persoenlich', 'doch_persoenlich', 'stimmt_nicht'))), 0)"
+            " AS korrigiert FROM unterhaltungen u WHERE EXISTS (SELECT 1 FROM nachrichten n WHERE n.unterhaltung_id = u.id"
+            " AND n.zeit >= ?)", (seit, seit)).fetchone()
+        geltend = self.db.execute("SELECT COUNT(*) FROM absender_regeln WHERE aufgehoben IS NULL").fetchone()[0]
+        return {"tage": tage, "unterhaltungen": z["alle"], "korrigiert": z["korrigiert"],
+                "anteil_richtig": 1 - z["korrigiert"] / z["alle"] if z["alle"] else None, "regeln": geltend}
 
     def _nachricht_aus(self, z) -> dict:
         return {
