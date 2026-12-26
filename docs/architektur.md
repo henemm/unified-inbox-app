@@ -113,6 +113,8 @@ Der Ausgang (#181) ist nur lesbar: `GET /api/ausgang?anzahl=N` (1 bis 200, Vorga
 
 ### Keine KI im Dienst
 
+> **Vorgeschlagen zur Ablösung (#287, [`adr/0004-assistenz-mit-sprachmodell.md`](adr/0004-assistenz-mit-sprachmodell.md)):** Nach der Produktentscheidung vom 26.12.2026 („Assistenz mit Sprachmodell“, `produkt.md`) bewertet Claude jede neue Nachricht in einem eigenen Eingangslauf (`claude -p` über das Abo, eigener Prozess, nicht der Dienst). Der Dienst selbst bleibt ohne Modell und prüft Belege; die festen Regeln sind Absicherung und Rückfall. Gilt, sobald der Betreiber das Konzept freigibt.
+
 Auch das Stilprofil (#118, `inbox/stil.py`, Tabelle `stilprofile` seit Datenbank-Stufe 20) entsteht ohne Modell: Wortlisten und Zählregeln über die gesendeten Mails. Claude liest es über den Konnektor (`stil_lesen`) nur und ändert es nicht ([Stand der Technik](umsetzung.md#stand-der-technik-nach-118-stilprofil-nach-regeln-aus-gesendet)).
 
 Der Dienst ruft kein Sprachmodell auf. Alles Unscharfe (zusammenfassen, einschätzen, Herkunft vermuten) macht Claude von außen über den Konnektor und schreibt das Ergebnis mit Beleg zurück. Vorteile: Der Dienst bleibt einfach und prüfbar, er funktioniert auch ohne KI, und es ist immer sichtbar, was Tatsache und was Einschätzung ist.

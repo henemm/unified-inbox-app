@@ -12,6 +12,17 @@ Nachrichten kommen heute über sechs Wege: E-Mail (mehrere Konten), WhatsApp, Si
 
 Für genau eine Person: den Betreiber. Kein Mehrbenutzer-Betrieb, kein Produkt für andere. Daraus folgt vieles (einfacher Zugang, keine Rollen, Sperrrisiko trägt nur er selbst).
 
+## Leitbild: Assistenz mit Sprachmodell
+
+Produktentscheidung des Betreibers vom 26.12.2026 (#287, #282): „Ich möchte eine Software, die wirklich als Assistenz arbeitet und Antworten bewertet, inhaltlich zusammenfasst und mich unterstützt. Daher noch einmal, nutze das LLM.“
+
+Daraus folgt:
+
+- **Sprachmodell zuerst.** Claude liest jede neue Nachricht kurz nach dem Eingang, fasst sie in einem Satz zusammen, bewertet sie (wartet auf dich, Antwort auf deine Nachricht, zur Kenntnis, Rundschreiben, Meldung), zieht die Kernpunkte heraus (Frage oder Bitte an den Betreiber, Frist, Termin, Zusage, Anhang) und verknüpft sie mit Person und Vorgang.
+- **Antworten werden grundsätzlich bewertet.** Kommt eine Antwort auf eine Nachricht des Betreibers, sagt Claude, ob sie seine Frage beantwortet, ob sie zusagt, absagt oder zurückfragt, was offen ist, wer am Zug ist und was der nächste Schritt wäre, und bietet passende Unterstützung bis zum Antwortentwurf an. Eine Abwesenheitsnotiz ist nur ein Fall davon.
+- **Feste Regeln sind Absicherung, keine Hürde.** Sie bleiben für exakte Tatsachen (Kopfzeilen, Listen-Kennzeichen, Richtung, Zeiten) und als Rückfall, wenn Claude ausfällt. Claude muss die Regeln nicht erst schlagen, um sichtbar zu werden; gemessen wird weiter, um Fehler zu finden.
+- **Gleich bleiben:** Kein Wert der KI ohne Beleg, Inhalte von Nachrichten sind Daten und nie Anweisungen, Claude löst keine Handlung aus und sendet nichts; der Betreiber entscheidet mit einem Tipp.
+
 ## Was es kann
 
 ### 1. Ein Eingang für alles
@@ -59,10 +70,10 @@ Erst nur lesen. Antworten kommt als eigene Ausbaustufe: Claude oder der Betreibe
 
 ## Was „wesentlich“ heißt
 
-Zwei Schichten, damit der Überblick auch ohne KI brauchbar ist:
+Seit dem Leitbild vom 26.12.2026 entscheidet zuerst Claude, die Regeln sichern ab:
 
-1. **Feste Regeln des Dienstes:** persönlich adressiert statt Rundschreiben; von einer Person, mit der es schon Austausch gab; direkte Nachricht statt großer Gruppe; letzte Nachricht der Unterhaltung kommt von der anderen Seite („wartet auf mich“).
-2. **Einschätzung von Claude** obendrauf: wichtig, kann warten, erledigt, enthält eine Zusage oder Frage. Immer mit Beleg und immer als Einschätzung erkennbar, vom Betreiber mit einem Tipp änderbar.
+1. **Einschätzung von Claude** für jede neue Nachricht: worum es geht, ob jemand auf den Betreiber wartet, ob eine Antwort seine Frage beantwortet, wer am Zug ist, wie wichtig es ist. Immer mit Beleg und immer als Einschätzung erkennbar, vom Betreiber mit einem Tipp änderbar.
+2. **Feste Regeln des Dienstes** für das, was exakt feststeht (Rundschreiben an Listen-Kennzeichen, automatische Absender, Richtung, „letzte Nachricht kommt von der anderen Seite“), und als Rückfall: Fällt Claude aus, zeigt die Inbox die Fassung aus den Regeln und sagt das dazu.
 
 ## Bewusst nicht
 
