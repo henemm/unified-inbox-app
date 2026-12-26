@@ -257,7 +257,8 @@ def test_bestehende_datenbank_wird_ohne_verlust_migriert(tmp_path, monkeypatch):
         alt.schliessen()
     neu = Speicher(pfad)
     assert neu.db.execute("PRAGMA user_version").fetchone()[0] == len(speicher_modul.SCHEMA) > stufe
-    assert {t: [tuple(z) for z in neu.db.execute(f"SELECT * FROM {t}")] for t in vorher} == vorher
+    # Spätere Stufen hängen Spalten hinten an (z. B. nachrichten.automatisch, #286): verglichen wird, was vorher da war.
+    assert {t: [tuple(z)[:len(v[0])] for z in neu.db.execute(f"SELECT * FROM {t}")] if v else [] for t, v in vorher.items()} == vorher
     assert neu.handgriffe() == {"handgriffe": [], "weiter": None}
     assert neu.unterhaltung(u)["erledigt"] is True
     neu.schliessen()
@@ -393,7 +394,8 @@ def test_bestehende_datenbank_wird_ohne_verlust_auf_stufe_26_migriert(tmp_path, 
     neu = Speicher(pfad)
     assert neu.db.execute("PRAGMA user_version").fetchone()[0] == len(speicher_modul.SCHEMA)
     nachher = {t: [tuple(z) for z in neu.db.execute(f"SELECT * FROM {t}")] for t in vorher}
-    assert [z[:-2] for z in nachher.pop("handgriffe")] == vorher.pop("handgriffe") and nachher == vorher
+    assert [z[:-2] for z in nachher.pop("handgriffe")] == vorher.pop("handgriffe")
+    assert [z[:-1] for z in nachher.pop("nachrichten")] == vorher.pop("nachrichten") and nachher == vorher  # + automatisch (#286)
     assert [(e["art"], e["bis"], e["ohne_antwort"]) for e in neu.handgriffe()["handgriffe"]] == [("erledigt", None, False), ("wichtig", None, False)]
     assert neu.unterhaltung(u)["spaeter"] is None and neu.unterhaltung(u)["erledigt"] is True
     neu.schliessen()

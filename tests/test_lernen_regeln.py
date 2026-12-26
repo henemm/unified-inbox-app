@@ -580,7 +580,8 @@ def test_ac9_datenbank_der_vorstufe_wird_ohne_verlust_migriert(tmp_path, monkeyp
         alt.schliessen()
     neu = Speicher(pfad)
     assert neu.db.execute("PRAGMA user_version").fetchone()[0] == len(speicher_modul.SCHEMA) > stufe
-    assert {t: [tuple(z) for z in neu.db.execute(f"SELECT * FROM {t}")] for t in vorher} == vorher
+    # Spätere Stufen hängen Spalten hinten an (nachrichten.automatisch, #286): verglichen wird, was vorher da war.
+    assert {t: [tuple(z)[:len(v[0])] for z in neu.db.execute(f"SELECT * FROM {t}")] if v else [] for t, v in vorher.items()} == vorher
     assert zahl_der_regeln(neu) == 0 and neu.regeln() == []
     assert einteilung(neu) == bereiche_vorher
     neu.schliessen()

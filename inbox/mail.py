@@ -362,6 +362,7 @@ def rohnachricht(daten: bytes, eingang: datetime | None = None, original: str = 
         art_der_mail = regeln.mail_einstufen(kopf, absender[0][1] if absender else "", sichtbar, adressen, eigene)
 
     roh = {"kennung": kennung, "verweise": verweise, "unterhaltung": {"titel": titel_aus(betreff), "art": art_der_mail},
+           "automatisch": art_der_mail == "automatisch",
            "zeit": _zeit(mail, eingang), "an": empfaenger, "betreff": betreff, "text": text, "original": original[:1000],
            "anhaenge": anhaenge, "termin_kennung": termin, "adresse": mail_adresse(selbst[0] if selbst else "")}
     if absender:
