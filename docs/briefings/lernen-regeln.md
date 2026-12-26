@@ -1,7 +1,7 @@
 ---
 spec_file: docs/specs/fast/lernen-regeln.md
-spec_sha256: f8b25857c751c0d08b3627371d8f86f3a7c4f0ccace2f7d45be5d9788cf41a88
-spec_frozen_sha256: 4d0db54703954535780f92b2b871f3e4ae0185ae93ac1c11135b7d1f129a24eb
+spec_sha256: 55724d82a2e2fb8528ebb1460c83a58a77921d673ffb3ad051f0ff966fc04584
+spec_frozen_sha256: 8d00531a559fc1f339df606fe05980b721066bd3edcb8061fb658a853fe70de8
 ---
 
 # PO-Briefing: lernen-regeln
@@ -12,21 +12,21 @@ spec_frozen_sha256: 4d0db54703954535780f92b2b871f3e4ae0185ae93ac1c11135b7d1f129a
 
 ## Was gebaut wird
 
-Nach dreimal „Nicht persönlich“ beim selben Absender schlägt der Dienst eine Regel vor und legt sie nur nach „Ja“ an.
+Beim „Nicht persönlich“ kann der Betreiber per Knopf „Immer für diesen Absender“ eine Rundschreiben-Regel anlegen; ohne Wahl entsteht keine.
 
 ## Definition of Done
 
-Bei erfundenen Daten entsteht nach drei Handgriffen ein Vorschlag, „Ja“ sortiert alle Mails des Absenders ins Rundschreiben, Rücknahme klappt, Messung stimmt.
+Mit erfundenen Daten legt die ausdrückliche Wahl eine Regel an, die alle Mails des Absenders ins Rundschreiben sortiert; Rücknahme und „Doch persönlich“ heben sie auf.
 
 ## Wie geprüft wird
 
-Automatische Tests mit erfundenen Daten decken alle Kriterien ab; die sichtbare Frage im Eingang wird bewusst nicht geprüft (kommt in #250).
+Automatische Tests mit erfundenen Daten decken jedes Kriterium ab; der sichtbare Knopf selbst wird erst in #250 gebaut und geprüft.
 
 ## Kritische Anmerkungen
 
-- Ohne Oberfläche (#250) sieht der PO noch nichts; Vorschlag und Ja gibt es vorerst nur im Dienst.
-- Ziel ist immer Rundschreiben; Meldungen-Unterscheidung (#252) fehlt bewusst, vom Leitstand so entschieden.
-- „Richtig sortiert“ wird als Anteil nicht korrigierter Unterhaltungen gemessen, eine Näherung.
+- Die Ursprungsanfrage (Issue samt Kommentaren) war nicht lesbar; geprüft gegen die PO-Entscheidung aus dem Leitstand-Auftrag.
+- Ohne Oberfläche (#250) sieht der PO noch nichts; Angebot und Regel gibt es vorerst nur im Dienst.
+- Die Zählung der Handgriffe entfällt ganz; Vorschläge (#246/#247) kommen aus dem Protokoll, nicht aus dieser Zählung.
 
 ## Freigabe-Frage
 
