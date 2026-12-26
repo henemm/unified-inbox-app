@@ -14,7 +14,7 @@ jobs:
   teile:
     name: tests (Teil ${{ matrix.teil }}/6)
     runs-on: ubuntu-latest
-    # Ein Teil braucht etwa ein Sechstel der früheren Zeit; ein hängender Lauf soll spätere Stände nicht bis zur
+    # Ein Teil braucht 5 bis 8 Minuten (früher lief alles in einem Job: 21 bis 39 Minuten); ein hängender Lauf soll spätere Stände nicht bis zur
     # 6-Stunden-Grenze blockieren.
     timeout-minutes: 30
     strategy:
