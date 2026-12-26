@@ -100,7 +100,7 @@ def verlauf(speicher) -> int:
 # ---- Speicher und Schema ---------------------------------------------------------------------------------------------
 
 def test_stufe_27_legt_app_einstellungen_an(speicher):
-    assert len(speicher_modul.SCHEMA) == 27
+    assert len(speicher_modul.SCHEMA) >= 27  # spätere Stufen hängen sich an (#76: Stufe 28)
     assert "app_einstellungen" in speicher_modul.SCHEMA[26]
     spalten = {z[1] for z in speicher.db.execute("PRAGMA table_info(app_einstellungen)")}
     assert spalten == {"schluessel", "wert", "geaendert"}
@@ -118,7 +118,7 @@ def test_bestehende_datenbank_der_stufe_26_bekommt_stufe_27_ohne_verlust(tmp_pat
         alt.schliessen()
     s = Speicher(pfad)
     try:
-        assert s.db.execute("PRAGMA user_version").fetchone()[0] == len(speicher_modul.SCHEMA) == 27
+        assert s.db.execute("PRAGMA user_version").fetchone()[0] == len(speicher_modul.SCHEMA) >= 27
         assert len(s.konten()) == 3
         assert s.antworten_lesen(wer="ich") == {"vorbereiten": True}
         s.antworten_aendern(vorbereiten=False, wer="ich")

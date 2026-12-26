@@ -522,6 +522,15 @@ SCHEMA = (
     """
     CREATE TABLE app_einstellungen (schluessel TEXT PRIMARY KEY, wert TEXT NOT NULL, geaendert TEXT NOT NULL);
     """,
+    # Stufe 28 (Angaben zur Person im Termin, #76): Schreibzustand je Termin eines Kalender-Kontos (Kennung und folge
+    # wie in `termine`): Adresse und ETag an der Quelle, Prüfwert des geschriebenen Abschnitts, Zeit, letzter Fehler.
+    # Ohne Fremdschlüssel auf `termine`, damit der Zustand einen an der Quelle entfernten Termin überdauert.
+    """
+    CREATE TABLE schreibzustaende (
+        konto_id INTEGER NOT NULL REFERENCES konten(id) ON DELETE CASCADE, kennung TEXT NOT NULL, folge TEXT NOT NULL,
+        adresse TEXT NOT NULL DEFAULT '', etag TEXT NOT NULL DEFAULT '', pruefwert TEXT NOT NULL DEFAULT '',
+        zeit TEXT NOT NULL, fehler TEXT NOT NULL DEFAULT '', PRIMARY KEY (konto_id, kennung, folge));
+    """,
 )
 SPAETER_HOECHSTENS_TAGE = 366  # „Später“ höchstens ein Jahr voraus, auch über einen Schalttag (#206)
 ZUSAGEN = ("zugesagt", "abgesagt", "vielleicht", "offen")  # Zusage eines Teilnehmers; None heißt unbekannt
@@ -2766,6 +2775,41 @@ class Speicher:
                    if (z["quelle_kennung"], z["folge"]) not in behalten]
             db.executemany("DELETE FROM termine WHERE id = ?", weg)
         return len(weg)
+
+    _SCHREIBZUSTAND_FELDER = ("adresse", "etag", "pruefwert", "fehler")
+
+    def schreibzustand(self, konto_id: int, kennung: str, folge: str) -> dict | None:
+        """Schreibzustand eines Termins (#76): {kennung, folge, adresse, etag, pruefwert, zeit, fehler} oder None."""
+        z = self.db.execute("SELECT * FROM schreibzustaende WHERE konto_id = ? AND kennung = ? AND folge = ?",
+                            (self._nummer(konto_id), kennung, folge)).fetchone()
+        return None if z is None else {s: z[s] for s in ("kennung", "folge", *self._SCHREIBZUSTAND_FELDER, "zeit")}
+
+    def schreibzustaende(self, konto_id: int) -> list[dict]:
+        """Alle Schreibzustände eines Kontos, nach Kennung und folge."""
+        zeilen = self.db.execute("SELECT kennung, folge FROM schreibzustaende WHERE konto_id = ? ORDER BY kennung, folge",
+                                 (self._nummer(konto_id),)).fetchall()
+        return [self.schreibzustand(konto_id, z["kennung"], z["folge"]) for z in zeilen]
+
+    def schreibzustand_setzen(self, konto_id: int, kennung: str, folge: str, **felder) -> None:
+        """Setzt die genannten Felder (adresse, etag, pruefwert, fehler) und die Zeit; nicht genannte bleiben."""
+        if not felder or set(felder) - set(self._SCHREIBZUSTAND_FELDER):
+            raise Fehler("eingabe")
+        werte = {s: regeln.text_lesen(w, 2000, "eingabe") for s, w in felder.items()}
+        kennung = regeln.text_lesen(kennung, 1000, "eingabe", pflicht=True)
+        folge = regeln.text_lesen(folge, 100, "eingabe")
+        with self._schreiben() as db:
+            konto = self._eins("SELECT * FROM konten WHERE id = ?", self._nummer(konto_id))
+            if konto["kanal"] != "kalender":
+                raise Fehler("konto_kanal")
+            spalten = ", ".join(werte)
+            db.execute(f"INSERT INTO schreibzustaende (konto_id, kennung, folge, zeit, {spalten}) VALUES (?, ?, ?, ?{', ?' * len(werte)})"
+                       f" ON CONFLICT (konto_id, kennung, folge) DO UPDATE SET zeit = excluded.zeit"
+                       + "".join(f", {s} = excluded.{s}" for s in werte), (konto["id"], kennung, folge, _jetzt(), *werte.values()))
+
+    def schreibzustand_loeschen(self, konto_id: int) -> None:
+        """Löscht alle Schreibzustände eines Kontos (etwa wenn der Schalter auf nein steht)."""
+        with self._schreiben() as db:
+            db.execute("DELETE FROM schreibzustaende WHERE konto_id = ?", (self._nummer(konto_id),))
 
     # ---- Lesen ------------------------------------------------------------------------------------------------
 
