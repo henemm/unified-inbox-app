@@ -95,6 +95,9 @@ async def seite(dienst, browser: str, groesse=HANDY, angemeldet: bool = False, f
             s.on("pageerror", lambda f: diagnose.append(f"pageerror: {f}"))
             s.on("requestfailed", lambda r: diagnose.append(f"requestfailed: {r.url} {r.failure}"))
             s.on("response", lambda r: diagnose.append(f"{r.status} {r.url}") if r.status >= 400 else None)
+            await s.add_init_script("""for (const m of ['replaceState', 'pushState']) { const o = history[m].bind(history);
+              history[m] = (...a) => { console.log('HIST ' + m + ' ' + a[2] + ' von ' + location.href + ' ' + new Error().stack.split('\\n').slice(1, 4).join('|')); return o(...a); }; }
+              addEventListener('hashchange', (e) => console.log('HASH ' + e.oldURL + ' -> ' + e.newURL));""")
             s.set_default_timeout(4000)
             await s.goto(adresse + pfad)
             yield s

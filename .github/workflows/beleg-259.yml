@@ -23,7 +23,7 @@ jobs:
         run: |
           fehl=0
           for i in 1 2 3; do
-            python -m pytest -q -rs --teil 2/6 > lauf.txt 2>&1 || { fehl=$((fehl+1)); echo "=== Lauf $i FEHL"; grep -n "Eingang nicht aufgebaut\|^FAILED\|passed\|failed\|^E " lauf.txt | cut -c1-1800; }
+            python -m pytest -q -rf --teil 2/6 > lauf.txt 2>&1 || { fehl=$((fehl+1)); echo "=== Lauf $i FEHL"; grep -n "^FAILED\|^E  \|^____" lauf.txt | cut -c1-1800; }
             tail -2 lauf.txt
           done
           echo "Fehlläufe: $fehl von 3"
