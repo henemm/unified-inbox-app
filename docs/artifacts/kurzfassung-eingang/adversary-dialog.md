@@ -24,6 +24,10 @@ Datum: 2026-12-25 21:49
 **Adversary:** Unabhängiger Validator, nur der Merge-Unterschied in app.js. 79 bestanden, 19 übersprungen (Firefox), 0 fehlgeschlagen. Kurzfassung, Marke und Rückfall bei „Stimmt nicht“ unverändert; Pfeil ist eigener Link neben dem Zeilenlink; kein innerHTML; Textkatalog-Schlüssel in Deutsch und Englisch vorhanden. F001 (LOW): CSS-Anordnung von Pfeil und Kurzfassung nur per Code-Lesen belegt, Browsertests liefen in dieser Umgebung nicht. VERDICT: VERIFIED.
 **Implementierer:** F001 ist eine Umgebungslücke, die Firefox-Läufe laufen in CI. Code reference: inbox/oberflaeche/app.js:232 (zeile), Code reference: inbox/oberflaeche/app.js:208 (kanalKachel).
 
+### Runde 4 (enge Nachprüfung der Zusammenführung mit #207 und #182)
+**Adversary:** Unabhängiger Validator, nur die Konfliktlösung in app.js, speicher.py und test_speicher.py. Kurzfassung, Marke und Rückfall bei „Stimmt nicht“ erhalten; Marke und Klasse „wichtig“ vorhanden, bei fuer_claude fehlt wichtig, kurzfassung bleibt; die alte Zeichen-Zeile im Kopf zu Recht entfernt, kurzMarke zeigt sie im Fuß; kein innerHTML. 313 bestanden, 23 übersprungen, 0 fehlgeschlagen. Keine Befunde. VERDICT: VERIFIED.
+**Implementierer:** Keine Befunde, nichts zu beheben. Code reference: inbox/oberflaeche/app.js:232 (zeile), Code reference: inbox/speicher.py:2766 (Kopf-Dict).
+
 ## Belege
 
 Code reference: inbox/regeln.py:503
@@ -84,6 +88,31 @@ Keine Vorbedingungen aus unbekannter Herkunft: Eingaben der Tests sind erfundene
 - blob:d06e76a0afc94e9d18401baf3d2bf80242631586  inbox/speicher.py
 - blob:02693dc98bf1db9104963e63e820174c53a79f45  inbox/texte_de.py
 - blob:30b08b696f39639bb5782b00d9ef752e579b5408  inbox/texte_en.py
+- fp:22605b942f53beb8ea57955451962374dc2f2dcdfbb1eabc9ed1b2c44925764a  inbox/dienst.py
+- fp:45a3cd81f4227fad44edad67f2a36e60a0ccb64f6b8ac75e29f90f7d0de57815  inbox/oberflaeche/app.js
+- fp:6cc120dc8fd4fed1bb13af6234bcfbfa31a650de1c6e62e9f38356c0c8dc43d1  inbox/regeln.py
+- fp:497c0f1602d752f69277caf19ade2a641ed726c9ba05d75cedd23137e0164cbc  inbox/speicher.py
+- fp:31a8ac90c8b0aa4dfa99d7382f696a65a7947ba52a3f284bff4d56c0e3bcef5b  inbox/texte_de.py
+- fp:79b6a66c5cbf15e80baa36b1cc5b2772fc4e1b6df9b647900f12ca73e897a2ce  inbox/texte_en.py
+
+## Geprüfte Dateien
+
+- sha256:049192a20b195dbe23caec736241c0d72e5bb6c42ac5c359603a405328d73a57  inbox/dienst.py
+- sha256:03ece89aa64a6841b9185552a7a6766e4d3a624a8a89c1ae655d415e4c5bea8a  inbox/oberflaeche/app.js
+- sha256:1e81b2704196eabfb92ce24478855ac04f02b5a03d52075e794373854f3a49ea  inbox/regeln.py
+- sha256:2d3695bc98f7550d40d6f5dd71a593dad569fc1a14bc401c8dc852a77da29ed3  inbox/speicher.py
+- sha256:f29a7e23ae8f4cb336f51e964ce1239135d92e909c5f45f9e4bde5602d4a2dc9  inbox/texte_de.py
+- sha256:9ed5b335280a84f48d4b0040297a465c2290dfae3542587bc962e0f6ba7a76f1  inbox/texte_en.py
+
+## Prüfbasis
+
+- base: e2c816b9604df568da8f16ac562d41ed9e2b4ebc
+- blob:4930a2a98ae4092f75883e2441b3072d094618d9  inbox/dienst.py
+- blob:6f23b42e9dd5ea2de45263ab61cd175bc22b26e5  inbox/oberflaeche/app.js
+- blob:6035ac8c7b30d1a2a649dc687b590973f09e6844  inbox/regeln.py
+- blob:45c3452a904a708336797126561b89e21d75c151  inbox/speicher.py
+- blob:33cf3a5711117f20fe0c2580ff765582fd96cd8a  inbox/texte_de.py
+- blob:d177cebb3d0032fdcf31fd85d6d1b3a01036d9f7  inbox/texte_en.py
 - fp:22605b942f53beb8ea57955451962374dc2f2dcdfbb1eabc9ed1b2c44925764a  inbox/dienst.py
 - fp:45a3cd81f4227fad44edad67f2a36e60a0ccb64f6b8ac75e29f90f7d0de57815  inbox/oberflaeche/app.js
 - fp:6cc120dc8fd4fed1bb13af6234bcfbfa31a650de1c6e62e9f38356c0c8dc43d1  inbox/regeln.py
