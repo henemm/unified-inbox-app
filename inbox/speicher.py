@@ -2027,16 +2027,20 @@ class Speicher:
         zählen nur für den Stand, den der letzte Versuch kannte. Was unter „Wartet auf dich“ steht, gehört auch dann dazu, wenn es
         älter als der Rückblick ist (`bestand`): Der Eingangslauf holt den Bestand einmal nach, neue Post zuerst."""
         grenze = (self._zeit_lesen(jetzt) - timedelta(days=BEWERTUNG_RUECKBLICK_TAGE)).strftime("%Y-%m-%dT%H:%M:%SZ")
+        erster = self.db.execute("SELECT wert FROM app_einstellungen WHERE schluessel = 'eingang_seit'").fetchone()
+        if erster:  # Was vor dem ersten Durchgang aufgenommen wurde (Erstimport), ist nur Bestand, wenn es unter „Wartet auf dich“ steht
+            grenze = max(grenze, erster[0])
+        wartend = sorted({z["id"] for z in self._offen_zeilen("wartet_auf_mich", None, jetzt, None, False)})
         sql = ("SELECT u.id AS id, u.art AS art, MIN(n.aufgenommen) AS seit, MAX(n.aufgenommen) AS letzte, MAX(n.id) AS nachricht,"
                " v.nachricht AS v_nachricht, v.versuche AS versuche, v.naechster AS naechster FROM unterhaltungen u"
                " JOIN konten k ON k.id = u.konto_id JOIN nachrichten n ON n.unterhaltung_id = u.id AND n.richtung = 'eingehend'"
                " LEFT JOIN bewertungen b ON b.unterhaltung_id = u.id AND b.stand = 'gilt'"
                " LEFT JOIN bewertung_versuche v ON v.unterhaltung_id = u.id"
                " WHERE (b.id IS NULL OR n.id > b.bis_nachricht)"
-               " AND (n.aufgenommen >= ? OR EXISTS (SELECT 1 FROM wartend w WHERE w.unterhaltung_id = u.id))" + _FUER_CLAUDE +
+               " AND (n.aufgenommen >= ? OR u.id IN (SELECT value FROM json_each(?)))" + _FUER_CLAUDE +
                " GROUP BY u.id ORDER BY seit, u.id")
         ergebnis = []
-        for z in self.db.execute(sql, (grenze,)):
+        for z in self.db.execute(sql, (grenze, json.dumps(wartend))):
             gleich = z["v_nachricht"] == z["nachricht"]
             ergebnis.append({"unterhaltung": z["id"], "art": z["art"], "seit": z["seit"], "letzte": z["letzte"],
                              "bestand": z["seit"] < grenze,  # älter als der Rückblick: nur wegen „Wartet auf dich“ dabei

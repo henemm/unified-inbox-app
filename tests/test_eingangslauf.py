@@ -292,6 +292,7 @@ class Meldungen:
 
 def durchgang(einst, speicher, claude, melder=None, *, sammeln=False, **angaben):
     melder = Meldungen() if melder is None else melder
+    speicher.bewertung_lauf_vermerken(zeit(60))  # der erste Durchgang liegt vor der Post des Beispielmonats (sie gilt als neu)
     e = eingang.durchgang(einst, SCHLUESSEL, MELDUNG, speicher, ausfuehren=claude, melden=melder, jetzt=JETZT, sammeln=sammeln, **angaben)
     return e, melder
 
@@ -632,6 +633,7 @@ async def test_durchgespielt_mit_echtem_dienst_und_nachgestelltem_claude(aiohttp
     def lauf():
         s = Speicher(pfad)
         try:
+            s.bewertung_lauf_vermerken(zeit(60))  # erster Durchgang vor der Post des Beispielmonats
             return eingang.durchgang(einst, schluessel, "", s, jetzt=JETZT, hoechstens=3)
         finally:
             s.schliessen()
@@ -686,29 +688,35 @@ def test_keine_erfolgsmeldung_solange_etwas_nach_einem_misserfolg_wartet(einst, 
     assert e["gescheitert"] == 0 and e["meldung"] is None and melder.adressen == []
 
 
-def test_bestand_unter_wartet_auf_dich_wird_nachgeholt_neue_post_zuerst(welt_datei):
+def wartet(speicher, jetzt=JETZT_S) -> set[int]:
+    """Alles, was im Eingang unter „Wartet auf dich“ steht."""
+    ergebnis, marke = set(), None
+    while True:
+        seite = speicher.wartet_auf_mich(vor=marke, anzahl=100, jetzt=jetzt)
+        ergebnis |= {u["id"] for u in seite["unterhaltungen"]}
+        marke = seite["weiter"]
+        if not marke:
+            return ergebnis
+
+
+def test_bestand_ist_nur_was_unter_wartet_auf_dich_steht_neue_post_zuerst(welt_datei):
     speicher, nummern, _ = welt_datei
     einzel = sichtbar(speicher, False)
-    wartend = sorted(einzel)[:3]  # so steht es im Eingang unter „Wartet auf dich“
-    for u in wartend:
-        speicher.db.execute("INSERT INTO wartend (unterhaltung_id, nachricht_id, am, wer) VALUES (?, (SELECT MAX(id) FROM nachrichten"
-                            " WHERE unterhaltung_id = ?), ?, 'regel')", (u, u, zeit(10)))
-    alt = wartend[:2]
-    speicher.db.execute("UPDATE nachrichten SET aufgenommen = ? WHERE unterhaltung_id IN (%s)" % ",".join("?" * len(alt)),
-                        (zeit(60 * 24 * 40), *alt))  # 40 Tage alt, aber noch unter „Wartet auf dich“
-    uebrige = einzel - set(alt)
-    reihe = [o["unterhaltung"] for o in offen(speicher)]
-    assert set(alt) <= set(reihe)  # der Bestand ist dabei, obwohl älter als der Rückblick
-    assert max(reihe.index(u) for u in uebrige & set(reihe)) < min(reihe.index(u) for u in alt)  # neue Post zuerst
-    # Älteres, das nicht mehr wartet, holt der Lauf nicht nach
-    frei = sorted(einzel - set(wartend))[0]
-    speicher.db.execute("UPDATE nachrichten SET aufgenommen = ? WHERE unterhaltung_id = ?", (zeit(60 * 24 * 40), frei))
-    assert frei not in ids(offen(speicher))
-    # der Bestand löst keine Ausfallmeldung aus
-    speicher.bewertung_lauf_vermerken(zeit(40))
-    for u in uebrige:
-        bewerten(speicher, u)
-    assert speicher.bewertung_aelteste_offene(JETZT_S) == ""
+    wartend = wartet(speicher) & einzel
+    assert wartend and wartend < einzel  # der Beispielmonat hat beides: Wartendes und Erledigtes
+    # Der Eingangslauf läuft zum ersten Mal: alles, was bis dahin aufgenommen wurde, ist Bestand (auch der Erstimport).
+    assert speicher.bewertung_offen(JETZT_S, anzahl=500)  # vor dem ersten Durchgang gilt noch der Rückblick
+    speicher.bewertung_lauf_vermerken(JETZT_S)
+    assert ids(offen(speicher)) == wartend  # nur der Bestand unter „Wartet auf dich“, nicht der übrige Erstimport
+    # Neue Post kommt dazu und steht vor dem Bestand
+    erledigte = sorted(einzel - wartend)[0]
+    spaeter = JETZT + timedelta(minutes=30)
+    neue_nachricht(speicher, nummern, erledigte, (spaeter - timedelta(minutes=10)).strftime("%Y-%m-%dT%H:%M:%SZ"))
+    reihe = [o["unterhaltung"] for o in offen(speicher, jetzt=spaeter.strftime("%Y-%m-%dT%H:%M:%SZ"))]
+    assert reihe[0] == erledigte and set(reihe[1:]) == wartend
+    # Der Bestand löst keine Ausfallmeldung aus
+    bewerten(speicher, erledigte)
+    assert speicher.bewertung_aelteste_offene(spaeter.strftime("%Y-%m-%dT%H:%M:%SZ")) == ""
 
 
 def test_auftrag_verlangt_eine_begruendung_fuer_wartet_auf_dich():
