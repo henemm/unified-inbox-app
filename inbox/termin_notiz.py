@@ -44,16 +44,22 @@ def _zeile(person: dict, sprache: str) -> str:
     return texte.text(sprache, "termin_notiz.zeile", name=name, woher=woher, zuletzt=zuletzt)
 
 
+def zeilen(personen: list[dict], sprache: str = "de") -> list[str]:
+    """Die Zeilen je Person (gekürzt) und, wenn es mehr als PERSONEN_HOECHSTENS sind, „+ n weitere“; ohne Person keine."""
+    if not personen:
+        return []
+    je_person = [_zeile(p, sprache) for p in personen[:PERSONEN_HOECHSTENS]]
+    rest = len(personen) - PERSONEN_HOECHSTENS
+    weitere = [texte.text(sprache, "termin_notiz.weitere", n=rest)] if rest > 0 else []
+    laenge = (ZEICHEN_HOECHSTENS - sum(len(w) for w in weitere)) // len(je_person)
+    return [*(_kuerzen(z, laenge) for z in je_person), *weitere]
+
+
 def abschnitt(personen: list[dict], sprache: str = "de") -> str:
     """Der ganze Abschnitt mit Marken; ohne Person leer. `personen`: [{name, woher, zuletzt}]."""
     if not personen:
         return ""
-    zeilen = [_zeile(p, sprache) for p in personen[:PERSONEN_HOECHSTENS]]
-    rest = len(personen) - PERSONEN_HOECHSTENS
-    weitere = [texte.text(sprache, "termin_notiz.weitere", n=rest)] if rest > 0 else []
-    laenge = (ZEICHEN_HOECHSTENS - sum(len(w) for w in weitere)) // len(zeilen)
-    zeilen = [_kuerzen(z, laenge) for z in zeilen]
-    return "\n".join([texte.text(sprache, "termin_notiz.anfang"), *zeilen, *weitere, texte.text(sprache, "termin_notiz.ende")])
+    return "\n".join([texte.text(sprache, "termin_notiz.anfang"), *zeilen(personen, sprache), texte.text(sprache, "termin_notiz.ende")])
 
 
 def _marken(schluessel: str) -> str:

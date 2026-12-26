@@ -869,6 +869,10 @@ TEXTE["termin_notiz.ende"] = "--- Ende Unified Inbox ---"
 TEXTE["termin_notiz.zeile"] = "{name} · {woher} · zuletzt: {zuletzt}"
 TEXTE["termin_notiz.zeile_ohne_herkunft"] = "{name} · zuletzt: {zuletzt}"
 TEXTE["termin_notiz.weitere"] = "+ {n} weitere"
+# Parallel-Termin im Google-Kalender (#76): Titel mit den Namen, Hinweis in der Beschreibung.
+TEXTE["google.parallel_titel"] = "ⓘ {namen}"
+TEXTE["google.parallel_weitere"] = " + {n}"
+TEXTE["google.parallel_hinweis"] = "Von der Unified Inbox angelegt, wird automatisch geändert."
 # Die Web-App erhält nur `web.*` (/api/texte); dieselben Wortlaute zum Nachschlagen gelten dort unter `web.person.wer.*`.
 TEXTE.update({"web.person.wer." + k.removeprefix("nachschlagen."): v for k, v in list(TEXTE.items()) if k.startswith("nachschlagen.")})
 TEXTE["web.person.wer.gesperrt"] = TEXTE["fehler.gesperrt"]
