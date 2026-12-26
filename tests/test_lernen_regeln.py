@@ -548,7 +548,7 @@ def test_ac8_regeln_neueste_zuerst_mit_absender_ziel_zeit_und_beleg(welt):
     assert [r["id"] for r in liste] == [krumm["id"], brandt["id"]]
     assert liste == [krumm, brandt]
     for regel, wer, u, h in ((krumm, KRUMM, krumm_u, krumm_h), (brandt, BRANDT, brandt_u, brandt_h)):
-        assert set(regel) == {"id", "art", "muster", "absender", "ziel", "zeit", "belege", "aufgehoben", "betrifft", "beispiele"}
+        assert set(regel) == {"id", "art", "muster", "absender", "ziel", "zeit", "belege", "aufgehoben", "betrifft", "beispiele", "vorschlag"}
         assert regel["betrifft"] == 2 and [b["titel"] for b in regel["beispiele"]] == ["Wohnzimmer-Angebote im Dezember"] * 2  # #246
         assert regel["absender"] == {"art": "mail", "wert": wer[1], "name": wer[0]} and regel["ziel"] == "rundschreiben"
         assert regel["belege"] == [{"zeit": h["zeit"], "unterhaltung": u[0]}]
@@ -688,4 +688,4 @@ async def test_dienst_ohne_sitzung_und_fuer_claude_gesperrt(dienst):  # AC-3
     for methode, pfad, koerper in wege:  # mit Sitzung sind die Wege da
         antwort = await getattr(client, methode)(pfad, headers=MIT, **({"json": koerper} if koerper is not None else {}))
         assert antwort.status == 200, pfad
-    assert not [name for name in konnektor.WERKZEUGE if "regel" in name or "lernen" in name]
+    assert not [name for name in konnektor.WERKZEUGE if ("regel" in name or "lernen" in name) and name != "regel_vorschlagen"]  # #270: Claude schlägt nur vor
