@@ -219,3 +219,12 @@ Entschieden am 26.12.2026 (Leitstand des Projekts, als Tech Lead).
 - **Entscheidung 2:** Für Personen, Termine und Unterhaltungen, die nicht im Vorrat liegen, bleibt die vorhandene Fehlerzeile (`web.fehler`); es gibt keinen eigenen Text.
 - **Warum:** Es gibt drei Fehlerzweige weniger zu ändern, und der Fall ist selten (nur außerhalb der 30 Tage). Ein eigener Text lässt sich später ohne Umbau ergänzen.
 - **Umkehrbar:** Ja; beides sind Texte im Katalog.
+
+### Morgen-Sitzung auf dem Server unter eigenem Konto (#235)
+
+Entschieden am 26.12.2026 (Tech Lead, mit Zustimmung des Betreibers zum eigenen Zugang).
+
+- **Entscheidung:** Die Morgen-Sitzung läuft auf dem Server unter dem eigenen Benutzer `inbox` (nicht unter dem Arbeitskonto), mit eigenem Konnektor-Zugang „Morgen-Sitzung“ und einer eigenen Claude-Anmeldung per Jahres-Token (`claude setup-token`, ein Jahr gültig). Schlüssel und Token stehen nur in der geschützten Einstellungsdatei der Morgen-Sitzung (Rechte 600). Der Zeitgeber `inbox-morgen.timer` läuft täglich.
+- **Warum:** Die Sitzung braucht nur den Konnektor und soll nichts vom Arbeitskonto sehen; der Zugang ist in der Web-App sichtbar und widerrufbar. Ein Jahres-Token hält länger als die normale Anmeldung (diese läuft nach rund vier Wochen ab) und eignet sich für Dienste ohne Aufsicht.
+- **Nicht gewählt:** Lauf unter dem Arbeitskonto (zu viel Zugriff); normale Anmeldung (Ablauf nach etwa vier Wochen); Schlüssel mit Kosten je Anfrage (gegen die Vorgabe, nur über das Abo zu arbeiten).
+- **Umkehrbar:** Ja; Zugang in der Web-App widerrufen, Zeitgeber ausschalten, Token neu ausstellen. Vor Ablauf im Dezember 2027 den Token erneuern.
