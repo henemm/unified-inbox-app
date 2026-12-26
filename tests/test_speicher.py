@@ -660,7 +660,7 @@ def test_jede_lesende_methode_kennt_die_ausnahmen_fuer_claude():
                   "stil_ermitteln", "stil_alle", "stil_aendern", "stil_zuruecksetzen",
                   "push_schluessel", "push_abo_setzen", "push_abo_entfernen", "push_abo_verwerfen", "meldung_anlegen", "meldung_quittieren",
                   "entwurf_anlegen", "entwurf_aendern", "entwurf_verwerfen", "entwurf_gesendet",
-                  "handgriff", "handgriff_zuruecknehmen", "regel_anlegen", "regel_zuruecknehmen", "antworten_aendern", "schreibzustand_setzen",
+                  "handgriff", "handgriff_zuruecknehmen", "regel_anlegen", "regel_muster_anlegen", "regel_zuruecknehmen", "antworten_aendern", "schreibzustand_setzen",
                   "schreibzustand_loeschen", "schreibzustand_entfernen",
                   "mitteilung_anlass_setzen", "mitteilung_merker_setzen"}
     # Verraten nichts über Konten, Personen oder Nachrichten; `konto_marke` ist nur für den Abrufer da, die Passkeys und

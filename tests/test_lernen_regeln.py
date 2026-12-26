@@ -548,7 +548,7 @@ def test_ac8_regeln_neueste_zuerst_mit_absender_ziel_zeit_und_beleg(welt):
     assert [r["id"] for r in liste] == [krumm["id"], brandt["id"]]
     assert liste == [krumm, brandt]
     for regel, wer, u, h in ((krumm, KRUMM, krumm_u, krumm_h), (brandt, BRANDT, brandt_u, brandt_h)):
-        assert set(regel) == {"id", "absender", "ziel", "zeit", "belege", "aufgehoben", "betrifft", "beispiele"}
+        assert set(regel) == {"id", "art", "muster", "absender", "ziel", "zeit", "belege", "aufgehoben", "betrifft", "beispiele"}
         assert regel["betrifft"] == 2 and [b["titel"] for b in regel["beispiele"]] == ["Wohnzimmer-Angebote im Dezember"] * 2  # #246
         assert regel["absender"] == {"art": "mail", "wert": wer[1], "name": wer[0]} and regel["ziel"] == "rundschreiben"
         assert regel["belege"] == [{"zeit": h["zeit"], "unterhaltung": u[0]}]
