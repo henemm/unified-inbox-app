@@ -6,9 +6,12 @@ in notiz_job) legt er einen Parallel-Termin an (schreiben_google), je Instanz ei
 den Termin, folgt der Parallel-Termin; fällt der Termin weg, wird er gelöscht. Hat der Betreiber den Parallel-Termin gelöscht, bleibt
 er gelöscht; hat er ihn geändert, wird er nicht mehr überschrieben (Zustand `entfernt` und `veraendert`). Vergangene Termine bleiben
 unberührt, ihr Parallel-Termin bleibt als Verlauf stehen. Steht der Schalter auf nein, entfernt der Job alle Parallel-Termine des
-Kalenders (Suche über den Merker) und löscht den Schreibzustand. Ein Fehler hier lässt den Abruf grün; Schreibfehler stehen als
+Kalenders (Suche über den Merker, auch bei verlorenem Zustand) und löscht den Schreibzustand. Ein Fehler hier lässt den Abruf grün; Schreibfehler stehen als
 Kurzcode im Schreibzustand. Die Ablage im Schreibzustand: adresse = Kennung des Parallel-Termins, etag = zuletzt geschriebener,
-pruefwert = Prüfwert von Titel, Beschreibung und Zeit.
+pruefwert = Prüfwert von Titel, Beschreibung und Zeit. Ein eigener Zustand je Kalender (MERKER) hält fest, ob der Schalter je an war
+(dann entfernt „nein“ alle Parallel-Termine, auch wenn einzelne Zustände fehlen; sonst fragt der Job Google nichts) und zählt die
+Generation: Eine gelöschte Kennung bleibt bei Google vergeben, darum legt die Inbox nach eigenem Löschen (Schalter nein, Person
+fällt weg, Termin verlässt das Fenster) unter einer neuen Kennung neu an. Hat der Betreiber gelöscht, bleibt es gelöscht.
 """
 from __future__ import annotations
 
@@ -25,8 +28,11 @@ from .speicher import Speicher
 
 _LOG = logging.getLogger("inbox.abruf")
 FENSTER_TAGE = 14
-RUECKBLICK_TAGE = 3  # so lange nach dem Beginn sieht der Job einen Termin noch, um ihn als vergangen abzulegen
+RUECKBLICK_TAGE = 60  # so weit zurück sieht der Job Termine, um sie als vergangen abzulegen (auch nach längerer Pause des Dienstes)
 _BETREIBER = ("entfernt", "veraendert")  # der Betreiber hat den Parallel-Termin gelöscht oder geändert: nie mehr schreiben
+MERKER = ("__parallel__", "")  # Zustand je Kalender: adresse „an“/„aus“ (war der Schalter an?), pruefwert = Ausgabe der Kennungen
+WEG = "weg"  # die Inbox hat den Parallel-Termin selbst gelöscht: etag = Zahl der Löschungen (für die nächste Kennung)
+_ERLEDIGT = ("", "entfernt", WEG)
 
 
 def _abgelehnt(termin: dict) -> bool:
@@ -65,57 +71,76 @@ async def _netz(aufruf, *angaben):
         return None, g.grund
 
 
+def _salz(generation: int, anzahl: int) -> str:
+    return f"{generation}.{anzahl}" if generation or anzahl else ""
+
+
+def _anzahl(schluessel: tuple, generation: int, ereignis_id: str) -> int:
+    """Wie oft die Inbox unter diesem Schlüssel schon selbst gelöscht hat, aus der Kennung des lebenden Parallel-Termins."""
+    return next((n for n in range(100) if schreiben_google.kennung(*schluessel, _salz(generation, n)) == ereignis_id), 0)
+
+
 async def _abschalten(speicher: Speicher, konto_id: int, schreiber: schreiben_google.Schreiber, zahlen: dict) -> dict:
-    """Schalter nein: entfernt alle Parallel-Termine. Ohne Schreibzustand (nie eingeschaltet) fragt der Job Google nichts."""
-    zustaende = speicher.schreibzustaende(konto_id)
-    if not zustaende:
+    """Schalter nein: entfernt alle Parallel-Termine, wenn der Schalter je an war; sonst fragt der Job Google nichts."""
+    marke = speicher.schreibzustand(konto_id, *MERKER)
+    if marke is None or marke["adresse"] != "an":
         return zahlen
     anzahl, grund = await _netz(schreiber.alle_entfernen)
     if grund:
-        for z in zustaende:
-            speicher.schreibzustand_setzen(konto_id, z["kennung"], z["folge"], fehler=grund)
+        speicher.schreibzustand_setzen(konto_id, *MERKER, fehler=grund)
         zahlen["fehler"] += 1
         return zahlen
     speicher.schreibzustand_loeschen(konto_id)
+    speicher.schreibzustand_setzen(konto_id, *MERKER, adresse="aus", pruefwert=str(int(marke["pruefwert"] or 0) + 1))  # neue Generation
     zahlen["entfernt"] = anzahl
     return zahlen
 
 
-async def _weg(speicher: Speicher, konto_id: int, schreiber: schreiben_google.Schreiber, schluessel: tuple, z: dict, zahlen: dict) -> None:
-    """Der Termin zum Zustand ist weg oder hat keine Person mehr: Parallel-Termin löschen, Zustand entfernen."""
-    if z["adresse"] and z["fehler"] != "entfernt":
-        _, grund = await _netz(schreiber.loeschen, *schluessel)
-        if grund:
-            speicher.schreibzustand_setzen(konto_id, *schluessel, fehler=grund)
-            zahlen["fehler"] += 1
-            return
-        zahlen["entfernt"] += 1
-    speicher.schreibzustand_entfernen(konto_id, *schluessel)
+async def _weg(speicher: Speicher, konto_id: int, schreiber: schreiben_google.Schreiber, schluessel: tuple, z: dict, generation: int,
+               zahlen: dict) -> None:
+    """Der Termin zum Zustand ist weg oder hat keine Person mehr: Parallel-Termin löschen und die Löschung vermerken."""
+    if not z["adresse"] or z["fehler"] == "entfernt":
+        if z["fehler"] != WEG:
+            speicher.schreibzustand_entfernen(konto_id, *schluessel)  # nichts (mehr) da, oder der Betreiber hat es gelöscht
+        return
+    _, grund = await _netz(schreiber.loeschen, z["adresse"], *schluessel)
+    if grund:
+        speicher.schreibzustand_setzen(konto_id, *schluessel, fehler=grund)
+        zahlen["fehler"] += 1
+        return
+    zahlen["entfernt"] += 1
+    speicher.schreibzustand_setzen(konto_id, *schluessel, adresse="", etag=str(_anzahl(schluessel, generation, z["adresse"]) + 1),
+                                   pruefwert="", fehler=WEG)
+
+
+async def _anlegen(schreiber: schreiben_google.Schreiber, schluessel: tuple, inhalt: dict, salz: str) -> tuple:
+    """((Kennung, ETag) oder None, Grund); ist die Kennung vergeben (Zustand verloren), wird der Termin nur übernommen."""
+    ergebnis, grund = await _netz(schreiber.anlegen, *schluessel, inhalt, salz)
+    if grund == "vorhanden":
+        return await _netz(schreiber.uebernehmen, *schluessel, inhalt, salz)
+    return ergebnis, grund
 
 
 async def _setzen(speicher: Speicher, konto_id: int, schreiber: schreiben_google.Schreiber, schluessel: tuple, inhalt: dict,
-                  z: dict | None, zahlen: dict) -> None:
+                  z: dict | None, generation: int, zahlen: dict) -> None:
     """Legt den Parallel-Termin an oder gleicht ihn an; hält Ausgang oder Fehler im Schreibzustand fest."""
     pruefwert = _pruefwert(inhalt)
     angelegt = bool(z and z["adresse"])
     if angelegt and (z["fehler"] in _BETREIBER or (z["pruefwert"] == pruefwert and not z["fehler"])):
         return
     if angelegt:
-        ergebnis, grund = await _netz(schreiber.aendern, *schluessel, inhalt, z["etag"])
+        etag, grund = await _netz(schreiber.aendern, z["adresse"], *schluessel, inhalt, z["etag"])
         ereignis_id, art = z["adresse"], "geaendert"
     else:
-        ergebnis, grund = await _netz(schreiber.anlegen, *schluessel, inhalt)
-        ereignis_id, art = (ergebnis or ("", ""))[0], "angelegt"
-        if grund == "vorhanden":  # die Kennung ist schon vergeben (Zustand verloren): übernehmen, ohne zu vergleichen
-            ergebnis, grund = await _netz(schreiber.aendern, *schluessel, inhalt, None)
-            ereignis_id, art = schreiben_google.kennung(*schluessel), "geaendert"
-        elif not grund:
-            ergebnis = ergebnis[1]
+        salz = _salz(generation, int(z["etag"]) if z and z["fehler"] == WEG else 0)
+        ergebnis, grund = await _anlegen(schreiber, schluessel, inhalt, salz)
+        (ereignis_id, etag), art = ergebnis or (schreiben_google.kennung(*schluessel, salz), ""), "angelegt"
     if grund:
-        speicher.schreibzustand_setzen(konto_id, *schluessel, fehler=grund)
+        # gelöscht oder geändert vom Betreiber: die Kennung merken, damit der Job nicht in jedem Lauf von neuem anlegt
+        speicher.schreibzustand_setzen(konto_id, *schluessel, fehler=grund, **({"adresse": ereignis_id} if grund in _BETREIBER else {}))
         zahlen["fehler"] += grund not in _BETREIBER
         return
-    speicher.schreibzustand_setzen(konto_id, *schluessel, adresse=ereignis_id, etag=ergebnis, pruefwert=pruefwert, fehler="")
+    speicher.schreibzustand_setzen(konto_id, *schluessel, adresse=ereignis_id, etag=etag, pruefwert=pruefwert, fehler="")
     zahlen[art] += 1
 
 
@@ -127,15 +152,20 @@ async def parallel_abgleichen(speicher: Speicher, konto_id: int, zugang: Kalende
     schreiber = schreiben_google.Schreiber(zugang)
     if not zugang.parallel:
         return await _abschalten(speicher, konto_id, schreiber, zahlen)
+    marke = speicher.schreibzustand(konto_id, *MERKER)
+    if marke is None or marke["adresse"] != "an" or marke["fehler"]:
+        speicher.schreibzustand_setzen(konto_id, *MERKER, adresse="an", fehler="", **({} if marke else {"pruefwert": "0"}))
+    generation = int((marke or {}).get("pruefwert") or 0)
     wunsch, vorbei = _wunsch(speicher, konto_id, jetzt or datetime.now(timezone.utc))
     zustaende = {(z["kennung"], z["folge"]): z for z in speicher.schreibzustaende(konto_id)}
+    zustaende.pop(MERKER, None)
     for schluessel, z in zustaende.items():
         if schluessel in vorbei:
             speicher.schreibzustand_entfernen(konto_id, *schluessel)  # vorbei: der Parallel-Termin bleibt als Verlauf stehen
         elif schluessel not in wunsch:
-            await _weg(speicher, konto_id, schreiber, schluessel, z, zahlen)
+            await _weg(speicher, konto_id, schreiber, schluessel, z, generation, zahlen)
     for schluessel, inhalt in wunsch.items():
-        await _setzen(speicher, konto_id, schreiber, schluessel, inhalt, zustaende.get(schluessel), zahlen)
+        await _setzen(speicher, konto_id, schreiber, schluessel, inhalt, zustaende.get(schluessel), generation, zahlen)
     return zahlen
 
 

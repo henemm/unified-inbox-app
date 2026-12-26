@@ -30,6 +30,11 @@ def orig(uid=UID, beginn="2026-06-12T10:00:00+02:00", ende="2026-06-12T11:00:00+
     return {**koerper, **mehr}
 
 
+def zustaende(welt, konto):
+    """Die Schreibzustände der Termine (ohne den Zustand des Kalenders selbst)."""
+    return [z for z in welt.s.schreibzustaende(konto) if z["kennung"] != "__parallel__"]
+
+
 def instanz(tag, stunde="10", uid="s-1@google.com"):
     return orig(uid, f"2026-06-{tag}T{stunde}:00:00+02:00", f"2026-06-{tag}T{int(stunde) + 1}:00:00+02:00", id=f"s-1_202606{tag}",
                 recurringEventId="s-1", originalStartTime={"dateTime": f"2026-06-{tag}T{stunde}:00:00+02:00", "timeZone": "Europe/Berlin"})
@@ -195,7 +200,7 @@ def test_ac7_vergangene_termine_werden_nicht_angefasst_ihr_parallel_termin_bleib
     konto, _ = welt.lauf()
     welt.lauf(jetzt=datetime(2026, 6, 13, 12, tzinfo=timezone.utc))
     assert len(welt.parallele()) == 1 and [a[0] for a in welt.schreibende()] == ["POST"]
-    assert welt.s.schreibzustaende(konto) == []
+    assert zustaende(welt, konto) == []
 
 
 def test_ac8_schalter_nein_entfernt_alle_parallel_termine_auch_ohne_zustand_fremde_bleiben(welt):
@@ -203,11 +208,12 @@ def test_ac8_schalter_nein_entfernt_alle_parallel_termine_auch_ohne_zustand_frem
     konto, _ = welt.lauf()
     welt.g.fremd("zahnarzt-1")
     assert len(welt.parallele()) == 2
-    welt.s.schreibzustand_loeschen(konto)  # Zustand verloren: die Suche über den Merker findet sie trotzdem
-    welt.s.schreibzustand_setzen(konto, "x", "", fehler="verbindung")
+    for z in welt.s.schreibzustaende(konto):  # Zustand der Termine verloren: die Suche über den Merker findet sie trotzdem
+        if z["kennung"] != "__parallel__":
+            welt.s.schreibzustand_entfernen(konto, z["kennung"], z["folge"])
     welt.lauf(parallel=False)
     assert welt.parallele() == {} and len(welt.schreibende("DELETE")) == 2 and welt.g.ereignisse["zahnarzt-1"]["status"] == "confirmed"
-    assert welt.s.schreibzustaende(konto) == []
+    assert zustaende(welt, konto) == []
 
 
 def test_ac8_schalter_nein_ohne_je_eingeschaltet_zu_sein_fragt_google_nichts(welt):
@@ -232,10 +238,10 @@ def test_ac10_fehlende_berechtigung_laesst_den_abruf_gruen_und_legt_nach_behebun
     welt.g.quelle = [orig()]
     konto, _ = welt.lauf()
     assert [t["titel"] for t in welt.s.termine()] == ["Besprechung"]
-    assert [z["fehler"] for z in welt.s.schreibzustaende(konto)] == ["recht"] and notiz_job.notiz_fehler(welt.s, konto) == 1
+    assert [z["fehler"] for z in zustaende(welt, konto)] == ["recht"] and notiz_job.notiz_fehler(welt.s, konto) == 1
     del welt.g.status["POST"]
     welt.lauf()
-    assert len(welt.parallele()) == 1 and [z["fehler"] for z in welt.s.schreibzustaende(konto)] == [""]
+    assert len(welt.parallele()) == 1 and [z["fehler"] for z in zustaende(welt, konto)] == [""]
 
 
 def test_ac10_ein_unerwarteter_fehler_im_job_laesst_den_abruf_gruen(welt, monkeypatch):
@@ -257,3 +263,62 @@ def test_ac11_schalter_ist_je_kalender_einstellbar_vorgabe_nein():
     assert (lesen(None), lesen("nein"), lesen("ja")) == (False, False, True)
     with pytest.raises(einstellungen.Fehler):
         lesen("vielleicht")
+
+
+def test_ac12_aus_und_wieder_an_legt_neu_an_ohne_in_jedem_lauf_ins_leere_zu_greifen(welt):
+    welt.g.quelle = [orig()]
+    welt.lauf()
+    welt.lauf(parallel=False)
+    assert welt.parallele() == {}
+    for _ in range(3):
+        welt.lauf()
+    (ereignis_id, e), = welt.parallele().items()
+    assert e["summary"] == "ⓘ Jonas Albrecht" and ereignis_id != schreiben_google.kennung(UID, "")
+    assert [a[0] for a in welt.schreibende()] == ["POST", "DELETE", "POST"]  # kein Fehlschlag, keine Wiederholung
+
+
+def test_ac12_faellt_die_person_weg_und_kommt_wieder_entsteht_der_parallel_termin_neu(welt):
+    welt.g.quelle = [orig()]
+    welt.lauf()
+    welt.g.quelle = [orig(gaeste=("unbekannt@irgendwo.example",))]
+    welt.lauf()
+    assert welt.parallele() == {}
+    welt.g.quelle = [orig()]
+    for _ in range(3):
+        welt.lauf()
+    assert len(welt.parallele()) == 1 and [a[0] for a in welt.schreibende()] == ["POST", "DELETE", "POST"]
+    welt.g.quelle = [orig(gaeste=("unbekannt@irgendwo.example",))]  # und ein zweites Mal
+    welt.lauf()
+    welt.g.quelle = [orig()]
+    welt.lauf()
+    assert len(welt.parallele()) == 1
+
+
+def test_ac8_schalter_nein_entfernt_auch_wenn_nur_vergangene_parallel_termine_stehen(welt):
+    welt.g.quelle = [orig()]
+    konto, _ = welt.lauf()
+    welt.lauf(jetzt=datetime(2026, 6, 13, 12, tzinfo=timezone.utc))  # der Termin ist vorbei, sein Zustand abgelegt
+    assert len(welt.parallele()) == 1
+    welt.lauf(parallel=False, jetzt=datetime(2026, 6, 13, 12, tzinfo=timezone.utc))
+    assert welt.parallele() == {}
+
+
+def test_ac7_nach_laengerer_pause_wird_kein_vergangener_parallel_termin_geloescht(welt):
+    welt.g.quelle = [orig()]
+    welt.lauf()
+    welt.lauf(jetzt=datetime(2026, 6, 20, 12, tzinfo=timezone.utc))  # der Dienst stand eine Woche
+    assert len(welt.parallele()) == 1 and [a[0] for a in welt.schreibende()] == ["POST"]
+
+
+def test_ac2_bei_verlorenem_zustand_wird_ein_gleicher_termin_uebernommen_ein_geaenderter_nie_ueberschrieben(welt):
+    welt.g.quelle = [orig(), orig("a-2@google.com", beginn="2026-06-13T10:00:00+02:00", ende="2026-06-13T11:00:00+02:00")]
+    konto, _ = welt.lauf()
+    welt.g.ereignisse[schreiben_google.kennung("a-2@google.com", "")]["summary"] = "Von Hand umbenannt"
+    for z in welt.s.schreibzustaende(konto):
+        if z["kennung"] != "__parallel__":
+            welt.s.schreibzustand_entfernen(konto, z["kennung"], z["folge"])
+    welt.lauf()
+    welt.lauf()
+    assert {a[0] for a in welt.schreibende()} == {"POST"} and len(welt.parallele()) == 2  # nichts überschrieben, nichts doppelt
+    zustand = {z["kennung"]: z["fehler"] for z in zustaende(welt, konto)}
+    assert zustand[UID] == "" and zustand["a-2@google.com"] == "veraendert"

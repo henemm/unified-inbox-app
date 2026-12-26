@@ -34,9 +34,10 @@ NAMEN_HOECHSTENS = 2
 _CODES = {401: "anmeldung", 404: "fehlt", 409: "vorhanden", 410: "fehlt", 412: "veraendert", 429: "pause"}
 
 
-def kennung(original: str, folge: str) -> str:
-    """Die feste `id` des Parallel-Termins (Base32hex, klein: a–v und 0–9) aus Kennung und folge des Originals."""
-    roh = hashlib.sha256(f"{original}\n{folge}".encode()).digest()
+def kennung(original: str, folge: str, salz: str = "") -> str:
+    """Die feste `id` des Parallel-Termins (Base32hex, klein: a–v und 0–9) aus Kennung und folge des Originals. Eine gelöschte
+    id bleibt bei Google vergeben; hat die Inbox selbst gelöscht, legt sie unter einem anderen `salz` neu an."""
+    roh = hashlib.sha256(f"{original}\n{folge}{chr(10) + salz if salz else ''}".encode()).digest()
     return "ui" + base64.b32hexencode(roh).decode().rstrip("=").lower()
 
 
@@ -104,29 +105,45 @@ class Schreiber:
         if privat.get(MERKER) != "1" or (original is not None and (privat.get(ORIGINAL) != original or privat.get(FOLGE, "") != folge)):
             raise Gestoert("sperre")
 
-    def anlegen(self, original: str, folge: str, e: dict) -> tuple[str, str]:
+    def anlegen(self, original: str, folge: str, e: dict, salz: str = "") -> tuple[str, str]:
         """Legt den Parallel-Termin an; (id, ETag). Gibt es die id schon (auch als gelöschter Eintrag), `Gestoert('vorhanden')`."""
-        ereignis_id = kennung(original, folge)
+        ereignis_id = kennung(original, folge, salz)
         koerper = {"id": ereignis_id, **_koerper(e), "visibility": "private", "transparency": "transparent", "colorId": FARBE,
                    "reminders": {"useDefault": False, "overrides": []},
                    "extendedProperties": {"private": {MERKER: "1", ORIGINAL: original, FOLGE: folge}}}
         antwort = self._http("POST", self._adresse(sendUpdates="none"), koerper)
         return ereignis_id, antwort.get("etag", "")
 
-    def aendern(self, original: str, folge: str, e: dict, etag: str | None) -> str:
-        """Setzt Titel, Beschreibung und Zeit; neuer ETag. `etag`: der zuletzt geschriebene (None: übernehmen, ohne Vergleich)."""
-        ereignis_id = kennung(original, folge)
+    def _vorhanden(self, ereignis_id: str, original: str, folge: str) -> dict:
+        """Der Parallel-Termin, gelesen und durch die Sperre geprüft; `entfernt`, wenn der Betreiber ihn gelöscht hat."""
         ist = self._lesen(ereignis_id)
         if ist is None or ist.get("status") == "cancelled":
             raise Gestoert("entfernt")
         self._sperre(ist, original, folge)
-        if etag is not None and ist.get("etag") != etag:
+        return ist
+
+    def aendern(self, ereignis_id: str, original: str, folge: str, e: dict, etag: str) -> str:
+        """Setzt Titel, Beschreibung und Zeit; neuer ETag. `etag`: der zuletzt geschriebene, sonst `veraendert`."""
+        ist = self._vorhanden(ereignis_id, original, folge)
+        if ist.get("etag") != etag:
             raise Gestoert("veraendert")
         return self._http("PATCH", self._adresse(ereignis_id, sendUpdates="none"), _koerper(e), {"If-Match": ist.get("etag", "*")}).get("etag", "")
 
-    def loeschen(self, original: str, folge: str) -> None:
+    def uebernehmen(self, original: str, folge: str, e: dict, salz: str = "") -> tuple[str, str]:
+        """Für den Fall, dass die id schon vergeben ist (Zustand verloren): (id, ETag), wenn der Termin genau so schon dasteht;
+        sonst `veraendert` (er wird nie überschrieben), `entfernt`, wenn er gelöscht ist."""
+        ereignis_id = kennung(original, folge, salz)
+        ist = self._vorhanden(ereignis_id, original, folge)
+        try:  # Google nennt die Zeit in der Zeitzone des Kalenders: nach dem Zeitpunkt vergleichen, nicht nach dem Text
+            zeiten = [_zeit(datetime.fromisoformat(ist[feld]["dateTime"])) for feld in ("start", "end")]
+        except (KeyError, TypeError, ValueError):
+            raise Gestoert("veraendert") from None
+        if (ist.get("summary"), ist.get("description"), *zeiten) != (e["summary"], e["description"], e["beginn"], e["ende"]):
+            raise Gestoert("veraendert")
+        return ereignis_id, ist.get("etag", "")
+
+    def loeschen(self, ereignis_id: str, original: str, folge: str) -> None:
         """Entfernt den Parallel-Termin; gibt es ihn nicht (mehr), geschieht nichts."""
-        ereignis_id = kennung(original, folge)
         ist = self._lesen(ereignis_id)
         if ist is not None and ist.get("status") != "cancelled":
             self._sperre(ist, original, folge)

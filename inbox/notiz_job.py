@@ -22,7 +22,7 @@ _LOG = logging.getLogger("inbox.abruf")
 
 def notiz_fehler(speicher: Speicher, konto_id: int) -> int:
     """Zahl der Termine eines Kalenders, deren Notiz zuletzt nicht geschrieben werden konnte (für die Anzeige der Konten)."""
-    return sum(1 for z in speicher.schreibzustaende(konto_id) if z["fehler"] not in ("", "entfernt"))  # „entfernt“: der Betreiber wollte es so
+    return sum(1 for z in speicher.schreibzustaende(konto_id) if z["fehler"] not in ("", "entfernt", "weg"))  # „entfernt“: der Betreiber wollte es so, „weg“: die Inbox hat selbst gelöscht
 
 
 def _vergangen(termin: dict, jetzt: datetime) -> bool:

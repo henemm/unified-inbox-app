@@ -40,6 +40,10 @@ def angelegt(google, personen=(JONAS,)):
     return s, ereignis_id, etag
 
 
+def kennung():
+    return schreiben_google.kennung(KENNUNG, FOLGE)
+
+
 # ---- Inhalt (Darstellung B) -------------------------------------------------------------------------------------------
 
 def test_ac_titel_hat_symbol_und_den_namen_beschreibung_je_person_und_hinweis():
@@ -107,7 +111,7 @@ def test_ac_anlegen_zweimal_meldet_vorhanden_und_legt_keine_dublette_an(google):
 
 def test_ac_aendern_setzt_nur_titel_beschreibung_und_zeit_mit_if_match(google):
     s, ereignis_id, etag = angelegt(google)
-    neu = s.aendern(KENNUNG, FOLGE, inhalt([JONAS, LEA], "2026-06-12T09:00:00Z"), etag)
+    neu = s.aendern(ereignis_id, KENNUNG, FOLGE, inhalt([JONAS, LEA], "2026-06-12T09:00:00Z"), etag)
     patch = [a for a in google.schreibende() if a[0] == "PATCH"]
     assert len(patch) == 1 and "sendUpdates=none" in patch[0][1] and patch[0][2]["If-Match"] == etag
     assert set(patch[0][3]) == {"summary", "description", "start", "end"}
@@ -119,7 +123,7 @@ def test_ac_vom_betreiber_geaendert_wird_nicht_ueberschrieben(google):
     google.ereignisse[ereignis_id]["summary"] = "Von Hand umbenannt"
     google.ereignisse[ereignis_id]["etag"] = '"von-hand"'
     with pytest.raises(Gestoert) as f:
-        s.aendern(KENNUNG, FOLGE, inhalt([LEA]), etag)
+        s.aendern(ereignis_id, KENNUNG, FOLGE, inhalt([LEA]), etag)
     assert f.value.grund == "veraendert" and not [a for a in google.schreibende() if a[0] == "PATCH"]
     assert google.ereignisse[ereignis_id]["summary"] == "Von Hand umbenannt"
 
@@ -128,15 +132,15 @@ def test_ac_vom_betreiber_geloescht_bleibt_geloescht(google):
     s, ereignis_id, etag = angelegt(google)
     google.ereignisse[ereignis_id]["status"] = "cancelled"
     with pytest.raises(Gestoert) as f:
-        s.aendern(KENNUNG, FOLGE, inhalt([LEA]), etag)
+        s.aendern(ereignis_id, KENNUNG, FOLGE, inhalt([LEA]), etag)
     assert f.value.grund == "entfernt" and not [a for a in google.schreibende() if a[0] in ("PATCH", "DELETE")]
 
 
 @pytest.mark.parametrize("verb", ["aendern", "loeschen"])
 def test_ac_sperre_fremder_termin_ohne_merker_wird_nie_beruehrt(google, verb):
-    google.fremd(schreiben_google.kennung(KENNUNG, FOLGE))  # ein Termin des Betreibers trägt zufällig die Kennung
+    google.fremd(kennung())  # ein Termin des Betreibers trägt zufällig die Kennung
     s = schreiben_google.Schreiber(zugang(google))
-    args = (KENNUNG, FOLGE, inhalt(), None) if verb == "aendern" else (KENNUNG, FOLGE)
+    args = (kennung(), KENNUNG, FOLGE, inhalt(), '"v1"') if verb == "aendern" else (kennung(), KENNUNG, FOLGE)
     with pytest.raises(Gestoert) as f:
         getattr(s, verb)(*args)
     assert f.value.grund == "sperre" and not google.schreibende()
@@ -145,7 +149,7 @@ def test_ac_sperre_fremder_termin_ohne_merker_wird_nie_beruehrt(google, verb):
 def test_ac_sperre_merker_eines_anderen_originals_wird_nie_beruehrt(google):
     s, ereignis_id, etag = angelegt(google)
     google.ereignisse[ereignis_id]["extendedProperties"]["private"]["inbox_original"] = "anderes@google.com"
-    for aufruf in (lambda: s.aendern(KENNUNG, FOLGE, inhalt(), etag), lambda: s.loeschen(KENNUNG, FOLGE)):
+    for aufruf in (lambda: s.aendern(ereignis_id, KENNUNG, FOLGE, inhalt(), etag), lambda: s.loeschen(ereignis_id, KENNUNG, FOLGE)):
         with pytest.raises(Gestoert) as f:
             aufruf()
         assert f.value.grund == "sperre"
@@ -156,17 +160,17 @@ def test_ac_sperre_merker_eines_anderen_originals_wird_nie_beruehrt(google):
 
 def test_ac_loeschen_entfernt_den_parallel_termin_still(google):
     s, ereignis_id, _ = angelegt(google)
-    s.loeschen(KENNUNG, FOLGE)
+    s.loeschen(ereignis_id, KENNUNG, FOLGE)
     loeschen = [a for a in google.schreibende() if a[0] == "DELETE"]
     assert len(loeschen) == 1 and "sendUpdates=none" in loeschen[0][1]
     assert google.ereignisse[ereignis_id]["status"] == "cancelled"
 
 
 def test_ac_loeschen_ist_wiederholbar_und_ohne_termin_still(google):
-    s, _, _ = angelegt(google)
-    s.loeschen(KENNUNG, FOLGE)
-    s.loeschen(KENNUNG, FOLGE)  # schon abgesagt
-    s.loeschen("ganz-anders@google.com", "")  # gibt es nicht
+    s, ereignis_id, _ = angelegt(google)
+    s.loeschen(ereignis_id, KENNUNG, FOLGE)
+    s.loeschen(ereignis_id, KENNUNG, FOLGE)  # schon abgesagt
+    s.loeschen(schreiben_google.kennung("ganz-anders@google.com", ""), "ganz-anders@google.com", "")  # gibt es nicht
     assert len([a for a in google.schreibende() if a[0] == "DELETE"]) == 1
 
 
@@ -183,9 +187,9 @@ def test_ac_alle_entfernen_loescht_nur_eigene_parallel_termine(google):
 # ---- Grenzen ---------------------------------------------------------------------------------------------------------
 
 def test_ac_ein_token_je_schreiber_und_nur_die_vier_verben(google):
-    s, _, etag = angelegt(google)
-    s.aendern(KENNUNG, FOLGE, inhalt([LEA]), etag)
-    s.loeschen(KENNUNG, FOLGE)
+    s, ereignis_id, etag = angelegt(google)
+    s.aendern(ereignis_id, KENNUNG, FOLGE, inhalt([LEA]), etag)
+    s.loeschen(ereignis_id, KENNUNG, FOLGE)
     assert {a[0] for a in google.anfragen if not a[1].startswith("/token")} <= {"GET", "POST", "PATCH", "DELETE"}
 
 
@@ -203,3 +207,31 @@ def test_ac_fehlende_berechtigung_ist_der_kurzcode_recht(google):
     with pytest.raises(Gestoert) as f:
         schreiben_google.Schreiber(zugang(google)).anlegen(KENNUNG, FOLGE, inhalt())
     assert f.value.grund == "recht"
+
+
+# ---- Neu anlegen und Übernehmen --------------------------------------------------------------------------------------
+
+def test_ac_nach_eigenem_loeschen_gibt_ein_anderes_salz_eine_neue_kennung_die_alte_bleibt_vergeben(google):
+    s, ereignis_id, _ = angelegt(google)
+    s.loeschen(ereignis_id, KENNUNG, FOLGE)
+    with pytest.raises(Gestoert) as f:
+        s.anlegen(KENNUNG, FOLGE, inhalt())
+    assert f.value.grund == "vorhanden"
+    neu, _ = s.anlegen(KENNUNG, FOLGE, inhalt(), "0.1")
+    assert neu != ereignis_id == schreiben_google.kennung(KENNUNG, FOLGE) and google.ereignisse[neu]["status"] == "confirmed"
+
+
+def test_ac_uebernehmen_nimmt_einen_gleichen_termin_an_auch_wenn_google_die_zeit_anders_schreibt(google):
+    s, ereignis_id, etag = angelegt(google)
+    google.ereignisse[ereignis_id]["start"] = {"dateTime": "2026-06-12T10:00:00+02:00"}  # derselbe Zeitpunkt wie 08:00 UTC
+    google.ereignisse[ereignis_id]["end"] = {"dateTime": "2026-06-12T10:15:00+02:00"}
+    assert s.uebernehmen(KENNUNG, FOLGE, inhalt()) == (ereignis_id, etag)
+    assert [a[0] for a in google.schreibende()] == ["POST"]
+
+
+def test_ac_uebernehmen_ueberschreibt_nie_einen_geaenderten_termin(google):
+    s, ereignis_id, _ = angelegt(google)
+    google.ereignisse[ereignis_id]["summary"] = "Von Hand umbenannt"
+    with pytest.raises(Gestoert) as f:
+        s.uebernehmen(KENNUNG, FOLGE, inhalt())
+    assert f.value.grund == "veraendert" and [a[0] for a in google.schreibende()] == ["POST"]
