@@ -88,17 +88,19 @@ async def test_leiste_mit_wichtig_und_nicht_mehr_wichtig(dienst, monat, browser,
         anfragen = mitschnitt(s)
         await oeffnen(s, meldung["id"])
         await knopf(s, "web.handgriff.erledigt").wait_for()
-        assert await knopf_texte(s) == [t("web.handgriff.erledigt"), t("web.handgriff.wichtig"), t("web.handgriff.doch_persoenlich")]
+        assert await knopf_texte(s) == [t("web.handgriff.erledigt"), t("web.handgriff.spaeter"), t("web.handgriff.wichtig"),
+                                        t("web.handgriff.doch_persoenlich")]
         await oeffnen(s, u["id"])
         await knopf(s, "web.handgriff.erledigt").wait_for()
-        assert await knopf_texte(s) == [t("web.handgriff.erledigt"), t("web.handgriff.wichtig"), t("web.handgriff.nicht_persoenlich")]
+        assert await knopf_texte(s) == [t("web.handgriff.erledigt"), t("web.handgriff.spaeter"), t("web.handgriff.wichtig"),
+                                        t("web.handgriff.nicht_persoenlich")]
         await knopf(s, "web.handgriff.wichtig").click()
         await s.locator(HINWEIS).get_by_text(hinweis_wichtig(u)).wait_for()
         assert await rueckgaengig(s).is_visible()
         assert arten(anfragen) == ["wichtig"] and anfragen[0][0] == f"/api/unterhaltungen/{u['id']}/handgriff"
         assert speicher.unterhaltung(u["id"])["wichtig"] is True
         await knopf(s, "web.handgriff.nicht_mehr_wichtig").wait_for()  # die Person ist jetzt wichtig
-        assert await knopf_texte(s) == [t("web.handgriff.erledigt"), t("web.handgriff.nicht_mehr_wichtig"),
+        assert await knopf_texte(s) == [t("web.handgriff.erledigt"), t("web.handgriff.spaeter"), t("web.handgriff.nicht_mehr_wichtig"),
                                         t("web.handgriff.nicht_persoenlich")]
         await rueckgaengig(s).click()
         await knopf(s, "web.handgriff.wichtig").wait_for()
@@ -152,10 +154,14 @@ async def test_taste_w_in_der_liste(dienst, monat, browser):  # AC-6, AC-7, AC-9
         await s.keyboard.press("z")
         await warten_auf_hrefs(s, vorher)  # zurück an ihren Platz
         assert await marke(s, u).count() == 0 and speicher.unterhaltung(u["id"])["wichtig"] is False
-        # S tut weiterhin nichts, W nicht in Eingabefeldern.
+        # S öffnet das Blatt „Später“ (#213), Esc schließt es ohne Aufruf; W nicht in Eingabefeldern.
         vorher_anfragen = len(anfragen)
         await zeile(s, u).locator("a.zeile").focus()
         await s.keyboard.press("s")
+        blatt = s.get_by_role("dialog", name=texte.text("de", "web.spaeter.titel", name=name(u)))
+        await blatt.wait_for()
+        await s.keyboard.press("Escape")
+        await blatt.wait_for(state="hidden")
         await s.get_by_label(t("web.eingang.alle_kanaele")).focus()
         await s.keyboard.press("w")
         await s.wait_for_timeout(300)

@@ -206,7 +206,14 @@ async def test_tasten_im_eingang(dienst, monat, browser):  # AC-4, AC-7
         await s.wait_for_function("(sel) => !document.querySelector(sel).textContent.trim()", arg=HINWEIS)
         assert speicher.absender_persoenlich_liste() == []
         vorher = len(anfragen)
-        await s.keyboard.press("s")  # Später kommt erst mit #206; W (Wichtig, #207) prüft test_oberflaeche_wichtig.py
+        # S öffnet das Blatt „Später“ (#213, test_oberflaeche_spaeter.py); Esc schließt es ohne Aufruf.
+        # W (Wichtig, #207) prüft test_oberflaeche_wichtig.py.
+        await zeile(s, erste).locator("a.zeile").focus()
+        await s.keyboard.press("s")
+        blatt = s.get_by_role("dialog", name=texte.text("de", "web.spaeter.titel", name=name(erste)))
+        await blatt.wait_for()
+        await s.keyboard.press("Escape")
+        await blatt.wait_for(state="hidden")
         await s.get_by_label(t("web.eingang.alle_kanaele")).focus()
         await s.keyboard.press("e")  # nicht in Eingabefeldern
         await s.wait_for_timeout(300)
@@ -217,7 +224,7 @@ async def test_tasten_im_eingang(dienst, monat, browser):  # AC-4, AC-7
         hilfe = s.get_by_role("dialog", name=t("web.handgriff.tasten"))
         await hilfe.wait_for()
         inhalt = await hilfe.inner_text()
-        assert all(t("web.handgriff.taste_" + x) in inhalt for x in ("e", "n", "p", "z", "jk", "hilfe")), inhalt
+        assert all(t("web.handgriff.taste_" + x) in inhalt for x in ("e", "s", "n", "p", "z", "jk", "hilfe")), inhalt
         verstoesse = [(v["id"], v["help"]) for v in (await axe_modul.Axe().run(s)).response["violations"]]
         assert not verstoesse, ("Hilfe", verstoesse)
         await s.keyboard.press("Escape")

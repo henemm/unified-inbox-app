@@ -1096,7 +1096,7 @@ Spec: `docs/specs/fast/antwort-entwerfen-konnektor.md` (#178). Keine neue Datenb
 Spec: `docs/specs/fast/handgriffe-eingang.md` (#193, Teil von Epic #168). Nur Oberfläche und Textkatalog; Dienst und Speicher (#192) bleiben unverändert.
 
 - **Handgriffe:** „Erledigt“, „Nicht persönlich“ und „Doch persönlich“ laufen über `POST /api/unterhaltungen/{id}/handgriff`; Rückgängig über `POST /api/handgriffe/{id}/zurueck`. Der Hinweis mit „Rückgängig“ bleibt 8 Sekunden.
-- **Bedienung:** Wischen nach rechts erledigt sofort (Handybreite, ohne Zwischenknopf); die Leiste der Unterhaltung zeigt „Erledigt“ und „Nicht persönlich“ bzw. „Doch persönlich“. Tasten am Rechner: E, N, P, Z, J, K, W (Wichtig, #207) und ? (Hilfe „Tasten im Eingang“); S ist noch ohne Wirkung (#206).
+- **Bedienung:** Wischen nach rechts erledigt sofort (Handybreite, ohne Zwischenknopf); die Leiste der Unterhaltung zeigt „Erledigt“ und „Nicht persönlich“ bzw. „Doch persönlich“. Tasten am Rechner: E, N, P, Z, J, K, W (Wichtig, #207) und ? (Hilfe „Tasten im Eingang“); S öffnet seit #213 das Blatt „Später“.
 - **Fehler:** Schlägt ein Aufruf fehl, bleibt die Zeile stehen, die Meldung erscheint am Ort, es gibt kein Rückgängig.
 - **Texte:** Textkatalog Deutsch und Englisch (`texte_de.py`, `texte_en.py`).
 - **Tests:** `tests/test_oberflaeche_handgriffe.py` (Browser, erfundene Daten).
@@ -1111,6 +1111,16 @@ Spec: `docs/specs/fast/handgriff-spaeter-dienst.md` (#206, Teil 2a von #193, Epi
 - **Datenbank:** Stufe 26 (`handgriffe.bis`, `handgriffe.ohne_antwort`), bestehende Daten bleiben erhalten. Einzelheiten in `docs/datenmodell.md`.
 - **Offen:** `ohne_antwort` wird vorerst nur festgehalten und geprüft; eine eigene Wirkung beim Zurückkommen hat es noch nicht (die Spec #206 legt keine fest).
 - **Tests:** `tests/test_handgriffe.py`, `tests/test_eingang_bereiche.py` (erfundene Daten).
+
+## Stand der Technik nach #213 (Handgriff Später im Eingang, Oberfläche)
+
+Spec: `docs/specs/fast/handgriff-spaeter-eingang.md` (#213, Teil 3 von #193, Epic #168). Nur Oberfläche und Textkatalog; Speicher und Dienst (#206) bleiben unverändert.
+
+- **Blatt „Später · Name“:** Wischen nach links (Handy), Taste S (Rechner, auch auf die offene Unterhaltung) oder „Später“ in der Leiste (Erledigt, Später, Wichtig, Nicht/Doch persönlich) öffnen einen modalen Dialog: „Heute Abend 18:00“ (entfällt ab 18:00), „Morgen früh 8:00“, „Nächste Woche Montag 8:00“ (nie heute), „Wenn bis Freitag keine Antwort kommt“ (Freitag 8:00, heute nur vor 8:00; nur wählbar, wenn die letzte Nachricht ausgehend ist, sonst gesperrt mit Grund) und „Tag und Uhrzeit wählen …“ (leer, vergangen oder über ein Jahr voraus: Fehler im Blatt, kein Aufruf). Die Wahl führt sofort aus; `bis` geht in der Ortszeit des Geräts mit Zeitzone an den Dienst. Pfeiltasten und Tab wandern durch die Wahlen, Esc schließt ohne Aufruf, der Fokus kehrt zurück.
+- **Hinweis:** „Später · Name, heute 18:00 / morgen 8:00 / Mo 8:00“ mit „Rückgängig“ (auch Z) für 8 Sekunden; Wochentage, „heute“, „morgen“ kommen aus dem Katalog.
+- **Eingang:** Unter „Gesammelt“ steht die Zeile „Später“ (Namen, Zahl, bei genau einer „Name · wann“), sie öffnet den Bereich „Später“ mit „Später · Name · wann“ je Zeile, nach Zeit aufsteigend. Eine zurückgekommene Unterhaltung trägt die Marke „wieder da“ in der Liste und in der Leiste, bis zum nächsten Handgriff.
+- **Fehler:** Bei 4xx oder ohne Netz steht die Meldung im Blatt, das offen bleibt; die Zeile bleibt, kein Rückgängig.
+- **Tests:** `tests/test_oberflaeche_spaeter.py` (Browser in Handy- und Rechnerbreite, Uhr des Browsers fest, Deutsch und Englisch, erfundene Daten).
 
 ## Stand der Technik nach #170 (Kanal und Verweis im Eingang)
 
