@@ -1137,6 +1137,8 @@ function bewertungKarte(unt, { springen, spaeter, geladen, verworfen, fehler }) 
   const k = el('section', { class: ['einordnung', 'bewertung'], 'data-art': b.einschaetzung },
     kopf, ...(a ? [] : [el('p', { class: 'lead', text: b.kurzfassung })]), reihen,
     el('p', { class: 'warum' }, el('b', { text: t('web.bewertung.warum') + ': ' }), b.grund),
+    // „Gut zu wissen“ (Entwurf A): erscheint, sobald die Bewertung einen Hinweis liefert (#294/#295), sonst ausgeblendet.
+    ...(b.hinweis ? [el('p', { class: ['warum', 'hinweis'] }, el('b', { text: t('web.bewertung.hinweis') + ': ' }), b.hinweis)] : []),
     el('div', { class: 'knoepfe' }, ...(spaeter ? [spaeterKnopf] : []), stimmtNicht), belege);
   stimmtNicht.addEventListener('click', async () => {
     stimmtNicht.disabled = true;

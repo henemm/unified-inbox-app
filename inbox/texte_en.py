@@ -565,6 +565,7 @@ TEXTE = {
     "web.bewertung.am_zug_niemand": "Nobody's.",
     "web.bewertung.naechster": "Next step",
     "web.bewertung.warum": "Why",
+    "web.bewertung.hinweis": "Good to know",
     "web.bewertung.kern.frage": "Question",
     "web.bewertung.kern.bitte": "Request",
     "web.bewertung.kern.frist": "Deadline",

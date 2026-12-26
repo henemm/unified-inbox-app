@@ -180,6 +180,7 @@ async def test_vorgang_und_extrakt_erscheinen_ohne_umbau_sobald_der_dienst_sie_l
         antwort = await route.fetch()
         daten = await antwort.json()
         daten["unterhaltung"]["vorgang"] = {"name": "Nordlicht"}
+        daten["unterhaltung"]["bewertung"]["hinweis"] = "Hinweis von Claude, erfunden."
         await route.fulfill(response=antwort, body=json.dumps(daten))
 
     async def nachrichten(route):
@@ -194,4 +195,6 @@ async def test_vorgang_und_extrakt_erscheinen_ohne_umbau_sobald_der_dienst_sie_l
         await s.goto(s.url.split("#")[0] + f"#/unterhaltung/{ziel}")
         await s.locator("section.bewertung").wait_for()
         assert texte.text("de", "web.marke.vorgang", name="Nordlicht") in await s.locator(".detail").inner_text()
+        karte = await s.locator("section.bewertung").inner_text()
+        assert texte.text("de", "web.bewertung.hinweis") + ": Hinweis von Claude, erfunden." in karte
         assert "✦ Extrakt von Claude, erfunden." in await s.locator("article.nachricht .auszug").first.inner_text()
