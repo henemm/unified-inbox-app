@@ -664,7 +664,7 @@ def test_jede_lesende_methode_kennt_die_ausnahmen_fuer_claude():
                   "schreibzustand_loeschen", "schreibzustand_entfernen",
                   "mitteilung_anlass_setzen", "mitteilung_merker_setzen", "vorschlag_messung_ablegen", "claude_vorschlaege_aufraeumen", "bewertung_setzen",
                      "bewertung_versuch", "bewertung_lauf_vermerken", "bewertung_gelesen", "bewertung_verwerfen",
-                     "vorgang_anlegen", "extrakt_setzen", "akte_schreiben"}
+                     "vorgang_anlegen", "extrakt_setzen", "akte_schreiben", "akte_leeren"}
     # Verraten nichts über Konten, Personen oder Nachrichten; `konto_marke` ist nur für den Abrufer da, die Passkeys und
     # Sitzungen nur für die Anmeldung (inbox/anmeldung.py), `codes_offen` nur für die Gesamtgrenze der Fehlversuche (#109).
     # `stil_messen` liefert nur Zahlen (Treffer, Versuche, Quote); `antworten_lesen` nur den Schalter des Setups (#182);
@@ -675,7 +675,9 @@ def test_jede_lesende_methode_kennt_die_ausnahmen_fuer_claude():
                    "antworten_lesen", "kurzfassung_messung", "schreibzustand", "schreibzustaende",
                    "mitteilung_anlaesse", "mitteilung_merker", "mitteilung_lage",
                        # Eingangslauf (#292): Nummern, Zeitpunkte und Zahlen; die Warteschlange enthält schon nur, was Claude sehen darf
-                       "bewertung_offen", "bewertung_aelteste_offene", "bewertung_wiederholungen", "bewertung_aktuell"}
+                       "bewertung_offen", "bewertung_aelteste_offene", "bewertung_wiederholungen", "bewertung_aktuell",
+                       # Wissensschicht (#308): nur Nummern von Nachrichten, die Claude sehen darf
+                       "extrakte_neu_zu_schreiben"}
     oeffentlich = {name for name, wert in vars(Speicher).items() if inspect.isfunction(wert) and not name.startswith("_")}
     assert schreibend | ohne_inhalt <= oeffentlich
     for name in oeffentlich - schreibend - ohne_inhalt:
