@@ -380,3 +380,69 @@ async def test_durchlauf_claude_schlaegt_ueber_mcp_vor_betreiber_uebernimmt_uebe
     ja = await client.post(f"/api/regel-vorschlaege/{v['id']}/uebernehmen", json={}, headers=MIT)
     assert (await ja.json())["vorschlag"]["zustand"] == "uebernommen"
     assert [bereich(s, u) for u in a] == ["rundschreiben"] * 3
+
+
+# ---- Nachpruefung (unabhängige Prüfung): Lücken, die ein Nein oder die Sperre umgehen ---------------------------------
+
+def test_nein_gilt_auch_fuer_kuerzere_und_laengere_betreff_muster(welt):
+    """GIVEN ein abgelehnter Vorschlag „Wochenangebote KW“
+    WHEN Claude „Wochenangebot“ (kürzer, schließt ihn ein) oder „Wochenangebote KW 49“ (enger) vorschlägt oder der Vorschlaggeber
+    nach einer weiteren Mail „Wochenangebote im Januar“ den kürzeren gemeinsamen Anfang findet
+    THEN kommt nichts davon als Vorschlag wieder."""
+    s, k = welt
+    b = wochen(s, k["mail"], 3)
+    (v,) = s.regel_vorschlaege_ermitteln()
+    s.regel_vorschlag_ablehnen(v["id"])
+    for wert in ("Wochenangebot", "Wochenangebote KW 49", "wochenangebote kw"):
+        with pytest.raises(Fehler) as f:
+            s.regel_vorschlag_machen("betreff", wert, nachrichten(s, b[0]))
+        assert f.value.code == "vorschlag_abgelehnt", wert
+    mail(s, k["mail"], ("Neu", "info@laden-neu.example"), betreff="Wochenangebote im Januar")
+    assert s.regel_vorschlaege_ermitteln() == [] and gesamt(s) == 1
+
+
+def test_zurueckgenommene_uebernommene_regel_kommt_nicht_von_selbst_wieder(welt):
+    """GIVEN ein übernommener Vorschlag, dessen Regel der Betreiber zurücknimmt
+    WHEN der Vorschlaggeber erneut läuft oder Claude dasselbe Muster vorschlägt
+    THEN gibt es keinen neuen Vorschlag (Zurücknehmen heißt Nein)."""
+    s, k = welt
+    a = ware(s, k["mail"])
+    (v,) = s.regel_vorschlaege_ermitteln()
+    regel = s.regel_vorschlag_uebernehmen(v["id"])["regel"]
+    s.regel_zuruecknehmen(regel)
+    assert s.regel_vorschlaege_ermitteln() == []
+    with pytest.raises(Fehler) as f:
+        s.regel_vorschlag_machen("domain", DOMAIN, nachrichten(s, *a))
+    assert f.value.code == "vorschlag_abgelehnt" and gesamt(s) == 1
+
+
+def test_wartender_vorschlag_verraet_claude_nichts_ueber_gesperrte_nachrichten(welt):
+    """GIVEN ein wartender Vorschlag, der nur dank Nachrichten eines für Claude gesperrten Kontos die Untergrenze erreicht
+    WHEN Claude mit der einen sichtbaren Nachricht dasselbe Muster vorschlägt
+    THEN lehnt der Dienst wie ohne den Vorschlag mit „zu wenig“ ab, und das Leseprotokoll nennt nur Belege von Claude."""
+    s, k = welt
+    gesperrt = s.konto_anlegen({"kanal": "mail", "kurzname": "zu", "bezeichnung": "zu"})["id"]
+    s.db.execute("UPDATE konten SET nicht_fuer_claude = 1 WHERE id = ?", (gesperrt,))
+    for i in range(3):
+        mail(s, gesperrt, WARE[i], betreff=f"{ERSTE_WOERTER[i]} geheim")
+    sichtbar = mail(s, k["mail"], WARE[0], betreff="Sichtbar Nr. 1")
+    assert [v["art"] for v in s.regel_vorschlaege_ermitteln()] == ["domain"]
+    with pytest.raises(Fehler) as f:
+        s.regel_vorschlag_machen("domain", DOMAIN, nachrichten(s, sichtbar))
+    assert f.value.code == "vorschlag_zu_wenig"
+
+
+def test_betreff_vorschlag_ohne_freemail_einzelpersonen_und_mit_langem_betreff(welt):
+    """GIVEN drei Mails von drei Freemail-Absendern mit „Hallo …“ und drei gleiche, sehr lange Betreffs von drei Domains
+    WHEN der Vorschlaggeber läuft oder Claude „Hallo“ vorschlägt
+    THEN gibt es dazu keinen Vorschlag; zum langen Betreff einen mit auf 120 Zeichen gekürztem Wortanfang."""
+    s, k = welt
+    hallo = [mail(s, k["mail"], (f"Privat {i}", f"privat{i}@gmx.de"), betreff=f"Hallo {w}") for i, w in enumerate(("Henning", "du", "zusammen"))]
+    lang = " ".join(f"Wort{i:03d}" for i in range(30))
+    assert len(lang) > 120
+    [mail(s, k["mail"], (f"Lang {i}", f"info@lang-{i}.example"), betreff=lang) for i in range(3)]
+    neu = s.regel_vorschlaege_ermitteln()
+    assert [v["art"] for v in neu] == ["betreff"] and 4 <= len(neu[0]["muster"]) <= 120 and lang.startswith(neu[0]["muster"])
+    with pytest.raises(Fehler) as f:
+        s.regel_vorschlag_machen("betreff", "Hallo", nachrichten(s, *hallo))
+    assert f.value.code == "vorschlag_freemail"

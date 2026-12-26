@@ -476,7 +476,7 @@ def regel_vorschlagen(speicher: Speicher, e: dict, sprache: str) -> tuple[str, d
     """Claude schlägt eine Regel vor (#270); nur mit Belegen. Wen sie beträfe, rechnet der Dienst; nichts davon gibt der Text
     zurück, und übernehmen kann nur der Betreiber."""
     v = speicher.regel_vorschlag_machen(e["art"], e["wert"], e["belege"])
-    return texte.text(sprache, "konnektor.regel_vorgeschlagen", nummer=v["id"]), {"nachrichten": v["belege"]}
+    return texte.text(sprache, "konnektor.regel_vorgeschlagen", nummer=v["id"]), {"nachrichten": list(dict.fromkeys(e["belege"]))}
 
 
 def ueberblick_schreiben(speicher: Speicher, e: dict, sprache: str) -> tuple[str, dict]:

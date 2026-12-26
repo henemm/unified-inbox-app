@@ -3700,7 +3700,7 @@ class Speicher:
         (beantwortet, sie bleiben), die passenden eingehenden Nachrichten der betroffenen (neueste zuerst) und deren Absender.
         Mit fuer_claude zählt nur, was Claude sehen darf."""
         zeilen = self.db.execute(
-            "SELECT n.id, n.absender_id, u.id AS u_id, u.titel, u.letzte_zeit, (" + _OHNE_ANTWORT + ") AS offen FROM nachrichten n"
+            "SELECT n.id, n.absender_id, mk.art AS k_art, mk.wert AS k_wert, u.id AS u_id, u.titel, u.letzte_zeit, (" + _OHNE_ANTWORT + ") AS offen FROM nachrichten n"
             " JOIN unterhaltungen u ON u.id = n.unterhaltung_id JOIN konten k ON k.id = u.konto_id"
             " LEFT JOIN kennungen mk ON mk.id = n.absender_id WHERE " + self._VORSCHLAG_PASST + " AND" + self._VORSCHLAG_BASIS
             + (_FUER_CLAUDE if fuer_claude else "") + " ORDER BY n.zeit DESC, n.id DESC", (art, muster, muster)).fetchall()
@@ -3708,28 +3708,37 @@ class Speicher:
         unterhaltungen = {z["u_id"]: z for z in sorted(offen, key=lambda z: (z["letzte_zeit"], z["u_id"]), reverse=True)}
         return {"betrifft": len(unterhaltungen), "beantwortet": len({z["u_id"] for z in zeilen if not z["offen"]}),
                 "nachrichten": [z["id"] for z in offen], "absender": len({z["absender_id"] for z in offen}),
+                "freemail": sum(1 for z in offen if z["k_art"] == "mail" and z["k_wert"].rsplit("@", 1)[-1].lower() in regeln.FREEMAIL),
                 "beispiele": [{"titel": z["titel"], "zeit": z["letzte_zeit"]} for z in list(unterhaltungen.values())[:3]]}
 
     @staticmethod
     def _vorschlag_grenzen(art: str, muster: str, bilanz: dict) -> None:
         """Die Untergrenze für jeden Vorschlag, von den Regeln wie von Claude: keine Freemail-Domain, genug Nachrichten von genug
         Absendern, und weniger beantwortete als betroffene Unterhaltungen."""
-        if art == "domain" and muster in regeln.FREEMAIL:
-            raise Fehler("vorschlag_freemail")
+        if (art == "domain" and muster in regeln.FREEMAIL) or (art == "betreff" and bilanz["freemail"] * 2 > len(bilanz["nachrichten"])):
+            raise Fehler("vorschlag_freemail")  # träfe vor allem einzelne Menschen
         if (len(bilanz["nachrichten"]) < regeln.VORSCHLAG_NACHRICHTEN_MINDEST or bilanz["absender"] < regeln.VORSCHLAG_ABSENDER_MINDEST):
             raise Fehler("vorschlag_zu_wenig")
         if bilanz["beantwortet"] >= bilanz["betrifft"]:
             raise Fehler("vorschlag_beantwortet")
 
     def _vorschlag_stand(self, art: str, muster: str) -> tuple[str | None, int | None]:
-        """Was zu diesem Muster schon da ist: ('regel', None) bei geltender Regel, ('abgelehnt' | 'wartend', Nummer) beim Vorschlag."""
-        if any(z[0].casefold() == muster.casefold() for z in self.db.execute(
-                "SELECT muster FROM absender_regeln WHERE art = ? AND aufgehoben IS NULL", (art,))):
+        """Was zu diesem Muster schon da ist: ('regel', None) bei geltender Regel; ('abgelehnt', Nummer), wenn der Betreiber Nein
+        gesagt oder die übernommene Regel zurückgenommen hat (bei Betreff-Mustern gilt das auch für ein längeres oder kürzeres
+        Muster, das mit demselben Anfang beginnt); ('wartend', Nummer) bei einem wartenden Vorschlag mit demselben Muster."""
+        fall = muster.casefold()
+        if any(z[0].casefold() == fall for z in self.db.execute("SELECT muster FROM absender_regeln WHERE art = ? AND aufgehoben IS NULL", (art,))):
             return "regel", None
-        for z in self.db.execute("SELECT id, muster, zustand FROM regel_vorschlaege WHERE art = ? AND zustand != 'uebernommen'"
-                                 " ORDER BY id", (art,)):
-            if z["muster"].casefold() == muster.casefold():
-                return z["zustand"], z["id"]
+        zeilen = self.db.execute("SELECT v.id, v.muster, v.zustand, r.aufgehoben FROM regel_vorschlaege v"
+                                 " LEFT JOIN absender_regeln r ON r.id = v.regel_id WHERE v.art = ? ORDER BY v.id", (art,)).fetchall()
+        for z in zeilen:
+            alt = z["muster"].casefold()
+            verwandt = alt == fall or (art == "betreff" and (alt.startswith(fall) or fall.startswith(alt)))
+            if verwandt and (z["zustand"] == "abgelehnt" or (z["zustand"] == "uebernommen" and z["aufgehoben"] is not None)):
+                return "abgelehnt", z["id"]
+        for z in zeilen:
+            if z["zustand"] == "wartend" and z["muster"].casefold() == fall:
+                return "wartend", z["id"]
         return None, None
 
     def _vorschlag_ablegen(self, db, art: str, muster: str, herkunft: str, belege: list[int]) -> int:
@@ -3805,8 +3814,8 @@ class Speicher:
                 raise Fehler("regel_gilt")
             if stand == "abgelehnt":
                 raise Fehler("vorschlag_abgelehnt")
+            self._vorschlag_grenzen(art, muster, self._vorschlag_bilanz(art, muster, fuer_claude=True))  # auch bei einem wartenden
             if stand is None:
-                self._vorschlag_grenzen(art, muster, self._vorschlag_bilanz(art, muster, fuer_claude=True))
                 nummer = self._vorschlag_ablegen(db, art, muster, "claude", belege)
         return self._regel_vorschlag_aus(nummer)
 

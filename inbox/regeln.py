@@ -203,13 +203,13 @@ VORSCHLAG_ABSENDER_MINDEST = 2  # von so vielen verschiedenen Absendern
 BETREFF_ANFANG_MINDEST = 4  # kürzer als vier Zeichen ist kein Betreff-Anfang
 
 
-def betreff_anfang(betreffs: list[str]) -> str:
-    """Der längste gemeinsame Wortanfang der Betreffs (Groß- und Kleinschreibung egal, geschrieben wie im ersten); leer, wenn
-    schon das erste Wort abweicht."""
+def betreff_anfang(betreffs: list[str], hoechstens: int = 120) -> str:
+    """Der längste gemeinsame Wortanfang der Betreffs (Groß- und Kleinschreibung egal, geschrieben wie im ersten), nach ganzen
+    Wörtern auf höchstens `hoechstens` Zeichen gekürzt; leer, wenn schon das erste Wort abweicht."""
     listen = [" ".join(unicodedata.normalize("NFC", b or "").split()).split(" ") for b in betreffs]
     anfang = []
     for woerter in zip(*listen):
-        if len({w.casefold() for w in woerter}) != 1:
+        if len({w.casefold() for w in woerter}) != 1 or len(" ".join(anfang + [woerter[0]])) > hoechstens:
             break
         anfang.append(woerter[0])
     return " ".join(anfang)
