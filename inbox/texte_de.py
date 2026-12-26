@@ -312,7 +312,7 @@ TEXTE = {
     "betrieb.mitteilung_probe_keine_geraete": "Keine Probe gesendet: Kein Gerät hat Mitteilungen eingeschaltet (Einstellungen › Dieses Gerät).",
     "betrieb.mitteilung_probe_nicht_verfuegbar": "Keine Probe gesendet: Mitteilungen brauchen die Adresse der Instanz (INBOX_ADRESSE).",
     "betrieb.mitteilung_aufruf": "Aufruf: python -m inbox mitteilung probe (sendet eine Probe an alle Geräte mit eingeschalteten Mitteilungen).",
-    "google.anmeldung_fertig": "Die Anmeldung bei Google hat geklappt. Der Kalender wird ab jetzt nur lesend abgerufen; dieses Fenster kann zu.",
+    "google.anmeldung_fertig": "Die Anmeldung bei Google hat geklappt. Der Kalender wird ab jetzt abgerufen; dieses Fenster kann zu.",
     "google.anmeldung_fehler": "Die Anmeldung bei Google hat nicht geklappt. Es wurde nichts gespeichert. Bitte die Anmeldeseite noch einmal öffnen.",
     "oauth.titel": "Claude verbinden",
     "oauth.frage": "Claude möchte sich mit deinem Eingang verbinden.",

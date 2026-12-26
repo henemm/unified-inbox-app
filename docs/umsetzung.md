@@ -1242,3 +1242,12 @@ Spec: `docs/specs/fast/lernen-regeln.md`. Fachliche Beschreibung im [Datenmodell
 - **Fehler:** `regel_ohne_handgriff`, `regel_absender`, `regel_zurueck` (Texte in `inbox/texte_de.py` und `inbox/texte_en.py`).
 - **Tests:** `tests/test_lernen_regeln.py` (erfundene Daten).
 - **Regelarten Domain und Betreff-Muster (#269, Schema-Stufe 31):** Tabelle `absender_regeln` neu gebaut (`art`, `muster`), `Speicher.regel_muster_anlegen`, Prüfung in `regeln.muster_lesen`, SQL-Funktionen `muster_domain` und `muster_betreff`; `_REGEL_GILT` kennt die Muster-Regeln (ohne Wirkung auf beantwortete Unterhaltungen), `POST /api/regeln` nimmt `{"muster": …}`. Fehler `regel_muster`, `regel_leer`. Noch ohne Oberfläche: Die Seite „Gelernt“ kennt nur Absender-Regeln und zeigt Muster-Regeln erst nach #272. Tests: `tests/test_regelarten.py`.
+
+## Stand der Technik nach #76, Parallel-Termine im Google-Kalender (Teile 1 bis 3, #278 bis #280)
+
+Konzept: `docs/specs/feature/termin-angaben-google-parallel.md`, ADR: `docs/adr/0003-schreiben-an-kalendern.md`. Gebaut ist alles bis auf die echte Anmeldung (Teil 4, #281).
+
+- **`inbox/schreiben_google.py`:** `Schreiber(zugang)` mit `anlegen`, `aendern`, `loeschen`, `alle_entfernen`; `inhalt(personen, beginn)` baut Titel, Beschreibung und Zeit (Darstellung B), `kennung(original, folge)` die feste id. Technische Sperre per `events.get`; Kurzcodes `sperre`, `vorhanden`, `entfernt`, `veraendert`, `recht`.
+- **`inbox/parallel_job.py`:** `abrufen` (Abruf, dann Job; Fehler lässt den Abruf grün), `parallel_abgleichen`. Fenster: nächste 14 Tage; Ablage im Schreibzustand (adresse = Kennung, etag, pruefwert).
+- **Einstellung:** `INBOX_KALENDER_<NAME>_PARALLEL=ja|nein` (nur Art `google`, sonst Startfehler). **Abruf:** `google_kalender.ical_text` übergeht Termine mit dem Merker. **Bereich:** `calendar.events.owned`.
+- **Tests:** `tests/test_schreiben_google.py`, `tests/test_parallel_job.py`, Ersatzdienst `tests/google_schreiben.py`.

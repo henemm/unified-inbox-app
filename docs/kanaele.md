@@ -15,7 +15,7 @@ Stand der Recherche: 23.12.2026, ergänzt am 24.12.2026 (Probe mit echtem Konto)
 
 ## Was für alle Kanäle gilt
 
-- **Nur lesen.** Kein Abruf verändert etwas an der Quelle: nichts wird als gelesen markiert, verschoben oder gelöscht.
+- **Nur lesen.** Kein Abruf verändert etwas an der Quelle: nichts wird als gelesen markiert, verschoben oder gelöscht. Eng begrenzte, abschaltbare Ausnahmen: die Kopie in „Gesendet“ und bei Kalendern der Notiz-Abschnitt (CalDAV) und eigene Parallel-Termine (Google), siehe [ADR 0003](adr/0003-schreiben-an-kalendern.md).
 - **Löschen an der Quelle wird nicht nachvollzogen.** Was einmal abgeholt wurde, bleibt im System, auch wenn es an der Quelle später gelöscht wird.
 - **Gruppen-Chats nur ausgewählt.** Aus Gruppen werden Nachrichten nur gespeichert, wenn die Gruppe in der Web-App ausgewählt wurde (siehe [Gruppen](#gruppen)).
 - **Ausnahmen für Claude.** Jedes Konto kann als „Nicht für Claude“ markiert werden; dann liefert der Konnektor nichts daraus aus ([Datenmodell](datenmodell.md#ausnahmen-für-claude)).
@@ -57,7 +57,7 @@ Entschieden sind zwei Kalender:
 
 **Alle Termine** aus beiden Kalendern werden eingelesen und mit Nachrichten und Personen verknüpft.
 
-Drei Wege, alle nur lesend:
+Drei Wege; der Abruf liest nur (Schreiben nur nach ADR 0003, je Kalender abschaltbar):
 
 - **Geheime Abo-Adresse** des Kalenders (iCalendar): am einfachsten, kein Konto-Zugang nötig; liefert bei Google keine fremden Teilnehmer.
 - **CalDAV:** liefert Teilnehmer und Änderungen genauer; bei iCloud mit app-spezifischem Passwort.

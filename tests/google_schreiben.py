@@ -14,6 +14,7 @@ PFAD = "/calendar/v3/calendars/primary/events"
 class GoogleSchreiben:
     def __init__(self):
         self.ereignisse = {}  # Kennung → Ereignis, wie Google es liefert
+        self.quelle = []  # die Termine des Betreibers, die der Abruf ohne Suche sieht (neben den Parallel-Terminen)
         self.anfragen = []  # (Methode, Pfad mit Anfrage, Köpfe, Körper als Wörterbuch oder None)
         self.status = {}  # (Methode) → erzwungener Fehlerstatus
         self.zaehler = 0
@@ -72,7 +73,7 @@ class GoogleSchreiben:
                 name, _, wert = suche.partition("=")
                 gefunden = [e for e in q.ereignisse.values() if e["status"] != "cancelled"
                             and (not suche or e.get("extendedProperties", {}).get("private", {}).get(name) == wert)]
-                self._senden(200, {"kind": "calendar#events", "items": gefunden})
+                self._senden(200, {"kind": "calendar#events", "items": gefunden if suche else [*q.quelle, *gefunden]})
 
             do_GET = do_POST = do_PATCH = do_DELETE = _alles
 

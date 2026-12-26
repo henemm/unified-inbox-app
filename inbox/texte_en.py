@@ -312,7 +312,7 @@ TEXTE = {
     "betrieb.mitteilung_probe_keine_geraete": "No test sent: no device has notifications turned on (Settings › This device).",
     "betrieb.mitteilung_probe_nicht_verfuegbar": "No test sent: notifications need the address of the instance (INBOX_ADRESSE).",
     "betrieb.mitteilung_aufruf": "Usage: python -m inbox mitteilung probe (sends a test to every device with notifications turned on).",
-    "google.anmeldung_fertig": "Signing in to Google worked. The calendar will now be fetched read-only; you can close this window.",
+    "google.anmeldung_fertig": "Signing in to Google worked. The calendar will now be fetched; you can close this window.",
     "google.anmeldung_fehler": "Signing in to Google did not work. Nothing was saved. Please open the sign-in page again.",
     "oauth.titel": "Connect Claude",
     "oauth.frage": "Claude wants to connect to your inbox.",
