@@ -173,3 +173,12 @@ def test_extrakt_ohne_vorgang_fuer_claude_wenn_vorgang_ausgenommen(monat):
     speicher.db.execute("INSERT INTO vorgang_belege (vorgang_id, nachricht_id) VALUES (?, ?)", (v["id"], verborgen[0]))
     assert speicher.extrakt(n[0])["vorgang"]["name"] == "Büroumzug"
     assert speicher.extrakt(n[0], fuer_claude=True)["vorgang"] is None
+
+
+def test_vorgang_name_verraet_keinen_ausgenommenen_vorgang(monat):
+    speicher, _ = monat
+    n, verborgen = _sichtbar(speicher), _verborgen(speicher)
+    v = speicher.vorgang_anlegen("Büroumzug", n[:2])
+    speicher.db.execute("INSERT INTO vorgang_belege (vorgang_id, nachricht_id) VALUES (?, ?)", (v["id"], verborgen[0]))
+    zweiter = speicher.vorgang_anlegen("büroumzug", n[:2])  # für Claude gibt es den ersten nicht: kein „vorhanden“
+    assert zweiter["id"] != v["id"]

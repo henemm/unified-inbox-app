@@ -2099,7 +2099,8 @@ class Speicher:
             self._belege_pruefen(db, belege)
             if len(belege) < VORGANG_MINDEST_BELEGE and not anlass:
                 raise Fehler("vorgang_anlass")
-            if any(z[0].casefold() == name.casefold() for z in db.execute("SELECT name FROM vorgaenge")):
+            # nur unter den Vorgängen, die Claude sehen darf: sonst verriete die Ablehnung einen ausgenommenen Namen
+            if any(z[0].casefold() == name.casefold() for z in db.execute("SELECT v.name FROM vorgaenge v WHERE 1 = 1" + self._VORGANG_SICHTBAR)):
                 raise Fehler("vorgang_vorhanden")
             nummer = db.execute("INSERT INTO vorgaenge (name, anlass, wer, erstellt) VALUES (?, ?, ?, ?)", (name, anlass, wer, _jetzt())).lastrowid
             db.executemany("INSERT INTO vorgang_belege (vorgang_id, nachricht_id) VALUES (?, ?)", [(nummer, b) for b in sorted(belege)])
