@@ -162,6 +162,37 @@ def telefonnummer_lesen(wert, landesvorwahl: str = "49") -> str:
     return nummer
 
 
+# Regelarten neben der Absender-Regel (#269): alle Absender einer Domain und Betreff-Muster. Ziel bleibt „Rundschreiben“.
+MUSTER_ARTEN = ("domain", "betreff")
+_DOMAIN = re.compile(r"[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+")
+MUSTER_BETREFF_LAENGE = (4, 120)  # kürzere Muster träfen zu viel („Re:“), längere sind kein Anfang eines Betreffs mehr
+
+
+def muster_lesen(art, wert) -> tuple[str, str]:
+    """Art und Wert einer Muster-Regel in einheitlicher Schreibweise: eine Domain klein geschrieben (mindestens ein Punkt,
+    nur Buchstaben, Ziffern und Bindestrich), ein Betreff-Muster mit einfachen Leerzeichen (4 bis 120 Zeichen, nur druckbare)."""
+    if art not in MUSTER_ARTEN or not isinstance(wert, str):
+        raise Fehler("regel_muster")
+    wert = " ".join(unicodedata.normalize("NFC", wert).split())
+    if art == "domain":
+        wert = wert.lower()
+        if len(wert) > 253 or not _DOMAIN.fullmatch(wert):
+            raise Fehler("regel_muster")
+    elif not MUSTER_BETREFF_LAENGE[0] <= len(wert) <= MUSTER_BETREFF_LAENGE[1] or not wert.isprintable():
+        raise Fehler("regel_muster")
+    return art, wert
+
+
+def muster_passt_domain(art: str | None, wert: str | None, domain: str) -> bool:
+    """Eine Mailadresse gehört genau zu dieser Domain (keine Unterdomain, kein Nachahmer mit längerem Namen)."""
+    return art == "mail" and bool(wert) and wert.lower().endswith("@" + domain)
+
+
+def muster_passt_betreff(betreff: str | None, muster: str) -> bool:
+    """Der Betreff beginnt mit dem Muster; Groß- und Kleinschreibung und Leerraum zählen nicht."""
+    return " ".join(unicodedata.normalize("NFC", betreff or "").split()).casefold().startswith(muster.casefold())
+
+
 def kennung_lesen(art, wert, landesvorwahl: str = "49") -> tuple[str, str]:
     """Art und Wert einer Kennung in einheitlicher Schreibweise.
 

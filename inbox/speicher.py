@@ -547,6 +547,24 @@ SCHEMA = (
         aufgehoben_durch INTEGER REFERENCES handgriffe(id) ON DELETE SET NULL);
     CREATE INDEX absender_regeln_kennung ON absender_regeln(kennung_id, aufgehoben);
     """,
+    # Stufe 31 (Regelarten „Domain“ und „Betreff-Muster“, #269): absender_regeln trägt zusätzlich art und muster; kennung_id ist
+    # nur bei art 'absender' gesetzt, muster nur sonst. Die Tabelle wird neu gebaut (SQLite kann die NOT-NULL-Bedingung nicht
+    # lösen); die bestehenden Zeilen bleiben unverändert.
+    """
+    CREATE TABLE absender_regeln_neu (
+        id INTEGER PRIMARY KEY, art TEXT NOT NULL DEFAULT 'absender' CHECK (art IN ('absender', 'domain', 'betreff')),
+        kennung_id INTEGER REFERENCES kennungen(id) ON DELETE CASCADE, muster TEXT,
+        ziel TEXT NOT NULL DEFAULT 'rundschreiben' CHECK (ziel IN ('rundschreiben')), zeit TEXT NOT NULL,
+        handgriff_id INTEGER REFERENCES handgriffe(id) ON DELETE SET NULL, aufgehoben TEXT,
+        aufgehoben_durch INTEGER REFERENCES handgriffe(id) ON DELETE SET NULL,
+        CHECK ((art = 'absender' AND kennung_id IS NOT NULL AND muster IS NULL)
+            OR (art != 'absender' AND kennung_id IS NULL AND muster IS NOT NULL)));
+    INSERT INTO absender_regeln_neu (id, kennung_id, ziel, zeit, handgriff_id, aufgehoben, aufgehoben_durch)
+        SELECT id, kennung_id, ziel, zeit, handgriff_id, aufgehoben, aufgehoben_durch FROM absender_regeln;
+    DROP TABLE absender_regeln;
+    ALTER TABLE absender_regeln_neu RENAME TO absender_regeln;
+    CREATE INDEX absender_regeln_kennung ON absender_regeln(kennung_id, aufgehoben);
+    """,
 )
 MITTEILUNG_ANLAESSE = ("ueberblick", "person", "quelle")  # Anlässe mit eigenem Schalter unter Setup (#27)
 SPAETER_HOECHSTENS_TAGE = 366  # „Später“ höchstens ein Jahr voraus, auch über einen Schalttag (#206)
@@ -605,8 +623,22 @@ _KONTAKT = (" EXISTS (SELECT 1 FROM beteiligte bb JOIN kennungen bk ON bk.id = b
             " AND bk.eigen = 0 AND bk.person_id IS NOT NULL AND bk.stand = 'bestaetigt')")
 # Absender-Regel (#245, erwartet den Namen u): In der Unterhaltung (außer Gruppen und Meldungen) hat ein Absender mit geltender
 # Regel geschrieben, und weder eine Festlegung noch ein bekannter Kontakt halten sie persönlich; dann steht sie unter „Rundschreiben“.
-_REGEL_GILT = (" (EXISTS (SELECT 1 FROM nachrichten rn JOIN absender_regeln ar ON ar.kennung_id = rn.absender_id"
-               " WHERE rn.unterhaltung_id = u.id AND ar.aufgehoben IS NULL) AND NOT" + _FESTGELEGT + " AND NOT" + _KONTAKT + ")")
+# Muster-Regeln (Domain, Betreff-Muster, #269) greifen in einer Unterhaltung mit passender eingehender Nachricht, in der der
+# Betreiber nicht geantwortet hat; Art und Muster kommen als SQL-Ausdruck (Spalte oder Platzhalter).
+_OHNE_ANTWORT = " NOT EXISTS (SELECT 1 FROM nachrichten an WHERE an.unterhaltung_id = u.id AND an.richtung = 'ausgehend')"
+
+
+def _muster_passt(art: str, muster: str) -> str:
+    return (" EXISTS (SELECT 1 FROM nachrichten mn LEFT JOIN kennungen mk ON mk.id = mn.absender_id WHERE mn.unterhaltung_id = u.id"
+            f" AND mn.richtung = 'eingehend' AND CASE {art} WHEN 'domain' THEN muster_domain(mk.art, mk.wert, {muster})"
+            f" ELSE muster_betreff(mn.betreff, {muster}) END)")
+
+
+_MUSTER_GILT = (" EXISTS (SELECT 1 FROM absender_regeln mr WHERE mr.aufgehoben IS NULL AND mr.art != 'absender' AND"
+                + _OHNE_ANTWORT + " AND" + _muster_passt("mr.art", "mr.muster") + ")")
+_REGEL_GILT = (" ((EXISTS (SELECT 1 FROM nachrichten rn JOIN absender_regeln ar ON ar.kennung_id = rn.absender_id"
+               " WHERE rn.unterhaltung_id = u.id AND ar.aufgehoben IS NULL) OR" + _MUSTER_GILT + ") AND NOT" + _FESTGELEGT
+               + " AND NOT" + _KONTAKT + ")")
 _REGEL_SPALTE = ", (u.art NOT IN ('gruppe', 'automatisch', 'an_mich') AND" + _REGEL_GILT + ") AS regel_bereich"
 # Eine Kennung, die Claude sehen darf: Sie kommt in mindestens einer Unterhaltung vor, die Claude sehen darf.
 # Erwartet den Namen kn (kennungen).
@@ -719,6 +751,8 @@ class Speicher:
         self.db.create_function("namensschluessel", 1, regeln.namensschluessel, deterministic=True)
         self.db.create_function("ist_extern", 3, self._ist_extern, deterministic=True)
         self.db.create_function("ist_buchung", 1, self._ist_buchung, deterministic=True)
+        self.db.create_function("muster_domain", 3, regeln.muster_passt_domain, deterministic=True)
+        self.db.create_function("muster_betreff", 2, regeln.muster_passt_betreff, deterministic=True)
         self.db.execute("PRAGMA foreign_keys = ON")
         if pfad != ":memory:":
             self.db.execute("PRAGMA journal_mode = WAL")
@@ -747,7 +781,7 @@ class Speicher:
         self._abgleich = len(SCHEMA) >= 5  # ohne Stufe 5 (nur in Tests mit verkürztem Schema) kein Abgleich mit LinkedIn
         self._handgriffe = len(SCHEMA) >= 25  # ohne Stufe 25 (nur in Tests mit verkürztem Schema) kein Protokoll der Handgriffe
         self._spaeter = len(SCHEMA) >= 26  # ohne Stufe 26 (nur in Tests mit verkürztem Schema) kein Später mit Wiedervorlage
-        self._absender_regeln = len(SCHEMA) >= 30  # ohne Stufe 30 (nur in Tests mit verkürztem Schema) keine Absender-Regeln
+        self._absender_regeln = len(SCHEMA) >= 31  # ohne Stufe 31 (nur in Tests mit verkürztem Schema) keine Regeln
 
     class _Schreiben:
         """Eine Änderung als Ganzes: alles oder nichts. Hat sie etwas bewirkt, zählt der Stand eins weiter."""
@@ -3514,18 +3548,22 @@ class Speicher:
     # ---- Absender-Regeln „Immer für diesen Absender“ (#245) -------------------------------------------------------
     # Eine Regel entsteht nur durch ausdrückliche Wahl des Betreibers; ohne sie gilt „Nicht persönlich“ nur für die eine Mail.
 
-    _REGEL_ZEILE = ("SELECT r.*, kn.art, kn.wert, kn.name, h.zeit AS beleg_zeit, h.unterhaltung_id AS beleg_unterhaltung"
-                    " FROM absender_regeln r JOIN kennungen kn ON kn.id = r.kennung_id LEFT JOIN handgriffe h ON h.id = r.handgriff_id")
+    _REGEL_ZEILE = ("SELECT r.*, kn.art AS kennung_art, kn.wert, kn.name, h.zeit AS beleg_zeit, h.unterhaltung_id AS beleg_unterhaltung"
+                    " FROM absender_regeln r LEFT JOIN kennungen kn ON kn.id = r.kennung_id LEFT JOIN handgriffe h ON h.id = r.handgriff_id")
 
     def _regel_aus(self, nummer: int) -> dict:
         z = self._eins(self._REGEL_ZEILE + " WHERE r.id = ?", nummer)
         belege = [] if z["beleg_zeit"] is None else [{"zeit": z["beleg_zeit"], "unterhaltung": z["beleg_unterhaltung"]}]
+        if z["art"] == "absender":
+            wirkung, werte = " EXISTS (SELECT 1 FROM nachrichten rn WHERE rn.unterhaltung_id = u.id AND rn.absender_id = ?)", (z["kennung_id"],)
+        else:
+            wirkung, werte = _muster_passt("?", "?") + " AND" + _OHNE_ANTWORT, (z["art"], z["muster"], z["muster"])
         betroffen = self.db.execute(
-            "SELECT u.titel, u.letzte_zeit FROM unterhaltungen u WHERE u.art NOT IN ('gruppe', 'automatisch', 'an_mich')"
-            " AND EXISTS (SELECT 1 FROM nachrichten rn WHERE rn.unterhaltung_id = u.id AND rn.absender_id = ?)"
-            " AND NOT" + _FESTGELEGT + " AND NOT" + _KONTAKT + " ORDER BY u.letzte_zeit DESC, u.id DESC", (z["kennung_id"],)).fetchall()
+            "SELECT u.titel, u.letzte_zeit FROM unterhaltungen u WHERE u.art NOT IN ('gruppe', 'automatisch', 'an_mich') AND" + wirkung
+            + " AND NOT" + _FESTGELEGT + " AND NOT" + _KONTAKT + " ORDER BY u.letzte_zeit DESC, u.id DESC", werte).fetchall()
         # betrifft/beispiele (#246): so viele Unterhaltungen stehen durch die Regel unter „Rundschreiben“; nur Titel und Zeit, kein Text.
-        return {"id": z["id"], "absender": {"art": z["art"], "wert": z["wert"], "name": z["name"]}, "ziel": z["ziel"],
+        absender = {"art": z["kennung_art"], "wert": z["wert"], "name": z["name"]} if z["art"] == "absender" else None
+        return {"id": z["id"], "art": z["art"], "muster": z["muster"], "absender": absender, "ziel": z["ziel"],
                 "zeit": z["zeit"], "belege": belege, "aufgehoben": z["aufgehoben"], "betrifft": len(betroffen),
                 "beispiele": [{"titel": b["titel"], "zeit": b["letzte_zeit"]} for b in betroffen[:3]]}
 
@@ -3586,6 +3624,30 @@ class Speicher:
             alt = db.execute("SELECT id FROM absender_regeln WHERE kennung_id = ? AND aufgehoben IS NULL", (kn["id"],)).fetchone()
             regel = alt[0] if alt else db.execute("INSERT INTO absender_regeln (kennung_id, ziel, zeit, handgriff_id)"
                                                   " VALUES (?, 'rundschreiben', ?, ?)", (kn["id"], _jetzt(), nummer)).lastrowid
+        return self._regel_aus(regel)
+
+    def regel_muster_anlegen(self, muster: dict, wer: str = "ich") -> dict:
+        """Legt auf ausdrückliche Wahl eine Muster-Regel an (#269): alle Absender einer Domain oder ein Betreff-Muster. Unterhaltungen
+        mit passender eingehender Nachricht stehen unter „Rundschreiben“ (nicht Gruppen und Meldungen), außer der Betreiber hat
+        geantwortet, ein bekannter Kontakt ist beteiligt oder ein Absender ist als persönlich festgelegt. Ungültiges Muster:
+        regel_muster; ein Muster, das keine Unterhaltung träfe: regel_leer. Gilt schon dieselbe Regel, kommt sie zurück."""
+        self._nur_ich(wer)
+        angabe = _nur(muster, {"art", "wert"})
+        art, wert = regeln.muster_lesen(angabe.get("art"), angabe.get("wert"))
+        with self._schreiben() as db:
+            alt = [z[0] for z in db.execute("SELECT id FROM absender_regeln WHERE art = ? AND aufgehoben IS NULL"
+                                            " AND muster = ?", (art, wert))] if art == "domain" else [
+                z[0] for z in db.execute("SELECT id, muster FROM absender_regeln WHERE art = 'betreff' AND aufgehoben IS NULL")
+                if z[1].casefold() == wert.casefold()]
+            if alt:
+                regel = alt[0]
+            else:
+                if not db.execute("SELECT 1 FROM unterhaltungen u WHERE u.art NOT IN ('gruppe', 'automatisch', 'an_mich') AND"
+                                  + _muster_passt("?", "?") + " AND" + _OHNE_ANTWORT + " AND NOT" + _FESTGELEGT + " AND NOT" + _KONTAKT
+                                  + " LIMIT 1", (art, wert, wert)).fetchone():
+                    raise Fehler("regel_leer")
+                regel = db.execute("INSERT INTO absender_regeln (art, muster, ziel, zeit) VALUES (?, ?, 'rundschreiben', ?)",
+                                   (art, wert, _jetzt())).lastrowid
         return self._regel_aus(regel)
 
     def regel_zuruecknehmen(self, regel_id: int, wer: str = "ich") -> dict:

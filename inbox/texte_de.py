@@ -97,6 +97,8 @@ TEXTE = {
     "fehler.handgriff_ohne_absender": "In dieser Unterhaltung gibt es keinen fremden Absender, der sich festlegen ließe.",
     "fehler.handgriff_bis": "„Später“ braucht einen Zeitpunkt in der Zukunft, höchstens ein Jahr voraus; andere Handgriffe haben keinen.",
     "fehler.regel_ohne_handgriff": "Eine Regel für diesen Absender braucht ein geltendes „Nicht persönlich“ in einer Unterhaltung, in der er geschrieben hat.",
+    "fehler.regel_muster": "Das Muster geht nicht: eine Domain wie beispiel.example oder ein Betreff-Anfang mit 4 bis 120 Zeichen.",
+    "fehler.regel_leer": "Dieses Muster trifft keine Unterhaltung, deshalb entsteht keine Regel.",
     "fehler.regel_absender": "Für diesen Absender geht keine Regel: Er ist eine eigene Adresse, ein bekannter Kontakt oder als persönlich festgelegt.",
     "fehler.regel_zurueck": "Diese Regel ist schon aufgehoben.",
     "fehler.handgriff_ohne_antwort": "„Nur wenn keine Antwort kommt“ geht nur bei „Später“ und nur, wenn deine Nachricht die letzte ist.",

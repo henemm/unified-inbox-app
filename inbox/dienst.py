@@ -759,7 +759,9 @@ async def handgriffe(anfrage: web.Request) -> web.Response:
 
 async def regel_anlegen(anfrage: web.Request) -> web.Response:
     """Absender-Regel auf ausdrückliche Wahl (#245): {handgriff, absender}; dieselbe Methode wie überall, nur der Betreiber."""
-    daten = await _koerper(anfrage, {"handgriff", "absender"})
+    daten = await _koerper(anfrage, {"handgriff", "absender", "muster"})
+    if set(daten) == {"muster"}:  # Domain oder Betreff-Muster (#269)
+        return _antwort({"regel": anfrage.app[SPEICHER].regel_muster_anlegen(daten["muster"])})
     if set(daten) != {"handgriff", "absender"}:
         raise Fehler("eingabe")
     return _antwort({"regel": anfrage.app[SPEICHER].regel_anlegen(daten["handgriff"], daten["absender"])})

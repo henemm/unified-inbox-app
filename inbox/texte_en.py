@@ -97,6 +97,8 @@ TEXTE = {
     "fehler.handgriff_ohne_absender": "This conversation has no other sender that could be set.",
     "fehler.handgriff_bis": "“Later” needs a time in the future, at most one year ahead; other actions take none.",
     "fehler.regel_ohne_handgriff": "A rule for this sender needs a current “Not personal” in a conversation the sender wrote in.",
+    "fehler.regel_muster": "That pattern does not work: a domain such as example.example or the start of a subject, 4 to 120 characters.",
+    "fehler.regel_leer": "This pattern matches no conversation, so no rule is created.",
     "fehler.regel_absender": "No rule is possible for this sender: it is one of your own addresses, a known contact or set as personal.",
     "fehler.regel_zurueck": "This rule has already been lifted.",
     "fehler.handgriff_ohne_antwort": "“Only if no reply comes” works only with “Later” and only when your message is the last one.",
