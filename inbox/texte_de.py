@@ -1010,5 +1010,6 @@ TEXTE.update({
     "konnektor.bewertung.am_zug.niemand": "niemand",
     "konnektor.ja": "ja",
     "konnektor.nein": "nein",
+    "fehler.bewertung_feld": "Das Feld {feld} ist nicht angenommen worden: {regel}. Es wurde nichts gespeichert; schreibe die Bewertung mit korrigiertem Feld noch einmal.",
     "fehler.bewertung_antwort": "Eine Antwort lässt sich nur bewerten, wenn der Betreiber in dieser Unterhaltung geschrieben hat.",
 })
