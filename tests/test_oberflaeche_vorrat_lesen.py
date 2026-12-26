@@ -72,6 +72,9 @@ def monat(speicher):
 
 
 async def gehe(s, ziel, h1=True):
+    if ziel.count("/") >= 2:  # Einzelseiten immer von derselben Seite aus öffnen: der Zurück-Link („‹ Heute“) steht im sichtbaren Text
+        await s.evaluate("() => { location.hash = '#/heute'; }")
+        await s.wait_for_timeout(300)
     await s.evaluate("(z) => { location.hash = z; }", ziel)
     await s.wait_for_timeout(600)
     if h1:
@@ -355,6 +358,7 @@ async def test_nicht_im_vorrat_und_altes_format_zeigen_die_fehlerzeile(dienst, m
             await gehe(s, ziel, h1=False)
             assert t("web.fehler") in await text(s), ziel
         await s.evaluate(ALTES_FORMAT)  # ein Vorrat aus 4f-3: ohne `format`
+        await s.evaluate("() => { location.hash = '#/heute'; }")  # neutrale Seite wie in offline()
         await s.reload()
         await ueberschrift_da(s)
         for ziel in ("#/personen", "#/termine", f"#/personen/{nummern['personen']['Jonas Albrecht']}", f"#/termine/{nummern['termine']['dachstuhl']}"):
