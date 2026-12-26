@@ -1,7 +1,7 @@
 """Start des Dienstes: python -m inbox. Die Einstellungen kommen aus der Umgebung (betrieb/einstellungen.beispiel).
 
 Zugänge für den Konnektor, bis die Web-App sie zeigt: python -m inbox zugang anlegen "<Bezeichnung>" | liste | widerrufen <Nummer>.
-`python -m inbox morgen [auswerten]` ist die Morgen-Sitzung (inbox/morgen.py).
+`python -m inbox morgen [auswerten]` ist die Morgen-Sitzung (inbox/morgen.py), `python -m inbox eingang [sammeln|auswerten]` der Eingangslauf (inbox/eingang.py).
 `python -m inbox mitteilung probe` sendet eine Probe an alle angemeldeten Geräte (#26).
 `python -m inbox code` stellt auf dem Server einen Code zum Koppeln eines Geräts aus (der erste geht nur so)."""
 import asyncio
@@ -11,7 +11,7 @@ import sys
 
 from aiohttp import web
 
-from . import morgen, texte
+from . import eingang, morgen, texte
 from .anmeldung import CODE_GILT, Anmeldung
 from .dienst import app_bauen
 from .einstellungen import laden
@@ -104,11 +104,21 @@ def morgen_sitzung(angaben: list[str]) -> int:
         raise SystemExit(texte.text(texte.VORGABE, "fehler." + f.code, **f.angaben)) from None
 
 
+def eingangslauf(angaben: list[str]) -> int:
+    """Der Eingangslauf (Issue #292); Ausgang 0, wenn nichts misslang."""
+    try:
+        return eingang.kommando(angaben, laden())
+    except Fehler as f:
+        raise SystemExit(texte.text(texte.VORGABE, "fehler." + f.code, **f.angaben)) from None
+
+
 def main() -> None:
     if sys.argv[1:2] == ["zugang"]:
         return zugang(sys.argv[2:])
     if sys.argv[1:2] == ["morgen"]:
         raise SystemExit(morgen_sitzung(sys.argv[2:]))
+    if sys.argv[1:2] == ["eingang"]:
+        raise SystemExit(eingangslauf(sys.argv[2:]))
     if sys.argv[1:2] == ["mitteilung"]:
         raise SystemExit(mitteilung(sys.argv[2:]))
     if sys.argv[1:] == ["code"]:

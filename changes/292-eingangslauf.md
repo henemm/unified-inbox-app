@@ -1,0 +1,4 @@
+bump: patch
+
+### Eingangslauf (Claude beim Eingang, Schritt 3)
+- #292 (Teil von #287): Neue eingehende Unterhaltungen werden kurz nach dem Eingang von Claude bewertet, sobald der Lauf auf dem Server eingeschaltet ist (erst nach der Claude-Anmeldung, #235). Neu: `python -m inbox eingang` (Durchgang jede Minute: zwei Minuten Ruhe je Unterhaltung, höchstens zwei Läufe gleichzeitig, Wiederholen mit wachsendem Abstand, Verbrauchszeile je Lauf), `eingang sammeln` (Rundschreiben stündlich), `eingang auswerten`; Tabelle `bewertung_versuche` (Schema-Stufe 36); der Wächter meldet, wenn die älteste offene Bewertung älter als 30 Minuten ist. Beim ersten Einschalten holt der Lauf den Bestand unter „Wartet auf dich“ einmal nach (gestaffelt, neue Post zuerst); „wartet auf dich“ braucht eine echte Bitte oder Frage im Grund. Noch keine sichtbare Änderung in der Web-App (#293).

@@ -235,10 +235,14 @@ class Mitteilungen:
             return []
         alt = self.speicher.mitteilung_merker()
         merker = alt or {"ueberblick": "", "nachricht": 0, "quellen": {}}
-        lage = self.speicher.mitteilung_lage(merker["nachricht"])
-        grenze = self._uhr().astimezone(timezone.utc) - AUSFALL_NACH
+        jetzt = self._uhr().astimezone(timezone.utc)
+        lage = self.speicher.mitteilung_lage(merker["nachricht"], jetzt.strftime("%Y-%m-%dT%H:%M:%SZ"))
+        grenze = jetzt - AUSFALL_NACH
         quellen = {konto: seit for konto, seit in lage["gestoert"].items()
                    if seit and datetime.strptime(seit, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc) <= grenze}
+        wartet = lage.get("bewertung_seit")  # Eingangslauf (#292): älteste offene Bewertung älter als 30 Minuten gilt als Ausfall
+        if wartet and datetime.strptime(wartet, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc) <= grenze:
+            quellen["eingang"] = merker["quellen"].get("eingang") or wartet  # die Störung behält ihren Beginn: einmal je Störung
         faellig = [anlass for anlass, ja in (
             ("ueberblick", alt is not None and lage["ueberblick"] > merker["ueberblick"]),
             ("person", alt is not None and lage["person"]),
