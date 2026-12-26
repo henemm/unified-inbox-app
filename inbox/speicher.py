@@ -57,6 +57,11 @@ BEWERTUNG_RUHE = 120  # Sekunden Ruhe in einer Unterhaltung, bevor der Eingangsl
 BEWERTUNG_RUECKBLICK_TAGE = 3  # Nachrichten, die länger als so viele Tage vor dem Lauf aufgenommen wurden, holt er nicht nach
 BEWERTUNG_ABSTAND = 120  # Sekunden bis zum zweiten Versuch; er verdoppelt sich je Misserfolg
 BEWERTUNG_ABSTAND_HOECHSTENS = 3600  # danach alle Stunde, bis die Unterhaltung aus dem Rückblick fällt
+# Wissensschicht (#295, ADR 0005): Extrakt je Nachricht und Vorgänge.
+EXTRAKT_TEXT = 300  # Zeichen eines Extrakts (ein bis zwei Sätze)
+VORGANG_NAME = 80  # Zeichen des Namens eines Vorgangs
+VORGANG_ANLASS = 200  # Zeichen des Anlasses, mit dem ein Vorgang schon auf eine einzige Nachricht hin entsteht
+VORGANG_MINDEST_BELEGE = 2  # ohne ausdrücklichen Anlass braucht ein neuer Vorgang so viele verschiedene Nachrichten
 ANTWORT_BEANTWORTET = ("ja", "teilweise", "nein")
 ANTWORT_REAKTIONEN = ("zusage", "absage", "rueckfrage", "info", "abwesend", "zustellfehler", "eingangsbestaetigung")
 ANTWORT_AM_ZUG = ("du", "andere", "niemand")
@@ -637,6 +642,27 @@ SCHEMA = (
     # (`regeln.automatischer_betreff`) werden nachträglich eingestuft; was nur an Kopfzeilen erkennbar wäre, bleibt 0.
     """
     UPDATE nachrichten SET automatisch = 1 WHERE richtung = 'eingehend' AND automatisch = 0 AND automatischer_betreff(betreff);
+    """,
+    # Stufe 38 (Wissensschicht 1/6, Extrakte und Vorgänge, #306 von #295; ADR 0005): Vorgänge (Themen über mehrere Unterhaltungen)
+    # mit den Nachrichten, auf die sich ihre Anlage stützt (Verweise, nie Text), und je Nachricht höchstens ein geltender
+    # Extrakt von Claude (ein bis zwei Sätze, Person und Vorgang), frühere bleiben als Fassung (stand ersetzt). Ein neuer
+    # Vorgang braucht zwei verschiedene Belege oder einen Anlass (Regel im Speicher, nicht hier).
+    """
+    CREATE TABLE vorgaenge (
+        id INTEGER PRIMARY KEY, name TEXT NOT NULL, stand TEXT NOT NULL DEFAULT 'offen' CHECK (stand IN ('offen', 'erledigt')),
+        anlass TEXT NOT NULL DEFAULT '', wer TEXT NOT NULL, erstellt TEXT NOT NULL);
+    CREATE TABLE vorgang_belege (
+        vorgang_id INTEGER NOT NULL REFERENCES vorgaenge(id) ON DELETE CASCADE,
+        nachricht_id INTEGER NOT NULL REFERENCES nachrichten(id) ON DELETE CASCADE,
+        PRIMARY KEY (vorgang_id, nachricht_id)) WITHOUT ROWID;
+    CREATE INDEX vorgang_belege_nachricht ON vorgang_belege(nachricht_id);
+    CREATE TABLE extrakte (
+        id INTEGER PRIMARY KEY, nachricht_id INTEGER NOT NULL REFERENCES nachrichten(id) ON DELETE CASCADE, text TEXT NOT NULL,
+        person_id INTEGER REFERENCES personen(id) ON DELETE SET NULL, vorgang_id INTEGER REFERENCES vorgaenge(id) ON DELETE SET NULL,
+        stand TEXT NOT NULL DEFAULT 'gilt' CHECK (stand IN ('gilt', 'ersetzt', 'verworfen')), wer TEXT NOT NULL, am TEXT NOT NULL);
+    CREATE INDEX extrakte_nachricht ON extrakte(nachricht_id, stand);
+    CREATE INDEX extrakte_vorgang ON extrakte(vorgang_id, stand);
+    CREATE INDEX extrakte_person ON extrakte(person_id, stand);
     """,
 )
 MITTEILUNG_ANLAESSE = ("ueberblick", "person", "quelle")  # Anlässe mit eigenem Schalter unter Setup (#27)
@@ -2036,6 +2062,98 @@ class Speicher:
                 "wichtig": bool(z["wichtig"]), "grund": z["grund"], "kernpunkte": json.loads(z["kernpunkte"]),
                 "antwort": json.loads(z["antwort"]) if z["antwort"] else None, "bis_nachricht": z["bis_nachricht"],
                 "belege": belege, "wer": z["wer"], "am": z["am"]}
+
+    # ---- Wissensschicht: Vorgänge und Extrakte (#306, ADR 0005) ----------------------------------------------------
+
+    _VORGANG_SICHTBAR = (" AND NOT EXISTS (SELECT 1 FROM vorgang_belege vb WHERE vb.vorgang_id = v.id AND NOT EXISTS (SELECT 1 FROM nachrichten n"
+                         " JOIN unterhaltungen u ON u.id = n.unterhaltung_id JOIN konten k ON k.id = u.konto_id WHERE n.id = vb.nachricht_id" + _FUER_CLAUDE + "))"
+                         " AND EXISTS (SELECT 1 FROM vorgang_belege vb WHERE vb.vorgang_id = v.id)")
+
+    def _vorgang_aus(self, z) -> dict:
+        belege = [b[0] for b in self.db.execute("SELECT nachricht_id FROM vorgang_belege WHERE vorgang_id = ? ORDER BY nachricht_id", (z["id"],))]
+        return {"id": z["id"], "name": z["name"], "stand": z["stand"], "anlass": z["anlass"], "belege": belege, "wer": z["wer"],
+                "angelegt": z["erstellt"]}
+
+    def vorgang(self, vorgang_id: int, fuer_claude: bool = False) -> dict:
+        """Ein Vorgang. Für Claude fehlt er (`unbekannt`), sobald einer seiner Belege ausgenommen ist; der Betreiber sieht ihn weiter."""
+        z = self._eins("SELECT v.* FROM vorgaenge v WHERE v.id = ?" + (self._VORGANG_SICHTBAR if fuer_claude else ""), self._nummer(vorgang_id))
+        return self._vorgang_aus(z)
+
+    def vorgaenge(self, fuer_claude: bool = False) -> list[dict]:
+        """Alle Vorgänge, die ältesten zuerst, mit Anlagedatum."""
+        return [self._vorgang_aus(z) for z in self.db.execute(
+            "SELECT v.* FROM vorgaenge v WHERE 1 = 1" + (self._VORGANG_SICHTBAR if fuer_claude else "") + " ORDER BY v.id")]
+
+    def vorgang_anlegen(self, name: str, belege, anlass: str = "", wer: str = "claude") -> dict:
+        """Claude legt einen Vorgang an. Er braucht mindestens `VORGANG_MINDEST_BELEGE` verschiedene Nachrichten, die Claude sehen
+        darf, oder einen ausdrücklichen `anlass` (`vorgang_anlass`); der Name ist einmalig, Groß- und Kleinschreibung zählt nicht
+        (`vorgang_vorhanden`). Es löst nichts aus. Antwort: `vorgang`."""
+        if wer != "claude":
+            raise Fehler("eingabe")
+        name = regeln.text_lesen(name, VORGANG_NAME, "eingabe", pflicht=True)
+        anlass = regeln.text_lesen(anlass, VORGANG_ANLASS, "eingabe")
+        if "\n" in name:
+            raise Fehler("eingabe")
+        belege = self._belege_lesen(belege)
+        with self._schreiben() as db:
+            self._belege_pruefen(db, belege)
+            if len(belege) < VORGANG_MINDEST_BELEGE and not anlass:
+                raise Fehler("vorgang_anlass")
+            if any(z[0].casefold() == name.casefold() for z in db.execute("SELECT name FROM vorgaenge")):
+                raise Fehler("vorgang_vorhanden")
+            nummer = db.execute("INSERT INTO vorgaenge (name, anlass, wer, erstellt) VALUES (?, ?, ?, ?)", (name, anlass, wer, _jetzt())).lastrowid
+            db.executemany("INSERT INTO vorgang_belege (vorgang_id, nachricht_id) VALUES (?, ?)", [(nummer, b) for b in sorted(belege)])
+            self._vermerken(wer, "vorgang", nummer, "angelegt", belege=sorted(belege))
+        return self.vorgang(nummer)
+
+    def extrakt_setzen(self, nachricht: int, text: str, person: int | None = None, vorgang: int | None = None, wer: str = "claude") -> dict:
+        """Claude legt den Extrakt einer Nachricht ab (ein bis zwei Sätze, höchstens `EXTRAKT_TEXT` Zeichen), mit Person und Vorgang,
+        die Claude sehen darf. Beleg ist die Nachricht selbst (`beleg_unbekannt`, wenn Claude sie nicht sehen darf). Der frühere
+        Extrakt wird ersetzt und bleibt als Fassung. Es löst nichts aus. Antwort: `extrakt`."""
+        if wer != "claude":
+            raise Fehler("eingabe")
+        text = regeln.text_lesen(text, EXTRAKT_TEXT, "eingabe", pflicht=True)
+        nachricht = self._nummer_oder(nachricht, "beleg_unbekannt")
+        with self._schreiben() as db:
+            self._belege_pruefen(db, [nachricht])
+            person_id = self._person_zeile(person, True)["id"] if person is not None else None
+            vorgang_id = self.vorgang(vorgang, fuer_claude=True)["id"] if vorgang is not None else None
+            alt = [z[0] for z in db.execute("SELECT id FROM extrakte WHERE nachricht_id = ? AND stand = 'gilt'", (nachricht,))]
+            db.executemany("UPDATE extrakte SET stand = 'ersetzt' WHERE id = ?", [(a,) for a in alt])
+            neu = db.execute("INSERT INTO extrakte (nachricht_id, text, person_id, vorgang_id, stand, wer, am) VALUES (?, ?, ?, ?, 'gilt', ?, ?)",
+                             (nachricht, text, person_id, vorgang_id, wer, _jetzt())).lastrowid
+            for a in alt:
+                self._vermerken(wer, "extrakt", a, "ersetzt", durch=neu)
+            self._vermerken(wer, "extrakt", neu, "gesetzt", ersetzt=alt, nachricht=nachricht)
+        return self.extrakt(nachricht, fuer_claude=True)
+
+    def extrakt(self, nachricht: int, fuer_claude: bool = False) -> dict | None:
+        """Der geltende Extrakt einer Nachricht oder nichts. Für Claude fehlt er, wenn die Nachricht ausgenommen ist; ein
+        ausgenommener Vorgang oder eine ausgenommene Person fehlt darin (`None`). {id, nachricht, text, person, vorgang, stand, wer, am}."""
+        nachricht = self._nummer(nachricht)
+        if fuer_claude:
+            try:
+                self._belege_pruefen(self.db, [nachricht])
+            except Fehler:
+                return None
+        z = self.db.execute("SELECT * FROM extrakte WHERE nachricht_id = ? AND stand = 'gilt' ORDER BY id DESC LIMIT 1", (nachricht,)).fetchone()
+        if z is None:
+            return None
+        person = vorgang = None
+        if z["person_id"] is not None:
+            try:
+                p = self._person_zeile(z["person_id"], fuer_claude)
+                person = {"id": p["id"], "name": p["name"]}
+            except Fehler:
+                pass
+        if z["vorgang_id"] is not None:
+            try:
+                v = self.vorgang(z["vorgang_id"], fuer_claude)
+                vorgang = {"id": v["id"], "name": v["name"]}
+            except Fehler:
+                pass
+        return {"id": z["id"], "nachricht": nachricht, "text": z["text"], "person": person, "vorgang": vorgang, "stand": z["stand"],
+                "wer": z["wer"], "am": z["am"]}
 
     # ---- Warteschlange des Eingangslaufs (#292) ---------------------------------------------------------------------
 
