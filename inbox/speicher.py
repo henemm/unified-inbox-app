@@ -1884,6 +1884,7 @@ class Speicher:
         db, jetzt = self.db, _jetzt()
         vorher = self._zustand(ziel)
         nachher = regeln.zusammenfuehren(vorher, self._zustand(quelle))
+        woher = self._woher_zusammenfuehren(ziel["id"], quelle["id"], wer)
         kennungen = [[k["id"], k["stand"]] for k in db.execute("SELECT id, stand FROM kennungen WHERE person_id = ? ORDER BY id", (quelle["id"],))]
         # Was über die Quelle vermutet oder verworfen ist, gilt jetzt auch für das Ziel: Ein offener Vorschlag mit einer
         # dritten Person bleibt sichtbar (und verbirgt sie im Zweifel vor Claude), ein verworfenes Paar bleibt verworfen.
@@ -1902,7 +1903,7 @@ class Speicher:
             kopien.append([kopie, v["stand"]])
         nummer = db.execute("INSERT INTO zusammenfuehrungen (ziel_id, quelle_id, am, wer, abbild) VALUES (?, ?, ?, ?, ?)",
                             (ziel["id"], quelle["id"], jetzt, wer,
-                             json.dumps({"vorher": vorher, "nachher": nachher, "kennungen": kennungen, "vorschlaege": kopien},
+                             json.dumps({"vorher": vorher, "nachher": nachher, "kennungen": kennungen, "vorschlaege": kopien, "woher": woher},
                                         ensure_ascii=False))).lastrowid
         db.execute("UPDATE kennungen SET person_id = ?, stand = CASE WHEN stand = 'vorgeschlagen' THEN stand ELSE 'bestaetigt' END"
                    " WHERE person_id = ?", (ziel["id"], quelle["id"]))
@@ -1916,6 +1917,31 @@ class Speicher:
         self._vermerken(wer, "person", ziel["id"], "zusammengefuehrt", mit=quelle["id"], zusammenfuehrung=nummer)
         self._vermerken(wer, "person", quelle["id"], "zusammengefuehrt", mit=ziel["id"], zusammenfuehrung=nummer)
         return nummer
+
+    def _woher_zusammenfuehren(self, ziel_id: int, quelle_id: int, wer: str) -> list:
+        """Der Woher-Text der Quelle wandert mit: Hat das Ziel keinen, gilt er dort weiter. Sonst gilt der des Ziels, außer
+        es ist ein Text von Claude und die Quelle hat einen vom Betreiber (der geht vor). Der andere bleibt als `ersetzt`
+        im Verlauf des Ziels. Nichts wird gelöscht. Antwort für das Abbild: [Nummer, alte Person, alter Stand, neuer Stand]."""
+        db = self.db
+        q = db.execute("SELECT id, wer FROM einordnungen WHERE art = 'woher' AND person_id = ? AND stand = 'gilt' ORDER BY id DESC LIMIT 1",
+                       (quelle_id,)).fetchone()
+        if not q:
+            return []
+        z = db.execute("SELECT id, wer FROM einordnungen WHERE art = 'woher' AND person_id = ? AND stand = 'gilt' ORDER BY id DESC LIMIT 1",
+                       (ziel_id,)).fetchone()
+        abbild = []
+        if z and z["wer"] == "claude" and q["wer"] == "ich":
+            db.execute("UPDATE einordnungen SET stand = 'ersetzt' WHERE id = ?", (z["id"],))
+            abbild.append([z["id"], ziel_id, "gilt", "ersetzt"])
+            neu_stand = "gilt"
+        else:
+            neu_stand = "ersetzt" if z else "gilt"
+        db.execute("UPDATE einordnungen SET person_id = ?, stand = ? WHERE id = ?", (ziel_id, neu_stand, q["id"]))
+        abbild.append([q["id"], quelle_id, "gilt", neu_stand])
+        if z:
+            alt, neu = (z["id"], q["id"]) if neu_stand == "gilt" else (q["id"], z["id"])
+            self._vermerken(wer, "einordnung", alt, "ersetzt", durch=neu)
+        return abbild
 
     def personen_zusammenfuehren(self, ziel_id: int, quelle_id: int, wer: str = "ich") -> dict:
         """Zwei Personen werden eine: `ziel` bleibt, `quelle` geht darin auf. Antwort: {person, zusammenfuehrung}; mit
@@ -1965,6 +1991,9 @@ class Speicher:
             if m["kennzeichen_fest"] and felder["nicht_fuer_claude"]:
                 # Der Betreiber hat „Nicht für Claude“ gesetzt, als beide eine Person waren: Es gilt für beide weiter.
                 db.execute("UPDATE personen SET nicht_fuer_claude = 1 WHERE id = ?", (m["quelle_id"],))
+            for nummer, person, stand, neu in abbild.get("woher", []):  # Woher-Texte zurück, wenn seither nichts an ihnen geändert wurde
+                db.execute("UPDATE einordnungen SET person_id = ?, stand = ? WHERE id = ? AND stand = ? AND person_id = ?",
+                           (person, stand, nummer, neu, ziel["id"]))
             for kopie, stand in abbild.get("vorschlaege", []):  # Kopien am Ziel, über die seither nicht entschieden wurde
                 db.execute("DELETE FROM vorschlaege WHERE id = ? AND stand = ?", (kopie, stand))
             # Das Abbild wird nicht mehr gebraucht; es enthielte sonst weiter Notizen und Merkmale.
