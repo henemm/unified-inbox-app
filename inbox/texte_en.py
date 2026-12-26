@@ -445,6 +445,8 @@ TEXTE = {
     "web.handgriff.spaeter": "Later",
     "web.handgriff.hinweis_spaeter": "Later · {name}, {wann}",
     "web.handgriff.taste_s": "S – Later",
+    "web.handgriff.zurueckholen": "Bring back",
+    "web.handgriff.hinweis_zurueckgeholt": "Brought back · {name}",
     "web.spaeter.titel": "Later · {name}",
     "web.spaeter.heute_abend": "This evening 18:00",
     "web.spaeter.morgen_frueh": "Tomorrow morning 8:00",
