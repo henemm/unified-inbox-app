@@ -1,0 +1,771 @@
+FFFFFFFFFFFFFFF.FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF       [100%]
+=================================== FAILURES ===================================
+____________________ test_liste_juengste_zuerst_mit_feldern ____________________
+tests/test_ausgang_web.py:150: in test_liste_juengste_zuerst_mit_feldern
+    assert antwort.status == 200, await antwort.text()
+E   AssertionError: {"fehler": "unbekannt", "meldung": "Das gibt es nicht (mehr)."}
+E   assert 404 == 200
+E    +  where 404 = <ClientResponse(http://127.0.0.1:62038/api/ausgang?anzahl=3) [404 Not Found]>\n<CIMultiDictProxy('Content-Type': 'appli...o-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'X-Robots-Tag': 'noindex, nofollow')>\n.status
+------------------------------ Captured log call -------------------------------
+WARNING  inbox.abruf:abruf_mail.py:349 Abruf mail-privat: gestört (verbindung)
+___________________ test_liste_ohne_anzahl_und_ohne_weitere ____________________
+tests/test_ausgang_web.py:180: in test_liste_ohne_anzahl_und_ohne_weitere
+    assert antwort.status == 200, (pfad, await antwort.text())
+E   AssertionError: ('/api/ausgang', '{"fehler": "unbekannt", "meldung": "Das gibt es nicht (mehr)."}')
+E   assert 404 == 200
+E    +  where 404 = <ClientResponse(http://127.0.0.1:62040/api/ausgang) [404 Not Found]>\n<CIMultiDictProxy('Content-Type': 'application/js...o-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'X-Robots-Tag': 'noindex, nofollow')>\n.status
+------------------------------ Captured log call -------------------------------
+WARNING  inbox.abruf:abruf_mail.py:349 Abruf mail-privat: gestört (verbindung)
+_______________________________ test_liste_leer ________________________________
+tests/test_ausgang_web.py:189: in test_liste_leer
+    assert antwort.status == 200, await antwort.text()
+E   AssertionError: {"fehler": "unbekannt", "meldung": "Das gibt es nicht (mehr)."}
+E   assert 404 == 200
+E    +  where 404 = <ClientResponse(http://127.0.0.1:62044/api/ausgang) [404 Not Found]>\n<CIMultiDictProxy('Content-Type': 'application/js...o-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'X-Robots-Tag': 'noindex, nofollow')>\n.status
+------------------------------ Captured log call -------------------------------
+WARNING  inbox.abruf:abruf_mail.py:349 Abruf mail-privat: gestört (verbindung)
+_________________________ test_liste_falsche_anzahl[0] _________________________
+tests/test_ausgang_web.py:198: in test_liste_falsche_anzahl
+    assert antwort.status == 400, (anzahl, antwort.status)
+E   AssertionError: ('0', 404)
+E   assert 404 == 400
+E    +  where 404 = <ClientResponse(http://127.0.0.1:62056/api/ausgang?anzahl=0) [404 Not Found]>\n<CIMultiDictProxy('Content-Type': 'appli...o-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'X-Robots-Tag': 'noindex, nofollow')>\n.status
+------------------------------ Captured log call -------------------------------
+WARNING  inbox.abruf:abruf_mail.py:349 Abruf mail-privat: gestört (verbindung)
+________________________ test_liste_falsche_anzahl[201] ________________________
+tests/test_ausgang_web.py:198: in test_liste_falsche_anzahl
+    assert antwort.status == 400, (anzahl, antwort.status)
+E   AssertionError: ('201', 404)
+E   assert 404 == 400
+E    +  where 404 = <ClientResponse(http://127.0.0.1:62062/api/ausgang?anzahl=201) [404 Not Found]>\n<CIMultiDictProxy('Content-Type': 'app...o-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'X-Robots-Tag': 'noindex, nofollow')>\n.status
+------------------------------ Captured log call -------------------------------
+WARNING  inbox.abruf:abruf_mail.py:349 Abruf mail-privat: gestört (verbindung)
+_________________________ test_liste_falsche_anzahl[x] _________________________
+tests/test_ausgang_web.py:198: in test_liste_falsche_anzahl
+    assert antwort.status == 400, (anzahl, antwort.status)
+E   AssertionError: ('x', 404)
+E   assert 404 == 400
+E    +  where 404 = <ClientResponse(http://127.0.0.1:62065/api/ausgang?anzahl=x) [404 Not Found]>\n<CIMultiDictProxy('Content-Type': 'appli...o-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'X-Robots-Tag': 'noindex, nofollow')>\n.status
+------------------------------ Captured log call -------------------------------
+WARNING  inbox.abruf:abruf_mail.py:349 Abruf mail-privat: gestört (verbindung)
+________________________ test_liste_falsche_anzahl[-1] _________________________
+tests/test_ausgang_web.py:198: in test_liste_falsche_anzahl
+    assert antwort.status == 400, (anzahl, antwort.status)
+E   AssertionError: ('-1', 404)
+E   assert 404 == 400
+E    +  where 404 = <ClientResponse(http://127.0.0.1:62072/api/ausgang?anzahl=-1) [404 Not Found]>\n<CIMultiDictProxy('Content-Type': 'appl...o-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'X-Robots-Tag': 'noindex, nofollow')>\n.status
+------------------------------ Captured log call -------------------------------
+WARNING  inbox.abruf:abruf_mail.py:349 Abruf mail-privat: gestört (verbindung)
+________________________ test_liste_falsche_anzahl[3.5] ________________________
+tests/test_ausgang_web.py:198: in test_liste_falsche_anzahl
+    assert antwort.status == 400, (anzahl, antwort.status)
+E   AssertionError: ('3.5', 404)
+E   assert 404 == 400
+E    +  where 404 = <ClientResponse(http://127.0.0.1:62075/api/ausgang?anzahl=3.5) [404 Not Found]>\n<CIMultiDictProxy('Content-Type': 'app...o-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'X-Robots-Tag': 'noindex, nofollow')>\n.status
+------------------------------ Captured log call -------------------------------
+WARNING  inbox.abruf:abruf_mail.py:349 Abruf mail-privat: gestört (verbindung)
+_________________________ test_liste_falsche_anzahl[] __________________________
+tests/test_ausgang_web.py:198: in test_liste_falsche_anzahl
+    assert antwort.status == 400, (anzahl, antwort.status)
+E   AssertionError: ('', 404)
+E   assert 404 == 400
+E    +  where 404 = <ClientResponse(http://127.0.0.1:62078/api/ausgang?anzahl=) [404 Not Found]>\n<CIMultiDictProxy('Content-Type': 'applic...o-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'X-Robots-Tag': 'noindex, nofollow')>\n.status
+------------------------------ Captured log call -------------------------------
+WARNING  inbox.abruf:abruf_mail.py:349 Abruf mail-privat: gestört (verbindung)
+__________________ test_eintrag_traegt_den_text_des_entwurfs ___________________
+tests/test_ausgang_web.py:208: in test_eintrag_traegt_den_text_des_entwurfs
+    assert antwort.status == 200, await antwort.text()
+E   AssertionError: {"fehler": "unbekannt", "meldung": "Das gibt es nicht (mehr)."}
+E   assert 404 == 200
+E    +  where 404 = <ClientResponse(http://127.0.0.1:62083/api/ausgang/1) [404 Not Found]>\n<CIMultiDictProxy('Content-Type': 'application/...o-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'X-Robots-Tag': 'noindex, nofollow')>\n.status
+------------------------------ Captured log call -------------------------------
+WARNING  inbox.abruf:abruf_mail.py:349 Abruf mail-privat: gestört (verbindung)
+_______________ test_text_auch_aus_einem_entwurf_des_betreibers ________________
+tests/test_ausgang_web.py:225: in test_text_auch_aus_einem_entwurf_des_betreibers
+    assert antwort.status == 200, await antwort.text()
+E   AssertionError: {"fehler": "unbekannt", "meldung": "Das gibt es nicht (mehr)."}
+E   assert 404 == 200
+E    +  where 404 = <ClientResponse(http://127.0.0.1:62087/api/ausgang/1) [404 Not Found]>\n<CIMultiDictProxy('Content-Type': 'application/...o-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'X-Robots-Tag': 'noindex, nofollow')>\n.status
+------------------------------ Captured log call -------------------------------
+WARNING  inbox.abruf:abruf_mail.py:349 Abruf mail-privat: gestört (verbindung)
+____________ test_ohne_entwurf_oder_mit_fremdem_pruefwert_kein_text ____________
+tests/test_ausgang_web.py:237: in test_ohne_entwurf_oder_mit_fremdem_pruefwert_kein_text
+    assert antwort.status == 200, await antwort.text()
+E   AssertionError: {"fehler": "unbekannt", "meldung": "Das gibt es nicht (mehr)."}
+E   assert 404 == 200
+E    +  where 404 = <ClientResponse(http://127.0.0.1:62090/api/ausgang/1) [404 Not Found]>\n<CIMultiDictProxy('Content-Type': 'application/...o-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'X-Robots-Tag': 'noindex, nofollow')>\n.status
+------------------------------ Captured log call -------------------------------
+WARNING  inbox.abruf:abruf_mail.py:349 Abruf mail-privat: gestört (verbindung)
+____________________ test_unbekannte_und_ungueltige_nummer _____________________
+tests/test_ausgang_web.py:252: in test_unbekannte_und_ungueltige_nummer
+    assert antwort.status == 400, (falsch, antwort.status)
+E   AssertionError: ('abc', 404)
+E   assert 404 == 400
+E    +  where 404 = <ClientResponse(http://127.0.0.1:62093/api/ausgang/abc) [404 Not Found]>\n<CIMultiDictProxy('Content-Type': 'applicatio...o-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'X-Robots-Tag': 'noindex, nofollow')>\n.status
+------------------------------ Captured log call -------------------------------
+WARNING  inbox.abruf:abruf_mail.py:349 Abruf mail-privat: gestört (verbindung)
+______________________ test_nur_mit_sitzung_und_nur_lesen ______________________
+tests/test_ausgang_web.py:270: in test_nur_mit_sitzung_und_nur_lesen
+    assert mit.status in (401, 403), (pfad, mit.status)
+E   AssertionError: ('/api/ausgang', 404)
+E   assert 404 in (401, 403)
+E    +  where 404 = <ClientResponse(http://127.0.0.1:62095/api/ausgang) [404 Not Found]>\n<CIMultiDictProxy('Content-Type': 'application/js...o-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'X-Robots-Tag': 'noindex, nofollow')>\n.status
+------------------------------ Captured log call -------------------------------
+WARNING  inbox.abruf:abruf_mail.py:349 Abruf mail-privat: gestört (verbindung)
+__________________ test_fuer_claude_gibt_es_den_ausgang_nicht __________________
+tests/test_ausgang_web.py:284: in test_fuer_claude_gibt_es_den_ausgang_nicht
+    assert code(speicher.ausgang_liste, fuer_claude=True) == "nur_ich"
+                ^^^^^^^^^^^^^^^^^^^^^^
+E   AttributeError: 'Speicher' object has no attribute 'ausgang_liste'. Did you mean: 'ausgang_ablage'?
+___________________ test_geloeschtes_konto_und_unterhaltung ____________________
+tests/test_ausgang_web.py:305: in test_geloeschtes_konto_und_unterhaltung
+    assert antwort.status == 200, await antwort.text()
+E   AssertionError: {"fehler": "unbekannt", "meldung": "Das gibt es nicht (mehr)."}
+E   assert 404 == 200
+E    +  where 404 = <ClientResponse(http://127.0.0.1:62099/api/ausgang/1) [404 Not Found]>\n<CIMultiDictProxy('Content-Type': 'application/...o-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'X-Robots-Tag': 'noindex, nofollow')>\n.status
+------------------------------ Captured log call -------------------------------
+WARNING  inbox.abruf:abruf_mail.py:349 Abruf mail-privat: gestört (verbindung)
+_______________ test_kataloge_gleiche_schluessel_und_platzhalter _______________
+tests/test_ausgang_web.py:354: in test_kataloge_gleiche_schluessel_und_platzhalter
+    assert "web.antwort.ausgang_ansehen" in de
+E   AssertionError: assert 'web.antwort.ausgang_ansehen' in {}
+________________ test_deutsche_texte_stehen_im_katalog[Ausgang] ________________
+tests/test_ausgang_web.py:366: in test_deutsche_texte_stehen_im_katalog
+    assert any(vorlage(w).fullmatch(beispieltext) and (w == beispieltext or "{" in w) for w in de.values()), beispieltext
+E   AssertionError: Ausgang
+E   assert False
+E    +  where False = any(<generator object test_deutsche_texte_stehen_im_katalog.<locals>.<genexpr> at 0x10c2dec00>)
+_ test_deutsche_texte_stehen_im_katalog[Entwurf von Claude, unver\xe4ndert gesendet] _
+tests/test_ausgang_web.py:366: in test_deutsche_texte_stehen_im_katalog
+    assert any(vorlage(w).fullmatch(beispieltext) and (w == beispieltext or "{" in w) for w in de.values()), beispieltext
+E   AssertionError: Entwurf von Claude, unverändert gesendet
+E   assert False
+E    +  where False = any(<generator object test_deutsche_texte_stehen_im_katalog.<locals>.<genexpr> at 0x10c2bea40>)
+__________ test_deutsche_texte_stehen_im_katalog[von dir geschrieben] __________
+tests/test_ausgang_web.py:366: in test_deutsche_texte_stehen_im_katalog
+    assert any(vorlage(w).fullmatch(beispieltext) and (w == beispieltext or "{" in w) for w in de.values()), beispieltext
+E   AssertionError: von dir geschrieben
+E   assert False
+E    +  where False = any(<generator object test_deutsche_texte_stehen_im_katalog.<locals>.<genexpr> at 0x10c2bdb60>)
+_ test_deutsche_texte_stehen_im_katalog[Entwurf von Claude, von dir ge\xe4ndert] _
+tests/test_ausgang_web.py:366: in test_deutsche_texte_stehen_im_katalog
+    assert any(vorlage(w).fullmatch(beispieltext) and (w == beispieltext or "{" in w) for w in de.values()), beispieltext
+E   AssertionError: Entwurf von Claude, von dir geändert
+E   assert False
+E    +  where False = any(<generator object test_deutsche_texte_stehen_im_katalog.<locals>.<genexpr> at 0x10c2d6880>)
+________ test_deutsche_texte_stehen_im_katalog[Ganzen Ausgang ansehen] _________
+tests/test_ausgang_web.py:366: in test_deutsche_texte_stehen_im_katalog
+    assert any(vorlage(w).fullmatch(beispieltext) and (w == beispieltext or "{" in w) for w in de.values()), beispieltext
+E   AssertionError: Ganzen Ausgang ansehen
+E   assert False
+E    +  where False = any(<generator object test_deutsche_texte_stehen_im_katalog.<locals>.<genexpr> at 0x10c2de6c0>)
+_________ test_deutsche_texte_stehen_im_katalog[Gesendet heute 09:44] __________
+tests/test_ausgang_web.py:366: in test_deutsche_texte_stehen_im_katalog
+    assert any(vorlage(w).fullmatch(beispieltext) and (w == beispieltext or "{" in w) for w in de.values()), beispieltext
+E   AssertionError: Gesendet heute 09:44
+E   assert False
+E    +  where False = any(<generator object test_deutsche_texte_stehen_im_katalog.<locals>.<genexpr> at 0x10c2dd1c0>)
+________________ test_deutsche_texte_stehen_im_katalog[Entwurf] ________________
+tests/test_ausgang_web.py:366: in test_deutsche_texte_stehen_im_katalog
+    assert any(vorlage(w).fullmatch(beispieltext) and (w == beispieltext or "{" in w) for w in de.values()), beispieltext
+E   AssertionError: Entwurf
+E   assert False
+E    +  where False = any(<generator object test_deutsche_texte_stehen_im_katalog.<locals>.<genexpr> at 0x10c2dfbc0>)
+_ test_deutsche_texte_stehen_im_katalog[von Claude, heute 07:05, gest\xfctzt auf 1 Nachricht] _
+tests/test_ausgang_web.py:366: in test_deutsche_texte_stehen_im_katalog
+    assert any(vorlage(w).fullmatch(beispieltext) and (w == beispieltext or "{" in w) for w in de.values()), beispieltext
+E   AssertionError: von Claude, heute 07:05, gestützt auf 1 Nachricht
+E   assert False
+E    +  where False = any(<generator object test_deutsche_texte_stehen_im_katalog.<locals>.<genexpr> at 0x10c300740>)
+______ test_deutsche_texte_stehen_im_katalog[Vor dem Senden ge\xe4ndert] _______
+tests/test_ausgang_web.py:366: in test_deutsche_texte_stehen_im_katalog
+    assert any(vorlage(w).fullmatch(beispieltext) and (w == beispieltext or "{" in w) for w in de.values()), beispieltext
+E   AssertionError: Vor dem Senden geändert
+E   assert False
+E    +  where False = any(<generator object test_deutsche_texte_stehen_im_katalog.<locals>.<genexpr> at 0x10c3011c0>)
+_______________ test_deutsche_texte_stehen_im_katalog[Gesendet] ________________
+tests/test_ausgang_web.py:366: in test_deutsche_texte_stehen_im_katalog
+    assert any(vorlage(w).fullmatch(beispieltext) and (w == beispieltext or "{" in w) for w in de.values()), beispieltext
+E   AssertionError: Gesendet
+E   assert False
+E    +  where False = any(<generator object test_deutsche_texte_stehen_im_katalog.<locals>.<genexpr> at 0x10c301d20>)
+___ test_deutsche_texte_stehen_im_katalog[von dir, auf iPhone, heute 09:44] ____
+tests/test_ausgang_web.py:366: in test_deutsche_texte_stehen_im_katalog
+    assert any(vorlage(w).fullmatch(beispieltext) and (w == beispieltext or "{" in w) for w in de.values()), beispieltext
+E   AssertionError: von dir, auf iPhone, heute 09:44
+E   assert False
+E    +  where False = any(<generator object test_deutsche_texte_stehen_im_katalog.<locals>.<genexpr> at 0x10c3027a0>)
+_______________ test_deutsche_texte_stehen_im_katalog[Ergebnis] ________________
+tests/test_ausgang_web.py:366: in test_deutsche_texte_stehen_im_katalog
+    assert any(vorlage(w).fullmatch(beispieltext) and (w == beispieltext or "{" in w) for w in de.values()), beispieltext
+E   AssertionError: Ergebnis
+E   assert False
+E    +  where False = any(<generator object test_deutsche_texte_stehen_im_katalog.<locals>.<genexpr> at 0x10c3033e0>)
+_ test_deutsche_texte_stehen_im_katalog[vom Mail-Server angenommen \xb7 Kopie in \u201eGesendet\u201c] _
+tests/test_ausgang_web.py:366: in test_deutsche_texte_stehen_im_katalog
+    assert any(vorlage(w).fullmatch(beispieltext) and (w == beispieltext or "{" in w) for w in de.values()), beispieltext
+E   AssertionError: vom Mail-Server angenommen · Kopie in „Gesendet“
+E   assert False
+E    +  where False = any(<generator object test_deutsche_texte_stehen_im_katalog.<locals>.<genexpr> at 0x10c303e60>)
+___________ test_deutsche_texte_stehen_im_katalog[Zur Unterhaltung] ____________
+tests/test_ausgang_web.py:366: in test_deutsche_texte_stehen_im_katalog
+    assert any(vorlage(w).fullmatch(beispieltext) and (w == beispieltext or "{" in w) for w in de.values()), beispieltext
+E   AssertionError: Zur Unterhaltung
+E   assert False
+E    +  where False = any(<generator object test_deutsche_texte_stehen_im_katalog.<locals>.<genexpr> at 0x10c303060>)
+__________________ test_deutsche_texte_stehen_im_katalog[ja] ___________________
+tests/test_ausgang_web.py:366: in test_deutsche_texte_stehen_im_katalog
+    assert any(vorlage(w).fullmatch(beispieltext) and (w == beispieltext or "{" in w) for w in de.values()), beispieltext
+E   AssertionError: ja
+E   assert False
+E    +  where False = any(<generator object test_deutsche_texte_stehen_im_katalog.<locals>.<genexpr> at 0x10c302340>)
+_________________ test_deutsche_texte_stehen_im_katalog[nein] __________________
+tests/test_ausgang_web.py:366: in test_deutsche_texte_stehen_im_katalog
+    assert any(vorlage(w).fullmatch(beispieltext) and (w == beispieltext or "{" in w) for w in de.values()), beispieltext
+E   AssertionError: nein
+E   assert False
+E    +  where False = any(<generator object test_deutsche_texte_stehen_im_katalog.<locals>.<genexpr> at 0x10c302500>)
+_________ test_deutsche_texte_stehen_im_katalog[Begonnen heute 09:44] __________
+tests/test_ausgang_web.py:366: in test_deutsche_texte_stehen_im_katalog
+    assert any(vorlage(w).fullmatch(beispieltext) and (w == beispieltext or "{" in w) for w in de.values()), beispieltext
+E   AssertionError: Begonnen heute 09:44
+E   assert False
+E    +  where False = any(<generator object test_deutsche_texte_stehen_im_katalog.<locals>.<genexpr> at 0x10c3018c0>)
+_ test_deutsche_texte_stehen_im_katalog[von Claude, heute 07:05, gest\xfctzt auf 2 Nachrichten] _
+tests/test_ausgang_web.py:366: in test_deutsche_texte_stehen_im_katalog
+    assert any(vorlage(w).fullmatch(beispieltext) and (w == beispieltext or "{" in w) for w in de.values()), beispieltext
+E   AssertionError: von Claude, heute 07:05, gestützt auf 2 Nachrichten
+E   assert False
+E    +  where False = any(<generator object test_deutsche_texte_stehen_im_katalog.<locals>.<genexpr> at 0x10c300f20>)
+______ test_deutsche_texte_stehen_im_katalog[vom Mail-Server angenommen] _______
+tests/test_ausgang_web.py:366: in test_deutsche_texte_stehen_im_katalog
+    assert any(vorlage(w).fullmatch(beispieltext) and (w == beispieltext or "{" in w) for w in de.values()), beispieltext
+E   AssertionError: vom Mail-Server angenommen
+E   assert False
+E    +  where False = any(<generator object test_deutsche_texte_stehen_im_katalog.<locals>.<genexpr> at 0x10c3a3060>)
+_ test_deutsche_texte_stehen_im_katalog[vom Mail-Server angenommen \xb7 Kopie in \u201eGesendet\u201c fehlt: Ordner voll] _
+tests/test_ausgang_web.py:366: in test_deutsche_texte_stehen_im_katalog
+    assert any(vorlage(w).fullmatch(beispieltext) and (w == beispieltext or "{" in w) for w in de.values()), beispieltext
+E   AssertionError: vom Mail-Server angenommen · Kopie in „Gesendet“ fehlt: Ordner voll
+E   assert False
+E    +  where False = any(<generator object test_deutsche_texte_stehen_im_katalog.<locals>.<genexpr> at 0x10c2df680>)
+_ test_deutsche_texte_stehen_im_katalog[vom Mail-Server angenommen \xb7 Kopie in \u201eGesendet\u201c nicht best\xe4tigt] _
+tests/test_ausgang_web.py:366: in test_deutsche_texte_stehen_im_katalog
+    assert any(vorlage(w).fullmatch(beispieltext) and (w == beispieltext or "{" in w) for w in de.values()), beispieltext
+E   AssertionError: vom Mail-Server angenommen · Kopie in „Gesendet“ nicht bestätigt
+E   assert False
+E    +  where False = any(<generator object test_deutsche_texte_stehen_im_katalog.<locals>.<genexpr> at 0x10c2ddd20>)
+_ test_deutsche_texte_stehen_im_katalog[vom Mail-Server abgelehnt: Postfach unbekannt] _
+tests/test_ausgang_web.py:366: in test_deutsche_texte_stehen_im_katalog
+    assert any(vorlage(w).fullmatch(beispieltext) and (w == beispieltext or "{" in w) for w in de.values()), beispieltext
+E   AssertionError: vom Mail-Server abgelehnt: Postfach unbekannt
+E   assert False
+E    +  where False = any(<generator object test_deutsche_texte_stehen_im_katalog.<locals>.<genexpr> at 0x10c2d6ce0>)
+_ test_deutsche_texte_stehen_im_katalog[nur an einen Teil der Empf\xe4nger: Postfach unbekannt] _
+tests/test_ausgang_web.py:366: in test_deutsche_texte_stehen_im_katalog
+    assert any(vorlage(w).fullmatch(beispieltext) and (w == beispieltext or "{" in w) for w in de.values()), beispieltext
+E   AssertionError: nur an einen Teil der Empfänger: Postfach unbekannt
+E   assert False
+E    +  where False = any(<generator object test_deutsche_texte_stehen_im_katalog.<locals>.<genexpr> at 0x10c2be0a0>)
+_ test_deutsche_texte_stehen_im_katalog[nicht gesendet: Verbindung abgebrochen] _
+tests/test_ausgang_web.py:366: in test_deutsche_texte_stehen_im_katalog
+    assert any(vorlage(w).fullmatch(beispieltext) and (w == beispieltext or "{" in w) for w in de.values()), beispieltext
+E   AssertionError: nicht gesendet: Verbindung abgebrochen
+E   assert False
+E    +  where False = any(<generator object test_deutsche_texte_stehen_im_katalog.<locals>.<genexpr> at 0x10c2bf3e0>)
+______ test_deutsche_texte_stehen_im_katalog[wird gesendet oder brach ab] ______
+tests/test_ausgang_web.py:366: in test_deutsche_texte_stehen_im_katalog
+    assert any(vorlage(w).fullmatch(beispieltext) and (w == beispieltext or "{" in w) for w in de.values()), beispieltext
+E   AssertionError: wird gesendet oder brach ab
+E   assert False
+E    +  where False = any(<generator object test_deutsche_texte_stehen_im_katalog.<locals>.<genexpr> at 0x10c3709e0>)
+_________ test_deutsche_texte_stehen_im_katalog[Noch nichts gesendet.] _________
+tests/test_ausgang_web.py:366: in test_deutsche_texte_stehen_im_katalog
+    assert any(vorlage(w).fullmatch(beispieltext) and (w == beispieltext or "{" in w) for w in de.values()), beispieltext
+E   AssertionError: Noch nichts gesendet.
+E   assert False
+E    +  where False = any(<generator object test_deutsche_texte_stehen_im_katalog.<locals>.<genexpr> at 0x10c2bf3e0>)
+_ test_deutsche_texte_stehen_im_katalog[Es werden die letzten 200 Sendungen gezeigt.] _
+tests/test_ausgang_web.py:366: in test_deutsche_texte_stehen_im_katalog
+    assert any(vorlage(w).fullmatch(beispieltext) and (w == beispieltext or "{" in w) for w in de.values()), beispieltext
+E   AssertionError: Es werden die letzten 200 Sendungen gezeigt.
+E   assert False
+E    +  where False = any(<generator object test_deutsche_texte_stehen_im_katalog.<locals>.<genexpr> at 0x10c2bd460>)
+______________________ test_freigegebene_texte_woertlich _______________________
+tests/test_ausgang_web.py:375: in test_freigegebene_texte_woertlich
+    assert wortlaut in werte, wortlaut
+E   AssertionError: Ausgang
+E   assert 'Ausgang' in set()
+_______________________ test_app_js_ohne_sichtbaren_text _______________________
+tests/test_ausgang_web.py:380: in test_app_js_ohne_sichtbaren_text
+    assert "web.ausgang." in app  # die Seite benutzt die Texte
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   assert 'web.ausgang.' in "\n\n\nimport { setzeTexte, karten as hinweisKarten, ort, rueckfrage, leerstelle, leisteSetzen, leisteLeeren, sperren,...fehler.fehler(t('web.fehler'));\n  versionStarten(t);\n  if (angemeldet && !ohneNetz) abgleichen();\n}\n\nstarten();\n"
+___________________ test_setup_zeigt_die_letzten_drei[handy] ___________________
+tests/test_oberflaeche_ausgang.py:151: in test_setup_zeigt_die_letzten_drei
+    await teil.locator(ZEILEN).first.wait_for()
+../../../.venv/lib/python3.12/site-packages/playwright/async_api/_generated.py:13800: in wait_for
+    await self._impl_obj.wait_for(state=state, timeout=to_milliseconds(timeout))
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/locator.py:959: in wait_for
+    await self._frame._channel.waitForSelector(
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:410: in _mapped
+    return mapper(await awaitable)
+                  ^^^^^^^^^^^^^^^
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:394: in finish
+    raise e from None
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:353: in finish
+    result = await zone.run_async(lambda: awaitable)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/utils/zones.py:58: in run_async
+    return await func()
+           ^^^^^^^^^^^^
+E   playwright._impl._errors.TimeoutError: Locator.wait_for: Timeout 4000ms exceeded.
+E   Call log:
+E     - waiting for locator("[data-abschnitt=\"antworten\"]").locator("[data-ausgang]").first to be visible
+__________________ test_setup_zeigt_die_letzten_drei[rechner] __________________
+tests/test_oberflaeche_ausgang.py:151: in test_setup_zeigt_die_letzten_drei
+    await teil.locator(ZEILEN).first.wait_for()
+../../../.venv/lib/python3.12/site-packages/playwright/async_api/_generated.py:13800: in wait_for
+    await self._impl_obj.wait_for(state=state, timeout=to_milliseconds(timeout))
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/locator.py:959: in wait_for
+    await self._frame._channel.waitForSelector(
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:410: in _mapped
+    return mapper(await awaitable)
+                  ^^^^^^^^^^^^^^^
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:394: in finish
+    raise e from None
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:353: in finish
+    result = await zone.run_async(lambda: awaitable)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/utils/zones.py:58: in run_async
+    return await func()
+           ^^^^^^^^^^^^
+E   playwright._impl._errors.TimeoutError: Locator.wait_for: Timeout 4000ms exceeded.
+E   Call log:
+E     - waiting for locator("[data-abschnitt=\"antworten\"]").locator("[data-ausgang]").first to be visible
+__________________________ test_setup_ohne_eintraege ___________________________
+tests/test_oberflaeche_ausgang.py:176: in test_setup_ohne_eintraege
+    await teil.get_by_text(NOCH_NICHTS, exact=True).wait_for()
+../../../.venv/lib/python3.12/site-packages/playwright/async_api/_generated.py:13800: in wait_for
+    await self._impl_obj.wait_for(state=state, timeout=to_milliseconds(timeout))
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/locator.py:959: in wait_for
+    await self._frame._channel.waitForSelector(
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:410: in _mapped
+    return mapper(await awaitable)
+                  ^^^^^^^^^^^^^^^
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:394: in finish
+    raise e from None
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:353: in finish
+    result = await zone.run_async(lambda: awaitable)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/utils/zones.py:58: in run_async
+    return await func()
+           ^^^^^^^^^^^^
+E   playwright._impl._errors.TimeoutError: Locator.wait_for: Timeout 4000ms exceeded.
+E   Call log:
+E     - waiting for locator("[data-abschnitt=\"antworten\"]").get_by_text("Noch nichts gesendet.", exact=True) to be visible
+____________________ test_ganzer_ausgang_und_zurueck[handy] ____________________
+tests/test_oberflaeche_ausgang.py:189: in test_ganzer_ausgang_und_zurueck
+    await link.click()
+../../../.venv/lib/python3.12/site-packages/playwright/async_api/_generated.py:11219: in click
+    await self._impl_obj.click(
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/locator.py:224: in click
+    return await self._frame.click(
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/frame.py:575: in click
+    return await self._channel.click(
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:394: in finish
+    raise e from None
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:353: in finish
+    result = await zone.run_async(lambda: awaitable)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/utils/zones.py:58: in run_async
+    return await func()
+           ^^^^^^^^^^^^
+E   playwright._impl._errors.TimeoutError: Locator.click: Timeout 4000ms exceeded.
+E   Call log:
+E     - waiting for locator("[data-abschnitt=\"antworten\"]").get_by_role("link", name="Ganzen Ausgang ansehen", exact=True)
+___________________ test_ganzer_ausgang_und_zurueck[rechner] ___________________
+tests/test_oberflaeche_ausgang.py:189: in test_ganzer_ausgang_und_zurueck
+    await link.click()
+../../../.venv/lib/python3.12/site-packages/playwright/async_api/_generated.py:11219: in click
+    await self._impl_obj.click(
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/locator.py:224: in click
+    return await self._frame.click(
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/frame.py:575: in click
+    return await self._channel.click(
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:394: in finish
+    raise e from None
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:353: in finish
+    result = await zone.run_async(lambda: awaitable)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/utils/zones.py:58: in run_async
+    return await func()
+           ^^^^^^^^^^^^
+E   playwright._impl._errors.TimeoutError: Locator.click: Timeout 4000ms exceeded.
+E   Call log:
+E     - waiting for locator("[data-abschnitt=\"antworten\"]").get_by_role("link", name="Ganzen Ausgang ansehen", exact=True)
+_______________________ test_liste_zeigt_hoechstens_200 ________________________
+tests/test_oberflaeche_ausgang.py:217: in test_liste_zeigt_hoechstens_200
+    await s.get_by_text(LETZTE_200, exact=True).wait_for()
+../../../.venv/lib/python3.12/site-packages/playwright/async_api/_generated.py:13800: in wait_for
+    await self._impl_obj.wait_for(state=state, timeout=to_milliseconds(timeout))
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/locator.py:959: in wait_for
+    await self._frame._channel.waitForSelector(
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:410: in _mapped
+    return mapper(await awaitable)
+                  ^^^^^^^^^^^^^^^
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:394: in finish
+    raise e from None
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:353: in finish
+    result = await zone.run_async(lambda: awaitable)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/utils/zones.py:58: in run_async
+    return await func()
+           ^^^^^^^^^^^^
+E   playwright._impl._errors.TimeoutError: Locator.wait_for: Timeout 4000ms exceeded.
+E   Call log:
+E     - waiting for get_by_text("Es werden die letzten 200 Sendungen gezeigt.", exact=True) to be visible
+________________ test_eintrag_aus_unveraendertem_entwurf[handy] ________________
+tests/test_oberflaeche_ausgang.py:228: in test_eintrag_aus_unveraendertem_entwurf
+    await s.locator('[data-feld="ergebnis"]').wait_for()
+../../../.venv/lib/python3.12/site-packages/playwright/async_api/_generated.py:13800: in wait_for
+    await self._impl_obj.wait_for(state=state, timeout=to_milliseconds(timeout))
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/locator.py:959: in wait_for
+    await self._frame._channel.waitForSelector(
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:410: in _mapped
+    return mapper(await awaitable)
+                  ^^^^^^^^^^^^^^^
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:394: in finish
+    raise e from None
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:353: in finish
+    result = await zone.run_async(lambda: awaitable)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/utils/zones.py:58: in run_async
+    return await func()
+           ^^^^^^^^^^^^
+E   playwright._impl._errors.TimeoutError: Locator.wait_for: Timeout 4000ms exceeded.
+E   Call log:
+E     - waiting for locator("[data-feld=\"ergebnis\"]") to be visible
+_______________ test_eintrag_aus_unveraendertem_entwurf[rechner] _______________
+tests/test_oberflaeche_ausgang.py:228: in test_eintrag_aus_unveraendertem_entwurf
+    await s.locator('[data-feld="ergebnis"]').wait_for()
+../../../.venv/lib/python3.12/site-packages/playwright/async_api/_generated.py:13800: in wait_for
+    await self._impl_obj.wait_for(state=state, timeout=to_milliseconds(timeout))
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/locator.py:959: in wait_for
+    await self._frame._channel.waitForSelector(
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:410: in _mapped
+    return mapper(await awaitable)
+                  ^^^^^^^^^^^^^^^
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:394: in finish
+    raise e from None
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:353: in finish
+    result = await zone.run_async(lambda: awaitable)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/utils/zones.py:58: in run_async
+    return await func()
+           ^^^^^^^^^^^^
+E   playwright._impl._errors.TimeoutError: Locator.wait_for: Timeout 4000ms exceeded.
+E   Call log:
+E     - waiting for locator("[data-feld=\"ergebnis\"]") to be visible
+_____________________________ test_ergebnis_texte ______________________________
+tests/test_oberflaeche_ausgang.py:271: in test_ergebnis_texte
+    await eintrag_oeffnen(s, nummer)
+tests/test_oberflaeche_ausgang.py:137: in eintrag_oeffnen
+    await s.locator('[data-feld="ergebnis"]').wait_for()
+../../../.venv/lib/python3.12/site-packages/playwright/async_api/_generated.py:13800: in wait_for
+    await self._impl_obj.wait_for(state=state, timeout=to_milliseconds(timeout))
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/locator.py:959: in wait_for
+    await self._frame._channel.waitForSelector(
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:410: in _mapped
+    return mapper(await awaitable)
+                  ^^^^^^^^^^^^^^^
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:394: in finish
+    raise e from None
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:353: in finish
+    result = await zone.run_async(lambda: awaitable)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/utils/zones.py:58: in run_async
+    return await func()
+           ^^^^^^^^^^^^
+E   playwright._impl._errors.TimeoutError: Locator.wait_for: Timeout 4000ms exceeded.
+E   Call log:
+E     - waiting for locator("[data-feld=\"ergebnis\"]") to be visible
+____________ test_eintrag_vom_betreiber_ohne_text_und_unterhaltung _____________
+tests/test_oberflaeche_ausgang.py:282: in test_eintrag_vom_betreiber_ohne_text_und_unterhaltung
+    await eintrag_oeffnen(s, eigen["nummer"])
+tests/test_oberflaeche_ausgang.py:137: in eintrag_oeffnen
+    await s.locator('[data-feld="ergebnis"]').wait_for()
+../../../.venv/lib/python3.12/site-packages/playwright/async_api/_generated.py:13800: in wait_for
+    await self._impl_obj.wait_for(state=state, timeout=to_milliseconds(timeout))
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/locator.py:959: in wait_for
+    await self._frame._channel.waitForSelector(
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:410: in _mapped
+    return mapper(await awaitable)
+                  ^^^^^^^^^^^^^^^
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:394: in finish
+    raise e from None
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:353: in finish
+    result = await zone.run_async(lambda: awaitable)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/utils/zones.py:58: in run_async
+    return await func()
+           ^^^^^^^^^^^^
+E   playwright._impl._errors.TimeoutError: Locator.wait_for: Timeout 4000ms exceeded.
+E   Call log:
+E     - waiting for locator("[data-feld=\"ergebnis\"]") to be visible
+____________________ test_geloeschte_unterhaltung_ohne_weg _____________________
+tests/test_oberflaeche_ausgang.py:298: in test_geloeschte_unterhaltung_ohne_weg
+    await s.locator('[data-feld="ergebnis"]').wait_for()
+../../../.venv/lib/python3.12/site-packages/playwright/async_api/_generated.py:13800: in wait_for
+    await self._impl_obj.wait_for(state=state, timeout=to_milliseconds(timeout))
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/locator.py:959: in wait_for
+    await self._frame._channel.waitForSelector(
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:410: in _mapped
+    return mapper(await awaitable)
+                  ^^^^^^^^^^^^^^^
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:394: in finish
+    raise e from None
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:353: in finish
+    result = await zone.run_async(lambda: awaitable)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/utils/zones.py:58: in run_async
+    return await func()
+           ^^^^^^^^^^^^
+E   playwright._impl._errors.TimeoutError: Locator.wait_for: Timeout 4000ms exceeded.
+E   Call log:
+E     - waiting for locator("[data-feld=\"ergebnis\"]") to be visible
+____________________________ test_html_bleibt_text _____________________________
+tests/test_oberflaeche_ausgang.py:319: in test_html_bleibt_text
+    await zeile.wait_for()
+../../../.venv/lib/python3.12/site-packages/playwright/async_api/_generated.py:13800: in wait_for
+    await self._impl_obj.wait_for(state=state, timeout=to_milliseconds(timeout))
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/locator.py:959: in wait_for
+    await self._frame._channel.waitForSelector(
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:410: in _mapped
+    return mapper(await awaitable)
+                  ^^^^^^^^^^^^^^^
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:394: in finish
+    raise e from None
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:353: in finish
+    result = await zone.run_async(lambda: awaitable)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/utils/zones.py:58: in run_async
+    return await func()
+           ^^^^^^^^^^^^
+E   playwright._impl._errors.TimeoutError: Locator.wait_for: Timeout 4000ms exceeded.
+E   Call log:
+E     - waiting for locator("[data-abschnitt=\"antworten\"]").locator("[data-ausgang=\"1\"]") to be visible
+_____________________ test_ausgang_ansehen_nach_dem_senden _____________________
+tests/test_oberflaeche_ausgang.py:351: in test_ausgang_ansehen_nach_dem_senden
+    await link.wait_for()
+../../../.venv/lib/python3.12/site-packages/playwright/async_api/_generated.py:13800: in wait_for
+    await self._impl_obj.wait_for(state=state, timeout=to_milliseconds(timeout))
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/locator.py:959: in wait_for
+    await self._frame._channel.waitForSelector(
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:410: in _mapped
+    return mapper(await awaitable)
+                  ^^^^^^^^^^^^^^^
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:394: in finish
+    raise e from None
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:353: in finish
+    result = await zone.run_async(lambda: awaitable)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/utils/zones.py:58: in run_async
+    return await func()
+           ^^^^^^^^^^^^
+E   playwright._impl._errors.TimeoutError: Locator.wait_for: Timeout 4000ms exceeded.
+E   Call log:
+E     - waiting for locator(".detail").get_by_role("link", name="Ausgang ansehen", exact=True) to be visible
+______________ test_liste_und_eintrag_zugaenglich[light-chromium] ______________
+tests/test_oberflaeche_ausgang.py:389: in test_liste_und_eintrag_zugaenglich
+    await s.locator(ZEILEN).nth(3).wait_for()
+../../../.venv/lib/python3.12/site-packages/playwright/async_api/_generated.py:13800: in wait_for
+    await self._impl_obj.wait_for(state=state, timeout=to_milliseconds(timeout))
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/locator.py:959: in wait_for
+    await self._frame._channel.waitForSelector(
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:410: in _mapped
+    return mapper(await awaitable)
+                  ^^^^^^^^^^^^^^^
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:394: in finish
+    raise e from None
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:353: in finish
+    result = await zone.run_async(lambda: awaitable)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/utils/zones.py:58: in run_async
+    return await func()
+           ^^^^^^^^^^^^
+E   playwright._impl._errors.TimeoutError: Locator.wait_for: Timeout 4000ms exceeded.
+E   Call log:
+E     - waiting for locator("[data-ausgang]").nth(3) to be visible
+______________ test_liste_und_eintrag_zugaenglich[light-firefox] _______________
+tests/test_oberflaeche_ausgang.py:389: in test_liste_und_eintrag_zugaenglich
+    await s.locator(ZEILEN).nth(3).wait_for()
+../../../.venv/lib/python3.12/site-packages/playwright/async_api/_generated.py:13800: in wait_for
+    await self._impl_obj.wait_for(state=state, timeout=to_milliseconds(timeout))
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/locator.py:959: in wait_for
+    await self._frame._channel.waitForSelector(
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:410: in _mapped
+    return mapper(await awaitable)
+                  ^^^^^^^^^^^^^^^
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:394: in finish
+    raise e from None
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:353: in finish
+    result = await zone.run_async(lambda: awaitable)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/utils/zones.py:58: in run_async
+    return await func()
+           ^^^^^^^^^^^^
+E   playwright._impl._errors.TimeoutError: Locator.wait_for: Timeout 4000ms exceeded.
+E   Call log:
+E     - waiting for locator("[data-ausgang]").nth(3) to be visible
+_______________ test_liste_und_eintrag_zugaenglich[light-webkit] _______________
+tests/test_oberflaeche_ausgang.py:389: in test_liste_und_eintrag_zugaenglich
+    await s.locator(ZEILEN).nth(3).wait_for()
+../../../.venv/lib/python3.12/site-packages/playwright/async_api/_generated.py:13800: in wait_for
+    await self._impl_obj.wait_for(state=state, timeout=to_milliseconds(timeout))
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/locator.py:959: in wait_for
+    await self._frame._channel.waitForSelector(
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:410: in _mapped
+    return mapper(await awaitable)
+                  ^^^^^^^^^^^^^^^
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:394: in finish
+    raise e from None
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:353: in finish
+    result = await zone.run_async(lambda: awaitable)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/utils/zones.py:58: in run_async
+    return await func()
+           ^^^^^^^^^^^^
+E   playwright._impl._errors.TimeoutError: Locator.wait_for: Timeout 4000ms exceeded.
+E   Call log:
+E     - waiting for locator("[data-ausgang]").nth(3) to be visible
+______________ test_liste_und_eintrag_zugaenglich[dark-chromium] _______________
+tests/test_oberflaeche_ausgang.py:389: in test_liste_und_eintrag_zugaenglich
+    await s.locator(ZEILEN).nth(3).wait_for()
+../../../.venv/lib/python3.12/site-packages/playwright/async_api/_generated.py:13800: in wait_for
+    await self._impl_obj.wait_for(state=state, timeout=to_milliseconds(timeout))
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/locator.py:959: in wait_for
+    await self._frame._channel.waitForSelector(
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:410: in _mapped
+    return mapper(await awaitable)
+                  ^^^^^^^^^^^^^^^
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:394: in finish
+    raise e from None
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:353: in finish
+    result = await zone.run_async(lambda: awaitable)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/utils/zones.py:58: in run_async
+    return await func()
+           ^^^^^^^^^^^^
+E   playwright._impl._errors.TimeoutError: Locator.wait_for: Timeout 4000ms exceeded.
+E   Call log:
+E     - waiting for locator("[data-ausgang]").nth(3) to be visible
+_______________ test_liste_und_eintrag_zugaenglich[dark-firefox] _______________
+tests/test_oberflaeche_ausgang.py:389: in test_liste_und_eintrag_zugaenglich
+    await s.locator(ZEILEN).nth(3).wait_for()
+../../../.venv/lib/python3.12/site-packages/playwright/async_api/_generated.py:13800: in wait_for
+    await self._impl_obj.wait_for(state=state, timeout=to_milliseconds(timeout))
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/locator.py:959: in wait_for
+    await self._frame._channel.waitForSelector(
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:410: in _mapped
+    return mapper(await awaitable)
+                  ^^^^^^^^^^^^^^^
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:394: in finish
+    raise e from None
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:353: in finish
+    result = await zone.run_async(lambda: awaitable)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/utils/zones.py:58: in run_async
+    return await func()
+           ^^^^^^^^^^^^
+E   playwright._impl._errors.TimeoutError: Locator.wait_for: Timeout 4000ms exceeded.
+E   Call log:
+E     - waiting for locator("[data-ausgang]").nth(3) to be visible
+_______________ test_liste_und_eintrag_zugaenglich[dark-webkit] ________________
+tests/test_oberflaeche_ausgang.py:389: in test_liste_und_eintrag_zugaenglich
+    await s.locator(ZEILEN).nth(3).wait_for()
+../../../.venv/lib/python3.12/site-packages/playwright/async_api/_generated.py:13800: in wait_for
+    await self._impl_obj.wait_for(state=state, timeout=to_milliseconds(timeout))
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/locator.py:959: in wait_for
+    await self._frame._channel.waitForSelector(
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:410: in _mapped
+    return mapper(await awaitable)
+                  ^^^^^^^^^^^^^^^
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:394: in finish
+    raise e from None
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:353: in finish
+    result = await zone.run_async(lambda: awaitable)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/utils/zones.py:58: in run_async
+    return await func()
+           ^^^^^^^^^^^^
+E   playwright._impl._errors.TimeoutError: Locator.wait_for: Timeout 4000ms exceeded.
+E   Call log:
+E     - waiting for locator("[data-ausgang]").nth(3) to be visible
+=========================== short test summary info ============================
+FAILED tests/test_ausgang_web.py::test_liste_juengste_zuerst_mit_feldern - As...
+FAILED tests/test_ausgang_web.py::test_liste_ohne_anzahl_und_ohne_weitere - A...
+FAILED tests/test_ausgang_web.py::test_liste_leer - AssertionError: {"fehler"...
+FAILED tests/test_ausgang_web.py::test_liste_falsche_anzahl[0] - AssertionErr...
+FAILED tests/test_ausgang_web.py::test_liste_falsche_anzahl[201] - AssertionE...
+FAILED tests/test_ausgang_web.py::test_liste_falsche_anzahl[x] - AssertionErr...
+FAILED tests/test_ausgang_web.py::test_liste_falsche_anzahl[-1] - AssertionEr...
+FAILED tests/test_ausgang_web.py::test_liste_falsche_anzahl[3.5] - AssertionE...
+FAILED tests/test_ausgang_web.py::test_liste_falsche_anzahl[] - AssertionErro...
+FAILED tests/test_ausgang_web.py::test_eintrag_traegt_den_text_des_entwurfs
+FAILED tests/test_ausgang_web.py::test_text_auch_aus_einem_entwurf_des_betreibers
+FAILED tests/test_ausgang_web.py::test_ohne_entwurf_oder_mit_fremdem_pruefwert_kein_text
+FAILED tests/test_ausgang_web.py::test_unbekannte_und_ungueltige_nummer - Ass...
+FAILED tests/test_ausgang_web.py::test_nur_mit_sitzung_und_nur_lesen - Assert...
+FAILED tests/test_ausgang_web.py::test_fuer_claude_gibt_es_den_ausgang_nicht
+FAILED tests/test_ausgang_web.py::test_geloeschtes_konto_und_unterhaltung - A...
+FAILED tests/test_ausgang_web.py::test_kataloge_gleiche_schluessel_und_platzhalter
+FAILED tests/test_ausgang_web.py::test_deutsche_texte_stehen_im_katalog[Ausgang]
+FAILED tests/test_ausgang_web.py::test_deutsche_texte_stehen_im_katalog[Entwurf von Claude, unver\xe4ndert gesendet]
+FAILED tests/test_ausgang_web.py::test_deutsche_texte_stehen_im_katalog[von dir geschrieben]
+FAILED tests/test_ausgang_web.py::test_deutsche_texte_stehen_im_katalog[Entwurf von Claude, von dir ge\xe4ndert]
+FAILED tests/test_ausgang_web.py::test_deutsche_texte_stehen_im_katalog[Ganzen Ausgang ansehen]
+FAILED tests/test_ausgang_web.py::test_deutsche_texte_stehen_im_katalog[Gesendet heute 09:44]
+FAILED tests/test_ausgang_web.py::test_deutsche_texte_stehen_im_katalog[Entwurf]
+FAILED tests/test_ausgang_web.py::test_deutsche_texte_stehen_im_katalog[von Claude, heute 07:05, gest\xfctzt auf 1 Nachricht]
+FAILED tests/test_ausgang_web.py::test_deutsche_texte_stehen_im_katalog[Vor dem Senden ge\xe4ndert]
+FAILED tests/test_ausgang_web.py::test_deutsche_texte_stehen_im_katalog[Gesendet]
+FAILED tests/test_ausgang_web.py::test_deutsche_texte_stehen_im_katalog[von dir, auf iPhone, heute 09:44]
+FAILED tests/test_ausgang_web.py::test_deutsche_texte_stehen_im_katalog[Ergebnis]
+FAILED tests/test_ausgang_web.py::test_deutsche_texte_stehen_im_katalog[vom Mail-Server angenommen \xb7 Kopie in \u201eGesendet\u201c]
+FAILED tests/test_ausgang_web.py::test_deutsche_texte_stehen_im_katalog[Zur Unterhaltung]
+FAILED tests/test_ausgang_web.py::test_deutsche_texte_stehen_im_katalog[ja]
+FAILED tests/test_ausgang_web.py::test_deutsche_texte_stehen_im_katalog[nein]
+FAILED tests/test_ausgang_web.py::test_deutsche_texte_stehen_im_katalog[Begonnen heute 09:44]
+FAILED tests/test_ausgang_web.py::test_deutsche_texte_stehen_im_katalog[von Claude, heute 07:05, gest\xfctzt auf 2 Nachrichten]
+FAILED tests/test_ausgang_web.py::test_deutsche_texte_stehen_im_katalog[vom Mail-Server angenommen]
+FAILED tests/test_ausgang_web.py::test_deutsche_texte_stehen_im_katalog[vom Mail-Server angenommen \xb7 Kopie in \u201eGesendet\u201c fehlt: Ordner voll]
+FAILED tests/test_ausgang_web.py::test_deutsche_texte_stehen_im_katalog[vom Mail-Server angenommen \xb7 Kopie in \u201eGesendet\u201c nicht best\xe4tigt]
+FAILED tests/test_ausgang_web.py::test_deutsche_texte_stehen_im_katalog[vom Mail-Server abgelehnt: Postfach unbekannt]
+FAILED tests/test_ausgang_web.py::test_deutsche_texte_stehen_im_katalog[nur an einen Teil der Empf\xe4nger: Postfach unbekannt]
+FAILED tests/test_ausgang_web.py::test_deutsche_texte_stehen_im_katalog[nicht gesendet: Verbindung abgebrochen]
+FAILED tests/test_ausgang_web.py::test_deutsche_texte_stehen_im_katalog[wird gesendet oder brach ab]
+FAILED tests/test_ausgang_web.py::test_deutsche_texte_stehen_im_katalog[Noch nichts gesendet.]
+FAILED tests/test_ausgang_web.py::test_deutsche_texte_stehen_im_katalog[Es werden die letzten 200 Sendungen gezeigt.]
+FAILED tests/test_ausgang_web.py::test_freigegebene_texte_woertlich - Asserti...
+FAILED tests/test_ausgang_web.py::test_app_js_ohne_sichtbaren_text - assert '...
+FAILED tests/test_oberflaeche_ausgang.py::test_setup_zeigt_die_letzten_drei[handy]
+FAILED tests/test_oberflaeche_ausgang.py::test_setup_zeigt_die_letzten_drei[rechner]
+FAILED tests/test_oberflaeche_ausgang.py::test_setup_ohne_eintraege - playwri...
+FAILED tests/test_oberflaeche_ausgang.py::test_ganzer_ausgang_und_zurueck[handy]
+FAILED tests/test_oberflaeche_ausgang.py::test_ganzer_ausgang_und_zurueck[rechner]
+FAILED tests/test_oberflaeche_ausgang.py::test_liste_zeigt_hoechstens_200 - p...
+FAILED tests/test_oberflaeche_ausgang.py::test_eintrag_aus_unveraendertem_entwurf[handy]
+FAILED tests/test_oberflaeche_ausgang.py::test_eintrag_aus_unveraendertem_entwurf[rechner]
+FAILED tests/test_oberflaeche_ausgang.py::test_ergebnis_texte - playwright._i...
+FAILED tests/test_oberflaeche_ausgang.py::test_eintrag_vom_betreiber_ohne_text_und_unterhaltung
+FAILED tests/test_oberflaeche_ausgang.py::test_geloeschte_unterhaltung_ohne_weg
+FAILED tests/test_oberflaeche_ausgang.py::test_html_bleibt_text - playwright....
+FAILED tests/test_oberflaeche_ausgang.py::test_ausgang_ansehen_nach_dem_senden
+FAILED tests/test_oberflaeche_ausgang.py::test_liste_und_eintrag_zugaenglich[light-chromium]
+FAILED tests/test_oberflaeche_ausgang.py::test_liste_und_eintrag_zugaenglich[light-firefox]
+FAILED tests/test_oberflaeche_ausgang.py::test_liste_und_eintrag_zugaenglich[light-webkit]
+FAILED tests/test_oberflaeche_ausgang.py::test_liste_und_eintrag_zugaenglich[dark-chromium]
+FAILED tests/test_oberflaeche_ausgang.py::test_liste_und_eintrag_zugaenglich[dark-firefox]
+FAILED tests/test_oberflaeche_ausgang.py::test_liste_und_eintrag_zugaenglich[dark-webkit]
+65 failed, 1 passed in 107.16s (0:01:47)
