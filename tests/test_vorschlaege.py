@@ -59,6 +59,12 @@ def nachrichten(s, *unterhaltungen) -> list[int]:
     return [z[0] for u in unterhaltungen for z in s.db.execute("SELECT id FROM nachrichten WHERE unterhaltung_id = ? ORDER BY id", (u,))]
 
 
+def schalter_an(s):
+    """Die Messung (#271) zeigt Claude besser als die Regeln; erst dann erscheinen seine Vorschläge."""
+    s.db.execute("INSERT INTO vorschlag_messungen (zeit, tage, korrekturen, regeln_entfallen, regeln_falsch, claude_entfallen, claude_falsch,"
+                 " claude_besser) VALUES ('2026-12-26T05:00:00Z', 30, 5, 0, 0, 5, 0, 1)")
+
+
 def gesamt(s, tabelle="regel_vorschlaege") -> int:
     return s.db.execute(f"SELECT COUNT(*) FROM {tabelle}").fetchone()[0]
 
@@ -267,6 +273,7 @@ def test_konnektor_regel_vorschlagen_lehnt_ab_und_legt_nur_vor(zugang):
             assert fehler and text == texte.text(sprache, "fehler." + code), (eingaben, sprache)
     assert gesamt(s) == 0
     text, fehler = werkzeug(s, z, "regel_vorschlagen", {"art": "domain", "wert": DOMAIN, "belege": belege})
+    schalter_an(s)
     assert not fehler and str(s.regel_vorschlaege()[0]["id"]) in text
     (v,) = s.regel_vorschlaege()
     assert (v["herkunft"], v["zustand"], v["betrifft"]) == ("claude", "wartend", 3) and gesamt(s, "absender_regeln") == 0
@@ -374,6 +381,7 @@ async def test_durchlauf_claude_schlaegt_ueber_mcp_vor_betreiber_uebernimmt_uebe
     text, fehler = await aufruf("regel_vorschlagen", {"art": "domain", "wert": DOMAIN, "belege": nachrichten(s, *a)})
     assert not fehler, text
     assert all(bereich(s, u) in ("wartet", "persoenlich_neu") for u in a[1:])  # Claude hat nichts bewirkt
+    schalter_an(s)
     (v,) = (await (await client.get("/api/regel-vorschlaege?zustand=wartend", headers=MIT)).json())["vorschlaege"]
     assert (v["herkunft"], v["betrifft"], v["beantwortet"], v["nachrichten"], v["absender"]) == ("claude", 3, 0, 3, 3)
     assert (await client.post(f"/api/regel-vorschlaege/{v['id']}/uebernehmen", json={}, headers=koepfe)).status == 401
