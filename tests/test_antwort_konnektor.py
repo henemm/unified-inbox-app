@@ -207,3 +207,36 @@ async def test_konnektor_schluessel_oeffnet_keine_entwurfsrouten(lage):  # AC-8
     assert (await client.get(f"/api/nachrichten/{nachricht}/entwuerfe", headers=kopf)).status == 401
     assert (await client.post(f"/api/nachrichten/{nachricht}/entwuerfe", json={"text": TEXT}, headers=kopf)).status == 401
     assert (await client.post("/api/entwuerfe/1/senden", json={}, headers=kopf)).status == 401
+
+
+# ---- Hinweis „Entwurf liegt schon bereit“ (Issue #122, AC-4) ---------------------------------------------------------
+
+HINWEIS = "Entwurf liegt schon bereit."
+
+
+async def test_offenes_lesen_nennt_den_offenen_entwurf_nur_fuer_claude(lage, monkeypatch):  # AC-4
+    monkeypatch.setattr(speicher_modul, "_jetzt", lambda: "2026-12-24T08:00:00Z")
+    client, schluessel, speicher, _, nachricht = await lage()
+    liste, fehler = await aufruf(client, schluessel, "offenes_lesen", {"wer": "wartet_auf_mich"})
+    assert not fehler and "Passt dir Donnerstag?" in liste and HINWEIS not in liste
+    entwurf = speicher.entwurf_anlegen(nachricht, TEXT, "claude", None, [nachricht])
+    liste, fehler = await aufruf(client, schluessel, "offenes_lesen", {"wer": "wartet_auf_mich"})
+    assert not fehler and HINWEIS in liste
+    assert texte.text("en", "konnektor.entwurf.bereit") != texte.text("de", "konnektor.entwurf.bereit")
+    assert texte.text("de", "konnektor.entwurf.bereit") == HINWEIS
+    # für den Betreiber ändert sich nichts: seine Liste (Speicher ohne fuer_claude) kennt den Hinweis nicht
+    assert HINWEIS not in json.dumps(speicher.wartet_auf_mich(jetzt="2026-12-24T08:00:00Z"))
+    # verworfen: der Hinweis verschwindet wieder
+    speicher.entwurf_verwerfen(entwurf["id"], "ich")
+    liste, _ = await aufruf(client, schluessel, "offenes_lesen", {"wer": "wartet_auf_mich"})
+    assert HINWEIS not in liste
+
+
+async def test_veralteter_entwurf_bekommt_keinen_hinweis(lage, monkeypatch):  # AC-4
+    monkeypatch.setattr(speicher_modul, "_jetzt", lambda: "2026-12-24T08:00:00Z")
+    client, schluessel, speicher, konto, nachricht = await lage()
+    entwurf = speicher.entwurf_anlegen(nachricht, TEXT, "claude", None, [nachricht])
+    aufnehmen(speicher, konto, rohmail(kennung="<a2@beispiel.example>").replace(b"Tue, 22 Dec", b"Wed, 23 Dec"))
+    assert speicher.entwurf(entwurf["id"])["veraltet"] is True
+    liste, fehler = await aufruf(client, schluessel, "offenes_lesen", {"wer": "wartet_auf_mich"})
+    assert not fehler and HINWEIS not in liste

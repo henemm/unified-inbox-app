@@ -254,6 +254,7 @@ TEXTE = {
     "konnektor.antwort.fruehere": "Frühere Mails von mir an diese Person ({anzahl}, neueste zuerst):",
     "konnektor.antwort.keine_fruehere": "Frühere Mails von mir an diese Person: keine.",
     "konnektor.entwurf.angelegt": "Entwurf {nummer} liegt unter Nachricht {nachricht} · geht an {empfaenger} · Annahmen: {annahmen}. Ich sehe ihn in der Web-App und sende ihn selbst; du kannst nicht senden.",
+    "konnektor.entwurf.bereit": "Entwurf liegt schon bereit.",
     "konnektor.entwurf.pruefen": "Prüfe genau, diese Werte stehen weder in der Unterhaltung noch in meinen Mails:",
     "konnektor.entwurf.fund.adresse": "Adresse: {wert}",
     "konnektor.entwurf.fund.link": "Link: {wert}",
