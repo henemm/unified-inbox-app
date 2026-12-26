@@ -3,12 +3,14 @@ entity_id: automatische-antworten
 type: feature
 created: 2026-12-26
 updated: 2026-12-26
-status: konzept
+status: verworfen
 version: "0.1"
 tags: [mail, einstufung, wartet, personen, termine, regeln]
 ---
 
 # Konzept: Automatische Antworten auswerten und passende Reaktion anbieten (Issue #282)
+
+> **Verworfen am 26.12.2026** (Entscheidung des Betreibers): Antworten werden grundsätzlich von Claude bewertet, nicht nach festen Regeln. Der Inhalt geht in [claude-beim-eingang.md](claude-beim-eingang.md) (#287) auf; nur die Erkennung automatischer Antworten an den Kopfzeilen (#286) bleibt als exakte Tatsache.
 
 ## Approval
 

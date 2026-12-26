@@ -27,7 +27,9 @@ Begründungen, Abweichungen von der Empfehlung und Folgen: [`adr/0002-zugang-im-
 
 Der Betreiber hat am 23.12.2026 festgelegt: Fragen, die er nicht beurteilen kann oder will, entscheidet Claude als Tech Lead nach bewährter Praxis. Solche Entscheidungen stehen hier mit Begründung; der Betreiber kann jede davon jederzeit ändern.
 
-### Automatische Antworten: Erinnern, „abwesend“ ohne Datum, Reihenfolge (#282)
+### Automatische Antworten: Erinnern, „abwesend“ ohne Datum, Reihenfolge (#282) – gegenstandslos
+
+> **Gegenstandslos seit 26.12.2026, aufgegangen in #287.** #282 ist verworfen; Antworten bewertet Claude (`docs/specs/feature/claude-beim-eingang.md`). Wann erinnert wird und wie lange „abwesend“ gilt, schlägt Claude dort je Fall aus der Nachricht vor. Die drei Punkte bleiben nur zum Nachlesen stehen.
 
 Entschieden am 26.12.2026 vom Tech Lead (Leitstand); der Betreiber kann jede davon ändern. Gründe wie im Konzept (`docs/specs/feature/automatische-antworten.md`). Offen beim Betreiber bleibt nur die Wahl zwischen Entwurf A und B.
 

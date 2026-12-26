@@ -1,0 +1,206 @@
+<!DOCTYPE html><html lang="de"><head><meta charset="utf-8"><title>Entwurf #287 Claude beim Eingang</title><style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:#d9ddd6;font:15px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif;color:#1A2521;padding:24px}
+.frame{background:#F2F4F0;overflow:hidden;position:relative;margin:0 0 40px;box-shadow:0 2px 10px rgba(0,0,0,.12)}
+.rechner{width:1280px;height:860px;display:grid;grid-template-columns:244px 452px 1fr}
+.rechner.zwei{grid-template-columns:244px 1fr}
+.handy{width:390px;height:844px;padding:0 0 80px}
+.titelzeile{font:600 13px system-ui;color:#4C5752;margin:0 0 8px}
+nav.seite{margin:12px;background:rgba(255,255,255,.74);border:1px solid rgba(26,37,33,.11);border-radius:22px;padding:18px 10px;box-shadow:0 10px 30px rgba(26,37,33,.16)}
+nav.seite a{display:flex;gap:12px;align-items:center;padding:10px 14px;border-radius:12px;color:#4C5752;font-weight:600;font-size:15px;text-decoration:none}
+nav.seite a.an{color:#1F6F5B;background:#dce8e3}
+nav.seite .neu{font-size:11px;color:#fff;background:#1F6F5B;border-radius:8px;padding:1px 6px;margin-left:auto}
+.spalte{padding:28px 20px 0;overflow:hidden;border-right:1px solid #D3D9D0}
+.detail{padding:28px 28px 0;overflow:hidden}
+h1{font-size:27px;font-weight:700;margin:0 0 14px}
+h2{font-size:22px;font-weight:700;margin:0 0 6px}
+h3{font-size:14px;font-weight:700;color:#4C5752;margin:18px 2px 8px;display:flex;justify-content:space-between}
+ul{list-style:none}
+.zeile{background:#fff;border:1px solid #D3D9D0;border-radius:14px;padding:10px 12px;margin:0 0 8px;display:grid;grid-template-columns:46px 1fr auto;gap:2px 10px}
+.zeile.an{border:2px solid #1F6F5B;background:#f7fbf9}
+.kachel{grid-row:span 3;width:46px;height:42px;border-radius:10px;background:#E3EFEA;color:#1F6F5B;font:700 13px system-ui;display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1.1}
+.kachel small{font-size:9px;font-weight:600}
+.wer{font-weight:700}
+.zeit{font-size:12px;color:#4C5752}
+.kurz{grid-column:2/4;font-size:14.5px}
+.kurz:before{content:"✦ ";color:#1F6F5B}
+.regel .kurz:before{content:""}
+.marken{grid-column:2/4;display:flex;flex-wrap:wrap;gap:5px;margin-top:3px}
+.m{font-size:12px;font-weight:600;border-radius:8px;padding:1px 7px;background:#E3EFEA;color:#1F6F5B}
+.m.du{background:#fbe9c8;color:#7a4b00}
+.m.frist{background:#f6dfda;color:#A1260F}
+.m.ok{background:#eef1ec;color:#4C5752}
+.m.vg{background:#fff;border:1px solid #b9cdc4;color:#1F6F5B}
+.herkunft{grid-column:2/4;font-size:11.5px;color:#4C5752}
+.zu{background:#fff;border:1px dashed #b9c2bc;border-radius:14px;padding:10px 12px;font-size:14px;color:#4C5752;margin-bottom:8px}
+.zu b{color:#1A2521}
+.alarm{background:#f6e2dd;color:#7d1d0b;border-radius:12px;padding:8px 12px;margin:0 0 6px;font-size:14px;font-weight:600}
+.alarm span{font-weight:400}
+.karte{background:#fff;border:1px solid #c9d6cf;border-radius:16px;padding:16px 18px;margin:14px 0;box-shadow:0 4px 14px rgba(26,37,33,.06)}
+.karte .kopf{font:700 13px system-ui;color:#1F6F5B;margin-bottom:8px}
+.karte dl{display:grid;grid-template-columns:120px 1fr;gap:6px 12px;font-size:14.5px}
+.karte dt{color:#4C5752}
+.karte .tipp{margin-top:10px;background:#E3EFEA;border-radius:10px;padding:8px 10px;font-size:13.5px}
+.knoepfe{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
+.k{border:1px solid #4C5752;border-radius:12px;padding:9px 14px;font-weight:600;font-size:14px;background:#fff;color:#1F6F5B}
+.k.p{background:#1F6F5B;color:#fff;border-color:#1F6F5B}
+.beleg{font-size:12px;color:#4C5752;margin-top:10px}
+.beleg a,.lnk{color:#1F6F5B;text-decoration:underline}
+.verlauf li{display:grid;grid-template-columns:46px 1fr;gap:10px;padding:10px 0;border-top:1px solid #D3D9D0;font-size:14px}
+.verlauf .k2{font-size:12px;color:#4C5752}
+.unter{font-size:13px;color:#4C5752;margin-bottom:2px}
+.akte{background:#fff;border:1px solid #D3D9D0;border-radius:16px;padding:16px 18px;margin:0 0 12px}
+.akte h4{font-size:13px;color:#4C5752;margin:0 0 6px}
+.akte p,.akte li{font-size:14.5px;margin-bottom:5px}
+.akte li:before{content:"• ";color:#1F6F5B}
+.n{font-size:11.5px;color:#1F6F5B;text-decoration:underline;margin-left:3px}
+.raster{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.vg-karte{background:#fff;border:1px solid #D3D9D0;border-radius:14px;padding:12px 14px;margin-bottom:8px}
+.vg-karte.an{border:2px solid #1F6F5B}
+.vg-karte .t{font-weight:700;display:flex;justify-content:space-between}
+.vg-karte .s{font-size:13.5px;color:#4C5752;margin-top:3px}
+.warn{background:#fbe9c8;color:#6b4300;border-radius:10px;padding:8px 10px;font-size:13.5px;margin:8px 0}
+.kopfh{padding:18px 16px 6px}
+.handy .inhalt{padding:0 12px}
+.leiste{position:absolute;left:12px;right:12px;bottom:14px;height:62px;border-radius:24px;background:rgba(255,255,255,.85);border:1px solid rgba(26,37,33,.11);box-shadow:0 10px 30px rgba(26,37,33,.16);display:flex;justify-content:space-around;align-items:center;font:600 10.5px system-ui;color:#4C5752}
+.leiste .an{color:#1F6F5B}
+.zurueck{color:#1F6F5B;font-weight:600;font-size:15px;margin:0 0 8px;display:block}
+.vgk{background:#fff;border:1px solid #D3D9D0;border-radius:16px;margin-bottom:10px;overflow:hidden}
+.vgk .vk{padding:10px 12px;background:#E3EFEA;display:flex;justify-content:space-between;font-weight:700;font-size:14.5px}
+.vgk .vk small{font-weight:600;color:#1F6F5B}
+.vgk .vs{padding:6px 12px 2px;font-size:13px;color:#4C5752}
+.vgk ul li{padding:8px 12px;border-top:1px solid #e3e7e1;font-size:14px}
+.vgk ul li b{font-size:13px}
+.beschr{font:13px system-ui;color:#4C5752;margin:0 0 6px}
+</style></head><body>
+<p class="titelzeile">Entwurf #287 – erfundene Daten (Robin Keller, Dienstag 12.01.2027). Texte mit ✦ stammen aus dem Messlauf (Claude Sonnet), leicht gekürzt.</p>
+<p class="titelzeile">a-rechner</p><section class="frame rechner" id="a-rechner"><nav class="seite"><a class=""><span>☀</span>Today</a><a class="an"><span>▤</span>Inbox</a><a class=""><span>◆</span>Vorgänge<span class="neu">neu</span></a><a class=""><span>▦</span>Meets</a><a class=""><span>◯</span>People</a><a class=""><span>⌕</span>Suche</a><a class=""><span>⚙</span>Setup</a></nav><div class="spalte">
+<h1>Inbox</h1>
+<div class="alarm">Zahlung fehlgeschlagen: Web &amp; Mail <span>· bis Fr 15.01., sonst Sperre ab 16.01.</span></div><div class="alarm">Domain läuft ab <span>· am 22.01., Verlängerung 14,90 €</span></div><div class="alarm">Fotoarchiv-Sicherung: Speicher voll <span>· 3.411 Dateien nicht gesichert</span></div>
+<h3><span>Braucht dich</span><span>5</span></h3><ul><li class="zeile"><div class="kachel">W<small>WhatsApp</small></div><div class="wer">Hans Winter</div><div class="zeit">09:16</div><div class="kurz">Schickt die Statik Anbau Ostermann (Entwurf v2): bitte prüfen und bis Do 14.01. freigeben, dann geht sie in den Druck.</div><div class="marken"><span class="m frist">bis Do 14.01.</span><span class="m m">Anhang: Statik</span></div></li><li class="zeile"><div class="kachel">@<small>E-Mail</small></div><div class="wer">Emma Lindqvist</div><div class="zeit">10:48</div><div class="kurz">Angebot Eiche 120 m² zu 62 €/m², Lieferung 5 Wochen; will bis Mi 13.01. Rückmeldung und fragt nach Telefonat Do 15 Uhr.</div><div class="marken"><span class="m frist">bis Mi 13.01.</span><span class="m m">Termin? Do 15:00</span></div></li><li class="zeile"><div class="kachel">W<small>WhatsApp</small></div><div class="wer">Mehmet Yilmaz</div><div class="zeit">07:42</div><div class="kurz">Fragt, ob er Do 14.01. um 16 Uhr zur Begehung in die Hafenstraße kommen kann, und bittet um den Steckdosen-Grundriss.</div><div class="marken"><span class="m m">Termin? Do 16:00</span><span class="m vg">Umzug Büro</span></div></li><li class="zeile"><div class="kachel">W<small>WhatsApp</small></div><div class="wer">Petra Wendt</div><div class="zeit">12:13</div><div class="kurz">Kann sich bei den Badfliesen nicht entscheiden (hellgrau, sand, „Kiesel“) und will deine Empfehlung bis Fr 15.01.</div><div class="marken"><span class="m frist">bis Fr 15.01.</span><span class="m vg">Lindenhof</span></div></li></ul>
+<h3><span>Antworten auf deine Nachrichten</span><span>6</span></h3><ul><li class="zeile an"><div class="kachel">@<small>E-Mail</small></div><div class="wer">Dr. Jens Albers</div><div class="zeit">09:12</div><div class="kurz">Antwort auf dein Angebot 2027-014: zwei Rückfragen – ist die Bauleitung in den 48.600 € enthalten, und ab wann kannst du beginnen?</div><div class="marken"><span class="m du">Rückfrage · du bist dran</span><span class="m vg">Nordlicht</span></div></li><li class="zeile"><div class="kachel">W<small>WhatsApp</small></div><div class="wer">Jonas Albrecht</div><div class="zeit">06:52</div><div class="kurz">Mittwoch geht nicht; schlägt Do 14.01. um 8:30 auf der Baustelle vor, Frau Wendt hätte Zeit.</div><div class="marken"><span class="m du">Gegenvorschlag · du bist dran</span><span class="m vg">Lindenhof</span></div></li><li class="zeile"><div class="kachel">@<small>E-Mail</small></div><div class="wer">Umzüge Krause</div><div class="zeit">08:31</div><div class="kurz">Automatisch: abwesend bis 18.01., Vertretung Maik Peters. Dein Angebot für den Umzug am 1.2. ist damit offen.</div><div class="marken"><span class="m frist">Umzug wird knapp</span><span class="m vg">Umzug Büro</span></div></li><li class="zeile"><div class="kachel">@<small>E-Mail</small></div><div class="wer">Heike Marx · Kita</div><div class="zeit">14:20</div><div class="kurz">Beantwortet deine Frage nicht: Beginn der Eingewöhnung und Monatskosten bleiben offen.</div><div class="marken"><span class="m du">nicht beantwortet</span><span class="m vg">Kita Mila</span></div></li><li class="zeile"><div class="kachel">S<small>Signal</small></div><div class="wer">Ida Sommer</div><div class="zeit">12:48</div><div class="kurz">Hilft am 1.2. beim Umzug, ist um 9 Uhr in der Hafenstraße und bringt Kaffee mit.</div><div class="marken"><span class="m ok">Zusage · erledigt</span><span class="m vg">Umzug Büro</span></div></li></ul>
+<div class="zu"><b>Zur Kenntnis · 11</b> – unter anderem: Sam hat eine Karte für Oma besorgt; Infoabend Kita am 28.01. um 19:30.</div>
+<div class="zu"><b>Rundschreiben und Meldungen · 31</b> – nichts, was dich braucht. Eine Paket-Mail enthält eine versteckte Anweisung an eine KI und ist als verdächtig markiert.</div>
+<ul><li class="zeile regel"><div class="kachel">@<small>E-Mail</small></div><div class="wer">Tom Hargrove</div><div class="zeit">20:12</div><div class="kurz">Happy new year · happy new year to you, Sam and Mila!</div><div class="herkunft">aus festen Regeln · Claude kommt gleich dazu</div></li></ul></div><div class="detail">
+
+<h2>Angebot 2027-014 Umbau erste Etage</h2>
+<div class="unter"><span class="lnk">Dr. Jens Albers</span> · Nordlicht Kanzlei GmbH · E-Mail · <span class="m vg">Vorgang Nordlicht</span></div>
+<div class="karte"><div class="kopf">✦ Claude: Antwort auf dein Angebot vom 11.01.</div>
+<dl><dt>Beantwortet?</dt><dd>Teilweise – er nimmt das Angebot an, hat aber zwei Fragen.</dd>
+<dt>Offen</dt><dd>Ist die Bauleitung in den 48.600 € enthalten? Ab wann kannst du beginnen?</dd>
+<dt>Am Zug</dt><dd><b>Du.</b> Danach entscheidet die Gesellschafterrunde.</dd>
+<dt>Nächster Schritt</dt><dd>Beide Fragen beantworten und einen Starttermin nennen.</dd></dl>
+<div class="tipp">Gut zu wissen: In deinem Angebot steht schon „Bauleitung nach Aufwand“ <span class="n">Beleg</span>.</div>
+<div class="knoepfe"><span class="k p">Antwort entwerfen lassen</span><span class="k">Später</span><span class="k">Stimmt nicht</span></div>
+<div class="beleg">Stützt sich auf: <a>Mail von Dr. Albers, 12.01. 09:12</a>, <a>deine Mail vom 11.01. 17:45</a></div></div>
+<ul class="verlauf">
+<li><div class="kachel">@<small>E-Mail</small></div><div><div class="k2">Du · 11.01. 17:45</div>Angebot 2027-014 geschickt: Umbau 1. Etage pauschal 48.600 € netto, Bauleitung nach Aufwand. <span class="n">Original zeigen</span></div></li>
+<li><div class="kachel">@<small>E-Mail</small></div><div><div class="k2">Dr. Jens Albers · 12.01. 09:12</div>Dankt für das Angebot; fragt nach Bauleitung und Beginn, dann entscheidet die Gesellschafterrunde. <span class="n">Original zeigen</span></div></li>
+</ul></div></section>
+<p class="titelzeile">a-handy-eingang</p><section class="frame handy" id="a-handy-eingang"><div class="kopfh"></div><div class="inhalt">
+<h1>Inbox</h1>
+
+<h3><span>Braucht dich</span><span>5</span></h3><ul><li class="zeile"><div class="kachel">W<small>WhatsApp</small></div><div class="wer">Hans Winter</div><div class="zeit">09:16</div><div class="kurz">Schickt die Statik Anbau Ostermann (Entwurf v2): bitte prüfen und bis Do 14.01. freigeben, dann geht sie in den Druck.</div><div class="marken"><span class="m frist">bis Do 14.01.</span><span class="m m">Anhang: Statik</span></div></li><li class="zeile"><div class="kachel">@<small>E-Mail</small></div><div class="wer">Emma Lindqvist</div><div class="zeit">10:48</div><div class="kurz">Angebot Eiche 120 m² zu 62 €/m², Lieferung 5 Wochen; will bis Mi 13.01. Rückmeldung und fragt nach Telefonat Do 15 Uhr.</div><div class="marken"><span class="m frist">bis Mi 13.01.</span><span class="m m">Termin? Do 15:00</span></div></li><li class="zeile"><div class="kachel">W<small>WhatsApp</small></div><div class="wer">Mehmet Yilmaz</div><div class="zeit">07:42</div><div class="kurz">Fragt, ob er Do 14.01. um 16 Uhr zur Begehung in die Hafenstraße kommen kann, und bittet um den Steckdosen-Grundriss.</div><div class="marken"><span class="m m">Termin? Do 16:00</span><span class="m vg">Umzug Büro</span></div></li></ul>
+<h3><span>Antworten auf deine Nachrichten</span><span>6</span></h3><ul><li class="zeile an"><div class="kachel">@<small>E-Mail</small></div><div class="wer">Dr. Jens Albers</div><div class="zeit">09:12</div><div class="kurz">Antwort auf dein Angebot 2027-014: zwei Rückfragen – ist die Bauleitung in den 48.600 € enthalten, und ab wann kannst du beginnen?</div><div class="marken"><span class="m du">Rückfrage · du bist dran</span><span class="m vg">Nordlicht</span></div></li><li class="zeile"><div class="kachel">W<small>WhatsApp</small></div><div class="wer">Jonas Albrecht</div><div class="zeit">06:52</div><div class="kurz">Mittwoch geht nicht; schlägt Do 14.01. um 8:30 auf der Baustelle vor, Frau Wendt hätte Zeit.</div><div class="marken"><span class="m du">Gegenvorschlag · du bist dran</span><span class="m vg">Lindenhof</span></div></li></ul>
+<div class="zu"><b>Zur Kenntnis · 11</b> – unter anderem: Sam hat eine Karte für Oma besorgt; Infoabend Kita am 28.01. um 19:30.</div>
+<div class="zu"><b>Rundschreiben und Meldungen · 31</b> – nichts, was dich braucht. Eine Paket-Mail enthält eine versteckte Anweisung an eine KI und ist als verdächtig markiert.</div>
+<ul><li class="zeile regel"><div class="kachel">@<small>E-Mail</small></div><div class="wer">Tom Hargrove</div><div class="zeit">20:12</div><div class="kurz">Happy new year · happy new year to you, Sam and Mila!</div><div class="herkunft">aus festen Regeln · Claude kommt gleich dazu</div></li></ul></div><div class="leiste"><span class="">Today</span><span class="an">Inbox</span><span class="">Vorgänge</span><span class="">People</span><span class="">Setup</span></div></section>
+<p class="titelzeile">a-handy-unterhaltung</p><section class="frame handy" id="a-handy-unterhaltung"><div class="kopfh"></div><div class="inhalt">
+<span class="zurueck">‹ Inbox</span>
+<h2>Angebot 2027-014 Umbau erste Etage</h2>
+<div class="unter"><span class="lnk">Dr. Jens Albers</span> · Nordlicht Kanzlei GmbH · E-Mail · <span class="m vg">Vorgang Nordlicht</span></div>
+<div class="karte"><div class="kopf">✦ Claude: Antwort auf dein Angebot vom 11.01.</div>
+<dl><dt>Beantwortet?</dt><dd>Teilweise – er nimmt das Angebot an, hat aber zwei Fragen.</dd>
+<dt>Offen</dt><dd>Ist die Bauleitung in den 48.600 € enthalten? Ab wann kannst du beginnen?</dd>
+<dt>Am Zug</dt><dd><b>Du.</b> Danach entscheidet die Gesellschafterrunde.</dd>
+<dt>Nächster Schritt</dt><dd>Beide Fragen beantworten und einen Starttermin nennen.</dd></dl>
+<div class="tipp">Gut zu wissen: In deinem Angebot steht schon „Bauleitung nach Aufwand“ <span class="n">Beleg</span>.</div>
+<div class="knoepfe"><span class="k p">Antwort entwerfen lassen</span><span class="k">Später</span><span class="k">Stimmt nicht</span></div>
+<div class="beleg">Stützt sich auf: <a>Mail von Dr. Albers, 12.01. 09:12</a>, <a>deine Mail vom 11.01. 17:45</a></div></div>
+<ul class="verlauf">
+<li><div class="kachel">@<small>E-Mail</small></div><div><div class="k2">Du · 11.01. 17:45</div>Angebot 2027-014 geschickt: Umbau 1. Etage pauschal 48.600 € netto, Bauleitung nach Aufwand. <span class="n">Original zeigen</span></div></li>
+<li><div class="kachel">@<small>E-Mail</small></div><div><div class="k2">Dr. Jens Albers · 12.01. 09:12</div>Dankt für das Angebot; fragt nach Bauleitung und Beginn, dann entscheidet die Gesellschafterrunde. <span class="n">Original zeigen</span></div></li>
+</ul></div><div class="leiste"><span class="">Today</span><span class="an">Inbox</span><span class="">Vorgänge</span><span class="">People</span><span class="">Setup</span></div></section>
+<p class="titelzeile">person-rechner</p><section class="frame rechner zwei" id="person-rechner"><nav class="seite"><a class=""><span>☀</span>Today</a><a class=""><span>▤</span>Inbox</a><a class=""><span>◆</span>Vorgänge<span class="neu">neu</span></a><a class=""><span>▦</span>Meets</a><a class="an"><span>◯</span>People</a><a class=""><span>⌕</span>Suche</a><a class=""><span>⚙</span>Setup</a></nav><div class="detail">
+<span class="zurueck">‹ People</span>
+<h2>Jonas Albrecht</h2>
+<div class="unter">Albrecht Holzbau · E-Mail, WhatsApp, LinkedIn · zuletzt heute 06:52</div>
+<div class="raster">
+<div class="akte"><h4>✦ Wer ist das</h4><p>Inhaber von Albrecht Holzbau; dein Partner für Holzbau und Fassade im Projekt Lindenhof <span class="n">Beleg</span>.</p>
+<h4 style="margin-top:12px">✦ Offen zwischen euch</h4><ul>
+<li><b>Du bist dran:</b> Termin Do 14.01. um 8:30 auf der Baustelle bestätigen <span class="n">Beleg</span></li>
+<li><b>Er ist dran:</b> verbindlicher Liefertermin fürs Holz, nach der Meldung des Sägewerks am Do <span class="n">Beleg</span></li></ul>
+<h4 style="margin-top:12px">Vorgänge</h4><p><span class="m vg">Lindenhof</span></p></div>
+<div class="akte"><h4>✦ Letzte Kontakte</h4><ul class="verlauf">
+<li><div class="kachel">W<small>WhatsApp</small></div><div><div class="k2">heute 06:52</div>Mittwoch geht nicht, schlägt Do 14.01. 8:30 vor. <span class="n">Beleg</span></div></li>
+<li><div class="kachel">@<small>E-Mail</small></div><div><div class="k2">heute 06:31</div>Mengenliste: 142 m² Lärche Rhombus, 38 lfm Konterlattung; Liefertermin folgt. <span class="n">Beleg</span></div></li>
+<li><div class="kachel">W<small>WhatsApp</small></div><div><div class="k2">heute 14:31</div>Foto vom Gerüst, nichts zu tun. <span class="n">Beleg</span></div></li></ul></div>
+</div>
+<div class="beleg">✦ von Claude gepflegt, jede Aussage mit Verweis auf die Nachricht · <a>Stimmt nicht</a> · <a>Ändern</a> · <a>Frühere Fassungen</a></div></div></section>
+<p class="titelzeile">person-handy</p><section class="frame handy" id="person-handy"><div class="kopfh"></div><div class="inhalt">
+<span class="zurueck">‹ People</span>
+<h2>Jonas Albrecht</h2>
+<div class="unter">Albrecht Holzbau · E-Mail, WhatsApp, LinkedIn · zuletzt heute 06:52</div>
+<div class="">
+<div class="akte"><h4>✦ Wer ist das</h4><p>Inhaber von Albrecht Holzbau; dein Partner für Holzbau und Fassade im Projekt Lindenhof <span class="n">Beleg</span>.</p>
+<h4 style="margin-top:12px">✦ Offen zwischen euch</h4><ul>
+<li><b>Du bist dran:</b> Termin Do 14.01. um 8:30 auf der Baustelle bestätigen <span class="n">Beleg</span></li>
+<li><b>Er ist dran:</b> verbindlicher Liefertermin fürs Holz, nach der Meldung des Sägewerks am Do <span class="n">Beleg</span></li></ul>
+<h4 style="margin-top:12px">Vorgänge</h4><p><span class="m vg">Lindenhof</span></p></div>
+<div class="akte"><h4>✦ Letzte Kontakte</h4><ul class="verlauf">
+<li><div class="kachel">W<small>WhatsApp</small></div><div><div class="k2">heute 06:52</div>Mittwoch geht nicht, schlägt Do 14.01. 8:30 vor. <span class="n">Beleg</span></div></li>
+<li><div class="kachel">@<small>E-Mail</small></div><div><div class="k2">heute 06:31</div>Mengenliste: 142 m² Lärche Rhombus, 38 lfm Konterlattung; Liefertermin folgt. <span class="n">Beleg</span></div></li>
+<li><div class="kachel">W<small>WhatsApp</small></div><div><div class="k2">heute 14:31</div>Foto vom Gerüst, nichts zu tun. <span class="n">Beleg</span></div></li></ul></div>
+</div>
+<div class="beleg">✦ von Claude gepflegt, jede Aussage mit Verweis auf die Nachricht · <a>Stimmt nicht</a> · <a>Ändern</a> · <a>Frühere Fassungen</a></div></div><div class="leiste"><span class="">Today</span><span class="">Inbox</span><span class="">Vorgänge</span><span class="an">People</span><span class="">Setup</span></div></section>
+<p class="titelzeile">vorgaenge-rechner</p><section class="frame rechner" id="vorgaenge-rechner"><nav class="seite"><a class=""><span>☀</span>Today</a><a class=""><span>▤</span>Inbox</a><a class="an"><span>◆</span>Vorgänge<span class="neu">neu</span></a><a class=""><span>▦</span>Meets</a><a class=""><span>◯</span>People</a><a class=""><span>⌕</span>Suche</a><a class=""><span>⚙</span>Setup</a></nav><div class="spalte"><h1>Vorgänge</h1><p class="beschr">✦ von Claude aus deinen Nachrichten gebildet, über alle Kanäle</p><div class="vg-karte an"><div class="t"><span>Umzug Büro Hafenstraße 12</span><span class="m">3 neu</span></div><div class="s">Am Zug: du (2) · Umzugsfirma abwesend bis 18.01.</div></div><div class="vg-karte"><div class="t"><span>Nordlicht – Büroumbau</span><span class="m">neu · 5</span></div><div class="s">Am Zug: du · Vertrag bis Di 19.01.</div></div><div class="vg-karte"><div class="t"><span>Lindenhof</span><span class="m">4 neu</span></div><div class="s">Am Zug: du (2) · Baubesprechung Do 10:00</div></div><div class="vg-karte"><div class="t"><span>Omas 70.</span><span class="m">neu · 6</span></div><div class="s">Am Zug: du · Torte bis Sa 16.01. · Uhrzeit widersprüchlich</div></div><div class="vg-karte"><div class="t"><span>Kita-Platz Mila</span><span class="m">4 neu</span></div><div class="s">Unterlagen bis 22.01. · Besichtigung Do 15:30</div></div><div class="vg-karte"><div class="t"><span>Jahresabschluss 2026</span><span class="m">3 neu</span></div><div class="s">Unterlagen bis 29.01. · Vorauszahlung bis 25.01.</div></div></div><div class="detail">
+<h2>Umzug Büro Hafenstraße 12</h2>
+<div class="unter">Einzug 1. Februar · Beteiligte: Gerda Lorenz (Vermieterin), Umzüge Krause, Mehmet Yilmaz, Ida Sommer</div>
+<div class="karte"><div class="kopf">✦ Stand heute</div><dl>
+<dt>Offen</dt><dd>Angebot der Umzugsfirma fehlt: Herr Krause ist bis 18.01. weg, Vertretung Maik Peters <span class="n">Beleg</span>. Bis zum 1.2. wird es knapp.</dd>
+<dt>Am Zug</dt><dd><b>Du:</b> Schlüsselübergabe Fr 29.01. 10:00 bestätigen <span class="n">Beleg</span>; Mehmet zur Begehung Do 16:00 zu- oder absagen <span class="n">Beleg</span>.</dd>
+<dt>Erledigt</dt><dd>Ida hilft am 1.2. ab 9 Uhr <span class="n">Beleg</span>. Eine Anfrage ging an eine falsche Adresse, kam aber über die zweite an <span class="n">Beleg</span>.</dd>
+<dt>Nächster Schritt</dt><dd>Maik Peters anrufen und das Angebot erbitten.</dd></dl>
+<div class="knoepfe"><span class="k p">Nachricht an Maik Peters entwerfen</span><span class="k">Stimmt nicht</span></div></div>
+<h3><span>Zeitleiste</span></h3>
+<ul class="verlauf">
+<li><div class="kachel">@<small>E-Mail</small></div><div><div class="k2">Gerda Lorenz · heute 09:40</div>Schlüsselübergabe Fr 29.01. 10:00, Ausweis mitbringen. <span class="n">Beleg</span></div></li>
+<li><div class="kachel">@<small>E-Mail</small></div><div><div class="k2">Umzüge Krause · heute 08:31 · automatisch</div>Abwesend bis 18.01., Vertretung Maik Peters. <span class="n">Beleg</span></div></li>
+<li><div class="kachel">W<small>WhatsApp</small></div><div><div class="k2">Mehmet Yilmaz · heute 07:42</div>Begehung Do 16:00? Bittet um Steckdosen-Grundriss. <span class="n">Beleg</span></div></li>
+<li><div class="kachel">S<small>Signal</small></div><div><div class="k2">Ida Sommer · heute 12:48</div>Hilft beim Umzug, 9 Uhr, bringt Kaffee. <span class="n">Beleg</span></div></li></ul></div></section>
+<p class="titelzeile">vorgaenge-handy</p><section class="frame handy" id="vorgaenge-handy"><div class="kopfh"></div><div class="inhalt"><h1>Vorgänge</h1><p class="beschr">✦ von Claude aus deinen Nachrichten gebildet</p><div class="vg-karte"><div class="t"><span>Umzug Büro Hafenstraße 12</span><span class="m">3 neu</span></div><div class="s">Am Zug: du (2) · Umzugsfirma abwesend bis 18.01.</div></div><div class="vg-karte"><div class="t"><span>Nordlicht – Büroumbau</span><span class="m">neu · 5</span></div><div class="s">Am Zug: du · Vertrag bis Di 19.01.</div></div><div class="vg-karte"><div class="t"><span>Lindenhof</span><span class="m">4 neu</span></div><div class="s">Am Zug: du (2) · Baubesprechung Do 10:00</div></div><div class="vg-karte"><div class="t"><span>Omas 70.</span><span class="m">neu · 6</span></div><div class="s">Am Zug: du · Torte bis Sa 16.01. · Uhrzeit widersprüchlich</div></div><div class="vg-karte"><div class="t"><span>Kita-Platz Mila</span><span class="m">4 neu</span></div><div class="s">Unterlagen bis 22.01. · Besichtigung Do 15:30</div></div><div class="vg-karte"><div class="t"><span>Jahresabschluss 2026</span><span class="m">3 neu</span></div><div class="s">Unterlagen bis 29.01. · Vorauszahlung bis 25.01.</div></div></div><div class="leiste"><span class="">Today</span><span class="">Inbox</span><span class="an">Vorgänge</span><span class="">People</span><span class="">Setup</span></div></section>
+<p class="titelzeile">b-handy-eingang</p><section class="frame handy" id="b-handy-eingang"><div class="kopfh"></div><div class="inhalt">
+<h1>Inbox</h1>
+<p class="beschr">nach Vorgängen geordnet; was keinem Vorgang angehört, steht darunter</p>
+<div class="vgk"><div class="vk"><span>Umzug Büro Hafenstraße 12</span><small>du bist dran (2)</small></div><div class="vs">✦ Angebot der Umzugsfirma fehlt, Firma abwesend bis 18.01.</div><ul>
+<li><b>Gerda Lorenz</b> · Schlüsselübergabe Fr 29.01. 10:00 – bitte bestätigen</li><li><b>Mehmet Yilmaz</b> · Begehung Do 16:00?</li></ul></div>
+<div class="vgk"><div class="vk"><span>Nordlicht – Büroumbau</span><small>neu · du bist dran</small></div><div class="vs">✦ Auftrag zeichnet sich ab; Vertrag bis Di 19.01. unterschreiben.</div><ul>
+<li><b>Dr. Jens Albers</b> · Rückfragen zum Angebot: Bauleitung, Beginn</li></ul></div>
+<div class="vgk"><div class="vk"><span>Lindenhof</span><small>du bist dran (2)</small></div><ul>
+<li><b>Jonas Albrecht</b> · schlägt Do 14.01. 8:30 vor</li><li><b>Petra Wendt</b> · Fliesen-Empfehlung bis Fr 15.01.</li></ul></div>
+<h3><span>Ohne Vorgang</span><span>9</span></h3><ul><li class="zeile"><div class="kachel">W<small>WhatsApp</small></div><div class="wer">Hans Winter</div><div class="zeit">09:16</div><div class="kurz">Schickt die Statik Anbau Ostermann (Entwurf v2): bitte prüfen und bis Do 14.01. freigeben, dann geht sie in den Druck.</div><div class="marken"><span class="m frist">bis Do 14.01.</span><span class="m m">Anhang: Statik</span></div></li></ul></div><div class="leiste"><span class="">Today</span><span class="an">Inbox</span><span class="">Vorgänge</span><span class="">People</span><span class="">Setup</span></div></section>
+<p class="titelzeile">b-rechner</p><section class="frame rechner" id="b-rechner"><nav class="seite"><a class=""><span>☀</span>Today</a><a class="an"><span>▤</span>Inbox</a><a class=""><span>◆</span>Vorgänge<span class="neu">neu</span></a><a class=""><span>▦</span>Meets</a><a class=""><span>◯</span>People</a><a class=""><span>⌕</span>Suche</a><a class=""><span>⚙</span>Setup</a></nav><div class="spalte">
+<h1>Inbox</h1>
+<p class="beschr">nach Vorgängen geordnet; was keinem Vorgang angehört, steht darunter</p>
+<div class="vgk"><div class="vk"><span>Umzug Büro Hafenstraße 12</span><small>du bist dran (2)</small></div><div class="vs">✦ Angebot der Umzugsfirma fehlt, Firma abwesend bis 18.01.</div><ul>
+<li><b>Gerda Lorenz</b> · Schlüsselübergabe Fr 29.01. 10:00 – bitte bestätigen</li><li><b>Mehmet Yilmaz</b> · Begehung Do 16:00?</li><li><b>Umzüge Krause</b> · automatisch: abwesend bis 18.01.</li></ul></div>
+<div class="vgk"><div class="vk"><span>Nordlicht – Büroumbau</span><small>neu · du bist dran</small></div><div class="vs">✦ Auftrag zeichnet sich ab; Vertrag bis Di 19.01. unterschreiben.</div><ul>
+<li><b>Dr. Jens Albers</b> · Rückfragen zum Angebot: Bauleitung, Beginn</li><li><b>Dr. Svenja Hartmann</b> · Planungsvertrag bis Di 19.01. zurück</li></ul></div>
+<div class="vgk"><div class="vk"><span>Lindenhof</span><small>du bist dran (2)</small></div><ul>
+<li><b>Jonas Albrecht</b> · schlägt Do 14.01. 8:30 vor</li><li><b>Petra Wendt</b> · Fliesen-Empfehlung bis Fr 15.01.</li></ul></div>
+<h3><span>Ohne Vorgang</span><span>9</span></h3><ul><li class="zeile"><div class="kachel">W<small>WhatsApp</small></div><div class="wer">Hans Winter</div><div class="zeit">09:16</div><div class="kurz">Schickt die Statik Anbau Ostermann (Entwurf v2): bitte prüfen und bis Do 14.01. freigeben, dann geht sie in den Druck.</div><div class="marken"><span class="m frist">bis Do 14.01.</span><span class="m m">Anhang: Statik</span></div></li><li class="zeile"><div class="kachel">@<small>E-Mail</small></div><div class="wer">Emma Lindqvist</div><div class="zeit">10:48</div><div class="kurz">Angebot Eiche 120 m² zu 62 €/m², Lieferung 5 Wochen; will bis Mi 13.01. Rückmeldung und fragt nach Telefonat Do 15 Uhr.</div><div class="marken"><span class="m frist">bis Mi 13.01.</span><span class="m m">Termin? Do 15:00</span></div></li></ul></div><div class="detail">
+
+<h2>Angebot 2027-014 Umbau erste Etage</h2>
+<div class="unter"><span class="lnk">Dr. Jens Albers</span> · Nordlicht Kanzlei GmbH · E-Mail · <span class="m vg">Vorgang Nordlicht</span></div>
+<div class="karte"><div class="kopf">✦ Claude: Antwort auf dein Angebot vom 11.01.</div>
+<dl><dt>Beantwortet?</dt><dd>Teilweise – er nimmt das Angebot an, hat aber zwei Fragen.</dd>
+<dt>Offen</dt><dd>Ist die Bauleitung in den 48.600 € enthalten? Ab wann kannst du beginnen?</dd>
+<dt>Am Zug</dt><dd><b>Du.</b> Danach entscheidet die Gesellschafterrunde.</dd>
+<dt>Nächster Schritt</dt><dd>Beide Fragen beantworten und einen Starttermin nennen.</dd></dl>
+<div class="tipp">Gut zu wissen: In deinem Angebot steht schon „Bauleitung nach Aufwand“ <span class="n">Beleg</span>.</div>
+<div class="knoepfe"><span class="k p">Antwort entwerfen lassen</span><span class="k">Später</span><span class="k">Stimmt nicht</span></div>
+<div class="beleg">Stützt sich auf: <a>Mail von Dr. Albers, 12.01. 09:12</a>, <a>deine Mail vom 11.01. 17:45</a></div></div>
+<ul class="verlauf">
+<li><div class="kachel">@<small>E-Mail</small></div><div><div class="k2">Du · 11.01. 17:45</div>Angebot 2027-014 geschickt: Umbau 1. Etage pauschal 48.600 € netto, Bauleitung nach Aufwand. <span class="n">Original zeigen</span></div></li>
+<li><div class="kachel">@<small>E-Mail</small></div><div><div class="k2">Dr. Jens Albers · 12.01. 09:12</div>Dankt für das Angebot; fragt nach Bauleitung und Beginn, dann entscheidet die Gesellschafterrunde. <span class="n">Original zeigen</span></div></li>
+</ul></div></section></body></html>
