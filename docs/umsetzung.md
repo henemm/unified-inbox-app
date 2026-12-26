@@ -35,6 +35,7 @@ Die Pakete sind auf dem Stand der Entscheidungen vom 23.12.2026 ([`adr/0002-zuga
 | – | Web-App: „Zurück“ führt zur Herkunft, Verweise im Überblick öffnen genau die Nachricht | #99 (Teil von #80) | Cloud | gebaut (25.12.2026, Spec `docs/specs/fast/web-app-rueckwege.md`), Stand in [Web-App](web-app.md#unterhaltung) |
 | – | Messung vor „Meets“ und „Termin“: wie viele Termine eine erkennbare Person haben, je Weg (Kalender, Einladung, Name im Titel, Claude) | #105 | Cloud: sofort (Probe), dann Server (Lauf nach #107) | Probe gebaut und mit erfundenen Daten geprüft (24.12.2026): `docs/context/proben/termine_personen.py`; echter Lauf folgt nach #107 mit Freigabe des Betreibers |
 | – | Echte Quellen in Stufen anschließen, Gelesen-Zustand belegen | #107 | Server, je Stufe mit Ja des Betreibers | Werkzeuge gebaut und mit erfundenen Daten geprüft (24.12.2026): `betrieb/zugaenge_uebernehmen.py` (Zugänge gewählter Quellen in die Einstellungen) und `docs/context/proben/gelesen.py` (Stand vorher und nachher, Vergleich), Ablauf in [Betrieb](betrieb.md#echte-quellen-anschließen); die Läufe an echten Quellen stehen aus, Stufe 1 ist ein Postfach |
+| – | Automatische Antworten auswerten und passende Reaktion anbieten (Konzept) | #282 | Cloud | Konzept fertig, wartet auf Freigabe (26.12.2026): [`specs/feature/automatische-antworten.md`](specs/feature/automatische-antworten.md), Entwurf und Messung unter `docs/artifacts/automatische-antworten/`; gebaut wird nach Freigabe in neun Schritten mit je eigenem Issue |
 
 ## Wo ein Paket läuft
 

@@ -1,0 +1,56 @@
+== Proben ==
+Anlass aus dem Issue                                            ok          abwesend · zurück ab 04.01.2027 · Kontakt kontakt@beispielverein.example
+Exchange, bis einschließlich                                    ok          abwesend · zurück ab 04.01.2027 · Kontakt erika.muster@stadtwerke-nord.example
+Zeitraum vom … bis …                                            ok          abwesend · zurück ab 07.01.2027
+Ausgeschriebener Monat, ohne Jahr                               ok          abwesend · zurück ab 11.01.2027
+Wochentag und Datum                                             ok          abwesend · zurück ab 04.01.2027 · Kontakt team@agentur-kraus.example
+Englisch, back on                                               ok          abwesend · zurück ab 04.01.2027 · Kontakt alex.moore@northwind.example
+Englisch, until                                                 ok          abwesend · zurück ab 11.01.2027
+Englisch, ISO-Datum                                             ok          abwesend · zurück ab 06.01.2027
+Betriebsferien einer Firma                                      ok          abwesend · zurück ab 07.01.2027
+Ohne Datum, mit Vertretung                                      ok          abwesend · Kontakt sekretariat@schule-am-see.example
+Relatives Datum („nach den Feiertagen“)                         ok          abwesend
+Elternzeit, langer Zeitraum                                     ok          abwesend · zurück ab 01.07.2027 · Kontakt statik@ingenieure-roth.example
+Nur Subject, keine Kopfzeile (alter Server)                     ok          abwesend · zurück ab 11.01.2027
+Datum in der Signatur stört nicht                               ok          abwesend · zurück ab 05.01.2027
+Ausgeschieden mit Nachfolge                                     ok          ausgeschieden · Kontakt einkauf@moebelhaus-lang.example
+Englisch, no longer with                                        ok          ausgeschieden · Kontakt contracts@solaris-energy.example
+Neue Adresse                                                    ok          adresse_neu · Kontakt eva.klein@neu-provider.example
+Ticket im Betreff                                               ok          bestaetigung · Nummer SB-48213
+Vorgangsnummer im Text                                          ok          bestaetigung · Nummer 2026-778812
+Englisch, case number                                           ok          bestaetigung · Nummer 00981234
+Behörde ohne Nummer                                             ok          bestaetigung
+Zustellfehler, Adresse unbekannt                                ok          zustellfehler · dauerhaft · an f.otto@alte-firma.example
+Zustellung verzögert                                            ok          zustellfehler · vorübergehend · an g.peters@kleinbetrieb.example
+Exchange-Unzustellbar ohne Bericht im Kopf                      ok          zustellfehler · dauerhaft
+Sonstige automatische Antwort                                   ok          automatisch
+Gegenprobe: Mensch nennt Urlaub                                 ok          keine automatische Antwort
+Gegenprobe: Mensch schreibt „Urlaub“ im Betreff ohne Kopfzeile  ok          keine automatische Antwort
+Gegenprobe: Rundschreiben „Out of office tips“                  ok          Rundschreiben geht vor
+
+Regel-Spalte (Nulllinie), Treffer je Merkmal:
+  art        27/27
+  zurueck    14/14
+  vertretung 17/17
+  ticket     4/4
+  dauerhaft  3/3
+
+== Nachprobe ==
+N: Rückkehr mit Doppelpunkt                    ABWEICHUNG  zurueck: erwartet datetime.date(2027, 1, 7), Regel datetime.date(2027, 1, 8)
+N: zurück am, kurz                             ok          abwesend · zurück ab 08.01.2027 · Kontakt studio@fotostudio-wolf.example
+N: Gedankenstrich-Zeitraum                     ok          abwesend · zurück ab 04.01.2027
+N: Kalenderwoche                               ABWEICHUNG  zurueck: erwartet datetime.date(2027, 1, 11), Regel None
+N: US-Datum                                    ABWEICHUNG  zurueck: erwartet datetime.date(2027, 1, 11), Regel None
+N: Englisch, back in the office on             ok          abwesend · zurück ab 11.01.2027
+N: krank, nur Telefon als Vertretung           ok          abwesend
+N: Abwesenheit plus Ticketnummer               ABWEICHUNG  art: erwartet 'bestaetigung', Regel 'abwesend'; ticket: erwartet 'HN-20931', Regel ''
+N: Ausgeschieden, Englisch, ohne neue Adresse  ok          ausgeschieden
+N: Gegenprobe Mensch mit „Abwesend“ im Zitat   ok          keine automatische Antwort
+
+Regel-Spalte (Nulllinie), Treffer je Merkmal:
+  art        9/10
+  zurueck    4/7
+  vertretung 8/8
+  ticket     0/1
+  dauerhaft  0/0
+
