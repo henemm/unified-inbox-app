@@ -2609,15 +2609,35 @@ function antwortenKonto(k) {
     ...(k.senden ? [] : [' ', el('a', { class: 'weg', href: t('web.antworten.senden_einrichten_ziel'), text: t('web.antworten.senden_einrichten') })]));
 }
 
+// Die Zeilen des allgemeinen Stils: Merkmale und Titel. Daten fehlen sie (null), wenn der Abschnitt nicht laden konnte (#219).
+const ANTWORTEN_STIL = [[['du_sie', 'anrede', 'gruss', 'laenge', 'sprache'], 'web.antworten.neue_kontakte'], [['unterschrift'], 'web.stil.unterschrift']];
+
 function einstellungenAntworten(daten, stil, laden, fehler, ausgang) {
+  if (!daten || !stil || !ausgang) {
+    return el('section', { 'data-abschnitt': 'antworten' }, el('h2', { text: t('web.antworten.titel') }),
+      el('div', { class: 'karte' }, el('p', { role: 'alert', text: t('web.fehler') })));
+  }
   const pfad = '/api/stil';
-  const teilweise = async () => false;  // die Meldung steht im offenen Block; erneutes Sichern sendet, was noch fehlt
+  const zeilen = new Map();
+  const bauen = (stand, [merkmale, titel]) => stilZeile(pfad, merkmale, stand, laden, teilweise, t(titel));
+  // Nach Teilerfolg: die Zeile mit dem gespeicherten Stand neu aufbauen, der Block bleibt offen mit der Meldung.
+  async function teilweise(merkmal) {
+    try {
+      const { stil: neu } = await holen(pfad);
+      const zeile = bauen(neu, ANTWORTEN_STIL.find(([merkmale]) => merkmale[0] === merkmal));
+      zeilen.get(merkmal).replaceWith(zeile);
+      zeilen.set(merkmal, zeile);
+      zeile.oeffnen().melden();
+      return true;
+    } catch {
+      return false;
+    }
+  }
+  const stilZeilen = ANTWORTEN_STIL.map((art) => { const z = bauen(stil, art); zeilen.set(art[0][0], z); return z; });
   return el('section', { 'data-abschnitt': 'antworten' }, el('h2', { text: t('web.antworten.titel') }),
     el('div', { class: 'karte' }, antwortenSchalter(daten.vorbereiten, fehler),
       el('p', { class: ['klein', 'leise'], text: t('web.antworten.vorbereiten_satz') }), ...daten.konten.map(antwortenKonto),
-      el('h3', { text: t('web.antworten.stil_allgemein') }),
-      stilZeile(pfad, ['du_sie', 'anrede', 'gruss', 'laenge', 'sprache'], stil, laden, teilweise, t('web.antworten.neue_kontakte')),
-      stilZeile(pfad, ['unterschrift'], stil, laden, teilweise, t('web.stil.unterschrift')),
+      el('h3', { text: t('web.antworten.stil_allgemein') }), ...stilZeilen,
       el('p', { class: ['klein', 'leise'], text: t('web.stil.allgemein') })),
     el('h3', { text: t('web.ausgang.titel') }),
     el('div', { class: 'karte' }, ...(ausgang.length ? [...ausgang.map(ausgangZeile),
@@ -2882,14 +2902,16 @@ function seiteEinstellungen() {
 
   async function laden() {
     try {
-      const [{ konten }, { gruppen }, { geraete }, { zugaenge, adresse }, antworten, { stil }, { ausgang }] = await Promise.all([holen('/api/konten'),
-        holen('/api/gruppen'), holen('/api/anmeldung/geraete'), holen('/api/zugaenge'), holen('/api/antworten'), holen('/api/stil'),
-        holen('/api/ausgang?anzahl=3')]);
+      // Der Abschnitt „Antworten“ darf allein scheitern (#219): dann zeigt er die Meldung, die übrigen Abschnitte bleiben.
+      const optional = (pfad) => holen(pfad).catch(() => null);
+      const [{ konten }, { gruppen }, { geraete }, { zugaenge, adresse }, antworten, stilDaten, ausgangDaten] = await Promise.all([holen('/api/konten'),
+        holen('/api/gruppen'), holen('/api/anmeldung/geraete'), holen('/api/zugaenge'), optional('/api/antworten'), optional('/api/stil'),
+        optional('/api/ausgang?anzahl=3')]);
       fehler.leeren();
       const neu = gruppen.filter((g) => g.ausgewaehlt === null).length;
       inhalt.replaceChildren(el('h2', { text: t('web.einstellungen.quellen') }), ...konten.map(quelle),
         ...(gruppen.length ? [el('h2', { text: neu ? fmt(t('web.einstellungen.gruppen_neu'), { n: neu }) : t('web.einstellungen.gruppen') }), ...gruppen.map(gruppe)] : []),
-        einstellungenAntworten(antworten, stil, laden, fehler, ausgang),
+        einstellungenAntworten(antworten, stilDaten?.stil, laden, fehler, ausgangDaten?.ausgang),
         el('h2', { text: t('web.einstellungen.geraete') }), ...geraete.filter((g) => !g.entzogen).map(geraet), hinzufuegen(),
         el('h2', { text: t('web.einstellungen.zugaenge') }), ...zugaenge.map(zugang), ...verbinden(adresse),
         dieses, vorratKarte, abmelden(), ...version);
