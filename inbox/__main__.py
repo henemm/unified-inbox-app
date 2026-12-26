@@ -2,7 +2,9 @@
 
 Zugänge für den Konnektor, bis die Web-App sie zeigt: python -m inbox zugang anlegen "<Bezeichnung>" | liste | widerrufen <Nummer>.
 `python -m inbox morgen [auswerten]` ist die Morgen-Sitzung (inbox/morgen.py).
+`python -m inbox mitteilung probe` sendet eine Probe an alle angemeldeten Geräte (#26).
 `python -m inbox code` stellt auf dem Server einen Code zum Koppeln eines Geräts aus (der erste geht nur so)."""
+import asyncio
 import logging
 import sqlite3
 import sys
@@ -13,6 +15,7 @@ from . import morgen, texte
 from .anmeldung import CODE_GILT, Anmeldung
 from .dienst import app_bauen
 from .einstellungen import laden
+from .mitteilungen import Mitteilungen
 from .regeln import Fehler
 from .speicher import Speicher
 
@@ -67,6 +70,32 @@ def code() -> None:
                      adresse=einstellungen.adresse))
 
 
+MITTEILUNG_SENDER = None  # in Tests der Ersatz für den Versand
+
+
+def mitteilung(angaben: list[str]) -> int:
+    """`mitteilung probe`: sendet eine Probe an alle Geräte mit Abo. Ausgang 0 nur, wenn sie angenommen wurde."""
+    t = lambda name, /, **werte: texte.text(texte.VORGABE, name, **werte)  # noqa: E731
+    if angaben != ["probe"]:
+        raise SystemExit(t("betrieb.mitteilung_aufruf"))
+    try:
+        einstellungen = laden()
+        speicher = Speicher(einstellungen.daten)
+    except Fehler as f:
+        raise SystemExit(texte.text(texte.VORGABE, "fehler." + f.code, **f.angaben)) from None
+    except sqlite3.Error:
+        raise SystemExit(t("betrieb.daten")) from None
+    try:
+        ergebnis = asyncio.run(Mitteilungen(speicher, einstellungen.adresse, sender=MITTEILUNG_SENDER).senden("probe"))
+    finally:
+        speicher.schliessen()
+    if ergebnis["grund"]:
+        print(t("betrieb.mitteilung_probe_" + ergebnis["grund"]))
+        return 1
+    print(t("betrieb.mitteilung_probe_gesendet", gesendet=ergebnis["gesendet"], entfernt=ergebnis["entfernt"], fehler=ergebnis["fehler"]))
+    return 0 if ergebnis["gesendet"] else 1
+
+
 def morgen_sitzung(angaben: list[str]) -> int:
     """Die Morgen-Sitzung (Issue #24); Ausgang 0 nur, wenn ein Überblick abgelegt wurde."""
     try:
@@ -80,6 +109,8 @@ def main() -> None:
         return zugang(sys.argv[2:])
     if sys.argv[1:2] == ["morgen"]:
         raise SystemExit(morgen_sitzung(sys.argv[2:]))
+    if sys.argv[1:2] == ["mitteilung"]:
+        raise SystemExit(mitteilung(sys.argv[2:]))
     if sys.argv[1:] == ["code"]:
         return code()
     if sys.argv[1:]:
