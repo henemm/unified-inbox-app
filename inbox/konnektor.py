@@ -266,8 +266,11 @@ def _woher(woher: dict, sprache: str) -> list[str]:
 
 
 def _ohne_woher(liste: list[dict], sprache: str) -> tuple[str, dict]:
-    """Personen ohne Woher-Text für die Morgen-Sitzung: je Person Kopfzeile und erster Kontakt."""
-    zeilen = [_zeile(texte.text(sprache, "konnektor.person_kopf", nummer=p["id"]), _kopf(p["name"]), _woher_erster(p["erster"], sprache))
+    """Personen ohne Woher-Text für die Morgen-Sitzung: je Person Kopfzeile, erster Kontakt und, falls vorhanden, der
+    bevorstehende Termin, der ihr den Vorrang gibt (#235)."""
+    zeilen = [_zeile(texte.text(sprache, "konnektor.person_kopf", nummer=p["id"]), _kopf(p["name"]), _woher_erster(p["erster"], sprache),
+                     texte.text(sprache, "konnektor.woher_termin", nummer=p["termin"]["id"], beginn=p["termin"]["beginn"])
+                     if p["termin"] else "")
               for p in liste]
     return "\n".join(zeilen or [texte.text(sprache, "konnektor.leer")]), {"personen": [p["id"] for p in liste]}
 

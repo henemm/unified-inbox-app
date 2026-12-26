@@ -2260,9 +2260,13 @@ function terminZeile(x, morgen) {
     const beleg = x.herkunft.find((e) => e.stufe === stufe)?.nachricht;
     if (beleg) herkunft.append(' ' + belegText(beleg, { einladung: stufe === 'sicher' }));
   }
+  // Bei unbekannter Herkunft: woher der Betreiber die Teilnehmer kennt, die erste Person, bei mehreren „+N“ (#235).
+  const woher = stufe === 'unbekannt' ? (x.teilnehmer_woher || []) : [];
+  const woherZeile = woher.length ? [el('p', { class: ['herkunft', 'woher'].join(' '), text: fmt(t('web.heute.woher'), { name: woher[0].name, text: woher[0].text })
+    + (woher.length > 1 ? ' ' + fmt(t('web.heute.woher_mehr'), { n: woher.length - 1 }) : '') })] : [];
   return el('li', {}, el('a', { class: 'termin', href: '#/termine/' + x.id },
     el('span', { class: 'zeit', text: (morgen ? t('web.heute.morgen') + ' ' : '') + zeit }),
-    el('div', {}, el('p', { class: 'titel', text: x.titel }), herkunft)));
+    el('div', {}, el('p', { class: 'titel', text: x.titel }), herkunft, ...woherZeile)));
 }
 
 // Eine Seite lädt nicht: eine Karte mit „Noch einmal“ statt einer Fehlerzeile (#130).
