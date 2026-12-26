@@ -1,0 +1,10 @@
+# Einstellungen des Eingangslaufs (inbox/eingang.py, Dienste inbox-eingang und inbox-eingang-sammeln). Kopie nach <ORDNER>/eingang.env,
+# Rechte 600. Form: je Zeile NAME=wert, ohne Leerzeichen um „=“ und ohne Anführungszeichen. Hier stehen nur Platzhalter.
+
+# Schlüssel eines eigenen Konnektor-Zugangs: `python -m inbox zugang anlegen "Eingangslauf"` (zeigt ihn genau einmal).
+# Er unterscheidet sich vom Schlüssel der Instanz und der Morgen-Sitzung und ist in der Web-App sichtbar und widerrufbar.
+INBOX_EINGANG_SCHLUESSEL=
+# Überwachungs-Adressen (https), die nur nach einem Durchgang ohne Misserfolg aufgerufen werden; leer: keine Meldung.
+# Der Durchgang läuft jede Minute, der Sammellauf stündlich: je eine eigene Überwachung mit passender Frist.
+INBOX_EINGANG_MELDUNG=
+INBOX_EINGANG_MELDUNG_SAMMELN=

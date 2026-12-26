@@ -85,7 +85,7 @@ def test_schema_stufe_hebt_eine_aeltere_datenbank_an(tmp_path):
     datei = str(tmp_path / "alt.sqlite")
     alt = Speicher(datei)
     stufe = modul.SCHEMA.index(next(s for s in modul.SCHEMA if "CREATE TABLE bewertungen" in s))
-    alt.db.executescript("DROP TABLE bewertung_belege; DROP TABLE bewertungen; PRAGMA user_version = %d;" % stufe)
+    alt.db.executescript("DROP TABLE IF EXISTS bewertung_versuche; DROP TABLE bewertung_belege; DROP TABLE bewertungen; PRAGMA user_version = %d;" % stufe)
     alt.schliessen()
     neu = Speicher(datei)
     assert neu.db.execute("PRAGMA user_version").fetchone()[0] == len(modul.SCHEMA)

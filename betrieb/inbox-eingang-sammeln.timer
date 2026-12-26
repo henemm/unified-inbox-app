@@ -1,0 +1,13 @@
+# Zeitgeber des Sammellaufs für Rundschreiben (docs/betrieb.md, „Eingangslauf“). Kopie nach /etc/systemd/system/, dann
+# `systemctl daemon-reload && systemctl enable --now inbox-eingang-sammeln.timer`.
+[Unit]
+Description=Unified Inbox: Sammellauf für Rundschreiben (stündlich)
+
+[Timer]
+OnCalendar=*-*-* *:20:00
+RandomizedDelaySec=2min
+# Ein verpasster Lauf wird nicht nachgeholt: Der nächste holt alles Fällige.
+Persistent=false
+
+[Install]
+WantedBy=timers.target
