@@ -64,7 +64,7 @@ Pakete in dieser Reihenfolge, jedes für sich lieferbar:
 3. **P2** `schreiben_kalender.py` gegen lokalen Test-CalDAV-Server; Sperren, Schalter, Job, Entfernen beim Abschalten, Fehleranzeige.
 4. **P3** ADR 0003 und Regeltexte (nach positivem P0 und vor dem Einschalten an einem echten Kalender).
 
-Nicht dabei: Google-Schreibzugang, Serientermine, Anlegen, Verschieben, Löschen, Zusagen und Absagen von Terminen, Schreibwerkzeug im Konnektor, Notizen anderer Quellen.
+Google: Konzept in `docs/specs/feature/termin-angaben-google-parallel.md` (stummer Parallel-Termin, Entscheidung 26.12.2026). Nicht dabei: Google-Schreibzugang, Serientermine, Anlegen, Verschieben, Löschen, Zusagen und Absagen von Terminen, Schreibwerkzeug im Konnektor, Notizen anderer Quellen.
 Schätzung: 4 Pakete, rund 14 Dateien, rund +900 Zeilen; jedes Paket bleibt unter dem Grenzwert je Änderung.
 
 ## Acceptance Criteria
