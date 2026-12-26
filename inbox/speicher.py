@@ -74,6 +74,7 @@ OHNE_WOHER_HOECHSTENS = 15  # so viele Personen ohne Woher-Text bekommt Claude j
 OHNE_WOHER_NEU_TAGE = 7  # wessen erster Kontakt so viele Tage zurückliegt, kommt in der Auswahl zuerst
 UEBERBLICK_AUSSAGEN = 30  # so viele Aussagen hat ein Überblick höchstens
 UEBERBLICK_ABSCHNITT = 80  # so lang darf der Name eines Abschnitts im Überblick höchstens sein
+VERTRETUNG_NAME = 80  # Zeichen des Namens einer Vertretung in der Bewertung (#294)
 ENTWURF_TEXT = 20_000  # so lang darf der Text eines Entwurfs höchstens sein
 ENTWURF_ANNAHMEN = 20  # so viele Annahmen trägt ein Entwurf höchstens, je höchstens EINORDNUNG_TEXT Zeichen
 ENTWUERFE_JE_TAG = 20  # so viele Entwürfe darf Claude je Kalendertag der Instanzzeit anlegen (Ersetzen zählt mit)
@@ -718,6 +719,13 @@ SCHEMA = (
         UPDATE vorgaenge SET neu = 1 WHERE id IN (SELECT vorgang_id FROM vorgang_belege WHERE nachricht_id = OLD.id);
     END;
     """,
+    # Stufe 44 (Antworten bewerten, Entwurf vorab, #294 von #287): Die Bewertung darf zwei Angaben mehr tragen: `spaeter_bis` (Tag, bis
+    # zu dem Claude „Später“ vorschlägt, etwa zwei Werktage nach der Rückkehr eines Abwesenden) und `vertretung` ({name, text}: Entwurf
+    # an die genannte Vertretung, nur zum Kopieren, nie zum Senden).
+    """
+    ALTER TABLE bewertungen ADD COLUMN spaeter_bis TEXT;
+    ALTER TABLE bewertungen ADD COLUMN vertretung TEXT;
+    """,
 )
 MITTEILUNG_ANLAESSE = ("ueberblick", "person", "quelle")  # Anlässe mit eigenem Schalter unter Setup (#27)
 SPAETER_HOECHSTENS_TAGE = 366  # „Später“ höchstens ein Jahr voraus, auch über einen Schalttag (#206)
@@ -955,6 +963,7 @@ class Speicher:
             raise Fehler("schema_neuer")
         for nummer in range(stufe, len(SCHEMA)):
             self.db.executescript("BEGIN;" + SCHEMA[nummer] + f"PRAGMA user_version = {nummer + 1}; COMMIT;")
+        self._vorab = any(r[1] == "spaeter_bis" for r in self.db.execute("PRAGMA table_info(bewertungen)"))  # Stufe 44 (#294), sonst keine Angaben für „Später bis“ und Vertretung
         self._hinweis = len(SCHEMA) >= 42  # ohne Stufe 42 (nur in Tests mit verkürztem Schema) kein Hinweis in der Bewertung (#309)
         self._wissen = len(SCHEMA) >= 38  # ohne Stufe 38 (nur in Tests mit verkürztem Schema) weder Vorgang noch Auszug in der Anzeige (#310)
         self._akten_neu = len(SCHEMA) >= 40  # ohne Stufe 40 (nur in Tests mit verkürztem Schema) keine Akten bei Zusammenführung (#315)
@@ -2041,12 +2050,44 @@ class Speicher:
                 ergebnis[name] = text
         return ergebnis
 
+    def _bewertung_spaeter_bis(self, wert) -> str | None:
+        """Der Tag, bis zu dem Claude „Später“ vorschlägt: JJJJ-MM-TT, nach heute und höchstens ein Jahr voraus."""
+        if wert is None:
+            return None
+        regel = "ein Tag JJJJ-MM-TT nach heute, höchstens ein Jahr voraus"
+        try:
+            tag = datetime.strptime(wert, "%Y-%m-%d").date()
+        except (TypeError, ValueError):
+            raise Fehler("bewertung_feld", feld="spaeter_bis", regel=regel) from None
+        heute = datetime.fromisoformat(_jetzt()[:-1] + "+00:00").astimezone(self.zeitzone).date()
+        if not heute < tag <= heute + timedelta(days=SPAETER_HOECHSTENS_TAGE):
+            raise Fehler("bewertung_feld", feld="spaeter_bis", regel=regel)
+        return tag.isoformat()
+
+    def _bewertung_vertretung(self, db, unterhaltung_id: int, wert) -> dict | None:
+        """Entwurf an eine Vertretung: {name, text}. Er wird nie gesendet (es gibt keinen Weg an eine andere Adresse); die Seite bietet
+        nur „Text kopieren“. Der Text läuft durch dieselbe Prüfung wie ein Entwurf (Angaben, die nirgends in der Unterhaltung stehen)."""
+        if wert is None:
+            return None
+        regel = f"{{name, text}}: name höchstens {VERTRETUNG_NAME} Zeichen, text ein Entwurf ohne Angaben, die nicht in der Unterhaltung stehen"
+        if not isinstance(wert, dict) or set(wert) != {"name", "text"}:
+            raise Fehler("bewertung_feld", feld="vertretung", regel=regel)
+        try:
+            name = regeln.text_lesen(wert["name"], VERTRETUNG_NAME, "eingabe", pflicht=True)
+            text = regeln.text_lesen(wert["text"], ENTWURF_TEXT, "eingabe", pflicht=True)
+        except Fehler:
+            raise Fehler("bewertung_feld", feld="vertretung", regel=regel) from None
+        if "\n" in name or self._entwurf_funde(db, unterhaltung_id, text):
+            raise Fehler("bewertung_feld", feld="vertretung", regel=regel)
+        return {"name": name, "text": text}
+
     def bewertung_setzen(self, unterhaltung: int, angaben: dict, belege, wer: str = "claude") -> dict:
         """Claude bewertet eine Unterhaltung: Kurzfassung (ein Satz), Einschätzung, wichtig, Grund, Kernpunkte und, wenn der
         Betreiber in ihr geschrieben hat, die Bewertung der Antwort. Gilt sofort, nur mit Beleg (Nachrichten dieser
         Unterhaltung, die Claude sehen darf) und nur für eine Unterhaltung, die Claude sehen darf. Die frühere Bewertung wird
         ersetzt und bleibt als Fassung. Es löst nichts aus. Antwort: `bewertung`."""
-        if wer != "claude" or not isinstance(angaben, dict) or set(angaben) - {"kurzfassung", "einschaetzung", "wichtig", "grund", "kernpunkte", "antwort", "hinweis"}:
+        if wer != "claude" or not isinstance(angaben, dict) or set(angaben) - {"kurzfassung", "einschaetzung", "wichtig", "grund", "kernpunkte", "antwort", "hinweis",
+                                                                              "spaeter_bis", "vertretung"}:
             raise Fehler("eingabe")
         kurz = _feld_lesen("kurzfassung", f"ein Satz in einer Zeile, höchstens {BEWERTUNG_KURZ} Zeichen", angaben.get("kurzfassung"), BEWERTUNG_KURZ, einzeilig=True)
         grund = _feld_lesen("grund", f"höchstens {EINORDNUNG_TEXT} Zeichen", angaben.get("grund"), EINORDNUNG_TEXT)
@@ -2064,10 +2105,12 @@ class Speicher:
         antwort = _feld_fassen("antwort", self._bewertung_antwort, angaben.get("antwort"),
                                f"beantwortet ({', '.join(ANTWORT_BEANTWORTET)}), reaktion ({', '.join(ANTWORT_REAKTIONEN)}), am_zug "
                                f"({', '.join(ANTWORT_AM_ZUG)}) und naechster_schritt (höchstens {BEWERTUNG_PUNKT} Zeichen) sind nötig, offen höchstens {BEWERTUNG_PUNKT} Zeichen")
+        spaeter_bis = self._bewertung_spaeter_bis(angaben.get("spaeter_bis"))
         belege = self._belege_lesen(belege)
         with self._schreiben() as db:
             nummer = self._unterhaltung_zeile(unterhaltung, True)["id"]
             self._belege_pruefen(db, belege)
+            vertretung = self._bewertung_vertretung(db, nummer, angaben.get("vertretung"))
             if db.execute("SELECT COUNT(*) FROM nachrichten WHERE unterhaltung_id = ? AND id IN (" + ",".join("?" * len(belege)) + ")",
                           (nummer, *belege)).fetchone()[0] != len(belege):
                 raise Fehler("beleg_unbekannt")  # ein Beleg aus einer anderen Unterhaltung bewertet diese nicht
@@ -2078,11 +2121,12 @@ class Speicher:
             alt = [z[0] for z in db.execute("SELECT id FROM bewertungen WHERE unterhaltung_id = ? AND stand = 'gilt'", (nummer,))]
             db.executemany("UPDATE bewertungen SET stand = 'ersetzt' WHERE id = ?", [(a,) for a in alt])
             neu = db.execute("INSERT INTO bewertungen (unterhaltung_id, kurzfassung, einschaetzung, wichtig, grund, kernpunkte, antwort,"
-                             " bis_nachricht, stand, wer, am" + (", hinweis" if self._hinweis else "") + ") VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'gilt', ?, ?"
-                             + (", ?" if self._hinweis else "") + ")",
+                             " bis_nachricht, stand, wer, am" + (", hinweis" if self._hinweis else "") + (", spaeter_bis, vertretung" if self._vorab else "")
+                             + ") VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'gilt', ?, ?" + (", ?" if self._hinweis else "") + (", ?, ?" if self._vorab else "") + ")",
                              (nummer, kurz, angaben["einschaetzung"], int(angaben["wichtig"]), grund,
                               json.dumps(kernpunkte, ensure_ascii=False), antwort and json.dumps(antwort, ensure_ascii=False),
-                              bis, wer, _jetzt(), *((hinweis,) if self._hinweis else ()))).lastrowid
+                              bis, wer, _jetzt(), *((hinweis,) if self._hinweis else ()),
+                              *((spaeter_bis, vertretung and json.dumps(vertretung, ensure_ascii=False)) if self._vorab else ()))).lastrowid
             db.executemany("INSERT INTO bewertung_belege (bewertung_id, nachricht_id) VALUES (?, ?)", [(neu, b) for b in belege])
             for a in alt:
                 self._vermerken(wer, "bewertung", a, "ersetzt", durch=neu)
@@ -2152,7 +2196,7 @@ class Speicher:
         return {"id": z["id"], "unterhaltung": nummer, "kurzfassung": z["kurzfassung"], "einschaetzung": z["einschaetzung"],
                 "wichtig": bool(z["wichtig"]), "grund": z["grund"], "kernpunkte": json.loads(z["kernpunkte"]),
                 "antwort": json.loads(z["antwort"]) if z["antwort"] else None, "hinweis": z["hinweis"] if self._hinweis and not fuer_claude else None,  # stützt sich auf keinen Beleg: für Claude nie (#309)
-               
+                "spaeter_bis": z["spaeter_bis"] if self._vorab else None, "vertretung": json.loads(z["vertretung"]) if self._vorab and z["vertretung"] else None,
                 "bis_nachricht": z["bis_nachricht"],
                 "belege": belege, "wer": z["wer"], "am": z["am"]}
 
@@ -3712,6 +3756,7 @@ class Speicher:
                                                          letzte["richtung"] if letzte else "eingehend", z["art"]),
                             "claude": self._kurzfassung_claude(z["id"])},
         } | ({} if fuer_claude else {"wichtig": self._wichtig(z["id"]), "bewertung": self._bewertung_aktuell(z["id"]),
+                                   "entwurf_bereit": self._entwurf_bereit(z["id"]),
                                    "claude_sieht": self._claude_sieht(z["id"]), "vorgang": self._vorgang_marke(z["id"])})
 
     def _vorgang_marke(self, unterhaltung_id: int) -> dict | None:

@@ -397,6 +397,14 @@ TEXTE = {
     "web.antwort.annahme": "Claude assumes: {annahme} If that is wrong, change the text.",
     "web.antwort.stil": "In your style with {name}: {merkmale}",
     "web.antwort.stil_ansehen": "View style",
+    "web.marke.entwurf_bereit": "Draft ready",
+    "web.handgriff.spaeter_bis": "Later until {tag}",
+    "web.antwort.entwurf_senden": "Check draft and send",
+    "web.vertretung.schreiben": "Write to deputy",
+    "web.vertretung.titel": "Draft to the deputy ({name})",
+    "web.vertretung.hinweis": "Not sent: you can copy the text and send it to {name} yourself.",
+    "web.vertretung.kopieren": "Copy text",
+    "web.vertretung.kopiert": "Copied.",
     "web.antwort.senden": "Send …",
     "web.antwort.bearbeiten": "Edit",
     "web.antwort.verwerfen": "Discard",
@@ -968,7 +976,7 @@ TEXTE["web.stil.knapp.lang"] = "long"
 # Rating on arrival (#291)
 TEXTE.update({
     "konnektor.werkzeug.bewertung_lesen": "Read a conversation to rate it: first the facts from fixed rules (kind, waiting for you, you have written, last incoming message automatic, the rules' short summary), then your current rating if there is one, then the messages as with unterhaltung_lesen. Fields: unterhaltung, weiter.",
-    "konnektor.werkzeug.bewertung_schreiben": "Rate a conversation: kurzfassung (one sentence, at most 160 characters, with day, time, amount, names), einschaetzung (wartet_auf_dich, antwort_auf_dich, zur_kenntnis, rundschreiben, meldung, meldung_braucht_dich), wichtig (true or false), grund (at most 500 characters), kernpunkte (up to 8, each art frage, bitte, frist with datum YYYY-MM-DD, termin with stand vorgeschlagen, vereinbart or verschoben, zusage or anhang, and text) and belege (numbers of 1 to 20 messages of this conversation). If the operator has written in the conversation and a reply came, rate it with antwort (beantwortet ja, teilweise or nein; reaktion zusage, absage, rueckfrage, info, abwesend, zustellfehler or eingangsbestaetigung; am_zug du, andere or niemand; naechster_schritt; offen). Optional hinweis (“good to know”, one sentence on one line, at most 240 characters): something from files or earlier messages that helps here, such as an earlier promise; leave it out without reason. Takes effect at once, replaces your earlier rating of this conversation, is marked as from Claude and triggers nothing.",
+    "konnektor.werkzeug.bewertung_schreiben": "Rate a conversation: kurzfassung (one sentence, at most 160 characters, with day, time, amount, names), einschaetzung (wartet_auf_dich, antwort_auf_dich, zur_kenntnis, rundschreiben, meldung, meldung_braucht_dich), wichtig (true or false), grund (at most 500 characters), kernpunkte (up to 8, each art frage, bitte, frist with datum YYYY-MM-DD, termin with stand vorgeschlagen, vereinbart or verschoben, zusage or anhang, and text) and belege (numbers of 1 to 20 messages of this conversation). If the operator has written in the conversation and a reply came, rate it with antwort (beantwortet ja, teilweise or nein; reaktion zusage, absage, rueckfrage, info, abwesend, zustellfehler or eingangsbestaetigung; am_zug du, andere or niemand; naechster_schritt; offen). Optional hinweis (“good to know”, one sentence on one line, at most 240 characters): something from files or earlier messages that helps here, such as an earlier promise; leave it out without reason. Optional: spaeter_bis (YYYY-MM-DD: until when “Later” is suggested, such as two working days after someone absent returns) and vertretung (name and text of a draft to a deputy named in the message; it is never sent, the operator can only copy it). Takes effect at once, replaces your earlier rating of this conversation, is marked as from Claude and triggers nothing.",
     "konnektor.bewertung.kopf": "Rating {nummer} by Claude",
     "konnektor.bewertung.hinweis": "Good to know: {hinweis}",
     "konnektor.vorgang.angelegt": "Case {nummer} created; it applies from now on. Assign excerpts to it and write its file.",

@@ -440,7 +440,7 @@ def bewertung_lesen(speicher: Speicher, e: dict, sprache: str) -> tuple[str, dic
 
 
 def bewertung_schreiben(speicher: Speicher, e: dict, sprache: str) -> tuple[str, dict]:
-    angaben = {k: e[k] for k in ("kurzfassung", "einschaetzung", "wichtig", "grund", "kernpunkte", "antwort", "hinweis") if k in e}
+    angaben = {k: e[k] for k in ("kurzfassung", "einschaetzung", "wichtig", "grund", "kernpunkte", "antwort", "hinweis", "spaeter_bis", "vertretung") if k in e}
     b = speicher.bewertung_setzen(e["unterhaltung"], angaben, e["belege"])
     return texte.text(sprache, "konnektor.bewertung.geschrieben", nummer=b["id"]), {"unterhaltungen": [e["unterhaltung"]], "nachrichten": b["belege"]}
 
@@ -758,6 +758,8 @@ WERKZEUGE = {
             "beantwortet": {"type": "string", "enum": list(ANTWORT_BEANTWORTET)}, "reaktion": {"type": "string", "enum": list(ANTWORT_REAKTIONEN)},
             "am_zug": {"type": "string", "enum": list(ANTWORT_AM_ZUG)}, "offen": _TEXT, "naechster_schritt": _TEXT},
             "required": ["beantwortet", "reaktion", "am_zug", "naechster_schritt"], "additionalProperties": False},
+        "spaeter_bis": _TEXT,
+        "vertretung": {"type": "object", "properties": {"name": _TEXT, "text": _TEXT}, "required": ["name", "text"], "additionalProperties": False},
         "belege": _BELEGE}, ("unterhaltung", "kurzfassung", "einschaetzung", "wichtig", "grund", "belege")), bewertung_schreiben),
     "akten_liste": Werkzeug("konnektor.werkzeug.akten_liste", _schema({"art": _AKTE_ART}), akten_liste),
     "akten_suchen": Werkzeug("konnektor.werkzeug.akten_suchen", _schema({"text": _TEXT, "art": _AKTE_ART}, ("text",)), akten_suchen),

@@ -1,5 +1,5 @@
 # Eingangslauf: Claude Code (`claude -p`, Abo) bewertet jede neue eingehende Unterhaltung kurz nach dem Eingang und darf dafür nur den
-# Konnektor benutzen, und davon nur bewertung_lesen und bewertung_schreiben (inbox/eingang.py, Issue #292). Kopie nach
+# Konnektor benutzen, und davon nur bewertung_lesen, bewertung_schreiben, antwort_vorbereiten und antwort_entwerfen (inbox/eingang.py, Issues #292, #294). Kopie nach
 # /etc/systemd/system/; <ORDNER> und <BENUTZER> ersetzen. Gestartet wird er vom Zeitgeber inbox-eingang.timer (eine Minute nach dem
 # Ende des letzten Durchgangs); Verbrauch je Lauf: <ORDNER>/daten/eingang-verbrauch.jsonl, Auswertung: `python -m inbox eingang auswerten`.
 # Erst einschalten, wenn `claude` für den Benutzer angemeldet ist (docs/betrieb.md, „Eingangslauf“).
