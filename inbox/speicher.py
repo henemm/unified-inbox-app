@@ -796,6 +796,28 @@ def _nur(daten, erlaubt) -> dict:
     return daten
 
 
+def _feld_lesen(feld: str, regel: str, wert, laenge: int, *, einzeilig: bool = False) -> str:
+    """Ein Textfeld der Bewertung; bei Ablehnung nennt der Fehler Feld, Regel und die gelieferte Länge (nie den Inhalt), damit Claude
+    es im selben Lauf verbessern kann (#316)."""
+    try:
+        text = regeln.text_lesen(wert, laenge, "eingabe", pflicht=True)
+    except Fehler:
+        gelesen = len(wert) if isinstance(wert, str) else 0
+        raise Fehler("bewertung_feld", feld=feld, regel=regel + (f"; geliefert waren {gelesen}" if gelesen > laenge else "")) from None
+    if einzeilig and "\n" in text:
+        raise Fehler("bewertung_feld", feld=feld, regel=regel)
+    return text
+
+
+def _feld_fassen(feld: str, lesen, wert, regel: str):
+    try:
+        return lesen(wert)
+    except Fehler as f:
+        if f.code != "eingabe":
+            raise
+        raise Fehler("bewertung_feld", feld=feld, regel=regel) from None
+
+
 def _liste(wert) -> list:
     if wert is None:
         return []
@@ -1990,11 +2012,19 @@ class Speicher:
         ersetzt und bleibt als Fassung. Es löst nichts aus. Antwort: `bewertung`."""
         if wer != "claude" or not isinstance(angaben, dict) or set(angaben) - {"kurzfassung", "einschaetzung", "wichtig", "grund", "kernpunkte", "antwort"}:
             raise Fehler("eingabe")
-        kurz = regeln.text_lesen(angaben.get("kurzfassung"), BEWERTUNG_KURZ, "eingabe", pflicht=True)
-        grund = regeln.text_lesen(angaben.get("grund"), EINORDNUNG_TEXT, "eingabe", pflicht=True)
-        if "\n" in kurz or angaben.get("einschaetzung") not in BEWERTUNG_EINSCHAETZUNGEN or not isinstance(angaben.get("wichtig"), bool):
-            raise Fehler("eingabe")
-        kernpunkte, antwort = self._bewertung_kernpunkte(angaben.get("kernpunkte")), self._bewertung_antwort(angaben.get("antwort"))
+        kurz = _feld_lesen("kurzfassung", f"ein Satz in einer Zeile, höchstens {BEWERTUNG_KURZ} Zeichen", angaben.get("kurzfassung"), BEWERTUNG_KURZ, einzeilig=True)
+        grund = _feld_lesen("grund", f"höchstens {EINORDNUNG_TEXT} Zeichen", angaben.get("grund"), EINORDNUNG_TEXT)
+        if angaben.get("einschaetzung") not in BEWERTUNG_EINSCHAETZUNGEN:
+            raise Fehler("bewertung_feld", feld="einschaetzung", regel="eine von " + ", ".join(BEWERTUNG_EINSCHAETZUNGEN))
+        if not isinstance(angaben.get("wichtig"), bool):
+            raise Fehler("bewertung_feld", feld="wichtig", regel="wahr oder falsch")
+        kernpunkte = _feld_fassen("kernpunkte", self._bewertung_kernpunkte, angaben.get("kernpunkte"),
+                                  f"bis {BEWERTUNG_KERNPUNKTE_HOECHSTENS} Punkte mit art ({', '.join(BEWERTUNG_KERNPUNKTE)}) und text (höchstens "
+                                  f"{BEWERTUNG_PUNKT} Zeichen); datum (JJJJ-MM-TT) nur und immer bei frist, stand nur bei termin; "
+                                  "ist das Datum nicht bekannt, nimm art frage oder bitte")
+        antwort = _feld_fassen("antwort", self._bewertung_antwort, angaben.get("antwort"),
+                               f"beantwortet ({', '.join(ANTWORT_BEANTWORTET)}), reaktion ({', '.join(ANTWORT_REAKTIONEN)}), am_zug "
+                               f"({', '.join(ANTWORT_AM_ZUG)}) und naechster_schritt (höchstens {BEWERTUNG_PUNKT} Zeichen) sind nötig, offen höchstens {BEWERTUNG_PUNKT} Zeichen")
         belege = self._belege_lesen(belege)
         with self._schreiben() as db:
             nummer = self._unterhaltung_zeile(unterhaltung, True)["id"]
