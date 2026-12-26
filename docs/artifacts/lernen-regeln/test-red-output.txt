@@ -1,0 +1,179 @@
+FFFFFFFFFFFFFFFFFFFFFFFFF                                                [100%]
+=================================== FAILURES ===================================
+______ test_ac1_angebot_schon_beim_ersten_mal_ohne_regel_und_ohne_wechsel ______
+tests/test_lernen_regeln.py:153: in test_ac1_angebot_schon_beim_ersten_mal_ohne_regel_und_ohne_wechsel
+    assert eintrag["regel_angebot"] == {"absender": {"art": "mail", "wert": BRANDT[1], "name": BRANDT[0]},
+           ^^^^^^^^^^^^^^^^^^^^^^^^
+E   KeyError: 'regel_angebot'
+____________ test_ac1_angebot_auch_nach_frueherem_doch_persoenlich _____________
+tests/test_lernen_regeln.py:167: in test_ac1_angebot_auch_nach_frueherem_doch_persoenlich
+    assert eintrag["regel_angebot"]["handgriff"] == eintrag["id"]
+           ^^^^^^^^^^^^^^^^^^^^^^^^
+E   KeyError: 'regel_angebot'
+____ test_ac1_kein_angebot_bei_kontakt_eigener_kennung_oder_geltender_regel ____
+tests/test_lernen_regeln.py:179: in test_ac1_kein_angebot_bei_kontakt_eigener_kennung_oder_geltender_regel
+    mit_regel(s, k["mail"])
+tests/test_lernen_regeln.py:137: in mit_regel
+    return unterhaltungen, eintrag, s.regel_anlegen(eintrag["id"], kennung(wer))
+                                    ^^^^^^^^^^^^^^^
+E   AttributeError: 'Speicher' object has no attribute 'regel_anlegen'. Did you mean: 'code_anlegen'?
+_ test_ac2_regel_sortiert_fruehere_und_kuenftige_unterhaltungen_nach_rundschreiben _
+tests/test_lernen_regeln.py:202: in test_ac2_regel_sortiert_fruehere_und_kuenftige_unterhaltungen_nach_rundschreiben
+    regel = s.regel_anlegen(eintrag["id"], kennung(BRANDT))
+            ^^^^^^^^^^^^^^^
+E   AttributeError: 'Speicher' object has no attribute 'regel_anlegen'. Did you mean: 'code_anlegen'?
+_______________ test_ac2_zweites_anlegen_liefert_dieselbe_regel ________________
+tests/test_lernen_regeln.py:223: in test_ac2_zweites_anlegen_liefert_dieselbe_regel
+    _, eintrag, regel = mit_regel(s, k["mail"])
+                        ^^^^^^^^^^^^^^^^^^^^^^^
+tests/test_lernen_regeln.py:137: in mit_regel
+    return unterhaltungen, eintrag, s.regel_anlegen(eintrag["id"], kennung(wer))
+                                    ^^^^^^^^^^^^^^^
+E   AttributeError: 'Speicher' object has no attribute 'regel_anlegen'. Did you mean: 'code_anlegen'?
+_____________________ test_ac2_gruppen_bleiben_wo_sie_sind _____________________
+tests/test_lernen_regeln.py:237: in test_ac2_gruppen_bleiben_wo_sie_sind
+    absender = eintrag["regel_angebot"]["absender"]
+               ^^^^^^^^^^^^^^^^^^^^^^^^
+E   KeyError: 'regel_angebot'
+__ test_ac3_handgriff_muss_ein_geltendes_nicht_persoenlich_des_absenders_sein __
+tests/test_lernen_regeln.py:266: in test_ac3_handgriff_muss_ein_geltendes_nicht_persoenlich_des_absenders_sein
+    s.regel_anlegen(nummer, kennung(wer))
+    ^^^^^^^^^^^^^^^
+E   AttributeError: 'Speicher' object has no attribute 'regel_anlegen'. Did you mean: 'code_anlegen'?
+___ test_ac3_nicht_regelfaehiger_absender_wird_abgelehnt[bekannter_kontakt] ____
+tests/test_lernen_regeln.py:294: in test_ac3_nicht_regelfaehiger_absender_wird_abgelehnt
+    assert eintrag["regel_angebot"]
+           ^^^^^^^^^^^^^^^^^^^^^^^^
+E   KeyError: 'regel_angebot'
+_______ test_ac3_nicht_regelfaehiger_absender_wird_abgelehnt[festlegung] _______
+tests/test_lernen_regeln.py:294: in test_ac3_nicht_regelfaehiger_absender_wird_abgelehnt
+    assert eintrag["regel_angebot"]
+           ^^^^^^^^^^^^^^^^^^^^^^^^
+E   KeyError: 'regel_angebot'
+_____ test_ac3_nicht_regelfaehiger_absender_wird_abgelehnt[eigene_kennung] _____
+tests/test_lernen_regeln.py:294: in test_ac3_nicht_regelfaehiger_absender_wird_abgelehnt
+    assert eintrag["regel_angebot"]
+           ^^^^^^^^^^^^^^^^^^^^^^^^
+E   KeyError: 'regel_angebot'
+_____________ test_ac3_nur_der_betreiber_und_nur_gueltige_eingaben _____________
+tests/test_lernen_regeln.py:309: in test_ac3_nur_der_betreiber_und_nur_gueltige_eingaben
+    s.regel_anlegen(eintrag["id"], kennung(BRANDT), wer=wer)
+    ^^^^^^^^^^^^^^^
+E   AttributeError: 'Speicher' object has no attribute 'regel_anlegen'. Did you mean: 'code_anlegen'?
+___________ test_ac4_ruecknahme_hebt_die_regel_auf_ohne_zu_loeschen ____________
+tests/test_lernen_regeln.py:335: in test_ac4_ruecknahme_hebt_die_regel_auf_ohne_zu_loeschen
+    regel = s.regel_anlegen(eintrag["id"], kennung(BRANDT))
+            ^^^^^^^^^^^^^^^
+E   AttributeError: 'Speicher' object has no attribute 'regel_anlegen'. Did you mean: 'code_anlegen'?
+_____ test_ac4_ruecknahme_des_begruendenden_handgriffs_hebt_die_regel_auf ______
+tests/test_lernen_regeln.py:359: in test_ac4_ruecknahme_des_begruendenden_handgriffs_hebt_die_regel_auf
+    regel = s.regel_anlegen(eintrag["id"], kennung(BRANDT))
+            ^^^^^^^^^^^^^^^
+E   AttributeError: 'Speicher' object has no attribute 'regel_anlegen'. Did you mean: 'code_anlegen'?
+_ test_ac5_doch_persoenlich_hebt_die_regel_auf_und_sie_lebt_ohne_neue_wahl_nicht_wieder_auf _
+tests/test_lernen_regeln.py:377: in test_ac5_doch_persoenlich_hebt_die_regel_auf_und_sie_lebt_ohne_neue_wahl_nicht_wieder_auf
+    unterhaltungen, _, regel = mit_regel(s, k["mail"], anzahl=3)
+                               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests/test_lernen_regeln.py:137: in mit_regel
+    return unterhaltungen, eintrag, s.regel_anlegen(eintrag["id"], kennung(wer))
+                                    ^^^^^^^^^^^^^^^
+E   AttributeError: 'Speicher' object has no attribute 'regel_anlegen'. Did you mean: 'code_anlegen'?
+_ test_ac5_rueckgaengig_genau_dieses_doch_persoenlich_stellt_die_regel_wieder_her _
+tests/test_lernen_regeln.py:396: in test_ac5_rueckgaengig_genau_dieses_doch_persoenlich_stellt_die_regel_wieder_her
+    unterhaltungen, _, regel = mit_regel(s, k["mail"])
+                               ^^^^^^^^^^^^^^^^^^^^^^^
+tests/test_lernen_regeln.py:137: in mit_regel
+    return unterhaltungen, eintrag, s.regel_anlegen(eintrag["id"], kennung(wer))
+                                    ^^^^^^^^^^^^^^^
+E   AttributeError: 'Speicher' object has no attribute 'regel_anlegen'. Did you mean: 'code_anlegen'?
+_____________ test_ac6_kontakt_und_festlegung_gehen_der_regel_vor ______________
+tests/test_lernen_regeln.py:414: in test_ac6_kontakt_und_festlegung_gehen_der_regel_vor
+    unterhaltungen, _, _ = mit_regel(s, k["mail"])
+                           ^^^^^^^^^^^^^^^^^^^^^^^
+tests/test_lernen_regeln.py:137: in mit_regel
+    return unterhaltungen, eintrag, s.regel_anlegen(eintrag["id"], kennung(wer))
+                                    ^^^^^^^^^^^^^^^
+E   AttributeError: 'Speicher' object has no attribute 'regel_anlegen'. Did you mean: 'code_anlegen'?
+______________ test_ac7_messung_an_erfundenen_daten_nachgerechnet ______________
+tests/test_lernen_regeln.py:432: in test_ac7_messung_an_erfundenen_daten_nachgerechnet
+    assert s.lernen_messung() == {"tage": 30, "unterhaltungen": 0, "korrigiert": 0, "anteil_richtig": None, "regeln": 0}
+           ^^^^^^^^^^^^^^^^
+E   AttributeError: 'Speicher' object has no attribute 'lernen_messung'
+_________________ test_ac7_messung_zaehlt_die_geltenden_regeln _________________
+tests/test_lernen_regeln.py:462: in test_ac7_messung_zaehlt_die_geltenden_regeln
+    _, _, regel = mit_regel(s, k["mail"])
+                  ^^^^^^^^^^^^^^^^^^^^^^^
+tests/test_lernen_regeln.py:137: in mit_regel
+    return unterhaltungen, eintrag, s.regel_anlegen(eintrag["id"], kennung(wer))
+                                    ^^^^^^^^^^^^^^^
+E   AttributeError: 'Speicher' object has no attribute 'regel_anlegen'. Did you mean: 'code_anlegen'?
+_______ test_ac8_regeln_neueste_zuerst_mit_absender_ziel_zeit_und_beleg ________
+tests/test_lernen_regeln.py:475: in test_ac8_regeln_neueste_zuerst_mit_absender_ziel_zeit_und_beleg
+    brandt_u, brandt_h, brandt = mit_regel(s, k["mail"], BRANDT)
+                                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests/test_lernen_regeln.py:137: in mit_regel
+    return unterhaltungen, eintrag, s.regel_anlegen(eintrag["id"], kennung(wer))
+                                    ^^^^^^^^^^^^^^^
+E   AttributeError: 'Speicher' object has no attribute 'regel_anlegen'. Did you mean: 'code_anlegen'?
+__________ test_ac9_datenbank_der_vorstufe_wird_ohne_verlust_migriert __________
+tests/test_lernen_regeln.py:496: in test_ac9_datenbank_der_vorstufe_wird_ohne_verlust_migriert
+    assert stufe is not None and stufe >= 28, "keine neue Schemastufe mit der Tabelle absender_regeln"
+E   AssertionError: keine neue Schemastufe mit der Tabelle absender_regeln
+E   assert (None is not None)
+_________________ test_ac9_datenmodell_beschreibt_die_tabelle __________________
+tests/test_lernen_regeln.py:522: in test_ac9_datenmodell_beschreibt_die_tabelle
+    assert "absender_regeln" in doku
+E   AssertionError: assert 'absender_regeln' in '# Datenmodell\n\nEntwurf, auf dem Stand der Entscheidungen vom 23.12.2026 ([`adr/0002-zugang-im-internet.md`](adr/000...ers bereit ([Web-App](web-app.md#ohne-netz)). Das ist eine Kopie auf dem Gerät, keine eigene Tabelle auf dem Server.\n'
+___________________ test_ac9_fehlertexte_in_beiden_sprachen ____________________
+tests/test_lernen_regeln.py:529: in test_ac9_fehlertexte_in_beiden_sprachen
+    assert texte_de.TEXTE.get(schluessel) and texte_en.TEXTE.get(schluessel), schluessel
+E   AssertionError: fehler.regel_ohne_handgriff
+E   assert (None)
+E    +  where None = <built-in method get of dict object at 0x107748800>('fehler.regel_ohne_handgriff')
+E    +    where <built-in method get of dict object at 0x107748800> = {'kanal.mail': 'E-Mail', 'kanal.whatsapp': 'WhatsApp', 'kanal.signal': 'Signal', 'kanal.imessage': 'iMessage', ...}.get
+E    +      where {'kanal.mail': 'E-Mail', 'kanal.whatsapp': 'WhatsApp', 'kanal.signal': 'Signal', 'kanal.imessage': 'iMessage', ...} = texte_de.TEXTE
+____________ test_dienst_angebot_anlegen_liste_messung_und_zurueck _____________
+tests/test_lernen_regeln.py:550: in test_dienst_angebot_anlegen_liste_messung_und_zurueck
+    angebot = eintrag["regel_angebot"]
+              ^^^^^^^^^^^^^^^^^^^^^^^^
+E   KeyError: 'regel_angebot'
+___________________________ test_dienst_ablehnungen ____________________________
+tests/test_lernen_regeln.py:589: in test_dienst_ablehnungen
+    assert antwort.status == 400
+E   AssertionError: assert 404 == 400
+E    +  where 404 = <ClientResponse(http://127.0.0.1:60367/api/regeln) [404 Not Found]>\n<CIMultiDictProxy('Content-Type': 'application/jso...o-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'X-Robots-Tag': 'noindex, nofollow')>\n.status
+______________ test_dienst_ohne_sitzung_und_fuer_claude_gesperrt _______________
+tests/test_lernen_regeln.py:606: in test_dienst_ohne_sitzung_und_fuer_claude_gesperrt
+    _, _, regel = mit_regel(s, k["mail"])
+                  ^^^^^^^^^^^^^^^^^^^^^^^
+tests/test_lernen_regeln.py:137: in mit_regel
+    return unterhaltungen, eintrag, s.regel_anlegen(eintrag["id"], kennung(wer))
+                                    ^^^^^^^^^^^^^^^
+E   AttributeError: 'Speicher' object has no attribute 'regel_anlegen'. Did you mean: 'code_anlegen'?
+=========================== short test summary info ============================
+FAILED tests/test_lernen_regeln.py::test_ac1_angebot_schon_beim_ersten_mal_ohne_regel_und_ohne_wechsel
+FAILED tests/test_lernen_regeln.py::test_ac1_angebot_auch_nach_frueherem_doch_persoenlich
+FAILED tests/test_lernen_regeln.py::test_ac1_kein_angebot_bei_kontakt_eigener_kennung_oder_geltender_regel
+FAILED tests/test_lernen_regeln.py::test_ac2_regel_sortiert_fruehere_und_kuenftige_unterhaltungen_nach_rundschreiben
+FAILED tests/test_lernen_regeln.py::test_ac2_zweites_anlegen_liefert_dieselbe_regel
+FAILED tests/test_lernen_regeln.py::test_ac2_gruppen_bleiben_wo_sie_sind - Ke...
+FAILED tests/test_lernen_regeln.py::test_ac3_handgriff_muss_ein_geltendes_nicht_persoenlich_des_absenders_sein
+FAILED tests/test_lernen_regeln.py::test_ac3_nicht_regelfaehiger_absender_wird_abgelehnt[bekannter_kontakt]
+FAILED tests/test_lernen_regeln.py::test_ac3_nicht_regelfaehiger_absender_wird_abgelehnt[festlegung]
+FAILED tests/test_lernen_regeln.py::test_ac3_nicht_regelfaehiger_absender_wird_abgelehnt[eigene_kennung]
+FAILED tests/test_lernen_regeln.py::test_ac3_nur_der_betreiber_und_nur_gueltige_eingaben
+FAILED tests/test_lernen_regeln.py::test_ac4_ruecknahme_hebt_die_regel_auf_ohne_zu_loeschen
+FAILED tests/test_lernen_regeln.py::test_ac4_ruecknahme_des_begruendenden_handgriffs_hebt_die_regel_auf
+FAILED tests/test_lernen_regeln.py::test_ac5_doch_persoenlich_hebt_die_regel_auf_und_sie_lebt_ohne_neue_wahl_nicht_wieder_auf
+FAILED tests/test_lernen_regeln.py::test_ac5_rueckgaengig_genau_dieses_doch_persoenlich_stellt_die_regel_wieder_her
+FAILED tests/test_lernen_regeln.py::test_ac6_kontakt_und_festlegung_gehen_der_regel_vor
+FAILED tests/test_lernen_regeln.py::test_ac7_messung_an_erfundenen_daten_nachgerechnet
+FAILED tests/test_lernen_regeln.py::test_ac7_messung_zaehlt_die_geltenden_regeln
+FAILED tests/test_lernen_regeln.py::test_ac8_regeln_neueste_zuerst_mit_absender_ziel_zeit_und_beleg
+FAILED tests/test_lernen_regeln.py::test_ac9_datenbank_der_vorstufe_wird_ohne_verlust_migriert
+FAILED tests/test_lernen_regeln.py::test_ac9_datenmodell_beschreibt_die_tabelle
+FAILED tests/test_lernen_regeln.py::test_ac9_fehlertexte_in_beiden_sprachen
+FAILED tests/test_lernen_regeln.py::test_dienst_angebot_anlegen_liste_messung_und_zurueck
+FAILED tests/test_lernen_regeln.py::test_dienst_ablehnungen - AssertionError:...
+FAILED tests/test_lernen_regeln.py::test_dienst_ohne_sitzung_und_fuer_claude_gesperrt
+25 failed in 0.49s
