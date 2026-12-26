@@ -805,7 +805,7 @@ Spec: `docs/specs/fast/web-app-suche.md` (#39). Seite „Suche“ (`#/suche`): S
 
 - **Suchwort nie in einer Adresse:** Die Seite ruft `POST /api/suche` auf; es steht weder in der Adresse der Schnittstelle noch hinter dem `#`, im Titel oder im Browser-Speicher (nur im Feld und im Arbeitsspeicher der Seite). Ein Test belegt es im echten Browser und im Protokoll des Dienstes.
 - **Hervorheben** über `Speicher.suche(markiert=True)`; die Seite setzt `<mark>` mit `textContent`.
-- **Offen:** Suche im Vorrat ohne Netz (#58).
+- **Suche im Vorrat ohne Netz:** mit #58 gebaut (siehe Stand nach Paket 4f-3).
 
 ## Stand der Technik nach Paket 4e-1 (Einstellungen: Quellen und Gruppen)
 
@@ -832,7 +832,8 @@ Spec: `docs/specs/feature/web-app-vorrat.md`, Abschnitt „Paket 4f-3 (Issue #57
 - **Ohne Netz:** Heute, Überblick, Eingang (mit Filtern und Zahl der Ausgeblendeten) und Unterhaltung lesen aus dem Vorrat; die Leiste zeigt „Ohne Netz · Stand von …“, ändernde Knöpfe sind gesperrt. Die erste gelungene Antwort des Dienstes oder das Ereignis `online` hebt das auf. Ein 5xx auf die Geräteabfrage beim Start gilt wie ein Netzfehler.
 - **Löschregeln:** „Vorrat löschen“ (Rückfrage mit Zahl), „Abmelden“ (mit Ansage, Vorrat vor der Abmeldung weg) und die eigene 401 des Dienstes (JSON `fehler: anmeldung`) löschen; ein Abgleich, der vor dem Löschen begann, verwirft sein Ergebnis. „Person vergessen“ gleicht sofort ab.
 - **Dienst:** Der Schnappschuss trägt je Unterhaltung `wartet_auf_dich` (Regel des Eingangs).
-- **Offen:** Personen, Person, Termine und Suche ohne Netz (#58); Durchlauf im Simulator.
+- **Personen, Person, Termine und Suche ohne Netz** (#58): lesen aus dem Vorrat (`inbox/oberflaeche/vorrat.js`, Schnappschuss um Personen und Termine ergänzt); die Suche läuft lokal, das Suchwort verlässt das Gerät nicht.
+- **Offen:** Durchlauf im Simulator.
 
 ## Stand der Technik nach Paket 6a (Kalenderdaten lesen)
 
