@@ -691,6 +691,7 @@ TEXTE = {
     "web.suche.gefunden.merkmal": "Found in a tag",
     "web.suche.mehr": "Load more matches",
     "web.suche.feld": "Enter a search word",
+    "web.suche.im_vorrat": "Search in the stored copy: only word beginnings from the last 30 days count. With a connection, the search may find more or different results.",
     "web.einstellungen.quellen": "Sources",
     "web.einstellungen.laeuft": "running",
     "web.einstellungen.gestoert": "disrupted",

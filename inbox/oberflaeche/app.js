@@ -37,12 +37,26 @@ function nach64(puffer) {
 
 // ---- Schnittstelle --------------------------------------------------------------------------------------------
 
+const SUCHPFADE = ['/api/suche', '/api/suche/alles'];
+
 async function senden(pfad, daten) {
-  const antwort = await fetch(pfad, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(daten),
-  });
+  // Ohne Netz sucht die Seite gleich im Vorrat, ohne vergebliche Anfrage (#58).
+  const ohne = ohneNetz && SUCHPFADE.includes(pfad) ? await vorrat.suchen(pfad, daten) : null;
+  if (ohne) return ohne;
+  let antwort;
+  try {
+    antwort = await fetch(pfad, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(daten),
+    });
+  } catch (f) {
+    // Nur die Suche, nur bei einem Netzfehler: dieselbe Antwort aus dem Vorrat (#58). Alles andere ändert und braucht Netz.
+    const ergebnis = SUCHPFADE.includes(pfad) ? await vorrat.suchen(pfad, daten) : null;
+    if (!ergebnis) throw f;
+    netzWeg();
+    return ergebnis;
+  }
   if (!antwort.ok) {
     // Der Dienst nennt den Fehler mit seinem Text aus dem Katalog (`meldung`); nie der Rohtext der Antwort.
     const f = new Error(String(antwort.status));
@@ -720,7 +734,7 @@ async function holen(pfad) {
 
 let ohneNetz = false;
 let abmeldend = false; // vom Löschen vor dem Abmelden bis zur Antwort: kein Abgleich legt den Vorrat neu an
-const SPERRBAR = '#app button.knapp:not(.zahl), #app button.knopf';
+const SPERRBAR = '#app button.knapp:not(.zahl), #app button.knopf, #app button.schalter';
 
 // Die eine Prüfstelle für Abgleich und Lesen: Nur 401 mit JSON `fehler: anmeldung` heißt abgemeldet. Netzfehler, 5xx,
 // Umleitung, eine fremde Seite oder 401 in anderer Form löschen nie.
@@ -762,7 +776,8 @@ async function abgleichen() {
   const m = await vorrat.meta();
   let antwort;
   try {
-    antwort = await fetch('/api/vorrat' + (m ? '?stand=' + encodeURIComponent(m.stand) : ''));
+    // Ein Vorrat in anderer Form (#58) wird ganz neu geladen: ohne `stand` kommt immer der Schnappschuss.
+    antwort = await fetch('/api/vorrat' + (m?.format === vorrat.FORMAT ? '?stand=' + encodeURIComponent(m.stand) : ''));
   } catch {
     return netzWeg();
   }
@@ -1789,7 +1804,7 @@ function seitePerson(id) {
             (u.titel || t('web.eingang.ohne_titel')) + ', ' + fmt(t('web.person.seit'), { wann: wann(u.letzte_zeit) })))));
       }
       const kennungen = p.kennungen.map((k) => el('p', { class: 'kennung' }, el('span', { text: kennungName(k.art) + ': ' + k.wert }),
-        ...(p.kennungen.length > 1 ? [trennen(k)] : [])));
+        ...(p.kennungen.length > 1 ? [el('span', {}, trennen(k))] : [])));  // in einer Hülle: gesperrt bleibt der Zeilenabstand gleich (WebKit)
       teile.push(el('h2', { text: t('web.person.kennungen') }), karte(...kennungen));
       const k = p.kontakt;
       const art = zuletzt.unterhaltungen[0]?.konto.kanal;
@@ -1906,7 +1921,7 @@ function suchePerson(p) {
 // Ein Bereich mit Überschrift samt Zahl; ohne Treffer fehlt er ganz.
 function sucheBereich(art, zeilen, liste, mehr) {
   if (!zeilen.length) return [];
-  const knopf = el('button', { type: 'button', class: 'knopf', text: t('web.suche.mehr') });
+  const knopf = el('button', { type: 'button', class: 'knopf', text: t('web.suche.mehr'), 'data-ohne-netz': '' });
   knopf.addEventListener('click', () => { knopf.disabled = true; mehr(); });
   return [el('section', { 'data-bereich': art },
     el('h2', { class: 'abschnitt' }, t('web.suche.bereich.' + art), ' ', el('small', {}, '· ', el('span', { class: 'zahl', text: String(zeilen.length) }))),
@@ -1923,7 +1938,7 @@ function sucheBuendeln(stand, treffer) {
 
 function sucheStandAus(a) {
   const stand = { gebuendelt: new Map(), weiter: a.nachrichten.weiter, personen: a.personen.treffer, personenMehr: a.personen.mehr,
-    termine: a.termine.treffer, termineMehr: a.termine.mehr };
+    termine: a.termine.treffer, termineMehr: a.termine.mehr, imVorrat: a.im_vorrat === true };
   sucheBuendeln(stand, a.nachrichten.treffer);
   return stand;
 }
@@ -1958,7 +1973,7 @@ function seiteSuche() {
     const s = stand || { gebuendelt: new Map(), personen: [], termine: [] };
     const zahlen = { unterhaltungen: s.gebuendelt.size, personen: s.personen.length, termine: s.termine.length };
     summe.textContent = sucheZaehlung(zahlen);
-    platz.replaceChildren(...sucheBereiche(s, weitere));
+    platz.replaceChildren(...(s.imVorrat ? [el('p', { class: 'leise', text: t('web.suche.im_vorrat') })] : []), ...sucheBereiche(s, weitere));
     leerPlatz.replaceChildren(...(!stand || summe.textContent ? []
       : [leerstelle(fmt(t('web.hinweis.suche.keine'), { wort: letzteSuche }), { tipp: t('web.hinweis.suche.keine_tipp') })]));
   }
@@ -2080,8 +2095,8 @@ function terminZeile(x, morgen) {
 }
 
 // Eine Seite lädt nicht: eine Karte mit „Noch einmal“ statt einer Fehlerzeile (#130).
-function ladefehler(hinweise, seite, laden) {
-  hinweise.setzen('laden', { art: 'achtung', titel: fmt(t('web.hinweis.seite_laedt_nicht'), { seite: t('web.nav.' + seite) }),
+function ladefehler(hinweise, seite, laden, text) {
+  hinweise.setzen('laden', { art: 'achtung', titel: fmt(t('web.hinweis.seite_laedt_nicht'), { seite: t('web.nav.' + seite) }), text,
     aktion: { text: t('web.hinweis.noch_einmal'), tun: laden } });
 }
 
@@ -2314,7 +2329,7 @@ function seiteTermine() {
       liste.replaceChildren(...[...tage.values()].flatMap((gruppe) => [
         el('h2', { text: tagKopf(terminBeginn(gruppe[0])) }), el('ul', { class: 'terminliste' }, ...gruppe.map(terminKarte))]));
     } catch {
-      ladefehler(hinweise, 'termine', laden);
+      ladefehler(hinweise, 'termine', laden, t('web.fehler'));  // auch ohne Netz, wenn der Vorrat nichts dazu hat (#58)
     }
   };
   laden();
@@ -2392,7 +2407,7 @@ function seiteTermin(id) {
       const karten = andere.map((k) => teilnehmerKarte(k, x.offen));
       const rest = karten.slice(TEILNEHMER_ZUERST);
       rest.forEach((k) => k.setAttribute('hidden', ''));
-      const mehr = el('button', { type: 'button', class: 'knopf', text: fmt(t('web.termin.mehr'), { n: rest.length }) });
+      const mehr = el('button', { type: 'button', class: 'knopf', text: fmt(t('web.termin.mehr'), { n: rest.length }), 'data-ohne-netz': '' });
       mehr.addEventListener('click', () => { rest.forEach((k) => k.removeAttribute('hidden')); mehr.remove(); });
       bisher.replaceChildren(el('h2', { text: t('web.termin.bisher') }),
         ...(andere.length ? karten : [el('div', { class: 'karte' }, el('b', { text: t('web.termin.nur_du') }), el('p', { class: 'nebenzeile', text: t('web.termin.keine_weiteren') }))]),

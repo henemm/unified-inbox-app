@@ -1,12 +1,14 @@
 // Vorrat auf dem Gerät (#57): die letzten 30 Tage in IndexedDB, damit die App ohne Netz lesen kann.
 // Ein Schnappschuss des Dienstes ersetzt den Vorrat in einer Transaktion, ganz oder gar nicht. Ohne Netz beantwortet
-// `lesen` dieselben Anfragen wie der Dienst, nur für Heute, Überblick, Eingang und Unterhaltung. Keine sichtbaren Texte.
+// `lesen` dieselben Anfragen wie der Dienst für Heute, Überblick, Eingang und Unterhaltung, ab `FORMAT` 2 (#58) auch für
+// Personen, Person, Termine und Termin; `suchen` sucht ohne Netz in den Nachrichten, Personen und Terminen. Keine sichtbaren Texte.
 
 const NAME = 'vorrat';
 const SPEICHER = ['unterhaltungen', 'nachrichten', 'einordnungen', 'personen', 'termine', 'heute', 'meta'];
 const TAGE = 30;
 const TAG = 86400000;
 const ABSCHNITT = 50; // wie ABSCHNITT_VORGABE des Dienstes
+export const FORMAT = 2; // wie `vorrat.FORMAT` des Dienstes: erst ab dieser Form liegen Personen und Termine vollständig vor
 
 const fertig = (r) => new Promise((ok, nein) => { r.onsuccess = () => ok(r.result); r.onerror = () => nein(r.error); });
 const zeitVor = (tage) => new Date(Date.now() - tage * TAG).toISOString().replace(/\.\d+Z$/, 'Z');
@@ -62,7 +64,7 @@ export async function ersetzen(s, zeit, seit) {
       for (const x of s.termine) st('termine').put(x);
       st('heute').put({ id: 'heute', daten: s.heute });
       st('heute').put({ id: 'ueberblick', daten: s.ueberblick });
-      st('meta').put({ id: 'stand', stand: s.stand, zeit });
+      st('meta').put({ id: 'stand', stand: s.stand, zeit, format: s.format });
     } catch (f) {
       tx.abort();
       throw f;
@@ -167,8 +169,129 @@ async function antwort(db, adresse) {
   return { nachrichten: seite.teil.reverse(), weiter: seite.weiter };
 }
 
-// Antwort aus dem Vorrat auf eine Leseanfrage, oder null (Pfad nicht im Vorrat, kein Vorrat).
+// ---- Personen, Person, Termine, Termin (#58) ----------------------------------------------------------------------
+
+const nachBeginn = (a, b) => (a.beginn === b.beginn ? a.id - b.id : a.beginn < b.beginn ? -1 : 1);
+const ohneWartet = ({ wartet_auf_dich: _, ...u }) => u; // `wartet_auf_dich` kommt nur aus dem Eingang des Dienstes
+
+// Die Unterhaltungen zu den Nummern des Dienstes; was nicht im Vorrat liegt (älter als 30 Tage), fehlt.
+async function auswahl(db, ids) {
+  const st = db.transaction('unterhaltungen').objectStore('unterhaltungen');
+  return (await Promise.all(ids.map((i) => fertig(st.get(i))))).filter(Boolean).map(ohneWartet);
+}
+
+const unterhaltungsSeite = (liste, q) => { const { teil, weiter } = abschnitt(liste, q, 'letzte_zeit'); return { unterhaltungen: teil, weiter }; };
+
+// Wie `Speicher.termine`: Beginn im Zeitraum, Teilnehmer `person`, `extern` (einmalig, extern oder ohne Beteiligte), Folge, Anzahl.
+function termineFiltern(liste, q) {
+  const [person, von, bis] = [q.get('person'), q.get('von'), q.get('bis')];
+  const l = liste.filter((x) => (!person || x.teilnehmer.some((k) => k.person?.id === Number(person))) && (!von || x.beginn >= von)
+    && (!bis || x.beginn < bis + 'U') && (q.get('extern') !== '1' || (!x.folge && (x.extern || x.teilnehmer_unbekannt)))).sort(nachBeginn);
+  if (q.get('absteigend') === '1') l.reverse();
+  return q.has('anzahl') ? l.slice(0, Number(q.get('anzahl'))) : l;
+}
+
+// Wie `Speicher.personen_liste`: `q` trifft Namen und Kennungen ohne Groß/Klein; die Reihenfolge ist die Stelle beim Dienst.
+function personenliste(liste, q) {
+  const text = (q.get('q') ?? '').trim().toLowerCase();
+  const passt = (x) => !text || x.person.name.toLowerCase().includes(text) || x.person.kennungen.some((k) => k.wert.toLowerCase().includes(text));
+  return { personen: liste.filter(passt).sort((a, b) => a.liste.rang - b.liste.rang).map((x) => x.liste) };
+}
+
+async function antwortNeu(db, p, q) {
+  if (p === '/api/personenliste') return personenliste(await alle(db, 'personen'), q);
+  if (p === '/api/vorschlaege') return { vorschlaege: [] }; // Zusammenführen ändert und braucht Netz
+  if (p === '/api/termine') return { termine: termineFiltern(await alle(db, 'termine'), q) };
+  const person = q.has('person') ? await eins(db, 'personen', Number(q.get('person'))) : null;
+  if (p === '/api/unterhaltungen') return person && unterhaltungsSeite(await auswahl(db, person.unterhaltungen), q);
+  const offen = { '/api/offen/wartet-auf-mich': 'wartet_auf_mich', '/api/offen/ich-warte': 'ich_warte' }[p];
+  if (offen) return person && unterhaltungsSeite(await auswahl(db, person.offen[offen]), q);
+  const [, art, nummer, teil] = /^\/api\/(personen|termine)\/(\d+)(\/nachschlagen)?$/.exec(p) ?? [];
+  const x = art && (await eins(db, art, Number(nummer)));
+  if (!x) return null;
+  if (art === 'personen') return teil ? x.nachschlagen : { person: x.person };
+  if (teil) return null;
+  const [wartet, ich] = await Promise.all([auswahl(db, x.offen.wartet_auf_mich), auswahl(db, x.offen.ich_warte)]);
+  return { termin: { ...x, offen: { wartet_auf_mich: wartet, ich_warte: ich } } };
+}
+
+// Antwort aus dem Vorrat auf eine Leseanfrage, oder null (Pfad nicht im Vorrat, kein Vorrat, Vorrat in alter Form).
 export const lesen = (pfad) => mit(async (db) => {
-  if (!(await eins(db, 'meta', 'stand'))) return null;
-  return (await antwort(db, new URL(pfad, location.origin))) ?? null;
+  const m = await eins(db, 'meta', 'stand');
+  if (!m) return null;
+  const adresse = new URL(pfad, location.origin);
+  return (await antwort(db, adresse)) ?? (m.format === FORMAT ? await antwortNeu(db, adresse.pathname, adresse.searchParams) : null) ?? null;
+});
+
+// ---- Suche ohne Netz (#58): dieselbe Form wie `/api/suche` und `/api/suche/alles` mit Markierung ------------------------
+
+// Wie `regeln.vergleichstext` und `regeln.vergleichswoerter`: ohne Groß/Klein und ohne Akzente, an Nicht-Wortzeichen getrennt.
+const vergleich = (s) => (s ?? '').normalize('NFKD').toLowerCase().replace(/\p{M}/gu, '');
+const suchwoerter = (q) => vergleich(String(q ?? '').replace(/[^\p{L}\p{N}_]+/gu, ' ')).split(/\s+/).filter(Boolean);
+const WORT = /[\p{L}\p{N}\p{M}]+/gu;
+const woerterIn = (s) => vergleich(s).match(/[\p{L}\p{N}]+/gu) ?? [];
+const begrenzt = (liste, n) => ({ treffer: liste.slice(0, n), mehr: liste.length > n });
+
+// Auszug um die erste Fundstelle (24 Wörter wie `snippet` des Dienstes); jedes Fundwort zwischen U+0002 und U+0003.
+function auszug(roh, ws) {
+  const text = (roh ?? '').replace(/[\x02\x03]/g, '');
+  const worte = [...text.matchAll(WORT)];
+  const trifft = (m) => ws.some((w) => vergleich(m[0]).startsWith(w));
+  const von = Math.max(0, Math.min(worte.findIndex(trifft) - 4, worte.length - 24));
+  const bis = Math.min(worte.length, von + 24);
+  let [s, pos] = von > 0 ? ['…', worte[von].index] : ['', 0];
+  for (const m of worte.slice(von, bis)) {
+    s += text.slice(pos, m.index) + (trifft(m) ? '\x02' + m[0] + '\x03' : m[0]);
+    pos = m.index + m[0].length;
+  }
+  return (s + (bis < worte.length ? '…' : text.slice(pos))).replace(/\s+/g, ' ').trim();
+}
+
+// Nachrichten: jedes Wort ist der Anfang eines Wortes in Betreff oder Text; neueste zuerst, Blättern mit `vor` wie der Dienst.
+async function nachrichtenSuchen(db, ws, q) {
+  const [nachrichten, koepfe] = await Promise.all([alle(db, 'nachrichten'), alle(db, 'unterhaltungen')]);
+  const kopf = new Map(koepfe.map((u) => [u.id, u]));
+  const passt = (n) => { const w = [...woerterIn(n.betreff), ...woerterIn(n.text)]; return ws.every((x) => w.some((y) => y.startsWith(x))); };
+  const { teil, weiter } = abschnitt(nachrichten.filter((n) => kopf.has(n.unterhaltung) && passt(n)), q, 'zeit');
+  const zahl = (f) => woerterIn(f).filter((y) => ws.some((x) => y.startsWith(x))).length;
+  return { treffer: teil.map((n) => {
+    const { id, titel, art, konto } = kopf.get(n.unterhaltung);
+    return { nachricht: n.id, zeit: n.zeit, richtung: n.richtung, betreff: n.betreff, von: n.von, unterhaltung: { id, titel, art, konto },
+      auszug: auszug(zahl(n.text) > zahl(n.betreff) ? n.text : n.betreff, ws) };
+  }), weiter };
+}
+
+// Wie `_fundstellen` des Dienstes: Stehen alle Wörter in einem der Felder, die Namen der Felder mit Treffern, sonst null.
+function fundstellen(ws, felder) {
+  const texte = Object.entries(felder).map(([name, werte]) => [name, werte.filter(Boolean).map(vergleich)]);
+  if (!ws.every((w) => texte.some(([, l]) => l.some((x) => x.includes(w))))) return null;
+  return texte.filter(([, l]) => ws.some((w) => l.some((x) => x.includes(w)))).map(([name]) => name);
+}
+
+// Wie `_personen_treffer` und `_termin_treffer` des Dienstes: Personen nach Kontakt mit Namenstreffern zuerst; Termine
+// erst die kommenden nach Beginn, dann die vergangenen, neueste zuerst.
+async function personenTermineSuchen(db, ws) {
+  const personen = (await alle(db, 'personen')).sort((a, b) => a.liste.rang - b.liste.rang).map(({ person: p, liste }) => ({ ...liste,
+    gefunden_in: fundstellen(ws, { name: [p.name], kennung: p.kennungen.flatMap((k) => [k.wert, k.name]), merkmal: p.merkmale }) }))
+    .filter((x) => x.gefunden_in).sort((a, b) => !a.gefunden_in.includes('name') - !b.gefunden_in.includes('name'));
+  const jetzt = zeitVor(0);
+  const [kommend, vergangen] = [[], []];
+  for (const x of (await alle(db, 'termine')).sort(nachBeginn)) {
+    const leute = [x.veranstalter, ...x.teilnehmer].filter(Boolean).flatMap((k) => [k.wert, k.name]);
+    if (!fundstellen(ws, { titel: [x.titel], ort: [x.ort], leute })) continue;
+    ((x.ganztags ? x.beginn.slice(0, 10) >= jetzt.slice(0, 10) : x.beginn >= jetzt) ? kommend : vergangen).push(x);
+  }
+  return { personen, termine: [...kommend, ...vergangen.reverse()] };
+}
+
+// Antwort wie der Dienst (`im_vorrat` dazu), oder null (kein Vorrat, alte Form, kein Wort). Das Suchwort bleibt im Speicher.
+export const suchen = (pfad, daten) => mit(async (db) => {
+  const ws = suchwoerter(daten?.q);
+  if ((await eins(db, 'meta', 'stand'))?.format !== FORMAT || !ws.length) return null;
+  const anzahl = Number(daten.anzahl) || 20;
+  const q = new URLSearchParams({ anzahl: String(anzahl), ...(pfad === '/api/suche' && daten.vor ? { vor: daten.vor } : {}) });
+  const nachrichten = await nachrichtenSuchen(db, ws, q);
+  if (pfad === '/api/suche') return { ...nachrichten, im_vorrat: true };
+  const { personen, termine } = await personenTermineSuchen(db, ws);
+  return { nachrichten, personen: begrenzt(personen, anzahl), termine: begrenzt(termine, anzahl), im_vorrat: true };
 });

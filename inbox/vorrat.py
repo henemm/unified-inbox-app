@@ -14,6 +14,8 @@ from .speicher import ABSCHNITT_HOECHSTENS, Speicher
 
 TAGE_ZURUECK = 30  # so weit reicht der Vorrat
 TAGE_VORAUS = 14  # Termine: so weit voraus zeigt die Seite Termine
+FORMAT = 2  # Form des Schnappschusses (#58); ein Vorrat in anderer Form wird beim Abgleich ganz neu geladen
+OFFEN = ("wartet_auf_mich", "ich_warte")
 
 
 def _alle(abschnitt, schluessel: str, **angaben) -> list[dict]:
@@ -38,6 +40,26 @@ def _nachrichten(speicher: Speicher, unterhaltung: int, seit: str) -> list[dict]
             return [n for n in liste if n["zeit"] >= seit]
 
 
+def _ids(liste: list[dict]) -> list[int]:
+    return [x["id"] for x in liste]
+
+
+def _person(speicher: Speicher, n: int, liste: dict, jetzt: str) -> dict:
+    """Eine Person für den Vorrat (#58): dazu ihre Zeile der Seite Personen samt Stelle (`rang`), die Nummern ihrer
+    Unterhaltungen und der offenen (nach den Regeln des Speichers, nicht im Browser nachgebaut) und „Wer ist das?“."""
+    alle_von = lambda methode, **mehr: _ids(_alle(lambda **a: methode(person=n, **mehr, **a), "unterhaltungen"))  # noqa: E731
+    return {"person": speicher.person(n), "verlauf": _alle(lambda **a: speicher.verlauf(n, **a), "eintraege"), "liste": liste[n],
+            "unterhaltungen": alle_von(speicher.unterhaltungen),
+            "offen": {w: alle_von(getattr(speicher, w), jetzt=jetzt) for w in OFFEN},
+            "nachschlagen": speicher.nachschlagen_vorschlag(n)}
+
+
+def _termin(speicher: Speicher, termin_id: int, jetzt: str) -> dict:
+    """Ein Termin wie auf der Seite Termin (Kontakt je Teilnehmer); `offen` nur als Nummern, die Unterhaltungen liegen schon im Vorrat."""
+    termin = speicher.termin(termin_id, jetzt)
+    return {**termin, "offen": {w: _ids(termin["offen"][w]) for w in OFFEN}}
+
+
 def schnappschuss(speicher: Speicher, jetzt: str | None = None) -> dict:
     """Alles, was ein Gerät für die letzten 30 Tage braucht. Nicht darin: Einstellungen, Zugänge, Geräte, Kopplungscodes.
     „Nicht für Claude“ gehört dem Betreiber und liegt deshalb im Vorrat. `jetzt` nur für Proben."""
@@ -50,9 +72,10 @@ def schnappschuss(speicher: Speicher, jetzt: str | None = None) -> dict:
     for u in unterhaltungen:
         u["nachrichten"] = _nachrichten(speicher, u["id"], seit)
         u["einordnungen"] = speicher.einordnungen_zur_seite(u["id"])
-    personen = [{"person": speicher.person(n), "verlauf": _alle(lambda **a: speicher.verlauf(n, **a), "eintraege")}
-                for n in speicher.personen_in([u["id"] for u in unterhaltungen])]
-    termine = speicher.termine((ab - timedelta(days=TAGE_ZURUECK)).isoformat(), (ab + timedelta(days=TAGE_VORAUS)).isoformat())
-    return {"stand": stand, "unterhaltungen": unterhaltungen, "personen": personen, "termine": termine,
+    liste = {x["id"]: {**x, "rang": rang} for rang, x in enumerate(speicher.personen_liste())}
+    personen = [_person(speicher, n, liste, jetzt) for n in speicher.personen_in([u["id"] for u in unterhaltungen])]
+    termine = [_termin(speicher, x["id"], jetzt)
+               for x in speicher.termine((ab - timedelta(days=TAGE_ZURUECK)).isoformat(), (ab + timedelta(days=TAGE_VORAUS)).isoformat())]
+    return {"stand": stand, "format": FORMAT, "unterhaltungen": unterhaltungen, "personen": personen, "termine": termine,
             "heute": speicher.heute(jetzt=jetzt),
             "ueberblick": {"ueberblick": speicher.ueberblick(ausfuehrlich=True), "ausnahmen": speicher.ausnahmen()}}
