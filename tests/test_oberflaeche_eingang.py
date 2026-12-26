@@ -421,3 +421,18 @@ async def test_pfeil_oeffnet_nicht_die_unterhaltung(dienst, monat, browser):  # 
         assert await s.evaluate("window.zeileGetippt") == 0
         await zeile.locator("a.zeile").click()
         await s.wait_for_function("(h) => location.hash === h", arg=f"#/unterhaltung/{ziel}")
+
+
+@pytest.mark.parametrize("browser", BROWSER)
+@pytest.mark.parametrize("groesse", [HANDY, RECHNER])
+async def test_pfeil_sitzt_an_der_vorgesehenen_stelle(dienst, monat, browser, groesse):  # #218
+    """Der Pfeil liegt 38 px unter dem oberen Rand der Zeile; die Regel der Seite Unterhaltung darf ihn nicht verschieben."""
+    speicher, _ = monat
+    adressen_setzen(speicher)
+    async with seite(dienst, browser, groesse, angemeldet=True, pfad="/#/eingang") as s:
+        await eingang(s)
+        lagen = await s.evaluate("""() => [...document.querySelectorAll('.bereiche > ul.eingang > li > a.original')].map((p) => {
+          const li = p.parentElement.getBoundingClientRect(), r = p.getBoundingClientRect();
+          return {oben: Math.round(r.top - li.top), rechts: Math.round(li.right - r.right), hoehe: Math.round(r.height)};
+        })""")
+        assert lagen and all(l["oben"] == 38 and l["hoehe"] == 44 for l in lagen), lagen
