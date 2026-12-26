@@ -20,6 +20,13 @@ Stand der Recherche: 23.12.2026, ergänzt am 24.12.2026 (Probe mit echtem Konto)
 - **Gruppen-Chats nur ausgewählt.** Aus Gruppen werden Nachrichten nur gespeichert, wenn die Gruppe in der Web-App ausgewählt wurde (siehe [Gruppen](#gruppen)).
 - **Ausnahmen für Claude.** Jedes Konto kann als „Nicht für Claude“ markiert werden; dann liefert der Konnektor nichts daraus aus ([Datenmodell](datenmodell.md#ausnahmen-für-claude)).
 - **Nichts Instanzspezifisches im Repo.** Welche Konten es im Einzelnen sind, steht samt Zugangsdaten nur in den Einstellungen der Instanz.
+- **Im Original öffnen (#170, #212).** Der Pfeil ↗ in der Zeile öffnet die Unterhaltung in der Original-App, nie die einzelne Nachricht (dafür gibt es bei keinem Chat-Kanal eine Schnittstelle), und verändert an der Quelle nichts. Einen Pfeil gibt es nur bei einer direkten Unterhaltung mit genau einem Gegenüber, dessen Kennung eine Nummer oder Adresse ist; bei Gruppen und unbekannten Kennungen bleibt er weg. Je Kanal:
+  - **E-Mail:** `message://` öffnet die Mail in Apple Mail. Ein Verweis auf die Mail in Gmail im Browser (`rfc822msgid:`) wurde geprüft und nicht gebaut: Er setzt voraus, dass das Konto ein Gmail-Konto ist und im Browser das passende Konto angemeldet ist; beides weiß der Dienst nicht.
+  - **WhatsApp:** `https://wa.me/<Nummer ohne +>` öffnet die Unterhaltung mit der Nummer. Ohne Nummer kein Pfeil.
+  - **Signal:** `https://signal.me/#p/<+Nummer, prozentkodiert>` öffnet die Unterhaltung mit der Nummer. Für Signal-Nutzernamen gibt es kein bekanntes Schema, also kein Pfeil.
+  - **iMessage:** `imessage://<Nummer oder Mailadresse, prozentkodiert>` öffnet die Unterhaltung in „Nachrichten“.
+  - **LinkedIn:** kein Pfeil. Die Schnittstelle liefert nur eine eigene Gesprächskennung, keine Adresse, die in LinkedIn die Unterhaltung öffnet; die Profiladresse öffnete das Profil statt der Unterhaltung.
+  - Die Regel für WhatsApp und Signal ist fertig und getestet; sie wirkt, sobald der Abrufer über Beeper gebaut ist ([Probe mit echtem Konto (#5)](#probe-mit-echtem-konto-5)).
 
 ## E-Mail
 

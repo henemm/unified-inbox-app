@@ -485,3 +485,15 @@ async def test_protokoll_nennt_nur_die_fehlerart(aiohttp_client, speicher, konto
         assert art in protokoll, art
     for verboten in (GEHEIM, ANNAHME, LESEN, beispiel.IDA_TELEFON, "GUID-ERFUNDEN", "127.0.0.1"):
         assert verboten not in protokoll, verboten
+
+
+# ---- Verweis „Im Original öffnen“ (#212, AC-3) ------------------------------------------------------------------------
+
+@pytest.mark.parametrize("mehr, erwartet", [
+    ({"chat_identifier": "+491515550101", "participants": ["+491515550101"], "handle": "+491515550101"}, "imessage://%2B491515550101"),
+    ({"chat_identifier": "anna@beispiel.example", "participants": ["anna@beispiel.example"], "handle": "anna@beispiel.example"},
+     "imessage://anna%40beispiel.example"),
+    ({"style": 43, "participants": ["+491515550101", "+491515550102"]}, ""),
+])
+def test_zeile_traegt_die_adresse_der_unterhaltung(mehr, erwartet):
+    assert annahme_imessage._abbilden(zeile(60, **mehr), "49")["adresse"] == erwartet

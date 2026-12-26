@@ -169,11 +169,13 @@ def _abbilden(z, vorwahl: str) -> dict:
     for kennung in [*beteiligte, *([handle] if handle else [])]:
         regeln.kennung_lesen(KANAL, kennung, vorwahl)  # wirft Fehler, wenn die Kennung nicht taugt
     von_mir = bool(z["is_from_me"])
-    return {"kennung": guid, "zeit": _zeit(z.get("date")), "richtung": "ausgehend" if von_mir else "eingehend",
+    art = "gruppe" if z.get("style") == GRUPPE_STIL else "direkt"
+    gegenueber = list(dict.fromkeys([*beteiligte, *([handle] if handle else [])]))
+    return {"adresse": regeln.original_adresse(KANAL, art, gegenueber, vorwahl),"kennung": guid, "zeit": _zeit(z.get("date")), "richtung": "ausgehend" if von_mir else "eingehend",
             "text": text or text_aus_attributed_body(z.get("attributedBody")), "anhaenge": _anhaenge(z.get("attachments")),
             "von": None if von_mir or not handle else {"art": KANAL, "wert": handle},
             "unterhaltung": {"kennung": chat, "titel": regeln.text_lesen(z.get("display_name"), 300, "eingabe", kuerzen=True),
-                             "art": "gruppe" if z.get("style") == GRUPPE_STIL else "direkt",
+                             "art": art,
                              "beteiligte": [{"art": KANAL, "wert": k} for k in beteiligte]}}
 
 
