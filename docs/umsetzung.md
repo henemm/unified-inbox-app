@@ -813,7 +813,7 @@ Spec: `docs/specs/fast/web-app-einstellungen-quellen-gruppen.md` (#46, Teil von 
 
 - **Schnittstelle:** `POST /api/gruppen/{id}/waehlen` (`Speicher.gruppe_waehlen`) und `POST /api/konten/{id}/aendern` (nur `nicht_fuer_claude`, `Speicher.konto_nicht_fuer_claude`, wirkt sofort in jedem Werkzeug des Konnektors).
 - **Löschen nach 30 Tagen** (bisher nicht gebaut): `Speicher.abgewaehlte_gruppen_loeschen` beim Start und alle 6 Stunden; die Rückfrage der Seite verspricht nur, was geschieht.
-- **Offen:** Version, Aktualisieren (#16); der Vorrat ist mit #57 gebaut (siehe Paket 4f-3).
+- **Version und Aktualisieren:** mit #55 gebaut (siehe `docs/web-app.md`, „Installierbar und Versionshinweis“); der Vorrat ist mit #57 gebaut (siehe Paket 4f-3).
 
 ## Stand der Technik nach Paket 4e-2 (Einstellungen: Geräte, Zugänge von Claude, Abmelden)
 
