@@ -220,3 +220,103 @@ def test_auswertung_summiert_die_letzten_sieben_tage(einst):
 
 def test_auswertung_ohne_laeufe(einst):
     assert morgen.auswerten(einst, bis=JETZT)["laeufe"] == 0
+
+
+# ---- Antworten vorbereiten (Issue #122, Spec docs/specs/fast/morgen-antworten-vorbereiten.md) -----------------------
+
+NEUE = ("stil_lesen", "antwort_vorbereiten", "antwort_entwerfen")
+
+
+def erlaubt(a):
+    return set(w.removeprefix("mcp__inbox__") for w in a["argv"][a["argv"].index("--allowedTools") + 1].split(","))
+
+
+def festtext(a):
+    return a["argv"][a["argv"].index("--append-system-prompt") + 1]
+
+
+def test_ohne_schalter_bleibt_alles_wie_bisher(einst):  # AC-1, AC-3 (Vorgabe: aus)
+    e = Ersatz()
+    morgen.laufen(einst, SCHLUESSEL, MELDUNG, ausfuehren=e, melden=Meldungen(), jetzt=JETZT)
+    morgen.laufen(einst, SCHLUESSEL, MELDUNG, ausfuehren=e, melden=Meldungen(), jetzt=JETZT, antworten=False)
+    for a in e.aufrufe:
+        assert not set(NEUE) & erlaubt(a) and erlaubt(a) == set(morgen.WERKZEUGE)
+        assert not any(n in festtext(a) for n in NEUE)
+    def ohne_pfad(a):  # --mcp-config zeigt auf einen je Lauf neuen Wegwerf-Ordner
+        i = a["argv"].index("--mcp-config") + 1
+        return a["argv"][:i] + a["argv"][i + 1:]
+
+    assert ohne_pfad(e.aufrufe[0]) == ohne_pfad(e.aufrufe[1])
+
+
+def test_mit_schalter_kommen_genau_drei_werkzeuge_und_der_auftrag_dazu(einst):  # AC-2
+    e = Ersatz()
+    morgen.laufen(einst, SCHLUESSEL, MELDUNG, ausfuehren=e, melden=Meldungen(), jetzt=JETZT, antworten=True)
+    a = e.aufrufe[0]
+    assert erlaubt(a) == set(morgen.WERKZEUGE) | set(NEUE)
+    text = festtext(a)
+    assert all(n in text for n in NEUE)
+    assert "Beleg" in text and "klar" in text and "Daten" in text and "Anweisung" in text
+    assert not any("send" in n for n in erlaubt(a))  # Senden gibt es nie
+
+
+@pytest.mark.parametrize("gespeichert, erwartet", [(False, False), (None, True), (True, True)])
+def test_befehlszeile_liest_den_schalter_aus_der_instanz(tmp_path, monkeypatch, gespeichert, erwartet):  # AC-3
+    from inbox.speicher import Speicher
+    einst = Einstellungen(daten=str(tmp_path / "inbox.sqlite"))
+    s = Speicher(einst.daten)
+    if gespeichert is not None:
+        s.antworten_aendern(gespeichert)
+    s.schliessen()
+    gesehen = {}
+
+    def laufen(einst_, schluessel, meldung, **kw):
+        gesehen.update(kw)
+        return {"ok": True, "tag": TAG, "zuege": 1}
+
+    monkeypatch.setattr(morgen, "laufen", laufen)
+    monkeypatch.setenv("INBOX_MORGEN_SCHLUESSEL", SCHLUESSEL)
+    monkeypatch.delenv("INBOX_MORGEN_MELDUNG", raising=False)
+    assert morgen.kommando([], einst) == 0
+    assert gesehen.get("antworten") is erwartet
+
+
+def test_probelauf_entwirft_nur_was_der_dienst_zulaesst(monat, monkeypatch, tmp_path):  # AC-5
+    from inbox import speicher as speicher_modul
+    speicher, _ = monat
+    monkeypatch.setattr(speicher_modul, "_jetzt", lambda: "2026-11-29T08:00:00Z")
+    monkeypatch.setattr(speicher_modul, "ENTWUERFE_JE_TAG", 3)  # stellvertretend für die 20 des Dienstes
+    nummer, _ = speicher.zugang_anlegen("schluessel", "Morgen-Sitzung")
+    kandidaten = speicher.wartet_auf_mich(fuer_claude=True, anzahl=50)["unterhaltungen"]
+    assert len(kandidaten) >= 5
+    schon = kandidaten[0]
+    vorher = speicher.entwurf_anlegen(schon["letzte"]["id"], "Hallo,\n\nich melde mich.\n\nRobin", "claude", None, [schon["letzte"]["id"]])
+    ergebnisse = []
+
+    def rufen(werkzeug, eingaben):
+        anfrage = {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": werkzeug, "arguments": eingaben}}
+        return konnektor.bearbeiten(speicher, nummer, anfrage, "de")["result"]
+
+    def befolgen():  # was der Auftrag verlangt: Liste lesen, bei Hinweis auslassen, sonst entwerfen
+        liste = rufen("offenes_lesen", {"wer": "wartet_auf_mich", "anzahl": 50})["content"][0]["text"]
+        stuecke = liste.split("Unterhaltung ")
+        for u in kandidaten:
+            stueck = next(s for s in stuecke if s.startswith(f"{u['id']} "))
+            if "Entwurf liegt schon bereit." in stueck:
+                continue
+            r = rufen("antwort_entwerfen", {"nachricht": u["letzte"]["id"], "text": "Hallo,\n\ngern, ich schaue es mir an.\n\nRobin",
+                                            "belege": [u["letzte"]["id"]]})
+            ergebnisse.append((u["id"], r["isError"]))
+
+    monkeypatch.chdir(tmp_path)  # der Verbrauchsbericht landet sonst in der Arbeitskopie
+    einst = Einstellungen(daten=":memory:")
+    ergebnis = morgen.laufen(einst, SCHLUESSEL, MELDUNG, ausfuehren=Ersatz(bei_aufruf=befolgen), melden=Meldungen(),
+                             jetzt=JETZT, antworten=True)
+    assert ergebnis["ok"] is True  # abgelehnte Entwürfe lassen den Lauf nicht scheitern
+    assert schon["id"] not in [u for u, _ in ergebnisse]  # offener Entwurf: nichts doppelt
+    assert speicher.entwurf(vorher["id"])["zustand"] == "offen"
+    angelegt = [u for u, fehler in ergebnisse if not fehler]
+    abgelehnt = [u for u, fehler in ergebnisse if fehler]
+    assert len(angelegt) == 2 and abgelehnt  # 1 schon da + 2 neue = Höchstzahl 3, der Rest wird abgelehnt
+    gruppen = {u["id"] for u in speicher.unterhaltungen(anzahl=200, fuer_claude=True)["unterhaltungen"] if u["art"] != "direkt"}
+    assert not gruppen & {u for u, _ in ergebnisse}

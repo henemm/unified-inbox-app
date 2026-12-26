@@ -254,6 +254,7 @@ TEXTE = {
     "konnektor.antwort.fruehere": "Earlier mails from me to this person ({anzahl}, newest first):",
     "konnektor.antwort.keine_fruehere": "Earlier mails from me to this person: none.",
     "konnektor.entwurf.angelegt": "Draft {nummer} is stored under message {nachricht} · goes to {empfaenger} · assumptions: {annahmen}. I see it in the web app and send it myself; you cannot send.",
+    "konnektor.entwurf.bereit": "A draft is already waiting.",
     "konnektor.entwurf.pruefen": "Check carefully, these values appear neither in the conversation nor in my mails:",
     "konnektor.entwurf.fund.adresse": "Address: {wert}",
     "konnektor.entwurf.fund.link": "Link: {wert}",

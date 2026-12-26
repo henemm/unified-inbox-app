@@ -109,6 +109,8 @@ def _liste(liste: list[dict], marke: str | None, sprache: str) -> tuple[str, dic
     zeilen, personen = [], []
     for u in liste:
         zeilen.append(_unterhaltung_kopf(u, sprache, personen))
+        if u.get("entwurf_bereit"):  # nur in offenes_lesen (#122): hier nicht noch einmal entwerfen
+            zeilen.append(texte.text(sprache, "konnektor.entwurf.bereit"))
         if u["letzte"] or u["titel"]:
             titel = texte.text(sprache, "konnektor.titel", titel=_kopf(u["titel"])) if _kopf(u["titel"]) else ""
             zeilen.append(_bereich(u["letzte"] and u["letzte"]["auszug"], titel))
@@ -278,7 +280,8 @@ def offenes_lesen(speicher: Speicher, e: dict, sprache: str) -> tuple[str, dict]
         return _zusagen(speicher.zusagen(person=e.get("person"), fuer_claude=True), sprache)
     if wer == "ohne_woher":
         return _ohne_woher(speicher.ohne_woher(fuer_claude=True), sprache)
-    abschnitt = getattr(speicher, wer)(vor=e.get("weiter"), person=e.get("person"), fuer_claude=True)
+    anzahl = {"anzahl": e["anzahl"]} if "anzahl" in e else {}
+    abschnitt = getattr(speicher, wer)(vor=e.get("weiter"), person=e.get("person"), fuer_claude=True, **anzahl)
     return _liste(abschnitt["unterhaltungen"], abschnitt["weiter"], sprache)
 
 
@@ -561,7 +564,8 @@ WERKZEUGE = {
     "person_lesen": Werkzeug("konnektor.werkzeug.person_lesen", _schema(
         {"person": {"type": "integer"}}, ("person",)), person_lesen),
     "offenes_lesen": Werkzeug("konnektor.werkzeug.offenes_lesen", _schema({
-        "wer": {"type": "string", "enum": list(OFFEN_ARTEN)}, "person": {"type": "integer"}, "weiter": _WEITER}), offenes_lesen),
+        "wer": {"type": "string", "enum": list(OFFEN_ARTEN)}, "person": {"type": "integer"}, "anzahl": _NUMMER, "weiter": _WEITER}),
+        offenes_lesen),
     "termine_lesen": Werkzeug("konnektor.werkzeug.termine_lesen", _schema(
         {"von": {"type": "string"}, "bis": {"type": "string"}}), termine_lesen),
     "einschaetzung_setzen": Werkzeug("konnektor.werkzeug.einschaetzung_setzen", _schema({

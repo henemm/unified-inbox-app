@@ -3073,8 +3073,10 @@ class Speicher:
             if len(zeilen) > anzahl:
                 break
         mehr, zeilen = len(zeilen) > anzahl, zeilen[:anzahl]
-        return {"unterhaltungen": [self._unterhaltung_aus(z, fuer_claude) for z in zeilen],
-                "weiter": _marke(zeilen[-1]["letzte_zeit"], zeilen[-1]["id"]) if mehr else None}
+        liste = [self._unterhaltung_aus(z, fuer_claude) for z in zeilen]
+        if fuer_claude:  # Hinweis für Claude (#122): offener, nicht veralteter Entwurf, gleich von wem; sonst fehlt das Feld
+            liste = [{**u, "entwurf_bereit": True} if self._entwurf_bereit(u["id"]) else u for u in liste]
+        return {"unterhaltungen": liste, "weiter": _marke(zeilen[-1]["letzte_zeit"], zeilen[-1]["id"]) if mehr else None}
 
     def wartet_auf_mich(self, vor: str | None = None, anzahl: int = ABSCHNITT_VORGABE, person: int | None = None,
                         jetzt: str | None = None, fuer_claude: bool = False) -> dict:
