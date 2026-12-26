@@ -365,6 +365,41 @@ def test_zusammenfuehren_buendelt_kennungen_merkmale_notizen_und_ausnahme(mehmet
     assert [e["art"] for e in s.verlauf(per_mail["id"])["eintraege"]][0] == "zusammengefuehrt"
 
 
+def _woher_zeilen(s, person):
+    return [(z["wer"], z["text"], z["stand"]) for z in s.db.execute(
+        "SELECT wer, text, stand FROM einordnungen WHERE art = 'woher' AND person_id = ? ORDER BY id", (person,))]
+
+
+def test_zusammenfuehren_nimmt_den_woher_text_mit_und_laesst_sich_zuruecknehmen(mehmet):
+    s, konten = mehmet
+    # Ziel leer: Der Text der Quelle wandert mit und gilt dort.
+    a, b = paar(s)
+    s.woher_setzen(b["id"], "Vom Lindenhof-Fest")
+    nummer = s.personen_zusammenfuehren(a["id"], b["id"])["zusammenfuehrung"]
+    assert s.person(a["id"])["woher"]["text"] == "Vom Lindenhof-Fest" and _woher_zeilen(s, a["id"]) == [("ich", "Vom Lindenhof-Fest", "gilt")]
+    s.zusammenfuehrung_zuruecknehmen(nummer)
+    assert _woher_zeilen(s, a["id"]) == [] and _woher_zeilen(s, b["id"]) == [("ich", "Vom Lindenhof-Fest", "gilt")]
+    # Beide haben einen Text vom Betreiber: Der des Ziels gilt, der andere bleibt als ersetzt im Verlauf.
+    s.woher_setzen(a["id"], "Elektriker")
+    nummer = s.personen_zusammenfuehren(a["id"], b["id"])["zusammenfuehrung"]
+    assert _woher_zeilen(s, a["id"]) == [("ich", "Vom Lindenhof-Fest", "ersetzt"), ("ich", "Elektriker", "gilt")]
+    s.zusammenfuehrung_zuruecknehmen(nummer)
+    assert _woher_zeilen(s, a["id"]) == [("ich", "Elektriker", "gilt")] and _woher_zeilen(s, b["id"]) == [("ich", "Vom Lindenhof-Fest", "gilt")]
+
+
+def test_zusammenfuehren_laesst_einen_betreibertext_nie_hinter_einem_claude_text_verschwinden(mehmet):
+    s, konten = mehmet
+    a, b = paar(s)
+    with s._schreiben() as db:
+        db.execute("INSERT INTO einordnungen (art, person_id, text, wer, am) VALUES ('woher', ?, 'Vermutlich Handwerker', 'claude', 'x')", (a["id"],))
+    s.woher_setzen(b["id"], "Mein Elektriker")
+    nummer = s.personen_zusammenfuehren(a["id"], b["id"])["zusammenfuehrung"]
+    assert s.person(a["id"])["woher"]["text"] == "Mein Elektriker"
+    assert _woher_zeilen(s, a["id"]) == [("claude", "Vermutlich Handwerker", "ersetzt"), ("ich", "Mein Elektriker", "gilt")]
+    s.zusammenfuehrung_zuruecknehmen(nummer)
+    assert _woher_zeilen(s, a["id"]) == [("claude", "Vermutlich Handwerker", "gilt")] and _woher_zeilen(s, b["id"]) == [("ich", "Mein Elektriker", "gilt")]
+
+
 def test_eine_falsche_zusammenfuehrung_laesst_sich_vollstaendig_zuruecknehmen(monat):
     # Fertig-Kriterium des Pakets. Im Beispielmonat: Jonas Albrecht (drei bestätigte Kennungen, Notiz, Merkmale) und
     # Svenja Thal (von selbst entstanden) werden fälschlich zusammengeführt.
