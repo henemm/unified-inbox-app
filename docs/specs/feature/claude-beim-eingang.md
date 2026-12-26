@@ -193,7 +193,7 @@ Für die Wissensschicht wurden beide Wege an 51 erfundenen Unterhaltungen erprob
 3. **Eingangslauf:** Warteschlange „zu bewerten“, Einheit unter `inbox`, zwei Minuten Ruhe, höchstens zwei gleichzeitig, Wiederholen, Ausfallmeldung über den Wächter, Verbrauchszeile, Erfolgsmeldung; Sammellauf für Rundschreiben je Stunde.
 4. **Eingang und Unterhaltung in der Web-App** nach dem freigegebenen Entwurf: Gruppen, Zeile mit Kurzfassung und Marken, Assistenz-Karte, Verlauf als Auszüge, Original auf Tipp, „Stimmt nicht“, Rückfall-Hinweis.
 5. **Antworten bewerten und unterstützen:** Knöpfe „Antwort entwerfen lassen“, „Später bis …“ (mit Vorschlag aus der Bewertung), „An Vertretung schreiben“ (nur Entwurf); Hinweis an Terminen mit Abwesenden.
-6. **Wissensschicht:** Tabellen für Extrakte, Akten (Person, Vorgang), Verweise und Fassungen; Konnektor-Werkzeuge; Pflege im Eingangslauf; ADR 0005.
+6. **Wissensschicht (erledigt, #306 bis #311, ADR 0005):** Tabellen für Extrakte, Akten (Person, Vorgang), Verweise und Fassungen; Konnektor-Werkzeuge; Pflege im Eingangslauf; ADR 0005.
 7. **Seiten Vorgänge und Person-Akte** in der Web-App, Umbenennen und Zusammenlegen mit einem Tipp; Morgen-Sitzung schlägt Doppelte vor.
 8. **Schalter aus #271 umdrehen**, #175 auf Claude-Fassung als Normalfall.
 9. **Beobachtung im Betrieb:** zwei Wochen „Stimmt nicht“ je Merkmal und Verbrauch je Woche, Bericht mit Regel-Spalte; danach Takt und Modell bestätigen.
