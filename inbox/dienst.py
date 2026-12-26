@@ -20,7 +20,7 @@ from datetime import datetime
 
 from aiohttp import web
 
-from . import abruf_kalender, abruf_linkedin, abruf_mail, annahme_imessage, konnektor, nachschlagen, oauth, regeln, seiten, senden, texte, vorrat
+from . import abruf_kalender, abruf_linkedin, abruf_mail, annahme_imessage, konnektor, nachschlagen, notiz_job, oauth, regeln, seiten, senden, texte, vorrat
 from .anmeldung import Anmeldung
 from .bremse import HAEUFUNG_FEHLER, HAEUFUNG_FENSTER, Bremse, Haeufung, herkunft, kurzwert
 from .einstellungen import Einstellungen
@@ -227,7 +227,12 @@ async def stand(anfrage: web.Request) -> web.Response:
 
 async def konten(anfrage: web.Request) -> web.Response:
     _angaben(anfrage, set())
-    return _antwort({"konten": anfrage.app[SPEICHER].konten()})
+    speicher = anfrage.app[SPEICHER]
+    konten = speicher.konten()
+    for k in konten:  # Notizen im Kalender, die nicht geschrieben werden konnten (#76); nur wenn es welche gibt
+        if k["kanal"] == "kalender" and (n := notiz_job.notiz_fehler(speicher, k["id"])):
+            k["notiz_fehler"] = n
+    return _antwort({"konten": konten})
 
 
 def _null_eins(angaben: dict, name: str) -> bool:
@@ -1139,7 +1144,7 @@ def app_bauen(einstellungen: Einstellungen, speicher: Speicher | None = None, ve
                 speicher, konto_id, zugang, takt=einstellungen.mail_takt, rueckblick=einstellungen.mail_rueckblick, verbinden=verbinden)))
         for konto_id, zugang in kalender:
             abrufe.append(asyncio.create_task(abruf_mail.schleife(
-                speicher, konto_id, zugang, takt=einstellungen.kalender_takt, abruf=abruf_kalender.abrufen,
+                speicher, konto_id, zugang, takt=einstellungen.kalender_takt, abruf=notiz_job.abrufen if zugang.art == "caldav" else abruf_kalender.abrufen,
                 rueckblick=einstellungen.kalender_rueckblick, vorschau=einstellungen.kalender_vorschau)))
         abrufe.append(asyncio.create_task(_gruppen_aufraeumen(speicher)))
         if app[MITTEILUNGEN].verfuegbar():  # der Wächter der Mitteilungen (#27), nur mit INBOX_ADRESSE

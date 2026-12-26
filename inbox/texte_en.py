@@ -740,6 +740,7 @@ TEXTE = {
     "web.einstellungen.gestoert": "disrupted",
     "web.einstellungen.abruf": "Last fetched {dauer} ago",
     "web.einstellungen.seit_stoerung": "No connection for {dauer}",
+    "web.einstellungen.notiz_fehler": "Details about the person could not be written to all appointments (open: {n}).",
     "web.einstellungen.zustand_neu": "Not fetched yet",
     "web.einstellungen.zustand_angehalten": "Paused",
     "web.einstellungen.gruppen": "Groups",

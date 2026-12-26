@@ -143,7 +143,7 @@ def test_ac1_angebot_schon_beim_ersten_mal_ohne_regel_und_ohne_wechsel(welt):
     """GIVEN Möbelhaus Brandt, regelfähig, mit zwei Unterhaltungen und noch keinem Handgriff
     WHEN der Betreiber in einer davon zum ersten Mal „Nicht persönlich“ macht
     THEN enthält die Antwort das Angebot mit Absender, Ziel und der ID dieses Handgriffs; es entsteht keine Regel und
-    keine Unterhaltung wechselt den Bereich."""
+    keine weitere Unterhaltung wechselt den Bereich (nur diese eine steht nach #251 unter „Rundschreiben“)."""
     s, k = welt
     erste, zweite = mail(s, k["mail"], BRANDT), mail(s, k["mail"], BRANDT)
     mail(s, k["mail"], ANNA)
@@ -154,7 +154,10 @@ def test_ac1_angebot_schon_beim_ersten_mal_ohne_regel_und_ohne_wechsel(welt):
                                         "ziel": "rundschreiben", "handgriff": eintrag["id"]}
     assert "quark" not in str(eintrag["regel_angebot"]) and "Geheimer" not in str(eintrag["regel_angebot"])
     assert s.regeln() == [] and zahl_der_regeln(s) == 0
-    assert einteilung(s) == vorher and bereich(s, zweite) in PERSOENLICH
+    ohne_erste = {name: [u for u in ids if u != erste] for name, ids in vorher.items()}
+    nachher = einteilung(s)
+    assert {name: [u for u in ids if u != erste] for name, ids in nachher.items()} == ohne_erste
+    assert bereich(s, erste) == "rundschreiben" and bereich(s, zweite) in PERSOENLICH
 
 
 def test_ac1_angebot_auch_nach_frueherem_doch_persoenlich(welt):
@@ -387,8 +390,8 @@ def test_ac4_ruecknahme_des_begruendenden_handgriffs_hebt_die_regel_auf(welt):
     sich keine Regel mehr anlegen."""
     s, k = welt
     unterhaltungen = [mail(s, k["mail"], BRANDT) for _ in range(2)]
+    vorher = einteilung(s)  # vor dem Handgriff: seine Rücknahme hebt auch das Wegsortieren der einen Mail auf (#251)
     eintrag = s.handgriff("nicht_persoenlich", unterhaltungen[0])
-    vorher = einteilung(s)
     regel = s.regel_anlegen(eintrag["id"], kennung(BRANDT))
     s.handgriff_zuruecknehmen(eintrag["id"])
     assert s.regeln() == [] and regel_zeile(s, regel["id"])["aufgehoben"]
@@ -418,7 +421,9 @@ def test_ac5_doch_persoenlich_hebt_die_regel_auf_und_sie_lebt_ohne_neue_wahl_nic
     wieder = s.handgriff("nicht_persoenlich", unterhaltungen[2])
     assert s.regeln() == [] and regel_zeile(s, regel["id"])["aufgehoben"]
     assert wieder["regel_angebot"]["handgriff"] == wieder["id"]
-    assert all(bereich(s, u) in PERSOENLICH for u in unterhaltungen)
+    # Ohne Regel zählt je Unterhaltung nur ihr eigenes „Nicht persönlich“ (#251): die ohne bleibt persönlich.
+    assert bereich(s, unterhaltungen[1]) in PERSOENLICH
+    assert [bereich(s, u) for u in (unterhaltungen[0], unterhaltungen[2])] == ["rundschreiben", "rundschreiben"]
 
 
 def test_ac5_rueckgaengig_genau_dieses_doch_persoenlich_stellt_die_regel_wieder_her(welt):
@@ -449,7 +454,8 @@ def test_ac5_festlegung_als_persoenlich_hebt_die_regel_auf_und_ihr_aufheben_bele
     assert all(bereich(s, u) in PERSOENLICH for u in unterhaltungen)
     s.absender_persoenlich(kennung(BRANDT), False)
     assert s.regeln() == [] and regel_zeile(s, regel["id"])["aufgehoben"]
-    assert all(bereich(s, u) in PERSOENLICH for u in unterhaltungen)
+    # Ohne Regel zählt je Unterhaltung nur ihr eigenes „Nicht persönlich“ (#251): die ohne bleibt persönlich.
+    assert bereich(s, unterhaltungen[1]) in PERSOENLICH and bereich(s, unterhaltungen[0]) == "rundschreiben"
 
 
 def test_ac5_rueckgaengig_genau_der_festlegung_stellt_die_regel_wieder_her(welt):

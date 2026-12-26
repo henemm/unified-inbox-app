@@ -1210,6 +1210,17 @@ Spec: `docs/specs/feature/termin-angaben-zur-person.md`. P1 ist nur der Unterbau
 - **Abruf (`inbox/abruf_kalender.py`):** Bei CalDAV merkt der Abruf Adresse und ETag je einmaligem Termin im Schreibzustand (`_quelle_merken`, schreibt nur bei Änderung). Der Abruf bleibt rein lesend; `termin_aufnehmen` liest DESCRIPTION weiterhin nicht.
 - **Tests:** `tests/test_termin_notiz.py` sowie die Tests zu Speicher und Abruf.
 
+## Stand der Technik nach #76, Paket P2 (Schreiben in den Kalender)
+
+Spec: `docs/specs/feature/termin-angaben-zur-person.md`. P2 schreibt, aber nur bei Kalendern der Art caldav mit `INBOX_KALENDER_<KENNUNG>_NOTIZ=ja` (Vorgabe nein). Die Probe P0 am echten Kalender und P3 (ADR 0003, Regeltexte, Betriebshinweis) stehen aus.
+
+- **Schreiben (`inbox/schreiben_kalender.py`):** `notiz_setzen` liest den Termin per CalDAV (GET), ersetzt nur den Abschnitt zwischen den Marken in DESCRIPTION und schreibt mit `If-Match` auf den ETag zurück (PUT); alles andere im Termin bleibt unberührt. Stimmt der Prüfwert schon, wird nichts geschrieben. Fehler stehen als Kurzcode im Schreibzustand (`fehler`, z. B. `termin`), nie im Abruf.
+- **Job (`inbox/notiz_job.py`):** läuft nach einem gelungenen Abruf des Kalenders und gleicht einmalige, nicht abgesagte, künftige Termine mit externen Personen ab; Personen mit „Nicht für Claude“, vergessene und nicht zugeordnete erscheinen nie. Wo keine Person mehr bleibt, wird der Abschnitt entfernt; bei Schalter nein entfernt der Job alle eigenen Abschnitte und löscht den Schreibzustand. `notiz_fehler` zählt die Termine mit Schreibfehler für die Anzeige der Konten.
+- **Speicher/Abruf:** `schreibzustand_entfernen` neu; `_quelle_merken` setzt `fehler=termin` zurück und markiert den Prüfwert als `veraltet:`, wenn sich der ETag an der Quelle geändert hat, damit der Job neu schreibt.
+- **Einstellungen/Dienst/Oberfläche:** Schalter `notiz` je Kalender (`betrieb/einstellungen.beispiel`), Anzeige der Schreibfehler am Konto; Texte in Deutsch und Englisch.
+- **Tests:** `tests/test_schreiben_kalender.py`, `tests/test_notiz_job.py`, Ergänzungen in `tests/test_speicher.py`.
+- **Für P3 offen:** Entfernen eines Kalenders aus den Einstellungen lässt Abschnitte stehen; `docs/betrieb.md` muss sagen: erst Schalter nein, dann streichen.
+
 ## Stand der Technik nach #235 (Woher der Teilnehmer am Termin, Paket 1)
 
 Spec: `docs/specs/feature/intro-herkunft.md`. Baut auf #69 auf; keine Schemaänderung, keine neue Abhängigkeit, keine neue schreibende Web-Adresse.

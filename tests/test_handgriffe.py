@@ -458,3 +458,49 @@ async def test_dienst_spaeter_mit_bis_und_ohne_antwort(dienst):  # AC-1, AC-2, A
     assert s.unterhaltung(u)["spaeter"] is None
     zweite = await client.post(f"/api/handgriffe/{neu['id']}/zurueck", json={}, headers=MIT)
     assert zweite.status == 400 and (await zweite.json())["fehler"] == "handgriff_zurueck"
+
+
+def _bereich_von(s, u) -> str:
+    """In welchem Bereich des Eingangs die Unterhaltung steht (wartet, persoenlich_neu, rundschreiben, meldungen)."""
+    b = s.bereiche()
+    for name in ("wartet", "persoenlich_neu", "rundschreiben"):
+        if u in {x["id"] for x in b[name]["unterhaltungen"]}:
+            return name
+    if u in {x["id"] for x in b["meldungen"]["braucht_dich"] + b["meldungen"]["nichts_zu_tun"]}:
+        return "meldungen"
+    return "nirgends"
+
+
+def test_nicht_persoenlich_sortiert_die_eine_unterhaltung_sofort_zu_rundschreiben_auch_ohne_regel(welt):
+    """#251: Ohne festgelegten Absender wirkt der Handgriff trotzdem; andere Unterhaltungen desselben Absenders bleiben."""
+    s, konto = welt
+    u = eingehend(s, konto, "info@laden.example")["unterhaltung"]
+    andere = eingehend(s, konto, "info@laden.example")["unterhaltung"]
+    assert _bereich_von(s, u) in ("wartet", "persoenlich_neu") and s.unterhaltung(u)["persoenlich"] == "direkt"
+    h = s.handgriff("nicht_persoenlich", u)
+    assert _bereich_von(s, u) == "rundschreiben" and s.unterhaltung(u)["persoenlich"] is None
+    assert u in {x["id"] for x in s.unterhaltungen(persoenlich=False)["unterhaltungen"]}
+    assert _bereich_von(s, andere) in ("wartet", "persoenlich_neu") and s.absender_persoenlich_liste() == []
+    eingehend(s, konto, "info@laden.example", faden=s.unterhaltung(u)["titel"] or None)  # neue Nachricht: bleibt weg
+    assert _bereich_von(s, u) == "rundschreiben"
+    s.handgriff_zuruecknehmen(h["id"])  # Rückgängig holt sie zurück
+    assert _bereich_von(s, u) in ("wartet", "persoenlich_neu") and s.unterhaltung(u)["persoenlich"] == "direkt"
+
+
+def test_nicht_persoenlich_mit_festlegung_ruecknahme_stellt_beides_wieder_her(welt):
+    s, konto = welt
+    u = eingehend(s, konto, "info@laden.example")["unterhaltung"]
+    s.handgriff("doch_persoenlich", u)
+    h = s.handgriff("nicht_persoenlich", u)
+    assert s.absender_persoenlich_liste() == [] and _bereich_von(s, u) == "rundschreiben"
+    s.handgriff_zuruecknehmen(h["id"])
+    assert s.absender_persoenlich_liste() == [{"art": "mail", "wert": "info@laden.example"}]
+    assert _bereich_von(s, u) in ("wartet", "persoenlich_neu")
+
+
+def test_doch_persoenlich_geht_dem_einzelnen_nicht_persoenlich_vor(welt):
+    s, konto = welt
+    u = eingehend(s, konto, "info@laden.example")["unterhaltung"]
+    s.handgriff("nicht_persoenlich", u)
+    s.handgriff("doch_persoenlich", u)
+    assert _bereich_von(s, u) in ("wartet", "persoenlich_neu") and s.unterhaltung(u)["persoenlich"] is not None

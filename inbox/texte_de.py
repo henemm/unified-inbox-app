@@ -740,6 +740,7 @@ TEXTE = {
     "web.einstellungen.gestoert": "gestört",
     "web.einstellungen.abruf": "Zuletzt abgerufen vor {dauer}",
     "web.einstellungen.seit_stoerung": "Seit {dauer} keine Verbindung",
+    "web.einstellungen.notiz_fehler": "Angaben zur Person konnten nicht in alle Termine geschrieben werden (offen: {n}).",
     "web.einstellungen.zustand_neu": "Noch nicht abgerufen",
     "web.einstellungen.zustand_angehalten": "Angehalten",
     "web.einstellungen.gruppen": "Gruppen",
