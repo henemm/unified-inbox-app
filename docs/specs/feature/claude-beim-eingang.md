@@ -54,7 +54,7 @@ Kommt eine Antwort auf eine Nachricht des Betreibers, liest Claude beide und sag
 - Antwort der Kita mit Öffnungszeiten statt der gefragten Kosten → beantwortet nein, offen: Beginn der Eingewöhnung und Kosten.
 - Rückfrage zum Angebot → Claude bemerkt, dass die gefragte Bauleitung schon in der eigenen Mail stand („nach Aufwand“).
 
-Die Kopfzeilen-Erkennung automatischer Antworten (Bauschritt 1 von #282, #286) bleibt als exakte Tatsache und wird Claude mitgegeben.
+Die Kopfzeilen-Erkennung automatischer Antworten (#286) bleibt als exakte Tatsache: Seit Schema-Stufe 34 trägt jede Nachricht die Einstufung `nachrichten.automatisch`; sie wird Claude mitgegeben und dient als Rückfall (eine automatische Antwort zählt auch ohne Claude nicht als Antwort). Die drei Tech-Lead-Entscheidungen zu #282 in `docs/offene-entscheidungen.md` sind gegenstandslos: Erinnern und Geltungsdauer von „abwesend“ schlägt Claude je Fall vor (Vorschlag „zwei Werktage nach Rückkehr“ bleibt als Voreinstellung im Auftrag), „An Vertretung schreiben“ ist Bauschritt 5.
 
 ## Was der Betreiber sieht (Entwurf)
 
