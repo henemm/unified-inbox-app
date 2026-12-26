@@ -105,12 +105,11 @@ def test_texte_der_inbox_persoenlich_nur_im_katalog():
 # AC-11 (#120): die Texte für Antworten, Deutsch wörtlich wie freigegeben (PO, 24.12.2026) bzw. vom Tech Lead ergänzt;
 # Englisch muss es mit denselben Platzhaltern geben. docs/specs/fast/antworten-web-unterhaltung.md
 ANTWORTEN = {
-    "web.antwort.titel": "Antwort-Entwurf",
-    "web.antwort.von_claude": "von Claude",
+    "web.antwort.titel": "✦ Entwurf von Claude – noch nicht gesendet",
     "web.antwort.an": "An",
     "web.antwort.von": "Von",
     "web.antwort.betreff": "Betreff",
-    "web.antwort.annahme": "Annahme von Claude: {annahme} Stimmt das nicht, ändere den Text.",
+    "web.antwort.annahme": "Angenommen, nicht belegt: {annahme} – bitte prüfen.",
     "web.antwort.stil": "Im Stil mit {name}: {merkmale}",
     "web.antwort.stil_ansehen": "Stil ansehen",
     "web.antwort.senden": "Senden …",
