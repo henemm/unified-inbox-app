@@ -117,6 +117,16 @@ Ablauf je Stufe, als root im Ordner `<ORDNER>/software`. `<ZUGAENGE>` ist die Zu
 5. **Stand nachher:** wie Schritt 1, aber mit `-p EnvironmentFile=<EINSTELLUNGEN>` und `gelesen-nachher.json`.
 6. **Vergleich:** `<ORDNER>/python/bin/python docs/context/proben/gelesen.py vergleich <ORDNER>/sicherung/gelesen-vorher.json <ORDNER>/sicherung/gelesen-nachher.json`. Bei `GLEICH` ist die Stufe belegt; ins öffentliche Issue kommt nur das Ergebnis (vorher/nachher `GLEICH` oder `UNGLEICH`), nie Stückzahlen oder andere Messzahlen der Instanz, dann die Stand-Dateien und die Sicherung der Einstellungen löschen. Bei `ABWEICHUNG` (oder einem gestörten Postfach) den Dienst anhalten (`systemctl stop inbox`), die alte Fassung zurücklegen (`install -m 600 <EINSTELLUNGEN>.vorher-<Zeit> <EINSTELLUNGEN>`), den Dienst wieder starten und die Ursache klären, bevor es weitergeht.
 
+## Senden einrichten
+
+Ein Mail-Konto ist zunächst „nur lesen“: Der Dienst sendet von ihm nichts. Damit Antworten aus der Web-App hinausgehen, braucht das Postfach in den Einstellungen der Instanz (`<EINSTELLUNGEN>`) einen SMTP-Zugang. Das Werkzeug `betrieb/zugaenge_uebernehmen.py` überträgt ihn bewusst nicht; die Zeilen kommen von Hand dazu, als root und mit Rechten 600.
+
+1. Je Postfach (`<NAME>` ist der Kurzname in Großbuchstaben, `-` als `_`): `INBOX_POSTFACH_<NAME>_SMTP_HOST` (Pflicht, ohne Port), optional `_SMTP_PORT` (Vorgabe 465, sonst STARTTLS), `_SMTP_BENUTZER` und `_SMTP_PASSWORT` (fehlen sie, gelten die des IMAP-Zugangs), `_SMTP_ABLEGEN` (`auto`, `ja` oder `nein`: Kopie in „Gesendet“).
+2. **Neustart:** `systemctl restart inbox`; danach antwortet `curl http://127.0.0.1:8747/api/gesundheit` mit `{"ok": true}`.
+3. In der Web-App unter Einstellungen, Abschnitt „Antworten“, steht das Konto jetzt auf „Senden eingerichtet“. Die Seite erfährt dabei nur ja oder nein, nie die Zugangsdaten.
+
+Ohne `_SMTP_HOST` bleibt das Konto „nur lesen“; die Zeile in der Web-App verweist auf diesen Abschnitt.
+
 ## Beeper-Probe (#5)
 
 Nur für die befristete [Probe mit echtem Konto](kanaele.md#probe-mit-echtem-konto-5). Vorausgesetzt sind der Benutzer `beeper` mit Beeper Server und dem Beeper-Werkzeug unter `/var/lib/beeper` sowie `whiptail`, `jq` und `curl`. Alle Dateien liegen in `betrieb/beeper-probe/`. Installiert wird durch eine Claude-Sitzung als root, im Ordner der Software:

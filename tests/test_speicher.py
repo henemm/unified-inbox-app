@@ -660,11 +660,12 @@ def test_jede_lesende_methode_kennt_die_ausnahmen_fuer_claude():
                   "stil_ermitteln", "stil_alle", "stil_aendern", "stil_zuruecksetzen",
                   "push_schluessel", "push_abo_setzen", "push_abo_entfernen", "push_abo_verwerfen", "meldung_anlegen", "meldung_quittieren",
                   "entwurf_anlegen", "entwurf_aendern", "entwurf_verwerfen", "entwurf_gesendet",
-                  "handgriff", "handgriff_zuruecknehmen"}
+                  "handgriff", "handgriff_zuruecknehmen", "antworten_aendern"}
     # Verraten nichts über Konten, Personen oder Nachrichten; `konto_marke` ist nur für den Abrufer da, die Passkeys und
     # Sitzungen nur für die Anmeldung (inbox/anmeldung.py), `codes_offen` nur für die Gesamtgrenze der Fehlversuche (#109).
-    # `stil_messen` liefert nur Zahlen (Treffer, Versuche, Quote).
-    ohne_inhalt = {"stand", "bereit", "konto_marke", "passkey", "passkeys", "sitzung", "programm", "codes_offen", "stil_messen", "push_abos"}
+    # `stil_messen` liefert nur Zahlen (Treffer, Versuche, Quote); `antworten_lesen` nur den Schalter des Setups (#182).
+    ohne_inhalt = {"stand", "bereit", "konto_marke", "passkey", "passkeys", "sitzung", "programm", "codes_offen", "stil_messen", "push_abos",
+                   "antworten_lesen"}
     oeffentlich = {name for name, wert in vars(Speicher).items() if inspect.isfunction(wert) and not name.startswith("_")}
     assert schreibend | ohne_inhalt <= oeffentlich
     for name in oeffentlich - schreibend - ohne_inhalt:
