@@ -1,3 +1,9 @@
+---
+spec_file: docs/specs/fast/antwort-entwerfen-konnektor.md
+spec_sha256: 5863521606599731479933f54e14715ad505d16b9a7e2f83924a5bd2031d73f3
+spec_frozen_sha256: 5de2a91e30d3c0a76dcefc131329396e091799655be6c4401171f90c90823af1
+---
+
 # PO-Briefing: antwort-entwerfen-konnektor
 
 - **Spec:** docs/specs/fast/antwort-entwerfen-konnektor.md

@@ -4,14 +4,15 @@ rootdir: /Users/hem/Developer/unified-inbox-app/.claude/worktrees/splendid-chasi
 configfile: pytest.ini
 plugins: aiohttp-1.1.1, asyncio-1.5.0
 asyncio: mode=Mode.AUTO, debug=False, asyncio_default_fixture_loop_scope=function, asyncio_default_test_loop_scope=function
-collected 168 items
+collected 190 items
 
-tests/test_entwuerfe_web.py ....................                         [ 11%]
-tests/test_konnektor.py ................................................ [ 40%]
-.............                                                            [ 48%]
-tests/test_antwort_konnektor.py ..........................               [ 63%]
-tests/test_texte.py .......                                              [ 67%]
-tests/test_entwuerfe.py ................................................ [ 96%]
-......                                                                   [100%]
+tests/test_antwort_konnektor.py ..........................               [ 13%]
+tests/test_konnektor.py ................................................ [ 38%]
+.............                                                            [ 45%]
+tests/test_texte.py .......                                              [ 49%]
+tests/test_entwuerfe.py ................................................ [ 74%]
+......                                                                   [ 77%]
+tests/test_entwuerfe_web.py ....................                         [ 88%]
+tests/test_senden_schnittstelle.py ......................                [100%]
 
-============================= 168 passed in 20.34s =============================
+============================= 190 passed in 22.09s =============================
