@@ -46,6 +46,16 @@ EINORDNUNG_TEXT = 500  # so lang darf der Text einer Einordnung von Claude höch
 EINORDNUNG_BEZUEGE = {"einschaetzung": ("unterhaltung",), "zusammenfassung": ("unterhaltung", "person"),
                       "notiz": ("person",), "merkmal": ("person",), "zusage": ("unterhaltung", "person"),
                       "woher": ("person",)}
+# Bewertung von Claude beim Eingang (#291): erlaubte Werte und Längen.
+BEWERTUNG_KURZ = 160  # Zeichen der Kurzfassung (ein Satz)
+BEWERTUNG_EINSCHAETZUNGEN = ("wartet_auf_dich", "antwort_auf_dich", "zur_kenntnis", "rundschreiben", "meldung", "meldung_braucht_dich")
+BEWERTUNG_KERNPUNKTE = ("frage", "bitte", "frist", "termin", "zusage", "anhang")  # frist braucht ein Datum
+BEWERTUNG_TERMIN_STAENDE = ("vorgeschlagen", "vereinbart", "verschoben")
+BEWERTUNG_KERNPUNKTE_HOECHSTENS = 8
+BEWERTUNG_PUNKT = 200  # Zeichen je Kernpunkt und je Angabe der Antwort-Bewertung
+ANTWORT_BEANTWORTET = ("ja", "teilweise", "nein")
+ANTWORT_REAKTIONEN = ("zusage", "absage", "rueckfrage", "info", "abwesend", "zustellfehler", "eingangsbestaetigung")
+ANTWORT_AM_ZUG = ("du", "andere", "niemand")
 ZUSAGE_RICHTUNGEN = ("von_mir", "an_mich")  # wer etwas zugesagt hat: ich selbst oder die andere Seite
 ZUSAGEN_HOECHSTENS = 20  # so viele offene Zusagen von Claude hält ein Bezug höchstens
 OHNE_WOHER_HOECHSTENS = 15  # so viele Personen ohne Woher-Text bekommt Claude je Morgen-Sitzung höchstens
@@ -591,6 +601,23 @@ SCHEMA = (
     # liegen nicht mehr vor.
     """
     ALTER TABLE nachrichten ADD COLUMN automatisch INTEGER NOT NULL DEFAULT 0;
+    """,
+    # Stufe 35 (Claude beim Eingang, Bewertung im Dienst, #291): je Unterhaltung höchstens eine geltende Bewertung von Claude
+    # (Kurzfassung, Einschätzung, Kernpunkte, bei Antworten auf den Betreiber die Bewertung der Antwort), frühere bleiben als
+    # Fassung (stand ersetzt). kernpunkte und antwort sind JSON; bis_nachricht ist die neueste Nachricht, die die Bewertung
+    # kannte. Belege sind Nachrichten dieser Unterhaltung, nie Text.
+    """
+    CREATE TABLE bewertungen (
+        id INTEGER PRIMARY KEY, unterhaltung_id INTEGER NOT NULL REFERENCES unterhaltungen(id) ON DELETE CASCADE,
+        kurzfassung TEXT NOT NULL, einschaetzung TEXT NOT NULL, wichtig INTEGER NOT NULL CHECK (wichtig IN (0, 1)),
+        grund TEXT NOT NULL, kernpunkte TEXT NOT NULL DEFAULT '[]', antwort TEXT, bis_nachricht INTEGER NOT NULL,
+        stand TEXT NOT NULL DEFAULT 'gilt' CHECK (stand IN ('gilt', 'ersetzt', 'verworfen')), wer TEXT NOT NULL, am TEXT NOT NULL);
+    CREATE INDEX bewertungen_unterhaltung ON bewertungen(unterhaltung_id, stand);
+    CREATE TABLE bewertung_belege (
+        bewertung_id INTEGER NOT NULL REFERENCES bewertungen(id) ON DELETE CASCADE,
+        nachricht_id INTEGER NOT NULL REFERENCES nachrichten(id) ON DELETE CASCADE,
+        PRIMARY KEY (bewertung_id, nachricht_id)) WITHOUT ROWID;
+    CREATE INDEX bewertung_belege_nachricht ON bewertung_belege(nachricht_id);
     """,
 )
 MITTEILUNG_ANLAESSE = ("ueberblick", "person", "quelle")  # Anlässe mit eigenem Schalter unter Setup (#27)
@@ -1852,6 +1879,110 @@ class Speicher:
                              "belege": [{"id": b, "zeit": zeiten[b][0], "unterhaltung": zeiten[b][1]} for b in e["belege"]]})
         return ergebnis
 
+    # ---- Bewertung von Claude beim Eingang (#291) -------------------------------------------------------------------
+
+    @staticmethod
+    def _bewertung_kernpunkte(wert) -> list[dict]:
+        """Kernpunkte: je {art, text} (frist: auch datum; termin: auch stand), höchstens BEWERTUNG_KERNPUNKTE_HOECHSTENS."""
+        liste = _liste(wert)
+        if len(liste) > BEWERTUNG_KERNPUNKTE_HOECHSTENS:
+            raise Fehler("eingabe")
+        ergebnis = []
+        for p in liste:
+            if not isinstance(p, dict) or p.get("art") not in BEWERTUNG_KERNPUNKTE or set(p) - {"art", "text", "datum", "stand"}:
+                raise Fehler("eingabe")
+            if ("datum" in p) != (p["art"] == "frist") or ("stand" in p and (p["art"] != "termin" or p["stand"] not in BEWERTUNG_TERMIN_STAENDE)):
+                raise Fehler("eingabe")
+            punkt = {"art": p["art"], "text": regeln.text_lesen(p.get("text"), BEWERTUNG_PUNKT, "eingabe", pflicht=True)}
+            ergebnis.append(punkt | ({"datum": regeln.tag_lesen(p["datum"])} if "datum" in p else {}) | ({"stand": p["stand"]} if "stand" in p else {}))
+        return ergebnis
+
+    @staticmethod
+    def _bewertung_antwort(wert) -> dict | None:
+        """Bewertung einer Antwort auf den Betreiber: {beantwortet, reaktion, am_zug, naechster_schritt, offen (optional)}."""
+        if wert is None:
+            return None
+        if not isinstance(wert, dict) or set(wert) - {"beantwortet", "reaktion", "am_zug", "offen", "naechster_schritt"}:
+            raise Fehler("eingabe")
+        for name, erlaubt in (("beantwortet", ANTWORT_BEANTWORTET), ("reaktion", ANTWORT_REAKTIONEN), ("am_zug", ANTWORT_AM_ZUG)):
+            if wert.get(name) not in erlaubt:
+                raise Fehler("eingabe")
+        ergebnis = {k: wert[k] for k in ("beantwortet", "reaktion", "am_zug")}
+        for name in ("offen", "naechster_schritt"):
+            text = regeln.text_lesen(wert.get(name), BEWERTUNG_PUNKT, "eingabe", pflicht=name == "naechster_schritt")
+            if text:
+                ergebnis[name] = text
+        return ergebnis
+
+    def bewertung_setzen(self, unterhaltung: int, angaben: dict, belege, wer: str = "claude") -> dict:
+        """Claude bewertet eine Unterhaltung: Kurzfassung (ein Satz), Einschätzung, wichtig, Grund, Kernpunkte und, wenn der
+        Betreiber in ihr geschrieben hat, die Bewertung der Antwort. Gilt sofort, nur mit Beleg (Nachrichten dieser
+        Unterhaltung, die Claude sehen darf) und nur für eine Unterhaltung, die Claude sehen darf. Die frühere Bewertung wird
+        ersetzt und bleibt als Fassung. Es löst nichts aus. Antwort: `bewertung`."""
+        if wer != "claude" or not isinstance(angaben, dict) or set(angaben) - {"kurzfassung", "einschaetzung", "wichtig", "grund", "kernpunkte", "antwort"}:
+            raise Fehler("eingabe")
+        kurz = regeln.text_lesen(angaben.get("kurzfassung"), BEWERTUNG_KURZ, "eingabe", pflicht=True)
+        grund = regeln.text_lesen(angaben.get("grund"), EINORDNUNG_TEXT, "eingabe", pflicht=True)
+        if "\n" in kurz or angaben.get("einschaetzung") not in BEWERTUNG_EINSCHAETZUNGEN or not isinstance(angaben.get("wichtig"), bool):
+            raise Fehler("eingabe")
+        kernpunkte, antwort = self._bewertung_kernpunkte(angaben.get("kernpunkte")), self._bewertung_antwort(angaben.get("antwort"))
+        belege = self._belege_lesen(belege)
+        with self._schreiben() as db:
+            nummer = self._unterhaltung_zeile(unterhaltung, True)["id"]
+            self._belege_pruefen(db, belege)
+            if db.execute("SELECT COUNT(*) FROM nachrichten WHERE unterhaltung_id = ? AND id IN (" + ",".join("?" * len(belege)) + ")",
+                          (nummer, *belege)).fetchone()[0] != len(belege):
+                raise Fehler("beleg_unbekannt")  # ein Beleg aus einer anderen Unterhaltung bewertet diese nicht
+            if antwort and not db.execute("SELECT 1 FROM nachrichten WHERE unterhaltung_id = ? AND richtung = 'ausgehend'", (nummer,)).fetchone():
+                raise Fehler("bewertung_antwort")
+            bis = db.execute("SELECT MAX(id) FROM nachrichten WHERE unterhaltung_id = ?", (nummer,)).fetchone()[0]
+            alt = [z[0] for z in db.execute("SELECT id FROM bewertungen WHERE unterhaltung_id = ? AND stand = 'gilt'", (nummer,))]
+            db.executemany("UPDATE bewertungen SET stand = 'ersetzt' WHERE id = ?", [(a,) for a in alt])
+            neu = db.execute("INSERT INTO bewertungen (unterhaltung_id, kurzfassung, einschaetzung, wichtig, grund, kernpunkte, antwort,"
+                             " bis_nachricht, stand, wer, am) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'gilt', ?, ?)",
+                             (nummer, kurz, angaben["einschaetzung"], int(angaben["wichtig"]), grund,
+                              json.dumps(kernpunkte, ensure_ascii=False), antwort and json.dumps(antwort, ensure_ascii=False),
+                              bis, wer, _jetzt())).lastrowid
+            db.executemany("INSERT INTO bewertung_belege (bewertung_id, nachricht_id) VALUES (?, ?)", [(neu, b) for b in belege])
+            for a in alt:
+                self._vermerken(wer, "bewertung", a, "ersetzt", durch=neu)
+            self._vermerken(wer, "bewertung", neu, "gesetzt", ersetzt=alt, unterhaltung=nummer)
+        return self.bewertung(nummer, fuer_claude=True)
+
+    def bewertung_fakten(self, unterhaltung: int, fuer_claude: bool = False) -> dict:
+        """Was die festen Regeln über eine Unterhaltung wissen, als Grundlage für Claudes Bewertung: {art, wartend, ausgehend (der
+        Betreiber hat in ihr geschrieben), automatisch (die letzte eingehende Nachricht ist eine automatische Antwort),
+        kurzfassung_regel (Text, fremder Inhalt)}. Eine für Claude ausgenommene Unterhaltung gilt als unbekannt."""
+        u = self._unterhaltung_aus(self._unterhaltung_zeile(unterhaltung, fuer_claude), fuer_claude)
+        letzte = self.db.execute("SELECT automatisch FROM nachrichten WHERE unterhaltung_id = ? AND richtung = 'eingehend'"
+                                 " ORDER BY zeit DESC, id DESC LIMIT 1", (u["id"],)).fetchone()
+        return {"art": u["art"], "wartend": u["wartend"], "kurzfassung_regel": u["kurzfassung"]["regel"]["text"],
+                "ausgehend": bool(self.db.execute("SELECT 1 FROM nachrichten WHERE unterhaltung_id = ? AND richtung = 'ausgehend'", (u["id"],)).fetchone()),
+                "automatisch": bool(letzte and letzte["automatisch"])}
+
+    def bewertung(self, unterhaltung: int, fuer_claude: bool = False) -> dict | None:
+        """Die geltende Bewertung einer Unterhaltung oder nichts. Für Claude fehlt sie, sobald die Unterhaltung oder einer ihrer
+        Belege nachträglich ausgenommen ist (sie könnte sonst Ausgenommenes verraten); der Betreiber sieht sie weiter."""
+        try:
+            nummer = self._unterhaltung_zeile(unterhaltung, fuer_claude)["id"]
+        except Fehler:
+            if fuer_claude:
+                return None  # ausgenommen: für Claude gibt es sie nicht
+            raise
+        z = self.db.execute("SELECT * FROM bewertungen WHERE unterhaltung_id = ? AND stand = 'gilt' ORDER BY id DESC LIMIT 1", (nummer,)).fetchone()
+        if z is None:
+            return None
+        sql = ("SELECT b.nachricht_id FROM bewertung_belege b JOIN nachrichten n ON n.id = b.nachricht_id JOIN unterhaltungen u ON u.id = n.unterhaltung_id"
+               " JOIN konten k ON k.id = u.konto_id WHERE b.bewertung_id = ?" + (_FUER_CLAUDE if fuer_claude else "") + " ORDER BY b.nachricht_id")
+        belege = [b[0] for b in self.db.execute(sql, (z["id"],))]
+        if not belege or (fuer_claude and len(belege) != self.db.execute("SELECT COUNT(*) FROM bewertung_belege WHERE bewertung_id = ?",
+                                                                         (z["id"],)).fetchone()[0]):
+            return None  # ohne Beleg gilt keine Bewertung (etwa nachdem die Nachrichten einer Gruppe gelöscht wurden)
+        return {"id": z["id"], "unterhaltung": nummer, "kurzfassung": z["kurzfassung"], "einschaetzung": z["einschaetzung"],
+                "wichtig": bool(z["wichtig"]), "grund": z["grund"], "kernpunkte": json.loads(z["kernpunkte"]),
+                "antwort": json.loads(z["antwort"]) if z["antwort"] else None, "bis_nachricht": z["bis_nachricht"],
+                "belege": belege, "wer": z["wer"], "am": z["am"]}
+
     def einordnung_verwerfen(self, einordnung_id: int, wer: str = "ich") -> dict:
         """„Stimmt nicht“: Der Betreiber nimmt einen geltenden Eintrag von Claude zurück (Einschätzung, Zusammenfassung, Notiz, Woher,
         Merkmal, Zusage; zu einer Unterhaltung oder Person). Er gilt dann nicht mehr (Stand `verworfen`), Claude liest ihn nicht
@@ -2561,6 +2692,7 @@ class Speicher:
                                " (SELECT 1 FROM vorschlag_belege WHERE vorschlag_id = ?)", (v, v))
                     db.execute("UPDATE vorschlaege SET text = '' WHERE id = ?", (v,))
                 db.execute("DELETE FROM einordnungen WHERE unterhaltung_id = ?", (gruppe,))
+                db.execute("DELETE FROM bewertungen WHERE unterhaltung_id = ?", (gruppe,))  # die Bewertung stützt sich nur auf diese Nachrichten (#291)
                 db.executemany("DELETE FROM einordnungen WHERE id = ? AND NOT EXISTS (SELECT 1 FROM belege WHERE einordnung_id = ?)",
                                [(e, e) for e in stuetzen])
                 db.execute("UPDATE unterhaltungen SET anzahl = 0, erste_zeit = NULL, letzte_zeit = NULL WHERE id = ?", (gruppe,))

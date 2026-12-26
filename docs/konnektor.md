@@ -53,6 +53,8 @@ Namen und Beschreibungen stehen im Textkatalog, Deutsch und Englisch.
 | Werkzeug | Zweck |
 |---|---|
 | `einschaetzung_setzen` | Unterhaltung als wichtig, kann warten oder erledigt einstufen, mit Grund und Beleg |
+| `bewertung_lesen` | Unterhaltung zum Bewerten (#291): Fakten aus festen Regeln (Art, wartet auf dich, Betreiber hat geschrieben, letzte eingehende Nachricht automatisch, Kurzfassung der Regeln), die geltende Bewertung von Claude, dann die Nachrichten wie bei `unterhaltung_lesen` |
+| `bewertung_schreiben` | Unterhaltung bewerten (#291): `kurzfassung` (ein Satz, höchstens 160 Zeichen), `einschaetzung`, `wichtig`, `grund`, `kernpunkte` (bis 8), bei Antworten auf den Betreiber `antwort` (beantwortet, reaktion, am_zug, naechster_schritt, offen) und `belege` (Nachrichten dieser Unterhaltung); ersetzt die frühere Bewertung, löst nichts aus |
 | `zusage_merken`, `zusage_erledigen` | Zusagen in beide Richtungen (`von_mir`, `an_mich`), mit Text, optional `bis` und Beleg; eine Zusage ersetzt nie eine frühere, Dubletten und mehr als 20 offene je Unterhaltung oder Person lehnt der Dienst ab; erledigen nur eigene, offene, mit Beleg. Offene Zusagen zeigen `offenes_lesen` (`wer=zusagen`), `unterhaltung_lesen` und `person_lesen` |
 | `zusammenfassung_schreiben` | zu einer Unterhaltung oder Person |
 | `notiz_schreiben` | Notiz an einer Person |
