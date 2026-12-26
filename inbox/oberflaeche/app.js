@@ -247,6 +247,8 @@ function zeile(u, { fehler = false } = {}) {
   const kopf = el('p', { class: 'kopf' }, el('b', { text: name }));
   // Eine wichtige Person (#207): Marke als Wort und grüne Kante; der Dienst stellt sie in ihrem Bereich nach oben.
   if (u.wichtig) kopf.append(' ', el('span', { class: 'marke-wichtig', text: t('web.eingang.marke_wichtig') }));
+  // Zur gewählten Zeit zurückgekommen (#213): Marke als Wort, bis zum nächsten Handgriff.
+  if (u.spaeter?.wieder_da) kopf.append(' ', markeWiederDa());
   const a = el('a', { class: 'zeile', href: '#/unterhaltung/' + u.id },
     kanalKachel(u.konto.kanal),
     el('div', { class: 'inhalt' }, kopf, el('p', { class: 'kurz' }),
@@ -338,10 +340,10 @@ const handgriffStand = { letzter: null, uhr: 0 };
 let eingangAuffrischen = () => {};
 
 // Schickt einen Handgriff; ein Fehler steht an `stelle` (der Text des Dienstes aus dem Katalog), dann gibt es keinen Hinweis.
-async function handgriffSenden(art, u, stelle) {
+async function handgriffSenden(art, u, stelle, angaben = {}) {
   stelle.leeren();
   try {
-    return (await senden(`/api/unterhaltungen/${u.id}/handgriff`, { art })).handgriff;
+    return (await senden(`/api/unterhaltungen/${u.id}/handgriff`, { art, ...angaben })).handgriff;
   } catch (f) {
     stelle.fehler(f.meldung || t('web.fehler'));
     return null;
@@ -362,7 +364,8 @@ function hinweisZeigen(h, u, nachher) {
   handgriffStand.letzter = { h, nachher };
   const knopf = el('button', { type: 'button', class: 'link', text: t('web.handgriff.rueckgaengig') });
   knopf.addEventListener('click', rueckgaengig);
-  stelle.replaceChildren(el('span', { text: fmt(t('web.handgriff.hinweis_' + h.art), { name: absender(u) }) }), knopf);
+  const wann = h.bis ? wannText(h.bis) : '';
+  stelle.replaceChildren(el('span', { text: fmt(t('web.handgriff.hinweis_' + h.art), { name: absender(u), wann }) }), knopf);
   handgriffStand.uhr = setTimeout(hinweisLeeren, HANDGRIFF_MS);
 }
 
@@ -382,8 +385,9 @@ async function rueckgaengig() {
   }
 }
 
-// Wischen nach rechts mit Finger oder Stift: Die Zeile folgt, ein kurzer Weg bleibt ohne Wirkung.
-function wischen(a, tun) {
+// Wischen mit Finger oder Stift: nach rechts `rechts`, nach links `links` (#213); die Zeile folgt, ein kurzer Weg bleibt
+// ohne Wirkung.
+function wischen(a, rechts, links) {
   let start = null;
   let weit = 0;
   let gewischt = false;
@@ -391,15 +395,15 @@ function wischen(a, tun) {
     if (start === null) return;
     start = null;
     a.style.transform = '';
-    if (!gilt || weit < WISCH_PX) return;
+    if (!gilt || Math.abs(weit) < WISCH_PX) return;
     gewischt = true;
     setTimeout(() => { gewischt = false; }, 400);
-    tun();
+    (weit > 0 ? rechts : links)();
   };
   a.addEventListener('pointerdown', (e) => { if (e.pointerType !== 'mouse') { start = e.clientX; weit = 0; } });
   a.addEventListener('pointermove', (e) => {
     if (start === null) return;
-    weit = Math.max(0, e.clientX - start);
+    weit = e.clientX - start;
     a.style.transform = `translateX(${weit}px)`;
   });
   a.addEventListener('pointerup', () => ende(true));
@@ -420,6 +424,7 @@ function zeileHandgriffe(li, u) {
   const stelle = ort();
   li.append(stelle);
   li.handgriff = async (art) => {
+    if (art === 'spaeter') return spaeterBlatt(u, (angaben, ort) => zeileSpaeter(li, u, angaben, ort));
     const h = await handgriffSenden(art, u, stelle);
     if (!h) return;
     if (art === 'erledigt') {
@@ -430,7 +435,17 @@ function zeileHandgriffe(li, u) {
     } else eingangAuffrischen();
     hinweisZeigen(h, u, () => { if (art === 'erledigt' && li.isConnected) li.hidden = false; else eingangAuffrischen(); });
   };
-  wischen(li.querySelector('a.zeile'), () => li.handgriff('erledigt'));
+  wischen(li.querySelector('a.zeile'), () => li.handgriff('erledigt'), () => li.handgriff('spaeter'));
+}
+
+// Später an einer Zeile: Sie verschwindet aus ihrem Bereich; ein Fehler steht im Blatt, das dann offen bleibt.
+async function zeileSpaeter(li, u, angaben, ort) {
+  const h = await handgriffSenden('spaeter', u, ort, angaben);
+  if (!h) return null;
+  li.hidden = true;
+  eingangAuffrischen();
+  hinweisZeigen(h, u, () => eingangAuffrischen());
+  return h;
 }
 
 // Die Leiste einer Unterhaltung mit einem Gegenüber: Erledigt, Wichtig bzw. Nicht mehr wichtig (#207) und, je nach
@@ -440,12 +455,13 @@ function handgriffLeiste(stelle, unt, auffrischen) {
   stelle.handgriff = null;
   if (!einGegenueber(unt)) return stelle.replaceChildren();
   const fehler = ort();
-  const knoepfe = ['erledigt', unt.wichtig ? 'nicht_mehr_wichtig' : 'wichtig', unt.persoenlich ? 'nicht_persoenlich' : 'doch_persoenlich'].map((art) => {
+  const knoepfe = ['erledigt', 'spaeter', unt.wichtig ? 'nicht_mehr_wichtig' : 'wichtig', unt.persoenlich ? 'nicht_persoenlich' : 'doch_persoenlich'].map((art) => {
     const k = el('button', { type: 'button', class: 'knapp', 'data-art': art, text: t('web.handgriff.' + art) });
     k.addEventListener('click', () => stelle.handgriff(art));
     return k;
   });
   stelle.handgriff = async (art) => {
+    if (art === 'spaeter') return spaeterBlatt(unt, (angaben, ort) => leisteSpaeter(unt, angaben, ort, auffrischen));
     const fokus = stelle.contains(document.activeElement);
     const platz = knoepfe.indexOf(document.activeElement);
     const aufheben = art === 'nicht_mehr_wichtig';
@@ -467,13 +483,137 @@ function handgriffLeiste(stelle, unt, auffrischen) {
     // Der Fokus bleibt auf demselben Knopf oder an derselben Stelle der Leiste (Wichtig wird zu Nicht mehr wichtig).
     if (fokus) (stelle.querySelector(`[data-art="${art}"]`) ?? stelle.querySelectorAll('button')[platz] ?? stelle.querySelector('button'))?.focus();
   };
-  return stelle.replaceChildren(...knoepfe, fehler);
+  return stelle.replaceChildren(...(unt.spaeter?.wieder_da ? [markeWiederDa()] : []), ...knoepfe, fehler);
 }
 
-// Tasten im Eingang, nicht in Eingabefeldern: E, W (#207), N und P auf die markierte Zeile oder die offene Unterhaltung,
-// Z nimmt den letzten Handgriff zurück, J und K springen zwischen den Zeilen, ? zeigt die Hilfe. S kommt erst mit #206.
-const TASTEN_ARTEN = { e: 'erledigt', w: 'wichtig', n: 'nicht_persoenlich', p: 'doch_persoenlich' };
-const TASTEN_HILFE = ['e', 'w', 'n', 'p', 'z', 'jk', 'hilfe'];
+async function leisteSpaeter(unt, angaben, ort, auffrischen) {
+  const h = await handgriffSenden('spaeter', unt, ort, angaben);
+  if (!h) return null;
+  hinweisZeigen(h, unt, auffrischen);
+  await auffrischen();
+  return h;
+}
+
+// ---- Später (#213) --------------------------------------------------------------------------------------------
+// Das Blatt „Später · Name“: feste Zeiten in der Ortszeit des Geräts (mit Zeitzone gesendet), „Wenn bis Freitag keine
+// Antwort kommt“ und eine eigene Zeit. Die Wahl führt sofort aus; Esc schließt ohne Aufruf, der Fokus kehrt zurück.
+
+const WOCHENTAGE = ['so', 'mo', 'di', 'mi', 'do', 'fr', 'sa'];
+const zwei = (n) => String(n).padStart(2, '0');
+const tagBeginn = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
+const tagUm = (heute, tage, stunde = 8) => new Date(heute.getFullYear(), heute.getMonth(), heute.getDate() + tage, stunde);
+const markeWiederDa = () => el('span', { class: 'marke-wieder-da', text: t('web.eingang.marke_wieder_da') });
+
+// Ortszeit mit Zeitzonenangabe, etwa 2027-01-04T08:00:00+01:00; der Dienst prüft sie (#206).
+function ortszeit(d) {
+  const v = -d.getTimezoneOffset();
+  const zone = (v < 0 ? '-' : '+') + zwei(Math.floor(Math.abs(v) / 60)) + ':' + zwei(Math.abs(v) % 60);
+  return d.getFullYear() + '-' + zwei(d.getMonth() + 1) + '-' + zwei(d.getDate()) + 'T' + zwei(d.getHours()) + ':'
+    + zwei(d.getMinutes()) + ':00' + zone;
+}
+
+// „heute 18:00“, „morgen 8:00“, „Mo 8:00“ in der Sprache der Seite; weiter voraus mit dem Datum.
+function wannText(iso) {
+  const d = new Date(iso);
+  const zeit = d.getHours() + ':' + zwei(d.getMinutes());
+  const tage = Math.round((tagBeginn(d) - tagBeginn(new Date())) / 86400000);
+  if (tage === 0) return fmt(t('web.spaeter.heute'), { zeit });
+  if (tage === 1) return fmt(t('web.spaeter.morgen'), { zeit });
+  const tag = tage > 1 && tage < 7 ? t('web.wochentag.' + WOCHENTAGE[d.getDay()])
+    : d.toLocaleDateString(document.documentElement.lang || undefined, { day: 'numeric', month: 'numeric' });
+  return fmt(t('web.spaeter.am'), { tag, zeit });
+}
+
+// Die festen Wahlen beim Öffnen: [Schlüssel, Zeitpunkt, nur ohne Antwort]. „Heute Abend“ entfällt ab 18:00, „Nächste
+// Woche“ ist nie heute, Freitag 8:00 ist heute nur vor 8:00.
+function spaeterWahlen(jetzt) {
+  const heute = tagBeginn(jetzt);
+  const wochentag = jetzt.getDay();
+  const montag = (8 - wochentag) % 7 || 7;
+  let freitag = (12 - wochentag) % 7;
+  if (!freitag && jetzt >= tagUm(heute, 0)) freitag = 7;
+  return [...(jetzt < tagUm(heute, 0, 18) ? [['heute_abend', tagUm(heute, 0, 18), false]] : []),
+    ['morgen_frueh', tagUm(heute, 1), false], ['naechste_woche', tagUm(heute, montag), false],
+    ['ohne_antwort', tagUm(heute, freitag), true]];
+}
+
+// „Wenn bis Freitag keine Antwort kommt“ nur, wenn die letzte Nachricht von mir ist; sonst gesperrt mit dem Grund.
+function spaeterKnoepfe(u, waehlen) {
+  const ichWarte = u.letzte?.richtung === 'ausgehend';
+  return spaeterWahlen(new Date()).map(([schluessel, zeit, ohneAntwort]) => {
+    const k = el('button', { type: 'button', class: 'wahl' }, el('span', { text: t('web.spaeter.' + schluessel) }));
+    if (ohneAntwort && !ichWarte) {
+      k.disabled = true;
+      k.append(' ', el('small', { text: t('web.spaeter.ohne_antwort_grund') }));
+    }
+    k.addEventListener('click', () => waehlen({ bis: ortszeit(zeit), ...(ohneAntwort ? { ohne_antwort: true } : {}) }));
+    return k;
+  });
+}
+
+// Tag und Uhrzeit selbst: leer, vergangen oder über ein Jahr voraus erzeugt keinen Aufruf, nur den Fehler im Blatt.
+function eigeneZeit(waehlen, fehler) {
+  const feld = el('input', { type: 'datetime-local', name: 'zeit' });
+  const form = el('form', { class: 'eigene-zeit', hidden: '' }, el('label', {}, t('web.spaeter.feld'), feld),
+    el('button', { type: 'submit', class: ['knapp', 'voll'], text: t('web.spaeter.legen') }));
+  form.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const zeit = feld.value ? new Date(feld.value) : null;
+    const grenze = new Date();
+    grenze.setFullYear(grenze.getFullYear() + 1);
+    if (!zeit || Number.isNaN(zeit.getTime()) || zeit <= new Date() || zeit > grenze) fehler.fehler(t('web.spaeter.fehler_zeit'));
+    else waehlen({ bis: ortszeit(zeit) });
+  });
+  return form;
+}
+
+// Pfeiltasten wandern im Kreis durch die wählbaren Zeiten; Tab und Umschalt+Tab ebenso bis zur letzten bzw. ersten
+// (auch wo der Browser Knöpfe sonst beim Tabben überspringt, etwa Safari).
+function pfeilWahl(e, wahlen) {
+  const tab = e.key === 'Tab' && !e.ctrlKey && !e.altKey && !e.metaKey;
+  if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp' && !tab) return;
+  const knoepfe = [...wahlen.querySelectorAll('button:not([disabled])')];
+  const i = knoepfe.indexOf(document.activeElement);
+  if (i < 0) return;
+  const weiter = tab ? (e.shiftKey ? -1 : 1) : (e.key === 'ArrowDown' ? 1 : -1);
+  if (tab && !knoepfe[i + weiter]) return;
+  e.preventDefault();
+  knoepfe[(i + weiter + knoepfe.length) % knoepfe.length].focus();
+}
+
+// Öffnet das Blatt; ausfuehren(angaben, fehlerOrt) sendet und liefert den Handgriff oder nichts (dann bleibt es offen).
+function spaeterBlatt(u, ausfuehren) {
+  if (document.querySelector('dialog[open]')) return null;
+  const zurueck = document.activeElement;
+  const fehler = ort();
+  const d = el('dialog', { class: 'spaeter-blatt', 'aria-labelledby': 'spaeter-titel' },
+    el('h2', { id: 'spaeter-titel', text: fmt(t('web.spaeter.titel'), { name: absender(u) }) }));
+  let laeuft = false;
+  const waehlen = async (angaben) => {
+    if (laeuft) return;
+    laeuft = true;
+    const h = await ausfuehren(angaben, fehler);
+    laeuft = false;
+    if (h) d.close();
+  };
+  const eigen = eigeneZeit(waehlen, fehler);
+  const zuEigen = el('button', { type: 'button', class: 'wahl', text: t('web.spaeter.eigene_zeit') });
+  zuEigen.addEventListener('click', () => { eigen.hidden = false; eigen.querySelector('input').focus(); });
+  const wahlen = el('div', { class: 'wahlen' }, ...spaeterKnoepfe(u, waehlen), zuEigen);
+  d.append(wahlen, eigen, fehler,
+    el('form', { method: 'dialog' }, el('button', { type: 'submit', class: 'knapp', text: t('web.handgriff.schliessen') })));
+  d.addEventListener('keydown', (e) => pfeilWahl(e, wahlen));
+  d.addEventListener('close', () => { d.remove(); if (zurueck?.isConnected) zurueck.focus?.(); });
+  document.body.append(d);
+  d.showModal();
+  wahlen.querySelector('button:not([disabled])')?.focus();
+  return d;
+}
+
+// Tasten im Eingang, nicht in Eingabefeldern: E, S (#213), W (#207), N und P auf die markierte Zeile oder die offene Unterhaltung,
+// Z nimmt den letzten Handgriff zurück, J und K springen zwischen den Zeilen, ? zeigt die Hilfe. S öffnet das Blatt „Später“.
+const TASTEN_ARTEN = { e: 'erledigt', s: 'spaeter', w: 'wichtig', n: 'nicht_persoenlich', p: 'doch_persoenlich' };
+const TASTEN_HILFE = ['e', 's', 'w', 'n', 'p', 'z', 'jk', 'hilfe'];
 
 function tastenHilfe() {
   const zurueck = document.activeElement;
@@ -530,9 +670,12 @@ const fehlerZeile = (u) => zeile(u, { fehler: true });
 function sammelZeile(b, name, oeffnen) {
   const liste = name === 'meldungen'
     ? [...b.meldungen.braucht_dich, ...b.meldungen.nichts_zu_tun].sort((x, y) => (x.letzte_zeit < y.letzte_zeit ? 1 : -1))
-    : b.rundschreiben.unterhaltungen;
+    : b[name].unterhaltungen;
+  // Später (#213): bei genau einer „Name · wann“, sonst die Namen.
+  const namen = name === 'spaeter' && b.spaeter.zahl === 1 && liste.length
+    ? fmt(t('web.eingang.spaeter_eine'), { name: absender(liste[0]), wann: wannText(liste[0].spaeter.bis) }) : absenderNamen(liste);
   const knopf = el('button', { type: 'button', class: 'sammel', 'data-bereich': name },
-    el('span', { class: 'inhalt' }, el('b', { text: t('web.eingang.bereich_' + name) }), el('span', { class: 'namen', text: absenderNamen(liste) })),
+    el('span', { class: 'inhalt' }, el('b', { text: t('web.eingang.bereich_' + name) }), el('span', { class: 'namen', text: namen })),
     el('span', { class: 'anzahl', text: String(b[name].zahl) }));
   knopf.addEventListener('click', () => oeffnen(name));
   return knopf;
@@ -572,7 +715,7 @@ function uebersicht(b, oeffnen) {
       teile.push(mehr);
     }
   }
-  const sammel = SAMMEL.filter((name) => b[name].zahl);
+  const sammel = [...SAMMEL, 'spaeter'].filter((name) => b[name]?.zahl);
   if (sammel.length) teile.push(ueberschrift(t('web.eingang.gesammelt')), ...sammel.map((name) => sammelZeile(b, name, oeffnen)));
   return teile.length ? teile : [leerstelle(t('web.eingang.leer'))];
 }
@@ -587,9 +730,17 @@ function bereichOffen(b, name, zurueck, festlegen, neu) {
     if (braucht.length) teile.push(ueberschrift(t('web.eingang.braucht_dich'), braucht.length), el('ul', { class: 'eingang' }, ...braucht.map(fehlerZeile)));
     if (nichts.length) teile.push(ueberschrift(t('web.eingang.nichts_zu_tun'), nichts.length), buendelListe(nichts, festlegen, neu));
   } else if (name === 'rundschreiben') teile.push(buendelListe(b.rundschreiben.unterhaltungen, festlegen, neu));
-  else teile.push(el('ul', { class: 'eingang' }, ...b[name].unterhaltungen.map(zeile)));
+  else teile.push(el('ul', { class: 'eingang' }, ...b[name].unterhaltungen.map(name === 'spaeter' ? spaeterZeile : zeile)));
   if (!b[name].zahl) teile.push(leerstelle(t('web.eingang.leer')));
   return teile;
+}
+
+// Eine zurückgestellte Unterhaltung im Bereich „Später“ (#213): dazu „Später · Name · wann“.
+function spaeterZeile(u) {
+  const li = zeile(u);
+  li.querySelector('.inhalt').append(el('p', { class: 'spaeter-zeit',
+    text: fmt(t('web.eingang.spaeter_zeile'), { name: absender(u), wann: wannText(u.spaeter.bis) }) }));
+  return li;
 }
 
 // Alle, die auf dich warten (#/eingang/wartet, etwa von „Heute“), abschnittweise.

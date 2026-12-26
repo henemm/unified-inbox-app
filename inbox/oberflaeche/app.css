@@ -765,6 +765,28 @@ ul.eingang a.zeile { touch-action: pan-y; }
 }
 dialog.tasten-hilfe { max-width: 420px; color: var(--ink); background: var(--sf); border: 1px solid var(--li); border-radius: 16px; }
 dialog.tasten-hilfe ul { padding-left: 20px; }
+/* Später (#213): Blatt mit den Zeiten wie die Tastenhilfe, Marke „wieder da“ als Wort wie „wichtig“. */
+dialog.spaeter-blatt { width: min(420px, calc(100vw - 32px)); color: var(--ink); background: var(--sf); border: 1px solid var(--li); border-radius: 16px; }
+dialog.spaeter-blatt h2 { margin: 0 0 12px; font-size: 18px; }
+dialog.spaeter-blatt .wahlen { display: flex; flex-direction: column; gap: 8px; }
+dialog.spaeter-blatt button.wahl {
+  min-height: 48px; padding: 10px 14px; font: inherit; font-size: 16px; text-align: left;
+  color: var(--ink); background: var(--sf); border: 1px solid var(--li); border-radius: 12px; cursor: pointer;
+}
+dialog.spaeter-blatt button.wahl:hover:not(:disabled) { background: var(--tint); }
+dialog.spaeter-blatt button.wahl:focus-visible { outline: 3px solid var(--ac); outline-offset: 2px; }
+dialog.spaeter-blatt button.wahl:disabled { color: var(--mu); cursor: default; }
+dialog.spaeter-blatt button.wahl small { display: block; font-size: 13px; color: var(--mu); }
+dialog.spaeter-blatt .eigene-zeit:not([hidden]) { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; }
+dialog.spaeter-blatt .eigene-zeit label { display: flex; flex-direction: column; gap: 4px; font-size: 15px; }
+dialog.spaeter-blatt .eigene-zeit input {
+  min-height: 48px; padding: 10px 12px; font: inherit; font-size: 16px; color: var(--ink); background: var(--sf);
+  border: 1px solid var(--mu); border-radius: 12px; color-scheme: light dark;
+}
+dialog.spaeter-blatt form[method="dialog"] { margin-top: 12px; }
+.marke-wieder-da { display: inline-block; padding: 1px 9px; font-size: 13px; font-weight: 600; color: var(--ac); background: var(--tint); border-radius: 99px; }
+.handgriffe .marke-wieder-da { align-self: center; margin-right: 8px; }
+ul.eingang .spaeter-zeit { margin: 4px 0 0; font-size: 14px; color: var(--mu); }
 /* Antworten in der Unterhaltung (#120): Entwurf von Claude getönt, „Deine Antwort“ weiß, Schutzkarte mit Warnfarbe. */
 .entwurf, .eigene-antwort { margin: 4px 0 8px; padding: 12px 14px; border: 1px solid var(--li); border-radius: 16px; overflow-wrap: anywhere; }
 .entwurf { background: var(--tint); border-color: var(--tint); }

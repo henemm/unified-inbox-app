@@ -1,0 +1,80 @@
+    return s.get_by_role("dialog", name=texte.text(sprache, "web.spaeter.titel", name=name(u)))
+                                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+sprache = 'en', schluessel = 'web.spaeter.titel'
+angaben = {'name': 'Svenja Thal'}
+
+    def text(sprache: str, schluessel: str, /, **angaben) -> str:
+        """Text in der gewünschten Sprache; unbekannte Sprache fällt auf Deutsch zurück. Ohne Angaben bleibt die Vorlage
+        mit ihren Platzhaltern stehen (wie in `/api/texte`)."""
+        katalog = KATALOGE.get(sprache, KATALOGE[VORGABE])
+>       return katalog[schluessel].format(**angaben) if angaben else katalog[schluessel]
+               ^^^^^^^^^^^^^^^^^^^
+E       KeyError: 'web.spaeter.titel'
+
+inbox/texte.py:14: KeyError
+__________________ test_texte_spaeter_in_deutsch_und_englisch __________________
+
+    def test_texte_spaeter_in_deutsch_und_englisch():  # AC-12
+        # Ohne Kommentare, auch hinter dem Code („// … wieder da“); Adressen wie https:// bleiben.
+        app = re.sub(r"(^|\s)//\s.*$", "", (Path(texte.__file__).parent / "oberflaeche" / "app.js").read_text(encoding="utf-8"), flags=re.M)
+        for schluessel, (de, en) in NEUE_TEXTE.items():
+>           assert (texte.KATALOGE["de"].get(schluessel), texte.KATALOGE["en"].get(schluessel)) == (de, en), schluessel
+E           AssertionError: web.handgriff.spaeter
+E           assert (None, None) == ('Später', 'Later')
+E             
+E             At index 0 diff: None != 'Später'
+E             Use -v to get more diff
+
+tests/test_oberflaeche_spaeter.py:713: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_oberflaeche_spaeter.py::test_wischen_links_oeffnet_das_blatt[chromium]
+FAILED tests/test_oberflaeche_spaeter.py::test_wischen_links_oeffnet_das_blatt[webkit]
+FAILED tests/test_oberflaeche_spaeter.py::test_feste_zeiten_mit_hinweis_und_rueckgaengig[groesse0-chromium]
+FAILED tests/test_oberflaeche_spaeter.py::test_feste_zeiten_mit_hinweis_und_rueckgaengig[groesse0-webkit]
+FAILED tests/test_oberflaeche_spaeter.py::test_feste_zeiten_mit_hinweis_und_rueckgaengig[groesse1-chromium]
+FAILED tests/test_oberflaeche_spaeter.py::test_feste_zeiten_mit_hinweis_und_rueckgaengig[groesse1-webkit]
+FAILED tests/test_oberflaeche_spaeter.py::test_hinweis_spaeter_verschwindet_nach_acht_sekunden[chromium]
+FAILED tests/test_oberflaeche_spaeter.py::test_heute_abend_entfaellt_ab_18_uhr[chromium]
+FAILED tests/test_oberflaeche_spaeter.py::test_heute_abend_entfaellt_ab_18_uhr[webkit]
+FAILED tests/test_oberflaeche_spaeter.py::test_freitag_ohne_antwort[groesse0-chromium]
+FAILED tests/test_oberflaeche_spaeter.py::test_freitag_ohne_antwort[groesse0-webkit]
+FAILED tests/test_oberflaeche_spaeter.py::test_freitag_ohne_antwort[groesse1-chromium]
+FAILED tests/test_oberflaeche_spaeter.py::test_freitag_ohne_antwort[groesse1-webkit]
+FAILED tests/test_oberflaeche_spaeter.py::test_eigene_zeit_mit_fehlerfaellen[groesse0-chromium]
+FAILED tests/test_oberflaeche_spaeter.py::test_eigene_zeit_mit_fehlerfaellen[groesse0-webkit]
+FAILED tests/test_oberflaeche_spaeter.py::test_eigene_zeit_mit_fehlerfaellen[groesse1-chromium]
+FAILED tests/test_oberflaeche_spaeter.py::test_eigene_zeit_mit_fehlerfaellen[groesse1-webkit]
+FAILED tests/test_oberflaeche_spaeter.py::test_taste_s_und_blatt_per_tastatur[chromium]
+FAILED tests/test_oberflaeche_spaeter.py::test_taste_s_und_blatt_per_tastatur[webkit]
+FAILED tests/test_oberflaeche_spaeter.py::test_taste_s_auf_die_offene_unterhaltung[chromium]
+FAILED tests/test_oberflaeche_spaeter.py::test_taste_s_auf_die_offene_unterhaltung[webkit]
+FAILED tests/test_oberflaeche_spaeter.py::test_leiste_mit_spaeter[groesse0-chromium]
+FAILED tests/test_oberflaeche_spaeter.py::test_leiste_mit_spaeter[groesse0-webkit]
+FAILED tests/test_oberflaeche_spaeter.py::test_leiste_mit_spaeter[groesse1-chromium]
+FAILED tests/test_oberflaeche_spaeter.py::test_leiste_mit_spaeter[groesse1-webkit]
+FAILED tests/test_oberflaeche_spaeter.py::test_zeile_spaeter_unter_gesammelt[groesse0-chromium]
+FAILED tests/test_oberflaeche_spaeter.py::test_zeile_spaeter_unter_gesammelt[groesse0-webkit]
+FAILED tests/test_oberflaeche_spaeter.py::test_zeile_spaeter_unter_gesammelt[groesse1-chromium]
+FAILED tests/test_oberflaeche_spaeter.py::test_zeile_spaeter_unter_gesammelt[groesse1-webkit]
+FAILED tests/test_oberflaeche_spaeter.py::test_rueckkehr_mit_marke_wieder_da[groesse0-chromium]
+FAILED tests/test_oberflaeche_spaeter.py::test_rueckkehr_mit_marke_wieder_da[groesse0-webkit]
+FAILED tests/test_oberflaeche_spaeter.py::test_rueckkehr_mit_marke_wieder_da[groesse1-chromium]
+FAILED tests/test_oberflaeche_spaeter.py::test_rueckkehr_mit_marke_wieder_da[groesse1-webkit]
+FAILED tests/test_oberflaeche_spaeter.py::test_fehler_bei_spaeter_bleibt_am_ort[groesse0-chromium]
+FAILED tests/test_oberflaeche_spaeter.py::test_fehler_bei_spaeter_bleibt_am_ort[groesse0-webkit]
+FAILED tests/test_oberflaeche_spaeter.py::test_fehler_bei_spaeter_bleibt_am_ort[groesse1-chromium]
+FAILED tests/test_oberflaeche_spaeter.py::test_fehler_bei_spaeter_bleibt_am_ort[groesse1-webkit]
+FAILED tests/test_oberflaeche_spaeter.py::test_blatt_und_marke_hell_und_dunkel[light-groesse0-chromium]
+FAILED tests/test_oberflaeche_spaeter.py::test_blatt_und_marke_hell_und_dunkel[light-groesse0-webkit]
+FAILED tests/test_oberflaeche_spaeter.py::test_blatt_und_marke_hell_und_dunkel[light-groesse1-chromium]
+FAILED tests/test_oberflaeche_spaeter.py::test_blatt_und_marke_hell_und_dunkel[light-groesse1-webkit]
+FAILED tests/test_oberflaeche_spaeter.py::test_blatt_und_marke_hell_und_dunkel[dark-groesse0-chromium]
+FAILED tests/test_oberflaeche_spaeter.py::test_blatt_und_marke_hell_und_dunkel[dark-groesse0-webkit]
+FAILED tests/test_oberflaeche_spaeter.py::test_blatt_und_marke_hell_und_dunkel[dark-groesse1-chromium]
+FAILED tests/test_oberflaeche_spaeter.py::test_blatt_und_marke_hell_und_dunkel[dark-groesse1-webkit]
+FAILED tests/test_oberflaeche_spaeter.py::test_blatt_und_hinweis_auf_englisch[chromium]
+FAILED tests/test_oberflaeche_spaeter.py::test_blatt_und_hinweis_auf_englisch[webkit]
+FAILED tests/test_oberflaeche_spaeter.py::test_texte_spaeter_in_deutsch_und_englisch
+48 failed, 23 skipped in 43.32s
