@@ -454,6 +454,8 @@ TEXTE = {
     "web.handgriff.taste_s": "S – Später",
     "web.handgriff.zurueckholen": "Zurückholen",
     "web.handgriff.hinweis_zurueckgeholt": "Zurückgeholt · {name}",
+    "web.handgriff.immer_absender": "Immer für diesen Absender",
+    "web.handgriff.hinweis_regel": "Regel angelegt · {name} → Rundschreiben",
     "web.spaeter.titel": "Später · {name}",
     "web.spaeter.heute_abend": "Heute Abend 18:00",
     "web.spaeter.morgen_frueh": "Morgen früh 8:00",
