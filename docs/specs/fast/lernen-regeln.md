@@ -44,5 +44,8 @@ Alle Tests grün (ganze Reihe), Migration belegt, Doku nachgezogen, PR gemergt, 
 - Schema-Stufe: Seit #243 belegt `schreibzustaende` auf main schon Stufe 28. Die Tabelle `absender_regeln` kommt deshalb als Stufe 29; AC-9 und Scope meinen „die Vorstufe wird auf die neue Stufe migriert“ (28 → 29).
 - Nachtrag 26.12.2026: #27 belegt auf main Stufe 29; absender_regeln ist Stufe 30 (Vorstufe 29).
 
+- Bekannter Kontakt (Tech Lead, 26.12.2026): Der Dienst legt zu jedem fremden Absender von selbst eine Person an (Stand `sicher`). Für Regelfähigkeit und Vorrang (AC-1, AC-3, AC-6) zählt deshalb nur eine vom Betreiber bestätigte Person (Stand `bestaetigt`) als bekannter Kontakt; sonst wäre kein Absender regelfähig. Die Bedeutung „bekannt“ aus #191 bleibt unverändert.
+- Meldungen (Art `automatisch` oder `an_mich`) bleiben, wo sie sind; die Trennung Meldungen/Rundschreiben ist #252.
+
 ## Test Plan
 tests/test_lernen_regeln.py zuerst rot, dann grün; danach die ganze Testreihe.
