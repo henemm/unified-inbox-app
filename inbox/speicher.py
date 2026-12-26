@@ -571,14 +571,23 @@ _EXTERN_TERMIN = (
 _FESTGELEGT = (" EXISTS (SELECT 1 FROM nachrichten pn JOIN persoenliche_absender pa ON pa.kennung_id = pn.absender_id"
                " WHERE pn.unterhaltung_id = u.id)")
 _PERSOENLICH = ("(u.art = 'direkt' OR (u.art = 'gruppe' AND u.gruppe_ausgewaehlt IS 1) OR (u.art != 'gruppe' AND" + _FESTGELEGT + "))")
+# „Nicht persönlich“ für genau diese eine Unterhaltung (#251, erwartet den Namen u): ein geltender Handgriff, auch ohne
+# festgelegten Absender. Eine Festlegung als persönlich (doch_persoenlich) geht ihm vor. Braucht die Tabelle handgriffe.
+_MARKE_NP = (" EXISTS (SELECT 1 FROM handgriffe nh WHERE nh.unterhaltung_id = u.id AND nh.art = 'nicht_persoenlich'"
+             " AND nh.zurueck IS NULL)")
+_PERSOENLICH_MARKE = ("((u.art != 'gruppe' AND" + _FESTGELEGT + ") OR (NOT" + _MARKE_NP
+                      + " AND (u.art = 'direkt' OR (u.art = 'gruppe' AND u.gruppe_ausgewaehlt IS 1))))")
 _WIRKSAM = "('sicher', 'bestaetigt')"
 # Ein bekannter Kontakt ist beteiligt (erwartet den Namen u): eine fremde Kennung mit Person. Er bleibt persönlich (#191).
 _BEKANNT = (" EXISTS (SELECT 1 FROM beteiligte bb JOIN kennungen bk ON bk.id = bb.kennung_id WHERE bb.unterhaltung_id = u.id"
             " AND bk.eigen = 0 AND bk.person_id IS NOT NULL AND bk.stand IN " + _WIRKSAM + ")")
 # Zusatzspalten für die Bereiche des Eingangs (erwartet den Namen u): persönlicher Bereich und letzte Nachricht.
+_LETZTE_SPALTE = (" (SELECT n.id FROM nachrichten n WHERE n.unterhaltung_id = u.id"
+                  " ORDER BY n.zeit DESC, n.id DESC LIMIT 1) AS letzte_id")
 _BEREICH_SPALTEN = (", (u.art NOT IN ('automatisch', 'an_mich', 'rundschreiben') OR" + _FESTGELEGT + " OR" + _BEKANNT
-                    + ") AS persoenlich_bereich, (SELECT n.id FROM nachrichten n WHERE n.unterhaltung_id = u.id"
-                    " ORDER BY n.zeit DESC, n.id DESC LIMIT 1) AS letzte_id")
+                    + ") AS persoenlich_bereich, 0 AS marke_np," + _LETZTE_SPALTE)
+_BEREICH_SPALTEN_MARKE = (", (" + _FESTGELEGT + " OR (NOT" + _MARKE_NP + " AND (u.art NOT IN ('automatisch', 'an_mich', 'rundschreiben') OR"
+                          + _BEKANNT + "))) AS persoenlich_bereich," + _MARKE_NP + " AS marke_np," + _LETZTE_SPALTE)
 # Eine Kennung, die Claude sehen darf: Sie kommt in mindestens einer Unterhaltung vor, die Claude sehen darf.
 # Erwartet den Namen kn (kennungen).
 _KENNUNG_FUER_CLAUDE = (
@@ -2955,11 +2964,15 @@ class Speicher:
 
     def _persoenlich_grund(self, z) -> str | None:
         """Warum die Unterhaltung zu „Persönlich“ zählt (`direkt`, `gruppe`, `absender`) oder `None`, wenn sie ausgeblendet ist."""
+        festgelegt = z["art"] != "gruppe" and self.db.execute("SELECT" + _FESTGELEGT.replace("u.id", "?"), (z["id"],)).fetchone()[0]
+        if self._handgriffe and not festgelegt and self.db.execute(
+                "SELECT" + _MARKE_NP.replace("u.id", "?"), (z["id"],)).fetchone()[0]:
+            return None  # #251: für diese eine Unterhaltung von Hand aussortiert
         if z["art"] == "direkt":
             return "direkt"
         if z["art"] == "gruppe":
             return "gruppe" if z["gruppe_ausgewaehlt"] == 1 else None
-        return "absender" if self.db.execute("SELECT" + _FESTGELEGT.replace("u.id", "?"), (z["id"],)).fetchone()[0] else None
+        return "absender" if festgelegt else None
 
     def _erledigt(self, unterhaltung_id: int, nachricht_id: int) -> bool:
         """Ist „Wartet auf dich“ für diese letzte Nachricht von Hand abgehakt?"""
@@ -2988,7 +3001,7 @@ class Speicher:
         if persoenlich is not None:
             if not isinstance(persoenlich, bool):
                 raise Fehler("eingabe")
-            sql += (" AND " if persoenlich else " AND NOT ") + _PERSOENLICH
+            sql += (" AND " if persoenlich else " AND NOT ") + (_PERSOENLICH_MARKE if self._handgriffe else _PERSOENLICH)
         return sql + (_FUER_CLAUDE if fuer_claude else ""), werte
 
     def unterhaltungen(self, vor: str | None = None, anzahl: int = ABSCHNITT_VORGABE, kanal: str | None = None,
@@ -3076,7 +3089,7 @@ class Speicher:
         if z["persoenlich_bereich"]:
             letzte = z["letzte_id"] and self._eins("SELECT id, richtung, zeit FROM nachrichten WHERE id = ?", z["letzte_id"])
             return "wartet" if z["art"] == "direkt" and self._wartet(z["id"], letzte, jetzt) else "persoenlich_neu"
-        if z["art"] == "rundschreiben":
+        if z["art"] == "rundschreiben" or z["marke_np"]:
             return "rundschreiben"
         return "braucht_dich" if regeln.fehler_betreff(z["titel"]) else "nichts_zu_tun"
 
@@ -3092,7 +3105,7 @@ class Speicher:
         anzahl = _anzahl(anzahl)
         jetzt, seit = self._zeitraum(tage, jetzt)
         sql, werte = self._unterhaltung_filter(kanal, None, None, None, fuer_claude, seit, None)
-        sql = sql.replace(" FROM unterhaltungen u ", _BEREICH_SPALTEN + " FROM unterhaltungen u ", 1)
+        sql = sql.replace(" FROM unterhaltungen u ", (_BEREICH_SPALTEN_MARKE if self._handgriffe else _BEREICH_SPALTEN) + " FROM unterhaltungen u ", 1)
         teile = {name: [] for name in ("wartet", "persoenlich_neu", "braucht_dich", "nichts_zu_tun", "rundschreiben")}
         spaeter = []  # Zurückgestellte (#206): nur hier, nach bis aufsteigend
         for z in self.db.execute(sql + " ORDER BY u.letzte_zeit DESC, u.id DESC", werte).fetchall():
