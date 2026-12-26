@@ -1,0 +1,391 @@
+.F............FFFFFFFFsFFsFFsFFsFFsFFsFFsFFsFFsFFFFssFF                  [100%]
+=================================== FAILURES ===================================
+________ test_gleicher_stand_gibt_kurzantwort_anderer_den_schnappschuss ________
+tests/test_vorrat.py:44: in test_gleicher_stand_gibt_kurzantwort_anderer_den_schnappschuss
+    assert set(voll) == {"stand", "format", "unterhaltungen", "personen", "termine", "heute", "ueberblick"}
+E   AssertionError: assert {'heute', 'pe...terhaltungen'} == {'format', 'h...erblick', ...}
+E     
+E     Extra items in the right set:
+E     'format'
+E     Use -v to get more diff
+__________ test_schnappschuss_hat_format_2_und_alle_alten_schluessel ___________
+tests/test_vorrat.py:197: in test_schnappschuss_hat_format_2_und_alle_alten_schluessel
+    assert s["format"] == 2
+           ^^^^^^^^^^^
+E   KeyError: 'format'
+_________________ test_personen_tragen_liste_wie_der_speicher __________________
+tests/test_vorrat.py:207: in test_personen_tragen_liste_wie_der_speicher
+    drin = {p["person"]["id"]: p["liste"] for p in s["personen"]}
+                               ^^^^^^^^^^
+E   KeyError: 'liste'
+___ test_personen_tragen_unterhaltungen_offen_nachschlagen_wie_der_speicher ____
+tests/test_vorrat.py:222: in test_personen_tragen_unterhaltungen_offen_nachschlagen_wie_der_speicher
+    assert p["unterhaltungen"] == _ids(_alle(lambda **a: speicher.unterhaltungen(person=i, **a), "unterhaltungen")), i
+           ^^^^^^^^^^^^^^^^^^^
+E   KeyError: 'unterhaltungen'
+________ test_gruppe_mit_mehr_als_8_beteiligten_steht_bei_jeder_person _________
+tests/test_vorrat.py:235: in test_gruppe_mit_mehr_als_8_beteiligten_steht_bei_jeder_person
+    mitglieder = [p for p in s["personen"] if gruppe in p["unterhaltungen"]]
+                                                        ^^^^^^^^^^^^^^^^^^^
+E   KeyError: 'unterhaltungen'
+______________ test_termine_tragen_kontakt_und_offen_als_nummern _______________
+tests/test_vorrat.py:250: in test_termine_tragen_kontakt_und_offen_als_nummern
+    assert x["offen"] == {w: _ids(voll["offen"][w]) for w in ("wartet_auf_mich", "ich_warte")}, x["id"]
+           ^^^^^^^^^^
+E   KeyError: 'offen'
+____________ test_vergessene_person_fehlt_auch_in_den_neuen_feldern ____________
+tests/test_vorrat.py:260: in test_vergessene_person_fehlt_auch_in_den_neuen_feldern
+    assert ida in [p["liste"]["id"] for p in vorrat.schnappschuss(speicher, SPAET)["personen"]]
+                   ^^^^^^^^^^
+E   KeyError: 'liste'
+____________ test_vorrat_ohne_sitzung_bleibt_401_auch_mit_format_2 _____________
+tests/test_vorrat.py:273: in test_vorrat_ohne_sitzung_bleibt_401_auch_mit_format_2
+    assert (await abrufen(client))["format"] == 2  # mit Sitzung trägt die Antwort das Format
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   KeyError: 'format'
+___ test_personen_ohne_netz_wie_mit_netz_filtern_ohne_vorschlaege[chromium] ____
+tests/test_oberflaeche_vorrat_lesen.py:130: in test_personen_ohne_netz_wie_mit_netz_filtern_ohne_vorschlaege
+    assert len(ohne) >= 5 and {"Jonas Albrecht", "Ida Sommer", NEU[0]} <= set(ohne)
+E   assert (0 >= 5)
+E    +  where 0 = len([])
+____ test_personen_ohne_netz_wie_mit_netz_filtern_ohne_vorschlaege[webkit] _____
+tests/test_oberflaeche_vorrat_lesen.py:130: in test_personen_ohne_netz_wie_mit_netz_filtern_ohne_vorschlaege
+    assert len(ohne) >= 5 and {"Jonas Albrecht", "Ida Sommer", NEU[0]} <= set(ohne)
+E   assert (0 >= 5)
+E    +  where 0 = len([])
+_____ test_person_ohne_netz_gleicher_text_wie_mit_netz_ohne_stil[chromium] _____
+tests/test_oberflaeche_vorrat_lesen.py:159: in test_person_ohne_netz_gleicher_text_wie_mit_netz_ohne_stil
+    await gehe(s, ziel)
+tests/test_oberflaeche_vorrat_lesen.py:78: in gehe
+    await s.wait_for_function("() => document.querySelector('#app h1')?.textContent.trim()")
+/private/tmp/claude-501/s/864936936911/scratchpad/venv/lib/python3.13/site-packages/playwright/async_api/_generated.py:21380: in wait_for_function
+    await self._impl_obj.wait_for_function(
+/private/tmp/claude-501/s/864936936911/scratchpad/venv/lib/python3.13/site-packages/playwright/_impl/page.py:1611: in wait_for_function
+    return await self._main_frame.wait_for_function(
+/private/tmp/claude-501/s/864936936911/scratchpad/venv/lib/python3.13/site-packages/playwright/_impl/frame.py:1197: in wait_for_function
+    result = await self._channel.waitForFunction(
+/private/tmp/claude-501/s/864936936911/scratchpad/venv/lib/python3.13/site-packages/playwright/_impl/channel_owner.py:410: in _mapped
+    return mapper(await awaitable)
+                  ^^^^^^^^^^^^^^^
+/private/tmp/claude-501/s/864936936911/scratchpad/venv/lib/python3.13/site-packages/playwright/_impl/channel_owner.py:394: in finish
+    raise e from None
+/private/tmp/claude-501/s/864936936911/scratchpad/venv/lib/python3.13/site-packages/playwright/_impl/channel_owner.py:353: in finish
+    result = await zone.run_async(lambda: awaitable)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/private/tmp/claude-501/s/864936936911/scratchpad/venv/lib/python3.13/site-packages/playwright/_impl/utils/zones.py:58: in run_async
+    return await func()
+           ^^^^^^^^^^^^
+E   playwright._impl._errors.TimeoutError: Page.wait_for_function: Timeout 4000ms exceeded.
+______ test_person_ohne_netz_gleicher_text_wie_mit_netz_ohne_stil[webkit] ______
+tests/test_oberflaeche_vorrat_lesen.py:159: in test_person_ohne_netz_gleicher_text_wie_mit_netz_ohne_stil
+    await gehe(s, ziel)
+tests/test_oberflaeche_vorrat_lesen.py:78: in gehe
+    await s.wait_for_function("() => document.querySelector('#app h1')?.textContent.trim()")
+/private/tmp/claude-501/s/864936936911/scratchpad/venv/lib/python3.13/site-packages/playwright/async_api/_generated.py:21380: in wait_for_function
+    await self._impl_obj.wait_for_function(
+/private/tmp/claude-501/s/864936936911/scratchpad/venv/lib/python3.13/site-packages/playwright/_impl/page.py:1611: in wait_for_function
+    return await self._main_frame.wait_for_function(
+/private/tmp/claude-501/s/864936936911/scratchpad/venv/lib/python3.13/site-packages/playwright/_impl/frame.py:1197: in wait_for_function
+    result = await self._channel.waitForFunction(
+/private/tmp/claude-501/s/864936936911/scratchpad/venv/lib/python3.13/site-packages/playwright/_impl/channel_owner.py:410: in _mapped
+    return mapper(await awaitable)
+                  ^^^^^^^^^^^^^^^
+/private/tmp/claude-501/s/864936936911/scratchpad/venv/lib/python3.13/site-packages/playwright/_impl/channel_owner.py:394: in finish
+    raise e from None
+/private/tmp/claude-501/s/864936936911/scratchpad/venv/lib/python3.13/site-packages/playwright/_impl/channel_owner.py:353: in finish
+    result = await zone.run_async(lambda: awaitable)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/private/tmp/claude-501/s/864936936911/scratchpad/venv/lib/python3.13/site-packages/playwright/_impl/utils/zones.py:58: in run_async
+    return await func()
+           ^^^^^^^^^^^^
+E   playwright._impl._errors.TimeoutError: Page.wait_for_function: Timeout 4000ms exceeded.
+_____ test_termine_ohne_netz_gleiche_tagesgruppen_wie_der_dienst[chromium] _____
+tests/test_oberflaeche_vorrat_lesen.py:186: in test_termine_ohne_netz_gleiche_tagesgruppen_wie_der_dienst
+    await s.wait_for_selector("a.terminkarte")
+/private/tmp/claude-501/s/864936936911/scratchpad/venv/lib/python3.13/site-packages/playwright/async_api/_generated.py:21514: in wait_for_selector
+    await self._impl_obj.wait_for_selector(
+/private/tmp/claude-501/s/864936936911/scratchpad/venv/lib/python3.13/site-packages/playwright/_impl/page.py:464: in wait_for_selector
+    return await self._main_frame.wait_for_selector(
+/private/tmp/claude-501/s/864936936911/scratchpad/venv/lib/python3.13/site-packages/playwright/_impl/frame.py:406: in wait_for_selector
+    result = await self._channel.waitForSelector(
+/private/tmp/claude-501/s/864936936911/scratchpad/venv/lib/python3.13/site-packages/playwright/_impl/channel_owner.py:410: in _mapped
+    return mapper(await awaitable)
+                  ^^^^^^^^^^^^^^^
+/private/tmp/claude-501/s/864936936911/scratchpad/venv/lib/python3.13/site-packages/playwright/_impl/channel_owner.py:394: in finish
+    raise e from None
+/private/tmp/claude-501/s/864936936911/scratchpad/venv/lib/python3.13/site-packages/playwright/_impl/channel_owner.py:353: in finish
+    result = await zone.run_async(lambda: awaitable)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/private/tmp/claude-501/s/864936936911/scratchpad/venv/lib/python3.13/site-packages/playwright/_impl/utils/zones.py:58: in run_async
+    return await func()
+           ^^^^^^^^^^^^
+E   playwright._impl._errors.TimeoutError: Page.wait_for_selector: Timeout 4000ms exceeded.
+E   Call log:
+E     - waiting for locator("a.terminkarte") to be visible
+______ test_termine_ohne_netz_gleiche_tagesgruppen_wie_der_dienst[webkit] ______
+tests/test_oberflaeche_vorrat_lesen.py:186: in test_termine_ohne_netz_gleiche_tagesgruppen_wie_der_dienst
+    await s.wait_for_selector("a.terminkarte")
+/private/tmp/claude-501/s/864936936911/scratchpad/venv/lib/python3.13/site-packages/playwright/async_api/_generated.py:21514: in wait_for_selector
+    await self._impl_obj.wait_for_selector(
+/private/tmp/claude-501/s/864936936911/scratchpad/venv/lib/python3.13/site-packages/playwright/_impl/page.py:464: in wait_for_selector
+    return await self._main_frame.wait_for_selector(
+/private/tmp/claude-501/s/864936936911/scratchpad/venv/lib/python3.13/site-packages/playwright/_impl/frame.py:406: in wait_for_selector
+    result = await self._channel.waitForSelector(
+/private/tmp/claude-501/s/864936936911/scratchpad/venv/lib/python3.13/site-packages/playwright/_impl/channel_owner.py:410: in _mapped
+    return mapper(await awaitable)
+                  ^^^^^^^^^^^^^^^
+/private/tmp/claude-501/s/864936936911/scratchpad/venv/lib/python3.13/site-packages/playwright/_impl/channel_owner.py:394: in finish
+    raise e from None
+/private/tmp/claude-501/s/864936936911/scratchpad/venv/lib/python3.13/site-packages/playwright/_impl/channel_owner.py:353: in finish
+    result = await zone.run_async(lambda: awaitable)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/private/tmp/claude-501/s/864936936911/scratchpad/venv/lib/python3.13/site-packages/playwright/_impl/utils/zones.py:58: in run_async
+    return await func()
+           ^^^^^^^^^^^^
+E   playwright._impl._errors.TimeoutError: Page.wait_for_selector: Timeout 4000ms exceeded.
+E   Call log:
+E     - waiting for locator("a.terminkarte") to be visible
+_____ test_termin_ohne_netz_mit_kontakt_und_marken_wie_mit_netz[chromium] ______
+tests/test_oberflaeche_vorrat_lesen.py:209: in test_termin_ohne_netz_mit_kontakt_und_marken_wie_mit_netz
+    await gehe(s, ziel)
+tests/test_oberflaeche_vorrat_lesen.py:78: in gehe
+    await s.wait_for_function("() => document.querySelector('#app h1')?.textContent.trim()")
+/private/tmp/claude-501/s/864936936911/scratchpad/venv/lib/python3.13/site-packages/playwright/async_api/_generated.py:21380: in wait_for_function
+    await self._impl_obj.wait_for_function(
+/private/tmp/claude-501/s/864936936911/scratchpad/venv/lib/python3.13/site-packages/playwright/_impl/page.py:1611: in wait_for_function
+    return await self._main_frame.wait_for_function(
+/private/tmp/claude-501/s/864936936911/scratchpad/venv/lib/python3.13/site-packages/playwright/_impl/frame.py:1197: in wait_for_function
+    result = await self._channel.waitForFunction(
+/private/tmp/claude-501/s/864936936911/scratchpad/venv/lib/python3.13/site-packages/playwright/_impl/channel_owner.py:410: in _mapped
+    return mapper(await awaitable)
+                  ^^^^^^^^^^^^^^^
+/private/tmp/claude-501/s/864936936911/scratchpad/venv/lib/python3.13/site-packages/playwright/_impl/channel_owner.py:394: in finish
+    raise e from None
+/private/tmp/claude-501/s/864936936911/scratchpad/venv/lib/python3.13/site-packages/playwright/_impl/channel_owner.py:353: in finish
+    result = await zone.run_async(lambda: awaitable)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/private/tmp/claude-501/s/864936936911/scratchpad/venv/lib/python3.13/site-packages/playwright/_impl/utils/zones.py:58: in run_async
+    return await func()
+           ^^^^^^^^^^^^
+E   playwright._impl._errors.TimeoutError: Page.wait_for_function: Timeout 4000ms exceeded.
+______ test_termin_ohne_netz_mit_kontakt_und_marken_wie_mit_netz[webkit] _______
+tests/test_oberflaeche_vorrat_lesen.py:209: in test_termin_ohne_netz_mit_kontakt_und_marken_wie_mit_netz
+    await gehe(s, ziel)
+tests/test_oberflaeche_vorrat_lesen.py:78: in gehe
+    await s.wait_for_function("() => document.querySelector('#app h1')?.textContent.trim()")
+/private/tmp/claude-501/s/864936936911/scratchpad/venv/lib/python3.13/site-packages/playwright/async_api/_generated.py:21380: in wait_for_function
+    await self._impl_obj.wait_for_function(
+/private/tmp/claude-501/s/864936936911/scratchpad/venv/lib/python3.13/site-packages/playwright/_impl/page.py:1611: in wait_for_function
+    return await self._main_frame.wait_for_function(
+/private/tmp/claude-501/s/864936936911/scratchpad/venv/lib/python3.13/site-packages/playwright/_impl/frame.py:1197: in wait_for_function
+    result = await self._channel.waitForFunction(
+/private/tmp/claude-501/s/864936936911/scratchpad/venv/lib/python3.13/site-packages/playwright/_impl/channel_owner.py:410: in _mapped
+    return mapper(await awaitable)
+                  ^^^^^^^^^^^^^^^
+/private/tmp/claude-501/s/864936936911/scratchpad/venv/lib/python3.13/site-packages/playwright/_impl/channel_owner.py:394: in finish
+    raise e from None
+/private/tmp/claude-501/s/864936936911/scratchpad/venv/lib/python3.13/site-packages/playwright/_impl/channel_owner.py:353: in finish
+    result = await zone.run_async(lambda: awaitable)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/private/tmp/claude-501/s/864936936911/scratchpad/venv/lib/python3.13/site-packages/playwright/_impl/utils/zones.py:58: in run_async
+    return await func()
+           ^^^^^^^^^^^^
+E   playwright._impl._errors.TimeoutError: Page.wait_for_function: Timeout 4000ms exceeded.
+__ test_aendern_gesperrt_lesende_knoepfe_frei_mit_netz_wieder_frei[chromium] ___
+tests/test_oberflaeche_vorrat_lesen.py:246: in test_aendern_gesperrt_lesende_knoepfe_frei_mit_netz_wieder_frei
+    await gehe(s, ziel)
+tests/test_oberflaeche_vorrat_lesen.py:78: in gehe
+    await s.wait_for_function("() => document.querySelector('#app h1')?.textContent.trim()")
+/private/tmp/claude-501/s/864936936911/scratchpad/venv/lib/python3.13/site-packages/playwright/async_api/_generated.py:21380: in wait_for_function
+    await self._impl_obj.wait_for_function(
+/private/tmp/claude-501/s/864936936911/scratchpad/venv/lib/python3.13/site-packages/playwright/_impl/page.py:1611: in wait_for_function
+    return await self._main_frame.wait_for_function(
+/private/tmp/claude-501/s/864936936911/scratchpad/venv/lib/python3.13/site-packages/playwright/_impl/frame.py:1197: in wait_for_function
+    result = await self._channel.waitForFunction(
+/private/tmp/claude-501/s/864936936911/scratchpad/venv/lib/python3.13/site-packages/playwright/_impl/channel_owner.py:410: in _mapped
+    return mapper(await awaitable)
+                  ^^^^^^^^^^^^^^^
+/private/tmp/claude-501/s/864936936911/scratchpad/venv/lib/python3.13/site-packages/playwright/_impl/channel_owner.py:394: in finish
+    raise e from None
+/private/tmp/claude-501/s/864936936911/scratchpad/venv/lib/python3.13/site-packages/playwright/_impl/channel_owner.py:353: in finish
+    result = await zone.run_async(lambda: awaitable)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/private/tmp/claude-501/s/864936936911/scratchpad/venv/lib/python3.13/site-packages/playwright/_impl/utils/zones.py:58: in run_async
+    return await func()
+           ^^^^^^^^^^^^
+E   playwright._impl._errors.TimeoutError: Page.wait_for_function: Timeout 4000ms exceeded.
+___ test_aendern_gesperrt_lesende_knoepfe_frei_mit_netz_wieder_frei[webkit] ____
+tests/test_oberflaeche_vorrat_lesen.py:246: in test_aendern_gesperrt_lesende_knoepfe_frei_mit_netz_wieder_frei
+    await gehe(s, ziel)
+tests/test_oberflaeche_vorrat_lesen.py:78: in gehe
+    await s.wait_for_function("() => document.querySelector('#app h1')?.textContent.trim()")
+/private/tmp/claude-501/s/864936936911/scratchpad/venv/lib/python3.13/site-packages/playwright/async_api/_generated.py:21380: in wait_for_function
+    await self._impl_obj.wait_for_function(
+/private/tmp/claude-501/s/864936936911/scratchpad/venv/lib/python3.13/site-packages/playwright/_impl/page.py:1611: in wait_for_function
+    return await self._main_frame.wait_for_function(
+/private/tmp/claude-501/s/864936936911/scratchpad/venv/lib/python3.13/site-packages/playwright/_impl/frame.py:1197: in wait_for_function
+    result = await self._channel.waitForFunction(
+/private/tmp/claude-501/s/864936936911/scratchpad/venv/lib/python3.13/site-packages/playwright/_impl/channel_owner.py:410: in _mapped
+    return mapper(await awaitable)
+                  ^^^^^^^^^^^^^^^
+/private/tmp/claude-501/s/864936936911/scratchpad/venv/lib/python3.13/site-packages/playwright/_impl/channel_owner.py:394: in finish
+    raise e from None
+/private/tmp/claude-501/s/864936936911/scratchpad/venv/lib/python3.13/site-packages/playwright/_impl/channel_owner.py:353: in finish
+    result = await zone.run_async(lambda: awaitable)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/private/tmp/claude-501/s/864936936911/scratchpad/venv/lib/python3.13/site-packages/playwright/_impl/utils/zones.py:58: in run_async
+    return await func()
+           ^^^^^^^^^^^^
+E   playwright._impl._errors.TimeoutError: Page.wait_for_function: Timeout 4000ms exceeded.
+____ test_suche_im_vorrat_findet_wortanfaenge_markiert_gebuendelt[chromium] ____
+tests/test_oberflaeche_vorrat_lesen.py:293: in test_suche_im_vorrat_findet_wortanfaenge_markiert_gebuendelt
+    assert t(IM_VORRAT) not in await text(s)  # mit Netz nie
+           ^^^^^^^^^^^^
+tests/test_oberflaeche.py:34: in t
+    return texte.text(sprache, schluessel)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+inbox/texte.py:14: in text
+    return katalog[schluessel].format(**angaben) if angaben else katalog[schluessel]
+                                                                 ^^^^^^^^^^^^^^^^^^^
+E   KeyError: 'web.suche.im_vorrat'
+_____ test_suche_im_vorrat_findet_wortanfaenge_markiert_gebuendelt[webkit] _____
+tests/test_oberflaeche_vorrat_lesen.py:293: in test_suche_im_vorrat_findet_wortanfaenge_markiert_gebuendelt
+    assert t(IM_VORRAT) not in await text(s)  # mit Netz nie
+           ^^^^^^^^^^^^
+tests/test_oberflaeche.py:34: in t
+    return texte.text(sprache, schluessel)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+inbox/texte.py:14: in text
+    return katalog[schluessel].format(**angaben) if angaben else katalog[schluessel]
+                                                                 ^^^^^^^^^^^^^^^^^^^
+E   KeyError: 'web.suche.im_vorrat'
+_ test_weitere_treffer_in_der_reihenfolge_des_dienstes_suchwort_nie_in_der_adresse[chromium] _
+tests/test_oberflaeche_vorrat_lesen.py:324: in test_weitere_treffer_in_der_reihenfolge_des_dienstes_suchwort_nie_in_der_adresse
+    assert ("POST", dienst[0] + "/api/suche/alles") in anfragen and t(IM_VORRAT) not in await text(s)
+                                                                    ^^^^^^^^^^^^
+tests/test_oberflaeche.py:34: in t
+    return texte.text(sprache, schluessel)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+inbox/texte.py:14: in text
+    return katalog[schluessel].format(**angaben) if angaben else katalog[schluessel]
+                                                                 ^^^^^^^^^^^^^^^^^^^
+E   KeyError: 'web.suche.im_vorrat'
+_ test_weitere_treffer_in_der_reihenfolge_des_dienstes_suchwort_nie_in_der_adresse[webkit] _
+tests/test_oberflaeche_vorrat_lesen.py:324: in test_weitere_treffer_in_der_reihenfolge_des_dienstes_suchwort_nie_in_der_adresse
+    assert ("POST", dienst[0] + "/api/suche/alles") in anfragen and t(IM_VORRAT) not in await text(s)
+                                                                    ^^^^^^^^^^^^
+tests/test_oberflaeche.py:34: in t
+    return texte.text(sprache, schluessel)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+inbox/texte.py:14: in text
+    return katalog[schluessel].format(**angaben) if angaben else katalog[schluessel]
+                                                                 ^^^^^^^^^^^^^^^^^^^
+E   KeyError: 'web.suche.im_vorrat'
+____ test_nicht_im_vorrat_und_altes_format_zeigen_die_fehlerzeile[chromium] ____
+tests/test_oberflaeche_vorrat_lesen.py:351: in test_nicht_im_vorrat_und_altes_format_zeigen_die_fehlerzeile
+    assert (await meta(s)).get("format") == 2  # der Vorrat trägt das Format des neuen Schnappschusses
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   AssertionError: assert None == 2
+E    +  where None = <built-in method get of dict object at 0x108b62e80>('format')
+E    +    where <built-in method get of dict object at 0x108b62e80> = {'id': 'stand', 'stand': 153, 'zeit': '2026-12-26T04:26:04.217Z'}.get
+_____ test_nicht_im_vorrat_und_altes_format_zeigen_die_fehlerzeile[webkit] _____
+tests/test_oberflaeche_vorrat_lesen.py:351: in test_nicht_im_vorrat_und_altes_format_zeigen_die_fehlerzeile
+    assert (await meta(s)).get("format") == 2  # der Vorrat trägt das Format des neuen Schnappschusses
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   AssertionError: assert None == 2
+E    +  where None = <built-in method get of dict object at 0x107eb8100>('format')
+E    +    where <built-in method get of dict object at 0x107eb8100> = {'id': 'stand', 'stand': 153, 'zeit': '2026-12-26T04:26:05.030Z'}.get
+_ test_abgleich_mit_netz_laedt_alten_vorrat_neu_danach_antwortet_der_vorrat[chromium] _
+tests/test_oberflaeche_vorrat_lesen.py:377: in test_abgleich_mit_netz_laedt_alten_vorrat_neu_danach_antwortet_der_vorrat
+    await warten(s, "async () => (await new Promise((ok) => { const r = indexedDB.open('vorrat'); r.onsuccess = () => { const q = r.result.transaction('meta').objectStore('meta').get('stand'); q.onsuccess = () => { r.result.close(); ok(q.result); }; }; })).format === 2")
+tests/test_oberflaeche_vorrat.py:81: in warten
+    raise AssertionError("Zeit abgelaufen: " + ausdruck[:120])
+E   AssertionError: Zeit abgelaufen: async () => (await new Promise((ok) => { const r = indexedDB.open('vorrat'); r.onsuccess = () => { const q = r.result.tr
+_ test_abgleich_mit_netz_laedt_alten_vorrat_neu_danach_antwortet_der_vorrat[webkit] _
+tests/test_oberflaeche_vorrat_lesen.py:377: in test_abgleich_mit_netz_laedt_alten_vorrat_neu_danach_antwortet_der_vorrat
+    await warten(s, "async () => (await new Promise((ok) => { const r = indexedDB.open('vorrat'); r.onsuccess = () => { const q = r.result.transaction('meta').objectStore('meta').get('stand'); q.onsuccess = () => { r.result.close(); ok(q.result); }; }; })).format === 2")
+tests/test_oberflaeche_vorrat.py:81: in warten
+    raise AssertionError("Zeit abgelaufen: " + ausdruck[:120])
+E   AssertionError: Zeit abgelaufen: async () => (await new Promise((ok) => { const r = indexedDB.open('vorrat'); r.onsuccess = () => { const q = r.result.tr
+_____________ test_neuer_text_in_beiden_sprachen_und_nicht_im_code _____________
+tests/test_oberflaeche_vorrat_lesen.py:392: in test_neuer_text_in_beiden_sprachen_und_nicht_im_code
+    assert texte.KATALOGE["de"][IM_VORRAT] and texte.KATALOGE["en"][IM_VORRAT]
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   KeyError: 'web.suche.im_vorrat'
+________ test_zeile_im_vorrat_kontrast_und_tippflaechen[chromium-light] ________
+tests/test_oberflaeche_vorrat_lesen.py:409: in test_zeile_im_vorrat_kontrast_und_tippflaechen
+    zeile = s.get_by_text(t(IM_VORRAT))
+                          ^^^^^^^^^^^^
+tests/test_oberflaeche.py:34: in t
+    return texte.text(sprache, schluessel)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+inbox/texte.py:14: in text
+    return katalog[schluessel].format(**angaben) if angaben else katalog[schluessel]
+                                                                 ^^^^^^^^^^^^^^^^^^^
+E   KeyError: 'web.suche.im_vorrat'
+________ test_zeile_im_vorrat_kontrast_und_tippflaechen[chromium-dark] _________
+tests/test_oberflaeche_vorrat_lesen.py:409: in test_zeile_im_vorrat_kontrast_und_tippflaechen
+    zeile = s.get_by_text(t(IM_VORRAT))
+                          ^^^^^^^^^^^^
+tests/test_oberflaeche.py:34: in t
+    return texte.text(sprache, schluessel)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+inbox/texte.py:14: in text
+    return katalog[schluessel].format(**angaben) if angaben else katalog[schluessel]
+                                                                 ^^^^^^^^^^^^^^^^^^^
+E   KeyError: 'web.suche.im_vorrat'
+_________ test_zeile_im_vorrat_kontrast_und_tippflaechen[webkit-light] _________
+tests/test_oberflaeche_vorrat_lesen.py:409: in test_zeile_im_vorrat_kontrast_und_tippflaechen
+    zeile = s.get_by_text(t(IM_VORRAT))
+                          ^^^^^^^^^^^^
+tests/test_oberflaeche.py:34: in t
+    return texte.text(sprache, schluessel)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+inbox/texte.py:14: in text
+    return katalog[schluessel].format(**angaben) if angaben else katalog[schluessel]
+                                                                 ^^^^^^^^^^^^^^^^^^^
+E   KeyError: 'web.suche.im_vorrat'
+_________ test_zeile_im_vorrat_kontrast_und_tippflaechen[webkit-dark] __________
+tests/test_oberflaeche_vorrat_lesen.py:409: in test_zeile_im_vorrat_kontrast_und_tippflaechen
+    zeile = s.get_by_text(t(IM_VORRAT))
+                          ^^^^^^^^^^^^
+tests/test_oberflaeche.py:34: in t
+    return texte.text(sprache, schluessel)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+inbox/texte.py:14: in text
+    return katalog[schluessel].format(**angaben) if angaben else katalog[schluessel]
+                                                                 ^^^^^^^^^^^^^^^^^^^
+E   KeyError: 'web.suche.im_vorrat'
+=========================== short test summary info ============================
+FAILED tests/test_vorrat.py::test_gleicher_stand_gibt_kurzantwort_anderer_den_schnappschuss
+FAILED tests/test_vorrat.py::test_schnappschuss_hat_format_2_und_alle_alten_schluessel
+FAILED tests/test_vorrat.py::test_personen_tragen_liste_wie_der_speicher - Ke...
+FAILED tests/test_vorrat.py::test_personen_tragen_unterhaltungen_offen_nachschlagen_wie_der_speicher
+FAILED tests/test_vorrat.py::test_gruppe_mit_mehr_als_8_beteiligten_steht_bei_jeder_person
+FAILED tests/test_vorrat.py::test_termine_tragen_kontakt_und_offen_als_nummern
+FAILED tests/test_vorrat.py::test_vergessene_person_fehlt_auch_in_den_neuen_feldern
+FAILED tests/test_vorrat.py::test_vorrat_ohne_sitzung_bleibt_401_auch_mit_format_2
+FAILED tests/test_oberflaeche_vorrat_lesen.py::test_personen_ohne_netz_wie_mit_netz_filtern_ohne_vorschlaege[chromium]
+FAILED tests/test_oberflaeche_vorrat_lesen.py::test_personen_ohne_netz_wie_mit_netz_filtern_ohne_vorschlaege[webkit]
+FAILED tests/test_oberflaeche_vorrat_lesen.py::test_person_ohne_netz_gleicher_text_wie_mit_netz_ohne_stil[chromium]
+FAILED tests/test_oberflaeche_vorrat_lesen.py::test_person_ohne_netz_gleicher_text_wie_mit_netz_ohne_stil[webkit]
+FAILED tests/test_oberflaeche_vorrat_lesen.py::test_termine_ohne_netz_gleiche_tagesgruppen_wie_der_dienst[chromium]
+FAILED tests/test_oberflaeche_vorrat_lesen.py::test_termine_ohne_netz_gleiche_tagesgruppen_wie_der_dienst[webkit]
+FAILED tests/test_oberflaeche_vorrat_lesen.py::test_termin_ohne_netz_mit_kontakt_und_marken_wie_mit_netz[chromium]
+FAILED tests/test_oberflaeche_vorrat_lesen.py::test_termin_ohne_netz_mit_kontakt_und_marken_wie_mit_netz[webkit]
+FAILED tests/test_oberflaeche_vorrat_lesen.py::test_aendern_gesperrt_lesende_knoepfe_frei_mit_netz_wieder_frei[chromium]
+FAILED tests/test_oberflaeche_vorrat_lesen.py::test_aendern_gesperrt_lesende_knoepfe_frei_mit_netz_wieder_frei[webkit]
+FAILED tests/test_oberflaeche_vorrat_lesen.py::test_suche_im_vorrat_findet_wortanfaenge_markiert_gebuendelt[chromium]
+FAILED tests/test_oberflaeche_vorrat_lesen.py::test_suche_im_vorrat_findet_wortanfaenge_markiert_gebuendelt[webkit]
+FAILED tests/test_oberflaeche_vorrat_lesen.py::test_weitere_treffer_in_der_reihenfolge_des_dienstes_suchwort_nie_in_der_adresse[chromium]
+FAILED tests/test_oberflaeche_vorrat_lesen.py::test_weitere_treffer_in_der_reihenfolge_des_dienstes_suchwort_nie_in_der_adresse[webkit]
+FAILED tests/test_oberflaeche_vorrat_lesen.py::test_nicht_im_vorrat_und_altes_format_zeigen_die_fehlerzeile[chromium]
+FAILED tests/test_oberflaeche_vorrat_lesen.py::test_nicht_im_vorrat_und_altes_format_zeigen_die_fehlerzeile[webkit]
+FAILED tests/test_oberflaeche_vorrat_lesen.py::test_abgleich_mit_netz_laedt_alten_vorrat_neu_danach_antwortet_der_vorrat[chromium]
+FAILED tests/test_oberflaeche_vorrat_lesen.py::test_abgleich_mit_netz_laedt_alten_vorrat_neu_danach_antwortet_der_vorrat[webkit]
+FAILED tests/test_oberflaeche_vorrat_lesen.py::test_neuer_text_in_beiden_sprachen_und_nicht_im_code
+FAILED tests/test_oberflaeche_vorrat_lesen.py::test_zeile_im_vorrat_kontrast_und_tippflaechen[chromium-light]
+FAILED tests/test_oberflaeche_vorrat_lesen.py::test_zeile_im_vorrat_kontrast_und_tippflaechen[chromium-dark]
+FAILED tests/test_oberflaeche_vorrat_lesen.py::test_zeile_im_vorrat_kontrast_und_tippflaechen[webkit-light]
+FAILED tests/test_oberflaeche_vorrat_lesen.py::test_zeile_im_vorrat_kontrast_und_tippflaechen[webkit-dark]
+31 failed, 13 passed, 11 skipped in 84.66s (0:01:24)
