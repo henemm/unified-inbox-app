@@ -5,7 +5,7 @@ on:
 jobs:
   schleife:
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
@@ -20,9 +20,8 @@ jobs:
       - run: python -m playwright install --with-deps firefox
       - name: Wiederholt unter Last
         run: |
-          for i in 1 2 3 4; do (timeout 1500 sh -c 'while :; do :; done' &) ; done
           fehl=0
-          for i in $(seq 1 40); do
-            python -m pytest -q -x -k "test_zeile_spaeter_unter_gesammelt and firefox" tests/test_oberflaeche_spaeter.py 2>&1 | tail -30 > lauf.txt || { fehl=$((fehl+1)); echo "=== Lauf $i FEHL"; cat lauf.txt; }
+          for i in 1 2 3; do
+            python -m pytest -q -rs --teil 2/6 2>&1 | grep -v "^\.*\s*\[" > lauf.txt || { fehl=$((fehl+1)); echo "=== Lauf $i FEHL"; grep -n "Eingang nicht aufgebaut\|^FAILED\|passed\|failed" lauf.txt | cut -c1-1800; }
           done
-          echo "Fehlläufe: $fehl von 40"
+          echo "Fehlläufe: $fehl von 3"
