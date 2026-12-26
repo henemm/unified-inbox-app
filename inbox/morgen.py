@@ -112,8 +112,8 @@ def _zahl(wert) -> int:
     return wert if isinstance(wert, int) and not isinstance(wert, bool) and wert >= 0 else 0
 
 
-def _eintragen(einst, eintrag: dict) -> None:
-    fd = os.open(verbrauchsdatei(einst), os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
+def _eintragen(einst, eintrag: dict, datei: Path | None = None) -> None:
+    fd = os.open(datei or verbrauchsdatei(einst), os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
     with os.fdopen(fd, "a", encoding="utf-8") as datei:
         datei.write(json.dumps(eintrag, ensure_ascii=False) + "\n")
 
@@ -175,11 +175,12 @@ def laufen(einst, schluessel: str, meldung: str, *, ausfuehren=None, melden=None
     return eintrag
 
 
-def auswerten(einst, bis: datetime | None = None, tage: int = WOCHE) -> dict:
-    """Summe und Mittel der Läufe der letzten `tage` Tage (einschließlich des Tags von `bis`)."""
+def auswerten(einst, bis: datetime | None = None, tage: int = WOCHE, datei: Path | None = None, extra: tuple[str, ...] = ()) -> dict:
+    """Summe und Mittel der Läufe der letzten `tage` Tage (einschließlich des Tags von `bis`); `datei` und `extra` (weitere
+    Zahlen je Lauf) benutzt der Eingangslauf (#292)."""
     heute = (bis or datetime.now(timezone.utc)).astimezone(ZoneInfo(einst.zeitzone)).date()
     von = (heute - timedelta(days=tage - 1)).isoformat()
-    datei = verbrauchsdatei(einst)
+    datei = datei or verbrauchsdatei(einst)
     zeilen = []
     for z in datei.read_text(encoding="utf-8").splitlines() if datei.exists() else ():
         try:
@@ -188,7 +189,7 @@ def auswerten(einst, bis: datetime | None = None, tage: int = WOCHE) -> dict:
             continue
         if isinstance(e, dict) and von <= str(e.get("tag", "")) <= heute.isoformat():
             zeilen.append(e)
-    summe = {k: sum(_zahl(e.get(k)) for e in zeilen) for k in ("zuege", "eingabe", "ausgabe", "cache_schreiben", "cache_lesen", "dauer_s")}
+    summe = {k: sum(_zahl(e.get(k)) for e in zeilen) for k in ("zuege", "eingabe", "ausgabe", "cache_schreiben", "cache_lesen", "dauer_s", *extra)}
     token = summe["eingabe"] + summe["ausgabe"] + summe["cache_schreiben"] + summe["cache_lesen"]
     gelungen = sum(1 for e in zeilen if e.get("ok") is True)
     return {"von": von, "bis": heute.isoformat(), "laeufe": len(zeilen), "gelungen": gelungen, "gescheitert": len(zeilen) - gelungen,

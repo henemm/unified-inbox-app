@@ -662,7 +662,8 @@ def test_jede_lesende_methode_kennt_die_ausnahmen_fuer_claude():
                   "entwurf_anlegen", "entwurf_aendern", "entwurf_verwerfen", "entwurf_gesendet",
                   "handgriff", "handgriff_zuruecknehmen", "regel_anlegen", "regel_muster_anlegen", "regel_zuruecknehmen", "antworten_aendern", "schreibzustand_setzen",
                   "schreibzustand_loeschen", "schreibzustand_entfernen",
-                  "mitteilung_anlass_setzen", "mitteilung_merker_setzen", "vorschlag_messung_ablegen", "claude_vorschlaege_aufraeumen", "bewertung_setzen", "bewertung_verwerfen"}
+                  "mitteilung_anlass_setzen", "mitteilung_merker_setzen", "vorschlag_messung_ablegen", "claude_vorschlaege_aufraeumen", "bewertung_setzen",
+                     "bewertung_versuch", "bewertung_lauf_vermerken", "bewertung_gelesen", "bewertung_verwerfen"}
     # Verraten nichts über Konten, Personen oder Nachrichten; `konto_marke` ist nur für den Abrufer da, die Passkeys und
     # Sitzungen nur für die Anmeldung (inbox/anmeldung.py), `codes_offen` nur für die Gesamtgrenze der Fehlversuche (#109).
     # `stil_messen` liefert nur Zahlen (Treffer, Versuche, Quote); `antworten_lesen` nur den Schalter des Setups (#182);
@@ -671,7 +672,9 @@ def test_jede_lesende_methode_kennt_die_ausnahmen_fuer_claude():
     # Zeit und Fehlercode, kein Text und kein Name.
     ohne_inhalt = {"stand", "bereit", "konto_marke", "passkey", "passkeys", "sitzung", "programm", "codes_offen", "stil_messen", "push_abos",
                    "antworten_lesen", "kurzfassung_messung", "schreibzustand", "schreibzustaende",
-                   "mitteilung_anlaesse", "mitteilung_merker", "mitteilung_lage"}
+                   "mitteilung_anlaesse", "mitteilung_merker", "mitteilung_lage",
+                       # Eingangslauf (#292): Nummern, Zeitpunkte und Zahlen; die Warteschlange enthält schon nur, was Claude sehen darf
+                       "bewertung_offen", "bewertung_aelteste_offene", "bewertung_wiederholungen", "bewertung_aktuell"}
     oeffentlich = {name for name, wert in vars(Speicher).items() if inspect.isfunction(wert) and not name.startswith("_")}
     assert schreibend | ohne_inhalt <= oeffentlich
     for name in oeffentlich - schreibend - ohne_inhalt:

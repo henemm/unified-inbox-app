@@ -6,7 +6,7 @@ Grundriss. Die Schritt-für-Schritt-Anleitung (Teil für den Betreiber in einfac
 
 | Ort | Was |
 |---|---|
-| Server | der Dienst (Abruf, Datenbank, Web-App, Konnektor), Beeper Server, tägliche Sicherung, die morgendliche Claude-Sitzung |
+| Server | der Dienst (Abruf, Datenbank, Web-App, Konnektor), Beeper Server, tägliche Sicherung, die morgendliche Claude-Sitzung, der Eingangslauf |
 | Mac zu Hause | kleines Programm für iMessage, schiebt Neues über das private Netz an den Server |
 | Handy, Tablet, Rechner | Web-App über das Internet, Anmeldung mit Passkey |
 | Claude-App | Konnektor über das Internet |
@@ -148,6 +148,14 @@ Nur für die befristete [Probe mit echtem Konto](kanaele.md#probe-mit-echtem-kon
 4. **Prüfen:** Installierte Dateien mit dem Repo vergleichen (`cmp`); `systemctl is-active beeper-server beeper-probe-waechter.timer beeper-probe-messung.timer` nennt dreimal `inactive`.
 
 Bedient wird die Probe mit `beeper-probe einrichten` (geführtes Fenster, nur zusammen mit dem Betreiber), `beeper-probe stand` und `beeper-probe halt [Grund]`. Nach einem Anhalten verbindet nichts von selbst neu.
+
+## Eingangslauf (#292)
+
+Claude bewertet jede neue eingehende Unterhaltung kurz nach dem Eingang (Konzept: `docs/specs/feature/claude-beim-eingang.md`). Zwei Einheiten unter dem Dienstbenutzer `inbox`, wie die Morgen-Sitzung: `inbox-eingang` (jede Minute ein Durchgang, höchstens sechs persönliche Unterhaltungen, höchstens zwei Läufe gleichzeitig, zwei Minuten Ruhe je Unterhaltung) und `inbox-eingang-sammeln` (stündlich ein Lauf für alle neuen Rundschreiben). Vorlagen: `betrieb/inbox-eingang.*`, `betrieb/inbox-eingang-sammeln.*`, Einstellungen `betrieb/eingang.beispiel` (Kopie nach `<ORDNER>/eingang.env`, Rechte 600).
+
+**Einschalten, erst nach der Claude-Anmeldung des Benutzers (#235):** (1) Zugang anlegen: `python -m inbox zugang anlegen "Eingangslauf"`, Schlüssel in `eingang.env`; (2) Überwachungs-Adressen eintragen (Durchgang jede Minute, Sammellauf stündlich; sie werden nur nach einem Durchgang ohne Misserfolg aufgerufen); (3) Vorlagen nach `/etc/systemd/system/` kopieren, `<ORDNER>` und `<BENUTZER>` ersetzen, `systemctl daemon-reload && systemctl enable --now inbox-eingang.timer inbox-eingang-sammeln.timer`; (4) Probe: `systemctl start inbox-eingang.service`, danach `python -m inbox eingang auswerten`.
+
+**Wie er sich verhält:** Die Warteschlange „zu bewerten“ ist abgeleitet (neue eingehende Nachricht nach der geltenden Bewertung, aufgenommen in den letzten drei Tagen, nichts „Nicht für Claude“). **Bestand beim ersten Einschalten:** Was beim Betreiber unter „Wartet auf dich“ steht, wird einmal nachgeholt, auch wenn es älter als drei Tage ist: neue Post zuerst, dann der Bestand, höchstens sechs je Durchgang (gestaffelt), jeder Lauf mit Verbrauchszeile. Die Einschätzung „wartet auf dich“ braucht eine echte Bitte oder Frage an den Betreiber und im Grund deren Nennung; sonst ist es zur Kenntnis, Rundschreiben oder Meldung. Misslingt ein Lauf, bleibt die Unterhaltung in der Warteschlange und wird nach 2, 4, 8 … Minuten (höchstens stündlich) wiederholt, bis sie aus dem Rückblick fällt; eine neue Nachricht beginnt von vorn. Eine Nachricht, die zwischen Lesen und Schreiben eintrifft, bleibt in der Warteschlange. Durchgang und Sammellauf laufen nie zugleich (Sperre `daten/eingang.sperre`). Die Erfolgsmeldung bleibt aus, solange etwas nach einem Misserfolg auf den nächsten Versuch wartet. **Ausfall:** Ist die älteste offene Bewertung einer persönlichen Unterhaltung (ohne den nachgeholten Bestand, nur Zeit seit dem ersten Durchgang, nur nach der Ruhezeit) älter als 30 Minuten, meldet der Wächter der Mitteilungen das einmal je Störung wie eine gestörte Quelle („Eine Quelle fällt länger aus“); vor dem ersten Durchgang meldet er nichts, damit eine nicht eingeschaltete Instanz still bleibt. Verbrauch je Lauf (nur Zahlen): `daten/eingang-verbrauch.jsonl`.
 
 ## Überwachung
 

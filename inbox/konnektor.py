@@ -431,6 +431,8 @@ def bewertung_lesen(speicher: Speicher, e: dict, sprache: str) -> tuple[str, dic
     if e.get("weiter") is None:  # die Bewertung nur auf der ersten Seite
         zeilen += _bewertung_zeilen(b, sprache) if b else [t("konnektor.bewertung.keine")]
     text, geliefert = unterhaltung_lesen(speicher, e, sprache)
+    if e.get("weiter") is None and geliefert["nachrichten"]:  # die Bewertung gilt nur für das, was gelesen wurde (#292)
+        speicher.bewertung_gelesen(e["unterhaltung"], max(geliefert["nachrichten"]))
     return "\n".join(zeilen + [text]), geliefert
 
 

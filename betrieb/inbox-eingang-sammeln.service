@@ -1,0 +1,37 @@
+# Sammellauf des Eingangslaufs: Claude Code (`claude -p`, Abo) bewertet die neuen Rundschreiben gesammelt in einem Lauf und darf dafür nur den
+# Konnektor benutzen, und davon nur bewertung_lesen und bewertung_schreiben (inbox/eingang.py, Issue #292). Kopie nach
+# /etc/systemd/system/; <ORDNER> und <BENUTZER> ersetzen. Gestartet wird er vom Zeitgeber inbox-eingang-sammeln.timer (stündlich); Verbrauch je Lauf: <ORDNER>/daten/eingang-verbrauch.jsonl, Auswertung: `python -m inbox eingang auswerten`.
+# Erst einschalten, wenn `claude` für den Benutzer angemeldet ist (docs/betrieb.md, „Eingangslauf“).
+[Unit]
+Description=Unified Inbox: Sammellauf bewertet Rundschreiben
+After=network-online.target inbox.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=<BENUTZER>
+Group=<BENUTZER>
+WorkingDirectory=<ORDNER>/software
+# Einstellungen der Instanz (Ort der Datenbank, Port, Zeitzone) und die eigenen des Eingangslaufs (Schlüssel, Meldeadressen; Vorlage eingang.beispiel)
+EnvironmentFile=<ORDNER>/einstellungen.env
+EnvironmentFile=<ORDNER>/eingang.env
+ExecStart=<ORDNER>/python/bin/python -m inbox eingang sammeln
+TimeoutStartSec=30min
+UMask=0077
+# Claude Code legt seine Anmeldung und Arbeitsdateien im Heimordner des Benutzers ab.
+ProtectSystem=strict
+ReadWritePaths=<ORDNER>/daten -/home/<BENUTZER>/.claude -/home/<BENUTZER>/.config -/home/<BENUTZER>/.cache
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+NoNewPrivileges=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+SystemCallArchitectures=native

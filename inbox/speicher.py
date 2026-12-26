@@ -53,6 +53,10 @@ BEWERTUNG_KERNPUNKTE = ("frage", "bitte", "frist", "termin", "zusage", "anhang")
 BEWERTUNG_TERMIN_STAENDE = ("vorgeschlagen", "vereinbart", "verschoben")
 BEWERTUNG_KERNPUNKTE_HOECHSTENS = 8
 BEWERTUNG_PUNKT = 200  # Zeichen je Kernpunkt und je Angabe der Antwort-Bewertung
+BEWERTUNG_RUHE = 120  # Sekunden Ruhe in einer Unterhaltung, bevor der Eingangslauf sie bewertet (#292)
+BEWERTUNG_RUECKBLICK_TAGE = 3  # Nachrichten, die länger als so viele Tage vor dem Lauf aufgenommen wurden, holt er nicht nach
+BEWERTUNG_ABSTAND = 120  # Sekunden bis zum zweiten Versuch; er verdoppelt sich je Misserfolg
+BEWERTUNG_ABSTAND_HOECHSTENS = 3600  # danach alle Stunde, bis die Unterhaltung aus dem Rückblick fällt
 ANTWORT_BEANTWORTET = ("ja", "teilweise", "nein")
 ANTWORT_REAKTIONEN = ("zusage", "absage", "rueckfrage", "info", "abwesend", "zustellfehler", "eingangsbestaetigung")
 ANTWORT_AM_ZUG = ("du", "andere", "niemand")
@@ -619,6 +623,15 @@ SCHEMA = (
         PRIMARY KEY (bewertung_id, nachricht_id)) WITHOUT ROWID;
     CREATE INDEX bewertung_belege_nachricht ON bewertung_belege(nachricht_id);
     """,
+    # Stufe 36 (Claude beim Eingang, Eingangslauf, #292): Was der Eingangslauf über misslungene Versuche merkt, damit er mit
+    # wachsendem Abstand wiederholt (nie für immer: nach BEWERTUNG_RUECKBLICK_TAGE fällt die Unterhaltung heraus). Die Warteschlange selbst ist abgeleitet (neue
+    # eingehende Nachricht nach bis_nachricht der geltenden Bewertung), sie braucht keine Tabelle. nachricht ist die höchste
+    # eingehende Nachricht beim letzten Versuch: Kommt eine neue, beginnt die Zählung von vorn. Nie Inhalte.
+    """
+    CREATE TABLE bewertung_versuche (
+        unterhaltung_id INTEGER PRIMARY KEY REFERENCES unterhaltungen(id) ON DELETE CASCADE,
+        nachricht INTEGER NOT NULL, versuche INTEGER NOT NULL, letzter TEXT NOT NULL, naechster TEXT NOT NULL);
+    """,
 )
 MITTEILUNG_ANLAESSE = ("ueberblick", "person", "quelle")  # Anlässe mit eigenem Schalter unter Setup (#27)
 SPAETER_HOECHSTENS_TAGE = 366  # „Später“ höchstens ein Jahr voraus, auch über einen Schalttag (#206)
@@ -800,6 +813,7 @@ class Speicher:
         self.offen_tage = offen_tage  # ältere letzte Nachrichten gelten nicht mehr als offen
         self.eigene_domaenen = frozenset(d.lower() for d in eigene_domaenen)  # Mail-Adressen dieser Domänen gelten als eigen (#93)
         self.buchungstitel = tuple(b.lower() for b in buchungstitel)  # Titelanfänge der Buchungslinks: immer extern (#166)
+        self._gelesen: dict[int, int] = {}  # Unterhaltung -> höchste gelesene Nachricht (#292)
         self.db = sqlite3.connect(pfad, isolation_level=None)
         self.db.row_factory = sqlite3.Row
         self.db.create_function("namensschluessel", 1, regeln.namensschluessel, deterministic=True)
@@ -1937,6 +1951,7 @@ class Speicher:
             if antwort and not db.execute("SELECT 1 FROM nachrichten WHERE unterhaltung_id = ? AND richtung = 'ausgehend'", (nummer,)).fetchone():
                 raise Fehler("bewertung_antwort")
             bis = db.execute("SELECT MAX(id) FROM nachrichten WHERE unterhaltung_id = ?", (nummer,)).fetchone()[0]
+            bis = min(bis, self._gelesen.pop(nummer, bis))  # was Claude gelesen hat; Neueres wartet auf die nächste Bewertung (#292)
             alt = [z[0] for z in db.execute("SELECT id FROM bewertungen WHERE unterhaltung_id = ? AND stand = 'gilt'", (nummer,))]
             db.executemany("UPDATE bewertungen SET stand = 'ersetzt' WHERE id = ?", [(a,) for a in alt])
             neu = db.execute("INSERT INTO bewertungen (unterhaltung_id, kurzfassung, einschaetzung, wichtig, grund, kernpunkte, antwort,"
@@ -1972,6 +1987,15 @@ class Speicher:
         neueste = self.db.execute("SELECT MAX(id) FROM nachrichten WHERE unterhaltung_id = ?", (unterhaltung_id,)).fetchone()[0]
         return b if b["bis_nachricht"] >= (neueste or 0) else None
 
+    def bewertung_gelesen(self, unterhaltung: int, nachricht: int) -> None:
+        """Merkt, bis zu welcher Nachricht Claude eine Unterhaltung gelesen hat (`bewertung_lesen`, erste Seite). Die nächste
+        Bewertung dieser Unterhaltung gilt nur bis dorthin: Kommt zwischen Lesen und Schreiben eine Nachricht an, bleibt die
+        Unterhaltung in der Warteschlange. Nur im Arbeitsspeicher (nach einem Neustart gilt wieder die höchste Nummer)."""
+        self._gelesen.pop(unterhaltung, None)
+        self._gelesen[unterhaltung] = nachricht
+        while len(self._gelesen) > 1000:
+            self._gelesen.pop(next(iter(self._gelesen)))
+
     def bewertung_fakten(self, unterhaltung: int, fuer_claude: bool = False) -> dict:
         """Was die festen Regeln über eine Unterhaltung wissen, als Grundlage für Claudes Bewertung: {art, wartend, ausgehend (der
         Betreiber hat in ihr geschrieben), automatisch (die letzte eingehende Nachricht ist eine automatische Antwort),
@@ -2005,6 +2029,99 @@ class Speicher:
                 "wichtig": bool(z["wichtig"]), "grund": z["grund"], "kernpunkte": json.loads(z["kernpunkte"]),
                 "antwort": json.loads(z["antwort"]) if z["antwort"] else None, "bis_nachricht": z["bis_nachricht"],
                 "belege": belege, "wer": z["wer"], "am": z["am"]}
+
+    # ---- Warteschlange des Eingangslaufs (#292) ---------------------------------------------------------------------
+
+    @staticmethod
+    def _zeit_lesen(zeit: str) -> datetime:
+        return datetime.strptime(zeit, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
+
+    def _bewertung_kandidaten(self, jetzt: str) -> list[dict]:
+        """Unterhaltungen, die Claude sehen darf und in denen eine eingehende Nachricht noch ohne Bewertung ist (neuer als
+        `bis_nachricht` der geltenden Bewertung, aufgenommen innerhalb des Rückblicks), die älteste zuerst. Je Unterhaltung:
+        {unterhaltung, art, seit (älteste solche Nachricht), letzte (jüngste), nachricht, versuche, naechster}; die Versuche
+        zählen nur für den Stand, den der letzte Versuch kannte. Was unter „Wartet auf dich“ steht, gehört auch dann dazu, wenn es
+        älter als der Rückblick ist (`bestand`): Der Eingangslauf holt den Bestand einmal nach, neue Post zuerst."""
+        grenze = (self._zeit_lesen(jetzt) - timedelta(days=BEWERTUNG_RUECKBLICK_TAGE)).strftime("%Y-%m-%dT%H:%M:%SZ")
+        sql = ("SELECT u.id AS id, u.art AS art, MIN(n.aufgenommen) AS seit, MAX(n.aufgenommen) AS letzte, MAX(n.id) AS nachricht,"
+               " v.nachricht AS v_nachricht, v.versuche AS versuche, v.naechster AS naechster FROM unterhaltungen u"
+               " JOIN konten k ON k.id = u.konto_id JOIN nachrichten n ON n.unterhaltung_id = u.id AND n.richtung = 'eingehend'"
+               # Eine verworfene Bewertung („Stimmt nicht“, #293) deckt ihre Nachrichten weiter ab: Claude legt sie nicht neu an.
+               " LEFT JOIN (SELECT unterhaltung_id, MAX(bis_nachricht) AS bis_nachricht, MAX(id) AS id FROM bewertungen"
+               " WHERE stand IN ('gilt', 'verworfen') GROUP BY unterhaltung_id) b ON b.unterhaltung_id = u.id"
+               " LEFT JOIN bewertung_versuche v ON v.unterhaltung_id = u.id"
+               " WHERE (b.id IS NULL OR n.id > b.bis_nachricht)"
+               " AND (n.aufgenommen >= ? OR EXISTS (SELECT 1 FROM wartend w WHERE w.unterhaltung_id = u.id))" + _FUER_CLAUDE +
+               " GROUP BY u.id ORDER BY seit, u.id")
+        ergebnis = []
+        for z in self.db.execute(sql, (grenze,)):
+            gleich = z["v_nachricht"] == z["nachricht"]
+            ergebnis.append({"unterhaltung": z["id"], "art": z["art"], "seit": z["seit"], "letzte": z["letzte"],
+                             "bestand": z["seit"] < grenze,  # älter als der Rückblick: nur wegen „Wartet auf dich“ dabei
+                             "nachricht": z["nachricht"], "versuche": z["versuche"] if gleich else 0,
+                             "naechster": z["naechster"] if gleich else ""})
+        return ergebnis
+
+    def bewertung_offen(self, jetzt: str, *, rundschreiben: bool = False, anzahl: int = 10, ruhe: int = BEWERTUNG_RUHE) -> list[dict]:
+        """Was der Eingangslauf jetzt bewerten soll: Unterhaltungen (oder, mit `rundschreiben`, nur Rundschreiben), in denen seit
+        `ruhe` Sekunden nichts Neues eingegangen ist und die nicht im Abstand nach einem Misserfolg warten. Älteste zuerst, höchstens `anzahl`. Je Eintrag {unterhaltung, art, seit, versuche}."""
+        spaet = (self._zeit_lesen(jetzt) - timedelta(seconds=ruhe)).strftime("%Y-%m-%dT%H:%M:%SZ")
+        faellig = [k for k in self._bewertung_kandidaten(jetzt) if (k["art"] == "rundschreiben") is rundschreiben
+                   and k["letzte"] <= spaet and k["naechster"] <= jetzt]
+        faellig.sort(key=lambda k: k["bestand"])  # stabil: neue Post vor dem Bestand, je die älteste zuerst
+        return [{k: e[k] for k in ("unterhaltung", "art", "seit", "versuche")} for e in faellig[:max(anzahl, 0)]]
+
+    def bewertung_lauf_vermerken(self, jetzt: str) -> None:
+        """Der Eingangslauf vermerkt, dass er läuft (jeder Durchgang; der erste Zeitpunkt bleibt als `eingang_seit` stehen). Erst
+        danach kann der Wächter einen Ausfall melden, und nur für die Zeit seit dem ersten Durchgang: Eine Instanz, auf der er nie
+        eingeschaltet wurde, bleibt still, und ein beim Einschalten vorhandener Rückstand löst keine Meldung aus. Ohne Verlauf und
+        ohne den Stand weiterzuzählen."""
+        for schluessel in ("eingang_lauf", "eingang_seit"):
+            self.db.execute("INSERT INTO app_einstellungen (schluessel, wert, geaendert) VALUES (?, ?, ?)"
+                            " ON CONFLICT (schluessel) DO " + ("UPDATE SET wert = excluded.wert, geaendert = excluded.geaendert"
+                                                              if schluessel == "eingang_lauf" else "NOTHING"), (schluessel, jetzt, jetzt))
+
+    def bewertung_aelteste_offene(self, jetzt: str) -> str:
+        """Seit wann die älteste offene Bewertung wartet, oder leer: die älteste Nachricht ohne Bewertung in einer persönlichen
+        Unterhaltung, in der seit der Ruhezeit nichts Neues kam (eine Unterhaltung, die nie zur Ruhe kommt, ist kein Ausfall),
+        auch im Abstand nach einem Misserfolg, nicht aber Rundschreiben (sie warten auf den Sammellauf); frühestens ab dem
+        ersten Durchgang des Eingangslaufs, davor leer; der nachgeholte Bestand zählt nicht. Dem Wächter dient das als Ausfallmeldung."""
+        erster = self.db.execute("SELECT wert FROM app_einstellungen WHERE schluessel = 'eingang_seit'").fetchone()
+        if not erster:
+            return ""
+        spaet = (self._zeit_lesen(jetzt) - timedelta(seconds=BEWERTUNG_RUHE)).strftime("%Y-%m-%dT%H:%M:%SZ")
+        seiten = [k["seit"] for k in self._bewertung_kandidaten(jetzt) if k["art"] != "rundschreiben" and not k["bestand"] and k["letzte"] <= spaet]
+        return max(min(seiten), erster[0]) if seiten else ""
+
+    def bewertung_wiederholungen(self, jetzt: str, rundschreiben: bool = False) -> int:
+        """Wie viele Unterhaltungen warten nach einem Misserfolg auf den nächsten Versuch (persönliche, oder mit
+        `rundschreiben` nur Rundschreiben). Solange es welche gibt, meldet der Eingangslauf der Überwachung keinen Erfolg."""
+        return sum(1 for k in self._bewertung_kandidaten(jetzt) if (k["art"] == "rundschreiben") is rundschreiben and k["versuche"] > 0)
+
+    def bewertung_aktuell(self, unterhaltung: int) -> bool:
+        """Hat Claude die Unterhaltung nach ihrer letzten eingehenden Nachricht bewertet?"""
+        z = self.db.execute("SELECT b.bis_nachricht, (SELECT MAX(id) FROM nachrichten WHERE unterhaltung_id = ? AND richtung = 'eingehend') AS hoechste"
+                            " FROM bewertungen b WHERE b.unterhaltung_id = ? AND b.stand = 'gilt'", (unterhaltung, unterhaltung)).fetchone()
+        return bool(z and z["hoechste"] is not None and z["bis_nachricht"] >= z["hoechste"])
+
+    def bewertung_versuch(self, unterhaltung: int, gelungen: bool, jetzt: str) -> dict:
+        """Der Eingangslauf vermerkt einen Versuch. Gelungen löscht den Merker; sonst zählt er einen Versuch mehr, und der
+        nächste ist erst nach einem wachsenden Abstand fällig (2 Minuten, verdoppelt je Misserfolg, höchstens 1 Stunde).
+        Ohne Verlauf und ohne den Stand weiterzuzählen (nur Zahlen, nie Inhalte). Antwort: {versuche, naechster}."""
+        nummer = self._nummer(unterhaltung)
+        if gelungen:
+            self.db.execute("DELETE FROM bewertung_versuche WHERE unterhaltung_id = ?", (nummer,))
+            return {"versuche": 0, "naechster": ""}
+        hoechste = self.db.execute("SELECT COALESCE(MAX(id), 0) FROM nachrichten WHERE unterhaltung_id = ? AND richtung = 'eingehend'",
+                                   (nummer,)).fetchone()[0]
+        alt = self.db.execute("SELECT nachricht, versuche FROM bewertung_versuche WHERE unterhaltung_id = ?", (nummer,)).fetchone()
+        versuche = (alt["versuche"] if alt and alt["nachricht"] == hoechste else 0) + 1
+        abstand = min(BEWERTUNG_ABSTAND * 2 ** (versuche - 1), BEWERTUNG_ABSTAND_HOECHSTENS)
+        naechster = (self._zeit_lesen(jetzt) + timedelta(seconds=abstand)).strftime("%Y-%m-%dT%H:%M:%SZ")
+        self.db.execute("INSERT INTO bewertung_versuche (unterhaltung_id, nachricht, versuche, letzter, naechster) VALUES (?, ?, ?, ?, ?)"
+                        " ON CONFLICT (unterhaltung_id) DO UPDATE SET nachricht = excluded.nachricht, versuche = excluded.versuche,"
+                        " letzter = excluded.letzter, naechster = excluded.naechster", (nummer, hoechste, versuche, jetzt, naechster))
+        return {"versuche": versuche, "naechster": naechster}
 
     def einordnung_verwerfen(self, einordnung_id: int, wer: str = "ich") -> dict:
         """„Stimmt nicht“: Der Betreiber nimmt einen geltenden Eintrag von Claude zurück (Einschätzung, Zusammenfassung, Notiz, Woher,
@@ -2636,10 +2753,10 @@ class Speicher:
                         " ON CONFLICT (schluessel) DO UPDATE SET wert = excluded.wert, geaendert = excluded.geaendert",
                         (json.dumps(merker), _jetzt()))
 
-    def mitteilung_lage(self, nachricht_seit: int) -> dict:
+    def mitteilung_lage(self, nachricht_seit: int, jetzt: str | None = None) -> dict:
         """Was der Wächter prüft, nie ein Inhalt: der jüngste Tag mit geltendem Überblick von Claude, die höchste
-        Nachrichtennummer, ob nach nachricht_seit eine Person mit „sofort melden“ geschrieben hat, und die gestörten
-        Konten mit ihrem zustand_seit."""
+        Nachrichtennummer, ob nach nachricht_seit eine Person mit „sofort melden“ geschrieben hat, die gestörten
+        Konten mit ihrem zustand_seit und seit wann die älteste offene Bewertung des Eingangslaufs wartet (#292)."""
         db = self.db
         tag = db.execute("SELECT MAX(wert) FROM einordnungen WHERE art = 'ueberblick' AND wer = 'claude' AND stand = 'gilt'").fetchone()[0]
         hoechste = db.execute("SELECT COALESCE(MAX(id), 0) FROM nachrichten").fetchone()[0]
@@ -2648,7 +2765,8 @@ class Speicher:
                             " AND p.aufgegangen_in IS NULL AND p.sofort_melden IS NOT NULL AND n.id > p.sofort_melden LIMIT 1",
                             (nachricht_seit, hoechste)).fetchone()
         gestoert = {str(z[0]): z[1] for z in db.execute("SELECT id, zustand_seit FROM konten WHERE zustand = 'gestoert'")}
-        return {"ueberblick": tag or "", "nachricht": hoechste, "person": person is not None, "gestoert": gestoert}
+        return {"ueberblick": tag or "", "nachricht": hoechste, "person": person is not None, "gestoert": gestoert,
+                "bewertung_seit": self.bewertung_aelteste_offene(jetzt or _jetzt()) if len(SCHEMA) >= 36 else ""}
 
     # ---- Gruppen ----------------------------------------------------------------------------------------------
     # Der Abruf kennt die Liste der Gruppen; gespeichert werden nur Nachrichten aus ausgewählten Gruppen (ADR 0002).

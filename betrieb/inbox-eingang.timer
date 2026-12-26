@@ -1,0 +1,13 @@
+# Zeitgeber des Eingangslaufs (docs/betrieb.md, „Eingangslauf“). Kopie nach /etc/systemd/system/, dann
+# `systemctl daemon-reload && systemctl enable --now inbox-eingang.timer`.
+[Unit]
+Description=Unified Inbox: Eingangslauf (neue Unterhaltungen bewerten)
+
+[Timer]
+OnBootSec=2min
+# Eine Minute nach dem Ende des letzten Durchgangs: Zwei Durchgänge überlappen nie. Zwei Minuten Ruhe je Unterhaltung hält der Lauf selbst ein.
+OnUnitInactiveSec=1min
+AccuracySec=10s
+
+[Install]
+WantedBy=timers.target
