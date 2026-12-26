@@ -104,6 +104,15 @@ Entschieden mit Paket 14a (#37) am 23.12.2026.
 - **Entscheidung (24.12.2026):** Ein abgesagter Termin wird ausgeblendet, nicht gelöscht. Er bleibt mit Teilnehmern und seiner Verbindung zu Nachrichten gespeichert; wird die Absage zurückgenommen, erscheint er wieder.
 - **Warum:** Löschen ließe sich nicht zurücknehmen und nähme die Herkunft des Termins mit. Umkehrbar: Ob und wie abgesagte Termine zu sehen sind, entscheidet sich mit der Seite „Termine“ (#81).
 
+### Ausgang: Texte für Fehler- und Leerzustände (#181)
+
+Entschieden am 26.12.2026 (Leitstand, Freigabe der Spec `docs/specs/fast/ausgang-web.md`).
+
+- **Entscheidung:** Zu den freigegebenen Texten vom 24.12.2026 kommen: „ja“, „nein“ (Vor dem Senden geändert), „Begonnen {zeit}“, „gestützt auf {anzahl} Nachrichten“, „vom Mail-Server angenommen“, „… Kopie in „Gesendet“ fehlt: {grund}“, „… Kopie in „Gesendet“ nicht bestätigt“, „vom Mail-Server abgelehnt: {grund}“, „nur an einen Teil der Empfänger: {grund}“, „nicht gesendet: {grund}“, „wird gesendet oder brach ab“, „Noch nichts gesendet.“, „Es werden die letzten 200 Sendungen gezeigt.“
+- **Warum:** Der Entwurf zeigt nur den Erfolgsfall. Das Protokoll kennt aber auch abgelehnte, teilweise und gescheiterte Sendungen und eine fehlende Kopie in „Gesendet“; der Betreiber soll jeden Fall ehrlich und mit dem Grund sehen statt einer leeren Zeile.
+- **Nicht gewählt:** die Fehlerfälle ausblenden (verschweigt, was nicht ankam); nur einen Sammeltext „nicht gesendet“ (verliert den Grund).
+- Die Texte stehen im Textkatalog und lassen sich ohne Codeänderung anpassen.
+
 ## Offen
 
 ### LinkedIn: Name aus der Mailadresse
