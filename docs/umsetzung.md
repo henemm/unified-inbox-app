@@ -1221,3 +1221,12 @@ Spec: `docs/specs/feature/intro-herkunft.md`. Baut auf #69 auf; keine Schemaänd
 - **Texte:** `web.heute.woher`, `web.heute.woher_mehr`, `konnektor.woher_termin` (Deutsch und Englisch).
 - **Tests:** `tests/test_woher_termin.py` (erfundene Daten).
 - **Offen (AC-7):** Zeitgeber `inbox-morgen.timer` auf dem Server einrichten (`docs/betrieb.md`), Lauf anstoßen, echten Termin prüfen, Beleg nur in Worten per `workflow.py nachweis AC-7`; #235 erst danach schließen.
+
+## Stand der Technik nach #245 (Absender-Regel „Immer für diesen Absender“)
+
+Spec: `docs/specs/fast/lernen-regeln.md`. Fachliche Beschreibung im [Datenmodell](datenmodell.md#absender-regeln-245); hier nur, wo es im Code liegt. Eine Regel entsteht nie von selbst und nie durch Claude.
+
+- **Speicher (`inbox/speicher.py`):** Schema-Stufe 30, Tabelle `absender_regeln` mit Index auf Kennung und `aufgehoben`. Methoden `regel_anlegen`, `regel_zuruecknehmen`, `regeln` (geltende Regeln) und `lernen_messung`; das Angebot `regel_angebot` hängt der Speicher an die Antwort von „Nicht persönlich“. `bereiche` und die Offen-Liste werten die Regel über `regel_bereich` aus; „Doch persönlich“ und die Rücknahme eines Handgriffs heben Regeln auf oder stellen sie wieder her. Ohne Stufe 30 (nur in Tests mit verkürztem Schema) gibt es keine Regeln.
+- **Schnittstelle (`inbox/dienst.py`, nur Sitzung):** `GET /api/regeln`, `POST /api/regeln` (`{handgriff, absender: {art, wert}}`), `POST /api/regeln/{id}/zurueck`, `GET /api/lernen/messung`. Für Claude und den Konnektor gibt es keinen dieser Wege und kein Werkzeug.
+- **Fehler:** `regel_ohne_handgriff`, `regel_absender`, `regel_zurueck` (Texte in `inbox/texte_de.py` und `inbox/texte_en.py`).
+- **Tests:** `tests/test_lernen_regeln.py` (erfundene Daten).
