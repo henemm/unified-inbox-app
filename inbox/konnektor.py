@@ -632,7 +632,9 @@ def akten_liste(speicher: Speicher, e: dict, sprache: str) -> tuple[str, dict]:
     t = lambda schluessel, **angaben: texte.text(sprache, schluessel, **angaben)  # noqa: E731
     akten = speicher.akten(e.get("art"), fuer_claude=True)
     text, geliefert = _akten_zeilen(akten, sprache, False)
-    neu = [a for a in speicher.akten_neu_zu_schreiben(True) if e.get("art") in (None, a["art"])]
+    # ein Beleg ist nicht mehr verfügbar (#308) oder die Akte ging bei einer Zusammenführung von Personen mit (#315)
+    neu = list({(a["art"], a["gegenstand"]): a for a in speicher.akten_neu_zu_schreiben(True) + speicher.akten_neuschreiben(True)
+                if e.get("art") in (None, a["art"])}.values())
     extrakte = speicher.extrakte_neu_zu_schreiben() if e.get("art") is None else []
     if neu:
         text += "\n" + "\n".join([t("konnektor.akte.neu")] + [_akte_kopf(a, sprache, False) for a in neu])

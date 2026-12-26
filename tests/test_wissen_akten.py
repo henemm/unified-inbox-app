@@ -32,7 +32,7 @@ def test_schema_stufe_hebt_eine_aeltere_datenbank_an(tmp_path):
     datei = str(tmp_path / "alt.sqlite")
     alt = Speicher(datei)
     stufe = modul.SCHEMA.index(next(s for s in modul.SCHEMA if "CREATE TABLE akten" in s))
-    alt.db.executescript("DROP TRIGGER IF EXISTS akte_beleg_geloescht; DROP TABLE akte_belege; DROP TABLE akten; PRAGMA user_version = %d;" % stufe)
+    alt.db.executescript("DROP TRIGGER IF EXISTS akte_beleg_geloescht; DROP TABLE akten_neuschreiben; DROP TABLE akte_belege; DROP TABLE akten; PRAGMA user_version = %d;" % stufe)
     alt.schliessen()
     neu = Speicher(datei)
     assert neu.db.execute("PRAGMA user_version").fetchone()[0] == len(modul.SCHEMA)
@@ -206,3 +206,101 @@ def test_anlagedatum_verraet_keine_ausgenommene_fassung(monat):
     assert speicher.akte("person", p)["angelegt"] == "2026-01-01T10:00:00Z"
     assert speicher.akte("person", p, fuer_claude=True)["angelegt"] != "2026-01-01T10:00:00Z"
     assert speicher.akten(fuer_claude=True)[0]["angelegt"] != "2026-01-01T10:00:00Z"
+
+
+# ---- Zusammenführen von Personen (#315) -----------------------------------------------------------------------------
+
+def _zwei(speicher, _nummer=0):
+    """Zwei Personen des Beispielmonats, die Claude sehen darf: (aufgehende, bleibende)."""
+    sichtbar = speicher.personen(fuer_claude=True)
+    assert len(sichtbar) >= 2
+    return sichtbar[0]["id"], sichtbar[1]["id"]
+
+
+def test_nur_die_aufgehende_hat_eine_akte_sie_geht_mit_belegen_auf_die_bleibende_ueber(monat):
+    speicher, _ = monat
+    n = _sichtbar(speicher)
+    a, b = _zwei(speicher, 1)
+    speicher.akte_schreiben("person", a, "Erste.", n[:1])
+    speicher.akte_schreiben("person", a, "Zweite.", n[:2])
+    speicher.personen_zusammenfuehren(b, a)
+    akte = speicher.akte("person", b, fuer_claude=True)
+    assert (akte["text"], akte["belege"], akte["gegenstand"], akte["name"]) == ("Zweite.", sorted(n[:2]), b, speicher.person(b)["name"])
+    assert [f["text"] for f in akte["fassungen"]] == ["Erste."] and akte["fassungen"][0]["belege"] == n[:1]
+    assert speicher.akten_neuschreiben() == []  # niemand hat eine zweite Sicht, nichts zum Neuschreiben
+    with pytest.raises(Fehler):
+        speicher.akte("person", a)
+
+
+def test_haben_beide_eine_akte_gilt_die_der_bleibenden_die_andere_wird_frueher_und_zum_neuschreiben_vorgemerkt(monat):
+    speicher, _ = monat
+    n = _sichtbar(speicher)
+    a, b = _zwei(speicher, 11)
+    speicher.akte_schreiben("person", a, "Aus der aufgehenden.", n[:1])
+    speicher.akte_schreiben("person", b, "Aus der bleibenden.", n[1:3])
+    speicher.personen_zusammenfuehren(b, a)
+    akte = speicher.akte("person", b, fuer_claude=True)
+    assert (akte["text"], akte["belege"], akte["stand"]) == ("Aus der bleibenden.", sorted(n[1:3]), "gilt")
+    assert [(f["text"], f["stand"], f["belege"]) for f in akte["fassungen"]] == [("Aus der aufgehenden.", "ersetzt", n[:1])]
+    assert akte["fassung"] > akte["fassungen"][0]["fassung"]
+    assert speicher.akten_neuschreiben() == [{"art": "person", "gegenstand": b, "name": speicher.person(b)["name"], "grund": "zusammenfuehrung",
+                                              "seit": speicher.akten_neuschreiben()[0]["seit"]}]
+    speicher.akte_schreiben("person", b, "Neu aus beiden.", n[:3])  # Neuschreiben erledigt die Vormerkung
+    assert speicher.akten_neuschreiben() == []
+
+
+def test_zusammenfuehrung_zuruecknehmen_gibt_beide_akten_zurueck(monat):
+    speicher, _ = monat
+    n = _sichtbar(speicher)
+    a, b = _zwei(speicher, 21)
+    speicher.akte_schreiben("person", a, "Aufgehende.", n[:1])
+    speicher.akte_schreiben("person", a, "Aufgehende 2.", n[:2])
+    speicher.akte_schreiben("person", b, "Bleibende.", n[2:4])
+    vorher_b = speicher.akte("person", b)
+    nummer = speicher.personen_zusammenfuehren(b, a)["zusammenfuehrung"]
+    speicher.zusammenfuehrung_zuruecknehmen(nummer)
+    assert speicher.akte("person", b) == vorher_b
+    zurueck = speicher.akte("person", a)
+    assert (zurueck["text"], zurueck["fassung"], zurueck["belege"]) == ("Aufgehende 2.", 2, sorted(n[:2]))
+    assert [f["text"] for f in zurueck["fassungen"]] == ["Aufgehende."] and speicher.akten_neuschreiben() == []
+
+
+def test_zuruecknehmen_nur_aufgehende_mit_akte_nach_neuschreiben_der_bleibenden(monat):
+    speicher, _ = monat
+    n = _sichtbar(speicher)
+    a, b = _zwei(speicher, 31)
+    speicher.akte_schreiben("person", a, "Aufgehende.", n[:1])
+    nummer = speicher.personen_zusammenfuehren(b, a)["zusammenfuehrung"]
+    speicher.akte_schreiben("person", b, "Nun von der bleibenden.", n[:2])  # ersetzt die übernommene Fassung
+    speicher.zusammenfuehrung_zuruecknehmen(nummer)
+    assert speicher.akte("person", a)["text"] == "Aufgehende."  # nichts geht verloren
+    assert speicher.akte("person", b)["text"] == "Nun von der bleibenden."
+
+
+def test_ohne_akten_aendert_sich_nichts(monat):
+    speicher, _ = monat
+    a, b = _zwei(speicher, 41)
+    speicher.personen_zusammenfuehren(b, a)
+    assert speicher.akten() == [] and speicher.akten_neuschreiben() == []
+
+
+def test_vorgangsakten_bleiben_unberuehrt(monat):
+    speicher, _ = monat
+    n = _sichtbar(speicher)
+    a, b = _zwei(speicher, 51)
+    v = _vorgang(speicher, n)
+    speicher.akte_schreiben("vorgang", v, "Vorgang.", n[:1])
+    speicher.personen_zusammenfuehren(b, a)
+    assert speicher.akte("vorgang", v)["text"] == "Vorgang."
+
+
+def test_vormerkung_laesst_aeltere_datenbank_hochziehen(tmp_path):
+    from inbox import speicher as modul
+    datei = str(tmp_path / "alt.sqlite")
+    alt = Speicher(datei)
+    stufe = modul.SCHEMA.index(next(s for s in modul.SCHEMA if "akten_neuschreiben" in s))
+    alt.db.executescript("DROP TABLE akten_neuschreiben; PRAGMA user_version = %d;" % stufe)
+    alt.schliessen()
+    neu = Speicher(datei)
+    assert neu.db.execute("PRAGMA user_version").fetchone()[0] == len(modul.SCHEMA)
+    neu.schliessen()

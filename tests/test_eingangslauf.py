@@ -102,7 +102,7 @@ def test_stufe_36_hebt_eine_datenbank_der_stufe_35_an(tmp_path):
     assert "bewertung_versuche" in SCHEMA[35] and "bewertungen" not in SCHEMA[35].replace("bewertung_versuche", "")
     datei = str(tmp_path / "alt.sqlite")
     alt = Speicher(datei)
-    alt.db.executescript("DROP TRIGGER IF EXISTS akte_beleg_geloescht; DROP TABLE akte_belege; DROP TABLE akten; DROP TABLE extrakte; DROP TABLE vorgang_belege; DROP TABLE vorgaenge; DROP TABLE bewertung_versuche; PRAGMA user_version = 35;")
+    alt.db.executescript("DROP TRIGGER IF EXISTS akte_beleg_geloescht; DROP TABLE akten_neuschreiben; DROP TABLE akte_belege; DROP TABLE akten; DROP TABLE extrakte; DROP TABLE vorgang_belege; DROP TABLE vorgaenge; DROP TABLE bewertung_versuche; PRAGMA user_version = 35;")
     alt.schliessen()
     neu = Speicher(datei)
     try:
@@ -750,3 +750,20 @@ def test_durchgang_und_sammellauf_laufen_nie_zugleich(einst, welt_datei, zugang,
     os.close(sperre)
     assert fertig.wait(10)
     faden.join()
+
+
+def test_abgelehnte_werkzeugaufrufe_stehen_mit_ihrem_festen_text_in_der_verbrauchszeile(einst, welt_datei, zugang):
+    """#316: Wer nichts ablegt, hat meist einen abgelehnten Aufruf gehabt; die Zeile nennt dessen Meldung (nie Inhalte)."""
+    fehler = {"type": "user", "message": {"content": [{"type": "tool_result", "is_error": True, "content": [{"type": "text", "text": "Das Feld kurzfassung ist nicht angenommen worden."}]}]}}
+    gut = {"type": "user", "message": {"content": [{"type": "tool_result", "is_error": False, "content": "ok"}]}}
+    strom_text = json.dumps(gut) + "\n" + json.dumps(fehler) + "\n" + json.dumps(fehler) + "\n" + strom()
+    assert eingang._werkzeugfehler(strom_text) == ["Das Feld kurzfassung ist nicht angenommen worden."] * 2
+    speicher, _, _ = welt_datei
+    claude = Claude(speicher.pfad if hasattr(speicher, "pfad") else einst.daten)
+    claude.__class__.__call__, original = lambda self, *a: (0, strom_text), claude.__class__.__call__
+    try:
+        e, _ = durchgang(einst, speicher, claude)
+    finally:
+        claude.__class__.__call__ = original
+    zeile = verbrauch(einst)[0]
+    assert zeile["grund"] == "nichts_abgelegt" and zeile["fehler"] == ["Das Feld kurzfassung ist nicht angenommen worden."] * 2

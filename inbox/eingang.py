@@ -122,11 +122,29 @@ def _ergebnis(strom: str) -> dict:
     return letzte
 
 
-def _eintrag(einst, jetzt: datetime, art: str, stapel: int, bewertet: int, grund: str, ergebnis: dict) -> dict:
+def _werkzeugfehler(strom: str) -> list[str]:
+    """Die Meldungen der abgelehnten Werkzeugaufrufe im Strom (höchstens fünf). Es sind die festen Texte des Konnektors, nie Inhalte."""
+    texte_ = []
+    for zeile in strom.splitlines():
+        try:
+            daten = json.loads(zeile)
+        except (ValueError, RecursionError):
+            continue
+        inhalt = daten.get("message", {}).get("content") if isinstance(daten, dict) and isinstance(daten.get("message"), dict) else None
+        for teil in inhalt if isinstance(inhalt, list) else []:
+            if isinstance(teil, dict) and teil.get("type") == "tool_result" and teil.get("is_error"):
+                wert = teil.get("content")
+                if isinstance(wert, list):
+                    wert = " ".join(t.get("text", "") for t in wert if isinstance(t, dict))
+                texte_.append(str(wert)[:300])
+    return texte_[:5]
+
+
+def _eintrag(einst, jetzt: datetime, art: str, stapel: int, bewertet: int, grund: str, ergebnis: dict, fehler: list[str] | None = None) -> dict:
     nutzung = ergebnis.get("usage") if isinstance(ergebnis.get("usage"), dict) else {}
     kosten = ergebnis.get("total_cost_usd")
     return {"am": jetzt.strftime("%Y-%m-%dT%H:%M:%SZ"), "tag": jetzt.astimezone(ZoneInfo(einst.zeitzone)).date().isoformat(),
-            "art": art, "ok": not grund, "grund": grund, "stapel": stapel, "bewertet": bewertet,
+            "art": art, "ok": not grund, "grund": grund, **({"fehler": fehler} if fehler else {}), "stapel": stapel, "bewertet": bewertet,
             "dauer_s": round(_zahl(ergebnis.get("duration_ms")) / 1000), "zuege": _zahl(ergebnis.get("num_turns")),
             "eingabe": _zahl(nutzung.get("input_tokens")), "ausgabe": _zahl(nutzung.get("output_tokens")),
             "cache_schreiben": _zahl(nutzung.get("cache_creation_input_tokens")),
@@ -170,7 +188,8 @@ def durchgang(einst, schluessel: str, meldung: str, speicher: Speicher, *, ausfu
                 speicher.bewertung_versuch(u, u in fertig, jetzt_s)
             ergebnis["gelungen"] += len(fertig)
             ergebnis["gescheitert"] += len(nummern) - len(fertig)
-            _eintragen(einst, _eintrag(einst, jetzt, art, len(nummern), len(fertig), grund, antwort), verbrauchsdatei(einst))
+            _eintragen(einst, _eintrag(einst, jetzt, art, len(nummern), len(fertig), grund, antwort, _werkzeugfehler(strom)),
+                      verbrauchsdatei(einst))
     if not ergebnis["gescheitert"] and not speicher.bewertung_wiederholungen(jetzt_s, sammeln) and meldung:  # kein Erfolg mitten im Ausfall
         try:
             melden(meldung)

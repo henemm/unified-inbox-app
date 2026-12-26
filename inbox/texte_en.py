@@ -1024,5 +1024,6 @@ TEXTE.update({
     "konnektor.extrakt.geschrieben": "Extract of message {nachricht} stored; it takes effect now.",
     "konnektor.ja": "yes",
     "konnektor.nein": "no",
+    "fehler.bewertung_feld": "The field {feld} was not accepted: {regel}. Nothing was saved; write the rating again with that field corrected.",
     "fehler.bewertung_antwort": "A reply can only be rated if the operator has written in this conversation.",
 })

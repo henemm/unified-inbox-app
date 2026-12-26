@@ -685,7 +685,14 @@ SCHEMA = (
         PRIMARY KEY (akte_id, nachricht_id)) WITHOUT ROWID;
     CREATE INDEX akte_belege_nachricht ON akte_belege(nachricht_id);
     """,
-    # Stufe 40 (Wissensschicht 3/6, #308): Wird eine Nachricht gelöscht (etwa die einer abgewählten Gruppe nach der Frist), fällt
+    # Stufe 40 (Akten bei Zusammenführung, #315 von #295; ADR 0005): Akten, die neu zu schreiben sind, weil eine Person in einer anderen
+    # aufging und die geltende Akte nicht alle Belege kennt. Die Vormerkung gilt, solange ihre Fassung die geltende ist; das Neuschreiben
+    # (`akte_schreiben`) erledigt sie von selbst. grund: `zusammenfuehrung`.
+    """
+    CREATE TABLE akten_neuschreiben (
+        akte_id INTEGER PRIMARY KEY REFERENCES akten(id) ON DELETE CASCADE, grund TEXT NOT NULL, am TEXT NOT NULL);
+    """,
+    # Stufe 41 (Wissensschicht 3/6, #308): Wird eine Nachricht gelöscht (etwa die einer abgewählten Gruppe nach der Frist), fällt
     # ihre Verweiszeile weg, und die Akte sähe wieder unbeanstandet aus. Darum merkt sich die Akte das (`neu` = 1): Für Claude
     # unsichtbar, zum Neuschreiben vorgemerkt; die nächste Fassung beginnt mit 0.
     """
@@ -806,6 +813,28 @@ def _nur(daten, erlaubt) -> dict:
     return daten
 
 
+def _feld_lesen(feld: str, regel: str, wert, laenge: int, *, einzeilig: bool = False) -> str:
+    """Ein Textfeld der Bewertung; bei Ablehnung nennt der Fehler Feld, Regel und die gelieferte Länge (nie den Inhalt), damit Claude
+    es im selben Lauf verbessern kann (#316)."""
+    try:
+        text = regeln.text_lesen(wert, laenge, "eingabe", pflicht=True)
+    except Fehler:
+        gelesen = len(wert) if isinstance(wert, str) else 0
+        raise Fehler("bewertung_feld", feld=feld, regel=regel + (f"; geliefert waren {gelesen}" if gelesen > laenge else "")) from None
+    if einzeilig and "\n" in text:
+        raise Fehler("bewertung_feld", feld=feld, regel=regel)
+    return text
+
+
+def _feld_fassen(feld: str, lesen, wert, regel: str):
+    try:
+        return lesen(wert)
+    except Fehler as f:
+        if f.code != "eingabe":
+            raise
+        raise Fehler("bewertung_feld", feld=feld, regel=regel) from None
+
+
 def _liste(wert) -> list:
     if wert is None:
         return []
@@ -910,6 +939,7 @@ class Speicher:
             raise Fehler("schema_neuer")
         for nummer in range(stufe, len(SCHEMA)):
             self.db.executescript("BEGIN;" + SCHEMA[nummer] + f"PRAGMA user_version = {nummer + 1}; COMMIT;")
+        self._akten_neu = len(SCHEMA) >= 40  # ohne Stufe 40 (nur in Tests mit verkürztem Schema) keine Akten bei Zusammenführung (#315)
         self._abgleich = len(SCHEMA) >= 5  # ohne Stufe 5 (nur in Tests mit verkürztem Schema) kein Abgleich mit LinkedIn
         self._handgriffe = len(SCHEMA) >= 25  # ohne Stufe 25 (nur in Tests mit verkürztem Schema) kein Protokoll der Handgriffe
         self._spaeter = len(SCHEMA) >= 26  # ohne Stufe 26 (nur in Tests mit verkürztem Schema) kein Später mit Wiedervorlage
@@ -2000,11 +2030,19 @@ class Speicher:
         ersetzt und bleibt als Fassung. Es löst nichts aus. Antwort: `bewertung`."""
         if wer != "claude" or not isinstance(angaben, dict) or set(angaben) - {"kurzfassung", "einschaetzung", "wichtig", "grund", "kernpunkte", "antwort"}:
             raise Fehler("eingabe")
-        kurz = regeln.text_lesen(angaben.get("kurzfassung"), BEWERTUNG_KURZ, "eingabe", pflicht=True)
-        grund = regeln.text_lesen(angaben.get("grund"), EINORDNUNG_TEXT, "eingabe", pflicht=True)
-        if "\n" in kurz or angaben.get("einschaetzung") not in BEWERTUNG_EINSCHAETZUNGEN or not isinstance(angaben.get("wichtig"), bool):
-            raise Fehler("eingabe")
-        kernpunkte, antwort = self._bewertung_kernpunkte(angaben.get("kernpunkte")), self._bewertung_antwort(angaben.get("antwort"))
+        kurz = _feld_lesen("kurzfassung", f"ein Satz in einer Zeile, höchstens {BEWERTUNG_KURZ} Zeichen", angaben.get("kurzfassung"), BEWERTUNG_KURZ, einzeilig=True)
+        grund = _feld_lesen("grund", f"höchstens {EINORDNUNG_TEXT} Zeichen", angaben.get("grund"), EINORDNUNG_TEXT)
+        if angaben.get("einschaetzung") not in BEWERTUNG_EINSCHAETZUNGEN:
+            raise Fehler("bewertung_feld", feld="einschaetzung", regel="eine von " + ", ".join(BEWERTUNG_EINSCHAETZUNGEN))
+        if not isinstance(angaben.get("wichtig"), bool):
+            raise Fehler("bewertung_feld", feld="wichtig", regel="wahr oder falsch")
+        kernpunkte = _feld_fassen("kernpunkte", self._bewertung_kernpunkte, angaben.get("kernpunkte"),
+                                  f"bis {BEWERTUNG_KERNPUNKTE_HOECHSTENS} Punkte mit art ({', '.join(BEWERTUNG_KERNPUNKTE)}) und text (höchstens "
+                                  f"{BEWERTUNG_PUNKT} Zeichen); datum (JJJJ-MM-TT) nur und immer bei frist, stand nur bei termin; "
+                                  "ist das Datum nicht bekannt, nimm art frage oder bitte")
+        antwort = _feld_fassen("antwort", self._bewertung_antwort, angaben.get("antwort"),
+                               f"beantwortet ({', '.join(ANTWORT_BEANTWORTET)}), reaktion ({', '.join(ANTWORT_REAKTIONEN)}), am_zug "
+                               f"({', '.join(ANTWORT_AM_ZUG)}) und naechster_schritt (höchstens {BEWERTUNG_PUNKT} Zeichen) sind nötig, offen höchstens {BEWERTUNG_PUNKT} Zeichen")
         belege = self._belege_lesen(belege)
         with self._schreiben() as db:
             nummer = self._unterhaltung_zeile(unterhaltung, True)["id"]
@@ -2604,9 +2642,11 @@ class Speicher:
             db.execute("INSERT INTO vorschlag_belege (vorschlag_id, nachricht_id) SELECT ?, nachricht_id FROM vorschlag_belege WHERE vorschlag_id = ?",
                        (kopie, v["id"]))
             kopien.append([kopie, v["stand"]])
+        akten = self._akten_uebernehmen(ziel["id"], quelle["id"], jetzt)
         nummer = db.execute("INSERT INTO zusammenfuehrungen (ziel_id, quelle_id, am, wer, abbild) VALUES (?, ?, ?, ?, ?)",
                             (ziel["id"], quelle["id"], jetzt, wer,
-                             json.dumps({"vorher": vorher, "nachher": nachher, "kennungen": kennungen, "vorschlaege": kopien, "woher": woher},
+                             json.dumps({"vorher": vorher, "nachher": nachher, "kennungen": kennungen, "vorschlaege": kopien, "woher": woher,
+                                         "akten": akten},
                                         ensure_ascii=False))).lastrowid
         db.execute("UPDATE kennungen SET person_id = ?, stand = CASE WHEN stand = 'vorgeschlagen' THEN stand ELSE 'bestaetigt' END"
                    " WHERE person_id = ?", (ziel["id"], quelle["id"]))
@@ -2622,6 +2662,45 @@ class Speicher:
         self._vermerken(wer, "person", ziel["id"], "zusammengefuehrt", mit=quelle["id"], zusammenfuehrung=nummer)
         self._vermerken(wer, "person", quelle["id"], "zusammengefuehrt", mit=ziel["id"], zusammenfuehrung=nummer)
         return nummer
+
+    def _akten_uebernehmen(self, ziel_id: int, quelle_id: int, jetzt: str) -> dict:
+        """Die Akte der aufgehenden Person wandert mit (#315, ADR 0005), samt Belegen und früheren Fassungen; gelöscht wird nichts.
+        Hat nur die Quelle eine, wird ihre geltende Akte die des Ziels. Haben beide eine, bleibt die des Ziels gültig; die der Quelle
+        wird als frühere Fassung angehängt, und die geltende Akte ist zum Neuschreiben vorgemerkt (der Eingangslauf erledigt es).
+        Antwort für das Abbild: was zum Zurücknehmen nötig ist."""
+        if not self._akten_neu:
+            return {}
+        db = self.db
+        zeilen = db.execute("SELECT id, stand, fassung FROM akten WHERE person_id = ? ORDER BY fassung", (quelle_id,)).fetchall()
+        if not zeilen:
+            return {}
+        ziel_gilt = db.execute("SELECT id, fassung FROM akten WHERE person_id = ? AND stand = 'gilt'", (ziel_id,)).fetchone()
+        basis = db.execute("SELECT COALESCE(MAX(fassung), 0) FROM akten WHERE person_id = ?", (ziel_id,)).fetchone()[0]
+        abbild: dict = {"verschoben": [[z["id"], z["stand"], z["fassung"]] for z in zeilen]}
+        for i, z in enumerate(zeilen, 1):
+            db.execute("UPDATE akten SET person_id = ?, fassung = ?, stand = ? WHERE id = ?",
+                       (ziel_id, basis + i, "ersetzt" if ziel_gilt else z["stand"], z["id"]))
+        if ziel_gilt:  # die Akte des Ziels bleibt die geltende und hat die höchste Fassung
+            neu = basis + len(zeilen) + 1
+            db.execute("UPDATE akten SET fassung = ? WHERE id = ?", (neu, ziel_gilt["id"]))
+            db.execute("INSERT OR REPLACE INTO akten_neuschreiben (akte_id, grund, am) VALUES (?, 'zusammenfuehrung', ?)", (ziel_gilt["id"], jetzt))
+            abbild["ziel_gilt"] = [ziel_gilt["id"], ziel_gilt["fassung"], neu]
+        return abbild
+
+    def akten_neuschreiben(self, fuer_claude: bool = False) -> list[dict]:
+        """Geltende Akten, die neu zu schreiben sind (nach einer Zusammenführung): [{art, gegenstand, name, grund, seit}], nach Anlage der
+        Vormerkung. Für Claude nur, was Claude sehen darf."""
+        if not self._akten_neu:
+            return []
+        ergebnis = []
+        for z in self.db.execute("SELECT a.*, n.grund AS grund, n.am AS seit FROM akten_neuschreiben n JOIN akten a ON a.id = n.akte_id"
+                                 " WHERE a.stand = 'gilt'" + (self._AKTE_SICHTBAR if fuer_claude else "") + " ORDER BY n.am, a.id"):
+            try:
+                gegenstand, name = self._akte_gegenstand(z["art"], z["person_id"] if z["art"] == "person" else z["vorgang_id"], fuer_claude)
+            except Fehler:
+                continue
+            ergebnis.append({"art": z["art"], "gegenstand": gegenstand, "name": name, "grund": z["grund"], "seit": z["seit"]})
+        return ergebnis
 
     def _woher_zusammenfuehren(self, ziel_id: int, quelle_id: int, wer: str) -> list:
         """Der Woher-Text der Quelle wandert mit: Hat das Ziel keinen, gilt er dort weiter. Sonst gilt der des Ziels, außer
@@ -2699,6 +2778,13 @@ class Speicher:
             for nummer, person, stand, neu in abbild.get("woher", []):  # Woher-Texte zurück, wenn seither nichts an ihnen geändert wurde
                 db.execute("UPDATE einordnungen SET person_id = ?, stand = ? WHERE id = ? AND stand = ? AND person_id = ?",
                            (person, stand, nummer, neu, ziel["id"]))
+            akten = abbild.get("akten", {})  # Akten zurück: die der aufgehenden Person samt Fassungen, die des Ziels in seine alte Nummer
+            for akte_id, stand, fassung in akten.get("verschoben", []):
+                db.execute("UPDATE akten SET person_id = ?, fassung = ?, stand = ? WHERE id = ?", (m["quelle_id"], fassung, stand, akte_id))
+            if "ziel_gilt" in akten:
+                akte_id, alt, neu = akten["ziel_gilt"]
+                db.execute("UPDATE akten SET fassung = ? WHERE id = ? AND stand = 'gilt' AND fassung = ?", (alt, akte_id, neu))
+                db.execute("DELETE FROM akten_neuschreiben WHERE akte_id = ?", (akte_id,))
             for kopie, stand in abbild.get("vorschlaege", []):  # Kopien am Ziel, über die seither nicht entschieden wurde
                 db.execute("DELETE FROM vorschlaege WHERE id = ? AND stand = ?", (kopie, stand))
             # Das Abbild wird nicht mehr gebraucht; es enthielte sonst weiter Notizen und Merkmale.

@@ -85,7 +85,7 @@ def test_schema_stufe_hebt_eine_aeltere_datenbank_an(tmp_path):
     datei = str(tmp_path / "alt.sqlite")
     alt = Speicher(datei)
     stufe = modul.SCHEMA.index(next(s for s in modul.SCHEMA if "CREATE TABLE bewertungen" in s))
-    alt.db.executescript("DROP TRIGGER IF EXISTS akte_beleg_geloescht; DROP TABLE IF EXISTS akte_belege; DROP TABLE IF EXISTS akten; DROP TABLE IF EXISTS extrakte; DROP TABLE IF EXISTS vorgang_belege; DROP TABLE IF EXISTS vorgaenge; DROP TABLE IF EXISTS bewertung_versuche; DROP TABLE bewertung_belege; DROP TABLE bewertungen; PRAGMA user_version = %d;" % stufe)
+    alt.db.executescript("DROP TRIGGER IF EXISTS akte_beleg_geloescht; DROP TABLE IF EXISTS akten_neuschreiben; DROP TABLE IF EXISTS akte_belege; DROP TABLE IF EXISTS akten; DROP TABLE IF EXISTS extrakte; DROP TABLE IF EXISTS vorgang_belege; DROP TABLE IF EXISTS vorgaenge; DROP TABLE IF EXISTS bewertung_versuche; DROP TABLE bewertung_belege; DROP TABLE bewertungen; PRAGMA user_version = %d;" % stufe)
     alt.schliessen()
     neu = Speicher(datei)
     assert neu.db.execute("PRAGMA user_version").fetchone()[0] == len(modul.SCHEMA)
@@ -316,3 +316,30 @@ async def test_web_schnittstelle_liest_die_bewertung(aiohttp_client, monat):
     assert b["kurzfassung"] == GUT["kurzfassung"] and b["antwort"] == ANTWORT and b["belege"] == n[:1]
     assert (await client.post(f"/api/unterhaltungen/{u}/bewertung", headers=kopf)).status in (404, 405)
     assert (await client.get("/api/unterhaltungen/999999/bewertung", headers=kopf)).status == 404
+
+
+@pytest.mark.parametrize("aenderung, feld", [
+    ({"kurzfassung": "x" * 161}, "kurzfassung"), ({"kurzfassung": "Zeile\nzwei"}, "kurzfassung"), ({"grund": "g" * 501}, "grund"),
+    ({"einschaetzung": "dringend"}, "einschaetzung"), ({"wichtig": "ja"}, "wichtig"),
+    ({"kernpunkte": [{"art": "frist", "text": "ohne Datum"}]}, "kernpunkte"),
+    ({"kernpunkte": [{"art": "frage", "text": "x" * 201}]}, "kernpunkte"),
+    ({"kernpunkte": [{"art": "frage", "text": "x"}] * 9}, "kernpunkte"),
+    ({"antwort": {**ANTWORT, "naechster_schritt": "x" * 201}}, "antwort"), ({"antwort": {**ANTWORT, "am_zug": "alle"}}, "antwort")])
+def test_abgelehnte_bewertung_nennt_feld_und_regel_damit_claude_sie_beheben_kann(monat, aenderung, feld):
+    """#316: Vorher hieß jede Ablehnung nur „Diese Angaben kann ich nicht lesen“; Claude konnte nichts verbessern."""
+    speicher, _ = monat
+    u, n = _antwort_unterhaltung(speicher)
+    with pytest.raises(Fehler) as f:
+        speicher.bewertung_setzen(u, {**GUT, **aenderung}, n[:1])
+    assert f.value.code == "bewertung_feld" and f.value.angaben["feld"] == feld
+    for sprache in ("de", "en"):
+        text = texte.text(sprache, "fehler.bewertung_feld", **f.value.angaben)
+        assert feld in text and f.value.angaben["regel"] in text
+
+
+def test_ablehnung_der_kurzfassung_nennt_die_laenge_ohne_inhalt(monat):
+    speicher, _ = monat
+    u, n = _antwort_unterhaltung(speicher)
+    with pytest.raises(Fehler) as f:
+        speicher.bewertung_setzen(u, {**GUT, "kurzfassung": "Geheim " * 30}, n[:1])
+    assert "160" in f.value.angaben["regel"] and "210" in f.value.angaben["regel"] and "Geheim" not in str(f.value.angaben)

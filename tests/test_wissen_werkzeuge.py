@@ -343,3 +343,14 @@ def test_schema_stufe_hebt_eine_aeltere_datenbank_an(tmp_path):
     assert neu.db.execute("PRAGMA user_version").fetchone()[0] == len(modul.SCHEMA)
     assert neu.db.execute("SELECT COUNT(*) FROM akten WHERE neu = 1").fetchone()[0] == 0
     neu.schliessen()
+
+
+async def test_akte_nach_zusammenfuehrung_steht_auch_zum_neuschreiben_an(dienst, zugang):
+    speicher, _, schluessel = zugang
+    n, p = _sichtbar(speicher), _person(speicher)
+    a = speicher.akte_schreiben("person", p, "Text.", n[:1])
+    akte_id = speicher.db.execute("SELECT id FROM akten WHERE person_id = ? AND stand = 'gilt'", (p,)).fetchone()[0]
+    speicher.db.execute("INSERT INTO akten_neuschreiben (akte_id, grund, am) VALUES (?, 'zusammenfuehrung', '2026-12-26T10:00:00Z')", (akte_id,))
+    text, fehler = await aufruf(dienst, schluessel, "akten_liste", {})
+    assert not fehler and texte.text("de", "konnektor.akte.neu") in text.splitlines()
+    assert text.count(f"Akte person {p} ") == 2 and a["fassung"] == 1  # einmal unter den Akten, einmal unter „Neu zu schreiben“
