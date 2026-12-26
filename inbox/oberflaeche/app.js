@@ -357,11 +357,11 @@ function hinweisLeeren() {
 }
 
 // Der Hinweis „Erledigt · Name“ mit „Rückgängig“; `nachher` stellt nach dem Zurücknehmen die Ansicht wieder her.
-function hinweisZeigen(h, u, nachher) {
+function hinweisZeigen(h, u, nachher, zurueck = null) {
   const stelle = document.querySelector('.handgriff-hinweis');
   if (!stelle) return;
   clearTimeout(handgriffStand.uhr);
-  handgriffStand.letzter = { h, nachher };
+  handgriffStand.letzter = { h, nachher, zurueck };
   const knopf = el('button', { type: 'button', class: 'link', text: t('web.handgriff.rueckgaengig') });
   knopf.addEventListener('click', rueckgaengig);
   const wann = h.bis ? wannText(h.bis) : '';
@@ -375,7 +375,7 @@ async function rueckgaengig() {
   // Solange das Zurücknehmen läuft, gibt es kein zweites.
   handgriffStand.letzter = null;
   try {
-    await senden(`/api/handgriffe/${letzter.h.id}/zurueck`, {});
+    await (letzter.zurueck ? letzter.zurueck() : senden(`/api/handgriffe/${letzter.h.id}/zurueck`, {}));
     hinweisLeeren();
     letzter.nachher();
   } catch {
@@ -735,11 +735,31 @@ function bereichOffen(b, name, zurueck, festlegen, neu) {
   return teile;
 }
 
-// Eine zurückgestellte Unterhaltung im Bereich „Später“ (#213): dazu „Später · Name · wann“.
+// Eine zurückgestellte Unterhaltung im Bereich „Später“ (#213): dazu „Später · Name · wann“ und der Knopf „Zurückholen“
+// (#222): Er nimmt das Später sofort zurück; „Rückgängig“ im Hinweis stellt dieselbe Zeit wieder her.
 function spaeterZeile(u) {
   const li = zeile(u);
   li.querySelector('.inhalt').append(el('p', { class: 'spaeter-zeit',
     text: fmt(t('web.eingang.spaeter_zeile'), { name: absender(u), wann: wannText(u.spaeter.bis) }) }));
+  const stelle = ort();
+  const knopf = el('button', { type: 'button', class: ['knapp', 'zurueckholen'], text: t('web.handgriff.zurueckholen') });
+  knopf.addEventListener('click', async () => {
+    knopf.disabled = true;
+    stelle.leeren();
+    try {
+      await senden(`/api/handgriffe/${u.spaeter.handgriff}/zurueck`, {});
+    } catch (f) {
+      stelle.fehler(f.meldung || t('web.fehler'));
+      knopf.disabled = false;
+      return;
+    }
+    li.hidden = true;
+    eingangAuffrischen();
+    const erneut = { art: 'spaeter', bis: u.spaeter.bis, ...(u.spaeter.ohne_antwort ? { ohne_antwort: true } : {}) };
+    hinweisZeigen({ art: 'zurueckgeholt' }, u, () => eingangAuffrischen(), () => senden(`/api/unterhaltungen/${u.id}/handgriff`, erneut));
+  });
+  li.classList.add('mit-zurueck');
+  li.append(el('div', { class: 'spaeter-fuss' }, knopf, stelle));
   return li;
 }
 
@@ -2609,15 +2629,35 @@ function antwortenKonto(k) {
     ...(k.senden ? [] : [' ', el('a', { class: 'weg', href: t('web.antworten.senden_einrichten_ziel'), text: t('web.antworten.senden_einrichten') })]));
 }
 
+// Die Zeilen des allgemeinen Stils: Merkmale und Titel. Daten fehlen sie (null), wenn der Abschnitt nicht laden konnte (#219).
+const ANTWORTEN_STIL = [[['du_sie', 'anrede', 'gruss', 'laenge', 'sprache'], 'web.antworten.neue_kontakte'], [['unterschrift'], 'web.stil.unterschrift']];
+
 function einstellungenAntworten(daten, stil, laden, fehler, ausgang) {
+  if (!daten || !stil || !ausgang) {
+    return el('section', { 'data-abschnitt': 'antworten' }, el('h2', { text: t('web.antworten.titel') }),
+      el('div', { class: 'karte' }, el('p', { role: 'alert', text: t('web.fehler') })));
+  }
   const pfad = '/api/stil';
-  const teilweise = async () => false;  // die Meldung steht im offenen Block; erneutes Sichern sendet, was noch fehlt
+  const zeilen = new Map();
+  const bauen = (stand, [merkmale, titel]) => stilZeile(pfad, merkmale, stand, laden, teilweise, t(titel));
+  // Nach Teilerfolg: die Zeile mit dem gespeicherten Stand neu aufbauen, der Block bleibt offen mit der Meldung.
+  async function teilweise(merkmal) {
+    try {
+      const { stil: neu } = await holen(pfad);
+      const zeile = bauen(neu, ANTWORTEN_STIL.find(([merkmale]) => merkmale[0] === merkmal));
+      zeilen.get(merkmal).replaceWith(zeile);
+      zeilen.set(merkmal, zeile);
+      zeile.oeffnen().melden();
+      return true;
+    } catch {
+      return false;
+    }
+  }
+  const stilZeilen = ANTWORTEN_STIL.map((art) => { const z = bauen(stil, art); zeilen.set(art[0][0], z); return z; });
   return el('section', { 'data-abschnitt': 'antworten' }, el('h2', { text: t('web.antworten.titel') }),
     el('div', { class: 'karte' }, antwortenSchalter(daten.vorbereiten, fehler),
       el('p', { class: ['klein', 'leise'], text: t('web.antworten.vorbereiten_satz') }), ...daten.konten.map(antwortenKonto),
-      el('h3', { text: t('web.antworten.stil_allgemein') }),
-      stilZeile(pfad, ['du_sie', 'anrede', 'gruss', 'laenge', 'sprache'], stil, laden, teilweise, t('web.antworten.neue_kontakte')),
-      stilZeile(pfad, ['unterschrift'], stil, laden, teilweise, t('web.stil.unterschrift')),
+      el('h3', { text: t('web.antworten.stil_allgemein') }), ...stilZeilen,
       el('p', { class: ['klein', 'leise'], text: t('web.stil.allgemein') })),
     el('h3', { text: t('web.ausgang.titel') }),
     el('div', { class: 'karte' }, ...(ausgang.length ? [...ausgang.map(ausgangZeile),
@@ -2711,6 +2751,86 @@ function seiteAusgangEintrag(nummer) {
   }, () => fehler.fehler(t('web.fehler')));
   return el('main', { class: 'ausgang-seite' }, appLink({ class: 'zurueck', href: '#/einstellungen/ausgang', text: '‹ ' + t('web.ausgang.titel') }),
     kopf, fehler, inhalt);
+}
+
+// ---- Mitteilungen auf diesem Gerät (#26): Schalter unter Einstellungen › Dieses Gerät -------------------------------
+// Die Erlaubnis des Browsers wird erst beim Tipp erfragt. Ob dieses Gerät angemeldet ist, sagt der Dienst; das Abo selbst
+// hält der Push-Dienst des Browsers. Die Mitteilung zeigt der Worker (sw.js), nie mit Nachrichtentext.
+
+const iphoneOhneHome = () => /iPhone|iPad|iPod/.test(navigator.userAgent)
+  && !(navigator.standalone || matchMedia('(display-mode: standalone)').matches);
+
+async function mitteilungenEin(schluessel) {
+  if (await Notification.requestPermission() !== 'granted') return false;
+  const registrierung = await navigator.serviceWorker.ready;
+  const abo = await registrierung.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: aus64(schluessel) });
+  const { endpoint, keys } = abo.toJSON();
+  await senden('/api/mitteilungen/anmelden', { endpoint, p256dh: keys.p256dh, auth: keys.auth });
+  return true;
+}
+
+async function mitteilungenAus() {
+  const registrierung = await navigator.serviceWorker.ready;
+  const abo = await registrierung.pushManager.getSubscription();
+  if (abo) await abo.unsubscribe();
+  await senden('/api/mitteilungen/abmelden', {});
+}
+
+function mitteilungSchalter(stand, blockiert, karte, meldung) {
+  const b = el('button', { type: 'button', class: 'schalter', role: 'switch', 'aria-checked': String(stand.angemeldet && !blockiert),
+    'aria-describedby': 'mitteilung-satz' }, el('span', { text: t('web.mitteilung.titel') }), el('span', { class: 'regler' }));
+  b.disabled = blockiert;
+  b.addEventListener('click', async () => {
+    b.disabled = true;
+    meldung.leeren();
+    try {
+      if (stand.angemeldet) await mitteilungenAus();
+      else await mitteilungenEin(stand.schluessel);
+    } catch {
+      meldung.fehler(t('web.fehler'));
+    }
+    karte.zeigen();
+  });
+  return b;
+}
+
+function mitteilungProbe(meldung) {
+  const b = el('button', { type: 'button', class: 'knopf', text: t('web.mitteilung.probe') });
+  b.addEventListener('click', async () => {
+    b.disabled = true;
+    try {
+      const { gesendet } = await senden('/api/mitteilungen/probe', {});
+      if (gesendet >= 1) meldung.erledigt(t('web.mitteilung.probe_gesendet'));
+      else meldung.fehler(t('web.fehler'));
+    } catch {
+      meldung.fehler(t('web.fehler'));
+    }
+    b.disabled = false;
+  });
+  return b;
+}
+
+function mitteilungenKarte() {
+  const karte = el('div', { class: ['karte', 'mitteilung-karte'], hidden: '' });
+  const meldung = ort();
+  const satz = (text) => el('p', { id: 'mitteilung-satz', class: ['klein', 'leise'], text });
+  karte.zeigen = async () => {
+    let stand;
+    try {
+      stand = await holen('/api/mitteilungen');
+    } catch {
+      return;  // ohne Netz oder ohne Antwort bleibt die Karte, wie sie ist
+    }
+    const geht = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+    karte.hidden = !stand.verfuegbar || (!geht && !iphoneOhneHome());
+    if (karte.hidden) return;
+    if (iphoneOhneHome()) return karte.replaceChildren(satz(t('web.mitteilung.iphone')));
+    const blockiert = Notification.permission === 'denied';
+    const text = blockiert ? 'web.mitteilung.blockiert' : stand.angemeldet ? 'web.mitteilung.an' : 'web.mitteilung.aus';
+    karte.replaceChildren(mitteilungSchalter(stand, blockiert, karte, meldung), satz(t(text)),
+      ...(stand.angemeldet && !blockiert ? [mitteilungProbe(meldung)] : []), meldung);
+  };
+  return karte;
 }
 
 function seiteEinstellungen() {
@@ -2879,20 +2999,23 @@ function seiteEinstellungen() {
         t('web.vorrat.loeschen_nein'), async () => { await vorrat.loeschen(); vorratKarte.zeigen(); return true; }, true));
   };
   const dieses = el('h2', { text: t('web.einstellungen.dieses') });
+  const mitteilungKarte = mitteilungenKarte();
 
   async function laden() {
     try {
-      const [{ konten }, { gruppen }, { geraete }, { zugaenge, adresse }, antworten, { stil }, { ausgang }] = await Promise.all([holen('/api/konten'),
-        holen('/api/gruppen'), holen('/api/anmeldung/geraete'), holen('/api/zugaenge'), holen('/api/antworten'), holen('/api/stil'),
-        holen('/api/ausgang?anzahl=3')]);
+      // Der Abschnitt „Antworten“ darf allein scheitern (#219): dann zeigt er die Meldung, die übrigen Abschnitte bleiben.
+      const optional = (pfad) => holen(pfad).catch(() => null);
+      const [{ konten }, { gruppen }, { geraete }, { zugaenge, adresse }, antworten, stilDaten, ausgangDaten] = await Promise.all([holen('/api/konten'),
+        holen('/api/gruppen'), holen('/api/anmeldung/geraete'), holen('/api/zugaenge'), optional('/api/antworten'), optional('/api/stil'),
+        optional('/api/ausgang?anzahl=3')]);
       fehler.leeren();
       const neu = gruppen.filter((g) => g.ausgewaehlt === null).length;
       inhalt.replaceChildren(el('h2', { text: t('web.einstellungen.quellen') }), ...konten.map(quelle),
         ...(gruppen.length ? [el('h2', { text: neu ? fmt(t('web.einstellungen.gruppen_neu'), { n: neu }) : t('web.einstellungen.gruppen') }), ...gruppen.map(gruppe)] : []),
-        einstellungenAntworten(antworten, stil, laden, fehler, ausgang),
+        einstellungenAntworten(antworten, stilDaten?.stil, laden, fehler, ausgangDaten?.ausgang),
         el('h2', { text: t('web.einstellungen.geraete') }), ...geraete.filter((g) => !g.entzogen).map(geraet), hinzufuegen(),
         el('h2', { text: t('web.einstellungen.zugaenge') }), ...zugaenge.map(zugang), ...verbinden(adresse),
-        dieses, vorratKarte, abmelden(), ...version);
+        dieses, vorratKarte, mitteilungKarte, abmelden(), ...version);
     } catch {
       fehler.fehler(t('web.fehler'));
     }
@@ -2900,8 +3023,9 @@ function seiteEinstellungen() {
 
   // Die Version steht auch da, wenn die Daten gerade nicht laden (etwa ohne Netz).
   const version = versionAbschnitt(karte, fmt, t);
-  inhalt.replaceChildren(dieses, vorratKarte, ...version);
+  inhalt.replaceChildren(dieses, vorratKarte, mitteilungKarte, ...version);
   vorratKarte.zeigen();
+  mitteilungKarte.zeigen();
   laden();
   return el('main', { class: 'personen-seite' }, el('h1', { text: t('web.nav.einstellungen') }), fehler, inhalt);
 }

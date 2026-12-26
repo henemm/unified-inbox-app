@@ -213,7 +213,10 @@ async def test_tasten_im_eingang(dienst, monat, browser):  # AC-4, AC-7
         blatt = s.get_by_role("dialog", name=texte.text("de", "web.spaeter.titel", name=name(erste)))
         await blatt.wait_for()
         await s.keyboard.press("Escape")
-        await blatt.wait_for(state="hidden")
+        # Erst warten, bis das Blatt aus dem DOM ist: Unsichtbar ist es schon vorher (Rollen-Abfragen übersehen Verstecktes),
+        # sein close-Ereignis entfernt es und gibt den Fokus an die Zeile zurück; ein früheres Fokussieren des Auswahlfelds
+        # würde davon überholt und E träfe die Zeile (#248).
+        await s.wait_for_function("() => !document.querySelector('dialog')")
         await s.get_by_label(t("web.eingang.alle_kanaele")).focus()
         await s.keyboard.press("e")  # nicht in Eingabefeldern
         await s.wait_for_timeout(300)
@@ -228,7 +231,7 @@ async def test_tasten_im_eingang(dienst, monat, browser):  # AC-4, AC-7
         verstoesse = [(v["id"], v["help"]) for v in (await axe_modul.Axe().run(s)).response["violations"]]
         assert not verstoesse, ("Hilfe", verstoesse)
         await s.keyboard.press("Escape")
-        await hilfe.wait_for(state="hidden")
+        await s.wait_for_function("() => !document.querySelector('dialog')")
         assert arten(anfragen) == ["erledigt", "nicht_persoenlich", "doch_persoenlich"]
 
 

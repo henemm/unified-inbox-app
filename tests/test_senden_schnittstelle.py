@@ -51,7 +51,7 @@ def imap():
 
 
 @pytest.fixture
-def bauen(aiohttp_client, speicher, smtp, imap):
+def bauen(speicher, aiohttp_client, smtp, imap):  # Speicher zuerst: er wird nach dem Dienst geschlossen
     """Baut den Dienst mit diesen Postfächern; liefert (Client, Nummer der Nachricht, auf die geantwortet wird)."""
     async def dienst(*postfaecher: Postfach):
         postfaecher = postfaecher or (zugang(),)

@@ -1,4 +1,4 @@
-// Service Worker der Web-App (#55): hält die Hülle für den Start ohne Netz bereit, sonst nichts.
+// Service Worker der Web-App (#55): hält die Hülle für den Start ohne Netz bereit und zeigt Mitteilungen (#26), sonst nichts.
 // Der Dienst setzt beim Start die Version und die Liste der Hülle ein; gleiche Hülle heißt gleiche Bytes, also kein Update.
 // Kein Sofort-Übernehmen: Ein neuer Worker wartet, bis die Seite ihn mit {art: 'uebernehmen'} ruft.
 // Daten der Schnittstelle fasst er nie an: nur GET, nur die Hülle und /api/texte.
@@ -70,4 +70,40 @@ self.addEventListener('fetch', (ereignis) => {
   else if (anfrage.mode === 'navigate' || adresse.pathname === '/') {
     if (adresse.pathname === '/') ereignis.respondWith(seite(anfrage));
   } else if (HUELLE.includes(adresse.pathname)) ereignis.respondWith(datei(anfrage, adresse.pathname));
+});
+
+// Mitteilungen (#26): Die Nutzlast nennt nur den Anlass. Der Text kommt aus dem Katalog in der Sprache des Geräts,
+// für einen unbekannten Anlass bleibt er leer; Nachrichtentext zeigt der Worker nie.
+const ANLAESSE = ['probe', 'ueberblick', 'person', 'quelle'];
+
+function anlassVon(daten) {
+  try {
+    return (daten && daten.json().anlass) || '';
+  } catch {
+    return '';
+  }
+}
+
+async function mitteilen(anlass) {
+  let katalog = {};
+  try {
+    katalog = await (await texte(new Request(TEXTE))).json();
+  } catch {
+    katalog = {};
+  }
+  const text = ANLAESSE.includes(anlass) ? katalog['web.hinweis.mitteilung.' + anlass] || '' : '';
+  return self.registration.showNotification(katalog['web.mitteilung.app'] || '', { body: text, tag: 'mitteilung' });
+}
+
+self.addEventListener('push', (ereignis) => {
+  ereignis.waitUntil(mitteilen(anlassVon(ereignis.data)));
+});
+
+// Tipp auf die Mitteilung: ein offenes Fenster der App nach vorn holen, sonst die App öffnen.
+self.addEventListener('notificationclick', (ereignis) => {
+  ereignis.notification.close();
+  ereignis.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((fenster) => {
+    const offen = fenster.find((f) => new URL(f.url).origin === self.location.origin);
+    return offen ? offen.focus() : self.clients.openWindow('/');
+  }));
 });

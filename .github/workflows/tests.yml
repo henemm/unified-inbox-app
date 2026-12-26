@@ -9,11 +9,18 @@ concurrency:
   group: tests-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
-  tests:
+  # Die Testreihe läuft in sechs Teilen gleichzeitig (pytest `--teil K/N`, tests/conftest.py); jeder Test liegt in genau
+  # einem Teil. Der Sammel-Check `tests` unten bleibt die Pflichtprüfung.
+  teile:
+    name: tests (Teil ${{ matrix.teil }}/6)
     runs-on: ubuntu-latest
-    # Üblich sind inzwischen 24 bis 29 Minuten (Browser-Tests in drei Browsern); ein hängender Lauf soll spätere Stände
-    # nicht bis zur 6-Stunden-Grenze blockieren.
-    timeout-minutes: 50
+    # Ein Teil braucht 5 bis 8 Minuten (früher lief alles in einem Job: 21 bis 39 Minuten); ein hängender Lauf soll spätere Stände nicht bis zur
+    # 6-Stunden-Grenze blockieren.
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        teil: [1, 2, 3, 4, 5, 6]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -35,4 +42,13 @@ jobs:
       # Die Systempakete liegen nicht im Zwischenspeicher und werden je Lauf neu installiert.
       - if: steps.browser.outputs.cache-hit == 'true'
         run: python -m playwright install-deps chromium firefox webkit
-      - run: python -m pytest -q -rs
+      - run: python -m pytest -q -rs --teil ${{ matrix.teil }}/6
+  # Pflichtprüfung des Branch-Schutzes: grün nur, wenn alle Teile grün sind (auch ein abgebrochener oder übersprungener
+  # Teil lässt sie rot werden).
+  tests:
+    needs: teile
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: test "${{ needs.teile.result }}" = success
