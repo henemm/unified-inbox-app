@@ -1182,4 +1182,11 @@ Spec: `docs/specs/fast/morgen-antworten-vorbereiten.md` (#122, Teil von #9). Kei
 
 - `inbox/dienst.py`: vier Routen mit Sitzung unter `/api/mitteilungen` (Stand, anmelden, abmelden, Probe), Schlüssel der Instanz bekommt `nur_sitzung`; `app_bauen(…, mitteilung_sender=…)` tauscht den Versand in Tests. `python -m inbox mitteilung probe` (`inbox/__main__.py`) sendet die Probe an alle Geräte mit Abo.
 - Neue Texte (Deutsch und Englisch): `fehler.mitteilung_aus`, `betrieb.mitteilung_*`. Tests: `tests/test_mitteilungen_dienst.py`.
-- Noch offen in #26: Service Worker, Schalter unter Einstellungen › Dieses Gerät, `docs/sicherheit.md`.
+- Noch offen in #26 nach Teil 1b: Service Worker, Schalter unter Einstellungen › Dieses Gerät, `docs/sicherheit.md` (mit Teil 2 erledigt, unten).
+
+## Stand der Technik nach Web-Push Teil 2 (#180, Teil von #26)
+
+- `inbox/oberflaeche/app.js`: Karte „Mitteilungen auf diesem Gerät“ unter Einstellungen › Dieses Gerät (`mitteilungenKarte`, Zustände aus, an mit „Probe senden“, blockiert, iPhone ohne Home-Bildschirm); kein neues Modul der Hülle, damit keine neue Route im Web-Server nötig ist.
+- `inbox/oberflaeche/sw.js`: `push` zeigt den Text des Katalogs zum Anlass, `notificationclick` fokussiert ein offenes Fenster oder öffnet `/`. Die Version der Hülle ändert sich dadurch von selbst.
+- Neue Texte (Deutsch und Englisch): `web.mitteilung.*`. Tests: `tests/test_mitteilungen_ui.py` (Chromium; der Teil mit dem Worker braucht das volle Chromium, `channel="chromium"`, weil die schlanke Headless-Fassung Mitteilungen immer ablehnt).
+- Offen in #26: die Auslöser (Überblick fertig, ausgewählte Person, Quelle gestört) als eigener Schritt.

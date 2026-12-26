@@ -2713,6 +2713,86 @@ function seiteAusgangEintrag(nummer) {
     kopf, fehler, inhalt);
 }
 
+// ---- Mitteilungen auf diesem Gerät (#26): Schalter unter Einstellungen › Dieses Gerät -------------------------------
+// Die Erlaubnis des Browsers wird erst beim Tipp erfragt. Ob dieses Gerät angemeldet ist, sagt der Dienst; das Abo selbst
+// hält der Push-Dienst des Browsers. Die Mitteilung zeigt der Worker (sw.js), nie mit Nachrichtentext.
+
+const iphoneOhneHome = () => /iPhone|iPad|iPod/.test(navigator.userAgent)
+  && !(navigator.standalone || matchMedia('(display-mode: standalone)').matches);
+
+async function mitteilungenEin(schluessel) {
+  if (await Notification.requestPermission() !== 'granted') return false;
+  const registrierung = await navigator.serviceWorker.ready;
+  const abo = await registrierung.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: aus64(schluessel) });
+  const { endpoint, keys } = abo.toJSON();
+  await senden('/api/mitteilungen/anmelden', { endpoint, p256dh: keys.p256dh, auth: keys.auth });
+  return true;
+}
+
+async function mitteilungenAus() {
+  const registrierung = await navigator.serviceWorker.ready;
+  const abo = await registrierung.pushManager.getSubscription();
+  if (abo) await abo.unsubscribe();
+  await senden('/api/mitteilungen/abmelden', {});
+}
+
+function mitteilungSchalter(stand, blockiert, karte, meldung) {
+  const b = el('button', { type: 'button', class: 'schalter', role: 'switch', 'aria-checked': String(stand.angemeldet && !blockiert),
+    'aria-describedby': 'mitteilung-satz' }, el('span', { text: t('web.mitteilung.titel') }), el('span', { class: 'regler' }));
+  b.disabled = blockiert;
+  b.addEventListener('click', async () => {
+    b.disabled = true;
+    meldung.leeren();
+    try {
+      if (stand.angemeldet) await mitteilungenAus();
+      else await mitteilungenEin(stand.schluessel);
+    } catch {
+      meldung.fehler(t('web.fehler'));
+    }
+    karte.zeigen();
+  });
+  return b;
+}
+
+function mitteilungProbe(meldung) {
+  const b = el('button', { type: 'button', class: 'knopf', text: t('web.mitteilung.probe') });
+  b.addEventListener('click', async () => {
+    b.disabled = true;
+    try {
+      const { gesendet } = await senden('/api/mitteilungen/probe', {});
+      if (gesendet >= 1) meldung.erledigt(t('web.mitteilung.probe_gesendet'));
+      else meldung.fehler(t('web.fehler'));
+    } catch {
+      meldung.fehler(t('web.fehler'));
+    }
+    b.disabled = false;
+  });
+  return b;
+}
+
+function mitteilungenKarte() {
+  const karte = el('div', { class: ['karte', 'mitteilung-karte'], hidden: '' });
+  const meldung = ort();
+  const satz = (text) => el('p', { id: 'mitteilung-satz', class: ['klein', 'leise'], text });
+  karte.zeigen = async () => {
+    let stand;
+    try {
+      stand = await holen('/api/mitteilungen');
+    } catch {
+      return;  // ohne Netz oder ohne Antwort bleibt die Karte, wie sie ist
+    }
+    const geht = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+    karte.hidden = !stand.verfuegbar || (!geht && !iphoneOhneHome());
+    if (karte.hidden) return;
+    if (iphoneOhneHome()) return karte.replaceChildren(satz(t('web.mitteilung.iphone')));
+    const blockiert = Notification.permission === 'denied';
+    const text = blockiert ? 'web.mitteilung.blockiert' : stand.angemeldet ? 'web.mitteilung.an' : 'web.mitteilung.aus';
+    karte.replaceChildren(mitteilungSchalter(stand, blockiert, karte, meldung), satz(t(text)),
+      ...(stand.angemeldet && !blockiert ? [mitteilungProbe(meldung)] : []), meldung);
+  };
+  return karte;
+}
+
 function seiteEinstellungen() {
   const inhalt = el('div', { class: 'einstellungen-inhalt' });
   const fehler = ort();
@@ -2879,6 +2959,7 @@ function seiteEinstellungen() {
         t('web.vorrat.loeschen_nein'), async () => { await vorrat.loeschen(); vorratKarte.zeigen(); return true; }, true));
   };
   const dieses = el('h2', { text: t('web.einstellungen.dieses') });
+  const mitteilungKarte = mitteilungenKarte();
 
   async function laden() {
     try {
@@ -2892,7 +2973,7 @@ function seiteEinstellungen() {
         einstellungenAntworten(antworten, stil, laden, fehler, ausgang),
         el('h2', { text: t('web.einstellungen.geraete') }), ...geraete.filter((g) => !g.entzogen).map(geraet), hinzufuegen(),
         el('h2', { text: t('web.einstellungen.zugaenge') }), ...zugaenge.map(zugang), ...verbinden(adresse),
-        dieses, vorratKarte, abmelden(), ...version);
+        dieses, vorratKarte, mitteilungKarte, abmelden(), ...version);
     } catch {
       fehler.fehler(t('web.fehler'));
     }
@@ -2900,8 +2981,9 @@ function seiteEinstellungen() {
 
   // Die Version steht auch da, wenn die Daten gerade nicht laden (etwa ohne Netz).
   const version = versionAbschnitt(karte, fmt, t);
-  inhalt.replaceChildren(dieses, vorratKarte, ...version);
+  inhalt.replaceChildren(dieses, vorratKarte, mitteilungKarte, ...version);
   vorratKarte.zeigen();
+  mitteilungKarte.zeigen();
   laden();
   return el('main', { class: 'personen-seite' }, el('h1', { text: t('web.nav.einstellungen') }), fehler, inhalt);
 }

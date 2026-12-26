@@ -67,7 +67,7 @@ async def einstellungen(dienst, abo: Abo, erlaubnis="default", nachfrage="grante
     adresse, anmeldung, _, _ = dienst
     async with playwright_api.async_playwright() as pw:
         try:
-            b = await pw.chromium.launch()
+            b = await pw.chromium.launch(**({"channel": "chromium"} if recht else {}))
         except Exception as f:  # noqa: BLE001 – Browser nicht installiert
             import os
             if os.environ.get("CI"):
@@ -123,7 +123,7 @@ async def test_schalter_aus_an_aus_wirkt_auf_das_abo(dienst):  # AC-1, AC-10
         assert await s.get_by_role("button", name=t("web.mitteilung.probe")).count() == 0
         assert abos(speicher) == 0 and await s.evaluate("window.__nachgefragt || 0") == 0  # gefragt wird erst beim Tipp
         await schalter(s).click()
-        await s.wait_for_function("document.querySelector('[role=switch]').getAttribute('aria-checked') === 'true'")
+        await s.wait_for_function("() => document.querySelector('.mitteilung-karte [role=switch]').getAttribute('aria-checked') === 'true'")
         assert await s.evaluate("window.__nachgefragt") == 1
         assert abos(speicher) == 1
         assert await s.get_by_text(t("web.mitteilung.an")).is_visible()
@@ -132,7 +132,7 @@ async def test_schalter_aus_an_aus_wirkt_auf_das_abo(dienst):  # AC-1, AC-10
         await schalter(s).wait_for()
         assert await schalter(s).get_attribute("aria-checked") == "true"
         await schalter(s).click()
-        await s.wait_for_function("document.querySelector('[role=switch]').getAttribute('aria-checked') === 'false'")
+        await s.wait_for_function("() => document.querySelector('.mitteilung-karte [role=switch]').getAttribute('aria-checked') === 'false'")
         assert abos(speicher) == 0
         assert await s.get_by_text(t("web.mitteilung.aus")).is_visible()
 
@@ -176,7 +176,7 @@ async def test_worker_zeigt_die_mitteilung_und_der_tipp_oeffnet_die_app(dienst):
     adresse, _, _, _ = dienst
     async with einstellungen(dienst, Abo(), recht=True) as s:
         await schalter(s).click()
-        await s.wait_for_function("document.querySelector('[role=switch]').getAttribute('aria-checked') === 'true'")
+        await s.wait_for_function("() => document.querySelector('.mitteilung-karte [role=switch]').getAttribute('aria-checked') === 'true'")
         cdp = await s.context.new_cdp_session(s)
         kennungen: list[str] = []
         cdp.on("ServiceWorker.workerRegistrationUpdated", lambda e: kennungen.extend(r["registrationId"] for r in e["registrations"]))
@@ -187,6 +187,9 @@ async def test_worker_zeigt_die_mitteilung_und_der_tipp_oeffnet_die_app(dienst):
             await asyncio.sleep(0.05)
         assert kennungen
         await cdp.send("ServiceWorker.deliverPushMessage", {"origin": adresse, "registrationId": kennungen[0], "data": '{"anlass":"probe"}'})
+        # Chromium gleicht getNotifications() mit den angezeigten Mitteilungen ab und verwirft eine, die gerade erst entsteht;
+        # deshalb erst nach einer Pause nachsehen.
+        await asyncio.sleep(1)
         abruf = "navigator.serviceWorker.ready.then((r) => r.getNotifications()).then((l) => l.map((n) => [n.title, n.body]))"
         for _ in range(60):
             if await s.evaluate(abruf):
