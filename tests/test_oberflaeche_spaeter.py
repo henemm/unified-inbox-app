@@ -6,6 +6,7 @@ bis und ohne_antwort, den Abschnitt spaeter der Bereiche und spaeter.wieder_da. 
 
 Die Uhr des Browsers steht fest (Playwright clock), und zwar einige Tage nach heute: So sind alle Zeitpunkte, die das Blatt
 aus der Ortszeit des Geräts rechnet, auch für den Dienst (echte Uhr) in der Zukunft und höchstens ein Jahr voraus."""
+import asyncio
 import json
 import re
 import time
@@ -115,6 +116,22 @@ async def bis_pruefen(s, bis: str, soll: datetime):
                                [soll.year, soll.month, soll.day, soll.hour, soll.minute])
     assert ist.replace(tzinfo=None, second=0, microsecond=0) == soll, (bis, soll)
     assert ist.utcoffset() == timedelta(minutes=versatz), (bis, versatz)
+
+
+@pytest.mark.parametrize("browser", BROWSER)
+async def test_uhr_stellen_wartet_auf_den_start(dienst, monat, browser):  # #259, #263
+    """Wer die Seite gleich nach dem Öffnen neu lädt, bricht deren Start ab: Der abgebrochene Abruf der Geräte gilt der alten
+    Seite als „nicht angemeldet“, sie schreibt #/anmelden in die Adresse, und die neu geladene Seite landet auf #/heute
+    (Firefox, CI). uhr() lädt deshalb erst neu, wenn die Seite gestartet ist."""
+    async with seite(dienst, browser, RECHNER, angemeldet=True, pfad="/", worker=False) as s:
+        async def langsam(route):
+            await asyncio.sleep(1.5)
+            await route.continue_()
+        await s.route("**/api/anmeldung/geraete", langsam)
+        await s.goto(dienst[0] + "/#/eingang")
+        await uhr(s, um(naechster(MI), 10))
+        await eingang(s)
+        assert s.url.endswith("#/eingang"), s.url
 
 
 # ---- Blatt, Wahl und Anfragen ----------------------------------------------------------------------------------------
