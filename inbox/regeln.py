@@ -700,7 +700,19 @@ def nur_an_mich(empfaenger, eigene) -> bool:
     return bool(adressen) and all(a in meine for a in adressen)
 
 
-def mail_einstufen(kopf: dict, absender: str = "", empfaenger_sichtbar: bool = True, empfaenger=(), eigene=()) -> str:
+# Betreff-Vorsatz einer automatischen Antwort für Server, die keine Kopfzeile setzen (#301). Nur am Anfang des Betreffs und mit
+# Doppelpunkt, nie nach „Re:“/„AW:“: „Re: Abwesend: Planung“ schreibt ein Mensch.
+_AUTOMATISCHER_BETREFF = re.compile(
+    r"^\s*(automatische\s+antwort|automatic\s+reply|auto[\s-]?reply|out[\s-]of[\s-]office(\s+auto[\s-]?reply)?|abwesenheitsnotiz"
+    r"|abwesenheitsnachricht|abwesend)\s*:", re.IGNORECASE)
+
+
+def automatischer_betreff(betreff) -> bool:
+    """Beginnt der Betreff mit dem Vorsatz einer automatischen Antwort („Automatische Antwort:“, „Out of Office:“ …)?"""
+    return isinstance(betreff, str) and bool(_AUTOMATISCHER_BETREFF.match(betreff))
+
+
+def mail_einstufen(kopf: dict, absender: str = "", empfaenger_sichtbar: bool = True, empfaenger=(), eigene=(), betreff: str = "") -> str:
     """Art einer Mail nach festen Regeln: `automatisch`, `rundschreiben`, `an_mich` oder `direkt` (persönlich).
 
     `kopf`: Kopfzeilen mit klein geschriebenem Namen; `absender`: Adresse des Absenders; `empfaenger_sichtbar`: Nennt
@@ -710,7 +722,8 @@ def mail_einstufen(kopf: dict, absender: str = "", empfaenger_sichtbar: bool = T
     wenn der Absender `noreply` heißt); ein Absender ohne Antwortmöglichkeit oder ein Dienst-Absender (`alerts@`,
     `monitoring@` …) allein ist automatisch; eine Mail von einer eigenen Adresse nur an eigene Adressen ist `an_mich`
     (Notiz an sich selbst, Bericht eines eigenen Skripts); eine Mail an verborgene Empfänger ist ein Rundschreiben.
-    Der Inhalt der Mail spielt keine Rolle.
+    Ohne Kopfzeile dieser Art zählt der Betreff-Vorsatz einer automatischen Antwort (`betreff`). Der Text der Mail spielt
+    keine Rolle.
     """
     def wert(name: str) -> str:
         eintrag = kopf.get(name)
@@ -719,7 +732,7 @@ def mail_einstufen(kopf: dict, absender: str = "", empfaenger_sichtbar: bool = T
     lokal = absender.rsplit("@", 1)[0].lower() if isinstance(absender, str) else ""
     if (wert("auto-submitted") not in ("", "no") or wert("precedence") == "auto_reply" or wert("return-path") == "<>"
             or wert("content-type").startswith("multipart/report") or wert("x-autoreply") or wert("x-autorespond")
-            or lokal in _POSTDIENST):
+            or lokal in _POSTDIENST or automatischer_betreff(betreff)):
         return "automatisch"
     if any(wert(name) for name in _LISTEN_KOEPFE) or wert("precedence") in ("bulk", "list", "junk"):
         return "rundschreiben"
