@@ -632,6 +632,12 @@ SCHEMA = (
         unterhaltung_id INTEGER PRIMARY KEY REFERENCES unterhaltungen(id) ON DELETE CASCADE,
         nachricht INTEGER NOT NULL, versuche INTEGER NOT NULL, letzter TEXT NOT NULL, naechster TEXT NOT NULL);
     """,
+    # Stufe 37 (Bestand der automatischen Antworten, #301): Stufe 34 ließ alle schon gespeicherten Nachrichten auf 0, ihre
+    # Kopfzeilen liegen nicht mehr vor. Eingehende Nachrichten mit dem Vorsatz einer automatischen Antwort im Betreff
+    # (`regeln.automatischer_betreff`) werden nachträglich eingestuft; was nur an Kopfzeilen erkennbar wäre, bleibt 0.
+    """
+    UPDATE nachrichten SET automatisch = 1 WHERE richtung = 'eingehend' AND automatisch = 0 AND automatischer_betreff(betreff);
+    """,
 )
 MITTEILUNG_ANLAESSE = ("ueberblick", "person", "quelle")  # Anlässe mit eigenem Schalter unter Setup (#27)
 SPAETER_HOECHSTENS_TAGE = 366  # „Später“ höchstens ein Jahr voraus, auch über einen Schalttag (#206)
@@ -821,6 +827,7 @@ class Speicher:
         self.db.create_function("ist_buchung", 1, self._ist_buchung, deterministic=True)
         self.db.create_function("muster_domain", 3, regeln.muster_passt_domain, deterministic=True)
         self.db.create_function("muster_betreff", 2, regeln.muster_passt_betreff, deterministic=True)
+        self.db.create_function("automatischer_betreff", 1, regeln.automatischer_betreff, deterministic=True)
         self.db.execute("PRAGMA foreign_keys = ON")
         if pfad != ":memory:":
             self.db.execute("PRAGMA journal_mode = WAL")
@@ -3257,7 +3264,7 @@ class Speicher:
             "konto": {"id": z["konto_id"], "kanal": z["kanal"], "bezeichnung": z["bezeichnung"]},
             "gruppe_ausgewaehlt": None if wahl is None else bool(wahl), "persoenlich": self._persoenlich_grund(z),
             "erste_zeit": z["erste_zeit"], "letzte_zeit": z["letzte_zeit"], "anzahl": z["anzahl"],
-            "beteiligte": beteiligte, "beteiligte_anzahl": anzahl,
+            "beteiligte": beteiligte, "beteiligte_anzahl": anzahl, "gegenueber": self._gegenueber(z["id"]),
             "wartend": bool(zaehlt and self.db.execute("SELECT 1 FROM wartend WHERE unterhaltung_id = ? AND nachricht_id = ?",
                                                        (z["id"], zaehlt["id"])).fetchone()),
             "erledigt": bool(zaehlt and self._erledigt(z["id"], zaehlt["id"])),
@@ -3269,6 +3276,18 @@ class Speicher:
                                                          letzte["richtung"] if letzte else "eingehend", z["art"]),
                             "claude": self._kurzfassung_claude(z["id"])},
         } | ({} if fuer_claude else {"wichtig": self._wichtig(z["id"])})
+
+    def _gegenueber(self, unterhaltung_id: int) -> dict | None:
+        """Wer in einer Unterhaltung das Gegenüber ist (#301): der Absender der letzten eingehenden Nachricht, sonst der
+        Empfänger („an“) der letzten ausgehenden. Nicht die erste Beteiligte: In einer Mail mit Kopien käme sonst eine
+        Person in Kopie zuerst. Dieselbe Form wie ein Eintrag in `beteiligte`; nichts, wenn niemand Fremdes dabei ist."""
+        z = self.db.execute("SELECT " + self._KENNUNG_SPALTEN + " JOIN nachrichten n ON n.absender_id = kn.id WHERE n.unterhaltung_id = ?"
+                            " AND n.richtung = 'eingehend' AND kn.eigen = 0 ORDER BY n.zeit DESC, n.id DESC LIMIT 1", (unterhaltung_id,)).fetchone()
+        if z is None:
+            z = self.db.execute("SELECT " + self._KENNUNG_SPALTEN + " JOIN empfaenger e ON e.kennung_id = kn.id"
+                                " JOIN nachrichten n ON n.id = e.nachricht_id WHERE n.unterhaltung_id = ? AND n.richtung = 'ausgehend'"
+                                " AND e.rolle = 'an' AND kn.eigen = 0 ORDER BY n.zeit DESC, n.id DESC, e.kennung_id LIMIT 1", (unterhaltung_id,)).fetchone()
+        return self._kennung_aus(z) if z else None
 
     def _wichtig(self, unterhaltung_id: int) -> bool:
         """Hat der fremde Absender der Unterhaltung einen geltenden Handgriff „wichtig“ mit Wirkung (#207)?"""

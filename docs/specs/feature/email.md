@@ -85,7 +85,7 @@ Der erste Kanal: Der Dienst holt die Mails aller eingerichteten Postfächer übe
 ### Fäden und Einstufung
 
 - **AC-16:** Antworten kommen in die Unterhaltung der Mail, auf die sie sich beziehen: über `References`, über `In-Reply-To` allein, auch wenn die Antwort vor der ersten Mail abgeholt wird, und über Eingang und Gesendet hinweg. Gleicher Betreff ohne Verweis ergibt keine gemeinsame Unterhaltung.
-- **AC-17:** Einstufung nach festen Regeln: Listen-Kennzeichen (`List-Unsubscribe`, `List-Id`, `List-Post`, `Precedence: bulk/list/junk`) ergibt Rundschreiben; Kennzeichen für automatische Mails (`Auto-Submitted`, Zustellbericht, leerer Rückweg, Absender wie `noreply` oder `mailer-daemon`) ergibt automatisch; eine Mail ohne sichtbare Empfänger ergibt Rundschreiben; alles andere ist persönlich. Eigene Mails aus Gesendet sind persönlich. Art und Titel einer Unterhaltung kommen von ihrer ältesten Nachricht, auch wenn die erst nach den Antworten abgeholt wird (der Eingang kommt vor Gesendet).
+- **AC-17:** Einstufung nach festen Regeln: Listen-Kennzeichen (`List-Unsubscribe`, `List-Id`, `List-Post`, `Precedence: bulk/list/junk`) ergibt Rundschreiben; Kennzeichen für automatische Mails (`Auto-Submitted`, Zustellbericht, leerer Rückweg, Absender wie `noreply` oder `mailer-daemon`, ohne Kopfzeile der Betreff-Vorsatz „Automatische Antwort:“, „Automatic reply:“, „Out of Office:“, „Abwesend:“ am Anfang, nie nach „Re:“) ergibt automatisch; eine Mail ohne sichtbare Empfänger ergibt Rundschreiben; alles andere ist persönlich. Eigene Mails aus Gesendet sind persönlich. Art und Titel einer Unterhaltung kommen von ihrer ältesten Nachricht, auch wenn die erst nach den Antworten abgeholt wird (der Eingang kommt vor Gesendet).
 
 ### Zustand, Einstellungen, Dienst
 

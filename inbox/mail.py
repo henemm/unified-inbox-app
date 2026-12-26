@@ -359,7 +359,7 @@ def rohnachricht(daten: bytes, eingang: datetime | None = None, original: str = 
         # Empfänger gelten als sichtbar, sobald die Mail welche nennt, auch wenn deren Adressen nicht lesbar sind.
         genannt = " ".join(_roh(mail, name) for name in ("To", "Cc")).strip().lower()
         sichtbar = bool(an or kopie) or bool(genannt and "undisclosed" not in genannt and not genannt.endswith(":;"))
-        art_der_mail = regeln.mail_einstufen(kopf, absender[0][1] if absender else "", sichtbar, adressen, eigene)
+        art_der_mail = regeln.mail_einstufen(kopf, absender[0][1] if absender else "", sichtbar, adressen, eigene, betreff)
 
     roh = {"kennung": kennung, "verweise": verweise, "unterhaltung": {"titel": titel_aus(betreff), "art": art_der_mail},
            "automatisch": art_der_mail == "automatisch",

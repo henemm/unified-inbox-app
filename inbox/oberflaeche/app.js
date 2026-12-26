@@ -240,7 +240,7 @@ function originalPfeil(adresse) {
 }
 
 function zeile(u, { fehler = false } = {}) {
-  const gegenueber = u.beteiligte.find((b) => !b.eigen);
+  const gegenueber = u.gegenueber || u.beteiligte.find((b) => !b.eigen);
   const anderer = gegenueber ? nameVon(gegenueber) : '';
   const gruppe = u.art === 'gruppe';
   const name = gruppe ? u.titel || anderer : anderer || u.titel;
@@ -685,7 +685,7 @@ const SAMMEL = ['meldungen', 'rundschreiben'];
 const NAMEN_HOECHSTENS = 3;
 const BEREICH_HOECHSTENS = 200;
 
-const absender = (u) => { const b = u.beteiligte.find((x) => !x.eigen); return b ? nameVon(b) : u.titel; };
+const absender = (u) => { const b = u.gegenueber || u.beteiligte.find((x) => !x.eigen); return b ? nameVon(b) : u.titel; };
 
 // „A, B, C und 4 weitere“: die ersten Absender einer gesammelten Zeile, jeder einmal.
 function absenderNamen(liste) {
