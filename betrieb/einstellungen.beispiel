@@ -105,6 +105,8 @@ INBOX_KALENDER=
 # INBOX_KALENDER_KAL_PRIVAT_BEZEICHNUNG=Kalender privat
 # Zeitzone für Termine, deren Kalender keine nennt (Name aus der Zeitzonen-Datenbank). Leer: UTC.
 # INBOX_KALENDER_KAL_PRIVAT_ZEITZONE=Europe/Berlin
+# Nur caldav: ja schreibt Angaben zur Person in die Notiz einmaliger Termine (#76); ohne Angabe nein.
+# INBOX_KALENDER_KAL_PRIVAT_NOTIZ=nein
 # Art „google“ (Hauptkalender über Googles Kalender-Schnittstelle, nur lesend; liefert anders als „abo“ auch fremde
 # Teilnehmer): dann ART=google und diese drei Angaben, die die einmalige Anmeldung (docs/betrieb.md) in eine eigene Datei
 # schreibt; Benutzer, Passwort und Titel entfallen, die Adresse ist optional (Vorgabe: der Hauptkalender). Bei anderen
