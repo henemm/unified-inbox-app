@@ -185,3 +185,13 @@ Entschieden am 25.12.2026, im Leitstand bestätigt.
 - **Warum:** Eine neue Nachricht soll nie unbemerkt im Zurückgestellten liegen. Die Rückkehr wird beim Lesen berechnet, ohne Zeitgeber im Hintergrund; so kann nichts liegen bleiben, wenn der Dienst eine Weile nicht lief. Dass jeder Handgriff ablöst, hält die Regel einfach: Wer eine Unterhaltung wieder anfasst, hat sie gesehen.
 - **Nicht gewählt:** nur der Zeitpunkt holt zurück (neue Nachrichten blieben bis dahin verborgen); nur Erledigt und erneutes Später lösen ab (ein Wichtig oder Nicht persönlich ließe eine alte Marke stehen).
 - **Umkehrbar:** Ja; die Regel steht an einer Stelle im Speicher, gespeichert wird nur der Handgriff mit Zeitpunkt.
+
+### Web-App ohne Netz: Hinweistext der Suche und nicht gespeicherte Einträge (#58)
+
+Entschieden am 26.12.2026 (Leitstand des Projekts, als Tech Lead).
+
+- **Entscheidung 1:** Der Hinweis über der Suche im Vorrat lautet: „Suche im Vorrat: Es zählen Wortanfänge der letzten 30 Tage. Mit Netz kann die Suche mehr oder anderes finden.“ (Englisch: “Search in the stored copy: only word beginnings from the last 30 days count. With a connection, the search may find more or different results.”)
+- **Warum:** Der Betreiber kennt den „Dienst“ nicht als Wort; „die Suche“ sagt dasselbe in seiner Sprache. „Mehr oder anderes“ ist ehrlich: Mit Netz zählen auch ältere Nachrichten und Wortmitten.
+- **Entscheidung 2:** Für Personen, Termine und Unterhaltungen, die nicht im Vorrat liegen, bleibt die vorhandene Fehlerzeile (`web.fehler`); es gibt keinen eigenen Text.
+- **Warum:** Es gibt drei Fehlerzweige weniger zu ändern, und der Fall ist selten (nur außerhalb der 30 Tage). Ein eigener Text lässt sich später ohne Umbau ergänzen.
+- **Umkehrbar:** Ja; beides sind Texte im Katalog.
