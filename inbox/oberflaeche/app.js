@@ -283,7 +283,7 @@ function zeile(u, { fehler = false } = {}) {
     el('div', { class: 'inhalt' }, kopf, el('p', { class: 'kurz' }),
       ...(u.konto.kanal === 'mail' ? [el('p', { class: 'konto', text: fmt(t('web.eingang.konto'), { name: u.konto.bezeichnung }) })] : [])),
     el('time', { datetime: u.letzte_zeit, text: zeitText(u.letzte_zeit) }));
-  if (unterhaltungNummer() === String(u.id)) a.setAttribute('aria-current', 'true');
+  if ((unterhaltungNummer() || document.querySelector('.geteilt')?.dataset.vorschau) === String(u.id)) a.setAttribute('aria-current', 'true');
   const pfeil = originalPfeil(u.letzte?.adresse);
   const li = el('li', { 'data-unterhaltung': String(u.id), class: pfeil ? 'mit-original' : '' }, a, ...(pfeil ? [pfeil] : []),
     el('div', { class: 'kurz-fuss' }));
@@ -913,6 +913,8 @@ function seiteEingang(vorfilter = '') {
       if (mein !== nummer) return;
       fehler.leeren();
       inhalt.replaceChildren(...(stand.offen ? bereichOffen(b, stand.offen, zurueck, festlegen, neu) : uebersicht(b, oeffnen)));
+      const geteilt = inhalt.closest('.geteilt');
+      if (geteilt) vorschauZeigen(geteilt);
     } catch {
       if (mein === nummer) fehler.fehler(t('web.fehler'));
     }
@@ -1114,9 +1116,9 @@ function nachricht(n, auszug = false) {
 }
 
 // Karte mit der Bewertung von Claude am Anfang der Unterhaltung (#293, Entwurf A): bei einer Antwort auf den Betreiber
-// Beantwortet, Offen, Am Zug und Nächster Schritt, sonst die Kernpunkte; darunter Warum, „Später“, „Stimmt nicht“ und die
-// Belege. `fuellen` setzt Datum im Kopf und Belege ein, sobald die Nachrichten geladen sind.
-function bewertungKarte(unt, { springen, spaeter, geladen, verworfen, fehler }) {
+// Beantwortet, Offen, Am Zug und Nächster Schritt, sonst die Kernpunkte; darunter Warum, die Handgriffe der Unterhaltung
+// (`leiste`, mit „Später“), „Stimmt nicht“ und die Belege. `fuellen` setzt Datum im Kopf und Belege ein, sobald die Nachrichten geladen sind.
+function bewertungKarte(unt, { springen, leiste, geladen, verworfen, fehler }) {
   const b = unt.bewertung;
   const kopf = el('p', { class: 'kopf' }, el('span', { class: 'claude', 'aria-hidden': 'true', text: '✦ ' }), el('b'));
   const reihen = el('dl');
@@ -1132,14 +1134,12 @@ function bewertungKarte(unt, { springen, spaeter, geladen, verworfen, fehler }) 
   }
   const belege = el('div', { class: 'belege' });
   const stimmtNicht = el('button', { type: 'button', class: 'knapp', text: t('web.unterhaltung.stimmt_nicht') });
-  const spaeterKnopf = el('button', { type: 'button', class: 'knapp', text: t('web.handgriff.spaeter') });
-  spaeterKnopf.addEventListener('click', () => spaeter());
   const k = el('section', { class: ['einordnung', 'bewertung'], 'data-art': b.einschaetzung },
     kopf, ...(a ? [] : [el('p', { class: 'lead', text: b.kurzfassung })]), reihen,
     el('p', { class: 'warum' }, el('b', { text: t('web.bewertung.warum') + ': ' }), b.grund),
     // „Gut zu wissen“ (Entwurf A): erscheint, sobald die Bewertung einen Hinweis liefert (#294/#295), sonst ausgeblendet.
     ...(b.hinweis ? [el('p', { class: ['warum', 'hinweis'] }, el('b', { text: t('web.bewertung.hinweis') + ': ' }), b.hinweis)] : []),
-    el('div', { class: 'knoepfe' }, ...(spaeter ? [spaeterKnopf] : []), stimmtNicht), belege);
+    el('div', { class: 'knoepfe' }, leiste, stimmtNicht), belege);
   stimmtNicht.addEventListener('click', async () => {
     stimmtNicht.disabled = true;
     try {
@@ -1338,9 +1338,10 @@ function seiteUnterhaltung(nummer, anNachricht = '') {
       if (unt.vorgang?.name) kopf.append(el('p', { class: 'meta' }, el('span', { class: ['marke', 'vorgang'], text: fmt(t('web.marke.vorgang'), { name: unt.vorgang.name }) })));
       if (unt.bewertung) {
         bewertung = bewertungKarte(unt, { springen, geladen: () => geladen, fehler,
-          spaeter: leiste.handgriff ? () => leiste.handgriff?.('spaeter') : null,
+          leiste,  // die Handgriffe der Unterhaltung stehen in der Karte, nicht doppelt darüber
           verworfen: () => {
             bewertung = null;
+            kopf.after(leiste);  // ohne Bewertung steht die Leiste wieder über dem Verlauf
             eingangAuffrischen();  // die Zeile in der Liste zeigt wieder die Fassung aus festen Regeln
             handgriffSenden('stimmt_nicht', unt, fehler);
             neuZeichnen().catch(() => { fehler.fehler(t('web.fehler')); });
@@ -1542,12 +1543,28 @@ function seiteGeteilt(vorfilter = '') {
 
 function detailZeigen(wurzel, nummer, anNachricht = '') {
   wurzel.dataset.detail = nummer ? '1' : '';
+  delete wurzel.dataset.vorschau;
   wurzel.querySelector('.detail').replaceChildren(...(nummer ? [seiteUnterhaltung(nummer, anNachricht)] : []));
   for (const a of wurzel.querySelectorAll('a.zeile')) {
     if (a.getAttribute('href') === '#/unterhaltung/' + nummer) a.setAttribute('aria-current', 'true');
     else a.removeAttribute('aria-current');
   }
-  if (!nummer) document.title = wurzel.querySelector('h1').textContent;
+  if (!nummer) {
+    document.title = wurzel.querySelector('h1').textContent;
+    vorschauZeigen(wurzel);
+  }
+}
+
+// Am Rechner steht rechts nie eine leere Fläche (Entwurf A): ohne Wahl zeigt die Seite die erste Unterhaltung der Liste.
+// Die Adresse bleibt `#/eingang`; am Handy und Tablet (unter 1100 px) gibt es keine rechte Spalte.
+function vorschauZeigen(wurzel) {
+  const detail = wurzel.querySelector('.detail');
+  const erste = wurzel.querySelector('.bereiche li[data-unterhaltung]');
+  if (!erste || detail.firstElementChild || unterhaltungNummer() || !matchMedia('(min-width: 1100px)').matches) return;
+  const nummer = erste.dataset.unterhaltung;
+  wurzel.dataset.vorschau = nummer;
+  detail.replaceChildren(seiteUnterhaltung(nummer));
+  erste.querySelector('a.zeile')?.setAttribute('aria-current', 'true');
 }
 
 function seitePersonen() {

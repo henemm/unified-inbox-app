@@ -198,3 +198,73 @@ async def test_vorgang_und_extrakt_erscheinen_ohne_umbau_sobald_der_dienst_sie_l
         karte = await s.locator("section.bewertung").inner_text()
         assert texte.text("de", "web.bewertung.hinweis") + ": Hinweis von Claude, erfunden." in karte
         assert "✦ Extrakt von Claude, erfunden." in await s.locator("article.nachricht .auszug").first.inner_text()
+
+
+def _detail_unten(s):
+    """Unterkante des untersten sichtbaren Inhalts der Unterhaltung nach dem Scrollen ganz nach unten, Oberkante der Leiste."""
+    return s.evaluate("""() => {
+      window.scrollTo(0, document.documentElement.scrollHeight);
+      const unten = Math.max(...[...document.querySelectorAll('.detail *')].filter((e) => e.getBoundingClientRect().height > 0)
+        .map((e) => e.getBoundingClientRect().bottom));
+      return [unten, document.querySelector('nav').getBoundingClientRect().top];
+    }""")
+
+
+@pytest.mark.parametrize("browser", BROWSER)
+@pytest.mark.parametrize("groesse", [HANDY, RECHNER])
+async def test_bewertete_unterhaltung_hat_nur_eine_leiste_in_der_karte(dienst, monat, browser, groesse):
+    speicher, _ = monat
+    ziel, _ = _antwort_unterhaltung(speicher)
+    bewerten(speicher, ziel, "antwort_auf_dich", kurz="Antwort mit zwei Rückfragen.", antwort=ANTWORT)
+    async with seite(dienst, browser, groesse, angemeldet=True, pfad=f"/#/unterhaltung/{ziel}") as s:
+        karte = s.locator("section.bewertung")
+        await karte.wait_for()
+        # Wie im Entwurf A: keine zweite Leiste über der Karte, „Später“ steht nur einmal da.
+        assert await s.locator(".unterhaltung > .handgriffe").count() == 0
+        assert await s.locator(".unterhaltung").get_by_role("button", name=t("web.handgriff.spaeter")).count() == 1
+        # Die Handgriffe gehen nicht verloren: sie stehen in der Karte, bei „Stimmt nicht“.
+        for art in ("erledigt", "spaeter", "wichtig"):
+            assert await karte.locator(f'button[data-art="{art}"]').count() == 1, art
+        assert await karte.locator('button[data-art$="persoenlich"]').count() == 1  # Nicht persönlich oder Doch persönlich
+        assert await karte.get_by_role("button", name=t("web.unterhaltung.stimmt_nicht")).is_visible()
+        # Ohne Bewertung (nach „Stimmt nicht“) steht die Leiste wieder über dem Verlauf.
+        await karte.get_by_role("button", name=t("web.unterhaltung.stimmt_nicht")).click()
+        await karte.wait_for(state="detached")
+        await s.locator(".unterhaltung > .handgriffe button[data-art=\"erledigt\"]").wait_for()
+
+
+@pytest.mark.parametrize("browser", BROWSER)
+async def test_am_handy_verdeckt_die_leiste_nicht_das_ende_der_unterhaltung(dienst, monat, browser):
+    speicher, _ = monat
+    ziel, _ = _antwort_unterhaltung(speicher)
+    bewerten(speicher, ziel, "antwort_auf_dich", kurz="Antwort mit zwei Rückfragen.", antwort=ANTWORT)
+    async with seite(dienst, browser, HANDY, angemeldet=True, pfad=f"/#/unterhaltung/{ziel}") as s:
+        await s.locator("section.bewertung").wait_for()
+        await s.locator("article").last.wait_for()
+        unten, leiste = await _detail_unten(s)
+        assert unten + 16 <= leiste, (unten, leiste)  # mit Luft zur schwebenden Leiste
+
+
+@pytest.mark.parametrize("browser", BROWSER)
+async def test_am_rechner_zeigt_die_rechte_spalte_die_erste_unterhaltung_wie_im_entwurf(dienst, monat, browser):
+    speicher, _ = monat
+    async with seite(dienst, browser, RECHNER, angemeldet=True, pfad="/#/eingang") as s:
+        await eingang(s)
+        erste = s.locator(".bereiche li[data-unterhaltung]").first
+        nummer = await erste.get_attribute("data-unterhaltung")
+        await s.locator(".detail .unterhaltung h1").wait_for()
+        assert await s.locator(f'.detail .kopf-unterhaltung').count() == 1
+        assert await erste.locator("a.zeile").get_attribute("aria-current") == "true"
+        assert await s.evaluate("location.hash") == "#/eingang"  # die Vorschau ändert die Adresse nicht
+        # Eine andere Zeile öffnet wie bisher ihre Unterhaltung.
+        zweite = s.locator(".bereiche li[data-unterhaltung]").nth(1)
+        await zweite.locator("a.zeile").click()
+        await s.wait_for_function("(n) => location.hash === '#/unterhaltung/' + n", arg=await zweite.get_attribute("data-unterhaltung"))
+        assert nummer != await zweite.get_attribute("data-unterhaltung")
+
+
+@pytest.mark.parametrize("browser", BROWSER)
+async def test_am_handy_bleibt_die_rechte_spalte_weg_ohne_wahl(dienst, monat, browser):
+    async with seite(dienst, browser, HANDY, angemeldet=True, pfad="/#/eingang") as s:
+        await eingang(s)
+        assert await s.locator(".detail .unterhaltung").count() == 0
