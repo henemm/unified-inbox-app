@@ -263,3 +263,40 @@ async def test_barrierefrei_und_ohne_waagerechtes_scrollen(dienst, mit_stil, gro
             assert not fehler, (schritt, fehler)
             verstoesse = [(v["id"], v["help"]) for v in (await axe_modul.Axe().run(s)).response["violations"]]
             assert not verstoesse, (schritt, farben, verstoesse)
+
+
+# ---- Folge aus #182 (#219): Randfälle beim Laden und Teilerfolg --------------------------------------------------------
+
+@pytest.mark.parametrize("pfad", ["/api/stil", "/api/antworten"])
+async def test_scheitert_der_abschnitt_beim_laden_bleibt_der_rest_der_seite(dienst, monat, pfad):  # #219 Punkt 1
+    async with seite(dienst, BROWSER, RECHNER, angemeldet=True, pfad="/#/einstellungen", worker=False) as s:
+        await s.route("**" + pfad, lambda r: r.fulfill(status=500, content_type="application/json", body="{}")
+                      if r.request.method == "GET" else r.continue_())
+        await abschnitt(s).wait_for()
+        ueberschriften = [u.strip() for u in await s.locator(".einstellungen-inhalt h2").all_inner_texts()]
+        assert t("web.einstellungen.quellen") in ueberschriften and t("web.einstellungen.geraete") in ueberschriften, ueberschriften
+        assert t("web.antworten.titel") in ueberschriften, ueberschriften
+        await abschnitt(s).get_by_role("alert").filter(has_text=t("web.fehler")).wait_for()
+        assert await schalter(s).count() == 0
+
+
+async def test_teilerfolg_beim_allgemeinen_stil_zeigt_den_gespeicherten_stand(dienst, mit_stil):  # #219 Punkt 2
+    speicher = mit_stil
+    async with seite(dienst, BROWSER, RECHNER, angemeldet=True, pfad="/#/einstellungen", worker=False) as s:
+        async def zweiter_scheitert(route):
+            if (route.request.post_data_json or {}).get("merkmal") == "gruss":
+                await route.fulfill(status=500, content_type="application/json", body="{}")
+            else:
+                await route.continue_()
+        await s.route("**/api/stil/*", zweiter_scheitert)
+        await stilzeile(s, "du_sie").wait_for()
+        gruppe = await oeffnen(s, "du_sie")
+        await gruppe.get_by_label(t("web.stil.du_sie"), exact=True).select_option("sie")
+        await gruppe.get_by_label(t("web.stil.gruss"), exact=True).fill("Bis bald")
+        await gruppe.get_by_role("button", name=t("web.stil.sichern")).click()
+        await s.wait_for_function("(z) => (document.querySelector('[data-abschnitt=antworten] [data-merkmal=du_sie] .stil-kopf')?.innerText ?? '').includes(z)",
+                                  arg=t("web.stil.wert.sie"))
+        await stilzeile(s, "du_sie").get_by_role("alert").filter(has_text=t("web.fehler")).wait_for()
+        assert await stilzeile(s, "du_sie").get_by_role("group").is_visible()  # der Block bleibt offen
+    merkmale = speicher.stil(None)["merkmale"]
+    assert merkmale["du_sie"]["wert"] == "sie" and merkmale["gruss"]["herkunft"] == "ermittelt"
