@@ -696,6 +696,7 @@ TEXTE = {
     "web.suche.gefunden.merkmal": "Gefunden im Merkmal",
     "web.suche.mehr": "Weitere Treffer laden",
     "web.suche.feld": "Suchwort eingeben",
+    "web.suche.im_vorrat": "Suche im Vorrat: Es zählen Wortanfänge der letzten 30 Tage. Mit Netz kann die Suche mehr oder anderes finden.",
     "web.einstellungen.quellen": "Quellen",
     "web.einstellungen.laeuft": "läuft",
     "web.einstellungen.gestoert": "gestört",
