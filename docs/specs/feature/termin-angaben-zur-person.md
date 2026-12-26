@@ -69,18 +69,24 @@ Schätzung: 4 Pakete, rund 14 Dateien, rund +900 Zeilen; jedes Paket bleibt unte
 
 ## Acceptance Criteria
 
-- **AC-1:** Ein einmaliger Termin mit externer Person trägt nach dem Lauf genau einen abgegrenzten Abschnitt mit Name, Herkunft und letztem Thema; der übrige Termin (alle Eigenschaften außer DESCRIPTION, Teilnehmer, SEQUENCE) ist nachweislich unverändert.
+- **AC-1 (nachgelagert):** Ein einmaliger Termin mit externer Person trägt nach dem Lauf genau einen abgegrenzten Abschnitt mit Name, Herkunft und letztem Thema; der übrige Termin (alle Eigenschaften außer DESCRIPTION, Teilnehmer, SEQUENCE) ist nachweislich unverändert.
 - **AC-2:** Vorhandener Notiztext vor und nach dem Abschnitt bleibt unverändert; ein zweiter Lauf ohne neue Angaben schreibt nichts (kein PUT, gleicher ETag).
 - **AC-3:** Ändern sich die Angaben (neue Herkunft, neues Thema), wird nur der Bereich zwischen den Marken ersetzt, nie doppelt eingefügt.
-- **AC-4:** Serientermine, abgesagte Termine und Termine ohne externe Person werden nicht beschrieben; ein vorhandener eigener Abschnitt in einem solchen Termin wird entfernt.
-- **AC-5:** Ist die Person oder das Konto „Nicht für Claude“ oder die Person „vergessen“, steht ihr Name in keinem Abschnitt; ein Abschnitt, der nur sie trug, wird entfernt.
-- **AC-6:** Der Schalter steht ohne Einstellung auf nein; bei nein wird nie geschrieben. Wird er auf nein gesetzt, verschwinden alle eigenen Abschnitte, übriger Text bleibt, und der Schreibzustand wird gelöscht.
-- **AC-7:** Das Schreiben nutzt PUT nur mit If-Match; bei 412 wird einmal neu gelesen und erneut versucht, danach bleibt der Termin unberührt und der Fehler steht im Schreibzustand. Der Abruf läuft in jedem Fall weiter.
+- **AC-4 (nachgelagert):** Serientermine, abgesagte Termine und Termine ohne externe Person werden nicht beschrieben; ein vorhandener eigener Abschnitt in einem solchen Termin wird entfernt.
+- **AC-5 (nachgelagert):** Ist die Person oder das Konto „Nicht für Claude“ oder die Person „vergessen“, steht ihr Name in keinem Abschnitt; ein Abschnitt, der nur sie trug, wird entfernt.
+- **AC-6 (nachgelagert):** Der Schalter steht ohne Einstellung auf nein; bei nein wird nie geschrieben. Wird er auf nein gesetzt, verschwinden alle eigenen Abschnitte, übriger Text bleibt, und der Schreibzustand wird gelöscht.
+- **AC-7 (nachgelagert):** Das Schreiben nutzt PUT nur mit If-Match; bei 412 wird einmal neu gelesen und erneut versucht, danach bleibt der Termin unberührt und der Fehler steht im Schreibzustand. Der Abruf läuft in jedem Fall weiter.
 - **AC-8:** Der Abschnitt enthält nur Tatsachen aus dem Speicher, bereinigt: Eine Nachricht mit Anweisungstext, Marken, Links oder Zeilenumbrüchen im Thema erscheint nie unverändert und kann die Marken nicht fälschen; Länge und Personenzahl sind begrenzt.
 - **AC-9:** Der Abgleich `termin_aufnehmen` wertet eine Änderung nur am eigenen Abschnitt nicht als Terminänderung (Test über Abruf, Schreiben, Abruf).
-- **AC-10:** Der Konnektor hat kein Schreibwerkzeug und importiert das Schreibmodul nicht; Schreib-Verben außer GET und PUT und fremde Hosts lehnt das Modul ab.
+- **AC-10 (nachgelagert):** Der Konnektor hat kein Schreibwerkzeug und importiert das Schreibmodul nicht; Schreib-Verben außer GET und PUT und fremde Hosts lehnt das Modul ab.
 - **AC-11:** Die sichtbaren Texte (Marken, Zeilenmuster) stehen im Textkatalog auf Deutsch und Englisch, nicht im Code.
-- **AC-12:** Die Probe P0 ist mit Ergebnis an den Betreiber berichtet und im Issue festgehalten, bevor `schreiben_kalender.py` an einem echten Kalender eingeschaltet wird; ADR 0003 und die vier Regeltexte nennen genau die zwei Ausnahmen von „nur lesen“.
+- **AC-12 (nachgelagert):** Die Probe P0 ist mit Ergebnis an den Betreiber berichtet und im Issue festgehalten, bevor `schreiben_kalender.py` an einem echten Kalender eingeschaltet wird; ADR 0003 und die vier Regeltexte nennen genau die zwei Ausnahmen von „nur lesen“.
+
+## Klarstellungen
+
+- Die 400 Zeichen gelten für die Personenzeilen im Abschnitt, ohne die beiden Marken (Tech Lead, 2026-12-26, nach Adversary-Befund F004).
+- Fehlt die Herkunft einer Person, lautet die Zeile „Name · zuletzt: Thema“ (Tech Lead, 2026-12-26).
+- Eine Anfangs-Marke ohne zugehörige Ende-Marke gilt als normaler Text und wird nie überschrieben oder entfernt.
 
 ## Test Plan
 

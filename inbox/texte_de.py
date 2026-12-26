@@ -808,6 +808,12 @@ TEXTE = {
     "web.vorrat.dauerhaft_nein": "Speicher: kann vom Gerät geleert werden",
 }
 
+# Abschnitt in der Notiz eines Termins (#76): Marken und Zeilenmuster; der Dienst erkennt die Marken jeder Sprache.
+TEXTE["termin_notiz.anfang"] = "--- Unified Inbox ---"
+TEXTE["termin_notiz.ende"] = "--- Ende Unified Inbox ---"
+TEXTE["termin_notiz.zeile"] = "{name} · {woher} · zuletzt: {zuletzt}"
+TEXTE["termin_notiz.zeile_ohne_herkunft"] = "{name} · zuletzt: {zuletzt}"
+TEXTE["termin_notiz.weitere"] = "+ {n} weitere"
 # Die Web-App erhält nur `web.*` (/api/texte); dieselben Wortlaute zum Nachschlagen gelten dort unter `web.person.wer.*`.
 TEXTE.update({"web.person.wer." + k.removeprefix("nachschlagen."): v for k, v in list(TEXTE.items()) if k.startswith("nachschlagen.")})
 TEXTE["web.person.wer.gesperrt"] = TEXTE["fehler.gesperrt"]

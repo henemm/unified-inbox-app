@@ -127,6 +127,39 @@ def test_schreibzustand_je_termin_speichern_lesen_loeschen(speicher):
     assert speicher.schreibzustand(konto, "uid-1", "") is None and speicher.schreibzustaende(konto) == []
 
 
+def test_f001_verwaiste_anfangsmarke_ist_text_und_bleibt_erhalten():
+    a, b = termin_notiz.abschnitt([JONAS]), termin_notiz.abschnitt([{**JONAS, "zuletzt": "Rechnung Dach"}])
+    notiz = "Text\n\n" + ANFANG + "\nmeine wichtige Notiz\n"
+    zweimal = termin_notiz.einsetzen(termin_notiz.einsetzen(notiz, a), b)
+    assert "meine wichtige Notiz" in zweimal and zweimal.count(b) == 1 and a not in zweimal
+    assert zweimal.startswith("Text\n\n" + ANFANG + "\nmeine wichtige Notiz")
+    assert "meine wichtige Notiz" in termin_notiz.entfernen(zweimal)
+    assert termin_notiz.entfernen(notiz) == notiz and termin_notiz.einsetzen(notiz, "") == notiz
+    assert not termin_notiz.vorhanden(notiz)
+
+
+def test_f002_crlf_hinter_dem_abschnitt_bleibt_erhalten():
+    a = termin_notiz.abschnitt([JONAS])
+    b = termin_notiz.abschnitt([{**JONAS, "zuletzt": "Rechnung Dach"}])
+    crlf = a.replace("\n", "\r\n")
+    notiz = "Davor\r\n\r\n" + crlf + "\r\nDanach\r\n"
+    assert termin_notiz.einsetzen(notiz, b) == "Davor\r\n\r\n" + b + "\r\nDanach\r\n"
+
+
+def test_f003_steuer_und_formatierzeichen_werden_entfernt():
+    a = termin_notiz.abschnitt([{**JONAS, "name": "Jonas\u0000 Alb\u202erecht\u200b", "zuletzt": "Ange\u0007bot"}])
+    zeile = a.splitlines()[1]
+    assert not any(z in zeile for z in ("\u0000", "\u202e", "\u200b", "\u0007"))
+    assert zeile.startswith("Jonas Albrecht · ")
+
+
+def test_f003_ohne_herkunft_fehlt_der_herkunftsteil():
+    for sprache in ("de", "en"):
+        assert "{woher}" not in texte.text(sprache, "termin_notiz.zeile_ohne_herkunft")
+    a = termin_notiz.abschnitt([{**JONAS, "woher": "  "}])
+    assert a.splitlines()[1] == "Jonas Albrecht · zuletzt: Angebot Carport"
+
+
 # --- Abruf merkt Adresse und ETag (nur lesend), Abgleich ignoriert die Notiz ---
 from test_abruf_kalender import Quelle, caldav, holen, termin  # noqa: E402
 
