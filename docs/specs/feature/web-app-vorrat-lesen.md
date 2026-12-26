@@ -154,3 +154,8 @@ Zuordnung zur Elternspec: Gesamtkriterium 4 (für diese Seiten) durch AC-1 bis A
 
 - 2026-12-26: Erste Fassung der Spec für #58 (Paket 4f-4).
 - 2026-12-26: Hinweistext ohne „Dienst“ und Fehlerzeile beibehalten, vom Tech Lead entschieden.
+
+## Klarstellungen
+
+- Tech Lead, 26.12.2026 (Adversary F001): Ist die App schon als „ohne Netz“ erkannt (Leiste sichtbar), sucht `senden` für die zwei Suchpfade sofort im Vorrat, ohne vorher eine Anfrage zu versuchen. Grund: AC-5 verlangt, dass ohne Netz keine ändernde Anfrage ausgelöst wird; jede erfolgreiche Antwort oder das Ereignis „online“ hebt den Zustand auf. Ein Netzfehler bei noch nicht erkanntem Zustand führt wie festgelegt in den Vorrat.
+- Der Personenfilter im Vorrat nutzt `toLowerCase` statt `casefold` des Dienstes; Unterschied nur bei Sonderfällen wie ß/SS, bewusst hingenommen.
