@@ -1,0 +1,97 @@
+FFFFFFF                                                                  [100%]
+=================================== FAILURES ===================================
+________________________ test_texte_in_beiden_sprachen _________________________
+tests/test_mitteilungen_ui.py:104: in test_texte_in_beiden_sprachen
+    assert texte.KATALOGE[sprache]["web.mitteilung." + k]
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   KeyError: 'web.mitteilung.titel'
+__________________ test_schalter_aus_an_aus_wirkt_auf_das_abo __________________
+tests/test_mitteilungen_ui.py:120: in test_schalter_aus_an_aus_wirkt_auf_das_abo
+    await schalter(s).wait_for()
+          ^^^^^^^^^^^
+tests/test_mitteilungen_ui.py:94: in schalter
+    return s.get_by_role("switch", name=t("web.mitteilung.titel"))
+                                        ^^^^^^^^^^^^^^^^^^^^^^^^^
+tests/test_oberflaeche.py:34: in t
+    return texte.text(sprache, schluessel)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+inbox/texte.py:14: in text
+    return katalog[schluessel].format(**angaben) if angaben else katalog[schluessel]
+                                                                 ^^^^^^^^^^^^^^^^^^^
+E   KeyError: 'web.mitteilung.titel'
+_____________________ test_probe_geht_nur_an_dieses_geraet _____________________
+tests/test_mitteilungen_ui.py:146: in test_probe_geht_nur_an_dieses_geraet
+    await schalter(s).click()
+          ^^^^^^^^^^^
+tests/test_mitteilungen_ui.py:94: in schalter
+    return s.get_by_role("switch", name=t("web.mitteilung.titel"))
+                                        ^^^^^^^^^^^^^^^^^^^^^^^^^
+tests/test_oberflaeche.py:34: in t
+    return texte.text(sprache, schluessel)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+inbox/texte.py:14: in text
+    return katalog[schluessel].format(**angaben) if angaben else katalog[schluessel]
+                                                                 ^^^^^^^^^^^^^^^^^^^
+E   KeyError: 'web.mitteilung.titel'
+________________ test_vom_browser_blockiert_sperrt_den_schalter ________________
+tests/test_mitteilungen_ui.py:155: in test_vom_browser_blockiert_sperrt_den_schalter
+    await schalter(s).wait_for()
+          ^^^^^^^^^^^
+tests/test_mitteilungen_ui.py:94: in schalter
+    return s.get_by_role("switch", name=t("web.mitteilung.titel"))
+                                        ^^^^^^^^^^^^^^^^^^^^^^^^^
+tests/test_oberflaeche.py:34: in t
+    return texte.text(sprache, schluessel)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+inbox/texte.py:14: in text
+    return katalog[schluessel].format(**angaben) if angaben else katalog[schluessel]
+                                                                 ^^^^^^^^^^^^^^^^^^^
+E   KeyError: 'web.mitteilung.titel'
+______________________ test_verweigerte_frage_bleibt_aus _______________________
+tests/test_mitteilungen_ui.py:164: in test_verweigerte_frage_bleibt_aus
+    await schalter(s).click()
+          ^^^^^^^^^^^
+tests/test_mitteilungen_ui.py:94: in schalter
+    return s.get_by_role("switch", name=t("web.mitteilung.titel"))
+                                        ^^^^^^^^^^^^^^^^^^^^^^^^^
+tests/test_oberflaeche.py:34: in t
+    return texte.text(sprache, schluessel)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+inbox/texte.py:14: in text
+    return katalog[schluessel].format(**angaben) if angaben else katalog[schluessel]
+                                                                 ^^^^^^^^^^^^^^^^^^^
+E   KeyError: 'web.mitteilung.titel'
+__________ test_iphone_ohne_home_bildschirm_zeigt_nur_die_erklaerung ___________
+tests/test_mitteilungen_ui.py:171: in test_iphone_ohne_home_bildschirm_zeigt_nur_die_erklaerung
+    await s.get_by_text(t("web.mitteilung.iphone")).wait_for()
+                        ^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests/test_oberflaeche.py:34: in t
+    return texte.text(sprache, schluessel)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+inbox/texte.py:14: in text
+    return katalog[schluessel].format(**angaben) if angaben else katalog[schluessel]
+                                                                 ^^^^^^^^^^^^^^^^^^^
+E   KeyError: 'web.mitteilung.iphone'
+________ test_worker_zeigt_die_mitteilung_und_der_tipp_oeffnet_die_app _________
+tests/test_mitteilungen_ui.py:178: in test_worker_zeigt_die_mitteilung_und_der_tipp_oeffnet_die_app
+    await schalter(s).click()
+          ^^^^^^^^^^^
+tests/test_mitteilungen_ui.py:94: in schalter
+    return s.get_by_role("switch", name=t("web.mitteilung.titel"))
+                                        ^^^^^^^^^^^^^^^^^^^^^^^^^
+tests/test_oberflaeche.py:34: in t
+    return texte.text(sprache, schluessel)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+inbox/texte.py:14: in text
+    return katalog[schluessel].format(**angaben) if angaben else katalog[schluessel]
+                                                                 ^^^^^^^^^^^^^^^^^^^
+E   KeyError: 'web.mitteilung.titel'
+=========================== short test summary info ============================
+FAILED tests/test_mitteilungen_ui.py::test_texte_in_beiden_sprachen - KeyErro...
+FAILED tests/test_mitteilungen_ui.py::test_schalter_aus_an_aus_wirkt_auf_das_abo
+FAILED tests/test_mitteilungen_ui.py::test_probe_geht_nur_an_dieses_geraet - ...
+FAILED tests/test_mitteilungen_ui.py::test_vom_browser_blockiert_sperrt_den_schalter
+FAILED tests/test_mitteilungen_ui.py::test_verweigerte_frage_bleibt_aus - Key...
+FAILED tests/test_mitteilungen_ui.py::test_iphone_ohne_home_bildschirm_zeigt_nur_die_erklaerung
+FAILED tests/test_mitteilungen_ui.py::test_worker_zeigt_die_mitteilung_und_der_tipp_oeffnet_die_app
+7 failed in 2.13s
