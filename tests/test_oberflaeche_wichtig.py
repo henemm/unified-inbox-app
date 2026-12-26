@@ -178,6 +178,31 @@ async def test_taste_w_in_der_liste(dienst, monat, browser):  # AC-6, AC-7, AC-9
 
 
 @pytest.mark.parametrize("browser", BROWSER)
+async def test_blatt_schliessen_holt_den_fokus_nicht_aus_einem_feld(dienst, monat, browser):  # #276
+    speicher, _ = monat
+    u = ziel(speicher)
+    async with seite(dienst, browser, RECHNER, angemeldet=True, pfad="/#/eingang") as s:
+        anfragen = mitschnitt(s)
+        await eingang(s)
+        await zeile(s, u).locator("a.zeile").focus()
+        await s.keyboard.press("s")
+        await s.get_by_role("dialog", name=texte.text("de", "web.spaeter.titel", name=name(u))).wait_for()
+        # „close“ kommt erst nach dem Schließen: wer dazwischen ein Feld fokussiert, behält den Fokus (und W bleibt wirkungslos).
+        geblieben = await s.evaluate("""async (label) => {
+            document.querySelector('dialog[open]').close();
+            const feld = [...document.querySelectorAll('select')].find((x) => x.labels?.[0]?.textContent.includes(label)
+              || x.getAttribute('aria-label') === label);
+            feld.focus();
+            await new Promise((r) => setTimeout(r, 50));
+            return document.activeElement === feld;
+        }""", t("web.eingang.alle_kanaele"))
+        assert geblieben
+        await s.keyboard.press("w")
+        await s.wait_for_timeout(200)
+        assert arten(anfragen) == [] and speicher.unterhaltung(u["id"])["wichtig"] is False
+
+
+@pytest.mark.parametrize("browser", BROWSER)
 async def test_taste_w_auf_die_offene_unterhaltung(dienst, monat, browser):  # AC-6 (am Handy ohne Liste)
     speicher, _ = monat
     u = ziel(speicher)

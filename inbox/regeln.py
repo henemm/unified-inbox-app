@@ -193,6 +193,28 @@ def muster_passt_betreff(betreff: str | None, muster: str) -> bool:
     return " ".join(unicodedata.normalize("NFC", betreff or "").split()).casefold().startswith(muster.casefold())
 
 
+# Vorschläge für Regeln (#270): Domains, hinter denen einzelne Menschen stehen, bekommen nie eine Domain-Regel.
+FREEMAIL = frozenset({
+    "gmail.com", "googlemail.com", "outlook.com", "outlook.de", "hotmail.com", "hotmail.de", "live.com", "live.de", "msn.com",
+    "yahoo.com", "yahoo.de", "icloud.com", "me.com", "mac.com", "aol.com", "gmx.de", "gmx.net", "gmx.at", "gmx.ch", "web.de",
+    "t-online.de", "freenet.de", "posteo.de", "mailbox.org", "proton.me", "protonmail.com", "mail.de", "arcor.de", "online.de"})
+VORSCHLAG_NACHRICHTEN_MINDEST = 3  # so viele eingehende Nachrichten ohne Antwort braucht ein Vorschlag mindestens
+VORSCHLAG_ABSENDER_MINDEST = 2  # von so vielen verschiedenen Absendern
+BETREFF_ANFANG_MINDEST = 4  # kürzer als vier Zeichen ist kein Betreff-Anfang
+
+
+def betreff_anfang(betreffs: list[str], hoechstens: int = 120) -> str:
+    """Der längste gemeinsame Wortanfang der Betreffs (Groß- und Kleinschreibung egal, geschrieben wie im ersten), nach ganzen
+    Wörtern auf höchstens `hoechstens` Zeichen gekürzt; leer, wenn schon das erste Wort abweicht."""
+    listen = [" ".join(unicodedata.normalize("NFC", b or "").split()).split(" ") for b in betreffs]
+    anfang = []
+    for woerter in zip(*listen):
+        if len({w.casefold() for w in woerter}) != 1 or len(" ".join(anfang + [woerter[0]])) > hoechstens:
+            break
+        anfang.append(woerter[0])
+    return " ".join(anfang)
+
+
 def kennung_lesen(art, wert, landesvorwahl: str = "49") -> tuple[str, str]:
     """Art und Wert einer Kennung in einheitlicher Schreibweise.
 

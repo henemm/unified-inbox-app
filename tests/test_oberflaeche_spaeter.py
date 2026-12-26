@@ -80,7 +80,12 @@ def um(tag: date, stunde: int, minute: int = 0) -> datetime:
 
 
 async def uhr(s, jetzt: datetime, neu_laden: bool = True):
-    """Stellt die Uhr des Browsers fest auf „jetzt“ (Ortszeit); Zeitgeber laufen weiter."""
+    """Stellt die Uhr des Browsers fest auf „jetzt“ (Ortszeit); Zeitgeber laufen weiter.
+
+    Lädt erst neu, wenn die Seite gestartet ist (#259, #263): Ein Neuladen mitten im Start bricht den Abruf der Geräte ab; die
+    alte Seite hält das für „nicht angemeldet“ und schreibt #/anmelden in die Adresse, die neue landet dann auf #/heute
+    statt im Eingang (Firefox, CI, belegt mit dem Verlauf der Adresse)."""
+    await s.wait_for_selector("nav")
     await s.clock.set_fixed_time(jetzt.astimezone())
     if neu_laden:
         await s.reload()

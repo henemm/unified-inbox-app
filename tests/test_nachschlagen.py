@@ -430,7 +430,7 @@ def test_stufe_6_kommt_zu_einer_vorhandenen_datei_der_stufe_5(tmp_path, monkeypa
         assert all(r[-1] is None for r in inhalt(neu)["personen"])
         assert {t: ([r[:-1] for r in z] if t == "personen" else z) for t, z in inhalt(neu).items() if t not in {"nachschlagen", "konnektor_zugaenge", "leseprotokoll", "passkeys", "kopplungscodes", "aufgaben", "sitzungen", "oauth_programme", "oauth_codes",
                                                          "ueberblick_aussagen", "ueberblick_belege", "erledigt", "persoenliche_absender", "ausgang", "stilprofile",
-                                                         "push_schluessel", "push_abos", "sicherheitsmeldungen", "entwuerfe", "handgriffe", "app_einstellungen", "schreibzustaende", "absender_regeln"}} == vorher  # spätere Stufen legen nur leere Tabellen an
+                                                         "push_schluessel", "push_abos", "sicherheitsmeldungen", "entwuerfe", "handgriffe", "app_einstellungen", "schreibzustaende", "absender_regeln", "regel_vorschlaege", "regel_vorschlag_belege"}} == vorher  # spätere Stufen legen nur leere Tabellen an
         p = person_von(neu, ERIKA_MAIL)
         neu.nachschlagen(p["id"], ERIKA, "beispiel", ErsatzSuche())
         assert neu.person(p["id"])["nachgeschlagen"]["stand"] == "ungeprueft"

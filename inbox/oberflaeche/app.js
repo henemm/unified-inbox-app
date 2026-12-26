@@ -632,7 +632,7 @@ function spaeterBlatt(u, ausfuehren) {
   d.append(wahlen, eigen, fehler,
     el('form', { method: 'dialog' }, el('button', { type: 'submit', class: 'knapp', text: t('web.handgriff.schliessen') })));
   d.addEventListener('keydown', (e) => pfeilWahl(e, wahlen));
-  d.addEventListener('close', () => { d.remove(); if (zurueck?.isConnected) zurueck.focus?.(); });
+  d.addEventListener('close', () => { d.remove(); fokusZurueck(zurueck); });
   document.body.append(d);
   d.showModal();
   wahlen.querySelector('button:not([disabled])')?.focus();
@@ -644,13 +644,20 @@ function spaeterBlatt(u, ausfuehren) {
 const TASTEN_ARTEN = { e: 'erledigt', s: 'spaeter', w: 'wichtig', n: 'nicht_persoenlich', p: 'doch_persoenlich' };
 const TASTEN_HILFE = ['e', 's', 'w', 'n', 'p', 'z', 'jk', 'hilfe'];
 
+// Nach dem Schließen eines Blatts geht der Fokus an die Stelle davor zurück, aber nur, wenn er nicht schon woanders liegt:
+// „close“ kommt erst nach dem Schließen, wer dazwischen ein Feld fokussiert hat, wird nicht zurückgeholt (#276).
+function fokusZurueck(zurueck) {
+  const jetzt = document.activeElement;
+  if (zurueck?.isConnected && (!jetzt || jetzt === document.body || jetzt === zurueck)) zurueck.focus?.();
+}
+
 function tastenHilfe() {
   const zurueck = document.activeElement;
   const d = el('dialog', { class: 'tasten-hilfe', 'aria-labelledby': 'tasten-titel' },
     el('h2', { id: 'tasten-titel', text: t('web.handgriff.tasten') }),
     el('ul', {}, ...TASTEN_HILFE.map((x) => el('li', { text: t('web.handgriff.taste_' + x) }))),
     el('form', { method: 'dialog' }, el('button', { type: 'submit', class: 'knapp', text: t('web.handgriff.schliessen') })));
-  d.addEventListener('close', () => { d.remove(); zurueck?.focus?.(); });
+  d.addEventListener('close', () => { d.remove(); fokusZurueck(zurueck); });
   document.body.append(d);
   d.showModal();
 }

@@ -60,6 +60,8 @@ Namen und Beschreibungen stehen im Textkatalog, Deutsch und Englisch.
 | `zusammenfuehren_vorschlagen` | zwei Personen sind dieselbe, mit Beleg |
 | `herkunft_vorschlagen` | Nachricht gehört zu einem Termin, mit Beleg |
 | `ueberblick_schreiben` | Tagesüberblick ablegen |
+| `korrekturen_lesen` | Die Korrekturen des Betreibers (Nicht persönlich, Doch persönlich, Stimmt nicht) der letzten Tage mit Domain, Betreff-Anfang und Nachrichtennummern (#270); nur Unterhaltungen, die Claude sehen darf |
+| `regel_vorschlagen` | Dem Betreiber eine Regel (Domain oder Betreff-Anfang) vorschlagen, nur mit Belegen, die der Dienst nachprüft (#270); „betrifft“ und „beantwortet“ rechnet der Dienst; wirkt erst, wenn der Betreiber in der Web-App übernimmt, Claude kann nichts übernehmen; ein Nein des Betreibers gilt auch später |
 | `woher_schreiben` | Woher der Betreiber eine Person kennt, in ein bis zwei Sätzen mit Beleg (#69); nur einmal: Steht schon ein Text (von Claude oder vom Betreiber), lehnt der Dienst mit `schon_da` ab; nach „Stimmt nicht“ nicht erneut aus denselben Nachrichten |
 
 Bewusst kein Werkzeug: Ausnahmen ändern, Gruppen auswählen, Zugänge verwalten. Das geht nur in der Web-App.
