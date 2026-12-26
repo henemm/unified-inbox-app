@@ -136,7 +136,7 @@ def test_bestand_wird_nachtraeglich_eingestuft(tmp_path):
     mensch = _aufnehmen(alt, alt.konten()[0]["id"], _text(MIRA, ICH, "Urlaub im Juli?", "<m-1@lorenz-beispiel.example>", JETZT - timedelta(days=5)),
                         JETZT - timedelta(days=5))
     alt.db.execute("UPDATE nachrichten SET automatisch = 0")
-    alt.db.executescript("ALTER TABLE bewertungen DROP COLUMN hinweis; DROP TRIGGER IF EXISTS akte_beleg_geloescht; DROP TABLE akten_neuschreiben; DROP TABLE akte_belege; DROP TABLE akten; DROP TABLE extrakte; DROP TABLE vorgang_belege; DROP TABLE vorgaenge;")  # spätere Stufen laufen noch einmal
+    alt.db.executescript("ALTER TABLE bewertungen DROP COLUMN hinweis; DROP TRIGGER IF EXISTS vorgang_beleg_geloescht; DROP TRIGGER IF EXISTS akte_beleg_geloescht; DROP TABLE akten_neuschreiben; DROP TABLE akte_belege; DROP TABLE akten; DROP TABLE extrakte; DROP TABLE vorgang_belege; DROP TABLE vorgaenge;")  # spätere Stufen laufen noch einmal
     stufe = next(i for i, s in enumerate(modul.SCHEMA) if "automatischer_betreff" in s)
     alt.db.execute(f"PRAGMA user_version = {stufe}")
     alt.schliessen()
