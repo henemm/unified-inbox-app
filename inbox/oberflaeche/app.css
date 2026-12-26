@@ -808,7 +808,8 @@ ul.eingang .spaeter-fuss button.knapp { margin: 4px 0 0; border-radius: 99px; }
 .kopfzeile { font-size: 15px; }
 .schloss::before { content: "\1F512\FE0E"; margin-right: 4px; }
 .entwurf-text { margin: 10px 0; white-space: pre-wrap; }
-.annahme, .stil-hinweis, .veraltet { font-size: 14px; color: var(--mu); }
+.annahme { padding: 6px 10px; font-size: 14px; color: var(--warn-ink); background: var(--warn-bg); border: 1px solid var(--warn-rand); border-radius: 10px; }
+.stil-hinweis, .veraltet { font-size: 14px; color: var(--mu); }
 .entwurf textarea, .eigene-antwort textarea { display: block; width: 100%; margin: 8px 0; padding: 10px 12px; font: inherit; font-size: 16px; color: var(--ink); background: var(--sf); border: 1px solid var(--mu); border-radius: 12px; }
 .schutzkarte { margin: 10px 0; padding: 10px 12px; color: #6B3A06; background: #FBEFD9; border-radius: 12px; }
 .entwurf .knoepfe, .eigene-antwort .knoepfe { flex-wrap: wrap; }
