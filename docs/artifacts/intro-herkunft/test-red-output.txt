@@ -1,0 +1,75 @@
+FFFFFFFFFsFF                                                             [100%]
+=================================== FAILURES ===================================
+______________ test_1_termin_zeigt_woher_des_externen_teilnehmers ______________
+tests/test_woher_termin.py:87: in test_1_termin_zeigt_woher_des_externen_teilnehmers
+    assert _aus_heute(welt.s, termin)["teilnehmer_woher"] == erwartet
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   KeyError: 'teilnehmer_woher'
+__________________ test_2_ohne_woher_text_ist_die_liste_leer ___________________
+tests/test_woher_termin.py:94: in test_2_ohne_woher_text_ist_die_liste_leer
+    assert _aus_heute(welt.s, termin)["teilnehmer_woher"] == []
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   KeyError: 'teilnehmer_woher'
+___________________ test_3_eigene_teilnehmer_erscheinen_nie ____________________
+tests/test_woher_termin.py:104: in test_3_eigene_teilnehmer_erscheinen_nie
+    mit_jonas = _aus_termine(welt.s, termin)["teilnehmer_woher"]
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   KeyError: 'teilnehmer_woher'
+_______________ test_4_personen_mit_bevorstehendem_termin_zuerst _______________
+tests/test_woher_termin.py:139: in test_4_personen_mit_bevorstehendem_termin_zuerst
+    assert [x["id"] for x in liste[:2]] == [p[10], p[5]]
+E   assert [1, 2] == [11, 6]
+E     
+E     At index 0 diff: 1 != 11
+E     Use -v to get more diff
+___________________ test_5_nicht_fuer_claude_bleibt_draussen ___________________
+tests/test_woher_termin.py:159: in test_5_nicht_fuer_claude_bleibt_draussen
+    assert fuer_claude[0]["id"] != p[13] and all(x["termin"] is None for x in fuer_claude)
+                                             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests/test_woher_termin.py:159: in <genexpr>
+    assert fuer_claude[0]["id"] != p[13] and all(x["termin"] is None for x in fuer_claude)
+                                                 ^^^^^^^^^^^
+E   KeyError: 'termin'
+_______________ test_6_betreiber_text_bleibt_und_steht_am_termin _______________
+tests/test_woher_termin.py:173: in test_6_betreiber_text_bleibt_und_steht_am_termin
+    assert _aus_termine(welt.s, termin)["teilnehmer_woher"] == [
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   KeyError: 'teilnehmer_woher'
+_________________ test_7_konnektor_nennt_den_termin_der_person _________________
+tests/test_woher_termin.py:198: in test_7_konnektor_nennt_den_termin_der_person
+    assert zeilen.index(zeile_jonas) < zeilen.index(zeile_lena)  # Termin-Vorrang, obwohl Lena neuer ist
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   AssertionError: assert 1 < 0
+E    +  where 1 = <built-in method index of list object at 0x107966780>('Person 1 · Jonas Beispiel · Erster Kontakt: 2026-11-26T06:50:43Z per E-Mail, sie hat zuerst geschrieben')
+E    +    where <built-in method index of list object at 0x107966780> = ['Person 2 · Lena Muster · Erster Kontakt: 2026-12-06T06:50:43Z per E-Mail, sie hat zuerst geschrieben', 'Person 1 · Jonas Beispiel · Erster Kontakt: 2026-11-26T06:50:43Z per E-Mail, sie hat zuerst geschrieben'].index
+E    +  and   0 = <built-in method index of list object at 0x107966780>('Person 2 · Lena Muster · Erster Kontakt: 2026-12-06T06:50:43Z per E-Mail, sie hat zuerst geschrieben')
+E    +    where <built-in method index of list object at 0x107966780> = ['Person 2 · Lena Muster · Erster Kontakt: 2026-12-06T06:50:43Z per E-Mail, sie hat zuerst geschrieben', 'Person 1 · Jonas Beispiel · Erster Kontakt: 2026-11-26T06:50:43Z per E-Mail, sie hat zuerst geschrieben'].index
+____________ test_8_auftrag_termin_zuerst_und_intro_durch_mit_beleg ____________
+tests/test_woher_termin.py:210: in test_8_auftrag_termin_zuerst_und_intro_durch_mit_beleg
+    assert "Termin" in woher_teil and "zuerst" in woher_teil
+E   AssertionError: assert ('Termin' in 'ohne_woher) höchstens 15 Personen ohne Woher-Text und bearbeite je Lauf höchstens diese 15. Schreibe mit woher_schrei...Betreiber die Person kennt, nur wenn eine Nachricht den Anlass belegt (sie ist der Beleg); sonst lass die Person aus. ')
+_______ test_9_heute_zeigt_woher_nur_bei_unbekannter_herkunft[chromium] ________
+tests/test_woher_termin.py:247: in test_9_heute_zeigt_woher_nur_bei_unbekannter_herkunft
+    assert "Woher" in zeilen[0] and "Jonas Beispiel" in zeilen[0] and "Intro durch Lena Muster." in zeilen[0]
+E   AssertionError: assert ('Woher' in '14:00 Termin a-unbekannt Kalender A · Herkunft unbekannt')
+________ test_9_heute_zeigt_woher_nur_bei_unbekannter_herkunft[webkit] _________
+tests/test_woher_termin.py:247: in test_9_heute_zeigt_woher_nur_bei_unbekannter_herkunft
+    assert "Woher" in zeilen[0] and "Jonas Beispiel" in zeilen[0] and "Intro durch Lena Muster." in zeilen[0]
+E   AssertionError: assert ('Woher' in '14:00 Termin a-unbekannt Kalender A · Herkunft unbekannt')
+____________________ test_10_neuer_text_in_beiden_katalogen ____________________
+tests/test_woher_termin.py:258: in test_10_neuer_text_in_beiden_katalogen
+    assert "web.heute.woher" in de and "web.heute.woher" in en
+E   AssertionError: assert ('web.heute.woher' in {'kanal.mail': 'E-Mail', 'kanal.whatsapp': 'WhatsApp', 'kanal.signal': 'Signal', 'kanal.imessage': 'iMessage', ...})
+=========================== short test summary info ============================
+FAILED tests/test_woher_termin.py::test_1_termin_zeigt_woher_des_externen_teilnehmers
+FAILED tests/test_woher_termin.py::test_2_ohne_woher_text_ist_die_liste_leer
+FAILED tests/test_woher_termin.py::test_3_eigene_teilnehmer_erscheinen_nie - ...
+FAILED tests/test_woher_termin.py::test_4_personen_mit_bevorstehendem_termin_zuerst
+FAILED tests/test_woher_termin.py::test_5_nicht_fuer_claude_bleibt_draussen
+FAILED tests/test_woher_termin.py::test_6_betreiber_text_bleibt_und_steht_am_termin
+FAILED tests/test_woher_termin.py::test_7_konnektor_nennt_den_termin_der_person
+FAILED tests/test_woher_termin.py::test_8_auftrag_termin_zuerst_und_intro_durch_mit_beleg
+FAILED tests/test_woher_termin.py::test_9_heute_zeigt_woher_nur_bei_unbekannter_herkunft[chromium]
+FAILED tests/test_woher_termin.py::test_9_heute_zeigt_woher_nur_bei_unbekannter_herkunft[webkit]
+FAILED tests/test_woher_termin.py::test_10_neuer_text_in_beiden_katalogen - A...
+11 failed, 1 skipped in 2.22s

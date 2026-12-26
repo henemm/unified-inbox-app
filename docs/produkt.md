@@ -43,7 +43,7 @@ Für genau eine Person: den Betreiber. Kein Mehrbenutzer-Betrieb, kein Produkt f
 
 - Morgens ein Überblick: was wesentlich ist, wer wartet, welche Termine anstehen und was man dafür wissen sollte.
 - Jede Aussage im Überblick führt zum Beleg. Nichts ohne Quelle.
-- Mitteilung aufs Handy, wenn der Überblick fertig ist.
+- Mitteilung aufs Handy, wenn der Überblick fertig ist. Zwei weitere Anlässe: eine ausgewählte Person hat geschrieben („Sofort melden“ an der Person, Vorgabe: niemand) und eine Quelle fällt länger als 30 Minuten aus. Je Anlass ein Schalter unter Setup. Mitteilungen nennen keinen Namen und keinen Nachrichtentext; neue Gruppen und Termine melden sich nicht.
 
 ### 5. Im Gespräch mit Claude
 

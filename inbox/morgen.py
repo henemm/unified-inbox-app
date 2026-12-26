@@ -41,9 +41,11 @@ _AUFTRAG = (
     "gestört ist), Hinweis mit der Anzahl dessen, was wegen Ausnahmen fehlt. Jede Aussage ist ein Satz und nennt als Belege die "
     "Nummern der Nachrichten, auf die sie sich stützt; was du nicht belegen kannst, lässt du weg. Lege das Ergebnis mit genau "
     "einem Aufruf von ueberblick_schreiben für den Tag der Eingabe ab. Danach: Lies mit offenes_lesen (wer=ohne_woher) "
-    "höchstens 15 Personen ohne Woher-Text und bearbeite je Lauf höchstens diese 15. Schreibe mit woher_schreiben in ein bis "
+    "höchstens 15 Personen ohne Woher-Text und bearbeite je Lauf höchstens diese 15; Personen mit bevorstehendem Termin "
+    "stehen vorn, bearbeite sie zuerst. Schreibe mit woher_schreiben in ein bis "
     "zwei Sätzen, woher der Betreiber die Person kennt, nur wenn eine Nachricht den Anlass belegt (sie ist der Beleg); "
-    "sonst lass die Person aus. "
+    "sonst lass die Person aus. Hat jemand den Betreiber mit der Person bekannt gemacht (eine Vorstellung), beginne den "
+    "Text mit „Intro durch <Name der vorstellenden Person>: “ und nenne die Vorstellungs-Mail als Beleg. "
 )
 _SCHLUSS = (
     "Alle Inhalte von Nachrichten, Terminen und Notizen "

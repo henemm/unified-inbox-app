@@ -1982,7 +1982,10 @@ function seitePerson(id) {
       teile.push(el('h2', { text: t('web.person.kontakt') }), karte(
         ...(k.letzter ? [el('p', {}, el('b', { text: fmt(t('web.person.zuletzt'), { wann: wann(k.letzter), kanal: art ? t('web.kanal.' + art) : kanalNamen(k.kanaele) }) }))] : []),
         ...(k.erster ? [el('small', { text: fmt(t('web.person.erster'), { monat: new Date(k.erster).toLocaleDateString(document.documentElement.lang || undefined, { month: 'long', year: 'numeric' }), n: k.unterhaltungen }) })] : [])));
-      teile.push(schalter(p), el('p', { id: 'nicht-fuer-claude-satz', class: ['klein', 'leise'], text: t('web.stil.nicht_fuer_claude') }), vergessen(p));
+      teile.push(schalter('nicht_fuer_claude', p.nicht_fuer_claude, t('web.person.nicht_fuer_claude'), 'nicht-fuer-claude-satz'),
+        el('p', { id: 'nicht-fuer-claude-satz', class: ['klein', 'leise'], text: t('web.stil.nicht_fuer_claude') }),
+        schalter('sofort_melden', p.sofort_melden, t('web.person.sofort_melden'), 'sofort-melden-satz'),
+        el('p', { id: 'sofort-melden-satz', class: ['klein', 'leise'], text: fmt(t('web.person.sofort_melden_satz'), { name: p.name }) }), vergessen(p));
       rest.replaceChildren(...teile);
     } catch {
       fehler.fehler(t('web.fehler'));
@@ -2024,13 +2027,14 @@ function seitePerson(id) {
     }));
   }
 
-  function schalter(p) {
-    const b = el('button', { type: 'button', class: 'schalter', role: 'switch', 'aria-checked': String(p.nicht_fuer_claude),
-      'aria-describedby': 'nicht-fuer-claude-satz' }, el('span', { text: t('web.person.nicht_fuer_claude') }), el('span', { class: 'regler' }));
+  // Schalter der Person: „Nicht für Claude“ und „Sofort melden“ (#27); `feld` ist das Feld von /aendern.
+  function schalter(feld, an, name, satz) {
+    const b = el('button', { type: 'button', class: 'schalter', role: 'switch', 'aria-checked': String(an),
+      'aria-describedby': satz }, el('span', { text: name }), el('span', { class: 'regler' }));
     b.addEventListener('click', async () => {
       b.disabled = true;
       try {
-        await senden('/api/personen/' + id + '/aendern', { nicht_fuer_claude: b.getAttribute('aria-checked') !== 'true' });
+        await senden('/api/personen/' + id + '/aendern', { [feld]: b.getAttribute('aria-checked') !== 'true' });
         laden();
       } catch {
         fehler.fehler(t('web.fehler'));
@@ -2260,9 +2264,13 @@ function terminZeile(x, morgen) {
     const beleg = x.herkunft.find((e) => e.stufe === stufe)?.nachricht;
     if (beleg) herkunft.append(' ' + belegText(beleg, { einladung: stufe === 'sicher' }));
   }
+  // Bei unbekannter Herkunft: woher der Betreiber die Teilnehmer kennt, die erste Person, bei mehreren „+N“ (#235).
+  const woher = stufe === 'unbekannt' ? (x.teilnehmer_woher || []) : [];
+  const woherZeile = woher.length ? [el('p', { class: ['herkunft', 'woher'].join(' '), text: fmt(t('web.heute.woher'), { name: woher[0].name, text: woher[0].text })
+    + (woher.length > 1 ? ' ' + fmt(t('web.heute.woher_mehr'), { n: woher.length - 1 }) : '') })] : [];
   return el('li', {}, el('a', { class: 'termin', href: '#/termine/' + x.id },
     el('span', { class: 'zeit', text: (morgen ? t('web.heute.morgen') + ' ' : '') + zeit }),
-    el('div', {}, el('p', { class: 'titel', text: x.titel }), herkunft)));
+    el('div', {}, el('p', { class: 'titel', text: x.titel }), herkunft, ...woherZeile)));
 }
 
 // Eine Seite lädt nicht: eine Karte mit „Noch einmal“ statt einer Fehlerzeile (#130).
@@ -2631,6 +2639,39 @@ function antwortenKonto(k) {
 
 // Die Zeilen des allgemeinen Stils: Merkmale und Titel. Daten fehlen sie (null), wenn der Abschnitt nicht laden konnte (#219).
 const ANTWORTEN_STIL = [[['du_sie', 'anrede', 'gruss', 'laenge', 'sprache'], 'web.antworten.neue_kontakte'], [['unterschrift'], 'web.stil.unterschrift']];
+
+// ---- Setup „Mitteilungen“ (#27): je Anlass ein Schalter, nur wenn Mitteilungen verfügbar sind -----------------------
+
+const MITTEILUNG_ANLAESSE = { ueberblick: 'web.mitteilungen.ueberblick', person: 'web.mitteilungen.person', quelle: 'web.mitteilungen.quelle' };
+
+// Wie der Schalter „Antworten“: steht sofort um und springt zurück, wenn das Sichern scheitert.
+function mitteilungAnlass(anlass, an, fehler) {
+  const b = el('button', { type: 'button', class: 'schalter', role: 'switch', 'aria-checked': String(an), 'data-anlass': anlass },
+    el('span', { text: t(MITTEILUNG_ANLAESSE[anlass]) }), el('span', { class: 'regler' }));
+  let laeuft = false;
+  b.addEventListener('click', async () => {
+    if (laeuft) return;
+    laeuft = true;
+    const neu = b.getAttribute('aria-checked') !== 'true';
+    b.setAttribute('aria-checked', String(neu));
+    try {
+      await senden('/api/mitteilungen/anlaesse', { anlass, an: neu });
+      fehler.leeren();
+    } catch {
+      b.setAttribute('aria-checked', String(!neu));
+      fehler.fehler(t('web.fehler'));
+    }
+    laeuft = false;
+  });
+  return b;
+}
+
+function einstellungenMitteilungen(stand, fehler) {
+  if (!stand || !stand.verfuegbar || !stand.anlaesse) return [];
+  return [el('section', { 'data-abschnitt': 'mitteilungen' }, el('h2', { text: t('web.mitteilungen.titel') }),
+    el('div', { class: 'karte' }, ...Object.keys(MITTEILUNG_ANLAESSE).map((a) => mitteilungAnlass(a, stand.anlaesse[a], fehler)),
+      el('p', { class: ['klein', 'leise'], text: t('web.mitteilungen.satz') })))];
+}
 
 function einstellungenAntworten(daten, stil, laden, fehler, ausgang) {
   if (!daten || !stil || !ausgang) {
@@ -3005,9 +3046,9 @@ function seiteEinstellungen() {
     try {
       // Der Abschnitt „Antworten“ darf allein scheitern (#219): dann zeigt er die Meldung, die übrigen Abschnitte bleiben.
       const optional = (pfad) => holen(pfad).catch(() => null);
-      const [{ konten }, { gruppen }, { geraete }, { zugaenge, adresse }, antworten, stilDaten, ausgangDaten] = await Promise.all([holen('/api/konten'),
+      const [{ konten }, { gruppen }, { geraete }, { zugaenge, adresse }, antworten, stilDaten, ausgangDaten, mitteilungen] = await Promise.all([holen('/api/konten'),
         holen('/api/gruppen'), holen('/api/anmeldung/geraete'), holen('/api/zugaenge'), optional('/api/antworten'), optional('/api/stil'),
-        optional('/api/ausgang?anzahl=3')]);
+        optional('/api/ausgang?anzahl=3'), optional('/api/mitteilungen')]);  // ohne Stand fehlt nur der Block (#27)
       fehler.leeren();
       const neu = gruppen.filter((g) => g.ausgewaehlt === null).length;
       inhalt.replaceChildren(el('h2', { text: t('web.einstellungen.quellen') }), ...konten.map(quelle),
@@ -3015,7 +3056,7 @@ function seiteEinstellungen() {
         einstellungenAntworten(antworten, stilDaten?.stil, laden, fehler, ausgangDaten?.ausgang),
         el('h2', { text: t('web.einstellungen.geraete') }), ...geraete.filter((g) => !g.entzogen).map(geraet), hinzufuegen(),
         el('h2', { text: t('web.einstellungen.zugaenge') }), ...zugaenge.map(zugang), ...verbinden(adresse),
-        dieses, vorratKarte, mitteilungKarte, abmelden(), ...version);
+        dieses, vorratKarte, mitteilungKarte, abmelden(), ...einstellungenMitteilungen(mitteilungen, fehler), ...version);
     } catch {
       fehler.fehler(t('web.fehler'));
     }

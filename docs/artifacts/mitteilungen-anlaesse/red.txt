@@ -1,0 +1,168 @@
+============================= test session starts ==============================
+platform darwin -- Python 3.13.18, pytest-9.2.0, pluggy-1.7.0
+rootdir: /Users/hem/Developer/unified-inbox-app/.claude/worktrees/mossy-moseying-treasure
+configfile: pytest.ini
+plugins: aiohttp-1.1.1, asyncio-1.5.0
+asyncio: mode=Mode.AUTO, debug=False, asyncio_default_fixture_loop_scope=function, asyncio_default_test_loop_scope=function
+collected 49 items
+
+tests/test_mitteilungen_anlaesse.py FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF [ 73%]
+FFFFF                                                                    [ 83%]
+tests/test_oberflaeche_mitteilungen_anlaesse.py FFFFFFF.                 [100%]
+
+=================================== FAILURES ===================================
+E   AttributeError: module 'inbox.mitteilungen' has no attribute 'WAECHTER_TAKT'
+/Users/hem/Developer/unified-inbox-app/.claude/worktrees/mossy-moseying-treasure/tests/test_mitteilungen_anlaesse.py:91: AttributeError: module 'inbox.mitteilungen' has no attribute 'WAECHTER_TAKT'
+E   AttributeError: 'Mitteilungen' object has no attribute 'pruefen'
+/Users/hem/Developer/unified-inbox-app/.claude/worktrees/mossy-moseying-treasure/tests/test_mitteilungen_anlaesse.py:99: AttributeError: 'Mitteilungen' object has no attribute 'pruefen'
+E   inbox.regeln.Fehler: eingabe
+/Users/hem/Developer/unified-inbox-app/.claude/worktrees/mossy-moseying-treasure/inbox/speicher.py:599: inbox.regeln.Fehler: eingabe
+E   inbox.regeln.Fehler: eingabe
+/Users/hem/Developer/unified-inbox-app/.claude/worktrees/mossy-moseying-treasure/inbox/speicher.py:599: inbox.regeln.Fehler: eingabe
+E   AttributeError: 'Mitteilungen' object has no attribute 'pruefen'
+/Users/hem/Developer/unified-inbox-app/.claude/worktrees/mossy-moseying-treasure/tests/test_mitteilungen_anlaesse.py:144: AttributeError: 'Mitteilungen' object has no attribute 'pruefen'
+E   KeyError: 'sofort_melden'
+/Users/hem/Developer/unified-inbox-app/.claude/worktrees/mossy-moseying-treasure/tests/test_mitteilungen_anlaesse.py:156: KeyError: 'sofort_melden'
+E   AttributeError: 'Mitteilungen' object has no attribute 'pruefen'
+/Users/hem/Developer/unified-inbox-app/.claude/worktrees/mossy-moseying-treasure/tests/test_mitteilungen_anlaesse.py:169: AttributeError: 'Mitteilungen' object has no attribute 'pruefen'
+E   AttributeError: 'Mitteilungen' object has no attribute 'pruefen'
+/Users/hem/Developer/unified-inbox-app/.claude/worktrees/mossy-moseying-treasure/tests/test_mitteilungen_anlaesse.py:184: AttributeError: 'Mitteilungen' object has no attribute 'pruefen'
+E   AttributeError: 'Mitteilungen' object has no attribute 'pruefen'
+/Users/hem/Developer/unified-inbox-app/.claude/worktrees/mossy-moseying-treasure/tests/test_mitteilungen_anlaesse.py:193: AttributeError: 'Mitteilungen' object has no attribute 'pruefen'
+E   inbox.regeln.Fehler: eingabe
+/Users/hem/Developer/unified-inbox-app/.claude/worktrees/mossy-moseying-treasure/inbox/speicher.py:599: inbox.regeln.Fehler: eingabe
+E   inbox.regeln.Fehler: eingabe
+/Users/hem/Developer/unified-inbox-app/.claude/worktrees/mossy-moseying-treasure/inbox/speicher.py:599: inbox.regeln.Fehler: eingabe
+E   inbox.regeln.Fehler: eingabe
+/Users/hem/Developer/unified-inbox-app/.claude/worktrees/mossy-moseying-treasure/inbox/speicher.py:599: inbox.regeln.Fehler: eingabe
+E   inbox.regeln.Fehler: eingabe
+/Users/hem/Developer/unified-inbox-app/.claude/worktrees/mossy-moseying-treasure/inbox/speicher.py:599: inbox.regeln.Fehler: eingabe
+E   inbox.regeln.Fehler: eingabe
+/Users/hem/Developer/unified-inbox-app/.claude/worktrees/mossy-moseying-treasure/inbox/speicher.py:599: inbox.regeln.Fehler: eingabe
+E   inbox.regeln.Fehler: eingabe
+/Users/hem/Developer/unified-inbox-app/.claude/worktrees/mossy-moseying-treasure/inbox/speicher.py:599: inbox.regeln.Fehler: eingabe
+E   inbox.regeln.Fehler: eingabe
+/Users/hem/Developer/unified-inbox-app/.claude/worktrees/mossy-moseying-treasure/inbox/speicher.py:599: inbox.regeln.Fehler: eingabe
+E   inbox.regeln.Fehler: eingabe
+/Users/hem/Developer/unified-inbox-app/.claude/worktrees/mossy-moseying-treasure/inbox/speicher.py:599: inbox.regeln.Fehler: eingabe
+E   AttributeError: <module 'inbox.mitteilungen' from '/Users/hem/Developer/unified-inbox-app/.claude/worktrees/mossy-moseying-treasure/inbox/mitteilungen.py'> has no attribute 'WAECHTER_TAKT'
+/Users/hem/Developer/unified-inbox-app/.claude/worktrees/mossy-moseying-treasure/tests/test_mitteilungen_anlaesse.py:311: AttributeError: <module 'inbox.mitteilungen' from '/Users/hem/Developer/unified-inbox-app/.claude/worktrees/mossy-moseying-treasure/inbox/mitteilungen.py'> has no attribute 'WAECHTER_TAKT'
+E   AttributeError: <module 'inbox.mitteilungen' from '/Users/hem/Developer/unified-inbox-app/.claude/worktrees/mossy-moseying-treasure/inbox/mitteilungen.py'> has no attribute 'WAECHTER_TAKT'
+/Users/hem/Developer/unified-inbox-app/.claude/worktrees/mossy-moseying-treasure/tests/test_mitteilungen_anlaesse.py:311: AttributeError: <module 'inbox.mitteilungen' from '/Users/hem/Developer/unified-inbox-app/.claude/worktrees/mossy-moseying-treasure/inbox/mitteilungen.py'> has no attribute 'WAECHTER_TAKT'
+E   KeyError: 'anlaesse'
+/Users/hem/Developer/unified-inbox-app/.claude/worktrees/mossy-moseying-treasure/tests/test_mitteilungen_anlaesse.py:343: KeyError: 'anlaesse'
+E   assert (404 == 400)
+/Users/hem/Developer/unified-inbox-app/.claude/worktrees/mossy-moseying-treasure/tests/test_mitteilungen_anlaesse.py:362: assert (404 == 400)
+E   assert (404 == 400)
+/Users/hem/Developer/unified-inbox-app/.claude/worktrees/mossy-moseying-treasure/tests/test_mitteilungen_anlaesse.py:362: assert (404 == 400)
+E   assert (404 == 400)
+/Users/hem/Developer/unified-inbox-app/.claude/worktrees/mossy-moseying-treasure/tests/test_mitteilungen_anlaesse.py:362: assert (404 == 400)
+E   assert (404 == 400)
+/Users/hem/Developer/unified-inbox-app/.claude/worktrees/mossy-moseying-treasure/tests/test_mitteilungen_anlaesse.py:362: assert (404 == 400)
+E   assert (404 == 400)
+/Users/hem/Developer/unified-inbox-app/.claude/worktrees/mossy-moseying-treasure/tests/test_mitteilungen_anlaesse.py:362: assert (404 == 400)
+E   assert (404 == 400)
+/Users/hem/Developer/unified-inbox-app/.claude/worktrees/mossy-moseying-treasure/tests/test_mitteilungen_anlaesse.py:362: assert (404 == 400)
+E   assert (404 == 400)
+/Users/hem/Developer/unified-inbox-app/.claude/worktrees/mossy-moseying-treasure/tests/test_mitteilungen_anlaesse.py:362: assert (404 == 400)
+E   assert (404 == 400)
+/Users/hem/Developer/unified-inbox-app/.claude/worktrees/mossy-moseying-treasure/tests/test_mitteilungen_anlaesse.py:362: assert (404 == 400)
+E   assert (404 == 400)
+/Users/hem/Developer/unified-inbox-app/.claude/worktrees/mossy-moseying-treasure/tests/test_mitteilungen_anlaesse.py:362: assert (404 == 400)
+E   assert (404 == 400)
+/Users/hem/Developer/unified-inbox-app/.claude/worktrees/mossy-moseying-treasure/tests/test_mitteilungen_anlaesse.py:362: assert (404 == 400)
+E   assert (404 == 400)
+/Users/hem/Developer/unified-inbox-app/.claude/worktrees/mossy-moseying-treasure/tests/test_mitteilungen_anlaesse.py:362: assert (404 == 400)
+E   AssertionError: assert 404 == 403
+     +  where 404 = <ClientResponse(http://127.0.0.1:63793/api/mitteilungen/anlaesse) [404 Not Found]>\n<CIMultiDictProxy('Content-Type': '...o-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'X-Robots-Tag': 'noindex, nofollow')>\n.status
+/Users/hem/Developer/unified-inbox-app/.claude/worktrees/mossy-moseying-treasure/tests/test_mitteilungen_anlaesse.py:372: AssertionError: assert 404 == 403
+E   AttributeError: 'Speicher' object has no attribute 'mitteilung_anlaesse'
+/Users/hem/Developer/unified-inbox-app/.claude/worktrees/mossy-moseying-treasure/tests/test_mitteilungen_anlaesse.py:377: AttributeError: 'Speicher' object has no attribute 'mitteilung_anlaesse'
+E   KeyError: 'sofort_melden'
+/Users/hem/Developer/unified-inbox-app/.claude/worktrees/mossy-moseying-treasure/tests/test_mitteilungen_anlaesse.py:391: KeyError: 'sofort_melden'
+E   KeyError: 'sofort_melden'
+/Users/hem/Developer/unified-inbox-app/.claude/worktrees/mossy-moseying-treasure/tests/test_mitteilungen_anlaesse.py:409: KeyError: 'sofort_melden'
+E   inbox.regeln.Fehler: eingabe
+/Users/hem/Developer/unified-inbox-app/.claude/worktrees/mossy-moseying-treasure/inbox/speicher.py:599: inbox.regeln.Fehler: eingabe
+E   inbox.regeln.Fehler: eingabe
+/Users/hem/Developer/unified-inbox-app/.claude/worktrees/mossy-moseying-treasure/inbox/speicher.py:599: inbox.regeln.Fehler: eingabe
+E   KeyError: 'sofort_melden'
+/Users/hem/Developer/unified-inbox-app/.claude/worktrees/mossy-moseying-treasure/tests/test_mitteilungen_anlaesse.py:418: KeyError: 'sofort_melden'
+E   inbox.regeln.Fehler: eingabe
+/Users/hem/Developer/unified-inbox-app/.claude/worktrees/mossy-moseying-treasure/inbox/speicher.py:599: inbox.regeln.Fehler: eingabe
+E   AssertionError: web.person.sofort_melden
+    assert None == 'Sofort melden'
+     +  where None = <built-in method get of dict object at 0x10759fcc0>('web.person.sofort_melden')
+     +    where <built-in method get of dict object at 0x10759fcc0> = {'kanal.mail': 'E-Mail', 'kanal.whatsapp': 'WhatsApp', 'kanal.signal': 'Signal', 'kanal.imessage': 'iMessage', ...}.get
+/Users/hem/Developer/unified-inbox-app/.claude/worktrees/mossy-moseying-treasure/tests/test_mitteilungen_anlaesse.py:456: AssertionError: web.person.sofort_melden
+E   AssertionError: web.person.sofort_melden
+    assert 'web.person.sofort_melden' in "\n\n\nimport { setzeTexte, karten as hinweisKarten, ort, rueckfrage, leerstelle, leisteSetzen, leisteLeeren, sperren,...fehler.fehler(t('web.fehler'));\n  versionStarten(t);\n  if (angemeldet && !ohneNetz) abgleichen();\n}\n\nstarten();\n"
+/Users/hem/Developer/unified-inbox-app/.claude/worktrees/mossy-moseying-treasure/tests/test_mitteilungen_anlaesse.py:465: AssertionError: web.person.sofort_melden
+E   KeyError: 'web.person.sofort_melden'
+/Users/hem/Developer/unified-inbox-app/.claude/worktrees/mossy-moseying-treasure/inbox/texte.py:14: KeyError: 'web.person.sofort_melden'
+E   KeyError: 'web.person.sofort_melden'
+/Users/hem/Developer/unified-inbox-app/.claude/worktrees/mossy-moseying-treasure/inbox/texte.py:14: KeyError: 'web.person.sofort_melden'
+E   playwright._impl._errors.TimeoutError: Locator.wait_for: Timeout 4000ms exceeded.
+    Call log:
+      - waiting for locator("[data-abschnitt=\"mitteilungen\"]") to be visible
+/Users/hem/Developer/unified-inbox-app/.venv/lib/python3.13/site-packages/playwright/_impl/utils/zones.py:58: playwright._impl._errors.TimeoutError: Locator.wait_for: Timeout 4000ms exceeded.
+E   playwright._impl._errors.TimeoutError: Locator.wait_for: Timeout 4000ms exceeded.
+    Call log:
+      - waiting for locator("[data-abschnitt=\"mitteilungen\"]") to be visible
+/Users/hem/Developer/unified-inbox-app/.venv/lib/python3.13/site-packages/playwright/_impl/utils/zones.py:58: playwright._impl._errors.TimeoutError: Locator.wait_for: Timeout 4000ms exceeded.
+E   KeyError: 'web.mitteilungen.person'
+/Users/hem/Developer/unified-inbox-app/.claude/worktrees/mossy-moseying-treasure/inbox/texte.py:14: KeyError: 'web.mitteilungen.person'
+E   KeyError: 'web.mitteilungen.quelle'
+/Users/hem/Developer/unified-inbox-app/.claude/worktrees/mossy-moseying-treasure/inbox/texte.py:14: KeyError: 'web.mitteilungen.quelle'
+E   KeyError: 'web.mitteilungen.satz'
+/Users/hem/Developer/unified-inbox-app/.claude/worktrees/mossy-moseying-treasure/inbox/texte.py:14: KeyError: 'web.mitteilungen.satz'
+=========================== short test summary info ============================
+FAILED tests/test_mitteilungen_anlaesse.py::test_takt_und_schwelle - Attribut...
+FAILED tests/test_mitteilungen_anlaesse.py::test_ueberblick_meldet_genau_einmal_auch_wenn_ersetzt
+FAILED tests/test_mitteilungen_anlaesse.py::test_person_mit_sofort_melden_meldet_ohne_name_betreff_text
+FAILED tests/test_mitteilungen_anlaesse.py::test_ohne_sofort_melden_oder_ausgehend_keine_mitteilung
+FAILED tests/test_mitteilungen_anlaesse.py::test_nachricht_von_vor_dem_setzen_meldet_nicht
+FAILED tests/test_mitteilungen_anlaesse.py::test_vorgabe_niemand_hat_sofort_melden
+FAILED tests/test_mitteilungen_anlaesse.py::test_quelle_ab_30_minuten_genau_einmal
+FAILED tests/test_mitteilungen_anlaesse.py::test_angehaltenes_konto_meldet_nie
+FAILED tests/test_mitteilungen_anlaesse.py::test_neue_stoerung_meldet_wieder
+FAILED tests/test_mitteilungen_anlaesse.py::test_aus_meldet_nichts_auch_nicht_nachtraeglich[ueberblick]
+FAILED tests/test_mitteilungen_anlaesse.py::test_aus_meldet_nichts_auch_nicht_nachtraeglich[person]
+FAILED tests/test_mitteilungen_anlaesse.py::test_aus_meldet_nichts_auch_nicht_nachtraeglich[quelle]
+FAILED tests/test_mitteilungen_anlaesse.py::test_ein_schalter_aus_laesst_die_anderen_melden
+FAILED tests/test_mitteilungen_anlaesse.py::test_erster_lauf_meldet_nur_die_laengst_gestoerte_quelle
+FAILED tests/test_mitteilungen_anlaesse.py::test_grundstand_bleibt_ueber_einen_neustart
+FAILED tests/test_mitteilungen_anlaesse.py::test_ohne_inbox_adresse_geht_nichts_hinaus
+FAILED tests/test_mitteilungen_anlaesse.py::test_ohne_geraet_geht_nichts_hinaus_und_kein_fehler
+FAILED tests/test_mitteilungen_anlaesse.py::test_waechter_laeuft_nur_mit_adresse_und_uebersteht_fehler[https://inbox.example-True]
+FAILED tests/test_mitteilungen_anlaesse.py::test_waechter_laeuft_nur_mit_adresse_und_uebersteht_fehler[-False]
+FAILED tests/test_mitteilungen_anlaesse.py::test_anlaesse_schalten_und_im_stand_sehen
+FAILED tests/test_mitteilungen_anlaesse.py::test_falsche_eingabe_wird_abgelehnt[inhalt0]
+FAILED tests/test_mitteilungen_anlaesse.py::test_falsche_eingabe_wird_abgelehnt[inhalt1]
+FAILED tests/test_mitteilungen_anlaesse.py::test_falsche_eingabe_wird_abgelehnt[inhalt2]
+FAILED tests/test_mitteilungen_anlaesse.py::test_falsche_eingabe_wird_abgelehnt[inhalt3]
+FAILED tests/test_mitteilungen_anlaesse.py::test_falsche_eingabe_wird_abgelehnt[inhalt4]
+FAILED tests/test_mitteilungen_anlaesse.py::test_falsche_eingabe_wird_abgelehnt[inhalt5]
+FAILED tests/test_mitteilungen_anlaesse.py::test_falsche_eingabe_wird_abgelehnt[inhalt6]
+FAILED tests/test_mitteilungen_anlaesse.py::test_falsche_eingabe_wird_abgelehnt[inhalt7]
+FAILED tests/test_mitteilungen_anlaesse.py::test_falsche_eingabe_wird_abgelehnt[inhalt8]
+FAILED tests/test_mitteilungen_anlaesse.py::test_falsche_eingabe_wird_abgelehnt[inhalt9]
+FAILED tests/test_mitteilungen_anlaesse.py::test_falsche_eingabe_wird_abgelehnt[inhalt10]
+FAILED tests/test_mitteilungen_anlaesse.py::test_ohne_sitzung_abgelehnt - Ass...
+FAILED tests/test_mitteilungen_anlaesse.py::test_schalter_im_speicher_nur_fuer_den_betreiber
+FAILED tests/test_mitteilungen_anlaesse.py::test_sofort_melden_an_der_person_mit_verlauf
+FAILED tests/test_mitteilungen_anlaesse.py::test_claude_kann_sofort_melden_nicht_setzen
+FAILED tests/test_mitteilungen_anlaesse.py::test_zusammenfuehren_behaelt_sofort_melden[ziel-True]
+FAILED tests/test_mitteilungen_anlaesse.py::test_zusammenfuehren_behaelt_sofort_melden[quelle-True]
+FAILED tests/test_mitteilungen_anlaesse.py::test_zusammenfuehren_behaelt_sofort_melden[None-False]
+FAILED tests/test_mitteilungen_anlaesse.py::test_nach_zusammenfuehren_meldet_die_bleibende_person
+FAILED tests/test_mitteilungen_anlaesse.py::test_neue_texte_woertlich_und_englisch
+FAILED tests/test_mitteilungen_anlaesse.py::test_app_js_ohne_sichtbaren_text
+FAILED tests/test_oberflaeche_mitteilungen_anlaesse.py::test_person_zeigt_sofort_melden_und_schaltet[handy]
+FAILED tests/test_oberflaeche_mitteilungen_anlaesse.py::test_person_zeigt_sofort_melden_und_schaltet[rechner]
+FAILED tests/test_oberflaeche_mitteilungen_anlaesse.py::test_setup_zeigt_drei_schalter_mit_dem_wortlaut[handy]
+FAILED tests/test_oberflaeche_mitteilungen_anlaesse.py::test_setup_zeigt_drei_schalter_mit_dem_wortlaut[rechner]
+FAILED tests/test_oberflaeche_mitteilungen_anlaesse.py::test_setup_umschalten_wirkt_auf_den_dienst
+FAILED tests/test_oberflaeche_mitteilungen_anlaesse.py::test_setup_schalter_springt_bei_fehler_zurueck
+FAILED tests/test_oberflaeche_mitteilungen_anlaesse.py::test_ohne_verfuegbare_mitteilungen_fehlt_der_block
+======================== 48 failed, 1 passed in 14.68s =========================

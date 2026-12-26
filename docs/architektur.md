@@ -117,6 +117,10 @@ Der Dienst ruft kein Sprachmodell auf. Alles Unscharfe (zusammenfassen, einschä
 
 Nachschlagen läuft über `speicher`: `nachschlagen_vorschlag` zeigt vorab, welche Suchwörter (Name, Firma) hinausgingen, und schreibt nichts; `nachschlagen` ruft die übergebene Suche auf und prüft das Ergebnis in `regeln` (Angaben nur mit erreichbarer Quelle, sonst leer); `nachschlagen_entscheiden` bestätigt oder verwirft. Das Ergebnis bleibt „ungeprüft“, bis die Person es bestätigt. Die Tabelle `nachschlagen` hält Stand (`laeuft`, `ungeprueft`, `bestaetigt`, `verworfen`), Suchwörter und Ergebnis; Bestätigen und Verwerfen stehen im Verlauf der Person. Die echte Suche über die Claude-Schnittstelle kommt mit 14b (#44).
 
+## Mitteilungen: drei Anlässe (#27)
+
+Ein Wächter in `mitteilungen.py` prüft jede Minute (`WAECHTER_TAKT`) drei Anlässe: Überblick fertig, eine ausgewählte Person hat geschrieben (`personen.sofort_melden`), eine Quelle ist seit mehr als 30 Minuten gestört (`AUSFALL_NACH`; angehaltene Konten zählen nicht). Er läuft nur mit `INBOX_ADRESSE`. Die Merker liegen in `app_einstellungen` und werden auch bei ausgeschaltetem Schalter fortgeschrieben, beim ersten Lauf gilt Vorhandenes als gemeldet. Je Anlass ein Schalter (Vorgabe an), der Geräte-Schalter bleibt die Hauptsperre. Die Nutzlast ist nur der Anlass, nie Name oder Text.
+
 ## Austauschbarkeit
 
 Der unsicherste Teil ist die Anbindung der Chat-Kanäle (Beeper ist jung und nennt seine Schnittstelle selbst experimentell). Deshalb kennt nur der jeweilige Abrufer seine Quelle. Fällt Beeper weg, wird ein Abrufer ersetzt (etwa durch selbst betriebene Brücken); Datenbank, Web-App und Konnektor bleiben.
@@ -127,6 +131,7 @@ Der unsicherste Teil ist die Anbindung der Chat-Kanäle (Beeper ist jung und nen
 inbox/                 der Dienst
   speicher.py          eine Stelle für alle Handlungen, Schema-Stufen
   regeln.py            Regeln ohne Datenhaltung
+  mitteilungen.py      Wächter für die drei Mitteilungsanlässe (#27)
   anmeldung.py         Passkeys, Sitzungen, Konnektor-Zugänge
   oauth.py             Anmeldung der Claude-App am Konnektor (OAuth)
   bremse.py            Anmeldebremse: Token-Eimer je Herkunft (#109, siehe sicherheit.md)
