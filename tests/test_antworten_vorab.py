@@ -31,7 +31,8 @@ def test_bewertung_traegt_hinweis_spaeter_bis_und_vertretung(monat):
     ziel, _ = _antwort_unterhaltung(speicher)
     b = bewerten(speicher, ziel, "antwort_auf_dich", antwort=ANTWORT, hinweis="Im Angebot steht „Bauleitung nach Aufwand“.",
                  spaeter_bis=_spaeter(), vertretung=VERTRETUNG)
-    assert b["hinweis"].startswith("Im Angebot") and b["spaeter_bis"] == _spaeter() and b["vertretung"] == VERTRETUNG
+    assert b["spaeter_bis"] == _spaeter() and b["vertretung"] == VERTRETUNG and b["hinweis"] is None  # der Hinweis fehlt für Claude (#309)
+    assert speicher.bewertung(ziel)["hinweis"].startswith("Im Angebot")  # der Betreiber sieht ihn
     ohne = bewerten(speicher, ziel, "antwort_auf_dich", antwort=ANTWORT)
     assert ohne["hinweis"] is None and ohne["spaeter_bis"] is None and ohne["vertretung"] is None
 
