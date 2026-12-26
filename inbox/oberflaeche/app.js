@@ -357,11 +357,11 @@ function hinweisLeeren() {
 }
 
 // Der Hinweis „Erledigt · Name“ mit „Rückgängig“; `nachher` stellt nach dem Zurücknehmen die Ansicht wieder her.
-function hinweisZeigen(h, u, nachher) {
+function hinweisZeigen(h, u, nachher, zurueck = null) {
   const stelle = document.querySelector('.handgriff-hinweis');
   if (!stelle) return;
   clearTimeout(handgriffStand.uhr);
-  handgriffStand.letzter = { h, nachher };
+  handgriffStand.letzter = { h, nachher, zurueck };
   const knopf = el('button', { type: 'button', class: 'link', text: t('web.handgriff.rueckgaengig') });
   knopf.addEventListener('click', rueckgaengig);
   const wann = h.bis ? wannText(h.bis) : '';
@@ -375,7 +375,7 @@ async function rueckgaengig() {
   // Solange das Zurücknehmen läuft, gibt es kein zweites.
   handgriffStand.letzter = null;
   try {
-    await senden(`/api/handgriffe/${letzter.h.id}/zurueck`, {});
+    await (letzter.zurueck ? letzter.zurueck() : senden(`/api/handgriffe/${letzter.h.id}/zurueck`, {}));
     hinweisLeeren();
     letzter.nachher();
   } catch {
@@ -735,11 +735,31 @@ function bereichOffen(b, name, zurueck, festlegen, neu) {
   return teile;
 }
 
-// Eine zurückgestellte Unterhaltung im Bereich „Später“ (#213): dazu „Später · Name · wann“.
+// Eine zurückgestellte Unterhaltung im Bereich „Später“ (#213): dazu „Später · Name · wann“ und der Knopf „Zurückholen“
+// (#222): Er nimmt das Später sofort zurück; „Rückgängig“ im Hinweis stellt dieselbe Zeit wieder her.
 function spaeterZeile(u) {
   const li = zeile(u);
   li.querySelector('.inhalt').append(el('p', { class: 'spaeter-zeit',
     text: fmt(t('web.eingang.spaeter_zeile'), { name: absender(u), wann: wannText(u.spaeter.bis) }) }));
+  const stelle = ort();
+  const knopf = el('button', { type: 'button', class: ['knapp', 'zurueckholen'], text: t('web.handgriff.zurueckholen') });
+  knopf.addEventListener('click', async () => {
+    knopf.disabled = true;
+    stelle.leeren();
+    try {
+      await senden(`/api/handgriffe/${u.spaeter.handgriff}/zurueck`, {});
+    } catch (f) {
+      stelle.fehler(f.meldung || t('web.fehler'));
+      knopf.disabled = false;
+      return;
+    }
+    li.hidden = true;
+    eingangAuffrischen();
+    const erneut = { art: 'spaeter', bis: u.spaeter.bis, ...(u.spaeter.ohne_antwort ? { ohne_antwort: true } : {}) };
+    hinweisZeigen({ art: 'zurueckgeholt' }, u, () => eingangAuffrischen(), () => senden(`/api/unterhaltungen/${u.id}/handgriff`, erneut));
+  });
+  li.classList.add('mit-zurueck');
+  li.append(el('div', { class: 'spaeter-fuss' }, knopf, stelle));
   return li;
 }
 
@@ -2609,15 +2629,35 @@ function antwortenKonto(k) {
     ...(k.senden ? [] : [' ', el('a', { class: 'weg', href: t('web.antworten.senden_einrichten_ziel'), text: t('web.antworten.senden_einrichten') })]));
 }
 
+// Die Zeilen des allgemeinen Stils: Merkmale und Titel. Daten fehlen sie (null), wenn der Abschnitt nicht laden konnte (#219).
+const ANTWORTEN_STIL = [[['du_sie', 'anrede', 'gruss', 'laenge', 'sprache'], 'web.antworten.neue_kontakte'], [['unterschrift'], 'web.stil.unterschrift']];
+
 function einstellungenAntworten(daten, stil, laden, fehler, ausgang) {
+  if (!daten || !stil || !ausgang) {
+    return el('section', { 'data-abschnitt': 'antworten' }, el('h2', { text: t('web.antworten.titel') }),
+      el('div', { class: 'karte' }, el('p', { role: 'alert', text: t('web.fehler') })));
+  }
   const pfad = '/api/stil';
-  const teilweise = async () => false;  // die Meldung steht im offenen Block; erneutes Sichern sendet, was noch fehlt
+  const zeilen = new Map();
+  const bauen = (stand, [merkmale, titel]) => stilZeile(pfad, merkmale, stand, laden, teilweise, t(titel));
+  // Nach Teilerfolg: die Zeile mit dem gespeicherten Stand neu aufbauen, der Block bleibt offen mit der Meldung.
+  async function teilweise(merkmal) {
+    try {
+      const { stil: neu } = await holen(pfad);
+      const zeile = bauen(neu, ANTWORTEN_STIL.find(([merkmale]) => merkmale[0] === merkmal));
+      zeilen.get(merkmal).replaceWith(zeile);
+      zeilen.set(merkmal, zeile);
+      zeile.oeffnen().melden();
+      return true;
+    } catch {
+      return false;
+    }
+  }
+  const stilZeilen = ANTWORTEN_STIL.map((art) => { const z = bauen(stil, art); zeilen.set(art[0][0], z); return z; });
   return el('section', { 'data-abschnitt': 'antworten' }, el('h2', { text: t('web.antworten.titel') }),
     el('div', { class: 'karte' }, antwortenSchalter(daten.vorbereiten, fehler),
       el('p', { class: ['klein', 'leise'], text: t('web.antworten.vorbereiten_satz') }), ...daten.konten.map(antwortenKonto),
-      el('h3', { text: t('web.antworten.stil_allgemein') }),
-      stilZeile(pfad, ['du_sie', 'anrede', 'gruss', 'laenge', 'sprache'], stil, laden, teilweise, t('web.antworten.neue_kontakte')),
-      stilZeile(pfad, ['unterschrift'], stil, laden, teilweise, t('web.stil.unterschrift')),
+      el('h3', { text: t('web.antworten.stil_allgemein') }), ...stilZeilen,
       el('p', { class: ['klein', 'leise'], text: t('web.stil.allgemein') })),
     el('h3', { text: t('web.ausgang.titel') }),
     el('div', { class: 'karte' }, ...(ausgang.length ? [...ausgang.map(ausgangZeile),
@@ -2963,14 +3003,16 @@ function seiteEinstellungen() {
 
   async function laden() {
     try {
-      const [{ konten }, { gruppen }, { geraete }, { zugaenge, adresse }, antworten, { stil }, { ausgang }] = await Promise.all([holen('/api/konten'),
-        holen('/api/gruppen'), holen('/api/anmeldung/geraete'), holen('/api/zugaenge'), holen('/api/antworten'), holen('/api/stil'),
-        holen('/api/ausgang?anzahl=3')]);
+      // Der Abschnitt „Antworten“ darf allein scheitern (#219): dann zeigt er die Meldung, die übrigen Abschnitte bleiben.
+      const optional = (pfad) => holen(pfad).catch(() => null);
+      const [{ konten }, { gruppen }, { geraete }, { zugaenge, adresse }, antworten, stilDaten, ausgangDaten] = await Promise.all([holen('/api/konten'),
+        holen('/api/gruppen'), holen('/api/anmeldung/geraete'), holen('/api/zugaenge'), optional('/api/antworten'), optional('/api/stil'),
+        optional('/api/ausgang?anzahl=3')]);
       fehler.leeren();
       const neu = gruppen.filter((g) => g.ausgewaehlt === null).length;
       inhalt.replaceChildren(el('h2', { text: t('web.einstellungen.quellen') }), ...konten.map(quelle),
         ...(gruppen.length ? [el('h2', { text: neu ? fmt(t('web.einstellungen.gruppen_neu'), { n: neu }) : t('web.einstellungen.gruppen') }), ...gruppen.map(gruppe)] : []),
-        einstellungenAntworten(antworten, stil, laden, fehler, ausgang),
+        einstellungenAntworten(antworten, stilDaten?.stil, laden, fehler, ausgangDaten?.ausgang),
         el('h2', { text: t('web.einstellungen.geraete') }), ...geraete.filter((g) => !g.entzogen).map(geraet), hinzufuegen(),
         el('h2', { text: t('web.einstellungen.zugaenge') }), ...zugaenge.map(zugang), ...verbinden(adresse),
         dieses, vorratKarte, mitteilungKarte, abmelden(), ...version);

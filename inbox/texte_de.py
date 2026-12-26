@@ -445,6 +445,8 @@ TEXTE = {
     "web.handgriff.spaeter": "Später",
     "web.handgriff.hinweis_spaeter": "Später · {name}, {wann}",
     "web.handgriff.taste_s": "S – Später",
+    "web.handgriff.zurueckholen": "Zurückholen",
+    "web.handgriff.hinweis_zurueckgeholt": "Zurückgeholt · {name}",
     "web.spaeter.titel": "Später · {name}",
     "web.spaeter.heute_abend": "Heute Abend 18:00",
     "web.spaeter.morgen_frueh": "Morgen früh 8:00",
@@ -816,6 +818,12 @@ TEXTE = {
     "web.vorrat.dauerhaft_nein": "Speicher: kann vom Gerät geleert werden",
 }
 
+# Abschnitt in der Notiz eines Termins (#76): Marken und Zeilenmuster; der Dienst erkennt die Marken jeder Sprache.
+TEXTE["termin_notiz.anfang"] = "--- Unified Inbox ---"
+TEXTE["termin_notiz.ende"] = "--- Ende Unified Inbox ---"
+TEXTE["termin_notiz.zeile"] = "{name} · {woher} · zuletzt: {zuletzt}"
+TEXTE["termin_notiz.zeile_ohne_herkunft"] = "{name} · zuletzt: {zuletzt}"
+TEXTE["termin_notiz.weitere"] = "+ {n} weitere"
 # Die Web-App erhält nur `web.*` (/api/texte); dieselben Wortlaute zum Nachschlagen gelten dort unter `web.person.wer.*`.
 TEXTE.update({"web.person.wer." + k.removeprefix("nachschlagen."): v for k, v in list(TEXTE.items()) if k.startswith("nachschlagen.")})
 TEXTE["web.person.wer.gesperrt"] = TEXTE["fehler.gesperrt"]

@@ -1122,6 +1122,7 @@ Spec: `docs/specs/fast/handgriff-spaeter-eingang.md` (#213, Teil 3 von #193, Epi
 - **Eingang:** Unter „Gesammelt“ steht die Zeile „Später“ (Namen, Zahl, bei genau einer „Name · wann“), sie öffnet den Bereich „Später“ mit „Später · Name · wann“ je Zeile, nach Zeit aufsteigend. Eine zurückgekommene Unterhaltung trägt die Marke „wieder da“ in der Liste und in der Leiste, bis zum nächsten Handgriff.
 - **Fehler:** Bei 4xx oder ohne Netz steht die Meldung im Blatt, das offen bleibt; die Zeile bleibt, kein Rückgängig.
 - **Tests:** `tests/test_oberflaeche_spaeter.py` (Browser in Handy- und Rechnerbreite, Uhr des Browsers fest, Deutsch und Englisch, erfundene Daten).
+- **Zurückholen (#222, Entwurf A vom PO freigegeben):** Jede Zeile im Bereich „Später“ trägt unter dem Text den beschrifteten Knopf „Zurückholen“. Er nimmt das Später sofort über `POST /api/handgriffe/{id}/zurueck` zurück; die Zeile verschwindet, der Hinweis „Zurückgeholt · Name“ mit „Rückgängig“ (auch Z, 8 Sekunden) erscheint, und „Rückgängig“ legt dasselbe Später mit gleicher Zeit neu. Die Unterhaltung steht wieder in ihrem Bereich des Eingangs, ohne Marke „wieder da“. Fehler stehen an der Zeile. Tests: `tests/test_oberflaeche_spaeter_zurueck.py`; Entwurf und Durchlauf: `docs/artifacts/spaeter-zurueckholen/`.
 
 ## Stand der Technik nach #170 (Kanal und Verweis im Eingang)
 
@@ -1190,3 +1191,13 @@ Spec: `docs/specs/fast/morgen-antworten-vorbereiten.md` (#122, Teil von #9). Kei
 - `inbox/oberflaeche/sw.js`: `push` zeigt den Text des Katalogs zum Anlass, `notificationclick` fokussiert ein offenes Fenster oder öffnet `/`. Die Version der Hülle ändert sich dadurch von selbst.
 - Neue Texte (Deutsch und Englisch): `web.mitteilung.*`. Tests: `tests/test_mitteilungen_ui.py` (Chromium; der Teil mit dem Worker braucht das volle Chromium, `channel="chromium"`, weil die schlanke Headless-Fassung Mitteilungen immer ablehnt).
 - Offen in #26: die Auslöser (Überblick fertig, ausgewählte Person, Quelle gestört) als eigener Schritt.
+
+## Stand der Technik nach #76, Paket P1 (Angaben zur Person im Termin)
+
+Spec: `docs/specs/feature/termin-angaben-zur-person.md`. P1 ist nur der Unterbau: Es wird noch nichts in einen Kalender geschrieben, `schreiben_kalender.py`, Schalter, Job und ADR 0003 folgen mit P2 und P3, und die Probe P0 steht aus.
+
+- **Abschnitt (`inbox/termin_notiz.py`, reine Funktionen):** `abschnitt(personen, sprache)` baut den Block zwischen den Marken, je Person eine Zeile `{name, woher, zuletzt}` (höchstens 5 Personen, 400 Zeichen für die Zeilen, Rest als „+ n weitere“). `bereinigen` entfernt Umbrüche, Steuerzeichen, Links, Adressen, Nummern und Strichfolgen, damit nichts die Marken fälschen kann. `einsetzen` ersetzt den vorhandenen Abschnitt oder hängt ihn nach einer Leerzeile an; `entfernen` nimmt ihn samt Leerzeile heraus; `vorhanden` erkennt ihn; `pruefwert` ist der SHA-256 des Abschnitts. Marken in jeder Sprache des Katalogs, jede auf eigener Zeile; eine Anfangs-Marke ohne Ende-Marke bleibt normaler Text.
+- **Texte:** `termin_notiz.anfang`, `.ende`, `.zeile`, `.zeile_ohne_herkunft`, `.weitere` in `inbox/texte_de.py` und `inbox/texte_en.py`.
+- **Speicher:** Schema-Stufe 28, Tabelle `schreibzustaende` je Kalender-Konto, Kennung und folge: `adresse`, `etag`, `pruefwert`, `zeit`, `fehler`. Ohne Fremdschlüssel auf `termine`, damit der Zustand einen an der Quelle entfernten Termin überdauert; Löschen mit dem Konto. Methoden `schreibzustand`, `schreibzustaende`, `schreibzustand_setzen` (nur genannte Felder, nur Kalender-Konten) und `schreibzustand_loeschen` (alle eines Kontos).
+- **Abruf (`inbox/abruf_kalender.py`):** Bei CalDAV merkt der Abruf Adresse und ETag je einmaligem Termin im Schreibzustand (`_quelle_merken`, schreibt nur bei Änderung). Der Abruf bleibt rein lesend; `termin_aufnehmen` liest DESCRIPTION weiterhin nicht.
+- **Tests:** `tests/test_termin_notiz.py` sowie die Tests zu Speicher und Abruf.

@@ -103,23 +103,33 @@ def _zeit(z: datetime) -> str:
 
 def ical_texte(zugang: Kalender, von: datetime, bis: datetime) -> list[str]:
     """Die iCalendar-Texte der Termine zwischen `von` und `bis` (nur ein Abruf, nichts wird verändert)."""
+    return [text for text, _, _ in eintraege(zugang, von, bis)]
+
+
+def eintraege(zugang: Kalender, von: datetime, bis: datetime) -> list[tuple[str, str, str]]:
+    """Wie `ical_texte`, je Eintrag mit Adresse und ETag an der Quelle (#76; nur bei CalDAV, sonst leer)."""
     if zugang.art == "google":
         from . import google_kalender  # erst hier: es nutzt die Hilfen dieses Moduls
-        return google_kalender.ical_texte(zugang, von, bis)
+        return [(text, "", "") for text in google_kalender.ical_texte(zugang, von, bis)]
     if zugang.art == "abo":
         text = _anfrage(zugang, "GET", zugang.adresse)[1].decode("utf-8", "replace")
         if "BEGIN:VCALENDAR" not in text[:200]:
             raise Gestoert("antwort")
-        return [text]
+        return [(text, "", "")]
     alle = kalender_adressen(zugang)
     ziel = next((a for n, a in alle.items() if n.casefold() == zugang.titel.strip().casefold()), None)
     if ziel is None:
         raise Gestoert("kalender")
-    _, daten = _anfrage(zugang, "REPORT", ziel, '<c:calendar-query xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav">'
-                        '<d:prop><c:calendar-data/></d:prop><c:filter><c:comp-filter name="VCALENDAR">'
+    url, daten = _anfrage(zugang, "REPORT", ziel, '<c:calendar-query xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav">'
+                        '<d:prop><d:getetag/><c:calendar-data/></d:prop><c:filter><c:comp-filter name="VCALENDAR">'
                         f'<c:comp-filter name="VEVENT"><c:time-range start="{_zeit(von)}" end="{_zeit(bis)}"/></c:comp-filter>'
                         "</c:comp-filter></c:filter></c:calendar-query>", "1")
-    return [e.text or "" for e in _baum(daten).iter(_C + "calendar-data")]
+    ergebnis = []
+    for antwort in _baum(daten).iter(_D + "response"):
+        for e in antwort.iter(_C + "calendar-data"):
+            ort = (antwort.findtext(_D + "href") or "").strip()
+            ergebnis.append((e.text or "", urljoin(url, ort) if ort else "", (antwort.findtext(f".//{_D}getetag") or "").strip()))
+    return ergebnis
 
 
 def monate_versetzt(zeit: datetime, monate: int) -> datetime:
@@ -141,12 +151,13 @@ async def abrufen(speicher: Speicher, konto_id: int, zugang: Kalender, rueckblic
     Antwort: {aufgenommen, geaendert, entfernt, uebergangen, gesendet_gefunden}."""
     jetzt = jetzt or datetime.now(timezone.utc)
     von, bis = monate_versetzt(jetzt, -rueckblick), monate_versetzt(jetzt, vorschau)
-    texte = await asyncio.to_thread(ical_texte, zugang, von, bis)
-    gelesen, uebergangen = {}, 0
-    for text in texte:
+    texte = await asyncio.to_thread(eintraege, zugang, von, bis)
+    gelesen, quelle, uebergangen = {}, {}, 0
+    for text, adresse, etag in texte:
         ergebnis = kalender.termine_lesen(text, zugang.zeitzone, von, bis)
         uebergangen += ergebnis["uebergangen"]
         gelesen.update({(t["kennung"], t["folge"]): t for t in ergebnis["termine"]})
+        quelle.update({(t["kennung"], t["folge"]): (adresse, etag) for t in ergebnis["termine"] if adresse})
     zahlen = {"aufgenommen": 0, "geaendert": 0, "entfernt": 0, "uebergangen": uebergangen, "gesendet_gefunden": True}
     behalten = set()
     for schluessel, termin in gelesen.items():
@@ -156,10 +167,21 @@ async def abrufen(speicher: Speicher, konto_id: int, zugang: Kalender, rueckblic
             zahlen["uebergangen"] += 1
             continue
         behalten.add(schluessel)
+        _quelle_merken(speicher, konto_id, schluessel, *quelle.get(schluessel, ("", "")))
         if antwort["grund"] in ("", "geaendert"):
             zahlen["aufgenommen" if antwort["grund"] == "" else "geaendert"] += 1
     zahlen["entfernt"] = speicher.termine_abgleichen(konto_id, behalten, von, bis)
     return zahlen
+
+
+def _quelle_merken(speicher: Speicher, konto_id: int, schluessel: tuple[str, str], adresse: str, etag: str) -> None:
+    """Merkt Adresse und ETag eines einmaligen Termins für den Schreibzustand (#76); geschrieben wird hier nichts."""
+    kennung, folge = schluessel
+    if not adresse or folge:
+        return
+    bisher = speicher.schreibzustand(konto_id, kennung, folge)
+    if bisher is None or (bisher["adresse"], bisher["etag"]) != (adresse, etag):
+        speicher.schreibzustand_setzen(konto_id, kennung, folge, adresse=adresse, etag=etag)
 
 
 def konto_einrichten(speicher: Speicher, zugang: Kalender) -> int:

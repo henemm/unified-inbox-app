@@ -59,7 +59,8 @@ def test_kataloge_nennen_jeden_kanal_und_jede_art():
                 | {"gruppe.offen", "gruppe.ja", "gruppe.nein"}
                 | {"zuordnung." + z for z in regeln.ZUORDNUNG_STAENDE if z and z != "vergessen"}
                 | {"grund." + g for g in regeln.VORSCHLAG_GRUENDE} | {"stoerung." + g for g in regeln.ZUSTAND_GRUENDE} | {"vorschlag." + v for v in regeln.VORSCHLAG_STAENDE}
-                | {"verlauf." + v for v in regeln.VERLAUF_PERSON} | {"offen.wartet_auf_mich", "offen.ich_warte"} | set(WORTLAUTE))
+                | {"verlauf." + v for v in regeln.VERLAUF_PERSON} | {"offen.wartet_auf_mich", "offen.ich_warte"} | set(WORTLAUTE)
+                | {"termin_notiz." + t for t in ("anfang", "ende", "zeile", "zeile_ohne_herkunft", "weitere")})
     assert {k for k in texte.KATALOGE["de"] if not k.startswith(("fehler.", "betrieb.", "konnektor.", "google.", "oauth.", "web."))} == erwartet
 
 

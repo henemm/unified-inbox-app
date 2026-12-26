@@ -25,7 +25,7 @@ MEIN_TEXT = "Hallo Anna,\n\nDonnerstag passt mir gut.\n\nRobin"
 
 
 @pytest.fixture
-def bauen(aiohttp_client, speicher, smtp, imap):  # noqa: F811
+def bauen(speicher, aiohttp_client, smtp, imap):  # noqa: F811  # Speicher zuerst: er wird nach dem Dienst geschlossen
     """Baut den Dienst; liefert (Client, Konto, Nummer der Mail, auf die geantwortet wird)."""
     async def dienst():
         postfach = zugang()
