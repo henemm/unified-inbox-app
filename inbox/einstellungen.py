@@ -102,6 +102,8 @@ class Einstellungen:
     zeitzone: str = "Europe/Berlin"  # INBOX_ZEITZONE: Zeitzone der Instanz; in ihr gelten „heute“, „morgen“ und die Tagesgrenzen
     # INBOX_EIGENE_DOMAENEN: kommagetrennte Domänen der eigenen Firma; Adressen dort gelten in Meets und Today als eigen (#93).
     eigene_domaenen: tuple[str, ...] = ()
+    # INBOX_BUCHUNGSTITEL: kommagetrennte Titelanfänge der Buchungslinks; solche Termine gelten in Meets immer als extern (#166).
+    buchungstitel: tuple[str, ...] = ()
 
     # „Wer ist das?“ (#44): Die Suche läuft über `claude -p` (Abo, kein Schlüssel).
     claude_befehl: str = "claude"  # INBOX_CLAUDE_BEFEHL: Befehl oder Pfad von Claude Code; „aus“ schaltet die Suche ab
@@ -247,6 +249,14 @@ def _eigene_domaenen(u) -> tuple[str, ...]:
     return domaenen
 
 
+def _buchungstitel(u) -> tuple[str, ...]:
+    """Titelanfänge klein geschrieben, ohne Leerzeichen am Rand und ohne leere Einträge; ein zu langer verhindert den Start."""
+    anfaenge = tuple(b.strip().lower() for b in u.get("INBOX_BUCHUNGSTITEL", "").split(",") if b.strip())
+    if any(len(b) > 200 for b in anfaenge):
+        raise Fehler("buchungstitel")
+    return anfaenge
+
+
 def laden(umgebung=None) -> Einstellungen:
     u = os.environ if umgebung is None else umgebung
     vorgabe = Einstellungen()
@@ -302,7 +312,7 @@ def laden(umgebung=None) -> Einstellungen:
         antwortfrist_stunden=frist,
         warte_stunden=warte_stunden,
         offen_tage=offen_tage,
-        zeitzone=zeitzone, eigene_domaenen=_eigene_domaenen(u),
+        zeitzone=zeitzone, eigene_domaenen=_eigene_domaenen(u), buchungstitel=_buchungstitel(u),
         postfaecher=_postfaecher(u),
         mail_rueckblick=rueckblick,
         mail_takt=takt,

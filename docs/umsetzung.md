@@ -213,6 +213,7 @@ Was die Sitzungen für Paket 2 (E-Mail, #3) und Paket 3 (Personen, #4) wissen m�
 | `INBOX_OFFEN_TAGE` | `90` | danach gilt eine unbeantwortete Unterhaltung nicht mehr als offen (Paket 3) |
 | `INBOX_ZEITZONE` | `Europe/Berlin` | Zeitzone der Instanz: in ihr gelten „heute“, „morgen“ und die Tagesgrenzen (Paket 8a); eine unbekannte verhindert den Start |
 | `INBOX_EIGENE_DOMAENEN` | leer | kommagetrennte Domänen der eigenen Firma; ihre Adressen gelten in Meets und Today als eigen (#93); eine Angabe, die keine Domäne ist, verhindert den Start |
+| `INBOX_BUCHUNGSTITEL` | leer | kommagetrennte Titelanfänge der Buchungslinks; einmalige Termine, deren Titel so beginnt, gelten in Meets und Today immer als extern (#166); ein Eintrag über 200 Zeichen verhindert den Start |
 
 Jede neue Einstellung kommt in `einstellungen.py` **und** in die Vorlage; ein Test hält beide gleich.
 
@@ -1011,6 +1012,14 @@ Spec: `docs/specs/fast/meets-extern.md`. Stand: Dienst-Teil und Anzeige fertig. 
 - **Web:** `GET /api/termine?extern=0|1`, anderes ergibt `eingabe`.
 - **Nicht dabei:** Konnektor-Werkzeug `termine_lesen` (#76), Seite der Person und Suche (zeigen weiter alle Termine).
 - **Tests:** `tests/test_termine_extern.py`.
+
+## Stand der Technik nach #166 (Meets: Termine aus Buchungslinks immer extern, Dienst-Teil)
+
+Spec: `docs/specs/fast/buchungstermine-extern.md`. Stand: Dienst-Teil fertig; die echten Titelanfänge trägt Claude am Server in die Einstellungen der Instanz ein (nie ins Repo), danach Neustart und Beleg im laufenden Dienst. Keine neue Datenbank-Stufe, keine Änderung der Anzeige.
+
+- **Einstellung:** `INBOX_BUCHUNGSTITEL`, kommagetrennte Titelanfänge (Rand-Leerzeichen und leere Einträge fallen weg, klein geschrieben gespeichert; über 200 Zeichen Fehler `buchungstitel`). Der Dienst reicht sie an den Speicher.
+- **Speicher:** Ein einmaliger Termin (ohne `folge`), dessen Titel mit einem der Anfänge beginnt (ohne Groß- und Kleinschreibung, nur am Titelbeginn), ist ein Buchungstermin: `termine(extern=True)` und `heute` führen ihn immer, mit `extern` wahr und `teilnehmer_unbekannt` falsch, egal welche Beteiligten der Kalender nennt. Serien bleiben ausgeschlossen; die Ausnahmeregel für Claude gilt weiter. Die Prüfung läuft als SQL-Funktion `ist_buchung` in der Abfrage.
+- **Tests:** `tests/test_termine_buchung.py`.
 
 ## Stand der Technik nach #124 (Senden-Schnittstelle)
 
