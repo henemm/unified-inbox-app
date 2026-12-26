@@ -121,6 +121,38 @@ function eingangFiltern(liste, q) {
 // Dieselbe Regel wie `regeln.fehler_betreff` des Dienstes (#191): ein Fehlerwort als ganzes Wort im Betreff.
 const FEHLERWORT = /(?<![\p{L}\p{N}_])(fehlgeschlagen|fehler|nicht\s+erreichbar|failed|failure|error|down)(?![\p{L}\p{N}_])/iu;
 
+// Wie `Speicher._ordnung` des Dienstes (#293): der Eingang nach Dringlichkeit; maßgeblich ist die Bewertung der Unterhaltung,
+// für Rundschreiben nach Listen-Kennzeichen und ohne Bewertung der Bereich nach festen Regeln.
+const ORDNUNG_BEWERTUNG = { wartet_auf_dich: 'braucht_dich', antwort_auf_dich: 'antworten', zur_kenntnis: 'zur_kenntnis', rundschreiben: 'sammel',
+  meldung: 'sammel', meldung_braucht_dich: 'meldung' };
+const ORDNUNG_REGELN = { wartet: 'braucht_dich', persoenlich_neu: 'uebrige', braucht_dich: 'meldung', nichts_zu_tun: 'sammel' };
+
+function ordnungBilden(teile, anzahl) {
+  const gruppen = { meldung: [], braucht_dich: [], antworten: [], zur_kenntnis: [], sammel: [], uebrige: [] };
+  for (const name of ['wartet', 'persoenlich_neu', 'braucht_dich', 'nichts_zu_tun', 'rundschreiben']) {
+    for (const u of teile[name]) {
+      let ziel = name === 'rundschreiben' ? 'sammel' : u.bewertung ? ORDNUNG_BEWERTUNG[u.bewertung.einschaetzung] : ORDNUNG_REGELN[name];
+      // Was der Betreiber persönlich gemacht hat (festgelegter Absender), überstimmt Claude nicht.
+      if (u.bewertung && ziel === 'sammel' && (name === 'wartet' || name === 'persoenlich_neu')
+        && u.persoenlich === 'absender') ziel = ORDNUNG_REGELN[name];
+      gruppen[ziel].push([u, name]);
+    }
+  }
+  const ergebnis = {};
+  for (const [ziel, eintraege] of Object.entries(gruppen)) {
+    eintraege.sort(([a], [b]) => (a.letzte_zeit === b.letzte_zeit ? b.id - a.id : a.letzte_zeit < b.letzte_zeit ? 1 : -1));
+    eintraege.sort(([a], [b]) => !(a.wichtig || a.bewertung?.wichtig) - !(b.wichtig || b.bewertung?.wichtig));
+    const sichtbar = ziel === 'meldung' ? eintraege : eintraege.slice(0, anzahl);
+    ergebnis[ziel] = { zahl: eintraege.length, unterhaltungen: sichtbar.map(([u, name]) => ({ ...u, wartet_auf_dich: name === 'wartet' })) };
+    if (ziel === 'zur_kenntnis' || ziel === 'sammel') {
+      ergebnis[ziel].beispiele = eintraege.filter(([u]) => u.bewertung).map(([u]) => u.bewertung.kurzfassung).slice(0, 2);
+      ergebnis[ziel].unbewertet = eintraege.filter(([u]) => !u.bewertung).length;
+    }
+    if (ziel === 'sammel') ergebnis[ziel].wichtig = eintraege.filter(([u]) => u.bewertung?.wichtig).length;
+  }
+  return ergebnis;
+}
+
 // Wie `Speicher.bereiche` des Dienstes: der Eingang in Bereichen aus dem Vorrat, mit denselben Regeln.
 function bereicheBilden(liste, q) {
   const anzahl = Number(q.get('anzahl')) || ABSCHNITT;
@@ -135,6 +167,7 @@ function bereicheBilden(liste, q) {
   const abschnittVon = (name, bis = anzahl) => teile[name].slice(0, bis).map((u) => ({ ...u, wartet_auf_dich: name === 'wartet' }));
   const braucht = abschnittVon('braucht_dich', undefined);
   return {
+    ordnung: ordnungBilden(teile, anzahl),
     wartet: { zahl: teile.wartet.length, unterhaltungen: abschnittVon('wartet') },
     persoenlich_neu: { zahl: teile.persoenlich_neu.length, unterhaltungen: abschnittVon('persoenlich_neu') },
     meldungen: { zahl: teile.braucht_dich.length + teile.nichts_zu_tun.length, braucht_dich: braucht, nichts_zu_tun: abschnittVon('nichts_zu_tun') },

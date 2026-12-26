@@ -1,7 +1,7 @@
 """Der Eingang in Bereichen (docs/specs/fast/eingang-bereiche.md, #191, AC-1 bis AC-3). Alle Daten sind erfunden.
 
 Antwortform von `Speicher.bereiche` und `GET /api/eingang/bereiche`:
-{wartet: {zahl, unterhaltungen}, persoenlich_neu: {zahl, unterhaltungen},
+{ordnung (#293, siehe test_eingang_ordnung.py), wartet: {zahl, unterhaltungen}, persoenlich_neu: {zahl, unterhaltungen},
  meldungen: {zahl, braucht_dich, nichts_zu_tun}, rundschreiben: {zahl, unterhaltungen}, fehler: [Unterhaltung],
  spaeter: {zahl, unterhaltungen}} (Zurückgestellte, #206).
 """
@@ -199,7 +199,7 @@ async def lesen(dienst, pfad, status=200):
 async def test_route_liefert_bereiche_und_fehler(dienst, faelle):  # AC-1, AC-2
     speicher, f = faelle
     antwort = await lesen(dienst, "/api/eingang/bereiche?anzahl=50")
-    assert set(antwort) == {"wartet", "persoenlich_neu", "meldungen", "rundschreiben", "fehler", "spaeter"}
+    assert set(antwort) == {"ordnung", "wartet", "persoenlich_neu", "meldungen", "rundschreiben", "fehler", "spaeter"}
     assert antwort["spaeter"] == {"zahl": 0, "unterhaltungen": []}
     for name in BEREICHE:
         assert set(antwort[name]) == {"zahl", "unterhaltungen"}, name

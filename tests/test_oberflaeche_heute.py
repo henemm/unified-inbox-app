@@ -362,7 +362,7 @@ async def test_91_mehr_anzeigen_wartet_oeffnet_eingang_mit_filter(dienst, speich
         assert await s.locator(".bereiche ul.eingang .zeichen").count() == 12
         await s.goto(s.url.split("#")[0] + "#/eingang")
         await s.locator(".bereiche h2.abschnitt").first.wait_for()
-        assert t("web.eingang.bereich_wartet") in await s.locator(".bereiche h2.abschnitt").first.inner_text()
+        assert t("web.eingang.gruppe_braucht_dich") in await s.locator(".bereiche h2.abschnitt").first.inner_text()  # #293: Entwurf A
 
 
 @pytest.mark.parametrize("browser", BROWSER)

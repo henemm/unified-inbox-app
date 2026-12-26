@@ -328,6 +328,11 @@ async def einordnung_verwerfen(anfrage: web.Request) -> web.Response:
     return _antwort({"ok": True})
 
 
+async def bewertung_verwerfen(anfrage: web.Request) -> web.Response:
+    anfrage.app[SPEICHER].bewertung_verwerfen(_nummer(anfrage))
+    return _antwort({"ok": True})
+
+
 async def suche(anfrage: web.Request) -> web.Response:
     angaben = _angaben(anfrage, {"q", "vor", "anzahl"})
     return _antwort(anfrage.app[SPEICHER].suche(angaben.get("q", ""), **_abschnitt(angaben)))
@@ -1215,6 +1220,7 @@ def app_bauen(einstellungen: Einstellungen, speicher: Speicher | None = None, ve
     app.router.add_post("/api/herkunft/{id}/bestaetigen", herkunft_bestaetigen, expect_handler=_erwartung)
     app.router.add_post("/api/herkunft/{id}/verwerfen", herkunft_verwerfen, expect_handler=_erwartung)
     app.router.add_post("/api/einordnungen/{id}/verwerfen", einordnung_verwerfen, expect_handler=_erwartung)
+    app.router.add_post("/api/bewertungen/{id}/verwerfen", bewertung_verwerfen, expect_handler=_erwartung)
     app.router.add_post("/api/nachrichten/{id}/antwort", antwort_senden, expect_handler=_erwartung)
     app.router.add_get("/api/nachrichten/{id}/entwuerfe", entwuerfe_liste, expect_handler=_erwartung)
     for pfad, handler in (("/api/nachrichten/{id}/entwuerfe", entwurf_anlegen), ("/api/entwuerfe/{id}/aendern", entwurf_aendern),

@@ -286,7 +286,7 @@ async def test_bisherige_knoepfe_laufen_ueber_den_handgriff(dienst, monat, brows
     async with seite(dienst, browser, HANDY, angemeldet=True, pfad="/#/eingang") as s:
         anfragen = mitschnitt(s)
         await eingang(s)
-        await s.locator(SAMMEL + '[data-bereich="rundschreiben"]').click()
+        await s.locator(SAMMEL + '[data-bereich="sammel"]').click()
         await s.locator(".bereiche h2.bereich-titel").wait_for()
         li = s.locator(".bereiche > ul.eingang > li").filter(has=s.locator(f'a[href="#/unterhaltung/{ziel["id"]}"]'))
         await li.get_by_role("button", name=t("web.eingang.doch")).click()

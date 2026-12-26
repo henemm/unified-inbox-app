@@ -608,6 +608,13 @@ def kurzfassung(titel, text, kanal: str, richtung: str, art: str) -> dict:
     return ergebnis | {"marke": marke}
 
 
+def auszug(text, betreff) -> str:
+    """Auszug einer einzelnen Nachricht nach festen Regeln (#293): der erste Satz ohne Anrede und Zitat, sonst der Betreff."""
+    text = text if isinstance(text, str) else ""
+    titel = " ".join(betreff.split()) if isinstance(betreff, str) else ""
+    return _gekuerzt(_erster_satz(text) or titel)
+
+
 def _zeit(wert: str) -> datetime:
     return datetime.strptime(wert, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
 

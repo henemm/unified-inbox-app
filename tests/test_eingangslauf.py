@@ -143,6 +143,17 @@ def test_bewertete_unterhaltung_fehlt_bis_eine_neue_nachricht_kommt(welt_datei):
     assert len(gefunden) == 1 and gefunden[0]["seit"] == zeit(5)  # seit: die älteste noch nicht bewertete Nachricht
 
 
+def test_verworfene_bewertung_wird_nicht_neu_bestellt_bis_eine_neue_nachricht_kommt(welt_datei):
+    """„Stimmt nicht“ (#293): Claude legt für dieselben Nachrichten keine neue Bewertung an, für neue Post schon."""
+    speicher, nummern, _ = welt_datei
+    u = sorted(sichtbar(speicher, False))[0]
+    bewertet = bewerten(speicher, u)
+    speicher.bewertung_verwerfen(bewertet["id"])
+    assert u not in ids(offen(speicher))
+    neue_nachricht(speicher, nummern, u, zeit(5))
+    assert u in ids(offen(speicher))
+
+
 def test_aelteres_als_drei_tage_wird_nicht_nachgeholt(welt_datei):
     speicher, _, _ = welt_datei
     u = sorted(sichtbar(speicher, False))[0]

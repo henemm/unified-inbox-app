@@ -112,8 +112,9 @@ async def virtueller_passkey(s, verifiziert: bool = True) -> tuple:
 
 
 async def ueberschrift(s) -> str:
-    await s.get_by_role("heading", level=1).wait_for()
-    return (await s.get_by_role("heading", level=1).inner_text()).strip()
+    # Am Rechner steht neben der Liste auch die Vorschau einer Unterhaltung (#293), die Seite ist die erste Überschrift.
+    await s.get_by_role("heading", level=1).first.wait_for()
+    return (await s.get_by_role("heading", level=1).first.inner_text()).strip()
 
 
 async def rahmen_sichtbar(s) -> None:
