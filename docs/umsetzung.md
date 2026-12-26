@@ -25,7 +25,7 @@ Die Pakete sind auf dem Stand der Entscheidungen vom 23.12.2026 ([`adr/0002-zuga
 | 9 | Betrieb | #10 | Server oder Gerät | offen |
 | 10 | iMessage über den iMac | #11 | Server oder Gerät | in Arbeit, aufgeteilt in 10a bis 10d; 10a (Annahme auf dem Server, #46) gebaut, siehe [Stand der Technik](#stand-der-technik-nach-paket-10a-imessage-annahme); 10b (Stille, #47) gebaut; 10c (Programm auf dem iMac, #48) gebaut; 10d (#49, Einrichtungsprogramm und Anleitung) gebaut, Einrichtung am iMac steht aus |
 | 11 | LinkedIn über Beeper | #12 | Cloud: nach Erkundung, dann Server oder Gerät | offen |
-| 12 | Antworten (Ausbaustufe) | #13 | Cloud: nach Erkundung | in Arbeit: Senden-Weg E-Mail mit Ausgangs-Protokoll (#117) gebaut, siehe [Stand der Technik](#stand-der-technik-nach-117-senden-weg-e-mail); Senden-Schnittstelle nur mit Sitzung und Ablage in „Gesendet“ (#124) gebaut, siehe [Stand der Technik](#stand-der-technik-nach-124-senden-schnittstelle); Entwürfe im Speicher mit Schutzprüfung (#119, Teil 1) gebaut, siehe [Stand der Technik](#stand-der-technik-nach-119-entwürfe-teil-1-speicher-und-prüfung); Web-Routen für Entwürfe (#201) gebaut, siehe [Stand der Technik](#stand-der-technik-nach-201-web-routen-für-entwürfe); Unterhaltung mit Entwurfskarte, eigener Antwort und Senden mit Rückfrage (#120) gebaut, siehe [Stand der Technik](#stand-der-technik-nach-120-antworten-in-der-unterhaltung); Konnektor-Werkzeug (#178), Ausgang (#181), Setup „Antworten“ (#182), Chat-Kanäle offen |
+| 12 | Antworten (Ausbaustufe) | #13 | Cloud: nach Erkundung | in Arbeit: Senden-Weg E-Mail mit Ausgangs-Protokoll (#117) gebaut, siehe [Stand der Technik](#stand-der-technik-nach-117-senden-weg-e-mail); Senden-Schnittstelle nur mit Sitzung und Ablage in „Gesendet“ (#124) gebaut, siehe [Stand der Technik](#stand-der-technik-nach-124-senden-schnittstelle); Entwürfe im Speicher mit Schutzprüfung (#119, Teil 1) gebaut, siehe [Stand der Technik](#stand-der-technik-nach-119-entwürfe-teil-1-speicher-und-prüfung); Web-Routen für Entwürfe (#201) gebaut, siehe [Stand der Technik](#stand-der-technik-nach-201-web-routen-für-entwürfe); Unterhaltung mit Entwurfskarte, eigener Antwort und Senden mit Rückfrage (#120) gebaut, siehe [Stand der Technik](#stand-der-technik-nach-120-antworten-in-der-unterhaltung); Setup „Antworten“ (#182) gebaut, siehe [Stand der Technik](#stand-der-technik-nach-182-setup-antworten); Konnektor-Werkzeuge `antwort_vorbereiten` und `antwort_entwerfen` (#178) gebaut, siehe [Stand der Technik](#stand-der-technik-nach-178-konnektor-werkzeuge-für-antworten); Ausgang (#181), Chat-Kanäle offen |
 | 13a | LinkedIn abrufen (Kontakte, Nachrichten) | #39 (Vorhaben #25) | Cloud | gebaut, siehe [Stand der Technik](#stand-der-technik-nach-paket-13a-linkedin-abrufen); Verzug am echten Konto noch nicht gemessen |
 | 13b | LinkedIn-Kontakte mit Personen abgleichen | #36 (Vorhaben #25) | Cloud: sofort, dann Server oder Gerät | gebaut, siehe [Stand der Technik](#stand-der-technik-nach-paket-13b-abgleich-mit-linkedin-kontakten); Seiten dazu kommen mit #5 |
 | 14a | „Wer ist das?“: Suchwörter, Quellenprüfung, Bestätigen, Verlauf | #37 (Vorhaben #25) | Cloud: sofort, dann Server oder Gerät | in Arbeit |
@@ -213,6 +213,7 @@ Was die Sitzungen für Paket 2 (E-Mail, #3) und Paket 3 (Personen, #4) wissen m�
 | `INBOX_OFFEN_TAGE` | `90` | danach gilt eine unbeantwortete Unterhaltung nicht mehr als offen (Paket 3) |
 | `INBOX_ZEITZONE` | `Europe/Berlin` | Zeitzone der Instanz: in ihr gelten „heute“, „morgen“ und die Tagesgrenzen (Paket 8a); eine unbekannte verhindert den Start |
 | `INBOX_EIGENE_DOMAENEN` | leer | kommagetrennte Domänen der eigenen Firma; ihre Adressen gelten in Meets und Today als eigen (#93); eine Angabe, die keine Domäne ist, verhindert den Start |
+| `INBOX_BUCHUNGSTITEL` | leer | kommagetrennte Titelanfänge der Buchungslinks; einmalige Termine, deren Titel so beginnt, gelten in Meets und Today immer als extern (#166); ein Eintrag über 200 Zeichen verhindert den Start |
 
 Jede neue Einstellung kommt in `einstellungen.py` **und** in die Vorlage; ein Test hält beide gleich.
 
@@ -1012,6 +1013,14 @@ Spec: `docs/specs/fast/meets-extern.md`. Stand: Dienst-Teil und Anzeige fertig. 
 - **Nicht dabei:** Konnektor-Werkzeug `termine_lesen` (#76), Seite der Person und Suche (zeigen weiter alle Termine).
 - **Tests:** `tests/test_termine_extern.py`.
 
+## Stand der Technik nach #166 (Meets: Termine aus Buchungslinks immer extern, Dienst-Teil)
+
+Spec: `docs/specs/fast/buchungstermine-extern.md`. Stand: Dienst-Teil fertig; die echten Titelanfänge trägt Claude am Server in die Einstellungen der Instanz ein (nie ins Repo), danach Neustart und Beleg im laufenden Dienst. Keine neue Datenbank-Stufe, keine Änderung der Anzeige.
+
+- **Einstellung:** `INBOX_BUCHUNGSTITEL`, kommagetrennte Titelanfänge (Rand-Leerzeichen und leere Einträge fallen weg, klein geschrieben gespeichert; über 200 Zeichen Fehler `buchungstitel`). Der Dienst reicht sie an den Speicher.
+- **Speicher:** Ein einmaliger Termin (ohne `folge`), dessen Titel mit einem der Anfänge beginnt (ohne Groß- und Kleinschreibung, nur am Titelbeginn), ist ein Buchungstermin: `termine(extern=True)` und `heute` führen ihn immer, mit `extern` wahr und `teilnehmer_unbekannt` falsch, egal welche Beteiligten der Kalender nennt. Serien bleiben ausgeschlossen; die Ausnahmeregel für Claude gilt weiter. Die Prüfung läuft als SQL-Funktion `ist_buchung` in der Abfrage.
+- **Tests:** `tests/test_termine_buchung.py`.
+
 ## Stand der Technik nach #124 (Senden-Schnittstelle)
 
 Spec: `docs/specs/fast/antworten-senden-schnittstelle.md`. Der Senden-Weg aus #117 bekommt seine einzige Tür in der Web-Schnittstelle und legt nach dem Senden eine Kopie in „Gesendet“ ab. Eine Seite zum Senden gibt es noch nicht.
@@ -1053,7 +1062,7 @@ Spec: `docs/specs/fast/stilprofil.md` (#118). Grundlage für spätere Entwürfe;
 - **Schnittstelle:** `GET /api/stil`, `GET /api/personen/{id}/stil` → `{stil}`; `POST /api/stil/aendern` und `/api/personen/{id}/stil/aendern` (`{merkmal, wert}`), `POST …/stil/zuruecksetzen` (`{merkmal}` oder `{}` für alle). Konnektor: `stil_lesen` (optional `person`), nur lesen; kein Werkzeug zum Ändern.
 - **Messung:** `stil_messen()` sagt Anredewort, Gruß und Du/Sie jeder gesendeten Mail aus dem Profil der früheren Mails voraus; Bericht je Merkmal `{treffer, versuche, quote}`, ohne Inhalte. Gemessen wird nur, wo das Profil einen Wert hatte. Die Messung auf der echten Instanz (AC-9 der Spec) ist als #133 abgetrennt; hier sind nur das Werkzeug und seine Tests fertig.
 - **Tests:** `tests/test_stil.py`.
-- **Oberfläche (#121, gebaut):** Abschnitt „Dein Stil mit {Name}“ an der Person vor „Notiz“ mit Ändern und „Wie ermittelt“, Satz unter „Nicht für Claude“; nur `app.js`, `app.css` und Texte `web.stil.*`, kein Dienst- oder Schemawechsel. Spec: `docs/specs/fast/antworten-web-stil-setup.md`, Tests: `tests/test_oberflaeche_stil.py`. Setup-Abschnitt „Antworten“ (#182) und Ausgang (#181) folgen.
+- **Oberfläche (#121, gebaut):** Abschnitt „Dein Stil mit {Name}“ an der Person vor „Notiz“ mit Ändern und „Wie ermittelt“, Satz unter „Nicht für Claude“; nur `app.js`, `app.css` und Texte `web.stil.*`, kein Dienst- oder Schemawechsel. Spec: `docs/specs/fast/antworten-web-stil-setup.md`, Tests: `tests/test_oberflaeche_stil.py`. Setup-Abschnitt „Antworten“ (#182) gebaut, Ausgang (#181) folgt.
 
 ## Stand der Technik nach #119 (Entwürfe, Teil 1: Speicher und Prüfung)
 
@@ -1073,15 +1082,35 @@ Spec: `docs/specs/fast/antworten-web-routen-entwuerfe.md` (#201, abgeschnitten a
 - **Genau einmal:** Ein schon benutzter Einmal-Schlüssel liefert den gespeicherten Eintrag und setzt `gesendet` nach, falls der erste Aufruf davor abbrach. Die Sperre je Entwurf (`ENTWURF_SENDET`, je laufendem Dienst) gibt einem gleichzeitigen zweiten Aufruf `laeuft` (409, `Retry-After`).
 - **Tests:** `tests/test_entwuerfe_web.py`.
 
+## Stand der Technik nach #178 (Konnektor-Werkzeuge für Antworten)
+
+Spec: `docs/specs/fast/antwort-entwerfen-konnektor.md` (#178). Keine neue Datenbank-Stufe.
+
+- **Werkzeuge:** `antwort_vorbereiten` (nur lesen: Mail, fester Empfänger, Stilprofil, bis zu 3 frühere Mails des Betreibers an die Person) und `antwort_entwerfen` (`nachricht`, `text`, `belege`, optional `annahmen`; ruft `Speicher.entwurf_anlegen(..., "claude", ...)`). Kein Feld für Empfänger, Kopie, Konto, Betreff oder Anhang; kein Werkzeug sendet.
+- **Speicher:** neue lesende Methode `antwort_vorlagen`.
+- **Texte:** `konnektor.werkzeug.antwort_*`, `konnektor.antwort.*`, `konnektor.entwurf.*` (Funde je Art), `fehler.gesperrt_entwurf`.
+- **Tests:** `tests/test_antwort_konnektor.py`.
+
 ## Stand der Technik nach #193 (Handgriffe im Eingang, Teil 1)
 
 Spec: `docs/specs/fast/handgriffe-eingang.md` (#193, Teil von Epic #168). Nur Oberfläche und Textkatalog; Dienst und Speicher (#192) bleiben unverändert.
 
 - **Handgriffe:** „Erledigt“, „Nicht persönlich“ und „Doch persönlich“ laufen über `POST /api/unterhaltungen/{id}/handgriff`; Rückgängig über `POST /api/handgriffe/{id}/zurueck`. Der Hinweis mit „Rückgängig“ bleibt 8 Sekunden.
-- **Bedienung:** Wischen nach rechts erledigt sofort (Handybreite, ohne Zwischenknopf); die Leiste der Unterhaltung zeigt „Erledigt“ und „Nicht persönlich“ bzw. „Doch persönlich“. Tasten am Rechner: E, N, P, Z, J, K und ? (Hilfe „Tasten im Eingang“); S und W sind noch ohne Wirkung (#206, #207).
+- **Bedienung:** Wischen nach rechts erledigt sofort (Handybreite, ohne Zwischenknopf); die Leiste der Unterhaltung zeigt „Erledigt“ und „Nicht persönlich“ bzw. „Doch persönlich“. Tasten am Rechner: E, N, P, Z, J, K, W (Wichtig, #207) und ? (Hilfe „Tasten im Eingang“); S ist noch ohne Wirkung (#206).
 - **Fehler:** Schlägt ein Aufruf fehl, bleibt die Zeile stehen, die Meldung erscheint am Ort, es gibt kein Rückgängig.
 - **Texte:** Textkatalog Deutsch und Englisch (`texte_de.py`, `texte_en.py`).
 - **Tests:** `tests/test_oberflaeche_handgriffe.py` (Browser, erfundene Daten).
+
+## Stand der Technik nach #206 (Handgriff Später, Speicher und Dienst)
+
+Spec: `docs/specs/fast/handgriff-spaeter-dienst.md` (#206, Teil 2a von #193, Epic #168). Nur Speicher und Dienst; die Oberfläche (Wischen, Blatt, Taste S, Zeile unter „Gesammelt“) folgt mit #213.
+
+- **Später:** `POST /api/unterhaltungen/{id}/handgriff` mit `{"art": "spaeter", "bis": …, "ohne_antwort": …}` stellt eine Unterhaltung zurück (`bis` in der Zukunft, höchstens ein Jahr voraus). Fehler: `handgriff_bis`, `handgriff_ohne_antwort` (Texte Deutsch und Englisch).
+- **Eingang:** Zurückgestellte stehen in `GET /api/eingang/bereiche` nur im neuen Abschnitt `spaeter` und zählen in „Wartet auf dich“ nicht mit. Sie kommen beim Lesen zurück, sobald `bis` erreicht ist oder eine neue eingehende Nachricht kam, mit der Marke `spaeter.wieder_da`.
+- **Ablösung:** Jeder weitere Handgriff an der Unterhaltung löst ein geltendes Später ab; ein erneutes Später ersetzt das alte. Die Rücknahme holt die Unterhaltung ohne Marke zurück.
+- **Datenbank:** Stufe 26 (`handgriffe.bis`, `handgriffe.ohne_antwort`), bestehende Daten bleiben erhalten. Einzelheiten in `docs/datenmodell.md`.
+- **Offen:** `ohne_antwort` wird vorerst nur festgehalten und geprüft; eine eigene Wirkung beim Zurückkommen hat es noch nicht (die Spec #206 legt keine fest).
+- **Tests:** `tests/test_handgriffe.py`, `tests/test_eingang_bereiche.py` (erfundene Daten).
 
 ## Stand der Technik nach #170 (Kanal und Verweis im Eingang)
 
@@ -1099,3 +1128,12 @@ Spec: `docs/specs/fast/antworten-web-unterhaltung.md`. Oberfläche in `inbox/obe
 - **Lesefelder (nur Sitzung):** `Speicher.unterhaltung` trägt für den Betreiber `entwuerfe` (Mails mit offenem Entwurf, auch veraltet); `Speicher.heute` trägt an jeder Zeile von `wartet_auf_mich` `entwurf_bereit` (offen und nicht veraltet). Mit `fuer_claude` fehlen beide.
 - **Seite:** `antwortenZeigen` setzt nach jedem Laden Karten (`.entwurf`), „Deine Antwort“ (`.eigene-antwort`) und „Gesendet an …“ (`.gesendet`) unter die geladenen Mails; Verwerfen, „Als Entwurf behalten“ und Senden laden die Unterhaltung neu. Die Rückfrage ist der gemeinsame Baustein `rueckfrage` aus `hinweise.js`; ein zweiter Tipp während des Aufrufs sendet nicht erneut.
 - **Tests:** `tests/test_oberflaeche_antworten.py`, `tests/test_entwuerfe_web.py::test_lesefelder_nur_fuer_sitzung`, `tests/test_texte.py`.
+
+## Stand der Technik nach #182 (Setup „Antworten“)
+
+Spec: `docs/specs/fast/antworten-setup-abschnitt.md`. Teil von #9, abgetrennt von #121; der Ausgang folgt mit #181.
+
+- **Speicher:** Schema-Stufe 27, Tabelle `app_einstellungen (schluessel, wert, geaendert)`. `antworten_lesen(wer)` → `{"vorbereiten": bool}` (ohne gespeicherten Wert: an), `antworten_aendern(vorbereiten, wer)` schreibt und vermerkt im Verlauf (Gegenstand `einstellung`); beide nur für den Betreiber. Wer den Schalter beim morgendlichen Vorbereiten auswertet, kommt mit dem Vorbereiten.
+- **Schnittstelle:** `GET /api/antworten` → `{vorbereiten, konten: [{kurzname, name, senden}]}` (nur Mail-Konten; `senden`: das Postfach gleichen Kurznamens hat SMTP in den Einstellungen der Instanz, nie Zugangsdaten); `POST /api/antworten/aendern` mit genau `{"vorbereiten": true|false}`, sonst 400. Schreibend mit Sitzung nur von der eigenen Seite (Origin).
+- **Seite:** Abschnitt `[data-abschnitt="antworten"]` in den Einstellungen direkt nach „Gruppen“; `stilZeile`/`stilBlock` haben einen optionalen Titel und zeigen mit Titel eine Zeile auch ohne Wert („–“); an der Person unverändert. Texte `web.antworten.*`; Betriebsdoku „Senden einrichten“ in `docs/betrieb.md`.
+- **Tests:** `tests/test_antworten_einstellungen.py`, `tests/test_oberflaeche_antworten_setup.py`.

@@ -1,0 +1,127 @@
+============================= test session starts ==============================
+platform darwin -- Python 3.13.18, pytest-9.2.0, pluggy-1.7.0
+rootdir: /Users/hem/Developer/unified-inbox-app/.claude/worktrees/tingly-tumbling-adleman
+configfile: pytest.ini
+plugins: aiohttp-1.1.1, asyncio-1.5.0
+asyncio: mode=Mode.AUTO, debug=False, asyncio_default_fixture_loop_scope=function, asyncio_default_test_loop_scope=function
+collected 61 items
+
+tests/test_handgriffe.py .FFFFFFF.F..........F..FFFFFFFFFFFFFFFFFF.F     [ 70%]
+tests/test_eingang_bereiche.py .......F....EEEEEE                        [100%]
+
+==================================== ERRORS ====================================
+_______ ERROR at setup of test_zurueckgestellte_stehen_nur_unter_spaeter _______
+E   TypeError: Speicher.handgriff() got an unexpected keyword argument 'bis'
+_ ERROR at setup of test_zurueckgestellte_zaehlen_in_wartet_auf_dich_nicht_mit _
+E   TypeError: Speicher.handgriff() got an unexpected keyword argument 'bis'
+____________ ERROR at setup of test_rueckkehr_wenn_bis_erreicht_ist ____________
+E   TypeError: Speicher.handgriff() got an unexpected keyword argument 'bis'
+_______ ERROR at setup of test_rueckkehr_bei_neuer_eingehender_nachricht _______
+E   TypeError: Speicher.handgriff() got an unexpected keyword argument 'bis'
+__________ ERROR at setup of test_ruecknahme_holt_ohne_marke_zurueck ___________
+E   TypeError: Speicher.handgriff() got an unexpected keyword argument 'bis'
+___________ ERROR at setup of test_route_zeigt_den_abschnitt_spaeter ___________
+E   TypeError: Speicher.handgriff() got an unexpected keyword argument 'bis'
+=================================== FAILURES ===================================
+E   KeyError: 'bis'
+/Users/hem/Developer/unified-inbox-app/.claude/worktrees/tingly-tumbling-adleman/tests/test_handgriffe.py:75: KeyError: 'bis'
+E   TypeError: Speicher.handgriff() got an unexpected keyword argument 'bis'
+/Users/hem/Developer/unified-inbox-app/.claude/worktrees/tingly-tumbling-adleman/tests/test_handgriffe.py:67: TypeError: Speicher.handgriff() got an unexpected keyword argument 'bis'
+E   KeyError: 'bis'
+/Users/hem/Developer/unified-inbox-app/.claude/worktrees/tingly-tumbling-adleman/tests/test_handgriffe.py:75: KeyError: 'bis'
+E   KeyError: 'bis'
+/Users/hem/Developer/unified-inbox-app/.claude/worktrees/tingly-tumbling-adleman/tests/test_handgriffe.py:75: KeyError: 'bis'
+E   KeyError: 'bis'
+/Users/hem/Developer/unified-inbox-app/.claude/worktrees/tingly-tumbling-adleman/tests/test_handgriffe.py:75: KeyError: 'bis'
+E   KeyError: 'bis'
+/Users/hem/Developer/unified-inbox-app/.claude/worktrees/tingly-tumbling-adleman/tests/test_handgriffe.py:75: KeyError: 'bis'
+E   KeyError: 'bis'
+/Users/hem/Developer/unified-inbox-app/.claude/worktrees/tingly-tumbling-adleman/tests/test_handgriffe.py:75: KeyError: 'bis'
+E   TypeError: Speicher.handgriff() got an unexpected keyword argument 'bis'
+/Users/hem/Developer/unified-inbox-app/.claude/worktrees/tingly-tumbling-adleman/tests/test_handgriffe.py:90: TypeError: Speicher.handgriff() got an unexpected keyword argument 'bis'
+E   TypeError: Speicher.handgriff() got an unexpected keyword argument 'bis'
+/Users/hem/Developer/unified-inbox-app/.claude/worktrees/tingly-tumbling-adleman/tests/test_handgriffe.py:224: TypeError: Speicher.handgriff() got an unexpected keyword argument 'bis'
+E   KeyError: 'spaeter'
+/Users/hem/Developer/unified-inbox-app/.claude/worktrees/tingly-tumbling-adleman/tests/test_handgriffe.py:272: KeyError: 'spaeter'
+E   TypeError: Speicher.handgriff() got an unexpected keyword argument 'bis'
+/Users/hem/Developer/unified-inbox-app/.claude/worktrees/tingly-tumbling-adleman/tests/test_handgriffe.py:287: TypeError: Speicher.handgriff() got an unexpected keyword argument 'bis'
+E   TypeError: Speicher.handgriff() got an unexpected keyword argument 'bis'
+/Users/hem/Developer/unified-inbox-app/.claude/worktrees/tingly-tumbling-adleman/tests/test_handgriffe.py:287: TypeError: Speicher.handgriff() got an unexpected keyword argument 'bis'
+E   TypeError: Speicher.handgriff() got an unexpected keyword argument 'bis'
+/Users/hem/Developer/unified-inbox-app/.claude/worktrees/tingly-tumbling-adleman/tests/test_handgriffe.py:287: TypeError: Speicher.handgriff() got an unexpected keyword argument 'bis'
+E   TypeError: Speicher.handgriff() got an unexpected keyword argument 'bis'
+/Users/hem/Developer/unified-inbox-app/.claude/worktrees/tingly-tumbling-adleman/tests/test_handgriffe.py:287: TypeError: Speicher.handgriff() got an unexpected keyword argument 'bis'
+E   TypeError: Speicher.handgriff() got an unexpected keyword argument 'bis'
+/Users/hem/Developer/unified-inbox-app/.claude/worktrees/tingly-tumbling-adleman/tests/test_handgriffe.py:287: TypeError: Speicher.handgriff() got an unexpected keyword argument 'bis'
+E   TypeError: Speicher.handgriff() got an unexpected keyword argument 'bis'
+/Users/hem/Developer/unified-inbox-app/.claude/worktrees/tingly-tumbling-adleman/tests/test_handgriffe.py:287: TypeError: Speicher.handgriff() got an unexpected keyword argument 'bis'
+E   TypeError: Speicher.handgriff() got an unexpected keyword argument 'bis'
+/Users/hem/Developer/unified-inbox-app/.claude/worktrees/tingly-tumbling-adleman/tests/test_handgriffe.py:287: TypeError: Speicher.handgriff() got an unexpected keyword argument 'bis'
+E   TypeError: Speicher.handgriff() got an unexpected keyword argument 'bis'
+/Users/hem/Developer/unified-inbox-app/.claude/worktrees/tingly-tumbling-adleman/tests/test_handgriffe.py:287: TypeError: Speicher.handgriff() got an unexpected keyword argument 'bis'
+E   TypeError: Speicher.handgriff() got an unexpected keyword argument 'bis'
+/Users/hem/Developer/unified-inbox-app/.claude/worktrees/tingly-tumbling-adleman/tests/test_handgriffe.py:287: TypeError: Speicher.handgriff() got an unexpected keyword argument 'bis'
+E   Failed: DID NOT RAISE Fehler
+/Users/hem/Developer/unified-inbox-app/.claude/worktrees/tingly-tumbling-adleman/tests/test_handgriffe.py:294: Failed: DID NOT RAISE Fehler
+E   TypeError: Speicher.handgriff() got an unexpected keyword argument 'bis'
+/Users/hem/Developer/unified-inbox-app/.claude/worktrees/tingly-tumbling-adleman/tests/test_handgriffe.py:309: TypeError: Speicher.handgriff() got an unexpected keyword argument 'bis'
+E   TypeError: Speicher.handgriff() got an unexpected keyword argument 'bis'
+/Users/hem/Developer/unified-inbox-app/.claude/worktrees/tingly-tumbling-adleman/tests/test_handgriffe.py:326: TypeError: Speicher.handgriff() got an unexpected keyword argument 'bis'
+E   TypeError: Speicher.handgriff() got an unexpected keyword argument 'bis'
+/Users/hem/Developer/unified-inbox-app/.claude/worktrees/tingly-tumbling-adleman/tests/test_handgriffe.py:337: TypeError: Speicher.handgriff() got an unexpected keyword argument 'bis'
+E   TypeError: Speicher.handgriff() got an unexpected keyword argument 'bis'
+/Users/hem/Developer/unified-inbox-app/.claude/worktrees/tingly-tumbling-adleman/tests/test_handgriffe.py:348: TypeError: Speicher.handgriff() got an unexpected keyword argument 'bis'
+E   TypeError: Speicher.handgriff() got an unexpected keyword argument 'bis'
+/Users/hem/Developer/unified-inbox-app/.claude/worktrees/tingly-tumbling-adleman/tests/test_handgriffe.py:366: TypeError: Speicher.handgriff() got an unexpected keyword argument 'bis'
+E   KeyError: 'fehler.handgriff_bis'
+/Users/hem/Developer/unified-inbox-app/.claude/worktrees/tingly-tumbling-adleman/tests/test_handgriffe.py:376: KeyError: 'fehler.handgriff_bis'
+E   assert 25 == 26
+     +  where 25 = len(("\n    -- Der Stand zählt bei jeder wirksamen Änderung weiter („gibt es Neues?“).\n    CREATE TABLE stand (id INTEGER...L DEFAULT '', wer TEXT NOT NULL);\n    CREATE INDEX nachschlagen_person ON nachschlagen(person_id, stand);\n    ", ...))
+     +    where ("\n    -- Der Stand zählt bei jeder wirksamen Änderung weiter („gibt es Neues?“).\n    CREATE TABLE stand (id INTEGER...L DEFAULT '', wer TEXT NOT NULL);\n    CREATE INDEX nachschlagen_person ON nachschlagen(person_id, stand);\n    ", ...) = speicher_modul.SCHEMA
+/Users/hem/Developer/unified-inbox-app/.claude/worktrees/tingly-tumbling-adleman/tests/test_handgriffe.py:382: assert 25 == 26
+E   AssertionError: assert 200 == 400
+     +  where 200 = <ClientResponse(http://127.0.0.1:50925/api/unterhaltungen/1/handgriff) [200 OK]>\n<CIMultiDictProxy('Content-Type': 'ap...o-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'X-Robots-Tag': 'noindex, nofollow')>\n.status
+/Users/hem/Developer/unified-inbox-app/.claude/worktrees/tingly-tumbling-adleman/tests/test_handgriffe.py:442: AssertionError: assert 200 == 400
+E   AssertionError: assert {'fehler', 'm...en', 'wartet'} == {'fehler', 'm...er', 'wartet'}
+      
+      Extra items in the right set:
+      'spaeter'
+      Use -v to get more diff
+/Users/hem/Developer/unified-inbox-app/.claude/worktrees/tingly-tumbling-adleman/tests/test_eingang_bereiche.py:202: AssertionError: assert {'fehler', 'm...en', 'wartet'} == {'fehler', 'm...er', 'wartet'}
+=========================== short test summary info ============================
+FAILED tests/test_handgriffe.py::test_jeder_handgriff_erzeugt_genau_einen_eintrag_mit_den_merkmalen[erledigt]
+FAILED tests/test_handgriffe.py::test_jeder_handgriff_erzeugt_genau_einen_eintrag_mit_den_merkmalen[spaeter]
+FAILED tests/test_handgriffe.py::test_jeder_handgriff_erzeugt_genau_einen_eintrag_mit_den_merkmalen[nicht_persoenlich]
+FAILED tests/test_handgriffe.py::test_jeder_handgriff_erzeugt_genau_einen_eintrag_mit_den_merkmalen[doch_persoenlich]
+FAILED tests/test_handgriffe.py::test_jeder_handgriff_erzeugt_genau_einen_eintrag_mit_den_merkmalen[wichtig]
+FAILED tests/test_handgriffe.py::test_jeder_handgriff_erzeugt_genau_einen_eintrag_mit_den_merkmalen[original_antworten]
+FAILED tests/test_handgriffe.py::test_jeder_handgriff_erzeugt_genau_einen_eintrag_mit_den_merkmalen[stimmt_nicht]
+FAILED tests/test_handgriffe.py::test_kein_nachrichtentext_im_protokoll - Typ...
+FAILED tests/test_handgriffe.py::test_ruecknahme_ohne_wirkung_markiert_nur_und_liste_filtert
+FAILED tests/test_handgriffe.py::test_spaeter_setzen_traegt_bis_und_zeigt_die_marke
+FAILED tests/test_handgriffe.py::test_spaeter_ohne_gueltiges_bis_wird_abgelehnt[None]
+FAILED tests/test_handgriffe.py::test_spaeter_ohne_gueltiges_bis_wird_abgelehnt[morgen]
+FAILED tests/test_handgriffe.py::test_spaeter_ohne_gueltiges_bis_wird_abgelehnt[2026-13-40T10:00:00Z]
+FAILED tests/test_handgriffe.py::test_spaeter_ohne_gueltiges_bis_wird_abgelehnt[2027-01-05T10:00:00]
+FAILED tests/test_handgriffe.py::test_spaeter_ohne_gueltiges_bis_wird_abgelehnt[5]
+FAILED tests/test_handgriffe.py::test_spaeter_ohne_gueltiges_bis_wird_abgelehnt[True]
+FAILED tests/test_handgriffe.py::test_spaeter_ohne_gueltiges_bis_wird_abgelehnt[2026-12-25T18:58:26Z]
+FAILED tests/test_handgriffe.py::test_spaeter_ohne_gueltiges_bis_wird_abgelehnt[2026-12-25T19:58:25Z]
+FAILED tests/test_handgriffe.py::test_spaeter_ohne_gueltiges_bis_wird_abgelehnt[2028-01-29T19:58:26Z]
+FAILED tests/test_handgriffe.py::test_spaeter_ohne_bis_und_bis_bei_anderer_art
+FAILED tests/test_handgriffe.py::test_ohne_antwort_nur_wenn_die_letzte_nachricht_ausgehend_ist
+FAILED tests/test_handgriffe.py::test_rueckkehr_wenn_bis_erreicht_ist - TypeE...
+FAILED tests/test_handgriffe.py::test_rueckkehr_bei_neuer_eingehender_nachricht_aber_nicht_bei_eigener
+FAILED tests/test_handgriffe.py::test_weiterer_handgriff_loest_das_spaeter_ab
+FAILED tests/test_handgriffe.py::test_ruecknahme_des_spaeter - TypeError: Spe...
+FAILED tests/test_handgriffe.py::test_fehlertexte_des_spaeter_in_beiden_sprachen
+FAILED tests/test_handgriffe.py::test_bestehende_datenbank_wird_ohne_verlust_auf_stufe_26_migriert
+FAILED tests/test_handgriffe.py::test_dienst_spaeter_mit_bis_und_ohne_antwort
+FAILED tests/test_eingang_bereiche.py::test_route_liefert_bereiche_und_fehler
+ERROR tests/test_eingang_bereiche.py::test_zurueckgestellte_stehen_nur_unter_spaeter
+ERROR tests/test_eingang_bereiche.py::test_zurueckgestellte_zaehlen_in_wartet_auf_dich_nicht_mit
+ERROR tests/test_eingang_bereiche.py::test_rueckkehr_wenn_bis_erreicht_ist - ...
+ERROR tests/test_eingang_bereiche.py::test_rueckkehr_bei_neuer_eingehender_nachricht
+ERROR tests/test_eingang_bereiche.py::test_ruecknahme_holt_ohne_marke_zurueck
+ERROR tests/test_eingang_bereiche.py::test_route_zeigt_den_abschnitt_spaeter
+=================== 29 failed, 26 passed, 6 errors in 0.81s ====================

@@ -1,0 +1,37 @@
+============================= test session starts ==============================
+platform darwin -- Python 3.13.18, pytest-9.2.0, pluggy-1.7.0
+rootdir: /Users/hem/Developer/unified-inbox-app/.claude/worktrees/issue-93-meets-anzeige/.claude/worktrees/issue-166-buchungstermine
+configfile: pytest.ini
+plugins: aiohttp-1.1.1, asyncio-1.5.0
+asyncio: mode=Mode.AUTO, debug=False, asyncio_default_fixture_loop_scope=function, asyncio_default_test_loop_scope=function
+collected 8 items
+
+tests/test_termine_buchung.py FFFFFFFF                                   [100%]
+
+=================================== FAILURES ===================================
+E   TypeError: Speicher.__init__() got an unexpected keyword argument 'buchungstitel'
+/Users/hem/Developer/unified-inbox-app/.claude/worktrees/issue-93-meets-anzeige/.claude/worktrees/issue-166-buchungstermine/tests/test_termine_buchung.py:16: TypeError: Speicher.__init__() got an unexpected keyword argument 'buchungstitel'
+E   TypeError: Speicher.__init__() got an unexpected keyword argument 'buchungstitel'
+/Users/hem/Developer/unified-inbox-app/.claude/worktrees/issue-93-meets-anzeige/.claude/worktrees/issue-166-buchungstermine/tests/test_termine_buchung.py:16: TypeError: Speicher.__init__() got an unexpected keyword argument 'buchungstitel'
+E   TypeError: Speicher.__init__() got an unexpected keyword argument 'buchungstitel'
+/Users/hem/Developer/unified-inbox-app/.claude/worktrees/issue-93-meets-anzeige/.claude/worktrees/issue-166-buchungstermine/tests/test_termine_buchung.py:16: TypeError: Speicher.__init__() got an unexpected keyword argument 'buchungstitel'
+E   TypeError: Speicher.__init__() got an unexpected keyword argument 'buchungstitel'
+/Users/hem/Developer/unified-inbox-app/.claude/worktrees/issue-93-meets-anzeige/.claude/worktrees/issue-166-buchungstermine/tests/test_termine_buchung.py:16: TypeError: Speicher.__init__() got an unexpected keyword argument 'buchungstitel'
+E   AttributeError: 'Einstellungen' object has no attribute 'buchungstitel'
+/Users/hem/Developer/unified-inbox-app/.claude/worktrees/issue-93-meets-anzeige/.claude/worktrees/issue-166-buchungstermine/tests/test_termine_buchung.py:62: AttributeError: 'Einstellungen' object has no attribute 'buchungstitel'
+E   TypeError: Einstellungen.__init__() got an unexpected keyword argument 'buchungstitel'
+/Users/hem/Developer/unified-inbox-app/.claude/worktrees/issue-93-meets-anzeige/.claude/worktrees/issue-166-buchungstermine/tests/test_termine_buchung.py:77: TypeError: Einstellungen.__init__() got an unexpected keyword argument 'buchungstitel'
+E   TypeError: Speicher.__init__() got an unexpected keyword argument 'buchungstitel'
+/Users/hem/Developer/unified-inbox-app/.claude/worktrees/issue-93-meets-anzeige/.claude/worktrees/issue-166-buchungstermine/tests/test_termine_buchung.py:16: TypeError: Speicher.__init__() got an unexpected keyword argument 'buchungstitel'
+E   TypeError: Speicher.__init__() got an unexpected keyword argument 'buchungstitel'
+/Users/hem/Developer/unified-inbox-app/.claude/worktrees/issue-93-meets-anzeige/.claude/worktrees/issue-166-buchungstermine/tests/test_termine_buchung.py:16: TypeError: Speicher.__init__() got an unexpected keyword argument 'buchungstitel'
+=========================== short test summary info ============================
+FAILED tests/test_termine_buchung.py::test_buchungstermin_ohne_teilnehmer_ist_extern_und_bekannt
+FAILED tests/test_termine_buchung.py::test_vergleich_ohne_gross_und_kleinschreibung_nur_am_anfang
+FAILED tests/test_termine_buchung.py::test_mehrere_buchungslinks_und_ohne_einstellung_keine_wirkung
+FAILED tests/test_termine_buchung.py::test_serie_bleibt_ausgeschlossen - Type...
+FAILED tests/test_termine_buchung.py::test_einstellung_aus_der_umgebung - Att...
+FAILED tests/test_termine_buchung.py::test_dienst_gibt_die_titelanfaenge_an_den_speicher
+FAILED tests/test_termine_buchung.py::test_heute_zeigt_den_buchungstermin_ohne_marke
+FAILED tests/test_termine_buchung.py::test_ausnahme_fuer_claude_gilt_auch_fuer_buchungstermine
+============================== 8 failed in 0.05s ===============================

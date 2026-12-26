@@ -1,0 +1,531 @@
+FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF                                   [100%]
+=================================== FAILURES ===================================
+___________________ test_stufe_26_legt_app_einstellungen_an ____________________
+tests/test_antworten_einstellungen.py:103: in test_stufe_26_legt_app_einstellungen_an
+    assert len(speicher_modul.SCHEMA) == 26
+E   assert 25 == 26
+E    +  where 25 = len(("\n    -- Der Stand zählt bei jeder wirksamen Änderung weiter („gibt es Neues?“).\n    CREATE TABLE stand (id INTEGER...L DEFAULT '', wer TEXT NOT NULL);\n    CREATE INDEX nachschlagen_person ON nachschlagen(person_id, stand);\n    ", ...))
+E    +    where ("\n    -- Der Stand zählt bei jeder wirksamen Änderung weiter („gibt es Neues?“).\n    CREATE TABLE stand (id INTEGER...L DEFAULT '', wer TEXT NOT NULL);\n    CREATE INDEX nachschlagen_person ON nachschlagen(person_id, stand);\n    ", ...) = speicher_modul.SCHEMA
+_____ test_bestehende_datenbank_der_stufe_25_bekommt_stufe_26_ohne_verlust _____
+tests/test_antworten_einstellungen.py:110: in test_bestehende_datenbank_der_stufe_25_bekommt_stufe_26_ohne_verlust
+    stufe = next(i for i, sql in enumerate(speicher_modul.SCHEMA) if "app_einstellungen" in sql)
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   StopIteration
+_____________________________ test_vorgabe_ist_an ______________________________
+tests/test_antworten_einstellungen.py:131: in test_vorgabe_ist_an
+    assert speicher.antworten_lesen(wer="ich") == {"vorbereiten": True}
+           ^^^^^^^^^^^^^^^^^^^^^^^^
+E   AttributeError: 'Speicher' object has no attribute 'antworten_lesen'
+______________________ test_aendern_schreibt_und_vermerkt ______________________
+tests/test_antworten_einstellungen.py:136: in test_aendern_schreibt_und_vermerkt
+    speicher.antworten_aendern(vorbereiten=False, wer="ich")
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   AttributeError: 'Speicher' object has no attribute 'antworten_aendern'. Did you mean: 'entwurf_aendern'?
+___________________ test_nur_der_betreiber_liest_und_aendert ___________________
+tests/test_antworten_einstellungen.py:150: in test_nur_der_betreiber_liest_und_aendert
+    speicher.antworten_lesen(wer=wer)
+    ^^^^^^^^^^^^^^^^^^^^^^^^
+E   AttributeError: 'Speicher' object has no attribute 'antworten_lesen'
+_______________ test_wert_uebersteht_neues_oeffnen_der_datenbank _______________
+tests/test_antworten_einstellungen.py:161: in test_wert_uebersteht_neues_oeffnen_der_datenbank
+    s.antworten_aendern(vorbereiten=False, wer="ich")
+    ^^^^^^^^^^^^^^^^^^^
+E   AttributeError: 'Speicher' object has no attribute 'antworten_aendern'. Did you mean: 'entwurf_aendern'?
+_____________________________ test_web_vorgabe_an ______________________________
+tests/test_antworten_einstellungen.py:178: in test_web_vorgabe_an
+    assert (await lesen(client))["vorbereiten"] is True
+            ^^^^^^^^^^^^^^^^^^^
+tests/test_antworten_einstellungen.py:86: in lesen
+    assert antwort.status == status, await antwort.text()
+E   AssertionError: {"fehler": "unbekannt", "meldung": "Das gibt es nicht (mehr)."}
+E   assert 404 == 200
+E    +  where 404 = <ClientResponse(http://127.0.0.1:60106/api/antworten) [404 Not Found]>\n<CIMultiDictProxy('Content-Type': 'application/...o-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'X-Robots-Tag': 'noindex, nofollow')>\n.status
+------------------------------ Captured log call -------------------------------
+WARNING  inbox.abruf:abruf_mail.py:349 Abruf mail-privat: gestört (verbindung)
+WARNING  inbox.abruf:abruf_mail.py:349 Abruf mail-verein: gestört (verbindung)
+__________________________ test_web_aus_und_wieder_an __________________________
+tests/test_antworten_einstellungen.py:183: in test_web_aus_und_wieder_an
+    await aendern(client, {"vorbereiten": False})
+tests/test_antworten_einstellungen.py:92: in aendern
+    assert antwort.status == status, await antwort.text()
+E   AssertionError: {"fehler": "unbekannt", "meldung": "Das gibt es nicht (mehr)."}
+E   assert 404 == 200
+E    +  where 404 = <ClientResponse(http://127.0.0.1:60108/api/antworten/aendern) [404 Not Found]>\n<CIMultiDictProxy('Content-Type': 'appl...o-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'X-Robots-Tag': 'noindex, nofollow')>\n.status
+------------------------------ Captured log call -------------------------------
+WARNING  inbox.abruf:abruf_mail.py:349 Abruf mail-privat: gestört (verbindung)
+WARNING  inbox.abruf:abruf_mail.py:349 Abruf mail-verein: gestört (verbindung)
+________________ test_web_wert_uebersteht_neustart_des_dienstes ________________
+tests/test_antworten_einstellungen.py:196: in test_web_wert_uebersteht_neustart_des_dienstes
+    await aendern(client, {"vorbereiten": False})
+tests/test_antworten_einstellungen.py:92: in aendern
+    assert antwort.status == status, await antwort.text()
+E   AssertionError: {"fehler": "unbekannt", "meldung": "Das gibt es nicht (mehr)."}
+E   assert 404 == 200
+E    +  where 404 = <ClientResponse(http://127.0.0.1:60110/api/antworten/aendern) [404 Not Found]>\n<CIMultiDictProxy('Content-Type': 'appl...o-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'X-Robots-Tag': 'noindex, nofollow')>\n.status
+------------------------------ Captured log call -------------------------------
+WARNING  inbox.abruf:abruf_mail.py:349 Abruf mail-privat: gestört (verbindung)
+WARNING  inbox.abruf:abruf_mail.py:349 Abruf mail-verein: gestört (verbindung)
+_________________________ test_ohne_sitzung_abgelehnt __________________________
+tests/test_antworten_einstellungen.py:212: in test_ohne_sitzung_abgelehnt
+    assert speicher.antworten_lesen(wer="ich") == {"vorbereiten": True}
+           ^^^^^^^^^^^^^^^^^^^^^^^^
+E   AttributeError: 'Speicher' object has no attribute 'antworten_lesen'
+------------------------------ Captured log call -------------------------------
+WARNING  inbox.abruf:abruf_mail.py:349 Abruf mail-privat: gestört (verbindung)
+WARNING  inbox.abruf:abruf_mail.py:349 Abruf mail-verein: gestört (verbindung)
+__________________ test_schreibend_nur_mit_passender_herkunft __________________
+tests/test_antworten_einstellungen.py:224: in test_schreibend_nur_mit_passender_herkunft
+    assert speicher.antworten_lesen(wer="ich") == {"vorbereiten": True}
+           ^^^^^^^^^^^^^^^^^^^^^^^^
+E   AttributeError: 'Speicher' object has no attribute 'antworten_lesen'
+------------------------------ Captured log call -------------------------------
+WARNING  inbox.abruf:abruf_mail.py:349 Abruf mail-privat: gestört (verbindung)
+WARNING  inbox.abruf:abruf_mail.py:349 Abruf mail-verein: gestört (verbindung)
+____________ test_falscher_koerper_400_und_wert_unveraendert[fehlt] ____________
+tests/test_antworten_einstellungen.py:237: in test_falscher_koerper_400_und_wert_unveraendert
+    speicher.antworten_aendern(vorbereiten=False, wer="ich")
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   AttributeError: 'Speicher' object has no attribute 'antworten_aendern'. Did you mean: 'entwurf_aendern'?
+------------------------------ Captured log call -------------------------------
+WARNING  inbox.abruf:abruf_mail.py:349 Abruf mail-privat: gestört (verbindung)
+WARNING  inbox.abruf:abruf_mail.py:349 Abruf mail-verein: gestört (verbindung)
+___________ test_falscher_koerper_400_und_wert_unveraendert[zusatz] ____________
+tests/test_antworten_einstellungen.py:237: in test_falscher_koerper_400_und_wert_unveraendert
+    speicher.antworten_aendern(vorbereiten=False, wer="ich")
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   AttributeError: 'Speicher' object has no attribute 'antworten_aendern'. Did you mean: 'entwurf_aendern'?
+------------------------------ Captured log call -------------------------------
+WARNING  inbox.abruf:abruf_mail.py:349 Abruf mail-privat: gestört (verbindung)
+WARNING  inbox.abruf:abruf_mail.py:349 Abruf mail-verein: gestört (verbindung)
+____________ test_falscher_koerper_400_und_wert_unveraendert[text] _____________
+tests/test_antworten_einstellungen.py:237: in test_falscher_koerper_400_und_wert_unveraendert
+    speicher.antworten_aendern(vorbereiten=False, wer="ich")
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   AttributeError: 'Speicher' object has no attribute 'antworten_aendern'. Did you mean: 'entwurf_aendern'?
+------------------------------ Captured log call -------------------------------
+WARNING  inbox.abruf:abruf_mail.py:349 Abruf mail-privat: gestört (verbindung)
+WARNING  inbox.abruf:abruf_mail.py:349 Abruf mail-verein: gestört (verbindung)
+_________ test_falscher_koerper_400_und_wert_unveraendert[text-false] __________
+tests/test_antworten_einstellungen.py:237: in test_falscher_koerper_400_und_wert_unveraendert
+    speicher.antworten_aendern(vorbereiten=False, wer="ich")
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   AttributeError: 'Speicher' object has no attribute 'antworten_aendern'. Did you mean: 'entwurf_aendern'?
+------------------------------ Captured log call -------------------------------
+WARNING  inbox.abruf:abruf_mail.py:349 Abruf mail-privat: gestört (verbindung)
+WARNING  inbox.abruf:abruf_mail.py:349 Abruf mail-verein: gestört (verbindung)
+____________ test_falscher_koerper_400_und_wert_unveraendert[zahl] _____________
+tests/test_antworten_einstellungen.py:237: in test_falscher_koerper_400_und_wert_unveraendert
+    speicher.antworten_aendern(vorbereiten=False, wer="ich")
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   AttributeError: 'Speicher' object has no attribute 'antworten_aendern'. Did you mean: 'entwurf_aendern'?
+------------------------------ Captured log call -------------------------------
+WARNING  inbox.abruf:abruf_mail.py:349 Abruf mail-privat: gestört (verbindung)
+WARNING  inbox.abruf:abruf_mail.py:349 Abruf mail-verein: gestört (verbindung)
+____________ test_falscher_koerper_400_und_wert_unveraendert[null] _____________
+tests/test_antworten_einstellungen.py:237: in test_falscher_koerper_400_und_wert_unveraendert
+    speicher.antworten_aendern(vorbereiten=False, wer="ich")
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   AttributeError: 'Speicher' object has no attribute 'antworten_aendern'. Did you mean: 'entwurf_aendern'?
+------------------------------ Captured log call -------------------------------
+WARNING  inbox.abruf:abruf_mail.py:349 Abruf mail-privat: gestört (verbindung)
+WARNING  inbox.abruf:abruf_mail.py:349 Abruf mail-verein: gestört (verbindung)
+____________ test_falscher_koerper_400_und_wert_unveraendert[liste] ____________
+tests/test_antworten_einstellungen.py:237: in test_falscher_koerper_400_und_wert_unveraendert
+    speicher.antworten_aendern(vorbereiten=False, wer="ich")
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   AttributeError: 'Speicher' object has no attribute 'antworten_aendern'. Did you mean: 'entwurf_aendern'?
+------------------------------ Captured log call -------------------------------
+WARNING  inbox.abruf:abruf_mail.py:349 Abruf mail-privat: gestört (verbindung)
+WARNING  inbox.abruf:abruf_mail.py:349 Abruf mail-verein: gestört (verbindung)
+____________ test_falscher_koerper_400_und_wert_unveraendert[leer] _____________
+tests/test_antworten_einstellungen.py:237: in test_falscher_koerper_400_und_wert_unveraendert
+    speicher.antworten_aendern(vorbereiten=False, wer="ich")
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   AttributeError: 'Speicher' object has no attribute 'antworten_aendern'. Did you mean: 'entwurf_aendern'?
+------------------------------ Captured log call -------------------------------
+WARNING  inbox.abruf:abruf_mail.py:349 Abruf mail-privat: gestört (verbindung)
+WARNING  inbox.abruf:abruf_mail.py:349 Abruf mail-verein: gestört (verbindung)
+___________________ test_konten_nur_mail_mit_senden_ja_nein ____________________
+tests/test_antworten_einstellungen.py:248: in test_konten_nur_mail_mit_senden_ja_nein
+    assert antwort.status == 200
+E   AssertionError: assert 404 == 200
+E    +  where 404 = <ClientResponse(http://127.0.0.1:60124/api/antworten) [404 Not Found]>\n<CIMultiDictProxy('Content-Type': 'application/...o-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'X-Robots-Tag': 'noindex, nofollow')>\n.status
+------------------------------ Captured log call -------------------------------
+WARNING  inbox.abruf:abruf_mail.py:349 Abruf mail-privat: gestört (verbindung)
+WARNING  inbox.abruf:abruf_mail.py:349 Abruf mail-verein: gestört (verbindung)
+___________ test_konten_ohne_postfach_in_den_einstellungen_nur_lesen ___________
+tests/test_antworten_einstellungen.py:263: in test_konten_ohne_postfach_in_den_einstellungen_nur_lesen
+    daten = await lesen(client)
+            ^^^^^^^^^^^^^^^^^^^
+tests/test_antworten_einstellungen.py:86: in lesen
+    assert antwort.status == status, await antwort.text()
+E   AssertionError: {"fehler": "unbekannt", "meldung": "Das gibt es nicht (mehr)."}
+E   assert 404 == 200
+E    +  where 404 = <ClientResponse(http://127.0.0.1:60126/api/antworten) [404 Not Found]>\n<CIMultiDictProxy('Content-Type': 'application/...o-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'X-Robots-Tag': 'noindex, nofollow')>\n.status
+______________________ test_ohne_mail_konto_keine_konten _______________________
+tests/test_antworten_einstellungen.py:270: in test_ohne_mail_konto_keine_konten
+    assert await lesen(client) == {"vorbereiten": True, "konten": []}
+           ^^^^^^^^^^^^^^^^^^^
+tests/test_antworten_einstellungen.py:86: in lesen
+    assert antwort.status == status, await antwort.text()
+E   AssertionError: {"fehler": "unbekannt", "meldung": "Das gibt es nicht (mehr)."}
+E   assert 404 == 200
+E    +  where 404 = <ClientResponse(http://127.0.0.1:60128/api/antworten) [404 Not Found]>\n<CIMultiDictProxy('Content-Type': 'application/...o-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'X-Robots-Tag': 'noindex, nofollow')>\n.status
+_________________ test_texte_im_katalog_wortlich_und_englisch __________________
+tests/test_antworten_einstellungen.py:278: in test_texte_im_katalog_wortlich_und_englisch
+    assert de.get(schluessel) == wortlaut, schluessel
+E   AssertionError: web.antworten.titel
+E   assert None == 'Antworten'
+E    +  where None = <built-in method get of dict object at 0x10969c900>('web.antworten.titel')
+E    +    where <built-in method get of dict object at 0x10969c900> = {'kanal.mail': 'E-Mail', 'kanal.whatsapp': 'WhatsApp', 'kanal.signal': 'Signal', 'kanal.imessage': 'iMessage', ...}.get
+______________________ test_kein_sichtbarer_text_im_code _______________________
+tests/test_antworten_einstellungen.py:286: in test_kein_sichtbarer_text_im_code
+    assert schluessel in code, schluessel  # die Seite nutzt jeden neuen Text
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   AssertionError: web.antworten.titel
+E   assert 'web.antworten.titel' in "// Die Web-App: ein Modul ohne Bauschritt. Sichtbare Texte kommen nur aus /api/texte (Katalog de/en), nie aus dem Cod...fehler.fehler(t('web.fehler'));\n  versionStarten(t);\n  if (angemeldet && !ohneNetz) abgleichen();\n}\n\nstarten();\n"
+___________ test_abschnitt_direkt_nach_gruppen_mit_den_texten[handy] ___________
+tests/test_oberflaeche_antworten_setup.py:111: in test_abschnitt_direkt_nach_gruppen_mit_den_texten
+    await abschnitt(s).wait_for()
+../../../.venv/lib/python3.12/site-packages/playwright/async_api/_generated.py:13800: in wait_for
+    await self._impl_obj.wait_for(state=state, timeout=to_milliseconds(timeout))
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/locator.py:959: in wait_for
+    await self._frame._channel.waitForSelector(
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:410: in _mapped
+    return mapper(await awaitable)
+                  ^^^^^^^^^^^^^^^
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:394: in finish
+    raise e from None
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:353: in finish
+    result = await zone.run_async(lambda: awaitable)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/utils/zones.py:58: in run_async
+    return await func()
+           ^^^^^^^^^^^^
+E   playwright._impl._errors.TimeoutError: Locator.wait_for: Timeout 4000ms exceeded.
+E   Call log:
+E     - waiting for locator("[data-abschnitt=\"antworten\"]") to be visible
+------------------------------ Captured log setup ------------------------------
+WARNING  inbox.abruf:abruf_mail.py:349 Abruf mail-privat: gestört (verbindung)
+WARNING  inbox.abruf:abruf_mail.py:349 Abruf mail-arbeit: gestört (verbindung)
+__________ test_abschnitt_direkt_nach_gruppen_mit_den_texten[rechner] __________
+tests/test_oberflaeche_antworten_setup.py:111: in test_abschnitt_direkt_nach_gruppen_mit_den_texten
+    await abschnitt(s).wait_for()
+../../../.venv/lib/python3.12/site-packages/playwright/async_api/_generated.py:13800: in wait_for
+    await self._impl_obj.wait_for(state=state, timeout=to_milliseconds(timeout))
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/locator.py:959: in wait_for
+    await self._frame._channel.waitForSelector(
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:410: in _mapped
+    return mapper(await awaitable)
+                  ^^^^^^^^^^^^^^^
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:394: in finish
+    raise e from None
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:353: in finish
+    result = await zone.run_async(lambda: awaitable)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/utils/zones.py:58: in run_async
+    return await func()
+           ^^^^^^^^^^^^
+E   playwright._impl._errors.TimeoutError: Locator.wait_for: Timeout 4000ms exceeded.
+E   Call log:
+E     - waiting for locator("[data-abschnitt=\"antworten\"]") to be visible
+------------------------------ Captured log setup ------------------------------
+WARNING  inbox.abruf:abruf_mail.py:349 Abruf mail-privat: gestört (verbindung)
+WARNING  inbox.abruf:abruf_mail.py:349 Abruf mail-arbeit: gestört (verbindung)
+_____________ test_schalter_umschalten_bleibt_nach_neuladen[handy] _____________
+tests/test_oberflaeche_antworten_setup.py:127: in test_schalter_umschalten_bleibt_nach_neuladen
+    await schalter(s).wait_for()
+          ^^^^^^^^^^^
+tests/test_oberflaeche_antworten_setup.py:67: in schalter
+    return abschnitt(s).get_by_role("switch", name=t("web.antworten.vorbereiten"))
+                                                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests/test_oberflaeche.py:34: in t
+    return texte.text(sprache, schluessel)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+inbox/texte.py:14: in text
+    return katalog[schluessel].format(**angaben) if angaben else katalog[schluessel]
+                                                                 ^^^^^^^^^^^^^^^^^^^
+E   KeyError: 'web.antworten.vorbereiten'
+------------------------------ Captured log setup ------------------------------
+WARNING  inbox.abruf:abruf_mail.py:349 Abruf mail-privat: gestört (verbindung)
+WARNING  inbox.abruf:abruf_mail.py:349 Abruf mail-arbeit: gestört (verbindung)
+____________ test_schalter_umschalten_bleibt_nach_neuladen[rechner] ____________
+tests/test_oberflaeche_antworten_setup.py:127: in test_schalter_umschalten_bleibt_nach_neuladen
+    await schalter(s).wait_for()
+          ^^^^^^^^^^^
+tests/test_oberflaeche_antworten_setup.py:67: in schalter
+    return abschnitt(s).get_by_role("switch", name=t("web.antworten.vorbereiten"))
+                                                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests/test_oberflaeche.py:34: in t
+    return texte.text(sprache, schluessel)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+inbox/texte.py:14: in text
+    return katalog[schluessel].format(**angaben) if angaben else katalog[schluessel]
+                                                                 ^^^^^^^^^^^^^^^^^^^
+E   KeyError: 'web.antworten.vorbereiten'
+------------------------------ Captured log setup ------------------------------
+WARNING  inbox.abruf:abruf_mail.py:349 Abruf mail-privat: gestört (verbindung)
+WARNING  inbox.abruf:abruf_mail.py:349 Abruf mail-arbeit: gestört (verbindung)
+___________________ test_schalter_springt_bei_fehler_zurueck ___________________
+tests/test_oberflaeche_antworten_setup.py:149: in test_schalter_springt_bei_fehler_zurueck
+    await schalter(s).wait_for()
+          ^^^^^^^^^^^
+tests/test_oberflaeche_antworten_setup.py:67: in schalter
+    return abschnitt(s).get_by_role("switch", name=t("web.antworten.vorbereiten"))
+                                                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests/test_oberflaeche.py:34: in t
+    return texte.text(sprache, schluessel)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+inbox/texte.py:14: in text
+    return katalog[schluessel].format(**angaben) if angaben else katalog[schluessel]
+                                                                 ^^^^^^^^^^^^^^^^^^^
+E   KeyError: 'web.antworten.vorbereiten'
+------------------------------ Captured log setup ------------------------------
+WARNING  inbox.abruf:abruf_mail.py:349 Abruf mail-privat: gestört (verbindung)
+WARNING  inbox.abruf:abruf_mail.py:349 Abruf mail-arbeit: gestört (verbindung)
+_______________ test_konten_zeilen_senden_oder_nur_lesen[handy] ________________
+tests/test_oberflaeche_antworten_setup.py:163: in test_konten_zeilen_senden_oder_nur_lesen
+    await abschnitt(s).wait_for()
+../../../.venv/lib/python3.12/site-packages/playwright/async_api/_generated.py:13800: in wait_for
+    await self._impl_obj.wait_for(state=state, timeout=to_milliseconds(timeout))
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/locator.py:959: in wait_for
+    await self._frame._channel.waitForSelector(
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:410: in _mapped
+    return mapper(await awaitable)
+                  ^^^^^^^^^^^^^^^
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:394: in finish
+    raise e from None
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:353: in finish
+    result = await zone.run_async(lambda: awaitable)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/utils/zones.py:58: in run_async
+    return await func()
+           ^^^^^^^^^^^^
+E   playwright._impl._errors.TimeoutError: Locator.wait_for: Timeout 4000ms exceeded.
+E   Call log:
+E     - waiting for locator("[data-abschnitt=\"antworten\"]") to be visible
+------------------------------ Captured log setup ------------------------------
+WARNING  inbox.abruf:abruf_mail.py:349 Abruf mail-privat: gestört (verbindung)
+WARNING  inbox.abruf:abruf_mail.py:349 Abruf mail-arbeit: gestört (verbindung)
+______________ test_konten_zeilen_senden_oder_nur_lesen[rechner] _______________
+tests/test_oberflaeche_antworten_setup.py:163: in test_konten_zeilen_senden_oder_nur_lesen
+    await abschnitt(s).wait_for()
+../../../.venv/lib/python3.12/site-packages/playwright/async_api/_generated.py:13800: in wait_for
+    await self._impl_obj.wait_for(state=state, timeout=to_milliseconds(timeout))
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/locator.py:959: in wait_for
+    await self._frame._channel.waitForSelector(
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:410: in _mapped
+    return mapper(await awaitable)
+                  ^^^^^^^^^^^^^^^
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:394: in finish
+    raise e from None
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:353: in finish
+    result = await zone.run_async(lambda: awaitable)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/utils/zones.py:58: in run_async
+    return await func()
+           ^^^^^^^^^^^^
+E   playwright._impl._errors.TimeoutError: Locator.wait_for: Timeout 4000ms exceeded.
+E   Call log:
+E     - waiting for locator("[data-abschnitt=\"antworten\"]") to be visible
+------------------------------ Captured log setup ------------------------------
+WARNING  inbox.abruf:abruf_mail.py:349 Abruf mail-privat: gestört (verbindung)
+WARNING  inbox.abruf:abruf_mail.py:349 Abruf mail-arbeit: gestört (verbindung)
+_______________________ test_fuer_neue_kontakte_aendern ________________________
+tests/test_oberflaeche_antworten_setup.py:193: in test_fuer_neue_kontakte_aendern
+    await zeile.wait_for()
+../../../.venv/lib/python3.12/site-packages/playwright/async_api/_generated.py:13800: in wait_for
+    await self._impl_obj.wait_for(state=state, timeout=to_milliseconds(timeout))
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/locator.py:959: in wait_for
+    await self._frame._channel.waitForSelector(
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:410: in _mapped
+    return mapper(await awaitable)
+                  ^^^^^^^^^^^^^^^
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:394: in finish
+    raise e from None
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:353: in finish
+    result = await zone.run_async(lambda: awaitable)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/utils/zones.py:58: in run_async
+    return await func()
+           ^^^^^^^^^^^^
+E   playwright._impl._errors.TimeoutError: Locator.wait_for: Timeout 4000ms exceeded.
+E   Call log:
+E     - waiting for locator("[data-abschnitt=\"antworten\"]").locator("[data-merkmal=\"du_sie\"]") to be visible
+------------------------------ Captured log setup ------------------------------
+WARNING  inbox.abruf:abruf_mail.py:349 Abruf mail-privat: gestört (verbindung)
+WARNING  inbox.abruf:abruf_mail.py:349 Abruf mail-arbeit: gestört (verbindung)
+_______ test_unterschrift_ohne_wert_steht_da_und_wird_gespeichert[handy] _______
+tests/test_oberflaeche_antworten_setup.py:217: in test_unterschrift_ohne_wert_steht_da_und_wird_gespeichert
+    await zeile.wait_for()
+../../../.venv/lib/python3.12/site-packages/playwright/async_api/_generated.py:13800: in wait_for
+    await self._impl_obj.wait_for(state=state, timeout=to_milliseconds(timeout))
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/locator.py:959: in wait_for
+    await self._frame._channel.waitForSelector(
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:410: in _mapped
+    return mapper(await awaitable)
+                  ^^^^^^^^^^^^^^^
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:394: in finish
+    raise e from None
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:353: in finish
+    result = await zone.run_async(lambda: awaitable)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/utils/zones.py:58: in run_async
+    return await func()
+           ^^^^^^^^^^^^
+E   playwright._impl._errors.TimeoutError: Locator.wait_for: Timeout 4000ms exceeded.
+E   Call log:
+E     - waiting for locator("[data-abschnitt=\"antworten\"]").locator("[data-merkmal=\"unterschrift\"]") to be visible
+------------------------------ Captured log setup ------------------------------
+WARNING  inbox.abruf:abruf_mail.py:349 Abruf mail-privat: gestört (verbindung)
+WARNING  inbox.abruf:abruf_mail.py:349 Abruf mail-arbeit: gestört (verbindung)
+______ test_unterschrift_ohne_wert_steht_da_und_wird_gespeichert[rechner] ______
+tests/test_oberflaeche_antworten_setup.py:217: in test_unterschrift_ohne_wert_steht_da_und_wird_gespeichert
+    await zeile.wait_for()
+../../../.venv/lib/python3.12/site-packages/playwright/async_api/_generated.py:13800: in wait_for
+    await self._impl_obj.wait_for(state=state, timeout=to_milliseconds(timeout))
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/locator.py:959: in wait_for
+    await self._frame._channel.waitForSelector(
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:410: in _mapped
+    return mapper(await awaitable)
+                  ^^^^^^^^^^^^^^^
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:394: in finish
+    raise e from None
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:353: in finish
+    result = await zone.run_async(lambda: awaitable)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/utils/zones.py:58: in run_async
+    return await func()
+           ^^^^^^^^^^^^
+E   playwright._impl._errors.TimeoutError: Locator.wait_for: Timeout 4000ms exceeded.
+E   Call log:
+E     - waiting for locator("[data-abschnitt=\"antworten\"]").locator("[data-merkmal=\"unterschrift\"]") to be visible
+------------------------------ Captured log setup ------------------------------
+WARNING  inbox.abruf:abruf_mail.py:349 Abruf mail-privat: gestört (verbindung)
+WARNING  inbox.abruf:abruf_mail.py:349 Abruf mail-arbeit: gestört (verbindung)
+________________ test_an_der_person_entfallen_zeilen_ohne_wert _________________
+tests/test_oberflaeche_antworten_setup.py:242: in test_an_der_person_entfallen_zeilen_ohne_wert
+    assert t("web.antworten.neue_kontakte") not in await stil.inner_text()
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests/test_oberflaeche.py:34: in t
+    return texte.text(sprache, schluessel)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+inbox/texte.py:14: in text
+    return katalog[schluessel].format(**angaben) if angaben else katalog[schluessel]
+                                                                 ^^^^^^^^^^^^^^^^^^^
+E   KeyError: 'web.antworten.neue_kontakte'
+------------------------------ Captured log setup ------------------------------
+WARNING  inbox.abruf:abruf_mail.py:349 Abruf mail-privat: gestört (verbindung)
+WARNING  inbox.abruf:abruf_mail.py:349 Abruf mail-arbeit: gestört (verbindung)
+___________ test_barrierefrei_und_ohne_waagerechtes_scrollen[handy] ____________
+tests/test_oberflaeche_antworten_setup.py:250: in test_barrierefrei_und_ohne_waagerechtes_scrollen
+    await abschnitt(s).wait_for()
+../../../.venv/lib/python3.12/site-packages/playwright/async_api/_generated.py:13800: in wait_for
+    await self._impl_obj.wait_for(state=state, timeout=to_milliseconds(timeout))
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/locator.py:959: in wait_for
+    await self._frame._channel.waitForSelector(
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:410: in _mapped
+    return mapper(await awaitable)
+                  ^^^^^^^^^^^^^^^
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:394: in finish
+    raise e from None
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:353: in finish
+    result = await zone.run_async(lambda: awaitable)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/utils/zones.py:58: in run_async
+    return await func()
+           ^^^^^^^^^^^^
+E   playwright._impl._errors.TimeoutError: Locator.wait_for: Timeout 4000ms exceeded.
+E   Call log:
+E     - waiting for locator("[data-abschnitt=\"antworten\"]") to be visible
+------------------------------ Captured log setup ------------------------------
+WARNING  inbox.abruf:abruf_mail.py:349 Abruf mail-privat: gestört (verbindung)
+WARNING  inbox.abruf:abruf_mail.py:349 Abruf mail-arbeit: gestört (verbindung)
+__________ test_barrierefrei_und_ohne_waagerechtes_scrollen[rechner] ___________
+tests/test_oberflaeche_antworten_setup.py:250: in test_barrierefrei_und_ohne_waagerechtes_scrollen
+    await abschnitt(s).wait_for()
+../../../.venv/lib/python3.12/site-packages/playwright/async_api/_generated.py:13800: in wait_for
+    await self._impl_obj.wait_for(state=state, timeout=to_milliseconds(timeout))
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/locator.py:959: in wait_for
+    await self._frame._channel.waitForSelector(
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:410: in _mapped
+    return mapper(await awaitable)
+                  ^^^^^^^^^^^^^^^
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:394: in finish
+    raise e from None
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:353: in finish
+    result = await zone.run_async(lambda: awaitable)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/utils/zones.py:58: in run_async
+    return await func()
+           ^^^^^^^^^^^^
+E   playwright._impl._errors.TimeoutError: Locator.wait_for: Timeout 4000ms exceeded.
+E   Call log:
+E     - waiting for locator("[data-abschnitt=\"antworten\"]") to be visible
+------------------------------ Captured log setup ------------------------------
+WARNING  inbox.abruf:abruf_mail.py:349 Abruf mail-privat: gestört (verbindung)
+WARNING  inbox.abruf:abruf_mail.py:349 Abruf mail-arbeit: gestört (verbindung)
+________ test_barrierefrei_und_ohne_waagerechtes_scrollen[handy-dunkel] ________
+tests/test_oberflaeche_antworten_setup.py:250: in test_barrierefrei_und_ohne_waagerechtes_scrollen
+    await abschnitt(s).wait_for()
+../../../.venv/lib/python3.12/site-packages/playwright/async_api/_generated.py:13800: in wait_for
+    await self._impl_obj.wait_for(state=state, timeout=to_milliseconds(timeout))
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/locator.py:959: in wait_for
+    await self._frame._channel.waitForSelector(
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:410: in _mapped
+    return mapper(await awaitable)
+                  ^^^^^^^^^^^^^^^
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:394: in finish
+    raise e from None
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/channel_owner.py:353: in finish
+    result = await zone.run_async(lambda: awaitable)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+../../../.venv/lib/python3.12/site-packages/playwright/_impl/utils/zones.py:58: in run_async
+    return await func()
+           ^^^^^^^^^^^^
+E   playwright._impl._errors.TimeoutError: Locator.wait_for: Timeout 4000ms exceeded.
+E   Call log:
+E     - waiting for locator("[data-abschnitt=\"antworten\"]") to be visible
+------------------------------ Captured log setup ------------------------------
+WARNING  inbox.abruf:abruf_mail.py:349 Abruf mail-privat: gestört (verbindung)
+WARNING  inbox.abruf:abruf_mail.py:349 Abruf mail-arbeit: gestört (verbindung)
+=========================== short test summary info ============================
+FAILED tests/test_antworten_einstellungen.py::test_stufe_26_legt_app_einstellungen_an
+FAILED tests/test_antworten_einstellungen.py::test_bestehende_datenbank_der_stufe_25_bekommt_stufe_26_ohne_verlust
+FAILED tests/test_antworten_einstellungen.py::test_vorgabe_ist_an - Attribute...
+FAILED tests/test_antworten_einstellungen.py::test_aendern_schreibt_und_vermerkt
+FAILED tests/test_antworten_einstellungen.py::test_nur_der_betreiber_liest_und_aendert
+FAILED tests/test_antworten_einstellungen.py::test_wert_uebersteht_neues_oeffnen_der_datenbank
+FAILED tests/test_antworten_einstellungen.py::test_web_vorgabe_an - Assertion...
+FAILED tests/test_antworten_einstellungen.py::test_web_aus_und_wieder_an - As...
+FAILED tests/test_antworten_einstellungen.py::test_web_wert_uebersteht_neustart_des_dienstes
+FAILED tests/test_antworten_einstellungen.py::test_ohne_sitzung_abgelehnt - A...
+FAILED tests/test_antworten_einstellungen.py::test_schreibend_nur_mit_passender_herkunft
+FAILED tests/test_antworten_einstellungen.py::test_falscher_koerper_400_und_wert_unveraendert[fehlt]
+FAILED tests/test_antworten_einstellungen.py::test_falscher_koerper_400_und_wert_unveraendert[zusatz]
+FAILED tests/test_antworten_einstellungen.py::test_falscher_koerper_400_und_wert_unveraendert[text]
+FAILED tests/test_antworten_einstellungen.py::test_falscher_koerper_400_und_wert_unveraendert[text-false]
+FAILED tests/test_antworten_einstellungen.py::test_falscher_koerper_400_und_wert_unveraendert[zahl]
+FAILED tests/test_antworten_einstellungen.py::test_falscher_koerper_400_und_wert_unveraendert[null]
+FAILED tests/test_antworten_einstellungen.py::test_falscher_koerper_400_und_wert_unveraendert[liste]
+FAILED tests/test_antworten_einstellungen.py::test_falscher_koerper_400_und_wert_unveraendert[leer]
+FAILED tests/test_antworten_einstellungen.py::test_konten_nur_mail_mit_senden_ja_nein
+FAILED tests/test_antworten_einstellungen.py::test_konten_ohne_postfach_in_den_einstellungen_nur_lesen
+FAILED tests/test_antworten_einstellungen.py::test_ohne_mail_konto_keine_konten
+FAILED tests/test_antworten_einstellungen.py::test_texte_im_katalog_wortlich_und_englisch
+FAILED tests/test_antworten_einstellungen.py::test_kein_sichtbarer_text_im_code
+FAILED tests/test_oberflaeche_antworten_setup.py::test_abschnitt_direkt_nach_gruppen_mit_den_texten[handy]
+FAILED tests/test_oberflaeche_antworten_setup.py::test_abschnitt_direkt_nach_gruppen_mit_den_texten[rechner]
+FAILED tests/test_oberflaeche_antworten_setup.py::test_schalter_umschalten_bleibt_nach_neuladen[handy]
+FAILED tests/test_oberflaeche_antworten_setup.py::test_schalter_umschalten_bleibt_nach_neuladen[rechner]
+FAILED tests/test_oberflaeche_antworten_setup.py::test_schalter_springt_bei_fehler_zurueck
+FAILED tests/test_oberflaeche_antworten_setup.py::test_konten_zeilen_senden_oder_nur_lesen[handy]
+FAILED tests/test_oberflaeche_antworten_setup.py::test_konten_zeilen_senden_oder_nur_lesen[rechner]
+FAILED tests/test_oberflaeche_antworten_setup.py::test_fuer_neue_kontakte_aendern
+FAILED tests/test_oberflaeche_antworten_setup.py::test_unterschrift_ohne_wert_steht_da_und_wird_gespeichert[handy]
+FAILED tests/test_oberflaeche_antworten_setup.py::test_unterschrift_ohne_wert_steht_da_und_wird_gespeichert[rechner]
+FAILED tests/test_oberflaeche_antworten_setup.py::test_an_der_person_entfallen_zeilen_ohne_wert
+FAILED tests/test_oberflaeche_antworten_setup.py::test_barrierefrei_und_ohne_waagerechtes_scrollen[handy]
+FAILED tests/test_oberflaeche_antworten_setup.py::test_barrierefrei_und_ohne_waagerechtes_scrollen[rechner]
+FAILED tests/test_oberflaeche_antworten_setup.py::test_barrierefrei_und_ohne_waagerechtes_scrollen[handy-dunkel]
+38 failed in 48.62s

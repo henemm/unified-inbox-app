@@ -64,11 +64,14 @@ Namen und Beschreibungen stehen im Textkatalog, Deutsch und Englisch.
 
 Bewusst kein Werkzeug: Ausnahmen ändern, Gruppen auswählen, Zugänge verwalten. Das geht nur in der Web-App.
 
-### Später, mit der Ausbaustufe „Antworten“
+### Antworten (#178)
 
 | Werkzeug | Zweck |
 |---|---|
-| `antwort_entwerfen` | legt einen Entwurf ab; gesendet wird nur nach einem Tipp in der Web-App |
+| `antwort_vorbereiten` | nur lesen: die Mail, der feste Empfänger (ihr Absender), das Stilprofil der Person (oder das allgemeine) und bis zu 3 frühere Mails des Betreibers an sie, neueste zuerst, zwischen den Marken; eine verborgene Mail meldet sich wie eine unbekannte |
+| `antwort_entwerfen` | legt unter einer Mail einen Entwurf ab (`nachricht`, `text`, `belege` 1–20, optional `annahmen`) und ersetzt den offenen von Claude; jede andere Angabe (Empfänger, Kopie, Konto, Betreff, Anhang …) lehnt das Schema mit `eingabe` ab. Die Antwort nennt Nummer, Mail, festen Empfänger, Zahl der Annahmen und je Fund der Prüfung eine Zeile („prüfe genau“), der Wert ohne Marken. Gesperrt (`gesperrt_entwurf`) bei Ausnahmen, Gruppen und automatischen Absendern; höchstens 20 je Tag |
+
+Senden kann der Konnektor nicht: Gesendet wird nur nach einem Tipp des Betreibers in der Web-App, an den Absender der beantworteten Mail; die Web-Routen für Entwürfe öffnen nur mit Sitzung.
 
 ## Umgang mit fremden Inhalten
 

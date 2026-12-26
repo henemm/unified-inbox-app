@@ -426,7 +426,8 @@ def test_volltext_folgt_den_nachrichten(post):
 
 def test_fuer_claude_fehlt_alles_ausgenommene(monat):
     s, nummern = monat
-    alle = s.unterhaltungen(anzahl=200)["unterhaltungen"]
+    # Das Feld wichtig (#207) gibt es nur für den Betreiber; verglichen wird ohne es.
+    alle = [{k: v for k, v in u.items() if k != "wichtig"} for u in s.unterhaltungen(anzahl=200)["unterhaltungen"]]
     claude = s.unterhaltungen(anzahl=200, fuer_claude=True)["unterhaltungen"]
     fehlt = [u for u in alle if u not in claude]
     # Es fehlen genau: das Konto „Mail Beirat“ und die Unterhaltungen mit Dr. Helene Voss (Mail und Signal).
@@ -659,13 +660,14 @@ def test_jede_lesende_methode_kennt_die_ausnahmen_fuer_claude():
                   "stil_ermitteln", "stil_alle", "stil_aendern", "stil_zuruecksetzen",
                   "push_schluessel", "push_abo_setzen", "push_abo_entfernen", "push_abo_verwerfen", "meldung_anlegen", "meldung_quittieren",
                   "entwurf_anlegen", "entwurf_aendern", "entwurf_verwerfen", "entwurf_gesendet",
-                  "handgriff", "handgriff_zuruecknehmen"}
+                  "handgriff", "handgriff_zuruecknehmen", "antworten_aendern"}
     # Verraten nichts über Konten, Personen oder Nachrichten; `konto_marke` ist nur für den Abrufer da, die Passkeys und
     # Sitzungen nur für die Anmeldung (inbox/anmeldung.py), `codes_offen` nur für die Gesamtgrenze der Fehlversuche (#109).
-    # `stil_messen` liefert nur Zahlen (Treffer, Versuche, Quote); `kurzfassung_messung` nur Zahlen (Zeilen, mit Claude,
-    # verworfen, Anteile) für den Betreiber (#175), keinen Text, keine Nummer, keinen Beleg.
+    # `stil_messen` liefert nur Zahlen (Treffer, Versuche, Quote); `antworten_lesen` nur den Schalter des Setups (#182);
+    # `kurzfassung_messung` nur Zahlen (Zeilen, mit Claude, verworfen, Anteile) für den Betreiber (#175), keinen Text,
+    # keine Nummer, keinen Beleg.
     ohne_inhalt = {"stand", "bereit", "konto_marke", "passkey", "passkeys", "sitzung", "programm", "codes_offen", "stil_messen", "push_abos",
-                   "kurzfassung_messung"}
+                   "antworten_lesen", "kurzfassung_messung"}
     oeffentlich = {name for name, wert in vars(Speicher).items() if inspect.isfunction(wert) and not name.startswith("_")}
     assert schreibend | ohne_inhalt <= oeffentlich
     for name in oeffentlich - schreibend - ohne_inhalt:

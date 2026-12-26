@@ -2,7 +2,8 @@
 
 Antwortform von `Speicher.bereiche` und `GET /api/eingang/bereiche`:
 {wartet: {zahl, unterhaltungen}, persoenlich_neu: {zahl, unterhaltungen},
- meldungen: {zahl, braucht_dich, nichts_zu_tun}, rundschreiben: {zahl, unterhaltungen}, fehler: [Unterhaltung]}.
+ meldungen: {zahl, braucht_dich, nichts_zu_tun}, rundschreiben: {zahl, unterhaltungen}, fehler: [Unterhaltung],
+ spaeter: {zahl, unterhaltungen}} (Zurückgestellte, #206).
 """
 import re
 from datetime import datetime, timedelta, timezone
@@ -198,7 +199,8 @@ async def lesen(dienst, pfad, status=200):
 async def test_route_liefert_bereiche_und_fehler(dienst, faelle):  # AC-1, AC-2
     speicher, f = faelle
     antwort = await lesen(dienst, "/api/eingang/bereiche?anzahl=50")
-    assert set(antwort) == {"wartet", "persoenlich_neu", "meldungen", "rundschreiben", "fehler"}
+    assert set(antwort) == {"wartet", "persoenlich_neu", "meldungen", "rundschreiben", "fehler", "spaeter"}
+    assert antwort["spaeter"] == {"zahl": 0, "unterhaltungen": []}
     for name in BEREICHE:
         assert set(antwort[name]) == {"zahl", "unterhaltungen"}, name
     assert set(antwort["meldungen"]) == {"zahl", "braucht_dich", "nichts_zu_tun"}
@@ -246,3 +248,88 @@ def test_fehlerzeilen_bleiben_vollstaendig(faelle):  # AC-2 (Fehler bleiben sich
     assert set(_ids(antwort["fehler"])) == {f["sicherung"], f["down"]}
     assert set(_ids(antwort["meldungen"]["braucht_dich"])) == {f["sicherung"], f["down"]}
     assert len(antwort["meldungen"]["nichts_zu_tun"]) == 1 and antwort["meldungen"]["zahl"] == 5
+
+
+# ---- Später: Zurückgestellte und Rückkehr (#206) ------------------------------------------------------------------
+
+def _bis(**dauer) -> str:
+    return (datetime.now(timezone.utc) + timedelta(**dauer)).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+@pytest.fixture
+def zurueckgestellt(faelle):
+    """„Angebot Dachstuhl“ (wartet) in fünf Tagen, der Rundbrief in zwei Tagen wieder vorlegen."""
+    speicher, f = faelle
+    speicher.db.execute("UPDATE nachrichten SET aufgenommen = '2026-12-01T00:00:00Z'")  # alles kam vor dem Handgriff an
+    h = {"wartet": speicher.handgriff("spaeter", f["wartet"], bis=_bis(days=5)),
+         "rundbrief": speicher.handgriff("spaeter", f["rundbrief"], bis=_bis(days=2))}
+    return speicher, f, h
+
+
+def test_zurueckgestellte_stehen_nur_unter_spaeter(zurueckgestellt):  # AC-4
+    speicher, f, h = zurueckgestellt
+    antwort = speicher.bereiche(anzahl=50)
+    teile = _einteilung(antwort)
+    for name in ("wartet", "rundbrief"):
+        assert _wo(teile, f[name]) == [], name
+    assert _ids(antwort["spaeter"]["unterhaltungen"]) == [f["rundbrief"], f["wartet"]]  # nach bis aufsteigend
+    assert antwort["spaeter"]["zahl"] == 2 and antwort["wartet"]["zahl"] == 2 and antwort["rundschreiben"]["zahl"] == 0
+    for u in antwort["spaeter"]["unterhaltungen"]:
+        assert u["wartet_auf_dich"] is False and u["spaeter"]["wieder_da"] is False
+    assert antwort["spaeter"]["unterhaltungen"][0]["spaeter"] == {"handgriff": h["rundbrief"]["id"], "bis": h["rundbrief"]["bis"],
+                                                                  "ohne_antwort": False, "wieder_da": False}
+    gezeigt = [n for ids in teile.values() for n in ids] + _ids(antwort["spaeter"]["unterhaltungen"])
+    assert sorted(gezeigt) == sorted(f.values())  # nichts verschwindet
+    kurz = speicher.bereiche(anzahl=1)
+    assert kurz["spaeter"]["zahl"] == 2 and _ids(kurz["spaeter"]["unterhaltungen"]) == [f["rundbrief"]]
+
+
+def test_zurueckgestellte_zaehlen_in_wartet_auf_dich_nicht_mit(zurueckgestellt):  # AC-4
+    speicher, f, _ = zurueckgestellt
+    wartend = _ids(speicher.eingang(anzahl=50, wartet=True)["unterhaltungen"])
+    assert f["wartet"] not in wartend and f["alt_wartet"] in wartend
+    assert not next(u for u in speicher.eingang(anzahl=50)["unterhaltungen"] if u["id"] == f["wartet"])["wartet_auf_dich"]
+    heute = speicher.heute()["wartet_auf_mich"]
+    assert f["wartet"] not in _ids(heute["unterhaltungen"]) and heute["anzahl"] == 2
+    konnektor = _ids(speicher.wartet_auf_mich(anzahl=50, fuer_claude=True)["unterhaltungen"])  # dieselbe Methode wie der Konnektor
+    assert f["wartet"] not in konnektor and f["alt_wartet"] in konnektor
+
+
+def test_rueckkehr_wenn_bis_erreicht_ist(zurueckgestellt):  # AC-5
+    speicher, f, h = zurueckgestellt
+    speicher.db.execute("UPDATE handgriffe SET bis = ? WHERE id = ?", (_bis(seconds=-1), h["wartet"]["id"]))
+    antwort = speicher.bereiche(anzahl=50)
+    teile = _einteilung(antwort)
+    assert _wo(teile, f["wartet"]) == ["wartet"] and _ids(antwort["spaeter"]["unterhaltungen"]) == [f["rundbrief"]]
+    zeile = next(u for u in antwort["wartet"]["unterhaltungen"] if u["id"] == f["wartet"])
+    assert zeile["wartet_auf_dich"] is True and zeile["spaeter"]["wieder_da"] is True
+    assert f["wartet"] in _ids(speicher.wartet_auf_mich(anzahl=50)["unterhaltungen"])
+    assert speicher.heute()["wartet_auf_mich"]["anzahl"] == 3
+    # Mit einem späteren jetzt ist auch der Rundbrief wieder da.
+    spaeter = speicher.bereiche(anzahl=50, jetzt=_bis(days=3))
+    assert spaeter["spaeter"]["zahl"] == 0 and f["rundbrief"] in _einteilung(spaeter)["rundschreiben"]
+
+
+def test_rueckkehr_bei_neuer_eingehender_nachricht(zurueckgestellt):  # AC-5
+    speicher, f, _ = zurueckgestellt
+    konto = speicher.unterhaltung(f["rundbrief"])["konto"]["id"]
+    _mail(speicher, konto, "buecherei", BUECHEREI, "Neues im Januar", "rundschreiben", _vor(hours=1), nr=2)
+    antwort = speicher.bereiche(anzahl=50)
+    assert _wo(_einteilung(antwort), f["rundbrief"]) == ["rundschreiben"]
+    zeile = next(u for u in antwort["rundschreiben"]["unterhaltungen"] if u["id"] == f["rundbrief"])
+    assert zeile["spaeter"]["wieder_da"] is True and _ids(antwort["spaeter"]["unterhaltungen"]) == [f["wartet"]]
+
+
+def test_ruecknahme_holt_ohne_marke_zurueck(zurueckgestellt):  # AC-7
+    speicher, f, h = zurueckgestellt
+    speicher.handgriff_zuruecknehmen(h["wartet"]["id"])
+    antwort = speicher.bereiche(anzahl=50)
+    zeile = next(u for u in antwort["wartet"]["unterhaltungen"] if u["id"] == f["wartet"])
+    assert zeile["spaeter"] is None and _ids(antwort["spaeter"]["unterhaltungen"]) == [f["rundbrief"]]
+
+
+async def test_route_zeigt_den_abschnitt_spaeter(dienst, zurueckgestellt):  # AC-4
+    speicher, f, _ = zurueckgestellt
+    antwort = await lesen(dienst, "/api/eingang/bereiche?anzahl=50")
+    assert antwort["spaeter"]["zahl"] == 2 and _ids(antwort["spaeter"]["unterhaltungen"]) == [f["rundbrief"], f["wartet"]]
+    assert antwort == speicher.bereiche(anzahl=50)

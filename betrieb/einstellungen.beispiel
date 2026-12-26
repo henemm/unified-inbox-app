@@ -31,6 +31,9 @@ INBOX_ZEITZONE=Europe/Berlin
 # Domänen der eigenen Firma, mit Komma getrennt (etwa firma.example). Adressen dort zählen in Meets und Today nicht als extern.
 # Leer: Nur die eigenen Adressen der Postfächer gelten als eigen. Eine Angabe, die keine Domäne ist, verhindert den Start.
 INBOX_EIGENE_DOMAENEN=
+# Titelanfänge der Buchungslinks (Terminplaner), mit Komma getrennt (etwa Erstgespräch:). Einmalige Termine, deren Titel so beginnt,
+# zählen in Meets und Today immer als extern (ohne Groß- und Kleinschreibung). Leer: keine Wirkung. Ein Eintrag über 200 Zeichen verhindert den Start.
+INBOX_BUCHUNGSTITEL=
 # Postfächer: Kurznamen, mit Komma getrennt (Kleinbuchstaben, Ziffern, Bindestriche). Leer: Es wird keine Mail abgeholt.
 # Der Kurzname wird zum Konto im Dienst; ihn später zu ändern legt ein neues Konto an.
 INBOX_POSTFAECHER=

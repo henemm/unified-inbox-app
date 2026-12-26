@@ -34,7 +34,7 @@ Für eine Claude-Sitzung am Server, als root. Vorausgesetzt sind Linux mit syste
    | `sicherung/` | root, 700 | Datenbank vor jeder Aktualisierung; `taeglich/`: verschlüsselte Tagessicherungen |
 
    `python-…/`, `daten/` und `sicherung/` legt das Skript in Schritt 5 an.
-3. **Einstellungen:** `betrieb/einstellungen.beispiel` kopieren (`install -m 600`); wohin, steht in den ersten Zeilen der Vorlage. Eintragen: `INBOX_DATEN=<ORDNER>/daten/inbox.sqlite`, `INBOX_ADRESSE`, `INBOX_CLAUDE_BEFEHL=aus` (die Suche über Claude Code braucht ein Heimatverzeichnis, das der abgeschottete Dienst nicht sieht). `INBOX_SCHLUESSEL` bleibt leer. Wer dienstliche Termine hat, trägt die Domänen der eigenen Firma in `INBOX_EIGENE_DOMAENEN` ein (kommagetrennt); sonst zählen Kollegen in Meets und Today als extern.
+3. **Einstellungen:** `betrieb/einstellungen.beispiel` kopieren (`install -m 600`); wohin, steht in den ersten Zeilen der Vorlage. Eintragen: `INBOX_DATEN=<ORDNER>/daten/inbox.sqlite`, `INBOX_ADRESSE`, `INBOX_CLAUDE_BEFEHL=aus` (die Suche über Claude Code braucht ein Heimatverzeichnis, das der abgeschottete Dienst nicht sieht). `INBOX_SCHLUESSEL` bleibt leer. Wer dienstliche Termine hat, trägt die Domänen der eigenen Firma in `INBOX_EIGENE_DOMAENEN` ein (kommagetrennt); sonst zählen Kollegen in Meets und Today als extern. Wer Termine über Buchungslinks (Terminplaner) vergibt, trägt deren Titelanfänge in `INBOX_BUCHUNGSTITEL` ein (kommagetrennt, etwa `Erstgespräch:`); solche Termine zählen in Meets und Today immer als extern.
 4. **Dienst:** `betrieb/inbox.service` nach `/etc/systemd/system/` kopieren, Platzhalter ersetzen, `systemctl daemon-reload`, `systemctl enable inbox`.
 5. **Erster Start:** `bash <ORDNER>/software/betrieb/aktualisieren.sh --ordner <ORDNER> --benutzer <BENUTZER>` baut die Python-Umgebung, legt die Ordner an, startet den Dienst und wartet, bis er gesund ist. Danach antwortet `curl http://127.0.0.1:8747/api/gesundheit` mit `{"ok": true}`; `ss -ltnp` zeigt den Dienst nur auf `127.0.0.1`.
 6. **Zertifikat:** `certbot certonly --nginx -d inbox.example.org`, bevor die Seite eingespielt wird (nginx startet nicht mit einem Zertifikat, das es noch nicht gibt). Die Erneuerung läuft danach von selbst.
@@ -116,6 +116,16 @@ Ablauf je Stufe, als root im Ordner `<ORDNER>/software`. `<ZUGAENGE>` ist die Zu
 4. **Ersten Abruf abwarten:** Das Konto steht in der Web-App auf „läuft“, und `journalctl -u inbox` meldet keinen Fehler zu ihm. Der erste Abruf holt den Rückblick und kann eine Weile dauern.
 5. **Stand nachher:** wie Schritt 1, aber mit `-p EnvironmentFile=<EINSTELLUNGEN>` und `gelesen-nachher.json`.
 6. **Vergleich:** `<ORDNER>/python/bin/python docs/context/proben/gelesen.py vergleich <ORDNER>/sicherung/gelesen-vorher.json <ORDNER>/sicherung/gelesen-nachher.json`. Bei `GLEICH` ist die Stufe belegt; ins öffentliche Issue kommt nur das Ergebnis (vorher/nachher `GLEICH` oder `UNGLEICH`), nie Stückzahlen oder andere Messzahlen der Instanz, dann die Stand-Dateien und die Sicherung der Einstellungen löschen. Bei `ABWEICHUNG` (oder einem gestörten Postfach) den Dienst anhalten (`systemctl stop inbox`), die alte Fassung zurücklegen (`install -m 600 <EINSTELLUNGEN>.vorher-<Zeit> <EINSTELLUNGEN>`), den Dienst wieder starten und die Ursache klären, bevor es weitergeht.
+
+## Senden einrichten
+
+Ein Mail-Konto ist zunächst „nur lesen“: Der Dienst sendet von ihm nichts. Damit Antworten aus der Web-App hinausgehen, braucht das Postfach in den Einstellungen der Instanz (`<EINSTELLUNGEN>`) einen SMTP-Zugang. Das Werkzeug `betrieb/zugaenge_uebernehmen.py` überträgt ihn bewusst nicht; die Zeilen kommen von Hand dazu, als root und mit Rechten 600.
+
+1. Je Postfach (`<NAME>` ist der Kurzname in Großbuchstaben, `-` als `_`): `INBOX_POSTFACH_<NAME>_SMTP_HOST` (Pflicht, ohne Port), optional `_SMTP_PORT` (Vorgabe 465, sonst STARTTLS), `_SMTP_BENUTZER` und `_SMTP_PASSWORT` (fehlen sie, gelten die des IMAP-Zugangs), `_SMTP_ABLEGEN` (`auto`, `ja` oder `nein`: Kopie in „Gesendet“).
+2. **Neustart:** `systemctl restart inbox`; danach antwortet `curl http://127.0.0.1:8747/api/gesundheit` mit `{"ok": true}`.
+3. In der Web-App unter Einstellungen, Abschnitt „Antworten“, steht das Konto jetzt auf „Senden eingerichtet“. Die Seite erfährt dabei nur ja oder nein, nie die Zugangsdaten.
+
+Ohne `_SMTP_HOST` bleibt das Konto „nur lesen“; die Zeile in der Web-App verweist auf diesen Abschnitt.
 
 ## Beeper-Probe (#5)
 
