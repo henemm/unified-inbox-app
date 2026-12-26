@@ -2202,9 +2202,10 @@ class Speicher:
             ergebnis["text"] = z["text"]
         return ergebnis
 
-    def _akte_erste(self, art: str, gegenstand: int) -> str:
+    def _akte_erste(self, art: str, gegenstand: int, fuer_claude: bool = False) -> str:
+        """Anlagezeitpunkt = erste Fassung; für Claude die erste, die Claude sehen darf (sonst verriete er eine ausgenommene)."""
         spalte = "person_id" if art == "person" else "vorgang_id"
-        return self.db.execute(f"SELECT MIN(am) FROM akten WHERE {spalte} = ?", (gegenstand,)).fetchone()[0]
+        return self.db.execute(f"SELECT MIN(a.am) FROM akten a WHERE a.{spalte} = ?" + (self._AKTE_SICHTBAR if fuer_claude else ""), (gegenstand,)).fetchone()[0]
 
     def akte(self, art: str, gegenstand, fuer_claude: bool = False) -> dict:
         """Die geltende Akte einer Person oder eines Vorgangs samt früherer Fassungen (neueste zuerst): {art, gegenstand, name, fassung,
@@ -2218,7 +2219,7 @@ class Speicher:
         if not zeilen or zeilen[0]["stand"] != "gilt":
             raise Fehler("unbekannt")
         ergebnis = self._akte_aus(zeilen[0], name)
-        ergebnis["angelegt"] = self._akte_erste(art, gegenstand)
+        ergebnis["angelegt"] = self._akte_erste(art, gegenstand, fuer_claude)
         ergebnis["fassungen"] = [{k: v for k, v in self._akte_aus(z, name).items() if k not in ("art", "gegenstand", "name")} for z in zeilen[1:]]
         return ergebnis
 
@@ -2238,7 +2239,7 @@ class Speicher:
             if suche and suche not in name.casefold() and suche not in z["text"].casefold():
                 continue
             eintrag = self._akte_aus(z, name, mit_text=False)
-            eintrag["angelegt"] = self._akte_erste(z["art"], gegenstand)
+            eintrag["angelegt"] = self._akte_erste(z["art"], gegenstand, fuer_claude)
             ergebnis.append(eintrag)
         return sorted(ergebnis, key=lambda e: (e["name"].casefold(), e["art"]))
 

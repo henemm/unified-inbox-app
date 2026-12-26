@@ -194,3 +194,15 @@ def test_personenakte_fuer_claude_unbekannt_wenn_person_ausgenommen(monat):
         with pytest.raises(Fehler) as f:
             aufruf()
         assert f.value.code == "unbekannt"
+
+
+def test_anlagedatum_verraet_keine_ausgenommene_fassung(monat):
+    speicher, _ = monat
+    n, verborgen, p = _sichtbar(speicher), _verborgen(speicher), _person(speicher)
+    speicher.akte_schreiben("person", p, "Erste.", n[:1])
+    speicher.akte_schreiben("person", p, "Zweite.", n[:1])
+    speicher.db.execute("UPDATE akten SET am = '2026-01-01T10:00:00Z' WHERE fassung = 1")
+    speicher.db.execute("INSERT INTO akte_belege (akte_id, nachricht_id) SELECT id, ? FROM akten WHERE fassung = 1", (verborgen[0],))
+    assert speicher.akte("person", p)["angelegt"] == "2026-01-01T10:00:00Z"
+    assert speicher.akte("person", p, fuer_claude=True)["angelegt"] != "2026-01-01T10:00:00Z"
+    assert speicher.akten(fuer_claude=True)[0]["angelegt"] != "2026-01-01T10:00:00Z"
