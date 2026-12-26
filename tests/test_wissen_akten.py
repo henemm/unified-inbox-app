@@ -299,7 +299,7 @@ def test_vormerkung_laesst_aeltere_datenbank_hochziehen(tmp_path):
     datei = str(tmp_path / "alt.sqlite")
     alt = Speicher(datei)
     stufe = modul.SCHEMA.index(next(s for s in modul.SCHEMA if "akten_neuschreiben" in s))
-    alt.db.executescript("DROP TABLE akten_neuschreiben; PRAGMA user_version = %d;" % stufe)
+    alt.db.executescript("DROP TRIGGER akte_beleg_geloescht; ALTER TABLE akten DROP COLUMN neu; DROP TABLE akten_neuschreiben; PRAGMA user_version = %d;" % stufe)
     alt.schliessen()
     neu = Speicher(datei)
     assert neu.db.execute("PRAGMA user_version").fetchone()[0] == len(modul.SCHEMA)
