@@ -9,6 +9,39 @@ from inbox.speicher import Speicher
 _HERKUENFTE = itertools.count(1)
 
 
+def pytest_addoption(parser):
+    parser.addoption("--teil", default="", help="K/N: nur Teil K von N der Testreihe laufen lassen (K ab 1), für gleichzeitige Läufe auf GitHub")
+
+
+def _gewicht(element):
+    """Grobe Laufzeit eines Tests: Browser-Tests starten je Test einen Browser und zählen deshalb mehr."""
+    return 8 if "browser" in element.fixturenames else 1
+
+
+def pytest_collection_modifyitems(config, items):
+    """`--teil K/N`: Ganze Testdateien werden nach Gewicht (größte zuerst, immer auf den leichtesten Teil) auf N Teile
+    verteilt; jeder Test liegt in genau einem Teil. Die Verteilung hängt nur von den Tests ab, nicht von der Reihenfolge
+    der Läufe."""
+    angabe = config.getoption("--teil")
+    if not angabe:
+        return
+    k, n = (int(zahl) for zahl in angabe.split("/"))
+    if not 1 <= k <= n:
+        raise pytest.UsageError("--teil erwartet K/N mit 1 <= K <= N")
+    gewicht: dict[str, int] = {}
+    for element in items:
+        gewicht[element.path.name] = gewicht.get(element.path.name, 0) + _gewicht(element)
+    last = [0] * n
+    teil_von = {}
+    for datei in sorted(gewicht, key=lambda d: (-gewicht[d], d)):
+        leichtester = min(range(n), key=lambda i: (last[i], i))
+        teil_von[datei] = leichtester + 1
+        last[leichtester] += gewicht[datei]
+    bleiben = [e for e in items if teil_von[e.path.name] == k]
+    config.hook.pytest_deselected(items=[e for e in items if teil_von[e.path.name] != k])
+    items[:] = bleiben
+
+
 async def eigene_herkunft(anfrage, weiter):
     """Jede Anfrage des Test-Programms kommt von einer eigenen erfundenen Herkunft (Dokumentationsnetz 2001:db8::/32, je
     ein eigenes /64-Netz), wie über den eigenen Web-Server mit `X-Real-IP`. So bremst der Dienst (#109) nur Tests, die
