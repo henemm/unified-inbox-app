@@ -454,6 +454,8 @@ TEXTE = {
     "web.handgriff.taste_s": "S – Later",
     "web.handgriff.zurueckholen": "Bring back",
     "web.handgriff.hinweis_zurueckgeholt": "Brought back · {name}",
+    "web.handgriff.immer_absender": "Always for this sender",
+    "web.handgriff.hinweis_regel": "Rule created · {name} → Newsletters",
     "web.spaeter.titel": "Later · {name}",
     "web.spaeter.heute_abend": "This evening 18:00",
     "web.spaeter.morgen_frueh": "Tomorrow morning 8:00",
