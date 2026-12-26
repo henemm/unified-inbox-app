@@ -82,6 +82,8 @@ TEXTE = {
     "fehler.merkmal": "A tag is a short word or a few words (40 characters at most).",
     "fehler.merkmale_viele": "A person can have {hoechstens} tags at most.",
     "fehler.beleg_fehlt": "The evidence is missing: please name the messages this is based on.",
+    "fehler.vorgang_anlass": "A new case needs at least two different messages or an explicit reason.",
+    "fehler.vorgang_vorhanden": "A case with this name already exists.",
     "fehler.beleg_unbekannt": "One of the messages given as evidence does not exist.",
     "fehler.vorschlag_entschieden": "This suggestion has already been decided.",
     "fehler.herkunft_entschieden": "This origin has already been decided.",

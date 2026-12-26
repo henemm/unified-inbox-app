@@ -82,6 +82,8 @@ TEXTE = {
     "fehler.merkmal": "Ein Merkmal ist ein kurzes Wort oder wenige Wörter (höchstens 40 Zeichen).",
     "fehler.merkmale_viele": "Eine Person kann höchstens {hoechstens} Merkmale tragen.",
     "fehler.beleg_fehlt": "Dazu fehlt der Beleg: Bitte die Nachrichten nennen, auf die sich das stützt.",
+    "fehler.vorgang_anlass": "Ein neuer Vorgang braucht mindestens zwei verschiedene Nachrichten oder einen ausdrücklichen Anlass.",
+    "fehler.vorgang_vorhanden": "Einen Vorgang mit diesem Namen gibt es schon.",
     "fehler.beleg_unbekannt": "Einen der genannten Belege gibt es nicht.",
     "fehler.vorschlag_entschieden": "Über diesen Vorschlag ist schon entschieden.",
     "fehler.herkunft_entschieden": "Über diese Herkunft ist schon entschieden.",

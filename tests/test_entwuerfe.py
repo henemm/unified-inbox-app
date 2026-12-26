@@ -337,6 +337,7 @@ def test_neue_stufe_haengt_nur_an_und_verliert_nichts(tmp_path):  # AC-9 (nächs
     pfad = str(tmp_path / "alt.sqlite")
     db = sqlite3.connect(pfad)
     db.create_function("namensschluessel", 1, speicher_modul.regeln.namensschluessel)  # wie in Speicher.__init__
+    db.create_function("automatischer_betreff", 1, speicher_modul.regeln.automatischer_betreff)  # Stufe 37 (#301)
     for nummer in range(len(speicher_modul.SCHEMA) - 1):  # alle Stufen vor der neuen
         db.executescript("BEGIN;" + speicher_modul.SCHEMA[nummer] + f"PRAGMA user_version = {nummer + 1}; COMMIT;")
     db.execute("INSERT INTO konten (kanal, kurzname, bezeichnung, nicht_fuer_claude, erstellt) VALUES ('mail', 'alt', 'Alt', 0, '2026-12-01T00:00:00Z')")

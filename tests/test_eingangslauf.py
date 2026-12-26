@@ -102,7 +102,7 @@ def test_stufe_36_hebt_eine_datenbank_der_stufe_35_an(tmp_path):
     assert "bewertung_versuche" in SCHEMA[35] and "bewertungen" not in SCHEMA[35].replace("bewertung_versuche", "")
     datei = str(tmp_path / "alt.sqlite")
     alt = Speicher(datei)
-    alt.db.executescript("DROP TABLE bewertung_versuche; PRAGMA user_version = 35;")
+    alt.db.executescript("DROP TABLE extrakte; DROP TABLE vorgang_belege; DROP TABLE vorgaenge; DROP TABLE bewertung_versuche; PRAGMA user_version = 35;")
     alt.schliessen()
     neu = Speicher(datei)
     try:
