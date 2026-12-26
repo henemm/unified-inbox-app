@@ -760,8 +760,16 @@ ul.eingang a.zeile { touch-action: pan-y; }
 }
 .handgriff-hinweis:empty { padding: 0; box-shadow: none; }
 .handgriff-hinweis button.link { color: var(--bg); font-weight: 700; }
+/* Immer für diesen Absender (#250): am Handy eine eigene Zeile in voller Breite, am Rechner neben „Rückgängig“. */
+.handgriff-hinweis { flex-wrap: wrap; }
+.handgriff-hinweis .text { flex: 1 1 0; min-width: 0; }
+.handgriff-hinweis .regel-knopf { flex: 1 0 100%; min-height: 44px; margin: 0 8px 8px 0; padding: 0 16px; font: inherit; font-weight: 700; color: var(--ink); background: var(--bg); border: 0; border-radius: 999px; cursor: pointer; }
+.handgriff-hinweis .regel-knopf:disabled { opacity: .6; }
 @media (min-width: 768px) {
-  .handgriff-hinweis { left: calc(var(--navbreite) + 24px); right: auto; bottom: 24px; max-width: 520px; }
+  .handgriff-hinweis { left: calc(var(--navbreite) + 24px); right: auto; bottom: 24px; max-width: 520px; flex-wrap: nowrap; align-items: center; }
+  .handgriff-hinweis:has(.regel-knopf) { max-width: 680px; }
+  .handgriff-hinweis .regel-knopf { flex: 0 0 auto; width: auto; margin: 4px 0; white-space: nowrap; }
+  .handgriff-hinweis .text { flex: 1 1 auto; }
 }
 dialog.tasten-hilfe { max-width: 420px; color: var(--ink); background: var(--sf); border: 1px solid var(--li); border-radius: 16px; }
 dialog.tasten-hilfe ul { padding-left: 20px; }
@@ -824,3 +832,12 @@ ul.eingang .marke-entwurf { display: inline-block; padding: 1px 9px; font-size: 
 @media (prefers-color-scheme: dark) {
   .schutzkarte { color: #F5C98A; background: #3A2C14; }
 }
+
+/* Seite „Gelernt“ (#246) */
+.karte .gross { font-size: 28px; font-weight: 700; margin: 2px 0; }
+.karte ul.beispiele { margin: 6px 0 0; padding-left: 18px; }
+.karte ul.beispiele[hidden] { display: none; }
+.gelernt-inhalt .knoepfe { flex-wrap: wrap; }
+.gelernt-inhalt .regel-zurueck { flex: 1 1 0; }
+.gelernt-inhalt .regel-zurueck > button.knopf { width: 100%; }
+.gelernt-inhalt .regel-zurueck:has(.rueckfrage:not([hidden])) { flex-basis: 100%; }

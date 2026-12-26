@@ -3520,8 +3520,14 @@ class Speicher:
     def _regel_aus(self, nummer: int) -> dict:
         z = self._eins(self._REGEL_ZEILE + " WHERE r.id = ?", nummer)
         belege = [] if z["beleg_zeit"] is None else [{"zeit": z["beleg_zeit"], "unterhaltung": z["beleg_unterhaltung"]}]
+        betroffen = self.db.execute(
+            "SELECT u.titel, u.letzte_zeit FROM unterhaltungen u WHERE u.art NOT IN ('gruppe', 'automatisch', 'an_mich')"
+            " AND EXISTS (SELECT 1 FROM nachrichten rn WHERE rn.unterhaltung_id = u.id AND rn.absender_id = ?)"
+            " AND NOT" + _FESTGELEGT + " AND NOT" + _KONTAKT + " ORDER BY u.letzte_zeit DESC, u.id DESC", (z["kennung_id"],)).fetchall()
+        # betrifft/beispiele (#246): so viele Unterhaltungen stehen durch die Regel unter „Rundschreiben“; nur Titel und Zeit, kein Text.
         return {"id": z["id"], "absender": {"art": z["art"], "wert": z["wert"], "name": z["name"]}, "ziel": z["ziel"],
-                "zeit": z["zeit"], "belege": belege, "aufgehoben": z["aufgehoben"]}
+                "zeit": z["zeit"], "belege": belege, "aufgehoben": z["aufgehoben"], "betrifft": len(betroffen),
+                "beispiele": [{"titel": b["titel"], "zeit": b["letzte_zeit"]} for b in betroffen[:3]]}
 
     def _regelfaehig(self, kennung_id: int, ohne_regel: bool = True) -> bool:
         """Keine eigene Kennung, kein bekannter Kontakt (Person vom Betreiber bestätigt, wie _KONTAKT), nicht als persönlich

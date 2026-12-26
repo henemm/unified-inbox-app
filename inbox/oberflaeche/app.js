@@ -335,6 +335,8 @@ function zeileMitDoch(u, liste, festlegen, neuLaden) {
 // und Tasten. Jeder Handgriff zeigt unten einen Hinweis mit „Rückgängig“ für 8 Sekunden; die Taste Z wirkt ebenso.
 
 const HANDGRIFF_MS = 8000;
+// Mit dem Regel-Knopf (#250) bleibt der Hinweis länger stehen.
+const REGEL_ANGEBOT_MS = 12000;
 const WISCH_PX = 80;
 const handgriffStand = { letzter: null, uhr: 0 };
 let eingangAuffrischen = () => {};
@@ -365,8 +367,35 @@ function hinweisZeigen(h, u, nachher, zurueck = null) {
   const knopf = el('button', { type: 'button', class: 'link', text: t('web.handgriff.rueckgaengig') });
   knopf.addEventListener('click', rueckgaengig);
   const wann = h.bis ? wannText(h.bis) : '';
-  stelle.replaceChildren(el('span', { text: fmt(t('web.handgriff.hinweis_' + h.art), { name: absender(u), wann }) }), knopf);
-  handgriffStand.uhr = setTimeout(hinweisLeeren, HANDGRIFF_MS);
+  const teile = [el('span', { class: 'text', text: fmt(t('web.handgriff.hinweis_' + h.art), { name: absender(u), wann }) }), knopf];
+  if (h.regel_angebot) {
+    const regel = el('button', { type: 'button', class: 'regel-knopf', text: t('web.handgriff.immer_absender') });
+    regel.addEventListener('click', () => regelAnlegen(h, u));
+    teile.push(regel);
+  }
+  stelle.replaceChildren(...teile);
+  handgriffStand.uhr = setTimeout(hinweisLeeren, h.regel_angebot ? REGEL_ANGEBOT_MS : HANDGRIFF_MS);
+}
+
+// „Immer für diesen Absender“ (#250): legt über den Dienst die Regel an; „Rückgängig“ nimmt sie wieder zurück.
+async function regelAnlegen(h, u) {
+  const letzter = handgriffStand.letzter;
+  if (!letzter || letzter.h.id !== h.id) return;
+  clearTimeout(handgriffStand.uhr);
+  const stelle = document.querySelector('.handgriff-hinweis');
+  for (const k of stelle.querySelectorAll('button')) k.disabled = true;
+  try {
+    const { regel } = await senden('/api/regeln', { handgriff: h.id, absender: { art: h.regel_angebot.absender.art, wert: h.regel_angebot.absender.wert } });
+    const knopf = el('button', { type: 'button', class: 'link', text: t('web.handgriff.rueckgaengig') });
+    knopf.addEventListener('click', rueckgaengig);
+    handgriffStand.letzter = { h, nachher: letzter.nachher, zurueck: () => senden(`/api/regeln/${regel.id}/zurueck`, {}) };
+    stelle.replaceChildren(el('span', { class: 'text', text: fmt(t('web.handgriff.hinweis_regel'), { name: absender(u) }) }), knopf);
+    handgriffStand.uhr = setTimeout(hinweisLeeren, HANDGRIFF_MS);
+    letzter.nachher();
+  } catch {
+    stelle.replaceChildren(el('span', { class: 'text', text: t('web.fehler') }));
+    handgriffStand.uhr = setTimeout(hinweisLeeren, HANDGRIFF_MS);
+  }
 }
 
 async function rueckgaengig() {
@@ -2749,6 +2778,72 @@ function seiteAusgang() {
     el('h1', { text: t('web.ausgang.titel') }), fehler, liste);
 }
 
+// ---- Gelernt (#246): Regeln aus „Immer für diesen Absender“ mit Beleg, Zurücknehmen mit Rückfrage, Messung --------------
+
+const gelerntTag = (iso) => new Date(iso).toLocaleDateString(document.documentElement.lang || undefined, { day: 'numeric', month: 'short' });
+
+function gelerntRegel(r, neuLaden) {
+  const beispiele = el('ul', { class: ['klein', 'leise', 'beispiele'], hidden: true },
+    ...r.beispiele.map((b) => el('li', { text: b.titel + ' · ' + gelerntTag(b.zeit) })),
+    ...(r.betrifft > r.beispiele.length ? [el('li', { text: fmt(t('web.gelernt.weitere'), { n: r.betrifft - r.beispiele.length }) })] : []));
+  const name = r.absender.name || r.absender.wert;
+  const knopfBeispiele = el('button', { type: 'button', class: 'knopf', 'aria-expanded': 'false', text: t('web.gelernt.beispiele_an') });
+  knopfBeispiele.addEventListener('click', () => {
+    beispiele.hidden = !beispiele.hidden;
+    knopfBeispiele.setAttribute('aria-expanded', String(!beispiele.hidden));
+    knopfBeispiele.textContent = t(beispiele.hidden ? 'web.gelernt.beispiele_an' : 'web.gelernt.beispiele_aus');
+  });
+  const zurueck = rueckfrage({
+    id: 'regel-zurueck-' + r.id, knopf: t('web.gelernt.zuruecknehmen'), frage: fmt(t('web.gelernt.frage'), { name, n: r.betrifft }),
+    ja: t('web.gelernt.zuruecknehmen'), nein: t('web.gelernt.abbrechen'),
+    tun: async () => { await senden('/api/regeln/' + r.id + '/zurueck', {}); neuLaden(); },
+  });
+  zurueck.classList.add('regel-zurueck');
+  return el('div', { class: 'karte', 'data-regel': String(r.id) }, el('p', {}, el('b', { text: name })),
+    el('p', { class: ['klein', 'leise'], text: fmt(t('web.gelernt.ziel'), { adresse: r.absender.wert }) }),
+    el('p', { class: 'klein', text: fmt(t(r.betrifft === 1 ? 'web.gelernt.beleg_eine' : 'web.gelernt.beleg_viele'),
+      { seit: gelerntTag(r.zeit), beleg: gelerntTag(r.belege[0]?.zeit ?? r.zeit), n: r.betrifft }) }),
+    beispiele, el('div', { class: 'knoepfe' }, knopfBeispiele, zurueck));
+}
+
+function gelerntMessung(m) {
+  if (m.anteil_richtig === null) return el('div', { class: 'karte' }, el('p', { class: 'leise', text: t('web.gelernt.messung_leer') }));
+  return el('div', { class: 'karte', 'data-messung': '' }, el('p', { class: 'gross', text: Math.round(m.anteil_richtig * 100) + ' %' }),
+    el('p', { text: t('web.gelernt.richtig') }),
+    el('p', { class: ['klein', 'leise'], text: fmt(t('web.gelernt.messung_satz'), { k: m.korrigiert, n: m.unterhaltungen }) }));
+}
+
+function seiteGelernt() {
+  const inhalt = el('div', { class: 'gelernt-inhalt' });
+  const fehler = ort();
+  async function laden() {
+    try {
+      const [{ regeln }, messung] = await Promise.all([holen('/api/regeln'), holen('/api/lernen/messung')]);
+      fehler.leeren();
+      inhalt.replaceChildren(el('h2', { text: fmt(t('web.gelernt.regeln'), { n: regeln.length }) }),
+        ...(regeln.length ? regeln.map((r) => gelerntRegel(r, laden))
+          : [el('div', { class: 'karte' }, el('p', { text: t('web.gelernt.leer') }), el('p', { class: ['klein', 'leise'], text: t('web.gelernt.leer_tipp') }))]),
+        el('h2', { text: t('web.gelernt.messung') }), gelerntMessung(messung));
+    } catch {
+      fehler.fehler(t('web.fehler'));
+    }
+  }
+  laden();
+  return el('main', { class: 'personen-seite' }, appLink({ class: 'zurueck', href: '#/einstellungen', text: '‹ ' + t('web.nav.einstellungen') }),
+    el('h1', { text: t('web.gelernt.titel') }), el('p', { class: 'leise', text: t('web.gelernt.satz') }), fehler, inhalt);
+}
+
+// Einstieg in Setup: eine Karte mit Stand und Link; ohne Stand des Dienstes entfällt der Abschnitt.
+function gelerntEinstieg(regeln, messung) {
+  if (!regeln || !messung) return [];
+  const x = messung.anteil_richtig === null ? '–' : String(Math.round(messung.anteil_richtig * 100));
+  const zeile = !regeln.length ? t('web.gelernt.einstieg_leer')
+    : fmt(t(regeln.length === 1 ? 'web.gelernt.einstieg_zeile_eine' : 'web.gelernt.einstieg_zeile'), { n: regeln.length, x });
+  return [el('section', { 'data-abschnitt': 'gelernt' }, el('h2', { text: t('web.gelernt.einstieg') }),
+    el('div', { class: 'karte' }, el('p', {}, el('b', { text: zeile })), el('p', { class: ['klein', 'leise'], text: t('web.gelernt.einstieg_satz') }),
+      appLink({ class: 'weg', href: '#/einstellungen/gelernt', text: t('web.gelernt.ansehen') })))];
+}
+
 // Was der Mail-Server geantwortet hat und ob die Kopie in „Gesendet“ liegt; ohne Grund entfällt „: {grund}“.
 function ausgangErgebnis(e) {
   const mitGrund = (schluessel, grund) => (grund ? fmt(t(schluessel + '_grund'), { grund }) : t(schluessel));
@@ -3046,14 +3141,15 @@ function seiteEinstellungen() {
     try {
       // Der Abschnitt „Antworten“ darf allein scheitern (#219): dann zeigt er die Meldung, die übrigen Abschnitte bleiben.
       const optional = (pfad) => holen(pfad).catch(() => null);
-      const [{ konten }, { gruppen }, { geraete }, { zugaenge, adresse }, antworten, stilDaten, ausgangDaten, mitteilungen] = await Promise.all([holen('/api/konten'),
+      const [{ konten }, { gruppen }, { geraete }, { zugaenge, adresse }, antworten, stilDaten, ausgangDaten, mitteilungen, gelerntRegeln, gelerntMessungDaten] = await Promise.all([holen('/api/konten'),
         holen('/api/gruppen'), holen('/api/anmeldung/geraete'), holen('/api/zugaenge'), optional('/api/antworten'), optional('/api/stil'),
-        optional('/api/ausgang?anzahl=3'), optional('/api/mitteilungen')]);  // ohne Stand fehlt nur der Block (#27)
+        optional('/api/ausgang?anzahl=3'), optional('/api/mitteilungen'), optional('/api/regeln'), optional('/api/lernen/messung')]);  // ohne Stand fehlt nur der Block (#27)
       fehler.leeren();
       const neu = gruppen.filter((g) => g.ausgewaehlt === null).length;
       inhalt.replaceChildren(el('h2', { text: t('web.einstellungen.quellen') }), ...konten.map(quelle),
         ...(gruppen.length ? [el('h2', { text: neu ? fmt(t('web.einstellungen.gruppen_neu'), { n: neu }) : t('web.einstellungen.gruppen') }), ...gruppen.map(gruppe)] : []),
         einstellungenAntworten(antworten, stilDaten?.stil, laden, fehler, ausgangDaten?.ausgang),
+        ...gelerntEinstieg(gelerntRegeln?.regeln, gelerntMessungDaten),
         el('h2', { text: t('web.einstellungen.geraete') }), ...geraete.filter((g) => !g.entzogen).map(geraet), hinzufuegen(),
         el('h2', { text: t('web.einstellungen.zugaenge') }), ...zugaenge.map(zugang), ...verbinden(adresse),
         dieses, vorratKarte, mitteilungKarte, abmelden(), ...einstellungenMitteilungen(mitteilungen, fehler), ...version);
@@ -3142,7 +3238,7 @@ function rahmen(aktiv, rest, unterpunkt) {
     : aktiv === 'termine' ? (/^\d+$/.test(rest ?? '') ? seiteTermin(rest) : seiteTermine())
       : aktiv === 'personen' ? (/^\d+$/.test(rest ?? '') ? seitePerson(rest) : seitePersonen())
         : aktiv === 'suche' ? seiteSuche()
-          : aktiv === 'einstellungen' ? (rest !== 'ausgang' ? seiteEinstellungen()
+          : aktiv === 'einstellungen' ? (rest === 'gelernt' ? seiteGelernt() : rest !== 'ausgang' ? seiteEinstellungen()
             : /^\d+$/.test(unterpunkt ?? '') ? seiteAusgangEintrag(unterpunkt) : seiteAusgang())
           : el('main', {}, el('h1', { text: t('web.nav.' + aktiv) }));
   return [inhalt, nav];
