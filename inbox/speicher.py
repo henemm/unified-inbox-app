@@ -64,6 +64,7 @@ VORGANG_NAME = 80  # Zeichen des Namens eines Vorgangs
 VORGANG_ANLASS = 200  # Zeichen des Anlasses, mit dem ein Vorgang schon auf eine einzige Nachricht hin entsteht
 AKTE_TEXT = 6000  # Zeichen einer Akte (Markdown)
 AKTE_ARTEN = ("person", "vorgang")
+VORGANG_NEU_TAGE = 7  # „neu“ in der Liste Vorgänge: eingehende Nachrichten dieser letzten Tage (eine Lesemarke gibt es noch nicht)
 VORGANG_MINDEST_BELEGE = 2  # ohne ausdrücklichen Anlass braucht ein neuer Vorgang so viele verschiedene Nachrichten
 ANTWORT_BEANTWORTET = ("ja", "teilweise", "nein")
 ANTWORT_REAKTIONEN = ("zusage", "absage", "rueckfrage", "info", "abwesend", "zustellfehler", "eingangsbestaetigung")
@@ -2374,6 +2375,112 @@ class Speicher:
                 eintrag["fassung"] = self.db.execute(f"SELECT COUNT(*) FROM akten a WHERE a.{spalte} = ?" + self._AKTE_SICHTBAR, (gegenstand,)).fetchone()[0]
             ergebnis.append(eintrag)
         return sorted(ergebnis, key=lambda e: (e["name"].casefold(), e["art"]))
+
+    # ---- Seiten Vorgänge und Akten, nur lesend für den Betreiber (#332, Teil von #296) ------------------------------------
+
+    def _wissen_zeilen(self, bedingung: str, wert) -> list:
+        """Geltende Extrakte mit Nachricht, Kanal und Absender, neueste zuerst (für den Betreiber ungefiltert)."""
+        return self.db.execute(
+            "SELECT e.id AS extrakt_id, e.text, e.person_id, e.vorgang_id, e.wer AS extrakt_wer, e.am AS extrakt_am, n.id AS nachricht_id,"
+            " n.unterhaltung_id, n.zeit, n.richtung, n.automatisch, k.kanal, k.bezeichnung AS konto, kn.art AS von_art, kn.wert AS von_wert,"
+            " kn.name AS von_name, kn.eigen AS von_eigen, kn.stand AS von_stand, kn.person_id AS von_person_id, p.name AS von_person_name"
+            " FROM extrakte e JOIN nachrichten n ON n.id = e.nachricht_id JOIN unterhaltungen u ON u.id = n.unterhaltung_id"
+            " JOIN konten k ON k.id = u.konto_id LEFT JOIN kennungen kn ON kn.id = n.absender_id LEFT JOIN personen p ON p.id = kn.person_id"
+            " WHERE e.stand = 'gilt' AND " + bedingung + " ORDER BY n.zeit DESC, n.id DESC", wert).fetchall()
+
+    def _zeitleiste_eintrag(self, z) -> dict:
+        person = None
+        if z["person_id"] is not None:
+            b = self.db.execute("SELECT id, name FROM personen WHERE id = ?", (self._person_bleibend(z["person_id"]),)).fetchone()
+            person = b and {"id": b["id"], "name": b["name"]}
+        return {"extrakt": z["extrakt_id"], "nachricht": z["nachricht_id"], "unterhaltung": z["unterhaltung_id"], "zeit": z["zeit"],
+                "richtung": z["richtung"], "automatisch": bool(z["automatisch"]), "kanal": z["kanal"], "konto": z["konto"],
+                "von": self._kennung_aus(z, "von_"), "text": z["text"], "person": person, "wer": z["extrakt_wer"], "am": z["extrakt_am"]}
+
+    def _am_zug_und_frist(self, unterhaltungen, heute: str) -> tuple[dict, dict | None]:
+        """Wer bei den Unterhaltungen am Zug ist (nach der geltenden Bewertung: Antwortbewertung, sonst die Einschätzung) und die
+        nächste Frist, die noch nicht verstrichen ist."""
+        zug, frist = {"du": 0, "andere": 0}, None
+        for u in sorted(unterhaltungen):
+            b = self._bewertung_aktuell(u)  # eine veraltete Bewertung zählt nicht (wie in der übrigen Anzeige)
+            if not b:
+                continue
+            wer = b["antwort"]["am_zug"] if b["antwort"] else ("du" if b["einschaetzung"] in ("wartet_auf_dich", "antwort_auf_dich") else None)
+            if wer in zug:
+                zug[wer] += 1
+            for k in b["kernpunkte"]:
+                if k["art"] == "frist" and k.get("datum", "") >= heute and (frist is None or k["datum"] < frist["datum"]):
+                    frist = {"datum": k["datum"], "text": k["text"], "unterhaltung": u}
+        return zug, frist
+
+    def _vorgang_zeile(self, v: dict, jetzt: str) -> dict:
+        """Eine Zeile der Liste Vorgänge: Name, neu, Am Zug, nächste Frist, letzte Änderung; für den Betreiber ungefiltert."""
+        zeilen = self._wissen_zeilen("e.vorgang_id = ?", (v["id"],))
+        grenze = (datetime.fromisoformat(jetzt.replace("Z", "+00:00")) - timedelta(days=VORGANG_NEU_TAGE)).strftime("%Y-%m-%dT%H:%M:%SZ")
+        erledigt = v["stand"] == "erledigt"
+        zug, frist = ({"du": 0, "andere": 0}, None) if erledigt else self._am_zug_und_frist(
+            {z["unterhaltung_id"] for z in zeilen} | {r[0] for r in self.db.execute(
+                "SELECT n.unterhaltung_id FROM vorgang_belege b JOIN nachrichten n ON n.id = b.nachricht_id WHERE b.vorgang_id = ?", (v["id"],))}, jetzt[:10])
+        akte = self.db.execute("SELECT am FROM akten WHERE vorgang_id = ? AND stand = 'gilt'", (v["id"],)).fetchone()
+        try:
+            claude = bool(self.vorgang(v["id"], fuer_claude=True))
+        except Fehler:
+            claude = False
+        return {"id": v["id"], "name": v["name"], "stand": v["stand"], "angelegt": v["angelegt"], "fuer_claude": claude,
+                "nachrichten": len(zeilen), "unterhaltungen": len({z["unterhaltung_id"] for z in zeilen}),
+                "neu": sum(1 for z in zeilen if z["richtung"] == "eingehend" and grenze <= z["zeit"] <= jetzt),
+                "am_zug": zug, "naechste_frist": frist,
+                "letzte_aenderung": max([z["zeit"] for z in zeilen] + [z["extrakt_am"] for z in zeilen] + ([akte["am"]] if akte else []) + [v["angelegt"]])}
+
+    @staticmethod
+    def _liste_ordnen(zeilen: list[dict]) -> list[dict]:
+        """Erst die, bei denen der Betreiber am Zug ist, darin die nächste Frist zuerst, sonst die jüngste Änderung."""
+        zeilen = sorted(zeilen, key=lambda z: z["letzte_aenderung"], reverse=True)
+        zeilen.sort(key=lambda z: z["naechste_frist"]["datum"] if z["naechste_frist"] else "9999")
+        zeilen.sort(key=lambda z: z["am_zug"]["du"] == 0)
+        return zeilen
+
+    def vorgaenge_seite(self, jetzt: str | None = None) -> list[dict]:
+        """Die Liste für die Seite Vorgänge (#332), nur für den Betreiber (er sieht auch, was Claude nicht sehen darf; `fuer_claude`
+        sagt es). Je Zeile {id, name, stand, angelegt, nachrichten, unterhaltungen, neu (eingehende Nachrichten der letzten
+        `VORGANG_NEU_TAGE` Tage), am_zug {du, andere}, naechste_frist {datum, text, unterhaltung} oder nichts, letzte_aenderung}.
+        Ein erledigter Vorgang hat weder Am Zug noch Frist. Nichts Schreibendes, kein Weg für Claude."""
+        jetzt = jetzt or _jetzt()
+        return self._liste_ordnen([self._vorgang_zeile(v, jetzt) for v in self.vorgaenge()])
+
+    def _akte_oder_nichts(self, art: str, gegenstand: int) -> dict | None:
+        try:
+            return self.akte(art, gegenstand)
+        except Fehler:
+            return None  # es gibt noch keine geltende Akte
+
+    def vorgang_seite(self, vorgang_id: int, jetzt: str | None = None) -> dict:
+        """Ein Vorgang für die Seite (#332), nur für den Betreiber: die Zeile der Liste, dazu `anlass`, `belege`, die geltende `akte`
+        mit früheren Fassungen (oder nichts), die `zeitleiste` (geltende Extrakte über alle Kanäle, neueste zuerst, je mit Nachricht
+        als Beleg) und die `beteiligte` Personen. Unbekannt: `unbekannt`."""
+        v = self.vorgang(vorgang_id)
+        zeilen = self._wissen_zeilen("e.vorgang_id = ?", (v["id"],))
+        beteiligte = {}
+        for e in (self._zeitleiste_eintrag(z) for z in zeilen):
+            if e["person"]:
+                beteiligte.setdefault(e["person"]["id"], e["person"])
+        return {**self._vorgang_zeile(v, jetzt or _jetzt()), "anlass": v["anlass"], "belege": v["belege"],
+                "akte": self._akte_oder_nichts("vorgang", v["id"]), "zeitleiste": [self._zeitleiste_eintrag(z) for z in zeilen],
+                "beteiligte": sorted(beteiligte.values(), key=lambda p: p["name"].casefold())}
+
+    def person_akte_seite(self, person_id: int, jetzt: str | None = None) -> dict:
+        """Die Akte an der Person für die Seite (#332), nur für den Betreiber: {person {id, name}, akte (oder nichts, mit früheren
+        Fassungen), vorgaenge (Zeilen wie in der Liste, in denen die Person vorkommt), auszuege (geltende Extrakte zu ihr, neueste
+        zuerst)}. Auch Extrakte von Personen, die in dieser aufgegangen sind, zählen. Unbekannt oder aufgegangen: `unbekannt`."""
+        p = self._person_zeile(person_id)
+        ids = [r[0] for r in self.db.execute(
+            "WITH RECURSIVE w(id) AS (SELECT ? UNION SELECT q.id FROM personen q JOIN w ON q.aufgegangen_in = w.id) SELECT id FROM w", (p["id"],))]
+        zeilen = self._wissen_zeilen("e.person_id IN (%s)" % ",".join("?" * len(ids)), ids)
+        jetzt = jetzt or _jetzt()
+        nummern = sorted({z["vorgang_id"] for z in zeilen if z["vorgang_id"] is not None})
+        vorgaenge = [self._vorgang_zeile(self.vorgang(n), jetzt) for n in nummern]
+        return {"person": {"id": p["id"], "name": p["name"]}, "akte": self._akte_oder_nichts("person", p["id"]),
+                "vorgaenge": self._liste_ordnen(vorgaenge), "auszuege": [self._zeitleiste_eintrag(z) for z in zeilen]}
 
     def akte_schreiben(self, art: str, gegenstand, text: str, belege, wer: str = "claude") -> dict:
         """Claude schreibt die Akte einer Person oder eines Vorgangs (Markdown, höchstens `AKTE_TEXT` Zeichen). Belege sind Pflicht
