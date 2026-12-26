@@ -120,6 +120,7 @@ ANTWORTEN = {
     "web.antwort.senden_jetzt": "Senden",
     "web.antwort.abbrechen": "Abbrechen",
     "web.antwort.gesendet": "Gesendet an {adresse}. Steht im Ausgang.",
+    "web.antwort.ausgang_ansehen": "Ausgang ansehen",
     "web.antwort.eigene": "Deine Antwort",
     "web.antwort.eigene_stil": "Anrede und Gruß aus deinem Stil mit {name}: {du_sie}. Den Text schreibst du.",
     "web.antwort.behalten": "Als Entwurf behalten",

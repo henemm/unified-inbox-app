@@ -501,6 +501,30 @@ async def antwort_senden(anfrage: web.Request) -> web.Response:
     return _antwort({"ausgang": eintrag})
 
 
+# ---- Ausgang (#181): nur lesen und nur mit Sitzung; für Claude gibt es ihn nicht ---------------------------------
+
+async def ausgang_liste(anfrage: web.Request) -> web.Response:
+    _nur_sitzung(anfrage)
+    angaben = _angaben(anfrage, {"anzahl"})
+    anzahl = _zahl(angaben.get("anzahl", "50"))
+    if not 1 <= anzahl <= 200:
+        raise Fehler("eingabe")
+    return _antwort(anfrage.app[SPEICHER].ausgang_liste(anzahl))
+
+
+async def ausgang_eintrag(anfrage: web.Request) -> web.Response:
+    _nur_sitzung(anfrage)
+    return _antwort({"ausgang": anfrage.app[SPEICHER].ausgang_eintrag(_zahl(anfrage.match_info["id"]))})
+
+
+async def ausgang_nur_lesen(anfrage: web.Request) -> web.Response:
+    """Der Ausgang lässt sich nur lesen: jede andere Methode als GET bekommt 405."""
+    antwort = _fehler_antwort(anfrage, Fehler("eingabe"))
+    antwort.set_status(405)
+    antwort.headers["Allow"] = "GET, HEAD"
+    return antwort
+
+
 # ---- Entwürfe (#201): nur mit Sitzung; der Empfänger kommt allein aus antwort_bezug ---------------------------------
 
 async def entwuerfe_liste(anfrage: web.Request) -> web.Response:
@@ -1057,8 +1081,10 @@ def app_bauen(einstellungen: Einstellungen, speicher: Speicher | None = None, ve
                           ("/api/personen/{id}", person), ("/api/personen/{id}/verlauf", person_verlauf), ("/api/personen/{id}/nachschlagen", nachschlagen_vorschlag), ("/api/merkmale", merkmale),
                           ("/api/vorschlaege", vorschlaege), ("/api/offen/wartet-auf-mich", wartet_auf_mich), ("/api/heute", heute), ("/api/ueberblick", ueberblick), ("/api/vorrat", vorrat_abrufen),
                           ("/api/offen/ich-warte", ich_warte), ("/api/stil", stil), ("/api/personen/{id}/stil", stil), ("/api/handgriffe", handgriffe),
-                          ("/api/antworten", antworten)):
+                          ("/api/antworten", antworten), ("/api/ausgang", ausgang_liste), ("/api/ausgang/{id}", ausgang_eintrag)):
         app.router.add_get(pfad, handler, expect_handler=_erwartung)
+    for pfad in ("/api/ausgang", "/api/ausgang/{id}"):
+        app.router.add_route("*", pfad, ausgang_nur_lesen, expect_handler=_erwartung)
     app.router.add_post("/api/suche", suche_web, expect_handler=_erwartung)
     app.router.add_post("/api/suche/alles", suche_alles_web, expect_handler=_erwartung)
     app.router.add_post(MCP, mcp, expect_handler=_erwartung)
