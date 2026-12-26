@@ -343,3 +343,31 @@ def test_ablehnung_der_kurzfassung_nennt_die_laenge_ohne_inhalt(monat):
     with pytest.raises(Fehler) as f:
         speicher.bewertung_setzen(u, {**GUT, "kurzfassung": "Geheim " * 30}, n[:1])
     assert "160" in f.value.angaben["regel"] and "210" in f.value.angaben["regel"] and "Geheim" not in str(f.value.angaben)
+
+
+async def test_lange_unterhaltung_kommt_in_seiten_die_claude_ganz_lesen_kann(dienst, zugang):
+    """#316: Eine Seite mit rund 100 000 Zeichen sprengt die Ausgabegrenze von Claude Code; der Lauf ruft dann ein nicht
+    erlaubtes Werkzeug auf und legt nichts ab. Eine Seite ist deshalb auf eine Zeichenmenge begrenzt, der Rest kommt mit „weiter“."""
+    speicher, _, schluessel = zugang
+    u, n = _antwort_unterhaltung(speicher)
+    for nummer in n:
+        speicher.db.execute("UPDATE nachrichten SET text = ? WHERE id = ?", (f"Absatz {nummer}. " + "x" * 20000, nummer))
+    speicher.db.commit()
+    kopf = lambda t: {x for x in n if f"Nachricht {x} " in t}  # noqa: E731
+    text, fehler = await aufruf(dienst, schluessel, "bewertung_lesen", {"unterhaltung": u})
+    assert not fehler and len(text) <= konnektor.SEITE_ZEICHEN + 5000
+    erste = kopf(text)
+    assert erste and erste != set(n)  # die jüngste ist dabei, nicht alle
+    marke = text.rsplit("weiter: ", 1)[1].split()[0]
+    zweite, fehler = await aufruf(dienst, schluessel, "bewertung_lesen", {"unterhaltung": u, "weiter": marke})
+    assert not fehler and kopf(zweite) and not kopf(zweite) & erste
+    assert kopf(zweite) | erste <= set(n)
+
+
+async def test_eine_einzelne_riesige_nachricht_bleibt_lesbar(dienst, zugang):
+    speicher, _, schluessel = zugang
+    u, n = _antwort_unterhaltung(speicher)
+    speicher.db.execute("UPDATE nachrichten SET text = ? WHERE id = ?", ("y" * 30000, n[-1]))
+    speicher.db.commit()
+    text, fehler = await aufruf(dienst, schluessel, "bewertung_lesen", {"unterhaltung": u})
+    assert not fehler and f"Nachricht {n[-1]}" in text

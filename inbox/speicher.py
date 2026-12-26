@@ -4690,9 +4690,10 @@ class Speicher:
                   " FROM nachrichten n LEFT JOIN kennungen kn ON kn.id = n.absender_id LEFT JOIN personen p ON p.id = kn.person_id")
 
     def nachrichten(self, unterhaltung_id: int, vor: str | None = None, anzahl: int = ABSCHNITT_VORGABE,
-                    fuer_claude: bool = False) -> dict:
+                    fuer_claude: bool = False, zeichen: int | None = None) -> dict:
         """Nachrichten einer Unterhaltung in Abschnitten: {nachrichten, weiter}. Der jüngste Abschnitt kommt zuerst,
-        darin stehen die Nachrichten in zeitlicher Folge; `weiter` führt zum nächstälteren Abschnitt."""
+        darin stehen die Nachrichten in zeitlicher Folge; `weiter` führt zum nächstälteren Abschnitt. Mit `zeichen` bleibt
+        der Text eines Abschnitts darunter (die jüngste Nachricht ist immer dabei); Älteres kommt mit `weiter` (#316)."""
         anzahl, marke = _anzahl(anzahl), _marke_lesen(vor)
         nummer = self._unterhaltung_zeile(unterhaltung_id, fuer_claude)["id"]
         sql, werte = self._NACHRICHT + " WHERE n.unterhaltung_id = ?", [nummer]
@@ -4700,6 +4701,14 @@ class Speicher:
             sql, werte = sql + " AND (n.zeit, n.id) < (?, ?)", werte + list(marke)
         zeilen = self.db.execute(sql + " ORDER BY n.zeit DESC, n.id DESC LIMIT ?", werte + [anzahl + 1]).fetchall()
         mehr, zeilen = len(zeilen) > anzahl, zeilen[:anzahl]
+        if zeichen is not None:
+            summe, behalten = 0, 0
+            for z in zeilen:  # jüngste zuerst
+                summe += len(z["text"]) + len(z["betreff"])
+                if behalten and summe > zeichen:
+                    break
+                behalten += 1
+            mehr, zeilen = mehr or behalten < len(zeilen), zeilen[:behalten]
         return {"nachrichten": [self._nachricht_aus(z) for z in reversed(zeilen)],
                 "weiter": _marke(zeilen[-1]["zeit"], zeilen[-1]["id"]) if mehr else None}
 
