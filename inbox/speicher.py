@@ -48,6 +48,7 @@ EINORDNUNG_BEZUEGE = {"einschaetzung": ("unterhaltung",), "zusammenfassung": ("u
                       "woher": ("person",)}
 # Bewertung von Claude beim Eingang (#291): erlaubte Werte und Längen.
 BEWERTUNG_KURZ = 160  # Zeichen der Kurzfassung (ein Satz)
+BEWERTUNG_HINWEIS = 240  # Zeichen des Hinweises „Gut zu wissen“ (#309), ein Satz in einer Zeile
 BEWERTUNG_EINSCHAETZUNGEN = ("wartet_auf_dich", "antwort_auf_dich", "zur_kenntnis", "rundschreiben", "meldung", "meldung_braucht_dich")
 BEWERTUNG_KERNPUNKTE = ("frage", "bitte", "frist", "termin", "zusage", "anhang")  # frist braucht ein Datum
 BEWERTUNG_TERMIN_STAENDE = ("vorgeschlagen", "vereinbart", "verschoben")
@@ -702,6 +703,11 @@ SCHEMA = (
         UPDATE akten SET neu = 1 WHERE stand = 'gilt' AND id IN (SELECT akte_id FROM akte_belege WHERE nachricht_id = OLD.id);
     END;
     """,
+    # Stufe 42 (Wissensschicht 4/6, #309): Die Bewertung bekommt das optionale Feld `hinweis` („Gut zu wissen“, Entwurf A aus #293):
+    # ein Satz, den Claude aus Akten und früheren Nachrichten beisteuert; ohne Hinweis NULL (die Seite blendet ihn dann aus).
+    """
+    ALTER TABLE bewertungen ADD COLUMN hinweis TEXT;
+    """,
 )
 MITTEILUNG_ANLAESSE = ("ueberblick", "person", "quelle")  # Anlässe mit eigenem Schalter unter Setup (#27)
 SPAETER_HOECHSTENS_TAGE = 366  # „Später“ höchstens ein Jahr voraus, auch über einen Schalttag (#206)
@@ -939,6 +945,7 @@ class Speicher:
             raise Fehler("schema_neuer")
         for nummer in range(stufe, len(SCHEMA)):
             self.db.executescript("BEGIN;" + SCHEMA[nummer] + f"PRAGMA user_version = {nummer + 1}; COMMIT;")
+        self._hinweis = len(SCHEMA) >= 42  # ohne Stufe 42 (nur in Tests mit verkürztem Schema) kein Hinweis in der Bewertung (#309)
         self._akten_neu = len(SCHEMA) >= 40  # ohne Stufe 40 (nur in Tests mit verkürztem Schema) keine Akten bei Zusammenführung (#315)
         self._abgleich = len(SCHEMA) >= 5  # ohne Stufe 5 (nur in Tests mit verkürztem Schema) kein Abgleich mit LinkedIn
         self._handgriffe = len(SCHEMA) >= 25  # ohne Stufe 25 (nur in Tests mit verkürztem Schema) kein Protokoll der Handgriffe
@@ -2028,10 +2035,13 @@ class Speicher:
         Betreiber in ihr geschrieben hat, die Bewertung der Antwort. Gilt sofort, nur mit Beleg (Nachrichten dieser
         Unterhaltung, die Claude sehen darf) und nur für eine Unterhaltung, die Claude sehen darf. Die frühere Bewertung wird
         ersetzt und bleibt als Fassung. Es löst nichts aus. Antwort: `bewertung`."""
-        if wer != "claude" or not isinstance(angaben, dict) or set(angaben) - {"kurzfassung", "einschaetzung", "wichtig", "grund", "kernpunkte", "antwort"}:
+        if wer != "claude" or not isinstance(angaben, dict) or set(angaben) - {"kurzfassung", "einschaetzung", "wichtig", "grund", "kernpunkte", "antwort", "hinweis"}:
             raise Fehler("eingabe")
         kurz = _feld_lesen("kurzfassung", f"ein Satz in einer Zeile, höchstens {BEWERTUNG_KURZ} Zeichen", angaben.get("kurzfassung"), BEWERTUNG_KURZ, einzeilig=True)
         grund = _feld_lesen("grund", f"höchstens {EINORDNUNG_TEXT} Zeichen", angaben.get("grund"), EINORDNUNG_TEXT)
+        hinweis = None
+        if angaben.get("hinweis") is not None:
+            hinweis = _feld_lesen("hinweis", f"ein Satz in einer Zeile, höchstens {BEWERTUNG_HINWEIS} Zeichen", angaben["hinweis"], BEWERTUNG_HINWEIS, einzeilig=True)
         if angaben.get("einschaetzung") not in BEWERTUNG_EINSCHAETZUNGEN:
             raise Fehler("bewertung_feld", feld="einschaetzung", regel="eine von " + ", ".join(BEWERTUNG_EINSCHAETZUNGEN))
         if not isinstance(angaben.get("wichtig"), bool):
@@ -2057,10 +2067,11 @@ class Speicher:
             alt = [z[0] for z in db.execute("SELECT id FROM bewertungen WHERE unterhaltung_id = ? AND stand = 'gilt'", (nummer,))]
             db.executemany("UPDATE bewertungen SET stand = 'ersetzt' WHERE id = ?", [(a,) for a in alt])
             neu = db.execute("INSERT INTO bewertungen (unterhaltung_id, kurzfassung, einschaetzung, wichtig, grund, kernpunkte, antwort,"
-                             " bis_nachricht, stand, wer, am) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'gilt', ?, ?)",
+                             " bis_nachricht, stand, wer, am" + (", hinweis" if self._hinweis else "") + ") VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'gilt', ?, ?"
+                             + (", ?" if self._hinweis else "") + ")",
                              (nummer, kurz, angaben["einschaetzung"], int(angaben["wichtig"]), grund,
                               json.dumps(kernpunkte, ensure_ascii=False), antwort and json.dumps(antwort, ensure_ascii=False),
-                              bis, wer, _jetzt())).lastrowid
+                              bis, wer, _jetzt(), *((hinweis,) if self._hinweis else ()))).lastrowid
             db.executemany("INSERT INTO bewertung_belege (bewertung_id, nachricht_id) VALUES (?, ?)", [(neu, b) for b in belege])
             for a in alt:
                 self._vermerken(wer, "bewertung", a, "ersetzt", durch=neu)
@@ -2129,7 +2140,9 @@ class Speicher:
             return None  # ohne Beleg gilt keine Bewertung (etwa nachdem die Nachrichten einer Gruppe gelöscht wurden)
         return {"id": z["id"], "unterhaltung": nummer, "kurzfassung": z["kurzfassung"], "einschaetzung": z["einschaetzung"],
                 "wichtig": bool(z["wichtig"]), "grund": z["grund"], "kernpunkte": json.loads(z["kernpunkte"]),
-                "antwort": json.loads(z["antwort"]) if z["antwort"] else None, "bis_nachricht": z["bis_nachricht"],
+                "antwort": json.loads(z["antwort"]) if z["antwort"] else None, "hinweis": z["hinweis"] if self._hinweis and not fuer_claude else None,  # stützt sich auf keinen Beleg: für Claude nie (#309)
+               
+                "bis_nachricht": z["bis_nachricht"],
                 "belege": belege, "wer": z["wer"], "am": z["am"]}
 
     # ---- Wissensschicht: Vorgänge und Extrakte (#306, ADR 0005) ----------------------------------------------------

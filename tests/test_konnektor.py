@@ -36,7 +36,7 @@ WOHER = ["woher_schreiben"]  # #69
 ANTWORT = ["antwort_vorbereiten", "antwort_entwerfen"]  # #178
 LERNEN = ["korrekturen_lesen", "regel_vorschlagen"]  # #270
 BEWERTUNG = ["bewertung_lesen", "bewertung_schreiben"]  # #291
-WISSEN = ["akten_liste", "akten_suchen", "akte_lesen", "extrakt_schreiben", "akte_schreiben"]  # #308
+WISSEN = ["akten_liste", "akten_suchen", "akte_lesen", "extrakt_schreiben", "vorgang_anlegen", "akte_schreiben"]  # #308, #309
 SCHLUESSEL = "nur-fuer-tests-erfunden-0123456789abcdef"
 WURZEL = Path(__file__).resolve().parent.parent
 try:
