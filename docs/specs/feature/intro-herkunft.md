@@ -88,7 +88,7 @@ Datei `tests/test_woher_termin.py`, zuerst rot, mit erfundenen Personen (Lena Mu
 - **AC-4:** Ein Woher-Text des Betreibers wird nie überschrieben; Claude schreibt nur mit Beleg (#69 unverändert).
 - **AC-5:** Der Auftragstext der Morgen-Sitzung verlangt, eine Vorstellung als „Intro durch <Name>“ mit der Vorstellungs-Mail als Beleg festzuhalten.
 - **AC-6:** Alle neuen Texte stehen im deutschen und englischen Katalog; keine Schemaänderung, keine neue Bibliothek, keine neue schreibende Web-Adresse.
-- **AC-7 (nachgelagert, Einsatz):** Auf dem Server läuft der Zeitgeber der Morgen-Sitzung von selbst. Nach einem angestoßenen Lauf zeigt der echte Termin vom 7.1. das Woher seiner externen Teilnehmer (mindestens eines mit Text; bei Vorstellung „Intro durch“). Beleg nur in Worten, ohne echte Namen und Mailinhalte, mit `workflow.py nachweis AC-7 '<beleg>'`; #235 wird erst danach geschlossen.
+- **AC-7 (nachgelagert):** Auf dem Server läuft der Zeitgeber der Morgen-Sitzung von selbst. Nach einem angestoßenen Lauf zeigt der echte Termin vom 7.1. das Woher seiner externen Teilnehmer (mindestens eines mit Text; bei Vorstellung „Intro durch“). Beleg nur in Worten, ohne echte Namen und Mailinhalte, mit `workflow.py nachweis AC-7 '<beleg>'`; #235 wird erst danach geschlossen.
 
 ## Architektur-Entscheidung (ADR)
 

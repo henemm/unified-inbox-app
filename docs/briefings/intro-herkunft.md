@@ -1,7 +1,7 @@
 ---
 spec_file: docs/specs/feature/intro-herkunft.md
-spec_sha256: 109b5b4c81f379ea494139104de3cf4e4814d246a00a1e901fc7f2ea8be04bd5
-spec_frozen_sha256: fd4d8e01153f9b4f0ebf2e8adf51a73987be8d1f84c917bb879c5f1c68172918
+spec_sha256: bf7a7f9e688fc48ef393e1c0798cf4860f5483bb235eff5e62d5f45ffb9cbc2d
+spec_frozen_sha256: 75e05a6d5c82129aae5e520c88b19ca7ca1c2794ad61e7d303fb7ef5d71c03e7
 ---
 
 # PO-Briefing: intro-herkunft
