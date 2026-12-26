@@ -136,6 +136,7 @@ async def test_leiste_in_der_unterhaltung(dienst, monat, browser, groesse):  # A
         assert await rueckgaengig(s).count() == 1
         assert speicher.unterhaltung(direkt["id"])["erledigt"] is True
         await oeffnen(s, meldung["id"])
+        await knopf("web.handgriff.doch_persoenlich").wait_for()  # erst die neue Unterhaltung, nicht die vorige
         assert await knopf("web.handgriff.erledigt").count() == 1
         assert await knopf("web.handgriff.nicht_persoenlich").count() == 0
         await knopf("web.handgriff.doch_persoenlich").click()
