@@ -87,8 +87,9 @@ POST an Googles Token-Adresse, an den Kalender GET. Schreiben tut nur der Parall
 (Grund `anmeldung`); Termine werden dabei nicht gelöscht.
 
 1. Anwendung bei Google, angelegt vom dienstlichen Konto selbst: Nutzertyp „persönlich“ (Ersatz: „intern“, danach
-   „extern“ ohne Prüfung), Anwendungstyp „Desktop-App“, Calendar API im Projekt aktivieren. Die angebotene Datei
-   herunterladen.
+   „extern“ ohne Prüfung), Anwendungstyp „Desktop-App“, Calendar API im Projekt aktivieren, im Zustimmungsbildschirm unter
+   „Datenzugriff“ den Bereich `https://www.googleapis.com/auth/calendar.events.owned` hinzufügen (die Anmeldehilfe fragt genau
+   diesen). Die angebotene Datei herunterladen.
 2. Einmalige Anmeldung auf dem Rechner mit dem Browser des Betreibers. Claude legt die Datei ab und startet im Hintergrund
    `python3 -m inbox.google_kalender --client <Datei> --ziel <Zieldatei> --kurzname <name>`. Das Programm lauscht nur
    auf 127.0.0.1 und gibt nur die Adresse der Anmeldeseite aus; der Betreiber öffnet sie und stimmt zu (Lesen und Anlegen eigener Termine in seinem Kalender).
