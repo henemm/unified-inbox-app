@@ -105,6 +105,8 @@ Gesendet wird nur über die Web-Schnittstelle: `POST /api/nachrichten/{id}/antwo
 
 Entwürfe (#201) liegen in der Web-Schnittstelle unter `GET`/`POST /api/nachrichten/{id}/entwuerfe` (lesen, selbst anlegen mit `{text}`) und `POST /api/entwuerfe/{id}/aendern` (`{text}`), `…/verwerfen` (leer) und `…/senden` (`{einmal_schluessel}`), alle nur mit Sitzung. Beim Senden kommen Text, Herkunft und `geaendert` aus `entwurf_senden_vorbereiten`, nie aus dem Körper; danach setzt `entwurf_gesendet` den Entwurf auf `gesendet`. Eine Sperre je Entwurf im Dienst gibt jedem zweiten gleichzeitigen Aufruf `laeuft` (409).
 
+Der Ausgang (#181) ist nur lesbar: `GET /api/ausgang?anzahl=N` (1 bis 200, Vorgabe 50; jüngste zuerst, ohne Text, mit `weitere`) und `GET /api/ausgang/{id}` (mit Text, den der Speicher nur ausgibt, wenn er zum Prüfwert passt). Beide nur mit Sitzung; für Claude und den Konnektor gibt es sie nicht, jede andere Methode als GET bekommt 405.
+
 ### Keine KI im Dienst
 
 Auch das Stilprofil (#118, `inbox/stil.py`, Tabelle `stilprofile` seit Datenbank-Stufe 20) entsteht ohne Modell: Wortlisten und Zählregeln über die gesendeten Mails. Claude liest es über den Konnektor (`stil_lesen`) nur und ändert es nicht ([Stand der Technik](umsetzung.md#stand-der-technik-nach-118-stilprofil-nach-regeln-aus-gesendet)).

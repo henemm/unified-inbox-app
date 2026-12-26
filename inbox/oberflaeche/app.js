@@ -842,7 +842,7 @@ function seiteUnterhaltung(nummer, anNachricht = '') {
   let weiter = null;
   let geladen = [];
   let daten = null;  // Kopf der Unterhaltung, für die Antworten (#120)
-  const gesendet = new Map();  // Nachricht → Adresse der eben gesendeten Antwort
+  const gesendet = new Map();  // Nachricht → Eintrag im Ausgang der eben gesendeten Antwort
   const antworten = () => antwortenZeigen({ unt: daten, verlauf, geladen: () => geladen, gesendet, springen, neu: neuZeichnen })
     .catch(() => { fehler.fehler(t('web.fehler')); });
 
@@ -1004,7 +1004,7 @@ function sendenMitRueckfrage(c, n, meldung, entwurfHolen) {
           // Nicht gesendet (abgelehnt, teilweise, Fehler): der Fehlertext des Dienstes aus dem Ausgang, sonst der allgemeine.
           throw Object.assign(new Error(antwort.ausgang.ergebnis), { meldung: antwort.ausgang.fehlertext || '' });
         }
-        c.gesendet.set(n.id, antwort.ausgang.an_adresse);
+        c.gesendet.set(n.id, antwort.ausgang);
         await c.neu();
       } catch (f) {
         meldung.fehler(f.meldung || t('web.fehler'));
@@ -1101,10 +1101,16 @@ function eigeneAntwort(c, n, stil, e) {
     el('div', { class: 'knoepfe' }, sendenWeg, behalten), meldung);
 }
 
+// „Gesendet an …“ und daneben der Weg zum Eintrag dieser Sendung im Ausgang (#181).
+function gesendetZeile(eintrag) {
+  return el('div', { class: 'gesendet-zeile' }, el('p', { class: 'gesendet', role: 'status', text: fmt(t('web.antwort.gesendet'), { adresse: eintrag.an_adresse }) }),
+    appLink({ class: 'weg', href: '#/einstellungen/ausgang/' + eintrag.nummer, text: t('web.antwort.ausgang_ansehen') }));
+}
+
 // Setzt Karten, „Deine Antwort“ und „Gesendet an …“ unter die geladenen Mails; ein Entwurf unter einer nicht geladenen Mail
 // erscheint erst mit „Frühere Nachrichten anzeigen“.
 async function antwortenZeigen(c) {
-  for (const x of c.verlauf.querySelectorAll('.entwurf, .eigene-antwort, .gesendet')) x.remove();
+  for (const x of c.verlauf.querySelectorAll('.entwurf, .eigene-antwort, .gesendet-zeile')) x.remove();
   const mails = c.geladen();
   const ids = (c.unt.entwuerfe ?? []).filter((id) => mails.some((n) => n.id === id));
   const offen = (await Promise.all(ids.map((id) => holen(`/api/nachrichten/${id}/entwuerfe`))))
@@ -1121,7 +1127,7 @@ async function antwortenZeigen(c) {
     const stil = await stilVon(n);
     const unter = offen.filter((e) => e.nachricht === n.id);
     const teile = unter.map((e) => (e.herkunft === 'claude' ? entwurfKarte(c, n, e, stil) : eigeneAntwort(c, n, stil, e)));
-    if (c.gesendet.has(n.id)) teile.unshift(el('p', { class: 'gesendet', role: 'status', text: fmt(t('web.antwort.gesendet'), { adresse: c.gesendet.get(n.id) }) }));
+    if (c.gesendet.has(n.id)) teile.unshift(gesendetZeile(c.gesendet.get(n.id)));
     else if (n === juengste && !unter.length) teile.push(eigeneAntwort(c, n, stil, null));
     c.verlauf.querySelector(`.nachricht[data-id="${n.id}"]`)?.after(...teile);
   }
@@ -1834,7 +1840,7 @@ function seitePerson(id) {
 
   function schalter(p) {
     const b = el('button', { type: 'button', class: 'schalter', role: 'switch', 'aria-checked': String(p.nicht_fuer_claude),
-      'aria-describedby': 'nicht-fuer-claude-satz' }, el('span', { text: t('web.person.nicht_fuer_claude') }), el('i'));
+      'aria-describedby': 'nicht-fuer-claude-satz' }, el('span', { text: t('web.person.nicht_fuer_claude') }), el('span', { class: 'regler' }));
     b.addEventListener('click', async () => {
       b.disabled = true;
       try {
@@ -2412,7 +2418,7 @@ function dauer(iso) {
 // Der Schalter steht sofort um; scheitert das Sichern, springt er zurück, und die Meldung erscheint.
 function antwortenSchalter(vorbereiten, fehler) {
   const b = el('button', { type: 'button', class: 'schalter', role: 'switch', 'aria-checked': String(vorbereiten) },
-    el('span', { text: t('web.antworten.vorbereiten') }), el('i'));
+    el('span', { text: t('web.antworten.vorbereiten') }), el('span', { class: 'regler' }));
   let laeuft = false;
   b.addEventListener('click', async () => {
     if (laeuft) return;
@@ -2437,7 +2443,7 @@ function antwortenKonto(k) {
     ...(k.senden ? [] : [' ', el('a', { class: 'weg', href: t('web.antworten.senden_einrichten_ziel'), text: t('web.antworten.senden_einrichten') })]));
 }
 
-function einstellungenAntworten(daten, stil, laden, fehler) {
+function einstellungenAntworten(daten, stil, laden, fehler, ausgang) {
   const pfad = '/api/stil';
   const teilweise = async () => false;  // die Meldung steht im offenen Block; erneutes Sichern sendet, was noch fehlt
   return el('section', { 'data-abschnitt': 'antworten' }, el('h2', { text: t('web.antworten.titel') }),
@@ -2446,7 +2452,99 @@ function einstellungenAntworten(daten, stil, laden, fehler) {
       el('h3', { text: t('web.antworten.stil_allgemein') }),
       stilZeile(pfad, ['du_sie', 'anrede', 'gruss', 'laenge', 'sprache'], stil, laden, teilweise, t('web.antworten.neue_kontakte')),
       stilZeile(pfad, ['unterschrift'], stil, laden, teilweise, t('web.stil.unterschrift')),
-      el('p', { class: ['klein', 'leise'], text: t('web.stil.allgemein') })));
+      el('p', { class: ['klein', 'leise'], text: t('web.stil.allgemein') })),
+    el('h3', { text: t('web.ausgang.titel') }),
+    el('div', { class: 'karte' }, ...(ausgang.length ? [...ausgang.map(ausgangZeile),
+      appLink({ class: 'weg', href: '#/einstellungen/ausgang', text: t('web.ausgang.ganz') })] : [el('p', { text: t('web.ausgang.leer') })])));
+}
+
+// ---- Ausgang (#181): was in deinem Namen gesendet wurde; nur lesen, alles aus Antworten als reiner Text -------------
+
+// „heute 09:44“, „gestern 18:05“, in den letzten 7 Tagen „Mo 16:20“, sonst „12. Dez. 16:20“.
+function ausgangZeit(iso) {
+  const sprache = document.documentElement.lang || undefined;
+  const d = new Date(iso);
+  const tage = Math.round((new Date().setHours(0, 0, 0, 0) - new Date(d).setHours(0, 0, 0, 0)) / 86400000);
+  const tag = tage <= 1 ? new Intl.RelativeTimeFormat(sprache, { numeric: 'auto' }).format(-Math.max(tage, 0), 'day')
+    : tage < 7 ? d.toLocaleDateString(sprache, { weekday: 'short' }).replace(/\.$/, '') : d.toLocaleDateString(sprache, { day: 'numeric', month: 'short' });
+  return tag + ' ' + uhrzeit(iso);
+}
+
+const ausgangHerkunft = (e) => t(e.herkunft.art !== 'claude' ? 'web.ausgang.herkunft_ich'
+  : e.geaendert ? 'web.ausgang.herkunft_geaendert' : 'web.ausgang.herkunft_unveraendert');
+
+// Ein Link in der App, der die Seite sofort wechselt (wie die Navigation), statt auf das spätere hashchange zu warten.
+function appLink(eigenschaften, ...kinder) {
+  const a = el('a', eigenschaften, ...kinder);
+  a.addEventListener('click', (ereignis) => {
+    ereignis.preventDefault();
+    history.pushState(null, '', a.getAttribute('href'));
+    zeigen();
+  });
+  return a;
+}
+
+function ausgangZeile(e) {
+  return appLink({ class: 'ausgang-zeile', href: '#/einstellungen/ausgang/' + e.nummer, 'data-ausgang': String(e.nummer) },
+    el('span', {}, el('b', { text: e.an_name || e.an_adresse }), ...(e.betreff ? [' · ', e.betreff] : [])),
+    el('span', { class: 'leise', text: ausgangZeit(e.zeit) + ' · ' + e.konto_bezeichnung }),
+    el('span', { class: 'leise', text: ausgangHerkunft(e) }));
+}
+
+function seiteAusgang() {
+  const liste = el('div', { class: 'karte' });
+  const fehler = ort();
+  holen('/api/ausgang?anzahl=200').then((d) => {
+    liste.replaceChildren(...(d.ausgang.length ? d.ausgang.map(ausgangZeile) : [el('p', { text: t('web.ausgang.leer') })]),
+      ...(d.weitere ? [el('p', { class: ['klein', 'leise'], text: t('web.ausgang.letzte') })] : []));
+  }, () => fehler.fehler(t('web.fehler')));
+  return el('main', { class: 'ausgang-seite' }, appLink({ class: 'zurueck', href: '#/einstellungen', text: '‹ ' + t('web.nav.einstellungen') }),
+    el('h1', { text: t('web.ausgang.titel') }), fehler, liste);
+}
+
+// Was der Mail-Server geantwortet hat und ob die Kopie in „Gesendet“ liegt; ohne Grund entfällt „: {grund}“.
+function ausgangErgebnis(e) {
+  const mitGrund = (schluessel, grund) => (grund ? fmt(t(schluessel + '_grund'), { grund }) : t(schluessel));
+  if (e.ergebnis === 'gesendet') {
+    return e.ablage === 'abgelegt' ? t('web.ausgang.ergebnis.abgelegt') : e.ablage === 'keine' ? t('web.ausgang.ergebnis.gesendet')
+      : e.ablage === 'fehler' ? mitGrund('web.ausgang.ergebnis.ablage_fehler', e.ablage_text) : t('web.ausgang.ergebnis.ablage_offen');
+  }
+  return e.ergebnis === 'offen' ? t('web.ausgang.ergebnis.offen') : mitGrund('web.ausgang.ergebnis.' + e.ergebnis, e.fehlertext);
+}
+
+function ausgangFeld(name, bezeichnung, wert) {
+  return el('p', { class: 'ausgang-feld', 'data-feld': name }, el('span', { class: 'leise', text: bezeichnung }), ' ', el('span', { text: wert }));
+}
+
+function ausgangKarte(e) {
+  const claude = e.herkunft.art === 'claude';
+  const anzahl = claude ? e.herkunft.belege.length : 0;
+  const entwurf = claude ? fmt(t('web.ausgang.entwurf_claude'),
+    { zeit: ausgangZeit(e.herkunft.zeit), belege: fmt(t(anzahl === 1 ? 'web.antwort.beleg_eins' : 'web.antwort.beleg_mehr'), { n: anzahl }) }) : t('web.ausgang.herkunft_ich');
+  return el('div', { class: 'karte' },
+    ausgangFeld('an', t('web.antwort.an'), e.an_name ? e.an_name + ' · ' + e.an_adresse : e.an_adresse),
+    ausgangFeld('von', t('web.antwort.von'), e.konto_bezeichnung), ausgangFeld('entwurf', t('web.ausgang.entwurf'), entwurf),
+    ...(claude ? [ausgangFeld('geaendert', t('web.ausgang.geaendert'), t(e.geaendert ? 'web.ausgang.ja' : 'web.ausgang.nein'))] : []),
+    ausgangFeld('gesendet', t('web.ausgang.gesendet'), fmt(t('web.ausgang.gesendet_von'), { geraet: e.geraet, zeit: ausgangZeit(e.zeit) })),
+    ausgangFeld('ergebnis', t('web.ausgang.ergebnis'), ausgangErgebnis(e)));
+}
+
+function seiteAusgangEintrag(nummer) {
+  const kopf = versteckt(el('h1'));  // erst mit dem Betreff sichtbar
+  const inhalt = el('div');
+  const fehler = ort();
+  holen('/api/ausgang/' + nummer).then(({ ausgang: e }) => {
+    kopf.textContent = e.betreff || e.an_name || e.an_adresse;
+    kopf.hidden = false;
+    document.title = kopf.textContent;
+    const ziel = e.nachricht ? nachrichtAdresse(e.unterhaltung, e.nachricht) : '#/unterhaltung/' + e.unterhaltung;
+    inhalt.replaceChildren(el('p', { class: 'leise', text: fmt(t(e.ergebnis === 'offen' ? 'web.ausgang.begonnen_um' : 'web.ausgang.gesendet_um'),
+      { zeit: ausgangZeit(e.zeit) }) }), ausgangKarte(e),
+    ...(e.text ? [el('div', { class: ['karte', 'ausgang-text'], text: e.text })] : []),
+    ...(e.unterhaltung_da ? [appLink({ class: 'weg', href: ziel, text: t('web.ausgang.zur_unterhaltung') })] : []));
+  }, () => fehler.fehler(t('web.fehler')));
+  return el('main', { class: 'ausgang-seite' }, appLink({ class: 'zurueck', href: '#/einstellungen/ausgang', text: '‹ ' + t('web.ausgang.titel') }),
+    kopf, fehler, inhalt);
 }
 
 function seiteEinstellungen() {
@@ -2476,7 +2574,7 @@ function seiteEinstellungen() {
   function quelle(k) {
     const marke = k.zustand === 'laeuft' ? 'web.einstellungen.laeuft' : k.zustand === 'gestoert' ? 'web.einstellungen.gestoert' : '';
     const b = el('button', { type: 'button', class: 'schalter', role: 'switch', 'aria-checked': String(k.nicht_fuer_claude) },
-      el('span', { text: t('web.person.nicht_fuer_claude') }), el('i'));
+      el('span', { text: t('web.person.nicht_fuer_claude') }), el('span', { class: 'regler' }));
     b.addEventListener('click', () => aendern(b, '/api/konten/' + k.id + '/aendern', { nicht_fuer_claude: b.getAttribute('aria-checked') !== 'true' }));
     return karte(el('p', {}, el('b', { text: k.bezeichnung || t('web.kanal.' + k.kanal) }), ' ', marke ? el('span', { class: 'marke', text: t(marke) }) : ''),
       el('small', { text: zustandText(k) }), b);
@@ -2618,13 +2716,14 @@ function seiteEinstellungen() {
 
   async function laden() {
     try {
-      const [{ konten }, { gruppen }, { geraete }, { zugaenge, adresse }, antworten, { stil }] = await Promise.all([holen('/api/konten'),
-        holen('/api/gruppen'), holen('/api/anmeldung/geraete'), holen('/api/zugaenge'), holen('/api/antworten'), holen('/api/stil')]);
+      const [{ konten }, { gruppen }, { geraete }, { zugaenge, adresse }, antworten, { stil }, { ausgang }] = await Promise.all([holen('/api/konten'),
+        holen('/api/gruppen'), holen('/api/anmeldung/geraete'), holen('/api/zugaenge'), holen('/api/antworten'), holen('/api/stil'),
+        holen('/api/ausgang?anzahl=3')]);
       fehler.leeren();
       const neu = gruppen.filter((g) => g.ausgewaehlt === null).length;
       inhalt.replaceChildren(el('h2', { text: t('web.einstellungen.quellen') }), ...konten.map(quelle),
         ...(gruppen.length ? [el('h2', { text: neu ? fmt(t('web.einstellungen.gruppen_neu'), { n: neu }) : t('web.einstellungen.gruppen') }), ...gruppen.map(gruppe)] : []),
-        einstellungenAntworten(antworten, stil, laden, fehler),
+        einstellungenAntworten(antworten, stil, laden, fehler, ausgang),
         el('h2', { text: t('web.einstellungen.geraete') }), ...geraete.filter((g) => !g.entzogen).map(geraet), hinzufuegen(),
         el('h2', { text: t('web.einstellungen.zugaenge') }), ...zugaenge.map(zugang), ...verbinden(adresse),
         dieses, vorratKarte, abmelden(), ...version);
@@ -2690,7 +2789,7 @@ async function stoerungZeigen(nav) {
   }
 }
 
-function rahmen(aktiv, rest) {
+function rahmen(aktiv, rest, unterpunkt) {
   const nav = el('nav');
   for (const ziel of NAV) {
     const a = el('a', { href: '#/' + ziel }, symbol(ziel), el('span', { text: t('web.nav.' + ziel) }));
@@ -2712,7 +2811,8 @@ function rahmen(aktiv, rest) {
     : aktiv === 'termine' ? (/^\d+$/.test(rest ?? '') ? seiteTermin(rest) : seiteTermine())
       : aktiv === 'personen' ? (/^\d+$/.test(rest ?? '') ? seitePerson(rest) : seitePersonen())
         : aktiv === 'suche' ? seiteSuche()
-          : aktiv === 'einstellungen' ? seiteEinstellungen()
+          : aktiv === 'einstellungen' ? (rest !== 'ausgang' ? seiteEinstellungen()
+            : /^\d+$/.test(unterpunkt ?? '') ? seiteAusgangEintrag(unterpunkt) : seiteAusgang())
           : el('main', {}, el('h1', { text: t('web.nav.' + aktiv) }));
   return [inhalt, nav];
 }
@@ -2750,7 +2850,7 @@ function zeigen() {
     detailZeigen(vorhanden, nummer, anNachricht);
     return;
   }
-  if (angemeldet) app.replaceChildren(...rahmen(ziel, rest));
+  if (angemeldet) app.replaceChildren(...rahmen(ziel, rest, unterpunkt));
   else app.replaceChildren(ziel === 'erstes-geraet' ? seiteErstesGeraet() : seiteAnmelden());
   if (nummer) detailZeigen(app.querySelector('.geteilt'), nummer, anNachricht);
   else document.title = app.querySelector('h1').textContent;

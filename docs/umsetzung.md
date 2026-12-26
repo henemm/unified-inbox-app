@@ -1062,7 +1062,7 @@ Spec: `docs/specs/fast/stilprofil.md` (#118). Grundlage für spätere Entwürfe;
 - **Schnittstelle:** `GET /api/stil`, `GET /api/personen/{id}/stil` → `{stil}`; `POST /api/stil/aendern` und `/api/personen/{id}/stil/aendern` (`{merkmal, wert}`), `POST …/stil/zuruecksetzen` (`{merkmal}` oder `{}` für alle). Konnektor: `stil_lesen` (optional `person`), nur lesen; kein Werkzeug zum Ändern.
 - **Messung:** `stil_messen()` sagt Anredewort, Gruß und Du/Sie jeder gesendeten Mail aus dem Profil der früheren Mails voraus; Bericht je Merkmal `{treffer, versuche, quote}`, ohne Inhalte. Gemessen wird nur, wo das Profil einen Wert hatte. Die Messung auf der echten Instanz (AC-9 der Spec) ist als #133 abgetrennt; hier sind nur das Werkzeug und seine Tests fertig.
 - **Tests:** `tests/test_stil.py`.
-- **Oberfläche (#121, gebaut):** Abschnitt „Dein Stil mit {Name}“ an der Person vor „Notiz“ mit Ändern und „Wie ermittelt“, Satz unter „Nicht für Claude“; nur `app.js`, `app.css` und Texte `web.stil.*`, kein Dienst- oder Schemawechsel. Spec: `docs/specs/fast/antworten-web-stil-setup.md`, Tests: `tests/test_oberflaeche_stil.py`. Setup-Abschnitt „Antworten“ (#182) gebaut, Ausgang (#181) folgt.
+- **Oberfläche (#121, gebaut):** Abschnitt „Dein Stil mit {Name}“ an der Person vor „Notiz“ mit Ändern und „Wie ermittelt“, Satz unter „Nicht für Claude“; nur `app.js`, `app.css` und Texte `web.stil.*`, kein Dienst- oder Schemawechsel. Spec: `docs/specs/fast/antworten-web-stil-setup.md`, Tests: `tests/test_oberflaeche_stil.py`. Setup-Abschnitt „Antworten“ (#182) und Ausgang in der Web-App (#181) gebaut.
 
 ## Stand der Technik nach #119 (Entwürfe, Teil 1: Speicher und Prüfung)
 
@@ -1142,12 +1142,21 @@ Spec: `docs/specs/fast/antworten-web-unterhaltung.md`. Oberfläche in `inbox/obe
 
 ## Stand der Technik nach #182 (Setup „Antworten“)
 
-Spec: `docs/specs/fast/antworten-setup-abschnitt.md`. Teil von #9, abgetrennt von #121; der Ausgang folgt mit #181.
+Spec: `docs/specs/fast/antworten-setup-abschnitt.md`. Teil von #9, abgetrennt von #121; der Ausgang kam mit #181 (siehe unten).
 
 - **Speicher:** Schema-Stufe 27, Tabelle `app_einstellungen (schluessel, wert, geaendert)`. `antworten_lesen(wer)` → `{"vorbereiten": bool}` (ohne gespeicherten Wert: an), `antworten_aendern(vorbereiten, wer)` schreibt und vermerkt im Verlauf (Gegenstand `einstellung`); beide nur für den Betreiber. Wer den Schalter beim morgendlichen Vorbereiten auswertet, kommt mit dem Vorbereiten.
 - **Schnittstelle:** `GET /api/antworten` → `{vorbereiten, konten: [{kurzname, name, senden}]}` (nur Mail-Konten; `senden`: das Postfach gleichen Kurznamens hat SMTP in den Einstellungen der Instanz, nie Zugangsdaten); `POST /api/antworten/aendern` mit genau `{"vorbereiten": true|false}`, sonst 400. Schreibend mit Sitzung nur von der eigenen Seite (Origin).
 - **Seite:** Abschnitt `[data-abschnitt="antworten"]` in den Einstellungen direkt nach „Gruppen“; `stilZeile`/`stilBlock` haben einen optionalen Titel und zeigen mit Titel eine Zeile auch ohne Wert („–“); an der Person unverändert. Texte `web.antworten.*`; Betriebsdoku „Senden einrichten“ in `docs/betrieb.md`.
 - **Tests:** `tests/test_antworten_einstellungen.py`, `tests/test_oberflaeche_antworten_setup.py`.
+
+## Stand der Technik nach #181 (Ausgang in der Web-App)
+
+Spec: `docs/specs/fast/ausgang-web.md` (Antworten 5b, Teil von Epic #9). Keine neue Datenbank-Stufe.
+
+- **Schnittstelle (nur Sitzung, nur lesen):** `GET /api/ausgang?anzahl=N` (1 bis 200, Vorgabe 50) → `{ausgang: […], weitere}` ohne Text; `GET /api/ausgang/{id}` → `{ausgang}` mit Text. Für Claude und den Konnektor gibt es beides nicht (`nur_ich`), andere Methoden bekommen 405.
+- **Speicher:** `ausgang_liste` und `ausgang_eintrag` in `inbox/speicher.py`; der Text kommt aus dem Entwurf, der den Eintrag trägt, und nur, wenn er zum Prüfwert (SHA-256) passt, sonst bleibt er leer.
+- **Seite:** In Setup, Abschnitt „Antworten“, stehen die letzten 3 Sendungen mit „Ganzen Ausgang ansehen“; dazu die Listenseite `#/einstellungen/ausgang` und die Eintragsseite `#/einstellungen/ausgang/<Nr>`. In der Unterhaltung führt „Gesendet an …“ mit „Ausgang ansehen“ zum Eintrag. Texte `web.ausgang.*` (Deutsch und Englisch).
+- **Tests:** `tests/test_ausgang_web.py`, `tests/test_oberflaeche_ausgang.py`.
 
 ## Stand der Technik nach #122 (Morgen-Sitzung bereitet Antworten vor)
 

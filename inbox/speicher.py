@@ -3691,6 +3691,37 @@ class Speicher:
         e["herkunft"], e["geaendert"] = json.loads(e["herkunft"]), bool(e["geaendert"])
         return e
 
+    # Was die Oberfläche vom Ausgang sieht (#181): Prüfwert, Einmal-Schlüssel und Message-ID bleiben im Speicher.
+    _AUSGANG_ANSICHT = ("SELECT a.*, COALESCE(k.bezeichnung, a.konto) AS konto_bezeichnung,"
+                        " u.id IS NOT NULL AS unterhaltung_da FROM ausgang a LEFT JOIN konten k ON k.kurzname = a.konto"
+                        " LEFT JOIN unterhaltungen u ON u.id = a.unterhaltung")
+
+    @staticmethod
+    def _ausgang_ansicht(z: sqlite3.Row) -> dict:
+        e = {s: z[s] for s in z.keys() if s not in ("pruefwert", "einmal_schluessel", "message_id")}
+        e["nummer"] = e.pop("id")
+        e["herkunft"], e["geaendert"] = json.loads(e["herkunft"]), bool(e["geaendert"])
+        e["unterhaltung_da"] = bool(e["unterhaltung_da"])
+        return e
+
+    def ausgang_liste(self, anzahl: int = 50, fuer_claude: bool = False) -> dict:
+        """Die jüngsten Einträge des Ausgangs (nach Zeit, dann Nummer), ohne Text; `weitere`: es gibt ältere."""
+        self._nicht_fuer_claude(fuer_claude)
+        zeilen = self.db.execute(self._AUSGANG_ANSICHT + " ORDER BY a.zeit DESC, a.id DESC LIMIT ?", (anzahl + 1,)).fetchall()
+        return {"ausgang": [self._ausgang_ansicht(z) for z in zeilen[:anzahl]], "weitere": len(zeilen) > anzahl}
+
+    def ausgang_eintrag(self, nummer: int, fuer_claude: bool = False) -> dict:
+        """Ein Eintrag mit Text. Der Ausgang speichert nur den Prüfwert; der Text kommt aus dem Entwurf, der diesen
+        Eintrag trägt, und nur, wenn er zum Prüfwert passt (SHA-256). Sonst ist der Text leer."""
+        self._nicht_fuer_claude(fuer_claude)
+        z = self._eins(self._AUSGANG_ANSICHT + " WHERE a.id = ?", self._nummer(nummer))
+        e = self._ausgang_ansicht(z)
+        e["text"] = ""
+        for (text,) in self.db.execute("SELECT text FROM entwuerfe WHERE ausgang_id = ?", (e["nummer"],)):
+            if hmac.compare_digest(hashlib.sha256(text.encode("utf-8")).hexdigest(), z["pruefwert"]):
+                e["text"] = text
+        return e
+
     # ---- Konnektor: Zugänge und Leseprotokoll ---------------------------------------------------------------------
     # Zugänge und Protokoll sieht und verwaltet nur der Besitzer; für Claude gibt es sie nicht.
 

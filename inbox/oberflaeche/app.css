@@ -535,10 +535,10 @@ button.schalter {
   margin-top: 9px; padding: 12px 14px; color: var(--ink); background: var(--sf); border: 1px solid var(--li); border-radius: 16px;
   text-align: left;
 }
-button.schalter i { flex: 0 0 44px; height: 26px; border-radius: 99px; background: var(--mu); position: relative; }
-button.schalter i::after { content: ""; position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%; background: var(--sf); transition: left 0.2s; }
-button.schalter[aria-checked="true"] i { background: var(--ac); }
-button.schalter[aria-checked="true"] i::after { left: 21px; }
+button.schalter .regler { flex: 0 0 44px; height: 26px; border-radius: 99px; background: var(--mu); position: relative; }
+button.schalter .regler::after { content: ""; position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%; background: var(--sf); transition: left 0.2s; }
+button.schalter[aria-checked="true"] .regler { background: var(--ac); }
+button.schalter[aria-checked="true"] .regler::after { left: 21px; }
 @media (prefers-color-scheme: dark) { .marke { color: #F5C98A; background: #3A2C14; } }
 
 /* ---- Suche (Paket 4d-2) --------------------------------------------------------------------------------------- */
@@ -784,6 +784,16 @@ dialog.tasten-hilfe ul { padding-left: 20px; }
 .senden-weg:has(> .rueckfrage:not([hidden])) { flex-basis: 100%; }
 .senden-weg .rueckfrage { flex: 1; margin: 0; }
 .gesendet { margin: 4px 0 8px; font-weight: 600; color: var(--ac); }
+/* Ausgang (#181): Zeilen in Setup und auf der Liste, Felder des Eintrags, der Text als reiner Text. */
+.gesendet-zeile { display: flex; flex-wrap: wrap; align-items: center; gap: 0 12px; }
+.gesendet-zeile .gesendet { margin: 0; }
+a.ausgang-zeile { display: block; min-height: 44px; padding: 8px 0; color: var(--ink); text-decoration: none; border-bottom: 1px solid var(--li); }
+a.ausgang-zeile:last-of-type { border-bottom: 0; }
+a.ausgang-zeile > span { display: block; overflow-wrap: anywhere; }
+a.ausgang-zeile > span.leise { font-size: 14px; }
+.ausgang-feld { overflow-wrap: anywhere; }
+.ausgang-feld > .leise { display: block; font-size: 14px; }
+.ausgang-text { white-space: pre-wrap; overflow-wrap: anywhere; }
 ul.eingang .marke-entwurf { display: inline-block; padding: 1px 9px; font-size: 13px; font-weight: 600; color: var(--ac); background: var(--tint); border-radius: 99px; }
 @media (prefers-color-scheme: dark) {
   .schutzkarte { color: #F5C98A; background: #3A2C14; }
