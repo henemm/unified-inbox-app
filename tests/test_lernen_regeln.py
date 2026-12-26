@@ -5,7 +5,7 @@ sind erfunden.
 Festgelegte Schnittstelle (die Umsetzung trifft sie genau):
 
 inbox.speicher
-  Neue Schema-Stufe (die nächste freie: nach dem Rebase 29, weil #243 Stufe 28 schon belegt): Tabelle absender_regeln
+  Neue Schema-Stufe (die nächste freie: 30, weil #243 Stufe 28 und #27 Stufe 29 schon belegen): Tabelle absender_regeln
       (id, kennung_id, ziel 'rundschreiben', zeit, handgriff_id, aufgehoben, aufgehoben_durch = Handgriff-ID)
 
   Speicher.handgriff("nicht_persoenlich", ...) -> wie bisher, dazu bei regelfähigem Absender der Schlüssel
@@ -487,13 +487,13 @@ def test_ac8_regeln_neueste_zuerst_mit_absender_ziel_zeit_und_beleg(welt):
 # ---- AC-9: Migration, Doku und Textkatalog --------------------------------------------------------------------------
 
 def test_ac9_datenbank_der_vorstufe_wird_ohne_verlust_migriert(tmp_path, monkeypatch):
-    """GIVEN eine Datenbank der Stufe vor absender_regeln (die Spec nennt 27, nach dem Rebase ist es 28) mit Unterhaltungen
+    """GIVEN eine Datenbank der Stufe vor absender_regeln (die Spec nennt 27, nach #243 und #27 ist es 29) mit Unterhaltungen
     und Handgriffen
     WHEN sie mit dem neuen Programm geöffnet wird
     THEN steht sie auf der neuesten Stufe, die Tabelle absender_regeln ist leer, nichts ist verloren und alle Bereiche
     sind gleich."""
     stufe = next((i for i, sql in enumerate(speicher_modul.SCHEMA) if "CREATE TABLE absender_regeln" in sql), None)
-    assert stufe is not None and stufe >= 28, "keine neue Schemastufe mit der Tabelle absender_regeln"
+    assert stufe is not None and stufe >= 29, "keine neue Schemastufe mit der Tabelle absender_regeln"
     pfad = str(tmp_path / "alt.db")
     with monkeypatch.context() as m:
         m.setattr(speicher_modul, "SCHEMA", speicher_modul.SCHEMA[:stufe])

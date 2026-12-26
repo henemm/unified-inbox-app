@@ -1,0 +1,29 @@
+============================= test session starts ==============================
+platform darwin -- Python 3.13.18, pytest-9.2.0, pluggy-1.7.0
+rootdir: /Users/hem/Developer/unified-inbox-app/.claude/worktrees/lively-waddling-koala
+configfile: pytest.ini
+plugins: aiohttp-1.1.1, asyncio-1.5.0
+asyncio: mode=Mode.AUTO, debug=False, asyncio_default_fixture_loop_scope=function, asyncio_default_test_loop_scope=function
+collected 563 items
+
+tests/test_lernen_regeln.py .........................                    [  4%]
+tests/test_speicher.py ................................................. [ 13%]
+.........                                                                [ 14%]
+tests/test_handgriffe.py ...........................................     [ 22%]
+tests/test_handgriff_wichtig.py ...........                              [ 24%]
+tests/test_eingang_bereiche.py ..................                        [ 27%]
+tests/test_persoenlich.py ................                               [ 30%]
+tests/test_regeln.py ................................................... [ 39%]
+........................................................................ [ 52%]
+........................................................................ [ 65%]
+........                                                                 [ 66%]
+tests/test_dienst.py .......................................             [ 73%]
+tests/test_texte.py .......                                              [ 74%]
+tests/test_oberflaeche_handgriffe.py .s..s..s..s..s..s..s..s..s..        [ 79%]
+tests/test_konnektor.py ................................................ [ 88%]
+.............                                                            [ 90%]
+tests/test_mitteilungen_anlaesse.py .................................... [ 96%]
+......                                                                   [ 97%]
+tests/test_woher_termin.py .........s..                                  [100%]
+
+================== 553 passed, 10 skipped in 77.89s (0:01:17) ==================

@@ -752,6 +752,32 @@ async def handgriffe(anfrage: web.Request) -> web.Response:
     return _antwort(anfrage.app[SPEICHER].handgriffe(**_abschnitt(angaben), **filter_))
 
 
+async def regel_anlegen(anfrage: web.Request) -> web.Response:
+    """Absender-Regel auf ausdrückliche Wahl (#245): {handgriff, absender}; dieselbe Methode wie überall, nur der Betreiber."""
+    daten = await _koerper(anfrage, {"handgriff", "absender"})
+    if set(daten) != {"handgriff", "absender"} or isinstance(daten["handgriff"], bool) or not isinstance(daten["handgriff"], int):
+        raise Fehler("eingabe")
+    return _antwort({"regel": anfrage.app[SPEICHER].regel_anlegen(daten["handgriff"], daten["absender"])})
+
+
+async def regel_zurueck(anfrage: web.Request) -> web.Response:
+    """Hebt eine Absender-Regel auf; sie bleibt als aufgehoben stehen."""
+    await _koerper(anfrage, set())
+    return _antwort({"regel": anfrage.app[SPEICHER].regel_zuruecknehmen(_nummer(anfrage))})
+
+
+async def regeln_liste(anfrage: web.Request) -> web.Response:
+    """Die geltenden Absender-Regeln, neueste zuerst."""
+    _angaben(anfrage, set())
+    return _antwort({"regeln": anfrage.app[SPEICHER].regeln()})
+
+
+async def lernen_messung(anfrage: web.Request) -> web.Response:
+    """Wie oft die Einordnung stimmt (#245), Vorgabe die letzten 30 Tage."""
+    angaben = _angaben(anfrage, {"tage"})
+    return _antwort(anfrage.app[SPEICHER].lernen_messung(**({"tage": _zahl(angaben["tage"])} if "tage" in angaben else {})))
+
+
 async def gruppe_waehlen(anfrage: web.Request) -> web.Response:
     daten = await _koerper(anfrage, {"ausgewaehlt"})
     if "ausgewaehlt" not in daten:
@@ -1143,6 +1169,7 @@ def app_bauen(einstellungen: Einstellungen, speicher: Speicher | None = None, ve
                           ("/api/personen/{id}", person), ("/api/personen/{id}/verlauf", person_verlauf), ("/api/personen/{id}/nachschlagen", nachschlagen_vorschlag), ("/api/merkmale", merkmale),
                           ("/api/vorschlaege", vorschlaege), ("/api/offen/wartet-auf-mich", wartet_auf_mich), ("/api/heute", heute), ("/api/ueberblick", ueberblick), ("/api/vorrat", vorrat_abrufen),
                           ("/api/offen/ich-warte", ich_warte), ("/api/stil", stil), ("/api/personen/{id}/stil", stil), ("/api/handgriffe", handgriffe),
+                          ("/api/regeln", regeln_liste), ("/api/lernen/messung", lernen_messung),
                           ("/api/antworten", antworten), ("/api/ausgang", ausgang_liste), ("/api/ausgang/{id}", ausgang_eintrag)):
         app.router.add_get(pfad, handler, expect_handler=_erwartung)
     for pfad in ("/api/ausgang", "/api/ausgang/{id}"):
@@ -1168,7 +1195,8 @@ def app_bauen(einstellungen: Einstellungen, speicher: Speicher | None = None, ve
                           ("/api/unterhaltungen/{id}/wartend", unterhaltung_wartend), ("/api/unterhaltungen/{id}/erledigt", unterhaltung_erledigt),
                           ("/api/absender/persoenlich", absender_persoenlich), ("/api/gruppen/{id}/waehlen", gruppe_waehlen), ("/api/konten/{id}/aendern", konto_aendern), ("/api/zugaenge/{id}/widerrufen", zugang_widerrufen),
                           ("/api/meldungen/{id}/quittieren", meldung_quittieren), ("/api/unterhaltungen/{id}/handgriff", handgriff),
-                          ("/api/handgriffe/{id}/zurueck", handgriff_zurueck), ("/api/antworten/aendern", antworten_aendern)):
+                          ("/api/handgriffe/{id}/zurueck", handgriff_zurueck), ("/api/antworten/aendern", antworten_aendern),
+                          ("/api/regeln", regel_anlegen), ("/api/regeln/{id}/zurueck", regel_zurueck)):
         app.router.add_post(pfad, handler, expect_handler=_erwartung)
     _mitteilungen_einhaengen(app)
     _anmeldung_einhaengen(app)

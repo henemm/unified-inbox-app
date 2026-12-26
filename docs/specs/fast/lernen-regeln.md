@@ -42,6 +42,7 @@ Alle Tests grün (ganze Reihe), Migration belegt, Doku nachgezogen, PR gemergt, 
 
 ## Klarstellungen
 - Schema-Stufe: Seit #243 belegt `schreibzustaende` auf main schon Stufe 28. Die Tabelle `absender_regeln` kommt deshalb als Stufe 29; AC-9 und Scope meinen „die Vorstufe wird auf die neue Stufe migriert“ (28 → 29).
+- Nachtrag 26.12.2026: #27 belegt auf main Stufe 29; absender_regeln ist Stufe 30 (Vorstufe 29).
 
 ## Test Plan
 tests/test_lernen_regeln.py zuerst rot, dann grün; danach die ganze Testreihe.
