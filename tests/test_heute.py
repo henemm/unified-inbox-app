@@ -113,7 +113,7 @@ def test_ac2_termin_ist_schlank_mit_herkunft(monat):
     t = speicher.heute(tag="2026-11-12", jetzt="2026-11-12T08:00:00Z")["termine"]["heute"]
     assert titel(t) == ["Baubesprechung Lindenhof"]
     assert set(t[0]) == {"id", "titel", "beginn", "ende", "ganztags", "ort", "konto", "herkunft", "herkunft_stufe",
-                         "teilnehmer_unbekannt"}
+                         "teilnehmer_unbekannt", "teilnehmer_woher"}
     assert t[0]["herkunft_stufe"] == "sicher" and t[0]["herkunft"] and t[0]["herkunft"][0]["nachricht"]["id"]
     assert t[0]["konto"]["bezeichnung"] == "Kalender Büro"
 
