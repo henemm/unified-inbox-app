@@ -61,6 +61,8 @@ BEWERTUNG_ABSTAND_HOECHSTENS = 3600  # danach alle Stunde, bis die Unterhaltung 
 EXTRAKT_TEXT = 300  # Zeichen eines Extrakts (ein bis zwei Sätze)
 VORGANG_NAME = 80  # Zeichen des Namens eines Vorgangs
 VORGANG_ANLASS = 200  # Zeichen des Anlasses, mit dem ein Vorgang schon auf eine einzige Nachricht hin entsteht
+AKTE_TEXT = 6000  # Zeichen einer Akte (Markdown)
+AKTE_ARTEN = ("person", "vorgang")
 VORGANG_MINDEST_BELEGE = 2  # ohne ausdrücklichen Anlass braucht ein neuer Vorgang so viele verschiedene Nachrichten
 ANTWORT_BEANTWORTET = ("ja", "teilweise", "nein")
 ANTWORT_REAKTIONEN = ("zusage", "absage", "rueckfrage", "info", "abwesend", "zustellfehler", "eingangsbestaetigung")
@@ -663,6 +665,25 @@ SCHEMA = (
     CREATE INDEX extrakte_nachricht ON extrakte(nachricht_id, stand);
     CREATE INDEX extrakte_vorgang ON extrakte(vorgang_id, stand);
     CREATE INDEX extrakte_person ON extrakte(person_id, stand);
+    """,
+    # Stufe 39 (Wissensschicht 2/6, Akten, #307 von #295; ADR 0005): je Person und je Vorgang höchstens eine geltende Akte
+    # (Markdown); jede Fassung nennt ihre Belege (Verweise auf Nachrichten, nie Text), frühere Fassungen bleiben (stand ersetzt).
+    """
+    CREATE TABLE akten (
+        id INTEGER PRIMARY KEY, art TEXT NOT NULL CHECK (art IN ('person', 'vorgang')),
+        person_id INTEGER REFERENCES personen(id) ON DELETE CASCADE, vorgang_id INTEGER REFERENCES vorgaenge(id) ON DELETE CASCADE,
+        fassung INTEGER NOT NULL, text TEXT NOT NULL, stand TEXT NOT NULL DEFAULT 'gilt' CHECK (stand IN ('gilt', 'ersetzt')),
+        wer TEXT NOT NULL, am TEXT NOT NULL,
+        CHECK ((art = 'person' AND person_id IS NOT NULL AND vorgang_id IS NULL) OR (art = 'vorgang' AND vorgang_id IS NOT NULL AND person_id IS NULL)));
+    CREATE UNIQUE INDEX akten_gilt_person ON akten(person_id) WHERE stand = 'gilt' AND person_id IS NOT NULL;
+    CREATE UNIQUE INDEX akten_gilt_vorgang ON akten(vorgang_id) WHERE stand = 'gilt' AND vorgang_id IS NOT NULL;
+    CREATE INDEX akten_person ON akten(person_id, fassung);
+    CREATE INDEX akten_vorgang ON akten(vorgang_id, fassung);
+    CREATE TABLE akte_belege (
+        akte_id INTEGER NOT NULL REFERENCES akten(id) ON DELETE CASCADE,
+        nachricht_id INTEGER NOT NULL REFERENCES nachrichten(id) ON DELETE CASCADE,
+        PRIMARY KEY (akte_id, nachricht_id)) WITHOUT ROWID;
+    CREATE INDEX akte_belege_nachricht ON akte_belege(nachricht_id);
     """,
 )
 MITTEILUNG_ANLAESSE = ("ueberblick", "person", "quelle")  # Anlässe mit eigenem Schalter unter Setup (#27)
@@ -2155,6 +2176,96 @@ class Speicher:
                 pass
         return {"id": z["id"], "nachricht": nachricht, "text": z["text"], "person": person, "vorgang": vorgang, "stand": z["stand"],
                 "wer": z["wer"], "am": z["am"]}
+
+    # ---- Wissensschicht: Akten (#307, ADR 0005) -----------------------------------------------------------------------
+
+    _AKTE_SICHTBAR = (" AND NOT EXISTS (SELECT 1 FROM akte_belege ab WHERE ab.akte_id = a.id AND NOT EXISTS (SELECT 1 FROM nachrichten n"
+                      " JOIN unterhaltungen u ON u.id = n.unterhaltung_id JOIN konten k ON k.id = u.konto_id WHERE n.id = ab.nachricht_id" + _FUER_CLAUDE + "))"
+                      " AND EXISTS (SELECT 1 FROM akte_belege ab WHERE ab.akte_id = a.id)")
+
+    def _akte_gegenstand(self, art: str, gegenstand, fuer_claude: bool) -> tuple[int, str]:
+        """Person oder Vorgang, zu dem die Akte gehört, und sein Name; für Claude `unbekannt`, wenn Claude ihn nicht sehen darf."""
+        if art not in AKTE_ARTEN:
+            raise Fehler("eingabe")
+        if art == "person":
+            p = self._person_zeile(gegenstand, fuer_claude)
+            return p["id"], p["name"]
+        v = self.vorgang(gegenstand, fuer_claude)
+        return v["id"], v["name"]
+
+    def _akte_aus(self, z, name: str, mit_text: bool = True) -> dict:
+        belege = [b[0] for b in self.db.execute("SELECT nachricht_id FROM akte_belege WHERE akte_id = ? ORDER BY nachricht_id", (z["id"],))]
+        gegenstand = z["person_id"] if z["art"] == "person" else z["vorgang_id"]
+        ergebnis = {"art": z["art"], "gegenstand": gegenstand, "name": name, "fassung": z["fassung"], "stand": z["stand"],
+                    "belege": belege, "wer": z["wer"], "am": z["am"]}
+        if mit_text:
+            ergebnis["text"] = z["text"]
+        return ergebnis
+
+    def _akte_erste(self, art: str, gegenstand: int, fuer_claude: bool = False) -> str:
+        """Anlagezeitpunkt = erste Fassung; für Claude die erste, die Claude sehen darf (sonst verriete er eine ausgenommene)."""
+        spalte = "person_id" if art == "person" else "vorgang_id"
+        return self.db.execute(f"SELECT MIN(a.am) FROM akten a WHERE a.{spalte} = ?" + (self._AKTE_SICHTBAR if fuer_claude else ""), (gegenstand,)).fetchone()[0]
+
+    def akte(self, art: str, gegenstand, fuer_claude: bool = False) -> dict:
+        """Die geltende Akte einer Person oder eines Vorgangs samt früherer Fassungen (neueste zuerst): {art, gegenstand, name, fassung,
+        stand, text, belege, wer, am, angelegt, fassungen: [{fassung, stand, text, belege, wer, am}]}. Für Claude fehlt sie (`unbekannt`),
+        wenn Person oder Vorgang oder einer ihrer Belege ausgenommen ist; frühere Fassungen mit ausgenommenem Beleg fehlen einzeln.
+        Der Betreiber sieht alles."""
+        gegenstand, name = self._akte_gegenstand(art, gegenstand, fuer_claude)
+        spalte = "person_id" if art == "person" else "vorgang_id"
+        sicht = self._AKTE_SICHTBAR if fuer_claude else ""
+        zeilen = self.db.execute(f"SELECT a.* FROM akten a WHERE a.{spalte} = ?" + sicht + " ORDER BY a.fassung DESC", (gegenstand,)).fetchall()
+        if not zeilen or zeilen[0]["stand"] != "gilt":
+            raise Fehler("unbekannt")
+        ergebnis = self._akte_aus(zeilen[0], name)
+        ergebnis["angelegt"] = self._akte_erste(art, gegenstand, fuer_claude)
+        ergebnis["fassungen"] = [{k: v for k, v in self._akte_aus(z, name).items() if k not in ("art", "gegenstand", "name")} for z in zeilen[1:]]
+        return ergebnis
+
+    def akten(self, art: str | None = None, suche: str | None = None, fuer_claude: bool = False) -> list[dict]:
+        """Die geltenden Akten ohne Text (Name, Fassung, Anlage- und Änderungsdatum), nach Name; `suche` findet Groß- und Kleinschreibung
+        ungeachtet im Namen und im Text; `art` schränkt auf Person oder Vorgang ein. Für Claude nur, was Claude sehen darf."""
+        if art is not None and art not in AKTE_ARTEN:
+            raise Fehler("eingabe")
+        suche = regeln.text_lesen(suche, 120, "eingabe").casefold() if suche else ""
+        ergebnis = []
+        for z in self.db.execute("SELECT a.* FROM akten a WHERE a.stand = 'gilt'" + (" AND a.art = ?" if art else "")
+                                 + (self._AKTE_SICHTBAR if fuer_claude else "") + " ORDER BY a.id", (art,) if art else ()):
+            try:
+                gegenstand, name = self._akte_gegenstand(z["art"], z["person_id"] if z["art"] == "person" else z["vorgang_id"], fuer_claude)
+            except Fehler:
+                continue
+            if suche and suche not in name.casefold() and suche not in z["text"].casefold():
+                continue
+            eintrag = self._akte_aus(z, name, mit_text=False)
+            eintrag["angelegt"] = self._akte_erste(z["art"], gegenstand, fuer_claude)
+            ergebnis.append(eintrag)
+        return sorted(ergebnis, key=lambda e: (e["name"].casefold(), e["art"]))
+
+    def akte_schreiben(self, art: str, gegenstand, text: str, belege, wer: str = "claude") -> dict:
+        """Claude schreibt die Akte einer Person oder eines Vorgangs (Markdown, höchstens `AKTE_TEXT` Zeichen). Belege sind Pflicht
+        (`beleg_fehlt`) und müssen Nachrichten sein, die Claude sehen darf (`beleg_unbekannt`); Person und Vorgang müssen für Claude
+        sichtbar sein. Die frühere Fassung wird ersetzt und bleibt lesbar. Es löst nichts aus. Antwort: `akte`."""
+        if wer != "claude":
+            raise Fehler("eingabe")
+        text = regeln.text_lesen(text, AKTE_TEXT, "eingabe", pflicht=True)
+        belege = self._belege_lesen(belege)
+        with self._schreiben() as db:
+            gegenstand, _ = self._akte_gegenstand(art, gegenstand, True)
+            self._belege_pruefen(db, belege)
+            spalte = "person_id" if art == "person" else "vorgang_id"
+            alt = db.execute(f"SELECT id, fassung FROM akten WHERE {spalte} = ? AND stand = 'gilt'", (gegenstand,)).fetchone()
+            if alt:
+                db.execute("UPDATE akten SET stand = 'ersetzt' WHERE id = ?", (alt["id"],))
+            fassung = (alt["fassung"] if alt else 0) + 1
+            nummer = db.execute(f"INSERT INTO akten (art, {spalte}, fassung, text, stand, wer, am) VALUES (?, ?, ?, ?, 'gilt', ?, ?)",
+                                (art, gegenstand, fassung, text, wer, _jetzt())).lastrowid
+            db.executemany("INSERT INTO akte_belege (akte_id, nachricht_id) VALUES (?, ?)", [(nummer, b) for b in sorted(belege)])
+            if alt:
+                self._vermerken(wer, "akte", alt["id"], "ersetzt", durch=nummer)
+            self._vermerken(wer, "akte", nummer, "gesetzt", akte=art, fuer=gegenstand, fassung=fassung, belege=sorted(belege))
+        return self.akte(art, gegenstand, fuer_claude=True)
 
     # ---- Warteschlange des Eingangslaufs (#292) ---------------------------------------------------------------------
 
