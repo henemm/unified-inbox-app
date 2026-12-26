@@ -770,7 +770,7 @@ def test_fuer_claude_fehlt_bei_personen_alles_verborgene(monat):
                                                 s.vorschlaege(fuer_claude=True), s.vorschlaege(stand="angenommen", fuer_claude=True)])
     # Offenes: Helenes Unterhaltung wartet auf mich; in Claudes Liste und in jeder Zählung fehlt sie.
     # Das Feld wichtig (#207) gibt es nur für den Betreiber; verglichen wird ohne es.
-    alle = [{k: v for k, v in u.items() if k != "wichtig"} for u in s.wartet_auf_mich(jetzt=JETZT, anzahl=200)["unterhaltungen"]]
+    alle = [{k: v for k, v in u.items() if k not in ("wichtig", "bewertung", "claude_sieht")} for u in s.wartet_auf_mich(jetzt=JETZT, anzahl=200)["unterhaltungen"]]
     claude = s.wartet_auf_mich(jetzt=JETZT, anzahl=200, fuer_claude=True)["unterhaltungen"]
     fehlt = [u for u in alle if u not in claude]
     assert fehlt and all(any(b["person"] and b["person"]["id"] in (helene, karin["id"]) for b in u["beteiligte"]) for u in fehlt)

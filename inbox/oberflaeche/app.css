@@ -841,3 +841,36 @@ ul.eingang .marke-entwurf { display: inline-block; padding: 1px 9px; font-size: 
 .gelernt-inhalt .regel-zurueck { flex: 1 1 0; }
 .gelernt-inhalt .regel-zurueck > button.knopf { width: 100%; }
 .gelernt-inhalt .regel-zurueck:has(.rueckfrage:not([hidden])) { flex-basis: 100%; }
+
+/* Eingang und Unterhaltung nach Entwurf A (#293, Claude beim Eingang): Marken in der Zeile, Sammelzeilen mit einem Satz,
+   Karte mit der Bewertung, Verlauf als Auszüge */
+ul.eingang .marke {
+  display: inline-block; padding: 1px 9px; font-size: 13px; font-weight: 600; color: var(--ac); background: var(--tint); border-radius: 99px;
+  overflow-wrap: anywhere;
+}
+ul.eingang .marke.frist { color: #A1260F; background: #F9E3DE; }
+ul.eingang .marke.du { color: #8A4B08; background: #FBEFD9; }
+ul.eingang .marke.ok { color: #1F6F5B; background: #E3EFEA; }
+ul.eingang .marke.vorgang, .meta .marke.vorgang { color: var(--ac); background: none; border: 1px solid var(--ac); }
+.meta .marke.vorgang { display: inline-block; padding: 1px 9px; font-size: 13px; font-weight: 600; border-radius: 99px; }
+@media (prefers-color-scheme: dark) {
+  ul.eingang .marke.frist { color: #FFD2C8; background: #4A1A10; }
+  ul.eingang .marke.du { color: #F5C98A; background: #3A2C14; }
+  ul.eingang .marke.ok { color: #6CCBAE; background: #21352D; }
+}
+a.alarm .satz { font-weight: 400; }
+a.alarm .claude { color: inherit; }
+button.sammel.satz b, button.sammel.satz .namen { display: inline; }
+button.sammel.satz .namen::before { content: " – "; }
+button.sammel.satz { background: var(--tint); border-color: var(--tint); }
+.einordnung.bewertung { padding: 14px 16px; background: var(--sf); border: 1px solid var(--li); }
+.einordnung.bewertung .kopf { margin: 0 0 8px; font-weight: 700; color: var(--ac); }
+.einordnung.bewertung .lead { font-weight: 600; }
+.einordnung.bewertung dl { display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; margin: 0 0 10px; }
+.einordnung.bewertung dt { color: var(--mu); }
+.einordnung.bewertung dd { margin: 0; overflow-wrap: anywhere; }
+.einordnung.bewertung .warum { padding: 8px 12px; background: var(--tint); border-radius: 12px; font-size: 14px; }
+.einordnung.bewertung .knoepfe { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; }
+.einordnung.bewertung .belege button.beleg { margin: 0; padding: 0 4px; font-size: 14px; font-weight: 400; text-decoration: underline; background: none; border: 0; border-radius: 0; }
+.nachricht .auszug { margin-bottom: 0; }
+.nachricht button.original-knopf { font-size: 13px; min-height: 44px; }

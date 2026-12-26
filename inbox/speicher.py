@@ -851,6 +851,7 @@ class Speicher:
         self._spaeter = len(SCHEMA) >= 26  # ohne Stufe 26 (nur in Tests mit verkürztem Schema) kein Später mit Wiedervorlage
         self._zaehlt = " AND automatisch = 0" if len(SCHEMA) >= 34 else ""  # automatische Nachrichten zählen nicht als Antwort (#286)
         self._absender_regeln = len(SCHEMA) >= 31  # ohne Stufe 31 (nur in Tests mit verkürztem Schema) keine Regeln
+        self._bewertungen = len(SCHEMA) >= 35  # ohne Stufe 35 (nur in Tests mit verkürztem Schema) keine Bewertungen (#291)
 
     class _Schreiben:
         """Eine Änderung als Ganzes: alles oder nichts. Hat sie etwas bewirkt, zählt der Stand eins weiter."""
@@ -1964,6 +1965,28 @@ class Speicher:
             self._vermerken(wer, "bewertung", neu, "gesetzt", ersetzt=alt, unterhaltung=nummer)
         return self.bewertung(nummer, fuer_claude=True)
 
+    def bewertung_verwerfen(self, bewertung_id: int, wer: str = "ich") -> dict:
+        """„Stimmt nicht“ (#293): Der Betreiber nimmt die geltende Bewertung von Claude zurück (Stand `verworfen`). Sie gilt dann
+        nicht mehr, Claude liest sie nicht mehr, der Verlauf vermerkt es. Ersetzte, verworfene und unbekannte gelten als unbekannt."""
+        self._nur_ich(wer)
+        nummer = self._nummer(bewertung_id)
+        with self._schreiben() as db:
+            z = db.execute("SELECT unterhaltung_id FROM bewertungen WHERE id = ? AND stand = 'gilt'", (nummer,)).fetchone()
+            if not z:
+                raise Fehler("unbekannt")
+            db.execute("UPDATE bewertungen SET stand = 'verworfen' WHERE id = ?", (nummer,))
+            self._vermerken(wer, "bewertung", nummer, "verworfen", unterhaltung=z["unterhaltung_id"])
+        return {"id": nummer}
+
+    def _bewertung_aktuell(self, unterhaltung_id: int) -> dict | None:
+        """Die geltende Bewertung für die Anzeige (#293), nur wenn sie die neueste Nachricht der Unterhaltung kannte; sonst
+        zeigt die Seite die Fassung aus festen Regeln, bis Claude neu bewertet hat."""
+        b = self._bewertungen and self.bewertung(unterhaltung_id)
+        if not b:
+            return None
+        neueste = self.db.execute("SELECT MAX(id) FROM nachrichten WHERE unterhaltung_id = ?", (unterhaltung_id,)).fetchone()[0]
+        return b if b["bis_nachricht"] >= (neueste or 0) else None
+
     def bewertung_gelesen(self, unterhaltung: int, nachricht: int) -> None:
         """Merkt, bis zu welcher Nachricht Claude eine Unterhaltung gelesen hat (`bewertung_lesen`, erste Seite). Die nächste
         Bewertung dieser Unterhaltung gilt nur bis dorthin: Kommt zwischen Lesen und Schreiben eine Nachricht an, bleibt die
@@ -2023,7 +2046,9 @@ class Speicher:
         sql = ("SELECT u.id AS id, u.art AS art, MIN(n.aufgenommen) AS seit, MAX(n.aufgenommen) AS letzte, MAX(n.id) AS nachricht,"
                " v.nachricht AS v_nachricht, v.versuche AS versuche, v.naechster AS naechster FROM unterhaltungen u"
                " JOIN konten k ON k.id = u.konto_id JOIN nachrichten n ON n.unterhaltung_id = u.id AND n.richtung = 'eingehend'"
-               " LEFT JOIN bewertungen b ON b.unterhaltung_id = u.id AND b.stand = 'gilt'"
+               # Eine verworfene Bewertung („Stimmt nicht“, #293) deckt ihre Nachrichten weiter ab: Claude legt sie nicht neu an.
+               " LEFT JOIN (SELECT unterhaltung_id, MAX(bis_nachricht) AS bis_nachricht, MAX(id) AS id FROM bewertungen"
+               " WHERE stand IN ('gilt', 'verworfen') GROUP BY unterhaltung_id) b ON b.unterhaltung_id = u.id"
                " LEFT JOIN bewertung_versuche v ON v.unterhaltung_id = u.id"
                " WHERE (b.id IS NULL OR n.id > b.bis_nachricht)"
                " AND (n.aufgenommen >= ? OR EXISTS (SELECT 1 FROM wartend w WHERE w.unterhaltung_id = u.id))" + _FUER_CLAUDE +
@@ -3268,7 +3293,16 @@ class Speicher:
                                                          (letzte and letzte["text"]) or "", z["kanal"],
                                                          letzte["richtung"] if letzte else "eingehend", z["art"]),
                             "claude": self._kurzfassung_claude(z["id"])},
-        } | ({} if fuer_claude else {"wichtig": self._wichtig(z["id"])})
+        } | ({} if fuer_claude else {"wichtig": self._wichtig(z["id"]), "bewertung": self._bewertung_aktuell(z["id"]),
+                                   "claude_sieht": self._claude_sieht(z["id"])})
+
+    def _claude_sieht(self, unterhaltung_id: int) -> bool:
+        """Darf Claude die Unterhaltung sehen (nicht ausgenommen)? Nur für den Betreiber, für den Hinweis in der Zeile (#293)."""
+        try:
+            self._unterhaltung_zeile(unterhaltung_id, True)
+        except Fehler:
+            return False
+        return True
 
     def _wichtig(self, unterhaltung_id: int) -> bool:
         """Hat der fremde Absender der Unterhaltung einen geltenden Handgriff „wichtig“ mit Wirkung (#207)?"""
@@ -3471,12 +3505,51 @@ class Speicher:
             return [self._unterhaltung_aus(z, fuer_claude, jetzt) | {"wartet_auf_dich": name == "wartet"} for z in teile[name][:bis]]
 
         braucht_dich = abschnitt("braucht_dich", None)  # Fehler bleiben sichtbar: nie gekürzt
-        return {"wartet": {"zahl": len(teile["wartet"]), "unterhaltungen": abschnitt("wartet")},
+        ordnung = self._ordnung(teile, jetzt, anzahl, fuer_claude)
+        return {"ordnung": ordnung, "wartet": {"zahl": len(teile["wartet"]), "unterhaltungen": abschnitt("wartet")},
                 "persoenlich_neu": {"zahl": len(teile["persoenlich_neu"]), "unterhaltungen": abschnitt("persoenlich_neu")},
                 "meldungen": {"zahl": len(teile["braucht_dich"]) + len(teile["nichts_zu_tun"]), "braucht_dich": braucht_dich,
                               "nichts_zu_tun": abschnitt("nichts_zu_tun")},
                 "rundschreiben": {"zahl": len(teile["rundschreiben"]), "unterhaltungen": abschnitt("rundschreiben")},
                 "fehler": braucht_dich, "spaeter": {"zahl": len(teile["spaeter"]), "unterhaltungen": abschnitt("spaeter")}}
+
+    _ORDNUNG_CLAUDE = {"wartet_auf_dich": "braucht_dich", "antwort_auf_dich": "antworten", "zur_kenntnis": "zur_kenntnis",
+                       "rundschreiben": "sammel", "meldung": "sammel", "meldung_braucht_dich": "meldung"}
+    _ORDNUNG_REGELN = {"wartet": "braucht_dich", "persoenlich_neu": "uebrige", "braucht_dich": "meldung", "nichts_zu_tun": "sammel"}
+
+    def _betreiber_persoenlich(self, z) -> bool:
+        """Hat der Betreiber den Absender als persönlich festgelegt („Doch persönlich“)? Claudes Einschätzung als Rundschreiben oder
+        Meldung überstimmt das nicht."""
+        return self._persoenlich_grund(z) == "absender"
+
+    def _ordnung(self, teile: dict, jetzt: str, anzahl: int, fuer_claude: bool) -> dict:
+        """Der Eingang nach Dringlichkeit (#293, Entwurf A): {meldung, braucht_dich, antworten, zur_kenntnis, sammel, uebrige},
+        je {zahl, unterhaltungen} (meldung vollständig, die übrigen höchstens ein Abschnitt). Maßgeblich ist die Einschätzung
+        von Claude, solange sie die neueste Nachricht kannte; sonst, und für Rundschreiben nach Listen-Kennzeichen immer, die
+        Einteilung aus festen Regeln. `zur_kenntnis` und `sammel` tragen `beispiele` (Kurzfassungen von Claude, höchstens 2) und
+        `unbewertet` (Zeilen ohne Bewertung von Claude); `sammel` zusätzlich `wichtig` (Zeilen, die Claude für wichtig hält)."""
+        gruppen: dict[str, list] = {name: [] for name in ("meldung", "braucht_dich", "antworten", "zur_kenntnis", "sammel", "uebrige")}
+        for name in ("wartet", "persoenlich_neu", "braucht_dich", "nichts_zu_tun", "rundschreiben"):
+            for z in teile[name]:
+                b = None if fuer_claude else self._bewertung_aktuell(z["id"])
+                ziel = "sammel" if name == "rundschreiben" else self._ORDNUNG_CLAUDE[b["einschaetzung"]] if b else self._ORDNUNG_REGELN[name]
+                if b and ziel == "sammel" and name in ("wartet", "persoenlich_neu") and self._betreiber_persoenlich(z):
+                    ziel = self._ORDNUNG_REGELN[name]  # der Betreiber hat entschieden: bleibt persönlich
+                wichtig = not fuer_claude and bool(self._wichtig(z["id"]) or (b and b["wichtig"]))
+                gruppen[ziel].append((z, b, name, wichtig))
+        ergebnis = {}
+        for ziel, eintraege in gruppen.items():
+            eintraege.sort(key=lambda e: (e[0]["letzte_zeit"], e[0]["id"]), reverse=True)
+            eintraege.sort(key=lambda e: not e[3])  # wichtige zuerst, sonst die Zeitfolge (stabil)
+            sichtbar = eintraege if ziel == "meldung" else eintraege[:anzahl]
+            ergebnis[ziel] = {"zahl": len(eintraege), "unterhaltungen": [
+                self._unterhaltung_aus(z, fuer_claude, jetzt) | {"wartet_auf_dich": name == "wartet"} for z, _, name, _ in sichtbar]}
+            if ziel in ("zur_kenntnis", "sammel"):
+                ergebnis[ziel] |= {"beispiele": [b["kurzfassung"] for _, b, _, _ in eintraege if b][:2],
+                                   "unbewertet": sum(b is None for _, b, _, _ in eintraege)}
+            if ziel == "sammel":
+                ergebnis[ziel]["wichtig"] = sum(w for *_, w in eintraege)
+        return ergebnis
 
     def ausgeblendet(self, kanal: str | None = None, art: str | None = None, wartet: bool = False, tage: int | None = None,
                      jetzt: str | None = None, fuer_claude: bool = False) -> dict:
@@ -4267,6 +4340,7 @@ class Speicher:
                 "SELECT e.rolle, " + self._KENNUNG_SPALTEN + " JOIN empfaenger e ON e.kennung_id = kn.id"
                 " WHERE e.nachricht_id = ? ORDER BY kn.id", (z["id"],))],
             "betreff": z["betreff"], "text": z["text"], "gekuerzt": bool(z["gekuerzt"]), "adresse": z["adresse"],
+            "auszug": regeln.auszug(z["text"], z["betreff"]),
             "termin_kennung": z["termin_kennung"], "automatisch": bool(z["automatisch"]) if "automatisch" in z.keys() else False,
             "anhaenge": [dict(a) for a in self.db.execute(
                 "SELECT name, art, groesse FROM anhaenge WHERE nachricht_id = ? ORDER BY id", (z["id"],))],

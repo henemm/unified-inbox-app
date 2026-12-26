@@ -167,6 +167,7 @@ const nameVon = (b) => b.person?.name || b.name || b.wert;
 // festen Regeln. Höchstens eine Marke: Fehler vor „wartet auf dich“ vor „Frage an dich“. Betreff und Rohauszug entfallen.
 
 function kurzText(u, name) {
+  if (u.bewertung) return u.bewertung.kurzfassung;  // geltende Bewertung der Unterhaltung (#293)
   const k = u.kurzfassung;
   if (!k) return u.letzte?.auszug ?? '';
   if (k.claude) return k.claude.text;
@@ -176,6 +177,33 @@ function kurzText(u, name) {
   // Steht der Betreff schon oben als Name, entfällt er in der Kurzfassung (kein doppelter Betreff).
   if (!name || u.titel !== name) return r.text;
   return r.text === name ? '' : r.text.startsWith(name + ' · ') ? r.text.slice(name.length + 3) : r.text;
+}
+
+// Marken der Bewertung (#293, Entwurf A): höchstens drei, in der Reihenfolge Antwort, Frist, Termin, Vorgang, Anhang. Jede
+// Marke ist [Klasse, Text]. Der Vorgang erscheint, sobald der Dienst `u.vorgang.name` liefert (#295/#296); ohne ihn fehlt die Marke.
+function tagText(datum) {
+  return new Date(datum + 'T12:00:00').toLocaleDateString(document.documentElement.lang || undefined, { weekday: 'short', day: '2-digit', month: '2-digit' });
+}
+
+function bewertungsMarken(u) {
+  const b = u.bewertung;
+  if (!b) return [];
+  const marken = [];
+  const a = b.antwort;
+  if (a) {
+    const wort = t('web.reaktion.' + a.reaktion);
+    if (a.am_zug === 'du') marken.push(['du', a.beantwortet === 'nein' ? t('web.marke.nicht_beantwortet') : fmt(t('web.marke.du_dran'), { reaktion: wort })]);
+    else if (a.reaktion === 'zusage' && a.am_zug === 'niemand') marken.push(['ok', t('web.marke.zusage_erledigt')]);
+    else marken.push(['', wort]);
+  }
+  const frist = b.kernpunkte.filter((k) => k.art === 'frist').sort((x, y) => (x.datum < y.datum ? -1 : 1))[0];
+  if (frist) marken.push(['frist', fmt(t('web.marke.frist'), { tag: tagText(frist.datum) })]);
+  const termin = b.kernpunkte.find((k) => k.art === 'termin');
+  if (termin) marken.push(['', fmt(t('web.marke.termin_' + (termin.stand ?? 'vorgeschlagen')), { text: termin.text })]);
+  if (u.vorgang?.name) marken.push(['vorgang', fmt(t('web.marke.vorgang'), { name: u.vorgang.name })]);
+  const anhang = b.kernpunkte.find((k) => k.art === 'anhang');
+  if (anhang) marken.push(['', fmt(t('web.marke.anhang'), { text: anhang.text })]);
+  return marken.slice(0, 3);
 }
 
 function kurzMarke(u, fehler) {
@@ -191,13 +219,13 @@ function kurzMarke(u, fehler) {
 function kurzZeigen(li, u, name, fehler) {
   const kurz = li.querySelector('.kurz');
   const fuss = li.querySelector(':scope > .kurz-fuss');
-  const claude = u.kurzfassung?.claude;
+  const claude = u.bewertung ?? u.kurzfassung?.claude;
   const text = kurzText(u, name);
   kurz.replaceChildren(...(claude ? [el('span', { class: 'claude', 'aria-hidden': 'true', text: '✦ ' })] : []), text);
   kurz.hidden = !text;
-  const marke = kurzMarke(u, fehler);
-  fuss.replaceChildren(...(marke ? [marke] : []),
-    ...(u.kurzfassung ? [el('span', { class: 'herkunft', text: t(claude ? 'web.kurz.von_claude' : 'web.kurz.aus_regeln') })] : []));
+  const marke = u.bewertung ? null : kurzMarke(u, fehler);
+  fuss.replaceChildren(...(marke ? [marke] : []), ...bewertungsMarken(u).map(([klasse, text]) => el('span', { class: ['marke', klasse], text })),
+    ...(u.kurzfassung ? [el('span', { class: 'herkunft', text: t(claude ? 'web.kurz.von_claude' : u.claude_sieht === false ? 'web.kurz.aus_regeln_allein' : 'web.kurz.aus_regeln') })] : []));
   fuss.hidden = !fuss.childElementCount;
   li.classList.toggle('mit-kurz', !fuss.hidden);
   if (!claude) return;
@@ -206,13 +234,14 @@ function kurzZeigen(li, u, name, fehler) {
     const stelle = li.querySelector(':scope > .ortzeile');
     knopf.disabled = true;
     try {
-      await senden(`/api/einordnungen/${claude.id}/verwerfen`, {});
+      await senden(u.bewertung ? `/api/bewertungen/${claude.id}/verwerfen` : `/api/einordnungen/${claude.id}/verwerfen`, {});
     } catch (f) {
       stelle?.fehler(f.meldung || t('web.fehler'));
       knopf.disabled = false;
       return;
     }
-    u.kurzfassung = { ...u.kurzfassung, claude: null };
+    if (u.bewertung) u.bewertung = null;
+    else u.kurzfassung = { ...u.kurzfassung, claude: null };
     kurzZeigen(li, u, name, fehler);
     if (stelle) await handgriffSenden('stimmt_nicht', u, stelle);
   });
@@ -737,7 +766,51 @@ function buendelListe(liste, festlegen, neu) {
   return ul;
 }
 
+// Eingang nach Dringlichkeit (#293, Entwurf A): oben Meldungen, die dich brauchen; dann Braucht dich, Antworten auf deine
+// Nachrichten, Zur Kenntnis und Rundschreiben und Meldungen als Sammelzeilen; was Claude noch nicht gelesen hat, darunter.
+const ORDNUNG = ['meldung', 'braucht_dich', 'antworten', 'zur_kenntnis', 'sammel', 'uebrige'];
+
+function meldungsBand(u) {
+  const text = u.bewertung
+    ? el('span', {}, el('b', { text: u.titel || t('web.eingang.ohne_titel') }), ' · ',
+      el('span', { class: 'satz' }, el('span', { class: 'claude', 'aria-hidden': 'true', text: '✦ ' }), u.bewertung.kurzfassung))
+    : fehlerText(u);
+  return el('a', { class: 'alarm', href: '#/unterhaltung/' + u.id }, text);
+}
+
+function sammelSatz(b, name, oeffnen) {
+  const g = b.ordnung[name];
+  const satz = name === 'zur_kenntnis'
+    ? (g.beispiele.length ? fmt(t('web.eingang.zur_kenntnis_satz'), { texte: g.beispiele.join('; ') }) : absenderNamen(g.unterhaltungen))
+    : (!g.unbewertet && !g.wichtig ? t('web.eingang.sammel_nichts') : absenderNamen(g.unterhaltungen));
+  const knopf = el('button', { type: 'button', class: ['sammel', 'satz'], 'data-bereich': name },
+    el('span', { class: 'inhalt' }, el('b', { text: `${t('web.eingang.gruppe_' + name)} · ${g.zahl}` }), el('span', { class: 'namen', text: satz })));
+  knopf.addEventListener('click', () => oeffnen(name));
+  return knopf;
+}
+
+function uebersichtNachDringlichkeit(b, oeffnen) {
+  const teile = b.ordnung.meldung.unterhaltungen.map(meldungsBand);
+  const gruppe = (name) => {
+    const g = b.ordnung[name];
+    if (!g.zahl) return;
+    teile.push(ueberschrift(t('web.eingang.gruppe_' + name), g.zahl), el('ul', { class: 'eingang' }, ...g.unterhaltungen.map(zeile)));
+    if (g.zahl > g.unterhaltungen.length) {
+      const mehr = el('button', { type: 'button', class: 'mehr', 'data-bereich': name, text: t('web.eingang.mehr') });
+      mehr.addEventListener('click', () => oeffnen(name));
+      teile.push(mehr);
+    }
+  };
+  gruppe('braucht_dich');
+  gruppe('antworten');
+  for (const name of ['zur_kenntnis', 'sammel']) if (b.ordnung[name].zahl) teile.push(sammelSatz(b, name, oeffnen));
+  gruppe('uebrige');
+  if (b.spaeter?.zahl) teile.push(ueberschrift(t('web.eingang.gesammelt')), sammelZeile(b, 'spaeter', oeffnen));
+  return teile.length ? teile : [leerstelle(t('web.eingang.leer'))];
+}
+
 function uebersicht(b, oeffnen) {
+  if (b.ordnung) return uebersichtNachDringlichkeit(b, oeffnen);  // ohne `ordnung` (Vorrat ohne Netz) die Bereiche wie bisher
   const teile = b.fehler.map((u) => el('a', { class: 'alarm', href: '#/unterhaltung/' + u.id, text: fehlerText(u) }));
   for (const name of ['wartet', 'persoenlich_neu']) {
     const bereich = b[name];
@@ -759,7 +832,15 @@ function uebersicht(b, oeffnen) {
 function bereichOffen(b, name, zurueck, festlegen, neu) {
   const knopf = el('button', { type: 'button', class: 'bereich-zurueck', text: '‹ ' + t('web.eingang.zurueck') });
   knopf.addEventListener('click', zurueck);
-  const teile = [knopf, el('h2', { class: 'bereich-titel', tabindex: '-1', text: t('web.eingang.bereich_' + name) })];
+  const nachDringlichkeit = ORDNUNG.includes(name);
+  const titel = nachDringlichkeit ? t('web.eingang.gruppe_' + name) : t('web.eingang.bereich_' + name);
+  const teile = [knopf, el('h2', { class: 'bereich-titel', tabindex: '-1', text: titel })];
+  if (nachDringlichkeit) {
+    const g = b.ordnung?.[name] ?? { zahl: 0, unterhaltungen: [] };
+    teile.push(name === 'sammel' ? buendelListe(g.unterhaltungen, festlegen, neu) : el('ul', { class: 'eingang' }, ...g.unterhaltungen.map(zeile)));
+    if (!g.zahl) teile.push(leerstelle(t('web.eingang.leer')));
+    return teile;
+  }
   if (SAMMEL.includes(name)) teile.push(el('p', { class: 'klein', text: t(`web.eingang.${name}_erklaerung`) }));
   if (name === 'meldungen') {
     const { braucht_dich: braucht, nichts_zu_tun: nichts } = b.meldungen;
@@ -845,7 +926,7 @@ function seiteEingang(vorfilter = '') {
     const war = stand.offen;
     stand.offen = '';
     await neu();
-    inhalt.querySelector(`button.sammel[data-bereich="${war}"]`)?.focus();
+    inhalt.querySelector(`[data-bereich="${war}"]`)?.focus();
   }
   // „Doch persönlich“ in Zeilen der gesammelten Bereiche über den Handgriff-Weg; mit `h` nimmt es diesen zurück.
   async function festlegen(u, zeilenOrt, h = null) {
@@ -1005,15 +1086,94 @@ async function abgleichen() {
   document.querySelector('.vorrat-karte')?.zeigen?.();
 }
 
-function nachricht(n) {
+// Der Text der Nachricht; in einer von Claude bewerteten Unterhaltung (#293) als Auszug, das Original auf Tipp. Der Auszug ist
+// der Extrakt von Claude (`n.extrakt.text`, mit ✦, sobald #295 ihn liefert), sonst der Regel-Auszug (`n.auszug`, ohne ✦).
+function nachrichtText(n, auszug) {
+  const voll = n.text || n.betreff || '';
+  const kurz = n.extrakt?.text || n.auszug || '';
+  if (!auszug || !kurz || kurz.trim() === voll.trim()) return [el('p', { class: 'text', text: voll })];
+  const original = el('p', { class: ['text', 'original-text'], text: voll, hidden: '' });
+  const knopf = el('button', { type: 'button', class: ['link', 'original-knopf'], 'aria-expanded': 'false', text: t('web.unterhaltung.original_zeigen') });
+  knopf.addEventListener('click', () => {
+    original.hidden = !original.hidden;
+    knopf.setAttribute('aria-expanded', String(!original.hidden));
+    knopf.textContent = t(original.hidden ? 'web.unterhaltung.original_zeigen' : 'web.unterhaltung.original_verbergen');
+  });
+  return [el('p', { class: ['text', 'auszug'] }, ...(n.extrakt?.text ? [el('span', { class: 'claude', 'aria-hidden': 'true', text: '✦ ' })] : []), kurz), knopf, original];
+}
+
+function nachricht(n, auszug = false) {
   const eigen = n.richtung === 'ausgehend';
   const e = el('article', { class: 'nachricht' + (eigen ? ' eigen' : ''), 'data-id': String(n.id), tabindex: '-1' });
   const absender = n.von && (n.von.person?.name || n.von.name || n.von.wert);
   if (!eigen && absender) e.append(el('p', { class: 'absender' }, personLink(n.von.person, el('b', { text: absender }))));
-  e.append(el('p', { class: 'text', text: n.text || n.betreff || '' }),
+  e.append(...nachrichtText(n, auszug),
     ...n.anhaenge.map((a) => el('p', { class: 'anhang', text: t('web.unterhaltung.anhang').replace('{name}', a.name) })),
     el('time', { datetime: n.zeit, text: nachrichtZeit(n.zeit) }));
   return e;
+}
+
+// Karte mit der Bewertung von Claude am Anfang der Unterhaltung (#293, Entwurf A): bei einer Antwort auf den Betreiber
+// Beantwortet, Offen, Am Zug und Nächster Schritt, sonst die Kernpunkte; darunter Warum, „Später“, „Stimmt nicht“ und die
+// Belege. `fuellen` setzt Datum im Kopf und Belege ein, sobald die Nachrichten geladen sind.
+function bewertungKarte(unt, { springen, spaeter, geladen, verworfen, fehler }) {
+  const b = unt.bewertung;
+  const kopf = el('p', { class: 'kopf' }, el('span', { class: 'claude', 'aria-hidden': 'true', text: '✦ ' }), el('b'));
+  const reihen = el('dl');
+  const reihe = (name, inhalt) => reihen.append(el('dt', { text: name }), el('dd', {}, ...[].concat(inhalt)));
+  const a = b.antwort;
+  if (a) {
+    reihe(t('web.bewertung.beantwortet'), t('web.bewertung.beantwortet_' + a.beantwortet));
+    if (a.offen) reihe(t('web.bewertung.offen'), a.offen);
+    reihe(t('web.bewertung.am_zug'), a.am_zug === 'du' ? [el('b', { text: t('web.bewertung.am_zug_du') })] : t('web.bewertung.am_zug_' + a.am_zug));
+    reihe(t('web.bewertung.naechster'), a.naechster_schritt);
+  } else {
+    for (const k of b.kernpunkte) reihe(t('web.bewertung.kern.' + k.art), k.art === 'frist' ? fmt(t('web.bewertung.frist_wert'), { tag: tagText(k.datum), text: k.text }) : k.text);
+  }
+  const belege = el('div', { class: 'belege' });
+  const stimmtNicht = el('button', { type: 'button', class: 'knapp', text: t('web.unterhaltung.stimmt_nicht') });
+  const spaeterKnopf = el('button', { type: 'button', class: 'knapp', text: t('web.handgriff.spaeter') });
+  spaeterKnopf.addEventListener('click', () => spaeter());
+  const k = el('section', { class: ['einordnung', 'bewertung'], 'data-art': b.einschaetzung },
+    kopf, ...(a ? [] : [el('p', { class: 'lead', text: b.kurzfassung })]), reihen,
+    el('p', { class: 'warum' }, el('b', { text: t('web.bewertung.warum') + ': ' }), b.grund),
+    // „Gut zu wissen“ (Entwurf A): erscheint, sobald die Bewertung einen Hinweis liefert (#294/#295), sonst ausgeblendet.
+    ...(b.hinweis ? [el('p', { class: ['warum', 'hinweis'] }, el('b', { text: t('web.bewertung.hinweis') + ': ' }), b.hinweis)] : []),
+    el('div', { class: 'knoepfe' }, ...(spaeter ? [spaeterKnopf] : []), stimmtNicht), belege);
+  stimmtNicht.addEventListener('click', async () => {
+    stimmtNicht.disabled = true;
+    try {
+      await senden(`/api/bewertungen/${b.id}/verwerfen`, {});
+    } catch {
+      fehler.fehler(t('web.fehler'));
+      stimmtNicht.disabled = false;
+      return;
+    }
+    unt.bewertung = null;
+    k.remove();
+    verworfen();
+  });
+  function fuellen() {
+    const bekannt = new Map(geladen().map((n) => [n.id, n]));
+    const eigene = geladen().filter((n) => n.richtung === 'ausgehend' && n.id <= b.bis_nachricht).at(-1);
+    kopf.querySelector('b').textContent = a
+      ? (eigene ? fmt(t('web.bewertung.kopf_antwort'), { datum: new Date(eigene.zeit).toLocaleDateString(document.documentElement.lang || undefined, { day: '2-digit', month: '2-digit' }) })
+        : t('web.bewertung.kopf_antwort_ohne'))
+      : fmt(t('web.bewertung.kopf'), { einschaetzung: t('web.bewertung.einschaetzung.' + b.einschaetzung) });
+    k.setAttribute('aria-label', kopf.textContent.trim());
+    belege.replaceChildren(el('span', { class: 'klein', text: t('web.bewertung.stuetzt') }), ...b.belege.map((id) => {
+      const n = bekannt.get(id);
+      const wer = n && (n.von?.person?.name || n.von?.name || n.von?.wert);
+      const text = !n ? t('web.bewertung.beleg_aelter')
+        : n.richtung === 'ausgehend' ? fmt(t('web.bewertung.beleg_eigen'), { zeit: nachrichtZeit(n.zeit) })
+          : fmt(t('web.bewertung.beleg_fremd'), { name: wer ?? '', zeit: nachrichtZeit(n.zeit) });
+      const knopf = el('button', { type: 'button', class: 'beleg', text });
+      knopf.addEventListener('click', () => springen(id));
+      return knopf;
+    }));
+  }
+  fuellen();
+  return { karte: k, fuellen };
 }
 
 // „Ich warte auf Antwort“ (letzte Nachricht von mir) und „Erledigt, keine Antwort nötig“ (letzte an mich), nur bei
@@ -1064,12 +1224,15 @@ function seiteUnterhaltung(nummer, anNachricht = '') {
   let weiter = null;
   let geladen = [];
   let daten = null;  // Kopf der Unterhaltung, für die Antworten (#120)
+  let mitAuszug = false;  // bewertete Unterhaltung: Verlauf als Auszüge (#293)
+  let bewertung = null;  // Karte mit der Bewertung (#293)
   const gesendet = new Map();  // Nachricht → Eintrag im Ausgang der eben gesendeten Antwort
   const antworten = () => antwortenZeigen({ unt: daten, verlauf, geladen: () => geladen, gesendet, springen, neu: neuZeichnen })
     .catch(() => { fehler.fehler(t('web.fehler')); });
 
   async function neuZeichnen() {
     daten = (await holen(`/api/unterhaltungen/${nummer}`)).unterhaltung;
+    mitAuszug = !!daten.bewertung;
     geladen = [];
     weiter = null;
     verlauf.replaceChildren();
@@ -1092,10 +1255,11 @@ function seiteUnterhaltung(nummer, anNachricht = '') {
     if (!neu && weiter) q.set('vor', weiter);
     const daten = await holen(`/api/unterhaltungen/${nummer}/nachrichten?` + q);
     geladen = [...daten.nachrichten, ...geladen];
-    verlauf.prepend(...daten.nachrichten.map(nachricht));
+    verlauf.prepend(...daten.nachrichten.map((n) => nachricht(n, mitAuszug)));
     weiter = daten.weiter;
     frueher.hidden = !weiter;
     ersetzen();
+    bewertung?.fuellen();
   }
 
   // Nach einem Handgriff oder Rückgängig: der Stand vom Dienst, dazu die Liste.
@@ -1166,9 +1330,23 @@ function seiteUnterhaltung(nummer, anNachricht = '') {
         ...(andere.length && !ohneTitel ? [el('p', { class: 'personen' }, ...namenListe())] : []),
         el('p', { class: 'meta', text: t('web.kanal.' + unt.konto.kanal) + ' · ' + t('web.unterhaltung.art.' + unt.art) }));
       document.title = titel;
-      karten.append(...e.einordnungen.map(karte));
+      mitAuszug = !!unt.bewertung;
+      // Mit Bewertung von Claude ersetzt deren Karte die älteren Einschätzungen und Zusammenfassungen (#293).
+      karten.append(...e.einordnungen.filter((x) => !(unt.bewertung && ['einschaetzung', 'zusammenfassung'].includes(x.art))).map(karte));
       offenKnopf(offen, unt);
       handgriffLeiste(leiste, unt, auffrischen);
+      if (unt.vorgang?.name) kopf.append(el('p', { class: 'meta' }, el('span', { class: ['marke', 'vorgang'], text: fmt(t('web.marke.vorgang'), { name: unt.vorgang.name }) })));
+      if (unt.bewertung) {
+        bewertung = bewertungKarte(unt, { springen, geladen: () => geladen, fehler,
+          spaeter: leiste.handgriff ? () => leiste.handgriff?.('spaeter') : null,
+          verworfen: () => {
+            bewertung = null;
+            eingangAuffrischen();  // die Zeile in der Liste zeigt wieder die Fassung aus festen Regeln
+            handgriffSenden('stimmt_nicht', unt, fehler);
+            neuZeichnen().catch(() => { fehler.fehler(t('web.fehler')); });
+          } });
+        karten.prepend(bewertung.karte);
+      }
       karten.append(...zusagenAbschnitt((unt.eintraege ?? []).filter((x) => x.art === 'zusage'), fehler,
         (b) => (b.unterhaltung === unt.id ? (springen(b.id), true) : false)));
       daten = unt;
