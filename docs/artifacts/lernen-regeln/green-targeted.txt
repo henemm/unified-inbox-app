@@ -4,26 +4,28 @@ rootdir: /Users/hem/Developer/unified-inbox-app/.claude/worktrees/lively-waddlin
 configfile: pytest.ini
 plugins: aiohttp-1.1.1, asyncio-1.5.0
 asyncio: mode=Mode.AUTO, debug=False, asyncio_default_fixture_loop_scope=function, asyncio_default_test_loop_scope=function
-collected 563 items
+collected 651 items
 
-tests/test_lernen_regeln.py .........................                    [  4%]
-tests/test_speicher.py ................................................. [ 13%]
-.........                                                                [ 14%]
-tests/test_handgriffe.py ...........................................     [ 22%]
-tests/test_handgriff_wichtig.py ...........                              [ 24%]
-tests/test_eingang_bereiche.py ..................                        [ 27%]
-tests/test_persoenlich.py ................                               [ 30%]
-tests/test_regeln.py ................................................... [ 39%]
-........................................................................ [ 52%]
-........................................................................ [ 65%]
-........                                                                 [ 66%]
-tests/test_dienst.py .......................................             [ 73%]
-tests/test_texte.py .......                                              [ 74%]
-tests/test_oberflaeche_handgriffe.py .s..s..s..s..s..s..s..s..s..        [ 79%]
-tests/test_konnektor.py ................................................ [ 88%]
-.............                                                            [ 90%]
-tests/test_mitteilungen_anlaesse.py .................................... [ 96%]
-......                                                                   [ 97%]
-tests/test_woher_termin.py .........s..                                  [100%]
+tests/test_lernen_regeln.py .........................                    [  3%]
+tests/test_speicher.py ................................................. [ 11%]
+.........                                                                [ 12%]
+tests/test_handgriffe.py ...........................................     [ 19%]
+tests/test_handgriff_wichtig.py ...........                              [ 21%]
+tests/test_eingang_bereiche.py ..................                        [ 23%]
+tests/test_persoenlich.py ................                               [ 26%]
+tests/test_regeln.py ................................................... [ 34%]
+........................................................................ [ 45%]
+........................................................................ [ 56%]
+........                                                                 [ 57%]
+tests/test_dienst.py .......................................             [ 63%]
+tests/test_texte.py .......                                              [ 64%]
+tests/test_oberflaeche_handgriffe.py .s..s..s..s..s..s..s..s..s..        [ 68%]
+tests/test_konnektor.py ................................................ [ 76%]
+.............                                                            [ 78%]
+tests/test_mitteilungen_anlaesse.py .................................... [ 83%]
+......                                                                   [ 84%]
+tests/test_woher_termin.py .........s..                                  [ 86%]
+tests/test_nachschlagen.py ............................................. [ 93%]
+...........................................                              [100%]
 
-================== 553 passed, 10 skipped in 77.89s (0:01:17) ==================
+======================= 641 passed, 10 skipped in 49.14s =======================
