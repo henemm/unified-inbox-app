@@ -46,6 +46,7 @@ Alle Tests grün (ganze Reihe), Migration belegt, Doku nachgezogen, PR gemergt, 
 
 - Bekannter Kontakt (Tech Lead, 26.12.2026): Der Dienst legt zu jedem fremden Absender von selbst eine Person an (Stand `sicher`). Für Regelfähigkeit und Vorrang (AC-1, AC-3, AC-6) zählt deshalb nur eine vom Betreiber bestätigte Person (Stand `bestaetigt`) als bekannter Kontakt; sonst wäre kein Absender regelfähig. Die Bedeutung „bekannt“ aus #191 bleibt unverändert.
 - Meldungen (Art `automatisch` oder `an_mich`) bleiben, wo sie sind; die Trennung Meldungen/Rundschreiben ist #252.
+- Wiederherstellung nach Festlegung (Tech Lead, 26.12.2026, Befund F004): Rückgängig stellt eine aufgehobene Regel nur her, wenn die Aufhebung durch einen tatsächlich geschriebenen Eintrag „Doch persönlich“ kam. Nimmt eine Festlegung bloß ein früheres „Nicht persönlich“ zurück, ohne neuen Eintrag, bleibt die Regel aufgehoben und kommt nur durch eine neue Wahl zurück.
 
 ## Test Plan
 tests/test_lernen_regeln.py zuerst rot, dann grün; danach die ganze Testreihe.
