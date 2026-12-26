@@ -43,7 +43,7 @@ Zwei Konnektor-Werkzeuge (`antwort_vorbereiten`, `antwort_entwerfen`), eine lese
 - **AC-4:** Ein Aufruf legt genau einen Entwurf an; ein zweiter ersetzt den offenen von Claude.
 - **AC-5:** Verborgene, Gruppen- und automatische Mails sind gesperrt; die Tageshöchstzahl gilt.
 - **AC-6:** Funde der Prüfung stehen in der Antwort, in beiden Sprachen mit eigenem Text; der Wert kann keine Marke einschleusen.
-- **AC-7:** `antwort_vorbereiten` zeigt Mail, festen Empfänger, Stil und bis zu 3 frühere Mails des Betreibers an diese Person, fremde Inhalte zwischen Marken, nichts Verborgenes.
+- **AC-7:** `antwort_vorbereiten` zeigt Mail, festen Empfänger, Stil und bis zu 3 Mails des Betreibers an diese Person, früher als die beantwortete Mail, fremde Inhalte zwischen Marken, nichts Verborgenes.
 - **AC-8:** Senden gibt es im Konnektor nicht: Kein Werkzeug sendet, und über den Konnektor-Schlüssel sind die Web-Routen für Entwürfe gesperrt (nur Sitzung).
 
 ## Test Plan

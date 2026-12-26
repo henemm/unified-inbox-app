@@ -25,7 +25,7 @@ Die Pakete sind auf dem Stand der Entscheidungen vom 23.12.2026 ([`adr/0002-zuga
 | 9 | Betrieb | #10 | Server oder Gerät | offen |
 | 10 | iMessage über den iMac | #11 | Server oder Gerät | in Arbeit, aufgeteilt in 10a bis 10d; 10a (Annahme auf dem Server, #46) gebaut, siehe [Stand der Technik](#stand-der-technik-nach-paket-10a-imessage-annahme); 10b (Stille, #47) gebaut; 10c (Programm auf dem iMac, #48) gebaut; 10d (#49, Einrichtungsprogramm und Anleitung) gebaut, Einrichtung am iMac steht aus |
 | 11 | LinkedIn über Beeper | #12 | Cloud: nach Erkundung, dann Server oder Gerät | offen |
-| 12 | Antworten (Ausbaustufe) | #13 | Cloud: nach Erkundung | in Arbeit: Senden-Weg E-Mail mit Ausgangs-Protokoll (#117) gebaut, siehe [Stand der Technik](#stand-der-technik-nach-117-senden-weg-e-mail); Senden-Schnittstelle nur mit Sitzung und Ablage in „Gesendet“ (#124) gebaut, siehe [Stand der Technik](#stand-der-technik-nach-124-senden-schnittstelle); Entwürfe im Speicher mit Schutzprüfung (#119, Teil 1) gebaut, siehe [Stand der Technik](#stand-der-technik-nach-119-entwürfe-teil-1-speicher-und-prüfung); Web-Routen für Entwürfe (#201) gebaut, siehe [Stand der Technik](#stand-der-technik-nach-201-web-routen-für-entwürfe); Unterhaltung mit Entwurfskarte, eigener Antwort und Senden mit Rückfrage (#120) gebaut, siehe [Stand der Technik](#stand-der-technik-nach-120-antworten-in-der-unterhaltung); Konnektor-Werkzeug (#178), Ausgang (#181), Setup „Antworten“ (#182), Chat-Kanäle offen |
+| 12 | Antworten (Ausbaustufe) | #13 | Cloud: nach Erkundung | in Arbeit: Senden-Weg E-Mail mit Ausgangs-Protokoll (#117) gebaut, siehe [Stand der Technik](#stand-der-technik-nach-117-senden-weg-e-mail); Senden-Schnittstelle nur mit Sitzung und Ablage in „Gesendet“ (#124) gebaut, siehe [Stand der Technik](#stand-der-technik-nach-124-senden-schnittstelle); Entwürfe im Speicher mit Schutzprüfung (#119, Teil 1) gebaut, siehe [Stand der Technik](#stand-der-technik-nach-119-entwürfe-teil-1-speicher-und-prüfung); Web-Routen für Entwürfe (#201) gebaut, siehe [Stand der Technik](#stand-der-technik-nach-201-web-routen-für-entwürfe); Unterhaltung mit Entwurfskarte, eigener Antwort und Senden mit Rückfrage (#120) gebaut, siehe [Stand der Technik](#stand-der-technik-nach-120-antworten-in-der-unterhaltung); Konnektor-Werkzeuge `antwort_vorbereiten` und `antwort_entwerfen` (#178) gebaut, siehe [Stand der Technik](#stand-der-technik-nach-178-konnektor-werkzeuge-für-antworten); Ausgang (#181), Setup „Antworten“ (#182), Chat-Kanäle offen |
 | 13a | LinkedIn abrufen (Kontakte, Nachrichten) | #39 (Vorhaben #25) | Cloud | gebaut, siehe [Stand der Technik](#stand-der-technik-nach-paket-13a-linkedin-abrufen); Verzug am echten Konto noch nicht gemessen |
 | 13b | LinkedIn-Kontakte mit Personen abgleichen | #36 (Vorhaben #25) | Cloud: sofort, dann Server oder Gerät | gebaut, siehe [Stand der Technik](#stand-der-technik-nach-paket-13b-abgleich-mit-linkedin-kontakten); Seiten dazu kommen mit #5 |
 | 14a | „Wer ist das?“: Suchwörter, Quellenprüfung, Bestätigen, Verlauf | #37 (Vorhaben #25) | Cloud: sofort, dann Server oder Gerät | in Arbeit |
@@ -1081,6 +1081,15 @@ Spec: `docs/specs/fast/antworten-web-routen-entwuerfe.md` (#201, abgeschnitten a
 - **Senden:** `entwurf_senden_vorbereiten` liefert Nachricht, Text, `geaendert` und Herkunft für `antwort_senden_async`; Postfach, Gerät und Kanalprüfung wie bei `/antwort` (gemeinsame Hilfen `_nur_sitzung`, `_senden_weg`, `_laeuft`). Bei `gesendet` folgt `entwurf_gesendet`, sonst bleibt der Entwurf offen und die Antwort trägt den Eintrag.
 - **Genau einmal:** Ein schon benutzter Einmal-Schlüssel liefert den gespeicherten Eintrag und setzt `gesendet` nach, falls der erste Aufruf davor abbrach. Die Sperre je Entwurf (`ENTWURF_SENDET`, je laufendem Dienst) gibt einem gleichzeitigen zweiten Aufruf `laeuft` (409, `Retry-After`).
 - **Tests:** `tests/test_entwuerfe_web.py`.
+
+## Stand der Technik nach #178 (Konnektor-Werkzeuge für Antworten)
+
+Spec: `docs/specs/fast/antwort-entwerfen-konnektor.md` (#178). Keine neue Datenbank-Stufe.
+
+- **Werkzeuge:** `antwort_vorbereiten` (nur lesen: Mail, fester Empfänger, Stilprofil, bis zu 3 frühere Mails des Betreibers an die Person) und `antwort_entwerfen` (`nachricht`, `text`, `belege`, optional `annahmen`; ruft `Speicher.entwurf_anlegen(..., "claude", ...)`). Kein Feld für Empfänger, Kopie, Konto, Betreff oder Anhang; kein Werkzeug sendet.
+- **Speicher:** neue lesende Methode `antwort_vorlagen`.
+- **Texte:** `konnektor.werkzeug.antwort_*`, `konnektor.antwort.*`, `konnektor.entwurf.*` (Funde je Art), `fehler.gesperrt_entwurf`.
+- **Tests:** `tests/test_antwort_konnektor.py`.
 
 ## Stand der Technik nach #193 (Handgriffe im Eingang, Teil 1)
 

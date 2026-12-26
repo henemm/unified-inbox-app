@@ -33,6 +33,7 @@ ZWEI = ["ueberblick_schreiben", "ueberblick_lesen"]
 HEUTE = ["heute_lesen"]
 STIL = ["stil_lesen"]
 WOHER = ["woher_schreiben"]  # #69
+ANTWORT = ["antwort_vorbereiten", "antwort_entwerfen"]  # #178
 SCHLUESSEL = "nur-fuer-tests-erfunden-0123456789abcdef"
 WURZEL = Path(__file__).resolve().parent.parent
 try:
@@ -183,7 +184,7 @@ async def test_initialize_mit_anweisung_und_werkzeugliste(dienst, zugang):
                                          headers={"Authorization": "Bearer " + schluessel})
     assert benachrichtigung.status == 202 and await benachrichtigung.read() == b""
     werkzeuge = (await rpc(dienst, schluessel, "tools/list"))["result"]["tools"]
-    assert [w["name"] for w in werkzeuge] == NEUN + FUENF + HERKUNFT + ZUSAGEN + ZWEI + HEUTE + STIL + WOHER
+    assert [w["name"] for w in werkzeuge] == NEUN + FUENF + HERKUNFT + ZUSAGEN + ZWEI + HEUTE + STIL + WOHER + ANTWORT
     for w in werkzeuge:
         assert w["description"] == texte.text("de", konnektor.WERKZEUGE[w["name"]].beschreibung)
         assert w["inputSchema"]["type"] == "object"
@@ -843,9 +844,9 @@ async def test_ausgenommenes_kann_weder_bezug_noch_beleg_sein(dienst, zugang):
 
 
 def test_kein_werkzeug_aendert_ausnahmen_gruppen_oder_zugaenge():
-    verboten = ("ausnahme", "gruppe", "zugang", "loeschen", "senden", "antwort", "vergessen", "widerruf")
+    verboten = ("ausnahme", "gruppe", "zugang", "loeschen", "senden", "vergessen", "widerruf")  # antwort_* nur Entwürfe (#178)
     assert not [n for n in konnektor.WERKZEUGE if any(v in n for v in verboten)]
-    assert set(konnektor.WERKZEUGE) == set(NEUN + FUENF + HERKUNFT + ZUSAGEN + ZWEI + HEUTE + STIL + WOHER)
+    assert set(konnektor.WERKZEUGE) == set(NEUN + FUENF + HERKUNFT + ZUSAGEN + ZWEI + HEUTE + STIL + WOHER + ANTWORT)
 
 
 async def test_einordnen_steht_ohne_inhalt_im_leseprotokoll(dienst, zugang):

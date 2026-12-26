@@ -122,7 +122,8 @@ async def test_konnektor_kann_nicht_senden(bauen, speicher, smtp):  # AC-2
     antwort = await schicken(client, pfad(nummer), koerper(), koepfe={"Authorization": "Bearer " + konnektor_schluessel})
     assert antwort.status == 401 and (await antwort.json())["fehler"] == "anmeldung"
     assert smtp.mails == [] and ausgang(speicher) == []
-    assert not any("send" in name or "antwort" in name for name in konnektor.WERKZEUGE)
+    # antwort_vorbereiten/antwort_entwerfen (#178) legen nur Entwürfe ab; senden kann kein Werkzeug
+    assert not any("send" in name for name in konnektor.WERKZEUGE)
     # Auch mittelbar holt sich der Konnektor das Senden nicht.
     erreicht, offen = set(), ["konnektor"]
     while offen:

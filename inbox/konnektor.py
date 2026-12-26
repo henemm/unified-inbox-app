@@ -477,6 +477,66 @@ def ueberblick_lesen(speicher: Speicher, e: dict, sprache: str) -> tuple[str, di
     return "\n".join(zeilen), {"nachrichten": list(dict.fromkeys(belege))}
 
 
+# ---- Antworten (Issue #178) -----------------------------------------------------------------------------------------
+# Der Empfänger ist nie eine Angabe: Gesendet wird (nur durch den Betreiber, mit Sitzung) immer an den Absender der
+# beantworteten Mail. Die Schutzregeln liegen in Speicher.entwurf_anlegen; der Konnektor reicht sie nur durch.
+
+def _empfaenger(n: dict, sprache: str, personen: list[int]) -> str:
+    return _name(n["von"], sprache, personen) if n["von"] else ""
+
+
+def _fund_wert(fund: dict) -> str:
+    """Wert eines Fundes auf einer Zeile ohne Marken; eine IBAN (kompakt gespeichert) in Vierergruppen wie gedruckt."""
+    wert = _kopf(fund["wert"])
+    return " ".join(wert[i:i + 4] for i in range(0, len(wert), 4)) if fund["art"] == "iban" else wert
+
+
+def antwort_vorbereiten(speicher: Speicher, e: dict, sprache: str) -> tuple[str, dict]:
+    """Nur lesen: die Mail, ihr fester Empfänger, das Stilprofil der Person (oder das allgemeine) und bis zu 3 frühere
+    Mails des Betreibers an sie, neueste zuerst; eine verborgene Mail meldet sich wie eine unbekannte."""
+    t = lambda schluessel, **angaben: texte.text(sprache, schluessel, **angaben)  # noqa: E731
+    n = speicher.nachricht(e["nachricht"], fuer_claude=True)
+    u = speicher.unterhaltung(n["unterhaltung"], fuer_claude=True)
+    personen: list[int] = []
+    zeilen = [_nachricht(n, _kopf(u["konto"]["bezeichnung"]), sprache, personen),
+              t("konnektor.antwort.empfaenger", empfaenger=_empfaenger(n, sprache, personen))]
+    person = n["von"]["person"]["id"] if n["von"] and n["von"]["person"] else None
+    zeilen.append(stil_lesen(speicher, {"person": person} if person is not None else {}, sprache)[0])
+    vorlagen = speicher.antwort_vorlagen(n["id"], fuer_claude=True)
+    zeilen.append(t("konnektor.antwort.fruehere", anzahl=len(vorlagen)) if vorlagen else t("konnektor.antwort.keine_fruehere"))
+    for v in vorlagen:
+        zeilen += [_zeile(t("konnektor.nachricht", nummer=v["id"]), v["zeit"]),
+                   _bereich(v["text"], t("konnektor.betreff", betreff=_kopf(v["betreff"])) if _kopf(v["betreff"]) else "")]
+    geliefert = {"nachrichten": [n["id"]] + [v["id"] for v in vorlagen],
+                 "unterhaltungen": list(dict.fromkeys([u["id"]] + [v["unterhaltung"] for v in vorlagen])),
+                 "personen": list(dict.fromkeys(personen))}
+    return "\n".join(zeilen), geliefert
+
+
+def antwort_entwerfen(speicher: Speicher, e: dict, sprache: str) -> tuple[str, dict]:
+    """Legt genau einen Entwurf von Claude an (ersetzt den offenen von Claude unter derselben Mail). Die Antwort nennt
+    Nummer, Mail, festen Empfänger, Zahl der Annahmen und je Fund der Prüfung eine Zeile ohne Marken."""
+    t = lambda schluessel, **angaben: texte.text(sprache, schluessel, **angaben)  # noqa: E731
+    if not 1 <= len(e["belege"]) <= _BELEGE["maxItems"]:
+        raise Fehler("eingabe")
+    n = speicher.nachricht(e["nachricht"], fuer_claude=True)  # verborgen wie unbekannt
+    try:
+        x = speicher.entwurf_anlegen(n["id"], e["text"], "claude", e.get("annahmen"), e["belege"])
+    except Fehler as f:
+        if f.code == "gesperrt":
+            raise Fehler("gesperrt_entwurf") from f
+        raise
+    personen: list[int] = []
+    zeilen = [t("konnektor.entwurf.angelegt", nummer=x["id"], nachricht=n["id"], empfaenger=_empfaenger(n, sprache, personen),
+                annahmen=len(x["annahmen"]))]
+    if x["funde"]:
+        zeilen.append(t("konnektor.entwurf.pruefen"))
+        zeilen += [t("konnektor.entwurf.fund." + f["art"], wert=_fund_wert(f)) for f in x["funde"]]
+    geliefert = {"nachrichten": list(dict.fromkeys([n["id"]] + x["belege"])), "unterhaltungen": [n["unterhaltung"]],
+                 "personen": list(dict.fromkeys(personen))}
+    return "\n".join(zeilen), geliefert
+
+
 def _schema(eigenschaften: dict, pflicht: tuple = ()) -> dict:
     schema = {"type": "object", "properties": eigenschaften, "additionalProperties": False}
     return {**schema, "required": list(pflicht)} if pflicht else schema
@@ -532,6 +592,11 @@ WERKZEUGE = {
     "stil_lesen": Werkzeug("konnektor.werkzeug.stil_lesen", _schema({"person": _NUMMER}), stil_lesen),
     "woher_schreiben": Werkzeug("konnektor.werkzeug.woher_schreiben", _schema(
         {"person": _NUMMER, "text": _TEXT, "belege": _BELEGE}, ("person", "text", "belege")), woher_schreiben),
+    "antwort_vorbereiten": Werkzeug("konnektor.werkzeug.antwort_vorbereiten", _schema(
+        {"nachricht": _NUMMER}, ("nachricht",)), antwort_vorbereiten),
+    "antwort_entwerfen": Werkzeug("konnektor.werkzeug.antwort_entwerfen", _schema({
+        "nachricht": _NUMMER, "text": _TEXT, "annahmen": {"type": "array", "items": _TEXT, "maxItems": 20},
+        "belege": _BELEGE}, ("nachricht", "text", "belege")), antwort_entwerfen),
 }
 
 

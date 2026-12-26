@@ -1,0 +1,17 @@
+============================= test session starts ==============================
+platform darwin -- Python 3.12.15, pytest-9.2.0, pluggy-1.7.0
+rootdir: /Users/hem/Developer/unified-inbox-app/.claude/worktrees/splendid-chasing-puzzle
+configfile: pytest.ini
+plugins: aiohttp-1.1.1, asyncio-1.5.0
+asyncio: mode=Mode.AUTO, debug=False, asyncio_default_fixture_loop_scope=function, asyncio_default_test_loop_scope=function
+collected 168 items
+
+tests/test_entwuerfe_web.py ....................                         [ 11%]
+tests/test_konnektor.py ................................................ [ 40%]
+.............                                                            [ 48%]
+tests/test_antwort_konnektor.py ..........................               [ 63%]
+tests/test_texte.py .......                                              [ 67%]
+tests/test_entwuerfe.py ................................................ [ 96%]
+......                                                                   [100%]
+
+============================= 168 passed in 20.34s =============================

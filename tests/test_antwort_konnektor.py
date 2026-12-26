@@ -169,6 +169,15 @@ async def test_vorbereiten_zeigt_mail_empfaenger_stil_und_drei_fruehere_mails(la
     assert "Passt dir Donnerstag?" not in ausserhalb(text) and "Früher Nummer 3" not in ausserhalb(text)
 
 
+async def test_vorbereiten_zeigt_keine_spaetere_mail_des_betreibers(lage):  # AC-7
+    client, schluessel, speicher, konto, nachricht = await lage()
+    gesendete(speicher, konto, "<g8@beispiel.example>", "Hallo Anna,\n\nVorher geschrieben.\n\nRobin", "Mon, 21 Dec 2026 10:00:00 +0100")
+    gesendete(speicher, konto, "<g9@beispiel.example>", "Hallo Anna,\n\nNachher geschrieben.\n\nRobin", "Wed, 23 Dec 2026 10:00:00 +0100")
+    text, fehler = await aufruf(client, schluessel, "antwort_vorbereiten", {"nachricht": nachricht})
+    assert not fehler, text
+    assert "Vorher geschrieben" in text and "Nachher geschrieben" not in text
+
+
 async def test_vorbereiten_ohne_fruehere_mails_und_verborgene_mail(lage):  # AC-7
     client, schluessel, speicher, _, nachricht = await lage()
     text, fehler = await aufruf(client, schluessel, "antwort_vorbereiten", {"nachricht": nachricht})
