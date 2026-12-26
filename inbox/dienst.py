@@ -318,6 +318,11 @@ async def unterhaltung_einordnungen(anfrage: web.Request) -> web.Response:
     return _antwort({"einordnungen": anfrage.app[SPEICHER].einordnungen_zur_seite(_nummer(anfrage))})
 
 
+async def unterhaltung_bewertung(anfrage: web.Request) -> web.Response:
+    _angaben(anfrage, set())
+    return _antwort({"bewertung": anfrage.app[SPEICHER].bewertung(_nummer(anfrage))})
+
+
 async def einordnung_verwerfen(anfrage: web.Request) -> web.Response:
     anfrage.app[SPEICHER].einordnung_verwerfen(_nummer(anfrage))
     return _antwort({"ok": True})
@@ -1194,7 +1199,7 @@ def app_bauen(einstellungen: Einstellungen, speicher: Speicher | None = None, ve
                           ("/api/eingang/bereiche", eingang_bereiche), ("/api/eingang/kurzfassung", eingang_kurzfassung),
                           ("/api/absender/persoenlich", absender_persoenlich_liste), ("/api/unterhaltungen", unterhaltungen), ("/api/unterhaltungen/{id}", unterhaltung),
                           ("/api/unterhaltungen/{id}/nachrichten", nachrichten), ("/api/suche", suche), ("/api/suche/alles", suche_alles),
-                          ("/api/unterhaltungen/{id}/einordnungen", unterhaltung_einordnungen),
+                          ("/api/unterhaltungen/{id}/einordnungen", unterhaltung_einordnungen), ("/api/unterhaltungen/{id}/bewertung", unterhaltung_bewertung),
                           ("/api/personen", personen), ("/api/personenliste", personenliste), ("/api/gruppen", gruppen), ("/api/termine", termine), ("/api/termine/{id}", termin),
                           ("/api/personen/{id}", person), ("/api/personen/{id}/verlauf", person_verlauf), ("/api/personen/{id}/nachschlagen", nachschlagen_vorschlag), ("/api/merkmale", merkmale),
                           ("/api/vorschlaege", vorschlaege), ("/api/offen/wartet-auf-mich", wartet_auf_mich), ("/api/heute", heute), ("/api/ueberblick", ueberblick), ("/api/vorrat", vorrat_abrufen),
