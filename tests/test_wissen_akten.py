@@ -1,0 +1,196 @@
+"""Wissensschicht 2/6 (Issue #307, Teil von #295, Epic #287): Akten je Person und Vorgang mit Verweisen und Fassungen.
+Alle Daten sind erfunden (tests/beispiel.py).
+
+Sicherheit: Claude schreibt nur mit Beleg (Nachrichten, die Claude sehen darf); „Nicht für Claude“ bleibt unsichtbar, auch
+über Namen und Fehlercodes; frühere Fassungen bleiben lesbar.
+"""
+import pytest
+
+from inbox.regeln import Fehler
+from inbox.speicher import SCHEMA, Speicher
+from test_wissen_extrakte import _sichtbar, _verborgen
+
+
+def _person(speicher):
+    return speicher.personen(fuer_claude=True)[0]["id"]
+
+
+def _vorgang(speicher, n):
+    return speicher.vorgang_anlegen("Büroumzug", n[:2])["id"]
+
+
+# ---- Schema ---------------------------------------------------------------------------------------------------------
+
+def test_schema_hat_die_tabellen_fuer_akten(speicher):
+    namen = {z[0] for z in speicher.db.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
+    assert {"akten", "akte_belege"} <= namen
+    assert speicher.db.execute("PRAGMA user_version").fetchone()[0] == len(SCHEMA)
+
+
+def test_schema_stufe_hebt_eine_aeltere_datenbank_an(tmp_path):
+    from inbox import speicher as modul
+    datei = str(tmp_path / "alt.sqlite")
+    alt = Speicher(datei)
+    stufe = modul.SCHEMA.index(next(s for s in modul.SCHEMA if "CREATE TABLE akten" in s))
+    alt.db.executescript("DROP TABLE akte_belege; DROP TABLE akten; PRAGMA user_version = %d;" % stufe)
+    alt.schliessen()
+    neu = Speicher(datei)
+    assert neu.db.execute("PRAGMA user_version").fetchone()[0] == len(modul.SCHEMA)
+    assert neu.db.execute("SELECT COUNT(*) FROM akten").fetchone()[0] == 0
+    neu.schliessen()
+
+
+# ---- Schreiben und Lesen --------------------------------------------------------------------------------------------
+
+def test_akte_einer_person_schreiben_und_lesen(monat):
+    speicher, _ = monat
+    n, p = _sichtbar(speicher), _person(speicher)
+    text = "# Stand\n\nSie bittet um einen Termin im Januar (Nachricht %d).\n\n## Offen\n- Antwort steht aus" % n[0]
+    a = speicher.akte_schreiben("person", p, text, [n[0], n[1]])
+    assert (a["art"], a["gegenstand"], a["fassung"], a["stand"], a["wer"]) == ("person", p, 1, "gilt", "claude")
+    assert a["text"] == text and a["belege"] == sorted(n[:2]) and a["angelegt"] and a["fassungen"] == []
+    assert speicher.akte("person", p, fuer_claude=True) == a == speicher.akte("person", p)
+
+
+def test_akte_eines_vorgangs(monat):
+    speicher, _ = monat
+    n = _sichtbar(speicher)
+    v = _vorgang(speicher, n)
+    a = speicher.akte_schreiben("vorgang", v, "Der Umzug ist für den 1.2. geplant.", [n[0]])
+    assert (a["art"], a["gegenstand"], a["name"]) == ("vorgang", v, "Büroumzug")
+
+
+def test_neue_fassung_ersetzt_die_alte_und_laesst_sie_lesbar(monat):
+    speicher, _ = monat
+    n, p = _sichtbar(speicher), _person(speicher)
+    erste = speicher.akte_schreiben("person", p, "Erste Fassung.", [n[0]])
+    zweite = speicher.akte_schreiben("person", p, "Zweite Fassung.", [n[1]])
+    assert (zweite["fassung"], zweite["text"], zweite["angelegt"]) == (2, "Zweite Fassung.", erste["angelegt"])
+    assert [(f["fassung"], f["stand"], f["text"], f["belege"]) for f in zweite["fassungen"]] == [(1, "ersetzt", "Erste Fassung.", [n[0]])]
+    assert [z[0] for z in speicher.db.execute("SELECT stand FROM akten ORDER BY fassung")] == ["ersetzt", "gilt"]
+    arten = [z[0] for z in speicher.db.execute("SELECT art FROM verlauf WHERE gegenstand = 'akte' ORDER BY id")]
+    assert arten == ["gesetzt", "ersetzt", "gesetzt"]
+
+
+def test_akte_eingaben_geprueft(monat):
+    speicher, _ = monat
+    n, p = _sichtbar(speicher), _person(speicher)
+    for text in ("", "  ", "x" * 6001, 5, None):
+        with pytest.raises(Fehler) as f:
+            speicher.akte_schreiben("person", p, text, n[:1])
+        assert f.value.code == "eingabe"
+    assert speicher.akte_schreiben("person", p, "x" * 6000, n[:1])["fassung"] == 1
+    with pytest.raises(Fehler) as f:
+        speicher.akte_schreiben("ort", p, "Text.", n[:1])
+    assert f.value.code == "eingabe"
+    with pytest.raises(Fehler):
+        speicher.akte_schreiben("person", p, "Text.", n[:1], wer="ich")
+    for gegenstand in (999999, "a", True, None):
+        with pytest.raises(Fehler) as f:
+            speicher.akte_schreiben("vorgang", gegenstand, "Text.", n[:1])
+        assert f.value.code == "unbekannt"
+
+
+def test_akte_belege_pflicht_und_nur_sichtbare(monat):
+    speicher, _ = monat
+    n, v, p = _sichtbar(speicher), _verborgen(speicher), _person(speicher)
+    for belege, code in (([], "beleg_fehlt"), (None, "beleg_fehlt"), ([n[0], 999999], "beleg_unbekannt"), ([n[0], v[0]], "beleg_unbekannt")):
+        with pytest.raises(Fehler) as f:
+            speicher.akte_schreiben("person", p, "Text.", belege)
+        assert f.value.code == code
+    assert speicher.db.execute("SELECT COUNT(*) FROM akten").fetchone()[0] == 0
+
+
+def test_ohne_akte_unbekannt(monat):
+    speicher, _ = monat
+    with pytest.raises(Fehler) as f:
+        speicher.akte("person", _person(speicher), fuer_claude=True)
+    assert f.value.code == "unbekannt"
+
+
+# ---- Auflisten und Suchen -------------------------------------------------------------------------------------------
+
+def test_akten_auflisten_und_suchen(monat):
+    speicher, _ = monat
+    n, p = _sichtbar(speicher), _person(speicher)
+    v = _vorgang(speicher, n)
+    speicher.akte_schreiben("person", p, "Sie wartet auf das Angebot der Umzugsfirma.", n[:1])
+    speicher.akte_schreiben("vorgang", v, "Die Heizung ist kaputt.", n[:1])
+    alle = speicher.akten(fuer_claude=True)
+    assert len(alle) == 2 and all("text" not in a and a["angelegt"] and a["am"] for a in alle)
+    assert [a["art"] for a in speicher.akten("vorgang", fuer_claude=True)] == ["vorgang"]
+    assert [a["art"] for a in speicher.akten(suche="UMZUGSFIRMA", fuer_claude=True)] == ["person"]
+    assert [a["art"] for a in speicher.akten(suche="büro", fuer_claude=True)] == ["vorgang"]  # Name zählt
+    assert speicher.akten(suche="gibt es nicht") == []
+    with pytest.raises(Fehler):
+        speicher.akten("ort")
+
+
+def test_akten_zeigt_nur_die_geltende_fassung(monat):
+    speicher, _ = monat
+    n, p = _sichtbar(speicher), _person(speicher)
+    speicher.akte_schreiben("person", p, "Alt und veraltet.", n[:1])
+    speicher.akte_schreiben("person", p, "Neu.", n[:1])
+    assert len(speicher.akten()) == 1 and speicher.akten(suche="veraltet") == []
+
+
+# ---- Nicht für Claude -----------------------------------------------------------------------------------------------
+
+def test_akte_fuer_claude_fehlt_mit_ausgenommenem_beleg(monat):
+    speicher, _ = monat
+    n, verborgen, p = _sichtbar(speicher), _verborgen(speicher), _person(speicher)
+    a = speicher.akte_schreiben("person", p, "Text.", n[:1])
+    speicher.db.execute("INSERT INTO akte_belege (akte_id, nachricht_id) SELECT id, ? FROM akten", (verborgen[0],))
+    assert speicher.akte("person", p)["text"] == "Text." and len(speicher.akten()) == 1
+    assert speicher.akten(fuer_claude=True) == []
+    with pytest.raises(Fehler) as f:
+        speicher.akte("person", p, fuer_claude=True)
+    assert f.value.code == "unbekannt" and a["fassung"] == 1
+
+
+def test_fruehere_fassung_mit_ausgenommenem_beleg_fehlt_einzeln(monat):
+    speicher, _ = monat
+    n, verborgen, p = _sichtbar(speicher), _verborgen(speicher), _person(speicher)
+    speicher.akte_schreiben("person", p, "Erste.", n[:1])
+    speicher.akte_schreiben("person", p, "Zweite.", n[:1])
+    speicher.db.execute("INSERT INTO akte_belege (akte_id, nachricht_id) SELECT id, ? FROM akten WHERE fassung = 1", (verborgen[0],))
+    assert len(speicher.akte("person", p)["fassungen"]) == 1
+    a = speicher.akte("person", p, fuer_claude=True)
+    assert (a["text"], a["fassungen"]) == ("Zweite.", [])
+
+
+def test_akte_neu_schreiben_nach_ausnahme(monat):
+    speicher, _ = monat
+    n, verborgen, p = _sichtbar(speicher), _verborgen(speicher), _person(speicher)
+    speicher.akte_schreiben("person", p, "Mit ausgenommenem Beleg.", n[:1])
+    speicher.db.execute("INSERT INTO akte_belege (akte_id, nachricht_id) SELECT id, ? FROM akten", (verborgen[0],))
+    neu = speicher.akte_schreiben("person", p, "Ohne.", n[:1])  # Neuschreiben ohne die ausgenommenen Belege
+    assert neu["fassung"] == 2 and speicher.akte("person", p, fuer_claude=True)["fassungen"] == []
+
+
+def test_vorgangsakte_fuer_claude_unbekannt_wenn_vorgang_ausgenommen(monat):
+    speicher, _ = monat
+    n, verborgen = _sichtbar(speicher), _verborgen(speicher)
+    v = _vorgang(speicher, n)
+    speicher.akte_schreiben("vorgang", v, "Text.", n[:1])
+    speicher.db.execute("INSERT INTO vorgang_belege (vorgang_id, nachricht_id) VALUES (?, ?)", (v, verborgen[0]))
+    assert speicher.akten(fuer_claude=True) == [] and len(speicher.akten()) == 1
+    for aufruf in (lambda: speicher.akte("vorgang", v, fuer_claude=True), lambda: speicher.akte_schreiben("vorgang", v, "Neu.", n[:1])):
+        with pytest.raises(Fehler) as f:
+            aufruf()
+        assert f.value.code == "unbekannt"  # kein anderer Code als bei einem Vorgang, den es nicht gibt
+
+
+def test_personenakte_fuer_claude_unbekannt_wenn_person_ausgenommen(monat):
+    speicher, _ = monat
+    n = _sichtbar(speicher)
+    sichtbar = {p["id"] for p in speicher.personen(fuer_claude=True)}
+    versteckt = next(p["id"] for p in speicher.personen() if p["id"] not in sichtbar)
+    speicher.akte_schreiben("person", _person(speicher), "Text.", n[:1])
+    speicher.db.execute("INSERT INTO akten (art, person_id, fassung, text, wer, am) VALUES ('person', ?, 1, 'Geheim.', 'claude', '2026-12-26T10:00:00Z')", (versteckt,))
+    speicher.db.execute("INSERT INTO akte_belege (akte_id, nachricht_id) SELECT id, ? FROM akten WHERE person_id = ?", (n[0], versteckt))
+    assert len(speicher.akten()) == 2 and len(speicher.akten(fuer_claude=True)) == 1
+    for aufruf in (lambda: speicher.akte("person", versteckt, fuer_claude=True), lambda: speicher.akte_schreiben("person", versteckt, "Neu.", n[:1])):
+        with pytest.raises(Fehler) as f:
+            aufruf()
+        assert f.value.code == "unbekannt"
