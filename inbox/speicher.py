@@ -586,6 +586,12 @@ SCHEMA = (
         regeln_entfallen INTEGER NOT NULL, regeln_falsch INTEGER NOT NULL, claude_entfallen INTEGER NOT NULL, claude_falsch INTEGER NOT NULL,
         claude_besser INTEGER NOT NULL CHECK (claude_besser IN (0, 1)), claude_muster TEXT NOT NULL DEFAULT '[]');
     """,
+    # Stufe 34 (Automatische Antwort zählt nicht als Antwort, #286): Die Einstufung „automatisch“ (Einstufung wie AC-17 in
+    # docs/specs/feature/email.md) bleibt an der Nachricht. Schon gespeicherte Nachrichten stehen auf 0: Ihre Kopfzeilen
+    # liegen nicht mehr vor.
+    """
+    ALTER TABLE nachrichten ADD COLUMN automatisch INTEGER NOT NULL DEFAULT 0;
+    """,
 )
 MITTEILUNG_ANLAESSE = ("ueberblick", "person", "quelle")  # Anlässe mit eigenem Schalter unter Setup (#27)
 SPAETER_HOECHSTENS_TAGE = 366  # „Später“ höchstens ein Jahr voraus, auch über einen Schalttag (#206)
@@ -595,7 +601,7 @@ AUSGANG_ABLAGEN = ("abgelegt", "fehler", "keine")  # Endwerte der Ablage in „G
 
 _MARKE = re.compile(r"^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z)~(\d{1,18})$")
 _ROH_FELDER = {"kennung", "unterhaltung", "zeit", "von", "an", "richtung", "betreff", "text", "original", "adresse",
-               "anhaenge", "termin_kennung", "verweise"}
+               "anhaenge", "termin_kennung", "verweise", "automatisch"}
 VERWEISE_HOECHSTENS = 100  # so viele Verweise einer Mail zählen für den Faden (die ersten und die letzten)
 MARKE_HOECHSTENS = 20_000  # Zeichen der Marke eines Kontos als JSON
 _TERMIN_FELDER = {"kennung", "folge", "titel", "beginn", "ende", "ganztags", "ort", "veranstalter", "teilnehmer",
@@ -802,6 +808,7 @@ class Speicher:
         self._abgleich = len(SCHEMA) >= 5  # ohne Stufe 5 (nur in Tests mit verkürztem Schema) kein Abgleich mit LinkedIn
         self._handgriffe = len(SCHEMA) >= 25  # ohne Stufe 25 (nur in Tests mit verkürztem Schema) kein Protokoll der Handgriffe
         self._spaeter = len(SCHEMA) >= 26  # ohne Stufe 26 (nur in Tests mit verkürztem Schema) kein Später mit Wiedervorlage
+        self._zaehlt = " AND automatisch = 0" if len(SCHEMA) >= 34 else ""  # automatische Nachrichten zählen nicht als Antwort (#286)
         self._absender_regeln = len(SCHEMA) >= 31  # ohne Stufe 31 (nur in Tests mit verkürztem Schema) keine Regeln
 
     class _Schreiben:
@@ -2705,6 +2712,7 @@ class Speicher:
         original = regeln.text_lesen(roh.get("original"), 1000, "eingabe")
         adresse = regeln.text_lesen(roh.get("adresse"), 2000, "eingabe")
         termin_kennung = regeln.text_lesen(roh.get("termin_kennung"), 1000, "eingabe")
+        automatisch = _wahr(roh.get("automatisch", False))
         anhaenge = []
         for anhang in _liste(roh.get("anhaenge")):
             anhang = _nur(anhang, {"name", "art", "groesse"})
@@ -2764,9 +2772,10 @@ class Speicher:
             richtung = "ausgehend" if von_mir else "eingehend"
         nummer = db.execute(
             "INSERT INTO nachrichten (konto_id, unterhaltung_id, quelle_kennung, zeit, richtung, absender_id, betreff, text,"
-            " gekuerzt, original, adresse, termin_kennung, aufgenommen) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            " gekuerzt, original, adresse, termin_kennung, aufgenommen" + (", automatisch" if self._zaehlt else "") + ") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?"
+            + (", ?" if self._zaehlt else "") + ")",
             (konto["id"], unterhaltung["id"], kennung, zeit, richtung, absender and absender["id"], betreff, text, int(gekuerzt),
-             original, adresse, termin_kennung, _jetzt())).lastrowid
+             original, adresse, termin_kennung, _jetzt()) + ((automatisch,) if self._zaehlt else ())).lastrowid
         for z, rolle in empfaenger.values():
             db.execute("INSERT INTO empfaenger (nachricht_id, kennung_id, rolle) VALUES (?, ?, ?)", (nummer, z["id"], rolle))
         if termin_kennung:
@@ -2993,6 +3002,7 @@ class Speicher:
         anzahl = self.db.execute("SELECT COUNT(*) FROM beteiligte WHERE unterhaltung_id = ?", (z["id"],)).fetchone()[0]
         letzte = self.db.execute("SELECT id, zeit, richtung, betreff, text, adresse FROM nachrichten WHERE unterhaltung_id = ?"
                                  " ORDER BY zeit DESC, id DESC LIMIT 1", (z["id"],)).fetchone()
+        zaehlt = letzte and self._letzte_zaehlende(z["id"])
         wahl = z["gruppe_ausgewaehlt"]
         return {
             "id": z["id"], "titel": z["titel"], "art": z["art"],
@@ -3000,9 +3010,9 @@ class Speicher:
             "gruppe_ausgewaehlt": None if wahl is None else bool(wahl), "persoenlich": self._persoenlich_grund(z),
             "erste_zeit": z["erste_zeit"], "letzte_zeit": z["letzte_zeit"], "anzahl": z["anzahl"],
             "beteiligte": beteiligte, "beteiligte_anzahl": anzahl,
-            "wartend": bool(letzte and self.db.execute("SELECT 1 FROM wartend WHERE unterhaltung_id = ? AND nachricht_id = ?",
-                                                       (z["id"], letzte["id"])).fetchone()),
-            "erledigt": bool(letzte and self._erledigt(z["id"], letzte["id"])),
+            "wartend": bool(zaehlt and self.db.execute("SELECT 1 FROM wartend WHERE unterhaltung_id = ? AND nachricht_id = ?",
+                                                       (z["id"], zaehlt["id"])).fetchone()),
+            "erledigt": bool(zaehlt and self._erledigt(z["id"], zaehlt["id"])),
             "spaeter": self._spaeter_marke(z["id"], jetzt),
             "letzte": letzte and {"id": letzte["id"], "zeit": letzte["zeit"], "richtung": letzte["richtung"],
                                   "auszug": _auszug(letzte["text"] or letzte["betreff"]), "adresse": letzte["adresse"]},
@@ -3131,8 +3141,15 @@ class Speicher:
         mehr, liste = len(liste) > anzahl, liste[:anzahl]
         return {"unterhaltungen": liste, "weiter": _marke(liste[-1]["letzte_zeit"], liste[-1]["id"]) if mehr else None}
 
+    def _letzte_zaehlende(self, unterhaltung_id: int):
+        """Die letzte Nachricht, die für Warten und Abhaken zählt: eine automatische Antwort ist keine Antwort (#286)."""
+        return self.db.execute("SELECT id, zeit, richtung FROM nachrichten WHERE unterhaltung_id = ?" + self._zaehlt
+                               + " ORDER BY zeit DESC, id DESC LIMIT 1", (unterhaltung_id,)).fetchone()
+
     def _wartet(self, unterhaltung_id: int, letzte, jetzt: str) -> bool:
-        """Wartet die letzte Nachricht auf meine Antwort (die Regel von `regeln.offen`) und ist nicht abgehakt?"""
+        """Wartet die letzte zählende Nachricht auf meine Antwort (die Regel von `regeln.offen`) und ist nicht abgehakt?
+        `letzte` wird nicht gelesen; die zählende Nachricht holt die Methode selbst."""
+        letzte = letzte and self._letzte_zaehlende(unterhaltung_id)
         return bool(letzte and regeln.offen(letzte["richtung"], letzte["zeit"], "", False, jetzt, self.antwortfrist_stunden,
                                             self.offen_tage, self.warte_stunden) == "wartet_auf_mich"
                     and not self._erledigt(unterhaltung_id, letzte["id"]) and not self._zurueckgestellt(unterhaltung_id, jetzt))
@@ -3293,7 +3310,8 @@ class Speicher:
         """Direkte Unterhaltungen, an denen gemessen an ihrer letzten Nachricht etwas offen ist, neueste zuerst."""
         sql = ("SELECT u.*, k.kanal, k.bezeichnung, n.zeit AS n_zeit, n.text AS n_text, n.betreff AS n_betreff, w.nachricht_id AS markiert"
                " FROM unterhaltungen u JOIN konten k ON k.id = u.konto_id"
-               " JOIN nachrichten n ON n.id = (SELECT id FROM nachrichten WHERE unterhaltung_id = u.id ORDER BY zeit DESC, id DESC LIMIT 1)"
+               " JOIN nachrichten n ON n.id = (SELECT id FROM nachrichten WHERE unterhaltung_id = u.id" + self._zaehlt
+               + " ORDER BY zeit DESC, id DESC LIMIT 1)"
                " LEFT JOIN wartend w ON w.unterhaltung_id = u.id AND w.nachricht_id = n.id"
                " WHERE u.art = 'direkt' AND u.anzahl > 0 AND n.richtung = ? AND u.letzte_zeit >= ?"
                " AND NOT EXISTS (SELECT 1 FROM erledigt e WHERE e.unterhaltung_id = u.id AND e.nachricht_id = n.id)")
@@ -3349,8 +3367,7 @@ class Speicher:
         wartend = bool(_wahr(wartend))
         with self._schreiben() as db:
             u = self._unterhaltung_zeile(unterhaltung_id, False)
-            letzte = db.execute("SELECT id, richtung FROM nachrichten WHERE unterhaltung_id = ? ORDER BY zeit DESC, id DESC LIMIT 1",
-                                (u["id"],)).fetchone()
+            letzte = self._letzte_zaehlende(u["id"])
             gilt = db.execute("SELECT 1 FROM wartend WHERE unterhaltung_id = ? AND nachricht_id = ?", (u["id"], letzte["id"])).fetchone()
             if wartend and not gilt:
                 if u["art"] != "direkt" or letzte["richtung"] != "ausgehend":
@@ -3380,8 +3397,7 @@ class Speicher:
     def _erledigt_aendern(self, u, erledigt: bool, wer: str) -> bool:
         """Hakt ab oder nimmt das zurück; True, wenn sich etwas geändert hat. Nur innerhalb einer Änderung."""
         db = self.db
-        letzte = db.execute("SELECT id, richtung FROM nachrichten WHERE unterhaltung_id = ? ORDER BY zeit DESC, id DESC LIMIT 1",
-                            (u["id"],)).fetchone()
+        letzte = self._letzte_zaehlende(u["id"])
         gilt = self._erledigt(u["id"], letzte["id"])
         if erledigt and not gilt:
             if u["art"] != "direkt" or letzte["richtung"] != "eingehend":
@@ -3487,8 +3503,7 @@ class Speicher:
         with self._schreiben() as db:
             u = self._unterhaltung_zeile(unterhaltung_id, False)
             if ohne_antwort:
-                letzte = db.execute("SELECT richtung FROM nachrichten WHERE unterhaltung_id = ? ORDER BY zeit DESC, id DESC LIMIT 1",
-                                    (u["id"],)).fetchone()
+                letzte = self._letzte_zaehlende(u["id"])
                 if letzte is None or letzte["richtung"] != "ausgehend":
                     raise Fehler("handgriff_ohne_antwort")
             if self._spaeter:  # jeder weitere Handgriff löst ein geltendes Später ab, ein erneutes Später ersetzt es
@@ -4004,7 +4019,7 @@ class Speicher:
                 "SELECT e.rolle, " + self._KENNUNG_SPALTEN + " JOIN empfaenger e ON e.kennung_id = kn.id"
                 " WHERE e.nachricht_id = ? ORDER BY kn.id", (z["id"],))],
             "betreff": z["betreff"], "text": z["text"], "gekuerzt": bool(z["gekuerzt"]), "adresse": z["adresse"],
-            "termin_kennung": z["termin_kennung"],
+            "termin_kennung": z["termin_kennung"], "automatisch": bool(z["automatisch"]) if "automatisch" in z.keys() else False,
             "anhaenge": [dict(a) for a in self.db.execute(
                 "SELECT name, art, groesse FROM anhaenge WHERE nachricht_id = ? ORDER BY id", (z["id"],))],
         }

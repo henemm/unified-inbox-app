@@ -27,6 +27,14 @@ Begründungen, Abweichungen von der Empfehlung und Folgen: [`adr/0002-zugang-im-
 
 Der Betreiber hat am 23.12.2026 festgelegt: Fragen, die er nicht beurteilen kann oder will, entscheidet Claude als Tech Lead nach bewährter Praxis. Solche Entscheidungen stehen hier mit Begründung; der Betreiber kann jede davon jederzeit ändern.
 
+### Automatische Antworten: Erinnern, „abwesend“ ohne Datum, Reihenfolge (#282)
+
+Entschieden am 26.12.2026 vom Tech Lead (Leitstand); der Betreiber kann jede davon ändern. Gründe wie im Konzept (`docs/specs/feature/automatische-antworten.md`). Offen beim Betreiber bleibt nur die Wahl zwischen Entwurf A und B.
+
+- **Erinnern zwei Werktage nach dem Rückkehrtag** (nicht am Rückkehrtag selbst): Wer zurückkommt, hat zuerst einen vollen Posteingang; zwei Werktage Puffer vermeiden, dass die Erinnerung in den Stapel fällt. Umkehrbar: die Frist ist eine Zahl.
+- **„Abwesend“ ohne erkennbares Datum gilt 14 Tage oder bis die Person selbst schreibt**, was früher eintritt. Es wird kein Datum geraten; nach der Frist verschwindet der Hinweis von selbst.
+- **„An Vertretung schreiben“ kommt erst nach Erkennen, Anzeige und Erinnern** (Bauschritt 7, nicht früher). Das Senden an eine andere Adresse als den Absender ist eine neue Fähigkeit und soll erst auf erprobter Erkennung aufbauen.
+
 ### Beeper: voller Zugang, feste Leseliste (#5)
 
 Entschieden am 25.12.2026.
