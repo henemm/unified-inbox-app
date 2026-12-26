@@ -456,6 +456,29 @@ def zusage_erledigen(speicher: Speicher, e: dict, sprache: str) -> tuple[str, di
     return texte.text(sprache, "konnektor.zusage_erledigt", nummer=x["id"]), {art + "en": [nummer], "nachrichten": x["belege"]}
 
 
+def korrekturen_lesen(speicher: Speicher, e: dict, sprache: str) -> tuple[str, dict]:
+    """Die Korrekturen des Betreibers (#270) mit Merkmalen und Nachrichtennummern; Domains und Betreff-Anfang zwischen den Marken."""
+    t = lambda schluessel, **angaben: texte.text(sprache, schluessel, **angaben)  # noqa: E731
+    liste = speicher.korrekturen(e.get("tage", 30), fuer_claude=True)
+    zeilen = []
+    for x in liste:
+        zeilen.append(_zeile(t("konnektor.korrektur." + x["art"], nummer=x["unterhaltung"]), x["zeit"],
+                             t("konnektor.belege", nummern=", ".join(str(n) for n in x["nachrichten"])),
+                             t("konnektor.korrektur_beantwortet") if x["geantwortet"] else "",
+                             t("konnektor.korrektur_kontakt") if x["kontakt"] else ""))
+        zeilen.append(_bereich(t("konnektor.korrektur_merkmale", domains=", ".join(x["domains"]) or "–", betreff=x["betreff_anfang"] or "–")))
+    geliefert = {"unterhaltungen": list(dict.fromkeys(x["unterhaltung"] for x in liste)),
+                 "nachrichten": list(dict.fromkeys(n for x in liste for n in x["nachrichten"]))}
+    return "\n".join(zeilen or [t("konnektor.leer")]), geliefert
+
+
+def regel_vorschlagen(speicher: Speicher, e: dict, sprache: str) -> tuple[str, dict]:
+    """Claude schlägt eine Regel vor (#270); nur mit Belegen. Wen sie beträfe, rechnet der Dienst; nichts davon gibt der Text
+    zurück, und übernehmen kann nur der Betreiber."""
+    v = speicher.regel_vorschlag_machen(e["art"], e["wert"], e["belege"])
+    return texte.text(sprache, "konnektor.regel_vorgeschlagen", nummer=v["id"]), {"nachrichten": v["belege"]}
+
+
 def ueberblick_schreiben(speicher: Speicher, e: dict, sprache: str) -> tuple[str, dict]:
     x = speicher.ueberblick_setzen(e["tag"], e["aussagen"])
     aussagen = [a for abschnitt in x["abschnitte"] for a in abschnitt["aussagen"]]
@@ -604,6 +627,10 @@ WERKZEUGE = {
     "antwort_entwerfen": Werkzeug("konnektor.werkzeug.antwort_entwerfen", _schema({
         "nachricht": _NUMMER, "text": _TEXT, "annahmen": {"type": "array", "items": _TEXT, "maxItems": 20},
         "belege": _BELEGE}, ("nachricht", "text", "belege")), antwort_entwerfen),
+    "korrekturen_lesen": Werkzeug("konnektor.werkzeug.korrekturen_lesen", _schema({"tage": _NUMMER}), korrekturen_lesen),
+    "regel_vorschlagen": Werkzeug("konnektor.werkzeug.regel_vorschlagen", _schema({
+        "art": {"type": "string", "enum": list(regeln.MUSTER_ARTEN)}, "wert": _TEXT, "belege": _BELEGE}, ("art", "wert", "belege")),
+        regel_vorschlagen),
 }
 
 

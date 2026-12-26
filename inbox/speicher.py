@@ -565,6 +565,18 @@ SCHEMA = (
     ALTER TABLE absender_regeln_neu RENAME TO absender_regeln;
     CREATE INDEX absender_regeln_kennung ON absender_regeln(kennung_id, aufgehoben);
     """,
+    # Stufe 32 (Vorschläge für Regeln, #270): Muster-Vorschläge von den Regeln (Nulllinie) oder von Claude; wirksam wird erst die
+    # Regel, die der Betreiber beim Übernehmen anlegt (regel_id). Belege sind Nachrichten, nie Text; ein Nein bleibt (abgelehnt).
+    """
+    CREATE TABLE regel_vorschlaege (
+        id INTEGER PRIMARY KEY, art TEXT NOT NULL CHECK (art IN ('domain', 'betreff')), muster TEXT NOT NULL,
+        herkunft TEXT NOT NULL CHECK (herkunft IN ('regeln', 'claude')),
+        zustand TEXT NOT NULL DEFAULT 'wartend' CHECK (zustand IN ('wartend', 'uebernommen', 'abgelehnt')),
+        zeit TEXT NOT NULL, entschieden TEXT, regel_id INTEGER REFERENCES absender_regeln(id) ON DELETE SET NULL);
+    CREATE TABLE regel_vorschlag_belege (
+        vorschlag_id INTEGER NOT NULL REFERENCES regel_vorschlaege(id) ON DELETE CASCADE,
+        nachricht_id INTEGER NOT NULL REFERENCES nachrichten(id) ON DELETE CASCADE, PRIMARY KEY (vorschlag_id, nachricht_id));
+    """,
 )
 MITTEILUNG_ANLAESSE = ("ueberblick", "person", "quelle")  # Anlässe mit eigenem Schalter unter Setup (#27)
 SPAETER_HOECHSTENS_TAGE = 366  # „Später“ höchstens ein Jahr voraus, auch über einen Schalttag (#206)
@@ -3565,6 +3577,7 @@ class Speicher:
         absender = {"art": z["kennung_art"], "wert": z["wert"], "name": z["name"]} if z["art"] == "absender" else None
         return {"id": z["id"], "art": z["art"], "muster": z["muster"], "absender": absender, "ziel": z["ziel"],
                 "zeit": z["zeit"], "belege": belege, "aufgehoben": z["aufgehoben"], "betrifft": len(betroffen),
+                "vorschlag": self._regel_vorschlag_zu(nummer),
                 "beispiele": [{"titel": b["titel"], "zeit": b["letzte_zeit"]} for b in betroffen[:3]]}
 
     def _regelfaehig(self, kennung_id: int, ohne_regel: bool = True) -> bool:
@@ -3666,6 +3679,192 @@ class Speicher:
         self._nicht_fuer_claude(fuer_claude)
         return [self._regel_aus(z[0]) for z in self.db.execute(
             "SELECT id FROM absender_regeln WHERE aufgehoben IS NULL ORDER BY zeit DESC, id DESC")]
+
+    # ---- Vorschläge für Regeln (#270) --------------------------------------------------------------------------------
+    # Domain und Betreff-Anfang als Vorschlag, entweder von den Regeln (Nulllinie, ohne Modell) oder von Claude über den Konnektor.
+    # Wirksam wird nichts, bevor der Betreiber übernimmt; Claude kann nicht übernehmen. „Betrifft“ und „beantwortet“ rechnet der
+    # Dienst nach denselben Bedingungen wie die Regel selbst. Ein Nein gilt auch später.
+
+    _VORSCHLAG_ZUSTAENDE = ("wartend", "uebernommen", "abgelehnt")
+    _KORREKTUR_ARTEN = ("nicht_persoenlich", "doch_persoenlich", "stimmt_nicht")
+    _VORSCHLAG_BASIS = (" u.art NOT IN ('gruppe', 'automatisch', 'an_mich') AND NOT" + _FESTGELEGT + " AND NOT" + _KONTAKT)
+    _VORSCHLAG_PASST = ("n.richtung = 'eingehend' AND CASE ? WHEN 'domain' THEN muster_domain(mk.art, mk.wert, ?)"
+                        " ELSE muster_betreff(n.betreff, ?) END")
+
+    def _regel_vorschlag_zu(self, regel: int) -> dict | None:
+        z = self.db.execute("SELECT id, herkunft FROM regel_vorschlaege WHERE regel_id = ?", (regel,)).fetchone()
+        return {"id": z["id"], "herkunft": z["herkunft"]} if z else None
+
+    def _vorschlag_bilanz(self, art: str, muster: str, fuer_claude: bool = False) -> dict:
+        """Was ein Muster träfe, gerechnet aus den Daten: Unterhaltungen ohne Antwort (betrifft), mit Antwort des Betreibers
+        (beantwortet, sie bleiben), die passenden eingehenden Nachrichten der betroffenen (neueste zuerst) und deren Absender.
+        Mit fuer_claude zählt nur, was Claude sehen darf."""
+        zeilen = self.db.execute(
+            "SELECT n.id, n.absender_id, u.id AS u_id, u.titel, u.letzte_zeit, (" + _OHNE_ANTWORT + ") AS offen FROM nachrichten n"
+            " JOIN unterhaltungen u ON u.id = n.unterhaltung_id JOIN konten k ON k.id = u.konto_id"
+            " LEFT JOIN kennungen mk ON mk.id = n.absender_id WHERE " + self._VORSCHLAG_PASST + " AND" + self._VORSCHLAG_BASIS
+            + (_FUER_CLAUDE if fuer_claude else "") + " ORDER BY n.zeit DESC, n.id DESC", (art, muster, muster)).fetchall()
+        offen = [z for z in zeilen if z["offen"]]
+        unterhaltungen = {z["u_id"]: z for z in sorted(offen, key=lambda z: (z["letzte_zeit"], z["u_id"]), reverse=True)}
+        return {"betrifft": len(unterhaltungen), "beantwortet": len({z["u_id"] for z in zeilen if not z["offen"]}),
+                "nachrichten": [z["id"] for z in offen], "absender": len({z["absender_id"] for z in offen}),
+                "beispiele": [{"titel": z["titel"], "zeit": z["letzte_zeit"]} for z in list(unterhaltungen.values())[:3]]}
+
+    @staticmethod
+    def _vorschlag_grenzen(art: str, muster: str, bilanz: dict) -> None:
+        """Die Untergrenze für jeden Vorschlag, von den Regeln wie von Claude: keine Freemail-Domain, genug Nachrichten von genug
+        Absendern, und weniger beantwortete als betroffene Unterhaltungen."""
+        if art == "domain" and muster in regeln.FREEMAIL:
+            raise Fehler("vorschlag_freemail")
+        if (len(bilanz["nachrichten"]) < regeln.VORSCHLAG_NACHRICHTEN_MINDEST or bilanz["absender"] < regeln.VORSCHLAG_ABSENDER_MINDEST):
+            raise Fehler("vorschlag_zu_wenig")
+        if bilanz["beantwortet"] >= bilanz["betrifft"]:
+            raise Fehler("vorschlag_beantwortet")
+
+    def _vorschlag_stand(self, art: str, muster: str) -> tuple[str | None, int | None]:
+        """Was zu diesem Muster schon da ist: ('regel', None) bei geltender Regel, ('abgelehnt' | 'wartend', Nummer) beim Vorschlag."""
+        if any(z[0].casefold() == muster.casefold() for z in self.db.execute(
+                "SELECT muster FROM absender_regeln WHERE art = ? AND aufgehoben IS NULL", (art,))):
+            return "regel", None
+        for z in self.db.execute("SELECT id, muster, zustand FROM regel_vorschlaege WHERE art = ? AND zustand != 'uebernommen'"
+                                 " ORDER BY id", (art,)):
+            if z["muster"].casefold() == muster.casefold():
+                return z["zustand"], z["id"]
+        return None, None
+
+    def _vorschlag_ablegen(self, db, art: str, muster: str, herkunft: str, belege: list[int]) -> int:
+        nummer = db.execute("INSERT INTO regel_vorschlaege (art, muster, herkunft, zeit) VALUES (?, ?, ?, ?)",
+                            (art, muster, herkunft, _jetzt())).lastrowid
+        db.executemany("INSERT INTO regel_vorschlag_belege (vorschlag_id, nachricht_id) VALUES (?, ?)", [(nummer, b) for b in belege])
+        return nummer
+
+    def _regel_vorschlag_aus(self, nummer: int) -> dict:
+        z = self._eins("SELECT * FROM regel_vorschlaege WHERE id = ?", nummer)
+        b = self._vorschlag_bilanz(z["art"], z["muster"])
+        return {"id": z["id"], "art": z["art"], "muster": z["muster"], "herkunft": z["herkunft"], "zustand": z["zustand"],
+                "zeit": z["zeit"], "entschieden": z["entschieden"], "regel": z["regel_id"],
+                "belege": [r[0] for r in self.db.execute("SELECT nachricht_id FROM regel_vorschlag_belege WHERE vorschlag_id = ?"
+                                                         " ORDER BY nachricht_id", (nummer,))],
+                "betrifft": b["betrifft"], "beantwortet": b["beantwortet"], "nachrichten": len(b["nachrichten"]),
+                "absender": b["absender"], "beispiele": b["beispiele"]}
+
+    def regel_vorschlaege_ermitteln(self, wer: str = "ich") -> list[dict]:
+        """Der regelbasierte Vorschlaggeber, die Nulllinie (ohne Modell): Gleiche Domain oder gleicher Betreff-Anfang bei mindestens
+        3 eingehenden Nachrichten von mindestens 2 Absendern in Unterhaltungen ohne Antwort, ohne bekannten Kontakt und ohne
+        festgelegten Absender (ohne Gruppen und Meldungen). Legt wartende Vorschläge an, soweit es zum Muster noch keine Regel und
+        keinen wartenden oder abgelehnten Vorschlag gibt; liefert nur die neuen."""
+        self._nur_ich(wer)
+        zeilen = self.db.execute(
+            "SELECT n.betreff, n.absender_id, mk.art, mk.wert FROM nachrichten n JOIN unterhaltungen u ON u.id = n.unterhaltung_id"
+            " LEFT JOIN kennungen mk ON mk.id = n.absender_id WHERE n.richtung = 'eingehend' AND" + self._VORSCHLAG_BASIS
+            + " AND" + _OHNE_ANTWORT).fetchall()
+        domains, anfaenge = {}, {}
+        for z in zeilen:
+            if z["art"] == "mail" and "@" in z["wert"]:
+                domains.setdefault(z["wert"].rsplit("@", 1)[1].lower(), []).append(z["absender_id"])
+            woerter = " ".join((z["betreff"] or "").split())
+            if woerter and not regeln._BETREFF_VORSATZ.match(woerter) and len(woerter.split(" ")[0]) >= regeln.BETREFF_ANFANG_MINDEST:
+                anfaenge.setdefault(woerter.split(" ")[0].casefold(), []).append((woerter, z["absender_id"]))
+        kandidaten = [("domain", d) for d, a in domains.items() if len(a) >= regeln.VORSCHLAG_NACHRICHTEN_MINDEST]
+        for gruppe in anfaenge.values():
+            anfang = regeln.betreff_anfang([b for b, _ in gruppe])
+            if len(gruppe) >= regeln.VORSCHLAG_NACHRICHTEN_MINDEST and len(anfang) >= regeln.BETREFF_ANFANG_MINDEST:
+                kandidaten.append(("betreff", anfang))
+        neu = []
+        with self._schreiben() as db:
+            for art, muster in sorted(kandidaten):
+                try:
+                    art, muster = regeln.muster_lesen(art, muster)
+                    if self._vorschlag_stand(art, muster)[0] is not None:
+                        continue
+                    bilanz = self._vorschlag_bilanz(art, muster)
+                    self._vorschlag_grenzen(art, muster, bilanz)
+                except Fehler:
+                    continue
+                neu.append(self._vorschlag_ablegen(db, art, muster, "regeln", bilanz["nachrichten"][:BELEGE_HOECHSTENS]))
+        return [self._regel_vorschlag_aus(n) for n in neu]
+
+    def regel_vorschlag_machen(self, art, wert, belege, wer: str = "claude") -> dict:
+        """Claude schlägt eine Regel vor (Domain oder Betreff-Anfang): nur mit Belegen, Nachrichten, die Claude sehen darf, eingehend
+        sind und selbst zum Muster passen; für Claude zählt, was Claude sieht. Dieselben Untergrenzen wie bei der Nulllinie.
+        Wirksam wird nichts; die Zahlen rechnet der Dienst. Wartet schon ein Vorschlag mit dem Muster, kommt er zurück."""
+        if wer != "claude":
+            raise Fehler("eingabe")
+        art, muster = regeln.muster_lesen(art, wert)
+        belege = self._belege_lesen(belege)
+        with self._schreiben() as db:
+            self._belege_pruefen(db, belege)
+            for nachricht in belege:
+                z = db.execute("SELECT n.richtung, n.betreff, mk.art, mk.wert FROM nachrichten n LEFT JOIN kennungen mk ON mk.id = n.absender_id"
+                               " WHERE n.id = ?", (nachricht,)).fetchone()
+                if z["richtung"] != "eingehend" or not (regeln.muster_passt_domain(z["art"], z["wert"], muster) if art == "domain"
+                                                        else regeln.muster_passt_betreff(z["betreff"], muster)):
+                    raise Fehler("beleg_passt_nicht")
+            stand, nummer = self._vorschlag_stand(art, muster)
+            if stand == "regel":
+                raise Fehler("regel_gilt")
+            if stand == "abgelehnt":
+                raise Fehler("vorschlag_abgelehnt")
+            if stand is None:
+                self._vorschlag_grenzen(art, muster, self._vorschlag_bilanz(art, muster, fuer_claude=True))
+                nummer = self._vorschlag_ablegen(db, art, muster, "claude", belege)
+        return self._regel_vorschlag_aus(nummer)
+
+    def regel_vorschlaege(self, zustand: str | None = None, fuer_claude: bool = False) -> list[dict]:
+        """Die Vorschläge für Regeln, neueste zuerst, nach Zustand gefiltert. Nur für den Betreiber (nur_ich)."""
+        self._nicht_fuer_claude(fuer_claude)
+        if zustand is not None and zustand not in self._VORSCHLAG_ZUSTAENDE:
+            raise Fehler("eingabe")
+        return [self._regel_vorschlag_aus(z[0]) for z in self.db.execute(
+            "SELECT id FROM regel_vorschlaege WHERE (? IS NULL OR zustand = ?) ORDER BY zeit DESC, id DESC", (zustand, zustand))]
+
+    def _wartender_vorschlag(self, nummer) -> sqlite3.Row:
+        z = self._eins("SELECT * FROM regel_vorschlaege WHERE id = ?", self._nummer(nummer))
+        if z["zustand"] != "wartend":
+            raise Fehler("vorschlag_entschieden")
+        return z
+
+    def regel_vorschlag_uebernehmen(self, nummer, wer: str = "ich") -> dict:
+        """Der Betreiber übernimmt: Die Regel entsteht (Beleg: dieser Vorschlag), der Vorschlag gilt als übernommen. Nur der
+        Betreiber (nur_ich), nie Claude. Träfe das Muster nichts mehr, bleibt der Vorschlag wartend (regel_leer)."""
+        self._nur_ich(wer)
+        z = self._wartender_vorschlag(nummer)
+        regel = self.regel_muster_anlegen({"art": z["art"], "wert": z["muster"]})
+        with self._schreiben() as db:
+            db.execute("UPDATE regel_vorschlaege SET zustand = 'uebernommen', entschieden = ?, regel_id = ? WHERE id = ?",
+                       (_jetzt(), regel["id"], z["id"]))
+        return self._regel_vorschlag_aus(z["id"])
+
+    def regel_vorschlag_ablehnen(self, nummer, wer: str = "ich") -> dict:
+        """Der Betreiber sagt Nein; derselbe Vorschlag kommt nie wieder (weder von den Regeln noch von Claude)."""
+        self._nur_ich(wer)
+        z = self._wartender_vorschlag(nummer)
+        with self._schreiben() as db:
+            db.execute("UPDATE regel_vorschlaege SET zustand = 'abgelehnt', entschieden = ? WHERE id = ?", (_jetzt(), z["id"]))
+        return self._regel_vorschlag_aus(z["id"])
+
+    def korrekturen(self, tage: int = 30, fuer_claude: bool = False) -> list[dict]:
+        """Die Korrekturen des Betreibers der letzten `tage` Tage (Nicht persönlich, Doch persönlich, Stimmt nicht; nicht
+        zurückgenommen), neueste zuerst, höchstens 50, mit Merkmalen der Unterhaltung (Domains der Absender, Anfang des Betreffs,
+        ob beantwortet, ob ein bekannter Kontakt beteiligt ist) und den Nummern ihrer eingehenden Nachrichten. Mit fuer_claude
+        nur Unterhaltungen, die Claude sehen darf."""
+        if isinstance(tage, bool) or not isinstance(tage, int) or not 1 <= tage <= TAGE_HOECHSTENS:
+            raise Fehler("eingabe")
+        zeilen = self.db.execute(
+            "SELECT h.id, h.art, h.zeit, h.geantwortet, u.id AS u_id, (" + _KONTAKT + ") AS kontakt FROM handgriffe h"
+            " JOIN unterhaltungen u ON u.id = h.unterhaltung_id JOIN konten k ON k.id = u.konto_id WHERE h.zurueck IS NULL"
+            " AND h.zeit >= ? AND h.art IN (" + ", ".join("?" * len(self._KORREKTUR_ARTEN)) + ")" + (_FUER_CLAUDE if fuer_claude else "")
+            + " ORDER BY h.zeit DESC, h.id DESC LIMIT 50", (regeln.offen_seit(_jetzt(), tage), *self._KORREKTUR_ARTEN)).fetchall()
+        liste = []
+        for z in zeilen:
+            nachrichten = self.db.execute(
+                "SELECT n.id, n.betreff, mk.art, mk.wert FROM nachrichten n LEFT JOIN kennungen mk ON mk.id = n.absender_id"
+                " WHERE n.unterhaltung_id = ? AND n.richtung = 'eingehend' ORDER BY n.id LIMIT 5", (z["u_id"],)).fetchall()
+            domains = list(dict.fromkeys(n["wert"].rsplit("@", 1)[1].lower() for n in nachrichten if n["art"] == "mail" and "@" in n["wert"]))
+            liste.append({"id": z["id"], "art": z["art"], "zeit": z["zeit"], "unterhaltung": z["u_id"], "geantwortet": bool(z["geantwortet"]),
+                          "kontakt": bool(z["kontakt"]), "domains": domains, "nachrichten": [n["id"] for n in nachrichten],
+                          "betreff_anfang": " ".join((nachrichten[0]["betreff"] or "").split()[:4]) if nachrichten else ""})
+        return liste
 
     def lernen_messung(self, tage: int = 30, fuer_claude: bool = False) -> dict:
         """Wie oft die Einordnung stimmt: Unterhaltungen mit Nachricht in den letzten `tage` Tagen, davon die mit einem
