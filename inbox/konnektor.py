@@ -409,6 +409,8 @@ def _bewertung_zeilen(b: dict, sprache: str) -> list[str]:
                   t("konnektor.bewertung." + ("wichtig" if b["wichtig"] else "nicht_wichtig")), b["am"],
                   t("konnektor.belege", nummern=", ".join(str(n) for n in b["belege"])))
     inhalt = [b["kurzfassung"], t("konnektor.bewertung.grund", grund=b["grund"])]
+    if b.get("hinweis"):
+        inhalt.append(t("konnektor.bewertung.hinweis", hinweis=b["hinweis"]))
     for p in b["kernpunkte"]:
         inhalt.append(t("konnektor.bewertung.punkt", art=t("konnektor.bewertung.art." + p["art"]), text=p["text"],
                         zusatz=" (" + (p.get("datum") or t("konnektor.bewertung.termin." + p["stand"])) + ")" if p.get("datum") or p.get("stand") else ""))
@@ -437,7 +439,7 @@ def bewertung_lesen(speicher: Speicher, e: dict, sprache: str) -> tuple[str, dic
 
 
 def bewertung_schreiben(speicher: Speicher, e: dict, sprache: str) -> tuple[str, dict]:
-    angaben = {k: e[k] for k in ("kurzfassung", "einschaetzung", "wichtig", "grund", "kernpunkte", "antwort") if k in e}
+    angaben = {k: e[k] for k in ("kurzfassung", "einschaetzung", "wichtig", "grund", "kernpunkte", "antwort", "hinweis") if k in e}
     b = speicher.bewertung_setzen(e["unterhaltung"], angaben, e["belege"])
     return texte.text(sprache, "konnektor.bewertung.geschrieben", nummer=b["id"]), {"unterhaltungen": [e["unterhaltung"]], "nachrichten": b["belege"]}
 
@@ -666,6 +668,11 @@ def extrakt_schreiben(speicher: Speicher, e: dict, sprache: str) -> tuple[str, d
             {"nachrichten": [x["nachricht"]], "personen": [x["person"]["id"]] if x["person"] else []})
 
 
+def vorgang_anlegen(speicher: Speicher, e: dict, sprache: str) -> tuple[str, dict]:
+    v = speicher.vorgang_anlegen(e["name"], e["belege"], e.get("anlass", ""))
+    return texte.text(sprache, "konnektor.vorgang.angelegt", nummer=v["id"]), {"nachrichten": v["belege"]}
+
+
 def akte_schreiben(speicher: Speicher, e: dict, sprache: str) -> tuple[str, dict]:
     a = speicher.akte_schreiben(e["art"], e["gegenstand"], e["text"], e["belege"])
     return (texte.text(sprache, "konnektor.akte.geschrieben", fassung=a["fassung"], art=a["art"], nummer=a["gegenstand"]),
@@ -742,7 +749,7 @@ WERKZEUGE = {
         {"unterhaltung": _NUMMER, "weiter": _WEITER}, ("unterhaltung",)), bewertung_lesen),
     "bewertung_schreiben": Werkzeug("konnektor.werkzeug.bewertung_schreiben", _schema({
         "unterhaltung": _NUMMER, "kurzfassung": _TEXT, "einschaetzung": {"type": "string", "enum": list(BEWERTUNG_EINSCHAETZUNGEN)},
-        "wichtig": {"type": "boolean"}, "grund": _TEXT,
+        "wichtig": {"type": "boolean"}, "grund": _TEXT, "hinweis": _TEXT,
         "kernpunkte": {"type": "array", "maxItems": BEWERTUNG_KERNPUNKTE_HOECHSTENS, "items": {"type": "object", "properties": {
             "art": {"type": "string", "enum": list(BEWERTUNG_KERNPUNKTE)}, "text": _TEXT, "datum": _TEXT,
             "stand": {"type": "string", "enum": list(BEWERTUNG_TERMIN_STAENDE)}}, "required": ["art", "text"], "additionalProperties": False}},
@@ -756,6 +763,8 @@ WERKZEUGE = {
     "akte_lesen": Werkzeug("konnektor.werkzeug.akte_lesen", _schema({"art": _AKTE_ART, "gegenstand": _NUMMER}, ("art", "gegenstand")), akte_lesen),
     "extrakt_schreiben": Werkzeug("konnektor.werkzeug.extrakt_schreiben", _schema({
         "nachricht": _NUMMER, "text": _TEXT, "person": _NUMMER, "vorgang": _NUMMER}, ("nachricht", "text")), extrakt_schreiben),
+    "vorgang_anlegen": Werkzeug("konnektor.werkzeug.vorgang_anlegen", _schema({"name": _TEXT, "belege": _BELEGE, "anlass": _TEXT},
+                                                                              ("name", "belege")), vorgang_anlegen),
     "akte_schreiben": Werkzeug("konnektor.werkzeug.akte_schreiben", _schema({
         "art": _AKTE_ART, "gegenstand": _NUMMER, "text": _TEXT, "belege": _BELEGE}, ("art", "gegenstand", "text", "belege")), akte_schreiben),
 }

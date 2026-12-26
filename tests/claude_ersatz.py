@@ -14,7 +14,9 @@ import re
 import sys
 import urllib.request
 
-ERLAUBT = "mcp__inbox__bewertung_lesen,mcp__inbox__bewertung_schreiben"
+ERLAUBT = ",".join("mcp__inbox__" + w for w in (
+    "bewertung_lesen", "bewertung_schreiben", "akten_liste", "akten_suchen", "akte_lesen", "extrakt_schreiben", "akte_schreiben",
+    "vorgang_anlegen", "nachricht_lesen"))
 
 
 def wert(argv: list[str], name: str) -> str | None:
@@ -23,7 +25,8 @@ def wert(argv: list[str], name: str) -> str | None:
 
 def pruefen(argv: list[str]) -> None:
     if (argv[1:2] != ["-p"] or wert(argv, "--tools") != "" or "--strict-mcp-config" not in argv or wert(argv, "--setting-sources") != ""
-            or wert(argv, "--permission-mode") != "dontAsk" or wert(argv, "--allowedTools") != ERLAUBT
+            or wert(argv, "--permission-mode") != "dontAsk" or not set(wert(argv, "--allowedTools").split(",")) <= set(ERLAUBT.split(","))
+            or "mcp__inbox__bewertung_lesen" not in wert(argv, "--allowedTools")
             or "--dangerously-skip-permissions" in argv):
         sys.exit(2)
 
@@ -41,7 +44,7 @@ def main() -> int:
     pruefen(sys.argv)
     server = json.load(open(wert(sys.argv, "--mcp-config")))["mcpServers"]["inbox"]
     eingabe = json.load(sys.stdin)
-    nummern = eingabe.get("unterhaltungen") or [eingabe["unterhaltung"]]
+    nummern = eingabe.get("unterhaltungen") or [eingabe["unterhaltung"]] if "neuschreiben" not in eingabe else []  # Pflege: nichts zu tun
     zeilen, fehler = [{"type": "system", "subtype": "init"}], False
     for n, u in enumerate(nummern, 1):
         text, f = rufen(server, "bewertung_lesen", {"unterhaltung": u})

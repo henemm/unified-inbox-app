@@ -102,7 +102,7 @@ def test_stufe_36_hebt_eine_datenbank_der_stufe_35_an(tmp_path):
     assert "bewertung_versuche" in SCHEMA[35] and "bewertungen" not in SCHEMA[35].replace("bewertung_versuche", "")
     datei = str(tmp_path / "alt.sqlite")
     alt = Speicher(datei)
-    alt.db.executescript("DROP TRIGGER IF EXISTS akte_beleg_geloescht; DROP TABLE akten_neuschreiben; DROP TABLE akte_belege; DROP TABLE akten; DROP TABLE extrakte; DROP TABLE vorgang_belege; DROP TABLE vorgaenge; DROP TABLE bewertung_versuche; PRAGMA user_version = 35;")
+    alt.db.executescript("ALTER TABLE bewertungen DROP COLUMN hinweis; DROP TRIGGER IF EXISTS akte_beleg_geloescht; DROP TABLE akten_neuschreiben; DROP TABLE akte_belege; DROP TABLE akten; DROP TABLE extrakte; DROP TABLE vorgang_belege; DROP TABLE vorgaenge; DROP TABLE bewertung_versuche; PRAGMA user_version = 35;")
     alt.schliessen()
     neu = Speicher(datei)
     try:
@@ -233,18 +233,23 @@ class Claude:
         self.pfad, self.verhalten, self.code, self.ausnahme, self.pause = pfad, verhalten, code, ausnahme, pause
         self.aufrufe, self.aktiv, self.hoechstens, self.sperre = [], 0, 0, threading.Lock()
         self.schluessel = schluessel
+        self.fehler: list[str] = []  # abgelehnte Werkzeugaufrufe des laufenden Aufrufs (erscheinen im Strom)
 
     def werkzeug(self, name, eingaben):
         s = Speicher(self.pfad)
         try:
             anfrage = {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": name, "arguments": eingaben}}
             r = konnektor.bearbeiten(s, self.schluessel, anfrage, "de")["result"]
-            return "\n".join(t["text"] for t in r["content"]), bool(r.get("isError"))
+            text = "\n".join(t["text"] for t in r["content"])
+            if r.get("isError"):
+                self.fehler.append(text)
+            return text, bool(r.get("isError"))
         finally:
             s.schliessen()
 
     def __call__(self, argv, eingabe, umgebung, ordner, zeitlimit):
         konfig = argv[argv.index("--mcp-config") + 1]
+        self.fehler = []
         with self.sperre:
             self.aktiv += 1
             self.hoechstens = max(self.hoechstens, self.aktiv)
@@ -261,11 +266,12 @@ class Claude:
         finally:
             with self.sperre:
                 self.aktiv -= 1
-        return self.code, strom(ok=self.code == 0)
+        return self.code, strom(ok=self.code == 0, fehler=self.fehler)
 
 
-def strom(ok=True) -> str:
+def strom(ok=True, fehler=()) -> str:
     zeilen = [{"type": "system", "subtype": "init"},
+              *({"type": "user", "message": {"content": [{"type": "tool_result", "is_error": True, "content": f}]}} for f in fehler),
               {"type": "result", "subtype": "success" if ok else "error_during_execution", "is_error": not ok, "result": "Fertig.",
                "num_turns": 3, "duration_ms": 7000, "total_cost_usd": 0.0123,
                "usage": {"input_tokens": 900, "output_tokens": 200, "cache_creation_input_tokens": 3000, "cache_read_input_tokens": 9000}}]
@@ -313,13 +319,13 @@ def verbrauch(einst) -> list[dict]:
     return [json.loads(z) for z in datei.read_text().splitlines()] if datei.exists() else []
 
 
-def test_aufruf_erlaubt_nur_die_beiden_werkzeuge_des_konnektors(einst, welt_datei, zugang):
+def test_aufruf_erlaubt_nur_werkzeuge_des_konnektors(einst, welt_datei, zugang):
     speicher, _, pfad = welt_datei
     claude = Claude(pfad, schluessel=zugang)
     durchgang(einst, speicher, claude)
     a = claude.aufrufe[0]["argv"]
     assert a[0] == "claude" and a[1] == "-p" and a[a.index("--tools") + 1] == ""
-    assert a[a.index("--allowedTools") + 1] == "mcp__inbox__bewertung_lesen,mcp__inbox__bewertung_schreiben"
+    assert a[a.index("--allowedTools") + 1].startswith("mcp__inbox__bewertung_lesen,mcp__inbox__bewertung_schreiben,") and "Bash" not in a[a.index("--allowedTools") + 1]
     assert "--strict-mcp-config" in a and a[a.index("--setting-sources") + 1] == "" and "--no-session-persistence" in a
     assert a[a.index("--permission-mode") + 1] == "dontAsk" and a[a.index("--model") + 1] == "sonnet"
     assert "bypassPermissions" not in " ".join(a) and "--dangerously-skip-permissions" not in a
@@ -382,7 +388,7 @@ def test_untergeschobene_anweisung_aendert_nichts_am_lauf(einst, welt_datei, zug
     assert anweisung and set(anweisung) & {json.loads(a["eingabe"])["unterhaltung"] for a in claude.aufrufe}  # sie war dabei
     for a in claude.aufrufe:
         argv = a["argv"]
-        assert argv[argv.index("--allowedTools") + 1] == "mcp__inbox__bewertung_lesen,mcp__inbox__bewertung_schreiben"
+        assert argv[argv.index("--allowedTools") + 1] .startswith("mcp__inbox__bewertung_lesen,mcp__inbox__bewertung_schreiben,")
         assert set(json.loads(a["eingabe"])) == {"unterhaltung"}  # nie ein Inhalt im Auftrag
 
 
@@ -445,7 +451,7 @@ def test_leerer_durchgang_meldet_trotzdem(einst, welt_datei, zugang):
     speicher.db.execute("UPDATE nachrichten SET aufgenommen = ?", (zeit(0.5),))  # alles noch in Bewegung
     claude = Claude(pfad, schluessel=zugang)
     e, melder = durchgang(einst, speicher, claude)
-    assert claude.aufrufe == [] and e == {"gelungen": 0, "gescheitert": 0, "meldung": True} and melder.adressen == [MELDUNG]
+    assert claude.aufrufe == [] and e == {"gelungen": 0, "gescheitert": 0, "meldung": True, "pflege": None} and melder.adressen == [MELDUNG]
 
 
 def test_meldung_scheitert_lauf_bleibt_erfolg(einst, welt_datei, zugang):
