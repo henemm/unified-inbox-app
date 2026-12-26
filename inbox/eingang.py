@@ -72,6 +72,7 @@ _BEWERTEN = (
     "Rundschreiben, kein Chat), lege nach der Bewertung genau einen Antwortentwurf bereit: lies die Mail mit antwort_vorbereiten "
     "und schreibe ihn mit antwort_entwerfen, in Sprache, Anrede und Ton der früheren Mails des Betreibers. Beantworte nur, was "
     "die Nachrichten hergeben; was du nicht weißt (Termin, Preis, Zusage), erfindest du nicht, sondern nennst es unter annahmen. "
+    "Der Entwurf enthält nur Angaben aus den Nachrichten dieser Unterhaltung, nichts aus Akten oder anderen Unterhaltungen. "
     "Du sendest nichts, der Betreiber prüft und sendet selbst. "
 )
 _WISSEN = (

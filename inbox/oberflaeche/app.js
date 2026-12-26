@@ -514,7 +514,8 @@ function handgriffLeiste(stelle, unt, auffrischen) {
   stelle.handgriff = null;
   if (!einGegenueber(unt)) return stelle.replaceChildren();
   const fehler = ort();
-  const bis = unt.bewertung?.spaeter_bis;  // Vorschlag aus der Bewertung (#294): ein Tipp legt auf diesen Tag, 8 Uhr
+  const vorschlag = unt.bewertung?.spaeter_bis && new Date(unt.bewertung.spaeter_bis + 'T08:00:00') > new Date() ? unt.bewertung.spaeter_bis : null;
+  const bis = vorschlag;  // nur solange der Vorschlag in der Zukunft liegt, sonst das gewohnte Blatt  // Vorschlag aus der Bewertung (#294): ein Tipp legt auf diesen Tag, 8 Uhr
   const knoepfe = ['erledigt', 'spaeter', unt.wichtig ? 'nicht_mehr_wichtig' : 'wichtig', unt.persoenlich ? 'nicht_persoenlich' : 'doch_persoenlich'].map((art) => {
     const k = el('button', { type: 'button', class: 'knapp', 'data-art': art,
       text: art === 'spaeter' && bis ? fmt(t('web.handgriff.spaeter_bis'), { tag: tagText(bis) }) : t('web.handgriff.' + art) });
@@ -1125,8 +1126,14 @@ function nachricht(n, auszug = false) {
 function vertretungBlock(v) {
   const meldung = el('span', { class: 'klein', role: 'status' });
   const kopieren = el('button', { type: 'button', class: 'knapp', text: t('web.vertretung.kopieren') });
-  kopieren.addEventListener('click', () => navigator.clipboard.writeText(v.text).then(() => { meldung.textContent = t('web.vertretung.kopiert'); },
-    () => { meldung.textContent = t('web.fehler'); }));
+  kopieren.addEventListener('click', async () => {
+    try {
+      await navigator.clipboard.writeText(v.text);
+      meldung.textContent = t('web.vertretung.kopiert');
+    } catch {
+      meldung.textContent = t('web.fehler');
+    }
+  });
   return el('section', { class: ['entwurf', 'vertretung'], hidden: '', 'aria-label': fmt(t('web.vertretung.titel'), { name: v.name }) },
     el('p', { class: 'klein' }, el('strong', { text: fmt(t('web.vertretung.titel'), { name: v.name }) }), ' ', el('span', { class: 'zeichen', text: t('web.antwort.von_claude') })),
     el('p', { class: 'entwurf-text', text: v.text }), el('p', { class: 'klein', text: fmt(t('web.vertretung.hinweis'), { name: v.name }) }),
