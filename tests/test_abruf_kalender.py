@@ -65,7 +65,7 @@ class Quelle:
                                         + zeile("/dav/kal/", "Ordner", False) + zeile("/dav/kal/privat/", "Privat", True)
                                         + zeile("/dav/kal/arbeit/", "Arbeit", True) + "</d:multistatus>")
                 if self.command == "REPORT" and self.path == "/dav/kal/privat/":
-                    daten = "".join(f"<d:response>{href('/dav/kal/privat/' + n)}<d:propstat><d:prop><c:calendar-data>{t}</c:calendar-data></d:prop></d:propstat></d:response>"
+                    daten = "".join(f"<d:response>{href('/dav/kal/privat/' + n)}<d:propstat><d:prop><d:getetag>&quot;etag-{n}&quot;</d:getetag><c:calendar-data>{t}</c:calendar-data></d:prop></d:propstat></d:response>"
                                     for n, t in q.termine.items())
                     return self._senden(207, f'<d:multistatus xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav">{daten}</d:multistatus>')
                 self._senden(404, "")
