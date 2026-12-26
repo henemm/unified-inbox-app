@@ -19,6 +19,7 @@ from inbox.einstellungen import Einstellungen
 from inbox.speicher import Speicher
 from passkey import Passkey
 from test_dienst import SCHLUESSEL
+from zeitgrenze import browser_nicht_installiert
 
 playwright_api = pytest.importorskip("playwright.async_api")
 axe_modul = pytest.importorskip("axe_playwright_python.async_playwright")
@@ -74,9 +75,9 @@ async def seite(dienst, browser: str, groesse=HANDY, angemeldet: bool = False, f
     adresse, anmeldung = dienst
     async with playwright_api.async_playwright() as pw:
         try:
-            b = await getattr(pw, browser).launch()
-        except Exception as f:  # noqa: BLE001 – Browser nicht installiert
-            if os.environ.get("CI"):
+            b = await getattr(pw, browser).launch(timeout=60000)
+        except Exception as f:  # noqa: BLE001
+            if os.environ.get("CI") or not browser_nicht_installiert(f):
                 raise
             pytest.skip(f"{browser} nicht verfügbar: {type(f).__name__}")
         try:

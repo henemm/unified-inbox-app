@@ -13,6 +13,7 @@ from inbox import texte
 from inbox.dienst import ANMELDUNG, MITTEILUNGEN, app_bauen
 from inbox.einstellungen import Einstellungen
 from test_dienst import SCHLUESSEL
+from zeitgrenze import browser_nicht_installiert
 from test_mitteilungen import ENDPUNKT, Abo, Sender, geraet
 from test_oberflaeche import HANDY, SITZUNG, playwright_api, sitzung_aus_kopf, sitzung_direkt, t
 
@@ -67,10 +68,10 @@ async def einstellungen(dienst, abo: Abo, erlaubnis="default", nachfrage="grante
     adresse, anmeldung, _, _ = dienst
     async with playwright_api.async_playwright() as pw:
         try:
-            b = await pw.chromium.launch(**({"channel": "chromium"} if recht else {}))
-        except Exception as f:  # noqa: BLE001 – Browser nicht installiert
+            b = await pw.chromium.launch(timeout=60000, **({"channel": "chromium"} if recht else {}))
+        except Exception as f:  # noqa: BLE001
             import os
-            if os.environ.get("CI"):
+            if os.environ.get("CI") or not browser_nicht_installiert(f):
                 raise
             pytest.skip(f"chromium nicht verfügbar: {type(f).__name__}")
         try:

@@ -1,9 +1,11 @@
 """Gemeinsame Bausteine der Tests. Alle Daten sind erfunden."""
 import itertools
+import os
 
 import pytest
 
 import beispiel
+from zeitgrenze import zeitgrenze
 from inbox.speicher import Speicher
 
 _HERKUENFTE = itertools.count(1)
@@ -50,6 +52,17 @@ async def eigene_herkunft(anfrage, weiter):
         n = next(_HERKUENFTE)
         anfrage.headers["X-Real-IP"] = f"2001:db8:{n >> 16:x}:{n & 0xFFFF:x}::1"
     return await weiter(anfrage)
+
+
+@pytest.fixture(autouse=True)
+def zeitgrenze_je_test(request):
+    """Jeder Test endet nach `TEST_ZEITGRENZE` Sekunden (Standard 300, 0 = aus) mit klarer Meldung (#327)."""
+    sekunden = int(os.environ.get("TEST_ZEITGRENZE", "300"))
+    if not sekunden:
+        yield
+        return
+    with zeitgrenze(sekunden, request.node.nodeid):
+        yield
 
 
 @pytest.fixture
