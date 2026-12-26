@@ -217,4 +217,27 @@ def kommando(angaben: list[str], einst) -> int:
     except Fehler as f:
         raise SystemExit(t("fehler." + f.code, **f.angaben)) from None
     print(t("betrieb.morgen_ok", tag=e["tag"], zuege=e["zuege"]) if e["ok"] else t("betrieb.morgen_aus", tag=e["tag"], grund=e["grund"]))
+    _lernen(einst, t)  # im selben täglichen Lauf, unabhängig vom Ausgang des Überblicks
     return 0 if e["ok"] else 1
+
+
+def _lernen(einst, t) -> None:
+    """Der tägliche Lernlauf (#271) im Anschluss; sein Scheitern ändert den Ausgang der Morgen-Sitzung nie."""
+    from . import lernen  # erst hier: lernen nutzt Teile dieses Moduls
+    speicher = None
+    try:
+        speicher = Speicher(einst.daten)
+        e = lernen.laufen(einst, os.environ.get("INBOX_MORGEN_SCHLUESSEL", ""), speicher)
+        if e["ok"]:
+            m = e["messung"]
+            print(t("betrieb.lernen_ok", r_entfallen=m["regeln"]["entfallen"], r_falsch=m["regeln"]["falsch"],
+                    c_entfallen=m["claude"]["entfallen"], c_falsch=m["claude"]["falsch"], besser="ja" if m["claude_besser"] else "nein"))
+        else:
+            print(t("betrieb.lernen_aus", grund=e["grund"]))
+    except Fehler as f:
+        print(t("fehler." + f.code, **f.angaben))
+    except Exception as x:  # noqa: BLE001 (nichts darf den Überblick gefährden; nur die Art des Fehlers, nie Inhalte)
+        print(t("betrieb.lernen_aus", grund=type(x).__name__))
+    finally:
+        if speicher is not None:
+            speicher.schliessen()
