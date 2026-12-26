@@ -787,6 +787,10 @@ dialog.spaeter-blatt form[method="dialog"] { margin-top: 12px; }
 .marke-wieder-da { display: inline-block; padding: 1px 9px; font-size: 13px; font-weight: 600; color: var(--ac); background: var(--tint); border-radius: 99px; }
 .handgriffe .marke-wieder-da { align-self: center; margin-right: 8px; }
 ul.eingang .spaeter-zeit { margin: 4px 0 0; font-size: 14px; color: var(--mu); }
+/* Zurückholen (#222): der Knopf sitzt unter dem Text, Zeile und Fuß bilden eine Karte */
+ul.eingang li.mit-zurueck > a.zeile { border-bottom: 0; border-radius: 16px 16px 0 0; padding-bottom: 2px; }
+ul.eingang .spaeter-fuss { padding: 0 14px 10px 76px; background: var(--sf); border: 1px solid var(--li); border-top: 0; border-radius: 0 0 16px 16px; }
+ul.eingang .spaeter-fuss button.knapp { margin: 4px 0 0; border-radius: 99px; }
 /* Antworten in der Unterhaltung (#120): Entwurf von Claude getönt, „Deine Antwort“ weiß, Schutzkarte mit Warnfarbe. */
 .entwurf, .eigene-antwort { margin: 4px 0 8px; padding: 12px 14px; border: 1px solid var(--li); border-radius: 16px; overflow-wrap: anywhere; }
 .entwurf { background: var(--tint); border-color: var(--tint); }

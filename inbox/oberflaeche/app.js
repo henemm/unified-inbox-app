@@ -357,11 +357,11 @@ function hinweisLeeren() {
 }
 
 // Der Hinweis „Erledigt · Name“ mit „Rückgängig“; `nachher` stellt nach dem Zurücknehmen die Ansicht wieder her.
-function hinweisZeigen(h, u, nachher) {
+function hinweisZeigen(h, u, nachher, zurueck = null) {
   const stelle = document.querySelector('.handgriff-hinweis');
   if (!stelle) return;
   clearTimeout(handgriffStand.uhr);
-  handgriffStand.letzter = { h, nachher };
+  handgriffStand.letzter = { h, nachher, zurueck };
   const knopf = el('button', { type: 'button', class: 'link', text: t('web.handgriff.rueckgaengig') });
   knopf.addEventListener('click', rueckgaengig);
   const wann = h.bis ? wannText(h.bis) : '';
@@ -375,7 +375,7 @@ async function rueckgaengig() {
   // Solange das Zurücknehmen läuft, gibt es kein zweites.
   handgriffStand.letzter = null;
   try {
-    await senden(`/api/handgriffe/${letzter.h.id}/zurueck`, {});
+    await (letzter.zurueck ? letzter.zurueck() : senden(`/api/handgriffe/${letzter.h.id}/zurueck`, {}));
     hinweisLeeren();
     letzter.nachher();
   } catch {
@@ -735,11 +735,31 @@ function bereichOffen(b, name, zurueck, festlegen, neu) {
   return teile;
 }
 
-// Eine zurückgestellte Unterhaltung im Bereich „Später“ (#213): dazu „Später · Name · wann“.
+// Eine zurückgestellte Unterhaltung im Bereich „Später“ (#213): dazu „Später · Name · wann“ und der Knopf „Zurückholen“
+// (#222): Er nimmt das Später sofort zurück; „Rückgängig“ im Hinweis stellt dieselbe Zeit wieder her.
 function spaeterZeile(u) {
   const li = zeile(u);
   li.querySelector('.inhalt').append(el('p', { class: 'spaeter-zeit',
     text: fmt(t('web.eingang.spaeter_zeile'), { name: absender(u), wann: wannText(u.spaeter.bis) }) }));
+  const stelle = ort();
+  const knopf = el('button', { type: 'button', class: ['knapp', 'zurueckholen'], text: t('web.handgriff.zurueckholen') });
+  knopf.addEventListener('click', async () => {
+    knopf.disabled = true;
+    stelle.leeren();
+    try {
+      await senden(`/api/handgriffe/${u.spaeter.handgriff}/zurueck`, {});
+    } catch (f) {
+      stelle.fehler(f.meldung || t('web.fehler'));
+      knopf.disabled = false;
+      return;
+    }
+    li.hidden = true;
+    eingangAuffrischen();
+    const erneut = { art: 'spaeter', bis: u.spaeter.bis, ...(u.spaeter.ohne_antwort ? { ohne_antwort: true } : {}) };
+    hinweisZeigen({ art: 'zurueckgeholt' }, u, () => eingangAuffrischen(), () => senden(`/api/unterhaltungen/${u.id}/handgriff`, erneut));
+  });
+  li.classList.add('mit-zurueck');
+  li.append(el('div', { class: 'spaeter-fuss' }, knopf, stelle));
   return li;
 }
 
