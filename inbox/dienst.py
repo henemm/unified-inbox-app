@@ -637,8 +637,8 @@ async def vorschlag_verwerfen(anfrage: web.Request) -> web.Response:
 
 
 async def person_aendern(anfrage: web.Request) -> web.Response:
-    """Von der Seite aus nur der Schalter „Nicht für Claude“; Name, Notiz und Merkmale gibt die Seite nicht frei."""
-    daten = await _koerper(anfrage, {"nicht_fuer_claude"})
+    """Von der Seite aus nur die Schalter „Nicht für Claude“ und „Sofort melden“; Name, Notiz und Merkmale gibt die Seite nicht frei."""
+    daten = await _koerper(anfrage, {"nicht_fuer_claude", "sofort_melden"})
     return _antwort({"person": anfrage.app[SPEICHER].person_aendern(_nummer(anfrage), daten)})
 
 
@@ -953,12 +953,14 @@ async def _geraet(anfrage: web.Request) -> int:
 
 
 async def mitteilungen_stand(anfrage: web.Request) -> web.Response:
-    """Ob Mitteilungen verfügbar sind, der öffentliche Schlüssel dazu und ob dieses Gerät angemeldet ist."""
+    """Ob Mitteilungen verfügbar sind, der öffentliche Schlüssel dazu, ob dieses Gerät angemeldet ist und die Schalter je Anlass."""
     _angaben(anfrage, set())
     passkey, mt = await _geraet(anfrage), anfrage.app[MITTEILUNGEN]
+    anlaesse = anfrage.app[SPEICHER].mitteilung_anlaesse()
     if not mt.verfuegbar():
-        return _antwort({"verfuegbar": False, "schluessel": None, "angemeldet": False})
-    return _antwort({"verfuegbar": True, "schluessel": mt.oeffentlicher_schluessel(), "angemeldet": mt.angemeldet(passkey)})
+        return _antwort({"verfuegbar": False, "schluessel": None, "angemeldet": False, "anlaesse": anlaesse})
+    return _antwort({"verfuegbar": True, "schluessel": mt.oeffentlicher_schluessel(), "angemeldet": mt.angemeldet(passkey),
+                     "anlaesse": anlaesse})
 
 
 async def mitteilungen_anmelden(anfrage: web.Request) -> web.Response:
@@ -985,9 +987,17 @@ async def mitteilungen_probe(anfrage: web.Request) -> web.Response:
     return _antwort(await anfrage.app[MITTEILUNGEN].senden("probe", nur_passkey_id=passkey))
 
 
+async def mitteilungen_anlaesse(anfrage: web.Request) -> web.Response:
+    """Schaltet einen Anlass (#27); der Körper ist genau {"anlass": "ueberblick"|"person"|"quelle", "an": true|false}."""
+    await _geraet(anfrage)
+    daten = await _koerper(anfrage, {"anlass", "an"})
+    return _antwort({"anlaesse": anfrage.app[SPEICHER].mitteilung_anlass_setzen(daten.get("anlass"), daten.get("an"))})
+
+
 def _mitteilungen_einhaengen(app: web.Application) -> None:
     app.router.add_get("/api/mitteilungen", mitteilungen_stand, expect_handler=_erwartung)
-    for pfad, handler in (("anmelden", mitteilungen_anmelden), ("abmelden", mitteilungen_abmelden), ("probe", mitteilungen_probe)):
+    for pfad, handler in (("anmelden", mitteilungen_anmelden), ("abmelden", mitteilungen_abmelden), ("probe", mitteilungen_probe),
+                          ("anlaesse", mitteilungen_anlaesse)):
         app.router.add_post("/api/mitteilungen/" + pfad, handler, expect_handler=_erwartung)
 
 
@@ -1106,6 +1116,8 @@ def app_bauen(einstellungen: Einstellungen, speicher: Speicher | None = None, ve
                 speicher, konto_id, zugang, takt=einstellungen.kalender_takt, abruf=abruf_kalender.abrufen,
                 rueckblick=einstellungen.kalender_rueckblick, vorschau=einstellungen.kalender_vorschau)))
         abrufe.append(asyncio.create_task(_gruppen_aufraeumen(speicher)))
+        if app[MITTEILUNGEN].verfuegbar():  # der Wächter der Mitteilungen (#27), nur mit INBOX_ADRESSE
+            abrufe.append(asyncio.create_task(app[MITTEILUNGEN].waechter()))
         if linkedin is not None:
             abrufe.append(asyncio.create_task(abruf_mail.schleife(
                 speicher, linkedin, abruf_linkedin.Zugang(einstellungen.linkedin_token), takt=einstellungen.linkedin_takt,

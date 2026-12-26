@@ -426,7 +426,9 @@ def test_stufe_6_kommt_zu_einer_vorhandenen_datei_der_stufe_5(tmp_path, monkeypa
     try:
         assert neu.db.execute("PRAGMA user_version").fetchone()[0] == len(speicher_modul.SCHEMA)
         assert {"id", "person_id", "am", "name", "firma", "stand", "ergebnis", "wer"} <= {z[1] for z in neu.db.execute("PRAGMA table_info(nachschlagen)")}
-        assert {t: z for t, z in inhalt(neu).items() if t not in {"nachschlagen", "konnektor_zugaenge", "leseprotokoll", "passkeys", "kopplungscodes", "aufgaben", "sitzungen", "oauth_programme", "oauth_codes",
+        # Stufe 29 (#27) hängt an jede Person die leere Spalte sofort_melden an; sonst bleibt alles, wie es war.
+        assert all(r[-1] is None for r in inhalt(neu)["personen"])
+        assert {t: ([r[:-1] for r in z] if t == "personen" else z) for t, z in inhalt(neu).items() if t not in {"nachschlagen", "konnektor_zugaenge", "leseprotokoll", "passkeys", "kopplungscodes", "aufgaben", "sitzungen", "oauth_programme", "oauth_codes",
                                                          "ueberblick_aussagen", "ueberblick_belege", "erledigt", "persoenliche_absender", "ausgang", "stilprofile",
                                                          "push_schluessel", "push_abos", "sicherheitsmeldungen", "entwuerfe", "handgriffe", "app_einstellungen", "schreibzustaende"}} == vorher  # spätere Stufen legen nur leere Tabellen an
         p = person_von(neu, ERIKA_MAIL)

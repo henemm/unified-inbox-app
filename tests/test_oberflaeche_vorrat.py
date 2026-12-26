@@ -491,3 +491,27 @@ async def test_fehlgeschlagenes_abmelden_gibt_den_abgleich_wieder_frei(dienst, m
         assert await s.get_by_role("navigation").count() == 1  # weiter angemeldet
         await s.evaluate("() => window.dispatchEvent(new Event('online'))")
         await vorrat_gefuellt(s)  # der nächste Abgleich füllt den Vorrat wieder
+
+
+STUB_SPEICHER = """(gewaehrt) => {
+  window.__persist = 0;
+  const setzen = (name, wert) => Object.defineProperty(StorageManager.prototype, name, { value: wert, configurable: true });
+  setzen('persist', async () => { window.__persist += 1; return gewaehrt; });
+  setzen('persisted', async () => gewaehrt);
+}"""
+
+
+@pytest.mark.parametrize("browser", BROWSER)
+@pytest.mark.parametrize("gewaehrt", [True, False])
+async def test_bitte_um_dauerhaften_speicher(dienst, monat, browser, gewaehrt):  # Beschreibung #16: Bitte um dauerhaften Speicher
+    async with seite(dienst, browser, HANDY, angemeldet=True, pfad="/#/einstellungen") as s:
+        await vorrat_gefuellt(s)
+        await s.add_init_script(f"({STUB_SPEICHER})({'true' if gewaehrt else 'false'})")
+        await s.get_by_role("button", name=t("web.vorrat.loeschen")).click()
+        await s.get_by_role("alertdialog").get_by_role("button", name=t("web.vorrat.loeschen_ja")).click()
+        await warten(s, """async () => !(await indexedDB.databases()).some((d) => d.name === 'vorrat')""")
+        await s.reload()  # leerer Vorrat: der erste gelungene Abgleich bittet genau einmal um dauerhaften Speicher
+        await vorrat_gefuellt(s)
+        await warten(s, "() => window.__persist === 1")
+        schluessel = "web.vorrat.dauerhaft_ja" if gewaehrt else "web.vorrat.dauerhaft_nein"
+        await s.get_by_text(t(schluessel)).wait_for()

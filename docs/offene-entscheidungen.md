@@ -113,6 +113,16 @@ Entschieden am 26.12.2026 (Leitstand, Freigabe der Spec `docs/specs/fast/ausgang
 - **Nicht gewählt:** die Fehlerfälle ausblenden (verschweigt, was nicht ankam); nur einen Sammeltext „nicht gesendet“ (verliert den Grund).
 - Die Texte stehen im Textkatalog und lassen sich ohne Codeänderung anpassen.
 
+### Mitteilungen: Schwelle, Takt, Vorgabe (#27)
+
+Entschieden am 26.12.2026 (Spec `docs/specs/fast/mitteilungen-anlaesse.md`).
+
+- **Schwelle 30 Minuten:** Eine Quelle meldet erst, wenn sie länger als 30 Minuten gestört ist, einmal je Störung. **Warum:** Kurze Aussetzer (Neustart, kurzer Netzausfall) erledigen sich meist von selbst; eine halbe Stunde ist lang genug, um Lärm zu vermeiden, und kurz genug, dass am selben Morgen noch Zeit zum Handeln bleibt.
+- **Takt 1 Minute:** Der Wächter prüft jede Minute. **Warum:** Eine Mitteilung kommt so spätestens eine Minute nach dem Anlass; die Prüfung liest nur Nummern und Zeiten und kostet kaum etwas.
+- **Vorgabe „an“ je Anlass:** Alle drei Schalter stehen anfangs auf an. **Warum:** Ohne angemeldetes Gerät geht ohnehin nichts hinaus (der Schalter des Geräts bleibt die Hauptsperre), und „Sofort melden“ steht anfangs bei niemandem.
+- **Wächter statt Haken:** Eine Hintergrundaufgabe prüft die Anlässe, statt in jeden Abruf und in das Ablegen des Überblicks einen Haken zu bauen. **Warum:** eine Stelle statt vieler, und kein Abruf kann wegen einer Mitteilung scheitern.
+- Der Betreiber kann jeden dieser Werte ändern.
+
 ## Offen
 
 ### LinkedIn: Name aus der Mailadresse

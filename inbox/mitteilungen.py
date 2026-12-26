@@ -1,7 +1,7 @@
 """Web-Push auf dem Gerät (#26): Schlüssel nach VAPID (RFC 8292), Verschlüsselung nach RFC 8291 (aes128gcm) und Senden.
 
 Eine Mitteilung trägt nur ihren Anlass (`probe`, `ueberblick`, `person`, `quelle`), nie Nachrichtentext; den Text
-zum Anlass holt der Service Worker aus dem Textkatalog. Abos legt nur ein Gerät mit Sitzung an (inbox/dienst.py), je
+zum Anlass holt der Service Worker aus dem Textkatalog. Wann einer der drei Anlässe eintritt, prüft der Wächter (#27). Abos legt nur ein Gerät mit Sitzung an (inbox/dienst.py), je
 Passkey höchstens eines. Endpunkte werden geprüft, bevor sie gespeichert oder angefragt werden: nur `https`, kein
 Loopback, kein privates Netz, keine rohe IP (Schutz vor Anfragen ins eigene Netz). Antwortet der Push-Dienst mit 404
 oder 410, ist das Abo abgelaufen und fällt weg; andere Fehler werden nur gezählt.
@@ -31,6 +31,8 @@ VAPID_GILT = timedelta(hours=12)  # höchstens so lange gilt der Kopf (RFC 8292 
 TTL = 24 * 3600  # Sekunden, die der Push-Dienst eine Mitteilung für ein gerade nicht erreichbares Gerät aufhebt
 DATENSATZ = 4096  # Größe eines Datensatzes nach RFC 8188; eine Mitteilung passt immer in einen
 SENDEN_ZEIT = 15  # Sekunden je Anfrage an einen Push-Dienst
+WAECHTER_TAKT = 60  # Sekunden zwischen zwei Läufen des Wächters (#27)
+AUSFALL_NACH = timedelta(minutes=30)  # so lange gestört, dann meldet eine Quelle (#27)
 # Namen, die nur im eigenen Netz aufgelöst werden (RFC 6761, 6762, 8375 und verbreitete Gewohnheit).
 _LOKALE_ENDUNGEN = ("localhost", "local", "internal", "lan", "home.arpa", "intranet")
 _NAME = re.compile(r"^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$")
@@ -222,3 +224,38 @@ class Mitteilungen:
             # Nur die Zahl, nie der Endpunkt: Er ist so gut wie eine Adresse des Geräts.
             _LOG.warning("Mitteilung %s: %d von %d nicht angenommen", anlass, ergebnis["fehler"], len(abos))
         return ergebnis
+
+    # ---- Wächter (#27): die drei Anlässe ------------------------------------------------------------------------
+
+    async def pruefen(self) -> list[str]:
+        """Ein Lauf des Wächters: schreibt die Merker fort und sendet je fälligem Anlass, dessen Schalter an ist, eine
+        Mitteilung (höchstens eine je Anlass und Lauf). Beim ersten Lauf gilt Vorhandenes als gemeldet; nur eine schon
+        lange gestörte Quelle meldet. Weitergereicht wird nur der Anlass. Zurück: die gesendeten Anlässe."""
+        if not self.verfuegbar():
+            return []
+        alt = self.speicher.mitteilung_merker()
+        merker = alt or {"ueberblick": "", "nachricht": 0, "quellen": {}}
+        lage = self.speicher.mitteilung_lage(merker["nachricht"])
+        grenze = self._uhr().astimezone(timezone.utc) - AUSFALL_NACH
+        quellen = {konto: seit for konto, seit in lage["gestoert"].items()
+                   if seit and datetime.strptime(seit, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc) <= grenze}
+        faellig = [anlass for anlass, ja in (
+            ("ueberblick", alt is not None and lage["ueberblick"] > merker["ueberblick"]),
+            ("person", alt is not None and lage["person"]),
+            ("quelle", any(merker["quellen"].get(k) != s for k, s in quellen.items()))) if ja]
+        self.speicher.mitteilung_merker_setzen({"ueberblick": max(lage["ueberblick"], merker["ueberblick"]),
+                                                "nachricht": lage["nachricht"], "quellen": quellen})
+        schalter = self.speicher.mitteilung_anlaesse()
+        gesendet = [anlass for anlass in faellig if schalter[anlass]]
+        for anlass in gesendet:
+            await self.senden(anlass)
+        return gesendet
+
+    async def waechter(self) -> None:
+        """Prüft jede Minute; ein Fehler beendet den Wächter nicht, der nächste Lauf versucht es erneut."""
+        while True:
+            try:
+                await self.pruefen()
+            except Exception:  # noqa: BLE001
+                _LOG.exception("Wächter der Mitteilungen")
+            await asyncio.sleep(WAECHTER_TAKT)

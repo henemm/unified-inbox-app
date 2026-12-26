@@ -110,16 +110,17 @@ Entscheidung: Die App hält **die letzten 30 Tage** bereit.
 
 ## Mitteilungen
 
-Web-Push von Hand, Anlässe:
+Web-Push bei drei Anlässen (entschieden am 24.12.2026, #64; gebaut in #27), je Anlass ein Schalter unter Setup › Mitteilungen (Vorgabe an):
 
-- Tagesüberblick ist da.
-- Nachricht einer Person mit dem Merkmal „sofort melden“ (einstellbar, Vorgabe aus).
-- Eine Quelle ist seit längerem gestört.
-- Eine neue Gruppe wartet auf die Entscheidung „einlesen oder nicht“ (gebündelt, höchstens einmal am Tag).
+- **Überblick des Tages ist fertig:** Claude hat für einen Tag einen Überblick abgelegt, der noch nicht gemeldet ist. Ersetzt Claude ihn am selben Tag, kommt keine zweite Mitteilung.
+- **Eine ausgewählte Person hat geschrieben:** eine neue eingehende Nachricht einer Person mit „Sofort melden“ (Schalter an der Person, Vorgabe: niemand). Höchstens eine Mitteilung je Minute, auch bei mehreren Nachrichten; was vor dem Einschalten kam, meldet nicht.
+- **Eine Quelle fällt länger aus:** ein Konto ist seit mehr als 30 Minuten gestört, einmal je Störung. „Angehalten“ zählt nicht.
+
+Neue Gruppen und Termine melden sich nicht; neue Gruppen zeigt Setup. Ein Wächter im Dienst prüft die Anlässe jede Minute (nur mit `INBOX_ADRESSE`). Er merkt sich, was er schon geprüft hat, auch wenn ein Schalter aus ist; nach dem Einschalten kommt nichts nachträglich, erst der nächste neue Anlass. Beim ersten Lauf nach dem Update gilt Vorhandenes als gemeldet, nur eine schon länger gestörte Quelle meldet einmal. Der Schalter des Geräts (#26) bleibt die Hauptsperre: ohne Abo geht nichts hinaus.
 
 Die Mitteilung selbst enthält **keinen Nachrichtentext**, nur den Anlass, weil Mitteilungen über die Dienste von Apple und Google laufen und auf dem Sperrbildschirm stehen.
 
-**Schnittstelle (#26, Teil 1b):** nur mit Sitzung, der Schlüssel der Instanz genügt nicht (ein Abo gehört einem Gerät). `GET /api/mitteilungen` meldet `verfuegbar` (nur mit `INBOX_ADRESSE`), den öffentlichen Schlüssel und ob dieses Gerät angemeldet ist. `POST /api/mitteilungen/anmelden` (`endpoint`, `p256dh`, `auth`, wie `PushSubscription.toJSON()` sie trägt), `…/abmelden` und `…/probe` (nur an dieses Gerät; Antwort `gesendet`, `entfernt`, `fehler`, `grund`). Ein ungültiger Endpunkt oder Schlüssel ist `eingabe` (400), fehlende Adresse `mitteilung_aus` (409). Von Hand: `python -m inbox mitteilung probe` sendet an alle angemeldeten Geräte; Ausgang 0 nur, wenn mindestens eines die Probe angenommen hat.
+**Schnittstelle (#26, Teil 1b):** nur mit Sitzung, der Schlüssel der Instanz genügt nicht (ein Abo gehört einem Gerät). `GET /api/mitteilungen` meldet `verfuegbar` (nur mit `INBOX_ADRESSE`), den öffentlichen Schlüssel und ob dieses Gerät angemeldet ist. `POST /api/mitteilungen/anmelden` (`endpoint`, `p256dh`, `auth`, wie `PushSubscription.toJSON()` sie trägt), `…/abmelden` und `…/probe` (nur an dieses Gerät; Antwort `gesendet`, `entfernt`, `fehler`, `grund`). Ein ungültiger Endpunkt oder Schlüssel ist `eingabe` (400), fehlende Adresse `mitteilung_aus` (409). `GET /api/mitteilungen` nennt dazu die Schalter (`anlaesse`: `ueberblick`, `person`, `quelle`); `POST /api/mitteilungen/anlaesse` mit genau `{"anlass": …, "an": true|false}` setzt einen, Unbekanntes ist `eingabe` (#27). „Sofort melden“ setzt `POST /api/personen/{id}/aendern` mit `sofort_melden`; es steht im Verlauf der Person, bleibt beim Zusammenführen an, wenn es an einer der beiden stand, und Claude kann es nicht ändern. Von Hand: `python -m inbox mitteilung probe` sendet an alle angemeldeten Geräte; Ausgang 0 nur, wenn mindestens eines die Probe angenommen hat.
 
 **Schalter und Worker (#26, Teil 2, #180):** Unter Einstellungen › Dieses Gerät steht der Schalter „Mitteilungen auf diesem Gerät“ (Variante A, vom PO gewählt), nur wenn der Dienst `verfuegbar` meldet. Zustände: aus (Erklärsatz), an (Satz und Knopf „Probe senden“), vom Browser blockiert (Schalter gesperrt, Erklärung) und iPhone ohne Home-Bildschirm (kein Schalter, nur die Erklärung, wie man die App ablegt). Ob das Gerät angemeldet ist, sagt der Dienst. Einschalten fragt die Erlaubnis des Browsers erst beim Tipp, abonniert mit dem öffentlichen Schlüssel der Instanz und meldet das Abo an; Ausschalten kündigt es im Browser und meldet es ab. Der Service Worker (`sw.js`) zeigt bei `push` den Text zum Anlass aus dem Katalog (`web.hinweis.mitteilung.<anlass>`, Titel `web.mitteilung.app`) in der Sprache des Geräts, für einen unbekannten Anlass ohne Text; ein Tipp holt ein offenes Fenster der App nach vorn oder öffnet `/`. Tests: `tests/test_mitteilungen_ui.py` (Chromium, Abo und Erlaubnis gestubbt, Push über CDP).
 

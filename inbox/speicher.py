@@ -531,7 +531,13 @@ SCHEMA = (
         adresse TEXT NOT NULL DEFAULT '', etag TEXT NOT NULL DEFAULT '', pruefwert TEXT NOT NULL DEFAULT '',
         zeit TEXT NOT NULL, fehler TEXT NOT NULL DEFAULT '', PRIMARY KEY (konto_id, kennung, folge));
     """,
+    # Stufe 29 (Mitteilungen, #27): „Sofort melden“ an der Person. NULL heißt aus (Vorgabe: niemand); sonst die höchste
+    # Nachrichtennummer beim Einschalten, damit nur Nachrichten melden, die danach kommen.
+    """
+    ALTER TABLE personen ADD COLUMN sofort_melden INTEGER;
+    """,
 )
+MITTEILUNG_ANLAESSE = ("ueberblick", "person", "quelle")  # Anlässe mit eigenem Schalter unter Setup (#27)
 SPAETER_HOECHSTENS_TAGE = 366  # „Später“ höchstens ein Jahr voraus, auch über einen Schalttag (#206)
 ZUSAGEN = ("zugesagt", "abgesagt", "vielleicht", "offen")  # Zusage eines Teilnehmers; None heißt unbekannt
 AUSGANG_ERGEBNISSE = ("gesendet", "abgelehnt", "teilweise", "fehler")  # Endwerte; davor steht jeder Eintrag auf „offen“
@@ -984,7 +990,7 @@ class Speicher:
         aufgegangen = self.db.execute(
             "SELECT m.id, m.am, q.id AS person_id, q.name FROM zusammenfuehrungen m JOIN personen q ON q.id = m.quelle_id"
             " WHERE m.ziel_id = ? AND m.zurueckgenommen_am = '' ORDER BY m.id", (nummer,)).fetchall()
-        return {**self._person_aus(z, fuer_claude),
+        return {**self._person_aus(z, fuer_claude), **({} if fuer_claude else {"sofort_melden": z["sofort_melden"] is not None}),
                 "kontakt": {"erster": min(zeiten) if zeiten else None, "letzter": max(zeiten) if zeiten else None,
                             "kanaele": kanaele, "unterhaltungen": anzahl},
                 "woher": self._woher(nummer, fuer_claude),
@@ -1026,19 +1032,38 @@ class Speicher:
 
     def ohne_woher(self, fuer_claude: bool = False) -> list[dict]:
         """Für die Morgen-Sitzung: bis zu OHNE_WOHER_HOECHSTENS Personen ohne geltenden Woher-Text, die mindestens eine
-        Nachricht haben, je {id, name, erster, letzter}. Zuerst die mit erstem Kontakt in den letzten OHNE_WOHER_NEU_TAGE
+        Nachricht haben, je {id, name, erster, letzter, termin}. Zuerst die mit bevorstehendem Termin (frühester zuerst,
+        `termin` = {id, beginn}, sonst None, #235), dann die mit erstem Kontakt in den letzten OHNE_WOHER_NEU_TAGE
         Tagen (neuester zuerst), danach die übrigen nach letztem Kontakt, neueste zuerst."""
         mit_text = {z[0] for z in self.db.execute("SELECT person_id FROM einordnungen WHERE art = 'woher' AND stand = 'gilt'")}
-        grenze = (datetime.now(timezone.utc) - timedelta(days=OHNE_WOHER_NEU_TAGE)).strftime("%Y-%m-%dT%H:%M:%SZ")
+        jetzt = datetime.now(timezone.utc)
+        grenze = (jetzt - timedelta(days=OHNE_WOHER_NEU_TAGE)).strftime("%Y-%m-%dT%H:%M:%SZ")
+        termine = self._naechste_termine(jetzt.strftime("%Y-%m-%dT%H:%M:%SZ"), fuer_claude)
         liste = []
         for p in self.personen(fuer_claude=fuer_claude):
             erster = None if p["id"] in mit_text else self._kontakt_nachricht(p["id"], fuer_claude)
             if erster:
                 letzter = self._kontakt_nachricht(p["id"], fuer_claude, neueste=True)
-                liste.append({"id": p["id"], "name": p["name"], "erster": erster, "letzter": letzter["zeit"]})
+                liste.append({"id": p["id"], "name": p["name"], "erster": erster, "letzter": letzter["zeit"],
+                              "termin": termine.get(p["id"])})
+        vorn = sorted((p for p in liste if p["termin"]), key=lambda p: (p["termin"]["beginn"], p["termin"]["id"]))
+        liste = [p for p in liste if not p["termin"]]
         neu = sorted((p for p in liste if p["erster"]["zeit"] >= grenze), key=lambda p: p["erster"]["zeit"], reverse=True)
         rest = sorted((p for p in liste if p["erster"]["zeit"] < grenze), key=lambda p: p["letzter"], reverse=True)
-        return (neu + rest)[:OHNE_WOHER_HOECHSTENS]
+        return (vorn + neu + rest)[:OHNE_WOHER_HOECHSTENS]
+
+    def _naechste_termine(self, jetzt: str, fuer_claude: bool) -> dict[int, dict]:
+        """Je Person mit wirksamer, nicht eigener Kennung als Teilnehmer ihr frühester bevorstehender, nicht abgesagter
+        Termin als {id, beginn} (#235). Für Claude zählen Termine nach der Ausnahmeregel der Termine nicht."""
+        termine: dict[int, dict] = {}
+        for z in self.db.execute(
+                "SELECT pk.person_id, t.id, t.beginn FROM termine t JOIN konten k ON k.id = t.konto_id"
+                " JOIN teilnehmer tt ON tt.termin_id = t.id JOIN kennungen pk ON pk.id = tt.kennung_id"
+                " WHERE t.abgesagt = 0 AND pk.eigen = 0 AND pk.person_id IS NOT NULL AND pk.stand IN " + _WIRKSAM
+                + " AND ((t.ganztags = 1 AND substr(t.beginn, 1, 10) >= ?) OR (t.ganztags = 0 AND t.beginn >= ?))"
+                + (_FUER_CLAUDE_TERMIN if fuer_claude else "") + " ORDER BY t.beginn, t.id", (jetzt[:10], jetzt)):
+            termine.setdefault(z["person_id"], {"id": z["id"], "beginn": z["beginn"]})
+        return termine
 
     def _zusammenfassungen(self, person_id: int) -> list[dict]:
         """Für die Seite der Person (nur der Betreiber): geltende Zusammenfassungen von Claude mit Text und Belegen (Nummer, Zeit, Unterhaltung)."""
@@ -1103,9 +1128,9 @@ class Speicher:
         return [{"merkmal": z["merkmal"], "anzahl": z["anzahl"]} for z in zeilen]
 
     def person_aendern(self, person_id: int, daten: dict, wer: str = "ich") -> dict:
-        """Ändert Name, Notiz, Merkmale oder „Nicht für Claude“; nur genannte Felder. Ohne Änderung geschieht nichts."""
+        """Ändert Name, Notiz, Merkmale, „Nicht für Claude“ oder „Sofort melden“; nur genannte Felder. Ohne Änderung geschieht nichts."""
         self._nur_ich(wer)
-        daten = _nur(daten, {"name", "notiz", "merkmale", "nicht_fuer_claude"})
+        daten = _nur(daten, {"name", "notiz", "merkmale", "nicht_fuer_claude", "sofort_melden"})
         with self._schreiben() as db:
             z = self._person_zeile(person_id)
             nummer, geaendert = z["id"], False
@@ -1139,6 +1164,13 @@ class Speicher:
                 if ausnahme:  # ausdrücklich gesetzt: bleibt auch stehen, wenn eine Zusammenführung zurückgenommen wird
                     db.execute("UPDATE zusammenfuehrungen SET kennzeichen_fest = 1 WHERE ziel_id = ? AND zurueckgenommen_am = ''"
                                " AND kennzeichen_fest = 0", (nummer,))
+            if "sofort_melden" in daten:
+                melden = _wahr(daten["sofort_melden"])
+                if melden != (z["sofort_melden"] is not None):
+                    ab = db.execute("SELECT COALESCE(MAX(id), 0) FROM nachrichten").fetchone()[0] if melden else None
+                    db.execute("UPDATE personen SET sofort_melden = ? WHERE id = ?", (ab, nummer))
+                    self._vermerken(wer, "person", nummer, "sofort_melden", wert=bool(melden))
+                    geaendert = True
             if geaendert:
                 db.execute("UPDATE personen SET geaendert = ? WHERE id = ?", (_jetzt(), nummer))
                 if "name" in daten:
@@ -1920,6 +1952,8 @@ class Speicher:
         db.execute("UPDATE personen SET notiz = ?, nicht_fuer_claude = ?, geaendert = ? WHERE id = ?",
                    (nachher["notiz"], nachher["nicht_fuer_claude"], jetzt, ziel["id"]))
         db.executemany("INSERT OR IGNORE INTO merkmale (person_id, merkmal) VALUES (?, ?)", [(ziel["id"], m) for m in nachher["merkmale"]])
+        if ziel["sofort_melden"] is None and quelle["sofort_melden"] is not None:  # „Sofort melden“ bleibt an (#27)
+            db.execute("UPDATE personen SET sofort_melden = ? WHERE id = ?", (quelle["sofort_melden"], ziel["id"]))
         a, b = sorted((ziel["id"], quelle["id"]))
         db.execute("UPDATE vorschlaege SET stand = 'angenommen', entschieden_am = ? WHERE person_a = ? AND person_b = ? AND stand = 'offen'",
                    (jetzt, a, b))
@@ -2323,6 +2357,52 @@ class Speicher:
                        ("an" if vorbereiten else "aus", _jetzt()))
             self._vermerken(wer, "einstellung", 0, "antworten_vorbereiten", vorbereiten=vorbereiten)
         return self.antworten_lesen(wer)
+
+    # ---- Mitteilungen (#27): Schalter je Anlass und was der Wächter schon geprüft hat ------------------------------
+
+    def mitteilung_anlaesse(self, wer: str = "ich") -> dict:
+        """{ueberblick, person, quelle}: ob der Anlass eine Mitteilung schickt; ohne gespeicherten Wert gilt „an“."""
+        self._nur_ich(wer)
+        werte = dict(self.db.execute("SELECT schluessel, wert FROM app_einstellungen WHERE schluessel IN (?, ?, ?)",
+                                     ["mitteilung_" + a for a in MITTEILUNG_ANLAESSE]).fetchall())
+        return {a: werte.get("mitteilung_" + a, "an") == "an" for a in MITTEILUNG_ANLAESSE}
+
+    def mitteilung_anlass_setzen(self, anlass, an, wer: str = "ich") -> dict:
+        """Schaltet einen Anlass an oder aus und vermerkt es im Verlauf. Antwort wie mitteilung_anlaesse."""
+        self._nur_ich(wer)
+        if not isinstance(anlass, str) or anlass not in MITTEILUNG_ANLAESSE or not isinstance(an, bool):
+            raise Fehler("eingabe")
+        with self._schreiben() as db:
+            db.execute("INSERT INTO app_einstellungen (schluessel, wert, geaendert) VALUES (?, ?, ?)"
+                       " ON CONFLICT (schluessel) DO UPDATE SET wert = excluded.wert, geaendert = excluded.geaendert",
+                       ("mitteilung_" + anlass, "an" if an else "aus", _jetzt()))
+            self._vermerken(wer, "einstellung", 0, "mitteilung_" + anlass, an=an)
+        return self.mitteilung_anlaesse(wer)
+
+    def mitteilung_merker(self) -> dict | None:
+        """Was der Wächter zuletzt geprüft hat; None vor seinem ersten Lauf."""
+        zeile = self.db.execute("SELECT wert FROM app_einstellungen WHERE schluessel = 'mitteilung_merker'").fetchone()
+        return json.loads(zeile[0]) if zeile else None
+
+    def mitteilung_merker_setzen(self, merker: dict) -> None:
+        """Ohne Verlauf und ohne den Stand weiterzuzählen: Der Wächter schreibt jede Minute."""
+        self.db.execute("INSERT INTO app_einstellungen (schluessel, wert, geaendert) VALUES ('mitteilung_merker', ?, ?)"
+                        " ON CONFLICT (schluessel) DO UPDATE SET wert = excluded.wert, geaendert = excluded.geaendert",
+                        (json.dumps(merker), _jetzt()))
+
+    def mitteilung_lage(self, nachricht_seit: int) -> dict:
+        """Was der Wächter prüft, nie ein Inhalt: der jüngste Tag mit geltendem Überblick von Claude, die höchste
+        Nachrichtennummer, ob nach nachricht_seit eine Person mit „sofort melden“ geschrieben hat, und die gestörten
+        Konten mit ihrem zustand_seit."""
+        db = self.db
+        tag = db.execute("SELECT MAX(wert) FROM einordnungen WHERE art = 'ueberblick' AND wer = 'claude' AND stand = 'gilt'").fetchone()[0]
+        hoechste = db.execute("SELECT COALESCE(MAX(id), 0) FROM nachrichten").fetchone()[0]
+        person = db.execute("SELECT 1 FROM nachrichten n JOIN kennungen k ON k.id = n.absender_id JOIN personen p ON p.id = k.person_id"
+                            " WHERE n.id > ? AND n.id <= ? AND n.richtung = 'eingehend' AND k.stand IN " + _WIRKSAM +
+                            " AND p.aufgegangen_in IS NULL AND p.sofort_melden IS NOT NULL AND n.id > p.sofort_melden LIMIT 1",
+                            (nachricht_seit, hoechste)).fetchone()
+        gestoert = {str(z[0]): z[1] for z in db.execute("SELECT id, zustand_seit FROM konten WHERE zustand = 'gestoert'")}
+        return {"ueberblick": tag or "", "nachricht": hoechste, "person": person is not None, "gestoert": gestoert}
 
     # ---- Gruppen ----------------------------------------------------------------------------------------------
     # Der Abruf kennt die Liste der Gruppen; gespeichert werden nur Nachrichten aus ausgewählten Gruppen (ADR 0002).
@@ -3539,8 +3619,25 @@ class Speicher:
             "veranstalter": veranstalter[0] if veranstalter else None,
             "teilnehmer": teilnehmer, "herkunft": herkunft, "herkunft_stufe": stufe,
             "extern": buchung or any(self._ist_extern(k["art"], k["wert"], k["eigen"]) for k in leute),
-            "teilnehmer_unbekannt": not leute and not buchung,
+            "teilnehmer_unbekannt": not leute and not buchung, "teilnehmer_woher": self._teilnehmer_woher(z["id"], fuer_claude),
         }
+
+    def _teilnehmer_woher(self, termin_id: int, fuer_claude: bool) -> list[dict]:
+        """Je externem Teilnehmer (wirksame Kennung einer Person) mit geltendem Woher-Text {person, name, text, herkunft},
+        nach Kennung geordnet, jede Person einmal (#235). Für Claude gelten die Regeln von `_woher`."""
+        ergebnis, gesehen = [], set()
+        for z in self.db.execute(
+                "SELECT kn.art, kn.wert, kn.eigen, p.id, p.name FROM teilnehmer t JOIN kennungen kn ON kn.id = t.kennung_id"
+                " JOIN personen p ON p.id = kn.person_id WHERE t.termin_id = ? AND kn.stand IN " + _WIRKSAM
+                + " AND EXISTS (SELECT 1 FROM einordnungen e WHERE e.art = 'woher' AND e.person_id = p.id AND e.stand = 'gilt')"
+                " ORDER BY kn.id", (termin_id,)).fetchall():
+            if z["id"] in gesehen or not self._ist_extern(z["art"], z["wert"], z["eigen"]):
+                continue
+            gesehen.add(z["id"])
+            woher = self._woher(z["id"], fuer_claude)
+            if woher["text"]:
+                ergebnis.append({"person": z["id"], "name": z["name"], "text": woher["text"], "herkunft": woher["herkunft"]})
+        return ergebnis
 
     def _kontakt(self, kennung_ids: list[int], fuer_claude: bool) -> dict:
         """Vorgeschichte mit einer Person (oder einer Kennung ohne Person), wie bei `person`: erster und letzter Kontakt,
@@ -3632,7 +3729,8 @@ class Speicher:
         wartend = list(self._offen_zeilen("wartet_auf_mich", None, jetzt, None, fuer_claude))
         von_utc, bis_utc = regeln.tag_grenzen(tag, self.zeitzone)[0], regeln.tag_grenzen(morgen, self.zeitzone)[1]
         termine = self.termine(fuer_claude=fuer_claude, beruehrt=(tag, morgen, von_utc, bis_utc), extern=True)
-        schlank = ("id", "titel", "beginn", "ende", "ganztags", "ort", "konto", "herkunft", "herkunft_stufe", "teilnehmer_unbekannt")
+        schlank = ("id", "titel", "beginn", "ende", "ganztags", "ort", "konto", "herkunft", "herkunft_stufe", "teilnehmer_unbekannt",
+                   "teilnehmer_woher")
         je_tag = {t: [{k: x[k] for k in schlank} for x in termine
                       if regeln.termin_beruehrt(x["beginn"], x["ende"], x["ganztags"], t, self.zeitzone)] for t in (tag, morgen)}
         quellen = [{"id": k["id"], "kanal": k["kanal"], "bezeichnung": k["bezeichnung"], "zustand": k["zustand"], "seit": k["zustand_seit"],
