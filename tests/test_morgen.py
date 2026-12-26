@@ -242,7 +242,11 @@ def test_ohne_schalter_bleibt_alles_wie_bisher(einst):  # AC-1, AC-3 (Vorgabe: a
     for a in e.aufrufe:
         assert not set(NEUE) & erlaubt(a) and erlaubt(a) == set(morgen.WERKZEUGE)
         assert not any(n in festtext(a) for n in NEUE)
-    assert e.aufrufe[0]["argv"] == e.aufrufe[1]["argv"]
+    def ohne_pfad(a):  # --mcp-config zeigt auf einen je Lauf neuen Wegwerf-Ordner
+        i = a["argv"].index("--mcp-config") + 1
+        return a["argv"][:i] + a["argv"][i + 1:]
+
+    assert ohne_pfad(e.aufrufe[0]) == ohne_pfad(e.aufrufe[1])
 
 
 def test_mit_schalter_kommen_genau_drei_werkzeuge_und_der_auftrag_dazu(einst):  # AC-2
@@ -277,7 +281,7 @@ def test_befehlszeile_liest_den_schalter_aus_der_instanz(tmp_path, monkeypatch, 
     assert gesehen.get("antworten") is erwartet
 
 
-def test_probelauf_entwirft_nur_was_der_dienst_zulaesst(monat, monkeypatch):  # AC-5
+def test_probelauf_entwirft_nur_was_der_dienst_zulaesst(monat, monkeypatch, tmp_path):  # AC-5
     from inbox import speicher as speicher_modul
     speicher, _ = monat
     monkeypatch.setattr(speicher_modul, "_jetzt", lambda: "2026-11-29T08:00:00Z")
@@ -304,6 +308,7 @@ def test_probelauf_entwirft_nur_was_der_dienst_zulaesst(monat, monkeypatch):  # 
                                             "belege": [u["letzte"]["id"]]})
             ergebnisse.append((u["id"], r["isError"]))
 
+    monkeypatch.chdir(tmp_path)  # der Verbrauchsbericht landet sonst in der Arbeitskopie
     einst = Einstellungen(daten=":memory:")
     ergebnis = morgen.laufen(einst, SCHLUESSEL, MELDUNG, ausfuehren=Ersatz(bei_aufruf=befolgen), melden=Meldungen(),
                              jetzt=JETZT, antworten=True)
