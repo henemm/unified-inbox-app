@@ -32,7 +32,7 @@ async def eingang(s):
         if "Timeout" not in str(f):
             raise
         stand = await s.evaluate("() => ({url: location.href, bereit: document.readyState, sw: !!navigator.serviceWorker?.controller, html: document.body.innerText.slice(0, 400)})")
-        raise AssertionError(f"Eingang nicht aufgebaut: {stand}; Seite meldete: {getattr(s, 'diagnose', [])}") from f
+        raise AssertionError(f"Eingang nicht aufgebaut: {stand}; Seite meldete: {getattr(s, 'diagnose', [])[-25:]}") from f
 
 
 def von(u) -> tuple:
