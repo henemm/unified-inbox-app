@@ -39,7 +39,7 @@ def test_schema_stufe_hebt_eine_aeltere_datenbank_an(tmp_path):
     datei = str(tmp_path / "alt.sqlite")
     alt = Speicher(datei)
     stufe = modul.SCHEMA.index(next(s for s in modul.SCHEMA if "CREATE TABLE vorgaenge" in s))
-    alt.db.executescript("ALTER TABLE bewertungen DROP COLUMN hinweis; DROP TRIGGER IF EXISTS akte_beleg_geloescht; DROP TABLE akten_neuschreiben; DROP TABLE akte_belege; DROP TABLE akten; DROP TABLE extrakte; DROP TABLE vorgang_belege; DROP TABLE vorgaenge; PRAGMA user_version = %d;" % stufe)
+    alt.db.executescript("ALTER TABLE bewertungen DROP COLUMN hinweis; DROP TRIGGER IF EXISTS vorgang_beleg_geloescht; DROP TRIGGER IF EXISTS akte_beleg_geloescht; DROP TABLE akten_neuschreiben; DROP TABLE akte_belege; DROP TABLE akten; DROP TABLE extrakte; DROP TABLE vorgang_belege; DROP TABLE vorgaenge; PRAGMA user_version = %d;" % stufe)
     alt.schliessen()
     neu = Speicher(datei)
     assert neu.db.execute("PRAGMA user_version").fetchone()[0] == len(modul.SCHEMA)
@@ -182,3 +182,31 @@ def test_vorgang_name_verraet_keinen_ausgenommenen_vorgang(monat):
     speicher.db.execute("INSERT INTO vorgang_belege (vorgang_id, nachricht_id) VALUES (?, ?)", (v["id"], verborgen[0]))
     zweiter = speicher.vorgang_anlegen("büroumzug", n[:2])  # für Claude gibt es den ersten nicht: kein „vorhanden“
     assert zweiter["id"] != v["id"]
+
+
+def test_vorgang_bleibt_fuer_claude_unsichtbar_wenn_ein_beleg_geloescht_wird(monat):
+    speicher, _ = monat
+    n = _sichtbar(speicher)
+    v = speicher.vorgang_anlegen("Büroumzug", n[:3])
+    assert speicher.vorgang(v["id"], fuer_claude=True)["id"] == v["id"]
+    speicher.db.execute("DELETE FROM nachrichten WHERE id = ?", (n[0],))  # etwa nach der Frist einer abgewählten Gruppe
+    assert speicher.db.execute("SELECT COUNT(*) FROM vorgang_belege WHERE vorgang_id = ?", (v["id"],)).fetchone()[0] == 2
+    assert speicher.vorgaenge(fuer_claude=True) == []
+    with pytest.raises(Fehler):
+        speicher.vorgang(v["id"], fuer_claude=True)
+    assert [x["id"] for x in speicher.vorgaenge()] == [v["id"]]  # der Betreiber sieht ihn weiter
+    # der Name ist für Claude wieder frei: ein neuer Vorgang beginnt unbeanstandet
+    neu = speicher.vorgang_anlegen("Büroumzug", n[1:3])
+    assert speicher.vorgang(neu["id"], fuer_claude=True)["id"] == neu["id"]
+
+
+def test_vorgang_vormerkung_laesst_aeltere_datenbank_hochziehen(tmp_path):
+    from inbox import speicher as modul
+    datei = str(tmp_path / "alt.sqlite")
+    alt = Speicher(datei)
+    stufe = modul.SCHEMA.index(next(s for s in modul.SCHEMA if "vorgang_beleg_geloescht" in s))
+    alt.db.executescript("DROP TRIGGER vorgang_beleg_geloescht; ALTER TABLE vorgaenge DROP COLUMN neu; PRAGMA user_version = %d;" % stufe)
+    alt.schliessen()
+    neu = Speicher(datei)
+    assert neu.db.execute("PRAGMA user_version").fetchone()[0] == len(modul.SCHEMA)
+    neu.schliessen()

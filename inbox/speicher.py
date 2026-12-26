@@ -708,6 +708,16 @@ SCHEMA = (
     """
     ALTER TABLE bewertungen ADD COLUMN hinweis TEXT;
     """,
+    # Stufe 43 (#321): Dasselbe wie Stufe 41 für Vorgänge. Fällt ein Beleg weg, sähe der Vorgang für Claude wieder unbeanstandet aus,
+    # auch wenn er sich auf Ausgenommenes stützte; darum merkt er sich das (`neu` = 1) und bleibt für Claude unsichtbar. Der Betreiber
+    # sieht ihn weiter; der Name ist für Claude wieder frei (`vorgang_anlegen` beginnt neu).
+    """
+    ALTER TABLE vorgaenge ADD COLUMN neu INTEGER NOT NULL DEFAULT 0;
+    CREATE TRIGGER vorgang_beleg_geloescht BEFORE DELETE ON nachrichten
+    BEGIN
+        UPDATE vorgaenge SET neu = 1 WHERE id IN (SELECT vorgang_id FROM vorgang_belege WHERE nachricht_id = OLD.id);
+    END;
+    """,
 )
 MITTEILUNG_ANLAESSE = ("ueberblick", "person", "quelle")  # Anlässe mit eigenem Schalter unter Setup (#27)
 SPAETER_HOECHSTENS_TAGE = 366  # „Später“ höchstens ein Jahr voraus, auch über einen Schalttag (#206)
@@ -2149,7 +2159,7 @@ class Speicher:
 
     _VORGANG_SICHTBAR = (" AND NOT EXISTS (SELECT 1 FROM vorgang_belege vb WHERE vb.vorgang_id = v.id AND NOT EXISTS (SELECT 1 FROM nachrichten n"
                          " JOIN unterhaltungen u ON u.id = n.unterhaltung_id JOIN konten k ON k.id = u.konto_id WHERE n.id = vb.nachricht_id" + _FUER_CLAUDE + "))"
-                         " AND EXISTS (SELECT 1 FROM vorgang_belege vb WHERE vb.vorgang_id = v.id)")
+                         " AND EXISTS (SELECT 1 FROM vorgang_belege vb WHERE vb.vorgang_id = v.id) AND v.neu = 0")
 
     def _vorgang_aus(self, z) -> dict:
         belege = [b[0] for b in self.db.execute("SELECT nachricht_id FROM vorgang_belege WHERE vorgang_id = ? ORDER BY nachricht_id", (z["id"],))]
