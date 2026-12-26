@@ -13,6 +13,7 @@ Vertrag mit der Oberfläche, auf den sich diese Tests stützen:
 - Eintrag `#/einstellungen/ausgang/<Nummer>`: h1 = Betreff, Zeilen `[data-feld="an|von|entwurf|geaendert|gesendet|ergebnis"]`
   (Bezeichnung, dann Wert), der Text in `.ausgang-text`, die Links „Zur Unterhaltung“ und „‹ Ausgang“.
 """
+import os
 import socket
 from datetime import date, datetime, time, timedelta, timezone
 
@@ -237,6 +238,8 @@ async def test_eintrag_aus_unveraendertem_entwurf(dienst, erika, vier, groesse):
         text = s.locator(".ausgang-text")
         assert await text.evaluate("(e) => e.textContent") == TEXT
         assert await text.evaluate("(e) => getComputedStyle(e).whiteSpace") == "pre-wrap"
+        if os.environ.get("AUSGANG_BILD") and groesse is HANDY:
+            await s.screenshot(path=os.environ["AUSGANG_BILD"], full_page=True)  # Nachweisbild für das Qualitätstor
         hin = s.get_by_role("link", name="Zur Unterhaltung", exact=True)
         assert await hin.get_attribute("href") == f"#/unterhaltung/{unterhaltung}/nachricht/{nachricht}"
         await hin.click()
