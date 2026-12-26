@@ -1,0 +1,107 @@
+<!DOCTYPE html><html lang="de"><head><meta charset="utf-8"><title>Entwurf #296 Vorgänge pflegen</title><style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:#d9ddd6;font:15px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif;color:#1A2521;padding:24px}
+.frame{background:#F2F4F0;overflow:hidden;position:relative;margin:0 0 40px;box-shadow:0 2px 10px rgba(0,0,0,.12)}
+.rechner{width:1280px;height:860px;display:grid;grid-template-columns:244px 452px 1fr}
+.rechner.zwei{grid-template-columns:244px 1fr}
+.handy{width:390px;height:844px;padding:0 0 80px}
+.titelzeile{font:600 13px system-ui;color:#4C5752;margin:0 0 8px}
+nav.seite{margin:12px;background:rgba(255,255,255,.74);border:1px solid rgba(26,37,33,.11);border-radius:22px;padding:18px 10px;box-shadow:0 10px 30px rgba(26,37,33,.16)}
+nav.seite a{display:flex;gap:12px;align-items:center;padding:10px 14px;border-radius:12px;color:#4C5752;font-weight:600;font-size:15px;text-decoration:none}
+nav.seite a.an{color:#1F6F5B;background:#dce8e3}
+nav.seite .neu{font-size:11px;color:#fff;background:#1F6F5B;border-radius:8px;padding:1px 6px;margin-left:auto}
+.spalte{padding:28px 20px 0;overflow:hidden;border-right:1px solid #D3D9D0}
+.detail{padding:28px 28px 0;overflow:hidden}
+h1{font-size:27px;font-weight:700;margin:0 0 14px}
+h2{font-size:22px;font-weight:700;margin:0 0 6px}
+h3{font-size:14px;font-weight:700;color:#4C5752;margin:18px 2px 8px;display:flex;justify-content:space-between}
+ul{list-style:none}
+.zeile{background:#fff;border:1px solid #D3D9D0;border-radius:14px;padding:10px 12px;margin:0 0 8px;display:grid;grid-template-columns:46px 1fr auto;gap:2px 10px}
+.zeile.an{border:2px solid #1F6F5B;background:#f7fbf9}
+.kachel{grid-row:span 3;width:46px;height:42px;border-radius:10px;background:#E3EFEA;color:#1F6F5B;font:700 13px system-ui;display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1.1}
+.kachel small{font-size:9px;font-weight:600}
+.wer{font-weight:700}
+.zeit{font-size:12px;color:#4C5752}
+.kurz{grid-column:2/4;font-size:14.5px}
+.kurz:before{content:"✦ ";color:#1F6F5B}
+.regel .kurz:before{content:""}
+.marken{grid-column:2/4;display:flex;flex-wrap:wrap;gap:5px;margin-top:3px}
+.m{font-size:12px;font-weight:600;border-radius:8px;padding:1px 7px;background:#E3EFEA;color:#1F6F5B}
+.m.du{background:#fbe9c8;color:#7a4b00}
+.m.frist{background:#f6dfda;color:#A1260F}
+.m.ok{background:#eef1ec;color:#4C5752}
+.m.vg{background:#fff;border:1px solid #b9cdc4;color:#1F6F5B}
+.herkunft{grid-column:2/4;font-size:11.5px;color:#4C5752}
+.zu{background:#fff;border:1px dashed #b9c2bc;border-radius:14px;padding:10px 12px;font-size:14px;color:#4C5752;margin-bottom:8px}
+.zu b{color:#1A2521}
+.alarm{background:#f6e2dd;color:#7d1d0b;border-radius:12px;padding:8px 12px;margin:0 0 6px;font-size:14px;font-weight:600}
+.alarm span{font-weight:400}
+.karte{background:#fff;border:1px solid #c9d6cf;border-radius:16px;padding:16px 18px;margin:14px 0;box-shadow:0 4px 14px rgba(26,37,33,.06)}
+.karte .kopf{font:700 13px system-ui;color:#1F6F5B;margin-bottom:8px}
+.karte dl{display:grid;grid-template-columns:120px 1fr;gap:6px 12px;font-size:14.5px}
+.karte dt{color:#4C5752}
+.karte .tipp{margin-top:10px;background:#E3EFEA;border-radius:10px;padding:8px 10px;font-size:13.5px}
+.knoepfe{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
+.k{border:1px solid #4C5752;border-radius:12px;padding:9px 14px;font-weight:600;font-size:14px;background:#fff;color:#1F6F5B}
+.k.p{background:#1F6F5B;color:#fff;border-color:#1F6F5B}
+.beleg{font-size:12px;color:#4C5752;margin-top:10px}
+.beleg a,.lnk{color:#1F6F5B;text-decoration:underline}
+.verlauf li{display:grid;grid-template-columns:46px 1fr;gap:10px;padding:10px 0;border-top:1px solid #D3D9D0;font-size:14px}
+.verlauf .k2{font-size:12px;color:#4C5752}
+.unter{font-size:13px;color:#4C5752;margin-bottom:2px}
+.akte{background:#fff;border:1px solid #D3D9D0;border-radius:16px;padding:16px 18px;margin:0 0 12px}
+.akte h4{font-size:13px;color:#4C5752;margin:0 0 6px}
+.akte p,.akte li{font-size:14.5px;margin-bottom:5px}
+.akte li:before{content:"• ";color:#1F6F5B}
+.n{font-size:11.5px;color:#1F6F5B;text-decoration:underline;margin-left:3px}
+.raster{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.vg-karte{background:#fff;border:1px solid #D3D9D0;border-radius:14px;padding:12px 14px;margin-bottom:8px}
+.vg-karte.an{border:2px solid #1F6F5B}
+.vg-karte .t{font-weight:700;display:flex;justify-content:space-between}
+.vg-karte .s{font-size:13.5px;color:#4C5752;margin-top:3px}
+.warn{background:#fbe9c8;color:#6b4300;border-radius:10px;padding:8px 10px;font-size:13.5px;margin:8px 0}
+.kopfh{padding:18px 16px 6px}
+.handy .inhalt{padding:0 12px}
+.leiste{position:absolute;left:12px;right:12px;bottom:14px;height:62px;border-radius:24px;background:rgba(255,255,255,.85);border:1px solid rgba(26,37,33,.11);box-shadow:0 10px 30px rgba(26,37,33,.16);display:flex;justify-content:space-around;align-items:center;font:600 10.5px system-ui;color:#4C5752}
+.leiste .an{color:#1F6F5B}
+.zurueck{color:#1F6F5B;font-weight:600;font-size:15px;margin:0 0 8px;display:block}
+.vgk{background:#fff;border:1px solid #D3D9D0;border-radius:16px;margin-bottom:10px;overflow:hidden}
+.vgk .vk{padding:10px 12px;background:#E3EFEA;display:flex;justify-content:space-between;font-weight:700;font-size:14.5px}
+.vgk .vk small{font-weight:600;color:#1F6F5B}
+.vgk .vs{padding:6px 12px 2px;font-size:13px;color:#4C5752}
+.vgk ul li{padding:8px 12px;border-top:1px solid #e3e7e1;font-size:14px}
+.vgk ul li b{font-size:13px}
+.beschr{font:13px system-ui;color:#4C5752;margin:0 0 6px}
+
+.menue{position:absolute;background:#fff;border:1px solid #c9d6cf;border-radius:14px;box-shadow:0 10px 30px rgba(26,37,33,.2);padding:6px;width:230px;font-size:14.5px}
+.menue div{padding:9px 12px;border-radius:9px;font-weight:600}.menue div.an{background:#E3EFEA;color:#1F6F5B}
+.eingabe{border:2px solid #1F6F5B;border-radius:12px;padding:9px 12px;font-size:16px;font-weight:700;background:#fff;margin:6px 0}
+textarea,.ta{border:2px solid #1F6F5B;border-radius:12px;padding:10px 12px;font-size:14.5px;background:#fff;line-height:1.5;margin:6px 0;height:150px}
+.vorschlag{background:#fff;border:2px solid #1F6F5B;border-radius:14px;padding:12px 14px;margin-bottom:12px}
+.vorschlag .kopf{font:700 13px system-ui;color:#1F6F5B;margin-bottom:6px}
+.fass li{display:flex;justify-content:space-between;padding:8px 0;border-top:1px solid #e3e7e1;font-size:14px}
+.fass li:before{content:none!important}.fass li.jetzt{font-weight:700}
+.alt{display:inline-block;font:700 12px system-ui;background:#1A2521;color:#fff;border-radius:8px;padding:2px 8px;margin:0 0 8px}
+.dialog{position:absolute;left:50%;top:150px;transform:translateX(-50%);width:520px;background:#fff;border-radius:18px;box-shadow:0 20px 60px rgba(26,37,33,.35);padding:20px 22px;border:1px solid #c9d6cf}
+.schleier{position:absolute;inset:0;background:rgba(26,37,33,.28)}
+</style></head><body><section class="frame rechner" id="a-liste"><div><nav class="seite"><a class="">☀ Today</a><a class="">▤ Inbox</a><a class="an">◆ Vorgänge<span class=neu>neu</span></a><a class="">▦ Meets</a><a class="">○ People</a><a class="">⌕ Suche</a><a class="">⚙ Setup</a></nav></div><div class="spalte"><h1>Vorgänge</h1>
+<div class="vorschlag"><div class="kopf">✦ Gehört das zusammen?</div><p style="font-size:14.5px"><b>Omas 70.</b> und <b>Omas 70. – Geschenk</b> betreffen dieselbe Feier und dieselben Personen (Tante Rosa, Onkel Karl). <span class="n">Belege</span></p><div class="knoepfe"><span class="k p">Zusammenlegen</span><span class="k">Getrennt lassen</span></div></div><div class="vg-karte an"><div class="t"><span>Omas 70.</span><span class="m">neu · 6</span></div><div class="s">Am Zug: du · Torte bis Sa 16.01.</div></div>
+<div class="vg-karte"><div class="t"><span>Omas 70. – Geschenk</span><span class="m">2 neu</span></div><div class="s">Am Zug: du · Gutschein bestellen</div></div>
+<div class="vg-karte"><div class="t"><span>Lindenhof</span><span class="m">4 neu</span></div><div class="s">Am Zug: du (2) · Baubesprechung Do 10:00</div></div>
+<div class="vg-karte"><div class="t"><span>Jahresabschluss 2026</span><span class="m">3 neu</span></div><div class="s">Unterlagen bis 29.01.</div></div></div>
+<div class="detail"><div style="display:flex;justify-content:space-between;align-items:flex-start"><h2>Omas 70.</h2><span class="k" style="padding:4px 12px">⋯</span></div><p class="beschr">Feier am 17.01. · Beteiligte: Tante Rosa, Onkel Karl, Bäckerei Sonnleitner</p><div class="karte"><div class="kopf">✦ Stand heute</div><dl><dt>Offen</dt><dd>Uhrzeit widersprüchlich (14 oder 15 Uhr) <span class="n">Beleg</span></dd><dt>Am Zug</dt><dd><b>Du:</b> Torte bis Sa 16.01. bestellen <span class="n">Beleg</span></dd><dt>Nächster Schritt</dt><dd>Tante Rosa nach der Uhrzeit fragen.</dd></dl></div>
+<div class="menue" style="right:28px;top:62px"><div class="an">Umbenennen</div><div>Mit anderem zusammenlegen …</div><div>Frühere Fassungen der Akte</div></div></div></section>
+<section class="frame rechner" id="a-zusammenlegen"><div><nav class="seite"><a class="">☀ Today</a><a class="">▤ Inbox</a><a class="an">◆ Vorgänge<span class=neu>neu</span></a><a class="">▦ Meets</a><a class="">○ People</a><a class="">⌕ Suche</a><a class="">⚙ Setup</a></nav></div><div class="spalte"><h1>Vorgänge</h1><div class="vg-karte an"><div class="t"><span>Omas 70.</span><span class="m">neu · 6</span></div><div class="s">Am Zug: du · Torte bis Sa 16.01.</div></div>
+<div class="vg-karte"><div class="t"><span>Omas 70. – Geschenk</span><span class="m">2 neu</span></div><div class="s">Am Zug: du · Gutschein bestellen</div></div>
+<div class="vg-karte"><div class="t"><span>Lindenhof</span><span class="m">4 neu</span></div><div class="s">Am Zug: du (2) · Baubesprechung Do 10:00</div></div>
+<div class="vg-karte"><div class="t"><span>Jahresabschluss 2026</span><span class="m">3 neu</span></div><div class="s">Unterlagen bis 29.01.</div></div></div><div class="detail"><h2>Omas 70.</h2><p class="beschr">Feier am 17.01. · Beteiligte: Tante Rosa, Onkel Karl, Bäckerei Sonnleitner</p><div class="karte"><div class="kopf">✦ Stand heute</div><dl><dt>Offen</dt><dd>Uhrzeit widersprüchlich (14 oder 15 Uhr) <span class="n">Beleg</span></dd><dt>Am Zug</dt><dd><b>Du:</b> Torte bis Sa 16.01. bestellen <span class="n">Beleg</span></dd><dt>Nächster Schritt</dt><dd>Tante Rosa nach der Uhrzeit fragen.</dd></dl></div></div><div class="schleier"></div>
+<div class="dialog"><h2>Zusammenlegen?</h2><p style="font-size:14.5px;margin:8px 0">„Omas 70. – Geschenk“ geht in <b>Omas 70.</b> auf.</p><ul style="font-size:14.5px;margin:8px 0 12px"><li>• 8 Nachrichten und 2 Termine gehören danach zu einem Vorgang.</li><li>• Claude schreibt die Akte neu; die beiden alten Fassungen bleiben lesbar.</li><li>• Der alte Name bleibt als Merkname, damit Claude ihn nicht neu anlegt.</li></ul><p class="zeit">Der Name des Ziels:</p><div class="eingabe">Omas 70.</div><div class="knoepfe"><span class="k p">Zusammenlegen</span><span class="k">Abbrechen</span></div></div></section>
+<section class="frame rechner" id="b-alternative"><div><nav class="seite"><a class="">☀ Today</a><a class="">▤ Inbox</a><a class="an">◆ Vorgänge<span class=neu>neu</span></a><a class="">▦ Meets</a><a class="">○ People</a><a class="">⌕ Suche</a><a class="">⚙ Setup</a></nav></div><div class="spalte"><span class="alt">Alternative B</span><h1>Vorgänge</h1><div class="vg-karte an"><div class="t"><span>Omas 70.</span><span class="m">neu · 6</span></div><div class="s">Am Zug: du · Torte bis Sa 16.01.</div></div>
+<div class="vg-karte"><div class="t"><span>Omas 70. – Geschenk</span><span class="m">2 neu</span></div><div class="s">Am Zug: du · Gutschein bestellen</div></div>
+<div class="vg-karte"><div class="t"><span>Lindenhof</span><span class="m">4 neu</span></div><div class="s">Am Zug: du (2) · Baubesprechung Do 10:00</div></div>
+<div class="vg-karte"><div class="t"><span>Jahresabschluss 2026</span><span class="m">3 neu</span></div><div class="s">Unterlagen bis 29.01.</div></div><p class="zeit" style="margin-top:10px">Keine Vorschlagskarte; Doppelte meldet nur die Morgen-Sitzung.</p></div>
+<div class="detail"><h2>Omas 70.</h2><p class="beschr">Feier am 17.01. · Beteiligte: Tante Rosa, Onkel Karl, Bäckerei Sonnleitner</p><div class="karte"><div class="kopf">✦ Stand heute</div><dl><dt>Offen</dt><dd>Uhrzeit widersprüchlich (14 oder 15 Uhr) <span class="n">Beleg</span></dd><dt>Am Zug</dt><dd><b>Du:</b> Torte bis Sa 16.01. bestellen <span class="n">Beleg</span></dd><dt>Nächster Schritt</dt><dd>Tante Rosa nach der Uhrzeit fragen.</dd></dl></div><div class="karte"><div class="kopf">Mit anderem Vorgang zusammenlegen</div><div class="eingabe" style="font-weight:400;color:#4C5752">Omas 70. – Geschenk ▾</div><div class="knoepfe" style="margin-top:6px"><span class="k p">Zusammenlegen …</span></div></div></div></section>
+<section class="frame rechner zwei" id="akte-aendern"><div><nav class="seite"><a class="">☀ Today</a><a class="">▤ Inbox</a><a class="">◆ Vorgänge<span class=neu>neu</span></a><a class="">▦ Meets</a><a class="an">○ People</a><a class="">⌕ Suche</a><a class="">⚙ Setup</a></nav></div><div class="detail"><span class="zurueck">‹ People</span><h1>Jonas Albrecht</h1><div class="raster"><div>
+<div class="akte"><h4>✦ Wer ist das</h4><p>Inhaber von Albrecht Holzbau; dein Partner für Holzbau und Fassade im Projekt Lindenhof <span class="n">Beleg</span>.</p><div class="knoepfe" style="margin-top:6px"><span class="k">Stimmt nicht</span><span class="k p">Ändern</span></div></div>
+<div class="akte"><h4>Ändern (der Text ist danach von dir, nicht mehr von Claude)</h4><div class="ta">Inhaber von Albrecht Holzbau; dein Partner für Holzbau und Fassade im Projekt Lindenhof. Duzt dich.</div><div class="knoepfe"><span class="k p">Speichern</span><span class="k">Abbrechen</span></div></div></div>
+<div><div class="akte"><h4>Frühere Fassungen dieser Akte</h4><ul class="fass"><li class="jetzt"><span>Fassung 4 · heute 06:55 · Claude</span><span class="lnk">gilt</span></li><li><span>Fassung 3 · gestern 18:02 · Claude</span><span class="lnk">ansehen</span></li><li><span>Fassung 2 · 24.12. 09:10 · du</span><span class="lnk">ansehen</span></li><li><span>Fassung 1 · 22.12. 14:30 · Claude</span><span class="lnk">ansehen</span></li></ul><p class="beschr" style="margin-top:8px">„Stimmt nicht“ nimmt die Akte zurück auf die vorige Fassung; Claude schreibt sie nur mit neuen Belegen neu. Deine eigene Fassung überschreibt Claude nie.</p></div></div></div></div></section></body></html>
