@@ -90,6 +90,11 @@ async def seite(dienst, browser: str, groesse=HANDY, angemeldet: bool = False, f
                                             "domain": "localhost", "path": "/",
                                             "secure": True, "httpOnly": True, "sameSite": "Strict"}])
             s = await kontext.new_page()
+            s.diagnose = diagnose = []  # für Zeitüberschreitungen: was die Seite zuletzt gemeldet hat (#259)
+            s.on("console", lambda m: diagnose.append(f"console.{m.type}: {m.text}"))
+            s.on("pageerror", lambda f: diagnose.append(f"pageerror: {f}"))
+            s.on("requestfailed", lambda r: diagnose.append(f"requestfailed: {r.url} {r.failure}"))
+            s.on("response", lambda r: diagnose.append(f"{r.status} {r.url}") if r.status >= 400 else None)
             s.set_default_timeout(4000)
             await s.goto(adresse + pfad)
             yield s
