@@ -340,6 +340,34 @@ ul.eingang p, ul.ausgeblendet p { margin: 0; }
 ul.eingang .anriss, ul.ausgeblendet .anriss { font-size: 14px; color: var(--mu); }
 ul.eingang time, ul.ausgeblendet time { flex: 0 0 auto; font-size: 13px; color: var(--mu); white-space: nowrap; }
 
+/* Kurzfassung in der Zeile (#175, Variante A): Absender oben, darunter die Kurzfassung in einem Satz; Marke, Herkunft
+   und „Stimmt nicht“ in einer kleinen Zeile, an den Zeilenlink angesetzt (ein Knopf darf nicht im Link stehen).
+   Der linke Einzug folgt der Kachel: 14 px Rand + 28 px Kachel + 10 px Abstand. */
+ul.eingang .kurz, ul.ausgeblendet .kurz { margin-top: 2px; font-size: 14.5px; line-height: 1.36; overflow-wrap: anywhere; }
+ul.eingang .kurz .claude, ul.ausgeblendet .kurz .claude { color: var(--ac); }
+ul.eingang li.mit-kurz > a.zeile, ul.ausgeblendet li.mit-kurz > a.zeile { border-bottom: 0; border-radius: 16px 16px 0 0; padding-bottom: 2px; }
+ul.eingang .kurz-fuss, ul.ausgeblendet .kurz-fuss {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 10px;
+  min-height: 30px;
+  padding: 2px 14px 6px 52px;
+  font-size: 13px;
+  color: var(--mu);
+  background: var(--sf);
+  border: 1px solid var(--li);
+  border-top: 0;
+  border-radius: 0 0 16px 16px;
+}
+ul.eingang li.mit-kurz > a.zeile[aria-current="true"], ul.ausgeblendet li.mit-kurz > a.zeile[aria-current="true"] { border-bottom: 0; padding-bottom: 3px; }
+ul.eingang a.zeile[aria-current="true"] + .kurz-fuss, ul.ausgeblendet a.zeile[aria-current="true"] + .kurz-fuss { border: 2px solid var(--ac); border-top: 0; padding: 2px 13px 5px 51px; }
+ul.eingang .marke-frage, ul.ausgeblendet .marke-frage {
+  display: inline-block; padding: 1px 9px; font-size: 13px; font-weight: 600; color: #8A4B08; background: #FBEFD9; border-radius: 99px;
+}
+@media (prefers-color-scheme: dark) { ul.eingang .marke-frage, ul.ausgeblendet .marke-frage { color: #F5C98A; background: #3A2C14; } }
+ul.eingang button.stimmt-nicht, ul.ausgeblendet button.stimmt-nicht { font-size: 13px; font-weight: 600; }
+
 ul.eingang .zeichen, ul.ausgeblendet .zeichen, .einordnung .zeichen, .belege .zeichen {
   display: inline-block;
   padding: 1px 9px;

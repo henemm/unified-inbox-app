@@ -437,6 +437,98 @@ def enthaelt_frage(text: str) -> bool:
     return False
 
 
+# Kurzfassung in der Zeile des Eingangs (#175): feste Regeln, ohne Modell.
+KURZFASSUNG_ZEICHEN = 140
+_STUFE = re.compile(r"(?:(?:\d{4}-\d{2}-\d{2}[T ])?\d{2}:\d{2}(?::\d{2}(?:[.,]\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?\s+)?"
+                    r"\[(TRACE|DEBUG|INFO|NOTICE|WARN|WARNING|ERROR|ERR|CRITICAL|CRIT|FATAL|ALERT|EMERG)\]", re.IGNORECASE)
+_FEHLERSTUFEN = {"ERROR", "ERR", "CRITICAL", "CRIT", "FATAL", "ALERT", "EMERG"}
+_ANREDE = re.compile(r"^(hallo|hi|hey|moin|servus|liebe[rs]?|sehr\s+geehrte[rs]?|guten\s+(morgen|tag|abend)|dear|hello)\b[^.!?\n]{0,60}?[,!:]?\s*$",
+                     re.IGNORECASE)
+_ANREDE_VORN = re.compile(r"^(hallo|hi|hey|moin|servus|liebe[rs]?|sehr\s+geehrte[rs]?|guten\s+(morgen|tag|abend)|dear|hello)\b[^!?,\n]{0,60},\s*",
+                          re.IGNORECASE)
+_ZITAT_KOPF = re.compile(r"^\s*(am\s.{0,200}\sschrieb.{0,200}:|on\s.{0,200}\swrote:|-{2,}\s*(original|ursprüngliche).*)\s*$", re.IGNORECASE)
+_SATZENDE = re.compile(r"[.!?…](?=\s|$)")
+_ABKUERZUNGEN = {"dr", "prof", "nr", "bzw", "ca", "ggf", "vgl", "hr", "fr", "st", "usw", "inkl", "evtl", "mr", "mrs", "ms"}
+
+
+def _gekuerzt(text: str, laenge: int = KURZFASSUNG_ZEICHEN) -> str:
+    kurz = " ".join(text.split())
+    return kurz if len(kurz) <= laenge else kurz[:laenge - 1].rstrip() + "…"
+
+
+def _protokoll(text: str) -> list[tuple[str, str]] | None:
+    """Die Einträge eines Protokolls als (Stufe, Rest) oder nichts, wenn der Text keins ist: mindestens zwei Einträge,
+    mehr als die Hälfte mit Stufe (davor höchstens ein Zeitstempel). Stehen mehrere Stufen in einer Zeile, zählt jede."""
+    eintraege = []
+    for zeile in text.splitlines():
+        if not zeile.strip():
+            continue
+        stellen = [m.start() for m in _STUFE.finditer(zeile)]
+        teile = [zeile[a:b] for a, b in zip([0] + stellen, stellen + [len(zeile)]) if zeile[a:b].strip()]
+        for teil in teile:
+            treffer = _STUFE.match(teil.strip())
+            eintraege.append((treffer.group(1).upper(), teil.strip()[treffer.end():].strip()) if treffer else ("", teil.strip()))
+    if len(eintraege) < 2 or sum(1 for stufe, _ in eintraege if stufe) * 2 <= len(eintraege):
+        return None
+    return eintraege
+
+
+def _erster_satz(text: str) -> str:
+    """Erster Satz einer Mail ohne Anrede, ohne Zitat (Zeilen mit „>“ und alles ab „Am … schrieb …:“)."""
+    zeilen = []
+    for zeile in text.splitlines():
+        if _ZITAT_KOPF.match(zeile):
+            break
+        if zeile.lstrip().startswith(">"):
+            continue
+        zeilen.append(zeile.strip())
+    zeilen = [z for z in zeilen if z]
+    if zeilen:  # Anrede: eine eigene Zeile oder vorn in der ersten Zeile bis zum Komma
+        zeilen[0] = "" if _ANREDE.match(zeilen[0]) else _ANREDE_VORN.sub("", zeilen[0], count=1).strip()
+        zeilen = [z for z in zeilen if z]
+    # Der Satz endet am Satzzeichen (nicht nach einer Abkürzung wie „Dr.“), spätestens am Ende seiner ersten Zeile.
+    erste = " ".join(zeilen[0].split()) if zeilen else ""
+    for ende in _SATZENDE.finditer(erste):
+        wort = re.search(r"(\w+)\.$", erste[:ende.end()])
+        if not (wort and wort.group(1).casefold() in _ABKUERZUNGEN):
+            return erste[:ende.end()]
+    return erste
+
+
+def _im_betreff(satz: str, betreff: str) -> bool:
+    """Sagt der Satz nichts, was nicht schon im Betreff steht (Satzzeichen und Groß-/Kleinschreibung egal)?"""
+    return re.sub(r"[\W_]+", "", satz).casefold() in re.sub(r"[\W_]+", "", betreff).casefold()
+
+
+def kurzfassung(titel, text, kanal: str, richtung: str, art: str) -> dict:
+    """Kurzfassung einer Zeile im Eingang nach festen Regeln (#175): {art, text, zeilen, fehler, marke}.
+
+    `protokoll`: Zeilen, Zahl der Fehlerzeilen und als `text` die erste Fehlerzeile (sonst leer); `mail`: „Betreff ·
+    erster Satz“ (ohne Anrede und Zitat; gleicht der Satz dem Betreff, steht der Betreff allein); sonst `chat`: der Text
+    wörtlich, höchstens 140 Zeichen. `marke`: `fehler` (Fehler im Protokoll oder Meldung mit Fehlerwort im Betreff),
+    sonst `frage` (eingehende Frage in direkter Unterhaltung oder Gruppe), sonst leer."""
+    titel = " ".join(titel.split()) if isinstance(titel, str) else ""
+    text = text if isinstance(text, str) else ""
+    eintraege = _protokoll(text)
+    if eintraege is not None:
+        fehler = [rest for stufe, rest in eintraege if stufe in _FEHLERSTUFEN]
+        ergebnis = {"art": "protokoll", "text": _gekuerzt(next((f for f in fehler if f), "")), "zeilen": len(eintraege),
+                    "fehler": len(fehler)}
+    elif kanal == "mail":
+        satz = _erster_satz(text)
+        teile = [titel] if titel and (not satz or _im_betreff(satz, titel)) else [t for t in (titel, satz) if t]
+        ergebnis = {"art": "mail", "text": _gekuerzt(" · ".join(teile)), "zeilen": 0, "fehler": 0}
+    else:
+        ergebnis = {"art": "chat", "text": _gekuerzt(text), "zeilen": 0, "fehler": 0}
+    if ergebnis["fehler"] or (art in ("automatisch", "an_mich") and fehler_betreff(titel)):
+        marke = "fehler"
+    elif richtung == "eingehend" and art in ("direkt", "gruppe") and enthaelt_frage(text):
+        marke = "frage"
+    else:
+        marke = ""
+    return ergebnis | {"marke": marke}
+
+
 def _zeit(wert: str) -> datetime:
     return datetime.strptime(wert, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
 

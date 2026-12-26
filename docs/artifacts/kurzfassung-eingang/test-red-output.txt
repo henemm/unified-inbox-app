@@ -1,0 +1,113 @@
+FFFFFFFFFFFFF                                                            [100%]
+=================================== FAILURES ===================================
+__________________________ test_protokoll_ohne_fehler __________________________
+tests/test_kurzfassung.py:19: in test_protokoll_ohne_fehler
+    k = kurz("Sicherung Heimserver", PROTOKOLL, art="automatisch")
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests/test_kurzfassung.py:15: in kurz
+    return regeln.kurzfassung(titel, text, kanal, richtung, art)
+           ^^^^^^^^^^^^^^^^^^
+E   AttributeError: module 'inbox.regeln' has no attribute 'kurzfassung'
+_____ test_protokoll_mit_fehler_nennt_die_erste_fehlerzeile_und_die_marke ______
+tests/test_kurzfassung.py:24: in test_protokoll_mit_fehler_nennt_die_erste_fehlerzeile_und_die_marke
+    k = kurz("Überwachung", FEHLER, art="automatisch")
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests/test_kurzfassung.py:15: in kurz
+    return regeln.kurzfassung(titel, text, kanal, richtung, art)
+           ^^^^^^^^^^^^^^^^^^
+E   AttributeError: module 'inbox.regeln' has no attribute 'kurzfassung'
+___________________ test_protokoll_mit_stufen_in_einer_zeile ___________________
+tests/test_kurzfassung.py:30: in test_protokoll_mit_stufen_in_einer_zeile
+    k = kurz("Sicherung", " ".join(PROTOKOLL.split("\n")), art="automatisch")
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests/test_kurzfassung.py:15: in kurz
+    return regeln.kurzfassung(titel, text, kanal, richtung, art)
+           ^^^^^^^^^^^^^^^^^^
+E   AttributeError: module 'inbox.regeln' has no attribute 'kurzfassung'
+________________ test_normaler_text_mit_info_ist_kein_protokoll ________________
+tests/test_kurzfassung.py:35: in test_normaler_text_mit_info_ist_kein_protokoll
+    k = kurz("Hallo", "Info: Treffen am Dienstag.\nBitte Bescheid geben.")
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests/test_kurzfassung.py:15: in kurz
+    return regeln.kurzfassung(titel, text, kanal, richtung, art)
+           ^^^^^^^^^^^^^^^^^^
+E   AttributeError: module 'inbox.regeln' has no attribute 'kurzfassung'
+__________________ test_kurzer_chat_wortlich_langer_gekuerzt ___________________
+tests/test_kurzfassung.py:40: in test_kurzer_chat_wortlich_langer_gekuerzt
+    assert kurz(text="Hast du kurz Zeit?", kanal="signal")["text"] == "Hast du kurz Zeit?"
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests/test_kurzfassung.py:15: in kurz
+    return regeln.kurzfassung(titel, text, kanal, richtung, art)
+           ^^^^^^^^^^^^^^^^^^
+E   AttributeError: module 'inbox.regeln' has no attribute 'kurzfassung'
+___________ test_mail_betreff_und_erster_satz_ohne_anrede_und_zitat ____________
+tests/test_kurzfassung.py:47: in test_mail_betreff_und_erster_satz_ohne_anrede_und_zitat
+    assert kurz("Angebot Dachstuhl", text)["text"] == "Angebot Dachstuhl · anbei das Angebot."
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests/test_kurzfassung.py:15: in kurz
+    return regeln.kurzfassung(titel, text, kanal, richtung, art)
+           ^^^^^^^^^^^^^^^^^^
+E   AttributeError: module 'inbox.regeln' has no attribute 'kurzfassung'
+_____ test_mail_ohne_text_oder_mit_gleichem_satz_zeigt_den_betreff_einmal ______
+tests/test_kurzfassung.py:51: in test_mail_ohne_text_oder_mit_gleichem_satz_zeigt_den_betreff_einmal
+    assert kurz("Einladung Grillabend", "")["text"] == "Einladung Grillabend"
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests/test_kurzfassung.py:15: in kurz
+    return regeln.kurzfassung(titel, text, kanal, richtung, art)
+           ^^^^^^^^^^^^^^^^^^
+E   AttributeError: module 'inbox.regeln' has no attribute 'kurzfassung'
+_________________________________ test_marken __________________________________
+tests/test_kurzfassung.py:56: in test_marken
+    assert kurz("Backup fehlgeschlagen", "Siehe Anhang.", art="automatisch")["marke"] == "fehler"
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests/test_kurzfassung.py:15: in kurz
+    return regeln.kurzfassung(titel, text, kanal, richtung, art)
+           ^^^^^^^^^^^^^^^^^^
+E   AttributeError: module 'inbox.regeln' has no attribute 'kurzfassung'
+___ test_kurzfassung_von_claude_erscheint_und_verschwindet_nach_stimmt_nicht ___
+tests/test_kurzfassung.py:82: in test_kurzfassung_von_claude_erscheint_und_verschwindet_nach_stimmt_nicht
+    assert zeile(s, u)["claude"] is None and zeile(s, u)["regel"]["text"] == "Angebot Dachstuhl · Anbei das Angebot."
+           ^^^^^^^^^^^
+tests/test_kurzfassung.py:77: in zeile
+    return next(x for x in s.unterhaltungen()["unterhaltungen"] if x["id"] == u)["kurzfassung"]
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   KeyError: 'kurzfassung'
+____ test_kurzfassung_von_claude_fehlt_bei_fuer_claude_ausgenommenem_beleg _____
+tests/test_kurzfassung.py:93: in test_kurzfassung_von_claude_fehlt_bei_fuer_claude_ausgenommenem_beleg
+    assert zeile(s, u)["claude"] is None
+           ^^^^^^^^^^^
+tests/test_kurzfassung.py:77: in zeile
+    return next(x for x in s.unterhaltungen()["unterhaltungen"] if x["id"] == u)["kurzfassung"]
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   KeyError: 'kurzfassung'
+_________________________________ test_messung _________________________________
+tests/test_kurzfassung.py:98: in test_messung
+    assert s.kurzfassung_messung() == {"zeilen": 1, "mit_claude": 0, "verworfen": 0, "anteil_claude": 0.0, "anteil_stimmt_nicht": 0.0}
+           ^^^^^^^^^^^^^^^^^^^^^
+E   AttributeError: 'Speicher' object has no attribute 'kurzfassung_messung'
+__________________________ test_route_und_antwortform __________________________
+tests/test_kurzfassung.py:110: in test_route_und_antwortform
+    assert b["persoenlich_neu"]["unterhaltungen"][0]["kurzfassung"]["regel"]["art"] == "mail"
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   IndexError: list index out of range
+________________________ test_texte_in_beiden_sprachen _________________________
+tests/test_kurzfassung.py:119: in test_texte_in_beiden_sprachen
+    assert schluessel in texte_de.TEXTE and schluessel in texte_en.TEXTE, schluessel
+E   AssertionError: web.kurz.von_claude
+E   assert ('web.kurz.von_claude' in {'kanal.mail': 'E-Mail', 'kanal.whatsapp': 'WhatsApp', 'kanal.signal': 'Signal', 'kanal.imessage': 'iMessage', ...})
+E    +  where {'kanal.mail': 'E-Mail', 'kanal.whatsapp': 'WhatsApp', 'kanal.signal': 'Signal', 'kanal.imessage': 'iMessage', ...} = texte_de.TEXTE
+=========================== short test summary info ============================
+FAILED tests/test_kurzfassung.py::test_protokoll_ohne_fehler - AttributeError...
+FAILED tests/test_kurzfassung.py::test_protokoll_mit_fehler_nennt_die_erste_fehlerzeile_und_die_marke
+FAILED tests/test_kurzfassung.py::test_protokoll_mit_stufen_in_einer_zeile - ...
+FAILED tests/test_kurzfassung.py::test_normaler_text_mit_info_ist_kein_protokoll
+FAILED tests/test_kurzfassung.py::test_kurzer_chat_wortlich_langer_gekuerzt
+FAILED tests/test_kurzfassung.py::test_mail_betreff_und_erster_satz_ohne_anrede_und_zitat
+FAILED tests/test_kurzfassung.py::test_mail_ohne_text_oder_mit_gleichem_satz_zeigt_den_betreff_einmal
+FAILED tests/test_kurzfassung.py::test_marken - AttributeError: module 'inbox...
+FAILED tests/test_kurzfassung.py::test_kurzfassung_von_claude_erscheint_und_verschwindet_nach_stimmt_nicht
+FAILED tests/test_kurzfassung.py::test_kurzfassung_von_claude_fehlt_bei_fuer_claude_ausgenommenem_beleg
+FAILED tests/test_kurzfassung.py::test_messung - AttributeError: 'Speicher' o...
+FAILED tests/test_kurzfassung.py::test_route_und_antwortform - IndexError: li...
+FAILED tests/test_kurzfassung.py::test_texte_in_beiden_sprachen - AssertionEr...
+13 failed in 0.11s

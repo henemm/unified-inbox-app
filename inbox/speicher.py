@@ -2763,12 +2763,42 @@ class Speicher:
             "spaeter": self._spaeter_marke(z["id"], jetzt),
             "letzte": letzte and {"id": letzte["id"], "zeit": letzte["zeit"], "richtung": letzte["richtung"],
                                   "auszug": _auszug(letzte["text"] or letzte["betreff"]), "adresse": letzte["adresse"]},
+            "kurzfassung": {"regel": regeln.kurzfassung(z["titel"] or (letzte and letzte["betreff"]) or "",
+                                                         (letzte and letzte["text"]) or "", z["kanal"],
+                                                         letzte["richtung"] if letzte else "eingehend", z["art"]),
+                            "claude": self._kurzfassung_claude(z["id"])},
         } | ({} if fuer_claude else {"wichtig": self._wichtig(z["id"])})
 
     def _wichtig(self, unterhaltung_id: int) -> bool:
         """Hat der fremde Absender der Unterhaltung einen geltenden Handgriff „wichtig“ mit Wirkung (#207)?"""
         absender = self._handgriffe and self._absender_von(unterhaltung_id)  # ältere Datenbank: noch ohne Protokoll
         return bool(absender) and self._handgriff_offen("wichtig", absender=absender, mit_wirkung=True) is not None
+
+    def _kurzfassung_claude(self, unterhaltung_id: int) -> dict | None:
+        """Die geltende Zusammenfassung von Claude zur Unterhaltung als {id, text} oder nichts (#175). Sie fehlt auch, wenn
+        die Unterhaltung oder ein Beleg für Claude ausgenommen ist (Schutz wie bei `einordnungen`)."""
+        e = next((e for e in reversed(self.einordnungen(unterhaltung=unterhaltung_id, fuer_claude=True))
+                  if e["art"] == "zusammenfassung"), None)
+        return e and {"id": e["id"], "text": e["text"]}
+
+    def kurzfassung_messung(self, tage: int | None = None, jetzt: str | None = None) -> dict:
+        """Messung der Kurzfassung (#175), nur für den Betreiber: Zeilen des Eingangs im Zeitraum (letzte Nachricht in den
+        letzten `tage` Tagen, ohne `tage` alle), davon mit Kurzfassung von Claude und mit verworfener („Stimmt nicht“).
+        `anteil_claude` = mit_claude / zeilen; `anteil_stimmt_nicht` = verworfen / Zeilen, zu denen Claude je eine
+        Zusammenfassung geschrieben hat. `jetzt` nur für Proben."""
+        _, seit = self._zeitraum(tage, jetzt)
+        sql, werte = self._unterhaltung_filter(None, None, None, None, False, seit, None)
+        zeilen = [z["id"] for z in self.db.execute(sql, werte)]
+        mit_claude = verworfen = geschrieben = 0
+        for nummer in zeilen:
+            staende = {s[0] for s in self.db.execute("SELECT stand FROM einordnungen WHERE art = 'zusammenfassung'"
+                                                     " AND unterhaltung_id = ? AND wer = 'claude'", (nummer,))}
+            mit_claude += self._kurzfassung_claude(nummer) is not None
+            verworfen += "verworfen" in staende
+            geschrieben += bool(staende)
+        return {"zeilen": len(zeilen), "mit_claude": mit_claude, "verworfen": verworfen,
+                "anteil_claude": round(mit_claude / len(zeilen), 4) if zeilen else 0.0,
+                "anteil_stimmt_nicht": round(verworfen / geschrieben, 4) if geschrieben else 0.0}
 
     def _persoenlich_grund(self, z) -> str | None:
         """Warum die Unterhaltung zu „Persönlich“ zählt (`direkt`, `gruppe`, `absender`) oder `None`, wenn sie ausgeblendet ist."""
