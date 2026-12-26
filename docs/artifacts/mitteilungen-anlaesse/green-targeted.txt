@@ -1,0 +1,26 @@
+============================= test session starts ==============================
+platform darwin -- Python 3.13.18, pytest-9.2.0, pluggy-1.7.0
+rootdir: /Users/hem/Developer/unified-inbox-app/.claude/worktrees/mossy-moseying-treasure
+configfile: pytest.ini
+plugins: aiohttp-1.1.1, asyncio-1.5.0
+asyncio: mode=Mode.AUTO, debug=False, asyncio_default_fixture_loop_scope=function, asyncio_default_test_loop_scope=function
+collected 510 items
+
+tests/test_mitteilungen_anlaesse.py .................................... [  7%]
+......                                                                   [  8%]
+tests/test_oberflaeche_mitteilungen_anlaesse.py ........                 [  9%]
+tests/test_mitteilungen.py ............................................. [ 18%]
+...........                                                              [ 20%]
+tests/test_mitteilungen_dienst.py ........................               [ 25%]
+tests/test_speicher.py ................................................. [ 35%]
+.........                                                                [ 36%]
+tests/test_antworten_einstellungen.py ........................           [ 41%]
+tests/test_texte.py .......                                              [ 42%]
+tests/test_nachschlagen.py ............................................. [ 51%]
+...........................................                              [ 60%]
+tests/test_regeln.py ................................................... [ 70%]
+........................................................................ [ 84%]
+........................................................................ [ 98%]
+........                                                                 [100%]
+
+============================= 510 passed in 5.96s ==============================
