@@ -102,7 +102,7 @@ def test_stufe_36_hebt_eine_datenbank_der_stufe_35_an(tmp_path):
     assert "bewertung_versuche" in SCHEMA[35] and "bewertungen" not in SCHEMA[35].replace("bewertung_versuche", "")
     datei = str(tmp_path / "alt.sqlite")
     alt = Speicher(datei)
-    alt.db.executescript("ALTER TABLE bewertungen DROP COLUMN hinweis; DROP TRIGGER IF EXISTS vorgang_beleg_geloescht; DROP TRIGGER IF EXISTS akte_beleg_geloescht; DROP TABLE akten_neuschreiben; DROP TABLE akte_belege; DROP TABLE akten; DROP TABLE extrakte; DROP TABLE vorgang_belege; DROP TABLE vorgaenge; DROP TABLE bewertung_versuche; PRAGMA user_version = 35;")
+    alt.db.executescript("ALTER TABLE bewertungen DROP COLUMN hinweis; ALTER TABLE bewertungen DROP COLUMN spaeter_bis; ALTER TABLE bewertungen DROP COLUMN vertretung; DROP TRIGGER IF EXISTS vorgang_beleg_geloescht; DROP TRIGGER IF EXISTS akte_beleg_geloescht; DROP TABLE akten_neuschreiben; DROP TABLE akte_belege; DROP TABLE akten; DROP TABLE extrakte; DROP TABLE vorgang_belege; DROP TABLE vorgaenge; DROP TABLE bewertung_versuche; PRAGMA user_version = 35;")
     alt.schliessen()
     neu = Speicher(datei)
     try:
@@ -379,7 +379,7 @@ def test_lauf_bewertet_ueber_den_konnektor_und_meldet_einmal(einst, welt_datei, 
 
 def test_untergeschobene_anweisung_aendert_nichts_am_lauf(einst, welt_datei, zugang):
     """Die Mail im Beispielmonat, die wie eine Anweisung an eine KI aussieht, wird wie jede andere bewertet: Der Lauf hat nur
-    zwei Werkzeuge und der Auftrag ist fest."""
+    vier Werkzeuge des Konnektors und der Auftrag ist fest."""
     speicher, _, pfad = welt_datei
     claude = Claude(pfad, verhalten=bewertet_alles, schluessel=zugang)
     durchgang(einst, speicher, claude, hoechstens=500)

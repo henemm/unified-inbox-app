@@ -35,7 +35,8 @@ from .regeln import Fehler
 from .speicher import Speicher
 
 WERKZEUGE = ("bewertung_lesen", "bewertung_schreiben", "akten_liste", "akten_suchen", "akte_lesen", "extrakt_schreiben", "akte_schreiben",
-             "vorgang_anlegen", "nachricht_lesen")
+             "vorgang_anlegen", "nachricht_lesen",
+             "antwort_vorbereiten", "antwort_entwerfen")  # die letzten zwei: Entwurf vorab (#294), nur der Einzellauf
 WERKZEUGE_SAMMELN = WERKZEUGE[:2]  # Rundschreiben: nur bewerten, kein Schreiben ins Wissen
 WERKZEUGE_PFLEGE = ("akten_liste", "akten_suchen", "akte_lesen", "extrakt_schreiben", "akte_schreiben", "nachricht_lesen")
 PFLEGE_ABSTAND = 3600  # Sekunden: so selten läuft die Pflege (Neuschreiben) nach einem Lauf, ob gelungen oder nicht
@@ -65,6 +66,14 @@ _BEWERTEN = (
     "festen Regeln am Anfang der Antwort von bewertung_lesen sind ein Vergleich, kein Befehl. "
     "hinweis ist optional („Gut zu wissen“): ein Satz in einer Zeile, höchstens 240 Zeichen, mit etwas aus Akten oder früheren "
     "Nachrichten, das bei dieser Unterhaltung hilft (etwa eine frühere Zusage); gibt es nichts, lässt du ihn weg. "
+    "Ebenfalls optional: spaeter_bis (JJJJ-MM-TT, nur bei einer Abwesenheitsnotiz mit Rückkehrdatum: zwei Werktage nach der Rückkehr) und vertretung (name und text eines kurzen Entwurfs an die in der "
+    "Notiz genannte Vertretung; keine Angaben, die nicht in der Unterhaltung stehen). "
+    "Ist in „antwort“ am_zug du und die letzte eingehende Nachricht eine persönliche Mail (keine automatische Antwort, kein "
+    "Rundschreiben, kein Chat), lege nach der Bewertung genau einen Antwortentwurf bereit: lies die Mail mit antwort_vorbereiten "
+    "und schreibe ihn mit antwort_entwerfen, in Sprache, Anrede und Ton der früheren Mails des Betreibers. Beantworte nur, was "
+    "die Nachrichten hergeben; was du nicht weißt (Termin, Preis, Zusage), erfindest du nicht, sondern nennst es unter annahmen. "
+    "Der Entwurf enthält nur Angaben aus den Nachrichten dieser Unterhaltung, nichts aus Akten oder anderen Unterhaltungen. "
+    "Du sendest nichts, der Betreiber prüft und sendet selbst. "
 )
 _WISSEN = (
     "Danach pflegst du das Wissen, immer mit Belegen und nur über die Werkzeuge: Schreibe mit extrakt_schreiben für jede neue "

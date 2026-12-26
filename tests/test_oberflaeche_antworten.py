@@ -9,6 +9,7 @@ import email
 import email.policy
 import email.utils
 import json
+import re
 import socket
 from datetime import datetime, timedelta, timezone
 
@@ -103,7 +104,7 @@ async def oeffnen(s, unterhaltung: int):
 
 async def knoepfe(stelle) -> list[str]:
     """Die Namen der Knöpfe „Senden …“, „Bearbeiten“, „Verwerfen“ in der Reihenfolge der Seite."""
-    namen = {t("web.antwort.senden"), t("web.antwort.bearbeiten"), t("web.antwort.verwerfen")}
+    namen = {t("web.antwort.senden"), t("web.antwort.entwurf_senden"), t("web.antwort.bearbeiten"), t("web.antwort.verwerfen")}
     return [n.strip() for n in await stelle.locator("button").all_inner_texts() if n.strip() in namen]
 
 
@@ -123,7 +124,8 @@ def empfangen(smtp) -> email.message.EmailMessage:  # noqa: F811
 
 
 async def rueckfrage_oeffnen(s, stelle):
-    await stelle.get_by_role("button", name=t("web.antwort.senden"), exact=True).click()
+    # Unter einem Entwurf von Claude heißt der Knopf „Entwurf prüfen und senden“ (#294), bei der eigenen Antwort „Senden …“
+    await stelle.get_by_role("button", name=re.compile(f"^({re.escape(t('web.antwort.senden'))}|{re.escape(t('web.antwort.entwurf_senden'))})$")).click()
     frage = s.locator(RUECKFRAGE)
     await frage.wait_for()
     return frage
@@ -151,8 +153,8 @@ async def test_entwurf_von_claude_unter_der_mail(dienst, anna, browser):  # AC-1
         assert t("web.antwort.stil", name="Anna", merkmale=f"Sie · „{ANREDE}“ · „{GRUSS}“") in text
         stil = karte.get_by_role("link", name=t("web.antwort.stil_ansehen"))
         assert await stil.get_attribute("href") == f"#/personen/{person}"
-        assert await knoepfe(karte) == [t("web.antwort.senden"), t("web.antwort.bearbeiten"), t("web.antwort.verwerfen")]
-        senden = karte.get_by_role("button", name=t("web.antwort.senden"), exact=True)
+        assert await knoepfe(karte) == [t("web.antwort.entwurf_senden"), t("web.antwort.bearbeiten"), t("web.antwort.verwerfen")]
+        senden = karte.get_by_role("button", name=t("web.antwort.entwurf_senden"), exact=True)
         assert "haupt" in (await senden.get_attribute("class") or "").split()
         # Der Beleg springt zur belegten Nachricht.
         await karte.get_by_role("button", name=t("web.antwort.beleg_eins", n=1)).click()
@@ -297,10 +299,10 @@ async def test_schutzkarte(dienst, anna, browser):  # AC-6
         assert t("web.antwort.pruefen") in inhalt
         assert t("web.antwort.fund.adresse", wert=FREMD) in inhalt
         assert t("web.antwort.empfaenger_bleibt", name="Anna Beispiel") in inhalt
-        assert await knoepfe(karte) == [t("web.antwort.bearbeiten"), t("web.antwort.verwerfen"), t("web.antwort.senden")]
+        assert await knoepfe(karte) == [t("web.antwort.bearbeiten"), t("web.antwort.verwerfen"), t("web.antwort.entwurf_senden")]
         bearbeiten = karte.get_by_role("button", name=t("web.antwort.bearbeiten"))
         assert "haupt" in (await bearbeiten.get_attribute("class") or "").split()
-        assert "haupt" not in (await karte.get_by_role("button", name=t("web.antwort.senden"), exact=True).get_attribute("class") or "").split()
+        assert "haupt" not in (await karte.get_by_role("button", name=t("web.antwort.entwurf_senden"), exact=True).get_attribute("class") or "").split()
         # Die Schutzkarte steht über den Knöpfen.
         assert (await schutz.bounding_box())["y"] < (await bearbeiten.bounding_box())["y"]
         await bearbeiten.click()

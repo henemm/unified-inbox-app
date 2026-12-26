@@ -196,6 +196,7 @@ function bewertungsMarken(u) {
     else if (a.reaktion === 'zusage' && a.am_zug === 'niemand') marken.push(['ok', t('web.marke.zusage_erledigt')]);
     else marken.push(['', wort]);
   }
+  if (u.entwurf_bereit) marken.push(['bereit', t('web.marke.entwurf_bereit')]);  // Entwurf vorab (#294)
   const frist = b.kernpunkte.filter((k) => k.art === 'frist').sort((x, y) => (x.datum < y.datum ? -1 : 1))[0];
   if (frist) marken.push(['frist', fmt(t('web.marke.frist'), { tag: tagText(frist.datum) })]);
   const termin = b.kernpunkte.find((k) => k.art === 'termin');
@@ -513,12 +514,16 @@ function handgriffLeiste(stelle, unt, auffrischen) {
   stelle.handgriff = null;
   if (!einGegenueber(unt)) return stelle.replaceChildren();
   const fehler = ort();
+  const vorschlag = unt.bewertung?.spaeter_bis && new Date(unt.bewertung.spaeter_bis + 'T08:00:00') > new Date() ? unt.bewertung.spaeter_bis : null;
+  const bis = vorschlag;  // nur solange der Vorschlag in der Zukunft liegt, sonst das gewohnte Blatt  // Vorschlag aus der Bewertung (#294): ein Tipp legt auf diesen Tag, 8 Uhr
   const knoepfe = ['erledigt', 'spaeter', unt.wichtig ? 'nicht_mehr_wichtig' : 'wichtig', unt.persoenlich ? 'nicht_persoenlich' : 'doch_persoenlich'].map((art) => {
-    const k = el('button', { type: 'button', class: 'knapp', 'data-art': art, text: t('web.handgriff.' + art) });
+    const k = el('button', { type: 'button', class: 'knapp', 'data-art': art,
+      text: art === 'spaeter' && bis ? fmt(t('web.handgriff.spaeter_bis'), { tag: tagText(bis) }) : t('web.handgriff.' + art) });
     k.addEventListener('click', () => stelle.handgriff(art));
     return k;
   });
   stelle.handgriff = async (art) => {
+    if (art === 'spaeter' && bis) return leisteSpaeter(unt, { bis: ortszeit(new Date(bis + 'T08:00:00')) }, fehler, auffrischen);
     if (art === 'spaeter') return spaeterBlatt(unt, (angaben, ort) => leisteSpaeter(unt, angaben, ort, auffrischen));
     const fokus = stelle.contains(document.activeElement);
     const platz = knoepfe.indexOf(document.activeElement);
@@ -1118,8 +1123,32 @@ function nachricht(n, auszug = false) {
 // Karte mit der Bewertung von Claude am Anfang der Unterhaltung (#293, Entwurf A): bei einer Antwort auf den Betreiber
 // Beantwortet, Offen, Am Zug und Nächster Schritt, sonst die Kernpunkte; darunter Warum, die Handgriffe der Unterhaltung
 // (`leiste`, mit „Später“), „Stimmt nicht“ und die Belege. `fuellen` setzt Datum im Kopf und Belege ein, sobald die Nachrichten geladen sind.
+function vertretungBlock(v) {
+  const meldung = el('span', { class: 'klein', role: 'status' });
+  const kopieren = el('button', { type: 'button', class: 'knapp', text: t('web.vertretung.kopieren') });
+  kopieren.addEventListener('click', async () => {
+    try {
+      await navigator.clipboard.writeText(v.text);
+      meldung.textContent = t('web.vertretung.kopiert');
+    } catch {
+      meldung.textContent = t('web.fehler');
+    }
+  });
+  return el('section', { class: ['entwurf', 'vertretung'], hidden: '', 'aria-label': fmt(t('web.vertretung.titel'), { name: v.name }) },
+    el('p', { class: 'klein' }, el('strong', { text: fmt(t('web.vertretung.titel'), { name: v.name }) }), ' ', el('span', { class: 'zeichen', text: t('web.antwort.von_claude') })),
+    el('p', { class: 'entwurf-text', text: v.text }), el('p', { class: 'klein', text: fmt(t('web.vertretung.hinweis'), { name: v.name }) }),
+    el('div', { class: 'knoepfe' }, kopieren, meldung));
+}
+
 function bewertungKarte(unt, { springen, leiste, geladen, verworfen, fehler }) {
   const b = unt.bewertung;
+  const platz = el('div', { class: 'entwurf-platz' });  // der Entwurf, der vorab bereitliegt (#294), von antwortenZeigen gefüllt
+  const vertretung = b.vertretung ? vertretungBlock(b.vertretung) : null;
+  const vertretungKnopf = vertretung && el('button', { type: 'button', class: 'knapp', 'aria-expanded': 'false', text: t('web.vertretung.schreiben') });
+  vertretungKnopf?.addEventListener('click', () => {
+    vertretung.hidden = !vertretung.hidden;
+    vertretungKnopf.setAttribute('aria-expanded', String(!vertretung.hidden));
+  });
   const kopf = el('p', { class: 'kopf' }, el('span', { class: 'claude', 'aria-hidden': 'true', text: '✦ ' }), el('b'));
   const reihen = el('dl');
   const reihe = (name, inhalt) => reihen.append(el('dt', { text: name }), el('dd', {}, ...[].concat(inhalt)));
@@ -1139,7 +1168,8 @@ function bewertungKarte(unt, { springen, leiste, geladen, verworfen, fehler }) {
     el('p', { class: 'warum' }, el('b', { text: t('web.bewertung.warum') + ': ' }), b.grund),
     // „Gut zu wissen“ (Entwurf A): erscheint, sobald die Bewertung einen Hinweis liefert (#294/#295), sonst ausgeblendet.
     ...(b.hinweis ? [el('p', { class: ['warum', 'hinweis'] }, el('b', { text: t('web.bewertung.hinweis') + ': ' }), b.hinweis)] : []),
-    el('div', { class: 'knoepfe' }, leiste, stimmtNicht), belege);
+    platz, ...(vertretung ? [vertretung] : []),
+    el('div', { class: 'knoepfe' }, leiste, ...(vertretungKnopf ? [vertretungKnopf] : []), stimmtNicht), belege);
   stimmtNicht.addEventListener('click', async () => {
     stimmtNicht.disabled = true;
     try {
@@ -1173,7 +1203,7 @@ function bewertungKarte(unt, { springen, leiste, geladen, verworfen, fehler }) {
     }));
   }
   fuellen();
-  return { karte: k, fuellen };
+  return { karte: k, fuellen, platz };
 }
 
 // „Ich warte auf Antwort“ (letzte Nachricht von mir) und „Erledigt, keine Antwort nötig“ (letzte an mich), nur bei
@@ -1227,7 +1257,7 @@ function seiteUnterhaltung(nummer, anNachricht = '') {
   let mitAuszug = false;  // bewertete Unterhaltung: Verlauf als Auszüge (#293)
   let bewertung = null;  // Karte mit der Bewertung (#293)
   const gesendet = new Map();  // Nachricht → Eintrag im Ausgang der eben gesendeten Antwort
-  const antworten = () => antwortenZeigen({ unt: daten, verlauf, geladen: () => geladen, gesendet, springen, neu: neuZeichnen })
+  const antworten = () => antwortenZeigen({ unt: daten, verlauf, geladen: () => geladen, gesendet, springen, neu: neuZeichnen, platz: () => bewertung?.platz })
     .catch(() => { fehler.fehler(t('web.fehler')); });
 
   async function neuZeichnen() {
@@ -1392,10 +1422,10 @@ function antwortStilZeile(n, stil) {
 }
 
 // „Senden …“ mit Rückfrage; ein neuer Einmal-Schlüssel je geöffneter Rückfrage, ein zweiter Tipp sendet nicht erneut.
-function sendenMitRueckfrage(c, n, meldung, entwurfHolen) {
+function sendenMitRueckfrage(c, n, meldung, entwurfHolen, knopf = t('web.antwort.senden')) {
   let schluessel = '';
   let laufend = null;
-  const w = rueckfrage({ id: 'rueckfrage-' + n.id, knopf: t('web.antwort.senden'), frage: t('web.antwort.rueckfrage'),
+  const w = rueckfrage({ id: 'rueckfrage-' + n.id, knopf, frage: t('web.antwort.rueckfrage'),
     ja: t('web.antwort.senden_jetzt'), nein: t('web.antwort.abbrechen'), tun: (ja) => (laufend ??= (async () => {
       ja.disabled = true;
       try {
@@ -1440,7 +1470,7 @@ function entwurfKnoepfe(c, n, e, k, meldung, bearbeiten) {
   });
   if (e.veraltet) return el('div', { class: 'knoepfe' }, verwerfen);
   const pruefen = e.funde.length > 0;
-  const sendenWeg = sendenMitRueckfrage(c, n, meldung, async () => e);
+  const sendenWeg = sendenMitRueckfrage(c, n, meldung, async () => e, t('web.antwort.entwurf_senden'));
   if (!pruefen) sendenWeg.querySelector('button').classList.add('haupt');
   const b = knopfAntwort(t('web.antwort.bearbeiten'), pruefen, bearbeiten);
   return el('div', { class: 'knoepfe' }, ...(pruefen ? [b, verwerfen, sendenWeg] : [sendenWeg, b, verwerfen]));
@@ -1512,7 +1542,10 @@ function gesendetZeile(eintrag) {
 // erscheint erst mit „Frühere Nachrichten anzeigen“.
 async function antwortenZeigen(c) {
   for (const x of c.verlauf.querySelectorAll('.entwurf, .eigene-antwort, .gesendet-zeile')) x.remove();
+  const platz = c.platz?.();  // Karte mit Bewertung: der Entwurf zur neuesten eingehenden Mail steht dort (#294)
+  platz?.replaceChildren();
   const mails = c.geladen();
+  const neueste = mails.findLast((n) => n.richtung === 'eingehend');
   const ids = (c.unt.entwuerfe ?? []).filter((id) => mails.some((n) => n.id === id));
   const offen = (await Promise.all(ids.map((id) => holen(`/api/nachrichten/${id}/entwuerfe`))))
     .flatMap((l) => l.entwuerfe.filter((e) => e.zustand === 'offen'));
@@ -1527,7 +1560,10 @@ async function antwortenZeigen(c) {
   for (const n of mails.filter((m) => m.von && (m === juengste || c.gesendet.has(m.id) || offen.some((e) => e.nachricht === m.id)))) {
     const stil = await stilVon(n);
     const unter = offen.filter((e) => e.nachricht === n.id);
-    const teile = unter.map((e) => (e.herkunft === 'claude' ? entwurfKarte(c, n, e, stil) : eigeneAntwort(c, n, stil, e)));
+    const inKarte = platz && n === neueste;
+    const teile = unter.filter((e) => !(inKarte && e.herkunft === 'claude'))
+      .map((e) => (e.herkunft === 'claude' ? entwurfKarte(c, n, e, stil) : eigeneAntwort(c, n, stil, e)));
+    if (inKarte) platz.append(...unter.filter((e) => e.herkunft === 'claude').map((e) => entwurfKarte(c, n, e, stil)));
     if (c.gesendet.has(n.id)) teile.unshift(gesendetZeile(c.gesendet.get(n.id)));
     else if (n === juengste && !unter.length) teile.push(eigeneAntwort(c, n, stil, null));
     c.verlauf.querySelector(`.nachricht[data-id="${n.id}"]`)?.after(...teile);
@@ -2513,7 +2549,7 @@ function ladefehler(hinweise, seite, laden, text) {
 // „Wartet auf dich“: wie die Zeile im Eingang, dazu die Marke, wenn ein Antwort-Entwurf bereitliegt (#120).
 function zeileWartet(u) {
   const li = zeile(u);
-  if (u.entwurf_bereit) li.querySelector('.kopf').append(' ', el('span', { class: 'marke-entwurf', text: t('web.heute.marke_entwurf') }));
+  if (u.entwurf_bereit && !u.bewertung) li.querySelector('.kopf').append(' ', el('span', { class: 'marke-entwurf', text: t('web.heute.marke_entwurf') }));
   return li;
 }
 

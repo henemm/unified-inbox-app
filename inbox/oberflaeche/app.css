@@ -875,3 +875,9 @@ button.sammel.satz { background: var(--tint); border-color: var(--tint); }
 .einordnung.bewertung .belege button.beleg { margin: 0; padding: 0 4px; font-size: 14px; font-weight: 400; text-decoration: underline; background: none; border: 0; border-radius: 0; }
 .nachricht .auszug { margin-bottom: 0; }
 .nachricht button.original-knopf { font-size: 13px; min-height: 44px; }
+
+/* Entwurf vorab in der Karte der Bewertung (#294) */
+.bewertung .entwurf-platz:not(:empty) { margin-top: 12px; }
+ul.eingang .marke.bereit { color: #fff; background: var(--ac); }
+.bewertung .entwurf.vertretung { margin-top: 12px; }
+@media (prefers-color-scheme: dark) { ul.eingang .marke.bereit { color: #0E1A16; } }

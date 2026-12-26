@@ -19,6 +19,7 @@ import urllib.request
 ERLAUBT = ",".join("mcp__inbox__" + w for w in (
     "bewertung_lesen", "bewertung_schreiben", "akten_liste", "akten_suchen", "akte_lesen", "extrakt_schreiben", "akte_schreiben",
     "vorgang_anlegen", "nachricht_lesen"))
+ERLAUBT_EINZEL = ERLAUBT + ",mcp__inbox__antwort_vorbereiten,mcp__inbox__antwort_entwerfen"  # Entwurf vorab (#294): der Einzellauf
 
 
 def wert(argv: list[str], name: str) -> str | None:
@@ -27,7 +28,7 @@ def wert(argv: list[str], name: str) -> str | None:
 
 def pruefen(argv: list[str]) -> None:
     if (argv[1:2] != ["-p"] or wert(argv, "--tools") != "" or "--strict-mcp-config" not in argv or wert(argv, "--setting-sources") != ""
-            or wert(argv, "--permission-mode") != "dontAsk" or not set(wert(argv, "--allowedTools").split(",")) <= set(ERLAUBT.split(","))
+            or wert(argv, "--permission-mode") != "dontAsk" or not set(wert(argv, "--allowedTools").split(",")) <= set(ERLAUBT_EINZEL.split(","))
             or "mcp__inbox__bewertung_lesen" not in wert(argv, "--allowedTools")
             or "--dangerously-skip-permissions" in argv):
         sys.exit(2)

@@ -341,7 +341,7 @@ async def test_ausgang_ansehen_nach_dem_senden(dienst, erika, smtp):  # AC-11  #
     async with seite(dienst, BROWSER, HANDY, angemeldet=True, pfad=f"/#/unterhaltung/{unterhaltung}") as s:
         karte = s.locator(KARTE)
         await karte.wait_for()
-        await karte.get_by_role("button", name=t("web.antwort.senden"), exact=True).click()
+        await karte.get_by_role("button", name=t("web.antwort.entwurf_senden"), exact=True).click()
         frage = s.locator(RUECKFRAGE)
         await frage.get_by_role("button", name=t("web.antwort.senden_jetzt"), exact=True).click()
         zeile = s.locator(GESENDET)

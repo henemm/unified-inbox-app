@@ -114,6 +114,7 @@ ANTWORTEN = {
     "web.antwort.stil": "Im Stil mit {name}: {merkmale}",
     "web.antwort.stil_ansehen": "Stil ansehen",
     "web.antwort.senden": "Senden …",
+    "web.antwort.entwurf_senden": "Entwurf prüfen und senden",
     "web.antwort.bearbeiten": "Bearbeiten",
     "web.antwort.verwerfen": "Verwerfen",
     "web.antwort.rueckfrage": "Diese Mail jetzt senden?",

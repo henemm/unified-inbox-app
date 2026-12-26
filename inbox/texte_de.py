@@ -397,6 +397,14 @@ TEXTE = {
     "web.antwort.annahme": "Annahme von Claude: {annahme} Stimmt das nicht, ändere den Text.",
     "web.antwort.stil": "Im Stil mit {name}: {merkmale}",
     "web.antwort.stil_ansehen": "Stil ansehen",
+    "web.marke.entwurf_bereit": "Entwurf liegt bereit",
+    "web.handgriff.spaeter_bis": "Später bis {tag}",
+    "web.antwort.entwurf_senden": "Entwurf prüfen und senden",
+    "web.vertretung.schreiben": "An Vertretung schreiben",
+    "web.vertretung.titel": "Entwurf an die Vertretung ({name})",
+    "web.vertretung.hinweis": "Wird nicht gesendet: Du kannst den Text kopieren und selbst an {name} schicken.",
+    "web.vertretung.kopieren": "Text kopieren",
+    "web.vertretung.kopiert": "Kopiert.",
     "web.antwort.senden": "Senden …",
     "web.antwort.bearbeiten": "Bearbeiten",
     "web.antwort.verwerfen": "Verwerfen",
@@ -968,7 +976,7 @@ TEXTE["web.stil.knapp.lang"] = "lang"
 # Bewertung beim Eingang (#291)
 TEXTE.update({
     "konnektor.werkzeug.bewertung_lesen": "Eine Unterhaltung zum Bewerten lesen: zuerst die Fakten aus festen Regeln (Art, wartet auf dich, du hast geschrieben, letzte eingehende Nachricht automatisch, Kurzfassung der Regeln), dann deine geltende Bewertung, falls es eine gibt, dann die Nachrichten wie bei unterhaltung_lesen. Angaben: unterhaltung, weiter.",
-    "konnektor.werkzeug.bewertung_schreiben": "Eine Unterhaltung bewerten: kurzfassung (ein Satz, höchstens 160 Zeichen, mit Tag, Uhrzeit, Betrag, Namen), einschaetzung (wartet_auf_dich, antwort_auf_dich, zur_kenntnis, rundschreiben, meldung, meldung_braucht_dich), wichtig (ja oder nein), grund (höchstens 500 Zeichen), kernpunkte (bis 8, je art frage, bitte, frist mit datum JJJJ-MM-TT, termin mit stand vorgeschlagen, vereinbart oder verschoben, zusage oder anhang, und text) und belege (Nummern von 1 bis 20 Nachrichten dieser Unterhaltung). Hat der Betreiber in der Unterhaltung geschrieben und kam eine Antwort, bewertest du sie mit antwort (beantwortet ja, teilweise oder nein; reaktion zusage, absage, rueckfrage, info, abwesend, zustellfehler oder eingangsbestaetigung; am_zug du, andere oder niemand; naechster_schritt; offen). Optional hinweis („Gut zu wissen“, ein Satz in einer Zeile, höchstens 240 Zeichen): etwas aus Akten oder früheren Nachrichten, das hier hilft, etwa eine frühere Zusage; ohne Anlass lässt du ihn weg. Gilt sofort, ersetzt deine frühere Bewertung dieser Unterhaltung, ist als von Claude gekennzeichnet und löst nichts aus.",
+    "konnektor.werkzeug.bewertung_schreiben": "Eine Unterhaltung bewerten: kurzfassung (ein Satz, höchstens 160 Zeichen, mit Tag, Uhrzeit, Betrag, Namen), einschaetzung (wartet_auf_dich, antwort_auf_dich, zur_kenntnis, rundschreiben, meldung, meldung_braucht_dich), wichtig (ja oder nein), grund (höchstens 500 Zeichen), kernpunkte (bis 8, je art frage, bitte, frist mit datum JJJJ-MM-TT, termin mit stand vorgeschlagen, vereinbart oder verschoben, zusage oder anhang, und text) und belege (Nummern von 1 bis 20 Nachrichten dieser Unterhaltung). Hat der Betreiber in der Unterhaltung geschrieben und kam eine Antwort, bewertest du sie mit antwort (beantwortet ja, teilweise oder nein; reaktion zusage, absage, rueckfrage, info, abwesend, zustellfehler oder eingangsbestaetigung; am_zug du, andere oder niemand; naechster_schritt; offen). Optional hinweis („Gut zu wissen“, ein Satz in einer Zeile, höchstens 240 Zeichen): etwas aus Akten oder früheren Nachrichten, das hier hilft, etwa eine frühere Zusage; ohne Anlass lässt du ihn weg. Optional: spaeter_bis (JJJJ-MM-TT: bis wann „Später“ vorgeschlagen wird, etwa zwei Werktage nach der Rückkehr eines Abwesenden) und vertretung (name und text eines Entwurfs an eine in der Nachricht genannte Vertretung; er wird nie gesendet, der Betreiber kann ihn nur kopieren). Gilt sofort, ersetzt deine frühere Bewertung dieser Unterhaltung, ist als von Claude gekennzeichnet und löst nichts aus.",
     "konnektor.bewertung.kopf": "Bewertung {nummer} von Claude",
     "konnektor.bewertung.hinweis": "Gut zu wissen: {hinweis}",
     "konnektor.vorgang.angelegt": "Vorgang {nummer} angelegt; er gilt ab jetzt. Ordne ihm Auszüge zu und schreibe seine Akte.",
