@@ -119,6 +119,8 @@ Web-Push von Hand, Anlässe:
 
 Die Mitteilung selbst enthält **keinen Nachrichtentext**, nur den Anlass, weil Mitteilungen über die Dienste von Apple und Google laufen und auf dem Sperrbildschirm stehen.
 
+**Schnittstelle (#26, Teil 1b):** nur mit Sitzung, der Schlüssel der Instanz genügt nicht (ein Abo gehört einem Gerät). `GET /api/mitteilungen` meldet `verfuegbar` (nur mit `INBOX_ADRESSE`), den öffentlichen Schlüssel und ob dieses Gerät angemeldet ist. `POST /api/mitteilungen/anmelden` (`endpoint`, `p256dh`, `auth`, wie `PushSubscription.toJSON()` sie trägt), `…/abmelden` und `…/probe` (nur an dieses Gerät; Antwort `gesendet`, `entfernt`, `fehler`, `grund`). Ein ungültiger Endpunkt oder Schlüssel ist `eingabe` (400), fehlende Adresse `mitteilung_aus` (409). Von Hand: `python -m inbox mitteilung probe` sendet an alle angemeldeten Geräte; Ausgang 0 nur, wenn mindestens eines die Probe angenommen hat.
+
 ## Hinweise
 
 Alle Hinweise kommen aus gemeinsamen Bausteinen in `inbox/oberflaeche/hinweise.js`, geordnet nach Reichweite (Entwurf „Richtung A“, #62; Spec `docs/specs/fast/web-app-hinweise.md`, #86):

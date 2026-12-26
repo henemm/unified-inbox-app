@@ -24,12 +24,14 @@ from . import abruf_kalender, abruf_linkedin, abruf_mail, annahme_imessage, konn
 from .anmeldung import Anmeldung
 from .bremse import HAEUFUNG_FEHLER, HAEUFUNG_FENSTER, Bremse, Haeufung, herkunft, kurzwert
 from .einstellungen import Einstellungen
+from .mitteilungen import Mitteilungen
 from .regeln import Fehler
 from .speicher import Speicher
 
 SPEICHER = web.AppKey("speicher", Speicher)
 EINSTELLUNGEN = web.AppKey("einstellungen", Einstellungen)
 ANMELDUNG = web.AppKey("anmeldung", Anmeldung)
+MITTEILUNGEN = web.AppKey("mitteilungen", Mitteilungen)  # Web-Push auf dem Gerät (#26)
 SUCHE = web.AppKey("suche", object)  # die Suchfunktion für „Wer ist das?“ (`nachschlagen.suche_claude`, in Tests ein Ersatz)
 NACHSCHLAGEN_LAEUFT = web.AppKey("nachschlagen_laeuft", set)  # Personen, zu denen gerade nachgeschlagen wird
 ENTWURF_SENDET = web.AppKey("entwurf_sendet", set)  # Entwürfe, die gerade gesendet werden (Sperre je Entwurf, #201)
@@ -41,7 +43,7 @@ HERKUNFT = web.RequestKey("herkunft", str)  # Herkunft der Anfrage (inbox/bremse
 BREMSE_ENG = web.AppKey("bremse_eng", Bremse)
 BREMSE_WEIT = web.AppKey("bremse_weit", Bremse)
 HAEUFUNG = web.AppKey("haeufung", Haeufung)  # Fehlanmeldungen je Herkunft für die Meldung (#177)
-_STATUS = {"unbekannt": 404, "anmeldung": 401, "nur_sitzung": 403, "letztes_geraet": 409, "nur_lesen": 409, "zu_viele": 429,
+_STATUS = {"unbekannt": 404, "anmeldung": 401, "nur_sitzung": 403, "letztes_geraet": 409, "nur_lesen": 409, "mitteilung_aus": 409, "zu_viele": 429,
            "intern": 500}
 RETRY_LAEUFT = 2  # Sekunden bis zum nächsten Versuch, wenn derselbe Aufruf noch läuft
 _LOG = logging.getLogger("inbox.dienst")
@@ -918,6 +920,53 @@ def _anmeldung_einhaengen(app: web.Application) -> None:
     app.router.add_get("/api/anmeldung/geraete", anmeldung_geraete, expect_handler=_erwartung)
 
 
+async def _geraet(anfrage: web.Request) -> int:
+    """Nummer des Passkeys der Sitzung; der Schlüssel der Instanz hat kein Gerät und bekommt `nur_sitzung`."""
+    passkey = anfrage.app[ANMELDUNG].sitzung_pruefen(_nur_sitzung(anfrage))
+    if passkey is None:  # die Sitzung endete gerade
+        raise Fehler("anmeldung")
+    return passkey
+
+
+async def mitteilungen_stand(anfrage: web.Request) -> web.Response:
+    """Ob Mitteilungen verfügbar sind, der öffentliche Schlüssel dazu und ob dieses Gerät angemeldet ist."""
+    _angaben(anfrage, set())
+    passkey, mt = await _geraet(anfrage), anfrage.app[MITTEILUNGEN]
+    if not mt.verfuegbar():
+        return _antwort({"verfuegbar": False, "schluessel": None, "angemeldet": False})
+    return _antwort({"verfuegbar": True, "schluessel": mt.oeffentlicher_schluessel(), "angemeldet": mt.angemeldet(passkey)})
+
+
+async def mitteilungen_anmelden(anfrage: web.Request) -> web.Response:
+    passkey, mt = await _geraet(anfrage), anfrage.app[MITTEILUNGEN]
+    daten = await _koerper(anfrage, {"endpoint", "p256dh", "auth"})
+    try:
+        mt.anmelden(passkey, daten.get("endpoint"), daten.get("p256dh"), daten.get("auth"))
+    except ValueError as f:
+        raise Fehler("mitteilung_aus" if str(f) == "nicht_verfuegbar" else "eingabe") from None
+    return _antwort({"ok": True})
+
+
+async def mitteilungen_abmelden(anfrage: web.Request) -> web.Response:
+    passkey = await _geraet(anfrage)
+    await _koerper(anfrage, set())
+    anfrage.app[MITTEILUNGEN].abmelden(passkey)
+    return _antwort({"ok": True})
+
+
+async def mitteilungen_probe(anfrage: web.Request) -> web.Response:
+    """Sendet die Probe nur an das Abo dieses Geräts."""
+    passkey = await _geraet(anfrage)
+    await _koerper(anfrage, set())
+    return _antwort(await anfrage.app[MITTEILUNGEN].senden("probe", nur_passkey_id=passkey))
+
+
+def _mitteilungen_einhaengen(app: web.Application) -> None:
+    app.router.add_get("/api/mitteilungen", mitteilungen_stand, expect_handler=_erwartung)
+    for pfad, handler in (("anmelden", mitteilungen_anmelden), ("abmelden", mitteilungen_abmelden), ("probe", mitteilungen_probe)):
+        app.router.add_post("/api/mitteilungen/" + pfad, handler, expect_handler=_erwartung)
+
+
 async def _oauth_eingabe(anfrage: web.Request):
     """JSON-Inhalt einer Anfrage an die Anmeldung der Claude-App; Unlesbares ist eine Abweisung nach dem Verfahren."""
     try:
@@ -993,9 +1042,9 @@ async def _gruppen_aufraeumen(speicher: Speicher) -> None:
 
 
 def app_bauen(einstellungen: Einstellungen, speicher: Speicher | None = None, verbinden=None, uhr=None, internetsuche=None,
-              smtp_verbinden=None) -> web.Application:
+              smtp_verbinden=None, mitteilung_sender=None) -> web.Application:
     """Baut den Dienst. Für jedes Postfach aus den Einstellungen gibt es danach ein Konto, und mit dem Dienst läuft sein
-    Abruf im Hintergrund. `verbinden` ersetzt in Tests die Verbindung zum Mail-Server (IMAP), `smtp_verbinden` die zum Versand, `uhr` die Zeit der Anmeldung, `internetsuche` die Suche im Internet. Kein Zugriffsprotokoll (es nennte
+    Abruf im Hintergrund. `verbinden` ersetzt in Tests die Verbindung zum Mail-Server (IMAP), `smtp_verbinden` die zum Versand, `mitteilung_sender` den Versand der Mitteilungen, `uhr` die Zeit der Anmeldung, `internetsuche` die Suche im Internet. Kein Zugriffsprotokoll (es nennte
     Adressen und Suchwörter); daneben, wenn eingestellt, der Empfangsweg der iMessage-Annahme."""
     app = web.Application(middlewares=[_fehler, _zugang], client_max_size=256 * 1024, handler_args={"access_log": None})
     app[EINSTELLUNGEN] = einstellungen
@@ -1008,6 +1057,7 @@ def app_bauen(einstellungen: Einstellungen, speicher: Speicher | None = None, ve
     app[NACHSCHLAGEN_LAEUFT] = set()
     app[ENTWURF_SENDET] = set()
     app[ANMELDUNG] = Anmeldung(speicher, einstellungen.adresse, uhr=uhr)
+    app[MITTEILUNGEN] = Mitteilungen(speicher, einstellungen.adresse, sender=mitteilung_sender, uhr=uhr)
     app[BREMSE_ENG] = Bremse(je_minute=10, vorrat=5, uhr=uhr)
     app[BREMSE_WEIT] = Bremse(je_minute=600, vorrat=100, uhr=uhr)
     app[OAUTH] = oauth.Oauth(speicher, app[ANMELDUNG], einstellungen.adresse, uhr=uhr)
@@ -1082,6 +1132,7 @@ def app_bauen(einstellungen: Einstellungen, speicher: Speicher | None = None, ve
                           ("/api/meldungen/{id}/quittieren", meldung_quittieren), ("/api/unterhaltungen/{id}/handgriff", handgriff),
                           ("/api/handgriffe/{id}/zurueck", handgriff_zurueck), ("/api/antworten/aendern", antworten_aendern)):
         app.router.add_post(pfad, handler, expect_handler=_erwartung)
+    _mitteilungen_einhaengen(app)
     _anmeldung_einhaengen(app)
     _oauth_einhaengen(app)
     seiten.einhaengen(app, _erwartung)

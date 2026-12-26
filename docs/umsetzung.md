@@ -1157,3 +1157,9 @@ Spec: `docs/specs/fast/morgen-antworten-vorbereiten.md` (#122, Teil von #9). Kei
 - **Hinweis offener Entwurf:** `wartet_auf_mich`/`ich_warte` mit `fuer_claude` setzen `entwurf_bereit: true` bei einem offenen, nicht veralteten Entwurf (gleich welcher Herkunft); für den Betreiber und ohne Entwurf fehlt das Feld. `offenes_lesen` zeigt dann unter der Kopfzeile `konnektor.entwurf.bereit` („Entwurf liegt schon bereit.“) und nimmt optional `anzahl` an.
 - **Tests:** `tests/test_morgen.py` (Schalter, Befehlszeile, Probelauf mit Höchstzahl), `tests/test_antwort_konnektor.py` (Hinweis).
 - **Offen (AC-7):** auf der Instanz eingeschaltet und den ersten echten Morgen geprüft, nur Zahlen ins Issue.
+
+## Stand der Technik nach Web-Push Teil 1b (#179, Teil von #26)
+
+- `inbox/dienst.py`: vier Routen mit Sitzung unter `/api/mitteilungen` (Stand, anmelden, abmelden, Probe), Schlüssel der Instanz bekommt `nur_sitzung`; `app_bauen(…, mitteilung_sender=…)` tauscht den Versand in Tests. `python -m inbox mitteilung probe` (`inbox/__main__.py`) sendet die Probe an alle Geräte mit Abo.
+- Neue Texte (Deutsch und Englisch): `fehler.mitteilung_aus`, `betrieb.mitteilung_*`. Tests: `tests/test_mitteilungen_dienst.py`.
+- Noch offen in #26: Service Worker, Schalter unter Einstellungen › Dieses Gerät, `docs/sicherheit.md`.
