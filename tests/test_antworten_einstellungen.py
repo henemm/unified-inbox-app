@@ -100,7 +100,7 @@ def verlauf(speicher) -> int:
 # ---- Speicher und Schema ---------------------------------------------------------------------------------------------
 
 def test_stufe_27_legt_app_einstellungen_an(speicher):
-    assert len(speicher_modul.SCHEMA) >= 27  # spätere Stufen hängen sich an (#76: Stufe 28)
+    assert len(speicher_modul.SCHEMA) >= 27  # spätere Stufen hängen sich an (#76: Stufe 28, #27: Stufe 29)
     assert "app_einstellungen" in speicher_modul.SCHEMA[26]
     spalten = {z[1] for z in speicher.db.execute("PRAGMA table_info(app_einstellungen)")}
     assert spalten == {"schluessel", "wert", "geaendert"}

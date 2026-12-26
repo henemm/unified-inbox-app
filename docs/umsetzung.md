@@ -1190,7 +1190,15 @@ Spec: `docs/specs/fast/morgen-antworten-vorbereiten.md` (#122, Teil von #9). Kei
 - `inbox/oberflaeche/app.js`: Karte „Mitteilungen auf diesem Gerät“ unter Einstellungen › Dieses Gerät (`mitteilungenKarte`, Zustände aus, an mit „Probe senden“, blockiert, iPhone ohne Home-Bildschirm); kein neues Modul der Hülle, damit keine neue Route im Web-Server nötig ist.
 - `inbox/oberflaeche/sw.js`: `push` zeigt den Text des Katalogs zum Anlass, `notificationclick` fokussiert ein offenes Fenster oder öffnet `/`. Die Version der Hülle ändert sich dadurch von selbst.
 - Neue Texte (Deutsch und Englisch): `web.mitteilung.*`. Tests: `tests/test_mitteilungen_ui.py` (Chromium; der Teil mit dem Worker braucht das volle Chromium, `channel="chromium"`, weil die schlanke Headless-Fassung Mitteilungen immer ablehnt).
-- Offen in #26: die Auslöser (Überblick fertig, ausgewählte Person, Quelle gestört) als eigener Schritt.
+- Die Auslöser (Überblick fertig, ausgewählte Person, Quelle gestört) kamen mit #27, unten.
+
+## Stand der Technik nach Mitteilungen, drei Anlässe (#27)
+
+- `inbox/mitteilungen.py`: `Mitteilungen.pruefen()` ist ein Lauf des Wächters (`WAECHTER_TAKT` = 60 s, `AUSFALL_NACH` = 30 Minuten), `waechter()` die Schleife; der Dienst startet sie nur mit `INBOX_ADRESSE`. Die Merker (jüngster gemeldeter Überblickstag, höchste geprüfte Nachrichtennummer, gestörte Konten mit `zustand_seit`) liegen in `app_einstellungen` unter `mitteilung_merker`; ohne Merker ist es der erste Lauf (Grundstand). Weitergereicht wird nur der Anlass.
+- `inbox/speicher.py`: Schema-Stufe 29 `personen.sofort_melden` (NULL: aus; sonst die höchste Nachrichtennummer beim Einschalten); `mitteilung_anlaesse`, `mitteilung_anlass_setzen` (Schlüssel `mitteilung_ueberblick`, `mitteilung_person`, `mitteilung_quelle`, Vorgabe an), `mitteilung_merker`, `mitteilung_merker_setzen`, `mitteilung_lage`; `person_aendern` kennt `sofort_melden` (Verlauf, nur der Betreiber), Zusammenführen behält es.
+- `inbox/regeln.py`: `sofort_melden` steht unter den Verlaufsarten und Feldern, die der Betreiber setzt; für Claude nicht änderbar.
+- `inbox/dienst.py`: `GET /api/mitteilungen` nennt `anlaesse`, `POST /api/mitteilungen/anlaesse` (mit Sitzung). Oberfläche: Schalter „Sofort melden“ an der Person, Abschnitt „Mitteilungen“ unter Setup nach „Dieses Gerät“ (nur wenn verfügbar).
+- Tests: `tests/test_mitteilungen_anlaesse.py`, `tests/test_oberflaeche_mitteilungen_anlaesse.py`.
 
 ## Stand der Technik nach #76, Paket P1 (Angaben zur Person im Termin)
 

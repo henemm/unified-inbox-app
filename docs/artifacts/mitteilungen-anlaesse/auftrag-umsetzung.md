@@ -1,0 +1,11 @@
+# Auftrag Umsetzung #27 (mitteilungen-anlaesse)
+
+Arbeitskopie: /Users/hem/Developer/unified-inbox-app/.claude/worktrees/mossy-moseying-treasure (nur hier arbeiten). Setze Issue #27 um gemäß freigegebener Spec docs/specs/fast/mitteilungen-anlaesse.md (Briefing docs/briefings/mitteilungen-anlaesse.md, Entwurf docs/artifacts/ablauf/entwurf.html). Lies zuerst CLAUDE.md, die Spec, inbox/mitteilungen.py, tests/test_mitteilungen.py, tests/test_mitteilungen_dienst.py und die Muster in speicher.py, dienst.py, app.js (Nicht für Claude, app_einstellungen, Schema-Stufen).
+
+Strikt TDD:
+1. ROT: tests/test_mitteilungen_anlaesse.py (AC-1 bis AC-10, AC-12; Uhr und Sender ausgetauscht, erfundene Daten) und tests/test_oberflaeche_mitteilungen_anlaesse.py (Playwright wie vorhandene Oberflächentests, AC-11). Lauf zeigt rot, Ausgabe nach docs/artifacts/mitteilungen-anlaesse/red.txt. Registrieren: python3 /Users/hem/.claude/plugins/cache/henemm-private/agent-os-openspec/4.124.7/core/hooks/workflow.py add-artifact test_output docs/artifacts/mitteilungen-anlaesse/red.txt FAILED phase5_tdd_red (ggf. mark-red / mark-ui-red, falls ein Hook Edits blockt; Meldung lesen, Mechanismus sauber lösen, keine Freigaben fälschen).
+2. GRÜN minimal: Schema-Stufe 28 personen.sofort_melden; Schalter in app_einstellungen (mitteilung_ueberblick, mitteilung_person, mitteilung_quelle, Vorgabe an); Wächter in mitteilungen.py (WAECHTER_TAKT=60, AUSFALL_NACH=30 Minuten, Merker, Erstlauf-Baseline); Routen GET /api/mitteilungen erweitert und POST /api/mitteilungen/anlaesse; person_aendern kennt sofort_melden inkl. Verlauf und Zusammenführen; Oberfläche; Texte Deutsch und Englisch im Textkatalog; nie Text in der Nutzlast. Docs: docs/web-app.md, docs/umsetzung.md, docs/offene-entscheidungen.md (Vom Tech Lead entschieden: Schwelle 30 Minuten, Takt 1 Minute, Vorgabe an, Wächter statt Haken). Nur erfundene Daten, Umlaute korrekt.
+3. Gezielter Lauf der neuen und betroffenen Tests nach docs/artifacts/mitteilungen-anlaesse/green-targeted.txt; Gesamt-Suite einmal am Ende.
+4. Durchlauf im Browser per UI-Test belegen (Screenshot nach docs/artifacts/mitteilungen-anlaesse/).
+
+Nicht committen, nicht pushen, keine Features außerhalb der Spec, kein Refactoring, höchstens 3 Lösungsversuche je Fehler. Report: geänderte Dateien, Tests (rot vorher, grün nachher), Zeilen App-Code, Auffälligkeiten.

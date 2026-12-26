@@ -531,7 +531,13 @@ SCHEMA = (
         adresse TEXT NOT NULL DEFAULT '', etag TEXT NOT NULL DEFAULT '', pruefwert TEXT NOT NULL DEFAULT '',
         zeit TEXT NOT NULL, fehler TEXT NOT NULL DEFAULT '', PRIMARY KEY (konto_id, kennung, folge));
     """,
+    # Stufe 29 (Mitteilungen, #27): „Sofort melden“ an der Person. NULL heißt aus (Vorgabe: niemand); sonst die höchste
+    # Nachrichtennummer beim Einschalten, damit nur Nachrichten melden, die danach kommen.
+    """
+    ALTER TABLE personen ADD COLUMN sofort_melden INTEGER;
+    """,
 )
+MITTEILUNG_ANLAESSE = ("ueberblick", "person", "quelle")  # Anlässe mit eigenem Schalter unter Setup (#27)
 SPAETER_HOECHSTENS_TAGE = 366  # „Später“ höchstens ein Jahr voraus, auch über einen Schalttag (#206)
 ZUSAGEN = ("zugesagt", "abgesagt", "vielleicht", "offen")  # Zusage eines Teilnehmers; None heißt unbekannt
 AUSGANG_ERGEBNISSE = ("gesendet", "abgelehnt", "teilweise", "fehler")  # Endwerte; davor steht jeder Eintrag auf „offen“
@@ -984,7 +990,7 @@ class Speicher:
         aufgegangen = self.db.execute(
             "SELECT m.id, m.am, q.id AS person_id, q.name FROM zusammenfuehrungen m JOIN personen q ON q.id = m.quelle_id"
             " WHERE m.ziel_id = ? AND m.zurueckgenommen_am = '' ORDER BY m.id", (nummer,)).fetchall()
-        return {**self._person_aus(z, fuer_claude),
+        return {**self._person_aus(z, fuer_claude), **({} if fuer_claude else {"sofort_melden": z["sofort_melden"] is not None}),
                 "kontakt": {"erster": min(zeiten) if zeiten else None, "letzter": max(zeiten) if zeiten else None,
                             "kanaele": kanaele, "unterhaltungen": anzahl},
                 "woher": self._woher(nummer, fuer_claude),
@@ -1122,9 +1128,9 @@ class Speicher:
         return [{"merkmal": z["merkmal"], "anzahl": z["anzahl"]} for z in zeilen]
 
     def person_aendern(self, person_id: int, daten: dict, wer: str = "ich") -> dict:
-        """Ändert Name, Notiz, Merkmale oder „Nicht für Claude“; nur genannte Felder. Ohne Änderung geschieht nichts."""
+        """Ändert Name, Notiz, Merkmale, „Nicht für Claude“ oder „Sofort melden“; nur genannte Felder. Ohne Änderung geschieht nichts."""
         self._nur_ich(wer)
-        daten = _nur(daten, {"name", "notiz", "merkmale", "nicht_fuer_claude"})
+        daten = _nur(daten, {"name", "notiz", "merkmale", "nicht_fuer_claude", "sofort_melden"})
         with self._schreiben() as db:
             z = self._person_zeile(person_id)
             nummer, geaendert = z["id"], False
@@ -1158,6 +1164,13 @@ class Speicher:
                 if ausnahme:  # ausdrücklich gesetzt: bleibt auch stehen, wenn eine Zusammenführung zurückgenommen wird
                     db.execute("UPDATE zusammenfuehrungen SET kennzeichen_fest = 1 WHERE ziel_id = ? AND zurueckgenommen_am = ''"
                                " AND kennzeichen_fest = 0", (nummer,))
+            if "sofort_melden" in daten:
+                melden = _wahr(daten["sofort_melden"])
+                if melden != (z["sofort_melden"] is not None):
+                    ab = db.execute("SELECT COALESCE(MAX(id), 0) FROM nachrichten").fetchone()[0] if melden else None
+                    db.execute("UPDATE personen SET sofort_melden = ? WHERE id = ?", (ab, nummer))
+                    self._vermerken(wer, "person", nummer, "sofort_melden", wert=bool(melden))
+                    geaendert = True
             if geaendert:
                 db.execute("UPDATE personen SET geaendert = ? WHERE id = ?", (_jetzt(), nummer))
                 if "name" in daten:
@@ -1939,6 +1952,8 @@ class Speicher:
         db.execute("UPDATE personen SET notiz = ?, nicht_fuer_claude = ?, geaendert = ? WHERE id = ?",
                    (nachher["notiz"], nachher["nicht_fuer_claude"], jetzt, ziel["id"]))
         db.executemany("INSERT OR IGNORE INTO merkmale (person_id, merkmal) VALUES (?, ?)", [(ziel["id"], m) for m in nachher["merkmale"]])
+        if ziel["sofort_melden"] is None and quelle["sofort_melden"] is not None:  # „Sofort melden“ bleibt an (#27)
+            db.execute("UPDATE personen SET sofort_melden = ? WHERE id = ?", (quelle["sofort_melden"], ziel["id"]))
         a, b = sorted((ziel["id"], quelle["id"]))
         db.execute("UPDATE vorschlaege SET stand = 'angenommen', entschieden_am = ? WHERE person_a = ? AND person_b = ? AND stand = 'offen'",
                    (jetzt, a, b))
@@ -2342,6 +2357,52 @@ class Speicher:
                        ("an" if vorbereiten else "aus", _jetzt()))
             self._vermerken(wer, "einstellung", 0, "antworten_vorbereiten", vorbereiten=vorbereiten)
         return self.antworten_lesen(wer)
+
+    # ---- Mitteilungen (#27): Schalter je Anlass und was der Wächter schon geprüft hat ------------------------------
+
+    def mitteilung_anlaesse(self, wer: str = "ich") -> dict:
+        """{ueberblick, person, quelle}: ob der Anlass eine Mitteilung schickt; ohne gespeicherten Wert gilt „an“."""
+        self._nur_ich(wer)
+        werte = dict(self.db.execute("SELECT schluessel, wert FROM app_einstellungen WHERE schluessel IN (?, ?, ?)",
+                                     ["mitteilung_" + a for a in MITTEILUNG_ANLAESSE]).fetchall())
+        return {a: werte.get("mitteilung_" + a, "an") == "an" for a in MITTEILUNG_ANLAESSE}
+
+    def mitteilung_anlass_setzen(self, anlass, an, wer: str = "ich") -> dict:
+        """Schaltet einen Anlass an oder aus und vermerkt es im Verlauf. Antwort wie mitteilung_anlaesse."""
+        self._nur_ich(wer)
+        if not isinstance(anlass, str) or anlass not in MITTEILUNG_ANLAESSE or not isinstance(an, bool):
+            raise Fehler("eingabe")
+        with self._schreiben() as db:
+            db.execute("INSERT INTO app_einstellungen (schluessel, wert, geaendert) VALUES (?, ?, ?)"
+                       " ON CONFLICT (schluessel) DO UPDATE SET wert = excluded.wert, geaendert = excluded.geaendert",
+                       ("mitteilung_" + anlass, "an" if an else "aus", _jetzt()))
+            self._vermerken(wer, "einstellung", 0, "mitteilung_" + anlass, an=an)
+        return self.mitteilung_anlaesse(wer)
+
+    def mitteilung_merker(self) -> dict | None:
+        """Was der Wächter zuletzt geprüft hat; None vor seinem ersten Lauf."""
+        zeile = self.db.execute("SELECT wert FROM app_einstellungen WHERE schluessel = 'mitteilung_merker'").fetchone()
+        return json.loads(zeile[0]) if zeile else None
+
+    def mitteilung_merker_setzen(self, merker: dict) -> None:
+        """Ohne Verlauf und ohne den Stand weiterzuzählen: Der Wächter schreibt jede Minute."""
+        self.db.execute("INSERT INTO app_einstellungen (schluessel, wert, geaendert) VALUES ('mitteilung_merker', ?, ?)"
+                        " ON CONFLICT (schluessel) DO UPDATE SET wert = excluded.wert, geaendert = excluded.geaendert",
+                        (json.dumps(merker), _jetzt()))
+
+    def mitteilung_lage(self, nachricht_seit: int) -> dict:
+        """Was der Wächter prüft, nie ein Inhalt: der jüngste Tag mit geltendem Überblick von Claude, die höchste
+        Nachrichtennummer, ob nach nachricht_seit eine Person mit „sofort melden“ geschrieben hat, und die gestörten
+        Konten mit ihrem zustand_seit."""
+        db = self.db
+        tag = db.execute("SELECT MAX(wert) FROM einordnungen WHERE art = 'ueberblick' AND wer = 'claude' AND stand = 'gilt'").fetchone()[0]
+        hoechste = db.execute("SELECT COALESCE(MAX(id), 0) FROM nachrichten").fetchone()[0]
+        person = db.execute("SELECT 1 FROM nachrichten n JOIN kennungen k ON k.id = n.absender_id JOIN personen p ON p.id = k.person_id"
+                            " WHERE n.id > ? AND n.id <= ? AND n.richtung = 'eingehend' AND k.stand IN " + _WIRKSAM +
+                            " AND p.aufgegangen_in IS NULL AND p.sofort_melden IS NOT NULL AND n.id > p.sofort_melden LIMIT 1",
+                            (nachricht_seit, hoechste)).fetchone()
+        gestoert = {str(z[0]): z[1] for z in db.execute("SELECT id, zustand_seit FROM konten WHERE zustand = 'gestoert'")}
+        return {"ueberblick": tag or "", "nachricht": hoechste, "person": person is not None, "gestoert": gestoert}
 
     # ---- Gruppen ----------------------------------------------------------------------------------------------
     # Der Abruf kennt die Liste der Gruppen; gespeichert werden nur Nachrichten aus ausgewählten Gruppen (ADR 0002).
