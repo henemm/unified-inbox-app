@@ -428,13 +428,13 @@ willkommen() {
 
 So geht es: Mail-Adresse eintippen, Code aus der Mail eintippen, dann je einen QR-Code mit Signal und mit WhatsApp scannen. Sonst drückst du nur Knöpfe.
 
-Beeper liest danach eine Woche lang mit und schreibt nichts. Du kannst jederzeit abbrechen, dann wird Beeper wieder ausgeschaltet."
+Beeper liest danach zwei Tage lang mit und schreibt nichts. Du kannst jederzeit abbrechen, dann wird Beeper wieder ausgeschaltet."
   if jq -e '.auth.accessToken | strings | length > 0' "$ZIEL" >/dev/null 2>&1; then
     text="Dein Beeper-Konto ist schon angemeldet. Die Einrichtung sieht nach, ob Signal und WhatsApp noch verbunden sind, und startet dann die Probe. Das dauert wenige Minuten.
 
 Halte dein iPhone bereit, falls doch ein QR-Code zu scannen ist.
 
-Beeper liest danach eine Woche lang mit, die Probe schreibt nichts. Du kannst jederzeit abbrechen, dann wird Beeper wieder ausgeschaltet."
+Beeper liest danach zwei Tage lang mit, die Probe schreibt nichts. Du kannst jederzeit abbrechen, dann wird Beeper wieder ausgeschaltet."
   fi
   frage "Beeper-Probe: Einrichtung" "$text" "Los geht's" "Jetzt nicht" || abbruch_hand willkommen
   ereignis "einrichten start"
@@ -557,10 +557,10 @@ fertig_zeigen() {
 Öffne WhatsApp auf dem iPhone wie gewohnt, mindestens alle zwölf Tage, sonst trennt WhatsApp die Verbindung."
   fi
   [ "$SIGNAL_NEU" = 0 ] || uebertragung=" Lass Signal noch offen, bis dort die Übertragung fertig ist."
-  melde "Beeper-Probe (#5): Einrichtung fertig, verbunden: $text. Messung läuft eine Woche."
+  melde "Beeper-Probe (#5): Einrichtung fertig, verbunden: $text. Messung läuft zwei Tage."
   hinweis "Fertig" "Verbunden: $text.
 
-Die Probe läuft jetzt eine Woche, du musst nichts tun.$uebertragung$wa" "Fenster schließen"
+Die Probe läuft jetzt zwei Tage, du musst nichts tun.$uebertragung$wa" "Fenster schließen"
 }
 
 einrichten() {

@@ -46,6 +46,14 @@ Entschieden am 25.12.2026.
 - **Nicht gewählt:** warten, bis Beeper das nachliefert (Termin unbekannt, WhatsApp trennt die Kopplung nach 30 Tagen ohne Verbindung); Beeper auf dem Mac (neue Kopplung nötig, der iMac müsste immer laufen).
 - **Vor jedem Dauerbetrieb** prüft eine unabhängige Sitzung den Zugang erneut (#108). Gibt Beeper bis dahin einen reinen Lese-Zugang aus, wird dieser genommen.
 
+### Beeper-Wächter im Dauerbetrieb: Stille melden, Warnzeichen anhalten (#355)
+
+Entschieden am 27.12.2026 vom Tech Lead; der Betreiber kann es ändern.
+
+- **Entscheidung:** Stille eines Netzes über seiner Schwelle (WhatsApp 36 Stunden, Signal 7 Tage) wird nur gemeldet. Angehalten wird bei den Warnzeichen der Probe (Neu-Verbinden verlangt, Sperrtext, Netz verschwunden, Abmeldung bei Stille) und dann der ganze Beeper Server.
+- **Warum:** Stille gefährdet das Konto nicht, Anhalten würde beide Netze stilllegen, und Signal hat so wenig Verkehr, dass eine kurze Stille normal ist.
+- **Alternative:** Stille ebenfalls zum Anhalten machen (strenger, mehr Fehlalarme). Dazu genügt, die Schwelle zu senken und im Wächter die Stille als Grund zu werten.
+
 ### Heute: Abhaken und leerer Zustand (#91)
 
 Entschieden am 25.12.2026.

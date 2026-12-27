@@ -69,7 +69,7 @@ def sitzung_direkt(adresse: str, anmeldung) -> str:
 
 @asynccontextmanager
 async def seite(dienst, browser: str, groesse=HANDY, angemeldet: bool = False, farben: str = "light", pfad: str = "/",
-                worker: bool = True):
+                worker: bool = True, ansicht: str = "dringlichkeit"):
     """worker=False sperrt den Service Worker (#55): Anfragen einer von ihm gesteuerten Seite fängt `route` in WebKit
     nicht ab, Tests mit `route` brauchen ihn deshalb aus."""
     adresse, anmeldung = dienst
@@ -90,6 +90,8 @@ async def seite(dienst, browser: str, groesse=HANDY, angemeldet: bool = False, f
                                             # Mit "url" auf http lehnt Chromium ein Secure-Cookie ab; host-only über Domain und Pfad.
                                             "domain": "localhost", "path": "/",
                                             "secure": True, "httpOnly": True, "sameSite": "Strict"}])
+            # Die Vorgabe des Eingangs ist „Neueste zuerst“ (#357); die älteren Tests prüfen die Ansicht nach Dringlichkeit.
+            await kontext.add_init_script(f"if (!localStorage.getItem('eingang_ansicht')) localStorage.setItem('eingang_ansicht', '{ansicht}')")
             s = await kontext.new_page()
             s.diagnose = diagnose = []  # für Zeitüberschreitungen: was die Seite zuletzt gemeldet hat (#259)
             s.on("console", lambda m: diagnose.append(f"console.{m.type}: {m.text}"))

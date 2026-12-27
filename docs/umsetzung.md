@@ -1140,7 +1140,7 @@ Spec: `docs/specs/fast/original-verweis-kanaele.md` (#212).
 
 - **Eine Stelle:** `regeln.original_adresse(kanal, art, beteiligte)` liefert die Adresse oder einen leeren Text; nur `art == "direkt"` mit genau einem Gegenüber (Kennungen über `kennung_lesen` vereinheitlicht). WhatsApp: Telefonnummer → `https://wa.me/<Ziffern>`; Signal: Telefonnummer → `https://signal.me/#p/<+Nummer, prozentkodiert>`; iMessage: Nummer oder Mailadresse → `imessage://<prozentkodiert>`; LinkedIn, Mail und alles Ungültige → leer. Der Pfeil öffnet die Unterhaltung, nie die einzelne Nachricht.
 - **iMessage:** `annahme_imessage._abbilden` setzt `adresse` auf jeder Rohnachricht (bei Gruppen leer); der Speicher trägt sie als `letzte.adresse` in die Zeile, der Pfeil aus #170 erscheint von selbst.
-- **WhatsApp und Signal:** Regel fertig und getestet; der Abrufer über Beeper folgt mit #5 und ruft sie auf.
+- **WhatsApp und Signal:** Regel fertig und getestet; der Abrufer über Beeper ruft sie auf (#355).
 - **LinkedIn:** kein Verweis; die Schnittstelle liefert nur eine eigene Gesprächskennung, die Profiladresse öffnete das Profil statt der Unterhaltung.
 - **Gmail im Browser:** geprüft, nicht gebaut. `rfc822msgid:` setzt ein Gmail-Konto und das passende angemeldete Konto im Browser voraus; beides weiß der Dienst nicht. Mail behält `message://` (Apple Mail).
 - **Tests:** `tests/test_regeln.py` (`original_adresse`), `tests/test_annahme_imessage.py` (`test_zeile_traegt_die_adresse_der_unterhaltung`).

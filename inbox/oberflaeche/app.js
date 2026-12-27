@@ -277,6 +277,7 @@ function zeile(u, { fehler = false } = {}) {
   const kopf = el('p', { class: 'kopf' }, el('b', { text: name }));
   // Eine wichtige Person (#207): Marke als Wort und grüne Kante; der Dienst stellt sie in ihrem Bereich nach oben.
   if (u.wichtig) kopf.append(' ', el('span', { class: 'marke-wichtig', text: t('web.eingang.marke_wichtig') }));
+  else if (u.wichtig_claude) kopf.append(' ', el('span', { class: 'marke-wichtig', text: t('web.eingang.marke_wichtig_claude') }));
   // Zur gewählten Zeit zurückgekommen (#213): Marke als Wort, bis zum nächsten Handgriff.
   if (u.spaeter?.wieder_da) kopf.append(' ', markeWiederDa());
   const a = el('a', { class: 'zeile', href: '#/unterhaltung/' + u.id },
@@ -290,6 +291,8 @@ function zeile(u, { fehler = false } = {}) {
     el('div', { class: 'kurz-fuss' }));
   if (u.wichtig) li.classList.add('wichtig');
   kurzZeigen(li, u, name, fehler);
+  const einordnung = u.einordnung || (u.werbung_claude && 'sammel_claude');
+  if (einordnung) li.querySelector(':scope > .kurz-fuss').prepend(el('span', { class: 'marke-einordnung', text: t('web.eingang.marke_' + einordnung) }));
   zeileHandgriffe(li, u);
   return li;
 }
@@ -773,7 +776,7 @@ function buendelListe(liste, festlegen, neu) {
 
 // Eingang nach Dringlichkeit (#293, Entwurf A): oben Meldungen, die dich brauchen; dann Braucht dich, Antworten auf deine
 // Nachrichten, Zur Kenntnis und Rundschreiben und Meldungen als Sammelzeilen; was Claude noch nicht gelesen hat, darunter.
-const ORDNUNG = ['meldung', 'braucht_dich', 'antworten', 'zur_kenntnis', 'sammel', 'uebrige'];
+const ORDNUNG = ['neueste', 'meldung', 'braucht_dich', 'antworten', 'zur_kenntnis', 'sammel', 'uebrige'];
 
 function meldungsBand(u) {
   const text = u.bewertung
@@ -796,6 +799,11 @@ function sammelSatz(b, name, oeffnen) {
 
 function uebersichtNachDringlichkeit(b, oeffnen) {
   const teile = b.ordnung.meldung.unterhaltungen.map(meldungsBand);
+  if (b.ordnung.meldung.zahl > teile.length) {
+    const mehr = el('button', { type: 'button', class: 'mehr', 'data-bereich': 'meldung', text: t('web.eingang.mehr') });
+    mehr.addEventListener('click', () => oeffnen('meldung'));
+    teile.push(mehr);
+  }
   const gruppe = (name) => {
     const g = b.ordnung[name];
     if (!g.zahl) return;
@@ -814,7 +822,26 @@ function uebersichtNachDringlichkeit(b, oeffnen) {
   return teile.length ? teile : [leerstelle(t('web.eingang.leer'))];
 }
 
-function uebersicht(b, oeffnen) {
+// „Neueste zuerst“ (#357): eine Liste nach Zeit, die Einordnung steht als Marke an der Zeile.
+function uebersichtNeueste(b, oeffnen) {
+  const g = b.ordnung.neueste;
+  const teile = g.unterhaltungen.length ? [el('ul', { class: 'eingang' }, ...g.unterhaltungen.map(zeile))] : [];
+  if (g.zahl > g.unterhaltungen.length) {
+    const mehr = el('button', { type: 'button', class: 'mehr', 'data-bereich': 'neueste', text: t('web.eingang.mehr') });
+    mehr.addEventListener('click', () => oeffnen('neueste'));
+    teile.push(mehr);
+  }
+  if (b.spaeter?.zahl) teile.push(ueberschrift(t('web.eingang.gesammelt')), sammelZeile(b, 'spaeter', oeffnen));
+  return teile.length ? teile : [leerstelle(t('web.eingang.leer'))];
+}
+
+// Die gewählte Ansicht des Eingangs bleibt gemerkt; Vorgabe „Neueste zuerst“.
+const ANSICHTEN = ['neueste', 'dringlichkeit'];
+const ansichtLesen = () => { try { const a = localStorage.getItem('eingang_ansicht'); return ANSICHTEN.includes(a) ? a : 'neueste'; } catch { return 'neueste'; } };
+const ansichtMerken = (a) => { try { localStorage.setItem('eingang_ansicht', a); } catch { /* ohne Speicher gilt sie nur für diese Sitzung */ } };
+
+function uebersicht(b, oeffnen, ansicht = 'neueste') {
+  if (b.ordnung?.neueste && ansicht === 'neueste') return uebersichtNeueste(b, oeffnen);
   if (b.ordnung) return uebersichtNachDringlichkeit(b, oeffnen);  // ohne `ordnung` (Vorrat ohne Netz) die Bereiche wie bisher
   const teile = b.fehler.map((u) => el('a', { class: 'alarm', href: '#/unterhaltung/' + u.id, text: fehlerText(u) }));
   for (const name of ['wartet', 'persoenlich_neu']) {
@@ -838,7 +865,7 @@ function bereichOffen(b, name, zurueck, festlegen, neu) {
   const knopf = el('button', { type: 'button', class: 'bereich-zurueck', text: '‹ ' + t('web.eingang.zurueck') });
   knopf.addEventListener('click', zurueck);
   const nachDringlichkeit = ORDNUNG.includes(name);
-  const titel = nachDringlichkeit ? t('web.eingang.gruppe_' + name) : t('web.eingang.bereich_' + name);
+  const titel = nachDringlichkeit ? t(name === 'neueste' ? 'web.eingang.ansicht_neueste' : 'web.eingang.gruppe_' + name) : t('web.eingang.bereich_' + name);
   const teile = [knopf, el('h2', { class: 'bereich-titel', tabindex: '-1', text: titel })];
   if (nachDringlichkeit) {
     const g = b.ordnung?.[name] ?? { zahl: 0, unterhaltungen: [] };
@@ -899,7 +926,7 @@ function wartendeListe(filter, fehler) {
 let eingangStand = null;
 
 function seiteEingang(vorfilter = '') {
-  const stand = rueckkehr && eingangStand?.vorfilter === vorfilter ? eingangStand : { vorfilter, filter: { kanal: '', tage: '' }, offen: '' };
+  const stand = rueckkehr && eingangStand?.vorfilter === vorfilter ? eingangStand : { vorfilter, filter: { kanal: '', tage: '' }, offen: '', ansicht: ansichtLesen() };
   eingangStand = stand;
   const { filter } = stand;
   const fehler = ort();
@@ -917,7 +944,7 @@ function seiteEingang(vorfilter = '') {
       const b = await holen('/api/eingang/bereiche?' + q);
       if (mein !== nummer) return;
       fehler.leeren();
-      inhalt.replaceChildren(...(stand.offen ? bereichOffen(b, stand.offen, zurueck, festlegen, neu) : uebersicht(b, oeffnen)));
+      inhalt.replaceChildren(...(stand.offen ? bereichOffen(b, stand.offen, zurueck, festlegen, neu) : uebersicht(b, oeffnen, stand.ansicht)));
       const geteilt = inhalt.closest('.geteilt');
       if (geteilt) vorschauZeigen(geteilt);
     } catch {
@@ -956,6 +983,18 @@ function seiteEingang(vorfilter = '') {
     });
     return f;
   };
+  const umschalter = el('div', { class: 'ansicht', role: 'group', 'aria-label': t('web.eingang.ansicht') },
+    ...ANSICHTEN.map((a) => {
+      const knopf = el('button', { type: 'button', 'data-ansicht': a, 'aria-pressed': String(stand.ansicht === a), text: t('web.eingang.ansicht_' + a) });
+      knopf.addEventListener('click', () => {
+        stand.ansicht = a;
+        stand.offen = '';
+        ansichtMerken(a);
+        for (const k of umschalter.children) k.setAttribute('aria-pressed', String(k.dataset.ansicht === a));
+        neu();
+      });
+      return knopf;
+    }));
   neu();
   return el('div', { class: 'eingang-seite' },
     el('h1', { text: t('web.nav.eingang') }),
@@ -964,7 +1003,7 @@ function seiteEingang(vorfilter = '') {
         [['', t('web.eingang.alle_kanaele')], ...KANAELE.map((k) => [k, t('web.kanal.' + k)])]),
       auswahl('tage', t('web.eingang.zeitraum'),
         ZEITRAEUME.map(([wert, name]) => [wert, t('web.eingang.zeitraum' + name)]))),
-    fehler, inhalt);
+    ...(wartende ? [] : [umschalter]), fehler, inhalt);
 }
 
 // ---- Unterhaltung ---------------------------------------------------------------------------------------------
@@ -3660,7 +3699,133 @@ function vorgangZeitleiste(e) {
     el('p', {}, e.text + ' ', el('a', { class: 'beleg', href: belegAdresse(e.nachricht, e.unterhaltung), text: t('web.vorgaenge.beleg') }))));
 }
 
-function vorgangDetail(v) {
+// ---- Vorgänge pflegen (#335, Entwurf A aus #296): Vorschlagskarte, Menü „⋯“, Umbenennen und Zusammenlegen -------------------
+// Zusammengelegt wird nur nach einem Tipp und der Rückfrage mit den Folgen; Namen und Texte kommen nur über textContent.
+
+// `vorsicht`: für Zusammenlegen; der Fokus liegt auf „Abbrechen“, und Enter in einem Feld bestätigt nicht.
+function pflegeBlatt(titel, inhalt, knopf, tun, vorsicht = false) {
+  if (document.querySelector('dialog[open]')) return;
+  const zurueck = document.activeElement;
+  const fehler = ort();
+  const ja = el('button', { type: 'submit', class: ['knopf', 'haupt'], text: knopf });
+  const nein = el('button', { type: 'button', class: 'knopf', text: t('web.antwort.abbrechen') });
+  const form = el('form', {}, ...inhalt, fehler, el('div', { class: 'knoepfe' }, ja, nein));
+  const d = el('dialog', { class: 'pflege-blatt', 'aria-labelledby': 'pflege-titel' }, el('h2', { id: 'pflege-titel', text: titel }), form);
+  nein.addEventListener('click', () => d.close());
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    if (ja.disabled) return;
+    ja.disabled = nein.disabled = true;
+    try {
+      await tun();
+      d.close();
+    } catch (f) {
+      fehler.fehler(f.meldung || t('web.fehler'));
+      ja.disabled = nein.disabled = false;
+    }
+  });
+  if (vorsicht) form.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.matches('input, select')) e.preventDefault(); });
+  d.addEventListener('cancel', (e) => { if (ja.disabled) e.preventDefault(); });
+  const weg = () => d.close();  // „Zurück“ im Browser: die Rückfrage gehört nicht über eine andere Seite
+  addEventListener('hashchange', weg);
+  d.addEventListener('close', () => {
+    removeEventListener('hashchange', weg);
+    d.remove();
+    if (zurueck?.isConnected && zurueck !== document.body) fokusZurueck(zurueck);
+    // erst im nächsten Bild: WebKit nimmt den Fokus unmittelbar nach dem Entfernen des Blatts nicht an
+    else requestAnimationFrame(() => requestAnimationFrame(() =>
+      (document.querySelector('.vorgaenge-seite .detail h1') ?? document.querySelector('.vorgaenge-seite h1'))?.focus()));
+  });
+  document.body.append(d);
+  d.showModal();
+  if (vorsicht) nein.focus();
+}
+
+function nameFeld(text, wert) {
+  const feld = el('input', { type: 'text', maxlength: '80', required: '', autocomplete: 'off' });
+  feld.value = wert;
+  return [el('label', { class: 'pflege-feld' }, el('span', { text }), feld), feld];
+}
+
+function umbenennenBlatt(v, fertig) {
+  const [zeile, feld] = nameFeld(t('web.vorgaenge.name'), v.name);
+  pflegeBlatt(t('web.vorgaenge.umbenennen'), [zeile], t('web.vorgaenge.speichern'), async () => {
+    await senden(`/api/vorgaenge/${v.id}/umbenennen`, { name: feld.value });
+    await fertig(v.id);
+  });
+}
+
+// `ziel` bleibt, eine der `quellen` geht darin auf; bei mehreren wählt der Betreiber zuerst.
+function zusammenlegenBlatt(ziel, quellen, fertig) {
+  const wahl = el('select', {}, ...quellen.map((q) => el('option', { value: q.id, text: q.name })));
+  const [zeile, feld] = nameFeld(t('web.vorgaenge.zielname'), ziel.name);
+  const folgen = el('div', {});
+  const quelle = () => quellen.find((q) => String(q.id) === wahl.value);
+  const zeigen = () => {
+    const n = (ziel.nachrichten ?? 0) + (quelle().nachrichten ?? 0);
+    folgen.replaceChildren(el('p', { text: fmt(t('web.vorgaenge.geht_auf'), { quelle: quelle().name, ziel: ziel.name }) }),
+      el('ul', {}, ...[n > 1 ? fmt(t('web.vorgaenge.folge_nachrichten'), { n }) : '', t('web.vorgaenge.folge_akte'),
+        t('web.vorgaenge.folge_name')].filter(Boolean).map((text) => el('li', { text }))));
+  };
+  wahl.addEventListener('change', zeigen);
+  zeigen();
+  const auswahl = quellen.length > 1 ? [el('label', { class: 'pflege-feld' }, el('span', { text: t('web.vorgaenge.welcher') }), wahl)] : [];
+  pflegeBlatt(t('web.vorgaenge.zusammen_titel'), [...auswahl, folgen, zeile], t('web.vorgaenge.zusammenlegen'), async () => {
+    await senden(`/api/vorgaenge/${ziel.id}/zusammenlegen`, { quelle: quelle().id, name: feld.value });
+    await fertig(ziel.id);
+  }, true);
+}
+
+function vorgangMenue(v, andere, fertig) {
+  const menue = el('details', { class: 'mehr' }, el('summary', { 'aria-label': t('web.vorgaenge.mehr'), text: '⋯' }));
+  const punkt = (text, tun) => {
+    const knopf = el('button', { type: 'button', text });
+    knopf.addEventListener('click', () => { menue.open = false; menue.querySelector('summary').focus(); tun(); });
+    return knopf;
+  };
+  menue.append(el('div', {}, punkt(t('web.vorgaenge.umbenennen'), () => umbenennenBlatt(v, fertig)),
+    ...(andere.length ? [punkt(t('web.vorgaenge.mit_anderem'), () => zusammenlegenBlatt(v, andere, fertig))] : [])));
+  // Offen schließt es auch bei einem Tipp daneben und bei Esc, egal wo der Fokus steht.
+  const schliessen = (e) => {
+    if (menue.isConnected && (e.type === 'keydown' ? e.key !== 'Escape' : menue.contains(e.target))) return;
+    if (e.type === 'keydown' && menue.isConnected) menue.querySelector('summary').focus();
+    menue.open = false;
+    for (const art of ['pointerdown', 'keydown']) document.removeEventListener(art, schliessen, true);
+  };
+  menue.addEventListener('toggle', () => {
+    for (const art of ['pointerdown', 'keydown']) {
+      if (menue.open) document.addEventListener(art, schliessen, true);
+      else document.removeEventListener(art, schliessen, true);
+    }
+  });
+  menue.addEventListener('focusout', (e) => { if (e.relatedTarget && !menue.contains(e.relatedTarget)) menue.open = false; });
+  return menue;
+}
+
+function vorschlagKarte(p, vorgaenge, fertig, fehler) {
+  const [ziel, quelle] = p.vorgaenge.map((x) => vorgaenge.find((v) => v.id === x.id) ?? x);
+  const zusammen = el('button', { type: 'button', class: ['knopf', 'haupt'], text: t('web.vorgaenge.zusammenlegen') });
+  zusammen.addEventListener('click', () => zusammenlegenBlatt(ziel, [quelle], fertig));
+  const getrennt = el('button', { type: 'button', class: 'knopf', text: t('web.vorgaenge.getrennt') });
+  getrennt.addEventListener('click', async () => {
+    getrennt.disabled = true;
+    try {
+      await senden(`/api/vorgaenge/vorschlaege/${p.id}/getrennt`, {});
+      await fertig();
+    } catch (f) {
+      fehler.fehler(f.meldung || t('web.fehler'));
+      getrennt.disabled = false;
+    }
+  });
+  return el('section', { class: ['karte', 'vorschlag'], 'data-vorschlag': p.id },
+    el('h2', { text: t('web.vorgaenge.vorschlag_titel') }),
+    el('p', {}, el('b', { text: ziel.name }), ' ' + t('web.vorgaenge.und') + ' ', el('b', { text: quelle.name })),
+    el('p', { text: p.text }),
+    el('p', { class: 'belege' }, ...p.belege.map((b) => el('a', { class: 'beleg', href: belegAdresse(b.nachricht, b.unterhaltung), text: t('web.vorgaenge.beleg') }))),
+    el('div', { class: 'knoepfe' }, zusammen, getrennt));
+}
+
+function vorgangDetail(v, menue) {
   const beteiligte = v.beteiligte.map((p) => p.name);
   const unterhaltungVon = new Map(v.zeitleiste.map((e) => [e.nachricht, e.unterhaltung]));
   const belegLinks = v.akte ? v.akte.belege.filter((n) => unterhaltungVon.has(n)).map((n) =>
@@ -3669,7 +3834,7 @@ function vorgangDetail(v) {
     ? el('section', { class: ['karte', 'stand'], 'data-abschnitt': 'stand' }, el('h2', { text: t('web.vorgaenge.stand_heute') }), ...akteZeilen(v.akte.text,
       belegLinks.length ? [el('p', { class: 'belege' }, t('web.vorgaenge.belege') + ' ', ...belegLinks.flatMap((l, i) => (i ? [' ', l] : [l])))] : []))
     : el('section', { class: ['karte', 'stand'], 'data-abschnitt': 'stand' }, el('p', { class: 'leise', text: t('web.vorgaenge.keine_akte') }));
-  return [el('h1', { text: v.name }),
+  return [el('div', { class: 'vorgang-kopf' }, el('h1', { tabindex: '-1', text: v.name }), menue),
     el('p', { class: 'klein', text: [fmt(t('web.vorgaenge.angelegt'), { datum: tagKurz(v.angelegt) }),
       ...(beteiligte.length ? [fmt(t('web.vorgaenge.beteiligte'), { namen: beteiligte.join(', ') })] : [])].join(' · ') }),
     ...(v.fuer_claude ? [] : [el('p', { class: 'klein', text: t('web.vorgaenge.nicht_fuer_claude') })]),
@@ -3685,9 +3850,11 @@ function seiteVorgaenge(nummer) {
   const leer = leerstelle(t('web.vorgaenge.leer'));
   leer.hidden = true;
   const detail = el('section', { class: 'detail', 'aria-live': 'polite' });
+  const vorschlaege = el('div', { class: 'vorschlaege' });
+  let alle = [];
   const zurueck = el('a', { class: 'zurueck', href: '#/vorgaenge', text: '‹ ' + t('web.nav.vorgaenge') });
   const wurzel = el('main', { class: ['geteilt', 'vorgaenge-seite'] },
-    el('div', { class: 'eingang-seite' }, el('h1', { text: t('web.nav.vorgaenge') }), el('p', { class: 'leise', text: t('web.vorgaenge.untertitel') }), fehler, liste, leer),
+    el('div', { class: 'eingang-seite' }, el('h1', { tabindex: '-1', text: t('web.nav.vorgaenge') }), el('p', { class: 'leise', text: t('web.vorgaenge.untertitel') }), fehler, vorschlaege, liste, leer),
     detail);
   let gewaehlt = '';
   const breit = () => matchMedia('(min-width: 1100px)').matches;
@@ -3701,7 +3868,7 @@ function seiteVorgaenge(nummer) {
     try {
       const { vorgang } = await holen('/api/vorgaenge/' + id);
       if (gewaehlt !== String(id)) return;  // inzwischen ein anderer gewählt
-      detail.replaceChildren(zurueck, ...vorgangDetail(vorgang));
+      detail.replaceChildren(zurueck, ...vorgangDetail(vorgang, vorgangMenue(vorgang, alle.filter((v) => v.id !== vorgang.id), geaendert)));
       document.title = vorgang.name;
       fehler.leeren();
       // Geöffnet: ab jetzt zählt „neu“ von hier an; nur in der Inbox gemerkt, an den Quellen wird nichts markiert.
@@ -3710,18 +3877,32 @@ function seiteVorgaenge(nummer) {
         vorgaengeNeuZeigen();
       }, () => {});
     } catch {
+      delete wurzel.dataset.detail;
       fehler.fehler(t('web.vorgaenge.fehler'));
     }
   }
-  async function laden() {
+  // Nach dem Pflegen: neu laden; war ein Vorgang offen, steht dort der, in den gelegt oder der umbenannt wurde.
+  function geaendert(id) {
+    if (!wurzel.isConnected) return;  // inzwischen auf einer anderen Seite
+    // erst nach der Antwort gefragt: wer dazwischen einen anderen Vorgang öffnet, bleibt dort
+    return laden(() => {
+      if (wurzel.dataset.detail !== '1') return '';
+      if (id) history.replaceState(null, '', '#/vorgaenge/' + id);
+      return String(id ?? gewaehlt);
+    });
+  }
+  async function laden(ziel) {
     try {
-      const { vorgaenge } = await holen('/api/vorgaenge');
+      const { vorgaenge, vorschlaege: offene = [] } = await holen('/api/vorgaenge');
       fehler.leeren();
+      alle = vorgaenge;
+      vorschlaege.replaceChildren(...offene.map((p) => vorschlagKarte(p, vorgaenge, geaendert, fehler)));
       liste.replaceChildren(...vorgaenge.map((v) => vorgangZeile(v, wahl)));
       leer.hidden = vorgaenge.length > 0;
-      const erster = nummer || (breit() && vorgaenge.length ? String(vorgaenge[0].id) : '');
-      if (erster) wahl(erster);
+      const erster = ziel ? ziel() : (nummer || (breit() && vorgaenge.length ? String(vorgaenge[0].id) : ''));
+      if (erster) await wahl(erster);
     } catch {
+      delete wurzel.dataset.detail;  // am Handy steht die Meldung bei der Liste
       fehler.fehler(t('web.fehler'));
     }
   }

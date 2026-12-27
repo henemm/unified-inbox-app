@@ -890,6 +890,24 @@ ul.vorgang-liste, ul.vorgang-zeitleiste { list-style: none; margin: 0; padding: 
 .marke-neu { flex: none; padding: 1px 9px; font-size: 13px; font-weight: 600; color: var(--ac); background: var(--tint); border-radius: 99px; }
 .vorgaenge-seite .detail h2 { font-size: 15px; margin: 18px 2px 7px; }
 .karte.stand h2 { margin: 0 0 8px; color: var(--ac); font-size: 14px; }
+.vorgang-kopf { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+.vorgang-kopf h1 { min-width: 0; overflow-wrap: anywhere; }
+details.mehr { position: relative; flex: none; }
+details.mehr > summary { display: flex; align-items: center; justify-content: center; width: 44px; height: 44px; list-style: none; font-size: 20px; cursor: pointer; background: var(--sf); border: 1px solid var(--li); border-radius: 14px; }
+details.mehr > summary::-webkit-details-marker { display: none; }
+details.mehr > div { position: absolute; right: 0; z-index: 5; width: max-content; max-width: 260px; margin-top: 4px; padding: 6px; background: var(--sf); border: 1px solid var(--li); border-radius: 14px; box-shadow: 0 8px 24px rgb(0 0 0 / 18%); }
+details.mehr button { display: block; width: 100%; min-height: 44px; margin: 0; padding: 6px 12px; text-align: left; color: var(--ink); background: transparent; border: 0; }
+details.mehr button:hover { background: var(--tint); }
+.karte.vorschlag { margin-top: 9px; border: 2px solid var(--ac); overflow-wrap: anywhere; }
+.karte.vorschlag h2 { margin: 0 0 6px; color: var(--ac); font-size: 14px; }
+.karte.vorschlag p { margin: 0 0 4px; }
+.karte.vorschlag .knoepfe, dialog.pflege-blatt .knoepfe { flex-wrap: wrap; }
+.karte.vorschlag .knopf, dialog.pflege-blatt .knopf { flex: 1 0 auto; white-space: nowrap; }  /* lieber die Reihe umbrechen als den Knopftext */
+dialog.pflege-blatt { width: min(460px, calc(100vw - 32px)); max-height: calc(100vh - 32px); color: var(--ink); background: var(--sf); border: 1px solid var(--li); border-radius: 16px; overflow-wrap: anywhere; }
+dialog.pflege-blatt h2 { margin: 0 0 10px; font-size: 20px; }
+dialog.pflege-blatt ul { padding-left: 20px; }
+.pflege-feld { display: flex; flex-direction: column; gap: 4px; margin-top: 10px; font-size: 14px; color: var(--mu); }
+.pflege-feld input, .pflege-feld select { width: 100%; min-height: 44px; margin: 0; font-size: 16px; color: var(--ink); background: var(--sf); border: 1px solid var(--li); border-radius: 12px; }
 .akte-zeile { display: grid; grid-template-columns: minmax(70px, 120px) 1fr; gap: 4px 12px; padding: 6px 0; }
 .akte-name { color: var(--mu); }
 .akte-wert p { margin: 0 0 4px; }
@@ -937,3 +955,9 @@ a.verweis { font-size: 13px; }
 .hinweis-stand .kurz { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .claude-hinweis button.textknopf { flex: none; width: auto; min-height: 44px; margin: 0; padding: 0; font: inherit; font-size: 14px; color: var(--ac); background: none; border: 0; text-decoration: underline; cursor: pointer; }
 .hinweis-stand .kurz.lang { white-space: normal; }
+
+/* Eingang (#357): Umschalter „Neueste zuerst / Nach Dringlichkeit“ und die Einordnung als Marke an der Zeile */
+.eingang-seite .ansicht { display: flex; gap: 8px; margin: 12px 0; }
+.eingang-seite .ansicht button { flex: 1; min-height: 44px; padding: 8px 12px; font: inherit; font-weight: 600; color: var(--ac); background: transparent; border: 1px solid var(--tint); border-radius: 14px; cursor: pointer; }
+.eingang-seite .ansicht button[aria-pressed="true"] { background: var(--tint); }
+ul.eingang .marke-einordnung { display: inline-block; padding: 1px 9px; font-size: 13px; font-weight: 600; color: var(--ac); background: var(--tint); border-radius: 99px; }
