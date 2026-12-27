@@ -196,7 +196,7 @@ def test_dienst_schlaegt_vor_bei_gleichem_namen_und_signatur_in_jeder_reihenfolg
     # AC-08: Nichts ist wirksam. Es sind zwei Personen mit je einer Kennung, jede mit ihrer eigenen Geschichte.
     assert per_mail["id"] != per_chat["id"] and len(per_mail["kennungen"]) == len(per_chat["kennungen"]) == 1
     assert per_mail["kontakt"]["kanaele"] == ["mail"] and per_chat["kontakt"]["kanaele"] == ["whatsapp"]
-    assert per_mail["vorschlaege"] == per_chat["vorschlaege"] == 2
+    assert per_mail["vorschlaege"] == per_chat["vorschlaege"] == 0  # #388: der Betreiber sieht einen Vorschlag erst, wenn Claude im Zweifel ist
     # Eine zweite Mail mit derselben Signatur ist ein weiterer Beleg, kein weiterer Vorschlag.
     zweite = mail(s, konten["mail"], MEHMET_MAIL, "Noch etwas.\nMobil +49 176 04069035")["nachricht"]
     assert [v["belege"] for v in s.vorschlaege() if v["grund"] == "signatur"] == [[beleg, zweite]] and len(s.vorschlaege()) == 2

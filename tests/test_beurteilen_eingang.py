@@ -80,16 +80,15 @@ def urteilt(urteil, text="Gleicher Name, dasselbe Vorhaben."):
 
 # ---- Welche Paare dran sind -------------------------------------------------------------------------------------------
 
-def test_dran_sind_gleichnamige_paare_aelteste_zuerst_nicht_das_paar_mit_verschiedenen_namen(welt_paare):
+def test_dran_sind_alle_unbeurteilten_paare_aelteste_zuerst_auch_das_mit_verschiedenen_namen(welt_paare):
     s, _, nummern = welt_paare
     o = offen(s)
-    assert [x["vorschlag"] for x in o] == [nummern["Svenja Thal"], nummern["Jonas Brandt"], nummern["Ida Sommer"]]
+    assert [x["vorschlag"] for x in o] == [nummern["Svenja Thal"], nummern["Jonas Brandt"], nummern["Ida Sommer"], nummern["Kai Heide"]]
     assert all(len(x["personen"]) == 2 and x["gruende"] for x in o)
     assert len(offen(s, 2)) == 2 and offen(s, 0) == []
-    assert "Kai Heide" in nummern and nummern["Kai Heide"] not in [x["vorschlag"] for x in o]  # Name verschieden: der Dienst lehnte ab
 
 
-@pytest.mark.parametrize("fall", ["urteil", "verworfen", "verschieden", "eigene", "nicht_fuer_claude", "zusammengefuehrt"])
+@pytest.mark.parametrize("fall", ["urteil", "verworfen", "verschieden", "nicht_fuer_claude", "zusammengefuehrt"])
 def test_nicht_dran_ist_ein_paar_bei_dem_der_dienst_das_urteil_ablehnt_oder_das_schon_entschieden_ist(welt_paare, fall):
     s, _, nummern = welt_paare
     v = nummern["Svenja Thal"]
@@ -98,8 +97,6 @@ def test_nicht_dran_ist_ein_paar_bei_dem_der_dienst_das_urteil_ablehnt_oder_das_
         s.db.execute("UPDATE vorschlaege SET urteil = 'zweifel', urteil_text = 'offen' WHERE id = ?", (v,))
     elif fall in ("verworfen", "verschieden"):
         s.db.execute("UPDATE vorschlaege SET stand = ? WHERE id = ?", (fall, v))
-    elif fall == "eigene":
-        s.db.execute("UPDATE kennungen SET eigen = 1 WHERE person_id = ?", (a,))
     elif fall == "nicht_fuer_claude":
         s.db.execute("UPDATE personen SET nicht_fuer_claude = 1 WHERE id = ?", (b,))
     else:
@@ -118,12 +115,36 @@ def test_ein_frueher_getrenntes_paar_ist_nie_wieder_dran(welt_paare):
     assert [x for x in offen(s) if set(x["personen"]) == ids] == []
 
 
-def test_ein_frueher_verworfener_anderer_grund_desselben_paares_sperrt_das_paar(welt_paare):
+def test_ein_frueher_verworfener_anderer_grund_sperrt_nur_das_zusammenfuehren(welt_paare):
     s, _, nummern = welt_paare
     v = nummern["Jonas Brandt"]
     s.db.execute("INSERT INTO vorschlaege (person_a, person_b, grund, stand, wer, am) SELECT person_a, person_b, 'signatur', 'verworfen', 'ich', am"
                  " FROM vorschlaege WHERE id = ?", (v,))
-    assert v not in [x["vorschlag"] for x in offen(s)]
+    assert v in [x["vorschlag"] for x in offen(s)]  # beurteilt wird es trotzdem, nur „dieselbe“ lehnt der Dienst ab
+    with pytest.raises(Exception, match="beurteilung_gesperrt"):
+        s.vorschlag_beurteilen(v, "dieselbe", "Gleich.", belege_beider(s, v))
+
+
+def test_eigene_adressen_werden_beurteilt_aber_nie_zusammengefuehrt(welt_paare):
+    s, _, nummern = welt_paare
+    v = nummern["Svenja Thal"]
+    a, _ = (p["id"] for p in s.vorschlaege(fuer_claude=True, nummer=v)[0]["personen"])
+    s.db.execute("UPDATE kennungen SET eigen = 1 WHERE person_id = ?", (a,))
+    assert v in [x["vorschlag"] for x in offen(s)]
+    with pytest.raises(Exception, match="beurteilung_gesperrt"):
+        s.vorschlag_beurteilen(v, "dieselbe", "Gleich.", belege_beider(s, v))
+
+
+def test_der_betreiber_sieht_einen_vorschlag_erst_nach_dem_zweifel_von_claude(welt_paare):
+    s, _, nummern = welt_paare
+    def sichtbar():
+        return {v["id"] for v in s.vorschlaege(nur_beurteilte=True)}
+    assert sichtbar() == set() and len(s.vorschlaege()) == 4 and s.beurteilung_zahlen()["sichtbar"] == 0
+    s.vorschlag_beurteilen(nummern["Svenja Thal"], "zweifel", "Es fehlt ein Beleg.", [])
+    s.vorschlag_beurteilen(nummern["Jonas Brandt"], "verschieden", "Anderer Beruf.", [])
+    assert sichtbar() == {nummern["Svenja Thal"]} and s.beurteilung_zahlen()["sichtbar"] == 1
+    s.db.execute("UPDATE personen SET nicht_fuer_claude = 1 WHERE id = (SELECT person_a FROM vorschlaege WHERE id = ?)", (nummern["Ida Sommer"],))
+    assert nummern["Ida Sommer"] in sichtbar()  # Claude darf es nicht beurteilen: bleibt sichtbar
 
 
 def test_versuch_wird_gemerkt_nicht_jede_minute_wiederholt_und_nach_der_hoechstzahl_aufgegeben(welt_paare):
@@ -180,8 +201,8 @@ def test_dieselbe_fuehrt_der_dienst_sofort_zusammen_zweifel_und_verschieden_nich
     assert (z["claude"], z["claude_getrennt"], z["regel"], z["verschieden"], z["zweifel"]) == (1, 0, 0, 1, 0)
     claude2 = Claude(pfad, urteilt("zweifel"), schluessel=zugang)
     durchgang(einst, s, claude2)  # das dritte Paar; die beiden ersten sind entschieden
-    assert [json.loads(c["eingabe"])["vorschlag"] for c in claude2.aufrufe] == [nummern["Ida Sommer"]]
-    assert s.beurteilung_zahlen()["zweifel"] == 1
+    assert sorted(json.loads(c["eingabe"])["vorschlag"] for c in claude2.aufrufe) == sorted([nummern["Ida Sommer"], nummern["Kai Heide"]])
+    assert s.beurteilung_zahlen()["zweifel"] == 2
 
 
 def test_neue_post_hat_vorrang_vor_dem_abwaegen(einst, welt_paare, zugang):
@@ -202,7 +223,7 @@ def test_ohne_urteil_gilt_der_lauf_nicht_als_misserfolg_und_wird_nicht_jede_minu
     zeilen = [json.loads(z) for z in eingang.verbrauchsdatei(einst).read_text().splitlines()]
     assert [(z["art"], z["ok"], z["grund"]) for z in zeilen] == [("beurteilen", False, "nichts_abgelegt")] * 2
     durchgang(einst, s, claude)
-    assert [json.loads(c["eingabe"])["vorschlag"] for c in claude.aufrufe[2:]] == [nummern["Ida Sommer"]]  # die zwei sind für eine Stunde dran vorbei
+    assert sorted(json.loads(c["eingabe"])["vorschlag"] for c in claude.aufrufe[2:]) == sorted([nummern["Ida Sommer"], nummern["Kai Heide"]])  # die zwei sind für eine Stunde dran vorbei
 
 
 def test_ein_abgelehntes_urteil_bleibt_ein_vorschlag(einst, welt_paare, zugang):
@@ -221,7 +242,7 @@ def test_ein_abgelehntes_urteil_bleibt_ein_vorschlag(einst, welt_paare, zugang):
 
 def test_gesperrte_paare_erreichen_claude_gar_nicht(einst, welt_paare, zugang):
     s, pfad, nummern = welt_paare
-    for name in ("Svenja Thal", "Jonas Brandt", "Ida Sommer"):
+    for name in ("Svenja Thal", "Jonas Brandt", "Ida Sommer", "Kai Heide"):
         s.db.execute("UPDATE vorschlaege SET stand = 'verworfen' WHERE id = ?", (nummern[name],))
     claude = Claude(pfad, urteilt("zweifel"), schluessel=zugang)
     durchgang(einst, s, claude)
@@ -231,7 +252,7 @@ def test_gesperrte_paare_erreichen_claude_gar_nicht(einst, welt_paare, zugang):
 def test_zahlen_nennen_nur_zahlen(welt_paare):
     s, _, _ = welt_paare
     z = s.beurteilung_zahlen()
-    assert set(z) == {"regel", "regel_getrennt", "claude", "claude_getrennt", "verschieden", "zweifel", "offen"}
+    assert set(z) == {"regel", "regel_getrennt", "claude", "claude_getrennt", "verschieden", "zweifel", "offen", "sichtbar"}
     assert all(isinstance(w, int) for w in z.values()) and z["offen"] == 4
 
 

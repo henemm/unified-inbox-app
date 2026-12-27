@@ -443,7 +443,7 @@ async def vorschlaege(anfrage: web.Request) -> web.Response:
     angaben = _angaben(anfrage, {"stand", "person"})
     if "person" in angaben:
         angaben["person"] = _zahl(angaben["person"])
-    return _antwort({"vorschlaege": anfrage.app[SPEICHER].vorschlaege(**angaben)})
+    return _antwort({"vorschlaege": anfrage.app[SPEICHER].vorschlaege(**angaben, nur_beurteilte=True)})
 
 
 def _offen(angaben: dict) -> dict:

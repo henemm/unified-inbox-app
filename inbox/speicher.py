@@ -1342,7 +1342,7 @@ class Speicher:
                 "zusammengefuehrt": [] if fuer_claude else [{"id": m["id"], "am": m["am"], "person": {"id": m["person_id"], "name": m["name"]},
                                                              "kennungen": self._mitgekommen(nummer, m["abbild"]), "wer": m["wer"], "grund": m["grund"], "text": m["text"],
                                                              "belege": self._zusammenfuehrung_belege(m["id"])} for m in aufgegangen],
-                "vorschlaege": len(self.vorschlaege(person=nummer, fuer_claude=fuer_claude)),
+                "vorschlaege": len(self.vorschlaege(person=nummer, fuer_claude=fuer_claude, nur_beurteilte=True)),
                 "linkedin": self._linkedin(z, fuer_claude), **self._nachgeschlagen(z, fuer_claude),
                 **({} if fuer_claude else {"eintraege": self.eintraege(person=nummer),
                                            "zusammenfassungen": self._zusammenfassungen(nummer), "hinweis": self._hinweis_zu(nummer)})}
@@ -1875,9 +1875,19 @@ class Speicher:
         return {"id": z["id"], "grund": z["grund"], "stand": z["stand"], "wer": z["wer"], "am": z["am"], "text": z["text"],
                 "urteil": z["urteil"], "urteil_text": z["urteil_text"], "personen": personen, "belege": [b[0] for b in belege]}
 
-    def vorschlaege(self, stand: str = "offen", person: int | None = None, fuer_claude: bool = False, nummer: int | None = None) -> list[dict]:
+    # Ein offener Vorschlag steht in der Liste des Betreibers, wenn Claude im Zweifel ist, er von Claude selbst stammt oder Claude ihn nicht sehen darf.
+    _BEURTEILT_SQL = (" AND (v.urteil = 'zweifel' OR v.wer = 'claude' OR NOT (EXISTS (SELECT 1 FROM personen p WHERE p.id = x.id" + _PERSON_FUER_CLAUDE
+                      + ") AND EXISTS (SELECT 1 FROM personen p WHERE p.id = y.id" + _PERSON_FUER_CLAUDE + ")"
+                      " AND (NOT EXISTS (SELECT 1 FROM vorschlag_belege vb WHERE vb.vorschlag_id = v.id) OR EXISTS (SELECT 1 FROM vorschlag_belege vb"
+                      " JOIN nachrichten n ON n.id = vb.nachricht_id JOIN unterhaltungen u ON u.id = n.unterhaltung_id"
+                      " JOIN konten k ON k.id = u.konto_id WHERE vb.vorschlag_id = v.id" + _FUER_CLAUDE + "))))")
+
+    def vorschlaege(self, stand: str = "offen", person: int | None = None, fuer_claude: bool = False, nummer: int | None = None,
+                    nur_beurteilte: bool = False) -> list[dict]:
         """Vorschläge zum Zusammenführen: je Paar und Grund einer, mit beiden Personen und den Belegen (Nummern von
-        Nachrichten). Entschieden wird je Paar (`vorschlag_entscheiden`)."""
+        Nachrichten). Entschieden wird je Paar (`vorschlag_entscheiden`). `nur_beurteilte` ist die Liste des Betreibers (#388): offene
+        Vorschläge erreichen ihn erst, wenn Claude sie beurteilt hat und im Zweifel ist (`verschieden` steht in eigener Liste); Vorschläge
+        von Claude selbst und solche, die Claude nicht beurteilen darf („Nicht für Claude“), bleiben sichtbar."""
         if stand not in regeln.VORSCHLAG_STAENDE:
             raise Fehler("eingabe")
         sql = ("SELECT v.* FROM vorschlaege v JOIN personen x ON x.id = v.person_a JOIN personen y ON y.id = v.person_b"
@@ -1888,6 +1898,8 @@ class Speicher:
         if fuer_claude:
             for name in ("x", "y"):
                 sql += " AND EXISTS (SELECT 1 FROM personen p WHERE p.id = " + name + ".id" + _PERSON_FUER_CLAUDE + ")"
+        if nur_beurteilte and stand == "offen" and not fuer_claude:
+            sql += self._BEURTEILT_SQL
         if person is not None:
             gesucht = self._person_zeile(person, fuer_claude)["id"]
             sql, werte = sql + " AND ? IN (v.person_a, v.person_b)", werte + [gesucht]
@@ -1944,11 +1956,12 @@ class Speicher:
                 raise Fehler("vorschlag_entschieden")
             a, b = v["person_a"], v["person_b"]
             x, y = (self._person_zeile(n, True) for n in (a, b))
-            if self._ist_betreiber(a) or self._ist_betreiber(b) or self._einmal_verworfen(a, b):
-                raise Fehler("beurteilung_gesperrt")
-            gruende = {z[0] for z in db.execute("SELECT grund FROM vorschlaege WHERE person_a = ? AND person_b = ? AND stand = 'offen'", (a, b))}
-            if not (regeln.namenstreffer(x["namensschluessel"], y["namensschluessel"]) or "linkedin" in gruende):
-                raise Fehler("beurteilung_name")
+            if urteil == "dieselbe":  # nur das Zusammenführen hat Schranken; „verschieden“ und „zweifel“ sind immer erlaubt (#388)
+                if self._ist_betreiber(a) or self._ist_betreiber(b) or self._einmal_verworfen(a, b) or not self._sammel_passt(a, b):
+                    raise Fehler("beurteilung_gesperrt")
+                gruende = {z[0] for z in db.execute("SELECT grund FROM vorschlaege WHERE person_a = ? AND person_b = ? AND stand = 'offen'", (a, b))}
+                if not (regeln.namenstreffer(x["namensschluessel"], y["namensschluessel"]) or "linkedin" in gruende):
+                    raise Fehler("beurteilung_name")
             self._belege_pruefen(db, belege)
             if urteil == "dieselbe":
                 if not all(db.execute("SELECT 1 FROM nachrichten n JOIN kennungen kn ON kn.id = n.absender_id WHERE kn.person_id = ?"
@@ -1990,10 +2003,7 @@ class Speicher:
         for (a, b), p in paare.items():
             if len(ergebnis) >= anzahl:
                 break
-            if p["beurteilt"] or self._ist_betreiber(a) or self._ist_betreiber(b) or self._einmal_verworfen(a, b):
-                continue
-            x, y = (self.db.execute("SELECT namensschluessel FROM personen WHERE id = ?", (n,)).fetchone()[0] for n in (a, b))
-            if not (regeln.namenstreffer(x, y) or "linkedin" in p["gruende"]):
+            if p["beurteilt"]:
                 continue
             nummer = next((n for n in p["zeilen"] if self.vorschlaege(fuer_claude=True, nummer=n)), None)
             if nummer is None:
@@ -2034,7 +2044,23 @@ class Speicher:
                 "claude_getrennt": wer("claude", True),
                 "verschieden": zaehl("SELECT COUNT(*) FROM (" + paare + "'verschieden')"),
                 "zweifel": zaehl("SELECT COUNT(*) FROM (" + paare + "'offen' AND v.urteil = 'zweifel')"),
-                "offen": zaehl("SELECT COUNT(*) FROM (" + paare + "'offen')")}
+                "offen": zaehl("SELECT COUNT(*) FROM (" + paare + "'offen')"),
+                "sichtbar": zaehl("SELECT COUNT(*) FROM (" + paare.replace("v.stand = ", "v.stand = 'offen'" + self._BEURTEILT_SQL + " AND 1 = ") + "1)")}
+
+    def _sammel_domains(self, person_id: int) -> set[str] | None:
+        """Die Mail-Domains der Person, wenn sie nur aus Sammeladressen einer Firma besteht (info@, support@, noreply@ …), sonst None."""
+        adressen = [z[0] for z in self.db.execute("SELECT wert FROM kennungen WHERE person_id = ? AND art = 'mail' AND stand IN " + _WIRKSAM, (person_id,))]
+        if adressen and all(regeln.sammeladresse("mail", w) for w in adressen):
+            return {w.partition("@")[2] for w in adressen}
+        return None
+
+    def _sammel_passt(self, a: int, b: int) -> bool:
+        """Darf `dieselbe` für dieses Paar ergehen? Eine Sammeladresse wird nie einer Person zugeschlagen; zwei Absender derselben Firma
+        (nur Sammeladressen, dieselbe Firmen-Domain, kein Freemail) sind derselbe Firmen-Absender (#388)."""
+        x, y = self._sammel_domains(a), self._sammel_domains(b)
+        if x is None and y is None:
+            return True
+        return x is not None and y is not None and bool(x & y - set(regeln.FREEMAIL))
 
     def _nummer_oder(self, wert, code: str) -> int:
         try:
