@@ -8,7 +8,7 @@ import beispiel
 from inbox import texte
 from test_oberflaeche import BROWSER, HANDY, RECHNER, axe_modul, dienst, seite, t  # noqa: F401 – dienst ist eine Fixture
 
-ABSCHNITTE = ["unterhaltungen", "termine", "woher", "merkmale", "zusammenfassung"]
+ABSCHNITTE = ["woher", "zusammenfassung", "unterhaltungen", "termine", "merkmale"]
 
 
 def abschnitt(s, name):
@@ -42,7 +42,7 @@ async def test_abschnitte_in_der_reihenfolge_des_entwurfs(dienst, ida, browser):
         await abschnitt(s, "unterhaltungen").wait_for()
         namen = await s.evaluate("() => [...document.querySelectorAll('[data-abschnitt]')].map((e) => e.dataset.abschnitt)")
         assert [n for n in ABSCHNITTE if n in namen] == [n for n in namen if n in ABSCHNITTE]
-        assert namen.index("unterhaltungen") < namen.index("termine") < namen.index("woher") < namen.index("zusammenfassung")
+        assert namen.index("woher") < namen.index("zusammenfassung") < namen.index("unterhaltungen") < namen.index("termine") < namen.index("wer")
         kopf = await abschnitt(s, "unterhaltungen").locator("h2").inner_text()
         assert kopf == texte.text("de", "web.person.unterhaltungen", n=insgesamt)
         zeilen = abschnitt(s, "unterhaltungen").locator("ul > li")
@@ -54,6 +54,24 @@ async def test_abschnitte_in_der_reihenfolge_des_entwurfs(dienst, ida, browser):
         assert t("web.person.woher_leer") in await abschnitt(s, "woher").inner_text()
         zus = abschnitt(s, "zusammenfassung")
         assert "Plant das Hoffest mit." in await zus.inner_text() and t("web.person.von_claude") in await zus.inner_text()
+
+
+@pytest.mark.parametrize("akte", [True, False])
+@pytest.mark.parametrize("zusammenfassung", [True, False])
+@pytest.mark.parametrize("browser", ("chromium",))
+async def test_claudes_zusammenfassung_steht_ganz_oben(dienst, monat, browser, akte, zusammenfassung):  # #352, Variante A
+    speicher, nummern = monat
+    nr = nummern["personen"]["Ida Sommer"]
+    beleg = speicher.person(nr)["woher"]["erster"]["nachricht"]
+    if zusammenfassung:
+        speicher.einordnung_setzen("zusammenfassung", {"person": nr}, "", "Plant das Hoffest mit.", [beleg])
+    if akte:
+        speicher.akte_schreiben("person", nr, f"## Wer ist das\nNachbarin [{beleg}].", [beleg])
+    oben = ["woher", *(["zusammenfassung"] if zusammenfassung else []), *(["akte"] if akte else []), "unterhaltungen", "termine", "wer"]
+    async with seite(dienst, browser, HANDY, angemeldet=True, pfad=f"/#/personen/{nr}") as s:
+        await abschnitt(s, "unterhaltungen").wait_for()
+        namen = await s.evaluate("() => [...document.querySelectorAll('.person-inhalt > [data-abschnitt]')].map((e) => e.dataset.abschnitt)")
+        assert namen[:len(oben)] == oben
 
 
 @pytest.mark.parametrize("browser", BROWSER)

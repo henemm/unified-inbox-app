@@ -2008,8 +2008,10 @@ function personWoher(p, laden) {
     ...(p.woher.erster ? [woherErster(p)] : []), inhalt, fehler);
 }
 
+// `oben` steht direkt unter dem Namen, vor allem anderen (#352); `unten` nach „Wer ist das?“.
 function personEinordnungen(p, fehler, laden) {
-  const teile = [personWoher(p, laden)];
+  const oben = [personWoher(p, laden)];
+  const unten = [];
   const merkmale = (p.eintraege ?? []).filter((e) => e.art === 'merkmal');
   if (p.merkmale.length || merkmale.length) {
     const ul = el('ul', { class: 'merkmale-claude' });
@@ -2028,16 +2030,16 @@ function personEinordnungen(p, fehler, laden) {
       }));
       return li;
     }));
-    teile.push(abschnitt);
+    unten.push(abschnitt);
   }
   for (const z of p.zusammenfassungen ?? []) {
     const k = el('article', { class: 'einordnung', 'data-eintrag': String(z.id), 'aria-label': mitClaude(t('web.person.zusammenfassung')) },
       el('p', { class: 'klein' }, el('b', { text: t('web.person.zusammenfassung') })), el('p', { text: z.text }), belegVerweise(z));
     const abschnitt = el('section', { 'data-abschnitt': 'zusammenfassung', 'aria-label': t('web.person.zusammenfassung') }, k);
     k.append(stimmtNicht(z, k, fehler, () => { abschnitt.remove(); }));
-    teile.push(abschnitt);
+    oben.push(abschnitt);
   }
-  return teile;
+  return { oben, unten };
 }
 
 // Abschnitt „Notiz“: die eigene Notiz (bearbeitbar, leer löscht sie), darunter die Notizen von Claude.
@@ -2298,7 +2300,9 @@ function seitePerson(id) {
       fehler.leeren();
       kopf.textContent = p.name;
       document.title = p.name;
-      const teile = [...(akte ? personAkte(akte) : []), personUnterhaltungen(id, p, zuletzt), ...personTermine(kommende, vergangene), personWer(id, p, vorschlag, laden), ...personEinordnungen(p, fehler, laden),
+      const einordnungen = personEinordnungen(p, fehler, laden);
+      const teile = [...einordnungen.oben, ...(akte ? personAkte(akte) : []), personUnterhaltungen(id, p, zuletzt), ...personTermine(kommende, vergangene),
+        personWer(id, p, vorschlag, laden), ...einordnungen.unten,
         ...personStil(id, p, stil, laden), personNotiz(id, p, fehler, laden), ...zusagenAbschnitt((p.eintraege ?? []).filter((e) => e.art === 'zusage'), fehler)];
       const offen = [...wartet.unterhaltungen.map((u) => [u, t('web.eingang.zeichen')]), ...ich.unterhaltungen.map((u) => [u, t('web.person.ich_warte')])];
       if (offen.length) {
