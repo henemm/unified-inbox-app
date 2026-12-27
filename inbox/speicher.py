@@ -912,9 +912,11 @@ _KENNUNG_FUER_CLAUDE = (
 _PERSON_FUER_CLAUDE = (
     " AND p.id NOT IN (SELECT id FROM verborgene_personen) AND EXISTS (SELECT 1 FROM kennungen kn"
     " WHERE kn.person_id = p.id AND kn.stand IN " + _WIRKSAM + _KENNUNG_FUER_CLAUDE + ")")
-# Unterhaltungen, an denen eine Person beteiligt ist; erwartet den Namen u und die Nummer der Person als Wert.
-_MIT_PERSON = (" AND EXISTS (SELECT 1 FROM beteiligte pb JOIN kennungen pk ON pk.id = pb.kennung_id"
-               " WHERE pb.unterhaltung_id = u.id AND pk.person_id = ? AND pk.stand IN " + _WIRKSAM + ")")
+# Unterhaltungen, an denen eine Person beteiligt ist; erwartet den Namen u und die Nummer der Person als Wert. Als Liste von der
+# Person aus (Index über ihre Kennungen), nicht als Prüfung je Unterhaltung: Die prüfte alle Unterhaltungen der Instanz, je Person
+# rund 5 ms, und der Eingang fragt das für jede Person seiner Zeilen; das hielt den Dienst über 20 s an (#435).
+_MIT_PERSON = (" AND u.id IN (SELECT pb.unterhaltung_id FROM beteiligte pb JOIN kennungen pk ON pk.id = pb.kennung_id"
+               " WHERE pk.person_id = ? AND pk.stand IN " + _WIRKSAM + ")")
 
 
 def _schluessel_hash(schluessel: str) -> str:
