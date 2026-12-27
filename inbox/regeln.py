@@ -31,10 +31,11 @@ ZUORDNUNG_STAENDE = ("", "sicher", "bestaetigt", "vorgeschlagen", "vergessen")
 WIRKSAM = ("sicher", "bestaetigt")
 # Warum zwei Personen dieselbe sein könnten. `getrennt` hält fest, dass der Betreiber ein Paar getrennt hat.
 VORSCHLAG_GRUENDE = ("gleicher_name", "signatur", "adresse_aehnlich", "claude", "getrennt", "linkedin")
-VORSCHLAG_STAENDE = ("offen", "angenommen", "verworfen")
+VORSCHLAG_STAENDE = ("offen", "angenommen", "verworfen", "verschieden")  # verschieden: Claude hat das Paar zur Seite gelegt (#387)
+VORSCHLAG_URTEILE = ("dieselbe", "verschieden", "zweifel")
 # Was im Verlauf einer Person stehen kann.
 VERLAUF_PERSON = ("angelegt", "entstanden", "umbenannt", "notiz", "merkmale", "nicht_fuer_claude", "kennung_zugeordnet",
-                  "kennung_geloest", "zusammengefuehrt", "getrennt", "vorschlag_verworfen", "vergessen",
+                  "kennung_geloest", "zusammengefuehrt", "getrennt", "vorschlag_verworfen", "als_verschieden", "vergessen",
                   "nachgeschlagen", "nachschlagen_bestaetigt", "nachschlagen_verworfen", "sofort_melden")
 NOTIZ_HOECHSTENS = 10_000
 MERKMAL_LAENGE = 40

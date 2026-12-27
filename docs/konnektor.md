@@ -67,6 +67,7 @@ Namen und Beschreibungen stehen im Textkatalog, Deutsch und Englisch.
 | `notiz_schreiben` | Notiz an einer Person |
 | `merkmal_setzen` | Merkmal an einer Person |
 | `zusammenfuehren_vorschlagen` | zwei Personen sind dieselbe, mit Beleg |
+| `vorschlag_beurteilen` | (#387) ein offenes Paar „Dieselbe Person?“ beurteilen: `vorschlag`, `urteil` (`dieselbe`, `verschieden`, `zweifel`), `text` (höchstens 500 Zeichen), `belege`. Schranken im Dienst, bei Verstoß bleibt es ein Vorschlag: gleicher Name (`beurteilung_name`; beim Grund LinkedIn genügt der Kontaktname), bei `dieselbe` mindestens eine eigene Nachricht von jeder der beiden Personen als Beleg (`beurteilung_beleg`), keine Person „Nicht für Claude“ (für Claude gibt es das Paar nicht, `unbekannt`), keine eigene Kennung und kein vom Betreiber verworfenes oder getrenntes Paar, auch nicht über frühere Zusammenführungen hinweg (`beurteilung_gesperrt`). `dieselbe` führt sofort zusammen (`wer=claude`, Grund `claude`, Text und Belege; zurück mit „Trennen“), `verschieden` legt das Paar zur Seite (Stand `verschieden`, wird nicht neu vorgeschlagen), `zweifel` hängt den Text an die Karte |
 | `herkunft_vorschlagen` | Nachricht gehört zu einem Termin, mit Beleg |
 | `ueberblick_schreiben` | Tagesüberblick ablegen |
 | `korrekturen_lesen` | Die Korrekturen des Betreibers (Nicht persönlich, Doch persönlich, Stimmt nicht) der letzten Tage mit Domain, Betreff-Anfang und Nachrichtennummern (#270); nur Unterhaltungen, die Claude sehen darf |
