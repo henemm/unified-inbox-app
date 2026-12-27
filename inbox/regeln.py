@@ -376,6 +376,44 @@ def vorgang_namen_aehnlich(a: str, b: str) -> bool:
     return SequenceMatcher(None, "".join(w[0]), "".join(w[1])).ratio() >= 0.85
 
 
+# ---- Zuordnung neuer Nachrichten zu Vorgängen (#418) --------------------------------------------------------------------
+
+_BETREFF_VORSATZ = re.compile(r"^\s*((aw|re|wg|fw|fwd|antwort|weitergeleitet)\s*:\s*)+", re.IGNORECASE)
+ZUORDNUNG_BEZUEGE = ("anhang", "betreff", "nennt")  # Reihenfolge der Stärke: Anhang vor Betreff vor bloßer Nennung
+
+
+def betreff_kern(betreff: str | None) -> str:
+    """Der Betreff ohne „AW:“, „WG:“ und Co., ohne Zeichensetzung und Akzente, zum Vergleichen."""
+    return " ".join(re.findall(r"[^\W_]+", vergleichstext(_BETREFF_VORSATZ.sub("", betreff or ""))))
+
+
+def _betreff_taugt(kern: str) -> bool:
+    return len(kern.split()) >= 2 or len(kern) >= 10  # „Betreff“, „Termin“, „Frage“ verbinden nichts
+
+
+def _anhang_kern(name: str) -> str:
+    return " ".join(re.findall(r"[^\W_]+", vergleichstext(name.rsplit(".", 1)[0] if "." in name else name)))
+
+
+def zuordnung_bezug(neu: dict, alt: dict) -> str | None:
+    """Die Nulllinie ohne Modell (#418): Bezieht sich die neue Nachricht auf die alte? `neu` und `alt` sind {betreff, text, anhaenge
+    [{name, groesse}]}. `anhang`: derselbe Anhang (Name und, wenn beide sie kennen, Größe); `betreff`: derselbe Betreff ohne Vorsatz
+    (nicht zu allgemein); `nennt`: der Text oder Betreff der neuen nennt den Betreff oder einen Anhangnamen der alten. Sonst nichts."""
+    for a in alt.get("anhaenge") or ():
+        for b in neu.get("anhaenge") or ():
+            if len(_anhang_kern(a["name"])) >= 6 and _anhang_kern(a["name"]) == _anhang_kern(b["name"]) \
+                    and (not a.get("groesse") or not b.get("groesse") or a["groesse"] == b["groesse"]):
+                return "anhang"
+    kern_alt, kern_neu = betreff_kern(alt.get("betreff")), betreff_kern(neu.get("betreff"))
+    if kern_alt and kern_alt == kern_neu and _betreff_taugt(kern_alt):
+        return "betreff"
+    lesbar = " ".join(re.findall(r"[^\W_]+", vergleichstext((neu.get("betreff") or "") + " " + (neu.get("text") or ""))))
+    namen = [_anhang_kern(a["name"]) for a in alt.get("anhaenge") or ()]
+    if (_betreff_taugt(kern_alt) and len(kern_alt.split()) >= 2 and kern_alt in lesbar) or any(len(k) >= 6 and k in lesbar for k in namen):
+        return "nennt"
+    return None
+
+
 # ---- „Wer ist das?“ (#37) ----------------------------------------------------------------------------------------
 
 # Allgemeine Mailanbieter: Ihre Domain sagt nichts über die Firma.

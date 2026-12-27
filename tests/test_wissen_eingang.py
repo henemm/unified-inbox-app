@@ -15,7 +15,7 @@ from test_eingangslauf import (Claude, JETZT, MELDUNG, SCHLUESSEL, bewertet_alle
 from test_wissen_extrakte import _sichtbar, _verborgen
 
 ALLE = ("bewertung_lesen", "bewertung_schreiben", "akten_liste", "akten_suchen", "akte_lesen", "extrakt_schreiben", "akte_schreiben",
-        "vorgang_anlegen", "nachricht_lesen", "antwort_vorbereiten", "antwort_entwerfen")
+        "vorgang_anlegen", "vorgang_zuordnen", "nachricht_lesen", "antwort_vorbereiten", "antwort_entwerfen")
 
 
 def _bewertung(speicher, u, **mehr):

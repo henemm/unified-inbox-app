@@ -3858,11 +3858,14 @@ function akteZeilen(text, belegLinks) {
 
 const belegAdresse = (nachricht, unterhaltung) => `#/unterhaltung/${unterhaltung}/nachricht/${nachricht}`;
 
-function vorgangZeitleiste(e) {
+function vorgangZeitleiste(e, herausnehmen) {
   const wer = e.richtung === 'ausgehend' || e.von?.eigen ? t('web.beleg.dir') : (e.von?.person?.name || e.von?.name || e.von?.wert || '');
   const kopf = [wer, `${wann(e.zeit)} ${uhrzeit(e.zeit)}`, ...(e.automatisch ? [t('web.vorgaenge.automatisch')] : [])].filter(Boolean).join(' · ');
+  const nicht = el('button', { type: 'button', class: ['knopf', 'nicht-dazu'], text: t('web.vorgaenge.gehoert_nicht_dazu') });
+  nicht.addEventListener('click', () => { nicht.disabled = true; herausnehmen(); });
   return el('li', {}, kanalKachel(e.kanal), el('div', {}, el('p', { class: 'nebenzeile', text: kopf }),
-    el('p', {}, e.text + ' ', el('a', { class: 'beleg', href: belegAdresse(e.nachricht, e.unterhaltung), text: t('web.vorgaenge.beleg') }))));
+    el('p', {}, e.text + ' ', el('a', { class: 'beleg', href: belegAdresse(e.nachricht, e.unterhaltung), text: t('web.vorgaenge.beleg') })),
+    ...(e.zuordnung ? [el('p', { class: ['klein', 'zuordnung-grund'], text: e.zuordnung.grund })] : []), nicht));
 }
 
 // ---- Vorgänge pflegen (#335, Entwurf A aus #296): Vorschlagskarte, Menü „⋯“, Umbenennen und Zusammenlegen -------------------
@@ -3991,7 +3994,7 @@ function vorschlagKarte(p, vorgaenge, fertig, fehler) {
     el('div', { class: 'knoepfe' }, zusammen, getrennt));
 }
 
-function vorgangDetail(v, menue) {
+function vorgangDetail(v, menue, herausnehmen) {
   const beteiligte = v.beteiligte.map((p) => p.name);
   const unterhaltungVon = new Map(v.zeitleiste.map((e) => [e.nachricht, e.unterhaltung]));
   const belegLinks = v.akte ? v.akte.belege.filter((n) => unterhaltungVon.has(n)).map((n) =>
@@ -4006,7 +4009,7 @@ function vorgangDetail(v, menue) {
     ...(v.fuer_claude ? [] : [el('p', { class: 'klein', text: t('web.vorgaenge.nicht_fuer_claude') })]),
     stand,
     el('section', { 'data-abschnitt': 'zeitleiste' }, el('h2', { text: t('web.vorgaenge.zeitleiste') }),
-      v.zeitleiste.length ? el('ul', { class: 'vorgang-zeitleiste' }, ...v.zeitleiste.map(vorgangZeitleiste))
+      v.zeitleiste.length ? el('ul', { class: 'vorgang-zeitleiste' }, ...v.zeitleiste.map((e) => vorgangZeitleiste(e, () => herausnehmen(v.id, e.nachricht))))
         : el('p', { class: 'leise', text: t('web.vorgaenge.zeitleiste_leer') }))];
 }
 
@@ -4034,7 +4037,7 @@ function seiteVorgaenge(nummer) {
     try {
       const { vorgang } = await holen('/api/vorgaenge/' + id);
       if (gewaehlt !== String(id)) return;  // inzwischen ein anderer gewählt
-      detail.replaceChildren(zurueck, ...vorgangDetail(vorgang, vorgangMenue(vorgang, alle.filter((v) => v.id !== vorgang.id), geaendert)));
+      detail.replaceChildren(zurueck, ...vorgangDetail(vorgang, vorgangMenue(vorgang, alle.filter((v) => v.id !== vorgang.id), geaendert), herausnehmen));
       document.title = vorgang.name;
       fehler.leeren();
       // Geöffnet: ab jetzt zählt „neu“ von hier an; nur in der Inbox gemerkt, an den Quellen wird nichts markiert.
@@ -4045,6 +4048,15 @@ function seiteVorgaenge(nummer) {
     } catch {
       delete wurzel.dataset.detail;
       fehler.fehler(t('web.vorgaenge.fehler'));
+    }
+  }
+  // „Gehört nicht dazu“ (#418): die Nachricht verlässt den Vorgang; danach neu laden.
+  async function herausnehmen(vorgangId, nachricht) {
+    try {
+      await senden(`/api/vorgaenge/${vorgangId}/nachrichten/${nachricht}/zurueck`, {});
+      await geaendert(vorgangId);
+    } catch {
+      fehler.fehler(t('web.fehler'));
     }
   }
   // Nach dem Pflegen: neu laden; war ein Vorgang offen, steht dort der, in den gelegt oder der umbenannt wurde.

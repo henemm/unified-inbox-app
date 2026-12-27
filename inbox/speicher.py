@@ -66,6 +66,7 @@ EXTRAKT_TEXT = 300  # Zeichen eines Extrakts (ein bis zwei Sätze)
 VORGANG_NAME = 80  # Zeichen des Namens eines Vorgangs
 DOPPELTE_HOECHSTENS = 20  # so viele Paare doppelter Vorgänge liest Claude je Lauf (#337)
 VORGANG_ANLASS = 200  # Zeichen des Anlasses, mit dem ein Vorgang schon auf eine einzige Nachricht hin entsteht
+ZUORDNUNG_GRUND = 300  # Zeichen der Begründung einer Zuordnung zu einem Vorgang (#418)
 AKTE_TEXT = 6000  # Zeichen einer Akte (Markdown)
 AKTE_ARTEN = ("person", "vorgang")
 VORGANG_NEU_TAGE = 7  # „neu“ in der Liste Vorgänge: eingehende Nachrichten dieser letzten Tage, solange der Vorgang nie geöffnet wurde (sonst ab der Lesemarke, #333)
@@ -812,6 +813,21 @@ SCHEMA = (
     """
     ALTER TABLE konten ADD COLUMN fuer_meets INTEGER NOT NULL DEFAULT 1;
     """,
+    # Stufe 53 (Vorgänge 2, #418 von #426): Eine Nachricht gehört einem Vorgang zu (`stand` gilt) oder gehörte ihm nicht (`zurueckgenommen`:
+    # der Betreiber hat „Gehört nicht dazu“ getippt; Zurückgenommenes kommt nie wieder). `grund` ist Claudes Begründung, die Belege sind
+    # Nachrichten (nie Text); `wer` ist claude oder ich.
+    """
+    CREATE TABLE vorgang_zuordnungen (
+        id INTEGER PRIMARY KEY, vorgang_id INTEGER NOT NULL REFERENCES vorgaenge(id) ON DELETE CASCADE,
+        nachricht_id INTEGER NOT NULL REFERENCES nachrichten(id) ON DELETE CASCADE, grund TEXT NOT NULL DEFAULT '',
+        stand TEXT NOT NULL DEFAULT 'gilt' CHECK (stand IN ('gilt', 'zurueckgenommen')), wer TEXT NOT NULL, am TEXT NOT NULL,
+        UNIQUE (vorgang_id, nachricht_id));
+    CREATE INDEX vorgang_zuordnungen_nachricht ON vorgang_zuordnungen(nachricht_id);
+    CREATE TABLE vorgang_zuordnung_belege (
+        zuordnung_id INTEGER NOT NULL REFERENCES vorgang_zuordnungen(id) ON DELETE CASCADE,
+        nachricht_id INTEGER NOT NULL REFERENCES nachrichten(id) ON DELETE CASCADE,
+        PRIMARY KEY (zuordnung_id, nachricht_id)) WITHOUT ROWID;
+    """,
 )
 MITTEILUNG_ANLAESSE = ("ueberblick", "person", "quelle")  # Anlässe mit eigenem Schalter unter Setup (#27)
 SPAETER_HOECHSTENS_TAGE = 366  # „Später“ höchstens ein Jahr voraus, auch über einen Schalttag (#206)
@@ -1065,6 +1081,7 @@ class Speicher:
         for nummer in range(stufe, len(SCHEMA)):
             self.db.executescript("BEGIN;" + SCHEMA[nummer] + f"PRAGMA user_version = {nummer + 1}; COMMIT;")
         self._vorab = any(r[1] == "spaeter_bis" for r in self.db.execute("PRAGMA table_info(bewertungen)"))  # Stufe 44 (#294), sonst keine Angaben für „Später bis“ und Vertretung
+        self._zuordnung = len(SCHEMA) >= 53  # ohne Stufe 53 (nur in Tests mit verkürztem Schema) keine Zuordnung zu Vorgängen (#418)
         self._hinweise = len(SCHEMA) >= 47  # ohne Stufe 47 (nur in Tests mit verkürztem Schema) keine Hinweise an Claude (#353)
         self._hinweis = len(SCHEMA) >= 42  # ohne Stufe 42 (nur in Tests mit verkürztem Schema) kein Hinweis in der Bewertung (#309)
         self._lesemarke = len(SCHEMA) >= 45  # ohne Stufe 45 (nur in Tests mit verkürztem Schema) keine Lesemarke der Vorgänge (#333)
@@ -2776,6 +2793,14 @@ class Speicher:
                        " SELECT ?, nachricht_id FROM vorgang_belege WHERE vorgang_id = ?", ids)
             extrakte = [e[0] for e in db.execute("SELECT id FROM extrakte WHERE vorgang_id = ?", (q["id"],))]
             db.execute("UPDATE extrakte SET vorgang_id = ? WHERE vorgang_id = ?", ids)
+            if self._zuordnung:  # Zurückgenommenes bleibt zurückgenommen (#418)
+                db.execute("UPDATE vorgang_zuordnungen SET stand = 'zurueckgenommen' WHERE vorgang_id = ? AND nachricht_id IN"
+                           " (SELECT nachricht_id FROM vorgang_zuordnungen WHERE vorgang_id = ? AND stand = 'zurueckgenommen')", ids)
+                db.execute("UPDATE OR IGNORE vorgang_zuordnungen SET vorgang_id = ? WHERE vorgang_id = ?", ids)
+                for (n,) in db.execute("SELECT nachricht_id FROM vorgang_zuordnungen WHERE vorgang_id = ? AND stand = 'zurueckgenommen'", (z["id"],)).fetchall():
+                    db.execute("UPDATE extrakte SET vorgang_id = NULL WHERE vorgang_id = ? AND nachricht_id = ?", (z["id"], n))
+                    db.execute("DELETE FROM vorgang_belege WHERE vorgang_id = ? AND nachricht_id = ? AND (SELECT COUNT(*) FROM vorgang_belege WHERE vorgang_id = ?) > 1",
+                               (z["id"], n, z["id"]))
             akten = self._vorgang_akten_zusammenlegen(*ids)
             # offen gewinnt; die ältere Lesemarke, damit nichts Neues verschwindet; ausgenommene Belege halten Claude weiter fern
             # nie geöffnet zählt wie in der Liste: neu ist, was in den letzten Tagen kam
@@ -2899,6 +2924,151 @@ class Speicher:
             db.execute("UPDATE vorgang_vorschlaege SET stand = 'getrennt' WHERE id = ?", (z["id"],))
             self._vermerken("ich", "vorgang", z["vorgang_a"], "getrennt_gelassen", anderer=z["vorgang_b"])
 
+    # ---- Zuordnung neuer Nachrichten zu Vorgängen (#418): Claude ordnet mit Beleg zu, der Betreiber nimmt zurück ----
+
+    @staticmethod
+    def _zurueckgenommen(db, vorgang: int, nachricht: int) -> bool:
+        return db.execute("SELECT 1 FROM vorgang_zuordnungen WHERE vorgang_id = ? AND nachricht_id = ? AND stand = 'zurueckgenommen'",
+                          (vorgang, nachricht)).fetchone() is not None
+
+    def _vorgang_nachrichten(self, db, vorgang: int, fuer_claude: bool = False) -> set[int]:
+        """Die Nachrichten, die im Vorgang stehen: Belege der Anlage, Zuordnungen und Auszüge mit dem Vorgang; Zurückgenommene nicht.
+        Für Claude nur die, die er sehen darf."""
+        zeilen = list(db.execute("SELECT nachricht_id FROM vorgang_belege WHERE vorgang_id = ?"
+                                 " UNION SELECT nachricht_id FROM extrakte WHERE vorgang_id = ? AND stand = 'gilt'", (vorgang, vorgang)))
+        if self._zuordnung:
+            zeilen += db.execute("SELECT nachricht_id FROM vorgang_zuordnungen WHERE vorgang_id = ? AND stand = 'gilt'", (vorgang,)).fetchall()
+            zurueck = {z[0] for z in db.execute("SELECT nachricht_id FROM vorgang_zuordnungen WHERE vorgang_id = ? AND stand = 'zurueckgenommen'", (vorgang,))}
+        else:
+            zurueck = set()
+        ids = {z[0] for z in zeilen} - zurueck
+        if fuer_claude and ids:
+            ids = {z[0] for z in db.execute("SELECT n.id FROM nachrichten n JOIN unterhaltungen u ON u.id = n.unterhaltung_id JOIN konten k ON k.id = u.konto_id"
+                                            " WHERE n.id IN (SELECT value FROM json_each(?))" + _FUER_CLAUDE, (json.dumps(sorted(ids)),))}
+        return ids
+
+    def vorgang_zuordnen(self, vorgang: int, nachricht: int, belege, grund: str, wer: str = "claude") -> dict:
+        """Claude ordnet eine Nachricht einem Vorgang zu, auch aus einem anderen Kanal, Konto oder von einer anderen Person. Der Grund
+        sagt in einem Satz woran (höchstens `ZUORDNUNG_GRUND` Zeichen); die Belege müssen Nachrichten sein, die Claude sehen darf, und
+        mindestens eine davon steht schon im Vorgang (`zuordnung_beleg`). Was der Betreiber zurückgenommen hat, kommt nie wieder
+        (`zuordnung_zurueckgenommen`). Ein vorhandener Auszug der Nachricht wandert in den Vorgang. Wiederholen ersetzt Grund und
+        Belege. Gilt sofort, ändert nichts an den Quellen. Antwort: {vorgang, nachricht, belege, grund, wer, am}."""
+        if wer != "claude" or not self._zuordnung:
+            raise Fehler("eingabe")
+        grund = regeln.text_lesen(grund, ZUORDNUNG_GRUND, "eingabe", pflicht=True)
+        if "\n" in grund:
+            raise Fehler("eingabe")
+        nachricht = self._nummer_oder(nachricht, "beleg_unbekannt")
+        belege = self._belege_lesen(belege)
+        with self._schreiben() as db:
+            vorgang = self.vorgang(vorgang, fuer_claude=True)["id"]
+            self._belege_pruefen(db, [nachricht, *belege])
+            if self._zurueckgenommen(db, vorgang, nachricht):
+                raise Fehler("zuordnung_zurueckgenommen")
+            if not (set(belege) - {nachricht}) & self._vorgang_nachrichten(db, vorgang, True):
+                raise Fehler("zuordnung_beleg")
+            belege = sorted({nachricht, *belege})
+            am = _jetzt()
+            db.execute("INSERT INTO vorgang_zuordnungen (vorgang_id, nachricht_id, grund, stand, wer, am) VALUES (?, ?, ?, 'gilt', ?, ?)"
+                       " ON CONFLICT (vorgang_id, nachricht_id) DO UPDATE SET grund = excluded.grund, wer = excluded.wer, am = excluded.am",
+                       (vorgang, nachricht, grund, wer, am))
+            nummer = db.execute("SELECT id FROM vorgang_zuordnungen WHERE vorgang_id = ? AND nachricht_id = ?", (vorgang, nachricht)).fetchone()[0]
+            db.execute("DELETE FROM vorgang_zuordnung_belege WHERE zuordnung_id = ?", (nummer,))
+            db.executemany("INSERT INTO vorgang_zuordnung_belege (zuordnung_id, nachricht_id) VALUES (?, ?)", [(nummer, b) for b in belege])
+            db.execute("INSERT OR IGNORE INTO vorgang_belege (vorgang_id, nachricht_id) VALUES (?, ?)", (vorgang, nachricht))
+            db.execute("UPDATE extrakte SET vorgang_id = ? WHERE nachricht_id = ? AND stand = 'gilt' AND vorgang_id IS NULL", (vorgang, nachricht))
+            self._vermerken(wer, "vorgang", vorgang, "zugeordnet", nachricht=nachricht, belege=belege)
+        return {"vorgang": vorgang, "nachricht": nachricht, "belege": belege, "grund": grund, "wer": wer, "am": am}
+
+    def vorgang_zuordnung_zurueck(self, vorgang: int, nachricht: int) -> dict:
+        """„Gehört nicht dazu“ (nur der Betreiber): Die Nachricht verlässt den Vorgang; ihr Auszug bleibt, aber ohne Vorgang. Sie kommt
+        nie wieder hinein (`zuordnung_zurueckgenommen`), und die Regel schlägt sie nicht mehr vor. Der letzte Beleg eines Vorgangs bleibt
+        stehen, damit er bestehen bleibt. Unbekannt, wenn die Nachricht nicht im Vorgang steht. Antwort: `vorgang_seite`."""
+        with self._schreiben() as db:
+            v = self.vorgang(vorgang)
+            nachricht = self._nummer(nachricht)
+            if nachricht not in self._vorgang_nachrichten(db, v["id"]):
+                raise Fehler("unbekannt")
+            db.execute("INSERT INTO vorgang_zuordnungen (vorgang_id, nachricht_id, stand, wer, am) VALUES (?, ?, 'zurueckgenommen', 'ich', ?)"
+                       " ON CONFLICT (vorgang_id, nachricht_id) DO UPDATE SET stand = 'zurueckgenommen', wer = 'ich', am = excluded.am", (v["id"], nachricht, _jetzt()))
+            if db.execute("SELECT COUNT(*) FROM vorgang_belege WHERE vorgang_id = ?", (v["id"],)).fetchone()[0] > 1:
+                db.execute("DELETE FROM vorgang_belege WHERE vorgang_id = ? AND nachricht_id = ?", (v["id"], nachricht))
+            db.execute("UPDATE extrakte SET vorgang_id = NULL WHERE vorgang_id = ? AND nachricht_id = ?", (v["id"], nachricht))
+            self._vermerken("ich", "vorgang", v["id"], "zuordnung_zurueck", nachricht=nachricht)
+        return self.vorgang_seite(v["id"])
+
+    def _nachricht_fuer_regel(self, nachricht: int) -> dict:
+        z = self.db.execute("SELECT betreff, text FROM nachrichten WHERE id = ?", (nachricht,)).fetchone()
+        return {"betreff": z["betreff"] or "", "text": z["text"] or "",
+                "anhaenge": [dict(a) for a in self.db.execute("SELECT name, groesse FROM anhaenge WHERE nachricht_id = ?", (nachricht,))]}
+
+    def _vorgang_personen(self, v: dict, fuer_claude: bool) -> set[int]:
+        """Die Personen, die in den Unterhaltungen der Nachrichten eines Vorgangs vorkommen (aufgegangene als die bleibende)."""
+        stand = sorted(self._vorgang_nachrichten(self.db, v["id"], fuer_claude))
+        unterhaltungen = sorted({r[0] for r in self.db.execute("SELECT unterhaltung_id FROM nachrichten WHERE id IN (SELECT value FROM json_each(?))",
+                                                               (json.dumps(stand),))})
+        return {self._person_bleibend(p) for p in self.personen_in(unterhaltungen, fuer_claude)}
+
+    def vorgang_zuordnung_kandidaten(self, nachricht: int, fuer_claude: bool = False) -> list[dict]:
+        """Die Regel (Nulllinie, ohne Modell) für die Zuordnung (#418): Zu welchen offenen Vorgängen gehört die eingehende Nachricht,
+        die noch in keinem steht? Absender ist eine Person, die schon in einem Vorgang vorkommt (aus den Unterhaltungen seiner
+        Nachrichten, auch anderer Kanäle), und die Nachricht bezieht sich auf eine seiner Nachrichten (`regeln.zuordnung_bezug`).
+        Zurückgenommenes fehlt. Liefert [{vorgang: {id, name}, bezug, beleg}], der stärkste Bezug und die jüngste Nachricht je Vorgang."""
+        nachricht = self._nummer(nachricht)
+        z = self.db.execute("SELECT n.richtung, n.unterhaltung_id, kn.person_id FROM nachrichten n LEFT JOIN kennungen kn ON kn.id = n.absender_id"
+                            " WHERE n.id = ?", (nachricht,)).fetchone()
+        if not self._zuordnung or z is None or z["richtung"] != "eingehend" or z["person_id"] is None:
+            return []
+        absender = self._person_bleibend(z["person_id"])
+        if self.db.execute("SELECT 1 FROM extrakte WHERE nachricht_id = ? AND stand = 'gilt' AND vorgang_id IS NOT NULL", (nachricht,)).fetchone() \
+                or self.db.execute("SELECT 1 FROM vorgang_belege WHERE nachricht_id = ?", (nachricht,)).fetchone():
+            return []
+        neu = self._nachricht_fuer_regel(nachricht)
+        ergebnis = []
+        for v in self.vorgaenge(fuer_claude):
+            if v["stand"] != "offen" or self._zurueckgenommen(self.db, v["id"], nachricht):
+                continue
+            if absender not in self._vorgang_personen(v, fuer_claude):
+                continue
+            besser = None
+            for m in sorted(self._vorgang_nachrichten(self.db, v["id"], fuer_claude), reverse=True):
+                bezug = regeln.zuordnung_bezug(neu, self._nachricht_fuer_regel(m))
+                if bezug and (besser is None or regeln.ZUORDNUNG_BEZUEGE.index(bezug) < regeln.ZUORDNUNG_BEZUEGE.index(besser[0])):
+                    besser = (bezug, m)
+            if besser:
+                ergebnis.append({"vorgang": {"id": v["id"], "name": v["name"]}, "bezug": besser[0], "beleg": besser[1]})
+        return ergebnis
+
+    def vorgang_zuordnung_vorschlaege(self, unterhaltung: int, fuer_claude: bool = False, hoechstens: int = 20) -> list[dict]:
+        """Die Regel (`vorgang_zuordnung_kandidaten`) für die jüngsten eingehenden Nachrichten der Unterhaltung und ihres Verlaufs (#418):
+        [{nachricht, vorgang: {id, name}, bezug, beleg}], die jüngste Nachricht zuerst."""
+        ids = self._verlauf_ids(self._unterhaltung_zeile(unterhaltung, fuer_claude)["id"])
+        zeilen = self.db.execute("SELECT id FROM nachrichten WHERE richtung = 'eingehend' AND unterhaltung_id IN (" + ",".join("?" * len(ids))
+                                 + ") ORDER BY zeit DESC, id DESC LIMIT ?", (*ids, hoechstens)).fetchall()
+        return [{"nachricht": z[0], **k} for z in zeilen for k in self.vorgang_zuordnung_kandidaten(z[0], fuer_claude)]
+
+    def vorgang_zuordnung_offen(self, unterhaltung: int, fuer_claude: bool = False, hoechstens: int = 20, vorgaenge: int = 40) -> dict:
+        """Was Claude beim Zuordnen (#418) braucht: `nachrichten` = die jüngsten eingehenden Nachrichten der Unterhaltung und ihres Verlaufs,
+        die noch in keinem Vorgang stehen, und `vorgaenge` = die offenen Vorgänge [{id, name}], die jüngsten zuerst (höchstens `vorgaenge`),
+        `gleiche_person` = je Nachricht die Vorgänge, in denen ihr Absender schon vorkommt. Ohne Nachrichten ohne Vorgang bleibt alles leer."""
+        if not self._zuordnung:
+            return {"nachrichten": [], "vorgaenge": [], "gleiche_person": []}
+        ids = self._verlauf_ids(self._unterhaltung_zeile(unterhaltung, fuer_claude)["id"])
+        zeilen = self.db.execute(
+            "SELECT n.id FROM nachrichten n WHERE n.richtung = 'eingehend' AND n.unterhaltung_id IN (" + ",".join("?" * len(ids)) + ")"
+            " AND NOT EXISTS (SELECT 1 FROM vorgang_belege b WHERE b.nachricht_id = n.id)"
+            " AND NOT EXISTS (SELECT 1 FROM extrakte e WHERE e.nachricht_id = n.id AND e.stand = 'gilt' AND e.vorgang_id IS NOT NULL)"
+            " ORDER BY n.zeit DESC, n.id DESC LIMIT ?", (*ids, hoechstens)).fetchall()
+        offene = [v for v in self.vorgaenge(fuer_claude) if v["stand"] == "offen"][::-1][:vorgaenge] if zeilen else []
+        personen = {v["id"]: self._vorgang_personen(v, fuer_claude) for v in offene}
+        absender = {z[0]: z[1] for z in self.db.execute(
+            "SELECT n.id, kn.person_id FROM nachrichten n JOIN kennungen kn ON kn.id = n.absender_id WHERE n.id IN (SELECT value FROM json_each(?))",
+            (json.dumps([z[0] for z in zeilen]),))}
+        gleiche = [{"nachricht": n, "vorgaenge": [v["id"] for v in offene if self._person_bleibend(absender[n]) in personen[v["id"]]]}
+                   for n in sorted(absender) if absender[n] is not None]
+        return {"nachrichten": sorted(z[0] for z in zeilen), "vorgaenge": [{"id": v["id"], "name": v["name"]} for v in offene],
+                "gleiche_person": [g for g in gleiche if g["vorgaenge"]]}
+
     def extrakt_setzen(self, nachricht: int, text: str, person: int | None = None, vorgang: int | None = None, wer: str = "claude") -> dict:
         """Claude legt den Extrakt einer Nachricht ab (ein bis zwei Sätze, höchstens `EXTRAKT_TEXT` Zeichen), mit Person und Vorgang,
         die Claude sehen darf. Beleg ist die Nachricht selbst (`beleg_unbekannt`, wenn Claude sie nicht sehen darf). Der frühere
@@ -2911,6 +3081,12 @@ class Speicher:
             self._belege_pruefen(db, [nachricht])
             person_id = self._person_zeile(person, True)["id"] if person is not None else None
             vorgang_id = self.vorgang(vorgang, fuer_claude=True)["id"] if vorgang is not None else None
+            if self._zuordnung:
+                if vorgang_id is not None and self._zurueckgenommen(db, vorgang_id, nachricht):
+                    raise Fehler("zuordnung_zurueckgenommen")
+                if vorgang_id is None:  # eine geltende Zuordnung bleibt, auch wenn der Auszug neu geschrieben wird (#418)
+                    z = db.execute("SELECT vorgang_id FROM vorgang_zuordnungen WHERE nachricht_id = ? AND stand = 'gilt' ORDER BY id DESC LIMIT 1", (nachricht,)).fetchone()
+                    vorgang_id = z[0] if z else None
             alt = [z[0] for z in db.execute("SELECT id FROM extrakte WHERE nachricht_id = ? AND stand = 'gilt'", (nachricht,))]
             db.executemany("UPDATE extrakte SET stand = 'ersetzt' WHERE id = ?", [(a,) for a in alt])
             neu = db.execute("INSERT INTO extrakte (nachricht_id, text, person_id, vorgang_id, stand, wer, am) VALUES (?, ?, ?, ?, 'gilt', ?, ?)",
@@ -3052,7 +3228,18 @@ class Speicher:
             person = b and {"id": b["id"], "name": b["name"]}
         return {"extrakt": z["extrakt_id"], "nachricht": z["nachricht_id"], "unterhaltung": z["unterhaltung_id"], "zeit": z["zeit"],
                 "richtung": z["richtung"], "automatisch": bool(z["automatisch"]), "kanal": z["kanal"], "konto": z["konto"],
-                "von": self._kennung_aus(z, "von_"), "text": z["text"], "person": person, "wer": z["extrakt_wer"], "am": z["extrakt_am"]}
+                "von": self._kennung_aus(z, "von_"), "text": z["text"], "person": person, "wer": z["extrakt_wer"], "am": z["extrakt_am"],
+                "zuordnung": self._zuordnung_zu(z["vorgang_id"], z["nachricht_id"])}
+
+    def _zuordnung_zu(self, vorgang: int | None, nachricht: int) -> dict | None:
+        """Wie die Nachricht in den Vorgang kam, wenn Claude sie zugeordnet hat (#418): {grund, belege, wer, am}; sonst nichts."""
+        if not self._zuordnung or vorgang is None:
+            return None
+        z = self.db.execute("SELECT * FROM vorgang_zuordnungen WHERE vorgang_id = ? AND nachricht_id = ? AND stand = 'gilt'", (vorgang, nachricht)).fetchone()
+        if z is None:
+            return None
+        return {"grund": z["grund"], "wer": z["wer"], "am": z["am"],
+                "belege": [b[0] for b in self.db.execute("SELECT nachricht_id FROM vorgang_zuordnung_belege WHERE zuordnung_id = ? ORDER BY nachricht_id", (z["id"],))]}
 
     def _am_zug_und_frist(self, unterhaltungen, heute: str) -> tuple[dict, dict | None]:
         """Wer bei den Unterhaltungen am Zug ist (nach der geltenden Bewertung: Antwortbewertung, sonst die Einschätzung) und die
