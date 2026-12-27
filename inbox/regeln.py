@@ -491,12 +491,31 @@ def nennt_kennung(text: str, art: str, wert: str) -> bool:
     """Nennt der Text diese Mailadresse (ganz, nicht als Teil einer längeren) oder dieses LinkedIn-Profil als Adresse
     `linkedin.com/in/<profil>`? Groß- und Kleinschreibung egal. Der Text ist nur Daten (#361)."""
     if art == "mail":
-        muster = r"(?<!" + _ADRESSZEICHEN + r")" + re.escape(wert) + r"(?![A-Za-z0-9_-])(?!\.[A-Za-z0-9])"
+        muster = r"(?<!" + _ADRESSZEICHEN + r")" + re.escape(wert) + r"(?![A-Za-z0-9_+-])(?!\.[A-Za-z0-9])"
     elif art == "linkedin":
         muster = r"linkedin\.com/in/" + re.escape(wert) + r"(?![A-Za-z0-9_%-])"
     else:
         return False
     return re.search(muster, text, re.IGNORECASE) is not None
+
+
+# Wo in einer Mail das Zitat beginnt („Am … schrieb …:“, „On … wrote:“, „-----Ursprüngliche Nachricht-----“) und welche Zeilen
+# ein zitierter Kopf sind („Von: …“, „From: …“); was danach oder darin steht, hat die Person nicht selbst geschrieben.
+_ZITAT_ANFANG = re.compile(r"^\s*(?:-{2,}\s*(?:original|ursprüngliche|weitergeleitete|forwarded)|(?:am|on)\b.*\b(?:schrieb|wrote)\b)",
+                           re.IGNORECASE)
+_ZITIERTER_KOPF = re.compile(r"^\s*\*?(?:von|from|an|to|cc|bcc|gesendet|sent|datum|date|betreff|subject)\s*:", re.IGNORECASE)
+
+
+def eigener_text(text: str) -> str:
+    """Nur was die Person selbst geschrieben hat: ohne zitierte Zeilen („> …“), ohne zitierte Köpfe und ohne alles ab dem
+    Beginn eines Zitats oder einer Weiterleitung (#361)."""
+    zeilen = []
+    for zeile in text.splitlines():
+        if _ZITAT_ANFANG.match(zeile):
+            break
+        if not zeile.lstrip().startswith(">") and not _ZITIERTER_KOPF.match(zeile):
+            zeilen.append(zeile)
+    return "\n".join(zeilen)
 
 
 def name_in_adresse(schluessel: str, adresse: str) -> bool:

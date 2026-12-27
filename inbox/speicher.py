@@ -3201,18 +3201,21 @@ class Speicher:
         db, a, b = self.db, x["id"], y["id"]
         gruende = {z[0] for z in db.execute("SELECT grund FROM vorschlaege WHERE person_a = ? AND person_b = ? AND stand = 'offen'", (a, b))}
         treffer = regeln.namenstreffer(x["namensschluessel"], y["namensschluessel"])
-        if not (treffer or "linkedin" in gruende) or self._eigene_zusatzadresse(a) or self._eigene_zusatzadresse(b):
+        if (not (treffer or "linkedin" in gruende) or self._ist_betreiber(a) or self._ist_betreiber(b)
+                or self._einmal_verworfen(a, b)):
             return None
-        if treffer and "signatur" in gruende:  # die Signatur der einen nennt die Nummer der anderen
-            return "nennt", [z[0] for z in db.execute("SELECT vb.nachricht_id FROM vorschlag_belege vb JOIN vorschlaege v ON v.id = vb.vorschlag_id"
-                                                      " WHERE v.person_a = ? AND v.person_b = ? AND v.grund = 'signatur' ORDER BY 1 LIMIT 1", (a, b))]
+        signatur = [z[0] for z in db.execute("SELECT vb.nachricht_id FROM vorschlag_belege vb JOIN vorschlaege v ON v.id = vb.vorschlag_id"
+                                             " WHERE v.person_a = ? AND v.person_b = ? AND v.grund = 'signatur' ORDER BY 1 LIMIT 1", (a, b))]
+        if treffer and signatur:  # die Signatur der einen nennt die Nummer der anderen
+            return "nennt", signatur
         for von, an in ((a, b), (b, a)):  # eine nennt Mailadresse oder LinkedIn-Profil der anderen in einer eigenen Nachricht
             for k in db.execute("SELECT art, wert FROM kennungen WHERE person_id = ? AND art IN ('mail', 'linkedin') AND stand IN " + _WIRKSAM
                                 + " ORDER BY id", (an,)).fetchall():
                 such = k["wert"] if k["art"] == "mail" else "linkedin.com/in/" + k["wert"]
                 for n in db.execute("SELECT n.id, n.text FROM nachrichten n JOIN kennungen kn ON kn.id = n.absender_id WHERE kn.person_id = ?"
-                                    " AND kn.stand IN " + _WIRKSAM + " AND instr(lower(n.text), lower(?)) > 0 ORDER BY n.id", (von, such)):
-                    if regeln.nennt_kennung(n["text"], k["art"], k["wert"]):
+                                    " AND kn.stand IN " + _WIRKSAM + " AND n.richtung = 'eingehend' AND instr(lower(n.text), lower(?)) > 0"
+                                    " ORDER BY n.id", (von, such)):
+                    if regeln.nennt_kennung(regeln.eigener_text(n["text"]), k["art"], k["wert"]):
                         return "nennt", [n["id"]]
         if treffer != "genau":
             return None
@@ -3228,8 +3231,20 @@ class Speicher:
                     return "firma", self._erste_nachrichten(a, b)
         return None
 
-    def _eigene_zusatzadresse(self, person_id: int) -> bool:
-        """Hat die Person eine Adresse, die nur eine Zusatzadresse (`…+etwas@`) einer eigenen ist? Dann ist sie der Betreiber (#368)."""
+    def _einmal_verworfen(self, a: int, b: int) -> bool:
+        """Hat der Betreiber je ein Paar verworfen oder getrennt, das zwischen a (samt der Personen, die in a aufgegangen sind) und b
+        (ebenso) liegt? Dann führt der Dienst die beiden nie zusammen, auch wenn das Paar a, b selbst noch offen ist."""
+        gruppe = ("WITH RECURSIVE g(id) AS (SELECT ? UNION SELECT p.id FROM personen p JOIN g ON p.aufgegangen_in = g.id) SELECT id FROM g")
+        x, y = ([z[0] for z in self.db.execute(gruppe, (n,))] for n in (a, b))
+        return bool(self.db.execute(
+            "SELECT 1 FROM vorschlaege WHERE stand = 'verworfen' AND ((person_a IN ({0}) AND person_b IN ({1})) OR (person_a IN ({1})"
+            " AND person_b IN ({0})))".format(",".join("?" * len(x)), ",".join("?" * len(y))), (*x, *y, *x, *y)).fetchone())
+
+    def _ist_betreiber(self, person_id: int) -> bool:
+        """Trägt die Person eine eigene Kennung oder eine Zusatzadresse (`…+etwas@`) einer eigenen Adresse? Dann ist sie der
+        Betreiber (#368) und wird nie zusammengeführt."""
+        if self.db.execute("SELECT 1 FROM kennungen WHERE person_id = ? AND eigen = 1", (person_id,)).fetchone():
+            return True
         return any(regeln.adresse_grundform(w) != w and self.db.execute("SELECT 1 FROM kennungen WHERE eigen = 1 AND art = 'mail' AND wert = ?",
                                                                           (regeln.adresse_grundform(w),)).fetchone()
                    for (w,) in self.db.execute("SELECT wert FROM kennungen WHERE person_id = ? AND art = 'mail'", (person_id,)))

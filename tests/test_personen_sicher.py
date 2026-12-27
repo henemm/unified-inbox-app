@@ -105,3 +105,29 @@ def test_der_betreiber_fuehrt_weiter_ohne_grund_zusammen(mehmet):
     s.vorschlag_entscheiden(v["id"], True)
     (m,) = person_von(s, "+4917604069035")["zusammengefuehrt"]
     assert (m["wer"], m["grund"], m["belege"]) == ("ich", "", [])
+
+
+def test_zitat_und_weitergeleiteter_kopf_zaehlen_nicht(welt):  # Prüfung durch Teilagenten: nur eigener Text ist ein Beleg
+    s, konten = welt
+    mail(s, konten["mail"], SVENJA_BUERO, name="Svenja Thal")
+    mail(s, konten["mail"], SVENJA_PRIVAT, "Danke!\n\n> Von: Svenja Thal <" + SVENJA_BUERO + ">\n> Hallo", name="Svenja Thal")
+    mail(s, konten["mail"], SVENJA_PRIVAT, "Siehe unten.\n\nAm 3. Nov. schrieb Svenja Thal <" + SVENJA_BUERO + ">:\nHallo", name="Svenja Thal")
+    mail(s, konten["mail"], SVENJA_PRIVAT, "Zur Info\n\n-----Ursprüngliche Nachricht-----\nVon: " + SVENJA_BUERO + "\nText", name="Svenja Thal")
+    mail(s, konten["mail"], SVENJA_PRIVAT, "Zur Info\nFrom: Svenja Thal <" + SVENJA_BUERO + ">\nSent: Monday", name="Svenja Thal")
+    assert s.sichere_zusammenfuehren() == {"zusammengefuehrt": 0} and offene_paare(s)
+
+
+def test_verworfen_gilt_auch_nach_einer_zusammenfuehrung(welt):  # Prüfung durch Teilagenten
+    s, konten = welt
+    mail(s, konten["mail"], "anna@weiss-statik.example", name="Anna Weiss")
+    mail(s, konten["mail"], "anna.weiss@mailpost.example", name="Anna Weiss")
+    mail(s, konten["mail"], "anna.weiss@post-dienst.example", name="Anna Weiss")
+    eins, zwei, drei = (person_von(s, w)["id"] for w in ("anna@weiss-statik.example", "anna.weiss@mailpost.example",
+                                                         "anna.weiss@post-dienst.example"))
+    v = next(v for v in s.vorschlaege() if {p["id"] for p in v["personen"]} == {zwei, drei})
+    s.vorschlag_entscheiden(v["id"], False)  # der Betreiber: zwei und drei sind verschieden
+    mail(s, konten["mail"], "anna.weiss@mailpost.example", "Büro: anna@weiss-statik.example", name="Anna Weiss")
+    mail(s, konten["mail"], "anna.weiss@post-dienst.example", "Büro: anna@weiss-statik.example", name="Anna Weiss")
+    assert s.sichere_zusammenfuehren() == {"zusammengefuehrt": 1}  # eins mit zwei; drei nicht, weil zwei und drei verworfen sind
+    assert person_von(s, "anna.weiss@mailpost.example")["id"] == eins
+    assert person_von(s, "anna.weiss@post-dienst.example")["id"] == drei
