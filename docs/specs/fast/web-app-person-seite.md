@@ -11,7 +11,7 @@ tags: [web-app, person, termine, oberflaeche]
 
 ## Zweck
 
-Die Seite einer Person läuft nach dem freigegebenen Entwurf (#62, Stand cd19402, Freigabe 24.12.2026 13:20; Reihenfolge laut Betreiber in #64 „Ja, 1“) von oben nach unten: Kopf, Unterhaltungen, Termine, „Woher du sie kennst“, Merkmale, Zusammenfassung, dann der bisherige Rest (Notiz, Du wartest, Kennungen, Kontakt, Schalter, Vergessen). Jeder Name eines bekannten Menschen führt zur Person, mit Rückweg dorthin, wo man herkam. Keine neue Gestaltung: Bausteine und Texte aus dem Entwurf.
+Die Seite einer Person läuft nach dem freigegebenen Entwurf (#62, Stand cd19402, Freigabe 24.12.2026 13:20; Reihenfolge laut Betreiber in #64 „Ja, 1“) von oben nach unten: Kopf, seit #352 „Woher du sie kennst“, Zusammenfassung und Akte, dann Unterhaltungen, Termine, „Wer ist das?“, Merkmale, dann der bisherige Rest (Notiz, Du wartest, Kennungen, Kontakt, Schalter, Vergessen). Jeder Name eines bekannten Menschen führt zur Person, mit Rückweg dorthin, wo man herkam. Keine neue Gestaltung: Bausteine und Texte aus dem Entwurf.
 
 ## Festlegungen
 
@@ -38,7 +38,7 @@ Aus dem Entwurf wörtlich: „Unterhaltungen“, „Termine“, „Alle anzeigen
 
 - **AC-1:** `GET /api/termine?person=<id>` liefert nur Termine mit einer wirksamen Kennung dieser Person als Teilnehmer, sortiert nach Beginn (mit `absteigend=1` umgekehrt, mit `anzahl` begrenzt); fremde Felder oder eine unbekannte Person ergeben 400 bzw. 404.
 - **AC-2:** `person()` liefert für den Betreiber `zusammenfassungen` mit Text und Belegen; für Claude fehlt das Feld.
-- **AC-3:** Die Seite zeigt in dieser Reihenfolge: Unterhaltungen (3, nachladbar bis alle), Termine (kommende, vergangene), Woher du sie kennst, Merkmale, Zusammenfassung, danach den bisherigen Rest.
+- **AC-3:** Die Seite zeigt in dieser Reihenfolge (Stand #352): Woher du sie kennst, Zusammenfassung, Akte, Unterhaltungen (3, nachladbar bis alle), Termine (kommende, vergangene), „Wer ist das?“, Merkmale, danach den bisherigen Rest.
 - **AC-4:** Der Name in Unterhaltung (Kopf, Absender), Termin (Teilnehmer) und im Vorschlag „Dieselbe Person?“ ist ein Link zur Person; von Inbox und Today führt der Weg über Unterhaltung bzw. Termin dorthin.
 - **AC-5:** „‹ Zurück“ der Person-Seite führt auf die Seite, von der man kam (Today, Inbox/Unterhaltung, Termin, People).
 - **AC-6:** Jede Karte „Dieselbe Person?“ zeigt den Grund als Satz.

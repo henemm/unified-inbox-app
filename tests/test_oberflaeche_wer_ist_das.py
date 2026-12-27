@@ -78,7 +78,7 @@ async def oeffnen(s):
 # ---- AC-1: Stelle auf der Seite ---------------------------------------------------------------------------------------
 
 @pytest.mark.parametrize("browser", BROWSER)
-async def test_bereich_steht_zwischen_terminen_und_woher(dienst, speicher, browser):  # AC-1
+async def test_bereich_steht_nach_den_terminen(dienst, speicher, browser):  # AC-1
     tag = date.today() - timedelta(days=27)
     nummern = beispiel.anlegen(speicher, (tag - timedelta(days=tag.weekday())).isoformat())
     nr = nummern["personen"]["Ida Sommer"]
@@ -87,7 +87,7 @@ async def test_bereich_steht_zwischen_terminen_und_woher(dienst, speicher, brows
         await wer(s).wait_for()
         await s.locator('[data-abschnitt="termine"]').wait_for()
         namen = await s.evaluate("() => [...document.querySelectorAll('[data-abschnitt]')].map((e) => e.dataset.abschnitt)")
-        assert namen.index("termine") + 1 == namen.index("wer") and namen.index("wer") + 1 == namen.index("woher")
+        assert namen[:2] == ["hinweis", "woher"] and namen.index("termine") + 1 == namen.index("wer")
         assert await wer(s).locator("h2").first.inner_text() == t("web.person.wer.titel")
 
 
