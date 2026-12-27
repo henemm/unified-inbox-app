@@ -1299,7 +1299,7 @@ class Speicher:
         aufgegangen = self.db.execute(
             "SELECT m.id, m.am, m.abbild, m.wer, COALESCE(g.grund, '') AS grund, q.id AS person_id, q.name FROM zusammenfuehrungen m"
             " JOIN personen q ON q.id = m.quelle_id LEFT JOIN zusammenfuehrung_gruende g ON g.zusammenfuehrung_id = m.id"
-            " WHERE m.ziel_id = ? AND m.zurueckgenommen_am = '' ORDER BY m.id", (nummer,)).fetchall()
+            " WHERE m.ziel_id = ? AND m.zurueckgenommen_am = '' ORDER BY m.id DESC", (nummer,)).fetchall()  # neueste zuerst: nur sie lässt sich trennen
         return {**self._person_aus(z, fuer_claude), **({} if fuer_claude else {"sofort_melden": z["sofort_melden"] is not None}),
                 "kontakt": {"erster": min(zeiten) if zeiten else None, "letzter": max(zeiten) if zeiten else None,
                             "kanaele": kanaele, "unterhaltungen": anzahl},
@@ -1308,13 +1308,34 @@ class Speicher:
                           for welche in ("wartet_auf_mich", "ich_warte")},
                 "zusammengefuehrt": [] if fuer_claude else [{"id": m["id"], "am": m["am"], "person": {"id": m["person_id"], "name": m["name"]},
                                                              "kennungen": self._mitgekommen(nummer, m["abbild"]), "wer": m["wer"], "grund": m["grund"],
-                                                             "belege": [b[0] for b in self.db.execute(
-                                                                 "SELECT nachricht_id FROM zusammenfuehrung_belege WHERE zusammenfuehrung_id = ?"
-                                                                 " ORDER BY nachricht_id", (m["id"],))]} for m in aufgegangen],
+                                                             "belege": self._zusammenfuehrung_belege(m["id"])} for m in aufgegangen],
                 "vorschlaege": len(self.vorschlaege(person=nummer, fuer_claude=fuer_claude)),
                 "linkedin": self._linkedin(z, fuer_claude), **self._nachgeschlagen(z, fuer_claude),
                 **({} if fuer_claude else {"eintraege": self.eintraege(person=nummer),
                                            "zusammenfassungen": self._zusammenfassungen(nummer), "hinweis": self._hinweis_zu(nummer)})}
+
+    def _zusammenfuehrung_belege(self, zusammenfuehrung_id: int) -> list[dict]:
+        """Die Nachrichten, auf die sich eine Zusammenführung stützt, mit Zeit, Kanal und Unterhaltung für den Verweis (#361)."""
+        return [dict(b) for b in self.db.execute(
+            "SELECT n.id, n.zeit, n.unterhaltung_id AS unterhaltung, k.kanal FROM zusammenfuehrung_belege zb JOIN nachrichten n ON n.id = zb.nachricht_id"
+            " JOIN unterhaltungen u ON u.id = n.unterhaltung_id JOIN konten k ON k.id = u.konto_id WHERE zb.zusammenfuehrung_id = ? ORDER BY n.id",
+            (zusammenfuehrung_id,))]
+
+    def zusammenfuehrungen(self, tage: int = 14, fuer_claude: bool = False) -> list[dict]:
+        """Was der Dienst oder Claude in den letzten `tage` Tagen selbst zusammengeführt hat und noch gilt, neueste zuerst (Seite
+        Personen, #361 Entwurf A). Was der Betreiber selbst zusammengeführt hat, fehlt; Claude bekommt nichts davon."""
+        if fuer_claude:
+            return []
+        seit = (datetime.now(timezone.utc) - timedelta(days=tage)).strftime("%Y-%m-%dT%H:%M:%SZ")
+        zeilen = self.db.execute(
+            "SELECT m.id, m.am, m.wer, COALESCE(g.grund, '') AS grund, p.id AS person_id, p.name FROM zusammenfuehrungen m"
+            " JOIN personen p ON p.id = m.ziel_id LEFT JOIN zusammenfuehrung_gruende g ON g.zusammenfuehrung_id = m.id"
+            " WHERE m.zurueckgenommen_am = '' AND m.wer <> 'ich' AND m.am >= ? AND p.aufgegangen_in IS NULL ORDER BY m.am DESC, m.id DESC",
+            (seit,)).fetchall()
+        return [{"id": z["id"], "am": z["am"], "wer": z["wer"], "grund": z["grund"],
+                 "person": {"id": z["person_id"], "name": z["name"], "arten": [a[0] for a in self.db.execute(
+                     "SELECT DISTINCT art FROM kennungen WHERE person_id = ? AND stand IN " + _WIRKSAM + " ORDER BY art", (z["person_id"],))]}}
+                for z in zeilen]
 
     def _mitgekommen(self, person_id: int, abbild: str) -> list[dict]:
         """Die Kennungen, die mit einer Zusammenführung kamen und noch bei der Person sind: Trennen an einer davon nimmt die

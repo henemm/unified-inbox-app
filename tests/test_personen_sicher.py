@@ -28,7 +28,8 @@ def test_nennt_die_adresse_der_anderen_in_einer_eigenen_nachricht(welt):
     assert ergebnis == {"zusammengefuehrt": 1}
     assert eine_person(s, SVENJA_BUERO, SVENJA_PRIVAT) and not offene_paare(s)
     (m,) = person_von(s, SVENJA_BUERO)["zusammengefuehrt"]
-    assert (m["wer"], m["grund"], m["belege"]) == ("dienst", "nennt", [beleg["nachricht"]])
+    assert (m["wer"], m["grund"], [b["id"] for b in m["belege"]]) == ("dienst", "nennt", [beleg["nachricht"]])
+    assert set(m["belege"][0]) == {"id", "zeit", "unterhaltung", "kanal"}  # die Seite verweist auf die Unterhaltung
     assert s.sichere_zusammenfuehren() == {"zusammengefuehrt": 0}  # ein zweiter Lauf ändert nichts
 
 
@@ -39,7 +40,7 @@ def test_nennt_das_linkedin_profil_in_der_signatur(welt):
     beleg = mail(s, konten["mail"], SVENJA_BUERO, "Gruß\nSvenja Thal\nhttps://www.linkedin.com/in/" + SVENJA_PROFIL + "/", name="Svenja Thal")
     assert s.sichere_zusammenfuehren() == {"zusammengefuehrt": 1}
     assert eine_person(s, SVENJA_BUERO, SVENJA_PROFIL)
-    assert person_von(s, SVENJA_PROFIL)["zusammengefuehrt"][0]["belege"] == [beleg["nachricht"]]
+    assert [b["id"] for b in person_von(s, SVENJA_PROFIL)["zusammengefuehrt"][0]["belege"]] == [beleg["nachricht"]]
 
 
 def test_signatur_nennt_die_nummer_und_der_name_ist_gleich(mehmet):
@@ -131,3 +132,24 @@ def test_verworfen_gilt_auch_nach_einer_zusammenfuehrung(welt):  # Prüfung durc
     assert s.sichere_zusammenfuehren() == {"zusammengefuehrt": 1}  # eins mit zwei; drei nicht, weil zwei und drei verworfen sind
     assert person_von(s, "anna.weiss@mailpost.example")["id"] == eins
     assert person_von(s, "anna.weiss@post-dienst.example")["id"] == drei
+
+
+def test_liste_der_letzten_14_tage_nennt_nur_was_der_dienst_tat(welt):  # Seite Personen, Entwurf A
+    s, konten = welt
+    mail(s, konten["mail"], SVENJA_BUERO, name="Svenja Thal")
+    mail(s, konten["mail"], SVENJA_PRIVAT, "Büro: " + SVENJA_BUERO, name="Svenja Thal")
+    mail(s, konten["mail"], "k.oswald@oswald-bau.example", name="Karin Oswald")
+    mail(s, konten["mail"], "karin.oswald@mailpost.example", name="Karin Oswald")
+    assert s.sichere_zusammenfuehren() == {"zusammengefuehrt": 1}
+    v = next(iter(s.vorschlaege()))
+    s.vorschlag_entscheiden(v["id"], True)  # Karin Oswald führt der Betreiber selbst zusammen: nicht in der Liste
+    svenja = person_von(s, SVENJA_BUERO)
+    (z,) = s.zusammenfuehrungen()
+    assert z == {"id": svenja["zusammengefuehrt"][0]["id"], "am": svenja["zusammengefuehrt"][0]["am"], "wer": "dienst", "grund": "nennt",
+                 "person": {"id": svenja["id"], "name": "Svenja Thal", "arten": ["mail"]}}
+    assert s.zusammenfuehrungen(fuer_claude=True) == []
+    s.db.execute("UPDATE zusammenfuehrungen SET am = '2026-01-01T08:00:00Z'")  # älter als 14 Tage
+    assert s.zusammenfuehrungen() == []
+    s.db.execute("UPDATE zusammenfuehrungen SET am = ?", (svenja["zusammengefuehrt"][0]["am"],))
+    s.zusammenfuehrung_zuruecknehmen(z["id"])
+    assert s.zusammenfuehrungen() == []  # zurückgenommen
