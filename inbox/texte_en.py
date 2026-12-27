@@ -405,6 +405,11 @@ TEXTE = {
     "web.vertretung.kopieren": "Copy text",
     "web.vertretung.kopiert": "Copied.",
     "web.antwort.senden": "Send …",
+    # Entwurf für Chat-Kanäle (#350, Variante b)
+    "web.entwurf.kopieren": "Copy",
+    "web.entwurf.kopieren_oeffnen": "Copy and open {kanal}",
+    "web.entwurf.kopiert": "Copied.",
+    "web.entwurf.chat_hinweis": "To copy: Claude does not send through {kanal}. Copy the text and paste it there yourself.",
     "web.antwort.bearbeiten": "Edit",
     "web.antwort.verwerfen": "Discard",
     "web.antwort.rueckfrage": "Send this mail now?",

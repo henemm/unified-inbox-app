@@ -12,6 +12,7 @@ from test_oberflaeche import BROWSER, HANDY, RECHNER, dienst, seite, t  # noqa: 
 from test_oberflaeche_eingang import eingang as eingang_offen, monat  # noqa: F401 – monat ist eine Fixture
 from test_oberflaeche_ordnung import ANTWORT, _detail_unten, bewerten
 
+MAIL = 6  # Unterhaltung des Beispielmonats: persönliche Mail mit eigener Nachricht
 ENTWURF = "Guten Tag, die Bauleitung ist nicht enthalten, sie wird nach Aufwand abgerechnet.\n\nViele Grüße"
 VERTRETUNG = {"name": "Frau Sommer", "text": "Guten Tag Frau Sommer, bis wann kann ich mit dem Angebot rechnen?"}
 
@@ -64,7 +65,7 @@ def test_einzellauf_darf_entwerfen_der_sammellauf_nicht():
 # ---- Browser -------------------------------------------------------------------------------------------------------------
 
 def _vorbereiten(speicher, **mehr):
-    ziel, _ = _antwort_unterhaltung(speicher)
+    ziel = MAIL  # eine Mail: nur dort gibt es „Entwurf prüfen und senden“; Chats haben „Kopieren“ (#350)
     bewerten(speicher, ziel, "antwort_auf_dich", antwort=ANTWORT, **mehr)
     nachricht = _neueste_eingehende(speicher, ziel)
     speicher.entwurf_anlegen(nachricht, ENTWURF, "claude", ["Gemeint ist Donnerstag."], [nachricht])
@@ -132,3 +133,68 @@ async def test_an_vertretung_schreiben_zeigt_nur_einen_text_zum_kopieren(dienst,
         assert f"✦ Entwurf an die Vertretung ({VERTRETUNG['name']}) – noch nicht gesendet" in await block.inner_text()  # #339
         assert await block.get_by_role("button", name=t("web.antwort.senden")).count() == 0  # es gibt keinen Weg zu senden
         assert await block.locator("button").count() == 1  # nur „Text kopieren“
+
+
+# ---- Entwurf für Chat-Kanäle: Text zum Kopieren (#350, Variante b) ---------------------------------------------------------
+
+CHAT_TEXT = "Hallo, danke für deine Nachricht. Diese Woche passt es Donnerstag oder Freitag vormittags."
+LINKEDIN, IMESSAGE = 4, 7  # Unterhaltungen des Beispielmonats (beide mit eigener Nachricht, wie die Bewertung „Antwort auf dich“ es braucht)
+
+
+def _chat_entwurf(speicher, unterhaltung, adresse=""):
+    bewerten(speicher, unterhaltung, "antwort_auf_dich", antwort=ANTWORT)
+    nachricht = _neueste_eingehende(speicher, unterhaltung)
+    speicher.db.execute("UPDATE nachrichten SET adresse = ? WHERE id = ?", (adresse, nachricht))
+    speicher.entwurf_anlegen(nachricht, CHAT_TEXT, "claude", ["Gemeint ist diese Woche."], [nachricht])
+    return nachricht
+
+
+@pytest.mark.parametrize("browser", BROWSER)
+@pytest.mark.parametrize("groesse", [HANDY, RECHNER])
+async def test_chat_entwurf_hat_kopieren_und_keinen_sendeweg(dienst, monat, browser, groesse):
+    speicher, _ = monat
+    _chat_entwurf(speicher, IMESSAGE, "imessage://%2B491700000000")  # iMessage: auch mit Adresse nur „Kopieren“
+    async with seite(dienst, browser, groesse, angemeldet=True, pfad=f"/#/unterhaltung/{IMESSAGE}") as s:
+        karte = s.locator("section.bewertung")
+        await karte.locator(".entwurf-platz .entwurf").wait_for()
+        entwurf = karte.locator(".entwurf-platz .entwurf")
+        text = await entwurf.inner_text()
+        assert CHAT_TEXT in text and t("web.antwort.titel") in text
+        assert t("web.entwurf.chat_hinweis").replace("{kanal}", t("web.kanal.imessage")) in text
+        assert await entwurf.get_by_role("button", name=t("web.entwurf.kopieren"), exact=True).count() == 1
+        assert await entwurf.get_by_role("button", name=t("web.antwort.entwurf_senden")).count() == 0  # nichts zu senden
+        assert await entwurf.get_by_role("button", name=t("web.entwurf.kopieren_oeffnen").split("{")[0].strip(), exact=False).count() == 0
+        assert t("web.antwort.betreff") not in text  # kein Betreff bei einem Chat
+        assert await entwurf.get_by_role("button", name=t("web.antwort.bearbeiten")).count() == 1
+        assert await entwurf.get_by_role("button", name=t("web.antwort.verwerfen")).count() == 1
+
+
+@pytest.mark.parametrize("browser", BROWSER)
+async def test_linkedin_mit_bekannter_chatadresse_kopiert_und_oeffnet_den_chat(dienst, monat, browser):
+    speicher, _ = monat
+    ziel = "https://www.linkedin.com/messaging/thread/beispiel-faden/"
+    _chat_entwurf(speicher, LINKEDIN, ziel)
+    async with seite(dienst, browser, RECHNER, angemeldet=True, pfad=f"/#/unterhaltung/{LINKEDIN}") as s:
+        # Fenster und Zwischenablage werden abgefangen (WebKit meldet im Test kein neues Fenster); geprüft wird, was die Seite tut.
+        await s.evaluate("() => { window.__kopiert = null; window.__geoeffnet = []; navigator.clipboard.writeText = async (x) => { window.__kopiert = x; };"
+                         " window.open = (...a) => { window.__geoeffnet = a; return null; }; }")
+        name = t("web.entwurf.kopieren_oeffnen").replace("{kanal}", t("web.kanal.linkedin"))
+        knopf = s.locator("section.bewertung .entwurf").get_by_role("button", name=name, exact=True)
+        await knopf.wait_for()
+        await knopf.click()
+        assert await s.evaluate("() => window.__geoeffnet") == [ziel, "_blank"]  # genau ein Fenster auf die Chatadresse
+        assert await s.evaluate("() => window.__kopiert") == CHAT_TEXT
+        assert t("web.entwurf.kopiert") in await s.locator("section.bewertung .entwurf").inner_text()
+    assert speicher.db.execute("SELECT COUNT(*) FROM ausgang").fetchone()[0] == 0  # nichts gesendet
+
+
+@pytest.mark.parametrize("browser", BROWSER)
+async def test_linkedin_ohne_bekannte_chatadresse_hat_nur_kopieren(dienst, monat, browser):
+    speicher, _ = monat
+    _chat_entwurf(speicher, LINKEDIN, "")
+    async with seite(dienst, browser, RECHNER, angemeldet=True, pfad=f"/#/unterhaltung/{LINKEDIN}") as s:
+        entwurf = s.locator("section.bewertung .entwurf")
+        await entwurf.wait_for()
+        assert await entwurf.get_by_role("button", name=t("web.entwurf.kopieren"), exact=True).count() == 1
+        assert await entwurf.locator("a[target]").count() == 0
+        assert "öffnen" not in await entwurf.inner_text()
