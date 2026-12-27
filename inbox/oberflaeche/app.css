@@ -109,12 +109,12 @@ input:focus-visible, button:focus-visible, a:focus-visible { outline: 3px solid 
    ab 768 px eine Glasseitenleiste links. */
 nav {
   position: fixed;
-  left: 14px;
-  right: 86px;
+  left: 10px;
+  right: 82px;
   bottom: calc(22px + env(safe-area-inset-bottom));
   height: var(--leiste);
   display: flex;
-  padding: 4px;
+  padding: 4px 1px;
   background: var(--glas);
   -webkit-backdrop-filter: blur(18px) saturate(180%);
   backdrop-filter: blur(18px) saturate(180%);
@@ -136,6 +136,7 @@ nav a {
   border-radius: 28px;
   font-size: 10px;
   font-weight: 600;
+  letter-spacing: -0.02em;
   line-height: 1.2;
   color: var(--mu);
   text-decoration: none;
@@ -882,3 +883,29 @@ button.sammel.satz { background: var(--tint); border-color: var(--tint); }
 ul.eingang .marke.bereit { color: #fff; background: var(--ac); }
 .bewertung .entwurf.vertretung { margin-top: 12px; }
 @media (prefers-color-scheme: dark) { ul.eingang .marke.bereit { color: #0E1A16; } }
+
+/* ---- Vorgänge (#333): Liste und Vorgang nebeneinander (Rechner), am Handy nacheinander --------------------------------- */
+.vorgaenge-seite .leise { font-size: 14px; color: var(--mu); margin: 2px 0 10px; }
+ul.vorgang-liste, ul.vorgang-zeitleiste { list-style: none; margin: 0; padding: 0; }
+.vorgang-liste a.vorgang-zeile { display: block; margin-top: 9px; padding: 12px 14px; color: var(--ink); text-decoration: none; background: var(--sf); border: 1px solid var(--li); border-radius: 16px; }
+.vorgang-liste a.vorgang-zeile[aria-current="true"] { border: 2px solid var(--ac); padding: 11px 13px; }
+.vorgang-liste .kopf { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0; }
+.vorgang-liste .nebenzeile { display: block; margin: 3px 0 0; font-size: 14px; color: var(--mu); }
+.marke-neu { flex: none; padding: 1px 9px; font-size: 13px; font-weight: 600; color: var(--ac); background: var(--tint); border-radius: 99px; }
+.vorgaenge-seite .detail h2 { font-size: 15px; margin: 18px 2px 7px; }
+.karte.stand h2 { margin: 0 0 8px; color: var(--ac); font-size: 14px; }
+.akte-zeile { display: grid; grid-template-columns: minmax(70px, 120px) 1fr; gap: 4px 12px; padding: 6px 0; }
+.akte-name { color: var(--mu); }
+.akte-wert p { margin: 0 0 4px; }
+.akte-wert p.belege { font-size: 14px; color: var(--mu); }
+a.beleg { font-size: 12px; color: var(--ac); text-decoration: underline; text-underline-offset: 2px; }
+.vorgang-zeitleiste li { display: flex; gap: 12px; padding: 12px 0; border-top: 1px solid var(--li); }
+.vorgang-zeitleiste li > div { flex: 1; min-width: 0; }
+.vorgang-zeitleiste li p { margin: 0 0 2px; }
+.vorgang-zeitleiste .kanal { flex: 0 0 64px; min-height: 40px; padding: 3px 2px; display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.1; color: var(--ac); background: var(--tint); border-radius: 12px; }
+.vorgang-zeitleiste .kanalzeichen { font-size: 15px; font-weight: 700; }
+.vorgang-zeitleiste .kanalwort { font-size: 11px; font-weight: 700; white-space: nowrap; }
+nav b.neu { margin-left: auto; padding: 1px 8px; font-size: 11px; font-weight: 700; line-height: 16px; color: var(--ac); background: var(--tint); border-radius: 99px; }
+@media (max-width: 767.98px) {
+  nav b.neu { position: absolute; top: 6px; left: calc(50% + 6px); width: 9px; height: 9px; padding: 0; font-size: 0; background: var(--zahl); border-radius: 50%; }
+}

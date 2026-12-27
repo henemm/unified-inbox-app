@@ -278,3 +278,50 @@ async def test_web_schreibt_nichts(dienst):
         assert (await client.delete(pfad, headers=MIT)).status in (404, 405)
     await lesen(client, "/api/vorgaenge")
     assert speicher.db.execute("SELECT COUNT(*) FROM verlauf").fetchone()[0] == vorher
+
+
+# ---- Lesemarke (#333): „neu“ zählt ab dem letzten Öffnen -----------------------------------------------------------
+
+def _eingehend(speicher, u, n):
+    msgs = [m for m in speicher.nachrichten(u, anzahl=200)["nachrichten"] if m["id"] in n[:2] and m["richtung"] == "eingehend"]
+    return len(msgs), max(m["zeit"] for m in msgs)
+
+
+def test_oeffnen_setzt_die_lesemarke_und_neu_zaehlt_danach(monat):
+    speicher, _ = monat
+    u, n, v, _ = _aufbau(speicher)
+    anzahl, zeit = _eingehend(speicher, u, n)
+    assert anzahl and speicher.vorgaenge_seite(jetzt=zeit)[0]["neu"] == anzahl  # vor dem ersten Öffnen: die letzten 7 Tage
+    speicher.vorgang_geoeffnet(v, jetzt=zeit)
+    assert speicher.vorgaenge_seite(jetzt=zeit)[0]["neu"] == 0
+    assert speicher.vorgang_seite(v, jetzt=zeit)["neu"] == 0
+
+
+def test_neu_zaehlt_nach_der_marke_auch_jenseits_von_sieben_tagen(monat):
+    speicher, _ = monat
+    u, n, v, _ = _aufbau(speicher)
+    anzahl, _ = _eingehend(speicher, u, n)
+    speicher.vorgang_geoeffnet(v, jetzt="2000-01-01T00:00:00Z")
+    assert speicher.vorgaenge_seite(jetzt="2099-01-01T00:00:00Z")[0]["neu"] == anzahl
+
+
+def test_oeffnen_aendert_nichts_an_den_quellen_und_kennt_nur_vorhandene(monat):
+    speicher, _ = monat
+    _, _, v, _ = _aufbau(speicher)
+    vorher = [tuple(z) for z in speicher.db.execute("SELECT * FROM nachrichten ORDER BY id")]
+    speicher.vorgang_geoeffnet(v)
+    assert [tuple(z) for z in speicher.db.execute("SELECT * FROM nachrichten ORDER BY id")] == vorher
+    with pytest.raises(Fehler) as f:
+        speicher.vorgang_geoeffnet(9999)
+    assert f.value.code == "unbekannt"
+
+
+async def test_web_oeffnen_setzt_die_marke(dienst):
+    client, speicher = dienst
+    u, n, v, _ = _aufbau(speicher)
+    assert (await lesen(client, "/api/vorgaenge"))["vorgaenge"][0]["neu"] >= 0
+    antwort = await client.post(f"/api/vorgaenge/{v}/geoeffnet", json={}, headers=MIT)
+    assert antwort.status == 200 and (await antwort.json())["vorgang"]["id"] == v
+    assert (await lesen(client, "/api/vorgaenge"))["vorgaenge"][0]["neu"] == 0
+    assert (await client.post("/api/vorgaenge/9999/geoeffnet", json={}, headers=MIT)).status == 404
+    assert (await client.post(f"/api/vorgaenge/{v}/geoeffnet", json={})).status == 401

@@ -8,7 +8,7 @@ from test_oberflaeche import BROWSER, HANDY, RECHNER, axe_modul, dienst, seite, 
 
 SCHMAL = {"width": 288, "height": 700}
 KLEIN = {"width": 375, "height": 700}
-NAMEN = ("Today", "Inbox", "Meets", "People", "Setup")
+NAMEN = ("Today", "Inbox", "Vorgänge", "Meets", "People", "Setup")
 
 
 @pytest.fixture
@@ -24,7 +24,8 @@ def _stoerung(speicher, anzahl=1):
 
 def test_namen_in_beiden_sprachen():
     for sprache in ("de", "en"):
-        assert [t("web.nav." + k, sprache) for k in ("heute", "eingang", "termine", "personen", "einstellungen")] == list(NAMEN)
+        erwartet = [("Cases" if n == "Vorgänge" else n) if sprache == "en" else n for n in NAMEN]  # nur dieser Name ist übersetzt
+        assert [t("web.nav." + k, sprache) for k in ("heute", "eingang", "vorgaenge", "termine", "personen", "einstellungen")] == erwartet
     assert t("web.nav.suche") == "Suche"
 
 
@@ -42,7 +43,7 @@ async def test_fuenf_namen_und_runder_suchknopf_am_handy(dienst, browser):
         suche = await nav.get_by_role("link", name=t("web.nav.suche"), exact=True).bounding_box()
         assert round(suche["width"]) == round(suche["height"]) == 64
         assert suche["x"] >= kasten["x"] + kasten["width"] and suche["x"] + suche["width"] <= HANDY["width"]
-        assert await nav.get_by_role("link").count() == 6
+        assert await nav.get_by_role("link").count() == 7
 
 
 @pytest.mark.parametrize("browser", BROWSER)
@@ -118,8 +119,8 @@ async def test_seitenleiste_am_rechner(dienst, monat, browser):
         kasten = await nav.bounding_box()
         assert 8 <= kasten["x"] <= 16 and kasten["width"] < RECHNER["width"] / 3
         namen = [x.strip() for x in await s.locator("nav a").all_inner_texts()]
-        erwartet = [*NAMEN[:4], t("web.nav.suche"), "Setup"]
-        assert all(n.startswith(e) for n, e in zip(namen, erwartet)) and len(namen) == 6, namen
+        erwartet = [*NAMEN[:5], t("web.nav.suche"), "Setup"]
+        assert all(n.startswith(e) for n, e in zip(namen, erwartet)) and len(namen) == 7, namen
         zahl = await s.locator("nav a b.zahl").bounding_box()
         setup = await nav.get_by_role("link", name="Setup", exact=False).bounding_box()
         assert zahl["x"] > setup["x"] + setup["width"] / 2 and round(zahl["width"]) == round(zahl["height"])
