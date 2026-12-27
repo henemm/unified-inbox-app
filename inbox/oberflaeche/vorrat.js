@@ -8,7 +8,7 @@ const SPEICHER = ['unterhaltungen', 'nachrichten', 'einordnungen', 'personen', '
 const TAGE = 30;
 const TAG = 86400000;
 const ABSCHNITT = 50; // wie ABSCHNITT_VORGABE des Dienstes
-export const FORMAT = 2; // wie `vorrat.FORMAT` des Dienstes: erst ab dieser Form liegen Personen und Termine vollständig vor
+export const FORMAT = 3; // wie `vorrat.FORMAT` des Dienstes: erst ab dieser Form liegen Personen und Termine vollständig vor
 
 const fertig = (r) => new Promise((ok, nein) => { r.onsuccess = () => ok(r.result); r.onerror = () => nein(r.error); });
 const zeitVor = (tage) => new Date(Date.now() - tage * TAG).toISOString().replace(/\.\d+Z$/, 'Z');
@@ -198,13 +198,18 @@ async function antwort(db, adresse) {
     q.set('persoenlich', '0');
     return { ausgeblendet: eingangFiltern(await alle(db, 'unterhaltungen'), q).length };
   }
-  const [, nummer, teil] = /^\/api\/unterhaltungen\/(\d+)(\/nachrichten|\/einordnungen)?$/.exec(p) ?? [];
+  const [, nummer, teil] = /^\/api\/unterhaltungen\/(\d+)(\/nachrichten|\/verlauf\/nachrichten|\/einordnungen|\/verlauf)?$/.exec(p) ?? [];
   if (!nummer) return null;
   if (teil === '/einordnungen') return eins(db, 'einordnungen', Number(nummer)).then((e) => e && { einordnungen: e.einordnungen });
   const u = await eins(db, 'unterhaltungen', Number(nummer));
   if (!u) return null;
   if (!teil) return { unterhaltung: { ...u, eintraege: [] } };
-  const liste = await fertig(db.transaction('nachrichten').objectStore('nachrichten').index('unterhaltung').getAll(u.id));
+  const verlauf = u.verlauf ?? { person: null, unterhaltungen: [] };  // Vorrat in alter Form: die Unterhaltung für sich
+  if (teil === '/verlauf') return { verlauf };
+  // Der Verlauf je Person (#380): die Nachrichten aller seiner Unterhaltungen, soweit sie im Vorrat liegen.
+  const ids = teil === '/verlauf/nachrichten' && verlauf.person ? verlauf.unterhaltungen.map((x) => x.id) : [u.id];
+  const index = db.transaction('nachrichten').objectStore('nachrichten').index('unterhaltung');
+  const liste = (await Promise.all(ids.map((i) => fertig(index.getAll(i))))).flat();
   const seite = abschnitt(liste, q, 'zeit');
   return { nachrichten: seite.teil.reverse(), weiter: seite.weiter };
 }

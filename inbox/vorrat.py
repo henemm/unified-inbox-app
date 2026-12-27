@@ -14,7 +14,7 @@ from .speicher import ABSCHNITT_HOECHSTENS, Speicher
 
 TAGE_ZURUECK = 30  # so weit reicht der Vorrat
 TAGE_VORAUS = 14  # Termine: so weit voraus zeigt die Seite Termine
-FORMAT = 2  # Form des Schnappschusses (#58); ein Vorrat in anderer Form wird beim Abgleich ganz neu geladen
+FORMAT = 3  # Form des Schnappschusses (#58, 3: Verlauf je Person #380); ein Vorrat in anderer Form wird beim Abgleich ganz neu geladen
 OFFEN = ("wartet_auf_mich", "ich_warte")
 
 
@@ -69,7 +69,12 @@ def schnappschuss(speicher: Speicher, jetzt: str | None = None) -> dict:
     seit = regeln.offen_seit(jetzt, TAGE_ZURUECK)
     # Über den Eingang: dieselben Unterhaltungen seit `seit`, dazu `wartet_auf_dich` nach dessen Regel (#57).
     unterhaltungen = _alle(speicher.eingang, "unterhaltungen", tage=TAGE_ZURUECK, jetzt=jetzt)
+    verlaeufe: dict[int, dict] = {}  # je Person nur einmal berechnet, gilt für alle ihre Unterhaltungen (#380)
     for u in unterhaltungen:
+        v = verlaeufe.get(u["id"]) or speicher.personenverlauf(u["id"])
+        u["verlauf"] = v
+        if v["person"]:
+            verlaeufe.update({x["id"]: v for x in v["unterhaltungen"]})
         u["nachrichten"] = _nachrichten(speicher, u["id"], seit)
         u["einordnungen"] = speicher.einordnungen_zur_seite(u["id"])
     liste = {x["id"]: {**x, "rang": rang} for rang, x in enumerate(speicher.personen_liste())}

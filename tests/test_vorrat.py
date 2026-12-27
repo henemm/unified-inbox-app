@@ -194,7 +194,7 @@ def _grosse_gruppe(speicher, nummern, n=10):
 def test_schnappschuss_hat_format_2_und_alle_alten_schluessel(monat):  # AC-9
     speicher, _ = monat
     s = vorrat.schnappschuss(speicher, SPAET)
-    assert s["format"] == 2
+    assert s["format"] == 3
     assert {"stand", "unterhaltungen", "personen", "termine", "heute", "ueberblick"} <= set(s)
     assert all({"person", "verlauf"} <= set(p) for p in s["personen"])  # bisherige Schlüssel der Personen bleiben
     assert all(u["nachrichten"] and "wartet_auf_dich" in u for u in s["unterhaltungen"])
@@ -270,4 +270,4 @@ async def test_vorrat_ohne_sitzung_bleibt_401_auch_mit_format_2(dienst):  # AC-9
     for pfad in ("/api/vorrat", "/api/vorrat?stand=1"):
         antwort = await client.get(pfad)
         assert antwort.status == 401 and await antwort.json() == ABGEWIESEN
-    assert (await abrufen(client))["format"] == 2  # mit Sitzung trägt die Antwort das Format
+    assert (await abrufen(client))["format"] == 3  # mit Sitzung trägt die Antwort das Format

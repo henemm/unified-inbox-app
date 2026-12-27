@@ -48,10 +48,14 @@ async def test_zeile_oeffnet_die_unterhaltung(dienst, faden, browser):  # AC-5
         await zeile.click()
         await s.locator(".detail .nachricht").first.wait_for()
         assert s.url.endswith(f"#/unterhaltung/{u['id']}")
-        assert await s.locator(".detail h1").inner_text() == u["titel"]
+        # Im Verlauf (#380) steht die Person als Überschrift, der Betreff über dem Mail-Faden.
+        person = speicher.personenverlauf(u["id"])["person"]
+        assert await s.locator(".detail h1").inner_text() == (person["name"] if person else u["titel"])
+        assert not person or u["titel"] in " ".join(await s.locator(".detail .faden").all_inner_texts())
         assert t("web.kanal.mail") in await s.locator(".detail .meta").inner_text()
         assert t("web.unterhaltung.art.direkt") in await s.locator(".detail .meta").inner_text()
-        assert await s.locator(".detail .nachricht").count() == len(n)
+        ganzer = speicher.personenverlauf_nachrichten(u["id"], anzahl=30)["nachrichten"] if person else n
+        assert await s.locator(".detail .nachricht").count() == len(ganzer)
         texte = await s.locator(".detail .nachricht").all_inner_texts()
         assert all(x["text"].strip().splitlines()[0][:30] in " ".join(texte) for x in n)
         # Am Handy steht die Unterhaltung allein; zurück führt in den Eingang.
