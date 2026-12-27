@@ -451,7 +451,7 @@ def test_leerer_durchgang_meldet_trotzdem(einst, welt_datei, zugang):
     speicher.db.execute("UPDATE nachrichten SET aufgenommen = ?", (zeit(0.5),))  # alles noch in Bewegung
     claude = Claude(pfad, schluessel=zugang)
     e, melder = durchgang(einst, speicher, claude)
-    assert claude.aufrufe == [] and e == {"gelungen": 0, "gescheitert": 0, "meldung": True, "pflege": None, "nachgeholt": 0} and melder.adressen == [MELDUNG]
+    assert claude.aufrufe == [] and e == {"gelungen": 0, "gescheitert": 0, "meldung": True, "pflege": None, "nachgeholt": 0, "zusammengefuehrt": 1} and melder.adressen == [MELDUNG]
 
 
 def test_meldung_scheitert_lauf_bleibt_erfolg(einst, welt_datei, zugang):
@@ -781,3 +781,10 @@ def test_abgelehnte_werkzeugaufrufe_stehen_mit_ihrem_festen_text_in_der_verbrauc
         claude.__class__.__call__ = original
     zeile = verbrauch(einst)[0]
     assert zeile["grund"] == "nichts_abgelegt" and zeile["fehler"] == ["Das Feld kurzfassung ist nicht angenommen worden."] * 2
+
+
+def test_durchgang_fuehrt_sichere_faelle_vor_claude_zusammen(einst, welt_datei, zugang):  # #361, Teil 2
+    speicher, _, pfad = welt_datei
+    assert len(speicher.personen_liste("Yilmaz")) == 2  # Mehmet per Mail und per WhatsApp, die Signatur nennt die Nummer
+    e, _ = durchgang(einst, speicher, Claude(pfad, schluessel=zugang))
+    assert e["zusammengefuehrt"] == 1 and len(speicher.personen_liste("Yilmaz")) == 1

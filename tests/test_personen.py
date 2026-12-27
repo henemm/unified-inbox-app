@@ -352,7 +352,8 @@ def test_zusammenfuehren_buendelt_kennungen_merkmale_notizen_und_ausnahme(mehmet
     assert person["kontakt"]["kanaele"] == ["mail", "whatsapp"] and person["kontakt"]["unterhaltungen"] == 2
     assert person["zusammengefuehrt"] == [{"id": ergebnis["zusammenfuehrung"], "am": person["zusammengefuehrt"][0]["am"],
                                            "person": {"id": per_chat["id"], "name": "Mehmet Yilmaz"},
-                                           "kennungen": [{"art": "telefon", "wert": MEHMET_TELEFON}]}]  # #361: was mitkam
+                                           "kennungen": [{"art": "telefon", "wert": MEHMET_TELEFON}],  # #361: was mitkam,
+                                           "wer": "ich", "grund": "", "belege": []}]  # und wer warum
     # Die andere Person gibt es nach außen nicht mehr; die Vorschläge für das Paar gelten als angenommen.
     assert [p["id"] for p in s.personen()] == [per_mail["id"]] and s.vorschlaege() == []
     assert {v["stand"] for v in s.vorschlaege(stand="angenommen")} == {"angenommen"}

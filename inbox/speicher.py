@@ -763,6 +763,17 @@ SCHEMA = (
         geaendert TEXT NOT NULL DEFAULT '[]', am TEXT NOT NULL, versuche INTEGER NOT NULL DEFAULT 0, naechster TEXT NOT NULL DEFAULT '');
     CREATE INDEX person_hinweise_person ON person_hinweise(person_id);
     """,
+    # Stufe 48 (#361, ADR 0004 Grundsatz 9): Warum der Dienst zwei Personen zusammengeführt hat. grund: nennt (eine nennt Adresse,
+    # Profil oder Nummer der anderen), firma (gleiche Firmenadresse mit dem Namen), zusatzadresse (dasselbe Postfach); ohne Zeile
+    # hat der Betreiber entschieden. Die Belege sind Nachrichten, nie Text. Eigene Tabellen, damit die Stufe wiederholbar ist.
+    """
+    CREATE TABLE IF NOT EXISTS zusammenfuehrung_gruende (
+        zusammenfuehrung_id INTEGER PRIMARY KEY REFERENCES zusammenfuehrungen(id) ON DELETE CASCADE, grund TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS zusammenfuehrung_belege (
+        zusammenfuehrung_id INTEGER NOT NULL REFERENCES zusammenfuehrungen(id) ON DELETE CASCADE,
+        nachricht_id INTEGER NOT NULL REFERENCES nachrichten(id) ON DELETE CASCADE,
+        PRIMARY KEY (zusammenfuehrung_id, nachricht_id)) WITHOUT ROWID;
+    """,
 )
 MITTEILUNG_ANLAESSE = ("ueberblick", "person", "quelle")  # Anlässe mit eigenem Schalter unter Setup (#27)
 SPAETER_HOECHSTENS_TAGE = 366  # „Später“ höchstens ein Jahr voraus, auch über einen Schalttag (#206)
@@ -1286,7 +1297,8 @@ class Speicher:
         anzahl = self.db.execute("SELECT COUNT(*)" + von_u + _MIT_PERSON + claude, (nummer,)).fetchone()[0]
         jetzt = _jetzt()
         aufgegangen = self.db.execute(
-            "SELECT m.id, m.am, m.abbild, q.id AS person_id, q.name FROM zusammenfuehrungen m JOIN personen q ON q.id = m.quelle_id"
+            "SELECT m.id, m.am, m.abbild, m.wer, COALESCE(g.grund, '') AS grund, q.id AS person_id, q.name FROM zusammenfuehrungen m"
+            " JOIN personen q ON q.id = m.quelle_id LEFT JOIN zusammenfuehrung_gruende g ON g.zusammenfuehrung_id = m.id"
             " WHERE m.ziel_id = ? AND m.zurueckgenommen_am = '' ORDER BY m.id", (nummer,)).fetchall()
         return {**self._person_aus(z, fuer_claude), **({} if fuer_claude else {"sofort_melden": z["sofort_melden"] is not None}),
                 "kontakt": {"erster": min(zeiten) if zeiten else None, "letzter": max(zeiten) if zeiten else None,
@@ -1295,7 +1307,10 @@ class Speicher:
                 "offen": {welche: sum(1 for _ in self._offen_zeilen(welche, nummer, jetzt, None, fuer_claude))
                           for welche in ("wartet_auf_mich", "ich_warte")},
                 "zusammengefuehrt": [] if fuer_claude else [{"id": m["id"], "am": m["am"], "person": {"id": m["person_id"], "name": m["name"]},
-                                                             "kennungen": self._mitgekommen(nummer, m["abbild"])} for m in aufgegangen],
+                                                             "kennungen": self._mitgekommen(nummer, m["abbild"]), "wer": m["wer"], "grund": m["grund"],
+                                                             "belege": [b[0] for b in self.db.execute(
+                                                                 "SELECT nachricht_id FROM zusammenfuehrung_belege WHERE zusammenfuehrung_id = ?"
+                                                                 " ORDER BY nachricht_id", (m["id"],))]} for m in aufgegangen],
                 "vorschlaege": len(self.vorschlaege(person=nummer, fuer_claude=fuer_claude)),
                 "linkedin": self._linkedin(z, fuer_claude), **self._nachgeschlagen(z, fuer_claude),
                 **({} if fuer_claude else {"eintraege": self.eintraege(person=nummer),
@@ -3106,9 +3121,9 @@ class Speicher:
     def _zustand(self, z) -> dict:
         return {"notiz": z["notiz"], "merkmale": self._merkmale(z["id"]), "nicht_fuer_claude": bool(z["nicht_fuer_claude"])}
 
-    def _zusammenfuehren(self, ziel, quelle, wer: str) -> int:
+    def _zusammenfuehren(self, ziel, quelle, wer: str, grund: str = "", belege=()) -> int:
         """`quelle` geht in `ziel` auf. Gelöscht wird nichts: Die Zeile der Quelle bleibt stehen, nur ihre Kennungen
-        wandern. Was zum Zurücknehmen nötig ist, hält das Abbild fest."""
+        wandern. Was zum Zurücknehmen nötig ist, hält das Abbild fest; `grund` und `belege` sagen, warum (#361)."""
         db, jetzt = self.db, _jetzt()
         vorher = self._zustand(ziel)
         nachher = regeln.zusammenfuehren(vorher, self._zustand(quelle))
@@ -3139,6 +3154,10 @@ class Speicher:
                              json.dumps({"vorher": vorher, "nachher": nachher, "kennungen": kennungen, "vorschlaege": kopien, "woher": woher,
                                          "akten": akten, "hinweise": hinweise},
                                         ensure_ascii=False))).lastrowid
+        if grund:
+            db.execute("INSERT INTO zusammenfuehrung_gruende (zusammenfuehrung_id, grund) VALUES (?, ?)", (nummer, grund))
+        db.executemany("INSERT OR IGNORE INTO zusammenfuehrung_belege (zusammenfuehrung_id, nachricht_id) VALUES (?, ?)",
+                       [(nummer, b) for b in belege])
         db.execute("UPDATE kennungen SET person_id = ?, stand = CASE WHEN stand = 'vorgeschlagen' THEN stand ELSE 'bestaetigt' END"
                    " WHERE person_id = ?", (ziel["id"], quelle["id"]))
         db.execute("UPDATE personen SET aufgegangen_in = ? WHERE id = ?", (ziel["id"], quelle["id"]))
@@ -3150,9 +3169,75 @@ class Speicher:
         a, b = sorted((ziel["id"], quelle["id"]))
         db.execute("UPDATE vorschlaege SET stand = 'angenommen', entschieden_am = ? WHERE person_a = ? AND person_b = ? AND stand = 'offen'",
                    (jetzt, a, b))
-        self._vermerken(wer, "person", ziel["id"], "zusammengefuehrt", mit=quelle["id"], zusammenfuehrung=nummer)
-        self._vermerken(wer, "person", quelle["id"], "zusammengefuehrt", mit=ziel["id"], zusammenfuehrung=nummer)
+        self._vermerken(wer, "person", ziel["id"], "zusammengefuehrt", mit=quelle["id"], zusammenfuehrung=nummer, **({"grund": grund} if grund else {}))
+        self._vermerken(wer, "person", quelle["id"], "zusammengefuehrt", mit=ziel["id"], zusammenfuehrung=nummer, **({"grund": grund} if grund else {}))
         return nummer
+
+    # ---- Sichere Fälle führt der Dienst selbst zusammen (#361, ADR 0004 Grundsatz 9) --------------------------------
+
+    def sichere_zusammenfuehren(self) -> dict:
+        """Geht alle offenen Paare durch und führt zusammen, was nach festen Regeln sicher ist (`_sicherer_grund`); alles andere
+        bleibt ein Vorschlag. Die ältere Person bleibt. Ein Paar, das der Betreiber verworfen oder getrennt hat, ist nie offen und
+        kommt darum nie zusammen. Nach einer Zusammenführung können an der bleibenden Person neue Paare hängen; sie werden im
+        selben Lauf geprüft. Antwort: {zusammengefuehrt} (Anzahl)."""
+        anzahl, geprueft = 0, set()
+        with self._schreiben() as db:
+            while paare := [p for p in db.execute(
+                    "SELECT DISTINCT v.person_a, v.person_b FROM vorschlaege v JOIN personen x ON x.id = v.person_a JOIN personen y"
+                    " ON y.id = v.person_b WHERE v.stand = 'offen' AND x.aufgegangen_in IS NULL AND y.aufgegangen_in IS NULL ORDER BY 1, 2")
+                    if tuple(p) not in geprueft]:
+                for a, b in paare:
+                    geprueft.add((a, b))
+                    x, y = (db.execute("SELECT * FROM personen WHERE id = ? AND aufgegangen_in IS NULL", (n,)).fetchone() for n in (a, b))
+                    if x is None or y is None or not (sicher := self._sicherer_grund(x, y)):
+                        continue
+                    self._zusammenfuehren(x, y, "dienst", *sicher)
+                    anzahl += 1
+        return {"zusammengefuehrt": anzahl}
+
+    def _sicherer_grund(self, x, y) -> tuple[str, list[int]] | None:
+        """(grund, belege), wenn das offene Paar x, y nach Regeln sicher dieselbe Person ist, sonst None. Sicher heißt: gleicher Name
+        (beim Grund `linkedin` genügt der Name des Kontakts) und ein harter Beleg; nie bei einer Zusatzadresse der eigenen Adresse."""
+        db, a, b = self.db, x["id"], y["id"]
+        gruende = {z[0] for z in db.execute("SELECT grund FROM vorschlaege WHERE person_a = ? AND person_b = ? AND stand = 'offen'", (a, b))}
+        treffer = regeln.namenstreffer(x["namensschluessel"], y["namensschluessel"])
+        if not (treffer or "linkedin" in gruende) or self._eigene_zusatzadresse(a) or self._eigene_zusatzadresse(b):
+            return None
+        if treffer and "signatur" in gruende:  # die Signatur der einen nennt die Nummer der anderen
+            return "nennt", [z[0] for z in db.execute("SELECT vb.nachricht_id FROM vorschlag_belege vb JOIN vorschlaege v ON v.id = vb.vorschlag_id"
+                                                      " WHERE v.person_a = ? AND v.person_b = ? AND v.grund = 'signatur' ORDER BY 1 LIMIT 1", (a, b))]
+        for von, an in ((a, b), (b, a)):  # eine nennt Mailadresse oder LinkedIn-Profil der anderen in einer eigenen Nachricht
+            for k in db.execute("SELECT art, wert FROM kennungen WHERE person_id = ? AND art IN ('mail', 'linkedin') AND stand IN " + _WIRKSAM
+                                + " ORDER BY id", (an,)).fetchall():
+                such = k["wert"] if k["art"] == "mail" else "linkedin.com/in/" + k["wert"]
+                for n in db.execute("SELECT n.id, n.text FROM nachrichten n JOIN kennungen kn ON kn.id = n.absender_id WHERE kn.person_id = ?"
+                                    " AND kn.stand IN " + _WIRKSAM + " AND instr(lower(n.text), lower(?)) > 0 ORDER BY n.id", (von, such)):
+                    if regeln.nennt_kennung(n["text"], k["art"], k["wert"]):
+                        return "nennt", [n["id"]]
+        if treffer != "genau":
+            return None
+        adressen = [[z[0] for z in db.execute("SELECT wert FROM kennungen WHERE person_id = ? AND art = 'mail' AND stand IN " + _WIRKSAM, (p,))]
+                    for p in (a, b)]
+        for m1 in adressen[0]:
+            for m2 in adressen[1]:
+                domain = m1.partition("@")[2]
+                if regeln.adresse_grundform(m1) == regeln.adresse_grundform(m2):
+                    return "zusatzadresse", self._erste_nachrichten(a, b)
+                if (domain == m2.partition("@")[2] and domain not in regeln.FREEMAIL
+                        and regeln.name_in_adresse(x["namensschluessel"], m1) and regeln.name_in_adresse(y["namensschluessel"], m2)):
+                    return "firma", self._erste_nachrichten(a, b)
+        return None
+
+    def _eigene_zusatzadresse(self, person_id: int) -> bool:
+        """Hat die Person eine Adresse, die nur eine Zusatzadresse (`…+etwas@`) einer eigenen ist? Dann ist sie der Betreiber (#368)."""
+        return any(regeln.adresse_grundform(w) != w and self.db.execute("SELECT 1 FROM kennungen WHERE eigen = 1 AND art = 'mail' AND wert = ?",
+                                                                          (regeln.adresse_grundform(w),)).fetchone()
+                   for (w,) in self.db.execute("SELECT wert FROM kennungen WHERE person_id = ? AND art = 'mail'", (person_id,)))
+
+    def _erste_nachrichten(self, *personen: int) -> list[int]:
+        """Je Person die erste eigene Nachricht, als Beleg einer Zusammenführung nach der Adresse."""
+        return [n for p in personen if (n := self.db.execute("SELECT MIN(n.id) FROM nachrichten n JOIN kennungen kn ON kn.id = n.absender_id"
+                                                              " WHERE kn.person_id = ?", (p,)).fetchone()[0]) is not None]
 
     def _akten_uebernehmen(self, ziel_id: int, quelle_id: int, jetzt: str) -> dict:
         """Die Akte der aufgehenden Person wandert mit (#315, ADR 0005), samt Belegen und früheren Fassungen; gelöscht wird nichts.
