@@ -1044,34 +1044,63 @@ function wann(iso) {
 const kennungName = (art) => (art === 'telefon' ? t('web.kennung.telefon') : t('web.kanal.' + art));
 const kanalNamen = (liste) => liste.map((k) => t('web.kanal.' + k)).join(', ');
 
+// Ein Leseabruf bis zur Antwort samt Inhalt, höchstens FRIST_ANFRAGE (#435). Eine Antwort des Dienstes heißt: das Netz ist da.
+// Seine Fehler tragen `dienst`; alles andere (kein Netz, Frist um, Webserver ohne Dienst) ist ein Netzfehler.
+async function lesen(pfad) {
+  const antwort = await fetch(pfad, { signal: AbortSignal.timeout(FRIST_ANFRAGE) });
+  // 502 bis 504 kommen vom Webserver, nicht vom Dienst: wie ein Netzfehler, kein Beleg, dass er wieder antwortet.
+  const dienst = antwort.status < 502 || antwort.status > 504;
+  if (ohneNetz && dienst) netzDa();
+  if (!antwort.ok) {
+    if (await abgemeldet(antwort)) abmeldenAufDiesemGeraet();
+    throw Object.assign(new Error(String(antwort.status)), { dienst });
+  }
+  return antwort.json();
+}
+
+// Ob ein Abruf binnen `ms` fertig ist, gelungen oder nicht; er läuft so oder so weiter (#435, wie `answerSoon` in Kotoba).
+function rechtzeitig(abruf, ms) {
+  let uhr;
+  const frist = new Promise((fertig) => { uhr = setTimeout(() => fertig(false), ms); });
+  return Promise.race([abruf.then(() => true, () => true), frist]).finally(() => clearTimeout(uhr));
+}
+
 async function holen(pfad) {
-  let antwort;
+  const abruf = lesen(pfad);
+  abruf.catch(() => {});  // scheitert er erst, nachdem der Vorrat zählte, wartet niemand mehr auf ihn
+  // Ohne Netz nur GEDULD lang, dann der Vorrat (#391). Der Abruf läuft weiter: Antwortet der Dienst später, ist die App
+  // wieder am Netz (#435); vorher brach die Frist ihn ab, und ein langsamer Dienst holte die App nie zurück.
+  if (ohneNetz && !(await rechtzeitig(abruf, GEDULD))) {
+    const daten = await vorrat.lesen(pfad);
+    if (daten) return daten;
+  }
   try {
-    // Ohne Netz nur kurz warten (#391): Hängt das Netz, kommt die Seite aus dem Vorrat statt nie.
-    antwort = await fetch(pfad, ohneNetz ? { signal: AbortSignal.timeout(FRIST_OHNE_NETZ) } : {});
+    return await abruf;
   } catch (f) {
     // Nur bei einem Netzfehler, nie bei einer Antwort des Dienstes: dieselbe Antwort aus dem Vorrat, wo es sie gibt (#57).
     // Ohne Vorrat (kein Stand) bleibt es beim Fehler.
+    if (f.dienst) throw f;
     const daten = await vorrat.lesen(pfad);
     if (!daten) throw f;
     netzWeg();
     return daten;
   }
-  if (ohneNetz) netzDa();  // eine Antwort heißt: das Netz ist wieder da
-  if (!antwort.ok) {
-    if (await abgemeldet(antwort)) abmeldenAufDiesemGeraet();
-    throw new Error(String(antwort.status));
-  }
-  return antwort.json();
 }
 
 // ---- Vorrat auf dem Gerät (#57): Abgleich, Löschregeln, ohne Netz ----------------------------------------------
 
 let ohneNetz = false;
-// Fristen bis zur ersten Antwort (#391): Beim Start entscheidet die Frist, ob die App aus dem Vorrat startet; ohne Netz
-// versucht jeder Abruf es weiter, aber nur kurz, damit eine Antwort die App wieder ans Netz holt.
+// Verbindung wie in Hennings erprobten Web-Apps (#391, #435): Ein Leseabruf gilt nach FRIST_ANFRAGE samt Inhalt als gescheitert
+// (Kotoba). Beim Start (FRIST_START) und ohne Netz (GEDULD) wartet die Seite nur kurz und nimmt dann den Vorrat; der Abruf läuft
+// weiter, und eine späte Antwort holt die App wieder ans Netz (Kotoba). Ohne Netz fragt sie alle PRUEF_TAKT nach, solange die
+// Seite sichtbar ist (Gregor), und sofort, wenn die Person zu ihr zurückkehrt. Zurück ans Netz nur mit einer Antwort des Dienstes,
+// nie auf das Ereignis `online` allein: Das meldet nur eine Netzschnittstelle, keinen erreichbaren Dienst (Gregor).
 const FRIST_START = 4000;
-const FRIST_OHNE_NETZ = 2000;
+const GEDULD = 2000;
+const FRIST_ANFRAGE = 10000;
+const PRUEF_TAKT = 15000;
+let pruefUhr;
+let pruefLaeuft = false;
 let abmeldend = false; // vom Löschen vor dem Abmelden bis zur Antwort: kein Abgleich legt den Vorrat neu an
 const SPERRBAR = '#app button.knapp:not(.zahl), #app button.knopf, #app button.schalter';
 
@@ -1083,6 +1112,11 @@ async function abgemeldet(antwort) {
 }
 
 async function abmeldenAufDiesemGeraet() {
+  // Die Antwort des Dienstes belegt das Netz: kein „Ohne Netz“ und keine Nachfrage mehr über der Anmeldung (#435).
+  ohneNetz = false;
+  clearTimeout(pruefUhr);
+  pruefUhr = undefined;
+  leisteLeeren('netz');
   await vorrat.loeschen().catch(() => {});
   angemeldet = false;
   history.replaceState(null, '', '#/anmelden');
@@ -1096,16 +1130,47 @@ function sperrenAlle() {
 async function netzWeg() {
   if (ohneNetz) return;
   ohneNetz = true;
+  pruefenPlanen();
   sperrenAlle();
   const m = await vorrat.meta();
   if (ohneNetz) leisteSetzen('netz', { text: fmt(t('web.hinweis.ohne_netz'), { zeit: m ? nachrichtZeit(m.zeit) : '' }) });
 }
 
 function netzDa() {
+  // Meldet das Gerät selbst kein Netz, stammt die Antwort von einer Anfrage davor: weiter ohne Netz (Gregor #3788).
+  if (navigator.onLine === false) return;
   ohneNetz = false;
+  clearTimeout(pruefUhr);
+  pruefUhr = undefined;
   leisteLeeren('netz');
   for (const b of document.querySelectorAll('#app [data-gesperrt]')) entsperren(b);
   abgleichen();
+}
+
+// Ohne Netz im Takt nachfragen, ob der Dienst wieder antwortet (#435): Bei schwachem oder gefiltertem Netz kommt das Ereignis
+// `online` oft nie, und die Person soll nicht neu laden müssen. Eine verborgene Seite fragt nicht; sie prüft beim Zurückkehren.
+function pruefenPlanen() {
+  if (pruefUhr || !ohneNetz) return;
+  pruefUhr = setTimeout(() => {
+    pruefUhr = undefined;
+    if (document.visibilityState === 'visible') pruefen();
+  }, PRUEF_TAKT);
+}
+
+async function pruefen() {
+  if (!ohneNetz || pruefLaeuft) return;
+  pruefLaeuft = true;
+  try {
+    // Klein und nur lesend: der Stand-Zähler. Nur eine gelungene Antwort holt die App ans Netz.
+    const antwort = await fetch('/api/stand', { signal: AbortSignal.timeout(FRIST_ANFRAGE) });
+    if (await abgemeldet(antwort)) return abmeldenAufDiesemGeraet();
+    if (antwort.ok && ohneNetz) netzDa();
+  } catch {
+    // weiter ohne Netz
+  } finally {
+    pruefLaeuft = false;
+  }
+  pruefenPlanen();
 }
 
 // Im Hintergrund: gleicher Stand ändert nur den Zeitpunkt, ein Schnappschuss ersetzt den Vorrat ganz oder gar nicht.
@@ -4340,10 +4405,11 @@ async function starten() {
   // Ohne Netz bleibt die Seite nicht leer: Sie zeigt „Anmelden“ und, wenn die Texte da sind, den kurzen Fehlertext.
   let gestoert = false;
   // Beide Abrufe zugleich, je mit Frist: Hängt das Netz, wartet der Start höchstens FRIST_START.
-  const mitFrist = () => ({ signal: AbortSignal.timeout(FRIST_START) });
-  const texteAbruf = fetch('/api/texte', mitFrist());
-  const geraeteAbruf = fetch('/api/anmeldung/geraete', mitFrist());
+  // Die Anmeldung wartet nur FRIST_START, läuft aber bis FRIST_ANFRAGE weiter: Antwortet sie später, zählt sie doch (#435).
+  const texteAbruf = fetch('/api/texte', { signal: AbortSignal.timeout(FRIST_START) });
+  const geraeteAbruf = fetch('/api/anmeldung/geraete', { signal: AbortSignal.timeout(FRIST_ANFRAGE) });
   geraeteAbruf.catch(() => {});  // ausgewertet wird er unten
+  const geraeteRechtzeitig = rechtzeitig(geraeteAbruf, FRIST_START);  // die Frist zählt ab der Anfrage
   try {
     const antwort = await texteAbruf;
     if (!antwort.ok) throw new Error(String(antwort.status));
@@ -4354,7 +4420,10 @@ async function starten() {
     gestoert = true;
   }
   await vorrat.zuschneiden().catch(() => {});
+  let spaet = false;
   try {
+    spaet = !(await geraeteRechtzeitig);
+    if (spaet) throw new Error('frist');
     const antwort = await geraeteAbruf;
     if (antwort.status >= 500) throw new Error(String(antwort.status));  // wie ein Netzfehler: der Vorrat zählt
     angemeldet = antwort.ok;
@@ -4365,9 +4434,17 @@ async function starten() {
     angemeldet = Boolean(await vorrat.meta());
     if (angemeldet) netzWeg();
   }
+  // Die späte Antwort der Anmeldung (#435): angemeldet holt sie die App wieder ans Netz, abgemeldet meldet sie hier ab.
+  if (spaet && angemeldet) {
+    geraeteAbruf.then(async (antwort) => {
+      if (await abgemeldet(antwort)) abmeldenAufDiesemGeraet();
+      else if (antwort.ok && ohneNetz) netzDa();
+    }, () => {});
+  }
   addEventListener('hashchange', zeigen);
   addEventListener('resize', leistePruefen);
-  addEventListener('online', netzDa);
+  addEventListener('online', pruefen);  // nur ein Anlass zu fragen, kein Beleg für den Dienst (#435)
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') pruefen(); });
   new MutationObserver(() => { if (ohneNetz) sperrenAlle(); }).observe(document.getElementById('app'), { childList: true, subtree: true });
   zeigen();
   const fehler = document.querySelector('.ortzeile');

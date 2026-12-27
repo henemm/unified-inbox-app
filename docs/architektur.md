@@ -48,6 +48,7 @@ Bewährte Muster:
 | Hintergrundarbeit | Erinnerungen, Sicherung | dazu dauernder Abruf vieler Quellen | Abruf muss neu aufsetzen können und Ausfälle melden |
 | Menge | Hunderte Einträge | Zehntausende Nachrichten | Volltextsuche (FTS5), Blättern statt „alles laden“ |
 | Vorrat ohne Netz | wenige Haken | 30 Tage Nachrichten | IndexedDB statt `localStorage` |
+| Verbindung | `online`-Ereignis | Frist je Abruf, Vorrat nach kurzer Geduld, Nachfrage alle 15 s ohne Netz, zurück nur mit Antwort | Muster der erprobten Web-Apps Kotoba und Gregor; `online` meldet keinen erreichbaren Dienst (#435) |
 | Schreiben durch Claude | fachliche Inhalte | nur Einordnungen im eigenen System | Claude kann über diesen Konnektor nichts nach außen senden |
 
 ## Bausteine

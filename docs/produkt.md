@@ -89,3 +89,4 @@ Seit dem Leitbild vom 26.12.2026 entscheidet zuerst Claude, die Regeln sichern a
 - Vor einem Termin ist in zehn Sekunden klar, woher er kommt und was mit der Person bisher war.
 - Keine Nachricht einer wichtigen Person bleibt länger als gewollt unbeantwortet.
 - Fällt eine Quelle aus, steht das sichtbar da, statt dass still Nachrichten fehlen.
+- Die Web-App verhält sich bei der Verbindung wie die erprobten Web-Apps des Betreibers (Kotoba, Gregor): Ohne Netz zeigt sie den Vorrat und prüft im Hintergrund, ob der Dienst wieder antwortet; ist er da, geht es ohne Neuladen weiter (#435, Einzelheiten in [Web-App](web-app.md#ohne-netz)).
