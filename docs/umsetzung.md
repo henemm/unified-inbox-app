@@ -565,7 +565,7 @@ Spec mit Akzeptanzkriterien: `docs/specs/fast/linkedin-abruf.md`.
 
 ### Offen
 
-- **Verzug am echten Konto** (wie schnell steht eine neue Nachricht im Bestand?): noch nicht gemessen (#36). Danach wird über die Änderungen (Changelog) neu entschieden.
+- **Verzug am echten Konto:** gemessen am 27.12.2026, im Bestand bis rund zwei Tage; deshalb liest der Abruf seit #11 zusätzlich die Änderungen (neue Textnachrichten in bekannten direkten Unterhaltungen).
 - **Trennzeichen und Status der Ende-Meldung** sind nicht dokumentiert und mit dem Verzug zusammen zu bestätigen ([Kanäle](kanaele.md#linkedin)).
 - **Schalter „Nicht für Claude“ für das Konto:** Das Kennzeichen wirkt, aber setzen lässt es sich nach dem Anlegen noch nicht, wie bei den Postfächern; der Schalter kommt mit der Web-App (Paket 4).
 - **„Gestört“ ohne Fehler:** Bei leerem Postfach, oder wenn ich nie etwas gesendet habe, steht das Konto auf `antwort`, weil das eigene Profil nicht bestimmbar ist.
