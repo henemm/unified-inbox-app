@@ -2266,12 +2266,12 @@ function personAkte(d) {
   const a = d.akte;
   if (!a && !d.auszuege.length && !d.vorgaenge.length) return [];
   const verweise = new Map((a?.beleg_verweise ?? []).map((v) => [v.nachricht, v]));
-  const links = el('div', { class: 'karte akte-karte akte-text' }, ...(a ? akteText(a.text, verweise) : []));
+  const links = el('div', { class: ['karte', 'akte-karte', 'akte-text'] }, ...(a ? akteText(a.text, verweise) : []));
   if (d.vorgaenge.length) {
     links.append(el('h3', { class: 'akte-kopf', text: t('web.akte.vorgaenge') }),
       el('p', { class: 'merkmale' }, ...d.vorgaenge.map((v) => el('span', { class: ['marke', 'vorgang'], text: v.name }))));
   }
-  const rechts = el('div', { class: 'karte akte-karte' }, el('h3', { class: 'akte-kopf' }, el('span', { 'aria-hidden': 'true', text: '✦ ' }), t('web.akte.letzte')),
+  const rechts = el('div', { class: ['karte', 'akte-karte'] }, el('h3', { class: 'akte-kopf' }, el('span', { 'aria-hidden': 'true', text: '✦ ' }), t('web.akte.letzte')),
     el('ul', { class: 'akte-kontakte' }, ...d.auszuege.slice(0, 5).map(akteKontakt)));
   const fuss = el('p', { class: ['klein', 'leise', 'akte-fuss'] }, '✦ ' + t('web.akte.pflege'),
     ...(a ? [' · ', ...a.beleg_verweise.flatMap((v) => [akteVerweis(v), ' '])] : []));
