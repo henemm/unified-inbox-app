@@ -54,6 +54,8 @@ systemd-run --pipe --wait --collect --uid=<BENUTZER> --gid=<BENUTZER> \
 
 Der Code gilt nur kurz; mit ihm legt das erste Gerät in der Web-App seinen Passkey an. Ein Zugang für Claude Code entsteht genauso mit `-m inbox zugang anlegen "<Bezeichnung>"` am Ende; der Schlüssel erscheint genau einmal. `zugang liste` und `zugang widerrufen <Nummer>` gehen ebenso.
 
+**Fahrtenschreiber der Web-App (#444).** Die Seite schreibt auf dem Gerät mit, wie ihre Anfragen ausgingen (Pfad ohne Suchteil und Kennungen, Status, Dauer, Zeitlimit oder Netzfehler, „ohne Netz“/„wieder da“, Version) und schickt es beim nächsten Kontakt an den Dienst; Anfragen, die länger als 5 Sekunden offen sind, stehen als `haengt` darin. Nie darin: Namen, Nachrichten, Suchwörter, Kennungen. Der Dienst hält die Zeilen 7 Tage. Lesen wie die anderen Befehle, mit `-m inbox geraeteprotokoll [Tage]` (eine Zeile je Eintrag, UTC, das Gerät als die ersten 8 Zeichen seiner zufälligen Kennung).
+
 ## iMac zu Hause
 
 - Ein Hintergrunddienst, der beim Anmelden startet.

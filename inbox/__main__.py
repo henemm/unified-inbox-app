@@ -3,15 +3,18 @@
 Zugänge für den Konnektor, bis die Web-App sie zeigt: python -m inbox zugang anlegen "<Bezeichnung>" | liste | widerrufen <Nummer>.
 `python -m inbox morgen [auswerten]` ist die Morgen-Sitzung (inbox/morgen.py), `python -m inbox eingang [sammeln|auswerten]` der Eingangslauf (inbox/eingang.py).
 `python -m inbox mitteilung probe` sendet eine Probe an alle angemeldeten Geräte (#26).
+`python -m inbox geraeteprotokoll [Tage]` zeigt den Fahrtenschreiber der Web-App (#444, nur Technik, 7 Tage).
 `python -m inbox code` stellt auf dem Server einen Code zum Koppeln eines Geräts aus (der erste geht nur so)."""
 import asyncio
+import json
 import logging
 import sqlite3
 import sys
+from datetime import datetime, timezone
 
 from aiohttp import web
 
-from . import eingang, morgen, texte
+from . import eingang, geraeteprotokoll, morgen, texte
 from .anmeldung import CODE_GILT, Anmeldung
 from .dienst import app_bauen
 from .einstellungen import laden
@@ -70,6 +73,25 @@ def code() -> None:
                      adresse=einstellungen.adresse))
 
 
+def geraetelog(angaben: list[str]) -> None:
+    """`geraeteprotokoll [Tage]`: eine Zeile je Eintrag, älteste zuerst: Zeit (UTC), Gerät (Kurzform), Art, Felder. Nur Technik."""
+    tage = int(angaben[0]) if len(angaben) == 1 and angaben[0].isascii() and angaben[0].isdigit() else geraeteprotokoll.TAGE
+    try:
+        speicher = Speicher(laden().daten)
+    except Fehler as f:
+        raise SystemExit(texte.text(texte.VORGABE, "fehler." + f.code, **f.angaben)) from None
+    except sqlite3.Error:
+        raise SystemExit(texte.text(texte.VORGABE, "betrieb.daten")) from None
+    try:
+        jetzt = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+        for z in speicher.geraeteprotokoll(tage, jetzt):
+            zeit = datetime.fromtimestamp(z["t"] / 1000, timezone.utc).strftime("%Y-%m-%d %H:%M:%S.%f")[:-3]
+            felder = " ".join(f"{k}={v}" for k, v in json.loads(z["daten"]).items())
+            print(f"{zeit} {z['geraet'][:8]} {z['art']}{' ' + felder if felder else ''}")
+    finally:
+        speicher.schliessen()
+
+
 MITTEILUNG_SENDER = None  # in Tests der Ersatz für den Versand
 
 
@@ -119,6 +141,8 @@ def main() -> None:
         raise SystemExit(morgen_sitzung(sys.argv[2:]))
     if sys.argv[1:2] == ["eingang"]:
         raise SystemExit(eingangslauf(sys.argv[2:]))
+    if sys.argv[1:2] == ["geraeteprotokoll"]:
+        return geraetelog(sys.argv[2:])
     if sys.argv[1:2] == ["mitteilung"]:
         raise SystemExit(mitteilung(sys.argv[2:]))
     if sys.argv[1:2] == ["messen"]:  # Abrufe der Web-App auf einer Kopie der Datenbank messen (#450)

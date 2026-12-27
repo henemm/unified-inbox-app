@@ -4,6 +4,7 @@
 import { setzeTexte, karten as hinweisKarten, ort, rueckfrage, leerstelle, leisteSetzen, leisteLeeren, sperren, entsperren } from '/hinweise.js';
 import { starten as versionStarten, abschnitt as versionAbschnitt } from '/version.js';
 import * as vorrat from '/vorrat.js';
+import { messen, notiere, starten as fahrtStarten } from '/fahrtenschreiber.js';
 
 const NAV = ['heute', 'eingang', 'vorgaenge', 'termine', 'personen', 'suche', 'einstellungen'];
 const OFFEN = ['anmelden', 'erstes-geraet'];
@@ -45,7 +46,7 @@ async function senden(pfad, daten) {
   if (ohne) return ohne;
   let antwort;
   try {
-    antwort = await fetch(pfad, {
+    antwort = await messen(pfad, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(daten),
@@ -1116,7 +1117,7 @@ const kanalNamen = (liste) => liste.map((k) => t('web.kanal.' + k)).join(', ');
 // Ein Leseabruf bis zur Antwort samt Inhalt, höchstens FRIST_ANFRAGE (#435). Eine Antwort des Dienstes heißt: das Netz ist da.
 // Seine Fehler tragen `dienst`; alles andere (kein Netz, Frist um, Webserver ohne Dienst) ist ein Netzfehler.
 async function lesen(pfad) {
-  const antwort = await fetch(pfad, { signal: AbortSignal.timeout(FRIST_ANFRAGE) });
+  const antwort = await messen(pfad, { signal: AbortSignal.timeout(FRIST_ANFRAGE) });
   // 502 bis 504 kommen vom Webserver, nicht vom Dienst: wie ein Netzfehler, kein Beleg, dass er wieder antwortet.
   const dienst = antwort.status < 502 || antwort.status > 504;
   if (ohneNetz && dienst) netzDa();
@@ -1199,6 +1200,7 @@ function sperrenAlle() {
 async function netzWeg() {
   if (ohneNetz) return;
   ohneNetz = true;
+  notiere('netz', { z: 'weg' });
   pruefenPlanen();
   sperrenAlle();
   const m = await vorrat.meta();
@@ -1209,6 +1211,7 @@ function netzDa() {
   // Meldet das Gerät selbst kein Netz, stammt die Antwort von einer Anfrage davor: weiter ohne Netz (Gregor #3788).
   if (navigator.onLine === false) return;
   ohneNetz = false;
+  notiere('netz', { z: 'da' });
   clearTimeout(pruefUhr);
   pruefUhr = undefined;
   leisteLeeren('netz');
@@ -1231,7 +1234,7 @@ async function pruefen() {
   pruefLaeuft = true;
   try {
     // Klein und nur lesend: der Stand-Zähler. Nur eine gelungene Antwort holt die App ans Netz.
-    const antwort = await fetch('/api/stand', { signal: AbortSignal.timeout(FRIST_ANFRAGE) });
+    const antwort = await messen('/api/stand', { signal: AbortSignal.timeout(FRIST_ANFRAGE) });
     if (await abgemeldet(antwort)) return abmeldenAufDiesemGeraet();
     if (antwort.ok && ohneNetz) netzDa();
   } catch {
@@ -1250,7 +1253,7 @@ async function abgleichen() {
   let antwort;
   try {
     // Ein Vorrat in anderer Form (#58) wird ganz neu geladen: ohne `stand` kommt immer der Schnappschuss.
-    antwort = await fetch('/api/vorrat' + (m?.format === vorrat.FORMAT ? '?stand=' + encodeURIComponent(m.stand) : ''));
+    antwort = await messen('/api/vorrat' + (m?.format === vorrat.FORMAT ? '?stand=' + encodeURIComponent(m.stand) : ''));
   } catch {
     return netzWeg();
   }
@@ -4480,8 +4483,8 @@ async function starten() {
   let gestoert = false;
   // Beide Abrufe zugleich, je mit Frist: Hängt das Netz, wartet der Start höchstens FRIST_START.
   // Die Anmeldung wartet nur FRIST_START, läuft aber bis FRIST_ANFRAGE weiter: Antwortet sie später, zählt sie doch (#435).
-  const texteAbruf = fetch('/api/texte', { signal: AbortSignal.timeout(FRIST_START) });
-  const geraeteAbruf = fetch('/api/anmeldung/geraete', { signal: AbortSignal.timeout(FRIST_ANFRAGE) });
+  const texteAbruf = messen('/api/texte', { signal: AbortSignal.timeout(FRIST_START) });
+  const geraeteAbruf = messen('/api/anmeldung/geraete', { signal: AbortSignal.timeout(FRIST_ANFRAGE) });
   geraeteAbruf.catch(() => {});  // ausgewertet wird er unten
   const geraeteRechtzeitig = rechtzeitig(geraeteAbruf, FRIST_START);  // die Frist zählt ab der Anfrage
   try {
@@ -4527,4 +4530,5 @@ async function starten() {
   if (angemeldet && !ohneNetz) abgleichen();
 }
 
+fahrtStarten({ version: document.querySelector('meta[name="huellenversion"]')?.getAttribute('content') || '' });  // Fahrtenschreiber (#444)
 starten();

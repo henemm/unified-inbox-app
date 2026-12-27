@@ -666,7 +666,7 @@ def test_jede_lesende_methode_kennt_die_ausnahmen_fuer_claude():
                      "bewertung_versuch", "bewertung_lauf_vermerken", "bewertung_gelesen", "bewertung_verwerfen",
                      "vorgang_anlegen", "vorgang_zuordnen", "vorgang_zuordnung_zurueck", "vorgang_zustand_setzen", "vorgang_zustand_waehlen", "vorgang_erledigt_fragen", "vorgang_erledigt_antwort", "extrakt_setzen", "akte_schreiben", "akte_leeren", "akte_aendern", "akte_zurueck", "vorschlag_uebernehmen", "vorschlag_verwerfen", "vorgang_geoeffnet", "punkt_schreiben", "punkt_aendern", "punkt_zurueck",
                   "vorgang_umbenennen", "vorgaenge_zusammenlegen", "vorgang_vorschlagen", "vorgang_getrennt_lassen",
-                  "hinweis_geben", "hinweis_zuruecknehmen", "hinweis_vormerken", "hinweis_lauf", "beurteilung_versuch",
+                  "geraeteprotokoll_ablegen", "hinweis_geben", "hinweis_zuruecknehmen", "hinweis_vormerken", "hinweis_lauf", "beurteilung_versuch",
                   "texte_ersetzen"}
     # Verraten nichts über Konten, Personen oder Nachrichten; `konto_marke` ist nur für den Abrufer da, die Passkeys und
     # Sitzungen nur für die Anmeldung (inbox/anmeldung.py), `codes_offen` nur für die Gesamtgrenze der Fehlversuche (#109).
@@ -674,7 +674,7 @@ def test_jede_lesende_methode_kennt_die_ausnahmen_fuer_claude():
     # `kurzfassung_messung` nur Zahlen (Zeilen, mit Claude, verworfen, Anteile) für den Betreiber (#175), keinen Text,
     # keine Nummer, keinen Beleg. `schreibzustand(e)` nur für den Schreibpfad des Kalenders (#76): Adresse, ETag, Prüfwert,
     # Zeit und Fehlercode, kein Text und kein Name.
-    ohne_inhalt = {"stand", "bereit", "konto_marke", "passkey", "passkeys", "sitzung", "programm", "codes_offen", "stil_messen", "push_abos",
+    ohne_inhalt = {"geraeteprotokoll", "stand", "bereit", "konto_marke", "passkey", "passkeys", "sitzung", "programm", "codes_offen", "stil_messen", "push_abos",
                    "antworten_lesen", "kurzfassung_messung", "schreibzustand", "schreibzustaende",
                    "mitteilung_anlaesse", "mitteilung_merker", "mitteilung_lage",
                        # Eingangslauf (#292): Nummern, Zeitpunkte und Zahlen; die Warteschlange enthält schon nur, was Claude sehen darf

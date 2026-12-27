@@ -116,6 +116,15 @@ Entscheidung: Die App hält **die letzten 30 Tage** bereit.
 - Der Schalter „Mitteilungen auf diesem Gerät“ unter „Dieses Gerät“ ist mit dem Web-Push gekommen (#26, unten „Mitteilungen“).
 - Was als „Nicht für Claude“ gilt, liegt trotzdem im Vorrat; die Ausnahme betrifft nur Claude.
 
+## Fahrtenschreiber (#444)
+
+Aus dem Abgleich mit den erprobten Web-Apps (#436, Vorbild Kotoba `trace.js` und `/api/device-log`): Die Seite schreibt auf dem Gerät mit, wie ihre Anfragen ausgingen, und schickt es beim nächsten Kontakt an den Dienst. So bleibt eine Spur, wenn die App hängt; #435 musste noch aus den Protokollen des Webservers erschlossen werden.
+
+- **Nur Technik, nie Inhalte** (`sicherheit.md`): Pfad ohne Suchteil und ohne Kennungen (`/api/unterhaltungen/:id/verlauf`), Methode, Status, Dauer, Zeitlimit oder Netzfehler (`zeit`, `abbruch`, `netz`), Wechsel „ohne Netz“/„wieder da“, Start mit Version, Rückkehr zur Seite, Netzereignisse und Fehlerstelle (Datei:Zeile, nie der Text). Eine Anfrage, die länger als 5 Sekunden offen ist, steht als `haengt` darin (noch einmal bei 30 s).
+- **Auf dem Gerät** in `localStorage` (`inbox/oberflaeche/fahrtenschreiber.js`), nicht in IndexedDB: Hinge die, schriebe ein Schreiber dort nichts auf. Eine Woche, höchstens 3000 Zeilen.
+- **Hochladen** nach der nächsten Antwort des Dienstes, beim Start und bei Rückkehr zur Seite, mit `POST /api/geraeteprotokoll` (nur mit Sitzung). Ohne Anmeldung oder Netz bleibt alles liegen. Das Hochladen selbst steht nicht im Protokoll.
+- **Auf dem Dienst** prüft `inbox/geraeteprotokoll.py` jede Zeile noch einmal gegen eine Zulassung (Arten, Felder, Form); alles andere fällt weg, auch ein Pfad mit Suchteil oder Kennung. 7 Tage, höchstens 20 000 Zeilen. Lesen: `python -m inbox geraeteprotokoll [Tage]` (`betrieb.md`).
+
 ## Mitteilungen
 
 Web-Push bei drei Anlässen (entschieden am 24.12.2026, #64; gebaut in #27), je Anlass ein Schalter unter Setup › Mitteilungen (Vorgabe an):
