@@ -774,6 +774,13 @@ SCHEMA = (
         nachricht_id INTEGER NOT NULL REFERENCES nachrichten(id) ON DELETE CASCADE,
         PRIMARY KEY (zusammenfuehrung_id, nachricht_id)) WITHOUT ROWID;
     """,
+    # Stufe 49 (#387, Teil 3a von #361): Claude beurteilt ein Paar. urteil: '' (nicht beurteilt) oder zweifel (stand bleibt offen);
+    # bei verschieden steht der stand auf verschieden. urteil_text: Claudes Begründung. text der Zusammenführung: Claudes Grund.
+    """
+    ALTER TABLE vorschlaege ADD COLUMN urteil TEXT NOT NULL DEFAULT '';
+    ALTER TABLE vorschlaege ADD COLUMN urteil_text TEXT NOT NULL DEFAULT '';
+    ALTER TABLE zusammenfuehrung_gruende ADD COLUMN text TEXT NOT NULL DEFAULT '';
+    """,
 )
 MITTEILUNG_ANLAESSE = ("ueberblick", "person", "quelle")  # Anlässe mit eigenem Schalter unter Setup (#27)
 SPAETER_HOECHSTENS_TAGE = 366  # „Später“ höchstens ein Jahr voraus, auch über einen Schalttag (#206)
@@ -1297,7 +1304,7 @@ class Speicher:
         anzahl = self.db.execute("SELECT COUNT(*)" + von_u + _MIT_PERSON + claude, (nummer,)).fetchone()[0]
         jetzt = _jetzt()
         aufgegangen = self.db.execute(
-            "SELECT m.id, m.am, m.abbild, m.wer, COALESCE(g.grund, '') AS grund, q.id AS person_id, q.name FROM zusammenfuehrungen m"
+            "SELECT m.id, m.am, m.abbild, m.wer, COALESCE(g.grund, '') AS grund, COALESCE(g.text, '') AS text, q.id AS person_id, q.name FROM zusammenfuehrungen m"
             " JOIN personen q ON q.id = m.quelle_id LEFT JOIN zusammenfuehrung_gruende g ON g.zusammenfuehrung_id = m.id"
             " WHERE m.ziel_id = ? AND m.zurueckgenommen_am = '' ORDER BY m.id DESC", (nummer,)).fetchall()  # neueste zuerst: nur sie lässt sich trennen
         return {**self._person_aus(z, fuer_claude), **({} if fuer_claude else {"sofort_melden": z["sofort_melden"] is not None}),
@@ -1307,7 +1314,7 @@ class Speicher:
                 "offen": {welche: sum(1 for _ in self._offen_zeilen(welche, nummer, jetzt, None, fuer_claude))
                           for welche in ("wartet_auf_mich", "ich_warte")},
                 "zusammengefuehrt": [] if fuer_claude else [{"id": m["id"], "am": m["am"], "person": {"id": m["person_id"], "name": m["name"]},
-                                                             "kennungen": self._mitgekommen(nummer, m["abbild"]), "wer": m["wer"], "grund": m["grund"],
+                                                             "kennungen": self._mitgekommen(nummer, m["abbild"]), "wer": m["wer"], "grund": m["grund"], "text": m["text"],
                                                              "belege": self._zusammenfuehrung_belege(m["id"])} for m in aufgegangen],
                 "vorschlaege": len(self.vorschlaege(person=nummer, fuer_claude=fuer_claude)),
                 "linkedin": self._linkedin(z, fuer_claude), **self._nachgeschlagen(z, fuer_claude),
@@ -1328,11 +1335,11 @@ class Speicher:
             return []
         seit = (datetime.now(timezone.utc) - timedelta(days=tage)).strftime("%Y-%m-%dT%H:%M:%SZ")
         zeilen = self.db.execute(
-            "SELECT m.id, m.am, m.wer, COALESCE(g.grund, '') AS grund, p.id AS person_id, p.name FROM zusammenfuehrungen m"
+            "SELECT m.id, m.am, m.wer, COALESCE(g.grund, '') AS grund, COALESCE(g.text, '') AS text, p.id AS person_id, p.name FROM zusammenfuehrungen m"
             " JOIN personen p ON p.id = m.ziel_id LEFT JOIN zusammenfuehrung_gruende g ON g.zusammenfuehrung_id = m.id"
             " WHERE m.zurueckgenommen_am = '' AND m.wer <> 'ich' AND m.am >= ? AND p.aufgegangen_in IS NULL ORDER BY m.am DESC, m.id DESC",
             (seit,)).fetchall()
-        return [{"id": z["id"], "am": z["am"], "wer": z["wer"], "grund": z["grund"],
+        return [{"id": z["id"], "am": z["am"], "wer": z["wer"], "grund": z["grund"], "text": z["text"],
                  "person": {"id": z["person_id"], "name": z["name"], "arten": [a[0] for a in self.db.execute(
                      "SELECT DISTINCT art FROM kennungen WHERE person_id = ? AND stand IN " + _WIRKSAM + " ORDER BY art", (z["person_id"],))]}}
                 for z in zeilen]
@@ -1590,8 +1597,8 @@ class Speicher:
         a, b = sorted((person_1, person_2))
         if a == b or self.db.execute("SELECT COUNT(*) FROM personen WHERE id IN (?, ?) AND aufgegangen_in IS NULL", (a, b)).fetchone()[0] != 2:
             return None
-        if self.db.execute("SELECT 1 FROM vorschlaege WHERE person_a = ? AND person_b = ? AND stand = 'verworfen'", (a, b)).fetchone():
-            return None
+        if self.db.execute("SELECT 1 FROM vorschlaege WHERE person_a = ? AND person_b = ? AND stand IN ('verworfen', 'verschieden')", (a, b)).fetchone():
+            return None  # auch ein Paar, das Claude als verschieden zur Seite gelegt hat (#387)
         z = self.db.execute("SELECT id, stand FROM vorschlaege WHERE person_a = ? AND person_b = ? AND grund = ?", (a, b, grund)).fetchone()
         if z is None:
             nummer = self.db.execute("INSERT INTO vorschlaege (person_a, person_b, grund, wer, am, text) VALUES (?, ?, ?, ?, ?, ?)",
@@ -1840,9 +1847,9 @@ class Speicher:
         personen = [self._person_aus(self.db.execute("SELECT * FROM personen WHERE id = ?", (nummer,)).fetchone(), fuer_claude)
                     for nummer in (z["person_a"], z["person_b"])]
         return {"id": z["id"], "grund": z["grund"], "stand": z["stand"], "wer": z["wer"], "am": z["am"], "text": z["text"],
-                "personen": personen, "belege": [b[0] for b in belege]}
+                "urteil": z["urteil"], "urteil_text": z["urteil_text"], "personen": personen, "belege": [b[0] for b in belege]}
 
-    def vorschlaege(self, stand: str = "offen", person: int | None = None, fuer_claude: bool = False) -> list[dict]:
+    def vorschlaege(self, stand: str = "offen", person: int | None = None, fuer_claude: bool = False, nummer: int | None = None) -> list[dict]:
         """Vorschläge zum Zusammenführen: je Paar und Grund einer, mit beiden Personen und den Belegen (Nummern von
         Nachrichten). Entschieden wird je Paar (`vorschlag_entscheiden`)."""
         if stand not in regeln.VORSCHLAG_STAENDE:
@@ -1856,8 +1863,10 @@ class Speicher:
             for name in ("x", "y"):
                 sql += " AND EXISTS (SELECT 1 FROM personen p WHERE p.id = " + name + ".id" + _PERSON_FUER_CLAUDE + ")"
         if person is not None:
-            nummer = self._person_zeile(person, fuer_claude)["id"]
-            sql, werte = sql + " AND ? IN (v.person_a, v.person_b)", werte + [nummer]
+            gesucht = self._person_zeile(person, fuer_claude)["id"]
+            sql, werte = sql + " AND ? IN (v.person_a, v.person_b)", werte + [gesucht]
+        if nummer is not None:
+            sql, werte = sql + " AND v.id = ?", werte + [nummer]
         if fuer_claude:  # stützt sich ein Vorschlag nur auf Nachrichten, die Claude nicht sehen darf, gibt es ihn für Claude nicht
             sql += (" AND (NOT EXISTS (SELECT 1 FROM vorschlag_belege vb WHERE vb.vorschlag_id = v.id) OR EXISTS (SELECT 1 FROM vorschlag_belege vb"
                     " JOIN nachrichten n ON n.id = vb.nachricht_id JOIN unterhaltungen u ON u.id = n.unterhaltung_id"
@@ -1888,6 +1897,52 @@ class Speicher:
             if nummer is None:
                 raise Fehler("vorschlag_entschieden")
         return self._vorschlag_aus(self._eins("SELECT * FROM vorschlaege WHERE id = ?", nummer), True)
+
+    def vorschlag_beurteilen(self, vorschlag_id, urteil, text, belege=(), wer: str = "claude") -> dict:
+        """Claude beurteilt ein offenes Paar „Dieselbe Person?“ (#387, ADR 0004 Grundsatz 9): `dieselbe`, `verschieden` oder `zweifel`,
+        mit Begründung (höchstens 500 Zeichen) und Belegen. Die Schranken stehen hier, nicht in der Anweisung an Claude: nie bei
+        Personen mit „Nicht für Claude“, nie bei den eigenen Kennungen, nie bei einem verworfenen oder getrennten Paar (auch nicht über
+        frühere Zusammenführungen hinweg), nie bei verschiedenen Namen, und `dieselbe` nur mit Belegen, die von beiden Personen
+        stammen. `dieselbe` führt sofort zusammen (die ältere Person bleibt), `verschieden` legt das Paar zur Seite, `zweifel` hängt
+        den Text an die Karte; beides lässt der Betreiber zu (Entscheiden bzw. „Doch dieselbe Person“). Antwort: {urteil, personen,
+        zusammenfuehrung, belege}."""
+        if wer != "claude" or urteil not in regeln.VORSCHLAG_URTEILE:
+            raise Fehler("eingabe")
+        text = regeln.text_lesen(text, 500, "eingabe", pflicht=True)
+        belege = self._belege_lesen(belege) if (_liste(belege) or urteil == "dieselbe") else []
+        with self._schreiben() as db:
+            v = self._eins("SELECT * FROM vorschlaege WHERE id = ?", self._nummer(vorschlag_id))
+            if not self.vorschlaege(stand=v["stand"], fuer_claude=True, nummer=v["id"]):
+                raise Fehler("unbekannt")  # eine Person ist ausgenommen oder der Vorschlag stützt sich nur auf Verborgenes
+            if v["stand"] != "offen":
+                raise Fehler("vorschlag_entschieden")
+            a, b = v["person_a"], v["person_b"]
+            x, y = (self._person_zeile(n, True) for n in (a, b))
+            if self._ist_betreiber(a) or self._ist_betreiber(b) or self._einmal_verworfen(a, b):
+                raise Fehler("beurteilung_gesperrt")
+            gruende = {z[0] for z in db.execute("SELECT grund FROM vorschlaege WHERE person_a = ? AND person_b = ? AND stand = 'offen'", (a, b))}
+            if not (regeln.namenstreffer(x["namensschluessel"], y["namensschluessel"]) or "linkedin" in gruende):
+                raise Fehler("beurteilung_name")
+            self._belege_pruefen(db, belege)
+            if urteil == "dieselbe":
+                if not all(db.execute("SELECT 1 FROM nachrichten n JOIN kennungen kn ON kn.id = n.absender_id WHERE kn.person_id = ?"
+                                      " AND kn.stand IN " + _WIRKSAM + " AND n.id IN (" + ",".join("?" * len(belege)) + ")", (p, *belege)).fetchone()
+                           for p in (a, b)):
+                    raise Fehler("beurteilung_beleg")
+                nummer = self._zusammenfuehren(x, y, "claude", "claude", belege, text)
+            else:
+                nummer = None
+                db.execute("UPDATE vorschlaege SET urteil = ?, urteil_text = ?" + (", stand = 'verschieden', entschieden_am = ?" if urteil == "verschieden" else "")
+                           + " WHERE person_a = ? AND person_b = ? AND stand = 'offen'",
+                           (urteil, text, *((_jetzt(),) if urteil == "verschieden" else ()), a, b))
+                for beleg in belege:
+                    if db.execute("SELECT COUNT(*) FROM vorschlag_belege WHERE vorschlag_id = ?", (v["id"],)).fetchone()[0] >= BELEGE_HOECHSTENS:
+                        break
+                    db.execute("INSERT OR IGNORE INTO vorschlag_belege (vorschlag_id, nachricht_id) VALUES (?, ?)", (v["id"], beleg))
+                if urteil == "verschieden":
+                    self._vermerken(wer, "person", a, "als_verschieden", mit=b)
+                    self._vermerken(wer, "person", b, "als_verschieden", mit=a)
+        return {"urteil": urteil, "personen": [a, b], "zusammenfuehrung": nummer, "belege": belege}
 
     def _nummer_oder(self, wert, code: str) -> int:
         try:
@@ -3154,9 +3209,9 @@ class Speicher:
     def _zustand(self, z) -> dict:
         return {"notiz": z["notiz"], "merkmale": self._merkmale(z["id"]), "nicht_fuer_claude": bool(z["nicht_fuer_claude"])}
 
-    def _zusammenfuehren(self, ziel, quelle, wer: str, grund: str = "", belege=()) -> int:
+    def _zusammenfuehren(self, ziel, quelle, wer: str, grund: str = "", belege=(), text: str = "") -> int:
         """`quelle` geht in `ziel` auf. Gelöscht wird nichts: Die Zeile der Quelle bleibt stehen, nur ihre Kennungen
-        wandern. Was zum Zurücknehmen nötig ist, hält das Abbild fest; `grund` und `belege` sagen, warum (#361)."""
+        wandern. Was zum Zurücknehmen nötig ist, hält das Abbild fest; `grund`, `belege` und bei Claude `text` sagen, warum (#361, #387)."""
         db, jetzt = self.db, _jetzt()
         vorher = self._zustand(ziel)
         nachher = regeln.zusammenfuehren(vorher, self._zustand(quelle))
@@ -3170,14 +3225,18 @@ class Speicher:
         # dritten Person bleibt sichtbar (und verbirgt sie im Zweifel vor Claude), ein verworfenes Paar bleibt verworfen.
         # Die Zeilen der Quelle bleiben stehen; die Kopien am Ziel merkt sich das Abbild, damit das Zurücknehmen sie entfernt.
         kopien = []
-        for v in db.execute("SELECT * FROM vorschlaege WHERE ? IN (person_a, person_b) AND stand IN ('offen', 'verworfen')", (quelle["id"],)).fetchall():
+        for v in db.execute("SELECT * FROM vorschlaege WHERE ? IN (person_a, person_b) AND stand IN ('offen', 'verworfen', 'verschieden')", (quelle["id"],)).fetchall():
             dritte = v["person_b"] if v["person_a"] == quelle["id"] else v["person_a"]
             a, b = sorted((ziel["id"], dritte))
             if dritte == ziel["id"] or db.execute("SELECT 1 FROM vorschlaege WHERE person_a = ? AND person_b = ? AND grund = ?",
                                                   (a, b, v["grund"])).fetchone():
                 continue
-            kopie = db.execute("INSERT INTO vorschlaege (person_a, person_b, grund, stand, wer, am, entschieden_am, text) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-                               (a, b, v["grund"], v["stand"], v["wer"], v["am"], v["entschieden_am"], v["text"])).lastrowid
+            if v["stand"] == "offen" and db.execute("SELECT 1 FROM vorschlaege WHERE person_a = ? AND person_b = ? AND stand IN ('verworfen', 'verschieden')",
+                                                    (a, b)).fetchone():
+                continue  # was zwischen Ziel und der Dritten schon entschieden oder zur Seite gelegt ist, wird nicht wieder offen (#387)
+            kopie = db.execute("INSERT INTO vorschlaege (person_a, person_b, grund, stand, wer, am, entschieden_am, text, urteil, urteil_text)"
+                               " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                               (a, b, v["grund"], v["stand"], v["wer"], v["am"], v["entschieden_am"], v["text"], v["urteil"], v["urteil_text"])).lastrowid
             db.execute("INSERT INTO vorschlag_belege (vorschlag_id, nachricht_id) SELECT ?, nachricht_id FROM vorschlag_belege WHERE vorschlag_id = ?",
                        (kopie, v["id"]))
             kopien.append([kopie, v["stand"]])
@@ -3188,7 +3247,7 @@ class Speicher:
                                          "akten": akten, "hinweise": hinweise},
                                         ensure_ascii=False))).lastrowid
         if grund:
-            db.execute("INSERT INTO zusammenfuehrung_gruende (zusammenfuehrung_id, grund) VALUES (?, ?)", (nummer, grund))
+            db.execute("INSERT INTO zusammenfuehrung_gruende (zusammenfuehrung_id, grund, text) VALUES (?, ?, ?)", (nummer, grund, text))
         db.executemany("INSERT OR IGNORE INTO zusammenfuehrung_belege (zusammenfuehrung_id, nachricht_id) VALUES (?, ?)",
                        [(nummer, b) for b in belege])
         db.execute("UPDATE kennungen SET person_id = ?, stand = CASE WHEN stand = 'vorgeschlagen' THEN stand ELSE 'bestaetigt' END"
@@ -3265,12 +3324,12 @@ class Speicher:
         return None
 
     def _einmal_verworfen(self, a: int, b: int) -> bool:
-        """Hat der Betreiber je ein Paar verworfen oder getrennt, das zwischen a (samt der Personen, die in a aufgegangen sind) und b
+        """Hat der Betreiber je ein Paar verworfen oder getrennt (oder Claude es als verschieden zur Seite gelegt), das zwischen a (samt der Personen, die in a aufgegangen sind) und b
         (ebenso) liegt? Dann führt der Dienst die beiden nie zusammen, auch wenn das Paar a, b selbst noch offen ist."""
         gruppe = ("WITH RECURSIVE g(id) AS (SELECT ? UNION SELECT p.id FROM personen p JOIN g ON p.aufgegangen_in = g.id) SELECT id FROM g")
         x, y = ([z[0] for z in self.db.execute(gruppe, (n,))] for n in (a, b))
         return bool(self.db.execute(
-            "SELECT 1 FROM vorschlaege WHERE stand = 'verworfen' AND ((person_a IN ({0}) AND person_b IN ({1})) OR (person_a IN ({1})"
+            "SELECT 1 FROM vorschlaege WHERE stand IN ('verworfen', 'verschieden') AND ((person_a IN ({0}) AND person_b IN ({1})) OR (person_a IN ({1})"
             " AND person_b IN ({0})))".format(",".join("?" * len(x)), ",".join("?" * len(y))), (*x, *y, *x, *y)).fetchone())
 
     def _ist_betreiber(self, person_id: int) -> bool:

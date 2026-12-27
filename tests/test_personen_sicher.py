@@ -145,7 +145,7 @@ def test_liste_der_letzten_14_tage_nennt_nur_was_der_dienst_tat(welt):  # Seite 
     s.vorschlag_entscheiden(v["id"], True)  # Karin Oswald führt der Betreiber selbst zusammen: nicht in der Liste
     svenja = person_von(s, SVENJA_BUERO)
     (z,) = s.zusammenfuehrungen()
-    assert z == {"id": svenja["zusammengefuehrt"][0]["id"], "am": svenja["zusammengefuehrt"][0]["am"], "wer": "dienst", "grund": "nennt",
+    assert z == {"id": svenja["zusammengefuehrt"][0]["id"], "am": svenja["zusammengefuehrt"][0]["am"], "wer": "dienst", "grund": "nennt", "text": "",
                  "person": {"id": svenja["id"], "name": "Svenja Thal", "arten": ["mail"]}}
     assert s.zusammenfuehrungen(fuer_claude=True) == []
     s.db.execute("UPDATE zusammenfuehrungen SET am = '2026-01-01T08:00:00Z'")  # älter als 14 Tage

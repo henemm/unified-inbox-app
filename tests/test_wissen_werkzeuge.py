@@ -337,7 +337,7 @@ def test_schema_stufe_hebt_eine_aeltere_datenbank_an(tmp_path):
     datei = str(tmp_path / "alt.sqlite")
     alt = Speicher(datei)
     stufe = modul.SCHEMA.index(next(s for s in modul.SCHEMA if "akte_beleg_geloescht" in s))
-    alt.db.executescript("DROP TABLE IF EXISTS person_hinweise; DROP TABLE vorgang_vorschlag_belege; DROP TABLE vorgang_vorschlaege; DROP TABLE vorgang_merknamen; ALTER TABLE vorgaenge DROP COLUMN aufgegangen_in; ALTER TABLE bewertungen DROP COLUMN hinweis; ALTER TABLE bewertungen DROP COLUMN spaeter_bis; ALTER TABLE bewertungen DROP COLUMN vertretung; DROP TRIGGER vorgang_beleg_geloescht; ALTER TABLE vorgaenge DROP COLUMN gelesen; ALTER TABLE vorgaenge DROP COLUMN neu; DROP TRIGGER akte_beleg_geloescht; ALTER TABLE akten DROP COLUMN neu; PRAGMA user_version = %d;" % stufe)
+    alt.db.executescript("DROP TABLE IF EXISTS person_hinweise; DROP TABLE vorgang_vorschlag_belege; DROP TABLE vorgang_vorschlaege; DROP TABLE vorgang_merknamen; ALTER TABLE vorgaenge DROP COLUMN aufgegangen_in; ALTER TABLE bewertungen DROP COLUMN hinweis; ALTER TABLE bewertungen DROP COLUMN spaeter_bis; ALTER TABLE bewertungen DROP COLUMN vertretung; DROP TRIGGER vorgang_beleg_geloescht; ALTER TABLE vorgaenge DROP COLUMN gelesen; ALTER TABLE vorgaenge DROP COLUMN neu; DROP TRIGGER akte_beleg_geloescht; ALTER TABLE akten DROP COLUMN neu; ALTER TABLE vorschlaege DROP COLUMN urteil; ALTER TABLE vorschlaege DROP COLUMN urteil_text; ALTER TABLE zusammenfuehrung_gruende DROP COLUMN text; PRAGMA user_version = %d;" % stufe)
     alt.schliessen()
     neu = Speicher(datei)
     assert neu.db.execute("PRAGMA user_version").fetchone()[0] == len(modul.SCHEMA)

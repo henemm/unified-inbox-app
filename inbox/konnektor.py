@@ -480,6 +480,14 @@ def zusammenfuehren_vorschlagen(speicher: Speicher, e: dict, sprache: str) -> tu
             {"personen": [e["person_a"], e["person_b"]], "nachrichten": v["belege"]})
 
 
+def vorschlag_beurteilen(speicher: Speicher, e: dict, sprache: str) -> tuple[str, dict]:
+    """Claude beurteilt ein offenes Paar „Dieselbe Person?“ (#387). Die Schranken prüft der Dienst; bei einem Verstoß lehnt er ab,
+    und es bleibt ein Vorschlag. `dieselbe` führt sofort zusammen."""
+    x = speicher.vorschlag_beurteilen(e["vorschlag"], e["urteil"], e["text"], e.get("belege") or [])
+    return (texte.text(sprache, "konnektor.beurteilt." + x["urteil"], nummer=e["vorschlag"]),
+            {"personen": x["personen"], "nachrichten": x["belege"]})
+
+
 def herkunft_vorschlagen(speicher: Speicher, e: dict, sprache: str) -> tuple[str, dict]:
     x = speicher.herkunft_vorschlagen(e["termin"], e["belege"])
     neu = [h["nachricht"] for h in x["herkunft"] if h["neu"]]
@@ -732,6 +740,9 @@ WERKZEUGE = {
     "zusammenfuehren_vorschlagen": Werkzeug("konnektor.werkzeug.zusammenfuehren_vorschlagen", _schema({
         "person_a": _NUMMER, "person_b": _NUMMER, "text": _TEXT, "belege": _BELEGE},
         ("person_a", "person_b", "text", "belege")), zusammenfuehren_vorschlagen),
+    "vorschlag_beurteilen": Werkzeug("konnektor.werkzeug.vorschlag_beurteilen", _schema({
+        "vorschlag": _NUMMER, "urteil": {"type": "string", "enum": list(regeln.VORSCHLAG_URTEILE)}, "text": _TEXT, "belege": _BELEGE_ODER_HINWEIS},
+        ("vorschlag", "urteil", "text")), vorschlag_beurteilen),
     "herkunft_vorschlagen": Werkzeug("konnektor.werkzeug.herkunft_vorschlagen", _schema(
         {"termin": _NUMMER, "belege": _BELEGE}, ("termin", "belege")), herkunft_vorschlagen),
     "zusage_merken": Werkzeug("konnektor.werkzeug.zusage_merken", _schema({
