@@ -84,6 +84,8 @@ ENTWURF_ANNAHMEN = 20  # so viele Annahmen trägt ein Entwurf höchstens, je hö
 ENTWUERFE_JE_TAG = 20  # so viele Entwürfe darf Claude je Kalendertag der Instanzzeit anlegen (Ersetzen zählt mit)
 NACHHOLEN_RESERVE = 5  # davon bleiben immer frei für neue Post: der nachgeholte Bestand nimmt nur, was darüber liegt (#342)
 NACHHOLEN_ABSTAND = 3600  # Sekunden bis zum nächsten Versuch, wenn ein Nachholen keinen Entwurf ergab
+BEURTEILEN_ABSTAND = 3600  # Sekunden bis zum nächsten Versuch, wenn ein Abwägen kein Urteil ergab (#388)
+BEURTEILEN_VERSUCHE = 3  # so oft wägt der Lauf ein Paar ab, dann gibt er auf (das Paar bleibt ein Vorschlag an den Betreiber)
 NACHHOLEN_VERSUCHE = 3  # so oft versucht der Lauf es je Mail, dann gibt er auf (die Mail bleibt ohne Entwurf, der Betreiber kann selbst entwerfen lassen)
 
 # Jede Stufe hebt das Schema um eins an (PRAGMA user_version); neue Stufen nur anhängen, eine alte nie ändern.
@@ -1967,6 +1969,72 @@ class Speicher:
                     self._vermerken(wer, "person", a, "als_verschieden", mit=b)
                     self._vermerken(wer, "person", b, "als_verschieden", mit=a)
         return {"urteil": urteil, "personen": [a, b], "zusammenfuehrung": nummer, "belege": belege}
+
+    # ---- Abwägen im Eingangslauf (#388, Teil 3b von #361) -------------------------------------------------------------
+
+    def beurteilung_offen(self, jetzt: str, anzahl: int) -> list[dict]:
+        """Offene Paare „Dieselbe Person?“, die der Eingangslauf Claude zum Abwägen gibt: je Paar einer (älteste zuerst), nur wenn
+        Claude beide Personen sehen darf, die Namen zueinander passen (beim Grund `linkedin` genügt der Kontaktname), keine Person der
+        Betreiber ist, das Paar nie verworfen oder getrennt wurde und noch kein Urteil (auch kein Zweifel) vorliegt. Das sind
+        genau die Paare, bei denen `vorschlag_beurteilen` nicht an einer Schranke scheitert. Paare, die zuletzt versucht wurden
+        (Abstand) oder die Höchstzahl der Versuche erreicht haben, fehlen. Je Eintrag {vorschlag, personen, gruende}."""
+        paare: dict[tuple[int, int], dict] = {}
+        for z in self.db.execute(
+                "SELECT v.id, v.person_a, v.person_b, v.grund, v.urteil FROM vorschlaege v JOIN personen x ON x.id = v.person_a JOIN personen y"
+                " ON y.id = v.person_b WHERE v.stand = 'offen' AND x.aufgegangen_in IS NULL AND y.aufgegangen_in IS NULL ORDER BY v.id"):
+            p = paare.setdefault((z["person_a"], z["person_b"]), {"zeilen": [], "gruende": [], "beurteilt": False})
+            p["zeilen"].append(z["id"])
+            p["gruende"].append(z["grund"])
+            p["beurteilt"] = p["beurteilt"] or bool(z["urteil"])
+        ergebnis: list[dict] = []
+        for (a, b), p in paare.items():
+            if len(ergebnis) >= anzahl:
+                break
+            if p["beurteilt"] or self._ist_betreiber(a) or self._ist_betreiber(b) or self._einmal_verworfen(a, b):
+                continue
+            x, y = (self.db.execute("SELECT namensschluessel FROM personen WHERE id = ?", (n,)).fetchone()[0] for n in (a, b))
+            if not (regeln.namenstreffer(x, y) or "linkedin" in p["gruende"]):
+                continue
+            nummer = next((n for n in p["zeilen"] if self.vorschlaege(fuer_claude=True, nummer=n)), None)
+            if nummer is None:
+                continue
+            versuch = self.db.execute("SELECT wert FROM app_einstellungen WHERE schluessel = ?", (f"beurteilen:{nummer}",)).fetchone()
+            if versuch:
+                anzahl_versuche, _, zuletzt = versuch[0].partition(";")
+                if int(anzahl_versuche) >= BEURTEILEN_VERSUCHE or (
+                        self._zeit_lesen(jetzt) - self._zeit_lesen(zuletzt)).total_seconds() < BEURTEILEN_ABSTAND:
+                    continue
+            ergebnis.append({"vorschlag": nummer, "personen": [a, b], "gruende": sorted(set(p["gruende"]))})
+        return ergebnis
+
+    def beurteilung_versuch(self, vorschlag: int, jetzt: str) -> None:
+        """Der Eingangslauf vermerkt vor dem Lauf einen Versuch für dieses Paar (nur Zahl und Zeitpunkt)."""
+        schluessel = f"beurteilen:{self._nummer(vorschlag)}"
+        alt = self.db.execute("SELECT wert FROM app_einstellungen WHERE schluessel = ?", (schluessel,)).fetchone()
+        wert = f"{int(alt[0].partition(';')[0]) + 1 if alt else 1};{jetzt}"
+        self.db.execute("INSERT INTO app_einstellungen (schluessel, wert, geaendert) VALUES (?, ?, ?)"
+                        " ON CONFLICT (schluessel) DO UPDATE SET wert = excluded.wert, geaendert = excluded.geaendert", (schluessel, wert, jetzt))
+
+    def beurteilt(self, vorschlag: int) -> bool:
+        """Ist über dieses Paar entschieden (zusammengeführt, zur Seite gelegt, Zweifel gemeldet, vom Betreiber entschieden)?
+        Allein die Datenbank sagt es, nicht der Strom von `claude`."""
+        z = self.db.execute("SELECT stand, urteil FROM vorschlaege WHERE id = ?", (self._nummer(vorschlag),)).fetchone()
+        return z is None or z["stand"] != "offen" or bool(z["urteil"])
+
+    def beurteilung_zahlen(self) -> dict:
+        """Nur Zahlen für den Bericht (#388): Zusammenführungen nach fester Regel und von Claude, davon wieder getrennt (die Quote
+        „getrennt“ ist das Gütezeichen), von Claude zur Seite gelegt, Zweifel, und die offenen Paare mit zwei bestehenden Personen."""
+        d = self.db
+        zaehl = lambda sql: d.execute(sql).fetchone()[0]  # noqa: E731
+        wer = lambda w, getrennt: zaehl("SELECT COUNT(*) FROM zusammenfuehrungen WHERE wer = '" + w + "'"  # noqa: E731
+                                        + (" AND zurueckgenommen_am != ''" if getrennt else ""))
+        paare = "SELECT DISTINCT v.person_a, v.person_b FROM vorschlaege v JOIN personen x ON x.id = v.person_a JOIN personen y ON y.id = v.person_b" \
+                " WHERE x.aufgegangen_in IS NULL AND y.aufgegangen_in IS NULL AND v.stand = "
+        return {"regel": wer("dienst", False), "regel_getrennt": wer("dienst", True), "claude": wer("claude", False),
+                "claude_getrennt": wer("claude", True),
+                "verschieden": zaehl("SELECT COUNT(*) FROM (" + paare + "'verschieden')"),
+                "zweifel": zaehl("SELECT COUNT(*) FROM (" + paare + "'offen' AND v.urteil = 'zweifel')"),
+                "offen": zaehl("SELECT COUNT(*) FROM (" + paare + "'offen')")}
 
     def _nummer_oder(self, wert, code: str) -> int:
         try:

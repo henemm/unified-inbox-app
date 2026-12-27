@@ -666,7 +666,7 @@ def test_jede_lesende_methode_kennt_die_ausnahmen_fuer_claude():
                      "bewertung_versuch", "bewertung_lauf_vermerken", "bewertung_gelesen", "bewertung_verwerfen",
                      "vorgang_anlegen", "extrakt_setzen", "akte_schreiben", "akte_leeren", "akte_aendern", "akte_zurueck", "vorschlag_uebernehmen", "vorschlag_verwerfen", "vorgang_geoeffnet",
                   "vorgang_umbenennen", "vorgaenge_zusammenlegen", "vorgang_vorschlagen", "vorgang_getrennt_lassen",
-                  "hinweis_geben", "hinweis_zuruecknehmen", "hinweis_vormerken", "hinweis_lauf",
+                  "hinweis_geben", "hinweis_zuruecknehmen", "hinweis_vormerken", "hinweis_lauf", "beurteilung_versuch",
                   "texte_ersetzen"}
     # Verraten nichts über Konten, Personen oder Nachrichten; `konto_marke` ist nur für den Abrufer da, die Passkeys und
     # Sitzungen nur für die Anmeldung (inbox/anmeldung.py), `codes_offen` nur für die Gesamtgrenze der Fehlversuche (#109).
@@ -689,7 +689,9 @@ def test_jede_lesende_methode_kennt_die_ausnahmen_fuer_claude():
                        # Abruf von Beeper (#355): ob eine Gruppe eingelesen wird und der Zeitpunkt ihrer jüngsten Nachricht, kein Text
                        "gruppe_stand",
                        # Hinweise des Betreibers (#353): nur zu Personen, die Claude sehen darf (tests/test_hinweise.py)
-                       "hinweise_faellig"}
+                       "hinweise_faellig",
+                       # Abwägen (#388): offene Paare nur, wenn Claude beide Personen und die Belege sehen darf (Nummern, Gründe); Ja/Nein; nur Zahlen
+                       "beurteilung_offen", "beurteilt", "beurteilung_zahlen"}
     oeffentlich = {name for name, wert in vars(Speicher).items() if inspect.isfunction(wert) and not name.startswith("_")}
     assert schreibend | ohne_inhalt <= oeffentlich
     for name in oeffentlich - schreibend - ohne_inhalt:
