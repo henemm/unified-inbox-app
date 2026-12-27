@@ -152,7 +152,7 @@ def test_bereiche_finden_eine_eben_angekommene_unterhaltung(tmp_path):
     welt = Welt(dienst)
     welt.mail("d-alt", JONAS, [ICH], "2026-11-03T09:00:00Z")
     lauf = Speicher(datei)
-    with dienst._ein_stand():
+    with dienst._ein_abruf():
         dienst._zeilen_vorladen(False)
         neu = lauf.rohnachricht_aufnehmen(welt.post, {
             "kennung": "<neu@beispiel.de>", "unterhaltung": {"kennung": "d-neu", "titel": "Hoffest", "art": "direkt"},

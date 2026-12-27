@@ -1107,7 +1107,8 @@ class Speicher:
         self._gelesen: dict[int, int] = {}  # Unterhaltung -> höchste gelesene Nachricht (#292)
         self._merk: dict = {}  # gemerkte Verlaufs-Antworten; gelten nur für den Stand `_merk_stand` (#414)
         self._merk_stand: int | None = None
-        self._stand_fest = False  # in einem lesenden Abruf (`_ein_stand`): den Stand nicht je Frage neu lesen (#447)
+        self._stand_fest = False  # in einem lesenden Abruf (`_ein_abruf`): den Stand nicht je Frage neu lesen (#447)
+        self._abruf: dict | None = None  # Gemerktes nur für diesen einen Abruf (`_ein_abruf`, #447)
         self.db = sqlite3.connect(pfad, isolation_level=None)
         self.db.row_factory = sqlite3.Row
         self.db.create_function("namensschluessel", 1, regeln.namensschluessel, deterministic=True)
@@ -1173,7 +1174,7 @@ class Speicher:
             self.speicher = speicher
 
         def __enter__(self):
-            self.speicher._stand_fest = False  # nach der Änderung gilt ein neuer Stand (#447)
+            self.speicher._stand_fest, self.speicher._abruf = False, None  # nach der Änderung gilt ein neuer Stand (#447)
             self.speicher.db.execute("BEGIN IMMEDIATE")
             self.vorher = self.speicher.db.total_changes
             return self.speicher.db
@@ -2712,7 +2713,7 @@ class Speicher:
         Nachricht; sonst zeigt die Seite die Fassung aus festen Regeln, bis Claude neu bewertet hat."""
         if not self._bewertungen:
             return None
-        karte = self._merkkarte()  # je Stand einmal: die Bereiche fragen sie je Zeile mehrfach ab (#447)
+        karte = self._gemerkt()  # je Abruf einmal: die Bereiche fragen sie je Zeile mehrfach ab (#447)
         if karte is None or type(unterhaltung_id) is not int:
             return self._bewertung_pruefen(unterhaltung_id)
         if ("ba", unterhaltung_id) not in karte:
@@ -5594,7 +5595,7 @@ class Speicher:
         """Hat der fremde Absender der Unterhaltung einen geltenden Handgriff „wichtig“ mit Wirkung (#207)?"""
         if not self._handgriffe:  # ältere Datenbank: noch ohne Protokoll
             return False
-        karte = self._merkkarte()  # je Stand einmal (#447)
+        karte = self._gemerkt()  # je Abruf einmal (#447)
         if karte is None or type(unterhaltung_id) is not int:
             return self._wichtig_suchen(unterhaltung_id)
         if ("w", unterhaltung_id) not in karte:
@@ -5602,8 +5603,8 @@ class Speicher:
         return karte["w", unterhaltung_id]
 
     def _wichtig_suchen(self, unterhaltung_id: int) -> bool:
-        karte = self._merkkarte()
-        if karte is not None:  # Absender mit geltendem „wichtig“ je Stand einmal; ohne einen ist nichts wichtig (der Normalfall, #447)
+        karte = self._gemerkt()
+        if karte is not None:  # Absender mit geltendem „wichtig“ je Abruf einmal; ohne einen ist nichts wichtig (der Normalfall, #447)
             if "w*" not in karte:
                 karte["w*"] = {z[0] for z in self.db.execute("SELECT DISTINCT absender_id FROM handgriffe WHERE art = 'wichtig'"
                                                              " AND absender_id IS NOT NULL AND zurueck IS NULL AND wirkung = 1")}
@@ -5810,7 +5811,7 @@ class Speicher:
         bis sie aus dem Zeitraum fallen. Nichts wird ausgeblendet. Wichtige (#207) stehen in jedem Bereich zuerst, sonst
         bleibt die Zeitfolge; für Claude gibt es diese Unterscheidung nicht. `zahl` zählt den ganzen Bereich, die übrigen Listen
         sind je höchstens ein Abschnitt. Filter wie `eingang`."""
-        with self._ein_stand():  # Zehntausende Fragen an die Merkkarte: den Stand einmal lesen (#447)
+        with self._ein_abruf():  # Zehntausende gleiche Fragen: je Abruf einmal (#447)
             return self._bereiche_rechnen(anzahl, kanal, tage, jetzt, fuer_claude)
 
     def _bereiche_rechnen(self, anzahl, kanal, tage, jetzt, fuer_claude) -> dict:
@@ -5974,15 +5975,15 @@ class Speicher:
             "SELECT kn.art, kn.wert FROM persoenliche_absender pa JOIN kennungen kn ON kn.id = pa.kennung_id ORDER BY pa.am, kn.id")]
 
     def _unterhaltung_zeile(self, unterhaltung_id, fuer_claude: bool):
-        karte = self._merkkarte()  # vorgeladen (`_zeilen_vorladen`); fehlt sie dort, wird gefragt (etwa eben erst angekommen)
+        karte = self._gemerkt()  # vorgeladen (`_zeilen_vorladen`); fehlt sie dort, wird gefragt (etwa eben erst angekommen)
         if karte is not None and type(unterhaltung_id) is int and ("u", unterhaltung_id, fuer_claude) in karte:
             return karte["u", unterhaltung_id, fuer_claude]
         return self._eins(self._UNTERHALTUNG + " AND u.id = ?" + (_FUER_CLAUDE if fuer_claude else ""), self._nummer(unterhaltung_id))
 
     def _zeilen_vorladen(self, fuer_claude: bool) -> None:
         """Lädt die Zeilen aller Unterhaltungen in einer Abfrage in die Merkkarte (#447): Die Bereiche fragen jede einzeln ab, für
-        Claude je rund 230 µs (an der Instanz 10 000-mal), alle auf einmal brauchen 40 ms. Gilt wie alles Gemerkte nur für diesen Stand."""
-        karte = self._merkkarte()
+        Claude je rund 230 µs (an der Instanz 10 000-mal), alle auf einmal brauchen 40 ms. Gilt nur in diesem Abruf (`_ein_abruf`)."""
+        karte = self._gemerkt()
         if karte is None or ("u*", fuer_claude) in karte:
             return
         for z in self.db.execute(self._UNTERHALTUNG + (_FUER_CLAUDE if fuer_claude else "")):
@@ -6834,26 +6835,31 @@ class Speicher:
 
     def _kann_haben(self, menge: str, unterhaltung_id) -> bool:
         """Kann die Unterhaltung einen Eintrag dieser Art haben? Nein nur, wenn sie sicher keinen hat: Die Unterhaltungen mit einem
-        Eintrag stehen je Stand einmal in der Merkkarte (#447); die Bereiche fragen sonst je Zeile ab, fast immer ohne Treffer."""
-        karte = self._merkkarte()
+        Eintrag stehen je Abruf einmal bereit (`_ein_abruf`, #447); die Bereiche fragen sonst je Zeile ab, fast immer ohne Treffer."""
+        karte = self._gemerkt()
         if karte is None or type(unterhaltung_id) is not int:
             return True
         if ("m", menge) not in karte:
             karte["m", menge] = {z[0] for z in self.db.execute(self._MENGEN[menge])}
         return unterhaltung_id in karte["m", menge]
 
+    def _gemerkt(self) -> dict | None:
+        """Was ein lesender Abruf (`_ein_abruf`) für sich gemerkt hat; außerhalb eines Abrufs und während einer Änderung nichts."""
+        return None if self.db.in_transaction else self._abruf
+
     @contextmanager
-    def _ein_stand(self):
-        """Ein lesender Abruf mit vielen Fragen an die Merkkarte (die Bereiche: Zehntausende): Der Stand wird einmal zu Beginn gelesen
-        statt bei jeder Frage. Eine Änderung mittendrin hebt das auf (`_Schreiben`)."""
+    def _ein_abruf(self):
+        """Ein lesender Abruf mit Zehntausenden gleichen Fragen (die Bereiche, #447): Der Stand wird einmal zu Beginn gelesen statt
+        bei jeder Frage an die Merkkarte, und was der Abruf je Unterhaltung erfragt, merkt er sich bis zu seinem Ende (`_gemerkt`).
+        Eine Änderung mittendrin hebt beides auf (`_Schreiben`)."""
         if self._stand_fest or self._merkkarte() is None:
             yield
             return
-        self._stand_fest = True
+        self._stand_fest, self._abruf = True, {}
         try:
             yield
         finally:
-            self._stand_fest = False
+            self._stand_fest, self._abruf = False, None
 
     def _begonnen_mit_suchen(self, unterhaltung_id: int) -> int | None:
         z = self.db.execute(
@@ -6865,9 +6871,9 @@ class Speicher:
         return z["person_id"] if z and z["stand"] in ("sicher", "bestaetigt") else None
 
     def _verlauf_zeilen(self, unterhaltung_id, fuer_claude: bool) -> tuple[int | None, list]:
-        """Person des Verlaufs und dessen Unterhaltungen (Zeilen), nach Beginn geordnet. Je Unterhaltung und Stand einmal gesucht:
-        Die Bereiche fragen ihn je Zeile für Bewertung, „wichtig“ und Kopf ab, sonst rund 25 000-mal je Abruf (#447)."""
-        karte = self._merkkarte()
+        """Person des Verlaufs und dessen Unterhaltungen (Zeilen), nach Beginn geordnet. In einem Abruf (`_ein_abruf`) je Unterhaltung
+        einmal gesucht: Die Bereiche fragen ihn je Zeile für Bewertung, „wichtig“ und Kopf ab, sonst rund 25 000-mal (#447)."""
+        karte = self._gemerkt()
         schluessel = ("z", unterhaltung_id, fuer_claude)
         if karte is not None and type(unterhaltung_id) is int and schluessel in karte:
             person, zeilen = karte[schluessel]
@@ -6886,9 +6892,10 @@ class Speicher:
         schluessel = ("v", person, fuer_claude)
         if karte is not None and schluessel in karte:
             return person, list(karte[schluessel])
-        if karte is not None and ("u*", fuer_claude) in karte:  # vorgeladen: dieselbe Auswahl ohne Abfrage (#447)
-            kandidaten = sorted((karte["u", i, fuer_claude] for i in karte["pu"].get(person, ()) if ("u", i, fuer_claude) in karte
-                                 and karte["u", i, fuer_claude]["art"] == "direkt"), key=lambda z: (z["erste_zeit"] or "", z["id"]))
+        abruf = self._gemerkt()
+        if abruf is not None and ("u*", fuer_claude) in abruf:  # vorgeladen: dieselbe Auswahl ohne Abfrage (#447)
+            kandidaten = sorted((abruf["u", i, fuer_claude] for i in abruf["pu"].get(person, ()) if ("u", i, fuer_claude) in abruf
+                                 and abruf["u", i, fuer_claude]["art"] == "direkt"), key=lambda z: (z["erste_zeit"] or "", z["id"]))
         else:
             kandidaten = self.db.execute(self._UNTERHALTUNG + " AND u.art = 'direkt'" + _MIT_PERSON + (_FUER_CLAUDE if fuer_claude else "")
                                          + " ORDER BY u.erste_zeit, u.id", (person,)).fetchall()
