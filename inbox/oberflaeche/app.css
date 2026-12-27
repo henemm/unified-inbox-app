@@ -114,7 +114,7 @@ nav {
   bottom: calc(22px + env(safe-area-inset-bottom));
   height: var(--leiste);
   display: flex;
-  padding: 4px 1px;
+  padding: 4px 0;
   background: var(--glas);
   -webkit-backdrop-filter: blur(18px) saturate(180%);
   backdrop-filter: blur(18px) saturate(180%);
@@ -142,7 +142,7 @@ nav a {
   transition: background-color 0.25s ease, color 0.25s ease;
 }
 
-@media (max-width: 389.98px) { nav a { font-size: 8.8px; } }
+@media (max-width: 389.98px) { nav a { font-size: 8.2px; } }
 nav a span { display: block; max-width: 100%; overflow: hidden; white-space: nowrap; }
 
 nav a[aria-current="page"] { color: var(--ac); background: color-mix(in srgb, var(--ac) 14%, transparent); }
