@@ -368,3 +368,27 @@ def test_unglaubwuerdige_eingangszeit_des_servers(eingang):
     assert mit_datum["zeit"] == datetime(2026, 11, 3, 8, 12, tzinfo=timezone.utc)
     assert mail.lesen(b"Subject: x\r\n\r\ny", eingang)["zeit"] == datetime(1990, 1, 1, tzinfo=timezone.utc)
     assert mail.notbehelf(b"x", eingang)["zeit"] == datetime(1990, 1, 1, tzinfo=timezone.utc)
+
+
+def test_html_im_reinen_textteil_wird_lesbar():  # #410
+    nachricht = EmailMessage()
+    nachricht["From"], nachricht["To"] = "Erika Beispiel <erika@beispiel.example>", "ich@beispiel.example"
+    nachricht.set_content("Hallo,\n\nkurzes Update: <strong>Es ist wieder da.</strong><br>Lieben Gruß\n\n"
+                          "Erika <erika@beispiel.example>, siehe <https://beispiel.example/a?x=1&copy=2>")
+    text = mail.rohnachricht(bytes(nachricht))["text"]
+    assert text == ("Hallo,\n\nkurzes Update: Es ist wieder da.\nLieben Gruß\n\n"
+                    "Erika <erika@beispiel.example>, siehe <https://beispiel.example/a?x=1&copy=2>")
+
+
+@pytest.mark.parametrize("roh, erwartet", [
+    ('<!DOCTYPE html>\n<html><head><style>\np { color: red }\n</style></head>\n<body>\n<p>Erster Absatz</p>\n'
+     '<p>Zweiter &amp; letzter</p>\n</body></html>', "Erster Absatz\n\nZweiter & letzter"),
+    ('Vorab:\n<a\nhref="https://beispiel.example">Zum Angebot</a>\n> Zitat\n<img src="https://beispiel.example/x.png">',
+     "Vorab:\nZum Angebot\n> Zitat"),
+    ("Zeile eins<br />Zeile zwei", "Zeile eins\nZeile zwei"),
+    # Ohne echtes Markup bleibt alles, wie es ist.
+    ("Ich <3 dich, a < b > c, Vorlage <name>, <b.muster@beispiel.example>", None),
+    ("Setze <b> um das Wort &amp; fertig", None),
+])
+def test_lesbar(roh, erwartet):  # #410
+    assert mail.lesbar(roh) == (roh if erwartet is None else erwartet)
