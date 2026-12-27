@@ -1,5 +1,6 @@
 """Seite Vorgänge im echten Browser (#333, Teil von #296, Epic #287; freigegebener Entwurf aus #287). Alle Daten sind erfunden."""
 import asyncio
+import os
 from datetime import date, datetime, timedelta, timezone
 
 import pytest
@@ -64,6 +65,8 @@ async def test_navigation_liste_und_vorgang_am_rechner(dienst, umzug, browser):
         assert await stand.locator("a.beleg").count() == 2
         zeit = s.locator('[data-abschnitt="zeitleiste"] li')
         assert await zeit.count() == 2
+        if os.environ.get("VORGAENGE_BILDER") and browser == BROWSER[0]:
+            await s.screenshot(path=os.path.join(os.environ["VORGAENGE_BILDER"], "vorgaenge-rechner.png"), full_page=True)
         assert "Schlüsselübergabe Fr 10:00" in await s.locator('[data-abschnitt="zeitleiste"]').inner_text()
         href = await zeit.first.locator("a.beleg").get_attribute("href")
         assert href.startswith("#/unterhaltung/") and "/nachricht/" in href
@@ -86,10 +89,14 @@ async def test_am_handy_erst_liste_dann_vorgang_und_zurueck(dienst, umzug, brows
         await s.locator(".vorgang-liste li").first.wait_for()
         assert not await s.locator(".detail").is_visible()
         assert await s.locator(".marke-neu").count() == 2
+        if os.environ.get("VORGAENGE_BILDER") and browser == BROWSER[0]:
+            await s.screenshot(path=os.path.join(os.environ["VORGAENGE_BILDER"], "vorgaenge-handy-liste.png"), full_page=True)
         await s.locator(".vorgang-liste a").first.click()
         await s.locator('[data-abschnitt="stand"]').wait_for()
         assert s.url.endswith("/#/vorgaenge/" + await s.locator(".vorgang-liste li").first.get_attribute("data-vorgang"))
         assert not await s.locator(".vorgang-liste").is_visible()
+        if os.environ.get("VORGAENGE_BILDER") and browser == BROWSER[0]:
+            await s.screenshot(path=os.path.join(os.environ["VORGAENGE_BILDER"], "vorgaenge-handy-vorgang.png"), full_page=True)
         await s.get_by_role("link", name="‹ " + t("web.nav.vorgaenge")).click()
         await s.locator(".vorgang-liste").wait_for()
         assert await s.locator(".marke-neu").count() == 1  # der geöffnete ist nicht mehr neu, der andere schon
