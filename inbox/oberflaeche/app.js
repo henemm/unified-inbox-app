@@ -1457,6 +1457,35 @@ function schutzkarte(n, e) {
     el('p', { text: fmt(t('web.antwort.empfaenger_bleibt'), { name: n.von.person?.name || n.von.name || n.von.wert }) }));
 }
 
+// Entwurf für einen Chat (LinkedIn, WhatsApp, Signal, iMessage, #350): nur ein Text zum Kopieren, Senden gibt es hier nicht.
+// Wo der Chat verlinkbar ist (LinkedIn, WhatsApp, mit bekannter Adresse), öffnet der Hauptknopf nach dem Kopieren den Chat;
+// der Knopf öffnet nur den Link und sendet nichts.
+const CHAT_LINK_KANAELE = ['linkedin', 'whatsapp'];
+const istChat = (c) => c.unt.konto.kanal !== 'mail';
+
+function chatKopierKnopf(c, n, e, meldung) {
+  const kanal = c.unt.konto.kanal;
+  const ziel = CHAT_LINK_KANAELE.includes(kanal) ? originalAdresse(n.adresse || '') : '';
+  const name = t('web.kanal.' + kanal);
+  const knopf = el('button', { type: 'button', class: ['knopf', 'haupt'],
+    text: ziel ? fmt(t('web.entwurf.kopieren_oeffnen'), { kanal: name }) : t('web.entwurf.kopieren') });
+  knopf.addEventListener('click', async () => {
+    // Zuerst das Kopieren anstoßen und den Chat im selben Tipp öffnen (sonst sperrt der Browser das neue Fenster).
+    const kopiert = navigator.clipboard.writeText(e.text);
+    if (ziel) {
+      const fenster = window.open(ziel, '_blank');
+      if (fenster) fenster.opener = null;  // wie noopener, aber WebKit meldet ein noopener-Fenster nicht als Seite
+    }
+    try {
+      await kopiert;
+      meldung.erledigt(t('web.entwurf.kopiert'));
+    } catch {
+      meldung.fehler(t('web.fehler'));
+    }
+  });
+  return knopf;
+}
+
 function entwurfKnoepfe(c, n, e, k, meldung, bearbeiten) {
   const verwerfen = knopfAntwort(t('web.antwort.verwerfen'), false, async () => {
     verwerfen.disabled = true;
@@ -1469,6 +1498,7 @@ function entwurfKnoepfe(c, n, e, k, meldung, bearbeiten) {
     }
   });
   if (e.veraltet) return el('div', { class: 'knoepfe' }, verwerfen);
+  if (istChat(c)) return el('div', { class: 'knoepfe' }, chatKopierKnopf(c, n, e, meldung), knopfAntwort(t('web.antwort.bearbeiten'), false, bearbeiten), verwerfen);
   const pruefen = e.funde.length > 0;
   const sendenWeg = sendenMitRueckfrage(c, n, meldung, async () => e, t('web.antwort.entwurf_senden'));
   if (!pruefen) sendenWeg.querySelector('button').classList.add('haupt');
@@ -1501,9 +1531,10 @@ function entwurfKarte(c, n, e, stil) {
     feld.focus();
   };
   k.append(el('p', { class: 'klein' }, el('strong', { text: t('web.antwort.titel') })),
-    ...antwortKopf(c, n), text,
+    ...(istChat(c) ? [] : antwortKopf(c, n)), text,
     ...e.annahmen.map((a) => el('p', { class: 'annahme', text: fmt(t('web.antwort.annahme'), { annahme: a }) })),
-    ...antwortStilZeile(n, stil), ...belege,
+    ...(istChat(c) ? [el('p', { class: 'klein', text: fmt(t('web.entwurf.chat_hinweis'), { kanal: t('web.kanal.' + c.unt.konto.kanal) }) })]
+      : antwortStilZeile(n, stil)), ...belege,
     ...(e.veraltet ? [el('p', { class: 'veraltet', text: t('web.fehler.veraltet') })] : e.funde.length ? [schutzkarte(n, e)] : []),
     entwurfKnoepfe(c, n, e, k, meldung, bearbeiten), meldung);
   return k;
