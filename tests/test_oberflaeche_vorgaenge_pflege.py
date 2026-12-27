@@ -118,3 +118,48 @@ async def test_barrierefrei_mit_karte_menue_und_rueckfrage(dienst, feier):
                     await s.locator("dialog.pflege-blatt").wait_for()
                 ergebnis = await axe_modul.Axe().run(s)
                 assert ergebnis.response["violations"] == [], ergebnis.generate_report()
+
+
+@pytest.mark.parametrize("browser", BROWSER)
+async def test_zweimal_enter_legt_nicht_zusammen_und_zurueck_schliesst_das_blatt(dienst, feier, browser):
+    speicher = feier[0]
+    async with seite(dienst, browser, RECHNER, angemeldet=True, pfad="/#/eingang") as s:
+        await s.get_by_role("navigation").get_by_role("link", name=t("web.nav.vorgaenge")).click()
+        knopf = s.locator(".karte.vorschlag").get_by_role("button", name=t("web.vorgaenge.zusammenlegen"))
+        await knopf.press("Enter")
+        await s.keyboard.press("Enter")  # steht auf „Abbrechen“
+        await s.locator("dialog").wait_for(state="detached")
+        await knopf.click()
+        await s.locator("dialog input").press("Enter")
+        assert await s.locator("dialog").count() == 1 and len(speicher.vorgaenge()) == 3
+        await s.go_back()
+        await s.locator("dialog").wait_for(state="detached")
+        assert len(speicher.vorgaenge()) == 3
+
+
+@pytest.mark.parametrize("browser", BROWSER)
+async def test_menue_schliesst_daneben_und_der_fokus_bleibt_nach_dem_speichern(dienst, feier, browser):
+    dritter = feier[3]
+    async with seite(dienst, browser, RECHNER, angemeldet=True, pfad=f"/#/vorgaenge/{dritter}") as s:
+        menue = s.locator("details.mehr")
+        await menue.locator("summary").click()
+        await s.locator('.vorgaenge-seite .eingang-seite h1').click()
+        await s.wait_for_function("() => !document.querySelector('details.mehr').open")
+        await menue.locator("summary").click()
+        await s.locator('.vorgaenge-seite .leise').first.click()
+        await s.keyboard.press("Escape")
+        await s.wait_for_function("() => !document.querySelector('details.mehr').open")
+        await menue.locator("summary").click()
+        await s.get_by_role("button", name=t("web.vorgaenge.umbenennen")).click()
+        await s.locator("dialog input").fill("Umbau")
+        await s.locator("dialog input").press("Enter")
+        await s.locator("dialog").wait_for(state="detached")
+        await s.wait_for_function("() => document.activeElement?.matches('.detail h1') && document.activeElement.textContent === 'Umbau'")
+
+
+async def test_aufgegangener_vorgang_zeigt_am_handy_die_liste_mit_meldung(dienst, feier):
+    speicher, ziel, quelle, _ = feier
+    speicher.vorgaenge_zusammenlegen(ziel, quelle)
+    async with seite(dienst, "chromium", HANDY, angemeldet=True, pfad=f"/#/vorgaenge/{quelle}") as s:
+        await s.get_by_text(t("web.vorgaenge.fehler")).wait_for()
+        assert await s.locator(".vorgang-liste li").first.is_visible()

@@ -3663,7 +3663,8 @@ function vorgangZeitleiste(e) {
 // ---- Vorgänge pflegen (#335, Entwurf A aus #296): Vorschlagskarte, Menü „⋯“, Umbenennen und Zusammenlegen -------------------
 // Zusammengelegt wird nur nach einem Tipp und der Rückfrage mit den Folgen; Namen und Texte kommen nur über textContent.
 
-function pflegeBlatt(titel, inhalt, knopf, tun) {
+// `vorsicht`: für Zusammenlegen; der Fokus liegt auf „Abbrechen“, und Enter in einem Feld bestätigt nicht.
+function pflegeBlatt(titel, inhalt, knopf, tun, vorsicht = false) {
   if (document.querySelector('dialog[open]')) return;
   const zurueck = document.activeElement;
   const fehler = ort();
@@ -3675,18 +3676,28 @@ function pflegeBlatt(titel, inhalt, knopf, tun) {
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
     if (ja.disabled) return;
-    ja.disabled = true;
+    ja.disabled = nein.disabled = true;
     try {
       await tun();
       d.close();
     } catch (f) {
       fehler.fehler(f.meldung || t('web.fehler'));
-      ja.disabled = false;
+      ja.disabled = nein.disabled = false;
     }
   });
-  d.addEventListener('close', () => { d.remove(); fokusZurueck(zurueck); });
+  if (vorsicht) form.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.matches('input, select')) e.preventDefault(); });
+  d.addEventListener('cancel', (e) => { if (ja.disabled) e.preventDefault(); });
+  const weg = () => d.close();  // „Zurück“ im Browser: die Rückfrage gehört nicht über eine andere Seite
+  addEventListener('hashchange', weg);
+  d.addEventListener('close', () => {
+    removeEventListener('hashchange', weg);
+    d.remove();
+    if (zurueck?.isConnected && zurueck !== document.body) fokusZurueck(zurueck);
+    else (document.querySelector('.vorgaenge-seite .detail h1') ?? document.querySelector('.vorgaenge-seite h1'))?.focus();
+  });
   document.body.append(d);
   d.showModal();
+  if (vorsicht) nein.focus();
 }
 
 function nameFeld(text, wert) {
@@ -3721,7 +3732,7 @@ function zusammenlegenBlatt(ziel, quellen, fertig) {
   pflegeBlatt(t('web.vorgaenge.zusammen_titel'), [...auswahl, folgen, zeile], t('web.vorgaenge.zusammenlegen'), async () => {
     await senden(`/api/vorgaenge/${ziel.id}/zusammenlegen`, { quelle: quelle().id, name: feld.value });
     await fertig(ziel.id);
-  });
+  }, true);
 }
 
 function vorgangMenue(v, andere, fertig) {
@@ -3733,7 +3744,19 @@ function vorgangMenue(v, andere, fertig) {
   };
   menue.append(el('div', {}, punkt(t('web.vorgaenge.umbenennen'), () => umbenennenBlatt(v, fertig)),
     ...(andere.length ? [punkt(t('web.vorgaenge.mit_anderem'), () => zusammenlegenBlatt(v, andere, fertig))] : [])));
-  menue.addEventListener('keydown', (e) => { if (e.key === 'Escape') { menue.open = false; menue.querySelector('summary').focus(); } });
+  // Offen schließt es auch bei einem Tipp daneben und bei Esc, egal wo der Fokus steht.
+  const schliessen = (e) => {
+    if (menue.isConnected && (e.type === 'keydown' ? e.key !== 'Escape' : menue.contains(e.target))) return;
+    if (e.type === 'keydown' && menue.isConnected) menue.querySelector('summary').focus();
+    menue.open = false;
+    for (const art of ['pointerdown', 'keydown']) document.removeEventListener(art, schliessen, true);
+  };
+  menue.addEventListener('toggle', () => {
+    for (const art of ['pointerdown', 'keydown']) {
+      if (menue.open) document.addEventListener(art, schliessen, true);
+      else document.removeEventListener(art, schliessen, true);
+    }
+  });
   menue.addEventListener('focusout', (e) => { if (e.relatedTarget && !menue.contains(e.relatedTarget)) menue.open = false; });
   return menue;
 }
@@ -3770,7 +3793,7 @@ function vorgangDetail(v, menue) {
     ? el('section', { class: ['karte', 'stand'], 'data-abschnitt': 'stand' }, el('h2', { text: t('web.vorgaenge.stand_heute') }), ...akteZeilen(v.akte.text,
       belegLinks.length ? [el('p', { class: 'belege' }, t('web.vorgaenge.belege') + ' ', ...belegLinks.flatMap((l, i) => (i ? [' ', l] : [l])))] : []))
     : el('section', { class: ['karte', 'stand'], 'data-abschnitt': 'stand' }, el('p', { class: 'leise', text: t('web.vorgaenge.keine_akte') }));
-  return [el('div', { class: 'vorgang-kopf' }, el('h1', { text: v.name }), menue),
+  return [el('div', { class: 'vorgang-kopf' }, el('h1', { tabindex: '-1', text: v.name }), menue),
     el('p', { class: 'klein', text: [fmt(t('web.vorgaenge.angelegt'), { datum: tagKurz(v.angelegt) }),
       ...(beteiligte.length ? [fmt(t('web.vorgaenge.beteiligte'), { namen: beteiligte.join(', ') })] : [])].join(' · ') }),
     ...(v.fuer_claude ? [] : [el('p', { class: 'klein', text: t('web.vorgaenge.nicht_fuer_claude') })]),
@@ -3790,7 +3813,7 @@ function seiteVorgaenge(nummer) {
   let alle = [];
   const zurueck = el('a', { class: 'zurueck', href: '#/vorgaenge', text: '‹ ' + t('web.nav.vorgaenge') });
   const wurzel = el('main', { class: ['geteilt', 'vorgaenge-seite'] },
-    el('div', { class: 'eingang-seite' }, el('h1', { text: t('web.nav.vorgaenge') }), el('p', { class: 'leise', text: t('web.vorgaenge.untertitel') }), fehler, vorschlaege, liste, leer),
+    el('div', { class: 'eingang-seite' }, el('h1', { tabindex: '-1', text: t('web.nav.vorgaenge') }), el('p', { class: 'leise', text: t('web.vorgaenge.untertitel') }), fehler, vorschlaege, liste, leer),
     detail);
   let gewaehlt = '';
   const breit = () => matchMedia('(min-width: 1100px)').matches;
@@ -3813,14 +3836,19 @@ function seiteVorgaenge(nummer) {
         vorgaengeNeuZeigen();
       }, () => {});
     } catch {
+      delete wurzel.dataset.detail;
       fehler.fehler(t('web.vorgaenge.fehler'));
     }
   }
   // Nach dem Pflegen: neu laden; war ein Vorgang offen, steht dort der, in den gelegt oder der umbenannt wurde.
   function geaendert(id) {
-    const offen = wurzel.dataset.detail === '1';
-    if (id && offen) history.replaceState(null, '', '#/vorgaenge/' + id);
-    return laden(offen ? String(id ?? gewaehlt) : '');
+    if (!wurzel.isConnected) return;  // inzwischen auf einer anderen Seite
+    // erst nach der Antwort gefragt: wer dazwischen einen anderen Vorgang öffnet, bleibt dort
+    return laden(() => {
+      if (wurzel.dataset.detail !== '1') return '';
+      if (id) history.replaceState(null, '', '#/vorgaenge/' + id);
+      return String(id ?? gewaehlt);
+    });
   }
   async function laden(ziel) {
     try {
@@ -3830,9 +3858,10 @@ function seiteVorgaenge(nummer) {
       vorschlaege.replaceChildren(...offene.map((p) => vorschlagKarte(p, vorgaenge, geaendert, fehler)));
       liste.replaceChildren(...vorgaenge.map((v) => vorgangZeile(v, wahl)));
       leer.hidden = vorgaenge.length > 0;
-      const erster = ziel ?? (nummer || (breit() && vorgaenge.length ? String(vorgaenge[0].id) : ''));
-      if (erster) wahl(erster);
+      const erster = ziel ? ziel() : (nummer || (breit() && vorgaenge.length ? String(vorgaenge[0].id) : ''));
+      if (erster) await wahl(erster);
     } catch {
+      delete wurzel.dataset.detail;  // am Handy steht die Meldung bei der Liste
       fehler.fehler(t('web.fehler'));
     }
   }
