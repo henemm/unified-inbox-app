@@ -1047,7 +1047,8 @@ const kanalNamen = (liste) => liste.map((k) => t('web.kanal.' + k)).join(', ');
 async function holen(pfad) {
   let antwort;
   try {
-    antwort = await fetch(pfad);
+    // Ohne Netz nur kurz warten (#391): Hängt das Netz, kommt die Seite aus dem Vorrat statt nie.
+    antwort = await fetch(pfad, ohneNetz ? { signal: AbortSignal.timeout(FRIST_OHNE_NETZ) } : {});
   } catch (f) {
     // Nur bei einem Netzfehler, nie bei einer Antwort des Dienstes: dieselbe Antwort aus dem Vorrat, wo es sie gibt (#57).
     // Ohne Vorrat (kein Stand) bleibt es beim Fehler.
@@ -1067,6 +1068,10 @@ async function holen(pfad) {
 // ---- Vorrat auf dem Gerät (#57): Abgleich, Löschregeln, ohne Netz ----------------------------------------------
 
 let ohneNetz = false;
+// Fristen bis zur ersten Antwort (#391): Beim Start entscheidet die Frist, ob die App aus dem Vorrat startet; ohne Netz
+// versucht jeder Abruf es weiter, aber nur kurz, damit eine Antwort die App wieder ans Netz holt.
+const FRIST_START = 4000;
+const FRIST_OHNE_NETZ = 2000;
 let abmeldend = false; // vom Löschen vor dem Abmelden bis zur Antwort: kein Abgleich legt den Vorrat neu an
 const SPERRBAR = '#app button.knapp:not(.zahl), #app button.knopf, #app button.schalter';
 
@@ -4087,8 +4092,13 @@ function zeigen() {
 async function starten() {
   // Ohne Netz bleibt die Seite nicht leer: Sie zeigt „Anmelden“ und, wenn die Texte da sind, den kurzen Fehlertext.
   let gestoert = false;
+  // Beide Abrufe zugleich, je mit Frist: Hängt das Netz, wartet der Start höchstens FRIST_START.
+  const mitFrist = () => ({ signal: AbortSignal.timeout(FRIST_START) });
+  const texteAbruf = fetch('/api/texte', mitFrist());
+  const geraeteAbruf = fetch('/api/anmeldung/geraete', mitFrist());
+  geraeteAbruf.catch(() => {});  // ausgewertet wird er unten
   try {
-    const antwort = await fetch('/api/texte');
+    const antwort = await texteAbruf;
     if (!antwort.ok) throw new Error(String(antwort.status));
     T = await antwort.json();
     setzeTexte(t);
@@ -4098,7 +4108,7 @@ async function starten() {
   }
   await vorrat.zuschneiden().catch(() => {});
   try {
-    const antwort = await fetch('/api/anmeldung/geraete');
+    const antwort = await geraeteAbruf;
     if (antwort.status >= 500) throw new Error(String(antwort.status));  // wie ein Netzfehler: der Vorrat zählt
     angemeldet = antwort.ok;
     if (await abgemeldet(antwort)) await vorrat.loeschen().catch(() => {});
