@@ -997,4 +997,11 @@ ul.eingang .marke-einordnung { display: inline-block; padding: 1px 9px; font-siz
 }
 
 .vorgang-termine li { margin: 0 0 8px; }
+ul.vorgang-punkte { list-style: none; margin: 0; padding: 0; }
+.vorgang-punkte li { padding: 12px 0; border-top: 1px solid var(--li); }
+.vorgang-punkte .punkt-text { margin: 0 0 4px; overflow-wrap: anywhere; }
+.vorgang-punkte .punkt-frist { white-space: nowrap; }
+.vorgang-punkte textarea { width: 100%; box-sizing: border-box; font: inherit; }
+.punkt-fassung { margin: 4px 0; font-size: 14px; overflow-wrap: anywhere; }
+.akte-inhalt { min-width: 0; }
 .vorgang-termine .beleg { display: inline-block; margin: 4px 0 0 4px; }
