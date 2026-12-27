@@ -447,6 +447,26 @@ def _verlauf_lesen(speicher: Speicher, e: dict, sprache: str) -> tuple[str, dict
     return "\n".join(zeilen + _weiter(sprache, abschnitt["weiter"])), geliefert
 
 
+def _vorgang_zeilen(speicher: Speicher, unterhaltung: int, sprache: str) -> tuple[list[str], dict]:
+    """Die Vorgänge, zu denen die Unterhaltung gehört (#417): je Vorgang eine Kopfzeile und die jüngsten Nachrichten aus seinen weiteren
+    Unterhaltungen, je mit Unterhaltung und Kanal. Ohne Vorgang nichts."""
+    t = lambda schluessel, **angaben: texte.text(sprache, schluessel, **angaben)  # noqa: E731
+    zeilen, geliefert, personen = [], {"unterhaltungen": [], "nachrichten": [], "personen": []}, []
+    for v in speicher.vorgang_kontext(unterhaltung, fuer_claude=True):
+        zeilen.append(_zeile(t("konnektor.bewertung.vorgang", name=_kopf(v["name"]), nummern=", ".join(str(n) for n in v["unterhaltungen"])),
+                             t("konnektor.bewertung.vorgang_stand." + v["stand"])))
+        kopf = {u: speicher.unterhaltung(u, fuer_claude=True) for u in v["unterhaltungen"]}
+        for nummer in v["nachrichten"]:
+            n = speicher.nachricht(nummer, fuer_claude=True)
+            u = kopf[n["unterhaltung"]]
+            zeilen.append(_nachricht(n, _zeile(t("konnektor.unterhaltung", nummer=u["id"]), _kopf(u["konto"]["bezeichnung"]), t("kanal." + u["konto"]["kanal"])),
+                                     sprache, personen))
+        geliefert["unterhaltungen"] += v["unterhaltungen"]
+        geliefert["nachrichten"] += v["nachrichten"]
+    geliefert["personen"] = list(dict.fromkeys(personen))
+    return zeilen, geliefert
+
+
 def bewertung_lesen(speicher: Speicher, e: dict, sprache: str) -> tuple[str, dict]:
     """Eine Unterhaltung zum Bewerten: Fakten aus festen Regeln, die geltende Bewertung (falls es eine gibt), dann die Nachrichten."""
     t = lambda schluessel, **angaben: texte.text(sprache, schluessel, **angaben)  # noqa: E731
@@ -459,6 +479,11 @@ def bewertung_lesen(speicher: Speicher, e: dict, sprache: str) -> tuple[str, dic
         zeilen += _bewertung_zeilen(b, sprache) if b else [t("konnektor.bewertung.keine")]
     hoechste = speicher.verlauf_hoechste(e["unterhaltung"], fuer_claude=True)  # vor dem Lesen: was danach kommt, wartet auf die nächste Bewertung (#292)
     text, geliefert = _verlauf_lesen(speicher, e, sprache)
+    if e.get("weiter") is None:  # die Vorgänge der Unterhaltung: Stand und jüngste Auszüge aus den weiteren Unterhaltungen (#417)
+        vorgang, auszug = _vorgang_zeilen(speicher, e["unterhaltung"], sprache)
+        zeilen += vorgang
+        for k in ("unterhaltungen", "nachrichten", "personen"):
+            geliefert[k] = list(dict.fromkeys(geliefert[k] + auszug[k]))
     if e.get("weiter") is None and geliefert["nachrichten"]:  # die Bewertung gilt nur für das, was gelesen wurde (#292)
         speicher.bewertung_gelesen(e["unterhaltung"], hoechste)
     return "\n".join(zeilen + [text]), geliefert

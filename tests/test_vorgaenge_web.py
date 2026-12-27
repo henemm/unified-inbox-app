@@ -127,6 +127,7 @@ def test_am_zug_und_frist_ueber_mehrere_unterhaltungen_und_ueber_belege(monat):
     n2 = [m["id"] for m in speicher.nachrichten(zweite, anzahl=200, fuer_claude=True)["nachrichten"]]
     speicher.db.execute("INSERT INTO vorgang_belege (vorgang_id, nachricht_id) VALUES (?, ?)", (v, n2[0]))  # nur als Beleg, ohne Extrakt
     _bewerten(speicher, zweite, n2, frist="2027-01-14")
+    _bewerten(speicher, u, n, frist="2027-01-19")  # die Nachrichten der zweiten Unterhaltung im Vorgang haben die erste Bewertung überholt (#417)
     zeile = speicher.vorgaenge_seite(jetzt=JETZT)[0]
     assert zeile["am_zug"]["du"] == 2 and zeile["naechste_frist"]["datum"] == "2027-01-14"
 
