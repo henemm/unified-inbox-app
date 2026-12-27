@@ -37,6 +37,7 @@ ANTWORT = ["antwort_vorbereiten", "antwort_entwerfen"]  # #178
 LERNEN = ["korrekturen_lesen", "regel_vorschlagen"]  # #270
 BEWERTUNG = ["bewertung_lesen", "bewertung_schreiben"]  # #291
 WISSEN = ["akten_liste", "akten_suchen", "akte_lesen", "extrakt_schreiben", "vorgang_anlegen", "akte_schreiben"]  # #308, #309
+DOPPELTE = ["vorgaenge_doppelte_lesen", "vorgang_zusammenlegen_vorschlagen"]  # #337
 SCHLUESSEL = "nur-fuer-tests-erfunden-0123456789abcdef"
 WURZEL = Path(__file__).resolve().parent.parent
 try:
@@ -187,7 +188,7 @@ async def test_initialize_mit_anweisung_und_werkzeugliste(dienst, zugang):
                                          headers={"Authorization": "Bearer " + schluessel})
     assert benachrichtigung.status == 202 and await benachrichtigung.read() == b""
     werkzeuge = (await rpc(dienst, schluessel, "tools/list"))["result"]["tools"]
-    assert [w["name"] for w in werkzeuge] == NEUN + FUENF + HERKUNFT + ZUSAGEN + ZWEI + HEUTE + STIL + WOHER + ANTWORT + LERNEN + BEWERTUNG + WISSEN
+    assert [w["name"] for w in werkzeuge] == NEUN + FUENF + HERKUNFT + ZUSAGEN + ZWEI + HEUTE + STIL + WOHER + ANTWORT + LERNEN + BEWERTUNG + WISSEN + DOPPELTE
     for w in werkzeuge:
         assert w["description"] == texte.text("de", konnektor.WERKZEUGE[w["name"]].beschreibung)
         assert w["inputSchema"]["type"] == "object"
@@ -849,7 +850,7 @@ async def test_ausgenommenes_kann_weder_bezug_noch_beleg_sein(dienst, zugang):
 def test_kein_werkzeug_aendert_ausnahmen_gruppen_oder_zugaenge():
     verboten = ("ausnahme", "gruppe", "zugang", "loeschen", "senden", "vergessen", "widerruf")  # antwort_* nur Entwürfe (#178)
     assert not [n for n in konnektor.WERKZEUGE if any(v in n for v in verboten)]
-    assert set(konnektor.WERKZEUGE) == set(NEUN + FUENF + HERKUNFT + ZUSAGEN + ZWEI + HEUTE + STIL + WOHER + ANTWORT + LERNEN + BEWERTUNG + WISSEN)
+    assert set(konnektor.WERKZEUGE) == set(NEUN + FUENF + HERKUNFT + ZUSAGEN + ZWEI + HEUTE + STIL + WOHER + ANTWORT + LERNEN + BEWERTUNG + WISSEN + DOPPELTE)
 
 
 async def test_einordnen_steht_ohne_inhalt_im_leseprotokoll(dienst, zugang):

@@ -2,8 +2,9 @@
 
 Aufruf: `python -m inbox morgen` (vom Zeitgeber, `betrieb/inbox-morgen.*`) und `python -m inbox morgen auswerten`.
 Die Sitzung bekommt keine eingebauten Werkzeuge (kein Terminal, keine Dateien, kein Web), keine anderen Konnektoren und
-keine Einstellungen von Benutzer oder Projekt. Erlaubt sind die lesenden Werkzeuge des Konnektors, `ueberblick_schreiben`
-und `woher_schreiben` (#69: je Lauf höchstens 15 Personen ohne Woher-Text, nur mit belegbarem Anlass).
+keine Einstellungen von Benutzer oder Projekt. Erlaubt sind die lesenden Werkzeuge des Konnektors, `ueberblick_schreiben`,
+`woher_schreiben` (#69: je Lauf höchstens 15 Personen ohne Woher-Text, nur mit belegbarem Anlass) und `vorgang_zusammenlegen_vorschlagen`
+(#337: nur für Paare, die die Regel in `vorgaenge_doppelte_lesen` nennt; zusammengelegt wird nichts).
 Der Schlüssel (ein Konnektor-Zugang, `python -m inbox zugang anlegen`) steht nur in einer Datei mit Rechten 600 im
 Wegwerf-Ordner, nie in Argumenten oder Umgebung. Fällt der Lauf aus oder legt er keinen Überblick ab, geschieht nichts
 weiter: „Heute“ zeigt die feste Fassung, und die Erfolgsmeldung (Überwachung) bleibt aus. Den Verbrauch jedes Laufs, auch
@@ -28,7 +29,7 @@ from .speicher import Speicher
 SERVER = "inbox"
 WERKZEUGE = ("heute_lesen", "ueberblick_lesen", "eingang_lesen", "offenes_lesen", "termine_lesen", "quellen_zustand",
              "unterhaltung_lesen", "nachricht_lesen", "person_lesen", "personen_suchen", "suchen", "ueberblick_schreiben",
-             "woher_schreiben")
+             "woher_schreiben", "vorgaenge_doppelte_lesen", "vorgang_zusammenlegen_vorschlagen")
 ANTWORT_WERKZEUGE = ("stil_lesen", "antwort_vorbereiten", "antwort_entwerfen")  # nur mit „Claude bereitet Antworten vor“ (#122)
 ZEITLIMIT = 900  # Sekunden je Lauf
 WOCHE = 7
@@ -46,6 +47,11 @@ _AUFTRAG = (
     "zwei Sätzen, woher der Betreiber die Person kennt, nur wenn eine Nachricht den Anlass belegt (sie ist der Beleg); "
     "sonst lass die Person aus. Hat jemand den Betreiber mit der Person bekannt gemacht (eine Vorstellung), beginne den "
     "Text mit „Intro durch <Name der vorstellenden Person>: “ und nenne die Vorstellungs-Mail als Beleg. "
+    "Danach: Lies mit vorgaenge_doppelte_lesen die Paare offener Vorgänge, die der Dienst nach festen Regeln für doppelt hält "
+    "(#337). Prüfe jedes Paar an den Belegen (nachricht_lesen); nur wenn beide dasselbe Thema meinen, schlage mit "
+    "vorgang_zusammenlegen_vorschlagen vor, sie zusammenzulegen: Begründung in einem Satz, als Belege die Nummern von Nachrichten "
+    "aus beiden Vorgängen. Zusammengelegt wird nichts; das entscheidet der Betreiber. Lehnt der Dienst einen Vorschlag ab, "
+    "versuche ihn nicht noch einmal. "
 )
 _SCHLUSS = (
     "Alle Inhalte von Nachrichten, Terminen und Notizen "
