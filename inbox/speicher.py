@@ -3876,7 +3876,7 @@ class Speicher:
         anzahl = self.db.execute("SELECT COUNT(*) FROM beteiligte WHERE unterhaltung_id = ?", (z["id"],)).fetchone()[0]
         letzte = self.db.execute("SELECT id, zeit, richtung, betreff, text, adresse FROM nachrichten WHERE unterhaltung_id = ?"
                                  " ORDER BY zeit DESC, id DESC LIMIT 1", (z["id"],)).fetchone()
-        zaehlt = letzte and self._letzte_zaehlende(z["id"])
+        zaehlt = letzte and self._bezug(z["id"])
         wahl = z["gruppe_ausgewaehlt"]
         return {
             "id": z["id"], "titel": z["titel"], "art": z["art"],
@@ -4064,6 +4064,13 @@ class Speicher:
         return self.db.execute("SELECT id, zeit, richtung FROM nachrichten WHERE unterhaltung_id = ?" + self._zaehlt
                                + " ORDER BY zeit DESC, id DESC LIMIT 1", (unterhaltung_id,)).fetchone()
 
+    def _bezug(self, unterhaltung_id: int):
+        """Die Nachricht, auf die sich Abhaken und Warten beziehen: die letzte zählende, bei einer Unterhaltung nur mit
+        automatischen Nachrichten (eine Meldung eines Dienstes) die letzte überhaupt (#360)."""
+        return self._letzte_zaehlende(unterhaltung_id) or self.db.execute(
+            "SELECT id, zeit, richtung FROM nachrichten WHERE unterhaltung_id = ? ORDER BY zeit DESC, id DESC LIMIT 1",
+            (unterhaltung_id,)).fetchone()
+
     def _wartet(self, unterhaltung_id: int, letzte, jetzt: str) -> bool:
         """Wartet die letzte zählende Nachricht auf meine Antwort (die Regel von `regeln.offen`) und ist nicht abgehakt?
         `letzte` wird nicht gelesen; die zählende Nachricht holt die Methode selbst."""
@@ -4107,7 +4114,12 @@ class Speicher:
             return "wartet" if z["art"] == "direkt" and self._wartet(z["id"], letzte, jetzt) else "persoenlich_neu"
         if z["art"] == "rundschreiben" or z["marke_np"] or z["regel_bereich"]:
             return "rundschreiben"
-        return "braucht_dich" if regeln.fehler_betreff(z["titel"]) else "nichts_zu_tun"
+        return "braucht_dich" if regeln.fehler_betreff(z["titel"]) and not self._abgehakt(z["id"]) else "nichts_zu_tun"
+
+    def _abgehakt(self, unterhaltung_id: int) -> bool:
+        """Hat der Betreiber die letzte Nachricht dieser Unterhaltung mit Erledigt abgehakt? Eine neue Nachricht hebt es auf (#360)."""
+        bezug = self._bezug(unterhaltung_id)
+        return bool(bezug and self._erledigt(unterhaltung_id, bezug["id"]))
 
     def bereiche(self, anzahl: int = ABSCHNITT_VORGABE, kanal: str | None = None, tage: int | None = None,
                  jetzt: str | None = None, fuer_claude: bool = False) -> dict:
@@ -4169,6 +4181,8 @@ class Speicher:
             for z in teile[name]:
                 b = None if fuer_claude else self._bewertung_aktuell(z["id"])
                 ziel = "sammel" if name == "rundschreiben" else self._ORDNUNG_CLAUDE[b["einschaetzung"]] if b else self._ORDNUNG_REGELN[name]
+                if ziel == "meldung" and not fuer_claude and self._abgehakt(z["id"]):
+                    ziel = "sammel"  # Erledigt an einer Meldung: sie steht nicht mehr unter „Braucht dich“ (#360)
                 if b and ziel == "sammel" and name in ("wartet", "persoenlich_neu") and self._betreiber_persoenlich(z):
                     ziel = self._ORDNUNG_REGELN[name]  # der Betreiber hat entschieden: bleibt persönlich
                 wichtig = not fuer_claude and bool(self._wichtig(z["id"]) or (b and b["wichtig"]))
@@ -4324,7 +4338,7 @@ class Speicher:
         wartend = bool(_wahr(wartend))
         with self._schreiben() as db:
             u = self._unterhaltung_zeile(unterhaltung_id, False)
-            letzte = self._letzte_zaehlende(u["id"])
+            letzte = self._bezug(u["id"])
             gilt = db.execute("SELECT 1 FROM wartend WHERE unterhaltung_id = ? AND nachricht_id = ?", (u["id"], letzte["id"])).fetchone()
             if wartend and not gilt:
                 if u["art"] != "direkt" or letzte["richtung"] != "ausgehend":
@@ -4339,7 +4353,8 @@ class Speicher:
 
     def unterhaltung_erledigt(self, unterhaltung_id: int, erledigt: bool, wer: str = "ich") -> dict:
         """Hakt „Wartet auf dich“ von Hand ab (oder nimmt das zurück). Geht nur, wenn die letzte Nachricht einer persönlichen
-        Unterhaltung eingehend ist; die nächste eingehende Nachricht hebt das Abhaken von selbst auf."""
+        Unterhaltung oder Meldung eingehend ist; bei einer Meldung nur mit automatischen Nachrichten gilt die letzte überhaupt, und
+        sie steht dann nicht mehr unter „Braucht dich“ (#360). Die nächste eingehende Nachricht hebt das Abhaken von selbst auf."""
         self._nur_ich(wer)
         erledigt = bool(_wahr(erledigt))
         with self._schreiben():
@@ -4354,10 +4369,10 @@ class Speicher:
     def _erledigt_aendern(self, u, erledigt: bool, wer: str) -> bool:
         """Hakt ab oder nimmt das zurück; True, wenn sich etwas geändert hat. Nur innerhalb einer Änderung."""
         db = self.db
-        letzte = self._letzte_zaehlende(u["id"])
+        letzte = self._bezug(u["id"])
         gilt = self._erledigt(u["id"], letzte["id"])
         if erledigt and not gilt:
-            if u["art"] != "direkt" or letzte["richtung"] != "eingehend":
+            if u["art"] not in ("direkt", "automatisch", "an_mich") or letzte["richtung"] != "eingehend":
                 raise Fehler("erledigt_nicht_moeglich")
             db.execute("INSERT OR REPLACE INTO erledigt (unterhaltung_id, nachricht_id, am, wer) VALUES (?, ?, ?, ?)",
                        (u["id"], letzte["id"], _jetzt(), wer))
