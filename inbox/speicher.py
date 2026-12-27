@@ -3510,8 +3510,22 @@ class Speicher:
                     frist = {"datum": k["datum"], "text": k["text"], "unterhaltung": u}
         return zug, frist
 
+    def _erledigt_pruefen(self, v: dict, jetzt: str) -> dict:
+        """Kam nach „erledigt“ eine zählende Nachricht in den Vorgang, holt sie ihn zurück (#456): er ist wieder offen, der Zustand folgt der Regel."""
+        if v["stand"] != "erledigt" or not self._vzustand:
+            return v
+        z = self.db.execute("SELECT am FROM vorgang_zustaende WHERE vorgang_id = ? AND zustand = 'erledigt'", (v["id"],)).fetchone()
+        if z is None or not self._neuer_als(self.db, v["id"], z["am"], jetzt):
+            return v
+        with self._schreiben() as db:
+            db.execute("DELETE FROM vorgang_zustaende WHERE vorgang_id = ? AND zustand = 'erledigt'", (v["id"],))
+            db.execute("UPDATE vorgaenge SET stand = 'offen' WHERE id = ?", (v["id"],))
+            self._vermerken("ich", "vorgang", v["id"], "zustand_gewaehlt", zustand="regel", bis=None)
+        return self.vorgang(v["id"])
+
     def _vorgang_zeile(self, v: dict, jetzt: str) -> dict:
         """Eine Zeile der Liste Vorgänge: Name, neu, Am Zug, nächste Frist, letzte Änderung; für den Betreiber ungefiltert."""
+        v = self._erledigt_pruefen(v, jetzt)
         zeilen = self._wissen_zeilen("e.vorgang_id = ?", (v["id"],))
         grenze = (datetime.fromisoformat(jetzt.replace("Z", "+00:00")) - timedelta(days=VORGANG_NEU_TAGE)).strftime("%Y-%m-%dT%H:%M:%SZ")
         gelesen = self.db.execute("SELECT gelesen FROM vorgaenge WHERE id = ?", (v["id"],)).fetchone()[0] if self._lesemarke else None
