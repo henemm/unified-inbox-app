@@ -1304,7 +1304,7 @@ async function abgleichen() {
 // Wer gerade tippt (Feld mit Inhalt oder im Fokus), wird nicht gestört: Die Auffrischung wartet und kommt beim nächsten Anlass.
 const FRISCH_TAKT = 5 * 60 * 1000;
 const FRISCH_ABSTAND = 60 * 1000;
-const FRISCH_FELDER = '#app textarea, #app input:not([type="checkbox"]):not([type="radio"]):not([type="button"]):not([type="submit"]):not([type="hidden"]), #app [contenteditable="true"]';
+const FRISCH_FELDER = ['textarea', 'input:not([type=checkbox]):not([type=radio]):not([type=button]):not([type=submit]):not([type=hidden])', '[contenteditable=true]'];
 let frischHaken = [];      // [{ wurzel, lade }]: offene Ansichten, die sich neu laden lassen (`frischAn`)
 let frischStand = null;    // zuletzt gesehener Stand; null, bis die erste Antwort da ist
 let frischZuletzt = 0;
@@ -1318,7 +1318,7 @@ function frischAn(wurzel, lade) {
 }
 
 function frischGetippt() {
-  return [...document.querySelectorAll(FRISCH_FELDER)].some((f) => f === document.activeElement || (f.isContentEditable ? f.textContent : f.value));
+  return [...document.querySelectorAll(FRISCH_FELDER.join(','))].some((f) => f.closest('#app') && (f === document.activeElement || (f.value ?? f.textContent)));
 }
 
 async function frischStandHolen() {
