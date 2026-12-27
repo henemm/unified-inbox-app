@@ -1461,11 +1461,13 @@ function schutzkarte(n, e) {
 // Wo der Chat verlinkbar ist (LinkedIn, WhatsApp, mit bekannter Adresse), öffnet der Hauptknopf nach dem Kopieren den Chat;
 // der Knopf öffnet nur den Link und sendet nichts.
 const CHAT_LINK_KANAELE = ['linkedin', 'whatsapp'];
+// Ohne gespeicherte Chat-Adresse (LinkedIn liefert keine, #212) öffnet der Knopf die Nachrichten-Übersicht, die jüngste Unterhaltung steht oben (#366).
+const CHAT_RUECKFALL = { linkedin: 'https://www.linkedin.com/messaging/' };
 const istChat = (c) => c.unt.konto.kanal !== 'mail';
 
 function chatKopierKnopf(c, n, e, meldung) {
   const kanal = c.unt.konto.kanal;
-  const ziel = CHAT_LINK_KANAELE.includes(kanal) ? originalAdresse(n.adresse || '') : '';
+  const ziel = CHAT_LINK_KANAELE.includes(kanal) ? originalAdresse(n.adresse || '') || CHAT_RUECKFALL[kanal] || '' : '';
   const name = t('web.kanal.' + kanal);
   const knopf = el('button', { type: 'button', class: ['knopf', 'haupt'],
     text: ziel ? fmt(t('web.entwurf.kopieren_oeffnen'), { kanal: name }) : t('web.entwurf.kopieren') });
