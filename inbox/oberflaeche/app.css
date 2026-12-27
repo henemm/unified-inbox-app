@@ -660,6 +660,8 @@ a.mehr { display: inline-flex; align-items: center; min-height: 44px; margin-top
 #leiste.leiste-netz { color: var(--bg); background: var(--ink); }
 #leiste.leiste-version { color: var(--ink); background: var(--tint); border-bottom: 1px solid var(--ac); }
 #leiste .leiste-text { flex: 1; }
+#leiste .leiste-zeile { display: block; font-weight: 400; font-size: 14px; }
+.version-kennung { margin: 2px 0 8px; font-size: 12px; }
 #leiste .knopf { flex: 0 0 auto; min-height: 36px; padding: 4px 14px; border-radius: 99px; }
 @media (min-width: 768px) { #leiste { margin-left: calc(var(--navbreite) + 12px); } }
 
