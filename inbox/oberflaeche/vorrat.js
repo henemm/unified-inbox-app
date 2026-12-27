@@ -241,6 +241,7 @@ function personenliste(liste, q) {
 async function antwortNeu(db, p, q) {
   if (p === '/api/personenliste') return personenliste(await alle(db, 'personen'), q);
   if (p === '/api/vorschlaege') return { vorschlaege: [] }; // Zusammenführen ändert und braucht Netz
+  if (p === '/api/zusammenfuehrungen') return { zusammenfuehrungen: [] }; // die Liste „Zusammengeführt“ (#361) nur mit Netz
   if (p === '/api/termine') return { termine: termineFiltern(await alle(db, 'termine'), q) };
   const person = q.has('person') ? await eins(db, 'personen', Number(q.get('person'))) : null;
   if (p === '/api/unterhaltungen') return person && unterhaltungsSeite(await auswahl(db, person.unterhaltungen), q);
