@@ -4367,12 +4367,10 @@ class Speicher:
                     for p in (a, b)]
         for m1 in adressen[0]:
             for m2 in adressen[1]:
-                domain = m1.partition("@")[2]
                 if regeln.adresse_grundform(m1) == regeln.adresse_grundform(m2):
                     return "zusatzadresse", self._erste_nachrichten(a, b)
-                if (domain == m2.partition("@")[2] and domain not in regeln.FREEMAIL
-                        and regeln.name_in_adresse(x["namensschluessel"], m1) and regeln.name_in_adresse(y["namensschluessel"], m2)):
-                    return "firma", self._erste_nachrichten(a, b)
+        # Gleiche Firmenadresse mit dem Namen darin ist kein harter Beleg mehr (#467): Vater und Sohn gleichen Namens im selben
+        # Betrieb sehen genauso aus. Das Paar bleibt ein Vorschlag, den Claude beurteilt.
         return None
 
     def _einmal_verworfen(self, a: int, b: int) -> bool:
