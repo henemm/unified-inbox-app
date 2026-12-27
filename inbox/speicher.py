@@ -1992,14 +1992,18 @@ class Speicher:
         return stand
 
     def _hinweis_pruefen(self, db, hinweis: int, art: str, spalte: str, person: int) -> list[str]:
-        """Ein Hinweis trägt nur Woher und Zusammenfassung der Person, für die er offen ist. Gibt, was schon geschrieben ist."""
+        """Ein Hinweis trägt nur Woher, Zusammenfassung und Akte der Person, für die er offen ist. Gibt, was schon geschrieben ist."""
         z = None
-        if art in ("woher", "zusammenfassung") and spalte == "person":
+        if art in ("woher", "zusammenfassung", "akte") and spalte == "person":
             z = db.execute("SELECT geaendert FROM person_hinweise WHERE id = ? AND person_id = ? AND stand = 'offen'",
                            (self._nummer(hinweis), person)).fetchone()
         if not z:
             raise Fehler("eingabe")
         return json.loads(z["geaendert"])
+
+    @staticmethod
+    def _hinweis_geschrieben(db, hinweis: int, geschrieben: list[str], art: str) -> None:
+        db.execute("UPDATE person_hinweise SET geaendert = ? WHERE id = ?", (json.dumps(list(dict.fromkeys([*geschrieben, art]))), hinweis))
 
     def einordnung_setzen(self, art: str, bezug: dict, wert: str, text: str, belege, wer: str = "claude",
                           angaben: dict | None = None, hinweis: int | None = None) -> dict:
@@ -2050,8 +2054,7 @@ class Speicher:
                 self._vermerken(wer, "einordnung", alt, "ersetzt", durch=neu)
             self._vermerken(wer, "einordnung", neu, "gesetzt", ersetzt=ersetzt)
             if geschrieben is not None:
-                db.execute("UPDATE person_hinweise SET geaendert = ? WHERE id = ?",
-                           (json.dumps(list(dict.fromkeys([*geschrieben, art]))), hinweis))
+                self._hinweis_geschrieben(db, hinweis, geschrieben, art)
         return self.einordnungen(**{spalte: nummer}, fuer_claude=True)[-1]
 
     def woher_schreiben(self, person_id: int, text: str, belege, wer: str = "claude") -> dict:
@@ -2785,19 +2788,28 @@ class Speicher:
         return {"person": {"id": p["id"], "name": p["name"]}, "akte": akte,
                 "vorgaenge": self._liste_ordnen(vorgaenge), "auszuege": [self._zeitleiste_eintrag(z) for z in zeilen]}
 
-    def akte_schreiben(self, art: str, gegenstand, text: str, belege, wer: str = "claude") -> dict:
+    def akte_schreiben(self, art: str, gegenstand, text: str, belege, wer: str = "claude", hinweis: int | None = None) -> dict:
         """Claude schreibt die Akte einer Person oder eines Vorgangs (Markdown, höchstens `AKTE_TEXT` Zeichen). Belege sind Pflicht
         (`beleg_fehlt`) und müssen Nachrichten sein, die Claude sehen darf (`beleg_unbekannt`); Person und Vorgang müssen für Claude
-        sichtbar sein. Die frühere Fassung wird ersetzt und bleibt lesbar. Es löst nichts aus. Antwort: `akte`."""
+        sichtbar sein. Die frühere Fassung wird ersetzt und bleibt lesbar. Mit `hinweis` (#353, nur Person) bleiben deren Belege
+        erhalten, `belege` darf dann leer sein; ganz ohne Nachricht entsteht auch so keine Akte. Es löst nichts aus. Antwort: `akte`."""
         if wer != "claude":
             raise Fehler("eingabe")
         text = regeln.text_lesen(text, AKTE_TEXT, "eingabe", pflicht=True)
-        belege = self._belege_lesen(belege)
+        belege = self._belege_lesen(belege) if hinweis is None or _liste(belege) else []
         with self._schreiben() as db:
             gegenstand, _ = self._akte_gegenstand(art, gegenstand, True)
             self._belege_pruefen(db, belege)
             spalte = "person_id" if art == "person" else "vorgang_id"
             alt = db.execute(f"SELECT id, fassung FROM akten WHERE {spalte} = ? AND stand = 'gilt'", (gegenstand,)).fetchone()
+            if hinweis is not None:
+                geschrieben = self._hinweis_pruefen(db, hinweis, "akte", art, gegenstand)
+                belege = list(dict.fromkeys([*belege, *(z[0] for z in db.execute(
+                    "SELECT n.id FROM akte_belege b JOIN nachrichten n ON n.id = b.nachricht_id JOIN unterhaltungen u ON u.id = n.unterhaltung_id"
+                    " JOIN konten k ON k.id = u.konto_id WHERE b.akte_id = ?" + _FUER_CLAUDE, (alt["id"] if alt else 0,)))]))
+                if not belege:
+                    raise Fehler("beleg_fehlt")
+                self._hinweis_geschrieben(db, hinweis, geschrieben, "akte")
             if alt:
                 db.execute("UPDATE akten SET stand = 'ersetzt' WHERE id = ?", (alt["id"],))
             fassung = db.execute(f"SELECT COALESCE(MAX(fassung), 0) + 1 FROM akten WHERE {spalte} = ?", (gegenstand,)).fetchone()[0]  # auch nach dem Leeren

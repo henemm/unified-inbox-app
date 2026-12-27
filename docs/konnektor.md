@@ -61,7 +61,7 @@ Namen und Beschreibungen stehen im Textkatalog, Deutsch und Englisch.
 | `extrakt_schreiben` | Auszug einer Nachricht (ein bis zwei Sätze, höchstens 300 Zeichen), optional `person`, `vorgang`; Beleg ist die Nachricht selbst, ein früherer Auszug bleibt als Fassung |
 | `akte_schreiben` | Akte einer Person oder eines Vorgangs als Markdown (höchstens 6000 Zeichen) mit `belege` (1 bis 20 Nachrichten, die Claude sehen darf, sonst `beleg_unbekannt`; ohne `beleg_fehlt`); ersetzt die frühere Fassung, die lesbar bleibt; löst nichts aus |
 | `zusage_merken`, `zusage_erledigen` | Zusagen in beide Richtungen (`von_mir`, `an_mich`), mit Text, optional `bis` und Beleg; eine Zusage ersetzt nie eine frühere, Dubletten und mehr als 20 offene je Unterhaltung oder Person lehnt der Dienst ab; erledigen nur eigene, offene, mit Beleg. Offene Zusagen zeigen `offenes_lesen` (`wer=zusagen`), `unterhaltung_lesen` und `person_lesen` |
-| `zusammenfassung_schreiben` | zu einer Unterhaltung oder Person; mit `hinweis` (#353) auch ohne Beleg, nur an der Person |
+| `zusammenfassung_schreiben` | zu einer Unterhaltung oder Person; mit `hinweis` (#353, auch bei `akte_schreiben` an der Person) auch ohne neuen Beleg, nur an der Person |
 | `notiz_schreiben` | Notiz an einer Person |
 | `merkmal_setzen` | Merkmal an einer Person |
 | `zusammenfuehren_vorschlagen` | zwei Personen sind dieselbe, mit Beleg |

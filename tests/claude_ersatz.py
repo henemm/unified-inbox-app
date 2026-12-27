@@ -22,7 +22,7 @@ ERLAUBT = ",".join("mcp__inbox__" + w for w in (
 NACHHOLEN = "mcp__inbox__antwort_vorbereiten,mcp__inbox__antwort_entwerfen"  # Entwurf für den Bestand (#342): nur diese beiden
 ERLAUBT_EINZEL = ERLAUBT + ",mcp__inbox__antwort_vorbereiten,mcp__inbox__antwort_entwerfen"  # Entwurf vorab (#294): der Einzellauf
 HINWEIS = ",".join("mcp__inbox__" + w for w in (  # Hinweis des Betreibers (#353)
-    "person_lesen", "suchen", "unterhaltung_lesen", "nachricht_lesen", "akte_lesen", "woher_schreiben", "zusammenfassung_schreiben"))
+    "person_lesen", "suchen", "unterhaltung_lesen", "nachricht_lesen", "akte_lesen", "woher_schreiben", "zusammenfassung_schreiben", "akte_schreiben"))
 
 
 def wert(argv: list[str], name: str) -> str | None:
@@ -54,7 +54,11 @@ def main() -> int:
     eingabe = json.load(sys.stdin)
     nummern = eingabe.get("unterhaltungen") or [eingabe["unterhaltung"]] if not {"neuschreiben", "nachricht", "hinweis"} & set(eingabe) else []  # Pflege: nichts zu tun
     zeilen, fehler = [{"type": "system", "subtype": "init"}], False
-    if "hinweis" in eingabe:  # Hinweis des Betreibers (#353): als Zusammenfassung zur Person ablegen
+    if "hinweis" in eingabe and "Akte" in eingabe["hinweis"]["text"]:  # nennt der Hinweis die Akte: dorthin
+        h = eingabe["hinweis"]
+        _, fehler = rufen(server, "akte_schreiben", {"art": "person", "gegenstand": h["person"], "hinweis": h["nummer"], "belege": [],
+                                                    "text": "## Wer ist das\nNachgestellt (von dir): " + h["text"]})
+    elif "hinweis" in eingabe:  # Hinweis des Betreibers (#353): als Zusammenfassung zur Person ablegen
         h = eingabe["hinweis"]
         _, fehler = rufen(server, "zusammenfassung_schreiben",
                           {"person": h["person"], "hinweis": h["nummer"], "text": "Nachgestellt: " + h["text"], "belege": []})

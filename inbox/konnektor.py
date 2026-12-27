@@ -684,7 +684,7 @@ def vorgang_anlegen(speicher: Speicher, e: dict, sprache: str) -> tuple[str, dic
 
 
 def akte_schreiben(speicher: Speicher, e: dict, sprache: str) -> tuple[str, dict]:
-    a = speicher.akte_schreiben(e["art"], e["gegenstand"], e["text"], e["belege"])
+    a = speicher.akte_schreiben(e["art"], e["gegenstand"], e["text"], e["belege"], hinweis=e.get("hinweis"))
     return (texte.text(sprache, "konnektor.akte.geschrieben", fassung=a["fassung"], art=a["art"], nummer=a["gegenstand"]),
             {"nachrichten": a["belege"], "personen": [a["gegenstand"]] if a["art"] == "person" else []})
 
@@ -780,7 +780,8 @@ WERKZEUGE = {
     "vorgang_anlegen": Werkzeug("konnektor.werkzeug.vorgang_anlegen", _schema({"name": _TEXT, "belege": _BELEGE, "anlass": _TEXT},
                                                                               ("name", "belege")), vorgang_anlegen),
     "akte_schreiben": Werkzeug("konnektor.werkzeug.akte_schreiben", _schema({
-        "art": _AKTE_ART, "gegenstand": _NUMMER, "text": _TEXT, "belege": _BELEGE}, ("art", "gegenstand", "text", "belege")), akte_schreiben),
+        "art": _AKTE_ART, "gegenstand": _NUMMER, "text": _TEXT, "belege": _BELEGE_ODER_HINWEIS, "hinweis": _NUMMER},
+        ("art", "gegenstand", "text", "belege")), akte_schreiben),
 }
 
 
