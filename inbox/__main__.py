@@ -121,6 +121,9 @@ def main() -> None:
         raise SystemExit(eingangslauf(sys.argv[2:]))
     if sys.argv[1:2] == ["mitteilung"]:
         raise SystemExit(mitteilung(sys.argv[2:]))
+    if sys.argv[1:2] == ["messen"]:  # Abrufe der Web-App auf einer Kopie der Datenbank messen (#450)
+        from .messung import main as messen
+        raise SystemExit(messen(sys.argv[2:]))
     if sys.argv[1:] == ["code"]:
         return code()
     if sys.argv[1:]:
