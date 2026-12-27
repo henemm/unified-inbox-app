@@ -929,3 +929,15 @@ ul.akte-kontakte { list-style: none; padding: 0; margin: 0; }
 .akte-kontakte p { margin: 0; }
 a.verweis { font-size: 13px; }
 .akte-fuss { margin: 8px 2px 0; }
+
+/* Hinweis an Claude (#353): im Ruhezustand eine Zeile, klappt beim Tippen auf */
+.hinweis-eingabe { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; }
+.claude-hinweis textarea { flex: 1; min-width: 0; min-height: 44px; margin: 0; padding: 9px 12px; font: inherit; font-size: 16px; line-height: 1.4; color: var(--ink); background: var(--sf); border: 1px solid var(--mu); border-radius: 12px; resize: none; }
+.hinweis-eingabe.offen textarea { flex-basis: 100%; }
+.hinweis-eingabe > .textknopf { display: none; }
+.hinweis-eingabe.offen > .textknopf { display: inline-block; }
+.hinweis-eingabe button.pfeil { flex: none; width: 44px; height: 44px; margin: 0 0 0 auto; padding: 0; }
+.hinweis-stand { display: flex; align-items: center; gap: 8px; min-height: 44px; margin: 0; font-size: 14px; }
+.hinweis-stand .kurz { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.claude-hinweis button.textknopf { flex: none; width: auto; min-height: 44px; margin: 0; padding: 0; font: inherit; font-size: 14px; color: var(--ac); background: none; border: 0; text-decoration: underline; cursor: pointer; }
+.hinweis-stand .kurz.lang { white-space: normal; }

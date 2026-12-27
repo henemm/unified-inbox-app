@@ -168,6 +168,8 @@ Alles in eigenen Tabellen, getrennt von den Tatsachen:
 
 Jeder dieser Einträge trägt: **wer** (Claude oder Betreiber), **wann**, **Belege** (Nummern der Nachrichten). Ohne Beleg nimmt der Dienst ihn nicht an. Der Betreiber kann jeden Eintrag ändern oder verwerfen; seine Entscheidung gilt und wird von einer neuen Einschätzung nicht überschrieben.
 
+- **Hinweis an Claude** (#353, Stufe 46): `person_hinweise` (Person, `text` höchstens 500 Zeichen, `stand` offen, erledigt oder nicht_eingearbeitet, `geaendert` = welche Texte Claude daraufhin schrieb, `versuche`, `naechster`). Nur die Web-App legt an und nimmt zurück, je Person höchstens ein offener. Der Eingangslauf startet je offenem Hinweis (höchstens 2 je Durchgang) einen eigenen `claude -p`-Lauf; nur mit der Nummer eines offenen Hinweises dieser Person darf Claude Woher oder Zusammenfassung ohne Beleg schreiben (angaben `{"hinweis": n}`). Ohne Änderung: nicht_eingearbeitet; scheitert der Lauf, neuer Versuch nach 5, 10, … höchstens 60 Minuten. Die Akte kann ein Hinweis noch nicht ändern.
+
 ## Anmeldung und Zugänge
 
 Web-App und Konnektor sind aus dem Internet erreichbar. Wer hinein darf, steht in eigenen Tabellen, getrennt von den Nachrichten. Geheimnisse (Sitzungs-Kennungen, Zugangs-Schlüssel, Kopplungs-Codes) werden nie im Klartext gespeichert, sondern nur als Prüfwert.
