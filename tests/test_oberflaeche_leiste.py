@@ -56,7 +56,7 @@ async def test_namen_sind_sichtbar_und_nicht_abgeschnitten(dienst, browser, groe
           return [a.textContent.trim(), r.width, !!n && n.scrollWidth <= n.clientWidth + 1 && getComputedStyle(n).display !== 'none', n && [n.scrollWidth, n.clientWidth, getComputedStyle(n).display, getComputedStyle(n).fontFamily]];
         })""")
         assert [m[0] for m in messung] == list(NAMEN)
-        assert all(breite >= 44 and ok for _, breite, ok, _d in messung), messung
+        assert all(breite >= 44 and ok for _, breite, ok, _d in messung), [(m[0], m[1], m[3][0] if m[3] else None) for m in messung]
 
 
 @pytest.mark.parametrize("browser", BROWSER)
