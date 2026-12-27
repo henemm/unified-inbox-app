@@ -278,3 +278,12 @@ async def test_web_schreibt_nichts(dienst):
         assert (await client.delete(pfad, headers=MIT)).status in (404, 405)
     await lesen(client, "/api/vorgaenge")
     assert speicher.db.execute("SELECT COUNT(*) FROM verlauf").fetchone()[0] == vorher
+
+
+def test_person_akte_nennt_zu_jedem_beleg_die_unterhaltung(monat):  # #334: Verweise der Akte auf der Personenseite
+    speicher, _ = monat
+    u, n, _, p = _aufbau(speicher)
+    speicher.akte_schreiben("person", p, "Sie meldet sich oft.", n[:2])
+    verweise = speicher.person_akte_seite(p, jetzt=JETZT)["akte"]["beleg_verweise"]
+    assert [v["nachricht"] for v in verweise] == sorted(n[:2]) and {v["unterhaltung"] for v in verweise} == {u}
+    assert all(v["zeit"] for v in verweise)

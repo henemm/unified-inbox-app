@@ -2482,7 +2482,11 @@ class Speicher:
         jetzt = jetzt or _jetzt()
         nummern = sorted({z["vorgang_id"] for z in zeilen if z["vorgang_id"] is not None})
         vorgaenge = [self._vorgang_zeile(self.vorgang(n), jetzt) for n in nummern]
-        return {"person": {"id": p["id"], "name": p["name"]}, "akte": self._akte_oder_nichts("person", p["id"]),
+        akte = self._akte_oder_nichts("person", p["id"])
+        if akte:  # zu jedem Beleg die Unterhaltung, damit die Seite ihn verlinken kann (#334)
+            akte["beleg_verweise"] = [{"nachricht": r["id"], "unterhaltung": r["unterhaltung_id"], "zeit": r["zeit"]} for r in self.db.execute(
+                "SELECT id, unterhaltung_id, zeit FROM nachrichten WHERE id IN (%s) ORDER BY id" % ",".join("?" * len(akte["belege"])), akte["belege"])]
+        return {"person": {"id": p["id"], "name": p["name"]}, "akte": akte,
                 "vorgaenge": self._liste_ordnen(vorgaenge), "auszuege": [self._zeitleiste_eintrag(z) for z in zeilen]}
 
     def akte_schreiben(self, art: str, gegenstand, text: str, belege, wer: str = "claude") -> dict:
