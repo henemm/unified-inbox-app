@@ -231,7 +231,7 @@ async def knoepfe_gesperrt(s, anfragen):
         await k.dispatch_event("click")
         n += 1
     assert await s.get_by_role("alertdialog").count() == 0
-    assert not [a for a in anfragen if a.startswith("POST")]
+    assert not [a for a in anfragen if a.startswith("POST") and "/api/geraeteprotokoll" not in a]  # der Fahrtenschreiber (#444) darf hochladen
     return n
 
 
@@ -266,7 +266,7 @@ async def test_aendern_gesperrt_lesende_knoepfe_frei_mit_netz_wieder_frei(dienst
         await s.evaluate("() => window.dispatchEvent(new Event('online'))")
         await s.wait_for_function("() => document.querySelector('#leiste')?.hidden !== false || !document.querySelector('#leiste').innerText.includes('Ohne Netz')")
         assert await s.locator("#app button.knopf:disabled, #app button.knapp:disabled, #app button.schalter:disabled").count() == 0
-        assert not [a for a in anfragen if a.startswith("POST")]
+        assert not [a for a in anfragen if a.startswith("POST") and "/api/geraeteprotokoll" not in a]  # der Fahrtenschreiber (#444) darf hochladen
 
 
 # ---- AC-6 und AC-7: Suche im Vorrat ----------------------------------------------------------------------------------

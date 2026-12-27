@@ -37,7 +37,8 @@ async def test_haengende_anfrage_erzeugt_einen_eintrag_der_beim_dienst_ankommt(d
         await huelle_bereit(s)
         netz.haengt = True
         # Eine Anfrage, die der Dienst festhält; der Suchteil ist erfunden und darf nirgends auftauchen.
-        await s.evaluate("() => import('/fahrtenschreiber.js').then((m) => m.messen('/api/stand?q=Mietvertrag-Lindenhof').catch(() => {}))")
+        # Nichts zurückgeben: `evaluate` wartete sonst auf die Antwort der festgehaltenen Anfrage.
+        await s.evaluate("() => { import('/fahrtenschreiber.js').then((m) => { m.messen('/api/stand?q=Mietvertrag-Lindenhof').catch(() => {}); }); }")
         await s.wait_for_function("() => (localStorage.getItem('fahrt.log') || '').includes('haengt')", timeout=(GRENZE - 2) * 1000)
         # Auf dem Gerät steht der Eintrag schon, beim Dienst noch nicht: Er ist ja nicht erreichbar.
         assert not any(art == "haengt" for art, _ in zeilen(dienst))
