@@ -5,7 +5,7 @@ import { setzeTexte, karten as hinweisKarten, ort, rueckfrage, leerstelle, leist
 import { starten as versionStarten, abschnitt as versionAbschnitt } from '/version.js';
 import * as vorrat from '/vorrat.js';
 
-const NAV = ['heute', 'eingang', 'termine', 'personen', 'suche', 'einstellungen'];
+const NAV = ['heute', 'eingang', 'vorgaenge', 'termine', 'personen', 'suche', 'einstellungen'];
 const OFFEN = ['anmelden', 'erstes-geraet'];
 let T = {};
 let angemeldet = false;
@@ -1680,7 +1680,7 @@ function seitePersonen() {
 const RUECKWEGE = [[/^#\/heute$/, 'web.nav.heute'], [/^#\/ueberblick$/, 'web.ueberblick.titel'], [/^#\/eingang(\/wartet)?$/, 'web.nav.eingang'],
   [/^#\/unterhaltung\/\d+(\/nachricht\/\d+)?$/, 'web.person.zurueck_unterhaltung'], [/^#\/termine$/, 'web.nav.termine'],
   [/^#\/termine\/\d+$/, 'web.person.zurueck_termin'], [/^#\/suche$/, 'web.nav.suche'], [/^#\/personen\/\d+$/, 'web.rueckweg.person'],
-  [/^#\/personen$/, 'web.person.zurueck']];
+  [/^#\/personen$/, 'web.person.zurueck'], [/^#\/vorgaenge$/, 'web.nav.vorgaenge']];
 
 function rueckweg(standard) {
   const davor = weg.length > 1 ? weg[weg.length - 2] : '';
@@ -3470,10 +3470,150 @@ function seiteEinstellungen() {
   return el('main', { class: 'personen-seite' }, el('h1', { text: t('web.nav.einstellungen') }), fehler, inhalt);
 }
 
+// ---- Vorgänge (#333, Teil von #296; Entwurf aus #287): Liste mit „Am Zug“ und nächster Frist, daneben der Vorgang ------------
+
+// Der Punkt „neu“ an der Navigation: gibt es irgendwo einen Vorgang mit neuen eingehenden Nachrichten? Er kommt nach dem Zeichnen.
+async function vorgaengeNeuZeigen(nav = document.querySelector('nav')) {
+  try {
+    const link = nav?.querySelector('a[href="#/vorgaenge"]');
+    if (!link) return;
+    const neu = (await holen('/api/vorgaenge')).vorgaenge.some((v) => v.neu > 0);
+    link.querySelector('b.neu')?.remove();
+    link.querySelector('span.nur-sr')?.remove();
+    if (!neu || !link.isConnected) return;
+    link.append(el('b', { class: 'neu', 'aria-hidden': 'true', text: t('web.nav.vorgaenge_neu') }),
+      el('span', { class: 'nur-sr', text: t('web.nav.vorgaenge_neu_sr') }));
+  } catch {
+    // Ohne Punkt bleibt die Navigation, wie sie ist.
+  }
+}
+
+function vorgangZug(v) {
+  if (v.stand === 'erledigt') return t('web.vorgaenge.erledigt');
+  if (v.am_zug.du > 0) return v.am_zug.du > 1 ? fmt(t('web.vorgaenge.am_zug_du_n'), { n: v.am_zug.du }) : t('web.vorgaenge.am_zug_du');
+  return v.am_zug.andere > 0 ? t('web.vorgaenge.am_zug_andere') : '';
+}
+
+function vorgangZeile(v, wahl) {
+  const frist = v.naechste_frist && fmt(t('web.vorgaenge.frist'), { text: v.naechste_frist.text, datum: kurzTag(tagVon(v.naechste_frist.datum)) });
+  const a = el('a', { class: 'vorgang-zeile', href: '#/vorgaenge/' + v.id },
+    el('p', { class: 'kopf' }, el('b', { text: v.name }), ...(v.neu > 0 ? [el('span', { class: 'marke-neu', text: fmt(t('web.vorgaenge.neu'), { n: v.neu }) })] : [])),
+    el('p', { class: 'nebenzeile', text: [vorgangZug(v), frist].filter(Boolean).join(' · ') }));
+  a.addEventListener('click', (ereignis) => {
+    ereignis.preventDefault();
+    history.pushState(null, '', '#/vorgaenge/' + v.id);
+    wahl(v.id);
+  });
+  return el('li', { 'data-vorgang': v.id }, a);
+}
+
+// Die Akte ist Markdown von Claude: Überschriften und „Offen: …“ werden zu Zeilen mit Namen links, fett bleibt fett.
+// Alles wird mit textContent gesetzt, nie als HTML.
+const AKTE_KOPF = /^(?:#{1,6}\s+|[-*]\s+)?(?:\*\*)?([^:*#\d][^:*#]{0,27}?)(?::\*\*|\*\*:|:)(?:\s+(.*)|$)/;
+function inlineText(text) {
+  const teile = [];
+  text.split(/(\*\*[^*]+\*\*)/).forEach((x) => { if (x) teile.push(/^\*\*[^*]+\*\*$/.test(x) ? el('b', { text: x.slice(2, -2) }) : x); });
+  return teile;
+}
+function akteZeilen(text, belegLinks) {
+  const zeilen = [];
+  let letzte = null;
+  for (const roh of text.split('\n').map((z) => z.trim()).filter(Boolean)) {
+    const ueberschrift = /^#{1,6}\s+(.+)$/.exec(roh);
+    const kopf = ueberschrift ? [null, ueberschrift[1].replace(/\*\*/g, '').replace(/:$/, ''), ''] : AKTE_KOPF.exec(roh);
+    if (kopf) {
+      letzte = { name: kopf[1].trim(), teile: kopf[2] ? [kopf[2]] : [] };
+      zeilen.push(letzte);
+    } else if (letzte) letzte.teile.push(roh.replace(/^[-*]\s+/, ''));
+    else zeilen.push({ name: '', teile: [roh.replace(/^[-*]\s+/, '')] });
+  }
+  return zeilen.map((z, i) => el('div', { class: 'akte-zeile' }, el('span', { class: 'akte-name', text: z.name }),
+    el('div', { class: 'akte-wert' }, ...z.teile.map((x) => el('p', {}, ...inlineText(x))), ...(i === zeilen.length - 1 ? belegLinks : []))));
+}
+
+const belegAdresse = (nachricht, unterhaltung) => `#/unterhaltung/${unterhaltung}/nachricht/${nachricht}`;
+
+function vorgangZeitleiste(e) {
+  const wer = e.richtung === 'ausgehend' || e.von?.eigen ? t('web.beleg.dir') : (e.von?.person?.name || e.von?.name || e.von?.wert || '');
+  const kopf = [wer, `${wann(e.zeit)} ${uhrzeit(e.zeit)}`, ...(e.automatisch ? [t('web.vorgaenge.automatisch')] : [])].filter(Boolean).join(' · ');
+  return el('li', {}, kanalKachel(e.kanal), el('div', {}, el('p', { class: 'nebenzeile', text: kopf }),
+    el('p', {}, e.text + ' ', el('a', { class: 'beleg', href: belegAdresse(e.nachricht, e.unterhaltung), text: t('web.vorgaenge.beleg') }))));
+}
+
+function vorgangDetail(v) {
+  const beteiligte = v.beteiligte.map((p) => p.name);
+  const unterhaltungVon = new Map(v.zeitleiste.map((e) => [e.nachricht, e.unterhaltung]));
+  const belegLinks = v.akte ? v.akte.belege.filter((n) => unterhaltungVon.has(n)).map((n) =>
+    el('a', { class: 'beleg', href: belegAdresse(n, unterhaltungVon.get(n)), text: t('web.vorgaenge.beleg') })) : [];
+  const stand = v.akte
+    ? el('section', { class: ['karte', 'stand'], 'data-abschnitt': 'stand' }, el('h2', { text: t('web.vorgaenge.stand_heute') }), ...akteZeilen(v.akte.text,
+      belegLinks.length ? [el('p', { class: 'belege' }, t('web.vorgaenge.belege') + ' ', ...belegLinks.flatMap((l, i) => (i ? [' ', l] : [l])))] : []))
+    : el('section', { class: ['karte', 'stand'], 'data-abschnitt': 'stand' }, el('p', { class: 'leise', text: t('web.vorgaenge.keine_akte') }));
+  return [el('h1', { text: v.name }),
+    el('p', { class: 'klein', text: [fmt(t('web.vorgaenge.angelegt'), { datum: tagKurz(v.angelegt) }),
+      ...(beteiligte.length ? [fmt(t('web.vorgaenge.beteiligte'), { namen: beteiligte.join(', ') })] : [])].join(' · ') }),
+    ...(v.fuer_claude ? [] : [el('p', { class: 'klein', text: t('web.vorgaenge.nicht_fuer_claude') })]),
+    stand,
+    el('section', { 'data-abschnitt': 'zeitleiste' }, el('h2', { text: t('web.vorgaenge.zeitleiste') }),
+      v.zeitleiste.length ? el('ul', { class: 'vorgang-zeitleiste' }, ...v.zeitleiste.map(vorgangZeitleiste))
+        : el('p', { class: 'leise', text: t('web.vorgaenge.zeitleiste_leer') }))];
+}
+
+function seiteVorgaenge(nummer) {
+  const fehler = ort();
+  const liste = el('ul', { class: 'vorgang-liste' });
+  const leer = leerstelle(t('web.vorgaenge.leer'));
+  leer.hidden = true;
+  const detail = el('section', { class: 'detail', 'aria-live': 'polite' });
+  const zurueck = el('a', { class: 'zurueck', href: '#/vorgaenge', text: '‹ ' + t('web.nav.vorgaenge') });
+  const wurzel = el('main', { class: ['geteilt', 'vorgaenge-seite'] },
+    el('div', { class: 'eingang-seite' }, el('h1', { text: t('web.nav.vorgaenge') }), el('p', { class: 'leise', text: t('web.vorgaenge.untertitel') }), fehler, liste, leer),
+    detail);
+  let gewaehlt = '';
+  const breit = () => matchMedia('(min-width: 1100px)').matches;
+  async function wahl(id) {
+    gewaehlt = String(id);
+    for (const li of liste.children) {
+      if (li.dataset.vorgang === gewaehlt) li.firstChild.setAttribute('aria-current', 'true');
+      else li.firstChild.removeAttribute('aria-current');
+    }
+    wurzel.dataset.detail = '1';
+    try {
+      const { vorgang } = await holen('/api/vorgaenge/' + id);
+      if (gewaehlt !== String(id)) return;  // inzwischen ein anderer gewählt
+      detail.replaceChildren(zurueck, ...vorgangDetail(vorgang));
+      document.title = vorgang.name;
+      fehler.leeren();
+      // Geöffnet: ab jetzt zählt „neu“ von hier an; nur in der Inbox gemerkt, an den Quellen wird nichts markiert.
+      if (!ohneNetz) senden(`/api/vorgaenge/${id}/geoeffnet`, {}).then(() => {
+        liste.querySelector(`li[data-vorgang="${id}"] .marke-neu`)?.remove();
+        vorgaengeNeuZeigen();
+      }, () => {});
+    } catch {
+      fehler.fehler(t('web.vorgaenge.fehler'));
+    }
+  }
+  async function laden() {
+    try {
+      const { vorgaenge } = await holen('/api/vorgaenge');
+      fehler.leeren();
+      liste.replaceChildren(...vorgaenge.map((v) => vorgangZeile(v, wahl)));
+      leer.hidden = vorgaenge.length > 0;
+      const erster = nummer || (breit() && vorgaenge.length ? String(vorgaenge[0].id) : '');
+      if (erster) wahl(erster);
+    } catch {
+      fehler.fehler(t('web.fehler'));
+    }
+  }
+  laden();
+  return wurzel;
+}
+
 // Symbole der Leiste (Gestaltung A): Strichzeichnungen im Raster 24, in der Schriftfarbe, ohne eigene Farbe.
 const SYMBOLE = {
   heute: [['circle', { cx: 12, cy: 12, r: 4.2 }], ['path', { d: 'M12 2.5v2.3M12 19.2v2.3M2.5 12h2.3M19.2 12h2.3M5.3 5.3l1.6 1.6M17.1 17.1l1.6 1.6M18.7 5.3l-1.6 1.6M6.9 17.1l-1.6 1.6' }]],
   eingang: [['path', { d: 'M3.5 13.5 6 5h12l2.5 8.5V19H3.5z' }], ['path', { d: 'M3.5 13.5h5l1.2 2.3h4.6l1.2-2.3h5' }]],
+  vorgaenge: [['path', { d: 'M12 3.5 20.5 12 12 20.5 3.5 12z' }], ['path', { d: 'M12 8.5 15.5 12 12 15.5 8.5 12z' }]],
   termine: [['rect', { x: 3.5, y: 5, width: 17, height: 15, rx: 3 }], ['path', { d: 'M3.5 10h17M8 3v4M16 3v4' }]],
   personen: [['circle', { cx: 12, cy: 8.5, r: 3.8 }], ['path', { d: 'M4.5 20c.8-4 3.8-6 7.5-6s6.7 2 7.5 6' }]],
   suche: [['circle', { cx: 10.5, cy: 10.5, r: 6.5 }], ['path', { d: 'm15.5 15.5 5 5' }]],
@@ -3536,9 +3676,11 @@ function rahmen(aktiv, rest, unterpunkt) {
   requestAnimationFrame(() => {
     leistePruefen();
     stoerungZeigen(nav);
+    vorgaengeNeuZeigen(nav);
   });
   const inhalt = aktiv === 'heute' ? seiteHeute() : aktiv === 'ueberblick' ? seiteUeberblick() : aktiv === 'eingang' ? seiteGeteilt(rest === 'wartet' ? rest : '')
     : aktiv === 'termine' ? (/^\d+$/.test(rest ?? '') ? seiteTermin(rest) : seiteTermine())
+      : aktiv === 'vorgaenge' ? seiteVorgaenge(/^\d+$/.test(rest ?? '') ? rest : '')
       : aktiv === 'personen' ? (/^\d+$/.test(rest ?? '') ? seitePerson(rest) : seitePersonen())
         : aktiv === 'suche' ? seiteSuche()
           : aktiv === 'einstellungen' ? (rest === 'gelernt' ? seiteGelernt() : rest !== 'ausgang' ? seiteEinstellungen()

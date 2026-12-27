@@ -64,7 +64,7 @@ VORGANG_NAME = 80  # Zeichen des Namens eines Vorgangs
 VORGANG_ANLASS = 200  # Zeichen des Anlasses, mit dem ein Vorgang schon auf eine einzige Nachricht hin entsteht
 AKTE_TEXT = 6000  # Zeichen einer Akte (Markdown)
 AKTE_ARTEN = ("person", "vorgang")
-VORGANG_NEU_TAGE = 7  # „neu“ in der Liste Vorgänge: eingehende Nachrichten dieser letzten Tage (eine Lesemarke gibt es noch nicht)
+VORGANG_NEU_TAGE = 7  # „neu“ in der Liste Vorgänge: eingehende Nachrichten dieser letzten Tage, solange der Vorgang nie geöffnet wurde (sonst ab der Lesemarke, #333)
 VORGANG_MINDEST_BELEGE = 2  # ohne ausdrücklichen Anlass braucht ein neuer Vorgang so viele verschiedene Nachrichten
 ANTWORT_BEANTWORTET = ("ja", "teilweise", "nein")
 ANTWORT_REAKTIONEN = ("zusage", "absage", "rueckfrage", "info", "abwesend", "zustellfehler", "eingangsbestaetigung")
@@ -730,6 +730,11 @@ SCHEMA = (
     ALTER TABLE bewertungen ADD COLUMN spaeter_bis TEXT;
     ALTER TABLE bewertungen ADD COLUMN vertretung TEXT;
     """,
+    # Stufe 45 (Seite Vorgänge, #333 von #296): Lesemarke je Vorgang = Zeitpunkt, an dem der Betreiber ihn zuletzt geöffnet hat.
+    # Sie liegt nur hier, nie an den Quellen; „neu“ zählt eingehende Nachrichten danach.
+    """
+    ALTER TABLE vorgaenge ADD COLUMN gelesen TEXT;
+    """,
 )
 MITTEILUNG_ANLAESSE = ("ueberblick", "person", "quelle")  # Anlässe mit eigenem Schalter unter Setup (#27)
 SPAETER_HOECHSTENS_TAGE = 366  # „Später“ höchstens ein Jahr voraus, auch über einen Schalttag (#206)
@@ -969,6 +974,7 @@ class Speicher:
             self.db.executescript("BEGIN;" + SCHEMA[nummer] + f"PRAGMA user_version = {nummer + 1}; COMMIT;")
         self._vorab = any(r[1] == "spaeter_bis" for r in self.db.execute("PRAGMA table_info(bewertungen)"))  # Stufe 44 (#294), sonst keine Angaben für „Später bis“ und Vertretung
         self._hinweis = len(SCHEMA) >= 42  # ohne Stufe 42 (nur in Tests mit verkürztem Schema) kein Hinweis in der Bewertung (#309)
+        self._lesemarke = len(SCHEMA) >= 45  # ohne Stufe 45 (nur in Tests mit verkürztem Schema) keine Lesemarke der Vorgänge (#333)
         self._wissen = len(SCHEMA) >= 38  # ohne Stufe 38 (nur in Tests mit verkürztem Schema) weder Vorgang noch Auszug in der Anzeige (#310)
         self._akten_neu = len(SCHEMA) >= 40  # ohne Stufe 40 (nur in Tests mit verkürztem Schema) keine Akten bei Zusammenführung (#315)
         self._abgleich = len(SCHEMA) >= 5  # ohne Stufe 5 (nur in Tests mit verkürztem Schema) kein Abgleich mit LinkedIn
@@ -2420,6 +2426,7 @@ class Speicher:
         """Eine Zeile der Liste Vorgänge: Name, neu, Am Zug, nächste Frist, letzte Änderung; für den Betreiber ungefiltert."""
         zeilen = self._wissen_zeilen("e.vorgang_id = ?", (v["id"],))
         grenze = (datetime.fromisoformat(jetzt.replace("Z", "+00:00")) - timedelta(days=VORGANG_NEU_TAGE)).strftime("%Y-%m-%dT%H:%M:%SZ")
+        gelesen = self.db.execute("SELECT gelesen FROM vorgaenge WHERE id = ?", (v["id"],)).fetchone()[0] if self._lesemarke else None
         erledigt = v["stand"] == "erledigt"
         zug, frist = ({"du": 0, "andere": 0}, None) if erledigt else self._am_zug_und_frist(
             {z["unterhaltung_id"] for z in zeilen} | {r[0] for r in self.db.execute(
@@ -2431,7 +2438,7 @@ class Speicher:
             claude = False
         return {"id": v["id"], "name": v["name"], "stand": v["stand"], "angelegt": v["angelegt"], "fuer_claude": claude,
                 "nachrichten": len(zeilen), "unterhaltungen": len({z["unterhaltung_id"] for z in zeilen}),
-                "neu": sum(1 for z in zeilen if z["richtung"] == "eingehend" and grenze <= z["zeit"] <= jetzt),
+                "neu": sum(1 for z in zeilen if z["richtung"] == "eingehend" and z["zeit"] <= jetzt and (z["zeit"] > gelesen if gelesen else z["zeit"] >= grenze)),
                 "am_zug": zug, "naechste_frist": frist,
                 "letzte_aenderung": max([z["zeit"] for z in zeilen] + [z["extrakt_am"] for z in zeilen] + ([akte["am"]] if akte else []) + [v["angelegt"]])}
 
@@ -2450,6 +2457,15 @@ class Speicher:
         Ein erledigter Vorgang hat weder Am Zug noch Frist. Nichts Schreibendes, kein Weg für Claude."""
         jetzt = jetzt or _jetzt()
         return self._liste_ordnen([self._vorgang_zeile(v, jetzt) for v in self.vorgaenge()])
+
+    def vorgang_geoeffnet(self, vorgang_id: int, jetzt: str | None = None) -> dict:
+        """Der Betreiber hat den Vorgang geöffnet (#333): setzt die Lesemarke, ab der „neu“ zählt. Sie liegt nur im Speicher; an den
+        Quellen wird nichts markiert. Unbekannt: `unbekannt`. Antwort: die Zeile wie in der Liste."""
+        v = self.vorgang(vorgang_id)
+        jetzt = jetzt or _jetzt()
+        with self._schreiben() as db:
+            db.execute("UPDATE vorgaenge SET gelesen = ? WHERE id = ?", (jetzt, v["id"]))
+        return self._vorgang_zeile(self.vorgang(vorgang_id), jetzt)
 
     def _akte_oder_nichts(self, art: str, gegenstand: int) -> dict | None:
         try:
