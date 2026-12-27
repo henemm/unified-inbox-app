@@ -1,0 +1,252 @@
+<!DOCTYPE html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Entwürfe #406 Vorgänge</title><style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:#d9ddd6;font:15px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif;color:#1A2521;padding:24px}
+.frame{background:#F2F4F0;overflow:hidden;position:relative;margin:0 0 40px;width:1280px;height:860px;display:grid;grid-template-columns:244px 440px 1fr}
+.frame.breit{grid-template-columns:244px 1fr}
+nav{margin:12px;background:rgba(255,255,255,.74);border:1px solid rgba(26,37,33,.11);border-radius:22px;padding:18px 10px;box-shadow:0 10px 30px rgba(26,37,33,.16)}
+nav a{display:flex;gap:12px;align-items:center;padding:10px 14px;border-radius:12px;color:#4C5752;font-weight:600;font-size:15px;text-decoration:none}
+nav a i{width:18px;height:18px;border:1.8px solid currentColor;border-radius:5px;display:inline-block}
+nav a.an{color:#1F6F5B;background:#dce8e3}
+nav a b{font-size:11px;color:#fff;background:#1F6F5B;border-radius:8px;padding:1px 7px;margin-left:auto}
+nav a b.grau{background:#E3EFEA;color:#1F6F5B}
+nav hr{border:0;border-top:1px solid #D3D9D0;margin:10px 8px}
+.spalte{padding:26px 20px 0;overflow:hidden;border-right:1px solid #D3D9D0}
+.detail{padding:26px 28px 0;overflow:hidden}
+h1{font-size:27px;font-weight:700;margin:0 0 4px}
+h2{font-size:22px;font-weight:700;margin:0 0 4px}
+.unter{font-size:13px;color:#4C5752;margin-bottom:14px}
+h3{font-size:13.5px;font-weight:700;color:#4C5752;margin:16px 2px 8px;display:flex;justify-content:space-between}
+.vk{background:#fff;border:1px solid #D3D9D0;border-radius:14px;padding:11px 13px;margin-bottom:8px}
+.vk.an{border:2px solid #1F6F5B;background:#f7fbf9}
+.vk .t{font-weight:700;display:flex;justify-content:space-between;gap:8px;align-items:baseline}
+.vk .s{font-size:13.5px;margin-top:3px}
+.vk .s:before{content:"✦ ";color:#1F6F5B}
+.vk .z{font-size:12px;color:#4C5752;margin-top:5px;display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.m{font-size:12px;font-weight:600;border-radius:8px;padding:1px 7px;background:#E3EFEA;color:#1F6F5B;white-space:nowrap}
+.m.du{background:#fbe9c8;color:#7a4b00}
+.m.frist{background:#f6dfda;color:#A1260F}
+.m.grau{background:#eef1ec;color:#4C5752}
+.m.neu{background:#1F6F5B;color:#fff}
+.kn{display:inline-flex;gap:3px}
+.kn span{font:700 10px system-ui;background:#E3EFEA;color:#1F6F5B;border-radius:6px;padding:1px 5px}
+.sammel{background:#fff;border:1px dashed #b9c2bc;border-radius:14px;padding:10px 13px;font-size:14px;color:#4C5752;margin-bottom:8px}
+.sammel b{color:#1A2521}
+.karte{background:#fff;border:1px solid #c9d6cf;border-radius:16px;padding:15px 17px;margin:0 0 12px;box-shadow:0 4px 14px rgba(26,37,33,.06)}
+.karte.ton{background:#f3f8f5;border-color:#b9cdc4}
+.kopf{font:700 13px system-ui;color:#1F6F5B;margin-bottom:7px;display:flex;justify-content:space-between}
+.karte dl{display:grid;grid-template-columns:118px 1fr;gap:6px 12px;font-size:14.5px}
+.karte dt{color:#4C5752}
+.knoepfe{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.k{border:1px solid #4C5752;border-radius:12px;padding:8px 13px;font-weight:600;font-size:14px;background:#fff;color:#1F6F5B}
+.k.p{background:#1F6F5B;color:#fff;border-color:#1F6F5B}
+.lnk{color:#1F6F5B;text-decoration:underline;font-size:12px}
+.entwurf{white-space:pre-line;font-size:14px;background:#fff;border:1px solid #D3D9D0;border-radius:10px;padding:10px 12px;margin-top:6px}
+.strom li{display:grid;grid-template-columns:46px 1fr;gap:10px;padding:9px 0;border-top:1px solid #D3D9D0;font-size:14px;list-style:none}
+.kachel{width:46px;height:42px;border-radius:10px;background:#E3EFEA;color:#1F6F5B;font:700 13px system-ui;display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1.1}
+.kachel small{font-size:9px;font-weight:600}
+.wz{font-size:12px;color:#4C5752}
+.aus:before{content:"✦ ";color:#1F6F5B}
+.raster{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0 12px}
+.chip{background:#fff;border:1px solid #D3D9D0;border-radius:20px;padding:3px 10px;font-size:13px}
+.chip small{color:#4C5752}
+.liste li{list-style:none;font-size:14px;padding:4px 0;display:flex;justify-content:space-between;gap:10px}
+.frage{display:flex;gap:8px;margin-top:4px}
+.frage div{flex:1;border:1px solid #4C5752;border-radius:12px;padding:8px 12px;font-size:14px;color:#1A2521;background:#fff}
+.antw{margin-top:8px;font-size:14px;background:#E3EFEA;border-radius:10px;padding:8px 11px}
+.band{background:#E3EFEA;border:1px solid #b9cdc4;border-radius:12px;padding:8px 12px;font-size:13.5px;margin-bottom:12px}
+.brett{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-top:6px}
+.brett h3{margin-top:4px}
+.bk{background:#fff;border:1px solid #D3D9D0;border-radius:14px;padding:10px 12px;margin-bottom:8px;font-size:13.5px}
+.bk b{display:block;font-size:14.5px;margin-bottom:2px}
+.bk .s:before{content:"✦ ";color:#1F6F5B}
+.bk .z{font-size:12px;color:#4C5752;margin-top:5px}
+.bk.nf{border:2px solid #d9a441;background:#fffaf0}
+.bk.ruhe{opacity:.8;border-style:dashed}
+.bk.fertig{background:#f6f7f5;color:#4C5752}
+.heute{padding:28px 40px;overflow:hidden}
+.heute .raster{grid-template-columns:1.25fr 1fr;gap:18px;margin-top:14px}
+.hz{display:grid;grid-template-columns:1fr auto;gap:2px 10px;padding:10px 0;border-top:1px solid #D3D9D0;font-size:14.5px}
+.hz small{grid-column:1/3;font-size:12.5px;color:#4C5752}
+</style></head><body>
+
+<!-- ============ Konzept A: Arbeitsplatz ============ -->
+<div class="frame" id="a">
+<nav>
+<a class="an"><i></i>Vorgänge<b>3</b></a>
+<a><i></i>Today</a>
+<a><i></i>Unsortiert<b class="grau">6</b></a>
+<a><i></i>Meets</a>
+<a><i></i>People</a>
+<a><i></i>Suche</a>
+<a><i></i>Setup</a>
+</nav>
+<div class="spalte">
+<h1>Vorgänge</h1>
+<div class="unter">Deine Startseite. Neue Nachrichten landen in ihrem Vorgang.</div>
+<h3>Du bist dran <span>3</span></h3>
+<div class="vk an"><div class="t">Büroumbau Nordlicht <span class="m neu">2 neu</span></div>
+<div class="s">Albers fragt nach der Bauleitung; Vertrag liegt zur Unterschrift da.</div>
+<div class="z"><span class="m frist">bis 3.1.</span><span class="kn"><span>E-Mail</span><span>LinkedIn</span></span>Entwurf bereit</div></div>
+<div class="vk"><div class="t">Umzug Büro Hafenstraße 12 <span class="m neu">4 neu</span></div>
+<div class="s">Mehmet will Do 16 Uhr zur Begehung; Umzugsfirma nur über Vertretung erreichbar.</div>
+<div class="z"><span class="m frist">Umzug 1.2.</span><span class="kn"><span>E-Mail</span><span>WhatsApp</span><span>Signal</span></span></div></div>
+<div class="vk"><div class="t">Kita-Platz Mila <span class="m neu">1 neu</span></div>
+<div class="s">Kita nennt Öffnungszeiten, aber nicht die Kosten.</div>
+<div class="z"><span class="kn"><span>E-Mail</span><span>iMessage</span></span></div></div>
+<h3>Andere sind dran <span>2</span></h3>
+<div class="vk"><div class="t">Lindenhof Fassade</div>
+<div class="z">Jonas schickt Mengenliste bis Fr · <span class="kn"><span>E-Mail</span><span>WhatsApp</span></span></div></div>
+<div class="vk"><div class="t">Jahresabschluss 2026</div>
+<div class="z">Steuerbüro meldet sich nach Eingang der Unterlagen</div></div>
+<div class="sammel"><b>Ohne Vorgang · 6</b> – einzelne Nachrichten, ✦ nichts davon braucht dich</div>
+<div class="sammel"><b>Rundschreiben und Meldungen · 14</b></div>
+</div>
+<div class="detail">
+<h2>Büroumbau Nordlicht</h2>
+<div class="unter">Dr. Svenja Hartmann, Dr. Jens Albers · E-Mail und LinkedIn</div>
+<div class="karte ton"><div class="kopf">✦ Du bist dran <span class="m frist">Vertrag bis 3.1.</span></div>
+<dl><dt>Jetzt</dt><dd>Rückfrage von Dr. Albers beantworten: Bauleitung ist nicht in den 48.600 €, sie läuft nach Aufwand.</dd>
+<dt>Danach</dt><dd>Planungsvertrag prüfen und unterschrieben zurück.</dd></dl>
+<div class="entwurf">✦ Entwurf an Dr. Jens Albers (E-Mail)
+Sehr geehrter Herr Dr. Albers, die Bauleitung ist nicht in der Pauschale enthalten, wir rechnen sie nach Aufwand ab. Beginnen könnten wir ab …</div>
+<div class="knoepfe"><span class="k p">Ansehen und senden …</span><span class="k">Bearbeiten</span><span class="k">Später</span></div></div>
+<h3>Neu seit gestern</h3>
+<ul class="strom">
+<li><span class="kachel">@<small>E-Mail</small></span><div><div class="wz">Dr. Svenja Hartmann · heute 16:45</div><div class="aus">Schickt den Planungsvertrag zur Unterschrift.</div></div></li>
+<li><span class="kachel">@<small>E-Mail</small></span><div><div class="wz">Dr. Jens Albers · heute 15:20</div><div class="aus">Fragt, ob die Bauleitung in den 48.600 € steckt und ab wann ihr beginnen könnt.</div></div></li>
+<li><span class="kachel">in<small>LinkedIn</small></span><div><div class="wz">Dr. Svenja Hartmann · heute 09:05</div><div class="aus">Geschäftsführung hat intern grünes Licht gegeben.</div></div></li>
+</ul>
+</div>
+</div>
+
+<!-- ============ Konzept B: Gedächtnis ============ -->
+<div class="frame" id="b">
+<nav>
+<a><i></i>Today</a>
+<a><i></i>Inbox</a>
+<a class="an"><i></i>Vorgänge</a>
+<a><i></i>Meets</a>
+<a><i></i>People</a>
+<a><i></i>Suche</a>
+<a><i></i>Setup</a>
+</nav>
+<div class="spalte">
+<h1>Vorgänge</h1>
+<div class="unter">✦ Alles zu einem Thema, egal über welchen Kanal</div>
+<div class="vk an"><div class="t">Büroumbau Nordlicht <span class="kn"><span>E-Mail</span><span>LinkedIn</span></span></div>
+<div class="s">Angebot liegt bei der Kanzlei, Vertrag zur Unterschrift da.</div>
+<div class="z">2 Personen · 8 Nachrichten · 3 Unterlagen</div></div>
+<div class="vk"><div class="t">Umzug Büro Hafenstraße 12 <span class="kn"><span>E-Mail</span><span>WhatsApp</span><span>Signal</span></span></div>
+<div class="s">Schlüssel am Fr, Angebot der Umzugsfirma fehlt.</div>
+<div class="z">4 Personen · 11 Nachrichten</div></div>
+<div class="vk"><div class="t">Kita-Platz Mila <span class="kn"><span>E-Mail</span><span>iMessage</span><span>WhatsApp</span></span></div>
+<div class="s">Platz ab März zugesagt, Kosten offen.</div>
+<div class="z">3 Personen · 9 Nachrichten · 1 Unterlage</div></div>
+<div class="vk"><div class="t">Lindenhof Fassade <span class="kn"><span>E-Mail</span><span>WhatsApp</span></span></div>
+<div class="s">Mengenliste kommt bis Fr, Nachtrag eingereicht.</div>
+<div class="z">3 Personen · 12 Nachrichten · 2 Termine</div></div>
+<div class="vk"><div class="t">Oma Renate wird 70 <span class="kn"><span>WhatsApp</span><span>Signal</span><span>iMessage</span></span></div>
+<div class="s">Gasthof für 24 Personen reserviert, Geschenk offen.</div>
+<div class="z">5 Personen · 16 Nachrichten</div></div>
+<div class="band">✦ Neu zugeordnet: <b>LinkedIn-Nachricht von Dr. Hartmann</b> → Büroumbau Nordlicht. <span class="lnk">Passt</span> · <span class="lnk">Gehört nicht dazu</span></div>
+</div>
+<div class="detail">
+<h2>Büroumbau Nordlicht</h2>
+<div class="chips"><span class="chip">Dr. Svenja Hartmann <small>E-Mail, LinkedIn</small></span><span class="chip">Dr. Jens Albers <small>E-Mail</small></span><span class="chip">seit 23. Dez.</span></div>
+<div class="raster">
+<div class="karte"><div class="kopf">✦ Vereinbart</div>
+<ul class="liste"><li>Pauschale 48.600 € netto <span class="lnk">Beleg</span></li><li>Bauleitung nach Aufwand <span class="lnk">Beleg</span></li><li>Grünes Licht der Geschäftsführung <span class="lnk">Beleg</span></li></ul>
+<div class="kopf" style="margin-top:10px">✦ Offen</div>
+<ul class="liste"><li>Baubeginn nennen</li><li>Wunsch: auch die 2. Etage</li></ul></div>
+<div class="karte"><div class="kopf">Unterlagen</div>
+<ul class="liste"><li>Angebot 2027-014.pdf <span class="wz">von dir</span></li><li>Grundriss 1. Etage.pdf <span class="wz">Hartmann</span></li><li>Planungsvertrag Entwurf.pdf <span class="wz">Hartmann</span></li></ul>
+<div class="kopf" style="margin-top:10px">Termine</div>
+<ul class="liste"><li>Begehung 1. Etage <span class="wz">Do 7.1., 10:00</span></li></ul></div>
+</div>
+<div class="karte ton"><div class="kopf">Frag Claude zu diesem Vorgang</div>
+<div class="frage"><div>Was hatte ich zur Bauleitung geschrieben?</div><span class="k p">Fragen</span></div>
+<div class="antw">✦ Im Angebot vom 26.12.: „die Bauleitung rechnen wir nach Aufwand ab“, also nicht in den 48.600 €. <span class="lnk">Beleg</span></div></div>
+<h3>Verlauf über alle Kanäle</h3>
+<ul class="strom">
+<li><span class="kachel">@<small>E-Mail</small></span><div><div class="wz">Dr. Jens Albers · heute 15:20</div><div class="aus">Fragt nach Bauleitung und Baubeginn.</div></div></li>
+<li><span class="kachel">in<small>LinkedIn</small></span><div><div class="wz">Dr. Svenja Hartmann · heute 09:05</div><div class="aus">Geschäftsführung hat grünes Licht gegeben.</div></div></li>
+</ul>
+</div>
+</div>
+
+<!-- ============ Konzept C: Zustand und Nachfassen ============ -->
+<div class="frame breit" id="c">
+<nav>
+<a><i></i>Today<b>3</b></a>
+<a><i></i>Inbox</a>
+<a class="an"><i></i>Vorgänge</a>
+<a><i></i>Meets</a>
+<a><i></i>People</a>
+<a><i></i>Suche</a>
+<a><i></i>Setup</a>
+</nav>
+<div class="detail">
+<h1>Vorgänge</h1>
+<div class="unter">✦ Claude hält den Stand jedes Vorgangs und sagt, wann du nachfassen solltest. Du änderst mit einem Tipp.</div>
+<div class="brett">
+<div><h3>Du bist dran <span>2</span></h3>
+<div class="bk"><b>Büroumbau Nordlicht</b><div class="s">Rückfrage von Albers beantworten, Vertrag unterschreiben.</div><div class="z"><span class="m frist">bis 3.1.</span> · seit heute</div></div>
+<div class="bk"><b>Umzug Büro Hafenstraße 12</b><div class="s">Begehung mit Mehmet bestätigen, Grundriss schicken.</div><div class="z">seit heute</div></div>
+</div>
+<div><h3>Andere sind dran <span>3</span></h3>
+<div class="bk nf"><b>Angebot Umzugsfirma</b><div class="s">Seit 6 Tagen keine Antwort, Umzug in 5 Wochen.</div><div class="z"><span class="m du">Nachfassen fällig</span></div>
+<div class="knoepfe" style="margin-top:8px"><span class="k p">Entwurf ansehen</span><span class="k">Noch warten</span></div></div>
+<div class="bk"><b>Lindenhof Fassade</b><div class="s">Jonas schickt Mengenliste.</div><div class="z">zugesagt bis Fr · nachfassen ab Sa</div></div>
+<div class="bk"><b>Jahresabschluss 2026</b><div class="s">Steuerbüro prüft die Unterlagen.</div><div class="z">seit 3 Tagen · nachfassen ab 8.1.</div></div>
+</div>
+<div><h3>Ruht <span>1</span></h3>
+<div class="bk ruhe"><b>Oma Renate wird 70</b><div class="s">Geschenk erst nach Feier-Planung klären.</div><div class="z">ruht bis 15.1. (von dir gesetzt)</div></div>
+</div>
+<div><h3>Erledigt <span>2</span></h3>
+<div class="bk fertig"><b>Schlüsselübergabe</b><div class="z">Fr 10:00 vereinbart</div></div>
+<div class="bk"><b>Kita-Platz Mila</b><div class="s">Kosten beantwortet, nichts mehr offen.</div><div class="z"><span class="m">Claude meint: erledigt</span></div>
+<div class="knoepfe" style="margin-top:8px"><span class="k p">Ja, erledigt</span><span class="k">Noch offen</span></div></div>
+</div>
+</div>
+</div>
+</div>
+
+<div class="frame breit" id="c2">
+<nav>
+<a class="an"><i></i>Today<b>3</b></a>
+<a><i></i>Inbox</a>
+<a><i></i>Vorgänge</a>
+<a><i></i>Meets</a>
+<a><i></i>People</a>
+<a><i></i>Suche</a>
+<a><i></i>Setup</a>
+</nav>
+<div class="heute">
+<h1>Today</h1>
+<div class="unter">Sonntag, 27. Dezember</div>
+<div class="raster">
+<div>
+<div class="karte"><div class="kopf">✦ Heute dran · 3 Vorgänge</div>
+<div class="hz"><b>Büroumbau Nordlicht</b><span class="m frist">bis 3.1.</span><small>Albers antworten (Bauleitung nach Aufwand), dann Vertrag prüfen · Entwurf bereit</small></div>
+<div class="hz"><b>Umzug Büro Hafenstraße 12</b><span class="m du">Do 16 Uhr</span><small>Begehung mit Mehmet bestätigen, Grundriss schicken</small></div>
+<div class="hz"><b>Angebot Umzugsfirma</b><span class="m du">nachfassen</span><small>6 Tage ohne Antwort; ✦ Entwurf an die Vertretung liegt bereit</small></div>
+</div>
+<div class="karte"><div class="kopf">✦ Stimmt das noch?</div>
+<div class="hz"><b>Kita-Platz Mila</b><span class="m">erledigt?</span><small>Die Kita hat die Kosten genannt; offen war nur das.</small></div>
+<div class="knoepfe"><span class="k p">Ja, erledigt</span><span class="k">Noch offen</span></div></div>
+</div>
+<div>
+<div class="karte"><div class="kopf">Du wartest auf</div>
+<div class="hz"><span>Jonas Albrecht · Mengenliste</span><span class="wz">bis Fr</span></div>
+<div class="hz"><span>Steuerbüro · Rückmeldung</span><span class="wz">3 Tage</span></div>
+<div class="hz"><span>Dr. Hartmann · Beauftragung</span><span class="wz">nach Vertrag</span></div>
+</div>
+<div class="karte"><div class="kopf">Termine heute</div>
+<div class="hz"><span>keine</span><span></span></div></div>
+</div>
+</div>
+</div>
+</div>
+
+</body></html>
