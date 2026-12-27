@@ -4458,7 +4458,7 @@ class Speicher:
 
     def _ordnung(self, teile: dict, jetzt: str, anzahl: int, fuer_claude: bool) -> dict:
         """Der Eingang nach Dringlichkeit (#293, Entwurf A): {meldung, braucht_dich, antworten, zur_kenntnis, sammel, uebrige},
-        je {zahl, unterhaltungen} (meldung vollständig, die übrigen höchstens ein Abschnitt). Maßgeblich ist die Einschätzung
+        je {zahl, unterhaltungen} (höchstens ein Abschnitt), dazu `neueste` (alles nach Zeit, #357). Maßgeblich ist die Einschätzung
         von Claude, solange sie die neueste Nachricht kannte; sonst, und für Rundschreiben nach Listen-Kennzeichen immer, die
         Einteilung aus festen Regeln. `zur_kenntnis` und `sammel` tragen `beispiele` (Kurzfassungen von Claude, höchstens 2) und
         `unbewertet` (Zeilen ohne Bewertung von Claude); `sammel` zusätzlich `wichtig` (Zeilen, die Claude für wichtig hält)."""
@@ -4469,22 +4469,36 @@ class Speicher:
                 ziel = "sammel" if name == "rundschreiben" else self._ORDNUNG_CLAUDE[b["einschaetzung"]] if b else self._ORDNUNG_REGELN[name]
                 if ziel == "meldung" and not fuer_claude and self._abgehakt(z["id"]):
                     ziel = "sammel"  # Erledigt an einer Meldung: sie steht nicht mehr unter „Braucht dich“ (#360)
-                if b and ziel == "sammel" and name in ("wartet", "persoenlich_neu") and self._betreiber_persoenlich(z):
-                    ziel = self._ORDNUNG_REGELN[name]  # der Betreiber hat entschieden: bleibt persönlich
+                werbung = False
+                if b and ziel == "sammel" and name in ("wartet", "persoenlich_neu"):
+                    if b["einschaetzung"] == "rundschreiben" and z["art"] == "direkt":
+                        ziel, werbung = self._ORDNUNG_REGELN[name], True  # direkte Nachricht: nie in der Sammelzeile, Marke „Werbung laut Claude“ (#357)
+                    elif self._betreiber_persoenlich(z):
+                        ziel = self._ORDNUNG_REGELN[name]  # der Betreiber hat entschieden: bleibt persönlich
                 wichtig = not fuer_claude and bool(self._wichtig(z["id"]) or (b and b["wichtig"]))
-                gruppen[ziel].append((z, b, name, wichtig))
+                gruppen[ziel].append((z, b, name, wichtig, werbung))
         ergebnis = {}
+        # „Neueste zuerst“ (#357): alles in einer Liste streng nach Zeit, die Einordnung als Marke an der Zeile (`einordnung`,
+        # `wichtig_claude`); die Gruppen unten bleiben die Ansicht nach Dringlichkeit.
+        alle = sorted(((z, b, name, w, ziel, wb) for ziel, es in gruppen.items() for z, b, name, w, wb in es),
+                      key=lambda e: (e[0]["letzte_zeit"], e[0]["id"]), reverse=True)
+        ergebnis["neueste"] = {"zahl": len(alle), "unterhaltungen": [
+            self._unterhaltung_aus(z, fuer_claude, jetzt) | {"wartet_auf_dich": name == "wartet"}
+            | ({} if fuer_claude else {"einordnung": "sammel_claude" if wb or (b and b["einschaetzung"] == "rundschreiben") else "meldung" if b and b["einschaetzung"].startswith("meldung") else ziel,
+                                       "wichtig_claude": bool(b and b["wichtig"])})
+            for z, b, name, _, ziel, wb in alle[:anzahl]]}
         for ziel, eintraege in gruppen.items():
             eintraege.sort(key=lambda e: (e[0]["letzte_zeit"], e[0]["id"]), reverse=True)
             eintraege.sort(key=lambda e: not e[3])  # wichtige zuerst, sonst die Zeitfolge (stabil)
-            sichtbar = eintraege if ziel == "meldung" else eintraege[:anzahl]
+            sichtbar = eintraege[:anzahl]  # auch die Meldungen werden wie die anderen Gruppen gekürzt (#357)
             ergebnis[ziel] = {"zahl": len(eintraege), "unterhaltungen": [
-                self._unterhaltung_aus(z, fuer_claude, jetzt) | {"wartet_auf_dich": name == "wartet"} for z, _, name, _ in sichtbar]}
+                self._unterhaltung_aus(z, fuer_claude, jetzt) | {"wartet_auf_dich": name == "wartet"}
+                | ({"werbung_claude": True} if wb else {}) for z, _, name, _, wb in sichtbar]}
             if ziel in ("zur_kenntnis", "sammel"):
-                ergebnis[ziel] |= {"beispiele": [b["kurzfassung"] for _, b, _, _ in eintraege if b][:2],
-                                   "unbewertet": sum(b is None for _, b, _, _ in eintraege)}
+                ergebnis[ziel] |= {"beispiele": [b["kurzfassung"] for _, b, *_ in eintraege if b][:2],
+                                   "unbewertet": sum(b is None for _, b, *_ in eintraege)}
             if ziel == "sammel":
-                ergebnis[ziel]["wichtig"] = sum(w for *_, w in eintraege)
+                ergebnis[ziel]["wichtig"] = sum(e[3] for e in eintraege)
         return ergebnis
 
     def ausgeblendet(self, kanal: str | None = None, art: str | None = None, wartet: bool = False, tage: int | None = None,

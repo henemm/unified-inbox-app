@@ -50,7 +50,7 @@ def b(monat):
 def test_ordnung_ohne_bewertung_folgt_den_festen_regeln_und_verliert_nichts(b):
     speicher, alt = b
     o = alt["ordnung"]
-    assert set(o) == set(GRUPPEN)
+    assert set(o) == set(GRUPPEN) | {"neueste"}
     assert _ids(o["braucht_dich"]) == _ids(alt["wartet"]) and _ids(o["uebrige"]) == _ids(alt["persoenlich_neu"])
     assert _ids(o["sammel"]) == _ids(alt["rundschreiben"]) | {u["id"] for u in alt["meldungen"]["nichts_zu_tun"]}
     assert _ids(o["meldung"]) == {u["id"] for u in alt["fehler"]}
@@ -201,7 +201,7 @@ async def test_web_schnittstelle_verwirft_und_liefert_die_ordnung(aiohttp_client
     speicher, _ = monat
     dienst = await aiohttp_client(app_bauen(Einstellungen(daten=":memory:", schluessel=SCHLUESSEL), speicher))
     antwort = await dienst.get("/api/eingang/bereiche?anzahl=50", headers=MIT)
-    assert antwort.status == 200 and set((await antwort.json())["ordnung"]) == set(GRUPPEN)
+    assert antwort.status == 200 and set((await antwort.json())["ordnung"]) == set(GRUPPEN) | {"neueste"}
     nummer = (await antwort.json())["ordnung"]["braucht_dich"]["unterhaltungen"][0]["id"]
     bewertung = _bewerten(speicher, nummer, "zur_kenntnis")
     assert (await dienst.post(f"/api/bewertungen/{bewertung['id']}/verwerfen", headers=MIT)).status == 200
@@ -214,3 +214,42 @@ def test_jede_nachricht_traegt_einen_regel_auszug(b):
     u = _sichtbar(speicher, alt["wartet"]["unterhaltungen"])[0]
     for n in speicher.nachrichten(u, anzahl=50)["nachrichten"]:
         assert isinstance(n["auszug"], str) and len(n["auszug"]) <= 140
+
+
+def test_neueste_zuerst_ist_eine_liste_streng_nach_zeit_mit_der_einordnung_als_marke(b):  # #357
+    speicher, alt = b
+    frei = _sichtbar(speicher, alt["persoenlich_neu"]["unterhaltungen"])
+    _bewerten(speicher, frei[0], "zur_kenntnis", wichtig=True)
+    _bewerten(speicher, frei[1], "wartet_auf_dich")
+    fremd = _fremd(speicher)
+    _bewerten(speicher, fremd, "rundschreiben")
+    o = speicher.bereiche(anzahl=200)["ordnung"]
+    n = o["neueste"]
+    zeiten = [(u["letzte_zeit"], u["id"]) for u in n["unterhaltungen"]]
+    assert zeiten == sorted(zeiten, reverse=True) and n["zahl"] == len(zeiten)
+    assert {u["id"] for u in n["unterhaltungen"]} == _alle_ids(o)  # nichts fehlt, nichts zugeklappt
+    marke = {u["id"]: (u["einordnung"], u["wichtig_claude"]) for u in n["unterhaltungen"]}
+    assert marke[frei[0]] == ("zur_kenntnis", True) and marke[frei[1]] == ("braucht_dich", False)
+    assert marke[fremd][0] == "sammel_claude"
+    entwarnt = _sichtbar(speicher, alt["persoenlich_neu"]["unterhaltungen"])[2]
+    _bewerten(speicher, entwarnt, "meldung")
+    n = speicher.bereiche(anzahl=200)["ordnung"]["neueste"]
+    assert next(u for u in n["unterhaltungen"] if u["id"] == entwarnt)["einordnung"] == "meldung"  # nicht „Werbung“
+    assert all("einordnung" not in u for u in speicher.bereiche(anzahl=200, fuer_claude=True)["ordnung"]["neueste"]["unterhaltungen"])
+
+
+def test_meldungen_werden_wie_die_anderen_gruppen_gekuerzt(b):  # #357
+    speicher, _ = b
+    o = speicher.bereiche(anzahl=1)["ordnung"]
+    assert all(len(g["unterhaltungen"]) <= 1 for g in o.values())
+
+
+def test_direkte_nachricht_bleibt_auch_als_werbung_nach_claude_eine_zeile_mit_marke(b):  # #357, PO-Entscheid Frage 2
+    speicher, alt = b
+    u = next(x for x in alt["persoenlich_neu"]["unterhaltungen"] if x["art"] == "direkt" and x["id"] in _sichtbar(speicher, [x]))
+    _bewerten(speicher, u["id"], "rundschreiben")
+    o = speicher.bereiche(anzahl=200)["ordnung"]
+    assert u["id"] not in _ids(o["sammel"])
+    zeile = next(z for z in o["uebrige"]["unterhaltungen"] + o["braucht_dich"]["unterhaltungen"] if z["id"] == u["id"])
+    assert zeile["werbung_claude"] is True
+    assert next(z for z in o["neueste"]["unterhaltungen"] if z["id"] == u["id"])["einordnung"] == "sammel_claude"

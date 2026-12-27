@@ -277,6 +277,7 @@ function zeile(u, { fehler = false } = {}) {
   const kopf = el('p', { class: 'kopf' }, el('b', { text: name }));
   // Eine wichtige Person (#207): Marke als Wort und grüne Kante; der Dienst stellt sie in ihrem Bereich nach oben.
   if (u.wichtig) kopf.append(' ', el('span', { class: 'marke-wichtig', text: t('web.eingang.marke_wichtig') }));
+  else if (u.wichtig_claude) kopf.append(' ', el('span', { class: 'marke-wichtig', text: t('web.eingang.marke_wichtig_claude') }));
   // Zur gewählten Zeit zurückgekommen (#213): Marke als Wort, bis zum nächsten Handgriff.
   if (u.spaeter?.wieder_da) kopf.append(' ', markeWiederDa());
   const a = el('a', { class: 'zeile', href: '#/unterhaltung/' + u.id },
@@ -290,6 +291,8 @@ function zeile(u, { fehler = false } = {}) {
     el('div', { class: 'kurz-fuss' }));
   if (u.wichtig) li.classList.add('wichtig');
   kurzZeigen(li, u, name, fehler);
+  const einordnung = u.einordnung || (u.werbung_claude && 'sammel_claude');
+  if (einordnung) li.querySelector(':scope > .kurz-fuss').prepend(el('span', { class: 'marke-einordnung', text: t('web.eingang.marke_' + einordnung) }));
   zeileHandgriffe(li, u);
   return li;
 }
@@ -773,7 +776,7 @@ function buendelListe(liste, festlegen, neu) {
 
 // Eingang nach Dringlichkeit (#293, Entwurf A): oben Meldungen, die dich brauchen; dann Braucht dich, Antworten auf deine
 // Nachrichten, Zur Kenntnis und Rundschreiben und Meldungen als Sammelzeilen; was Claude noch nicht gelesen hat, darunter.
-const ORDNUNG = ['meldung', 'braucht_dich', 'antworten', 'zur_kenntnis', 'sammel', 'uebrige'];
+const ORDNUNG = ['neueste', 'meldung', 'braucht_dich', 'antworten', 'zur_kenntnis', 'sammel', 'uebrige'];
 
 function meldungsBand(u) {
   const text = u.bewertung
@@ -796,6 +799,11 @@ function sammelSatz(b, name, oeffnen) {
 
 function uebersichtNachDringlichkeit(b, oeffnen) {
   const teile = b.ordnung.meldung.unterhaltungen.map(meldungsBand);
+  if (b.ordnung.meldung.zahl > teile.length) {
+    const mehr = el('button', { type: 'button', class: 'mehr', 'data-bereich': 'meldung', text: t('web.eingang.mehr') });
+    mehr.addEventListener('click', () => oeffnen('meldung'));
+    teile.push(mehr);
+  }
   const gruppe = (name) => {
     const g = b.ordnung[name];
     if (!g.zahl) return;
@@ -814,7 +822,26 @@ function uebersichtNachDringlichkeit(b, oeffnen) {
   return teile.length ? teile : [leerstelle(t('web.eingang.leer'))];
 }
 
-function uebersicht(b, oeffnen) {
+// „Neueste zuerst“ (#357): eine Liste nach Zeit, die Einordnung steht als Marke an der Zeile.
+function uebersichtNeueste(b, oeffnen) {
+  const g = b.ordnung.neueste;
+  const teile = g.unterhaltungen.length ? [el('ul', { class: 'eingang' }, ...g.unterhaltungen.map(zeile))] : [];
+  if (g.zahl > g.unterhaltungen.length) {
+    const mehr = el('button', { type: 'button', class: 'mehr', 'data-bereich': 'neueste', text: t('web.eingang.mehr') });
+    mehr.addEventListener('click', () => oeffnen('neueste'));
+    teile.push(mehr);
+  }
+  if (b.spaeter?.zahl) teile.push(ueberschrift(t('web.eingang.gesammelt')), sammelZeile(b, 'spaeter', oeffnen));
+  return teile.length ? teile : [leerstelle(t('web.eingang.leer'))];
+}
+
+// Die gewählte Ansicht des Eingangs bleibt gemerkt; Vorgabe „Neueste zuerst“.
+const ANSICHTEN = ['neueste', 'dringlichkeit'];
+const ansichtLesen = () => { try { const a = localStorage.getItem('eingang_ansicht'); return ANSICHTEN.includes(a) ? a : 'neueste'; } catch { return 'neueste'; } };
+const ansichtMerken = (a) => { try { localStorage.setItem('eingang_ansicht', a); } catch { /* ohne Speicher gilt sie nur für diese Sitzung */ } };
+
+function uebersicht(b, oeffnen, ansicht = 'neueste') {
+  if (b.ordnung?.neueste && ansicht === 'neueste') return uebersichtNeueste(b, oeffnen);
   if (b.ordnung) return uebersichtNachDringlichkeit(b, oeffnen);  // ohne `ordnung` (Vorrat ohne Netz) die Bereiche wie bisher
   const teile = b.fehler.map((u) => el('a', { class: 'alarm', href: '#/unterhaltung/' + u.id, text: fehlerText(u) }));
   for (const name of ['wartet', 'persoenlich_neu']) {
@@ -838,7 +865,7 @@ function bereichOffen(b, name, zurueck, festlegen, neu) {
   const knopf = el('button', { type: 'button', class: 'bereich-zurueck', text: '‹ ' + t('web.eingang.zurueck') });
   knopf.addEventListener('click', zurueck);
   const nachDringlichkeit = ORDNUNG.includes(name);
-  const titel = nachDringlichkeit ? t('web.eingang.gruppe_' + name) : t('web.eingang.bereich_' + name);
+  const titel = nachDringlichkeit ? t(name === 'neueste' ? 'web.eingang.ansicht_neueste' : 'web.eingang.gruppe_' + name) : t('web.eingang.bereich_' + name);
   const teile = [knopf, el('h2', { class: 'bereich-titel', tabindex: '-1', text: titel })];
   if (nachDringlichkeit) {
     const g = b.ordnung?.[name] ?? { zahl: 0, unterhaltungen: [] };
@@ -899,7 +926,7 @@ function wartendeListe(filter, fehler) {
 let eingangStand = null;
 
 function seiteEingang(vorfilter = '') {
-  const stand = rueckkehr && eingangStand?.vorfilter === vorfilter ? eingangStand : { vorfilter, filter: { kanal: '', tage: '' }, offen: '' };
+  const stand = rueckkehr && eingangStand?.vorfilter === vorfilter ? eingangStand : { vorfilter, filter: { kanal: '', tage: '' }, offen: '', ansicht: ansichtLesen() };
   eingangStand = stand;
   const { filter } = stand;
   const fehler = ort();
@@ -917,7 +944,7 @@ function seiteEingang(vorfilter = '') {
       const b = await holen('/api/eingang/bereiche?' + q);
       if (mein !== nummer) return;
       fehler.leeren();
-      inhalt.replaceChildren(...(stand.offen ? bereichOffen(b, stand.offen, zurueck, festlegen, neu) : uebersicht(b, oeffnen)));
+      inhalt.replaceChildren(...(stand.offen ? bereichOffen(b, stand.offen, zurueck, festlegen, neu) : uebersicht(b, oeffnen, stand.ansicht)));
       const geteilt = inhalt.closest('.geteilt');
       if (geteilt) vorschauZeigen(geteilt);
     } catch {
@@ -956,6 +983,18 @@ function seiteEingang(vorfilter = '') {
     });
     return f;
   };
+  const umschalter = el('div', { class: 'ansicht', role: 'group', 'aria-label': t('web.eingang.ansicht') },
+    ...ANSICHTEN.map((a) => {
+      const knopf = el('button', { type: 'button', 'data-ansicht': a, 'aria-pressed': String(stand.ansicht === a), text: t('web.eingang.ansicht_' + a) });
+      knopf.addEventListener('click', () => {
+        stand.ansicht = a;
+        stand.offen = '';
+        ansichtMerken(a);
+        for (const k of umschalter.children) k.setAttribute('aria-pressed', String(k.dataset.ansicht === a));
+        neu();
+      });
+      return knopf;
+    }));
   neu();
   return el('div', { class: 'eingang-seite' },
     el('h1', { text: t('web.nav.eingang') }),
@@ -964,7 +1003,7 @@ function seiteEingang(vorfilter = '') {
         [['', t('web.eingang.alle_kanaele')], ...KANAELE.map((k) => [k, t('web.kanal.' + k)])]),
       auswahl('tage', t('web.eingang.zeitraum'),
         ZEITRAEUME.map(([wert, name]) => [wert, t('web.eingang.zeitraum' + name)]))),
-    fehler, inhalt);
+    ...(wartende ? [] : [umschalter]), fehler, inhalt);
 }
 
 // ---- Unterhaltung ---------------------------------------------------------------------------------------------
