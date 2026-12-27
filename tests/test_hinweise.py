@@ -182,3 +182,43 @@ def test_abgelehnte_aufrufe_werden_wiederholt_und_enden_nach_sechs_versuchen(ein
     for _ in range(5):
         speicher.hinweis_lauf(h["id"], False, zeit(0), p)
     assert hinweis(speicher, p)["stand"] == "nicht_eingearbeitet"
+
+
+def test_hinweis_aendert_die_akte_und_die_belege_bleiben(einst, welt, zugang):
+    speicher, pfad, p, n = welt
+    speicher.akte_schreiben("person", p, "## Wer ist das\nAlt.", [n])
+    speicher.hinweis_geben(p, TEXT)
+    claude = Claude(pfad, schreibt_akte("## Wer ist das\nNachbarschaftsfest 2025 (von dir)."), schluessel=zugang)
+    durchgang(einst, speicher, claude, hoechstens=0)
+    akte = speicher.person_akte_seite(p)["akte"]
+    assert akte["text"].endswith("(von dir).") and akte["fassung"] == 2 and akte["belege"] == [n]
+    assert hinweis(speicher, p)["stand"] == "erledigt" and hinweis(speicher, p)["geaendert"] == ["akte"]
+
+
+def test_neue_akte_braucht_auch_mit_hinweis_eine_nachricht(welt):
+    speicher, _, p, n = welt
+    h = speicher.hinweis_geben(p, TEXT)
+    with pytest.raises(Fehler) as f:
+        speicher.akte_schreiben("person", p, "x", [], hinweis=h["id"])
+    assert f.value.code == "beleg_fehlt"
+    assert speicher.akte_schreiben("person", p, "x", [n], hinweis=h["id"])["fassung"] == 1
+
+
+def test_hinweis_gilt_nur_fuer_die_akte_dieser_person(welt):
+    speicher, _, p, n = welt
+    andere = speicher.personen(fuer_claude=True)[1]["id"]
+    h = speicher.hinweis_geben(andere, TEXT)
+    with pytest.raises(Fehler):
+        speicher.akte_schreiben("person", p, "x", [n], hinweis=h["id"])
+    v = speicher.vorgang_anlegen("Büroumzug", [n], anlass="Umzug")
+    with pytest.raises(Fehler):
+        speicher.akte_schreiben("vorgang", v["id"], "x", [n], hinweis=h["id"])
+
+
+def schreibt_akte(text):
+    def verhalten(claude, eingabe):
+        if h := eingabe.get("hinweis"):
+            antwort, fehler = claude.werkzeug("akte_schreiben", {"art": "person", "gegenstand": h["person"], "text": text,
+                                                                 "belege": [], "hinweis": h["nummer"]})
+            assert not fehler, antwort
+    return verhalten
