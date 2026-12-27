@@ -268,3 +268,33 @@ async def test_am_handy_bleibt_die_rechte_spalte_weg_ohne_wahl(dienst, monat, br
     async with seite(dienst, browser, HANDY, angemeldet=True, pfad="/#/eingang") as s:
         await eingang(s)
         assert await s.locator(".detail .unterhaltung").count() == 0
+
+
+@pytest.mark.parametrize("browser", BROWSER)
+async def test_eingang_neueste_zuerst_ist_vorgabe_umschalter_merkt_die_wahl(dienst, monat, browser):  # #357
+    speicher, _ = monat
+    alt = speicher.bereiche(anzahl=200)
+    sichtbar = {u["id"] for u in speicher.unterhaltungen(anzahl=200, fuer_claude=True)["unterhaltungen"]}
+    direkt = next(u["id"] for u in alt["persoenlich_neu"]["unterhaltungen"] if u["id"] in sichtbar and u["art"] == "direkt")
+    bewerten(speicher, direkt, "rundschreiben", kurz="Bietet eine Schulung an.", wichtig=True)
+    async with seite(dienst, browser, HANDY, angemeldet=True, pfad="/#/eingang", ansicht="neueste") as s:
+        await eingang(s)
+        # Vorgabe: eine Liste nach Zeit, keine Gruppen, die Einordnung als Marke an der Zeile.
+        assert await s.locator(".bereiche > h2.abschnitt").count() == 0
+        zeiten = await s.locator(ZEILEN + " time").evaluate_all("els => els.map((e) => e.dateTime)")
+        assert zeiten == sorted(zeiten, reverse=True)
+        zeile = s.locator(ZEILEN).filter(has=s.locator(f'a[href="#/unterhaltung/{direkt}"]'))
+        assert t("web.eingang.marke_sammel_claude") in await zeile.inner_text()
+        assert t("web.eingang.marke_wichtig_claude") in await zeile.inner_text()
+        knopf = s.locator(".ansicht button")
+        assert [await k.inner_text() for k in await knopf.all()] == [t("web.eingang.ansicht_neueste"), t("web.eingang.ansicht_dringlichkeit")]
+        assert await s.locator('.ansicht button[data-ansicht="neueste"]').get_attribute("aria-pressed") == "true"
+        # Umschalten zeigt die Gruppen; die direkte Nachricht steht als eigene Zeile, nicht in der Sammelzeile.
+        await s.locator('.ansicht button[data-ansicht="dringlichkeit"]').click()
+        await s.wait_for_selector(".bereiche > h2.abschnitt")
+        assert await s.locator(f'.bereiche a.zeile[href="#/unterhaltung/{direkt}"]').count() == 1
+        assert t("web.eingang.marke_sammel_claude") in await s.locator(f'li:has(a[href="#/unterhaltung/{direkt}"])').first.inner_text()
+        # Die Wahl bleibt nach dem Neuladen.
+        await s.reload()
+        await s.wait_for_selector(".bereiche > h2.abschnitt")
+        assert await s.locator('.ansicht button[data-ansicht="dringlichkeit"]').get_attribute("aria-pressed") == "true"

@@ -955,3 +955,9 @@ a.verweis { font-size: 13px; }
 .hinweis-stand .kurz { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .claude-hinweis button.textknopf { flex: none; width: auto; min-height: 44px; margin: 0; padding: 0; font: inherit; font-size: 14px; color: var(--ac); background: none; border: 0; text-decoration: underline; cursor: pointer; }
 .hinweis-stand .kurz.lang { white-space: normal; }
+
+/* Eingang (#357): Umschalter „Neueste zuerst / Nach Dringlichkeit“ und die Einordnung als Marke an der Zeile */
+.eingang-seite .ansicht { display: flex; gap: 8px; margin: 12px 0; }
+.eingang-seite .ansicht button { flex: 1; min-height: 44px; padding: 8px 12px; font: inherit; font-weight: 600; color: var(--ac); background: transparent; border: 1px solid var(--tint); border-radius: 14px; cursor: pointer; }
+.eingang-seite .ansicht button[aria-pressed="true"] { background: var(--tint); }
+ul.eingang .marke-einordnung { display: inline-block; padding: 1px 9px; font-size: 13px; font-weight: 600; color: var(--ac); background: var(--tint); border-radius: 99px; }

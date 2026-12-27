@@ -133,17 +133,24 @@ function ordnungBilden(teile, anzahl) {
     for (const u of teile[name]) {
       let ziel = name === 'rundschreiben' ? 'sammel' : u.bewertung ? ORDNUNG_BEWERTUNG[u.bewertung.einschaetzung] : ORDNUNG_REGELN[name];
       // Was der Betreiber persönlich gemacht hat (festgelegter Absender), überstimmt Claude nicht.
-      if (u.bewertung && ziel === 'sammel' && (name === 'wartet' || name === 'persoenlich_neu')
-        && u.persoenlich === 'absender') ziel = ORDNUNG_REGELN[name];
-      gruppen[ziel].push([u, name]);
+      let werbung = false;
+      if (u.bewertung && ziel === 'sammel' && (name === 'wartet' || name === 'persoenlich_neu')) {
+        if (u.bewertung.einschaetzung === 'rundschreiben' && u.art === 'direkt') { ziel = ORDNUNG_REGELN[name]; werbung = true; }  // #357
+        else if (u.persoenlich === 'absender') ziel = ORDNUNG_REGELN[name];
+      }
+      gruppen[ziel].push([u, name, werbung]);
     }
   }
   const ergebnis = {};
+  const nachZeit = ([a], [b]) => (a.letzte_zeit === b.letzte_zeit ? b.id - a.id : a.letzte_zeit < b.letzte_zeit ? 1 : -1);
+  const alle = Object.entries(gruppen).flatMap(([ziel, es]) => es.map(([u, name, wb]) => [u, name, ziel, wb])).sort(nachZeit);
+  ergebnis.neueste = { zahl: alle.length, unterhaltungen: alle.slice(0, anzahl).map(([u, name, ziel, wb]) => ({ ...u, wartet_auf_dich: name === 'wartet',
+    einordnung: wb || u.bewertung?.einschaetzung === 'rundschreiben' ? 'sammel_claude' : u.bewertung?.einschaetzung?.startsWith('meldung') ? 'meldung' : ziel, wichtig_claude: !!u.bewertung?.wichtig })) };
   for (const [ziel, eintraege] of Object.entries(gruppen)) {
     eintraege.sort(([a], [b]) => (a.letzte_zeit === b.letzte_zeit ? b.id - a.id : a.letzte_zeit < b.letzte_zeit ? 1 : -1));
     eintraege.sort(([a], [b]) => !(a.wichtig || a.bewertung?.wichtig) - !(b.wichtig || b.bewertung?.wichtig));
-    const sichtbar = ziel === 'meldung' ? eintraege : eintraege.slice(0, anzahl);
-    ergebnis[ziel] = { zahl: eintraege.length, unterhaltungen: sichtbar.map(([u, name]) => ({ ...u, wartet_auf_dich: name === 'wartet' })) };
+    const sichtbar = eintraege.slice(0, anzahl);
+    ergebnis[ziel] = { zahl: eintraege.length, unterhaltungen: sichtbar.map(([u, name, wb]) => ({ ...u, wartet_auf_dich: name === 'wartet', ...(wb ? { werbung_claude: true } : {}) })) };
     if (ziel === 'zur_kenntnis' || ziel === 'sammel') {
       ergebnis[ziel].beispiele = eintraege.filter(([u]) => u.bewertung).map(([u]) => u.bewertung.kurzfassung).slice(0, 2);
       ergebnis[ziel].unbewertet = eintraege.filter(([u]) => !u.bewertung).length;
