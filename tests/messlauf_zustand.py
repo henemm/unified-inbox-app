@@ -22,6 +22,7 @@ sys.path.insert(0, str(HIER.parent))
 from aiohttp import web  # noqa: E402
 
 from inbox import eingang  # noqa: E402
+from inbox import speicher as speicher_modul  # noqa: E402
 from inbox.dienst import app_bauen  # noqa: E402
 from inbox.einstellungen import Einstellungen  # noqa: E402
 from inbox.speicher import Speicher  # noqa: E402
@@ -199,6 +200,7 @@ def _claude(stroeme: list[str]) -> tuple[list[dict], dict]:
 
 
 def main(argv: list[str]) -> None:
+    speicher_modul._jetzt = lambda: JETZT.strftime("%Y-%m-%dT%H:%M:%SZ")  # die Uhr steht auf dem Messtag (die erfundenen Nachrichten sind vom Januar 2027)
     ausgabe = argv[argv.index("--ausgabe") + 1] if "--ausgabe" in argv else None
     ergebnis = {}
     for art in (a for a in argv if a in ("regel", "claude")):

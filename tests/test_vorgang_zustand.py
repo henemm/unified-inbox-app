@@ -64,6 +64,36 @@ def test_eine_antwort_im_selben_mail_faden_zaehlt_sofort_ein_chat_nicht(welt, uh
     assert s.vorgang_zustand(v)["zustand"] == "andere"            # zurückgenommen zählt sie nicht mehr
 
 
+def test_claude_erfaehrt_nichts_aus_nachrichten_die_er_nicht_sehen_darf(welt, uhr):
+    s, v, n = welt
+    ich = _aufnehmen(s, s.konten()[1]["id"], "+4917600000999", "Fremd", "", "Ich rufe zurück.", faden="c9", zeit="2027-01-12T11:00:00+01:00", kanal="whatsapp", ausgehend=True)
+    s.extrakt_setzen(ich, "Rückruf zugesagt.", vorgang=v)
+    assert s.vorgang_zustand(v)["zustand"] == "andere"
+    s.db.execute("UPDATE konten SET nicht_fuer_claude = 1 WHERE id = ?", (s.konten()[1]["id"],))
+    assert s.vorgang_zustand(v)["zustand"] == "andere"                                # der Betreiber sieht alles
+    assert s.vorgang_zustand(v, fuer_claude=True)["zustand"] == "du"                  # Claude rechnet ohne die verborgene Nachricht
+
+
+def test_ruht_zaehlt_nach_dem_tag_der_instanz_nicht_nach_utc(welt, uhr):
+    s, v, n = welt
+    uhr["jetzt"] = "2027-01-14T23:30:00Z"                                              # in Berlin schon der 15.
+    _fehler("eingabe", s.vorgang_zustand_waehlen, v, "ruht", bis="2027-01-14")
+    s.vorgang_zustand_waehlen(v, "ruht", bis="2027-01-15")
+    assert s.vorgang_zustand(v)["zustand"] == "ruht"
+    uhr["jetzt"] = "2027-01-15T23:30:00Z"                                              # in Berlin der 16.
+    assert s.vorgang_zustand(v)["zustand"] == "du"
+
+
+def test_zusammenlegen_nimmt_wahl_und_frage_der_quelle_mit(welt, uhr):
+    s, v, n = welt
+    q = s.vorgang_anlegen("Nordlicht Zeitplan", [n["zweite"]], anlass="Zeitplan")["id"]
+    s.vorgang_zustand_waehlen(q, "ruht", bis="2027-02-01")
+    s.vorgang_erledigt_fragen(q, [n["zweite"]], "Fertig?")
+    s.vorgaenge_zusammenlegen(v, q)
+    assert (s.vorgang_zustand(v)["zustand"], s.vorgang_zustand(v)["wer"]) == ("ruht", "ich")
+    assert s.vorgang_erledigt_frage(v)["grund"] == "Fertig?"
+
+
 def test_automatische_nachrichten_zaehlen_nicht(welt, uhr):
     s, v, n = welt
     ich = _aus(s, n)
@@ -116,8 +146,8 @@ def test_ruht_gilt_bis_zum_tag_danach_gilt_die_regel(welt, uhr):
     s, v, n = welt
     s.vorgang_zustand_setzen(v, "ruht", [n["angebot"]], "Svenja ist bis Mittwoch im Urlaub.", bis="2027-01-14")
     assert s.vorgang_zustand(v)["zustand"] == "ruht"
-    uhr["jetzt"] = "2027-01-14T23:00:00Z"
-    assert s.vorgang_zustand(v)["zustand"] == "ruht"                       # der Tag selbst zählt noch
+    uhr["jetzt"] = "2027-01-14T22:00:00Z"
+    assert s.vorgang_zustand(v)["zustand"] == "ruht"                       # der Tag selbst zählt noch (Berlin: 14., 23 Uhr)
     uhr["jetzt"] = "2027-01-15T07:00:00Z"
     assert (s.vorgang_zustand(v)["zustand"], s.vorgang_zustand(v)["wer"]) == ("du", "regel")
 
