@@ -1,4 +1,4 @@
-"""Bilder „Heute“ für #361: Seite Personen mit „Dieselbe Person?“ und eine zusammengeführte Person, mit dem erfundenen
+"""Bilder „Heute“ für #361 (mit dem Zusatz `nachher`: Stand nach Entwurf A, der Dienst führt Mehmet Yilmaz selbst zusammen): Seite Personen mit „Dieselbe Person?“ und eine zusammengeführte Person, mit dem erfundenen
 Beispielmonat (tests/beispiel.py), am Rechner, hell.
 
 Aufruf: .venv/bin/python docs/artifacts/personen-zusammenfuehren-361/heute.py (braucht Playwright mit Chromium).
@@ -44,6 +44,22 @@ async def main():
         await k.add_cookies([{"name": "__Host-sitzung", "value": sitzung, "domain": "localhost", "path": "/", "secure": True,
                               "httpOnly": True, "sameSite": "Strict"}])
         s = await k.new_page()
+        if "nachher" in sys.argv:
+            speicher.sichere_zusammenfuehren()
+            pid = speicher.zusammenfuehrungen()[0]["person"]["id"]
+            await s.goto(adresse + "/#/personen")
+            await s.wait_for_timeout(1500)
+            await s.screenshot(path=str(HIER / "nachher-personen.png"))
+            await s.goto(adresse + f"/#/personen/{pid}")
+            await s.wait_for_timeout(1500)
+            await s.screenshot(path=str(HIER / "nachher-person.png"), full_page=True)
+            await s.locator(".zusammen").get_by_role("button").click()
+            await s.wait_for_timeout(1500)
+            await s.screenshot(path=str(HIER / "nachher-getrennt.png"))
+            await k.close()
+            await b.close()
+            await runner.cleanup()
+            return
         await s.goto(adresse + "/#/personen")
         await s.wait_for_timeout(1500)
         await s.screenshot(path=str(HIER / "heute-personen.png"))  # Ausschnitt der Inhaltsspalte: heute-personen-ausschnitt.png

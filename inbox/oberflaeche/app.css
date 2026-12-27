@@ -595,6 +595,13 @@ a.unterhaltung-link { display: inline-flex; align-items: center; min-height: 44p
 .heute-seite h2.abschnitt { font-size: 15px; margin: 22px 2px 7px; }
 .heute-seite ul { list-style: none; margin: 0; padding: 0; }
 .karte.ueberblick { background: var(--tint); border-color: var(--ac); }
+/* Zusammengeführte Person (#361, Entwurf A): Kasten über den Kennungen; ✦ nur, wenn Claude zusammengeführt hat. */
+.karte.zusammen { background: var(--tint); border-color: var(--ac); }
+.karte.zusammen .kopf { margin: 0 0 4px; }
+.karte.zusammen.claude .kopf b::before { content: "✦ "; color: var(--ac); }
+.karte.zusammen .knoepfe .knopf { flex: 0 1 auto; }
+.zusammengefuehrt .marke { color: #1F6F5B; background: #E3EFEA; vertical-align: 1px; }
+@media (prefers-color-scheme: dark) { .zusammengefuehrt .marke { color: #9FD8C4; background: #17352C; } }
 .kartenkopf { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
 .kartenkopf h2 { font-size: 16px; margin: 0; }
 .kartenkopf a { display: inline-flex; align-items: center; min-height: 44px; color: var(--ink); }

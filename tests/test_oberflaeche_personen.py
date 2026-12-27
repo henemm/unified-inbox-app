@@ -159,19 +159,50 @@ async def test_masse_und_barrierefreiheit(dienst, monat, browser, seite_):
 
 
 @pytest.mark.parametrize("browser", BROWSER)
-async def test_trennen_nimmt_eine_zusammenfuehrung_zurueck(dienst, monat, browser):  # #361, Teil 1
+async def test_trennen_nimmt_eine_zusammenfuehrung_zurueck(dienst, monat, browser):  # #361, Teil 1; Kasten nach Entwurf A
     speicher, _ = monat
     paar = next(v for v in speicher.vorschlaege() if {p["name"] for p in v["personen"]} == {"Mehmet Yilmaz"})
     pid = speicher.vorschlag_entscheiden(paar["id"], True)["person"]["id"]
     m = speicher.person(pid)["zusammengefuehrt"][0]
-    dazu = m["kennungen"][0]
-    namen = {"telefon": "Telefon", "mail": "E-Mail"}
     async with seite(dienst, browser, angemeldet=True, pfad=f"/#/personen/{pid}") as s:
         await s.get_by_role("heading", level=1, name="Mehmet Yilmaz").wait_for()
-        await s.get_by_role("button", name=t("web.person.trennen") + ": " + namen[dazu["art"]] + " " + dazu["wert"]).click()
+        kasten = s.locator(".zusammen")
+        tag = await s.evaluate("(iso) => new Date(iso).toLocaleDateString('de', { day: 'numeric', month: 'short' })", m["am"])
+        await kasten.get_by_text(texte.text("de", "web.person.zusammen.ich", tag=tag)).wait_for()
+        assert await kasten.locator(".grund").count() == 0  # der Betreiber selbst: kein „Warum“
+        await kasten.get_by_role("button", name=t("web.person.trennen")).click()
         meldung = texte.text("de", "web.person.getrennt", a="Mehmet Yilmaz", b="Mehmet Yilmaz")
         await s.get_by_text(meldung).wait_for()
         await s.wait_for_function("(n) => document.querySelectorAll('.kennung').length === n", arg=len(speicher.person(pid)["kennungen"]))
+        assert await s.locator(".zusammen").count() == 0
     assert speicher.person(pid)["zusammengefuehrt"] == []
     assert speicher.person(m["person"]["id"])["kennungen"]
     assert not [v for v in speicher.vorschlaege() if {p["id"] for p in v["personen"]} == {pid, m["person"]["id"]}]
+
+
+@pytest.mark.parametrize("browser", BROWSER)
+async def test_vom_dienst_zusammengefuehrt_liste_und_kasten(dienst, monat, browser):  # #361, Entwurf A
+    speicher, _ = monat
+    assert speicher.sichere_zusammenfuehren() == {"zusammengefuehrt": 1}  # Mehmet Yilmaz: die Signatur nennt die Nummer
+    (z,) = speicher.zusammenfuehrungen()
+    async with seite(dienst, browser, angemeldet=True, pfad="/#/personen") as s:
+        liste = s.locator("section.zusammengefuehrt")
+        await liste.get_by_role("heading", name=texte.text("de", "web.personen.zusammengefuehrt", n=1)).wait_for()
+        zeile = liste.get_by_role("link", name="Mehmet Yilmaz")
+        await zeile.get_by_text(t("web.personen.feste_regel")).wait_for()
+        assert await s.get_by_role("heading", name=t("web.personen.alle")).count() == 1
+        await zeile.click()
+        await s.get_by_role("heading", level=1, name="Mehmet Yilmaz").wait_for()
+        kasten = s.locator(".zusammen")
+        tag = await s.evaluate("(iso) => new Date(iso).toLocaleDateString('de', { day: 'numeric', month: 'short' })", z["am"])
+        await kasten.get_by_text(texte.text("de", "web.person.zusammen.dienst", tag=tag)).wait_for()
+        await kasten.get_by_text(t("web.personen.warum") + " " + t("web.person.zusammen.grund.nennt")).wait_for()
+        beleg = speicher.person(z["person"]["id"])["zusammengefuehrt"][0]["belege"][0]
+        assert await kasten.locator(f'a[href="#/unterhaltung/{beleg["unterhaltung"]}"]').count() == 1
+        await kasten.get_by_text(t("web.person.zusammen.satz")).wait_for()
+        # Kennungen, die mit der Zusammenführung kamen, tragen kein eigenes „Trennen“ mehr: das steht im Kasten
+        dazu = speicher.person(z["person"]["id"])["zusammengefuehrt"][0]["kennungen"]
+        namen = {"telefon": "Telefon", "mail": "E-Mail"}
+        for k in dazu:
+            assert await s.get_by_role("button", name=t("web.person.trennen") + ": " + namen[k["art"]] + " " + k["wert"]).count() == 0
+        assert await s.locator(".kennung button").count() == len(speicher.person(z["person"]["id"])["kennungen"]) - len(dazu)

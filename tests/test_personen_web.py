@@ -166,3 +166,11 @@ async def test_zusammenfuehrung_zuruecknehmen_und_nie_wieder_vorschlagen(dienst)
     fehler = await schreiben(client, f"/api/zusammenfuehrungen/{m['id']}/zuruecknehmen", {}, status=400)
     assert fehler["fehler"] == "zusammenfuehrung_zurueck"
     await schreiben(client, "/api/zusammenfuehrungen/999999/zuruecknehmen", {}, status=404)
+
+
+async def test_zusammenfuehrungen_der_letzten_tage(dienst):  # #361, Seite Personen: was der Dienst selbst zusammengeführt hat
+    client, speicher, _, _ = dienst
+    assert (await lesen(client, "/api/zusammenfuehrungen")) == {"zusammenfuehrungen": []}
+    assert speicher.sichere_zusammenfuehren() == {"zusammengefuehrt": 1}  # Mehmet Yilmaz: die Signatur nennt die Nummer
+    (z,) = (await lesen(client, "/api/zusammenfuehrungen"))["zusammenfuehrungen"]
+    assert (z["wer"], z["grund"], z["person"]["name"]) == ("dienst", "nennt", "Mehmet Yilmaz")

@@ -1678,6 +1678,8 @@ function vorschauZeigen(wurzel) {
 function seitePersonen() {
   const feld = el('input', { type: 'search', id: 'personen-suche', 'aria-label': t('web.personen.suchen'), placeholder: t('web.personen.suchen'), autocomplete: 'off' });
   const vorschlaege = el('section', { class: 'vorschlaege', hidden: '' });
+  const zusammen = el('section', { class: 'zusammengefuehrt', hidden: '' });
+  const alle = el('h2', { text: t('web.personen.alle'), hidden: '' });
   const liste = el('ul', { class: 'personenliste' });
   const leer = versteckt(leerstelle(t('web.eingang.leer')));
   const fehler = ort();
@@ -1709,6 +1711,14 @@ function seitePersonen() {
     return karte;
   }
 
+  // Was Dienst oder Claude selbst zusammengeführt hat, 14 Tage lang (#361, Entwurf A); „Trennen“ steht an der Person.
+  function zusammenZeile(z) {
+    const marke = z.wer === 'claude' ? t('web.personen.von_claude') : t('web.personen.feste_regel');
+    const klein = fmt(t('web.personen.zusammen_zeile'), { arten: z.person.arten.map(kennungName).join(', '), tag: gelerntTag(z.am) });
+    return el('li', {}, el('a', { href: '#/personen/' + z.person.id }, el('b', { text: z.person.name }), ' ', el('span', { class: 'marke', text: marke }),
+      el('small', { class: 'nebenzeile', text: klein })));
+  }
+
   function zeile(p) {
     const klein = p.letzter ? fmt(t('web.personen.zuletzt'), { wann: wann(p.letzter), kanaele: kanalNamen(p.kanaele) }) : t('web.personen.kein_kontakt');
     return el('li', {}, el('a', { href: '#/personen/' + p.id }, el('b', { text: p.name }), el('small', { class: 'nebenzeile', text: klein })));
@@ -1718,8 +1728,8 @@ function seitePersonen() {
     const mein = ++nummer;
     const q = feld.value.trim();
     try {
-      const [l, roh] = await Promise.all([holen('/api/personenliste' + (q ? '?q=' + encodeURIComponent(q) : '')),
-        q ? { vorschlaege: [] } : holen('/api/vorschlaege')]);
+      const [l, roh, zg] = await Promise.all([holen('/api/personenliste' + (q ? '?q=' + encodeURIComponent(q) : '')),
+        q ? { vorschlaege: [] } : holen('/api/vorschlaege'), q ? { zusammenfuehrungen: [] } : holen('/api/zusammenfuehrungen')]);
       if (mein !== nummer) return;
       // Entschieden wird je Paar: Mehrere Gründe für dasselbe Paar ergeben nur eine Karte.
       const paare = new Map();
@@ -1735,8 +1745,12 @@ function seitePersonen() {
       leer.hidden = l.personen.length > 0;
       vorschlaege.hidden = v.vorschlaege.length === 0;
       vorschlaege.replaceChildren(...(v.vorschlaege.length
-        ? [el('h2', { text: fmt(t('web.personen.vorschlaege'), { n: v.vorschlaege.length }) }), ...v.vorschlaege.map(vorschlag), el('h2', { text: t('web.personen.alle') })]
-        : []));
+        ? [el('h2', { text: fmt(t('web.personen.vorschlaege'), { n: v.vorschlaege.length }) }), ...v.vorschlaege.map(vorschlag)] : []));
+      const z = zg.zusammenfuehrungen;
+      zusammen.hidden = z.length === 0;
+      zusammen.replaceChildren(...(z.length
+        ? [el('h2', { text: fmt(t('web.personen.zusammengefuehrt'), { n: z.length }) }), el('ul', { class: 'personenliste' }, ...z.map(zusammenZeile))] : []));
+      alle.hidden = v.vorschlaege.length === 0 && z.length === 0;
     } catch {
       if (mein === nummer) fehler.fehler(t('web.fehler'));
     }
@@ -1744,7 +1758,7 @@ function seitePersonen() {
   let warten;
   feld.addEventListener('input', () => { clearTimeout(warten); warten = setTimeout(laden, 200); });
   laden();
-  return el('main', { class: 'personen-seite' }, el('h1', { text: t('web.nav.personen') }), feld, fehler, vorschlaege, liste, leer);
+  return el('main', { class: 'personen-seite' }, el('h1', { text: t('web.nav.personen') }), feld, fehler, vorschlaege, zusammen, alle, liste, leer);
 }
 
 // „‹ Zurück“ von Unterhaltung, Termin und Person (#99): dorthin, woher man kam (die Seite davor im Weg-Stapel), sonst
@@ -2460,11 +2474,13 @@ function seitePerson(id) {
           ...offen.map(([u, zeichen]) => karte(el('p', {}, el('span', { class: 'marke', text: zeichen }), ' ',
             (u.titel || t('web.eingang.ohne_titel')) + ', ' + fmt(t('web.person.seit'), { wann: wann(u.letzte_zeit) })))));
       }
-      // Kam die Kennung mit einer Zusammenführung, nimmt „Trennen“ diese zurück (#361); sonst löst es nur die Kennung.
-      const mit = (k) => (p.zusammengefuehrt ?? []).find((m) => m.kennungen.some((x) => x.art === k.art && x.wert === k.wert));
+      // Je Zusammenführung ein Kasten mit Wer, Warum, Belegen und „Trennen“ (#361, Entwurf A); Kennungen, die damit kamen,
+      // tragen kein eigenes „Trennen“. Die übrigen löst „Trennen“ einzeln.
+      const zusammen = p.zusammengefuehrt ?? [];
+      const mit = (k) => zusammen.some((m) => m.kennungen.some((x) => x.art === k.art && x.wert === k.wert));
       const kennungen = p.kennungen.map((k) => el('p', { class: 'kennung' }, el('span', { text: kennungName(k.art) + ': ' + k.wert }),
-        ...(p.kennungen.length > 1 ? [el('span', {}, trennen(k, mit(k), p.name))] : [])));  // in einer Hülle: gesperrt bleibt der Zeilenabstand gleich (WebKit)
-      teile.push(el('h2', { text: t('web.person.kennungen') }), karte(...kennungen));
+        ...(p.kennungen.length > 1 && !mit(k) ? [el('span', {}, trennen(k, null, p.name))] : [])));  // in einer Hülle: gesperrt bleibt der Zeilenabstand gleich (WebKit)
+      teile.push(...zusammen.map((m) => zusammenKasten(m, p.name)), el('h2', { text: t('web.person.kennungen') }), karte(...kennungen));
       const k = p.kontakt;
       const art = zuletzt.unterhaltungen[0]?.konto.kanal;
       teile.push(el('h2', { text: t('web.person.kontakt') }), karte(
@@ -2481,8 +2497,21 @@ function seitePerson(id) {
     }
   }
 
+  function zusammenKasten(m, name) {
+    const wer = m.wer in { ich: 1, dienst: 1, claude: 1 } ? m.wer : 'dienst';
+    const warum = m.grund === 'claude' ? m.text : m.grund ? t('web.person.zusammen.grund.' + m.grund) : '';
+    return el('div', { class: ['karte', 'zusammen', ...(wer === 'claude' ? ['claude'] : [])] },
+      el('p', { class: 'kopf' }, el('b', { text: fmt(t('web.person.zusammen.' + wer), { tag: gelerntTag(m.am) }) })),
+      ...(warum ? [el('p', { class: 'grund', text: t('web.personen.warum') + ' ' + warum })] : []),
+      ...(m.belege.length ? [el('p', { class: 'belege' }, ...m.belege.map((b) => el('a', { class: 'verweis', href: '#/unterhaltung/' + b.unterhaltung,
+        text: fmt(t('web.beleg.vom'), { art: t(b.kanal === 'mail' ? 'web.beleg.mail' : 'web.beleg.nachricht'), wann: gelerntTag(b.zeit) }) })))] : []),
+      el('div', { class: 'knoepfe' }, trennen(null, m, name)),
+      el('p', { class: ['klein', 'leise'], text: t('web.person.zusammen.satz') }));
+  }
+
   function trennen(k, zusammenfuehrung, name) {
-    const b = el('button', { type: 'button', class: 'knopf', text: t('web.person.trennen'), 'aria-label': t('web.person.trennen') + ': ' + kennungName(k.art) + ' ' + k.wert });
+    const b = el('button', { type: 'button', class: 'knopf', text: t('web.person.trennen'),
+      ...(k ? { 'aria-label': t('web.person.trennen') + ': ' + kennungName(k.art) + ' ' + k.wert } : {}) });
     b.addEventListener('click', async () => {
       b.disabled = true;
       try {
@@ -2494,6 +2523,7 @@ function seitePerson(id) {
         await senden('/api/zusammenfuehrungen/' + zusammenfuehrung.id + '/zuruecknehmen', {});
         await laden();
         fehler.erledigt(fmt(t('web.person.getrennt'), { a: name, b: zusammenfuehrung.person.name }));
+        fehler.scrollIntoView({ block: 'nearest' });  // der Kasten ist weg: die Bestätigung steht oben
       } catch (e) {
         fehler.fehler(e.meldung || t('web.fehler'));
         b.disabled = false;

@@ -913,6 +913,12 @@ async def person_trennen(anfrage: web.Request) -> web.Response:
     return _antwort(anfrage.app[SPEICHER].kennung_loesen(_nummer(anfrage), daten))
 
 
+async def zusammenfuehrungen(anfrage: web.Request) -> web.Response:
+    """Was der Dienst oder Claude in den letzten 14 Tagen selbst zusammengeführt hat (Seite Personen, #361)."""
+    _angaben(anfrage, set())
+    return _antwort({"zusammenfuehrungen": anfrage.app[SPEICHER].zusammenfuehrungen()})
+
+
 async def zusammenfuehrung_zuruecknehmen(anfrage: web.Request) -> web.Response:
     """„Trennen“ an einer Kennung, die mit einer Zusammenführung kam (#361): beide Personen wie vorher, das Paar kommt nie wieder."""
     await _koerper(anfrage, set())
@@ -1273,7 +1279,7 @@ def app_bauen(einstellungen: Einstellungen, speicher: Speicher | None = None, ve
                           ("/api/unterhaltungen/{id}/einordnungen", unterhaltung_einordnungen), ("/api/unterhaltungen/{id}/bewertung", unterhaltung_bewertung),
                           ("/api/personen", personen), ("/api/personenliste", personenliste), ("/api/gruppen", gruppen), ("/api/termine", termine), ("/api/termine/{id}", termin),
                           ("/api/personen/{id}", person), ("/api/personen/{id}/verlauf", person_verlauf), ("/api/vorgaenge", vorgaenge_liste), ("/api/vorgaenge/{id}", vorgang_seite), ("/api/personen/{id}/akte", person_akte), ("/api/personen/{id}/nachschlagen", nachschlagen_vorschlag), ("/api/merkmale", merkmale),
-                          ("/api/vorschlaege", vorschlaege), ("/api/offen/wartet-auf-mich", wartet_auf_mich), ("/api/heute", heute), ("/api/ueberblick", ueberblick), ("/api/vorrat", vorrat_abrufen),
+                          ("/api/vorschlaege", vorschlaege), ("/api/zusammenfuehrungen", zusammenfuehrungen), ("/api/offen/wartet-auf-mich", wartet_auf_mich), ("/api/heute", heute), ("/api/ueberblick", ueberblick), ("/api/vorrat", vorrat_abrufen),
                           ("/api/offen/ich-warte", ich_warte), ("/api/stil", stil), ("/api/personen/{id}/stil", stil), ("/api/handgriffe", handgriffe),
                           ("/api/regeln", regeln_liste), ("/api/lernen/messung", lernen_messung), ("/api/regel-vorschlaege", regel_vorschlaege_liste),
                           ("/api/antworten", antworten), ("/api/ausgang", ausgang_liste), ("/api/ausgang/{id}", ausgang_eintrag)):
