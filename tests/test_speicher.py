@@ -648,7 +648,7 @@ def test_jede_lesende_methode_kennt_die_ausnahmen_fuer_claude():
     # Wer eine neue lesende Methode schreibt, muss sich zu „Nicht für Claude“ verhalten; sonst scheitert dieser Test.
     schreibend = {"konto_anlegen", "konto_nicht_fuer_claude", "konto_fuer_meets", "abgewaehlte_gruppen_loeschen", "eigene_kennung_anlegen", "person_anlegen", "gruppe_melden", "gruppe_waehlen", "absender_persoenlich",
                   "rohnachricht_aufnehmen", "abschnitt_aufnehmen", "konto_zustand_setzen", "termin_aufnehmen", "termine_abgleichen", "herkunft_entscheiden", "herkunft_vorschlagen", "schliessen", "person_aendern", "personen_abgleichen",
-                  "zusammenfuehren_vorschlagen", "vorschlag_beurteilen", "vorschlag_entscheiden", "personen_zusammenfuehren", "zusammenfuehrung_zuruecknehmen", "sichere_zusammenfuehren",
+                  "zusammenfuehren_vorschlagen", "vorschlag_beurteilen", "vorschlag_entscheiden", "personen_zusammenfuehren", "zusammenfuehrung_zuruecknehmen", "sichere_zusammenfuehren", "nachpruefung_oeffnen",
                   "kennung_zuordnen", "kennung_loesen", "person_vergessen", "unterhaltung_wartend", "unterhaltung_erledigt", "linkedin_kontakte_aufnehmen",
                   "linkedin_entscheiden", "nachschlagen", "nachschlagen_entscheiden", "einordnung_setzen", "einordnung_verwerfen", "woher_schreiben", "woher_setzen", "regel_vorschlaege_ermitteln", "regel_vorschlag_machen", "regel_vorschlag_uebernehmen", "regel_vorschlag_ablehnen", "zusage_erledigen", "zusage_abhaken", "ueberblick_setzen",
                   "zugang_anlegen", "zugang_pruefen", "zugang_widerrufen", "lesen_protokollieren",
@@ -693,7 +693,7 @@ def test_jede_lesende_methode_kennt_die_ausnahmen_fuer_claude():
                        # Hinweise des Betreibers (#353): nur zu Personen, die Claude sehen darf (tests/test_hinweise.py)
                        "hinweise_faellig",
                        # Abwägen (#388): offene Paare nur, wenn Claude beide Personen und die Belege sehen darf (Nummern, Gründe); Ja/Nein; nur Zahlen
-                       "beurteilung_offen", "beurteilt", "beurteilung_zahlen",
+                       "beurteilung_offen", "beurteilt", "beurteilung_zahlen", "nachpruefung_zahlen",
                        # Lesekopie für den Vorrat (#414): nur eine zweite Verbindung, kein Inhalt (sie filtert selbst wie das Original)
                        "lesekopie", "lesekopie_moeglich"}
     oeffentlich = {name for name, wert in vars(Speicher).items() if inspect.isfunction(wert) and not name.startswith("_")}

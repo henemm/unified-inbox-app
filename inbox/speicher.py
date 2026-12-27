@@ -871,6 +871,18 @@ SCHEMA = (
         nachricht_id INTEGER NOT NULL REFERENCES nachrichten(id) ON DELETE CASCADE,
         PRIMARY KEY (frage_id, nachricht_id)) WITHOUT ROWID;
     """,
+    # 56 (#467): Die von der Regel „firma“ zusammengeführten Personen werden einmal nachgeprüft: Der Eingangslauf macht die Zusammenführung
+    # rückgängig und legt das Paar Claude vor (bestehendes Abwägen, #388).
+    """
+    CREATE TABLE IF NOT EXISTS zusammenfuehrung_nachpruefung (
+        zusammenfuehrung_id INTEGER PRIMARY KEY REFERENCES zusammenfuehrungen(id) ON DELETE CASCADE,
+        person_a INTEGER NOT NULL, person_b INTEGER NOT NULL,
+        stand TEXT NOT NULL DEFAULT 'offen' CHECK (stand IN ('offen', 'geoeffnet', 'nicht_pruefbar')));
+    INSERT OR IGNORE INTO zusammenfuehrung_nachpruefung (zusammenfuehrung_id, person_a, person_b)
+        SELECT m.id, MIN(m.ziel_id, m.quelle_id), MAX(m.ziel_id, m.quelle_id) FROM zusammenfuehrungen m
+        WHERE m.wer = 'dienst' AND m.zurueckgenommen_am = ''
+          AND EXISTS (SELECT 1 FROM zusammenfuehrung_gruende g WHERE g.zusammenfuehrung_id = m.id AND g.grund = 'firma');
+    """,
 )
 MITTEILUNG_ANLAESSE = ("ueberblick", "person", "quelle")  # Anlässe mit eigenem Schalter unter Setup (#27)
 SPAETER_HOECHSTENS_TAGE = 366  # „Später“ höchstens ein Jahr voraus, auch über einen Schalttag (#206)
@@ -1126,6 +1138,7 @@ class Speicher:
         for nummer in range(stufe, len(SCHEMA)):
             self.db.executescript("BEGIN;" + SCHEMA[nummer] + f"PRAGMA user_version = {nummer + 1}; COMMIT;")
         self._vorab = any(r[1] == "spaeter_bis" for r in self.db.execute("PRAGMA table_info(bewertungen)"))  # Stufe 44 (#294), sonst keine Angaben für „Später bis“ und Vertretung
+        self._nachpruefung = len(SCHEMA) >= 56  # ohne Stufe 56 (nur in Tests mit verkürztem Schema) keine Nachprüfung (#467)
         self._vzustand = len(SCHEMA) >= 55  # ohne Stufe 55 (nur in Tests mit verkürztem Schema) kein Zustand je Vorgang (#419)
         self._zuordnung = len(SCHEMA) >= 53  # ohne Stufe 53 (nur in Tests mit verkürztem Schema) keine Zuordnung zu Vorgängen (#418)
         self._punkte = len(SCHEMA) >= 54  # ohne Stufe 54 (nur in Tests mit verkürztem Schema) keine Punkte „Vereinbart“ und „Offen“ (#423)
@@ -4483,11 +4496,63 @@ class Speicher:
         self.db.execute("INSERT OR IGNORE INTO vorschlaege (person_a, person_b, grund, stand, wer, am, entschieden_am)"
                         " VALUES (?, ?, 'getrennt', 'verworfen', ?, ?, ?)", (a, b, wer, jetzt, jetzt))
 
+    def nachpruefung_oeffnen(self, anzahl: int) -> int:
+        """Nachprüfung der Zusammenführungen nach der Regel „firma“ (#467): Nimmt bis zu `anzahl` davon zurück (neueste zuerst) und macht
+        das Paar wieder zu einem offenen Vorschlag ohne Urteil; das Abwägen im Eingangslauf legt es Claude vor. Es wird erst weiter geöffnet,
+        wenn alle schon geöffneten Paare ein Urteil haben. Ist die Zusammenführung nicht mehr rücknehmbar (später ist noch jemand in der
+        Person aufgegangen), bleibt sie bestehen: `nicht_pruefbar`. Antwort: Anzahl der geöffneten Paare."""
+        if not self._nachpruefung or self._nachpruefung_wartet():
+            return 0
+        geoeffnet = 0
+        for nummer, a, b in [tuple(z) for z in self.db.execute(
+                "SELECT zusammenfuehrung_id, person_a, person_b FROM zusammenfuehrung_nachpruefung WHERE stand = 'offen' ORDER BY 1 DESC LIMIT ?",
+                (anzahl,))]:
+            try:
+                self._zuruecknehmen(nummer, "dienst")
+            except Fehler:
+                self.db.execute("UPDATE zusammenfuehrung_nachpruefung SET stand = 'nicht_pruefbar' WHERE zusammenfuehrung_id = ?", (nummer,))
+                continue
+            with self._schreiben() as db:  # das Paar ist nicht „getrennt“, sondern wieder offen
+                db.execute("DELETE FROM vorschlaege WHERE person_a = ? AND person_b = ? AND grund = 'getrennt'", (a, b))
+                db.execute("UPDATE vorschlaege SET stand = 'offen', urteil = '', urteil_text = '', entschieden_am = ''"
+                           " WHERE person_a = ? AND person_b = ?", (a, b))
+                if not db.execute("SELECT 1 FROM vorschlaege WHERE person_a = ? AND person_b = ?", (a, b)).fetchone():
+                    self._vorschlag(a, b, "gleicher_name")
+                db.execute("UPDATE zusammenfuehrung_nachpruefung SET stand = 'geoeffnet' WHERE zusammenfuehrung_id = ?", (nummer,))
+            geoeffnet += 1
+        return geoeffnet
+
+    def _nachpruefung_wartet(self) -> bool:
+        """Gibt es ein geöffnetes Paar der Nachprüfung, das noch kein Urteil hat (und noch offen ist)?"""
+        return bool(self.db.execute(
+            "SELECT 1 FROM zusammenfuehrung_nachpruefung n JOIN vorschlaege v ON v.person_a = n.person_a AND v.person_b = n.person_b"
+            " WHERE n.stand = 'geoeffnet' AND v.stand = 'offen' AND v.urteil = '' LIMIT 1").fetchone())
+
+    def nachpruefung_zahlen(self) -> dict:
+        """Nur Zahlen (#467): noch zu prüfen, nicht prüfbar, und von den geöffneten Paaren: dieselbe (wieder zusammengeführt), verschieden,
+        Zweifel, ohne Urteil, anders entschieden (etwa vom Betreiber)."""
+        z = {"offen": 0, "nicht_pruefbar": 0, "dieselbe": 0, "verschieden": 0, "zweifel": 0, "ohne_urteil": 0, "anders": 0}
+        if not self._nachpruefung:
+            return z
+        for stand, a, b in [tuple(r) for r in self.db.execute("SELECT stand, person_a, person_b FROM zusammenfuehrung_nachpruefung")]:
+            if stand != "geoeffnet":
+                z[stand] += 1
+                continue
+            staende = {(r[0], r[1]) for r in self.db.execute("SELECT stand, urteil FROM vorschlaege WHERE person_a = ? AND person_b = ?", (a, b))}
+            z["dieselbe" if any(s == "angenommen" for s, _ in staende) else "verschieden" if any(s == "verschieden" for s, _ in staende)
+              else "zweifel" if ("offen", "zweifel") in staende else "ohne_urteil" if ("offen", "") in staende else "anders"] += 1
+        return z
+
     def zusammenfuehrung_zuruecknehmen(self, zusammenfuehrung_id: int, wer: str = "ich") -> dict:
+        """Nimmt eine Zusammenführung vollständig zurück (nur der Betreiber, siehe `_zuruecknehmen`)."""
+        self._nur_ich(wer)
+        return self._zuruecknehmen(zusammenfuehrung_id, wer)
+
+    def _zuruecknehmen(self, zusammenfuehrung_id: int, wer: str) -> dict:
         """Nimmt eine Zusammenführung vollständig zurück: Beide Personen stehen wieder da wie vorher, die Kennungen mit
         ihrem alten Stand. Was der Betreiber seither an der bleibenden Person geändert hat, bleibt bei ihr.
-        Mehrere Zusammenführungen werden in umgekehrter Reihenfolge zurückgenommen. Antwort: {ziel, quelle}."""
-        self._nur_ich(wer)
+        Mehrere Zusammenführungen werden in umgekehrter Reihenfolge zurückgenommen. Antwort: {ziel, quelle}. `wer` ist der
+        Betreiber oder, bei der Nachprüfung (#467), der Dienst."""
         with self._schreiben() as db:
             m = self._eins("SELECT * FROM zusammenfuehrungen WHERE id = ?", self._nummer(zusammenfuehrung_id))
             if m["zurueckgenommen_am"]:
