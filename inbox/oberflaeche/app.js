@@ -1615,7 +1615,7 @@ function entwurfKarte(c, n, e, stil) {
     const sichern = knopfAntwort(t('web.antwort.sichern'), true, async () => {
       sichern.disabled = true;
       try {
-        k.replaceWith(entwurfKarte(c, n, (await senden(`/api/entwuerfe/${e.id}/aendern`, { text: feld.value, fassung: a.fassung })).entwurf, stil));
+        k.replaceWith(entwurfKarte(c, n, (await senden(`/api/entwuerfe/${e.id}/aendern`, { text: feld.value })).entwurf, stil));
       } catch (f) {
         meldung.fehler(f.meldung || t('web.fehler'));
         sichern.disabled = false;
@@ -1644,8 +1644,8 @@ function eigeneAntwort(c, n, stil, e) {
   const meldung = ort();
   let entwurf = e;
   const sichern = async () => {
-    if (!entwurf) entwurf = (await senden(`/api/nachrichten/${n.id}/entwuerfe`, { text: feld.value, fassung: a.fassung })).entwurf;
-    else if (feld.value !== entwurf.text) entwurf = (await senden(`/api/entwuerfe/${entwurf.id}/aendern`, { text: feld.value, fassung: a.fassung })).entwurf;
+    if (!entwurf) entwurf = (await senden(`/api/nachrichten/${n.id}/entwuerfe`, { text: feld.value })).entwurf;
+    else if (feld.value !== entwurf.text) entwurf = (await senden(`/api/entwuerfe/${entwurf.id}/aendern`, { text: feld.value })).entwurf;
     return entwurf;
   };
   const behalten = knopfAntwort(t('web.antwort.behalten'), false, () => sichern().then(() => meldung.leeren(),
@@ -2144,7 +2144,7 @@ function personWoher(p, laden) {
   function bearbeiten() {
     const feld = el('textarea', { id: 'woher-text', rows: '3', 'aria-label': t('web.person.woher') });
     feld.value = p.woher.text ?? '';
-    const speichern = woherKnopf(t('web.person.woher_speichern'), () => tun(speichern, () => senden(`/api/personen/${p.id}/woher`, { text: feld.value, fassung: a.fassung })), true);
+    const speichern = woherKnopf(t('web.person.woher_speichern'), () => tun(speichern, () => senden(`/api/personen/${p.id}/woher`, { text: feld.value })), true);
     inhalt.replaceChildren(feld, el('p', { class: ['klein', 'leise'], text: t('web.person.woher_hinweis') }), speichern,
       woherKnopf(t('web.person.woher_abbrechen'), () => { fehler.leeren(); anzeigen(); }));
     feld.focus();
@@ -2523,7 +2523,7 @@ function personHinweis(id, p, laden) {
     }), pfeil);
     feld.addEventListener('focus', () => { feld.rows = 3; form.classList.add('offen'); });
     pfeil.addEventListener('click', () => {
-      if (feld.value.trim()) tun(pfeil, () => senden(`/api/personen/${id}/hinweis`, { text: feld.value, fassung: a.fassung }));
+      if (feld.value.trim()) tun(pfeil, () => senden(`/api/personen/${id}/hinweis`, { text: feld.value }));
       else feld.focus();
     });
     return form;
