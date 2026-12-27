@@ -184,19 +184,21 @@ function bereicheBilden(liste, q) {
 }
 
 const alle = (db, name) => fertig(db.transaction(name).objectStore(name).getAll());
+// Die Zeilen des Eingangs: ein Verlauf steht als eine (#382); die übrigen Unterhaltungen des Verlaufs liegen nur zum Öffnen im Vorrat.
+const zeilenDes = async (db) => (await alle(db, 'unterhaltungen')).filter((u) => !u.im_verlauf);
 
 async function antwort(db, adresse) {
   const [p, q] = [adresse.pathname, adresse.searchParams];
   if (p === '/api/heute' && !q.has('alle')) return (await eins(db, 'heute', 'heute'))?.daten;
   if (p === '/api/ueberblick' && !q.has('tag')) return (await eins(db, 'heute', 'ueberblick'))?.daten;
   if (p === '/api/eingang') {
-    const { teil, weiter } = abschnitt(eingangFiltern(await alle(db, 'unterhaltungen'), q), q, 'letzte_zeit');
+    const { teil, weiter } = abschnitt(eingangFiltern(await zeilenDes(db), q), q, 'letzte_zeit');
     return { unterhaltungen: teil, weiter };
   }
-  if (p === '/api/eingang/bereiche') return bereicheBilden(await alle(db, 'unterhaltungen'), q);
+  if (p === '/api/eingang/bereiche') return bereicheBilden(await zeilenDes(db), q);
   if (p === '/api/eingang/ausgeblendet') {
     q.set('persoenlich', '0');
-    return { ausgeblendet: eingangFiltern(await alle(db, 'unterhaltungen'), q).length };
+    return { ausgeblendet: eingangFiltern(await zeilenDes(db), q).length };
   }
   const [, nummer, teil] = /^\/api\/unterhaltungen\/(\d+)(\/nachrichten|\/verlauf\/nachrichten|\/einordnungen|\/verlauf)?$/.exec(p) ?? [];
   if (!nummer) return null;

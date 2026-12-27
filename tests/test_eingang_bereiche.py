@@ -20,6 +20,7 @@ ICH = ("Robin Keller", "robin@keller.example")
 IDA = ("Ida Sommer", "ida@sommer-familie.example")  # bekannter Kontakt (Person angelegt)
 JONAS = ("Jonas Albrecht", "jonas@albrecht-holzbau.example")
 MEHMET = ("Mehmet Yilmaz", "mehmet@yilmaz-elektro.example")
+NINA = ("Nina Vogel", "nina@vogel-gartenbau.example")  # eigene Person je Faden: Fäden derselben Person bilden einen Verlauf (#382)
 PAKET = ("Paketdienst", "noreply@paket-zustellung.example")
 SERVER = ("Serverwache", "noreply@server-lindenau.example")
 HOSTING = ("Hosting Status", "status@hosting-lindenau.example")
@@ -54,8 +55,8 @@ def faelle(speicher):
     # Persönlich: wartet (eingehend, älter als die Antwortfrist) und nicht wartend (beantwortet, ganz frisch).
     f["wartet"] = _mail(speicher, mail, "angebot", JONAS, "Angebot Dachstuhl", "direkt", _vor(days=3))
     f["alt_wartet"] = _mail(speicher, mail, "altbau", MEHMET, "Altbau Leitungen", "direkt", _vor(days=12))
-    f["beantwortet"] = _mail(speicher, mail, "grill", MEHMET, "Grillabend", "direkt", _vor(days=4))
-    _mail(speicher, mail, "grill", ICH, "Re: Grillabend", "direkt", _vor(days=3, hours=20), an=(MEHMET,), nr=2)
+    f["beantwortet"] = _mail(speicher, mail, "grill", NINA, "Grillabend", "direkt", _vor(days=4))
+    _mail(speicher, mail, "grill", ICH, "Re: Grillabend", "direkt", _vor(days=3, hours=20), an=(NINA,), nr=2)
     # Gleichlautender Betreff bei einer Person: keine Fehlerzeile.
     f["person_fehler"] = _mail(speicher, mail, "plan", IDA, "Fehler im Plan", "direkt", _vor(hours=2))
     # Bekannter Kontakt, aber Art automatisch (und Fehlerwort): bleibt persönlich, keine Fehlerzeile.

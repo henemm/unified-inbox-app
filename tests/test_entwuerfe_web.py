@@ -405,7 +405,8 @@ async def test_lesefelder_nur_fuer_sitzung(bauen, speicher, smtp):  # #120 AC-9
         return (await antwort.json())["unterhaltung"]
 
     zeilen = await heute()
-    assert zeilen[mit]["entwurf_bereit"] is True and zeilen[ohne]["entwurf_bereit"] is False
+    # Beide Mails sind von Anna, also ein Verlauf und eine Zeile (#382); der Entwurf einer von ihnen macht sie „bereit“.
+    assert list(zeilen) == [speicher.verlauf_vertreter(mit)] and next(iter(zeilen.values()))["entwurf_bereit"] is True
     assert (await unterhaltung(mit))["entwuerfe"] == [nummer]
     assert (await unterhaltung(ohne))["entwuerfe"] == []
 
@@ -418,7 +419,7 @@ async def test_lesefelder_nur_fuer_sitzung(bauen, speicher, smtp):  # #120 AC-9
 
     # Ein veralteter Entwurf ist nicht „bereit“, steht aber weiter unter seiner Mail.
     neue_antwort(speicher, konto, "Thu, 24 Dec 2026 08:00:00 +0100")  # vor jetzt, damit sie weiter auf mich wartet
-    assert (await heute())[mit]["entwurf_bereit"] is False
+    assert next(iter((await heute()).values()))["entwurf_bereit"] is False
     assert (await unterhaltung(mit))["entwuerfe"] == [nummer]
     # Verworfen: weder bereit noch unter der Mail.
     speicher.entwurf_verwerfen(speicher.entwuerfe(nummer)[0]["id"], "ich")

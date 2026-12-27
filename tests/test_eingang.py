@@ -62,6 +62,7 @@ async def test_eingang_blaettert_und_deckt_alles_ab(dienst, heute):  # AC-1
         marke = a["weiter"]
         if not marke:
             break
+    erwartet = [u for u in erwartet if speicher.verlauf_vertreter(u["id"]) == u["id"]]  # eine Zeile je Verlauf (#382)
     assert abschnitte > 1 and len(liste) == len(erwartet)
     assert [u["id"] for u in liste] == [u["id"] for u in erwartet]
     assert len({u["id"] for u in liste}) == len(liste)

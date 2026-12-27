@@ -118,7 +118,9 @@ def einteilung(s, **filter_) -> dict[str, list[int]]:
 
 
 def bereich(s, unterhaltung: int, **filter_) -> str:
-    (name,) = [n for n, ids in einteilung(s, **filter_).items() if unterhaltung in ids]
+    """Der Bereich der Zeile, die die Unterhaltung im Eingang vertritt (eine Zeile je Verlauf, #382)."""
+    zeile = s.verlauf_vertreter(unterhaltung, fuer_claude=filter_.get("fuer_claude", False))
+    (name,) = [n for n, ids in einteilung(s, **filter_).items() if zeile in ids]
     return name
 
 
@@ -145,7 +147,7 @@ def test_ac1_angebot_schon_beim_ersten_mal_ohne_regel_und_ohne_wechsel(welt):
     THEN enthält die Antwort das Angebot mit Absender, Ziel und der ID dieses Handgriffs; es entsteht keine Regel und
     keine weitere Unterhaltung wechselt den Bereich (nur diese eine steht nach #251 unter „Rundschreiben“)."""
     s, k = welt
-    erste, zweite = mail(s, k["mail"], BRANDT), mail(s, k["mail"], BRANDT)
+    erste, zweite = mail(s, k["mail"], BRANDT), mail(s, k["mail"], KRUMM)  # eigene Verläufe: ein Handgriff gilt je Verlauf (#382)
     mail(s, k["mail"], ANNA)
     vorher = einteilung(s)
     eintrag = s.handgriff("nicht_persoenlich", erste)
@@ -199,7 +201,7 @@ def test_ac2_regel_sortiert_fruehere_und_kuenftige_unterhaltungen_nach_rundschre
     wartend = mail(s, k["mail"], BRANDT, zeit=_vor(days=3))
     frisch = mail(s, k["mail"], BRANDT, zeit=_vor(hours=1))
     anna = mail(s, k["mail"], ANNA)
-    assert bereich(s, wartend) == "wartet" and bereich(s, frisch) == "persoenlich_neu"
+    assert bereich(s, wartend) == bereich(s, frisch) == "persoenlich_neu"  # ein Verlauf; seine neueste Nachricht ist frisch (#382)
     vorher_anna = bereich(s, anna)
     eintrag = s.handgriff("nicht_persoenlich", wartend)
     regel = s.regel_anlegen(eintrag["id"], kennung(BRANDT))
@@ -272,12 +274,13 @@ def test_ac2_regel_wirkt_auch_in_wartet_auf_dich_heute_und_fuer_claude(welt):
         return {u["id"] for u in s.heute(**f)["wartet_auf_mich"]["unterhaltungen"]}
 
     bleiben = {anna, mit_ida, mit_lena}
+    zeile = {s.verlauf_vertreter(brandt[0])}  # Brandts Unterhaltungen sind ein Verlauf, eine Zeile (#382)
     for liste in (wartend(), wartend(fuer_claude=True), heute(), heute(fuer_claude=True)):
-        assert set(brandt) | bleiben <= liste
+        assert zeile | bleiben <= liste
     eintrag = s.handgriff("nicht_persoenlich", brandt[0])
     s.regel_anlegen(eintrag["id"], kennung(BRANDT))
     for liste in (wartend(), wartend(fuer_claude=True), heute(), heute(fuer_claude=True)):
-        assert not set(brandt) & liste and bleiben <= liste
+        assert not zeile & liste and bleiben <= liste
     assert s.heute()["wartet_auf_mich"]["anzahl"] == len(heute())
 
 
@@ -366,7 +369,8 @@ def test_ac4_ruecknahme_hebt_die_regel_auf_ohne_zu_loeschen(welt):
     s, k = welt
     unterhaltungen = [mail(s, k["mail"], BRANDT) for _ in range(2)]
     mail(s, k["mail"], ANNA)
-    eintrag = s.handgriff("nicht_persoenlich", unterhaltungen[0])
+    eintrag = s.handgriff("nicht_persoenlich", unterhaltungen[0])  # gilt für den ganzen Verlauf (#382) …
+    unterhaltungen.append(mail(s, k["mail"], BRANDT))  # … eine spätere Unterhaltung ist wieder persönlich, bis die Regel gilt
     vorher = einteilung(s)
     regel = s.regel_anlegen(eintrag["id"], kennung(BRANDT))
     assert einteilung(s) != vorher
@@ -421,9 +425,9 @@ def test_ac5_doch_persoenlich_hebt_die_regel_auf_und_sie_lebt_ohne_neue_wahl_nic
     wieder = s.handgriff("nicht_persoenlich", unterhaltungen[2])
     assert s.regeln() == [] and regel_zeile(s, regel["id"])["aufgehoben"]
     assert wieder["regel_angebot"]["handgriff"] == wieder["id"]
-    # Ohne Regel zählt je Unterhaltung nur ihr eigenes „Nicht persönlich“ (#251): die ohne bleibt persönlich.
-    assert bereich(s, unterhaltungen[1]) in PERSOENLICH
-    assert [bereich(s, u) for u in (unterhaltungen[0], unterhaltungen[2])] == ["rundschreiben", "rundschreiben"]
+    # Ohne Regel gilt „Nicht persönlich“ nur für den Verlauf (#251, #382): eine spätere Unterhaltung ist wieder persönlich.
+    assert [bereich(s, u) for u in unterhaltungen] == ["rundschreiben"] * 3
+    assert bereich(s, mail(s, k["mail"], BRANDT)) in PERSOENLICH
 
 
 def test_ac5_rueckgaengig_genau_dieses_doch_persoenlich_stellt_die_regel_wieder_her(welt):
@@ -454,8 +458,8 @@ def test_ac5_festlegung_als_persoenlich_hebt_die_regel_auf_und_ihr_aufheben_bele
     assert all(bereich(s, u) in PERSOENLICH for u in unterhaltungen)
     s.absender_persoenlich(kennung(BRANDT), False)
     assert s.regeln() == [] and regel_zeile(s, regel["id"])["aufgehoben"]
-    # Ohne Regel zählt je Unterhaltung nur ihr eigenes „Nicht persönlich“ (#251): die ohne bleibt persönlich.
-    assert bereich(s, unterhaltungen[1]) in PERSOENLICH and bereich(s, unterhaltungen[0]) == "rundschreiben"
+    # Ohne Regel gilt „Nicht persönlich“ nur für den Verlauf (#251, #382): eine spätere Unterhaltung ist wieder persönlich.
+    assert bereich(s, unterhaltungen[0]) == "rundschreiben" and bereich(s, mail(s, k["mail"], BRANDT)) in PERSOENLICH
 
 
 def test_ac5_rueckgaengig_genau_der_festlegung_stellt_die_regel_wieder_her(welt):
@@ -631,7 +635,7 @@ async def test_dienst_angebot_anlegen_liste_messung_und_zurueck(dienst):  # AC-1
     assert wieder.status == 200 and (await wieder.json())["regel"] == regel and zahl_der_regeln(s) == 1
     assert await (await client.get("/api/regeln", headers=MIT)).json() == {"regeln": [regel]}
     bereiche = await (await client.get("/api/eingang/bereiche?anzahl=50", headers=MIT)).json()
-    assert set(unterhaltungen) <= {u["id"] for u in bereiche["rundschreiben"]["unterhaltungen"]}
+    assert s.verlauf_vertreter(unterhaltungen[0]) in {u["id"] for u in bereiche["rundschreiben"]["unterhaltungen"]}  # eine Zeile (#382)
     messung = await client.get("/api/lernen/messung", headers=MIT)
     assert messung.status == 200 and await messung.json() == s.lernen_messung() and (await messung.json())["regeln"] == 1
     zurueck = await client.post(f"/api/regeln/{regel['id']}/zurueck", json={}, headers=MIT)

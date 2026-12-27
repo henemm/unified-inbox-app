@@ -44,10 +44,11 @@ async def test_zeile_oeffnet_die_unterhaltung(dienst, faden, browser):  # AC-5
     speicher, u, n = faden
     async with seite(dienst, browser, HANDY, angemeldet=True, pfad="/#/eingang") as s:
         await s.wait_for_selector(ZEILEN)
-        zeile = s.locator(ZEILEN).filter(has_text=u["titel"]).first
+        vertreter = speicher.verlauf_vertreter(u["id"])  # im Eingang steht je Verlauf eine Zeile (#382); sie öffnet die Seite des Verlaufs
+        zeile = s.locator(f"li[data-unterhaltung='{vertreter}'] a.zeile").first
         await zeile.click()
         await s.locator(".detail .nachricht").first.wait_for()
-        assert s.url.endswith(f"#/unterhaltung/{u['id']}")
+        assert s.url.endswith(f"#/unterhaltung/{vertreter}")
         # Im Verlauf (#380) steht die Person als Überschrift, der Betreff über dem Mail-Faden.
         person = speicher.personenverlauf(u["id"])["person"]
         assert await s.locator(".detail h1").inner_text() == (person["name"] if person else u["titel"])

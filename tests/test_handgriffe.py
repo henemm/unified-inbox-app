@@ -473,20 +473,27 @@ def _bereich_von(s, u) -> str:
     return "nirgends"
 
 
-def test_nicht_persoenlich_sortiert_die_eine_unterhaltung_sofort_zu_rundschreiben_auch_ohne_regel(welt):
-    """#251: Ohne festgelegten Absender wirkt der Handgriff trotzdem; andere Unterhaltungen desselben Absenders bleiben."""
+def test_nicht_persoenlich_sortiert_den_ganzen_verlauf_sofort_zu_rundschreiben_auch_ohne_regel(welt):
+    """#251, #382: Ohne festgelegten Absender wirkt der Handgriff trotzdem, für alle Unterhaltungen der Zeile (des Verlaufs);
+    eine später beginnende Unterhaltung desselben Absenders ist wieder persönlich."""
     s, konto = welt
     u = eingehend(s, konto, "info@laden.example")["unterhaltung"]
     andere = eingehend(s, konto, "info@laden.example")["unterhaltung"]
-    assert _bereich_von(s, u) in ("wartet", "persoenlich_neu") and s.unterhaltung(u)["persoenlich"] == "direkt"
+    zeile = s.verlauf_vertreter(u)
+    assert s.verlauf_vertreter(andere) == zeile
+    assert _bereich_von(s, zeile) in ("wartet", "persoenlich_neu") and s.unterhaltung(u)["persoenlich"] == "direkt"
     h = s.handgriff("nicht_persoenlich", u)
-    assert _bereich_von(s, u) == "rundschreiben" and s.unterhaltung(u)["persoenlich"] is None
-    assert u in {x["id"] for x in s.unterhaltungen(persoenlich=False)["unterhaltungen"]}
-    assert _bereich_von(s, andere) in ("wartet", "persoenlich_neu") and s.absender_persoenlich_liste() == []
-    eingehend(s, konto, "info@laden.example", faden=s.unterhaltung(u)["titel"] or None)  # neue Nachricht: bleibt weg
-    assert _bereich_von(s, u) == "rundschreiben"
-    s.handgriff_zuruecknehmen(h["id"])  # Rückgängig holt sie zurück
-    assert _bereich_von(s, u) in ("wartet", "persoenlich_neu") and s.unterhaltung(u)["persoenlich"] == "direkt"
+    assert _bereich_von(s, zeile) == "rundschreiben"
+    assert s.unterhaltung(u)["persoenlich"] is None and s.unterhaltung(andere)["persoenlich"] is None
+    assert zeile in {x["id"] for x in s.unterhaltungen(persoenlich=False)["unterhaltungen"]}
+    assert s.absender_persoenlich_liste() == []
+    neu = s.rohnachricht_aufnehmen(konto, {
+        "kennung": "<neu@test.example>", "unterhaltung": {"kennung": "faden-neu", "art": "direkt"}, "zeit": "2026-12-20T10:00:00Z",
+        "von": {"art": "mail", "wert": "info@laden.example"}, "an": [{"art": "mail", "wert": "robin@keller.example"}],
+        "betreff": "Neues Angebot", "text": "Erfundener Text."})["unterhaltung"]
+    assert s.verlauf_vertreter(neu) == neu and _bereich_von(s, neu) in ("wartet", "persoenlich_neu")
+    s.handgriff_zuruecknehmen(h["id"])  # Rückgängig holt beide zurück
+    assert s.unterhaltung(u)["persoenlich"] == "direkt" and s.unterhaltung(andere)["persoenlich"] == "direkt"
 
 
 def test_nicht_persoenlich_mit_festlegung_ruecknahme_stellt_beides_wieder_her(welt):

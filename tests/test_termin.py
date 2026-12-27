@@ -76,8 +76,9 @@ def test_offenes_rund_um_den_termin(welt):
 
     def mit(liste):
         return {k["wert"] for u in liste for k in u["beteiligte"]} - {"robin@keller.example"}
-    assert mit(offen["wartet_auf_mich"]) == {"ben.wolf@lindenhof.example", "ida.sommer@lindenhof.example"}  # Idas ältere Fäden sind unbeantwortet
-    assert len(offen["wartet_auf_mich"]) == 3
+    # Idas Fäden bilden einen Verlauf (#382): seine neueste zählende Nachricht ist meine, er wartet nicht mehr auf mich
+    assert mit(offen["wartet_auf_mich"]) == {"ben.wolf@lindenhof.example"}
+    assert len(offen["wartet_auf_mich"]) == 1
     assert mit(offen["ich_warte"]) == {"ida.sommer@lindenhof.example"}
 
 

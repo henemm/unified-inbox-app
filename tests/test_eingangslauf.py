@@ -78,7 +78,7 @@ def offen(speicher, rundschreiben=False, jetzt=JETZT_S, **angaben):
     return speicher.bewertung_offen(jetzt, rundschreiben=rundschreiben, anzahl=500, **angaben)
 
 
-def neue_nachricht(speicher, nummern, unterhaltung: int, aufgenommen: str) -> int:
+def neue_nachricht(speicher, nummern, unterhaltung: int, aufgenommen: str, gesendet: str = "2026-12-23T08:30:00Z") -> int:
     """Eine weitere eingehende Nachricht in einer bestehenden Unterhaltung des Beispielmonats (gleicher Absender, gleiche Art)."""
     z = speicher.db.execute("SELECT u.konto_id AS konto, u.quelle_kennung AS kennung, u.art AS art FROM unterhaltungen u WHERE u.id = ?",
                             (unterhaltung,)).fetchone()
@@ -87,7 +87,7 @@ def neue_nachricht(speicher, nummern, unterhaltung: int, aufgenommen: str) -> in
     nr = speicher.db.execute("SELECT COUNT(*) FROM nachrichten").fetchone()[0] + 1000
     ergebnis = speicher.rohnachricht_aufnehmen(z["konto"], {
         "kennung": f"<neu-{nr}@test.example>", "unterhaltung": {"kennung": z["kennung"], "art": z["art"]},
-        "zeit": "2026-12-23T08:30:00Z", "von": {"art": von["art"], "wert": von["wert"]}, "an": [],
+        "zeit": gesendet, "von": {"art": von["art"], "wert": von["wert"]}, "an": [],
         "betreff": "Nachtrag", "text": "Noch eine Rückfrage."})
     assert ergebnis["aufgenommen"] and ergebnis["unterhaltung"] == unterhaltung, ergebnis
     speicher.db.execute("UPDATE nachrichten SET aufgenommen = ? WHERE id = ?", (aufgenommen, ergebnis["nachricht"]))
