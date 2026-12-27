@@ -228,7 +228,7 @@ def test_vorschlag_verschwindet_mit_dem_zusammenlegen(monat):
 
 def test_claude_kann_weder_umbenennen_noch_zusammenlegen():
     quelle = open(konnektor.__file__, encoding="utf-8").read()
-    for name in ("vorgang_umbenennen", "vorgaenge_zusammenlegen", "vorgang_getrennt_lassen"):
+    for name in ("vorgang_umbenennen", "vorgaenge_zusammenlegen", "vorgang_getrennt_lassen", "vorgang_vorschlaege"):
         assert name not in quelle
 
 
