@@ -254,3 +254,32 @@ def test_verschieden_wird_ueber_eine_dritte_person_nicht_wieder_offen(welt):
     assert not zwischen(pa, pb)
     assert s.sichere_zusammenfuehren() == {"zusammengefuehrt": 0}
     assert person_von(s, BUERO)["id"] != person_von(s, PRIVAT)["id"]
+
+
+# ---- „Doch dieselbe Person“ (#389, Teil 3c von #361) -----------------------------------------------------------------
+
+def test_doch_dieselbe_fuehrt_ein_zur_seite_gelegtes_paar_zusammen(paar):
+    s, _, v, (b1, b2) = paar
+    beurteilen(s, v, "verschieden", "Nur der Name gleicht sich.", [b1])
+    ergebnis = s.vorschlag_entscheiden(v, True)  # der Betreiber holt das Paar aus der Liste „verschieden“ zurück
+    assert ergebnis["stand"] == "angenommen" and ergebnis["zusammenfuehrung"] > 0
+    assert person_von(s, BUERO)["id"] == person_von(s, PRIVAT)["id"]
+    assert not s.vorschlaege(stand="verschieden") and s.vorschlaege(stand="angenommen")
+    (m,) = person_von(s, BUERO)["zusammengefuehrt"]
+    assert m["wer"] == "ich"  # vom Betreiber, nicht von Claude
+
+
+def test_verwerfen_gibt_es_fuer_ein_zur_seite_gelegtes_paar_nicht(paar):
+    s, _, v, (b1, _) = paar
+    beurteilen(s, v, "verschieden", "Nur der Name gleicht sich.", [b1])
+    with fehler("vorschlag_entschieden"):
+        s.vorschlag_entscheiden(v, False)
+    assert s.vorschlaege(stand="verschieden")
+
+
+def test_belege_tragen_unterhaltung_kanal_und_zeit_fuer_den_verweis(paar):
+    s, _, v, (b1, b2) = paar
+    beurteilen(s, v, "zweifel", "Gleicher Name, nichts Hartes.", [b1, b2])
+    (z,) = s.vorschlaege()
+    assert [b["id"] for b in z["belege_verweise"]] == [b1, b2]
+    assert all({"unterhaltung", "kanal", "zeit"} <= set(b) for b in z["belege_verweise"])

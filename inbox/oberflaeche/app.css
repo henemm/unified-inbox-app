@@ -985,3 +985,11 @@ a.verweis { font-size: 13px; }
 .eingang-seite .ansicht button { flex: 1; min-height: 44px; padding: 8px 12px; font: inherit; font-weight: 600; color: var(--ac); background: transparent; border: 1px solid var(--tint); border-radius: 14px; cursor: pointer; }
 .eingang-seite .ansicht button[aria-pressed="true"] { background: var(--tint); }
 ul.eingang .marke-einordnung { display: inline-block; padding: 1px 9px; font-size: 13px; font-weight: 600; color: var(--ac); background: var(--tint); border-radius: 99px; }
+
+/* Personen zusammenführen (#389): Claudes Zweifel an der Karte, Liste „verschieden“ als zugeklappter Rückweg. */
+.karte .grund.unsicher { color: var(--ink); }
+.personen-seite section.verschieden { margin-top: 12px; }
+.personen-seite section.verschieden .zu {
+  display: flex; justify-content: space-between; align-items: center; width: 100%; min-height: 44px; margin: 0 0 8px; padding: 4px 12px;
+  font-size: 14px; color: var(--mu); background: transparent; border: 1px dashed var(--li); border-radius: 12px; text-align: left;
+}

@@ -1898,10 +1898,18 @@ class Speicher:
         belege = self.db.execute(
             "SELECT n.id FROM vorschlag_belege vb JOIN nachrichten n ON n.id = vb.nachricht_id JOIN unterhaltungen u ON u.id = n.unterhaltung_id"
             " JOIN konten k ON k.id = u.konto_id WHERE vb.vorschlag_id = ?" + (_FUER_CLAUDE if fuer_claude else "") + " ORDER BY n.id", (z["id"],))
+        nummern = [b[0] for b in belege]
         personen = [self._person_aus(self.db.execute("SELECT * FROM personen WHERE id = ?", (nummer,)).fetchone(), fuer_claude)
                     for nummer in (z["person_a"], z["person_b"])]
         return {"id": z["id"], "grund": z["grund"], "stand": z["stand"], "wer": z["wer"], "am": z["am"], "text": z["text"],
-                "urteil": z["urteil"], "urteil_text": z["urteil_text"], "personen": personen, "belege": [b[0] for b in belege]}
+                "urteil": z["urteil"], "urteil_text": z["urteil_text"], "personen": personen, "belege": nummern,
+                "belege_verweise": self._vorschlag_verweise(nummern)}
+
+    def _vorschlag_verweise(self, nachrichten: list[int]) -> list[dict]:
+        """Zu den Belegen eines Vorschlags: Zeit, Kanal und Unterhaltung für den Verweis auf der Karte (#389)."""
+        return [dict(b) for b in self.db.execute(
+            "SELECT n.id, n.zeit, n.unterhaltung_id AS unterhaltung, k.kanal FROM nachrichten n JOIN unterhaltungen u ON u.id = n.unterhaltung_id"
+            " JOIN konten k ON k.id = u.konto_id WHERE n.id IN (" + ",".join("?" * len(nachrichten)) + ") ORDER BY n.id", nachrichten)] if nachrichten else []
 
     # Ein offener Vorschlag steht in der Liste des Betreibers, wenn Claude im Zweifel ist, er von Claude selbst stammt oder Claude ihn nicht sehen darf.
     _BEURTEILT_SQL = (" AND (v.urteil = 'zweifel' OR v.wer = 'claude' OR NOT (EXISTS (SELECT 1 FROM personen p WHERE p.id = x.id" + _PERSON_FUER_CLAUDE
@@ -3636,7 +3644,7 @@ class Speicher:
         annehmen = bool(_wahr(annehmen))
         with self._schreiben() as db:
             v = self._eins("SELECT * FROM vorschlaege WHERE id = ?", self._nummer(vorschlag_id))
-            if v["stand"] != "offen":
+            if v["stand"] != "offen" and not (v["stand"] == "verschieden" and annehmen):  # „Doch dieselbe Person“ (#389)
                 raise Fehler("vorschlag_entschieden")
             a, b = self._person_zeile(v["person_a"]), self._person_zeile(v["person_b"])
             if not annehmen:
@@ -3708,7 +3716,7 @@ class Speicher:
         if ziel["sofort_melden"] is None and quelle["sofort_melden"] is not None:  # „Sofort melden“ bleibt an (#27)
             db.execute("UPDATE personen SET sofort_melden = ? WHERE id = ?", (quelle["sofort_melden"], ziel["id"]))
         a, b = sorted((ziel["id"], quelle["id"]))
-        db.execute("UPDATE vorschlaege SET stand = 'angenommen', entschieden_am = ? WHERE person_a = ? AND person_b = ? AND stand = 'offen'",
+        db.execute("UPDATE vorschlaege SET stand = 'angenommen', entschieden_am = ? WHERE person_a = ? AND person_b = ? AND stand IN ('offen', 'verschieden')",
                    (jetzt, a, b))
         self._vermerken(wer, "person", ziel["id"], "zusammengefuehrt", mit=quelle["id"], zusammenfuehrung=nummer, **({"grund": grund} if grund else {}))
         self._vermerken(wer, "person", quelle["id"], "zusammengefuehrt", mit=ziel["id"], zusammenfuehrung=nummer, **({"grund": grund} if grund else {}))
