@@ -1851,7 +1851,9 @@ function seiteGeteilt(vorfilter = '') {
 function detailZeigen(wurzel, nummer, anNachricht = '') {
   wurzel.dataset.detail = nummer ? '1' : '';
   delete wurzel.dataset.vorschau;
-  wurzel.querySelector('.detail').replaceChildren(...(nummer ? [seiteUnterhaltung(nummer, anNachricht)] : []));
+  const detail = wurzel.querySelector('.detail');
+  detail.replaceChildren(...(nummer ? [seiteUnterhaltung(nummer, anNachricht)] : []));
+  detail.scrollTop = 0;  // am Rechner scrollt der Lesebereich für sich: eine neue Wahl beginnt oben (#457)
   for (const a of wurzel.querySelectorAll('a.zeile')) {
     if (a.getAttribute('href') === '#/unterhaltung/' + nummer) a.setAttribute('aria-current', 'true');
     else a.removeAttribute('aria-current');
@@ -4284,6 +4286,7 @@ function seiteVorgaenge(nummer) {
     el('div', { class: 'eingang-seite' }, el('h1', { tabindex: '-1', text: t('web.nav.vorgaenge') }), el('p', { class: 'leise', text: t('web.vorgaenge.untertitel') }), fehler, vorschlaege, liste, leer),
     detail);
   let gewaehlt = '';
+  let angezeigt = '';
   const breit = () => matchMedia('(min-width: 1100px)').matches;
   async function wahl(id) {
     gewaehlt = String(id);
@@ -4296,6 +4299,8 @@ function seiteVorgaenge(nummer) {
       const { vorgang } = await holen('/api/vorgaenge/' + id);
       if (gewaehlt !== String(id)) return;  // inzwischen ein anderer gewählt
       detail.replaceChildren(zurueck, ...vorgangDetail(vorgang, vorgangMenue(vorgang, alle.filter((v) => v.id !== vorgang.id), geaendert), herausnehmen, () => geaendert(vorgang.id)));
+      if (angezeigt !== String(id)) detail.scrollTop = 0;  // eine neue Wahl beginnt oben, ein Neuladen desselben Vorgangs behält die Stelle (#457)
+      angezeigt = String(id);
       document.title = vorgang.name;
       fehler.leeren();
       // Geöffnet: ab jetzt zählt „neu“ von hier an; nur in der Inbox gemerkt, an den Quellen wird nichts markiert.
