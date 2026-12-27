@@ -5,7 +5,7 @@ from zoneinfo import ZoneInfo
 import pytest
 
 import beispiel
-from inbox import texte_de
+from inbox import speicher as inbox_speicher, texte_de
 from test_heute import ich_wartende, wartende, zusagen_anlegen
 from test_oberflaeche import BROWSER, HANDY, RECHNER, axe_modul, dienst, seite, t  # noqa: F401 – dienst ist eine Fixture
 
@@ -28,8 +28,20 @@ VORRAT_LEEREN = """async () => {
 def monat(speicher, request):
     if "ohne_beispiel" in request.fixturenames:  # #91: der Dienst startet leer, die Tests legen ihre Daten selbst an
         return speicher, {}
+    if "fester_jetzt" in request.fixturenames:
+        request.getfixturevalue("monkeypatch").setattr(inbox_speicher, "_jetzt", lambda: FESTES_JETZT.strftime("%Y-%m-%dT%H:%M:%SZ"))
+        return speicher, beispiel.anlegen(speicher)
     tag = date.today() - timedelta(days=27)
     return speicher, beispiel.anlegen(speicher, (tag - timedelta(days=tag.weekday())).isoformat())
+
+
+FESTES_JETZT = datetime(2026, 12, 2, 13, 0, tzinfo=timezone.utc)  # Mittwoch, erfunden; liegt hinter dem Beispielmonat (bis 29.11.)
+
+
+@pytest.fixture
+def fester_jetzt():
+    """Angefordert von einem Test: `monat` legt den Beispielmonat ab festem Montag an und die Uhr des Dienstes steht
+    auf FESTES_JETZT; das Ergebnis hängt nicht vom heutigen Datum ab (#340)."""
 
 
 @pytest.fixture
@@ -66,9 +78,9 @@ def _abgelegt(speicher, tag=None, lose=True):
     return a, b, c
 
 
-def _termine(speicher):
+def _termine(speicher, jetzt=None):
     konto = speicher.konto_anlegen({"kanal": "kalender", "kurzname": "kal", "bezeichnung": "Kalender privat"})["id"]
-    jetzt = datetime.now(ZoneInfo("Europe/Berlin")).replace(hour=14, minute=0, second=0, microsecond=0)
+    jetzt = (jetzt or datetime.now(timezone.utc)).astimezone(ZoneInfo("Europe/Berlin")).replace(hour=14, minute=0, second=0, microsecond=0)
     heute, morgen = jetzt.astimezone(timezone.utc), (jetzt + timedelta(days=1)).astimezone(timezone.utc)
     roh = lambda k, titel, beginn, **kw: speicher.termin_aufnehmen(konto, {  # noqa: E731
         "kennung": k + "@kal.example", "titel": titel, "beginn": beginn.strftime("%Y-%m-%dT%H:%M:%SZ"),
@@ -187,9 +199,9 @@ async def test_seite_ueberblick_mit_belegnummern(dienst, monat, browser):  # AC-
 
 
 @pytest.mark.parametrize("browser", BROWSER)
-async def test_termine_mit_link_und_herkunft(dienst, monat, browser):  # AC-9
+async def test_termine_mit_link_und_herkunft(dienst, monat, fester_jetzt, browser):  # AC-9
     speicher, _ = monat
-    ids = _termine(speicher)
+    ids = _termine(speicher, FESTES_JETZT)
     async with seite(dienst, browser, HANDY, angemeldet=True) as s:
         await s.locator(".termine .termin").first.wait_for()
         zeilen = await s.locator(".termine .termin").all_inner_texts()
@@ -271,9 +283,9 @@ async def test_navigation_bricht_am_handy_nicht_um(dienst, browser):  # AC-12
 
 
 @pytest.mark.parametrize("browser", BROWSER)
-async def test_termine_nennen_den_beleg(dienst, monat, browser):  # #50
+async def test_termine_nennen_den_beleg(dienst, monat, fester_jetzt, browser):  # #50
     speicher, _ = monat
-    ids = _termine(speicher)
+    ids = _termine(speicher, FESTES_JETZT)
     nachricht = speicher.termin(ids[0])["herkunft"][0]["nachricht"]
     wer = nachricht["von"]["person"]["name"] if nachricht["von"] and nachricht["von"].get("person") else (nachricht["von"] or {}).get("name") or (nachricht["von"] or {}).get("wert")
     assert wer, "der Beispielmonat nennt einen Absender"
