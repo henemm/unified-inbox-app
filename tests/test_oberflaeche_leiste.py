@@ -9,6 +9,8 @@ from test_oberflaeche import BROWSER, HANDY, RECHNER, axe_modul, dienst, seite, 
 SCHMAL = {"width": 288, "height": 700}
 KLEIN = {"width": 375, "height": 700}
 NAMEN = ("Today", "Inbox", "Vorgänge", "Meets", "People", "Setup")
+NAMEN_LEISTE = ("Today", "Inbox", "Vorgänge", "Meets", "People", "Suche")  # am Handy; Setup sitzt dort oben rechts
+GROSS = {"width": 430, "height": 800}
 
 
 @pytest.fixture
@@ -30,33 +32,38 @@ def test_namen_in_beiden_sprachen():
 
 
 @pytest.mark.parametrize("browser", BROWSER)
-async def test_fuenf_namen_und_runder_suchknopf_am_handy(dienst, browser):
+async def test_sechs_namen_ueber_die_ganze_breite_und_setup_oben_rechts(dienst, browser):  # #351
     async with seite(dienst, browser, HANDY, angemeldet=True) as s:
         nav = s.get_by_role("navigation")
         await nav.wait_for()
-        for name in NAMEN:
+        for name in NAMEN_LEISTE:
             assert await nav.get_by_role("link", name=name, exact=True).is_visible(), name
+        assert await nav.get_by_role("link").count() == 6  # Setup bleibt für den Rechner im Dokument, ist am Handy aber verborgen
         kasten = await nav.bounding_box()
-        # schwebend: nicht volle Breite, mit Abstand zum unteren Rand, Suchknopf rechts daneben
-        assert kasten["width"] < HANDY["width"] - 60 and kasten["x"] >= 10
+        # schwebend über die ganze Breite, mit Abstand zum unteren Rand, kein runder Extra-Knopf mehr
+        assert kasten["x"] >= 10 and HANDY["width"] - (kasten["x"] + kasten["width"]) >= 10 and kasten["width"] > HANDY["width"] - 30
         assert HANDY["height"] - (kasten["y"] + kasten["height"]) >= 10
-        suche = await nav.get_by_role("link", name=t("web.nav.suche"), exact=True).bounding_box()
-        assert round(suche["width"]) == round(suche["height"]) == 64
-        assert suche["x"] >= kasten["x"] + kasten["width"] and suche["x"] + suche["width"] <= HANDY["width"]
-        assert await nav.get_by_role("link").count() == 7
+        setup = s.locator(".kopf-setup")
+        assert await setup.is_visible() and not await nav.get_by_role("link", name="Setup", exact=True).is_visible()
+        k = await setup.bounding_box()
+        assert round(k["width"]) == round(k["height"]) == 44  # Tippfläche wie die Lupe im Entwurf C
+        assert k["y"] < 80 and k["x"] + k["width"] <= HANDY["width"] - 10 and k["x"] > HANDY["width"] / 2
+        assert await setup.get_attribute("href") == "#/einstellungen"
 
 
 @pytest.mark.parametrize("browser", BROWSER)
-@pytest.mark.parametrize("groesse", (HANDY, KLEIN))
-async def test_namen_sind_sichtbar_und_nicht_abgeschnitten(dienst, browser, groesse):
+@pytest.mark.parametrize("groesse", (KLEIN, HANDY, GROSS))
+async def test_beschriftung_mindestens_11_px_ohne_ueberlauf(dienst, browser, groesse):  # #351
     async with seite(dienst, browser, groesse, angemeldet=True) as s:
         await s.get_by_role("navigation").wait_for()
-        messung = await s.evaluate("""() => [...document.querySelectorAll('nav a:not(.sk)')].map(a => {
-          const n = a.querySelector('span'), r = a.getBoundingClientRect();
-          return [a.textContent.trim(), r.width, !!n && n.scrollWidth <= n.clientWidth + 1 && getComputedStyle(n).display !== 'none', n && [n.scrollWidth, n.clientWidth, getComputedStyle(n).display, getComputedStyle(n).fontFamily]];
+        messung = await s.evaluate("""() => [...document.querySelectorAll('nav a')].filter(a => a.getClientRects().length).map(a => {
+          const n = a.querySelector('span'), r = a.getBoundingClientRect(), f = parseFloat(getComputedStyle(n).fontSize);
+          return [n.textContent.trim(), r.width, f, n.scrollWidth <= n.clientWidth, getComputedStyle(n).display !== 'none' && n.getBoundingClientRect().width > 0];
         })""")
-        assert [m[0] for m in messung] == list(NAMEN)
-        assert all(breite >= 44 and ok for _, breite, ok, _d in messung), [(m[0], m[1], m[3][0] if m[3] else None) for m in messung]
+        assert [m[0] for m in messung] == list(NAMEN_LEISTE)
+        assert all(f >= 11 and ueberlauf and sichtbar and breite >= 44 for _, breite, f, ueberlauf, sichtbar in messung), messung
+        assert not await s.evaluate("() => document.querySelector('nav').classList.contains('nur')")
+        assert await s.evaluate("() => document.documentElement.scrollWidth <= innerWidth")
 
 
 @pytest.mark.parametrize("browser", BROWSER)
@@ -65,9 +72,10 @@ async def test_nur_symbole_wenn_namen_nicht_passen(dienst, browser):
         nav = s.get_by_role("navigation")
         await nav.wait_for()
         await s.wait_for_function("() => document.querySelector('nav').classList.contains('nur')")
-        for name in NAMEN:
+        for name in NAMEN_LEISTE:
             assert await nav.get_by_role("link", name=name, exact=True).count() == 1, name  # Name bleibt als Beschriftung
-        assert await s.evaluate("() => [...document.querySelectorAll('nav a:not(.sk) span')].every(n => n.getBoundingClientRect().width === 0 || getComputedStyle(n).position === 'absolute')")
+        assert await s.get_by_role("link", name="Setup", exact=True).count() == 1  # Setup oben rechts, nur als Symbol mit Namen
+        assert await s.evaluate("() => [...document.querySelectorAll('nav a span')].every(n => n.getBoundingClientRect().width === 0 || getComputedStyle(n).position === 'absolute')")
         assert await s.get_by_role("heading", level=1).inner_text() == "Today"
 
 
@@ -76,12 +84,12 @@ async def test_zahl_an_setup_bei_stoerung(dienst, monat, browser):
     speicher, _ = monat
     _stoerung(speicher, 2)
     async with seite(dienst, browser, HANDY, angemeldet=True) as s:
-        zahl = s.locator("nav a b.zahl")
+        zahl = s.locator(".kopf-setup b.zahl")  # am Handy sitzt Setup oben rechts (#351)
         await zahl.wait_for()
         assert (await zahl.inner_text()).strip() == "2"
-        link = s.get_by_role("navigation").get_by_role("link", name=re.compile(r"^Setup\s*, 2 Quellen gestört$"))
+        link = s.get_by_role("link", name=re.compile(r"^Setup\s*, 2 Quellen gestört$"))
         assert await link.count() == 1
-        assert await s.locator("nav b.zahl").count() == 1
+        assert await s.locator("b.zahl:visible").count() == 1
 
 
 @pytest.mark.parametrize("browser", BROWSER)
@@ -90,12 +98,12 @@ async def test_zahl_einzahl_und_keine_ohne_stoerung(dienst, monat, browser):
     async with seite(dienst, browser, HANDY, angemeldet=True) as s:
         await s.get_by_role("heading", level=1).wait_for()
         await s.locator("main .karte, main .hinweiskarte, main .ortzeile").first.wait_for(state="attached")
-        assert await s.locator("nav b.zahl").count() == 0
-        assert await s.get_by_role("navigation").get_by_role("link", name="Setup", exact=True).count() == 1
+        assert await s.locator("b.zahl").count() == 0
+        assert await s.get_by_role("link", name="Setup", exact=True).count() == 1
     _stoerung(speicher, 1)
     async with seite(dienst, browser, HANDY, angemeldet=True) as s:
-        await s.locator("nav a b.zahl").wait_for()
-        assert await s.get_by_role("navigation").get_by_role("link", name=re.compile(r"^Setup\s*, 1 Quelle gestört$")).count() == 1
+        await s.locator(".kopf-setup b.zahl").wait_for()
+        assert await s.get_by_role("link", name=re.compile(r"^Setup\s*, 1 Quelle gestört$")).count() == 1
 
 
 @pytest.mark.parametrize("browser", BROWSER)
@@ -103,7 +111,7 @@ async def test_today_ohne_stoerungskarte(dienst, monat, browser):
     speicher, _ = monat
     _stoerung(speicher, 1)
     async with seite(dienst, browser, HANDY, angemeldet=True) as s:
-        await s.locator("nav a b.zahl").wait_for()
+        await s.locator(".kopf-setup b.zahl").wait_for()
         assert await s.locator("main .hinweiskarte.achtung").count() == 0
         assert "gestört" not in " ".join(await s.locator("main h2").all_inner_texts())
 
@@ -133,6 +141,6 @@ async def test_leiste_ohne_barriereverstoss(dienst, monat, browser, farben, groe
     speicher, _ = monat
     _stoerung(speicher, 1)
     async with seite(dienst, browser, groesse, angemeldet=True, farben=farben) as s:
-        await s.locator("nav a b.zahl").wait_for()
+        await s.locator("b.zahl:visible").first.wait_for()
         verstoesse = [(v["id"], v["help"]) for v in (await axe_modul.Axe().run(s)).response["violations"]]
         assert not verstoesse, (farben, verstoesse)

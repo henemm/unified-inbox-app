@@ -20,7 +20,7 @@ from datetime import datetime
 
 from aiohttp import web
 
-from . import abruf_kalender, abruf_linkedin, abruf_mail, annahme_imessage, konnektor, nachschlagen, notiz_job, oauth, parallel_job, regeln, seiten, senden, texte, vorrat
+from . import abruf_beeper, abruf_kalender, abruf_linkedin, abruf_mail, annahme_imessage, konnektor, nachschlagen, notiz_job, oauth, parallel_job, regeln, seiten, senden, texte, vorrat
 from .anmeldung import Anmeldung
 from .bremse import HAEUFUNG_FEHLER, HAEUFUNG_FENSTER, Bremse, Haeufung, herkunft, kurzwert
 from .einstellungen import Einstellungen
@@ -379,7 +379,8 @@ async def person(anfrage: web.Request) -> web.Response:
 
 async def vorgaenge_liste(anfrage: web.Request) -> web.Response:
     _angaben(anfrage, set())
-    return _antwort({"vorgaenge": anfrage.app[SPEICHER].vorgaenge_seite()})
+    speicher = anfrage.app[SPEICHER]
+    return _antwort({"vorgaenge": speicher.vorgaenge_seite(), "vorschlaege": speicher.vorgang_vorschlaege()})
 
 
 async def vorgang_seite(anfrage: web.Request) -> web.Response:
@@ -391,6 +392,25 @@ async def vorgang_geoeffnet(anfrage: web.Request) -> web.Response:
     """Lesemarke des Vorgangs setzen (#333); nur im Speicher, an den Quellen wird nichts markiert."""
     await _koerper(anfrage, set())
     return _antwort({"vorgang": anfrage.app[SPEICHER].vorgang_geoeffnet(_nummer(anfrage))})
+
+
+async def vorgang_umbenennen(anfrage: web.Request) -> web.Response:
+    daten = await _koerper(anfrage, {"name"})
+    return _antwort({"vorgang": anfrage.app[SPEICHER].vorgang_umbenennen(_nummer(anfrage), daten.get("name"))})
+
+
+async def vorgang_zusammenlegen(anfrage: web.Request) -> web.Response:
+    """Den Vorgang `quelle` in den der Adresse legen (#335); `name` ist der künftige, ohne Angabe bleibt der des Ziels."""
+    daten = await _koerper(anfrage, {"quelle", "name"})
+    speicher = anfrage.app[SPEICHER]
+    ziel = speicher.vorgaenge_zusammenlegen(_nummer(anfrage), daten.get("quelle"), daten.get("name"))
+    return _antwort({"vorgang": speicher.vorgang_seite(ziel["id"])})
+
+
+async def vorgang_getrennt_lassen(anfrage: web.Request) -> web.Response:
+    await _koerper(anfrage, set())
+    anfrage.app[SPEICHER].vorgang_getrennt_lassen(_nummer(anfrage))
+    return _antwort({"ok": True})
 
 
 async def person_akte(anfrage: web.Request) -> web.Response:
@@ -893,6 +913,12 @@ async def person_trennen(anfrage: web.Request) -> web.Response:
     return _antwort(anfrage.app[SPEICHER].kennung_loesen(_nummer(anfrage), daten))
 
 
+async def zusammenfuehrung_zuruecknehmen(anfrage: web.Request) -> web.Response:
+    """„Trennen“ an einer Kennung, die mit einer Zusammenführung kam (#361): beide Personen wie vorher, das Paar kommt nie wieder."""
+    await _koerper(anfrage, set())
+    return _antwort(anfrage.app[SPEICHER].zusammenfuehrung_zuruecknehmen(_nummer(anfrage)))
+
+
 async def person_vergessen(anfrage: web.Request) -> web.Response:
     """Unumkehrbar; die Rückfrage stellt die Seite. Schreibend, also gilt der Schutz gegen fremde Seiten (Origin) wie überall."""
     await _koerper(anfrage, set())
@@ -1201,6 +1227,8 @@ def app_bauen(einstellungen: Einstellungen, speicher: Speicher | None = None, ve
         postfaecher = [(abruf_mail.konto_einrichten(speicher, zugang), zugang) for zugang in einstellungen.postfaecher]
         kalender = [(abruf_kalender.konto_einrichten(speicher, zugang), zugang) for zugang in einstellungen.kalender]
         linkedin = abruf_linkedin.konto_einrichten(speicher) if einstellungen.linkedin_token else None
+        beeper = [(abruf_beeper.konto_einrichten(speicher, netz), abruf_beeper.Zugang(einstellungen.beeper_token, netz))
+                  for netz in einstellungen.beeper_netze] if einstellungen.beeper_token else []
         annahme_imessage.anhaengen(app, einstellungen, speicher)
     except Fehler:
         speicher.schliessen()
@@ -1218,6 +1246,10 @@ def app_bauen(einstellungen: Einstellungen, speicher: Speicher | None = None, ve
         abrufe.append(asyncio.create_task(_gruppen_aufraeumen(speicher)))
         if app[MITTEILUNGEN].verfuegbar():  # der Wächter der Mitteilungen (#27), nur mit INBOX_ADRESSE
             abrufe.append(asyncio.create_task(app[MITTEILUNGEN].waechter()))
+        for konto_id, zugang in beeper:
+            abrufe.append(asyncio.create_task(abruf_mail.schleife(
+                speicher, konto_id, zugang, takt=einstellungen.beeper_takt, abruf=abruf_beeper.abrufen,
+                rueckblick=einstellungen.beeper_rueckblick)))
         if linkedin is not None:
             abrufe.append(asyncio.create_task(abruf_mail.schleife(
                 speicher, linkedin, abruf_linkedin.Zugang(einstellungen.linkedin_token), takt=einstellungen.linkedin_takt,
@@ -1261,13 +1293,15 @@ def app_bauen(einstellungen: Einstellungen, speicher: Speicher | None = None, ve
                           ("/api/entwuerfe/{id}/verwerfen", entwurf_verwerfen), ("/api/entwuerfe/{id}/senden", entwurf_senden)):
         app.router.add_post(pfad, handler, expect_handler=_erwartung)
     for pfad, handler in (("/api/vorschlaege/{id}/annehmen", vorschlag_annehmen), ("/api/vorschlaege/{id}/verwerfen", vorschlag_verwerfen),
-                          ("/api/personen/{id}/aendern", person_aendern), ("/api/personen/{id}/notiz", person_notiz), ("/api/personen/{id}/woher", person_woher), ("/api/personen/{id}/hinweis", person_hinweis), ("/api/hinweise/{id}/zurueck", hinweis_zurueck), ("/api/zusagen/{id}/erledigt", zusage_abhaken), ("/api/personen/{id}/trennen", person_trennen), ("/api/personen/{id}/vergessen", person_vergessen),
+                          ("/api/personen/{id}/aendern", person_aendern), ("/api/personen/{id}/notiz", person_notiz), ("/api/personen/{id}/woher", person_woher), ("/api/personen/{id}/hinweis", person_hinweis), ("/api/hinweise/{id}/zurueck", hinweis_zurueck), ("/api/zusagen/{id}/erledigt", zusage_abhaken), ("/api/personen/{id}/trennen", person_trennen), ("/api/zusammenfuehrungen/{id}/zuruecknehmen", zusammenfuehrung_zuruecknehmen), ("/api/personen/{id}/vergessen", person_vergessen),
                           ("/api/personen/{id}/linkedin/passt", linkedin_passt), ("/api/personen/{id}/linkedin/falsch", linkedin_falsch),
                           ("/api/personen/{id}/nachschlagen", nachschlagen_anstossen), ("/api/personen/{id}/nachschlagen/passt", nachschlagen_passt),
                           ("/api/personen/{id}/nachschlagen/falsch", nachschlagen_falsch),
                           ("/api/stil/aendern", stil_aendern), ("/api/stil/zuruecksetzen", stil_zuruecksetzen),
                           ("/api/personen/{id}/stil/aendern", stil_aendern), ("/api/personen/{id}/stil/zuruecksetzen", stil_zuruecksetzen),
-                          ("/api/unterhaltungen/{id}/wartend", unterhaltung_wartend), ("/api/vorgaenge/{id}/geoeffnet", vorgang_geoeffnet), ("/api/unterhaltungen/{id}/erledigt", unterhaltung_erledigt),
+                          ("/api/unterhaltungen/{id}/wartend", unterhaltung_wartend), ("/api/vorgaenge/{id}/geoeffnet", vorgang_geoeffnet), ("/api/vorgaenge/{id}/umbenennen", vorgang_umbenennen),
+                          ("/api/vorgaenge/{id}/zusammenlegen", vorgang_zusammenlegen), ("/api/vorgaenge/vorschlaege/{id}/getrennt", vorgang_getrennt_lassen),
+                          ("/api/unterhaltungen/{id}/erledigt", unterhaltung_erledigt),
                           ("/api/absender/persoenlich", absender_persoenlich), ("/api/gruppen/{id}/waehlen", gruppe_waehlen), ("/api/konten/{id}/aendern", konto_aendern), ("/api/zugaenge/{id}/widerrufen", zugang_widerrufen),
                           ("/api/meldungen/{id}/quittieren", meldung_quittieren), ("/api/unterhaltungen/{id}/handgriff", handgriff),
                           ("/api/handgriffe/{id}/zurueck", handgriff_zurueck), ("/api/antworten/aendern", antworten_aendern),

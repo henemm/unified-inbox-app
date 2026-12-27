@@ -102,7 +102,7 @@ def test_stufe_36_hebt_eine_datenbank_der_stufe_35_an(tmp_path):
     assert "bewertung_versuche" in SCHEMA[35] and "bewertungen" not in SCHEMA[35].replace("bewertung_versuche", "")
     datei = str(tmp_path / "alt.sqlite")
     alt = Speicher(datei)
-    alt.db.executescript("ALTER TABLE bewertungen DROP COLUMN hinweis; ALTER TABLE bewertungen DROP COLUMN spaeter_bis; ALTER TABLE bewertungen DROP COLUMN vertretung; DROP TRIGGER IF EXISTS vorgang_beleg_geloescht; DROP TRIGGER IF EXISTS akte_beleg_geloescht; DROP TABLE akten_neuschreiben; DROP TABLE akte_belege; DROP TABLE akten; DROP TABLE extrakte; DROP TABLE vorgang_belege; DROP TABLE vorgaenge; DROP TABLE bewertung_versuche; DROP TABLE person_hinweise; PRAGMA user_version = 35;")
+    alt.db.executescript("DROP TABLE IF EXISTS person_hinweise; DROP TABLE vorgang_vorschlag_belege; DROP TABLE vorgang_vorschlaege; DROP TABLE vorgang_merknamen; ALTER TABLE bewertungen DROP COLUMN hinweis; ALTER TABLE bewertungen DROP COLUMN spaeter_bis; ALTER TABLE bewertungen DROP COLUMN vertretung; DROP TRIGGER IF EXISTS vorgang_beleg_geloescht; DROP TRIGGER IF EXISTS akte_beleg_geloescht; DROP TABLE akten_neuschreiben; DROP TABLE akte_belege; DROP TABLE akten; DROP TABLE extrakte; DROP TABLE vorgang_belege; DROP TABLE vorgaenge; DROP TABLE bewertung_versuche; PRAGMA user_version = 35;")
     alt.schliessen()
     neu = Speicher(datei)
     try:

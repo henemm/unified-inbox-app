@@ -51,7 +51,6 @@ async def main():
         zeile = s.locator('[data-abschnitt="hinweis"]')
         await zeile.get_by_role("textbox").wait_for()
         await s.locator('[data-abschnitt="woher"]').wait_for()
-        print(await zeile.get_by_role("button", name="An Claude geben").bounding_box(), await zeile.get_by_role("button", name="An Claude geben").evaluate("e => [getComputedStyle(e).textIndent, getComputedStyle(e).padding, e.scrollWidth]"))
         await s.screenshot(path=str(ZIEL / "nachweis-1-ruhe.png"))
         await zeile.get_by_role("textbox").click()
         await zeile.get_by_role("textbox").fill(TEXT)

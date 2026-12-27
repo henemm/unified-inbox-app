@@ -737,7 +737,25 @@ SCHEMA = (
     """
     ALTER TABLE vorgaenge ADD COLUMN gelesen TEXT;
     """,
-    # Stufe 46 (#353): Hinweise des Betreibers an Claude zu einer Person. `geaendert`: welche Texte Claude daraufhin schrieb.
+    # Stufe 46 (Vorgänge pflegen, #335 von #296; ADR 0005): `aufgegangen_in` = dieser Vorgang wurde in einen anderen gelegt (die Zeile
+    # bleibt, nichts wird gelöscht). `vorgang_merknamen` sind frühere Namen, unter denen Claude nichts Neues anlegt. `vorgang_vorschlaege`
+    # sind Claudes Vorschläge, zwei Vorgänge zusammenzulegen (vorgang_a ist die kleinere Nummer); entscheiden kann nur der Betreiber.
+    """
+    ALTER TABLE vorgaenge ADD COLUMN aufgegangen_in INTEGER REFERENCES vorgaenge(id) ON DELETE CASCADE;
+    CREATE TABLE vorgang_merknamen (
+        vorgang_id INTEGER NOT NULL REFERENCES vorgaenge(id) ON DELETE CASCADE, name TEXT NOT NULL,
+        PRIMARY KEY (vorgang_id, name)) WITHOUT ROWID;
+    CREATE TABLE vorgang_vorschlaege (
+        id INTEGER PRIMARY KEY, vorgang_a INTEGER NOT NULL REFERENCES vorgaenge(id) ON DELETE CASCADE,
+        vorgang_b INTEGER NOT NULL REFERENCES vorgaenge(id) ON DELETE CASCADE, text TEXT NOT NULL,
+        stand TEXT NOT NULL DEFAULT 'offen' CHECK (stand IN ('offen', 'getrennt', 'zusammengelegt')), wer TEXT NOT NULL, am TEXT NOT NULL,
+        UNIQUE (vorgang_a, vorgang_b));
+    CREATE TABLE vorgang_vorschlag_belege (
+        vorschlag_id INTEGER NOT NULL REFERENCES vorgang_vorschlaege(id) ON DELETE CASCADE,
+        nachricht_id INTEGER NOT NULL REFERENCES nachrichten(id) ON DELETE CASCADE,
+        PRIMARY KEY (vorschlag_id, nachricht_id)) WITHOUT ROWID;
+    """,
+    # Stufe 47 (#353): Hinweise des Betreibers an Claude zu einer Person. `geaendert`: welche Texte Claude daraufhin schrieb.
     """
     CREATE TABLE person_hinweise (
         id INTEGER PRIMARY KEY, person_id INTEGER NOT NULL REFERENCES personen(id) ON DELETE CASCADE, text TEXT NOT NULL,
@@ -987,7 +1005,7 @@ class Speicher:
         for nummer in range(stufe, len(SCHEMA)):
             self.db.executescript("BEGIN;" + SCHEMA[nummer] + f"PRAGMA user_version = {nummer + 1}; COMMIT;")
         self._vorab = any(r[1] == "spaeter_bis" for r in self.db.execute("PRAGMA table_info(bewertungen)"))  # Stufe 44 (#294), sonst keine Angaben für „Später bis“ und Vertretung
-        self._hinweise = len(SCHEMA) >= 46  # ohne Stufe 46 (nur in Tests mit verkürztem Schema) keine Hinweise an Claude (#353)
+        self._hinweise = len(SCHEMA) >= 47  # ohne Stufe 47 (nur in Tests mit verkürztem Schema) keine Hinweise an Claude (#353)
         self._hinweis = len(SCHEMA) >= 42  # ohne Stufe 42 (nur in Tests mit verkürztem Schema) kein Hinweis in der Bewertung (#309)
         self._lesemarke = len(SCHEMA) >= 45  # ohne Stufe 45 (nur in Tests mit verkürztem Schema) keine Lesemarke der Vorgänge (#333)
         self._wissen = len(SCHEMA) >= 38  # ohne Stufe 38 (nur in Tests mit verkürztem Schema) weder Vorgang noch Auszug in der Anzeige (#310)
@@ -1268,7 +1286,7 @@ class Speicher:
         anzahl = self.db.execute("SELECT COUNT(*)" + von_u + _MIT_PERSON + claude, (nummer,)).fetchone()[0]
         jetzt = _jetzt()
         aufgegangen = self.db.execute(
-            "SELECT m.id, m.am, q.id AS person_id, q.name FROM zusammenfuehrungen m JOIN personen q ON q.id = m.quelle_id"
+            "SELECT m.id, m.am, m.abbild, q.id AS person_id, q.name FROM zusammenfuehrungen m JOIN personen q ON q.id = m.quelle_id"
             " WHERE m.ziel_id = ? AND m.zurueckgenommen_am = '' ORDER BY m.id", (nummer,)).fetchall()
         return {**self._person_aus(z, fuer_claude), **({} if fuer_claude else {"sofort_melden": z["sofort_melden"] is not None}),
                 "kontakt": {"erster": min(zeiten) if zeiten else None, "letzter": max(zeiten) if zeiten else None,
@@ -1276,12 +1294,20 @@ class Speicher:
                 "woher": self._woher(nummer, fuer_claude),
                 "offen": {welche: sum(1 for _ in self._offen_zeilen(welche, nummer, jetzt, None, fuer_claude))
                           for welche in ("wartet_auf_mich", "ich_warte")},
-                "zusammengefuehrt": [] if fuer_claude else [{"id": m["id"], "am": m["am"], "person": {"id": m["person_id"], "name": m["name"]}}
-                                                            for m in aufgegangen],
+                "zusammengefuehrt": [] if fuer_claude else [{"id": m["id"], "am": m["am"], "person": {"id": m["person_id"], "name": m["name"]},
+                                                             "kennungen": self._mitgekommen(nummer, m["abbild"])} for m in aufgegangen],
                 "vorschlaege": len(self.vorschlaege(person=nummer, fuer_claude=fuer_claude)),
                 "linkedin": self._linkedin(z, fuer_claude), **self._nachgeschlagen(z, fuer_claude),
                 **({} if fuer_claude else {"eintraege": self.eintraege(person=nummer),
                                            "zusammenfassungen": self._zusammenfassungen(nummer), "hinweis": self._hinweis_zu(nummer)})}
+
+    def _mitgekommen(self, person_id: int, abbild: str) -> list[dict]:
+        """Die Kennungen, die mit einer Zusammenführung kamen und noch bei der Person sind: Trennen an einer davon nimmt die
+        Zusammenführung zurück (#361)."""
+        nummern = [k[0] for k in json.loads(abbild)["kennungen"]]
+        return [dict(k) for k in self.db.execute(
+            "SELECT art, wert FROM kennungen WHERE person_id = ? AND id IN (" + ",".join("?" * len(nummern)) + ") ORDER BY art, wert",
+            (person_id, *nummern))] if nummern else []
 
     def _kontakt_nachricht(self, person_id: int, fuer_claude: bool, neueste: bool = False) -> dict | None:
         """Die älteste (oder neueste) Nachricht, die eine Person betrifft, mit derselben Abgrenzung wie `kontakt`: direkte
@@ -2326,13 +2352,13 @@ class Speicher:
 
     def vorgang(self, vorgang_id: int, fuer_claude: bool = False) -> dict:
         """Ein Vorgang. Für Claude fehlt er (`unbekannt`), sobald einer seiner Belege ausgenommen ist; der Betreiber sieht ihn weiter."""
-        z = self._eins("SELECT v.* FROM vorgaenge v WHERE v.id = ?" + (self._VORGANG_SICHTBAR if fuer_claude else ""), self._nummer(vorgang_id))
+        z = self._eins("SELECT v.* FROM vorgaenge v WHERE v.id = ? AND v.aufgegangen_in IS NULL" + (self._VORGANG_SICHTBAR if fuer_claude else ""), self._nummer(vorgang_id))
         return self._vorgang_aus(z)
 
     def vorgaenge(self, fuer_claude: bool = False) -> list[dict]:
         """Alle Vorgänge, die ältesten zuerst, mit Anlagedatum."""
         return [self._vorgang_aus(z) for z in self.db.execute(
-            "SELECT v.* FROM vorgaenge v WHERE 1 = 1" + (self._VORGANG_SICHTBAR if fuer_claude else "") + " ORDER BY v.id")]
+            "SELECT v.* FROM vorgaenge v WHERE v.aufgegangen_in IS NULL" + (self._VORGANG_SICHTBAR if fuer_claude else "") + " ORDER BY v.id")]
 
     def vorgang_anlegen(self, name: str, belege, anlass: str = "", wer: str = "claude") -> dict:
         """Claude legt einen Vorgang an. Er braucht mindestens `VORGANG_MINDEST_BELEGE` verschiedene Nachrichten, die Claude sehen
@@ -2350,12 +2376,160 @@ class Speicher:
             if len(belege) < VORGANG_MINDEST_BELEGE and not anlass:
                 raise Fehler("vorgang_anlass")
             # nur unter den Vorgängen, die Claude sehen darf: sonst verriete die Ablehnung einen ausgenommenen Namen
-            if any(z[0].casefold() == name.casefold() for z in db.execute("SELECT v.name FROM vorgaenge v WHERE 1 = 1" + self._VORGANG_SICHTBAR)):
+            sichtbar = "v.aufgegangen_in IS NULL" + self._VORGANG_SICHTBAR
+            if any(z[0].casefold() == name.casefold() for z in db.execute(
+                    f"SELECT v.name FROM vorgaenge v WHERE {sichtbar} UNION ALL"
+                    f" SELECT m.name FROM vorgang_merknamen m JOIN vorgaenge v ON v.id = m.vorgang_id WHERE {sichtbar}")):
                 raise Fehler("vorgang_vorhanden")
             nummer = db.execute("INSERT INTO vorgaenge (name, anlass, wer, erstellt) VALUES (?, ?, ?, ?)", (name, anlass, wer, _jetzt())).lastrowid
             db.executemany("INSERT INTO vorgang_belege (vorgang_id, nachricht_id) VALUES (?, ?)", [(nummer, b) for b in sorted(belege)])
             self._vermerken(wer, "vorgang", nummer, "angelegt", belege=sorted(belege))
         return self.vorgang(nummer)
+
+    # ---- Vorgänge pflegen (#335): Umbenennen, Zusammenlegen und Getrennt-Lassen nur der Betreiber, Vorschlagen nur Claude ----
+
+    def _name_lesen(self, name, *eigene: int) -> str:
+        """Ein Name, den der Betreiber vergibt: einzeilig und bei keinem anderen Vorgang in Gebrauch (`vorgang_vorhanden`)."""
+        name = regeln.text_lesen(name, VORGANG_NAME, "eingabe", pflicht=True)
+        if "\n" in name:
+            raise Fehler("eingabe")
+        for z in self.db.execute("SELECT id, name FROM vorgaenge WHERE aufgegangen_in IS NULL"):
+            if z["id"] not in eigene and z["name"].casefold() == name.casefold():
+                raise Fehler("vorgang_vorhanden")
+        return name
+
+    def _merken(self, vorgang_id: int, namen, gilt: str) -> None:
+        """Frühere Namen am Vorgang festhalten; der geltende ist keiner. Nur innerhalb einer Änderung aufrufen."""
+        self.db.executemany("INSERT OR IGNORE INTO vorgang_merknamen (vorgang_id, name) VALUES (?, ?)", [(vorgang_id, n) for n in namen])
+        for z in self.db.execute("SELECT name FROM vorgang_merknamen WHERE vorgang_id = ?", (vorgang_id,)).fetchall():
+            if z["name"].casefold() == gilt.casefold():
+                self.db.execute("DELETE FROM vorgang_merknamen WHERE vorgang_id = ? AND name = ?", (vorgang_id, z["name"]))
+
+    def vorgang_umbenennen(self, vorgang_id: int, name) -> dict:
+        """Der Betreiber benennt einen Vorgang um; der alte Name bleibt als Merkname. Antwort: `vorgang`."""
+        with self._schreiben() as db:
+            v = self.vorgang(vorgang_id)
+            name = self._name_lesen(name, v["id"])
+            db.execute("UPDATE vorgaenge SET name = ? WHERE id = ?", (name, v["id"]))
+            self._merken(v["id"], [v["name"]], name)
+            self._vermerken("ich", "vorgang", v["id"], "umbenannt", vorher=v["name"], name=name)
+        return self.vorgang(v["id"])
+
+    def vorgaenge_zusammenlegen(self, ziel: int, quelle: int, name=None) -> dict:
+        """Der Betreiber legt `quelle` in `ziel`: Belege, Auszüge und Akten wandern, der Name der Quelle (und ein ersetzter des Ziels)
+        bleibt als Merkname, die geltende Akte steht zum Neuschreiben an. Gelöscht wird nichts. Antwort: der Vorgang `ziel`."""
+        with self._schreiben() as db:
+            z, q = self.vorgang(ziel), self.vorgang(quelle)
+            if z["id"] == q["id"]:
+                raise Fehler("eingabe")
+            # sähe Claude nur einen von beiden, verschwände er mit dem anderen, und seine Auszüge verlören beim Neuschreiben den Vorgang
+            if len({bool(self.db.execute("SELECT 1 FROM vorgaenge v WHERE v.id = ?" + self._VORGANG_SICHTBAR, (i,)).fetchone())
+                    for i in (z["id"], q["id"])}) > 1:
+                raise Fehler("vorgang_gemischt")
+            name = z["name"] if name is None else self._name_lesen(name, z["id"], q["id"])
+            ids = (z["id"], q["id"])
+            db.execute("INSERT OR IGNORE INTO vorgang_belege (vorgang_id, nachricht_id)"
+                       " SELECT ?, nachricht_id FROM vorgang_belege WHERE vorgang_id = ?", ids)
+            extrakte = [e[0] for e in db.execute("SELECT id FROM extrakte WHERE vorgang_id = ?", (q["id"],))]
+            db.execute("UPDATE extrakte SET vorgang_id = ? WHERE vorgang_id = ?", ids)
+            akten = self._vorgang_akten_zusammenlegen(*ids)
+            # offen gewinnt; die ältere Lesemarke, damit nichts Neues verschwindet; ausgenommene Belege halten Claude weiter fern
+            # nie geöffnet zählt wie in der Liste: neu ist, was in den letzten Tagen kam
+            grenze = (datetime.now(timezone.utc) - timedelta(days=VORGANG_NEU_TAGE)).strftime("%Y-%m-%dT%H:%M:%SZ")
+            db.execute("UPDATE vorgaenge SET name = ?, (stand, gelesen, neu) = (SELECT MAX(stand), CASE WHEN COUNT(gelesen) > 0"
+                       " THEN MIN(COALESCE(gelesen, ?)) END, MAX(neu) FROM vorgaenge WHERE id IN (?, ?)) WHERE id = ?", (name, grenze, *ids, z["id"]))
+            merknamen = [m[0] for m in db.execute("SELECT name FROM vorgang_merknamen WHERE vorgang_id = ?", (q["id"],))]
+            self._merken(z["id"], [z["name"], q["name"], *merknamen], name)
+            self._vorgang_vorschlaege_umhaengen(*ids)
+            db.execute("UPDATE vorgaenge SET aufgegangen_in = ? WHERE id = ?", ids)
+            self._vermerken("ich", "vorgang", z["id"], "zusammengelegt", quelle=q["id"], name=q["name"], belege=q["belege"],
+                            extrakte=extrakte, akten=akten, vorher=z["name"])
+        return self.vorgang(z["id"])
+
+    def _vorgang_akten_zusammenlegen(self, ziel: int, quelle: int) -> list[int]:
+        """Alle Fassungen der Quelle hängen danach am Ziel, neu gezählt nach Zeit; die geltende (die des Ziels; die der Quelle, wenn das
+        Ziel keine hat oder nur sie für Claude sichtbar ist) ist die höchste, die andere geltende steht gleich darunter. Die geltende
+        wird zum Neuschreiben vorgemerkt. Antwort: die gewanderten Akten. Nur innerhalb einer Änderung."""
+        db = self.db
+        gewandert = [a[0] for a in db.execute("SELECT id FROM akten WHERE vorgang_id = ?", (quelle,))]
+        gilt = {v: db.execute("SELECT id FROM akten WHERE vorgang_id = ? AND stand = 'gilt'", (v,)).fetchone() for v in (ziel, quelle)}
+        sichtbar = {v: a and db.execute("SELECT 1 FROM akten a WHERE a.id = ?" + self._AKTE_SICHTBAR, (a["id"],)).fetchone() for v, a in gilt.items()}
+        weicht = None
+        if gilt[ziel] and gilt[quelle]:
+            weicht = gilt[ziel if sichtbar[quelle] and not sichtbar[ziel] else quelle]["id"]
+            db.execute("UPDATE akten SET stand = 'ersetzt' WHERE id = ?", (weicht,))
+        db.execute("UPDATE akten SET vorgang_id = ? WHERE vorgang_id = ?", (ziel, quelle))
+        alle = db.execute("SELECT id, stand FROM akten WHERE vorgang_id = ? ORDER BY stand = 'gilt', id IS ?, am, id", (ziel, weicht)).fetchall()
+        db.executemany("UPDATE akten SET fassung = ? WHERE id = ?", [(n, a["id"]) for n, a in enumerate(alle, 1)])
+        if alle and alle[-1]["stand"] == "gilt":
+            db.execute("INSERT OR REPLACE INTO akten_neuschreiben (akte_id, grund, am) VALUES (?, 'zusammenfuehrung', ?)", (alle[-1]["id"], _jetzt()))
+        return gewandert
+
+    def _vorgang_vorschlaege_umhaengen(self, ziel: int, quelle: int) -> None:
+        """Der Vorschlag zu diesem Paar ist erledigt; offene und getrennt gelassene der Quelle gelten für das Ziel weiter („Getrennt
+        lassen“ geht vor). Nur innerhalb einer Änderung aufrufen."""
+        db = self.db
+        db.execute("UPDATE vorgang_vorschlaege SET stand = 'zusammengelegt' WHERE vorgang_a = ? AND vorgang_b = ?", sorted((ziel, quelle)))
+        for z in db.execute("SELECT * FROM vorgang_vorschlaege WHERE stand != 'zusammengelegt' AND ? IN (vorgang_a, vorgang_b)", (quelle,)).fetchall():
+            paar = sorted((ziel, z["vorgang_b"] if z["vorgang_a"] == quelle else z["vorgang_a"]))
+            db.execute("INSERT INTO vorgang_vorschlaege (vorgang_a, vorgang_b, text, stand, wer, am) VALUES (?, ?, ?, ?, ?, ?)"
+                       " ON CONFLICT (vorgang_a, vorgang_b) DO UPDATE SET stand = 'getrennt' WHERE excluded.stand = 'getrennt'",
+                       (*paar, z["text"], z["stand"], z["wer"], z["am"]))
+            db.execute("INSERT OR IGNORE INTO vorgang_vorschlag_belege (vorschlag_id, nachricht_id) SELECT p.id, b.nachricht_id"
+                       " FROM vorgang_vorschlaege p, vorgang_vorschlag_belege b WHERE p.vorgang_a = ? AND p.vorgang_b = ? AND b.vorschlag_id = ?",
+                       (*paar, z["id"]))
+            db.execute("UPDATE vorgang_vorschlaege SET stand = 'zusammengelegt' WHERE id = ?", (z["id"],))
+
+    def vorgang_vorschlagen(self, vorgang: int, anderer: int, text: str, belege, wer: str = "claude") -> int:
+        """Claude schlägt vor, zwei Vorgänge zusammenzulegen (Begründung und Belege sind Pflicht); zusammengelegt wird nichts. Zum
+        selben Paar gibt es nur einen Vorschlag, nach „Getrennt lassen“ keinen mehr (`vorschlag_abgelehnt`). Antwort: seine Nummer."""
+        if wer != "claude":
+            raise Fehler("eingabe")
+        text = regeln.text_lesen(text, VORGANG_ANLASS, "eingabe", pflicht=True)
+        belege = self._belege_lesen(belege)
+        with self._schreiben() as db:
+            paar = sorted(self.vorgang(v, fuer_claude=True)["id"] for v in (vorgang, anderer))
+            if paar[0] == paar[1]:
+                raise Fehler("eingabe")
+            self._belege_pruefen(db, belege)
+            alt = db.execute("SELECT id, stand FROM vorgang_vorschlaege WHERE vorgang_a = ? AND vorgang_b = ?", paar).fetchone()
+            if alt and alt["stand"] == "getrennt":
+                raise Fehler("vorschlag_abgelehnt")
+            if alt and db.execute("SELECT 1 FROM vorgang_vorschlag_belege WHERE vorschlag_id = ?", (alt["id"],)).fetchone():
+                return alt["id"]
+            if alt:  # alle Belege sind gelöscht: mit den neuen wird er wieder sichtbar
+                nummer = alt["id"]
+                db.execute("UPDATE vorgang_vorschlaege SET text = ?, am = ? WHERE id = ?", (text, _jetzt(), nummer))
+            else:
+                nummer = db.execute("INSERT INTO vorgang_vorschlaege (vorgang_a, vorgang_b, text, wer, am) VALUES (?, ?, ?, ?, ?)",
+                                    (*paar, text, wer, _jetzt())).lastrowid
+            db.executemany("INSERT INTO vorgang_vorschlag_belege (vorschlag_id, nachricht_id) VALUES (?, ?)", [(nummer, b) for b in sorted(belege)])
+            self._vermerken(wer, "vorgang", paar[0], "vorschlag", anderer=paar[1], belege=sorted(belege))
+        return nummer
+
+    def vorgang_vorschlaege(self) -> list[dict]:
+        """Die offenen Vorschläge für die Seite, nur für den Betreiber: [{id, text, vorgaenge: [{id, name}] (der ältere zuerst),
+        belege: [{nachricht, unterhaltung}]}]. Ohne verbliebenen Beleg fehlt ein Vorschlag."""
+        ergebnis = []
+        for z in self.db.execute("SELECT p.id, p.text, a.id AS a_id, a.name AS a_name, b.id AS b_id, b.name AS b_name FROM vorgang_vorschlaege p"
+                                 " JOIN vorgaenge a ON a.id = p.vorgang_a JOIN vorgaenge b ON b.id = p.vorgang_b"
+                                 " WHERE p.stand = 'offen' AND a.aufgegangen_in IS NULL AND b.aufgegangen_in IS NULL ORDER BY p.id").fetchall():
+            belege = [{"nachricht": b["id"], "unterhaltung": b["unterhaltung_id"]} for b in self.db.execute(
+                "SELECT n.id, n.unterhaltung_id FROM vorgang_vorschlag_belege vb JOIN nachrichten n ON n.id = vb.nachricht_id"
+                " WHERE vb.vorschlag_id = ? ORDER BY n.id", (z["id"],))]
+            if belege:
+                ergebnis.append({"id": z["id"], "text": z["text"], "belege": belege,
+                                 "vorgaenge": [{"id": z["a_id"], "name": z["a_name"]}, {"id": z["b_id"], "name": z["b_name"]}]})
+        return ergebnis
+
+    def vorgang_getrennt_lassen(self, vorschlag_id: int) -> None:
+        """Der Betreiber will die beiden getrennt lassen; der Vorschlag kommt nicht wieder."""
+        with self._schreiben() as db:
+            z = self._eins("SELECT * FROM vorgang_vorschlaege WHERE id = ?", self._nummer(vorschlag_id))
+            if z["stand"] != "offen":
+                raise Fehler("vorschlag_entschieden")
+            db.execute("UPDATE vorgang_vorschlaege SET stand = 'getrennt' WHERE id = ?", (z["id"],))
+            self._vermerken("ich", "vorgang", z["vorgang_a"], "getrennt_gelassen", anderer=z["vorgang_b"])
 
     def extrakt_setzen(self, nachricht: int, text: str, person: int | None = None, vorgang: int | None = None, wer: str = "claude") -> dict:
         """Claude legt den Extrakt einer Nachricht ab (ein bis zwei Sätze, höchstens `EXTRAKT_TEXT` Zeichen), mit Person und Vorgang,
@@ -2472,13 +2646,16 @@ class Speicher:
             raise Fehler("eingabe")
         suche = regeln.text_lesen(suche, 120, "eingabe").casefold() if suche else ""
         ergebnis = []
+        merknamen: dict[int, list[str]] = {}
+        for m in self.db.execute("SELECT vorgang_id, name FROM vorgang_merknamen") if suche and len(SCHEMA) >= 46 else ():
+            merknamen.setdefault(m["vorgang_id"], []).append(m["name"])
         for z in self.db.execute("SELECT a.* FROM akten a WHERE a.stand = 'gilt'" + (" AND a.art = ?" if art else "")
                                  + (self._AKTE_SICHTBAR if fuer_claude else "") + " ORDER BY a.id", (art,) if art else ()):
             try:
                 gegenstand, name = self._akte_gegenstand(z["art"], z["person_id"] if z["art"] == "person" else z["vorgang_id"], fuer_claude)
             except Fehler:
                 continue
-            if suche and suche not in name.casefold() and suche not in z["text"].casefold():
+            if suche and not any(suche in x.casefold() for x in (name, z["text"], *merknamen.get(z["vorgang_id"], ()))):
                 continue
             eintrag = self._akte_aus(z, name, mit_text=False)
             eintrag["angelegt"] = self._akte_erste(z["art"], gegenstand, fuer_claude)
@@ -3484,6 +3661,13 @@ class Speicher:
                 raise Fehler("unterhaltung_art")
         return self._gruppe_aus(self._eins("SELECT * FROM unterhaltungen WHERE id = ?", gruppe["id"]))
 
+    def gruppe_stand(self, konto_id: int, kennung: str) -> tuple[bool, datetime | None]:
+        """Ob die Gruppe zur Kennung der Quelle eingelesen wird (nur bei einem Ja) und der Zeitpunkt ihrer jüngsten
+        gespeicherten Nachricht (leer: keine)."""
+        z = self.db.execute("SELECT gruppe_ausgewaehlt, letzte_zeit FROM unterhaltungen WHERE konto_id = ? AND quelle_kennung = ?"
+                            " AND art = 'gruppe'", (self._nummer(konto_id), kennung)).fetchone()
+        return (bool(z and z["gruppe_ausgewaehlt"]), datetime.fromisoformat(z["letzte_zeit"]) if z and z["letzte_zeit"] else None)
+
     def gruppe_waehlen(self, unterhaltung_id: int, ausgewaehlt: bool, wer: str = "ich") -> dict:
         """Entscheidet, ob eine Gruppe eingelesen wird. Nach einem Nein kommt nichts Neues hinzu, und Claude bekommt aus
         der Gruppe nichts mehr; die Unterhaltung merkt sich den Zeitpunkt. Das Löschen der schon gespeicherten Nachrichten
@@ -3978,7 +4162,7 @@ class Speicher:
         anzahl = self.db.execute("SELECT COUNT(*) FROM beteiligte WHERE unterhaltung_id = ?", (z["id"],)).fetchone()[0]
         letzte = self.db.execute("SELECT id, zeit, richtung, betreff, text, adresse FROM nachrichten WHERE unterhaltung_id = ?"
                                  " ORDER BY zeit DESC, id DESC LIMIT 1", (z["id"],)).fetchone()
-        zaehlt = letzte and self._letzte_zaehlende(z["id"])
+        zaehlt = letzte and self._bezug(z["id"])
         wahl = z["gruppe_ausgewaehlt"]
         return {
             "id": z["id"], "titel": z["titel"], "art": z["art"],
@@ -4166,6 +4350,13 @@ class Speicher:
         return self.db.execute("SELECT id, zeit, richtung FROM nachrichten WHERE unterhaltung_id = ?" + self._zaehlt
                                + " ORDER BY zeit DESC, id DESC LIMIT 1", (unterhaltung_id,)).fetchone()
 
+    def _bezug(self, unterhaltung_id: int):
+        """Die Nachricht, auf die sich Abhaken und Warten beziehen: die letzte zählende, bei einer Unterhaltung nur mit
+        automatischen Nachrichten (eine Meldung eines Dienstes) die letzte überhaupt (#360)."""
+        return self._letzte_zaehlende(unterhaltung_id) or self.db.execute(
+            "SELECT id, zeit, richtung FROM nachrichten WHERE unterhaltung_id = ? ORDER BY zeit DESC, id DESC LIMIT 1",
+            (unterhaltung_id,)).fetchone()
+
     def _wartet(self, unterhaltung_id: int, letzte, jetzt: str) -> bool:
         """Wartet die letzte zählende Nachricht auf meine Antwort (die Regel von `regeln.offen`) und ist nicht abgehakt?
         `letzte` wird nicht gelesen; die zählende Nachricht holt die Methode selbst."""
@@ -4209,7 +4400,12 @@ class Speicher:
             return "wartet" if z["art"] == "direkt" and self._wartet(z["id"], letzte, jetzt) else "persoenlich_neu"
         if z["art"] == "rundschreiben" or z["marke_np"] or z["regel_bereich"]:
             return "rundschreiben"
-        return "braucht_dich" if regeln.fehler_betreff(z["titel"]) else "nichts_zu_tun"
+        return "braucht_dich" if regeln.fehler_betreff(z["titel"]) and not self._abgehakt(z["id"]) else "nichts_zu_tun"
+
+    def _abgehakt(self, unterhaltung_id: int) -> bool:
+        """Hat der Betreiber die letzte Nachricht dieser Unterhaltung mit Erledigt abgehakt? Eine neue Nachricht hebt es auf (#360)."""
+        bezug = self._bezug(unterhaltung_id)
+        return bool(bezug and self._erledigt(unterhaltung_id, bezug["id"]))
 
     def bereiche(self, anzahl: int = ABSCHNITT_VORGABE, kanal: str | None = None, tage: int | None = None,
                  jetzt: str | None = None, fuer_claude: bool = False) -> dict:
@@ -4271,6 +4467,8 @@ class Speicher:
             for z in teile[name]:
                 b = None if fuer_claude else self._bewertung_aktuell(z["id"])
                 ziel = "sammel" if name == "rundschreiben" else self._ORDNUNG_CLAUDE[b["einschaetzung"]] if b else self._ORDNUNG_REGELN[name]
+                if ziel == "meldung" and not fuer_claude and self._abgehakt(z["id"]):
+                    ziel = "sammel"  # Erledigt an einer Meldung: sie steht nicht mehr unter „Braucht dich“ (#360)
                 if b and ziel == "sammel" and name in ("wartet", "persoenlich_neu") and self._betreiber_persoenlich(z):
                     ziel = self._ORDNUNG_REGELN[name]  # der Betreiber hat entschieden: bleibt persönlich
                 wichtig = not fuer_claude and bool(self._wichtig(z["id"]) or (b and b["wichtig"]))
@@ -4426,7 +4624,7 @@ class Speicher:
         wartend = bool(_wahr(wartend))
         with self._schreiben() as db:
             u = self._unterhaltung_zeile(unterhaltung_id, False)
-            letzte = self._letzte_zaehlende(u["id"])
+            letzte = self._bezug(u["id"])
             gilt = db.execute("SELECT 1 FROM wartend WHERE unterhaltung_id = ? AND nachricht_id = ?", (u["id"], letzte["id"])).fetchone()
             if wartend and not gilt:
                 if u["art"] != "direkt" or letzte["richtung"] != "ausgehend":
@@ -4441,7 +4639,8 @@ class Speicher:
 
     def unterhaltung_erledigt(self, unterhaltung_id: int, erledigt: bool, wer: str = "ich") -> dict:
         """Hakt „Wartet auf dich“ von Hand ab (oder nimmt das zurück). Geht nur, wenn die letzte Nachricht einer persönlichen
-        Unterhaltung eingehend ist; die nächste eingehende Nachricht hebt das Abhaken von selbst auf."""
+        Unterhaltung oder Meldung eingehend ist; bei einer Meldung nur mit automatischen Nachrichten gilt die letzte überhaupt, und
+        sie steht dann nicht mehr unter „Braucht dich“ (#360). Die nächste eingehende Nachricht hebt das Abhaken von selbst auf."""
         self._nur_ich(wer)
         erledigt = bool(_wahr(erledigt))
         with self._schreiben():
@@ -4456,10 +4655,10 @@ class Speicher:
     def _erledigt_aendern(self, u, erledigt: bool, wer: str) -> bool:
         """Hakt ab oder nimmt das zurück; True, wenn sich etwas geändert hat. Nur innerhalb einer Änderung."""
         db = self.db
-        letzte = self._letzte_zaehlende(u["id"])
+        letzte = self._bezug(u["id"])
         gilt = self._erledigt(u["id"], letzte["id"])
         if erledigt and not gilt:
-            if u["art"] != "direkt" or letzte["richtung"] != "eingehend":
+            if u["art"] not in ("direkt", "automatisch", "an_mich") or letzte["richtung"] != "eingehend":
                 raise Fehler("erledigt_nicht_moeglich")
             db.execute("INSERT OR REPLACE INTO erledigt (unterhaltung_id, nachricht_id, am, wer) VALUES (?, ?, ?, ?)",
                        (u["id"], letzte["id"], _jetzt(), wer))

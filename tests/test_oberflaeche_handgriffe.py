@@ -310,3 +310,29 @@ def test_neue_texte_nur_im_katalog():  # AC-7
         assert de not in app and en not in app, schluessel
     for taste in ("e", "n", "p", "z", "jk", "hilfe"):
         assert texte.KATALOGE["de"].get("web.handgriff.taste_" + taste) and texte.KATALOGE["en"].get("web.handgriff.taste_" + taste)
+
+
+@pytest.mark.parametrize("browser", BROWSER)
+async def test_erledigt_an_einer_meldung_braucht_dich(dienst, monat, browser):  # #360: war ein Absturz im Dienst (500)
+    speicher, _ = monat
+    konto = speicher.db.execute("SELECT id FROM konten WHERE kanal = 'mail' LIMIT 1").fetchone()[0]
+    eigen = speicher.db.execute("SELECT wert FROM kennungen WHERE art = 'mail' AND eigen = 1 LIMIT 1").fetchone()[0]
+    u = speicher.rohnachricht_aufnehmen(konto, {
+        "kennung": "<meldung360@test.example>", "unterhaltung": {"kennung": "meldung-360", "art": "automatisch", "titel": "Nachtlauf fehlgeschlagen"},
+        "zeit": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(time.time() - 3600)),
+        "von": {"art": "mail", "wert": "dienst@monitoring.example", "name": "Nachtdienst"}, "an": [{"art": "mail", "wert": eigen}],
+        "betreff": "Nachtlauf fehlgeschlagen", "text": "Erfundene Meldung", "automatisch": True})["unterhaltung"]
+    alarm = f'.bereiche a.alarm[href="#/unterhaltung/{u}"]'
+    async with seite(dienst, browser, HANDY, angemeldet=True, pfad="/#/eingang") as s:
+        antworten = []
+        s.on("response", lambda r: antworten.append((r.status, r.url)) if "/handgriff" in r.url else None)
+        await eingang(s)
+        await s.locator(alarm).wait_for()  # die Meldung steht unter „Braucht dich“
+        await oeffnen(s, u)
+        await s.locator('button[data-art="erledigt"]').first.click()
+        await s.locator(HINWEIS).get_by_text("Erledigt").wait_for()
+        assert [st for st, _ in antworten] == [200]
+        assert speicher.unterhaltung(u)["erledigt"] is True
+        await s.goto(s.url.split("#")[0] + "#/eingang")
+        await eingang(s)
+        assert await s.locator(alarm).count() == 0  # die Karte ist erledigt

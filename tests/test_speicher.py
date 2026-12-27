@@ -665,7 +665,8 @@ def test_jede_lesende_methode_kennt_die_ausnahmen_fuer_claude():
                   "mitteilung_anlass_setzen", "mitteilung_merker_setzen", "vorschlag_messung_ablegen", "claude_vorschlaege_aufraeumen", "bewertung_setzen",
                      "bewertung_versuch", "bewertung_lauf_vermerken", "bewertung_gelesen", "bewertung_verwerfen",
                      "vorgang_anlegen", "extrakt_setzen", "akte_schreiben", "akte_leeren", "vorgang_geoeffnet",
-                     "hinweis_geben", "hinweis_zuruecknehmen", "hinweis_vormerken", "hinweis_lauf"}
+                  "vorgang_umbenennen", "vorgaenge_zusammenlegen", "vorgang_vorschlagen", "vorgang_getrennt_lassen",
+                  "hinweis_geben", "hinweis_zuruecknehmen", "hinweis_vormerken", "hinweis_lauf"}
     # Verraten nichts über Konten, Personen oder Nachrichten; `konto_marke` ist nur für den Abrufer da, die Passkeys und
     # Sitzungen nur für die Anmeldung (inbox/anmeldung.py), `codes_offen` nur für die Gesamtgrenze der Fehlversuche (#109).
     # `stil_messen` liefert nur Zahlen (Treffer, Versuche, Quote); `antworten_lesen` nur den Schalter des Setups (#182);
@@ -681,9 +682,11 @@ def test_jede_lesende_methode_kennt_die_ausnahmen_fuer_claude():
                        "extrakte_neu_zu_schreiben",
                        # Seiten für den Betreiber (#332): bewusst ungefiltert (er sieht auch „Nicht für Claude“), nie über den Konnektor erreichbar
                        # (tests/test_vorgaenge_web.py prüft das); Claude liest nur über vorgaenge, akten und akte mit fuer_claude
-                       "vorgaenge_seite", "vorgang_seite", "person_akte_seite",
+                       "vorgaenge_seite", "vorgang_seite", "person_akte_seite", "vorgang_vorschlaege",
                        # Entwürfe nachholen (#342): nur Nummern sichtbarer Mails, ein Versuchsvermerk und ein Ja/Nein
                        "entwurf_nachholen_offen", "entwurf_nachholen_versuch", "entwurf_von_claude_da",
+                       # Abruf von Beeper (#355): ob eine Gruppe eingelesen wird und der Zeitpunkt ihrer jüngsten Nachricht, kein Text
+                       "gruppe_stand",
                        # Hinweise des Betreibers (#353): nur zu Personen, die Claude sehen darf (tests/test_hinweise.py)
                        "hinweise_faellig"}
     oeffentlich = {name for name, wert in vars(Speicher).items() if inspect.isfunction(wert) and not name.startswith("_")}
