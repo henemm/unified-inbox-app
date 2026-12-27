@@ -1,0 +1,209 @@
+<!DOCTYPE html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Entwurf #406 Mischung B und C</title><style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:#d9ddd6;font:15px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif;color:#1A2521;padding:24px}
+.frame{background:#F2F4F0;overflow:hidden;position:relative;margin:0 0 40px;width:1280px;height:860px;display:grid;grid-template-columns:244px 440px 1fr}
+.frame.breit{grid-template-columns:244px 1fr}
+nav{margin:12px;background:rgba(255,255,255,.74);border:1px solid rgba(26,37,33,.11);border-radius:22px;padding:18px 10px;box-shadow:0 10px 30px rgba(26,37,33,.16)}
+nav a{display:flex;gap:12px;align-items:center;padding:10px 14px;border-radius:12px;color:#4C5752;font-weight:600;font-size:15px;text-decoration:none}
+nav a i{width:18px;height:18px;border:1.8px solid currentColor;border-radius:5px;display:inline-block}
+nav a.an{color:#1F6F5B;background:#dce8e3}
+nav a b{font-size:11px;color:#fff;background:#1F6F5B;border-radius:8px;padding:1px 7px;margin-left:auto}
+nav a b.grau{background:#E3EFEA;color:#1F6F5B}
+nav hr{border:0;border-top:1px solid #D3D9D0;margin:10px 8px}
+.spalte{padding:26px 20px 0;overflow:hidden;border-right:1px solid #D3D9D0}
+.detail{padding:26px 28px 0;overflow:hidden}
+h1{font-size:27px;font-weight:700;margin:0 0 4px}
+h2{font-size:22px;font-weight:700;margin:0 0 4px}
+.unter{font-size:13px;color:#4C5752;margin-bottom:14px}
+h3{font-size:13.5px;font-weight:700;color:#4C5752;margin:16px 2px 8px;display:flex;justify-content:space-between}
+.vk{background:#fff;border:1px solid #D3D9D0;border-radius:14px;padding:11px 13px;margin-bottom:8px}
+.vk.an{border:2px solid #1F6F5B;background:#f7fbf9}
+.vk .t{font-weight:700;display:flex;justify-content:space-between;gap:8px;align-items:baseline}
+.vk .s{font-size:13.5px;margin-top:3px}
+.vk .s:before{content:"✦ ";color:#1F6F5B}
+.vk .z{font-size:12px;color:#4C5752;margin-top:5px;display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.m{font-size:12px;font-weight:600;border-radius:8px;padding:1px 7px;background:#E3EFEA;color:#1F6F5B;white-space:nowrap}
+.m.du{background:#fbe9c8;color:#7a4b00}
+.m.frist{background:#f6dfda;color:#A1260F}
+.m.grau{background:#eef1ec;color:#4C5752}
+.m.neu{background:#1F6F5B;color:#fff}
+.kn{display:inline-flex;gap:3px}
+.kn span{font:700 10px system-ui;background:#E3EFEA;color:#1F6F5B;border-radius:6px;padding:1px 5px}
+.sammel{background:#fff;border:1px dashed #b9c2bc;border-radius:14px;padding:10px 13px;font-size:14px;color:#4C5752;margin-bottom:8px}
+.sammel b{color:#1A2521}
+.karte{background:#fff;border:1px solid #c9d6cf;border-radius:16px;padding:15px 17px;margin:0 0 12px;box-shadow:0 4px 14px rgba(26,37,33,.06)}
+.karte.ton{background:#f3f8f5;border-color:#b9cdc4}
+.kopf{font:700 13px system-ui;color:#1F6F5B;margin-bottom:7px;display:flex;justify-content:space-between}
+.karte dl{display:grid;grid-template-columns:118px 1fr;gap:6px 12px;font-size:14.5px}
+.karte dt{color:#4C5752}
+.knoepfe{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.k{border:1px solid #4C5752;border-radius:12px;padding:8px 13px;font-weight:600;font-size:14px;background:#fff;color:#1F6F5B}
+.k.p{background:#1F6F5B;color:#fff;border-color:#1F6F5B}
+.lnk{color:#1F6F5B;text-decoration:underline;font-size:12px}
+.entwurf{white-space:pre-line;font-size:14px;background:#fff;border:1px solid #D3D9D0;border-radius:10px;padding:10px 12px;margin-top:6px}
+.strom li{display:grid;grid-template-columns:46px 1fr;gap:10px;padding:9px 0;border-top:1px solid #D3D9D0;font-size:14px;list-style:none}
+.kachel{width:46px;height:42px;border-radius:10px;background:#E3EFEA;color:#1F6F5B;font:700 13px system-ui;display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1.1}
+.kachel small{font-size:9px;font-weight:600}
+.wz{font-size:12px;color:#4C5752}
+.aus:before{content:"✦ ";color:#1F6F5B}
+.raster{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0 12px}
+.chip{background:#fff;border:1px solid #D3D9D0;border-radius:20px;padding:3px 10px;font-size:13px}
+.chip small{color:#4C5752}
+.liste li{list-style:none;font-size:14px;padding:4px 0;display:flex;justify-content:space-between;gap:10px}
+.frage{display:flex;gap:8px;margin-top:4px}
+.frage div{flex:1;border:1px solid #4C5752;border-radius:12px;padding:8px 12px;font-size:14px;color:#1A2521;background:#fff}
+.antw{margin-top:8px;font-size:14px;background:#E3EFEA;border-radius:10px;padding:8px 11px}
+.band{background:#E3EFEA;border:1px solid #b9cdc4;border-radius:12px;padding:8px 12px;font-size:13.5px;margin-bottom:12px}
+.brett{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-top:6px}
+.brett h3{margin-top:4px}
+.bk{background:#fff;border:1px solid #D3D9D0;border-radius:14px;padding:10px 12px;margin-bottom:8px;font-size:13.5px}
+.bk b{display:block;font-size:14.5px;margin-bottom:2px}
+.bk .s:before{content:"✦ ";color:#1F6F5B}
+.bk .z{font-size:12px;color:#4C5752;margin-top:5px}
+.bk.nf{border:2px solid #d9a441;background:#fffaf0}
+.bk.ruhe{opacity:.8;border-style:dashed}
+.bk.fertig{background:#f6f7f5;color:#4C5752}
+.heute{padding:28px 40px;overflow:hidden}
+.heute .raster{grid-template-columns:1.25fr 1fr;gap:18px;margin-top:14px}
+.hz{display:grid;grid-template-columns:1fr auto;gap:2px 10px;padding:10px 0;border-top:1px solid #D3D9D0;font-size:14.5px}
+.hz small{grid-column:1/3;font-size:12.5px;color:#4C5752}
+
+.zst{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:4px 0 12px}
+.zk{display:inline-flex;align-items:center;gap:6px;font-weight:700;font-size:13.5px;border-radius:10px;padding:4px 11px;background:#fbe9c8;color:#7a4b00}
+.lk{font-size:13px;color:#1F6F5B;text-decoration:underline;font-weight:600}
+.gz{font-size:11.5px;color:#4C5752;margin-left:6px;text-decoration:underline}
+.handy{width:390px;height:844px;background:#F2F4F0;overflow:hidden;margin:0 0 40px;padding:18px 16px 0;position:relative}
+.leiste{position:absolute;left:0;right:0;bottom:0;height:64px;background:rgba(255,255,255,.9);border-top:1px solid #D3D9D0;display:flex;justify-content:space-around;align-items:center;font:600 11px system-ui;color:#4C5752}
+.leiste span.an{color:#1F6F5B}
+</style></head><body>
+<!-- ===== Mischung: Vorgangsseite am Rechner ===== -->
+<div class="frame" id="mv">
+<nav>
+<a><i></i>Inbox</a>
+<a class="an"><i></i>Vorgänge<b>3</b></a>
+<a><i></i>Meets</a>
+<a><i></i>People</a>
+<a><i></i>Suche</a>
+<a><i></i>Setup</a>
+</nav>
+<div class="spalte">
+<h1>Vorgänge</h1>
+<div class="unter">✦ Claude hält fest, wer dran ist. Du änderst mit einem Tipp.</div>
+<h3>Heute dran <span>3</span></h3>
+<div class="vk an"><div class="t">Büroumbau Nordlicht <span class="m frist">bis 3.1.</span></div>
+<div class="s">Rückfrage von Dr. Albers beantworten, Vertrag unterschreiben.</div>
+<div class="z"><span class="m du">Du bist dran</span><span class="kn"><span>E-Mail</span><span>LinkedIn</span></span>Entwurf bereit</div></div>
+<div class="vk"><div class="t">Umzug Büro Hafenstraße 12 <span class="m du">Do 16 Uhr</span></div>
+<div class="s">Begehung mit Mehmet bestätigen, Grundriss schicken.</div>
+<div class="z"><span class="m du">Du bist dran</span><span class="kn"><span>E-Mail</span><span>WhatsApp</span><span>Signal</span></span></div></div>
+<div class="vk" style="border:2px solid #d9a441;background:#fffaf0"><div class="t">Angebot Umzugsfirma <span class="m du">Nachfassen fällig</span></div>
+<div class="s">Seit 6 Tagen keine Antwort, Umzug am 1.2.</div>
+<div class="knoepfe" style="margin-top:6px"><span class="k p">Entwurf ansehen</span><span class="k">Noch warten</span></div></div>
+<h3>Stimmt das noch? <span>1</span></h3>
+<div class="vk"><div class="t">Kita-Platz Mila <span class="m">Erledigt?</span></div>
+<div class="s">Die Kita hat die Kosten genannt; offen war nur das.</div>
+<div class="knoepfe" style="margin-top:6px"><span class="k p">Ja, erledigt</span><span class="k">Noch offen</span></div></div>
+<h3>Andere sind dran <span>2</span></h3>
+<div class="vk"><div class="t">Lindenhof Fassade</div><div class="z">zugesagt bis Fr · Nachfassen ab Sa</div></div>
+<div class="vk"><div class="t">Jahresabschluss 2026</div><div class="z">seit 3 Tagen · Nachfassen ab 8.1.</div></div>
+<div class="sammel"><b>Ruht · 1</b> &nbsp; <b>Erledigt · 4</b></div>
+</div>
+<div class="detail">
+<h2>Büroumbau Nordlicht</h2>
+<div class="zst"><span class="zk">Du bist dran · seit heute</span><span class="m frist">Vertrag bis 3.1.</span><span class="lk">Zustand ändern</span></div>
+<div class="karte ton"><div class="kopf">✦ Nächster Schritt</div>
+<div style="font-size:14.5px">Dr. Albers antworten: Die Bauleitung ist nicht in den 48.600 €, sie läuft nach Aufwand. Danach den Planungsvertrag prüfen.</div>
+<div class="knoepfe"><span class="k p">Entwurf ansehen</span><span class="k">Ruhen lassen bis …</span></div></div>
+<div class="raster">
+<div class="karte"><div class="kopf">✦ Vereinbart</div>
+<ul class="liste"><li>Pauschale 48.600 € netto <span class="lnk">Beleg</span></li><li>Bauleitung nach Aufwand <span class="lnk">Beleg</span></li><li>Grünes Licht der Geschäftsführung <span class="lnk">Beleg</span></li></ul>
+<div class="kopf" style="margin-top:8px">✦ Offen</div>
+<ul class="liste"><li>Baubeginn nennen <span class="lnk">Beleg</span></li><li>Auch die 2. Etage? <span class="lnk">Beleg</span></li></ul></div>
+<div class="karte"><div class="kopf">Unterlagen</div>
+<ul class="liste"><li>Angebot 2027-014.pdf <span class="wz">von dir</span></li><li>Grundriss 1. Etage.pdf <span class="wz">Hartmann</span></li><li>Planungsvertrag.pdf <span class="wz">Hartmann</span></li></ul>
+<div class="kopf" style="margin-top:8px">Termine</div>
+<ul class="liste"><li>Begehung 1. Etage <span class="wz">Do 7.1., 10:00</span></li></ul></div>
+</div>
+<div class="karte"><div class="kopf">Frag Claude zu diesem Vorgang</div>
+<div class="frage"><div>Was hatte ich zur Bauleitung geschrieben?</div><span class="k p">Fragen</span></div>
+<div class="antw">✦ Im Angebot vom 26.12.: „die Bauleitung rechnen wir nach Aufwand ab“, also nicht in den 48.600 €. <span class="lnk">Beleg</span></div></div>
+<h3>Verlauf über alle Kanäle</h3>
+<ul class="strom">
+<li><span class="kachel">@<small>E-Mail</small></span><div><div class="wz">Dr. Jens Albers · heute 15:20</div><div class="aus">Fragt nach Bauleitung und Baubeginn. <span class="lnk">Beleg</span></div></div></li>
+<li><span class="kachel">in<small>LinkedIn</small></span><div><div class="wz">Dr. Svenja Hartmann · heute 09:05</div><div class="aus">Geschäftsführung hat grünes Licht gegeben. <span class="lnk">Beleg</span><span class="gz">Gehört nicht dazu</span></div></div></li>
+</ul>
+</div>
+</div>
+
+<!-- ===== Mischung: Inbox als Startseite am Rechner ===== -->
+<div class="frame" id="mi">
+<nav>
+<a class="an"><i></i>Inbox</a>
+<a><i></i>Vorgänge<b>3</b></a>
+<a><i></i>Meets</a>
+<a><i></i>People</a>
+<a><i></i>Suche</a>
+<a><i></i>Setup</a>
+</nav>
+<div class="spalte">
+<h1>Inbox</h1>
+<div class="karte ton" style="margin-top:12px"><div class="kopf">✦ Überblick von heute früh <span class="lk">Ganzer Überblick</span></div>
+<div style="font-size:14px">3 Vorgänge brauchen dich, einmal ist Nachfassen fällig. Heute keine Termine, morgen 10:00 Baubesprechung Lindenhof.</div>
+<div class="knoepfe" style="margin-top:8px"><span class="k p">Zu den Vorgängen</span></div></div>
+<h3>Braucht dich <span>3</span></h3>
+<div class="vk"><div class="t">Dr. Svenja Hartmann <span class="wz">16:45</span></div>
+<div class="s">Planungsvertrag zur Unterschrift, zurück bis Dienstag.</div>
+<div class="z"><span class="m frist">bis 3.1.</span><span class="m" style="background:#fff;border:1px solid #b9cdc4">Vorgang Büroumbau Nordlicht</span></div></div>
+<div class="vk"><div class="t">Mehmet Yilmaz <span class="wz">07:42</span></div>
+<div class="s">Will Do 16 Uhr zur Begehung kommen und bittet um den Grundriss.</div>
+<div class="z"><span class="m" style="background:#fff;border:1px solid #b9cdc4">Vorgang Umzug Büro Hafenstraße 12</span></div></div>
+<div class="sammel"><b>Zur Kenntnis · 9</b> – unter anderem: Ida hilft am Umzugstag</div>
+</div>
+<div class="detail">
+<div class="karte" style="margin-top:44px"><div class="kopf">Wohin wandert, was „Today“ bisher zeigt</div>
+<dl>
+<dt>Überblick</dt><dd>diese Karte oben in der Inbox; ganzer Text unter „Ganzer Überblick“</dd>
+<dt>Wartet auf dich</dt><dd>stand schon in der Inbox unter „Braucht dich“</dd>
+<dt>Du wartest</dt><dd>Vorgänge, „Andere sind dran“</dd>
+<dt>Zusagen</dt><dd>im Vorgang unter „Offen“ und „Vereinbart“, mit Frist</dd>
+<dt>Fristen</dt><dd>Marke an Inbox-Zeile und Vorgang</dd>
+<dt>Termine</dt><dd>Meets, und im Vorgang unter „Termine“</dd>
+</dl></div>
+</div>
+</div>
+
+<!-- ===== Mischung: Vorgänge-Liste am Handy ===== -->
+<div class="handy" id="mlh">
+<h1>Vorgänge</h1>
+<div class="unter">✦ Claude hält fest, wer dran ist.</div>
+<h3>Heute dran <span>3</span></h3>
+<div class="vk"><div class="t">Büroumbau Nordlicht <span class="m frist">bis 3.1.</span></div><div class="z"><span class="m du">Du bist dran</span>Entwurf bereit</div></div>
+<div class="vk"><div class="t">Umzug Hafenstraße 12 <span class="m du">Do 16 Uhr</span></div><div class="z"><span class="m du">Du bist dran</span></div></div>
+<div class="vk" style="border:2px solid #d9a441;background:#fffaf0"><div class="t">Angebot Umzugsfirma</div><div class="z"><span class="m du">Nachfassen fällig</span>seit 6 Tagen</div></div>
+<h3>Stimmt das noch? <span>1</span></h3>
+<div class="vk"><div class="t">Kita-Platz Mila <span class="m">Erledigt?</span></div></div>
+<h3>Andere sind dran <span>2</span></h3>
+<div class="vk"><div class="t">Lindenhof Fassade</div><div class="z">zugesagt bis Fr</div></div>
+<div class="leiste"><span>Inbox</span><span class="an">Vorgänge</span><span>Meets</span><span>People</span><span>Setup</span></div>
+</div>
+
+<!-- ===== Mischung: Vorgang am Handy ===== -->
+<div class="handy" id="mvh">
+<div class="lk" style="text-decoration:none">‹ Vorgänge</div>
+<h2 style="margin-top:8px">Büroumbau Nordlicht</h2>
+<div class="zst"><span class="zk">Du bist dran · seit heute</span><span class="m frist">bis 3.1.</span></div>
+<div class="karte ton"><div class="kopf">✦ Nächster Schritt</div>
+<div style="font-size:14.5px">Dr. Albers antworten: Bauleitung läuft nach Aufwand. Danach den Vertrag prüfen.</div>
+<div class="knoepfe"><span class="k p">Entwurf ansehen</span><span class="k">Zustand ändern</span></div></div>
+<div class="karte"><div class="kopf">✦ Vereinbart</div>
+<ul class="liste"><li>Pauschale 48.600 € netto <span class="lnk">Beleg</span></li><li>Bauleitung nach Aufwand <span class="lnk">Beleg</span></li></ul>
+<div class="kopf" style="margin-top:8px">✦ Offen</div>
+<ul class="liste"><li>Baubeginn nennen <span class="lnk">Beleg</span></li><li>Auch die 2. Etage? <span class="lnk">Beleg</span></li></ul></div>
+<div class="karte"><div class="kopf">Unterlagen · 3 &nbsp;·&nbsp; Termine · 1</div></div>
+<div class="karte"><div class="kopf">Frag Claude zu diesem Vorgang</div>
+<div class="frage"><div style="color:#4C5752">Frage zu diesem Vorgang …</div></div></div>
+<div class="leiste"><span>Inbox</span><span class="an">Vorgänge</span><span>Meets</span><span>People</span><span>Setup</span></div>
+</div>
+
+</body></html>
