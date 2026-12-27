@@ -89,7 +89,7 @@ def test_eine_gescheiterte_stufe_hinterlaesst_nichts(tmp_path, monkeypatch):
 def test_konto_anlegen_und_lesen(speicher):
     konto = speicher.konto_anlegen({"kanal": "mail", "kurzname": "mail-privat", "bezeichnung": "  Mail privat "})
     assert konto == {"id": konto["id"], "kanal": "mail", "kurzname": "mail-privat", "bezeichnung": "Mail privat",
-                     "nicht_fuer_claude": False, "zustand": "neu", "zustand_seit": None, "zustand_grund": "", "letzter_abruf": None}
+                     "nicht_fuer_claude": False, "fuer_meets": True, "zustand": "neu", "zustand_seit": None, "zustand_grund": "", "letzter_abruf": None}
     beirat = speicher.konto_anlegen({"kanal": "mail", "kurzname": "mail-beirat", "bezeichnung": "Mail Beirat", "nicht_fuer_claude": True})
     assert [k["kurzname"] for k in speicher.konten()] == ["mail-privat", "mail-beirat"]
     assert [k["kurzname"] for k in speicher.konten(fuer_claude=True)] == ["mail-privat"]
@@ -533,7 +533,7 @@ def test_termin_aufnehmen_aktualisieren_und_lesen(speicher):
     (termin,) = s.termine()
     assert termin == {"id": neu["termin"], "kennung": "baubesprechung@albrecht-holzbau.example", "titel": "Baubesprechung",
                       "beginn": "2026-11-12T13:00:00Z", "ende": "2026-11-12T14:30:00Z", "ganztags": False, "ort": "Lindenhof 3",
-                      "konto": {"id": kalender, "kanal": "kalender", "bezeichnung": "Kalender Büro"},
+                      "konto": {"id": kalender, "kanal": "kalender", "bezeichnung": "Kalender Büro", "fuer_meets": True},
                       "veranstalter": {"art": "mail", "wert": "jonas.albrecht@albrecht-holzbau.example", "name": "Jonas Albrecht", "eigen": False, "person": None},
                       "teilnehmer": termin["teilnehmer"], "folge": "", "herkunft": [], "herkunft_stufe": "unbekannt",
                       "extern": True, "teilnehmer_unbekannt": False, "teilnehmer_woher": []}
@@ -646,7 +646,7 @@ def test_verlauf_nennt_wer_wann_was(speicher):
 
 def test_jede_lesende_methode_kennt_die_ausnahmen_fuer_claude():
     # Wer eine neue lesende Methode schreibt, muss sich zu „Nicht für Claude“ verhalten; sonst scheitert dieser Test.
-    schreibend = {"konto_anlegen", "konto_nicht_fuer_claude", "abgewaehlte_gruppen_loeschen", "eigene_kennung_anlegen", "person_anlegen", "gruppe_melden", "gruppe_waehlen", "absender_persoenlich",
+    schreibend = {"konto_anlegen", "konto_nicht_fuer_claude", "konto_fuer_meets", "abgewaehlte_gruppen_loeschen", "eigene_kennung_anlegen", "person_anlegen", "gruppe_melden", "gruppe_waehlen", "absender_persoenlich",
                   "rohnachricht_aufnehmen", "abschnitt_aufnehmen", "konto_zustand_setzen", "termin_aufnehmen", "termine_abgleichen", "herkunft_entscheiden", "herkunft_vorschlagen", "schliessen", "person_aendern", "personen_abgleichen",
                   "zusammenfuehren_vorschlagen", "vorschlag_beurteilen", "vorschlag_entscheiden", "personen_zusammenfuehren", "zusammenfuehrung_zuruecknehmen", "sichere_zusammenfuehren",
                   "kennung_zuordnen", "kennung_loesen", "person_vergessen", "unterhaltung_wartend", "unterhaltung_erledigt", "linkedin_kontakte_aufnehmen",

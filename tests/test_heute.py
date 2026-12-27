@@ -18,7 +18,9 @@ def kalender(speicher) -> int:
 
 
 def termin(speicher, konto: int, kennung: str, beginn: str, ende: str, **kw) -> int:
-    roh = {"kennung": kennung + "@kalender.example", "titel": "Termin " + kennung, "beginn": beginn, "ende": ende, **kw}
+    # Termine ganz ohne Beteiligte zeigt Heute nicht mehr (#412); ohne Angabe lädt ein Externer ein
+    roh = {"kennung": kennung + "@kalender.example", "titel": "Termin " + kennung, "beginn": beginn, "ende": ende,
+           "teilnehmer": [{"art": "mail", "wert": "gast@gast.example", "name": "Gast"}], **kw}
     ergebnis = speicher.termin_aufnehmen(konto, roh)
     assert ergebnis["aufgenommen"]
     return ergebnis["termin"]
@@ -153,7 +155,8 @@ def test_ac4_termine_mit_verborgener_person_oder_konto_fehlen_nur_fuer_claude(mo
     speicher, n = monat
     beirat = speicher.konto_anlegen({"kanal": "kalender", "kurzname": "kal-beirat", "bezeichnung": "Kalender Beirat", "nicht_fuer_claude": True})["id"]
     speicher.termin_aufnehmen(beirat, {"kennung": "beirat-sitzung@beirat-lindenau.example", "titel": "Beiratssitzung",
-                                                          "beginn": "2026-11-24T17:00:00Z", "ende": "2026-11-24T18:00:00Z"})
+                                                          "beginn": "2026-11-24T17:00:00Z", "ende": "2026-11-24T18:00:00Z",
+                                                          "teilnehmer": [{"art": "mail", "wert": "gast@gast.example", "name": "Gast"}]})
     jetzt = "2026-11-24T08:00:00Z"
     alle = titel(speicher.heute(tag="2026-11-24", jetzt=jetzt)["termine"]["heute"])
     sichtbar = titel(speicher.heute(tag="2026-11-24", jetzt=jetzt, fuer_claude=True)["termine"]["heute"])
@@ -332,7 +335,8 @@ def test_ac4_termine_mit_verborgener_person_oder_konto_fehlen_nur_fuer_claude(mo
     speicher, n = monat
     beirat = speicher.konto_anlegen({"kanal": "kalender", "kurzname": "kal-beirat", "bezeichnung": "Kalender Beirat", "nicht_fuer_claude": True})["id"]
     speicher.termin_aufnehmen(beirat, {"kennung": "beirat-sitzung@beirat-lindenau.example", "titel": "Beiratssitzung",
-                                                          "beginn": "2026-11-24T17:00:00Z", "ende": "2026-11-24T18:00:00Z"})
+                                                          "beginn": "2026-11-24T17:00:00Z", "ende": "2026-11-24T18:00:00Z",
+                                                          "teilnehmer": [{"art": "mail", "wert": "gast@gast.example", "name": "Gast"}]})
     jetzt = "2026-11-24T08:00:00Z"
     alle = titel(speicher.heute(tag="2026-11-24", jetzt=jetzt)["termine"]["heute"])
     sichtbar = titel(speicher.heute(tag="2026-11-24", jetzt=jetzt, fuer_claude=True)["termine"]["heute"])
