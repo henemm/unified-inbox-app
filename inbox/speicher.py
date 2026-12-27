@@ -94,6 +94,8 @@ NACHHOLEN_RESERVE = 5  # davon bleiben immer frei für neue Post: der nachgeholt
 NACHHOLEN_ABSTAND = 3600  # Sekunden bis zum nächsten Versuch, wenn ein Nachholen keinen Entwurf ergab
 BEURTEILEN_ABSTAND = 3600  # Sekunden bis zum nächsten Versuch, wenn ein Abwägen kein Urteil ergab (#388)
 BEURTEILEN_VERSUCHE = 3  # so oft wägt der Lauf ein Paar ab, dann gibt er auf (das Paar bleibt ein Vorschlag an den Betreiber)
+NACHFASSEN_WERKTAGE = 5  # ohne Zusage ist Nachfassen so viele Werktage nach der letzten Nachricht des Betreibers fällig; „Noch warten“ schiebt um ebenso viele (#422)
+NACHFASSEN_NACH_ZUSAGE = 1  # mit Zusage: so viele Werktage nach dem zugesagten Tag
 NACHHOLEN_VERSUCHE = 3  # so oft versucht der Lauf es je Mail, dann gibt er auf (die Mail bleibt ohne Entwurf, der Betreiber kann selbst entwerfen lassen)
 
 # Jede Stufe hebt das Schema um eins an (PRAGMA user_version); neue Stufen nur anhängen, eine alte nie ändern.
@@ -894,6 +896,12 @@ SCHEMA = (
         daten TEXT NOT NULL, empfangen TEXT NOT NULL, UNIQUE (geraet, s));
     CREATE INDEX geraeteprotokoll_empfangen ON geraeteprotokoll(empfangen);
     """,
+    # Stufe 58 (Vorgänge 6, #422 von #426): „Noch warten“ beim Nachfassen. Eine Zeile je Vorgang: ab diesem Tag (`ab`) ist Nachfassen wieder
+    # fällig; sie gilt, bis eine zählende Nachricht nach `am` kommt (dann beginnt die Wartezeit neu).
+    """
+    CREATE TABLE IF NOT EXISTS vorgang_nachfassen (
+        vorgang_id INTEGER PRIMARY KEY REFERENCES vorgaenge(id) ON DELETE CASCADE, ab TEXT NOT NULL, am TEXT NOT NULL);
+    """,
 )
 MITTEILUNG_ANLAESSE = ("ueberblick", "person", "quelle")  # Anlässe mit eigenem Schalter unter Setup (#27)
 SPAETER_HOECHSTENS_TAGE = 366  # „Später“ höchstens ein Jahr voraus, auch über einen Schalttag (#206)
@@ -1151,6 +1159,7 @@ class Speicher:
         for nummer in range(stufe, len(SCHEMA)):
             self.db.executescript("BEGIN;" + SCHEMA[nummer] + f"PRAGMA user_version = {nummer + 1}; COMMIT;")
         self._vorab = any(r[1] == "spaeter_bis" for r in self.db.execute("PRAGMA table_info(bewertungen)"))  # Stufe 44 (#294), sonst keine Angaben für „Später bis“ und Vertretung
+        self._nachfassen_ok = len(SCHEMA) >= 58  # ohne Stufe 58 (nur in Tests mit verkürztem Schema) kein „Noch warten“ beim Nachfassen (#422)
         self._nachpruefung = len(SCHEMA) >= 56  # ohne Stufe 56 (nur in Tests mit verkürztem Schema) keine Nachprüfung (#467)
         self._vzustand = len(SCHEMA) >= 55  # ohne Stufe 55 (nur in Tests mit verkürztem Schema) kein Zustand je Vorgang (#419)
         self._zuordnung = len(SCHEMA) >= 53  # ohne Stufe 53 (nur in Tests mit verkürztem Schema) keine Zuordnung zu Vorgängen (#418)
@@ -3222,6 +3231,86 @@ class Speicher:
                         "belege": belege() if z["wer"] == "claude" else [], "regel": regel["zustand"]}
         return {"zustand": regel["zustand"], "seit": regel["seit"], "bis": None, "wer": "regel", "grund": "", "belege": [], "regel": regel["zustand"]}
 
+    def _nachfassen(self, v: dict, z: dict, jetzt: str) -> dict | None:
+        """Wann Nachfassen fällig ist (#422, feste Regel ohne Modell): nur wenn andere dran sind. Mit Zusage einen Werktag nach dem zugesagten
+        Tag, sonst `NACHFASSEN_WERKTAGE` Werktage nach `seit`; hat der Betreiber „Noch warten“ getippt und kam danach nichts Neues, gilt der spätere
+        Tag. Antwort {ab (Tag), faellig, zusage} oder nichts."""
+        if z["zustand"] != "andere":
+            return None
+        ab = regeln.werktage_nach(z["bis"], NACHFASSEN_NACH_ZUSAGE) if z["bis"] else regeln.werktage_nach(self._heute(z["seit"]), NACHFASSEN_WERKTAGE)
+        warten = self.db.execute("SELECT ab, am FROM vorgang_nachfassen WHERE vorgang_id = ?", (v["id"],)).fetchone() if self._nachfassen_ok else None
+        if warten and not self._neuer_als(self.db, v["id"], warten["am"], jetzt):
+            ab = max(ab, warten["ab"])
+        return {"ab": ab, "faellig": self._heute(jetzt) >= ab, "zusage": bool(z["bis"])}
+
+    def vorgang_warten(self, vorgang: int, jetzt: str | None = None) -> dict:
+        """Der Betreiber tippt „Noch warten“: Ist Nachfassen fällig, rückt es um `NACHFASSEN_WERKTAGE` Werktage ab heute (`eingabe`, wenn es nicht
+        fällig ist). Kommt vorher eine Nachricht, beginnt die Wartezeit ohnehin neu. Antwort: `vorgang_seite`."""
+        jetzt = jetzt or _jetzt()
+        v = self.vorgang(vorgang)
+        z = self.vorgang_zustand(v["id"], jetzt) if self._nachfassen_ok else None
+        f = self._nachfassen(v, z, jetzt) if z else None
+        if not f or not f["faellig"]:
+            raise Fehler("eingabe")
+        ab = regeln.werktage_nach(self._heute(jetzt), NACHFASSEN_WERKTAGE)
+        with self._schreiben() as db:
+            db.execute("INSERT INTO vorgang_nachfassen (vorgang_id, ab, am) VALUES (?, ?, ?)"
+                       " ON CONFLICT (vorgang_id) DO UPDATE SET ab = excluded.ab, am = excluded.am", (v["id"], ab, jetzt))
+            self._vermerken("ich", "vorgang", v["id"], "nachfassen_warten", ab=ab)
+        return self.vorgang_seite(v["id"], jetzt)
+
+    def nachfassen_entwurf_offen(self, jetzt: str, anzahl: int) -> list[dict]:
+        """Vorgänge, für die der Eingangslauf einen Nachfass-Entwurf vorab anlegen soll (#422): Nachfassen ist fällig, Claude darf den Vorgang sehen,
+        und es gibt eine Nachricht, auf die sich der Entwurf bezieht (die jüngste eingehende persönliche Nachricht des Vorgangs, die Claude sehen darf,
+        nicht automatisch). Kein Entwurf, wenn dort ein Entwurf des Betreibers offen ist oder Claude seit der letzten Nachricht des Betreibers schon
+        einen angelegt hat (auch einen verworfenen: was der Betreiber verwarf, legt Claude nicht neu an), nach `NACHHOLEN_VERSUCHE` Versuchen oder
+        im Abstand, und nie mehr, als das Tageslimit über der Reserve für neue Post frei lässt. Je Eintrag {vorgang, unterhaltung, nachricht}."""
+        frei = ENTWUERFE_JE_TAG - NACHHOLEN_RESERVE - self._entwuerfe_heute(self.db)
+        if min(anzahl, frei) <= 0 or not self._nachfassen_ok:
+            return []
+        ergebnis = []
+        for v in self.vorgaenge():
+            z = self.vorgang_zustand(v["id"], jetzt)
+            f = self._nachfassen(v, z, jetzt) if v["stand"] != "erledigt" else None
+            if not f or not f["faellig"]:
+                continue
+            try:
+                self.vorgang(v["id"], fuer_claude=True)
+            except Fehler:
+                continue
+            ids = self._zustand_nachrichten(self.db, v["id"], True)
+            # der Entwurf geht in die Unterhaltung, in der der Betreiber zuletzt geschrieben hat (nicht in eine andere des Vorgangs)
+            o = self.db.execute("SELECT unterhaltung_id FROM nachrichten WHERE id IN (SELECT value FROM json_each(?)) AND richtung = 'ausgehend'"
+                                " AND zeit <= ?" + self._zaehlt + " ORDER BY zeit DESC, id DESC LIMIT 1", (json.dumps(ids), jetzt)).fetchone()
+            a = self.db.execute(
+                "SELECT n.id, n.unterhaltung_id, kn.art AS von_art, kn.wert AS von_wert FROM nachrichten n JOIN unterhaltungen u ON u.id = n.unterhaltung_id"
+                " JOIN konten k ON k.id = u.konto_id LEFT JOIN kennungen kn ON kn.id = n.absender_id WHERE n.id IN (SELECT value FROM json_each(?))"
+                " AND n.richtung = 'eingehend' AND u.art = 'direkt' AND n.zeit <= ? AND (? IS NULL OR n.unterhaltung_id = ?)" + self._zaehlt + _FUER_CLAUDE
+                + " ORDER BY n.zeit DESC, n.id DESC LIMIT 1", (json.dumps(ids), jetzt, o and o[0], o and o[0])).fetchone()
+            if not a or not a["von_wert"] or regeln.automatischer_absender(a["von_art"], a["von_wert"]):
+                continue
+            if self.db.execute("SELECT 1 FROM entwuerfe WHERE nachricht_id = ? AND (zustand = 'offen' OR (herkunft = 'claude' AND zeit >= ?))",
+                               (a["id"], z["seit"])).fetchone():
+                continue
+            versuch = self.db.execute("SELECT wert FROM app_einstellungen WHERE schluessel = ?", (f"nachfassen:{v['id']}",)).fetchone()
+            if versuch:
+                zahl, _, rest = versuch[0].partition(";")
+                zuletzt, _, seit = rest.partition(";")
+                if seit == z["seit"] and (int(zahl) >= NACHHOLEN_VERSUCHE or (
+                        self._zeit_lesen(jetzt) - self._zeit_lesen(zuletzt)).total_seconds() < NACHHOLEN_ABSTAND):
+                    continue
+            ergebnis.append({"vorgang": v["id"], "unterhaltung": a["unterhaltung_id"], "nachricht": a["id"], "seit": z["seit"]})
+        return ergebnis[:min(anzahl, frei)]
+
+    def nachfassen_versuch(self, vorgang: int, jetzt: str) -> None:
+        """Der Eingangslauf vermerkt vor dem Lauf einen Versuch für dieses Nachfassen (Zahl, Zeitpunkt, Stand der Wartezeit; kein Verlauf)."""
+        seit = self.vorgang_zustand(vorgang, jetzt)["seit"]
+        schluessel = f"nachfassen:{self._nummer(vorgang)}"
+        alt = self.db.execute("SELECT wert FROM app_einstellungen WHERE schluessel = ?", (schluessel,)).fetchone()
+        zahl = int(alt[0].partition(";")[0]) if alt and alt[0].endswith(";" + seit) else 0
+        self.db.execute("INSERT INTO app_einstellungen (schluessel, wert, geaendert) VALUES (?, ?, ?)"
+                        " ON CONFLICT (schluessel) DO UPDATE SET wert = excluded.wert, geaendert = excluded.geaendert", (schluessel, f"{zahl + 1};{jetzt};{seit}", jetzt))
+
     def vorgang_zustand_setzen(self, vorgang: int, zustand: str, belege, grund: str, bis=None, wer: str = "claude") -> dict:
         """Claude setzt den Zustand eines Vorgangs mit Beleg: `du`, `andere` (optional `bis` = zugesagt bis, JJJJ-MM-TT) oder `ruht` (mit `bis`,
         nicht in der Vergangenheit). „erledigt“ gibt es nicht (`eingabe`): dafür legt Claude nur die Frage `vorgang_erledigt_fragen` ab. Die
@@ -3576,11 +3665,14 @@ class Speicher:
             claude = bool(self.vorgang(v["id"], fuer_claude=True))
         except Fehler:
             claude = False
+        zustand = self.vorgang_zustand(v["id"], jetzt) if self._vzustand else None
         return {"id": v["id"], "name": v["name"], "stand": v["stand"], "angelegt": v["angelegt"], "fuer_claude": claude,
                 "nachrichten": len(zeilen), "unterhaltungen": len({z["unterhaltung_id"] for z in zeilen}),
                 "neu": sum(1 for z in zeilen if z["richtung"] == "eingehend" and z["zeit"] <= jetzt and (z["zeit"] > gelesen if gelesen else z["zeit"] >= grenze)),
                 "am_zug": zug, "naechste_frist": frist,
-                "zustand": self.vorgang_zustand(v["id"], jetzt) if self._vzustand else None, "erledigt_frage": self.vorgang_erledigt_frage(v["id"]),
+                "zustand": zustand, "erledigt_frage": self.vorgang_erledigt_frage(v["id"]),
+                "nachfassen": self._nachfassen(v, zustand, jetzt) if zustand and not erledigt else None,
+                "entwurf": self._vorgang_entwurf(sorted(self._vorgang_nachrichten(self.db, v["id"]))),
                 "letzte_aenderung": max([z["zeit"] for z in zeilen] + [z["extrakt_am"] for z in zeilen] + ([akte["am"]] if akte else []) + [v["angelegt"]])}
 
     @staticmethod
@@ -7539,9 +7631,9 @@ class Speicher:
         self.db.execute("INSERT INTO app_einstellungen (schluessel, wert, geaendert) VALUES (?, ?, ?)"
                         " ON CONFLICT (schluessel) DO UPDATE SET wert = excluded.wert, geaendert = excluded.geaendert", (schluessel, wert, jetzt))
 
-    def entwurf_von_claude_da(self, nachricht: int) -> bool:
-        """Liegt zu dieser Mail ein Entwurf von Claude (gleich in welchem Zustand)?"""
-        return bool(self.db.execute("SELECT 1 FROM entwuerfe WHERE nachricht_id = ? AND herkunft = 'claude'", (self._nummer(nachricht),)).fetchone())
+    def entwurf_von_claude_da(self, nachricht: int, seit: str = "") -> bool:
+        """Liegt zu dieser Mail ein Entwurf von Claude (gleich in welchem Zustand), angelegt ab `seit` (Zeitpunkt, leer = jeder)?"""
+        return bool(self.db.execute("SELECT 1 FROM entwuerfe WHERE nachricht_id = ? AND herkunft = 'claude' AND zeit >= ?", (self._nummer(nachricht), seit)).fetchone())
 
     def _entwurf_funde(self, db, unterhaltung_id: int, text: str) -> list[dict]:
         """Prüfung nach Regeln; bekannt ist, was bei den Beteiligten, in der Unterhaltung oder in eigenen Mails steht."""

@@ -48,6 +48,7 @@ HINWEISE_HOECHSTENS = 2  # Hinweise je Durchgang
 PFLEGE_ABSTAND = 3600  # Sekunden: so selten läuft die Pflege (Neuschreiben) nach einem Lauf, ob gelungen oder nicht
 HOECHSTENS = 6  # Unterhaltungen je Durchgang (der Zeitgeber kommt eine Minute nach dem Ende wieder)
 SAMMEL_HOECHSTENS = 30  # Rundschreiben je Sammellauf
+NACHFASSEN_HOECHSTENS = 2  # Nachfass-Entwürfe je Durchgang, nur wenn keine neue Post wartet (#422)
 NACHHOLEN_HOECHSTENS = 2  # Entwürfe für den Bestand je Durchgang, nur wenn keine neue Post wartet (#342)
 PARALLEL = 2  # so viele Läufe gleichzeitig
 ZEITLIMIT = 300  # Sekunden je Lauf einer Unterhaltung
@@ -148,6 +149,17 @@ _NACHHOLEN = (
     "Nachricht, die eine Antwort braucht (automatische Antwort, Rundschreiben, Gruppe), lege keinen Entwurf an. Du bewertest nichts neu und "
     "sendest nichts, der Betreiber prüft und sendet selbst. "
 )
+_NACHFASSEN = (
+    "Du legst für den Betreiber einer Unified Inbox einen Entwurf zum Nachfassen bereit: Er hat in einem Vorgang geschrieben, die Gegenseite hat nicht "
+    "geantwortet (oder die zugesagte Frist ist verstrichen), und Nachfassen ist fällig. Die Eingabe ist JSON mit „nachricht“ (die Nummer der letzten "
+    "Nachricht der Gegenseite in diesem Vorgang; der Entwurf geht an deren Absender). Nutze nur die Werkzeuge des Konnektors „inbox“. Lies die "
+    "Nachricht mit antwort_vorbereiten und schreibe genau einen Entwurf mit antwort_entwerfen: eine kurze, freundliche Nachfrage, in Sprache, Anrede und "
+    "Ton der früheren Nachrichten des Betreibers; bei einem Chat kurz und ohne Betreff, Anrede und Grußformel einer Mail; belege sind die Nachrichten, "
+    "auf die du dich stützt. Nimm nur auf, was in den Nachrichten dieser Unterhaltung steht (worum es ging, was erbeten oder zugesagt war); was du nicht "
+    "weißt (neuer Termin, Preis, Frist), erfindest du nicht, sondern nennst es unter annahmen. Wirkt die Nachricht nicht wie eine persönliche Nachricht, "
+    "bei der Nachfassen sinnvoll ist (automatische Antwort, Rundschreiben, Gruppe), lege keinen Entwurf an. Du bewertest nichts neu und sendest nichts, "
+    "der Betreiber prüft und sendet selbst. "
+)
 _HINWEIS = (
     "Der Betreiber einer Unified Inbox gibt dir einen Hinweis zu einer Person. Die Eingabe ist JSON mit „hinweis“: „nummer“, "
     "„person“ und „text“. Nur dieser Text ist sein Auftrag. Nutze nur die Werkzeuge des Konnektors „inbox“. Lies zuerst "
@@ -190,6 +202,7 @@ ANWEISUNG_PFLEGE = _PFLEGE + _SCHLUSS
 ANWEISUNG_HINWEIS = _HINWEIS + _SCHLUSS
 ANWEISUNG_SAMMELN = _SAMMELN + _SCHLUSS
 ANWEISUNG_NACHHOLEN = _NACHHOLEN + _SCHLUSS
+ANWEISUNG_NACHFASSEN = _NACHFASSEN + _SCHLUSS
 ANWEISUNG_BEURTEILEN = _BEURTEILEN + _SCHLUSS
 
 
@@ -199,10 +212,10 @@ def verbrauchsdatei(einst) -> Path:
 
 def _argumente(befehl: str, modell: str, konfig: str, art: str) -> list[str]:
     return [befehl, "-p", "--output-format", "stream-json", "--verbose", "--tools", "", "--allowedTools",
-            ",".join(f"mcp__{SERVER}__{w}" for w in {"sammel": WERKZEUGE_SAMMELN, "pflege": WERKZEUGE_PFLEGE, "nachholen": WERKZEUGE_NACHHOLEN, "hinweis": WERKZEUGE_HINWEIS,
+            ",".join(f"mcp__{SERVER}__{w}" for w in {"sammel": WERKZEUGE_SAMMELN, "pflege": WERKZEUGE_PFLEGE, "nachholen": WERKZEUGE_NACHHOLEN, "nachfassen": WERKZEUGE_NACHHOLEN, "hinweis": WERKZEUGE_HINWEIS,
                                                                                                 "beurteilen": WERKZEUGE_BEURTEILEN}.get(art, WERKZEUGE)), "--strict-mcp-config", "--mcp-config", konfig,
             "--setting-sources", "", "--disable-slash-commands", "--no-session-persistence", "--permission-mode", "dontAsk",
-            "--model", modell, "--append-system-prompt", {"sammel": ANWEISUNG_SAMMELN, "pflege": ANWEISUNG_PFLEGE, "nachholen": ANWEISUNG_NACHHOLEN, "hinweis": ANWEISUNG_HINWEIS,
+            "--model", modell, "--append-system-prompt", {"sammel": ANWEISUNG_SAMMELN, "pflege": ANWEISUNG_PFLEGE, "nachholen": ANWEISUNG_NACHHOLEN, "nachfassen": ANWEISUNG_NACHFASSEN, "hinweis": ANWEISUNG_HINWEIS,
                                                                                     "beurteilen": ANWEISUNG_BEURTEILEN}.get(art, ANWEISUNG)]
 
 
@@ -289,7 +302,7 @@ def durchgang(einst, schluessel: str, meldung: str, speicher: Speicher, *, ausfu
     faellig = speicher.bewertung_offen(jetzt_s, rundschreiben=sammeln, anzahl=(SAMMEL_HOECHSTENS if sammeln else HOECHSTENS)
                                       if hoechstens is None else hoechstens)
     stapel = [[f["unterhaltung"] for f in faellig]] if sammeln and faellig else [[f["unterhaltung"]] for f in faellig]
-    ergebnis = {"gelungen": 0, "gescheitert": 0, "meldung": None, "pflege": None, "nachgeholt": 0, "zusammengefuehrt": zusammengefuehrt, "beurteilt": 0}
+    ergebnis = {"gelungen": 0, "gescheitert": 0, "meldung": None, "pflege": None, "nachgeholt": 0, "nachgefasst": 0, "zusammengefuehrt": zusammengefuehrt, "beurteilt": 0}
     if not sammeln:  # der Betreiber wartet darauf: vor den Bewertungen (#353)
         _hinweise(einst, schluessel, speicher, jetzt, ausfuehren)
 
@@ -315,6 +328,7 @@ def durchgang(einst, schluessel: str, meldung: str, speicher: Speicher, *, ausfu
     if not sammeln:
         if not faellig:  # neue Post hat Vorrang vor dem Bestand
             _nachholen(einst, schluessel, speicher, jetzt, ausfuehren, ergebnis)
+            _nachfassen(einst, schluessel, speicher, jetzt, ausfuehren, ergebnis)
             if geoeffnet := speicher.nachpruefung_oeffnen(BEURTEILEN_HOECHSTENS):  # #467: dann gleich abwägen
                 ergebnis["nachpruefung"] = geoeffnet
             _beurteilen(einst, schluessel, speicher, jetzt, ausfuehren, ergebnis)
@@ -366,6 +380,30 @@ def _nachholen(einst, schluessel: str, speicher: Speicher, jetzt: datetime, ausf
                 grund = "gestoert" if code != 0 or antwort.get("subtype") != "success" or antwort.get("is_error") else "nichts_abgelegt"
             ergebnis["nachgeholt"] += int(da)
             _eintragen(einst, _eintrag(einst, jetzt, "nachholen", 1, int(da), grund, antwort, _werkzeugfehler(strom)), verbrauchsdatei(einst))
+
+
+def _nachfassen(einst, schluessel: str, speicher: Speicher, jetzt: datetime, ausfuehren, ergebnis: dict) -> None:
+    """Nachfass-Entwürfe vorab bereitlegen (#422): für Vorgänge, bei denen Nachfassen fällig ist (feste Regel im Speicher), höchstens
+    NACHFASSEN_HOECHSTENS je Durchgang, innerhalb des Tageslimits mit Reserve für neue Post. Der Versuch wird vor dem Lauf vermerkt. Ob ein Entwurf
+    entstand, entscheidet allein die Datenbank (`ergebnis["nachgefasst"]` zählt die angelegten); gesendet wird nie."""
+    jetzt_s = jetzt.strftime("%Y-%m-%dT%H:%M:%SZ")
+    faellig = speicher.nachfassen_entwurf_offen(jetzt_s, NACHFASSEN_HOECHSTENS)
+    for f in faellig:
+        speicher.nachfassen_versuch(f["vorgang"], jetzt_s)
+
+    def lauf(f: dict):
+        return f, _lauf(einst, schluessel, {"nachricht": f["nachricht"]}, "nachfassen", ausfuehren)
+
+    with ThreadPoolExecutor(max_workers=PARALLEL) as pool:
+        for f, (code, strom, grund) in pool.map(lauf, faellig):
+            antwort = _ergebnis(strom)
+            da = speicher.entwurf_von_claude_da(f["nachricht"], f["seit"])
+            if da:
+                grund = ""
+            elif not grund:
+                grund = "gestoert" if code != 0 or antwort.get("subtype") != "success" or antwort.get("is_error") else "nichts_abgelegt"
+            ergebnis["nachgefasst"] += int(da)
+            _eintragen(einst, _eintrag(einst, jetzt, "nachfassen", 1, int(da), grund, antwort, _werkzeugfehler(strom)), verbrauchsdatei(einst))
 
 
 def _beurteilen(einst, schluessel: str, speicher: Speicher, jetzt: datetime, ausfuehren, ergebnis: dict, hoechstens: int = BEURTEILEN_HOECHSTENS) -> None:

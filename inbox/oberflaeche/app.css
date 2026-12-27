@@ -912,6 +912,13 @@ ul.vorgang-liste, ul.vorgang-zeitleiste, ul.vorgang-unterlagen, ul.vorgang-termi
 .marke-frist { color: #9B2C20; background: #FBE3E0; }
 .marke-gruen { color: #1F6F5B; background: #E3EFEA; }
 @media (prefers-color-scheme: dark) { .marke-frist { color: #F4B3AA; background: #4A1F1A; } .marke-gruen { color: #9FD8C4; background: #17352C; } }
+.vorgang-liste a.knopf { display: flex; align-items: center; justify-content: center; font-weight: 600; text-decoration: none; border-radius: 12px; }
+.marke-nachfassen, .marke-entwurf { flex: none; padding: 1px 9px; font-size: 13px; font-weight: 600; border-radius: 99px; }
+.marke-nachfassen { color: #8A4B08; background: #FBEFD9; }
+.marke-entwurf { color: var(--ac); background: var(--tint); }
+@media (prefers-color-scheme: dark) { .marke-nachfassen { color: #F5C98A; background: #3A2C14; } }
+.vorgang-liste li.mit-knoepfen:has(.marke-nachfassen) { border: 2px solid #D9A441; background: #FFFAF0; }
+@media (prefers-color-scheme: dark) { .vorgang-liste li.mit-knoepfen:has(.marke-nachfassen) { border-color: #8A6A2A; background: #2A2314; } }
 .zustand-kopf { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin: 2px 0 6px; }
 .zustand-kopf .klein { margin: 0; }
 .zustand-menue > summary { min-height: 44px; display: inline-flex; align-items: center; color: var(--ac); text-decoration: underline; cursor: pointer; }
