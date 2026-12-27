@@ -87,9 +87,11 @@ def test_feld_wichtig_in_eingang_und_bereichen_auch_kuenftig(welt):  # AC-3
     assert all(u["wichtig"] is False for u in alle_listen(s))
     s.handgriff("wichtig", anna)
     kuenftig = eingehend(s, konto, ANNA, betreff="Neue Frage zum Beirat")["unterhaltung"]  # erst nach dem Handgriff
+    zeile = s.verlauf_vertreter(anna)  # Annas Unterhaltungen bilden einen Verlauf (#382): eine Zeile, die neueste vertritt ihn
+    assert s.verlauf_vertreter(kuenftig) == zeile and zeile in (anna, kuenftig)
     gefunden = {(u["id"], u["wichtig"]) for u in alle_listen(s)}
-    assert {(anna, True), (kuenftig, True), (bernd, False)} <= gefunden
-    assert not {(anna, False), (kuenftig, False), (bernd, True)} & gefunden
+    assert {(zeile, True), (bernd, False)} <= gefunden
+    assert not {(zeile, False), (bernd, True)} & gefunden
     assert s.unterhaltung(anna)["wichtig"] is True and s.unterhaltung(kuenftig)["wichtig"] is True
     assert s.unterhaltung(bernd)["wichtig"] is False
 
@@ -115,10 +117,12 @@ def test_wichtige_stehen_in_jedem_bereich_zuerst(faelle):  # AC-4
     vorher = reihenfolge(speicher)
     assert vorher["wartet"] == [f["signal_wartet"], f["wartet"], f["alt_wartet"]]
     assert vorher["persoenlich_neu"][-1] == f["beantwortet"]
-    mehmet = speicher.handgriff("wichtig", f["alt_wartet"])  # Mehmet: älteste Wartende und „Grillabend“ (beantwortet)
+    mehmet = speicher.handgriff("wichtig", f["alt_wartet"])  # Mehmet: älteste Wartende
     nachher = reihenfolge(speicher)
     assert nachher["wartet"] == [f["alt_wartet"], f["signal_wartet"], f["wartet"]]  # die ältere wichtige vor neueren
-    assert nachher["persoenlich_neu"] == [f["beantwortet"]] + [n for n in vorher["persoenlich_neu"] if n != f["beantwortet"]]
+    assert nachher["persoenlich_neu"] == vorher["persoenlich_neu"]  # Nina (beantwortet) ist eine andere Person
+    speicher.handgriff("wichtig", f["beantwortet"])  # Nina: ihre Zeile rückt in „Persönlich“ an die Spitze
+    assert reihenfolge(speicher)["persoenlich_neu"] == [f["beantwortet"]] + [n for n in vorher["persoenlich_neu"] if n != f["beantwortet"]]
     speicher.handgriff("wichtig", f["wartet"])  # Jonas dazu: untereinander nach Zeit, neueste zuerst
     assert reihenfolge(speicher)["wartet"] == [f["wartet"], f["alt_wartet"], f["signal_wartet"]]
     speicher.handgriff("wichtig", f["breakdown"])  # auch bei Meldungen: die älteste „Nichts zu tun“ steht zuerst

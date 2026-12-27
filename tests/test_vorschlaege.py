@@ -122,8 +122,9 @@ def test_vorschlag_mit_antworten_sagt_beantwortet_dazu(welt):
     wo sie ist."""
     s, k = welt
     offen = ware(s, k["mail"], anzahl=3)
-    offen.append(mail(s, k["mail"], WARE[0], faden="vier", betreff="Lieferung Nr. 3"))
-    mail(s, k["mail"], WARE[0], faden="vier", ausgehend=True, betreff="Re: Lieferung Nr. 3", zeit=_vor(days=1))
+    kasse = ("Ware Kasse", "kasse@warenhaus-lind.example")  # eigener Absender: die Zeile der beantworteten ist eine eigene (#382)
+    offen.append(mail(s, k["mail"], kasse, faden="vier", betreff="Lieferung Nr. 3"))
+    mail(s, k["mail"], kasse, faden="vier", ausgehend=True, betreff="Re: Lieferung Nr. 3", zeit=_vor(days=1))
     (v,) = s.regel_vorschlaege_ermitteln()
     assert (v["art"], v["betrifft"], v["beantwortet"]) == ("domain", 3, 1)
     s.regel_vorschlag_uebernehmen(v["id"])

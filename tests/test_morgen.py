@@ -288,7 +288,7 @@ def test_probelauf_entwirft_nur_was_der_dienst_zulaesst(monat, monkeypatch, tmp_
     monkeypatch.setattr(speicher_modul, "ENTWUERFE_JE_TAG", 3)  # stellvertretend für die 20 des Dienstes
     nummer, _ = speicher.zugang_anlegen("schluessel", "Morgen-Sitzung")
     kandidaten = speicher.wartet_auf_mich(fuer_claude=True, anzahl=50)["unterhaltungen"]
-    assert len(kandidaten) >= 5
+    assert len(kandidaten) >= 4  # ein offener Entwurf, zwei neue und einer über der Höchstzahl (je Verlauf eine, #382)
     schon = kandidaten[0]
     vorher = speicher.entwurf_anlegen(schon["letzte"]["id"], "Hallo,\n\nich melde mich.\n\nRobin", "claude", None, [schon["letzte"]["id"]])
     ergebnisse = []

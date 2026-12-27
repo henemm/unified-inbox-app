@@ -2406,6 +2406,29 @@ class Speicher:
             raise Fehler("bewertung_feld", feld="vertretung", regel=regel)
         return {"name": name, "text": text}
 
+    def _vertreter(self, ids: list[int]) -> int:
+        """Die Unterhaltung, die einen Verlauf im Eingang vertritt (#382): die mit der neuesten zählenden Nachricht (automatische
+        zählen nicht), sonst die mit der neuesten überhaupt. Der Vertreter gibt Kanal, Zeit und Ordnung der einen Zeile."""
+        if len(ids) == 1:
+            return ids[0]
+        wo = "SELECT unterhaltung_id FROM nachrichten WHERE unterhaltung_id IN (" + ",".join("?" * len(ids)) + ")"
+        z = (self.db.execute(wo + self._zaehlt + " ORDER BY zeit DESC, id DESC LIMIT 1", ids).fetchone()
+             or self.db.execute(wo + " ORDER BY zeit DESC, id DESC LIMIT 1", ids).fetchone())
+        return z[0]
+
+    def _verlauf_von(self, z, fuer_claude: bool, merk: dict) -> tuple[int, list[int]]:
+        """(Vertreter, alle Unterhaltungen) des Verlaufs, zu dem eine Zeile des Eingangs gehört (#382). Nur direkte Unterhaltungen
+        mit einer Person haben einen; sonst steht die Unterhaltung für sich. `merk` hält das Ergebnis für die Dauer eines Laufs."""
+        if z["art"] != "direkt":
+            return z["id"], [z["id"]]
+        if z["id"] not in merk:
+            ids = [x["id"] for x in self._verlauf_zeilen(z["id"], fuer_claude)[1]]
+            if z["id"] not in ids:
+                ids = [z["id"]]
+            vertreter = self._vertreter(ids)
+            merk.update({i: (vertreter, ids) for i in ids})
+        return merk[z["id"]]
+
     def _verlauf_ids(self, unterhaltung_id: int) -> list[int]:
         """Die Unterhaltungen des Verlaufs, zu dem eine gehört, soweit Claude sie sehen darf (#381); ohne Verlauf (oder für Claude
         ausgenommen) nur die Unterhaltung selbst."""
@@ -4823,26 +4846,29 @@ class Speicher:
             raise Fehler("eingabe")
         jetzt = _jetzt() if jetzt is None else regeln.zeitpunkt_lesen(jetzt)
         seit = None if tage is None else regeln.offen_seit(jetzt, tage)
-        liste, marke = [], vor
+        liste, marke, merk = [], vor, {}
         while True:
             seite = self.unterhaltungen(vor=marke, anzahl=ABSCHNITT_HOECHSTENS if wartet else anzahl, kanal=kanal,
                                         art=art, seit=seit, fuer_claude=fuer_claude, persoenlich=persoenlich)
             for u in seite["unterhaltungen"]:
-                u["wartet_auf_dich"] = u["art"] == "direkt" and self._wartet(u["id"], u["letzte"], jetzt)
+                vertreter, ids = self._verlauf_von(u, fuer_claude, merk)  # eine Zeile je Verlauf (#382)
+                if vertreter != u["id"]:
+                    continue
+                u["wartet_auf_dich"] = u["art"] == "direkt" and self._wartet(u["id"], u["letzte"], jetzt, ids)
                 if u["wartet_auf_dich"] or not wartet:
                     liste.append(u)
             marke = seite["weiter"]
-            if not wartet:
-                return seite
-            if not marke or len(liste) > anzahl:
+            if not marke or len(liste) > anzahl or (not wartet and len(liste) == anzahl):
                 break
         mehr, liste = len(liste) > anzahl, liste[:anzahl]
-        return {"unterhaltungen": liste, "weiter": _marke(liste[-1]["letzte_zeit"], liste[-1]["id"]) if mehr else None}
+        return {"unterhaltungen": liste, "weiter": _marke(liste[-1]["letzte_zeit"], liste[-1]["id"]) if mehr else marke}
 
-    def _letzte_zaehlende(self, unterhaltung_id: int):
-        """Die letzte Nachricht, die für Warten und Abhaken zählt: eine automatische Antwort ist keine Antwort (#286)."""
-        return self.db.execute("SELECT id, zeit, richtung FROM nachrichten WHERE unterhaltung_id = ?" + self._zaehlt
-                               + " ORDER BY zeit DESC, id DESC LIMIT 1", (unterhaltung_id,)).fetchone()
+    def _letzte_zaehlende(self, unterhaltung_id: int, ids: list[int] | None = None):
+        """Die letzte Nachricht, die für Warten und Abhaken zählt: eine automatische Antwort ist keine Antwort (#286). Mit `ids`
+        die des ganzen Verlaufs (#382)."""
+        ids = ids or [unterhaltung_id]
+        return self.db.execute("SELECT id, zeit, richtung, unterhaltung_id FROM nachrichten WHERE unterhaltung_id IN ("
+                               + ",".join("?" * len(ids)) + ")" + self._zaehlt + " ORDER BY zeit DESC, id DESC LIMIT 1", ids).fetchone()
 
     def _bezug(self, unterhaltung_id: int):
         """Die Nachricht, auf die sich Abhaken und Warten beziehen: die letzte zählende, bei einer Unterhaltung nur mit
@@ -4851,13 +4877,13 @@ class Speicher:
             "SELECT id, zeit, richtung FROM nachrichten WHERE unterhaltung_id = ? ORDER BY zeit DESC, id DESC LIMIT 1",
             (unterhaltung_id,)).fetchone()
 
-    def _wartet(self, unterhaltung_id: int, letzte, jetzt: str) -> bool:
+    def _wartet(self, unterhaltung_id: int, letzte, jetzt: str, ids: list[int] | None = None) -> bool:
         """Wartet die letzte zählende Nachricht auf meine Antwort (die Regel von `regeln.offen`) und ist nicht abgehakt?
-        `letzte` wird nicht gelesen; die zählende Nachricht holt die Methode selbst."""
-        letzte = letzte and self._letzte_zaehlende(unterhaltung_id)
+        `letzte` wird nicht gelesen; die zählende Nachricht holt die Methode selbst, mit `ids` aus dem ganzen Verlauf (#382)."""
+        letzte = letzte and self._letzte_zaehlende(unterhaltung_id, ids)
         return bool(letzte and regeln.offen(letzte["richtung"], letzte["zeit"], "", False, jetzt, self.antwortfrist_stunden,
                                             self.offen_tage, self.warte_stunden) == "wartet_auf_mich"
-                    and not self._erledigt(unterhaltung_id, letzte["id"]) and not self._zurueckgestellt(unterhaltung_id, jetzt))
+                    and not self._erledigt(letzte["unterhaltung_id"], letzte["id"]) and not self._zurueckgestellt(unterhaltung_id, jetzt))
 
     def _spaeter_marke(self, unterhaltung_id: int, jetzt: str | None = None) -> dict | None:
         """Das geltende Später einer Unterhaltung (#206): {handgriff, bis, ohne_antwort, wieder_da} oder nichts. Wieder da ist
@@ -4887,11 +4913,11 @@ class Speicher:
         jetzt = _jetzt() if jetzt is None else regeln.zeitpunkt_lesen(jetzt)
         return jetzt, None if tage is None else regeln.offen_seit(jetzt, tage)
 
-    def _bereich(self, z, jetzt: str) -> str:
+    def _bereich(self, z, jetzt: str, ids: list[int] | None = None) -> str:
         """In welchen Bereich des Eingangs eine Unterhaltung gehört, nur nach festen Regeln (#191)."""
         if z["persoenlich_bereich"] and not z["regel_bereich"]:
             letzte = z["letzte_id"] and self._eins("SELECT id, richtung, zeit FROM nachrichten WHERE id = ?", z["letzte_id"])
-            return "wartet" if z["art"] == "direkt" and self._wartet(z["id"], letzte, jetzt) else "persoenlich_neu"
+            return "wartet" if z["art"] == "direkt" and self._wartet(z["id"], letzte, jetzt, ids) else "persoenlich_neu"
         if z["art"] == "rundschreiben" or z["marke_np"] or z["regel_bereich"]:
             return "rundschreiben"
         return "braucht_dich" if regeln.fehler_betreff(z["titel"]) and not self._abgehakt(z["id"]) else "nichts_zu_tun"
@@ -4918,12 +4944,16 @@ class Speicher:
         sql = sql.replace(" FROM unterhaltungen u ", spalten + " FROM unterhaltungen u ", 1)
         teile = {name: [] for name in ("wartet", "persoenlich_neu", "braucht_dich", "nichts_zu_tun", "rundschreiben")}
         spaeter = []  # Zurückgestellte (#206): nur hier, nach bis aufsteigend
+        merk = {}  # eine Zeile je Verlauf (#382): die Unterhaltung mit der neuesten Nachricht vertritt ihn
         for z in self.db.execute(sql + " ORDER BY u.letzte_zeit DESC, u.id DESC", werte).fetchall():
+            vertreter, ids = self._verlauf_von(z, fuer_claude, merk)
+            if vertreter != z["id"]:
+                continue
             marke = self._spaeter_marke(z["id"], jetzt)
             if marke and not marke["wieder_da"]:
                 spaeter.append((marke["bis"], z["id"], z))
             else:
-                teile[self._bereich(z, jetzt)].append(z)
+                teile[self._bereich(z, jetzt, ids)].append(z)
         teile["spaeter"] = [z for *_, z in sorted(spaeter, key=lambda e: e[:2])]
         if not fuer_claude:  # wichtige zuerst, untereinander und danach unverändert nach Zeit (stabil sortiert)
             for name in teile:
@@ -5012,7 +5042,8 @@ class Speicher:
             raise Fehler("eingabe")
         seit = None if tage is None else regeln.offen_seit(_jetzt() if jetzt is None else regeln.zeitpunkt_lesen(jetzt), tage)
         sql, werte = self._unterhaltung_filter(kanal, art, None, None, fuer_claude, seit, False)
-        return {"ausgeblendet": self.db.execute("SELECT COUNT(*) FROM (" + sql + ")", werte).fetchone()[0]}
+        merk = {}  # ein Verlauf zählt einmal (#382)
+        return {"ausgeblendet": sum(1 for z in self.db.execute(sql, werte).fetchall() if self._verlauf_von(z, fuer_claude, merk)[0] == z["id"])}
 
     def absender_persoenlich(self, angabe: dict, persoenlich: bool, wer: str = "ich") -> dict:
         """Legt einen Absender dauerhaft als persönlich fest (`True`) oder hebt das auf (`False`). Die Festlegung geht
@@ -5064,10 +5095,11 @@ class Speicher:
         return u
 
     def _entwurf_bereit(self, unterhaltung_id: int) -> bool:
-        """Hat die Unterhaltung einen offenen Entwurf ohne spätere Nachricht (#120, Marke in Today)?"""
-        return self.db.execute("SELECT EXISTS (SELECT 1 FROM entwuerfe e WHERE e.unterhaltung_id = ? AND e.zustand = 'offen'"
-                               " AND NOT EXISTS (SELECT 1 FROM nachrichten n WHERE n.unterhaltung_id = e.unterhaltung_id"
-                               " AND n.id > e.bis_nachricht))", (unterhaltung_id,)).fetchone()[0] == 1
+        """Hat die Unterhaltung, im Verlauf eine von ihnen, einen offenen Entwurf ohne spätere Nachricht (#120, Marke in Today)?"""
+        ids = self._verlauf_ids(unterhaltung_id)  # die Zeile des Eingangs steht für den ganzen Verlauf (#382)
+        return self.db.execute("SELECT EXISTS (SELECT 1 FROM entwuerfe e WHERE e.unterhaltung_id IN (" + ",".join("?" * len(ids))
+                               + ") AND e.zustand = 'offen' AND NOT EXISTS (SELECT 1 FROM nachrichten n WHERE n.unterhaltung_id = e.unterhaltung_id"
+                               " AND n.id > e.bis_nachricht))", ids).fetchone()[0] == 1
 
     # ---- Offenes: „Wartet auf mich“ und „Ich warte“ (regeln.offen) -------------------------------------------------
 
@@ -5089,7 +5121,10 @@ class Speicher:
             sql += _FUER_CLAUDE
         if welche == "wartet_auf_mich" and self._absender_regeln:  # Regel-Unterhaltungen stehen unter „Rundschreiben“ (#245)
             sql += " AND NOT" + _REGEL_GILT
-        for z in self.db.execute(sql + " ORDER BY u.letzte_zeit DESC, u.id DESC", werte):
+        merk = {}
+        for z in self.db.execute(sql + " ORDER BY u.letzte_zeit DESC, u.id DESC", werte).fetchall():
+            if self._verlauf_von(z, fuer_claude, merk)[0] != z["id"]:
+                continue  # ein Verlauf zählt einmal, und nur seine neueste zählende Nachricht entscheidet (#382)
             richtung = "eingehend" if welche == "wartet_auf_mich" else "ausgehend"
             if welche == "wartet_auf_mich" and self._zurueckgestellt(z["id"], jetzt):  # Später: zählt nicht mit (#206)
                 continue
@@ -5199,7 +5234,7 @@ class Speicher:
         return z and z[0]
 
     def _handgriff_eintragen(self, art: str, unterhaltung_id: int | None, absender_id: int | None, wirkung: bool,
-                             bis: str | None = None, ohne_antwort: bool = False) -> int:
+                             bis: str | None = None, ohne_antwort: bool = False, zeit: str | None = None) -> int:
         """Schreibt einen Eintrag; nur innerhalb einer Änderung. Ohne Unterhaltung gilt die, in der der Absender zuletzt
         geschrieben hat. Vom Betreff bleibt nur das Muster der letzten Nachricht, vom Text nichts."""
         db = self.db
@@ -5220,7 +5255,7 @@ class Speicher:
             kennung = absender_id and db.execute("SELECT art FROM kennungen WHERE id = ?", (absender_id,)).fetchone()
             kanal = kennung["art"] if kennung else ""
         spalten = "zeit, art, unterhaltung_id, absender_id, konto_id, kanal, betreff_muster, geantwortet, wirkung"
-        werte = [_jetzt(), art, unterhaltung_id, absender_id, u["konto_id"] if u else None, kanal,
+        werte = [zeit or _jetzt(), art, unterhaltung_id, absender_id, u["konto_id"] if u else None, kanal,
                  regeln.betreff_muster(u["betreff"]) if u else "", int(bool(u and u["geantwortet"])), int(wirkung)]
         if self._spaeter:
             spalten, werte = spalten + ", bis, ohne_antwort", werte + [bis, int(ohne_antwort)]
@@ -5268,30 +5303,50 @@ class Speicher:
             raise Fehler("handgriff_ohne_antwort")
         with self._schreiben() as db:
             u = self._unterhaltung_zeile(unterhaltung_id, False)
-            if ohne_antwort:
-                letzte = self._letzte_zaehlende(u["id"])
-                if letzte is None or letzte["richtung"] != "ausgehend":
-                    raise Fehler("handgriff_ohne_antwort")
-            if self._spaeter:  # jeder weitere Handgriff löst ein geltendes Später ab, ein erneutes Später ersetzt es
-                db.execute("UPDATE handgriffe SET zurueck = ? WHERE art = 'spaeter' AND unterhaltung_id = ? AND zurueck IS NULL",
-                           (_jetzt(), u["id"]))
-            absender, wirkung, alt = self._absender_von(u["id"]), art == "spaeter", None
-            if art == "erledigt":
-                wirkung = self._erledigt_aendern(u, True, wer)
-                alt = None if wirkung else self._handgriff_offen(art, u["id"])
-            elif art in ("doch_persoenlich", "nicht_persoenlich"):
-                if absender is None and art == "doch_persoenlich":
-                    raise Fehler("handgriff_ohne_absender")
-                wirkung = absender is not None and self._persoenlich_aendern(absender, art == "doch_persoenlich", wer)
-                alt = None if wirkung or art == "nicht_persoenlich" else self._handgriff_offen(art, absender=absender)
-            elif art == "wichtig":
-                if absender is None:
-                    raise Fehler("handgriff_ohne_absender")
-                alt = self._handgriff_offen(art, absender=absender, mit_wirkung=True)
-                wirkung = alt is None
-            nummer = alt or self._handgriff_eintragen(art, u["id"], absender, wirkung, bis, ohne_antwort)
-            self._regel_doch(art, absender, nummer)
-        return self._mit_angebot(self._handgriff_aus(nummer), absender)
+            # Die Zeile des Eingangs steht für den ganzen Verlauf (#382): der Handgriff gilt für jede seiner Unterhaltungen, die ihn
+            # zulässt (eine, in der er nicht geht, bleibt außen vor); die genannte kommt zuerst, ihr Eintrag kommt zurück.
+            ziele = [u["id"]] + [i for i in self._verlauf_von(u, False, {})[1] if i != u["id"]]
+            zeit, ergebnis, erster = _jetzt(), None, None
+            for nummer in ziele:
+                db.execute("SAVEPOINT handgriff")
+                try:
+                    gesetzt = self._handgriff_setzen(art, self._unterhaltung_zeile(nummer, False), bis, ohne_antwort, wer, zeit)
+                    ergebnis = ergebnis or gesetzt
+                except Fehler as f:
+                    db.execute("ROLLBACK TO handgriff")
+                    erster = erster or f
+                db.execute("RELEASE handgriff")
+            if ergebnis is None:
+                raise erster
+        return self._mit_angebot(self._handgriff_aus(ergebnis[0]), ergebnis[1])
+
+    def _handgriff_setzen(self, art: str, u, bis, ohne_antwort: bool, wer: str, zeit: str) -> tuple[int, int | None]:
+        """Ein Handgriff an einer Unterhaltung, innerhalb einer Änderung: (Nummer des Eintrags, Absender)."""
+        db = self.db
+        if ohne_antwort:
+            letzte = self._letzte_zaehlende(u["id"])
+            if letzte is None or letzte["richtung"] != "ausgehend":
+                raise Fehler("handgriff_ohne_antwort")
+        if self._spaeter:  # jeder weitere Handgriff löst ein geltendes Später ab, ein erneutes Später ersetzt es
+            db.execute("UPDATE handgriffe SET zurueck = ? WHERE art = 'spaeter' AND unterhaltung_id = ? AND zurueck IS NULL",
+                       (zeit, u["id"]))
+        absender, wirkung, alt = self._absender_von(u["id"]), art == "spaeter", None
+        if art == "erledigt":
+            wirkung = self._erledigt_aendern(u, True, wer)
+            alt = None if wirkung else self._handgriff_offen(art, u["id"])
+        elif art in ("doch_persoenlich", "nicht_persoenlich"):
+            if absender is None and art == "doch_persoenlich":
+                raise Fehler("handgriff_ohne_absender")
+            wirkung = absender is not None and self._persoenlich_aendern(absender, art == "doch_persoenlich", wer)
+            alt = None if wirkung or art == "nicht_persoenlich" else self._handgriff_offen(art, absender=absender)
+        elif art == "wichtig":
+            if absender is None:
+                raise Fehler("handgriff_ohne_absender")
+            alt = self._handgriff_offen(art, absender=absender, mit_wirkung=True)
+            wirkung = alt is None
+        nummer = alt or self._handgriff_eintragen(art, u["id"], absender, wirkung, bis, ohne_antwort, zeit)
+        self._regel_doch(art, absender, nummer)
+        return nummer, absender
 
     @staticmethod
     def _spaeter_bis(bis) -> str:
@@ -5316,13 +5371,22 @@ class Speicher:
             z = self._eins("SELECT * FROM handgriffe WHERE id = ?", nummer)
             if z["zurueck"] is not None:
                 raise Fehler("handgriff_zurueck")
-            if z["wirkung"] and z["art"] == "erledigt" and z["unterhaltung_id"] is not None:
-                if db.execute("DELETE FROM erledigt WHERE unterhaltung_id = ?", (z["unterhaltung_id"],)).rowcount:
-                    self._vermerken(wer, "unterhaltung", z["unterhaltung_id"], "erledigt", wert=False)
-            elif z["wirkung"] and z["art"] in ("doch_persoenlich", "nicht_persoenlich") and z["absender_id"] is not None:
-                self._persoenlich_aendern(z["absender_id"], z["art"] == "nicht_persoenlich", wer)
-            self._regel_nach_ruecknahme(z)
-            db.execute("UPDATE handgriffe SET zurueck = ? WHERE id = ?", (_jetzt(), nummer))
+            weitere = []
+            if z["unterhaltung_id"] is not None:  # was in einem Zug für den ganzen Verlauf gesetzt wurde, geht in einem Zug zurück (#382)
+                try:
+                    ids = self._verlauf_von(self._unterhaltung_zeile(z["unterhaltung_id"], False), False, {})[1]
+                except Fehler:
+                    ids = [z["unterhaltung_id"]]
+                weitere = db.execute("SELECT * FROM handgriffe WHERE zeit = ? AND art = ? AND id != ? AND zurueck IS NULL"
+                                     " AND unterhaltung_id IN (" + ",".join("?" * len(ids)) + ")", (z["zeit"], z["art"], nummer, *ids)).fetchall()
+            for h in (z, *weitere):
+                if h["wirkung"] and h["art"] == "erledigt" and h["unterhaltung_id"] is not None:
+                    if db.execute("DELETE FROM erledigt WHERE unterhaltung_id = ?", (h["unterhaltung_id"],)).rowcount:
+                        self._vermerken(wer, "unterhaltung", h["unterhaltung_id"], "erledigt", wert=False)
+                elif h["wirkung"] and h["art"] in ("doch_persoenlich", "nicht_persoenlich") and h["absender_id"] is not None:
+                    self._persoenlich_aendern(h["absender_id"], h["art"] == "nicht_persoenlich", wer)
+                self._regel_nach_ruecknahme(h)
+                db.execute("UPDATE handgriffe SET zurueck = ? WHERE id = ?", (_jetzt(), h["id"]))
         return self._handgriff_aus(nummer)
 
     def handgriffe(self, vor: str | None = None, anzahl: int = ABSCHNITT_VORGABE, art: str | None = None,
@@ -5857,6 +5921,11 @@ class Speicher:
             "id": z["id"], "titel": z["titel"], "art": z["art"], "erste_zeit": z["erste_zeit"], "letzte_zeit": z["letzte_zeit"],
             "konto": {"id": z["konto_id"], "kanal": z["kanal"], "bezeichnung": z["bezeichnung"]},
             "mit": self._weitere_beteiligte(z["id"], person)} for z in zeilen]}
+
+    def verlauf_vertreter(self, unterhaltung_id: int, fuer_claude: bool = False) -> int:
+        """Die Unterhaltung, deren Zeile im Eingang den Verlauf der übergebenen Unterhaltung vertritt (#382): die mit der neuesten
+        zählenden Nachricht des Verlaufs; ohne Verlauf die Unterhaltung selbst."""
+        return self._verlauf_von(self._unterhaltung_zeile(unterhaltung_id, fuer_claude), fuer_claude, {})[0]
 
     def _weitere_beteiligte(self, unterhaltung_id: int, person: int | None) -> list[dict]:
         """Fremde Beteiligte außer der Person des Verlaufs, je Person einmal, in der Reihenfolge der Kennungen."""

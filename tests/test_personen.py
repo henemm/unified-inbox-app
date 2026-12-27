@@ -691,10 +691,10 @@ def test_wartet_auf_mich_und_ich_warte(welt):
 
 def test_offenes_in_abschnitten_und_die_zaehlung_an_der_person(welt):
     s, konten = welt
-    for n in range(7):
-        mail(s, konten["mail"], IDA_MAIL, f"Frage {n}", zeit=f"2026-11-{10 + n:02d}T09:00:00+01:00")
-        mail(s, konten["mail"], IDA_MAIL, f"Geht das am {n}.?", zeit=f"2026-11-{10 + n:02d}T10:00:00+01:00", ausgehend=True)
-        mail(s, konten["mail"], IDA_MAIL, "Alles klar, bis dann.", zeit=f"2026-11-{10 + n:02d}T11:00:00+01:00", ausgehend=True)
+    for n in range(7):  # je Person ein Verlauf (#382): sieben warten auf mich, auf sieben warte ich, bei sieben ist alles klar
+        mail(s, konten["mail"], f"ida{n}@sommer-familie.example", f"Frage {n}", zeit=f"2026-11-{10 + n:02d}T09:00:00+01:00")
+        mail(s, konten["mail"], f"mehmet{n}@yilmaz-elektro.example", f"Geht das am {n}.?", zeit=f"2026-11-{10 + n:02d}T10:00:00+01:00", ausgehend=True)
+        mail(s, konten["mail"], f"nina{n}@vogel-gartenbau.example", "Alles klar, bis dann.", zeit=f"2026-11-{10 + n:02d}T11:00:00+01:00", ausgehend=True)
     for liste in (s.wartet_auf_mich, s.ich_warte):
         alle = liste(jetzt=JETZT, anzahl=200)["unterhaltungen"]
         assert len(alle) == 7
@@ -709,7 +709,8 @@ def test_offenes_in_abschnitten_und_die_zaehlung_an_der_person(welt):
     with s._schreiben() as db:  # die Zählung an der Person rechnet mit der Uhr von jetzt
         db.execute("UPDATE nachrichten SET zeit = strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '-3 days')")
         db.execute("UPDATE unterhaltungen SET letzte_zeit = strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '-3 days')")
-    assert person_von(s, IDA_MAIL)["offen"] == {"wartet_auf_mich": 7, "ich_warte": 7}
+    assert person_von(s, "ida0@sommer-familie.example")["offen"] == {"wartet_auf_mich": 1, "ich_warte": 0}
+    assert person_von(s, "mehmet0@yilmaz-elektro.example")["offen"] == {"wartet_auf_mich": 0, "ich_warte": 1}
 
 
 def test_kontakt_geschichte_ueber_alle_kanaele(monat):

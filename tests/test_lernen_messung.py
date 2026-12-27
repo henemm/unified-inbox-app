@@ -89,13 +89,13 @@ def test_beantwortete_und_zurueckgeholte_gelten_als_faelschlich_weggeraeumt(welt
     WHEN gemessen wird
     THEN zählen beide als fälschlich weggeräumt, die korrigierte nicht als entfallen."""
     s, k = welt
-    a = ware(s, k["mail"], anzahl=4)
+    a = ware(s, k["mail"], anzahl=4)  # a[0] und a[3] sind ein Verlauf: der Handgriff gilt für beide (#382)
     korrigieren(s, a[0])
     korrigieren(s, a[1], art="doch_persoenlich")
     beantwortet(s, k["mail"], "Rückfrage zur Bestellung", WARE[2])
     m = s.vorschlag_messung_ablegen([("domain", DOMAIN)])
-    assert m["regeln"] == {"entfallen": 1, "falsch": 2}
-    assert m["claude"] == {"entfallen": 1, "falsch": 2} and m["claude_besser"] is False  # nicht mehr als die Regeln
+    assert m["regeln"] == {"entfallen": 2, "falsch": 2}
+    assert m["claude"] == {"entfallen": 2, "falsch": 2} and m["claude_besser"] is False  # nicht mehr als die Regeln
 
 
 def test_bekannte_kontakte_und_gruppen_zaehlen_nie(welt):

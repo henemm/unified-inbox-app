@@ -71,7 +71,9 @@ def test_betreff_muster_greift_nur_am_anfang_ohne_gross_und_kleinschreibung(welt
     s, k = welt
     treffer = [angeboten(s, k["mail"], BRANDT, "Wochenangebote KW 49"), angeboten(s, k["mail"], KRUMM, "Wochenangebote KW 50"),
                angeboten(s, k["mail"], ANNA, "WOCHENANGEBOTE zum Wochenende")]
-    bleiben = [angeboten(s, k["mail"], BRANDT, "Re: Wochenangebote"), angeboten(s, k["mail"], KRUMM, "Unsere Wochenangebote")]
+    # andere Absender: Unterhaltungen eines Absenders bilden einen Verlauf, die Zeile gehört dann seiner neuesten (#382)
+    bleiben = [angeboten(s, k["mail"], ("Laden Fünf", "fuenf@laden-fuenf.example"), "Re: Wochenangebote"),
+               angeboten(s, k["mail"], ("Laden Sechs", "sechs@laden-sechs.example"), "Unsere Wochenangebote")]
     regel = s.regel_muster_anlegen(BETREFF)
     assert regel["art"] == "betreff" and regel["muster"] == "Wochenangebote" and regel["betrifft"] == 3
     assert [bereich(s, u) for u in treffer] == ["rundschreiben"] * 3
@@ -98,15 +100,18 @@ def test_antwort_kontakt_und_festlegung_gehen_der_regel_vor(welt, muster):
     s, k = welt
     s.person_anlegen({"name": IDA[0], "kennungen": [kennung(IDA)]})
     s.absender_persoenlich(kennung(LENA), True)
-    von = KRUMM if muster is DOMAIN else BRANDT
+    haus = "gartencenter-krumm.example" if muster is DOMAIN else "moebelhaus-brandt.example"
+
+    def von(n):  # je Unterhaltung ein eigener Absender des Hauses: sonst wären es ein Verlauf und eine Zeile (#382)
+        return (f"Haus {n}", f"post{n}@{haus}")
     betreff = "Wochenangebote KW 49"
-    gewoehnlich = angeboten(s, k["mail"], von, betreff)
-    beantwortet = angeboten(s, k["mail"], von, betreff, faden="beantwortet", zeit=_vor(days=4))
-    angeboten(s, k["mail"], von, betreff, faden="beantwortet", zeit=_vor(days=3), ausgehend=True)
+    gewoehnlich = angeboten(s, k["mail"], von(1), betreff)
+    beantwortet = angeboten(s, k["mail"], von(2), betreff, faden="beantwortet", zeit=_vor(days=4))
+    angeboten(s, k["mail"], von(2), betreff, faden="beantwortet", zeit=_vor(days=3), ausgehend=True)
     mit_kontakt = angeboten(s, k["mail"], IDA, betreff, faden="kontakt", zeit=_vor(days=4))
-    angeboten(s, k["mail"], von, betreff, faden="kontakt", zeit=_vor(days=3))
+    angeboten(s, k["mail"], von(3), betreff, faden="kontakt", zeit=_vor(days=3))
     festgelegt = angeboten(s, k["mail"], LENA, betreff, faden="festgelegt", zeit=_vor(days=4))
-    angeboten(s, k["mail"], von, betreff, faden="festgelegt", zeit=_vor(days=3))
+    angeboten(s, k["mail"], von(4), betreff, faden="festgelegt", zeit=_vor(days=3))
     vorher = {u: bereich(s, u) for u in (beantwortet, mit_kontakt, festgelegt)}
     regel = s.regel_muster_anlegen(muster)
     assert bereich(s, gewoehnlich) == "rundschreiben" and regel["betrifft"] == 1
