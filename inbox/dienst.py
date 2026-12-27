@@ -20,7 +20,7 @@ from datetime import datetime
 
 from aiohttp import web
 
-from . import abruf_beeper, abruf_kalender, abruf_linkedin, abruf_mail, annahme_imessage, geraeteprotokoll, konnektor, nachschlagen, notiz_job, oauth, parallel_job, regeln, seiten, senden, texte, vorrat
+from . import abruf_beeper, abruf_kalender, abruf_linkedin, abruf_mail, annahme_imessage, geraeteprotokoll, konnektor, langsam, nachschlagen, notiz_job, oauth, parallel_job, regeln, seiten, senden, texte, vorrat
 from .anmeldung import Anmeldung
 from .bremse import HAEUFUNG_FEHLER, HAEUFUNG_FENSTER, Bremse, Haeufung, herkunft, kurzwert
 from .einstellungen import Einstellungen
@@ -1315,7 +1315,7 @@ def app_bauen(einstellungen: Einstellungen, speicher: Speicher | None = None, ve
     """Baut den Dienst. Für jedes Postfach aus den Einstellungen gibt es danach ein Konto, und mit dem Dienst läuft sein
     Abruf im Hintergrund. `verbinden` ersetzt in Tests die Verbindung zum Mail-Server (IMAP), `smtp_verbinden` die zum Versand, `mitteilung_sender` den Versand der Mitteilungen, `uhr` die Zeit der Anmeldung, `internetsuche` die Suche im Internet. Kein Zugriffsprotokoll (es nennte
     Adressen und Suchwörter); daneben, wenn eingestellt, der Empfangsweg der iMessage-Annahme."""
-    app = web.Application(middlewares=[_fehler, _zugang], client_max_size=256 * 1024, handler_args={"access_log": None})
+    app = web.Application(middlewares=[langsam.dauer, _fehler, _zugang], client_max_size=256 * 1024, handler_args={"access_log": None})
     app[EINSTELLUNGEN] = einstellungen
     app[SPEICHER] = speicher = speicher or Speicher(einstellungen.daten, einstellungen.landesvorwahl,
                                                     einstellungen.antwortfrist_stunden, einstellungen.offen_tage,
@@ -1355,6 +1355,7 @@ def app_bauen(einstellungen: Einstellungen, speicher: Speicher | None = None, ve
                 speicher, konto_id, zugang, takt=einstellungen.kalender_takt, abruf={"caldav": notiz_job.abrufen, "google": parallel_job.abrufen}.get(zugang.art, abruf_kalender.abrufen),
                 rueckblick=einstellungen.kalender_rueckblick, vorschau=einstellungen.kalender_vorschau)))
         abrufe.append(asyncio.create_task(_gruppen_aufraeumen(speicher)))
+        abrufe.append(asyncio.create_task(langsam.waechter()))  # Blockaden der Anfrage-Schleife ins Protokoll (#461)
         if app[MITTEILUNGEN].verfuegbar():  # der Wächter der Mitteilungen (#27), nur mit INBOX_ADRESSE
             abrufe.append(asyncio.create_task(app[MITTEILUNGEN].waechter()))
         for konto_id, zugang in beeper:

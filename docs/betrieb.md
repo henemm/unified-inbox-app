@@ -192,6 +192,8 @@ Das größte Betriebsrisiko ist nicht der Absturz, sondern **stilles Fehlen**: E
 
 **Antwortzeiten messen (#450).** `python -m inbox messen <Kopie der Datenbank>` baut den Dienst auf einer Kopie und ruft jeden Weg der Web-App ab: Dauer kalt, warm und nach neuem Stand, Zahl der Abfragen und die längste Blockade der Anfrage-Schleife. Nur auf einer Kopie (die Messung zählt den Stand weiter), etwa über die Sicherungsschnittstelle von SQLite; die Ausgabe nennt nur Wege und Zahlen, die Kopie wird danach gelöscht. Zielwerte: jeder Abruf unter 1 s warm, keine Blockade über 200 ms.
 
+**Langsame Abrufe im Betrieb (#461).** Der Dienst vermerkt im Protokoll (`journalctl -u inbox`) jeden Abruf über 1 s als `Langsamer Abruf: <Art> <Weg> <Dauer> ms` und jede Blockade der Anfrage-Schleife über 200 ms als `Schleife blockiert: <Dauer> ms` (`inbox/langsam.py`). Der Weg ist das Muster (etwa `/api/unterhaltungen/{id}`), nie die Adresse mit Nummern oder Suchwörtern; Inhalte stehen nie darin. `henemm-infra/scripts/monitor.sh` warnt, wenn in der letzten Stunde solche Zeilen auftreten; das Nachschlagen im Internet (`/nachschlagen`, wartet absichtlich auf die Suche) zählt dabei nicht.
+
 ## Sicherung und Wiederherstellung
 
 - **Täglich** (Zeitgeber `inbox-sicherung.timer`, 03:30 Uhr Serverzeit mit bis zu 10 Minuten Streuung, holt Verpasstes nach) läuft `betrieb/sichern.sh`: Sicherung über die Backup-Schnittstelle von SQLite, `integrity_check`, Verschlüsselung mit **age**, die letzten 14 Stände unter `sicherung/taeglich/`, dann die Kopie außerhalb des Servers, zuletzt die Erfolgsmeldung an die Überwachungs-Adresse.
