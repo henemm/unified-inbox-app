@@ -3327,9 +3327,36 @@ class Speicher:
         for e in (self._zeitleiste_eintrag(z) for z in zeilen):
             if e["person"]:
                 beteiligte.setdefault(e["person"]["id"], e["person"])
+        nachrichten = sorted(self._vorgang_nachrichten(self.db, v["id"]))
         return {**self._vorgang_zeile(v, jetzt or _jetzt()), "anlass": v["anlass"], "belege": v["belege"],
                 "akte": self._akte_oder_nichts("vorgang", v["id"]), "zeitleiste": [self._zeitleiste_eintrag(z) for z in zeilen],
-                "beteiligte": sorted(beteiligte.values(), key=lambda p: p["name"].casefold())}
+                "beteiligte": sorted(beteiligte.values(), key=lambda p: p["name"].casefold()),
+                "unterlagen": self._vorgang_unterlagen(nachrichten), "termine": self._vorgang_termine(nachrichten)}
+
+    def _vorgang_unterlagen(self, nachrichten: list[int]) -> list[dict]:
+        """Die Anhänge der Nachrichten eines Vorgangs (#424), neueste Nachricht zuerst, je mit Absender und Nachricht als Beleg; nur lesend,
+        für den Betreiber ungefiltert. Der Inhalt wird nicht gespeichert, nur Name, Art und Größe."""
+        return [{"name": z["name"], "art": z["art"], "groesse": z["groesse"], "nachricht": z["nachricht_id"], "unterhaltung": z["unterhaltung_id"],
+                 "zeit": z["zeit"], "kanal": z["kanal"], "richtung": z["richtung"], "von": self._kennung_aus(z, "von_")}
+                for z in self.db.execute(
+                    "SELECT a.name, a.art, a.groesse, a.nachricht_id, n.unterhaltung_id, n.zeit, n.richtung, k.kanal, kn.art AS von_art, kn.wert AS von_wert,"
+                    " kn.name AS von_name, kn.eigen AS von_eigen, kn.stand AS von_stand, kn.person_id AS von_person_id, p.name AS von_person_name"
+                    " FROM anhaenge a JOIN nachrichten n ON n.id = a.nachricht_id JOIN unterhaltungen u ON u.id = n.unterhaltung_id"
+                    " JOIN konten k ON k.id = u.konto_id LEFT JOIN kennungen kn ON kn.id = n.absender_id LEFT JOIN personen p ON p.id = kn.person_id"
+                    " WHERE a.nachricht_id IN (SELECT value FROM json_each(?)) ORDER BY n.zeit DESC, n.id DESC, a.id", (json.dumps(nachrichten),))]
+
+    def _vorgang_termine(self, nachrichten: list[int]) -> list[dict]:
+        """Die Termine, deren Herkunft (nicht verworfen) auf eine Nachricht des Vorgangs zeigt (#424), nach Beginn; je mit der Nachricht als Beleg
+        (bei mehreren die erste) und der Stufe der Herkunft. Abgesagte fehlen wie sonst."""
+        ergebnis = {}
+        for z in self.db.execute(
+                "SELECT t.id, t.titel, t.beginn, t.ende, t.ganztags, t.ort, k.bezeichnung, h.nachricht_id, h.stufe, n.unterhaltung_id"
+                " FROM herkunft h JOIN termine t ON t.id = h.termin_id JOIN konten k ON k.id = t.konto_id JOIN nachrichten n ON n.id = h.nachricht_id"
+                " WHERE t.abgesagt = 0 AND h.stufe != 'verworfen' AND h.nachricht_id IN (SELECT value FROM json_each(?))"
+                " ORDER BY t.beginn, t.id, n.zeit, h.id", (json.dumps(nachrichten),)):
+            ergebnis.setdefault(z["id"], {"id": z["id"], "titel": z["titel"], "beginn": z["beginn"], "ende": z["ende"], "ganztags": bool(z["ganztags"]),
+                                          "ort": z["ort"], "konto": z["bezeichnung"], "nachricht": z["nachricht_id"], "unterhaltung": z["unterhaltung_id"], "stufe": z["stufe"]})
+        return list(ergebnis.values())
 
     def person_akte_seite(self, person_id: int, jetzt: str | None = None) -> dict:
         """Die Akte an der Person für die Seite (#332), nur für den Betreiber: {person {id, name}, akte (oder nichts, mit früheren

@@ -398,6 +398,8 @@ TEXTE = {
     "web.vorgaenge.keine_akte": "Claude has not written a status for this case yet.",
     "web.vorgaenge.beleg": "Source",
     "web.vorgaenge.belege": "Based on:",
+    "web.vorgaenge.unterlagen": "Documents",
+    "web.vorgaenge.termine": "Meetings",
     "web.vorgaenge.zeitleiste": "Timeline",
     "web.vorgaenge.zeitleiste_leer": "No excerpts for this case yet.",
     "web.vorgaenge.gehoert_nicht_dazu": "Doesn't belong here",

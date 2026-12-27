@@ -3903,6 +3903,29 @@ function vorgangZeitleiste(e, herausnehmen) {
     ...(e.zuordnung ? [el('p', { class: ['klein', 'zuordnung-grund'], text: e.zuordnung.grund })] : []), nicht));
 }
 
+// Unterlagen und Termine am Vorgang (#424): nur lesend, jede Zeile mit Beleg; ohne Eintrag fehlt der Abschnitt.
+function vorgangUnterlage(x) {
+  const wer = x.richtung === 'ausgehend' || x.von?.eigen ? t('web.beleg.dir') : (x.von?.person?.name || x.von?.name || x.von?.wert || '');
+  return el('li', {}, kanalKachel(x.kanal), el('div', {}, el('p', { class: 'titel', text: x.name }),
+    el('p', { class: 'nebenzeile' }, [wer, wann(x.zeit)].filter(Boolean).join(' · ') + ' ',
+      el('a', { class: 'beleg', href: belegAdresse(x.nachricht, x.unterhaltung), text: t('web.vorgaenge.beleg') }))));
+}
+
+function vorgangTermin(x) {
+  const zeit = x.ganztags ? t('web.termine.ganztags') : uhr(terminBeginn(x));
+  return el('li', {}, el('a', { class: 'termin', href: '#/termine/' + x.id },
+    el('span', { class: 'zeit', text: kurzTag(terminBeginn(x)) }),
+    el('div', {}, el('p', { class: 'titel', text: x.titel }), el('p', { class: 'herkunft', text: [zeit, x.ort].filter(Boolean).join(' · ') }))),
+  el('a', { class: 'beleg', href: belegAdresse(x.nachricht, x.unterhaltung), text: t('web.vorgaenge.beleg') }));
+}
+
+function vorgangAbschnitte(v) {
+  const abschnitt = (name, titel, liste, zeile, klasse) => (liste?.length
+    ? [el('section', { 'data-abschnitt': name }, el('h2', { text: t(titel) }), el('ul', { class: klasse }, ...liste.map(zeile)))] : []);
+  return [...abschnitt('unterlagen', 'web.vorgaenge.unterlagen', v.unterlagen, vorgangUnterlage, 'vorgang-unterlagen'),
+    ...abschnitt('termine', 'web.vorgaenge.termine', v.termine, vorgangTermin, ['termine', 'vorgang-termine'])];
+}
+
 // ---- Vorgänge pflegen (#335, Entwurf A aus #296): Vorschlagskarte, Menü „⋯“, Umbenennen und Zusammenlegen -------------------
 // Zusammengelegt wird nur nach einem Tipp und der Rückfrage mit den Folgen; Namen und Texte kommen nur über textContent.
 
@@ -4042,7 +4065,7 @@ function vorgangDetail(v, menue, herausnehmen) {
     el('p', { class: 'klein', text: [fmt(t('web.vorgaenge.angelegt'), { datum: tagKurz(v.angelegt) }),
       ...(beteiligte.length ? [fmt(t('web.vorgaenge.beteiligte'), { namen: beteiligte.join(', ') })] : [])].join(' · ') }),
     ...(v.fuer_claude ? [] : [el('p', { class: 'klein', text: t('web.vorgaenge.nicht_fuer_claude') })]),
-    stand,
+    stand, ...vorgangAbschnitte(v),
     el('section', { 'data-abschnitt': 'zeitleiste' }, el('h2', { text: t('web.vorgaenge.zeitleiste') }),
       v.zeitleiste.length ? el('ul', { class: 'vorgang-zeitleiste' }, ...v.zeitleiste.map((e) => vorgangZeitleiste(e, () => herausnehmen(v.id, e.nachricht))))
         : el('p', { class: 'leise', text: t('web.vorgaenge.zeitleiste_leer') }))];
