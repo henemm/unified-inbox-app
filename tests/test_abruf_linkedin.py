@@ -83,6 +83,8 @@ class Ersatz:
         self.immer = None  # (Code, Text, Kopfzeilen): beantwortet jeden Aufruf so
         self.reissen = False  # Die Verbindung bricht nach dem Kopf und einem Teil des Inhalts ab
         self.bei = {}  # (Bereich, Seite): (Code, Text, Kopfzeilen)
+        self.ereignisse = []  # Elemente von `memberChangeLogs`, wie LinkedIn sie liefert
+        self.aenderungen_antwort = None  # (Code, Text, Kopfzeilen) statt der Ereignisse
         ersatz = self
 
         class H(http.server.BaseHTTPRequestHandler):
@@ -118,6 +120,11 @@ class Ersatz:
             return self.immer
         if ausweis != "Bearer " + TOKEN:
             return 401, json.dumps({"message": f"Invalid access token {ausweis}"}), {}
+        if pfad == "/rest/memberChangeLogs" and angaben.get("q") == "memberAndApplication":
+            if self.aenderungen_antwort:
+                return self.aenderungen_antwort
+            ab = int(angaben.get("startTime", 0))
+            return 200, json.dumps({"elements": [e for e in self.ereignisse if e["processedAt"] >= ab][:int(angaben.get("count", 10))]}), {}
         if pfad != "/rest/memberSnapshotData" or angaben.get("q") != "criteria":
             return 400, json.dumps({"message": "unbekannte Abfrage"}), {}
         bereich, seite = angaben.get("domain"), int(angaben.get("start", 0))
@@ -161,6 +168,17 @@ def konto(li, speicher):
 
 async def lauf(li, speicher, konto, token=TOKEN, **angaben) -> str:
     return await abruf_mail.lauf(speicher, konto, li.Zugang(token), abruf=li.abrufen, **{"jetzt": JETZT, **angaben})
+
+
+EIGENE_URN, IDA_URN = "urn:li:person:EIGENE1", "urn:li:person:IDA0001"
+
+
+def ereignis(faden, urn, zeit: datetime, text, nr=1, format="TEXT"):
+    """Ein Ereignis `messages` aus dem Änderungsabruf; die Unterhaltung heißt dort `urn:li:messagingThread:<Kennung>`."""
+    ms = int(zeit.timestamp() * 1000)
+    return {"owner": EIGENE_URN, "resourceName": "messages", "method": "CREATE", "id": nr, "processedAt": ms + 500, "capturedAt": ms + 500,
+            "activity": {"author": urn, "thread": "urn:li:messagingThread:" + faden, "createdAt": ms, "attachments": [],
+                         "content": {"format": format, "formatVersion": 1, "fallback": text}}}
 
 
 def kontakte(speicher) -> set:
@@ -543,16 +561,87 @@ async def test_gruppe_ohne_nachricht_im_rueckblick_wird_nicht_gemeldet(li, serve
     assert await lauf(li, speicher, konto) == "" and [g["titel"] for g in speicher.gruppen()] == ["Lindenhof"]
 
 
+# ---- Änderungsabruf (#11): neue Nachrichten, bevor der Bestand sie führt -------------------------------------------------
+
+NEU = datetime(2026, 6, 10, 11, 30, 5, tzinfo=timezone.utc)  # nach IDA_2, vor JETZT
+
+
+async def test_11_eine_neue_nachricht_steht_schon_vor_dem_bestand_da(li, server, speicher, konto):
+    server.ereignisse = [ereignis("f-ida", IDA_URN, NEU, "Neu aus dem Änderungsabruf")]
+    assert await lauf(li, speicher, konto) == ""
+    _, nachrichten = faeden(speicher)[IDA_1["CONTENT"]]
+    neu = [n for n in nachrichten if n["text"] == "Neu aus dem Änderungsabruf"]
+    assert len(neu) == 1 and neu[0]["richtung"] == "eingehend" and neu[0]["zeit"].startswith("2026-06-10T11:30:05")
+
+
+async def test_11_eigene_nachricht_ist_ausgehend(li, server, speicher, konto):
+    server.ereignisse = [ereignis("f-ida", EIGENE_URN, NEU, "Meine neue Antwort")]
+    assert await lauf(li, speicher, konto) == ""
+    neu = [n for n in faeden(speicher)[IDA_1["CONTENT"]][1] if n["text"] == "Meine neue Antwort"]
+    assert len(neu) == 1 and neu[0]["richtung"] == "ausgehend"
+
+
+async def test_11_dieselbe_nachricht_aus_dem_bestand_wird_keine_dublette(li, server, speicher, konto):
+    server.ereignisse = [ereignis("f-ida", IDA_URN, NEU, "Kommt zweimal an"), ereignis("f-ida", EIGENE_URN, NEU + timedelta(minutes=1), "Ich auch", 2)]
+    assert await lauf(li, speicher, konto) == ""
+    vorher = texte_im_speicher(speicher)
+    server.bestand["INBOX"].append([nachricht("f-ida", IDA, [ROBIN], NEU, "Kommt zweimal an"),
+                                    nachricht("f-ida", ROBIN, [IDA], NEU + timedelta(minutes=1), "Ich auch")])
+    assert await lauf(li, speicher, konto) == "" and texte_im_speicher(speicher) == vorher
+    assert await lauf(li, speicher, konto) == "" and texte_im_speicher(speicher) == vorher
+
+
+async def test_11_bestand_zuerst_dann_ereignis_ist_ebenfalls_keine_dublette(li, server, speicher, konto):
+    server.bestand["INBOX"].append([nachricht("f-ida", IDA, [ROBIN], NEU, "Erst Bestand")])
+    server.ereignisse = [ereignis("f-ida", IDA_URN, NEU, "Erst Bestand")]
+    assert await lauf(li, speicher, konto) == ""
+    assert texte_im_speicher(speicher).count("Erst Bestand") == 1
+
+
+async def test_11_unbekannte_unterhaltung_und_gruppe_und_anderes_format_warten_auf_den_bestand(li, server, speicher, konto):
+    server.ereignisse = [ereignis("f-unbekannt", IDA_URN, NEU, "Fremder Faden"), ereignis("f-gruppe", IDA_URN, NEU, "In der Gruppe", 2),
+                         ereignis("f-ida", IDA_URN, NEU, "Anderes Format", 3, format="RICH"),
+                         {**ereignis("f-ida", IDA_URN, NEU, "Anderer Name", 4), "resourceName": "invitations"}]
+    assert await lauf(li, speicher, konto) == ""
+    gespeichert = texte_im_speicher(speicher)
+    assert not {"Fremder Faden", "In der Gruppe", "Anderes Format", "Anderer Name"} & set(gespeichert)
+
+
+async def test_11_ein_gestoerter_aenderungsabruf_haelt_den_bestand_nicht_auf(li, server, speicher, konto):
+    server.aenderungen_antwort = (500, "kaputt", {})
+    assert await lauf(li, speicher, konto) == "" and set(texte_im_speicher(speicher)) == DIREKTE_TEXTE
+
+
+async def test_11_unbrauchbare_ereignisse_halten_nichts_auf(li, server, speicher, konto):
+    gut = [ereignis("f-ida", IDA_URN, NEU + timedelta(seconds=i), f"Ohne Kennung {i}") for i in range(2)]
+    for e in gut:
+        del e["id"]
+    schief = [{**ereignis("f-ida", IDA_URN, NEU, "Zeit sinnlos", 8), "activity": {**ereignis("f-ida", IDA_URN, NEU, "x")["activity"], "createdAt": 10**20}},
+              ereignis("f-ida", IDA_URN, NEU, "Kennung ist eine Liste", [1])]
+    server.ereignisse = [*gut, *schief]
+    assert await lauf(li, speicher, konto) == ""
+    assert {"Ohne Kennung 0", "Ohne Kennung 1", "Kennung ist eine Liste"} <= set(texte_im_speicher(speicher))
+    assert "Zeit sinnlos" not in texte_im_speicher(speicher)
+
+
+async def test_11_der_aenderungsabruf_blaettert_und_liest_nur(li, server, speicher, konto):
+    server.ereignisse = [ereignis("f-ida", IDA_URN, NEU + timedelta(seconds=i), f"Viele {i}", i + 1) for i in range(120)]
+    assert await lauf(li, speicher, konto) == ""
+    assert sum(t.startswith("Viele ") for t in texte_im_speicher(speicher)) == 120
+    aufrufe = [a for a in server.aufrufe if a["pfad"].endswith("memberChangeLogs")]
+    assert len(aufrufe) >= 3 and {a["methode"] for a in aufrufe} == {"GET"} and all(a["angaben"]["count"] == "50" for a in aufrufe)
+
+
 # ---- Nur lesen (AC-6) --------------------------------------------------------------------------------------------------
 
 async def test_ac6_nur_get_und_nur_der_bestand(li, server, speicher, konto):
     assert await lauf(li, speicher, konto) == ""
-    assert {a["methode"] for a in server.aufrufe} == {"GET"} and {a["pfad"] for a in server.aufrufe} == {"/rest/memberSnapshotData"}
+    assert {a["methode"] for a in server.aufrufe} == {"GET"} and {a["pfad"] for a in server.aufrufe} == {"/rest/memberSnapshotData", "/rest/memberChangeLogs"}
     assert all(a["kopf"]["Authorization"] == "Bearer " + TOKEN and a["kopf"]["Linkedin-Version"] == "202312" for a in server.aufrufe)
     assert TOKEN not in "".join(a["adresse"] for a in server.aufrufe)  # der Schlüssel steht nur im Kopf
     # Jeder Bereich wird Seite für Seite gelesen, bis „No data found“ kommt, und keiner darüber hinaus.
     gelesen = {}
-    for a in server.aufrufe:
+    for a in (a for a in server.aufrufe if a["pfad"].endswith("memberSnapshotData")):
         gelesen.setdefault(a["angaben"]["domain"], []).append(int(a["angaben"].get("start", 0)))
     assert set(gelesen) == {"PROFILE", "CONNECTIONS", "INBOX"}
     assert gelesen["CONNECTIONS"] == [0, 1, 2, 3] and gelesen["INBOX"] == [0, 1, 2, 3]
