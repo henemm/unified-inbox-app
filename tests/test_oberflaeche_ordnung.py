@@ -87,7 +87,7 @@ async def test_eingang_nach_dringlichkeit_mit_bewertung(dienst, monat, browser, 
 
 
 @pytest.mark.parametrize("browser", BROWSER)
-async def test_sammelzeile_sagt_nichts_was_dich_braucht_wenn_alles_bewertet_ist(dienst, monat, browser):
+async def test_sammelzeile_steht_auch_wenn_alles_bewertet_ist(dienst, monat, browser):
     speicher, _ = monat
     sichtbar = {u["id"] for u in speicher.unterhaltungen(anzahl=200, fuer_claude=True)["unterhaltungen"]}
     b = speicher.bereiche(anzahl=200)
@@ -98,7 +98,7 @@ async def test_sammelzeile_sagt_nichts_was_dich_braucht_wenn_alles_bewertet_ist(
         bewerten(speicher, u["id"], "rundschreiben", kurz="Rundschreiben.")
     async with seite(dienst, browser, HANDY, angemeldet=True, pfad="/#/eingang") as s:
         await eingang(s)
-        assert t("web.eingang.sammel_nichts") in await s.locator(SAMMEL + '[data-bereich="sammel"]').inner_text()
+        assert await s.locator(SAMMEL + '[data-bereich="sammel"]').count() == 1  # Sammelzeile ganz unten (#448), ohne Zusicherung
 
 
 @pytest.mark.parametrize("browser", BROWSER)

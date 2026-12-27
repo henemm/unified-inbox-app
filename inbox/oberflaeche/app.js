@@ -883,7 +883,7 @@ function uebersicht(b, oeffnen, ansicht = 'neueste') {
 
 // „Alle abhaken“ in der geöffneten Sammelzeile: jede Unterhaltung wird abgehakt; ein Hinweis nimmt alle zusammen zurück.
 function alleAbhakenKnopf(liste, neu) {
-  const knopf = el('button', { type: 'button', class: 'knapp voll alle-abhaken', text: t('web.eingang.alle_abhaken') });
+  const knopf = el('button', { type: 'button', class: ['knapp', 'voll', 'alle-abhaken'], text: t('web.eingang.alle_abhaken') });
   const stelle = ort();
   knopf.addEventListener('click', async () => {
     knopf.disabled = true;
