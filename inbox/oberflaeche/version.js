@@ -4,7 +4,11 @@
 
 import { leisteSetzen } from '/hinweise.js';
 
-const ABSTAND = 6 * 60 * 60 * 1000; // höchstens alle 6 Stunden von selbst
+// Wie Kotoba, Gregor und Paula (#438): iOS sucht in der installierten App kaum selbst nach einem neuen Worker.
+const WAEHREND = 30 * 60 * 1000; // bei offener, sichtbarer Seite alle 30 Minuten
+const ABSTAND = 60 * 1000; // von selbst höchstens einmal je Minute
+const UEBERNAHME = 4000; // bleibt `controllerchange` nach dem Tipp aus, lädt die Seite trotzdem neu
+const INSTALLATION = 90 * 1000; // „Auf Neueres prüfen“ wartet so lange auf die Installation
 const ANTWORTZEIT = 2000;
 let t = () => '';
 let registrierung = null;
@@ -83,14 +87,31 @@ function melden(ist) {
   return neu ? 'neu' : 'aktuell';
 }
 
+const aktualisiert = async () => { try { await registrierung.update(); } catch { /* ohne Netz bleibt es beim bisherigen Stand */ } };
+
 // „Auf Neueres prüfen“: sofort; liefert 'aktuell' oder 'neu'.
 export async function pruefen() {
   if (!registrierung) return 'aktuell';
   zuletzt = Date.now();
-  try {
-    await registrierung.update();
-  } catch { /* ohne Netz bleibt es beim bisherigen Stand */ }
+  await aktualisiert();
+  // Läuft schon eine Prüfung des Browsers, legt er den Klick mit ihr zusammen (WebKit); sie kann den Worker vor dem
+  // neuen Stand gelesen haben. Darum genau eine zweite Prüfung, die nach dem Klick liest (frieda-reist#705).
+  if (navigator.onLine && !registrierung.installing && !registrierung.waiting) await aktualisiert();
+  const w = registrierung.installing;
+  if (w) {
+    let uhr;
+    await Promise.race([zustand(w, 'installed'), new Promise((fertig) => { uhr = setTimeout(fertig, INSTALLATION); })]);
+    clearTimeout(uhr);
+  }
   return melden(await ermitteln());
+}
+
+// Von selbst suchen (Rückkehr, `pageshow`, alle 30 Minuten): nur bei sichtbarer Seite mit Netz, höchstens einmal je
+// Minute, nie solange schon eine Version wartet oder gemeldet ist.
+function suchen() {
+  if (!registrierung || document.visibilityState !== 'visible' || !navigator.onLine) return;
+  if (neu || registrierung.waiting || Date.now() - zuletzt < ABSTAND) return;
+  pruefen();
 }
 
 async function aktualisieren() {
@@ -98,6 +119,7 @@ async function aktualisieren() {
   gewuenscht = true;
   const wartend = registrierung && registrierung.waiting;
   if (wartend) wartend.postMessage({ art: 'uebernehmen' });
+  setTimeout(neuladen, UEBERNAHME); // Rückfall: bleibt der Wechsel aus, tut der Tipp sonst nichts
   if (wartend && sw().controller) return; // neu geladen wird beim Wechsel des steuernden Workers
   await zustand(wartend, 'activated');
   neuladen();
@@ -120,10 +142,11 @@ export async function starten(texte) {
   } catch {
     return; // etwa im privaten Fenster: dann ohne Worker
   }
+  zuletzt = Date.now(); // der Start zählt als Prüfung (wie Kotoba `lastCheck`)
   if (anzeigen) anzeigen();
-  document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible' && navigator.onLine && Date.now() - zuletzt >= ABSTAND) pruefen();
-  });
+  document.addEventListener('visibilitychange', suchen);
+  window.addEventListener('pageshow', suchen); // aus dem Seiten-Cache zurück feuert nicht immer `visibilitychange`
+  setInterval(suchen, WAEHREND);
   if (navigator.onLine && !registrierung.installing && !registrierung.waiting) pruefen();
   else melden(await ermitteln());
 }

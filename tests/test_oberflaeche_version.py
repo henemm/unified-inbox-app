@@ -37,7 +37,13 @@ class Instanz:
         await web.TCPSite(self.runner, "127.0.0.1", self.port).start()
 
     async def neu_starten(self):
-        await self.runner.cleanup()
+        # Der Speicher bleibt offen: ein Neustart des Dienstes soll die Seite nicht in „ohne Netz“ schicken (#438).
+        echt = self.speicher.schliessen
+        self.speicher.schliessen = lambda: None
+        try:
+            await self.runner.cleanup()
+        finally:
+            self.speicher.schliessen = echt
         await self.start()
 
     def anmeldung(self):
@@ -142,3 +148,107 @@ async def test_ohne_worker_nur_version(dienst, browser):  # AC-7
         await s.get_by_role("heading", level=2, name=t("web.version.titel")).wait_for()
         assert await s.get_by_role("button", name=t("web.version.pruefen")).count() == 0
         assert "Version " in await s.locator(".einstellungen-inhalt").inner_text()
+
+
+# --- Suche nach Neuem wie die erprobten PWAs (#438) ---
+
+ZAEHLER = """() => { window.__updates = 0; const o = ServiceWorkerRegistration.prototype.update;
+  ServiceWorkerRegistration.prototype.update = function () { window.__updates++; return o.call(this); }; }"""
+VOR = "() => { const j = Date.now; const v = (window.__versatz = (window.__versatz || 0) + 120000); Date.now = () => j.call(Date) + v; }"
+
+
+async def rueckkehr(s, art):
+    await s.evaluate(VOR)  # zwei Minuten später: die Drossel von einer Minute ist abgelaufen
+    if art == "pageshow":
+        await s.evaluate("() => window.dispatchEvent(new Event('pageshow'))")
+    else:
+        await s.evaluate("() => document.dispatchEvent(new Event('visibilitychange'))")
+
+
+@pytest.mark.parametrize("browser", BROWSER)
+@pytest.mark.parametrize("art", ["pageshow", "visibilitychange"])
+async def test_rueckkehr_findet_neue_version(instanz, dienst, browser, art):
+    async with seite(dienst, browser, HANDY, angemeldet=True) as s:
+        await bereit(s)
+        huelle_aendern(instanz)
+        await instanz.neu_starten()
+        await rueckkehr(s, art)
+        await s.get_by_role("status").filter(has_text=NEU).wait_for()
+
+
+@pytest.mark.parametrize("browser", BROWSER)
+async def test_drossel_und_wartende_version(instanz, dienst, browser):
+    async with seite(dienst, browser, HANDY, angemeldet=True) as s:
+        await bereit(s)
+        await s.evaluate(ZAEHLER)
+        await s.wait_for_timeout(1500)  # eine Prüfung beim Start ist durch
+        vorher = await s.evaluate("() => window.__updates")
+        await s.evaluate("() => window.dispatchEvent(new Event('pageshow'))")  # unter einer Minute nach der letzten Prüfung
+        await s.wait_for_timeout(500)
+        assert await s.evaluate("() => window.__updates") == vorher
+        await s.evaluate("() => { window.__updates = 0; }")
+        await rueckkehr(s, "pageshow")
+        await s.wait_for_function("() => window.__updates >= 1")
+        erste = await s.evaluate("() => window.__updates")
+        await rueckkehr(s, "pageshow")
+        await s.wait_for_function(f"() => window.__updates > {erste}")
+        # Wartet eine Version, sucht die Seite nicht mehr
+        huelle_aendern(instanz)
+        await instanz.neu_starten()
+        await rueckkehr(s, "pageshow")
+        await s.get_by_role("status").filter(has_text=NEU).wait_for()
+        zahl = await s.evaluate("() => window.__updates")
+        await rueckkehr(s, "pageshow")
+        await s.wait_for_timeout(300)
+        assert await s.evaluate("() => window.__updates") == zahl
+
+
+@pytest.mark.parametrize("browser", BROWSER)
+async def test_unsichtbar_keine_suche(dienst, browser):
+    async with seite(dienst, browser, HANDY, angemeldet=True) as s:
+        await bereit(s)
+        await s.evaluate(ZAEHLER)
+        await s.evaluate("() => Object.defineProperty(document, 'visibilityState', {get: () => 'hidden', configurable: true})")
+        await rueckkehr(s, "pageshow")
+        await s.wait_for_timeout(300)
+        assert await s.evaluate("() => window.__updates") == 0
+
+
+@pytest.mark.parametrize("browser", BROWSER)
+async def test_rueckfall_neuladen_ohne_controllerchange(instanz, dienst, browser):
+    async with seite(dienst, browser, HANDY, angemeldet=True) as s:
+        # der Wechsel kommt nie: der Auftrag zur Übernahme erreicht den wartenden Worker nicht
+        await s.add_init_script("""(() => { const o = ServiceWorker.prototype.postMessage;
+          ServiceWorker.prototype.postMessage = function (m, ...r) { if (m && m.art === 'uebernehmen') return; return o.call(this, m, ...r); }; })()""")
+        await bereit(s)
+        await s.goto(dienst[0] + "/?neu")  # eine Navigation: nun steuert der Worker die Seite
+        await bereit(s)
+        await s.goto(dienst[0] + "/#/einstellungen")
+        await s.get_by_role("button", name=t("web.version.pruefen")).wait_for()
+        huelle_aendern(instanz)
+        await instanz.neu_starten()
+        await s.get_by_role("button", name=t("web.version.pruefen")).dispatch_event("click", timeout=15000)
+        await s.get_by_role("status").filter(has_text=NEU).wait_for(timeout=15000)
+        ladungen = []
+        s.on("load", lambda *_: ladungen.append(1))
+        await s.get_by_role("button", name=t("web.hinweis.aktualisieren")).first.click()
+        await s.wait_for_timeout(2500)
+        assert ladungen == []  # vor Ablauf der 4 s noch nicht
+        await s.wait_for_timeout(3000)
+        assert ladungen == [1]  # dann genau einmal trotzdem
+
+
+@pytest.mark.parametrize("browser", BROWSER)
+async def test_pruefen_findet_version_bei_laufender_browserpruefung(instanz, dienst, browser):
+    async with seite(dienst, browser, HANDY, angemeldet=True) as s:
+        await bereit(s)
+        await s.goto(dienst[0] + "/#/einstellungen")
+        knopf = s.get_by_role("button", name=t("web.version.pruefen"))
+        await knopf.wait_for()
+        # Der Browser legt den Klick mit einer laufenden Prüfung zusammen: sie hat sw.js schon vor dem neuen Stand gelesen.
+        await s.evaluate("""() => { const o = ServiceWorkerRegistration.prototype.update; let erste = true;
+          ServiceWorkerRegistration.prototype.update = function () { if (erste) { erste = false; return Promise.resolve(this); } return o.call(this); }; }""")
+        huelle_aendern(instanz)
+        await instanz.neu_starten()
+        await knopf.dispatch_event("click", timeout=15000)
+        await s.get_by_role("status").filter(has_text=NEU).wait_for(timeout=15000)
