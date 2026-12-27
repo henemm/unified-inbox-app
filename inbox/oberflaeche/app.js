@@ -2260,9 +2260,17 @@ function stilZeile(pfad, merkmale, stil, laden, teilweise, titel) {
   return zeile;
 }
 
-// Abschnitt Stil (web.stil.titel); ohne jeden Wert entfällt er. Nach einem Teilerfolg baut er sich aus dem neu
+// Die eine Zeile im Ruhezustand (#359, web.stil.kurz); die Unterschrift steht nur aufgeklappt.
+function stilKurz(stand) {
+  const werte = STIL_ZEILEN.map(([m]) => [m, stand.merkmale[m].wert]).filter(([, w]) => w != null)
+    .map(([m, w]) => (m === 'laenge' ? t('web.stil.kurzwert.' + w) : stilAnzeige(m, w)));
+  const [vorne, hinten = ''] = t('web.stil.kurz').split('{werte}');
+  return el('summary', {}, el('span', {}, el('b', { text: vorne.trim() }), ' ' + (werte.join(' · ') || '–') + hinten));
+}
+
+// Abschnitt Stil, zugeklappt; ohne jeden Wert entfällt er. `zustand.offen` überlebt das Neuladen nach dem Sichern. Nach einem Teilerfolg baut er sich aus dem neu
 // gelesenen Stil auf und öffnet den Block des Merkmals wieder, mit der Meldung.
-function personStil(id, p, stil, laden) {
+function personStil(id, p, stil, laden, zustand) {
   if (!stil) return [];
   const pfad = '/api/personen/' + id + '/stil';
   const abschnitt = el('section', { 'data-abschnitt': 'stil' });
@@ -2271,8 +2279,10 @@ function personStil(id, p, stil, laden) {
     const zuletzt = Object.values(stand.merkmale).map((e) => e.zuletzt).filter(Boolean).sort().pop();
     const satz = stand.gilt === 'allgemein' ? t('web.stil.allgemein')
       : fmt(t(zuletzt ? 'web.stil.ermittelt' : 'web.stil.ermittelt_ohne_zuletzt'), { n: stand.mails, name: p.name, wann: zuletzt ? wann(zuletzt) : '' });
-    abschnitt.replaceChildren(el('h2', { text: fmt(t('web.stil.titel'), { name: p.name }) }),
-      el('div', { class: 'karte' }, ...zeilen, el('p', { class: ['klein', 'leise'], text: satz })));
+    const karte = el('details', { class: ['karte', 'stil-karte'] }, stilKurz(stand), ...zeilen, el('p', { class: ['klein', 'leise'], text: satz }));
+    karte.open = zustand.offen;
+    karte.addEventListener('toggle', () => { if (karte.isConnected) zustand.offen = karte.open; });
+    abschnitt.replaceChildren(karte);
     return zeilen;
   }
   async function teilweise(merkmal) {
@@ -2430,6 +2440,7 @@ function personHinweis(id, p, laden) {
 }
 
 function seitePerson(id) {
+  const stilZustand = { offen: false };  // beim Öffnen der Seite immer zu (#359)
   const kopf = el('h1');
   const rest = el('div', { class: 'person-inhalt' });
   rest.addEventListener('input', () => { rest.dataset.getippt = '1'; });
@@ -2453,7 +2464,7 @@ function seitePerson(id) {
       const einordnungen = personEinordnungen(p, fehler, laden);
       const teile = [...(p.nicht_fuer_claude ? [] : [personHinweis(id, p, laden)]), ...einordnungen.oben, ...(akte ? personAkte(akte) : []),
         personUnterhaltungen(id, p, zuletzt), ...personTermine(kommende, vergangene), personWer(id, p, vorschlag, laden), ...einordnungen.unten,
-        ...personStil(id, p, stil, laden), personNotiz(id, p, fehler, laden), ...zusagenAbschnitt((p.eintraege ?? []).filter((e) => e.art === 'zusage'), fehler)];
+        ...personStil(id, p, stil, laden, stilZustand), personNotiz(id, p, fehler, laden), ...zusagenAbschnitt((p.eintraege ?? []).filter((e) => e.art === 'zusage'), fehler)];
       const offen = [...wartet.unterhaltungen.map((u) => [u, t('web.eingang.zeichen')]), ...ich.unterhaltungen.map((u) => [u, t('web.person.ich_warte')])];
       if (offen.length) {
         teile.push(el('h2', { text: t('web.person.offen') }),
