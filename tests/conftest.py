@@ -85,3 +85,11 @@ def speicher():
 def monat(speicher):
     """Der Beispielmonat (tests/beispiel.py): (Speicher, Nummern zum Nachschlagen)."""
     return speicher, beispiel.anlegen(speicher)
+
+
+@pytest.fixture(scope="session", autouse=True)
+async def _browser_am_ende():
+    """Die geteilten Browser (browser_teilen.py) werden einmal am Ende des Laufs beendet."""
+    yield
+    from browser_teilen import alle_schliessen
+    await alle_schliessen()
