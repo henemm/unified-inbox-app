@@ -1,0 +1,9 @@
+[Unit]
+Description=Beeper-Wächter (unified-inbox #355)
+After=beeper-server.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 /usr/local/lib/beeper-waechter/waechter.py waechter
+UMask=0077
+TimeoutStartSec=4min

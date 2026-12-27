@@ -1068,7 +1068,7 @@ def test_text_willkommen_wenn_das_konto_schon_besteht(nachbau):
         "Dein Beeper-Konto ist schon angemeldet. Die Einrichtung sieht nach, ob Signal und WhatsApp noch verbunden "
         "sind, und startet dann die Probe. Das dauert wenige Minuten.",
         "Halte dein iPhone bereit, falls doch ein QR-Code zu scannen ist.",
-        "Beeper liest danach eine Woche lang mit, die Probe schreibt nichts. Du kannst jederzeit abbrechen, dann "
+        "Beeper liest danach zwei Tage lang mit, die Probe schreibt nichts. Du kannst jederzeit abbrechen, dann "
         "wird Beeper wieder ausgeschaltet.")
 
 

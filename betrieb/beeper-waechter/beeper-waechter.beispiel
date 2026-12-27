@@ -1,0 +1,16 @@
+# Einstellungen des Beeper-Wächters (betrieb/beeper-waechter/). Kopie nach /etc/beeper-waechter.conf, Rechte 600, gehört root.
+# Form: je Zeile NAME=wert, ohne Leerzeichen um „=“, mit oder ohne Anführungszeichen.
+# Hier stehen nur Platzhalter; die echten Werte gibt es nur in der Kopie auf dem Server, nie im Repo.
+#
+# Meldungen gehen so hinaus, als MELDE_BENUTZER ausgeführt:  MELDE_PROGRAMM send LEITSTAND "<Text>"
+# Fehlt eine der drei Angaben, wird nichts gemeldet; der Wächter hält trotzdem an.
+LEITSTAND=
+MELDE_BENUTZER=
+MELDE_PROGRAMM=
+
+# Stunden ohne jede Aktivität, ab denen Stille gemeldet wird (nicht angehalten). Vorgaben: WhatsApp 36, Signal 168.
+#SCHWELLE_WHATSAPP_STUNDEN=36
+#SCHWELLE_SIGNAL_STUNDEN=168
+
+# BetterStack-Heartbeat (Adresse nur in der Kopie auf dem Server). Gepingt wird nur nach einem Lauf ohne Fehler.
+#HEARTBEAT_URL=
