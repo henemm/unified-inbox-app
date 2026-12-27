@@ -83,7 +83,7 @@ async def test_start_bei_haengendem_netz_zeigt_den_vorrat(dienst, netz, browser)
         await s.locator("#app").get_by_text("Sommer").first.wait_for(timeout=GRENZE * 1000)
 
 
-@pytest.mark.parametrize("browser", ["chromium"])
+@pytest.mark.parametrize("browser", BROWSER)
 async def test_antwortet_das_netz_wieder_ist_die_app_wieder_mit_netz(dienst, netz, browser):
     async with seite(dienst, browser, HANDY, angemeldet=True) as s:
         await vorrat_gefuellt(s)
@@ -117,7 +117,7 @@ async def test_langsamer_dienst_holt_die_app_ohne_neuladen_wieder_ans_netz(diens
         await leiste_ohne_netz_weg(s)
 
 
-@pytest.mark.parametrize("browser", ["chromium"])
+@pytest.mark.parametrize("browser", BROWSER)
 async def test_ohne_netz_prueft_die_app_im_hintergrund_ob_der_dienst_wieder_antwortet(dienst, netz, browser):
     """Hängt das Netz eine Weile ganz und kommt dann wieder, fragt die App von selbst nach (alle 15 Sekunden, solange die Seite sichtbar ist, Muster aus Gregor)
     und verlässt „Ohne Netz“, ohne Neuladen und ohne das Ereignis `online`, das bei schwachem Netz oft nie kommt."""
@@ -134,7 +134,7 @@ async def test_ohne_netz_prueft_die_app_im_hintergrund_ob_der_dienst_wieder_antw
                                   arg=OHNE_NETZ, timeout=25000)
 
 
-@pytest.mark.parametrize("browser", ["chromium"])
+@pytest.mark.parametrize("browser", BROWSER)
 async def test_zurueck_zur_seite_prueft_sofort(dienst, netz, browser):
     """Kehrt die Person zur Seite zurück (Tab, App vom Home-Bildschirm), prüft die App gleich, nicht erst im Takt."""
     async with seite(dienst, browser, HANDY, angemeldet=True) as s:
@@ -152,7 +152,7 @@ async def test_zurueck_zur_seite_prueft_sofort(dienst, netz, browser):
 
 
 
-@pytest.mark.parametrize("browser", ["chromium"])
+@pytest.mark.parametrize("browser", BROWSER)
 async def test_ereignis_online_allein_holt_die_app_nicht_ans_netz(dienst, netz, browser):
     """`online` meldet nur eine Netzschnittstelle, keinen erreichbaren Dienst (Muster aus Gregor): Hängt der Dienst weiter,
     bleibt „Ohne Netz“ stehen; erst seine Antwort hebt es auf."""
@@ -172,7 +172,7 @@ async def test_ereignis_online_allein_holt_die_app_nicht_ans_netz(dienst, netz, 
         await leiste_ohne_netz_weg(s)
 
 
-@pytest.mark.parametrize("browser", ["chromium"])
+@pytest.mark.parametrize("browser", BROWSER)
 async def test_abgemeldet_ohne_netz_raeumt_ohne_netz_ab(dienst, netz, browser):
     """Ist die Sitzung abgelaufen, während die App ohne Netz startete, zeigt sie nach der späten Antwort die Anmeldung, ohne
     „Ohne Netz“ darüber und ohne weitere Nachfrage, die die Anmeldung wieder zurücksetzt."""
@@ -180,7 +180,7 @@ async def test_abgemeldet_ohne_netz_raeumt_ohne_netz_ab(dienst, netz, browser):
         await vorrat_gefuellt(s)
         await huelle_bereit(s)
         await s.context.clear_cookies()
-        await s.set_extra_http_headers({})
+        await s.context.set_extra_http_headers({})  # WebKit schickt die Sitzung als Kopfzeile des Kontexts (seite())
         netz.langsam = 6
         await s.goto(dienst[0] + "/", wait_until="commit", timeout=GRENZE * 1000)
         await s.locator("#leiste").filter(has_text=re.compile(OHNE_NETZ)).wait_for(timeout=GRENZE * 1000)

@@ -1182,13 +1182,17 @@ async function abgemeldet(antwort) {
 }
 
 async function abmeldenAufDiesemGeraet() {
+  // Mehrere Abrufe können gleichzeitig mit 401 antworten (Firefox liefert sie nacheinander): nur der erste meldet ab und setzt
+  // die Adresse; ein späterer würde sonst einen Wechsel der Person (etwa zu „erstes Gerät“) auf die Anmeldung zurückstellen.
+  const war = angemeldet;
+  angemeldet = false;
   // Die Antwort des Dienstes belegt das Netz: kein „Ohne Netz“ und keine Nachfrage mehr über der Anmeldung (#435).
   ohneNetz = false;
   clearTimeout(pruefUhr);
   pruefUhr = undefined;
   leisteLeeren('netz');
   await vorrat.loeschen().catch(() => {});
-  angemeldet = false;
+  if (!war) return;
   history.replaceState(null, '', '#/anmelden');
   zeigen();
 }
