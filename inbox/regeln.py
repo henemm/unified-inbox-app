@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import re
 import unicodedata
+from difflib import SequenceMatcher
 import urllib.parse
 from datetime import date, datetime, timedelta, timezone
 
@@ -356,6 +357,23 @@ def vergleichstext(text: str | None) -> str:
 def vergleichswoerter(eingabe) -> list[str]:
     """Die Wörter des Suchfelds als Vergleichstext, für die Suche nach Personen und Terminen (Prüfung wie `suchanfrage`)."""
     return [w for wort in _suchwoerter(eingabe) for w in vergleichstext(wort).split()]
+
+
+# ---- Doppelte Vorgänge (#337) -------------------------------------------------------------------------------------
+
+def vorgang_namen_aehnlich(a: str, b: str) -> bool:
+    """Die Nulllinie ohne Modell: Zwei Vorgangsnamen gelten als ähnlich, wenn die Wörter des kürzeren (mindestens zwei) im längeren
+    stehen, wenigstens die Hälfte aller Wörter gleich ist oder sie ohne Trennzeichen fast gleich geschrieben sind (Büro-Umzug)."""
+    w = [re.findall(r"[^\W_]{2,}", vergleichstext(n)) for n in (a, b)]
+    if not w[0] or not w[1]:
+        return False
+    m = [set(x) for x in w]
+    klein, gross = sorted(m, key=len)
+    if len(klein) >= 2 and klein <= gross:
+        return True
+    if len(m[0] & m[1]) / len(m[0] | m[1]) >= 0.5:
+        return True
+    return SequenceMatcher(None, "".join(w[0]), "".join(w[1])).ratio() >= 0.85
 
 
 # ---- „Wer ist das?“ (#37) ----------------------------------------------------------------------------------------

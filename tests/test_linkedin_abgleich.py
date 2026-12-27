@@ -410,7 +410,7 @@ async def test_ac10_abgleichen_und_entscheiden_ruft_an_der_quelle_nur_lesend_auf
     speicher.personen_abgleichen()
     assert len(server.aufrufe) == aufrufe  # Entscheiden und Abgleichen fragen LinkedIn nicht
     assert await lauf(li, speicher, li.konto_einrichten(speicher)) == ""
-    assert {a["methode"] for a in server.aufrufe} == {"GET"} and {a["pfad"] for a in server.aufrufe} == {"/rest/memberSnapshotData"}
+    assert {a["methode"] for a in server.aufrufe} == {"GET"} and {a["pfad"] for a in server.aufrufe} == {"/rest/memberSnapshotData", "/rest/memberChangeLogs"}
 
 
 # ---- Stufe 5 an einer vorhandenen Datei der Stufe 4 ----------------------------------------------------------------------------

@@ -30,29 +30,29 @@ self.addEventListener('message', (ereignis) => {
 // Texte: mit Netz zuerst, bei Erfolg in den Cache der Hülle, sonst aus ihm. Der Schlüssel enthält die Sprache.
 const texteSchluessel = () => TEXTE + '?sprache=' + encodeURIComponent(self.navigator.language || '');
 
+// Netz zuerst, aber nur FRIST lang, wenn der Cache die Antwort hat (#391): Hängt das Netz (keine Antwort, kein
+// Fehler), bliebe die Seite sonst weiß. Ohne Eintrag im Cache zählt allein das Netz, sein Fehler eingeschlossen.
+const FRIST = 2000;
+
+async function netzMitFrist(abruf, eintrag) {
+  const alt = await eintrag;
+  if (!alt) return abruf;
+  return Promise.race([abruf.catch(() => alt), new Promise((fertig) => setTimeout(() => fertig(alt), FRIST))]);
+}
+
 async function texte(anfrage) {
   const schluessel = texteSchluessel();
   const cache = await caches.open(CACHE);
-  try {
-    const antwort = await fetch(anfrage);
+  const abruf = fetch(anfrage).then(async (antwort) => {
     if (antwort.ok) await cache.put(schluessel, antwort.clone());
     return antwort;
-  } catch (fehler) {
-    const alt = await cache.match(schluessel);
-    if (alt) return alt;
-    throw fehler;
-  }
+  });
+  return netzMitFrist(abruf, cache.match(schluessel));
 }
 
-// Seite: mit Netz zuerst; ohne Netz die Seite aus dem Cache der Hülle.
+// Seite: mit Netz zuerst; ohne Netz oder bei hängendem Netz die Seite aus dem Cache der Hülle.
 async function seite(anfrage) {
-  try {
-    return await fetch(anfrage);
-  } catch (fehler) {
-    const alt = await caches.match('/', { cacheName: CACHE });
-    if (alt) return alt;
-    throw fehler;
-  }
+  return netzMitFrist(fetch(anfrage), caches.match('/', { cacheName: CACHE }));
 }
 
 // Übrige Dateien der Hülle: aus dem Cache dieser Version, sonst vom Netz.

@@ -11,9 +11,9 @@ Dieses Repo ist öffentlich. Es enthält die Software, das Konzept und erfundene
 - **Aufgaben nur als GitHub-Issues** in diesem Repo; ein Issue erst schließen, wenn es end-to-end erledigt ist.
 - **Form der Antworten an den Betreiber (jede Antwort, auch nach langer Arbeit):** Das Ergebnis steht zuerst, in ein bis zwei Sätzen, danach nur, was er entscheiden oder tun muss. Keine Dateinamen, Commit- oder PR-Nummern, Testzahlen, Werkzeug- oder Funktionsnamen, außer er fragt danach. Was nicht geklappt hat, in einem Satz mit dem nächsten Schritt. Kurze Absätze, keine langen Listen und Tabellen; Fachwörter, die sich nicht vermeiden lassen, in einem Halbsatz erklären. Technische Einzelheiten gehören in das Issue oder den Pull Request, nicht in den Chat.
 
-## Probewoche ohne Workflow-Plugin bis 02.01.2027
+## Probewoche ohne Phasen und Gates bis 02.01.2027
 
-PO-Entscheidung 26.12.2026 (henemm/agent-os-openspec#1655): Bis dahin arbeitet dieses Repo ohne das Plugin `agent-os-openspec`; es ist in `.claude/settings.json` ausgeschaltet. Dieser Abschnitt geht allen Regeln vor, die `/00-intake`, Workflow-Phasen, Gates, Spec, Briefing oder `approved` verlangen, auch den globalen.
+PO-Entscheidung 26.12.2026 (henemm/agent-os-openspec#1655): Bis dahin arbeitet dieses Repo ohne die Phasen und Gates des Plugins `agent-os-openspec`; sie sind über `openspec.yaml` (`framework: enabled: false`) ausgeschaltet. Das Plugin selbst bleibt an: Schutzfunktionen (Secrets-Schutz, Schutz vor Abfluss von Geheimnissen, Credentials-Erkennung), Leitstand-Meldungen und Kontext-Überwachung laufen weiter. Dieser Abschnitt geht allen Regeln vor, die `/00-intake`, Workflow-Phasen, Gates, Spec, Briefing oder `approved` verlangen, auch den globalen.
 
 1. Issue samt Kommentaren lesen. Kein `/00-intake`, keine Spec, kein Briefing, keine Freigabe.
 2. In einer eigenen Arbeitskopie arbeiten (`EnterWorktree`), auch wenn nichts mehr es erzwingt.

@@ -191,7 +191,7 @@ async def test_vorgang_und_extrakt_erscheinen_ohne_umbau_sobald_der_dienst_sie_l
 
     async with seite(dienst, browser, HANDY, angemeldet=True, pfad="/", worker=False) as s:
         await s.route(f"**/api/unterhaltungen/{ziel}", unterhaltung)
-        await s.route(f"**/api/unterhaltungen/{ziel}/nachrichten*", nachrichten)
+        await s.route(f"**/api/unterhaltungen/{ziel}/verlauf/nachrichten*", nachrichten)
         await s.goto(s.url.split("#")[0] + f"#/unterhaltung/{ziel}")
         await s.locator("section.bewertung").wait_for()
         assert texte.text("de", "web.marke.vorgang", name="Nordlicht") in await s.locator(".detail").inner_text()

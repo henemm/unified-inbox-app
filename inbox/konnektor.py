@@ -691,9 +691,30 @@ def vorgang_anlegen(speicher: Speicher, e: dict, sprache: str) -> tuple[str, dic
     return texte.text(sprache, "konnektor.vorgang.angelegt", nummer=v["id"]), {"nachrichten": v["belege"]}
 
 
+BELEGE_JE_VORGANG = 3  # so viele Belegnummern nennt vorgaenge_doppelte_lesen je Vorgang
+
+
+def vorgaenge_doppelte_lesen(speicher: Speicher, e: dict, sprache: str) -> tuple[str, dict]:
+    """Die Paare, die die Regel (gemeinsame Personen und ähnlicher Name) für doppelt hält (#337); Claude wägt nur ab."""
+    t = lambda schluessel, **angaben: texte.text(sprache, schluessel, **angaben)  # noqa: E731
+    paare = speicher.vorgang_doppelte(fuer_claude=True)
+    zeilen = [_zeile(*(t("konnektor.doppelte.vorgang", nummer=v["id"], name=_kopf(v["name"])) for v in (z["a"], z["b"])),
+                     t("konnektor.doppelte.personen", namen=", ".join(f"{_kopf(p['name'])} ({p['id']})" for p in z["personen"])),
+                     t("konnektor.doppelte.belege", nummern=", ".join(str(n) for v in (z["a"], z["b"]) for n in v["belege"][:BELEGE_JE_VORGANG])))
+              for z in paare]
+    return ("\n".join(zeilen) or t("konnektor.leer")), {"personen": list(dict.fromkeys(p["id"] for z in paare for p in z["personen"])),
+                                                       "nachrichten": [n for z in paare for v in (z["a"], z["b"]) for n in v["belege"][:BELEGE_JE_VORGANG]]}
+
+
+def vorgang_zusammenlegen_vorschlagen(speicher: Speicher, e: dict, sprache: str) -> tuple[str, dict]:
+    nummer = speicher.vorgang_vorschlagen(e["vorgang_a"], e["vorgang_b"], e["text"], e["belege"])
+    return texte.text(sprache, "konnektor.vorgeschlagen", nummer=nummer), {"nachrichten": list(e["belege"])}
+
+
 def akte_schreiben(speicher: Speicher, e: dict, sprache: str) -> tuple[str, dict]:
     a = speicher.akte_schreiben(e["art"], e["gegenstand"], e["text"], e["belege"], hinweis=e.get("hinweis"))
-    return (texte.text(sprache, "konnektor.akte.geschrieben", fassung=a["fassung"], art=a["art"], nummer=a["gegenstand"]),
+    schluessel = "konnektor.akte.vorschlag_" + a["vorschlag"] if a.get("vorschlag") else "konnektor.akte.geschrieben"
+    return (texte.text(sprache, schluessel, fassung=a["fassung"], art=a["art"], nummer=a["gegenstand"]),
             {"nachrichten": a["belege"], "personen": [a["gegenstand"]] if a["art"] == "person" else []})
 
 
@@ -793,6 +814,10 @@ WERKZEUGE = {
     "akte_schreiben": Werkzeug("konnektor.werkzeug.akte_schreiben", _schema({
         "art": _AKTE_ART, "gegenstand": _NUMMER, "text": _TEXT, "belege": _BELEGE_ODER_HINWEIS, "hinweis": _NUMMER},
         ("art", "gegenstand", "text", "belege")), akte_schreiben),
+    "vorgaenge_doppelte_lesen": Werkzeug("konnektor.werkzeug.vorgaenge_doppelte_lesen", _schema({}), vorgaenge_doppelte_lesen),
+    "vorgang_zusammenlegen_vorschlagen": Werkzeug("konnektor.werkzeug.vorgang_zusammenlegen_vorschlagen", _schema({
+        "vorgang_a": _NUMMER, "vorgang_b": _NUMMER, "text": _TEXT, "belege": _BELEGE}, ("vorgang_a", "vorgang_b", "text", "belege")),
+        vorgang_zusammenlegen_vorschlagen),
 }
 
 

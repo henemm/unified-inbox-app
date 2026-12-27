@@ -1047,7 +1047,8 @@ const kanalNamen = (liste) => liste.map((k) => t('web.kanal.' + k)).join(', ');
 async function holen(pfad) {
   let antwort;
   try {
-    antwort = await fetch(pfad);
+    // Ohne Netz nur kurz warten (#391): Hängt das Netz, kommt die Seite aus dem Vorrat statt nie.
+    antwort = await fetch(pfad, ohneNetz ? { signal: AbortSignal.timeout(FRIST_OHNE_NETZ) } : {});
   } catch (f) {
     // Nur bei einem Netzfehler, nie bei einer Antwort des Dienstes: dieselbe Antwort aus dem Vorrat, wo es sie gibt (#57).
     // Ohne Vorrat (kein Stand) bleibt es beim Fehler.
@@ -1067,6 +1068,10 @@ async function holen(pfad) {
 // ---- Vorrat auf dem Gerät (#57): Abgleich, Löschregeln, ohne Netz ----------------------------------------------
 
 let ohneNetz = false;
+// Fristen bis zur ersten Antwort (#391): Beim Start entscheidet die Frist, ob die App aus dem Vorrat startet; ohne Netz
+// versucht jeder Abruf es weiter, aber nur kurz, damit eine Antwort die App wieder ans Netz holt.
+const FRIST_START = 4000;
+const FRIST_OHNE_NETZ = 2000;
 let abmeldend = false; // vom Löschen vor dem Abmelden bis zur Antwort: kein Abgleich legt den Vorrat neu an
 const SPERRBAR = '#app button.knapp:not(.zahl), #app button.knopf, #app button.schalter';
 
@@ -1148,14 +1153,33 @@ function nachrichtText(n, auszug) {
   return [el('p', { class: ['text', 'auszug'] }, ...(n.extrakt?.text ? [el('span', { class: 'claude', 'aria-hidden': 'true', text: '✦ ' })] : []), kurz), knopf, original];
 }
 
-function nachricht(n, auszug = false) {
+// Kleines Kanal-Zeichen (wie die Kachel im Eingang) an Nachrichten und Belegen eines Verlaufs (#380).
+const kanalZeichenKlein = (kanal) => el('span', { class: 'kz', role: 'img', 'aria-label': fmt(t('web.verlauf.per'), { kanal: t('web.kanal.' + kanal) }),
+  text: t('web.kanalzeichen.' + kanal) });
+
+// Über dem Beginn eines Mail-Fadens: Betreff und, wer außer der Person dabei ist. Wird nach jedem Nachladen neu gesetzt.
+function faedenSetzen(liste, geladen, teile) {
+  for (const x of liste.querySelectorAll('.faden')) x.remove();
+  let vorher = null;
+  for (const n of geladen) {
+    if (n.unterhaltung === vorher) continue;
+    vorher = n.unterhaltung;
+    const u = teile.get(n.unterhaltung);
+    if (u?.konto.kanal !== 'mail') continue;
+    const mit = u.mit.map((m) => m.name).join(', ');
+    liste.querySelector(`.nachricht[data-id="${n.id}"]`)?.before(el('p', { class: 'faden' }, t('web.verlauf.betreff') + ' ',
+      el('b', { text: u.titel || t('web.eingang.ohne_titel') }), ...(mit ? [fmt(t('web.verlauf.mit'), { namen: mit })] : [])));
+  }
+}
+
+function nachricht(n, auszug = false, kanal = '') {
   const eigen = n.richtung === 'ausgehend';
   const e = el('article', { class: 'nachricht' + (eigen ? ' eigen' : ''), 'data-id': String(n.id), tabindex: '-1' });
   const absender = n.von && (n.von.person?.name || n.von.name || n.von.wert);
   if (!eigen && absender) e.append(el('p', { class: 'absender' }, personLink(n.von.person, el('b', { text: absender }))));
   e.append(...nachrichtText(n, auszug),
     ...n.anhaenge.map((a) => el('p', { class: 'anhang', text: t('web.unterhaltung.anhang').replace('{name}', a.name) })),
-    el('time', { datetime: n.zeit, text: nachrichtZeit(n.zeit) }));
+    el('time', { datetime: n.zeit }, ...(kanal ? [kanalZeichenKlein(kanal)] : []), nachrichtZeit(n.zeit)));
   return e;
 }
 
@@ -1179,7 +1203,7 @@ function vertretungBlock(v) {
     el('div', { class: 'knoepfe' }, kopieren, meldung));
 }
 
-function bewertungKarte(unt, { springen, leiste, geladen, verworfen, fehler }) {
+function bewertungKarte(unt, { springen, leiste, geladen, kanalVon, verworfen, fehler }) {
   const b = unt.bewertung;
   const platz = el('div', { class: 'entwurf-platz' });  // der Entwurf, der vorab bereitliegt (#294), von antwortenZeigen gefüllt
   const vertretung = b.vertretung ? vertretungBlock(b.vertretung) : null;
@@ -1224,7 +1248,8 @@ function bewertungKarte(unt, { springen, leiste, geladen, verworfen, fehler }) {
   });
   function fuellen() {
     const bekannt = new Map(geladen().map((n) => [n.id, n]));
-    const eigene = geladen().filter((n) => n.richtung === 'ausgehend' && n.id <= b.bis_nachricht).at(-1);
+    // Nummern sind nur innerhalb der bewerteten Unterhaltung mit `bis_nachricht` vergleichbar (#380).
+    const eigene = geladen().filter((n) => n.unterhaltung === unt.id && n.richtung === 'ausgehend' && n.id <= b.bis_nachricht).at(-1);
     kopf.querySelector('b').textContent = a
       ? (eigene ? fmt(t('web.bewertung.kopf_antwort'), { datum: new Date(eigene.zeit).toLocaleDateString(document.documentElement.lang || undefined, { day: '2-digit', month: '2-digit' }) })
         : t('web.bewertung.kopf_antwort_ohne'))
@@ -1233,10 +1258,11 @@ function bewertungKarte(unt, { springen, leiste, geladen, verworfen, fehler }) {
     belege.replaceChildren(el('span', { class: 'klein', text: t('web.bewertung.stuetzt') }), ...b.belege.map((id) => {
       const n = bekannt.get(id);
       const wer = n && (n.von?.person?.name || n.von?.name || n.von?.wert);
+      const kanal = n ? kanalVon(n) : '';
       const text = !n ? t('web.bewertung.beleg_aelter')
-        : n.richtung === 'ausgehend' ? fmt(t('web.bewertung.beleg_eigen'), { zeit: nachrichtZeit(n.zeit) })
+        : n.richtung === 'ausgehend' ? fmt(t(kanal === 'mail' ? 'web.bewertung.beleg_eigen_mail' : 'web.bewertung.beleg_eigen'), { zeit: nachrichtZeit(n.zeit) })
           : fmt(t('web.bewertung.beleg_fremd'), { name: wer ?? '', zeit: nachrichtZeit(n.zeit) });
-      const knopf = el('button', { type: 'button', class: 'beleg', text });
+      const knopf = el('button', { type: 'button', class: 'beleg' }, ...(kanal ? [kanalZeichenKlein(kanal)] : []), text);
       knopf.addEventListener('click', () => springen(id));
       return knopf;
     }));
@@ -1295,17 +1321,36 @@ function seiteUnterhaltung(nummer, anNachricht = '') {
   let daten = null;  // Kopf der Unterhaltung, für die Antworten (#120)
   let mitAuszug = false;  // bewertete Unterhaltung: Verlauf als Auszüge (#293)
   let bewertung = null;  // Karte mit der Bewertung (#293)
+  let teile = null;  // Unterhaltungen des Verlaufs der Person (#380), sonst nichts: Gruppen und Rundschreiben stehen für sich
+  const koepfe = new Map();  // Köpfe der anderen Unterhaltungen des Verlaufs, für Antworten auf ihrem Kanal
+  const kanalVon = (n) => teile?.get(n.unterhaltung)?.konto.kanal ?? '';
   const gesendet = new Map();  // Nachricht → Eintrag im Ausgang der eben gesendeten Antwort
-  const antworten = () => antwortenZeigen({ unt: daten, verlauf, geladen: () => geladen, gesendet, springen, neu: neuZeichnen, platz: () => bewertung?.platz })
+  async function koepfeLaden() {
+    const fehlen = [...new Set(geladen.map((n) => n.unterhaltung))].filter((id) => id !== daten.id && !koepfe.has(id));
+    const neue = await Promise.all(fehlen.map((id) => holen(`/api/unterhaltungen/${id}`)));
+    for (const { unterhaltung: u } of neue) koepfe.set(u.id, u);
+  }
+  const antworten = () => koepfeLaden()
+    .then(() => antwortenZeigen({ unt: daten, koepfe, verlauf, geladen: () => geladen, gesendet, springen, neu: neuZeichnen, platz: () => bewertung?.platz }))
     .catch(() => { fehler.fehler(t('web.fehler')); });
+
+  async function verlaufLaden() {
+    const { verlauf: v } = await holen(`/api/unterhaltungen/${nummer}/verlauf`);
+    teile = v.person ? new Map(v.unterhaltungen.map((u) => [u.id, u])) : null;
+    return v;
+  }
 
   async function neuZeichnen() {
     daten = (await holen(`/api/unterhaltungen/${nummer}`)).unterhaltung;
     mitAuszug = !!daten.bewertung;
+    await verlaufLaden();
+    const bisher = geladen[0]?.id;  // so weit zurück wie vorher, damit die beantwortete Stelle bleibt (#380)
+    koepfe.clear();
     geladen = [];
     weiter = null;
     verlauf.replaceChildren();
-    await nachladen(true);
+    await ersteNachrichten();
+    while (teile && weiter && bisher && !geladen.some((n) => n.id === bisher)) await nachladen(false);
     await antworten();
   }
 
@@ -1313,7 +1358,7 @@ function seiteUnterhaltung(nummer, anNachricht = '') {
     original.replaceChildren();
     const mit = geladen.findLast((n) => originalAdresse(n.adresse));
     if (mit) {
-      const mail = wurzel.dataset.kanal === 'mail';
+      const mail = (kanalVon(mit) || wurzel.dataset.kanal) === 'mail';
       original.append(el('a', { class: 'original', href: mit.adresse, rel: ['noopener', 'noreferrer'].join(' '),
         text: t(mail ? 'web.unterhaltung.original_mail' : 'web.unterhaltung.original') }));
     }
@@ -1322,13 +1367,25 @@ function seiteUnterhaltung(nummer, anNachricht = '') {
   async function nachladen(neu) {
     const q = new URLSearchParams({ anzahl: String(NACHRICHTEN_ABSCHNITT) });
     if (!neu && weiter) q.set('vor', weiter);
-    const daten = await holen(`/api/unterhaltungen/${nummer}/nachrichten?` + q);
+    const daten = await holen(`/api/unterhaltungen/${nummer}/${teile ? 'verlauf/' : ''}nachrichten?` + q);
     geladen = [...daten.nachrichten, ...geladen];
-    verlauf.prepend(...daten.nachrichten.map((n) => nachricht(n, mitAuszug)));
+    verlauf.prepend(...daten.nachrichten.map((n) => nachricht(n, mitAuszug, kanalVon(n))));
+    if (teile) faedenSetzen(verlauf, geladen, teile);
     weiter = daten.weiter;
     frueher.hidden = !weiter;
     ersetzen();
     bewertung?.fuellen();
+  }
+
+  // Die jüngsten Nachrichten; im Verlauf so weit zurück, dass von der aufgerufenen Unterhaltung die letzte eingehende
+  // Nachricht (dort wird geantwortet) dabei ist, sonst alle.
+  async function ersteNachrichten() {
+    await nachladen(true);
+    const fehlt = () => {
+      const eigene = geladen.filter((n) => n.unterhaltung === daten.id);
+      return eigene.length < daten.anzahl && !eigene.some((n) => n.richtung === 'eingehend');
+    };
+    while (teile && weiter && fehlt()) await nachladen(false);
   }
 
   // Nach einem Handgriff oder Rückgängig: der Stand vom Dienst, dazu die Liste.
@@ -1366,7 +1423,7 @@ function seiteUnterhaltung(nummer, anNachricht = '') {
       ...(e.text ? [el('p', { text: e.text })] : []),
       el('div', { class: 'belege' }, el('span', { class: 'klein', text: t('web.unterhaltung.beleg') }),
         ...e.belege.map((b) => {
-          const k2 = el('button', { type: 'button', class: 'beleg', text: nachrichtZeit(b.zeit) });
+          const k2 = el('button', { type: 'button', class: 'beleg' }, ...(teile ? [kanalZeichenKlein(wurzel.dataset.kanal)] : []), nachrichtZeit(b.zeit));
           k2.addEventListener('click', () => springen(b.id));
           return k2;
         })),
@@ -1386,7 +1443,7 @@ function seiteUnterhaltung(nummer, anNachricht = '') {
 
   (async () => {
     try {
-      const [u, e] = await Promise.all([holen(`/api/unterhaltungen/${nummer}`), holen(`/api/unterhaltungen/${nummer}/einordnungen`)]);
+      const [u, e, v] = await Promise.all([holen(`/api/unterhaltungen/${nummer}`), holen(`/api/unterhaltungen/${nummer}/einordnungen`), verlaufLaden()]);
       const unt = u.unterhaltung;
       const beteiligte = unt.beteiligte.filter((b) => !b.eigen);
       const andere = beteiligte.map((b) => b.person?.name || b.name || b.wert);
@@ -1394,11 +1451,14 @@ function seiteUnterhaltung(nummer, anNachricht = '') {
       // Namen bekannter Personen führen zu ihrer Seite (Kopf der Unterhaltung).
       const namenListe = () => beteiligte.flatMap((b, i) => [...(i ? [', '] : []), personLink(b.person, el('span', { text: andere[i] }))]);
       wurzel.dataset.kanal = unt.konto.kanal;
-      const ohneTitel = andere.length && titel === andere.join(', ');
-      kopf.append(el('h1', {}, ...(ohneTitel ? namenListe() : [titel])),
+      // Im Verlauf steht die Person als Überschrift; Betreff und weitere Beteiligte stehen an den Mail-Fäden.
+      const ohneTitel = v.person || (andere.length && titel === andere.join(', '));
+      const namen = v.person ? [personLink(v.person, el('span', { text: v.person.name }))] : namenListe();
+      const kanaele = v.person ? kanalNamen([...new Set(v.unterhaltungen.map((x) => x.konto.kanal))]) : t('web.kanal.' + unt.konto.kanal);
+      kopf.append(el('h1', {}, ...(ohneTitel ? namen : [titel])),
         ...(andere.length && !ohneTitel ? [el('p', { class: 'personen' }, ...namenListe())] : []),
-        el('p', { class: 'meta', text: t('web.kanal.' + unt.konto.kanal) + ' · ' + t('web.unterhaltung.art.' + unt.art) }));
-      document.title = titel;
+        el('p', { class: 'meta', text: kanaele + ' · ' + t('web.unterhaltung.art.' + unt.art) }));
+      document.title = v.person?.name ?? titel;
       mitAuszug = !!unt.bewertung;
       // Mit Bewertung von Claude ersetzt deren Karte die älteren Einschätzungen und Zusammenfassungen (#293).
       karten.append(...e.einordnungen.filter((x) => !(unt.bewertung && ['einschaetzung', 'zusammenfassung'].includes(x.art))).map(karte));
@@ -1406,7 +1466,7 @@ function seiteUnterhaltung(nummer, anNachricht = '') {
       handgriffLeiste(leiste, unt, auffrischen);
       if (unt.vorgang?.name) kopf.append(el('p', { class: 'meta' }, el('span', { class: ['marke', 'vorgang'], text: fmt(t('web.marke.vorgang'), { name: unt.vorgang.name }) })));
       if (unt.bewertung) {
-        bewertung = bewertungKarte(unt, { springen, geladen: () => geladen, fehler,
+        bewertung = bewertungKarte(unt, { springen, geladen: () => geladen, kanalVon, fehler,
           leiste,  // die Handgriffe der Unterhaltung stehen in der Karte, nicht doppelt darüber
           verworfen: () => {
             bewertung = null;
@@ -1418,9 +1478,9 @@ function seiteUnterhaltung(nummer, anNachricht = '') {
         karten.prepend(bewertung.karte);
       }
       karten.append(...zusagenAbschnitt((unt.eintraege ?? []).filter((x) => x.art === 'zusage'), fehler,
-        (b) => (b.unterhaltung === unt.id ? (springen(b.id), true) : false)));
+        (b) => (b.unterhaltung === unt.id || teile?.has(b.unterhaltung) ? (springen(b.id), true) : false)));
       daten = unt;
-      await nachladen(true);
+      await ersteNachrichten();
       await antworten();
       if (anNachricht) await springen(anNachricht);
     } catch {
@@ -1617,27 +1677,32 @@ async function antwortenZeigen(c) {
   const platz = c.platz?.();  // Karte mit Bewertung: der Entwurf zur neuesten eingehenden Mail steht dort (#294)
   platz?.replaceChildren();
   const mails = c.geladen();
-  const neueste = mails.findLast((n) => n.richtung === 'eingehend');
-  const ids = (c.unt.entwuerfe ?? []).filter((id) => mails.some((n) => n.id === id));
+  const neueste = mails.findLast((n) => n.unterhaltung === c.unt.id && n.richtung === 'eingehend');
+  // Im Verlauf (#380) gehört jede Nachricht zu ihrer Unterhaltung: Kanal, Konto und Betreff der Antwort kommen von dort.
+  const kopfVon = (n) => c.koepfe?.get(n.unterhaltung) ?? c.unt;
+  const ids = [c.unt, ...(c.koepfe?.values() ?? [])].flatMap((u) => u.entwuerfe ?? []).filter((id) => mails.some((n) => n.id === id));
   const offen = (await Promise.all(ids.map((id) => holen(`/api/nachrichten/${id}/entwuerfe`))))
     .flatMap((l) => l.entwuerfe.filter((e) => e.zustand === 'offen'));
-  const direkt = c.unt.art === 'direkt' && c.unt.konto.kanal === 'mail';
-  const juengste = direkt ? mails.findLast((n) => n.richtung === 'eingehend' && n.von) : null;
+  // „Deine Antwort“ steht unter der neuesten eingehenden Mail der aufgerufenen Unterhaltung und des ganzen Verlaufs.
+  const direkteMail = (n) => n && kopfVon(n).art === 'direkt' && kopfVon(n).konto.kanal === 'mail';
+  const eingehende = mails.filter((n) => n.richtung === 'eingehend' && n.von);
+  const juengste = new Set([eingehende.findLast((n) => n.unterhaltung === c.unt.id), eingehende.at(-1)].filter(direkteMail));
   const stile = new Map();
   const stilVon = async (n) => {
     const pfad = n.von.person ? `/api/personen/${n.von.person.id}/stil` : '/api/stil';
     if (!stile.has(pfad)) stile.set(pfad, holen(pfad).then((d) => d.stil, () => null));
     return stile.get(pfad);
   };
-  for (const n of mails.filter((m) => m.von && (m === juengste || c.gesendet.has(m.id) || offen.some((e) => e.nachricht === m.id)))) {
+  for (const n of mails.filter((m) => m.von && (juengste.has(m) || c.gesendet.has(m.id) || offen.some((e) => e.nachricht === m.id)))) {
+    const cn = { ...c, unt: kopfVon(n) };
     const stil = await stilVon(n);
     const unter = offen.filter((e) => e.nachricht === n.id);
     const inKarte = platz && n === neueste;
     const teile = unter.filter((e) => !(inKarte && e.herkunft === 'claude'))
-      .map((e) => (e.herkunft === 'claude' ? entwurfKarte(c, n, e, stil) : eigeneAntwort(c, n, stil, e)));
-    if (inKarte) platz.append(...unter.filter((e) => e.herkunft === 'claude').map((e) => entwurfKarte(c, n, e, stil)));
+      .map((e) => (e.herkunft === 'claude' ? entwurfKarte(cn, n, e, stil) : eigeneAntwort(cn, n, stil, e)));
+    if (inKarte) platz.append(...unter.filter((e) => e.herkunft === 'claude').map((e) => entwurfKarte(cn, n, e, stil)));
     if (c.gesendet.has(n.id)) teile.unshift(gesendetZeile(c.gesendet.get(n.id)));
-    else if (n === juengste && !unter.length) teile.push(eigeneAntwort(c, n, stil, null));
+    else if (juengste.has(n) && !unter.length) teile.push(eigeneAntwort(cn, n, stil, null));
     c.verlauf.querySelector(`.nachricht[data-id="${n.id}"]`)?.after(...teile);
   }
 }
@@ -2360,11 +2425,60 @@ function akteKontakt(z) {
     el('p', {}, z.text, ' ', akteVerweis({ unterhaltung: z.unterhaltung, zeit: z.zeit }))));
 }
 
-function personAkte(d) {
+// „Stimmt nicht“, „Ändern“, Vorschlag von Claude und frühere Fassungen (#336): Claude überschreibt die Fassung des Betreibers nie.
+function akteEingriffe(id, a, links, verweise, laden) {
+  const fehler = ort();
+  const tun = async (b, ablauf) => {
+    b.disabled = true;
+    fehler.leeren();
+    try {
+      await ablauf();
+      laden();
+    } catch (e) {
+      fehler.fehler(e.meldung || t('web.fehler'));
+      b.disabled = false;
+    }
+  };
+  const knopf = (name, klasse, ablauf) => {
+    const b = el('button', { type: 'button', class: ['knapp', ...klasse], text: t(name) });
+    b.addEventListener('click', () => ablauf(b));
+    return b;
+  };
+  const text = [...(a.wer === 'ich' ? [el('span', { class: 'marke', text: t('web.akte.deine_fassung') })] : []), ...akteText(a.text, verweise)];
+  const normal = () => [...text, el('p', { class: 'akte-knoepfe' },
+    ...(a.zurueck_moeglich ? [knopf('web.akte.stimmt_nicht', [], (b) => tun(b, () => senden(`/api/personen/${id}/akte/zurueck`, { fassung: a.fassung })))] : []),
+    knopf('web.akte.aendern', ['voll'], () => bearbeiten())), fehler];
+  function bearbeiten() {
+    const feld = el('textarea', { rows: '8', maxlength: '6000', 'aria-label': t('web.akte.aendern_titel') });
+    feld.value = a.text;
+    links.replaceChildren(el('h3', { class: 'akte-kopf', text: t('web.akte.aendern_titel') }), feld, el('p', { class: 'akte-knoepfe' },
+      knopf('web.akte.speichern', ['voll'], (b) => tun(b, () => senden(`/api/personen/${id}/akte/aendern`, { text: feld.value, fassung: a.fassung }))),
+      knopf('web.akte.abbrechen', [], () => links.replaceChildren(...normal()))), fehler);
+    feld.focus();
+  }
+  links.replaceChildren(...normal());
+  const v = a.vorschlag;
+  const vorschlag = v && el('div', { class: ['karte', 'akte-karte', 'akte-vorschlag'], 'data-abschnitt': 'vorschlag' },
+    el('h3', { class: 'akte-kopf' }, '✦ ' + fmt(t('web.akte.vorschlag'), { n: a.fassung })), ...akteText(v.zusatz, verweise),
+    el('p', { class: ['klein', 'leise'], text: fmt(t('web.akte.vorschlag_hinweis'), { n: a.fassung + 1 }) }),
+    el('p', { class: 'akte-knoepfe' }, knopf('web.akte.uebernehmen', ['voll'], (b) => tun(b, () => senden(`/api/personen/${id}/akte/vorschlaege/${v.id}/uebernehmen`, {}))),
+      knopf('web.akte.verwerfen', [], (b) => tun(b, () => senden(`/api/personen/${id}/akte/vorschlaege/${v.id}/verwerfen`, {})))));
+  const reihe = (f, gilt) => {
+    const kopf = `${fmt(t('web.akte.fassung'), { n: f.fassung })} · ${nachrichtZeit(f.am)} · ${f.wer === 'ich' ? t('web.akte.du') : 'Claude'}`;
+    return gilt ? el('p', { class: ['akte-fassung', 'gilt'] }, el('b', { text: kopf }), ' · ', t('web.akte.gilt'))
+      : el('details', { class: 'akte-fassung' }, el('summary', { text: kopf }), ...akteText(f.text, verweise));
+  };
+  const fassungen = el('div', { class: ['karte', 'akte-karte'], 'data-abschnitt': 'fassungen' }, el('h3', { class: 'akte-kopf', text: t('web.akte.fassungen') }),
+    reihe(a, true), ...a.fassungen.map((f) => reihe(f, false)));
+  return { vorschlag, fassungen };
+}
+
+function personAkte(d, id, laden) {
   const a = d.akte;
   if (!a && !d.auszuege.length && !d.vorgaenge.length) return [];
   const verweise = new Map((a?.beleg_verweise ?? []).map((v) => [v.nachricht, v]));
   const links = el('div', { class: ['karte', 'akte-karte', 'akte-text'] }, ...(a ? akteText(a.text, verweise) : []));
+  const eingriffe = a ? akteEingriffe(id, a, links, verweise, laden) : {};
   if (d.vorgaenge.length) {
     links.append(el('h3', { class: 'akte-kopf', text: t('web.akte.vorgaenge') }),
       el('p', { class: 'merkmale' }, ...d.vorgaenge.map((v) => el('span', { class: ['marke', 'vorgang'], text: v.name }))));
@@ -2373,7 +2487,9 @@ function personAkte(d) {
     el('ul', { class: 'akte-kontakte' }, ...d.auszuege.slice(0, 5).map(akteKontakt)));
   const fuss = el('p', { class: ['klein', 'leise', 'akte-fuss'] }, '✦ ' + t('web.akte.pflege'),
     ...(a ? [' · ', ...a.beleg_verweise.flatMap((v) => [akteVerweis(v), ' '])] : []));
-  return [el('section', { class: 'akte', 'data-abschnitt': 'akte' }, el('div', { class: 'akte-raster' }, links, rechts), fuss)];
+  return [el('section', { class: 'akte', 'data-abschnitt': 'akte' }, el('div', { class: 'akte-raster' },
+    el('div', { class: 'akte-spalte' }, links, ...(eingriffe.vorschlag ? [eingriffe.vorschlag] : [])),
+    el('div', { class: 'akte-spalte' }, rechts, ...(eingriffe.fassungen ? [eingriffe.fassungen] : []))), fuss)];
 }
 
 // ---- Hinweis an Claude (#353): eine Zeile unter dem Namen -----------------------------------------------------
@@ -2476,7 +2592,7 @@ function seitePerson(id) {
       kopf.textContent = p.name;
       document.title = p.name;
       const einordnungen = personEinordnungen(p, fehler, laden);
-      const teile = [...(p.nicht_fuer_claude ? [] : [personHinweis(id, p, laden)]), ...einordnungen.oben, ...(akte ? personAkte(akte) : []),
+      const teile = [...(p.nicht_fuer_claude ? [] : [personHinweis(id, p, laden)]), ...einordnungen.oben, ...(akte ? personAkte(akte, id, laden) : []),
         personUnterhaltungen(id, p, zuletzt), ...personTermine(kommende, vergangene), personWer(id, p, vorschlag, laden), ...einordnungen.unten,
         ...personStil(id, p, stil, laden, stilZustand), personNotiz(id, p, fehler, laden), ...zusagenAbschnitt((p.eintraege ?? []).filter((e) => e.art === 'zusage'), fehler)];
       const offen = [...wartet.unterhaltungen.map((u) => [u, t('web.eingang.zeichen')]), ...ich.unterhaltungen.map((u) => [u, t('web.person.ich_warte')])];
@@ -4087,8 +4203,13 @@ function zeigen() {
 async function starten() {
   // Ohne Netz bleibt die Seite nicht leer: Sie zeigt „Anmelden“ und, wenn die Texte da sind, den kurzen Fehlertext.
   let gestoert = false;
+  // Beide Abrufe zugleich, je mit Frist: Hängt das Netz, wartet der Start höchstens FRIST_START.
+  const mitFrist = () => ({ signal: AbortSignal.timeout(FRIST_START) });
+  const texteAbruf = fetch('/api/texte', mitFrist());
+  const geraeteAbruf = fetch('/api/anmeldung/geraete', mitFrist());
+  geraeteAbruf.catch(() => {});  // ausgewertet wird er unten
   try {
-    const antwort = await fetch('/api/texte');
+    const antwort = await texteAbruf;
     if (!antwort.ok) throw new Error(String(antwort.status));
     T = await antwort.json();
     setzeTexte(t);
@@ -4098,7 +4219,7 @@ async function starten() {
   }
   await vorrat.zuschneiden().catch(() => {});
   try {
-    const antwort = await fetch('/api/anmeldung/geraete');
+    const antwort = await geraeteAbruf;
     if (antwort.status >= 500) throw new Error(String(antwort.status));  // wie ein Netzfehler: der Vorrat zählt
     angemeldet = antwort.ok;
     if (await abgemeldet(antwort)) await vorrat.loeschen().catch(() => {});
