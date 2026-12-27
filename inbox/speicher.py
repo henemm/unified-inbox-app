@@ -79,6 +79,9 @@ VERTRETUNG_NAME = 80  # Zeichen des Namens einer Vertretung in der Bewertung (#2
 ENTWURF_TEXT = 20_000  # so lang darf der Text eines Entwurfs höchstens sein
 ENTWURF_ANNAHMEN = 20  # so viele Annahmen trägt ein Entwurf höchstens, je höchstens EINORDNUNG_TEXT Zeichen
 ENTWUERFE_JE_TAG = 20  # so viele Entwürfe darf Claude je Kalendertag der Instanzzeit anlegen (Ersetzen zählt mit)
+NACHHOLEN_RESERVE = 5  # davon bleiben immer frei für neue Post: der nachgeholte Bestand nimmt nur, was darüber liegt (#342)
+NACHHOLEN_ABSTAND = 3600  # Sekunden bis zum nächsten Versuch, wenn ein Nachholen keinen Entwurf ergab
+NACHHOLEN_VERSUCHE = 3  # so oft versucht der Lauf es je Mail, dann gibt er auf (die Mail bleibt ohne Entwurf, der Betreiber kann selbst entwerfen lassen)
 
 # Jede Stufe hebt das Schema um eins an (PRAGMA user_version); neue Stufen nur anhängen, eine alte nie ändern.
 SCHEMA = (
@@ -5499,12 +5502,60 @@ class Speicher:
 
     def _entwurf_hoechstzahl(self, db) -> None:
         """Höchstens ENTWUERFE_JE_TAG Entwürfe von Claude je Kalendertag der Instanzzeit."""
+        if self._entwuerfe_heute(db) >= ENTWUERFE_JE_TAG:
+            raise Fehler("tageshoechstzahl", hoechstens=ENTWUERFE_JE_TAG)
+
+    def _entwuerfe_heute(self, db) -> int:
+        """Wie viele Entwürfe Claude am heutigen Kalendertag der Instanzzeit angelegt hat (auch verworfene und ersetzte)."""
         tag = datetime.fromisoformat(_jetzt()[:-1] + "+00:00").astimezone(self.zeitzone).date()
         grenzen = [datetime(t.year, t.month, t.day, tzinfo=self.zeitzone).astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
                    for t in (tag, tag + timedelta(days=1))]
-        if db.execute("SELECT COUNT(*) FROM entwuerfe WHERE herkunft = 'claude' AND zeit >= ? AND zeit < ?",
-                      grenzen).fetchone()[0] >= ENTWUERFE_JE_TAG:
-            raise Fehler("tageshoechstzahl", hoechstens=ENTWUERFE_JE_TAG)
+        return db.execute("SELECT COUNT(*) FROM entwuerfe WHERE herkunft = 'claude' AND zeit >= ? AND zeit < ?", grenzen).fetchone()[0]
+
+    # ---- Bestand „du bist am Zug“ nachholen (#342) ---------------------------------------------------------------------
+
+    def entwurf_nachholen_offen(self, jetzt: str, anzahl: int) -> list[dict]:
+        """Mails, für die der Eingangslauf nachträglich einen Entwurf anlegen soll, neueste zuerst: die geltende Bewertung sagt
+        „du bist am Zug“ und deckt die letzte Nachricht der Unterhaltung ab, die letzte Nachricht ist eine eingehende Mail einer
+        persönlichen Unterhaltung (kein Chat, kein automatischer Absender) und Claude darf sie sehen; es gibt noch keinen Entwurf von
+        Claude dazu (auch keinen verworfenen: was der Betreiber verwarf, legt Claude nicht neu an). Mails, die zuletzt versucht
+        wurden (Abstand) oder die Höchstzahl der Versuche erreicht haben, fehlen. Höchstens `anzahl`, und nie mehr, als das
+        Tageslimit über der Reserve für neue Post noch frei lässt. Je Eintrag {unterhaltung, nachricht}. Keine Neubewertung."""
+        frei = ENTWUERFE_JE_TAG - NACHHOLEN_RESERVE - self._entwuerfe_heute(self.db)
+        if min(anzahl, frei) <= 0:
+            return []
+        sql = ("SELECT u.id AS unterhaltung, n.id AS nachricht, kn.art AS von_art, kn.wert AS von_wert FROM bewertungen b"
+               " JOIN unterhaltungen u ON u.id = b.unterhaltung_id JOIN konten k ON k.id = u.konto_id"
+               " JOIN nachrichten n ON n.id = (SELECT MAX(id) FROM nachrichten WHERE unterhaltung_id = u.id)"
+               " LEFT JOIN kennungen kn ON kn.id = n.absender_id"
+               " WHERE b.stand = 'gilt' AND json_extract(b.antwort, '$.am_zug') = 'du' AND u.art = 'direkt' AND k.kanal = 'mail'"
+               " AND n.richtung = 'eingehend' AND b.bis_nachricht >= n.id"
+               " AND NOT EXISTS (SELECT 1 FROM entwuerfe e WHERE e.nachricht_id = n.id AND e.herkunft = 'claude')" + _FUER_CLAUDE +
+               " ORDER BY n.id DESC")
+        ergebnis = []
+        for z in self.db.execute(sql).fetchall():
+            if not z["von_wert"] or regeln.automatischer_absender(z["von_art"], z["von_wert"]):
+                continue
+            versuch = self.db.execute("SELECT wert FROM app_einstellungen WHERE schluessel = ?", (f"nachholen:{z['nachricht']}",)).fetchone()
+            if versuch:
+                anzahl_versuche, _, zuletzt = versuch[0].partition(";")
+                if int(anzahl_versuche) >= NACHHOLEN_VERSUCHE or (
+                        self._zeit_lesen(jetzt) - self._zeit_lesen(zuletzt)).total_seconds() < NACHHOLEN_ABSTAND:
+                    continue
+            ergebnis.append({"unterhaltung": z["unterhaltung"], "nachricht": z["nachricht"]})
+        return ergebnis[:min(anzahl, frei)]
+
+    def entwurf_nachholen_versuch(self, nachricht: int, jetzt: str) -> None:
+        """Der Eingangslauf vermerkt vor dem Lauf einen Versuch für diese Mail (nur Zahl und Zeitpunkt, kein Verlauf, kein Stand)."""
+        schluessel = f"nachholen:{self._nummer(nachricht)}"
+        alt = self.db.execute("SELECT wert FROM app_einstellungen WHERE schluessel = ?", (schluessel,)).fetchone()
+        wert = f"{int(alt[0].partition(';')[0]) + 1 if alt else 1};{jetzt}"
+        self.db.execute("INSERT INTO app_einstellungen (schluessel, wert, geaendert) VALUES (?, ?, ?)"
+                        " ON CONFLICT (schluessel) DO UPDATE SET wert = excluded.wert, geaendert = excluded.geaendert", (schluessel, wert, jetzt))
+
+    def entwurf_von_claude_da(self, nachricht: int) -> bool:
+        """Liegt zu dieser Mail ein Entwurf von Claude (gleich in welchem Zustand)?"""
+        return bool(self.db.execute("SELECT 1 FROM entwuerfe WHERE nachricht_id = ? AND herkunft = 'claude'", (self._nummer(nachricht),)).fetchone())
 
     def _entwurf_funde(self, db, unterhaltung_id: int, text: str) -> list[dict]:
         """Prüfung nach Regeln; bekannt ist, was bei den Beteiligten, in der Unterhaltung oder in eigenen Mails steht."""
