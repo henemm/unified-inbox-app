@@ -119,14 +119,15 @@ def schwellen():
     return aus
 
 
-def melden(text):
-    """Fehlt eine der drei Angaben, wird nichts gemeldet."""
+def melden(betreff, text, prio="high"):
+    """Meldet über Claude MQ (send.sh <Absender> <Empfänger> <Priorität> <Betreff> <Text>). Nur „high“ geht auch an Telegram.
+    Fehlt eine der vier Angaben, wird nichts gemeldet."""
     e = einstellungen()
-    leitstand, benutzer, programm = (e.get(n) for n in ("LEITSTAND", "MELDE_BENUTZER", "MELDE_PROGRAMM"))
-    if not (leitstand and benutzer and programm):
+    benutzer, programm, absender, empfaenger = (e.get(n) for n in ("MELDE_BENUTZER", "MELDE_PROGRAMM", "MELDE_ABSENDER", "MELDE_EMPFAENGER"))
+    if not (benutzer and programm and absender and empfaenger):
         return False
     try:
-        return subprocess.run(["sudo", "-u", benutzer, "-H", programm, "send", leitstand, text],
+        return subprocess.run(["sudo", "-u", benutzer, "-H", programm, absender, empfaenger, prio, "Beeper-Wächter: " + betreff, text],
                               capture_output=True, timeout=30).returncode == 0
     except (OSError, subprocess.SubprocessError):
         return False
@@ -224,7 +225,7 @@ def anhalten(z, grund):
     aus = systemctl("disable", "--now", DIENST)
     z["angehalten"] = {"zeit": iso(jetzt()), "grund": grund}
     zustand_sichern(z)  # zuerst festhalten, dann melden: Eine Meldung, die scheitert, darf den Vermerk nicht verlieren
-    gesendet = melden(f"Beeper-Wächter (#355) hat angehalten, Grund: {grund}. "
+    gesendet = melden("angehalten", f"Beeper-Wächter (#355) hat angehalten, Grund: {grund}. "
            + ("Beeper Server ist aus" if aus else "ACHTUNG: Beeper Server ließ sich nicht ausschalten") + ", nichts wurde neu verbunden. "
            "Der Wächter tut nichts mehr, bis jemand freigibt. Nächster Schritt: Lage prüfen, der Betreiber entscheidet.")
     z["angehalten"]["gemeldet"] = bool(gesendet)
@@ -250,11 +251,13 @@ def lauf(wert):
     if not systemctl("is-active", DIENST):
         wert["hinweis"] = "dienst-aus"
         if not z.get("aus_gemeldet"):
-            melden("Beeper-Wächter (#355): Beeper Server läuft nicht. Der Wächter startet nichts neu.")
+            melden("Beeper Server läuft nicht", "Beeper-Wächter (#355): Beeper Server läuft nicht. Der Wächter startet nichts neu.")
             z["aus_gemeldet"] = True
         zustand_sichern(z)
         vermerken(wert)
         return False
+    if z.get("aus_gemeldet"):
+        melden("Beeper Server läuft wieder", "Beeper-Wächter (#355): Beeper Server läuft wieder. Störung vorbei.", "low")
     z["aus_gemeldet"] = False
     grund, still = None, {}
     try:
@@ -263,17 +266,21 @@ def lauf(wert):
         schwelle, aktiv = schwellen(), aktivitaet(tok)
         wert["alter_h"] = {n: None if t is None else round((jetzt() - t).total_seconds() / 3600, 1) for n, t in aktiv.items()}
         still = {n: a is None or a > schwelle[n] for n, a in wert["alter_h"].items()}
+        if z.get("abgelehnt_gemeldet"):
+            melden("Zugang wieder angenommen", "Beeper-Wächter (#355): Beeper nimmt den gespeicherten Zugang wieder an. Störung vorbei.", "low")
+        if z.get("fehler_folge", 0) >= 6:
+            melden("Beeper Server wieder erreichbar", "Beeper-Wächter (#355): Der Wächter erreicht Beeper Server wieder. Störung vorbei.", "low")
         z["fehler_folge"], z["abgelehnt_gemeldet"] = 0, False
     except ZugangAbgelehnt:
         wert["fehler"] = "zugang-abgelehnt"
         if not z.get("abgelehnt_gemeldet"):
-            melden("Beeper-Wächter (#355): Beeper lehnt den gespeicherten Zugang ab. Nichts angehalten, nichts neu verbunden.")
+            melden("Zugang abgelehnt", "Beeper-Wächter (#355): Beeper lehnt den gespeicherten Zugang ab. Nichts angehalten, nichts neu verbunden.")
             z["abgelehnt_gemeldet"] = True
     except Exception as e:  # noqa: BLE001
         wert["fehler"] = type(e).__name__
         z["fehler_folge"] = z.get("fehler_folge", 0) + 1
         if z["fehler_folge"] == 6:
-            melden("Beeper-Wächter (#355): Der Wächter erreicht Beeper Server seit 30 Minuten nicht. Nichts angehalten.")
+            melden("Beeper Server nicht erreichbar", "Beeper-Wächter (#355): Der Wächter erreicht Beeper Server seit 30 Minuten nicht. Nichts angehalten.")
     hart, abmeldung = protokoll_treffer(z)
     wert["treffer"] = {"warnung": hart, "abmeldung": abmeldung}
     if abmeldung:
@@ -287,11 +294,13 @@ def lauf(wert):
     else:
         gemeldet = z.setdefault("still", {})
         for n, ist in still.items():
+            if gemeldet.get(n) and not ist:
+                melden(f"{NAMEN[n]} wieder aktiv", f"Beeper-Wächter (#355): {NAMEN[n]} ist wieder aktiv. Stille vorbei.", "low")
             if ist and not gemeldet.get(n):
                 alter = wert["alter_h"][n]
-                melden(f"Beeper-Wächter (#355): {NAMEN[n]} ist still"
+                melden(f"{NAMEN[n]} ist still", f"Beeper-Wächter (#355): {NAMEN[n]} ist still"
                        + (f" seit {alter:g} Stunden" if alter is not None else ": kein Chat gefunden")
-                       + f" (Schwelle {schwellen()[n]:g} Stunden). Nichts angehalten, nichts neu verbunden.")
+                       + f" (Schwelle {schwellen()[n]:g} Stunden). Nichts angehalten, nichts neu verbunden.", "normal")
             gemeldet[n] = ist
     zustand_sichern(z)
     vermerken(wert)
@@ -311,7 +320,8 @@ def herzschlag(wert):
 def freigeben():
     """Hebt nur den Vermerk „angehalten“ auf. Beeper Server wird dabei nicht gestartet und nichts verbunden."""
     z = zustand_laden()
-    z.pop("angehalten", None)
+    if z.pop("angehalten", None):
+        melden("freigegeben", "Beeper-Wächter (#355): Der Wächter wurde freigegeben und wacht wieder. Beeper Server wurde dabei nicht gestartet.", "low")
     zustand_sichern(z)
 
 
