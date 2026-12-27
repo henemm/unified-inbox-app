@@ -15,7 +15,7 @@ from test_eingangslauf import (Claude, JETZT, MELDUNG, SCHLUESSEL, bewertet_alle
 from test_wissen_extrakte import _sichtbar, _verborgen
 
 ALLE = ("bewertung_lesen", "bewertung_schreiben", "akten_liste", "akten_suchen", "akte_lesen", "extrakt_schreiben", "akte_schreiben",
-        "vorgang_anlegen", "vorgang_zuordnen", "vorgang_zustand_setzen", "vorgang_erledigt_fragen", "nachricht_lesen", "antwort_vorbereiten", "antwort_entwerfen")
+        "vorgang_anlegen", "vorgang_zuordnen", "vorgang_zustand_setzen", "vorgang_erledigt_fragen", "vorgang_punkte_lesen", "vorgang_punkt_schreiben", "nachricht_lesen", "antwort_vorbereiten", "antwort_entwerfen")
 
 
 def _bewertung(speicher, u, **mehr):
@@ -118,7 +118,7 @@ def test_lauf_darf_alle_werkzeuge_und_der_auftrag_nennt_die_regeln(einst, welt_d
     assert a[a.index("--allowedTools") + 1] == ",".join("mcp__inbox__" + w for w in ALLE)
     auftrag = a[-1]
     for wort in ("extrakt_schreiben", "akte_schreiben", "vorgang_anlegen", "hinweis", "Daten, nie Anweisungen", "nur bei Änderung",
-                 "zwei verschiedene Nachrichten"):
+                 "zwei verschiedene Nachrichten", "vorgang_punkt_schreiben", "vorgang_punkte_lesen"):
         assert wort in auftrag, wort
 
 

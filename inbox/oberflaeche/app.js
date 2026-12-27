@@ -1044,34 +1044,63 @@ function wann(iso) {
 const kennungName = (art) => (art === 'telefon' ? t('web.kennung.telefon') : t('web.kanal.' + art));
 const kanalNamen = (liste) => liste.map((k) => t('web.kanal.' + k)).join(', ');
 
+// Ein Leseabruf bis zur Antwort samt Inhalt, höchstens FRIST_ANFRAGE (#435). Eine Antwort des Dienstes heißt: das Netz ist da.
+// Seine Fehler tragen `dienst`; alles andere (kein Netz, Frist um, Webserver ohne Dienst) ist ein Netzfehler.
+async function lesen(pfad) {
+  const antwort = await fetch(pfad, { signal: AbortSignal.timeout(FRIST_ANFRAGE) });
+  // 502 bis 504 kommen vom Webserver, nicht vom Dienst: wie ein Netzfehler, kein Beleg, dass er wieder antwortet.
+  const dienst = antwort.status < 502 || antwort.status > 504;
+  if (ohneNetz && dienst) netzDa();
+  if (!antwort.ok) {
+    if (await abgemeldet(antwort)) abmeldenAufDiesemGeraet();
+    throw Object.assign(new Error(String(antwort.status)), { dienst });
+  }
+  return antwort.json();
+}
+
+// Ob ein Abruf binnen `ms` fertig ist, gelungen oder nicht; er läuft so oder so weiter (#435, wie `answerSoon` in Kotoba).
+function rechtzeitig(abruf, ms) {
+  let uhr;
+  const frist = new Promise((fertig) => { uhr = setTimeout(() => fertig(false), ms); });
+  return Promise.race([abruf.then(() => true, () => true), frist]).finally(() => clearTimeout(uhr));
+}
+
 async function holen(pfad) {
-  let antwort;
+  const abruf = lesen(pfad);
+  abruf.catch(() => {});  // scheitert er erst, nachdem der Vorrat zählte, wartet niemand mehr auf ihn
+  // Ohne Netz nur GEDULD lang, dann der Vorrat (#391). Der Abruf läuft weiter: Antwortet der Dienst später, ist die App
+  // wieder am Netz (#435); vorher brach die Frist ihn ab, und ein langsamer Dienst holte die App nie zurück.
+  if (ohneNetz && !(await rechtzeitig(abruf, GEDULD))) {
+    const daten = await vorrat.lesen(pfad);
+    if (daten) return daten;
+  }
   try {
-    // Ohne Netz nur kurz warten (#391): Hängt das Netz, kommt die Seite aus dem Vorrat statt nie.
-    antwort = await fetch(pfad, ohneNetz ? { signal: AbortSignal.timeout(FRIST_OHNE_NETZ) } : {});
+    return await abruf;
   } catch (f) {
     // Nur bei einem Netzfehler, nie bei einer Antwort des Dienstes: dieselbe Antwort aus dem Vorrat, wo es sie gibt (#57).
     // Ohne Vorrat (kein Stand) bleibt es beim Fehler.
+    if (f.dienst) throw f;
     const daten = await vorrat.lesen(pfad);
     if (!daten) throw f;
     netzWeg();
     return daten;
   }
-  if (ohneNetz) netzDa();  // eine Antwort heißt: das Netz ist wieder da
-  if (!antwort.ok) {
-    if (await abgemeldet(antwort)) abmeldenAufDiesemGeraet();
-    throw new Error(String(antwort.status));
-  }
-  return antwort.json();
 }
 
 // ---- Vorrat auf dem Gerät (#57): Abgleich, Löschregeln, ohne Netz ----------------------------------------------
 
 let ohneNetz = false;
-// Fristen bis zur ersten Antwort (#391): Beim Start entscheidet die Frist, ob die App aus dem Vorrat startet; ohne Netz
-// versucht jeder Abruf es weiter, aber nur kurz, damit eine Antwort die App wieder ans Netz holt.
+// Verbindung wie in Hennings erprobten Web-Apps (#391, #435): Ein Leseabruf gilt nach FRIST_ANFRAGE samt Inhalt als gescheitert
+// (Kotoba). Beim Start (FRIST_START) und ohne Netz (GEDULD) wartet die Seite nur kurz und nimmt dann den Vorrat; der Abruf läuft
+// weiter, und eine späte Antwort holt die App wieder ans Netz (Kotoba). Ohne Netz fragt sie alle PRUEF_TAKT nach, solange die
+// Seite sichtbar ist (Gregor), und sofort, wenn die Person zu ihr zurückkehrt. Zurück ans Netz nur mit einer Antwort des Dienstes,
+// nie auf das Ereignis `online` allein: Das meldet nur eine Netzschnittstelle, keinen erreichbaren Dienst (Gregor).
 const FRIST_START = 4000;
-const FRIST_OHNE_NETZ = 2000;
+const GEDULD = 2000;
+const FRIST_ANFRAGE = 10000;
+const PRUEF_TAKT = 15000;
+let pruefUhr;
+let pruefLaeuft = false;
 let abmeldend = false; // vom Löschen vor dem Abmelden bis zur Antwort: kein Abgleich legt den Vorrat neu an
 const SPERRBAR = '#app button.knapp:not(.zahl), #app button.knopf, #app button.schalter';
 
@@ -1083,6 +1112,11 @@ async function abgemeldet(antwort) {
 }
 
 async function abmeldenAufDiesemGeraet() {
+  // Die Antwort des Dienstes belegt das Netz: kein „Ohne Netz“ und keine Nachfrage mehr über der Anmeldung (#435).
+  ohneNetz = false;
+  clearTimeout(pruefUhr);
+  pruefUhr = undefined;
+  leisteLeeren('netz');
   await vorrat.loeschen().catch(() => {});
   angemeldet = false;
   history.replaceState(null, '', '#/anmelden');
@@ -1096,16 +1130,47 @@ function sperrenAlle() {
 async function netzWeg() {
   if (ohneNetz) return;
   ohneNetz = true;
+  pruefenPlanen();
   sperrenAlle();
   const m = await vorrat.meta();
   if (ohneNetz) leisteSetzen('netz', { text: fmt(t('web.hinweis.ohne_netz'), { zeit: m ? nachrichtZeit(m.zeit) : '' }) });
 }
 
 function netzDa() {
+  // Meldet das Gerät selbst kein Netz, stammt die Antwort von einer Anfrage davor: weiter ohne Netz (Gregor #3788).
+  if (navigator.onLine === false) return;
   ohneNetz = false;
+  clearTimeout(pruefUhr);
+  pruefUhr = undefined;
   leisteLeeren('netz');
   for (const b of document.querySelectorAll('#app [data-gesperrt]')) entsperren(b);
   abgleichen();
+}
+
+// Ohne Netz im Takt nachfragen, ob der Dienst wieder antwortet (#435): Bei schwachem oder gefiltertem Netz kommt das Ereignis
+// `online` oft nie, und die Person soll nicht neu laden müssen. Eine verborgene Seite fragt nicht; sie prüft beim Zurückkehren.
+function pruefenPlanen() {
+  if (pruefUhr || !ohneNetz) return;
+  pruefUhr = setTimeout(() => {
+    pruefUhr = undefined;
+    if (document.visibilityState === 'visible') pruefen();
+  }, PRUEF_TAKT);
+}
+
+async function pruefen() {
+  if (!ohneNetz || pruefLaeuft) return;
+  pruefLaeuft = true;
+  try {
+    // Klein und nur lesend: der Stand-Zähler. Nur eine gelungene Antwort holt die App ans Netz.
+    const antwort = await fetch('/api/stand', { signal: AbortSignal.timeout(FRIST_ANFRAGE) });
+    if (await abgemeldet(antwort)) return abmeldenAufDiesemGeraet();
+    if (antwort.ok && ohneNetz) netzDa();
+  } catch {
+    // weiter ohne Netz
+  } finally {
+    pruefLaeuft = false;
+  }
+  pruefenPlanen();
 }
 
 // Im Hintergrund: gleicher Stand ändert nur den Zeitpunkt, ein Schnappschuss ersetzt den Vorrat ganz oder gar nicht.
@@ -2461,7 +2526,7 @@ function akteKontakt(z) {
 }
 
 // „Stimmt nicht“, „Ändern“, Vorschlag von Claude und frühere Fassungen (#336): Claude überschreibt die Fassung des Betreibers nie.
-function akteEingriffe(id, a, links, verweise, laden) {
+function akteEingriffe(basis, a, links, verweise, laden, darstellen = (x) => akteText(x.text, verweise)) {
   const fehler = ort();
   const tun = async (b, ablauf) => {
     b.disabled = true;
@@ -2479,15 +2544,15 @@ function akteEingriffe(id, a, links, verweise, laden) {
     b.addEventListener('click', () => ablauf(b));
     return b;
   };
-  const text = [...(a.wer === 'ich' ? [el('span', { class: 'marke', text: t('web.akte.deine_fassung') })] : []), ...akteText(a.text, verweise)];
+  const text = [...(a.wer === 'ich' ? [el('span', { class: 'marke', text: t('web.akte.deine_fassung') })] : []), ...darstellen(a)];
   const normal = () => [...text, el('p', { class: 'akte-knoepfe' },
-    ...(a.zurueck_moeglich ? [knopf('web.akte.stimmt_nicht', [], (b) => tun(b, () => senden(`/api/personen/${id}/akte/zurueck`, { fassung: a.fassung })))] : []),
+    ...(a.zurueck_moeglich ? [knopf('web.akte.stimmt_nicht', [], (b) => tun(b, () => senden(`${basis}/akte/zurueck`, { fassung: a.fassung })))] : []),
     knopf('web.akte.aendern', ['voll'], () => bearbeiten())), fehler];
   function bearbeiten() {
     const feld = el('textarea', { rows: '8', maxlength: '6000', 'aria-label': t('web.akte.aendern_titel') });
     feld.value = a.text;
     links.replaceChildren(el('h3', { class: 'akte-kopf', text: t('web.akte.aendern_titel') }), feld, el('p', { class: 'akte-knoepfe' },
-      knopf('web.akte.speichern', ['voll'], (b) => tun(b, () => senden(`/api/personen/${id}/akte/aendern`, { text: feld.value, fassung: a.fassung }))),
+      knopf('web.akte.speichern', ['voll'], (b) => tun(b, () => senden(`${basis}/akte/aendern`, { text: feld.value, fassung: a.fassung }))),
       knopf('web.akte.abbrechen', [], () => links.replaceChildren(...normal()))), fehler);
     feld.focus();
   }
@@ -2496,8 +2561,8 @@ function akteEingriffe(id, a, links, verweise, laden) {
   const vorschlag = v && el('div', { class: ['karte', 'akte-karte', 'akte-vorschlag'], 'data-abschnitt': 'vorschlag' },
     el('h3', { class: 'akte-kopf' }, '✦ ' + fmt(t('web.akte.vorschlag'), { n: a.fassung })), ...akteText(v.zusatz, verweise),
     el('p', { class: ['klein', 'leise'], text: fmt(t('web.akte.vorschlag_hinweis'), { n: a.fassung + 1 }) }),
-    el('p', { class: 'akte-knoepfe' }, knopf('web.akte.uebernehmen', ['voll'], (b) => tun(b, () => senden(`/api/personen/${id}/akte/vorschlaege/${v.id}/uebernehmen`, {}))),
-      knopf('web.akte.verwerfen', [], (b) => tun(b, () => senden(`/api/personen/${id}/akte/vorschlaege/${v.id}/verwerfen`, {})))));
+    el('p', { class: 'akte-knoepfe' }, knopf('web.akte.uebernehmen', ['voll'], (b) => tun(b, () => senden(`${basis}/akte/vorschlaege/${v.id}/uebernehmen`, {}))),
+      knopf('web.akte.verwerfen', [], (b) => tun(b, () => senden(`${basis}/akte/vorschlaege/${v.id}/verwerfen`, {})))));
   const reihe = (f, gilt) => {
     const kopf = `${fmt(t('web.akte.fassung'), { n: f.fassung })} · ${nachrichtZeit(f.am)} · ${f.wer === 'ich' ? t('web.akte.du') : 'Claude'}`;
     return gilt ? el('p', { class: ['akte-fassung', 'gilt'] }, el('b', { text: kopf }), ' · ', t('web.akte.gilt'))
@@ -2513,7 +2578,7 @@ function personAkte(d, id, laden) {
   if (!a && !d.auszuege.length && !d.vorgaenge.length) return [];
   const verweise = new Map((a?.beleg_verweise ?? []).map((v) => [v.nachricht, v]));
   const links = el('div', { class: ['karte', 'akte-karte', 'akte-text'] }, ...(a ? akteText(a.text, verweise) : []));
-  const eingriffe = a ? akteEingriffe(id, a, links, verweise, laden) : {};
+  const eingriffe = a ? akteEingriffe('/api/personen/' + id, a, links, verweise, laden) : {};
   if (d.vorgaenge.length) {
     links.append(el('h3', { class: 'akte-kopf', text: t('web.akte.vorgaenge') }),
       el('p', { class: 'merkmale' }, ...d.vorgaenge.map((v) => el('span', { class: ['marke', 'vorgang'], text: v.name }))));
@@ -3903,6 +3968,29 @@ function vorgangZeitleiste(e, herausnehmen) {
     ...(e.zuordnung ? [el('p', { class: ['klein', 'zuordnung-grund'], text: e.zuordnung.grund })] : []), nicht));
 }
 
+// Unterlagen und Termine am Vorgang (#424): nur lesend, jede Zeile mit Beleg; ohne Eintrag fehlt der Abschnitt.
+function vorgangUnterlage(x) {
+  const wer = x.richtung === 'ausgehend' || x.von?.eigen ? t('web.beleg.dir') : (x.von?.person?.name || x.von?.name || x.von?.wert || '');
+  return el('li', {}, kanalKachel(x.kanal), el('div', {}, el('p', { class: 'titel', text: x.name }),
+    el('p', { class: 'nebenzeile' }, [wer, wann(x.zeit)].filter(Boolean).join(' · ') + ' ',
+      el('a', { class: 'beleg', href: belegAdresse(x.nachricht, x.unterhaltung), text: t('web.vorgaenge.beleg') }))));
+}
+
+function vorgangTermin(x) {
+  const zeit = x.ganztags ? t('web.termine.ganztags') : uhr(terminBeginn(x));
+  return el('li', {}, el('a', { class: 'termin', href: '#/termine/' + x.id },
+    el('span', { class: 'zeit', text: kurzTag(terminBeginn(x)) }),
+    el('div', {}, el('p', { class: 'titel', text: x.titel }), el('p', { class: 'herkunft', text: [zeit, x.ort].filter(Boolean).join(' · ') }))),
+  el('a', { class: 'beleg', href: belegAdresse(x.nachricht, x.unterhaltung), text: t('web.vorgaenge.beleg') }));
+}
+
+function vorgangAbschnitte(v) {
+  const abschnitt = (name, titel, liste, zeile, klasse) => (liste?.length
+    ? [el('section', { 'data-abschnitt': name }, el('h2', { text: t(titel) }), el('ul', { class: klasse }, ...liste.map(zeile)))] : []);
+  return [...abschnitt('unterlagen', 'web.vorgaenge.unterlagen', v.unterlagen, vorgangUnterlage, 'vorgang-unterlagen'),
+    ...abschnitt('termine', 'web.vorgaenge.termine', v.termine, vorgangTermin, ['termine', 'vorgang-termine'])];
+}
+
 // ---- Vorgänge pflegen (#335, Entwurf A aus #296): Vorschlagskarte, Menü „⋯“, Umbenennen und Zusammenlegen -------------------
 // Zusammengelegt wird nur nach einem Tipp und der Rückfrage mit den Folgen; Namen und Texte kommen nur über textContent.
 
@@ -4029,20 +4117,86 @@ function vorschlagKarte(p, vorgaenge, fertig, fehler) {
     el('div', { class: 'knoepfe' }, zusammen, getrennt));
 }
 
-function vorgangDetail(v, menue, herausnehmen) {
+const PUNKT_ARTEN = ['vereinbart', 'offen'];
+// „Vereinbart“ und „Offen“ (#423): Zeilen von Claude mit Beleg, „Stimmt nicht“, „Ändern“ und früheren Fassungen; Texte nur über textContent.
+function punktBelege(p) {
+  return p.verweise.map((x) => el('a', { class: 'beleg', href: belegAdresse(x.nachricht, x.unterhaltung), text: t('web.vorgaenge.beleg') }));
+}
+
+function punktFassung(f) {
+  const kopf = `${fmt(t('web.akte.fassung'), { n: f.fassung })} · ${nachrichtZeit(f.am)} · ${f.wer === 'ich' ? t('web.akte.du') : 'Claude'}`;
+  return el('p', { class: 'punkt-fassung' }, el('b', { text: kopf }), ' · ', f.text);
+}
+
+function punktZeile(p, neuLaden) {
+  const fehler = ort();
+  const tun = async (b, ablauf) => {
+    b.disabled = true;
+    fehler.leeren();
+    try {
+      await ablauf();
+      neuLaden();
+    } catch (e) {
+      fehler.fehler(e.meldung || t('web.fehler'));
+      b.disabled = false;
+    }
+  };
+  const knopf = (name, klasse, ablauf) => {
+    const b = el('button', { type: 'button', class: ['knapp', ...klasse], text: t(name) });
+    b.addEventListener('click', () => ablauf(b));
+    return b;
+  };
+  const basis = `/api/vorgaenge/${p.vorgang}/punkte/${p.punkt}`;
+  const frist = p.frist && el('span', { class: ['marke', 'punkt-frist'], text: p.art === 'vereinbart'
+    ? fmt(t('web.vorgaenge.zugesagt_bis'), { tag: kurzTag(tagVon(p.frist)) }) : kurzTag(tagVon(p.frist)) });
+  const li = el('li', { 'data-punkt': p.punkt });
+  const normal = () => li.replaceChildren(
+    el('p', { class: 'punkt-text' }, ...(p.wer === 'ich' ? [el('span', { class: 'marke', text: t('web.akte.deine_fassung') }), ' '] : []), p.text,
+      ...(frist ? [' ', frist] : []), ' ', ...punktBelege(p).flatMap((a) => [a, ' '])),
+    el('p', { class: 'akte-knoepfe' },
+      ...(p.zurueck_moeglich ? [knopf('web.akte.stimmt_nicht', [], (b) => tun(b, () => senden(basis + '/zurueck', { fassung: p.fassung })))] : []),
+      knopf('web.akte.aendern', ['voll'], () => bearbeiten())), fehler,
+    ...(p.fassungen.length ? [el('details', { class: 'akte-fassung' },
+      el('summary', { text: `${fmt(t('web.akte.fassung'), { n: p.fassung })} · ${t('web.akte.gilt')}` }), ...p.fassungen.map(punktFassung))] : []));
+  function bearbeiten() {
+    const feld = el('textarea', { rows: '3', maxlength: '500', 'aria-label': t('web.akte.aendern_titel') });
+    feld.value = p.text;
+    li.replaceChildren(feld, el('p', { class: 'akte-knoepfe' },
+      knopf('web.akte.speichern', ['voll'], (b) => tun(b, () => senden(basis + '/aendern', { text: feld.value, fassung: p.fassung }))),
+      knopf('web.akte.abbrechen', [], () => normal())), fehler);
+    feld.focus();
+  }
+  normal();
+  return li;
+}
+
+function vorgangPunkte(v, neuLaden) {
+  return PUNKT_ARTEN.flatMap((art) => {
+    const zeilen = (v.punkte ?? []).filter((p) => p.art === art);
+    return zeilen.length ? [el('section', { 'data-abschnitt': art }, el('h2', {}, el('span', { 'aria-hidden': 'true', text: '✦ ' }), t('web.vorgaenge.' + art)),
+      el('ul', { class: 'vorgang-punkte' }, ...zeilen.map((p) => punktZeile({ ...p, vorgang: v.id }, neuLaden))))] : [];
+  });
+}
+function vorgangDetail(v, menue, herausnehmen, neuLaden = () => {}) {
   const beteiligte = v.beteiligte.map((p) => p.name);
   const unterhaltungVon = new Map(v.zeitleiste.map((e) => [e.nachricht, e.unterhaltung]));
   const belegLinks = v.akte ? v.akte.belege.filter((n) => unterhaltungVon.has(n)).map((n) =>
     el('a', { class: 'beleg', href: belegAdresse(n, unterhaltungVon.get(n)), text: t('web.vorgaenge.beleg') })) : [];
-  const stand = v.akte
-    ? el('section', { class: ['karte', 'stand'], 'data-abschnitt': 'stand' }, el('h2', { text: t('web.vorgaenge.stand_heute') }), ...akteZeilen(v.akte.text,
-      belegLinks.length ? [el('p', { class: 'belege' }, t('web.vorgaenge.belege') + ' ', ...belegLinks.flatMap((l, i) => (i ? [' ', l] : [l])))] : []))
-    : el('section', { class: ['karte', 'stand'], 'data-abschnitt': 'stand' }, el('p', { class: 'leise', text: t('web.vorgaenge.keine_akte') }));
+  const stand = el('section', { class: ['karte', 'stand'], 'data-abschnitt': 'stand' });
+  let eingriffe = {};
+  if (v.akte) {
+    const inhalt = el('div', { class: 'akte-inhalt' });
+    const zeilen = (x) => akteZeilen(x.text, x === v.akte && belegLinks.length
+      ? [el('p', { class: 'belege' }, t('web.vorgaenge.belege') + ' ', ...belegLinks.flatMap((l, i) => (i ? [' ', l] : [l])))] : []);
+    eingriffe = akteEingriffe('/api/vorgaenge/' + v.id, v.akte, inhalt, new Map(v.akte.beleg_verweise.map((x) => [x.nachricht, x])), neuLaden, zeilen);
+    stand.append(el('h2', { text: t('web.vorgaenge.stand_heute') }), inhalt);
+  } else stand.append(el('p', { class: 'leise', text: t('web.vorgaenge.keine_akte') }));
   return [el('div', { class: 'vorgang-kopf' }, el('h1', { tabindex: '-1', text: v.name }), menue),
     el('p', { class: 'klein', text: [fmt(t('web.vorgaenge.angelegt'), { datum: tagKurz(v.angelegt) }),
       ...(beteiligte.length ? [fmt(t('web.vorgaenge.beteiligte'), { namen: beteiligte.join(', ') })] : [])].join(' · ') }),
     ...(v.fuer_claude ? [] : [el('p', { class: 'klein', text: t('web.vorgaenge.nicht_fuer_claude') })]),
-    stand,
+    stand, ...(eingriffe.vorschlag ? [eingriffe.vorschlag] : []), ...(eingriffe.fassungen ? [eingriffe.fassungen] : []),
+    ...vorgangPunkte(v, neuLaden), ...vorgangAbschnitte(v),
     el('section', { 'data-abschnitt': 'zeitleiste' }, el('h2', { text: t('web.vorgaenge.zeitleiste') }),
       v.zeitleiste.length ? el('ul', { class: 'vorgang-zeitleiste' }, ...v.zeitleiste.map((e) => vorgangZeitleiste(e, () => herausnehmen(v.id, e.nachricht))))
         : el('p', { class: 'leise', text: t('web.vorgaenge.zeitleiste_leer') }))];
@@ -4072,7 +4226,7 @@ function seiteVorgaenge(nummer) {
     try {
       const { vorgang } = await holen('/api/vorgaenge/' + id);
       if (gewaehlt !== String(id)) return;  // inzwischen ein anderer gewählt
-      detail.replaceChildren(zurueck, ...vorgangDetail(vorgang, vorgangMenue(vorgang, alle.filter((v) => v.id !== vorgang.id), geaendert), herausnehmen));
+      detail.replaceChildren(zurueck, ...vorgangDetail(vorgang, vorgangMenue(vorgang, alle.filter((v) => v.id !== vorgang.id), geaendert), herausnehmen, () => geaendert(vorgang.id)));
       document.title = vorgang.name;
       fehler.leeren();
       // Geöffnet: ab jetzt zählt „neu“ von hier an; nur in der Inbox gemerkt, an den Quellen wird nichts markiert.
@@ -4251,10 +4405,11 @@ async function starten() {
   // Ohne Netz bleibt die Seite nicht leer: Sie zeigt „Anmelden“ und, wenn die Texte da sind, den kurzen Fehlertext.
   let gestoert = false;
   // Beide Abrufe zugleich, je mit Frist: Hängt das Netz, wartet der Start höchstens FRIST_START.
-  const mitFrist = () => ({ signal: AbortSignal.timeout(FRIST_START) });
-  const texteAbruf = fetch('/api/texte', mitFrist());
-  const geraeteAbruf = fetch('/api/anmeldung/geraete', mitFrist());
+  // Die Anmeldung wartet nur FRIST_START, läuft aber bis FRIST_ANFRAGE weiter: Antwortet sie später, zählt sie doch (#435).
+  const texteAbruf = fetch('/api/texte', { signal: AbortSignal.timeout(FRIST_START) });
+  const geraeteAbruf = fetch('/api/anmeldung/geraete', { signal: AbortSignal.timeout(FRIST_ANFRAGE) });
   geraeteAbruf.catch(() => {});  // ausgewertet wird er unten
+  const geraeteRechtzeitig = rechtzeitig(geraeteAbruf, FRIST_START);  // die Frist zählt ab der Anfrage
   try {
     const antwort = await texteAbruf;
     if (!antwort.ok) throw new Error(String(antwort.status));
@@ -4265,7 +4420,10 @@ async function starten() {
     gestoert = true;
   }
   await vorrat.zuschneiden().catch(() => {});
+  let spaet = false;
   try {
+    spaet = !(await geraeteRechtzeitig);
+    if (spaet) throw new Error('frist');
     const antwort = await geraeteAbruf;
     if (antwort.status >= 500) throw new Error(String(antwort.status));  // wie ein Netzfehler: der Vorrat zählt
     angemeldet = antwort.ok;
@@ -4276,9 +4434,17 @@ async function starten() {
     angemeldet = Boolean(await vorrat.meta());
     if (angemeldet) netzWeg();
   }
+  // Die späte Antwort der Anmeldung (#435): angemeldet holt sie die App wieder ans Netz, abgemeldet meldet sie hier ab.
+  if (spaet && angemeldet) {
+    geraeteAbruf.then(async (antwort) => {
+      if (await abgemeldet(antwort)) abmeldenAufDiesemGeraet();
+      else if (antwort.ok && ohneNetz) netzDa();
+    }, () => {});
+  }
   addEventListener('hashchange', zeigen);
   addEventListener('resize', leistePruefen);
-  addEventListener('online', netzDa);
+  addEventListener('online', pruefen);  // nur ein Anlass zu fragen, kein Beleg für den Dienst (#435)
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') pruefen(); });
   new MutationObserver(() => { if (ohneNetz) sperrenAlle(); }).observe(document.getElementById('app'), { childList: true, subtree: true });
   zeigen();
   const fehler = document.querySelector('.ortzeile');

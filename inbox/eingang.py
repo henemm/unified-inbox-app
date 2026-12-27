@@ -35,7 +35,7 @@ from .regeln import Fehler
 from .speicher import Speicher
 
 WERKZEUGE = ("bewertung_lesen", "bewertung_schreiben", "akten_liste", "akten_suchen", "akte_lesen", "extrakt_schreiben", "akte_schreiben",
-             "vorgang_anlegen", "vorgang_zuordnen", "vorgang_zustand_setzen", "vorgang_erledigt_fragen", "nachricht_lesen",
+             "vorgang_anlegen", "vorgang_zuordnen", "vorgang_zustand_setzen", "vorgang_erledigt_fragen", "vorgang_punkte_lesen", "vorgang_punkt_schreiben", "nachricht_lesen",
              "antwort_vorbereiten", "antwort_entwerfen")  # die letzten zwei: Entwurf vorab (#294), nur der Einzellauf
 WERKZEUGE_SAMMELN = WERKZEUGE[:2]  # Rundschreiben: nur bewerten, kein Schreiben ins Wissen
 WERKZEUGE_NACHHOLEN = ("antwort_vorbereiten", "antwort_entwerfen")  # Entwurf für den Bestand „du bist am Zug“ (#342): nur lesen und entwerfen
@@ -115,6 +115,10 @@ _WISSEN = (
     "die Nachrichten belegen, setzt du ihn mit vorgang_zustand_setzen und belegst ihn mit Nachrichten; stimmt er, lässt du ihn. Eine Wahl des Betreibers lehnt der Dienst nicht zu überschreiben ab; versuche es dann nicht anders. „Erledigt“ setzt du nie: Meinst "
     "du, ein Vorgang ist erledigt, legst du mit vorgang_erledigt_fragen nur die Frage „Erledigt?“ mit Grund und Belegen ab; der Betreiber "
     "entscheidet. "
+    "Am Vorgang hältst du zwei Listen: „vereinbart“ (Beträge, Termine, Zusagen) und „offen“. Lies sie mit vorgang_punkte_lesen und trage nur "
+    "Neues mit vorgang_punkt_schreiben ein, jeden Punkt mit belege und, wenn es eine gibt, mit frist (JJJJ-MM-TT); einen Punkt, der sich ändert, "
+    "ersetzt du mit punkt, einen erledigten oder hinfälligen schließt du mit punkt, entfaellt true und belege. Was der Betreiber geändert oder "
+    "abgelehnt hat, lehnt der Dienst ab; versuche es dann nicht anders. "
 )
 _PFLEGE = (
     "Du pflegst für den Betreiber einer Unified Inbox das Wissen neu. Die Eingabe ist JSON mit „neuschreiben“: „akten“ (Liste von "

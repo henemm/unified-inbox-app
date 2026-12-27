@@ -787,32 +787,61 @@ async def person_woher(anfrage: web.Request) -> web.Response:
     return _antwort({"woher": anfrage.app[SPEICHER].woher_setzen(_nummer(anfrage), daten["text"])})
 
 
+def _akte_art(anfrage: web.Request) -> tuple[str, object]:
+    """Gehört der Aufruf zur Akte einer Person oder eines Vorgangs (#397), und die Seite, die danach zurückkommt."""
+    if anfrage.path.startswith("/api/vorgaenge/"):
+        return "vorgang", anfrage.app[SPEICHER].vorgang_seite
+    return "person", anfrage.app[SPEICHER].person_akte_seite
+
+
 async def person_akte_aendern(anfrage: web.Request) -> web.Response:
-    """Der Betreiber ändert die Akte der Person: eine neue Fassung von ihm (#336)."""
+    """Der Betreiber ändert die Akte der Person oder des Vorgangs: eine neue Fassung von ihm (#336, #397)."""
     daten = await _koerper(anfrage, {"text", "fassung"})
-    speicher = anfrage.app[SPEICHER]
-    speicher.akte_aendern("person", _nummer(anfrage), daten.get("text"), daten.get("fassung"))
-    return _antwort(speicher.person_akte_seite(_nummer(anfrage)))
+    art, seite = _akte_art(anfrage)
+    anfrage.app[SPEICHER].akte_aendern(art, _nummer(anfrage), daten.get("text"), daten.get("fassung"))
+    return _antwort({"vorgang": seite(_nummer(anfrage))} if art == "vorgang" else seite(_nummer(anfrage)))
 
 
 async def person_akte_zurueck(anfrage: web.Request) -> web.Response:
-    """„Stimmt nicht“: die Akte geht auf die vorige Fassung zurück (#336)."""
+    """„Stimmt nicht“: die Akte geht auf die vorige Fassung zurück (#336, #397)."""
     daten = await _koerper(anfrage, {"fassung"})
-    speicher = anfrage.app[SPEICHER]
-    speicher.akte_zurueck("person", _nummer(anfrage), daten.get("fassung"))
-    return _antwort(speicher.person_akte_seite(_nummer(anfrage)))
+    art, seite = _akte_art(anfrage)
+    anfrage.app[SPEICHER].akte_zurueck(art, _nummer(anfrage), daten.get("fassung"))
+    return _antwort({"vorgang": seite(_nummer(anfrage))} if art == "vorgang" else seite(_nummer(anfrage)))
 
 
 async def akte_vorschlag_entscheiden(anfrage: web.Request) -> web.Response:
-    """Der Betreiber übernimmt oder verwirft den Vorschlag von Claude zur Akte der Person (#336)."""
+    """Der Betreiber übernimmt oder verwirft den Vorschlag von Claude zur Akte der Person oder des Vorgangs (#336, #397)."""
     await _koerper(anfrage, set())
     speicher = anfrage.app[SPEICHER]
+    art, seite = _akte_art(anfrage)
     vorschlag = int(anfrage.match_info["vorschlag"]) if anfrage.match_info["vorschlag"].isdigit() else 0
     if anfrage.path.endswith("/uebernehmen"):
         speicher.vorschlag_uebernehmen(vorschlag)
     else:
         speicher.vorschlag_verwerfen(vorschlag)
-    return _antwort(speicher.person_akte_seite(_nummer(anfrage)))
+    return _antwort({"vorgang": seite(_nummer(anfrage))} if art == "vorgang" else seite(_nummer(anfrage)))
+
+
+async def vorgang_punkt_aendern(anfrage: web.Request) -> web.Response:
+    """Der Betreiber ändert einen Punkt unter „Vereinbart“ oder „Offen“: eine neue Fassung von ihm (#423)."""
+    daten = await _koerper(anfrage, {"text", "fassung"})
+    speicher = anfrage.app[SPEICHER]
+    speicher.punkt_aendern(_nummer(anfrage), _punkt_nummer(anfrage), daten.get("text"), daten.get("fassung"))
+    return _antwort({"vorgang": speicher.vorgang_seite(_nummer(anfrage))})
+
+
+async def vorgang_punkt_zurueck(anfrage: web.Request) -> web.Response:
+    """„Stimmt nicht“ an einem Punkt von Claude: die vorige Fassung gilt wieder, sonst entfällt er (#423)."""
+    daten = await _koerper(anfrage, {"fassung"})
+    speicher = anfrage.app[SPEICHER]
+    speicher.punkt_zurueck(_nummer(anfrage), _punkt_nummer(anfrage), daten.get("fassung"))
+    return _antwort({"vorgang": speicher.vorgang_seite(_nummer(anfrage))})
+
+
+def _punkt_nummer(anfrage: web.Request) -> int:
+    wert = anfrage.match_info["punkt"]
+    return int(wert) if wert.isdigit() else 0
 
 
 async def person_hinweis(anfrage: web.Request) -> web.Response:
@@ -1367,7 +1396,7 @@ def app_bauen(einstellungen: Einstellungen, speicher: Speicher | None = None, ve
                           ("/api/personen/{id}/nachschlagen/falsch", nachschlagen_falsch),
                           ("/api/stil/aendern", stil_aendern), ("/api/stil/zuruecksetzen", stil_zuruecksetzen),
                           ("/api/personen/{id}/stil/aendern", stil_aendern), ("/api/personen/{id}/stil/zuruecksetzen", stil_zuruecksetzen),
-                          ("/api/unterhaltungen/{id}/wartend", unterhaltung_wartend), ("/api/vorgaenge/{id}/geoeffnet", vorgang_geoeffnet), ("/api/vorgaenge/{id}/umbenennen", vorgang_umbenennen),
+                          ("/api/unterhaltungen/{id}/wartend", unterhaltung_wartend), ("/api/vorgaenge/{id}/geoeffnet", vorgang_geoeffnet), ("/api/vorgaenge/{id}/akte/aendern", person_akte_aendern), ("/api/vorgaenge/{id}/akte/zurueck", person_akte_zurueck), ("/api/vorgaenge/{id}/akte/vorschlaege/{vorschlag}/uebernehmen", akte_vorschlag_entscheiden), ("/api/vorgaenge/{id}/akte/vorschlaege/{vorschlag}/verwerfen", akte_vorschlag_entscheiden), ("/api/vorgaenge/{id}/punkte/{punkt}/aendern", vorgang_punkt_aendern), ("/api/vorgaenge/{id}/punkte/{punkt}/zurueck", vorgang_punkt_zurueck), ("/api/vorgaenge/{id}/umbenennen", vorgang_umbenennen),
                           ("/api/vorgaenge/{id}/zusammenlegen", vorgang_zusammenlegen), ("/api/vorgaenge/{id}/zustand", vorgang_zustand), ("/api/vorgaenge/{id}/erledigt", vorgang_erledigt_antwort), ("/api/vorgaenge/{id}/nachrichten/{nachricht}/zurueck", vorgang_zuordnung_zurueck), ("/api/vorgaenge/vorschlaege/{id}/getrennt", vorgang_getrennt_lassen),
                           ("/api/unterhaltungen/{id}/erledigt", unterhaltung_erledigt),
                           ("/api/absender/persoenlich", absender_persoenlich), ("/api/gruppen/{id}/waehlen", gruppe_waehlen), ("/api/konten/{id}/aendern", konto_aendern), ("/api/zugaenge/{id}/widerrufen", zugang_widerrufen),

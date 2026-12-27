@@ -71,6 +71,9 @@ ZUSTAENDE = ("du", "andere", "ruht")  # was Claude setzen darf (#419); „erledi
 ZUSTAND_GRUND = 300  # Zeichen der Begründung eines Zustands oder der Frage „Erledigt?“
 AKTE_TEXT = 6000  # Zeichen einer Akte (Markdown)
 AKTE_ARTEN = ("person", "vorgang")
+PUNKT_TEXT = 500  # Zeichen eines Punkts unter „Vereinbart“ oder „Offen“ am Vorgang (#423)
+PUNKT_ARTEN = ("vereinbart", "offen")
+PUNKTE_HOECHSTENS = 30  # so viele geltende Punkte trägt ein Vorgang
 VORGANG_NEU_TAGE = 7  # „neu“ in der Liste Vorgänge: eingehende Nachrichten dieser letzten Tage, solange der Vorgang nie geöffnet wurde (sonst ab der Lesemarke, #333)
 VORGANG_MINDEST_BELEGE = 2  # ohne ausdrücklichen Anlass braucht ein neuer Vorgang so viele verschiedene Nachrichten
 ANTWORT_BEANTWORTET = ("ja", "teilweise", "nein")
@@ -830,7 +833,24 @@ SCHEMA = (
         nachricht_id INTEGER NOT NULL REFERENCES nachrichten(id) ON DELETE CASCADE,
         PRIMARY KEY (zuordnung_id, nachricht_id)) WITHOUT ROWID;
     """,
-    # Stufe 54 (Vorgänge 3, #419 von #426): Zustand je Vorgang. Eine Zeile je Vorgang, wenn Claude (mit Belegen) oder der Betreiber ihn gewählt
+    # Stufe 54 (Vorgänge 7, #423 von #426; ADR 0005): „Vereinbart“ und „Offen“ am Vorgang. Ein Punkt ist eine Reihe von Fassungen (`reihe` =
+    # Nummer der ersten); höchstens eine gilt. Stand: gilt, ersetzt (durch eine spätere), verworfen („Stimmt nicht“: der Text kommt von
+    # Claude nicht noch einmal) oder beendet (Claude hat den Punkt mit Beleg abgeschlossen). frist: Tag JJJJ-MM-TT oder NULL; wer: claude oder ich.
+    """
+    CREATE TABLE vorgang_punkte (
+        id INTEGER PRIMARY KEY, vorgang_id INTEGER NOT NULL REFERENCES vorgaenge(id) ON DELETE CASCADE, reihe INTEGER NOT NULL,
+        fassung INTEGER NOT NULL, art TEXT NOT NULL CHECK (art IN ('vereinbart', 'offen')), text TEXT NOT NULL, frist TEXT,
+        stand TEXT NOT NULL DEFAULT 'gilt' CHECK (stand IN ('gilt', 'ersetzt', 'verworfen', 'beendet')), wer TEXT NOT NULL, am TEXT NOT NULL,
+        UNIQUE (reihe, fassung));
+    CREATE UNIQUE INDEX vorgang_punkt_gilt ON vorgang_punkte(reihe) WHERE stand = 'gilt';
+    CREATE INDEX vorgang_punkte_vorgang ON vorgang_punkte(vorgang_id, stand);
+    CREATE TABLE vorgang_punkt_belege (
+        punkt_id INTEGER NOT NULL REFERENCES vorgang_punkte(id) ON DELETE CASCADE,
+        nachricht_id INTEGER NOT NULL REFERENCES nachrichten(id) ON DELETE CASCADE,
+        PRIMARY KEY (punkt_id, nachricht_id)) WITHOUT ROWID;
+    CREATE INDEX vorgang_punkt_belege_nachricht ON vorgang_punkt_belege(nachricht_id);
+    """,
+    # Stufe 55 (Vorgänge 3, #419 von #426): Zustand je Vorgang. Eine Zeile je Vorgang, wenn Claude (mit Belegen) oder der Betreiber ihn gewählt
     # hat; ohne Zeile gilt die feste Regel (letzte zählende Nachricht vom Betreiber → andere sind dran). `bis` = zugesagt bis (andere) oder
     # ruht bis (ruht). Dazu die Frage „Erledigt?“, die Claude stellt und der Betreiber beantwortet; Claude setzt nie selbst „erledigt“.
     """
@@ -935,9 +955,11 @@ _KENNUNG_FUER_CLAUDE = (
 _PERSON_FUER_CLAUDE = (
     " AND p.id NOT IN (SELECT id FROM verborgene_personen) AND EXISTS (SELECT 1 FROM kennungen kn"
     " WHERE kn.person_id = p.id AND kn.stand IN " + _WIRKSAM + _KENNUNG_FUER_CLAUDE + ")")
-# Unterhaltungen, an denen eine Person beteiligt ist; erwartet den Namen u und die Nummer der Person als Wert.
-_MIT_PERSON = (" AND EXISTS (SELECT 1 FROM beteiligte pb JOIN kennungen pk ON pk.id = pb.kennung_id"
-               " WHERE pb.unterhaltung_id = u.id AND pk.person_id = ? AND pk.stand IN " + _WIRKSAM + ")")
+# Unterhaltungen, an denen eine Person beteiligt ist; erwartet den Namen u und die Nummer der Person als Wert. Als Liste von der
+# Person aus (Index über ihre Kennungen), nicht als Prüfung je Unterhaltung: Die prüfte alle Unterhaltungen der Instanz, je Person
+# rund 5 ms, und der Eingang fragt das für jede Person seiner Zeilen; das hielt den Dienst über 20 s an (#435).
+_MIT_PERSON = (" AND u.id IN (SELECT pb.unterhaltung_id FROM beteiligte pb JOIN kennungen pk ON pk.id = pb.kennung_id"
+               " WHERE pk.person_id = ? AND pk.stand IN " + _WIRKSAM + ")")
 
 
 def _schluessel_hash(schluessel: str) -> str:
@@ -1104,8 +1126,9 @@ class Speicher:
         for nummer in range(stufe, len(SCHEMA)):
             self.db.executescript("BEGIN;" + SCHEMA[nummer] + f"PRAGMA user_version = {nummer + 1}; COMMIT;")
         self._vorab = any(r[1] == "spaeter_bis" for r in self.db.execute("PRAGMA table_info(bewertungen)"))  # Stufe 44 (#294), sonst keine Angaben für „Später bis“ und Vertretung
-        self._vzustand = len(SCHEMA) >= 54  # ohne Stufe 54 (nur in Tests mit verkürztem Schema) kein Zustand je Vorgang (#419)
+        self._vzustand = len(SCHEMA) >= 55  # ohne Stufe 55 (nur in Tests mit verkürztem Schema) kein Zustand je Vorgang (#419)
         self._zuordnung = len(SCHEMA) >= 53  # ohne Stufe 53 (nur in Tests mit verkürztem Schema) keine Zuordnung zu Vorgängen (#418)
+        self._punkte = len(SCHEMA) >= 54  # ohne Stufe 54 (nur in Tests mit verkürztem Schema) keine Punkte „Vereinbart“ und „Offen“ (#423)
         self._hinweise = len(SCHEMA) >= 47  # ohne Stufe 47 (nur in Tests mit verkürztem Schema) keine Hinweise an Claude (#353)
         self._hinweis = len(SCHEMA) >= 42  # ohne Stufe 42 (nur in Tests mit verkürztem Schema) kein Hinweis in der Bewertung (#309)
         self._lesemarke = len(SCHEMA) >= 45  # ohne Stufe 45 (nur in Tests mit verkürztem Schema) keine Lesemarke der Vorgänge (#333)
@@ -2837,6 +2860,8 @@ class Speicher:
                     db.execute("DELETE FROM vorgang_belege WHERE vorgang_id = ? AND nachricht_id = ? AND (SELECT COUNT(*) FROM vorgang_belege WHERE vorgang_id = ?) > 1",
                                (z["id"], n, z["id"]))
             akten = self._vorgang_akten_zusammenlegen(*ids)
+            if self._punkte:
+                db.execute("UPDATE vorgang_punkte SET vorgang_id = ? WHERE vorgang_id = ?", ids)
             # offen gewinnt; die ältere Lesemarke, damit nichts Neues verschwindet; ausgenommene Belege halten Claude weiter fern
             # nie geöffnet zählt wie in der Liste: neu ist, was in den letzten Tagen kam
             grenze = (datetime.now(timezone.utc) - timedelta(days=VORGANG_NEU_TAGE)).strftime("%Y-%m-%dT%H:%M:%SZ")
@@ -3280,7 +3305,7 @@ class Speicher:
 
     def vorgang_zustaende_der_unterhaltung(self, unterhaltung: int, fuer_claude: bool = False) -> list[dict]:
         """Die Vorgänge, zu denen die Unterhaltung (oder ihr Verlauf) gehört, mit ihrem Zustand für Claudes Bewertung (#419): je Vorgang
-        {id, name, zustand, seit, bis, wer, regel, frage (offen)}; leer ohne Stufe 54. Für Claude nur, was er sehen darf."""
+        {id, name, zustand, seit, bis, wer, regel, frage (offen)}; leer ohne Stufe 55. Für Claude nur, was er sehen darf."""
         if not self._vzustand:
             return []
         ids = self._verlauf_ids(self._unterhaltung_zeile(unterhaltung, fuer_claude)["id"])
@@ -3535,6 +3560,19 @@ class Speicher:
         except Fehler:
             return None  # es gibt noch keine geltende Akte
 
+    def _beleg_verweise(self, belege: list[int]) -> list[dict]:
+        """Zu jedem Beleg die Unterhaltung, damit die Seite ihn verlinken kann (#334)."""
+        return [{"nachricht": r["id"], "unterhaltung": r["unterhaltung_id"], "zeit": r["zeit"]} for r in self.db.execute(
+            "SELECT id, unterhaltung_id, zeit FROM nachrichten WHERE id IN (SELECT value FROM json_each(?)) ORDER BY id", (json.dumps(sorted(set(belege))),))]
+
+    def _akte_fuer_seite(self, akte: dict) -> None:
+        """Ergänzt die geltende Akte für die Seite (Person und Vorgang gleich, #334, #336, #397): offener Vorschlag von Claude, ob „Stimmt nicht“
+        geht, und zu jedem Beleg die Unterhaltung."""
+        akte["vorschlag"] = self._vorschlag_zeigen(akte)
+        akte["zurueck_moeglich"] = akte["wer"] == "claude" and bool(akte["fassungen"]) and not self._zurueck_gesetzt(
+            self.db, self.db.execute("SELECT id FROM akten WHERE stand = 'gilt' AND art = ? AND COALESCE(person_id, vorgang_id) = ?", (akte["art"], akte["gegenstand"])).fetchone())
+        akte["beleg_verweise"] = self._beleg_verweise([*akte["belege"], *(akte["vorschlag"]["belege"] if akte["vorschlag"] else ())])
+
     def vorgang_seite(self, vorgang_id: int, jetzt: str | None = None) -> dict:
         """Ein Vorgang für die Seite (#332), nur für den Betreiber: die Zeile der Liste, dazu `anlass`, `belege`, die geltende `akte`
         mit früheren Fassungen (oder nichts), die `zeitleiste` (geltende Extrakte über alle Kanäle, neueste zuerst, je mit Nachricht
@@ -3545,9 +3583,166 @@ class Speicher:
         for e in (self._zeitleiste_eintrag(z) for z in zeilen):
             if e["person"]:
                 beteiligte.setdefault(e["person"]["id"], e["person"])
+        nachrichten = sorted(self._vorgang_nachrichten(self.db, v["id"]))
         return {**self._vorgang_zeile(v, jetzt or _jetzt()), "anlass": v["anlass"], "belege": v["belege"],
-                "akte": self._akte_oder_nichts("vorgang", v["id"]), "zeitleiste": [self._zeitleiste_eintrag(z) for z in zeilen],
-                "beteiligte": sorted(beteiligte.values(), key=lambda p: p["name"].casefold())}
+                "akte": self._akte_fuer_vorgang_seite(v["id"]), "punkte": self._punkte_seite(v["id"]), "zeitleiste": [self._zeitleiste_eintrag(z) for z in zeilen],
+                "beteiligte": sorted(beteiligte.values(), key=lambda p: p["name"].casefold()),
+                "unterlagen": self._vorgang_unterlagen(nachrichten), "termine": self._vorgang_termine(nachrichten)}
+
+    def _vorgang_unterlagen(self, nachrichten: list[int]) -> list[dict]:
+        """Die Anhänge der Nachrichten eines Vorgangs (#424), neueste Nachricht zuerst, je mit Absender und Nachricht als Beleg; nur lesend,
+        für den Betreiber ungefiltert. Der Inhalt wird nicht gespeichert, nur Name, Art und Größe."""
+        return [{"name": z["name"], "art": z["art"], "groesse": z["groesse"], "nachricht": z["nachricht_id"], "unterhaltung": z["unterhaltung_id"],
+                 "zeit": z["zeit"], "kanal": z["kanal"], "richtung": z["richtung"], "von": self._kennung_aus(z, "von_")}
+                for z in self.db.execute(
+                    "SELECT a.name, a.art, a.groesse, a.nachricht_id, n.unterhaltung_id, n.zeit, n.richtung, k.kanal, kn.art AS von_art, kn.wert AS von_wert,"
+                    " kn.name AS von_name, kn.eigen AS von_eigen, kn.stand AS von_stand, kn.person_id AS von_person_id, p.name AS von_person_name"
+                    " FROM anhaenge a JOIN nachrichten n ON n.id = a.nachricht_id JOIN unterhaltungen u ON u.id = n.unterhaltung_id"
+                    " JOIN konten k ON k.id = u.konto_id LEFT JOIN kennungen kn ON kn.id = n.absender_id LEFT JOIN personen p ON p.id = kn.person_id"
+                    " WHERE a.nachricht_id IN (SELECT value FROM json_each(?)) ORDER BY n.zeit DESC, n.id DESC, a.id", (json.dumps(nachrichten),))]
+
+    def _vorgang_termine(self, nachrichten: list[int]) -> list[dict]:
+        """Die Termine, deren Herkunft (nicht verworfen) auf eine Nachricht des Vorgangs zeigt (#424), nach Beginn; je mit der Nachricht als Beleg
+        (bei mehreren die erste) und der Stufe der Herkunft. Abgesagte fehlen wie sonst."""
+        ergebnis = {}
+        for z in self.db.execute(
+                "SELECT t.id, t.titel, t.beginn, t.ende, t.ganztags, t.ort, k.bezeichnung, h.nachricht_id, h.stufe, n.unterhaltung_id"
+                " FROM herkunft h JOIN termine t ON t.id = h.termin_id JOIN konten k ON k.id = t.konto_id JOIN nachrichten n ON n.id = h.nachricht_id"
+                " WHERE t.abgesagt = 0 AND h.stufe != 'verworfen' AND h.nachricht_id IN (SELECT value FROM json_each(?))"
+                " ORDER BY t.beginn, t.id, n.zeit, h.id", (json.dumps(nachrichten),)):
+            ergebnis.setdefault(z["id"], {"id": z["id"], "titel": z["titel"], "beginn": z["beginn"], "ende": z["ende"], "ganztags": bool(z["ganztags"]),
+                                          "ort": z["ort"], "konto": z["bezeichnung"], "nachricht": z["nachricht_id"], "unterhaltung": z["unterhaltung_id"], "stufe": z["stufe"]})
+        return list(ergebnis.values())
+
+    def _akte_fuer_vorgang_seite(self, vorgang: int) -> dict | None:
+        akte = self._akte_oder_nichts("vorgang", vorgang)
+        if akte:
+            self._akte_fuer_seite(akte)
+        return akte
+
+    # ---- Vorgang: „Vereinbart“ und „Offen“, je Punkt mit Beleg und Fassungen (#423, Epic #426; ADR 0005) -----------------
+
+    _PUNKT_SICHTBAR = (" AND NOT EXISTS (SELECT 1 FROM vorgang_punkt_belege pb WHERE pb.punkt_id = p.id AND NOT EXISTS (SELECT 1 FROM nachrichten n"
+                       " JOIN unterhaltungen u ON u.id = n.unterhaltung_id JOIN konten k ON k.id = u.konto_id WHERE n.id = pb.nachricht_id" + _FUER_CLAUDE + "))"
+                       " AND EXISTS (SELECT 1 FROM vorgang_punkt_belege pb WHERE pb.punkt_id = p.id)")
+
+    def _punkt_aus(self, z) -> dict:
+        belege = [b[0] for b in self.db.execute("SELECT nachricht_id FROM vorgang_punkt_belege WHERE punkt_id = ? ORDER BY nachricht_id", (z["id"],))]
+        return {"punkt": z["reihe"], "fassung": z["fassung"], "art": z["art"], "text": z["text"], "frist": z["frist"], "stand": z["stand"],
+                "belege": belege, "wer": z["wer"], "am": z["am"]}
+
+    def vorgang_punkte(self, vorgang_id: int, fuer_claude: bool = False) -> list[dict]:
+        """Die geltenden Punkte „Vereinbart“ und „Offen“ eines Vorgangs, in der Reihenfolge ihrer Anlage: {punkt, fassung, art, text, frist (Tag
+        oder None), belege, wer, am}. Für Claude fehlt ein Punkt, sobald einer seiner Belege ausgenommen ist, und der ganze Vorgang, wenn Claude ihn
+        nicht sehen darf (`unbekannt`)."""
+        v = self.vorgang(vorgang_id, fuer_claude)
+        if not self._punkte:
+            return []
+        return [self._punkt_aus(z) for z in self.db.execute(
+            "SELECT p.* FROM vorgang_punkte p WHERE p.vorgang_id = ? AND p.stand = 'gilt'" + (self._PUNKT_SICHTBAR if fuer_claude else "") + " ORDER BY p.reihe", (v["id"],))]
+
+    def _punkte_seite(self, vorgang: int) -> list[dict]:
+        """Die Punkte für die Seite (nur Betreiber): dazu `fassungen` (alle anderen der Reihe, neueste zuerst), `verweise` (Beleg mit
+        Unterhaltung) und `zurueck_moeglich` („Stimmt nicht“ gibt es nur bei Fassungen von Claude)."""
+        ergebnis = self.vorgang_punkte(vorgang)
+        for p in ergebnis:
+            p["fassungen"] = [{k: v for k, v in self._punkt_aus(z).items() if k != "punkt"} for z in self.db.execute(
+                "SELECT * FROM vorgang_punkte WHERE reihe = ? AND fassung != ? ORDER BY fassung DESC", (p["punkt"], p["fassung"]))]
+            p["verweise"] = self._beleg_verweise(p["belege"])
+            p["zurueck_moeglich"] = p["wer"] == "claude"
+        return ergebnis
+
+    def _punkt_geltend(self, db, vorgang: int, punkt, fuer_claude: bool) -> sqlite3.Row:
+        z = db.execute("SELECT p.* FROM vorgang_punkte p WHERE p.reihe = ? AND p.vorgang_id = ? AND p.stand = 'gilt'"
+                       + (self._PUNKT_SICHTBAR if fuer_claude else ""), (self._nummer(punkt), vorgang)).fetchone()
+        if not z:
+            raise Fehler("unbekannt")
+        return z
+
+    def _punkt_neu(self, db, vorgang: int, reihe: int | None, art: str, text: str, frist: str | None, stand: str, wer: str, belege: list[int]) -> int:
+        """Eine neue Fassung (ohne `reihe`: ein neuer Punkt). Nur innerhalb einer Änderung; die frühere Fassung setzt der Aufrufer."""
+        fassung = db.execute("SELECT MAX(fassung) + 1 FROM vorgang_punkte WHERE reihe = ?", (reihe,)).fetchone()[0] or 1
+        nummer = db.execute("INSERT INTO vorgang_punkte (vorgang_id, reihe, fassung, art, text, frist, stand, wer, am) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                            (vorgang, reihe or 0, fassung, art, text, frist, stand, wer, _jetzt())).lastrowid
+        if reihe is None:
+            db.execute("UPDATE vorgang_punkte SET reihe = id WHERE id = ?", (nummer,))
+        db.executemany("INSERT INTO vorgang_punkt_belege (punkt_id, nachricht_id) VALUES (?, ?)", [(nummer, b) for b in sorted(set(belege))])
+        self._vermerken(wer, "punkt", nummer, stand if stand != "gilt" else "gesetzt", vorgang=vorgang, punkt=reihe or nummer, fassung=fassung, belege=sorted(set(belege)))
+        return nummer
+
+    def _punkt_text_pruefen(self, db, vorgang: int, text: str, art: str, frist: str | None, alt) -> None:
+        """Claude schreibt nichts, was der Betreiber mit „Stimmt nicht“ abgelehnt hat (`punkt_abgelehnt`) oder was schon so dasteht
+        (`punkt_vorhanden`); ein neuer Punkt füllt höchstens `PUNKTE_HOECHSTENS` geltende (`zu_viele`)."""
+        def norm(x: str) -> str:
+            return " ".join(re.sub(r"[\W_]+", " ", x.casefold()).split())
+        gleich = norm(text)
+        sichtbar = " AND p.stand IN ('gilt', 'verworfen')" + self._PUNKT_SICHTBAR  # was Claude nicht sehen darf, verrät kein Fehlercode
+        for z in db.execute("SELECT p.reihe, p.stand, p.art, p.frist, p.text FROM vorgang_punkte p WHERE p.vorgang_id = ?" + sichtbar, (vorgang,)):
+            if norm(z["text"]) != gleich:
+                continue
+            if z["stand"] == "verworfen":
+                raise Fehler("punkt_abgelehnt")
+            if not alt or alt["reihe"] != z["reihe"] or (z["art"], z["frist"]) == (art, frist):
+                raise Fehler("punkt_vorhanden")
+        if not alt and db.execute("SELECT COUNT(*) FROM vorgang_punkte p WHERE p.vorgang_id = ? AND p.stand = 'gilt'" + self._PUNKT_SICHTBAR, (vorgang,)).fetchone()[0] >= PUNKTE_HOECHSTENS:
+            raise Fehler("zu_viele")
+
+    def punkt_schreiben(self, vorgang, art: str, text, belege, frist=None, punkt=None, entfaellt: bool = False, wer: str = "claude") -> dict:
+        """Claude hält am Vorgang etwas „Vereinbart“ oder „Offen“ fest (Text höchstens `PUNKT_TEXT` Zeichen, auf Wunsch `frist` als Tag JJJJ-MM-TT).
+        Belege sind Pflicht (`beleg_fehlt`) und müssen Nachrichten sein, die Claude sehen darf (`beleg_unbekannt`). Mit `punkt` ersetzt es die
+        Fassung eines eigenen Punkts (die frühere bleibt lesbar); eine Fassung des Betreibers überschreibt Claude nie (`punkt_betreiber`), und
+        was der Betreiber mit „Stimmt nicht“ abgelehnt hat, kommt nicht wieder (`punkt_abgelehnt`). Mit `entfaellt` (nur mit `punkt`) schließt
+        Claude den Punkt mit Beleg ab. Es löst nichts aus. Antwort: {vorgang, punkt, fassung, art, stand}."""
+        if wer != "claude" or art not in PUNKT_ARTEN or (entfaellt and punkt is None):
+            raise Fehler("eingabe")
+        text = None if entfaellt else regeln.text_lesen(text, PUNKT_TEXT, "eingabe", pflicht=True)
+        frist = None if frist is None else regeln.tag_lesen(frist)
+        belege = self._belege_lesen(belege)
+        with self._schreiben() as db:
+            nummer, _ = self._akte_gegenstand("vorgang", vorgang, True)
+            self._belege_pruefen(db, belege)
+            alt = None if punkt is None else self._punkt_geltend(db, nummer, punkt, True)
+            if alt and alt["wer"] != "claude":
+                raise Fehler("punkt_betreiber")
+            if not entfaellt:
+                self._punkt_text_pruefen(db, nummer, text, art, frist, alt)
+            if alt:
+                db.execute("UPDATE vorgang_punkte SET stand = 'ersetzt' WHERE id = ?", (alt["id"],))
+            stand = "beendet" if entfaellt else "gilt"
+            neu = self._punkt_neu(db, nummer, alt["reihe"] if alt else None, alt["art"] if entfaellt else art, alt["text"] if entfaellt else text,
+                                  alt["frist"] if entfaellt else frist, stand, wer, belege)
+            z = db.execute("SELECT reihe, fassung FROM vorgang_punkte WHERE id = ?", (neu,)).fetchone()
+        return {"vorgang": nummer, "punkt": z["reihe"], "fassung": z["fassung"], "art": art, "stand": stand}
+
+    def punkt_aendern(self, vorgang, punkt, text, fassung: int | None = None) -> list[dict]:
+        """Der Betreiber ändert den Text eines Punkts: eine neue Fassung von ihm mit Art, Frist und Belegen der bisherigen. Claude überschreibt
+        sie nie. War die Seite nicht auf dem Stand (`fassung`), gilt der Klick nicht (`konflikt`). Antwort: die Punkte des Vorgangs."""
+        text = regeln.text_lesen(text, PUNKT_TEXT, "eingabe", pflicht=True)
+        with self._schreiben() as db:
+            nummer, _ = self._akte_gegenstand("vorgang", vorgang, False)
+            z = self._punkt_geltend(db, nummer, punkt, False)
+            self._akte_noch_diese(z, fassung)
+            db.execute("UPDATE vorgang_punkte SET stand = 'ersetzt' WHERE id = ?", (z["id"],))
+            self._punkt_neu(db, nummer, z["reihe"], z["art"], text, z["frist"], "gilt", "ich",
+                            [b[0] for b in db.execute("SELECT nachricht_id FROM vorgang_punkt_belege WHERE punkt_id = ?", (z["id"],))])
+        return self.vorgang_punkte(nummer)
+
+    def punkt_zurueck(self, vorgang, punkt, fassung: int | None = None) -> list[dict]:
+        """„Stimmt nicht“ an einem Punkt von Claude: Die Fassung wird verworfen (ihr Text kommt von Claude nicht noch einmal), die vorige gilt
+        wieder; gab es keine, entfällt der Punkt. Eine Fassung des Betreibers: `eingabe`. Antwort: die Punkte des Vorgangs."""
+        with self._schreiben() as db:
+            nummer, _ = self._akte_gegenstand("vorgang", vorgang, False)
+            z = self._punkt_geltend(db, nummer, punkt, False)
+            self._akte_noch_diese(z, fassung)
+            if z["wer"] != "claude":
+                raise Fehler("eingabe")
+            vorige = db.execute("SELECT id, fassung FROM vorgang_punkte WHERE reihe = ? AND stand = 'ersetzt' AND fassung < ? ORDER BY fassung DESC LIMIT 1",
+                                (z["reihe"], z["fassung"])).fetchone()
+            db.execute("UPDATE vorgang_punkte SET stand = 'verworfen' WHERE id = ?", (z["id"],))
+            if vorige:
+                db.execute("UPDATE vorgang_punkte SET stand = 'gilt' WHERE id = ?", (vorige["id"],))
+            self._vermerken("ich", "punkt", z["id"], "zurueckgenommen", vorgang=nummer, punkt=z["reihe"], fassung=z["fassung"], auf=vorige and vorige["fassung"])
+        return self.vorgang_punkte(nummer)
 
     def person_akte_seite(self, person_id: int, jetzt: str | None = None) -> dict:
         """Die Akte an der Person für die Seite (#332), nur für den Betreiber: {person {id, name}, akte (oder nichts, mit früheren
@@ -3561,13 +3756,8 @@ class Speicher:
         nummern = sorted({z["vorgang_id"] for z in zeilen if z["vorgang_id"] is not None})
         vorgaenge = [self._vorgang_zeile(self.vorgang(n), jetzt) for n in nummern]
         akte = self._akte_oder_nichts("person", p["id"])
-        if akte:  # zu jedem Beleg die Unterhaltung, damit die Seite ihn verlinken kann (#334)
-            akte["vorschlag"] = self._vorschlag_zeigen(akte)
-            akte["zurueck_moeglich"] = akte["wer"] == "claude" and bool(akte["fassungen"]) and not self._zurueck_gesetzt(
-                self.db, self.db.execute("SELECT id FROM akten WHERE stand = 'gilt' AND art = ? AND COALESCE(person_id, vorgang_id) = ?", (akte["art"], akte["gegenstand"])).fetchone())
-            belege = sorted({*akte["belege"], *(akte["vorschlag"]["belege"] if akte["vorschlag"] else ())})
-            akte["beleg_verweise"] = [{"nachricht": r["id"], "unterhaltung": r["unterhaltung_id"], "zeit": r["zeit"]} for r in self.db.execute(
-                "SELECT id, unterhaltung_id, zeit FROM nachrichten WHERE id IN (%s) ORDER BY id" % ",".join("?" * len(belege)), belege)]
+        if akte:
+            self._akte_fuer_seite(akte)
         return {"person": {"id": p["id"], "name": p["name"]}, "akte": akte,
                 "vorgaenge": self._liste_ordnen(vorgaenge), "auszuege": [self._zeitleiste_eintrag(z) for z in zeilen]}
 

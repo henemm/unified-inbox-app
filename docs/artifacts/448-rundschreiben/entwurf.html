@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="de"><head><meta charset="utf-8"><title>#448 Rundschreiben und Abhaken: Entwurf</title>
+<style>
+body{margin:0;padding:28px;background:#fff;color:#1A2521;font:16px/1.45 -apple-system,system-ui,sans-serif;width:2040px}
+h1{margin:0 0 4px;font-size:28px}h2{margin:34px 0 10px;font-size:22px}
+.reihe{display:flex;gap:28px;align-items:flex-start}
+figure{margin:0;width:640px}figure img{width:640px;border:1px solid #D3D9D0;border-radius:12px;display:block}
+figcaption{font-weight:700;margin-bottom:8px}figcaption small{display:block;font-weight:400;color:#4C5752}
+.tab{border-collapse:collapse;margin-top:10px}.tab td,.tab th{border:1px solid #D3D9D0;padding:6px 12px;text-align:left;font-size:15px}
+</style></head><body>
+<h1>#448 Rundschreiben und Werbung aus der Inbox, jede Unterhaltung abhaken</h1>
+<p>Alle Daten erfunden (Beispielmonat). Hell, in den echten App-Farben. „Heute“ ist die laufende Seite, der Entwurf dieselbe Seite mit den geplanten Änderungen.</p>
+<h2>Ansicht „Neueste zuerst“</h2>
+<div class="reihe">
+<figure><figcaption>Heute<small>Rundschreiben und Werbung stehen einzeln zwischen allem anderen; Erledigt wird angeboten, scheitert aber.</small></figcaption><img src="heute-neueste-rechner.png"></figure>
+<figure><figcaption>Entwurf A (Empfehlung)<small>Unten zwei Sammelzeilen: „Rundschreiben und Werbung“ und „Erledigt“.</small></figcaption><img src="entwurf-a-neueste-rechner.png"></figure>
+<figure><figcaption>Alternative B<small>Nur eine Zeile „Abgelegt“ für beides; weniger Fläche, aber Erledigtes und Rundschreiben vermischt.</small></figcaption><img src="entwurf-b-neueste-rechner.png"></figure>
+</div>
+<h2>Ansicht „Nach Dringlichkeit“ und die geöffnete Sammelzeile</h2>
+<div class="reihe">
+<figure><figcaption>Heute<small>Sammelzeile gibt es schon, aber ohne Werbung und ohne Abhaken.</small></figcaption><img src="heute-dringlichkeit-rechner.png"></figure>
+<figure><figcaption>Entwurf A<small>Gleiche Sammelzeilen unten; abgehakte Unterhaltungen stehen nicht mehr oben.</small></figcaption><img src="entwurf-a-dringlichkeit-rechner.png"></figure>
+<figure><figcaption>Entwurf A: Tipp auf „Rundschreiben und Werbung“<small>Je Zeile „Erledigt“ und „Doch persönlich“, oben „Alle abhaken“.</small></figcaption><img src="entwurf-a-offen-rechner.png"></figure>
+</div>
+<h2>Neue sichtbare Texte (Deutsch / Englisch)</h2>
+<table class="tab"><tr><th>Wo</th><th>Deutsch</th><th>Englisch</th></tr>
+<tr><td>Sammelzeile</td><td>Rundschreiben und Werbung</td><td>Newsletters and ads</td></tr>
+<tr><td>Sammelzeile</td><td>Erledigt</td><td>Done</td></tr>
+<tr><td>Knopf oben in der Liste</td><td>Alle abhaken</td><td>Mark all as done</td></tr>
+<tr><td>Hinweis danach (mit „Rückgängig“)</td><td>{n} Unterhaltungen abgehakt.</td><td>{n} conversations marked as done.</td></tr>
+<tr><td>Knopf in der Erledigt-Liste</td><td>Zurückholen</td><td>Bring back</td></tr>
+<tr><td>Erklärung in der Erledigt-Liste</td><td>Abgehakt. Kommt eine neue Nachricht, steht die Unterhaltung wieder oben.</td><td>Marked as done. A new message puts the conversation back on top.</td></tr>
+<tr><td>Leere Erledigt-Liste</td><td>Nichts abgehakt.</td><td>Nothing marked as done.</td></tr>
+<tr><td>Fehlertext</td><td>entfällt: „Abhaken geht nur in einer persönlichen Unterhaltung …“</td><td>removed</td></tr>
+</table>
+</body></html>

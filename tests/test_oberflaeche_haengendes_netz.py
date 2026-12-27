@@ -27,14 +27,20 @@ GRENZE = 15
 
 
 class Netz:
+    """`haengt`: jede Anfrage wartet, bis der Test sie freigibt. `langsam`: jede Anfrage antwortet erst nach so vielen Sekunden
+    (ein Dienst, der beschäftigt ist, wie auf der Instanz am 27.12.2026, #435)."""
+
     def __init__(self):
         self.haengt = False
+        self.langsam = 0.0
         self.frei = asyncio.Event()
 
     @web.middleware
     async def halten(self, anfrage, handler):
         if self.haengt:
             await self.frei.wait()
+        if self.langsam:
+            await asyncio.sleep(self.langsam)
         return await handler(anfrage)
 
 
@@ -91,3 +97,97 @@ async def test_antwortet_das_netz_wieder_ist_die_app_wieder_mit_netz(dienst, net
         await s.reload()
         await s.get_by_role("heading", level=1, name=re.compile(HEUTE)).wait_for()
         await s.wait_for_function("(muster) => !new RegExp(muster).test(document.querySelector('#leiste').innerText)", arg=OHNE_NETZ)
+
+
+def leiste_ohne_netz_weg(s):
+    return s.wait_for_function("(muster) => !new RegExp(muster).test(document.querySelector('#leiste').innerText)",
+                               arg=OHNE_NETZ, timeout=GRENZE * 1000)
+
+
+@pytest.mark.parametrize("browser", BROWSER)
+async def test_langsamer_dienst_holt_die_app_ohne_neuladen_wieder_ans_netz(dienst, netz, browser):
+    """Der Fall des PO (#435): Der Dienst antwortet, aber langsamer als die Frist des Starts. Die App startet ohne Netz aus dem
+    Vorrat; kommt die Antwort danach, ist sie wieder am Netz, ohne dass jemand neu lädt oder etwas antippt."""
+    async with seite(dienst, browser, HANDY, angemeldet=True) as s:
+        await vorrat_gefuellt(s)
+        await huelle_bereit(s)
+        netz.langsam = 6
+        await s.goto(dienst[0] + "/", wait_until="commit", timeout=GRENZE * 1000)
+        await s.locator("#leiste").filter(has_text=re.compile(OHNE_NETZ)).wait_for(timeout=GRENZE * 1000)
+        await leiste_ohne_netz_weg(s)
+
+
+@pytest.mark.parametrize("browser", ["chromium"])
+async def test_ohne_netz_prueft_die_app_im_hintergrund_ob_der_dienst_wieder_antwortet(dienst, netz, browser):
+    """Hängt das Netz eine Weile ganz und kommt dann wieder, fragt die App von selbst nach (alle 15 Sekunden, solange die Seite sichtbar ist, Muster aus Gregor)
+    und verlässt „Ohne Netz“, ohne Neuladen und ohne das Ereignis `online`, das bei schwachem Netz oft nie kommt."""
+    async with seite(dienst, browser, HANDY, angemeldet=True) as s:
+        await vorrat_gefuellt(s)
+        await huelle_bereit(s)
+        netz.haengt = True
+        await s.goto(dienst[0] + "/", wait_until="commit", timeout=GRENZE * 1000)
+        await s.locator("#leiste").filter(has_text=re.compile(OHNE_NETZ)).wait_for(timeout=GRENZE * 1000)
+        await s.wait_for_timeout(12000)  # die hängenden Abrufe sind aufgegeben (Frist 10 s), keiner kann die App mehr zurückholen
+        netz.haengt = False
+        netz.frei.set()
+        await s.wait_for_function("(muster) => !new RegExp(muster).test(document.querySelector('#leiste').innerText)",
+                                  arg=OHNE_NETZ, timeout=25000)
+
+
+@pytest.mark.parametrize("browser", ["chromium"])
+async def test_zurueck_zur_seite_prueft_sofort(dienst, netz, browser):
+    """Kehrt die Person zur Seite zurück (Tab, App vom Home-Bildschirm), prüft die App gleich, nicht erst im Takt."""
+    async with seite(dienst, browser, HANDY, angemeldet=True) as s:
+        await vorrat_gefuellt(s)
+        await huelle_bereit(s)
+        netz.haengt = True
+        await s.goto(dienst[0] + "/", wait_until="commit", timeout=GRENZE * 1000)
+        await s.locator("#leiste").filter(has_text=re.compile(OHNE_NETZ)).wait_for(timeout=GRENZE * 1000)
+        await s.wait_for_timeout(12000)
+        netz.haengt = False
+        netz.frei.set()
+        await s.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
+        await s.wait_for_function("(muster) => !new RegExp(muster).test(document.querySelector('#leiste').innerText)",
+                                  arg=OHNE_NETZ, timeout=5000)
+
+
+
+@pytest.mark.parametrize("browser", ["chromium"])
+async def test_ereignis_online_allein_holt_die_app_nicht_ans_netz(dienst, netz, browser):
+    """`online` meldet nur eine Netzschnittstelle, keinen erreichbaren Dienst (Muster aus Gregor): Hängt der Dienst weiter,
+    bleibt „Ohne Netz“ stehen; erst seine Antwort hebt es auf."""
+    async with seite(dienst, browser, HANDY, angemeldet=True) as s:
+        await vorrat_gefuellt(s)
+        await huelle_bereit(s)
+        netz.haengt = True
+        await s.goto(dienst[0] + "/", wait_until="commit", timeout=GRENZE * 1000)
+        leiste = s.locator("#leiste").filter(has_text=re.compile(OHNE_NETZ))
+        await leiste.wait_for(timeout=GRENZE * 1000)
+        await s.evaluate("() => window.dispatchEvent(new Event('online'))")
+        await s.wait_for_timeout(1500)
+        assert await leiste.is_visible()
+        netz.haengt = False
+        netz.frei.set()
+        await s.evaluate("() => window.dispatchEvent(new Event('online'))")
+        await leiste_ohne_netz_weg(s)
+
+
+@pytest.mark.parametrize("browser", ["chromium"])
+async def test_abgemeldet_ohne_netz_raeumt_ohne_netz_ab(dienst, netz, browser):
+    """Ist die Sitzung abgelaufen, während die App ohne Netz startete, zeigt sie nach der späten Antwort die Anmeldung, ohne
+    „Ohne Netz“ darüber und ohne weitere Nachfrage, die die Anmeldung wieder zurücksetzt."""
+    async with seite(dienst, browser, HANDY, angemeldet=True) as s:
+        await vorrat_gefuellt(s)
+        await huelle_bereit(s)
+        await s.context.clear_cookies()
+        await s.set_extra_http_headers({})
+        netz.langsam = 6
+        await s.goto(dienst[0] + "/", wait_until="commit", timeout=GRENZE * 1000)
+        await s.locator("#leiste").filter(has_text=re.compile(OHNE_NETZ)).wait_for(timeout=GRENZE * 1000)
+        netz.langsam = 0
+        await s.wait_for_function("() => location.hash === '#/anmelden'", timeout=GRENZE * 1000)
+        await leiste_ohne_netz_weg(s)
+        await s.evaluate("() => { location.hash = '#/erstes-geraet'; }")
+        await s.evaluate("() => document.dispatchEvent(new Event('visibilitychange'))")
+        await s.wait_for_timeout(1500)
+        assert await s.evaluate("() => location.hash") == "#/erstes-geraet"

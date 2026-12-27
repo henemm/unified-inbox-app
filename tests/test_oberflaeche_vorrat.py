@@ -497,8 +497,8 @@ async def test_fehlgeschlagenes_abmelden_gibt_den_abgleich_wieder_frei(dienst, m
         await abmelden_antippen(s)
         await s.get_by_text(t("web.fehler")).wait_for()
         assert await s.get_by_role("navigation").count() == 1  # weiter angemeldet
-        await s.evaluate("() => window.dispatchEvent(new Event('online'))")
-        await vorrat_gefuellt(s)  # der nächste Abgleich füllt den Vorrat wieder
+        await s.reload()  # der nächste Abgleich (beim Start; `online` allein gleicht seit #435 nicht mehr ab) füllt den Vorrat wieder
+        await vorrat_gefuellt(s)
 
 
 STUB_SPEICHER = """(gewaehrt) => {
