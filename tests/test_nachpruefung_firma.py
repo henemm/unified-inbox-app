@@ -109,3 +109,16 @@ def test_nicht_mehr_rueckgaengig_zu_machen_bleibt_bestehen(welt_paare):
     assert s.nachpruefung_zahlen()["nicht_pruefbar"] == 1 and s.db.execute(
         "SELECT zurueckgenommen_am FROM zusammenfuehrungen WHERE id = ?", (erste,)).fetchone()[0] == ""
     s.schliessen()
+
+
+def test_zahlen_stehen_im_protokoll_nur_wenn_es_etwas_nachzupruefen_gab(einst, welt_paare, capsys):
+    from inbox import eingang
+    s, pfad, _ = welt_paare
+    assert eingang._nachpruefung_zahlen(einst) == {}
+    firma_zusammenfuehrung(s, 0)
+    s = stufe_nachholen(s, pfad)
+    s.schliessen()
+    assert eingang._nachpruefung_zahlen(einst)["offen"] == 1
+    assert eingang.kommando(["beurteilung"], einst) == 0
+    ausgabe = capsys.readouterr().out
+    assert "noch zu prüfen 1" in ausgabe and "@" not in ausgabe and "Svenja" not in ausgabe

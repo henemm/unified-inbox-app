@@ -441,6 +441,16 @@ def auswerten(einst, bis: datetime | None = None) -> dict:
     return _auswerten_datei(einst, bis, datei=verbrauchsdatei(einst), extra=("bewertet",))
 
 
+def _nachpruefung_zahlen(einst) -> dict:
+    """Zahlen der Nachprüfung (#467); leer, wenn es nichts nachzuprüfen gab."""
+    speicher = Speicher(einst.daten)
+    try:
+        z = speicher.nachpruefung_zahlen()
+    finally:
+        speicher.schliessen()
+    return z if any(z.values()) else {}
+
+
 def kommando(angaben: list[str], einst) -> int:
     """`eingang` (ein Durchgang), `eingang sammeln` und `eingang auswerten`. Ausgang 0, wenn nichts misslang."""
     t = lambda name, /, **werte: texte.text(texte.VORGABE, name, **werte)  # noqa: E731
@@ -454,7 +464,8 @@ def kommando(angaben: list[str], einst) -> int:
             z, nach = speicher.beurteilung_zahlen(), speicher.nachpruefung_zahlen()
         finally:
             speicher.schliessen()
-        print(t("betrieb.eingang_beurteilung", **z, **{"n_" + k: v for k, v in nach.items()}))
+        print(t("betrieb.eingang_beurteilung", **z))
+        print(t("betrieb.eingang_nachpruefung", **{"n_" + k: v for k, v in nach.items()}))
         return 0
     if angaben not in ([], ["sammeln"]):
         raise SystemExit(t("betrieb.eingang_aufruf"))
@@ -471,4 +482,6 @@ def kommando(angaben: list[str], einst) -> int:
         speicher.schliessen()
         os.close(sperre)  # gibt die Sperre frei
     print(t("betrieb.eingang_ok" if not e["gescheitert"] else "betrieb.eingang_aus", gelungen=e["gelungen"], gescheitert=e["gescheitert"]))
+    if nach := _nachpruefung_zahlen(einst):  # Dienstprotokoll (#467): nur Zahlen, solange die Nachprüfung läuft
+        print(t("betrieb.eingang_nachpruefung", **{"n_" + k: v for k, v in nach.items()}))
     return 0 if not e["gescheitert"] else 1
