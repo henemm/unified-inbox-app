@@ -52,6 +52,21 @@ def test_vorrat_mit_vielschreiber_bleibt_in_der_abfragezahl_linear(monat):
     assert abfragen < 6000, abfragen
 
 
+
+def test_unterhaltungen_einer_person_werden_von_der_person_aus_gesucht(monat):
+    """Die Unterhaltungen einer Person sucht der Speicher über ihre Kennungen (Index), nicht durch Prüfen jeder Unterhaltung
+    der Instanz: Auf der Instanz kostete das je Person rund 5 ms, der Eingang fragt es für jede Person seiner Zeilen, und der
+    Dienst stand über 20 Sekunden (#435). Belegt am Plan der Abfrage, weil die erfundenen Daten dafür zu klein sind."""
+    from inbox import speicher as sp
+    speicher, _ = monat
+    nummern = _viel_schreiber(speicher)
+    sql = speicher._UNTERHALTUNG + " AND u.art = 'direkt'" + sp._MIT_PERSON + sp._FUER_CLAUDE
+    plan = [z[3] for z in speicher.db.execute("EXPLAIN QUERY PLAN " + sql, (1,))]
+    assert "SCAN u" not in plan, plan
+    assert any("kennungen_person" in schritt for schritt in plan), plan
+    person = speicher.personenverlauf(nummern[0])["person"]["id"]
+    assert sorted(z["id"] for z in speicher.db.execute(sql, (person,))) == sorted(nummern)
+
 # ---- Der Vorrat hält den Dienst nicht an -----------------------------------------------------------------------------
 
 async def test_vorrat_blockiert_keine_andere_anfrage(aiohttp_client, tmp_path, monkeypatch):
