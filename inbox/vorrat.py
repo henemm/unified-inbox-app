@@ -77,6 +77,20 @@ def schnappschuss(speicher: Speicher, jetzt: str | None = None) -> dict:
             verlaeufe.update({x["id"]: v for x in v["unterhaltungen"]})
         u["nachrichten"] = _nachrichten(speicher, u["id"], seit)
         u["einordnungen"] = speicher.einordnungen_zur_seite(u["id"])
+    # Der Eingang führt einen Verlauf als eine Zeile (#382); ohne Netz soll aber jede seiner Unterhaltungen aufgehen (Link, Person).
+    # Die übrigen liegen deshalb mit im Vorrat, als `im_verlauf` markiert: Eingang, Bereiche und Zählung überspringen sie.
+    vorhanden = {u["id"] for u in unterhaltungen}
+    for u in list(unterhaltungen):
+        for x in u["verlauf"]["unterhaltungen"]:
+            if x["id"] not in vorhanden:
+                vorhanden.add(x["id"])
+                m = {**speicher.unterhaltung(x["id"]), "wartet_auf_dich": False, "im_verlauf": True}
+                if m["letzte_zeit"] < seit:
+                    continue  # nichts außerhalb der 30 Tage
+                m["verlauf"] = u["verlauf"]
+                m["nachrichten"] = _nachrichten(speicher, x["id"], seit)
+                m["einordnungen"] = speicher.einordnungen_zur_seite(x["id"])
+                unterhaltungen.append(m)
     liste = {x["id"]: {**x, "rang": rang} for rang, x in enumerate(speicher.personen_liste())}
     personen = [_person(speicher, n, liste, jetzt) for n in speicher.personen_in([u["id"] for u in unterhaltungen])]
     termine = [_termin(speicher, x["id"], jetzt)

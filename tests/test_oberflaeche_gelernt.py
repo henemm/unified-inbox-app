@@ -62,7 +62,8 @@ async def test_zuruecknehmen_fragt_erst_nach_und_wirkt_dann(dienst, monat, brows
         await karte.get_by_role("alertdialog").get_by_role("button", name=t("web.gelernt.zuruecknehmen")).click()
         await s.wait_for_function("() => document.querySelectorAll('[data-regel]').length === 1")
         assert [r["absender"]["wert"] for r in speicher.regeln()] == [KRUMM[1]]
-        assert bereich(speicher, brandt[1]) != "rundschreiben"
+        # Der Handgriff „Nicht persönlich“ galt für den ganzen Verlauf (#382) und bleibt: die Regel ist weg, die Zeile nicht.
+        assert bereich(speicher, brandt[1]) == "rundschreiben"
 
 
 @pytest.mark.parametrize("browser", BROWSER)
