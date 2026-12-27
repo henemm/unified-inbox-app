@@ -905,6 +905,26 @@ ul.vorgang-liste, ul.vorgang-zeitleiste, ul.vorgang-unterlagen, ul.vorgang-termi
 .vorgang-liste a.vorgang-zeile[aria-current="true"] { border: 2px solid var(--ac); padding: 11px 13px; }
 .vorgang-liste .kopf { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0; }
 .vorgang-liste .nebenzeile { display: block; margin: 3px 0 0; font-size: 14px; color: var(--mu); }
+.vorgang-gruppe { margin-top: 14px; }
+.vorgang-gruppe > h2, .vorgang-gruppe > summary { margin: 0 2px; font-size: 14px; font-weight: 700; color: var(--mu); }
+.vorgang-gruppe > summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; }
+.vorgang-liste li.mit-knoepfen { margin-top: 9px; padding-bottom: 12px; background: var(--sf); border: 1px solid var(--li); border-radius: 16px; }
+.vorgang-liste li.mit-knoepfen a.vorgang-zeile { margin-top: 0; border: 0; background: none; }
+.vorgang-liste li.mit-knoepfen .knoepfe { margin: 0; padding: 0 14px; }
+.marke-frist, .marke-gruen { flex: none; padding: 1px 9px; font-size: 13px; font-weight: 600; border-radius: 99px; }
+.marke-frist { color: #9B2C20; background: #FBE3E0; }
+.marke-gruen { color: #1F6F5B; background: #E3EFEA; }
+@media (prefers-color-scheme: dark) { .marke-frist { color: #F4B3AA; background: #4A1F1A; } .marke-gruen { color: #9FD8C4; background: #17352C; } }
+.zustand-kopf { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin: 2px 0 6px; }
+.zustand-kopf .klein { margin: 0; }
+.zustand-menue > summary { min-height: 44px; display: inline-flex; align-items: center; color: var(--ac); text-decoration: underline; cursor: pointer; }
+.zustand-wahl { display: flex; flex-wrap: wrap; gap: 8px; margin: 4px 0 8px; }
+.zustand-wahl input[type="date"] { min-height: 44px; padding: 4px 10px; font: inherit; color: var(--ink); background: var(--sf); border: 1px solid var(--li); border-radius: 12px; }
+.zustand-wahl [aria-current="true"] { font-weight: 700; border-color: var(--ac); }
+.vorgaenge-seite .karte.naechster h2 { margin: 0 0 6px; color: var(--ac); font-size: 14px; }
+.karte.naechster .knoepfe .knopf { flex: 1 1 0; display: inline-flex; align-items: center; justify-content: center; text-align: center; text-decoration: none; border-radius: 14px; font: inherit; font-weight: 600; }
+.karte.naechster .knoepfe .knopf:not(.haupt) { color: var(--ac); }
+.karte.naechster input[type="date"] { min-height: 44px; padding: 4px 10px; font: inherit; color: var(--ink); background: var(--sf); border: 1px solid var(--li); border-radius: 12px; }
 .marke-neu { flex: none; padding: 1px 9px; font-size: 13px; font-weight: 600; color: var(--ac); background: var(--tint); border-radius: 99px; }
 .vorgaenge-seite .detail h2 { font-size: 15px; margin: 18px 2px 7px; }
 .karte.stand h2 { margin: 0 0 8px; color: var(--ac); font-size: 14px; }
@@ -939,9 +959,9 @@ a.beleg { font-size: 12px; color: var(--ac); text-decoration: underline; text-un
 .vorgang-zeitleiste .kanal, .vorgang-unterlagen .kanal { flex: 0 0 64px; min-height: 40px; padding: 3px 2px; display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.1; color: var(--ac); background: var(--tint); border-radius: 12px; }
 .vorgang-zeitleiste .kanalzeichen, .vorgang-unterlagen .kanalzeichen { font-size: 15px; font-weight: 700; }
 .vorgang-zeitleiste .kanalwort, .vorgang-unterlagen .kanalwort { font-size: 11px; font-weight: 700; white-space: nowrap; }
-nav b.neu { margin-left: auto; padding: 1px 8px; font-size: 11px; font-weight: 700; line-height: 16px; color: var(--ac); background: var(--tint); border-radius: 99px; }
+nav b.neu { margin-left: auto; min-width: 18px; padding: 0 6px; font-size: 11px; font-weight: 700; line-height: 18px; text-align: center; color: var(--auf-ac); background: var(--ac); border-radius: 99px; }
 @media (max-width: 767.98px) {
-  nav b.neu { position: absolute; top: 6px; left: calc(50% + 6px); width: 9px; height: 9px; padding: 0; font-size: 0; background: var(--zahl); border-radius: 50%; }
+  nav b.neu { position: absolute; top: 3px; left: calc(50% + 6px); margin-left: 0; padding: 0 4px; }
 }
 
 /* Akte an der Person (#334): zwei Karten nebeneinander am Rechner, untereinander am Handy */

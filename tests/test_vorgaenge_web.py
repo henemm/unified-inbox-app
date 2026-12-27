@@ -334,3 +334,15 @@ def test_person_akte_nennt_zu_jedem_beleg_die_unterhaltung(monat):  # #334: Verw
     verweise = speicher.person_akte_seite(p, jetzt=JETZT)["akte"]["beleg_verweise"]
     assert [v["nachricht"] for v in verweise] == sorted(n[:2]) and {v["unterhaltung"] for v in verweise} == {u}
     assert all(v["zeit"] for v in verweise)
+
+
+# ---- Entwurf am Vorgang (#420) ---------------------------------------------------------------------------------------
+
+def test_vorgang_nennt_den_offenen_entwurf_seiner_nachrichten(monat):
+    speicher, _ = monat
+    u, n, v, _ = _aufbau(speicher)
+    assert speicher.vorgang_seite(v, JETZT)["entwurf"] is None
+    e = speicher.entwurf_anlegen(n[1], "Guten Tag, anbei der Grundriss.", "ich")
+    assert speicher.vorgang_seite(v, JETZT)["entwurf"] == {"id": e["id"], "unterhaltung": u, "nachricht": n[1]}
+    speicher.entwurf_verwerfen(e["id"], "ich")
+    assert speicher.vorgang_seite(v, JETZT)["entwurf"] is None

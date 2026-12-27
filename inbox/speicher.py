@@ -3589,7 +3589,14 @@ class Speicher:
         return {**self._vorgang_zeile(v, jetzt or _jetzt()), "anlass": v["anlass"], "belege": v["belege"],
                 "akte": self._akte_fuer_vorgang_seite(v["id"]), "punkte": self._punkte_seite(v["id"]), "zeitleiste": [self._zeitleiste_eintrag(z) for z in zeilen],
                 "beteiligte": sorted(beteiligte.values(), key=lambda p: p["name"].casefold()),
-                "unterlagen": self._vorgang_unterlagen(nachrichten), "termine": self._vorgang_termine(nachrichten)}
+                "unterlagen": self._vorgang_unterlagen(nachrichten), "termine": self._vorgang_termine(nachrichten),
+                "entwurf": self._vorgang_entwurf(nachrichten)}
+
+    def _vorgang_entwurf(self, nachrichten: list[int]) -> dict | None:
+        """Der neueste offene Entwurf zu einer Nachricht des Vorgangs (#420, für „Entwurf ansehen“): {id, unterhaltung, nachricht} oder nichts."""
+        z = self.db.execute("SELECT id, unterhaltung_id, nachricht_id FROM entwuerfe WHERE zustand = 'offen' AND nachricht_id IN (SELECT value FROM json_each(?))"
+                            " ORDER BY zeit DESC, id DESC LIMIT 1", (json.dumps(nachrichten),)).fetchone()
+        return {"id": z["id"], "unterhaltung": z["unterhaltung_id"], "nachricht": z["nachricht_id"]} if z else None
 
     def _vorgang_unterlagen(self, nachrichten: list[int]) -> list[dict]:
         """Die Anhänge der Nachrichten eines Vorgangs (#424), neueste Nachricht zuerst, je mit Absender und Nachricht als Beleg; nur lesend,
