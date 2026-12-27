@@ -484,6 +484,49 @@ def adresse_grundform(wert: str) -> str:
     return (lokal[:plus] if plus > 0 else lokal) + "@" + domain
 
 
+_ADRESSZEICHEN = r"[A-Za-z0-9._%+-]"
+
+
+def nennt_kennung(text: str, art: str, wert: str) -> bool:
+    """Nennt der Text diese Mailadresse (ganz, nicht als Teil einer längeren) oder dieses LinkedIn-Profil als Adresse
+    `linkedin.com/in/<profil>`? Groß- und Kleinschreibung egal. Der Text ist nur Daten (#361)."""
+    if art == "mail":
+        muster = r"(?<!" + _ADRESSZEICHEN + r")" + re.escape(wert) + r"(?![A-Za-z0-9_+-])(?!\.[A-Za-z0-9])"
+    elif art == "linkedin":
+        muster = r"linkedin\.com/in/" + re.escape(wert) + r"(?![A-Za-z0-9_%-])"
+    else:
+        return False
+    return re.search(muster, text, re.IGNORECASE) is not None
+
+
+# Wo in einer Mail das Zitat beginnt („Am … schrieb …:“, „On … wrote:“, „-----Ursprüngliche Nachricht-----“) und welche Zeilen
+# ein zitierter Kopf sind („Von: …“, „From: …“); was danach oder darin steht, hat die Person nicht selbst geschrieben.
+_ZITAT_ANFANG = re.compile(r"^\s*(?:-{2,}\s*(?:original|ursprüngliche|weitergeleitete|forwarded)|(?:am|on)\b.*\b(?:schrieb|wrote)\b)",
+                           re.IGNORECASE)
+_ZITIERTER_KOPF = re.compile(r"^\s*\*?(?:von|from|an|to|cc|bcc|gesendet|sent|datum|date|betreff|subject)\s*:", re.IGNORECASE)
+
+
+def eigener_text(text: str) -> str:
+    """Nur was die Person selbst geschrieben hat: ohne zitierte Zeilen („> …“), ohne zitierte Köpfe und ohne alles ab dem
+    Beginn eines Zitats oder einer Weiterleitung (#361)."""
+    zeilen = []
+    for zeile in text.splitlines():
+        if _ZITAT_ANFANG.match(zeile):
+            break
+        if not zeile.lstrip().startswith(">") and not _ZITIERTER_KOPF.match(zeile):
+            zeilen.append(zeile)
+    return "\n".join(zeilen)
+
+
+def name_in_adresse(schluessel: str, adresse: str) -> bool:
+    """Steckt ein Wort des Namensschlüssels (ab drei Buchstaben) im Teil der Mailadresse vor dem „@“? „ue“ gilt wie „ü“
+    (wie bei `namenstreffer`). So gilt `k.oswald@…` als Adresse von Karin Oswald, `max@…` nicht als die einer Firma
+    „Lindenhof Bau“ (#361)."""
+    lokal = adresse.partition("@")[0].casefold()
+    ohne_e = re.sub(r"([aou])e", r"\1", lokal)
+    return any(len(w) >= 3 and (w in lokal or re.sub(r"([aou])e", r"\1", w) in ohne_e) for w in schluessel.split())
+
+
 def signatur_nummern(text: str, landesvorwahl: str = "49") -> list[str]:
     """Telefonnummern aus den letzten Zeilen einer Nachricht (der Signatur), im internationalen Format.
     Zitierte Zeilen („> …“) zählen nicht. Der Text ist dabei nur Daten: Es wird nichts ausgeführt, nur gelesen."""

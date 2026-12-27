@@ -227,11 +227,14 @@ def durchgang(einst, schluessel: str, meldung: str, speicher: Speicher, *, ausfu
     jetzt = (jetzt or datetime.now(timezone.utc)).astimezone(timezone.utc)
     jetzt_s = jetzt.strftime("%Y-%m-%dT%H:%M:%SZ")
     speicher.bewertung_lauf_vermerken(jetzt_s)
+    # Sichere Fälle von Personen führt der Dienst nach festen Regeln zusammen, ohne Claude (#361): vor der Bewertung, damit sie die
+    # ganze Person sieht.
+    zusammengefuehrt = 0 if sammeln else speicher.sichere_zusammenfuehren()["zusammengefuehrt"]
     art = "sammel" if sammeln else "einzel"
     faellig = speicher.bewertung_offen(jetzt_s, rundschreiben=sammeln, anzahl=(SAMMEL_HOECHSTENS if sammeln else HOECHSTENS)
                                       if hoechstens is None else hoechstens)
     stapel = [[f["unterhaltung"] for f in faellig]] if sammeln and faellig else [[f["unterhaltung"]] for f in faellig]
-    ergebnis = {"gelungen": 0, "gescheitert": 0, "meldung": None, "pflege": None, "nachgeholt": 0}
+    ergebnis = {"gelungen": 0, "gescheitert": 0, "meldung": None, "pflege": None, "nachgeholt": 0, "zusammengefuehrt": zusammengefuehrt}
     if not sammeln:  # der Betreiber wartet darauf: vor den Bewertungen (#353)
         _hinweise(einst, schluessel, speicher, jetzt, ausfuehren)
 
