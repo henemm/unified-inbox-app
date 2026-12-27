@@ -50,12 +50,16 @@ def test_signatur_nennt_die_nummer_und_der_name_ist_gleich(mehmet):
     assert person_von(s, "+4917604069035")["zusammengefuehrt"][0]["grund"] == "nennt"
 
 
-def test_firmenadresse_mit_dem_namen_in_beiden_adressen(welt):
+def test_firmenadresse_mit_dem_namen_ist_nur_ein_vorschlag(welt):
+    """#467: Vater und Sohn gleichen Namens im selben Betrieb haben Firmenadressen mit dem Namen darin; die Regel „firma“
+    führt sie nicht mehr selbst zusammen, das Paar bleibt ein Vorschlag, den Claude beurteilt."""
     s, konten = welt
     mail(s, konten["mail"], "karin.oswald@oswald-bau.example", name="Karin Oswald")
     mail(s, konten["mail"], "k.oswald@oswald-bau.example", name="Karin Oswald")
-    assert s.sichere_zusammenfuehren() == {"zusammengefuehrt": 1}
-    assert person_von(s, "k.oswald@oswald-bau.example")["zusammengefuehrt"][0]["grund"] == "firma"
+    vorher = offene_paare(s)
+    assert len(vorher) == 1
+    assert s.sichere_zusammenfuehren() == {"zusammengefuehrt": 0}
+    assert not eine_person(s, "karin.oswald@oswald-bau.example", "k.oswald@oswald-bau.example") and offene_paare(s) == vorher
 
 
 def test_zweifel_bleiben_vorschlaege(welt):
