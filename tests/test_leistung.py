@@ -218,3 +218,22 @@ def test_linkedin_treffer_pruefen_nur_kontakte_mit_gemeinsamem_wort(welt, monkey
     assert [(t["profil"].rsplit("/", 1)[-1], t["grund"], t["mehrdeutig"]) for t in treffer] == [
         ("jonas", "genau", True), ("jonas2", "aehnlich", True)]
     assert len(vergleiche) <= 2
+
+
+def test_heute_fragt_den_verlauf_je_unterhaltung_einmal_ab(welt):
+    """#460: „Heute“ (nach #421 nur noch für Claude, Werkzeug `heute_lesen` des Konnektors) rechnet in einem Abruf des Speichers wie
+    die Bereiche (#447), mit vorgeladenen Zeilen: Verlauf und Zeile jeder Unterhaltung fragt es einmal ab. An der Instanz brauchte es
+    sonst 0,37–0,9 s mit 8 693 Abfragen und hielt den Dienst so lange an. Vorher kostete hier jede weitere Person 12 Abfragen, jetzt 4."""
+    def abfragen():
+        welt.s.db.execute("UPDATE stand SET nummer = nummer + 1 WHERE id = 1")
+        zaehler = messung.Zaehler(welt.s.db)
+        ergebnis = welt.s.heute(jetzt="2026-11-10T00:00:00Z", fuer_claude=True)
+        welt.s.db.set_trace_callback(None)
+        return zaehler.zahl, ergebnis
+    _verlaeufe(welt, 0, 10)
+    wenige, ergebnis = abfragen()
+    assert ergebnis["wartet_auf_mich"]["anzahl"] == 10
+    _verlaeufe(welt, 10, 30)
+    viele, ergebnis = abfragen()
+    assert ergebnis["wartet_auf_mich"]["anzahl"] == 30
+    assert viele - wenige <= 20 * 6, f"{(viele - wenige) / 20:.0f} Abfragen je weiterer Person"

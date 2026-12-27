@@ -7214,7 +7214,14 @@ class Speicher:
     def heute(self, tag: str | None = None, jetzt: str | None = None, fuer_claude: bool = False, alle: str | None = None) -> dict:
         """„Heute“ aus festen Regeln: was auf mich wartet, worauf ich warte, offene Zusagen, die Termine von heute und morgen,
         gestörte Quellen. Tag und Tagesgrenzen gelten in der Zeitzone der Instanz. `alle` (`ich_warte` oder `zusagen`) hebt die
-        Grenze dieser Liste auf. `tag` (JJJJ-MM-TT) und `jetzt` nur für Proben."""
+        Grenze dieser Liste auf. `tag` (JJJJ-MM-TT) und `jetzt` nur für Proben.
+        In einem Abruf wie die Bereiche (#447), die Zeilen vorgeladen: Verlauf und Zeile je Unterhaltung einmal (#460)."""
+        with self._ein_abruf():
+            for sicht in {fuer_claude, True}:
+                self._zeilen_vorladen(sicht)
+            return self._heute_rechnen(tag, jetzt, fuer_claude, alle)
+
+    def _heute_rechnen(self, tag: str | None, jetzt: str | None, fuer_claude: bool, alle: str | None) -> dict:
         jetzt = _jetzt() if jetzt is None else regeln.zeitpunkt_lesen(jetzt)
         if tag is None:
             tag = datetime.fromisoformat(jetzt[:-1] + "+00:00").astimezone(self.zeitzone).date().isoformat()
