@@ -58,3 +58,54 @@ async def test_person_ohne_akte_und_ohne_auszuege_zeigt_nichts(dienst, monat, br
         await s.get_by_role("heading", level=1).wait_for()
         await s.locator('[data-abschnitt="termine"], .person-inhalt h2').first.wait_for()
         assert await abschnitt(s).count() == 0
+
+
+# ---- „Stimmt nicht“, „Ändern“, Vorschlag von Claude, Fassungen (#336) ------------------------------------------------
+
+@pytest.mark.parametrize("browser", BROWSER)
+async def test_aendern_speichert_fassung_des_betreibers_und_claude_schlaegt_nur_vor(dienst, monat, browser):
+    speicher, _ = monat
+    _, n, p = aufbauen(speicher)
+    async with seite(dienst, browser, RECHNER, angemeldet=True, pfad=f"/#/personen/{p}") as s:
+        await abschnitt(s).wait_for()
+        assert await abschnitt(s).get_by_role("button", name=t("web.akte.stimmt_nicht")).count() == 0  # erste Fassung: nichts zurückzunehmen
+        await abschnitt(s).get_by_role("button", name=t("web.akte.aendern")).click()
+        await abschnitt(s).locator("textarea").fill("Meine Fassung.\nDuzt mich.")
+        await abschnitt(s).get_by_role("button", name=t("web.akte.speichern")).click()
+        await abschnitt(s).locator(".marke", has_text=t("web.akte.deine_fassung")).wait_for()
+        assert "Duzt mich." in await abschnitt(s).locator(".akte-text").inner_text()
+        # Claude schreibt dazu: die Fassung bleibt, daneben liegt der Vorschlag
+        speicher.akte_schreiben("person", p, "Meine Fassung.\nDuzt mich.\nAngebot ist eingegangen.", [n[1]])
+        await s.reload()
+        karte = abschnitt(s).locator('[data-abschnitt="vorschlag"]')
+        await karte.wait_for()
+        assert "Angebot ist eingegangen." in await karte.inner_text() and "Fassung 2" in await karte.inner_text()
+        assert "Angebot ist eingegangen." not in await abschnitt(s).locator(".akte-text").inner_text()
+        fassungen = await abschnitt(s).locator('[data-abschnitt="fassungen"]').inner_text()
+        assert "Fassung 2" in fassungen and "Fassung 1" in fassungen and "Claude" in fassungen and t("web.akte.gilt") in fassungen
+        await karte.get_by_role("button", name=t("web.akte.uebernehmen")).click()
+        await abschnitt(s).locator('[data-abschnitt="fassungen"]', has_text="Fassung 3").wait_for()
+        assert await abschnitt(s).locator('[data-abschnitt="vorschlag"]').count() == 0
+        assert "Angebot ist eingegangen." in await abschnitt(s).locator(".akte-text").inner_text()
+
+
+@pytest.mark.parametrize("browser", ("chromium",))
+async def test_stimmt_nicht_geht_zurueck_und_verwerfen_laesst_die_fassung(dienst, monat, browser):
+    speicher, _ = monat
+    _, n, p = aufbauen(speicher)
+    speicher.akte_schreiben("person", p, "## Wer ist das\nEine falsche Behauptung [%d]." % n[0], [n[0]])
+    async with seite(dienst, browser, RECHNER, angemeldet=True, pfad=f"/#/personen/{p}") as s:
+        await abschnitt(s).wait_for()
+        assert "falsche Behauptung" in await abschnitt(s).locator(".akte-text").inner_text()
+        await abschnitt(s).get_by_role("button", name=t("web.akte.stimmt_nicht")).click()
+        await abschnitt(s).locator('[data-abschnitt="fassungen"]', has_text="Fassung 3").wait_for()
+        text = await abschnitt(s).locator(".akte-text").inner_text()
+        assert "Inhaber der Musterfirma" in text and "falsche Behauptung" not in text
+        # eigene Fassung, Vorschlag verwerfen
+        speicher.akte_aendern("person", p, "Meine Fassung.")
+        speicher.akte_schreiben("person", p, "Meine Fassung.\nNoch etwas.", [n[1]])
+        await s.reload()
+        await abschnitt(s).locator('[data-abschnitt="vorschlag"]').get_by_role("button", name=t("web.akte.verwerfen")).click()
+        await abschnitt(s).locator('[data-abschnitt="vorschlag"]').wait_for(state="detached")
+        assert "Fassung 4" in await abschnitt(s).locator('[data-abschnitt="fassungen"]').inner_text()
+        assert "Noch etwas." not in await abschnitt(s).locator(".akte-text").inner_text()

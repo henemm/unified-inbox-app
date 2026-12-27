@@ -705,7 +705,8 @@ def vorgang_zusammenlegen_vorschlagen(speicher: Speicher, e: dict, sprache: str)
 
 def akte_schreiben(speicher: Speicher, e: dict, sprache: str) -> tuple[str, dict]:
     a = speicher.akte_schreiben(e["art"], e["gegenstand"], e["text"], e["belege"], hinweis=e.get("hinweis"))
-    return (texte.text(sprache, "konnektor.akte.geschrieben", fassung=a["fassung"], art=a["art"], nummer=a["gegenstand"]),
+    schluessel = "konnektor.akte.vorschlag_" + a["vorschlag"] if a.get("vorschlag") else "konnektor.akte.geschrieben"
+    return (texte.text(sprache, schluessel, fassung=a["fassung"], art=a["art"], nummer=a["gegenstand"]),
             {"nachrichten": a["belege"], "personen": [a["gegenstand"]] if a["art"] == "person" else []})
 
 

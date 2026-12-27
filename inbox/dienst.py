@@ -43,7 +43,7 @@ HERKUNFT = web.RequestKey("herkunft", str)  # Herkunft der Anfrage (inbox/bremse
 BREMSE_ENG = web.AppKey("bremse_eng", Bremse)
 BREMSE_WEIT = web.AppKey("bremse_weit", Bremse)
 HAEUFUNG = web.AppKey("haeufung", Haeufung)  # Fehlanmeldungen je Herkunft für die Meldung (#177)
-_STATUS = {"unbekannt": 404, "anmeldung": 401, "nur_sitzung": 403, "letztes_geraet": 409, "nur_lesen": 409, "mitteilung_aus": 409, "zu_viele": 429,
+_STATUS = {"unbekannt": 404, "anmeldung": 401, "nur_sitzung": 403, "letztes_geraet": 409, "konflikt": 409, "nur_lesen": 409, "mitteilung_aus": 409, "zu_viele": 429,
            "intern": 500}
 RETRY_LAEUFT = 2  # Sekunden bis zum nächsten Versuch, wenn derselbe Aufruf noch läuft
 _LOG = logging.getLogger("inbox.dienst")
@@ -767,6 +767,34 @@ async def person_woher(anfrage: web.Request) -> web.Response:
     return _antwort({"woher": anfrage.app[SPEICHER].woher_setzen(_nummer(anfrage), daten["text"])})
 
 
+async def person_akte_aendern(anfrage: web.Request) -> web.Response:
+    """Der Betreiber ändert die Akte der Person: eine neue Fassung von ihm (#336)."""
+    daten = await _koerper(anfrage, {"text", "fassung"})
+    speicher = anfrage.app[SPEICHER]
+    speicher.akte_aendern("person", _nummer(anfrage), daten.get("text"), daten.get("fassung"))
+    return _antwort(speicher.person_akte_seite(_nummer(anfrage)))
+
+
+async def person_akte_zurueck(anfrage: web.Request) -> web.Response:
+    """„Stimmt nicht“: die Akte geht auf die vorige Fassung zurück (#336)."""
+    daten = await _koerper(anfrage, {"fassung"})
+    speicher = anfrage.app[SPEICHER]
+    speicher.akte_zurueck("person", _nummer(anfrage), daten.get("fassung"))
+    return _antwort(speicher.person_akte_seite(_nummer(anfrage)))
+
+
+async def akte_vorschlag_entscheiden(anfrage: web.Request) -> web.Response:
+    """Der Betreiber übernimmt oder verwirft den Vorschlag von Claude zur Akte der Person (#336)."""
+    await _koerper(anfrage, set())
+    speicher = anfrage.app[SPEICHER]
+    vorschlag = int(anfrage.match_info["vorschlag"]) if anfrage.match_info["vorschlag"].isdigit() else 0
+    if anfrage.path.endswith("/uebernehmen"):
+        speicher.vorschlag_uebernehmen(vorschlag)
+    else:
+        speicher.vorschlag_verwerfen(vorschlag)
+    return _antwort(speicher.person_akte_seite(_nummer(anfrage)))
+
+
 async def person_hinweis(anfrage: web.Request) -> web.Response:
     """Ein Hinweis des Betreibers an Claude zu einer Person (#353); nur hier, nie über den Konnektor."""
     daten = await _koerper(anfrage, {"text"})
@@ -1311,7 +1339,7 @@ def app_bauen(einstellungen: Einstellungen, speicher: Speicher | None = None, ve
                           ("/api/entwuerfe/{id}/verwerfen", entwurf_verwerfen), ("/api/entwuerfe/{id}/senden", entwurf_senden)):
         app.router.add_post(pfad, handler, expect_handler=_erwartung)
     for pfad, handler in (("/api/vorschlaege/{id}/annehmen", vorschlag_annehmen), ("/api/vorschlaege/{id}/verwerfen", vorschlag_verwerfen),
-                          ("/api/personen/{id}/aendern", person_aendern), ("/api/personen/{id}/notiz", person_notiz), ("/api/personen/{id}/woher", person_woher), ("/api/personen/{id}/hinweis", person_hinweis), ("/api/hinweise/{id}/zurueck", hinweis_zurueck), ("/api/zusagen/{id}/erledigt", zusage_abhaken), ("/api/personen/{id}/trennen", person_trennen), ("/api/zusammenfuehrungen/{id}/zuruecknehmen", zusammenfuehrung_zuruecknehmen), ("/api/personen/{id}/vergessen", person_vergessen),
+                          ("/api/personen/{id}/aendern", person_aendern), ("/api/personen/{id}/notiz", person_notiz), ("/api/personen/{id}/woher", person_woher), ("/api/personen/{id}/hinweis", person_hinweis), ("/api/personen/{id}/akte/aendern", person_akte_aendern), ("/api/personen/{id}/akte/zurueck", person_akte_zurueck), ("/api/personen/{id}/akte/vorschlaege/{vorschlag}/uebernehmen", akte_vorschlag_entscheiden), ("/api/personen/{id}/akte/vorschlaege/{vorschlag}/verwerfen", akte_vorschlag_entscheiden), ("/api/hinweise/{id}/zurueck", hinweis_zurueck), ("/api/zusagen/{id}/erledigt", zusage_abhaken), ("/api/personen/{id}/trennen", person_trennen), ("/api/zusammenfuehrungen/{id}/zuruecknehmen", zusammenfuehrung_zuruecknehmen), ("/api/personen/{id}/vergessen", person_vergessen),
                           ("/api/personen/{id}/linkedin/passt", linkedin_passt), ("/api/personen/{id}/linkedin/falsch", linkedin_falsch),
                           ("/api/personen/{id}/nachschlagen", nachschlagen_anstossen), ("/api/personen/{id}/nachschlagen/passt", nachschlagen_passt),
                           ("/api/personen/{id}/nachschlagen/falsch", nachschlagen_falsch),
