@@ -506,3 +506,57 @@ def test_doch_persoenlich_geht_dem_einzelnen_nicht_persoenlich_vor(welt):
     s.handgriff("nicht_persoenlich", u)
     s.handgriff("doch_persoenlich", u)
     assert _bereich_von(s, u) in ("wartet", "persoenlich_neu") and s.unterhaltung(u)["persoenlich"] is not None
+
+
+def nur_automatisch(s, konto):
+    """Eine Unterhaltung, in der es nur automatische Nachrichten gibt (eine Meldung eines Dienstes, #360)."""
+    ich, er = {"art": "mail", "wert": "robin@keller.example"}, {"art": "mail", "wert": "dienst@monitoring.example"}
+    nr = next(_NR)
+    return s.rohnachricht_aufnehmen(konto, {
+        "kennung": f"<a{nr}@test.example>", "unterhaltung": {"kennung": f"meldung-{nr}", "art": "automatisch", "titel": "Nachtlauf fehlgeschlagen"},
+        "zeit": "2026-12-05T10:00:00Z", "von": er, "an": [ich], "betreff": "Fehler im Nachtlauf", "text": "Erfundene Meldung",
+        "automatisch": True})["unterhaltung"]
+
+
+def test_erledigt_an_einer_meldung_ohne_zaehlende_nachricht_wirkt_und_kein_absturz(welt):
+    """#360: Gibt es nur automatische Nachrichten, fehlt die zählende letzte; das war ein TypeError (500). Jetzt bezieht sich
+    Erledigt auf die letzte Nachricht überhaupt, die Meldung verlässt „Braucht dich“, eine neue Meldung holt sie zurück."""
+    s, konto = welt
+    u = nur_automatisch(s, konto)
+    assert u in braucht(s)
+    assert s.unterhaltung(u)["erledigt"] is False
+    eintrag = s.handgriff("erledigt", u)
+    assert s.unterhaltung(u)["erledigt"] is True
+    assert u not in braucht(s)
+    s.handgriff_zuruecknehmen(eintrag["id"])
+    assert u in braucht(s)
+    s.unterhaltung_erledigt(u, True)
+    meldung_nachtrag(s, konto, "meldung-1")
+    assert u in braucht(s)
+    with fehler("wartend_nicht_moeglich"):
+        s.unterhaltung_wartend(u, True)  # fachliche Antwort statt Absturz
+    for art in ("wichtig", "doch_persoenlich", "nicht_persoenlich", "stimmt_nicht", "original_antworten"):
+        s.handgriff(art, u)  # die übrigen Knöpfe funktionieren
+    s.handgriff("spaeter", u, bis=bis_in(days=2))
+
+
+def braucht(s):
+    """Nummern der Karten unter „Braucht dich“ (Meldung) in beiden Ansichten des Eingangs."""
+    b = s.bereiche()
+    ordnung = {x["id"] for x in b["ordnung"]["meldung"]["unterhaltungen"]}
+    assert ordnung == {x["id"] for x in b["meldungen"]["braucht_dich"]}
+    return ordnung
+
+
+def meldung_nachtrag(s, konto, faden):
+    ich, er = {"art": "mail", "wert": "robin@keller.example"}, {"art": "mail", "wert": "dienst@monitoring.example"}
+    s.rohnachricht_aufnehmen(konto, {
+        "kennung": "<neu@test.example>", "unterhaltung": {"kennung": faden, "art": "automatisch", "titel": "Nachtlauf fehlgeschlagen"},
+        "zeit": "2026-12-06T10:00:00Z", "von": er, "an": [ich], "betreff": "Fehler im Nachtlauf", "text": "Noch eine", "automatisch": True})
+
+
+async def test_dienst_erledigt_an_meldung_ohne_zaehlende_nachricht(dienst):
+    client, s, konto = dienst
+    u = nur_automatisch(s, konto)
+    antwort = await client.post(f"/api/unterhaltungen/{u}/handgriff", json={"art": "erledigt"}, headers=MIT)
+    assert antwort.status == 200 and (await antwort.json())["handgriff"]["art"] == "erledigt"
