@@ -87,6 +87,26 @@ def test_nicht_nachgeholt_wird(welt_datei, fall):
     assert ziel not in [u for u, _ in _offen(speicher)]
 
 
+def test_massgeblich_ist_der_zeitpunkt_nicht_die_nummer(welt_datei):
+    """In der Instanz folgen die Nummern der Aufnahme, nicht der Zeit: die jüngste Mail ist nicht die mit der höchsten Nummer, und
+    eine Nachricht des Betreibers mit höherer Nummer kann älter sein als die Mail (so stehen 15 Unterhaltungen im Bestand)."""
+    speicher, _, _ = welt_datei
+    _am_zug(speicher, (5,))
+    eingehend = [z[0] for z in speicher.db.execute("SELECT id FROM nachrichten WHERE unterhaltung_id = 5 AND richtung = 'eingehend' ORDER BY id")]
+    hoch = eingehend[-1]
+    speicher.db.execute("UPDATE nachrichten SET zeit = '2026-11-01T10:00:00Z' WHERE id = ?", (hoch,))  # höhere Nummer, aber älter
+    speicher.db.execute("UPDATE nachrichten SET zeit = '2026-11-02T10:00:00Z' WHERE unterhaltung_id = 5 AND id != ?", (hoch,))
+    ziel = max((i for i in eingehend if i != hoch), key=lambda i: i) if len(eingehend) > 1 else None
+    if ziel is None:  # die Beispielunterhaltung hat nur eine Mail: eine ältere eingehende dazu
+        pytest.skip("Beispielunterhaltung mit nur einer eingehenden Mail")
+    assert _offen(speicher) == [(5, ziel)]
+    # eine Nachricht des Betreibers mit höherer Nummer, aber älter als die Mail, beantwortet sie nicht
+    speicher.db.execute("UPDATE nachrichten SET richtung = 'ausgehend', zeit = '2026-11-01T09:00:00Z' WHERE id = ?", (hoch,))
+    assert _offen(speicher) == [(5, ziel)]
+    speicher.db.execute("UPDATE nachrichten SET zeit = '2026-11-03T10:00:00Z' WHERE id = ?", (hoch,))  # jetzt jünger: beantwortet
+    assert _offen(speicher) == []
+
+
 def test_das_tageslimit_laesst_reserve_fuer_neue_post(welt_datei):
     speicher, _, _ = welt_datei
     _am_zug(speicher)
