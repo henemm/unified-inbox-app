@@ -67,6 +67,8 @@ VORGANG_NAME = 80  # Zeichen des Namens eines Vorgangs
 DOPPELTE_HOECHSTENS = 20  # so viele Paare doppelter Vorgänge liest Claude je Lauf (#337)
 VORGANG_ANLASS = 200  # Zeichen des Anlasses, mit dem ein Vorgang schon auf eine einzige Nachricht hin entsteht
 ZUORDNUNG_GRUND = 300  # Zeichen der Begründung einer Zuordnung zu einem Vorgang (#418)
+ZUSTAENDE = ("du", "andere", "ruht")  # was Claude setzen darf (#419); „erledigt“ setzt nur der Betreiber
+ZUSTAND_GRUND = 300  # Zeichen der Begründung eines Zustands oder der Frage „Erledigt?“
 AKTE_TEXT = 6000  # Zeichen einer Akte (Markdown)
 AKTE_ARTEN = ("person", "vorgang")
 VORGANG_NEU_TAGE = 7  # „neu“ in der Liste Vorgänge: eingehende Nachrichten dieser letzten Tage, solange der Vorgang nie geöffnet wurde (sonst ab der Lesemarke, #333)
@@ -828,6 +830,27 @@ SCHEMA = (
         nachricht_id INTEGER NOT NULL REFERENCES nachrichten(id) ON DELETE CASCADE,
         PRIMARY KEY (zuordnung_id, nachricht_id)) WITHOUT ROWID;
     """,
+    # Stufe 54 (Vorgänge 3, #419 von #426): Zustand je Vorgang. Eine Zeile je Vorgang, wenn Claude (mit Belegen) oder der Betreiber ihn gewählt
+    # hat; ohne Zeile gilt die feste Regel (letzte zählende Nachricht vom Betreiber → andere sind dran). `bis` = zugesagt bis (andere) oder
+    # ruht bis (ruht). Dazu die Frage „Erledigt?“, die Claude stellt und der Betreiber beantwortet; Claude setzt nie selbst „erledigt“.
+    """
+    CREATE TABLE vorgang_zustaende (
+        vorgang_id INTEGER PRIMARY KEY REFERENCES vorgaenge(id) ON DELETE CASCADE,
+        zustand TEXT NOT NULL CHECK (zustand IN ('du', 'andere', 'ruht', 'erledigt')), seit TEXT NOT NULL, bis TEXT,
+        grund TEXT NOT NULL DEFAULT '', wer TEXT NOT NULL CHECK (wer IN ('claude', 'ich')), am TEXT NOT NULL);
+    CREATE TABLE vorgang_zustand_belege (
+        vorgang_id INTEGER NOT NULL REFERENCES vorgaenge(id) ON DELETE CASCADE,
+        nachricht_id INTEGER NOT NULL REFERENCES nachrichten(id) ON DELETE CASCADE,
+        PRIMARY KEY (vorgang_id, nachricht_id)) WITHOUT ROWID;
+    CREATE TABLE vorgang_erledigt_fragen (
+        id INTEGER PRIMARY KEY, vorgang_id INTEGER NOT NULL REFERENCES vorgaenge(id) ON DELETE CASCADE, grund TEXT NOT NULL,
+        stand TEXT NOT NULL DEFAULT 'offen' CHECK (stand IN ('offen', 'ja', 'noch_offen')), am TEXT NOT NULL, entschieden TEXT);
+    CREATE UNIQUE INDEX vorgang_erledigt_fragen_offen ON vorgang_erledigt_fragen(vorgang_id) WHERE stand = 'offen';
+    CREATE TABLE vorgang_erledigt_frage_belege (
+        frage_id INTEGER NOT NULL REFERENCES vorgang_erledigt_fragen(id) ON DELETE CASCADE,
+        nachricht_id INTEGER NOT NULL REFERENCES nachrichten(id) ON DELETE CASCADE,
+        PRIMARY KEY (frage_id, nachricht_id)) WITHOUT ROWID;
+    """,
 )
 MITTEILUNG_ANLAESSE = ("ueberblick", "person", "quelle")  # Anlässe mit eigenem Schalter unter Setup (#27)
 SPAETER_HOECHSTENS_TAGE = 366  # „Später“ höchstens ein Jahr voraus, auch über einen Schalttag (#206)
@@ -1081,6 +1104,7 @@ class Speicher:
         for nummer in range(stufe, len(SCHEMA)):
             self.db.executescript("BEGIN;" + SCHEMA[nummer] + f"PRAGMA user_version = {nummer + 1}; COMMIT;")
         self._vorab = any(r[1] == "spaeter_bis" for r in self.db.execute("PRAGMA table_info(bewertungen)"))  # Stufe 44 (#294), sonst keine Angaben für „Später bis“ und Vertretung
+        self._vzustand = len(SCHEMA) >= 54  # ohne Stufe 54 (nur in Tests mit verkürztem Schema) kein Zustand je Vorgang (#419)
         self._zuordnung = len(SCHEMA) >= 53  # ohne Stufe 53 (nur in Tests mit verkürztem Schema) keine Zuordnung zu Vorgängen (#418)
         self._hinweise = len(SCHEMA) >= 47  # ohne Stufe 47 (nur in Tests mit verkürztem Schema) keine Hinweise an Claude (#353)
         self._hinweis = len(SCHEMA) >= 42  # ohne Stufe 42 (nur in Tests mit verkürztem Schema) kein Hinweis in der Bewertung (#309)
@@ -3077,6 +3101,192 @@ class Speicher:
         return {"nachrichten": sorted(z[0] for z in zeilen), "vorgaenge": [{"id": v["id"], "name": v["name"]} for v in offene],
                 "gleiche_person": [g for g in gleiche if g["vorgaenge"]]}
 
+    # ---- Zustand je Vorgang (#419): du bist dran · andere sind dran · ruht · erledigt ----
+
+    def _zustand_nachrichten(self, db, vorgang: int) -> list[int]:
+        """Die Nachrichten, nach denen der Zustand sich richtet: die des Vorgangs und, damit eine Antwort im selben Mail-Faden sofort zählt, auch
+        die übrigen Nachrichten der Mail-Unterhaltungen, in denen er Nachrichten hat (Chats sind keine Fäden: dort zählt nur, was im Vorgang steht).
+        Zurückgenommenes zählt nie."""
+        ids = self._vorgang_nachrichten(db, vorgang)
+        if ids:
+            ids |= {z[0] for z in db.execute(
+                "SELECT n.id FROM nachrichten n JOIN unterhaltungen u ON u.id = n.unterhaltung_id JOIN konten k ON k.id = u.konto_id"
+                " WHERE k.kanal = 'mail' AND n.unterhaltung_id IN (SELECT unterhaltung_id FROM nachrichten WHERE id IN (SELECT value FROM json_each(?)))",
+                (json.dumps(sorted(ids)),))}
+            if self._zuordnung:
+                ids -= {z[0] for z in db.execute("SELECT nachricht_id FROM vorgang_zuordnungen WHERE vorgang_id = ? AND stand = 'zurueckgenommen'", (vorgang,))}
+        return sorted(ids)
+
+    def _zustand_regel(self, db, v: dict, jetzt: str) -> dict:
+        """Die feste Regel (Nulllinie, ohne Modell): Ist die letzte zählende Nachricht des Vorgangs (nicht automatisch, nicht in der
+        Zukunft) vom Betreiber, sind andere dran, sonst er; ohne Nachricht er. Antwort: {zustand, seit}."""
+        z = db.execute("SELECT zeit, richtung FROM nachrichten WHERE id IN (SELECT value FROM json_each(?)) AND zeit <= ?" + self._zaehlt
+                       + " ORDER BY zeit DESC, id DESC LIMIT 1", (json.dumps(self._zustand_nachrichten(db, v["id"])), jetzt)).fetchone()
+        if z is None:
+            return {"zustand": "du", "seit": v["angelegt"]}
+        return {"zustand": "andere" if z["richtung"] == "ausgehend" else "du", "seit": z["zeit"]}
+
+    def _neuer_als(self, db, vorgang: int, am: str, jetzt: str) -> bool:
+        """Kam nach `am` eine zählende Nachricht in den Vorgang (nach Zeit oder nach Aufnahme)? Dann ist eine frühere Wahl überholt."""
+        return db.execute("SELECT 1 FROM nachrichten WHERE id IN (SELECT value FROM json_each(?)) AND zeit <= ? AND (zeit > ? OR COALESCE(aufgenommen, zeit) > ?)"
+                          + self._zaehlt + " LIMIT 1", (json.dumps(self._zustand_nachrichten(db, vorgang)), jetzt, am, am)).fetchone() is not None
+
+    def vorgang_zustand(self, vorgang: int, jetzt: str | None = None) -> dict:
+        """Der Zustand des Vorgangs für den Betreiber: {zustand (du, andere, ruht, erledigt), seit, bis, wer (regel, claude, ich), grund,
+        belege, regel (was die feste Regel sagt)}. Reihenfolge: erledigt; eine Wahl (Claude oder Betreiber): „ruht“ bis zu seinem Tag, „du“ und
+        „andere“ solange keine zählende Nachricht danach kam; sonst die Regel. Der Betreiber überschreibt Claude; Claude nie den Betreiber."""
+        jetzt = jetzt or _jetzt()
+        v = self.vorgang(vorgang)
+        regel = self._zustand_regel(self.db, v, jetzt)
+        z = self.db.execute("SELECT * FROM vorgang_zustaende WHERE vorgang_id = ?", (v["id"],)).fetchone() if self._vzustand else None
+        belege = lambda: [b[0] for b in self.db.execute("SELECT nachricht_id FROM vorgang_zustand_belege WHERE vorgang_id = ? ORDER BY nachricht_id", (v["id"],))]  # noqa: E731
+        if v["stand"] == "erledigt":
+            seit = z["am"] if z and z["zustand"] == "erledigt" else v["angelegt"]
+            return {"zustand": "erledigt", "seit": seit, "bis": None, "wer": z["wer"] if z and z["zustand"] == "erledigt" else "ich", "grund": "", "belege": [], "regel": regel["zustand"]}
+        if z and z["zustand"] != "erledigt":
+            gilt = jetzt[:10] <= z["bis"] if z["zustand"] == "ruht" else not self._neuer_als(self.db, v["id"], z["am"], jetzt)
+            if gilt:
+                return {"zustand": z["zustand"], "seit": z["seit"], "bis": z["bis"], "wer": z["wer"], "grund": z["grund"],
+                        "belege": belege() if z["wer"] == "claude" else [], "regel": regel["zustand"]}
+        return {"zustand": regel["zustand"], "seit": regel["seit"], "bis": None, "wer": "regel", "grund": "", "belege": [], "regel": regel["zustand"]}
+
+    def vorgang_zustand_setzen(self, vorgang: int, zustand: str, belege, grund: str, bis=None, wer: str = "claude") -> dict:
+        """Claude setzt den Zustand eines Vorgangs mit Beleg: `du`, `andere` (optional `bis` = zugesagt bis, JJJJ-MM-TT) oder `ruht` (mit `bis`,
+        nicht in der Vergangenheit). „erledigt“ gibt es nicht (`eingabe`): dafür legt Claude nur die Frage `vorgang_erledigt_fragen` ab. Die
+        Belege müssen Nachrichten sein, die Claude sehen darf, mindestens eine steht im Vorgang (`zuordnung_beleg`). Hat der Betreiber den
+        Zustand gewählt und gilt seine Wahl noch, bleibt sie (`zustand_gewaehlt`); ist der Vorgang erledigt, auch (`erledigt_schon`).
+        Gilt sofort, ändert nichts an den Quellen. Antwort: der Zustand wie `vorgang_zustand`."""
+        if wer != "claude" or not self._vzustand or zustand not in ZUSTAENDE:
+            raise Fehler("eingabe")
+        grund = regeln.text_lesen(grund, ZUSTAND_GRUND, "eingabe", pflicht=True)
+        if "\n" in grund:
+            raise Fehler("eingabe")
+        belege = self._belege_lesen(belege)
+        jetzt = _jetzt()
+        bis = regeln.tag_lesen(bis, "eingabe") if bis is not None else None
+        if (zustand == "ruht" and (bis is None or bis < jetzt[:10])) or (zustand == "du" and bis is not None) or (bis is not None and bis < jetzt[:10]):
+            raise Fehler("eingabe")
+        with self._schreiben() as db:
+            v = self.vorgang(vorgang, fuer_claude=True)
+            if v["stand"] == "erledigt":
+                raise Fehler("erledigt_schon")
+            self._belege_pruefen(db, belege)
+            if not set(belege) & self._vorgang_nachrichten(db, v["id"], True):
+                raise Fehler("zuordnung_beleg")
+            alt = db.execute("SELECT wer FROM vorgang_zustaende WHERE vorgang_id = ?", (v["id"],)).fetchone()
+            if alt and alt["wer"] == "ich" and self.vorgang_zustand(v["id"], jetzt)["wer"] == "ich":
+                raise Fehler("zustand_gewaehlt")
+            regel = self._zustand_regel(db, v, jetzt)
+            seit = jetzt
+            if zustand != "ruht":  # seit wann: die Nachricht, mit der es begann (ausgehend → andere dran, eingehend → du), sonst jetzt
+                z = db.execute("SELECT zeit, richtung FROM nachrichten WHERE id IN (SELECT value FROM json_each(?)) AND zeit <= ?" + self._zaehlt
+                               + " ORDER BY zeit DESC, id DESC LIMIT 1", (json.dumps(self._zustand_nachrichten(db, v["id"])), jetzt)).fetchone()
+                if z and (z["richtung"] == "ausgehend") == (zustand == "andere"):
+                    seit = z["zeit"]
+            db.execute("INSERT INTO vorgang_zustaende (vorgang_id, zustand, seit, bis, grund, wer, am) VALUES (?, ?, ?, ?, ?, 'claude', ?)"
+                       " ON CONFLICT (vorgang_id) DO UPDATE SET zustand = excluded.zustand, seit = excluded.seit, bis = excluded.bis,"
+                       " grund = excluded.grund, wer = 'claude', am = excluded.am", (v["id"], zustand, seit, bis, grund, jetzt))
+            db.execute("DELETE FROM vorgang_zustand_belege WHERE vorgang_id = ?", (v["id"],))
+            db.executemany("INSERT INTO vorgang_zustand_belege (vorgang_id, nachricht_id) VALUES (?, ?)", [(v["id"], b) for b in sorted(belege)])
+            self._vermerken(wer, "vorgang", v["id"], "zustand_gesetzt", zustand=zustand, regel=regel["zustand"], bis=bis, belege=sorted(belege))
+        return self.vorgang_zustand(v["id"], jetzt)
+
+    def vorgang_zustand_waehlen(self, vorgang: int, zustand: str, bis=None) -> dict:
+        """Der Betreiber wählt den Zustand mit einem Tipp: `du`, `andere` (optional `bis`), `ruht` (mit `bis`), `erledigt` oder `regel`
+        (die Wahl zurücknehmen; die feste Regel gilt wieder). Seine Wahl gilt; Claude überschreibt sie nicht. „erledigt“ beantwortet eine
+        offene Frage „Erledigt?“ mit Ja; jeder andere Zustand öffnet einen erledigten Vorgang wieder. Antwort: `vorgang_seite`."""
+        if not self._vzustand or zustand not in (*ZUSTAENDE, "erledigt", "regel"):
+            raise Fehler("eingabe")
+        jetzt = _jetzt()
+        bis = regeln.tag_lesen(bis, "eingabe") if bis is not None else None
+        if (zustand == "ruht" and (bis is None or bis < jetzt[:10])) or (zustand in ("du", "erledigt", "regel") and bis is not None) or (bis is not None and bis < jetzt[:10]):
+            raise Fehler("eingabe")
+        with self._schreiben() as db:
+            v = self.vorgang(vorgang)
+            db.execute("DELETE FROM vorgang_zustand_belege WHERE vorgang_id = ?", (v["id"],))
+            if zustand == "regel":
+                db.execute("DELETE FROM vorgang_zustaende WHERE vorgang_id = ?", (v["id"],))
+            else:
+                db.execute("INSERT INTO vorgang_zustaende (vorgang_id, zustand, seit, bis, grund, wer, am) VALUES (?, ?, ?, ?, '', 'ich', ?)"
+                           " ON CONFLICT (vorgang_id) DO UPDATE SET zustand = excluded.zustand, seit = excluded.seit, bis = excluded.bis,"
+                           " grund = '', wer = 'ich', am = excluded.am", (v["id"], zustand, jetzt, bis, jetzt))
+            db.execute("UPDATE vorgaenge SET stand = ? WHERE id = ?", ("erledigt" if zustand == "erledigt" else "offen", v["id"]))
+            if zustand == "erledigt":
+                db.execute("UPDATE vorgang_erledigt_fragen SET stand = 'ja', entschieden = ? WHERE vorgang_id = ? AND stand = 'offen'", (jetzt, v["id"]))
+            self._vermerken("ich", "vorgang", v["id"], "zustand_gewaehlt", zustand=zustand, bis=bis)
+        return self.vorgang_seite(v["id"], jetzt)
+
+    def vorgang_erledigt_fragen(self, vorgang: int, belege, grund: str, wer: str = "claude") -> dict:
+        """Claude legt die Frage „Erledigt?“ ab (er setzt nie selbst „erledigt“): `grund` in einem Satz, die Belege müssen Nachrichten sein, die
+        Claude sehen darf, mindestens eine steht im Vorgang (`zuordnung_beleg`). Eine offene Frage wird ersetzt. Hat der Betreiber „Noch offen“
+        gewählt, fragt Claude erst wieder, wenn danach eine zählende Nachricht kam (`erledigt_frage_beantwortet`); ein erledigter Vorgang
+        braucht keine Frage (`erledigt_schon`). Antwort: {vorgang, grund, belege, am}."""
+        if wer != "claude" or not self._vzustand:
+            raise Fehler("eingabe")
+        grund = regeln.text_lesen(grund, ZUSTAND_GRUND, "eingabe", pflicht=True)
+        if "\n" in grund:
+            raise Fehler("eingabe")
+        belege = self._belege_lesen(belege)
+        jetzt = _jetzt()
+        with self._schreiben() as db:
+            v = self.vorgang(vorgang, fuer_claude=True)
+            if v["stand"] == "erledigt":
+                raise Fehler("erledigt_schon")
+            self._belege_pruefen(db, belege)
+            if not set(belege) & self._vorgang_nachrichten(db, v["id"], True):
+                raise Fehler("zuordnung_beleg")
+            letzte = db.execute("SELECT entschieden FROM vorgang_erledigt_fragen WHERE vorgang_id = ? AND stand = 'noch_offen' ORDER BY id DESC LIMIT 1", (v["id"],)).fetchone()
+            if letzte and not self._neuer_als(db, v["id"], letzte["entschieden"], jetzt):
+                raise Fehler("erledigt_frage_beantwortet")
+            db.execute("DELETE FROM vorgang_erledigt_fragen WHERE vorgang_id = ? AND stand = 'offen'", (v["id"],))
+            nummer = db.execute("INSERT INTO vorgang_erledigt_fragen (vorgang_id, grund, am) VALUES (?, ?, ?)", (v["id"], grund, jetzt)).lastrowid
+            db.executemany("INSERT INTO vorgang_erledigt_frage_belege (frage_id, nachricht_id) VALUES (?, ?)", [(nummer, b) for b in sorted(belege)])
+            self._vermerken(wer, "vorgang", v["id"], "erledigt_gefragt", belege=sorted(belege))
+        return {"vorgang": v["id"], "grund": grund, "belege": sorted(belege), "am": jetzt}
+
+    def vorgang_erledigt_frage(self, vorgang: int) -> dict | None:
+        """Die offene Frage „Erledigt?“ des Vorgangs: {id, grund, belege, am} oder nichts."""
+        if not self._vzustand:
+            return None
+        z = self.db.execute("SELECT * FROM vorgang_erledigt_fragen WHERE vorgang_id = ? AND stand = 'offen'", (vorgang,)).fetchone()
+        if z is None:
+            return None
+        return {"id": z["id"], "grund": z["grund"], "am": z["am"], "belege": [{"nachricht": r["nachricht_id"], "unterhaltung": r["unterhaltung_id"]} for r in self.db.execute(
+            "SELECT b.nachricht_id, n.unterhaltung_id FROM vorgang_erledigt_frage_belege b JOIN nachrichten n ON n.id = b.nachricht_id WHERE b.frage_id = ? ORDER BY b.nachricht_id", (z["id"],))]}
+
+    def vorgang_erledigt_antwort(self, vorgang: int, antwort: str) -> dict:
+        """Der Betreiber antwortet auf „Erledigt?“: `ja` (der Vorgang ist erledigt) oder `offen` („Noch offen“; Claude fragt erst nach einer
+        neuen Nachricht wieder). Ohne offene Frage `unbekannt`. Antwort: `vorgang_seite`."""
+        if antwort not in ("ja", "offen"):
+            raise Fehler("eingabe")
+        v = self.vorgang(vorgang)
+        frage = self.vorgang_erledigt_frage(v["id"])
+        if frage is None:
+            raise Fehler("unbekannt")
+        if antwort == "ja":
+            return self.vorgang_zustand_waehlen(v["id"], "erledigt")
+        jetzt = _jetzt()
+        with self._schreiben() as db:
+            db.execute("UPDATE vorgang_erledigt_fragen SET stand = 'noch_offen', entschieden = ? WHERE id = ?", (jetzt, frage["id"]))
+            self._vermerken("ich", "vorgang", v["id"], "erledigt_offen")
+        return self.vorgang_seite(v["id"], jetzt)
+
+    def vorgang_zustaende_der_unterhaltung(self, unterhaltung: int, fuer_claude: bool = False) -> list[dict]:
+        """Die Vorgänge, zu denen die Unterhaltung (oder ihr Verlauf) gehört, mit ihrem Zustand für Claudes Bewertung (#419): je Vorgang
+        {id, name, zustand, seit, bis, wer, regel, frage (offen)}; leer ohne Stufe 54. Für Claude nur, was er sehen darf."""
+        if not self._vzustand:
+            return []
+        ids = self._verlauf_ids(self._unterhaltung_zeile(unterhaltung, fuer_claude)["id"])
+        sql = ("SELECT DISTINCT v.id FROM vorgaenge v JOIN vorgang_belege a ON a.vorgang_id = v.id JOIN nachrichten na ON na.id = a.nachricht_id"
+               " WHERE v.aufgegangen_in IS NULL AND v.stand = 'offen' AND na.unterhaltung_id IN (" + ",".join("?" * len(ids)) + ")"
+               + (self._VORGANG_SICHTBAR if fuer_claude else "") + " ORDER BY v.id")
+        ergebnis = []
+        for (nummer,) in self.db.execute(sql, ids).fetchall():
+            z = self.vorgang_zustand(nummer)
+            ergebnis.append({"id": nummer, "name": self.vorgang(nummer)["name"], **{k: z[k] for k in ("zustand", "seit", "bis", "wer", "regel")},
+                             "frage": self.vorgang_erledigt_frage(nummer) is not None})
+        return ergebnis
+
     def extrakt_setzen(self, nachricht: int, text: str, person: int | None = None, vorgang: int | None = None, wer: str = "claude") -> dict:
         """Claude legt den Extrakt einer Nachricht ab (ein bis zwei Sätze, höchstens `EXTRAKT_TEXT` Zeichen), mit Person und Vorgang,
         die Claude sehen darf. Beleg ist die Nachricht selbst (`beleg_unbekannt`, wenn Claude sie nicht sehen darf). Der frühere
@@ -3284,6 +3494,7 @@ class Speicher:
                 "nachrichten": len(zeilen), "unterhaltungen": len({z["unterhaltung_id"] for z in zeilen}),
                 "neu": sum(1 for z in zeilen if z["richtung"] == "eingehend" and z["zeit"] <= jetzt and (z["zeit"] > gelesen if gelesen else z["zeit"] >= grenze)),
                 "am_zug": zug, "naechste_frist": frist,
+                "zustand": self.vorgang_zustand(v["id"], jetzt) if self._vzustand else None, "erledigt_frage": self.vorgang_erledigt_frage(v["id"]),
                 "letzte_aenderung": max([z["zeit"] for z in zeilen] + [z["extrakt_am"] for z in zeilen] + ([akte["am"]] if akte else []) + [v["angelegt"]])}
 
     @staticmethod
