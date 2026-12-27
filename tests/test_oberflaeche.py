@@ -121,7 +121,8 @@ async def ueberschrift(s) -> str:
 async def rahmen_sichtbar(s) -> None:
     nav = s.get_by_role("navigation")
     await nav.wait_for()
-    assert await nav.get_by_role("link").count() == len(NAV)
+    am_handy = s.viewport_size["width"] < 768  # Setup sitzt dort oben rechts, nicht in der Leiste (#351)
+    assert await nav.get_by_role("link").count() == len(NAV) - (1 if am_handy else 0)
 
 
 # ---- AC-6, AC-7, AC-11 (unangemeldet), AC-12 bis AC-14 in allen drei Browsern (AC-16) --------------------------------
@@ -162,11 +163,12 @@ async def test_rahmen_mit_navigation(dienst, browser):  # AC-12 (Firefox und Web
             assert await ueberschrift(s) == t("web.nav.heute")
             nav = (await s.get_by_role("navigation").bounding_box())
             if groesse is HANDY:
-                assert nav["y"] > groesse["height"] / 2 and nav["width"] < groesse["width"] - 60  # schwebende Leiste (#85)
+                assert nav["y"] > groesse["height"] / 2 and groesse["width"] - 30 < nav["width"] < groesse["width"]  # schwebende Leiste über die ganze Breite (#85, #351)
             else:
                 assert nav["x"] <= 16 and nav["width"] < groesse["width"] / 2 and nav["height"] >= groesse["height"] - 40
             for schluessel in NAV:
-                eintrag = s.get_by_role("navigation").get_by_role("link", name=t("web.nav." + schluessel))
+                am_handy_oben = groesse is HANDY and schluessel == "einstellungen"  # Setup sitzt am Handy als Symbol oben rechts (#351)
+                eintrag = s.locator(".kopf-setup") if am_handy_oben else s.get_by_role("navigation").get_by_role("link", name=t("web.nav." + schluessel))
                 await eintrag.click()
                 assert await ueberschrift(s) == t("web.nav." + schluessel)
                 assert await eintrag.get_attribute("aria-current") == "page"

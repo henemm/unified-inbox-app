@@ -275,9 +275,9 @@ async def test_masse_und_barrierefreiheit_mit_daten(dienst, monat, browser, farb
 async def test_navigation_bricht_am_handy_nicht_um(dienst, browser):  # AC-12
     async with seite(dienst, browser, HANDY, angemeldet=True) as s:
         await s.locator("nav a").first.wait_for()
-        hoehen = await s.eval_on_selector_all("nav a:not(.sk)", "es => es.map(e => [e.textContent, e.getBoundingClientRect().height, e.scrollWidth <= e.clientWidth])")
+        hoehen = await s.eval_on_selector_all("nav a:visible", "es => es.map(e => [e.textContent, e.getBoundingClientRect().height, e.scrollWidth <= e.clientWidth])")
         assert all(ok for _, _, ok in hoehen) and len({round(h) for _, h, _ in hoehen}) == 1
-        umbruch = await s.evaluate("""() => { const a = [...document.querySelectorAll('nav a')].find(e => e.textContent === 'Setup');
+        umbruch = await s.evaluate("""() => { const a = [...document.querySelectorAll('nav a')].find(e => e.textContent === 'Vorgänge');
           const r = document.createRange(); r.selectNodeContents(a.querySelector('span')); return r.getClientRects().length; }""")
         assert umbruch == 1
 

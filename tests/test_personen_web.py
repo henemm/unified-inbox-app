@@ -135,3 +135,34 @@ def test_liste_fuer_claude_ohne_ausgenommene(monat):
     alle = {p["name"] for p in speicher.personen_liste()}
     fuer_claude = {p["name"] for p in speicher.personen_liste(fuer_claude=True)}
     assert "Dr. Helene Voss" in alle and "Dr. Helene Voss" not in fuer_claude
+
+
+def _mehmet_zusammengefuehrt(speicher) -> tuple[dict, dict]:
+    """Der Vorschlag des Beispielmonats (Mehmet Yilmaz per Mail und per WhatsApp), vom Betreiber angenommen: (Person, Zusammenführung)."""
+    paar = next(v for v in speicher.vorschlaege() if {p["name"] for p in v["personen"]} == {"Mehmet Yilmaz"})
+    ergebnis = speicher.vorschlag_entscheiden(paar["id"], True)
+    person = speicher.person(ergebnis["person"]["id"])
+    return person, person["zusammengefuehrt"][0]
+
+
+async def test_zusammenfuehrung_nennt_ihre_kennungen(dienst):  # #361: woran die Seite erkennt, was „Trennen“ zurücknimmt
+    client, speicher, _, _ = dienst
+    person, m = _mehmet_zusammengefuehrt(speicher)
+    gelesen = (await lesen(client, f"/api/personen/{person['id']}"))["person"]
+    eintrag = gelesen["zusammengefuehrt"][0]
+    assert eintrag["id"] == m["id"] and eintrag["kennungen"]
+    assert {(k["art"], k["wert"]) for k in eintrag["kennungen"]} < {(k["art"], k["wert"]) for k in gelesen["kennungen"]}
+
+
+async def test_zusammenfuehrung_zuruecknehmen_und_nie_wieder_vorschlagen(dienst):  # #361, Teil 1
+    client, speicher, _, _ = dienst
+    person, m = _mehmet_zusammengefuehrt(speicher)
+    antwort = await schreiben(client, f"/api/zusammenfuehrungen/{m['id']}/zuruecknehmen", {})
+    assert antwort["ziel"]["id"] == person["id"] and antwort["quelle"]["id"] == m["person"]["id"]
+    assert speicher.person(person["id"])["zusammengefuehrt"] == []
+    assert len(speicher.person(m["person"]["id"])["kennungen"]) == len(m["kennungen"])
+    speicher.personen_abgleichen()  # sucht alle Gründe neu: das getrennte Paar kommt nicht wieder
+    assert not [v for v in speicher.vorschlaege() if {p["id"] for p in v["personen"]} == {person["id"], m["person"]["id"]}]
+    fehler = await schreiben(client, f"/api/zusammenfuehrungen/{m['id']}/zuruecknehmen", {}, status=400)
+    assert fehler["fehler"] == "zusammenfuehrung_zurueck"
+    await schreiben(client, "/api/zusammenfuehrungen/999999/zuruecknehmen", {}, status=404)

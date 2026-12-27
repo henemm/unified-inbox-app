@@ -61,14 +61,14 @@ def test_ein_vorhandener_entwurf_auch_ein_verworfener_schliesst_aus(welt_datei):
     assert {a, b}.isdisjoint(u for u, _ in _offen(speicher))
 
 
-@pytest.mark.parametrize("fall", ["nicht_am_zug", "andere_art", "chat", "nicht_fuer_claude", "veraltet", "schon_beantwortet", "automatisch"])
+@pytest.mark.parametrize("fall", ["nicht_am_zug", "andere_art", "gruppe", "nicht_fuer_claude", "veraltet", "schon_beantwortet", "automatisch"])
 def test_nicht_nachgeholt_wird(welt_datei, fall):
     speicher, nummern, _ = welt_datei
     ziel = 5
     if fall == "nicht_am_zug":
         _bewerten(speicher, ziel, "andere")
-    elif fall == "chat":
-        ziel = 7  # iMessage
+    elif fall == "gruppe":
+        ziel = 1  # WhatsApp-Gruppe: kein Entwurf (#350 gilt für persönliche Chats)
         _bewerten(speicher, ziel)
     elif fall == "andere_art":
         ziel = 8  # automatische Mitteilung
@@ -215,3 +215,49 @@ def test_scheitert_der_lauf_bleibt_die_bewertung_gut_und_der_versuch_ist_vermerk
     assert len(claude.aufrufe) == n + 2  # die gescheiterten warten den Abstand ab, die nächsten kommen dran
     eintraege = [json.loads(z) for z in eingang.verbrauchsdatei(einst).read_text().splitlines()]
     assert all(not z["ok"] for z in eintraege if z["art"] == "nachholen")
+
+
+# ---- Kanäle ohne Sendeweg (#350): LinkedIn, WhatsApp, Signal, iMessage ----------------------------------------------------
+
+CHATS = (7, 24, 25, 27)  # iMessage, Signal, LinkedIn, iMessage: persönliche Chats (16 ist verborgen)
+
+
+def test_auch_persoenliche_chats_am_zug_werden_nachgeholt(welt_datei):
+    speicher, _, _ = welt_datei
+    _am_zug(speicher, CHATS + MAILS + (1,))  # 1: WhatsApp-Gruppe, nie
+    offen = {u for u, _ in _offen(speicher)}
+    assert set(CHATS) <= offen and set(MAILS) <= offen and 1 not in offen
+    assert {speicher.db.execute("SELECT k.kanal FROM unterhaltungen u JOIN konten k ON k.id = u.konto_id WHERE u.id = ?", (u,)).fetchone()[0]
+            for u in CHATS} >= {"linkedin", "signal", "imessage"}
+
+
+def test_ein_chat_ohne_antwortmoeglichkeit_oder_fuer_claude_gesperrt_bekommt_keinen_entwurf(welt_datei):
+    speicher, _, _ = welt_datei
+    _am_zug(speicher, (25,))
+    speicher.db.execute("UPDATE konten SET nicht_fuer_claude = 1 WHERE id = (SELECT konto_id FROM unterhaltungen WHERE id = 25)")
+    assert 25 not in [u for u, _ in _offen(speicher)]
+
+
+def test_vorlagen_eines_chats_sind_fruehere_nachrichten_im_selben_kanal(welt_datei):
+    speicher, _, _ = welt_datei
+    n = _letzte(speicher, 24)  # Signal; früher schrieb der Betreiber hier selbst (Nachricht 39)
+    assert [v["id"] for v in speicher.antwort_vorlagen(n)] == [39]
+
+
+def test_nachholen_legt_fuer_einen_chat_einen_entwurf_an(einst, welt_datei, zugang):
+    speicher, _, pfad = welt_datei
+    _alles_bewertet(speicher)
+    _am_zug(speicher, (25,))  # LinkedIn, die jüngste
+    speicher.db.execute("UPDATE nachrichten SET zeit = '2026-12-01T10:00:00Z' WHERE id = ?", (_letzte(speicher, 25),))
+    claude = Claude(pfad, entwirft, schluessel=zugang)
+    durchgang(einst, speicher, claude)
+    angelegt = speicher.db.execute("SELECT nachricht_id, herkunft, zustand FROM entwuerfe").fetchall()
+    assert (_letzte(speicher, 25), "claude", "offen") in [tuple(z) for z in angelegt]
+    assert speicher.db.execute("SELECT COUNT(*) FROM ausgang").fetchone()[0] == 0  # nichts gesendet
+
+
+def test_die_anweisungen_gelten_auch_fuer_chats_und_bleiben_streng():
+    for anweisung in (eingang.ANWEISUNG, eingang.ANWEISUNG_NACHHOLEN):
+        assert "kein Chat" not in anweisung and "Chat" in anweisung and "LinkedIn" in anweisung
+        assert "sendest nichts" in anweisung and "nicht, sondern nennst es unter annahmen" in anweisung
+        assert "Gruppe" in anweisung  # Gruppen bekommen keinen Entwurf

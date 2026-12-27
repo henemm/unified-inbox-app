@@ -156,3 +156,22 @@ async def test_masse_und_barrierefreiheit(dienst, monat, browser, seite_):
             assert not fehler, (groesse, fehler)
             verstoesse = [(v["id"], v["help"]) for v in (await axe_modul.Axe().run(s)).response["violations"]]
             assert not verstoesse, (farben, verstoesse)
+
+
+@pytest.mark.parametrize("browser", BROWSER)
+async def test_trennen_nimmt_eine_zusammenfuehrung_zurueck(dienst, monat, browser):  # #361, Teil 1
+    speicher, _ = monat
+    paar = next(v for v in speicher.vorschlaege() if {p["name"] for p in v["personen"]} == {"Mehmet Yilmaz"})
+    pid = speicher.vorschlag_entscheiden(paar["id"], True)["person"]["id"]
+    m = speicher.person(pid)["zusammengefuehrt"][0]
+    dazu = m["kennungen"][0]
+    namen = {"telefon": "Telefon", "mail": "E-Mail"}
+    async with seite(dienst, browser, angemeldet=True, pfad=f"/#/personen/{pid}") as s:
+        await s.get_by_role("heading", level=1, name="Mehmet Yilmaz").wait_for()
+        await s.get_by_role("button", name=t("web.person.trennen") + ": " + namen[dazu["art"]] + " " + dazu["wert"]).click()
+        meldung = texte.text("de", "web.person.getrennt", a="Mehmet Yilmaz", b="Mehmet Yilmaz")
+        await s.get_by_text(meldung).wait_for()
+        await s.wait_for_function("(n) => document.querySelectorAll('.kennung').length === n", arg=len(speicher.person(pid)["kennungen"]))
+    assert speicher.person(pid)["zusammengefuehrt"] == []
+    assert speicher.person(m["person"]["id"])["kennungen"]
+    assert not [v for v in speicher.vorschlaege() if {p["id"] for p in v["personen"]} == {pid, m["person"]["id"]}]

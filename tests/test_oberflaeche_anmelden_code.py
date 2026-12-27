@@ -137,7 +137,9 @@ async def test_dienst_liefert_adresse(aiohttp_client, monat):
 
 
 def test_keine_adresse_im_repo():
-    assert not re.search(r"https?://(?!www\.w3\.org)[\w-]+\.", APP_JS.read_text(encoding="utf-8"))  # kein Host im Quelltext
+    # Kein Host einer Instanz im Quelltext; öffentliche Konstanten: W3C-Namensraum und LinkedIn-Nachrichten (#366).
+    quelle = APP_JS.read_text(encoding="utf-8").replace("https://www.linkedin.com/messaging/", "")
+    assert not re.search(r"https?://(?!www\.w3\.org)[\w-]+\.", quelle)
     for sprache in ("de", "en"):
         for schluessel in NEUE_TEXTE:
             assert not re.search(r"https?://|\.org|\.de/|/mcp", texte.KATALOGE[sprache][schluessel]), schluessel
