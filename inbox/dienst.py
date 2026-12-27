@@ -29,6 +29,7 @@ from .regeln import Fehler
 from .speicher import Speicher
 
 SPEICHER = web.AppKey("speicher", Speicher)
+VORRAT = web.AppKey("vorrat", vorrat.Rechner)  # rechnet den Vorrat außerhalb der Anfrage-Schleife (#414)
 EINSTELLUNGEN = web.AppKey("einstellungen", Einstellungen)
 ANMELDUNG = web.AppKey("anmeldung", Anmeldung)
 MITTEILUNGEN = web.AppKey("mitteilungen", Mitteilungen)  # Web-Push auf dem Gerät (#26)
@@ -443,7 +444,7 @@ async def vorschlaege(anfrage: web.Request) -> web.Response:
     angaben = _angaben(anfrage, {"stand", "person"})
     if "person" in angaben:
         angaben["person"] = _zahl(angaben["person"])
-    return _antwort({"vorschlaege": anfrage.app[SPEICHER].vorschlaege(**angaben)})
+    return _antwort({"vorschlaege": anfrage.app[SPEICHER].vorschlaege(**angaben, nur_beurteilte=True)})
 
 
 def _offen(angaben: dict) -> dict:
@@ -483,7 +484,7 @@ async def vorrat_abrufen(anfrage: web.Request) -> web.Response:
     speicher = anfrage.app[SPEICHER]
     if "stand" in angaben and _zahl(angaben["stand"]) == speicher.stand():
         return _antwort({"stand": speicher.stand(), "unveraendert": True})
-    return _antwort(vorrat.schnappschuss(speicher))
+    return _antwort(await anfrage.app[VORRAT].holen())
 
 
 async def termine(anfrage: web.Request) -> web.Response:
@@ -1258,6 +1259,7 @@ def app_bauen(einstellungen: Einstellungen, speicher: Speicher | None = None, ve
                                                     zeitzone=einstellungen.zeitzone, warte_stunden=einstellungen.warte_stunden,
                                                     eigene_domaenen=einstellungen.eigene_domaenen,
                                                     buchungstitel=einstellungen.buchungstitel)
+    app[VORRAT] = vorrat.Rechner(speicher)
     app[SUCHE] = internetsuche or nachschlagen.suche_claude(einstellungen)
     app[NACHSCHLAGEN_LAEUFT] = set()
     app[ENTWURF_SENDET] = set()
@@ -1305,6 +1307,7 @@ def app_bauen(einstellungen: Einstellungen, speicher: Speicher | None = None, ve
         for abruf in abrufe:
             abruf.cancel()
         await asyncio.gather(*abrufe, return_exceptions=True)
+        await app[VORRAT].schliessen()
         app[SPEICHER].schliessen()
 
     app.on_startup.append(starten)

@@ -70,7 +70,7 @@ Startseite.
 
 Spec: `docs/specs/fast/web-app-termine.md`. Adressen `#/termine` und `#/termine/<Nummer>`; die Seite „Heute“ verlinkt ihre Termine dorthin.
 
-Im Dienst gebaut (#93): Meets und Today zeigen nur einmalige Termine mit mindestens einer externen Person. `GET /api/termine?extern=1` liefert diese Auswahl, `heute` filtert ebenso; Termine ohne bekannte Teilnehmer kommen mit `teilnehmer_unbekannt` mit, damit die Seite sie erkennbar zeigen kann. Die Anzeige folgt nach der Wahl des Entwurfs (A oder B) im Issue.
+Im Dienst gebaut (#93): Meets und Today zeigen nur einmalige Termine mit mindestens einer externen Person. `GET /api/termine?extern=1` liefert diese Auswahl, `heute` filtert ebenso; Termine ohne bekannte Teilnehmer kommen mit `teilnehmer_unbekannt` mit, damit die Seite sie erkennbar zeigen kann. Die Anzeige folgt nach der Wahl des Entwurfs (A oder B) im Issue. Seit #412 zählen Termine ganz ohne bekannte Beteiligte nicht mehr (nur noch Buchungstermine und Termine mit einer externen Person); eigene Erinnerungen erscheinen nicht mehr. Welche Kalender-Konten zählen, legt der Betreiber je Konto fest (Merkmal `fuer_meets`, Vorgabe: alle).
 
 ### Suche
 

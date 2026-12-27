@@ -456,6 +456,18 @@ def ergebnis_pruefen(ergebnis, gelieferte_urls) -> dict:
 
 # ---- Personen (Paket 3) --------------------------------------------------------------------------------------------
 
+_SAMMEL = re.compile(r"^(info|kontakt|contact|office|mail|post|service|support|helpdesk|help|hilfe|kundenservice|kundendienst|team|hallo|hello|"
+                     r"rechnung|rechnungen|billing|invoice|buchhaltung|accounting|bestellung|bestellungen|order|orders|versand|shop|"
+                     r"vertrieb|sales|verkauf|newsletter|news|admin|abuse|datenschutz|privacy|bewerbung|jobs|zentrale|empfang|sekretariat)"
+                     r"([-+.].*)?$")
+
+
+def sammeladresse(art: str, wert: str) -> bool:
+    """Ist das die Sammeladresse einer Firma oder eines Dienstes (info@, support@, rechnung@, noreply@ …), hinter der keine einzelne Person
+    steht? Ein Paar, das nur darüber zusammenhängt, ist nie „dieselbe Person“."""
+    return art == "mail" and (automatischer_absender(art, wert) or bool(_SAMMEL.fullmatch(wert.split("@")[0].casefold())))
+
+
 def automatischer_absender(art: str, wert: str) -> bool:
     """Ist das eine Adresse ohne Antwortmöglichkeit (noreply@…, mailer-daemon@… und ähnliche)?"""
     return art == "mail" and bool(_OHNE_ANTWORT.fullmatch(wert.split("@")[0]))

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Vorgänge weiterdenken</title>
-<meta name="claude:search" content="Konzeptvergleich für eine Inbox-App: drei Alternativen, wie die Seite Vorgänge zur tragenden Ansicht wird, je mit Entwurfsbild, Alltagsbeispiel, Folgen, Aufwand und Risiken. Enthält Bilder der heutigen Seiten und eine Empfehlung. Ähnlich einem Produkt-Konzeptpapier mit Mock-ups.">
+<meta name="claude:search" content="Konzeptvergleich für eine Inbox-App: ein gewähltes Mischkonzept mit Entwürfen, neuen Texten und Bauschritten, dazu die drei ursprünglichen Alternativen, wie die Seite Vorgänge zur tragenden Ansicht wird mit Entwurfsbild, Alltagsbeispiel, Folgen, Aufwand und Risiken. Enthält Bilder der heutigen Seiten und eine Empfehlung. Ähnlich einem Produkt-Konzeptpapier mit Mock-ups.">
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#F2F4F0,#121815);--sf:light-dark(#fff,#1B2420);--ink:light-dark(#1A2521,#E6ECE8);--mu:light-dark(#4C5752,#A9B5AF);--li:light-dark(#D3D9D0,#34413B);--ac:light-dark(#1F6F5B,#6CCBAE);--tint:light-dark(#E3EFEA,#21352D);--warn:light-dark(#A1260F,#FF9C87)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
@@ -41,17 +41,95 @@ dd{margin:2px 0 0}
 .leise{color:var(--mu);font-size:14px}
 .kasten{background:var(--tint);border-radius:14px;padding:16px 18px;margin-top:14px;max-width:820px}
 .kasten p:last-child{margin:0}
+table.texte{border-collapse:collapse;width:100%;font-size:14.5px;min-width:640px}
+.texte th,.texte td{text-align:left;vertical-align:top;padding:7px 10px;border-bottom:1px solid var(--li)}
+.texte th{color:var(--mu);font-weight:600}
+.schritte{max-width:80ch;padding-left:1.4em}
+.schritte li{margin-bottom:8px}
+.schritte i{color:var(--mu);font-style:normal;font-size:14px;white-space:nowrap}
 </style>
 </head>
 <body>
 
 <header class="band kopf"><div class="in">
 <h1>Vorgänge weiterdenken</h1>
-<p><b>Empfehlung: Konzept C, „Vorgang mit Zustand und Nachfassen“.</b> Jeder Vorgang weiß, wer dran ist, und Claude sagt dir, wo eine Antwort ausbleibt und du nachfassen solltest. „Today“ wird dadurch deine tägliche Liste, die Inbox bleibt, wie du sie am 26.12. gewählt hast.</p>
-<p>Voraussetzung für jedes der drei Konzepte: Vorgänge müssen über Kanäle hinweg zusammenfinden. Heute ist auf deiner Instanz jeder Vorgang genau eine Unterhaltung.</p>
-<p class="klein">Du entscheidest: A, B oder C. Alle Namen, Nachrichten und Firmen auf dieser Seite sind erfunden.</p>
-<nav class="scroll"><a href="#heute">Heute</a><a href="#a">A Arbeitsplatz</a><a href="#b">B Gedächtnis</a><a href="#c">C Zustand und Nachfassen</a><a href="#vergleich">Vergleich</a><a href="#empfehlung">Empfehlung</a></nav>
+<p><b>Gewählt: eine Mischung aus B und C, ohne die Seite „Today“.</b> Die Inbox bleibt Startseite. Oben in den Vorgängen steht, was heute dran ist, wo du nachfassen solltest und was vielleicht erledigt ist; jeder Vorgang ist das Gedächtnis eines Themas: vereinbart, offen, Unterlagen, Termine, Frage an Claude.</p>
+<p>Zuerst kommt das Fundament: Vorgänge müssen über Kanäle hinweg zusammenfinden. Heute ist auf deiner Instanz jeder Vorgang genau eine Unterhaltung.</p>
+<p class="klein">Offen sind noch vier kleine Fragen (unten). Alle Namen, Nachrichten und Firmen auf dieser Seite sind erfunden.</p>
+<nav class="scroll"><a href="#mischung">Mischung B und C</a><a href="#heute">Heute</a><a href="#a">A Arbeitsplatz</a><a href="#b">B Gedächtnis</a><a href="#c">C Zustand und Nachfassen</a><a href="#vergleich">Vergleich</a><a href="#empfehlung">Empfehlung</a></nav>
 </div></header>
+
+<section class="band" id="mischung"><div class="in">
+<span class="marke emp">Wahl des PO · Mischung aus B und C</span>
+<h2>Vorgänge mit Zustand und Gedächtnis</h2>
+<p><b>So arbeitet es zusammen:</b> Die Inbox bleibt deine Startseite, die Seite „Today“ entfällt. Der tägliche Anlass aus C steht oben in den Vorgängen: „Heute dran“ (du bist dran, Nachfassen fällig) und „Stimmt das noch?“ (vielleicht erledigt), darunter, wo andere dran sind. Der einzelne Vorgang wird das Gedächtnis aus B: oben der Zustand und der nächste Schritt, darunter, was vereinbart und was offen ist (je mit Beleg), Unterlagen, Termine, eine Frage an Claude und der Verlauf über alle Kanäle. Zuerst kommt das Fundament: Vorgänge finden über Kanäle hinweg zusammen.</p>
+<div class="konzept">
+<figure><img src="mischung-vorgang.png" alt="Entwurf der Mischung: Vorgänge-Liste nach Zustand gruppiert, rechts der Vorgang mit Zustand, nächstem Schritt, Vereinbart, Offen, Unterlagen, Termine, Frage an Claude und Verlauf" loading="lazy"><figcaption>Vorgangsseite am Rechner: Liste nach Zustand, Vorgang als Gedächtnis</figcaption></figure>
+<figure><img src="mischung-vorgang-handy.png" alt="Entwurf der Mischung am Handy: Vorgang mit Zustand, nächstem Schritt, Vereinbart und Offen" loading="lazy" style="max-width:300px"><figcaption>Derselbe Vorgang am Handy</figcaption></figure>
+</div>
+<div class="zwei">
+<figure><img src="mischung-inbox.png" alt="Entwurf der Mischung: Inbox als Startseite mit Karte Überblick von heute früh, Navigation ohne Today, daneben die Übersicht, wohin die Teile von Today wandern" loading="lazy"><figcaption>Inbox als Startseite, Navigation ohne „Today“; rechts, wohin die Teile von „Today“ wandern</figcaption></figure>
+<figure><img src="mischung-liste-handy.png" alt="Entwurf der Mischung am Handy: Vorgänge-Liste mit Heute dran, Stimmt das noch und Andere sind dran, Leiste unten ohne Today" loading="lazy" style="max-width:300px"><figcaption>Vorgänge am Handy, Leiste ohne „Today“</figcaption></figure>
+</div>
+<h3>Was wegfällt</h3>
+<p><b>Die Seite „Today“ entfällt</b>, die Inbox wird Startseite, Navigation und Leiste am Handy haben einen Punkt weniger: Inbox · Vorgänge · Meets · People · Setup. Die Zahl am Punkt „Vorgänge“ zählt, was heute dran ist. So wandert, was „Today“ bisher zeigt:</p>
+<div class="scroll" style="display:block"><table class="texte">
+<tr><th>Bisher auf „Today“</th><th>Künftig</th></tr>
+<tr><td>Überblick von heute früh (Morgen-Sitzung)</td><td>kurze Karte oben in der Inbox, der ganze Text über „Ganzer Überblick“ (die Seite gibt es schon); die Mitteilung „Überblick ist fertig“ öffnet die Inbox</td></tr>
+<tr><td>Wartet auf dich, mit Marke „Antwort-Entwurf liegt bereit“</td><td>steht schon in der Inbox unter „Braucht dich“; dazu in den Vorgängen unter „Heute dran“</td></tr>
+<tr><td>Du wartest</td><td>Vorgänge unter „Andere sind dran“, mit „seit …“ und „Nachfassen ab …“; Unterhaltungen ohne Vorgang behalten in der Inbox die Marke „du wartest“</td></tr>
+<tr><td>Zusagen in beide Richtungen, mit „Erledigt“</td><td>im Vorgang unter „Offen“ (was noch aussteht) und „Vereinbart“, mit Frist; die Liste zeigt „zugesagt bis …“</td></tr>
+<tr><td>Fristen</td><td>Marke an der Inbox-Zeile und am Vorgang, wie heute</td></tr>
+<tr><td>Termine heute und morgen</td><td>Meets; im Vorgang unter „Termine“; der Überblick nennt die Termine des Tages</td></tr>
+</table></div>
+<p><b>Ersatzlos entfällt:</b> die eine Seite mit allem Offenen auf einen Blick (sie verteilt sich auf Inbox und Vorgänge), die doppelte Liste „Wartet auf dich“, der Hinweis „Gerade ist nichts offen.“, „Mehr anzeigen“ bei Zusagen und Du wartest, und Zusagen, die zu keinem Vorgang gehören, stehen nicht mehr gesammelt da, sondern nur noch in ihrer Unterhaltung.</p>
+<div class="zwei">
+<dl>
+<dt>Aus C weggelassen</dt>
+<dd>Die Seite „Today“ als tägliche Liste: der Platz dafür ist jetzt oben in den Vorgängen. Das Brett mit vier Spalten: die Liste bleibt eine Liste, nach Zustand gruppiert, das passt auch aufs Handy. Alle Änderungen an der Inbox: sie bleibt genau wie heute. „Du wartest auf sie“ an der Person: kommt später, wenn gewünscht.</dd>
+<dt>Aus B weggelassen</dt>
+<dd>Das Hinweisband „Neu zugeordnet … Passt“: stattdessen steht „Gehört nicht dazu“ direkt am Eintrag im Verlauf. Die Namen der Beteiligten im Kopf des Vorgangs: dort steht jetzt der Zustand. Der Sprung vom Termin in den Vorgang: kommt später, wenn gewünscht.</dd>
+</dl>
+</div>
+
+<h3>Neue sichtbare Texte, wörtlich (Deutsch / Englisch)</h3>
+<div class="scroll" style="display:block"><table class="texte">
+<tr><th>Ort</th><th>Deutsch</th><th>Englisch</th></tr>
+<tr><td>Liste, Unterzeile</td><td>✦ Claude hält fest, wer dran ist. Du änderst mit einem Tipp.</td><td>✦ Claude keeps track of whose turn it is. Change it with one tap.</td></tr>
+<tr><td>Liste, Gruppen</td><td>Du bist dran · Andere sind dran · Ruht · Erledigt · {n}</td><td>Your turn · Their turn · Resting · Done · {n}</td></tr>
+<tr><td>Liste, Zeile</td><td>seit heute · seit {n} Tagen · zugesagt bis {Tag} · Nachfassen ab {Tag} · ruht bis {Datum} · Nachfassen fällig</td><td>since today · for {n} days · promised by {day} · follow up from {day} · resting until {date} · Follow-up due</td></tr>
+<tr><td>Vorgang, Kopf</td><td>Du bist dran · seit heute · Andere sind dran · seit {n} Tagen · Zustand ändern</td><td>Your turn · since today · Their turn · for {n} days · Change status</td></tr>
+<tr><td>Vorgang, Karte</td><td>✦ Nächster Schritt · Entwurf ansehen · Ruhen lassen bis …</td><td>✦ Next step · View draft · Rest until …</td></tr>
+<tr><td>Vorgang, Gedächtnis</td><td>✦ Vereinbart · ✦ Offen · Unterlagen · Termine · Beleg</td><td>✦ Agreed · ✦ Open · Documents · Meetings · Source</td></tr>
+<tr><td>Vorgang, Frage</td><td>Frag Claude zu diesem Vorgang · Frage zu diesem Vorgang … · Fragen</td><td>Ask Claude about this matter · Question about this matter … · Ask</td></tr>
+<tr><td>Vorgang, Verlauf</td><td>Verlauf über alle Kanäle · Gehört nicht dazu</td><td>History across all channels · Doesn't belong here</td></tr>
+<tr><td>Liste, oben</td><td>Heute dran · {n} · Stimmt das noch? · Erledigt? · Ja, erledigt · Noch offen · Noch warten</td><td>Due today · {n} · Still right? · Done? · Yes, done · Still open · Keep waiting</td></tr>
+<tr><td>Inbox, Karte</td><td>✦ Überblick von heute früh · Ganzer Überblick · Zu den Vorgängen</td><td>✦ This morning's overview · Full overview · Go to matters</td></tr>
+</table></div>
+
+<h3>Zuschnitt in Schritte</h3>
+<p class="leise">Je Schritt ein Issue und eine Sitzung; „klein“ heißt rund ein halber, „mittel“ rund ein Arbeitstag einer Sitzung. Die Issues sind noch nicht angelegt.</p>
+<ol class="schritte">
+<li><b>Bewertung sieht den ganzen Vorgang</b> (vorhanden: #356). Die Einschätzung liest verbundene Unterhaltungen mit, eine Fortsetzung in einem anderen Kanal löst eine neue Einschätzung aus, die Karte zeigt „geht per E-Mail weiter“. <i>mittel</i></li>
+<li><b>Vorgänge über Kanäle zusammenführen.</b> Claude ordnet neue Nachrichten bestehenden Vorgängen zu, auch aus anderen Kanälen und Konten; „Gehört nicht dazu“ im Verlauf nimmt eine Zuordnung zurück. <i>mittel</i></li>
+<li><b>Zustand je Vorgang.</b> Du dran, andere dran seit, zugesagt bis, ruht bis, erledigt; eine feste Regel als Absicherung (letzte Nachricht kam von dir, also sind andere dran), Claude setzt den Zustand mit Beleg, du änderst ihn mit einem Tipp; „Erledigt?“ nur als Frage. <i>mittel</i></li>
+<li><b>Vorgänge-Liste und Kopf nach Zustand.</b> Oben „Heute dran“ und „Stimmt das noch?“, darunter die übrigen Gruppen, Zahl am Navigationspunkt, Zustandsmarke, „Zustand ändern“, „Ruhen lassen bis …“, Karte „Nächster Schritt“ mit „Entwurf ansehen“. <i>mittel</i></li>
+<li><b>„Today“ abbauen.</b> Inbox wird Startseite, Navigation und Leiste ohne „Today“, Überblick als Karte in der Inbox, die Mitteilung öffnet die Inbox, „Du wartest“ und Zusagen nur noch in Vorgängen und Unterhaltungen. <i>mittel</i></li>
+<li><b>Nachfassen mit Entwurf.</b> Wann Nachfassen fällig ist, Entwurf liegt vorab bereit, „Noch warten“ verschiebt. Gesendet wird nur auf Tipp. <i>mittel</i></li>
+<li><b>Vereinbart und Offen mit Beleg.</b> Claude pflegt beide Listen am Vorgang, jede Zeile mit Beleg und „Stimmt nicht“. <i>mittel</i></li>
+<li><b>Unterlagen und Termine am Vorgang.</b> Anhänge aus den Nachrichten des Vorgangs, Termine mit Herkunft aus ihm. <i>klein</i></li>
+<li><b>Frag Claude zu diesem Vorgang.</b> Eine Frage startet auf Tipp einen kurzen Lauf, die Antwort nennt ihre Belege. <i>mittel</i></li>
+</ol>
+<p><b>Reihenfolge:</b> 1 und 2 zuerst (Fundament), dann 3 → 4 → 5 → 6. Die Schritte 7 und 8 können nach 2 nebenher laufen, 9 kommt zuletzt.</p>
+
+<h3>Was du noch entscheiden musst</h3>
+<ol class="schritte">
+<li><b>Wann ist Nachfassen fällig?</b> Empfehlung: Hat jemand etwas bis zu einem Tag zugesagt, einen Werktag danach; sonst nach fünf Werktagen ohne Antwort. „Noch warten“ verschiebt es im einzelnen Fall.</li>
+<li><b>Darf Claude einen Vorgang selbst auf „erledigt“ setzen?</b> Empfehlung: nein, Claude fragt nur unter „Stimmt das noch?“.</li>
+<li><b>Mitteilung aufs Handy, wenn Nachfassen fällig ist?</b> Empfehlung: nein, die Zahl an „Vorgänge“ reicht; es bleibt bei den drei Anlässen von heute.</li>
+<li><b>Überblick der Morgen-Sitzung: als kurze Karte oben in der Inbox behalten oder ganz weglassen?</b> Empfehlung: behalten, aber kurz (zwei Sätze); er nennt als einziger die Termine des Tages, und die Mitteilung am Morgen hat ein Ziel.</li>
+</ol>
+</div></section>
 
 <section class="band" id="heute"><div class="in">
 <h2>Heute: eine gute Seite, aber ohne Anlass, sie zu öffnen</h2>
@@ -119,7 +197,7 @@ dd{margin:2px 0 0}
 </div></section>
 
 <section class="band weiss" id="c"><div class="in">
-<span class="marke emp">Konzept C · Empfehlung</span>
+<span class="marke">Konzept C · war die Empfehlung</span>
 <h2>Vorgang mit Zustand und Nachfassen</h2>
 <div class="konzept">
 <figure><img src="entwurf-c-zustand.png" alt="Entwurf C: Vorgänge als Brett mit Spalten Du bist dran, Andere sind dran, Ruht und Erledigt; eine Karte mit Nachfassen fällig und eine mit Claude meint erledigt" loading="lazy"><figcaption>Entwurf C am Rechner: Vorgänge nach Zustand, Nachfassen als Vorschlag</figcaption></figure>

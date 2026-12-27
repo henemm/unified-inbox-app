@@ -258,8 +258,11 @@ async def test_personen_ueber_die_schnittstelle(dienst, monat):
     assert (await lesen(dienst, "/api/merkmale"))["merkmale"] == [{"merkmal": "Handwerk", "anzahl": 1}]
     geschichte = await lesen(dienst, f"/api/unterhaltungen?person={jonas}&anzahl=2")
     assert geschichte == speicher.unterhaltungen(person=jonas, anzahl=2) and len(geschichte["unterhaltungen"]) == 2
+    assert (await lesen(dienst, "/api/vorschlaege"))["vorschlaege"] == speicher.vorschlaege(nur_beurteilte=True)
+    for v in speicher.vorschlaege(fuer_claude=True):  # #388: der Betreiber sieht erst, was Claude beurteilt hat und im Zweifel ist
+        speicher.vorschlag_beurteilen(v["id"], "zweifel", "Es fehlt ein Beleg.", [])
     vorschlaege = (await lesen(dienst, "/api/vorschlaege"))["vorschlaege"]
-    assert vorschlaege == speicher.vorschlaege() and {v["grund"] for v in vorschlaege} == {"gleicher_name", "signatur"}
+    assert vorschlaege == speicher.vorschlaege(nur_beurteilte=True) and {v["grund"] for v in vorschlaege} == {"gleicher_name", "signatur"}
     assert (await lesen(dienst, f"/api/vorschlaege?stand=verworfen&person={jonas}"))["vorschlaege"] == []
     for pfad in ("/api/offen/wartet-auf-mich", "/api/offen/ich-warte", f"/api/offen/ich-warte?person={jonas}&anzahl=5"):
         antwort = await lesen(dienst, pfad)

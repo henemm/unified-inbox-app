@@ -155,6 +155,8 @@ async def test_vorschlag_zeigt_grund_und_namen_als_link(dienst, monat, browser):
             break
         except Exception:  # noqa: BLE001
             continue
+    for v in speicher.vorschlaege(fuer_claude=True):  # #388: die Seite zeigt nur, was Claude beurteilt hat und im Zweifel ist
+        speicher.vorschlag_beurteilen(v["id"], "zweifel", "Es fehlt ein Beleg.", [])
     vorschlaege = speicher.vorschlaege()
     assert vorschlaege
     async with seite(dienst, browser, RECHNER, angemeldet=True, pfad="/#/personen") as s:

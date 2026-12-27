@@ -57,6 +57,7 @@ BEWERTUNG_TERMIN_STAENDE = ("vorgeschlagen", "vereinbart", "verschoben")
 BEWERTUNG_KERNPUNKTE_HOECHSTENS = 8
 BEWERTUNG_PUNKT = 200  # Zeichen je Kernpunkt und je Angabe der Antwort-Bewertung
 BEWERTUNG_RUHE = 120  # Sekunden Ruhe in einer Unterhaltung, bevor der Eingangslauf sie bewertet (#292)
+VORGANG_AUSZUEGE = 6  # jüngste Nachrichten aus den weiteren Unterhaltungen eines Vorgangs, die `bewertung_lesen` zeigt (#417)
 BEWERTUNG_RUECKBLICK_TAGE = 3  # Nachrichten, die länger als so viele Tage vor dem Lauf aufgenommen wurden, holt er nicht nach
 BEWERTUNG_ABSTAND = 120  # Sekunden bis zum zweiten Versuch; er verdoppelt sich je Misserfolg
 BEWERTUNG_ABSTAND_HOECHSTENS = 3600  # danach alle Stunde, bis die Unterhaltung aus dem Rückblick fällt
@@ -807,6 +808,10 @@ SCHEMA = (
     CREATE INDEX bewertung_unterhaltungen_unterhaltung ON bewertung_unterhaltungen(unterhaltung_id);
     INSERT INTO bewertung_unterhaltungen (bewertung_id, unterhaltung_id) SELECT id, unterhaltung_id FROM bewertungen;
     """,
+    # Stufe 52 (#412): Welche Konten für Meets zählen (Vorgabe des Betreibers). Vorgabe 1: alle zählen, eine Instanz bleibt unverändert.
+    """
+    ALTER TABLE konten ADD COLUMN fuer_meets INTEGER NOT NULL DEFAULT 1;
+    """,
 )
 MITTEILUNG_ANLAESSE = ("ueberblick", "person", "quelle")  # Anlässe mit eigenem Schalter unter Setup (#27)
 SPAETER_HOECHSTENS_TAGE = 366  # „Später“ höchstens ein Jahr voraus, auch über einen Schalttag (#206)
@@ -831,12 +836,12 @@ _FUER_CLAUDE_TERMIN = (
     " AND k.nicht_fuer_claude = 0 AND NOT EXISTS (SELECT 1 FROM kennungen tk"
     " WHERE (tk.verborgen = 1 OR tk.person_id IN (SELECT id FROM verborgene_personen)) AND (tk.id = t.veranstalter_id OR tk.id IN"
     " (SELECT kennung_id FROM teilnehmer WHERE termin_id = t.id)))")
-# Meets (#93, erwartet den Namen t): nur einmalige Termine aus einem Buchungslink (#166), mit einer externen Kennung oder ganz
-# ohne bekannte Beteiligte.
+# Meets (#93, erwartet die Namen t und k; #412: nur Konten, die für Meets zählen): nur einmalige Termine aus einem Buchungslink (#166), mit einer externen Kennung oder ganz
+# (#412: Termine ganz ohne bekannte Beteiligte zählen nicht mehr, das waren vor allem eigene Erinnerungen).
 _EXTERN_TERMIN = (
-    " AND t.folge = '' AND (ist_buchung(t.titel) OR EXISTS (SELECT 1 FROM kennungen ek WHERE ist_extern(ek.art, ek.wert, ek.eigen) AND (ek.id = t.veranstalter_id"
+    " AND t.folge = '' AND k.fuer_meets = 1 AND (ist_buchung(t.titel) OR EXISTS (SELECT 1 FROM kennungen ek WHERE ist_extern(ek.art, ek.wert, ek.eigen) AND (ek.id = t.veranstalter_id"
     " OR ek.id IN (SELECT kennung_id FROM teilnehmer WHERE termin_id = t.id)))"
-    " OR (t.veranstalter_id IS NULL AND NOT EXISTS (SELECT 1 FROM teilnehmer WHERE termin_id = t.id)))")
+    ")")
 # „Persönlich“ (erwartet den Namen u): direkt, eine ausgewählte Gruppe oder eine Unterhaltung (außer Gruppen), in der ein vom
 # Betreiber als persönlich festgelegter Absender geschrieben hat; die Festlegung geht den Regeln der Einstufung vor.
 _FESTGELEGT = (" EXISTS (SELECT 1 FROM nachrichten pn JOIN persoenliche_absender pa ON pa.kennung_id = pn.absender_id"
@@ -1014,7 +1019,10 @@ class Speicher:
         self.offen_tage = offen_tage  # ältere letzte Nachrichten gelten nicht mehr als offen
         self.eigene_domaenen = frozenset(d.lower() for d in eigene_domaenen)  # Mail-Adressen dieser Domänen gelten als eigen (#93)
         self.buchungstitel = tuple(b.lower() for b in buchungstitel)  # Titelanfänge der Buchungslinks: immer extern (#166)
+        self._neu = (pfad, landesvorwahl, antwortfrist_stunden, offen_tage, zeitzone, warte_stunden, eigene_domaenen, buchungstitel)
         self._gelesen: dict[int, int] = {}  # Unterhaltung -> höchste gelesene Nachricht (#292)
+        self._merk: dict = {}  # gemerkte Verlaufs-Antworten; gelten nur für den Stand `_merk_stand` (#414)
+        self._merk_stand: int | None = None
         self.db = sqlite3.connect(pfad, isolation_level=None)
         self.db.row_factory = sqlite3.Row
         self.db.create_function("namensschluessel", 1, regeln.namensschluessel, deterministic=True)
@@ -1030,6 +1038,14 @@ class Speicher:
 
     def schliessen(self) -> None:
         self.db.close()
+
+    def lesekopie(self) -> "Speicher | None":
+        """Eine zweite Verbindung auf dieselbe Datei, mit denselben Einstellungen, für lange Abfragen in einem eigenen Thread (#414).
+        Sie gehört dem Thread, der sie aufruft. Eine Datenbank im Arbeitsspeicher gibt es nur einmal: dann nichts."""
+        return Speicher(*self._neu) if self.lesekopie_moeglich() else None
+
+    def lesekopie_moeglich(self) -> bool:
+        return self._neu[0] != ":memory:"
 
     def _ist_extern(self, art: str, wert: str, eigen) -> bool:
         """Extern ist eine Kennung, die nicht eigen ist und, bei einer Mail-Adresse, nicht zu einer eigenen Domäne gehört."""
@@ -1167,7 +1183,8 @@ class Speicher:
     @staticmethod
     def _konto_aus(z) -> dict:
         return {"id": z["id"], "kanal": z["kanal"], "kurzname": z["kurzname"], "bezeichnung": z["bezeichnung"],
-                "nicht_fuer_claude": bool(z["nicht_fuer_claude"]), "zustand": z["zustand"],
+                "nicht_fuer_claude": bool(z["nicht_fuer_claude"]), "fuer_meets": "fuer_meets" not in z.keys() or bool(z["fuer_meets"]),  # alte Stufen kennen das Merkmal nicht
+                 "zustand": z["zustand"],
                 "zustand_seit": z["zustand_seit"], "zustand_grund": z["zustand_grund"], "letzter_abruf": z["letzter_abruf"]}
 
     def konto_anlegen(self, daten: dict, wer: str = "ich") -> dict:
@@ -1204,6 +1221,17 @@ class Speicher:
             if z["nicht_fuer_claude"] != wert:
                 db.execute("UPDATE konten SET nicht_fuer_claude = ? WHERE id = ?", (wert, z["id"]))
                 self._vermerken(wer, "konto", z["id"], "nicht_fuer_claude", nicht_fuer_claude=bool(wert))
+        return self.konto(z["id"])
+
+    def konto_fuer_meets(self, konto_id: int, zaehlt: bool, wer: str = "ich") -> dict:
+        """Legt fest, ob die Termine dieses Kontos für Meets (und Heute) zählen (#412); mit Eintrag im Verlauf."""
+        self._nur_ich(wer)
+        wert = _wahr(zaehlt)
+        with self._schreiben() as db:
+            z = self._eins("SELECT * FROM konten WHERE id = ?", self._nummer(konto_id))
+            if z["fuer_meets"] != wert:
+                db.execute("UPDATE konten SET fuer_meets = ? WHERE id = ?", (wert, z["id"]))
+                self._vermerken(wer, "konto", z["id"], "fuer_meets", fuer_meets=bool(wert))
         return self.konto(z["id"])
 
     def konto_marke(self, konto_id: int) -> dict:
@@ -1342,7 +1370,7 @@ class Speicher:
                 "zusammengefuehrt": [] if fuer_claude else [{"id": m["id"], "am": m["am"], "person": {"id": m["person_id"], "name": m["name"]},
                                                              "kennungen": self._mitgekommen(nummer, m["abbild"]), "wer": m["wer"], "grund": m["grund"], "text": m["text"],
                                                              "belege": self._zusammenfuehrung_belege(m["id"])} for m in aufgegangen],
-                "vorschlaege": len(self.vorschlaege(person=nummer, fuer_claude=fuer_claude)),
+                "vorschlaege": len(self.vorschlaege(person=nummer, fuer_claude=fuer_claude, nur_beurteilte=True)),
                 "linkedin": self._linkedin(z, fuer_claude), **self._nachgeschlagen(z, fuer_claude),
                 **({} if fuer_claude else {"eintraege": self.eintraege(person=nummer),
                                            "zusammenfassungen": self._zusammenfassungen(nummer), "hinweis": self._hinweis_zu(nummer)})}
@@ -1875,9 +1903,19 @@ class Speicher:
         return {"id": z["id"], "grund": z["grund"], "stand": z["stand"], "wer": z["wer"], "am": z["am"], "text": z["text"],
                 "urteil": z["urteil"], "urteil_text": z["urteil_text"], "personen": personen, "belege": [b[0] for b in belege]}
 
-    def vorschlaege(self, stand: str = "offen", person: int | None = None, fuer_claude: bool = False, nummer: int | None = None) -> list[dict]:
+    # Ein offener Vorschlag steht in der Liste des Betreibers, wenn Claude im Zweifel ist, er von Claude selbst stammt oder Claude ihn nicht sehen darf.
+    _BEURTEILT_SQL = (" AND (v.urteil = 'zweifel' OR v.wer = 'claude' OR NOT (EXISTS (SELECT 1 FROM personen p WHERE p.id = x.id" + _PERSON_FUER_CLAUDE
+                      + ") AND EXISTS (SELECT 1 FROM personen p WHERE p.id = y.id" + _PERSON_FUER_CLAUDE + ")"
+                      " AND (NOT EXISTS (SELECT 1 FROM vorschlag_belege vb WHERE vb.vorschlag_id = v.id) OR EXISTS (SELECT 1 FROM vorschlag_belege vb"
+                      " JOIN nachrichten n ON n.id = vb.nachricht_id JOIN unterhaltungen u ON u.id = n.unterhaltung_id"
+                      " JOIN konten k ON k.id = u.konto_id WHERE vb.vorschlag_id = v.id" + _FUER_CLAUDE + "))))")
+
+    def vorschlaege(self, stand: str = "offen", person: int | None = None, fuer_claude: bool = False, nummer: int | None = None,
+                    nur_beurteilte: bool = False) -> list[dict]:
         """Vorschläge zum Zusammenführen: je Paar und Grund einer, mit beiden Personen und den Belegen (Nummern von
-        Nachrichten). Entschieden wird je Paar (`vorschlag_entscheiden`)."""
+        Nachrichten). Entschieden wird je Paar (`vorschlag_entscheiden`). `nur_beurteilte` ist die Liste des Betreibers (#388): offene
+        Vorschläge erreichen ihn erst, wenn Claude sie beurteilt hat und im Zweifel ist (`verschieden` steht in eigener Liste); Vorschläge
+        von Claude selbst und solche, die Claude nicht beurteilen darf („Nicht für Claude“), bleiben sichtbar."""
         if stand not in regeln.VORSCHLAG_STAENDE:
             raise Fehler("eingabe")
         sql = ("SELECT v.* FROM vorschlaege v JOIN personen x ON x.id = v.person_a JOIN personen y ON y.id = v.person_b"
@@ -1888,6 +1926,8 @@ class Speicher:
         if fuer_claude:
             for name in ("x", "y"):
                 sql += " AND EXISTS (SELECT 1 FROM personen p WHERE p.id = " + name + ".id" + _PERSON_FUER_CLAUDE + ")"
+        if nur_beurteilte and stand == "offen" and not fuer_claude:
+            sql += self._BEURTEILT_SQL
         if person is not None:
             gesucht = self._person_zeile(person, fuer_claude)["id"]
             sql, werte = sql + " AND ? IN (v.person_a, v.person_b)", werte + [gesucht]
@@ -1944,11 +1984,12 @@ class Speicher:
                 raise Fehler("vorschlag_entschieden")
             a, b = v["person_a"], v["person_b"]
             x, y = (self._person_zeile(n, True) for n in (a, b))
-            if self._ist_betreiber(a) or self._ist_betreiber(b) or self._einmal_verworfen(a, b):
-                raise Fehler("beurteilung_gesperrt")
-            gruende = {z[0] for z in db.execute("SELECT grund FROM vorschlaege WHERE person_a = ? AND person_b = ? AND stand = 'offen'", (a, b))}
-            if not (regeln.namenstreffer(x["namensschluessel"], y["namensschluessel"]) or "linkedin" in gruende):
-                raise Fehler("beurteilung_name")
+            if urteil == "dieselbe":  # nur das Zusammenführen hat Schranken; „verschieden“ und „zweifel“ sind immer erlaubt (#388)
+                if self._ist_betreiber(a) or self._ist_betreiber(b) or self._einmal_verworfen(a, b) or not self._sammel_passt(a, b):
+                    raise Fehler("beurteilung_gesperrt")
+                gruende = {z[0] for z in db.execute("SELECT grund FROM vorschlaege WHERE person_a = ? AND person_b = ? AND stand = 'offen'", (a, b))}
+                if not (regeln.namenstreffer(x["namensschluessel"], y["namensschluessel"]) or "linkedin" in gruende):
+                    raise Fehler("beurteilung_name")
             self._belege_pruefen(db, belege)
             if urteil == "dieselbe":
                 if not all(db.execute("SELECT 1 FROM nachrichten n JOIN kennungen kn ON kn.id = n.absender_id WHERE kn.person_id = ?"
@@ -1990,10 +2031,7 @@ class Speicher:
         for (a, b), p in paare.items():
             if len(ergebnis) >= anzahl:
                 break
-            if p["beurteilt"] or self._ist_betreiber(a) or self._ist_betreiber(b) or self._einmal_verworfen(a, b):
-                continue
-            x, y = (self.db.execute("SELECT namensschluessel FROM personen WHERE id = ?", (n,)).fetchone()[0] for n in (a, b))
-            if not (regeln.namenstreffer(x, y) or "linkedin" in p["gruende"]):
+            if p["beurteilt"]:
                 continue
             nummer = next((n for n in p["zeilen"] if self.vorschlaege(fuer_claude=True, nummer=n)), None)
             if nummer is None:
@@ -2034,7 +2072,23 @@ class Speicher:
                 "claude_getrennt": wer("claude", True),
                 "verschieden": zaehl("SELECT COUNT(*) FROM (" + paare + "'verschieden')"),
                 "zweifel": zaehl("SELECT COUNT(*) FROM (" + paare + "'offen' AND v.urteil = 'zweifel')"),
-                "offen": zaehl("SELECT COUNT(*) FROM (" + paare + "'offen')")}
+                "offen": zaehl("SELECT COUNT(*) FROM (" + paare + "'offen')"),
+                "sichtbar": zaehl("SELECT COUNT(*) FROM (" + paare.replace("v.stand = ", "v.stand = 'offen'" + self._BEURTEILT_SQL + " AND 1 = ") + "1)")}
+
+    def _sammel_domains(self, person_id: int) -> set[str] | None:
+        """Die Mail-Domains der Person, wenn sie nur aus Sammeladressen einer Firma besteht (info@, support@, noreply@ …), sonst None."""
+        adressen = [z[0] for z in self.db.execute("SELECT wert FROM kennungen WHERE person_id = ? AND art = 'mail' AND stand IN " + _WIRKSAM, (person_id,))]
+        if adressen and all(regeln.sammeladresse("mail", w) for w in adressen):
+            return {w.partition("@")[2] for w in adressen}
+        return None
+
+    def _sammel_passt(self, a: int, b: int) -> bool:
+        """Darf `dieselbe` für dieses Paar ergehen? Eine Sammeladresse wird nie einer Person zugeschlagen; zwei Absender derselben Firma
+        (nur Sammeladressen, dieselbe Firmen-Domain, kein Freemail) sind derselbe Firmen-Absender (#388)."""
+        x, y = self._sammel_domains(a), self._sammel_domains(b)
+        if x is None and y is None:
+            return True
+        return x is not None and y is not None and bool(x & y - set(regeln.FREEMAIL))
 
     def _nummer_oder(self, wert, code: str) -> int:
         try:
@@ -2438,6 +2492,50 @@ class Speicher:
             return [unterhaltung_id]
         return [z["id"] for z in zeilen]
 
+    def _vorgang_ids(self, ids: list[int]) -> list[int]:
+        """Die weiteren Unterhaltungen der Vorgänge, in denen Nachrichten der Unterhaltungen `ids` als Beleg stehen (#417), soweit
+        Claude Vorgang und Unterhaltung sehen darf; die Nummern aus `ids` selbst nicht, aufsteigend."""
+        if not self._bewertungen or not ids:
+            return []
+        sql = ("SELECT DISTINCT n2.unterhaltung_id FROM vorgaenge v JOIN vorgang_belege a ON a.vorgang_id = v.id"
+               " JOIN nachrichten na ON na.id = a.nachricht_id JOIN vorgang_belege b ON b.vorgang_id = v.id"
+               " JOIN nachrichten n2 ON n2.id = b.nachricht_id JOIN unterhaltungen u ON u.id = n2.unterhaltung_id JOIN konten k ON k.id = u.konto_id"
+               " WHERE v.aufgegangen_in IS NULL AND na.unterhaltung_id IN (" + ",".join("?" * len(ids)) + ")" + self._VORGANG_SICHTBAR + _FUER_CLAUDE)
+        return sorted(z[0] for z in self.db.execute(sql, ids) if z[0] not in ids)
+
+    def _vorgang_neueste(self, ids: list[int]) -> int:
+        """Die höchste Nachricht (ein- oder ausgehend: auch eine Antwort des Betreibers ändert, wer am Zug ist) in den weiteren Unterhaltungen
+        der Vorgänge von `ids` (0 ohne Vorgang): Eine neue Nachricht dort macht die Bewertung von `ids` veraltet (#417)."""
+        weitere = self._vorgang_ids(ids)
+        if not weitere:
+            return 0
+        return self.db.execute("SELECT COALESCE(MAX(id), 0) FROM nachrichten WHERE unterhaltung_id IN ("
+                               + ",".join("?" * len(weitere)) + ")", weitere).fetchone()[0]
+
+    def vorgang_kontext(self, unterhaltung: int, anzahl: int = VORGANG_AUSZUEGE, fuer_claude: bool = False) -> list[dict]:
+        """Die Vorgänge, zu denen die Unterhaltung (oder ihr Verlauf) gehört, für Claudes Bewertung (#417): je Vorgang {id, name, stand,
+        unterhaltungen (die weiteren), nachrichten (die jüngsten `anzahl` aus ihnen, älteste zuerst)}. Für Claude nur, was er sehen darf."""
+        ids = self._verlauf_ids(self._unterhaltung_zeile(unterhaltung, fuer_claude)["id"])
+        sql = ("SELECT DISTINCT v.id FROM vorgaenge v JOIN vorgang_belege a ON a.vorgang_id = v.id JOIN nachrichten na ON na.id = a.nachricht_id"
+               " WHERE v.aufgegangen_in IS NULL AND na.unterhaltung_id IN (" + ",".join("?" * len(ids)) + ")" + (self._VORGANG_SICHTBAR if fuer_claude else "") + " ORDER BY v.id")
+        ergebnis = []
+        for (nummer,) in self.db.execute(sql, ids).fetchall():
+            v = self.vorgang(nummer, fuer_claude)
+            weitere = self._vorgang_ids_von(v["belege"], ids, fuer_claude)
+            if not weitere:
+                continue
+            zeilen = self.db.execute("SELECT id FROM nachrichten WHERE unterhaltung_id IN (" + ",".join("?" * len(weitere)) + ")"
+                                     " ORDER BY zeit DESC, id DESC LIMIT ?", (*weitere, anzahl)).fetchall()
+            ergebnis.append({"id": v["id"], "name": v["name"], "stand": v["stand"], "unterhaltungen": weitere,
+                             "nachrichten": sorted(z[0] for z in zeilen)})
+        return ergebnis
+
+    def _vorgang_ids_von(self, belege: list[int], ohne: list[int], fuer_claude: bool) -> list[int]:
+        """Die Unterhaltungen der Belege eines Vorgangs (für Claude nur die sichtbaren), ohne `ohne`."""
+        sql = ("SELECT DISTINCT u.id FROM nachrichten n JOIN unterhaltungen u ON u.id = n.unterhaltung_id JOIN konten k ON k.id = u.konto_id"
+               " WHERE n.id IN (" + ",".join("?" * len(belege)) + ")" + (_FUER_CLAUDE if fuer_claude else ""))
+        return sorted(z[0] for z in self.db.execute(sql, belege) if z[0] not in ohne)
+
     def bewertung_setzen(self, unterhaltung: int, angaben: dict, belege, wer: str = "claude") -> dict:
         """Claude bewertet eine Unterhaltung: Kurzfassung (ein Satz), Einschätzung, wichtig, Grund, Kernpunkte und, wenn der
         Betreiber in ihr geschrieben hat, die Bewertung der Antwort. Gilt sofort, nur mit Beleg (Nachrichten dieser
@@ -2470,12 +2568,13 @@ class Speicher:
             wo = "unterhaltung_id IN (" + ",".join("?" * len(ids)) + ")"
             self._belege_pruefen(db, belege)
             vertretung = self._bewertung_vertretung(db, nummer, angaben.get("vertretung"))
-            if db.execute(f"SELECT COUNT(*) FROM nachrichten WHERE {wo} AND id IN (" + ",".join("?" * len(belege)) + ")",
-                          (*ids, *belege)).fetchone()[0] != len(belege):
+            beleg_ids = [*ids, *self._vorgang_ids(ids)]  # Belege dürfen auch aus den weiteren Unterhaltungen der Vorgänge kommen (#417)
+            if db.execute("SELECT COUNT(*) FROM nachrichten WHERE unterhaltung_id IN (" + ",".join("?" * len(beleg_ids)) + ") AND id IN ("
+                          + ",".join("?" * len(belege)) + ")", (*beleg_ids, *belege)).fetchone()[0] != len(belege):
                 raise Fehler("beleg_unbekannt")  # ein Beleg aus einem anderen Verlauf bewertet diesen nicht
             if antwort and not db.execute(f"SELECT 1 FROM nachrichten WHERE {wo} AND richtung = 'ausgehend'", ids).fetchone():
                 raise Fehler("bewertung_antwort")
-            bis = db.execute(f"SELECT MAX(id) FROM nachrichten WHERE {wo}", ids).fetchone()[0]
+            bis = max(db.execute(f"SELECT MAX(id) FROM nachrichten WHERE {wo}", ids).fetchone()[0], self._vorgang_neueste(ids))
             bis = min(bis, self._gelesen.pop(min(ids), bis))  # was Claude gelesen hat; Neueres wartet auf die nächste Bewertung (#292)
             # abgelegt wird an der Unterhaltung mit der neuesten Nachricht des Verlaufs
             ziel = db.execute(f"SELECT unterhaltung_id FROM nachrichten WHERE {wo} ORDER BY zeit DESC, id DESC LIMIT 1", ids).fetchone()[0]
@@ -2520,12 +2619,14 @@ class Speicher:
         wo = ",".join("?" * len(ids))
         neueste = self.db.execute(f"SELECT MAX(id) FROM nachrichten WHERE unterhaltung_id IN ({wo})", ids).fetchone()[0]
         kannte = {z[0] for z in self.db.execute("SELECT unterhaltung_id FROM bewertung_unterhaltungen WHERE bewertung_id = ?", (b["id"],))}
-        return b if b["bis_nachricht"] >= (neueste or 0) and set(ids) <= kannte else None
+        neueste = max(neueste or 0, self._vorgang_neueste(ids))  # eine neue Nachricht in einem Vorgang der Unterhaltung macht sie veraltet (#417)
+        return b if b["bis_nachricht"] >= neueste and set(ids) <= kannte else None
 
     def verlauf_hoechste(self, unterhaltung: int, fuer_claude: bool = False) -> int:
         """Die höchste Nachrichtennummer im Verlauf der Unterhaltung (#381), für die Marke „gelesen“; es zählen nur Unterhaltungen, die Claude sehen darf."""
         ids = self._verlauf_ids(unterhaltung)
-        return self.db.execute("SELECT COALESCE(MAX(id), 0) FROM nachrichten WHERE unterhaltung_id IN (" + ",".join("?" * len(ids)) + ")", ids).fetchone()[0]
+        eigene = self.db.execute("SELECT COALESCE(MAX(id), 0) FROM nachrichten WHERE unterhaltung_id IN (" + ",".join("?" * len(ids)) + ")", ids).fetchone()[0]
+        return max(eigene, self._vorgang_neueste(ids))  # auch, was Claude aus den Vorgängen liest (#417)
 
     def bewertung_gelesen(self, unterhaltung: int, nachricht: int) -> None:
         """Merkt, bis zu welcher Nachricht Claude eine Unterhaltung gelesen hat (`bewertung_lesen`, erste Seite). Die nächste
@@ -3276,11 +3377,14 @@ class Speicher:
                " AND (n.aufgenommen >= ? OR u.id IN (SELECT value FROM json_each(?)))" + _FUER_CLAUDE +
                " GROUP BY u.id ORDER BY seit, u.id")
         ergebnis, verlaeufe = [], {}
-        for z in self.db.execute(sql, (grenze, json.dumps(wartend))).fetchall():
-            gleich = z["v_nachricht"] == z["nachricht"]
+        zeilen = self.db.execute(sql, (grenze, json.dumps(wartend))).fetchall()
+        zeilen += self._vorgang_kandidaten({z["id"] for z in zeilen})
+        for z in zeilen:
+            nachricht = max(z["nachricht"], self._vorgang_neueste(self._verlauf_ids(z["id"])))  # dieselbe Nummer merkt `bewertung_versuch` (#417)
+            gleich = z["v_nachricht"] == nachricht
             eintrag = {"unterhaltung": z["id"], "art": z["art"], "seit": z["seit"], "letzte": z["letzte"],
                        "bestand": z["seit"] < grenze,  # älter als der Rückblick: nur wegen „Wartet auf dich“ dabei
-                       "nachricht": z["nachricht"], "versuche": z["versuche"] if gleich else 0, "naechster": z["naechster"] if gleich else ""}
+                       "nachricht": nachricht, "versuche": z["versuche"] if gleich else 0, "naechster": z["naechster"] if gleich else ""}
             ids = tuple(self._verlauf_ids(z["id"])) if z["art"] == "direkt" else ()
             if len(ids) < 2:
                 ergebnis.append(eintrag)
@@ -3295,6 +3399,33 @@ class Speicher:
                 alt.clear()
                 alt.update(neu)
         return sorted(ergebnis, key=lambda k: (k["seit"], k["unterhaltung"]))
+
+    def _vorgang_kandidaten(self, schon: set[int]) -> list[dict]:
+        """Unterhaltungen mit geltender Bewertung, in deren Vorgang (#417) danach eine eingehende Nachricht in einer anderen Unterhaltung
+        aufgenommen wurde (ein- oder ausgehend, ohne Rückblick: sonst bliebe die Bewertung veraltet und käme nie wieder dran): Ihre Bewertung ist
+        neu fällig. Zeilen wie die der Warteschlange."""
+        sql = ("SELECT DISTINCT u.id FROM unterhaltungen u JOIN konten k ON k.id = u.konto_id JOIN bewertung_unterhaltungen bu ON bu.unterhaltung_id = u.id"
+               " JOIN bewertungen b ON b.id = bu.bewertung_id AND b.stand IN ('gilt', 'verworfen')"
+               " WHERE u.id IN (SELECT n.unterhaltung_id FROM vorgang_belege vb JOIN nachrichten n ON n.id = vb.nachricht_id)" + _FUER_CLAUDE)
+        ergebnis = []
+        for (nummer,) in self.db.execute(sql).fetchall():
+            if nummer in schon:
+                continue
+            ids = self._verlauf_ids(nummer)
+            weitere = self._vorgang_ids(ids)
+            if not weitere:
+                continue
+            bis = self.db.execute("SELECT COALESCE(MAX(b.bis_nachricht), 0) FROM bewertungen b JOIN bewertung_unterhaltungen bu ON bu.bewertung_id = b.id"
+                                  " WHERE bu.unterhaltung_id = ? AND b.stand IN ('gilt', 'verworfen')", (nummer,)).fetchone()[0]
+            neu = self.db.execute("SELECT MIN(aufgenommen) AS seit, MAX(aufgenommen) AS letzte, MAX(id) AS nachricht FROM nachrichten"
+                                  " WHERE id > ? AND unterhaltung_id IN (" + ",".join("?" * len(weitere)) + ")", (bis, *weitere)).fetchone()
+            if neu["nachricht"] is None:
+                continue
+            v = self.db.execute("SELECT nachricht AS v_nachricht, versuche, naechster FROM bewertung_versuche WHERE unterhaltung_id = ?", (nummer,)).fetchone()
+            ergebnis.append({"id": nummer, "art": self.db.execute("SELECT art FROM unterhaltungen WHERE id = ?", (nummer,)).fetchone()[0],
+                             "seit": neu["seit"], "letzte": neu["letzte"], "nachricht": neu["nachricht"],
+                             "v_nachricht": v and v["v_nachricht"], "versuche": v["versuche"] if v else 0, "naechster": v["naechster"] if v else ""})
+        return ergebnis
 
     def bewertung_offen(self, jetzt: str, *, rundschreiben: bool = False, anzahl: int = 10, ruhe: int = BEWERTUNG_RUHE) -> list[dict]:
         """Was der Eingangslauf jetzt bewerten soll: Unterhaltungen (oder, mit `rundschreiben`, nur Rundschreiben), in denen seit
@@ -3339,6 +3470,8 @@ class Speicher:
         wo = ",".join("?" * len(ids))
         b = self.db.execute(f"SELECT id, bis_nachricht FROM bewertungen WHERE unterhaltung_id IN ({wo}) AND stand = 'gilt' ORDER BY id DESC LIMIT 1", ids).fetchone()
         hoechste = self.db.execute(f"SELECT MAX(id) FROM nachrichten WHERE unterhaltung_id IN ({wo}) AND richtung = 'eingehend'", ids).fetchone()[0]
+        if b is not None and hoechste is not None:
+            hoechste = max(hoechste, self._vorgang_neueste(ids))  # #417
         if b is None or hoechste is None or b["bis_nachricht"] < hoechste:
             return False
         kannte = {z[0] for z in self.db.execute("SELECT unterhaltung_id FROM bewertung_unterhaltungen WHERE bewertung_id = ?", (b["id"],))}
@@ -3356,6 +3489,7 @@ class Speicher:
             return {"versuche": 0, "naechster": ""}
         hoechste = self.db.execute(f"SELECT COALESCE(MAX(id), 0) FROM nachrichten WHERE unterhaltung_id {wo} AND richtung = 'eingehend'",
                                    ids).fetchone()[0]
+        hoechste = max(hoechste, self._vorgang_neueste(ids))  # wie in der Warteschlange (#417)
         alt = self.db.execute("SELECT nachricht, versuche FROM bewertung_versuche WHERE unterhaltung_id = ?", (nummer,)).fetchone()
         versuche = (alt["versuche"] if alt and alt["nachricht"] == hoechste else 0) + 1
         abstand = min(BEWERTUNG_ABSTAND * 2 ** (versuche - 1), BEWERTUNG_ABSTAND_HOECHSTENS)
@@ -5903,7 +6037,27 @@ class Speicher:
 
     def _begonnen_mit(self, unterhaltung_id: int) -> int | None:
         """Die Person, mit der eine Unterhaltung begann: Absender der ersten Nachricht, wenn sie eingeht, sonst ihr erster
-        Empfänger „an“; eigene Kennungen zählen nicht. Ohne wirksame Person dahinter: nichts."""
+        Empfänger „an“; eigene Kennungen zählen nicht. Ohne wirksame Person dahinter: nichts. Die Antwort hängt nur von
+        gespeicherten Daten ab; solange der Stand gleich bleibt (und keine Änderung läuft), wird sie nicht neu gesucht (#414)."""
+        karte = self._merkkarte()
+        if karte is None:
+            return self._begonnen_mit_suchen(unterhaltung_id)
+        if ("b", unterhaltung_id) not in karte:
+            karte["b", unterhaltung_id] = self._begonnen_mit_suchen(unterhaltung_id)
+        return karte["b", unterhaltung_id]
+
+    def _merkkarte(self) -> dict | None:
+        """Gemerkte Antworten der Verlaufs-Abfragen, solange der Stand gleich ist (jede wirksame Änderung zählt ihn weiter, auch die
+        eines anderen Prozesses); während einer Änderung nichts. Ohne das baute jede der Tausenden Unterhaltungen einer Person
+        beim Vorrat ihren ganzen Verlauf neu auf, und der Dienst stand über eine Minute (#414)."""
+        if self.db.in_transaction:
+            return None
+        stand = self.stand()
+        if self._merk_stand != stand:
+            self._merk, self._merk_stand = {}, stand
+        return self._merk
+
+    def _begonnen_mit_suchen(self, unterhaltung_id: int) -> int | None:
         z = self.db.execute(
             "SELECT k.person_id, k.stand FROM (SELECT n.zeit, n.id, 0 AS r, n.absender_id AS kennung FROM nachrichten n"
             " WHERE n.unterhaltung_id = ? AND n.richtung = 'eingehend' UNION ALL SELECT n.zeit, n.id, e.kennung_id, e.kennung_id"
@@ -5918,9 +6072,16 @@ class Speicher:
         person = self._begonnen_mit(zeile["id"]) if zeile["art"] == "direkt" else None
         if person is None:
             return None, [zeile]
+        karte = self._merkkarte()
+        schluessel = ("v", person, fuer_claude)
+        if karte is not None and schluessel in karte:
+            return person, list(karte[schluessel])
         kandidaten = self.db.execute(self._UNTERHALTUNG + " AND u.art = 'direkt'" + _MIT_PERSON + (_FUER_CLAUDE if fuer_claude else "")
                                      + " ORDER BY u.erste_zeit, u.id", (person,)).fetchall()
-        return person, [z for z in kandidaten if self._begonnen_mit(z["id"]) == person]
+        gehoeren = [z for z in kandidaten if self._begonnen_mit(z["id"]) == person]
+        if karte is not None:
+            karte[schluessel] = gehoeren
+        return person, list(gehoeren)
 
     def personenverlauf(self, unterhaltung_id: int, fuer_claude: bool = False) -> dict:
         """Der Verlauf, zu dem eine Unterhaltung gehört: {person: {id, name} oder nichts, unterhaltungen: [{id, titel, art,
@@ -6043,7 +6204,7 @@ class Speicher:
         if not isinstance(absteigend, bool) or not isinstance(extern, bool) or (anzahl is not None and (isinstance(anzahl, bool) or not isinstance(anzahl, int)
                                                                        or not 1 <= anzahl <= TERMINE_PERSON_HOECHSTENS)):
             raise Fehler("eingabe")
-        sql, werte = "SELECT t.*, k.kanal, k.bezeichnung FROM termine t JOIN konten k ON k.id = t.konto_id WHERE t.abgesagt = 0", []
+        sql, werte = "SELECT t.*, k.kanal, k.bezeichnung, k.fuer_meets FROM termine t JOIN konten k ON k.id = t.konto_id WHERE t.abgesagt = 0", []
         if person is not None:
             sql += (" AND EXISTS (SELECT 1 FROM teilnehmer tt JOIN kennungen tk ON tk.id = tt.kennung_id WHERE tt.termin_id = t.id"
                     " AND tk.person_id = ? AND tk.stand IN " + _WIRKSAM + ")")
@@ -6079,7 +6240,7 @@ class Speicher:
         return {
             "id": z["id"], "kennung": z["quelle_kennung"], "folge": z["folge"], "titel": z["titel"], "beginn": z["beginn"], "ende": z["ende"],
             "ganztags": bool(z["ganztags"]), "ort": z["ort"],
-            "konto": {"id": z["konto_id"], "kanal": z["kanal"], "bezeichnung": z["bezeichnung"]},
+            "konto": {"id": z["konto_id"], "kanal": z["kanal"], "bezeichnung": z["bezeichnung"], "fuer_meets": bool(z["fuer_meets"])},
             "veranstalter": veranstalter[0] if veranstalter else None,
             "teilnehmer": teilnehmer, "herkunft": herkunft, "herkunft_stufe": stufe,
             "extern": buchung or any(self._ist_extern(k["art"], k["wert"], k["eigen"]) for k in leute),
@@ -6123,7 +6284,7 @@ class Speicher:
         je Teilnehmer `kontakt` (erster und letzter Kontakt, Kanäle, Unterhaltungen; bei eigenen Kennungen None) und `offen`
         (Unterhaltungen mit den Teilnehmern, in denen sie auf mich warten oder ich auf sie). Für Claude gilt wie in `termine`:
         ein Termin mit ausgenommenem Konto oder verborgenem Teilnehmer ist unbekannt. `jetzt` nur für Proben."""
-        z = self._eins("SELECT t.*, k.kanal, k.bezeichnung FROM termine t JOIN konten k ON k.id = t.konto_id WHERE t.abgesagt = 0 AND t.id = ?"
+        z = self._eins("SELECT t.*, k.kanal, k.bezeichnung, k.fuer_meets FROM termine t JOIN konten k ON k.id = t.konto_id WHERE t.abgesagt = 0 AND t.id = ?"
                        + (_FUER_CLAUDE_TERMIN if fuer_claude else ""), self._nummer(termin_id))
         termin = self._termin_aus(z, fuer_claude)
         jetzt = _jetzt() if jetzt is None else regeln.zeitpunkt_lesen(jetzt)
