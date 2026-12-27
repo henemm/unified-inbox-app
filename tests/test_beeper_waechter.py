@@ -284,7 +284,7 @@ def echt(tmp_path, monkeypatch):
     spec = importlib.util.spec_from_file_location("waechter_echt", PFAD)
     w = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(w)
-    w.subprocess.run = lambda *a, **k: (_ for _ in ()).throw(FileNotFoundError())
+    monkeypatch.setattr(w.subprocess, "run", lambda *a, **k: (_ for _ in ()).throw(FileNotFoundError()))
     return w
 
 
@@ -302,7 +302,7 @@ def test_eine_kaputte_zeile_der_einstellungen_verwirft_nur_sich(tmp_path, monkey
 
 def test_protokoll_zaehlt_nur_was_seit_dem_letzten_lauf_neu_ist(tmp_path, monkeypatch):
     w = echt(tmp_path, monkeypatch)
-    w.subprocess.run = lambda *a, **k: type("R", (), {"stdout": ""})()
+    monkeypatch.setattr(w.subprocess, "run", lambda *a, **k: type("R", (), {"stdout": ""})())
     logs = tmp_path / "daten" / "logs"
     logs.mkdir(parents=True)
     datei = logs / "a.log"
