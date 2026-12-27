@@ -69,6 +69,11 @@ def ids(offen) -> set[int]:
     return {o["unterhaltung"] for o in offen}
 
 
+def verlaeufe(speicher, nummern) -> set[int]:
+    """Alle Unterhaltungen der Verläufe (#381), zu denen die Nummern gehören: Ein Verlauf steht in der Warteschlange einmal."""
+    return {u for n in nummern for u in speicher._verlauf_ids(n)}
+
+
 def offen(speicher, rundschreiben=False, jetzt=JETZT_S, **angaben):
     return speicher.bewertung_offen(jetzt, rundschreiben=rundschreiben, anzahl=500, **angaben)
 
@@ -102,7 +107,7 @@ def test_stufe_36_hebt_eine_datenbank_der_stufe_35_an(tmp_path):
     assert "bewertung_versuche" in SCHEMA[35] and "bewertungen" not in SCHEMA[35].replace("bewertung_versuche", "")
     datei = str(tmp_path / "alt.sqlite")
     alt = Speicher(datei)
-    alt.db.executescript("DROP TABLE IF EXISTS akte_vorschlag_belege; DROP TABLE IF EXISTS akte_vorschlaege; DROP TABLE IF EXISTS person_hinweise; DROP TABLE vorgang_vorschlag_belege; DROP TABLE vorgang_vorschlaege; DROP TABLE vorgang_merknamen; ALTER TABLE bewertungen DROP COLUMN hinweis; ALTER TABLE bewertungen DROP COLUMN spaeter_bis; ALTER TABLE bewertungen DROP COLUMN vertretung; DROP TRIGGER IF EXISTS vorgang_beleg_geloescht; DROP TRIGGER IF EXISTS akte_beleg_geloescht; DROP TABLE akten_neuschreiben; DROP TABLE akte_belege; DROP TABLE akten; DROP TABLE extrakte; DROP TABLE vorgang_belege; DROP TABLE vorgaenge; DROP TABLE bewertung_versuche; ALTER TABLE vorschlaege DROP COLUMN urteil; ALTER TABLE vorschlaege DROP COLUMN urteil_text; ALTER TABLE zusammenfuehrung_gruende DROP COLUMN text; PRAGMA user_version = 35;")
+    alt.db.executescript("DROP TABLE IF EXISTS bewertung_unterhaltungen; DROP TABLE IF EXISTS akte_vorschlag_belege; DROP TABLE IF EXISTS akte_vorschlaege; DROP TABLE IF EXISTS person_hinweise; DROP TABLE vorgang_vorschlag_belege; DROP TABLE vorgang_vorschlaege; DROP TABLE vorgang_merknamen; ALTER TABLE bewertungen DROP COLUMN hinweis; ALTER TABLE bewertungen DROP COLUMN spaeter_bis; ALTER TABLE bewertungen DROP COLUMN vertretung; DROP TRIGGER IF EXISTS vorgang_beleg_geloescht; DROP TRIGGER IF EXISTS akte_beleg_geloescht; DROP TABLE akten_neuschreiben; DROP TABLE akte_belege; DROP TABLE akten; DROP TABLE extrakte; DROP TABLE vorgang_belege; DROP TABLE vorgaenge; DROP TABLE bewertung_versuche; ALTER TABLE vorschlaege DROP COLUMN urteil; ALTER TABLE vorschlaege DROP COLUMN urteil_text; ALTER TABLE zusammenfuehrung_gruende DROP COLUMN text; PRAGMA user_version = 35;")
     alt.schliessen()
     neu = Speicher(datei)
     try:
@@ -114,7 +119,7 @@ def test_stufe_36_hebt_eine_datenbank_der_stufe_35_an(tmp_path):
 
 def test_offen_sind_neue_eingehende_unterhaltungen_getrennt_nach_rundschreiben(welt_datei):
     speicher, _, _ = welt_datei
-    assert ids(offen(speicher)) == sichtbar(speicher, False) and ids(offen(speicher)) != set()
+    assert verlaeufe(speicher, ids(offen(speicher))) & eingehend(speicher) == sichtbar(speicher, False) and ids(offen(speicher)) != set()
     assert ids(offen(speicher, rundschreiben=True)) == sichtbar(speicher, True) and ids(offen(speicher, rundschreiben=True)) != set()
 
 
@@ -586,12 +591,16 @@ def test_kommando_unbekannter_aufruf_zeigt_den_aufruf(einst):
 
 
 def test_kommando_gibt_den_ausgang_zurueck(einst, welt_datei, zugang, monkeypatch, capsys):
-    speicher, _, pfad = welt_datei
+    speicher, nummern, pfad = welt_datei
     monkeypatch.setenv("INBOX_EINGANG_SCHLUESSEL", SCHLUESSEL)
     monkeypatch.delenv("INBOX_EINGANG_MELDUNG", raising=False)
     gut = Claude(pfad, verhalten=bewertet_alles, schluessel=zugang)
     monkeypatch.setattr(eingang, "_ausfuehren", gut)
     assert eingang.kommando([], einst) == 0
+    neue_nachricht(speicher, nummern, sorted(sichtbar(speicher, False))[0],
+                   (datetime.now(timezone.utc) - timedelta(minutes=10)).strftime("%Y-%m-%dT%H:%M:%SZ"))  # wieder etwas Neues (die Verläufe sind bewertet)
+    speicher.db.execute("UPDATE app_einstellungen SET wert = ? WHERE schluessel = 'eingang_seit'",
+                        ((datetime.now(timezone.utc) - timedelta(hours=1)).strftime("%Y-%m-%dT%H:%M:%SZ"),))  # der erste Durchgang liegt zurück
     schlecht = Claude(pfad, ausnahme=OSError(), schluessel=zugang)
     monkeypatch.setattr(eingang, "_ausfuehren", schlecht)
     assert eingang.kommando([], einst) == 1
@@ -645,7 +654,7 @@ async def test_durchgespielt_mit_echtem_dienst_und_nachgestelltem_claude(aiohttp
     nummer, schluessel = speicher.zugang_anlegen("schluessel", "Eingangslauf (Durchlauf)")
     client = await aiohttp_client(app_bauen(Einstellungen(daten=pfad, schluessel=SCHLUESSEL), speicher), middlewares=())
     einst = Einstellungen(daten=pfad, host="127.0.0.1", port=client.server.port, claude_befehl=str(ERSATZ))
-    erwartet = sorted(sichtbar(speicher, False))[:3]
+    erwartet = [o["unterhaltung"] for o in speicher.bewertung_offen(JETZT_S, anzahl=3)]
 
     def lauf():
         s = Speicher(pfad)
@@ -732,13 +741,13 @@ def test_bestand_ist_nur_was_unter_wartet_auf_dich_steht_neue_post_zuerst(welt_d
     # Der Eingangslauf läuft zum ersten Mal: alles, was bis dahin aufgenommen wurde, ist Bestand (auch der Erstimport).
     assert speicher.bewertung_offen(JETZT_S, anzahl=500)  # vor dem ersten Durchgang gilt noch der Rückblick
     speicher.bewertung_lauf_vermerken(JETZT_S)
-    assert ids(offen(speicher)) == wartend  # nur der Bestand unter „Wartet auf dich“, nicht der übrige Erstimport
+    assert verlaeufe(speicher, ids(offen(speicher))) & eingehend(speicher) == verlaeufe(speicher, wartend) & eingehend(speicher)  # nur der Bestand unter „Wartet auf dich“, nicht der übrige Erstimport
     # Neue Post kommt dazu und steht vor dem Bestand
     erledigte = sorted(einzel - wartend)[0]
     spaeter = JETZT + timedelta(minutes=30)
     neue_nachricht(speicher, nummern, erledigte, (spaeter - timedelta(minutes=10)).strftime("%Y-%m-%dT%H:%M:%SZ"))
     reihe = [o["unterhaltung"] for o in offen(speicher, jetzt=spaeter.strftime("%Y-%m-%dT%H:%M:%SZ"))]
-    assert reihe[0] == erledigte and set(reihe[1:]) == wartend
+    assert erledigte in verlaeufe(speicher, reihe[:1]) and verlaeufe(speicher, reihe) & eingehend(speicher) == verlaeufe(speicher, wartend | {erledigte}) & eingehend(speicher)
     # Der Bestand löst keine Ausfallmeldung aus
     bewerten(speicher, erledigte)
     assert speicher.bewertung_aelteste_offene(spaeter.strftime("%Y-%m-%dT%H:%M:%SZ")) == ""

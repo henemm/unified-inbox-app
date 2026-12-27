@@ -11,18 +11,17 @@ import pytest
 
 from inbox import eingang, speicher as speicher_modul
 from test_eingangslauf import (  # noqa: F401 – Fixtures und Bausteine des Eingangslaufs
-    JETZT, JETZT_S, Claude, durchgang, einst, strom, welt_datei, zeit, zugang)
+    JETZT, JETZT_S, Claude, durchgang, einst, neue_nachricht, strom, welt_datei, zeit, zugang)
 from test_oberflaeche_ordnung import ANTWORT, bewerten
 
 TEXT = "Guten Tag, ich schaue es mir an und melde mich bis Freitag. Viele Grüße"
-MAILS = (5, 6, 10, 13, 18)  # persönliche Mails des Beispielmonats (Unterhaltungsnummern)
+MAILS = (13, 18, 27)  # persönliche Nachrichten des Beispielmonats (Unterhaltungsnummern), je Verlauf eine (#381); Jonas Albrecht fehlt: Der Betreiber hat dort zuletzt per Mail geantwortet
 
 
 def _bewerten(speicher, u, am_zug="du"):
     """Bewertung „Antwort auf dich“ mit dem Stand am_zug (die Beispielpost hat nicht überall eine eigene Mail davor, also direkt gesetzt)."""
-    bewerten(speicher, u, "antwort_auf_dich")
-    speicher.db.execute("UPDATE bewertungen SET antwort = ? WHERE unterhaltung_id = ? AND stand = 'gilt'",
-                        (json.dumps({**ANTWORT, "am_zug": am_zug}), u))
+    b = bewerten(speicher, u, "antwort_auf_dich")
+    speicher.db.execute("UPDATE bewertungen SET antwort = ? WHERE id = ?", (json.dumps({**ANTWORT, "am_zug": am_zug}), b["id"]))
 
 
 def _am_zug(speicher, nummern=MAILS):
@@ -90,19 +89,20 @@ def test_nicht_nachgeholt_wird(welt_datei, fall):
 def test_massgeblich_ist_der_zeitpunkt_nicht_die_nummer(welt_datei):
     """In der Instanz folgen die Nummern der Aufnahme, nicht der Zeit: die jüngste Mail ist nicht die mit der höchsten Nummer, und
     eine Nachricht des Betreibers mit höherer Nummer kann älter sein als die Mail (so stehen 15 Unterhaltungen im Bestand)."""
-    speicher, _, _ = welt_datei
-    _am_zug(speicher, (5,))
-    eingehend = [z[0] for z in speicher.db.execute("SELECT id FROM nachrichten WHERE unterhaltung_id = 5 AND richtung = 'eingehend' ORDER BY id")]
+    speicher, nummern, _ = welt_datei
+    neue_nachricht(speicher, nummern, 13, zeit(10))  # eine zweite eingehende Mail (die erste Bewertung kannte sie noch nicht)
+    _am_zug(speicher, (13,))
+    eingehend = [z[0] for z in speicher.db.execute("SELECT id FROM nachrichten WHERE unterhaltung_id = 13 AND richtung = 'eingehend' ORDER BY id")]
     hoch = eingehend[-1]
     speicher.db.execute("UPDATE nachrichten SET zeit = '2026-11-01T10:00:00Z' WHERE id = ?", (hoch,))  # höhere Nummer, aber älter
-    speicher.db.execute("UPDATE nachrichten SET zeit = '2026-11-02T10:00:00Z' WHERE unterhaltung_id = 5 AND id != ?", (hoch,))
+    speicher.db.execute("UPDATE nachrichten SET zeit = '2026-11-02T10:00:00Z' WHERE unterhaltung_id = 13 AND id != ?", (hoch,))
     ziel = max((i for i in eingehend if i != hoch), key=lambda i: i) if len(eingehend) > 1 else None
     if ziel is None:  # die Beispielunterhaltung hat nur eine Mail: eine ältere eingehende dazu
         pytest.skip("Beispielunterhaltung mit nur einer eingehenden Mail")
-    assert _offen(speicher) == [(5, ziel)]
+    assert _offen(speicher) == [(13, ziel)]
     # eine Nachricht des Betreibers mit höherer Nummer, aber älter als die Mail, beantwortet sie nicht
     speicher.db.execute("UPDATE nachrichten SET richtung = 'ausgehend', zeit = '2026-11-01T09:00:00Z' WHERE id = ?", (hoch,))
-    assert _offen(speicher) == [(5, ziel)]
+    assert _offen(speicher) == [(13, ziel)]
     speicher.db.execute("UPDATE nachrichten SET zeit = '2026-11-03T10:00:00Z' WHERE id = ?", (hoch,))  # jetzt jünger: beantwortet
     assert _offen(speicher) == []
 
@@ -126,12 +126,12 @@ def test_das_tageslimit_laesst_reserve_fuer_neue_post(welt_datei):
 
 def test_versuch_wird_gemerkt_und_nicht_jede_minute_wiederholt(welt_datei):
     speicher, _, _ = welt_datei
-    _am_zug(speicher, (5,))
-    nachricht = _letzte(speicher, 5)
+    _am_zug(speicher, (13,))
+    nachricht = _letzte(speicher, 13)
     speicher.entwurf_nachholen_versuch(nachricht, JETZT_S)
     assert _offen(speicher) == []  # frisch versucht: erst nach dem Abstand wieder
     spaeter = (JETZT + timedelta(seconds=speicher_modul.NACHHOLEN_ABSTAND + 1)).strftime("%Y-%m-%dT%H:%M:%SZ")
-    assert _offen(speicher, jetzt=spaeter) == [(5, nachricht)]
+    assert _offen(speicher, jetzt=spaeter) == [(13, nachricht)]
     for _ in range(speicher_modul.NACHHOLEN_VERSUCHE - 1):
         speicher.entwurf_nachholen_versuch(nachricht, JETZT_S)
     assert _offen(speicher, jetzt="2099-01-01T00:00:00Z") == []  # nach der Höchstzahl gibt der Lauf auf
@@ -212,14 +212,14 @@ def test_scheitert_der_lauf_bleibt_die_bewertung_gut_und_der_versuch_ist_vermerk
     assert melder.adressen  # die Erfolgsmeldung der Überwachung bleibt
     n = len(claude.aufrufe)
     durchgang(einst, speicher, claude)
-    assert len(claude.aufrufe) == n + 2  # die gescheiterten warten den Abstand ab, die nächsten kommen dran
+    assert len(claude.aufrufe) == len(MAILS) > n  # die gescheiterten warten den Abstand ab, die übrigen kommen dran
     eintraege = [json.loads(z) for z in eingang.verbrauchsdatei(einst).read_text().splitlines()]
     assert all(not z["ok"] for z in eintraege if z["art"] == "nachholen")
 
 
 # ---- Kanäle ohne Sendeweg (#350): LinkedIn, WhatsApp, Signal, iMessage ----------------------------------------------------
 
-CHATS = (7, 24, 25, 27)  # iMessage, Signal, LinkedIn, iMessage: persönliche Chats (16 ist verborgen)
+CHATS = (7, 25)  # iMessage, LinkedIn: persönliche Chats, je Verlauf einer (16 ist verborgen; 24 und 27 gehören zu einem Verlauf mit Mail 6)
 
 
 def test_auch_persoenliche_chats_am_zug_werden_nachgeholt(welt_datei):
@@ -228,7 +228,7 @@ def test_auch_persoenliche_chats_am_zug_werden_nachgeholt(welt_datei):
     offen = {u for u, _ in _offen(speicher)}
     assert set(CHATS) <= offen and set(MAILS) <= offen and 1 not in offen
     assert {speicher.db.execute("SELECT k.kanal FROM unterhaltungen u JOIN konten k ON k.id = u.konto_id WHERE u.id = ?", (u,)).fetchone()[0]
-            for u in CHATS} >= {"linkedin", "signal", "imessage"}
+            for u in CHATS} >= {"linkedin", "imessage"}
 
 
 def test_ein_chat_ohne_antwortmoeglichkeit_oder_fuer_claude_gesperrt_bekommt_keinen_entwurf(welt_datei):

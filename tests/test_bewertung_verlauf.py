@@ -1,0 +1,203 @@
+"""Bewertung über den ganzen Verlauf (#381, Teil 3 von #356): `bewertung_lesen` zeigt die Nachrichten aller Unterhaltungen
+der Person mit Kanal, Belege dürfen aus dem ganzen Verlauf kommen, abgelegt wird an der Unterhaltung mit der neuesten
+Nachricht, und eine neue Nachricht in irgendeiner Unterhaltung des Verlaufs macht die Bewertung neu fällig.
+
+Alle Daten sind erfunden (Beispielmonat, tests/beispiel.py): Jonas Albrecht schreibt dort erst auf LinkedIn, dann per
+E-Mail, dann per WhatsApp; das Protokoll geht danach per Mail an ihn.
+"""
+import pytest
+
+from inbox import eingang, konnektor, texte
+from inbox.regeln import Fehler
+
+from test_eingangslauf import JETZT_S, neue_nachricht, zeit
+from test_personenverlauf import _faeden
+
+GUT = {"kurzfassung": "Das Protokoll ging per Mail raus.", "einschaetzung": "zur_kenntnis", "wichtig": False,
+       "grund": "Zusage per WhatsApp, per Mail erfüllt"}
+
+
+@pytest.fixture
+def jonas(monat):
+    speicher, nummern = monat
+    speicher.db.execute("UPDATE nachrichten SET aufgenommen = ?", (zeit(10),))
+    return speicher, nummern, _faeden(speicher)
+
+
+def _nachrichten(speicher, unterhaltung):
+    return [n["id"] for n in speicher.nachrichten(unterhaltung, anzahl=200, fuer_claude=True)["nachrichten"]]
+
+
+def _verlauf(speicher, f):
+    return [n["id"] for n in speicher.personenverlauf_nachrichten(f["whatsapp"], anzahl=200, fuer_claude=True)["nachrichten"]]
+
+
+def _offen(speicher):
+    return speicher.bewertung_offen(JETZT_S, anzahl=500)
+
+
+# ---- Lesen ----------------------------------------------------------------------------------------------------------
+
+def test_lesen_zeigt_alle_nachrichten_des_verlaufs_mit_kanal(jonas):
+    speicher, _, f = jonas
+    for sprache in ("de", "en"):
+        text, geliefert = konnektor.bewertung_lesen(speicher, {"unterhaltung": f["whatsapp"]}, sprache)
+        assert geliefert["nachrichten"] == _verlauf(speicher, f)
+        assert set(geliefert["unterhaltungen"]) == set(f.values())
+        for n in geliefert["nachrichten"]:
+            assert texte.text(sprache, "konnektor.nachricht", nummer=n) in text
+        for kanal in ("linkedin", "mail", "whatsapp"):
+            assert texte.text(sprache, "kanal." + kanal) in text
+        assert texte.text(sprache, "konnektor.bewertung.verlauf", nummern=", ".join(str(u) for u in sorted(f.values()))) in text
+
+
+def test_lesen_einer_unterhaltung_ohne_verlauf_bleibt_wie_bisher(monat):
+    speicher, nummern = monat
+    gruppe = next(iter(nummern["gruppen"].values()))
+    text, geliefert = konnektor.bewertung_lesen(speicher, {"unterhaltung": gruppe}, "de")
+    assert geliefert["unterhaltungen"] == [gruppe]
+    assert texte.text("de", "konnektor.bewertung.verlauf", nummern="0")[:12] not in text
+
+
+# ---- Schreiben ------------------------------------------------------------------------------------------------------
+
+def test_belege_aus_dem_ganzen_verlauf_und_ablage_an_der_neuesten_nachricht(jonas):
+    speicher, _, f = jonas
+    alle = speicher.personenverlauf_nachrichten(f["whatsapp"], anzahl=200, fuer_claude=True)["nachrichten"]
+    neueste = max(alle, key=lambda n: (n["zeit"], n["id"]))["unterhaltung"]
+    belege = [n["id"] for n in alle if n["unterhaltung"] != f["whatsapp"]][:2] + _nachrichten(speicher, f["whatsapp"])[:1]
+    b = speicher.bewertung_setzen(f["whatsapp"], GUT, belege)  # Belege aus anderen Unterhaltungen des Verlaufs
+    assert b["unterhaltung"] == neueste
+    # Jede Unterhaltung des Verlaufs findet dieselbe Bewertung.
+    assert {speicher.bewertung(u, fuer_claude=True)["id"] for u in f.values()} == {b["id"]}
+    assert speicher.db.execute("SELECT COUNT(*) FROM bewertungen WHERE stand = 'gilt'").fetchone()[0] == 1
+
+
+def test_neue_bewertung_ersetzt_die_des_ganzen_verlaufs(jonas):
+    speicher, _, f = jonas
+    alt = speicher.bewertung_setzen(f["linkedin"], GUT, _nachrichten(speicher, f["linkedin"])[:1])
+    neu = speicher.bewertung_setzen(f["protokoll"], {**GUT, "kurzfassung": "Neu."}, _nachrichten(speicher, f["protokoll"])[:1])
+    assert neu["id"] != alt["id"]
+    assert speicher.db.execute("SELECT stand FROM bewertungen WHERE id = ?", (alt["id"],)).fetchone()[0] == "ersetzt"
+    assert speicher.bewertung(f["linkedin"], fuer_claude=True)["kurzfassung"] == "Neu."
+
+
+def test_beleg_aus_einem_fremden_verlauf_gilt_nicht(jonas):
+    speicher, nummern, f = jonas
+    eigene = set(_verlauf(speicher, f))
+    fremd = next(m["id"] for v in speicher.unterhaltungen(anzahl=200, fuer_claude=True)["unterhaltungen"] if v["id"] not in f.values()
+                 for m in speicher.nachrichten(v["id"], anzahl=200, fuer_claude=True)["nachrichten"] if m["id"] not in eigene)
+    with pytest.raises(Fehler) as fehler:
+        speicher.bewertung_setzen(f["whatsapp"], GUT, [_nachrichten(speicher, f["whatsapp"])[0], fremd])
+    assert fehler.value.code == "beleg_unbekannt"
+
+
+def test_zusage_per_whatsapp_erfuellt_per_mail_die_karte_stimmt(jonas):
+    """Der Fall des Betreibers: Die WhatsApp-Karte darf nicht „Am Zug: Du“ zeigen, wenn die Mail längst raus ist."""
+    speicher, _, f = jonas
+    antwort = {"beantwortet": "ja", "reaktion": "zusage", "am_zug": "niemand", "naechster_schritt": "Nichts mehr zu tun"}
+    protokoll = _nachrichten(speicher, f["protokoll"])
+    speicher.bewertung_setzen(f["whatsapp"], {**GUT, "antwort": antwort}, protokoll[:1])
+    karte = speicher.unterhaltung(f["whatsapp"])["bewertung"]
+    assert karte and karte["antwort"]["am_zug"] == "niemand"  # sie zeigt die Bewertung des Verlaufs, nicht nur der Unterhaltung
+
+
+# ---- Neu fällig -----------------------------------------------------------------------------------------------------
+
+def test_der_verlauf_steht_einmal_in_der_warteschlange(jonas):
+    speicher, _, f = jonas
+    offen = [o["unterhaltung"] for o in _offen(speicher)]
+    assert sum(1 for u in offen if u in f.values()) == 1
+
+
+def test_eine_nachricht_nach_der_bewertung_macht_sie_in_jeder_unterhaltung_veraltet(jonas):
+    speicher, nummern, f = jonas
+    speicher.bewertung_setzen(f["whatsapp"], GUT, _nachrichten(speicher, f["whatsapp"])[:1])
+    neu = neue_nachricht(speicher, nummern, f["linkedin"], zeit(10))
+    assert not any(speicher.bewertung_aktuell(u) for u in f.values())
+    offen = [o for o in _offen(speicher) if o["unterhaltung"] in f.values()]
+    assert [o["unterhaltung"] for o in offen] == [f["linkedin"]]  # genau eine Aufgabe, an der neuen Nachricht
+    # die Seite zeigt die veraltete Bewertung nicht mehr, bis Claude neu bewertet hat
+    assert speicher.unterhaltung(f["whatsapp"])["bewertung"] is None
+    speicher.bewertung_setzen(f["linkedin"], GUT, [neu])
+    assert all(speicher.bewertung_aktuell(u) for u in f.values())
+    assert not [o for o in _offen(speicher) if o["unterhaltung"] in f.values()]
+
+
+def test_versuche_zaehlen_je_verlauf(jonas):
+    speicher, _, f = jonas
+    (o,) = [o for o in _offen(speicher) if o["unterhaltung"] in f.values()]
+    speicher.bewertung_versuch(o["unterhaltung"], False, JETZT_S)
+    (o2,) = [x for x in speicher.bewertung_offen("2026-12-24T11:00:00Z", anzahl=500) if x["unterhaltung"] in f.values()]
+    assert o2["versuche"] == 1
+
+
+# ---- Anweisung ------------------------------------------------------------------------------------------------------
+
+def test_die_anweisung_nennt_den_verlauf():
+    assert "Verlauf" in eingang._BEWERTEN and "Kanal" in eingang._BEWERTEN
+
+
+# ---- Durchgespielt über den Konnektor und die Web-Schnittstelle ----------------------------------------------------
+
+async def test_durchgespielt_zusage_per_whatsapp_erfuellt_per_mail(aiohttp_client, jonas):
+    """Wie im Betrieb: Claude liest über den Konnektor, legt ab; die Seite fragt dieselbe Schnittstelle wie der Betreiber."""
+    from inbox.dienst import app_bauen
+    from inbox.einstellungen import Einstellungen
+    from test_bewertung import SCHLUESSEL, aufruf
+    speicher, _, f = jonas
+    _, schluessel = speicher.zugang_anlegen("schluessel", "Claude Code am iMac")
+    client = await aiohttp_client(app_bauen(Einstellungen(daten=":memory:", schluessel=SCHLUESSEL), speicher))
+    text, fehler = await aufruf(client, schluessel, "bewertung_lesen", {"unterhaltung": f["whatsapp"]})
+    assert not fehler, text
+    protokoll = _nachrichten(speicher, f["protokoll"])[0]
+    assert texte.text("de", "konnektor.nachricht", nummer=protokoll) in text  # die Mail steht beim WhatsApp-Lesen dabei
+    antwort = {"beantwortet": "ja", "reaktion": "zusage", "am_zug": "niemand", "naechster_schritt": "Nichts mehr zu tun"}
+    text, fehler = await aufruf(client, schluessel, "bewertung_schreiben",
+                                {"unterhaltung": f["whatsapp"], **GUT, "antwort": antwort, "belege": [protokoll]})
+    assert not fehler, text
+    for u in f.values():  # an jeder Unterhaltung des Verlaufs dieselbe, aktuelle Bewertung
+        b = (await (await client.get(f"/api/unterhaltungen/{u}/bewertung", headers={"Authorization": "Bearer " + SCHLUESSEL})).json())["bewertung"]
+        assert b["antwort"]["am_zug"] == "niemand" and b["belege"] == [protokoll]
+
+
+# ---- Befunde der unabhängigen Prüfung ----------------------------------------------------------------------------------
+
+def test_hohe_nummer_mit_alter_zeit_haelt_die_bewertung_nicht_dauernd_offen(jonas, monkeypatch):
+    """Eine später aufgenommene, aber alte Nachricht steht nicht auf der ersten Seite; die Bewertung gilt trotzdem."""
+    speicher, nummern, f = jonas
+    neu = neue_nachricht(speicher, nummern, f["linkedin"], zeit(10))
+    speicher.db.execute("UPDATE nachrichten SET zeit = '2026-10-01T08:00:00Z' WHERE id = ?", (neu,))
+    monkeypatch.setattr(konnektor, "NACHRICHTEN_JE_SEITE", 2)
+    _, geliefert = konnektor.bewertung_lesen(speicher, {"unterhaltung": f["whatsapp"]}, "de")
+    assert neu not in geliefert["nachrichten"]
+    speicher.bewertung_setzen(f["whatsapp"], GUT, geliefert["nachrichten"][-1:])
+    assert all(speicher.bewertung_aktuell(u) for u in f.values())
+    assert not [o for o in _offen(speicher) if o["unterhaltung"] in f.values()]
+
+
+def test_alte_bewertung_je_unterhaltung_deckt_andere_unterhaltungen_nicht(jonas):
+    speicher, _, f = jonas
+    b = speicher.bewertung_setzen(f["whatsapp"], GUT, _nachrichten(speicher, f["whatsapp"])[:1])
+    speicher.db.execute("DELETE FROM bewertung_unterhaltungen WHERE bewertung_id = ? AND unterhaltung_id != ?", (b["id"], b["unterhaltung"]))
+    assert not speicher.bewertung_aktuell(f["linkedin"])
+    assert [o for o in _offen(speicher) if o["unterhaltung"] in f.values()]
+    assert speicher._bewertung_aktuell(f["linkedin"]) is None  # die Seite zeigt sie nicht, bis neu bewertet ist
+
+
+def test_am_zug_zaehlt_die_bewertung_eines_verlaufs_einmal(jonas):
+    speicher, _, f = jonas
+    antwort = {"beantwortet": "nein", "reaktion": "rueckfrage", "am_zug": "du", "naechster_schritt": "Antworten"}
+    speicher.bewertung_setzen(f["whatsapp"], {**GUT, "antwort": antwort}, _nachrichten(speicher, f["whatsapp"])[:1])
+    zug, _ = speicher._am_zug_und_frist(set(f.values()), "2026-12-24")
+    assert zug == {"du": 1, "andere": 0}
+
+
+def test_ausgenommene_unterhaltung_des_verlaufs_verbirgt_die_bewertung_vor_claude(jonas):
+    speicher, _, f = jonas
+    speicher.bewertung_setzen(f["protokoll"], GUT, _nachrichten(speicher, f["protokoll"])[:1])
+    assert speicher.bewertung(f["protokoll"], fuer_claude=True)
+    konto = speicher.db.execute("SELECT konto_id FROM unterhaltungen WHERE id = ?", (f["whatsapp"],)).fetchone()[0]
+    speicher.db.execute("UPDATE konten SET nicht_fuer_claude = 1 WHERE id = ?", (konto,))
+    assert speicher.bewertung(f["protokoll"], fuer_claude=True) is None
+    assert speicher.bewertung(f["protokoll"])  # der Betreiber sieht sie weiter

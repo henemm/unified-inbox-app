@@ -57,8 +57,8 @@ def _antwort_unterhaltung(speicher):
 def _nur_eingehend(speicher):
     for u in speicher.unterhaltungen(anzahl=200, fuer_claude=True)["unterhaltungen"]:
         n = _nachrichten(speicher, u["id"])
-        if n and all(m["richtung"] == "eingehend" for m in n):
-            return u["id"], [m["id"] for m in n]
+        if n and all(m["richtung"] == "eingehend" for m in n) and not speicher.bewertung_fakten(u["id"], fuer_claude=True)["ausgehend"]:
+            return u["id"], [m["id"] for m in n]  # auch im Verlauf (#381) hat der Betreiber nichts geschrieben
     raise AssertionError("keine Unterhaltung nur mit eingehenden Nachrichten")
 
 
@@ -85,7 +85,7 @@ def test_schema_stufe_hebt_eine_aeltere_datenbank_an(tmp_path):
     datei = str(tmp_path / "alt.sqlite")
     alt = Speicher(datei)
     stufe = modul.SCHEMA.index(next(s for s in modul.SCHEMA if "CREATE TABLE bewertungen" in s))
-    alt.db.executescript("DROP TABLE IF EXISTS akte_vorschlag_belege; DROP TABLE IF EXISTS akte_vorschlaege; DROP TABLE IF EXISTS person_hinweise; DROP TABLE vorgang_vorschlag_belege; DROP TABLE vorgang_vorschlaege; DROP TABLE vorgang_merknamen; ALTER TABLE bewertungen DROP COLUMN hinweis; ALTER TABLE bewertungen DROP COLUMN spaeter_bis; ALTER TABLE bewertungen DROP COLUMN vertretung; DROP TRIGGER IF EXISTS vorgang_beleg_geloescht; DROP TRIGGER IF EXISTS akte_beleg_geloescht; DROP TABLE IF EXISTS akten_neuschreiben; DROP TABLE IF EXISTS akte_belege; DROP TABLE IF EXISTS akten; DROP TABLE IF EXISTS extrakte; DROP TABLE IF EXISTS vorgang_belege; DROP TABLE IF EXISTS vorgaenge; DROP TABLE IF EXISTS bewertung_versuche; DROP TABLE bewertung_belege; DROP TABLE bewertungen; ALTER TABLE vorschlaege DROP COLUMN urteil; ALTER TABLE vorschlaege DROP COLUMN urteil_text; ALTER TABLE zusammenfuehrung_gruende DROP COLUMN text; PRAGMA user_version = %d;" % stufe)
+    alt.db.executescript("DROP TABLE IF EXISTS bewertung_unterhaltungen; DROP TABLE IF EXISTS akte_vorschlag_belege; DROP TABLE IF EXISTS akte_vorschlaege; DROP TABLE IF EXISTS person_hinweise; DROP TABLE vorgang_vorschlag_belege; DROP TABLE vorgang_vorschlaege; DROP TABLE vorgang_merknamen; ALTER TABLE bewertungen DROP COLUMN hinweis; ALTER TABLE bewertungen DROP COLUMN spaeter_bis; ALTER TABLE bewertungen DROP COLUMN vertretung; DROP TRIGGER IF EXISTS vorgang_beleg_geloescht; DROP TRIGGER IF EXISTS akte_beleg_geloescht; DROP TABLE IF EXISTS akten_neuschreiben; DROP TABLE IF EXISTS akte_belege; DROP TABLE IF EXISTS akten; DROP TABLE IF EXISTS extrakte; DROP TABLE IF EXISTS vorgang_belege; DROP TABLE IF EXISTS vorgaenge; DROP TABLE IF EXISTS bewertung_versuche; DROP TABLE bewertung_belege; DROP TABLE bewertungen; ALTER TABLE vorschlaege DROP COLUMN urteil; ALTER TABLE vorschlaege DROP COLUMN urteil_text; ALTER TABLE zusammenfuehrung_gruende DROP COLUMN text; PRAGMA user_version = %d;" % stufe)
     alt.schliessen()
     neu = Speicher(datei)
     assert neu.db.execute("PRAGMA user_version").fetchone()[0] == len(modul.SCHEMA)
