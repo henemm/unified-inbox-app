@@ -325,3 +325,11 @@ async def test_web_oeffnen_setzt_die_marke(dienst):
     assert (await lesen(client, "/api/vorgaenge"))["vorgaenge"][0]["neu"] == 0
     assert (await client.post("/api/vorgaenge/9999/geoeffnet", json={}, headers=MIT)).status == 404
     assert (await client.post(f"/api/vorgaenge/{v}/geoeffnet", json={})).status == 401
+
+def test_person_akte_nennt_zu_jedem_beleg_die_unterhaltung(monat):  # #334: Verweise der Akte auf der Personenseite
+    speicher, _ = monat
+    u, n, _, p = _aufbau(speicher)
+    speicher.akte_schreiben("person", p, "Sie meldet sich oft.", n[:2])
+    verweise = speicher.person_akte_seite(p, jetzt=JETZT)["akte"]["beleg_verweise"]
+    assert [v["nachricht"] for v in verweise] == sorted(n[:2]) and {v["unterhaltung"] for v in verweise} == {u}
+    assert all(v["zeit"] for v in verweise)

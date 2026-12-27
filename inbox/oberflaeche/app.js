@@ -2214,6 +2214,70 @@ function personStil(id, p, stil, laden) {
   return aufbauen(stil).length ? [abschnitt] : [];
 }
 
+// ---- Akte an der Person (#334): Claudes Akte als Karten, Vorgänge als Marken, letzte Kontakte als Auszüge -----------------------
+// Der Text der Akte ist Markdown von Claude; er wird nur als Text eingefügt (nie als HTML). Nummern wie [123] sind Verweise auf
+// die Nachricht, soweit sie zu den Belegen der Akte gehören; alle Belege stehen zusätzlich im Fuß.
+
+function akteVerweis(v) {
+  return el('a', { class: 'verweis', href: '#/unterhaltung/' + v.unterhaltung, text: t('web.akte.beleg'),
+    title: fmt(t('web.eintrag.nachricht'), { zeit: nachrichtZeit(v.zeit) }) });
+}
+
+// **fett** und [Nummer] in einer Zeile.
+function akteZeile(text, verweise) {
+  const knoten = [];
+  for (const teil of text.split(/(\*\*[^*]+\*\*|\[#?\d+\])/)) {
+    const nummer = /^\[#?(\d+)\]$/.exec(teil);
+    const v = nummer && verweise.get(Number(nummer[1]));
+    if (v) knoten.push(akteVerweis(v));
+    else if (/^\*\*[^*]+\*\*$/.test(teil)) knoten.push(el('b', { text: teil.slice(2, -2) }));
+    else if (teil) knoten.push(teil);
+  }
+  return knoten;
+}
+
+function akteText(markdown, verweise) {
+  const ergebnis = [];
+  let liste = null;
+  for (const zeile of markdown.split('\n')) {
+    const kopf = /^#{1,4}\s+(.*)$/.exec(zeile);
+    const punkt = /^\s*[-*]\s+(.*)$/.exec(zeile);
+    if (punkt) {
+      if (!liste) ergebnis.push(liste = el('ul'));
+      liste.append(el('li', {}, ...akteZeile(punkt[1], verweise)));
+      continue;
+    }
+    liste = null;
+    if (kopf) ergebnis.push(el('h3', { class: 'akte-kopf' }, el('span', { 'aria-hidden': 'true', text: '✦ ' }), kopf[1]));
+    else if (zeile.trim()) ergebnis.push(el('p', {}, ...akteZeile(zeile.trim(), verweise)));
+  }
+  return ergebnis;
+}
+
+function akteKontakt(z) {
+  const kachel = el('span', { class: 'kanal', role: 'img', 'aria-label': t('web.kanal.' + z.kanal), text: t('web.kanalzeichen.' + z.kanal) });
+  const von = z.von?.name || z.von?.wert;
+  const kopf = [z.richtung === 'ausgehend' ? t('web.akte.du') : von, nachrichtZeit(z.zeit), z.automatisch ? t('web.akte.automatisch') : ''].filter(Boolean).join(' · ');
+  return el('li', {}, kachel, el('div', {}, el('p', { class: ['klein', 'leise'], text: kopf }),
+    el('p', {}, z.text, ' ', akteVerweis({ unterhaltung: z.unterhaltung, zeit: z.zeit }))));
+}
+
+function personAkte(d) {
+  const a = d.akte;
+  if (!a && !d.auszuege.length && !d.vorgaenge.length) return [];
+  const verweise = new Map((a?.beleg_verweise ?? []).map((v) => [v.nachricht, v]));
+  const links = el('div', { class: ['karte', 'akte-karte', 'akte-text'] }, ...(a ? akteText(a.text, verweise) : []));
+  if (d.vorgaenge.length) {
+    links.append(el('h3', { class: 'akte-kopf', text: t('web.akte.vorgaenge') }),
+      el('p', { class: 'merkmale' }, ...d.vorgaenge.map((v) => el('span', { class: ['marke', 'vorgang'], text: v.name }))));
+  }
+  const rechts = el('div', { class: ['karte', 'akte-karte'] }, el('h3', { class: 'akte-kopf' }, el('span', { 'aria-hidden': 'true', text: '✦ ' }), t('web.akte.letzte')),
+    el('ul', { class: 'akte-kontakte' }, ...d.auszuege.slice(0, 5).map(akteKontakt)));
+  const fuss = el('p', { class: ['klein', 'leise', 'akte-fuss'] }, '✦ ' + t('web.akte.pflege'),
+    ...(a ? [' · ', ...a.beleg_verweise.flatMap((v) => [akteVerweis(v), ' '])] : []));
+  return [el('section', { class: 'akte', 'data-abschnitt': 'akte' }, el('div', { class: 'akte-raster' }, links, rechts), fuss)];
+}
+
 function seitePerson(id) {
   const kopf = el('h1');
   const rest = el('div', { class: 'person-inhalt' });
@@ -2224,16 +2288,17 @@ function seitePerson(id) {
 
   async function laden() {
     try {
-      const [{ person: p }, wartet, ich, zuletzt, kommende, vergangene, vorschlag, stil] = await Promise.all([
+      const [{ person: p }, wartet, ich, zuletzt, kommende, vergangene, vorschlag, stil, akte] = await Promise.all([
         holen('/api/personen/' + id), holen('/api/offen/wartet-auf-mich?person=' + id),
         holen('/api/offen/ich-warte?person=' + id), holen('/api/unterhaltungen?anzahl=3&person=' + id),
         holen('/api/termine?' + new URLSearchParams({ person: id, von: tagSchluessel(heute), anzahl: '5' })),
         holen('/api/termine?' + new URLSearchParams({ person: id, bis: tagSchluessel(gestern), anzahl: '5', absteigend: '1' })),
-        holen('/api/personen/' + id + '/nachschlagen'), holen('/api/personen/' + id + '/stil').then((a) => a.stil, () => null)]);
+        holen('/api/personen/' + id + '/nachschlagen'), holen('/api/personen/' + id + '/stil').then((a) => a.stil, () => null),
+        holen('/api/personen/' + id + '/akte').catch(() => null)]);
       fehler.leeren();
       kopf.textContent = p.name;
       document.title = p.name;
-      const teile = [personUnterhaltungen(id, p, zuletzt), ...personTermine(kommende, vergangene), personWer(id, p, vorschlag, laden), ...personEinordnungen(p, fehler, laden),
+      const teile = [...(akte ? personAkte(akte) : []), personUnterhaltungen(id, p, zuletzt), ...personTermine(kommende, vergangene), personWer(id, p, vorschlag, laden), ...personEinordnungen(p, fehler, laden),
         ...personStil(id, p, stil, laden), personNotiz(id, p, fehler, laden), ...zusagenAbschnitt((p.eintraege ?? []).filter((e) => e.art === 'zusage'), fehler)];
       const offen = [...wartet.unterhaltungen.map((u) => [u, t('web.eingang.zeichen')]), ...ich.unterhaltungen.map((u) => [u, t('web.person.ich_warte')])];
       if (offen.length) {

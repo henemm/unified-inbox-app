@@ -25,7 +25,7 @@ def wann(tage, uhr):
 @pytest.fixture
 def monat(speicher):
     """Der Beispielmonat und drei Termine in den nächsten Tagen: mit Einladung (sicher), vermutet, ohne Herkunft."""
-    tag = date.today() - timedelta(days=27)
+    tag = date.today() - timedelta(days=28)  # nicht 27: sonst fällt „Papas 70. Geburtstag“ (letzter Tag des Monats) sonntags auf heute (#340)
     nummern = beispiel.anlegen(speicher, (tag - timedelta(days=tag.weekday())).isoformat())
     kalender, post = nummern["konten"]["kalender-arbeit"], nummern["konten"]["mail-arbeit"]
     jonas = [{"art": "mail", "wert": beispiel.JONAS_MAIL, "name": "Jonas Albrecht"}]

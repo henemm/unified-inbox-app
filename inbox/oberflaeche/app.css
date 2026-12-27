@@ -909,3 +909,23 @@ nav b.neu { margin-left: auto; padding: 1px 8px; font-size: 11px; font-weight: 7
 @media (max-width: 767.98px) {
   nav b.neu { position: absolute; top: 6px; left: calc(50% + 6px); width: 9px; height: 9px; padding: 0; font-size: 0; background: var(--zahl); border-radius: 50%; }
 }
+
+/* Akte an der Person (#334): zwei Karten nebeneinander am Rechner, untereinander am Handy */
+.personen-seite:has(.akte) { max-width: 1040px; }
+.personen-seite:has(.akte) .person-inhalt > :not(.akte) { max-width: 720px; }
+.akte-raster { display: grid; grid-template-columns: 1fr; gap: 12px; }
+@media (min-width: 900px) { .akte-raster { grid-template-columns: 1fr 1fr; align-items: start; } }
+.akte-karte { margin-top: 9px; min-width: 0; overflow-wrap: anywhere; }
+.personen-seite h3.akte-kopf { font-size: 14px; font-weight: 700; color: var(--mu); margin: 12px 0 4px; }
+.akte-karte > .akte-kopf:first-child { margin-top: 2px; }
+.akte-karte ul { margin: 4px 0; padding-left: 18px; }
+.akte-karte .merkmale { margin: 4px 0; }
+.marke.vorgang { color: var(--ac); background: transparent; border: 1px solid var(--ac); }
+ul.akte-kontakte { list-style: none; padding: 0; margin: 0; }
+.akte-kontakte li { display: flex; gap: 12px; align-items: flex-start; padding: 10px 0; border-top: 1px solid var(--li); }
+.akte-kontakte li:first-child { border-top: 0; }
+.akte-kontakte li > div { flex: 1; min-width: 0; }
+.akte-kontakte .kanal { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; font-size: 13px; font-weight: 700; color: var(--ac); background: var(--tint); border-radius: 9px; }
+.akte-kontakte p { margin: 0; }
+a.verweis { font-size: 13px; }
+.akte-fuss { margin: 8px 2px 0; }
