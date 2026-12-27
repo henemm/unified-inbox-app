@@ -381,3 +381,48 @@ async def test_gruppe_nach_abwahl_und_neuer_wahl_holt_die_zwischenzeit_nach(serv
     speicher.gruppe_waehlen(nummer, True)
     await lauf(speicher, konten, jetzt=JETZT.replace(day=15))
     assert "Während der Abwahl" in texte_im_speicher(speicher, "whatsapp")
+
+
+# ---- Formatierte Nachrichten (#402) ------------------------------------------------------------------------------------
+
+FORMATIERT = ('Kurzes Update: <strong>Es ist wieder da.</strong> Seit gestern läuft es.<br><br><ol><li>Erster Punkt</li></ol><br>'
+              '<ol start="2"><li>Zweiter Punkt</li></ol><br>Lieben Gruß')
+
+
+def test_formatierter_text_wird_zu_reinem_text():
+    text = abruf_beeper.lesbar(FORMATIERT)
+    assert "<" not in text and ">" not in text
+    assert "Es ist wieder da." in text and "Erster Punkt" in text and "Zweiter Punkt" in text
+    assert text.splitlines()[0] == "Kurzes Update: Es ist wieder da. Seit gestern läuft es."
+    assert text.endswith("Lieben Gruß") and "\n" in text
+
+
+@pytest.mark.parametrize("text", ["Ich <3 dich", "Wenn a < b und c > d, passt es", "Fünf < zehn", "Mail an <ida@example.org> bitte", "Gruß 👍"])
+def test_gewoehnlicher_text_bleibt_unveraendert(text):
+    assert abruf_beeper.lesbar(text) == text
+
+
+def test_eingeschleustes_html_wird_nie_ausgefuehrt_und_bleibt_nicht_stehen():
+    text = abruf_beeper.lesbar('Hallo <b>du</b><script>alert(1)</script><img src="http://x.example/p.png" onerror="alert(2)">')
+    assert text == "Hallo du" and "script" not in text and "onerror" not in text
+
+
+async def test_formatierte_nachricht_kommt_ohne_tags_an(server, speicher, konten):
+    server.nachrichten["!ida:beeper.local"].append(nachricht("f1", ICH, "2026-06-10T10:05:00Z", FORMATIERT))
+    assert await lauf(speicher, konten) == ""
+    gespeichert = texte_im_speicher(speicher, "whatsapp")
+    assert not any("<" in t for t in gespeichert)
+    assert any(t.startswith("Kurzes Update: Es ist wieder da.") for t in gespeichert)
+
+
+def test_schon_gespeicherte_formatierte_nachrichten_werden_lesbar(speicher, konten):
+    speicher.abschnitt_aufnehmen(konten["whatsapp"], [
+        {"kennung": "alt1", "original": "alt1", "zeit": JETZT, "text": FORMATIERT, "richtung": "ausgehend", "von": None,
+         "unterhaltung": {"kennung": "!x", "titel": "Ida Sommer", "art": "direkt", "beteiligte": []}},
+        {"kennung": "alt2", "original": "alt2", "zeit": JETZT, "text": "Ich <3 dich", "richtung": "ausgehend", "von": None,
+         "unterhaltung": {"kennung": "!x", "titel": "Ida Sommer", "art": "direkt", "beteiligte": []}}])
+    assert abruf_beeper.nacharbeiten(speicher, konten["whatsapp"]) == 1
+    texte_jetzt = texte_im_speicher(speicher, "whatsapp")
+    assert "Ich <3 dich" in texte_jetzt and not any("<strong>" in t for t in texte_jetzt)
+    assert speicher.db.execute("SELECT count(*) FROM volltext WHERE volltext MATCH 'Zweiter'").fetchone()[0] == 1
+    assert abruf_beeper.nacharbeiten(speicher, konten["whatsapp"]) == 0

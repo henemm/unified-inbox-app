@@ -4069,6 +4069,15 @@ class Speicher:
         with self._schreiben():
             return self._aufnehmen(self._nachrichten_konto(konto_id), roh)
 
+    def texte_ersetzen(self, konto_id: int, umwandeln) -> int:
+        """Setzt bei Nachrichten eines Kontos den Text auf `umwandeln(text)`, wo das etwas ändert (Nacharbeit für
+        Bestand, #402); ein leeres Ergebnis ändert nichts. Der Volltext zieht über seinen Auslöser mit. Antwort: Zahl der geänderten."""
+        with self._schreiben() as db:
+            zeilen = db.execute("SELECT id, text FROM nachrichten WHERE konto_id = ? AND text LIKE '%<%>%'", (konto_id,)).fetchall()
+            neu = [(t, i) for i, alt in zeilen if (t := umwandeln(alt)) and t != alt]
+            db.executemany("UPDATE nachrichten SET text = ? WHERE id = ?", neu)
+        return len(neu)
+
     def abschnitt_aufnehmen(self, konto_id: int, rohnachrichten: list, marke: dict | None = None) -> dict:
         """Nimmt einen Abschnitt eines Abrufs auf: mehrere Rohnachrichten und die Marke, bis zu der die Quelle damit
         abgeholt ist, als eine Änderung. Alles oder nichts: Bricht der Dienst mittendrin ab, fehlt der ganze Abschnitt,

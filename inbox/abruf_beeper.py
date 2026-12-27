@@ -19,6 +19,7 @@ from datetime import timedelta
 from urllib.parse import quote, unquote, urlencode
 
 from . import abruf_mail, regeln
+from .mail import html_zu_text
 from .speicher import Speicher
 
 ADRESSE = "http://127.0.0.1:23373"  # absichtlich keine Einstellung: Der Schlüssel geht nur an den Beeper Server dieses Rechners
@@ -121,13 +122,29 @@ def _kennung(person: dict, netz: str) -> dict:
     return {"art": netz, "wert": kennung if isinstance(kennung, str) else "", "name": name}
 
 
+# Tags, die Beeper in formatierten Nachrichten liefert. Nur diese Namen zählen, damit „Ich <3 dich“ oder „a < b“ Text bleiben.
+_HTML = re.compile(r"</?(?:strong|b|em|i|u|s|del|strike|br|p|div|span|a|ol|ul|li|code|pre|blockquote|h[1-6]|font|sub|sup|hr|img|mx-reply)\b[^>]*>",
+                   re.IGNORECASE)
+
+
+def lesbar(text: str) -> str:
+    """Beeper liefert formatierte Nachrichten als HTML. Der Speicher hält reinen Text: Umbrüche und Listen bleiben,
+    Tags, Skripte und Nachladbares fallen weg (Nachrichten sind Daten, nie etwas, das ausgeführt wird)."""
+    return html_zu_text(text) if _HTML.search(text) else text
+
+
+def nacharbeiten(speicher: Speicher, konto_id: int) -> int:
+    """Macht schon gespeicherte formatierte Nachrichten dieses Kontos lesbar; Zahl der geänderten. Ein zweiter Lauf ändert nichts."""
+    return speicher.texte_ersetzen(konto_id, lesbar)
+
+
 def _roh(nachricht: dict, chat: dict, netz: str, namen: dict[str, dict]) -> dict | None:
     """Eine Nachricht in der Form des Speichers; Reaktionen, Systemhinweise, Gelöschtes und Leeres fallen weg."""
     zeit, kennung = _zeit(nachricht.get("timestamp")), nachricht.get("id")
     if nachricht.get("type") in ("REACTION", "NOTICE") or nachricht.get("isDeleted") or nachricht.get("isHidden") \
             or zeit is None or not isinstance(kennung, str):
         return None
-    text = nachricht.get("text") if isinstance(nachricht.get("text"), str) else ""
+    text = lesbar(nachricht["text"]) if isinstance(nachricht.get("text"), str) else ""
     anhaenge = [{"name": a.get("fileName") if isinstance(a.get("fileName"), str) else "", "art": str(a.get("type", ""))[:100],
                  "groesse": a["fileSize"] if isinstance(a.get("fileSize"), int) and a["fileSize"] >= 0 else None}
                 for a in nachricht.get("attachments") or [] if isinstance(a, dict)]
@@ -152,6 +169,7 @@ async def abrufen(speicher: Speicher, konto_id: int, zugang: Zugang, rueckblick:
     Nachricht gelesen, eine noch leere ganz: So fehlt nach Abwahl und neuer Wahl nichts."""
     jetzt = jetzt or datetime.now(timezone.utc)
     seit = datetime.strptime(abruf_mail.seit_datum(jetzt, rueckblick), "%d-%b-%Y").replace(tzinfo=timezone.utc)
+    nacharbeiten(speicher, konto_id)  # Bestand aus der Zeit vor #402, billig und danach ohne Wirkung
     bis = _zeit(speicher.konto_marke(konto_id).get("bis"))
     neu_ab = max(seit, bis - UEBERLAPP) if bis else seit
     for chat in await asyncio.to_thread(chats, zugang.token, zugang.netz, seit):
