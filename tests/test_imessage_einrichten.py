@@ -165,3 +165,19 @@ def test_anleitung_in_betrieb_md():
     abschnitt = text.split("## iMac zu Hause", 1)[1].split("\n## ", 1)[0]
     for wort in ("Festplattenvollzugriff", "einrichten", "status", "entfernen"):
         assert wort in abschnitt, wort
+
+
+def test_starter_startet_das_skript_als_kindprozess(tmp_path):
+    """Der Eintrag der Hülle ist ein übersetztes Programm (oder ohne Übersetzer das Skript) und führt start.sh aus."""
+    import shutil
+    import subprocess
+
+    if not (shutil.which("cc") or shutil.which("clang")):
+        pytest.skip("kein Übersetzer")
+    huelle = tmp_path / "Test.app"
+    marke = tmp_path / "lief"
+    einrichten._starter_bauen(huelle, f"#!/bin/sh\ntouch '{marke}'\nexit 3\n".encode())
+    starter = huelle / "Contents" / "MacOS" / "imessage"
+    assert starter.read_bytes()[:2] != b"#!"  # übersetzt, kein Skript
+    assert subprocess.run([str(starter)]).returncode == 3
+    assert marke.exists()
