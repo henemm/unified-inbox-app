@@ -149,6 +149,17 @@ Nur für die befristete [Probe mit echtem Konto](kanaele.md#probe-mit-echtem-kon
 
 Bedient wird die Probe mit `beeper-probe einrichten` (geführtes Fenster, nur zusammen mit dem Betreiber), `beeper-probe stand` und `beeper-probe halt [Grund]`. Nach einem Anhalten verbindet nichts von selbst neu.
 
+## Beeper-Wächter (#355)
+
+Wacht im Dauerbetrieb über Beeper Server und löst den Wächter und die stündliche Messung der Probe ab (Verhalten: [`kanaele.md`](kanaele.md#dauerbetrieb-355)). Dateien in `betrieb/beeper-waechter/`. Installiert wird durch eine Claude-Sitzung als root, im Ordner der Software:
+
+1. **Programm und Vorlagen:** `install -D -m 755 betrieb/beeper-waechter/waechter.py /usr/local/lib/beeper-waechter/waechter.py`, `install -m 644 betrieb/beeper-waechter/*.service betrieb/beeper-waechter/*.timer /etc/systemd/system/`, `systemctl daemon-reload`.
+2. **Einstellungen:** `betrieb/beeper-waechter/beeper-waechter.beispiel` nach `/etc/beeper-waechter.conf` (`install -m 600`); die drei Angaben für Meldungen aus `/etc/beeper-probe.conf` übernehmen, Schwellen nur eintragen, wenn sie von der Vorgabe abweichen. Dazu `HEARTBEAT_URL` (BetterStack-Heartbeat, nur nach einem Lauf ohne Fehler gepingt; Adresse nur auf dem Server).
+3. **Ablösen der Probe, in dieser Reihenfolge:** Wächter einschalten (`systemctl enable --now beeper-waechter.timer`), einen Lauf abwarten (`python3 /usr/local/lib/beeper-waechter/waechter.py stand` zeigt `wacht` und eine Zeile mit Alter je Netz), dann `systemctl disable --now beeper-probe-waechter.timer beeper-probe-messung.timer`. **Beeper Server bleibt eingeschaltet** (`beeper-server.service` bleibt aktiv und aktiviert).
+4. **Prüfen:** `systemctl is-active beeper-server beeper-waechter.timer` nennt zweimal `active`; die Probe-Zeitgeber sind `inactive`.
+
+Bedient wird er mit `waechter.py stand` und `waechter.py freigeben` (hebt nur den Vermerk „angehalten“ auf; Beeper Server wird dabei nicht gestartet). Die Einrichtung der Probe (`beeper-probe einrichten`) schaltet deren Zeitgeber wieder ein; wer sie für eine neue Kopplung benutzt, schaltet sie danach wieder aus.
+
 ## Eingangslauf (#292)
 
 Claude bewertet jede neue eingehende Unterhaltung kurz nach dem Eingang (Konzept: `docs/specs/feature/claude-beim-eingang.md`). Zwei Einheiten unter dem Dienstbenutzer `inbox`, wie die Morgen-Sitzung: `inbox-eingang` (jede Minute ein Durchgang, höchstens sechs persönliche Unterhaltungen, höchstens zwei Läufe gleichzeitig, zwei Minuten Ruhe je Unterhaltung) und `inbox-eingang-sammeln` (stündlich ein Lauf für alle neuen Rundschreiben). Vorlagen: `betrieb/inbox-eingang.*`, `betrieb/inbox-eingang-sammeln.*`, Einstellungen `betrieb/eingang.beispiel` (Kopie nach `<ORDNER>/eingang.env`, Rechte 600).

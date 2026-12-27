@@ -26,7 +26,7 @@ Stand der Recherche: 23.12.2026, ergänzt am 24.12.2026 (Probe mit echtem Konto)
   - **Signal:** `https://signal.me/#p/<+Nummer, prozentkodiert>` öffnet die Unterhaltung mit der Nummer. Für Signal-Nutzernamen gibt es kein bekanntes Schema, also kein Pfeil.
   - **iMessage:** `imessage://<Nummer oder Mailadresse, prozentkodiert>` öffnet die Unterhaltung in „Nachrichten“.
   - **LinkedIn:** kein Pfeil. Die Schnittstelle liefert nur eine eigene Gesprächskennung, keine Adresse, die in LinkedIn die Unterhaltung öffnet; die Profiladresse öffnete das Profil statt der Unterhaltung.
-  - Die Regel für WhatsApp und Signal ist fertig und getestet; sie wirkt, sobald der Abrufer über Beeper gebaut ist ([Probe mit echtem Konto (#5)](#probe-mit-echtem-konto-5)).
+  - Die Regel für WhatsApp und Signal ist fertig und getestet; sie wirkt mit dem Abrufer über Beeper ([Dauerbetrieb (#355)](#dauerbetrieb-355)).
 
 ## E-Mail
 
@@ -156,13 +156,32 @@ Ursprünglich entschieden: LinkedIn wird **voll über Beeper** angebunden, wie W
 - Stündlich: läuft der Dienst, Speicherbedarf, Größe der Datenordner, freier Platz, Zustand jedes Kontos, Zahl der Chats und der ungelesenen Chats je Netz.
 - Stündlich auch, ob das Abholen die Gelesen-Markierung unberührt lässt: Bei einigen ungelesenen Chats je Netz wird die Zahl der ungelesenen Nachrichten vor und nach dem Lesen verglichen.
 - Täglich: wie weit der Rückblick je Netz tatsächlich reicht (älteste auffindbare Nachricht, nur als Datum).
-- Ausgewertet wird nach sieben Tagen; das Ergebnis kommt in dieses Dokument und in das Issue.
+- Ausgewertet wurde nach zwei Tagen statt nach sieben (Entscheidung des Betreibers vom 25.12.2026); das Ergebnis steht im Issue #5. Offen bleibt damit nur, ob die Verbindungen über mehrere Tage stabil bleiben; das zeigt der Dauerbetrieb.
 
 **Warnzeichen und Anhalten:** Ein Wächter sieht alle fünf Minuten nach. Er hält Beeper sofort an und meldet es, wenn ein Konto neu verbunden werden will, eine Handlung verlangt oder abgeschaltet ist; wenn ein Konto verschwindet; wenn in Zustandstexten oder Protokollen von Sperre oder einem nicht erlaubten Programm die Rede ist; oder wenn eine Verbindung mehrfach hintereinander abreißt. Nach einem Anhalten wird nie von selbst neu verbunden; das entscheidet der Betreiber.
 
 **Zwei Kennungen je Netz:** Beeper kann ein Netz unter zwei Kennungen führen, eine davon abgeschaltet. Je Netz zählt ein Zustand: Eine abgeschaltete Kennung zählt nur, wenn es keine andere gibt; unter den übrigen zählt der schlechteste. Warntexte werden an allen Kennungen geprüft.
 
 **Programme:** `betrieb/beeper-probe/`, Installation in [`betrieb.md`](betrieb.md#beeper-probe-5).
+
+### Dauerbetrieb (#355)
+
+Beeper Server läuft dauerhaft auf dem Server. Der Abrufer (`inbox/abruf_beeper.py`) liest alle fünf Minuten die Chats beider Netze und legt sie als Konten „WhatsApp“ und „Signal“ ab. Er stellt nur zwei Anfragen (Chatliste, Nachrichten eines Chats), nur GET, nie senden, nie als gelesen markieren. Das Konto wird nach Netz und Chat gewählt, nie nach Status, denn der Eintrag mit den Daten steht bei Beeper auf „abgeschaltet“.
+
+**Wächter** (`betrieb/beeper-waechter/`, löst den der Probe ab): Alle fünf Minuten misst er je Netz die **Aktivität**, das Alter der jüngsten Chat-Aktivität, und nicht den Kontostatus. Jedes Netz hat seine eigene Schwelle, einstellbar in `/etc/beeper-waechter.conf`:
+
+| Netz | Schwelle (Vorgabe) | Grundlage (Messung 25. bis 27.12.2026) |
+|---|---|---|
+| WhatsApp | 36 Stunden | größte Lücke 23 Stunden, über Nacht 14 Stunden |
+| Signal | 168 Stunden (7 Tage) | wenig Verkehr: üblicher Abstand 7 Stunden, größte Lücke 48 Stunden |
+
+- **Stille über der Schwelle:** Der Wächter meldet es einmal je Störung, hält aber nichts an. Stille gefährdet das Konto nicht; ein Abbruch würde nur beide Netze stilllegen. Wer das schärfer will, ändert die Schwelle.
+- **Warnzeichen, dann wird Beeper Server angehalten und gemeldet:** ein Konto verlangt Neu-Verbinden oder eine Handlung (`connection_required`, `reconnect_required`, `attention_required`), ein Zustandstext oder ein Protokoll spricht von Sperre oder einem nicht erlaubten Programm, ein Netz verschwindet aus der Kontoliste, oder das Protokoll zeigt Abmeldungen, während ein Netz still ist. Der Status „abgeschaltet“ zählt nicht: Er ist beim Eintrag mit den Daten der Normalfall.
+- **Angehalten wird der ganze Beeper Server**, nicht ein Netz, weil beide Netze über dieselbe Verbindung laufen und Beeper keinen Weg bietet, nur eines abzuschalten, ohne es abzumelden. Die Konten in der Web-App stehen danach auf „gestört“.
+- **Nie neu verbinden, nie starten:** Nach dem Anhalten tut der Wächter nichts mehr, bis jemand `freigeben` aufruft; auch das startet nichts. Ob und wie es weitergeht, entscheidet der Betreiber.
+- **Protokolle** zählen nur, was seit dem letzten Lauf neu hinzukam; Altes löst nach `freigeben` nichts mehr aus. Ein Netz gilt erst beim zweiten Lauf in Folge als verschwunden (beim Start des Servers ist die Liste kurz leer). Eine Abmeldung im Protokoll zählt einen Tag lang, wenn in dieser Zeit ein Netz still ist. Bekannte Grenze: Stünde Nachrichtentext in den Protokollen, könnte eine Nachricht mit Sperrwörtern ein Anhalten auslösen; das ist die sichere Richtung, aber lästig.
+- Weitere Meldungen (je einmal): Beeper Server läuft nicht, Beeper lehnt den Zugang ab, der Dienst ist 30 Minuten nicht erreichbar.
+- Ins Protokoll (`waechter.jsonl`) und in Meldungen kommen nur Zahlen, Netznamen und Zustandswörter, nie Inhalte, Namen oder Kennungen.
 
 **Gut zu wissen:** Beeper Server legt in seinem Datenordner eine anonyme Kennung für die eigene Nutzungsstatistik an. Ob und was er damit sendet, wird in der Probe mit angesehen.
 
