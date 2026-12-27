@@ -134,9 +134,8 @@ nav a {
   gap: 2px;
   min-height: 44px;
   border-radius: 28px;
-  font-size: 10px;
+  font-size: 9.5px;
   font-weight: 600;
-  letter-spacing: -0.02em;
   line-height: 1.2;
   color: var(--mu);
   text-decoration: none;
