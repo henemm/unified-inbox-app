@@ -492,6 +492,9 @@ button.knapp, button.beleg {
   .geteilt { display: grid; grid-template-columns: minmax(340px, 420px) 1fr; align-items: start; }
   .geteilt:not([data-detail="1"]) > .detail, .geteilt[data-detail="1"] > .eingang-seite { display: block; }
   .geteilt > .detail { border-left: 1px solid var(--li); min-height: 100vh; }
+  /* Liste und Lesebereich scrollen getrennt (#457): die Seite steht, jede Spalte hat ihren eigenen Scrollbereich */
+  .geteilt { position: sticky; top: 0; height: 100vh; height: 100dvh; overflow: hidden; align-items: stretch; }
+  .geteilt > .eingang-seite, .geteilt > .detail { height: 100%; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
   .geteilt .zurueck { display: none; }
 }
 
