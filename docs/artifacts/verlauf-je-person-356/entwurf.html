@@ -1,0 +1,30 @@
+<!DOCTYPE html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light"><title>Ein Verlauf je Person – Entwurf #356</title><style>
+:root{color-scheme:light}*{box-sizing:border-box}body{margin:0;background:#E7E9E4;color:#1A2521;font:16px/1.45 -apple-system,system-ui,sans-serif}
+.seite{padding:28px 32px;max-width:1560px;margin:auto}h1{font-size:30px;margin:0 0 6px}.lead0{color:#3F4944;margin:0 0 22px;max-width:1100px}
+.blatt{background:#fff;border-radius:24px;padding:22px 26px;margin:0 0 22px}.blatt h2{font-size:21px;margin:0 0 4px}.blatt>p{color:#3F4944;margin:0 0 14px;max-width:1100px}
+.reihe{display:flex;gap:24px;align-items:flex-start}.fr{background:#F2F4F0;border-radius:22px;padding:14px}
+.fr small{display:block;color:#4C5752;font-size:12px;margin:0 2px 8px}.fr img{display:block;border-radius:12px}
+.h img{width:300px}.b{display:flex;gap:12px;align-items:flex-start}.b .li img{width:330px}.b .re img{width:470px}
+.box{background:#F2F4F0;border-radius:16px;padding:12px 16px;margin-top:6px}.box ul{margin:4px 0;padding-left:20px}
+.empf{display:inline-block;background:#E3EFEA;color:#1F6F5B;font-weight:600;border-radius:99px;padding:1px 10px;font-size:14px;margin-left:8px}
+</style></head><body><div class="seite">
+<h1>Ein Verlauf je Person, über alle Kanäle</h1>
+<p class="lead0">Entwurf zu #356, erfundene Daten aus dem Beispielmonat, hell. Jonas Albrecht schreibt erst auf LinkedIn, dann per E-Mail (mit Mehmet Yilmaz in Kopie), dann per WhatsApp; das zugesagte Protokoll geht am nächsten Morgen per Mail raus.</p>
+
+<div class="blatt"><h2>Heute</h2><p>Jede Unterhaltung steht für sich. Im Eingang stehen zwei Zeilen „Jonas Albrecht“; im WhatsApp-Chat sagt Claude „Am Zug: Du – Protokoll per Mail schicken“, obwohl es schon per Mail rausging.</p>
+<div class="reihe"><div class="fr h"><small>Handy · Eingang</small><img src="heute-eingang-handy.png"></div><div class="fr h"><small>Handy · Unterhaltung (WhatsApp)</small><img src="heute-verlauf-handy.png"></div>
+<div class="fr"><small>Breit · Eingang und Unterhaltung</small><div class="b"><div class="li"><img src="heute-eingang-breit.png"></div><div class="re"><img src="heute-verlauf-breit.png"></div></div></div></div></div>
+
+<div class="blatt"><h2>Durchgängig A · Symbol an jeder Nachricht <span class="empf">empfohlen</span></h2><p>Eine Zeile je Person im Eingang (Kachel = Kanal der neuesten Nachricht). Der Verlauf zeigt alle Nachrichten mit Jonas über alle Kanäle in zeitlicher Folge; das kleine Symbol neben der Uhrzeit sagt, wo die Nachricht lief. Bei E-Mails steht beim Beginn eines Fadens der Betreff, bei Mails mit weiteren Personen „mit …“. Claude bewertet den ganzen Verlauf: Am Zug ist jetzt Jonas.</p>
+<div class="reihe"><div class="fr h"><small>Handy · Eingang</small><img src="a-eingang-handy.png"></div><div class="fr h"><small>Handy · Verlauf</small><img src="a-verlauf-handy.png"></div>
+<div class="fr"><small>Breit · Eingang und Verlauf</small><div class="b"><div class="li"><img src="a-eingang-breit.png"></div><div class="re"><img src="a-verlauf-breit.png"></div></div></div></div></div>
+
+<div class="blatt"><h2>Durchgängig B · Symbol nur beim Wechsel</h2><p>Wie A, aber das Symbol steht nicht an jeder Nachricht, sondern als dünne Trennzeile, wenn das Gespräch den Kanal oder den Mail-Faden wechselt. Ruhiger, dafür sieht man bei einer einzelnen Nachricht nicht sofort, wo sie lief. Eingang wie A.</p>
+<div class="reihe"><div class="fr h"><small>Handy · Verlauf</small><img src="b-verlauf-handy.png"></div><div class="fr"><small>Breit · Verlauf</small><div class="b"><div class="re"><img src="b-verlauf-breit.png"></div></div></div>
+<div class="box" style="max-width:520px"><b>Was in den Verlauf gehört</b><ul>
+<li>Alle persönlichen Unterhaltungen, die mit dieser Person laufen, über alle Konten und Kanäle, auch Mail-Fäden mit anderem Betreff.</li>
+<li>Mails mit weiteren Personen in Kopie gehören zu der Person, mit der der Faden begann („mit Mehmet Yilmaz“); sie stehen nicht doppelt im Eingang.</li>
+<li>Eigene Zeilen bleiben: Gruppen-Chats, Rundschreiben, Meldungen von Diensten, Mails an dich selbst.</li>
+<li>Noch nicht zusammengeführte Personen haben getrennte Verläufe (das Zusammenführen macht #361).</li>
+<li>Antworten gehen wie heute an der jeweiligen Nachricht auf ihrem Kanal.</li></ul></div></div></div>
+</div></body></html>
