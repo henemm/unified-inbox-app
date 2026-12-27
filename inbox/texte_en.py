@@ -744,6 +744,7 @@ TEXTE = {
     "web.person.zusammen.grund.firma": "Same name and the same company address with the name in it.",
     "web.person.zusammen.grund.zusatzadresse": "Same name and the same mailbox.",
     "web.person.zusammen.satz": "Separating restores both people. This pair won't be suggested again afterwards.",
+    "web.person.zusammen.erst_neuere": "Separate the newer merge above first, then this one.",
     "web.person.kontakt": "Contact",
     "web.person.zuletzt": "Last {wann} by {kanal}",
     "web.person.erster": "First contact: {monat}, {n} conversations",

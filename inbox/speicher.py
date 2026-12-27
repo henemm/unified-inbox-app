@@ -1299,7 +1299,7 @@ class Speicher:
         aufgegangen = self.db.execute(
             "SELECT m.id, m.am, m.abbild, m.wer, COALESCE(g.grund, '') AS grund, q.id AS person_id, q.name FROM zusammenfuehrungen m"
             " JOIN personen q ON q.id = m.quelle_id LEFT JOIN zusammenfuehrung_gruende g ON g.zusammenfuehrung_id = m.id"
-            " WHERE m.ziel_id = ? AND m.zurueckgenommen_am = '' ORDER BY m.id", (nummer,)).fetchall()
+            " WHERE m.ziel_id = ? AND m.zurueckgenommen_am = '' ORDER BY m.id DESC", (nummer,)).fetchall()  # neueste zuerst: nur sie lässt sich trennen
         return {**self._person_aus(z, fuer_claude), **({} if fuer_claude else {"sofort_melden": z["sofort_melden"] is not None}),
                 "kontakt": {"erster": min(zeiten) if zeiten else None, "letzter": max(zeiten) if zeiten else None,
                             "kanaele": kanaele, "unterhaltungen": anzahl},

@@ -204,5 +204,25 @@ async def test_vom_dienst_zusammengefuehrt_liste_und_kasten(dienst, monat, brows
         dazu = speicher.person(z["person"]["id"])["zusammengefuehrt"][0]["kennungen"]
         namen = {"telefon": "Telefon", "mail": "E-Mail"}
         for k in dazu:
-            assert await s.get_by_role("button", name=t("web.person.trennen") + ": " + namen[k["art"]] + " " + k["wert"]).count() == 0
+            assert await s.locator(".kennung").get_by_role("button", name=t("web.person.trennen") + ": " + namen[k["art"]] + " " + k["wert"]).count() == 0
+            assert await kasten.get_by_role("button", name=namen[k["art"]] + " " + k["wert"]).count() == 1  # der Knopf im Kasten nennt sie
         assert await s.locator(".kennung button").count() == len(speicher.person(z["person"]["id"])["kennungen"]) - len(dazu)
+
+
+@pytest.mark.parametrize("browser", BROWSER)
+async def test_zwei_zusammenfuehrungen_erst_die_neuere_trennen(dienst, monat, browser):  # #361: Prüfung durch Teilagenten
+    speicher, _ = monat
+    assert speicher.sichere_zusammenfuehren() == {"zusammengefuehrt": 1}  # Mehmet Yilmaz, automatisch
+    pid = speicher.zusammenfuehrungen()[0]["person"]["id"]
+    ida = next(p for p in speicher.personen_liste() if p["name"] == "Ida Sommer")["id"]
+    speicher.personen_zusammenfuehren(pid, ida)  # danach eine zweite, vom Betreiber
+    async with seite(dienst, browser, angemeldet=True, pfad=f"/#/personen/{pid}") as s:
+        await s.get_by_role("heading", level=1, name="Mehmet Yilmaz").wait_for()
+        kaesten = s.locator(".zusammen")
+        await kaesten.nth(1).get_by_text(t("web.person.zusammen.erst_neuere")).wait_for()
+        assert await kaesten.count() == 2
+        assert await kaesten.nth(0).locator(".kopf").inner_text() != await kaesten.nth(1).locator(".kopf").inner_text()  # die neuere (von dir) oben
+        assert await kaesten.nth(1).get_by_role("button").is_disabled()
+        await kaesten.nth(0).get_by_role("button", name=t("web.person.trennen") + ": ").click()
+        await s.wait_for_function("() => document.querySelectorAll('.zusammen').length === 1")
+        assert await s.locator(".zusammen").get_by_role("button").is_enabled()

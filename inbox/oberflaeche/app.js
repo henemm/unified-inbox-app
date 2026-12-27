@@ -2480,7 +2480,7 @@ function seitePerson(id) {
       const mit = (k) => zusammen.some((m) => m.kennungen.some((x) => x.art === k.art && x.wert === k.wert));
       const kennungen = p.kennungen.map((k) => el('p', { class: 'kennung' }, el('span', { text: kennungName(k.art) + ': ' + k.wert }),
         ...(p.kennungen.length > 1 && !mit(k) ? [el('span', {}, trennen(k, null, p.name))] : [])));  // in einer Hülle: gesperrt bleibt der Zeilenabstand gleich (WebKit)
-      teile.push(...zusammen.map((m) => zusammenKasten(m, p.name)), el('h2', { text: t('web.person.kennungen') }), karte(...kennungen));
+      teile.push(...zusammen.map((m, i) => zusammenKasten(m, p.name, i > 0)), el('h2', { text: t('web.person.kennungen') }), karte(...kennungen));
       const k = p.kontakt;
       const art = zuletzt.unterhaltungen[0]?.konto.kanal;
       teile.push(el('h2', { text: t('web.person.kontakt') }), karte(
@@ -2497,21 +2497,25 @@ function seitePerson(id) {
     }
   }
 
-  function zusammenKasten(m, name) {
+  // Neueste zuerst; ältere lassen sich erst trennen, wenn die neueren getrennt sind (Abbild „vorher“ stimmt sonst nicht).
+  function zusammenKasten(m, name, aelter) {
     const wer = m.wer in { ich: 1, dienst: 1, claude: 1 } ? m.wer : 'dienst';
-    const warum = m.grund === 'claude' ? m.text : m.grund ? t('web.person.zusammen.grund.' + m.grund) : '';
+    const warum = ['nennt', 'firma', 'zusatzadresse'].includes(m.grund) ? t('web.person.zusammen.grund.' + m.grund) : '';
+    const knopf = trennen(null, m, name);
+    if (aelter) knopf.disabled = true;
     return el('div', { class: ['karte', 'zusammen', ...(wer === 'claude' ? ['claude'] : [])] },
       el('p', { class: 'kopf' }, el('b', { text: fmt(t('web.person.zusammen.' + wer), { tag: gelerntTag(m.am) }) })),
       ...(warum ? [el('p', { class: 'grund', text: t('web.personen.warum') + ' ' + warum })] : []),
       ...(m.belege.length ? [el('p', { class: 'belege' }, ...m.belege.map((b) => el('a', { class: 'verweis', href: '#/unterhaltung/' + b.unterhaltung,
         text: fmt(t('web.beleg.vom'), { art: t(b.kanal === 'mail' ? 'web.beleg.mail' : 'web.beleg.nachricht'), wann: gelerntTag(b.zeit) }) })))] : []),
-      el('div', { class: 'knoepfe' }, trennen(null, m, name)),
-      el('p', { class: ['klein', 'leise'], text: t('web.person.zusammen.satz') }));
+      el('div', { class: 'knoepfe' }, knopf),
+      el('p', { class: ['klein', 'leise'], text: t(aelter ? 'web.person.zusammen.erst_neuere' : 'web.person.zusammen.satz') }));
   }
 
   function trennen(k, zusammenfuehrung, name) {
+    const welche = k ? [k] : zusammenfuehrung.kennungen;  // im Kasten: die Kennungen, die mit der Zusammenführung kamen
     const b = el('button', { type: 'button', class: 'knopf', text: t('web.person.trennen'),
-      ...(k ? { 'aria-label': t('web.person.trennen') + ': ' + kennungName(k.art) + ' ' + k.wert } : {}) });
+      ...(welche.length ? { 'aria-label': t('web.person.trennen') + ': ' + welche.map((x) => kennungName(x.art) + ' ' + x.wert).join(', ') } : {}) });
     b.addEventListener('click', async () => {
       b.disabled = true;
       try {
@@ -2526,6 +2530,7 @@ function seitePerson(id) {
         fehler.scrollIntoView({ block: 'nearest' });  // der Kasten ist weg: die Bestätigung steht oben
       } catch (e) {
         fehler.fehler(e.meldung || t('web.fehler'));
+        fehler.scrollIntoView({ block: 'nearest' });
         b.disabled = false;
       }
     });

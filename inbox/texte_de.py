@@ -744,6 +744,7 @@ TEXTE = {
     "web.person.zusammen.grund.firma": "Gleicher Name und dieselbe Firmenadresse mit dem Namen darin.",
     "web.person.zusammen.grund.zusatzadresse": "Gleicher Name und dasselbe Postfach.",
     "web.person.zusammen.satz": "Trennen stellt beide Personen wieder her. Dieses Paar wird danach nicht wieder vorgeschlagen.",
+    "web.person.zusammen.erst_neuere": "Erst lässt sich die neuere Zusammenführung darüber trennen, dann diese.",
     "web.person.kontakt": "Kontakt",
     "web.person.zuletzt": "Zuletzt {wann} per {kanal}",
     "web.person.erster": "Erster Kontakt: {monat}, {n} Unterhaltungen",
