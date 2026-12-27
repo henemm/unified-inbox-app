@@ -236,3 +236,8 @@ Entschieden am 26.12.2026 (Tech Lead, mit Zustimmung des Betreibers zum eigenen 
 - **Warum:** Die Sitzung braucht nur den Konnektor und soll nichts vom Arbeitskonto sehen; der Zugang ist in der Web-App sichtbar und widerrufbar. Ein Jahres-Token hält länger als die normale Anmeldung (diese läuft nach rund vier Wochen ab) und eignet sich für Dienste ohne Aufsicht.
 - **Nicht gewählt:** Lauf unter dem Arbeitskonto (zu viel Zugriff); normale Anmeldung (Ablauf nach etwa vier Wochen); Schlüssel mit Kosten je Anfrage (gegen die Vorgabe, nur über das Abo zu arbeiten).
 - **Umkehrbar:** Ja; Zugang in der Web-App widerrufen, Zeitgeber ausschalten, Token neu ausstellen. Vor Ablauf im Dezember 2027 den Token erneuern.
+
+- **Entscheidung (#382, 27.12.2026):** Der Kanalfilter im Eingang gilt für den Kanal der Zeile, also den der neuesten zählenden Nachricht des Verlaufs. Wer „WhatsApp“ wählt, sieht eine Person nur, wenn ihre neueste Nachricht über WhatsApp kam.
+- **Warum:** Die Zeile trägt das Zeichen dieses Kanals; ein Filter, der eine Zeile mit anderem Zeichen zeigt, wäre verwirrend. Es bleibt eine Zeile je Person.
+- **Nicht gewählt:** Filter nach jedem Kanal des Verlaufs (die Zeile erschiene unter mehreren Kanälen mit abweichendem Zeichen).
+- **Umkehrbar:** Ja; nur der Filter in `eingang`, `bereiche`, `ausgeblendet` wäre anzupassen.
