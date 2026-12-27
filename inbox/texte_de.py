@@ -398,6 +398,8 @@ TEXTE = {
     "web.vorgaenge.keine_akte": "Claude hat zu diesem Vorgang noch keinen Stand geschrieben.",
     "web.vorgaenge.beleg": "Beleg",
     "web.vorgaenge.belege": "Stützt sich auf:",
+    "web.vorgaenge.unterlagen": "Unterlagen",
+    "web.vorgaenge.termine": "Termine",
     "web.vorgaenge.zeitleiste": "Zeitleiste",
     "web.vorgaenge.zeitleiste_leer": "Noch keine Auszüge zu diesem Vorgang.",
     "web.vorgaenge.gehoert_nicht_dazu": "Gehört nicht dazu",
