@@ -3693,7 +3693,9 @@ function pflegeBlatt(titel, inhalt, knopf, tun, vorsicht = false) {
     removeEventListener('hashchange', weg);
     d.remove();
     if (zurueck?.isConnected && zurueck !== document.body) fokusZurueck(zurueck);
-    else (document.querySelector('.vorgaenge-seite .detail h1') ?? document.querySelector('.vorgaenge-seite h1'))?.focus();
+    // erst im nächsten Bild: WebKit nimmt den Fokus unmittelbar nach dem Entfernen des Blatts nicht an
+    else requestAnimationFrame(() => requestAnimationFrame(() =>
+      (document.querySelector('.vorgaenge-seite .detail h1') ?? document.querySelector('.vorgaenge-seite h1'))?.focus()));
   });
   document.body.append(d);
   d.showModal();
