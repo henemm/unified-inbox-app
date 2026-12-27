@@ -20,6 +20,8 @@ def monat(speicher):
         except Exception:  # noqa: BLE001
             continue
     assert speicher.vorschlaege()
+    for v in speicher.vorschlaege(fuer_claude=True):  # #388: die Seite zeigt nur, was Claude beurteilt hat und im Zweifel ist
+        speicher.vorschlag_beurteilen(v["id"], "zweifel", "Es fehlt ein Beleg.", [])
     return speicher, nummern
 
 
@@ -28,7 +30,7 @@ ZEILEN = "ul.personenliste > li"
 
 def paare(speicher) -> int:
     """Offene Vorschläge je Paar von Personen: Entschieden wird je Paar, die Seite zeigt je Paar eine Karte."""
-    return len({tuple(sorted(p["id"] for p in v["personen"])) for v in speicher.vorschlaege()})
+    return len({tuple(sorted(p["id"] for p in v["personen"])) for v in speicher.vorschlaege(nur_beurteilte=True)})
 
 
 async def personen(s):
