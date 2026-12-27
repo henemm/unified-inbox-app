@@ -513,7 +513,7 @@ def nur_automatisch(s, konto):
     ich, er = {"art": "mail", "wert": "robin@keller.example"}, {"art": "mail", "wert": "dienst@monitoring.example"}
     nr = next(_NR)
     return s.rohnachricht_aufnehmen(konto, {
-        "kennung": f"<a{nr}@test.example>", "unterhaltung": {"kennung": f"meldung-{nr}", "art": "automatisch", "titel": "Nachtlauf fehlgeschlagen"},
+        "kennung": f"<a{nr}@test.example>", "unterhaltung": {"kennung": "meldung-360", "art": "automatisch", "titel": "Nachtlauf fehlgeschlagen"},
         "zeit": "2026-12-05T10:00:00Z", "von": er, "an": [ich], "betreff": "Fehler im Nachtlauf", "text": "Erfundene Meldung",
         "automatisch": True})["unterhaltung"]
 
@@ -531,7 +531,7 @@ def test_erledigt_an_einer_meldung_ohne_zaehlende_nachricht_wirkt_und_kein_abstu
     s.handgriff_zuruecknehmen(eintrag["id"])
     assert u in braucht(s)
     s.unterhaltung_erledigt(u, True)
-    meldung_nachtrag(s, konto, "meldung-1")
+    meldung_nachtrag(s, konto, "meldung-360")
     assert u in braucht(s)
     with fehler("wartend_nicht_moeglich"):
         s.unterhaltung_wartend(u, True)  # fachliche Antwort statt Absturz
