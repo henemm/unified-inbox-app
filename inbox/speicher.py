@@ -8,6 +8,7 @@ Person), auch in Suche und Zählungen. Der Konnektor ruft immer so auf, die Web-
 """
 from __future__ import annotations
 
+import copy
 import hashlib
 import hmac
 import json
@@ -1106,6 +1107,8 @@ class Speicher:
         self._gelesen: dict[int, int] = {}  # Unterhaltung -> höchste gelesene Nachricht (#292)
         self._merk: dict = {}  # gemerkte Verlaufs-Antworten; gelten nur für den Stand `_merk_stand` (#414)
         self._merk_stand: int | None = None
+        self._stand_fest = False  # in einem lesenden Abruf (`_ein_abruf`): den Stand nicht je Frage neu lesen (#447)
+        self._abruf: dict | None = None  # Gemerktes nur für diesen einen Abruf (`_ein_abruf`, #447)
         self.db = sqlite3.connect(pfad, isolation_level=None)
         self.db.row_factory = sqlite3.Row
         self.db.create_function("namensschluessel", 1, regeln.namensschluessel, deterministic=True)
@@ -1171,6 +1174,7 @@ class Speicher:
             self.speicher = speicher
 
         def __enter__(self):
+            self.speicher._stand_fest, self.speicher._abruf = False, None  # nach der Änderung gilt ein neuer Stand (#447)
             self.speicher.db.execute("BEGIN IMMEDIATE")
             self.vorher = self.speicher.db.total_changes
             return self.speicher.db
@@ -2709,6 +2713,15 @@ class Speicher:
         Nachricht; sonst zeigt die Seite die Fassung aus festen Regeln, bis Claude neu bewertet hat."""
         if not self._bewertungen:
             return None
+        karte = self._gemerkt()  # je Abruf einmal: die Bereiche fragen sie je Zeile mehrfach ab (#447)
+        if karte is None or type(unterhaltung_id) is not int:
+            return self._bewertung_pruefen(unterhaltung_id)
+        if ("ba", unterhaltung_id) not in karte:
+            karte["ba", unterhaltung_id] = self._bewertung_pruefen(unterhaltung_id)
+        b = karte["ba", unterhaltung_id]
+        return b and copy.deepcopy(b)
+
+    def _bewertung_pruefen(self, unterhaltung_id: int) -> dict | None:
         ids = self._verlauf_ids(unterhaltung_id)
         b = self.bewertung(unterhaltung_id, _ids=ids)
         if not b:
@@ -2758,6 +2771,8 @@ class Speicher:
                 return None  # ausgenommen: für Claude gibt es sie nicht
             raise
         ids = _ids or self._verlauf_ids(nummer)  # die geltende Bewertung des Verlaufs, abgelegt an einer seiner Unterhaltungen (#381)
+        if not any(self._kann_haben("bewertet", i) for i in ids):
+            return None
         z = self.db.execute("SELECT * FROM bewertungen WHERE unterhaltung_id IN (" + ",".join("?" * len(ids)) + ") AND stand = 'gilt'"
                             " ORDER BY id DESC LIMIT 1", ids).fetchone()
         if z is None:
@@ -5537,7 +5552,7 @@ class Speicher:
     def _vorgang_marke(self, unterhaltung_id: int) -> dict | None:
         """Die Marke „Vorgang“ für den Betreiber (#310): der Vorgang aus dem neuesten geltenden Extrakt der Unterhaltung, der einen
         Vorgang nennt. Nur was Claude sehen darf und was gilt (nicht ersetzt); sonst nichts. {id, name}."""
-        if not self._wissen:
+        if not self._wissen or not self._kann_haben("vorgang", unterhaltung_id):
             return None
         z = self.db.execute(
             "SELECT v.id, v.name FROM extrakte e JOIN vorgaenge v ON v.id = e.vorgang_id JOIN nachrichten n ON n.id = e.nachricht_id"
@@ -5580,6 +5595,21 @@ class Speicher:
         """Hat der fremde Absender der Unterhaltung einen geltenden Handgriff „wichtig“ mit Wirkung (#207)?"""
         if not self._handgriffe:  # ältere Datenbank: noch ohne Protokoll
             return False
+        karte = self._gemerkt()  # je Abruf einmal (#447)
+        if karte is None or type(unterhaltung_id) is not int:
+            return self._wichtig_suchen(unterhaltung_id)
+        if ("w", unterhaltung_id) not in karte:
+            karte["w", unterhaltung_id] = self._wichtig_suchen(unterhaltung_id)
+        return karte["w", unterhaltung_id]
+
+    def _wichtig_suchen(self, unterhaltung_id: int) -> bool:
+        karte = self._gemerkt()
+        if karte is not None:  # Absender mit geltendem „wichtig“ je Abruf einmal; ohne einen ist nichts wichtig (der Normalfall, #447)
+            if "w*" not in karte:
+                karte["w*"] = {z[0] for z in self.db.execute("SELECT DISTINCT absender_id FROM handgriffe WHERE art = 'wichtig'"
+                                                             " AND absender_id IS NOT NULL AND zurueck IS NULL AND wirkung = 1")}
+            if not karte["w*"]:
+                return False
         try:  # die Zeile steht für den Verlauf (#382): wichtig ist sie, wenn es der Absender irgendeiner seiner Unterhaltungen ist
             ids = [z["id"] for z in self._verlauf_zeilen(unterhaltung_id, False)[1]] or [unterhaltung_id]
         except Fehler:
@@ -5629,6 +5659,8 @@ class Speicher:
 
     def _erledigt(self, unterhaltung_id: int, nachricht_id: int) -> bool:
         """Ist „Wartet auf dich“ für diese letzte Nachricht von Hand abgehakt?"""
+        if not self._kann_haben("erledigt", unterhaltung_id):
+            return False
         return self.db.execute("SELECT 1 FROM erledigt WHERE unterhaltung_id = ? AND nachricht_id = ?",
                                (unterhaltung_id, nachricht_id)).fetchone() is not None
 
@@ -5730,7 +5762,7 @@ class Speicher:
         """Das geltende Später einer Unterhaltung (#206): {handgriff, bis, ohne_antwort, wieder_da} oder nichts. Wieder da ist
         sie, sobald bis erreicht ist oder seit dem Setzen eine eingehende Nachricht ankam; berechnet beim Lesen, ohne Zeitgeber.
         Die Marke bleibt, bis ein weiterer Handgriff sie ablöst oder das Später zurückgenommen wird."""
-        if not self._spaeter:
+        if not self._spaeter or not self._kann_haben("spaeter", unterhaltung_id):
             return None
         z = self.db.execute("SELECT id, zeit, bis, ohne_antwort FROM handgriffe WHERE unterhaltung_id = ? AND art = 'spaeter'"
                             " AND wirkung = 1 AND zurueck IS NULL ORDER BY id DESC LIMIT 1", (unterhaltung_id,)).fetchone()
@@ -5765,6 +5797,8 @@ class Speicher:
 
     def _abgehakt(self, unterhaltung_id: int) -> bool:
         """Hat der Betreiber die letzte Nachricht dieser Unterhaltung mit Erledigt abgehakt? Eine neue Nachricht hebt es auf (#360)."""
+        if not self._kann_haben("erledigt", unterhaltung_id):
+            return False
         bezug = self._bezug(unterhaltung_id)
         return bool(bezug and self._erledigt(unterhaltung_id, bezug["id"]))
 
@@ -5777,8 +5811,14 @@ class Speicher:
         bis sie aus dem Zeitraum fallen. Nichts wird ausgeblendet. Wichtige (#207) stehen in jedem Bereich zuerst, sonst
         bleibt die Zeitfolge; für Claude gibt es diese Unterscheidung nicht. `zahl` zählt den ganzen Bereich, die übrigen Listen
         sind je höchstens ein Abschnitt. Filter wie `eingang`."""
+        with self._ein_abruf():  # Zehntausende gleiche Fragen: je Abruf einmal (#447)
+            return self._bereiche_rechnen(anzahl, kanal, tage, jetzt, fuer_claude)
+
+    def _bereiche_rechnen(self, anzahl, kanal, tage, jetzt, fuer_claude) -> dict:
         anzahl = _anzahl(anzahl)
         jetzt, seit = self._zeitraum(tage, jetzt)
+        for sicht in {fuer_claude, True}:  # Verlauf und Bewertung je Zeile (für Claude sichtbar: #381)
+            self._zeilen_vorladen(sicht)
         sql, werte = self._unterhaltung_filter(kanal, None, None, None, fuer_claude, seit, None)
         spalten = ((_BEREICH_SPALTEN_MARKE if self._handgriffe else _BEREICH_SPALTEN)
                    + (_REGEL_SPALTE if self._absender_regeln else ", 0 AS regel_bereich"))
@@ -5802,11 +5842,18 @@ class Speicher:
             for name in teile:
                 teile[name].sort(key=lambda z: not self._wichtig(z["id"]))
 
+        gebaut: dict[int, dict] = {}
+
+        def aus(z) -> dict:  # jede Zeile einmal: sie steht in „Neueste“, ihrer Gruppe und ihrem Bereich (#447)
+            if z["id"] not in gebaut:
+                gebaut[z["id"]] = self._unterhaltung_aus(z, fuer_claude, jetzt)
+            return gebaut[z["id"]]
+
         def abschnitt(name: str, bis: int | None = anzahl) -> list[dict]:
-            return [self._unterhaltung_aus(z, fuer_claude, jetzt) | {"wartet_auf_dich": name == "wartet"} for z in teile[name][:bis]]
+            return [aus(z) | {"wartet_auf_dich": name == "wartet"} for z in teile[name][:bis]]
 
         braucht_dich = abschnitt("braucht_dich", None)  # Fehler bleiben sichtbar: nie gekürzt
-        ordnung = self._ordnung(teile, jetzt, anzahl, fuer_claude)
+        ordnung = self._ordnung(teile, anzahl, fuer_claude, aus)
         return {"ordnung": ordnung, "wartet": {"zahl": len(teile["wartet"]), "unterhaltungen": abschnitt("wartet")},
                 "persoenlich_neu": {"zahl": len(teile["persoenlich_neu"]), "unterhaltungen": abschnitt("persoenlich_neu")},
                 "meldungen": {"zahl": len(teile["braucht_dich"]) + len(teile["nichts_zu_tun"]), "braucht_dich": braucht_dich,
@@ -5826,7 +5873,7 @@ class Speicher:
             return True
         return z["art"] == "direkt" and bool(self.db.execute("SELECT" + _FESTGELEGT.replace("u.id", "?"), (z["id"],)).fetchone()[0])
 
-    def _ordnung(self, teile: dict, jetzt: str, anzahl: int, fuer_claude: bool) -> dict:
+    def _ordnung(self, teile: dict, anzahl: int, fuer_claude: bool, aus) -> dict:
         """Der Eingang nach Dringlichkeit (#293, Entwurf A): {meldung, braucht_dich, antworten, zur_kenntnis, sammel, uebrige},
         je {zahl, unterhaltungen} (höchstens ein Abschnitt), dazu `neueste` (alles nach Zeit, #357). Maßgeblich ist die Einschätzung
         von Claude, solange sie die neueste Nachricht kannte; sonst, und für Rundschreiben nach Listen-Kennzeichen immer, die
@@ -5853,7 +5900,7 @@ class Speicher:
         alle = sorted(((z, b, name, w, ziel, wb) for ziel, es in gruppen.items() if ziel != "sammel" for z, b, name, w, wb in es),
                       key=lambda e: (e[0]["letzte_zeit"], e[0]["id"]), reverse=True)
         ergebnis["neueste"] = {"zahl": len(alle), "unterhaltungen": [
-            self._unterhaltung_aus(z, fuer_claude, jetzt) | {"wartet_auf_dich": name == "wartet"}
+            aus(z) | {"wartet_auf_dich": name == "wartet"}
             | ({} if fuer_claude else {"einordnung": "sammel_claude" if wb or (b and b["einschaetzung"] == "rundschreiben") else "meldung" if b and b["einschaetzung"].startswith("meldung") else ziel,
                                        "wichtig_claude": bool(b and b["wichtig"])})
             for z, b, name, _, ziel, wb in alle[:anzahl]]}
@@ -5862,7 +5909,7 @@ class Speicher:
             eintraege.sort(key=lambda e: not e[3])  # wichtige zuerst, sonst die Zeitfolge (stabil)
             sichtbar = eintraege[:anzahl]  # auch die Meldungen werden wie die anderen Gruppen gekürzt (#357)
             ergebnis[ziel] = {"zahl": len(eintraege), "unterhaltungen": [
-                self._unterhaltung_aus(z, fuer_claude, jetzt) | {"wartet_auf_dich": name == "wartet"}
+                aus(z) | {"wartet_auf_dich": name == "wartet"}
                 | ({"werbung_claude": True} if wb else {}) for z, _, name, _, wb in sichtbar]}
             if ziel in ("zur_kenntnis", "sammel"):
                 ergebnis[ziel] |= {"beispiele": [b["kurzfassung"] for _, b, *_ in eintraege if b][:2],
@@ -5928,7 +5975,26 @@ class Speicher:
             "SELECT kn.art, kn.wert FROM persoenliche_absender pa JOIN kennungen kn ON kn.id = pa.kennung_id ORDER BY pa.am, kn.id")]
 
     def _unterhaltung_zeile(self, unterhaltung_id, fuer_claude: bool):
+        karte = self._gemerkt()  # vorgeladen (`_zeilen_vorladen`); fehlt sie dort, wird gefragt (etwa eben erst angekommen)
+        if karte is not None and type(unterhaltung_id) is int and ("u", unterhaltung_id, fuer_claude) in karte:
+            return karte["u", unterhaltung_id, fuer_claude]
         return self._eins(self._UNTERHALTUNG + " AND u.id = ?" + (_FUER_CLAUDE if fuer_claude else ""), self._nummer(unterhaltung_id))
+
+    def _zeilen_vorladen(self, fuer_claude: bool) -> None:
+        """Lädt die Zeilen aller Unterhaltungen in einer Abfrage in die Merkkarte (#447): Die Bereiche fragen jede einzeln ab, für
+        Claude je rund 230 µs (an der Instanz 10 000-mal), alle auf einmal brauchen 40 ms. Gilt nur in diesem Abruf (`_ein_abruf`)."""
+        karte = self._gemerkt()
+        if karte is None or ("u*", fuer_claude) in karte:
+            return
+        for z in self.db.execute(self._UNTERHALTUNG + (_FUER_CLAUDE if fuer_claude else "")):
+            karte["u", z["id"], fuer_claude] = z
+        if "pu" not in karte:  # je Person die Unterhaltungen, an denen sie beteiligt ist (wie `_MIT_PERSON`), für `_verlauf_suchen`
+            karte["pu"] = {}
+            for person, unterhaltung in self.db.execute("SELECT DISTINCT pk.person_id, pb.unterhaltung_id FROM beteiligte pb"
+                                                        " JOIN kennungen pk ON pk.id = pb.kennung_id WHERE pk.person_id IS NOT NULL"
+                                                        " AND pk.stand IN " + _WIRKSAM):
+                karte["pu"].setdefault(person, []).append(unterhaltung)
+        karte["u*", fuer_claude] = True
 
     def unterhaltung(self, unterhaltung_id: int, fuer_claude: bool = False) -> dict:
         """Kopf einer Unterhaltung. Eine für Claude ausgenommene gibt es für Claude nicht (`unbekannt`). Für den Betreiber
@@ -6754,10 +6820,46 @@ class Speicher:
         beim Vorrat ihren ganzen Verlauf neu auf, und der Dienst stand über eine Minute (#414)."""
         if self.db.in_transaction:
             return None
+        if self._stand_fest:
+            return self._merk
         stand = self.stand()
         if self._merk_stand != stand:
             self._merk, self._merk_stand = {}, stand
         return self._merk
+
+    _MENGEN = {"erledigt": "SELECT DISTINCT unterhaltung_id FROM erledigt",
+               "bewertet": "SELECT DISTINCT unterhaltung_id FROM bewertungen WHERE stand = 'gilt'",
+               "vorgang": "SELECT DISTINCT n.unterhaltung_id FROM extrakte e JOIN nachrichten n ON n.id = e.nachricht_id"
+                          " WHERE e.stand = 'gilt' AND e.vorgang_id IS NOT NULL",
+               "spaeter": "SELECT DISTINCT unterhaltung_id FROM handgriffe WHERE art = 'spaeter' AND wirkung = 1 AND zurueck IS NULL"}
+
+    def _kann_haben(self, menge: str, unterhaltung_id) -> bool:
+        """Kann die Unterhaltung einen Eintrag dieser Art haben? Nein nur, wenn sie sicher keinen hat: Die Unterhaltungen mit einem
+        Eintrag stehen je Abruf einmal bereit (`_ein_abruf`, #447); die Bereiche fragen sonst je Zeile ab, fast immer ohne Treffer."""
+        karte = self._gemerkt()
+        if karte is None or type(unterhaltung_id) is not int:
+            return True
+        if ("m", menge) not in karte:
+            karte["m", menge] = {z[0] for z in self.db.execute(self._MENGEN[menge])}
+        return unterhaltung_id in karte["m", menge]
+
+    def _gemerkt(self) -> dict | None:
+        """Was ein lesender Abruf (`_ein_abruf`) für sich gemerkt hat; außerhalb eines Abrufs und während einer Änderung nichts."""
+        return None if self.db.in_transaction else self._abruf
+
+    @contextmanager
+    def _ein_abruf(self):
+        """Ein lesender Abruf mit Zehntausenden gleichen Fragen (die Bereiche, #447): Der Stand wird einmal zu Beginn gelesen statt
+        bei jeder Frage an die Merkkarte, und was der Abruf je Unterhaltung erfragt, merkt er sich bis zu seinem Ende (`_gemerkt`).
+        Eine Änderung mittendrin hebt beides auf (`_Schreiben`)."""
+        if self._stand_fest or self._merkkarte() is None:
+            yield
+            return
+        self._stand_fest, self._abruf = True, {}
+        try:
+            yield
+        finally:
+            self._stand_fest, self._abruf = False, None
 
     def _begonnen_mit_suchen(self, unterhaltung_id: int) -> int | None:
         z = self.db.execute(
@@ -6769,7 +6871,19 @@ class Speicher:
         return z["person_id"] if z and z["stand"] in ("sicher", "bestaetigt") else None
 
     def _verlauf_zeilen(self, unterhaltung_id, fuer_claude: bool) -> tuple[int | None, list]:
-        """Person des Verlaufs und dessen Unterhaltungen (Zeilen), nach Beginn geordnet."""
+        """Person des Verlaufs und dessen Unterhaltungen (Zeilen), nach Beginn geordnet. In einem Abruf (`_ein_abruf`) je Unterhaltung
+        einmal gesucht: Die Bereiche fragen ihn je Zeile für Bewertung, „wichtig“ und Kopf ab, sonst rund 25 000-mal (#447)."""
+        karte = self._gemerkt()
+        schluessel = ("z", unterhaltung_id, fuer_claude)
+        if karte is not None and type(unterhaltung_id) is int and schluessel in karte:
+            person, zeilen = karte[schluessel]
+            return person, list(zeilen)
+        person, zeilen = self._verlauf_suchen(unterhaltung_id, fuer_claude)
+        if karte is not None and type(unterhaltung_id) is int:
+            karte[schluessel] = (person, tuple(zeilen))
+        return person, zeilen
+
+    def _verlauf_suchen(self, unterhaltung_id, fuer_claude: bool) -> tuple[int | None, list]:
         zeile = self._unterhaltung_zeile(unterhaltung_id, fuer_claude)
         person = self._begonnen_mit(zeile["id"]) if zeile["art"] == "direkt" else None
         if person is None:
@@ -6778,8 +6892,14 @@ class Speicher:
         schluessel = ("v", person, fuer_claude)
         if karte is not None and schluessel in karte:
             return person, list(karte[schluessel])
-        kandidaten = self.db.execute(self._UNTERHALTUNG + " AND u.art = 'direkt'" + _MIT_PERSON + (_FUER_CLAUDE if fuer_claude else "")
-                                     + " ORDER BY u.erste_zeit, u.id", (person,)).fetchall()
+        abruf = self._gemerkt()
+        if abruf is not None and ("u", zeile["id"], fuer_claude) in abruf:  # vorgeladen: dieselbe Auswahl ohne Abfrage (#447); eine eben
+            # angekommene Unterhaltung fehlt dort samt ihrer Zuordnung, ihr Verlauf wird gefragt
+            kandidaten = sorted((abruf["u", i, fuer_claude] for i in abruf["pu"].get(person, ()) if ("u", i, fuer_claude) in abruf
+                                 and abruf["u", i, fuer_claude]["art"] == "direkt"), key=lambda z: (z["erste_zeit"] or "", z["id"]))
+        else:
+            kandidaten = self.db.execute(self._UNTERHALTUNG + " AND u.art = 'direkt'" + _MIT_PERSON + (_FUER_CLAUDE if fuer_claude else "")
+                                         + " ORDER BY u.erste_zeit, u.id", (person,)).fetchall()
         gehoeren = [z for z in kandidaten if self._begonnen_mit(z["id"]) == person]
         if karte is not None:
             karte[schluessel] = gehoeren

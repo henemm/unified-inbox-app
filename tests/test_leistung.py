@@ -101,3 +101,65 @@ def test_suche_alles_baut_nur_die_treffer_ganz_auf(welt):
     alle, _ = abfragen("Termin", anzahl=50)
     assert len(ergebnis["treffer"]) == 2 and ergebnis["mehr"] is True
     assert zwei < alle
+
+
+def _bereiche_abfragen(s, **angaben) -> tuple[int, dict]:
+    """Abfragen der Bereiche nach neuem Stand (wie im Betrieb nach jedem Eingangslauf): Alles Gemerkte ist verfallen."""
+    s.db.execute("UPDATE stand SET nummer = nummer + 1 WHERE id = 1")
+    zaehler = messung.Zaehler(s.db)
+    ergebnis = s.bereiche(anzahl=200, **angaben)
+    s.db.set_trace_callback(None)
+    return zaehler.zahl, ergebnis
+
+
+def _unterhaltung(s, nachricht: int) -> int:
+    return s.db.execute("SELECT unterhaltung_id FROM nachrichten WHERE id = ?", (nachricht,)).fetchone()[0]
+
+
+def _verlaeufe(welt, von: int, bis: int, je: int = 3) -> None:
+    """Personen `von`..`bis`-1, je mit `je` eigenen Unterhaltungen (ein Verlauf je Person, #379)."""
+    for p in range(von, bis):
+        person = {"art": "mail", "wert": f"person{p}@beispiel.de", "name": f"Person {p}"}
+        for u in range(je):
+            welt.mail(f"p{p}-u{u}", person, [ICH], f"2026-11-{1 + u:02d}T{p % 24:02d}:00:00Z")
+
+
+def test_bereiche_fragen_je_zeile_nicht_den_verlauf_neu_ab(welt):
+    """#447: Die Bereiche bauen jede Zeile einmal auf und fragen den Verlauf einer Unterhaltung je Stand einmal ab. Früher fragte
+    jede Zeile ihn für Bewertung, „wichtig“ und Kopf je neu ab und baute dieselbe Zeile für „Neueste“ und ihre Gruppe zweimal; an der
+    Instanz brauchten die Bereiche dadurch 3,4 s (offen 6,3 s) und hielten den Dienst so lange an. Vorher kostete jeder weitere
+    Verlauf hier 121 Abfragen, jetzt 16."""
+    _verlaeufe(welt, 0, 10)
+    jonas = _unterhaltung(welt.s, welt.mail("d-jonas", JONAS, [ICH], "2026-11-05T09:00:00Z"))
+    welt.s.handgriff("wichtig", jonas)  # je eine Unterhaltung wichtig, erledigt und zurückgestellt: die Abkürzungen greifen trotzdem
+    welt.s.handgriff("erledigt", welt.s.verlauf_vertreter(_unterhaltung(welt.s, welt.mail("d-jonas-2", JONAS, [ICH], "2026-11-06T09:00:00Z"))))
+    welt.s.handgriff("spaeter", _unterhaltung(welt.s, welt.mail("p0-u9", {"art": "mail", "wert": "person0@beispiel.de"}, [ICH],
+                                                                "2026-11-07T09:00:00Z")),
+                     bis="2027-01-01T08:00:00Z")
+    wenige, ergebnis = _bereiche_abfragen(welt.s)
+    assert (ergebnis["erledigt"]["zahl"], ergebnis["ordnung"]["neueste"]["zahl"]) == (1, 10)
+    _verlaeufe(welt, 10, 30)
+    viele, ergebnis = _bereiche_abfragen(welt.s)
+    assert ergebnis["ordnung"]["neueste"]["zahl"] == 30
+    assert viele - wenige <= 20 * 24, f"{(viele - wenige) / 20:.0f} Abfragen je weiterem Verlauf"
+
+
+def test_bereiche_finden_eine_eben_angekommene_unterhaltung(tmp_path):
+    """#447: Die Bereiche laden die Zeilen aller Unterhaltungen vorab und lesen den Stand nur einmal. Kommt mitten im Abruf eine
+    neue Unterhaltung an (ein anderer Prozess, der Eingangslauf), wird sie nachgefragt, statt als unbekannt zu gelten."""
+    datei = str(tmp_path / "inbox.sqlite")
+    dienst = Speicher(datei)
+    welt = Welt(dienst)
+    welt.mail("d-alt", JONAS, [ICH], "2026-11-03T09:00:00Z")
+    lauf = Speicher(datei)
+    with dienst._ein_abruf():
+        dienst._zeilen_vorladen(False)
+        neu = lauf.rohnachricht_aufnehmen(welt.post, {
+            "kennung": "<neu@beispiel.de>", "unterhaltung": {"kennung": "d-neu", "titel": "Hoffest", "art": "direkt"},
+            "zeit": "2026-11-04T09:00:00Z", "von": JONAS, "an": [ICH], "betreff": "Hoffest", "text": "Bis bald."})["nachricht"]
+        neu = _unterhaltung(lauf, neu)
+        assert dienst._unterhaltung_zeile(neu, False)["id"] == neu
+        assert neu in [z["id"] for z in dienst._verlauf_zeilen(neu, False)[1]]  # ihr Verlauf enthält sie selbst
+    assert dienst.bereiche()["ordnung"]["neueste"]["zahl"] == 1  # ein Verlauf (Jonas), die neue vertritt ihn
+    dienst.schliessen()
+    lauf.schliessen()
