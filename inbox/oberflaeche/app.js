@@ -3638,7 +3638,7 @@ function leistePruefen() {
   if (!nav) return;
   nav.classList.remove('nur');
   if (!matchMedia('(max-width: 767.98px)').matches) return;
-  const zuEng = [...nav.querySelectorAll('a:not(.sk)')].some((a) => {
+  const zuEng = [...nav.querySelectorAll('a:not([href="#/einstellungen"])')].some((a) => {
     const name = a.querySelector('span');
     return a.clientWidth < 44 || name.scrollWidth > name.clientWidth;
   });
@@ -3649,11 +3649,13 @@ function leistePruefen() {
 async function stoerungZeigen(nav) {
   try {
     const n = (await holen('/api/heute')).quellen.length;
-    const link = nav.querySelector('a[href="#/einstellungen"]');
-    if (!n || !link.isConnected) return;
-    // Der gesprochene Name nennt die Störung; die Zahl selbst ist nur zum Sehen.
-    link.append(el('b', { class: 'zahl', 'aria-hidden': 'true', text: String(n) }),
-      el('span', { class: 'nur-sr', text: fmt(t(n === 1 ? 'web.nav.stoerung_eine' : 'web.nav.stoerung_mehr'), { n }) }));
+    const links = [nav.querySelector('a[href="#/einstellungen"]'), document.querySelector('a.kopf-setup')].filter(Boolean);
+    if (!n || !links.length || !links[0].isConnected) return;
+    // Der gesprochene Name nennt die Störung; die Zahl selbst ist nur zum Sehen. Am Handy zeigt sie das Symbol oben rechts, am Rechner die Seitenleiste.
+    for (const link of links) {
+      link.append(el('b', { class: 'zahl', 'aria-hidden': 'true', text: String(n) }),
+        el('span', { class: 'nur-sr', text: fmt(t(n === 1 ? 'web.nav.stoerung_eine' : 'web.nav.stoerung_mehr'), { n }) }));
+    }
   } catch {
     // Ohne Zahl bleibt Setup, wie es ist.
   }
@@ -3661,18 +3663,21 @@ async function stoerungZeigen(nav) {
 
 function rahmen(aktiv, rest, unterpunkt) {
   const nav = el('nav');
-  for (const ziel of NAV) {
-    const a = el('a', { href: '#/' + ziel }, symbol(ziel), el('span', { text: t('web.nav.' + ziel) }));
-    if (ziel === 'suche') a.classList.add('sk');
+  // Sofort zeigen statt auf das spätere hashchange zu warten.
+  const leistenLink = (ziel, klasse) => {
+    const a = el('a', { href: '#/' + ziel, ...(klasse ? { class: klasse } : {}) }, symbol(ziel),
+      el('span', { text: t('web.nav.' + ziel), ...(klasse ? { class: 'nur-sr' } : {}) }));
     if (ziel === aktiv || (aktiv === 'ueberblick' && ziel === 'heute')) a.setAttribute('aria-current', 'page');
-    // Sofort zeigen statt auf das spätere hashchange zu warten.
     a.addEventListener('click', (ereignis) => {
       ereignis.preventDefault();
       history.pushState(null, '', '#/' + ziel);
       zeigen();
     });
-    nav.append(a);
-  }
+    return a;
+  };
+  for (const ziel of NAV) nav.append(leistenLink(ziel));
+  // Am Handy sitzt Setup als Symbol oben rechts (#351); die Leiste unten hat Platz für sechs Namen. Am Rechner bleibt Setup in der Seitenleiste.
+  const kopfSetup = el('header', {}, leistenLink('einstellungen', 'kopf-setup'));  // eigene Kopfzone, damit der Knopf in einer Landmarke liegt
   requestAnimationFrame(() => {
     leistePruefen();
     stoerungZeigen(nav);
@@ -3686,7 +3691,7 @@ function rahmen(aktiv, rest, unterpunkt) {
           : aktiv === 'einstellungen' ? (rest === 'gelernt' ? seiteGelernt() : rest !== 'ausgang' ? seiteEinstellungen()
             : /^\d+$/.test(unterpunkt ?? '') ? seiteAusgangEintrag(unterpunkt) : seiteAusgang())
           : el('main', {}, el('h1', { text: t('web.nav.' + aktiv) }));
-  return [inhalt, nav];
+  return [inhalt, nav, kopfSetup];
 }
 
 // Weg-Stapel für „‹ Zurück“ (#99); nach dem Neuladen ist er leer. Eine Adresse, die schon im Stapel steht, schneidet
