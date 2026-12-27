@@ -315,6 +315,8 @@ def durchgang(einst, schluessel: str, meldung: str, speicher: Speicher, *, ausfu
     if not sammeln:
         if not faellig:  # neue Post hat Vorrang vor dem Bestand
             _nachholen(einst, schluessel, speicher, jetzt, ausfuehren, ergebnis)
+            if geoeffnet := speicher.nachpruefung_oeffnen(BEURTEILEN_HOECHSTENS):  # #467: dann gleich abwägen
+                ergebnis["nachpruefung"] = geoeffnet
             _beurteilen(einst, schluessel, speicher, jetzt, ausfuehren, ergebnis)
         _pflege(einst, schluessel, speicher, jetzt, ausfuehren, ergebnis)
     if not ergebnis["gescheitert"] and not speicher.bewertung_wiederholungen(jetzt_s, sammeln) and meldung:  # kein Erfolg mitten im Ausfall
@@ -449,10 +451,10 @@ def kommando(angaben: list[str], einst) -> int:
     if angaben == ["beurteilung"]:  # nur Zahlen (#388): Zusammenführungen nach Regel und von Claude, die Quote „getrennt“, Zweifel
         speicher = Speicher(einst.daten)
         try:
-            z = speicher.beurteilung_zahlen()
+            z, nach = speicher.beurteilung_zahlen(), speicher.nachpruefung_zahlen()
         finally:
             speicher.schliessen()
-        print(t("betrieb.eingang_beurteilung", **z))
+        print(t("betrieb.eingang_beurteilung", **z, **{"n_" + k: v for k, v in nach.items()}))
         return 0
     if angaben not in ([], ["sammeln"]):
         raise SystemExit(t("betrieb.eingang_aufruf"))
