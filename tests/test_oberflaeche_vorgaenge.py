@@ -52,7 +52,7 @@ async def test_navigation_liste_und_vorgang_am_rechner(dienst, umzug, browser):
         await s.locator(".vorgang-liste li").first.wait_for()
         zeile = s.locator(".vorgang-liste li").first
         text = await zeile.inner_text()
-        assert "Umzug Büro Hafenstraße 12" in text and t("web.vorgaenge.am_zug_du") in text and "Vertrag" in text
+        assert "Umzug Büro Hafenstraße 12" in text and t("web.vorgaenge.zustand.du") in text and "Vertrag" in text
         assert await zeile.locator(".marke-neu").count() <= 1
         # Am Rechner steht der erste Vorgang schon rechts; Stand heute mit Zeilen und Belegen, Zeitleiste mit Beleg je Auszug
         await s.locator('[data-abschnitt="stand"] .akte-zeile').first.wait_for()
@@ -77,9 +77,9 @@ async def test_navigation_liste_und_vorgang_am_rechner(dienst, umzug, browser):
             await asyncio.sleep(0.1)
         assert {z["id"]: z["neu"] for z in speicher.vorgaenge_seite()}[v] == 0
         zweiter = s.locator(".vorgang-liste li").nth(1)
-        assert await zweiter.locator(".marke-neu").count() == 1 and await s.locator("nav b.neu").count() == 1
+        assert await zweiter.locator(".marke-neu").count() == 1 and await s.locator("nav b.neu").inner_text() == "2"  # die Zahl zählt „Heute dran“ (#420)
         await zweiter.locator("a").click()
-        await s.wait_for_function("() => !document.querySelector('nav b.neu') && !document.querySelector('.marke-neu')")
+        await s.wait_for_function("() => !document.querySelector('.marke-neu')")
         assert all(z["neu"] == 0 for z in speicher.vorgaenge_seite())
 
 

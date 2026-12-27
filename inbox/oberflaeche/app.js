@@ -3968,39 +3968,83 @@ function seiteEinstellungen() {
 
 // ---- Vorgänge (#333, Teil von #296; Entwurf aus #287): Liste mit „Am Zug“ und nächster Frist, daneben der Vorgang ------------
 
-// Der Punkt „neu“ an der Navigation: gibt es irgendwo einen Vorgang mit neuen eingehenden Nachrichten? Er kommt nach dem Zeichnen.
+// Zustand eines Vorgangs (#420): du, andere, ruht, erledigt; ohne Zustand (alter Stand) zählt er wie „du“.
+const zustandVon = (v) => v.zustand?.zustand ?? (v.stand === 'erledigt' ? 'erledigt' : 'du');
+// „Heute dran“: du bist dran und keine offene Frage „Erledigt?“ (die steht unter „Stimmt das noch?“).
+const heuteDran = (v) => zustandVon(v) === 'du' && !v.erledigt_frage;
+
+// Die Zahl an der Navigation: wie viele Vorgänge heute dran sind. Sie kommt nach dem Zeichnen.
 async function vorgaengeNeuZeigen(nav = document.querySelector('nav')) {
   try {
     const link = nav?.querySelector('a[href="#/vorgaenge"]');
     if (!link) return;
-    const neu = (await holen('/api/vorgaenge')).vorgaenge.some((v) => v.neu > 0);
+    const n = (await holen('/api/vorgaenge')).vorgaenge.filter(heuteDran).length;
     link.querySelector('b.neu')?.remove();
-    link.querySelector('span.nur-sr')?.remove();
-    if (!neu || !link.isConnected) return;
-    link.append(el('b', { class: 'neu', 'aria-hidden': 'true', text: t('web.nav.vorgaenge_neu') }),
-      el('span', { class: 'nur-sr', text: t('web.nav.vorgaenge_neu_sr') }));
+    link.querySelector('span.nur-sr[data-zahl]')?.remove();
+    if (!n || !link.isConnected) return;
+    link.append(el('b', { class: 'neu', 'aria-hidden': 'true', text: String(n) }),
+      el('span', { class: 'nur-sr', 'data-zahl': '1', text: ', ' + fmt(t('web.vorgaenge.gruppe'), { name: t('web.vorgaenge.heute_dran'), n }) }));
   } catch {
-    // Ohne Punkt bleibt die Navigation, wie sie ist.
+    // Ohne Zahl bleibt die Navigation, wie sie ist.
   }
 }
 
-function vorgangZug(v) {
-  if (v.stand === 'erledigt') return t('web.vorgaenge.erledigt');
-  if (v.am_zug.du > 0) return v.am_zug.du > 1 ? fmt(t('web.vorgaenge.am_zug_du_n'), { n: v.am_zug.du }) : t('web.vorgaenge.am_zug_du');
-  return v.am_zug.andere > 0 ? t('web.vorgaenge.am_zug_andere') : '';
+// „seit heute“ / „seit n Tagen“ aus dem Zeitstempel (Ortszeit).
+function seitText(iso) {
+  const tage = Math.max(0, Math.round((new Date().setHours(0, 0, 0, 0) - new Date(iso).setHours(0, 0, 0, 0)) / 86400000));
+  return tage === 0 ? t('web.vorgaenge.seit_heute') : tage === 1 ? t('web.vorgaenge.seit_tag') : fmt(t('web.vorgaenge.seit_tagen'), { n: tage });
 }
 
-function vorgangZeile(v, wahl) {
+// Die Zustandszeile unter dem Namen: wer dran ist, seit wann, zugesagt oder ruhend bis.
+function zustandText(v) {
+  const z = v.zustand;
+  if (!z) return '';
+  if (z.zustand === 'ruht') return fmt(t('web.vorgaenge.ruht_bis'), { datum: kurzTag(tagVon(z.bis)) });
+  if (z.zustand === 'andere' && z.bis) return fmt(t('web.vorgaenge.zugesagt_bis'), { tag: kurzTag(tagVon(z.bis)) });
+  if (z.zustand === 'erledigt') return t('web.vorgaenge.erledigt');
+  return seitText(z.seit);
+}
+
+function vorgangZeile(v, wahl, tun) {
   const frist = v.naechste_frist && fmt(t('web.vorgaenge.frist'), { text: v.naechste_frist.text, datum: kurzTag(tagVon(v.naechste_frist.datum)) });
-  const a = el('a', { class: 'vorgang-zeile', href: '#/vorgaenge/' + v.id },
-    el('p', { class: 'kopf' }, el('b', { text: v.name }), ...(v.neu > 0 ? [el('span', { class: 'marke-neu', text: fmt(t('web.vorgaenge.neu'), { n: v.neu }) })] : [])),
-    el('p', { class: 'nebenzeile', text: [vorgangZug(v), frist].filter(Boolean).join(' · ') }));
+  const zustand = zustandVon(v);
+  const frage = v.erledigt_frage;
+  const kopf = el('p', { class: 'kopf' }, el('b', { text: v.name }),
+    ...(frage ? [el('span', { class: 'marke-gruen', text: t('web.vorgaenge.erledigt_frage') })]
+      : [...(v.neu > 0 ? [el('span', { class: 'marke-neu', text: fmt(t('web.vorgaenge.neu'), { n: v.neu }) })] : []),
+        ...(frist ? [el('span', { class: 'marke-frist', text: frist })] : [])]));
+  const unten = frage ? el('p', { class: 'nebenzeile' }, el('span', { 'aria-hidden': 'true', text: '✦ ' }), frage.grund)
+    : el('p', { class: 'nebenzeile' }, ...(zustand === 'du' ? [el('span', { class: 'marke', text: t('web.vorgaenge.zustand.du') }), ' '] : []), zustandText(v));
+  const a = el('a', { class: 'vorgang-zeile', href: '#/vorgaenge/' + v.id }, kopf, unten);
   a.addEventListener('click', (ereignis) => {
     ereignis.preventDefault();
     history.pushState(null, '', '#/vorgaenge/' + v.id);
     wahl(v.id);
   });
-  return el('li', { 'data-vorgang': v.id }, a);
+  const li = el('li', { 'data-vorgang': v.id }, a);
+  if (frage) {
+    li.classList.add('mit-knoepfen');
+    const knopf = (name, klasse, antwort) => {
+      const b = el('button', { type: 'button', class: ['knopf', ...klasse], text: t(name) });
+      b.addEventListener('click', () => tun(b, () => senden(`/api/vorgaenge/${v.id}/erledigt`, { antwort })));
+      return b;
+    };
+    li.append(el('div', { class: 'knoepfe' }, knopf('web.vorgaenge.ja_erledigt', ['haupt'], 'ja'), knopf('web.vorgaenge.noch_offen', [], 'offen')));
+  }
+  return li;
+}
+
+// Die Gruppen der Liste in der Reihenfolge des Entwurfs; Ruht und Erledigt sind zugeklappt.
+function vorgangGruppen(vorgaenge) {
+  const ohneFrage = vorgaenge.filter((v) => !v.erledigt_frage || zustandVon(v) === 'erledigt');
+  const von = (z) => ohneFrage.filter((v) => zustandVon(v) === z);
+  return [
+    { art: 'heute', name: t('web.vorgaenge.heute_dran'), zeilen: vorgaenge.filter(heuteDran) },
+    { art: 'frage', name: t('web.vorgaenge.stimmt_noch'), zeilen: vorgaenge.filter((v) => v.erledigt_frage && zustandVon(v) !== 'erledigt') },
+    { art: 'andere', name: t('web.vorgaenge.zustand.andere'), zeilen: von('andere') },
+    { art: 'ruht', name: t('web.vorgaenge.zustand.ruht'), zeilen: von('ruht'), zu: true },
+    { art: 'erledigt', name: t('web.vorgaenge.erledigt'), zeilen: von('erledigt'), zu: true },
+  ].filter((g) => g.zeilen.length);
 }
 
 // Die Akte ist Markdown von Claude: Überschriften und „Offen: …“ werden zu Zeilen mit Namen links, fett bleibt fett.
@@ -4248,6 +4292,73 @@ function vorgangPunkte(v, neuLaden) {
       el('ul', { class: 'vorgang-punkte' }, ...zeilen.map((p) => punktZeile({ ...p, vorgang: v.id }, neuLaden))))] : [];
   });
 }
+// Zustandsmarke im Kopf des Vorgangs mit „Zustand ändern“ (#420): ein Tipp wählt, die Wahl des Betreibers gilt (#419).
+function vorgangZustandKopf(v, neuLaden) {
+  const fehler = ort();
+  const zustand = zustandVon(v);
+  const text = zustand === 'ruht' || (zustand === 'andere' && v.zustand?.bis) ? [t('web.vorgaenge.zustand.' + zustand), zustandText(v)]
+    : [zustand === 'erledigt' ? t('web.vorgaenge.erledigt') : t('web.vorgaenge.zustand.' + zustand), ...(zustand === 'erledigt' ? [] : [zustandText(v)])];
+  const frist = v.naechste_frist && zustand !== 'erledigt' ? fmt(t('web.vorgaenge.frist'), { text: v.naechste_frist.text, datum: kurzTag(tagVon(v.naechste_frist.datum)) }) : '';
+  const waehlen = async (b, zustandNeu, bis) => {
+    b.disabled = true;
+    fehler.leeren();
+    try {
+      await senden(`/api/vorgaenge/${v.id}/zustand`, bis ? { zustand: zustandNeu, bis } : { zustand: zustandNeu });
+      neuLaden();
+    } catch (e) {
+      fehler.fehler(e.meldung || t('web.fehler'));
+      b.disabled = false;
+    }
+  };
+  const menue = el('details', { class: 'zustand-menue' }, el('summary', { text: t('web.vorgaenge.zustand_aendern') }));
+  const knopf = (name, neuZustand) => {
+    const b = el('button', { type: 'button', class: 'knapp', text: name, 'data-zustand': neuZustand });
+    if (neuZustand === zustand) b.setAttribute('aria-current', 'true');
+    b.addEventListener('click', () => { if (neuZustand !== zustand) waehlen(b, neuZustand); else menue.open = false; });
+    return b;
+  };
+  menue.append(el('div', { class: 'zustand-wahl' }, knopf(t('web.vorgaenge.zustand.du'), 'du'), knopf(t('web.vorgaenge.zustand.andere'), 'andere'),
+    ruhenKnopf(v, waehlen, t('web.vorgaenge.zustand.ruht')), knopf(t('web.vorgaenge.erledigt'), 'erledigt')));
+  return el('div', { class: 'zustand-kopf' },
+    el('p', { class: 'klein' }, el('span', { class: ['marke', 'zustand-' + zustand], text: text.join(' · ') }),
+      ...(frist ? [' ', el('span', { class: 'marke-frist', text: frist })] : [])),
+    menue, fehler);
+}
+
+// „Ruhen lassen bis …“: ein Datum wählen, dann ruht der Vorgang bis dahin.
+function ruhenKnopf(v, waehlen, name, klasse = 'knapp') {
+  const b = el('button', { type: 'button', class: klasse, text: name, 'data-zustand': 'ruht' });
+  b.addEventListener('click', () => {
+    const feld = el('input', { type: 'date', 'aria-label': t('web.vorgaenge.ruhen_bis'), min: new Date().toLocaleDateString('sv') });
+    feld.addEventListener('change', () => { if (feld.value) waehlen(b, 'ruht', feld.value); });
+    feld.addEventListener('blur', () => { if (!feld.value && feld.isConnected) feld.replaceWith(b); });
+    b.replaceWith(feld);
+    feld.focus();
+    feld.showPicker?.();
+  });
+  return b;
+}
+
+// „✦ Nächster Schritt“ (#420): Claudes Satz zum Zustand, dazu der Entwurf, wenn einer bereitliegt, und „Ruhen lassen bis …“.
+function vorgangNaechsterSchritt(v, neuLaden) {
+  if (zustandVon(v) !== 'du' || !(v.zustand?.grund || v.entwurf)) return [];
+  const fehler = ort();
+  const waehlen = async (b, zustand, bis) => {
+    b.disabled = true;
+    try {
+      await senden(`/api/vorgaenge/${v.id}/zustand`, { zustand, bis });
+      neuLaden();
+    } catch (e) {
+      fehler.fehler(e.meldung || t('web.fehler'));
+      b.disabled = false;
+    }
+  };
+  const entwurf = v.entwurf && el('a', { class: ['knopf', 'haupt'], href: belegAdresse(v.entwurf.nachricht, v.entwurf.unterhaltung), text: t('web.vorgaenge.entwurf_ansehen') });
+  return [el('section', { class: ['karte', 'naechster'], 'data-abschnitt': 'naechster' }, el('h2', { text: t('web.vorgaenge.naechster_schritt') }),
+    ...(v.zustand.grund ? [el('p', { text: v.zustand.grund })] : []),
+    el('div', { class: 'knoepfe' }, ...(entwurf ? [entwurf] : []), ruhenKnopf(v, waehlen, t('web.vorgaenge.ruhen_bis'), 'knopf')), fehler)];
+}
+
 function vorgangDetail(v, menue, herausnehmen, neuLaden = () => {}) {
   const beteiligte = v.beteiligte.map((p) => p.name);
   const unterhaltungVon = new Map(v.zeitleiste.map((e) => [e.nachricht, e.unterhaltung]));
@@ -4263,6 +4374,7 @@ function vorgangDetail(v, menue, herausnehmen, neuLaden = () => {}) {
     stand.append(el('h2', { text: t('web.vorgaenge.stand_heute') }), inhalt);
   } else stand.append(el('p', { class: 'leise', text: t('web.vorgaenge.keine_akte') }));
   return [el('div', { class: 'vorgang-kopf' }, el('h1', { tabindex: '-1', text: v.name }), menue),
+    vorgangZustandKopf(v, neuLaden), ...vorgangNaechsterSchritt(v, neuLaden),
     el('p', { class: 'klein', text: [fmt(t('web.vorgaenge.angelegt'), { datum: tagKurz(v.angelegt) }),
       ...(beteiligte.length ? [fmt(t('web.vorgaenge.beteiligte'), { namen: beteiligte.join(', ') })] : [])].join(' · ') }),
     ...(v.fuer_claude ? [] : [el('p', { class: 'klein', text: t('web.vorgaenge.nicht_fuer_claude') })]),
@@ -4273,9 +4385,18 @@ function vorgangDetail(v, menue, herausnehmen, neuLaden = () => {}) {
         : el('p', { class: 'leise', text: t('web.vorgaenge.zeitleiste_leer') }))];
 }
 
+function vorgangGruppe(g, wahl, tun, offen) {
+  const kopf = fmt(t('web.vorgaenge.gruppe'), { name: g.name, n: g.zeilen.length });
+  const zeilen = el('ul', { class: 'vorgang-liste' }, ...g.zeilen.map((v) => vorgangZeile(v, wahl, tun)));
+  if (!g.zu) return el('section', { class: 'vorgang-gruppe', 'data-gruppe': g.art }, el('h2', { text: kopf }), zeilen);
+  const d = el('details', { class: 'vorgang-gruppe', 'data-gruppe': g.art }, el('summary', { text: kopf }), zeilen);
+  d.open = offen.has(g.art);
+  return d;
+}
+
 function seiteVorgaenge(nummer) {
   const fehler = ort();
-  const liste = el('ul', { class: 'vorgang-liste' });
+  const liste = el('div', { class: 'vorgang-gruppen' });
   const leer = leerstelle(t('web.vorgaenge.leer'));
   leer.hidden = true;
   const detail = el('section', { class: 'detail', 'aria-live': 'polite' });
@@ -4290,7 +4411,7 @@ function seiteVorgaenge(nummer) {
   const breit = () => matchMedia('(min-width: 1100px)').matches;
   async function wahl(id) {
     gewaehlt = String(id);
-    for (const li of liste.children) {
+    for (const li of liste.querySelectorAll('li[data-vorgang]')) {
       if (li.dataset.vorgang === gewaehlt) li.firstChild.setAttribute('aria-current', 'true');
       else li.firstChild.removeAttribute('aria-current');
     }
@@ -4311,6 +4432,19 @@ function seiteVorgaenge(nummer) {
     } catch {
       delete wurzel.dataset.detail;
       fehler.fehler(t('web.vorgaenge.fehler'));
+    }
+  }
+  // „Ja, erledigt“ / „Noch offen“ in der Liste (#420): senden, dann neu laden.
+  async function tun(knopf, ablauf) {
+    const geschwister = [...knopf.parentElement.querySelectorAll('button')];
+    for (const b of geschwister) b.disabled = true;
+    try {
+      await ablauf();
+      await geaendert();
+      vorgaengeNeuZeigen();
+    } catch (e) {
+      fehler.fehler(e.meldung || t('web.fehler'));
+      for (const b of geschwister) b.disabled = false;
     }
   }
   // „Gehört nicht dazu“ (#418): die Nachricht verlässt den Vorgang; danach neu laden.
@@ -4338,9 +4472,15 @@ function seiteVorgaenge(nummer) {
       fehler.leeren();
       alle = vorgaenge;
       vorschlaege.replaceChildren(...offene.map((p) => vorschlagKarte(p, vorgaenge, geaendert, fehler)));
-      liste.replaceChildren(...vorgaenge.map((v) => vorgangZeile(v, wahl)));
+      const gruppen = vorgangGruppen(vorgaenge);
+      // zugeklappte Gruppen bleiben, wie der Betreiber sie gelassen hat; die mit dem gewählten Vorgang klappt auf
+      const offen = new Set([...liste.querySelectorAll('details[open]')].map((d) => d.dataset.gruppe));
+      const zielId = ziel ? ziel() : null;
+      const bleibt = String((zielId ?? (nummer || gewaehlt)) || gewaehlt);
+      for (const g of gruppen) if (g.zeilen.some((v) => String(v.id) === bleibt)) offen.add(g.art);
+      liste.replaceChildren(...gruppen.map((g) => vorgangGruppe(g, wahl, tun, offen)));
       leer.hidden = vorgaenge.length > 0;
-      const erster = ziel ? ziel() : (nummer || (breit() && vorgaenge.length ? String(vorgaenge[0].id) : ''));
+      const erster = ziel ? zielId : (nummer || (breit() && gruppen.length ? String(gruppen[0].zeilen[0].id) : ''));
       if (erster) await wahl(erster);
     } catch {
       delete wurzel.dataset.detail;  // am Handy steht die Meldung bei der Liste

@@ -298,3 +298,17 @@ async def test_web_zustand_waehlen_und_erledigt_antworten(dienst):
     assert f.value.code == "erledigt_frage_beantwortet"
     seite = (await senden(f"/api/vorgaenge/{v}/zustand", {"zustand": "erledigt"}))["vorgang"]
     assert (seite["stand"], seite["zustand"]["zustand"]) == ("erledigt", "erledigt")
+
+
+def test_neue_nachricht_holt_einen_erledigten_vorgang_zurueck(welt, uhr):
+    """#456 in #420: Erledigt unten in der Liste, eine neue Nachricht holt den Vorgang zurück (Zustand wieder nach der Regel)."""
+    s, v, n = welt
+    s.vorgang_zustand_waehlen(v, "erledigt")
+    uhr["jetzt"] = "2027-01-12T13:00:00Z"
+    assert s.vorgang_seite(v, uhr["jetzt"])["stand"] == "erledigt"          # ohne neue Nachricht bleibt er erledigt
+    _aufnehmen(s, s.konten()[0]["id"], "svenja@nordlicht.example", "Svenja Hartmann", "Angebot Nordlicht 2027-014", "Noch eine Frage.", faden="f1",
+               zeit="2027-01-12T13:30:00+01:00")
+    uhr["jetzt"] = "2027-01-12T14:00:00Z"
+    seite = s.vorgang_seite(v, uhr["jetzt"])
+    assert (seite["stand"], seite["zustand"]["zustand"], seite["zustand"]["wer"]) == ("offen", "du", "regel")
+    assert next(x for x in s.vorgaenge_seite(jetzt=uhr["jetzt"]) if x["id"] == v)["stand"] == "offen"
