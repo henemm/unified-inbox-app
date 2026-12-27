@@ -142,6 +142,7 @@ nav a {
   transition: background-color 0.25s ease, color 0.25s ease;
 }
 
+@media (max-width: 389.98px) { nav a { font-size: 8.8px; } }
 nav a span { display: block; max-width: 100%; overflow: hidden; white-space: nowrap; }
 
 nav a[aria-current="page"] { color: var(--ac); background: color-mix(in srgb, var(--ac) 14%, transparent); }
