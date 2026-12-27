@@ -87,7 +87,7 @@ async def test_eingang_nach_dringlichkeit_mit_bewertung(dienst, monat, browser, 
 
 
 @pytest.mark.parametrize("browser", BROWSER)
-async def test_sammelzeile_sagt_nichts_was_dich_braucht_wenn_alles_bewertet_ist(dienst, monat, browser):
+async def test_sammelzeile_steht_auch_wenn_alles_bewertet_ist(dienst, monat, browser):
     speicher, _ = monat
     sichtbar = {u["id"] for u in speicher.unterhaltungen(anzahl=200, fuer_claude=True)["unterhaltungen"]}
     b = speicher.bereiche(anzahl=200)
@@ -98,7 +98,7 @@ async def test_sammelzeile_sagt_nichts_was_dich_braucht_wenn_alles_bewertet_ist(
         bewerten(speicher, u["id"], "rundschreiben", kurz="Rundschreiben.")
     async with seite(dienst, browser, HANDY, angemeldet=True, pfad="/#/eingang") as s:
         await eingang(s)
-        assert t("web.eingang.sammel_nichts") in await s.locator(SAMMEL + '[data-bereich="sammel"]').inner_text()
+        assert await s.locator(SAMMEL + '[data-bereich="sammel"]').count() == 1  # Sammelzeile ganz unten (#448), ohne Zusicherung
 
 
 @pytest.mark.parametrize("browser", BROWSER)
@@ -286,21 +286,20 @@ async def test_eingang_neueste_zuerst_ist_vorgabe_umschalter_merkt_die_wahl(dien
     bewerten(speicher, direkt, "rundschreiben", kurz="Bietet eine Schulung an.", wichtig=True)
     async with seite(dienst, browser, HANDY, angemeldet=True, pfad="/#/eingang", ansicht="neueste") as s:
         await eingang(s)
-        # Vorgabe: eine Liste nach Zeit, keine Gruppen, die Einordnung als Marke an der Zeile.
-        assert await s.locator(".bereiche > h2.abschnitt").count() == 0
+        # Vorgabe: eine Liste nach Zeit, keine Gruppen; Rundschreiben und Werbung stehen unten in der Sammelzeile (#448).
+        assert await s.locator(".bereiche > h2.abschnitt").count() == 1  # nur „Gesammelt“
         zeiten = await s.locator(ZEILEN + " time").evaluate_all("els => els.map((e) => e.dateTime)")
         assert zeiten == sorted(zeiten, reverse=True)
-        zeile = s.locator(ZEILEN).filter(has=s.locator(f'a[href="#/unterhaltung/{direkt}"]'))
-        assert t("web.eingang.marke_sammel_claude") in await zeile.inner_text()
-        assert t("web.eingang.marke_wichtig_claude") in await zeile.inner_text()
+        assert await s.locator(f'.bereiche a.zeile[href="#/unterhaltung/{direkt}"]').count() == 0
         knopf = s.locator(".ansicht button")
         assert [await k.inner_text() for k in await knopf.all()] == [t("web.eingang.ansicht_neueste"), t("web.eingang.ansicht_dringlichkeit")]
         assert await s.locator('.ansicht button[data-ansicht="neueste"]').get_attribute("aria-pressed") == "true"
-        # Umschalten zeigt die Gruppen; die direkte Nachricht steht als eigene Zeile, nicht in der Sammelzeile.
+        # Umschalten zeigt die Gruppen; die Werbung steht in der geöffneten Sammelzeile, mit Marke.
         await s.locator('.ansicht button[data-ansicht="dringlichkeit"]').click()
         await s.wait_for_selector(".bereiche > h2.abschnitt")
-        assert await s.locator(f'.bereiche a.zeile[href="#/unterhaltung/{direkt}"]').count() == 1
+        await s.locator('.bereiche button.sammel[data-bereich="sammel"]').click()
         assert t("web.eingang.marke_sammel_claude") in await s.locator(f'li:has(a[href="#/unterhaltung/{direkt}"])').first.inner_text()
+        await s.locator(".bereich-zurueck").click()
         # Die Wahl bleibt nach dem Neuladen.
         await s.reload()
         await s.wait_for_selector(".bereiche > h2.abschnitt")

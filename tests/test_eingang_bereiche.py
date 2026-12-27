@@ -200,7 +200,7 @@ async def lesen(dienst, pfad, status=200):
 async def test_route_liefert_bereiche_und_fehler(dienst, faelle):  # AC-1, AC-2
     speicher, f = faelle
     antwort = await lesen(dienst, "/api/eingang/bereiche?anzahl=50")
-    assert set(antwort) == {"ordnung", "wartet", "persoenlich_neu", "meldungen", "rundschreiben", "fehler", "spaeter"}
+    assert set(antwort) == {"ordnung", "wartet", "persoenlich_neu", "meldungen", "rundschreiben", "fehler", "spaeter", "erledigt"}
     assert antwort["spaeter"] == {"zahl": 0, "unterhaltungen": []}
     for name in BEREICHE:
         assert set(antwort[name]) == {"zahl", "unterhaltungen"}, name

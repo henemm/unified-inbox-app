@@ -92,7 +92,7 @@ async def test_bereiche_untereinander(dienst, monat, browser):  # #191 AC-4
         assert await erstes.get_attribute("href") == f"#/unterhaltung/{fehler['id']}"
         ueberschriften = [await h.inner_text() for h in await s.locator(".bereiche > h2.abschnitt > span:first-child").all()]
         # Entwurf A (#293): ohne Bewertung von Claude folgen die Gruppen den festen Regeln.
-        assert ueberschriften == [t("web.eingang.gruppe_braucht_dich"), t("web.eingang.gruppe_uebrige")]
+        assert ueberschriften == [t("web.eingang.gruppe_braucht_dich"), t("web.eingang.gruppe_uebrige"), t("web.eingang.gesammelt")]  # Sammelzeile ganz am Ende (#448)
         assert await bereich_hrefs(s, 0) == verweise(b["wartet"]["unterhaltungen"])
         assert await bereich_hrefs(s, 1) == verweise(b["persoenlich_neu"]["unterhaltungen"])
         assert await s.locator(".filter button.chip").count() == 0  # „Persönlich“ und „Wartet auf dich“ entfallen
@@ -100,9 +100,10 @@ async def test_bereiche_untereinander(dienst, monat, browser):  # #191 AC-4
         assert [await k.get_attribute("data-bereich") for k in await s.locator(SAMMEL).all()] == ["sammel"]
         sammel = s.locator(SAMMEL + '[data-bereich="sammel"]')
         gesammelt = b["rundschreiben"]["zahl"] + len(b["meldungen"]["nichts_zu_tun"])
-        assert t("web.eingang.gruppe_sammel") + f" · {gesammelt}" in await sammel.inner_text()
+        assert await sammel.locator("b").inner_text() == t("web.eingang.gruppe_sammel")
+        assert await sammel.locator(".anzahl").inner_text() == str(gesammelt)
         assert name(b["rundschreiben"]["unterhaltungen"][0]) in await sammel.locator(".namen").inner_text()
-        assert t("web.eingang.sammel_nichts") not in await sammel.inner_text()  # Claude hat nichts gelesen: keine Zusicherung
+        assert (await s.locator(".bereiche > *").last.get_attribute("data-bereich")) == "sammel"  # ganz unten
         # Zeilen ohne Bewertung tragen den Rückfall-Hinweis.
         assert t("web.kurz.aus_regeln") in await s.locator(".bereiche > ul.eingang > li").first.inner_text()
         assert any("/api/eingang/bereiche?" in a for a in anfragen) and not any("/api/eingang?" in a for a in anfragen), anfragen

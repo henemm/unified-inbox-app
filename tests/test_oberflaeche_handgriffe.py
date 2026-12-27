@@ -254,16 +254,17 @@ async def test_tasten_auf_die_offene_unterhaltung(dienst, monat, browser):  # AC
 @pytest.mark.parametrize("browser", BROWSER)
 async def test_fehler_bleibt_am_ort(dienst, monat, browser):  # AC-6
     speicher, _ = monat
-    gruppe = next(u for u in speicher.bereiche(anzahl=20)["persoenlich_neu"]["unterhaltungen"] if u["art"] == "gruppe")
     u = wartet_erste(speicher)[0]
     async with seite(dienst, browser, HANDY, angemeldet=True, pfad="/#/eingang", worker=False) as s:
         await eingang(s)
-        # 4xx: Abhaken geht in einer Gruppe nicht; der Dienst nennt den Grund aus dem Katalog.
-        await wischen(s, gruppe)
-        await zeile(s, gruppe).locator(".ortzeile.fehler").wait_for()
-        # Vor dem Text steht der gemeinsame Vorsatz der Zeile am Ort für Bildschirmleser („Achtung:“).
-        assert texte.text("de", "fehler.erledigt_nicht_moeglich") in await zeile(s, gruppe).locator(".ortzeile").inner_text()
-        assert await zeile(s, gruppe).is_visible() and await rueckgaengig(s).count() == 0
+        # 4xx: Lehnt der Dienst ab, steht sein Grund aus dem Katalog an der Zeile, sie bleibt, es gibt kein Rückgängig.
+        await s.route("**/api/unterhaltungen/*/handgriff", lambda r: r.fulfill(
+            status=400, content_type="application/json", body=json.dumps({"fehler": "handgriff_art", "meldung": texte.text("de", "fehler.handgriff_art")})))
+        await wischen(s, u)
+        await zeile(s, u).locator(".ortzeile.fehler").wait_for()
+        assert texte.text("de", "fehler.handgriff_art") in await zeile(s, u).locator(".ortzeile").inner_text()
+        assert await zeile(s, u).is_visible() and await rueckgaengig(s).count() == 0
+        await s.unroute("**/api/unterhaltungen/*/handgriff")
         # Netz weg: die Zeile bleibt, die allgemeine Fehlermeldung steht an der Zeile, kein Rückgängig.
         await s.route("**/api/unterhaltungen/*/handgriff", lambda r: r.abort())
         await wischen(s, u)

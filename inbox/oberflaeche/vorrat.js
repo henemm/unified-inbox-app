@@ -135,15 +135,15 @@ function ordnungBilden(teile, anzahl) {
       // Was der Betreiber persönlich gemacht hat (festgelegter Absender), überstimmt Claude nicht.
       let werbung = false;
       if (u.bewertung && ziel === 'sammel' && (name === 'wartet' || name === 'persoenlich_neu')) {
-        if (u.bewertung.einschaetzung === 'rundschreiben' && u.art === 'direkt') { ziel = ORDNUNG_REGELN[name]; werbung = true; }  // #357
-        else if (u.persoenlich === 'absender') ziel = ORDNUNG_REGELN[name];
+        if (u.persoenlich === 'absender') ziel = ORDNUNG_REGELN[name];
+        else if (u.bewertung.einschaetzung === 'rundschreiben' && u.art === 'direkt') werbung = true;  // #448: Werbung steht in der Sammelzeile, mit Marke
       }
       gruppen[ziel].push([u, name, werbung]);
     }
   }
   const ergebnis = {};
   const nachZeit = ([a], [b]) => (a.letzte_zeit === b.letzte_zeit ? b.id - a.id : a.letzte_zeit < b.letzte_zeit ? 1 : -1);
-  const alle = Object.entries(gruppen).flatMap(([ziel, es]) => es.map(([u, name, wb]) => [u, name, ziel, wb])).sort(nachZeit);
+  const alle = Object.entries(gruppen).filter(([ziel]) => ziel !== 'sammel').flatMap(([ziel, es]) => es.map(([u, name, wb]) => [u, name, ziel, wb])).sort(nachZeit);
   ergebnis.neueste = { zahl: alle.length, unterhaltungen: alle.slice(0, anzahl).map(([u, name, ziel, wb]) => ({ ...u, wartet_auf_dich: name === 'wartet',
     einordnung: wb || u.bewertung?.einschaetzung === 'rundschreiben' ? 'sammel_claude' : u.bewertung?.einschaetzung?.startsWith('meldung') ? 'meldung' : ziel, wichtig_claude: !!u.bewertung?.wichtig })) };
   for (const [ziel, eintraege] of Object.entries(gruppen)) {
@@ -163,8 +163,9 @@ function ordnungBilden(teile, anzahl) {
 // Wie `Speicher.bereiche` des Dienstes: der Eingang in Bereichen aus dem Vorrat, mit denselben Regeln.
 function bereicheBilden(liste, q) {
   const anzahl = Number(q.get('anzahl')) || ABSCHNITT;
-  const teile = { wartet: [], persoenlich_neu: [], braucht_dich: [], nichts_zu_tun: [], rundschreiben: [] };
+  const teile = { wartet: [], persoenlich_neu: [], braucht_dich: [], nichts_zu_tun: [], rundschreiben: [], erledigt: [] };
   for (const u of eingangFiltern(liste, q).sort((a, b) => (a.letzte_zeit === b.letzte_zeit ? b.id - a.id : a.letzte_zeit < b.letzte_zeit ? 1 : -1))) {
+    if (u.erledigt) { teile.erledigt.push(u); continue; }  // abgehakt (#448): nicht mehr oben
     const bekannt = (u.beteiligte ?? []).some((k) => !k.eigen && k.person);
     const persoenlich = !['automatisch', 'an_mich', 'rundschreiben'].includes(u.art) || u.persoenlich !== null || bekannt;
     const name = persoenlich ? (u.art === 'direkt' && u.wartet_auf_dich ? 'wartet' : 'persoenlich_neu')
@@ -180,6 +181,7 @@ function bereicheBilden(liste, q) {
     meldungen: { zahl: teile.braucht_dich.length + teile.nichts_zu_tun.length, braucht_dich: braucht, nichts_zu_tun: abschnittVon('nichts_zu_tun') },
     rundschreiben: { zahl: teile.rundschreiben.length, unterhaltungen: abschnittVon('rundschreiben') },
     fehler: braucht,
+    erledigt: { zahl: teile.erledigt.length, unterhaltungen: abschnittVon('erledigt') },
   };
 }
 

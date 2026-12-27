@@ -237,14 +237,14 @@ def test_neueste_zuerst_ist_eine_liste_streng_nach_zeit_mit_der_einordnung_als_m
     n = o["neueste"]
     zeiten = [(u["letzte_zeit"], u["id"]) for u in n["unterhaltungen"]]
     assert zeiten == sorted(zeiten, reverse=True) and n["zahl"] == len(zeiten)
-    assert {u["id"] for u in n["unterhaltungen"]} == _alle_ids(o)  # nichts fehlt, nichts zugeklappt
+    assert {u["id"] for u in n["unterhaltungen"]} == _alle_ids(o) - _ids(o["sammel"])  # nichts fehlt außer der Sammelzeile (#448)
     marke = {u["id"]: (u["einordnung"], u["wichtig_claude"]) for u in n["unterhaltungen"]}
     assert marke[frei[0]] == ("zur_kenntnis", True) and marke[frei[1]] == ("braucht_dich", False)
-    assert marke[fremd][0] == "sammel_claude"
+    assert fremd not in marke and fremd in _ids(o["sammel"])  # Rundschreiben nach Claude: in der Sammelzeile (#448)
     entwarnt = _sichtbar(speicher, alt["persoenlich_neu"]["unterhaltungen"])[2]
     _bewerten(speicher, entwarnt, "meldung")
-    n = speicher.bereiche(anzahl=200)["ordnung"]["neueste"]
-    assert next(u for u in n["unterhaltungen"] if u["id"] == entwarnt)["einordnung"] == "meldung"  # nicht „Werbung“
+    o = speicher.bereiche(anzahl=200)["ordnung"]
+    assert entwarnt in _ids(o["sammel"]) and entwarnt not in {u["id"] for u in o["neueste"]["unterhaltungen"]}
     assert all("einordnung" not in u for u in speicher.bereiche(anzahl=200, fuer_claude=True)["ordnung"]["neueste"]["unterhaltungen"])
 
 
@@ -254,12 +254,14 @@ def test_meldungen_werden_wie_die_anderen_gruppen_gekuerzt(b):  # #357
     assert all(len(g["unterhaltungen"]) <= 1 for g in o.values())
 
 
-def test_direkte_nachricht_bleibt_auch_als_werbung_nach_claude_eine_zeile_mit_marke(b):  # #357, PO-Entscheid Frage 2
-    speicher, alt = b
-    u = next(x for x in alt["persoenlich_neu"]["unterhaltungen"] if x["art"] == "direkt" and x["id"] in _sichtbar(speicher, [x]))
+def test_werbung_nach_claude_steht_in_der_sammelzeile_mit_marke_und_doch_persoenlich_holt_sie_zurueck(b):  # #448 (ersetzt #357)
+    speicher, _ = b
+    u = {"id": _fremd(speicher)}  # eine direkte Mail eines Anbieters
     _bewerten(speicher, u["id"], "rundschreiben")
     o = speicher.bereiche(anzahl=200)["ordnung"]
-    assert u["id"] not in _ids(o["sammel"])
-    zeile = next(z for z in o["uebrige"]["unterhaltungen"] + o["braucht_dich"]["unterhaltungen"] if z["id"] == u["id"])
+    zeile = next(z for z in o["sammel"]["unterhaltungen"] if z["id"] == u["id"])
     assert zeile["werbung_claude"] is True
-    assert next(z for z in o["neueste"]["unterhaltungen"] if z["id"] == u["id"])["einordnung"] == "sammel_claude"
+    assert u["id"] not in {z["id"] for z in o["neueste"]["unterhaltungen"]}  # die Sammelzeile steht unten, nicht in der Liste
+    speicher.handgriff("doch_persoenlich", u["id"])
+    o = speicher.bereiche(anzahl=200)["ordnung"]
+    assert u["id"] not in _ids(o["sammel"]) and u["id"] in {z["id"] for z in o["neueste"]["unterhaltungen"]}
