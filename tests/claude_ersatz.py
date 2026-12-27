@@ -18,7 +18,7 @@ import urllib.request
 
 ERLAUBT = ",".join("mcp__inbox__" + w for w in (
     "bewertung_lesen", "bewertung_schreiben", "akten_liste", "akten_suchen", "akte_lesen", "extrakt_schreiben", "akte_schreiben",
-    "vorgang_anlegen", "vorgang_zuordnen", "vorgang_punkte_lesen", "vorgang_punkt_schreiben", "nachricht_lesen"))
+    "vorgang_anlegen", "vorgang_zuordnen", "vorgang_zustand_setzen", "vorgang_erledigt_fragen", "vorgang_punkte_lesen", "vorgang_punkt_schreiben", "nachricht_lesen"))
 NACHHOLEN = "mcp__inbox__antwort_vorbereiten,mcp__inbox__antwort_entwerfen"  # Entwurf für den Bestand (#342): nur diese beiden
 ERLAUBT_EINZEL = ERLAUBT + ",mcp__inbox__antwort_vorbereiten,mcp__inbox__antwort_entwerfen"  # Entwurf vorab (#294): der Einzellauf
 HINWEIS = ",".join("mcp__inbox__" + w for w in (  # Hinweis des Betreibers (#353)

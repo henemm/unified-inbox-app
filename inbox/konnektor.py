@@ -452,6 +452,10 @@ def _vorgang_zeilen(speicher: Speicher, unterhaltung: int, sprache: str) -> tupl
     Unterhaltungen, je mit Unterhaltung und Kanal. Ohne Vorgang nichts."""
     t = lambda schluessel, **angaben: texte.text(sprache, schluessel, **angaben)  # noqa: E731
     zeilen, geliefert, personen = [], {"unterhaltungen": [], "nachrichten": [], "personen": []}, []
+    for z in speicher.vorgang_zustaende_der_unterhaltung(unterhaltung, fuer_claude=True):  # Zustand, auch wenn der Vorgang nur diesen Verlauf hat (#419)
+        zeilen.append(_zeile(t("konnektor.bewertung.vorgang_zustand", vorgang=z["id"], name=_kopf(z["name"]), zustand=t("konnektor.zustand." + z["zustand"]),
+                               seit=z["seit"][:10], wer=t("konnektor.zustand.wer." + z["wer"]), regel=t("konnektor.zustand." + z["regel"])),
+                             *([t("konnektor.bewertung.vorgang_frage")] if z["frage"] else [])))
     for v in speicher.vorgang_kontext(unterhaltung, fuer_claude=True):
         zeilen.append(_zeile(t("konnektor.bewertung.vorgang", name=_kopf(v["name"]), nummern=", ".join(str(n) for n in v["unterhaltungen"])),
                              t("konnektor.bewertung.vorgang_stand." + v["stand"])))
@@ -764,6 +768,16 @@ def vorgang_zuordnen(speicher: Speicher, e: dict, sprache: str) -> tuple[str, di
     return texte.text(sprache, "konnektor.zuordnung.geschrieben", nachricht=z["nachricht"], vorgang=z["vorgang"]), {"nachrichten": z["belege"]}
 
 
+def vorgang_zustand_setzen(speicher: Speicher, e: dict, sprache: str) -> tuple[str, dict]:
+    z = speicher.vorgang_zustand_setzen(e["vorgang"], e["zustand"], e["belege"], e["grund"], e.get("bis"))
+    return texte.text(sprache, "konnektor.zustand.geschrieben", vorgang=e["vorgang"], zustand=texte.text(sprache, "konnektor.zustand." + z["zustand"])), {"nachrichten": z["belege"]}
+
+
+def vorgang_erledigt_fragen(speicher: Speicher, e: dict, sprache: str) -> tuple[str, dict]:
+    f = speicher.vorgang_erledigt_fragen(e["vorgang"], e["belege"], e["grund"])
+    return texte.text(sprache, "konnektor.erledigt.gefragt", vorgang=f["vorgang"]), {"nachrichten": f["belege"]}
+
+
 BELEGE_JE_VORGANG = 3  # so viele Belegnummern nennt vorgaenge_doppelte_lesen je Vorgang
 
 
@@ -902,6 +916,11 @@ WERKZEUGE = {
                                                                               ("name", "belege")), vorgang_anlegen),
     "vorgang_zuordnen": Werkzeug("konnektor.werkzeug.vorgang_zuordnen", _schema({
         "vorgang": _NUMMER, "nachricht": _NUMMER, "grund": _TEXT, "belege": _BELEGE}, ("vorgang", "nachricht", "grund", "belege")), vorgang_zuordnen),
+    "vorgang_zustand_setzen": Werkzeug("konnektor.werkzeug.vorgang_zustand_setzen", _schema({
+        "vorgang": _NUMMER, "zustand": {"type": "string", "enum": ["du", "andere", "ruht"]}, "grund": _TEXT, "belege": _BELEGE, "bis": _TEXT},
+        ("vorgang", "zustand", "grund", "belege")), vorgang_zustand_setzen),
+    "vorgang_erledigt_fragen": Werkzeug("konnektor.werkzeug.vorgang_erledigt_fragen", _schema({
+        "vorgang": _NUMMER, "grund": _TEXT, "belege": _BELEGE}, ("vorgang", "grund", "belege")), vorgang_erledigt_fragen),
     "akte_schreiben": Werkzeug("konnektor.werkzeug.akte_schreiben", _schema({
         "art": _AKTE_ART, "gegenstand": _NUMMER, "text": _TEXT, "belege": _BELEGE_ODER_HINWEIS, "hinweis": _NUMMER},
         ("art", "gegenstand", "text", "belege")), akte_schreiben),

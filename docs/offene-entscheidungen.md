@@ -241,3 +241,8 @@ Entschieden am 26.12.2026 (Tech Lead, mit Zustimmung des Betreibers zum eigenen 
 - **Warum:** Die Zeile trägt das Zeichen dieses Kanals; ein Filter, der eine Zeile mit anderem Zeichen zeigt, wäre verwirrend. Es bleibt eine Zeile je Person.
 - **Nicht gewählt:** Filter nach jedem Kanal des Verlaufs (die Zeile erschiene unter mehreren Kanälen mit abweichendem Zeichen).
 - **Umkehrbar:** Ja; nur der Filter in `eingang`, `bereiche`, `ausgeblendet` wäre anzupassen.
+
+- **Entscheidung (#419, 27.12.2026):** Eine Wahl des Betreibers („du bist dran“ oder „andere sind dran“) gilt, bis er sie ändert oder bis nach ihr eine zählende Nachricht in den Vorgang kommt; dann gilt wieder die feste Regel und Claude darf neu setzen. „Ruht bis“ gilt bis zum Tag, danach die Regel. Zum Vorgang zählen für die Regel auch die übrigen Nachrichten seiner Mail-Fäden (Chats nur, was im Vorgang steht), damit eine Antwort im selben Faden sofort zählt, ohne auf den nächsten Lauf von Claude zu warten.
+- **Warum:** „Seine Wahl gilt“ ohne Ende würde eine Antwort verdecken (der Betreiber wählt „andere sind dran“, die Antwort kommt, und die Zeile bliebe bei „andere“); das wäre eine verpasste Nachricht. Mit dem Ablauf bleibt die Wahl so lange, wie sie stimmen kann.
+- **Nicht gewählt:** Eine Wahl, die ewig gilt (verdeckt neue Nachrichten); Zählen nur der Nachrichten, die Claude dem Vorgang zugeordnet hat (die Regel wäre bis zum nächsten Lauf blind).
+- **Umkehrbar:** Ja; nur `Speicher.vorgang_zustand` und `_zustand_nachrichten` wären anzupassen.
