@@ -1,0 +1,158 @@
+<!DOCTYPE html><html lang="de"><head><meta charset="utf-8"><title>Entwurf #361 Personen zusammenführen</title><style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:#d9ddd6;font:15px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif;color:#1A2521;padding:24px;width:2080px}
+h1.blatt{font-size:22px;margin:0 0 4px}
+p.blatt{color:#4C5752;margin:0 0 18px;max-width:1500px}
+.reihe{display:grid;grid-template-columns:660px 660px 660px;gap:24px;margin:0 0 34px;align-items:start}
+.titelzeile{font:700 14px system-ui;color:#1A2521;margin:0 0 8px}
+.titelzeile small{font-weight:500;color:#4C5752}
+.frame{background:#F2F4F0;box-shadow:0 2px 10px rgba(0,0,0,.12);padding:26px 22px 22px;min-height:200px}
+.frame img{display:block;width:100%}
+.frame.bild{padding:0;background:#F2F4F0}
+h2{font-size:27px;font-weight:700;margin:0 0 14px}
+.zurueck{color:#1F6F5B;font-weight:600;font-size:15px;margin:0 0 8px}
+h3{font-size:14px;font-weight:700;color:#1A2521;margin:18px 2px 8px}
+.karte{background:#fff;border:1px solid #D3D9D0;border-radius:14px;padding:14px 14px;margin:0 0 10px}
+.karte b{font-weight:700}
+.u{text-decoration:underline;font-weight:700}
+.neben{display:block;font-size:14px;color:#2b3631;margin:2px 0}
+.grund{font-size:14px;color:#2b3631;margin:6px 0 0}
+.claude{background:#f4f8f6;border-left:3px solid #1F6F5B;border-radius:8px;padding:8px 10px;margin:10px 0 0;font-size:14px}
+.claude:before{content:"✦ ";color:#1F6F5B}
+.belege{font-size:13px;margin:6px 0 0}
+.belege a{color:#1F6F5B;font-weight:600;text-decoration:none;margin-right:12px}
+.knoepfe{display:flex;gap:8px;margin:12px 0 0}
+.knopf{flex:1;border:1px solid #D3D9D0;border-radius:12px;background:#fff;font:700 15px system-ui;padding:11px;text-align:center;color:#1A2521}
+.knopf.haupt{background:#1F6F5B;color:#fff;border-color:#1F6F5B}
+.knopf.klein{flex:0 0 auto;padding:7px 12px;color:#1F6F5B;font-size:14px}
+.zeile{background:#fff;border:1px solid #D3D9D0;border-radius:14px;padding:11px 14px;margin:0 0 8px;display:flex;justify-content:space-between;align-items:center;gap:10px}
+.zeile small{display:block;font-size:13px;color:#4C5752}
+.pfeil{color:#1F6F5B;font-weight:700}
+.marke{font-size:12px;font-weight:600;border-radius:8px;padding:1px 7px;background:#E3EFEA;color:#1F6F5B;margin-left:6px;white-space:nowrap}
+.kennung{display:flex;justify-content:space-between;align-items:center;padding:5px 0;font-size:15px}
+.herkunft{font-size:12.5px;color:#4C5752;display:block}
+.zusammen{background:#E3EFEA;border:1px solid #1F6F5B;border-radius:14px;padding:14px;margin:0 0 10px}
+.zusammen .kopf{font-weight:700;margin:0 0 4px}
+.zusammen .kopf:before{content:"✦ ";color:#1F6F5B}
+.zusammen.regel .kopf:before{content:""}
+.leise{font-size:12.5px;color:#4C5752;margin:8px 0 0}
+.bestaetigt{background:#fff;border:1px solid #D3D9D0;border-radius:14px;padding:12px 14px;font-size:14px}
+.bestaetigt b{color:#1F6F5B}
+.zu{background:#fff;border:1px dashed #b9cdc4;border-radius:14px;padding:10px 14px;color:#4C5752;font-size:14px;display:flex;justify-content:space-between}
+.hinweis{background:#fbe9c8;color:#7a4b00;border-radius:10px;padding:8px 10px;font-size:13px;margin:0 0 12px}
+.punkte{font-size:13.5px;color:#2b3631;margin:10px 0 0;padding-left:18px}
+.punkte li{margin:0 0 3px}
+</style></head><body>
+<h1 class="blatt">#361 Personen zusammenführen: Claude entscheidet sichere Fälle selbst, fragt nur bei Zweifel</h1>
+<p class="blatt">Erfundene Daten (Beispielmonat von Robin Keller). Hell, Rechner, nur die Inhaltsspalte. Links jeweils heute (Bildschirmfoto), Mitte <b>Entwurf A (empfohlen)</b>, rechts <b>Entwurf B (Alternative)</b>. Oben die Seite Personen, darunter eine zusammengeführte Person, unten der Zustand nach „Trennen“.</p>
+
+<!-- Reihe 1: Seite Personen -->
+<div class="reihe">
+ <div><div class="titelzeile">Heute · Seite Personen <small>(jedes Paar ist eine Frage an dich)</small></div>
+  <div class="frame bild"><img src="heute-personen-ausschnitt.png" alt="Heute: Seite Personen"></div></div>
+
+ <div><div class="titelzeile">Entwurf A · Seite Personen <small>(nur Zweifelsfälle als Frage, Zusammengeführtes als Liste)</small></div>
+  <div class="frame">
+   <h2>Personen</h2>
+   <h3>Dieselbe Person? · 1</h3>
+   <div class="karte">
+    <b><span class="u">Thomas Becker</span> · <span class="u">Thomas Becker</span></b>
+    <span class="neben">E-Mail t.becker@stadtwerke-lindenau.example</span>
+    <span class="neben">E-Mail thomas.becker@mailpost.example</span>
+    <p class="grund">Warum: Beide tragen denselben Namen.</p>
+    <div class="claude">Claude ist unsicher: Gleicher Name, aber die eine Adresse gehört den Stadtwerken, die andere ist privat, und keine Nachricht verweist auf die andere.</div>
+    <div class="belege"><a>Mail vom 9. Nov. ›</a><a>Mail vom 21. Nov. ›</a></div>
+    <div class="knoepfe"><span class="knopf haupt">Ja, dieselbe Person</span><span class="knopf">Nein</span></div>
+   </div>
+   <h3>Zusammengeführt · letzte 14 Tage · 2</h3>
+   <div class="zeile"><div><b>Svenja Thal</b><span class="marke">✦ von Claude</span><small>LinkedIn und E-Mail · 27. Dez.</small></div><span class="pfeil">›</span></div>
+   <div class="zeile"><div><b>Mehmet Yilmaz</b><span class="marke">nach fester Regel</span><small>E-Mail und WhatsApp · 27. Dez.</small></div><span class="pfeil">›</span></div>
+   <div class="zu"><span>Von Claude als verschieden eingestuft · 4</span><span class="pfeil">Anzeigen ›</span></div>
+   <p class="leise">Diese Zeile nur, wenn Claude auch sicher Verschiedenes zur Seite legen darf (offene Frage).</p>
+   <h3>Alle</h3>
+   <div class="zeile"><div><b>Ida Sommer</b><small>zuletzt 29. Nov. · iMessage, E-Mail, Signal</small></div></div>
+  </div></div>
+
+ <div><div class="titelzeile">Entwurf B · Seite Personen <small>(Zweifel wie A, Zusammengeführtes nur als Marke in der Liste)</small></div>
+  <div class="frame">
+   <h2>Personen</h2>
+   <h3>Dieselbe Person? · 1</h3>
+   <div class="karte">
+    <b><span class="u">Thomas Becker</span> · <span class="u">Thomas Becker</span></b>
+    <span class="neben">E-Mail t.becker@stadtwerke-lindenau.example</span>
+    <span class="neben">E-Mail thomas.becker@mailpost.example</span>
+    <p class="grund">Warum: Beide tragen denselben Namen.</p>
+    <div class="claude">Claude ist unsicher: Gleicher Name, aber die eine Adresse gehört den Stadtwerken, die andere ist privat, und keine Nachricht verweist auf die andere.</div>
+    <div class="belege"><a>Mail vom 9. Nov. ›</a><a>Mail vom 21. Nov. ›</a></div>
+    <div class="knoepfe"><span class="knopf haupt">Ja, dieselbe Person</span><span class="knopf">Nein</span></div>
+   </div>
+   <h3>Alle</h3>
+   <div class="zeile"><div><b>Ida Sommer</b><small>zuletzt 29. Nov. · iMessage, E-Mail, Signal</small></div></div>
+   <div class="zeile"><div><b>Svenja Thal</b><span class="marke">✦ zusammengeführt</span><small>zuletzt 18. Nov. · LinkedIn, E-Mail</small></div></div>
+   <div class="zeile"><div><b>Karin Oswald</b><small>zuletzt 15. Nov. · E-Mail</small></div></div>
+   <div class="zeile"><div><b>Mehmet Yilmaz</b><span class="marke">zusammengeführt</span><small>zuletzt 13. Nov. · E-Mail, WhatsApp</small></div></div>
+   <p class="leise">Die Marke steht 14 Tage. Was Claude als verschieden eingestuft hat, erscheint hier nicht.</p>
+  </div></div>
+</div>
+
+<!-- Reihe 2: Person -->
+<div class="reihe">
+ <div><div class="titelzeile">Heute · zusammengeführte Person <small>(kein Hinweis, „Trennen“ scheitert bei der dazugekommenen Nummer)</small></div>
+  <div class="frame bild"><img src="heute-person-ausschnitt.png" alt="Heute: Person mit Kennungen"></div></div>
+
+ <div><div class="titelzeile">Entwurf A · Person <small>(eigener Kasten „Zusammengeführt“ über den Kennungen)</small></div>
+  <div class="frame">
+   <p class="zurueck">‹ Personen</p>
+   <h2>Svenja Thal</h2>
+   <div class="zusammen">
+    <p class="kopf">Von Claude zusammengeführt am 27. Dez.</p>
+    <p class="grund">Warum: In der Mail vom 4. Nov. schreibt Svenja Thal „wie auf LinkedIn besprochen“ und schickt die Statik zum Projekt Lindenhof, um die es auf LinkedIn ging.</p>
+    <div class="belege"><a>LinkedIn 2. Nov. ›</a><a>Mail vom 4. Nov. ›</a></div>
+    <div class="knoepfe"><span class="knopf klein">Trennen</span></div>
+    <p class="leise">Trennen stellt beide Personen wieder her. Dieses Paar wird danach nicht wieder vorgeschlagen.</p>
+   </div>
+   <h3>Kennungen</h3>
+   <div class="karte">
+    <div class="kennung"><span>LinkedIn: svenja-thal-erfunden</span></div>
+    <div class="kennung"><span>E-Mail: svenja.thal@thal-statik.example</span></div>
+   </div>
+   <h3>Zum Vergleich: nach fester Regel</h3>
+   <div class="zusammen regel">
+    <p class="kopf">Automatisch zusammengeführt am 27. Dez.</p>
+    <p class="grund">Warum: Gleicher Name, und die Signatur der Mail vom 3. Nov. nennt die WhatsApp-Nummer.</p>
+    <div class="belege"><a>Mail vom 3. Nov. ›</a></div>
+    <div class="knoepfe"><span class="knopf klein">Trennen</span></div>
+   </div>
+  </div></div>
+
+ <div><div class="titelzeile">Entwurf B · Person <small>(Herkunft direkt an der Kennung)</small></div>
+  <div class="frame">
+   <p class="zurueck">‹ Personen</p>
+   <h2>Svenja Thal</h2>
+   <h3>Kennungen</h3>
+   <div class="karte">
+    <div class="kennung"><span>LinkedIn: svenja-thal-erfunden</span></div>
+    <div class="kennung"><span>E-Mail: svenja.thal@thal-statik.example<span class="herkunft">✦ kam am 27. Dez. durch Claude dazu · <a style="color:#1F6F5B;font-weight:600">Warum ›</a></span></span><span class="knopf klein">Trennen</span></div>
+   </div>
+   <div class="claude">In der Mail vom 4. Nov. schreibt Svenja Thal „wie auf LinkedIn besprochen“ und schickt die Statik zum Projekt Lindenhof, um die es auf LinkedIn ging.</div>
+   <div class="belege"><a>LinkedIn 2. Nov. ›</a><a>Mail vom 4. Nov. ›</a></div>
+   <p class="leise">Der Grund klappt erst auf Tipp auf „Warum“ auf (hier offen gezeigt).</p>
+  </div></div>
+</div>
+
+<!-- Reihe 3: nach Trennen -->
+<div class="reihe">
+ <div><div class="titelzeile">Heute · nach „Trennen“ an der Nummer</div>
+  <div class="frame"><div class="hinweis">Diese Adresse oder Nummer kam durch eine Zusammenführung dazu. Bitte die Zusammenführung zurücknehmen.</div>
+  <p class="leise" style="margin:0">Einen Knopf dafür gibt es heute nicht in der Web-App.</p></div></div>
+ <div><div class="titelzeile">Entwurf A und B · nach „Trennen“</div>
+  <div class="frame"><div class="bestaetigt"><b>Getrennt.</b> Svenja Thal (LinkedIn) und Svenja Thal (E-Mail) sind wieder zwei Personen. Dieses Paar wird nicht wieder vorgeschlagen.</div>
+  <ul class="punkte"><li>Claude führt dieses Paar nie wieder zusammen und schlägt es nicht wieder vor.</li><li>Notiz, Merkmale, Akten und „Woher du sie kennst“ gehen zurück wie vor dem Zusammenführen.</li></ul></div></div>
+ <div><div class="titelzeile">Was Claude selbst entscheidet</div>
+  <div class="frame"><ul class="punkte" style="margin:0">
+   <li><b>Feste Regel, ohne Claude:</b> gleicher Name und ein harter Beleg (die eine nennt Adresse oder LinkedIn-Profil der anderen in einer eigenen Nachricht, oder gleiche Firmenadresse mit dem Namen darin).</li>
+   <li><b>Claude:</b> wägt die übrigen Paare ab und führt nur zusammen, wenn sich Belege aus beiden Unterhaltungen finden; sonst bleibt es eine Frage an dich, mit Claudes Begründung.</li>
+   <li>Nie bei „Nicht für Claude“, nie bei einem Paar, das du schon getrennt oder abgelehnt hast, nie bei verschiedenen Namen.</li>
+  </ul></div></div>
+</div>
+</body></html>

@@ -2337,8 +2337,10 @@ function seitePerson(id) {
           ...offen.map(([u, zeichen]) => karte(el('p', {}, el('span', { class: 'marke', text: zeichen }), ' ',
             (u.titel || t('web.eingang.ohne_titel')) + ', ' + fmt(t('web.person.seit'), { wann: wann(u.letzte_zeit) })))));
       }
+      // Kam die Kennung mit einer Zusammenführung, nimmt „Trennen“ diese zurück (#361); sonst löst es nur die Kennung.
+      const mit = (k) => (p.zusammengefuehrt ?? []).find((m) => m.kennungen.some((x) => x.art === k.art && x.wert === k.wert));
       const kennungen = p.kennungen.map((k) => el('p', { class: 'kennung' }, el('span', { text: kennungName(k.art) + ': ' + k.wert }),
-        ...(p.kennungen.length > 1 ? [el('span', {}, trennen(k))] : [])));  // in einer Hülle: gesperrt bleibt der Zeilenabstand gleich (WebKit)
+        ...(p.kennungen.length > 1 ? [el('span', {}, trennen(k, mit(k), p.name))] : [])));  // in einer Hülle: gesperrt bleibt der Zeilenabstand gleich (WebKit)
       teile.push(el('h2', { text: t('web.person.kennungen') }), karte(...kennungen));
       const k = p.kontakt;
       const art = zuletzt.unterhaltungen[0]?.konto.kanal;
@@ -2355,15 +2357,21 @@ function seitePerson(id) {
     }
   }
 
-  function trennen(k) {
+  function trennen(k, zusammenfuehrung, name) {
     const b = el('button', { type: 'button', class: 'knopf', text: t('web.person.trennen'), 'aria-label': t('web.person.trennen') + ': ' + kennungName(k.art) + ' ' + k.wert });
     b.addEventListener('click', async () => {
       b.disabled = true;
       try {
-        await senden('/api/personen/' + id + '/trennen', { art: k.art, wert: k.wert });
-        laden();
-      } catch {
-        fehler.fehler(t('web.fehler'));
+        if (!zusammenfuehrung) {
+          await senden('/api/personen/' + id + '/trennen', { art: k.art, wert: k.wert });
+          laden();
+          return;
+        }
+        await senden('/api/zusammenfuehrungen/' + zusammenfuehrung.id + '/zuruecknehmen', {});
+        await laden();
+        fehler.erledigt(fmt(t('web.person.getrennt'), { a: name, b: zusammenfuehrung.person.name }));
+      } catch (e) {
+        fehler.fehler(e.meldung || t('web.fehler'));
         b.disabled = false;
       }
     });
