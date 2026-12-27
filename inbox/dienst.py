@@ -880,6 +880,12 @@ async def person_trennen(anfrage: web.Request) -> web.Response:
     return _antwort(anfrage.app[SPEICHER].kennung_loesen(_nummer(anfrage), daten))
 
 
+async def zusammenfuehrung_zuruecknehmen(anfrage: web.Request) -> web.Response:
+    """„Trennen“ an einer Kennung, die mit einer Zusammenführung kam (#361): beide Personen wie vorher, das Paar kommt nie wieder."""
+    await _koerper(anfrage, set())
+    return _antwort(anfrage.app[SPEICHER].zusammenfuehrung_zuruecknehmen(_nummer(anfrage)))
+
+
 async def person_vergessen(anfrage: web.Request) -> web.Response:
     """Unumkehrbar; die Rückfrage stellt die Seite. Schreibend, also gilt der Schutz gegen fremde Seiten (Origin) wie überall."""
     await _koerper(anfrage, set())
@@ -1248,7 +1254,7 @@ def app_bauen(einstellungen: Einstellungen, speicher: Speicher | None = None, ve
                           ("/api/entwuerfe/{id}/verwerfen", entwurf_verwerfen), ("/api/entwuerfe/{id}/senden", entwurf_senden)):
         app.router.add_post(pfad, handler, expect_handler=_erwartung)
     for pfad, handler in (("/api/vorschlaege/{id}/annehmen", vorschlag_annehmen), ("/api/vorschlaege/{id}/verwerfen", vorschlag_verwerfen),
-                          ("/api/personen/{id}/aendern", person_aendern), ("/api/personen/{id}/notiz", person_notiz), ("/api/personen/{id}/woher", person_woher), ("/api/zusagen/{id}/erledigt", zusage_abhaken), ("/api/personen/{id}/trennen", person_trennen), ("/api/personen/{id}/vergessen", person_vergessen),
+                          ("/api/personen/{id}/aendern", person_aendern), ("/api/personen/{id}/notiz", person_notiz), ("/api/personen/{id}/woher", person_woher), ("/api/zusagen/{id}/erledigt", zusage_abhaken), ("/api/personen/{id}/trennen", person_trennen), ("/api/zusammenfuehrungen/{id}/zuruecknehmen", zusammenfuehrung_zuruecknehmen), ("/api/personen/{id}/vergessen", person_vergessen),
                           ("/api/personen/{id}/linkedin/passt", linkedin_passt), ("/api/personen/{id}/linkedin/falsch", linkedin_falsch),
                           ("/api/personen/{id}/nachschlagen", nachschlagen_anstossen), ("/api/personen/{id}/nachschlagen/passt", nachschlagen_passt),
                           ("/api/personen/{id}/nachschlagen/falsch", nachschlagen_falsch),

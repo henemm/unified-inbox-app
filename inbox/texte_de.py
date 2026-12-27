@@ -703,6 +703,7 @@ TEXTE = {
     "web.person.offen": "Offen",
     "web.person.kennungen": "Kennungen",
     "web.person.trennen": "Trennen",
+    "web.person.getrennt": "Getrennt. {a} und {b} sind wieder zwei Personen. Dieses Paar wird nicht wieder vorgeschlagen.",
     "web.person.kontakt": "Kontakt",
     "web.person.zuletzt": "Zuletzt {wann} per {kanal}",
     "web.person.erster": "Erster Kontakt: {monat}, {n} Unterhaltungen",

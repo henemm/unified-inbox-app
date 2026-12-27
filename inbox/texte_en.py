@@ -703,6 +703,7 @@ TEXTE = {
     "web.person.offen": "Open",
     "web.person.kennungen": "Identifiers",
     "web.person.trennen": "Separate",
+    "web.person.getrennt": "Separated. {a} and {b} are two people again. This pair won't be suggested again.",
     "web.person.kontakt": "Contact",
     "web.person.zuletzt": "Last {wann} by {kanal}",
     "web.person.erster": "First contact: {monat}, {n} conversations",

@@ -1253,7 +1253,7 @@ class Speicher:
         anzahl = self.db.execute("SELECT COUNT(*)" + von_u + _MIT_PERSON + claude, (nummer,)).fetchone()[0]
         jetzt = _jetzt()
         aufgegangen = self.db.execute(
-            "SELECT m.id, m.am, q.id AS person_id, q.name FROM zusammenfuehrungen m JOIN personen q ON q.id = m.quelle_id"
+            "SELECT m.id, m.am, m.abbild, q.id AS person_id, q.name FROM zusammenfuehrungen m JOIN personen q ON q.id = m.quelle_id"
             " WHERE m.ziel_id = ? AND m.zurueckgenommen_am = '' ORDER BY m.id", (nummer,)).fetchall()
         return {**self._person_aus(z, fuer_claude), **({} if fuer_claude else {"sofort_melden": z["sofort_melden"] is not None}),
                 "kontakt": {"erster": min(zeiten) if zeiten else None, "letzter": max(zeiten) if zeiten else None,
@@ -1261,12 +1261,20 @@ class Speicher:
                 "woher": self._woher(nummer, fuer_claude),
                 "offen": {welche: sum(1 for _ in self._offen_zeilen(welche, nummer, jetzt, None, fuer_claude))
                           for welche in ("wartet_auf_mich", "ich_warte")},
-                "zusammengefuehrt": [] if fuer_claude else [{"id": m["id"], "am": m["am"], "person": {"id": m["person_id"], "name": m["name"]}}
-                                                            for m in aufgegangen],
+                "zusammengefuehrt": [] if fuer_claude else [{"id": m["id"], "am": m["am"], "person": {"id": m["person_id"], "name": m["name"]},
+                                                             "kennungen": self._mitgekommen(nummer, m["abbild"])} for m in aufgegangen],
                 "vorschlaege": len(self.vorschlaege(person=nummer, fuer_claude=fuer_claude)),
                 "linkedin": self._linkedin(z, fuer_claude), **self._nachgeschlagen(z, fuer_claude),
                 **({} if fuer_claude else {"eintraege": self.eintraege(person=nummer),
                                            "zusammenfassungen": self._zusammenfassungen(nummer)})}
+
+    def _mitgekommen(self, person_id: int, abbild: str) -> list[dict]:
+        """Die Kennungen, die mit einer Zusammenführung kamen und noch bei der Person sind: Trennen an einer davon nimmt die
+        Zusammenführung zurück (#361)."""
+        nummern = [k[0] for k in json.loads(abbild)["kennungen"]]
+        return [dict(k) for k in self.db.execute(
+            "SELECT art, wert FROM kennungen WHERE person_id = ? AND id IN (" + ",".join("?" * len(nummern)) + ") ORDER BY art, wert",
+            (person_id, *nummern))] if nummern else []
 
     def _kontakt_nachricht(self, person_id: int, fuer_claude: bool, neueste: bool = False) -> dict | None:
         """Die älteste (oder neueste) Nachricht, die eine Person betrifft, mit derselben Abgrenzung wie `kontakt`: direkte
