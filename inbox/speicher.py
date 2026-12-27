@@ -5520,7 +5520,7 @@ class Speicher:
 
     def entwurf_nachholen_offen(self, jetzt: str, anzahl: int) -> list[dict]:
         """Mails, für die der Eingangslauf nachträglich einen Entwurf anlegen soll, neueste zuerst: die geltende Bewertung sagt
-        „du bist am Zug“ und deckt die letzte Nachricht der Unterhaltung ab, die letzte Nachricht ist eine eingehende Mail einer
+        „du bist am Zug“ und deckt die Nachrichten der Unterhaltung ab, die jüngste eingehende (nach Zeitpunkt) ist eine Mail ohne spätere eigene Antwort einer
         persönlichen Unterhaltung (kein Chat, kein automatischer Absender) und Claude darf sie sehen; es gibt noch keinen Entwurf von
         Claude dazu (auch keinen verworfenen: was der Betreiber verwarf, legt Claude nicht neu an). Mails, die zuletzt versucht
         wurden (Abstand) oder die Höchstzahl der Versuche erreicht haben, fehlen. Höchstens `anzahl`, und nie mehr, als das
@@ -5530,10 +5530,13 @@ class Speicher:
             return []
         sql = ("SELECT u.id AS unterhaltung, n.id AS nachricht, kn.art AS von_art, kn.wert AS von_wert FROM bewertungen b"
                " JOIN unterhaltungen u ON u.id = b.unterhaltung_id JOIN konten k ON k.id = u.konto_id"
-               " JOIN nachrichten n ON n.id = (SELECT MAX(id) FROM nachrichten WHERE unterhaltung_id = u.id)"
+               # Maßgeblich ist der Zeitpunkt, nicht die Nummer: Die Nummern folgen der Aufnahme (Erstimport), nicht der Zeit.
+               " JOIN nachrichten n ON n.id = (SELECT id FROM nachrichten WHERE unterhaltung_id = u.id AND richtung = 'eingehend'"
+               " ORDER BY zeit DESC, id DESC LIMIT 1)"
                " LEFT JOIN kennungen kn ON kn.id = n.absender_id"
                " WHERE b.stand = 'gilt' AND json_extract(b.antwort, '$.am_zug') = 'du' AND u.art = 'direkt' AND k.kanal = 'mail'"
-               " AND n.richtung = 'eingehend' AND b.bis_nachricht >= n.id"
+               " AND b.bis_nachricht >= (SELECT MAX(id) FROM nachrichten WHERE unterhaltung_id = u.id)"
+               " AND NOT EXISTS (SELECT 1 FROM nachrichten a WHERE a.unterhaltung_id = u.id AND a.richtung = 'ausgehend' AND a.zeit > n.zeit)"
                " AND NOT EXISTS (SELECT 1 FROM entwuerfe e WHERE e.nachricht_id = n.id AND e.herkunft = 'claude')" + _FUER_CLAUDE +
                " ORDER BY n.id DESC")
         ergebnis = []
