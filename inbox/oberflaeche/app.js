@@ -1744,35 +1744,67 @@ function seitePersonen() {
   const feld = el('input', { type: 'search', id: 'personen-suche', 'aria-label': t('web.personen.suchen'), placeholder: t('web.personen.suchen'), autocomplete: 'off' });
   const vorschlaege = el('section', { class: 'vorschlaege', hidden: '' });
   const zusammen = el('section', { class: 'zusammengefuehrt', hidden: '' });
+  const verschieden = el('section', { class: 'verschieden', hidden: '' });
+  let verschiedenOffen = false;  // die Liste „verschieden“ ist nur ein Rückweg und bleibt zugeklappt, bis der Betreiber sie öffnet (#389)
   const alle = el('h2', { text: t('web.personen.alle'), hidden: '' });
   const liste = el('ul', { class: 'personenliste' });
   const leer = versteckt(leerstelle(t('web.eingang.leer')));
   const fehler = ort();
   let nummer = 0;
 
+  const dedupe = (belege) => [...new Map(belege.map((b) => [b.id, b])).values()];
+
+  function belegVerweise(belege) {
+    return belege.length ? el('p', { class: 'belege' }, ...belege.map((b) => el('a', { class: 'verweis', href: '#/unterhaltung/' + b.unterhaltung,
+      text: fmt(t('web.beleg.vom'), { art: t(b.kanal === 'mail' ? 'web.beleg.mail' : 'web.beleg.nachricht'), wann: gelerntTag(b.zeit) }) }))) : null;
+  }
+
+  function entscheidenKnopf(v, aktion, text, haupt) {
+    const k = el('button', { type: 'button', class: 'knopf', text });
+    if (haupt) k.classList.add('haupt');
+    k.addEventListener('click', async () => {
+      k.disabled = true;
+      try {
+        await senden('/api/vorschlaege/' + v.id + '/' + aktion, {});
+        laden();
+      } catch {
+        fehler.fehler(t('web.fehler'));
+        k.disabled = false;
+      }
+    });
+    return k;
+  }
+
+  // Zugeklappt: nur eine Zeile. Aufgeklappt je Paar Claudes Begründung und „Doch dieselbe Person“; ein „Nein“ gibt es hier nicht.
+  function verschiedenKarte(v) {
+    const [a, b] = v.personen;
+    return el('div', { class: 'karte' }, el('b', {}, personLink(a, a.name), ' · ', personLink(b, b.name)),
+      ...[...a.kennungen, ...b.kennungen].map((k) => el('small', { class: 'nebenzeile', text: kennungName(k.art) + ' ' + k.wert })),
+      ...(v.urteil_text ? [el('p', { class: 'grund', text: v.urteil_text })] : []), ...[belegVerweise(v.belege_verweise ?? [])].filter(Boolean),
+      el('div', { class: 'knoepfe' }, entscheidenKnopf(v, 'annehmen', t('web.personen.doch'), false)));
+  }
+
+  function verschiedenZeigen(liste) {
+    verschieden.hidden = liste.length === 0;
+    const zu = el('button', { type: 'button', class: 'zu', 'aria-expanded': String(verschiedenOffen),
+      text: fmt(t('web.personen.verschieden'), { n: liste.length }) + ' ' + t('web.personen.anzeigen') });
+    zu.addEventListener('click', () => { verschiedenOffen = !verschiedenOffen; verschiedenZeigen(liste); });
+    verschieden.replaceChildren(...(liste.length ? [zu, ...(verschiedenOffen ? liste.map(verschiedenKarte) : [])] : []));
+  }
+
   function vorschlag(v) {
     const [a, b] = v.personen;
     // Je Grund ein Satz „Warum: …“; bei Claude dessen eigener Text (bleibt Text).
     const warum = v.gruende.map((g) => el('p', { class: 'grund', text: t('web.personen.warum') + ' '
       + (g.grund === 'claude' && g.text ? g.text : t('web.personen.grund.' + g.grund)) }));
+    // Zweifel: Claudes Begründung und die Belege, auf die sie sich stützt (#389); entschieden wird weiter vom Betreiber.
+    const zweifel = v.gruende.find((g) => g.urteil === 'zweifel' && g.urteil_text);
     const karte = el('div', { class: 'karte' }, el('b', {}, personLink(a, a.name), ' · ', personLink(b, b.name)),
-      ...[...a.kennungen, ...b.kennungen].map((k) => el('small', { class: 'nebenzeile', text: kennungName(k.art) + ' ' + k.wert })), ...warum);
-    const entscheiden = (aktion, text, haupt) => {
-      const k = el('button', { type: 'button', class: 'knopf', text });
-      if (haupt) k.classList.add('haupt');
-      k.addEventListener('click', async () => {
-        k.disabled = true;
-        try {
-          await senden('/api/vorschlaege/' + v.id + '/' + aktion, {});
-          laden();
-        } catch {
-          fehler.fehler(t('web.fehler'));
-          k.disabled = false;
-        }
-      });
-      return k;
-    };
-    karte.append(el('div', { class: 'knoepfe' }, entscheiden('annehmen', t('web.personen.ja'), true), entscheiden('verwerfen', t('web.personen.nein'), false)));
+      ...[...a.kennungen, ...b.kennungen].map((k) => el('small', { class: 'nebenzeile', text: kennungName(k.art) + ' ' + k.wert })), ...warum,
+      ...(zweifel ? [el('p', { class: ['grund', 'unsicher'], text: fmt(t('web.personen.unsicher'), { grund: zweifel.urteil_text }) })] : []));
+    const belege = belegVerweise(dedupe(v.gruende.flatMap((g) => g.belege_verweise ?? [])));
+    if (belege) karte.append(belege);
+    karte.append(el('div', { class: 'knoepfe' }, entscheidenKnopf(v, 'annehmen', t('web.personen.ja'), true), entscheidenKnopf(v, 'verwerfen', t('web.personen.nein'), false)));
     return karte;
   }
 
@@ -1793,8 +1825,9 @@ function seitePersonen() {
     const mein = ++nummer;
     const q = feld.value.trim();
     try {
-      const [l, roh, zg] = await Promise.all([holen('/api/personenliste' + (q ? '?q=' + encodeURIComponent(q) : '')),
-        q ? { vorschlaege: [] } : holen('/api/vorschlaege'), q ? { zusammenfuehrungen: [] } : holen('/api/zusammenfuehrungen')]);
+      const [l, roh, zg, vs] = await Promise.all([holen('/api/personenliste' + (q ? '?q=' + encodeURIComponent(q) : '')),
+        q ? { vorschlaege: [] } : holen('/api/vorschlaege'), q ? { zusammenfuehrungen: [] } : holen('/api/zusammenfuehrungen'),
+        q ? { vorschlaege: [] } : holen('/api/vorschlaege?stand=verschieden')]);
       if (mein !== nummer) return;
       // Entschieden wird je Paar: Mehrere Gründe für dasselbe Paar ergeben nur eine Karte.
       const paare = new Map();
@@ -1815,7 +1848,9 @@ function seitePersonen() {
       zusammen.hidden = z.length === 0;
       zusammen.replaceChildren(...(z.length
         ? [el('h2', { text: fmt(t('web.personen.zusammengefuehrt'), { n: z.length }) }), el('ul', { class: 'personenliste' }, ...z.map(zusammenZeile))] : []));
-      alle.hidden = v.vorschlaege.length === 0 && z.length === 0;
+      const gesehen = new Set();  // je Paar eine Zeile, auch wenn mehrere Gründe dazu führten
+      verschiedenZeigen(vs.vorschlaege.filter((x) => { const k = x.personen.map((p) => p.id).sort().join('-'); return !gesehen.has(k) && gesehen.add(k); }));
+      alle.hidden = v.vorschlaege.length === 0 && z.length === 0 && vs.vorschlaege.length === 0;
     } catch {
       if (mein === nummer) fehler.fehler(t('web.fehler'));
     }
@@ -1823,7 +1858,7 @@ function seitePersonen() {
   let warten;
   feld.addEventListener('input', () => { clearTimeout(warten); warten = setTimeout(laden, 200); });
   laden();
-  return el('main', { class: 'personen-seite' }, el('h1', { text: t('web.nav.personen') }), feld, fehler, vorschlaege, zusammen, alle, liste, leer);
+  return el('main', { class: 'personen-seite' }, el('h1', { text: t('web.nav.personen') }), feld, fehler, vorschlaege, zusammen, verschieden, alle, liste, leer);
 }
 
 // „‹ Zurück“ von Unterhaltung, Termin und Person (#99): dorthin, woher man kam (die Seite davor im Weg-Stapel), sonst
@@ -2627,7 +2662,7 @@ function seitePerson(id) {
   // Neueste zuerst; ältere lassen sich erst trennen, wenn die neueren getrennt sind (Abbild „vorher“ stimmt sonst nicht).
   function zusammenKasten(m, name, aelter) {
     const wer = m.wer in { ich: 1, dienst: 1, claude: 1 } ? m.wer : 'dienst';
-    const warum = ['nennt', 'firma', 'zusatzadresse'].includes(m.grund) ? t('web.person.zusammen.grund.' + m.grund) : '';
+    const warum = ['nennt', 'firma', 'zusatzadresse'].includes(m.grund) ? t('web.person.zusammen.grund.' + m.grund) : (wer === 'claude' ? m.text : '');  // bei Claude sein eigener Text (bleibt Text, #389)
     const knopf = trennen(null, m, name);
     if (aelter) knopf.disabled = true;
     return el('div', { class: ['karte', 'zusammen', ...(wer === 'claude' ? ['claude'] : [])] },

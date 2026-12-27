@@ -228,3 +228,62 @@ async def test_zwei_zusammenfuehrungen_erst_die_neuere_trennen(dienst, monat, br
         await kaesten.nth(0).get_by_role("button", name=t("web.person.trennen") + ": ").click()
         await s.wait_for_function("() => document.querySelectorAll('.zusammen').length === 1")
         assert await s.locator(".zusammen").get_by_role("button").is_enabled()
+
+
+def _beleg_von(speicher, person: int) -> int:
+    """Eine Nachricht, die die Person selbst geschrieben hat (Beleg für „dieselbe“)."""
+    return speicher.db.execute("SELECT n.id FROM nachrichten n JOIN kennungen k ON k.id = n.absender_id WHERE k.person_id = ? ORDER BY n.id", (person,)).fetchone()[0]
+
+
+@pytest.mark.parametrize("browser", BROWSER)
+async def test_zweifel_karte_zeigt_claudes_grund_und_belege(dienst, monat, browser):  # #389, Entwurf A
+    speicher, _ = monat
+    mehmet = next(v for v in speicher.vorschlaege(nur_beurteilte=True) if v["belege"])
+    speicher.vorschlag_beurteilen(mehmet["id"], "zweifel", "Gleicher Name, aber nichts Hartes.", mehmet["belege"])
+    async with seite(dienst, browser, angemeldet=True, pfad="/#/personen") as s:
+        await s.wait_for_selector(".vorschlaege .karte")
+        karte = s.locator(".vorschlaege .karte", has_text="Gleicher Name, aber nichts Hartes.")
+        await karte.get_by_text(texte.text("de", "web.personen.unsicher", grund="Gleicher Name, aber nichts Hartes.")).wait_for()
+        assert await karte.locator(".belege a.verweis").count() == len(mehmet["belege"])
+        for b in mehmet["belege_verweise"]:
+            assert await karte.locator(f'.belege a[href="#/unterhaltung/{b["unterhaltung"]}"]').count() >= 1
+        await karte.get_by_role("button", name=t("web.personen.ja")).wait_for()  # die Entscheidung bleibt beim Betreiber
+
+
+@pytest.mark.parametrize("browser", BROWSER)
+async def test_verschieden_liste_zugeklappt_und_doch_dieselbe(dienst, monat, browser):  # #389
+    speicher, _ = monat
+    ida = next(v for v in speicher.vorschlaege(nur_beurteilte=True) if {p["name"] for p in v["personen"]} == {"Ida Sommer", "Wolfgang Sommer"})
+    speicher.vorschlag_beurteilen(ida["id"], "verschieden", "Zwei Menschen, nur der Familienname gleicht sich.", [])
+    assert speicher.vorschlaege(stand="verschieden")
+    async with seite(dienst, browser, angemeldet=True, pfad="/#/personen") as s:
+        liste = s.locator("section.verschieden")
+        zu = liste.get_by_role("button", name=texte.text("de", "web.personen.verschieden", n=1) + " " + t("web.personen.anzeigen"))
+        await zu.wait_for()
+        assert await liste.locator(".karte").count() == 0  # zugeklappt: keine Karte, und der Betreiber wird nicht gefragt
+        assert await s.locator(".vorschlaege .karte", has_text="Ida Sommer").count() == 0
+        await zu.click()
+        karte = liste.locator(".karte")
+        await karte.get_by_text("Zwei Menschen, nur der Familienname gleicht sich.").wait_for()
+        assert await karte.get_by_role("button", name=t("web.personen.nein")).count() == 0
+        verstoesse = [(v["id"], v["help"]) for v in (await axe_modul.Axe().run(s)).response["violations"]]
+        assert not verstoesse, verstoesse
+        await karte.get_by_role("button", name=t("web.personen.doch")).click()
+        await s.wait_for_function("() => !document.querySelector('section.verschieden .karte')")
+    assert not speicher.vorschlaege(stand="verschieden")
+    assert len({p["id"] for p in speicher.personen_liste() if p["name"] in ("Ida Sommer", "Wolfgang Sommer")}) == 1
+
+
+@pytest.mark.parametrize("browser", BROWSER)
+async def test_kasten_zeigt_claudes_grundtext(dienst, monat, browser):  # #389: „Warum“ bei wer=claude
+    speicher, _ = monat
+    paar = next(v for v in speicher.vorschlaege(nur_beurteilte=True) if v["belege"])
+    a, b = (p["id"] for p in paar["personen"])
+    text = "Beide schreiben über dieselbe Lieferung."
+    speicher.vorschlag_beurteilen(paar["id"], "dieselbe", text, [_beleg_von(speicher, a), _beleg_von(speicher, b)])
+    (z,) = speicher.zusammenfuehrungen()
+    assert z["wer"] == "claude"
+    async with seite(dienst, browser, angemeldet=True, pfad=f"/#/personen/{z['person']['id']}") as s:
+        kasten = s.locator(".zusammen")
+        await kasten.get_by_text(t("web.personen.warum") + " " + text).wait_for()
+        assert await kasten.locator(".belege a").count() == 2
