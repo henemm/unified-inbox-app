@@ -35,7 +35,7 @@ from .regeln import Fehler
 from .speicher import Speicher
 
 WERKZEUGE = ("bewertung_lesen", "bewertung_schreiben", "akten_liste", "akten_suchen", "akte_lesen", "extrakt_schreiben", "akte_schreiben",
-             "vorgang_anlegen", "vorgang_zuordnen", "nachricht_lesen",
+             "vorgang_anlegen", "vorgang_zuordnen", "vorgang_punkte_lesen", "vorgang_punkt_schreiben", "nachricht_lesen",
              "antwort_vorbereiten", "antwort_entwerfen")  # die letzten zwei: Entwurf vorab (#294), nur der Einzellauf
 WERKZEUGE_SAMMELN = WERKZEUGE[:2]  # Rundschreiben: nur bewerten, kein Schreiben ins Wissen
 WERKZEUGE_NACHHOLEN = ("antwort_vorbereiten", "antwort_entwerfen")  # Entwurf für den Bestand „du bist am Zug“ (#342): nur lesen und entwerfen
@@ -107,6 +107,10 @@ _WISSEN = (
     "mindestens eine steht schon im Vorgang. Ordne nur zu, was du belegen kannst: dieselbe Sache, derselbe Anhang, dieselbe Zusage, Frage oder "
     "derselbe Termin. Ein gleicher Name, ein ähnliches Wort oder derselbe Absender allein genügt nicht; im Zweifel ordnest du nicht zu. Was der "
     "Betreiber aus einem Vorgang genommen hat, lehnt der Dienst ab; versuche es dann nicht anders. "
+    "Am Vorgang hältst du zwei Listen: „vereinbart“ (Beträge, Termine, Zusagen) und „offen“. Lies sie mit vorgang_punkte_lesen und trage nur "
+    "Neues mit vorgang_punkt_schreiben ein, jeden Punkt mit belege und, wenn es eine gibt, mit frist (JJJJ-MM-TT); einen Punkt, der sich ändert, "
+    "ersetzt du mit punkt, einen erledigten oder hinfälligen schließt du mit punkt, entfaellt true und belege. Was der Betreiber geändert oder "
+    "abgelehnt hat, lehnt der Dienst ab; versuche es dann nicht anders. "
 )
 _PFLEGE = (
     "Du pflegst für den Betreiber einer Unified Inbox das Wissen neu. Die Eingabe ist JSON mit „neuschreiben“: „akten“ (Liste von "

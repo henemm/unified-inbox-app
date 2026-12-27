@@ -2461,7 +2461,7 @@ function akteKontakt(z) {
 }
 
 // „Stimmt nicht“, „Ändern“, Vorschlag von Claude und frühere Fassungen (#336): Claude überschreibt die Fassung des Betreibers nie.
-function akteEingriffe(id, a, links, verweise, laden) {
+function akteEingriffe(basis, a, links, verweise, laden, darstellen = (x) => akteText(x.text, verweise)) {
   const fehler = ort();
   const tun = async (b, ablauf) => {
     b.disabled = true;
@@ -2479,15 +2479,15 @@ function akteEingriffe(id, a, links, verweise, laden) {
     b.addEventListener('click', () => ablauf(b));
     return b;
   };
-  const text = [...(a.wer === 'ich' ? [el('span', { class: 'marke', text: t('web.akte.deine_fassung') })] : []), ...akteText(a.text, verweise)];
+  const text = [...(a.wer === 'ich' ? [el('span', { class: 'marke', text: t('web.akte.deine_fassung') })] : []), ...darstellen(a)];
   const normal = () => [...text, el('p', { class: 'akte-knoepfe' },
-    ...(a.zurueck_moeglich ? [knopf('web.akte.stimmt_nicht', [], (b) => tun(b, () => senden(`/api/personen/${id}/akte/zurueck`, { fassung: a.fassung })))] : []),
+    ...(a.zurueck_moeglich ? [knopf('web.akte.stimmt_nicht', [], (b) => tun(b, () => senden(`${basis}/akte/zurueck`, { fassung: a.fassung })))] : []),
     knopf('web.akte.aendern', ['voll'], () => bearbeiten())), fehler];
   function bearbeiten() {
     const feld = el('textarea', { rows: '8', maxlength: '6000', 'aria-label': t('web.akte.aendern_titel') });
     feld.value = a.text;
     links.replaceChildren(el('h3', { class: 'akte-kopf', text: t('web.akte.aendern_titel') }), feld, el('p', { class: 'akte-knoepfe' },
-      knopf('web.akte.speichern', ['voll'], (b) => tun(b, () => senden(`/api/personen/${id}/akte/aendern`, { text: feld.value, fassung: a.fassung }))),
+      knopf('web.akte.speichern', ['voll'], (b) => tun(b, () => senden(`${basis}/akte/aendern`, { text: feld.value, fassung: a.fassung }))),
       knopf('web.akte.abbrechen', [], () => links.replaceChildren(...normal()))), fehler);
     feld.focus();
   }
@@ -2496,8 +2496,8 @@ function akteEingriffe(id, a, links, verweise, laden) {
   const vorschlag = v && el('div', { class: ['karte', 'akte-karte', 'akte-vorschlag'], 'data-abschnitt': 'vorschlag' },
     el('h3', { class: 'akte-kopf' }, '✦ ' + fmt(t('web.akte.vorschlag'), { n: a.fassung })), ...akteText(v.zusatz, verweise),
     el('p', { class: ['klein', 'leise'], text: fmt(t('web.akte.vorschlag_hinweis'), { n: a.fassung + 1 }) }),
-    el('p', { class: 'akte-knoepfe' }, knopf('web.akte.uebernehmen', ['voll'], (b) => tun(b, () => senden(`/api/personen/${id}/akte/vorschlaege/${v.id}/uebernehmen`, {}))),
-      knopf('web.akte.verwerfen', [], (b) => tun(b, () => senden(`/api/personen/${id}/akte/vorschlaege/${v.id}/verwerfen`, {})))));
+    el('p', { class: 'akte-knoepfe' }, knopf('web.akte.uebernehmen', ['voll'], (b) => tun(b, () => senden(`${basis}/akte/vorschlaege/${v.id}/uebernehmen`, {}))),
+      knopf('web.akte.verwerfen', [], (b) => tun(b, () => senden(`${basis}/akte/vorschlaege/${v.id}/verwerfen`, {})))));
   const reihe = (f, gilt) => {
     const kopf = `${fmt(t('web.akte.fassung'), { n: f.fassung })} · ${nachrichtZeit(f.am)} · ${f.wer === 'ich' ? t('web.akte.du') : 'Claude'}`;
     return gilt ? el('p', { class: ['akte-fassung', 'gilt'] }, el('b', { text: kopf }), ' · ', t('web.akte.gilt'))
@@ -2513,7 +2513,7 @@ function personAkte(d, id, laden) {
   if (!a && !d.auszuege.length && !d.vorgaenge.length) return [];
   const verweise = new Map((a?.beleg_verweise ?? []).map((v) => [v.nachricht, v]));
   const links = el('div', { class: ['karte', 'akte-karte', 'akte-text'] }, ...(a ? akteText(a.text, verweise) : []));
-  const eingriffe = a ? akteEingriffe(id, a, links, verweise, laden) : {};
+  const eingriffe = a ? akteEingriffe('/api/personen/' + id, a, links, verweise, laden) : {};
   if (d.vorgaenge.length) {
     links.append(el('h3', { class: 'akte-kopf', text: t('web.akte.vorgaenge') }),
       el('p', { class: 'merkmale' }, ...d.vorgaenge.map((v) => el('span', { class: ['marke', 'vorgang'], text: v.name }))));
@@ -4052,20 +4052,86 @@ function vorschlagKarte(p, vorgaenge, fertig, fehler) {
     el('div', { class: 'knoepfe' }, zusammen, getrennt));
 }
 
-function vorgangDetail(v, menue, herausnehmen) {
+const PUNKT_ARTEN = ['vereinbart', 'offen'];
+// „Vereinbart“ und „Offen“ (#423): Zeilen von Claude mit Beleg, „Stimmt nicht“, „Ändern“ und früheren Fassungen; Texte nur über textContent.
+function punktBelege(p) {
+  return p.verweise.map((x) => el('a', { class: 'beleg', href: belegAdresse(x.nachricht, x.unterhaltung), text: t('web.vorgaenge.beleg') }));
+}
+
+function punktFassung(f) {
+  const kopf = `${fmt(t('web.akte.fassung'), { n: f.fassung })} · ${nachrichtZeit(f.am)} · ${f.wer === 'ich' ? t('web.akte.du') : 'Claude'}`;
+  return el('p', { class: 'punkt-fassung' }, el('b', { text: kopf }), ' · ', f.text);
+}
+
+function punktZeile(p, neuLaden) {
+  const fehler = ort();
+  const tun = async (b, ablauf) => {
+    b.disabled = true;
+    fehler.leeren();
+    try {
+      await ablauf();
+      neuLaden();
+    } catch (e) {
+      fehler.fehler(e.meldung || t('web.fehler'));
+      b.disabled = false;
+    }
+  };
+  const knopf = (name, klasse, ablauf) => {
+    const b = el('button', { type: 'button', class: ['knapp', ...klasse], text: t(name) });
+    b.addEventListener('click', () => ablauf(b));
+    return b;
+  };
+  const basis = `/api/vorgaenge/${p.vorgang}/punkte/${p.punkt}`;
+  const frist = p.frist && el('span', { class: ['marke', 'punkt-frist'], text: p.art === 'vereinbart'
+    ? fmt(t('web.vorgaenge.zugesagt_bis'), { tag: kurzTag(tagVon(p.frist)) }) : kurzTag(tagVon(p.frist)) });
+  const li = el('li', { 'data-punkt': p.punkt });
+  const normal = () => li.replaceChildren(
+    el('p', { class: 'punkt-text' }, ...(p.wer === 'ich' ? [el('span', { class: 'marke', text: t('web.akte.deine_fassung') }), ' '] : []), p.text,
+      ...(frist ? [' ', frist] : []), ' ', ...punktBelege(p).flatMap((a) => [a, ' '])),
+    el('p', { class: 'akte-knoepfe' },
+      ...(p.zurueck_moeglich ? [knopf('web.akte.stimmt_nicht', [], (b) => tun(b, () => senden(basis + '/zurueck', { fassung: p.fassung })))] : []),
+      knopf('web.akte.aendern', ['voll'], () => bearbeiten())), fehler,
+    ...(p.fassungen.length ? [el('details', { class: 'akte-fassung' },
+      el('summary', { text: `${fmt(t('web.akte.fassung'), { n: p.fassung })} · ${t('web.akte.gilt')}` }), ...p.fassungen.map(punktFassung))] : []));
+  function bearbeiten() {
+    const feld = el('textarea', { rows: '3', maxlength: '500', 'aria-label': t('web.akte.aendern_titel') });
+    feld.value = p.text;
+    li.replaceChildren(feld, el('p', { class: 'akte-knoepfe' },
+      knopf('web.akte.speichern', ['voll'], (b) => tun(b, () => senden(basis + '/aendern', { text: feld.value, fassung: p.fassung }))),
+      knopf('web.akte.abbrechen', [], () => normal())), fehler);
+    feld.focus();
+  }
+  normal();
+  return li;
+}
+
+function vorgangPunkte(v, neuLaden) {
+  return PUNKT_ARTEN.flatMap((art) => {
+    const zeilen = (v.punkte ?? []).filter((p) => p.art === art);
+    return zeilen.length ? [el('section', { 'data-abschnitt': art }, el('h2', {}, el('span', { 'aria-hidden': 'true', text: '✦ ' }), t('web.vorgaenge.' + art)),
+      el('ul', { class: 'vorgang-punkte' }, ...zeilen.map((p) => punktZeile({ ...p, vorgang: v.id }, neuLaden))))] : [];
+  });
+}
+function vorgangDetail(v, menue, herausnehmen, neuLaden = () => {}) {
   const beteiligte = v.beteiligte.map((p) => p.name);
   const unterhaltungVon = new Map(v.zeitleiste.map((e) => [e.nachricht, e.unterhaltung]));
   const belegLinks = v.akte ? v.akte.belege.filter((n) => unterhaltungVon.has(n)).map((n) =>
     el('a', { class: 'beleg', href: belegAdresse(n, unterhaltungVon.get(n)), text: t('web.vorgaenge.beleg') })) : [];
-  const stand = v.akte
-    ? el('section', { class: ['karte', 'stand'], 'data-abschnitt': 'stand' }, el('h2', { text: t('web.vorgaenge.stand_heute') }), ...akteZeilen(v.akte.text,
-      belegLinks.length ? [el('p', { class: 'belege' }, t('web.vorgaenge.belege') + ' ', ...belegLinks.flatMap((l, i) => (i ? [' ', l] : [l])))] : []))
-    : el('section', { class: ['karte', 'stand'], 'data-abschnitt': 'stand' }, el('p', { class: 'leise', text: t('web.vorgaenge.keine_akte') }));
+  const stand = el('section', { class: ['karte', 'stand'], 'data-abschnitt': 'stand' });
+  let eingriffe = {};
+  if (v.akte) {
+    const inhalt = el('div', { class: 'akte-inhalt' });
+    const zeilen = (x) => akteZeilen(x.text, x === v.akte && belegLinks.length
+      ? [el('p', { class: 'belege' }, t('web.vorgaenge.belege') + ' ', ...belegLinks.flatMap((l, i) => (i ? [' ', l] : [l])))] : []);
+    eingriffe = akteEingriffe('/api/vorgaenge/' + v.id, v.akte, inhalt, new Map(v.akte.beleg_verweise.map((x) => [x.nachricht, x])), neuLaden, zeilen);
+    stand.append(el('h2', { text: t('web.vorgaenge.stand_heute') }), inhalt);
+  } else stand.append(el('p', { class: 'leise', text: t('web.vorgaenge.keine_akte') }));
   return [el('div', { class: 'vorgang-kopf' }, el('h1', { tabindex: '-1', text: v.name }), menue),
     el('p', { class: 'klein', text: [fmt(t('web.vorgaenge.angelegt'), { datum: tagKurz(v.angelegt) }),
       ...(beteiligte.length ? [fmt(t('web.vorgaenge.beteiligte'), { namen: beteiligte.join(', ') })] : [])].join(' · ') }),
     ...(v.fuer_claude ? [] : [el('p', { class: 'klein', text: t('web.vorgaenge.nicht_fuer_claude') })]),
-    stand, ...vorgangAbschnitte(v),
+    stand, ...(eingriffe.vorschlag ? [eingriffe.vorschlag] : []), ...(eingriffe.fassungen ? [eingriffe.fassungen] : []),
+    ...vorgangPunkte(v, neuLaden), ...vorgangAbschnitte(v),
     el('section', { 'data-abschnitt': 'zeitleiste' }, el('h2', { text: t('web.vorgaenge.zeitleiste') }),
       v.zeitleiste.length ? el('ul', { class: 'vorgang-zeitleiste' }, ...v.zeitleiste.map((e) => vorgangZeitleiste(e, () => herausnehmen(v.id, e.nachricht))))
         : el('p', { class: 'leise', text: t('web.vorgaenge.zeitleiste_leer') }))];
@@ -4095,7 +4161,7 @@ function seiteVorgaenge(nummer) {
     try {
       const { vorgang } = await holen('/api/vorgaenge/' + id);
       if (gewaehlt !== String(id)) return;  // inzwischen ein anderer gewählt
-      detail.replaceChildren(zurueck, ...vorgangDetail(vorgang, vorgangMenue(vorgang, alle.filter((v) => v.id !== vorgang.id), geaendert), herausnehmen));
+      detail.replaceChildren(zurueck, ...vorgangDetail(vorgang, vorgangMenue(vorgang, alle.filter((v) => v.id !== vorgang.id), geaendert), herausnehmen, () => geaendert(vorgang.id)));
       document.title = vorgang.name;
       fehler.leeren();
       // Geöffnet: ab jetzt zählt „neu“ von hier an; nur in der Inbox gemerkt, an den Quellen wird nichts markiert.

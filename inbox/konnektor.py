@@ -791,6 +791,22 @@ def akte_schreiben(speicher: Speicher, e: dict, sprache: str) -> tuple[str, dict
             {"nachrichten": a["belege"], "personen": [a["gegenstand"]] if a["art"] == "person" else []})
 
 
+def vorgang_punkte_lesen(speicher: Speicher, e: dict, sprache: str) -> tuple[str, dict]:
+    """Die geltenden Punkte „Vereinbart“ und „Offen“ eines Vorgangs (#423); der Text ist fremd und steht zwischen den Marken."""
+    t = lambda schluessel, **angaben: texte.text(sprache, schluessel, **angaben)  # noqa: E731
+    punkte = speicher.vorgang_punkte(e["vorgang"], fuer_claude=True)
+    zeilen = [_zeile(t("konnektor.punkt.kopf", punkt=p["punkt"], art=t("konnektor.punkt.art_" + p["art"])), t("konnektor.punkt.fassung", fassung=p["fassung"]),
+                     t("konnektor.punkt.von_" + p["wer"]), t("konnektor.punkt.frist", tag=p["frist"]) if p["frist"] else "",
+                     t("konnektor.belege", nummern=", ".join(str(n) for n in p["belege"]))) + "\n" + _bereich(p["text"]) for p in punkte]
+    return "\n".join(zeilen or [t("konnektor.leer")]), {"nachrichten": sorted({n for p in punkte for n in p["belege"]})}
+
+
+def vorgang_punkt_schreiben(speicher: Speicher, e: dict, sprache: str) -> tuple[str, dict]:
+    a = speicher.punkt_schreiben(e["vorgang"], e["art"], e.get("text"), e["belege"], e.get("frist"), e.get("punkt"), e.get("entfaellt", False))
+    schluessel = "konnektor.punkt.beendet" if a["stand"] == "beendet" else "konnektor.punkt.geschrieben"
+    return texte.text(sprache, schluessel, punkt=a["punkt"], fassung=a["fassung"], vorgang=a["vorgang"]), {"nachrichten": list(e["belege"])}
+
+
 def _schema(eigenschaften: dict, pflicht: tuple = ()) -> dict:
     schema = {"type": "object", "properties": eigenschaften, "additionalProperties": False}
     return {**schema, "required": list(pflicht)} if pflicht else schema
@@ -889,6 +905,10 @@ WERKZEUGE = {
     "akte_schreiben": Werkzeug("konnektor.werkzeug.akte_schreiben", _schema({
         "art": _AKTE_ART, "gegenstand": _NUMMER, "text": _TEXT, "belege": _BELEGE_ODER_HINWEIS, "hinweis": _NUMMER},
         ("art", "gegenstand", "text", "belege")), akte_schreiben),
+    "vorgang_punkte_lesen": Werkzeug("konnektor.werkzeug.vorgang_punkte_lesen", _schema({"vorgang": _NUMMER}, ("vorgang",)), vorgang_punkte_lesen),
+    "vorgang_punkt_schreiben": Werkzeug("konnektor.werkzeug.vorgang_punkt_schreiben", _schema({
+        "vorgang": _NUMMER, "art": {"type": "string", "enum": ["vereinbart", "offen"]}, "text": _TEXT, "belege": _BELEGE, "frist": _TEXT, "punkt": _NUMMER,
+        "entfaellt": {"type": "boolean"}}, ("vorgang", "art", "belege")), vorgang_punkt_schreiben),
     "vorgaenge_doppelte_lesen": Werkzeug("konnektor.werkzeug.vorgaenge_doppelte_lesen", _schema({}), vorgaenge_doppelte_lesen),
     "vorgang_zusammenlegen_vorschlagen": Werkzeug("konnektor.werkzeug.vorgang_zusammenlegen_vorschlagen", _schema({
         "vorgang_a": _NUMMER, "vorgang_b": _NUMMER, "text": _TEXT, "belege": _BELEGE}, ("vorgang_a", "vorgang_b", "text", "belege")),
