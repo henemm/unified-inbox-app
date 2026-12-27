@@ -5306,9 +5306,13 @@ class Speicher:
         """Nachrichten einer Unterhaltung in Abschnitten: {nachrichten, weiter}. Der jüngste Abschnitt kommt zuerst,
         darin stehen die Nachrichten in zeitlicher Folge; `weiter` führt zum nächstälteren Abschnitt. Mit `zeichen` bleibt
         der Text eines Abschnitts darunter (die jüngste Nachricht ist immer dabei); Älteres kommt mit `weiter` (#316)."""
-        anzahl, marke = _anzahl(anzahl), _marke_lesen(vor)
         nummer = self._unterhaltung_zeile(unterhaltung_id, fuer_claude)["id"]
-        sql, werte = self._NACHRICHT + " WHERE n.unterhaltung_id = ?", [nummer]
+        return self._nachrichten_von([nummer], vor, anzahl, fuer_claude, zeichen)
+
+    def _nachrichten_von(self, unterhaltungen: list[int], vor, anzahl, fuer_claude: bool, zeichen) -> dict:
+        """Nachrichten mehrerer Unterhaltungen in einer Zeitfolge, in Abschnitten wie `nachrichten`."""
+        anzahl, marke = _anzahl(anzahl), _marke_lesen(vor)
+        sql, werte = self._NACHRICHT + " WHERE n.unterhaltung_id IN (" + ",".join("?" * len(unterhaltungen)) + ")", list(unterhaltungen)
         if marke:
             sql, werte = sql + " AND (n.zeit, n.id) < (?, ?)", werte + list(marke)
         zeilen = self.db.execute(sql + " ORDER BY n.zeit DESC, n.id DESC LIMIT ?", werte + [anzahl + 1]).fetchall()
@@ -5323,6 +5327,61 @@ class Speicher:
             mehr, zeilen = mehr or behalten < len(zeilen), zeilen[:behalten]
         return {"nachrichten": [self._nachricht_aus(z, fuer_claude) for z in reversed(zeilen)],
                 "weiter": _marke(zeilen[-1]["zeit"], zeilen[-1]["id"]) if mehr else None}
+
+    # ---- Ein Verlauf je Person (#379, Teil 1 von #356) ----------------------------------------------------------------
+    # Eine Ansicht, keine Ablage: Jede direkte Unterhaltung gehört dem Verlauf der Person, mit der sie begann. Gruppen,
+    # Rundschreiben, automatische Mails und Mails an mich selbst gehören keinem Verlauf und stehen für sich.
+
+    def _begonnen_mit(self, unterhaltung_id: int) -> int | None:
+        """Die Person, mit der eine Unterhaltung begann: Absender der ersten Nachricht, wenn sie eingeht, sonst ihr erster
+        Empfänger „an“; eigene Kennungen zählen nicht. Ohne wirksame Person dahinter: nichts."""
+        z = self.db.execute(
+            "SELECT k.person_id, k.stand FROM (SELECT n.zeit, n.id, 0 AS r, n.absender_id AS kennung FROM nachrichten n"
+            " WHERE n.unterhaltung_id = ? AND n.richtung = 'eingehend' UNION ALL SELECT n.zeit, n.id, e.kennung_id, e.kennung_id"
+            " FROM nachrichten n JOIN empfaenger e ON e.nachricht_id = n.id WHERE n.unterhaltung_id = ? AND n.richtung = 'ausgehend'"
+            " AND e.rolle = 'an') x JOIN kennungen k ON k.id = x.kennung AND k.eigen = 0 ORDER BY x.zeit, x.id, x.r LIMIT 1",
+            (unterhaltung_id, unterhaltung_id)).fetchone()
+        return z["person_id"] if z and z["stand"] in ("sicher", "bestaetigt") else None
+
+    def _verlauf_zeilen(self, unterhaltung_id, fuer_claude: bool) -> tuple[int | None, list]:
+        """Person des Verlaufs und dessen Unterhaltungen (Zeilen), nach Beginn geordnet."""
+        zeile = self._unterhaltung_zeile(unterhaltung_id, fuer_claude)
+        person = self._begonnen_mit(zeile["id"]) if zeile["art"] == "direkt" else None
+        if person is None:
+            return None, [zeile]
+        kandidaten = self.db.execute(self._UNTERHALTUNG + " AND u.art = 'direkt'" + _MIT_PERSON + (_FUER_CLAUDE if fuer_claude else "")
+                                     + " ORDER BY u.erste_zeit, u.id", (person,)).fetchall()
+        return person, [z for z in kandidaten if self._begonnen_mit(z["id"]) == person]
+
+    def personenverlauf(self, unterhaltung_id: int, fuer_claude: bool = False) -> dict:
+        """Der Verlauf, zu dem eine Unterhaltung gehört: {person: {id, name} oder nichts, unterhaltungen: [{id, titel, art,
+        konto: {id, kanal, bezeichnung}, erste_zeit, letzte_zeit, mit: [{person, name}]}]}. `mit` sind die weiteren fremden
+        Beteiligten. Ohne Verlauf (Gruppe, Rundschreiben, keine Person) steht nur die Unterhaltung selbst darin."""
+        person, zeilen = self._verlauf_zeilen(unterhaltung_id, fuer_claude)
+        name = person and self.db.execute("SELECT name FROM personen WHERE id = ?", (person,)).fetchone()["name"]
+        return {"person": person and {"id": person, "name": name}, "unterhaltungen": [{
+            "id": z["id"], "titel": z["titel"], "art": z["art"], "erste_zeit": z["erste_zeit"], "letzte_zeit": z["letzte_zeit"],
+            "konto": {"id": z["konto_id"], "kanal": z["kanal"], "bezeichnung": z["bezeichnung"]},
+            "mit": self._weitere_beteiligte(z["id"], person)} for z in zeilen]}
+
+    def _weitere_beteiligte(self, unterhaltung_id: int, person: int | None) -> list[dict]:
+        """Fremde Beteiligte außer der Person des Verlaufs, je Person einmal, in der Reihenfolge der Kennungen."""
+        mit, gesehen = [], set()
+        for z in self.db.execute("SELECT kn.id, kn.wert, kn.name, kn.stand, kn.person_id, p.name AS person_name FROM beteiligte b"
+                                 " JOIN kennungen kn ON kn.id = b.kennung_id LEFT JOIN personen p ON p.id = kn.person_id"
+                                 " WHERE b.unterhaltung_id = ? AND kn.eigen = 0 ORDER BY kn.id", (unterhaltung_id,)):
+            wer = z["person_id"] if z["stand"] in ("sicher", "bestaetigt") else None
+            if (person is not None and wer == person) or (wer or ("k", z["id"])) in gesehen:
+                continue
+            gesehen.add(wer or ("k", z["id"]))
+            mit.append({"person": wer, "name": (wer and z["person_name"]) or z["name"] or z["wert"]})
+        return mit
+
+    def personenverlauf_nachrichten(self, unterhaltung_id: int, vor: str | None = None, anzahl: int = ABSCHNITT_VORGABE,
+                                    fuer_claude: bool = False, zeichen: int | None = None) -> dict:
+        """Nachrichten aller Unterhaltungen des Verlaufs in einer Zeitfolge, in Abschnitten wie `nachrichten`."""
+        _, zeilen = self._verlauf_zeilen(unterhaltung_id, fuer_claude)
+        return self._nachrichten_von([z["id"] for z in zeilen], vor, anzahl, fuer_claude, zeichen)
 
     def nachricht(self, nachricht_id: int, fuer_claude: bool = False) -> dict:
         """Eine Nachricht vollständig. Für Claude meldet sich eine aus ausgenommener Unterhaltung, ausgenommenem Konto

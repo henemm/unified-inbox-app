@@ -313,6 +313,17 @@ async def nachrichten(anfrage: web.Request) -> web.Response:
     return _antwort(anfrage.app[SPEICHER].nachrichten(_nummer(anfrage), **_abschnitt(angaben)))
 
 
+async def unterhaltung_verlauf(anfrage: web.Request) -> web.Response:
+    """Der Verlauf je Person, zu dem die Unterhaltung gehört (#379)."""
+    _angaben(anfrage, set())
+    return _antwort({"verlauf": anfrage.app[SPEICHER].personenverlauf(_nummer(anfrage))})
+
+
+async def unterhaltung_verlauf_nachrichten(anfrage: web.Request) -> web.Response:
+    angaben = _angaben(anfrage, {"vor", "anzahl"})
+    return _antwort(anfrage.app[SPEICHER].personenverlauf_nachrichten(_nummer(anfrage), **_abschnitt(angaben)))
+
+
 async def unterhaltung_einordnungen(anfrage: web.Request) -> web.Response:
     _angaben(anfrage, set())
     return _antwort({"einordnungen": anfrage.app[SPEICHER].einordnungen_zur_seite(_nummer(anfrage))})
@@ -1269,7 +1280,8 @@ def app_bauen(einstellungen: Einstellungen, speicher: Speicher | None = None, ve
                           ("/api/eingang", eingang), ("/api/eingang/ausgeblendet", eingang_ausgeblendet),
                           ("/api/eingang/bereiche", eingang_bereiche), ("/api/eingang/kurzfassung", eingang_kurzfassung),
                           ("/api/absender/persoenlich", absender_persoenlich_liste), ("/api/unterhaltungen", unterhaltungen), ("/api/unterhaltungen/{id}", unterhaltung),
-                          ("/api/unterhaltungen/{id}/nachrichten", nachrichten), ("/api/suche", suche), ("/api/suche/alles", suche_alles),
+                          ("/api/unterhaltungen/{id}/nachrichten", nachrichten),
+                          ("/api/unterhaltungen/{id}/verlauf", unterhaltung_verlauf), ("/api/unterhaltungen/{id}/verlauf/nachrichten", unterhaltung_verlauf_nachrichten), ("/api/suche", suche), ("/api/suche/alles", suche_alles),
                           ("/api/unterhaltungen/{id}/einordnungen", unterhaltung_einordnungen), ("/api/unterhaltungen/{id}/bewertung", unterhaltung_bewertung),
                           ("/api/personen", personen), ("/api/personenliste", personenliste), ("/api/gruppen", gruppen), ("/api/termine", termine), ("/api/termine/{id}", termin),
                           ("/api/personen/{id}", person), ("/api/personen/{id}/verlauf", person_verlauf), ("/api/vorgaenge", vorgaenge_liste), ("/api/vorgaenge/{id}", vorgang_seite), ("/api/personen/{id}/akte", person_akte), ("/api/personen/{id}/nachschlagen", nachschlagen_vorschlag), ("/api/merkmale", merkmale),
