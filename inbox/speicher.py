@@ -4745,8 +4745,14 @@ class Speicher:
 
     def _wichtig(self, unterhaltung_id: int) -> bool:
         """Hat der fremde Absender der Unterhaltung einen geltenden Handgriff „wichtig“ mit Wirkung (#207)?"""
-        absender = self._handgriffe and self._absender_von(unterhaltung_id)  # ältere Datenbank: noch ohne Protokoll
-        return bool(absender) and self._handgriff_offen("wichtig", absender=absender, mit_wirkung=True) is not None
+        if not self._handgriffe:  # ältere Datenbank: noch ohne Protokoll
+            return False
+        try:  # die Zeile steht für den Verlauf (#382): wichtig ist sie, wenn es der Absender irgendeiner seiner Unterhaltungen ist
+            ids = [z["id"] for z in self._verlauf_zeilen(unterhaltung_id, False)[1]] or [unterhaltung_id]
+        except Fehler:
+            ids = [unterhaltung_id]
+        return any(a and self._handgriff_offen("wichtig", absender=a, mit_wirkung=True) is not None
+                   for a in (self._absender_von(i) for i in ids))
 
     def _kurzfassung_claude(self, unterhaltung_id: int) -> dict | None:
         """Die geltende Zusammenfassung von Claude zur Unterhaltung als {id, text} oder nichts (#175). Sie fehlt auch, wenn
@@ -5305,7 +5311,12 @@ class Speicher:
             u = self._unterhaltung_zeile(unterhaltung_id, False)
             # Die Zeile des Eingangs steht für den ganzen Verlauf (#382): der Handgriff gilt für jede seiner Unterhaltungen, die ihn
             # zulässt (eine, in der er nicht geht, bleibt außen vor); die genannte kommt zuerst, ihr Eintrag kommt zurück.
-            ziele = [u["id"]] + [i for i in self._verlauf_von(u, False, {})[1] if i != u["id"]]
+            vertreter, alle = self._verlauf_von(u, False, {})
+            ziele = [u["id"]] + [i for i in alle if i != u["id"]]
+            if art == "erledigt" and len(alle) > 1:  # abhaken geht nur, was als Verlauf wirklich wartet: die neueste zählende ist eingehend
+                letzte = self._letzte_zaehlende(vertreter, alle)
+                if letzte is None or letzte["richtung"] != "eingehend":
+                    raise Fehler("erledigt_nicht_moeglich")
             zeit, ergebnis, erster = _jetzt(), None, None
             for nummer in ziele:
                 db.execute("SAVEPOINT handgriff")
