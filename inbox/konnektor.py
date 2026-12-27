@@ -948,17 +948,19 @@ def _eingaben(schema: dict, eingaben) -> dict:
     return eingaben
 
 
-def _aufrufen(speicher: Speicher, zugang: int, params: dict, sprache: str) -> dict:
+def _aufrufen(speicher: Speicher, zugang: int | None, params: dict, sprache: str, werkzeuge: dict | None = None) -> dict:
     name = params.get("name")
+    werkzeuge = WERKZEUGE if werkzeuge is None else werkzeuge
     try:
-        werkzeug = WERKZEUGE.get(name) if isinstance(name, str) else None
+        werkzeug = werkzeuge.get(name) if isinstance(name, str) else None
         if werkzeug is None:
             raise Fehler("unbekannt")
         text, geliefert = werkzeug.ausfuehren(speicher, _eingaben(werkzeug.schema, params.get("arguments", {})), sprache)
     except Fehler as f:
         meldung = texte.text(sprache, "fehler." + f.code, **f.angaben)
         return {"content": [{"type": "text", "text": meldung}], "isError": True}
-    speicher.lesen_protokollieren(zugang, name, geliefert)
+    if zugang is not None:  # die einmalige Frage zu einem Vorgang (#425) hat keinen Zugang und ihr eigenes Protokoll
+        speicher.lesen_protokollieren(zugang, name, geliefert)
     return {"content": [{"type": "text", "text": text}], "isError": False}
 
 
@@ -967,8 +969,10 @@ def fehler_antwort(nummer, code: int, sprache: str) -> dict:
     return {"jsonrpc": "2.0", "id": nummer, "error": {"code": code, "message": texte.text(sprache, schluessel)}}
 
 
-def bearbeiten(speicher: Speicher, zugang: int, nachricht, sprache: str) -> dict | None:
-    """Beantwortet eine JSON-RPC-Nachricht; None bei einer Benachrichtigung (ohne `id`), die keine Antwort bekommt."""
+def bearbeiten(speicher: Speicher, zugang: int | None, nachricht, sprache: str, werkzeuge: dict | None = None) -> dict | None:
+    """Beantwortet eine JSON-RPC-Nachricht; None bei einer Benachrichtigung (ohne `id`), die keine Antwort bekommt. Mit `werkzeuge` gilt nur diese
+    Auswahl (die Frage zu einem Vorgang, #425), sonst alle."""
+    werkzeuge = WERKZEUGE if werkzeuge is None else werkzeuge
     if not isinstance(nachricht, dict) or nachricht.get("jsonrpc") != "2.0" or not isinstance(nachricht.get("method"), str):
         return fehler_antwort(nachricht.get("id") if isinstance(nachricht, dict) else None, ANFRAGE_UNGUELTIG, sprache)
     if "id" not in nachricht:
@@ -984,9 +988,9 @@ def bearbeiten(speicher: Speicher, zugang: int, nachricht, sprache: str) -> dict
         ergebnis = {}
     elif methode == "tools/list":
         ergebnis = {"tools": [{"name": name, "description": texte.text(sprache, w.beschreibung), "inputSchema": w.schema}
-                              for name, w in WERKZEUGE.items()]}
+                              for name, w in werkzeuge.items()]}
     elif methode == "tools/call":
-        ergebnis = _aufrufen(speicher, zugang, params, sprache)
+        ergebnis = _aufrufen(speicher, zugang, params, sprache, werkzeuge)
     else:
         return fehler_antwort(nachricht["id"], METHODE_UNBEKANNT, sprache)
     return {"jsonrpc": "2.0", "id": nachricht["id"], "result": ergebnis}

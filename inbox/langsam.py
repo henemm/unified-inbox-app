@@ -13,6 +13,7 @@ from aiohttp import web
 
 ABRUF_GRENZE = 1.0  # Sekunden: ein Abruf, der länger braucht, steht im Protokoll
 BLOCK_GRENZE = 0.2  # Sekunden: so lange darf die Anfrage-Schleife höchstens stehen, ohne dass es im Protokoll steht
+LANG_ERWARTET = frozenset({"/api/vorgaenge/{id}/frage"})  # Wege, die von Haus aus auf einen Lauf von Claude warten (#425): sie zählen nicht als langsam
 TAKT = 0.05  # so oft wacht der Wächter der Schleife auf
 
 _LOG = logging.getLogger("inbox.langsam")
@@ -32,7 +33,7 @@ async def dauer(anfrage: web.Request, handler):
         return await handler(anfrage)
     finally:
         sekunden = time.perf_counter() - vorher
-        if sekunden > ABRUF_GRENZE:
+        if sekunden > ABRUF_GRENZE and _weg(anfrage) not in LANG_ERWARTET:
             _LOG.warning("Langsamer Abruf: %s %s %d ms", anfrage.method, _weg(anfrage), sekunden * 1000)
 
 
