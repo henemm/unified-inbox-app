@@ -349,8 +349,11 @@ def _suchwoerter(eingabe) -> list[str]:
 
 
 def vergleichstext(text: str | None) -> str:
-    """Zum Vergleichen: ohne Groß- und Kleinschreibung und ohne Akzente."""
-    zerlegt = unicodedata.normalize("NFKD", (text or "").casefold())
+    """Zum Vergleichen: ohne Groß- und Kleinschreibung und ohne Akzente. Reiner ASCII-Text gleich klein geschrieben (gleiches
+    Ergebnis, ohne Zerlegung): Die Suche „alles“ vergleicht so Zehntausende Namen und Adressen (#459)."""
+    if text is None or text.isascii():
+        return (text or "").lower()
+    zerlegt = unicodedata.normalize("NFKD", text.casefold())
     return "".join(z for z in zerlegt if not unicodedata.combining(z))
 
 

@@ -1457,10 +1457,12 @@ class Speicher:
             (person_id, person_id)).fetchone()
         return z and {"zeit": z["zeit"], "kanal": z["kanal"], "nachricht": z["id"], "wer": "ich" if z["richtung"] == "ausgehend" else "person"}
 
-    def _woher(self, person_id: int, fuer_claude: bool) -> dict:
+    def _woher(self, person_id: int, fuer_claude: bool, erster: bool = True) -> dict:
         """„Woher du sie kennst“: `erster` (Nulllinie) und der geltende Text (von Claude oder vom Betreiber) mit Herkunft,
-        Nummer und Belegen. Für Claude fehlt ein Text von Claude, sobald einer seiner Belege ausgenommen ist."""
-        leer = {"erster": self._kontakt_nachricht(person_id, fuer_claude), "text": None, "herkunft": None, "id": None, "belege": []}
+        Nummer und Belegen. Für Claude fehlt ein Text von Claude, sobald einer seiner Belege ausgenommen ist. Ohne `erster`
+        bleibt der erste Kontakt leer: Termine brauchen nur den Text, und die Suche danach ist teuer (#459)."""
+        leer = {"erster": self._kontakt_nachricht(person_id, fuer_claude) if erster else None, "text": None, "herkunft": None,
+                "id": None, "belege": []}
         z = self.db.execute("SELECT id, text, wer FROM einordnungen WHERE art = 'woher' AND person_id = ? AND stand = 'gilt'"
                             " ORDER BY id DESC LIMIT 1", (person_id,)).fetchone()
         if not z:
@@ -6551,7 +6553,7 @@ class Speicher:
         woerter = regeln.vergleichswoerter(text)
         jetzt = _jetzt() if jetzt is None else regeln.zeitpunkt_lesen(jetzt)
         return {"nachrichten": nachrichten, "personen": _begrenzt(self._personen_treffer(woerter, fuer_claude), anzahl),
-                "termine": _begrenzt(self._termin_treffer(woerter, fuer_claude, jetzt), anzahl)}
+                "termine": _begrenzt(self._termin_treffer(woerter, fuer_claude, jetzt, _anzahl(anzahl) + 1), anzahl)}
 
     def _personen_treffer(self, woerter: list[str], fuer_claude: bool) -> list[dict]:
         """Personen, in deren Namen, Kennungen (Wert und Name) und Merkmalen alle Wörter stehen; Namenstreffer zuerst."""
@@ -6566,19 +6568,23 @@ class Speicher:
                    for z in self._nach_kontakt([p for p, _ in gefunden.values()], fuer_claude)]
         return sorted(treffer, key=lambda z: "name" not in z["gefunden_in"])
 
-    def _termin_treffer(self, woerter: list[str], fuer_claude: bool, jetzt: str) -> list[dict]:
+    def _termin_treffer(self, woerter: list[str], fuer_claude: bool, jetzt: str, hoechstens: int) -> list[dict]:
         """Termine, in deren Titel, Ort, Veranstalter und Teilnehmern (Name und Wert) alle Wörter stehen; Kennungen
-        vergessener Personen zählen nie. Kommende nach Beginn, dann die vergangenen, neueste zuerst."""
-        vergessen = {(z["art"], z["wert"]) for z in self.db.execute("SELECT art, wert FROM kennungen WHERE stand = 'vergessen'")}
+        vergessener Personen zählen nie. Kommende nach Beginn, dann die vergangenen, neueste zuerst; höchstens `hoechstens`.
+        Gesucht wird in den Zeilen, ganz aufgebaut werden nur die Treffer, die zurückgehen (#459: vorher jeder Termin, 7,8 s)."""
+        leute: dict[int, list] = {}
+        for z in self.db.execute(
+                "SELECT t.termin_id, kn.wert, kn.name FROM teilnehmer t JOIN kennungen kn ON kn.id = t.kennung_id WHERE kn.stand != 'vergessen'"
+                " UNION ALL SELECT tm.id, kn.wert, kn.name FROM termine tm JOIN kennungen kn ON kn.id = tm.veranstalter_id"
+                " WHERE kn.stand != 'vergessen'"):
+            leute.setdefault(z[0], []).extend((z[1], z[2]))
         kommend, vergangen = [], []
-        for t in self.termine(fuer_claude=fuer_claude):
-            leute = [k for k in [t["veranstalter"], *t["teilnehmer"]] if k and (k["art"], k["wert"]) not in vergessen]
-            felder = {"titel": [t["titel"]], "ort": [t["ort"]], "leute": [x for k in leute for x in (k["wert"], k["name"])]}
-            if _fundstellen(woerter, felder) is None:
+        for z in self._termin_zeilen(fuer_claude=fuer_claude):
+            if _fundstellen(woerter, {"titel": [z["titel"]], "ort": [z["ort"]], "leute": leute.get(z["id"], [])}) is None:
                 continue
-            ist_kommend = t["beginn"][:10] >= jetzt[:10] if t["ganztags"] else t["beginn"] >= jetzt
-            (kommend if ist_kommend else vergangen).append(t)
-        return kommend + vergangen[::-1]  # termine() liefert nach Beginn aufsteigend
+            ist_kommend = z["beginn"][:10] >= jetzt[:10] if z["ganztags"] else z["beginn"] >= jetzt
+            (kommend if ist_kommend else vergangen).append(z)
+        return [self._termin_aus(z, fuer_claude) for z in (kommend + vergangen[::-1])[:hoechstens]]  # Zeilen nach Beginn aufsteigend
 
     def termine(self, von: str | None = None, bis: str | None = None, fuer_claude: bool = False,
                 beruehrt: tuple[str, str, str, str] | None = None, person: int | None = None, anzahl: int | None = None,
@@ -6588,6 +6594,12 @@ class Speicher:
         Mit `person` nur die, bei denen eine wirksame Kennung dieser Person Teilnehmer ist (unbekannte Person: Fehler „unbekannt“);
         `absteigend` kehrt die Folge um, `anzahl` (1 bis TERMINE_PERSON_HOECHSTENS) begrenzt sie. Mit `extern` nur einmalige
         Termine (ohne `folge`), bei denen eine Kennung extern ist oder gar keine Beteiligten bekannt sind (#93)."""
+        return [self._termin_aus(z, fuer_claude) for z in self._termin_zeilen(von, bis, fuer_claude, beruehrt, person, anzahl, absteigend, extern)]
+
+    def _termin_zeilen(self, von: str | None = None, bis: str | None = None, fuer_claude: bool = False,
+                       beruehrt: tuple[str, str, str, str] | None = None, person: int | None = None, anzahl: int | None = None,
+                       absteigend: bool = False, extern: bool = False) -> list:
+        """Die Zeilen zu `termine`, noch nicht aufgebaut."""
         if not isinstance(absteigend, bool) or not isinstance(extern, bool) or (anzahl is not None and (isinstance(anzahl, bool) or not isinstance(anzahl, int)
                                                                        or not 1 <= anzahl <= TERMINE_PERSON_HOECHSTENS)):
             raise Fehler("eingabe")
@@ -6611,7 +6623,7 @@ class Speicher:
         sql += " ORDER BY t.beginn DESC, t.id DESC" if absteigend else " ORDER BY t.beginn, t.id"
         if anzahl is not None:
             sql, werte = sql + " LIMIT ?", werte + [anzahl]
-        return [self._termin_aus(z, fuer_claude) for z in self.db.execute(sql, werte).fetchall()]
+        return self.db.execute(sql, werte).fetchall()
 
     def _termin_aus(self, z, fuer_claude: bool) -> dict:
         veranstalter = self._kennungen(" WHERE kn.id = ?", z["veranstalter_id"])
@@ -6646,7 +6658,7 @@ class Speicher:
             if z["id"] in gesehen or not self._ist_extern(z["art"], z["wert"], z["eigen"]):
                 continue
             gesehen.add(z["id"])
-            woher = self._woher(z["id"], fuer_claude)
+            woher = self._woher(z["id"], fuer_claude, erster=False)
             if woher["text"]:
                 ergebnis.append({"person": z["id"], "name": z["name"], "text": woher["text"], "herkunft": woher["herkunft"]})
         return ergebnis
