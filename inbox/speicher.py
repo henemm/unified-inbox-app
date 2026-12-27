@@ -57,6 +57,7 @@ BEWERTUNG_TERMIN_STAENDE = ("vorgeschlagen", "vereinbart", "verschoben")
 BEWERTUNG_KERNPUNKTE_HOECHSTENS = 8
 BEWERTUNG_PUNKT = 200  # Zeichen je Kernpunkt und je Angabe der Antwort-Bewertung
 BEWERTUNG_RUHE = 120  # Sekunden Ruhe in einer Unterhaltung, bevor der Eingangslauf sie bewertet (#292)
+VORGANG_AUSZUEGE = 6  # jüngste Nachrichten aus den weiteren Unterhaltungen eines Vorgangs, die `bewertung_lesen` zeigt (#417)
 BEWERTUNG_RUECKBLICK_TAGE = 3  # Nachrichten, die länger als so viele Tage vor dem Lauf aufgenommen wurden, holt er nicht nach
 BEWERTUNG_ABSTAND = 120  # Sekunden bis zum zweiten Versuch; er verdoppelt sich je Misserfolg
 BEWERTUNG_ABSTAND_HOECHSTENS = 3600  # danach alle Stunde, bis die Unterhaltung aus dem Rückblick fällt
@@ -2441,6 +2442,50 @@ class Speicher:
             return [unterhaltung_id]
         return [z["id"] for z in zeilen]
 
+    def _vorgang_ids(self, ids: list[int]) -> list[int]:
+        """Die weiteren Unterhaltungen der Vorgänge, in denen Nachrichten der Unterhaltungen `ids` als Beleg stehen (#417), soweit
+        Claude Vorgang und Unterhaltung sehen darf; die Nummern aus `ids` selbst nicht, aufsteigend."""
+        if not self._bewertungen or not ids:
+            return []
+        sql = ("SELECT DISTINCT n2.unterhaltung_id FROM vorgaenge v JOIN vorgang_belege a ON a.vorgang_id = v.id"
+               " JOIN nachrichten na ON na.id = a.nachricht_id JOIN vorgang_belege b ON b.vorgang_id = v.id"
+               " JOIN nachrichten n2 ON n2.id = b.nachricht_id JOIN unterhaltungen u ON u.id = n2.unterhaltung_id JOIN konten k ON k.id = u.konto_id"
+               " WHERE v.aufgegangen_in IS NULL AND na.unterhaltung_id IN (" + ",".join("?" * len(ids)) + ")" + self._VORGANG_SICHTBAR + _FUER_CLAUDE)
+        return sorted(z[0] for z in self.db.execute(sql, ids) if z[0] not in ids)
+
+    def _vorgang_neueste(self, ids: list[int]) -> int:
+        """Die höchste Nachricht (ein- oder ausgehend: auch eine Antwort des Betreibers ändert, wer am Zug ist) in den weiteren Unterhaltungen
+        der Vorgänge von `ids` (0 ohne Vorgang): Eine neue Nachricht dort macht die Bewertung von `ids` veraltet (#417)."""
+        weitere = self._vorgang_ids(ids)
+        if not weitere:
+            return 0
+        return self.db.execute("SELECT COALESCE(MAX(id), 0) FROM nachrichten WHERE unterhaltung_id IN ("
+                               + ",".join("?" * len(weitere)) + ")", weitere).fetchone()[0]
+
+    def vorgang_kontext(self, unterhaltung: int, anzahl: int = VORGANG_AUSZUEGE, fuer_claude: bool = False) -> list[dict]:
+        """Die Vorgänge, zu denen die Unterhaltung (oder ihr Verlauf) gehört, für Claudes Bewertung (#417): je Vorgang {id, name, stand,
+        unterhaltungen (die weiteren), nachrichten (die jüngsten `anzahl` aus ihnen, älteste zuerst)}. Für Claude nur, was er sehen darf."""
+        ids = self._verlauf_ids(self._unterhaltung_zeile(unterhaltung, fuer_claude)["id"])
+        sql = ("SELECT DISTINCT v.id FROM vorgaenge v JOIN vorgang_belege a ON a.vorgang_id = v.id JOIN nachrichten na ON na.id = a.nachricht_id"
+               " WHERE v.aufgegangen_in IS NULL AND na.unterhaltung_id IN (" + ",".join("?" * len(ids)) + ")" + (self._VORGANG_SICHTBAR if fuer_claude else "") + " ORDER BY v.id")
+        ergebnis = []
+        for (nummer,) in self.db.execute(sql, ids).fetchall():
+            v = self.vorgang(nummer, fuer_claude)
+            weitere = self._vorgang_ids_von(v["belege"], ids, fuer_claude)
+            if not weitere:
+                continue
+            zeilen = self.db.execute("SELECT id FROM nachrichten WHERE unterhaltung_id IN (" + ",".join("?" * len(weitere)) + ")"
+                                     " ORDER BY zeit DESC, id DESC LIMIT ?", (*weitere, anzahl)).fetchall()
+            ergebnis.append({"id": v["id"], "name": v["name"], "stand": v["stand"], "unterhaltungen": weitere,
+                             "nachrichten": sorted(z[0] for z in zeilen)})
+        return ergebnis
+
+    def _vorgang_ids_von(self, belege: list[int], ohne: list[int], fuer_claude: bool) -> list[int]:
+        """Die Unterhaltungen der Belege eines Vorgangs (für Claude nur die sichtbaren), ohne `ohne`."""
+        sql = ("SELECT DISTINCT u.id FROM nachrichten n JOIN unterhaltungen u ON u.id = n.unterhaltung_id JOIN konten k ON k.id = u.konto_id"
+               " WHERE n.id IN (" + ",".join("?" * len(belege)) + ")" + (_FUER_CLAUDE if fuer_claude else ""))
+        return sorted(z[0] for z in self.db.execute(sql, belege) if z[0] not in ohne)
+
     def bewertung_setzen(self, unterhaltung: int, angaben: dict, belege, wer: str = "claude") -> dict:
         """Claude bewertet eine Unterhaltung: Kurzfassung (ein Satz), Einschätzung, wichtig, Grund, Kernpunkte und, wenn der
         Betreiber in ihr geschrieben hat, die Bewertung der Antwort. Gilt sofort, nur mit Beleg (Nachrichten dieser
@@ -2473,12 +2518,13 @@ class Speicher:
             wo = "unterhaltung_id IN (" + ",".join("?" * len(ids)) + ")"
             self._belege_pruefen(db, belege)
             vertretung = self._bewertung_vertretung(db, nummer, angaben.get("vertretung"))
-            if db.execute(f"SELECT COUNT(*) FROM nachrichten WHERE {wo} AND id IN (" + ",".join("?" * len(belege)) + ")",
-                          (*ids, *belege)).fetchone()[0] != len(belege):
+            beleg_ids = [*ids, *self._vorgang_ids(ids)]  # Belege dürfen auch aus den weiteren Unterhaltungen der Vorgänge kommen (#417)
+            if db.execute("SELECT COUNT(*) FROM nachrichten WHERE unterhaltung_id IN (" + ",".join("?" * len(beleg_ids)) + ") AND id IN ("
+                          + ",".join("?" * len(belege)) + ")", (*beleg_ids, *belege)).fetchone()[0] != len(belege):
                 raise Fehler("beleg_unbekannt")  # ein Beleg aus einem anderen Verlauf bewertet diesen nicht
             if antwort and not db.execute(f"SELECT 1 FROM nachrichten WHERE {wo} AND richtung = 'ausgehend'", ids).fetchone():
                 raise Fehler("bewertung_antwort")
-            bis = db.execute(f"SELECT MAX(id) FROM nachrichten WHERE {wo}", ids).fetchone()[0]
+            bis = max(db.execute(f"SELECT MAX(id) FROM nachrichten WHERE {wo}", ids).fetchone()[0], self._vorgang_neueste(ids))
             bis = min(bis, self._gelesen.pop(min(ids), bis))  # was Claude gelesen hat; Neueres wartet auf die nächste Bewertung (#292)
             # abgelegt wird an der Unterhaltung mit der neuesten Nachricht des Verlaufs
             ziel = db.execute(f"SELECT unterhaltung_id FROM nachrichten WHERE {wo} ORDER BY zeit DESC, id DESC LIMIT 1", ids).fetchone()[0]
@@ -2523,12 +2569,14 @@ class Speicher:
         wo = ",".join("?" * len(ids))
         neueste = self.db.execute(f"SELECT MAX(id) FROM nachrichten WHERE unterhaltung_id IN ({wo})", ids).fetchone()[0]
         kannte = {z[0] for z in self.db.execute("SELECT unterhaltung_id FROM bewertung_unterhaltungen WHERE bewertung_id = ?", (b["id"],))}
-        return b if b["bis_nachricht"] >= (neueste or 0) and set(ids) <= kannte else None
+        neueste = max(neueste or 0, self._vorgang_neueste(ids))  # eine neue Nachricht in einem Vorgang der Unterhaltung macht sie veraltet (#417)
+        return b if b["bis_nachricht"] >= neueste and set(ids) <= kannte else None
 
     def verlauf_hoechste(self, unterhaltung: int, fuer_claude: bool = False) -> int:
         """Die höchste Nachrichtennummer im Verlauf der Unterhaltung (#381), für die Marke „gelesen“; es zählen nur Unterhaltungen, die Claude sehen darf."""
         ids = self._verlauf_ids(unterhaltung)
-        return self.db.execute("SELECT COALESCE(MAX(id), 0) FROM nachrichten WHERE unterhaltung_id IN (" + ",".join("?" * len(ids)) + ")", ids).fetchone()[0]
+        eigene = self.db.execute("SELECT COALESCE(MAX(id), 0) FROM nachrichten WHERE unterhaltung_id IN (" + ",".join("?" * len(ids)) + ")", ids).fetchone()[0]
+        return max(eigene, self._vorgang_neueste(ids))  # auch, was Claude aus den Vorgängen liest (#417)
 
     def bewertung_gelesen(self, unterhaltung: int, nachricht: int) -> None:
         """Merkt, bis zu welcher Nachricht Claude eine Unterhaltung gelesen hat (`bewertung_lesen`, erste Seite). Die nächste
@@ -3279,11 +3327,14 @@ class Speicher:
                " AND (n.aufgenommen >= ? OR u.id IN (SELECT value FROM json_each(?)))" + _FUER_CLAUDE +
                " GROUP BY u.id ORDER BY seit, u.id")
         ergebnis, verlaeufe = [], {}
-        for z in self.db.execute(sql, (grenze, json.dumps(wartend))).fetchall():
-            gleich = z["v_nachricht"] == z["nachricht"]
+        zeilen = self.db.execute(sql, (grenze, json.dumps(wartend))).fetchall()
+        zeilen += self._vorgang_kandidaten({z["id"] for z in zeilen})
+        for z in zeilen:
+            nachricht = max(z["nachricht"], self._vorgang_neueste(self._verlauf_ids(z["id"])))  # dieselbe Nummer merkt `bewertung_versuch` (#417)
+            gleich = z["v_nachricht"] == nachricht
             eintrag = {"unterhaltung": z["id"], "art": z["art"], "seit": z["seit"], "letzte": z["letzte"],
                        "bestand": z["seit"] < grenze,  # älter als der Rückblick: nur wegen „Wartet auf dich“ dabei
-                       "nachricht": z["nachricht"], "versuche": z["versuche"] if gleich else 0, "naechster": z["naechster"] if gleich else ""}
+                       "nachricht": nachricht, "versuche": z["versuche"] if gleich else 0, "naechster": z["naechster"] if gleich else ""}
             ids = tuple(self._verlauf_ids(z["id"])) if z["art"] == "direkt" else ()
             if len(ids) < 2:
                 ergebnis.append(eintrag)
@@ -3298,6 +3349,33 @@ class Speicher:
                 alt.clear()
                 alt.update(neu)
         return sorted(ergebnis, key=lambda k: (k["seit"], k["unterhaltung"]))
+
+    def _vorgang_kandidaten(self, schon: set[int]) -> list[dict]:
+        """Unterhaltungen mit geltender Bewertung, in deren Vorgang (#417) danach eine eingehende Nachricht in einer anderen Unterhaltung
+        aufgenommen wurde (ein- oder ausgehend, ohne Rückblick: sonst bliebe die Bewertung veraltet und käme nie wieder dran): Ihre Bewertung ist
+        neu fällig. Zeilen wie die der Warteschlange."""
+        sql = ("SELECT DISTINCT u.id FROM unterhaltungen u JOIN konten k ON k.id = u.konto_id JOIN bewertung_unterhaltungen bu ON bu.unterhaltung_id = u.id"
+               " JOIN bewertungen b ON b.id = bu.bewertung_id AND b.stand IN ('gilt', 'verworfen')"
+               " WHERE u.id IN (SELECT n.unterhaltung_id FROM vorgang_belege vb JOIN nachrichten n ON n.id = vb.nachricht_id)" + _FUER_CLAUDE)
+        ergebnis = []
+        for (nummer,) in self.db.execute(sql).fetchall():
+            if nummer in schon:
+                continue
+            ids = self._verlauf_ids(nummer)
+            weitere = self._vorgang_ids(ids)
+            if not weitere:
+                continue
+            bis = self.db.execute("SELECT COALESCE(MAX(b.bis_nachricht), 0) FROM bewertungen b JOIN bewertung_unterhaltungen bu ON bu.bewertung_id = b.id"
+                                  " WHERE bu.unterhaltung_id = ? AND b.stand IN ('gilt', 'verworfen')", (nummer,)).fetchone()[0]
+            neu = self.db.execute("SELECT MIN(aufgenommen) AS seit, MAX(aufgenommen) AS letzte, MAX(id) AS nachricht FROM nachrichten"
+                                  " WHERE id > ? AND unterhaltung_id IN (" + ",".join("?" * len(weitere)) + ")", (bis, *weitere)).fetchone()
+            if neu["nachricht"] is None:
+                continue
+            v = self.db.execute("SELECT nachricht AS v_nachricht, versuche, naechster FROM bewertung_versuche WHERE unterhaltung_id = ?", (nummer,)).fetchone()
+            ergebnis.append({"id": nummer, "art": self.db.execute("SELECT art FROM unterhaltungen WHERE id = ?", (nummer,)).fetchone()[0],
+                             "seit": neu["seit"], "letzte": neu["letzte"], "nachricht": neu["nachricht"],
+                             "v_nachricht": v and v["v_nachricht"], "versuche": v["versuche"] if v else 0, "naechster": v["naechster"] if v else ""})
+        return ergebnis
 
     def bewertung_offen(self, jetzt: str, *, rundschreiben: bool = False, anzahl: int = 10, ruhe: int = BEWERTUNG_RUHE) -> list[dict]:
         """Was der Eingangslauf jetzt bewerten soll: Unterhaltungen (oder, mit `rundschreiben`, nur Rundschreiben), in denen seit
@@ -3342,6 +3420,8 @@ class Speicher:
         wo = ",".join("?" * len(ids))
         b = self.db.execute(f"SELECT id, bis_nachricht FROM bewertungen WHERE unterhaltung_id IN ({wo}) AND stand = 'gilt' ORDER BY id DESC LIMIT 1", ids).fetchone()
         hoechste = self.db.execute(f"SELECT MAX(id) FROM nachrichten WHERE unterhaltung_id IN ({wo}) AND richtung = 'eingehend'", ids).fetchone()[0]
+        if b is not None and hoechste is not None:
+            hoechste = max(hoechste, self._vorgang_neueste(ids))  # #417
         if b is None or hoechste is None or b["bis_nachricht"] < hoechste:
             return False
         kannte = {z[0] for z in self.db.execute("SELECT unterhaltung_id FROM bewertung_unterhaltungen WHERE bewertung_id = ?", (b["id"],))}
@@ -3359,6 +3439,7 @@ class Speicher:
             return {"versuche": 0, "naechster": ""}
         hoechste = self.db.execute(f"SELECT COALESCE(MAX(id), 0) FROM nachrichten WHERE unterhaltung_id {wo} AND richtung = 'eingehend'",
                                    ids).fetchone()[0]
+        hoechste = max(hoechste, self._vorgang_neueste(ids))  # wie in der Warteschlange (#417)
         alt = self.db.execute("SELECT nachricht, versuche FROM bewertung_versuche WHERE unterhaltung_id = ?", (nummer,)).fetchone()
         versuche = (alt["versuche"] if alt and alt["nachricht"] == hoechste else 0) + 1
         abstand = min(BEWERTUNG_ABSTAND * 2 ** (versuche - 1), BEWERTUNG_ABSTAND_HOECHSTENS)
