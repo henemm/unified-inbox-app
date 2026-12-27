@@ -545,8 +545,14 @@ def namenstreffer(a: str, b: str) -> str:
         return ""
     if a == b:
         return "genau"
-    x, y = (frozenset(re.sub(r"([aou])e", r"\1", w) for w in s.split()) for s in (a, b))
+    x, y = namenswoerter(a), namenswoerter(b)
     return "aehnlich" if min(len(x), len(y)) >= 2 and (x <= y or y <= x) else ""
+
+
+def namenswoerter(schluessel: str) -> frozenset[str]:
+    """Die Wörter eines Namensschlüssels, wie `namenstreffer` sie vergleicht („ue“ wie „ü“). Zwei Schlüssel, die zueinander
+    passen, teilen immer mindestens eines davon."""
+    return frozenset(re.sub(r"([aou])e", r"\1", w) for w in schluessel.split())
 
 
 def adresse_grundform(wert: str) -> str:

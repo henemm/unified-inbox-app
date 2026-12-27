@@ -49,10 +49,9 @@ def _ids(liste: list[dict]) -> list[int]:
 def _person(speicher: Speicher, n: int, liste: dict, jetzt: str) -> dict:
     """Eine Person für den Vorrat (#58): dazu ihre Zeile der Seite Personen samt Stelle (`rang`), die Nummern ihrer
     Unterhaltungen und der offenen (nach den Regeln des Speichers, nicht im Browser nachgebaut) und „Wer ist das?“."""
-    alle_von = lambda methode, **mehr: _ids(_alle(lambda **a: methode(person=n, **mehr, **a), "unterhaltungen"))  # noqa: E731
+    nummern = speicher.nummern_der_person(n, jetzt)  # nur die Nummern, ohne jede Zeile aufzubauen (#432)
     return {"person": speicher.person(n), "verlauf": _alle(lambda **a: speicher.verlauf(n, **a), "eintraege"), "liste": liste[n],
-            "unterhaltungen": alle_von(speicher.unterhaltungen),
-            "offen": {w: alle_von(getattr(speicher, w), jetzt=jetzt) for w in OFFEN},
+            "unterhaltungen": nummern["unterhaltungen"], "offen": nummern["offen"],
             "nachschlagen": speicher.nachschlagen_vorschlag(n)}
 
 
@@ -64,7 +63,13 @@ def _termin(speicher: Speicher, termin_id: int, jetzt: str) -> dict:
 
 def schnappschuss(speicher: Speicher, jetzt: str | None = None) -> dict:
     """Alles, was ein Gerät für die letzten 30 Tage braucht. Nicht darin: Einstellungen, Zugänge, Geräte, Kopplungscodes.
-    „Nicht für Claude“ gehört dem Betreiber und liegt deshalb im Vorrat. `jetzt` nur für Proben."""
+    „Nicht für Claude“ gehört dem Betreiber und liegt deshalb im Vorrat. `jetzt` nur für Proben.
+    In einem Abruf des Speichers wie die Bereiche (#447): Was er je Unterhaltung erfragt (Verlauf, Zeile), fragt er einmal (#432)."""
+    with speicher._ein_abruf():  # noqa: SLF001
+        return _schnappschuss(speicher, jetzt)
+
+
+def _schnappschuss(speicher: Speicher, jetzt: str | None) -> dict:
     jetzt = regeln.zeitpunkt_lesen(jetzt) if jetzt else datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     stand = speicher.stand()  # zuerst: Ändert sich währenddessen etwas, fragt das Gerät beim nächsten Mal erneut
     ab = datetime.fromisoformat(jetzt[:-1] + "+00:00").astimezone(speicher.zeitzone).date()
@@ -86,9 +91,9 @@ def schnappschuss(speicher: Speicher, jetzt: str | None = None) -> dict:
         for x in u["verlauf"]["unterhaltungen"]:
             if x["id"] not in vorhanden:
                 vorhanden.add(x["id"])
+                if x["letzte_zeit"] < seit:
+                    continue  # nichts außerhalb der 30 Tage; vor dem Aufbau geprüft, an der Instanz die meisten (#432)
                 m = {**speicher.unterhaltung(x["id"]), "wartet_auf_dich": False, "im_verlauf": True}
-                if m["letzte_zeit"] < seit:
-                    continue  # nichts außerhalb der 30 Tage
                 m["verlauf"] = u["verlauf"]
                 m["nachrichten"] = _nachrichten(speicher, x["id"], seit)
                 m["einordnungen"] = speicher.einordnungen_zur_seite(x["id"])
