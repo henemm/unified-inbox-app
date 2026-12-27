@@ -20,7 +20,7 @@ from datetime import datetime
 
 from aiohttp import web
 
-from . import abruf_beeper, abruf_kalender, abruf_linkedin, abruf_mail, annahme_imessage, konnektor, nachschlagen, notiz_job, oauth, parallel_job, regeln, seiten, senden, texte, vorrat
+from . import abruf_beeper, abruf_kalender, abruf_linkedin, abruf_mail, annahme_imessage, geraeteprotokoll, konnektor, nachschlagen, notiz_job, oauth, parallel_job, regeln, seiten, senden, texte, vorrat
 from .anmeldung import Anmeldung
 from .bremse import HAEUFUNG_FEHLER, HAEUFUNG_FENSTER, Bremse, Haeufung, herkunft, kurzwert
 from .einstellungen import Einstellungen
@@ -1172,6 +1172,18 @@ async def _geraet(anfrage: web.Request) -> int:
     return passkey
 
 
+async def geraeteprotokoll_ablegen(anfrage: web.Request) -> web.Response:
+    """Fahrtenschreiber der Web-App (#444): nimmt die Zeilen eines Geräts an. Was nicht in der Zulassung steht, fällt weg
+    (inbox/geraeteprotokoll.py); eine ungültige Sendung als Ganzes ist `eingabe`. Antwort: wie viele Zeilen neu waren."""
+    daten = await _koerper(anfrage, {"geraet", "zeilen"})
+    geprueft = geraeteprotokoll.bereinigen(daten.get("geraet"), daten.get("zeilen"))
+    if geprueft is None:
+        raise Fehler("eingabe")
+    jetzt = anfrage.app[OAUTH].jetzt_text()
+    neu = anfrage.app[SPEICHER].geraeteprotokoll_ablegen(*geprueft, jetzt, geraeteprotokoll.TAGE, geraeteprotokoll.HOECHSTENS)
+    return _antwort({"neu": neu})
+
+
 async def mitteilungen_stand(anfrage: web.Request) -> web.Response:
     """Ob Mitteilungen verfügbar sind, der öffentliche Schlüssel dazu, ob dieses Gerät angemeldet ist und die Schalter je Anlass."""
     _angaben(anfrage, set())
@@ -1331,6 +1343,7 @@ def app_bauen(einstellungen: Einstellungen, speicher: Speicher | None = None, ve
     abrufe: list[asyncio.Task] = []
 
     async def starten(app):
+        speicher.geraeteprotokoll_aufraeumen(app[OAUTH].jetzt_text(), geraeteprotokoll.TAGE)  # 7 Tage, auch wenn kein Gerät mehr sendet (#444)
         for konto_id, zugang in postfaecher:
             abrufe.append(asyncio.create_task(abruf_mail.schleife(
                 speicher, konto_id, zugang, takt=einstellungen.mail_takt, rueckblick=einstellungen.mail_rueckblick, verbinden=verbinden)))
@@ -1379,6 +1392,7 @@ def app_bauen(einstellungen: Einstellungen, speicher: Speicher | None = None, ve
         app.router.add_route("*", pfad, ausgang_nur_lesen, expect_handler=_erwartung)
     app.router.add_post("/api/suche", suche_web, expect_handler=_erwartung)
     app.router.add_post("/api/suche/alles", suche_alles_web, expect_handler=_erwartung)
+    app.router.add_post("/api/geraeteprotokoll", geraeteprotokoll_ablegen, expect_handler=_erwartung)
     app.router.add_post(MCP, mcp, expect_handler=_erwartung)
     app.router.add_post("/api/herkunft/{id}/bestaetigen", herkunft_bestaetigen, expect_handler=_erwartung)
     app.router.add_post("/api/herkunft/{id}/verwerfen", herkunft_verwerfen, expect_handler=_erwartung)

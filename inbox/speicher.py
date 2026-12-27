@@ -883,6 +883,16 @@ SCHEMA = (
         WHERE m.wer = 'dienst' AND m.zurueckgenommen_am = ''
           AND EXISTS (SELECT 1 FROM zusammenfuehrung_gruende g WHERE g.zusammenfuehrung_id = m.id AND g.grund = 'firma');
     """,
+    # Stufe 57 (Fahrtenschreiber der Web-App, #444 von #436): Was die Seite auf dem Gerät über ihre Anfragen und Verbindungswechsel
+    # mitgeschrieben hat, nur Technik (inbox/geraeteprotokoll.py): `geraet` ist eine zufällige Kennung des Browsers (nie eine Person),
+    # `s` die Nummer der Zeile auf dem Gerät (dieselbe Zeile zweimal geschickt ergibt eine), `t` die Zeit dort in Millisekunden,
+    # `empfangen` die Zeit des Dienstes. Die Zeilen fallen nach 7 Tagen weg.
+    """
+    CREATE TABLE geraeteprotokoll (
+        id INTEGER PRIMARY KEY, geraet TEXT NOT NULL, s INTEGER NOT NULL, t INTEGER NOT NULL, art TEXT NOT NULL,
+        daten TEXT NOT NULL, empfangen TEXT NOT NULL, UNIQUE (geraet, s));
+    CREATE INDEX geraeteprotokoll_empfangen ON geraeteprotokoll(empfangen);
+    """,
 )
 MITTEILUNG_ANLAESSE = ("ueberblick", "person", "quelle")  # Anlässe mit eigenem Schalter unter Setup (#27)
 SPAETER_HOECHSTENS_TAGE = 366  # „Später“ höchstens ein Jahr voraus, auch über einen Schalttag (#206)
@@ -7607,6 +7617,32 @@ class Speicher:
         if passkey_id is None:
             return self.db.execute(sql + " ORDER BY a.id").fetchall()
         return self.db.execute(sql + " AND a.passkey_id = ? ORDER BY a.id", (passkey_id,)).fetchall()
+
+    # ---- Fahrtenschreiber der Web-App (inbox/geraeteprotokoll.py prüft, hier steht nur, was gespeichert ist, #444) ------
+
+    def geraeteprotokoll_ablegen(self, geraet: str, zeilen: list[dict], jetzt: str, tage: int, hoechstens: int) -> int:
+        """Legt die Zeilen eines Geräts ab (schon geprüft). Vorher fallen Zeilen weg, die vor `tage` Tagen ankamen; danach die
+        ältesten über `hoechstens`. Gibt zurück, wie viele neu sind (eine schon bekannte Zeile zählt nicht)."""
+        grenze = (datetime.fromisoformat(jetzt.replace("Z", "+00:00")) - timedelta(days=tage)).strftime("%Y-%m-%dT%H:%M:%SZ")
+        with self._still() as db:
+            db.execute("DELETE FROM geraeteprotokoll WHERE empfangen < ?", (grenze,))
+            neu = sum(db.execute("INSERT OR IGNORE INTO geraeteprotokoll (geraet, s, t, art, daten, empfangen) VALUES (?, ?, ?, ?, ?, ?)",
+                                 (geraet, z["s"], z["t"], z["k"], json.dumps(z["d"], sort_keys=True, separators=(",", ":")), jetzt)).rowcount
+                      for z in zeilen)
+            db.execute("DELETE FROM geraeteprotokoll WHERE id <= (SELECT MAX(id) FROM geraeteprotokoll) - ?", (hoechstens,))
+            return neu
+
+    def geraeteprotokoll_aufraeumen(self, jetzt: str, tage: int) -> None:
+        """Wirft Zeilen weg, die vor `tage` Tagen ankamen, auch wenn kein Gerät mehr sendet (beim Start des Dienstes)."""
+        grenze = (datetime.fromisoformat(jetzt.replace("Z", "+00:00")) - timedelta(days=tage)).strftime("%Y-%m-%dT%H:%M:%SZ")
+        with self._still() as db:
+            db.execute("DELETE FROM geraeteprotokoll WHERE empfangen < ?", (grenze,))
+
+    def geraeteprotokoll(self, seit_tagen: int, jetzt: str) -> list[sqlite3.Row]:
+        """Die Zeilen der letzten Tage, älteste zuerst (nach Zeit auf dem Gerät)."""
+        grenze = (datetime.fromisoformat(jetzt.replace("Z", "+00:00")) - timedelta(days=seit_tagen)).strftime("%Y-%m-%dT%H:%M:%SZ")
+        return self.db.execute("SELECT geraet, s, t, art, daten FROM geraeteprotokoll WHERE empfangen >= ? ORDER BY t, geraet, s",
+                               (grenze,)).fetchall()
 
     # ---- Anmeldung der Claude-App (inbox/oauth.py prüft, hier steht nur, was gespeichert ist) ---------------------
 
