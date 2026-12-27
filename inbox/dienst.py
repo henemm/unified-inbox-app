@@ -20,7 +20,7 @@ from datetime import datetime
 
 from aiohttp import web
 
-from . import abruf_beeper, abruf_kalender, abruf_linkedin, abruf_mail, annahme_imessage, geraeteprotokoll, konnektor, langsam, nachschlagen, notiz_job, oauth, parallel_job, regeln, seiten, senden, texte, vorrat
+from . import abruf_beeper, abruf_kalender, abruf_linkedin, abruf_mail, annahme_imessage, frage, geraeteprotokoll, konnektor, langsam, nachschlagen, notiz_job, oauth, parallel_job, regeln, seiten, senden, texte, vorrat
 from .anmeldung import Anmeldung
 from .bremse import HAEUFUNG_FEHLER, HAEUFUNG_FENSTER, Bremse, Haeufung, herkunft, kurzwert
 from .einstellungen import Einstellungen
@@ -35,6 +35,8 @@ ANMELDUNG = web.AppKey("anmeldung", Anmeldung)
 MITTEILUNGEN = web.AppKey("mitteilungen", Mitteilungen)  # Web-Push auf dem Gerät (#26)
 SUCHE = web.AppKey("suche", object)  # die Suchfunktion für „Wer ist das?“ (`nachschlagen.suche_claude`, in Tests ein Ersatz)
 NACHSCHLAGEN_LAEUFT = web.AppKey("nachschlagen_laeuft", set)  # Personen, zu denen gerade nachgeschlagen wird
+FRAGE = web.AppKey("frage", object)  # die Frage an Claude zu einem Vorgang (`frage.stellen_claude`, in Tests ein Ersatz)
+FRAGEN = web.AppKey("fragen", frage.Zugaenge)  # die einmaligen Zugänge der laufenden Fragen (#425)
 ENTWURF_SENDET = web.AppKey("entwurf_sendet", set)  # Entwürfe, die gerade gesendet werden (Sperre je Entwurf, #201)
 OAUTH = web.AppKey("oauth", oauth.Oauth)
 VERBINDEN = web.AppKey("verbinden", object)  # in Tests: Ersatz der Verbindung zum Postfach (IMAP), sonst None
@@ -52,6 +54,7 @@ _LOG = logging.getLogger("inbox.dienst")
 _KOEPFE = {"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer",
            "X-Robots-Tag": "noindex, nofollow", "Server": "-"}
 ZUGANG = web.RequestKey("zugang", int)  # Nummer des Konnektor-Zugangs einer Anfrage an `/mcp`
+TICKET = web.RequestKey("ticket", frage.Ticket)  # der einmalige Zugang einer Anfrage an `/mcp/frage`
 GESUNDHEIT = "/api/gesundheit"
 MCP = "/mcp"
 SITZUNG = "__Host-sitzung"
@@ -64,7 +67,7 @@ OAUTH_OFFEN = {("GET", BESCHREIBUNG_RESSOURCE), ("GET", "/.well-known/oauth-auth
                ("GET", "/oauth/authorize"), ("POST", "/oauth/aufgabe"), ("POST", "/oauth/bestaetigen"), ("POST", "/oauth/token")}
 # Bremse je Herkunft (#109): eng für die offenen Anmeldeschritte, großzügig für Konnektor und übrige Claude-App-Pfade.
 BREMSE_ENG_PFADE = frozenset(OHNE_SITZUNG + ("/oauth/aufgabe", "/oauth/bestaetigen"))
-BREMSE_WEIT_PFADE = frozenset({p for _, p in OAUTH_OFFEN} - BREMSE_ENG_PFADE | {"/mcp"})
+BREMSE_WEIT_PFADE = frozenset({p for _, p in OAUTH_OFFEN} - BREMSE_ENG_PFADE | {"/mcp", frage.PFAD})
 
 
 def _sprache(anfrage: web.Request) -> str:
@@ -134,6 +137,13 @@ async def _zugang(anfrage: web.Request, handler):
                 antwort.headers["WWW-Authenticate"] = f'Bearer resource_metadata="{adresse}{BESCHREIBUNG_RESSOURCE}"'
             return antwort
         anfrage[ZUGANG] = zugang
+        return await handler(anfrage)
+    if anfrage.path == frage.PFAD:  # nur der einmalige Zugang eines laufenden Laufs gilt hier, weder Schlüssel noch Sitzung (#425)
+        kopf = anfrage.headers.get("Authorization", "")
+        ticket = anfrage.app[FRAGEN].finden(kopf[len("Bearer "):]) if kopf.startswith("Bearer ") else None
+        if ticket is None:
+            raise Fehler("anmeldung")
+        anfrage[TICKET] = ticket
         return await handler(anfrage)
     anmeldung = anfrage.app[ANMELDUNG]
     # Ohne Adresse der Instanz gibt es keine Anmeldung: Dann lehnt jeder Anmelde-Endpunkt ab, auch mit dem Schlüssel.
@@ -1105,6 +1115,38 @@ async def mcp(anfrage: web.Request) -> web.Response:
     return web.Response(status=202) if antwort is None else _antwort(antwort)
 
 
+async def mcp_frage(anfrage: web.Request) -> web.Response:
+    """Der Konnektor einer einzelnen Frage (#425): nur die vier Werkzeuge des Tickets, kein Leseprotokoll des Zugangs."""
+    sprache = _sprache(anfrage)
+    try:
+        nachricht = await anfrage.json()
+    except (ValueError, RecursionError):
+        return _antwort(konnektor.fehler_antwort(None, konnektor.UNLESBAR, sprache))
+    antwort = konnektor.bearbeiten(anfrage.app[SPEICHER], None, nachricht, sprache, frage.werkzeuge(anfrage[TICKET]))
+    return web.Response(status=202) if antwort is None else _antwort(antwort)
+
+
+async def vorgang_frage(anfrage: web.Request) -> web.Response:
+    """Frag Claude zu diesem Vorgang (#425): auf Tipp ein kurzer Lauf, nur dieser Vorgang. Die Antwort kommt nur mit Belegen; sonst lehnt der
+    Dienst ab (`frage_ohne_beleg`). Was „Nicht für Claude“ ist, bleibt draußen (`frage_gesperrt`, ohne dass Claude startet)."""
+    daten = await _koerper(anfrage, {"frage"})
+    if not isinstance(daten.get("frage"), str) or not (text := " ".join(daten["frage"].split())) or len(text) > frage.FRAGE_ZEICHEN:
+        raise Fehler("frage_leer")
+    speicher, nummer = anfrage.app[SPEICHER], _nummer(anfrage)
+    speicher.vorgang(nummer)  # unbekannt für den Betreiber: 404
+    try:
+        speicher.vorgang(nummer, fuer_claude=True)
+    except Fehler:
+        raise Fehler("frage_gesperrt") from None
+    if anfrage.app[FRAGEN].laeuft(nummer):
+        raise Fehler("laeuft")
+    host = anfrage.app[EINSTELLUNGEN].host
+    host = f"[{host}]" if ":" in host and host not in ('::',) else host
+    adresse = f"http://{host if host not in ('', '0.0.0.0', '::') else '127.0.0.1'}:{anfrage.transport.get_extra_info('sockname')[1]}{frage.PFAD}"
+    ergebnis = await asyncio.to_thread(anfrage.app[FRAGE], nummer, text, adresse)
+    return _antwort({**ergebnis, "verweise": speicher.beleg_verweise(ergebnis["belege"])})  # je Beleg die Unterhaltung, damit die Seite ihn verlinkt
+
+
 async def _nichts(anfrage: web.Request) -> web.Response:
     raise Fehler("unbekannt")
 
@@ -1317,7 +1359,7 @@ async def _gruppen_aufraeumen(speicher: Speicher) -> None:
 
 
 def app_bauen(einstellungen: Einstellungen, speicher: Speicher | None = None, verbinden=None, uhr=None, internetsuche=None,
-              smtp_verbinden=None, mitteilung_sender=None) -> web.Application:
+              smtp_verbinden=None, mitteilung_sender=None, frage_antwort=None) -> web.Application:
     """Baut den Dienst. Für jedes Postfach aus den Einstellungen gibt es danach ein Konto, und mit dem Dienst läuft sein
     Abruf im Hintergrund. `verbinden` ersetzt in Tests die Verbindung zum Mail-Server (IMAP), `smtp_verbinden` die zum Versand, `mitteilung_sender` den Versand der Mitteilungen, `uhr` die Zeit der Anmeldung, `internetsuche` die Suche im Internet. Kein Zugriffsprotokoll (es nennte
     Adressen und Suchwörter); daneben, wenn eingestellt, der Empfangsweg der iMessage-Annahme."""
@@ -1331,6 +1373,8 @@ def app_bauen(einstellungen: Einstellungen, speicher: Speicher | None = None, ve
     app[VORRAT] = vorrat.Rechner(speicher)
     app[SUCHE] = internetsuche or nachschlagen.suche_claude(einstellungen)
     app[NACHSCHLAGEN_LAEUFT] = set()
+    app[FRAGEN] = frage.Zugaenge()
+    app[FRAGE] = frage_antwort or frage.stellen_claude(einstellungen, app[FRAGEN])
     app[ENTWURF_SENDET] = set()
     app[ANMELDUNG] = Anmeldung(speicher, einstellungen.adresse, uhr=uhr)
     app[MITTEILUNGEN] = Mitteilungen(speicher, einstellungen.adresse, sender=mitteilung_sender, uhr=uhr)
@@ -1404,6 +1448,7 @@ def app_bauen(einstellungen: Einstellungen, speicher: Speicher | None = None, ve
     app.router.add_post("/api/suche/alles", suche_alles_web, expect_handler=_erwartung)
     app.router.add_post("/api/geraeteprotokoll", geraeteprotokoll_ablegen, expect_handler=_erwartung)
     app.router.add_post(MCP, mcp, expect_handler=_erwartung)
+    app.router.add_post(frage.PFAD, mcp_frage, expect_handler=_erwartung)
     app.router.add_post("/api/herkunft/{id}/bestaetigen", herkunft_bestaetigen, expect_handler=_erwartung)
     app.router.add_post("/api/herkunft/{id}/verwerfen", herkunft_verwerfen, expect_handler=_erwartung)
     app.router.add_post("/api/einordnungen/{id}/verwerfen", einordnung_verwerfen, expect_handler=_erwartung)
@@ -1421,7 +1466,7 @@ def app_bauen(einstellungen: Einstellungen, speicher: Speicher | None = None, ve
                           ("/api/stil/aendern", stil_aendern), ("/api/stil/zuruecksetzen", stil_zuruecksetzen),
                           ("/api/personen/{id}/stil/aendern", stil_aendern), ("/api/personen/{id}/stil/zuruecksetzen", stil_zuruecksetzen),
                           ("/api/unterhaltungen/{id}/wartend", unterhaltung_wartend), ("/api/vorgaenge/{id}/geoeffnet", vorgang_geoeffnet), ("/api/vorgaenge/{id}/akte/aendern", person_akte_aendern), ("/api/vorgaenge/{id}/akte/zurueck", person_akte_zurueck), ("/api/vorgaenge/{id}/akte/vorschlaege/{vorschlag}/uebernehmen", akte_vorschlag_entscheiden), ("/api/vorgaenge/{id}/akte/vorschlaege/{vorschlag}/verwerfen", akte_vorschlag_entscheiden), ("/api/vorgaenge/{id}/punkte/{punkt}/aendern", vorgang_punkt_aendern), ("/api/vorgaenge/{id}/punkte/{punkt}/zurueck", vorgang_punkt_zurueck), ("/api/vorgaenge/{id}/umbenennen", vorgang_umbenennen),
-                          ("/api/vorgaenge/{id}/zusammenlegen", vorgang_zusammenlegen), ("/api/vorgaenge/{id}/zustand", vorgang_zustand), ("/api/vorgaenge/{id}/warten", vorgang_warten), ("/api/vorgaenge/{id}/erledigt", vorgang_erledigt_antwort), ("/api/vorgaenge/{id}/nachrichten/{nachricht}/zurueck", vorgang_zuordnung_zurueck), ("/api/vorgaenge/vorschlaege/{id}/getrennt", vorgang_getrennt_lassen),
+                          ("/api/vorgaenge/{id}/zusammenlegen", vorgang_zusammenlegen), ("/api/vorgaenge/{id}/zustand", vorgang_zustand), ("/api/vorgaenge/{id}/warten", vorgang_warten), ("/api/vorgaenge/{id}/frage", vorgang_frage), ("/api/vorgaenge/{id}/erledigt", vorgang_erledigt_antwort), ("/api/vorgaenge/{id}/nachrichten/{nachricht}/zurueck", vorgang_zuordnung_zurueck), ("/api/vorgaenge/vorschlaege/{id}/getrennt", vorgang_getrennt_lassen),
                           ("/api/unterhaltungen/{id}/erledigt", unterhaltung_erledigt),
                           ("/api/absender/persoenlich", absender_persoenlich), ("/api/gruppen/{id}/waehlen", gruppe_waehlen), ("/api/konten/{id}/aendern", konto_aendern), ("/api/zugaenge/{id}/widerrufen", zugang_widerrufen),
                           ("/api/meldungen/{id}/quittieren", meldung_quittieren), ("/api/unterhaltungen/{id}/handgriff", handgriff),

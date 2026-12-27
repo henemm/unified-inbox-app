@@ -3109,6 +3109,29 @@ class Speicher:
             self._vermerken(wer, "vorgang", vorgang, "zugeordnet", nachricht=nachricht, belege=belege)
         return {"vorgang": vorgang, "nachricht": nachricht, "belege": belege, "grund": grund, "wer": wer, "am": am}
 
+    def vorgang_nachrichten_ids(self, vorgang_id: int, fuer_claude: bool = False) -> set[int]:
+        """Die Nummern der Nachrichten eines Vorgangs (#425); für Claude nur die sichtbaren, und ein unsichtbarer Vorgang fehlt (`unbekannt`)."""
+        return self._vorgang_nachrichten(self.db, self.vorgang(vorgang_id, fuer_claude)["id"], fuer_claude)
+
+    def vorgang_nachrichten_seite(self, vorgang_id: int, vor: int | None = None, anzahl: int = 40, zeichen: int = 30000, fuer_claude: bool = False) -> dict:
+        """Die Nachrichten eines Vorgangs über alle Kanäle (#425, für die Frage an Claude): {nachrichten (zeitlich geordnet), weiter (Nummer
+        oder None), gesamt}. Die jüngsten kommen zuerst; `vor` (aus `weiter`) führt zu den älteren. Der Text einer Seite bleibt unter `zeichen`
+        (die jüngste ist immer dabei). Für Claude nur Nachrichten, die er sehen darf; ein Vorgang, den er nicht sehen darf, fehlt (`unbekannt`)."""
+        v = self.vorgang(vorgang_id, fuer_claude)
+        ids = self._vorgang_nachrichten(self.db, v["id"], fuer_claude)
+        zeilen = sorted((self.nachricht(i, fuer_claude) for i in ids), key=lambda n: (n["zeit"], n["id"]), reverse=True)
+        if vor is not None:
+            stelle = next((i for i, n in enumerate(zeilen) if n["id"] == vor), None)
+            zeilen = zeilen[stelle + 1:] if stelle is not None else []
+        seite, summe = [], 0
+        for n in zeilen:
+            if seite and (len(seite) >= anzahl or summe + len(n["text"] or "") > zeichen):
+                break
+            seite.append(n)
+            summe += len(n["text"] or "")
+        weiter = seite[-1]["id"] if len(seite) < len(zeilen) else None
+        return {"nachrichten": seite[::-1], "weiter": weiter, "gesamt": len(ids)}
+
     def vorgang_zuordnung_zurueck(self, vorgang: int, nachricht: int) -> dict:
         """„Gehört nicht dazu“ (nur der Betreiber): Die Nachricht verlässt den Vorgang; ihr Auszug bleibt, aber ohne Vorgang. Sie kommt
         nie wieder hinein (`zuordnung_zurueckgenommen`), und die Regel schlägt sie nicht mehr vor. Der letzte Beleg eines Vorgangs bleibt
@@ -3725,6 +3748,11 @@ class Speicher:
             return self.akte(art, gegenstand)
         except Fehler:
             return None  # es gibt noch keine geltende Akte
+
+    def beleg_verweise(self, belege: list[int], fuer_claude: bool = False) -> list[dict]:
+        """Zu jedem Beleg die Unterhaltung (für die Seiten des Betreibers, #425); Claude bekommt sie nie (`nur_ich`)."""
+        self._nicht_fuer_claude(fuer_claude)
+        return self._beleg_verweise(belege)
 
     def _beleg_verweise(self, belege: list[int]) -> list[dict]:
         """Zu jedem Beleg die Unterhaltung, damit die Seite ihn verlinken kann (#334)."""

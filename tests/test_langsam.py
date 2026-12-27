@@ -69,3 +69,19 @@ async def test_unbekannter_weg_nennt_kein_muster(dienst, monkeypatch, caplog):
     await dienst.get("/api/geheim-erfunden", headers=MIT)
     abruf = [z for z in _zeilen(caplog) if z.startswith("Langsamer Abruf")]
     assert abruf and "geheim" not in abruf[0]
+
+
+async def test_die_frage_an_claude_zaehlt_nicht_als_langsam(aiohttp_client, monat, monkeypatch, caplog):
+    """Die Frage zu einem Vorgang wartet von Haus aus auf einen Lauf von Claude (#425): kein Eintrag, sonst warnt die Überwachung bei jeder Frage."""
+    monkeypatch.setattr(langsam, "ABRUF_GRENZE", 0.05)
+    speicher, _ = monat
+
+    def lang(vorgang, text, adresse):
+        time.sleep(0.15)
+        return {"antwort": "Ja.", "belege": [], "verbrauch": {}}
+    client = await aiohttp_client(app_bauen(Einstellungen(daten=":memory:", schluessel=SCHLUESSEL), speicher, frage_antwort=lang))
+    u, n = next((u["id"], [m["id"] for m in speicher.nachrichten(u["id"], anzahl=9, fuer_claude=True)["nachrichten"]]) for u in speicher.unterhaltungen(anzahl=50, fuer_claude=True)["unterhaltungen"])
+    v = speicher.vorgang_anlegen("Probe", n[:1], anlass="Probe")["id"]
+    with caplog.at_level(logging.WARNING, logger="inbox.langsam"):
+        assert (await client.post(f"/api/vorgaenge/{v}/frage", json={"frage": "Was?"}, headers=MIT)).status == 200
+    assert _zeilen(caplog) == []

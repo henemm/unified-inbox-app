@@ -4285,6 +4285,36 @@ function vorgangNaechsterSchritt(v, neuLaden) {
     el('div', { class: 'knoepfe' }, ...(entwurf ? [entwurf] : []), ...(warten || []), ruhenKnopf(v, waehlen, t('web.vorgaenge.ruhen_bis'), 'knopf')), fehler)];
 }
 
+// „Frag Claude zu diesem Vorgang“ (#425): ein Tipp startet einen kurzen Lauf nur über diesen Vorgang; die Antwort nennt ihre Belege, sonst
+// lehnt der Dienst ab und die Seite zeigt seinen Satz. Was „Nicht für Claude“ ist, wird gar nicht erst gefragt.
+function vorgangFrage(v) {
+  const kopf = el('h2', { text: t('web.vorgaenge.frage_titel') });
+  if (!v.fuer_claude) return [el('section', { class: ['karte', 'frage'], 'data-abschnitt': 'frage' }, kopf, el('p', { class: 'leise', text: t('web.vorgaenge.frage_gesperrt') }))];
+  const fehler = ort();
+  const antwort = el('div', { class: 'frage-antwort', 'aria-live': 'polite' });
+  const feld = el('input', { type: 'text', class: 'frage-feld', maxlength: '500', required: '', placeholder: t('web.vorgaenge.frage_platz'), 'aria-label': t('web.vorgaenge.frage_platz') });
+  const knopf = el('button', { type: 'submit', class: ['knopf', 'haupt'], text: t('web.vorgaenge.frage_senden') });
+  const formular = el('form', { class: 'frage-zeile' }, feld, knopf);
+  formular.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    if (!feld.value.trim()) return;
+    feld.disabled = knopf.disabled = true;
+    fehler.leeren();
+    antwort.replaceChildren(el('p', { class: 'leise', text: t('web.vorgaenge.frage_laeuft') }));
+    try {
+      const r = await senden(`/api/vorgaenge/${v.id}/frage`, { frage: feld.value });
+      antwort.replaceChildren(el('p', { class: 'frage-text', 'data-antwort': '' }, el('span', { 'aria-hidden': 'true', text: '✦ ' }),
+        r.antwort, ' ', ...punktBelege({ verweise: r.verweise }).flatMap((a) => [a, ' '])));
+    } catch (x) {
+      antwort.replaceChildren();
+      fehler.fehler(x.meldung || t('web.fehler'));
+    } finally {
+      feld.disabled = knopf.disabled = false;
+    }
+  });
+  return [el('section', { class: ['karte', 'frage'], 'data-abschnitt': 'frage' }, kopf, formular, antwort, fehler)];
+}
+
 function vorgangDetail(v, menue, herausnehmen, neuLaden = () => {}) {
   const beteiligte = v.beteiligte.map((p) => p.name);
   const unterhaltungVon = new Map(v.zeitleiste.map((e) => [e.nachricht, e.unterhaltung]));
@@ -4305,7 +4335,7 @@ function vorgangDetail(v, menue, herausnehmen, neuLaden = () => {}) {
       ...(beteiligte.length ? [fmt(t('web.vorgaenge.beteiligte'), { namen: beteiligte.join(', ') })] : [])].join(' · ') }),
     ...(v.fuer_claude ? [] : [el('p', { class: 'klein', text: t('web.vorgaenge.nicht_fuer_claude') })]),
     stand, ...(eingriffe.vorschlag ? [eingriffe.vorschlag] : []), ...(eingriffe.fassungen ? [eingriffe.fassungen] : []),
-    ...vorgangPunkte(v, neuLaden), ...vorgangAbschnitte(v),
+    ...vorgangPunkte(v, neuLaden), ...vorgangAbschnitte(v), ...vorgangFrage(v),
     el('section', { 'data-abschnitt': 'zeitleiste' }, el('h2', { text: t('web.vorgaenge.zeitleiste') }),
       v.zeitleiste.length ? el('ul', { class: 'vorgang-zeitleiste' }, ...v.zeitleiste.map((e) => vorgangZeitleiste(e, () => herausnehmen(v.id, e.nachricht))))
         : el('p', { class: 'leise', text: t('web.vorgaenge.zeitleiste_leer') }))];
