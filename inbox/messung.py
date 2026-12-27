@@ -72,7 +72,7 @@ def _wege(n: dict) -> list[tuple[str, str, dict | None]]:
         ("personen: liste", "/api/personenliste", None), ("personen: vorschlaege", "/api/vorschlaege", None),
         ("personen: zusammenfuehrungen", "/api/zusammenfuehrungen", None),
         ("personen: verschieden", "/api/vorschlaege?stand=verschieden", None),
-        ("heute", "/api/heute", None), ("heute: ueberblick", "/api/ueberblick", None),
+        ("inbox: ueberblick", "/api/ueberblick", None),
         ("meets", f"/api/termine?von={heute}&bis={heute + timedelta(days=14)}&extern=1", None),
         ("einstellungen: ausgang", "/api/ausgang?anzahl=200", None), ("einstellungen: regeln", "/api/regeln", None),
         ("einstellungen: lernen", "/api/lernen/messung", None),

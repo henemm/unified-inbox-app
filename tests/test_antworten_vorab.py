@@ -81,7 +81,6 @@ async def test_entwurf_steht_in_der_karte_und_die_zeile_hat_die_marke(dienst, mo
         await eingang_offen(s)
         zeile = s.locator(f'.bereiche li[data-unterhaltung="{speicher.verlauf_vertreter(ziel)}"]')  # eine Zeile je Verlauf (#382)
         assert t("web.marke.entwurf_bereit") in await zeile.inner_text()
-        assert t("web.heute.marke_entwurf") not in await zeile.inner_text()
         await s.goto(f"{s.url.split('#')[0]}#/unterhaltung/{ziel}")
         karte = s.locator("section.bewertung")
         await karte.locator(".entwurf-platz .entwurf").wait_for()

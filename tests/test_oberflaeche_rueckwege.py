@@ -11,7 +11,7 @@ from inbox import texte, texte_de
 from inbox.regeln import Fehler
 from test_heute import wartende
 from test_oberflaeche import BROWSER, HANDY, RECHNER, axe_modul, dienst, seite, t  # noqa: F401 – dienst ist eine Fixture
-from test_oberflaeche_heute import _abgelegt, _heute, _termine
+from test_oberflaeche_inbox_start import _abgelegt, _heute, _termine
 
 # Der eine neue Schlüssel (de „Person“); bis er im Katalog steht, gilt die Vorgabe der Spec, AC-8 prüft den Katalog.
 NEU = {"web.rueckweg.person": "Person"}
@@ -136,11 +136,6 @@ async def markiert_und_im_fokus(s, nachricht: int):
 
 # ---- AC-1: Rückweg der Unterhaltung je Herkunft -----------------------------------------------------------------
 
-async def unterhaltung_aus_heute(s, w):
-    await s.locator("ul.eingang a.zeile").first.click()
-    return "#/heute", "web.nav.heute"
-
-
 async def unterhaltung_aus_ueberblick(s, w):
     await s.locator("a.beleg").first.click()
     return "#/ueberblick", "web.ueberblick.titel"
@@ -168,7 +163,6 @@ async def unterhaltung_aus_eingang(s, w):
 
 
 UNTERHALTUNG_HERKUENFTE = {
-    "heute": (lambda w: "/#/heute", unterhaltung_aus_heute, HANDY),
     "ueberblick": (lambda w: "/#/ueberblick", unterhaltung_aus_ueberblick, RECHNER),
     "termin": (lambda w: f"/#/termine/{w.termine[0]}", unterhaltung_aus_termin, HANDY),
     "suche": (lambda w: "/#/suche", unterhaltung_aus_suche, RECHNER),
@@ -190,7 +184,7 @@ async def test_unterhaltung_zurueck_zur_herkunft(dienst, welt, browser, herkunft
 
 @pytest.mark.parametrize("browser", BROWSER)
 async def test_direkt_geoeffnet_und_nach_neuladen_der_standard(dienst, welt, browser):  # AC-1, AC-2
-    async with seite(dienst, browser, HANDY, angemeldet=True, pfad="/#/heute") as s:
+    async with seite(dienst, browser, HANDY, angemeldet=True, pfad="/#/eingang") as s:
         await s.locator("ul.eingang a.zeile").first.click()
         await unterhaltung_offen(s)
         await s.reload()
@@ -202,11 +196,6 @@ async def test_direkt_geoeffnet_und_nach_neuladen_der_standard(dienst, welt, bro
 
 
 # ---- AC-2: Rückweg des Termins je Herkunft ----------------------------------------------------------------------
-
-async def termin_aus_heute(s, w):
-    await s.locator(".termine a.termin").first.click()
-    return "#/heute", "web.nav.heute"
-
 
 async def termin_aus_suche(s, w):
     await suchen(s, "Ida")
@@ -231,7 +220,6 @@ async def termin_aus_termine(s, w):
 
 
 TERMIN_HERKUENFTE = {
-    "heute": (lambda w: "/#/heute", termin_aus_heute, RECHNER),
     "suche": (lambda w: "/#/suche", termin_aus_suche, HANDY),
     "person": (lambda w: f"/#/personen/{w.nr}", termin_aus_person, RECHNER),
     "unterhaltung": (lambda w: f"/#/unterhaltung/{w.ida_u['id']}", termin_aus_unterhaltung, HANDY),
@@ -284,7 +272,7 @@ async def test_person_zurueck_zu_suche_und_ueberblick(dienst, welt, browser, her
 @pytest.mark.parametrize("browser", BROWSER)
 async def test_unterhaltung_person_zurueck_zurueck_ohne_kreis(dienst, welt, browser):  # AC-3
     u = welt.ida_u["id"]
-    async with seite(dienst, browser, HANDY, angemeldet=True, pfad="/#/heute") as s:
+    async with seite(dienst, browser, HANDY, angemeldet=True, pfad="/#/eingang") as s:
         await s.wait_for_selector("main h1")
         await hash_setzen(s, f"#/unterhaltung/{u}")
         await unterhaltung_offen(s)
@@ -292,8 +280,8 @@ async def test_unterhaltung_person_zurueck_zurueck_ohne_kreis(dienst, welt, brow
         await person_offen(s)
         await rueckweg_pruefen(s, ZURUECK_PERSON, f"#/unterhaltung/{u}", "web.person.zurueck_unterhaltung")
         await unterhaltung_offen(s)
-        await rueckweg_pruefen(s, ZURUECK_UNTERHALTUNG, "#/heute", "web.nav.heute")
-        await s.get_by_role("heading", level=1, name=t("web.nav.heute"), exact=True).wait_for()
+        await rueckweg_pruefen(s, ZURUECK_UNTERHALTUNG, "#/eingang", "web.nav.eingang")
+        await s.get_by_role("heading", level=1, name=t("web.nav.eingang"), exact=True).wait_for()
 
 
 # ---- AC-4: Suche und Inbox-Filter bleiben -----------------------------------------------------------------------

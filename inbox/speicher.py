@@ -7174,6 +7174,10 @@ class Speicher:
                 "zusagen": {"anzahl": len(zusagen), "eintraege": [self._heute_zusage(z, fuer_claude) for z in zusagen[:grenze_z]],
                             "mehr": len(zusagen) > grenze_z}}
 
+    def tag_heute(self, fuer_claude: bool = False) -> str:
+        """Der heutige Tag (JJJJ-MM-TT) in der Zeitzone der Instanz."""
+        return datetime.fromisoformat(_jetzt()[:-1] + "+00:00").astimezone(self.zeitzone).date().isoformat()
+
     def heute(self, tag: str | None = None, jetzt: str | None = None, fuer_claude: bool = False, alle: str | None = None) -> dict:
         """„Heute“ aus festen Regeln: was auf mich wartet, worauf ich warte, offene Zusagen, die Termine von heute und morgen,
         gestörte Quellen. Tag und Tagesgrenzen gelten in der Zeitzone der Instanz. `alle` (`ich_warte` oder `zusagen`) hebt die

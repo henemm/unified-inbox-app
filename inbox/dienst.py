@@ -486,15 +486,18 @@ async def gruppen(anfrage: web.Request) -> web.Response:
     return _antwort({"gruppen": anfrage.app[SPEICHER].gruppen()})
 
 
-async def heute(anfrage: web.Request) -> web.Response:
-    angaben = _angaben(anfrage, {"alle"})
-    return _antwort(anfrage.app[SPEICHER].heute(alle=angaben.get("alle")))
+async def meldungen(anfrage: web.Request) -> web.Response:
+    """Offene Sicherheitsmeldungen für die Inbox (früher Teil von „Heute“, #421)."""
+    _angaben(anfrage, set())
+    speicher = anfrage.app[SPEICHER]
+    return _antwort({"meldungen": speicher.meldungen_offen(), "zeitzone": speicher.zeitzone.key})
 
 
 async def ueberblick(anfrage: web.Request) -> web.Response:
     angaben = _angaben(anfrage, {"tag"})
     speicher = anfrage.app[SPEICHER]
-    return _antwort({"ueberblick": speicher.ueberblick(angaben.get("tag"), ausfuehrlich=True), "ausnahmen": speicher.ausnahmen()})
+    return _antwort({"ueberblick": speicher.ueberblick(angaben.get("tag"), ausfuehrlich=True), "ausnahmen": speicher.ausnahmen(),
+                     "heute": speicher.tag_heute()})
 
 
 async def vorrat_abrufen(anfrage: web.Request) -> web.Response:
@@ -1383,7 +1386,7 @@ def app_bauen(einstellungen: Einstellungen, speicher: Speicher | None = None, ve
                           ("/api/unterhaltungen/{id}/einordnungen", unterhaltung_einordnungen), ("/api/unterhaltungen/{id}/bewertung", unterhaltung_bewertung),
                           ("/api/personen", personen), ("/api/personenliste", personenliste), ("/api/gruppen", gruppen), ("/api/termine", termine), ("/api/termine/{id}", termin),
                           ("/api/personen/{id}", person), ("/api/personen/{id}/verlauf", person_verlauf), ("/api/vorgaenge", vorgaenge_liste), ("/api/vorgaenge/{id}", vorgang_seite), ("/api/personen/{id}/akte", person_akte), ("/api/personen/{id}/nachschlagen", nachschlagen_vorschlag), ("/api/merkmale", merkmale),
-                          ("/api/vorschlaege", vorschlaege), ("/api/zusammenfuehrungen", zusammenfuehrungen), ("/api/offen/wartet-auf-mich", wartet_auf_mich), ("/api/heute", heute), ("/api/ueberblick", ueberblick), ("/api/vorrat", vorrat_abrufen),
+                          ("/api/vorschlaege", vorschlaege), ("/api/zusammenfuehrungen", zusammenfuehrungen), ("/api/offen/wartet-auf-mich", wartet_auf_mich), ("/api/meldungen", meldungen), ("/api/ueberblick", ueberblick), ("/api/vorrat", vorrat_abrufen),
                           ("/api/offen/ich-warte", ich_warte), ("/api/stil", stil), ("/api/personen/{id}/stil", stil), ("/api/handgriffe", handgriffe),
                           ("/api/regeln", regeln_liste), ("/api/lernen/messung", lernen_messung), ("/api/regel-vorschlaege", regel_vorschlaege_liste),
                           ("/api/antworten", antworten), ("/api/ausgang", ausgang_liste), ("/api/ausgang/{id}", ausgang_eintrag)):

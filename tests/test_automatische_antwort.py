@@ -194,13 +194,12 @@ def monat(speicher):
     return speicher, {}
 
 
-async def test_heute_zeigt_die_unterhaltung_unter_du_wartest(dienst, monat):
-    async with seite(dienst, "chromium", HANDY, angemeldet=True) as s:
-        await s.get_by_role("heading", level=1).wait_for()
-        await s.locator("main h2").first.wait_for()
-        koepfe = [x.strip() for x in await s.locator("main h2").all_inner_texts()]
-        assert "Du wartest · 1" in koepfe and not any(k.startswith("Wartet auf dich · ") and k != "Wartet auf dich · 0" for k in koepfe), koepfe
-        assert "Sommerfest 2027" in await s.locator("main").inner_text()
+async def test_unterhaltung_zaehlt_als_du_wartest(dienst, monat):
+    """Die Seite Heute gibt es nicht mehr (#421); die Regel „Du wartest“ gilt im Speicher weiter (Konnektor `heute_lesen`)."""
+    speicher, _ = monat
+    h = speicher.heute()
+    assert h["ich_warte"]["anzahl"] == 1 and h["wartet_auf_mich"]["anzahl"] == 0
+    assert "Sommerfest 2027" in h["ich_warte"]["unterhaltungen"][0]["titel"]
 
 
 async def test_eingang_zeile_zeigt_den_namen_der_antwortenden(dienst, monat):  # #301

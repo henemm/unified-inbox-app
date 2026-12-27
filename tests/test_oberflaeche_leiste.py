@@ -6,10 +6,10 @@ import pytest
 import beispiel
 from test_oberflaeche import BROWSER, HANDY, RECHNER, axe_modul, dienst, seite, t  # noqa: F401 – dienst ist eine Fixture
 
-SCHMAL = {"width": 288, "height": 700}
+SCHMAL = {"width": 270, "height": 700}
 KLEIN = {"width": 375, "height": 700}
-NAMEN = ("Today", "Inbox", "Vorgänge", "Meets", "People", "Setup")
-NAMEN_LEISTE = ("Today", "Inbox", "Vorgänge", "Meets", "People", "Suche")  # am Handy; Setup sitzt dort oben rechts
+NAMEN = ("Inbox", "Vorgänge", "Meets", "People", "Setup")
+NAMEN_LEISTE = ("Inbox", "Vorgänge", "Meets", "People", "Suche")  # am Handy; Setup sitzt dort oben rechts
 GROSS = {"width": 430, "height": 800}
 
 
@@ -27,7 +27,7 @@ def _stoerung(speicher, anzahl=1):
 def test_namen_in_beiden_sprachen():
     for sprache in ("de", "en"):
         erwartet = [("Cases" if n == "Vorgänge" else n) if sprache == "en" else n for n in NAMEN]  # nur dieser Name ist übersetzt
-        assert [t("web.nav." + k, sprache) for k in ("heute", "eingang", "vorgaenge", "termine", "personen", "einstellungen")] == erwartet
+        assert [t("web.nav." + k, sprache) for k in ("eingang", "vorgaenge", "termine", "personen", "einstellungen")] == erwartet
     assert t("web.nav.suche") == "Suche"
 
 
@@ -38,7 +38,7 @@ async def test_sechs_namen_ueber_die_ganze_breite_und_setup_oben_rechts(dienst, 
         await nav.wait_for()
         for name in NAMEN_LEISTE:
             assert await nav.get_by_role("link", name=name, exact=True).is_visible(), name
-        assert await nav.get_by_role("link").count() == 6  # Setup bleibt für den Rechner im Dokument, ist am Handy aber verborgen
+        assert await nav.get_by_role("link").count() == 5  # Setup bleibt für den Rechner im Dokument, ist am Handy aber verborgen
         kasten = await nav.bounding_box()
         # schwebend über die ganze Breite, mit Abstand zum unteren Rand, kein runder Extra-Knopf mehr
         assert kasten["x"] >= 10 and HANDY["width"] - (kasten["x"] + kasten["width"]) >= 10 and kasten["width"] > HANDY["width"] - 30
@@ -76,7 +76,7 @@ async def test_nur_symbole_wenn_namen_nicht_passen(dienst, browser):
             assert await nav.get_by_role("link", name=name, exact=True).count() == 1, name  # Name bleibt als Beschriftung
         assert await s.get_by_role("link", name="Setup", exact=True).count() == 1  # Setup oben rechts, nur als Symbol mit Namen
         assert await s.evaluate("() => [...document.querySelectorAll('nav a span')].every(n => n.getBoundingClientRect().width === 0 || getComputedStyle(n).position === 'absolute')")
-        assert await s.get_by_role("heading", level=1).inner_text() == "Today"
+        assert await s.get_by_role("heading", level=1).inner_text() == "Inbox"
 
 
 @pytest.mark.parametrize("browser", BROWSER)
@@ -127,8 +127,8 @@ async def test_seitenleiste_am_rechner(dienst, monat, browser):
         kasten = await nav.bounding_box()
         assert 8 <= kasten["x"] <= 16 and kasten["width"] < RECHNER["width"] / 3
         namen = [x.strip() for x in await s.locator("nav a").all_inner_texts()]
-        erwartet = [*NAMEN[:5], t("web.nav.suche"), "Setup"]
-        assert all(n.startswith(e) for n, e in zip(namen, erwartet)) and len(namen) == 7, namen
+        erwartet = [*NAMEN[:4], t("web.nav.suche"), "Setup"]
+        assert all(n.startswith(e) for n, e in zip(namen, erwartet)) and len(namen) == 6, namen
         zahl = await s.locator("nav a b.zahl").bounding_box()
         setup = await nav.get_by_role("link", name="Setup", exact=False).bounding_box()
         assert zahl["x"] > setup["x"] + setup["width"] / 2 and round(zahl["width"]) == round(zahl["height"])

@@ -16,7 +16,7 @@ from .speicher import ABSCHNITT_HOECHSTENS, Speicher
 
 TAGE_ZURUECK = 30  # so weit reicht der Vorrat
 TAGE_VORAUS = 14  # Termine: so weit voraus zeigt die Seite Termine
-FORMAT = 3  # Form des Schnappschusses (#58, 3: Verlauf je Person #380); ein Vorrat in anderer Form wird beim Abgleich ganz neu geladen
+FORMAT = 4  # Form des Schnappschusses (#58, 3: Verlauf je Person #380, 4: ohne „heute“ #421); ein Vorrat in anderer Form wird beim Abgleich ganz neu geladen
 OFFEN = ("wartet_auf_mich", "ich_warte")
 
 
@@ -98,8 +98,7 @@ def schnappschuss(speicher: Speicher, jetzt: str | None = None) -> dict:
     termine = [_termin(speicher, x["id"], jetzt)
                for x in speicher.termine((ab - timedelta(days=TAGE_ZURUECK)).isoformat(), (ab + timedelta(days=TAGE_VORAUS)).isoformat())]
     return {"stand": stand, "format": FORMAT, "unterhaltungen": unterhaltungen, "personen": personen, "termine": termine,
-            "heute": speicher.heute(jetzt=jetzt),
-            "ueberblick": {"ueberblick": speicher.ueberblick(ausfuehrlich=True), "ausnahmen": speicher.ausnahmen()}}
+            "ueberblick": {"ueberblick": speicher.ueberblick(ausfuehrlich=True), "ausnahmen": speicher.ausnahmen(), "heute": speicher.tag_heute()}}
 
 
 class Rechner:
