@@ -19,6 +19,7 @@ from inbox.einstellungen import Einstellungen
 from inbox.speicher import Speicher
 from passkey import Passkey
 from test_dienst import SCHLUESSEL
+from browser_teilen import browser_holen
 from zeitgrenze import browser_nicht_installiert
 
 playwright_api = pytest.importorskip("playwright.async_api")
@@ -73,36 +74,35 @@ async def seite(dienst, browser: str, groesse=HANDY, angemeldet: bool = False, f
     """worker=False sperrt den Service Worker (#55): Anfragen einer von ihm gesteuerten Seite fängt `route` in WebKit
     nicht ab, Tests mit `route` brauchen ihn deshalb aus."""
     adresse, anmeldung = dienst
-    async with playwright_api.async_playwright() as pw:
-        try:
-            b = await getattr(pw, browser).launch(timeout=60000)
-        except Exception as f:  # noqa: BLE001
-            if os.environ.get("CI") or not browser_nicht_installiert(f):
-                raise
-            pytest.skip(f"{browser} nicht verfügbar: {type(f).__name__}")
-        try:
-            kontext = await b.new_context(viewport=groesse, color_scheme=farben, locale="de-DE",
-                                          service_workers="allow" if worker else "block")
-            if angemeldet and browser == "webkit":
-                await kontext.set_extra_http_headers({SITZUNG_KOPF: sitzung_direkt(adresse, anmeldung)})
-            elif angemeldet:
-                await kontext.add_cookies([{"name": SITZUNG, "value": sitzung_direkt(adresse, anmeldung),
-                                            # Mit "url" auf http lehnt Chromium ein Secure-Cookie ab; host-only über Domain und Pfad.
-                                            "domain": "localhost", "path": "/",
-                                            "secure": True, "httpOnly": True, "sameSite": "Strict"}])
-            # Die Vorgabe des Eingangs ist „Neueste zuerst“ (#357); die älteren Tests prüfen die Ansicht nach Dringlichkeit.
-            await kontext.add_init_script(f"if (!localStorage.getItem('eingang_ansicht')) localStorage.setItem('eingang_ansicht', '{ansicht}')")
-            s = await kontext.new_page()
-            s.diagnose = diagnose = []  # für Zeitüberschreitungen: was die Seite zuletzt gemeldet hat (#259)
-            s.on("console", lambda m: diagnose.append(f"console.{m.type}: {m.text}"))
-            s.on("pageerror", lambda f: diagnose.append(f"pageerror: {f}"))
-            s.on("requestfailed", lambda r: diagnose.append(f"requestfailed: {r.url} {r.failure}"))
-            s.on("response", lambda r: diagnose.append(f"{r.status} {r.url}") if r.status >= 400 else None)
-            s.set_default_timeout(4000)
-            await s.goto(adresse + pfad)
-            yield s
-        finally:
-            await b.close()
+    try:
+        b = await browser_holen(browser)
+    except Exception as f:  # noqa: BLE001
+        if os.environ.get("CI") or not browser_nicht_installiert(f):
+            raise
+        pytest.skip(f"{browser} nicht verfügbar: {type(f).__name__}")
+    kontext = await b.new_context(viewport=groesse, color_scheme=farben, locale="de-DE",
+                                  service_workers="allow" if worker else "block")
+    try:
+        if angemeldet and browser == "webkit":
+            await kontext.set_extra_http_headers({SITZUNG_KOPF: sitzung_direkt(adresse, anmeldung)})
+        elif angemeldet:
+            await kontext.add_cookies([{"name": SITZUNG, "value": sitzung_direkt(adresse, anmeldung),
+                                        # Mit "url" auf http lehnt Chromium ein Secure-Cookie ab; host-only über Domain und Pfad.
+                                        "domain": "localhost", "path": "/",
+                                        "secure": True, "httpOnly": True, "sameSite": "Strict"}])
+        # Die Vorgabe des Eingangs ist „Neueste zuerst“ (#357); die älteren Tests prüfen die Ansicht nach Dringlichkeit.
+        await kontext.add_init_script(f"if (!localStorage.getItem('eingang_ansicht')) localStorage.setItem('eingang_ansicht', '{ansicht}')")
+        s = await kontext.new_page()
+        s.diagnose = diagnose = []  # für Zeitüberschreitungen: was die Seite zuletzt gemeldet hat (#259)
+        s.on("console", lambda m: diagnose.append(f"console.{m.type}: {m.text}"))
+        s.on("pageerror", lambda f: diagnose.append(f"pageerror: {f}"))
+        s.on("requestfailed", lambda r: diagnose.append(f"requestfailed: {r.url} {r.failure}"))
+        s.on("response", lambda r: diagnose.append(f"{r.status} {r.url}") if r.status >= 400 else None)
+        s.set_default_timeout(4000)
+        await s.goto(adresse + pfad)
+        yield s
+    finally:
+        await kontext.close()
 
 
 async def virtueller_passkey(s, verifiziert: bool = True) -> tuple:

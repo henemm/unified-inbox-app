@@ -13,6 +13,7 @@ from inbox import texte
 from inbox.dienst import ANMELDUNG, MITTEILUNGEN, app_bauen
 from inbox.einstellungen import Einstellungen
 from test_dienst import SCHLUESSEL
+from browser_teilen import browser_holen
 from zeitgrenze import browser_nicht_installiert
 from test_mitteilungen import ENDPUNKT, Abo, Sender, geraet
 from test_oberflaeche import HANDY, SITZUNG, playwright_api, sitzung_aus_kopf, sitzung_direkt, t
@@ -66,29 +67,28 @@ def monat(speicher):
 async def einstellungen(dienst, abo: Abo, erlaubnis="default", nachfrage="granted", agent=None, recht=False):
     """Chromium mit Sitzung, gestubbtem Abo und Erlaubnis; `recht` gibt dem Worker die echte Erlaubnis zum Anzeigen."""
     adresse, anmeldung, _, _ = dienst
-    async with playwright_api.async_playwright() as pw:
-        try:
-            b = await pw.chromium.launch(timeout=60000, **({"channel": "chromium"} if recht else {}))
-        except Exception as f:  # noqa: BLE001
-            import os
-            if os.environ.get("CI") or not browser_nicht_installiert(f):
-                raise
-            pytest.skip(f"chromium nicht verfügbar: {type(f).__name__}")
-        try:
-            kontext = await b.new_context(viewport=HANDY, color_scheme="light", locale="de-DE", service_workers="allow",
-                                          **({"user_agent": agent} if agent else {}))
-            await kontext.add_cookies([{"name": SITZUNG, "value": sitzung_direkt(adresse, anmeldung), "domain": "localhost",
-                                        "path": "/", "secure": True, "httpOnly": True, "sameSite": "Strict"}])
-            if recht:
-                await kontext.grant_permissions(["notifications"], origin=adresse)
-            await kontext.add_init_script(f"{STUB}({{abo: {{endpoint: {abo.endpoint!r}, keys: {{p256dh: {abo.p256dh!r}, auth: {abo.auth!r}}}}}, "
-                                          f"erlaubnis: {erlaubnis!r}, nachfrage: {nachfrage!r}}});")
-            s = await kontext.new_page()
-            s.set_default_timeout(4000)
-            await s.goto(adresse + "/#/einstellungen")
-            yield s
-        finally:
-            await b.close()
+    try:
+        b = await browser_holen("chromium", **({"channel": "chromium"} if recht else {}))
+    except Exception as f:  # noqa: BLE001
+        import os
+        if os.environ.get("CI") or not browser_nicht_installiert(f):
+            raise
+        pytest.skip(f"chromium nicht verfügbar: {type(f).__name__}")
+    kontext = await b.new_context(viewport=HANDY, color_scheme="light", locale="de-DE", service_workers="allow",
+                                  **({"user_agent": agent} if agent else {}))
+    try:
+        await kontext.add_cookies([{"name": SITZUNG, "value": sitzung_direkt(adresse, anmeldung), "domain": "localhost",
+                                    "path": "/", "secure": True, "httpOnly": True, "sameSite": "Strict"}])
+        if recht:
+            await kontext.grant_permissions(["notifications"], origin=adresse)
+        await kontext.add_init_script(f"{STUB}({{abo: {{endpoint: {abo.endpoint!r}, keys: {{p256dh: {abo.p256dh!r}, auth: {abo.auth!r}}}}}, "
+                                      f"erlaubnis: {erlaubnis!r}, nachfrage: {nachfrage!r}}});")
+        s = await kontext.new_page()
+        s.set_default_timeout(4000)
+        await s.goto(adresse + "/#/einstellungen")
+        yield s
+    finally:
+        await kontext.close()
 
 
 def schalter(s):
