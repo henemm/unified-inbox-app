@@ -34,16 +34,20 @@ async def test_eingang_nach_dringlichkeit_mit_bewertung(dienst, monat, browser, 
     speicher, _ = monat
     alt = speicher.bereiche(anzahl=200)
     sichtbar = {u["id"] for u in speicher.unterhaltungen(anzahl=200, fuer_claude=True)["unterhaltungen"]}
-    frei = [u["id"] for u in alt["persoenlich_neu"]["unterhaltungen"] if u["id"] in sichtbar]
-    braucht, kenntnis, alarm = frei[:3]
+    nummer_antwort, _ = _antwort_unterhaltung(speicher)
+    benutzt, frei = {min(speicher._verlauf_ids(nummer_antwort))}, []
+    for u in alt["persoenlich_neu"]["unterhaltungen"]:  # je Verlauf eine (#381): Eine Bewertung gilt für den ganzen Verlauf
+        if u["id"] in sichtbar and min(speicher._verlauf_ids(u["id"])) not in benutzt:
+            frei.append(u)
+            benutzt.add(min(speicher._verlauf_ids(u["id"])))
+    braucht, kenntnis, alarm = [u["id"] for u in frei[:3]]
     rund = _fremd(speicher)
     bewerten(speicher, braucht, "wartet_auf_dich", kernpunkte=KERN)
-    nummer_antwort, _ = _antwort_unterhaltung(speicher)
     bewerten(speicher, nummer_antwort, "antwort_auf_dich", kurz="Antwort mit zwei Rückfragen.", antwort=ANTWORT)
     bewerten(speicher, kenntnis, "zur_kenntnis", kurz="Sam hat eine Karte für Oma besorgt.")
     bewerten(speicher, alarm, "meldung_braucht_dich", kurz="Zahlung fehlgeschlagen, bis Freitag sonst Sperre.")
     bewerten(speicher, rund, "rundschreiben", kurz="Newsletter der Bücherei.")
-    ohne = next(u for u in alt["persoenlich_neu"]["unterhaltungen"] if u["id"] in sichtbar and u["id"] not in {braucht, kenntnis, alarm, rund, nummer_antwort})
+    ohne = frei[3]  # ein weiterer Verlauf ohne Bewertung
     async with seite(dienst, browser, groesse, angemeldet=True, pfad="/#/eingang") as s:
         await eingang(s)
         gruppen = [await h.inner_text() for h in await s.locator(".bereiche > h2.abschnitt > span:first-child").all()]
