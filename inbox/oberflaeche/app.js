@@ -3923,7 +3923,7 @@ function vorgangAbschnitte(v) {
   const abschnitt = (name, titel, liste, zeile, klasse) => (liste?.length
     ? [el('section', { 'data-abschnitt': name }, el('h2', { text: t(titel) }), el('ul', { class: klasse }, ...liste.map(zeile)))] : []);
   return [...abschnitt('unterlagen', 'web.vorgaenge.unterlagen', v.unterlagen, vorgangUnterlage, 'vorgang-unterlagen'),
-    ...abschnitt('termine', 'web.vorgaenge.termine', v.termine, vorgangTermin, 'termine vorgang-termine')];
+    ...abschnitt('termine', 'web.vorgaenge.termine', v.termine, vorgangTermin, ['termine', 'vorgang-termine'])];
 }
 
 // ---- Vorgänge pflegen (#335, Entwurf A aus #296): Vorschlagskarte, Menü „⋯“, Umbenennen und Zusammenlegen -------------------
