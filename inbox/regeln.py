@@ -4,6 +4,7 @@ Web-Schnittstelle, Konnektor und Abrufer nutzen dieselben Regeln; nichts hiervon
 """
 from __future__ import annotations
 
+import functools
 import re
 import unicodedata
 from difflib import SequenceMatcher
@@ -700,7 +701,19 @@ def kurzfassung(titel, text, kanal: str, richtung: str, art: str) -> dict:
     `protokoll`: Zeilen, Zahl der Fehlerzeilen und als `text` die erste Fehlerzeile (sonst leer); `mail`: „Betreff ·
     erster Satz“ (ohne Anrede und Zitat; gleicht der Satz dem Betreff, steht der Betreff allein); sonst `chat`: der Text
     wörtlich, höchstens 140 Zeichen. `marke`: `fehler` (Fehler im Protokoll oder Meldung mit Fehlerwort im Betreff),
-    sonst `frage` (eingehende Frage in direkter Unterhaltung oder Gruppe), sonst leer."""
+    sonst `frage` (eingehende Frage in direkter Unterhaltung oder Gruppe), sonst leer.
+
+    Gemerkt (dieselben Angaben, dieselbe Antwort): Die Bereiche brauchen sie für jede sichtbare Zeile, je rund 0,4 ms (#447); sehr
+    lange Texte nicht, damit das Gemerkte klein bleibt."""
+    rechnen = _kurzfassung.__wrapped__ if isinstance(text, str) and len(text) > KURZFASSUNG_MERKEN_ZEICHEN else _kurzfassung
+    return dict(rechnen(titel, text, kanal, richtung, art))
+
+
+KURZFASSUNG_MERKEN_ZEICHEN = 20_000  # längere Texte merkt `kurzfassung` nicht (höchstens 2048 Einträge, also wenige MB)
+
+
+@functools.lru_cache(maxsize=2048)
+def _kurzfassung(titel, text, kanal: str, richtung: str, art: str) -> dict:
     titel = " ".join(titel.split()) if isinstance(titel, str) else ""
     text = text if isinstance(text, str) else ""
     eintraege = _protokoll(text)
