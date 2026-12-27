@@ -53,10 +53,10 @@ async def test_namen_sind_sichtbar_und_nicht_abgeschnitten(dienst, browser, groe
         await s.get_by_role("navigation").wait_for()
         messung = await s.evaluate("""() => [...document.querySelectorAll('nav a:not(.sk)')].map(a => {
           const n = a.querySelector('span'), r = a.getBoundingClientRect();
-          return [a.textContent.trim(), r.width, !!n && n.scrollWidth <= n.clientWidth + 1 && getComputedStyle(n).display !== 'none'];
+          return [a.textContent.trim(), r.width, !!n && n.scrollWidth <= n.clientWidth + 1 && getComputedStyle(n).display !== 'none', n && [n.scrollWidth, n.clientWidth, getComputedStyle(n).display, getComputedStyle(n).fontFamily]];
         })""")
         assert [m[0] for m in messung] == list(NAMEN)
-        assert all(breite >= 44 and ok for _, breite, ok in messung), messung
+        assert all(breite >= 44 and ok for _, breite, ok, _d in messung), messung
 
 
 @pytest.mark.parametrize("browser", BROWSER)
