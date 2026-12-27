@@ -379,7 +379,8 @@ async def person(anfrage: web.Request) -> web.Response:
 
 async def vorgaenge_liste(anfrage: web.Request) -> web.Response:
     _angaben(anfrage, set())
-    return _antwort({"vorgaenge": anfrage.app[SPEICHER].vorgaenge_seite()})
+    speicher = anfrage.app[SPEICHER]
+    return _antwort({"vorgaenge": speicher.vorgaenge_seite(), "vorschlaege": speicher.vorgang_vorschlaege()})
 
 
 async def vorgang_seite(anfrage: web.Request) -> web.Response:
@@ -391,6 +392,25 @@ async def vorgang_geoeffnet(anfrage: web.Request) -> web.Response:
     """Lesemarke des Vorgangs setzen (#333); nur im Speicher, an den Quellen wird nichts markiert."""
     await _koerper(anfrage, set())
     return _antwort({"vorgang": anfrage.app[SPEICHER].vorgang_geoeffnet(_nummer(anfrage))})
+
+
+async def vorgang_umbenennen(anfrage: web.Request) -> web.Response:
+    daten = await _koerper(anfrage, {"name"})
+    return _antwort({"vorgang": anfrage.app[SPEICHER].vorgang_umbenennen(_nummer(anfrage), daten.get("name"))})
+
+
+async def vorgang_zusammenlegen(anfrage: web.Request) -> web.Response:
+    """Den Vorgang `quelle` in den der Adresse legen (#335); `name` ist der künftige, ohne Angabe bleibt der des Ziels."""
+    daten = await _koerper(anfrage, {"quelle", "name"})
+    speicher = anfrage.app[SPEICHER]
+    ziel = speicher.vorgaenge_zusammenlegen(_nummer(anfrage), daten.get("quelle"), daten.get("name"))
+    return _antwort({"vorgang": speicher.vorgang_seite(ziel["id"])})
+
+
+async def vorgang_getrennt_lassen(anfrage: web.Request) -> web.Response:
+    await _koerper(anfrage, set())
+    anfrage.app[SPEICHER].vorgang_getrennt_lassen(_nummer(anfrage))
+    return _antwort({"ok": True})
 
 
 async def person_akte(anfrage: web.Request) -> web.Response:
@@ -1254,7 +1274,9 @@ def app_bauen(einstellungen: Einstellungen, speicher: Speicher | None = None, ve
                           ("/api/personen/{id}/nachschlagen/falsch", nachschlagen_falsch),
                           ("/api/stil/aendern", stil_aendern), ("/api/stil/zuruecksetzen", stil_zuruecksetzen),
                           ("/api/personen/{id}/stil/aendern", stil_aendern), ("/api/personen/{id}/stil/zuruecksetzen", stil_zuruecksetzen),
-                          ("/api/unterhaltungen/{id}/wartend", unterhaltung_wartend), ("/api/vorgaenge/{id}/geoeffnet", vorgang_geoeffnet), ("/api/unterhaltungen/{id}/erledigt", unterhaltung_erledigt),
+                          ("/api/unterhaltungen/{id}/wartend", unterhaltung_wartend), ("/api/vorgaenge/{id}/geoeffnet", vorgang_geoeffnet), ("/api/vorgaenge/{id}/umbenennen", vorgang_umbenennen),
+                          ("/api/vorgaenge/{id}/zusammenlegen", vorgang_zusammenlegen), ("/api/vorgaenge/vorschlaege/{id}/getrennt", vorgang_getrennt_lassen),
+                          ("/api/unterhaltungen/{id}/erledigt", unterhaltung_erledigt),
                           ("/api/absender/persoenlich", absender_persoenlich), ("/api/gruppen/{id}/waehlen", gruppe_waehlen), ("/api/konten/{id}/aendern", konto_aendern), ("/api/zugaenge/{id}/widerrufen", zugang_widerrufen),
                           ("/api/meldungen/{id}/quittieren", meldung_quittieren), ("/api/unterhaltungen/{id}/handgriff", handgriff),
                           ("/api/handgriffe/{id}/zurueck", handgriff_zurueck), ("/api/antworten/aendern", antworten_aendern),

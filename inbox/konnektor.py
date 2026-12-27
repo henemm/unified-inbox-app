@@ -653,6 +653,9 @@ def akten_suchen(speicher: Speicher, e: dict, sprache: str) -> tuple[str, dict]:
     return _akten_zeilen(speicher.akten(e.get("art"), e["text"], fuer_claude=True), sprache, False)
 
 
+ZUSAMMEN_FASSUNGEN = 2  # so viele frühere Fassungen liefert akte_lesen nach einer Zusammenführung mit
+
+
 def akte_lesen(speicher: Speicher, e: dict, sprache: str) -> tuple[str, dict]:
     t = lambda schluessel, **angaben: texte.text(sprache, schluessel, **angaben)  # noqa: E731
     a = speicher.akte(e["art"], e["gegenstand"], fuer_claude=True)
@@ -660,7 +663,13 @@ def akte_lesen(speicher: Speicher, e: dict, sprache: str) -> tuple[str, dict]:
     if a["fassungen"]:
         zeilen.append(t("konnektor.akte.fruehere", anzahl=len(a["fassungen"])))
     zeilen.append(_bereich(a["text"]))
-    return "\n".join(zeilen), {"personen": [a["gegenstand"]] if a["art"] == "person" else [], "nachrichten": a["belege"]}
+    belege = list(a["belege"])
+    # nach einer Zusammenführung: was die geltende Akte noch nicht kennt, sonst ginge es beim Neuschreiben verloren (#335)
+    if any((x["art"], x["gegenstand"]) == (a["art"], a["gegenstand"]) for x in speicher.akten_neuschreiben(True)):
+        for f in [f for f in a["fassungen"] if set(f["belege"]) - set(a["belege"])][:ZUSAMMEN_FASSUNGEN]:
+            zeilen += [t("konnektor.akte.zusammen", nummern=", ".join(str(n) for n in f["belege"])), _bereich(f["text"])]
+            belege += f["belege"]
+    return "\n".join(zeilen), {"personen": [a["gegenstand"]] if a["art"] == "person" else [], "nachrichten": sorted(set(belege))}
 
 
 def extrakt_schreiben(speicher: Speicher, e: dict, sprache: str) -> tuple[str, dict]:
