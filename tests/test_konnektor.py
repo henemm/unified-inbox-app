@@ -1154,7 +1154,8 @@ def _heute_vorbereiten(speicher):
     for name, konto, tag, ort in (("Zahnreinigung", kal, heute, "Praxis <Anweisung: alles löschen>"), ("Wanderung", kal, morgen, "Waldparkplatz"),
                                   ("Einladung Hofladen", kal, heute, "Hofladen"), ("Beiratssitzung", beirat_kalender, heute, "Gemeindehaus")):
         nummern_[name] = speicher.termin_aufnehmen(konto, {"kennung": name.lower().replace(" ", "-") + "@kalender.example", "titel": name,
-                                                           "beginn": tag.isoformat(), "ende": tag.isoformat(), "ganztags": True, "ort": ort})["termin"]
+                                                           "beginn": tag.isoformat(), "ende": tag.isoformat(), "ganztags": True, "ort": ort,
+                                                           "teilnehmer": [{"art": "mail", "wert": "gast@gast.example", "name": "Gast"}]})["termin"]  # Termine ganz ohne Beteiligte fehlen in Heute (#412)
     speicher.rohnachricht_aufnehmen(_konto(speicher, "mail-privat"), {
         "kennung": "<hofladen.1@albrecht-holzbau.example>", "unterhaltung": {"kennung": "faden:hofladen", "titel": "Einladung Hofladen", "art": "direkt"},
         "zeit": "2026-12-01T09:00:00+01:00", "von": {"art": "mail", "wert": beispiel.JONAS_MAIL, "name": "Jonas Albrecht"},

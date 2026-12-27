@@ -1023,6 +1023,10 @@ Spec: `docs/specs/fast/buchungstermine-extern.md`. Stand: Dienst-Teil fertig; di
 - **Speicher:** Ein einmaliger Termin (ohne `folge`), dessen Titel mit einem der Anfänge beginnt (ohne Groß- und Kleinschreibung, nur am Titelbeginn), ist ein Buchungstermin: `termine(extern=True)` und `heute` führen ihn immer, mit `extern` wahr und `teilnehmer_unbekannt` falsch, egal welche Beteiligten der Kalender nennt. Serien bleiben ausgeschlossen; die Ausnahmeregel für Claude gilt weiter. Die Prüfung läuft als SQL-Funktion `ist_buchung` in der Abfrage.
 - **Tests:** `tests/test_termine_buchung.py`.
 
+## Stand der Technik nach #412 (Meets ohne eigene Erinnerungen)
+
+PO-Entscheidung 27.12.2026: Ein einmaliger Termin ganz ohne bekannte Beteiligte (Erinnerung, Blocker) zählt nicht mehr für Meets; die Regel „ohne Teilnehmer = vielleicht extern“ aus #93 entfällt. Dazu trägt jedes Konto ein Merkmal `fuer_meets` (Stufe 52, Vorgabe 1: alle zählen, andere Instanzen bleiben unverändert); `termine(extern=True)` nimmt nur Konten mit `fuer_meets = 1`, also in Meets und `heute`/Überblick. Gesetzt wird es mit `Speicher.konto_fuer_meets` (Eintrag im Verlauf) und auf der Instanz mit `python betrieb/meets_kalender_setzen.py <Datenbank> <Kurzname> …` als Dienstnutzer (die genannten Kalender zählen, die übrigen nicht). Keine Änderung in Setup. Tests: `tests/test_termine_extern.py`, `tests/test_heute.py`.
+
 ## Stand der Technik nach #124 (Senden-Schnittstelle)
 
 Spec: `docs/specs/fast/antworten-senden-schnittstelle.md`. Der Senden-Weg aus #117 bekommt seine einzige Tür in der Web-Schnittstelle und legt nach dem Senden eine Kopie in „Gesendet“ ab. Eine Seite zum Senden gibt es noch nicht.

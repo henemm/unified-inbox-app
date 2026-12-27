@@ -807,6 +807,10 @@ SCHEMA = (
     CREATE INDEX bewertung_unterhaltungen_unterhaltung ON bewertung_unterhaltungen(unterhaltung_id);
     INSERT INTO bewertung_unterhaltungen (bewertung_id, unterhaltung_id) SELECT id, unterhaltung_id FROM bewertungen;
     """,
+    # Stufe 52 (#412): Welche Konten für Meets zählen (Vorgabe des Betreibers). Vorgabe 1: alle zählen, eine Instanz bleibt unverändert.
+    """
+    ALTER TABLE konten ADD COLUMN fuer_meets INTEGER NOT NULL DEFAULT 1;
+    """,
 )
 MITTEILUNG_ANLAESSE = ("ueberblick", "person", "quelle")  # Anlässe mit eigenem Schalter unter Setup (#27)
 SPAETER_HOECHSTENS_TAGE = 366  # „Später“ höchstens ein Jahr voraus, auch über einen Schalttag (#206)
@@ -831,12 +835,12 @@ _FUER_CLAUDE_TERMIN = (
     " AND k.nicht_fuer_claude = 0 AND NOT EXISTS (SELECT 1 FROM kennungen tk"
     " WHERE (tk.verborgen = 1 OR tk.person_id IN (SELECT id FROM verborgene_personen)) AND (tk.id = t.veranstalter_id OR tk.id IN"
     " (SELECT kennung_id FROM teilnehmer WHERE termin_id = t.id)))")
-# Meets (#93, erwartet den Namen t): nur einmalige Termine aus einem Buchungslink (#166), mit einer externen Kennung oder ganz
-# ohne bekannte Beteiligte.
+# Meets (#93, erwartet die Namen t und k; #412: nur Konten, die für Meets zählen): nur einmalige Termine aus einem Buchungslink (#166), mit einer externen Kennung oder ganz
+# (#412: Termine ganz ohne bekannte Beteiligte zählen nicht mehr, das waren vor allem eigene Erinnerungen).
 _EXTERN_TERMIN = (
-    " AND t.folge = '' AND (ist_buchung(t.titel) OR EXISTS (SELECT 1 FROM kennungen ek WHERE ist_extern(ek.art, ek.wert, ek.eigen) AND (ek.id = t.veranstalter_id"
+    " AND t.folge = '' AND k.fuer_meets = 1 AND (ist_buchung(t.titel) OR EXISTS (SELECT 1 FROM kennungen ek WHERE ist_extern(ek.art, ek.wert, ek.eigen) AND (ek.id = t.veranstalter_id"
     " OR ek.id IN (SELECT kennung_id FROM teilnehmer WHERE termin_id = t.id)))"
-    " OR (t.veranstalter_id IS NULL AND NOT EXISTS (SELECT 1 FROM teilnehmer WHERE termin_id = t.id)))")
+    ")")
 # „Persönlich“ (erwartet den Namen u): direkt, eine ausgewählte Gruppe oder eine Unterhaltung (außer Gruppen), in der ein vom
 # Betreiber als persönlich festgelegter Absender geschrieben hat; die Festlegung geht den Regeln der Einstufung vor.
 _FESTGELEGT = (" EXISTS (SELECT 1 FROM nachrichten pn JOIN persoenliche_absender pa ON pa.kennung_id = pn.absender_id"
@@ -1167,7 +1171,8 @@ class Speicher:
     @staticmethod
     def _konto_aus(z) -> dict:
         return {"id": z["id"], "kanal": z["kanal"], "kurzname": z["kurzname"], "bezeichnung": z["bezeichnung"],
-                "nicht_fuer_claude": bool(z["nicht_fuer_claude"]), "zustand": z["zustand"],
+                "nicht_fuer_claude": bool(z["nicht_fuer_claude"]), "fuer_meets": "fuer_meets" not in z.keys() or bool(z["fuer_meets"]),  # alte Stufen kennen das Merkmal nicht
+                 "zustand": z["zustand"],
                 "zustand_seit": z["zustand_seit"], "zustand_grund": z["zustand_grund"], "letzter_abruf": z["letzter_abruf"]}
 
     def konto_anlegen(self, daten: dict, wer: str = "ich") -> dict:
@@ -1204,6 +1209,17 @@ class Speicher:
             if z["nicht_fuer_claude"] != wert:
                 db.execute("UPDATE konten SET nicht_fuer_claude = ? WHERE id = ?", (wert, z["id"]))
                 self._vermerken(wer, "konto", z["id"], "nicht_fuer_claude", nicht_fuer_claude=bool(wert))
+        return self.konto(z["id"])
+
+    def konto_fuer_meets(self, konto_id: int, zaehlt: bool, wer: str = "ich") -> dict:
+        """Legt fest, ob die Termine dieses Kontos für Meets (und Heute) zählen (#412); mit Eintrag im Verlauf."""
+        self._nur_ich(wer)
+        wert = _wahr(zaehlt)
+        with self._schreiben() as db:
+            z = self._eins("SELECT * FROM konten WHERE id = ?", self._nummer(konto_id))
+            if z["fuer_meets"] != wert:
+                db.execute("UPDATE konten SET fuer_meets = ? WHERE id = ?", (wert, z["id"]))
+                self._vermerken(wer, "konto", z["id"], "fuer_meets", fuer_meets=bool(wert))
         return self.konto(z["id"])
 
     def konto_marke(self, konto_id: int) -> dict:

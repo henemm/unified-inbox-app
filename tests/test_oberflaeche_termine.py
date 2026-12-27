@@ -45,19 +45,19 @@ async def test_liste_nach_tagen_mit_herkunft_und_hinweis(dienst, monat, browser)
     async with seite(dienst, browser, angemeldet=True, pfad="/#/termine") as s:
         await s.wait_for_selector(KARTEN)
         assert await s.get_by_role("link", name=t("web.nav.termine")).get_attribute("aria-current") == "page"
-        assert [await k.locator("b").inner_text() for k in await s.locator(KARTEN).all()] == ["Gartenfest besprechen", "Angebot Werkstatt", "Zahnarzt"]
-        assert await s.locator("main h2").count() == 2  # morgen, und der Tag danach mit zwei Terminen
+        assert [await k.locator("b").inner_text() for k in await s.locator(KARTEN).all()] == ["Gartenfest besprechen", "Angebot Werkstatt"]  # Zahnarzt ohne Beteiligte fehlt (#412)
+        assert await s.locator("main h2").count() == 2  # morgen, und der Tag danach
         assert (await s.locator("main h2").first.inner_text()).startswith(t("web.termine.morgen") + " · ")
         assert (await s.locator(".hinweiskarte.hinweis p").inner_text()) == t("web.termine.vermutung_eine")
         zeichen = [await z.inner_text() for z in await s.locator(".terminkarte .stufe").all()]
         assert zeichen[0] == "Sicher · Einladung von Jonas A."  # #50
         assert zeichen[1] == "Vermutet · Mail von Jonas A."
-        assert zeichen[2] == t("web.herkunft.unbekannt")
+        assert len(zeichen) == 2
 
 
 @pytest.mark.parametrize("browser", BROWSER)
-async def test_nur_einmalige_termine_mit_anderen_und_marke_teilnehmer_unbekannt(dienst, monat, browser):
-    """#93, Entwurf A: Serien und rein eigene Termine fehlen; Termine ohne bekannte Teilnehmer bleiben in der Zeitfolge mit Marke."""
+async def test_nur_einmalige_termine_mit_anderen_ohne_erinnerungen(dienst, monat, browser):
+    """#93: Serien und rein eigene Termine fehlen; seit #412 auch Termine ganz ohne Beteiligte (Erinnerungen)."""
     speicher, nummern = monat
     kalender = nummern["kalender"]
     ich = [{"art": "mail", "wert": beispiel.ICH_ARBEIT}]
@@ -68,9 +68,8 @@ async def test_nur_einmalige_termine_mit_anderen_und_marke_teilnehmer_unbekannt(
                                              ende=wann(2, "12:00"), teilnehmer=ich))
     async with seite(dienst, browser, angemeldet=True, pfad="/#/termine") as s:
         await s.wait_for_selector(KARTEN)
-        assert [await k.locator("b").inner_text() for k in await s.locator(KARTEN).all()] == ["Gartenfest besprechen", "Angebot Werkstatt", "Zahnarzt"]
-        assert await s.locator(".terminkarte .marke").all_inner_texts() == [t("web.termine.teilnehmer_unbekannt")]
-        assert "Zahnarzt" in await s.locator(KARTEN, has=s.locator(".marke")).inner_text()
+        assert [await k.locator("b").inner_text() for k in await s.locator(KARTEN).all()] == ["Gartenfest besprechen", "Angebot Werkstatt"]
+        assert await s.locator(".terminkarte .marke").count() == 0
         assert await s.locator("main > p.leise").inner_text() == t("web.termine.untertitel")
 
 
@@ -126,7 +125,8 @@ async def test_unbekannt_ohne_teilnehmer(dienst, monat, browser):
 async def test_text_aus_titel_bleibt_text(dienst, monat, browser):
     speicher, nummern = monat
     speicher.termin_aufnehmen(nummern["kalender"], {"kennung": "xss@kalender.example", "titel": "<img src=x onerror=alert(1)> Fest",
-                                                     "beginn": wann(2, "08:00")})
+                                                     "beginn": wann(2, "08:00"),
+                                                     "teilnehmer": [{"art": "mail", "wert": beispiel.JONAS_MAIL, "name": "Jonas Albrecht"}]})
     async with seite(dienst, browser, angemeldet=True, pfad="/#/termine") as s:
         await s.wait_for_selector(KARTEN)
         assert await s.locator("main img").count() == 0

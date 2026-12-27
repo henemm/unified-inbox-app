@@ -84,7 +84,8 @@ def _termine(speicher, jetzt=None):
     heute, morgen = jetzt.astimezone(timezone.utc), (jetzt + timedelta(days=1)).astimezone(timezone.utc)
     roh = lambda k, titel, beginn, **kw: speicher.termin_aufnehmen(konto, {  # noqa: E731
         "kennung": k + "@kal.example", "titel": titel, "beginn": beginn.strftime("%Y-%m-%dT%H:%M:%SZ"),
-        "ende": (beginn + timedelta(hours=1)).strftime("%Y-%m-%dT%H:%M:%SZ"), **kw})["termin"]
+        "ende": (beginn + timedelta(hours=1)).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "teilnehmer": [{"art": "mail", "wert": "gast@gast.example", "name": "Gast"}], **kw})["termin"]  # Termine ganz ohne Beteiligte fehlen in Heute (#412)
     ids = [roh("t1", "Zahnarzt", heute), roh("t2", "Baubesprechung", heute + timedelta(hours=2)), roh("t3", "Elternabend", morgen),
            roh("t4", "Tischler", heute + timedelta(hours=4))]
     nachricht = _nachrichten(speicher, 1)[0][0]["id"]

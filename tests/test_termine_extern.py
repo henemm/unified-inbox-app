@@ -79,8 +79,8 @@ def test_ac4_ohne_beteiligte_unbekannt_mit_externem_veranstalter_extern(speicher
     leer = termin(speicher, kalender, "leer")
     veranst = termin(speicher, kalender, "veranst", veranstalter=KUNDE)
     t = {x["id"]: x for x in speicher.termine(extern=True)}
-    assert set(t) == {leer, veranst}
-    assert (t[leer]["teilnehmer_unbekannt"], t[leer]["extern"]) == (True, False)
+    assert set(t) == {veranst}  # ganz ohne Beteiligte zählt nicht mehr (#412)
+    assert speicher.termine()[0]["id"] == leer and speicher.termine()[0]["teilnehmer_unbekannt"] is True
     assert (t[veranst]["teilnehmer_unbekannt"], t[veranst]["extern"]) == (False, True)
 
 
@@ -89,8 +89,8 @@ def test_ac4_ohne_beteiligte_unbekannt_mit_externem_veranstalter_extern(speicher
 def test_ac5_einladungsmail_macht_den_termin_bekannt_und_extern(speicher, kalender):
     post = speicher.konto_anlegen({"kanal": "mail", "kurzname": "mail-a", "bezeichnung": "Mail A"})["id"]
     nummer = termin(speicher, kalender, "bau")
-    (vorher,) = speicher.termine(extern=True)
-    assert vorher["teilnehmer_unbekannt"] is True
+    assert speicher.termine(extern=True) == []  # ohne Beteiligte und ohne genannte Person kein Meets-Eintrag (#412)
+    assert speicher.termine()[0]["teilnehmer_unbekannt"] is True
     speicher.rohnachricht_aufnehmen(post, {
         "kennung": "<e1@kunde.example>", "unterhaltung": {"kennung": "f1", "titel": "Bau", "art": "direkt"},
         "zeit": "2026-12-01T09:00:00+01:00", "von": KUNDE, "an": [ICH], "betreff": "Einladung: Bau", "text": "Bitte kommt.",
@@ -147,9 +147,8 @@ def test_ac8_heute_zeigt_nur_externe_und_unbekannte(speicher, kalender):
     termin(speicher, kalender, "unbekannt", tag="2026-12-25")
     h = speicher.heute(tag="2026-12-24", jetzt="2026-12-24T08:00:00Z")
     assert titel(h["termine"]["heute"]) == ["Termin extern"]
-    assert titel(h["termine"]["morgen"]) == ["Termin unbekannt"]
+    assert h["termine"]["morgen"] == []
     assert h["termine"]["heute"][0]["teilnehmer_unbekannt"] is False
-    assert h["termine"]["morgen"][0]["teilnehmer_unbekannt"] is True
 
 
 # ---- AC-9 ------------------------------------------------------------------------------------------------------------
@@ -184,3 +183,39 @@ def test_ac10_ausnahme_fuer_claude_bleibt_wirksam(speicher, kalender):
     speicher.konto_nicht_fuer_claude(versteckt_konto, True)
     assert [t["id"] for t in speicher.termine(extern=True, fuer_claude=True)] == [sichtbar]
     assert len(speicher.termine(extern=True)) == 2
+
+
+# ---- #412 ------------------------------------------------------------------------------------------------------------
+
+def test_412_erinnerung_ohne_beteiligte_fehlt_termin_mit_externem_bleibt(speicher, kalender):
+    termin(speicher, kalender, "erinnerung", titel="Sondertilgung ankündigen")
+    mit_kunde = termin(speicher, kalender, "kunde", titel="Besprechung", teilnehmer=[ICH, KUNDE])
+    assert [x["id"] for x in speicher.termine(extern=True)] == [mit_kunde]
+    assert len(speicher.termine()) == 2
+
+
+def test_412_konto_fuer_meets_waehlt_die_kalender_und_steht_im_verlauf(speicher):
+    speicher.eigene_kennung_anlegen(ICH)
+    team = speicher.konto_anlegen({"kanal": "kalender", "kurzname": "teamkal", "bezeichnung": "Team"})
+    privat = speicher.konto_anlegen({"kanal": "kalender", "kurzname": "privat", "bezeichnung": "Privat"})
+    assert team["fuer_meets"] is True  # Vorgabe: alle zählen
+    im_team = termin(speicher, team["id"], "a", teilnehmer=[ICH, KUNDE])
+    termin(speicher, privat["id"], "b", teilnehmer=[ICH, KUNDE])
+    assert len(speicher.termine(extern=True)) == 2
+    assert speicher.konto_fuer_meets(privat["id"], False)["fuer_meets"] is False
+    assert [t["id"] for t in speicher.termine(extern=True)] == [im_team]
+    assert len(speicher.termine()) == 2
+    assert speicher.db.execute("SELECT count(*) FROM verlauf WHERE gegenstand = 'konto' AND art = 'fuer_meets'").fetchone()[0] == 1
+
+
+def test_412_betriebsbefehl_setzt_die_auswahl(tmp_path, capsys):
+    from betrieb import meets_kalender_setzen as befehl
+    pfad = str(tmp_path / "inbox.sqlite")
+    s = Speicher(pfad)
+    for k in ("eins", "zwei"):
+        s.konto_anlegen({"kanal": "kalender", "kurzname": k, "bezeichnung": k})
+    s.schliessen()
+    assert befehl.main([pfad, "eins"]) == 0
+    assert capsys.readouterr().out.splitlines() == ["eins: zählt", "zwei: zählt nicht"]
+    with pytest.raises(SystemExit):
+        befehl.main([pfad, "gibtesnicht"])
