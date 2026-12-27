@@ -189,12 +189,16 @@ async def test_linkedin_mit_bekannter_chatadresse_kopiert_und_oeffnet_den_chat(d
 
 
 @pytest.mark.parametrize("browser", BROWSER)
-async def test_linkedin_ohne_bekannte_chatadresse_hat_nur_kopieren(dienst, monat, browser):
+async def test_linkedin_ohne_bekannte_chatadresse_oeffnet_die_nachrichtenuebersicht(dienst, monat, browser):  # #366
     speicher, _ = monat
     _chat_entwurf(speicher, LINKEDIN, "")
     async with seite(dienst, browser, RECHNER, angemeldet=True, pfad=f"/#/unterhaltung/{LINKEDIN}") as s:
-        entwurf = s.locator("section.bewertung .entwurf")
-        await entwurf.wait_for()
-        assert await entwurf.get_by_role("button", name=t("web.entwurf.kopieren"), exact=True).count() == 1
-        assert await entwurf.locator("a[target]").count() == 0
-        assert "öffnen" not in await entwurf.inner_text()
+        await s.evaluate("() => { window.__kopiert = null; window.__geoeffnet = []; navigator.clipboard.writeText = async (x) => { window.__kopiert = x; };"
+                         " window.open = (...a) => { window.__geoeffnet = a; return null; }; }")
+        name = t("web.entwurf.kopieren_oeffnen").replace("{kanal}", t("web.kanal.linkedin"))
+        knopf = s.locator("section.bewertung .entwurf").get_by_role("button", name=name, exact=True)
+        await knopf.wait_for()
+        await knopf.click()
+        assert await s.evaluate("() => window.__geoeffnet") == ["https://www.linkedin.com/messaging/", "_blank"]
+        assert await s.evaluate("() => window.__kopiert") == CHAT_TEXT
+    assert speicher.db.execute("SELECT COUNT(*) FROM ausgang").fetchone()[0] == 0  # nichts gesendet
