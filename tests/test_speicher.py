@@ -666,7 +666,8 @@ def test_jede_lesende_methode_kennt_die_ausnahmen_fuer_claude():
                      "bewertung_versuch", "bewertung_lauf_vermerken", "bewertung_gelesen", "bewertung_verwerfen",
                      "vorgang_anlegen", "extrakt_setzen", "akte_schreiben", "akte_leeren", "akte_aendern", "akte_zurueck", "vorschlag_uebernehmen", "vorschlag_verwerfen", "vorgang_geoeffnet",
                   "vorgang_umbenennen", "vorgaenge_zusammenlegen", "vorgang_vorschlagen", "vorgang_getrennt_lassen",
-                  "hinweis_geben", "hinweis_zuruecknehmen", "hinweis_vormerken", "hinweis_lauf"}
+                  "hinweis_geben", "hinweis_zuruecknehmen", "hinweis_vormerken", "hinweis_lauf",
+                  "texte_ersetzen"}
     # Verraten nichts über Konten, Personen oder Nachrichten; `konto_marke` ist nur für den Abrufer da, die Passkeys und
     # Sitzungen nur für die Anmeldung (inbox/anmeldung.py), `codes_offen` nur für die Gesamtgrenze der Fehlversuche (#109).
     # `stil_messen` liefert nur Zahlen (Treffer, Versuche, Quote); `antworten_lesen` nur den Schalter des Setups (#182);
