@@ -10,7 +10,7 @@ Schnittstelle, auf die sich diese Tests stützen (Namen wie in tests/test_meldun
             `invalid_request` an /oauth/bestaetigen und /oauth/token; nicht gezählt: Bremse (429) und /oauth/register.
             Ab `HAEUFUNG_FEHLER` Fehlern im Fenster ruft der Dienst `meldung_anlegen("fehlanmeldungen", kurzwert, …)` mit der
             Zeit seiner Uhr (`uhr` von `app_bauen`).
-            GET /api/heute liefert zusätzlich `meldungen`.
+            GET /api/meldungen liefert `meldungen` (früher Teil von /api/heute, #421).
             POST /api/meldungen/{id}/quittieren (Sitzung, passender Origin): 200; unbekannt: 404 `unbekannt`.
 """
 import hashlib
@@ -39,7 +39,7 @@ def _haeufungen(speicher):
 
 
 async def heute(client) -> dict:
-    antwort = await client.get("/api/heute", headers=MIT)
+    antwort = await client.get("/api/meldungen", headers=MIT)
     assert antwort.status == 200, await antwort.text()
     return await antwort.json()
 
@@ -255,7 +255,7 @@ async def test_keine_adresse_in_datenbank_antworten_und_protokoll(mit_adresse, m
         for _ in range(6):
             antworten.append(await (await falscher_code(mit_adresse, herkunft)).text())
             uhr.vor(seconds=6)
-    gelesen = await (await mit_adresse.get("/api/heute", headers=MIT)).text()
+    gelesen = await (await mit_adresse.get("/api/meldungen", headers=MIT)).text()
     sitzung = await geraet_anlegen(mit_adresse, Passkey())
     for z in _haeufungen(speicher):
         antworten.append(await (await schicken(mit_adresse, f"/api/meldungen/{z['id']}/quittieren", {}, sitzung=sitzung)).text())

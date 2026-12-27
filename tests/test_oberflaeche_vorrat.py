@@ -208,7 +208,7 @@ async def test_ohne_netz_gleicher_inhalt_wie_mit_netz(dienst, monat, browser):  
         speicher.bewertung_setzen(nummer, {"kurzfassung": f"Satz zu {einschaetzung}.", "einschaetzung": einschaetzung, "wichtig": False,
                                            "grund": "erfundener Grund", "kernpunkte": [{"art": "frist", "text": "x", "datum": "2027-01-13"}], **antwort}, belege)
     unterhaltung = sichtbar[0]
-    seiten = ("#/heute", "#/eingang", "#/eingang/wartet", f"#/unterhaltung/{unterhaltung}")
+    seiten = ("#/eingang", "#/eingang/wartet", f"#/unterhaltung/{unterhaltung}")
     async with seite(dienst, browser, HANDY, angemeldet=True) as s:
         await vorrat_gefuellt(s)
         mit = {}
@@ -439,11 +439,13 @@ async def test_ein_netzfehler_haelt_ohne_netz_nicht_fest(dienst, monat, browser)
                 abgebrochen.append(route.request.url)
                 await route.abort()
         await s.route("**/api/eingang/bereiche?*", einmal)
+        await s.evaluate("() => { location.hash = '#/ueberblick'; }")  # die Inbox ist die Startseite: erst weg, dann zurück
+        await ueberschrift_da(s)
         await s.evaluate("() => { location.hash = '#/eingang'; }")
         # Die Anfrage der Liste brach ab; ihre Zeilen kommen also aus dem Vorrat (der Netzfehler wurde erkannt).
         await warten(s, "() => document.querySelectorAll('ul.eingang li').length > 0")
         assert abgebrochen
-        await s.evaluate("() => { location.hash = '#/heute'; }")
+        await s.evaluate("() => { location.hash = '#/ueberblick'; }")
         await ueberschrift_da(s)
         await warten(s, "() => document.querySelector('#leiste').hidden")
         await s.wait_for_timeout(300)

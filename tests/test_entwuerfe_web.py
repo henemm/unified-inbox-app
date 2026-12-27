@@ -394,10 +394,8 @@ async def test_lesefelder_nur_fuer_sitzung(bauen, speicher, smtp):  # #120 AC-9
     ohne = speicher.nachricht(eigene_mail(speicher, konto, "<l2@beispiel.example>", "Ohne Entwurf"))["unterhaltung"]
     claude(speicher, nummer, "Vorschlag von Claude")
 
-    async def heute() -> dict:
-        antwort = await schicken(client, "/api/heute", sitzung=wert, methode="get")
-        assert antwort.status == 200, await antwort.text()
-        return {u["id"]: u for u in (await antwort.json())["wartet_auf_mich"]["unterhaltungen"]}
+    async def heute() -> dict:  # die Seite Heute gibt es nicht mehr (#421); der Speicher liefert das Feld weiter
+        return {u["id"]: u for u in speicher.heute()["wartet_auf_mich"]["unterhaltungen"]}
 
     async def unterhaltung(nummer_u) -> dict:
         antwort = await schicken(client, f"/api/unterhaltungen/{nummer_u}", sitzung=wert, methode="get")

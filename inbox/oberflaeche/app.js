@@ -6,7 +6,7 @@ import { starten as versionStarten, abschnitt as versionAbschnitt } from '/versi
 import * as vorrat from '/vorrat.js';
 import { messen, notiere, starten as fahrtStarten } from '/fahrtenschreiber.js';
 
-const NAV = ['heute', 'eingang', 'vorgaenge', 'termine', 'personen', 'suche', 'einstellungen'];
+const NAV = ['eingang', 'vorgaenge', 'termine', 'personen', 'suche', 'einstellungen'];
 const OFFEN = ['anmelden', 'erstes-geraet'];
 let T = {};
 let angemeldet = false;
@@ -995,6 +995,22 @@ function wartendeListe(filter, fehler) {
 // Filter und geöffneter Bereich liegen außerhalb der Seite und gelten beim Rückweg weiter (#99).
 let eingangStand = null;
 
+// Oben in der Inbox (#421): Sicherheitsmeldungen (früher auf Heute) und die Morgen-Karte, wenn der Überblick von heute früh da ist.
+function eingangOben() {
+  const hinweise = hinweisKarten();
+  const karte = el('div', {});
+  const gezeigt = new Set();
+  Promise.allSettled([holen('/api/meldungen'), holen('/api/ueberblick')]).then(([meldungen, ueberblick]) => {
+    if (!karte.isConnected && !hinweise.wurzel.isConnected) return;
+    if (meldungen.status === 'fulfilled') meldungenZeigen(meldungen.value, hinweise, gezeigt);
+    if (ueberblick.status !== 'fulfilled') return;
+    const { ueberblick: x, heute } = ueberblick.value;
+    // Ein Überblick eines früheren Tages gilt hier als keiner.
+    if (x && x.tag === heute) karte.replaceChildren(ueberblickKarte(x));
+  });
+  return el('div', { class: 'eingang-oben' }, hinweise.wurzel, karte);
+}
+
 function seiteEingang(vorfilter = '') {
   const stand = rueckkehr && eingangStand?.vorfilter === vorfilter ? eingangStand : { vorfilter, filter: { kanal: '', tage: '' }, offen: '', ansicht: ansichtLesen() };
   eingangStand = stand;
@@ -1066,8 +1082,10 @@ function seiteEingang(vorfilter = '') {
       return knopf;
     }));
   neu();
+  const oben = vorfilter ? null : eingangOben();
   return el('div', { class: 'eingang-seite' },
     el('h1', { text: t('web.nav.eingang') }),
+    ...(oben ? [oben] : []),
     el('div', { class: 'filter' },
       auswahl('kanal', t('web.eingang.alle_kanaele'),
         [['', t('web.eingang.alle_kanaele')], ...KANAELE.map((k) => [k, t('web.kanal.' + k)])]),
@@ -2002,7 +2020,7 @@ function seitePersonen() {
 
 // „‹ Zurück“ von Unterhaltung, Termin und Person (#99): dorthin, woher man kam (die Seite davor im Weg-Stapel), sonst
 // `standard`. Liefert Ziel und Beschriftung.
-const RUECKWEGE = [[/^#\/heute$/, 'web.nav.heute'], [/^#\/ueberblick$/, 'web.ueberblick.titel'], [/^#\/eingang(\/wartet)?$/, 'web.nav.eingang'],
+const RUECKWEGE = [[/^#\/ueberblick$/, 'web.ueberblick.titel'], [/^#\/eingang(\/wartet)?$/, 'web.nav.eingang'],
   [/^#\/unterhaltung\/\d+(\/nachricht\/\d+)?$/, 'web.person.zurueck_unterhaltung'], [/^#\/termine$/, 'web.nav.termine'],
   [/^#\/termine\/\d+$/, 'web.person.zurueck_termin'], [/^#\/suche$/, 'web.nav.suche'], [/^#\/personen\/\d+$/, 'web.rueckweg.person'],
   [/^#\/personen$/, 'web.person.zurueck'], [/^#\/vorgaenge$/, 'web.nav.vorgaenge']];
@@ -3021,7 +3039,7 @@ function seiteSuche() {
 
 // ---- Heute und Überblick (Paket 8d) ---------------------------------------------------------------------------
 
-const KARTE_AUSSAGEN = 3;
+const KARTE_AUSSAGEN = 2;
 
 function datumLang(iso) {
   return new Date(iso).toLocaleDateString(document.documentElement.lang || undefined, { weekday: 'long', day: 'numeric', month: 'long' });
@@ -3051,18 +3069,15 @@ function aussageZeile(aussage, nummern) {
   return el('li', {}, el('span', { text: aussage.text }), ' ', ...belege);
 }
 
-function ueberblickKarte(x, ausnahmen) {
-  const nummern = belegNummern(x);
+// Die Morgen-Karte oben in der Inbox (#421): zwei Sätze des Überblicks von heute früh, dazu „Ganzer Überblick“ und „Zu den Vorgängen“.
+function ueberblickKarte(x) {
   const lose = x.abschnitte.find((a) => a.name === '')?.aussagen ?? [];
-  const aussagen = lose.length ? lose : x.abschnitte.flatMap((a) => a.aussagen).slice(0, KARTE_AUSSAGEN);
-  const teile = [zahlText(nummern.size, 'web.heute.belege_eins', 'web.heute.belege'), t('web.heute.von_claude')];
-  if (ausnahmen.konten > 0) teile.push(zahlText(ausnahmen.konten, 'web.heute.konten_eins', 'web.heute.konten'));
+  const aussagen = (lose.length ? lose : x.abschnitte.flatMap((a) => a.aussagen)).slice(0, KARTE_AUSSAGEN);
   return el('section', { class: ['karte', 'ueberblick'] },
-    el('div', { class: 'kartenkopf' },
-      el('h2', {}, el('a', { href: '#/ueberblick', text: t('web.heute.karte') })),
-      el('time', { datetime: x.am, text: uhrzeit(x.am) })),
+    el('div', { class: 'kartenkopf' }, el('h2', { text: t('web.inbox.karte') }), el('time', { datetime: x.am, text: uhrzeit(x.am) })),
     el('ul', { class: 'aussagen' }, ...aussagen.map((a) => el('li', { text: a.text }))),
-    el('p', { class: 'fuss', text: teile.join(' · ') }));
+    el('p', { class: 'karten-links' }, el('a', { href: '#/ueberblick', text: t('web.inbox.ganzer_ueberblick') }), ' ',
+      el('a', { href: '#/vorgaenge', text: t('web.inbox.zu_den_vorgaengen') })));
 }
 
 // ---- Beleg einer Herkunft: Kanal und Absender (#50) ---------------------------------------------------------
@@ -3085,101 +3100,10 @@ function belegText(n, { kurz = false, einladung = false } = {}) {
   return wer ? fmt(t('web.beleg.von'), { art, wer }) : fmt(t('web.beleg.vom'), { art, wann: kurzTagZahl(n.zeit) });
 }
 
-function terminZeile(x, morgen) {
-  const stufe = x.herkunft_stufe in { sicher: 1, vermutet: 1, bestaetigt: 1 } ? x.herkunft_stufe : 'unbekannt';
-  const zeit = x.ganztags ? t('web.heute.ganztags') : uhrzeit(x.beginn);
-  const herkunft = el('p', { class: 'herkunft' }, x.konto.bezeichnung + ' · ');
-  if (stufe === 'unbekannt') herkunft.append(t('web.heute.herkunft.unbekannt'));
-  else {
-    herkunft.append(el('span', { class: 'stufe ' + stufe, text: t('web.heute.herkunft.' + stufe) }));
-    const beleg = x.herkunft.find((e) => e.stufe === stufe)?.nachricht;
-    if (beleg) herkunft.append(' ' + belegText(beleg, { einladung: stufe === 'sicher' }));
-  }
-  // Bei unbekannter Herkunft: woher der Betreiber die Teilnehmer kennt, die erste Person, bei mehreren „+N“ (#235).
-  const woher = stufe === 'unbekannt' ? (x.teilnehmer_woher || []) : [];
-  const woherZeile = woher.length ? [el('p', { class: ['herkunft', 'woher'].join(' '), text: fmt(t('web.heute.woher'), { name: woher[0].name, text: woher[0].text })
-    + (woher.length > 1 ? ' ' + fmt(t('web.heute.woher_mehr'), { n: woher.length - 1 }) : '') })] : [];
-  return el('li', {}, el('a', { class: 'termin', href: '#/termine/' + x.id },
-    el('span', { class: 'zeit', text: (morgen ? t('web.heute.morgen') + ' ' : '') + zeit }),
-    el('div', {}, el('p', { class: 'titel', text: x.titel }), herkunft, ...woherZeile)));
-}
-
 // Eine Seite lädt nicht: eine Karte mit „Noch einmal“ statt einer Fehlerzeile (#130).
 function ladefehler(hinweise, seite, laden, text) {
-  hinweise.setzen('laden', { art: 'achtung', titel: fmt(t('web.hinweis.seite_laedt_nicht'), { seite: t('web.nav.' + seite) }), text,
+  hinweise.setzen('laden', { art: 'achtung', titel: fmt(t('web.hinweis.seite_laedt_nicht'), { seite: t(seite.includes('.') ? seite : 'web.nav.' + seite) }), text,
     aktion: { text: t('web.hinweis.noch_einmal'), tun: laden } });
-}
-
-// „Wartet auf dich“: wie die Zeile im Eingang, dazu die Marke, wenn ein Antwort-Entwurf bereitliegt (#120).
-function zeileWartet(u) {
-  const li = zeile(u);
-  if (u.entwurf_bereit && !u.bewertung) li.querySelector('.kopf').append(' ', el('span', { class: 'marke-entwurf', text: t('web.heute.marke_entwurf') }));
-  return li;
-}
-
-// „Du wartest“: wie die Zeile im Eingang, dazu die Marke „du wartest“ (#91).
-function zeileIchWarte(u) {
-  const li = zeile(u);
-  li.querySelector('.kopf').append(' ', el('span', { class: 'marke-ich-warte', text: t('web.heute.marke_ich_warte') }));
-  return li;
-}
-
-// Eine offene Zusage auf Heute: Richtung, Text, wer an wen, „bis …“; ein Tipp führt zum Bezug, „Erledigt“ hakt sie ab.
-function zusageZeile(z, abhaken) {
-  const name = z.person?.name || t('web.heute.jemand');
-  const unten = [fmt(t(z.richtung === 'von_mir' ? 'web.heute.zusage_von_mir' : 'web.heute.zusage_an_mich'), { name })];
-  if (z.bis) unten.push(fmt(t('web.heute.zusage_bis'), { tag: kurzTag(new Date(z.bis + 'T00:00:00')) }));
-  const ziel = z.unterhaltung ? '#/unterhaltung/' + z.unterhaltung.id : z.person ? '#/personen/' + z.person.id : null;
-  const inhalt = [el('span', { class: 'richtung', 'aria-hidden': 'true', text: z.richtung === 'von_mir' ? '→' : '←' }),
-    el('div', { class: 'inhalt' }, el('p', { class: 'text', text: z.text }), el('p', { class: 'wer', text: unten.join(' · ') }))];
-  const knopf = el('button', { type: 'button', class: 'knapp', text: t('web.heute.erledigt') });
-  const li = el('li', {}, ziel ? el('a', { class: 'zusage-text', href: ziel }, ...inhalt) : el('div', { class: 'zusage-text' }, ...inhalt), knopf);
-  knopf.addEventListener('click', () => abhaken(z, li));
-  return li;
-}
-
-// „Du wartest“ und „Zusagen“: Überschrift mit der ganzen Zahl, höchstens 10 Zeilen und „Mehr anzeigen“ zum Aufklappen an Ort und Stelle.
-function heuteListe(art, daten, hinweise) {
-  const ich = art === 'ich_warte';
-  const wurzel = el('div', { class: 'heute-liste' });
-  const kopf = el('h2', { class: 'abschnitt' });
-  const liste = el('ul', { class: ich ? ['eingang', 'ich-warte'] : 'zusagen' });
-  let anzahl = daten.anzahl;
-  const zaehlen = () => { kopf.textContent = fmt(t(ich ? 'web.heute.ich_warte' : 'web.heute.zusagen'), { n: anzahl }); };
-  async function abhaken(z, li) {
-    try {
-      await senden('/api/zusagen/' + z.id + '/erledigt', { erledigt: true });
-    } catch {
-      hinweise.setzen('aktion', { art: 'achtung', titel: t('web.fehler') });
-      return;
-    }
-    hinweise.entfernen('aktion');
-    li.remove();
-    anzahl -= 1;
-    if (anzahl > 0 && liste.children.length) zaehlen();
-    else wurzel.remove();
-  }
-  const zeigen = (d) => liste.replaceChildren(...(ich ? d.unterhaltungen.map(zeileIchWarte) : d.eintraege.map((z) => zusageZeile(z, abhaken))));
-  zeigen(daten);
-  zaehlen();
-  wurzel.append(kopf, liste);
-  if (daten.mehr) {
-    const mehr = el('button', { type: 'button', class: 'mehr', text: t('web.eingang.mehr') });
-    mehr.addEventListener('click', async () => {
-      try {
-        const d = (await holen('/api/heute?alle=' + art))[art];
-        hinweise.entfernen('aktion');
-        anzahl = d.anzahl;
-        zeigen(d);
-        zaehlen();
-        mehr.remove();
-      } catch {
-        hinweise.setzen('aktion', { art: 'achtung', titel: t('web.fehler') });
-      }
-    });
-    wurzel.append(mehr);
-  }
-  return wurzel;
 }
 
 // Sicherheitsmeldungen (#177): je offene Meldung eine Achtungskarte; Zeiten in der Zeitzone der Instanz.
@@ -3215,43 +3139,6 @@ function meldungenZeigen(h, hinweise, gezeigt) {
   }
 }
 
-function seiteHeute() {
-  const hinweise = hinweisKarten();
-  const inhalt = el('div', {});
-  const gezeigt = new Set();
-  async function laden() {
-    const [heute, ueberblick] = await Promise.allSettled([holen('/api/heute'), holen('/api/ueberblick')]);
-    if (heute.status !== 'fulfilled') {
-      ladefehler(hinweise, 'heute', laden);
-      return;
-    }
-    hinweise.entfernen('laden');
-    const h = heute.value;
-    meldungenZeigen(h, hinweise, gezeigt);
-    const x = ueberblick.status === 'fulfilled' ? ueberblick.value.ueberblick : null;
-    const ausnahmen = ueberblick.status === 'fulfilled' ? ueberblick.value.ausnahmen : { konten: 0, unterhaltungen: 0 };
-    const teile = [];
-    // Ein Überblick eines früheren Tages gilt hier als keiner.
-    if (x && x.tag === h.tag) { hinweise.entfernen('ohne'); teile.push(ueberblickKarte(x, ausnahmen)); }
-    else hinweise.setzen('ohne', { art: 'hinweis', titel: t('web.heute.ohne_titel'), text: t('web.heute.ohne_text') });
-    if (h.wartet_auf_mich.anzahl > 0) {
-      teile.push(el('h2', { class: 'abschnitt', text: fmt(t('web.heute.wartet'), { n: h.wartet_auf_mich.anzahl }) }),
-        el('ul', { class: 'eingang' }, ...h.wartet_auf_mich.unterhaltungen.map(zeileWartet)));
-      if (h.wartet_auf_mich.mehr) teile.push(el('a', { class: 'mehr', href: '#/eingang/wartet', text: t('web.eingang.mehr') }));
-    }
-    if (h.ich_warte.anzahl > 0) teile.push(heuteListe('ich_warte', h.ich_warte, hinweise));
-    if (h.zusagen.anzahl > 0) teile.push(heuteListe('zusagen', h.zusagen, hinweise));
-    const termine = [...h.termine.heute.map((x2) => terminZeile(x2, false)), ...h.termine.morgen.map((x2) => terminZeile(x2, true))];
-    if (termine.length) teile.push(el('h2', { class: 'abschnitt', text: t('web.heute.termine') }), el('ul', { class: 'termine' }, ...termine));
-    const offen = h.wartet_auf_mich.anzahl + h.ich_warte.anzahl + h.zusagen.anzahl + termine.length;
-    if (!offen) teile.push(leerstelle(t('web.heute.leer')));
-    inhalt.replaceChildren(...teile);
-  }
-  laden();
-  return el('main', { class: 'heute-seite' }, el('h1', { text: t('web.nav.heute') }),
-    el('p', { class: ['datum', 'leise'], text: datumLang(new Date().toISOString()) }), hinweise.wurzel, inhalt);
-}
-
 function seiteUeberblick() {
   const hinweise = hinweisKarten();
   const inhalt = el('div', {});
@@ -3267,17 +3154,17 @@ function seiteUeberblick() {
         if (a.name) zeilen.push(el('h2', { class: 'abschnitt', text: a.name }));
         zeilen.push(el('ul', { class: 'aussagen' }, ...a.aussagen.map((aussage) => aussageZeile(aussage, nummern))));
       }
-      const heute = await holen('/api/heute').catch(() => ({ quellen: [] }));
-      heute.quellen.forEach((q, i) => hinweise.setzen('quelle' + i, { art: 'achtung', titel: fmt(t('web.ueberblick.quelle_gestoert'), { name: q.bezeichnung }),
-        text: fmt(t('web.ueberblick.quelle_seit'), { seit: nachrichtZeit(q.seit) }) }));
+      const quellen = await gestoerteQuellen().catch(() => []);
+      quellen.forEach((q, i) => hinweise.setzen('quelle' + i, { art: 'achtung', titel: fmt(t('web.ueberblick.quelle_gestoert'), { name: q.bezeichnung }),
+        text: fmt(t('web.ueberblick.quelle_seit'), { seit: nachrichtZeit(q.zustand_seit) }) }));
       zeilen.push(el('p', { class: ['leise', 'ausnahmen'], text: zahlText(antwort.ausnahmen.unterhaltungen, 'web.ueberblick.ausnahmen_eine', 'web.ueberblick.ausnahmen') }));
       inhalt.replaceChildren(...zeilen);
     } catch {
-      ladefehler(hinweise, 'heute', laden);
+      ladefehler(hinweise, 'web.ueberblick.titel', laden);
     }
   }
   laden();
-  return el('main', { class: 'heute-seite' }, el('a', { class: 'zurueck', href: '#/heute', text: '‹ ' + t('web.ueberblick.zurueck') }),
+  return el('main', { class: 'heute-seite' }, el('a', { class: 'zurueck', href: '#/eingang', text: '‹ ' + t('web.ueberblick.zurueck') }),
     el('h1', { text: t('web.ueberblick.titel') }), hinweise.wurzel, inhalt);
 }
 
@@ -4496,7 +4383,6 @@ function seiteVorgaenge(nummer) {
 
 // Symbole der Leiste (Gestaltung A): Strichzeichnungen im Raster 24, in der Schriftfarbe, ohne eigene Farbe.
 const SYMBOLE = {
-  heute: [['circle', { cx: 12, cy: 12, r: 4.2 }], ['path', { d: 'M12 2.5v2.3M12 19.2v2.3M2.5 12h2.3M19.2 12h2.3M5.3 5.3l1.6 1.6M17.1 17.1l1.6 1.6M18.7 5.3l-1.6 1.6M6.9 17.1l-1.6 1.6' }]],
   eingang: [['path', { d: 'M3.5 13.5 6 5h12l2.5 8.5V19H3.5z' }], ['path', { d: 'M3.5 13.5h5l1.2 2.3h4.6l1.2-2.3h5' }]],
   vorgaenge: [['path', { d: 'M12 3.5 20.5 12 12 20.5 3.5 12z' }], ['path', { d: 'M12 8.5 15.5 12 12 15.5 8.5 12z' }]],
   termine: [['rect', { x: 3.5, y: 5, width: 17, height: 15, rx: 3 }], ['path', { d: 'M3.5 10h17M8 3v4M16 3v4' }]],
@@ -4530,10 +4416,15 @@ function leistePruefen() {
   if (zuEng) nav.classList.add('nur');
 }
 
+// Gestörte Quellen: die Konten im Zustand „gestört“ oder „angehalten“ (ohne die Seite Heute, #421).
+async function gestoerteQuellen() {
+  return (await holen('/api/konten')).konten.filter((k) => k.zustand === 'gestoert' || k.zustand === 'angehalten');
+}
+
 // Die Zahl gestörter Quellen sitzt an Setup; sie kommt erst nach dem Zeichnen der Seite dazu.
 async function stoerungZeigen(nav) {
   try {
-    const n = (await holen('/api/heute')).quellen.length;
+    const n = (await gestoerteQuellen()).length;
     const links = [nav.querySelector('a[href="#/einstellungen"]'), document.querySelector('a.kopf-setup')].filter(Boolean);
     if (!n || !links.length || !links[0].isConnected) return;
     // Der gesprochene Name nennt die Störung; die Zahl selbst ist nur zum Sehen. Am Handy zeigt sie das Symbol oben rechts, am Rechner die Seitenleiste.
@@ -4552,7 +4443,7 @@ function rahmen(aktiv, rest, unterpunkt) {
   const leistenLink = (ziel, klasse) => {
     const a = el('a', { href: '#/' + ziel, ...(klasse ? { class: klasse } : {}) }, symbol(ziel),
       el('span', { text: t('web.nav.' + ziel), ...(klasse ? { class: 'nur-sr' } : {}) }));
-    if (ziel === aktiv || (aktiv === 'ueberblick' && ziel === 'heute')) a.setAttribute('aria-current', 'page');
+    if (ziel === aktiv || (aktiv === 'ueberblick' && ziel === 'eingang')) a.setAttribute('aria-current', 'page');
     a.addEventListener('click', (ereignis) => {
       ereignis.preventDefault();
       history.pushState(null, '', '#/' + ziel);
@@ -4568,7 +4459,7 @@ function rahmen(aktiv, rest, unterpunkt) {
     stoerungZeigen(nav);
     vorgaengeNeuZeigen(nav);
   });
-  const inhalt = aktiv === 'heute' ? seiteHeute() : aktiv === 'ueberblick' ? seiteUeberblick() : aktiv === 'eingang' ? seiteGeteilt(rest === 'wartet' ? rest : '')
+  const inhalt = aktiv === 'ueberblick' ? seiteUeberblick() : aktiv === 'eingang' ? seiteGeteilt(rest === 'wartet' ? rest : '')
     : aktiv === 'termine' ? (/^\d+$/.test(rest ?? '') ? seiteTermin(rest) : seiteTermine())
       : aktiv === 'vorgaenge' ? seiteVorgaenge(/^\d+$/.test(rest ?? '') ? rest : '')
       : aktiv === 'personen' ? (/^\d+$/.test(rest ?? '') ? seitePerson(rest) : seitePersonen())
@@ -4595,6 +4486,10 @@ function wegMerken(adresse) {
 function zeigen() {
   const [erstes, rest, unterpunkt, nr] = location.hash.replace(/^#\//, '').split('/');
   let ziel = erstes;
+  if (erstes === 'heute') {  // die alte Adresse #/heute führt in die Inbox (#421)
+    ziel = 'eingang';
+    history.replaceState(null, '', '#/eingang');
+  }
   const nummer = erstes === 'unterhaltung' && /^\d+$/.test(rest ?? '') ? rest : '';
   const anNachricht = nummer && unterpunkt === 'nachricht' && /^\d+$/.test(nr ?? '') ? nr : '';
   if (nummer) ziel = 'eingang';

@@ -26,7 +26,7 @@ playwright_api = pytest.importorskip("playwright.async_api")
 axe_modul = pytest.importorskip("axe_playwright_python.async_playwright")
 
 BROWSER = ("chromium", "firefox", "webkit")
-NAV = ("heute", "eingang", "vorgaenge", "termine", "personen", "suche", "einstellungen")
+NAV = ("eingang", "vorgaenge", "termine", "personen", "suche", "einstellungen")
 HANDY, RECHNER = {"width": 390, "height": 844}, {"width": 1280, "height": 800}
 SITZUNG = "__Host-sitzung"
 SITZUNG_KOPF = "X-Test-Sitzung"
@@ -162,7 +162,7 @@ async def test_rahmen_mit_navigation(dienst, browser):  # AC-12 (Firefox und Web
     for groesse in (HANDY, RECHNER):
         async with seite(dienst, browser, groesse, angemeldet=True) as s:
             await rahmen_sichtbar(s)
-            assert await ueberschrift(s) == t("web.nav.heute")
+            assert await ueberschrift(s) == t("web.nav.eingang")
             nav = (await s.get_by_role("navigation").bounding_box())
             if groesse is HANDY:
                 assert nav["y"] > groesse["height"] / 2 and groesse["width"] - 30 < nav["width"] < groesse["width"]  # schwebende Leiste über die ganze Breite (#85, #351)
@@ -178,12 +178,12 @@ async def test_rahmen_mit_navigation(dienst, browser):  # AC-12 (Firefox und Web
 
 
 @pytest.mark.parametrize("browser", BROWSER)
-async def test_angemeldet_landet_auf_heute(dienst, browser):  # AC-11 (angemeldet)
+async def test_angemeldet_landet_in_der_inbox(dienst, browser):  # AC-11 (angemeldet)
     async with seite(dienst, browser, angemeldet=True) as s:
         await rahmen_sichtbar(s)
         for ziel in ("#/anmelden", "#/erstes-geraet"):
             await s.evaluate(f"location.hash = '{ziel}'")
-            assert await ueberschrift(s) == t("web.nav.heute"), ziel
+            assert await ueberschrift(s) == t("web.nav.eingang"), ziel
             assert await s.get_by_role("navigation").count() == 1
 
 
@@ -239,8 +239,8 @@ async def test_erstes_geraet_einrichten(dienst):  # AC-8
         await virtueller_passkey(s)
         await erstes_geraet(s, dienst[1].code_ausstellen()["code"])
         await rahmen_sichtbar(s)
-        assert await ueberschrift(s) == t("web.nav.heute")
-        assert s.url.endswith("#/heute")
+        assert await ueberschrift(s) == t("web.nav.eingang")
+        assert s.url.endswith("#/eingang")
         assert any(c["name"] == SITZUNG for c in await s.context.cookies())
 
 
@@ -254,7 +254,7 @@ async def test_wieder_anmelden(dienst):  # AC-9
         assert await ueberschrift(s) == t("web.anmelden.titel")
         await s.get_by_role("button", name=t("web.anmelden.knopf")).click()
         await rahmen_sichtbar(s)
-        assert await ueberschrift(s) == t("web.nav.heute")
+        assert await ueberschrift(s) == t("web.nav.eingang")
 
 
 async def test_fehler_bei_falschem_code_und_abbruch(dienst):  # AC-10

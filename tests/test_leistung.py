@@ -54,7 +54,7 @@ def test_messung_misst_jeden_weg_der_web_app(tmp_path):
     s.schliessen()
     ergebnis = asyncio.run(messung.messen(datei))
     namen = [z["weg"] for z in ergebnis]
-    for weg in ("inbox: bereiche", "suche: alles", "heute", "vorgaenge", "person", "termin", "unterhaltung", "vorrat (Nebenfaden)"):
+    for weg in ("inbox: bereiche", "suche: alles", "inbox: ueberblick", "vorgaenge", "person", "termin", "unterhaltung", "vorrat (Nebenfaden)"):
         assert weg in namen
     for z in ergebnis:
         for lauf in ("kalt", "warm", "neu"):

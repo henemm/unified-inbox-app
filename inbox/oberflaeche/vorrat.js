@@ -1,6 +1,6 @@
 // Vorrat auf dem Gerät (#57): die letzten 30 Tage in IndexedDB, damit die App ohne Netz lesen kann.
 // Ein Schnappschuss des Dienstes ersetzt den Vorrat in einer Transaktion, ganz oder gar nicht. Ohne Netz beantwortet
-// `lesen` dieselben Anfragen wie der Dienst für Heute, Überblick, Eingang und Unterhaltung, ab `FORMAT` 2 (#58) auch für
+// `lesen` dieselben Anfragen wie der Dienst für Überblick, Eingang und Unterhaltung, ab `FORMAT` 2 (#58) auch für
 // Personen, Person, Termine und Termin; `suchen` sucht ohne Netz in den Nachrichten, Personen und Terminen. Keine sichtbaren Texte.
 
 const NAME = 'vorrat';
@@ -8,7 +8,7 @@ const SPEICHER = ['unterhaltungen', 'nachrichten', 'einordnungen', 'personen', '
 const TAGE = 30;
 const TAG = 86400000;
 const ABSCHNITT = 50; // wie ABSCHNITT_VORGABE des Dienstes
-export const FORMAT = 3; // wie `vorrat.FORMAT` des Dienstes: erst ab dieser Form liegen Personen und Termine vollständig vor
+export const FORMAT = 4; // wie `vorrat.FORMAT` des Dienstes: erst ab dieser Form liegen Personen und Termine vollständig vor
 
 const fertig = (r) => new Promise((ok, nein) => { r.onsuccess = () => ok(r.result); r.onerror = () => nein(r.error); });
 const zeitVor = (tage) => new Date(Date.now() - tage * TAG).toISOString().replace(/\.\d+Z$/, 'Z');
@@ -62,7 +62,6 @@ export async function ersetzen(s, zeit, seit) {
       }
       for (const p of s.personen) st('personen').put({ id: p.person.id, ...p });
       for (const x of s.termine) st('termine').put(x);
-      st('heute').put({ id: 'heute', daten: s.heute });
       st('heute').put({ id: 'ueberblick', daten: s.ueberblick });
       st('meta').put({ id: 'stand', stand: s.stand, zeit, format: s.format });
     } catch (f) {
@@ -191,7 +190,6 @@ const zeilenDes = async (db) => (await alle(db, 'unterhaltungen')).filter((u) =>
 
 async function antwort(db, adresse) {
   const [p, q] = [adresse.pathname, adresse.searchParams];
-  if (p === '/api/heute' && !q.has('alle')) return (await eins(db, 'heute', 'heute'))?.daten;
   if (p === '/api/ueberblick' && !q.has('tag')) return (await eins(db, 'heute', 'ueberblick'))?.daten;
   if (p === '/api/eingang') {
     const { teil, weiter } = abschnitt(eingangFiltern(await zeilenDes(db), q), q, 'letzte_zeit');

@@ -135,7 +135,6 @@ ANTWORTEN = {
     "web.antwort.beleg_eins": "{n} Nachricht",
     "web.antwort.beleg_mehr": "{n} Nachrichten",
     "web.antwort.sichern": "Sichern",
-    "web.heute.marke_entwurf": "Antwort-Entwurf liegt bereit",
 }
 
 

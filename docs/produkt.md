@@ -4,7 +4,7 @@
 
 Nachrichten kommen heute über sechs Wege: E-Mail (mehrere Konten), WhatsApp, Signal, iMessage und LinkedIn. Jeder Weg hat seine eigene App und sein eigenes Gedächtnis. Drei Dinge gehen dabei verloren:
 
-- **Der Überblick:** Was ist heute wesentlich, wer wartet auf eine Antwort, was habe ich zugesagt?
+- **Der Überblick:** Was ist heute wesentlich, wer wartet auf eine Antwort, was habe ich zugesagt? Er steht als kurze Karte oben in der Inbox; eine Seite „Today“ gibt es nicht.
 - **Der Zusammenhang:** Dieselbe Person schreibt per Mail, WhatsApp und LinkedIn. Die Geschichte mit ihr liegt in drei Apps.
 - **Die Herkunft von Terminen:** Im Kalender steht ein Termin. Woher kommt er, wer hat ihn vorgeschlagen, was wurde dazu besprochen?
 

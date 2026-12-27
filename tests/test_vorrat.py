@@ -41,7 +41,7 @@ async def test_gleicher_stand_gibt_kurzantwort_anderer_den_schnappschuss(dienst)
     assert await abrufen(client, f"/api/vorrat?stand={stand}") == {"stand": stand, "unveraendert": True}
     voll = await abrufen(client, f"/api/vorrat?stand={stand - 1}")
     assert voll["stand"] == stand and "unveraendert" not in voll
-    assert set(voll) == {"stand", "format", "unterhaltungen", "personen", "termine", "heute", "ueberblick"}
+    assert set(voll) == {"stand", "format", "unterhaltungen", "personen", "termine", "ueberblick"}
     assert await abrufen(client) == voll  # ohne Angabe immer der Schnappschuss
 
 
@@ -89,7 +89,7 @@ def test_schnappschuss_enthaelt_nachrichten_einordnungen_personen_termine_heute(
     assert s["unterhaltungen"] and all(u["nachrichten"] for u in s["unterhaltungen"])
     assert any(u["einordnungen"] for u in s["unterhaltungen"]) or True
     assert s["personen"] and all({"person", "verlauf"} <= set(p) for p in s["personen"])
-    assert s["termine"] and "wartet_auf_mich" in s["heute"] and "ausnahmen" in s["ueberblick"]
+    assert s["termine"] and "ausnahmen" in s["ueberblick"] and "heute" not in s
 
 
 def test_nichts_ausserhalb_der_30_tage(monat):
@@ -194,8 +194,8 @@ def _grosse_gruppe(speicher, nummern, n=10):
 def test_schnappschuss_hat_format_2_und_alle_alten_schluessel(monat):  # AC-9
     speicher, _ = monat
     s = vorrat.schnappschuss(speicher, SPAET)
-    assert s["format"] == 3
-    assert {"stand", "unterhaltungen", "personen", "termine", "heute", "ueberblick"} <= set(s)
+    assert s["format"] == 4
+    assert {"stand", "unterhaltungen", "personen", "termine", "ueberblick"} <= set(s)
     assert all({"person", "verlauf"} <= set(p) for p in s["personen"])  # bisherige Schlüssel der Personen bleiben
     assert all(u["nachrichten"] and "wartet_auf_dich" in u for u in s["unterhaltungen"])
 
@@ -270,4 +270,4 @@ async def test_vorrat_ohne_sitzung_bleibt_401_auch_mit_format_2(dienst):  # AC-9
     for pfad in ("/api/vorrat", "/api/vorrat?stand=1"):
         antwort = await client.get(pfad)
         assert antwort.status == 401 and await antwort.json() == ABGEWIESEN
-    assert (await abrufen(client))["format"] == 3  # mit Sitzung trägt die Antwort das Format
+    assert (await abrufen(client))["format"] == 4  # mit Sitzung trägt die Antwort das Format

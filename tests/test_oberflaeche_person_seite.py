@@ -125,7 +125,7 @@ async def test_vom_termin_zur_person_und_zurueck(dienst, ida, browser):  # AC-4,
 
 
 @pytest.mark.parametrize("browser", BROWSER)
-@pytest.mark.parametrize("start,beschriftung", [("heute", "web.nav.heute"), ("eingang", "web.nav.eingang"), ("personen", "web.nav.personen")])
+@pytest.mark.parametrize("start,beschriftung", [("eingang", "web.nav.eingang"), ("personen", "web.nav.personen")])
 async def test_rueckweg_nach_herkunft(dienst, ida, browser, start, beschriftung):  # AC-5
     _, nr = ida
     async with seite(dienst, browser, RECHNER, angemeldet=True, pfad=f"/#/{start}") as s:

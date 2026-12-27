@@ -73,7 +73,7 @@ def monat(speicher):
 
 async def gehe(s, ziel, h1=True):
     if ziel.count("/") >= 2:  # Einzelseiten immer von derselben Seite aus öffnen: der Zurück-Link („‹ Heute“) steht im sichtbaren Text
-        await s.evaluate("() => { location.hash = '#/heute'; }")
+        await s.evaluate("() => { location.hash = '#/ueberblick'; }")
         await s.wait_for_timeout(300)
     await s.evaluate("(z) => { location.hash = z; }", ziel)
     await s.wait_for_timeout(600)
@@ -84,7 +84,7 @@ async def gehe(s, ziel, h1=True):
 async def offline(s):
     """Netz weg, danach neu laden: die Hülle kommt aus dem Cache, die Daten aus dem Vorrat."""
     await huelle_bereit(s)
-    await s.evaluate("() => { location.hash = '#/heute'; }")  # neutrale Seite: die Seiten dieser Datei öffnet der Test selbst
+    await s.evaluate("() => { location.hash = '#/ueberblick'; }")  # neutrale Seite: die Seiten dieser Datei öffnet der Test selbst
     await s.context.set_offline(True)
     await s.reload()
     await ueberschrift_da(s)
@@ -351,14 +351,14 @@ async def test_nicht_im_vorrat_und_altes_format_zeigen_die_fehlerzeile(dienst, m
     draussen = [f"#/personen/{nummern['draussen']}", f"#/termine/{nummern['termine']['fern']}", "#/personen/999999", "#/termine/999999"]
     async with seite(dienst, browser, HANDY, angemeldet=True, pfad="/#/personen") as s:
         await vorrat_gefuellt(s)
-        assert (await meta(s)).get("format") == 3  # der Vorrat trägt das Format des neuen Schnappschusses
+        assert (await meta(s)).get("format") == 4  # der Vorrat trägt das Format des neuen Schnappschusses
         await offline(s)
         fehler = fehler_sammeln(s)
         for ziel in draussen:
             await gehe(s, ziel, h1=False)
             assert t("web.fehler") in await text(s), ziel
         await s.evaluate(ALTES_FORMAT)  # ein Vorrat aus 4f-3: ohne `format`
-        await s.evaluate("() => { location.hash = '#/heute'; }")  # neutrale Seite wie in offline()
+        await s.evaluate("() => { location.hash = '#/ueberblick'; }")  # neutrale Seite wie in offline()
         await s.reload()
         await ueberschrift_da(s)
         for ziel in ("#/personen", "#/termine", f"#/personen/{nummern['personen']['Jonas Albrecht']}", f"#/termine/{nummern['termine']['dachstuhl']}"):
@@ -378,7 +378,7 @@ async def test_abgleich_mit_netz_laedt_alten_vorrat_neu_danach_antwortet_der_vor
         s.on("request", lambda r: anfragen.append(r.url) if "/api/vorrat" in r.url else None)
         await s.reload()
         await ueberschrift_da(s)
-        await warten(s, "async () => (await new Promise((ok) => { const r = indexedDB.open('vorrat'); r.onsuccess = () => { const q = r.result.transaction('meta').objectStore('meta').get('stand'); q.onsuccess = () => { r.result.close(); ok(q.result); }; }; })).format === 3")
+        await warten(s, "async () => (await new Promise((ok) => { const r = indexedDB.open('vorrat'); r.onsuccess = () => { const q = r.result.transaction('meta').objectStore('meta').get('stand'); q.onsuccess = () => { r.result.close(); ok(q.result); }; }; })).format === 4")
         assert anfragen and all("stand=" not in u for u in anfragen)  # anderes Format: ohne `stand`, also der ganze Schnappschuss
         await gehe(s, f"#/personen/{jonas}")
         mit = await text(s)

@@ -1,5 +1,5 @@
 """Antworten in der Unterhaltung im echten Browser: Entwurfskarte unter der Mail, Schutzkarte, eigene Antwort, Senden
-mit Rückfrage und die Marke in Today (Issue #120).
+mit Rückfrage (Issue #120; die Marke in Today entfiel mit #421).
 
 Die Kennungen AC-… verweisen auf docs/specs/fast/antworten-web-unterhaltung.md. Der Dienst läuft auf einem lokalen Port
 mit einem Postfach, das an den Test-SMTP-Server (tests/smtp_server.py) sendet und im nachgestellten Postfach
@@ -381,26 +381,6 @@ async def test_eigene_antwort(dienst, anna, smtp, browser):  # AC-8  # noqa: F81
     m = empfangen(smtp)
     assert smtp.mails[0]["an"] == [ANNA] and "gern am Donnerstag." in m.get_content()
     assert speicher.entwurf(offen[0]["id"])["zustand"] == "gesendet"
-
-
-# ---- AC-9: Marke in Today -----------------------------------------------------------------------------------------
-
-@pytest.mark.parametrize("browser", BROWSER)
-async def test_today_marke(dienst, anna, browser):  # AC-9
-    speicher, konto, nummer, u, _ = anna
-    claude(speicher, nummer)
-    ohne = mail(speicher, konto, stunden=30, kennung="<b1@beispiel.example>", von=f"Bo Muster <{BO}>", betreff="Fahrrad", references="")
-    wartend = [x["id"] for x in speicher.heute()["wartet_auf_mich"]["unterhaltungen"]]
-    assert u in wartend and unterhaltung_von(speicher, ohne) in wartend
-    marke = t("web.heute.marke_entwurf")
-    async with seite(dienst, browser, HANDY, angemeldet=True, pfad="/#/heute") as s:
-        zeilen = s.locator("ul.eingang > li")
-        await zeilen.filter(has_text="Bo Muster").first.wait_for()
-        mit = zeilen.filter(has=s.locator(f'a[href="#/unterhaltung/{u}"]')).first
-        await mit.get_by_text(marke).wait_for()
-        assert marke in await mit.inner_text()
-        assert marke not in await zeilen.filter(has_text="Bo Muster").first.inner_text()
-        assert (await s.locator("main").inner_text()).count(marke) == 1
 
 
 # ---- AC-10: Nur Text ----------------------------------------------------------------------------------------------

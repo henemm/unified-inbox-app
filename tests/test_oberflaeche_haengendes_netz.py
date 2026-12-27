@@ -19,7 +19,7 @@ from test_oberflaeche import BROWSER, HANDY, seite, sitzung_aus_kopf
 from test_oberflaeche_vorrat import huelle_bereit, monat, vorrat_gefuellt  # noqa: F401
 
 # Der Hinweis „Ohne Netz“ in beiden Sprachen (Firefox fragt unter Playwright englisch an), ohne die Zeitangabe.
-HEUTE = "^(" + "|".join(texte.KATALOGE[sp]["web.nav.heute"] for sp in ("de", "en")) + ")$"
+STARTSEITE = "^(" + "|".join(texte.KATALOGE[sp]["web.nav.eingang"] for sp in ("de", "en")) + ")$"
 OHNE_NETZ = "|".join(texte.KATALOGE[sp]["web.hinweis.ohne_netz"].split(" ·")[0] for sp in ("de", "en"))
 
 # Bis die Seite aus Hülle und Vorrat steht: Frist des Workers, Frist des Starts, Frist eines Abrufs ohne Netz, Spielraum.
@@ -76,7 +76,7 @@ async def test_start_bei_haengendem_netz_zeigt_den_vorrat(dienst, netz, browser)
         netz.haengt = True
         beginn = time.monotonic()
         await s.goto(dienst[0] + "/", wait_until="commit", timeout=GRENZE * 1000)
-        await s.get_by_role("heading", level=1, name=re.compile(HEUTE)).wait_for(timeout=GRENZE * 1000)
+        await s.get_by_role("heading", level=1, name=re.compile(STARTSEITE)).wait_for(timeout=GRENZE * 1000)
         await s.locator("#leiste").filter(has_text=re.compile(OHNE_NETZ)).wait_for(timeout=GRENZE * 1000)
         assert time.monotonic() - beginn < GRENZE
         # Inhalt aus dem Vorrat, nicht nur die leere Hülle
@@ -93,9 +93,9 @@ async def test_antwortet_das_netz_wieder_ist_die_app_wieder_mit_netz(dienst, net
         await s.locator("#leiste").filter(has_text=re.compile(OHNE_NETZ)).wait_for(timeout=GRENZE * 1000)
         netz.haengt = False
         netz.frei.set()
-        await s.goto(dienst[0] + "/#/heute")
+        await s.goto(dienst[0] + "/#/eingang")
         await s.reload()
-        await s.get_by_role("heading", level=1, name=re.compile(HEUTE)).wait_for()
+        await s.get_by_role("heading", level=1, name=re.compile(STARTSEITE)).wait_for()
         await s.wait_for_function("(muster) => !new RegExp(muster).test(document.querySelector('#leiste').innerText)", arg=OHNE_NETZ)
 
 
