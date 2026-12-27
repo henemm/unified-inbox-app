@@ -1058,6 +1058,7 @@ function seiteEingang(vorfilter = '') {
     }
   }
   eingangAuffrischen = neu;
+  frischAn(inhalt, neu);
 
   const auswahl = (name, bezeichnung, optionen) => {
     const f = el('select', { class: 'chip', 'aria-label': bezeichnung },
@@ -1294,6 +1295,71 @@ async function abgleichen() {
   }
   if (!m) navigator.storage?.persist?.().catch(() => {});  // nur ein Zusatz; die Einstellungen zeigen das Ergebnis
   document.querySelector('.vorrat-karte')?.zeigen?.();
+}
+
+// ---- Daten auffrischen bei Rückkehr und im Takt (#437, Vorbild Frieda `reiseStandFragen`, Paula `frisch`/`mindestStand`) ----------
+// Die Seite fragt nur den Stand-Zähler des Dienstes (klein, `no-store`); hat er sich geändert, laden die offenen Ansichten und der
+// Vorrat neu, ohne Neuladen. Anlass: Rückkehr (`visibilitychange`, `pageshow`) und alle FRISCH_TAKT, nur bei sichtbarer Seite mit
+// Netz, höchstens einmal je FRISCH_ABSTAND. Eine ältere Antwort (kleinerer Stand) zählt nie, eine zweite Frage läuft nie neben der ersten.
+// Wer gerade tippt (Feld mit Inhalt oder im Fokus), wird nicht gestört: Die Auffrischung wartet und kommt beim nächsten Anlass.
+const FRISCH_TAKT = 5 * 60 * 1000;
+const FRISCH_ABSTAND = 60 * 1000;
+const FRISCH_FELDER = ['textarea', 'input:not([type=checkbox]):not([type=radio]):not([type=button]):not([type=submit]):not([type=hidden])', '[contenteditable=true]'];
+let frischHaken = [];      // [{ wurzel, lade }]: offene Ansichten, die sich neu laden lassen (`frischAn`)
+let frischStand = null;    // zuletzt gesehener Stand; null, bis die erste Antwort da ist
+let frischZuletzt = 0;
+let frischLaeuft = false;
+
+// Eine Ansicht meldet sich an: `lade` holt ihre Daten neu und lässt Eingaben und Auswahl stehen. Verschwindet `wurzel`, entfällt sie.
+function frischAn(wurzel, lade) {
+  // Eine Seite meldet ihre Teile an, bevor sie im Dokument stehen: gelöscht wird erst beim Auffrischen, hier nur bei Überfüllung.
+  frischHaken = frischHaken.filter((h) => h.wurzel !== wurzel && (frischHaken.length < 50 || h.wurzel.isConnected));
+  frischHaken.push({ wurzel, lade });
+}
+
+function frischGetippt() {
+  return [...document.querySelectorAll(FRISCH_FELDER.join(','))].some((f) => f.closest('#app') && (f === document.activeElement || (f.value ?? f.textContent)));
+}
+
+async function frischStandHolen() {
+  const antwort = await messen('/api/stand', { cache: 'no-store', signal: AbortSignal.timeout(FRIST_ANFRAGE) });
+  if (await abgemeldet(antwort)) { abmeldenAufDiesemGeraet(); return null; }
+  if (!antwort.ok || antwort.redirected) return null;
+  const stand = (await antwort.json()).stand;
+  return Number.isInteger(stand) ? stand : null;
+}
+
+async function frischFragen(sofort = false) {
+  if (frischLaeuft || !angemeldet || abmeldend || ohneNetz || document.visibilityState !== 'visible' || navigator.onLine === false) return;
+  if (!sofort && Date.now() - frischZuletzt < FRISCH_ABSTAND) return;
+  frischLaeuft = true;
+  frischZuletzt = Date.now();
+  try {
+    const stand = await frischStandHolen();
+    if (stand === null || (frischStand !== null && stand < frischStand)) return;  // keine Antwort oder eine ältere
+    if (frischStand === null) { frischStand = stand; return; }
+    if (stand === frischStand || frischGetippt()) return;  // gleicher Stand; oder Eingabe läuft: beim nächsten Anlass noch einmal
+    const hoehe = [window.scrollY, ...[...document.querySelectorAll('.detail, .eingang-seite')].map((e) => e.scrollTop)];
+    frischHaken = frischHaken.filter((h) => h.wurzel.isConnected);
+    await Promise.allSettled([abgleichen(), ...frischHaken.map((h) => h.lade())]);
+    window.scrollTo(0, hoehe[0]);
+    document.querySelectorAll('.detail, .eingang-seite').forEach((e, i) => { e.scrollTop = hoehe[i + 1] ?? e.scrollTop; });
+    // Das Auffrischen selbst kann den Stand ändern (ein geöffneter Vorgang setzt seine Lesemarke): was danach gilt, ist die Grundlage,
+    // sonst frischte jede Rückkehr dieselbe Ansicht noch einmal auf.
+    const danach = await frischStandHolen().catch(() => null);
+    frischStand = danach !== null && danach > stand ? danach : stand;
+  } catch {
+    // still: der nächste Anlass fragt wieder (Paula `still`)
+  } finally {
+    frischLaeuft = false;
+  }
+}
+
+function frischStarten() {
+  document.addEventListener('visibilitychange', () => frischFragen());
+  addEventListener('pageshow', () => frischFragen());
+  setInterval(() => frischFragen(), FRISCH_TAKT);
+  frischFragen(true);  // die Grundlage: der Stand zum Zeitpunkt des Starts
 }
 
 // Der Text der Nachricht; in einer von Claude bewerteten Unterhaltung (#293) als Auszug, das Original auf Tipp. Der Auszug ist
@@ -1648,6 +1714,7 @@ function seiteUnterhaltung(nummer, anNachricht = '') {
   })();
   frueher.addEventListener('click', () => nachladen(false).then(antworten).catch(() => { fehler.fehler(t('web.fehler')); }));
   wurzel.append(zurueckLink('#/eingang'), kopf, leiste, karten, fehler, frueher, verlauf, offen, original);
+  frischAn(wurzel, neuZeichnen);
   return wurzel;
 }
 
@@ -2019,6 +2086,7 @@ function seitePersonen() {
   let warten;
   feld.addEventListener('input', () => { clearTimeout(warten); warten = setTimeout(laden, 200); });
   laden();
+  frischAn(liste, laden);
   return el('main', { class: 'personen-seite' }, el('h1', { text: t('web.nav.personen') }), feld, fehler, vorschlaege, zusammen, verschieden, alle, liste, leer);
 }
 
@@ -2898,6 +2966,7 @@ function seitePerson(id) {
   }
 
   laden();
+  frischAn(rest, laden);
   return el('main', { class: 'personen-seite' }, zurueckLink('#/personen'), kopf, fehler, rest);
 }
 
@@ -3168,6 +3237,7 @@ function seiteUeberblick() {
     }
   }
   laden();
+  frischAn(inhalt, laden);
   return el('main', { class: 'heute-seite' }, el('a', { class: 'zurueck', href: '#/eingang', text: '‹ ' + t('web.ueberblick.zurueck') }),
     el('h1', { text: t('web.ueberblick.titel') }), hinweise.wurzel, inhalt);
 }
@@ -3234,6 +3304,7 @@ function seiteTermine() {
     }
   };
   laden();
+  frischAn(liste, laden);
   return el('main', { class: 'termine-seite' }, el('h1', { text: t('web.nav.termine') }),
     el('p', { class: 'leise', text: t('web.termine.untertitel') }), hinweise.wurzel, liste, leer);
 }
@@ -4444,6 +4515,7 @@ function seiteVorgaenge(nummer) {
     }
   }
   laden();
+  frischAn(wurzel, () => geaendert());
   return wurzel;
 }
 
@@ -4629,6 +4701,7 @@ async function starten() {
   if (gestoert && !ohneNetz && fehler) fehler.fehler(t('web.fehler'));
   versionStarten(t);
   if (angemeldet && !ohneNetz) abgleichen();
+  frischStarten();
 }
 
 fahrtStarten({ version: document.querySelector('meta[name="huellenversion"]')?.getAttribute('content') || '' });  // Fahrtenschreiber (#444)
