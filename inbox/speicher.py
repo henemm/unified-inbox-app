@@ -5979,7 +5979,7 @@ class Speicher:
         if not isinstance(absteigend, bool) or not isinstance(extern, bool) or (anzahl is not None and (isinstance(anzahl, bool) or not isinstance(anzahl, int)
                                                                        or not 1 <= anzahl <= TERMINE_PERSON_HOECHSTENS)):
             raise Fehler("eingabe")
-        sql, werte = "SELECT t.*, k.kanal, k.bezeichnung FROM termine t JOIN konten k ON k.id = t.konto_id WHERE t.abgesagt = 0", []
+        sql, werte = "SELECT t.*, k.kanal, k.bezeichnung, k.fuer_meets FROM termine t JOIN konten k ON k.id = t.konto_id WHERE t.abgesagt = 0", []
         if person is not None:
             sql += (" AND EXISTS (SELECT 1 FROM teilnehmer tt JOIN kennungen tk ON tk.id = tt.kennung_id WHERE tt.termin_id = t.id"
                     " AND tk.person_id = ? AND tk.stand IN " + _WIRKSAM + ")")
@@ -6015,7 +6015,7 @@ class Speicher:
         return {
             "id": z["id"], "kennung": z["quelle_kennung"], "folge": z["folge"], "titel": z["titel"], "beginn": z["beginn"], "ende": z["ende"],
             "ganztags": bool(z["ganztags"]), "ort": z["ort"],
-            "konto": {"id": z["konto_id"], "kanal": z["kanal"], "bezeichnung": z["bezeichnung"]},
+            "konto": {"id": z["konto_id"], "kanal": z["kanal"], "bezeichnung": z["bezeichnung"], "fuer_meets": bool(z["fuer_meets"])},
             "veranstalter": veranstalter[0] if veranstalter else None,
             "teilnehmer": teilnehmer, "herkunft": herkunft, "herkunft_stufe": stufe,
             "extern": buchung or any(self._ist_extern(k["art"], k["wert"], k["eigen"]) for k in leute),
@@ -6059,7 +6059,7 @@ class Speicher:
         je Teilnehmer `kontakt` (erster und letzter Kontakt, Kanäle, Unterhaltungen; bei eigenen Kennungen None) und `offen`
         (Unterhaltungen mit den Teilnehmern, in denen sie auf mich warten oder ich auf sie). Für Claude gilt wie in `termine`:
         ein Termin mit ausgenommenem Konto oder verborgenem Teilnehmer ist unbekannt. `jetzt` nur für Proben."""
-        z = self._eins("SELECT t.*, k.kanal, k.bezeichnung FROM termine t JOIN konten k ON k.id = t.konto_id WHERE t.abgesagt = 0 AND t.id = ?"
+        z = self._eins("SELECT t.*, k.kanal, k.bezeichnung, k.fuer_meets FROM termine t JOIN konten k ON k.id = t.konto_id WHERE t.abgesagt = 0 AND t.id = ?"
                        + (_FUER_CLAUDE_TERMIN if fuer_claude else ""), self._nummer(termin_id))
         termin = self._termin_aus(z, fuer_claude)
         jetzt = _jetzt() if jetzt is None else regeln.zeitpunkt_lesen(jetzt)

@@ -227,11 +227,11 @@ async function auswahl(db, ids) {
 
 const unterhaltungsSeite = (liste, q) => { const { teil, weiter } = abschnitt(liste, q, 'letzte_zeit'); return { unterhaltungen: teil, weiter }; };
 
-// Wie `Speicher.termine`: Beginn im Zeitraum, Teilnehmer `person`, `extern` (einmalig, extern oder ohne Beteiligte), Folge, Anzahl.
+// Wie `Speicher.termine`: Beginn im Zeitraum, Teilnehmer `person`, `extern` (einmalig, extern, Konto zählt für Meets, #412), Folge, Anzahl.
 function termineFiltern(liste, q) {
   const [person, von, bis] = [q.get('person'), q.get('von'), q.get('bis')];
   const l = liste.filter((x) => (!person || x.teilnehmer.some((k) => k.person?.id === Number(person))) && (!von || x.beginn >= von)
-    && (!bis || x.beginn < bis + 'U') && (q.get('extern') !== '1' || (!x.folge && (x.extern || x.teilnehmer_unbekannt)))).sort(nachBeginn);
+    && (!bis || x.beginn < bis + 'U') && (q.get('extern') !== '1' || (!x.folge && x.konto.fuer_meets !== false && x.extern))).sort(nachBeginn);
   if (q.get('absteigend') === '1') l.reverse();
   return q.has('anzahl') ? l.slice(0, Number(q.get('anzahl'))) : l;
 }
