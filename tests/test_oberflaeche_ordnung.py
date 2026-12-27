@@ -6,7 +6,7 @@ import json
 import pytest
 
 from inbox import texte
-from test_bewertung import _antwort_unterhaltung, _nur_eingehend
+from test_bewertung import _antwort_unterhaltung
 from test_eingang_ordnung import _fremd
 from test_oberflaeche import BROWSER, HANDY, RECHNER, dienst, seite, t  # noqa: F401 – dienst ist eine Fixture
 from test_oberflaeche_eingang import eingang, monat, name  # noqa: F401 – monat ist eine Fixture
@@ -40,7 +40,8 @@ async def test_eingang_nach_dringlichkeit_mit_bewertung(dienst, monat, browser, 
         if u["id"] in sichtbar and min(speicher._verlauf_ids(u["id"])) not in benutzt:
             frei.append(u)
             benutzt.add(min(speicher._verlauf_ids(u["id"])))
-    braucht, kenntnis, alarm = [u["id"] for u in frei[:3]]
+    frei.sort(key=lambda u: len(speicher._verlauf_ids(u["id"])))  # kleine Verläufe zuerst: In einem Verlauf zeigt jede Unterhaltung dieselbe Bewertung
+    kenntnis, alarm, braucht = [u["id"] for u in frei[:3]]
     rund = _fremd(speicher)
     bewerten(speicher, braucht, "wartet_auf_dich", kernpunkte=KERN)
     bewerten(speicher, nummer_antwort, "antwort_auf_dich", kurz="Antwort mit zwei Rückfragen.", antwort=ANTWORT)
@@ -103,7 +104,9 @@ async def test_sammelzeile_sagt_nichts_was_dich_braucht_wenn_alles_bewertet_ist(
 @pytest.mark.parametrize("browser", BROWSER)
 async def test_stimmt_nicht_in_der_zeile_nimmt_die_bewertung_zurueck(dienst, monat, browser):
     speicher, _ = monat
-    ziel, _ = _nur_eingehend(speicher)
+    sichtbar = {u["id"] for u in speicher.unterhaltungen(anzahl=200, fuer_claude=True)["unterhaltungen"]}
+    ziel = next(u["id"] for u in speicher.bereiche(anzahl=200)["persoenlich_neu"]["unterhaltungen"]  # Rundschreiben bleiben Rundschreiben
+                if u["id"] in sichtbar)
     bewertung = bewerten(speicher, ziel, "zur_kenntnis")
     async with seite(dienst, browser, HANDY, angemeldet=True, pfad="/#/eingang") as s:
         await eingang(s)
