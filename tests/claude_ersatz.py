@@ -19,6 +19,7 @@ import urllib.request
 ERLAUBT = ",".join("mcp__inbox__" + w for w in (
     "bewertung_lesen", "bewertung_schreiben", "akten_liste", "akten_suchen", "akte_lesen", "extrakt_schreiben", "akte_schreiben",
     "vorgang_anlegen", "nachricht_lesen"))
+NACHHOLEN = "mcp__inbox__antwort_vorbereiten,mcp__inbox__antwort_entwerfen"  # Entwurf für den Bestand (#342): nur diese beiden
 ERLAUBT_EINZEL = ERLAUBT + ",mcp__inbox__antwort_vorbereiten,mcp__inbox__antwort_entwerfen"  # Entwurf vorab (#294): der Einzellauf
 
 
@@ -29,7 +30,7 @@ def wert(argv: list[str], name: str) -> str | None:
 def pruefen(argv: list[str]) -> None:
     if (argv[1:2] != ["-p"] or wert(argv, "--tools") != "" or "--strict-mcp-config" not in argv or wert(argv, "--setting-sources") != ""
             or wert(argv, "--permission-mode") != "dontAsk" or not set(wert(argv, "--allowedTools").split(",")) <= set(ERLAUBT_EINZEL.split(","))
-            or "mcp__inbox__bewertung_lesen" not in wert(argv, "--allowedTools")
+            or ("mcp__inbox__bewertung_lesen" not in wert(argv, "--allowedTools") and wert(argv, "--allowedTools") != NACHHOLEN)
             or "--dangerously-skip-permissions" in argv):
         sys.exit(2)
 
@@ -47,8 +48,13 @@ def main() -> int:
     pruefen(sys.argv)
     server = json.load(open(wert(sys.argv, "--mcp-config")))["mcpServers"]["inbox"]
     eingabe = json.load(sys.stdin)
-    nummern = eingabe.get("unterhaltungen") or [eingabe["unterhaltung"]] if "neuschreiben" not in eingabe else []  # Pflege: nichts zu tun
+    nummern = eingabe.get("unterhaltungen") or [eingabe["unterhaltung"]] if not {"neuschreiben", "nachricht"} & set(eingabe) else []  # Pflege: nichts zu tun
     zeilen, fehler = [{"type": "system", "subtype": "init"}], False
+    if "nachricht" in eingabe:  # Bestand nachholen: Mail lesen, einen Entwurf mit den gelesenen Nachrichten als Beleg anlegen
+        text, f = rufen(server, "antwort_vorbereiten", {"nachricht": eingabe["nachricht"]})
+        belege = sorted({int(x) for x in re.findall(r"Nachricht (\d+)", text)} | {eingabe["nachricht"]})
+        _, f2 = rufen(server, "antwort_entwerfen", {"nachricht": eingabe["nachricht"], "text": "Nachgestellter Entwurf.", "belege": belege})
+        fehler, nummern = f or f2, []
     for n, u in enumerate(nummern, 1):
         text, f = rufen(server, "bewertung_lesen", {"unterhaltung": u})
         belege = sorted({int(x) for x in re.findall(r"Nachricht (\d+)", text)})
