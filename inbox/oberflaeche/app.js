@@ -2420,11 +2420,60 @@ function akteKontakt(z) {
     el('p', {}, z.text, ' ', akteVerweis({ unterhaltung: z.unterhaltung, zeit: z.zeit }))));
 }
 
-function personAkte(d) {
+// „Stimmt nicht“, „Ändern“, Vorschlag von Claude und frühere Fassungen (#336): Claude überschreibt die Fassung des Betreibers nie.
+function akteEingriffe(id, a, links, verweise, laden) {
+  const fehler = ort();
+  const tun = async (b, ablauf) => {
+    b.disabled = true;
+    fehler.leeren();
+    try {
+      await ablauf();
+      laden();
+    } catch (e) {
+      fehler.fehler(e.meldung || t('web.fehler'));
+      b.disabled = false;
+    }
+  };
+  const knopf = (name, klasse, ablauf) => {
+    const b = el('button', { type: 'button', class: ['knapp', ...klasse], text: t(name) });
+    b.addEventListener('click', () => ablauf(b));
+    return b;
+  };
+  const text = [...(a.wer === 'ich' ? [el('span', { class: 'marke', text: t('web.akte.deine_fassung') })] : []), ...akteText(a.text, verweise)];
+  const normal = () => [...text, el('p', { class: 'akte-knoepfe' },
+    ...(a.zurueck_moeglich ? [knopf('web.akte.stimmt_nicht', [], (b) => tun(b, () => senden(`/api/personen/${id}/akte/zurueck`, { fassung: a.fassung })))] : []),
+    knopf('web.akte.aendern', ['voll'], () => bearbeiten())), fehler];
+  function bearbeiten() {
+    const feld = el('textarea', { rows: '8', maxlength: '6000', 'aria-label': t('web.akte.aendern_titel') });
+    feld.value = a.text;
+    links.replaceChildren(el('h3', { class: 'akte-kopf', text: t('web.akte.aendern_titel') }), feld, el('p', { class: 'akte-knoepfe' },
+      knopf('web.akte.speichern', ['voll'], (b) => tun(b, () => senden(`/api/personen/${id}/akte/aendern`, { text: feld.value, fassung: a.fassung }))),
+      knopf('web.akte.abbrechen', [], () => links.replaceChildren(...normal()))), fehler);
+    feld.focus();
+  }
+  links.replaceChildren(...normal());
+  const v = a.vorschlag;
+  const vorschlag = v && el('div', { class: ['karte', 'akte-karte', 'akte-vorschlag'], 'data-abschnitt': 'vorschlag' },
+    el('h3', { class: 'akte-kopf' }, '✦ ' + fmt(t('web.akte.vorschlag'), { n: a.fassung })), ...akteText(v.zusatz, verweise),
+    el('p', { class: ['klein', 'leise'], text: fmt(t('web.akte.vorschlag_hinweis'), { n: a.fassung + 1 }) }),
+    el('p', { class: 'akte-knoepfe' }, knopf('web.akte.uebernehmen', ['voll'], (b) => tun(b, () => senden(`/api/personen/${id}/akte/vorschlaege/${v.id}/uebernehmen`, {}))),
+      knopf('web.akte.verwerfen', [], (b) => tun(b, () => senden(`/api/personen/${id}/akte/vorschlaege/${v.id}/verwerfen`, {})))));
+  const reihe = (f, gilt) => {
+    const kopf = `${fmt(t('web.akte.fassung'), { n: f.fassung })} · ${nachrichtZeit(f.am)} · ${f.wer === 'ich' ? t('web.akte.du') : 'Claude'}`;
+    return gilt ? el('p', { class: ['akte-fassung', 'gilt'] }, el('b', { text: kopf }), ' · ', t('web.akte.gilt'))
+      : el('details', { class: 'akte-fassung' }, el('summary', { text: kopf }), ...akteText(f.text, verweise));
+  };
+  const fassungen = el('div', { class: ['karte', 'akte-karte'], 'data-abschnitt': 'fassungen' }, el('h3', { class: 'akte-kopf', text: t('web.akte.fassungen') }),
+    reihe(a, true), ...a.fassungen.map((f) => reihe(f, false)));
+  return { vorschlag, fassungen };
+}
+
+function personAkte(d, id, laden) {
   const a = d.akte;
   if (!a && !d.auszuege.length && !d.vorgaenge.length) return [];
   const verweise = new Map((a?.beleg_verweise ?? []).map((v) => [v.nachricht, v]));
   const links = el('div', { class: ['karte', 'akte-karte', 'akte-text'] }, ...(a ? akteText(a.text, verweise) : []));
+  const eingriffe = a ? akteEingriffe(id, a, links, verweise, laden) : {};
   if (d.vorgaenge.length) {
     links.append(el('h3', { class: 'akte-kopf', text: t('web.akte.vorgaenge') }),
       el('p', { class: 'merkmale' }, ...d.vorgaenge.map((v) => el('span', { class: ['marke', 'vorgang'], text: v.name }))));
@@ -2433,7 +2482,9 @@ function personAkte(d) {
     el('ul', { class: 'akte-kontakte' }, ...d.auszuege.slice(0, 5).map(akteKontakt)));
   const fuss = el('p', { class: ['klein', 'leise', 'akte-fuss'] }, '✦ ' + t('web.akte.pflege'),
     ...(a ? [' · ', ...a.beleg_verweise.flatMap((v) => [akteVerweis(v), ' '])] : []));
-  return [el('section', { class: 'akte', 'data-abschnitt': 'akte' }, el('div', { class: 'akte-raster' }, links, rechts), fuss)];
+  return [el('section', { class: 'akte', 'data-abschnitt': 'akte' }, el('div', { class: 'akte-raster' },
+    el('div', { class: 'akte-spalte' }, links, ...(eingriffe.vorschlag ? [eingriffe.vorschlag] : [])),
+    el('div', { class: 'akte-spalte' }, rechts, ...(eingriffe.fassungen ? [eingriffe.fassungen] : []))), fuss)];
 }
 
 // ---- Hinweis an Claude (#353): eine Zeile unter dem Namen -----------------------------------------------------
@@ -2536,7 +2587,7 @@ function seitePerson(id) {
       kopf.textContent = p.name;
       document.title = p.name;
       const einordnungen = personEinordnungen(p, fehler, laden);
-      const teile = [...(p.nicht_fuer_claude ? [] : [personHinweis(id, p, laden)]), ...einordnungen.oben, ...(akte ? personAkte(akte) : []),
+      const teile = [...(p.nicht_fuer_claude ? [] : [personHinweis(id, p, laden)]), ...einordnungen.oben, ...(akte ? personAkte(akte, id, laden) : []),
         personUnterhaltungen(id, p, zuletzt), ...personTermine(kommende, vergangene), personWer(id, p, vorschlag, laden), ...einordnungen.unten,
         ...personStil(id, p, stil, laden, stilZustand), personNotiz(id, p, fehler, laden), ...zusagenAbschnitt((p.eintraege ?? []).filter((e) => e.art === 'zusage'), fehler)];
       const offen = [...wartet.unterhaltungen.map((u) => [u, t('web.eingang.zeichen')]), ...ich.unterhaltungen.map((u) => [u, t('web.person.ich_warte')])];

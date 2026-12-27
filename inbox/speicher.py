@@ -775,6 +775,19 @@ SCHEMA = (
         nachricht_id INTEGER NOT NULL REFERENCES nachrichten(id) ON DELETE CASCADE,
         PRIMARY KEY (zusammenfuehrung_id, nachricht_id)) WITHOUT ROWID;
     """,
+    # Stufe 49 (Akte: Vorschlag von Claude, #336 von #296): Hat der Betreiber die Akte geändert (`akten.wer` = `ich`), überschreibt Claude sie
+    # nie; was er schreiben würde, liegt als Vorschlag daneben. `verworfen` hält zugleich den Text einer abgelehnten Fassung („Stimmt
+    # nicht“) oder eines verworfenen Vorschlags fest: Derselbe Text kommt von Claude nicht noch einmal.
+    """
+    CREATE TABLE akte_vorschlaege (
+        id INTEGER PRIMARY KEY AUTOINCREMENT, akte_id INTEGER NOT NULL REFERENCES akten(id) ON DELETE CASCADE, text TEXT NOT NULL,
+        stand TEXT NOT NULL DEFAULT 'offen' CHECK (stand IN ('offen', 'uebernommen', 'verworfen')), am TEXT NOT NULL);
+    CREATE UNIQUE INDEX akte_vorschlag_offen ON akte_vorschlaege(akte_id) WHERE stand = 'offen';
+    CREATE TABLE akte_vorschlag_belege (
+        vorschlag_id INTEGER NOT NULL REFERENCES akte_vorschlaege(id) ON DELETE CASCADE,
+        nachricht_id INTEGER NOT NULL REFERENCES nachrichten(id) ON DELETE CASCADE,
+        PRIMARY KEY (vorschlag_id, nachricht_id)) WITHOUT ROWID;
+    """,
 )
 MITTEILUNG_ANLAESSE = ("ueberblick", "person", "quelle")  # Anlässe mit eigenem Schalter unter Setup (#27)
 SPAETER_HOECHSTENS_TAGE = 366  # „Später“ höchstens ein Jahr voraus, auch über einen Schalttag (#206)
@@ -2844,8 +2857,12 @@ class Speicher:
         vorgaenge = [self._vorgang_zeile(self.vorgang(n), jetzt) for n in nummern]
         akte = self._akte_oder_nichts("person", p["id"])
         if akte:  # zu jedem Beleg die Unterhaltung, damit die Seite ihn verlinken kann (#334)
+            akte["vorschlag"] = self._vorschlag_zeigen(akte)
+            akte["zurueck_moeglich"] = akte["wer"] == "claude" and bool(akte["fassungen"]) and not self._zurueck_gesetzt(
+                self.db, self.db.execute("SELECT id FROM akten WHERE stand = 'gilt' AND art = ? AND COALESCE(person_id, vorgang_id) = ?", (akte["art"], akte["gegenstand"])).fetchone())
+            belege = sorted({*akte["belege"], *(akte["vorschlag"]["belege"] if akte["vorschlag"] else ())})
             akte["beleg_verweise"] = [{"nachricht": r["id"], "unterhaltung": r["unterhaltung_id"], "zeit": r["zeit"]} for r in self.db.execute(
-                "SELECT id, unterhaltung_id, zeit FROM nachrichten WHERE id IN (%s) ORDER BY id" % ",".join("?" * len(akte["belege"])), akte["belege"])]
+                "SELECT id, unterhaltung_id, zeit FROM nachrichten WHERE id IN (%s) ORDER BY id" % ",".join("?" * len(belege)), belege)]
         return {"person": {"id": p["id"], "name": p["name"]}, "akte": akte,
                 "vorgaenge": self._liste_ordnen(vorgaenge), "auszuege": [self._zeitleiste_eintrag(z) for z in zeilen]}
 
@@ -2862,7 +2879,7 @@ class Speicher:
             gegenstand, _ = self._akte_gegenstand(art, gegenstand, True)
             self._belege_pruefen(db, belege)
             spalte = "person_id" if art == "person" else "vorgang_id"
-            alt = db.execute(f"SELECT id, fassung FROM akten WHERE {spalte} = ? AND stand = 'gilt'", (gegenstand,)).fetchone()
+            alt = db.execute(f"SELECT id, fassung, wer, text, art, person_id, vorgang_id FROM akten WHERE {spalte} = ? AND stand = 'gilt'", (gegenstand,)).fetchone()
             if hinweis is not None:
                 geschrieben = self._hinweis_pruefen(db, hinweis, "akte", art, gegenstand)
                 belege = list(dict.fromkeys([*belege, *(z[0] for z in db.execute(
@@ -2871,6 +2888,9 @@ class Speicher:
                 if not belege:
                     raise Fehler("beleg_fehlt")
                 self._hinweis_geschrieben(db, hinweis, geschrieben, "akte")
+            if alt and (stand := self._akte_vorschlagen(db, alt, text, belege)):
+                # nichts von der Akte preisgeben: sie kann Belege haben, die Claude nicht (mehr) sehen darf
+                return {"art": art, "gegenstand": gegenstand, "fassung": alt["fassung"], "belege": [], "vorschlag": stand}
             if alt:
                 db.execute("UPDATE akten SET stand = 'ersetzt' WHERE id = ?", (alt["id"],))
             fassung = db.execute(f"SELECT COALESCE(MAX(fassung), 0) + 1 FROM akten WHERE {spalte} = ?", (gegenstand,)).fetchone()[0]  # auch nach dem Leeren
@@ -2882,6 +2902,119 @@ class Speicher:
             self._vermerken(wer, "akte", nummer, "gesetzt", akte=art, fuer=gegenstand, fassung=fassung, belege=sorted(belege))
         return self.akte(art, gegenstand, fuer_claude=True)
 
+    @staticmethod
+    def _zusatz(alt_text: str, text: str) -> list[str]:
+        """Die Zeilen des vorgeschlagenen Textes, die in der Fassung des Betreibers fehlen."""
+        bekannt = {z.strip() for z in alt_text.splitlines()}
+        return [z for z in text.splitlines() if z.strip() and z.strip() not in bekannt]
+
+    @classmethod
+    def _akte_vorschlagen(cls, db, alt, text: str, belege: list[int]) -> str | None:
+        """Was wird aus dem Text, den Claude für die geltende Akte `alt` schreiben will (#336)? Eine Akte, die der Betreiber geändert hat,
+        überschreibt Claude nie: Der Text liegt als Vorschlag daneben (`vorgelegt`, ein offener wird ersetzt). Ein Text, den der Betreiber
+        schon abgelehnt hat (bei dieser Person oder diesem Vorgang, in jeder Fassung) oder der nichts hinzufügt, bleibt weg (`abgelehnt`).
+        Sonst `None`: Claude schreibt seine Akte neu."""
+        if db.execute("SELECT 1 FROM akte_vorschlaege v JOIN akten a ON a.id = v.akte_id WHERE a.art = ? AND COALESCE(a.person_id, a.vorgang_id) = ?"
+                      " AND v.stand = 'verworfen' AND v.text = ?", (alt["art"], alt["person_id"] or alt["vorgang_id"], text)).fetchone() \
+                or (alt["wer"] == "ich" and not cls._zusatz(alt["text"], text)):
+            return "abgelehnt"
+        if alt["wer"] != "ich":
+            return None
+        db.execute("DELETE FROM akte_vorschlaege WHERE akte_id = ? AND stand = 'offen'", (alt["id"],))
+        nummer = db.execute("INSERT INTO akte_vorschlaege (akte_id, text, am) VALUES (?, ?, ?)", (alt["id"], text, _jetzt())).lastrowid
+        db.executemany("INSERT INTO akte_vorschlag_belege (vorschlag_id, nachricht_id) VALUES (?, ?)", [(nummer, b) for b in sorted(belege)])
+        return "vorgelegt"
+
+    def _akte_geltend(self, db, art: str, gegenstand) -> tuple[sqlite3.Row, str]:
+        """Die geltende Akte (Betreiber, sieht alles) und ihre Spalte; sonst `unbekannt`."""
+        gegenstand, _ = self._akte_gegenstand(art, gegenstand, False)
+        spalte = "person_id" if art == "person" else "vorgang_id"
+        z = db.execute(f"SELECT * FROM akten WHERE {spalte} = ? AND stand = 'gilt'", (gegenstand,)).fetchone()
+        if not z:
+            raise Fehler("unbekannt")
+        return z, spalte
+
+    def _akte_neue_fassung(self, db, z, spalte: str, text: str, wer: str, belege: list[int], vermerk: str, **angaben) -> int:
+        """Die geltende Akte `z` wird ersetzt; die neue Fassung zählt weiter (auch Claudes und die des Betreibers in einer Reihe).
+        Offene Vorschläge zur alten Fassung entfallen."""
+        db.execute("UPDATE akten SET stand = 'ersetzt' WHERE id = ?", (z["id"],))
+        db.execute("DELETE FROM akte_vorschlaege WHERE akte_id = ? AND stand = 'offen'", (z["id"],))
+        fassung = db.execute(f"SELECT MAX(fassung) + 1 FROM akten WHERE {spalte} = ?", (z[spalte],)).fetchone()[0]
+        nummer = db.execute(f"INSERT INTO akten (art, {spalte}, fassung, text, stand, wer, am) VALUES (?, ?, ?, ?, 'gilt', ?, ?)",
+                            (z["art"], z[spalte], fassung, text, wer, _jetzt())).lastrowid
+        db.executemany("INSERT INTO akte_belege (akte_id, nachricht_id) VALUES (?, ?)", [(nummer, b) for b in sorted(set(belege))])
+        self._vermerken("ich", "akte", nummer, vermerk, akte=z["art"], fuer=z[spalte], fassung=fassung, **angaben)
+        return nummer
+
+    @staticmethod
+    def _akte_noch_diese(z, fassung) -> None:
+        """Die Seite zeigte eine bestimmte Fassung; hat Claude inzwischen eine neue geschrieben, gilt der Klick nicht (`konflikt`)."""
+        if fassung is not None and z["fassung"] != fassung:
+            raise Fehler("konflikt")
+
+    def akte_aendern(self, art: str, gegenstand, text, fassung: int | None = None) -> dict:
+        """Der Betreiber ändert die Akte (#336): eine neue Fassung von ihm, mit den Belegen der bisherigen. Claude überschreibt sie nie
+        (`akte_schreiben` legt dann einen Vorschlag daneben). Ohne geltende Akte `unbekannt`. Antwort: `akte`."""
+        text = regeln.text_lesen(text, AKTE_TEXT, "eingabe", pflicht=True)
+        with self._schreiben() as db:
+            z, spalte = self._akte_geltend(db, art, gegenstand)
+            self._akte_noch_diese(z, fassung)
+            self._akte_neue_fassung(db, z, spalte, text, "ich", [b[0] for b in db.execute("SELECT nachricht_id FROM akte_belege WHERE akte_id = ?", (z["id"],))], "geaendert")
+        return self.akte(art, gegenstand)
+
+    @staticmethod
+    def _zurueck_gesetzt(db, z) -> bool:
+        """Diese Fassung ist selbst ein „Stimmt nicht“ (sie trägt den abgelehnten Text); ein zweites ginge auf den abgelehnten zurück."""
+        return bool(db.execute("SELECT 1 FROM akte_vorschlaege WHERE akte_id = ? AND stand = 'verworfen'", (z["id"],)).fetchone())
+
+    def akte_zurueck(self, art: str, gegenstand, fassung: int | None = None) -> dict:
+        """„Stimmt nicht“ (#336): Eine Akte von Claude geht auf die vorige Fassung zurück (als neue Fassung, die Nummern bleiben lückenlos);
+        der abgelehnte Text kommt von Claude nicht noch einmal. Eine Fassung des Betreibers oder die erste: `eingabe`."""
+        with self._schreiben() as db:
+            z, spalte = self._akte_geltend(db, art, gegenstand)
+            self._akte_noch_diese(z, fassung)
+            vorige = db.execute(f"SELECT * FROM akten WHERE {spalte} = ? AND fassung < ? ORDER BY fassung DESC LIMIT 1", (z[spalte], z["fassung"])).fetchone()
+            if z["wer"] != "claude" or not vorige or self._zurueck_gesetzt(db, z):
+                raise Fehler("eingabe")
+            belege = [b[0] for b in db.execute("SELECT nachricht_id FROM akte_belege WHERE akte_id = ?", (vorige["id"],))]
+            nummer = self._akte_neue_fassung(db, z, spalte, vorige["text"], vorige["wer"], belege, "zurueckgenommen", auf=vorige["fassung"])
+            db.execute("INSERT INTO akte_vorschlaege (akte_id, text, stand, am) VALUES (?, ?, 'verworfen', ?)", (nummer, z["text"], _jetzt()))
+        return self.akte(art, gegenstand)
+
+    def _vorschlag_zeigen(self, akte: dict) -> dict | None:
+        """Der offene Vorschlag von Claude zur geltenden Akte: {id, am, zusatz (die Zeilen, die in der Fassung des Betreibers fehlen), belege};
+        sonst `None`."""
+        v = self.db.execute("SELECT v.* FROM akte_vorschlaege v JOIN akten a ON a.id = v.akte_id WHERE v.stand = 'offen' AND a.stand = 'gilt' AND a.art = ?"
+                            " AND a.fassung = ? AND COALESCE(a.person_id, a.vorgang_id) = ?", (akte["art"], akte["fassung"], akte["gegenstand"])).fetchone()
+        if not v:
+            return None
+        zusatz = "\n".join(self._zusatz(akte["text"], v["text"]))
+        return {"id": v["id"], "am": v["am"], "zusatz": zusatz, "belege": [b[0] for b in self.db.execute(
+            "SELECT nachricht_id FROM akte_vorschlag_belege WHERE vorschlag_id = ? ORDER BY nachricht_id", (v["id"],))]}
+
+    def vorschlag_uebernehmen(self, vorschlag_id) -> dict:
+        """Der Betreiber übernimmt den Vorschlag (#336): neue Fassung von ihm mit dem Text des Vorschlags und den Belegen beider.
+        Kein offener Vorschlag: `unbekannt`. Antwort: `akte`."""
+        with self._schreiben() as db:
+            v = db.execute("SELECT v.*, a.art, a.person_id, a.vorgang_id FROM akte_vorschlaege v JOIN akten a ON a.id = v.akte_id"
+                           " WHERE v.id = ? AND v.stand = 'offen' AND a.stand = 'gilt'", (self._nummer(vorschlag_id),)).fetchone()
+            if not v:
+                raise Fehler("unbekannt")
+            z, spalte = self._akte_geltend(db, v["art"], v["person_id"] if v["art"] == "person" else v["vorgang_id"])
+            belege = [b[0] for b in db.execute("SELECT nachricht_id FROM akte_belege WHERE akte_id = ? UNION SELECT nachricht_id FROM akte_vorschlag_belege"
+                                               " WHERE vorschlag_id = ?", (z["id"], v["id"]))]
+            db.execute("UPDATE akte_vorschlaege SET stand = 'uebernommen' WHERE id = ?", (v["id"],))
+            text = (z["text"].rstrip() + "\n" + "\n".join(self._zusatz(z["text"], v["text"])))[:AKTE_TEXT]  # nur das Gezeigte, nie mehr
+            self._akte_neue_fassung(db, z, spalte, text, "ich", belege, "uebernommen", vorschlag=v["id"])
+        return self.akte(v["art"], v["person_id"] if v["art"] == "person" else v["vorgang_id"])
+
+    def vorschlag_verwerfen(self, vorschlag_id) -> None:
+        """Der Betreiber verwirft den Vorschlag (#336); derselbe Text kommt von Claude nicht noch einmal. Sonst `unbekannt`."""
+        with self._schreiben() as db:
+            if not db.execute("UPDATE akte_vorschlaege SET stand = 'verworfen' WHERE id = ? AND stand = 'offen'", (self._nummer(vorschlag_id),)).rowcount:
+                raise Fehler("unbekannt")
+            self._vermerken("ich", "akte", self._nummer(vorschlag_id), "vorschlag_verworfen")
+
     def akten_neu_zu_schreiben(self, fuer_claude: bool = False) -> list[dict]:
         """Die geltenden Akten, die Claude nicht mehr sehen darf, weil sich einer ihrer Belege nachträglich auf Ausgenommenes stützt
         (Konto, Person oder Unterhaltung wurde „Nicht für Claude“), während Person oder Vorgang selbst für Claude sichtbar sind:
@@ -2889,7 +3022,7 @@ class Speicher:
         {art, gegenstand, name}: weder Fassung noch Belege noch Text noch Datum. Gehört die Akte zu einem ausgenommenen Gegenstand,
         fehlt sie hier (Claude erfährt nichts über ihn); sie bleibt dem Betreiber."""
         ergebnis = []
-        for z in self.db.execute("SELECT a.* FROM akten a WHERE a.stand = 'gilt' AND a.id NOT IN (SELECT a.id FROM akten a WHERE 1 = 1"
+        for z in self.db.execute("SELECT a.* FROM akten a WHERE a.stand = 'gilt' AND a.wer = 'claude' AND a.id NOT IN (SELECT a.id FROM akten a WHERE 1 = 1"
                                  + self._AKTE_SICHTBAR + ") ORDER BY a.id"):
             try:
                 gegenstand, name = self._akte_gegenstand(z["art"], z["person_id"] if z["art"] == "person" else z["vorgang_id"], fuer_claude)
@@ -3323,7 +3456,7 @@ class Speicher:
         zeilen = db.execute("SELECT id, stand, fassung FROM akten WHERE person_id = ? ORDER BY fassung", (quelle_id,)).fetchall()
         if not zeilen:
             return {}
-        ziel_gilt = db.execute("SELECT id, fassung FROM akten WHERE person_id = ? AND stand = 'gilt'", (ziel_id,)).fetchone()
+        ziel_gilt = db.execute("SELECT id, fassung, wer FROM akten WHERE person_id = ? AND stand = 'gilt'", (ziel_id,)).fetchone()
         basis = db.execute("SELECT COALESCE(MAX(fassung), 0) FROM akten WHERE person_id = ?", (ziel_id,)).fetchone()[0]
         abbild: dict = {"verschoben": [[z["id"], z["stand"], z["fassung"]] for z in zeilen]}
         for i, z in enumerate(zeilen, 1):
@@ -3332,7 +3465,8 @@ class Speicher:
         if ziel_gilt:  # die Akte des Ziels bleibt die geltende und hat die höchste Fassung
             neu = basis + len(zeilen) + 1
             db.execute("UPDATE akten SET fassung = ? WHERE id = ?", (neu, ziel_gilt["id"]))
-            db.execute("INSERT OR REPLACE INTO akten_neuschreiben (akte_id, grund, am) VALUES (?, 'zusammenfuehrung', ?)", (ziel_gilt["id"], jetzt))
+            if ziel_gilt["wer"] == "claude":  # die Fassung des Betreibers schreibt Claude nie neu (#336)
+                db.execute("INSERT OR REPLACE INTO akten_neuschreiben (akte_id, grund, am) VALUES (?, 'zusammenfuehrung', ?)", (ziel_gilt["id"], jetzt))
             abbild["ziel_gilt"] = [ziel_gilt["id"], ziel_gilt["fassung"], neu]
         return abbild
 
