@@ -3373,6 +3373,13 @@ class Speicher:
                 raise Fehler("unterhaltung_art")
         return self._gruppe_aus(self._eins("SELECT * FROM unterhaltungen WHERE id = ?", gruppe["id"]))
 
+    def gruppe_stand(self, konto_id: int, kennung: str) -> tuple[bool, datetime | None]:
+        """Ob die Gruppe zur Kennung der Quelle eingelesen wird (nur bei einem Ja) und der Zeitpunkt ihrer jüngsten
+        gespeicherten Nachricht (leer: keine)."""
+        z = self.db.execute("SELECT gruppe_ausgewaehlt, letzte_zeit FROM unterhaltungen WHERE konto_id = ? AND quelle_kennung = ?"
+                            " AND art = 'gruppe'", (self._nummer(konto_id), kennung)).fetchone()
+        return (bool(z and z["gruppe_ausgewaehlt"]), datetime.fromisoformat(z["letzte_zeit"]) if z and z["letzte_zeit"] else None)
+
     def gruppe_waehlen(self, unterhaltung_id: int, ausgewaehlt: bool, wer: str = "ich") -> dict:
         """Entscheidet, ob eine Gruppe eingelesen wird. Nach einem Nein kommt nichts Neues hinzu, und Claude bekommt aus
         der Gruppe nichts mehr; die Unterhaltung merkt sich den Zeitpunkt. Das Löschen der schon gespeicherten Nachrichten

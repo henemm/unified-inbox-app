@@ -156,6 +156,7 @@ TEXTE = {
     "fehler.kalender_konto": "Der Kurzname „{kalender}“ gehört schon zu einem Konto, das kein Kalender ist.",
     "fehler.kalender_einstellung": "Rückblick, Vorschau oder Takt der Kalender haben keinen gültigen Wert.",
     "fehler.mail_rueckblick": "Der Rückblick für Mails muss eine Zahl von Monaten zwischen 1 und 600 sein.",
+    "fehler.beeper_einstellung": "Die Angaben zum Beeper-Abruf sind ungültig: Takt 60 bis 86400 Sekunden, Rückblick 1 bis 600 Monate, Netze nur signal und whatsapp.",
     "fehler.linkedin_rueckblick": "Der Rückblick für LinkedIn muss eine Zahl von Monaten zwischen 1 und 600 sein.",
     "fehler.linkedin_takt": "Der Takt für den LinkedIn-Abruf muss eine Zahl von Sekunden zwischen 60 und 86400 sein.",
     "fehler.mail_takt": "Der Takt für den Mail-Abruf muss eine Zahl von Sekunden zwischen 10 und 86400 sein.",

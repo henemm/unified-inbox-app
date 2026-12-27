@@ -70,6 +70,13 @@ INBOX_LINKEDIN_TOKEN=
 INBOX_LINKEDIN_TAKT=3600
 INBOX_LINKEDIN_RUECKBLICK=24
 
+# WhatsApp und Signal über den Beeper Server dieses Rechners (nur lesend): Zugang (leer: kein Abruf), Netze, Takt in
+# Sekunden, Rückblick in Monaten beim ersten Abruf.
+INBOX_BEEPER_TOKEN=
+INBOX_BEEPER_NETZE=signal,whatsapp
+INBOX_BEEPER_TAKT=300
+INBOX_BEEPER_RUECKBLICK=24
+
 # iMessage über den iMac: Der iMac schiebt seine Nachrichten an einen zweiten Empfangsweg, der nur im privaten Netz
 # lauscht. Adresse dieses Rechners im privaten Netz (100.64.0.0/10) und Port; leer: Der Weg startet nicht.
 INBOX_ANNAHME_HOST=
