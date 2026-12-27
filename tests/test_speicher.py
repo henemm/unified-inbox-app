@@ -682,7 +682,9 @@ def test_jede_lesende_methode_kennt_die_ausnahmen_fuer_claude():
                        # (tests/test_vorgaenge_web.py prüft das); Claude liest nur über vorgaenge, akten und akte mit fuer_claude
                        "vorgaenge_seite", "vorgang_seite", "person_akte_seite",
                        # Entwürfe nachholen (#342): nur Nummern sichtbarer Mails, ein Versuchsvermerk und ein Ja/Nein
-                       "entwurf_nachholen_offen", "entwurf_nachholen_versuch", "entwurf_von_claude_da"}
+                       "entwurf_nachholen_offen", "entwurf_nachholen_versuch", "entwurf_von_claude_da",
+                       # Abruf von Beeper (#355): ob eine Gruppe eingelesen wird und der Zeitpunkt ihrer jüngsten Nachricht, kein Text
+                       "gruppe_stand"}
     oeffentlich = {name for name, wert in vars(Speicher).items() if inspect.isfunction(wert) and not name.startswith("_")}
     assert schreibend | ohne_inhalt <= oeffentlich
     for name in oeffentlich - schreibend - ohne_inhalt:
