@@ -63,6 +63,7 @@ BEWERTUNG_ABSTAND_HOECHSTENS = 3600  # danach alle Stunde, bis die Unterhaltung 
 # Wissensschicht (#295, ADR 0005): Extrakt je Nachricht und Vorgänge.
 EXTRAKT_TEXT = 300  # Zeichen eines Extrakts (ein bis zwei Sätze)
 VORGANG_NAME = 80  # Zeichen des Namens eines Vorgangs
+DOPPELTE_HOECHSTENS = 20  # so viele Paare doppelter Vorgänge liest Claude je Lauf (#337)
 VORGANG_ANLASS = 200  # Zeichen des Anlasses, mit dem ein Vorgang schon auf eine einzige Nachricht hin entsteht
 AKTE_TEXT = 6000  # Zeichen einer Akte (Markdown)
 AKTE_ARTEN = ("person", "vorgang")
@@ -2538,6 +2539,30 @@ class Speicher:
             if belege:
                 ergebnis.append({"id": z["id"], "text": z["text"], "belege": belege,
                                  "vorgaenge": [{"id": z["a_id"], "name": z["a_name"]}, {"id": z["b_id"], "name": z["b_name"]}]})
+        return ergebnis
+
+    def vorgang_doppelte(self, fuer_claude: bool = False, hoechstens: int = DOPPELTE_HOECHSTENS) -> list[dict]:
+        """Die Regel (Nulllinie, ohne Modell) für doppelte Vorgänge (#337): zwei offene Vorgänge mit mindestens einer gemeinsamen Person
+        (aus den Unterhaltungen ihrer Belege) und ähnlichem Namen (`regeln.vorgang_namen_aehnlich`). Paare, zu denen es schon einen
+        Vorschlag gibt (offen, getrennt gelassen oder zusammengelegt), fehlen: Abgelehntes kommt nie wieder. Liefert
+        [{a: {id, name, anlass, belege}, b: {...}, personen: [{id, name}]}], der ältere Vorgang zuerst, höchstens `hoechstens`."""
+        vorgaenge = [v for v in self.vorgaenge(fuer_claude) if v["stand"] == "offen"]
+        bekannt = {(z[0], z[1]) for z in self.db.execute("SELECT vorgang_a, vorgang_b FROM vorgang_vorschlaege")}
+        personen = {v["id"]: set(self.personen_in([r[0] for r in self.db.execute(
+            "SELECT DISTINCT n.unterhaltung_id FROM vorgang_belege b JOIN nachrichten n ON n.id = b.nachricht_id WHERE b.vorgang_id = ?",
+            (v["id"],))], fuer_claude)) for v in vorgaenge}
+        namen = {}
+        ergebnis = []
+        for i, a in enumerate(vorgaenge):
+            for b in vorgaenge[i + 1:]:
+                gemeinsam = personen[a["id"]] & personen[b["id"]]
+                if gemeinsam and (a["id"], b["id"]) not in bekannt and regeln.vorgang_namen_aehnlich(a["name"], b["name"]):
+                    for p in gemeinsam - namen.keys():
+                        namen[p] = self.db.execute("SELECT name FROM personen WHERE id = ?", (p,)).fetchone()[0]
+                    ergebnis.append({"a": {k: a[k] for k in ("id", "name", "anlass", "belege")}, "b": {k: b[k] for k in ("id", "name", "anlass", "belege")},
+                                     "personen": [{"id": p, "name": namen[p]} for p in sorted(gemeinsam)]})
+                    if len(ergebnis) >= hoechstens:
+                        return ergebnis
         return ergebnis
 
     def vorgang_getrennt_lassen(self, vorschlag_id: int) -> None:
