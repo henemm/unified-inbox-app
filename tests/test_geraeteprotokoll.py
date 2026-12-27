@@ -117,6 +117,13 @@ def test_nach_sieben_tagen_ist_alles_weg(speicher):
     assert [r["s"] for r in speicher.db.execute("SELECT s FROM geraeteprotokoll ORDER BY s")] == [3, 4]
 
 
+def test_aufraeumen_ohne_neue_sendung(speicher):
+    ablegen(speicher, GERAET, [zeile(1, "online")], JETZT - timedelta(days=g.TAGE, seconds=1))
+    ablegen(speicher, "9e8d7c6b-5a49-4382-b1a0-f9e8d7c6b5a4", [zeile(1, "online")], JETZT - timedelta(days=1))
+    speicher.geraeteprotokoll_aufraeumen(text(JETZT), g.TAGE)
+    assert [r["geraet"] for r in speicher.db.execute("SELECT geraet FROM geraeteprotokoll")] == ["9e8d7c6b-5a49-4382-b1a0-f9e8d7c6b5a4"]
+
+
 def test_die_gesamtmenge_ist_begrenzt_die_aeltesten_fallen_zuerst(speicher):
     zeilen = [g.bereinigen(GERAET, [zeile(i)])[1][0] for i in range(1, 11)]
     speicher.geraeteprotokoll_ablegen(GERAET, zeilen, text(JETZT), g.TAGE, 4)

@@ -1343,6 +1343,7 @@ def app_bauen(einstellungen: Einstellungen, speicher: Speicher | None = None, ve
     abrufe: list[asyncio.Task] = []
 
     async def starten(app):
+        speicher.geraeteprotokoll_aufraeumen(app[OAUTH].jetzt_text(), geraeteprotokoll.TAGE)  # 7 Tage, auch wenn kein Gerät mehr sendet (#444)
         for konto_id, zugang in postfaecher:
             abrufe.append(asyncio.create_task(abruf_mail.schleife(
                 speicher, konto_id, zugang, takt=einstellungen.mail_takt, rueckblick=einstellungen.mail_rueckblick, verbinden=verbinden)))

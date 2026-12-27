@@ -44,7 +44,12 @@ export function ungesendet(zeilen, gesendetBis, menge = JE_SENDUNG) {
 
 const speicher = () => { try { return typeof localStorage === 'undefined' ? undefined : localStorage; } catch { return undefined; } };
 
+// Was localStorage nicht annimmt (voll, verweigert), bleibt für diesen Lauf hier: Sonst läse `ungesendet` die Marke immer als 0 und
+// schickte dasselbe Paket wieder, und das Gerät bekäme bei jedem Aufruf eine neue Kennung.
+const merker = new Map();
+
 function lesen(schluessel, ersatz) {
+  if (merker.has(schluessel)) return merker.get(schluessel);
   try {
     const roh = speicher()?.getItem(schluessel);
     return roh == null ? ersatz : JSON.parse(roh);
@@ -52,7 +57,8 @@ function lesen(schluessel, ersatz) {
 }
 
 function schreiben(schluessel, wert) {
-  try { speicher()?.setItem(schluessel, JSON.stringify(wert)); } catch { /* voll oder verweigert: die Zeilen bleiben für diesen Lauf im Speicher */ }
+  merker.set(schluessel, wert);
+  try { speicher()?.setItem(schluessel, JSON.stringify(wert)); } catch { /* voll oder verweigert: bleibt im Merker */ }
 }
 
 let zeilen;
@@ -84,7 +90,8 @@ function geraet() {
 export function notiere(art, daten) {
   try {
     laden();
-    nummer += 1;
+    // Zeitbasiert und steigend: Zwei Tabs desselben Browsers vergeben so (fast) nie dieselbe Nummer, die der Dienst für bekannt hielte.
+    nummer = Math.max(nummer + 1, Date.now());
     const zeile = { s: nummer, t: Date.now(), k: art };
     if (daten && Object.keys(daten).length) zeile.d = daten;
     zeilen.push(zeile);
@@ -111,7 +118,7 @@ export async function messen(pfad, init) {
     const antwort = await fetch(pfad, init);
     notiere('req', { p, m, ms: Date.now() - begonnen, r: antwort.status });
     // Der Dienst hat geantwortet (502 bis 504 kommen vom Webserver): jetzt kommt auch ein Hochladen durch.
-    if (antwort.status < 502 || antwort.status > 504) senden();
+    if ((antwort.status < 502 || antwort.status > 504) && antwort.status !== 401) senden();
     return antwort;
   } catch (f) {
     notiere('req', { p, m, ms: Date.now() - begonnen, r: f?.name === 'TimeoutError' ? 'zeit' : f?.name === 'AbortError' ? 'abbruch' : 'netz' });

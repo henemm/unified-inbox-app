@@ -86,7 +86,7 @@ def bereinigen(geraet, zeilen) -> tuple[str, list[dict]] | None:
         if not isinstance(z, dict) or not isinstance(z.get("k"), str):
             continue
         erlaubt = _ZULASSUNG.get(z["k"])
-        nummer, zeit = _ganz(z.get("s"), 10**9), z.get("t")
+        nummer, zeit = _ganz(z.get("s"), 10**15), z.get("t")
         if erlaubt is None or not nummer or not isinstance(zeit, int) or isinstance(zeit, bool) or not _ZEIT_VON <= zeit <= _ZEIT_BIS:
             continue
         daten = z.get("d") if isinstance(z.get("d"), dict) else {}

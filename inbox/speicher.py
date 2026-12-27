@@ -7611,6 +7611,12 @@ class Speicher:
             db.execute("DELETE FROM geraeteprotokoll WHERE id <= (SELECT MAX(id) FROM geraeteprotokoll) - ?", (hoechstens,))
             return neu
 
+    def geraeteprotokoll_aufraeumen(self, jetzt: str, tage: int) -> None:
+        """Wirft Zeilen weg, die vor `tage` Tagen ankamen, auch wenn kein Gerät mehr sendet (beim Start des Dienstes)."""
+        grenze = (datetime.fromisoformat(jetzt.replace("Z", "+00:00")) - timedelta(days=tage)).strftime("%Y-%m-%dT%H:%M:%SZ")
+        with self._still() as db:
+            db.execute("DELETE FROM geraeteprotokoll WHERE empfangen < ?", (grenze,))
+
     def geraeteprotokoll(self, seit_tagen: int, jetzt: str) -> list[sqlite3.Row]:
         """Die Zeilen der letzten Tage, älteste zuerst (nach Zeit auf dem Gerät)."""
         grenze = (datetime.fromisoformat(jetzt.replace("Z", "+00:00")) - timedelta(days=seit_tagen)).strftime("%Y-%m-%dT%H:%M:%SZ")
