@@ -20,7 +20,7 @@ from datetime import datetime
 
 from aiohttp import web
 
-from . import abruf_kalender, abruf_linkedin, abruf_mail, annahme_imessage, konnektor, nachschlagen, notiz_job, oauth, parallel_job, regeln, seiten, senden, texte, vorrat
+from . import abruf_beeper, abruf_kalender, abruf_linkedin, abruf_mail, annahme_imessage, konnektor, nachschlagen, notiz_job, oauth, parallel_job, regeln, seiten, senden, texte, vorrat
 from .anmeldung import Anmeldung
 from .bremse import HAEUFUNG_FEHLER, HAEUFUNG_FENSTER, Bremse, Haeufung, herkunft, kurzwert
 from .einstellungen import Einstellungen
@@ -1188,6 +1188,8 @@ def app_bauen(einstellungen: Einstellungen, speicher: Speicher | None = None, ve
         postfaecher = [(abruf_mail.konto_einrichten(speicher, zugang), zugang) for zugang in einstellungen.postfaecher]
         kalender = [(abruf_kalender.konto_einrichten(speicher, zugang), zugang) for zugang in einstellungen.kalender]
         linkedin = abruf_linkedin.konto_einrichten(speicher) if einstellungen.linkedin_token else None
+        beeper = [(abruf_beeper.konto_einrichten(speicher, netz), abruf_beeper.Zugang(einstellungen.beeper_token, netz))
+                  for netz in einstellungen.beeper_netze] if einstellungen.beeper_token else []
         annahme_imessage.anhaengen(app, einstellungen, speicher)
     except Fehler:
         speicher.schliessen()
@@ -1205,6 +1207,10 @@ def app_bauen(einstellungen: Einstellungen, speicher: Speicher | None = None, ve
         abrufe.append(asyncio.create_task(_gruppen_aufraeumen(speicher)))
         if app[MITTEILUNGEN].verfuegbar():  # der Wächter der Mitteilungen (#27), nur mit INBOX_ADRESSE
             abrufe.append(asyncio.create_task(app[MITTEILUNGEN].waechter()))
+        for konto_id, zugang in beeper:
+            abrufe.append(asyncio.create_task(abruf_mail.schleife(
+                speicher, konto_id, zugang, takt=einstellungen.beeper_takt, abruf=abruf_beeper.abrufen,
+                rueckblick=einstellungen.beeper_rueckblick)))
         if linkedin is not None:
             abrufe.append(asyncio.create_task(abruf_mail.schleife(
                 speicher, linkedin, abruf_linkedin.Zugang(einstellungen.linkedin_token), takt=einstellungen.linkedin_takt,

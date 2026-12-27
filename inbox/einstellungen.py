@@ -84,6 +84,10 @@ class Einstellungen:
     linkedin_token: str = field(default="", repr=False)  # INBOX_LINKEDIN_TOKEN: Schlüssel der amtlichen Schnittstelle; leer: kein Abruf
     linkedin_takt: int = 3600  # INBOX_LINKEDIN_TAKT: alle so viele Sekunden wird der Bestand gelesen
     linkedin_rueckblick: int = 24  # INBOX_LINKEDIN_RUECKBLICK: Nachrichten der letzten so vielen Monate
+    beeper_token: str = field(default="", repr=False)  # INBOX_BEEPER_TOKEN: Zugang zum Beeper Server dieses Rechners; leer: kein Abruf
+    beeper_netze: tuple[str, ...] = ("signal", "whatsapp")  # INBOX_BEEPER_NETZE: welche Netze gelesen werden
+    beeper_takt: int = 300  # INBOX_BEEPER_TAKT: alle so viele Sekunden wird nach Neuem gesehen
+    beeper_rueckblick: int = 24  # INBOX_BEEPER_RUECKBLICK: Nachrichten der letzten so vielen Monate beim ersten Abruf
     # Annahme für iMessage (Paket 10a): Der iMac schiebt seine Nachrichten über einen zweiten Empfangsweg im privaten
     # Netz. Ohne Adresse oder Schlüssel startet er nicht.
     annahme_host: str = ""  # INBOX_ANNAHME_HOST: Adresse im privaten Netz, an die sich der Annahmeweg bindet
@@ -307,6 +311,11 @@ def laden(umgebung=None) -> Einstellungen:
     linkedin_rueckblick = _zahl(u.get("INBOX_LINKEDIN_RUECKBLICK", "") or str(vorgabe.linkedin_rueckblick), 1, 600)
     if linkedin_rueckblick is None:
         raise Fehler("linkedin_rueckblick")
+    beeper_takt = _zahl(u.get("INBOX_BEEPER_TAKT", "") or str(vorgabe.beeper_takt), 60, 86400)
+    beeper_rueckblick = _zahl(u.get("INBOX_BEEPER_RUECKBLICK", "") or str(vorgabe.beeper_rueckblick), 1, 600)
+    beeper_netze = tuple(dict.fromkeys(n.strip().lower() for n in u.get("INBOX_BEEPER_NETZE", "").split(",") if n.strip())) or vorgabe.beeper_netze
+    if None in (beeper_takt, beeper_rueckblick) or not set(beeper_netze) <= {"signal", "whatsapp"}:
+        raise Fehler("beeper_einstellung")
     annahme = _annahme(u, schluessel)
     return Einstellungen(
         daten=u.get("INBOX_DATEN", "") or vorgabe.daten,
@@ -324,5 +333,7 @@ def laden(umgebung=None) -> Einstellungen:
         mail_takt=takt,
         kalender=_kalender(u), kalender_rueckblick=kalender_rueckblick, kalender_vorschau=kalender_vorschau, kalender_takt=kalender_takt,
         linkedin_token=u.get("INBOX_LINKEDIN_TOKEN", "").strip(), linkedin_takt=linkedin_takt, linkedin_rueckblick=linkedin_rueckblick,
+        beeper_token=u.get("INBOX_BEEPER_TOKEN", "").strip(), beeper_netze=beeper_netze, beeper_takt=beeper_takt,
+        beeper_rueckblick=beeper_rueckblick,
         **annahme, **_claude(u),
     )
