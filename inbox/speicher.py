@@ -6893,7 +6893,8 @@ class Speicher:
         if karte is not None and schluessel in karte:
             return person, list(karte[schluessel])
         abruf = self._gemerkt()
-        if abruf is not None and ("u*", fuer_claude) in abruf:  # vorgeladen: dieselbe Auswahl ohne Abfrage (#447)
+        if abruf is not None and ("u", zeile["id"], fuer_claude) in abruf:  # vorgeladen: dieselbe Auswahl ohne Abfrage (#447); eine eben
+            # angekommene Unterhaltung fehlt dort samt ihrer Zuordnung, ihr Verlauf wird gefragt
             kandidaten = sorted((abruf["u", i, fuer_claude] for i in abruf["pu"].get(person, ()) if ("u", i, fuer_claude) in abruf
                                  and abruf["u", i, fuer_claude]["art"] == "direkt"), key=lambda z: (z["erste_zeit"] or "", z["id"]))
         else:

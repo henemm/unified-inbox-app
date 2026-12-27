@@ -159,7 +159,7 @@ def test_bereiche_finden_eine_eben_angekommene_unterhaltung(tmp_path):
             "zeit": "2026-11-04T09:00:00Z", "von": JONAS, "an": [ICH], "betreff": "Hoffest", "text": "Bis bald."})["nachricht"]
         neu = _unterhaltung(lauf, neu)
         assert dienst._unterhaltung_zeile(neu, False)["id"] == neu
-        assert dienst._verlauf_zeilen(neu, False)[1]
+        assert neu in [z["id"] for z in dienst._verlauf_zeilen(neu, False)[1]]  # ihr Verlauf enthält sie selbst
     assert dienst.bereiche()["ordnung"]["neueste"]["zahl"] == 1  # ein Verlauf (Jonas), die neue vertritt ihn
     dienst.schliessen()
     lauf.schliessen()
