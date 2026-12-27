@@ -61,7 +61,7 @@ Namen und Beschreibungen stehen im Textkatalog, Deutsch und Englisch.
 | `extrakt_schreiben` | Auszug einer Nachricht (ein bis zwei Sätze, höchstens 300 Zeichen), optional `person`, `vorgang`; Beleg ist die Nachricht selbst, ein früherer Auszug bleibt als Fassung |
 | `akte_schreiben` | Akte einer Person oder eines Vorgangs als Markdown (höchstens 6000 Zeichen) mit `belege` (1 bis 20 Nachrichten, die Claude sehen darf, sonst `beleg_unbekannt`; ohne `beleg_fehlt`); ersetzt die frühere Fassung, die lesbar bleibt; löst nichts aus |
 | `zusage_merken`, `zusage_erledigen` | Zusagen in beide Richtungen (`von_mir`, `an_mich`), mit Text, optional `bis` und Beleg; eine Zusage ersetzt nie eine frühere, Dubletten und mehr als 20 offene je Unterhaltung oder Person lehnt der Dienst ab; erledigen nur eigene, offene, mit Beleg. Offene Zusagen zeigen `offenes_lesen` (`wer=zusagen`), `unterhaltung_lesen` und `person_lesen` |
-| `zusammenfassung_schreiben` | zu einer Unterhaltung oder Person |
+| `zusammenfassung_schreiben` | zu einer Unterhaltung oder Person; mit `hinweis` (#353) auch ohne Beleg, nur an der Person |
 | `notiz_schreiben` | Notiz an einer Person |
 | `merkmal_setzen` | Merkmal an einer Person |
 | `zusammenfuehren_vorschlagen` | zwei Personen sind dieselbe, mit Beleg |
@@ -69,7 +69,7 @@ Namen und Beschreibungen stehen im Textkatalog, Deutsch und Englisch.
 | `ueberblick_schreiben` | Tagesüberblick ablegen |
 | `korrekturen_lesen` | Die Korrekturen des Betreibers (Nicht persönlich, Doch persönlich, Stimmt nicht) der letzten Tage mit Domain, Betreff-Anfang und Nachrichtennummern (#270); nur Unterhaltungen, die Claude sehen darf |
 | `regel_vorschlagen` | Dem Betreiber eine Regel (Domain oder Betreff-Anfang) vorschlagen, nur mit Belegen, die der Dienst nachprüft (#270); „betrifft“ und „beantwortet“ rechnet der Dienst; wirkt erst, wenn der Betreiber in der Web-App übernimmt, Claude kann nichts übernehmen; ein Nein des Betreibers gilt auch später |
-| `woher_schreiben` | Woher der Betreiber eine Person kennt, in ein bis zwei Sätzen mit Beleg (#69); nur einmal: Steht schon ein Text (von Claude oder vom Betreiber), lehnt der Dienst mit `schon_da` ab; nach „Stimmt nicht“ nicht erneut aus denselben Nachrichten |
+| `woher_schreiben` | Woher der Betreiber eine Person kennt, in ein bis zwei Sätzen mit Beleg (#69); nur einmal: Steht schon ein Text (von Claude oder vom Betreiber), lehnt der Dienst mit `schon_da` ab; nach „Stimmt nicht“ nicht erneut aus denselben Nachrichten. Mit `hinweis` (#353) ersetzt es den Text von Claude, ein selbst geschriebener bleibt |
 
 Bewusst kein Werkzeug: Ausnahmen ändern, Gruppen auswählen, Zugänge verwalten. Das geht nur in der Web-App.
 

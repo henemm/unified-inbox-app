@@ -43,6 +43,8 @@ EINSCHAETZUNGEN = ("wichtig", "kann_warten", "erledigt")
 HANDGRIFF_ARTEN = ("erledigt", "spaeter", "nicht_persoenlich", "doch_persoenlich", "wichtig", "original_antworten", "stimmt_nicht")
 EINORDNUNG_TEXT = 500  # so lang darf der Text einer Einordnung von Claude höchstens sein
 # Worauf sich eine Einordnung von Claude beziehen kann, je Art.
+HINWEIS_VERSUCHE = 6  # danach gilt ein Hinweis als nicht eingearbeitet (#353)
+HINWEIS_PAUSE = 10  # Minuten bis zum nächsten Versuch, falls ein Lauf ohne Abschluss abbricht
 EINORDNUNG_BEZUEGE = {"einschaetzung": ("unterhaltung",), "zusammenfassung": ("unterhaltung", "person"),
                       "notiz": ("person",), "merkmal": ("person",), "zusage": ("unterhaltung", "person"),
                       "woher": ("person",)}
@@ -753,6 +755,14 @@ SCHEMA = (
         nachricht_id INTEGER NOT NULL REFERENCES nachrichten(id) ON DELETE CASCADE,
         PRIMARY KEY (vorschlag_id, nachricht_id)) WITHOUT ROWID;
     """,
+    # Stufe 47 (#353): Hinweise des Betreibers an Claude zu einer Person. `geaendert`: welche Texte Claude daraufhin schrieb.
+    """
+    CREATE TABLE person_hinweise (
+        id INTEGER PRIMARY KEY, person_id INTEGER NOT NULL REFERENCES personen(id) ON DELETE CASCADE, text TEXT NOT NULL,
+        stand TEXT NOT NULL DEFAULT 'offen' CHECK (stand IN ('offen', 'erledigt', 'nicht_eingearbeitet')),
+        geaendert TEXT NOT NULL DEFAULT '[]', am TEXT NOT NULL, versuche INTEGER NOT NULL DEFAULT 0, naechster TEXT NOT NULL DEFAULT '');
+    CREATE INDEX person_hinweise_person ON person_hinweise(person_id);
+    """,
 )
 MITTEILUNG_ANLAESSE = ("ueberblick", "person", "quelle")  # Anlässe mit eigenem Schalter unter Setup (#27)
 SPAETER_HOECHSTENS_TAGE = 366  # „Später“ höchstens ein Jahr voraus, auch über einen Schalttag (#206)
@@ -845,6 +855,10 @@ _MIT_PERSON = (" AND EXISTS (SELECT 1 FROM beteiligte pb JOIN kennungen pk ON pk
 def _schluessel_hash(schluessel: str) -> str:
     # „surrogatepass“: Ein Schlüssel aus einem Kopf, der kein gültiger Text ist, darf die Prüfung nicht zum Absturz bringen.
     return hashlib.sha256(schluessel.encode("utf-8", "surrogatepass")).hexdigest()
+
+
+def _minuten_spaeter(jetzt: str, minuten: int) -> str:
+    return (datetime.strptime(jetzt, "%Y-%m-%dT%H:%M:%SZ") + timedelta(minutes=minuten)).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 def _jetzt() -> str:
@@ -991,6 +1005,7 @@ class Speicher:
         for nummer in range(stufe, len(SCHEMA)):
             self.db.executescript("BEGIN;" + SCHEMA[nummer] + f"PRAGMA user_version = {nummer + 1}; COMMIT;")
         self._vorab = any(r[1] == "spaeter_bis" for r in self.db.execute("PRAGMA table_info(bewertungen)"))  # Stufe 44 (#294), sonst keine Angaben für „Später bis“ und Vertretung
+        self._hinweise = len(SCHEMA) >= 47  # ohne Stufe 47 (nur in Tests mit verkürztem Schema) keine Hinweise an Claude (#353)
         self._hinweis = len(SCHEMA) >= 42  # ohne Stufe 42 (nur in Tests mit verkürztem Schema) kein Hinweis in der Bewertung (#309)
         self._lesemarke = len(SCHEMA) >= 45  # ohne Stufe 45 (nur in Tests mit verkürztem Schema) keine Lesemarke der Vorgänge (#333)
         self._wissen = len(SCHEMA) >= 38  # ohne Stufe 38 (nur in Tests mit verkürztem Schema) weder Vorgang noch Auszug in der Anzeige (#310)
@@ -1284,7 +1299,7 @@ class Speicher:
                 "vorschlaege": len(self.vorschlaege(person=nummer, fuer_claude=fuer_claude)),
                 "linkedin": self._linkedin(z, fuer_claude), **self._nachgeschlagen(z, fuer_claude),
                 **({} if fuer_claude else {"eintraege": self.eintraege(person=nummer),
-                                           "zusammenfassungen": self._zusammenfassungen(nummer)})}
+                                           "zusammenfassungen": self._zusammenfassungen(nummer), "hinweis": self._hinweis_zu(nummer)})}
 
     def _mitgekommen(self, person_id: int, abbild: str) -> list[dict]:
         """Die Kennungen, die mit einer Zusammenführung kamen und noch bei der Person sind: Trennen an einer davon nimmt die
@@ -1911,15 +1926,92 @@ class Speicher:
                                      (z["id"], *belege)).fetchone():
                 raise Fehler("verworfen_bekannt")
 
+    # ---- Hinweis des Betreibers an Claude (#353) ------------------------------------------------------------------
+
+    def hinweis_geben(self, person_id: int, text, wer: str = "ich") -> dict:
+        """Der Betreiber sagt Claude, was zu einer Person ergänzt oder richtiggestellt werden soll; ein noch offener früherer
+        Hinweis fällt weg. Nur für Personen, die Claude sehen darf."""
+        self._nur_ich(wer)
+        text = regeln.text_lesen(text, EINORDNUNG_TEXT, "eingabe", pflicht=True)
+        with self._schreiben() as db:
+            nummer = self._person_zeile(person_id, True)["id"]
+            db.execute("DELETE FROM person_hinweise WHERE person_id = ? AND stand = 'offen' AND geaendert = '[]'", (nummer,))
+            db.execute("UPDATE person_hinweise SET stand = 'erledigt' WHERE person_id = ? AND stand = 'offen'", (nummer,))
+            db.execute("INSERT INTO person_hinweise (person_id, text, am) VALUES (?, ?, ?)", (nummer, text, _jetzt()))
+        return self._hinweis_zu(nummer)
+
+    def hinweis_zuruecknehmen(self, hinweis_id: int, wer: str = "ich") -> dict:
+        """Nimmt einen offenen Hinweis zurück. Hat Claude daraufhin schon geschrieben, geht das nicht mehr: Er gilt dann als
+        erledigt, damit die Änderung gekennzeichnet bleibt."""
+        self._nur_ich(wer)
+        with self._schreiben() as db:
+            nummer = self._nummer(hinweis_id)
+            weg = db.execute("DELETE FROM person_hinweise WHERE id = ? AND stand = 'offen' AND geaendert = '[]'", (nummer,)).rowcount
+            db.execute("UPDATE person_hinweise SET stand = 'erledigt' WHERE id = ? AND stand = 'offen'", (nummer,))
+        return {"zurueckgenommen": bool(weg)}
+
+    def _hinweis_zu(self, person_id: int) -> dict | None:
+        """Der jüngste Hinweis zu einer Person, wie ihn die Seite zeigt."""
+        if not self._hinweise:
+            return None
+        z = self.db.execute("SELECT id, text, stand, versuche, geaendert FROM person_hinweise WHERE person_id = ?"
+                            " ORDER BY stand = 'offen' DESC, id DESC LIMIT 1", (person_id,)).fetchone()
+        return z and {**dict(z), "geaendert": json.loads(z["geaendert"])}
+
+    def hinweise_faellig(self, jetzt: str, anzahl: int) -> list[dict]:
+        """Offene Hinweise, deren nächster Versuch fällig ist, älteste zuerst, je {nummer, person, text}."""
+        if not self._hinweise:
+            return []
+        return [dict(z) for z in self.db.execute(
+            "SELECT h.id AS nummer, h.person_id AS person, h.text FROM person_hinweise h JOIN personen p ON p.id = h.person_id"
+            " WHERE h.stand = 'offen' AND h.naechster <= ? AND p.aufgegangen_in IS NULL" + _PERSON_FUER_CLAUDE
+            + " ORDER BY h.id LIMIT ?", (jetzt, anzahl))]
+
+    def hinweis_vormerken(self, hinweis_id: int, jetzt: str) -> None:
+        """Vor dem Lauf: Auch ein Absturz wiederholt ihn nicht sofort."""
+        with self._schreiben() as db:
+            db.execute("UPDATE person_hinweise SET naechster = ? WHERE id = ?", (_minuten_spaeter(jetzt, HINWEIS_PAUSE), hinweis_id))
+
+    def hinweis_lauf(self, hinweis_id: int, gelungen: bool, jetzt: str, person: int | None = None) -> str | None:
+        """Nach dem Lauf: Hat Claude etwas geschrieben, ist der Hinweis erledigt (auch wenn der Lauf danach scheiterte); lief
+        er durch, ohne etwas zu schreiben, ist er nicht eingearbeitet; sonst folgt ein neuer Versuch mit wachsendem Abstand,
+        nach HINWEIS_VERSUCHE ist Schluss. Wanderte er während des Laufs zu einer anderen Person (`person`: die des Laufs),
+        läuft er dort erneut. Gibt den neuen Stand (None: inzwischen zurückgenommen)."""
+        with self._schreiben() as db:
+            z = db.execute("SELECT person_id, stand, geaendert, versuche FROM person_hinweise WHERE id = ?", (hinweis_id,)).fetchone()
+            if not z or z["stand"] != "offen":
+                return z and z["stand"]
+            if not json.loads(z["geaendert"]) and person not in (None, z["person_id"]):
+                db.execute("UPDATE person_hinweise SET naechster = '' WHERE id = ?", (hinweis_id,))
+                return "offen"
+            versuche = z["versuche"] + (not gelungen)
+            stand = ("erledigt" if json.loads(z["geaendert"]) else
+                     "nicht_eingearbeitet" if gelungen or versuche >= HINWEIS_VERSUCHE else "offen")
+            db.execute("UPDATE person_hinweise SET stand = ?, versuche = ?, naechster = ? WHERE id = ?",
+                       (stand, versuche, _minuten_spaeter(jetzt, min(5 * versuche, 60)) if stand == "offen" else "", hinweis_id))
+        return stand
+
+    def _hinweis_pruefen(self, db, hinweis: int, art: str, spalte: str, person: int) -> list[str]:
+        """Ein Hinweis trägt nur Woher und Zusammenfassung der Person, für die er offen ist. Gibt, was schon geschrieben ist."""
+        z = None
+        if art in ("woher", "zusammenfassung") and spalte == "person":
+            z = db.execute("SELECT geaendert FROM person_hinweise WHERE id = ? AND person_id = ? AND stand = 'offen'",
+                           (self._nummer(hinweis), person)).fetchone()
+        if not z:
+            raise Fehler("eingabe")
+        return json.loads(z["geaendert"])
+
     def einordnung_setzen(self, art: str, bezug: dict, wert: str, text: str, belege, wer: str = "claude",
-                          angaben: dict | None = None) -> dict:
+                          angaben: dict | None = None, hinweis: int | None = None) -> dict:
         """Claude ordnet etwas ein: gilt sofort, nur mit Beleg (Nummern von Nachrichten, die Claude sehen darf) und nur
         für eine Unterhaltung oder Person, die Claude sehen darf. Bezug: {"unterhaltung": n} oder {"person": n}. Eine
         frühere Einordnung von Claude gleicher Art und gleichen Bezugs (beim Merkmal: gleichen Werts), die Claude sehen
         darf, wird ersetzt, eine
         Zusage (wert = Richtung, angaben = {"bis": …}) ersetzt nie; Einordnungen des Betreibers bleiben, wie sie sind.
         Notiz und Merkmale der Person selbst ändern sich nie. Einen Woher-Text schreibt Claude nur einmal: Gilt schon einer
-        (von Claude oder vom Betreiber), lehnt der Dienst mit `schon_da` ab."""
+        (von Claude oder vom Betreiber), lehnt der Dienst mit `schon_da` ab. Mit `hinweis` (offener Hinweis des Betreibers zu
+        dieser Person, #353) gilt dessen Aussage als Beleg: `belege` darf leer sein, ein Woher-Text von Claude wird ersetzt und
+        Verworfenes sperrt nicht; ein selbst geschriebener Woher-Text bleibt."""
         if wer != "claude" or art not in EINORDNUNG_BEZUEGE or not isinstance(bezug, dict) or len(bezug) != 1:
             raise Fehler("eingabe")
         (spalte, ziel), = bezug.items()
@@ -1927,14 +2019,19 @@ class Speicher:
             raise Fehler("eingabe")
         text = regeln.text_lesen(text, EINORDNUNG_TEXT, "eingabe", pflicht=art in ("zusammenfassung", "notiz", "zusage", "woher"))
         wert, angaben = self._einordnung_wert(art, wert, angaben)
-        belege = self._belege_lesen(belege)
+        belege = self._belege_lesen(belege) if hinweis is None or _liste(belege) else []
         with self._schreiben() as db:
             nummer = (self._unterhaltung_zeile(ziel, True) if spalte == "unterhaltung" else self._person_zeile(ziel, True))["id"]
             self._belege_pruefen(db, belege)
-            if art == "woher" and db.execute("SELECT 1 FROM einordnungen WHERE art = 'woher' AND person_id = ? AND stand = 'gilt'",
-                                             (nummer,)).fetchone():
-                raise Fehler("schon_da")  # ein geltender Woher-Text (von Claude oder vom Betreiber) bleibt, wie er ist
-            self._verworfenes_pruefen(db, art, spalte, nummer, wert, text, belege)
+            geschrieben = None
+            if hinweis is not None:
+                geschrieben = self._hinweis_pruefen(db, hinweis, art, spalte, nummer)
+                angaben = json.dumps({**json.loads(angaben), "hinweis": hinweis})
+            if art == "woher" and db.execute("SELECT 1 FROM einordnungen WHERE art = 'woher' AND person_id = ? AND stand = 'gilt'"
+                                             + (" AND wer = 'ich'" if hinweis is not None else ""), (nummer,)).fetchone():
+                raise Fehler("schon_da")  # ein geltender Woher-Text bleibt; nur ein Hinweis darf den von Claude ersetzen
+            if hinweis is None:
+                self._verworfenes_pruefen(db, art, spalte, nummer, wert, text, belege)
             if art == "zusage":
                 self._zusage_pruefen(db, spalte, nummer, wert, text)
             # Merkmale gelten ohne Groß- und Kleinschreibung als gleich (wie bei den Merkmalen der Person).
@@ -1945,10 +2042,16 @@ class Speicher:
             db.executemany("UPDATE einordnungen SET stand = 'ersetzt' WHERE id = ?", [(alt,) for alt in ersetzt])
             neu = db.execute(f"INSERT INTO einordnungen (art, {spalte}_id, wert, text, angaben, stand, wer, am) VALUES (?, ?, ?, ?, ?, 'gilt', ?, ?)",
                              (art, nummer, wert, text, angaben, wer, _jetzt())).lastrowid
+            if hinweis is not None:  # was schon belegt war, bleibt belegt (und bleibt damit auch von Ausnahmen erfasst)
+                belege = list(dict.fromkeys([*belege, *(z[0] for alt in ersetzt for z in db.execute(
+                    "SELECT nachricht_id FROM belege WHERE einordnung_id = ?", (alt,)))]))
             db.executemany("INSERT INTO belege (einordnung_id, nachricht_id) VALUES (?, ?)", [(neu, b) for b in belege])
             for alt in ersetzt:
                 self._vermerken(wer, "einordnung", alt, "ersetzt", durch=neu)
             self._vermerken(wer, "einordnung", neu, "gesetzt", ersetzt=ersetzt)
+            if geschrieben is not None:
+                db.execute("UPDATE person_hinweise SET geaendert = ? WHERE id = ?",
+                           (json.dumps(list(dict.fromkeys([*geschrieben, art]))), hinweis))
         return self.einordnungen(**{spalte: nummer}, fuer_claude=True)[-1]
 
     def woher_schreiben(self, person_id: int, text: str, belege, wer: str = "claude") -> dict:
@@ -3010,6 +3113,10 @@ class Speicher:
         vorher = self._zustand(ziel)
         nachher = regeln.zusammenfuehren(vorher, self._zustand(quelle))
         woher = self._woher_zusammenfuehren(ziel["id"], quelle["id"], wer)
+        hinweise = []
+        if self._hinweise:  # der offene Hinweis geht mit und beim Trennen wieder zurück (#353)
+            hinweise = [z[0] for z in db.execute("SELECT id FROM person_hinweise WHERE person_id = ? AND stand = 'offen'", (quelle["id"],))]
+            db.executemany("UPDATE person_hinweise SET person_id = ? WHERE id = ?", [(ziel["id"], h) for h in hinweise])
         kennungen = [[k["id"], k["stand"]] for k in db.execute("SELECT id, stand FROM kennungen WHERE person_id = ? ORDER BY id", (quelle["id"],))]
         # Was über die Quelle vermutet oder verworfen ist, gilt jetzt auch für das Ziel: Ein offener Vorschlag mit einer
         # dritten Person bleibt sichtbar (und verbirgt sie im Zweifel vor Claude), ein verworfenes Paar bleibt verworfen.
@@ -3030,7 +3137,7 @@ class Speicher:
         nummer = db.execute("INSERT INTO zusammenfuehrungen (ziel_id, quelle_id, am, wer, abbild) VALUES (?, ?, ?, ?, ?)",
                             (ziel["id"], quelle["id"], jetzt, wer,
                              json.dumps({"vorher": vorher, "nachher": nachher, "kennungen": kennungen, "vorschlaege": kopien, "woher": woher,
-                                         "akten": akten},
+                                         "akten": akten, "hinweise": hinweise},
                                         ensure_ascii=False))).lastrowid
         db.execute("UPDATE kennungen SET person_id = ?, stand = CASE WHEN stand = 'vorgeschlagen' THEN stand ELSE 'bestaetigt' END"
                    " WHERE person_id = ?", (ziel["id"], quelle["id"]))
@@ -3162,6 +3269,8 @@ class Speicher:
             for nummer, person, stand, neu in abbild.get("woher", []):  # Woher-Texte zurück, wenn seither nichts an ihnen geändert wurde
                 db.execute("UPDATE einordnungen SET person_id = ?, stand = ? WHERE id = ? AND stand = ? AND person_id = ?",
                            (person, stand, nummer, neu, ziel["id"]))
+            for hinweis in abbild.get("hinweise", []):
+                db.execute("UPDATE person_hinweise SET person_id = ? WHERE id = ? AND person_id = ?", (m["quelle_id"], hinweis, ziel["id"]))
             akten = abbild.get("akten", {})  # Akten zurück: die der aufgehenden Person samt Fassungen, die des Ziels in seine alte Nummer
             for akte_id, stand, fassung in akten.get("verschoben", []):
                 db.execute("UPDATE akten SET person_id = ?, fassung = ?, stand = ? WHERE id = ?", (m["quelle_id"], fassung, stand, akte_id))

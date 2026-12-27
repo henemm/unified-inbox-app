@@ -21,6 +21,8 @@ ERLAUBT = ",".join("mcp__inbox__" + w for w in (
     "vorgang_anlegen", "nachricht_lesen"))
 NACHHOLEN = "mcp__inbox__antwort_vorbereiten,mcp__inbox__antwort_entwerfen"  # Entwurf für den Bestand (#342): nur diese beiden
 ERLAUBT_EINZEL = ERLAUBT + ",mcp__inbox__antwort_vorbereiten,mcp__inbox__antwort_entwerfen"  # Entwurf vorab (#294): der Einzellauf
+HINWEIS = ",".join("mcp__inbox__" + w for w in (  # Hinweis des Betreibers (#353)
+    "person_lesen", "suchen", "unterhaltung_lesen", "nachricht_lesen", "akte_lesen", "woher_schreiben", "zusammenfassung_schreiben"))
 
 
 def wert(argv: list[str], name: str) -> str | None:
@@ -29,8 +31,10 @@ def wert(argv: list[str], name: str) -> str | None:
 
 def pruefen(argv: list[str]) -> None:
     if (argv[1:2] != ["-p"] or wert(argv, "--tools") != "" or "--strict-mcp-config" not in argv or wert(argv, "--setting-sources") != ""
-            or wert(argv, "--permission-mode") != "dontAsk" or not set(wert(argv, "--allowedTools").split(",")) <= set(ERLAUBT_EINZEL.split(","))
-            or ("mcp__inbox__bewertung_lesen" not in wert(argv, "--allowedTools") and wert(argv, "--allowedTools") != NACHHOLEN)
+            or wert(argv, "--permission-mode") != "dontAsk"
+            or (wert(argv, "--allowedTools") != HINWEIS
+                and (not set(wert(argv, "--allowedTools").split(",")) <= set(ERLAUBT_EINZEL.split(","))
+                     or ("mcp__inbox__bewertung_lesen" not in wert(argv, "--allowedTools") and wert(argv, "--allowedTools") != NACHHOLEN)))
             or "--dangerously-skip-permissions" in argv):
         sys.exit(2)
 
@@ -48,8 +52,12 @@ def main() -> int:
     pruefen(sys.argv)
     server = json.load(open(wert(sys.argv, "--mcp-config")))["mcpServers"]["inbox"]
     eingabe = json.load(sys.stdin)
-    nummern = eingabe.get("unterhaltungen") or [eingabe["unterhaltung"]] if not {"neuschreiben", "nachricht"} & set(eingabe) else []  # Pflege: nichts zu tun
+    nummern = eingabe.get("unterhaltungen") or [eingabe["unterhaltung"]] if not {"neuschreiben", "nachricht", "hinweis"} & set(eingabe) else []  # Pflege: nichts zu tun
     zeilen, fehler = [{"type": "system", "subtype": "init"}], False
+    if "hinweis" in eingabe:  # Hinweis des Betreibers (#353): als Zusammenfassung zur Person ablegen
+        h = eingabe["hinweis"]
+        _, fehler = rufen(server, "zusammenfassung_schreiben",
+                          {"person": h["person"], "hinweis": h["nummer"], "text": "Nachgestellt: " + h["text"], "belege": []})
     if "nachricht" in eingabe:  # Bestand nachholen: Mail lesen, einen Entwurf mit den gelesenen Nachrichten als Beleg anlegen
         text, f = rufen(server, "antwort_vorbereiten", {"nachricht": eingabe["nachricht"]})
         belege = sorted({int(x) for x in re.findall(r"Nachricht (\d+)", text)} | {eingabe["nachricht"]})
