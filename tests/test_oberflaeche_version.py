@@ -1,8 +1,10 @@
 """Web-App installierbar im echten Browser (docs/specs/feature/web-app-installierbar.md, #55, AC-4 bis AC-7). Alle Daten sind erfunden.
 
 Der Dienst läuft auf einer Kopie der Hülle; für „neue Version“ wird eine Datei verändert und der Dienst neu gestartet."""
+import asyncio
 import shutil
 import socket
+import time
 
 import pytest
 from aiohttp import web
@@ -114,7 +116,8 @@ async def test_neue_version_hinweis_und_aktualisieren(instanz, dienst, browser):
         assert await hinweise(s) == 0
 
 
-@pytest.mark.parametrize("browser", ["chromium"])
+# Nicht in WebKit: Playwright kann dort `set_offline` nicht mit einem Service Worker verbinden (Vorbild frieda-reist#154, #174).
+@pytest.mark.parametrize("browser", ["chromium", "firefox"])
 async def test_start_ohne_netz(dienst, browser):  # AC-6
     async with seite(dienst, browser, HANDY, angemeldet=True) as s:
         await bereit(s)
@@ -139,7 +142,7 @@ async def test_einstellungen_abschnitt_version(dienst, browser):  # AC-7
         assert t("web.version.stand", ).replace("{v}", meta) in await s.locator(".einstellungen-inhalt").inner_text()
 
 
-@pytest.mark.parametrize("browser", ["chromium"])
+@pytest.mark.parametrize("browser", BROWSER)
 async def test_ohne_worker_nur_version(dienst, browser):  # AC-7
     async with seite(dienst, browser, HANDY, angemeldet=True, pfad="/") as s:
         await s.add_init_script("Object.defineProperty(navigator, 'serviceWorker', {value: undefined})")
@@ -230,12 +233,16 @@ async def test_rueckfall_neuladen_ohne_controllerchange(instanz, dienst, browser
         await s.get_by_role("button", name=t("web.version.pruefen")).dispatch_event("click", timeout=15000)
         await s.get_by_role("status").filter(has_text=NEU).wait_for(timeout=15000)
         ladungen = []
-        s.on("load", lambda *_: ladungen.append(1))
+        s.on("load", lambda *_: ladungen.append(time.monotonic()))
+        beginn = time.monotonic()
         await s.get_by_role("button", name=t("web.hinweis.aktualisieren")).first.click()
-        await s.wait_for_timeout(2500)
-        assert ladungen == []  # vor Ablauf der 4 s noch nicht
-        await s.wait_for_timeout(3000)
-        assert ladungen == [1]  # dann genau einmal trotzdem
+        # Auf den Zustand warten (das Neuladen), nicht auf feste Zeiten: ein langsamer Lauf (Firefox in der CI) verschiebt nur den Zeitpunkt.
+        while not ladungen and time.monotonic() - beginn < 20:
+            await asyncio.sleep(0.1)
+        assert ladungen, "kein Neuladen nach dem Rückfall"
+        assert ladungen[0] - beginn >= 3.5  # nicht vor Ablauf der 4 s des Rückfalls
+        await asyncio.sleep(1.5)
+        assert len(ladungen) == 1  # und genau einmal
 
 
 @pytest.mark.parametrize("browser", BROWSER)
