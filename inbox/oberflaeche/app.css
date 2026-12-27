@@ -525,7 +525,8 @@ a.person-link { display: inline-flex; align-items: center; min-height: 44px; ver
 }
 .knopf.haupt { color: var(--auf-ac); background: var(--ac); border-color: var(--ac); }
 .kennung { display: flex; justify-content: space-between; align-items: center; gap: 8px; overflow-wrap: anywhere; }
-.kennung .knopf { flex: 0 0 auto; min-width: 44px; color: var(--ac); }
+.kennung > span + span { flex: none; }  /* die Hülle um „Trennen“: die Adresse bricht um, nicht der Knopf */
+.kennung .knopf { flex: 0 0 auto; min-width: 44px; white-space: nowrap; color: var(--ac); }
 .marke { display: inline-block; padding: 1px 9px; font-size: 13px; font-weight: 600; color: #8A4B08; background: #FBEFD9; border-radius: 99px; }
 button.schalter {
   display: flex; justify-content: space-between; align-items: center; gap: 8px;
@@ -721,6 +722,11 @@ a.verweis { display: inline-flex; align-items: center; min-height: 44px; color: 
 button.knapp.voll { color: var(--auf-ac); background: var(--ac); border-color: var(--ac); }
 
 /* Dein Stil an der Person (#121): je Merkmal eine Zeile mit Wert und „Ändern“, darunter der Block zum Ändern. */
+.stil-karte > summary { display: flex; align-items: center; gap: 8px; min-height: 44px; list-style: none; cursor: pointer; overflow-wrap: anywhere; }
+.stil-karte > summary::-webkit-details-marker { display: none; }
+.stil-karte > summary > span { flex: 1; min-width: 0; }
+.stil-karte > summary::after { content: '›'; flex: none; font-size: 22px; color: var(--ac); }
+.stil-karte[open] > summary::after { content: '⌄'; }
 .stil-zeile { padding: 6px 0; border-bottom: 1px solid var(--li); overflow-wrap: anywhere; }
 .stil-kopf { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; }
 .stil-kopf span { flex: 1 0 100%; font-size: 14px; }

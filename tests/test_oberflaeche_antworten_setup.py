@@ -236,7 +236,7 @@ async def test_an_der_person_entfallen_zeilen_ohne_wert(dienst, monat):  # AC-8
     speicher.stil_aendern(jonas, "anrede", "Moin Jonas", wer="ich")  # nur ein Merkmal hat einen Wert
     async with seite(dienst, BROWSER, RECHNER, angemeldet=True, pfad=f"/#/personen/{jonas}") as s:
         stil = s.locator('[data-abschnitt="stil"]')
-        await stil.wait_for()
+        await stil.locator("summary").click()  # der Abschnitt ist beim Öffnen zu (#359)
         merkmale = await stil.locator("[data-merkmal]").evaluate_all("(z) => z.map((e) => e.dataset.merkmal)")
         assert merkmale == ["anrede"]
         assert t("web.stil.anrede") in await stil.locator('[data-merkmal="anrede"]').inner_text()  # Titel je Merkmal
