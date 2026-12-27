@@ -2,6 +2,7 @@
 
 Der Dienst läuft auf einer Kopie der Hülle; für „neue Version“ wird eine Datei verändert und der Dienst neu gestartet."""
 import asyncio
+import re
 import shutil
 import socket
 import time
@@ -14,9 +15,14 @@ from inbox import seiten
 from inbox.dienst import ANMELDUNG, app_bauen
 from inbox.einstellungen import Einstellungen
 from test_dienst import SCHLUESSEL
+from test_versionswort import versionswort as versionswort_python
 from test_oberflaeche import BROWSER, HANDY, axe_modul, playwright_api, seite, sitzung_aus_kopf, t  # noqa: F401
 
 NEU = "Neue Version bereit"
+
+
+def WORT_DER_HUELLE(kennung):
+    return versionswort_python(kennung)
 
 
 @pytest.fixture
@@ -139,7 +145,9 @@ async def test_einstellungen_abschnitt_version(dienst, browser):  # AC-7
         knopf = s.get_by_role("button", name=t("web.version.pruefen"))
         assert (await knopf.bounding_box())["height"] >= 44
         meta = await s.locator('meta[name="huellenversion"]').get_attribute("content")
-        assert t("web.version.stand", ).replace("{v}", meta) in await s.locator(".einstellungen-inhalt").inner_text()
+        inhalt = await s.locator(".einstellungen-inhalt").inner_text()
+        assert t("web.version.stand").replace("{v}", WORT_DER_HUELLE(meta)) in inhalt  # #439: das Wort, nicht die Kennung
+        assert t("web.version.kennung").replace("{k}", meta) in inhalt
 
 
 @pytest.mark.parametrize("browser", BROWSER)
@@ -259,3 +267,20 @@ async def test_pruefen_findet_version_bei_laufender_browserpruefung(instanz, die
         await instanz.neu_starten()
         await knopf.dispatch_event("click", timeout=15000)
         await s.get_by_role("status").filter(has_text=NEU).wait_for(timeout=15000)
+
+
+@pytest.mark.parametrize("browser", BROWSER)
+async def test_hinweis_nennt_laufende_und_neue_version_als_wort(instanz, dienst, browser):  # #439
+    async with seite(dienst, browser, HANDY, angemeldet=True) as s:
+        await bereit(s)
+        alt = versionswort_python(await s.locator('meta[name="huellenversion"]').get_attribute("content"))
+        huelle_aendern(instanz)
+        await instanz.neu_starten()
+        seite_neu = await (await s.context.request.get(dienst[0] + "/")).text()
+        neu = versionswort_python(re.search(r'name="huellenversion" content="([0-9a-f]+)"', seite_neu).group(1))
+        await s.goto(dienst[0] + "/#/einstellungen")
+        await s.get_by_role("button", name=t("web.version.pruefen")).click()
+        leiste = s.get_by_role("status").filter(has_text=NEU).first
+        await leiste.wait_for()
+        assert f"{alt} → {neu}" in await leiste.inner_text()
+        assert alt != neu

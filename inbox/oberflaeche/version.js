@@ -14,9 +14,37 @@ let t = () => '';
 let registrierung = null;
 let zuletzt = 0;
 let neu = false;
+let wechsel = null; // { alt, neu }: Versionswörter der laufenden und der wartenden Version
 let gewuenscht = false; // „Aktualisieren“ getippt
 let neugeladen = false; // Merker: genau ein Neuladen
 let anzeigen = null; // zeichnet den Abschnitt in den Einstellungen neu
+
+// Versionswort (#439): aus der Kennung der Hülle immer dieselben zwei Wörter („Flieder-Teich“), gleich auf jedem Gerät, zum
+// Vorlesen und Vergleichen. Ein Eigenname, nicht übersetzt. Die Listen nach der ersten Auslieferung nie ändern (jede Änderung
+// ändert alle Namen); `tests/test_versionswort.py` hält Länge und einen Namen fest.
+export const VORN = [
+  'Adler', 'Aster', 'Bär', 'Biber', 'Biene', 'Birne', 'Buche', 'Dachs', 'Dahlie', 'Distel', 'Drossel', 'Eibe', 'Elch',
+  'Erle', 'Falke', 'Farn', 'Fenchel', 'Fink', 'Flieder', 'Fuchs', 'Gans', 'Gazelle', 'Gerste', 'Hafer', 'Hamster',
+  'Hirsch', 'Hopfen', 'Igel', 'Iris', 'Jasmin', 'Kamille', 'Kiwi', 'Koala', 'Krabbe', 'Kranich', 'Kresse', 'Lachs',
+  'Lavendel', 'Libelle', 'Lilie', 'Linse', 'Lotos', 'Mandel', 'Maulwurf', 'Maus', 'Melone', 'Molch', 'Muskat',
+  'Nessel', 'Olive', 'Orchidee', 'Panda', 'Papagei', 'Pelikan', 'Pfau', 'Pilz', 'Pinguin', 'Quitte', 'Rettich',
+  'Robbe', 'Roggen', 'Rübe', 'Salbei', 'Sardine', 'Schaf', 'Seehund', 'Senf', 'Sperber', 'Tapir', 'Tomate', 'Wal',
+  'Weizen', 'Zander', 'Zebra', 'Ziege', 'Zimt',
+];
+export const HINTEN = [
+  'Anker', 'Ballon', 'Berg', 'Bogen', 'Boot', 'Brise', 'Brücke', 'Brunnen', 'Burg', 'Dach', 'Düne', 'Fackel', 'Fähre',
+  'Fass', 'Feder', 'Fenster', 'Flöte', 'Floß', 'Garten', 'Geige', 'Gipfel', 'Glocke', 'Gondel', 'Hafen', 'Harfe',
+  'Hügel', 'Hütte', 'Insel', 'Kahn', 'Kamin', 'Karte', 'Kerze', 'Kompass', 'Krone', 'Kugel', 'Kuppel', 'Lampe',
+  'Laterne', 'Leiter', 'Leuchtturm', 'Lichtung', 'Lupe', 'Markt', 'Mühle', 'Muschel', 'Nebel', 'Ofen', 'Pfad',
+  'Pforte', 'Pinsel', 'Quelle', 'Rakete', 'Regen', 'Ring', 'Sattel', 'Schiff', 'Schlitten', 'Schlüssel', 'Segel',
+  'Sonne', 'Spiegel', 'Stern', 'Steg', 'Strand', 'Teich', 'Teppich', 'Tor', 'Trommel', 'Turm', 'Uhr', 'Ufer', 'Wagen',
+  'Welle', 'Wind', 'Wolke', 'Zelt', 'Zug',
+];
+export function versionswort(kennung) {
+  const zahl = parseInt(String(kennung || '').slice(0, 8), 16);
+  if (!Number.isFinite(zahl)) return '';
+  return VORN[zahl % VORN.length] + '-' + HINTEN[Math.floor(zahl / VORN.length) % HINTEN.length];
+}
 
 const sw = () => navigator.serviceWorker || null;
 // Trusted Types (#110): Die Richtlinie der Seite verlangt Skript-Adressen als TrustedScriptURL. Die einzige erlaubte
@@ -72,17 +100,21 @@ async function ermitteln() {
   if (steuernd) {
     if (!reg.waiting) return false;
     const [alt, wartend] = await Promise.all([versionVon(steuernd), versionVon(reg.waiting)]);
+    wechsel = { alt: versionswort(alt), neu: versionswort(wartend) };
     return Boolean(alt && wartend && alt !== wartend);
   }
   const neuester = reg.waiting || reg.active;
   if (!neuester) return false;
   const v = await versionVon(neuester);
+  wechsel = { alt: versionswort(seitenVersion()), neu: versionswort(v) };
   return Boolean(v && seitenVersion() && v !== seitenVersion());
 }
 
+const wechselText = () => (wechsel && wechsel.alt && wechsel.neu ? `${wechsel.alt} → ${wechsel.neu}` : '');
+
 function melden(ist) {
   neu = ist;
-  if (neu) leisteSetzen('version', { text: t('web.hinweis.neue_version'), aktion: { text: t('web.hinweis.aktualisieren'), tun: aktualisieren } });
+  if (neu) leisteSetzen('version', { text: t('web.hinweis.neue_version'), zeile: wechselText(), aktion: { text: t('web.hinweis.aktualisieren'), tun: aktualisieren } });
   if (anzeigen) anzeigen();
   return neu ? 'neu' : 'aktuell';
 }
@@ -155,8 +187,9 @@ export async function starten(texte) {
 export function abschnitt(karte, fmt, texte) {
   t = texte;
   const satz = el('p', { class: 'version-satz', 'aria-live': 'polite' });
+  const kennung = el('p', { class: 'leise version-kennung' });
   const knoepfe = el('div', { class: 'knoepfe' });
-  const inhalt = karte(satz, knoepfe);
+  const inhalt = karte(satz, kennung, knoepfe);
   const knopf = (text, klasse, tun) => {
     const b = el('button', { type: 'button', class: klasse, text });
     b.addEventListener('click', tun);
@@ -165,19 +198,22 @@ export function abschnitt(karte, fmt, texte) {
 
   async function zeichnen() {
     if (!sw() || !registrierung) {
-      satz.textContent = fmt(t('web.version.nur'), { v: seitenVersion() });
+      satz.textContent = fmt(t('web.version.nur'), { v: versionswort(seitenVersion()) || seitenVersion() });
+      kennung.textContent = seitenVersion() ? fmt(t('web.version.kennung'), { k: seitenVersion() }) : '';
       knoepfe.replaceChildren();
       return;
     }
     if (neu) {
-      satz.textContent = t('web.hinweis.neue_version');
+      satz.textContent = [t('web.hinweis.neue_version'), wechselText()].filter(Boolean).join(' · ');
+      kennung.textContent = '';
       knoepfe.replaceChildren(knopf(t('web.hinweis.aktualisieren'), 'knopf haupt', aktualisieren));
       return;
     }
     const steuernd = sw().controller;
     const v = (steuernd && await versionVon(steuernd)) || seitenVersion();
     if (neu) return; // während der Abfrage kam Neues
-    satz.textContent = fmt(t('web.version.stand'), { v });
+    satz.textContent = fmt(t('web.version.stand'), { v: versionswort(v) || v });
+    kennung.textContent = v ? fmt(t('web.version.kennung'), { k: v }) : '';
     const b = knopf(t('web.version.pruefen'), 'knopf', async () => {
       b.disabled = true;
       await pruefen();

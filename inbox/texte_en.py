@@ -1023,6 +1023,7 @@ TEXTE = {
     "web.version.stand": "Version {v} · up to date",
     "web.version.pruefen": "Check for updates",
     "web.version.aktuell": "up to date",
+    "web.version.kennung": "Technical ID {k}",
     "web.version.nur": "Version {v}",
     "web.einstellungen.letztes_geraet": "This is your last device. Add another device first, or you will be locked out.",
     "web.fehler": "That didn’t work. Please try again.",

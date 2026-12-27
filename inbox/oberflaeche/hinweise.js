@@ -58,10 +58,10 @@ function leisteZeigen() {
   wurzel.className = '';
   wurzel.hidden = !art;
   if (!art) return;
-  const { text, aktion } = leisten[art];
+  const { text, zeile, aktion } = leisten[art];
   wurzel.className = 'leiste-' + art;
   wurzel.setAttribute('role', 'status');
-  wurzel.append(zeichen(art === 'netz' ? 'ohne_netz' : 'neu'), el('span', { class: 'leiste-text', text }));
+  wurzel.append(zeichen(art === 'netz' ? 'ohne_netz' : 'neu'), el('span', { class: 'leiste-text', text }, ...(zeile ? [el('small', { class: 'leiste-zeile', text: zeile })] : [])));
   if (aktion) wurzel.append(knopf(aktion.text, aktion.tun, 'knopf haupt'));
 }
 
