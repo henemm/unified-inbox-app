@@ -650,3 +650,12 @@ async def test_beenden_waehrend_des_verbindungsaufbaus_meldet_sich_nicht_mehr_an
     weiter.set()
     await asyncio.sleep(0.3)
     assert "LOGIN" not in server.befehle() and speicher.konto(konto)["zustand"] == "neu"
+
+
+async def test_bestand_mit_html_im_text_wird_beim_abruf_lesbar(speicher, konto, server):  # #410
+    assert await lauf(speicher, konto, server) == ""
+    nummer = speicher.db.execute("SELECT MIN(id) FROM nachrichten").fetchone()[0]
+    with speicher.db:
+        speicher.db.execute("UPDATE nachrichten SET text = ? WHERE id = ?", ("<p>Alter <b>Bestand</b></p>", nummer))
+    assert await lauf(speicher, konto, server) == ""
+    assert speicher.db.execute("SELECT text FROM nachrichten WHERE id = ?", (nummer,)).fetchone()[0] == "Alter Bestand"

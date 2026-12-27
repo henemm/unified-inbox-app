@@ -264,6 +264,7 @@ async def abrufen(speicher: Speicher, konto_id: int, zugang: Postfach, rueckblic
     derselben Änderung weiter wie dessen Nachrichten; nach einem Abbruch geht es beim nächsten Mal genau dort weiter.
     Scheitert der Abruf, kommt `Gestoert`. Antwort: {aufgenommen, doppelt, gesendet_gefunden}.
     """
+    speicher.texte_ersetzen(konto_id, mail.lesbar)  # Bestand aus der Zeit vor #410, danach ohne Wirkung
     postfach = ImapPostfach(zugang, verbinden)
     marke = speicher.konto_marke(konto_id)
     seit = seit_datum(jetzt or datetime.now(timezone.utc), rueckblick)

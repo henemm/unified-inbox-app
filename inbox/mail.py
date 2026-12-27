@@ -135,6 +135,27 @@ def html_zu_text(html: str) -> str:
     return text
 
 
+# HTML, das als Text ankommt (im reinen Textteil einer Mail, #410). Nur diese Namen zählen, damit <name@firma.example>,
+# <https://…> oder „a < b“ Text bleiben.
+_TAGS = (r"a|b|i|u|s|em|strong|br|p|div|span|font|img|hr|ol|ul|li|dl|dt|dd|h[1-6]|blockquote|pre|code|sub|sup|small|big|"
+         r"center|table|thead|tbody|tr|td|th|html|head|body|meta|title|link|style|script|o:p")
+_MARKUP = re.compile(rf"(<!--.*?-->|<!doctype[^<>]*>|</?(?:{_TAGS})(?=[\s/>])[^<>]*>)", re.IGNORECASE | re.DOTALL)
+# Echtes Markup: ein schließendes Tag, ein Umbruch oder ein Tag mit Angaben. Ein einzelnes „<b>“ im Satz genügt nicht.
+_IST_MARKUP = re.compile(rf"</(?:{_TAGS})\s*>|<br\s*/?>|<(?:{_TAGS})\s[^<>]*=[^<>]*>", re.IGNORECASE)
+_KEINE_ENTITAET = re.compile(r"&(?!#?\w+;)")
+
+
+def lesbar(text: str) -> str:
+    """Macht aus Text mit HTML darin lesbaren Text; ohne HTML bleibt er unverändert. Zeilenumbrüche und alles andere
+    in spitzen Klammern bleiben erhalten."""
+    if not _IST_MARKUP.search(text):
+        return text
+    teile = _MARKUP.split(text)  # an ungeraden Stellen stehen die Tags
+    for i in range(0, len(teile), 2):
+        teile[i] = _KEINE_ENTITAET.sub("&amp;", teile[i]).replace("<", "&lt;").replace("\n", "<br>")
+    return html_zu_text("".join(teile)) or text
+
+
 # ---- Bausteine -----------------------------------------------------------------------------------------------------------
 
 def _kopf(mail, name: str) -> str:
@@ -345,6 +366,7 @@ def rohnachricht(daten: bytes, eingang: datetime | None = None, original: str = 
     text = aufraeumen("\n\n".join(texte))
     if not text and htmls:
         text = html_zu_text("\n".join(htmls))
+    text = lesbar(text)
 
     adressen = [e["wert"] for e in empfaenger]
     if gesendet:
