@@ -691,7 +691,9 @@ def test_jede_lesende_methode_kennt_die_ausnahmen_fuer_claude():
                        # Hinweise des Betreibers (#353): nur zu Personen, die Claude sehen darf (tests/test_hinweise.py)
                        "hinweise_faellig",
                        # Abwägen (#388): offene Paare nur, wenn Claude beide Personen und die Belege sehen darf (Nummern, Gründe); Ja/Nein; nur Zahlen
-                       "beurteilung_offen", "beurteilt", "beurteilung_zahlen"}
+                       "beurteilung_offen", "beurteilt", "beurteilung_zahlen",
+                       # Lesekopie für den Vorrat (#414): nur eine zweite Verbindung, kein Inhalt (sie filtert selbst wie das Original)
+                       "lesekopie", "lesekopie_moeglich"}
     oeffentlich = {name for name, wert in vars(Speicher).items() if inspect.isfunction(wert) and not name.startswith("_")}
     assert schreibend | ohne_inhalt <= oeffentlich
     for name in oeffentlich - schreibend - ohne_inhalt:

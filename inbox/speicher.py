@@ -1015,7 +1015,10 @@ class Speicher:
         self.offen_tage = offen_tage  # ältere letzte Nachrichten gelten nicht mehr als offen
         self.eigene_domaenen = frozenset(d.lower() for d in eigene_domaenen)  # Mail-Adressen dieser Domänen gelten als eigen (#93)
         self.buchungstitel = tuple(b.lower() for b in buchungstitel)  # Titelanfänge der Buchungslinks: immer extern (#166)
+        self._neu = (pfad, landesvorwahl, antwortfrist_stunden, offen_tage, zeitzone, warte_stunden, eigene_domaenen, buchungstitel)
         self._gelesen: dict[int, int] = {}  # Unterhaltung -> höchste gelesene Nachricht (#292)
+        self._merk: dict = {}  # gemerkte Verlaufs-Antworten; gelten nur für den Stand `_merk_stand` (#414)
+        self._merk_stand: int | None = None
         self.db = sqlite3.connect(pfad, isolation_level=None)
         self.db.row_factory = sqlite3.Row
         self.db.create_function("namensschluessel", 1, regeln.namensschluessel, deterministic=True)
@@ -1031,6 +1034,14 @@ class Speicher:
 
     def schliessen(self) -> None:
         self.db.close()
+
+    def lesekopie(self) -> "Speicher | None":
+        """Eine zweite Verbindung auf dieselbe Datei, mit denselben Einstellungen, für lange Abfragen in einem eigenen Thread (#414).
+        Sie gehört dem Thread, der sie aufruft. Eine Datenbank im Arbeitsspeicher gibt es nur einmal: dann nichts."""
+        return Speicher(*self._neu) if self.lesekopie_moeglich() else None
+
+    def lesekopie_moeglich(self) -> bool:
+        return self._neu[0] != ":memory:"
 
     def _ist_extern(self, art: str, wert: str, eigen) -> bool:
         """Extern ist eine Kennung, die nicht eigen ist und, bei einer Mail-Adresse, nicht zu einer eigenen Domäne gehört."""
@@ -5935,7 +5946,27 @@ class Speicher:
 
     def _begonnen_mit(self, unterhaltung_id: int) -> int | None:
         """Die Person, mit der eine Unterhaltung begann: Absender der ersten Nachricht, wenn sie eingeht, sonst ihr erster
-        Empfänger „an“; eigene Kennungen zählen nicht. Ohne wirksame Person dahinter: nichts."""
+        Empfänger „an“; eigene Kennungen zählen nicht. Ohne wirksame Person dahinter: nichts. Die Antwort hängt nur von
+        gespeicherten Daten ab; solange der Stand gleich bleibt (und keine Änderung läuft), wird sie nicht neu gesucht (#414)."""
+        karte = self._merkkarte()
+        if karte is None:
+            return self._begonnen_mit_suchen(unterhaltung_id)
+        if ("b", unterhaltung_id) not in karte:
+            karte["b", unterhaltung_id] = self._begonnen_mit_suchen(unterhaltung_id)
+        return karte["b", unterhaltung_id]
+
+    def _merkkarte(self) -> dict | None:
+        """Gemerkte Antworten der Verlaufs-Abfragen, solange der Stand gleich ist (jede wirksame Änderung zählt ihn weiter, auch die
+        eines anderen Prozesses); während einer Änderung nichts. Ohne das baute jede der Tausenden Unterhaltungen einer Person
+        beim Vorrat ihren ganzen Verlauf neu auf, und der Dienst stand über eine Minute (#414)."""
+        if self.db.in_transaction:
+            return None
+        stand = self.stand()
+        if self._merk_stand != stand:
+            self._merk, self._merk_stand = {}, stand
+        return self._merk
+
+    def _begonnen_mit_suchen(self, unterhaltung_id: int) -> int | None:
         z = self.db.execute(
             "SELECT k.person_id, k.stand FROM (SELECT n.zeit, n.id, 0 AS r, n.absender_id AS kennung FROM nachrichten n"
             " WHERE n.unterhaltung_id = ? AND n.richtung = 'eingehend' UNION ALL SELECT n.zeit, n.id, e.kennung_id, e.kennung_id"
@@ -5950,9 +5981,16 @@ class Speicher:
         person = self._begonnen_mit(zeile["id"]) if zeile["art"] == "direkt" else None
         if person is None:
             return None, [zeile]
+        karte = self._merkkarte()
+        schluessel = ("v", person, fuer_claude)
+        if karte is not None and schluessel in karte:
+            return person, list(karte[schluessel])
         kandidaten = self.db.execute(self._UNTERHALTUNG + " AND u.art = 'direkt'" + _MIT_PERSON + (_FUER_CLAUDE if fuer_claude else "")
                                      + " ORDER BY u.erste_zeit, u.id", (person,)).fetchall()
-        return person, [z for z in kandidaten if self._begonnen_mit(z["id"]) == person]
+        gehoeren = [z for z in kandidaten if self._begonnen_mit(z["id"]) == person]
+        if karte is not None:
+            karte[schluessel] = gehoeren
+        return person, list(gehoeren)
 
     def personenverlauf(self, unterhaltung_id: int, fuer_claude: bool = False) -> dict:
         """Der Verlauf, zu dem eine Unterhaltung gehört: {person: {id, name} oder nichts, unterhaltungen: [{id, titel, art,

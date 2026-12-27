@@ -7,6 +7,8 @@ bei beiden Löschungen weiterzählt; das tut jede wirksame Änderung (`Speicher.
 """
 from __future__ import annotations
 
+import asyncio
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 
 from . import regeln
@@ -84,3 +86,40 @@ def schnappschuss(speicher: Speicher, jetzt: str | None = None) -> dict:
     return {"stand": stand, "format": FORMAT, "unterhaltungen": unterhaltungen, "personen": personen, "termine": termine,
             "heute": speicher.heute(jetzt=jetzt),
             "ueberblick": {"ueberblick": speicher.ueberblick(ausfuehrlich=True), "ausnahmen": speicher.ausnahmen()}}
+
+
+class Rechner:
+    """Rechnet den Vorrat auf einer eigenen Lesekopie der Datenbank in einem eigenen Thread, damit der Dienst währenddessen
+    weiter antwortet (#414): Der Vorrat braucht auf einer echten Instanz Sekunden bis Minuten, und der Dienst bearbeitet seine
+    Anfragen in einer Schleife. Gleichzeitige Anfragen teilen sich eine Rechnung; solange der Stand gleich bleibt, gilt das
+    letzte Ergebnis. Ohne Lesekopie (Datenbank im Arbeitsspeicher) wird wie früher gleich gerechnet."""
+
+    def __init__(self, speicher: Speicher):
+        self.speicher = speicher
+        self.pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="vorrat")
+        self.leser: Speicher | None = None
+        self.laufend: asyncio.Future | None = None
+        self.letzter: dict | None = None
+
+    def _rechnen(self) -> dict:  # im Thread
+        if self.leser is None:
+            self.leser = self.speicher.lesekopie()
+        return schnappschuss(self.leser)
+
+    async def holen(self) -> dict:
+        if self.letzter is not None and self.letzter["stand"] == self.speicher.stand():
+            return self.letzter
+        if not self.speicher.lesekopie_moeglich():
+            return schnappschuss(self.speicher)
+        if self.laufend is None or self.laufend.done():
+            self.laufend = asyncio.get_running_loop().run_in_executor(self.pool, self._rechnen)
+        ergebnis = await asyncio.shield(self.laufend)
+        self.letzter = ergebnis
+        return ergebnis
+
+    async def schliessen(self) -> None:
+        if self.laufend is not None and not self.laufend.done():
+            await asyncio.gather(self.laufend, return_exceptions=True)
+        if self.leser is not None:
+            await asyncio.get_running_loop().run_in_executor(self.pool, self.leser.schliessen)
+        self.pool.shutdown(wait=False)
