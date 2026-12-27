@@ -31,6 +31,16 @@ def _sichtbar(speicher, unterhaltungen) -> list[int]:
     return [u["id"] for u in unterhaltungen if u["id"] in ok]
 
 
+def _je_verlauf(speicher, nummern) -> list[int]:
+    """Höchstens eine Unterhaltung je Verlauf (#381): Eine Bewertung gilt für den ganzen Verlauf und ersetzt die davor."""
+    gesehen, ergebnis = set(), []
+    for n in nummern:
+        if min(speicher._verlauf_ids(n)) not in gesehen:
+            gesehen.add(min(speicher._verlauf_ids(n)))
+            ergebnis.append(n)
+    return ergebnis
+
+
 def _fremd(speicher) -> int:
     """Eine Unterhaltung mit einem unbekannten Absender (keine Person, nicht festgelegt), die Claude sehen darf."""
     konto = next(k["id"] for k in speicher.konten(fuer_claude=True) if k["kanal"] == "mail")
@@ -62,7 +72,7 @@ def test_ordnung_ohne_bewertung_folgt_den_festen_regeln_und_verliert_nichts(b):
 def test_einschaetzung_von_claude_bestimmt_die_gruppe(b):
     speicher, alt = b
     ziele = {"wartet_auf_dich": "braucht_dich", "antwort_auf_dich": "antworten", "zur_kenntnis": "zur_kenntnis", "meldung_braucht_dich": "meldung"}
-    frei = _sichtbar(speicher, alt["persoenlich_neu"]["unterhaltungen"])[:len(ziele)]
+    frei = _je_verlauf(speicher, _sichtbar(speicher, alt["persoenlich_neu"]["unterhaltungen"] + alt["wartet"]["unterhaltungen"]))[:len(ziele)]
     assert len(frei) == len(ziele)
     for nummer, einschaetzung in zip(frei, ziele):
         _bewerten(speicher, nummer, einschaetzung, kurz=f"Satz zu {einschaetzung}")
@@ -146,7 +156,7 @@ def test_zeile_sagt_ob_claude_die_unterhaltung_sehen_darf(b):
 
 def test_wichtige_stehen_in_ihrer_gruppe_zuerst(b):
     speicher, alt = b
-    liste = _sichtbar(speicher, alt["persoenlich_neu"]["unterhaltungen"])[:3]
+    liste = _je_verlauf(speicher, _sichtbar(speicher, alt["persoenlich_neu"]["unterhaltungen"]))[:3]
     for nummer in liste:
         _bewerten(speicher, nummer, "zur_kenntnis", wichtig=nummer == liste[-1])
     zeilen = speicher.bereiche(anzahl=200)["ordnung"]["zur_kenntnis"]["unterhaltungen"]
