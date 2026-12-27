@@ -83,16 +83,50 @@ def test_beleg_von_einem_dritten_zaehlt_nicht(paar):
 
 # ---- Schranken -------------------------------------------------------------------------------------------------------
 
-@pytest.mark.parametrize("urteil", ["dieselbe", "verschieden", "zweifel"])
-def test_verschiedene_namen_nie(welt, urteil):
+def test_verschiedene_namen_nie_dieselbe_aber_verschieden_und_zweifel_gehen(welt):
     s, konten = welt
     b1 = mail(s, konten["mail"], "a@eins.example", "Hallo", name="Anna Eins")["nachricht"]
     b2 = mail(s, konten["mail"], "b@zwei.example", "Hallo", name="Bernd Zwei")["nachricht"]
     p, q = person_von(s, "a@eins.example")["id"], person_von(s, "b@zwei.example")["id"]
     v = s.zusammenfuehren_vorschlagen(p, q, {"text": "Vermutung", "belege": [b1]})["id"]
     with fehler("beurteilung_name"):
-        beurteilen(s, v, urteil, belege=[b1, b2])
+        beurteilen(s, v, "dieselbe", belege=[b1, b2])
     unveraendert(s, v)
+    assert beurteilen(s, v, "zweifel")["urteil"] == "zweifel"  # #388: jedes Paar darf beurteilt werden, nur das Zusammenführen hat Schranken
+    v2 = s.zusammenfuehren_vorschlagen(p, q, {"text": "Noch einmal", "belege": [b1]})
+    assert v2
+
+
+def test_verschieden_bei_verschiedenen_namen_legt_das_paar_zur_seite(welt):
+    s, konten = welt
+    b1 = mail(s, konten["mail"], "a@eins.example", "Hallo", name="Anna Eins")["nachricht"]
+    mail(s, konten["mail"], "b@zwei.example", "Hallo", name="Bernd Zwei")
+    p, q = person_von(s, "a@eins.example")["id"], person_von(s, "b@zwei.example")["id"]
+    v = s.zusammenfuehren_vorschlagen(p, q, {"text": "Vermutung", "belege": [b1]})["id"]
+    beurteilen(s, v, "verschieden", "Zwei Menschen.")
+    assert s.db.execute("SELECT stand FROM vorschlaege WHERE id = ?", (v,)).fetchone()[0] == "verschieden"
+
+
+def test_sammeladresse_wird_nie_einer_person_zugeschlagen(welt):
+    s, konten = welt
+    b1 = mail(s, konten["mail"], "support@thal-statik.example", "Ticket 1", name="Svenja Thal")["nachricht"]
+    b2 = mail(s, konten["mail"], "svenja.thal@mailpost.example", "Hallo", name="Svenja Thal")["nachricht"]
+    (v,) = s.vorschlaege(fuer_claude=True)
+    with fehler("beurteilung_gesperrt"):
+        beurteilen(s, v["id"], "dieselbe", belege=[b1, b2])
+    assert beurteilen(s, v["id"], "zweifel")["urteil"] == "zweifel"
+
+
+def test_automatische_absender_derselben_firma_sind_ein_absender_verschiedener_firmen_nicht(welt):
+    s, konten = welt
+    e1 = mail(s, konten["mail"], "bestellung@apple-shop.example", "Ihre Bestellung", name="Apple Store")["nachricht"]
+    e2 = mail(s, konten["mail"], "versand@apple-shop.example", "Ihr Paket", name="Apple Store")["nachricht"]
+    f1 = mail(s, konten["mail"], "info@blumen-eins.example", "Aktion", name="Blumen Laden")["nachricht"]
+    f2 = mail(s, konten["mail"], "info@zahlungsdienst.example", "Rechnung", name="Blumen Laden")["nachricht"]
+    paare = {frozenset(q["name"] for q in v["personen"]): v["id"] for v in s.vorschlaege(fuer_claude=True)}
+    assert beurteilen(s, paare[frozenset({"Apple Store"})], "dieselbe", "Gleiche Firma und Domain.", [e1, e2])["zusammenfuehrung"] > 0
+    with fehler("beurteilung_gesperrt"):  # zwei Firmen-Domains: keine gemeinsame Firma
+        beurteilen(s, paare[frozenset({"Blumen Laden"})], "dieselbe", belege=[f1, f2])
 
 
 def test_nicht_fuer_claude_nie(paar):
