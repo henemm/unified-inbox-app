@@ -3353,6 +3353,8 @@ function teilnehmerKarte(k, offen) {
 }
 
 function satzHerkunft(stufe, h) {
+  // Die feste Regel (#451) vermutet einen Buchungslink, nicht Claude: eigener Satz mit dem Tag der Mail.
+  if (stufe === 'vermutet' && h?.grundlage === 'buchungslink') return fmt(t('web.termin.satz_vermutet_buchungslink'), { wann: kurzTagZahl(h.nachricht.zeit) });
   const wer = h && stufe === 'sicher' ? belegWer(h.nachricht, false) : '';
   return fmt(t('web.termin.satz_' + stufe + (wer ? '_von' : '')), { wann: h ? wann(h.am) : '', wer, beleg: h ? belegText(h.nachricht) : '' });
 }

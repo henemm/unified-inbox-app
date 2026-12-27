@@ -56,6 +56,30 @@ def zugang(angaben: list[str]) -> None:
         speicher.schliessen()
 
 
+def _herkunft_befehl(speicher: Speicher, angaben: list[str]) -> str:
+    """`herkunft buchungslink`: die Regel Buchungslink über den Bestand (#451); Ausgabe nur Zahlen."""
+    if angaben != ["buchungslink"]:
+        raise Fehler("eingabe")
+    x = speicher.buchungslinks_bewerten()
+    return texte.text(texte.VORGABE, "betrieb.herkunft_buchungslink", termine=x["termine"], neu=x["neu"],
+                      vorher=x["unbekannt_vorher"], nachher=x["unbekannt_nachher"])
+
+
+def herkunft(angaben: list[str]) -> None:
+    try:
+        speicher = Speicher(laden().daten)
+    except Fehler as f:
+        raise SystemExit(texte.text(texte.VORGABE, "fehler." + f.code, **f.angaben)) from None
+    except sqlite3.Error:
+        raise SystemExit(texte.text(texte.VORGABE, "betrieb.daten")) from None
+    try:
+        print(_herkunft_befehl(speicher, angaben))
+    except Fehler as f:
+        raise SystemExit(texte.text(texte.VORGABE, "fehler." + f.code, **f.angaben)) from None
+    finally:
+        speicher.schliessen()
+
+
 def code() -> None:
     """Gibt einen neuen Kopplungs-Code aus; gespeichert wird nur sein Prüfwert."""
     try:
@@ -137,6 +161,8 @@ def eingangslauf(angaben: list[str]) -> int:
 def main() -> None:
     if sys.argv[1:2] == ["zugang"]:
         return zugang(sys.argv[2:])
+    if sys.argv[1:2] == ["herkunft"]:
+        return herkunft(sys.argv[2:])
     if sys.argv[1:2] == ["morgen"]:
         raise SystemExit(morgen_sitzung(sys.argv[2:]))
     if sys.argv[1:2] == ["eingang"]:
