@@ -664,7 +664,8 @@ def test_jede_lesende_methode_kennt_die_ausnahmen_fuer_claude():
                   "schreibzustand_loeschen", "schreibzustand_entfernen",
                   "mitteilung_anlass_setzen", "mitteilung_merker_setzen", "vorschlag_messung_ablegen", "claude_vorschlaege_aufraeumen", "bewertung_setzen",
                      "bewertung_versuch", "bewertung_lauf_vermerken", "bewertung_gelesen", "bewertung_verwerfen",
-                     "vorgang_anlegen", "extrakt_setzen", "akte_schreiben", "akte_leeren", "vorgang_geoeffnet"}
+                     "vorgang_anlegen", "extrakt_setzen", "akte_schreiben", "akte_leeren", "vorgang_geoeffnet",
+                     "hinweis_geben", "hinweis_zuruecknehmen", "hinweis_vormerken", "hinweis_lauf"}
     # Verraten nichts über Konten, Personen oder Nachrichten; `konto_marke` ist nur für den Abrufer da, die Passkeys und
     # Sitzungen nur für die Anmeldung (inbox/anmeldung.py), `codes_offen` nur für die Gesamtgrenze der Fehlversuche (#109).
     # `stil_messen` liefert nur Zahlen (Treffer, Versuche, Quote); `antworten_lesen` nur den Schalter des Setups (#182);
@@ -682,7 +683,9 @@ def test_jede_lesende_methode_kennt_die_ausnahmen_fuer_claude():
                        # (tests/test_vorgaenge_web.py prüft das); Claude liest nur über vorgaenge, akten und akte mit fuer_claude
                        "vorgaenge_seite", "vorgang_seite", "person_akte_seite",
                        # Entwürfe nachholen (#342): nur Nummern sichtbarer Mails, ein Versuchsvermerk und ein Ja/Nein
-                       "entwurf_nachholen_offen", "entwurf_nachholen_versuch", "entwurf_von_claude_da"}
+                       "entwurf_nachholen_offen", "entwurf_nachholen_versuch", "entwurf_von_claude_da",
+                       # Hinweise des Betreibers (#353): nur zu Personen, die Claude sehen darf (tests/test_hinweise.py)
+                       "hinweise_faellig"}
     oeffentlich = {name for name, wert in vars(Speicher).items() if inspect.isfunction(wert) and not name.startswith("_")}
     assert schreibend | ohne_inhalt <= oeffentlich
     for name in oeffentlich - schreibend - ohne_inhalt:

@@ -936,7 +936,7 @@ a.verweis { font-size: 13px; }
 .hinweis-eingabe.offen textarea { flex-basis: 100%; }
 .hinweis-eingabe > .textknopf { display: none; }
 .hinweis-eingabe.offen > .textknopf { display: inline-block; }
-.hinweis-eingabe button.pfeil { flex: none; width: 44px; height: 44px; margin: 0 0 0 auto; padding: 0; }
+.hinweis-eingabe button.pfeil { flex: none; display: flex; align-items: center; justify-content: center; width: 44px; height: 44px; margin: 0 0 0 auto; padding: 0; }
 .hinweis-stand { display: flex; align-items: center; gap: 8px; min-height: 44px; margin: 0; font-size: 14px; }
 .hinweis-stand .kurz { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .claude-hinweis button.textknopf { flex: none; width: auto; min-height: 44px; margin: 0; padding: 0; font: inherit; font-size: 14px; color: var(--ac); background: none; border: 0; text-decoration: underline; cursor: pointer; }
