@@ -47,7 +47,7 @@ def test_ohne_vorgang_bleibt_lesen_wie_bisher(fall):
     ohne = next(u["id"] for u in speicher.unterhaltungen(anzahl=200, fuer_claude=True)["unterhaltungen"]
                 if u["id"] not in f.values() and u["id"] != fall[3])
     text, _ = konnektor.bewertung_lesen(speicher, {"unterhaltung": ohne}, "de")
-    assert "Dachstuhl Lindenhof" not in text
+    assert "Vorgang „Dachstuhl Lindenhof“: weitere Unterhaltungen" not in text  # nur der Vorschlag zum Zuordnen (#418) nennt den Vorgang
 
 
 def test_ausgenommener_vorgang_bleibt_fuer_claude_unsichtbar(fall):

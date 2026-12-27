@@ -419,6 +419,13 @@ async def vorgang_zusammenlegen(anfrage: web.Request) -> web.Response:
     return _antwort({"vorgang": speicher.vorgang_seite(ziel["id"])})
 
 
+async def vorgang_zuordnung_zurueck(anfrage: web.Request) -> web.Response:
+    """„Gehört nicht dazu“ (#418): die Nachricht verlässt den Vorgang und kommt nie wieder hinein."""
+    await _koerper(anfrage, set())
+    nachricht = _zahl(anfrage.match_info["nachricht"], "unbekannt")
+    return _antwort({"vorgang": anfrage.app[SPEICHER].vorgang_zuordnung_zurueck(_nummer(anfrage), nachricht)})
+
+
 async def vorgang_getrennt_lassen(anfrage: web.Request) -> web.Response:
     await _koerper(anfrage, set())
     anfrage.app[SPEICHER].vorgang_getrennt_lassen(_nummer(anfrage))
@@ -1349,7 +1356,7 @@ def app_bauen(einstellungen: Einstellungen, speicher: Speicher | None = None, ve
                           ("/api/stil/aendern", stil_aendern), ("/api/stil/zuruecksetzen", stil_zuruecksetzen),
                           ("/api/personen/{id}/stil/aendern", stil_aendern), ("/api/personen/{id}/stil/zuruecksetzen", stil_zuruecksetzen),
                           ("/api/unterhaltungen/{id}/wartend", unterhaltung_wartend), ("/api/vorgaenge/{id}/geoeffnet", vorgang_geoeffnet), ("/api/vorgaenge/{id}/umbenennen", vorgang_umbenennen),
-                          ("/api/vorgaenge/{id}/zusammenlegen", vorgang_zusammenlegen), ("/api/vorgaenge/vorschlaege/{id}/getrennt", vorgang_getrennt_lassen),
+                          ("/api/vorgaenge/{id}/zusammenlegen", vorgang_zusammenlegen), ("/api/vorgaenge/{id}/nachrichten/{nachricht}/zurueck", vorgang_zuordnung_zurueck), ("/api/vorgaenge/vorschlaege/{id}/getrennt", vorgang_getrennt_lassen),
                           ("/api/unterhaltungen/{id}/erledigt", unterhaltung_erledigt),
                           ("/api/absender/persoenlich", absender_persoenlich), ("/api/gruppen/{id}/waehlen", gruppe_waehlen), ("/api/konten/{id}/aendern", konto_aendern), ("/api/zugaenge/{id}/widerrufen", zugang_widerrufen),
                           ("/api/meldungen/{id}/quittieren", meldung_quittieren), ("/api/unterhaltungen/{id}/handgriff", handgriff),

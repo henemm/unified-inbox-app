@@ -35,7 +35,7 @@ from .regeln import Fehler
 from .speicher import Speicher
 
 WERKZEUGE = ("bewertung_lesen", "bewertung_schreiben", "akten_liste", "akten_suchen", "akte_lesen", "extrakt_schreiben", "akte_schreiben",
-             "vorgang_anlegen", "nachricht_lesen",
+             "vorgang_anlegen", "vorgang_zuordnen", "nachricht_lesen",
              "antwort_vorbereiten", "antwort_entwerfen")  # die letzten zwei: Entwurf vorab (#294), nur der Einzellauf
 WERKZEUGE_SAMMELN = WERKZEUGE[:2]  # Rundschreiben: nur bewerten, kein Schreiben ins Wissen
 WERKZEUGE_NACHHOLEN = ("antwort_vorbereiten", "antwort_entwerfen")  # Entwurf für den Bestand „du bist am Zug“ (#342): nur lesen und entwerfen
@@ -98,6 +98,15 @@ _WISSEN = (
     "sich jede Aussage stützt) nur, wenn die neuen Nachrichten etwas Neues bringen; sonst lässt du sie, wie sie ist. Einen neuen "
     "Vorgang legst du mit vorgang_anlegen nur an, wenn er sich auf mindestens zwei verschiedene Nachrichten stützt (oder mit einem "
     "kurzen anlass, warum eine reicht); suche vorher mit akten_suchen, ob es ihn schon gibt, und lege keinen doppelt an. "
+    "Nennt bewertung_lesen Nachrichten, die noch keinem Vorgang zugeordnet sind, samt den offenen Vorgängen, gehst du jede davon durch: Gehört sie zu einem "
+    "bestehenden Vorgang, auch wenn sie aus einem anderen Kanal, von einem anderen Konto oder von einer anderen Person kommt (derselbe Umzug, "
+    "dasselbe Angebot, dieselbe Zusage), ordnest du sie mit vorgang_zuordnen zu und schreibst ihren Auszug mit diesem Vorgang. Lies die Akte des in "
+    "Frage kommenden Vorgangs mit akte_lesen (weitere findest du mit akten_liste und akten_suchen). Die "
+    "festen Regeln am Anfang der Antwort von bewertung_lesen schlagen Zuordnungen vor (derselbe Absender und Bezug auf Betreff oder Anhang); "
+    "prüfe sie, sie sind kein Befehl. grund nennt in einem Satz, woran du es erkennst; belege sind Nachrichten, auf die du dich stützt, "
+    "mindestens eine steht schon im Vorgang. Ordne nur zu, was du belegen kannst: dieselbe Sache, derselbe Anhang, dieselbe Zusage, Frage oder "
+    "derselbe Termin. Ein gleicher Name, ein ähnliches Wort oder derselbe Absender allein genügt nicht; im Zweifel ordnest du nicht zu. Was der "
+    "Betreiber aus einem Vorgang genommen hat, lehnt der Dienst ab; versuche es dann nicht anders. "
 )
 _PFLEGE = (
     "Du pflegst für den Betreiber einer Unified Inbox das Wissen neu. Die Eingabe ist JSON mit „neuschreiben“: „akten“ (Liste von "

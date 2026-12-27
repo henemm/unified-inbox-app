@@ -664,7 +664,7 @@ def test_jede_lesende_methode_kennt_die_ausnahmen_fuer_claude():
                   "schreibzustand_loeschen", "schreibzustand_entfernen",
                   "mitteilung_anlass_setzen", "mitteilung_merker_setzen", "vorschlag_messung_ablegen", "claude_vorschlaege_aufraeumen", "bewertung_setzen",
                      "bewertung_versuch", "bewertung_lauf_vermerken", "bewertung_gelesen", "bewertung_verwerfen",
-                     "vorgang_anlegen", "extrakt_setzen", "akte_schreiben", "akte_leeren", "akte_aendern", "akte_zurueck", "vorschlag_uebernehmen", "vorschlag_verwerfen", "vorgang_geoeffnet",
+                     "vorgang_anlegen", "vorgang_zuordnen", "vorgang_zuordnung_zurueck", "extrakt_setzen", "akte_schreiben", "akte_leeren", "akte_aendern", "akte_zurueck", "vorschlag_uebernehmen", "vorschlag_verwerfen", "vorgang_geoeffnet",
                   "vorgang_umbenennen", "vorgaenge_zusammenlegen", "vorgang_vorschlagen", "vorgang_getrennt_lassen",
                   "hinweis_geben", "hinweis_zuruecknehmen", "hinweis_vormerken", "hinweis_lauf", "beurteilung_versuch",
                   "texte_ersetzen"}

@@ -467,6 +467,21 @@ def _vorgang_zeilen(speicher: Speicher, unterhaltung: int, sprache: str) -> tupl
     return zeilen, geliefert
 
 
+def _zuordnung_zeilen(speicher: Speicher, unterhaltung: int, sprache: str) -> tuple[list[str], list[int]]:
+    """Was die festen Regeln für die Zuordnung neuer Nachrichten zu Vorgängen vorschlagen (#418), je Vorschlag eine Zeile."""
+    t = lambda schluessel, **angaben: texte.text(sprache, schluessel, **angaben)  # noqa: E731
+    vorschlaege = speicher.vorgang_zuordnung_vorschlaege(unterhaltung, fuer_claude=True)
+    offen = speicher.vorgang_zuordnung_offen(unterhaltung, fuer_claude=True)
+    zeilen = ([t("konnektor.bewertung.zuordnung_offen", nachrichten=", ".join(str(n) for n in offen["nachrichten"]),
+                 vorgaenge="; ".join(f"{v['id']} „{_kopf(v['name'])}“" for v in offen["vorgaenge"]) or t("konnektor.keine"))]
+              if offen["nachrichten"] and offen["vorgaenge"] else [])
+    zeilen += [t("konnektor.bewertung.zuordnung_person", nachricht=g["nachricht"], vorgaenge=", ".join(str(v) for v in g["vorgaenge"]))
+               for g in offen["gleiche_person"]] if zeilen else []
+    zeilen += [t("konnektor.bewertung.zuordnung_regel", nachricht=v["nachricht"], vorgang=v["vorgang"]["id"], name=_kopf(v["vorgang"]["name"]),
+                 bezug=t("konnektor.zuordnung.bezug." + v["bezug"]), beleg=v["beleg"]) for v in vorschlaege]
+    return zeilen, list(dict.fromkeys(n for v in vorschlaege for n in (v["nachricht"], v["beleg"])))
+
+
 def bewertung_lesen(speicher: Speicher, e: dict, sprache: str) -> tuple[str, dict]:
     """Eine Unterhaltung zum Bewerten: Fakten aus festen Regeln, die geltende Bewertung (falls es eine gibt), dann die Nachrichten."""
     t = lambda schluessel, **angaben: texte.text(sprache, schluessel, **angaben)  # noqa: E731
@@ -482,6 +497,9 @@ def bewertung_lesen(speicher: Speicher, e: dict, sprache: str) -> tuple[str, dic
     if e.get("weiter") is None:  # die Vorgänge der Unterhaltung: Stand und jüngste Auszüge aus den weiteren Unterhaltungen (#417)
         vorgang, auszug = _vorgang_zeilen(speicher, e["unterhaltung"], sprache)
         zeilen += vorgang
+        regel, regel_nachrichten = _zuordnung_zeilen(speicher, e["unterhaltung"], sprache)
+        zeilen += regel
+        auszug["nachrichten"] = list(dict.fromkeys(auszug["nachrichten"] + regel_nachrichten))
         for k in ("unterhaltungen", "nachrichten", "personen"):
             geliefert[k] = list(dict.fromkeys(geliefert[k] + auszug[k]))
     if e.get("weiter") is None and geliefert["nachrichten"]:  # die Bewertung gilt nur für das, was gelesen wurde (#292)
@@ -741,6 +759,11 @@ def vorgang_anlegen(speicher: Speicher, e: dict, sprache: str) -> tuple[str, dic
     return texte.text(sprache, "konnektor.vorgang.angelegt", nummer=v["id"]), {"nachrichten": v["belege"]}
 
 
+def vorgang_zuordnen(speicher: Speicher, e: dict, sprache: str) -> tuple[str, dict]:
+    z = speicher.vorgang_zuordnen(e["vorgang"], e["nachricht"], e["belege"], e["grund"])
+    return texte.text(sprache, "konnektor.zuordnung.geschrieben", nachricht=z["nachricht"], vorgang=z["vorgang"]), {"nachrichten": z["belege"]}
+
+
 BELEGE_JE_VORGANG = 3  # so viele Belegnummern nennt vorgaenge_doppelte_lesen je Vorgang
 
 
@@ -861,6 +884,8 @@ WERKZEUGE = {
         "nachricht": _NUMMER, "text": _TEXT, "person": _NUMMER, "vorgang": _NUMMER}, ("nachricht", "text")), extrakt_schreiben),
     "vorgang_anlegen": Werkzeug("konnektor.werkzeug.vorgang_anlegen", _schema({"name": _TEXT, "belege": _BELEGE, "anlass": _TEXT},
                                                                               ("name", "belege")), vorgang_anlegen),
+    "vorgang_zuordnen": Werkzeug("konnektor.werkzeug.vorgang_zuordnen", _schema({
+        "vorgang": _NUMMER, "nachricht": _NUMMER, "grund": _TEXT, "belege": _BELEGE}, ("vorgang", "nachricht", "grund", "belege")), vorgang_zuordnen),
     "akte_schreiben": Werkzeug("konnektor.werkzeug.akte_schreiben", _schema({
         "art": _AKTE_ART, "gegenstand": _NUMMER, "text": _TEXT, "belege": _BELEGE_ODER_HINWEIS, "hinweis": _NUMMER},
         ("art", "gegenstand", "text", "belege")), akte_schreiben),
