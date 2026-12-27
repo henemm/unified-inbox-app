@@ -3865,7 +3865,8 @@ function seiteEinstellungen() {
 // Zustand eines Vorgangs (#420): du, andere, ruht, erledigt; ohne Zustand (alter Stand) zählt er wie „du“.
 const zustandVon = (v) => v.zustand?.zustand ?? (v.stand === 'erledigt' ? 'erledigt' : 'du');
 // „Heute dran“: du bist dran und keine offene Frage „Erledigt?“ (die steht unter „Stimmt das noch?“).
-const heuteDran = (v) => zustandVon(v) === 'du' && !v.erledigt_frage;
+const nachfassenFaellig = (v) => zustandVon(v) === 'andere' && !v.erledigt_frage && !!v.nachfassen?.faellig;  // #422: Nachfassen ist fällig (Regel im Dienst)
+const heuteDran = (v) => (zustandVon(v) === 'du' && !v.erledigt_frage) || nachfassenFaellig(v);
 
 // Die Zahl an der Navigation: wie viele Vorgänge heute dran sind. Sie kommt nach dem Zeichnen.
 async function vorgaengeNeuZeigen(nav = document.querySelector('nav')) {
@@ -3899,16 +3900,32 @@ function zustandText(v) {
   return seitText(z.seit);
 }
 
+// „Nachfassen ab {Tag}“ unter „Andere sind dran“ (#422); ist es fällig, steht stattdessen die Marke „Nachfassen fällig“.
+const nachfassenAb = (v) => (zustandVon(v) === 'andere' && v.nachfassen && !v.nachfassen.faellig
+  ? fmt(t('web.vorgaenge.nachfassen_ab'), { tag: kurzTag(tagVon(v.nachfassen.ab)) }) : '');
+
+// „Entwurf ansehen“ und „Noch warten“ (#422), in der Zeile und in der Karte „Nächster Schritt“.
+function nachfassenKnoepfe(v, tun, klasse = 'knopf') {
+  const ansehen = v.entwurf && el('a', { class: [klasse, 'haupt'], href: belegAdresse(v.entwurf.nachricht, v.entwurf.unterhaltung), text: t('web.vorgaenge.entwurf_ansehen') });
+  const warten = el('button', { type: 'button', class: klasse, 'data-warten': '1', text: t('web.vorgaenge.noch_warten') });
+  warten.addEventListener('click', () => tun(warten, () => senden(`/api/vorgaenge/${v.id}/warten`, {})));
+  return [...(ansehen ? [ansehen] : []), warten];
+}
+
 function vorgangZeile(v, wahl, tun) {
   const frist = v.naechste_frist && fmt(t('web.vorgaenge.frist'), { text: v.naechste_frist.text, datum: kurzTag(tagVon(v.naechste_frist.datum)) });
   const zustand = zustandVon(v);
   const frage = v.erledigt_frage;
+  const faellig = nachfassenFaellig(v);
   const kopf = el('p', { class: 'kopf' }, el('b', { text: v.name }),
     ...(frage ? [el('span', { class: 'marke-gruen', text: t('web.vorgaenge.erledigt_frage') })]
-      : [...(v.neu > 0 ? [el('span', { class: 'marke-neu', text: fmt(t('web.vorgaenge.neu'), { n: v.neu }) })] : []),
+      : [...(faellig ? [el('span', { class: 'marke-nachfassen', text: t('web.vorgaenge.nachfassen_faellig') })] : []),
+        ...(v.neu > 0 ? [el('span', { class: 'marke-neu', text: fmt(t('web.vorgaenge.neu'), { n: v.neu }) })] : []),
         ...(frist ? [el('span', { class: 'marke-frist', text: frist })] : [])]));
   const unten = frage ? el('p', { class: 'nebenzeile' }, el('span', { 'aria-hidden': 'true', text: '✦ ' }), frage.grund)
-    : el('p', { class: 'nebenzeile' }, ...(zustand === 'du' ? [el('span', { class: 'marke', text: t('web.vorgaenge.zustand.du') }), ' '] : []), zustandText(v));
+    : el('p', { class: 'nebenzeile' }, ...(zustand === 'du' ? [el('span', { class: 'marke', text: t('web.vorgaenge.zustand.du') }), ' '] : []), zustandText(v),
+      ...(nachfassenAb(v) ? [' · ', nachfassenAb(v)] : []),
+      ...(v.entwurf && !faellig ? [' · ', el('span', { class: 'marke-entwurf', text: t('web.vorgaenge.entwurf_bereit') })] : []));
   const a = el('a', { class: 'vorgang-zeile', href: '#/vorgaenge/' + v.id }, kopf, unten);
   a.addEventListener('click', (ereignis) => {
     ereignis.preventDefault();
@@ -3924,6 +3941,9 @@ function vorgangZeile(v, wahl, tun) {
       return b;
     };
     li.append(el('div', { class: 'knoepfe' }, knopf('web.vorgaenge.ja_erledigt', ['haupt'], 'ja'), knopf('web.vorgaenge.noch_offen', [], 'offen')));
+  } else if (faellig) {
+    li.classList.add('mit-knoepfen');
+    li.append(el('div', { class: 'knoepfe' }, ...nachfassenKnoepfe(v, tun)));
   }
   return li;
 }
@@ -3935,7 +3955,7 @@ function vorgangGruppen(vorgaenge) {
   return [
     { art: 'heute', name: t('web.vorgaenge.heute_dran'), zeilen: vorgaenge.filter(heuteDran) },
     { art: 'frage', name: t('web.vorgaenge.stimmt_noch'), zeilen: vorgaenge.filter((v) => v.erledigt_frage && zustandVon(v) !== 'erledigt') },
-    { art: 'andere', name: t('web.vorgaenge.zustand.andere'), zeilen: von('andere') },
+    { art: 'andere', name: t('web.vorgaenge.zustand.andere'), zeilen: von('andere').filter((v) => !nachfassenFaellig(v)) },
     { art: 'ruht', name: t('web.vorgaenge.zustand.ruht'), zeilen: von('ruht'), zu: true },
     { art: 'erledigt', name: t('web.vorgaenge.erledigt'), zeilen: von('erledigt'), zu: true },
   ].filter((g) => g.zeilen.length);
@@ -4192,6 +4212,7 @@ function vorgangZustandKopf(v, neuLaden) {
   const zustand = zustandVon(v);
   const text = zustand === 'ruht' || (zustand === 'andere' && v.zustand?.bis) ? [t('web.vorgaenge.zustand.' + zustand), zustandText(v)]
     : [zustand === 'erledigt' ? t('web.vorgaenge.erledigt') : t('web.vorgaenge.zustand.' + zustand), ...(zustand === 'erledigt' ? [] : [zustandText(v)])];
+  if (nachfassenFaellig(v)) text.push(t('web.vorgaenge.nachfassen_faellig'));
   const frist = v.naechste_frist && zustand !== 'erledigt' ? fmt(t('web.vorgaenge.frist'), { text: v.naechste_frist.text, datum: kurzTag(tagVon(v.naechste_frist.datum)) }) : '';
   const waehlen = async (b, zustandNeu, bis) => {
     b.disabled = true;
@@ -4235,7 +4256,8 @@ function ruhenKnopf(v, waehlen, name, klasse = 'knapp') {
 
 // „✦ Nächster Schritt“ (#420): Claudes Satz zum Zustand, dazu der Entwurf, wenn einer bereitliegt, und „Ruhen lassen bis …“.
 function vorgangNaechsterSchritt(v, neuLaden) {
-  if (zustandVon(v) !== 'du' || !(v.zustand?.grund || v.entwurf)) return [];
+  const nachfassen = nachfassenFaellig(v);
+  if (!nachfassen && (zustandVon(v) !== 'du' || !(v.zustand?.grund || v.entwurf))) return [];
   const fehler = ort();
   const waehlen = async (b, zustand, bis) => {
     b.disabled = true;
@@ -4248,9 +4270,19 @@ function vorgangNaechsterSchritt(v, neuLaden) {
     }
   };
   const entwurf = v.entwurf && el('a', { class: ['knopf', 'haupt'], href: belegAdresse(v.entwurf.nachricht, v.entwurf.unterhaltung), text: t('web.vorgaenge.entwurf_ansehen') });
+  const warten = nachfassen && nachfassenKnoepfe({ ...v, entwurf: null }, async (b, ablauf) => {
+    b.disabled = true;
+    try {
+      await ablauf();
+      neuLaden();
+    } catch (e) {
+      fehler.fehler(e.meldung || t('web.fehler'));
+      b.disabled = false;
+    }
+  });
   return [el('section', { class: ['karte', 'naechster'], 'data-abschnitt': 'naechster' }, el('h2', { text: t('web.vorgaenge.naechster_schritt') }),
     ...(v.zustand.grund ? [el('p', { text: v.zustand.grund })] : []),
-    el('div', { class: 'knoepfe' }, ...(entwurf ? [entwurf] : []), ruhenKnopf(v, waehlen, t('web.vorgaenge.ruhen_bis'), 'knopf')), fehler)];
+    el('div', { class: 'knoepfe' }, ...(entwurf ? [entwurf] : []), ...(warten || []), ruhenKnopf(v, waehlen, t('web.vorgaenge.ruhen_bis'), 'knopf')), fehler)];
 }
 
 function vorgangDetail(v, menue, herausnehmen, neuLaden = () => {}) {

@@ -301,6 +301,17 @@ def zeitpunkt_lesen(wert) -> str:
     return f"{zeit.year:04d}-{zeit.month:02d}-{zeit.day:02d}T{zeit.hour:02d}:{zeit.minute:02d}:{zeit.second:02d}Z"
 
 
+def werktage_nach(tag: str, n: int) -> str:
+    """Der Tag `n` Werktage nach `tag` (JJJJ-MM-TT): Montag bis Freitag zählen, Samstag und Sonntag nicht. Feiertage kennt die Regel nicht
+    (#422: einfach und überall gleich; am Feiertag ist Nachfassen höchstens einen Tag früher fällig als nötig)."""
+    d = date.fromisoformat(tag)
+    while n > 0:
+        d += timedelta(days=1)
+        if d.weekday() < 5:
+            n -= 1
+    return d.isoformat()
+
+
 def tag_lesen(wert, code: str = "datum") -> str:
     """Datum als JJJJ-MM-TT prüfen und so zurückgeben."""
     try:
