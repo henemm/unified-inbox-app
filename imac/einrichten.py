@@ -44,8 +44,8 @@ def _schreiben(pfad: Path, inhalt: bytes, modus: int) -> None:
     os.chmod(pfad, modus)
 
 
-def _startskript(konfig: Path) -> bytes:
-    return (f"#!/bin/sh\nset -a\n. {shlex.quote(str(konfig))}\nset +a\ncd {shlex.quote(str(REPO))} || exit 1\n"
+def _startskript(konfig: Path, protokoll: Path) -> bytes:
+    return (f"#!/bin/sh\nexec >>{shlex.quote(str(protokoll))} 2>&1\nset -a\n. {shlex.quote(str(konfig))}\nset +a\ncd {shlex.quote(str(REPO))} || exit 1\n"
             f"exec {shlex.quote(sys.executable)} -m imac.imessage_schieber\n").encode()
 
 
@@ -61,6 +61,45 @@ def _angaben(umgebung, schluessel_abfragen: bool) -> tuple[str, str] | None:
     return adresse, schluessel
 
 
+_STARTER_C = r"""#include <signal.h>
+#include <stdlib.h>
+#include <sys/wait.h>
+#include <unistd.h>
+static pid_t kind;
+static void weiter(int s) { if (kind > 0) kill(kind, s); }
+int main(void) {
+    signal(SIGTERM, weiter); signal(SIGINT, weiter);
+    kind = fork();
+    if (kind == 0) { execl("/bin/sh", "sh", SKRIPT, (char *)0); _exit(127); }
+    int status = 0;
+    while (waitpid(kind, &status, 0) < 0) { }
+    return WIFEXITED(status) ? WEXITSTATUS(status) : 1;
+}
+"""
+
+
+def _starter_bauen(huelle: Path, skript_inhalt: bytes) -> None:
+    """Der Hauptprogramm-Eintrag der Hülle ist ein kleines übersetztes Programm, das das Startskript als Kindprozess
+    startet: macOS rechnet den Festplattenvollzugriff dem Prozess zu, der vom Startauftrag gestartet wird, also der Hülle
+    (ersetzte sich der Eintrag selbst durch Python, bekäme Python die Anfrage und die Freigabe der Hülle griffe nicht)."""
+    ziel = huelle / "Contents" / "MacOS" / "imessage"
+    drin = huelle / "Contents" / "Resources" / "start.sh"
+    ziel.parent.mkdir(parents=True, exist_ok=True)
+    _schreiben(drin, skript_inhalt, 0o755)
+    cc = shutil.which("cc") or shutil.which("clang")
+    if cc:
+        quelle = ziel.parent / "starter.c"
+        quelle.write_text(f'#define SKRIPT "{drin}"\n' + _STARTER_C)
+        ziel.unlink(missing_ok=True)
+        fertig = subprocess.run([cc, "-O1", "-o", str(ziel), str(quelle)], capture_output=True).returncode == 0
+        quelle.unlink(missing_ok=True)
+        if fertig:
+            if sys.platform == "darwin":
+                subprocess.run(["codesign", "--force", "--sign", "-", "--identifier", KENNUNG, str(huelle)], capture_output=True)
+            return
+    _schreiben(ziel, skript_inhalt, 0o755)  # ohne Übersetzer: Skript selbst (Freigabe greift dann ggf. nicht)
+
+
 def installieren(ziel: Path, umgebung, launchctl) -> int:
     angaben = _angaben(umgebung, True)
     if angaben is None:
@@ -74,7 +113,7 @@ def installieren(ziel: Path, umgebung, launchctl) -> int:
     info = {"CFBundleIdentifier": KENNUNG, "CFBundleName": "Unified Inbox iMessage", "CFBundleExecutable": "imessage",
             "CFBundlePackageType": "APPL", "CFBundleVersion": "1", "LSUIElement": True}
     _schreiben(p["huelle"] / "Contents" / "Info.plist", plistlib.dumps(info), 0o644)
-    _schreiben(p["skript"], _startskript(p["konfig"]), 0o755)
+    _starter_bauen(p["huelle"], _startskript(p["konfig"], p["protokoll"]))
     p["protokoll"].parent.mkdir(parents=True, exist_ok=True)
     auftrag = {"Label": KENNUNG, "ProgramArguments": [str(p["skript"])], "RunAtLoad": True, "KeepAlive": True,
                "StandardOutPath": str(p["protokoll"]), "StandardErrorPath": str(p["protokoll"])}
