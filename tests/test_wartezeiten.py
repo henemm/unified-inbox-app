@@ -150,7 +150,7 @@ def test_abhaken_gilt_nur_bis_zur_naechsten_eingehenden_nachricht(welt):
     assert ids(s.wartet_auf_mich(jetzt=JETZT)) == []  # nach meiner Antwort wartet ohnehin keiner auf mich
 
 
-def test_abhaken_nur_wo_jemand_auf_mich_wartet_und_nur_der_betreiber(welt):
+def test_abhaken_geht_ueberall_aber_nur_der_betreiber(welt):
     s, konto = welt
     eigene = mail(s, konto, "anna@beirat.example", "Passt?", zeit=vor(tage=3), ausgehend=True)
     eingehend = mail(s, konto, "bert@beirat.example", "Hallo", zeit=vor(tage=3))
@@ -162,10 +162,8 @@ def test_abhaken_nur_wo_jemand_auf_mich_wartet_und_nur_der_betreiber(welt):
     for wer in HANDELNDE:
         with fehler("nur_ich"):
             s.unterhaltung_erledigt(eingehend["unterhaltung"], True, wer=wer)
-    with fehler("erledigt_nicht_moeglich"):
-        s.unterhaltung_erledigt(eigene["unterhaltung"], True)  # die letzte Nachricht ist von mir
-    with fehler("erledigt_nicht_moeglich"):
-        s.unterhaltung_erledigt(gruppe, True)
+    assert s.unterhaltung_erledigt(eigene["unterhaltung"], True)["erledigt"] is True  # #448: auch wenn die letzte Nachricht von mir ist
+    assert s.unterhaltung_erledigt(gruppe, True)["erledigt"] is True  # und in einer Gruppe
     with fehler("unbekannt"):
         s.unterhaltung_erledigt(999, True)
     with fehler("eingabe"):
@@ -228,7 +226,7 @@ async def test_adressen_markieren_und_abhaken(dienst):
     assert (await antwort.json())["unterhaltung"]["erledigt"] is False
     # Falsche Lage und falsche Eingaben
     assert (await client.post(f"/api/unterhaltungen/{eingehend}/wartend", json={"wartend": True}, headers=MIT)).status == 400
-    assert (await client.post(f"/api/unterhaltungen/{ausgehend}/erledigt", json={"erledigt": True}, headers=MIT)).status == 400
+    assert (await client.post(f"/api/unterhaltungen/{ausgehend}/erledigt", json={"erledigt": True}, headers=MIT)).status == 200  # #448
     assert (await client.post(f"/api/unterhaltungen/{ausgehend}/wartend", json={}, headers=MIT)).status == 400
     assert (await client.post(f"/api/unterhaltungen/{ausgehend}/wartend", json={"wartend": True, "x": 1}, headers=MIT)).status == 400
     assert (await client.post(f"/api/unterhaltungen/{ausgehend}/wartend", json={"wartend": "ja"}, headers=MIT)).status == 400

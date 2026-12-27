@@ -359,7 +359,9 @@ function zeileMitDoch(u, liste, festlegen, neuLaden) {
     zeilenOrt.erledigt(fmt(t('web.eingang.doch_hinweis'), { name: nameVon(wer) }), { text: t('web.eingang.zuruecknehmen'),
       tun: async () => { if (await festlegen(u, zeilenOrt, h)) neuLaden(); } });
   });
-  li.append(doch, zeilenOrt);
+  const erledigt = el('button', { type: 'button', class: 'knapp', 'data-art': 'erledigt', text: t('web.handgriff.erledigt') });
+  erledigt.addEventListener('click', () => li.handgriff('erledigt'));
+  li.append(erledigt, doch, zeilenOrt);
   return li;
 }
 
@@ -392,7 +394,7 @@ function hinweisLeeren() {
 }
 
 // Der Hinweis „Erledigt · Name“ mit „Rückgängig“; `nachher` stellt nach dem Zurücknehmen die Ansicht wieder her.
-function hinweisZeigen(h, u, nachher, zurueck = null) {
+function hinweisZeigen(h, u, nachher, zurueck = null, satz = null) {
   const stelle = document.querySelector('.handgriff-hinweis');
   if (!stelle) return;
   clearTimeout(handgriffStand.uhr);
@@ -400,7 +402,7 @@ function hinweisZeigen(h, u, nachher, zurueck = null) {
   const knopf = el('button', { type: 'button', class: 'link', text: t('web.handgriff.rueckgaengig') });
   knopf.addEventListener('click', rueckgaengig);
   const wann = h.bis ? wannText(h.bis) : '';
-  const teile = [el('span', { class: 'text', text: fmt(t('web.handgriff.hinweis_' + h.art), { name: absender(u), wann }) }), knopf];
+  const teile = [el('span', { class: 'text', text: satz ?? fmt(t('web.handgriff.hinweis_' + h.art), { name: absender(u), wann }) }), knopf];
   if (h.regel_angebot) {
     const regel = el('button', { type: 'button', class: 'regel-knopf', text: t('web.handgriff.immer_absender') });
     regel.addEventListener('click', () => regelAnlegen(h, u));
@@ -754,6 +756,24 @@ function sammelZeile(b, name, oeffnen) {
   return knopf;
 }
 
+// Zeile unten in „Gesammelt“ (#448): Titel, Namen und Zahl; ein Tipp öffnet den Bereich.
+function gesammeltZeile(name, titel, g, oeffnen) {
+  const knopf = el('button', { type: 'button', class: 'sammel', 'data-bereich': name },
+    el('span', { class: 'inhalt' }, el('b', { text: titel }), el('span', { class: 'namen', text: absenderNamen(g.unterhaltungen) })),
+    el('span', { class: 'anzahl', text: String(g.zahl) }));
+  knopf.addEventListener('click', () => oeffnen(name));
+  return knopf;
+}
+
+// Ganz am Ende beider Ansichten (#448): Rundschreiben und Werbung, Erledigt und Später.
+function gesammeltBlock(b, oeffnen) {
+  const zeilen = [];
+  if (b.ordnung.sammel.zahl) zeilen.push(gesammeltZeile('sammel', t('web.eingang.gruppe_sammel'), b.ordnung.sammel, oeffnen));
+  if (b.erledigt?.zahl) zeilen.push(gesammeltZeile('erledigt', t('web.eingang.gruppe_erledigt'), b.erledigt, oeffnen));
+  if (b.spaeter?.zahl) zeilen.push(sammelZeile(b, 'spaeter', oeffnen));
+  return zeilen.length ? [ueberschrift(t('web.eingang.gesammelt')), ...zeilen] : [];
+}
+
 // Gleichartige Unterhaltungen desselben Absenders stehen gebündelt: die neueste als Zeile, die übrigen aufklappbar.
 function buendelListe(liste, festlegen, neu) {
   const ul = el('ul', { class: 'eingang' });
@@ -816,9 +836,9 @@ function uebersichtNachDringlichkeit(b, oeffnen) {
   };
   gruppe('braucht_dich');
   gruppe('antworten');
-  for (const name of ['zur_kenntnis', 'sammel']) if (b.ordnung[name].zahl) teile.push(sammelSatz(b, name, oeffnen));
+  if (b.ordnung.zur_kenntnis.zahl) teile.push(sammelSatz(b, 'zur_kenntnis', oeffnen));
   gruppe('uebrige');
-  if (b.spaeter?.zahl) teile.push(ueberschrift(t('web.eingang.gesammelt')), sammelZeile(b, 'spaeter', oeffnen));
+  teile.push(...gesammeltBlock(b, oeffnen));
   return teile.length ? teile : [leerstelle(t('web.eingang.leer'))];
 }
 
@@ -831,7 +851,7 @@ function uebersichtNeueste(b, oeffnen) {
     mehr.addEventListener('click', () => oeffnen('neueste'));
     teile.push(mehr);
   }
-  if (b.spaeter?.zahl) teile.push(ueberschrift(t('web.eingang.gesammelt')), sammelZeile(b, 'spaeter', oeffnen));
+  teile.push(...gesammeltBlock(b, oeffnen));
   return teile.length ? teile : [leerstelle(t('web.eingang.leer'))];
 }
 
@@ -861,12 +881,61 @@ function uebersicht(b, oeffnen, ansicht = 'neueste') {
   return teile.length ? teile : [leerstelle(t('web.eingang.leer'))];
 }
 
+// „Alle abhaken“ in der geöffneten Sammelzeile: jede Unterhaltung wird abgehakt; ein Hinweis nimmt alle zusammen zurück.
+function alleAbhakenKnopf(liste, neu) {
+  const knopf = el('button', { type: 'button', class: 'knapp voll alle-abhaken', text: t('web.eingang.alle_abhaken') });
+  const stelle = ort();
+  knopf.addEventListener('click', async () => {
+    knopf.disabled = true;
+    stelle.leeren();
+    const gesetzt = [];
+    for (const u of liste) {
+      try { gesetzt.push((await senden(`/api/unterhaltungen/${u.id}/handgriff`, { art: 'erledigt' })).handgriff); } catch { /* der Rest wird trotzdem abgehakt */ }
+    }
+    if (!gesetzt.length) { knopf.disabled = false; stelle.fehler(t('web.fehler')); return; }
+    hinweisZeigen(gesetzt[0], liste[0], neu, async () => { for (const h of gesetzt) await senden(`/api/handgriffe/${h.id}/zurueck`, {}); },
+      fmt(t('web.eingang.alle_abgehakt'), { n: gesetzt.length }));
+    neu();
+  });
+  return el('div', { class: 'alle-abhaken-ort' }, knopf, stelle);
+}
+
+// Der Bereich „Erledigt“ (#448): abgehakte Unterhaltungen mit „Zurückholen“.
+function erledigtOffen(b, zurueckKnopf, neu) {
+  const g = b.erledigt ?? { zahl: 0, unterhaltungen: [] };
+  const teile = [zurueckKnopf, el('h2', { class: 'bereich-titel', tabindex: '-1', text: t('web.eingang.gruppe_erledigt') }),
+    el('p', { class: 'klein', text: t('web.eingang.erledigt_erklaerung') })];
+  const ul = el('ul', { class: 'eingang' });
+  for (const u of g.unterhaltungen) {
+    const li = zeile(u);
+    const fehler = ort();
+    const holen = el('button', { type: 'button', class: 'knapp', 'data-art': 'zurueckholen', text: t('web.eingang.zurueckholen') });
+    holen.addEventListener('click', async () => {
+      holen.disabled = true;
+      try {
+        await senden(`/api/unterhaltungen/${u.id}/erledigt`, { erledigt: false });
+        neu();
+      } catch (f) {
+        holen.disabled = false;
+        fehler.fehler(f.meldung || t('web.fehler'));
+      }
+    });
+    li.append(holen, fehler);
+    ul.append(li);
+  }
+  teile.push(ul);
+  if (!g.zahl) teile.push(leerstelle(t('web.eingang.erledigt_leer')));
+  return teile;
+}
+
 function bereichOffen(b, name, zurueck, festlegen, neu) {
   const knopf = el('button', { type: 'button', class: 'bereich-zurueck', text: '‹ ' + t('web.eingang.zurueck') });
   knopf.addEventListener('click', zurueck);
+  if (name === 'erledigt') return erledigtOffen(b, knopf, neu);
   const nachDringlichkeit = ORDNUNG.includes(name);
   const titel = nachDringlichkeit ? t(name === 'neueste' ? 'web.eingang.ansicht_neueste' : 'web.eingang.gruppe_' + name) : t('web.eingang.bereich_' + name);
   const teile = [knopf, el('h2', { class: 'bereich-titel', tabindex: '-1', text: titel })];
+  if (name === 'sammel' && b.ordnung?.sammel.zahl) teile.push(alleAbhakenKnopf(b.ordnung.sammel.unterhaltungen, neu));
   if (nachDringlichkeit) {
     const g = b.ordnung?.[name] ?? { zahl: 0, unterhaltungen: [] };
     teile.push(name === 'sammel' ? buendelListe(g.unterhaltungen, festlegen, neu) : el('ul', { class: 'eingang' }, ...g.unterhaltungen.map(zeile)));

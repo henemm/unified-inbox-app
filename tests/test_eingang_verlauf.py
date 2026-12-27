@@ -14,7 +14,7 @@ from inbox.regeln import Fehler
 from test_eingangslauf import JETZT_S, neue_nachricht, zeit
 from test_personenverlauf import _faeden
 
-BEREICHE = ("wartet", "persoenlich_neu", "rundschreiben", "spaeter")
+BEREICHE = ("wartet", "persoenlich_neu", "rundschreiben", "spaeter", "erledigt")
 
 
 @pytest.fixture
@@ -143,12 +143,13 @@ def test_erledigt_an_der_zeile_gilt_fuer_den_verlauf_und_rueckgaengig_holt_es_zu
     assert zeile in _wartet(speicher)
 
 
-def test_erledigt_ohne_wartende_nachricht_bleibt_ein_fehler(jonas):
+def test_erledigt_geht_auch_ohne_wartende_nachricht(jonas):  # #448: jede Unterhaltung lässt sich abhaken
     speicher, _, f = jonas
-    with pytest.raises(Fehler) as fehler:
-        speicher.handgriff("erledigt", f["protokoll"])  # die neueste Nachricht des Verlaufs ist meine
-    assert fehler.value.code == "erledigt_nicht_moeglich"
-    assert speicher.handgriffe()["handgriffe"] == []
+    speicher.handgriff("erledigt", f["protokoll"])  # die neueste Nachricht des Verlaufs ist meine
+    zeile = speicher.verlauf_vertreter(f["protokoll"])
+    b = speicher.bereiche(anzahl=200, jetzt=JETZT_S)
+    assert zeile in [u["id"] for u in b["erledigt"]["unterhaltungen"]]
+    assert all(zeile not in [u["id"] for u in b[name]["unterhaltungen"]] for name in BEREICHE[:-1])  # nicht mehr oben
 
 
 def test_spaeter_an_der_zeile_stellt_den_verlauf_zurueck_bis_etwas_neues_kommt(jonas):

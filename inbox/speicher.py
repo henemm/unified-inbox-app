@@ -5469,7 +5469,7 @@ class Speicher:
         spalten = ((_BEREICH_SPALTEN_MARKE if self._handgriffe else _BEREICH_SPALTEN)
                    + (_REGEL_SPALTE if self._absender_regeln else ", 0 AS regel_bereich"))
         sql = sql.replace(" FROM unterhaltungen u ", spalten + " FROM unterhaltungen u ", 1)
-        teile = {name: [] for name in ("wartet", "persoenlich_neu", "braucht_dich", "nichts_zu_tun", "rundschreiben")}
+        teile = {name: [] for name in ("wartet", "persoenlich_neu", "braucht_dich", "nichts_zu_tun", "rundschreiben", "erledigt")}
         spaeter = []  # Zurückgestellte (#206): nur hier, nach bis aufsteigend
         merk = {}  # eine Zeile je Verlauf (#382): die Unterhaltung mit der neuesten Nachricht vertritt ihn
         for z in self.db.execute(sql + " ORDER BY u.letzte_zeit DESC, u.id DESC", werte).fetchall():
@@ -5479,6 +5479,8 @@ class Speicher:
             marke = self._spaeter_marke(z["id"], jetzt)
             if marke and not marke["wieder_da"]:
                 spaeter.append((marke["bis"], z["id"], z))
+            elif not fuer_claude and self._abgehakt(z["id"]):
+                teile["erledigt"].append(z)  # abgehakt (#448): steht nicht mehr oben, bis eine neue Nachricht kommt
             else:
                 teile[self._bereich(z, jetzt, ids)].append(z)
         teile["spaeter"] = [z for *_, z in sorted(spaeter, key=lambda e: e[:2])]
@@ -5496,7 +5498,8 @@ class Speicher:
                 "meldungen": {"zahl": len(teile["braucht_dich"]) + len(teile["nichts_zu_tun"]), "braucht_dich": braucht_dich,
                               "nichts_zu_tun": abschnitt("nichts_zu_tun")},
                 "rundschreiben": {"zahl": len(teile["rundschreiben"]), "unterhaltungen": abschnitt("rundschreiben")},
-                "fehler": braucht_dich, "spaeter": {"zahl": len(teile["spaeter"]), "unterhaltungen": abschnitt("spaeter")}}
+                "fehler": braucht_dich, "spaeter": {"zahl": len(teile["spaeter"]), "unterhaltungen": abschnitt("spaeter")},
+                "erledigt": {"zahl": len(teile["erledigt"]), "unterhaltungen": abschnitt("erledigt")}}
 
     _ORDNUNG_CLAUDE = {"wartet_auf_dich": "braucht_dich", "antwort_auf_dich": "antworten", "zur_kenntnis": "zur_kenntnis",
                        "rundschreiben": "sammel", "meldung": "sammel", "meldung_braucht_dich": "meldung"}
@@ -5505,7 +5508,9 @@ class Speicher:
     def _betreiber_persoenlich(self, z) -> bool:
         """Hat der Betreiber den Absender als persönlich festgelegt („Doch persönlich“)? Claudes Einschätzung als Rundschreiben oder
         Meldung überstimmt das nicht."""
-        return self._persoenlich_grund(z) == "absender"
+        if self._persoenlich_grund(z) == "absender":
+            return True
+        return z["art"] == "direkt" and bool(self.db.execute("SELECT" + _FESTGELEGT.replace("u.id", "?"), (z["id"],)).fetchone()[0])
 
     def _ordnung(self, teile: dict, jetzt: str, anzahl: int, fuer_claude: bool) -> dict:
         """Der Eingang nach Dringlichkeit (#293, Entwurf A): {meldung, braucht_dich, antworten, zur_kenntnis, sammel, uebrige},
@@ -5522,16 +5527,16 @@ class Speicher:
                     ziel = "sammel"  # Erledigt an einer Meldung: sie steht nicht mehr unter „Braucht dich“ (#360)
                 werbung = False
                 if b and ziel == "sammel" and name in ("wartet", "persoenlich_neu"):
-                    if b["einschaetzung"] == "rundschreiben" and z["art"] == "direkt":
-                        ziel, werbung = self._ORDNUNG_REGELN[name], True  # direkte Nachricht: nie in der Sammelzeile, Marke „Werbung laut Claude“ (#357)
-                    elif self._betreiber_persoenlich(z):
+                    if self._betreiber_persoenlich(z):
                         ziel = self._ORDNUNG_REGELN[name]  # der Betreiber hat entschieden: bleibt persönlich
+                    elif b["einschaetzung"] == "rundschreiben" and z["art"] == "direkt":
+                        werbung = True  # Werbung laut Claude (#448): in der Sammelzeile, mit Marke; „Doch persönlich“ holt sie zurück
                 wichtig = not fuer_claude and bool(self._wichtig(z["id"]) or (b and b["wichtig"]))
                 gruppen[ziel].append((z, b, name, wichtig, werbung))
         ergebnis = {}
-        # „Neueste zuerst“ (#357): alles in einer Liste streng nach Zeit, die Einordnung als Marke an der Zeile (`einordnung`,
+        # „Neueste zuerst“ (#357): alles außer der Sammelzeile (#448) in einer Liste streng nach Zeit, die Einordnung als Marke an der Zeile (`einordnung`,
         # `wichtig_claude`); die Gruppen unten bleiben die Ansicht nach Dringlichkeit.
-        alle = sorted(((z, b, name, w, ziel, wb) for ziel, es in gruppen.items() for z, b, name, w, wb in es),
+        alle = sorted(((z, b, name, w, ziel, wb) for ziel, es in gruppen.items() if ziel != "sammel" for z, b, name, w, wb in es),
                       key=lambda e: (e[0]["letzte_zeit"], e[0]["id"]), reverse=True)
         ergebnis["neueste"] = {"zahl": len(alle), "unterhaltungen": [
             self._unterhaltung_aus(z, fuer_claude, jetzt) | {"wartet_auf_dich": name == "wartet"}
@@ -5708,14 +5713,16 @@ class Speicher:
         return self.unterhaltung(u["id"])
 
     def unterhaltung_erledigt(self, unterhaltung_id: int, erledigt: bool, wer: str = "ich") -> dict:
-        """Hakt „Wartet auf dich“ von Hand ab (oder nimmt das zurück). Geht nur, wenn die letzte Nachricht einer persönlichen
-        Unterhaltung oder Meldung eingehend ist; bei einer Meldung nur mit automatischen Nachrichten gilt die letzte überhaupt, und
-        sie steht dann nicht mehr unter „Braucht dich“ (#360). Die nächste eingehende Nachricht hebt das Abhaken von selbst auf."""
+        """Hakt eine Unterhaltung von Hand ab (oder nimmt das zurück), gleich welcher Art und Richtung der letzten Nachricht (#448).
+        Sie steht danach nicht mehr oben, sondern im Bereich „Erledigt“; bei einer Unterhaltung nur mit automatischen Nachrichten
+        gilt die letzte überhaupt (#360). Jede neue Nachricht hebt das Abhaken von selbst auf."""
         self._nur_ich(wer)
         erledigt = bool(_wahr(erledigt))
         with self._schreiben():
             u = self._unterhaltung_zeile(unterhaltung_id, False)
-            if self._erledigt_aendern(u, erledigt, wer):  # protokolliert selbst; Zurücknehmen ist das Rückgängig (#192)
+            alle = self._verlauf_von(u, False, {})[1]  # die Zeile des Eingangs steht für den ganzen Verlauf (#382): alle gemeinsam
+            geaendert = [self._erledigt_aendern(self._unterhaltung_zeile(i, False), erledigt, wer) for i in [u["id"]] + [i for i in alle if i != u["id"]]]
+            if any(geaendert):  # protokolliert selbst; Zurücknehmen ist das Rückgängig (#192)
                 if erledigt:
                     self._von_hand("erledigt", None, unterhaltung=u["id"])
                 else:
@@ -5728,8 +5735,6 @@ class Speicher:
         letzte = self._bezug(u["id"])
         gilt = self._erledigt(u["id"], letzte["id"])
         if erledigt and not gilt:
-            if u["art"] not in ("direkt", "automatisch", "an_mich") or letzte["richtung"] != "eingehend":
-                raise Fehler("erledigt_nicht_moeglich")
             db.execute("INSERT OR REPLACE INTO erledigt (unterhaltung_id, nachricht_id, am, wer) VALUES (?, ?, ?, ?)",
                        (u["id"], letzte["id"], _jetzt(), wer))
         elif not erledigt and gilt:
@@ -5834,10 +5839,6 @@ class Speicher:
             # zulässt (eine, in der er nicht geht, bleibt außen vor); die genannte kommt zuerst, ihr Eintrag kommt zurück.
             vertreter, alle = self._verlauf_von(u, False, {})
             ziele = [u["id"]] + [i for i in alle if i != u["id"]]
-            if art == "erledigt" and len(alle) > 1:  # abhaken geht nur, was als Verlauf wirklich wartet: die neueste zählende ist eingehend
-                letzte = self._letzte_zaehlende(vertreter, alle)
-                if letzte is None or letzte["richtung"] != "eingehend":
-                    raise Fehler("erledigt_nicht_moeglich")
             zeit, ergebnis, erster = _jetzt(), None, None
             for nummer in ziele:
                 db.execute("SAVEPOINT handgriff")
