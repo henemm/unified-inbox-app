@@ -150,3 +150,23 @@ def test_texte_der_antworten_wortlich_und_nur_im_katalog():
         # Sichtbarer Text steht nie in app.js (kurze Wörter wie „An“ prüft nur der Katalog).
         if len(wortlaut) > 8:
             assert wortlaut not in app and en[schluessel] not in app, schluessel
+
+
+# #350 (Variante b, PO 27.12.2026): Texte des Entwurfs für Chat-Kanäle, wörtlich wie im Issue festgehalten.
+ENTWURF_CHAT = {
+    "web.entwurf.kopieren": "Kopieren",
+    "web.entwurf.kopieren_oeffnen": "Kopieren und {kanal} öffnen",
+    "web.entwurf.kopiert": "Kopiert.",
+    "web.entwurf.chat_hinweis": "Zum Kopieren: Über {kanal} sendet Claude nicht. Text kopieren und dort selbst einfügen.",
+}
+
+
+def test_texte_des_chat_entwurfs_wortlich_und_nur_im_katalog():
+    de, en = texte.KATALOGE["de"], texte.KATALOGE["en"]
+    app = re.sub(r"^\s*//.*$", "", (PAKET / "oberflaeche" / "app.js").read_text(encoding="utf-8"), flags=re.M)
+    assert {s for s in de if s.startswith("web.entwurf.")} == set(ENTWURF_CHAT)
+    for schluessel, wortlaut in ENTWURF_CHAT.items():
+        assert de.get(schluessel) == wortlaut, schluessel
+        assert schluessel in en and en[schluessel].strip() and platzhalter(en[schluessel]) == platzhalter(wortlaut), schluessel
+        if len(wortlaut) > 8:
+            assert wortlaut not in app and en[schluessel] not in app, schluessel

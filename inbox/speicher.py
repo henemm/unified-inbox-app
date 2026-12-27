@@ -3137,10 +3137,12 @@ class Speicher:
                         " AND e.kennung_id = ?)"), z["absender_id"]
         sql = ("SELECT n.id, n.zeit, n.betreff, n.text, n.unterhaltung_id FROM nachrichten n"
                " JOIN unterhaltungen u ON u.id = n.unterhaltung_id JOIN konten k ON k.id = u.konto_id"
-               " WHERE n.richtung = 'ausgehend' AND k.kanal = 'mail' AND n.text != '' AND n.zeit < ?" + an + claude
+               # derselbe Kanal wie die Nachricht: bei einem Chat zählen frühere Chat-Nachrichten, bei einer Mail frühere Mails (#350)
+               " WHERE n.richtung = 'ausgehend' AND k.kanal = (SELECT k2.kanal FROM nachrichten m JOIN konten k2 ON k2.id = m.konto_id WHERE m.id = ?)"
+               " AND n.text != '' AND n.zeit < ?" + an + claude
                + " ORDER BY n.zeit DESC, n.id DESC LIMIT ?")
         return [{"id": r["id"], "zeit": r["zeit"], "betreff": r["betreff"], "text": r["text"], "unterhaltung": r["unterhaltung_id"]}
-                for r in self.db.execute(sql, (z["zeit"], wert, anzahl))]
+                for r in self.db.execute(sql, (z["id"], z["zeit"], wert, anzahl))]
 
     def _stil_ermittelt(self, person: int | None, fuer_claude: bool) -> dict:
         """Das ermittelte Profil frisch aus den Mails: {merkmal: (wert, mails, zuletzt)}."""
@@ -5536,8 +5538,8 @@ class Speicher:
 
     def entwurf_nachholen_offen(self, jetzt: str, anzahl: int) -> list[dict]:
         """Mails, für die der Eingangslauf nachträglich einen Entwurf anlegen soll, neueste zuerst: die geltende Bewertung sagt
-        „du bist am Zug“ und deckt die Nachrichten der Unterhaltung ab, die jüngste eingehende (nach Zeitpunkt) ist eine Mail ohne spätere eigene Antwort einer
-        persönlichen Unterhaltung (kein Chat, kein automatischer Absender) und Claude darf sie sehen; es gibt noch keinen Entwurf von
+        „du bist am Zug“ und deckt die Nachrichten der Unterhaltung ab, die jüngste eingehende (nach Zeitpunkt) ist eine Mail oder Chat-Nachricht ohne spätere eigene Antwort einer
+        persönlichen Unterhaltung (keine Gruppe, kein automatischer Absender; #350) und Claude darf sie sehen; es gibt noch keinen Entwurf von
         Claude dazu (auch keinen verworfenen: was der Betreiber verwarf, legt Claude nicht neu an). Mails, die zuletzt versucht
         wurden (Abstand) oder die Höchstzahl der Versuche erreicht haben, fehlen. Höchstens `anzahl`, und nie mehr, als das
         Tageslimit über der Reserve für neue Post noch frei lässt. Je Eintrag {unterhaltung, nachricht}. Keine Neubewertung."""
@@ -5550,7 +5552,7 @@ class Speicher:
                " JOIN nachrichten n ON n.id = (SELECT id FROM nachrichten WHERE unterhaltung_id = u.id AND richtung = 'eingehend'"
                " ORDER BY zeit DESC, id DESC LIMIT 1)"
                " LEFT JOIN kennungen kn ON kn.id = n.absender_id"
-               " WHERE b.stand = 'gilt' AND json_extract(b.antwort, '$.am_zug') = 'du' AND u.art = 'direkt' AND k.kanal = 'mail'"
+               " WHERE b.stand = 'gilt' AND json_extract(b.antwort, '$.am_zug') = 'du' AND u.art = 'direkt'"
                " AND b.bis_nachricht >= (SELECT MAX(id) FROM nachrichten WHERE unterhaltung_id = u.id)"
                " AND NOT EXISTS (SELECT 1 FROM nachrichten a WHERE a.unterhaltung_id = u.id AND a.richtung = 'ausgehend' AND a.zeit > n.zeit)"
                " AND NOT EXISTS (SELECT 1 FROM entwuerfe e WHERE e.nachricht_id = n.id AND e.herkunft = 'claude')" + _FUER_CLAUDE +

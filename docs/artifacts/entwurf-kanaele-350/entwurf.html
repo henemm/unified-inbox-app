@@ -1,0 +1,86 @@
+<!DOCTYPE html><html lang="de"><head><meta charset="utf-8"><title>Entwurf #350 Entwurf für Chat-Kanäle</title><style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:#d9ddd6;font:15px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif;color:#1A2521;padding:24px}
+.frame{background:#F2F4F0;overflow:hidden;position:relative;margin:0 0 40px;box-shadow:0 2px 10px rgba(0,0,0,.12)}
+.rechner{width:1280px;height:860px;display:grid;grid-template-columns:244px 452px 1fr}
+.rechner.zwei{grid-template-columns:244px 1fr}
+.handy{width:390px;height:844px;padding:0 0 80px}
+.titelzeile{font:600 13px system-ui;color:#4C5752;margin:0 0 8px}
+nav.seite{margin:12px;background:rgba(255,255,255,.74);border:1px solid rgba(26,37,33,.11);border-radius:22px;padding:18px 10px;box-shadow:0 10px 30px rgba(26,37,33,.16)}
+nav.seite a{display:flex;gap:12px;align-items:center;padding:10px 14px;border-radius:12px;color:#4C5752;font-weight:600;font-size:15px;text-decoration:none}
+nav.seite a.an{color:#1F6F5B;background:#dce8e3}
+nav.seite .neu{font-size:11px;color:#fff;background:#1F6F5B;border-radius:8px;padding:1px 6px;margin-left:auto}
+.spalte{padding:28px 20px 0;overflow:hidden;border-right:1px solid #D3D9D0}
+.detail{padding:28px 28px 0;overflow:hidden}
+h1{font-size:27px;font-weight:700;margin:0 0 14px}
+h2{font-size:22px;font-weight:700;margin:0 0 6px}
+h3{font-size:14px;font-weight:700;color:#4C5752;margin:18px 2px 8px;display:flex;justify-content:space-between}
+ul{list-style:none}
+.zeile{background:#fff;border:1px solid #D3D9D0;border-radius:14px;padding:10px 12px;margin:0 0 8px;display:grid;grid-template-columns:46px 1fr auto;gap:2px 10px}
+.zeile.an{border:2px solid #1F6F5B;background:#f7fbf9}
+.kachel{grid-row:span 3;width:46px;height:42px;border-radius:10px;background:#E3EFEA;color:#1F6F5B;font:700 13px system-ui;display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1.1}
+.kachel small{font-size:9px;font-weight:600}
+.wer{font-weight:700}
+.zeit{font-size:12px;color:#4C5752}
+.kurz{grid-column:2/4;font-size:14.5px}
+.kurz:before{content:"✦ ";color:#1F6F5B}
+.regel .kurz:before{content:""}
+.marken{grid-column:2/4;display:flex;flex-wrap:wrap;gap:5px;margin-top:3px}
+.m{font-size:12px;font-weight:600;border-radius:8px;padding:1px 7px;background:#E3EFEA;color:#1F6F5B}
+.m.du{background:#fbe9c8;color:#7a4b00}
+.m.frist{background:#f6dfda;color:#A1260F}
+.m.ok{background:#eef1ec;color:#4C5752}
+.m.vg{background:#fff;border:1px solid #b9cdc4;color:#1F6F5B}
+.herkunft{grid-column:2/4;font-size:11.5px;color:#4C5752}
+.zu{background:#fff;border:1px dashed #b9c2bc;border-radius:14px;padding:10px 12px;font-size:14px;color:#4C5752;margin-bottom:8px}
+.zu b{color:#1A2521}
+.alarm{background:#f6e2dd;color:#7d1d0b;border-radius:12px;padding:8px 12px;margin:0 0 6px;font-size:14px;font-weight:600}
+.alarm span{font-weight:400}
+.karte{background:#fff;border:1px solid #c9d6cf;border-radius:16px;padding:16px 18px;margin:14px 0;box-shadow:0 4px 14px rgba(26,37,33,.06)}
+.karte .kopf{font:700 13px system-ui;color:#1F6F5B;margin-bottom:8px}
+.karte dl{display:grid;grid-template-columns:120px 1fr;gap:6px 12px;font-size:14.5px}
+.karte dt{color:#4C5752}
+.karte .tipp{margin-top:10px;background:#E3EFEA;border-radius:10px;padding:8px 10px;font-size:13.5px}
+.knoepfe{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
+.k{border:1px solid #4C5752;border-radius:12px;padding:9px 14px;font-weight:600;font-size:14px;background:#fff;color:#1F6F5B}
+.k.p{background:#1F6F5B;color:#fff;border-color:#1F6F5B}
+.beleg{font-size:12px;color:#4C5752;margin-top:10px}
+.beleg a,.lnk{color:#1F6F5B;text-decoration:underline}
+.verlauf li{display:grid;grid-template-columns:46px 1fr;gap:10px;padding:10px 0;border-top:1px solid #D3D9D0;font-size:14px}
+.verlauf .k2{font-size:12px;color:#4C5752}
+.unter{font-size:13px;color:#4C5752;margin-bottom:2px}
+.akte{background:#fff;border:1px solid #D3D9D0;border-radius:16px;padding:16px 18px;margin:0 0 12px}
+.akte h4{font-size:13px;color:#4C5752;margin:0 0 6px}
+.akte p,.akte li{font-size:14.5px;margin-bottom:5px}
+.akte li:before{content:"• ";color:#1F6F5B}
+.n{font-size:11.5px;color:#1F6F5B;text-decoration:underline;margin-left:3px}
+.raster{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.vg-karte{background:#fff;border:1px solid #D3D9D0;border-radius:14px;padding:12px 14px;margin-bottom:8px}
+.vg-karte.an{border:2px solid #1F6F5B}
+.vg-karte .t{font-weight:700;display:flex;justify-content:space-between}
+.vg-karte .s{font-size:13.5px;color:#4C5752;margin-top:3px}
+.warn{background:#fbe9c8;color:#6b4300;border-radius:10px;padding:8px 10px;font-size:13.5px;margin:8px 0}
+.kopfh{padding:18px 16px 6px}
+.handy .inhalt{padding:0 12px}
+.leiste{position:absolute;left:12px;right:12px;bottom:14px;height:62px;border-radius:24px;background:rgba(255,255,255,.85);border:1px solid rgba(26,37,33,.11);box-shadow:0 10px 30px rgba(26,37,33,.16);display:flex;justify-content:space-around;align-items:center;font:600 10.5px system-ui;color:#4C5752}
+.leiste .an{color:#1F6F5B}
+.zurueck{color:#1F6F5B;font-weight:600;font-size:15px;margin:0 0 8px;display:block}
+.vgk{background:#fff;border:1px solid #D3D9D0;border-radius:16px;margin-bottom:10px;overflow:hidden}
+.vgk .vk{padding:10px 12px;background:#E3EFEA;display:flex;justify-content:space-between;font-weight:700;font-size:14.5px}
+.vgk .vk small{font-weight:600;color:#1F6F5B}
+.vgk .vs{padding:6px 12px 2px;font-size:13px;color:#4C5752}
+.vgk ul li{padding:8px 12px;border-top:1px solid #e3e7e1;font-size:14px}
+.vgk ul li b{font-size:13px}
+.beschr{font:13px system-ui;color:#4C5752;margin:0 0 6px}
+
+.entw{background:#f7fbf9;border:1px solid #b9cdc4;border-radius:12px;padding:12px 14px;margin-top:12px;font-size:14.5px}
+.entw .et{font:700 12.5px system-ui;color:#1F6F5B;margin-bottom:6px}
+.entw p{margin-bottom:6px}
+.entw .an{font-size:13px;background:#fbe9c8;color:#6b4300;border-radius:8px;padding:6px 9px;margin-top:6px}
+.m.bereit{background:#1F6F5B;color:#fff}
+.k.sec{border-color:#b9cdc4}
+.sub{font-size:12.5px;color:#4C5752;margin-top:6px}
+.zeit-eintrag{background:#fff;border:1px solid #D3D9D0;border-radius:14px;padding:12px 14px;margin:0 0 8px}
+.zeit-eintrag .t{font-weight:700}
+.titelzeile{margin-top:14px}
+</style></head><body><p class="titelzeile">Entwurf #350 – erfundene Daten (Robin Keller, Dienstag 12.01.2027). Gilt gleich für LinkedIn, WhatsApp, Signal und iMessage.</p><p class="titelzeile">Heute: LinkedIn-Anfrage „du bist dran“, aber kein Entwurf (der Entwurfsweg gilt nur für Mails)</p><section class="frame rechner" id="heute-rechner"><nav class="seite"><a class=""><span>☀</span>Today</a><a class="an"><span>▤</span>Inbox</a><a class=""><span>◆</span>Vorgänge</a><a class=""><span>▦</span>Meets</a><a class=""><span>◯</span>People</a><a class=""><span>⌕</span>Suche</a><a class=""><span>⚙</span>Setup</a></nav><div class="spalte"><h1>Inbox</h1><h3><span>Antworten auf deine Nachrichten</span><span>6</span></h3><ul><li class="zeile an"><div class="kachel">in<small>LinkedIn</small></div><div class="wer">Svenja Thal</div><div class="zeit">09:12</div><div class="kurz">Besetzt eine Projektleitung in Hamburg und fragt, ob du diese Woche Zeit für ein kurzes Gespräch hast.</div><div class="marken"><span class="m du">Anfrage · du bist dran</span></div></li><li class="zeile"><div class="kachel">W<small>WhatsApp</small></div><div class="wer">Jonas Albrecht</div><div class="zeit">06:52</div><div class="kurz">Mittwoch geht nicht; schlägt Do 14.01. um 8:30 auf der Baustelle vor.</div><div class="marken"><span class="m du">Absage · du bist dran</span></div></li></ul></div><div class="detail"><h2>Svenja Thal</h2><div class="unter"><span class="lnk">Svenja Thal</span> · LinkedIn · persönlich</div><div class="karte"><div class="kopf">✦ Claude: Anfrage per LinkedIn vom 12.01.</div><dl><dt>Beantwortet?</dt><dd>Nein – erste Nachricht.</dd><dt>Offen</dt><dd>Hast du diese Woche Zeit für ein kurzes Gespräch?</dd><dt>Am Zug</dt><dd><b>Du.</b></dd><dt>Nächster Schritt</dt><dd>Zu- oder absagen und einen Termin nennen.</dd></dl><div class="knoepfe"><span class="k p">Erledigt</span><span class="k">Später bis Do 14.01.</span><span class="k">Stimmt nicht</span></div><div class="beleg">Stützt sich auf: <a>Nachricht von Svenja Thal, 12.01. 09:12</a></div></div></div></section><p class="titelzeile">Entwurf, Variante 1 (Empfehlung): gleiche Karte wie bei Mails, Knopf „Kopieren“ statt „Entwurf prüfen und senden“; Marke „Entwurf liegt bereit“ in der Zeile</p><section class="frame rechner" id="v1-rechner"><nav class="seite"><a class=""><span>☀</span>Today</a><a class="an"><span>▤</span>Inbox</a><a class=""><span>◆</span>Vorgänge</a><a class=""><span>▦</span>Meets</a><a class=""><span>◯</span>People</a><a class=""><span>⌕</span>Suche</a><a class=""><span>⚙</span>Setup</a></nav><div class="spalte"><h1>Inbox</h1><h3><span>Antworten auf deine Nachrichten</span><span>6</span></h3><ul><li class="zeile an"><div class="kachel">in<small>LinkedIn</small></div><div class="wer">Svenja Thal</div><div class="zeit">09:12</div><div class="kurz">Besetzt eine Projektleitung in Hamburg und fragt, ob du diese Woche Zeit für ein kurzes Gespräch hast.</div><div class="marken"><span class="m du">Anfrage · du bist dran</span><span class="m bereit">Entwurf liegt bereit</span></div></li><li class="zeile"><div class="kachel">W<small>WhatsApp</small></div><div class="wer">Jonas Albrecht</div><div class="zeit">06:52</div><div class="kurz">Mittwoch geht nicht; schlägt Do 14.01. um 8:30 auf der Baustelle vor.</div><div class="marken"><span class="m du">Absage · du bist dran</span><span class="m bereit">Entwurf liegt bereit</span></div></li></ul></div><div class="detail"><h2>Svenja Thal</h2><div class="unter"><span class="lnk">Svenja Thal</span> · LinkedIn · persönlich</div><div class="karte"><div class="kopf">✦ Claude: Anfrage per LinkedIn vom 12.01.</div><dl><dt>Beantwortet?</dt><dd>Nein – erste Nachricht.</dd><dt>Offen</dt><dd>Hast du diese Woche Zeit für ein kurzes Gespräch?</dd><dt>Am Zug</dt><dd><b>Du.</b></dd><dt>Nächster Schritt</dt><dd>Zu- oder absagen und einen Termin nennen.</dd></dl><div class="entw"><div class="et">✦ Entwurf von Claude – noch nicht gesendet</div><p>Hallo Svenja, danke für deine Nachricht und das Interesse. Diese Woche passt es mir am Donnerstag oder Freitag vormittags. Schreib mir gern, was dir lieber ist.</p><div class="an">Angenommen, nicht belegt: Donnerstag oder Freitag vormittags – bitte prüfen.</div><div class="sub">Zum Kopieren: Über LinkedIn sendet Claude nicht. Text kopieren und dort selbst einfügen.</div></div><div class="knoepfe"><span class="k p">Kopieren</span><span class="k">Bearbeiten</span><span class="k">Verwerfen</span><span class="k">Später bis Do 14.01.</span><span class="k">Stimmt nicht</span></div><div class="beleg">Stützt sich auf: <a>Nachricht von Svenja Thal, 12.01. 09:12</a></div></div></div></section><p class="titelzeile">Variante 1 am Handy</p><section class="frame handy" id="v1-handy"><div class="kopfh"></div><div class="inhalt"><span class="zurueck">‹ Inbox</span><h2>Svenja Thal</h2><div class="unter"><span class="lnk">Svenja Thal</span> · LinkedIn · persönlich</div><div class="karte"><div class="kopf">✦ Claude: Anfrage per LinkedIn vom 12.01.</div><dl><dt>Beantwortet?</dt><dd>Nein – erste Nachricht.</dd><dt>Offen</dt><dd>Hast du diese Woche Zeit für ein kurzes Gespräch?</dd><dt>Am Zug</dt><dd><b>Du.</b></dd><dt>Nächster Schritt</dt><dd>Zu- oder absagen und einen Termin nennen.</dd></dl><div class="entw"><div class="et">✦ Entwurf von Claude – noch nicht gesendet</div><p>Hallo Svenja, danke für deine Nachricht und das Interesse. Diese Woche passt es mir am Donnerstag oder Freitag vormittags. Schreib mir gern, was dir lieber ist.</p><div class="an">Angenommen, nicht belegt: Donnerstag oder Freitag vormittags – bitte prüfen.</div><div class="sub">Zum Kopieren: Über LinkedIn sendet Claude nicht. Text kopieren und dort selbst einfügen.</div></div><div class="knoepfe"><span class="k p">Kopieren</span><span class="k">Bearbeiten</span><span class="k">Verwerfen</span><span class="k">Später bis Do 14.01.</span><span class="k">Stimmt nicht</span></div><div class="beleg">Stützt sich auf: <a>Nachricht von Svenja Thal, 12.01. 09:12</a></div></div></div><div class="leiste"><span>Today</span><span class="an">Inbox</span><span>Vorgänge</span><span>People</span><span>Setup</span></div></section><p class="titelzeile">Alternative: „Kopieren und LinkedIn öffnen“ als Hauptknopf (öffnet eine fremde Seite; setzt einen verlinkbaren Chat voraus, bei iMessage und Signal nicht möglich)</p><section class="frame rechner" id="alt-rechner"><nav class="seite"><a class=""><span>☀</span>Today</a><a class="an"><span>▤</span>Inbox</a><a class=""><span>◆</span>Vorgänge</a><a class=""><span>▦</span>Meets</a><a class=""><span>◯</span>People</a><a class=""><span>⌕</span>Suche</a><a class=""><span>⚙</span>Setup</a></nav><div class="spalte"><h1>Inbox</h1><h3><span>Antworten auf deine Nachrichten</span><span>6</span></h3><ul><li class="zeile an"><div class="kachel">in<small>LinkedIn</small></div><div class="wer">Svenja Thal</div><div class="zeit">09:12</div><div class="kurz">Besetzt eine Projektleitung in Hamburg und fragt, ob du diese Woche Zeit für ein kurzes Gespräch hast.</div><div class="marken"><span class="m du">Anfrage · du bist dran</span><span class="m bereit">Entwurf liegt bereit</span></div></li><li class="zeile"><div class="kachel">W<small>WhatsApp</small></div><div class="wer">Jonas Albrecht</div><div class="zeit">06:52</div><div class="kurz">Mittwoch geht nicht; schlägt Do 14.01. um 8:30 auf der Baustelle vor.</div><div class="marken"><span class="m du">Absage · du bist dran</span><span class="m bereit">Entwurf liegt bereit</span></div></li></ul></div><div class="detail"><h2>Svenja Thal</h2><div class="unter"><span class="lnk">Svenja Thal</span> · LinkedIn · persönlich</div><div class="karte"><div class="kopf">✦ Claude: Anfrage per LinkedIn vom 12.01.</div><dl><dt>Beantwortet?</dt><dd>Nein – erste Nachricht.</dd><dt>Offen</dt><dd>Hast du diese Woche Zeit für ein kurzes Gespräch?</dd><dt>Am Zug</dt><dd><b>Du.</b></dd><dt>Nächster Schritt</dt><dd>Zu- oder absagen und einen Termin nennen.</dd></dl><div class="entw"><div class="et">✦ Entwurf von Claude – noch nicht gesendet</div><p>Hallo Svenja, danke für deine Nachricht und das Interesse. Diese Woche passt es mir am Donnerstag oder Freitag vormittags. Schreib mir gern, was dir lieber ist.</p><div class="an">Angenommen, nicht belegt: Donnerstag oder Freitag vormittags – bitte prüfen.</div><div class="sub">Zum Kopieren: Über LinkedIn sendet Claude nicht. Text kopieren und dort selbst einfügen.</div></div><div class="knoepfe"><span class="k p">Kopieren und LinkedIn öffnen</span><span class="k">Nur kopieren</span><span class="k">Verwerfen</span><span class="k">Später bis Do 14.01.</span><span class="k">Stimmt nicht</span></div><div class="beleg">Stützt sich auf: <a>Nachricht von Svenja Thal, 12.01. 09:12</a></div></div></div></section></body></html>
