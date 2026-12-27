@@ -4885,8 +4885,10 @@ class Speicher:
             ids = [z["id"] for z in self._verlauf_zeilen(unterhaltung_id, False)[1]] or [unterhaltung_id]
         except Fehler:
             ids = [unterhaltung_id]
-        return any(a and self._handgriff_offen("wichtig", absender=a, mit_wirkung=True) is not None
-                   for a in (self._absender_von(i) for i in ids))
+        absender = self.db.execute("SELECT DISTINCT n.absender_id FROM nachrichten n JOIN kennungen kn ON kn.id = n.absender_id"
+                                   " WHERE n.unterhaltung_id IN (" + ",".join("?" * len(ids)) + ") AND n.richtung = 'eingehend'"
+                                   " AND kn.eigen = 0", ids).fetchall()
+        return any(self._handgriff_offen("wichtig", absender=a[0], mit_wirkung=True) is not None for a in absender)
 
     def _kurzfassung_claude(self, unterhaltung_id: int) -> dict | None:
         """Die geltende Zusammenfassung von Claude zur Unterhaltung als {id, text} oder nichts (#175). Sie fehlt auch, wenn
