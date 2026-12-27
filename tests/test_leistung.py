@@ -7,7 +7,7 @@ import asyncio
 
 import pytest
 
-from inbox import messung
+from inbox import messung, regeln, vorrat
 from inbox.speicher import Speicher
 from beispiel import anlegen
 
@@ -163,3 +163,77 @@ def test_bereiche_finden_eine_eben_angekommene_unterhaltung(tmp_path):
     assert dienst.bereiche()["ordnung"]["neueste"]["zahl"] == 1  # ein Verlauf (Jonas), die neue vertritt ihn
     dienst.schliessen()
     lauf.schliessen()
+
+
+def _vorrat_abfragen(s, jetzt: str = "2026-11-20T00:00:00Z") -> tuple[int, dict]:
+    """Abfragen des Vorrats nach neuem Stand (wie im Betrieb nach jedem Eingangslauf)."""
+    s.db.execute("UPDATE stand SET nummer = nummer + 1 WHERE id = 1")
+    zaehler = messung.Zaehler(s.db)
+    ergebnis = vorrat.schnappschuss(s, jetzt)
+    s.db.set_trace_callback(None)
+    return zaehler.zahl, ergebnis
+
+
+def test_vorrat_baut_fuer_die_nummern_einer_person_keine_zeilen_auf(welt):
+    """#432: Der Vorrat braucht je Person nur die Nummern ihrer Unterhaltungen und der offenen. Früher baute er dafür jede
+    Unterhaltung als ganze Zeile auf (Beteiligte, Bewertung, Kurzfassung …), an der Instanz rund 8 000-mal; der Vorrat brauchte
+    dadurch 38–44 s. Vorher kostete hier jede weitere Person mit drei Unterhaltungen 345 Abfragen, jetzt 137."""
+    _verlaeufe(welt, 0, 10)
+    wenige, ergebnis = _vorrat_abfragen(welt.s)
+    assert len(ergebnis["personen"]) == 10
+    _verlaeufe(welt, 10, 30)
+    viele, ergebnis = _vorrat_abfragen(welt.s)
+    assert len(ergebnis["personen"]) == 30 and all(len(p["unterhaltungen"]) == 3 for p in ergebnis["personen"])
+    assert viele - wenige <= 20 * 160, f"{(viele - wenige) / 20:.0f} Abfragen je weiterer Person"
+
+
+def test_vorrat_nummern_wie_die_listen_der_person(monat):
+    """#432: Die Nummern im Vorrat sind dieselben, die die Listen der Seite Person liefern (Unterhaltungen, „wartet auf mich“,
+    „ich warte“), in derselben Reihenfolge; geprüft am Beispielmonat."""
+    s, _ = monat
+    jetzt = "2026-11-20T00:00:00Z"
+    v = vorrat.schnappschuss(s, jetzt)
+    assert v["personen"]
+    for p in v["personen"]:
+        n = p["person"]["id"]
+        alle = lambda methode, **mehr: vorrat._ids(vorrat._alle(lambda **a: methode(person=n, **mehr, **a), "unterhaltungen"))  # noqa: E731
+        assert p["unterhaltungen"] == alle(s.unterhaltungen)
+        assert p["offen"] == {w: alle(getattr(s, w), jetzt=jetzt) for w in vorrat.OFFEN}
+    assert any(p["offen"]["wartet_auf_mich"] or p["offen"]["ich_warte"] for p in v["personen"])
+
+
+def test_linkedin_treffer_pruefen_nur_kontakte_mit_gemeinsamem_wort(welt, monkeypatch):
+    """#432: Für die LinkedIn-Treffer einer Person wird ihr Name nur mit Kontakten verglichen, die ein Wort mit ihm teilen; nur
+    die können passen. Früher wurde jede Person mit allen Kontakten verglichen, an der Instanz 613 000-mal je Vorrat."""
+    konto = welt.s.konto_anlegen({"kanal": "linkedin", "kurzname": "li-a", "bezeichnung": "LinkedIn A"})["id"]
+    kontakte = {f"https://www.linkedin.com/in/k{i}": (f"Kontakt{i} Fremd{i}", "2026-01-01") for i in range(50)}
+    kontakte["https://www.linkedin.com/in/jonas"] = ("Jonas Beispiel", "2026-01-01")
+    kontakte["https://www.linkedin.com/in/jonas2"] = ("Jonas Maria Beispiel", "2026-01-01")
+    welt.s.linkedin_kontakte_aufnehmen(konto, kontakte)
+    welt.mail("d-jonas", JONAS, [ICH], "2026-11-03T09:00:00Z")
+    vergleiche = []
+    echt = regeln.namenstreffer
+    monkeypatch.setattr(regeln, "namenstreffer", lambda a, b: vergleiche.append(1) or echt(a, b))
+    treffer = welt.s.person(welt.person(JONAS["wert"]))["linkedin"]
+    assert [(t["profil"].rsplit("/", 1)[-1], t["grund"], t["mehrdeutig"]) for t in treffer] == [
+        ("jonas", "genau", True), ("jonas2", "aehnlich", True)]
+    assert len(vergleiche) <= 2
+
+
+def test_heute_fragt_den_verlauf_je_unterhaltung_einmal_ab(welt):
+    """#460: „Heute“ (nach #421 nur noch für Claude, Werkzeug `heute_lesen` des Konnektors) rechnet in einem Abruf des Speichers wie
+    die Bereiche (#447), mit vorgeladenen Zeilen: Verlauf und Zeile jeder Unterhaltung fragt es einmal ab. An der Instanz brauchte es
+    sonst 0,37–0,9 s mit 8 693 Abfragen und hielt den Dienst so lange an. Vorher kostete hier jede weitere Person 12 Abfragen, jetzt 4."""
+    def abfragen():
+        welt.s.db.execute("UPDATE stand SET nummer = nummer + 1 WHERE id = 1")
+        zaehler = messung.Zaehler(welt.s.db)
+        ergebnis = welt.s.heute(jetzt="2026-11-10T00:00:00Z", fuer_claude=True)
+        welt.s.db.set_trace_callback(None)
+        return zaehler.zahl, ergebnis
+    _verlaeufe(welt, 0, 10)
+    wenige, ergebnis = abfragen()
+    assert ergebnis["wartet_auf_mich"]["anzahl"] == 10
+    _verlaeufe(welt, 10, 30)
+    viele, ergebnis = abfragen()
+    assert ergebnis["wartet_auf_mich"]["anzahl"] == 30
+    assert viele - wenige <= 20 * 6, f"{(viele - wenige) / 20:.0f} Abfragen je weiterer Person"

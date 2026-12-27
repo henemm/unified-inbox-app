@@ -1508,13 +1508,16 @@ class Speicher:
 
     def _kontakt_nachricht(self, person_id: int, fuer_claude: bool, neueste: bool = False) -> dict | None:
         """Die älteste (oder neueste) Nachricht, die eine Person betrifft, mit derselben Abgrenzung wie `kontakt`: direkte
-        Unterhaltungen mit ihr ganz, sonst nur, was sie selbst geschrieben hat. Termine zählen nicht. Ohne Nachricht None."""
+        Unterhaltungen mit ihr ganz, sonst nur, was sie selbst geschrieben hat. Termine zählen nicht. Ohne Nachricht None.
+        Erst ihre Nachrichten, dann die Reihenfolge (`+n.zeit`): Über den Index der Zeit prüfte SQLite sonst alle Nachrichten der
+        Instanz der Reihe nach, je Person bis zu 16 ms, für den Vorrat 358-mal (#432)."""
+        richtung = " DESC" if neueste else ""
         z = self.db.execute(
             "SELECT n.id, n.zeit, n.richtung, k.kanal FROM nachrichten n JOIN unterhaltungen u ON u.id = n.unterhaltung_id"
-            " JOIN konten k ON k.id = u.konto_id WHERE ((u.art = 'direkt'" + _MIT_PERSON + ") OR n.absender_id IN"
+            " JOIN konten k ON k.id = u.konto_id WHERE n.id IN (SELECT n.id FROM nachrichten n JOIN unterhaltungen u"
+            " ON u.id = n.unterhaltung_id WHERE u.art = 'direkt'" + _MIT_PERSON + " UNION ALL SELECT id FROM nachrichten WHERE absender_id IN"
             " (SELECT id FROM kennungen WHERE person_id = ? AND stand IN " + _WIRKSAM + "))" + (_FUER_CLAUDE if fuer_claude else "")
-            + " ORDER BY n.zeit " + ("DESC" if neueste else "") + ", n.id " + ("DESC" if neueste else "") + " LIMIT 1",
-            (person_id, person_id)).fetchone()
+            + " ORDER BY +n.zeit" + richtung + ", n.id" + richtung + " LIMIT 1", (person_id, person_id)).fetchone()
         return z and {"zeit": z["zeit"], "kanal": z["kanal"], "nachricht": z["id"], "wer": "ich" if z["richtung"] == "ausgehend" else "person"}
 
     def _woher(self, person_id: int, fuer_claude: bool, erster: bool = True) -> dict:
@@ -1814,12 +1817,29 @@ class Speicher:
         """Kontakte (je Profil einer), deren Name genau oder ähnlich zum Namensschlüssel passt, mit dem Grund."""
         if not schluessel:
             return []
+        zeilen, nach_wort = self._kontakte_nach_wort(claude)
+        kandidaten = sorted({i for w in regeln.namenswoerter(schluessel) for i in nach_wort.get(w, ())})
         gefunden: dict[str, tuple] = {}
-        for z in self.db.execute("SELECT lk.* FROM linkedin_kontakte lk JOIN konten k ON k.id = lk.konto_id WHERE lk.namensschluessel != ''"
-                                 + claude + " ORDER BY lk.profil, lk.konto_id"):
+        for z in (zeilen[i] for i in kandidaten):
             if z["profil"] not in gefunden and (grund := regeln.namenstreffer(schluessel, z["namensschluessel"])):
                 gefunden[z["profil"]] = (z, grund)
         return list(gefunden.values())
+
+    def _kontakte_nach_wort(self, claude: str) -> tuple[list[sqlite3.Row], dict[str, list[int]]]:
+        """Alle Kontakte mit Namensschlüssel (nach Profil geordnet) und je Wort ihre Stellen darin, je Stand einmal (#432): Ein Treffer
+        teilt immer ein Wort mit dem Namen (`regeln.namenstreffer`), die übrigen Kontakte muss niemand mit ihm vergleichen."""
+        karte = self._merkkarte()
+        if karte is not None and ("lk", claude) in karte:
+            return karte["lk", claude]
+        zeilen = self.db.execute("SELECT lk.* FROM linkedin_kontakte lk JOIN konten k ON k.id = lk.konto_id WHERE lk.namensschluessel != ''"
+                                 + claude + " ORDER BY lk.profil, lk.konto_id").fetchall()
+        nach_wort: dict[str, list[int]] = {}
+        for i, z in enumerate(zeilen):
+            for w in regeln.namenswoerter(z["namensschluessel"]):
+                nach_wort.setdefault(w, []).append(i)
+        if karte is not None:
+            karte["lk", claude] = (zeilen, nach_wort)
+        return zeilen, nach_wort
 
     def _profil_person(self, profil: str) -> int | None:
         """Die Person, der das Profil schon gehört (aus Nachrichten oder zugeordnet), sonst nichts."""
@@ -6152,6 +6172,17 @@ class Speicher:
             liste = [{**u, "entwurf_bereit": True} if self._entwurf_bereit(u["id"]) else u for u in liste]
         return {"unterhaltungen": liste, "weiter": _marke(zeilen[-1]["letzte_zeit"], zeilen[-1]["id"]) if mehr else None}
 
+    def nummern_der_person(self, person_id: int, jetzt: str | None = None, fuer_claude: bool = False) -> dict:
+        """Nur die Nummern, neueste zuerst: `unterhaltungen` wie `unterhaltungen(person=…)` und `offen` wie `wartet_auf_mich` und
+        `ich_warte` mit `person`, nach denselben Regeln. Für den Vorrat (#432): Die Listen bauen jede Unterhaltung als ganze Zeile
+        auf, an der Instanz rund 8 000-mal je Vorrat, von denen er nur die Nummer braucht. `jetzt` nur für Proben."""
+        jetzt = _jetzt() if jetzt is None else regeln.zeitpunkt_lesen(jetzt)
+        nummer = self._person_zeile(person_id, fuer_claude)["id"]
+        sql, werte = self._unterhaltung_filter(None, None, None, nummer, fuer_claude, None, None)
+        return {"unterhaltungen": [z["id"] for z in self.db.execute(sql + " ORDER BY u.letzte_zeit DESC, u.id DESC", werte)],
+                "offen": {w: [z["id"] for z in self._offen_zeilen(w, nummer, jetzt, None, fuer_claude)]
+                          for w in ("wartet_auf_mich", "ich_warte")}}
+
     def wartet_auf_mich(self, vor: str | None = None, anzahl: int = ABSCHNITT_VORGABE, person: int | None = None,
                         jetzt: str | None = None, fuer_claude: bool = False) -> dict:
         """Direkte Unterhaltungen, deren letzte Nachricht eingehend und älter als die Antwortfrist ist: {unterhaltungen,
@@ -7190,11 +7221,13 @@ class Speicher:
 
     def _kontakt(self, kennung_ids: list[int], fuer_claude: bool) -> dict:
         """Vorgeschichte mit einer Person (oder einer Kennung ohne Person), wie bei `person`: erster und letzter Kontakt,
-        Kanäle, Zahl der Unterhaltungen. Direkte Unterhaltungen zählen ganz, aus Gruppen nur, was sie selbst geschrieben hat."""
+        Kanäle, Zahl der Unterhaltungen. Direkte Unterhaltungen zählen ganz, aus Gruppen nur, was sie selbst geschrieben hat.
+        Die Unterhaltungen als Liste von den Kennungen aus (wie `_MIT_PERSON`): Als Prüfung je Unterhaltung brauchte das je
+        Teilnehmer rund 15 ms, für den Vorrat 182-mal (#432)."""
         marken = ", ".join("?" * len(kennung_ids))
         claude = _FUER_CLAUDE if fuer_claude else ""
-        von_u = (" FROM unterhaltungen u JOIN konten k ON k.id = u.konto_id WHERE u.anzahl > 0 AND EXISTS (SELECT 1 FROM beteiligte pb"
-                 " WHERE pb.unterhaltung_id = u.id AND pb.kennung_id IN (" + marken + "))" + claude)
+        von_u = (" FROM unterhaltungen u JOIN konten k ON k.id = u.konto_id WHERE u.anzahl > 0 AND u.id IN (SELECT pb.unterhaltung_id"
+                 " FROM beteiligte pb WHERE pb.kennung_id IN (" + marken + "))" + claude)
         direkt = self.db.execute("SELECT MIN(u.erste_zeit), MAX(u.letzte_zeit)" + von_u + " AND u.art = 'direkt'", kennung_ids).fetchone()
         selbst = self.db.execute("SELECT MIN(n.zeit), MAX(n.zeit) FROM nachrichten n JOIN unterhaltungen u ON u.id = n.unterhaltung_id"
                                  " JOIN konten k ON k.id = u.konto_id WHERE n.absender_id IN (" + marken + ")" + claude, kennung_ids).fetchone()
@@ -7273,7 +7306,14 @@ class Speicher:
     def heute(self, tag: str | None = None, jetzt: str | None = None, fuer_claude: bool = False, alle: str | None = None) -> dict:
         """„Heute“ aus festen Regeln: was auf mich wartet, worauf ich warte, offene Zusagen, die Termine von heute und morgen,
         gestörte Quellen. Tag und Tagesgrenzen gelten in der Zeitzone der Instanz. `alle` (`ich_warte` oder `zusagen`) hebt die
-        Grenze dieser Liste auf. `tag` (JJJJ-MM-TT) und `jetzt` nur für Proben."""
+        Grenze dieser Liste auf. `tag` (JJJJ-MM-TT) und `jetzt` nur für Proben.
+        In einem Abruf wie die Bereiche (#447), die Zeilen vorgeladen: Verlauf und Zeile je Unterhaltung einmal (#460)."""
+        with self._ein_abruf():
+            for sicht in {fuer_claude, True}:
+                self._zeilen_vorladen(sicht)
+            return self._heute_rechnen(tag, jetzt, fuer_claude, alle)
+
+    def _heute_rechnen(self, tag: str | None, jetzt: str | None, fuer_claude: bool, alle: str | None) -> dict:
         jetzt = _jetzt() if jetzt is None else regeln.zeitpunkt_lesen(jetzt)
         if tag is None:
             tag = datetime.fromisoformat(jetzt[:-1] + "+00:00").astimezone(self.zeitzone).date().isoformat()
