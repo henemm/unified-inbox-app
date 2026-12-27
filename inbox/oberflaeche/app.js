@@ -2313,9 +2313,87 @@ function personAkte(d) {
   return [el('section', { class: 'akte', 'data-abschnitt': 'akte' }, el('div', { class: 'akte-raster' }, links, rechts), fuss)];
 }
 
+// ---- Hinweis an Claude (#353): eine Zeile unter dem Namen -----------------------------------------------------
+
+const HINWEIS_NACHSEHEN_MS = 10000;
+
+function personHinweis(id, p, laden) {
+  const fehler = ort();
+  const zeile = el('div');
+  const abschnitt = el('section', { class: 'claude-hinweis', 'data-abschnitt': 'hinweis' }, zeile, fehler);
+  const tun = async (b, ablauf) => {
+    b.disabled = true;
+    fehler.leeren();
+    try {
+      await ablauf();
+      laden();
+    } catch (e) {
+      fehler.fehler(e.meldung || t('web.fehler'));
+      b.disabled = false;
+    }
+  };
+  const textknopf = (name, ablauf) => {
+    const b = el('button', { type: 'button', class: 'textknopf', text: t(name) });
+    b.addEventListener('click', () => ablauf(b));
+    return b;
+  };
+
+  function eingabe() {
+    const feld = el('textarea', { rows: '1', maxlength: '500', placeholder: t('web.claude_hinweis.platzhalter'), 'aria-label': t('web.claude_hinweis.platzhalter') });
+    const pfeil = el('button', { type: 'button', class: ['knapp', 'voll', 'pfeil'], 'aria-label': t('web.claude_hinweis.senden'), text: '➤' });
+    const form = el('div', { class: 'hinweis-eingabe' }, feld, textknopf('web.claude_hinweis.abbrechen', () => {
+      feld.value = '';
+      fehler.leeren();
+      feld.rows = 1;
+      form.classList.remove('offen');
+    }), pfeil);
+    feld.addEventListener('focus', () => { feld.rows = 3; form.classList.add('offen'); });
+    pfeil.addEventListener('click', () => {
+      if (feld.value.trim()) tun(pfeil, () => senden(`/api/personen/${id}/hinweis`, { text: feld.value }));
+      else feld.focus();
+    });
+    return form;
+  }
+
+  function stand(h) {
+    const offen = h.stand === 'offen';
+    const wohin = h.geaendert.map((a) => t('web.claude_hinweis.text.' + a)).join(', ');
+    const satz = offen ? t(h.versuche ? 'web.claude_hinweis.wiederholt' : 'web.claude_hinweis.wartet')
+      : h.stand === 'erledigt' ? fmt(t('web.claude_hinweis.erledigt'), { wohin }) : t('web.claude_hinweis.nicht');
+    const kurz = el('span', { class: 'kurz', text: `${satz}: „${h.text}“` });
+    kurz.addEventListener('click', () => kurz.classList.toggle('lang'));  // am Handy abgeschnitten: Tippen zeigt alles
+    return el('p', { class: 'hinweis-stand' }, kurz,
+      offen ? textknopf('web.claude_hinweis.zuruecknehmen', (b) => tun(b, () => senden(`/api/hinweise/${h.id}/zurueck`, {})))
+        : textknopf('web.claude_hinweis.neu', () => {
+          zeile.replaceChildren(eingabe());
+          zeile.querySelector('textarea').focus();
+        }));
+  }
+
+  // Solange der Hinweis offen ist, sieht die Seite selbst nach und zeichnet erst neu, wenn sich etwas getan hat.
+  function nachsehen(h) {
+    setTimeout(async () => {
+      if (!abschnitt.isConnected) return;
+      const neu = await holen('/api/personen/' + id).then((a) => a.person.hinweis, () => h);
+      if (!abschnitt.isConnected) return;
+      if (neu?.stand === h.stand && neu?.versuche === h.versuche) nachsehen(h);
+      else if (!abschnitt.parentElement.dataset.getippt) laden();
+      else {  // nie über Getipptes hinweg neu zeichnen: nur die Zeile ändert sich
+        zeile.replaceChildren(neu ? stand(neu) : eingabe());
+        if (neu?.stand === 'offen') nachsehen(neu);
+      }
+    }, HINWEIS_NACHSEHEN_MS);
+  }
+
+  zeile.replaceChildren(p.hinweis ? stand(p.hinweis) : eingabe());
+  if (p.hinweis?.stand === 'offen') nachsehen(p.hinweis);
+  return abschnitt;
+}
+
 function seitePerson(id) {
   const kopf = el('h1');
   const rest = el('div', { class: 'person-inhalt' });
+  rest.addEventListener('input', () => { rest.dataset.getippt = '1'; });
   const fehler = ort();
   const karte = (...kinder) => el('div', { class: 'karte' }, ...kinder);
   const heute = new Date();
@@ -2334,8 +2412,8 @@ function seitePerson(id) {
       kopf.textContent = p.name;
       document.title = p.name;
       const einordnungen = personEinordnungen(p, fehler, laden);
-      const teile = [...einordnungen.oben, ...(akte ? personAkte(akte) : []), personUnterhaltungen(id, p, zuletzt), ...personTermine(kommende, vergangene),
-        personWer(id, p, vorschlag, laden), ...einordnungen.unten,
+      const teile = [...(p.nicht_fuer_claude ? [] : [personHinweis(id, p, laden)]), ...einordnungen.oben, ...(akte ? personAkte(akte) : []),
+        personUnterhaltungen(id, p, zuletzt), ...personTermine(kommende, vergangene), personWer(id, p, vorschlag, laden), ...einordnungen.unten,
         ...personStil(id, p, stil, laden), personNotiz(id, p, fehler, laden), ...zusagenAbschnitt((p.eintraege ?? []).filter((e) => e.art === 'zusage'), fehler)];
       const offen = [...wartet.unterhaltungen.map((u) => [u, t('web.eingang.zeichen')]), ...ich.unterhaltungen.map((u) => [u, t('web.person.ich_warte')])];
       if (offen.length) {
@@ -2357,6 +2435,7 @@ function seitePerson(id) {
         el('p', { id: 'nicht-fuer-claude-satz', class: ['klein', 'leise'], text: t('web.stil.nicht_fuer_claude') }),
         schalter('sofort_melden', p.sofort_melden, t('web.person.sofort_melden'), 'sofort-melden-satz'),
         el('p', { id: 'sofort-melden-satz', class: ['klein', 'leise'], text: fmt(t('web.person.sofort_melden_satz'), { name: p.name }) }), vergessen(p));
+      delete rest.dataset.getippt;
       rest.replaceChildren(...teile);
     } catch {
       fehler.fehler(t('web.fehler'));

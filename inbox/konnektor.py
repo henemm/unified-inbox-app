@@ -454,7 +454,7 @@ def zusammenfassung_schreiben(speicher: Speicher, e: dict, sprache: str) -> tupl
     bezug = {k: e[k] for k in ("unterhaltung", "person") if k in e}
     if len(bezug) != 1:
         raise Fehler("eingabe")  # genau eines von beiden
-    x = speicher.einordnung_setzen("zusammenfassung", bezug, "", e["text"], e["belege"])
+    x = speicher.einordnung_setzen("zusammenfassung", bezug, "", e["text"], e["belege"], hinweis=e.get("hinweis"))
     (art, nummer), = bezug.items()
     return _eingeordnet(x, art + "en", nummer, sprache)
 
@@ -470,7 +470,7 @@ def merkmal_setzen(speicher: Speicher, e: dict, sprache: str) -> tuple[str, dict
 
 
 def woher_schreiben(speicher: Speicher, e: dict, sprache: str) -> tuple[str, dict]:
-    x = speicher.woher_schreiben(e["person"], e["text"], e["belege"])
+    x = speicher.einordnung_setzen("woher", {"person": e["person"]}, "", e["text"], e["belege"], hinweis=e.get("hinweis"))
     return _eingeordnet(x, "personen", e["person"], sprache)
 
 
@@ -696,6 +696,7 @@ def _schema(eigenschaften: dict, pflicht: tuple = ()) -> dict:
 
 _WEITER = {"type": "string"}
 _BELEGE = {"type": "array", "items": {"type": "integer"}, "minItems": 1, "maxItems": 20}
+_BELEGE_ODER_HINWEIS = {"type": "array", "items": {"type": "integer"}, "maxItems": 20}  # leer nur mit Hinweis (#353), das prüft der Speicher
 _NUMMER, _TEXT = {"type": "integer"}, {"type": "string"}
 _AKTE_ART = {"type": "string", "enum": ["person", "vorgang"]}
 WERKZEUGE = {
@@ -722,7 +723,8 @@ WERKZEUGE = {
         "unterhaltung": _NUMMER, "einschaetzung": {"type": "string", "enum": ["wichtig", "kann_warten", "erledigt"]},
         "grund": _TEXT, "belege": _BELEGE}, ("unterhaltung", "einschaetzung", "grund", "belege")), einschaetzung_setzen),
     "zusammenfassung_schreiben": Werkzeug("konnektor.werkzeug.zusammenfassung_schreiben", _schema({
-        "unterhaltung": _NUMMER, "person": _NUMMER, "text": _TEXT, "belege": _BELEGE}, ("text", "belege")), zusammenfassung_schreiben),
+        "unterhaltung": _NUMMER, "person": _NUMMER, "text": _TEXT, "belege": _BELEGE_ODER_HINWEIS, "hinweis": _NUMMER},
+        ("text", "belege")), zusammenfassung_schreiben),
     "notiz_schreiben": Werkzeug("konnektor.werkzeug.notiz_schreiben", _schema(
         {"person": _NUMMER, "text": _TEXT, "belege": _BELEGE}, ("person", "text", "belege")), notiz_schreiben),
     "merkmal_setzen": Werkzeug("konnektor.werkzeug.merkmal_setzen", _schema(
@@ -745,7 +747,7 @@ WERKZEUGE = {
     "heute_lesen": Werkzeug("konnektor.werkzeug.heute_lesen", _schema({}), heute_lesen),
     "stil_lesen": Werkzeug("konnektor.werkzeug.stil_lesen", _schema({"person": _NUMMER}), stil_lesen),
     "woher_schreiben": Werkzeug("konnektor.werkzeug.woher_schreiben", _schema(
-        {"person": _NUMMER, "text": _TEXT, "belege": _BELEGE}, ("person", "text", "belege")), woher_schreiben),
+        {"person": _NUMMER, "text": _TEXT, "belege": _BELEGE_ODER_HINWEIS, "hinweis": _NUMMER}, ("person", "text", "belege")), woher_schreiben),
     "antwort_vorbereiten": Werkzeug("konnektor.werkzeug.antwort_vorbereiten", _schema(
         {"nachricht": _NUMMER}, ("nachricht",)), antwort_vorbereiten),
     "antwort_entwerfen": Werkzeug("konnektor.werkzeug.antwort_entwerfen", _schema({

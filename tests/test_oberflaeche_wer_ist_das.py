@@ -87,7 +87,7 @@ async def test_bereich_steht_nach_den_terminen(dienst, speicher, browser):  # AC
         await wer(s).wait_for()
         await s.locator('[data-abschnitt="termine"]').wait_for()
         namen = await s.evaluate("() => [...document.querySelectorAll('[data-abschnitt]')].map((e) => e.dataset.abschnitt)")
-        assert namen.index("woher") == 0 and namen.index("termine") + 1 == namen.index("wer")
+        assert namen[:2] == ["hinweis", "woher"] and namen.index("termine") + 1 == namen.index("wer")
         assert await wer(s).locator("h2").first.inner_text() == t("web.person.wer.titel")
 
 

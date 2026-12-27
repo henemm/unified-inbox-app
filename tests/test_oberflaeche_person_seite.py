@@ -67,7 +67,7 @@ async def test_claudes_zusammenfassung_steht_ganz_oben(dienst, monat, browser, a
         speicher.einordnung_setzen("zusammenfassung", {"person": nr}, "", "Plant das Hoffest mit.", [beleg])
     if akte:
         speicher.akte_schreiben("person", nr, f"## Wer ist das\nNachbarin [{beleg}].", [beleg])
-    oben = ["woher", *(["zusammenfassung"] if zusammenfassung else []), *(["akte"] if akte else []), "unterhaltungen", "termine", "wer"]
+    oben = ["hinweis", "woher", *(["zusammenfassung"] if zusammenfassung else []), *(["akte"] if akte else []), "unterhaltungen", "termine", "wer"]
     async with seite(dienst, browser, HANDY, angemeldet=True, pfad=f"/#/personen/{nr}") as s:
         await abschnitt(s, "unterhaltungen").wait_for()
         namen = await s.evaluate("() => [...document.querySelectorAll('.person-inhalt > [data-abschnitt]')].map((e) => e.dataset.abschnitt)")
