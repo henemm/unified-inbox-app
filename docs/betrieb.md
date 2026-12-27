@@ -154,9 +154,19 @@ Bedient wird die Probe mit `beeper-probe einrichten` (geführtes Fenster, nur zu
 Wacht im Dauerbetrieb über Beeper Server und löst den Wächter und die stündliche Messung der Probe ab (Verhalten: [`kanaele.md`](kanaele.md#dauerbetrieb-355)). Dateien in `betrieb/beeper-waechter/`. Installiert wird durch eine Claude-Sitzung als root, im Ordner der Software:
 
 1. **Programm und Vorlagen:** `install -D -m 755 betrieb/beeper-waechter/waechter.py /usr/local/lib/beeper-waechter/waechter.py`, `install -m 644 betrieb/beeper-waechter/*.service betrieb/beeper-waechter/*.timer /etc/systemd/system/`, `systemctl daemon-reload`.
-2. **Einstellungen:** `betrieb/beeper-waechter/beeper-waechter.beispiel` nach `/etc/beeper-waechter.conf` (`install -m 600`); die drei Angaben für Meldungen aus `/etc/beeper-probe.conf` übernehmen, Schwellen nur eintragen, wenn sie von der Vorgabe abweichen. Dazu `HEARTBEAT_URL` (BetterStack-Heartbeat, nur nach einem Lauf ohne Fehler gepingt; Adresse nur auf dem Server).
+2. **Einstellungen:** `betrieb/beeper-waechter/beeper-waechter.beispiel` nach `/etc/beeper-waechter.conf` (`install -m 600`); die vier Angaben für Meldungen eintragen (siehe unten, es gibt kein Terminalziel mehr), Schwellen nur, wenn sie von der Vorgabe abweichen. `HEARTBEAT_URL` bleibt leer: Der Wächter hat keinen eigenen BetterStack-Heartbeat (Kontingent voll); `henemm-infra/scripts/monitor.sh` prüft ihn als Teil-Check (henemm-infra#994).
 3. **Ablösen der Probe, in dieser Reihenfolge:** Wächter einschalten (`systemctl enable --now beeper-waechter.timer`), einen Lauf abwarten (`python3 /usr/local/lib/beeper-waechter/waechter.py stand` zeigt `wacht` und eine Zeile mit Alter je Netz), dann `systemctl disable --now beeper-probe-waechter.timer beeper-probe-messung.timer`. **Beeper Server bleibt eingeschaltet** (`beeper-server.service` bleibt aktiv und aktiviert).
 4. **Prüfen:** `systemctl is-active beeper-server beeper-waechter.timer` nennt zweimal `active`; die Probe-Zeitgeber sind `inactive`.
+
+**Meldungen (#378):** Über Claude MQ (`MELDE_PROGRAMM` = `send.sh` des Servers, `MELDE_BENUTZER` = der Benutzer, der dessen Absender-Schlüssel lesen darf, `MELDE_ABSENDER` = `infra`, `MELDE_EMPFAENGER` = `broadcast`: ohne Sitzung, die sie abholt, und ohne dass eine Sitzung gestartet wird). Aufruf: `send.sh <Absender> <Empfänger> <Priorität> "Beeper-Wächter: <Betreff>" "<Text>"`. Fehlt eine der vier Angaben, wird nichts gemeldet (der Wächter hält trotzdem an). Je Störung genau eine Meldung, bei gutem Zustand eine Ende-Meldung:
+
+| Anlass | Priorität | Ende |
+|---|---|---|
+| Angehalten wegen Warnzeichen | `high` (auch Telegram) | `low` bei `freigeben` |
+| Beeper Server läuft nicht / Zugang abgelehnt / 30 Minuten nicht erreichbar | `high` | `low`, sobald es wieder geht |
+| Stille eines Netzes über der Schwelle | `normal` (kein Telegram) | `low`, sobald wieder Aktivität |
+
+Meldungen enthalten nur Netznamen, Zahlen und Zustandswörter, nie Inhalte. Den Meldeweg prüft man ohne Anhalten mit einer Testmeldung `send.sh infra broadcast low "Beeper-Wächter: Test" "Meldeweg-Test"` und `ack.sh <id>`.
 
 Bedient wird er mit `waechter.py stand` und `waechter.py freigeben` (hebt nur den Vermerk „angehalten“ auf; Beeper Server wird dabei nicht gestartet). Die Einrichtung der Probe (`beeper-probe einrichten`) schaltet deren Zeitgeber wieder ein; wer sie für eine neue Kopplung benutzt, schaltet sie danach wieder aus.
 

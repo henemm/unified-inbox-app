@@ -2,11 +2,13 @@
 # Form: je Zeile NAME=wert, ohne Leerzeichen um „=“, mit oder ohne Anführungszeichen.
 # Hier stehen nur Platzhalter; die echten Werte gibt es nur in der Kopie auf dem Server, nie im Repo.
 #
-# Meldungen gehen so hinaus, als MELDE_BENUTZER ausgeführt:  MELDE_PROGRAMM send LEITSTAND "<Text>"
-# Fehlt eine der drei Angaben, wird nichts gemeldet; der Wächter hält trotzdem an.
-LEITSTAND=
+# Meldungen gehen über Claude MQ hinaus, als MELDE_BENUTZER ausgeführt:
+#   MELDE_PROGRAMM MELDE_ABSENDER MELDE_EMPFAENGER <Priorität> "<Betreff>" "<Text>"
+# Fehlt eine der vier Angaben, wird nichts gemeldet; der Wächter hält trotzdem an.
 MELDE_BENUTZER=
 MELDE_PROGRAMM=
+MELDE_ABSENDER=
+MELDE_EMPFAENGER=
 
 # Stunden ohne jede Aktivität, ab denen Stille gemeldet wird (nicht angehalten). Vorgaben: WhatsApp 36, Signal 168.
 #SCHWELLE_WHATSAPP_STUNDEN=36

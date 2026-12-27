@@ -6,6 +6,7 @@ Anhalten nur bei Warnzeichen, nie Neustart, nur GET von der Leseliste, keine Inh
 import importlib.util
 import json
 import threading
+import types
 from datetime import datetime, timedelta, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -83,7 +84,7 @@ def lauf(tmp_path, monkeypatch):
     nachbau = Nachbau()
     ziel = tmp_path / "ziel.json"
     ziel.write_text(json.dumps({"auth": {"accessToken": ZUGANG}}))
-    (tmp_path / "waechter.conf").write_text('LEITSTAND="t1"\nMELDE_BENUTZER="x"\nMELDE_PROGRAMM="/bin/hc"\n')
+    (tmp_path / "waechter.conf").write_text('MELDE_BENUTZER="x"\nMELDE_PROGRAMM="/mq/send.sh"\nMELDE_ABSENDER="infra"\nMELDE_EMPFAENGER="broadcast"\n')
     for name, wert in (("API", nachbau.api), ("STAND", str(tmp_path / "stand")), ("ZIEL", str(ziel)),
                        ("KONF", str(tmp_path / "waechter.conf")), ("DATEN", str(tmp_path / "daten"))):
         monkeypatch.setenv("BEEPER_WAECHTER_" + name, wert)
@@ -94,7 +95,7 @@ def lauf(tmp_path, monkeypatch):
     w.befehle, w.meldungen, w.log_treffer, w.aktiv = [], [], (0, 0), True
     w.systemctl = lambda *a: w.befehle.append(a) or (w.aktiv if a[0] == "is-active" else True)
     w.protokoll_treffer = lambda z: w.log_treffer
-    w.melden = lambda text: w.meldungen.append(text)
+    w.melden = lambda betreff, text, prio="high": w.meldungen.append((prio, betreff, text))
     w.nachbau, w.ordner = nachbau, tmp_path / "stand"
     w.protokoll = lambda: [json.loads(z) for z in (w.ordner / "waechter.jsonl").read_text().splitlines()]
     return w
@@ -124,7 +125,7 @@ def test_jedes_netz_hat_seine_eigene_schwelle(lauf, netz, stunden, still):
 def test_schwelle_aus_den_einstellungen(lauf, tmp_path):
     (tmp_path / "waechter.conf").write_text("SCHWELLE_WHATSAPP_STUNDEN=1\n")
     lauf.waechter()
-    assert len(lauf.meldungen) == 1 and "WhatsApp" in lauf.meldungen[0]
+    assert len(lauf.meldungen) == 1 and "WhatsApp" in lauf.meldungen[0][2]
 
 
 def test_stille_wird_einmal_gemeldet_und_nach_der_erholung_wieder(lauf):
@@ -133,15 +134,16 @@ def test_stille_wird_einmal_gemeldet_und_nach_der_erholung_wieder(lauf):
     assert len(lauf.meldungen) == 1
     lauf.nachbau.chats["whatsapp"] = [vor(1)]
     lauf.waechter()
+    assert [m[0] for m in lauf.meldungen] == ["normal", "low"]  # Stille: normal, Ende: low
     lauf.nachbau.chats["whatsapp"] = [vor(60)]
     lauf.waechter()
-    assert len(lauf.meldungen) == 2
+    assert len(lauf.meldungen) == 3
 
 
 def test_netz_ohne_jeden_chat_gilt_als_still(lauf):
     lauf.nachbau.chats["signal"] = []
     lauf.waechter()
-    assert len(lauf.meldungen) == 1 and "Signal" in lauf.meldungen[0]
+    assert len(lauf.meldungen) == 1 and "Signal" in lauf.meldungen[0][2]
 
 
 def test_aktivitaet_wird_ueber_alle_seiten_gesucht(lauf):
@@ -155,7 +157,7 @@ def test_status_der_neu_verbinden_verlangt_haelt_an(lauf, status):
     lauf.nachbau.konten[2]["status"] = status
     lauf.waechter()
     assert ("disable", "--now", "beeper-server.service") in lauf.befehle
-    assert any("whatsapp" in m.lower() and status in m for m in lauf.meldungen)
+    assert any("whatsapp" in m.lower() and status in m for m in (x[2] for x in lauf.meldungen))
 
 
 def test_warntext_an_einem_eintrag_haelt_an(lauf):
@@ -199,7 +201,7 @@ def test_alte_abmeldung_zaehlt_nach_einem_tag_nicht_mehr(lauf):
 
 def test_ein_gescheiterter_versand_verliert_den_vermerk_angehalten_nicht(lauf):
     lauf.log_treffer = (1, 0)
-    def kaputt(text):
+    def kaputt(*a, **k):
         raise OSError("sudo fehlt")
     lauf.melden = kaputt
     with pytest.raises(SystemExit):
@@ -237,23 +239,40 @@ def test_freigeben_hebt_nur_den_vermerk_auf_und_startet_nichts(lauf):
 def test_dienst_aus_wird_einmal_gemeldet_und_nicht_gestartet(lauf):
     lauf.aktiv = False
     lauf.waechter(); lauf.waechter()
-    assert len(lauf.meldungen) == 1 and lauf.nachbau.anfragen == []
+    assert len(lauf.meldungen) == 1 and lauf.meldungen[0][0] == "high" and lauf.nachbau.anfragen == []
     assert all(b[0] == "is-active" for b in lauf.befehle)
+    lauf.aktiv = True
+    lauf.waechter()
+    assert [m[0] for m in lauf.meldungen] == ["high", "low"]
 
 
 @pytest.mark.parametrize("code", [401, 403])
 def test_abgelehnter_zugang_wird_gemeldet_aber_nichts_angehalten_oder_erneuert(lauf, code):
     lauf.nachbau.status = code
     lauf.waechter(); lauf.waechter()
-    assert len(lauf.meldungen) == 1 and not [b for b in lauf.befehle if b[0] != "is-active"]
+    assert len(lauf.meldungen) == 1 and lauf.meldungen[0][0] == "high" and not [b for b in lauf.befehle if b[0] != "is-active"]
     assert {a[0] for a in lauf.nachbau.anfragen} == {"GET"}
+    lauf.nachbau.status = 200
+    lauf.waechter(); lauf.waechter()
+    assert [m[0] for m in lauf.meldungen] == ["high", "low"]
 
 
 def test_unerreichbarer_dienst_wird_nach_sechs_laeufen_einmal_gemeldet(lauf):
     lauf.nachbau.status = 500
     for _ in range(8):
         lauf.waechter()
-    assert len(lauf.meldungen) == 1 and not [b for b in lauf.befehle if b[0] != "is-active"]
+    assert len(lauf.meldungen) == 1 and lauf.meldungen[0][0] == "high" and not [b for b in lauf.befehle if b[0] != "is-active"]
+    lauf.nachbau.status = 200
+    lauf.waechter(); lauf.waechter()
+    assert [m[0] for m in lauf.meldungen] == ["high", "low"]
+
+
+def test_anhalten_meldet_einmal_mit_prioritaet_high_und_freigeben_meldet_das_ende(lauf):
+    lauf.log_treffer = (1, 0)
+    lauf.waechter(); lauf.waechter()
+    assert [m[0] for m in lauf.meldungen] == ["high"] and "Grund: protokoll:warnung" in lauf.meldungen[0][2]
+    lauf.freigeben()
+    assert [m[0] for m in lauf.meldungen] == ["high", "low"]
 
 
 def test_nur_get_auf_der_leseliste_mit_dem_zugang(lauf):
@@ -273,7 +292,7 @@ def test_alles_ausser_konten_und_chatliste_wird_vor_dem_senden_abgewiesen(lauf, 
 def test_protokoll_enthaelt_nur_zahlen_nie_namen_oder_kennungen(lauf):
     lauf.nachbau.chats["whatsapp"] = [vor(50)]
     lauf.waechter()
-    text = "".join(p.read_text() for p in lauf.ordner.iterdir()) + "".join(lauf.meldungen)
+    text = "".join(p.read_text() for p in lauf.ordner.iterdir()) + "".join(m[2] for m in (x[2] for x in lauf.meldungen))
     assert GEHEIM not in text and "!c" not in text and ZUGANG not in text
 
 
@@ -290,8 +309,23 @@ def echt(tmp_path, monkeypatch):
 
 def test_melden_scheitert_still_und_meldet_es_zurueck(tmp_path, monkeypatch):
     w = echt(tmp_path, monkeypatch)
-    (tmp_path / "k.conf").write_text("LEITSTAND=t1\nMELDE_BENUTZER=x\nMELDE_PROGRAMM=/bin/hc\n")
-    assert w.melden("text") is False
+    (tmp_path / "k.conf").write_text("MELDE_BENUTZER=x\nMELDE_PROGRAMM=/mq/send.sh\nMELDE_ABSENDER=infra\nMELDE_EMPFAENGER=broadcast\n")
+    assert w.melden("Betreff", "text") is False
+
+
+def test_melden_ruft_claude_mq_mit_absender_empfaenger_prioritaet_betreff_und_text(tmp_path, monkeypatch):
+    w = echt(tmp_path, monkeypatch)
+    (tmp_path / "k.conf").write_text("MELDE_BENUTZER=hem\nMELDE_PROGRAMM=/mq/send.sh\nMELDE_ABSENDER=infra\nMELDE_EMPFAENGER=broadcast\n")
+    aufrufe = []
+    monkeypatch.setattr(w.subprocess, "run", lambda cmd, **k: aufrufe.append(cmd) or types.SimpleNamespace(returncode=0))
+    assert w.melden("Anhalten", "Text", "high") is True
+    assert aufrufe == [["sudo", "-u", "hem", "-H", "/mq/send.sh", "infra", "broadcast", "high", "Beeper-Wächter: Anhalten", "Text"]]
+
+
+def test_melden_ohne_vollstaendige_einstellungen_sendet_nichts(tmp_path, monkeypatch):
+    w = echt(tmp_path, monkeypatch)
+    (tmp_path / "k.conf").write_text("LEITSTAND=t1\nMELDE_BENUTZER=x\nMELDE_PROGRAMM=/bin/hc\n")  # altes Ziel genügt nicht
+    assert w.melden("B", "t") is False
 
 
 def test_eine_kaputte_zeile_der_einstellungen_verwirft_nur_sich(tmp_path, monkeypatch):
