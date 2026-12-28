@@ -57,7 +57,7 @@ async def test_jede_empfaengerangabe_wird_abgelehnt(lage, feld):  # AC-1
     client, schluessel, speicher, _, nachricht = await lage()
     text, fehler = await aufruf(client, schluessel, "antwort_entwerfen",
                                 {"nachricht": nachricht, "text": TEXT, "belege": [nachricht], feld: FREMD})
-    assert fehler and text == texte.text("de", "fehler.eingabe")
+    assert fehler and text == texte.text("de", "fehler.angabe_unbekannt", angaben=", ".join(konnektor.WERKZEUGE["antwort_entwerfen"].schema["properties"]))
     assert entwuerfe(speicher, nachricht) == []
 
 
@@ -69,7 +69,7 @@ async def test_ohne_belege_oder_mit_unbekanntem_beleg_kein_entwurf(lage):  # AC-
         text, fehler = await aufruf(client, schluessel, "antwort_entwerfen", {"nachricht": nachricht, "text": TEXT, "belege": belege})
         assert fehler and text == texte.text("de", schluessel_text), belege
     text, fehler = await aufruf(client, schluessel, "antwort_entwerfen", {"nachricht": nachricht, "text": TEXT})
-    assert fehler and text == texte.text("de", "fehler.eingabe")  # Pflichtangabe fehlt
+    assert fehler and text == texte.text("de", "fehler.angabe_fehlt", angabe="belege")  # Pflichtangabe fehlt
     assert entwuerfe(speicher, nachricht) == []
 
 
