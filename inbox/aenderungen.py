@@ -13,9 +13,12 @@ from __future__ import annotations
 import json
 
 # Prüfwert der Hülle ohne diese Liste, beim letzten Eintrag gesetzt (`python -m inbox.aenderungen`).
-HUELLENSTAND = "3a010e8771ae"
+HUELLENSTAND = "35d2db02c421"
 
 EINTRAEGE = (
+    {"nr": 7, "datum": "2026-12-28",
+     "de": {"satz": "Die App nennt den Namen einer Version jetzt immer als „die Version „…““.", "punkte": []},
+     "en": {"satz": "The app now always names a version as “the version “…””.", "punkte": []}},
     {"nr": 6, "datum": "2026-12-28",
      "de": {"satz": "Bei den Gruppen unter „Setup“ siehst du jetzt, worüber du entscheidest.",
             "punkte": ["Jede Gruppe nennt Kanal, Zahl der Personen und wann zuletzt etwas geschrieben wurde.",

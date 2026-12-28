@@ -89,7 +89,12 @@ def test_texte_version_in_beiden_sprachen():  # AC-7
     for sprache in ("de", "en"):
         for k in TEXT_SCHLUESSEL:
             assert texte.KATALOGE[sprache]["web." + k]
-    assert texte.text("de", "web.version.stand", v="abc") == "Version abc · aktuell"
+    assert texte.text("de", "web.version.stand", v="abc") == "Die Version „abc“ · aktuell"  # #551
+    assert texte.text("en", "web.version.stand", v="abc") == "The version “abc” · up to date"
+    assert texte.text("de", "web.version.nur", v="abc") == "Die Version „abc“"
+    assert texte.text("en", "web.version.nur", v="abc") == "The version “abc”"
+    assert texte.text("de", "web.version.wort", v="abc") == "die Version „abc“"
+    assert texte.text("en", "web.version.wort", v="abc") == "the version “abc”"
     assert texte.text("de", "web.version.pruefen") == "Auf Neueres prüfen"
 
 
