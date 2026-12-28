@@ -250,6 +250,8 @@ async def test_knoepfe_ohne_netz_gesperrt_mit_netz_wieder_frei(dienst, monat, br
         assert await knoepfe.count() > 0
         for i in range(await knoepfe.count()):
             k = knoepfe.nth(i)
+            if await k.is_visible() and await k.get_attribute("data-art") == "erledigt":
+                continue  # Erledigt geht ohne Netz (#503: vorgemerkt), alles andere bleibt gesperrt
             if await k.is_visible():
                 assert await k.is_disabled() or await k.get_attribute("aria-disabled") == "true"
                 assert t("web.hinweis.nur_mit_netz") in ((await k.get_attribute("title")) or "") + (await k.get_attribute("aria-label") or "") + await k.inner_text() \
