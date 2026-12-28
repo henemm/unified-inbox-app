@@ -1297,6 +1297,20 @@ async function abgleichen() {
   document.querySelector('.vorrat-karte')?.zeigen?.();
 }
 
+// ---- Ungespeicherte Eingabe (#440, PWA-04, Vorbild Paula `eingabeOffen`): Der Hinweis „Neue Version“ und ein Neuladen ohne Tipp warten,
+// solange in einem Feld Text steht, den die Person selbst eingetippt hat (Vorbelegtes zählt nicht; Suchfelder auch nicht: dort geht
+// nichts verloren), oder ein Fenster offen ist (BED-02). Dieser Hörer steht vor dem Start der Version, damit er zuerst läuft.
+const getippteFelder = new Set();
+document.addEventListener('input', (e) => { if (e.target instanceof HTMLElement && e.target.matches(FELD_ART)) getippteFelder.add(e.target); }, true);
+function eingabeOffen() {
+  if (document.querySelector('dialog[open]')) return true;
+  for (const f of getippteFelder) {
+    if (!f.isConnected) getippteFelder.delete(f);
+    else if (String(f.value ?? f.textContent).trim()) return true;
+  }
+  return false;
+}
+
 // ---- Daten auffrischen bei Rückkehr und im Takt (#437, Vorbild Frieda `reiseStandFragen`, Paula `frisch`/`mindestStand`) ----------
 // Die Seite fragt nur den Stand-Zähler des Dienstes (klein, `no-store`); hat er sich geändert, laden die offenen Ansichten und der
 // Vorrat neu, ohne Neuladen. Anlass: Rückkehr (`visibilitychange`, `pageshow`) und alle FRISCH_TAKT, nur bei sichtbarer Seite mit
@@ -1305,6 +1319,7 @@ async function abgleichen() {
 const FRISCH_TAKT = 5 * 60 * 1000;
 const FRISCH_ABSTAND = 60 * 1000;
 const FRISCH_FELDER = ['textarea', 'input:not([type=checkbox]):not([type=radio]):not([type=button]):not([type=submit]):not([type=hidden])', '[contenteditable=true]'];
+const FELD_ART = 'textarea, input:not([type=checkbox]):not([type=radio]):not([type=button]):not([type=submit]):not([type=hidden]):not([type=search]), [contenteditable=true]';
 let frischHaken = [];      // [{ wurzel, lade }]: offene Ansichten, die sich neu laden lassen (`frischAn`)
 let frischStand = null;    // zuletzt gesehener Stand; null, bis die erste Antwort da ist
 let frischZuletzt = 0;
@@ -4698,7 +4713,7 @@ async function starten() {
   zeigen();
   const fehler = document.querySelector('.ortzeile');
   if (gestoert && !ohneNetz && fehler) fehler.fehler(t('web.fehler'));
-  versionStarten(t);
+  versionStarten(t, { eingabe: eingabeOffen });
   if (angemeldet && !ohneNetz) abgleichen();
   frischStarten();
 }

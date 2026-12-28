@@ -6,7 +6,7 @@ from inbox import texte
 from test_oberflaeche import BROWSER, HANDY, RECHNER, axe_modul, dienst, seite, t  # noqa: F401 – dienst ist eine Fixture
 
 SCHLUESSEL = ("achtung", "hinweis", "erledigt", "noch_einmal", "seite_laedt_nicht", "nur_mit_netz", "ohne_netz", "neue_version",
-              "aktualisieren", "alle_anzeigen", "suche.keine", "suche.keine_tipp",
+              "aktualisieren", "spaeter", "alle_anzeigen", "suche.keine", "suche.keine_tipp",
               "mitteilung.ueberblick", "mitteilung.person", "mitteilung.quelle")
 
 LADEN = """async () => {
@@ -49,18 +49,11 @@ async def test_leiste(dienst, browser):  # AC-1
         assert await leiste.is_hidden()
         assert await s.get_by_role("status").count() == 0
         oben = (await s.locator("#app").bounding_box())["y"]
-        await s.evaluate("() => h.leisteSetzen('version', {text: 'Neue Version bereit', aktion: {text: 'Aktualisieren', tun: () => klicks.push('neu')}})")
-        assert await s.get_by_role("status").inner_text() == "Neue Version bereit\nAktualisieren"
-        assert (await s.locator("#app").bounding_box())["y"] > oben  # schiebt den Inhalt nach unten
         await s.evaluate("() => h.leisteSetzen('netz', {text: 'Ohne Netz · Stand von 07:58'})")
-        assert await s.get_by_role("status").count() == 1  # höchstens eine, Netz vor Version
-        assert "Ohne Netz" in await leiste.inner_text() and "Neue Version" not in await leiste.inner_text()
-        assert await leiste.get_by_role("button").count() == 0  # nicht schließbar, hier auch kein Knopf
+        assert await s.get_by_role("status").inner_text() == "Ohne Netz · Stand von 07:58"
+        assert (await s.locator("#app").bounding_box())["y"] > oben  # schiebt den Inhalt nach unten
+        assert await leiste.get_by_role("button").count() == 0  # nicht schließbar, ohne Knopf
         await s.evaluate("() => h.leisteLeeren('netz')")
-        assert "Neue Version" in await leiste.inner_text()
-        await s.get_by_role("button", name="Aktualisieren").click()
-        assert await s.evaluate("() => klicks") == ["neu"]
-        await s.evaluate("() => h.leisteLeeren('version')")
         assert await leiste.is_hidden() and await s.get_by_role("status").count() == 0
 
 

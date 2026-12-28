@@ -2,7 +2,7 @@
 // Neues meldet die App nur, wenn es wirklich da ist (nie bei der Erstinstallation, nie bei gleicher Version) und
 // übernimmt es nur nach einem Tipp; danach lädt die Seite genau einmal neu. Sichtbare Texte kommen aus dem Katalog.
 
-import { leisteSetzen } from '/hinweise.js';
+import { versionskarteSetzen, versionskarteLeeren } from '/hinweise.js';
 
 // Wie Kotoba, Gregor und Paula (#438): iOS sucht in der installierten App kaum selbst nach einem neuen Worker.
 const WAEHREND = 30 * 60 * 1000; // bei offener, sichtbarer Seite alle 30 Minuten
@@ -18,6 +18,10 @@ let wechsel = null; // { alt, neu }: Versionswörter der laufenden und der warte
 let gewuenscht = false; // „Aktualisieren“ getippt
 let neugeladen = false; // Merker: genau ein Neuladen
 let anzeigen = null; // zeichnet den Abschnitt in den Einstellungen neu
+let eingabeOffen = () => false; // von der App: steht ungespeicherter Text oder ein offenes Fenster im Weg? (#440, PWA-04, BED-02)
+let spaeterFuer = ''; // „Später“ getippt: für diese wartende Version bis zum nächsten Neuladen still (Vorbild Paula `spaeter`)
+let neuladenWartet = false; // ein Neuladen ohne Tipp (anderer Tab hat gewechselt) wartet, bis nichts Ungespeichertes mehr offen ist
+const WARTETAKT = 1000;
 
 // Versionswort (#439): aus der Kennung der Hülle immer dieselben zwei Wörter („Flieder-Teich“), gleich auf jedem Gerät, zum
 // Vorlesen und Vergleichen. Ein Eigenname, nicht übersetzt. Die Listen nach der ersten Auslieferung nie ändern (jede Änderung
@@ -100,21 +104,43 @@ async function ermitteln() {
   if (steuernd) {
     if (!reg.waiting) return false;
     const [alt, wartend] = await Promise.all([versionVon(steuernd), versionVon(reg.waiting)]);
-    wechsel = { alt: versionswort(alt), neu: versionswort(wartend) };
+    wechsel = { alt: versionswort(alt), neu: versionswort(wartend), kennung: wartend };
     return Boolean(alt && wartend && alt !== wartend);
   }
   const neuester = reg.waiting || reg.active;
   if (!neuester) return false;
   const v = await versionVon(neuester);
-  wechsel = { alt: versionswort(seitenVersion()), neu: versionswort(v) };
+  wechsel = { alt: versionswort(seitenVersion()), neu: versionswort(v), kennung: v };
   return Boolean(v && seitenVersion() && v !== seitenVersion());
 }
 
 const wechselText = () => (wechsel && wechsel.alt && wechsel.neu ? `${wechsel.alt} → ${wechsel.neu}` : '');
 
+// Die Karte unten steht nur, wenn eine neue Version wartet, „Später“ nicht getippt ist und nichts Ungespeichertes offen ist.
+// Wer tippt, wird nie gestört; endet die Eingabe (gesendet, geleert, Fenster zu), kommt die Karte von selbst.
+function karteAbgleichen() {
+  const sichtbar = neu && spaeterFuer !== ((wechsel && wechsel.kennung) || '-') && !eingabeOffen();
+  if (!sichtbar) return versionskarteLeeren();
+  versionskarteSetzen({
+    text: t('web.hinweis.neue_version'), zeile: wechselText(),
+    aktion: { text: t('web.hinweis.aktualisieren'), tun: aktualisieren },
+    spaeter: { text: t('web.hinweis.spaeter'), tun: spaeter },
+  });
+}
+
+function spaeter() {
+  spaeterFuer = (wechsel && wechsel.kennung) || '-';
+  karteAbgleichen();
+}
+
+function wartetakt() {
+  karteAbgleichen();
+  if (neuladenWartet && !eingabeOffen()) { neuladenWartet = false; neuladen(); }
+}
+
 function melden(ist) {
   neu = ist;
-  if (neu) leisteSetzen('version', { text: t('web.hinweis.neue_version'), zeile: wechselText(), aktion: { text: t('web.hinweis.aktualisieren'), tun: aktualisieren } });
+  karteAbgleichen();
   if (anzeigen) anzeigen();
   return neu ? 'neu' : 'aktuell';
 }
@@ -159,12 +185,14 @@ async function aktualisieren() {
 
 function neuladen() {
   if (neugeladen) return;
+  if (!gewuenscht && eingabeOffen()) { neuladenWartet = true; return; } // PWA-04: kein Neuladen über ungespeichertem Text
   neugeladen = true;
   location.reload();
 }
 
-export async function starten(texte) {
+export async function starten(texte, { eingabe } = {}) {
   t = texte;
+  if (eingabe) eingabeOffen = eingabe;
   if (!sw()) return;
   const hatteSteuernden = Boolean(sw().controller);
   // Kein Neuladen bei der Erstinstallation: Ohne vorherigen steuernden Worker zählt nur ein getipptes „Aktualisieren“.
@@ -179,6 +207,8 @@ export async function starten(texte) {
   document.addEventListener('visibilitychange', suchen);
   window.addEventListener('pageshow', suchen); // aus dem Seiten-Cache zurück feuert nicht immer `visibilitychange`
   setInterval(suchen, WAEHREND);
+  setInterval(wartetakt, WARTETAKT);
+  document.addEventListener('input', karteAbgleichen, true); // wer zu tippen beginnt, dem verschwindet die Karte sofort
   if (navigator.onLine && !registrierung.installing && !registrierung.waiting) pruefen();
   else melden(await ermitteln());
 }

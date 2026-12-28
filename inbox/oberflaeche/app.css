@@ -658,7 +658,6 @@ a.mehr { display: inline-flex; align-items: center; min-height: 44px; margin-top
 }
 #leiste[hidden] { display: none; }
 #leiste.leiste-netz { color: var(--bg); background: var(--ink); }
-#leiste.leiste-version { color: var(--ink); background: var(--tint); border-bottom: 1px solid var(--ac); }
 #leiste .leiste-text { flex: 1; }
 #leiste .leiste-zeile { display: block; font-weight: 400; font-size: 14px; }
 .version-kennung { margin: 2px 0 8px; font-size: 12px; }
@@ -666,6 +665,34 @@ a.mehr { display: inline-flex; align-items: center; min-height: 44px; margin-top
 @media (min-width: 768px) { #leiste { margin-left: calc(var(--navbreite) + 12px); } }
 
 .zeichen { flex: 0 0 auto; }
+
+/* Karte „Neue Version“ (#440, BED-01): unten über der Navigation, am Rechner links unten neben der Seitenleiste. Der Hinweis mit
+   „Rückgängig“ (z-index 6) darf kurz darüber liegen. */
+#versionskarte {
+  position: fixed;
+  left: 14px;
+  right: 14px;
+  bottom: calc(34px + var(--leiste) + env(safe-area-inset-bottom));
+  z-index: 5;
+  display: flex;
+  gap: 12px;
+  padding: 14px 16px;
+  color: var(--ink);
+  background: var(--sf);
+  border: 1px solid var(--li);
+  border-radius: 16px;
+  box-shadow: var(--schatten);
+}
+#versionskarte[hidden] { display: none; }
+#versionskarte .zeichen { margin-top: 2px; color: var(--ac); }
+.versionskarte-inhalt { flex: 1; min-width: 0; }
+.versionskarte-inhalt small { display: block; margin-top: 2px; color: var(--mu); }
+.versionskarte-inhalt .knoepfe { justify-content: flex-end; }
+.versionskarte-inhalt .knopf { flex: 0 0 auto; width: auto; }
+.versionskarte-inhalt .knopf:not(.haupt) { color: var(--ac); background: none; border-color: transparent; }
+@media (min-width: 768px) {
+  #versionskarte { left: calc(var(--navbreite) + 24px); right: auto; bottom: 24px; width: 420px; }
+}
 .hinweiskarten { display: flex; flex-direction: column; gap: 10px; margin: 12px 0; }
 .hinweiskarten:empty { display: none; }
 .hinweiskarte { display: flex; gap: 12px; padding: 14px 16px; border-radius: 16px; border: 1px solid var(--li); background: var(--sf); color: var(--ink); }

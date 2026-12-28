@@ -1045,6 +1045,7 @@ TEXTE = {
     "web.hinweis.ohne_netz": "Ohne Netz · Stand von {zeit}",
     "web.hinweis.neue_version": "Neue Version bereit",
     "web.hinweis.aktualisieren": "Aktualisieren",
+    "web.hinweis.spaeter": "Später",
     "web.hinweis.alle_anzeigen": "Alle anzeigen",
     "web.hinweis.suche.keine": "Keine Treffer für „{wort}“.",
     "web.hinweis.suche.keine_tipp": "Prüfe die Schreibweise oder suche nach einem Namen.",
