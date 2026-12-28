@@ -1,0 +1,73 @@
+/* Nur das Neue gegenüber app.css (#566, #565). Alles andere sind die Stile der App. */
+
+/* Kleines ⋯ am Eintrag (BED-13), gleiche Form wie das ⋯ im Kopf, nur ohne Rahmen */
+details.mehr.klein > summary { width: 44px; height: 44px; font-size: 18px; color: var(--mu); background: none; border: 0; }
+details.mehr.klein > div { z-index: 7; }
+
+/* Variante A: leise Fußzeile unter dem Stand */
+.claude-fuss { display: flex; align-items: center; gap: 4px 10px; margin: 6px 0 -8px; padding-top: 4px; border-top: 1px solid var(--li); font-size: 14px; color: var(--mu); }
+.claude-fuss > span { flex: 1; }
+button.beleg-zahl { flex: none; width: auto; min-height: 44px; margin: 0; padding: 0 6px; font-size: 14px; font-weight: 600; color: var(--ac); background: none; border: 0; }
+
+/* Punkte als ruhige Zeile: Text links, Belegzahl und ⋯ rechts */
+.vorgang-punkte li.punkt-neu { display: flex; align-items: center; gap: 4px; padding: 6px 0; }
+.punkt-neu > div { flex: 1; min-width: 0; }
+.punkt-neu p { margin: 0; overflow-wrap: anywhere; }
+.punkt-neu .punkt-unter { margin-top: 3px; }
+.punkt-neu .pfeil, .vorgang-zeitleiste .pfeil { flex: none; padding: 0 4px; font-size: 22px; line-height: 1; color: var(--mu); }
+.vorgang-punkte li.tippbar { min-height: 52px; cursor: pointer; }
+
+/* „Frag Claude“ als eine Zeile, Pfeil im Feld wie im Messenger (#565) */
+form.frage-kurz { position: relative; margin: 10px 0 4px; }
+form.frage-kurz input { min-height: 46px; padding-right: 54px; border-color: var(--li); border-radius: 23px; }
+form.frage-kurz button { position: absolute; top: 4px; right: 4px; width: 38px; min-height: 38px; height: 38px; margin: 0; padding: 0; font-size: 19px; line-height: 1; border-radius: 50%; }
+
+/* Variante B: Fußnoten im Text (Muster aus der Einordnung) */
+a.beleg.fn { min-width: 0; min-height: 0; margin: 0 1px 0 3px; vertical-align: 2px; text-decoration: none; }
+a.beleg.fn span { min-width: 18px; padding: 0 4px; font-size: 11px; line-height: 18px; font-weight: 700; }
+.stand-kopf { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.stand-kopf h2 { margin-bottom: 4px; }
+a.fassung-link { flex: none; font-size: 13px; color: var(--mu); text-decoration: none; }
+.frage-unten { position: fixed; left: 10px; right: 10px; bottom: calc(var(--leiste) + 30px); z-index: 4; }
+.frage-unten form.frage-kurz { margin: 0; box-shadow: var(--schatten); border-radius: 23px; }
+body[data-variante="b"] .rahmen main, body[data-variante="b"] main { padding-bottom: calc(var(--leiste) + 22px + 24px + 64px); }
+
+/* Zeitleiste: Zeilen ohne Knopf, ältere auf Wunsch */
+.zeitleiste-neu .vorgang-zeitleiste li { align-items: center; padding: 8px 0; }
+.zeitleiste-neu .kanal { flex-basis: 52px !important; min-height: 36px !important; }
+button.knapp.weitere { margin-top: 6px; }
+
+/* Blatt (BED-07): Handy von unten, Rechner in der Mitte; Titel links, Schließen rechts */
+.dunkel { position: fixed; inset: 0; background: rgba(20, 28, 24, .38); z-index: 8; }
+.blatt { position: fixed; left: 0; right: 0; bottom: 0; max-height: 78vh; overflow: hidden; z-index: 9; background: var(--sf); border-radius: 22px 22px 0 0; padding: 16px 20px 28px; box-shadow: var(--schatten); }
+.blatt-kopf { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 4px; }
+.blatt-kopf h2 { margin: 0; font-size: 19px; }
+.blatt h3 { margin: 16px 0 2px; font-size: 13px; text-transform: uppercase; letter-spacing: .03em; color: var(--mu); }
+.blatt .zu { flex: none; width: 40px; height: 40px; min-height: 0; margin: 0; padding: 0; border-radius: 50%; color: var(--ink); background: var(--sf); border: 1px solid var(--li); }
+.blatt-zurueck { margin: -10px 0 -4px; }
+.blatt .nebenzeile { display: flex; align-items: center; gap: 8px; margin: 8px 0 4px; font-size: 14px; color: var(--mu); }
+.blatt > .nebenzeile .kanal { flex: 0 0 auto; padding: 2px 8px; font-size: 12px; font-weight: 700; color: var(--ac); background: var(--tint); border-radius: 8px; }
+.blatt > .nebenzeile .kanalwort { display: none; }
+.blatt-liste li { padding: 9px 0 !important; }
+.blatt-liste .nebenzeile { display: block; margin: 0 0 2px; }
+.blatt-liste .nr { display: inline-block; min-width: 18px; font-size: 11px; line-height: 18px; text-align: center; color: var(--ac); background: var(--tint); border: 1px solid var(--ac); border-radius: 99px; }
+a.original-link { display: inline-flex; align-items: center; min-height: 36px; font-size: 14px; color: var(--ac); }
+.claude-satz { margin: 10px 0; font-size: 17px; }
+.original-text { margin: 10px 0; padding: 12px 14px; background: var(--bg); border-radius: 14px; }
+.original-text p { margin: 0; white-space: pre-wrap; }
+details.original-auf > summary { display: inline-flex; align-items: center; min-height: 44px; color: var(--ac); font-weight: 600; cursor: pointer; }
+.knoepfe.rechts { justify-content: flex-end; margin-top: 16px; }
+.knoepfe.rechts .knopf { flex: 0 0 auto; padding: 4px 18px; display: inline-flex; align-items: center; text-decoration: none; font-weight: 600; }
+.knopf.leise { color: var(--mu); }
+
+@media (min-width: 768px) {
+  .blatt { left: 50%; right: auto; top: 50%; bottom: auto; width: 520px; transform: translate(-50%, -50%); border-radius: 22px; }
+  .frage-unten { position: sticky; left: auto; right: auto; bottom: 16px; margin-top: 16px; }
+}
+@media (min-width: 1100px) {
+  .blatt { margin-left: calc(var(--navbreite) / 2); }
+}
+
+/* Liste im Blatt: Kanalzeichen klein und oben */
+.blatt-liste li { align-items: flex-start !important; }
+.blatt-liste .kanal { flex: 0 0 52px !important; min-height: 36px !important; align-self: flex-start; }
