@@ -70,6 +70,7 @@ def test_vier_werkzeuge_und_sonst_nichts(fall):
     s, v, _ = fall
     antwort = konnektor.bearbeiten(s, None, {"jsonrpc": "2.0", "id": 1, "method": "tools/list"}, "de", frage.werkzeuge(frage.Ticket(v)))
     assert [w["name"] for w in antwort["result"]["tools"]] == list(frage.NAMEN)
+    assert all(w["title"] and w["title"] != w["name"] for w in antwort["result"]["tools"])  # #517
     assert {w["name"]: w["annotations"]["readOnlyHint"] for w in antwort["result"]["tools"]} == {  # #480: nur die Antwort schreibt
         "frage_vorgang_lesen": True, "frage_nachrichten_lesen": True, "frage_nachricht_lesen": True, "frage_antwort_geben": False}
     fehler, _, _ = _aufruf(s, v, "bewertung_lesen", unterhaltung=1)                       # ein Werkzeug des großen Konnektors gibt es hier nicht

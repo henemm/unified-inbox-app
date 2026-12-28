@@ -85,6 +85,10 @@ Entschieden mit Paket 3 (Personen) am 23.12.2026.
 - **„Person vergessen“ merkt sich die Adresse, nicht die Person.** Nach dem Vergessen bleiben die Nachrichten ohne Kontakt, und aus derselben Adresse entsteht von selbst keine neue Person. Dafür bleibt an der Adresse der Vermerk „vergessen“ stehen (und der Name, den die Quelle an den Nachrichten nennt). **Warum:** Sonst wäre die Person mit der nächsten Nachricht wieder da.
 - **Noch nicht gebaut: „Funkstille“.** Dafür fehlt die Angabe, nach wie langer Zeit sich das Programm melden soll und für wen; das fragt die Sitzung für die Seite „Heute“ (Paket 8).
 
+### Konnektor: Titel je Werkzeug für die Claude-App (#517)
+
+Entschieden vom Tech Lead am 28.12.2026, nach dem Entwurf im Issue (`docs/artifacts/517-werkzeug-titel/`). Jedes Werkzeug trägt einen kurzen Titel auf Deutsch und Englisch („Bewertung ablegen“ / „Save assessment“); die Claude-App zeigt ihn in Freigaben, der technische Name steht klein darunter. Dazu `serverInfo.title` „Unified Inbox“. Die Titel stehen im Textkatalog (`konnektor.titel.<Name>`), auch für die vier Werkzeuge der Frage zu einem Vorgang. **Warum:** Der Betreiber hat für #12 das Vorgehen seiner laufenden Konnektoren verlangt; BuHa und Paula setzen genau so einen `title` je Werkzeug, und die Wirkung zeigt schon das Lese-Kennzeichen (#480). **Verworfen:** Titel mit „(liest)“ / „(ändert)“ im Text; es zeigte die Wirkung doppelt und wäre länger. Der Betreiber kann das ändern.
+
 ### LinkedIn: wie der Abruf arbeitet
 
 Entschieden mit Paket 13a (#39) am 23.12.2026.

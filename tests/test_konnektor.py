@@ -1337,3 +1337,25 @@ def test_unsichtbare_einordnung_wird_nicht_ersetzt(monat):
     assert [z["stand"] for z in _einordnungen(speicher, art="einschaetzung", unterhaltung_id=u)] == ["gilt", "gilt"]
     assert not speicher.db.execute("SELECT 1 FROM verlauf WHERE gegenstand_id = ? AND art = 'ersetzt'", (alt["id"],)).fetchone()
     assert speicher.db.execute("SELECT COUNT(*) FROM verlauf").fetchone()[0] == vorher + 1  # nur der neue Eintrag
+
+
+# ---- Titel je Werkzeug für die Claude-App (#517) -------------------------------------------------------------------------
+
+async def test_jedes_werkzeug_hat_einen_kurzen_titel_in_beiden_sprachen(dienst, zugang):
+    _, _, schluessel = zugang
+    liste = {}
+    for sprache in ("de", "en"):
+        liste[sprache] = {w["name"]: w["title"] for w in (await rpc(dienst, schluessel, "tools/list", **{"Accept-Language": sprache}))["result"]["tools"]}
+    assert len(liste["de"]) == 42
+    for name, titel in liste["de"].items():
+        assert titel and titel != name and "_" not in titel and len(titel) <= 50, name
+        assert liste["en"][name] and liste["en"][name] != name and "_" not in liste["en"][name], name
+        assert liste["en"][name] != titel or name == "quellen_zustand", name
+    assert liste["de"]["bewertung_schreiben"] == "Bewertung ablegen" and liste["en"]["bewertung_schreiben"] == "Save assessment"
+    assert liste["de"]["eingang_lesen"] == "Eingang lesen" and liste["en"]["akte_lesen"] == "Read dossier"
+    assert "(liest)" not in " ".join(liste["de"].values()) and "(ändert)" not in " ".join(liste["de"].values())  # Entwurf A: Wirkung steht im Lese-Kennzeichen
+
+
+async def test_server_hat_einen_titel(dienst, zugang):
+    _, _, schluessel = zugang
+    assert (await rpc(dienst, schluessel, "initialize"))["result"]["serverInfo"]["title"] == "Unified Inbox"
