@@ -136,9 +136,9 @@ def werkzeuge(ticket: Ticket) -> dict[str, Werkzeug]:
 
     nummer = {"type": "integer"}
     return {
-        "frage_vorgang_lesen": Werkzeug("konnektor.frage.werkzeug.vorgang_lesen", _schema({}), kopf),
-        "frage_nachrichten_lesen": Werkzeug("konnektor.frage.werkzeug.nachrichten_lesen", _schema({"weiter": {"type": "string"}}), seite),
-        "frage_nachricht_lesen": Werkzeug("konnektor.frage.werkzeug.nachricht_lesen", _schema({"nachricht": nummer}, ("nachricht",)), einzeln),
+        "frage_vorgang_lesen": Werkzeug("konnektor.frage.werkzeug.vorgang_lesen", _schema({}), kopf, nur_lesen=True),
+        "frage_nachrichten_lesen": Werkzeug("konnektor.frage.werkzeug.nachrichten_lesen", _schema({"weiter": {"type": "string"}}), seite, nur_lesen=True),
+        "frage_nachricht_lesen": Werkzeug("konnektor.frage.werkzeug.nachricht_lesen", _schema({"nachricht": nummer}, ("nachricht",)), einzeln, nur_lesen=True),
         "frage_antwort_geben": Werkzeug("konnektor.frage.werkzeug.antwort_geben", _schema(
             {"text": _TEXT, "belege": {"type": "array", "items": nummer}}, ("text", "belege")), abgeben),
     }
