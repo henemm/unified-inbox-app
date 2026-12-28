@@ -3256,10 +3256,17 @@ class Speicher:
                           + self._zaehlt + " LIMIT 1", (json.dumps(self._zustand_nachrichten(db, vorgang, fuer_claude)), jetzt, am, am)).fetchone() is not None
 
     def vorgang_zustand(self, vorgang: int, jetzt: str | None = None, fuer_claude: bool = False) -> dict:
+        """Wie `_vorgang_zustand_roh`, dazu `seit_tage` (#497): ganze Kalendertage zwischen `seit` und `jetzt`, gezählt in der Zeitzone der
+        Instanz (nicht UTC, nicht die des Geräts), nie negativ. Die Oberfläche zeigt damit „seit heute“ / „seit n Tagen“."""
+        jetzt = jetzt or _jetzt()
+        z = self._vorgang_zustand_roh(vorgang, jetzt, fuer_claude)
+        z["seit_tage"] = max(0, (date.fromisoformat(self._heute(jetzt)) - date.fromisoformat(self._heute(z["seit"]))).days) if z["seit"] else 0
+        return z
+
+    def _vorgang_zustand_roh(self, vorgang: int, jetzt: str, fuer_claude: bool = False) -> dict:
         """Der Zustand des Vorgangs für den Betreiber: {zustand (du, andere, ruht, erledigt), seit, bis, wer (regel, claude, ich), grund,
         belege, regel (was die feste Regel sagt)}. Reihenfolge: erledigt; eine Wahl (Claude oder Betreiber): „ruht“ bis zu seinem Tag, „du“ und
         „andere“ solange keine zählende Nachricht danach kam; sonst die Regel. Der Betreiber überschreibt Claude; Claude nie den Betreiber."""
-        jetzt = jetzt or _jetzt()
         v = self.vorgang(vorgang, fuer_claude)
         regel = self._zustand_regel(self.db, v, jetzt, fuer_claude)
         z = self.db.execute("SELECT * FROM vorgang_zustaende WHERE vorgang_id = ?", (v["id"],)).fetchone() if self._vzustand else None

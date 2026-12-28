@@ -3955,9 +3955,8 @@ async function vorgaengeNeuZeigen(nav = document.querySelector('nav')) {
   }
 }
 
-// „seit heute“ / „seit n Tagen“ aus dem Zeitstempel (Ortszeit).
-function seitText(iso) {
-  const tage = Math.max(0, Math.round((new Date().setHours(0, 0, 0, 0) - new Date(iso).setHours(0, 0, 0, 0)) / 86400000));
+// „seit heute“ / „seit n Tagen“: die Tage zählt der Dienst in der Zeitzone der Instanz (#497), nicht das Gerät.
+function seitText(tage) {
   return tage === 0 ? t('web.vorgaenge.seit_heute') : tage === 1 ? t('web.vorgaenge.seit_tag') : fmt(t('web.vorgaenge.seit_tagen'), { n: tage });
 }
 
@@ -3968,7 +3967,7 @@ function zustandText(v) {
   if (z.zustand === 'ruht') return fmt(t('web.vorgaenge.ruht_bis'), { datum: kurzTag(tagVon(z.bis)) });
   if (z.zustand === 'andere' && z.bis) return fmt(t('web.vorgaenge.zugesagt_bis'), { tag: kurzTag(tagVon(z.bis)) });
   if (z.zustand === 'erledigt') return t('web.vorgaenge.erledigt');
-  return seitText(z.seit);
+  return seitText(z.seit_tage);
 }
 
 // „Nachfassen ab {Tag}“ unter „Andere sind dran“ (#422); ist es fällig, steht stattdessen die Marke „Nachfassen fällig“.

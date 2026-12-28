@@ -312,3 +312,22 @@ def test_neue_nachricht_holt_einen_erledigten_vorgang_zurueck(welt, uhr):
     seite = s.vorgang_seite(v, uhr["jetzt"])
     assert (seite["stand"], seite["zustand"]["zustand"], seite["zustand"]["wer"]) == ("offen", "du", "regel")
     assert next(x for x in s.vorgaenge_seite(jetzt=uhr["jetzt"]) if x["id"] == v)["stand"] == "offen"
+
+
+# ---- Die Tagesgrenze (#497): „seit n Tagen“ zählt Kalendertage der Instanz (Berlin), nicht UTC ----------------------------------
+
+def test_seit_tage_zaehlt_ortstage_nach_mitternacht(welt, uhr):
+    s, v, n = welt  # seit 2027-01-11T09:00Z = 10:00 Uhr Ortszeit am 11.
+    uhr["jetzt"] = "2027-01-11T22:30:00Z"  # 23:30 Uhr am 11. Ortszeit
+    assert s.vorgang_zustand(v)["seit_tage"] == 0
+    uhr["jetzt"] = "2027-01-11T23:30:00Z"  # 00:30 Uhr am 12. Ortszeit: in UTC noch derselbe Tag, in Berlin schon der nächste
+    assert s.vorgang_zustand(v)["seit_tage"] == 1
+
+
+def test_seit_tage_nachricht_kurz_nach_mitternacht_ist_heute(welt, uhr):
+    s, v, n = welt
+    ich = _aus(s, n, zeit="2027-01-12T00:30:00+01:00")  # 23:30 Uhr UTC am 11.
+    s.db.execute("INSERT INTO vorgang_belege VALUES (?, ?)", (v, ich))
+    uhr["jetzt"] = "2027-01-12T00:10:00Z"  # 01:10 Uhr am 12. Ortszeit; in UTC wäre die Nachricht „von gestern“
+    z = s.vorgang_zustand(v)
+    assert (z["zustand"], z["seit"], z["seit_tage"]) == ("andere", "2027-01-11T23:30:00Z", 0)

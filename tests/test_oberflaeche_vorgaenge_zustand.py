@@ -1,7 +1,8 @@
 """Vorgänge 4 (#420, Teil von Epic #426): Liste nach Zustand mit „Heute dran“ oben, „Stimmt das noch?“, Zustand und „Nächster Schritt“ im
 Vorgang, Zahl an der Navigation. Echter Browser, Rechner und Handy; Texte aus dem Entscheid zu #406. Alle Daten sind erfunden."""
 import os
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
+from zoneinfo import ZoneInfo
 
 import pytest
 
@@ -9,6 +10,15 @@ import beispiel
 from test_oberflaeche import BROWSER, HANDY, RECHNER, axe_modul, dienst, seite, t  # noqa: F401 – dienst ist eine Fixture
 
 BILDER = os.environ.get("VORGAENGE_BILDER")
+
+
+def seit_text(speicher, nachricht):
+    """„seit …“ so, wie es der Betreiber lesen muss, wenn die Nachricht der Anfang ist: Kalendertage in der Zeitzone der Instanz (#497).
+    Der Beispielmonat liegt auf Wochentagen, nicht auf „heute“; ob es „seit heute“ oder „seit 1 Tag“ heißt, hängt also vom Tag des Laufs ab."""
+    zeit = speicher.db.execute("SELECT zeit FROM nachrichten WHERE id = ?", (nachricht,)).fetchone()[0]
+    ort = ZoneInfo("Europe/Berlin")
+    tage = (datetime.now(ort).date() - datetime.fromisoformat(zeit.replace("Z", "+00:00")).astimezone(ort).date()).days
+    return t("web.vorgaenge.seit_heute") if tage == 0 else t("web.vorgaenge.seit_tag") if tage == 1 else t("web.vorgaenge.seit_tagen").format(n=tage)
 
 
 @pytest.fixture
@@ -46,7 +56,7 @@ def zustaende(monat):
 
 @pytest.mark.parametrize("browser", BROWSER)
 async def test_liste_nach_zustand_am_rechner(dienst, zustaende, browser):
-    speicher, v, _ = zustaende
+    speicher, v, nachrichten = zustaende
     async with seite(dienst, browser, RECHNER, angemeldet=True, pfad="/#/vorgaenge") as s:
         await s.locator(".vorgang-gruppe").first.wait_for()
         assert t("web.vorgaenge.untertitel") in await s.locator("main").inner_text()
@@ -60,7 +70,7 @@ async def test_liste_nach_zustand_am_rechner(dienst, zustaende, browser):
         heute = s.locator('[data-gruppe="heute"] li')
         assert await heute.count() == 2
         zeile = await heute.first.inner_text()
-        assert "Büroumbau Nordlicht" in zeile and t("web.vorgaenge.zustand.du") in zeile and t("web.vorgaenge.seit_heute") in zeile
+        assert "Büroumbau Nordlicht" in zeile and t("web.vorgaenge.zustand.du") in zeile and seit_text(speicher, nachrichten[0][1]) in zeile
         andere = await s.locator('[data-gruppe="andere"] li').all_inner_texts()
         assert any("Lindenhof Fassade" in x and "zugesagt bis" in x for x in andere)
         assert any("Jahresabschluss 2026" in x and t("web.vorgaenge.seit_heute") in x for x in andere)
@@ -122,7 +132,7 @@ async def test_vorgang_zeigt_zustand_naechsten_schritt_und_aendert_ihn(dienst, z
     async with seite(dienst, browser, RECHNER, angemeldet=True, pfad="/#/vorgaenge/" + str(v["Büroumbau Nordlicht"])) as s:
         kopf = s.locator(".zustand-kopf .marke")
         await kopf.wait_for()
-        assert await kopf.inner_text() == f"{t('web.vorgaenge.zustand.du')} · {t('web.vorgaenge.seit_heute')}"
+        assert await kopf.inner_text() == f"{t('web.vorgaenge.zustand.du')} · {seit_text(speicher, nachrichten[0][1])}"
         karte = s.locator('[data-abschnitt="naechster"]')
         assert t("web.vorgaenge.naechster_schritt") in await karte.inner_text()
         assert "Dr. Albers antworten" in await karte.inner_text()
