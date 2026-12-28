@@ -1,6 +1,6 @@
 """Die Seite „Einstellungen“, Teil 1, im echten Browser (Paket 4e, Issue #46): Quellen und Gruppen. Alle Daten sind erfunden."""
 import re
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta, timezone
 
 import pytest
 
@@ -34,6 +34,35 @@ async def test_quellen_und_gruppen_wie_im_entwurf(dienst, monat, browser):
         erste = await s.locator(".einstellungen-inhalt h2").nth(1).locator("xpath=following-sibling::div[1]").inner_text()
         assert "Laufgruppe Dienstag" in erste and t("web.einstellungen.offen") in erste
         assert t("web.einstellungen.wird_gelesen") in await karte(s, "Familie Sommer").inner_text()
+
+
+@pytest.mark.parametrize("browser", BROWSER)
+async def test_gruppenkarten_reichen_zum_entscheiden(dienst, monat, browser):
+    """#404: Name, sonst die Mitglieder; Kanal, Personen, letzte Aktivität; bei Namen „mit …“; ohne Angaben ans Ende."""
+    speicher, nummern = monat
+    konto = nummern["konten"]["imessage"]
+    speicher.person_anlegen({"name": "Anna Berg", "kennungen": [{"art": "telefon", "wert": "+491713920081"}]})
+    gestern = (datetime.now(timezone.utc) - timedelta(days=1)).isoformat()
+    vier = [{"art": "imessage", "wert": "+49171392008" + str(i), "name": "Ben Kurz" if i == 2 else ""} for i in range(1, 5)]
+    speicher.gruppe_melden(konto, {"kennung": "chat-leer", "titel": "", "personen": 5})  # Zahl bekannt, Mitglieder nicht
+    speicher.gruppe_melden(konto, {"kennung": "chat-ohne-namen", "titel": "", "mitglieder": vier, "zuletzt": gestern})
+    speicher.gruppe_melden(konto, {"kennung": "chat-bastel", "titel": "Bastelkreis", "mitglieder": vier[:2], "zuletzt": gestern})
+    async with seite(dienst, browser, angemeldet=True, pfad="/#/einstellungen") as s:
+        ohne = karte(s, "Anna Berg, Ben Kurz, +491713920083 und 1 weitere")
+        await ohne.wait_for()
+        zeile = "iMessage · " + texte.text("de", "web.einstellungen.gruppe_personen", n=5) + " · zuletzt gestern"
+        assert zeile in await ohne.inner_text()
+        bastel = await karte(s, "Bastelkreis").inner_text()
+        assert "iMessage · 3 Personen · zuletzt gestern" in bastel and "mit Anna Berg und Ben Kurz" in bastel
+        leer = karte(s, t("web.einstellungen.gruppe_ohne_namen"))
+        assert t("web.einstellungen.offen") in await leer.inner_text() and "iMessage · 5 Personen" in await leer.inner_text()
+        # Unentschiedene ohne bekannte Aktivität stehen unten, nicht mehr ganz oben.
+        namen = await s.locator(".einstellungen-inhalt .karte b").all_inner_texts()
+        assert namen.index("Anna Berg, Ben Kurz, +491713920083 und 1 weitere") < namen.index(t("web.einstellungen.gruppe_ohne_namen"))
+        # Die Rückfrage nennt die Gruppe mit dem gezeigten Namen.
+        await leer.get_by_role("button", name=t("web.einstellungen.nicht_einlesen"), exact=True).click()
+        frage = await s.get_by_role("alertdialog").inner_text()
+        assert frage.startswith(texte.text("de", "web.einstellungen.abwahl_frage", gruppe=t("web.einstellungen.gruppe_ohne_namen"))[:40])
 
 
 @pytest.mark.parametrize("browser", BROWSER)

@@ -240,6 +240,24 @@ async def test_gruppe_wird_gemeldet_aber_nicht_gelesen_bis_sie_gewaehlt_ist(serv
     assert {"Gruppentext eins", "Gruppentext zwei"} <= texte_im_speicher(speicher, "whatsapp")
 
 
+async def test_gruppe_bringt_mitglieder_personen_und_letzte_aktivitaet_mit(server, speicher, konten):
+    await lauf(speicher, konten)
+    gruppe, = speicher.gruppen()
+    assert (gruppe["kanal"], gruppe["mitglieder"], gruppe["personen"], gruppe["zuletzt"]) == (
+        "whatsapp", ["Ida Sommer", "Jonas Albrecht"], 3, "2026-06-09T09:10:00Z")
+    assert speicher.db.execute("SELECT COUNT(*) FROM beteiligte b JOIN unterhaltungen u ON u.id = b.unterhaltung_id"
+                               " WHERE u.art = 'gruppe'").fetchone()[0] == 0
+
+
+async def test_gruppe_aus_mir_und_derselben_person_mit_zwei_nummern_wird_eingelesen(server, speicher, konten):
+    mia1, mia2 = person("@mia1:beeper.local", "Mia Sommer", "+4915100000011"), person("@mia2:beeper.local", "Mia Sommer", "+4915100000012")
+    server.chats.append(chat("!mia:beeper.local", "Mia & Mia", "group", [mia1, mia2], "2026-06-10T09:00:00Z", KONTO_SIG, "Signal"))
+    server.nachrichten["!mia:beeper.local"] = [nachricht("x1", mia2, "2026-06-10T09:00:00Z", "Hast du meine Nachricht bekommen?")]
+    assert await lauf(speicher, konten, "signal") == ""
+    assert "Hast du meine Nachricht bekommen?" in texte_im_speicher(speicher, "signal")
+    assert speicher.gruppen() == []
+
+
 async def test_abgewaehlte_gruppe_bleibt_ungelesen(server, speicher, konten):
     await lauf(speicher, konten)
     speicher.gruppe_waehlen(speicher.gruppen()[0]["id"], False)

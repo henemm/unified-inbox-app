@@ -9,6 +9,7 @@ Schreibzustand. Ein Fehler hier lässt den Abruf grün; Schreibfehler stehen als
 """
 from __future__ import annotations
 
+import asyncio
 import logging
 from datetime import datetime, timezone
 
@@ -37,14 +38,16 @@ def _thema(speicher: Speicher, person_id: int) -> str:
     return gefunden[0]["titel"] if gefunden else ""
 
 
-def _personen(speicher: Speicher, termin: dict) -> list[dict]:
-    """Die externen Personen eines Termins, die Claude sehen darf, mit Name, Herkunft und letztem Thema."""
+async def _personen(speicher: Speicher, termin: dict) -> list[dict]:
+    """Die externen Personen eines Termins, die Claude sehen darf, mit Name, Herkunft und letztem Thema. Nach jeder Person kommt
+    der Dienst dran (#490): Ein Termin mit vielen Gästen brauchte an der Instanz sonst bis 280 ms am Stück."""
     personen, gesehen = [], set()
     for kennung in [termin["veranstalter"], *termin["teilnehmer"]]:
         person = kennung and kennung["person"]
         if not person or person["id"] in gesehen or not speicher._ist_extern(kennung["art"], kennung["wert"], kennung["eigen"]):  # noqa: SLF001
             continue
         gesehen.add(person["id"])
+        await asyncio.sleep(0)
         try:
             p = speicher.person(person["id"], fuer_claude=True)
         except Fehler:
@@ -53,7 +56,7 @@ def _personen(speicher: Speicher, termin: dict) -> list[dict]:
     return personen
 
 
-def _wunsch(speicher: Speicher, konto_id: int, jetzt: datetime) -> tuple[dict, set]:
+async def _wunsch(speicher: Speicher, konto_id: int, jetzt: datetime) -> tuple[dict, set]:
     """({(Kennung, folge): Abschnitt}, Schlüssel vergangener Termine mit Abschnitt, die unberührt bleiben)."""
     try:
         speicher.konto(konto_id, fuer_claude=True)
@@ -61,11 +64,11 @@ def _wunsch(speicher: Speicher, konto_id: int, jetzt: datetime) -> tuple[dict, s
     except Fehler:
         frei = False  # das Konto ist „Nicht für Claude“: nie schreiben, vorhandenes entfernen
     wunsch, unberuehrt = {}, set()
-    for t in speicher.termine():
-        if t["konto"]["id"] != konto_id or t["folge"]:
+    for t in speicher.termine(konto=konto_id):
+        if t["folge"]:
             continue
         schluessel = (t["kennung"], t["folge"])
-        abschnitt = schreiben_kalender.termin_notiz.abschnitt(_personen(speicher, t)) if frei else ""
+        abschnitt = schreiben_kalender.termin_notiz.abschnitt(await _personen(speicher, t)) if frei else ""
         if abschnitt and _vergangen(t, jetzt):
             unberuehrt.add(schluessel)
         else:
@@ -92,7 +95,7 @@ async def notizen_abgleichen(speicher: Speicher, konto_id: int, zugang: Kalender
     """Ein Durchgang für einen Kalender. Antwort: {geschrieben, entfernt, fehler}."""
     if not zugang.notiz or zugang.art != "caldav":
         return await _abschalten(speicher, konto_id, zugang)
-    wunsch, unberuehrt = _wunsch(speicher, konto_id, jetzt or datetime.now(timezone.utc))
+    wunsch, unberuehrt = await _wunsch(speicher, konto_id, jetzt or datetime.now(timezone.utc))
     zahlen = {"geschrieben": 0, "entfernt": 0, "fehler": 0}
     for z in speicher.schreibzustaende(konto_id):
         schluessel = (z["kennung"], z["folge"])
