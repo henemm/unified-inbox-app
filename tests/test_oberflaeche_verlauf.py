@@ -47,20 +47,18 @@ async def test_ein_verlauf_mit_kanalzeichen_und_betreffzeilen(dienst, jonas, bro
         await oeffnen(s, kurz["whatsapp"]["id"])
         await s.locator(".detail .nachricht").nth(len(erwartet) - 1).wait_for()
         ids = await s.locator(".detail .nachricht").evaluate_all("(a) => a.map((e) => Number(e.dataset.id))")
-        assert ids == [x["id"] for x in erwartet]
+        assert ids == [x["id"] for x in erwartet][::-1]  # das Neueste steht oben (#527)
         kanal_von = {u["id"]: k if k in ("linkedin", "whatsapp") else "mail" for k, u in kurz.items()}
         zeichen = await s.locator(".detail .nachricht > .karte-zeichen > .dienst").evaluate_all("(a) => a.map((e) => [e.dataset.dienst, e.getAttribute('aria-label')])")
-        assert zeichen == [[kanal_von[x["unterhaltung"]], t("web.kanal." + kanal_von[x["unterhaltung"]])] for x in erwartet]  # #569: das Zeichen steht links an der Karte
+        assert zeichen == [[kanal_von[x["unterhaltung"]], t("web.kanal." + kanal_von[x["unterhaltung"]])] for x in erwartet[::-1]]  # #569: das Zeichen steht links an der Karte
         assert await s.locator(".detail h1").inner_text() == "Jonas Albrecht"
-        kanaele = ", ".join(t("web.kanal." + k) for k in ("linkedin", "mail", "whatsapp"))
-        assert await s.locator(".detail .kopf-unterhaltung .meta").first.inner_text() == kanaele + " · " + t("web.unterhaltung.art.direkt")
-        faeden = await s.locator(".detail .nachrichten .faden").all_inner_texts()
-        assert any(f.startswith(t("web.verlauf.betreff") + " Angebot Dachstuhl Lindenhof") and "Mehmet Yilmaz" in f for f in faeden), faeden
-        assert any("Protokoll Baubesprechung Lindenhof" in f for f in faeden), faeden
-        # Die Zeile steht direkt über der ersten Nachricht ihres Fadens.
+        # Bei E-Mails steht der Betreff fett als erste Zeile der Karte, nur dort (#527).
+        betreffe = await s.locator(".detail .nachricht .betreff b").all_inner_texts()
+        assert any("Angebot Dachstuhl Lindenhof" in b for b in betreffe) and any("Protokoll Baubesprechung Lindenhof" in b for b in betreffe), betreffe
         erste = speicher.nachrichten(kurz["protokoll"]["id"])["nachrichten"][0]["id"]
-        davor = await s.locator(f'.detail .nachricht[data-id="{erste}"]').evaluate("(e) => e.previousElementSibling.textContent")
-        assert "Protokoll Baubesprechung Lindenhof" in davor
+        assert await s.locator(f'.detail .nachricht[data-id="{erste}"] > .karte-inhalt > .betreff').count() == 1
+        assert await s.locator(".detail .nachricht[data-id] .betreff").count() == len(
+            [x for x in erwartet if kanal_von[x["unterhaltung"]] == "mail"])
 
 
 @pytest.mark.parametrize("browser", BROWSER)
@@ -129,7 +127,7 @@ async def test_ohne_netz_derselbe_verlauf(dienst, jonas):
         await s.context.set_offline(True)
         await oeffnen(s, kurz["whatsapp"]["id"])
         await s.locator(".detail .nachricht").nth(len(erwartet) - 1).wait_for()
-        assert await s.locator(".detail .nachricht").evaluate_all("(a) => a.map((e) => Number(e.dataset.id))") == erwartet
+        assert await s.locator(".detail .nachricht").evaluate_all("(a) => a.map((e) => Number(e.dataset.id))") == erwartet[::-1]
         assert await s.locator(".detail .dienst").count() == len(erwartet)
 
 

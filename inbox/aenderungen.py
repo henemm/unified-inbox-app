@@ -13,9 +13,18 @@ from __future__ import annotations
 import json
 
 # Prüfwert der Hülle ohne diese Liste, beim letzten Eintrag gesetzt (`python -m inbox.aenderungen`).
-HUELLENSTAND = "a41a41e6082f"
+HUELLENSTAND = "6424019b090b"
 
 EINTRAEGE = (
+    {"nr": 16, "datum": "2026-12-28",
+     "de": {"satz": "Die Unterhaltung zeigt das Neueste oben und oben die Karte „Stand heute“.",
+            "punkte": ["Unter dem Namen steht, ob es dich braucht und zu welchem Vorgang es gehört; Erledigt und Später sind gleich da, die selteneren Handgriffe hinter ⋯.",
+                       "Die Nachrichten laufen von neu nach alt, ältere zeigst du unten mit „N ältere zeigen“.",
+                       "Ein Tipp auf eine Nachricht zeigt das genaue Datum; bei E-Mails steht der Betreff fett in der ersten Zeile."]},
+     "en": {"satz": "A conversation now shows the newest message on top, below the “Status today” card.",
+            "punkte": ["Under the name you see whether it needs you and which case it belongs to; Done and Later are right there, the rarer actions behind ⋯.",
+                       "Messages run from newest to oldest; show older ones at the bottom with “Show N older”.",
+                       "Tapping a message shows its exact date; for emails the subject is bold on the first line."]}},
     {"nr": 15, "datum": "2026-12-28",
      "de": {"satz": "Liste, Unterhaltung und Vorgang zeigen jede Nachricht jetzt als gleiche Karte.",
             "punkte": ["Links steht das Zeichen des Dienstes, oben Name und Zeit, darunter der Text.",

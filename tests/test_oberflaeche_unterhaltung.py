@@ -52,9 +52,7 @@ async def test_zeile_oeffnet_die_unterhaltung(dienst, faden, browser):  # AC-5
         # Im Verlauf (#380) steht die Person als Überschrift, der Betreff über dem Mail-Faden.
         person = speicher.personenverlauf(u["id"])["person"]
         assert await s.locator(".detail h1").inner_text() == (person["name"] if person else u["titel"])
-        assert not person or u["titel"] in " ".join(await s.locator(".detail .faden").all_inner_texts())
-        assert t("web.kanal.mail") in await s.locator(".detail .meta").inner_text()
-        assert t("web.unterhaltung.art.direkt") in await s.locator(".detail .meta").inner_text()
+        assert u["titel"] in " ".join(await s.locator(".detail .nachricht .betreff").all_inner_texts())  # Betreff fett als erste Zeile (#527)
         ganzer = speicher.personenverlauf_nachrichten(u["id"], anzahl=30)["nachrichten"] if person else n
         assert await s.locator(".detail .nachricht").count() == len(ganzer)
         texte = await s.locator(".detail .nachricht").all_inner_texts()
@@ -75,7 +73,7 @@ async def test_eigene_rechts_fremde_links_als_reiner_text(dienst, faden, browser
         s.on("request", lambda r: anfragen.append(r.url))
         await oeffnen(s, u["id"])
         assert await s.locator(".detail img, .detail script, .detail .text b").count() == 0
-        assert "<img src=x onerror=alert(1)> Hallo <b>fett</b>" in await s.locator(".detail .nachricht").first.inner_text()
+        assert "<img src=x onerror=alert(1)> Hallo <b>fett</b>" in await s.locator(f'.detail .nachricht[data-id="{n[0]["id"]}"]').inner_text()
         boxen = {}
         for x in n:
             el = s.locator(f'.detail .nachricht[data-id="{x["id"]}"]')
@@ -121,6 +119,7 @@ async def test_weg_zur_original_app_nur_mit_sicherer_adresse(dienst, faden, brow
     speicher.db.execute("UPDATE nachrichten SET adresse = ? WHERE id = ?", ("javascript:alert(1)", n[-1]["id"]))
     async with seite(dienst, browser, HANDY, angemeldet=True, pfad="/#/eingang") as s:
         await oeffnen(s, u["id"])
+        await s.locator(f'.detail .kopf-zeile summary[aria-label="{t("web.unterhaltung.mehr")}"]').click()  # der Weg zum Original liegt hinter ⋯ im Kopf (#527)
         link = s.get_by_role("link", name=t("web.unterhaltung.original_mail"))
         assert await link.count() == 1
         assert await link.get_attribute("href") == "message://%3Cabc%40beispiel.example%3E"
@@ -137,7 +136,7 @@ async def test_anhang_wird_genannt_nicht_geoeffnet(dienst, monat, browser):  # A
     zeile = speicher.db.execute("SELECT n.unterhaltung_id, a.name FROM anhaenge a JOIN nachrichten n ON n.id = a.nachricht_id LIMIT 1").fetchone()
     async with seite(dienst, browser, HANDY, angemeldet=True, pfad="/#/eingang") as s:
         await oeffnen(s, zeile[0])
-        anhang = s.locator(".detail .anhang").first
+        anhang = s.locator(".detail .anhang", has_text=zeile[1])
         assert await anhang.inner_text() == texte_de.TEXTE["web.unterhaltung.anhang"].replace("{name}", zeile[1])
         assert await s.locator(".detail .anhang a").count() == 0
 
@@ -160,11 +159,18 @@ async def test_fruehere_nachrichten_in_abschnitten(dienst, faden, browser):  # A
         await oeffnen(s, u["id"])
         erste = await s.locator(".detail .nachricht").count()
         assert 0 < erste < len(n) + 40
-        knopf = s.get_by_role("button", name=t("web.unterhaltung.frueher"))
+        # Das Neueste steht oben, die älteren hängen unten an („N ältere zeigen“, #527).
+        zeiten = [await x.get_attribute("datetime") for x in await s.locator(".detail .nachricht time").all()]
+        assert zeiten == sorted(zeiten, reverse=True)
+        verlauf = speicher.personenverlauf(u["id"])
+        gesamt = sum(x["anzahl"] for x in verlauf["unterhaltungen"]) if verlauf["person"] else len(n) + 40
+        assert await s.locator(".detail .verlauf-titel").inner_text() == t("web.unterhaltung.titel_viele").replace("{n}", str(gesamt))
+        knopf = s.get_by_role("button", name=t("web.unterhaltung.aeltere").replace("{n}", str(gesamt - erste)))
+        assert await knopf.evaluate("(k) => k.compareDocumentPosition(document.querySelector('.detail .nachrichten')) & Node.DOCUMENT_POSITION_PRECEDING") > 0  # unter dem Verlauf
         await knopf.click()
         await s.wait_for_function("(n) => document.querySelectorAll('.detail .nachricht').length > n", arg=erste)
         zeiten = [await x.get_attribute("datetime") for x in await s.locator(".detail .nachricht time").all()]
-        assert zeiten == sorted(zeiten)  # ältere stehen oben, die zeitliche Folge bleibt
+        assert zeiten == sorted(zeiten, reverse=True)
 
 
 @pytest.mark.parametrize("browser", BROWSER)
@@ -239,25 +245,36 @@ async def frisch(s, nummer: int):
     await s.locator(".detail .nachricht").first.wait_for()
 
 
+async def im_menue(s, name: str, warten: bool = True):
+    """Der Knopf hinter ⋯ in der Leiste der Unterhaltung (#527): das Menü wird (wieder) geöffnet, bis er da ist."""
+    knopf = s.get_by_role("button", name=name)
+    for _ in range(30 if warten else 3):
+        await s.locator(".detail .handgriffe details.mehr").evaluate_all("(a) => a.forEach((d) => { d.open = true; })")
+        if await knopf.count():
+            break
+        await s.wait_for_timeout(100)
+    return knopf
+
+
 @pytest.mark.parametrize("browser", BROWSER)
 async def test_ich_warte_auf_antwort(dienst, monat, browser):  # #87 AC-7
     speicher, _ = monat
     aus, ein, gruppe = auswahl(speicher)
     async with seite(dienst, browser, HANDY, angemeldet=True, pfad="/#/eingang") as s:
         await frisch(s, aus["id"])
-        assert await s.get_by_role("button", name=t("web.unterhaltung.abhaken")).count() == 0
-        await s.get_by_role("button", name=t("web.unterhaltung.warten")).click()
-        await s.get_by_role("button", name=t("web.unterhaltung.nicht_mehr_warten")).wait_for()
+        assert await (await im_menue(s, t("web.unterhaltung.abhaken"), False)).count() == 0
+        await (await im_menue(s, t("web.unterhaltung.warten"))).click()
+        await (await im_menue(s, t("web.unterhaltung.nicht_mehr_warten"))).wait_for()
         assert speicher.unterhaltung(aus["id"])["wartend"] is True
-        assert await s.get_by_role("button", name=t("web.unterhaltung.warten")).count() == 0
-        await s.get_by_role("button", name=t("web.unterhaltung.nicht_mehr_warten")).click()
-        await s.get_by_role("button", name=t("web.unterhaltung.warten")).wait_for()
+        assert await (await im_menue(s, t("web.unterhaltung.warten"), False)).count() == 0
+        await (await im_menue(s, t("web.unterhaltung.nicht_mehr_warten"))).click()
+        await (await im_menue(s, t("web.unterhaltung.warten"))).wait_for()
         assert speicher.unterhaltung(aus["id"])["wartend"] is False
         for andere in (ein, gruppe):
             await frisch(s, andere["id"])
-            assert await s.get_by_role("button", name=t("web.unterhaltung.warten")).count() == 0
-            assert await s.get_by_role("button", name=t("web.unterhaltung.nicht_mehr_warten")).count() == 0
-        assert await s.get_by_role("button", name=t("web.unterhaltung.abhaken")).count() == 0  # Gruppe
+            assert await (await im_menue(s, t("web.unterhaltung.warten"), False)).count() == 0
+            assert await (await im_menue(s, t("web.unterhaltung.nicht_mehr_warten"), False)).count() == 0
+        assert await (await im_menue(s, t("web.unterhaltung.abhaken"), False)).count() == 0  # Gruppe
 
 
 @pytest.mark.parametrize("browser", BROWSER)
@@ -266,14 +283,14 @@ async def test_erledigt_keine_antwort_noetig(dienst, monat, browser):  # #87 AC-
     aus, ein, _ = auswahl(speicher)
     async with seite(dienst, browser, HANDY, angemeldet=True, pfad="/#/eingang") as s:
         await frisch(s, ein["id"])
-        await s.get_by_role("button", name=t("web.unterhaltung.abhaken")).click()
-        await s.get_by_role("button", name=t("web.unterhaltung.wieder_offen")).wait_for()
+        await (await im_menue(s, t("web.unterhaltung.abhaken"))).click()
+        await (await im_menue(s, t("web.unterhaltung.wieder_offen"))).wait_for()
         assert speicher.unterhaltung(ein["id"])["erledigt"] is True
         eintrag = next(u for u in speicher.eingang(anzahl=200)["unterhaltungen"] if u["id"] == ein["id"])
         assert eintrag["wartet_auf_dich"] is False
-        await s.get_by_role("button", name=t("web.unterhaltung.wieder_offen")).click()
-        await s.get_by_role("button", name=t("web.unterhaltung.abhaken")).wait_for()
+        await (await im_menue(s, t("web.unterhaltung.wieder_offen"))).click()
+        await (await im_menue(s, t("web.unterhaltung.abhaken"))).wait_for()
         assert speicher.unterhaltung(ein["id"])["erledigt"] is False
         await frisch(s, aus["id"])
-        assert await s.get_by_role("button", name=t("web.unterhaltung.abhaken")).count() == 0
-        assert await s.get_by_role("button", name=t("web.unterhaltung.wieder_offen")).count() == 0
+        assert await (await im_menue(s, t("web.unterhaltung.abhaken"), False)).count() == 0
+        assert await (await im_menue(s, t("web.unterhaltung.wieder_offen"), False)).count() == 0

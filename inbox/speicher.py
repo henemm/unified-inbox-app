@@ -7241,13 +7241,14 @@ class Speicher:
 
     def personenverlauf(self, unterhaltung_id: int, fuer_claude: bool = False) -> dict:
         """Der Verlauf, zu dem eine Unterhaltung gehört: {person: {id, name} oder nichts, unterhaltungen: [{id, titel, art,
-        konto: {id, kanal, bezeichnung}, erste_zeit, letzte_zeit, mit: [{person, name}]}]}. `mit` sind die weiteren fremden
+        konto: {id, kanal, bezeichnung}, erste_zeit, letzte_zeit, anzahl, mit: [{person, name}]}]}. `anzahl` ist die Zahl der
+        Nachrichten (#527, „Unterhaltung · N Nachrichten“). `mit` sind die weiteren fremden
         Beteiligten. Ohne Verlauf (Gruppe, Rundschreiben, keine Person) steht nur die Unterhaltung selbst darin."""
         person, zeilen = self._verlauf_zeilen(unterhaltung_id, fuer_claude)
         name = person and self.db.execute("SELECT name FROM personen WHERE id = ?", (person,)).fetchone()["name"]
         return {"person": person and {"id": person, "name": name}, "unterhaltungen": [{
             "id": z["id"], "titel": z["titel"], "art": z["art"], "erste_zeit": z["erste_zeit"], "letzte_zeit": z["letzte_zeit"],
-            "konto": {"id": z["konto_id"], "kanal": z["kanal"], "bezeichnung": z["bezeichnung"]},
+            "anzahl": z["anzahl"], "konto": {"id": z["konto_id"], "kanal": z["kanal"], "bezeichnung": z["bezeichnung"]},
             "mit": self._weitere_beteiligte(z["id"], person)} for z in zeilen]}
 
     def verlauf_vertreter(self, unterhaltung_id: int, fuer_claude: bool = False) -> int:

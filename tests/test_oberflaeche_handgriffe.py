@@ -8,6 +8,7 @@ from pathlib import Path
 import pytest
 
 from inbox import texte
+from leistenknopf import leistenknopf
 from test_oberflaeche import BROWSER, HANDY, RECHNER, axe_modul, dienst, seite, t  # noqa: F401 – dienst ist eine Fixture
 from test_oberflaeche_eingang import SAMMEL, eingang, monat, name, von  # noqa: F401 – monat ist eine Fixture
 
@@ -22,6 +23,7 @@ NEUE_TEXTE = {
     "web.handgriff.rueckgaengig": ("Rückgängig", "Undo"),
     "web.handgriff.tasten": ("Tasten im Eingang", "Inbox shortcuts"),
 }
+
 
 
 def zeile(s, u):
@@ -125,7 +127,7 @@ async def test_leiste_in_der_unterhaltung(dienst, monat, browser, groesse):  # A
         anfragen = mitschnitt(s)
         await oeffnen(s, direkt["id"])
         detail = s.locator(".detail")
-        knopf = lambda schluessel: detail.get_by_role("button", name=t(schluessel), exact=True)  # noqa: E731
+        knopf = lambda schluessel: leistenknopf(detail, t(schluessel))
         assert await knopf("web.handgriff.erledigt").count() == 1
         assert await knopf("web.handgriff.nicht_persoenlich").count() == 1
         assert await knopf("web.handgriff.doch_persoenlich").count() == 0
@@ -153,7 +155,7 @@ async def test_gegenlaeufig_gilt_der_letzte(dienst, monat, browser):  # AC-5
     async with seite(dienst, browser, HANDY, angemeldet=True, pfad="/#/eingang") as s:
         await oeffnen(s, meldung["id"])
         detail = s.locator(".detail")
-        knopf = lambda schluessel: detail.get_by_role("button", name=t(schluessel), exact=True)  # noqa: E731
+        knopf = lambda schluessel: leistenknopf(detail, t(schluessel))
         await knopf("web.handgriff.doch_persoenlich").click()
         await knopf("web.handgriff.nicht_persoenlich").wait_for()  # der Stand aus der Antwort des Dienstes
         assert kennung in speicher.absender_persoenlich_liste()
@@ -303,8 +305,8 @@ async def test_bisherige_knoepfe_laufen_ueber_den_handgriff(dienst, monat, brows
         assert anfragen[-1][0].startswith("/api/handgriffe/") and anfragen[-1][0].endswith("/zurueck")
         assert speicher.absender_persoenlich_liste() == []
         await oeffnen(s, ein["id"])
-        await s.get_by_role("button", name=t("web.unterhaltung.abhaken")).click()
-        await s.get_by_role("button", name=t("web.unterhaltung.wieder_offen")).wait_for()
+        await leistenknopf(s.locator(".detail"), t("web.unterhaltung.abhaken")).click()
+        await leistenknopf(s.locator(".detail"), t("web.unterhaltung.wieder_offen")).wait_for()
         assert (anfragen[-1][0], json.loads(anfragen[-1][1])) == (f"/api/unterhaltungen/{ein['id']}/handgriff", {"art": "erledigt"})
         assert speicher.unterhaltung(ein["id"])["erledigt"] is True
 
