@@ -39,6 +39,7 @@ async def variable(s, name):
 
 async def fenster(s, hoehe):
     await s.set_viewport_size({"width": HANDY["width"], "height": hoehe})
+    await s.wait_for_function("(h) => innerHeight === h", arg=hoehe)  # WebKit meldet die neue Höhe unter Last später
     await s.wait_for_timeout(120)
 
 
