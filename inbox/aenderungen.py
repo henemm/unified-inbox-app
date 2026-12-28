@@ -13,9 +13,18 @@ from __future__ import annotations
 import json
 
 # Prüfwert der Hülle ohne diese Liste, beim letzten Eintrag gesetzt (`python -m inbox.aenderungen`).
-HUELLENSTAND = "6a3138cc9d20"
+HUELLENSTAND = "b5cf8cbb028a"
 
 EINTRAEGE = (
+    {"nr": 8, "datum": "2026-12-28",
+     "de": {"satz": "Unterhaltungen sehen jetzt aus wie im Messenger: deine Nachrichten rechts, die der anderen links.",
+            "punkte": ["In Gruppen steht der Vorname mit einem Kreis mit Anfangsbuchstaben; bei zwei gleichen Vornamen kommt der erste Buchstabe des Nachnamens dazu.",
+                       "An jeder Nachricht steht nur die Uhrzeit, der Tag einmal darüber: Heute, Gestern, Wochentag oder Datum.",
+                       "Ein Tipp auf eine Nachricht zeigt Absender, Dienst, das volle Datum und „Original zeigen“."]},
+     "en": {"satz": "Conversations now look like a messenger: your messages on the right, the others on the left.",
+            "punkte": ["In groups you see the first name with a circle of initials; if two share a first name, the first letter of the last name is added.",
+                       "Each message shows only the time, the day once above: Today, Yesterday, weekday or date.",
+                       "Tapping a message shows sender, service, the full date and “Show original”."]}},
     {"nr": 7, "datum": "2026-12-28",
      "de": {"satz": "Setup ist jetzt eine kurze Übersicht: Jede Zeile zeigt den Stand, ein Tipp öffnet die Einzelheiten.",
             "punkte": ["Eine gestörte Quelle steht oben, in Rot und mit dem Grund.",
