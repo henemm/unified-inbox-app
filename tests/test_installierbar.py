@@ -14,7 +14,8 @@ from test_seiten import RICHTLINIE
 from test_betrieb import BETRIEB
 
 NEUE_WEGE = {"/manifest.webmanifest": "application/manifest+json", "/sw.js": "text/javascript", "/version.js": "text/javascript",
-             "/symbol-192.png": "image/png", "/symbol-512.png": "image/png", "/symbol-apple.png": "image/png"}
+             "/symbol-192.png": "image/png", "/symbol-512.png": "image/png", "/symbol-apple.png": "image/png",
+             "/symbol-maske-512.png": "image/png"}
 TEXT_SCHLUESSEL = ("version.titel", "version.stand", "version.pruefen", "version.aktuell", "version.nur")
 
 
@@ -45,7 +46,7 @@ async def test_manifest_und_symbole_ohne_sitzung(dienst):  # AC-1
     m = await (await dienst.get("/manifest.webmanifest")).json()
     assert m["display"] == "standalone" and m["start_url"] == "/" and m["scope"] == "/" and m["name"] and m["short_name"]
     groessen = {(s["sizes"], s.get("purpose", "any")) for s in m["icons"]}
-    assert {("192x192", "any"), ("512x512", "any"), ("192x192", "maskable"), ("512x512", "maskable")} <= groessen
+    assert {("192x192", "any"), ("512x512", "any"), ("512x512", "maskable")} <= groessen
     for s in m["icons"]:
         assert (await dienst.get(s["src"])).status == 200, s["src"]
     html = await (await dienst.get("/")).text()
@@ -111,3 +112,30 @@ async def test_endgueltiges_symbol(dienst):  # #149: Symbol „Zusammenfluss“,
         assert daten[:8] == b"\x89PNG\r\n\x1a\n", pfad
         assert struct.unpack(">II", daten[16:24]) == (kante, kante), pfad
         assert len(daten) > 2500, pfad  # nicht mehr das schlichte Platzhalter-Bild
+
+
+async def test_manifest_vollstaendig_nach_standard(dienst):  # PWA-01, #476
+    """Alle Felder des Standards; das maskierbare Symbol ist eine eigene Datei, nicht das gewöhnliche Symbol unter anderem Zweck."""
+    m = await (await dienst.get("/manifest.webmanifest")).json()
+    assert m["id"] == "/" and m["lang"] == "de" and m["display"] == "standalone"
+    assert re.fullmatch(r"#[0-9a-fA-F]{6}", m["background_color"]) and re.fullmatch(r"#[0-9a-fA-F]{6}", m["theme_color"])
+    nach_zweck = {}
+    for s in m["icons"]:
+        assert s["type"] == "image/png"
+        nach_zweck.setdefault(s.get("purpose", "any"), []).append(s)
+    assert {s["sizes"] for s in nach_zweck["any"]} >= {"192x192", "512x512"}
+    assert {s["src"] for s in nach_zweck["maskable"]}.isdisjoint({s["src"] for s in nach_zweck["any"]})
+    assert any(s["sizes"] == "512x512" for s in nach_zweck["maskable"])
+    for s in m["icons"]:  # jede Datei ist ein PNG in der angegebenen Größe
+        koerper = await (await dienst.get(s["src"])).read()
+        breite = int.from_bytes(koerper[16:20], "big")
+        assert koerper[:8] == b"\x89PNG\r\n\x1a\n" and f"{breite}x{breite}" == s["sizes"], s["src"]
+    assert (await dienst.get("/symbol-apple.png")).status == 200
+
+
+async def test_apple_angaben_der_installierten_app(dienst):  # #442 Punkt 1
+    html = await (await dienst.get("/")).text()
+    assert '<meta name="apple-mobile-web-app-capable" content="yes">' in html
+    assert '<meta name="mobile-web-app-capable" content="yes">' in html
+    assert re.search(r'<meta name="apple-mobile-web-app-status-bar-style" content="(default|black-translucent)">', html)
+    assert re.search(r'<meta name="apple-mobile-web-app-title" content="[^"]+">', html)
