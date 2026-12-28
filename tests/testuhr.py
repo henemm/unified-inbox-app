@@ -2,7 +2,7 @@
 
 Die Beispieldaten und die Monats-Fixtures der Tests hängen am Datum (neu, offen, wartet, bald). Mit der echten Uhr
 altern sie von selbst und die Tests brechen mit dem Tag (Wochentag, Monatswechsel, Jahreswechsel). Deshalb zeigen
-`datetime.now()` und `date.today()` in allen Modulen von `inbox` und in den Tests auf `TESTUHR`, im Browser steht
+`datetime.now()` und `date.today()` in allen Modulen von `inbox` und in den Tests (auch beim Einsammeln) auf `TESTUHR`, im Browser steht
 `Date` auf demselben Zeitpunkt (`seite()` in test_oberflaeche.py).
 
 Die Zeit läuft in Python nicht weiter: Jeder Aufruf liefert denselben Zeitpunkt. Tests, die Abstände messen, geben dem
@@ -11,13 +11,10 @@ Dienst ihre eigene Uhr (`uhr=`, `jetzt=`). `TEST_UHR=2027-02-20T12:00:00+00:00` 
 """
 from __future__ import annotations
 
-import importlib
 import os
-import pkgutil
 import sys
 from datetime import date, datetime, timezone
 
-import inbox
 
 TESTUHR = datetime.fromisoformat(os.environ.get("TEST_UHR") or "2026-12-27T12:00:00+00:00")  # ein Sonntag
 
@@ -54,23 +51,14 @@ class FestDate(_ECHT_DATE, metaclass=_EchtPruefung):
         return FestDatetime.now().date()
 
 
-def _module() -> list:
-    """Alle Module von `inbox` (alle geladen, damit auch spät importierte die feste Uhr bekommen) und alle Testmodule."""
-    for info in pkgutil.walk_packages(inbox.__path__, "inbox."):
-        if not info.name.rsplit(".", 1)[-1].startswith("__"):
-            importlib.import_module(info.name)
-    tests = os.path.dirname(os.path.abspath(__file__))
-    return [m for n, m in list(sys.modules.items())
-            if m is not None and n != __name__ and (n == "inbox" or n.startswith("inbox.")
-                                                    or os.path.dirname(os.path.abspath(getattr(m, "__file__", "") or "")) == tests)]
+def _einschalten() -> None:
+    """Tauscht `datetime.datetime` und `datetime.date` gegen die festen Klassen: Wer danach `from datetime import ...`
+    schreibt (Dienst, Tests, auch beim Einsammeln der Tests), bekommt die feste Uhr."""
+    modul = sys.modules["datetime"]
+    modul.datetime, modul.date = FestDatetime, FestDate
 
 
-def einschalten(monkeypatch) -> None:
-    for modul in _module():
-        if getattr(modul, "datetime", None) is _ECHT_DATETIME:
-            monkeypatch.setattr(modul, "datetime", FestDatetime)
-        if getattr(modul, "date", None) is _ECHT_DATE:
-            monkeypatch.setattr(modul, "date", FestDate)
+_einschalten()
 
 
 def browser_zeit_skript() -> str:

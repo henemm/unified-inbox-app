@@ -4,8 +4,8 @@ import os
 
 import pytest
 
+import testuhr  # noqa: F401 – stellt die Uhr, bevor irgendein Modul von inbox oder ein Test `datetime` einliest (#519)
 import beispiel
-import testuhr
 from zeitgrenze import zeitgrenze
 from inbox.speicher import Speicher
 
@@ -53,15 +53,6 @@ async def eigene_herkunft(anfrage, weiter):
         n = next(_HERKUENFTE)
         anfrage.headers["X-Real-IP"] = f"2001:db8:{n >> 16:x}:{n & 0xFFFF:x}::1"
     return await weiter(anfrage)
-
-
-@pytest.fixture(scope="session", autouse=True)
-def feste_uhr():
-    """Alle Tests laufen mit fester Uhr (`testuhr.TESTUHR`), damit sie nicht mit dem Datum altern (#519)."""
-    mp = pytest.MonkeyPatch()
-    testuhr.einschalten(mp)
-    yield
-    mp.undo()
 
 
 @pytest.fixture(autouse=True)
