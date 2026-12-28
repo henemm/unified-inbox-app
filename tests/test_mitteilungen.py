@@ -24,7 +24,7 @@ from inbox.mitteilungen import Mitteilungen, verschluesseln
 from passkey import ADRESSE, Uhr
 
 ENDPUNKT = "https://push.example.net/wpush/v2/erfunden-abc123"
-ANLAESSE = ("probe", "ueberblick", "person", "quelle")
+ANLAESSE = ("probe", "nachricht", "wichtig", "vorgang", "nachfassen", "termin", "ueberblick", "quelle")  # #523
 
 # RFC 8291, Anhang A
 RFC_KLARTEXT = b"When I grow up, I want to be a watermelon"
@@ -388,5 +388,7 @@ def test_mitteilungstexte_in_beiden_sprachen():  # AC-12
     for anlass in ANLAESSE:
         schluessel = f"web.hinweis.mitteilung.{anlass}"
         de, en = texte.KATALOGE["de"].get(schluessel), texte.KATALOGE["en"].get(schluessel)
+        titel = f"web.hinweis.mitteilung_titel.{anlass}"
         assert de and en and de != en, schluessel
-        assert "{" not in de + en, schluessel
+        assert texte.KATALOGE["de"].get(titel) and texte.KATALOGE["en"].get(titel), titel
+        assert set(re.findall(r"\{[a-z]+\}", de)) == set(re.findall(r"\{[a-z]+\}", en)), schluessel

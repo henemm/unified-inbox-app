@@ -18,7 +18,7 @@ from test_oberflaeche import HANDY, RECHNER, dienst, seite, t  # noqa: F401 – 
 
 BROWSER = "chromium"
 GROESSEN = pytest.mark.parametrize("groesse", [HANDY, RECHNER], ids=["handy", "rechner"])
-ANLAESSE = ("ueberblick", "person", "quelle")
+ANLAESSE = ("nachricht", "wichtig", "vorgang", "nachfassen", "termin", "ueberblick", "quelle")  # Wahl B, #523
 
 
 def abschnitt(s):
@@ -55,7 +55,7 @@ async def test_person_zeigt_sofort_melden_und_schaltet(dienst, monat, groesse): 
 
 
 @GROESSEN
-async def test_setup_zeigt_drei_schalter_mit_dem_wortlaut(dienst, monat, groesse):  # AC-11
+async def test_setup_zeigt_sieben_schalter_mit_dem_wortlaut(dienst, monat, groesse):  # AC-11
     async with seite(dienst, BROWSER, groesse, angemeldet=True, pfad="/#/einstellungen/mitteilungen") as s:
         await abschnitt(s).wait_for()
         assert (await abschnitt(s).locator("h2").inner_text()).strip() == t("web.setup.wann")
@@ -70,20 +70,20 @@ async def test_setup_zeigt_drei_schalter_mit_dem_wortlaut(dienst, monat, groesse
 async def test_setup_umschalten_wirkt_auf_den_dienst(dienst, monat):  # AC-11
     speicher, _ = monat
     async with seite(dienst, BROWSER, RECHNER, angemeldet=True, pfad="/#/einstellungen/mitteilungen") as s:
-        await anlass_schalter(s, "person").wait_for()
-        await anlass_schalter(s, "person").click()
-        await s.wait_for_function("() => document.querySelector('[data-abschnitt=mitteilungen] [data-anlass=person]')"
+        await anlass_schalter(s, "wichtig").wait_for()
+        await anlass_schalter(s, "wichtig").click()
+        await s.wait_for_function("() => document.querySelector('[data-abschnitt=mitteilungen] [data-anlass=wichtig]')"
                                   "?.getAttribute('aria-checked') === 'false'")
-        assert speicher.mitteilung_anlaesse() == {"ueberblick": True, "person": False, "quelle": True}
+        assert speicher.mitteilung_anlaesse() == {**dict.fromkeys(ANLAESSE, True), "wichtig": False}
         await s.reload()
-        await anlass_schalter(s, "person").wait_for()
-        assert await anlass_schalter(s, "person").get_attribute("aria-checked") == "false"
+        await anlass_schalter(s, "wichtig").wait_for()
+        assert await anlass_schalter(s, "wichtig").get_attribute("aria-checked") == "false"
         assert await anlass_schalter(s, "quelle").get_attribute("aria-checked") == "true"
-        await anlass_schalter(s, "person").focus()
+        await anlass_schalter(s, "wichtig").focus()
         await s.keyboard.press("Space")
-        await s.wait_for_function("() => document.querySelector('[data-abschnitt=mitteilungen] [data-anlass=person]')"
+        await s.wait_for_function("() => document.querySelector('[data-abschnitt=mitteilungen] [data-anlass=wichtig]')"
                                   "?.getAttribute('aria-checked') === 'true'")
-        assert speicher.mitteilung_anlaesse()["person"] is True
+        assert speicher.mitteilung_anlaesse()["wichtig"] is True
 
 
 async def test_setup_schalter_springt_bei_fehler_zurueck(dienst, monat):  # AC-11
@@ -104,7 +104,7 @@ async def test_ohne_verfuegbare_mitteilungen_fehlt_der_block(dienst, monat):  # 
             return await route.continue_()
         await route.fulfill(status=200, content_type="application/json", body=json.dumps(
             {"verfuegbar": False, "schluessel": None, "angemeldet": False,
-             "anlaesse": {"ueberblick": True, "person": True, "quelle": True}}))
+             "anlaesse": dict.fromkeys(ANLAESSE, True)}))
 
     async with seite(dienst, BROWSER, RECHNER, angemeldet=True, pfad="/#/einstellungen/mitteilungen", worker=False) as s:
         await s.route("**/api/mitteilungen", nicht_verfuegbar)

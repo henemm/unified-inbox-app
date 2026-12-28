@@ -154,9 +154,19 @@ Entschieden am 26.12.2026 (Spec `docs/specs/fast/mitteilungen-anlaesse.md`).
 
 - **Schwelle 30 Minuten:** Eine Quelle meldet erst, wenn sie länger als 30 Minuten gestört ist, einmal je Störung. **Warum:** Kurze Aussetzer (Neustart, kurzer Netzausfall) erledigen sich meist von selbst; eine halbe Stunde ist lang genug, um Lärm zu vermeiden, und kurz genug, dass am selben Morgen noch Zeit zum Handeln bleibt.
 - **Takt 1 Minute:** Der Wächter prüft jede Minute. **Warum:** Eine Mitteilung kommt so spätestens eine Minute nach dem Anlass; die Prüfung liest nur Nummern und Zeiten und kostet kaum etwas.
-- **Vorgabe „an“ je Anlass:** Alle drei Schalter stehen anfangs auf an. **Warum:** Ohne angemeldetes Gerät geht ohnehin nichts hinaus (der Schalter des Geräts bleibt die Hauptsperre), und „Sofort melden“ steht anfangs bei niemandem.
+- **Vorgabe „an“ je Anlass:** Alle Schalter stehen anfangs auf an (seit #523 sieben, so im freigegebenen Entwurf B). **Warum:** Ohne angemeldetes Gerät geht ohnehin nichts hinaus (der Schalter des Geräts bleibt die Hauptsperre), und „Sofort melden“ steht anfangs bei niemandem.
 - **Wächter statt Haken:** Eine Hintergrundaufgabe prüft die Anlässe, statt in jeden Abruf und in das Ablegen des Überblicks einen Haken zu bauen. **Warum:** eine Stelle statt vieler, und kein Abruf kann wegen einer Mitteilung scheitern.
 - Der Betreiber kann jeden dieser Werte ändern.
+
+### Mitteilungen nach Wahl B: Einzelheiten (#523)
+
+Vom Tech Lead entschieden am 28.12.2026, nach der Wahl des Betreibers („B Ruhezeiten gehen über die Einstellungen des Gerätes“).
+
+- **„Sofort melden“ geht in „Wichtige Nachricht“ auf:** Die sieben Schalter aus Entwurf B haben keinen eigenen für ausgewählte Personen. **Warum:** „Sofort melden“ an der Person bleibt so wirksam, ohne einen achten Schalter.
+- **Eine Mitteilung je Anlass und Minute, mit Zahl:** Kommen im selben Lauf mehrere Nachrichten, heißt es „3 neue Nachrichten.“ **Warum:** drei gleiche Mitteilungen in derselben Minute sagen nicht mehr als eine.
+- **Nur Frisches meldet (2 Stunden):** Nachrichten und Einstufungen, die älter sind, melden sich nicht. **Warum:** Eine neu angeschlossene Quelle holt 30 Tage nach; das soll nicht klingeln.
+- **Nachfassen frühestens 7:30:** **Warum:** Nachfassen wird zum Tageswechsel fällig und käme sonst um Mitternacht; das ist keine Ruhezeit, nur der Zeitpunkt, zu dem ein Tagesereignis sinnvoll ist.
+- **Termine nur aus Kalendern für Meets, ohne ganztägige:** **Warum:** Ein ganztägiger Termin hat keine Uhrzeit, 30 Minuten vorher gibt es nicht.
 
 ## Offen
 

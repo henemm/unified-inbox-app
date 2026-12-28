@@ -679,6 +679,8 @@ def test_jede_lesende_methode_kennt_die_ausnahmen_fuer_claude():
     ohne_inhalt = {"geraeteprotokoll", "stand", "bereit", "konto_marke", "passkey", "passkeys", "sitzung", "programm", "codes_offen", "stil_messen", "push_abos",
                    "antworten_lesen", "kurzfassung_messung", "schreibzustand", "schreibzustaende",
                    "mitteilung_anlaesse", "mitteilung_merker", "mitteilung_lage",
+                   # Wächter der Mitteilungen (#523): nur Nummern von Vorgängen und Beginnzeiten, nie über den Konnektor erreichbar
+                   "mitteilung_vorgaenge", "mitteilung_termine",
                        # Eingangslauf (#292): Nummern, Zeitpunkte und Zahlen; die Warteschlange enthält schon nur, was Claude sehen darf
                        "bewertung_offen", "bewertung_aelteste_offene", "bewertung_wiederholungen", "bewertung_aktuell",
                        # Wissensschicht (#308): nur Nummern von Nachrichten, die Claude sehen darf

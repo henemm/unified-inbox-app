@@ -13,16 +13,25 @@ from __future__ import annotations
 import json
 
 # Prüfwert der Hülle ohne diese Liste, beim letzten Eintrag gesetzt (`python -m inbox.aenderungen`).
-HUELLENSTAND = "c9a89a3a5fab"
+HUELLENSTAND = "462861813149"
 
 EINTRAEGE = (
-    {"nr": 10, "datum": "2026-12-28",
+    {"nr": 11, "datum": "2026-12-28",
      "de": {"satz": "Die App zeigt dir, wie sie auf den Startbildschirm kommt.",
             "punkte": ["Auf dem Handy erscheint einmal ein kurzer Hinweis mit den Schritten für iPhone und Android.",
                        "Die Anleitung steht danach unter „Setup“, Zeile „Als App installieren“."]},
      "en": {"satz": "The app now shows you how to put it on your home screen.",
             "punkte": ["On your phone, a short hint with the steps for iPhone and Android appears once.",
                        "Afterwards the steps stay under “Setup”, row “Install as an app”."]}},
+    {"nr": 10, "datum": "2026-12-28",
+     "de": {"satz": "Mitteilungen kommen jetzt bei neuen und wichtigen Nachrichten, bei Vorgängen, beim Nachfassen und vor jedem Termin.",
+            "punkte": ["Unter „Setup › Mitteilungen“ hat jeder Anlass einen eigenen Schalter.",
+                       "Ruhezeiten stellst du am Gerät ein, auf dem iPhone mit einem Fokus.",
+                       "Mitteilungen nennen weiter keinen Namen und keinen Nachrichtentext."]},
+     "en": {"satz": "Notifications now come for new and important messages, cases, follow-ups and before every meet.",
+            "punkte": ["Under “Setup › Notifications” every occasion has its own switch.",
+                       "Set quiet times on the device, on the iPhone with a Focus.",
+                       "Notifications still never name anyone and never show message text."]}},
     {"nr": 9, "datum": "2026-12-28",
      "de": {"satz": "In der Vorgangsliste brechen lange Titel und Kennzeichen jetzt um und bleiben lesbar.", "punkte": []},
      "en": {"satz": "In the case list, long titles and labels now wrap and stay readable.", "punkte": []}},

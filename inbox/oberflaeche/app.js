@@ -3569,9 +3569,13 @@ function antwortenKonto(k) {
 // Die Zeilen des allgemeinen Stils: Merkmale und Titel. Daten fehlen sie (null), wenn der Abschnitt nicht laden konnte (#219).
 const ANTWORTEN_STIL = [[['du_sie', 'anrede', 'gruss', 'laenge', 'sprache'], 'web.antworten.neue_kontakte'], [['unterschrift'], 'web.stil.unterschrift']];
 
-// ---- Setup „Mitteilungen“ (#27): je Anlass ein Schalter, nur wenn Mitteilungen verfügbar sind -----------------------
+// ---- Setup „Mitteilungen“ (#27, Wahl B in #523): je Anlass ein Schalter, nur wenn Mitteilungen verfügbar sind -------
 
-const MITTEILUNG_ANLAESSE = { ueberblick: 'web.mitteilungen.ueberblick', person: 'web.mitteilungen.person', quelle: 'web.mitteilungen.quelle' };
+const MITTEILUNG_ANLAESSE = {
+  nachricht: 'web.mitteilungen.nachricht', wichtig: 'web.mitteilungen.wichtig', vorgang: 'web.mitteilungen.vorgang',
+  nachfassen: 'web.mitteilungen.nachfassen', termin: 'web.mitteilungen.termin', ueberblick: 'web.mitteilungen.ueberblick',
+  quelle: 'web.mitteilungen.quelle',
+};
 
 // Wie der Schalter „Antworten“: steht sofort um und springt zurück, wenn das Sichern scheitert.
 function mitteilungAnlass(anlass, an, fehler) {
