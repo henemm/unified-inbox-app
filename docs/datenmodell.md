@@ -145,6 +145,16 @@ Aus den gesendeten Mails nach Regeln ermittelt (`inbox/stil.py`), je Person und 
 
 Was Claude sieht, wird beim Lesen aus den Mails gerechnet, die Claude in dem Moment sehen darf (nicht gespeichert); so folgt es jeder Änderung von „Nicht für Claude“ an Konto, Person oder Kennung sofort. Wird eine Person gelöscht, geht ihr Profil mit.
 
+## Du oder Sie je Person und Rufname (#534)
+
+Wen der Betreiber duzt, der erscheint mit dem Vornamen (`rufname` an jeder Person, die mit einer Kennung nach außen geht); gesiezt oder nie geschrieben bleibt `rufname` leer, dann gilt der volle Name. Spalten `personen.ansprache` (`du`/`sie`/leer, ermittelt) und `personen.ansprache_neu` (muss neu ermittelt werden), seit Datenbank-Stufe 60.
+
+- **Vorrang:** die Einstellung „Du oder Sie“ auf der Seite der Person (`stilprofile.aenderung` für `du_sie`, beim Lesen), sonst `ansprache`.
+- **Ermittelt** aus den neuesten 20 eigenen Nachrichten an die Person: Mails mit ihr als Empfänger (Rolle `an`) und Chats im direkten Gespräch mit ihr. Je Nachricht zählt du oder Sie im Text (Zählregel des Stilprofils), ohne beides eine Anrede mit dem Vornamen („Liebe Karin“). Mehrheit, bei Gleichstand die neueste. Ohne Zeichen: Du, wenn sie in einer Gruppe ist, in der der Betreiber schreibt (außer seine Nachrichten dort siezen mehrheitlich).
+- **Vorname** (`regeln.vorname`): erstes Wort ohne Titel, Bindestrich-Vorname ganz, „Nachname, Vorname“ erkannt, ein einzelnes Wort so, wie es ist; leer bei Adressen, Nummern und „Herr/Frau Nachname“.
+- **Frisch halten:** Auslöser setzen `ansprache_neu` bei neuen oder geänderten eigenen Nachrichten, neuen Empfängern und Beteiligten und geänderter Zuordnung einer Kennung (auch beim Zusammenführen). Am Ende jeder Änderung rechnet `_ansprache_nachziehen` diese Personen neu; nach dem Anheben auf Stufe 60 einmal alle.
+- **Claude** bekommt den Rufnamen im Konnektor bei jeder geduzten Person („Ida Sommer (Person 3, Rufname: Ida)“) und den Auftrag, sie so zu nennen. Du oder Sie stammt dabei aus allen Nachrichten (Sicht des Betreibers), nicht nur aus denen, die Claude sehen darf; Claude erfährt daraus nur, ob geduzt wird.
+
 ## Entwürfe (#119)
 
 Ein Entwurf ist ein eigenes Ding unter der beantworteten Mail. Tabelle `entwuerfe` (seit Datenbank-Stufe 24): Unterhaltung, beantwortete Nachricht, `herkunft` (`betreiber` oder `claude`), `text`, `annahmen` (Liste), `belege` (Nummern der Nachrichten, bei Claude Pflicht, 1–20, nur solche, die Claude sehen darf), `zeit`, `zustand` (`offen`, `verworfen`, `gesendet`), `geaendert` (vor dem Senden vom Betreiber geändert), `funde` (Ergebnis der Prüfung), `bis_nachricht` (höchste Nachrichten-Nummer der Unterhaltung beim Anlegen) und `ausgang_id` (Eintrag im Ausgangs-Protokoll nach dem Senden).

@@ -909,7 +909,31 @@ SCHEMA = (
     """
     ALTER TABLE unterhaltungen ADD COLUMN gruppe_angaben TEXT NOT NULL DEFAULT '{}';
     """,
+    # Stufe 60 (#534): Du oder Sie je Person aus den eigenen Nachrichten (ermittelt, ohne die Einstellung auf der Seite der
+    # Person), damit Geduzte mit dem Vornamen erscheinen. `ansprache_neu`: muss neu ermittelt werden; die Auslöser setzen es,
+    # wenn sich etwas ändert, worauf es sich stützt, und `_ansprache_nachziehen` rechnet es am Ende jeder Änderung.
+    """
+    ALTER TABLE personen ADD COLUMN ansprache TEXT;
+    ALTER TABLE personen ADD COLUMN ansprache_neu INTEGER NOT NULL DEFAULT 1;
+    CREATE INDEX personen_ansprache_neu ON personen(ansprache_neu) WHERE ansprache_neu = 1;
+    CREATE TRIGGER ansprache_kennung AFTER UPDATE OF person_id, stand ON kennungen BEGIN
+        UPDATE personen SET ansprache_neu = 1 WHERE id IN (OLD.person_id, NEW.person_id); END;
+    CREATE TRIGGER ansprache_beteiligt AFTER INSERT ON beteiligte BEGIN
+        UPDATE personen SET ansprache_neu = 1 WHERE id = (SELECT person_id FROM kennungen WHERE id = NEW.kennung_id); END;
+    CREATE TRIGGER ansprache_empfaenger AFTER INSERT ON empfaenger BEGIN
+        UPDATE personen SET ansprache_neu = 1 WHERE id = (SELECT person_id FROM kennungen WHERE id = NEW.kennung_id); END;
+    CREATE TRIGGER ansprache_gesendet AFTER INSERT ON nachrichten WHEN NEW.richtung = 'ausgehend' BEGIN
+        UPDATE personen SET ansprache_neu = 1 WHERE id IN (SELECT kn.person_id FROM beteiligte b JOIN kennungen kn ON kn.id = b.kennung_id
+            WHERE b.unterhaltung_id = NEW.unterhaltung_id); END;
+    CREATE TRIGGER ansprache_geaendert AFTER UPDATE OF richtung, text ON nachrichten BEGIN
+        UPDATE personen SET ansprache_neu = 1 WHERE id IN (SELECT kn.person_id FROM beteiligte b JOIN kennungen kn ON kn.id = b.kennung_id
+            WHERE b.unterhaltung_id = NEW.unterhaltung_id); END;
+    CREATE TRIGGER ansprache_geloescht AFTER DELETE ON nachrichten WHEN OLD.richtung = 'ausgehend' BEGIN
+        UPDATE personen SET ansprache_neu = 1 WHERE id IN (SELECT kn.person_id FROM beteiligte b JOIN kennungen kn ON kn.id = b.kennung_id
+            WHERE b.unterhaltung_id = OLD.unterhaltung_id); END;
+    """,
 )
+ANSPRACHE_NACHRICHTEN = 20  # so viele eigene Nachrichten an eine Person zählen für Du oder Sie (die neuesten, #534)
 MITTEILUNG_ANLAESSE = ("ueberblick", "person", "quelle")  # Anlässe mit eigenem Schalter unter Setup (#27)
 SPAETER_HOECHSTENS_TAGE = 366  # „Später“ höchstens ein Jahr voraus, auch über einen Schalttag (#206)
 ZUSAGEN = ("zugesagt", "abgesagt", "vielleicht", "offen")  # Zusage eines Teilnehmers; None heißt unbekannt
@@ -1122,6 +1146,7 @@ class Speicher:
         self._gelesen: dict[int, int] = {}  # Unterhaltung -> höchste gelesene Nachricht (#292)
         self._merk: dict = {}  # gemerkte Verlaufs-Antworten; gelten nur für den Stand `_merk_stand` (#414)
         self._merk_stand: int | None = None
+        self._geduzt_merk: tuple = (None, frozenset())  # Geduzte während einer Änderung, je Stand von total_changes (#534)
         self._stand_fest = False  # in einem lesenden Abruf (`_ein_abruf`): den Stand nicht je Frage neu lesen (#447)
         self._abruf: dict | None = None  # Gemerktes nur für diesen einen Abruf (`_ein_abruf`, #447)
         self.db = sqlite3.connect(pfad, isolation_level=None)
@@ -1165,6 +1190,15 @@ class Speicher:
             raise Fehler("schema_neuer")
         for nummer in range(stufe, len(SCHEMA)):
             self.db.executescript("BEGIN;" + SCHEMA[nummer] + f"PRAGMA user_version = {nummer + 1}; COMMIT;")
+        self._ansprache = len(SCHEMA) >= 60  # ohne Stufe 60 (nur in Tests mit verkürztem Schema) kein Rufname (#534)
+        if self._ansprache and self.db.execute("SELECT 1 FROM personen WHERE ansprache_neu = 1 LIMIT 1").fetchone():
+            self.db.execute("BEGIN IMMEDIATE")  # nach dem Anheben auf Stufe 60 einmal für alle Personen
+            try:
+                self._ansprache_nachziehen()
+            except BaseException:
+                self.db.execute("ROLLBACK")
+                raise
+            self.db.execute("COMMIT")
         self._vorab = any(r[1] == "spaeter_bis" for r in self.db.execute("PRAGMA table_info(bewertungen)"))  # Stufe 44 (#294), sonst keine Angaben für „Später bis“ und Vertretung
         self._nachfassen_ok = len(SCHEMA) >= 58  # ohne Stufe 58 (nur in Tests mit verkürztem Schema) kein „Noch warten“ beim Nachfassen (#422)
         self._nachpruefung = len(SCHEMA) >= 56  # ohne Stufe 56 (nur in Tests mit verkürztem Schema) keine Nachprüfung (#467)
@@ -1191,6 +1225,7 @@ class Speicher:
 
         def __enter__(self):
             self.speicher._stand_fest, self.speicher._abruf = False, None  # nach der Änderung gilt ein neuer Stand (#447)
+            self.speicher._geduzt_merk = (None, frozenset())
             self.speicher.db.execute("BEGIN IMMEDIATE")
             self.vorher = self.speicher.db.total_changes
             return self.speicher.db
@@ -1199,6 +1234,7 @@ class Speicher:
             db = self.speicher.db
             if art is None:
                 if db.total_changes != self.vorher:
+                    self.speicher._ansprache_nachziehen()
                     db.execute("UPDATE stand SET nummer = nummer + 1 WHERE id = 1")
                 db.execute("COMMIT")
             else:
@@ -1250,14 +1286,14 @@ class Speicher:
             return zeile
         return self.db.execute("SELECT * FROM kennungen WHERE id = ?", (nummer,)).fetchone()
 
-    @staticmethod
-    def _kennung_aus(z, vorsatz: str = "") -> dict | None:
-        """Kennung, wie sie nach außen geht; die Person nur, wenn die Zuordnung wirksam ist."""
+    def _kennung_aus(self, z, vorsatz: str = "") -> dict | None:
+        """Kennung, wie sie nach außen geht; die Person nur, wenn die Zuordnung wirksam ist, mit Rufnamen (#534)."""
         if z[vorsatz + "art"] is None:  # Nachricht ohne Absender
             return None
         person = None
         if z[vorsatz + "person_id"] is not None and z[vorsatz + "stand"] in ("sicher", "bestaetigt"):
-            person = {"id": z[vorsatz + "person_id"], "name": z[vorsatz + "person_name"]}
+            nummer, name = z[vorsatz + "person_id"], z[vorsatz + "person_name"]
+            person = {"id": nummer, "name": name, "rufname": self._rufname(nummer, name)}
         return {"art": z[vorsatz + "art"], "wert": z[vorsatz + "wert"], "name": z[vorsatz + "name"],
                 "eigen": bool(z[vorsatz + "eigen"]), "person": person}
 
@@ -4939,6 +4975,80 @@ class Speicher:
                + " ORDER BY n.zeit DESC, n.id DESC LIMIT ?")
         return [{"id": r["id"], "zeit": r["zeit"], "betreff": r["betreff"], "text": r["text"], "unterhaltung": r["unterhaltung_id"]}
                 for r in self.db.execute(sql, (z["id"], z["zeit"], wert, anzahl))]
+
+    # ---- Du oder Sie je Person und Rufname (#534) ---------------------------------------------------------------------
+    # Regel A: Wen der Betreiber duzt, der erscheint mit dem Vornamen; gesiezt oder nie geschrieben bleibt der volle Name.
+    # Was er auf der Seite der Person unter „Du oder Sie“ einstellt, geht vor (gelesen beim Anzeigen); sonst zählen seine
+    # eigenen Nachrichten an sie (Mails an sie, Chats im direkten Gespräch mit ihr); ohne Zeichen darin gilt Du, wenn sie in
+    # einer Gruppe ist, in der er selbst schreibt (es sei denn, er siezt dort).
+    # Beide Abfragen gehen von den Kennungen der Person aus (Indizes kennungen_person, empfaenger_kennung, beteiligte_kennung),
+    # nicht von allen gesendeten Nachrichten: Beim ersten Start nach Stufe 60 laufen sie für jede Person einmal.
+    _ANSPRACHE_AN = (
+        "SELECT zeit, id, text FROM (SELECT n.zeit, n.id, n.text FROM kennungen ek JOIN empfaenger e ON e.kennung_id = ek.id"
+        " JOIN nachrichten n ON n.id = e.nachricht_id WHERE ek.person_id = :p AND ek.stand IN " + _WIRKSAM + " AND e.rolle = 'an'"
+        " AND n.richtung = 'ausgehend' AND n.text != ''"
+        " UNION SELECT n.zeit, n.id, n.text FROM kennungen bk JOIN beteiligte b ON b.kennung_id = bk.id JOIN unterhaltungen u ON u.id = b.unterhaltung_id"
+        " JOIN konten k ON k.id = u.konto_id JOIN nachrichten n ON n.unterhaltung_id = u.id WHERE bk.person_id = :p AND bk.stand IN " + _WIRKSAM
+        + " AND u.art = 'direkt' AND k.kanal != 'mail' AND n.richtung = 'ausgehend' AND n.text != '')"
+        " ORDER BY zeit DESC, id DESC LIMIT :n")
+    _ANSPRACHE_GRUPPE = (
+        "SELECT DISTINCT n.zeit, n.id, n.text FROM kennungen bk JOIN beteiligte b ON b.kennung_id = bk.id JOIN unterhaltungen u ON u.id = b.unterhaltung_id"
+        " JOIN nachrichten n ON n.unterhaltung_id = u.id WHERE bk.person_id = :p AND bk.stand IN " + _WIRKSAM
+        + " AND u.art = 'gruppe' AND n.richtung = 'ausgehend' ORDER BY n.zeit DESC, n.id DESC LIMIT :n")
+
+    @staticmethod
+    def _du_oder_sie(texte: list[str], vorname: str | None) -> str | None:
+        """Mehrheit der Nachrichten (neueste zuerst; bei Gleichstand die neueste mit Zeichen). Ein Zeichen ist du oder Sie im
+        Text, sonst eine Anrede mit dem Vornamen („Liebe Karin“, „Hallo Ida“)."""
+        stimmen = []
+        for text in texte:
+            m = stilregeln.merkmale(text)
+            wert = m["du_sie"]
+            if wert is None and vorname and m["anredewort"] and (m["anrede"] or "")[len(m["anredewort"]):].split()[:1] == [vorname]:
+                wert = "du"
+            if wert:
+                stimmen.append(wert)
+        du, sie = stimmen.count("du"), stimmen.count("sie")
+        return None if not stimmen else "du" if du > sie else "sie" if sie > du else stimmen[0]
+
+    def _ansprache_ermitteln(self, person_id: int, name: str) -> str | None:
+        werte = {"p": person_id, "n": ANSPRACHE_NACHRICHTEN}
+        vorname = regeln.vorname(name)
+        eigen = self._du_oder_sie([z["text"] for z in self.db.execute(self._ANSPRACHE_AN, werte)], vorname)
+        if eigen:
+            return eigen
+        gruppe = [z["text"] for z in self.db.execute(self._ANSPRACHE_GRUPPE, werte)]
+        return None if not gruppe else "sie" if self._du_oder_sie(gruppe, None) == "sie" else "du"
+
+    def _ansprache_nachziehen(self) -> None:
+        """Ermittelt Du oder Sie für jede Person neu, bei der sich seit dem letzten Mal etwas geändert hat; nur in einer Änderung."""
+        if not self._ansprache:
+            return
+        for z in self.db.execute("SELECT id, name, aufgegangen_in FROM personen WHERE ansprache_neu = 1").fetchall():
+            wert = None if z["aufgegangen_in"] is not None else self._ansprache_ermitteln(z["id"], z["name"])
+            self.db.execute("UPDATE personen SET ansprache = ?, ansprache_neu = 0 WHERE id = ?", (wert, z["id"]))
+
+    def _geduzt(self) -> frozenset[int]:
+        """Die Personen, die der Betreiber duzt: seine Einstellung, sonst das Ermittelte. Gemerkt, solange der Stand gleich ist."""
+        if not self._ansprache:
+            return frozenset()
+        karte = self._merkkarte()
+        if karte is not None and "geduzt" in karte:
+            return karte["geduzt"]
+        if karte is None and self._geduzt_merk[0] == self.db.total_changes:  # in einer Änderung: bis zur nächsten Schreibstelle
+            return self._geduzt_merk[1]
+        geduzt = frozenset(z[0] for z in self.db.execute(
+            "SELECT p.id FROM personen p LEFT JOIN stilprofile s ON s.person_id = p.id AND s.merkmal = 'du_sie'"
+            " WHERE coalesce(s.aenderung, p.ansprache) = 'du'"))
+        if karte is not None:
+            karte["geduzt"] = geduzt
+        else:
+            self._geduzt_merk = (self.db.total_changes, geduzt)
+        return geduzt
+
+    def _rufname(self, person_id: int, name: str) -> str | None:
+        """Der Vorname, wenn der Betreiber die Person duzt; sonst None (dann gilt der volle Name)."""
+        return regeln.vorname(name) if person_id in self._geduzt() else None
 
     def _stil_ermittelt(self, person: int | None, fuer_claude: bool) -> dict:
         """Das ermittelte Profil frisch aus den Mails: {merkmal: (wert, mails, zuletzt)}."""
