@@ -11,7 +11,7 @@ import pytest
 
 from inbox import texte
 from inbox.regeln import Fehler
-from test_konnektor import ANFANG, ENDE, VERBORGEN, aufruf, ausserhalb, dienst, nummern, rpc, zugang  # noqa: F401
+from test_konnektor import ANFANG, ENDE, VERBORGEN, aufruf, ausserhalb, dienst, im_katalog, nummern, rpc, zugang  # noqa: F401
 from test_wissen_extrakte import _sichtbar, _verborgen
 
 WERKZEUGE = ["akten_liste", "akten_suchen", "akte_lesen", "extrakt_schreiben", "akte_schreiben"]
@@ -153,11 +153,11 @@ async def test_schreiben_lehnt_ab_ohne_oder_mit_ausgenommenem_beleg_und_speicher
                      {"art": "person", "gegenstand": "a", "text": "T.", "belege": n[:1]}):
         for sprache in ("de", "en"):
             text, fehler = await aufruf(dienst, schluessel, "akte_schreiben", eingaben, **{"Accept-Language": sprache})
-            assert fehler and text in texte.KATALOGE[sprache].values(), eingaben
+            assert fehler and im_katalog(text, sprache), eingaben
     for eingaben in ({"nachricht": v[0], "text": "T."}, {"nachricht": n[0], "text": ""}, {"nachricht": n[0], "text": "x" * 301},
                      {"nachricht": n[0], "text": "T.", "person": verborgen_person}, {"nachricht": n[0], "text": "T.", "vorgang": 999999}):
         text, fehler = await aufruf(dienst, schluessel, "extrakt_schreiben", eingaben)
-        assert fehler and text in texte.KATALOGE["de"].values(), eingaben
+        assert fehler and im_katalog(text, "de"), eingaben
     assert speicher.db.execute("SELECT COUNT(*) FROM akten").fetchone()[0] == 0
     assert speicher.db.execute("SELECT COUNT(*) FROM extrakte").fetchone()[0] == 0
     assert [e for e in speicher.leseprotokoll(zugang=nummer) if e["werkzeug"] in WERKZEUGE] == []
@@ -337,7 +337,7 @@ def test_schema_stufe_hebt_eine_aeltere_datenbank_an(tmp_path):
     datei = str(tmp_path / "alt.sqlite")
     alt = Speicher(datei)
     stufe = modul.SCHEMA.index(next(s for s in modul.SCHEMA if "akte_beleg_geloescht" in s))
-    alt.db.executescript("DROP TABLE IF EXISTS geraeteprotokoll; DROP TABLE IF EXISTS vorgang_erledigt_frage_belege; DROP TABLE IF EXISTS vorgang_erledigt_fragen; DROP TABLE IF EXISTS vorgang_zustand_belege; DROP TABLE IF EXISTS vorgang_zustaende; DROP TABLE IF EXISTS vorgang_punkt_belege; DROP TABLE IF EXISTS vorgang_punkte; DROP TABLE IF EXISTS vorgang_zuordnung_belege; DROP TABLE IF EXISTS vorgang_zuordnungen; DROP TABLE IF EXISTS bewertung_unterhaltungen; DROP TABLE IF EXISTS akte_vorschlag_belege; DROP TABLE IF EXISTS akte_vorschlaege; DROP TABLE IF EXISTS person_hinweise; DROP TABLE vorgang_vorschlag_belege; DROP TABLE vorgang_vorschlaege; DROP TABLE vorgang_merknamen; ALTER TABLE vorgaenge DROP COLUMN aufgegangen_in; ALTER TABLE bewertungen DROP COLUMN hinweis; ALTER TABLE bewertungen DROP COLUMN spaeter_bis; ALTER TABLE bewertungen DROP COLUMN vertretung; DROP TRIGGER vorgang_beleg_geloescht; ALTER TABLE vorgaenge DROP COLUMN gelesen; ALTER TABLE vorgaenge DROP COLUMN neu; DROP TRIGGER akte_beleg_geloescht; ALTER TABLE akten DROP COLUMN neu; ALTER TABLE vorschlaege DROP COLUMN urteil; ALTER TABLE vorschlaege DROP COLUMN urteil_text; ALTER TABLE zusammenfuehrung_gruende DROP COLUMN text; ALTER TABLE konten DROP COLUMN fuer_meets; PRAGMA user_version = %d;" % stufe)
+    alt.db.executescript("DROP TABLE IF EXISTS geraeteprotokoll; DROP TABLE IF EXISTS vorgang_erledigt_frage_belege; DROP TABLE IF EXISTS vorgang_erledigt_fragen; DROP TABLE IF EXISTS vorgang_zustand_belege; DROP TABLE IF EXISTS vorgang_zustaende; DROP TABLE IF EXISTS vorgang_punkt_belege; DROP TABLE IF EXISTS vorgang_punkte; DROP TABLE IF EXISTS vorgang_zuordnung_belege; DROP TABLE IF EXISTS vorgang_zuordnungen; DROP TABLE IF EXISTS bewertung_unterhaltungen; DROP TABLE IF EXISTS akte_vorschlag_belege; DROP TABLE IF EXISTS akte_vorschlaege; DROP TABLE IF EXISTS person_hinweise; DROP TABLE vorgang_vorschlag_belege; DROP TABLE vorgang_vorschlaege; DROP TABLE vorgang_merknamen; ALTER TABLE vorgaenge DROP COLUMN aufgegangen_in; ALTER TABLE bewertungen DROP COLUMN hinweis; ALTER TABLE bewertungen DROP COLUMN spaeter_bis; ALTER TABLE bewertungen DROP COLUMN vertretung; DROP TRIGGER vorgang_beleg_geloescht; ALTER TABLE vorgaenge DROP COLUMN gelesen; ALTER TABLE vorgaenge DROP COLUMN neu; DROP TRIGGER akte_beleg_geloescht; ALTER TABLE akten DROP COLUMN neu; ALTER TABLE vorschlaege DROP COLUMN urteil; ALTER TABLE vorschlaege DROP COLUMN urteil_text; ALTER TABLE zusammenfuehrung_gruende DROP COLUMN text; ALTER TABLE konten DROP COLUMN fuer_meets; ALTER TABLE unterhaltungen DROP COLUMN gruppe_angaben; PRAGMA user_version = %d;" % stufe)
     alt.schliessen()
     neu = Speicher(datei)
     assert neu.db.execute("PRAGMA user_version").fetchone()[0] == len(modul.SCHEMA)

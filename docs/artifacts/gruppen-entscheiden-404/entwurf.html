@@ -1,0 +1,41 @@
+<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="color-scheme" content="light">
+<title>Entwurf #404: Gruppen entscheiden</title>
+<link rel="stylesheet" href="../../../inbox/oberflaeche/app.css">
+<style>
+ :root { color-scheme: light; }
+ body { margin: 0; padding: 24px; background: #F2F4F0; font: 16px/1.4 -apple-system, "SF Pro Text", "Helvetica Neue", Arial, sans-serif; color: var(--ink); }
+ .reihe { display: flex; gap: 28px; align-items: flex-start; }
+ .spalte { width: 390px; flex: none; }
+ .spalte > h1 { font-size: 17px; margin: 0 0 4px; }
+ .spalte > .hinweis { font-size: 14px; color: var(--mu); margin: 0 0 12px; min-height: 58px; }
+ .rahmen { background: var(--bg); border: 1px solid var(--li); border-radius: 22px; padding: 6px 14px 16px; }
+ .rahmen img { width: 100%; display: block; }
+ h2 { font-size: 15px; margin: 14px 2px 4px; }
+ h3 { font-size: 14px; font-weight: 600; color: var(--mu); margin: 14px 2px 0; }
+ .karte small { display: block; font-size: 14px; color: var(--mu); margin-top: 2px; }
+ .knopf { font: inherit; font-weight: 600; border-radius: 12px; }
+ .knopf.klein-knopf { flex: none; margin-top: 6px; padding: 4px 12px; }
+ .knopf.voll { width: 100%; margin-top: 10px; display: block; }
+ details summary { font-size: 14px; color: var(--ac); margin-top: 6px; cursor: pointer; }
+</style></head><body>
+<div class="reihe">
+ <div class="spalte"><h1>Heute</h1><p class="hinweis">Gruppen ohne Namen stehen oben, keine Karte nennt Kanal, Personen oder letzte Aktivität.</p>
+  <div class="rahmen" style="padding:0;overflow:hidden"><img src="heute.png" alt="Heute"></div></div>
+ <div class="spalte"><h1>Entwurf (Empfehlung)</h1><p class="hinweis">Ohne Namen tragen Karten die Namen der Mitglieder. Jede Karte nennt Kanal, Personen und letzte Aktivität. Neue Gruppen: zuletzt aktive zuerst.</p>
+  <div class="rahmen"><h2>Gruppen · 4 neu</h2>
+<div class="karte"><p><b>Ida Sommer, Wolfgang Sommer und Renate Sommer</b> <span class="marke">noch nicht entschieden</span></p><small>iMessage · 4 Personen · zuletzt gestern</small><div class="knoepfe"><button class="knopf haupt">Einlesen</button><button class="knopf">Nicht einlesen</button></div></div>
+<div class="karte"><p><b>Laufgruppe Dienstag</b> <span class="marke">noch nicht entschieden</span></p><small>WhatsApp · 12 Personen · zuletzt Montag</small><small>mit Jonas Albrecht, Frau Petersen, Ida Sommer und 8 weiteren</small><div class="knoepfe"><button class="knopf haupt">Einlesen</button><button class="knopf">Nicht einlesen</button></div></div>
+<div class="karte"><p><b>Jonas Albrecht, +49 171 3920051 und 1 weitere</b> <span class="marke">noch nicht entschieden</span></p><small>iMessage · 4 Personen · zuletzt 3. Dez.</small><div class="knoepfe"><button class="knopf haupt">Einlesen</button><button class="knopf">Nicht einlesen</button></div></div>
+<div class="karte"><p><b>+49 171 3920052 und +49 171 3920053</b> <span class="marke">noch nicht entschieden</span></p><small>iMessage · 3 Personen · zuletzt 14. Nov.</small><div class="knoepfe"><button class="knopf haupt">Einlesen</button><button class="knopf">Nicht einlesen</button></div></div>
+<div class="karte"><p><b>Familie Sommer</b></p><small>WhatsApp · 5 Personen · zuletzt heute</small><small>mit Ida Sommer, Renate Sommer, Wolfgang Sommer und 1 weiteren</small><small>wird eingelesen</small><button class="knopf klein-knopf">Nicht einlesen</button></div>
+<div class="karte"><p><b>Nachbarschaft Lindenstraße</b></p><small>WhatsApp · 31 Personen · zuletzt 2. Dez.</small><small>mit Frau Petersen und 29 weiteren</small><small>wird nicht eingelesen</small><button class="knopf voll">Einlesen</button></div></div></div>
+ <div class="spalte"><h1>Alternative</h1><p class="hinweis">Nach Kanal geordnet, Karten ohne Namen heißen „Gruppe ohne Namen“, die Mitglieder stehen hinter „Wer ist dabei?“.</p>
+  <div class="rahmen"><h2>Gruppen · 4 neu</h2>
+<h3>iMessage</h3>
+<div class="karte"><p><b>Gruppe ohne Namen</b> <span class="marke">noch nicht entschieden</span></p><small>4 Personen · zuletzt gestern</small><details><summary>Wer ist dabei?</summary><small>Ida Sommer, Wolfgang Sommer, Renate Sommer</small></details><div class="knoepfe"><button class="knopf haupt">Einlesen</button><button class="knopf">Nicht einlesen</button></div></div>
+<div class="karte"><p><b>Gruppe ohne Namen</b> <span class="marke">noch nicht entschieden</span></p><small>4 Personen · zuletzt 3. Dez.</small><details><summary>Wer ist dabei?</summary><small>Jonas Albrecht, +49 171 3920051, +49 171 3920054</small></details><div class="knoepfe"><button class="knopf haupt">Einlesen</button><button class="knopf">Nicht einlesen</button></div></div>
+<div class="karte"><p><b>Gruppe ohne Namen</b> <span class="marke">noch nicht entschieden</span></p><small>3 Personen · zuletzt 14. Nov.</small><details><summary>Wer ist dabei?</summary><small>+49 171 3920052, +49 171 3920053</small></details><div class="knoepfe"><button class="knopf haupt">Einlesen</button><button class="knopf">Nicht einlesen</button></div></div>
+<h3>WhatsApp</h3>
+<div class="karte"><p><b>Laufgruppe Dienstag</b> <span class="marke">noch nicht entschieden</span></p><small>12 Personen · zuletzt Montag</small><details><summary>Wer ist dabei?</summary><small>Jonas Albrecht, Frau Petersen, Ida Sommer und 8 weitere</small></details><div class="knoepfe"><button class="knopf haupt">Einlesen</button><button class="knopf">Nicht einlesen</button></div></div>
+<div class="karte"><p><b>Familie Sommer</b></p><small>5 Personen · zuletzt heute</small><details><summary>Wer ist dabei?</summary><small>Ida Sommer, Renate Sommer, Wolfgang Sommer und 1 weitere</small></details><small>wird eingelesen</small><button class="knopf klein-knopf">Nicht einlesen</button></div></div></div>
+</div></body></html>

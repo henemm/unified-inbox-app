@@ -175,7 +175,7 @@ async def test_schluessel_gelten_nur_auf_ihrem_weg(aiohttp_client, speicher, kon
     haupt = await aiohttp_client(dienst_modul.app_bauen(einstellungen(), speicher))
     antwort = await haupt.get("/api/konten", headers=MIT)  # Annahme-Schlüssel an der Lese-Schnittstelle
     assert antwort.status == 401
-    for pfad, methode in ((MARKE, "get"), (STAPEL, "post")):
+    for pfad, methode in ((MARKE, "get"), (STAPEL, "post"), (annahme_imessage.GRUPPEN, "post")):
         antwort = await getattr(annahme, methode)(pfad, headers={"Authorization": "Bearer " + LESEN}, json={"nachrichten": []})
         assert (antwort.status, await antwort.read()) == auffang, pfad
 
@@ -184,11 +184,12 @@ async def test_alles_uebrige_bekommt_die_auffang_antwort(annahme, speicher, kont
     falsch = ({}, {"Authorization": "Bearer falsch"}, {"Authorization": ANNAHME}, {"Authorization": "Bearer " + ANNAHME + "x"},
               {"Authorization": "bearer " + ANNAHME}, {"Authorization": "Bearer "})
     for koepfe in falsch:
-        for methode, pfad in (("get", MARKE), ("post", STAPEL)):
+        for methode, pfad in (("get", MARKE), ("post", STAPEL), ("post", annahme_imessage.GRUPPEN)):
             antwort = await getattr(annahme, methode)(pfad, headers=koepfe, json={"nachrichten": [zeile(1)]})
             assert (antwort.status, await antwort.read()) == auffang, (pfad, koepfe)
     for methode, pfad in (("get", "/"), ("get", "/api/konten"), ("get", "/annahme/imessage"), ("get", STAPEL),
-                          ("post", MARKE), ("put", STAPEL), ("delete", STAPEL), ("get", "/annahme/imessage/marke/x")):
+                          ("post", MARKE), ("put", STAPEL), ("delete", STAPEL), ("get", "/annahme/imessage/marke/x"),
+                          ("get", annahme_imessage.GRUPPEN)):
         antwort = await getattr(annahme, methode)(pfad, headers=MIT, json={"nachrichten": [zeile(1)]})
         assert (antwort.status, await antwort.read()) == auffang, (methode, pfad)
     assert gespeichert(speicher, konto) == [] and speicher.konto_marke(konto) == {}

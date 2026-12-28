@@ -26,7 +26,7 @@ TREFFER_JE_SEITE = 20
 PERSONEN_HOECHSTENS = 25
 TERMINE_HOECHSTENS = 50
 OFFEN_ARTEN = ("wartet_auf_mich", "ich_warte", "zusagen", "ohne_woher")
-PROTOKOLL_VORGABE = "2025-06-18"
+PROTOKOLLE = ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")  # bekannte Fassungen, neueste zuerst (#516, Vorbild Paula)
 METHODE_UNBEKANNT, ANFRAGE_UNGUELTIG, UNLESBAR = -32601, -32600, -32700
 _TYPEN = {"string": lambda w: isinstance(w, str), "boolean": lambda w: isinstance(w, bool),
           "integer": lambda w: isinstance(w, int) and not isinstance(w, bool), "array": lambda w: isinstance(w, list),
@@ -954,13 +954,18 @@ WERKZEUGE = {name: replace(w, nur_lesen=name in _NUR_LESEN) for name, w in _ALLE
 # ---- Protokoll ------------------------------------------------------------------------------------------------------
 
 def _eingaben(schema: dict, eingaben) -> dict:
-    """Prüft die Eingaben gegen das Schema: nur bekannte Angaben, alle Pflichtangaben, jede in ihrer Art."""
-    if not isinstance(eingaben, dict) or set(eingaben) - set(schema["properties"]):
+    """Prüft die Eingaben gegen das Schema: nur bekannte Angaben, alle Pflichtangaben, jede in ihrer Art. Die Meldung nennt
+    die Angabe, damit Claude sie richten kann (#515); jeder Name darin stammt aus dem Schema, nie aus der Eingabe."""
+    if not isinstance(eingaben, dict):
         raise Fehler("eingabe")
-    if set(schema.get("required", ())) - set(eingaben):
-        raise Fehler("eingabe")
-    if not all(_TYPEN[schema["properties"][name]["type"]](wert) for name, wert in eingaben.items()):
-        raise Fehler("eingabe")
+    if set(eingaben) - set(schema["properties"]):
+        raise Fehler("angabe_unbekannt", angaben=", ".join(schema["properties"])) if schema["properties"] else Fehler("angabe_keine")
+    for name in schema.get("required", ()):
+        if name not in eingaben:
+            raise Fehler("angabe_fehlt", angabe=name)
+    for name, angabe in schema["properties"].items():
+        if name in eingaben and not _TYPEN[angabe["type"]](eingaben[name]):
+            raise Fehler("angabe_art", angabe=name, art=angabe["type"])
     return eingaben
 
 
@@ -997,7 +1002,7 @@ def bearbeiten(speicher: Speicher, zugang: int | None, nachricht, sprache: str, 
     params = params if isinstance(params, dict) else {}
     if methode == "initialize":
         version = params.get("protocolVersion")
-        ergebnis = {"protocolVersion": version if isinstance(version, str) else PROTOKOLL_VORGABE,
+        ergebnis = {"protocolVersion": version if version in PROTOKOLLE else PROTOKOLLE[0],
                     "capabilities": {"tools": {}}, "serverInfo": {"name": "inbox", "title": texte.text(sprache, "konnektor.server_titel"), "version": "1"},
                     "instructions": texte.text(sprache, "konnektor.anweisung")}
     elif methode == "ping":

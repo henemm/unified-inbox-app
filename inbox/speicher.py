@@ -34,6 +34,7 @@ STIL_MINDESTENS = 2  # ab so vielen Mails an eine Person gilt ihr eigenes Profil
 BELEGE_HOECHSTENS = 20  # so viele Nachrichten hält ein Vorschlag höchstens als Beleg fest
 TAGE_HOECHSTENS = 3650  # so weit reicht der Zeitraum im Eingang höchstens zurück
 BETEILIGTE_HOECHSTENS = 8  # so viele Beteiligte nennt die Liste je Unterhaltung; die Zahl aller steht daneben
+MITGLIEDER_HOECHSTENS = 50  # so viele Mitglieder merkt sich eine Gruppe für ihre Karte (#404); die Zahl aller steht daneben
 ZUGANG_ARTEN = ("schluessel", "claude_app")  # eigener Schlüssel (Claude Code) oder Anmeldung aus der Claude-App
 GRUPPE_FRIST_TAGE = 30  # so lange bleiben die Nachrichten einer abgewählten Gruppe, bis sie gelöscht werden
 LESEPROTOKOLL_TAGE = 90  # so lange bleibt ein Eintrag im Leseprotokoll
@@ -901,6 +902,12 @@ SCHEMA = (
     """
     CREATE TABLE IF NOT EXISTS vorgang_nachfassen (
         vorgang_id INTEGER PRIMARY KEY REFERENCES vorgaenge(id) ON DELETE CASCADE, ab TEXT NOT NULL, am TEXT NOT NULL);
+    """,
+    # Stufe 59 (#404): Was die Quelle über eine Gruppe weiß, auch ohne Nachrichten, damit der Betreiber entscheiden kann (JSON):
+    # mitglieder [{art, wert, name}] ohne mich, personen (Zahl samt mir), zuletzt (letzte Aktivität). Bewusst nicht in `beteiligte`:
+    # Eine unentschiedene Gruppe erzeugt so keine Personen, keine Kontakt-Geschichte und keine Vorschläge.
+    """
+    ALTER TABLE unterhaltungen ADD COLUMN gruppe_angaben TEXT NOT NULL DEFAULT '{}';
     """,
 )
 MITTEILUNG_ANLAESSE = ("ueberblick", "person", "quelle")  # Anlässe mit eigenem Schalter unter Setup (#27)
@@ -5155,14 +5162,53 @@ class Speicher:
     # Der Abruf kennt die Liste der Gruppen; gespeichert werden nur Nachrichten aus ausgewählten Gruppen (ADR 0002).
 
     def gruppe_melden(self, konto_id: int, daten: dict) -> dict:
-        """Macht eine Gruppe bekannt, ohne Nachrichten: Sie steht danach als „noch nicht entschieden“ da."""
-        daten = _nur(daten, {"kennung", "titel"})
-        with self._schreiben():
+        """Macht eine Gruppe bekannt, ohne Nachrichten: Sie steht danach als „noch nicht entschieden“ da.
+
+        Was die Quelle sonst über sie weiß, merkt sich die Gruppe für ihre Karte (#404): `mitglieder` [{art, wert, name}]
+        ohne mich (ersetzt die bisherigen), `personen` (Zahl samt mir, sonst Mitglieder plus eins) und `zuletzt` (die
+        jüngste Aktivität zählt). Unbrauchbare Mitglieder fallen weg; ohne Änderung wird nichts geschrieben."""
+        daten = _nur(daten, {"kennung", "titel", "mitglieder", "personen", "zuletzt"})
+        angaben = self._gruppe_angaben_lesen(daten)
+        with self._schreiben() as db:
             konto = self._nachrichten_konto(konto_id)
-            gruppe = self._unterhaltung(konto["id"], {**daten, "art": "gruppe"})
+            gruppe = self._unterhaltung(konto["id"], {**{k: daten[k] for k in ("kennung", "titel") if k in daten}, "art": "gruppe"})
             if gruppe["art"] != "gruppe":  # unter dieser Kennung gibt es schon eine andere Unterhaltung
                 raise Fehler("unterhaltung_art")
-        return self._gruppe_aus(self._eins("SELECT * FROM unterhaltungen WHERE id = ?", gruppe["id"]))
+            if angaben:
+                bisher = json.loads(gruppe["gruppe_angaben"] or "{}")
+                neu = {**bisher, **angaben}
+                if bisher.get("zuletzt") and angaben.get("zuletzt"):
+                    neu["zuletzt"] = max(bisher["zuletzt"], angaben["zuletzt"])
+                if neu != bisher:
+                    db.execute("UPDATE unterhaltungen SET gruppe_angaben = ? WHERE id = ?", (json.dumps(neu, ensure_ascii=False), gruppe["id"]))
+        return self._gruppe(gruppe["id"])
+
+    def _gruppe_angaben_lesen(self, daten: dict) -> dict:
+        angaben = {}
+        if daten.get("mitglieder") is not None:
+            mitglieder = {}
+            for m in _liste(daten["mitglieder"]):
+                try:
+                    m = _nur(m, {"art", "wert", "name"})
+                    art, wert = regeln.kennung_lesen(m.get("art"), m.get("wert"), self.landesvorwahl)
+                    name = regeln.text_lesen(m.get("name"), 300, "eingabe", kuerzen=True)
+                except Fehler:
+                    continue
+                if not self._eigen(art, wert):
+                    mitglieder.setdefault((art, wert), name)
+            angaben["mitglieder"] = [{"art": a, "wert": w, "name": n} for (a, w), n in list(mitglieder.items())[:MITGLIEDER_HOECHSTENS]]
+            angaben["personen"] = len(mitglieder) + 1
+        personen = daten.get("personen")
+        if personen is not None:
+            if isinstance(personen, bool) or not isinstance(personen, int) or not 1 <= personen <= _GROESSTE_ZAHL:
+                raise Fehler("eingabe")
+            angaben["personen"] = personen
+        if daten.get("zuletzt") is not None:
+            angaben["zuletzt"] = regeln.zeitpunkt_lesen(daten["zuletzt"])
+        return angaben
+
+    def _eigen(self, art: str, wert: str) -> bool:
+        return self.db.execute("SELECT 1 FROM kennungen WHERE art = ? AND wert = ? AND eigen = 1", (art, wert)).fetchone() is not None
 
     def gruppe_stand(self, konto_id: int, kennung: str) -> tuple[bool, datetime | None]:
         """Ob die Gruppe zur Kennung der Quelle eingelesen wird (nur bei einem Ja) und der Zeitpunkt ihrer jüngsten
@@ -5183,20 +5229,48 @@ class Speicher:
                 db.execute("UPDATE unterhaltungen SET gruppe_ausgewaehlt = ?, abgewaehlt_am = ? WHERE id = ?",
                            (wert, "" if wert else _jetzt(), z["id"]))
                 self._vermerken(wer, "unterhaltung", z["id"], "gruppe_gewaehlt", ausgewaehlt=bool(wert))
-        return self._gruppe_aus(self._eins("SELECT * FROM unterhaltungen WHERE id = ?", z["id"]))
+        return self._gruppe(z["id"])
 
-    @staticmethod
-    def _gruppe_aus(z) -> dict:
+    _GRUPPE_SQL = "SELECT u.*, k.kanal FROM unterhaltungen u JOIN konten k ON k.id = u.konto_id WHERE u.art = 'gruppe'"
+
+    def _gruppe(self, unterhaltung_id: int) -> dict:
+        return self._gruppe_aus(self._eins(self._GRUPPE_SQL + " AND u.id = ?", unterhaltung_id))
+
+    def _gruppe_aus(self, z) -> dict:
+        """Karte einer Gruppe (#404): Kanal, Zahl der Personen samt mir, letzte Aktivität und die Namen der Mitglieder (die
+        Person, sonst der Name der Kennung, sonst der der Quelle, sonst die Kennung selbst). Ohne Angaben der Quelle zählen
+        die gespeicherten Beteiligten. Die Mitglieder bekommt Claude nicht."""
         wahl = z["gruppe_ausgewaehlt"]
-        return {"id": z["id"], "konto": z["konto_id"], "titel": z["titel"], "anzahl": z["anzahl"],
-                "ausgewaehlt": None if wahl is None else bool(wahl), "abgewaehlt_am": z["abgewaehlt_am"] or None}
+        angaben = json.loads(z["gruppe_angaben"] or "{}") if "gruppe_angaben" in z.keys() else {}
+        mitglieder = [self._mitglied_name(m) for m in angaben.get("mitglieder", [])]
+        personen = angaben.get("personen")
+        if not mitglieder:
+            beteiligte = self._kennungen(" JOIN beteiligte b ON b.kennung_id = kn.id WHERE b.unterhaltung_id = ? AND kn.eigen = 0"
+                                         " ORDER BY kn.id LIMIT ?", z["id"], MITGLIEDER_HOECHSTENS)
+            mitglieder = [(b["person"] or {}).get("name") or b["name"] or b["wert"] for b in beteiligte]
+            if personen is None and mitglieder:
+                personen = self.db.execute("SELECT COUNT(*) FROM beteiligte WHERE unterhaltung_id = ?", (z["id"],)).fetchone()[0] + 1
+        zuletzt = max(filter(None, (angaben.get("zuletzt"), z["letzte_zeit"])), default=None)
+        return {"id": z["id"], "konto": z["konto_id"], "kanal": z["kanal"], "titel": z["titel"], "anzahl": z["anzahl"],
+                "ausgewaehlt": None if wahl is None else bool(wahl), "abgewaehlt_am": z["abgewaehlt_am"] or None,
+                "personen": personen, "zuletzt": zuletzt, "mitglieder": mitglieder}
+
+    def _mitglied_name(self, m: dict) -> str:
+        z = self.db.execute("SELECT " + self._KENNUNG_SPALTEN + " WHERE kn.art = ? AND kn.wert = ?", (m["art"], m["wert"])).fetchone()
+        kennung = self._kennung_aus(z) if z else None
+        return ((kennung and kennung["person"] and kennung["person"]["name"]) or (kennung and kennung["name"]) or m.get("name")
+                or m["wert"])
 
     def gruppen(self, fuer_claude: bool = False) -> list[dict]:
-        """Alle bekannten Gruppen mit ihrer Entscheidung; noch nicht entschiedene zuerst."""
-        zeilen = self.db.execute("SELECT u.* FROM unterhaltungen u JOIN konten k ON k.id = u.konto_id WHERE u.art = 'gruppe'"
-                                 + (_FUER_CLAUDE if fuer_claude else "")
-                                 + " ORDER BY u.gruppe_ausgewaehlt IS NOT NULL, u.titel COLLATE NOCASE, u.id")
-        return [self._gruppe_aus(z) for z in zeilen]
+        """Alle bekannten Gruppen mit ihrer Entscheidung: noch nicht entschiedene zuerst, darunter die zuletzt aktive zuerst
+        (ohne bekannte Aktivität am Ende); die entschiedenen nach Namen (#404)."""
+        zeilen = self.db.execute(self._GRUPPE_SQL + (_FUER_CLAUDE if fuer_claude else "") + " ORDER BY u.id")
+        gruppen = sorted((self._gruppe_aus(z) for z in zeilen), key=lambda g: (g["titel"] or ", ".join(g["mitglieder"])).casefold())
+        offen = sorted((g for g in gruppen if g["ausgewaehlt"] is None), key=lambda g: g["zuletzt"] or "", reverse=True)  # stabil
+        gruppen = offen + [g for g in gruppen if g["ausgewaehlt"] is not None]
+        if fuer_claude:
+            gruppen = [{k: v for k, v in g.items() if k != "mitglieder"} for g in gruppen]
+        return gruppen
 
     def abgewaehlte_gruppen_loeschen(self, jetzt: datetime | None = None) -> int:
         """Löscht die gespeicherten Nachrichten der Gruppen, die seit mindestens `GRUPPE_FRIST_TAGE` Tagen auf „nicht
@@ -5247,6 +5321,11 @@ class Speicher:
         if art not in regeln.UNTERHALTUNG_ARTEN:
             raise Fehler("unterhaltung_art")
         z = self.db.execute("SELECT * FROM unterhaltungen WHERE konto_id = ? AND quelle_kennung = ?", (konto_id, kennung)).fetchone()
+        if z is not None and art == "direkt" and z["art"] == "gruppe" and z["gruppe_ausgewaehlt"] is None and not z["anzahl"]:
+            # Die Quelle nennt den Chat jetzt einen direkten (etwa eine „Gruppe“ aus mir und einer Person mit zwei Nummern, #404):
+            # Solange über die Gruppe nicht entschieden ist und nichts gespeichert, gilt das.
+            self.db.execute("UPDATE unterhaltungen SET art = 'direkt' WHERE id = ?", (z["id"],))
+            z = self.db.execute("SELECT * FROM unterhaltungen WHERE id = ?", (z["id"],)).fetchone()
         if z is None:
             nummer = self.db.execute("INSERT INTO unterhaltungen (konto_id, quelle_kennung, titel, art, erstellt) VALUES (?, ?, ?, ?, ?)",
                                      (konto_id, kennung, titel, art, _jetzt())).lastrowid
@@ -7237,17 +7316,18 @@ class Speicher:
 
     def termine(self, von: str | None = None, bis: str | None = None, fuer_claude: bool = False,
                 beruehrt: tuple[str, str, str, str] | None = None, person: int | None = None, anzahl: int | None = None,
-                absteigend: bool = False, extern: bool = False) -> list[dict]:
+                absteigend: bool = False, extern: bool = False, konto: int | None = None) -> list[dict]:
         """Termine, deren Beginn im Zeitraum liegt (Tage als JJJJ-MM-TT, beide eingeschlossen), nach Beginn geordnet; abgesagte fehlen.
+        Mit `konto` nur die dieses Kontos (für die Jobs nach dem Abruf, #490).
         `beruehrt` (erster Tag, letzter Tag, Anfang und Ende in UTC) nimmt stattdessen alle, die diesen Zeitraum berühren (Vorauswahl).
         Mit `person` nur die, bei denen eine wirksame Kennung dieser Person Teilnehmer ist (unbekannte Person: Fehler „unbekannt“);
         `absteigend` kehrt die Folge um, `anzahl` (1 bis TERMINE_PERSON_HOECHSTENS) begrenzt sie. Mit `extern` nur einmalige
         Termine (ohne `folge`), bei denen eine Kennung extern ist oder gar keine Beteiligten bekannt sind (#93)."""
-        return [self._termin_aus(z, fuer_claude) for z in self._termin_zeilen(von, bis, fuer_claude, beruehrt, person, anzahl, absteigend, extern)]
+        return [self._termin_aus(z, fuer_claude) for z in self._termin_zeilen(von, bis, fuer_claude, beruehrt, person, anzahl, absteigend, extern, konto)]
 
     def _termin_zeilen(self, von: str | None = None, bis: str | None = None, fuer_claude: bool = False,
                        beruehrt: tuple[str, str, str, str] | None = None, person: int | None = None, anzahl: int | None = None,
-                       absteigend: bool = False, extern: bool = False) -> list:
+                       absteigend: bool = False, extern: bool = False, konto: int | None = None) -> list:
         """Die Zeilen zu `termine`, noch nicht aufgebaut."""
         if not isinstance(absteigend, bool) or not isinstance(extern, bool) or (anzahl is not None and (isinstance(anzahl, bool) or not isinstance(anzahl, int)
                                                                        or not 1 <= anzahl <= TERMINE_PERSON_HOECHSTENS)):
@@ -7261,6 +7341,8 @@ class Speicher:
             sql += (" AND ((t.ganztags = 1 AND substr(t.beginn, 1, 10) <= ? AND substr(COALESCE(t.ende, t.beginn), 1, 10) >= ?)"
                     " OR (t.ganztags = 0 AND t.beginn < ? AND (t.ende > ? OR (COALESCE(t.ende, t.beginn) <= t.beginn AND t.beginn >= ?))))")
             werte += [beruehrt[1], beruehrt[0], beruehrt[3], beruehrt[2], beruehrt[2]]
+        if konto is not None:
+            sql, werte = sql + " AND t.konto_id = ?", werte + [self._nummer(konto)]
         if von is not None:
             sql, werte = sql + " AND t.beginn >= ?", werte + [regeln.tag_lesen(von)]
         if bis is not None:

@@ -270,10 +270,11 @@ def test_konnektor_regel_vorschlagen_lehnt_ab_und_legt_nur_vor(zugang):
     for sprache in ("de", "en"):
         for eingaben, code in (({"art": "domain", "wert": DOMAIN, "belege": []}, "beleg_fehlt"),
                                ({"art": "domain", "wert": DOMAIN, "belege": [999999]}, "beleg_unbekannt"),
-                               ({"art": "domain", "wert": DOMAIN, "belege": belege, "betrifft": 99}, "eingabe"),
-                               ({"art": "domain", "wert": DOMAIN}, "eingabe")):
+                               ({"art": "domain", "wert": DOMAIN, "belege": belege, "betrifft": 99}, ("angabe_unbekannt", {"angaben": "art, wert, belege"})),
+                               ({"art": "domain", "wert": DOMAIN}, ("angabe_fehlt", {"angabe": "belege"}))):
+            code, angaben = code if isinstance(code, tuple) else (code, {})
             text, fehler = werkzeug(s, z, "regel_vorschlagen", eingaben, sprache)
-            assert fehler and text == texte.text(sprache, "fehler." + code), (eingaben, sprache)
+            assert fehler and text == texte.text(sprache, "fehler." + code, **angaben), (eingaben, sprache)
     assert gesamt(s) == 0
     text, fehler = werkzeug(s, z, "regel_vorschlagen", {"art": "domain", "wert": DOMAIN, "belege": belege})
     schalter_an(s)
