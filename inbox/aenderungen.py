@@ -5,15 +5,22 @@ Punkte auf Deutsch und Englisch. Die Liste wird als `/aenderungen.json` Teil der
 Version: Die Seite liest die Notizen der **wartenden** Version aus deren Vorrat (der alte Worker kennt sie nicht) und
 zeigt alles zwischen der laufenden und der wartenden Nummer.
 
-Ändert sich eine Datei der Hülle, muss oben ein neuer Eintrag stehen und `HUELLENSTAND` neu gesetzt sein; sonst ist
-`tests/test_aenderungen.py` rot. Den Wert nennt `python -m inbox.aenderungen`. Rein Technisches bekommt einen Eintrag mit
+Ändert ein Zweig eine Datei der Hülle, muss er oben einen neuen Eintrag mit größerer Nummer als auf dem Hauptstand
+schreiben (`huelle_ohne_eintrag`, geprüft in `tests/test_aenderungen.py`); es gibt keinen festen Prüfwert, den parallele
+Zweige gegenseitig ungültig machen (#541). Rein Technisches bekommt einen Eintrag mit
 `"intern": True` („Kleine Verbesserungen im Hintergrund.“); er steht nur allein, nie neben echten Neuerungen."""
 from __future__ import annotations
 
 import json
+import os
+import re
+import subprocess
+from pathlib import Path
 
-# Prüfwert der Hülle ohne diese Liste, beim letzten Eintrag gesetzt (`python -m inbox.aenderungen`).
-HUELLENSTAND = "a41a41e6082f"
+WURZEL = Path(__file__).resolve().parent.parent
+# Dateien, die die Hülle der Web-App ausmachen: der ganze Ordner `oberflaeche` und `seiten.py` (Manifest, Dateiliste).
+HUELLE_PFADE = ("inbox/oberflaeche/", "inbox/seiten.py")
+DATEI = "inbox/aenderungen.py"
 
 EINTRAEGE = (
     {"nr": 15, "datum": "2026-12-28",
@@ -103,6 +110,35 @@ def als_json() -> str:
     return json.dumps(list(EINTRAEGE), ensure_ascii=False)
 
 
-if __name__ == "__main__":
-    from . import seiten
-    print(seiten.huellenstand())
+def _git(*args: str, wurzel: Path) -> str | None:
+    lauf = subprocess.run(["git", *args], cwd=wurzel, capture_output=True, text=True)
+    return lauf.stdout if lauf.returncode == 0 else None
+
+
+def _hoechste_nr(quelltext: str) -> int:
+    return max((int(n) for n in re.findall(r'\{"nr": (\d+),', quelltext)), default=0)
+
+
+def basis_bestimmen(wurzel: Path = WURZEL) -> str | None:
+    """Der Stand, gegen den verglichen wird: `HUELLE_BASIS` (Umgebung), bei einem Merge-Stand der Hauptstand darunter
+    (CI am Pull Request), in der CI sonst der Vorgänger, lokal der gemeinsame Ursprung mit `origin/main`; sonst None."""
+    if os.environ.get("HUELLE_BASIS"):
+        return os.environ["HUELLE_BASIS"]
+    eltern = (_git("rev-list", "--parents", "-n1", "HEAD", wurzel=wurzel) or "").split()[1:]
+    if len(eltern) == 2 or (eltern and os.environ.get("GITHUB_ACTIONS")):
+        return eltern[0]
+    stand = _git("merge-base", "origin/main", "HEAD", wurzel=wurzel)
+    return stand.strip() if stand else None
+
+
+def huelle_ohne_eintrag(basis: str, wurzel: Path = WURZEL) -> str | None:
+    """Fehlertext, wenn die Hülle gegenüber `basis` geändert ist, aber oben kein Eintrag mit größerer Nummer steht; sonst None."""
+    geaendert = _git("diff", "--name-only", basis, "HEAD", "--", *HUELLE_PFADE, wurzel=wurzel)
+    if not geaendert or not geaendert.strip():
+        return None
+    alt = _git("show", f"{basis}:{DATEI}", wurzel=wurzel)
+    neu = (wurzel / DATEI).read_text(encoding="utf-8")
+    if alt is None or _hoechste_nr(neu) > _hoechste_nr(alt):
+        return None
+    return (f"Die Hülle hat sich gegenüber dem Hauptstand geändert ({', '.join(geaendert.split())}): oben in {DATEI} "
+            f"einen neuen Eintrag schreiben (nr {_hoechste_nr(alt) + 1} oder höher, Datum, Satz auf Deutsch und Englisch).")
