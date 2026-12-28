@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Entwurf: Personen mit dem Namen, mit dem du sie ansprichst (#534)</title>
+<style>
+  :root { --bg:#F2F4F0; --sf:#FFFFFF; --ink:#1A2521; --mu:#4C5752; --li:#D3D9D0; --ac:#1F6F5B; --tint:#E3EFEA; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; padding:28px; }
+  h1 { font-size:24px; margin:0 0 4px; }
+  h2 { font-size:19px; margin:30px 0 12px; }
+  .unter { color:var(--mu); margin:0 0 20px; font-size:15px; max-width:1260px; }
+  .reihe { display:flex; gap:28px; flex-wrap:wrap; align-items:flex-start; }
+  .spalte { width:400px; }
+  .spalte > h3 { font-size:15px; margin:0 0 6px; color:var(--mu); text-transform:uppercase; letter-spacing:.04em; }
+  .spalte > p { font-size:14px; color:var(--mu); margin:0 0 10px; min-height:84px; }
+  .spalte img { width:400px; border:1px solid var(--li); border-radius:12px; background:var(--sf); }
+  .regel { background:var(--sf); border:1px solid var(--li); border-radius:16px; padding:14px 18px; max-width:1260px; }
+  .regel li { margin:0 0 4px; }
+  .empf { background:var(--tint); border-radius:16px; padding:12px 16px; max-width:1260px; margin-top:14px; }
+</style>
+</head>
+<body>
+<h1>Personen mit dem Namen, mit dem du sie ansprichst</h1>
+<p class="unter">Inbox und Gruppen-Unterhaltung in Handybreite, hell. Erfundene Daten (Beispielmonat von Robin Keller). Die Möglichkeiten sind Bilder der echten Web-App, in denen nur die Namen ausgetauscht sind.</p>
+
+<div class="regel">
+<b>Wann du jemanden duzt</b> (gilt für A und B, aus dem, was die Inbox schon weiß):
+<ol>
+  <li>Deine eigenen Nachrichten an die Person, in Mails und Chats: Du oder Sie, wie heute schon bei Mails gezählt.</li>
+  <li>Ohne eigenes Zeichen: In einer Gruppe, in der du selbst schreibst, gilt Du.</li>
+  <li>Hast du der Person noch nie geschrieben, bleibt der volle Name.</li>
+  <li>Was du auf der Seite der Person unter „Du oder Sie“ einstellst, geht immer vor.</li>
+</ol>
+Tragen zwei Personen in derselben Ansicht denselben Vornamen, kommt der Anfangsbuchstabe des Nachnamens dazu („Ida S.“, „Ida B.“). Titel wie „Dr.“ fallen beim Vornamen weg. In People und auf der Seite der Person bleibt der volle Name; jeder Name führt wie heute dorthin. Claude bekommt zu jeder Person diesen Namen mitgeteilt und schreibt ihn auch in seine Karten.
+</div>
+
+<h2>Inbox</h2>
+<div class="reihe">
+  <div class="spalte"><h3>Heute</h3><p>Überall der volle Name, auch bei Ida, Wolfgang und Karin, die du duzt.</p><img src="heute-inbox.png" alt="Heute: Inbox mit vollen Namen"></div>
+  <div class="spalte"><h3>A · Vorname, wo du duzt (Empfehlung)</h3><p>Ida, Wolfgang, Karin mit Vornamen. Jonas Albrecht, Mehmet Yilmaz und Dr. Helene Voss siezt du: voller Name wie heute. Svenja Thal hast du nie geschrieben: voller Name.</p><img src="a-inbox.png" alt="A: Inbox mit Vornamen bei Du"></div>
+  <div class="spalte"><h3>B · So, wie du sie anredest</h3><p>Wie A, aber Gesiezte stehen so da, wie du sie in deinen Mails anredest: „Herr Albrecht“, „Frau Dr. Voss“. Ohne solche Mail (Mehmet Yilmaz, nur „Ihnen“ im Chat) bleibt der volle Name.</p><img src="b-inbox.png" alt="B: Inbox mit Anrede-Namen"></div>
+</div>
+
+<h2>Gruppe „Familie Sommer“: Kopf, Karte von Claude, Absender</h2>
+<div class="reihe">
+  <div class="spalte"><h3>Heute</h3><p>Volle Namen samt Titel in der Kopfzeile, unter „Stützt sich auf“, im „Warum“ und über jeder Nachricht. Nur „Nächster Schritt“ nennt schon „Renate“.</p><img src="heute-gruppe.png" alt="Heute: Gruppe mit vollen Namen"></div>
+  <div class="spalte"><h3>A und B (hier gleich)</h3><p>Vornamen überall; die zwei Idas als „Ida S.“ und „Ida B.“. Claude schreibt „Ida B. hat auf Wolfgangs Frage …“.</p><img src="a-gruppe.png" alt="A und B: Gruppe mit Vornamen"></div>
+</div>
+
+<div class="empf"><b>Empfehlung: A.</b> Es trifft genau deinen Fall (Du → Vorname), stützt sich nur auf das, was die Inbox schon weiß, und wo es falsch liegt, stellst du „Du oder Sie“ bei der Person um. B sieht bei Gesiezten natürlicher aus, braucht dafür aber eine Mail mit Anrede; ohne sie bleibt es beim vollen Namen, dadurch steht dieselbe Art Kontakt mal so, mal so da.</div>
+</body>
+</html>
