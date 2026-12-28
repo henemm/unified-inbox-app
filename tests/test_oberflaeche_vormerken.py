@@ -53,6 +53,7 @@ async def posts_abwarten(anfragen, n, s):
 @pytest.mark.parametrize("browser", BROWSER)
 async def test_erledigt_ohne_netz_vormerken_neu_laden_nachreichen(dienst, monat, browser):  # Hauptweg
     speicher, _ = monat
+    vorher = len(speicher.handgriffe(art="erledigt", anzahl=100)["handgriffe"])
     u = wartet_erste(speicher)[0]
     async with seite(dienst, browser, HANDY, angemeldet=True, pfad="/#/eingang") as s:
         await eingang(s)
@@ -75,13 +76,14 @@ async def test_erledigt_ohne_netz_vormerken_neu_laden_nachreichen(dienst, monat,
         assert speicher.unterhaltung(u["id"])["erledigt"] is True
         assert await vorgemerkt(s) == []
         assert await zeile(s, u).count() == 0
-        assert len(speicher.handgriffe(art="erledigt")["handgriffe"]) == 1
+        assert len(speicher.handgriffe(art="erledigt", anzahl=100)["handgriffe"]) == vorher + 1
 
 
 @pytest.mark.parametrize("browser", BROWSER)
 async def test_reihenfolge_und_lehnt_der_dienst_ab_bleibt_nichts_haengen(dienst, monat, browser):
     speicher, _ = monat
     u1, u2 = wartet_erste(speicher)[:2]
+    vorher = len(speicher.handgriffe(art="erledigt", anzahl=100)["handgriffe"])
     async with seite(dienst, browser, HANDY, angemeldet=True, pfad="/#/eingang") as s:
         await eingang(s)
         anfragen = mitschnitt(s)
@@ -96,7 +98,7 @@ async def test_reihenfolge_und_lehnt_der_dienst_ab_bleibt_nichts_haengen(dienst,
         assert [p.split("/")[3] for p, _ in anfragen] == [str(u1["id"]), str(u2["id"]), "987654", str(u1["id"])]  # in Reihenfolge
         assert await vorgemerkt(s) == []  # bleibt nichts hängen
         assert speicher.unterhaltung(u1["id"])["erledigt"] and speicher.unterhaltung(u2["id"])["erledigt"]
-        assert len(speicher.handgriffe(art="erledigt")["handgriffe"]) == 2  # u1 doppelt gesendet zählt einmal
+        assert len(speicher.handgriffe(art="erledigt", anzahl=100)["handgriffe"]) == vorher + 2  # u1 doppelt gesendet zählt einmal
         await s.locator(HINWEIS).get_by_text("Gerda Fehlstelle").wait_for()  # kurze Meldung zur Ablehnung
 
 
