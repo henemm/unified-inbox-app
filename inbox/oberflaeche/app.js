@@ -1569,7 +1569,8 @@ function tagesmarke(d) {
 // `art`: { kanal, zeichen (Kanalzeichen zeigen), name (Name und Bildchen zeigen) }.
 function nachricht(n, auszug = false, art = {}) {
   const eigen = n.richtung === 'ausgehend';
-  const e = el('article', { class: ['nachricht', ...(eigen ? ['eigen'] : []), ...(art.name ? ['mit-bild'] : [])], 'data-id': String(n.id), tabindex: '-1' });
+  // Per Tab erreichbar: Enter oder Leertaste zeigt die Angaben wie ein Tipp (früher war „Original zeigen“ ein eigener Knopf).
+  const e = el('article', { class: ['nachricht', ...(eigen ? ['eigen'] : []), ...(art.name ? ['mit-bild'] : [])], 'data-id': String(n.id), tabindex: '0' });
   const voll = absenderVoll(n);
   if (art.name && voll) {
     const farbe = namensfarbe(kennungVon(n.von));
@@ -1645,7 +1646,8 @@ function blasenSetzen(liste, geladen) {
     const faden = e.previousElementSibling?.classList.contains('faden') ? e.previousElementSibling : null;
     const neuerTag = !vor || new Date(vor.zeit).toDateString() !== d.toDateString();
     if (neuerTag) (faden ?? e).before(el('p', { class: 'tagesmarke', role: 'separator', text: tagesmarke(d) }));
-    const folge = !!vor && !neuerTag && !faden && vor.richtung === n.richtung && kennungVon(vor.von) === kennungVon(n.von) && d - new Date(vor.zeit) <= FOLGE_MS;
+    // Eine Folge nur direkt hintereinander: steht etwas dazwischen (Entwurf, „Deine Antwort“), beginnt eine neue.
+    const folge = !!vor && !neuerTag && e.previousElementSibling === vorE && vor.richtung === n.richtung && kennungVon(vor.von) === kennungVon(n.von) && d - new Date(vor.zeit) <= FOLGE_MS;
     e.classList.toggle('folge', folge);
     e.classList.remove('weiter');
     if (folge) vorE.classList.add('weiter');

@@ -491,7 +491,7 @@ button.knapp, button.beleg {
 .nachricht .text { white-space: pre-wrap; overflow-wrap: anywhere; }
 .nachricht .anhang { margin-top: 4px; font-size: 14px; color: var(--mu); }
 /* Die Uhrzeit am Ende der letzten Zeile; passt sie nicht mehr daneben, rutscht sie in eine eigene */
-.nachricht time { float: right; margin: 5px 0 -3px 10px; font-size: 12px; line-height: 1.3; color: var(--mu); white-space: nowrap; }
+.nachricht time { float: right; margin: 5px 0 -3px 10px; font-size: 12px; line-height: 1.3; color: var(--mu); white-space: nowrap; user-select: none; }
 /* Gruppen: Name in fester Farbe über der ersten Blase einer Folge, Bildchen neben der letzten */
 .nachricht.mit-bild { margin-left: 34px; max-width: calc(80% - 34px); }
 .nachricht .bild {

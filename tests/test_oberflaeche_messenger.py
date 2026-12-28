@@ -121,3 +121,10 @@ async def test_tipp_auf_die_blase_zeigt_absender_kanal_und_datum(dienst, jonas, 
         await s.locator(".detail .nachricht").first.locator(".text").click()
         await angaben.wait_for(state="detached")
         assert await s.locator(".detail .angaben").count() == 1
+        # Mit der Tastatur: die Blase ist per Tab erreichbar, Enter zeigt die Angaben.
+        await s.keyboard.press("Escape")
+        await s.locator(".detail .angaben").wait_for(state="detached")
+        await blase.focus()
+        assert await blase.evaluate("(e) => e.tabIndex") == 0
+        await s.keyboard.press("Enter")
+        await angaben.wait_for()
