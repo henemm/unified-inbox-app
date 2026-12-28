@@ -23,6 +23,8 @@ jobs:
         teil: [1, 2, 3, 4, 5, 6]
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2  # der Hauptstand unter dem Merge-Stand: Vergleich der Änderungsnotizen (#541)
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
