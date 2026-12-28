@@ -41,6 +41,11 @@ class Werkzeug:
     nur_lesen: bool = False  # ändert nichts im Speicher; Claude erfährt es als `readOnlyHint` (#480). Ohne Angabe gilt: schreibt.
 
 
+def titel_schluessel(werkzeug: Werkzeug) -> str:
+    """Schlüssel des kurzen Titels im Textkatalog: derselbe Name wie die Beschreibung, nur unter `titel` statt `werkzeug` (#517)."""
+    return werkzeug.beschreibung.replace(".werkzeug.", ".titel.")
+
+
 def hinweise(werkzeug: Werkzeug) -> dict:
     """Die Angaben, die Claude zu einem Werkzeug bekommt: ob es nur liest, nie etwas löscht und nichts außerhalb des Postfachs berührt."""
     return {"readOnlyHint": werkzeug.nur_lesen, "destructiveHint": False, "idempotentHint": werkzeug.nur_lesen, "openWorldHint": False}
@@ -993,12 +998,12 @@ def bearbeiten(speicher: Speicher, zugang: int | None, nachricht, sprache: str, 
     if methode == "initialize":
         version = params.get("protocolVersion")
         ergebnis = {"protocolVersion": version if isinstance(version, str) else PROTOKOLL_VORGABE,
-                    "capabilities": {"tools": {}}, "serverInfo": {"name": "inbox", "version": "1"},
+                    "capabilities": {"tools": {}}, "serverInfo": {"name": "inbox", "title": texte.text(sprache, "konnektor.server_titel"), "version": "1"},
                     "instructions": texte.text(sprache, "konnektor.anweisung")}
     elif methode == "ping":
         ergebnis = {}
     elif methode == "tools/list":
-        ergebnis = {"tools": [{"name": name, "description": texte.text(sprache, w.beschreibung), "inputSchema": w.schema, "annotations": hinweise(w)}
+        ergebnis = {"tools": [{"name": name, "title": texte.text(sprache, titel_schluessel(w)), "description": texte.text(sprache, w.beschreibung), "inputSchema": w.schema, "annotations": hinweise(w)}
                               for name, w in werkzeuge.items()]}
     elif methode == "tools/call":
         ergebnis = _aufrufen(speicher, zugang, params, sprache, werkzeuge)
