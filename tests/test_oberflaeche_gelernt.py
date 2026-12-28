@@ -69,10 +69,9 @@ async def test_zuruecknehmen_fragt_erst_nach_und_wirkt_dann(dienst, monat, brows
 @pytest.mark.parametrize("browser", BROWSER)
 async def test_leerer_zustand_und_einstieg_in_setup(dienst, monat, browser):
     async with seite(dienst, browser, angemeldet=True, pfad="/#/einstellungen") as s:
-        abschnitt = s.locator('[data-abschnitt="gelernt"]')
-        await abschnitt.wait_for()
-        assert t("web.gelernt.einstieg_leer") in await abschnitt.inner_text()
-        await abschnitt.get_by_role("link", name=t("web.gelernt.ansehen")).click()
+        zeile = s.locator('[data-setup="gelernt"]')  # Zeile der Übersicht (#521)
+        await zeile.get_by_text(t("web.gelernt.einstieg_leer")).wait_for()
+        await zeile.click()
         await s.get_by_role("heading", level=1, name=t("web.gelernt.titel")).wait_for()
         await s.get_by_text(t("web.gelernt.leer"), exact=True).wait_for()
         await s.get_by_role("link", name="‹ " + t("web.nav.einstellungen")).click()
@@ -84,6 +83,4 @@ async def test_einstieg_zaehlt_regeln(dienst, monat, browser):
     speicher, _ = monat
     mit_regeln(speicher)
     async with seite(dienst, browser, angemeldet=True, pfad="/#/einstellungen") as s:
-        abschnitt = s.locator('[data-abschnitt="gelernt"]')
-        await abschnitt.wait_for()
-        assert "2 Regeln wirken" in await abschnitt.inner_text()
+        await s.locator('[data-setup="gelernt"]', has_text="2 Regeln wirken").wait_for()

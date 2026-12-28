@@ -226,6 +226,34 @@ async def test_ac4_zweimal_abrufen_aendert_nichts_und_die_reihenfolge_ist_gleich
     assert len(gruende) == len(set(gruende))
 
 
+def test_gleicher_bestand_sucht_keine_vorschlaege_neu(erika_doppelt, monkeypatch):
+    """#490: Der stündliche Abruf bringt meist denselben Bestand. Dann sucht der Speicher keine Vorschläge neu; an der Instanz waren
+    es sonst bei jedem Abruf und beim Start 379 Personen in rund 20 s, in denen der Dienst niemandem antwortete."""
+    s, _, per_li = erika_doppelt
+    konto = konto_von(s, "linkedin")
+    gesucht = []
+    echt = s._vorschlaege_suchen
+    monkeypatch.setattr(s, "_vorschlaege_suchen", lambda person: gesucht.append(person) or echt(person))
+    vorher = inhalt(s, ZEILEN)
+    kontakte(s, konto, (ERIKA, ERIKA_PROFIL, "2024-05-03"))
+    assert gesucht == [] and inhalt(s, ZEILEN) == vorher
+    # Ändert sich ein Kontakt, wird nur für die Person seines Profils gesucht.
+    kontakte(s, konto, ("Erika Musterfrau-Holz", ERIKA_PROFIL, "2024-05-03"), (MAX, MAX_PROFIL, "2023-01-15"))
+    assert gesucht == [per_li]
+
+
+def test_geaenderter_kontakt_bringt_den_vorschlag(welt):
+    """#490: Bekommt ein Kontakt, dessen Profil schon eine Person hat, einen passenden Namen, kommt der Vorschlag mit dem Abruf."""
+    s, post, konto = welt
+    mail(s, post, ERIKA_MAIL, ERIKA)
+    li_chat(s, konto, ERIKA_PROFIL, "E. M.")
+    kontakte(s, konto, ("Jemand Anderes", ERIKA_PROFIL, "2024-05-03"))
+    paar = frozenset({person_von(s, ERIKA_MAIL)["id"], person_von(s, ERIKA_PROFIL)["id"]})
+    assert ("linkedin", paar) not in offene_paare(s)
+    kontakte(s, konto, (ERIKA, ERIKA_PROFIL, "2024-05-03"))
+    assert ("linkedin", paar) in offene_paare(s)
+
+
 # ---- AC-5: „Ja“ ------------------------------------------------------------------------------------------------------------
 
 def test_ac5_ja_ohne_eigene_person_ordnet_das_profil_zu(erika):

@@ -44,7 +44,7 @@ FREIGABE = {
     "web.antworten.vorbereiten_satz": "Jeden Morgen für Mails, die auf dich warten. Gesendet wird nur durch deinen Tipp.",
     "web.antworten.senden_eingerichtet": "Senden eingerichtet",
     "web.antworten.nur_lesen": "nur lesen",
-    "web.antworten.senden_einrichten": "Senden einrichten",
+    "web.antworten.senden_einrichten": "Von Konten mit „nur lesen“ kannst du noch nicht senden. Bitte Claude Code auf deinem Server, den Postausgang einzurichten.",
     "web.antworten.stil_allgemein": "Dein Stil allgemein",
     "web.antworten.neue_kontakte": "Für neue Kontakte",
 }

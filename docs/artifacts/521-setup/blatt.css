@@ -1,0 +1,10 @@
+* { box-sizing: border-box; }
+body { margin: 0; padding: 28px; width: 1320px; background: #E6E9E4; color: #1A2521; font: 16px/1.45 system-ui, sans-serif; }
+h1 { font-size: 26px; margin: 0 0 4px; } .u { color: #4C5752; margin: 0 0 22px; }
+.r { display: grid; gap: 26px 22px; align-items: start; }
+h2 { font-size: 18px; margin: 0 0 4px; } figure { margin: 0; } figure p { margin: 0 0 10px; font-size: 14.5px; color: #4C5752; }
+figure img { display: block; width: 100%; border-radius: 22px; box-shadow: 0 6px 22px rgba(26,37,33,.18); }
+.text { min-height: 104px; }
+.streifen { display: flex; gap: 26px; align-items: flex-start; }
+.streifen div { width: 56px; font-size: 13px; text-align: center; } .streifen img { width: 56px; border-radius: 4px; margin-bottom: 6px; }
+.v { color: #1F6F5B; font-weight: 700; }

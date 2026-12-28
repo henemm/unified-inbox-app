@@ -13,12 +13,21 @@ from __future__ import annotations
 import json
 
 # Prüfwert der Hülle ohne diese Liste, beim letzten Eintrag gesetzt (`python -m inbox.aenderungen`).
-HUELLENSTAND = "5a3f12a13537"
+HUELLENSTAND = "55c4640d1c18"
 
 EINTRAEGE = (
-    {"nr": 7, "datum": "2026-12-28",
+    {"nr": 8, "datum": "2026-12-28",
      "de": {"satz": "Beim Tippen auf dem iPhone bleiben Feld und „Speichern“ über der Tastatur sichtbar.", "punkte": []},
      "en": {"satz": "When typing on the iPhone, the field and “Save” stay visible above the keyboard.", "punkte": []}},
+    {"nr": 7, "datum": "2026-12-28",
+     "de": {"satz": "Setup ist jetzt eine kurze Übersicht: Jede Zeile zeigt den Stand, ein Tipp öffnet die Einzelheiten.",
+            "punkte": ["Eine gestörte Quelle steht oben, in Rot und mit dem Grund.",
+                       "Entschiedene Gruppen sind schmale Zeilen mit Schalter.",
+                       "„Was ist neu“ hat eine eigene Seite."]},
+     "en": {"satz": "Setup is now a short overview: each row shows the status, a tap opens the details.",
+            "punkte": ["A disrupted source is at the top, in red and with the reason.",
+                       "Groups you have decided on are slim rows with a switch.",
+                       "“What's new” has its own page."]}},
     {"nr": 6, "datum": "2026-12-28",
      "de": {"satz": "Bei den Gruppen unter „Setup“ siehst du jetzt, worüber du entscheidest.",
             "punkte": ["Jede Gruppe nennt Kanal, Zahl der Personen und wann zuletzt etwas geschrieben wurde.",

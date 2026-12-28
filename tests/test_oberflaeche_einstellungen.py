@@ -21,19 +21,25 @@ def karte(s, name):
     return s.locator(".einstellungen-inhalt .karte", has=s.locator("b", has_text=name)).first
 
 
+def zeile(s, gruppe):
+    return s.locator(".gruppen-zeile", has_text=gruppe)  # entschiedene Gruppen (#521)
+
+
 @pytest.mark.parametrize("browser", BROWSER)
 async def test_quellen_und_gruppen_wie_im_entwurf(dienst, monat, browser):
     speicher, nummern = monat
-    async with seite(dienst, browser, angemeldet=True, pfad="/#/einstellungen") as s:
-        await s.get_by_role("heading", level=2, name=t("web.einstellungen.quellen")).wait_for()
-        alle = await s.locator(".einstellungen-inhalt").inner_text()
+    async with seite(dienst, browser, angemeldet=True, pfad="/#/einstellungen/quellen") as s:
+        await s.locator(".detail .karte").first.wait_for()
+        alle = await s.locator(".detail").inner_text()
         for k in speicher.konten():
             assert k["bezeichnung"] in alle
         assert await s.get_by_role("switch", name=t("web.person.nicht_fuer_claude")).count() == len(speicher.konten())
-        assert texte.text("de", "web.einstellungen.gruppen_neu", n=1) in alle  # „Gruppen · 1 neu“, neue stehen oben
-        erste = await s.locator(".einstellungen-inhalt h2").nth(1).locator("xpath=following-sibling::div[1]").inner_text()
-        assert "Laufgruppe Dienstag" in erste and t("web.einstellungen.offen") in erste
-        assert t("web.einstellungen.wird_gelesen") in await karte(s, "Familie Sommer").inner_text()
+        await s.evaluate("() => { location.hash = '#/einstellungen/gruppen'; }")
+        erste = s.locator(".detail .karte", has_text="Laufgruppe Dienstag").first
+        await erste.wait_for()
+        assert await s.locator(".detail .karte").first.inner_text() == await erste.inner_text()  # neue stehen oben
+        assert t("web.einstellungen.offen") in await erste.inner_text()
+        assert t("web.einstellungen.wird_gelesen") in await zeile(s, "Familie Sommer").inner_text()
 
 
 @pytest.mark.parametrize("browser", BROWSER)
@@ -47,7 +53,7 @@ async def test_gruppenkarten_reichen_zum_entscheiden(dienst, monat, browser):
     speicher.gruppe_melden(konto, {"kennung": "chat-leer", "titel": "", "personen": 5})  # Zahl bekannt, Mitglieder nicht
     speicher.gruppe_melden(konto, {"kennung": "chat-ohne-namen", "titel": "", "mitglieder": vier, "zuletzt": gestern})
     speicher.gruppe_melden(konto, {"kennung": "chat-bastel", "titel": "Bastelkreis", "mitglieder": vier[:2], "zuletzt": gestern})
-    async with seite(dienst, browser, angemeldet=True, pfad="/#/einstellungen") as s:
+    async with seite(dienst, browser, angemeldet=True, pfad="/#/einstellungen/gruppen") as s:
         ohne = karte(s, "Anna Berg, Ben Kurz, +491713920083 und 1 weitere")
         await ohne.wait_for()
         zeile = "iMessage · " + texte.text("de", "web.einstellungen.gruppe_personen", n=5) + " · zuletzt gestern"
@@ -63,13 +69,17 @@ async def test_gruppenkarten_reichen_zum_entscheiden(dienst, monat, browser):
         await leer.get_by_role("button", name=t("web.einstellungen.nicht_einlesen"), exact=True).click()
         frage = await s.get_by_role("alertdialog").inner_text()
         assert frage.startswith(texte.text("de", "web.einstellungen.abwahl_frage", gruppe=t("web.einstellungen.gruppe_ohne_namen"))[:40])
+        # Entschieden (#521): Auch die schmale Zeile und ihr Schalter nennen die Mitglieder, wenn die Gruppe keinen Namen hat.
+        await ohne.get_by_role("button", name=t("web.einstellungen.einlesen"), exact=True).click()
+        name = "Anna Berg, Ben Kurz, +491713920083 und 1 weitere"
+        await s.locator(".gruppen-zeile", has_text=name).get_by_role("switch", name=texte.text("de", "web.setup.gruppe_einlesen", gruppe=name)).wait_for()
 
 
 @pytest.mark.parametrize("browser", BROWSER)
 async def test_nicht_fuer_claude_je_konto(dienst, monat, browser):
     speicher, nummern = monat
     konto = next(k for k in speicher.konten() if not k["nicht_fuer_claude"])
-    async with seite(dienst, browser, angemeldet=True, pfad="/#/einstellungen") as s:
+    async with seite(dienst, browser, angemeldet=True, pfad="/#/einstellungen/quellen") as s:
         schalter = karte(s, konto["bezeichnung"]).get_by_role("switch")
         await schalter.wait_for()
         assert await schalter.get_attribute("aria-checked") == "false"
@@ -84,34 +94,34 @@ async def test_gruppe_einlesen_und_abwaehlen_mit_rueckfrage(dienst, monat, brows
     speicher, nummern = monat
     laufen, familie = nummern["gruppen"]["Laufgruppe Dienstag"], nummern["gruppen"]["Familie Sommer"]
     wahl = lambda g: next(x for x in speicher.gruppen() if x["id"] == g)["ausgewaehlt"]  # noqa: E731
-    async with seite(dienst, browser, angemeldet=True, pfad="/#/einstellungen") as s:
+    async with seite(dienst, browser, angemeldet=True, pfad="/#/einstellungen/gruppen") as s:
         await karte(s, "Laufgruppe Dienstag").wait_for()
         await karte(s, "Laufgruppe Dienstag").get_by_role("button", name=t("web.einstellungen.einlesen"), exact=True).click()
         await s.wait_for_function("() => !document.body.innerText.includes('noch nicht entschieden')")
         assert wahl(laufen) is True
         # Abwählen: erst die Rückfrage mit dem Wortlaut; „Abbrechen“ ändert nichts.
-        await karte(s, "Familie Sommer").get_by_role("button", name=t("web.einstellungen.nicht_einlesen"), exact=True).click()
+        await zeile(s, "Familie Sommer").get_by_role("switch").click()
         frage = s.get_by_role("alertdialog")
         assert (await frage.inner_text()).startswith(texte.text("de", "web.einstellungen.abwahl_frage", gruppe="Familie Sommer")[:60])
         assert "30 Tagen gelöscht" in await frage.inner_text() and "zurücknehmen" in await frage.inner_text()
         await frage.get_by_role("button", name=t("web.einstellungen.abwahl_nein")).click()
         assert wahl(familie) is True and await s.locator('[role="alertdialog"]:not([hidden])').count() == 0
-        await karte(s, "Familie Sommer").get_by_role("button", name=t("web.einstellungen.nicht_einlesen"), exact=True).click()
+        await zeile(s, "Familie Sommer").get_by_role("switch").click()
         await s.get_by_role("alertdialog").get_by_role("button", name=t("web.einstellungen.abwahl_ja")).click()
-        await karte(s, "Familie Sommer").get_by_text(t("web.einstellungen.wird_nicht_gelesen")).wait_for()
+        await zeile(s, "Familie Sommer").get_by_text(t("web.einstellungen.wird_nicht_gelesen")).wait_for()
         assert wahl(familie) is False
         # Bis zur Löschung lässt sich die Abwahl zurücknehmen.
-        await karte(s, "Familie Sommer").get_by_role("button", name=t("web.einstellungen.einlesen"), exact=True).click()
-        await karte(s, "Familie Sommer").get_by_text(t("web.einstellungen.wird_gelesen")).wait_for()
+        await zeile(s, "Familie Sommer").get_by_role("switch").click()
+        await zeile(s, "Familie Sommer").get_by_text(t("web.einstellungen.wird_gelesen")).wait_for()
         assert wahl(familie) is True
 
 
 @pytest.mark.parametrize("browser", BROWSER)
 async def test_masse_und_barrierefreiheit(dienst, monat, browser):
     for groesse, farben in ((HANDY, "light"), (RECHNER, "light"), (HANDY, "dark")):
-        async with seite(dienst, browser, groesse, angemeldet=True, farben=farben, pfad="/#/einstellungen") as s:
+        async with seite(dienst, browser, groesse, angemeldet=True, farben=farben, pfad="/#/einstellungen/gruppen") as s:
             await s.wait_for_selector(".einstellungen-inhalt .karte")
-            await karte(s, "Familie Sommer").get_by_role("button", name=t("web.einstellungen.nicht_einlesen"), exact=True).click()  # auch die Rückfrage prüfen
+            await zeile(s, "Familie Sommer").get_by_role("switch").click()  # auch die Rückfrage prüfen
             fehler = await s.evaluate("""() => {
               const f = [], de = document.documentElement;
               if (de.scrollWidth > de.clientWidth) f.push('seitwärts rollbar');
@@ -140,23 +150,23 @@ async def test_geraete_und_zugaenge_wie_im_entwurf(dienst, monat, browser):
     speicher, _ = monat
     speicher.zugang_anlegen("claude_app", "Claude-App")
     zweites_geraet(dienst)
-    async with seite(dienst, browser, angemeldet=True, pfad="/#/einstellungen") as s:
-        await s.get_by_role("heading", level=2, name=t("web.einstellungen.geraete")).wait_for()
-        dieses = karte(s, "Telefon Dachs")
-        assert t("web.einstellungen.dieses_geraet") in await dieses.inner_text()
-        assert texte.text("de", "web.einstellungen.geraet_zuletzt", wann="heute") in await dieses.inner_text()
-        assert t("web.einstellungen.dieses_geraet") not in await karte(s, "MacBook").inner_text()
+    async with seite(dienst, browser, angemeldet=True, pfad="/#/einstellungen/geraete") as s:
+        await karte(s, "MacBook").wait_for()
+        assert "Telefon Dachs" in await s.locator(".detail .karte").first.inner_text()  # das eigene zuerst
+        assert texte.text("de", "web.einstellungen.geraet_zuletzt", wann="heute") in await karte(s, "MacBook").inner_text()
         assert await s.get_by_role("button", name=t("web.einstellungen.geraet_hinzufuegen")).count() == 1
+        await s.evaluate("() => { location.hash = '#/einstellungen/zugaenge'; }")
+        await karte(s, "Claude-App").wait_for()
         assert t("web.einstellungen.kein_zugriff") in await karte(s, "Claude-App").inner_text()
-        assert await s.get_by_role("heading", level=2, name=t("web.einstellungen.zugaenge")).count() == 1
-        assert await s.get_by_role("button", name=t("web.einstellungen.abmelden")).count() == 1
+        await s.evaluate("() => { location.hash = '#/einstellungen'; }")
+        await s.get_by_role("button", name=t("web.einstellungen.abmelden")).wait_for()
 
 
 @pytest.mark.parametrize("browser", BROWSER)
 async def test_widerrufen_nur_nach_rueckfrage(dienst, monat, browser):
     speicher, _ = monat
     nummer, schluessel = speicher.zugang_anlegen("claude_app", "Claude-App")
-    async with seite(dienst, browser, angemeldet=True, pfad="/#/einstellungen") as s:
+    async with seite(dienst, browser, angemeldet=True, pfad="/#/einstellungen/zugaenge") as s:
         await karte(s, "Claude-App").wait_for()
         await karte(s, "Claude-App").get_by_role("button", name=t("web.einstellungen.widerrufen"), exact=True).click()
         frage = s.get_by_role("alertdialog")
@@ -174,7 +184,7 @@ async def test_widerrufen_nur_nach_rueckfrage(dienst, monat, browser):
 async def test_geraet_entziehen_nur_nach_rueckfrage_und_hinzufuegen_zeigt_den_code(dienst, monat, browser):
     zweites_geraet(dienst)
     _, anmeldung = dienst
-    async with seite(dienst, browser, angemeldet=True, pfad="/#/einstellungen") as s:
+    async with seite(dienst, browser, angemeldet=True, pfad="/#/einstellungen/geraete") as s:
         await karte(s, "MacBook").wait_for()
         await karte(s, "MacBook").get_by_role("button", name=t("web.einstellungen.entziehen"), exact=True).click()
         frage = s.get_by_role("alertdialog")
@@ -185,10 +195,7 @@ async def test_geraet_entziehen_nur_nach_rueckfrage_und_hinzufuegen_zeigt_den_co
         await s.get_by_role("alertdialog").get_by_role("button", name=t("web.einstellungen.entziehen")).click()
         await s.wait_for_function("() => !document.body.innerText.includes('MacBook')")
         assert [g["name"] for g in anmeldung.geraete() if not g["entzogen"]] == ["Telefon Dachs"]
-        # Das letzte Gerät lässt sich nicht entziehen: verständlicher Text, weiter angemeldet.
-        await karte(s, "Telefon Dachs").get_by_role("button", name=t("web.einstellungen.entziehen"), exact=True).click()
-        await s.get_by_role("alertdialog").get_by_role("button", name=t("web.einstellungen.entziehen")).click()
-        await s.get_by_text(t("web.einstellungen.letztes_geraet")).wait_for()
+        assert await s.get_by_role("button", name=t("web.einstellungen.entziehen")).count() == 0  # das eigene entzieht nur ein anderes (#521)
         await s.get_by_role("button", name=t("web.einstellungen.geraet_hinzufuegen")).click()
         await s.wait_for_function("() => /\\d{8}/.test(document.querySelector('.ortzeile.erledigt')?.textContent ?? '')")
         satz = await s.locator(".ortzeile.erledigt").inner_text()

@@ -91,7 +91,7 @@ async def test_nachfassen_im_vorgang_am_handy(dienst, nachfassen, browser):
 async def test_liste_am_handy_und_zahl_an_der_leiste(dienst, nachfassen):
     async with seite(dienst, "chromium", HANDY, angemeldet=True, pfad="/#/vorgaenge") as s:
         await s.locator(".vorgang-gruppe").first.wait_for()
-        assert "2" in await s.locator('nav a[href="#/vorgaenge"] b.neu').inner_text()
+        await s.locator('nav a[href="#/vorgaenge"] b.neu', has_text="2").wait_for()
         if BILDER:
             await s.screenshot(path=os.path.join(BILDER, "liste-handy.png"), full_page=True)
         assert await s.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
@@ -114,4 +114,4 @@ async def test_faellig_mit_frage_erledigt_steht_nur_unter_stimmt_das_noch(dienst
         await s.locator(".vorgang-gruppe").first.wait_for()
         assert await s.locator('[data-gruppe="heute"] h2').inner_text() == "Heute dran · 1"
         assert "Lindenhof Fassade" in await s.locator('[data-gruppe="frage"]').inner_text()
-        assert "1" in await s.locator('nav a[href="#/vorgaenge"] b.neu').inner_text()
+        await s.locator('nav a[href="#/vorgaenge"] b.neu', has_text="1").wait_for()
