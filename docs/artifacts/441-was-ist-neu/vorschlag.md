@@ -21,3 +21,10 @@ Bilder: `entwurf.png` (Quelle `entwurf.html`), nur hell, erfundene Notizen.
 - Die Seite liest die Liste aus dem Vorrat des **wartenden** Workers (sonst käme die alte Liste) und die des laufenden. Gezeigt wird alles zwischen laufender und wartender Nummer; kein Merker je Gerät nötig. Erstinstallation: nichts.
 - Schreiben tut sie Claude im selben Pull Request wie die Änderung, in einfacher Sprache für den Betreiber (was kann er jetzt, ohne Technikwörter). Rein Technisches: Eintrag „Kleine Verbesserungen im Hintergrund“, wird bei mehreren Einträgen nicht einzeln gelistet.
 - Tests: (1) Ändert sich eine Hüllendatei gegenüber `main`, muss die Liste einen neuen Eintrag mit höherer Nummer haben; (2) jeder Eintrag hat Satz auf Deutsch und Englisch, Satz höchstens 140 Zeichen, keine Technikwörter (Liste); (3) Browser-Test (CI): Hinweis zeigt die Notiz der wartenden Version, zwei verpasste Versionen erscheinen zusammengefasst.
+
+## Stand 28.12.2026 (Korrekturen des Leitstands)
+
+- Bilder: `entwurf.png` (Heute, a), `entwurf-c.png` (c). Navigation wie heute: Inbox, Vorgänge, Meets, People, Suche, Setup.
+- Variante b (Blatt von unten) entfällt nach Bedienkonzept (keine neue Oberflächenart, wo die Karte reicht).
+- **c = a plus bleibende Liste „Was ist neu“** im Abschnitt Version der Einstellungen: die letzten fünf Versionen mit Versionswort, Datum, Satz und Punkten, die laufende markiert, „Ältere anzeigen“ / „Weniger“. Vorbild Paula (`event-planer:paula/web/app.js#wasNeu`: alle Notizen, neueste zuerst, nach Tag gruppiert). Kotoba-Line hat die Notizen nur im Hinweis („Mehr erfahren“, `update-sheet.js`) und nach dem Update, keine Liste in den Einstellungen.
+- Neue Texte c: `web.neu.titel` „Was ist neu“ / „What's new“; `web.neu.aelter` „Ältere anzeigen“ / „Show older“; `web.neu.laeuft` „läuft“ / „running“; „Weniger“ wie bei a. Datum als „28. Dezember“ in der Sprache der Seite.

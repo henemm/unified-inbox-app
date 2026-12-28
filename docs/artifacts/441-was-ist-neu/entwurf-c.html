@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="de"><head><meta charset="utf-8"><title>Entwurf #441 – Was ist neu</title>
+<style>
+:root{--bg:#F2F4F0;--sf:#FFFFFF;--ink:#1A2521;--mu:#4C5752;--li:#D3D9D0;--ac:#1F6F5B;--auf-ac:#fff;--tint:#E3EFEA;--glas:rgba(255,255,255,.74);--linie:rgba(26,37,33,.11);--schatten:0 10px 30px rgba(26,37,33,.16)}
+*{box-sizing:border-box}
+body{margin:0;padding:24px;background:#E7EAE5;font:15px/1.4 -apple-system,"SF Pro Text",Helvetica,Arial,sans-serif;color:var(--ink);width:900px}
+.raster{display:grid;grid-template-columns:repeat(2,400px);gap:24px 20px}
+.fall h3{margin:0 0 4px;font-size:15px}.fall p.u{margin:0 0 8px;color:var(--mu);font-size:13px;min-height:34px}
+.tel{position:relative;width:400px;height:980px;background:var(--bg);border-radius:26px;border:1px solid var(--li);overflow:hidden;box-shadow:var(--schatten)}
+.kopf{padding:16px 18px 6px;font-size:22px;font-weight:700}
+.karte{margin:10px 16px;padding:14px 16px;background:var(--sf);border:1px solid var(--li);border-radius:16px}
+.karte b{display:block}.karte span{color:var(--mu);font-size:14px}
+.nav{position:absolute;left:12px;right:12px;bottom:12px;height:64px;border-radius:26px;background:var(--glas);border:1px solid var(--linie);display:flex;justify-content:space-around;align-items:center;color:var(--mu);font-size:12px;box-shadow:var(--schatten)}
+.nav{padding:0 6px}.nav i{font-style:normal;font-size:11px}.nav .an{color:var(--ac);font-weight:700}
+.leiste{position:absolute;left:14px;right:14px;bottom:98px;z-index:5;display:flex;gap:12px;padding:14px 16px;background:var(--sf);border:1px solid var(--li);border-radius:16px;box-shadow:var(--schatten)}.leiste>.in{flex:1;min-width:0}.leiste .zeichen{margin-top:2px}.leiste .zeile{display:block;min-height:0}.leiste b{display:block}.leiste small{display:block;color:var(--mu);margin-top:2px;font-size:13px}.kn{display:flex;justify-content:flex-end;gap:8px;margin-top:8px}.kn .knopf.zweit{background:none;border-color:transparent}
+.zeile{display:flex;align-items:center;gap:10px;min-height:36px}
+.zeile .t{flex:1}
+.knopf{border:1px solid var(--ac);background:var(--ac);color:var(--auf-ac);border-radius:99px;min-height:36px;padding:4px 14px;font:inherit;font-weight:600}
+.satz{font-weight:400;margin:6px 0 2px;font-size:14px}
+.satz .link{color:var(--ac);font-weight:600;text-decoration:underline;white-space:nowrap}
+.liste{margin:4px 0 2px;padding:0;list-style:none;font-weight:400;font-size:14px}
+.liste li{padding:5px 0;border-top:1px solid var(--li)}
+.liste li small{display:block;color:var(--mu);margin-top:2px}
+.liste li:first-child{border-top:0}
+.rest{margin:0 0 4px 30px;font-weight:400;font-size:13px;color:var(--mu)}
+svg{flex:0 0 auto}
+.schleier{position:absolute;inset:0;background:rgba(26,37,33,.38)}
+.blatt{z-index:9;position:absolute;left:0;right:0;bottom:0;background:var(--sf);border-radius:24px 24px 0 0;padding:18px 18px 22px;box-shadow:0 -10px 30px rgba(26,37,33,.2)}
+.blatt h4{margin:0 0 4px;font-size:18px}.blatt .sub{color:var(--mu);font-size:13px;margin-bottom:8px}
+.blatt .v{padding:10px 0;border-top:1px solid var(--li)}.blatt .v b{display:block;font-size:15px}
+.blatt .v ul{margin:4px 0 0;padding-left:18px;color:var(--mu);font-size:14px}
+.blatt .knoepfe{display:flex;gap:10px;margin-top:12px}.blatt .knopf{flex:1;min-height:46px}
+.knopf.zweit{background:var(--tint);color:var(--ac);border-color:var(--tint)}
+.leiste .link2{margin:6px 0 0;font-weight:600;font-size:14px;color:var(--ac);text-decoration:underline}
+.sek{margin:14px 16px 4px;font-size:13px;font-weight:700;color:var(--mu);text-transform:none}
+.vk{margin:6px 16px;padding:14px 16px;background:var(--sf);border:1px solid var(--li);border-radius:16px}
+.vk .stand{margin:0 0 8px}
+.vk .knopf.zweit{background:var(--tint);color:var(--ac);border-color:var(--tint)}
+.verl{margin:12px 0 0;padding:0;list-style:none}.verl>li{padding:10px 0;border-top:1px solid var(--li)}
+.verl .w{display:flex;justify-content:space-between;gap:8px;font-weight:700}.verl .w span{font-weight:400;color:var(--mu);font-size:13px}
+.verl p{margin:3px 0 0;font-size:14px}.verl ul{margin:3px 0 0;padding-left:18px;color:var(--mu);font-size:13px}
+.verl .l{color:var(--ac);font-weight:600;border:0;padding:6px 0 0;text-decoration:underline;font-size:14px}
+.verl>li.jetzt .w:after{content:"läuft";font-weight:600;font-size:12px;color:var(--ac);background:var(--tint);border-radius:99px;padding:1px 8px;margin-left:6px}
+</style></head><body>
+<svg width="0" height="0" style="position:absolute"><symbol id="neu" viewBox="0 0 20 20"><circle cx="10" cy="10" r="9" fill="none" stroke="#1F6F5B" stroke-width="1.8"/><path d="M10 14V6m-3.5 3.5L10 6l3.5 3.5" fill="none" stroke="#1F6F5B" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol></svg><h2 style="margin:0 0 14px">#441 Möglichkeit c – bleibende Liste in den Einstellungen (nur hell, erfundene Notizen)</h2><div class="raster"><div class="fall"><h3>c – Setup: bleibende Liste „Was ist neu“ (kommt zu a dazu)</h3><p class="u">Im Abschnitt Version die letzten Versionen: Versionswort, Datum, Neuerungen. Die laufende ist markiert.</p><div class="tel"><div class="kopf">Setup</div><div class="sek">Version</div><div class="vk"><p class="stand">Version Kerzen-Hütte · aktuell</p><button class="knopf zweit">Auf Neueres prüfen</button></div><div class="sek">Was ist neu</div><div class="vk"><ul class="verl" style="margin-top:0"><li class="jetzt"><div class="w"><div>Kerzen-Hütte</div><span>28. Dezember</span></div><p>Am Vorgang siehst du jetzt, was vereinbart und was noch offen ist.</p><ul><li>Unter „Vereinbart“ stehen Beträge, Termine und Zusagen.</li><li>Unter „Offen“ steht, worauf noch jemand antworten muss.</li></ul></li><li class=""><div class="w"><div>Flieder-Teich</div><span>27. Dezember</span></div><p>Die Suche findet jetzt auch Anhänge nach ihrem Namen.</p></li><li class=""><div class="w"><div>Insel-Kahn</div><span>27. Dezember</span></div><p>Die Web-App verlässt „Ohne Netz“ von selbst, sobald die Verbindung wieder da ist.</p></li><li class="l" style="border:0;padding-top:6px"><span class="link" style="color:var(--ac);font-weight:600;text-decoration:underline">Ältere anzeigen</span></li></ul></div><div class="nav"><i>Inbox</i><i>Vorgänge</i><i>Meets</i><i>People</i><i>Suche</i><i class="an">Setup</i></div></div></div><div class="fall"><h3>c – nach „Ältere anzeigen“</h3><p class="u">Die letzten fünf; „Weniger“ klappt zurück. Ältere gibt es nicht, die Liste wächst nicht ins Unendliche.</p><div class="tel"><div class="kopf">Setup</div><div class="sek">Version</div><div class="vk"><p class="stand">Version Kerzen-Hütte · aktuell</p><button class="knopf zweit">Auf Neueres prüfen</button></div><div class="sek">Was ist neu</div><div class="vk"><ul class="verl" style="margin-top:0"><li class="jetzt"><div class="w"><div>Kerzen-Hütte</div><span>28. Dezember</span></div><p>Am Vorgang siehst du jetzt, was vereinbart und was noch offen ist.</p><ul><li>Unter „Vereinbart“ stehen Beträge, Termine und Zusagen.</li><li>Unter „Offen“ steht, worauf noch jemand antworten muss.</li></ul></li><li class=""><div class="w"><div>Flieder-Teich</div><span>27. Dezember</span></div><p>Die Suche findet jetzt auch Anhänge nach ihrem Namen.</p></li><li class=""><div class="w"><div>Insel-Kahn</div><span>27. Dezember</span></div><p>Die Web-App verlässt „Ohne Netz“ von selbst, sobald die Verbindung wieder da ist.</p></li><li class=""><div class="w"><div>Krone-Lampe</div><span>24. Dezember</span></div><p>Kleine Verbesserungen im Hintergrund.</p></li><li class=""><div class="w"><div>Hügel-Kompass</div><span>22. Dezember</span></div><p>Im Eingang kannst du Nachrichten abhaken, die du erledigt hast.</p><ul><li>Abgehakte verschwinden aus „Offen“.</li></ul></li><li class="l" style="border:0;padding-top:6px"><span class="link" style="color:var(--ac);font-weight:600;text-decoration:underline">Weniger</span></li></ul></div><div class="nav"><i>Inbox</i><i>Vorgänge</i><i>Meets</i><i>People</i><i>Suche</i><i class="an">Setup</i></div></div></div></div></body></html>
