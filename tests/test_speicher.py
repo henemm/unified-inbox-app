@@ -245,7 +245,8 @@ def test_nur_ausgewaehlte_gruppen_werden_gespeichert(speicher):
     erste = s.rohnachricht_aufnehmen(konto, aus_gruppe(1))
     assert erste == {"aufgenommen": False, "grund": "gruppe_nicht_ausgewaehlt", "nachricht": None, "unterhaltung": erste["unterhaltung"]}
     gruppe = erste["unterhaltung"]
-    assert s.gruppen() == [{"id": gruppe, "konto": konto, "titel": "Hofgemeinschaft", "anzahl": 0, "ausgewaehlt": None, "abgewaehlt_am": None}]
+    assert s.gruppen() == [{"id": gruppe, "konto": konto, "kanal": "whatsapp", "titel": "Hofgemeinschaft", "anzahl": 0, "ausgewaehlt": None,
+                            "abgewaehlt_am": None, "personen": None, "zuletzt": None, "mitglieder": []}]
     assert s.db.execute("SELECT COUNT(*) FROM nachrichten").fetchone()[0] == s.db.execute("SELECT COUNT(*) FROM kennungen").fetchone()[0] == 0
     assert s.unterhaltungen()["unterhaltungen"] == [] and not s.suche("laub")["treffer"]
     with fehler("unbekannt"):
@@ -277,7 +278,8 @@ def test_gruppe_melden_und_waehlen_pruefen(speicher):
     s = speicher
     konto = s.konto_anlegen({"kanal": "signal", "kurzname": "signal", "bezeichnung": "Signal"})["id"]
     gruppe = s.gruppe_melden(konto, {"kennung": "g1", "titel": "Laufgruppe"})
-    assert gruppe == {"id": gruppe["id"], "konto": konto, "titel": "Laufgruppe", "anzahl": 0, "ausgewaehlt": None, "abgewaehlt_am": None}
+    assert gruppe == {"id": gruppe["id"], "konto": konto, "kanal": "signal", "titel": "Laufgruppe", "anzahl": 0, "ausgewaehlt": None,
+                      "abgewaehlt_am": None, "personen": None, "zuletzt": None, "mitglieder": []}
     stand = s.stand()
     assert s.gruppe_melden(konto, {"kennung": "g1", "titel": "Laufgruppe"}) == gruppe and s.stand() == stand
     direkt = s.rohnachricht_aufnehmen(konto, {"kennung": "d1", "zeit": "2026-11-05T08:00:00Z", "von": {"art": "telefon", "wert": "0171 3920017"}})

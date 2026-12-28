@@ -34,6 +34,7 @@ def stufe_nachholen(s, pfad):
     t.db.execute("PRAGMA user_version = 55")
     t.db.execute("DROP TABLE zusammenfuehrung_nachpruefung")
     t.db.execute("DROP TABLE geraeteprotokoll")  # Stufe 57 (#444) kommt beim Hochziehen wieder
+    t.db.execute("ALTER TABLE unterhaltungen DROP COLUMN gruppe_angaben")  # Stufe 59 (#404) ebenso
     t.schliessen()
     return Speicher(pfad)
 

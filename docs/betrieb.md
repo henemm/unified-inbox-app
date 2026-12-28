@@ -136,9 +136,9 @@ Ein Mail-Konto ist zunächst „nur lesen“: Der Dienst sendet von ihm nichts. 
 
 1. Je Postfach (`<NAME>` ist der Kurzname in Großbuchstaben, `-` als `_`): `INBOX_POSTFACH_<NAME>_SMTP_HOST` (Pflicht, ohne Port), optional `_SMTP_PORT` (Vorgabe 465, sonst STARTTLS), `_SMTP_BENUTZER` und `_SMTP_PASSWORT` (fehlen sie, gelten die des IMAP-Zugangs), `_SMTP_ABLEGEN` (`auto`, `ja` oder `nein`: Kopie in „Gesendet“).
 2. **Neustart:** `systemctl restart inbox`; danach antwortet `curl http://127.0.0.1:8747/api/gesundheit` mit `{"ok": true}`.
-3. In der Web-App unter Einstellungen, Abschnitt „Antworten“, steht das Konto jetzt auf „Senden eingerichtet“. Die Seite erfährt dabei nur ja oder nein, nie die Zugangsdaten.
+3. In der Web-App unter Setup › Antworten steht das Konto jetzt auf „Senden eingerichtet“. Die Seite erfährt dabei nur ja oder nein, nie die Zugangsdaten.
 
-Ohne `_SMTP_HOST` bleibt das Konto „nur lesen“; die Zeile in der Web-App verweist auf diesen Abschnitt.
+Ohne `_SMTP_HOST` bleibt das Konto „nur lesen“; die Web-App sagt dort, dass Claude Code auf dem Server den Postausgang einrichten kann.
 
 ## Beeper-Probe (#5)
 

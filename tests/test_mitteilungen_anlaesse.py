@@ -462,7 +462,7 @@ NEUE_TEXTE = {
     "web.mitteilungen.quelle": "Eine Quelle fällt länger aus",
     "web.mitteilungen.satz": "Wen, wählst du an der Person („sofort melden“); Vorgabe: niemand. Mitteilungen nennen keinen "
                              "Namen und keinen Nachrichtentext. Neue Gruppen und Termine melden sich nicht; neue Gruppen "
-                             "siehst du nur hier.",
+                             "siehst du unter „Gruppen“.",  # freigegeben mit #521
     "verlauf.sofort_melden": "„Sofort melden“ geändert",
 }
 

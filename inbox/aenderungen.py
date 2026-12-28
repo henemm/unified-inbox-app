@@ -13,12 +13,30 @@ from __future__ import annotations
 import json
 
 # Prüfwert der Hülle ohne diese Liste, beim letzten Eintrag gesetzt (`python -m inbox.aenderungen`).
-HUELLENSTAND = "0e7ea4816977"
+HUELLENSTAND = "6102e5b2281a"
 
 EINTRAEGE = (
-    {"nr": 6, "datum": "2026-12-28",
+    {"nr": 8, "datum": "2026-12-28",
      "de": {"satz": "In der Vorgangsliste brechen lange Titel und Kennzeichen jetzt um und bleiben lesbar.", "punkte": []},
      "en": {"satz": "In the case list, long titles and labels now wrap and stay readable.", "punkte": []}},
+    {"nr": 7, "datum": "2026-12-28",
+     "de": {"satz": "Setup ist jetzt eine kurze Übersicht: Jede Zeile zeigt den Stand, ein Tipp öffnet die Einzelheiten.",
+            "punkte": ["Eine gestörte Quelle steht oben, in Rot und mit dem Grund.",
+                       "Entschiedene Gruppen sind schmale Zeilen mit Schalter.",
+                       "„Was ist neu“ hat eine eigene Seite."]},
+     "en": {"satz": "Setup is now a short overview: each row shows the status, a tap opens the details.",
+            "punkte": ["A disrupted source is at the top, in red and with the reason.",
+                       "Groups you have decided on are slim rows with a switch.",
+                       "“What's new” has its own page."]}},
+    {"nr": 6, "datum": "2026-12-28",
+     "de": {"satz": "Bei den Gruppen unter „Setup“ siehst du jetzt, worüber du entscheidest.",
+            "punkte": ["Jede Gruppe nennt Kanal, Zahl der Personen und wann zuletzt etwas geschrieben wurde.",
+                       "Gruppen ohne Namen heißen nach ihren Mitgliedern; die zuletzt aktiven stehen oben.",
+                       "Ein Chat mit derselben Person unter zwei Nummern wird wie ein privater Chat eingelesen."]},
+     "en": {"satz": "Under “Setup”, groups now show what you are deciding about.",
+            "punkte": ["Each group names its channel, the number of people and when someone last wrote.",
+                       "Groups without a name are named after their members; the most recently active come first.",
+                       "A chat with the same person under two numbers is imported like a private chat."]}},
     {"nr": 5, "datum": "2026-12-28",
      "de": {"satz": "Die Karte „Neue Version“ sagt jetzt, was neu ist, und unter „Setup“ kannst du die letzten Neuerungen nachlesen.",
             "punkte": ["Unter „Setup“, Abschnitt „Was ist neu“, stehen die letzten Versionen mit Datum und Neuerungen."]},
