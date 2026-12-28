@@ -80,7 +80,7 @@ function notizenTeil(n) {
   if (!n) return [];
   const satz = el('p', { class: 'versionskarte-satz' }, n.kopf);
   if (n.eintraege) {
-    const knopfMehr = knopf(karteAufgeklappt ? n.weniger : n.mehr, () => { karteAufgeklappt = !karteAufgeklappt; versionskarteSetzen(karteLetzte); }, 'link');
+    const knopfMehr = knopf(karteAufgeklappt ? n.weniger : n.mehr, () => { karteAufgeklappt = !karteAufgeklappt; versionskarteSetzen(karteLetzte); document.querySelector('.versionskarte-satz button')?.focus(); }, 'link');
     knopfMehr.setAttribute('aria-expanded', String(karteAufgeklappt));
     satz.append(' ', knopfMehr);
   }

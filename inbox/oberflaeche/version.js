@@ -216,6 +216,7 @@ function neuladen() {
 export async function starten(texte, { eingabe } = {}) {
   t = texte;
   if (eingabe) eingabeOffen = eingabe;
+  laufende(); // die Notizen der Version, mit der die Seite lädt, sofort merken (#441)
   if (!sw()) return;
   const hatteSteuernden = Boolean(sw().controller);
   // Kein Neuladen bei der Erstinstallation: Ohne vorherigen steuernden Worker zählt nur ein getipptes „Aktualisieren“.

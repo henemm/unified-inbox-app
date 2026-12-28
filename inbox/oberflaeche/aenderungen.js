@@ -11,8 +11,13 @@ const liste = async (antwort) => {
   }
 };
 
-// Notizen der laufenden Version (aus dem Vorrat des steuernden Workers, sonst vom Netz); ohne Antwort leer.
-export const laufende = () => fetch('/aenderungen.json').then(liste, () => []);
+// Notizen der laufenden Version: einmal beim Start gelesen und gemerkt. Ohne steuernden Worker (erster Besuch) käme sonst
+// ein späterer Abruf schon vom neuen Dienst und die „laufende“ Liste wäre die wartende. Ohne Antwort leer, dann erneut versuchen.
+let gemerkt = null;
+export const laufende = () => {
+  if (!gemerkt) gemerkt = fetch('/aenderungen.json').then(liste, () => []).then((l) => { if (!l.length) gemerkt = null; return l; });
+  return gemerkt;
+};
 
 // Notizen einer wartenden Version, gelesen aus deren eigenem Vorrat (`huelle-<Kennung>`).
 export const wartende = (kennung) => caches.match('/aenderungen.json', { cacheName: 'huelle-' + kennung })
