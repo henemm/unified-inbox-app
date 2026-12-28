@@ -5522,6 +5522,7 @@ class Speicher:
             db.executemany("INSERT INTO teilnehmer (termin_id, kennung_id, zusage) VALUES (?, ?, ?) ON CONFLICT (termin_id, kennung_id)"
                            " DO UPDATE SET quelle = 'kalender', zusage = excluded.zusage", [(nummer, k, z) for k, z in teilnehmer])
             self._einladungen_verknuepfen(termin_id=nummer)
+            self._buchungslink_verknuepfen(nummer)
         return {"aufgenommen": True, "grund": grund, "termin": nummer}
 
     def _teilnehmer_angaben(self, angaben) -> list[tuple[int, str | None]]:
@@ -5554,6 +5555,58 @@ class Speicher:
             db.execute("INSERT OR IGNORE INTO teilnehmer (termin_id, kennung_id, quelle)"
                        " SELECT ?, kennung_id, 'einladung' FROM (SELECT ? AS kennung_id WHERE ? IS NOT NULL UNION"
                        " SELECT kennung_id FROM empfaenger WHERE nachricht_id = ?)", (p["termin"], p["absender_id"], p["absender_id"], p["nachricht"]))
+
+    def _buchungslink_verknuepfen(self, termin_id: int) -> bool:
+        """Feste Regel (#451, Nulllinie): Ein einmaliger Termin des Betreibers, dessen Titel in der Klammer am Ende den Namen
+        eines Teilnehmers trägt (so legt eine Buchungsseite ihn an), bekommt als vermutete Herkunft (Grundlage `buchungslink`,
+        vom Dienst) die letzte Mail des Betreibers an diese Person mit dem Link einer Buchungsseite, höchstens 120 Tage vor
+        Beginn und an höchstens drei Personen außer ihm. Nur ohne andere Herkunft und ohne frühere Regel-Vermutung (auch keine verworfene).
+        Nur innerhalb einer Änderung aufrufen. Antwort: ob eine Herkunft entstand."""
+        db = self.db
+        t = db.execute("SELECT t.* FROM termine t JOIN kennungen v ON v.id = t.veranstalter_id AND v.eigen = 1"
+                       " WHERE t.id = ? AND t.folge = '' AND t.abgesagt = 0 AND t.ganztags = 0 AND NOT EXISTS"
+                       " (SELECT 1 FROM herkunft h WHERE h.termin_id = t.id AND (h.stufe != 'verworfen' OR h.grundlage = 'buchungslink'))",
+                       (termin_id,)).fetchone()
+        if t is None:
+            return False
+        gebucht = [z["id"] for z in db.execute(
+            "SELECT k.id, k.name, p.name AS person FROM teilnehmer x JOIN kennungen k ON k.id = x.kennung_id AND k.eigen = 0"
+            " LEFT JOIN personen p ON p.id = k.person_id WHERE x.termin_id = ?", (termin_id,))
+            if regeln.gebucht_von(t["titel"], (z["name"], z["person"]))]
+        if not gebucht:
+            return False
+        try:
+            frueheste = (datetime.fromisoformat(t["beginn"].replace("Z", "+00:00")) - timedelta(days=120)).strftime("%Y-%m-%dT%H:%M:%SZ")
+        except (OverflowError, ValueError):  # ein Beginn in den ersten Tagen des Jahres 1
+            return False
+        marken = ",".join("?" * len(gebucht))
+        for n in db.execute(
+                "SELECT n.id, n.text FROM nachrichten n WHERE n.richtung = 'ausgehend' AND n.zeit < ? AND n.zeit >= ? AND n.id IN"
+                " (SELECT e.nachricht_id FROM empfaenger e JOIN kennungen k ON k.id = e.kennung_id WHERE k.id IN (" + marken + ")"
+                "  OR (k.stand IN ('sicher', 'bestaetigt') AND k.person_id IN (SELECT person_id FROM kennungen WHERE id IN (" + marken + "))))"
+                " AND (SELECT COUNT(*) FROM empfaenger e JOIN kennungen k ON k.id = e.kennung_id WHERE e.nachricht_id = n.id AND k.eigen = 0) <= 3"
+                " ORDER BY n.zeit DESC, n.id DESC", (t["beginn"], frueheste, *gebucht, *gebucht)):
+            if regeln.buchungslink(n["text"]):
+                db.execute("INSERT INTO herkunft (termin_id, nachricht_id, stufe, grundlage, wer, am) VALUES (?, ?, 'vermutet', 'buchungslink', 'dienst', ?)",
+                           (termin_id, n["id"], _jetzt()))
+                self._vermerken("dienst", "termin", termin_id, "herkunft_vermutet", nachricht=n["id"])
+                return True
+        return False
+
+    def buchungslinks_bewerten(self) -> dict:
+        """Wendet die Regel `buchungslink` auf alle Termine mit Beteiligten an (Bestand neu bewerten, #451); zweimal ändert
+        nichts. Antwort (nur Zahlen): {termine, neu, unbekannt_vorher, unbekannt_nachher} über die nicht abgesagten Termine
+        mit mindestens einem anderen Teilnehmer."""
+        mit_anderen = ("FROM termine t WHERE t.abgesagt = 0 AND EXISTS (SELECT 1 FROM teilnehmer x JOIN kennungen k ON k.id = x.kennung_id"
+                       " WHERE x.termin_id = t.id AND k.eigen = 0)")
+        unbekannt = ("SELECT COUNT(*) " + mit_anderen +
+                     " AND NOT EXISTS (SELECT 1 FROM herkunft h WHERE h.termin_id = t.id AND h.stufe != 'verworfen')")
+        with self._schreiben() as db:
+            nummern = [z[0] for z in db.execute("SELECT t.id " + mit_anderen)]
+            vorher = db.execute(unbekannt).fetchone()[0]
+            neu = sum(self._buchungslink_verknuepfen(n) for n in nummern)
+            nachher = db.execute(unbekannt).fetchone()[0]
+        return {"termine": len(nummern), "neu": neu, "unbekannt_vorher": vorher, "unbekannt_nachher": nachher}
 
     def herkunft_entscheiden(self, herkunft_id: int, bestaetigen: bool, wer: str = "ich") -> dict:
         """Der Betreiber bestätigt eine vermutete Herkunft oder verwirft eine vermutete, sichere oder bestätigte.

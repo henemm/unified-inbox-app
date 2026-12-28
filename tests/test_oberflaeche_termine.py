@@ -37,7 +37,7 @@ def monat(speicher):
     beleg = speicher.rohnachricht_aufnehmen(post, mail(2, BETREFF))
     speicher.herkunft_vorschlagen(werkstatt, [beleg["nachricht"]])
     return speicher, {"gartenfest": gartenfest, "werkstatt": werkstatt, "zahnarzt": zahnarzt, "unterhaltung": beleg["unterhaltung"],
-                      "kalender": kalender}
+                      "kalender": kalender, "post": post}
 
 
 @pytest.mark.parametrize("browser", BROWSER)
@@ -177,3 +177,27 @@ def test_beleg_texte_gibt_es_auf_englisch():  # #50
     assert texte.text("en", "web.herkunft.zeile_vermutet", beleg="email from Jonas A.") == "Guessed · email from Jonas A."
     assert texte.text("en", "web.beleg.von", art="message", wer="Jonas A.") == "message from Jonas A."
     assert texte.text("en", "web.termin.satz_bestaetigt", wann="20/12", beleg="email from Jonas Albrecht").endswith("belongs to the email from Jonas Albrecht.")
+
+
+@pytest.mark.parametrize("browser", BROWSER)
+async def test_buchungslink_der_regel_mit_eigenem_satz(dienst, monat, browser):
+    """#451: Jonas hat über den Buchungslink aus der Mail des Betreibers gebucht; die Regel vermutet die Herkunft, nicht Claude."""
+    speicher, nummern = monat
+    ich = {"art": "mail", "wert": beispiel.ICH_ARBEIT}
+    jonas = {"art": "mail", "wert": beispiel.JONAS_MAIL, "name": "Jonas Albrecht"}
+    gesendet = (date.today() - timedelta(days=4)).isoformat() + "T08:00:00+00:00"
+    speicher.rohnachricht_aufnehmen(nummern["post"], {
+        "kennung": "<buchung@buero-keller.example>", "unterhaltung": {"kennung": "buchung", "titel": "Intro", "art": "direkt"},
+        "zeit": gesendet, "richtung": "ausgehend", "von": ich, "an": [jonas], "betreff": "Re: Intro Jonas und Robin",
+        "text": "Lass uns gerne sprechen: https://calendar.app.google/AbCdEf12345"})
+    termin = speicher.termin_aufnehmen(nummern["kalender"], dict(kennung="buchung-1@kalender.example", titel="25min mit Robin (Jonas Albrecht)",
+                                                                  beginn=wann(2, "10:30"), ende=wann(2, "10:55"), veranstalter=ich, teilnehmer=[ich, jonas]))["termin"]
+    async with seite(dienst, browser, angemeldet=True, pfad=f"/#/termine/{termin}") as s:
+        await s.get_by_role("heading", level=1, name="25min mit Robin (Jonas Albrecht)").wait_for()
+        woher = await s.locator(".woher").inner_text()
+        tag = date.fromisoformat(gesendet[:10])
+        assert t("web.herkunft.vermutet") in woher and "„Re: Intro Jonas und Robin“" in woher
+        assert f"Vermutlich über deinen Buchungslink gebucht: Du hast ihn am {tag.day}.{tag.month}. geschickt." in woher
+        assert "Claude denkt" not in woher and t("web.herkunft.unbekannt") not in woher
+        await s.get_by_role("button", name=t("web.termin.ja")).click()
+        await s.wait_for_selector(".woher-bestaetigt")

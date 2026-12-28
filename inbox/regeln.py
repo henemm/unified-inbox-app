@@ -897,3 +897,25 @@ def mail_einstufen(kopf: dict, absender: str = "", empfaenger_sichtbar: bool = T
     if not empfaenger_sichtbar:
         return "rundschreiben"
     return "direkt"
+
+
+# Buchungsseiten bekannter Dienste (#451): Google-Terminbuchung, Calendly, Cal.com, Zcal, SavvyCal, TidyCal, HubSpot,
+# Microsoft Bookings, YouCanBook.me, Doodle. Nur die Adresse zählt, nicht ein Wort wie „Termin“.
+_BUCHUNGSLINK = re.compile(
+    r"(?<![\w.-])(?:calendar\.app\.google/|calendar\.google\.com/calendar/(?:u/\d+/)?appointments/|calendly\.com/|cal\.com/"
+    r"|zcal\.co/|savvycal\.com/|tidycal\.com/|meetings(?:-eu1)?\.hubspot\.com/|outlook\.office(?:365)?\.com/(?:bookwithme|book)/"
+    r"|[\w-]+\.youcanbook\.me|doodle\.com/(?:bp|mm)/)", re.I)
+# Titel eines über eine Buchungsseite gebuchten Termins: Name der Seite, dahinter in Klammern der Name der buchenden Person.
+_BUCHUNGSTITEL = re.compile(r"\(([^()]+)\)\s*$")
+
+
+def buchungslink(text: str) -> bool:
+    """Ob ein Text die Adresse einer Buchungsseite enthält."""
+    return bool(_BUCHUNGSLINK.search(text or ""))
+
+
+def gebucht_von(titel: str, namen) -> bool:
+    """Ob der Titel eines Termins wie eine Buchung aussieht und in der Klammer am Ende einen der Namen trägt."""
+    treffer = _BUCHUNGSTITEL.search(titel or "")
+    klammer = treffer.group(1).casefold() if treffer else ""
+    return any(len(n.strip()) >= 3 and re.search(r"(?<!\w)" + re.escape(n.strip().casefold()) + r"(?!\w)", klammer) for n in namen if n)
