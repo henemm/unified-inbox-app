@@ -27,7 +27,9 @@ from .speicher import Speicher
 KANAL = "imessage"
 MARKE = "/annahme/imessage/marke"
 STAPEL = "/annahme/imessage/stapel"
+GRUPPEN = "/annahme/imessage/gruppen"
 STAPEL_HOECHSTENS = 200  # Nachrichten je Stapel
+GRUPPEN_HOECHSTENS = 500  # Gruppen je Liste
 GROESSE_HOECHSTENS = 256 * 1024  # Bytes je Stapel
 GRUPPE_STIL = 43  # `style` einer Gruppe in chat.db
 BINDEN_VERSUCHE = 12
@@ -182,7 +184,7 @@ def _abbilden(z, vorwahl: str) -> dict:
 def _einliefern(speicher: Speicher, konto: int, zeilen: list) -> dict:
     """Bildet die Zeilen ab und nimmt sie mit der neuen Marke in einer Transaktion auf."""
     alte = speicher.konto_marke(konto)
-    marke, rohnachrichten, uebersprungen, ungueltig, gemeldet = dict(alte), [], 0, 0, set()
+    marke, rohnachrichten, uebersprungen, ungueltig, gruppen = dict(alte), [], 0, 0, {}
     for z in zeilen:
         stelle = _stelle(z)
         if stelle and stelle["rowid"] > marke.get("rowid", -1):
@@ -192,14 +194,21 @@ def _einliefern(speicher: Speicher, konto: int, zeilen: list) -> dict:
             continue
         try:
             roh = _abbilden(z, speicher.landesvorwahl)
-            chat = roh["unterhaltung"]
-            if chat["art"] == "gruppe" and chat["kennung"] not in gemeldet:
-                speicher.gruppe_melden(konto, {"kennung": chat["kennung"], "titel": chat["titel"]})
-                gemeldet.add(chat["kennung"])
         except Fehler:
             ungueltig += 1
             continue
+        chat = roh["unterhaltung"]
+        if chat["art"] == "gruppe":  # die Teilnehmer der jüngsten Zeile und die jüngste Zeit zählen (#404)
+            bisher = gruppen.get(chat["kennung"])
+            if bisher is None or roh["zeit"] >= bisher["zuletzt"]:
+                gruppen[chat["kennung"]] = {"kennung": chat["kennung"], "titel": chat["titel"], "mitglieder": chat["beteiligte"],
+                                            "zuletzt": roh["zeit"]}
         rohnachrichten.append(roh)
+    for gruppe in gruppen.values():
+        try:
+            speicher.gruppe_melden(konto, gruppe)
+        except Fehler:  # unter dieser Kennung steht schon ein direkter Chat
+            continue
     if ungueltig:
         _LOG.warning("Annahme iMessage: ungueltig (%d Zeilen)", ungueltig)
     ergebnis = speicher.abschnitt_aufnehmen(konto, rohnachrichten, marke if marke != alte else None)
@@ -235,6 +244,39 @@ async def _stapel(anfrage: web.Request) -> web.Response:
     return web.json_response(ergebnis)
 
 
+def gruppen_einliefern(speicher: Speicher, konto: int, gruppen: list) -> dict:
+    """Die Gruppenliste des iMac (#404): je Gruppe Kennung, Titel, Teilnehmer und Zeit der letzten Nachricht, nie Text.
+    Sie macht Gruppen samt Angaben für ihre Karte bekannt, auch ohne neue Nachricht; Unbrauchbares wird übersprungen."""
+    gemeldet = 0
+    for g in gruppen:
+        try:
+            if not isinstance(g, dict) or not isinstance(g.get("participants") or [], list):
+                raise Fehler("eingabe")
+            speicher.gruppe_melden(konto, {
+                "kennung": regeln.text_lesen(g.get("chat_identifier"), 1000, "eingabe", pflicht=True),
+                "titel": regeln.text_lesen(g.get("display_name"), 300, "eingabe", kuerzen=True),
+                "mitglieder": [{"art": KANAL, "wert": k} for k in g.get("participants") or [] if isinstance(k, str)],
+                "zuletzt": _zeit(g.get("date"))})
+        except Fehler:
+            continue
+        gemeldet += 1
+    return {"gemeldet": gemeldet}
+
+
+async def _gruppen(anfrage: web.Request) -> web.Response:
+    try:
+        daten = json.loads(await anfrage.read())
+    except web.HTTPRequestEntityTooLarge:
+        return _abgelehnt("zu_gross", 413)
+    except ValueError:
+        return _abgelehnt("ungueltig", 400)
+    if not isinstance(daten, dict) or set(daten) != {"gruppen"} or not isinstance(daten["gruppen"], list):
+        return _abgelehnt("ungueltig", 400)
+    if len(daten["gruppen"]) > GRUPPEN_HOECHSTENS:
+        return _abgelehnt("zu_gross", 413)
+    return web.json_response(gruppen_einliefern(anfrage.app[_SPEICHER], anfrage.app[_KONTO], daten["gruppen"]))
+
+
 async def _marke(anfrage: web.Request) -> web.Response:
     monate = anfrage.app[_EINSTELLUNGEN].imessage_rueckblick_monate
     return web.json_response({"marke": anfrage.app[_SPEICHER].konto_marke(anfrage.app[_KONTO]),
@@ -246,13 +288,14 @@ async def _nichts(anfrage: web.Request) -> web.Response:
 
 
 def app_bauen(einstellungen: Einstellungen, speicher: Speicher, konto_id: int, uhr=time.monotonic) -> web.Application:
-    """Der Annahmeweg: nur die zwei Routen, ohne Lese-Schnittstelle und ohne Zugriffsprotokoll (es nennte Adressen)."""
+    """Der Annahmeweg: nur die drei Routen, ohne Lese-Schnittstelle und ohne Zugriffsprotokoll (es nennte Adressen)."""
     app = web.Application(middlewares=[_pruefen], client_max_size=GROESSE_HOECHSTENS, handler_args={"access_log": None})
     app[_EINSTELLUNGEN], app[_SPEICHER], app[_KONTO] = einstellungen, speicher, konto_id
     app[_GRENZE] = _mengengrenze(einstellungen.annahme_anfragen_je_minute, uhr)
     app.on_response_prepare.append(dienst._koepfe)
     app.router.add_get(MARKE, _marke, expect_handler=dienst._erwartung)
     app.router.add_post(STAPEL, _stapel, expect_handler=dienst._erwartung)
+    app.router.add_post(GRUPPEN, _gruppen, expect_handler=dienst._erwartung)
     app.router.add_route("*", "/{rest:.*}", _nichts, expect_handler=dienst._erwartung)
     return app
 

@@ -3886,13 +3886,29 @@ function seiteEinstellungen() {
     return b;
   }
 
+  // Karte einer Gruppe (#404): Name, sonst die Mitglieder; Kanal, Personen und letzte Aktivität; bei Namen „mit …“.
+  function gruppeAngaben(g) {
+    const mitglieder = g.mitglieder ?? [];
+    const gezeigt = mitglieder.slice(0, 3);
+    const weitere = Math.max(mitglieder.length, (g.personen ?? 0) - 1) - gezeigt.length;
+    const namen = !gezeigt.length ? '' : weitere > 0 ? fmt(t('web.einstellungen.gruppe_namen_weitere'), { namen: gezeigt.join(', '), n: weitere })
+      : gezeigt.length > 1 ? fmt(t('web.einstellungen.gruppe_namen_und'), { namen: gezeigt.slice(0, -1).join(', '), letzter: gezeigt.at(-1) })
+        : gezeigt.join('');
+    const mit = !g.titel || !gezeigt.length ? ''
+      : weitere > 0 ? fmt(t('web.einstellungen.gruppe_mit_weiteren'), { namen: gezeigt.join(', '), n: weitere }) : fmt(t('web.einstellungen.gruppe_mit'), { namen });
+    const zeile = [g.kanal ? t('web.kanal.' + g.kanal) : '', g.personen ? fmt(t('web.einstellungen.gruppe_personen'), { n: g.personen }) : '',
+      g.zuletzt ? fmt(t('web.einstellungen.gruppe_zuletzt'), { wann: wann(g.zuletzt) }) : ''].filter(Boolean).join(' · ');
+    return { name: g.titel || namen || t('web.einstellungen.gruppe_ohne_namen'), zeilen: [zeile, mit].filter(Boolean).map((text) => el('small', { text })) };
+  }
+
   function gruppe(g) {
+    const { name, zeilen } = gruppeAngaben(g);
     if (g.ausgewaehlt === null) {
-      return karte(el('p', {}, el('b', { text: g.titel }), ' ', el('span', { class: 'marke', text: t('web.einstellungen.offen') })),
-        el('div', { class: 'knoepfe' }, waehlen(g, true, t('web.einstellungen.einlesen'), true), abwaehlen(g, t('web.einstellungen.nicht_einlesen'))));
+      return karte(el('p', {}, el('b', { text: name }), ' ', el('span', { class: 'marke', text: t('web.einstellungen.offen') })), ...zeilen,
+        el('div', { class: 'knoepfe' }, waehlen(g, true, t('web.einstellungen.einlesen'), true), abwaehlen(g, name, t('web.einstellungen.nicht_einlesen'))));
     }
-    if (g.ausgewaehlt) return karte(el('p', {}, el('b', { text: g.titel })), el('small', { text: t('web.einstellungen.wird_gelesen') }), abwaehlen(g, t('web.einstellungen.nicht_einlesen')));
-    return karte(el('p', {}, el('b', { text: g.titel })), el('small', { text: t('web.einstellungen.wird_nicht_gelesen') }), waehlen(g, true, t('web.einstellungen.einlesen'), false));
+    if (g.ausgewaehlt) return karte(el('p', {}, el('b', { text: name })), ...zeilen, el('small', { text: t('web.einstellungen.wird_gelesen') }), abwaehlen(g, name, t('web.einstellungen.nicht_einlesen')));
+    return karte(el('p', {}, el('b', { text: name })), ...zeilen, el('small', { text: t('web.einstellungen.wird_nicht_gelesen') }), waehlen(g, true, t('web.einstellungen.einlesen'), false));
   }
 
   // Rückfrage (Baustein): schließt nach gelungener Aktion, bei einem Fehler bleibt sie offen.
@@ -3900,8 +3916,8 @@ function seiteEinstellungen() {
     id, knopf, frage: text, ja, nein, endgueltig, tun: async (b) => { if (!(await tun(b))) throw new Error('fehlgeschlagen'); },
   });
 
-  function abwaehlen(g, text) {
-    return frage('abwahl-' + g.id, text, fmt(t('web.einstellungen.abwahl_frage'), { gruppe: g.titel }), t('web.einstellungen.abwahl_ja'),
+  function abwaehlen(g, name, text) {
+    return frage('abwahl-' + g.id, text, fmt(t('web.einstellungen.abwahl_frage'), { gruppe: name }), t('web.einstellungen.abwahl_ja'),
       t('web.einstellungen.abwahl_nein'), (ja) => aendern(ja, '/api/gruppen/' + g.id + '/waehlen', { ausgewaehlt: false }));
   }
 
