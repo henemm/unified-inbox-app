@@ -151,6 +151,21 @@ async def test_einstellungen_abschnitt_version(dienst, browser):  # AC-7
 
 
 @pytest.mark.parametrize("browser", BROWSER)
+async def test_pruefknopf_bleibt_derselbe(dienst, browser):
+    """#563: Nach einer Prüfung steht derselbe Knopf da, kein neu gebauter: Fokus und Verweise auf ihn bleiben gültig (sonst
+    verliert, wer gerade auf ihm steht, die Stelle, und ein Test greift ins Leere)."""
+    async with seite(dienst, browser, HANDY, angemeldet=True, pfad="/#/einstellungen") as s:
+        await bereit(s)
+        knopf = s.get_by_role("button", name=t("web.version.pruefen"))
+        await knopf.wait_for()
+        griff = await knopf.element_handle()
+        await knopf.click()
+        await s.wait_for_function("(b) => !b.disabled", arg=griff)
+        assert await griff.evaluate("(b) => b.isConnected")
+        assert await knopf.count() == 1
+
+
+@pytest.mark.parametrize("browser", BROWSER)
 async def test_ohne_worker_nur_version(dienst, browser):  # AC-7
     async with seite(dienst, browser, HANDY, angemeldet=True, pfad="/") as s:
         await s.add_init_script("Object.defineProperty(navigator, 'serviceWorker', {value: undefined})")

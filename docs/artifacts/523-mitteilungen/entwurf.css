@@ -1,0 +1,51 @@
+/* Entwurf #523: nur das Neue gegenüber app.css. Zeilen und Schalter wie im Entwurf #521, dazu Inbox-Hintergrund,
+   Karte unten (BED-01), Frage des Systems und Sperrbildschirm. Alle Daten erfunden. */
+button.schalter span:first-child small { display: block; margin-top: 2px; font-weight: 400; font-size: 14px; line-height: 1.35; color: var(--mu); }
+.hinweis-klein { margin: 8px 0 0; font-size: 14px; line-height: 1.4; color: var(--mu); }
+.ruhe { display: flex; align-items: center; gap: 10px; margin-top: 10px; font-size: 15px; }
+.ruhe input { width: 92px; font: inherit; font-size: 16px; padding: 8px 10px; border: 1px solid var(--li); border-radius: 10px; background: var(--sf); color: var(--ink); }
+
+/* Inbox im Hintergrund */
+.liste { display: grid; gap: 10px; }
+.eintrag { display: flex; gap: 12px; padding: 12px 14px; background: var(--sf); border: 1px solid var(--li); border-radius: 16px; }
+.eintrag .kanal { flex: none; width: 46px; height: 46px; border-radius: 12px; background: var(--tint); color: var(--ac); font-size: 12px; font-weight: 700; display: grid; place-items: center; }
+.eintrag .t { flex: 1; min-width: 0; }
+.eintrag .kopf { display: flex; justify-content: space-between; gap: 8px; }
+.eintrag .kopf small { color: var(--mu); }
+.eintrag p { margin: 2px 0 6px; color: var(--mu); font-size: 15px; line-height: 1.35; }
+.abschnitt { display: flex; justify-content: space-between; margin: 18px 2px 8px; font-weight: 700; color: var(--mu); font-size: 15px; }
+
+/* Karte unten über der Navigation, wie #versionskarte (BED-01) */
+#angebot { position: fixed; left: 16px; right: 16px; bottom: 104px; z-index: 6; display: flex; gap: 12px; padding: 14px 16px;
+  background: var(--sf); border: 1px solid var(--li); border-radius: 18px; box-shadow: 0 10px 30px rgba(26, 37, 33, .18); }
+#angebot svg { flex: none; color: var(--ac); margin-top: 1px; }
+#angebot b { display: block; line-height: 1.3; }
+#angebot small { display: block; margin-top: 3px; color: var(--mu); line-height: 1.4; }
+#angebot .knoepfe { display: flex; justify-content: flex-end; gap: 8px; margin-top: 10px; }
+#angebot .knopf { width: auto; margin: 0; }
+#angebot .knopf:not(.haupt) { color: var(--ac); background: none; border-color: transparent; }
+
+/* Frage des Systems (iOS), nur zur Veranschaulichung */
+.dunkel { position: fixed; inset: 0; background: rgba(20, 28, 24, .38); z-index: 8; }
+.systemfrage { position: fixed; z-index: 9; left: 50%; top: 50%; transform: translate(-50%, -50%); width: 272px; text-align: center;
+  background: rgba(245, 245, 247, .97); border-radius: 16px; overflow: hidden; color: #111; font-family: -apple-system, system-ui, sans-serif; }
+.systemfrage .f { padding: 18px 16px 14px; }
+.systemfrage b { display: block; font-size: 17px; line-height: 1.3; }
+.systemfrage small { display: block; margin-top: 4px; font-size: 13px; line-height: 1.35; }
+.systemfrage .k { display: grid; grid-template-columns: 1fr 1fr; border-top: 1px solid #c8c8cc; }
+.systemfrage .k span { padding: 11px; color: #0a64d8; font-size: 17px; }
+.systemfrage .k span + span { border-left: 1px solid #c8c8cc; font-weight: 600; }
+
+/* Sperrbildschirm */
+.sperr { min-height: 100vh; padding: 70px 14px 30px; font-family: -apple-system, system-ui, sans-serif; color: #1c2a25;
+  background: linear-gradient(170deg, #e6efe9 0%, #d5e5dd 45%, #c3d8ce 100%); }
+.sperr .datum { text-align: center; font-size: 19px; font-weight: 600; }
+.sperr .uhr { text-align: center; font-size: 92px; font-weight: 700; line-height: 1; letter-spacing: -2px; margin: 4px 0 28px; }
+.mt { display: flex; gap: 10px; padding: 11px 13px; margin-bottom: 8px; border-radius: 20px; background: rgba(255, 255, 255, .72);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, .06); }
+.mt img { flex: none; width: 38px; height: 38px; border-radius: 9px; }
+.mt .t { flex: 1; min-width: 0; font-size: 15px; line-height: 1.3; }
+.mt .kopf { display: flex; justify-content: space-between; gap: 8px; }
+.mt .kopf small { color: #55625c; font-size: 13px; }
+.mt b { font-weight: 600; }
+.sperr .gruppe { text-align: center; color: #55625c; font-size: 13px; margin: 10px 0 2px; }

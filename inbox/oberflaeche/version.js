@@ -274,13 +274,14 @@ export function abschnitt(karte, fmt, texte) {
     if (neu) return; // während der Abfrage kam Neues
     satz.textContent = fmt(t('web.version.stand'), { v: versionswort(v) || v });
     kennung.textContent = v ? fmt(t('web.version.kennung'), { k: v }) : '';
-    const b = knopf(t('web.version.pruefen'), 'knopf', async () => {
-      b.disabled = true;
-      await pruefen();
-      b.disabled = false;
-    });
-    knoepfe.replaceChildren(b);
+    // Derselbe Knopf über jedes Neuzeichnen (#563): Fokus und Verweise auf ihn bleiben gültig.
+    if (!knoepfe.contains(pruefKnopf)) knoepfe.replaceChildren(pruefKnopf);
   }
+  const pruefKnopf = knopf(t('web.version.pruefen'), 'knopf', async () => {
+    pruefKnopf.disabled = true;
+    await pruefen();
+    pruefKnopf.disabled = false;
+  });
 
   anzeigen = zeichnen;
   zeichnen();

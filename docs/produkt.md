@@ -54,7 +54,7 @@ Daraus folgt:
 
 - Morgens ein Überblick: was wesentlich ist, wer wartet, welche Termine anstehen und was man dafür wissen sollte.
 - Jede Aussage im Überblick führt zum Beleg. Nichts ohne Quelle.
-- Mitteilung aufs Handy, wenn der Überblick fertig ist. Zwei weitere Anlässe: eine ausgewählte Person hat geschrieben („Sofort melden“ an der Person, Vorgabe: niemand) und eine Quelle fällt länger als 30 Minuten aus. Je Anlass ein Schalter unter Setup. Mitteilungen nennen keinen Namen und keinen Nachrichtentext; neue Gruppen und Termine melden sich nicht.
+- Mitteilungen aufs Handy, jedes Ereignis sofort (Wahl B, #523): neue Nachricht von einer Person, wichtige Nachricht (von Claude eingestuft oder von Personen mit „Sofort melden“), ein Vorgang wartet auf dich, Nachfassen fällig, jeder Termin 30 Minuten vorher, Überblick fertig, eine Quelle fällt länger als 30 Minuten aus. Je Anlass ein Schalter unter Setup › Mitteilungen, eingeschaltet wird nur dort. Ruhezeiten regelt das Gerät (iPhone: Fokus), nicht die Inbox. Mitteilungen nennen keinen Namen und keinen Nachrichtentext.
 
 ### 5. Im Gespräch mit Claude
 

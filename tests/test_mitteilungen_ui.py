@@ -2,6 +2,7 @@
 AC-9, AC-10 und AC-12, dazu AC-1 und AC-8 über die Oberfläche). Nur Chromium; das Abo und die Erlaubnis des Browsers sind
 gestubbt, der Versand ist ausgetauscht (kein Push-Dienst, kein Netz). Alle Daten erfunden."""
 import asyncio
+import json
 import re
 import socket
 from contextlib import asynccontextmanager
@@ -160,9 +161,8 @@ def test_texte_in_beiden_sprachen():  # AC-12
         for k in NEUE_SCHLUESSEL:
             assert texte.KATALOGE[sprache]["web.mitteilung." + k]
     assert t("web.mitteilung.titel") == "Mitteilungen auf diesem Gerät"
-    assert t("web.mitteilung.aus") == ("Ein kurzes Signal, wenn dein Überblick fertig ist, eine ausgewählte Person schreibt oder eine "
-                                       "Quelle länger ausfällt. Nie mit Nachrichtentext.")
-    assert t("web.mitteilung.an") == "Dieses Gerät bekommt Signale. Du kannst es jederzeit ausschalten."
+    assert t("web.mitteilung.aus") == "Aus. Beim Einschalten fragt das Gerät einmal, ob die Inbox Mitteilungen schicken darf."  # #523
+    assert t("web.mitteilung.an") == "Dieses Gerät bekommt Mitteilungen. Du kannst es jederzeit ausschalten."  # #523
     assert t("web.mitteilung.probe") == "Probe senden"
     assert t("web.mitteilung.blockiert") == ("Der Browser blockiert Mitteilungen für diese Seite. Erlaube sie in den Einstellungen "
                                              "des Browsers und öffne die Seite neu.")
@@ -236,7 +236,7 @@ async def test_worker_zeigt_die_mitteilung_und_der_tipp_oeffnet_die_app(dienst):
         await s.wait_for_function("() => document.querySelector('.mitteilung-karte [role=switch]').getAttribute('aria-checked') === 'true'")
         worker = await worker_ersatz(s)
         await push(s, adresse, '{"anlass":"probe"}')
-        assert await angezeigt(worker) == [[t("web.mitteilung.app"), t("web.hinweis.mitteilung.probe")]]
+        assert await angezeigt(worker) == [[t("web.hinweis.mitteilung_titel.probe"), t("web.hinweis.mitteilung.probe")]]
         # Tipp darauf: der Worker erhält `notificationclick`; das offene Fenster wird fokussiert, die Mitteilung geschlossen.
         await worker.evaluate(WORKER_TIPP)
         assert await worker.evaluate("() => self.__mitteilungen.length") == 0
@@ -257,7 +257,9 @@ async def push(s, adresse: str, daten: str) -> None:
     await cdp.send("ServiceWorker.deliverPushMessage", {"origin": adresse, "registrationId": kennungen[0], "data": daten})
 
 
-@pytest.mark.parametrize("anlass,ziel", [("ueberblick", "#/ueberblick"), ("person", "#/eingang"), ("quelle", "#/einstellungen/quellen"), ("probe", "#/einstellungen/mitteilungen")])
+@pytest.mark.parametrize("anlass,ziel", [("ueberblick", "#/ueberblick"), ("nachricht", "#/eingang"), ("wichtig", "#/eingang"),
+                                         ("vorgang", "#/vorgaenge"), ("nachfassen", "#/vorgaenge"), ("termin", "#/termine"),
+                                         ("quelle", "#/einstellungen/quellen"), ("probe", "#/einstellungen/mitteilungen")])
 async def test_tipp_auf_die_mitteilung_fuehrt_zur_passenden_stelle(dienst, anlass, ziel):  # #479, PWA-18
     adresse, _, _, _ = dienst
     async with einstellungen(dienst, Abo(), worker=True) as s:
@@ -270,6 +272,34 @@ async def test_tipp_auf_die_mitteilung_fuehrt_zur_passenden_stelle(dienst, anlas
         await worker.evaluate(WORKER_TIPP)
         await s.wait_for_function("(z) => location.hash === z", arg=ziel, timeout=5000)
         assert len(s.context.pages) == 1
+
+
+BEGINN = "2026-12-29T09:00:00Z"
+
+
+@pytest.mark.parametrize("nutzlast,titel,text", [
+    ({"anlass": "nachricht", "zahl": 1, "kanal": "whatsapp"}, "Neue Nachricht", "Eine neue Nachricht auf WhatsApp."),
+    ({"anlass": "nachricht", "zahl": 1, "kanal": "mail"}, "Neue Nachricht", "Eine neue Nachricht per Mail."),
+    ({"anlass": "nachricht", "zahl": 3}, "Neue Nachricht", "3 neue Nachrichten."),
+    ({"anlass": "wichtig"}, "Wichtige Nachricht", "Eine Nachricht wartet auf deine Antwort."),
+    ({"anlass": "vorgang", "zahl": 1}, "Vorgang bei dir", "Ein Vorgang wartet jetzt auf dich."),
+    ({"anlass": "vorgang", "zahl": 2}, "Vorgang bei dir", "2 Vorgänge warten jetzt auf dich."),
+    ({"anlass": "nachfassen", "zahl": 1}, "Nachfassen fällig", "Bei einem Vorgang ist Nachfassen fällig."),
+    ({"anlass": "nachfassen", "zahl": 4}, "Nachfassen fällig", "Bei 4 Vorgängen ist Nachfassen fällig."),
+    ({"anlass": "termin", "beginn": BEGINN}, "Termin in 30 Minuten", None),
+    ({"anlass": "quelle"}, "Quelle fällt aus", "Eine Quelle fällt länger aus."),
+])
+async def test_worker_zeigt_titel_und_text_je_anlass(dienst, nutzlast, titel, text):  # #523 (Wahl B)
+    adresse, _, _, _ = dienst
+    async with einstellungen(dienst, Abo(), worker=True) as s:
+        await schalter(s).click()
+        await s.wait_for_function("() => document.querySelector('.mitteilung-karte [role=switch]').getAttribute('aria-checked') === 'true'")
+        worker = await worker_ersatz(s)
+        await push(s, adresse, json.dumps(nutzlast))
+        if text is None:  # die Uhrzeit rechnet das Gerät in seiner Zeitzone und Sprache
+            uhrzeit = await s.evaluate("(b) => new Date(b).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })", BEGINN)
+            text = "Ein Termin beginnt um " + uhrzeit + "."
+        assert await angezeigt(worker) == [[titel, text]]
 
 
 def test_kein_test_gibt_die_echte_erlaubnis_fuer_mitteilungen():  # #559: auf dem Rechner darf nie eine echte Mitteilung entstehen
