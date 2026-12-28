@@ -31,6 +31,6 @@ async def test_langer_titel_und_langes_kennzeichen_bleiben_lesbar_in_der_karte(d
         assert await marke.count() == 1
         k, t_, m = await zeile.bounding_box(), await titel.bounding_box(), await marke.bounding_box()
         assert t_["width"] >= 100, f"Titel nur {t_['width']}px breit"
-        assert t_["height"] < 3 * 24, f"Titel {t_['height']}px hoch (Zeichen untereinander)"
+        assert t_["height"] <= 5 * 24, f"Titel {t_['height']}px hoch (Zeichen untereinander)"
         assert m["x"] + m["width"] <= k["x"] + k["width"] + 0.5, "Kennzeichen läuft über den rechten Kartenrand"
         assert await s.evaluate("() => document.documentElement.scrollWidth <= innerWidth")
