@@ -541,7 +541,7 @@ button.schalter {
   margin-top: 9px; padding: 12px 14px; color: var(--ink); background: var(--sf); border: 1px solid var(--li); border-radius: 16px;
   text-align: left;
 }
-button.schalter .regler { flex: 0 0 44px; height: 26px; border-radius: 99px; background: var(--mu); position: relative; }
+button.schalter .regler { flex: 0 0 44px; width: 44px; height: 26px; border-radius: 99px; background: var(--mu); position: relative; }
 button.schalter .regler::after { content: ""; position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%; background: var(--sf); transition: left 0.2s; }
 button.schalter[aria-checked="true"] .regler { background: var(--ac); }
 button.schalter[aria-checked="true"] .regler::after { left: 21px; }
@@ -650,15 +650,23 @@ a.mehr { display: inline-flex; align-items: center; min-height: 44px; margin-top
 .setup-zeile .marke { flex: none; }
 .setup-zeile .pfeil { flex: none; font-size: 22px; line-height: 1; color: var(--mu); }
 .marke.rot { color: #A1260F; background: #F9E3DE; }
+.marke.gruen { color: var(--ac); background: var(--tint); }
+.grundzeile { margin: 6px 0 0; padding: 8px 12px; font-size: 15px; color: #7A1D0B; background: #F9E3DE; border-radius: 10px; }
+.gruppen-zeile { flex-wrap: wrap; }
+.gruppen-zeile button.schalter { width: auto; min-height: 44px; margin: 0; padding: 0; border: 0; background: none; }
+.gruppen-zeile button.schalter[hidden] { display: none; }
+.gruppen-zeile > div:has(> .rueckfrage:not([hidden])) { flex-basis: 100%; }
+.gruppen-zeile .rueckfrage { margin: 0; padding: 0; border: 0; }
 .abmelden-zeile .setup-text > div > .knopf { width: 100%; min-height: 44px; margin: -10px 0 -12px; padding: 0; text-align: left; border: 0; background: none; }
 .abmelden-zeile .rueckfrage { margin: 0; padding: 0; border: 0; }
+.abmelden-zeile .knopf.gesperrt { justify-content: flex-start; background: none; }
 .abmelden-zeile .setup-text > div > .knopf::after { content: ""; position: absolute; inset: 0; }  /* die ganze Zeile ist die Tippfläche */
 .version-fuss { margin: 18px 2px 0; font-size: 14px; color: var(--mu); }
 .version-fuss .knopf { flex: 0 1 auto; padding: 4px 16px; font-size: 14px; color: var(--ac); }
 .version-fuss .knopf.haupt { color: var(--auf-ac); }
 @media (max-width: 1099.98px) { .setup .detail h1 { font-size: 28px; line-height: 1.15; margin: 0 0 8px; } }
 @media (min-width: 1100px) { .setup .ausgang-seite .zurueck { display: inline-flex; } }  /* eine Ebene tiefer: der Rückweg bleibt */
-@media (prefers-color-scheme: dark) { .marke.rot { color: #FFB4A2; background: #3F1D16; } }
+@media (prefers-color-scheme: dark) { .marke.rot, .grundzeile { color: #FFB4A2; background: #3F1D16; } .marke.gruen { color: var(--ac); background: var(--tint); } }
 
 /* ---- Hinweise (#86): Leiste oben, Karte auf der Seite, Zeile am Ort, Rückfrage, gesperrter Knopf -------------------- */
 :root { --hinweis: #8A4B08; --warn-bg: #FBEFD9; --warn-rand: #E5C48E; --warn-ink: #5A3300; --rot: #B3261E; --auf-rot: #FFFFFF; }

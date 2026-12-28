@@ -139,8 +139,8 @@ export function ort() {
 
 // ---- 4 Rückfrage: erst der Text, dann „ja“ oder „Abbrechen“; Rot nur, wenn es endgültig ist ------------------------
 
-export function rueckfrage({ id, knopf: knopfText, frage, ja: jaText, nein: neinText, endgueltig = false, tun }) {
-  const ausloeser = el('button', { type: 'button', class: 'knopf', text: knopfText });
+export function rueckfrage({ id, knopf: knopfText, frage, ja: jaText, nein: neinText, endgueltig = false, tun, ausloeser: eigener }) {
+  const ausloeser = eigener ?? el('button', { type: 'button', class: 'knopf', text: knopfText });
   const dialog = el('div', { class: 'karte rueckfrage', role: 'alertdialog', 'aria-labelledby': id, hidden: true });
   const ja = el('button', { type: 'button', class: 'knopf haupt' + (endgueltig ? ' rot' : ''), text: jaText });
   const nein = el('button', { type: 'button', class: 'knopf', text: neinText });

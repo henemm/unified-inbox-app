@@ -7,7 +7,7 @@ Vertrag mit der Oberfläche, auf den sich diese Tests stützen:
   der Abschnitt selbst steht in `[data-abschnitt="antworten"]`.
 - Darin der Schalter `role="switch"` mit dem Namen „Claude bereitet Antworten vor“ und `aria-checked`.
 - Je Mail-Konto eine Zeile `[data-konto="<kurzname>"]` mit dem Namen des Kontos und „Senden eingerichtet“ oder „nur lesen“;
-  bei „nur lesen“ ein Link „Senden einrichten“ auf `docs/betrieb.md#senden-einrichten`.
+  bei „nur lesen“ darunter ein Satz, was zu tun ist (#521).
 - Stilzeilen wie an der Person (`stilZeile`): `[data-merkmal="du_sie"]` mit dem Titel „Für neue Kontakte“ und
   `[data-merkmal="unterschrift"]` mit „Unterschrift“, beide mit „Ändern“; der Block ist eine Gruppe (`role="group"`).
 """
@@ -169,16 +169,12 @@ async def test_konten_zeilen_senden_oder_nur_lesen(dienst, monat, groesse):  # A
         assert "Mail privat" in await privat.inner_text()
         assert t("web.antworten.senden_eingerichtet") in await privat.inner_text()
         assert t("web.antworten.nur_lesen") not in await privat.inner_text()
-        assert await privat.get_by_role("link", name=t("web.antworten.senden_einrichten")).count() == 0
         for kurzname, name in (("mail-arbeit", "Mail Büro"), ("mail-beirat", "Mail Beirat")):  # ohne SMTP bzw. ohne Postfach
             zeile = abschnitt(s).locator(f'[data-konto="{kurzname}"]')
             inhalt = await zeile.inner_text()
             assert name in inhalt and t("web.antworten.nur_lesen") in inhalt
             assert t("web.antworten.senden_eingerichtet") not in inhalt
-            link = zeile.get_by_role("link", name=t("web.antworten.senden_einrichten"))
-            assert await link.count() == 1
-            ziel = await link.get_attribute("href")
-            assert "docs/betrieb.md" in ziel and ziel.endswith("#senden-einrichten"), ziel
+        assert t("web.antworten.senden_einrichten") in text  # ein Satz, was zu tun ist (#521, V5)
 
 
 # ---- AC-6, AC-7: Stil allgemein und Unterschrift ---------------------------------------------------------------------

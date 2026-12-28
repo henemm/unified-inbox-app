@@ -75,7 +75,7 @@ self.addEventListener('fetch', (ereignis) => {
 // Mitteilungen (#26): Die Nutzlast nennt nur den Anlass. Der Text kommt aus dem Katalog in der Sprache des Geräts,
 // für einen unbekannten Anlass bleibt er leer; Nachrichtentext zeigt der Worker nie.
 const ANLAESSE = ['probe', 'ueberblick', 'person', 'quelle'];
-// Wohin der Tipp führt (#479): der Überblick zum Überblick, eine Person zum Eingang, Probe und Quelle zu Setup (dort zeigt die Störung ihren Hinweis).
+// Wohin der Tipp führt (#479): der Überblick zum Überblick, eine Person zum Eingang, die Probe zu Setup › Mitteilungen, eine Quelle zu Setup › Quellen (dort steht der Grund).
 const ZIELE = { probe: '#/einstellungen/mitteilungen', ueberblick: '#/ueberblick', person: '#/eingang', quelle: '#/einstellungen/quellen' };
 
 function anlassVon(daten) {

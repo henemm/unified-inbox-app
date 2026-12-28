@@ -26,7 +26,7 @@ async def dienst(aiohttp_client, monat):
 
 
 def web_schluessel(sprache: str) -> set[str]:
-    return {k for k in texte.KATALOGE[sprache] if k.startswith("web.")}
+    return {k for k in texte.KATALOGE[sprache] if k.startswith(("web.", "stoerung."))}
 
 
 async def test_offene_pfade_ohne_sitzung(dienst):  # AC-1
@@ -74,7 +74,7 @@ async def test_suchmaschinen_gesperrt(dienst):  # AC-3
 @pytest.mark.parametrize("sprache", ["de", "en"])
 async def test_texte_je_sprache(dienst, sprache):  # AC-4
     antwort = await dienst.get("/api/texte", headers={"Accept-Language": sprache})
-    erwartet = {k: v for k, v in texte.KATALOGE[sprache].items() if k.startswith("web.")}
+    erwartet = {k: v for k, v in texte.KATALOGE[sprache].items() if k.startswith(("web.", "stoerung."))}
     assert erwartet and await antwort.json() == erwartet
 
 

@@ -5,6 +5,7 @@ import pytest
 
 from inbox import texte
 from test_oberflaeche import BROWSER, HANDY, RECHNER, axe_modul, dienst, seite, t  # noqa: F401 – dienst ist eine Fixture
+from test_oberflaeche_gelernt import mit_regeln
 from test_oberflaeche_leiste import _stoerung
 
 ZEILEN = ["quellen", "gruppen", "antworten", "gelernt", "mitteilungen", "zugaenge", "geraete"]
@@ -152,3 +153,162 @@ async def test_masse_und_barrierefreiheit(dienst, monat, browser):
                 assert not fehler, (name, groesse, fehler)
                 verstoesse = [(v["id"], v["help"]) for v in (await axe_modul.Axe().run(s)).response["violations"]]
                 assert not verstoesse, (name, farben, verstoesse)
+
+
+# ---- Verbesserungen V1, V2, V5 ---------------------------------------------------------------------------------------
+
+@pytest.mark.parametrize("browser", BROWSER)
+async def test_gestoerte_quelle_steht_oben_rot_mit_grund(dienst, monat, browser):  # V1
+    speicher, _ = monat
+    letzte = speicher.konten()[-1]
+    speicher.konto_zustand_setzen(letzte["id"], "gestoert", "schluessel")
+    speicher.konto_zustand_setzen(speicher.konten()[0]["id"], "laeuft")
+    async with seite(dienst, browser, HANDY, angemeldet=True, pfad="/#/einstellungen/quellen") as s:
+        erste = s.locator(".detail .karte").first
+        await erste.wait_for()
+        text = await erste.inner_text()
+        assert letzte["bezeichnung"] in text and t("stoerung.schluessel") in text
+        assert await s.locator(".detail .grundzeile").count() == 1  # nur die gestörte nennt einen Grund
+        farbe = "(e) => getComputedStyle(e).color"
+        rot, gruen = s.locator(".detail .marke", has_text="gestört").first, s.locator(".detail .marke", has_text="läuft").first
+        assert await rot.evaluate(farbe) != await gruen.evaluate(farbe)
+        assert not (await axe_modul.Axe().run(s)).response["violations"]
+
+
+def test_stoerungstexte_verweisen_nicht_auf_einstellungen():  # V1: die App hat dafür keine Stelle
+    for sprache, wort in (("de", "Einstellungen"), ("en", "settings")):
+        for schluessel, text in texte.KATALOGE[sprache].items():
+            if schluessel.startswith("stoerung."):
+                assert wort not in text, schluessel
+
+
+@pytest.mark.parametrize("browser", BROWSER)
+async def test_entschiedene_gruppen_als_schmale_zeilen_mit_schalter(dienst, monat, browser):  # V2
+    speicher, nummern = monat
+    familie = nummern["gruppen"]["Familie Sommer"]
+    wahl = lambda: next(g for g in speicher.gruppen() if g["id"] == familie)["ausgewaehlt"]  # noqa: E731
+    async with seite(dienst, browser, HANDY, angemeldet=True, pfad="/#/einstellungen/gruppen") as s:
+        zeile_ = s.locator(".gruppen-zeile", has_text="Familie Sommer")
+        await zeile_.wait_for()
+        assert await s.locator(".detail h2").all_inner_texts() == ["Noch nicht entschieden · 1", "Entschieden · 2"]
+        assert (await zeile_.bounding_box())["height"] <= 80  # heute rund 130
+        schalter = zeile_.get_by_role("switch")
+        assert await schalter.get_attribute("aria-checked") == "true" and "Familie Sommer" in await schalter.get_attribute("aria-label")
+        # Ausschalten fragt erst nach; „Abbrechen“ ändert nichts und der Schalter bleibt an.
+        await schalter.click()
+        frage = s.get_by_role("alertdialog")
+        assert "30 Tagen gelöscht" in await frage.inner_text() and wahl() is True
+        assert not (await axe_modul.Axe().run(s)).response["violations"]
+        await s.keyboard.press("Escape")
+        assert await s.locator('[role="alertdialog"]:not([hidden])').count() == 0
+        assert wahl() is True and await schalter.get_attribute("aria-checked") == "true"
+        await schalter.click()
+        await frage.get_by_role("button", name=t("web.einstellungen.abwahl_ja")).click()
+        await s.wait_for_function("() => [...document.querySelectorAll('.gruppen-zeile')].find((z) => z.textContent.includes('Familie Sommer')).querySelector('[role=switch]').ariaChecked === 'false'")
+        assert wahl() is False
+        await s.wait_for_function("() => document.activeElement?.getAttribute('aria-label')?.includes('Familie Sommer')")  # der Fokus bleibt an der Zeile
+        # Einschalten braucht keine Rückfrage.
+        await zeile_.get_by_role("switch").click()
+        await s.wait_for_function("() => [...document.querySelectorAll('.gruppen-zeile')].find((z) => z.textContent.includes('Familie Sommer')).querySelector('[role=switch]').ariaChecked === 'true'")
+        assert wahl() is True
+
+
+async def test_senden_einrichten_ist_ein_satz_statt_eines_verweises(dienst, monat):  # V5
+    async with seite(dienst, "chromium", HANDY, angemeldet=True, pfad="/#/einstellungen/antworten") as s:
+        await s.get_by_text(t("web.antworten.senden_einrichten"), exact=True).wait_for()
+        assert await s.locator(".detail a[href*='github.com']").count() == 0
+    assert "web.antworten.senden_einrichten_ziel" not in texte.KATALOGE["de"]
+
+
+# ---- Funde der unabhängigen Prüfung (28.12.2026) ---------------------------------------------------------------------
+
+async def test_gelernt_zuruecknehmen_aendert_auch_den_stand_links(dienst, monat):
+    mit_regeln(monat[0])
+    async with seite(dienst, "chromium", RECHNER, angemeldet=True, pfad="/#/einstellungen/gelernt") as s:
+        assert "2 Regeln wirken" in await mit_stand(s, "gelernt")
+        regel = s.locator("[data-regel]").first
+        await regel.get_by_role("button", name=t("web.gelernt.zuruecknehmen")).click()
+        await regel.get_by_role("alertdialog").get_by_role("button", name=t("web.gelernt.zuruecknehmen")).click()
+        await s.wait_for_function("() => document.querySelector('[data-setup=gelernt] small').textContent.startsWith('1 Regel')")
+
+
+async def test_breiter_geworden_zeigt_rechts_die_quellen(dienst, monat):
+    async with seite(dienst, "chromium", {"width": 1024, "height": 1366}, angemeldet=True, pfad="/#/einstellungen") as s:
+        await mit_stand(s, "quellen")
+        assert await s.locator(".detail h1").count() == 0
+        await s.set_viewport_size({"width": 1366, "height": 1024})
+        await s.locator(".detail h1", has_text="Quellen").wait_for()
+        assert await zeile(s, "quellen").get_attribute("aria-current") == "true"
+
+
+async def test_abmelden_scheitert_meldung_an_der_zeile_und_weg_nach_dem_wechsel(dienst, monat):
+    async with seite(dienst, "chromium", HANDY, angemeldet=True, pfad="/#/einstellungen", worker=False) as s:
+        await s.route("**/api/anmeldung/abmelden", lambda r: r.fulfill(status=500, body="{}"))
+        await s.get_by_role("button", name=t("web.einstellungen.abmelden"), exact=True).click()
+        await s.get_by_role("alertdialog").get_by_role("button", name=t("web.vorrat.abmelden_ja")).click()
+        await s.locator(".abmelden-zeile .ortzeile", has_text=t("web.fehler")).wait_for()
+        await zeile(s, "quellen").click()
+        await s.get_by_role("link", name="‹ Setup").click()
+        await zeile(s, "quellen").wait_for()
+        assert await s.locator('.abmelden-zeile .ortzeile.fehler, [role="alertdialog"]:not([hidden])').count() == 0
+
+
+async def test_uebersicht_beginnt_oben_auch_nach_gerolltem_eingang(dienst, monat):
+    async with seite(dienst, "chromium", {"width": 390, "height": 500}, angemeldet=True) as s:
+        await s.locator(".bereiche li").first.wait_for()
+        await s.evaluate("() => scrollTo(0, 400)")
+        assert await s.evaluate("() => scrollY") > 100
+        await s.evaluate("() => { location.hash = '#/einstellungen/geraete'; }")
+        await s.get_by_role("link", name="‹ Setup").click()
+        await zeile(s, "quellen").wait_for()
+        assert await s.evaluate("() => scrollY") == 0
+
+
+async def test_blockierte_mitteilungen_heissen_auch_links_aus(dienst, monat):
+    async with seite(dienst, "chromium", RECHNER, angemeldet=True, worker=False) as s:
+        await s.route("**/api/mitteilungen", lambda r: r.fulfill(json={"verfuegbar": True, "angemeldet": True, "schluessel": "AA",
+                                                                       "anlaesse": {"ueberblick": True, "person": True, "quelle": True}}))
+        await s.evaluate("() => Object.defineProperty(Notification, 'permission', { value: 'denied', configurable: true })")
+        await s.evaluate("() => { location.hash = '#/einstellungen/mitteilungen'; }")
+        assert t("web.setup.mitteilungen_aus") in await mit_stand(s, "mitteilungen")
+
+
+async def test_auffrischen_erneuert_auch_die_offene_unterseite(dienst, monat):
+    speicher, _ = monat
+    async with seite(dienst, "chromium", RECHNER, angemeldet=True, pfad="/#/einstellungen/quellen") as s:
+        await s.locator(".detail .karte").first.wait_for()
+        assert await s.locator(".detail .marke.rot").count() == 0
+        _stoerung(speicher, 1)
+        await s.clock.install()
+        await s.clock.fast_forward(180000)
+        await s.evaluate("() => window.dispatchEvent(new Event('pageshow'))")
+        await s.locator(".detail .marke.rot").wait_for()
+        await s.locator('[data-setup="quellen"] .marke.rot').wait_for()
+
+
+async def test_tasten_des_eingangs_ruhen_in_setup(dienst, monat):
+    async with seite(dienst, "chromium", RECHNER, angemeldet=True, pfad="/#/einstellungen") as s:
+        await mit_stand(s, "quellen")
+        await s.keyboard.press("?")
+        assert await s.locator("dialog").count() == 0
+
+
+async def test_unbekannte_unterseite_zeigt_die_uebersicht_und_fragt_einmal(dienst, monat):
+    async with seite(dienst, "chromium", HANDY, angemeldet=True) as s:
+        abfragen = []
+        s.on("request", lambda r: abfragen.append(r.url) if r.url.endswith("/api/gruppen") else None)
+        await s.evaluate("() => { location.hash = '#/einstellungen/unbekannt'; }")
+        await mit_stand(s, "gruppen")
+        await s.wait_for_timeout(300)
+        assert len(abfragen) == 1
+
+
+async def test_wieder_netz_holt_stand_und_unterseite_nach(dienst, monat):
+    async with seite(dienst, "chromium", RECHNER, angemeldet=True, worker=False) as s:
+        await s.route("**/api/**", lambda r: r.abort())
+        await s.evaluate("() => { location.hash = '#/einstellungen/geraete'; }")
+        await s.locator(".detail .ortzeile.fehler").wait_for()
+        await s.unroute("**/api/**")
+        await s.evaluate("() => window.dispatchEvent(new Event('online'))")
+        assert "angemeldet" in await mit_stand(s, "geraete")
+        await s.get_by_role("button", name=t("web.einstellungen.geraet_hinzufuegen")).wait_for()

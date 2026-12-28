@@ -90,10 +90,10 @@ def version_berechnen(inhalte: dict[str, str | bytes]) -> str:
 
 
 async def web_texte(anfrage: web.Request) -> web.Response:
-    """Alle Texte der Seiten (`web.*`) in der Sprache der Anfrage; Platzhalter bleiben stehen."""
+    """Alle Texte der Seiten (`web.*`, dazu die Störungsgründe) in der Sprache der Anfrage; Platzhalter bleiben stehen."""
     sprache = texte.sprache_aus_kopf(anfrage.headers.get("Accept-Language"))
     katalog = texte.KATALOGE[sprache]
-    antwort = web.json_response({k: v for k, v in katalog.items() if k.startswith("web.")})
+    antwort = web.json_response({k: v for k, v in katalog.items() if k.startswith(("web.", "stoerung."))})
     antwort.headers["Content-Security-Policy"] = RICHTLINIE
     antwort.headers["Content-Language"] = sprache
     return antwort

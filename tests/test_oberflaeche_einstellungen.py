@@ -21,6 +21,10 @@ def karte(s, name):
     return s.locator(".einstellungen-inhalt .karte", has=s.locator("b", has_text=name)).first
 
 
+def zeile(s, gruppe):
+    return s.locator(".gruppen-zeile", has_text=gruppe)  # entschiedene Gruppen (#521)
+
+
 @pytest.mark.parametrize("browser", BROWSER)
 async def test_quellen_und_gruppen_wie_im_entwurf(dienst, monat, browser):
     speicher, nummern = monat
@@ -35,7 +39,7 @@ async def test_quellen_und_gruppen_wie_im_entwurf(dienst, monat, browser):
         await erste.wait_for()
         assert await s.locator(".detail .karte").first.inner_text() == await erste.inner_text()  # neue stehen oben
         assert t("web.einstellungen.offen") in await erste.inner_text()
-        assert t("web.einstellungen.wird_gelesen") in await karte(s, "Familie Sommer").inner_text()
+        assert t("web.einstellungen.wird_gelesen") in await zeile(s, "Familie Sommer").inner_text()
 
 
 @pytest.mark.parametrize("browser", BROWSER)
@@ -63,19 +67,19 @@ async def test_gruppe_einlesen_und_abwaehlen_mit_rueckfrage(dienst, monat, brows
         await s.wait_for_function("() => !document.body.innerText.includes('noch nicht entschieden')")
         assert wahl(laufen) is True
         # Abwählen: erst die Rückfrage mit dem Wortlaut; „Abbrechen“ ändert nichts.
-        await karte(s, "Familie Sommer").get_by_role("button", name=t("web.einstellungen.nicht_einlesen"), exact=True).click()
+        await zeile(s, "Familie Sommer").get_by_role("switch").click()
         frage = s.get_by_role("alertdialog")
         assert (await frage.inner_text()).startswith(texte.text("de", "web.einstellungen.abwahl_frage", gruppe="Familie Sommer")[:60])
         assert "30 Tagen gelöscht" in await frage.inner_text() and "zurücknehmen" in await frage.inner_text()
         await frage.get_by_role("button", name=t("web.einstellungen.abwahl_nein")).click()
         assert wahl(familie) is True and await s.locator('[role="alertdialog"]:not([hidden])').count() == 0
-        await karte(s, "Familie Sommer").get_by_role("button", name=t("web.einstellungen.nicht_einlesen"), exact=True).click()
+        await zeile(s, "Familie Sommer").get_by_role("switch").click()
         await s.get_by_role("alertdialog").get_by_role("button", name=t("web.einstellungen.abwahl_ja")).click()
-        await karte(s, "Familie Sommer").get_by_text(t("web.einstellungen.wird_nicht_gelesen")).wait_for()
+        await zeile(s, "Familie Sommer").get_by_text(t("web.einstellungen.wird_nicht_gelesen")).wait_for()
         assert wahl(familie) is False
         # Bis zur Löschung lässt sich die Abwahl zurücknehmen.
-        await karte(s, "Familie Sommer").get_by_role("button", name=t("web.einstellungen.einlesen"), exact=True).click()
-        await karte(s, "Familie Sommer").get_by_text(t("web.einstellungen.wird_gelesen")).wait_for()
+        await zeile(s, "Familie Sommer").get_by_role("switch").click()
+        await zeile(s, "Familie Sommer").get_by_text(t("web.einstellungen.wird_gelesen")).wait_for()
         assert wahl(familie) is True
 
 
@@ -84,7 +88,7 @@ async def test_masse_und_barrierefreiheit(dienst, monat, browser):
     for groesse, farben in ((HANDY, "light"), (RECHNER, "light"), (HANDY, "dark")):
         async with seite(dienst, browser, groesse, angemeldet=True, farben=farben, pfad="/#/einstellungen/gruppen") as s:
             await s.wait_for_selector(".einstellungen-inhalt .karte")
-            await karte(s, "Familie Sommer").get_by_role("button", name=t("web.einstellungen.nicht_einlesen"), exact=True).click()  # auch die Rückfrage prüfen
+            await zeile(s, "Familie Sommer").get_by_role("switch").click()  # auch die Rückfrage prüfen
             fehler = await s.evaluate("""() => {
               const f = [], de = document.documentElement;
               if (de.scrollWidth > de.clientWidth) f.push('seitwärts rollbar');
