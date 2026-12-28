@@ -495,7 +495,7 @@ def test_ac3_bezug_unterhaltung_mit_person_und_nur_person(speicher):
                                        " ('zusage', ?, 'an_mich', 'Rückruf', '{}', 'gilt', 'claude', '2026-12-20T00:00:00Z')", (ida,)).lastrowid}
     e = {x["id"]: x for x in speicher.heute(tag=TAG, jetzt=JETZT)["zusagen"]["eintraege"]}
     assert e[mit_u["id"]]["unterhaltung"]["titel"] == "Zusage 0" and e[mit_u["id"]]["person"]["name"] == "Zusager von_mir 0"
-    assert set(e[mit_u["id"]]["person"]) == {"id", "name"}
+    assert set(e[mit_u["id"]]["person"]) == {"id", "name", "rufname"}
     assert e[nur_p["id"]]["unterhaltung"] is None and e[nur_p["id"]]["person"] == {"id": ida, "name": "Ida Nurperson"}
 
 

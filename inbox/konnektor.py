@@ -74,7 +74,10 @@ def _name(kennung: dict | None, sprache: str, personen: list[int]) -> str:
         return ""
     if kennung["person"]:
         personen.append(kennung["person"]["id"])
-        return texte.text(sprache, "konnektor.person", name=_kopf(kennung["person"]["name"]), nummer=kennung["person"]["id"])
+        p = kennung["person"]
+        if p.get("rufname"):  # geduzt (#534): Claude soll sie so nennen
+            return texte.text(sprache, "konnektor.person_rufname", name=_kopf(p["name"]), nummer=p["id"], rufname=_kopf(p["rufname"]))
+        return texte.text(sprache, "konnektor.person", name=_kopf(p["name"]), nummer=p["id"])
     return _kopf(kennung["name"] or kennung["wert"])
 
 
