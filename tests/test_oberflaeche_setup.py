@@ -7,6 +7,7 @@ from inbox import texte
 from test_oberflaeche import BROWSER, HANDY, RECHNER, axe_modul, dienst, seite, t  # noqa: F401 – dienst ist eine Fixture
 from test_oberflaeche_gelernt import mit_regeln
 from test_oberflaeche_leiste import _stoerung
+from test_oberflaeche_vorrat import vorrat_gefuellt
 
 ZEILEN = ["quellen", "gruppen", "antworten", "gelernt", "mitteilungen", "zugaenge", "geraete"]
 TITEL = {"quellen": "Quellen", "gruppen": "Gruppen", "antworten": "Antworten", "gelernt": "Gelernt", "mitteilungen": "Mitteilungen",
@@ -305,9 +306,11 @@ async def test_unbekannte_unterseite_zeigt_die_uebersicht_und_fragt_einmal(diens
 
 async def test_wieder_netz_holt_stand_und_unterseite_nach(dienst, monat):
     async with seite(dienst, "chromium", RECHNER, angemeldet=True, worker=False) as s:
+        await vorrat_gefuellt(s)  # der Start ist durch: Setup muss den Ausfall selbst bemerken
         await s.route("**/api/**", lambda r: r.abort())
         await s.evaluate("() => { location.hash = '#/einstellungen/geraete'; }")
         await s.locator(".detail .ortzeile.fehler").wait_for()
+        await s.locator("#leiste", has_text="Ohne Netz").wait_for()
         await s.unroute("**/api/**")
         await s.evaluate("() => window.dispatchEvent(new Event('online'))")
         assert "angemeldet" in await mit_stand(s, "geraete")

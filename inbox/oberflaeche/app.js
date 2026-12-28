@@ -1247,11 +1247,12 @@ async function holen(pfad) {
     return await abruf;
   } catch (f) {
     // Nur bei einem Netzfehler, nie bei einer Antwort des Dienstes: dieselbe Antwort aus dem Vorrat, wo es sie gibt (#57).
-    // Ohne Vorrat (kein Stand) bleibt es beim Fehler.
+    // Ohne Vorrat (kein Stand) bleibt es beim Fehler. Gibt es einen, nur nicht für diese Anfrage (etwa in Setup), bleibt der
+    // Fehler stehen, die App gilt aber als ohne Netz: Sonst fragt niemand nach, und die Seite holte nie etwas nach (#521).
     if (f.dienst) throw f;
     const daten = await vorrat.lesen(pfad);
+    if (daten || await vorrat.meta()) netzWeg();
     if (!daten) throw f;
-    netzWeg();
     return daten;
   }
 }
