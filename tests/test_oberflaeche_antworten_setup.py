@@ -270,7 +270,7 @@ async def test_scheitert_der_abschnitt_beim_laden_bleibt_der_rest_der_seite(dien
         await s.evaluate("() => { location.hash = '#/einstellungen/antworten'; }")  # erst jetzt: der Fehler gilt ab dem ersten Abruf
         await abschnitt(s).wait_for()
         await s.locator('[data-setup="neu"] small').filter(has_text=re.compile(r"\d")).wait_for()
-        assert await s.locator("[data-setup]:visible").count() == 8  # die Übersicht daneben bleibt vollständig (#521)
+        assert await s.locator("[data-setup]:visible").count() == 9  # die Übersicht daneben bleibt vollständig (#521)
         await s.get_by_role("heading", level=1, name=t("web.antworten.titel")).wait_for()
         await abschnitt(s).get_by_role("alert").filter(has_text=t("web.fehler")).wait_for()
         assert await schalter(s).count() == 0

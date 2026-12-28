@@ -700,7 +700,7 @@ a.mehr { display: inline-flex; align-items: center; min-height: 44px; margin-top
 
 /* Karte „Neue Version“ (#440, BED-01): unten über der Navigation, am Rechner links unten neben der Seitenleiste. Der Hinweis mit
    „Rückgängig“ (z-index 6) darf kurz darüber liegen. */
-#versionskarte {
+#versionskarte, #installkarte {
   position: fixed;
   left: 14px;
   right: 14px;
@@ -715,9 +715,12 @@ a.mehr { display: inline-flex; align-items: center; min-height: 44px; margin-top
   border-radius: 16px;
   box-shadow: var(--schatten);
 }
-#versionskarte[hidden] { display: none; }
-#versionskarte .zeichen { margin-top: 2px; color: var(--ac); }
+#versionskarte[hidden], #installkarte[hidden] { display: none; }
+#versionskarte .zeichen, #installkarte .zeichen { margin-top: 2px; color: var(--ac); }
 .versionskarte-inhalt { flex: 1; min-width: 0; }
+.installkarte-satz { margin: 4px 0 0; }
+.install-schritte { margin: 8px 0; padding-left: 22px; }
+.install-schritte li { margin: 4px 0; }
 .versionskarte-inhalt small { display: block; margin-top: 2px; color: var(--mu); }
 .versionskarte-inhalt .knoepfe { justify-content: flex-end; }
 .versionskarte-inhalt .knopf { flex: 0 0 auto; width: auto; }
@@ -734,7 +737,7 @@ a.mehr { display: inline-flex; align-items: center; min-height: 44px; margin-top
 .verlauf-liste p { margin: 3px 0 0; font-size: 14px; }
 .laeuft { padding: 1px 8px; font-size: 12px; font-weight: 600; color: var(--ac); background: var(--tint); border-radius: 99px; }
 @media (min-width: 768px) {
-  #versionskarte { left: calc(var(--navbreite) + 24px); right: auto; bottom: 24px; width: 420px; }
+  #versionskarte, #installkarte { left: calc(var(--navbreite) + 24px); right: auto; bottom: 24px; width: 420px; }
 }
 .hinweiskarten { display: flex; flex-direction: column; gap: 10px; margin: 12px 0; }
 .hinweiskarten:empty { display: none; }
@@ -990,7 +993,9 @@ ul.eingang .marke.bereit { color: #fff; background: var(--ac); }
 ul.vorgang-liste, ul.vorgang-zeitleiste, ul.vorgang-unterlagen, ul.vorgang-termine { list-style: none; margin: 0; padding: 0; }
 .vorgang-liste a.vorgang-zeile { display: block; margin-top: 9px; padding: 12px 14px; color: var(--ink); text-decoration: none; background: var(--sf); border: 1px solid var(--li); border-radius: 16px; }
 .vorgang-liste a.vorgang-zeile[aria-current="true"] { border: 2px solid var(--ac); padding: 11px 13px; }
-.vorgang-liste .kopf { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0; }
+.vorgang-liste .kopf { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 4px 8px; margin: 0; }
+.vorgang-liste .kopf b { flex: 1 1 10em; min-width: 0; overflow-wrap: anywhere; }
+.vorgang-liste .kopf [class^="marke-"] { flex: 0 1 auto; max-width: 100%; min-width: 0; overflow-wrap: anywhere; }
 .vorgang-liste .nebenzeile { display: block; margin: 3px 0 0; font-size: 14px; color: var(--mu); }
 .vorgang-gruppe { margin-top: 14px; }
 .vorgang-gruppe > h2, .vorgang-gruppe > summary { margin: 0 2px; font-size: 14px; font-weight: 700; color: var(--mu); }
@@ -1136,3 +1141,6 @@ ul.vorgang-punkte { list-style: none; margin: 0; padding: 0; }
 }
 .startfehler b { display: block; margin-bottom: 6px; font-size: 18px; }
 .startfehler p { margin: 0; font-size: 15px; color: var(--mu); }
+
+/* Tastatur offen (#477, PWA-09): Blätter enden über der Tastatur und scrollen, statt dass Feld oder Speichern darunter liegen. */
+dialog[open]:modal { inset-block-end: var(--verdeckt, 0px); max-height: calc(100dvh - var(--verdeckt, 0px) - 24px); overflow-y: auto; overscroll-behavior: contain; }

@@ -946,7 +946,8 @@ SCHEMA = (
     """,
 )
 ANSPRACHE_NACHRICHTEN = 20  # so viele eigene Nachrichten an eine Person zählen für Du oder Sie (die neuesten, #534)
-MITTEILUNG_ANLAESSE = ("ueberblick", "person", "quelle")  # Anlässe mit eigenem Schalter unter Setup (#27)
+MITTEILUNG_ANLAESSE = ("nachricht", "wichtig", "vorgang", "nachfassen", "termin", "ueberblick", "quelle")  # je ein Schalter unter Setup (#27, #523)
+MITTEILUNG_FRISCH = timedelta(hours=2)  # ältere Nachrichten (nachgeholter Bestand) melden sich nicht (#523)
 SPAETER_HOECHSTENS_TAGE = 366  # „Später“ höchstens ein Jahr voraus, auch über einen Schalttag (#206)
 ZUSAGEN = ("zugesagt", "abgesagt", "vielleicht", "offen")  # Zusage eines Teilnehmers; None heißt unbekannt
 AUSGANG_ERGEBNISSE = ("gesendet", "abgelehnt", "teilweise", "fehler")  # Endwerte; davor steht jeder Eintrag auf „offen“
@@ -5236,10 +5237,11 @@ class Speicher:
     # ---- Mitteilungen (#27): Schalter je Anlass und was der Wächter schon geprüft hat ------------------------------
 
     def mitteilung_anlaesse(self, wer: str = "ich") -> dict:
-        """{ueberblick, person, quelle}: ob der Anlass eine Mitteilung schickt; ohne gespeicherten Wert gilt „an“."""
+        """Je Anlass aus MITTEILUNG_ANLAESSE, ob er eine Mitteilung schickt; ohne gespeicherten Wert gilt „an“."""
         self._nur_ich(wer)
-        werte = dict(self.db.execute("SELECT schluessel, wert FROM app_einstellungen WHERE schluessel IN (?, ?, ?)",
-                                     ["mitteilung_" + a for a in MITTEILUNG_ANLAESSE]).fetchall())
+        werte = dict(self.db.execute("SELECT schluessel, wert FROM app_einstellungen WHERE schluessel IN (SELECT value FROM json_each(?))",
+                                     (json.dumps(["mitteilung_" + a for a in (*MITTEILUNG_ANLAESSE, "person")]),)).fetchall())
+        werte.setdefault("mitteilung_wichtig", werte.get("mitteilung_person", "an"))  # „person“ ging in „wichtig“ auf (#523): ein „aus“ bleibt aus
         return {a: werte.get("mitteilung_" + a, "an") == "an" for a in MITTEILUNG_ANLAESSE}
 
     def mitteilung_anlass_setzen(self, anlass, an, wer: str = "ich") -> dict:
@@ -5265,20 +5267,57 @@ class Speicher:
                         " ON CONFLICT (schluessel) DO UPDATE SET wert = excluded.wert, geaendert = excluded.geaendert",
                         (json.dumps(merker), _jetzt()))
 
-    def mitteilung_lage(self, nachricht_seit: int, jetzt: str | None = None) -> dict:
+    def mitteilung_lage(self, nachricht_seit: int, jetzt: str | None = None, bewertung_seit: int = 0) -> dict:
         """Was der Wächter prüft, nie ein Inhalt: der jüngste Tag mit geltendem Überblick von Claude, die höchste
-        Nachrichtennummer, ob nach nachricht_seit eine Person mit „sofort melden“ geschrieben hat, die gestörten
-        Konten mit ihrem zustand_seit und seit wann die älteste offene Bewertung des Eingangslaufs wartet (#292)."""
+        Nachrichtennummer, je neuer Nachricht einer Person nach nachricht_seit ihr Kanal (`kanaele`, #523), ob danach eine Person
+        mit „sofort melden“ geschrieben hat, die höchste Bewertungsnummer und ob Claude nach bewertung_seit eine Unterhaltung
+        als wichtig eingestuft hat (`wichtig`, #523), die gestörten Konten mit ihrem zustand_seit und seit wann die älteste offene
+        Bewertung des Eingangslaufs wartet (#292). Neu zählt nur, was nicht älter als MITTEILUNG_FRISCH ist (kein nachgeholter Bestand)."""
         db = self.db
+        jetzt = jetzt or _jetzt()
+        frisch = (datetime.fromisoformat(jetzt.replace("Z", "+00:00")) - MITTEILUNG_FRISCH).strftime("%Y-%m-%dT%H:%M:%SZ")
         tag = db.execute("SELECT MAX(wert) FROM einordnungen WHERE art = 'ueberblick' AND wer = 'claude' AND stand = 'gilt'").fetchone()[0]
         hoechste = db.execute("SELECT COALESCE(MAX(id), 0) FROM nachrichten").fetchone()[0]
         person = db.execute("SELECT 1 FROM nachrichten n JOIN kennungen k ON k.id = n.absender_id JOIN personen p ON p.id = k.person_id"
                             " WHERE n.id > ? AND n.id <= ? AND n.richtung = 'eingehend' AND k.stand IN " + _WIRKSAM +
                             " AND p.aufgegangen_in IS NULL AND p.sofort_melden IS NOT NULL AND n.id > p.sofort_melden LIMIT 1",
                             (nachricht_seit, hoechste)).fetchone()
+        kanaele = [z[0] for z in db.execute(
+            "SELECT k.kanal FROM nachrichten n JOIN unterhaltungen u ON u.id = n.unterhaltung_id JOIN konten k ON k.id = n.konto_id"
+            " WHERE n.id > ? AND n.id <= ? AND n.richtung = 'eingehend' AND n.zeit >= ? AND u.art NOT IN ('automatisch', 'an_mich', 'rundschreiben')"
+            + (" AND n.automatisch = 0" if self._zaehlt else "") + " ORDER BY n.id", (nachricht_seit, hoechste, frisch))]
+        bewertung, wichtig = 0, False
+        if self._bewertungen:
+            bewertung = db.execute("SELECT COALESCE(MAX(id), 0) FROM bewertungen").fetchone()[0]
+            wichtig = db.execute("SELECT 1 FROM bewertungen b JOIN nachrichten n ON n.id = b.bis_nachricht WHERE b.id > ? AND b.id <= ?"
+                                 " AND b.wichtig = 1 AND b.stand = 'gilt' AND n.zeit >= ? LIMIT 1", (bewertung_seit, bewertung, frisch)).fetchone() is not None
         gestoert = {str(z[0]): z[1] for z in db.execute("SELECT id, zustand_seit FROM konten WHERE zustand = 'gestoert'")}
         return {"ueberblick": tag or "", "nachricht": hoechste, "person": person is not None, "gestoert": gestoert,
-                "bewertung_seit": self.bewertung_aelteste_offene(jetzt or _jetzt()) if len(SCHEMA) >= 36 else ""}
+                "kanaele": kanaele, "bewertung": bewertung, "wichtig": wichtig,
+                "bewertung_seit": self.bewertung_aelteste_offene(jetzt) if len(SCHEMA) >= 36 else ""}
+
+    def mitteilung_vorgaenge(self, jetzt: str) -> dict:
+        """Für den Wächter (#523), nur Nummern: die offenen Vorgänge, die bei mir liegen (`du`), und die, bei denen Nachfassen
+        fällig ist (`nachfassen`)."""
+        du, nachfassen = [], []
+        if self._vzustand:
+            for v in self.vorgaenge():
+                if v["stand"] != "offen":
+                    continue
+                z = self.vorgang_zustand(v["id"], jetzt)
+                if z["zustand"] == "du":
+                    du.append(v["id"])
+                f = self._nachfassen(v, z, jetzt)
+                if f and f["faellig"]:
+                    nachfassen.append(v["id"])
+        return {"du": du, "nachfassen": nachfassen}
+
+    def mitteilung_termine(self, von: str, bis: str) -> list[str]:
+        """Für den Wächter (#523): der Beginn (UTC) jedes Termins mit Uhrzeit, der nach `von` und spätestens `bis` beginnt, je
+        Zeitpunkt einmal; nicht abgesagt, nur aus Kalendern, die für Meets zählen."""
+        return [z[0] for z in self.db.execute(
+            "SELECT DISTINCT t.beginn FROM termine t JOIN konten k ON k.id = t.konto_id WHERE t.abgesagt = 0 AND t.ganztags = 0"
+            " AND k.fuer_meets = 1 AND t.beginn > ? AND t.beginn <= ? ORDER BY t.beginn", (von, bis))]
 
     # ---- Gruppen ----------------------------------------------------------------------------------------------
     # Der Abruf kennt die Liste der Gruppen; gespeichert werden nur Nachrichten aus ausgewählten Gruppen (ADR 0002).

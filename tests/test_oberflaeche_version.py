@@ -143,11 +143,27 @@ async def test_einstellungen_abschnitt_version(dienst, browser):  # AC-7
         await bereit(s)
         assert "· aktuell" in await s.locator(".version-fuss").inner_text()
         knopf = s.get_by_role("button", name=t("web.version.pruefen"))
-        assert (await knopf.bounding_box())["height"] >= 44
+        # Der Knopf wird beim Anmelden des Workers noch einmal gezeichnet: auf den stehenden warten, statt den alten zu messen.
+        await s.wait_for_function("(text) => [...document.querySelectorAll('.version-fuss button')].some((b) => b.textContent === text && b.getBoundingClientRect().height >= 44)", arg=t("web.version.pruefen"))
         meta = await s.locator('meta[name="huellenversion"]').get_attribute("content")
         inhalt = await s.locator(".version-fuss").inner_text()
         assert t("web.version.stand").replace("{v}", WORT_DER_HUELLE(meta)) in inhalt  # #439: das Wort, nicht die Kennung
         assert t("web.version.kennung").replace("{k}", meta) in inhalt
+
+
+@pytest.mark.parametrize("browser", BROWSER)
+async def test_pruefknopf_bleibt_derselbe(dienst, browser):
+    """#563: Nach einer Prüfung steht derselbe Knopf da, kein neu gebauter: Fokus und Verweise auf ihn bleiben gültig (sonst
+    verliert, wer gerade auf ihm steht, die Stelle, und ein Test greift ins Leere)."""
+    async with seite(dienst, browser, HANDY, angemeldet=True, pfad="/#/einstellungen") as s:
+        await bereit(s)
+        knopf = s.get_by_role("button", name=t("web.version.pruefen"))
+        await knopf.wait_for()
+        griff = await knopf.element_handle()
+        await knopf.click()
+        await s.wait_for_function("(b) => !b.disabled", arg=griff)
+        assert await griff.evaluate("(b) => b.isConnected")
+        assert await knopf.count() == 1
 
 
 @pytest.mark.parametrize("browser", BROWSER)

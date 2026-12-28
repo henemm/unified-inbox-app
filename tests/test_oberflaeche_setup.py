@@ -9,9 +9,9 @@ from test_oberflaeche_gelernt import mit_regeln
 from test_oberflaeche_leiste import _stoerung
 from test_oberflaeche_vorrat import vorrat_gefuellt
 
-ZEILEN = ["quellen", "gruppen", "antworten", "gelernt", "mitteilungen", "zugaenge", "geraete", "neu"]
+ZEILEN = ["quellen", "gruppen", "antworten", "gelernt", "mitteilungen", "zugaenge", "geraete", "installieren", "neu"]
 TITEL = {"quellen": "Quellen", "gruppen": "Gruppen", "antworten": "Antworten", "gelernt": "Gelernt", "mitteilungen": "Mitteilungen",
-         "zugaenge": "Zugänge von Claude", "geraete": "Geräte", "neu": "Was ist neu"}
+         "zugaenge": "Zugänge von Claude", "geraete": "Geräte", "installieren": "Als App installieren", "neu": "Was ist neu"}
 
 
 def zeile(s, name):
@@ -128,7 +128,8 @@ def test_mitteilung_fuehrt_auf_die_unterseite(ziel, adresse):  # V4
 def test_texte_nennen_den_neuen_ort():
     assert "Setup › Geräte › Gerät hinzufügen" in t("web.erstes.satz")
     assert "Setup › Devices › Add device" in texte.text("en", "web.erstes.satz")
-    assert "unter „Gruppen“" in t("web.mitteilungen.satz") and "hier" not in t("web.mitteilungen.satz")
+    # #523 (Wahl B): der Satz erklärt „wichtig“ und die Ruhezeit am Gerät; der Hinweis auf „Gruppen“ entfiel mit den neuen Anlässen
+    assert "Fokus" in t("web.mitteilungen.satz") and "hier" not in t("web.mitteilungen.satz")
 
 
 @pytest.mark.parametrize("browser", BROWSER)
@@ -299,6 +300,9 @@ async def test_unbekannte_unterseite_zeigt_die_uebersicht_und_fragt_einmal(diens
     async with seite(dienst, "chromium", HANDY, angemeldet=True) as s:
         abfragen = []
         s.on("request", lambda r: abfragen.append(r.url) if r.url.endswith("/api/gruppen") else None)
+        # Erst nach dem Start umschalten (#563): Kommt das hashchange erst nach dem ersten Zeichnen des Starts an, das die neue
+        # Adresse schon gelesen hat, zeichnet die App zweimal; das prüft dieser Test nicht.
+        await s.wait_for_function("() => window.__startFertig")
         await s.evaluate("() => { location.hash = '#/einstellungen/unbekannt'; }")
         await mit_stand(s, "gruppen")
         await s.wait_for_timeout(300)
