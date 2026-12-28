@@ -85,7 +85,12 @@ BAUTEN = {
     "4a-morgens": ("07:05", """setzen(kopf('Dein Donnerstag', '07:05'), liste(
         zeile('15:30', 'marke-gruen', 'Begehung Lindenhof', 'mit Jonas A. und Mehmet Y.'),
         zeile('zugesagt', 'marke', 'Entwurf der Einladung an Ida schicken', 'deine Mail vom 16.11.')),
-        m('p', 'grund', 'Morgen: nichts mit Frist. Samstag: Wochenmarkt mit Ida, 10 Uhr.'));"""),
+        m('p', 'grund', 'Morgen: nichts mit Frist. Samstag: Wochenmarkt mit Ida, 10 Uhr.'));
+        /* Um 07:05 gab es die Nachrichten von 08:12 und 11:40 noch nicht. */
+        const blatt = (s) => [...document.querySelectorAll('main *')].find((x) => !x.children.length && x.textContent.trim() === s && !x.closest('.ueberblick'));
+        const zahl = blatt('7'); let weg = 0;
+        for (const uhr of ['11:40', '08:12']) { const z = blatt(uhr)?.closest('li, article, .karte'); if (z) { z.remove(); weg += 1; } }
+        if (zahl) zahl.textContent = String(7 - weg);"""),
     "4b-abends": ("18:05", """setzen(kopf('Heute noch offen', '18:05'), liste(
         zeile('bis heute', 'marke-frist', 'Mehrkosten für die Gauben freigeben', 'Mail von Jonas A., 08:12'),
         zeile('zugesagt', 'marke', 'Entwurf der Einladung an Ida schicken', 'deine Mail vom 16.11.')),
