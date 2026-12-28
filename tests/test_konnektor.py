@@ -80,6 +80,22 @@ async def aufruf(dienst, schluessel, werkzeug, eingaben=None, **koepfe):
     return "\n".join(teil["text"] for teil in ergebnis["content"] if teil["type"] == "text"), bool(ergebnis.get("isError"))
 
 
+def _passt(vorlage: str, text: str) -> bool:
+    teile = re.split(r"\{[a-z_]+\}", vorlage)
+    return re.fullmatch(".+?".join(re.escape(t) for t in teile), text, re.S) is not None
+
+
+def im_katalog(text, sprache) -> bool:
+    """Der Text ist ein Satz des Katalogs, Platzhalter mit Inhalt eingesetzt (Meldungen nennen die Angabe, #515)."""
+    return any(_passt(vorlage, text) for vorlage in texte.KATALOGE[sprache].values())
+
+
+def eingabe_fehler(text, sprache="de") -> bool:
+    """Eine Meldung zu falschen Angaben: die allgemeine oder eine, die die Angabe nennt (#515)."""
+    return any(_passt(texte.KATALOGE[sprache]["fehler." + k], text)
+               for k in ("eingabe", "angabe_unbekannt", "angabe_keine", "angabe_fehlt", "angabe_art"))
+
+
 def nummern(text, was):
     return [int(n) for n in re.findall(rf"^{was} (\d+) ·", text, re.MULTILINE)]
 
@@ -225,7 +241,7 @@ async def test_unbekannte_methode_und_falsche_eingaben(dienst, zugang):
         for sprache in ("de", "en"):
             text, fehler = await aufruf(dienst, schluessel, werkzeug, eingaben, **{"Accept-Language": sprache})
             assert fehler, (werkzeug, eingaben)
-            assert text in texte.KATALOGE[sprache].values(), (sprache, text)
+            assert im_katalog(text, sprache), (sprache, text)
     assert speicher.leseprotokoll(zugang=nummer) == []  # fehlgeschlagene Aufrufe stehen nicht im Protokoll
 
 
@@ -600,7 +616,7 @@ async def test_offenes_lesen_beide_richtungen_mit_blaettern_und_person(dienst, z
     assert text.count(ANFANG) == text.count(ENDE)
     assert not any(v in text for v in VERBORGEN)
     falsch, fehler = await aufruf(dienst, schluessel, "offenes_lesen", {"wer": "alle"})
-    assert fehler and falsch in texte.KATALOGE["de"].values()
+    assert fehler and im_katalog(falsch, "de")
 
 
 async def test_termine_lesen_zeitraum_teilnehmer_kontakt_und_marken(dienst, zugang):
@@ -630,7 +646,7 @@ async def test_termine_lesen_zeitraum_teilnehmer_kontakt_und_marken(dienst, zuga
     for falsch in ({"von": "gestern"}, {"von": "2026-13-45"}, {"bis": 5}, {"von": "2026-12-05", "bis": "2026-12-01"}):
         for sprache in ("de", "en"):
             meldung, fehler = await aufruf(dienst, schluessel, "termine_lesen", falsch, **{"Accept-Language": sprache})
-            assert fehler and meldung in texte.KATALOGE[sprache].values(), (falsch, sprache)
+            assert fehler and im_katalog(meldung, sprache), (falsch, sprache)
 
 
 async def test_termine_lesen_hoechstens_50(aiohttp_client, speicher):
@@ -717,7 +733,7 @@ async def test_neue_werkzeuge_pruefen_eingaben(dienst, zugang):
                            ("offenes_lesen", {"wer": 3}), ("termine_lesen", {"unbekannt": 1})):
         for sprache in ("de", "en"):
             text, fehler = await aufruf(dienst, schluessel, name, eingaben, **{"Accept-Language": sprache})
-            assert fehler and text in texte.KATALOGE[sprache].values(), (name, eingaben, sprache)
+            assert fehler and im_katalog(text, sprache), (name, eingaben, sprache)
     assert speicher.leseprotokoll(zugang=nummer) == []
 
 
@@ -884,7 +900,7 @@ async def test_einordnen_steht_ohne_inhalt_im_leseprotokoll(dienst, zugang):
     assert "Geheimer Grund 4711" not in json.dumps(eintraege, ensure_ascii=False)
     for sprache in ("de", "en"):
         text, fehler = await aufruf(dienst, schluessel, "einschaetzung_setzen", {"unterhaltung": "x"}, **{"Accept-Language": sprache})
-        assert fehler and text in texte.KATALOGE[sprache].values()
+        assert fehler and im_katalog(text, sprache)
 
 
 def test_einordnung_verschwindet_wenn_bezug_oder_beleg_nachtraeglich_ausgenommen_wird(monat):
@@ -956,7 +972,7 @@ async def test_zusage_merken_lehnt_ungueltiges_ab(dienst, zugang):
     for eingaben in faelle:
         for sprache in ("de", "en"):
             text, fehler = await aufruf(dienst, schluessel, "zusage_merken", eingaben, **{"Accept-Language": sprache})
-            assert fehler and text in texte.KATALOGE[sprache].values(), eingaben
+            assert fehler and im_katalog(text, sprache), eingaben
     helene = _person(speicher, "Dr. Helene Voss")
     text, fehler = await aufruf(dienst, schluessel, "zusage_merken", {"person": helene, "richtung": "von_mir", "text": "x", "belege": n[:1]})
     assert fehler and not any(v in text for v in VERBORGEN)
@@ -1013,7 +1029,7 @@ async def test_zusage_erledigen_lehnt_fremde_unsichtbare_und_belegloses_ab(diens
                      {"zusage": z["id"], "belege": [999999]}, {"zusage": z["id"], "belege": [verborgen]}, {"zusage": z["id"]}):
         for sprache in ("de", "en"):
             text, fehler = await aufruf(dienst, schluessel, "zusage_erledigen", eingaben, **{"Accept-Language": sprache})
-            assert fehler and text in texte.KATALOGE[sprache].values(), eingaben
+            assert fehler and im_katalog(text, sprache), eingaben
     assert [(x["id"], x["stand"]) for x in _zusagen(speicher)] == [(z["id"], "gilt"), (fremd, "gilt")]
 
 
@@ -1135,9 +1151,9 @@ async def test_ueberblick_prueft_die_eingaben(dienst, zugang):
                      {"aussagen": [gut]}):
         for sprache in ("de", "en"):
             text, fehler = await aufruf(dienst, schluessel, "ueberblick_schreiben", eingaben, **{"Accept-Language": sprache})
-            assert fehler and text == texte.text(sprache, "fehler.eingabe"), eingaben
+            assert fehler and eingabe_fehler(text, sprache), eingaben
     text, fehler = await aufruf(dienst, schluessel, "ueberblick_lesen", {"tag": "gestern"})
-    assert fehler and text == texte.text("de", "fehler.eingabe")
+    assert fehler and eingabe_fehler(text)
     assert speicher.db.execute("SELECT COUNT(*) FROM ueberblick_aussagen").fetchone()[0] == 0
 
 
@@ -1241,7 +1257,7 @@ async def test_heute_lesen_beschreibung_in_beiden_sprachen_und_eingaben(dienst, 
         assert werkzeuge["heute_lesen"]["description"] == texte.text(sprache, konnektor.WERKZEUGE["heute_lesen"].beschreibung)
         assert werkzeuge["heute_lesen"]["inputSchema"]["type"] == "object" and not werkzeuge["heute_lesen"]["inputSchema"].get("properties")
         text, fehler = await aufruf(dienst, schluessel, "heute_lesen", {"unbekannt": 1}, **{"Accept-Language": sprache})
-        assert fehler and text in texte.KATALOGE[sprache].values()
+        assert fehler and im_katalog(text, sprache)
     assert texte.text("de", "konnektor.werkzeug.heute_lesen") != texte.text("en", "konnektor.werkzeug.heute_lesen")
     assert speicher.leseprotokoll(zugang=nummer) == []
     englisch, fehler = await aufruf(dienst, schluessel, "heute_lesen", **{"Accept-Language": "en"})
@@ -1359,3 +1375,49 @@ async def test_jedes_werkzeug_hat_einen_kurzen_titel_in_beiden_sprachen(dienst, 
 async def test_server_hat_einen_titel(dienst, zugang):
     _, _, schluessel = zugang
     assert (await rpc(dienst, schluessel, "initialize"))["result"]["serverInfo"]["title"] == "Unified Inbox"
+
+# ---- Nach dem Vorbild der anderen Konnektoren (#514, #515, #516) ----------------------------------------------------
+
+def test_anweisung_bleibt_kurz_und_nennt_nur_echte_werkzeuge():
+    # #514: Claude Code kürzt längere Anweisungen (Vorbild Restock/Loose Ends, Test mcp-anleitung)
+    import re
+    for sprache in ("de", "en"):
+        anweisung = texte.text(sprache, "konnektor.anweisung")
+        assert len(anweisung.encode()) <= 2048, sprache
+        genannt = set(re.findall(r"\b[a-z]+(?:_[a-z]+)+\b", anweisung))
+        assert genannt and genannt <= set(konnektor.WERKZEUGE), (sprache, genannt - set(konnektor.WERKZEUGE))
+        assert "heute_lesen" in genannt, sprache
+        assert konnektor.MARKE_ANFANG in anweisung and konnektor.MARKE_ENDE in anweisung, sprache
+    de = texte.text("de", "konnektor.anweisung")
+    for satzteil in ("Beginne", "Grund", "nie", "weiter:"):
+        assert satzteil in de, satzteil
+
+
+async def test_falsche_angabe_wird_beim_namen_genannt(dienst, zugang):
+    # #515: Vorbild Restock/BuHa – Claude erfährt, welche Angabe nicht passt
+    _, _, schluessel = zugang
+    erlaubt = ", ".join(konnektor.WERKZEUGE["termine_lesen"].schema["properties"])
+    for sprache in ("de", "en"):
+        kopf = {"Accept-Language": sprache}
+        text, fehler = await aufruf(dienst, schluessel, "termine_lesen", {"vom": "2026-12-24"}, **kopf)
+        assert fehler and text == texte.text(sprache, "fehler.angabe_unbekannt", angaben=erlaubt), text
+        assert "vom" not in text  # der Name kommt aus dem Schema, nie aus der Eingabe
+        text, fehler = await aufruf(dienst, schluessel, "person_lesen", {}, **kopf)
+        assert fehler and text == texte.text(sprache, "fehler.angabe_fehlt", angabe="person"), text
+        text, fehler = await aufruf(dienst, schluessel, "person_lesen", {"person": "Jonas"}, **kopf)
+        assert fehler and text == texte.text(sprache, "fehler.angabe_art", angabe="person", art="integer"), text
+    text, fehler = await aufruf(dienst, schluessel, "person_lesen", {"person": True})
+    assert fehler and "person" in text and "integer" in text
+
+
+async def test_protokoll_fassung_wird_ausgehandelt(dienst, zugang):
+    # #516: Vorbild Paula PROTOKOLLE – bekannte Fassung zurück, sonst die neueste bekannte
+    _, _, schluessel = zugang
+    for gewuenscht in konnektor.PROTOKOLLE:
+        ergebnis = (await rpc(dienst, schluessel, "initialize", {"protocolVersion": gewuenscht}))["result"]
+        assert ergebnis["protocolVersion"] == gewuenscht
+    for fremd in ("2099-01-01", "", 5, None):
+        ergebnis = (await rpc(dienst, schluessel, "initialize", {"protocolVersion": fremd}))["result"]
+        assert ergebnis["protocolVersion"] == konnektor.PROTOKOLLE[0], fremd
+    assert konnektor.PROTOKOLLE[0] == "2025-11-25" and "2024-11-05" in konnektor.PROTOKOLLE
+    assert ergebnis["serverInfo"] == {"name": "inbox", "title": "Unified Inbox", "version": "1"}  # Titel aus #517
