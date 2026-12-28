@@ -265,12 +265,17 @@ async def test_fehler_bleibt_am_ort(dienst, monat, browser):  # AC-6
         assert texte.text("de", "fehler.handgriff_art") in await zeile(s, u).locator(".ortzeile").inner_text()
         assert await zeile(s, u).is_visible() and await rueckgaengig(s).count() == 0
         await s.unroute("**/api/unterhaltungen/*/handgriff")
-        # Netz weg: die Zeile bleibt, die allgemeine Fehlermeldung steht an der Zeile, kein Rückgängig.
+        # Netz weg (#503): Erledigt wird vorgemerkt statt als Fehler gezeigt, die Zeile geht wie mit Netz; Rückgängig nimmt es heraus.
         await s.route("**/api/unterhaltungen/*/handgriff", lambda r: r.abort())
         await wischen(s, u)
-        await zeile(s, u).locator(".ortzeile.fehler").wait_for()
-        assert t("web.fehler") in await zeile(s, u).locator(".ortzeile").inner_text()
-        assert await zeile(s, u).is_visible() and await rueckgaengig(s).count() == 0
+        await s.locator(HINWEIS).get_by_text(texte.text("de", "web.handgriff.hinweis_vorgemerkt", name=name(u))).wait_for()
+        assert not await zeile(s, u).is_visible()
+        await rueckgaengig(s).click()
+        await zeile(s, u).wait_for(state="visible")
+        await s.unroute("**/api/unterhaltungen/*/handgriff")
+        # Auch im Blatt der Unterhaltung steht ein 4xx am Ort, ohne Rückgängig.
+        await s.route("**/api/unterhaltungen/*/handgriff", lambda r: r.fulfill(
+            status=400, content_type="application/json", body=json.dumps({"fehler": "handgriff_art", "meldung": texte.text("de", "fehler.handgriff_art")})))
         await oeffnen(s, u["id"])
         await s.locator(".detail").get_by_role("button", name=t("web.handgriff.erledigt"), exact=True).click()
         await s.locator(".detail .handgriffe .ortzeile.fehler").wait_for()

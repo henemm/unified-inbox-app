@@ -10,7 +10,7 @@ from urllib.parse import parse_qs, urlsplit
 import pytest
 
 from inbox import texte
-from inbox.dienst import app_bauen
+from inbox.dienst import SPEICHER, app_bauen
 from inbox.einstellungen import Einstellungen
 from passkey import ADRESSE, Passkey, Uhr, b64e
 from test_dienst import SCHLUESSEL
@@ -528,3 +528,69 @@ def test_skript_der_bestaetigungsseite_schreibt_kein_html_und_fuehrt_nichts_aus(
     # AC-9
     from inbox import oauth
     assert not re.search(r"innerHTML|outerHTML|insertAdjacentHTML|document\.write|\beval\s*\(|new\s+Function|srcdoc", oauth._SCHRIFT)
+
+
+# ---- Claude Code: Rückweg über den eigenen Rechner (#513, RFC 8252) ------------------------------------------------
+
+LOKAL = "http://localhost:53682/callback"
+
+
+async def test_programm_anmelden_nimmt_den_rueckweg_ueber_den_eigenen_rechner(dienst):
+    for rueckweg in (LOKAL, "http://127.0.0.1:41234/callback", "http://[::1]:8080/cb", "http://localhost/callback"):
+        antwort = await dienst.post("/oauth/register", json={"client_name": "Claude Code", "redirect_uris": [rueckweg],
+                                                              "token_endpoint_auth_method": "none"})
+        assert antwort.status == 201, rueckweg
+        assert (await antwort.json())["redirect_uris"] == [rueckweg]
+    for falsch in ("https://localhost:53682/callback", "http://localhost.boese.example/cb", "http://127.0.0.2/cb",
+                   "http://nutzer@localhost:1/cb", "http://localhost:1/cb?x=1", "http://localhost:1/cb#x", "http://localhost:0x50/cb",
+                   "http://10.0.0.1:53682/callback", "http://localhost:99999/cb", "ftp://localhost/cb", "http:/localhost/cb"):
+        antwort = await dienst.post("/oauth/register", json={"client_name": "X", "redirect_uris": [falsch], "token_endpoint_auth_method": "none"})
+        await fehler_ist(antwort, "invalid_redirect_uri")
+    await fehler_ist(await dienst.post("/oauth/register", json={"client_name": "X", "redirect_uris": [LOKAL, RUECKWEG]}),
+                     "invalid_redirect_uri")
+
+
+async def test_lokaler_rueckweg_darf_den_anschluss_wechseln_sonst_nichts(dienst):
+    client_id = await programm(dienst, rueckweg=LOKAL, name="Claude Code")
+    _, challenge = paar()
+    for gut in (LOKAL, "http://localhost:60001/callback", "http://localhost/callback"):
+        seite = await dienst.get("/oauth/authorize", params=anfrage_von(client_id, challenge, redirect_uri=gut))
+        assert seite.status == 200, gut
+    for falsch in ("http://127.0.0.1:53682/callback", "http://localhost:53682/anders", "https://localhost:53682/callback", RUECKWEG):
+        seite = await dienst.get("/oauth/authorize", params=anfrage_von(client_id, challenge, redirect_uri=falsch), allow_redirects=False)
+        assert seite.status == 400, falsch
+    # Der Weg der Claude-App bleibt genau: ein anderer Anschluss gilt dort nicht
+    app = await programm(dienst)
+    seite = await dienst.get("/oauth/authorize", params=anfrage_von(app, challenge, redirect_uri="https://claude.ai:444/api/mcp/auth_callback"))
+    assert seite.status == 400
+
+
+async def test_bestaetigungsseite_nennt_bei_lokalem_rueckweg_den_rechner_und_warnt(dienst):
+    client_id = await programm(dienst, rueckweg=LOKAL, name="Claude Code")
+    _, challenge = paar()
+    for sprache, kopf in (("de", {}), ("en", {"Accept-Language": "en"})):
+        text = await (await dienst.get("/oauth/authorize", params=anfrage_von(client_id, challenge, redirect_uri=LOKAL), headers=kopf)).text()
+        assert html.escape(texte.text(sprache, "oauth.rueckweg_lokal")) in text, sprache
+        warnung = html.escape(texte.text(sprache, "oauth.warnung_lokal"))
+        assert warnung in text and text.index(warnung) < text.index('id="knopf"'), sprache
+        assert html.escape(texte.text(sprache, "oauth.warnung")) not in text, sprache
+
+
+async def test_claude_code_kommt_ueber_den_lokalen_rueckweg_bis_zum_konnektor(dienst):
+    pk = Passkey()
+    await geraet_anlegen(dienst, pk)
+    client_id = await programm(dienst, rueckweg=LOKAL, name="Claude Code")
+    verifier, challenge = paar()
+    weg = "http://localhost:61000/callback"  # neuer Anschluss beim nächsten Start
+    antwort = await bestaetigen(dienst, pk, anfrage_von(client_id, challenge, redirect_uri=weg))
+    assert antwort.status == 200, await antwort.text()
+    ziel = urlsplit((await antwort.json())["weiter"])
+    assert f"{ziel.scheme}://{ziel.netloc}{ziel.path}" == weg
+    code = parse_qs(ziel.query)["code"][0]
+    await fehler_ist(await tauschen(dienst, client_id, code, verifier, redirect_uri=LOKAL), "invalid_grant")  # nur der benutzte Weg
+    code = parse_qs(urlsplit((await (await bestaetigen(dienst, pk, anfrage_von(client_id, challenge, redirect_uri=weg))).json())["weiter"]).query)["code"][0]
+    getauscht = await tauschen(dienst, client_id, code, verifier, redirect_uri=weg)
+    assert getauscht.status == 200, await getauscht.text()
+    await mcp(dienst, (await getauscht.json())["access_token"])
+    speicher = dienst.app[SPEICHER]
+    assert [z["bezeichnung"] for z in speicher.zugaenge()] == ["Claude Code"]  # nicht „Claude-App Claude Code“

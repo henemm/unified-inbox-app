@@ -11,7 +11,7 @@ import pytest
 
 from inbox import texte
 from inbox.regeln import Fehler
-from test_konnektor import ANFANG, ENDE, VERBORGEN, aufruf, ausserhalb, dienst, nummern, rpc, zugang  # noqa: F401
+from test_konnektor import ANFANG, ENDE, VERBORGEN, aufruf, ausserhalb, dienst, im_katalog, nummern, rpc, zugang  # noqa: F401
 from test_wissen_extrakte import _sichtbar, _verborgen
 
 WERKZEUGE = ["akten_liste", "akten_suchen", "akte_lesen", "extrakt_schreiben", "akte_schreiben"]
@@ -153,11 +153,11 @@ async def test_schreiben_lehnt_ab_ohne_oder_mit_ausgenommenem_beleg_und_speicher
                      {"art": "person", "gegenstand": "a", "text": "T.", "belege": n[:1]}):
         for sprache in ("de", "en"):
             text, fehler = await aufruf(dienst, schluessel, "akte_schreiben", eingaben, **{"Accept-Language": sprache})
-            assert fehler and text in texte.KATALOGE[sprache].values(), eingaben
+            assert fehler and im_katalog(text, sprache), eingaben
     for eingaben in ({"nachricht": v[0], "text": "T."}, {"nachricht": n[0], "text": ""}, {"nachricht": n[0], "text": "x" * 301},
                      {"nachricht": n[0], "text": "T.", "person": verborgen_person}, {"nachricht": n[0], "text": "T.", "vorgang": 999999}):
         text, fehler = await aufruf(dienst, schluessel, "extrakt_schreiben", eingaben)
-        assert fehler and text in texte.KATALOGE["de"].values(), eingaben
+        assert fehler and im_katalog(text, "de"), eingaben
     assert speicher.db.execute("SELECT COUNT(*) FROM akten").fetchone()[0] == 0
     assert speicher.db.execute("SELECT COUNT(*) FROM extrakte").fetchone()[0] == 0
     assert [e for e in speicher.leseprotokoll(zugang=nummer) if e["werkzeug"] in WERKZEUGE] == []

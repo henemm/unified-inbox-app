@@ -27,6 +27,15 @@ Begründungen, Abweichungen von der Empfehlung und Folgen: [`adr/0002-zugang-im-
 
 Der Betreiber hat am 23.12.2026 festgelegt: Fragen, die er nicht beurteilen kann oder will, entscheidet Claude als Tech Lead nach bewährter Praxis. Solche Entscheidungen stehen hier mit Begründung; der Betreiber kann jede davon jederzeit ändern.
 
+### Bestätigungsseite bei Anmeldung aus Claude Code (#513)
+
+Entschieden am 28.12.2026 (Leitstand als Tech Lead): Meldet sich ein Programm mit einem Rückweg über den eigenen Rechner an (Claude Code), zeigt die Passkey-Bestätigungsseite statt Rückweg-Satz und Warnung der Claude-App diese zwei Sätze:
+
+- Deutsch: „Danach geht es zurück zu einem Programm auf diesem Rechner, zum Beispiel Claude Code.“ und „Nur bestätigen, wenn du gerade selbst auf diesem Rechner Claude Code verbindest.“
+- Englisch: “Afterwards you return to a program on this computer, such as Claude Code.” and “Only confirm if you are connecting Claude Code on this computer yourself right now.”
+
+Grund: eine Sicherheitswarnung auf einer bestehenden Seite nach demselben Muster wie die heutige („Nur bestätigen, wenn du gerade selbst in der Claude-App verbindest.“), keine Gestaltungsfrage. Der Host `localhost` würde dem Betreiber nichts sagen; die Warnung nennt, was er gerade tun muss, damit ein untergeschobener Link auffällt. Vorbild: Frieda warnt auf ihrer Zustimmungsseite ebenso bei Loopback. Die Seite der Claude-App bleibt unverändert.
+
 ### Automatische Antworten: Erinnern, „abwesend“ ohne Datum, Reihenfolge (#282) – gegenstandslos
 
 > **Gegenstandslos seit 26.12.2026, aufgegangen in #287.** #282 ist verworfen; Antworten bewertet Claude (`docs/specs/feature/claude-beim-eingang.md`). Wann erinnert wird und wie lange „abwesend“ gilt, schlägt Claude dort je Fall aus der Nachricht vor. Die drei Punkte bleiben nur zum Nachlesen stehen.
@@ -84,6 +93,10 @@ Entschieden mit Paket 3 (Personen) am 23.12.2026.
 - **Fristen für „Offenes“** (Entscheidung des Betreibers vom 24.12.2026, #64; umgesetzt in #81). „Wartet auf dich“ gilt ab 24 Stunden ohne Antwort, „Du wartest“ erst ab 2 Tagen (48 Stunden); nach 90 Tagen gilt eine unbeantwortete Unterhaltung nicht mehr als offen, sondern als Geschichte (sonst stünde nach dem ersten Abruf jede unbeantwortete Mail der letzten zwei Jahre in der Liste). Alle drei Zeiten sind je Instanz einstellbar (`INBOX_ANTWORTFRIST_STUNDEN`, `INBOX_WARTEZEIT_STUNDEN`, `INBOX_OFFEN_TAGE`). „Du wartest“ erkennt der Dienst an einem Fragezeichen in der eigenen letzten Nachricht; Bitten ohne Fragezeichen kann der Betreiber selbst als wartend markieren (`POST /api/unterhaltungen/{id}/wartend`), auch das gilt erst nach der Wartezeit. „Wartet auf dich“ kann der Betreiber von Hand abhaken (`POST /api/unterhaltungen/{id}/erledigt`), bis die nächste eingehende Nachricht kommt. **Vom Tech Lead entschieden:** Beides schreibt nur der Betreiber (`wer="ich"`); Claude bekommt dafür kein Werkzeug im Konnektor, der Konnektor liest dieselben Listen mit denselben Regeln. Der Betreiber kann das ändern.
 - **„Person vergessen“ merkt sich die Adresse, nicht die Person.** Nach dem Vergessen bleiben die Nachrichten ohne Kontakt, und aus derselben Adresse entsteht von selbst keine neue Person. Dafür bleibt an der Adresse der Vermerk „vergessen“ stehen (und der Name, den die Quelle an den Nachrichten nennt). **Warum:** Sonst wäre die Person mit der nächsten Nachricht wieder da.
 - **Noch nicht gebaut: „Funkstille“.** Dafür fehlt die Angabe, nach wie langer Zeit sich das Programm melden soll und für wen; das fragt die Sitzung für die Seite „Heute“ (Paket 8).
+
+### Konnektor: Titel je Werkzeug für die Claude-App (#517)
+
+Entschieden vom Tech Lead am 28.12.2026, nach dem Entwurf im Issue (`docs/artifacts/517-werkzeug-titel/`). Jedes Werkzeug trägt einen kurzen Titel auf Deutsch und Englisch („Bewertung ablegen“ / „Save assessment“); die Claude-App zeigt ihn in Freigaben, der technische Name steht klein darunter. Dazu `serverInfo.title` „Unified Inbox“. Die Titel stehen im Textkatalog (`konnektor.titel.<Name>`), auch für die vier Werkzeuge der Frage zu einem Vorgang. **Warum:** Der Betreiber hat für #12 das Vorgehen seiner laufenden Konnektoren verlangt; BuHa und Paula setzen genau so einen `title` je Werkzeug, und die Wirkung zeigt schon das Lese-Kennzeichen (#480). **Verworfen:** Titel mit „(liest)“ / „(ändert)“ im Text; es zeigte die Wirkung doppelt und wäre länger. Der Betreiber kann das ändern.
 
 ### LinkedIn: wie der Abruf arbeitet
 

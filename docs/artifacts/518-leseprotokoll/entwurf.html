@@ -1,0 +1,52 @@
+<!DOCTYPE html><html lang="de"><head><meta charset="utf-8"><title>Entwurf #518 – Leseprotokoll</title><style>
+:root{--bg:#F2F4F0;--sf:#FFFFFF;--ink:#1A2521;--mu:#4C5752;--li:#D3D9D0;--ac:#1F6F5B;--auf-ac:#fff;--tint:#E3EFEA;--glas:rgba(255,255,255,.74);--linie:rgba(26,37,33,.11);--schatten:0 10px 30px rgba(26,37,33,.16)}
+*{box-sizing:border-box}
+body{margin:0;padding:24px;background:#E7EAE5;font:15px/1.4 -apple-system,"SF Pro Text",Helvetica,Arial,sans-serif;color:var(--ink);width:1340px}
+h2.t{margin:0 0 14px}
+.raster{display:grid;grid-template-columns:repeat(3,400px);gap:24px 20px}
+.fall h3{margin:0 0 4px;font-size:15px}.fall p.u{margin:0 0 8px;color:var(--mu);font-size:13px;min-height:52px}
+.tel{position:relative;width:400px;height:700px;background:var(--bg);border-radius:26px;border:1px solid var(--li);overflow:hidden;box-shadow:var(--schatten)}
+.kopf{padding:16px 18px 6px;font-size:22px;font-weight:700}
+h4.s{margin:14px 18px 6px;font-size:15px}
+.karte{margin:8px 16px;padding:12px 16px;background:var(--sf);border:1px solid var(--li);border-radius:16px}
+.karte p{margin:0}.karte b{display:block}.karte small{display:block;color:var(--mu);font-size:13px;margin-top:2px}
+.zeilen{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}
+.knopf{border:1px solid var(--ac);background:var(--ac);color:var(--auf-ac);border-radius:99px;min-height:36px;padding:4px 14px;font:inherit;font-weight:600;font-size:14px}
+.knopf.z{background:var(--tint);color:var(--ac);border-color:var(--tint)}
+.knopf.l{background:none;border-color:var(--li);color:var(--ink)}
+.nav{position:absolute;left:12px;right:12px;bottom:12px;height:64px;border-radius:26px;background:var(--glas);border:1px solid var(--linie);display:flex;justify-content:space-around;align-items:center;color:var(--mu);font-size:12px;box-shadow:var(--schatten)}
+.nav i{font-style:normal;font-size:11px}.nav .an{color:var(--ac);font-weight:700}
+.schleier{position:absolute;inset:0;background:rgba(26,37,33,.38)}
+.blatt{position:absolute;left:0;right:0;bottom:0;top:96px;background:var(--sf);border-radius:24px 24px 0 0;padding:16px 18px 0;box-shadow:0 -10px 30px rgba(26,37,33,.2);overflow:hidden}
+.blatt .kp{display:flex;justify-content:space-between;align-items:flex-start}
+.blatt h4{margin:0;font-size:18px}.blatt .sub{color:var(--mu);font-size:13px;margin:2px 0 6px}
+.x{border:1px solid var(--li);border-radius:99px;width:34px;height:34px;display:grid;place-items:center;color:var(--mu);font-size:18px}
+.tag{margin:12px 0 2px;font-size:12px;font-weight:700;color:var(--mu);text-transform:uppercase;letter-spacing:.03em}
+.auf{padding:9px 0;border-top:1px solid var(--li)}.auf:first-of-type{border-top:0}
+.auf .w{display:flex;justify-content:space-between;gap:8px;font-weight:600;font-size:14px}.auf .w span{font-weight:400;color:var(--mu);font-size:13px;white-space:nowrap}
+.auf .n{margin:2px 0 0;font-size:13px;color:var(--mu)}
+.chip{display:inline-block;font-size:11px;font-weight:600;border-radius:99px;padding:1px 8px;margin-left:6px;background:var(--tint);color:var(--ac);vertical-align:1px}
+.chip.s{background:#FBEFD9;color:#8A4B08}
+.mehr{margin:10px 0 0;text-align:center}
+.mehr .knopf{width:100%}
+.inl{margin-top:10px;border-top:1px solid var(--li);padding-top:2px}
+.fuss{margin:8px 0 2px;font-size:12px;color:var(--mu)}
+</style></head><body><h2 class="t">#518 Leseprotokoll je Zugang (Setup → Zugänge von Claude) – hell, erfundene Daten</h2><div class="raster">
+<div class="fall"><h3>Heute</h3><p class="u">Der Zugang zeigt nur den letzten Zugriff. Was Claude gelesen oder gesetzt hat, sieht man nirgends.</p><div class="tel"><div class="kopf">Setup</div><h4 class="s">Angemeldete Geräte</h4><div class="karte"><p><b>MacBook</b></p><small>Zuletzt heute, 07:40 Uhr</small></div><h4 class="s">Zugänge von Claude</h4><div class="karte"><p><b>Claude App (Handy)</b></p><small>Letzter Zugriff heute, 07:41 Uhr</small><div class="zeilen"><button class="knopf l">Widerrufen</button></div></div><div class="karte"><p><b>Claude Code (Rechner)</b></p><small>Letzter Zugriff gestern, 18:12 Uhr</small><div class="zeilen"><button class="knopf l">Widerrufen</button></div></div><div class="karte"><p><b>Claude verbinden</b></p></div><div class="nav"><i>Inbox</i><i>Vorgänge</i><i>Meets</i><i>People</i><i>Suche</i><i class="an">Setup</i></div></div></div>
+<div class="fall"><h3>A (Empfehlung) – Blatt „Leseprotokoll“</h3><p class="u">Neuer Knopf am Zugang öffnet ein Blatt (am Rechner ein Fenster in der Mitte): nach Tagen, je Aufruf ein Satz und die Namen. „Ältere zeigen“ lädt nach.</p><div class="tel"><div class="kopf">Setup</div><h4 class="s">Angemeldete Geräte</h4><div class="karte"><p><b>MacBook</b></p><small>Zuletzt heute, 07:40 Uhr</small></div><h4 class="s">Zugänge von Claude</h4><div class="karte"><p><b>Claude App (Handy)</b></p><small>Letzter Zugriff heute, 07:41 Uhr</small><div class="zeilen"><button class="knopf z">Leseprotokoll</button><button class="knopf l">Widerrufen</button></div></div><div class="karte"><p><b>Claude Code (Rechner)</b></p><small>Letzter Zugriff gestern, 18:12 Uhr</small><div class="zeilen"><button class="knopf l">Widerrufen</button></div></div><div class="nav"><i>Inbox</i><i>Vorgänge</i><i>Meets</i><i>People</i><i>Suche</i><i class="an">Setup</i></div><div class="schleier"></div><div class="blatt"><div class="kp"><div><h4>Leseprotokoll</h4><p class="sub">Claude App (Handy) · letzte 90 Tage</p></div><div class="x">×</div></div>
+<div class="tag">Heute</div>
+<div class="auf"><div class="w"><b style="font-weight:600">Hat 3 Unterhaltungen gelesen</b><span>07:41</span></div><p class="n">Hotel Lindenhof – Buchung · Frau Beispiel · Team Probe</p></div>
+<div class="auf"><div class="w"><b style="font-weight:600">Hat gesucht und 12 Nachrichten gelesen</b><span>07:40</span></div><p class="n">Suche „Rechnung Dezember“ · Frau Beispiel, Herr Muster</p></div>
+<div class="auf"><div class="w"><b style="font-weight:600">Hat die Termine der nächsten 14 Tage gelesen</b><span>07:38</span></div><p class="n">5 Termine, u. a. Zahnarzt Beispiel, Teamtreffen</p></div>
+<div class="tag">Gestern</div>
+<div class="auf"><div class="w"><b style="font-weight:600">Hat eine Einschätzung gesetzt<span class="chip s">schrieb</span></b><span>18:12</span></div><p class="n">Rechnung Dezember (Frau Beispiel) → wichtig</p></div>
+<div class="auf"><div class="w"><b style="font-weight:600">Hat die Person Herr Muster gelesen</b><span>18:11</span></div><p class="n">Herr Muster, 4 Unterhaltungen</p></div>
+<div class="auf"><div class="w"><b style="font-weight:600">Hat 2 Unterhaltungen gelesen</b><span>18:09</span></div><p class="n">Termin am Montag · Neue Unterlagen</p></div>
+<div class="mehr"><button class="knopf z">Ältere zeigen</button></div></div></div></div>
+<div class="fall"><h3>B – aufklappen in der Karte</h3><p class="u">Die letzten Aufrufe klappen unter dem Zugang auf, „Mehr zeigen“ hängt weitere an. Kein Fenster, aber die Einstellungsseite wird lang.</p><div class="tel"><div class="kopf">Setup</div><h4 class="s">Zugänge von Claude</h4><div class="karte"><p><b>Claude App (Handy)</b></p><small>Letzter Zugriff heute, 07:41 Uhr</small><div class="inl"><div class="tag" style="margin-top:8px">Letzte Aufrufe</div>
+<div class="auf"><div class="w"><b style="font-weight:600">Hat 3 Unterhaltungen gelesen</b><span>heute 07:41</span></div><p class="n">Hotel Lindenhof – Buchung · Frau Beispiel · +1</p></div>
+<div class="auf"><div class="w"><b style="font-weight:600">Hat 12 Nachrichten gelesen</b><span>heute 07:40</span></div><p class="n">Suche „Rechnung Dezember“</p></div>
+<div class="auf"><div class="w"><b style="font-weight:600">Hat 5 Termine gelesen</b><span>heute 07:38</span></div><p class="n">Zahnarzt Beispiel · Teamtreffen · +3</p></div>
+<div class="auf"><div class="w"><b style="font-weight:600">Hat eine Einschätzung gesetzt<span class="chip s">schrieb</span></b><span>gestern 18:12</span></div><p class="n">Rechnung Dezember → wichtig</p></div>
+<div class="zeilen"><button class="knopf z">Mehr zeigen</button><button class="knopf l">Zuklappen</button></div></div><div class="zeilen"><button class="knopf l">Widerrufen</button></div></div><div class="karte"><p><b>Claude Code (Rechner)</b></p><small>Letzter Zugriff gestern, 18:12 Uhr</small><div class="zeilen"><button class="knopf l">Widerrufen</button></div></div><div class="nav"><i>Inbox</i><i>Vorgänge</i><i>Meets</i><i>People</i><i>Suche</i><i class="an">Setup</i></div></div></div>
+</div></body></html>

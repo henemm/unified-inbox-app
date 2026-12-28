@@ -7622,6 +7622,31 @@ class Speicher:
                  "geliefert": {art: json.loads(z[art]) for art in LESEPROTOKOLL_ARTEN}}
                 for z in self.db.execute(sql + " ORDER BY id", werte)]
 
+    _PROTOKOLL_NAMEN = {"unterhaltungen": ("unterhaltungen", "titel"), "personen": ("personen", "name"),
+                        "termine": ("termine", "titel"), "konten": ("konten", "bezeichnung")}
+    PROTOKOLL_NAMEN_HOECHSTENS = 3  # so viele Namen je Art zeigt ein Eintrag; die Zahl nennt alle
+
+    def leseprotokoll_zeigen(self, zugang: int, vor: int | None = None, anzahl: int = 20, fuer_claude: bool = False) -> dict:
+        """Das Leseprotokoll eines Zugangs für die Web-App (#518): neueste zuerst, höchstens `anzahl` Einträge ab `vor`
+        (Nummer des letzten schon gezeigten Eintrags), dazu `weiter` (Nummer für die nächste Seite oder None). Je Eintrag die
+        Zahl je Art und bis zu drei Namen; Nachrichten nur als Zahl, nie als Text. Gelöschtes fehlt als Name, zählt aber mit."""
+        self._nicht_fuer_claude(fuer_claude)
+        nummer = self._eins("SELECT id FROM konnektor_zugaenge WHERE id = ?", self._nummer(zugang))["id"]
+        sql, werte = "SELECT * FROM leseprotokoll WHERE zugang = ?", [nummer]
+        if vor is not None:
+            sql, werte = sql + " AND id < ?", werte + [self._nummer(vor)]
+        zeilen = self.db.execute(sql + " ORDER BY id DESC LIMIT ?", werte + [anzahl + 1]).fetchall()
+        eintraege = []
+        for z in zeilen[:anzahl]:
+            nummern = {art: json.loads(z[art]) for art in LESEPROTOKOLL_ARTEN}
+            namen = {}
+            for art, (tabelle, spalte) in self._PROTOKOLL_NAMEN.items():
+                gezeigt = nummern[art][:self.PROTOKOLL_NAMEN_HOECHSTENS]
+                namen[art] = [r[0] for n in gezeigt for r in self.db.execute(f"SELECT {spalte} FROM {tabelle} WHERE id = ?", (n,))]
+            eintraege.append({"id": z["id"], "zeit": z["zeit"], "werkzeug": z["werkzeug"],
+                              "anzahl": {art: len(liste) for art, liste in nummern.items()}, "namen": namen})
+        return {"eintraege": eintraege, "weiter": eintraege[-1]["id"] if len(zeilen) > anzahl else None}
+
     # ---- Entwürfe unter der beantworteten Mail (#119) --------------------------------------------------------------
     # Der Empfänger ist nie Teil eines Entwurfs: Gesendet wird immer an den Absender der beantworteten Mail (antwort_bezug).
     # Erwartet die Namen u (unterhaltungen) und k (konten), damit _FUER_CLAUDE angehängt werden kann.

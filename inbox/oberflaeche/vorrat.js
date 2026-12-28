@@ -343,3 +343,48 @@ export const suchen = (pfad, daten) => mit(async (db) => {
   const { personen, termine } = await personenTermineSuchen(db, ws);
   return { nachrichten, personen: begrenzt(personen, anzahl), termine: begrenzt(termine, anzahl), im_vorrat: true };
 });
+
+// ---- Vorgemerkte Handgriffe (#503, Vorbild Paula `vormerken`/`vorgemerktesSenden`, Kotoba `outbox`) -------------------------------
+// Ohne Netz geht nur Erledigt: Der Handgriff liegt in einer eigenen Datenbank (der Vorrat darf gelöscht werden, die Vormerkung
+// nicht mit), überlebt das Neuladen und wird nachgereicht, sobald der Dienst wieder antwortet. Jeder Eintrag hat eine Kennung `nr`
+// (aufsteigend = Reihenfolge); der Dienst nimmt einen zweiten Erledigt-Handgriff derselben Unterhaltung ohne Änderung an.
+const VORMERK = 'vorgemerkt';
+
+function vormerkOeffnen() {
+  const r = indexedDB.open(VORMERK, 1);
+  r.onupgradeneeded = () => { r.result.createObjectStore('handgriffe', { keyPath: 'nr', autoIncrement: true }); };
+  return fertig(r).then((db) => { db.onversionchange = () => db.close(); return db; });
+}
+
+async function vormerkMit(arbeit) {
+  const db = await vormerkOeffnen();
+  try { return await arbeit(db); } finally { db.close(); }
+}
+
+export const vormerken = (eintrag) => vormerkMit((db) => fertig(db.transaction('handgriffe', 'readwrite').objectStore('handgriffe').add(eintrag)));
+export const vorgemerkte = () => vormerkMit((db) => fertig(db.transaction('handgriffe').objectStore('handgriffe').getAll()))
+  .catch(() => []);
+export const vormerkZahl = () => vormerkMit((db) => fertig(db.transaction('handgriffe').objectStore('handgriffe').count())).catch(() => 0);
+
+// Nimmt einen Eintrag heraus; wahr, wenn er noch da war (sonst ist er schon nachgereicht).
+export const vormerkEntfernen = (nr) => vormerkMit(async (db) => {
+  const tx = db.transaction('handgriffe', 'readwrite');
+  const st = tx.objectStore('handgriffe');
+  const da = Boolean(await fertig(st.get(nr)));
+  st.delete(nr);
+  await abgeschlossen(tx);
+  return da;
+});
+
+export const vormerkDa = (nr) => vormerkMit(async (db) => Boolean(await fertig(db.transaction('handgriffe').objectStore('handgriffe').get(nr)))).catch(() => false);
+export const vormerkLeeren = () => fertig(indexedDB.deleteDatabase(VORMERK));
+
+// Der Vorrat zeigt die Unterhaltung als erledigt (oder wieder offen), damit der Eingang ohne Netz auch nach dem Neuladen stimmt;
+// der nächste Schnappschuss des Dienstes ersetzt das.
+export const erledigtMarkieren = (id, erledigt) => mit(async (db) => {
+  const tx = db.transaction('unterhaltungen', 'readwrite');
+  const st = tx.objectStore('unterhaltungen');
+  const u = await fertig(st.get(id));
+  if (u) st.put({ ...u, erledigt });
+  await abgeschlossen(tx);
+}).catch(() => {});

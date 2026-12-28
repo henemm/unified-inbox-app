@@ -23,7 +23,8 @@ from .anmeldung import Anmeldung
 from .regeln import Fehler
 from .speicher import Speicher
 
-RUECKWEG = "https://claude.ai/api/mcp/auth_callback"  # der einzige erlaubte Rückweg
+RUECKWEG = "https://claude.ai/api/mcp/auth_callback"  # der Rückweg der Claude-App, genau so
+LOKALE_HOSTS = ("localhost", "127.0.0.1", "[::1]")  # dazu der Rückweg über den eigenen Rechner (Claude Code, RFC 8252, #513)
 SCOPE = "lesen"
 CODE_GILT = timedelta(seconds=60)
 ZUGANG_GILT = timedelta(hours=1)
@@ -37,6 +38,7 @@ WERT_HOECHSTENS = 200  # längere Codes, Schlüssel und Kennungen gibt es hier n
 FELDER_HOECHSTENS = 20
 BEZEICHNUNG = "Claude-App"
 _PKCE = re.compile(r"[A-Za-z0-9\-._~]{43,128}")
+_LOKAL = re.compile(r"http://(localhost|127\.0\.0\.1|\[::1\])(?::([0-9]{1,5}))?(/[A-Za-z0-9\-._~/]*)")
 _ZEIT = "%Y-%m-%dT%H:%M:%SZ"
 
 
@@ -70,6 +72,30 @@ def _pkce_passt(verifier, challenge: str) -> bool:
         return False
     berechnet = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).rstrip(b"=").decode()
     return hmac.compare_digest(berechnet, challenge)
+
+
+def _lokal(rueckweg) -> tuple[str, str] | None:
+    """(Host, Pfad) eines Rückwegs über den eigenen Rechner, sonst None: nur http, nur die drei Loopback-Hosts, Anschluss
+    höchstens 65535, keine Anmeldedaten, keine Abfrage, kein Anker."""
+    treffer = _LOKAL.fullmatch(rueckweg) if isinstance(rueckweg, str) and len(rueckweg) <= WERT_HOECHSTENS else None
+    if treffer is None or (treffer[2] is not None and int(treffer[2]) > 65535):
+        return None
+    return treffer[1], treffer[3]
+
+
+def rueckweg_erlaubt(rueckweg) -> bool:
+    return rueckweg == RUECKWEG or _lokal(rueckweg) is not None
+
+
+def rueckweg_passt(angemeldet: str, angegeben) -> bool:
+    """Der Rückweg einer Anfrage zum angemeldeten: genau gleich; über den eigenen Rechner darf nur der Anschluss wechseln
+    (RFC 8252, 7.3), weil Claude Code ihn bei jedem Start neu wählt."""
+    if not _wert(angegeben):
+        return False
+    if hmac.compare_digest(angegeben, angemeldet):
+        return True
+    lokal = _lokal(angemeldet)
+    return lokal is not None and _lokal(angegeben) == lokal
 
 
 def formular_lesen(roh: bytes) -> dict:
@@ -181,8 +207,10 @@ class Oauth:
         """Meldet ein Programm an; nur mit genau dem Rückweg von Claude und höchstens PROGRAMME_HOECHSTENS zugleich."""
         if not isinstance(daten, dict):
             raise Abweisung("invalid_client_metadata")
-        if daten.get("redirect_uris") != [RUECKWEG]:
+        rueckwege = daten.get("redirect_uris")
+        if not (isinstance(rueckwege, list) and len(rueckwege) == 1 and rueckweg_erlaubt(rueckwege[0])):
             raise Abweisung("invalid_redirect_uri")
+        rueckweg = rueckwege[0]
         if daten.get("token_endpoint_auth_method", "none") != "none":
             raise Abweisung("invalid_client_metadata")
         try:
@@ -190,11 +218,11 @@ class Oauth:
         except Fehler:
             raise Abweisung("invalid_client_metadata") from None
         client_id, jetzt = secrets.token_urlsafe(24), self._jetzt()
-        if not self.speicher.programm_anlegen(client_id, name, RUECKWEG, _zeit(jetzt), _zeit(jetzt - PROGRAMM_RUHE),
+        if not self.speicher.programm_anlegen(client_id, name, rueckweg, _zeit(jetzt), _zeit(jetzt - PROGRAMM_RUHE),
                                               PROGRAMME_HOECHSTENS):
             raise Abweisung("invalid_client_metadata")
         return {"client_id": client_id, "client_id_issued_at": int(jetzt.timestamp()), "client_name": name,
-                "redirect_uris": [RUECKWEG], "token_endpoint_auth_method": "none",
+                "redirect_uris": [rueckweg], "token_endpoint_auth_method": "none",
                 "grant_types": ["authorization_code", "refresh_token"], "response_types": ["code"]}
 
     # ---- Bestätigungsseite und Bestätigung ---------------------------------------------------------------------
@@ -208,7 +236,7 @@ class Oauth:
         if state is not None and not (isinstance(state, str) and len(state) <= STATE_HOECHSTENS):
             raise Abweisung("invalid_request")
         programm = self.speicher.programm(angaben["client_id"])
-        if (programm is None or angaben["response_type"] != "code" or angaben["redirect_uri"] != programm["redirect_uri"]
+        if (programm is None or angaben["response_type"] != "code" or not rueckweg_passt(programm["redirect_uri"], angaben["redirect_uri"])
                 or angaben["code_challenge_method"] != "S256" or not _PKCE.fullmatch(angaben["code_challenge"])
                 or angaben["resource"] != self.ressource):
             raise Abweisung("invalid_request")
@@ -222,13 +250,15 @@ class Oauth:
         anfrage = self.anfrage_pruefen(angaben)
         t = lambda schluessel, **a: html.escape(texte.text(sprache, schluessel, **a))  # noqa: E731
         daten = json.dumps(anfrage).replace("<", "\\u003c").replace(">", "\\u003e").replace("&", "\\u0026")
-        host = urlsplit(anfrage["redirect_uri"]).hostname or ""
+        lokal = _lokal(anfrage["redirect_uri"]) is not None
+        rueckweg = t("oauth.rueckweg_lokal") if lokal else t("oauth.rueckweg", host=urlsplit(anfrage["redirect_uri"]).hostname or "")
+        warnung = t("oauth.warnung_lokal" if lokal else "oauth.warnung")
         return (f'<!doctype html><html lang="{sprache}"><meta charset="utf-8">'
                 '<meta name="viewport" content="width=device-width, initial-scale=1">'
                 f'<title>{t("oauth.titel")}</title>{_STIL_BLOCK}'
                 f'<main><h1>{t("oauth.titel")}</h1><p class="frage">{t("oauth.frage")}</p>'
-                f'<div class="karte"><p>{t("oauth.darf")}</p></div><p class="still">{t("oauth.rueckweg", host=host)}</p>'
-                f'<div class="karte warn"><p>{t("oauth.warnung")}</p></div>'
+                f'<div class="karte"><p>{t("oauth.darf")}</p></div><p class="still">{rueckweg}</p>'
+                f'<div class="karte warn"><p>{warnung}</p></div>'
                 f'<div id="fehler" class="karte fehler" hidden><p>{t("oauth.misslungen")}</p></div>'
                 f'<button id="knopf" class="haupt" type="button">{t("oauth.knopf")}</button>'
                 f'<button id="abbrechen" class="zweit" type="button">{t("oauth.abbrechen")}</button></main>'
@@ -274,7 +304,9 @@ class Oauth:
                 self.speicher.oauth_codes_verwerfen(client_id)
             raise Abweisung("invalid_grant")
         schluessel, erneuerung = secrets.token_urlsafe(32), secrets.token_urlsafe(32)
-        bezeichnung = f"{BEZEICHNUNG} {programm['name']}".strip()[:NAME_HOECHSTENS]
+        # Ein Programm auf dem eigenen Rechner (Claude Code) heißt in der Liste der Zugänge, wie es sich nennt (#513).
+        vorsatz = "" if _lokal(programm["redirect_uri"]) else BEZEICHNUNG
+        bezeichnung = f"{vorsatz} {programm['name']}".strip()[:NAME_HOECHSTENS]
         self.speicher.oauth_zugang_anlegen(programm["client_id"], bezeichnung, _pruefwert(schluessel), _zeit(jetzt + ZUGANG_GILT),
                                            _pruefwert(erneuerung), _zeit(jetzt + ERNEUERUNG_GILT), _zeit(jetzt))
         return self._schluessel_antwort(schluessel, erneuerung)

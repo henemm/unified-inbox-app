@@ -34,7 +34,7 @@ DATEIEN = {"/": ("index.html", "text/html"), "/app.js": ("app.js", "text/javascr
            "/app.css": ("app.css", "text/css"), "/hinweise.js": ("hinweise.js", "text/javascript"),
            "/version.js": ("version.js", "text/javascript"), "/fahrtenschreiber.js": ("fahrtenschreiber.js", "text/javascript"),
            "/vorrat.js": ("vorrat.js", "text/javascript"),
-           "/startfehler.js": ("startfehler.js", "text/javascript"),
+           "/startfehler.js": ("startfehler.js", "text/javascript"), "/hoehe.js": ("hoehe.js", "text/javascript"),
            "/aenderungen.js": ("aenderungen.js", "text/javascript"),
            AENDERUNGEN: (None, "application/json"),
            "/symbol-192.png": ("symbol-192.png", "image/png"),
@@ -42,7 +42,7 @@ DATEIEN = {"/": ("index.html", "text/html"), "/app.js": ("app.js", "text/javascr
            "/symbol-apple.png": ("symbol-apple.png", "image/png"),
            "/robots.txt": (None, "text/plain")}
 # Die Hülle in fester Reihenfolge: daraus kommen Version und Cache-Liste des Workers.
-HUELLE = ("/", "/app.js", "/hinweise.js", "/version.js", "/fahrtenschreiber.js", "/vorrat.js", "/startfehler.js", "/aenderungen.js", AENDERUNGEN, "/app.css", MANIFEST, "/symbol-192.png",
+HUELLE = ("/", "/app.js", "/hinweise.js", "/version.js", "/fahrtenschreiber.js", "/vorrat.js", "/startfehler.js", "/hoehe.js", "/aenderungen.js", AENDERUNGEN, "/app.css", MANIFEST, "/symbol-192.png",
           "/symbol-512.png", "/symbol-maske-512.png", "/symbol-apple.png")
 ROBOTS = "User-agent: *\nDisallow: /\n"
 # Texte auf Deutsch (Sprache der Instanz-Vorgabe), ohne Adresse der Instanz.
