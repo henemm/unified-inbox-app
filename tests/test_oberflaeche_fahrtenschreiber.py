@@ -92,3 +92,30 @@ async def test_auf_dem_geraet_bleibt_nichts_aelter_als_eine_woche(dienst, browse
             return m.gekuerzt([{ s: 1, t: jetzt - 8 * tag }, { s: 2, t: jetzt - 6 * tag }, { s: 3, t: jetzt }], jetzt).map((z) => z.s);
         })""")
         assert rest == [2, 3]
+
+
+@pytest.mark.parametrize("browser", ["chromium"])
+async def test_javascript_fehler_kommen_ohne_text_beim_dienst_an(dienst, browser):  # noqa: F811
+    """#482: Ein Fehler und eine unbehandelte Zusage auf dem Gerät kommen mit Stelle und Art an, nie mit ihrem Text."""
+    async with seite(dienst, browser, HANDY, angemeldet=True) as s:
+        await huelle_bereit(s)
+        # Die Seite erlaubt nur eigene Skripte; die Fehler kommen darum aus dem Auswerten und aus einer Anfrage, die nie abgefangen wird.
+        # Die Texte sind erfundene Inhalte und dürfen nirgends auftauchen.
+        await s.evaluate("""() => {
+            setTimeout(() => { throw new TypeError('Anna Beispiel schrieb: Mietvertrag Lindenhof'); }, 0);
+            Promise.reject(new RangeError('Mietvertrag Anna Beispiel'));
+            import('/fahrtenschreiber.js').then((m) => { m.messen('/api/stand', { method: 'GET', body: 'Anna' }); });  // fetch lehnt ab
+        }""")
+        await s.wait_for_function("() => /fehler/.test(localStorage.getItem('fahrt.log') || '') && /zusage/.test(localStorage.getItem('fahrt.log') || '')", timeout=GRENZE * 1000)
+        # Das Hochladen folgt dem nächsten Kontakt mit dem Dienst; einen anstoßen.
+        await s.evaluate("() => import('/fahrtenschreiber.js').then((m) => m.messen('/api/stand'))")
+        await warten_auf(lambda: {"fehler", "zusage"} <= {art for art, _ in zeilen(dienst)})
+        fehler = next(d for art, d in zeilen(dienst) if art == "fehler")
+        assert fehler["n"] == "TypeError"
+        arten = {(art, d.get("n")) for art, d in zeilen(dienst)}
+        assert ("zusage", "RangeError") in arten
+        # Die abgelehnte Anfrage hat eine Stelle in der Seite: Datei und Zeile, ohne Pfad.
+        assert any(art == "zusage" and re.fullmatch(r"fahrtenschreiber\.js:\d+", d.get("at", "")) for art, d in zeilen(dienst))
+        gesamt = json.dumps(zeilen(dienst)) + await s.evaluate("() => localStorage.getItem('fahrt.log')")
+        for inhalt in ("Anna", "Mietvertrag", "Lindenhof"):
+            assert inhalt not in gesamt

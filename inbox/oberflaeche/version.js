@@ -3,6 +3,7 @@
 // übernimmt es nur nach einem Tipp; danach lädt die Seite genau einmal neu. Sichtbare Texte kommen aus dem Katalog.
 
 import { versionskarteSetzen, versionskarteLeeren } from '/hinweise.js';
+import { laufende, wartende, seit, hoechste, fuerAnzeige, fassung } from '/aenderungen.js';
 
 // Wie Kotoba, Gregor und Paula (#438): iOS sucht in der installierten App kaum selbst nach einem neuen Worker.
 const WAEHREND = 30 * 60 * 1000; // bei offener, sichtbarer Seite alle 30 Minuten
@@ -20,6 +21,7 @@ let neugeladen = false; // Merker: genau ein Neuladen
 let anzeigen = null; // zeichnet den Abschnitt in den Einstellungen neu
 let eingabeOffen = () => false; // von der App: steht ungespeicherter Text oder ein offenes Fenster im Weg? (#440, PWA-04, BED-02)
 let spaeterFuer = ''; // „Später“ getippt: für diese wartende Version bis zum nächsten Neuladen still (Vorbild Paula `spaeter`)
+let notizenNeu = []; // Notizen zwischen laufender und wartender Version (#441), neueste zuerst
 let neuladenWartet = false; // ein Neuladen ohne Tipp (anderer Tab hat gewechselt) wartet, bis nichts Ungespeichertes mehr offen ist
 const WARTETAKT = 1000;
 
@@ -105,16 +107,36 @@ async function ermitteln() {
     if (!reg.waiting) return false;
     const [alt, wartend] = await Promise.all([versionVon(steuernd), versionVon(reg.waiting)]);
     wechsel = { alt: versionswort(alt), neu: versionswort(wartend), kennung: wartend };
+    notizenNeu = seit(await laufende(), await wartende(wartend));
     return Boolean(alt && wartend && alt !== wartend);
   }
   const neuester = reg.waiting || reg.active;
   if (!neuester) return false;
   const v = await versionVon(neuester);
   wechsel = { alt: versionswort(seitenVersion()), neu: versionswort(v), kennung: v };
+  notizenNeu = seit(await laufende(), await wartende(v));
   return Boolean(v && seitenVersion() && v !== seitenVersion());
 }
 
 const wechselText = () => (wechsel && wechsel.alt && wechsel.neu ? `${wechsel.alt} → ${wechsel.neu}` : '');
+
+const ersetzen = (text, werte) => text.replace(/\{(\w+)\}/g, (_, k) => werte[k]);
+const AUFGEZAEHLT = 4; // so viele Neuerungen listet die Karte, der Rest wird gezählt
+
+// Die Notizen für die Karte (#441): ein Satz; mit Einzelheiten, wenn es Punkte oder mehrere Neuerungen gibt.
+function notizenFuerKarte() {
+  const liste = fuerAnzeige(notizenNeu).map((e) => fassung(e, document.documentElement.lang));
+  if (!liste.length) return null;
+  const mehrere = liste.length > 1;
+  const einzeln = liste.slice(0, AUFGEZAEHLT).map((f) => ({ satz: mehrere ? f.satz : '', punkte: f.punkte }));
+  const hatMehr = mehrere || liste[0].punkte.length > 0;
+  return {
+    kopf: mehrere ? ersetzen(t('web.neu.mehrere'), { n: liste.length }) : liste[0].satz,
+    mehr: t('web.neu.mehr'), weniger: t('web.neu.weniger'),
+    eintraege: hatMehr ? einzeln : null,
+    weitere: liste.length > AUFGEZAEHLT ? ersetzen(t('web.neu.weitere'), { n: liste.length - AUFGEZAEHLT }) : '',
+  };
+}
 
 // Die Karte unten steht nur, wenn eine neue Version wartet, „Später“ nicht getippt ist und nichts Ungespeichertes offen ist.
 // Wer tippt, wird nie gestört; endet die Eingabe (gesendet, geleert, Fenster zu), kommt die Karte von selbst.
@@ -125,6 +147,7 @@ function karteAbgleichen() {
     text: t('web.hinweis.neue_version'), zeile: wechselText(),
     aktion: { text: t('web.hinweis.aktualisieren'), tun: aktualisieren },
     spaeter: { text: t('web.hinweis.spaeter'), tun: spaeter },
+    notizen: notizenFuerKarte(),
   });
 }
 
@@ -193,6 +216,7 @@ function neuladen() {
 export async function starten(texte, { eingabe } = {}) {
   t = texte;
   if (eingabe) eingabeOffen = eingabe;
+  laufende(); // die Notizen der Version, mit der die Seite lädt, sofort merken (#441)
   if (!sw()) return;
   const hatteSteuernden = Boolean(sw().controller);
   // Kein Neuladen bei der Erstinstallation: Ohne vorherigen steuernden Worker zählt nur ein getipptes „Aktualisieren“.
@@ -254,5 +278,44 @@ export function abschnitt(karte, fmt, texte) {
 
   anzeigen = zeichnen;
   zeichnen();
-  return [el('h2', { text: t('web.version.titel') }), inhalt];
+  return [el('h2', { text: t('web.version.titel') }), inhalt, verlauf(karte)];
+}
+
+// „Was ist neu“ (#441): die letzten Versionen zum Nachlesen, die laufende markiert (Vorbild Paula `wasNeu`). Die Liste ist die der
+// laufenden Version; ohne Eintrag (nicht lesbar) bleibt der Abschnitt weg. Das Versionswort kennt nur die laufende Version.
+const LETZTE = 5;
+const ERSTE = 3;
+function datumText(tag) {
+  const sprache = document.documentElement.lang || undefined;
+  const d = new Date(tag + 'T12:00:00');
+  const jahr = d.getFullYear() === new Date().getFullYear() ? {} : { year: 'numeric' };
+  return d.toLocaleDateString(sprache, { day: 'numeric', month: 'long', ...jahr });
+}
+
+function verlauf(karte) {
+  const wurzel = el('div', { class: 'verlauf', hidden: '' });
+  let alle = false;
+  let eintraege = [];
+  function zeichnen() {
+    wurzel.hidden = !eintraege.length;
+    if (!eintraege.length) return;
+    const jetzt = hoechste(eintraege);
+    const sichtbar = eintraege.slice(0, alle ? LETZTE : ERSTE);
+    const zeilen = sichtbar.map((e) => {
+      const f = fassung(e, document.documentElement.lang);
+      return el('li', {}, el('div', { class: 'verlauf-kopf' }, el('b', { text: datumText(e.datum) }),
+        ...(e.nr === jetzt ? [el('span', { class: 'laeuft', text: [t('web.neu.laeuft'), versionswort(seitenVersion())].filter(Boolean).join(' · ') })] : [])),
+      el('p', { text: f.satz }), ...(f.punkte.length ? [el('ul', {}, ...f.punkte.map((p) => el('li', { text: p })))] : []));
+    });
+    const kinder = [el('ul', { class: 'verlauf-liste' }, ...zeilen)];
+    if (eintraege.length > ERSTE) {
+      const b = el('button', { type: 'button', class: 'link', text: alle ? t('web.neu.weniger') : t('web.neu.aelter') });
+      b.setAttribute('aria-expanded', String(alle));
+      b.addEventListener('click', () => { alle = !alle; zeichnen(); wurzel.querySelector('button')?.focus(); });
+      kinder.push(b);
+    }
+    wurzel.replaceChildren(el('h2', { text: t('web.neu.titel') }), karte(...kinder));
+  }
+  laufende().then((liste) => { eintraege = liste.sort((a, b) => b.nr - a.nr).slice(0, LETZTE); zeichnen(); });
+  return wurzel;
 }
