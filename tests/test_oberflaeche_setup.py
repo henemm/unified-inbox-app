@@ -9,9 +9,9 @@ from test_oberflaeche_gelernt import mit_regeln
 from test_oberflaeche_leiste import _stoerung
 from test_oberflaeche_vorrat import vorrat_gefuellt
 
-ZEILEN = ["quellen", "gruppen", "antworten", "gelernt", "mitteilungen", "zugaenge", "geraete", "neu"]
+ZEILEN = ["quellen", "gruppen", "antworten", "gelernt", "mitteilungen", "zugaenge", "geraete", "installieren", "neu"]
 TITEL = {"quellen": "Quellen", "gruppen": "Gruppen", "antworten": "Antworten", "gelernt": "Gelernt", "mitteilungen": "Mitteilungen",
-         "zugaenge": "Zugänge von Claude", "geraete": "Geräte", "neu": "Was ist neu"}
+         "zugaenge": "Zugänge von Claude", "geraete": "Geräte", "installieren": "Als App installieren", "neu": "Was ist neu"}
 
 
 def zeile(s, name):

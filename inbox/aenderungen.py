@@ -13,12 +13,19 @@ from __future__ import annotations
 import json
 
 # Prüfwert der Hülle ohne diese Liste, beim letzten Eintrag gesetzt (`python -m inbox.aenderungen`).
-HUELLENSTAND = "08a1afc07056"
+HUELLENSTAND = "599c065608ca"
 
 EINTRAEGE = (
-    {"nr": 12, "datum": "2026-12-28",
+    {"nr": 13, "datum": "2026-12-28",
      "de": {"satz": "Die App nennt den Namen einer Version jetzt immer als „die Version „…““.", "punkte": []},
      "en": {"satz": "The app now always names a version as “the version “…””.", "punkte": []}},
+    {"nr": 12, "datum": "2026-12-28",
+     "de": {"satz": "Die App zeigt dir, wie sie auf den Startbildschirm kommt.",
+            "punkte": ["Auf dem Handy erscheint einmal ein kurzer Hinweis mit den Schritten für iPhone und Android.",
+                       "Die Anleitung steht danach unter „Setup“, Zeile „Als App installieren“."]},
+     "en": {"satz": "The app now shows you how to put it on your home screen.",
+            "punkte": ["On your phone, a short hint with the steps for iPhone and Android appears once.",
+                       "Afterwards the steps stay under “Setup”, row “Install as an app”."]}},
     {"nr": 11, "datum": "2026-12-28", "intern": True,
      "de": {"satz": "Kleine Verbesserungen im Hintergrund.", "punkte": []},
      "en": {"satz": "Small improvements behind the scenes.", "punkte": []}},
