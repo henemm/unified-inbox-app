@@ -102,6 +102,23 @@ export function notiere(art, daten) {
 
 export const zeilenJetzt = () => { laden(); return zeilen.slice(); };
 
+// ---- Fehler ohne Text -------------------------------------------------------------------------------------------
+
+const FEHLERARTEN = ['Error', 'TypeError', 'RangeError', 'ReferenceError', 'SyntaxError', 'EvalError', 'URIError', 'DOMException', 'AggregateError'];
+
+// Die erste Stelle `datei:zeile` aus dem Aufrufverlauf eines Fehlers, ohne Pfad und ohne Text (nur sie, nie `message`).
+export function stelleAus(fehler) {
+  const treffer = typeof fehler?.stack === 'string' && /([A-Za-z0-9._-]{1,60}):(\d{1,6}):\d+\)?\s*$/m.exec(fehler.stack);
+  return treffer ? `${treffer[1]}:${treffer[2]}` : undefined;
+}
+
+export function fehlerDaten(fehler, stelle) {
+  const daten = {};
+  if (stelle && /^[A-Za-z0-9._-]{1,60}:[0-9]{1,6}$/.test(stelle)) daten.at = stelle;
+  if (FEHLERARTEN.includes(fehler?.name)) daten.n = fehler.name;
+  return daten;
+}
+
 // ---- Anfragen ----------------------------------------------------------------------------------------------------
 
 const offen = new Map();
@@ -176,8 +193,12 @@ export function starten({ version }) {
     if (sichtbar) senden(); else sichern();
   });
   addEventListener('pagehide', sichern);
-  // Nur die Stelle (Datei und Zeile), nie der Text: Er könnte Inhalte enthalten.
-  addEventListener('error', (e) => notiere('fehler', { at: `${String(e.filename || '').split('/').pop().slice(0, 60)}:${e.lineno || 0}` }));
+  // JavaScript-Fehler (#482): nur die Stelle (Datei und Zeile) und die Art (eingebauter Name), nie der Text: Er könnte Inhalte enthalten.
+  addEventListener('error', (e) => {
+    if (!e.filename && !e.error) return; // ein Betriebsmittel, das nicht lud: dafür gibt es Anfragen und den Startfänger
+    notiere('fehler', fehlerDaten(e.error, `${String(e.filename || '').split('/').pop().slice(0, 60)}:${e.lineno || 0}`));
+  });
+  addEventListener('unhandledrejection', (e) => notiere('zusage', fehlerDaten(e.reason, stelleAus(e.reason))));
   // Jede Sekunde: Welche Anfragen sind länger als 5 s offen? Einmal bei 5 s, noch einmal bei 30 s.
   setInterval(() => {
     const jetzt = Date.now();
