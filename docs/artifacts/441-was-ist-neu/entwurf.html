@@ -12,69 +12,25 @@ body{margin:0;padding:24px;background:#E7EAE5;font:15px/1.4 -apple-system,"SF Pr
 .karte b{display:block}.karte span{color:var(--mu);font-size:14px}
 .nav{position:absolute;left:12px;right:12px;bottom:12px;height:64px;border-radius:26px;background:var(--glas);border:1px solid var(--linie);display:flex;justify-content:space-around;align-items:center;color:var(--mu);font-size:12px;box-shadow:var(--schatten)}
 .nav i{font-style:normal}.nav .an{color:var(--ac);font-weight:700}
-.leiste{background:var(--tint);border-bottom:1px solid var(--ac);padding:8px 16px;font-weight:600}
+.leiste{position:absolute;left:14px;right:14px;bottom:98px;z-index:5;display:flex;gap:12px;padding:14px 16px;background:var(--sf);border:1px solid var(--li);border-radius:16px;box-shadow:var(--schatten)}.leiste>.in{flex:1;min-width:0}.leiste .zeichen{margin-top:2px}.leiste .zeile{display:block;min-height:0}.leiste b{display:block}.leiste small{display:block;color:var(--mu);margin-top:2px;font-size:13px}.kn{display:flex;justify-content:flex-end;gap:8px;margin-top:8px}.kn .knopf.zweit{background:none;border-color:transparent}
 .zeile{display:flex;align-items:center;gap:10px;min-height:36px}
 .zeile .t{flex:1}
 .knopf{border:1px solid var(--ac);background:var(--ac);color:var(--auf-ac);border-radius:99px;min-height:36px;padding:4px 14px;font:inherit;font-weight:600}
-.satz{font-weight:400;margin:2px 0 4px 30px;font-size:14px}
+.satz{font-weight:400;margin:6px 0 2px;font-size:14px}
 .satz .link{color:var(--ac);font-weight:600;text-decoration:underline;white-space:nowrap}
-.liste{margin:2px 0 4px 30px;padding:0;list-style:none;font-weight:400;font-size:14px}
-.liste li{padding:5px 0;border-top:1px solid rgba(31,111,91,.25)}
+.liste{margin:4px 0 2px;padding:0;list-style:none;font-weight:400;font-size:14px}
+.liste li{padding:5px 0;border-top:1px solid var(--li)}
 .liste li small{display:block;color:var(--mu);margin-top:2px}
 .liste li:first-child{border-top:0}
 .rest{margin:0 0 4px 30px;font-weight:400;font-size:13px;color:var(--mu)}
 svg{flex:0 0 auto}
 .schleier{position:absolute;inset:0;background:rgba(26,37,33,.38)}
-.blatt{position:absolute;left:0;right:0;bottom:0;background:var(--sf);border-radius:24px 24px 0 0;padding:18px 18px 22px;box-shadow:0 -10px 30px rgba(26,37,33,.2)}
+.blatt{z-index:9;position:absolute;left:0;right:0;bottom:0;background:var(--sf);border-radius:24px 24px 0 0;padding:18px 18px 22px;box-shadow:0 -10px 30px rgba(26,37,33,.2)}
 .blatt h4{margin:0 0 4px;font-size:18px}.blatt .sub{color:var(--mu);font-size:13px;margin-bottom:8px}
 .blatt .v{padding:10px 0;border-top:1px solid var(--li)}.blatt .v b{display:block;font-size:15px}
 .blatt .v ul{margin:4px 0 0;padding-left:18px;color:var(--mu);font-size:14px}
 .blatt .knoepfe{display:flex;gap:10px;margin-top:12px}.blatt .knopf{flex:1;min-height:46px}
 .knopf.zweit{background:var(--tint);color:var(--ac);border-color:var(--tint)}
-.leiste .link2{margin:0 0 2px 30px;font-weight:600;font-size:14px;color:var(--ac);text-decoration:underline}
+.leiste .link2{margin:6px 0 0;font-weight:600;font-size:14px;color:var(--ac);text-decoration:underline}
 </style></head><body>
-<svg width="0" height="0" style="position:absolute"><symbol id="neu" viewBox="0 0 20 20"><circle cx="10" cy="10" r="9" fill="none" stroke="#1F6F5B" stroke-width="1.8"/><path d="M10 14V6m-3.5 3.5L10 6l3.5 3.5" fill="none" stroke="#1F6F5B" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol></svg>
-<h2 style="margin:0 0 14px">#441 Hinweis „Neue Version“ – Heute und Entwurf (nur hell, erfundene Notizen)</h2>
-<div class="raster">
-
-<div class="fall"><h3>Heute</h3><p class="u">Der Hinweis sagt nur, dass es etwas gibt, nicht was.</p>
-<div class="tel"><div class="leiste"><div class="zeile"><svg width="20" height="20"><use href="#neu"/></svg><span class="t">Neue Version bereit</span><button class="knopf">Aktualisieren</button></div></div>
-<div class="kopf">Eingang</div><div class="karte"><b>Frau Beispiel</b><span>Rechnung Dezember, bitte bis Freitag</span></div><div class="karte"><b>Herr Muster</b><span>Termin am Montag passt</span></div><div class="karte"><b>Team Probe</b><span>Neue Unterlagen sind da</span></div>
-<div class="nav"><i class="an">Eingang</i><i>Vorgänge</i><i>Heute</i><i>Suche</i></div></div></div>
-
-<div class="fall"><h3>Entwurf A (Empfehlung) – eine neue Version</h3><p class="u">Ein Satz in der Leiste, „Was ist neu“ klappt die Einzelheiten auf.</p>
-<div class="tel"><div class="leiste"><div class="zeile"><svg width="20" height="20"><use href="#neu"/></svg><span class="t">Neue Version bereit</span><button class="knopf">Aktualisieren</button></div>
-<div class="satz">Am Vorgang siehst du jetzt, was vereinbart und was noch offen ist. <span class="link">Was ist neu</span></div></div>
-<div class="kopf">Eingang</div><div class="karte"><b>Frau Beispiel</b><span>Rechnung Dezember, bitte bis Freitag</span></div><div class="karte"><b>Herr Muster</b><span>Termin am Montag passt</span></div><div class="karte"><b>Team Probe</b><span>Neue Unterlagen sind da</span></div>
-<div class="nav"><i class="an">Eingang</i><i>Vorgänge</i><i>Heute</i><i>Suche</i></div></div></div>
-
-<div class="fall"><h3>Entwurf A – drei Versionen verpasst, aufgeklappt</h3><p class="u">Alle verpassten Neuerungen, die neueste oben; ab fünf zählt die Leiste „und … weitere“.</p>
-<div class="tel"><div class="leiste"><div class="zeile"><svg width="20" height="20"><use href="#neu"/></svg><span class="t">Neue Version bereit</span><button class="knopf">Aktualisieren</button></div>
-<div class="satz">3 Neuerungen auf einmal <span class="link">Weniger</span></div>
-<ul class="liste"><li>Am Vorgang siehst du jetzt, was vereinbart und was noch offen ist.<small>Unter „Vereinbart“ stehen Beträge, Termine und Zusagen. Unter „Offen“ steht, worauf noch jemand antworten muss.</small></li>
-<li>Die Suche findet jetzt auch Anhänge nach ihrem Namen.</li>
-<li>Die Web-App verlässt „Ohne Netz“ von selbst, sobald die Verbindung wieder da ist.</li></ul></div>
-<div class="kopf">Eingang</div><div class="karte"><b>Frau Beispiel</b><span>Rechnung Dezember, bitte bis Freitag</span></div><div class="karte"><b>Herr Muster</b><span>Termin am Montag passt</span></div>
-<div class="nav"><i class="an">Eingang</i><i>Vorgänge</i><i>Heute</i><i>Suche</i></div></div></div>
-
-<div class="fall"><h3>Entwurf B (Alternative) – Leiste bleibt schmal</h3><p class="u">Die Leiste zeigt nur den Verweis; die Notizen stehen in einem Blatt von unten.</p>
-<div class="tel"><div class="leiste"><div class="zeile"><svg width="20" height="20"><use href="#neu"/></svg><span class="t">Neue Version bereit</span><button class="knopf">Aktualisieren</button></div><div class="link2">Was ist neu</div></div>
-<div class="kopf">Eingang</div><div class="karte"><b>Frau Beispiel</b><span>Rechnung Dezember, bitte bis Freitag</span></div><div class="karte"><b>Herr Muster</b><span>Termin am Montag passt</span></div><div class="karte"><b>Team Probe</b><span>Neue Unterlagen sind da</span></div>
-<div class="nav"><i class="an">Eingang</i><i>Vorgänge</i><i>Heute</i><i>Suche</i></div></div></div>
-
-<div class="fall"><h3>Entwurf B – Blatt, eine Version</h3><p class="u">Nach dem Tipp auf „Was ist neu“.</p>
-<div class="tel"><div class="leiste"><div class="zeile"><svg width="20" height="20"><use href="#neu"/></svg><span class="t">Neue Version bereit</span><button class="knopf">Aktualisieren</button></div></div><div class="kopf">Eingang</div><div class="karte"><b>Frau Beispiel</b><span>Rechnung Dezember</span></div>
-<div class="schleier"></div>
-<div class="blatt"><h4>Das ist neu</h4><div class="v"><b>Am Vorgang siehst du jetzt, was vereinbart und was noch offen ist.</b><ul><li>Unter „Vereinbart“ stehen Beträge, Termine und Zusagen.</li><li>Unter „Offen“ steht, worauf noch jemand antworten muss.</li></ul></div>
-<div class="knoepfe"><button class="knopf zweit">Schließen</button><button class="knopf">Aktualisieren</button></div></div></div></div>
-
-<div class="fall"><h3>Entwurf B – Blatt, drei Versionen</h3><p class="u">Alle verpassten Neuerungen, je mit Satz und Einzelheiten.</p>
-<div class="tel"><div class="leiste"><div class="zeile"><svg width="20" height="20"><use href="#neu"/></svg><span class="t">Neue Version bereit</span><button class="knopf">Aktualisieren</button></div></div><div class="kopf">Eingang</div><div class="karte"><b>Frau Beispiel</b><span>Rechnung Dezember</span></div>
-<div class="schleier"></div>
-<div class="blatt"><h4>Das ist neu</h4><div class="sub">3 Neuerungen auf einmal</div>
-<div class="v"><b>Am Vorgang siehst du jetzt, was vereinbart und was noch offen ist.</b><ul><li>Unter „Vereinbart“ stehen Beträge, Termine und Zusagen.</li><li>Unter „Offen“ steht, worauf noch jemand antworten muss.</li></ul></div>
-<div class="v"><b>Die Suche findet jetzt auch Anhänge nach ihrem Namen.</b></div>
-<div class="v"><b>Die Web-App verlässt „Ohne Netz“ von selbst, sobald die Verbindung wieder da ist.</b></div>
-<div class="knoepfe"><button class="knopf zweit">Schließen</button><button class="knopf">Aktualisieren</button></div></div></div></div>
-
-</div></body></html>
+<svg width="0" height="0" style="position:absolute"><symbol id="neu" viewBox="0 0 20 20"><circle cx="10" cy="10" r="9" fill="none" stroke="#1F6F5B" stroke-width="1.8"/><path d="M10 14V6m-3.5 3.5L10 6l3.5 3.5" fill="none" stroke="#1F6F5B" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol></svg><h2 style="margin:0 0 14px">#441 Karte „Neue Version“ (nach #440, BED-01) – Heute und Entwurf (nur hell, erfundene Notizen)</h2><div class="raster"><div class="fall"><h3>Heute (nach #440)</h3><p class="u">Die Karte unten sagt nur, dass es etwas gibt, nicht was.</p><div class="tel"><div class="kopf">Eingang</div><div class="karte"><b>Frau Beispiel</b><span>Rechnung Dezember, bitte bis Freitag</span></div><div class="karte"><b>Herr Muster</b><span>Termin am Montag passt</span></div><div class="karte"><b>Team Probe</b><span>Neue Unterlagen sind da</span></div><div class="leiste"><svg width="20" height="20"><use href="#neu"/></svg><div class="in"><b>Neue Version bereit</b><small>Flieder-Teich → Kerzen-Hütte</small><div class="kn"><button class="knopf zweit">Später</button><button class="knopf">Aktualisieren</button></div></div></div><div class="nav"><i class="an">Eingang</i><i>Vorgänge</i><i>Heute</i><i>Suche</i></div></div></div><div class="fall"><h3>a (Empfehlung) – eine neue Version</h3><p class="u">Ein Satz in der Karte, „Was ist neu“ klappt die Einzelheiten in der Karte auf.</p><div class="tel"><div class="kopf">Eingang</div><div class="karte"><b>Frau Beispiel</b><span>Rechnung Dezember, bitte bis Freitag</span></div><div class="karte"><b>Herr Muster</b><span>Termin am Montag passt</span></div><div class="karte"><b>Team Probe</b><span>Neue Unterlagen sind da</span></div><div class="leiste"><svg width="20" height="20"><use href="#neu"/></svg><div class="in"><b>Neue Version bereit</b><small>Flieder-Teich → Kerzen-Hütte</small><div class="satz">Am Vorgang siehst du jetzt, was vereinbart und was noch offen ist. <span class="link">Was ist neu</span></div><div class="kn"><button class="knopf zweit">Später</button><button class="knopf">Aktualisieren</button></div></div></div><div class="nav"><i class="an">Eingang</i><i>Vorgänge</i><i>Heute</i><i>Suche</i></div></div></div><div class="fall"><h3>a – drei Versionen verpasst, aufgeklappt</h3><p class="u">Alle verpassten Neuerungen, die neueste oben; ab fünf zählt die Karte „und … weitere“.</p><div class="tel"><div class="kopf">Eingang</div><div class="karte"><b>Frau Beispiel</b><span>Rechnung Dezember</span></div><div class="leiste"><svg width="20" height="20"><use href="#neu"/></svg><div class="in"><b>Neue Version bereit</b><small>Flieder-Teich → Kerzen-Hütte</small><div class="satz">3 Neuerungen auf einmal <span class="link">Weniger</span></div><ul class="liste"><li>Am Vorgang siehst du jetzt, was vereinbart und was noch offen ist.<small>Unter „Vereinbart“ stehen Beträge, Termine und Zusagen. Unter „Offen“ steht, worauf noch jemand antworten muss.</small></li><li>Die Suche findet jetzt auch Anhänge nach ihrem Namen.</li><li>Die Web-App verlässt „Ohne Netz“ von selbst, sobald die Verbindung wieder da ist.</li></ul><div class="kn"><button class="knopf zweit">Später</button><button class="knopf">Aktualisieren</button></div></div></div><div class="nav"><i class="an">Eingang</i><i>Vorgänge</i><i>Heute</i><i>Suche</i></div></div></div><div class="fall"><h3>b (Alternative) – Karte bleibt schmal</h3><p class="u">Die Karte zeigt nur den Verweis „Was ist neu“; die Notizen stehen in einem Blatt von unten.</p><div class="tel"><div class="kopf">Eingang</div><div class="karte"><b>Frau Beispiel</b><span>Rechnung Dezember, bitte bis Freitag</span></div><div class="karte"><b>Herr Muster</b><span>Termin am Montag passt</span></div><div class="karte"><b>Team Probe</b><span>Neue Unterlagen sind da</span></div><div class="leiste"><svg width="20" height="20"><use href="#neu"/></svg><div class="in"><b>Neue Version bereit</b><small>Flieder-Teich → Kerzen-Hütte</small><div class="link2">Was ist neu</div><div class="kn"><button class="knopf zweit">Später</button><button class="knopf">Aktualisieren</button></div></div></div><div class="nav"><i class="an">Eingang</i><i>Vorgänge</i><i>Heute</i><i>Suche</i></div></div></div><div class="fall"><h3>b – Blatt, eine Version</h3><p class="u">Nach dem Tipp auf „Was ist neu“.</p><div class="tel"><div class="kopf">Eingang</div><div class="karte"><b>Frau Beispiel</b><span>Rechnung Dezember</span></div><div class="schleier"></div><div class="blatt"><h4>Das ist neu</h4><div class="v"><b>Am Vorgang siehst du jetzt, was vereinbart und was noch offen ist.</b><ul><li>Unter „Vereinbart“ stehen Beträge, Termine und Zusagen.</li><li>Unter „Offen“ steht, worauf noch jemand antworten muss.</li></ul></div><div class="knoepfe"><button class="knopf zweit">Schließen</button><button class="knopf">Aktualisieren</button></div></div></div></div><div class="fall"><h3>b – Blatt, drei Versionen</h3><p class="u">Alle verpassten Neuerungen, je mit Satz und Einzelheiten.</p><div class="tel"><div class="kopf">Eingang</div><div class="karte"><b>Frau Beispiel</b><span>Rechnung Dezember</span></div><div class="schleier"></div><div class="blatt"><h4>Das ist neu</h4><div class="sub">3 Neuerungen auf einmal</div><div class="v"><b>Am Vorgang siehst du jetzt, was vereinbart und was noch offen ist.</b><ul><li>Unter „Vereinbart“ stehen Beträge, Termine und Zusagen.</li><li>Unter „Offen“ steht, worauf noch jemand antworten muss.</li></ul></div><div class="v"><b>Die Suche findet jetzt auch Anhänge nach ihrem Namen.</b></div><div class="v"><b>Die Web-App verlässt „Ohne Netz“ von selbst, sobald die Verbindung wieder da ist.</b></div><div class="knoepfe"><button class="knopf zweit">Schließen</button><button class="knopf">Aktualisieren</button></div></div></div></div></div></body></html>
