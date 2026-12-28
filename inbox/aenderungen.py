@@ -13,9 +13,14 @@ from __future__ import annotations
 import json
 
 # Prüfwert der Hülle ohne diese Liste, beim letzten Eintrag gesetzt (`python -m inbox.aenderungen`).
-HUELLENSTAND = "a41a41e6082f"
+HUELLENSTAND = "8c98186ca487"
 
 EINTRAEGE = (
+    {"nr": 16, "datum": "2026-12-29",
+     "de": {"satz": "Die Seite „People“ lässt sich am Handy nicht mehr zur Seite schieben.",
+            "punkte": ["Lange E-Mail-Adressen brechen in den Karten um, statt die Seite breiter zu machen."]},
+     "en": {"satz": "The “People” page can no longer be dragged sideways on your phone.",
+            "punkte": ["Long email addresses now wrap inside the cards instead of making the page wider."]}},
     {"nr": 15, "datum": "2026-12-28",
      "de": {"satz": "Liste, Unterhaltung und Vorgang zeigen jede Nachricht jetzt als gleiche Karte.",
             "punkte": ["Links steht das Zeichen des Dienstes, oben Name und Zeit, darunter der Text.",
