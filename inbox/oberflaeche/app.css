@@ -990,7 +990,9 @@ ul.eingang .marke.bereit { color: #fff; background: var(--ac); }
 ul.vorgang-liste, ul.vorgang-zeitleiste, ul.vorgang-unterlagen, ul.vorgang-termine { list-style: none; margin: 0; padding: 0; }
 .vorgang-liste a.vorgang-zeile { display: block; margin-top: 9px; padding: 12px 14px; color: var(--ink); text-decoration: none; background: var(--sf); border: 1px solid var(--li); border-radius: 16px; }
 .vorgang-liste a.vorgang-zeile[aria-current="true"] { border: 2px solid var(--ac); padding: 11px 13px; }
-.vorgang-liste .kopf { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0; }
+.vorgang-liste .kopf { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 4px 8px; margin: 0; }
+.vorgang-liste .kopf b { flex: 1 1 10em; min-width: 0; overflow-wrap: anywhere; }
+.vorgang-liste .kopf [class^="marke-"] { flex: 0 1 auto; max-width: 100%; min-width: 0; overflow-wrap: anywhere; }
 .vorgang-liste .nebenzeile { display: block; margin: 3px 0 0; font-size: 14px; color: var(--mu); }
 .vorgang-gruppe { margin-top: 14px; }
 .vorgang-gruppe > h2, .vorgang-gruppe > summary { margin: 0 2px; font-size: 14px; font-weight: 700; color: var(--mu); }
