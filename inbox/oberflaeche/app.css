@@ -741,6 +741,7 @@ a.mehr { display: inline-flex; align-items: center; min-height: 44px; margin-top
 button.link { display: inline; width: auto; min-height: 44px; margin: 0; padding: 0 4px; color: var(--ac); background: none; border: 0; text-decoration: underline; }
 
 .rueckfrage[hidden] { display: none; }
+@media (max-width: 767.98px) { .rueckfrage .knopf { scroll-margin-bottom: calc(110px + env(safe-area-inset-bottom)); } }  /* beim Fokussieren über die Leiste rollen */
 .knopf.rot { color: var(--auf-rot); background: var(--rot); border-color: var(--rot); }
 
 .leer { text-align: center; }

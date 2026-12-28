@@ -312,3 +312,17 @@ async def test_wieder_netz_holt_stand_und_unterseite_nach(dienst, monat):
         await s.evaluate("() => window.dispatchEvent(new Event('online'))")
         assert "angemeldet" in await mit_stand(s, "geraete")
         await s.get_by_role("button", name=t("web.einstellungen.geraet_hinzufuegen")).wait_for()
+
+
+@pytest.mark.parametrize("browser", BROWSER)
+async def test_rueckfrage_steht_ueber_der_leiste(dienst, monat, browser):
+    async with seite(dienst, browser, {"width": 390, "height": 560}, angemeldet=True, pfad="/#/einstellungen/gruppen") as s:
+        schalter = s.locator(".gruppen-zeile", has_text="Familie Sommer").get_by_role("switch")
+        await schalter.wait_for()
+        # Der Schalter steht knapp über der Leiste: die Knöpfe der Rückfrage lägen darunter.
+        await schalter.evaluate("(e) => scrollBy(0, e.getBoundingClientRect().bottom - (document.querySelector('nav').getBoundingClientRect().top - 8))")
+        await schalter.click()
+        nein = s.get_by_role("alertdialog").get_by_role("button", name=t("web.einstellungen.abwahl_nein"))
+        await nein.wait_for()
+        await s.wait_for_timeout(300)
+        assert await nein.evaluate("(e) => e.getBoundingClientRect().bottom <= document.querySelector('nav').getBoundingClientRect().top")
