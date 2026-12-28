@@ -1,0 +1,18 @@
+<!DOCTYPE html>
+<html lang="de"><head><meta charset="utf-8"><title>Entwurf Startfehler (#445)</title>
+<style>
+:root{--bg:#F2F4F0;--sf:#fff;--ink:#1A2521;--mu:#4C5752;--li:#D3D9D0;--ac:#1F6F5B;--auf-ac:#fff;--tint:#E3EFEA;--fehler:#A1260F;--glas:rgba(255,255,255,.74);--linie:rgba(26,37,33,.11);--schatten:0 10px 30px rgba(26,37,33,.16)}
+*{box-sizing:border-box}
+body{margin:0;padding:24px;background:#dfe3dc;font:16px/1.4 system-ui,sans-serif;color:var(--ink);display:flex;gap:28px;justify-content:center}
+.sp{width:300px}.sp h2{font-size:15px;margin:0 0 4px}.sp p.u{font-size:13px;color:var(--mu);margin:0 0 10px;min-height:54px}
+.tel{height:560px;background:var(--bg);border-radius:28px;border:1px solid var(--li);overflow:hidden;position:relative}
+.karte{position:absolute;left:16px;right:16px;top:150px;background:var(--glas);border:1px solid var(--linie);border-radius:18px;box-shadow:var(--schatten);padding:18px;backdrop-filter:blur(14px)}
+.karte b{display:block;font-size:18px;margin-bottom:6px}.karte p{margin:0;color:var(--mu);font-size:15px}
+button{display:block;width:100%;min-height:48px;margin-top:16px;font:inherit;font-weight:600;color:var(--auf-ac);background:var(--ac);border:1px solid var(--ac);border-radius:12px}
+.zeile{display:flex;align-items:center;gap:10px;padding:10px 14px;background:var(--tint);border-bottom:1px solid var(--ac);font-size:14px;padding-top:44px}
+.zeile span{flex:1}.zeile button{width:auto;min-height:36px;margin:0;padding:4px 12px;font-size:14px}
+</style></head><body>
+<div class="sp"><h2>Heute</h2><p class="u">Der Start bricht ab, die Seite bleibt leer. Kein Hinweis, kein Knopf.</p><div class="tel"></div></div>
+<div class="sp"><h2>Entwurf A (Empfehlung)</h2><p class="u">Karte in der Mitte der leeren Seite, bleibt stehen, ein Knopf „Neu laden“ (BED-05).</p><div class="tel"><div class="karte" role="alert"><b>Die Inbox konnte nicht starten.</b><p>Beim Start ist ein Fehler aufgetreten. Lade die Seite neu; hilft das nicht, versuche es später noch einmal.</p><button>Neu laden</button></div></div></div>
+<div class="sp"><h2>Entwurf B (Alternative)</h2><p class="u">Schmale Zeile oben mit Knopf (wie „Ohne Netz“, BED-03); darunter bleibt die Seite leer.</p><div class="tel"><div class="zeile" role="alert"><span><b>Die Inbox konnte nicht starten.</b></span><button>Neu laden</button></div></div></div>
+</body></html>

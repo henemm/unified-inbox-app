@@ -1066,3 +1066,12 @@ ul.vorgang-punkte { list-style: none; margin: 0; padding: 0; }
 /* „Alle abhaken“ oben in der geöffneten Sammelzeile (#448) */
 .alle-abhaken-ort { margin: 10px 0 4px; }
 .alle-abhaken-ort button.knapp { margin: 0; }
+
+/* Startfehler (#445): Karte in der Seitenmitte, bleibt stehen, ein Knopf „Neu laden“ (BED-05) */
+.startfehler {
+  position: fixed; z-index: 100; left: 16px; right: 16px; top: 20vh; max-width: 420px; margin: 0 auto; padding: 18px;
+  color: var(--ink); background: var(--glas); border: 1px solid var(--linie); border-radius: 18px; box-shadow: var(--schatten);
+  -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px);
+}
+.startfehler b { display: block; margin-bottom: 6px; font-size: 18px; }
+.startfehler p { margin: 0; font-size: 15px; color: var(--mu); }

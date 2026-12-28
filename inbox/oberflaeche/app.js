@@ -4716,6 +4716,7 @@ async function starten() {
   versionStarten(t, { eingabe: eingabeOffen });
   if (angemeldet && !ohneNetz) abgleichen();
   frischStarten();
+  window.__startFertig = true;  // Ende des Starts: Der Fänger (startfehler.js, #445) meldet danach nichts mehr
 }
 
 fahrtStarten({ version: document.querySelector('meta[name="huellenversion"]')?.getAttribute('content') || '' });  // Fahrtenschreiber (#444)
