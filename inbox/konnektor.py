@@ -8,7 +8,7 @@ nur in Kopfzeilen, und keine fremde Angabe kann eine Marke oder eine neue Zeile 
 from __future__ import annotations
 
 import unicodedata
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date, timedelta
 from typing import Callable
 
@@ -38,6 +38,12 @@ class Werkzeug:
     beschreibung: str  # Schlüssel im Textkatalog
     schema: dict  # Eingabeschema (JSON Schema, nur flache Angaben)
     ausfuehren: Callable  # (speicher, eingaben, sprache) -> (Text, gelieferte Nummern je Art)
+    nur_lesen: bool = False  # ändert nichts im Speicher; Claude erfährt es als `readOnlyHint` (#480). Ohne Angabe gilt: schreibt.
+
+
+def hinweise(werkzeug: Werkzeug) -> dict:
+    """Die Angaben, die Claude zu einem Werkzeug bekommt: ob es nur liest, nie etwas löscht und nichts außerhalb des Postfachs berührt."""
+    return {"readOnlyHint": werkzeug.nur_lesen, "destructiveHint": False, "idempotentHint": werkzeug.nur_lesen, "openWorldHint": False}
 
 
 # ---- Fremde Inhalte -------------------------------------------------------------------------------------------------
@@ -831,7 +837,11 @@ _BELEGE = {"type": "array", "items": {"type": "integer"}, "minItems": 1, "maxIte
 _BELEGE_ODER_HINWEIS = {"type": "array", "items": {"type": "integer"}, "maxItems": 20}  # leer nur mit Hinweis (#353), das prüft der Speicher
 _NUMMER, _TEXT = {"type": "integer"}, {"type": "string"}
 _AKTE_ART = {"type": "string", "enum": ["person", "vorgang"]}
-WERKZEUGE = {
+_NUR_LESEN = frozenset({
+    "eingang_lesen", "unterhaltung_lesen", "quellen_zustand", "nachricht_lesen", "suchen", "personen_suchen", "person_lesen",
+    "offenes_lesen", "termine_lesen", "ueberblick_lesen", "heute_lesen", "stil_lesen", "antwort_vorbereiten", "korrekturen_lesen",
+    "bewertung_lesen", "akten_liste", "akten_suchen", "akte_lesen", "vorgang_punkte_lesen", "vorgaenge_doppelte_lesen"})
+_ALLE = {
     "eingang_lesen": Werkzeug("konnektor.werkzeug.eingang_lesen", _schema({
         "seit": {"type": "string"}, "kanal": {"type": "string", "enum": [k for k in regeln.KANAELE if k != "kalender"]},
         "art": {"type": "string", "enum": list(regeln.UNTERHALTUNG_ARTEN)}, "nur_wartet_auf_mich": {"type": "boolean"},
@@ -933,6 +943,7 @@ WERKZEUGE = {
         "vorgang_a": _NUMMER, "vorgang_b": _NUMMER, "text": _TEXT, "belege": _BELEGE}, ("vorgang_a", "vorgang_b", "text", "belege")),
         vorgang_zusammenlegen_vorschlagen),
 }
+WERKZEUGE = {name: replace(w, nur_lesen=name in _NUR_LESEN) for name, w in _ALLE.items()}
 
 
 # ---- Protokoll ------------------------------------------------------------------------------------------------------
@@ -987,7 +998,7 @@ def bearbeiten(speicher: Speicher, zugang: int | None, nachricht, sprache: str, 
     elif methode == "ping":
         ergebnis = {}
     elif methode == "tools/list":
-        ergebnis = {"tools": [{"name": name, "description": texte.text(sprache, w.beschreibung), "inputSchema": w.schema}
+        ergebnis = {"tools": [{"name": name, "description": texte.text(sprache, w.beschreibung), "inputSchema": w.schema, "annotations": hinweise(w)}
                               for name, w in werkzeuge.items()]}
     elif methode == "tools/call":
         ergebnis = _aufrufen(speicher, zugang, params, sprache, werkzeuge)

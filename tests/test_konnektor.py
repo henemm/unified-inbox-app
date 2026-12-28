@@ -197,6 +197,25 @@ async def test_initialize_mit_anweisung_und_werkzeugliste(dienst, zugang):
     assert englisch[0]["description"] == texte.text("en", konnektor.WERKZEUGE["eingang_lesen"].beschreibung)
 
 
+# ---- Jedes Werkzeug sagt, ob es nur liest (#480) -----------------------------------------------------------------------
+
+NUR_LESEN = {"eingang_lesen", "unterhaltung_lesen", "quellen_zustand", "nachricht_lesen", "suchen", "personen_suchen", "person_lesen",
+             "offenes_lesen", "termine_lesen", "ueberblick_lesen", "heute_lesen", "stil_lesen", "antwort_vorbereiten", "korrekturen_lesen",
+             "bewertung_lesen", "akten_liste", "akten_suchen", "akte_lesen", "vorgang_punkte_lesen", "vorgaenge_doppelte_lesen"}
+
+
+async def test_jedes_werkzeug_sagt_ob_es_nur_liest(dienst, zugang):
+    _, _, schluessel = zugang
+    werkzeuge = (await rpc(dienst, schluessel, "tools/list"))["result"]["tools"]
+    assert len(werkzeuge) > len(NUR_LESEN)
+    for w in werkzeuge:  # jedes trägt die Angabe, keines nur gelegentlich
+        assert isinstance(w["annotations"]["readOnlyHint"], bool), w["name"]
+        assert w["annotations"]["destructiveHint"] is False and w["annotations"]["openWorldHint"] is False, w["name"]
+        assert w["annotations"]["idempotentHint"] == w["annotations"]["readOnlyHint"], w["name"]
+    assert {w["name"] for w in werkzeuge if w["annotations"]["readOnlyHint"]} == NUR_LESEN
+    assert NUR_LESEN <= {w["name"] for w in werkzeuge}
+
+
 async def test_unbekannte_methode_und_falsche_eingaben(dienst, zugang):
     speicher, nummer, schluessel = zugang
     assert (await rpc(dienst, schluessel, "resources/list"))["error"]["code"] == -32601

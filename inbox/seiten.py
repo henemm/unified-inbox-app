@@ -36,18 +36,20 @@ DATEIEN = {"/": ("index.html", "text/html"), "/app.js": ("app.js", "text/javascr
            "/vorrat.js": ("vorrat.js", "text/javascript"),
            "/startfehler.js": ("startfehler.js", "text/javascript"),
            "/symbol-192.png": ("symbol-192.png", "image/png"),
-           "/symbol-512.png": ("symbol-512.png", "image/png"), "/symbol-apple.png": ("symbol-apple.png", "image/png"),
+           "/symbol-512.png": ("symbol-512.png", "image/png"), "/symbol-maske-512.png": ("symbol-maske-512.png", "image/png"),
+           "/symbol-apple.png": ("symbol-apple.png", "image/png"),
            "/robots.txt": (None, "text/plain")}
 # Die Hülle in fester Reihenfolge: daraus kommen Version und Cache-Liste des Workers.
 HUELLE = ("/", "/app.js", "/hinweise.js", "/version.js", "/installieren.js", "/fahrtenschreiber.js", "/vorrat.js", "/startfehler.js", "/app.css", MANIFEST, "/symbol-192.png",
-          "/symbol-512.png", "/symbol-apple.png")
+          "/symbol-512.png", "/symbol-maske-512.png", "/symbol-apple.png")
 ROBOTS = "User-agent: *\nDisallow: /\n"
 # Texte auf Deutsch (Sprache der Instanz-Vorgabe), ohne Adresse der Instanz.
 MANIFEST_INHALT = {
-    "name": "Eingang", "short_name": "Eingang", "lang": "de", "display": "standalone", "start_url": "/", "scope": "/",
+    "id": "/", "name": "Eingang", "short_name": "Eingang", "lang": "de", "display": "standalone", "start_url": "/", "scope": "/",
     "background_color": "#F2F4F0", "theme_color": FARBE,
-    "icons": [{"src": f"/symbol-{g}.png", "sizes": f"{g}x{g}", "type": "image/png", "purpose": zweck}
-              for g in (192, 512) for zweck in ("any", "maskable")],
+    # Das maskierbare Symbol ist eine eigene, randlose Datei: Das Motiv liegt im sicheren Bereich (Kreis, 80 % der Breite).
+    "icons": [{"src": f"/symbol-{g}.png", "sizes": f"{g}x{g}", "type": "image/png", "purpose": "any"} for g in (192, 512)]
+             + [{"src": "/symbol-maske-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}],
 }
 # Ohne Sitzung erreichbar, nur GET.
 OFFEN = (*DATEIEN, MANIFEST, WORKER, TEXTE)
