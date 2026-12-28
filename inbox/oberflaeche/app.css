@@ -911,6 +911,7 @@ ul.eingang .marke.du { color: #8A4B08; background: #FBEFD9; }
 ul.eingang .marke.ok { color: #1F6F5B; background: #E3EFEA; }
 ul.eingang .marke.vorgang, .meta .marke.vorgang { color: var(--ac); background: none; border: 1px solid var(--ac); }
 .meta .marke.vorgang { display: inline-block; padding: 1px 9px; font-size: 13px; font-weight: 600; border-radius: 99px; }
+a.marke.vorgang { padding: 5px 11px; text-decoration: none; }  /* Link (#535): Tippfläche größer, kein Unterstrich */
 @media (prefers-color-scheme: dark) {
   ul.eingang .marke.frist { color: #FFD2C8; background: #4A1A10; }
   ul.eingang .marke.du { color: #F5C98A; background: #3A2C14; }
