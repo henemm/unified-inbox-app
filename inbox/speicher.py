@@ -7646,11 +7646,12 @@ class Speicher:
         return ({"unterhaltung": z["unterhaltung_id"], "nachricht": z["id"]},
                 {"kanal": z["kanal"], "von": von, "zeit": z["zeit"], "eigene": z["richtung"] == "ausgehend"})
 
-    def heute_dran(self, tag: str | None = None, jetzt: str | None = None) -> dict:
+    def heute_dran(self, tag: str | None = None, jetzt: str | None = None, fuer_claude: bool = False) -> dict:
         """Die Karte „Heute dran“ oben in der Inbox (#576), bei jedem Aufruf aus dem aktuellen Stand berechnet, nur für den Betreiber:
         erst Fristen der Vorgänge (heute oder überfällig, überfällige zuerst), dann Zusagen mit Datum heute oder früher, dann der nächste
         Termin von heute (laufend oder noch bevorstehend, nicht ganztägig). Jede Zeile: {art, text, stufe (ueberfaellig|heute|termin),
         ziel, beleg}. `anzahl` nennt alle Zeilen. Ohne Anlass: keine Zeilen."""
+        self._nicht_fuer_claude(fuer_claude)
         jetzt = _jetzt() if jetzt is None else regeln.zeitpunkt_lesen(jetzt)
         if tag is None:
             tag = datetime.fromisoformat(jetzt[:-1] + "+00:00").astimezone(self.zeitzone).date().isoformat()
