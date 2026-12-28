@@ -174,7 +174,7 @@ Je Regel der Schritt, der sie baut, und ob er gebaut ist. Stand 28.12.2026; die 
 | 9 Vereinbart und Offen | #573 | „N Belege“ und ⋯ je Zeile; Abschnitte „Unterlagen“ und „Termine“ unter „Offen“ | nein |
 | 10 Frage an Claude | #565 | Die Frage an Claude als eine Zeile | nein |
 | 11 Zeitleiste als Chat | #574 | Chat im Vorgang aus Originalnachrichten, „Zeitleiste · N Nachrichten“, „ältere zeigen“, Tipp mit „Gehört nicht dazu“ | nein |
-| Filter | in #550 bzw. eigenem Ticket | Filter hinter dem Filter-Knopf | nein (Ticket noch zu klären) |
+| Filter | #584 (nach Schritt 3, #550) | Filter hinter dem Filter-Knopf | nein |
 | Heute dran | #576 | Karte „Heute dran“ (PR #578) | nein |
 
 Reihenfolge der Schritte: 1 → 2 → 3, 4, 5 → 6 → 7 → 8 → 9, 10 → 11. Höchstens zwei Schritte zugleich, weil alle dieselbe Datei der Web-App ändern.
@@ -189,7 +189,7 @@ Das Bedienkonzept (`docs/pwa-standard.md`) gilt für alles, was dieses Dokument 
 - **BED-13 Handlungen an einem Eintrag:** häufige Handlungen sichtbar, seltene hinter ⋯ – passt zu Erledigt/Später sichtbar und Ändern, „Stimmt nicht“, Frühere Fassungen hinter ⋯.
 - **BED-14 Einzelheiten:** Handy eigene Ansicht mit „Zurück“, Rechner neben der Liste – passt zu Liste, Unterhaltung und Vorgang.
 - **BED-10 Navigation:** die Leiste unten (Inbox, Vorgänge, Meets, People, Suche) und am Rechner die Seitenleiste mit Setup gelten wie dort beschrieben.
-- **Widerspruch BED-11 (Suche und Filter):** BED-11 stellt Filter „als Feld über der Liste“; dieses Dokument legt die Filter hinter einen Filter-Knopf oben rechts. Es gilt dieses Dokument (Entscheidung des Betreibers vom 28.12.2026 im Gesamtkonzept #566); die Suche über alles bleibt ein eigener Bereich nach BED-11. Die Kopie `docs/pwa-standard.md` ändert dieses Repo nicht; die Abweichung ist an henemm-infra zu melden.
+- **Widerspruch BED-11 (Suche und Filter):** BED-11 stellt Filter „als Feld über der Liste“; dieses Dokument legt die Filter hinter einen Filter-Knopf oben rechts. Es gilt dieses Dokument (Entscheidung des Betreibers vom 28.12.2026 im Gesamtkonzept #566); die Suche über alles bleibt ein eigener Bereich nach BED-11. Die Abweichung ist als Ausnahme in `docs/pwa-standard.json` eingetragen; an henemm-infra#1022 gemeldet. Die Kopie `docs/pwa-standard.md` bleibt unverändert.
 - **BED-08 Kopfzeile:** „Suche, Filter und Ansichtswahl stehen bei der Liste“ – der Filter-Knopf sitzt oben rechts an der Liste und bleibt damit im Sinne von BED-08.
 
 ## Änderungsverzeichnis
@@ -198,4 +198,4 @@ Das Bedienkonzept (`docs/pwa-standard.md`) gilt für alles, was dieses Dokument 
 |---|---|---|
 | 2026-12-28 | #566, #527, #534 | Gültiges Design festgelegt (Regeln und Bilder); Zusatzentscheidungen: Filter hinter Filter-Knopf, „Unterlagen“ und „Termine“ unter „Offen“, „Angelegt …“ im ⋯, „Ich warte auf Antwort“ im ⋯ von „Stand heute“, E-Mail-Betreff fett |
 | 2026-12-28 | #576 | Karte „Heute dran“, Variante A („N weitere zeigen“), ersetzt die Überblick-Karte vom Morgen |
-| 2026-12-28 | #580 | Zusammenführung in dieses Dokument |
+| 2026-12-28 | #580 | Zusammenführung in dieses Dokument; BED-11 als Ausnahme in `docs/pwa-standard.json` eingetragen |
