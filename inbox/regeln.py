@@ -560,6 +560,26 @@ def namenstreffer(a: str, b: str) -> str:
     return "aehnlich" if min(len(x), len(y)) >= 2 and (x <= y or y <= x) else ""
 
 
+_ANREDE_TITEL = {"herr", "frau", "mr", "mrs", "ms"}
+
+
+def vorname(name) -> str | None:
+    """Der Vorname, mit dem man eine Person anspricht, die man duzt (#534): das erste Wort ohne Titel („Dr. Ida Brandt“ →
+    „Ida“), ein Bindestrich-Vorname ganz, bei „Nachname, Vorname“ das Wort nach dem Komma, ein einzelnes Wort („Papa“) so,
+    wie es ist. None, wenn der Name keinen hergibt: leer, eine Adresse, eine Nummer, nur Anrede und Nachname („Herr Albrecht“)."""
+    if not isinstance(name, str) or "@" in name:
+        return None
+    nachname, komma, rest = name.partition(",")
+    woerter = [w.strip(",") for w in (rest if komma and rest.strip() else nachname).split()]
+    if any(w.strip(".").casefold() in _ANREDE_TITEL for w in woerter):
+        return None
+    woerter = [w for w in woerter if w and not all(t.strip(".") in _TITEL for t in w.casefold().split("-"))]
+    # Ein Vorname beginnt mit einem Buchstaben und ist kein Anfangsbuchstabe („A.“); „3M“ oder „+49 …“ geben keinen her.
+    if not woerter or not woerter[0][0].isalpha() or len(woerter[0].rstrip(".")) < 2:
+        return None
+    return woerter[0]
+
+
 def namenswoerter(schluessel: str) -> frozenset[str]:
     """Die Wörter eines Namensschlüssels, wie `namenstreffer` sie vergleicht („ue“ wie „ü“). Zwei Schlüssel, die zueinander
     passen, teilen immer mindestens eines davon."""

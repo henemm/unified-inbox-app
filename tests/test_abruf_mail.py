@@ -124,7 +124,7 @@ async def test_das_beispiel_postfach_im_speicher(speicher, konto, server):
     assert sorted(b["wert"] for b in u["beteiligte"]) == [beispiel.JONAS_MAIL, beispiel.MEHMET_MAIL]
     assert n[0]["anhaenge"] == [{"name": "Angebot-Dachstuhl.pdf", "art": "application/pdf", "groesse": 3900}]
     assert n[0]["von"] == {"art": "mail", "wert": beispiel.JONAS_MAIL, "name": "Jonas Albrecht", "eigen": False,
-                           "person": {"id": n[0]["von"]["person"]["id"], "name": "Jonas Albrecht"}}  # Paket 3: aus dem Absender wird eine Person
+                           "person": {"id": n[0]["von"]["person"]["id"], "name": "Jonas Albrecht", "rufname": None}}  # Paket 3: aus dem Absender wird eine Person
     # Aus Rundschreiben und automatischen Absendern entsteht keine Person.
     assert sorted(p["name"] for p in speicher.personen()) == ["Ida Sommer", "Jonas Albrecht", "Mehmet Yilmaz", "Paket-Zustellung"]
     assert [(e["wert"], e["rolle"]) for e in n[3]["an"]] == [(beispiel.JONAS_MAIL, "an"), (beispiel.MEHMET_MAIL, "kopie")]

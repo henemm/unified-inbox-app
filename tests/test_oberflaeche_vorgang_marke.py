@@ -46,6 +46,8 @@ async def test_tipp_auf_vorgangs_marke_oeffnet_den_vorgang_und_zurueck_fuehrt_in
 
     async with seite(dienst, browser, groesse, angemeldet=True, pfad="/", worker=False) as s:
         await s.route("**/api/eingang/bereiche*", bereiche)
+        # Die Seite hat die Bereiche schon beim Öffnen geholt, oft bevor `route` stand; erst das Neuladen geht sicher hindurch.
+        await s.reload()
         await s.goto(s.url.split("#")[0] + "#/eingang")
         await eingang(s)
         zeile = s.locator(ZEILEN).filter(has=s.locator(f'a[href="#/unterhaltung/{ziel}"]'))
