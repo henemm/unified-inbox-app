@@ -209,3 +209,34 @@ async def test_worker_zeigt_die_mitteilung_und_der_tipp_oeffnet_die_app(dienst):
             await asyncio.sleep(0.05)
         assert await s.evaluate(abruf) == []
         assert len(s.context.pages) == 1  # kein zweites Fenster
+
+
+@pytest.mark.parametrize("anlass,ziel", [("ueberblick", "#/ueberblick"), ("person", "#/eingang"), ("quelle", "#/einstellungen"), ("probe", "#/einstellungen")])
+async def test_tipp_auf_die_mitteilung_fuehrt_zur_passenden_stelle(dienst, anlass, ziel):  # #479, PWA-18
+    adresse, _, _, _ = dienst
+    async with einstellungen(dienst, Abo(), recht=True) as s:
+        await schalter(s).click()
+        await s.wait_for_function("() => document.querySelector('.mitteilung-karte [role=switch]').getAttribute('aria-checked') === 'true'")
+        cdp = await s.context.new_cdp_session(s)
+        kennungen: list[str] = []
+        cdp.on("ServiceWorker.workerRegistrationUpdated", lambda e: kennungen.extend(r["registrationId"] for r in e["registrations"]))
+        await cdp.send("ServiceWorker.enable")
+        for _ in range(40):
+            if kennungen:
+                break
+            await asyncio.sleep(0.05)
+        await cdp.send("ServiceWorker.deliverPushMessage", {"origin": adresse, "registrationId": kennungen[0], "data": '{"anlass":"%s"}' % anlass})
+        await asyncio.sleep(1)
+        abruf = "navigator.serviceWorker.ready.then((r) => r.getNotifications()).then((l) => l.length)"
+        for _ in range(60):
+            if await s.evaluate(abruf):
+                break
+            await asyncio.sleep(0.05)
+        await s.evaluate("() => { location.hash = '#/suche'; }")  # woanders in der App
+        worker = next(w for w in s.context.service_workers)
+        await worker.evaluate("""async () => {
+          const r = await self.registration.getNotifications();
+          self.dispatchEvent(new NotificationEvent('notificationclick', { notification: r[0] }));
+        }""")
+        await s.wait_for_function("(z) => location.hash === z", arg=ziel, timeout=5000)
+        assert len(s.context.pages) == 1
