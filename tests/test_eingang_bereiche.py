@@ -334,3 +334,32 @@ async def test_route_zeigt_den_abschnitt_spaeter(dienst, zurueckgestellt):  # AC
     antwort = await lesen(dienst, "/api/eingang/bereiche?anzahl=50")
     assert antwort["spaeter"]["zahl"] == 2 and _ids(antwort["spaeter"]["unterhaltungen"]) == [f["rundbrief"], f["wartet"]]
     assert antwort == speicher.bereiche(anzahl=50)
+
+
+async def test_route_rechnet_im_nebenfaden_auf_der_lesekopie(aiohttp_client, tmp_path, monkeypatch):  # #490
+    """#490: Die Bereiche brauchten an der Instanz 0,7–0,9 s am Stück; so lange antwortete der Dienst niemandem. Jetzt rechnet sie
+    ein Nebenfaden auf einer eigenen Lesekopie (wie der Vorrat seit #414), die nichts schreiben kann. Was der Dienst gerade
+    geschrieben hat, steht schon drin, und das Ergebnis ist dasselbe wie im Speicher selbst."""
+    import threading
+
+    from inbox.speicher import Speicher
+    speicher = Speicher(str(tmp_path / "t.sqlite"))
+    mail = speicher.konto_anlegen({"kanal": "mail", "kurzname": "mail-test", "bezeichnung": "Mail Test"})["id"]
+    speicher.eigene_kennung_anlegen({"art": "mail", "wert": ICH[1], "name": ICH[0]})
+    aufrufe, echt = [], Speicher.bereiche
+
+    def bereiche(selbst, *a, **k):
+        aufrufe.append((selbst is speicher, threading.current_thread() is threading.main_thread(),
+                        selbst.db.execute("PRAGMA query_only").fetchone()[0]))
+        return echt(selbst, *a, **k)
+    monkeypatch.setattr(Speicher, "bereiche", bereiche)
+    dienst = await aiohttp_client(app_bauen(Einstellungen(daten=str(tmp_path / "t.sqlite"), schluessel=SCHLUESSEL), speicher))
+    try:
+        assert _ids((await lesen(dienst, "/api/eingang/bereiche?anzahl=50"))["wartet"]["unterhaltungen"]) == []
+        neu = _mail(speicher, mail, "angebot", JONAS, "Angebot Dachstuhl", "direkt", _vor(days=3))
+        antwort = await lesen(dienst, "/api/eingang/bereiche?anzahl=50")
+        assert _ids(antwort["wartet"]["unterhaltungen"]) == [neu]
+        assert aufrufe == [(False, False, 1)] * 2
+        assert _einteilung(antwort) == _einteilung(speicher.bereiche(anzahl=50))
+    finally:
+        await dienst.close()

@@ -20,7 +20,7 @@ from datetime import datetime
 
 from aiohttp import web
 
-from . import abruf_beeper, abruf_kalender, abruf_linkedin, abruf_mail, annahme_imessage, frage, geraeteprotokoll, konnektor, langsam, nachschlagen, notiz_job, oauth, parallel_job, regeln, seiten, senden, texte, vorrat
+from . import abruf_beeper, abruf_kalender, abruf_linkedin, abruf_mail, annahme_imessage, frage, geraeteprotokoll, konnektor, langsam, lesefaden, nachschlagen, notiz_job, oauth, parallel_job, regeln, seiten, senden, texte, vorrat
 from .anmeldung import Anmeldung
 from .bremse import HAEUFUNG_FEHLER, HAEUFUNG_FENSTER, Bremse, Haeufung, herkunft, kurzwert
 from .einstellungen import Einstellungen
@@ -30,6 +30,7 @@ from .speicher import Speicher
 
 SPEICHER = web.AppKey("speicher", Speicher)
 VORRAT = web.AppKey("vorrat", vorrat.Rechner)  # rechnet den Vorrat außerhalb der Anfrage-Schleife (#414)
+LESEN = web.AppKey("lesen", lesefaden.Lesefaden)  # lange lesende Abrufe außerhalb der Anfrage-Schleife (#490)
 EINSTELLUNGEN = web.AppKey("einstellungen", Einstellungen)
 ANMELDUNG = web.AppKey("anmeldung", Anmeldung)
 MITTEILUNGEN = web.AppKey("mitteilungen", Mitteilungen)  # Web-Push auf dem Gerät (#26)
@@ -283,7 +284,8 @@ def _eingang_filter(angaben: dict) -> dict:
 async def eingang_bereiche(anfrage: web.Request) -> web.Response:
     """Der Eingang in Bereichen (#191): je Bereich Zahl und ein Abschnitt, dazu die Fehlerzeilen; Filter wie beim Eingang."""
     angaben = _angaben(anfrage, {"anzahl", "kanal", "tage"})
-    return _antwort(anfrage.app[SPEICHER].bereiche(**_abschnitt(angaben), **_eingang_filter(angaben)))
+    abschnitt, filter_ = _abschnitt(angaben), _eingang_filter(angaben)
+    return _antwort(await anfrage.app[LESEN].lesen(lambda s: s.bereiche(**abschnitt, **filter_)))  # im Nebenfaden (#490)
 
 
 async def eingang_kurzfassung(anfrage: web.Request) -> web.Response:
@@ -1385,6 +1387,7 @@ def app_bauen(einstellungen: Einstellungen, speicher: Speicher | None = None, ve
                                                     eigene_domaenen=einstellungen.eigene_domaenen,
                                                     buchungstitel=einstellungen.buchungstitel)
     app[VORRAT] = vorrat.Rechner(speicher)
+    app[LESEN] = lesefaden.Lesefaden(speicher)
     app[SUCHE] = internetsuche or nachschlagen.suche_claude(einstellungen)
     app[NACHSCHLAGEN_LAEUFT] = set()
     app[FRAGEN] = frage.Zugaenge()
@@ -1437,6 +1440,7 @@ def app_bauen(einstellungen: Einstellungen, speicher: Speicher | None = None, ve
             abruf.cancel()
         await asyncio.gather(*abrufe, return_exceptions=True)
         await app[VORRAT].schliessen()
+        await app[LESEN].schliessen()
         app[SPEICHER].schliessen()
 
     app.on_startup.append(starten)

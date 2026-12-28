@@ -13,16 +13,22 @@ from __future__ import annotations
 import json
 
 # Prüfwert der Hülle ohne diese Liste, beim letzten Eintrag gesetzt (`python -m inbox.aenderungen`).
-HUELLENSTAND = "56cab71f4243"
+HUELLENSTAND = "c9a89a3a5fab"
 
 EINTRAEGE = (
-    {"nr": 8, "datum": "2026-12-28",
+    {"nr": 10, "datum": "2026-12-28",
      "de": {"satz": "Die App zeigt dir, wie sie auf den Startbildschirm kommt.",
             "punkte": ["Auf dem Handy erscheint einmal ein kurzer Hinweis mit den Schritten für iPhone und Android.",
                        "Die Anleitung steht danach unter „Setup“, Zeile „Als App installieren“."]},
      "en": {"satz": "The app now shows you how to put it on your home screen.",
             "punkte": ["On your phone, a short hint with the steps for iPhone and Android appears once.",
                        "Afterwards the steps stay under “Setup”, row “Install as an app”."]}},
+    {"nr": 9, "datum": "2026-12-28",
+     "de": {"satz": "In der Vorgangsliste brechen lange Titel und Kennzeichen jetzt um und bleiben lesbar.", "punkte": []},
+     "en": {"satz": "In the case list, long titles and labels now wrap and stay readable.", "punkte": []}},
+    {"nr": 8, "datum": "2026-12-28",
+     "de": {"satz": "Beim Tippen auf dem iPhone bleiben Feld und „Speichern“ über der Tastatur sichtbar.", "punkte": []},
+     "en": {"satz": "When typing on the iPhone, the field and “Save” stay visible above the keyboard.", "punkte": []}},
     {"nr": 7, "datum": "2026-12-28",
      "de": {"satz": "Setup ist jetzt eine kurze Übersicht: Jede Zeile zeigt den Stand, ein Tipp öffnet die Einzelheiten.",
             "punkte": ["Eine gestörte Quelle steht oben, in Rot und mit dem Grund.",

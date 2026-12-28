@@ -2,8 +2,10 @@
 AC-9, AC-10 und AC-12, dazu AC-1 und AC-8 über die Oberfläche). Nur Chromium; das Abo und die Erlaubnis des Browsers sind
 gestubbt, der Versand ist ausgetauscht (kein Push-Dienst, kein Netz). Alle Daten erfunden."""
 import asyncio
+import re
 import socket
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 import pytest
 from aiohttp import web
@@ -64,11 +66,13 @@ def monat(speicher):
 
 
 @asynccontextmanager
-async def einstellungen(dienst, abo: Abo, erlaubnis="default", nachfrage="granted", agent=None, recht=False):
-    """Chromium mit Sitzung, gestubbtem Abo und Erlaubnis; `recht` gibt dem Worker die echte Erlaubnis zum Anzeigen."""
+async def einstellungen(dienst, abo: Abo, erlaubnis="default", nachfrage="granted", agent=None, worker=False):
+    """Chromium mit Sitzung, gestubbtem Abo und Erlaubnis; `worker` nimmt das volle Chromium, in dem der Service Worker
+    Push-Nachrichten bekommt. Echte Erlaubnis zum Anzeigen bekommt der Browser nie (#559): Eine Mitteilung des Workers
+    landete sonst in der Mitteilungszentrale des Rechners, auf dem der Test läuft. Angezeigt wird nur im Ersatz (`worker_ersatz`)."""
     adresse, anmeldung, _, _ = dienst
     try:
-        b = await browser_holen("chromium", **({"channel": "chromium"} if recht else {}))
+        b = await browser_holen("chromium", **({"channel": "chromium"} if worker else {}))
     except Exception as f:  # noqa: BLE001
         import os
         if os.environ.get("CI") or not browser_nicht_installiert(f):
@@ -79,8 +83,6 @@ async def einstellungen(dienst, abo: Abo, erlaubnis="default", nachfrage="grante
     try:
         await kontext.add_cookies([{"name": SITZUNG, "value": sitzung_direkt(adresse, anmeldung), "domain": "localhost",
                                     "path": "/", "secure": True, "httpOnly": True, "sameSite": "Strict"}])
-        if recht:
-            await kontext.grant_permissions(["notifications"], origin=adresse)
         await kontext.add_init_script(f"{STUB}({{abo: {{endpoint: {abo.endpoint!r}, keys: {{p256dh: {abo.p256dh!r}, auth: {abo.auth!r}}}}}, "
                                       f"erlaubnis: {erlaubnis!r}, nachfrage: {nachfrage!r}}});")
         s = await kontext.new_page()
@@ -89,6 +91,60 @@ async def einstellungen(dienst, abo: Abo, erlaubnis="default", nachfrage="grante
         yield s
     finally:
         await kontext.close()
+
+
+# Ersatz im Service Worker (#559): showNotification hält Titel und Optionen fest, statt eine echte Mitteilung zu zeigen;
+# getNotifications liefert das Festgehaltene, close() nimmt es weg. So prüfen die Tests Titel, Text und Tipp-Ziel, ohne dass auf
+# dem Rechner je eine Mitteilung erscheint. Ohne Erlaubnis (siehe `einstellungen`) schlüge ein echter Aufruf ohnehin fehl.
+WORKER_ERSATZ = """() => {
+  const liste = [];
+  self.__mitteilungen = liste;
+  const zeigen = async function (title, optionen = {}) {
+    const n = { title, body: optionen.body || '', data: optionen.data, tag: optionen.tag || '',
+      close() { const i = liste.indexOf(n); if (i >= 0) liste.splice(i, 1); } };
+    liste.push(n);
+  };
+  const holen = async function () { return liste.slice(); };
+  ServiceWorkerRegistration.prototype.showNotification = zeigen;
+  ServiceWorkerRegistration.prototype.getNotifications = holen;
+  self.registration.showNotification = zeigen;
+  self.registration.getNotifications = holen;
+  return true;
+}"""
+
+# Tipp auf die festgehaltene Mitteilung: dasselbe, was der Browser beim Tipp schickt, als Ereignis mit Mitteilung und waitUntil.
+WORKER_TIPP = """async () => {
+  const n = self.__mitteilungen[0];
+  const e = new Event('notificationclick');
+  const warten = [];
+  Object.defineProperty(e, 'notification', { value: n });
+  e.waitUntil = (p) => warten.push(p);
+  self.dispatchEvent(e);
+  await Promise.allSettled(warten);
+}"""
+
+
+async def worker_ersatz(s):
+    """Der Service Worker der Seite, mit dem Ersatz für Mitteilungen; wartet, bis er läuft."""
+    for _ in range(100):
+        if s.context.service_workers:
+            break
+        await asyncio.sleep(0.05)
+    worker = s.context.service_workers[0]
+    # Vor allem anderen: Der Worker darf keine echte Erlaubnis haben, sonst bricht der Test ab, bevor eine Push-Nachricht kommt.
+    assert await worker.evaluate("() => Notification.permission") != "granted"
+    assert await worker.evaluate(WORKER_ERSATZ)
+    return worker
+
+
+async def angezeigt(worker) -> list:
+    """[Titel, Text] jeder Mitteilung, die der Worker angezeigt hätte."""
+    for _ in range(100):
+        liste = await worker.evaluate("() => self.__mitteilungen.map((n) => [n.title, n.body])")
+        if liste:
+            return liste
+        await asyncio.sleep(0.05)
+    return []
 
 
 def schalter(s):
@@ -175,68 +231,53 @@ async def test_iphone_ohne_home_bildschirm_zeigt_nur_die_erklaerung(dienst):  # 
 
 async def test_worker_zeigt_die_mitteilung_und_der_tipp_oeffnet_die_app(dienst):  # AC-9
     adresse, _, _, _ = dienst
-    async with einstellungen(dienst, Abo(), recht=True) as s:
+    async with einstellungen(dienst, Abo(), worker=True) as s:
         await schalter(s).click()
         await s.wait_for_function("() => document.querySelector('.mitteilung-karte [role=switch]').getAttribute('aria-checked') === 'true'")
-        cdp = await s.context.new_cdp_session(s)
-        kennungen: list[str] = []
-        cdp.on("ServiceWorker.workerRegistrationUpdated", lambda e: kennungen.extend(r["registrationId"] for r in e["registrations"]))
-        await cdp.send("ServiceWorker.enable")
-        for _ in range(40):
-            if kennungen:
-                break
-            await asyncio.sleep(0.05)
-        assert kennungen
-        await cdp.send("ServiceWorker.deliverPushMessage", {"origin": adresse, "registrationId": kennungen[0], "data": '{"anlass":"probe"}'})
-        # Chromium gleicht getNotifications() mit den angezeigten Mitteilungen ab und verwirft eine, die gerade erst entsteht;
-        # deshalb erst nach einer Pause nachsehen.
-        await asyncio.sleep(1)
-        abruf = "navigator.serviceWorker.ready.then((r) => r.getNotifications()).then((l) => l.map((n) => [n.title, n.body]))"
-        for _ in range(60):
-            if await s.evaluate(abruf):
-                break
-            await asyncio.sleep(0.05)
-        assert await s.evaluate(abruf) == [[t("web.mitteilung.app"), t("web.hinweis.mitteilung.probe")]]
+        worker = await worker_ersatz(s)
+        await push(s, adresse, '{"anlass":"probe"}')
+        assert await angezeigt(worker) == [[t("web.mitteilung.app"), t("web.hinweis.mitteilung.probe")]]
         # Tipp darauf: der Worker erhält `notificationclick`; das offene Fenster wird fokussiert, die Mitteilung geschlossen.
-        worker = next(w for w in s.context.service_workers)
-        await worker.evaluate("""async () => {
-          const r = await self.registration.getNotifications();
-          self.dispatchEvent(new NotificationEvent('notificationclick', { notification: r[0] }));
-        }""")
-        for _ in range(60):
-            if not await s.evaluate(abruf):
-                break
-            await asyncio.sleep(0.05)
-        assert await s.evaluate(abruf) == []
+        await worker.evaluate(WORKER_TIPP)
+        assert await worker.evaluate("() => self.__mitteilungen.length") == 0
         assert len(s.context.pages) == 1  # kein zweites Fenster
+
+
+async def push(s, adresse: str, daten: str) -> None:
+    """Schickt dem Service Worker eine Push-Nachricht wie der Push-Dienst (über die Entwicklerschnittstelle von Chromium)."""
+    cdp = await s.context.new_cdp_session(s)
+    kennungen: list[str] = []
+    cdp.on("ServiceWorker.workerRegistrationUpdated", lambda e: kennungen.extend(r["registrationId"] for r in e["registrations"]))
+    await cdp.send("ServiceWorker.enable")
+    for _ in range(40):
+        if kennungen:
+            break
+        await asyncio.sleep(0.05)
+    assert kennungen
+    await cdp.send("ServiceWorker.deliverPushMessage", {"origin": adresse, "registrationId": kennungen[0], "data": daten})
 
 
 @pytest.mark.parametrize("anlass,ziel", [("ueberblick", "#/ueberblick"), ("person", "#/eingang"), ("quelle", "#/einstellungen/quellen"), ("probe", "#/einstellungen/mitteilungen")])
 async def test_tipp_auf_die_mitteilung_fuehrt_zur_passenden_stelle(dienst, anlass, ziel):  # #479, PWA-18
     adresse, _, _, _ = dienst
-    async with einstellungen(dienst, Abo(), recht=True) as s:
+    async with einstellungen(dienst, Abo(), worker=True) as s:
         await schalter(s).click()
         await s.wait_for_function("() => document.querySelector('.mitteilung-karte [role=switch]').getAttribute('aria-checked') === 'true'")
-        cdp = await s.context.new_cdp_session(s)
-        kennungen: list[str] = []
-        cdp.on("ServiceWorker.workerRegistrationUpdated", lambda e: kennungen.extend(r["registrationId"] for r in e["registrations"]))
-        await cdp.send("ServiceWorker.enable")
-        for _ in range(40):
-            if kennungen:
-                break
-            await asyncio.sleep(0.05)
-        await cdp.send("ServiceWorker.deliverPushMessage", {"origin": adresse, "registrationId": kennungen[0], "data": '{"anlass":"%s"}' % anlass})
-        await asyncio.sleep(1)
-        abruf = "navigator.serviceWorker.ready.then((r) => r.getNotifications()).then((l) => l.length)"
-        for _ in range(60):
-            if await s.evaluate(abruf):
-                break
-            await asyncio.sleep(0.05)
+        worker = await worker_ersatz(s)
+        await push(s, adresse, '{"anlass":"%s"}' % anlass)
+        assert await angezeigt(worker)
         await s.evaluate("() => { location.hash = '#/suche'; }")  # woanders in der App
-        worker = next(w for w in s.context.service_workers)
-        await worker.evaluate("""async () => {
-          const r = await self.registration.getNotifications();
-          self.dispatchEvent(new NotificationEvent('notificationclick', { notification: r[0] }));
-        }""")
+        await worker.evaluate(WORKER_TIPP)
         await s.wait_for_function("(z) => location.hash === z", arg=ziel, timeout=5000)
         assert len(s.context.pages) == 1
+
+
+def test_kein_test_gibt_die_echte_erlaubnis_fuer_mitteilungen():  # #559: auf dem Rechner darf nie eine echte Mitteilung entstehen
+    ordner = Path(__file__).resolve().parent
+    for datei in sorted(ordner.glob("*.py")):
+        text = datei.read_text(encoding="utf-8")
+        assert not re.search(r"grant_permissions\([^)]*notifications", text), datei.name
+        assert not re.search(r"permissions\s*=\s*\[[^\]]*notifications", text), datei.name
+    worker_tests = (ordner / "test_mitteilungen_ui.py").read_text(encoding="utf-8")
+    for kopf in re.findall(r"async with einstellungen\([^\n]*worker=True[^\n]*\n(?:.*\n){0,3}", worker_tests):
+        assert "worker_ersatz(s)" in kopf, kopf  # jeder Test mit Worker setzt zuerst den Ersatz ein
