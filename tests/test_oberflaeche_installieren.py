@@ -114,10 +114,10 @@ async def test_nicht_in_der_installierten_app(dienst):
     async with seite(dienst, "chromium", HANDY, angemeldet=True, pfad="/#/einstellungen") as s:
         await vorstellen(s, IPHONE, standalone=True)
         await spaeter(s)
-        await s.get_by_role("heading", level=2, name=t("web.version.titel")).wait_for()
+        await s.get_by_role("heading", level=2, name=t("web.setup.app")).wait_for()
         await s.wait_for_timeout(2500)
         assert await s.locator(KARTE).is_hidden()
-        assert await s.get_by_role("heading", level=2, name=t("web.installieren.titel")).count() == 0
+        assert await s.locator('[data-setup="installieren"]').is_hidden()  # die Zeile entfällt in der installierten App
 
 
 async def test_nicht_am_rechner_von_selbst(dienst):
@@ -129,17 +129,21 @@ async def test_nicht_am_rechner_von_selbst(dienst):
 
 
 @pytest.mark.parametrize("kennung,art,schritte", [(IPHONE, "iphone", 4), (ANDROID, "android", 3)])
-async def test_anleitung_in_den_einstellungen(dienst, kennung, art, schritte):
+async def test_anleitung_in_setup(dienst, kennung, art, schritte):
     async with seite(dienst, "chromium", HANDY, angemeldet=True, pfad="/#/einstellungen") as s:
         await vorstellen(s, kennung)
-        await s.get_by_role("heading", level=2, name=t("web.installieren.titel")).wait_for()
+        zeile = s.locator('[data-setup="installieren"]')
+        await zeile.wait_for(state="visible")
+        assert t("web.setup.installieren") in await zeile.inner_text()  # „Mit Symbol auf dem Startbildschirm“
+        await zeile.click()
+        await s.get_by_role("heading", level=1, name=t("web.installieren.titel"), exact=True).wait_for()
         liste = s.locator(".install-schritte li")
         assert await liste.count() == schritte
         assert await liste.first.inner_text() == t(f"web.installieren.{art}.1")
 
 
 async def test_anleitung_am_rechner_ohne_schritte(dienst):
-    async with seite(dienst, "chromium", HANDY, angemeldet=True, pfad="/#/einstellungen") as s:
-        await s.get_by_role("heading", level=2, name=t("web.installieren.titel")).wait_for()
+    async with seite(dienst, "chromium", HANDY, angemeldet=True, pfad="/#/einstellungen/installieren") as s:
+        await s.get_by_role("heading", level=1, name=t("web.installieren.titel"), exact=True).wait_for()
         assert await s.locator(".install-schritte").count() == 0
-        assert t("web.installieren.sonst") in await s.locator(".einstellungen-inhalt").inner_text()
+        assert t("web.installieren.sonst") in await s.locator("main").inner_text()
