@@ -299,15 +299,15 @@ BEKANNT = ["message://%3Cabc%40beispiel.example%3E", "https://mail.beispiel.exam
            "imessage://ida%40sommer-familie.example", "linkedin://messaging/thread/1"]
 UNBEKANNT = ["", "javascript:alert(1)", "data:text/html,x", "ftp://beispiel.example/x"]
 
-# Je Zeile: Kachel (Zeichen, Kanalwort, Schriftgröße), Konto-Zeile und Pfeil (Ziel, Name, Tippfläche, nicht verschachtelt).
+# Je Zeile: Dienst-Zeichen (Dienst, Name, Größe), Konto-Zeile und Pfeil (Ziel, Name, Tippfläche, nicht verschachtelt).
 ZEILEN_LESEN = """(auswahl) => [...document.querySelectorAll(auswahl)].map((li) => {
   const a = li.querySelector(':scope > a.zeile');
-  const wort = a.querySelector('.kanal .kanalwort');
+  const z = a.querySelector(':scope > .dienst');
   const pfeile = li.querySelectorAll(':scope > a.original');
   const p = li.querySelector(':scope > a.original');
   const r = p?.getBoundingClientRect();
-  return { href: a.getAttribute('href'), zeichen: a.querySelector('.kanal .kanalzeichen')?.textContent ?? null,
-    wort: wort?.textContent ?? null, groesse: wort ? parseFloat(getComputedStyle(wort).fontSize) : 0,
+  return { href: a.getAttribute('href'), dienst: z?.dataset.dienst ?? null,
+    name: z?.getAttribute('aria-label') ?? null, rolle: z?.getAttribute('role') ?? null, breite: z ? z.getBoundingClientRect().width : 0,
     konto: a.querySelector('.konto')?.textContent ?? null, pfeile: pfeile.length, verschachtelt: a.querySelectorAll('a').length,
     pfeil: p ? { ziel: p.getAttribute('href'), name: p.getAttribute('aria-label'), titel: p.title, rel: p.rel,
                  fenster: p.target, breite: r.width, hoehe: r.height } : null };
@@ -331,8 +331,8 @@ def zeilen_pruefen(zeilen, unterhaltungen, gesetzt):
     for z in zeilen:
         u = nach_verweis[z["href"]]
         kanal = u["konto"]["kanal"]
-        assert (z["zeichen"], z["wort"]) == (t("web.kanalzeichen." + kanal), t("web.kanal." + kanal)), z  # AC-3
-        assert z["groesse"] >= 11, z
+        assert (z["dienst"], z["name"], z["rolle"]) == (kanal, t("web.kanal." + kanal), "img"), z  # AC-3, #548: Zeichen mit Namen
+        assert z["breite"] == 20, z
         konto = texte.text("de", "web.eingang.konto", name=u["konto"]["bezeichnung"]) if kanal == "mail" else None
         assert z["konto"] == konto, z  # AC-4
         assert z["verschachtelt"] == 0, z
