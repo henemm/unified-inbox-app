@@ -25,8 +25,18 @@ LESEN = """(li) => { const a = li.querySelector(':scope > a.zeile'), kopf = a.qu
   return { hinweise: hinweise.map((h) => ({ text: h.innerText, art: h.dataset.hinweis, tag: h.tagName, href: h.getAttribute('href') })),
            bereich: z.querySelector('.bereich')?.dataset.bereich ?? '', neu: !!kopf.querySelector('.neu-punkt'),
            herkunft: kurz.querySelector('.herkunft-zeichen')?.dataset.herkunft ?? '', kurzText: kurz.innerText,
-           klemme: getComputedStyle(kurz).webkitLineClamp, fuss: !!li.querySelector('.kurz-fuss'), konto: !!li.querySelector('.konto'),
+           klemme: getComputedStyle(kurz).webkitLineClamp || getComputedStyle(kurz).lineClamp, fuss: !!li.querySelector('.kurz-fuss'), konto: !!li.querySelector('.konto'),
            stimmtNicht: !!li.querySelector('.stimmt-nicht'), marken: li.querySelectorAll('.marke, .marke-wichtig, .marke-einordnung').length }; }"""
+
+
+async def liste(s):
+    """Der Eingang in der Ansicht „Neueste zuerst“: alle Zeilen stehen einzeln da, nichts ist zu einer Sammelzeile zusammengefasst."""
+    await eingang(s)
+    knopf = s.locator('.ansicht button[data-ansicht="neueste"]')
+    if await knopf.get_attribute("aria-pressed") != "true":
+        await knopf.click()
+        await s.wait_for_selector(f'.ansicht button[data-ansicht="neueste"][aria-pressed="true"]')
+        await eingang(s)
 
 
 def zeile_zu(s, nummer):
@@ -55,7 +65,7 @@ async def test_hoechstens_ein_hinweis_in_der_reihenfolge_des_designs(dienst, mon
     bewerten(speicher, termin, "zur_kenntnis", kurz="Sam schlägt einen Termin vor.",
              kernpunkte=[{"art": "termin", "text": "Do 08:30", "stand": "vorgeschlagen"}, {"art": "anhang", "text": "Statik"}])
     async with seite(dienst, browser, groesse, angemeldet=True, pfad="/#/eingang") as s:
-        await eingang(s)
+        await liste(s)
         b = await zeile_zu(s, braucht).evaluate(LESEN)
         k = await zeile_zu(s, kenntnis).evaluate(LESEN)
         te = await zeile_zu(s, termin).evaluate(LESEN)
@@ -75,7 +85,7 @@ async def test_fehler_schlaegt_braucht_dich(dienst, monat, browser):
     alarm = freie(speicher, 1)[0]
     bewerten(speicher, alarm, "meldung_braucht_dich", kurz="Zahlung fehlgeschlagen, bis Freitag sonst Sperre.")
     async with seite(dienst, browser, HANDY, angemeldet=True, pfad="/#/eingang") as s:
-        await eingang(s)
+        await liste(s)
         alle = await s.locator(ZEILEN).evaluate_all(f"(a) => a.map({LESEN})")
     assert all(len(z["hinweise"]) <= 1 for z in alle)
     fehler = [z for z in alle if any(h["art"] == "fehler" for h in z["hinweise"])]
@@ -107,7 +117,8 @@ async def test_vorgang_ist_ein_link_und_mit_braucht_dich_die_ausnahme(dienst, mo
     async with seite(dienst, browser, groesse, angemeldet=True, pfad="/", worker=False) as s:
         await s.route("**/api/eingang/bereiche*", bereiche)
         await s.goto(s.url.split("#")[0] + "#/eingang")
-        await eingang(s)
+        await liste(s)
+        await zeile_zu(s, ziel).locator(".hinweis[data-hinweis='vorgang']").wait_for()  # die erste Antwort kam vor der Umleitung
         braucht = await zeile_zu(s, ziel).evaluate(LESEN)
         ruhig = await zeile_zu(s, andere[0]).evaluate(LESEN)
     wort = texte.text("de", "web.marke.vorgang", name=NAME)
@@ -123,11 +134,11 @@ async def test_text_zwei_zeilen_und_herkunft_als_zeichen(dienst, monat, browser)
     claude, regel_allein = freie(speicher, 2)
     bewerten(speicher, claude, "zur_kenntnis", kurz="Sam hat eine Karte für Oma besorgt, sie liegt im Flur und wartet.")
     async with seite(dienst, browser, HANDY, angemeldet=True, pfad="/#/eingang") as s:
-        await eingang(s)
+        await liste(s)
         c = await zeile_zu(s, claude).evaluate(LESEN)
         alle = await s.locator(ZEILEN).evaluate_all(f"(a) => a.map({LESEN})")
         grau = await s.locator(ZEILEN + " .herkunft-zeichen[data-herkunft='ungelesen']").first.get_attribute("aria-label")
-    assert c["herkunft"] == "claude" and c["klemme"] == "2", c  # ✦ grün: von Claude; höchstens zwei Zeilen
+    assert c["herkunft"] == "claude" and c["klemme"].split()[0] == "2", c  # ✦ grün: von Claude; höchstens zwei Zeilen
     assert {z["herkunft"] for z in alle} <= {"claude", "ungelesen", "regel", ""}, alle
     assert "ungelesen" in {z["herkunft"] for z in alle}  # ✦ grau: Claude hat noch nicht gelesen
     assert grau == t("web.kurz.aus_regeln")
@@ -143,7 +154,7 @@ async def test_zahnrad_wenn_claude_nicht_hinsieht(dienst, monat, browser):
     if not versteckt:
         pytest.skip("im Beispiel ist alles für Claude sichtbar")
     async with seite(dienst, browser, HANDY, angemeldet=True, pfad="/#/eingang") as s:
-        await eingang(s)
+        await liste(s)
         z = await zeile_zu(s, versteckt[0]["id"]).evaluate(LESEN)
         zeichen = await zeile_zu(s, versteckt[0]["id"]).locator(".herkunft-zeichen").get_attribute("aria-label")
     assert z["herkunft"] == "regel" and zeichen == t("web.kurz.aus_regeln_allein"), z  # ⚙: feste Regel, Claude schaut nicht hin
@@ -156,7 +167,7 @@ async def test_neues_hat_den_gruenen_punkt_am_datum(dienst, monat, browser):
     neu = {u["id"] for u in b["persoenlich_neu"]["unterhaltungen"]}
     alt = [u["id"] for u in b["rundschreiben"]["unterhaltungen"]]
     async with seite(dienst, browser, HANDY, angemeldet=True, pfad="/#/eingang") as s:
-        await eingang(s)
+        await liste(s)
         alle = await s.locator(ZEILEN).evaluate_all(
             f"(a) => a.map((li) => ({{ id: Number(li.dataset.unterhaltung), ...({LESEN})(li) }}))")
         punkt = s.locator(ZEILEN + " .neu-punkt").first
@@ -173,7 +184,7 @@ async def test_neues_hat_den_gruenen_punkt_am_datum(dienst, monat, browser):
 @pytest.mark.parametrize("groesse", [HANDY, RECHNER])
 async def test_filter_steht_hinter_dem_knopf_oben_rechts(dienst, monat, browser, groesse):
     async with seite(dienst, browser, groesse, angemeldet=True, pfad="/#/eingang") as s:
-        await eingang(s)
+        await liste(s)
         knopf = s.get_by_role("button", name=t("web.eingang.filter"))
         panel = s.locator(".eingang-seite .filter")
         assert await knopf.count() == 1 and await knopf.get_attribute("aria-expanded") == "false"
