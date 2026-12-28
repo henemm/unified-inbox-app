@@ -52,3 +52,12 @@ jobs:
     timeout-minutes: 5
     steps:
       - run: test "${{ needs.teile.result }}" = success
+  # PWA-Standard (docs/pwa-standard.md): nur Hinweis, hält nichts auf (#483). Der strenge Schalter kommt erst, wenn die Muss-Lücken geschlossen
+  # oder in docs/pwa-standard.json als Ausnahme eingetragen sind.
+  pwa-standard:
+    name: PWA-Standard (nur Hinweis)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 docs/pwa_pruefen.py . | tee -a "$GITHUB_STEP_SUMMARY"
