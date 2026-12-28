@@ -420,7 +420,7 @@ function nachreichen() {
   return nachreicht ??= nachreichenLauf().finally(() => { nachreicht = null; });
 }
 
-const nachgereicht = new Map(); // Nummer in der Warteschlange -> Nummer des echten Handgriffs, damit „Rückgängig“ ihn danach zurücknimmt
+const nachgereicht = new Map(); // Nummer in der Warteschlange -> Nummer des echten Handgriffs, damit die Rücknahme ihn danach erreicht
 let unterwegs = 0; // der Eintrag, der gerade gesendet wird
 
 // Wahr, wenn alles nachgereicht oder abgelehnt ist; bei Netzfehler, 5xx oder 429 bleibt der Rest liegen (dann kein Abgleich).
@@ -429,7 +429,7 @@ async function nachreichenLauf() {
   let alles = true;
   for (const v of await vorrat.vorgemerkte()) {
     if (ohneNetz || abmeldend || !angemeldet) { alles = false; break; }
-    if (!(await vorrat.vormerkDa(v.nr))) continue;  // inzwischen mit „Rückgängig“ herausgenommen
+    if (!(await vorrat.vormerkDa(v.nr))) continue;  // inzwischen von der Rücknahme herausgenommen
     unterwegs = v.nr;
     try {
       nachgereicht.set(v.nr, (await senden(`/api/unterhaltungen/${v.unterhaltung}/handgriff`, { art: v.art })).handgriff.id);
