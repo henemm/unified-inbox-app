@@ -31,6 +31,8 @@
   .vor { grid-column:2; font-size:14px; color:var(--mu); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   .dran { background:#FBEBD3; color:#7A4300; font-size:12px; font-weight:600; border-radius:99px; padding:1px 8px; white-space:nowrap; }
   .dran.ruhig { background:var(--tint); color:var(--ac); }
+  .liste.zwei .vor { white-space:normal; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; line-height:1.4; }
+  .liste.zwei .dran { align-self:end; }
   .dienst { display:block; }
   table { border-collapse:collapse; background:var(--sf); border:1px solid var(--li); border-radius:12px; font-size:14px; max-width:1230px; }
   th, td { text-align:left; padding:6px 12px; border-top:1px solid var(--li); vertical-align:top; }
@@ -80,23 +82,23 @@
 <li><svg class="dienst" width="20" height="20"><use href="#em"/></svg><b>Mehmet Yilmaz</b><time>6. Nov.</time><span class="vor">Leitungsführung Lindenhof · brauche die Lage der Gauben.</span><span class="dran">Braucht dich</span></li>
 </ul></div></div>
 
-  <div class="spalte"><h3>B · Ein Hinweis, der zählt (Empfehlung)</h3><p>Zwei Zeilen je Eintrag, höchstens ein Hinweis, der wichtigste zuerst: Fehler, Braucht dich, Frist, Termin, Vorgang, Entwurf liegt bereit. Neues hat einen grünen Punkt am Datum, wie im Messenger. Herkunft, Konto, „Stimmt nicht“ stehen im geöffneten Eintrag.</p><div class="schirm"><ul class="liste">
+  <div class="spalte"><h3>B · Ein Hinweis, der zählt (Empfehlung)</h3><p>Name und Datum, darunter zwei Zeilen vom Anfang der Nachricht, damit man versteht, worum es geht. Höchstens ein Hinweis, der wichtigste zuerst: Fehler, Braucht dich, Frist, Termin, Vorgang, Entwurf liegt bereit. Neues hat einen grünen Punkt am Datum, wie im Messenger.</p><div class="schirm"><ul class="liste zwei">
 <li><svg class="dienst" width="20" height="20"><use href="#im"/></svg><b>Ida</b><time>29. Nov.</time><span class="vor">Wir fahren gleich los. Hast du den Kuchen?</span><span class="dran">Braucht dich</span></li>
 <li><svg class="dienst" width="20" height="20"><use href="#im"/></svg><b>Wolfgang</b><time>22. Nov.</time><span class="vor">Danke fürs Einrichten, es läuft alles.</span><span class="dran">Braucht dich</span></li>
-<li><svg class="dienst" width="20" height="20"><use href="#li"/></svg><b>Svenja Thal</b><time>18. Nov.</time><span class="vor">Hallo Robin, ich besetze gerade eine Projektleitung in Hamburg.</span><span class="dran">Braucht dich</span></li>
+<li><svg class="dienst" width="20" height="20"><use href="#li"/></svg><b>Svenja Thal</b><time>18. Nov.</time><span class="vor">Hallo Robin, ich besetze gerade eine Projektleitung in Hamburg und musste an dein Profil denken. Hast du diese Woche Zeit?</span><span class="dran">Braucht dich</span></li>
 <li><svg class="dienst" width="20" height="20"><use href="#wa"/></svg><b>Familie Sommer</b><time>16. Nov.</time><span class="vor">✦ Sonntagsessen bei Sommers: alle kommen, Salat und Rouladen stehen fest.</span><span class="dran ruhig">Termin? So. 13 Uhr</span></li>
-<li><svg class="dienst" width="20" height="20"><use href="#em"/></svg><b>Karin</b><time class="neu">15. Nov.</time><span class="vor">Vertraulich: Protokoll der Beiratssitzung · ich stimme zu</span></li>
+<li><svg class="dienst" width="20" height="20"><use href="#em"/></svg><b>Karin</b><time class="neu">15. Nov.</time><span class="vor">Vertraulich: Protokoll der Beiratssitzung · ich stimme zu, mit einer Anmerkung zum Pachtvertrag: Die Laufzeit sollten wir noch prüfen.</span></li>
 <li><svg class="dienst" width="20" height="20"><use href="#em"/></svg><b>Jonas Albrecht</b><time class="neu">13. Nov.</time><span class="vor">Protokoll Baubesprechung Lindenhof · anbei das Protokoll von gestern.</span><span class="dran ruhig">bis Fr., 4. Dez.</span></li>
 <li><svg class="dienst" width="20" height="20"><use href="#wa"/></svg><b>Mehmet Yilmaz</b><time class="neu">11. Nov.</time><span class="vor">Schicke ich Ihnen gleich per Mail.</span><span class="dran ruhig">Vorgang Lindenhof</span></li>
-<li><svg class="dienst" width="20" height="20"><use href="#em"/></svg><b>Service-Team</b><time>11. Nov.</time><span class="vor">Wichtiger Hinweis für Ihren digitalen Assistenten</span><span class="dran">Braucht dich</span></li>
-<li><svg class="dienst" width="20" height="20"><use href="#si"/></svg><b>Dr. Helene Voss</b><time>10. Nov.</time><span class="vor">Danke, alles angekommen. Ich melde mich nächste Woche.</span><span class="dran">Braucht dich</span></li>
-<li><svg class="dienst" width="20" height="20"><use href="#em"/></svg><b>Mehmet Yilmaz</b><time>6. Nov.</time><span class="vor">Leitungsführung Lindenhof · brauche die Lage der Gauben.</span><span class="dran">Braucht dich</span></li>
+<li><svg class="dienst" width="20" height="20"><use href="#em"/></svg><b>Service-Team</b><time>11. Nov.</time><span class="vor">Wichtiger Hinweis für Ihren digitalen Assistenten · diese Nachricht richtet sich an den KI-Assistenten, der dieses Postfach liest.</span><span class="dran">Braucht dich</span></li>
+<li><svg class="dienst" width="20" height="20"><use href="#si"/></svg><b>Dr. Helene Voss</b><time>10. Nov.</time><span class="vor">Danke, alles angekommen. Ich melde mich nächste Woche mit dem Entwurf.</span><span class="dran">Braucht dich</span></li>
+<li><svg class="dienst" width="20" height="20"><use href="#em"/></svg><b>Mehmet Yilmaz</b><time>6. Nov.</time><span class="vor">Leitungsführung Lindenhof · für die Leitungsführung im Dachgeschoss brauche ich die Lage der Gauben.</span><span class="dran">Braucht dich</span></li>
 </ul></div></div>
 </div>
 
 <div class="empf"><b>Was in beiden wegfällt:</b> das Wort unter dem Dienst-Zeichen, „wartet auf dich“ (sagt dasselbe wie „Braucht dich“), die Bereichswörter „Antwort“, „Zur Kenntnis“, „Neu“, „Info“, die Zeile „aus festen Regeln …“ bzw. „Einschätzung von Claude“ mit „Stimmt nicht“, die Konto-Zeile bei Mails und die Anführungszeichen um den Text.<br><br>
 <b>Folge A:</b> am ruhigsten, ganz wie ein Messenger. Aber eine Frist, ein Fehler einer Quelle, ein bereitliegender Entwurf und der Sprung in den Vorgang sind erst nach dem Öffnen sichtbar, und Neues sieht aus wie Gelesenes.<br>
-<b>Folge B:</b> ebenso zwei Zeilen; man sieht ohne Öffnen, was drängt, und was neu ist. Steht mehr als ein Hinweis an, zeigt die Zeile nur den wichtigsten, der Rest steht im Eintrag.<br><br>
-<b>Empfehlung: B.</b> Es ist genauso kurz wie A, verliert aber nichts, was zum Handeln zählt (Frist, Fehler, der eben erst eingebaute Sprung in den Vorgang), und der Punkt für Neues ist in jedem Messenger üblich.</div>
+<b>Folge B:</b> eine Zeile länger als A, dafür versteht man den Inhalt ohne Öffnen und sieht, was drängt und was neu ist. Steht mehr als ein Hinweis an, zeigt die Zeile nur den wichtigsten, der Rest steht im Eintrag.<br><br>
+<b>Empfehlung: B.</b> Es ist nur eine Zeile länger als A und immer noch halb so lang wie heute, verliert aber nichts, was zum Handeln zählt (Frist, Fehler, der eben erst eingebaute Sprung in den Vorgang), und der Punkt für Neues ist in jedem Messenger üblich.</div>
 </body>
 </html>
