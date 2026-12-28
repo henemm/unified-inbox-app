@@ -513,6 +513,7 @@ ul.personenliste a, .karte {
   background: var(--sf);
   border: 1px solid var(--li);
   border-radius: 16px;
+  overflow-wrap: anywhere;  /* lange Adressen und Namen brechen um, statt die Seite zu verbreitern (#586) */
 }
 .karte p { margin: 4px 0; }
 /* Seite der Person (#88): Abschnitte in der Reihenfolge des Entwurfs, Namen als Link zur Person. */
