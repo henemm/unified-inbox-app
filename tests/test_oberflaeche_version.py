@@ -269,6 +269,23 @@ async def test_pruefen_findet_version_bei_laufender_browserpruefung(instanz, die
         await s.get_by_role("status").filter(has_text=NEU).wait_for(timeout=15000)
 
 
+async def test_pruefen_versucht_es_nach_getrennter_verbindung_noch_einmal(instanz, dienst):
+    """#521: Nach dem Neustart des Dienstes scheitern Abrufe über alte Verbindungen; „aktuell“ wäre dann falsch."""
+    async with seite(dienst, "chromium", HANDY, angemeldet=True) as s:
+        await bereit(s)
+        await s.goto(dienst[0] + "/#/einstellungen")
+        knopf = s.get_by_role("button", name=t("web.version.pruefen"))
+        await knopf.wait_for()
+        # Beide Prüfungen eines Klicks scheitern sofort, wie über eine getrennte Verbindung; danach geht es wieder.
+        await s.evaluate("""() => { const o = ServiceWorkerRegistration.prototype.update; let ende = 0;
+          ServiceWorkerRegistration.prototype.update = function () { ende ||= performance.now() + 300;
+            return performance.now() < ende ? Promise.reject(new TypeError('getrennt')) : o.call(this); }; }""")
+        huelle_aendern(instanz)
+        await instanz.neu_starten()
+        await knopf.click()
+        await s.locator(".version-fuss").get_by_text(NEU).wait_for()
+
+
 async def neue_version_melden(instanz, dienst, s):
     """Die Hülle ändert sich; die Seite findet die neue Version über „Auf Neueres prüfen“ in den Einstellungen."""
     await bereit(s)

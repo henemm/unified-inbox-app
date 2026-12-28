@@ -168,7 +168,13 @@ function melden(ist) {
   return neu ? 'neu' : 'aktuell';
 }
 
-const aktualisiert = async () => { try { await registrierung.update(); } catch { /* ohne Netz bleibt es beim bisherigen Stand */ } };
+// Gleich nach einem Neustart des Dienstes scheitert ein Abruf über eine alte, schon getrennte Verbindung (#521): nach kurzer Pause
+// genau ein zweiter Versuch, sonst hieße es „aktuell“, obwohl gerade eine neue Version kam. Ohne Netz bleibt es beim bisherigen Stand.
+async function aktualisiert() {
+  try { await registrierung.update(); return; } catch { if (!navigator.onLine) return; }
+  await new Promise((weiter) => setTimeout(weiter, 500));
+  try { await registrierung.update(); } catch { /* bleibt beim bisherigen Stand */ }
+}
 
 // „Auf Neueres prüfen“: sofort; liefert 'aktuell' oder 'neu'.
 export async function pruefen() {
