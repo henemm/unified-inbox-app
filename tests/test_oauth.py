@@ -10,7 +10,7 @@ from urllib.parse import parse_qs, urlsplit
 import pytest
 
 from inbox import texte
-from inbox.dienst import app_bauen
+from inbox.dienst import SPEICHER, app_bauen
 from inbox.einstellungen import Einstellungen
 from passkey import ADRESSE, Passkey, Uhr, b64e
 from test_dienst import SCHLUESSEL
@@ -592,3 +592,5 @@ async def test_claude_code_kommt_ueber_den_lokalen_rueckweg_bis_zum_konnektor(di
     getauscht = await tauschen(dienst, client_id, code, verifier, redirect_uri=weg)
     assert getauscht.status == 200, await getauscht.text()
     await mcp(dienst, (await getauscht.json())["access_token"])
+    speicher = dienst.app[SPEICHER]
+    assert [z["bezeichnung"] for z in speicher.zugaenge()] == ["Claude Code"]  # nicht „Claude-App Claude Code“

@@ -304,7 +304,9 @@ class Oauth:
                 self.speicher.oauth_codes_verwerfen(client_id)
             raise Abweisung("invalid_grant")
         schluessel, erneuerung = secrets.token_urlsafe(32), secrets.token_urlsafe(32)
-        bezeichnung = f"{BEZEICHNUNG} {programm['name']}".strip()[:NAME_HOECHSTENS]
+        # Ein Programm auf dem eigenen Rechner (Claude Code) heißt in der Liste der Zugänge, wie es sich nennt (#513).
+        vorsatz = "" if _lokal(programm["redirect_uri"]) else BEZEICHNUNG
+        bezeichnung = f"{vorsatz} {programm['name']}".strip()[:NAME_HOECHSTENS]
         self.speicher.oauth_zugang_anlegen(programm["client_id"], bezeichnung, _pruefwert(schluessel), _zeit(jetzt + ZUGANG_GILT),
                                            _pruefwert(erneuerung), _zeit(jetzt + ERNEUERUNG_GILT), _zeit(jetzt))
         return self._schluessel_antwort(schluessel, erneuerung)
