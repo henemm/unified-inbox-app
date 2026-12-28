@@ -66,6 +66,20 @@ def test_kein_inhalt_gelangt_ins_protokoll():
     assert rein[4]["d"] == {"p": "/api/stand"}
 
 
+def test_fehler_und_unbehandelte_zusagen_tragen_nur_stelle_und_art():
+    """JavaScript-Fehler (#482): Stelle (Datei:Zeile) und Art des Fehlers aus fester Liste; nie sein Text."""
+    roh = [
+        zeile(1, "fehler", at="app.js:12", n="TypeError", text="Anna Beispiel", message="Mietvertrag"),
+        zeile(2, "zusage", at="app.js:99", n="RangeError", stack="at Anna (app.js:1:1)"),
+        zeile(3, "zusage", at="Anna Beispiel:3", n="Anna Beispiel"),  # weder Stelle noch Art sind zugelassen
+        zeile(4, "fehler", n="TypeError: Anna hat geschrieben"),
+    ]
+    _, rein = g.bereinigen(GERAET, roh)
+    assert [z["d"] for z in rein] == [
+        {"at": "app.js:12", "n": "TypeError"}, {"at": "app.js:99", "n": "RangeError"}, {}, {}]
+    assert "Anna" not in json.dumps(rein) and "Mietvertrag" not in json.dumps(rein)
+
+
 def test_ungueltige_sendungen_werden_abgelehnt():
     assert g.bereinigen("Anna Beispiel", []) is None  # keine zufällige Kennung des Geräts
     assert g.bereinigen("kurz", []) is None

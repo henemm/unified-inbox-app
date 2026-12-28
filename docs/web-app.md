@@ -120,6 +120,7 @@ Aus dem Abgleich mit den erprobten Web-Apps (#436, Vorbild Kotoba `trace.js` und
 
 - **Nur Technik, nie Inhalte** (`sicherheit.md`): Pfad ohne Suchteil und ohne Kennungen (`/api/unterhaltungen/:id/verlauf`), Methode, Status, Dauer, Zeitlimit oder Netzfehler (`zeit`, `abbruch`, `netz`), Wechsel „ohne Netz“/„wieder da“, Start mit Version, Rückkehr zur Seite, Netzereignisse und Fehlerstelle (Datei:Zeile, nie der Text). Eine Anfrage, die länger als 5 Sekunden offen ist, steht als `haengt` darin (noch einmal bei 30 s).
 - **Auf dem Gerät** in `localStorage` (`inbox/oberflaeche/fahrtenschreiber.js`), nicht in IndexedDB: Hinge die, schriebe ein Schreiber dort nichts auf. Eine Woche, höchstens 3000 Zeilen.
+- **JavaScript-Fehler (#482):** `error` und `unhandledrejection` (Art `fehler` und `zusage`) tragen nur Datei:Zeile und den eingebauten Fehlernamen (`TypeError` …), nie `message`.
 - **Hochladen** nach der nächsten Antwort des Dienstes, beim Start und bei Rückkehr zur Seite, mit `POST /api/geraeteprotokoll` (nur mit Sitzung). Ohne Anmeldung oder Netz bleibt alles liegen. Das Hochladen selbst steht nicht im Protokoll.
 - **Auf dem Dienst** prüft `inbox/geraeteprotokoll.py` jede Zeile noch einmal gegen eine Zulassung (Arten, Felder, Form); alles andere fällt weg, auch ein Pfad mit Suchteil oder Kennung. 7 Tage, höchstens 20 000 Zeilen. Lesen: `python -m inbox geraeteprotokoll [Tage]` (`betrieb.md`).
 
