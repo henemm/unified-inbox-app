@@ -76,7 +76,7 @@ self.addEventListener('fetch', (ereignis) => {
 // für einen unbekannten Anlass bleibt er leer; Nachrichtentext zeigt der Worker nie.
 const ANLAESSE = ['probe', 'ueberblick', 'person', 'quelle'];
 // Wohin der Tipp führt (#479): der Überblick zum Überblick, eine Person zum Eingang, Probe und Quelle zu Setup (dort zeigt die Störung ihren Hinweis).
-const ZIELE = { probe: '#/einstellungen', ueberblick: '#/ueberblick', person: '#/eingang', quelle: '#/einstellungen' };
+const ZIELE = { probe: '#/einstellungen/mitteilungen', ueberblick: '#/ueberblick', person: '#/eingang', quelle: '#/einstellungen/quellen' };
 
 function anlassVon(daten) {
   try {
@@ -101,7 +101,7 @@ self.addEventListener('push', (ereignis) => {
   ereignis.waitUntil(mitteilen(anlassVon(ereignis.data)));
 });
 
-const ZIEL_OK = /^#\/[a-z]+$/;
+const ZIEL_OK = /^#(\/[a-z]+){1,2}$/;  // eine Seite oder ihre Unterseite (#521)
 
 // Tipp auf die Mitteilung (#479): ein offenes Fenster der App geht zur Stelle und kommt nach vorn, sonst öffnet sich die App dort.
 self.addEventListener('notificationclick', (ereignis) => {

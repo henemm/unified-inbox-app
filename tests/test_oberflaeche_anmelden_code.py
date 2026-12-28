@@ -61,8 +61,8 @@ async def test_link_ich_habe_einen_code(dienst, browser):
 
 def test_satz_mit_beiden_wegen_in_beiden_sprachen():
     de, en = t("web.erstes.satz"), t("web.erstes.satz", "en")
-    assert "Server" in de and "Setup › Angemeldete Geräte › Gerät hinzufügen" in de
-    assert "server" in en and "Setup › Signed-in devices › Add device" in en
+    assert "Server" in de and "Setup › Geräte › Gerät hinzufügen" in de
+    assert "server" in en and "Setup › Devices › Add device" in en
     assert t("web.einstellungen.geraete") in de and t("web.einstellungen.geraet_hinzufuegen") in de
     assert t("web.einstellungen.geraete", "en") in en and t("web.einstellungen.geraet_hinzufuegen", "en") in en
 
@@ -84,8 +84,8 @@ async def test_claude_verbinden_immer_da_und_klappt(dienst, monat, browser, mit_
     speicher, _ = monat
     if mit_zugang:
         speicher.zugang_anlegen("claude_app", "Claude-App")
-    async with seite(dienst, browser, angemeldet=True, pfad="/#/einstellungen") as s:
-        await s.get_by_role("heading", level=2, name=t("web.einstellungen.zugaenge")).wait_for()
+    async with seite(dienst, browser, angemeldet=True, pfad="/#/einstellungen/zugaenge") as s:
+        await s.get_by_role("heading", level=1, name=t("web.einstellungen.zugaenge")).wait_for()
         knopf = s.get_by_role("button", name=t("web.einstellungen.verbinden"), exact=True)
         assert await knopf.get_attribute("aria-expanded") == "false"
         assert not await s.get_by_text(t("web.einstellungen.anleitung")).is_visible()
@@ -102,7 +102,7 @@ async def test_claude_verbinden_immer_da_und_klappt(dienst, monat, browser, mit_
 @pytest.mark.parametrize("browser", BROWSER)
 async def test_fuenf_schritte_mit_adresse(dienst, monat, browser):
     adresse, _ = dienst
-    async with seite(dienst, browser, angemeldet=True, pfad="/#/einstellungen") as s:
+    async with seite(dienst, browser, angemeldet=True, pfad="/#/einstellungen/zugaenge") as s:
         await anleitung_oeffnen(s)
         schritte = s.locator("ol.anleitung > li")
         assert await schritte.count() == 5
@@ -120,7 +120,7 @@ async def test_ohne_adresse_satz_statt_adresse(dienst, monat, browser):
             daten = await antwort.json()
             await route.fulfill(response=antwort, json={**daten, "adresse": ""})
         await s.route("**/api/zugaenge", ohne)
-        await s.goto(dienst[0] + "/#/einstellungen")
+        await s.goto(dienst[0] + "/#/einstellungen/zugaenge")
         await anleitung_oeffnen(s)
         zwei = s.locator("ol.anleitung > li").nth(1)
         assert t("web.einstellungen.ohne_adresse") in await zwei.inner_text()
@@ -150,7 +150,7 @@ def test_keine_adresse_im_repo():
 @pytest.mark.parametrize("browser", BROWSER)
 async def test_kopieren_legt_adresse_ab(dienst, monat, browser):
     adresse, _ = dienst
-    async with seite(dienst, browser, angemeldet=True, pfad="/#/einstellungen") as s:
+    async with seite(dienst, browser, angemeldet=True, pfad="/#/einstellungen/zugaenge") as s:
         await anleitung_oeffnen(s)
         await s.evaluate(ABLAGE, True)
         zwei = s.locator("ol.anleitung > li").nth(1)
@@ -164,7 +164,7 @@ async def test_kopieren_legt_adresse_ab(dienst, monat, browser):
 @pytest.mark.parametrize("browser", BROWSER)
 async def test_kopieren_misslingt_fehlertext(dienst, monat, browser):
     adresse, _ = dienst
-    async with seite(dienst, browser, angemeldet=True, pfad="/#/einstellungen") as s:
+    async with seite(dienst, browser, angemeldet=True, pfad="/#/einstellungen/zugaenge") as s:
         await anleitung_oeffnen(s)
         await s.evaluate(ABLAGE, False)
         zwei = s.locator("ol.anleitung > li").nth(1)
@@ -203,7 +203,7 @@ async def test_masse_und_barrierefreiheit(dienst, monat, browser, farben):
         await s.get_by_role("link", name=t("web.anmelden.code")).wait_for()
         assert not await s.evaluate(PRUEFEN)
         assert not [(v["id"], v["help"]) for v in (await axe_modul.Axe().run(s)).response["violations"]]
-    async with seite(dienst, browser, HANDY, angemeldet=True, farben=farben, pfad="/#/einstellungen") as s:
+    async with seite(dienst, browser, HANDY, angemeldet=True, farben=farben, pfad="/#/einstellungen/zugaenge") as s:
         await anleitung_oeffnen(s)
         await s.evaluate(ABLAGE, True)
         await s.get_by_role("button", name=t("web.einstellungen.kopieren")).click()

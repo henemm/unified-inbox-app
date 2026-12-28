@@ -276,7 +276,7 @@ async def test_ohne_netz_und_ohne_vorrat_zeigt_anmeldung(dienst, monat, browser)
 @pytest.mark.parametrize("browser", BROWSER)
 async def test_vorrat_loeschen_mit_rueckfrage(dienst, monat, browser):  # AC-6 (zweiter Teil), AC-8
     speicher, _ = monat
-    async with seite(dienst, browser, HANDY, angemeldet=True, pfad="/#/einstellungen") as s:
+    async with seite(dienst, browser, HANDY, angemeldet=True, pfad="/#/einstellungen/geraete") as s:
         await vorrat_gefuellt(s)
         n = len(await vorrat(s, "nachrichten"))
         zeile = texte.text("de", "web.vorrat.zeile", n=n)
@@ -295,13 +295,13 @@ async def test_vorrat_loeschen_mit_rueckfrage(dienst, monat, browser):  # AC-6 (
         await s.context.set_offline(True)
         await s.reload()
         await s.get_by_role("heading", level=1).wait_for()
-        await s.evaluate("() => { location.hash = '#/einstellungen'; }")
+        await s.evaluate("() => { location.hash = '#/einstellungen/geraete'; }")
         assert t("web.vorrat.leer") in await text(s) or await s.get_by_role("heading", level=1, name=t("web.anmelden.titel")).count() == 1
 
 
 @pytest.mark.parametrize("browser", BROWSER)
 async def test_abmelden_loescht_vorrat_vor_dem_abmelden(dienst, monat, browser):  # AC-9
-    async with seite(dienst, browser, HANDY, angemeldet=True, pfad="/#/einstellungen", worker=False) as s:
+    async with seite(dienst, browser, HANDY, angemeldet=True, pfad="/#/einstellungen/geraete", worker=False) as s:
         await vorrat_gefuellt(s)
         stand = []
 
@@ -309,11 +309,13 @@ async def test_abmelden_loescht_vorrat_vor_dem_abmelden(dienst, monat, browser):
             stand.append(await s.evaluate(DA))  # beim Abschicken muss der Vorrat schon weg sein
             await route.continue_()
         await s.route("**/api/anmeldung/abmelden", abfangen)
+        await s.evaluate("() => { location.hash = '#/einstellungen'; }")  # „Abmelden“ steht auf der Übersicht (#521)
         await s.get_by_role("button", name=t("web.einstellungen.abmelden"), exact=True).click()
         frage = s.get_by_role("alertdialog")
         assert t("web.vorrat.abmelden_frage") in await frage.inner_text()
         await frage.get_by_role("button", name=t("web.vorrat.abmelden_nein")).click()
         assert await s.evaluate(DA) and stand == []
+        await s.evaluate("() => { location.hash = '#/einstellungen'; }")  # „Abmelden“ steht auf der Übersicht (#521)
         await s.get_by_role("button", name=t("web.einstellungen.abmelden"), exact=True).click()
         await s.get_by_role("alertdialog").get_by_role("button", name=t("web.vorrat.abmelden_ja")).click()
         await s.get_by_role("heading", level=1, name=t("web.anmelden.titel")).wait_for()
@@ -386,6 +388,7 @@ WEG = """() => new Promise((ok) => { const r = indexedDB.open('vorrat');
 
 
 async def abmelden_bestaetigen(s):
+    await s.evaluate("() => { location.hash = '#/einstellungen'; }")  # „Abmelden“ steht auf der Übersicht (#521)
     await s.get_by_role("button", name=t("web.einstellungen.abmelden"), exact=True).click()
     await s.get_by_role("alertdialog").get_by_role("button", name=t("web.vorrat.abmelden_ja")).click()
     await s.get_by_role("heading", level=1, name=t("web.anmelden.titel")).wait_for()
@@ -406,7 +409,7 @@ async def abgemeldet_beim_lesen(s):
 @pytest.mark.parametrize("ausloeser", ("abmelden", "loeschen", "401"))
 @pytest.mark.parametrize("browser", BROWSER)
 async def test_laufender_abgleich_legt_geloeschten_vorrat_nicht_neu_an(dienst, monat, browser, ausloeser):  # F001, Löschregeln
-    async with seite(dienst, browser, HANDY, angemeldet=True, pfad="/#/einstellungen", worker=False) as s:
+    async with seite(dienst, browser, HANDY, angemeldet=True, pfad="/#/einstellungen/geraete", worker=False) as s:
         await vorrat_gefuellt(s)
         freigabe = asyncio.Event()
 
@@ -467,13 +470,14 @@ async def test_5xx_beim_start_wie_netzfehler(dienst, monat, browser):  # F003
 
 
 async def abmelden_antippen(s):
+    await s.evaluate("() => { location.hash = '#/einstellungen'; }")  # „Abmelden“ steht auf der Übersicht (#521)
     await s.get_by_role("button", name=t("web.einstellungen.abmelden"), exact=True).click()
     await s.get_by_role("alertdialog").get_by_role("button", name=t("web.vorrat.abmelden_ja")).click()
 
 
 @pytest.mark.parametrize("browser", BROWSER)
 async def test_abgleich_waehrend_des_abmeldens_legt_nichts_an(dienst, monat, browser):  # F006
-    async with seite(dienst, browser, HANDY, angemeldet=True, pfad="/#/einstellungen", worker=False) as s:
+    async with seite(dienst, browser, HANDY, angemeldet=True, pfad="/#/einstellungen/geraete", worker=False) as s:
         await vorrat_gefuellt(s)
         freigabe = asyncio.Event()
 
@@ -493,7 +497,7 @@ async def test_abgleich_waehrend_des_abmeldens_legt_nichts_an(dienst, monat, bro
 
 @pytest.mark.parametrize("browser", BROWSER)
 async def test_fehlgeschlagenes_abmelden_gibt_den_abgleich_wieder_frei(dienst, monat, browser):  # F006
-    async with seite(dienst, browser, HANDY, angemeldet=True, pfad="/#/einstellungen", worker=False) as s:
+    async with seite(dienst, browser, HANDY, angemeldet=True, pfad="/#/einstellungen/geraete", worker=False) as s:
         await vorrat_gefuellt(s)
         await s.route("**/api/anmeldung/abmelden", lambda r: r.fulfill(status=500, content_type="application/json", body="{}"))
         await abmelden_antippen(s)
@@ -514,7 +518,7 @@ STUB_SPEICHER = """(gewaehrt) => {
 @pytest.mark.parametrize("browser", BROWSER)
 @pytest.mark.parametrize("gewaehrt", [True, False])
 async def test_bitte_um_dauerhaften_speicher(dienst, monat, browser, gewaehrt):  # Beschreibung #16: Bitte um dauerhaften Speicher
-    async with seite(dienst, browser, HANDY, angemeldet=True, pfad="/#/einstellungen") as s:
+    async with seite(dienst, browser, HANDY, angemeldet=True, pfad="/#/einstellungen/geraete") as s:
         await vorrat_gefuellt(s)
         await s.add_init_script(f"({STUB_SPEICHER})({'true' if gewaehrt else 'false'})")
         await s.get_by_role("button", name=t("web.vorrat.loeschen")).click()

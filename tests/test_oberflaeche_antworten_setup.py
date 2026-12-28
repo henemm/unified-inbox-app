@@ -3,7 +3,7 @@
 Chromium, Rechner und Handy, gegen den Testdienst mit dem Beispielmonat (tests/beispiel.py). Alle Daten sind erfunden.
 
 Vertrag mit der Oberfläche, auf den sich diese Tests stützen:
-- In `.einstellungen-inhalt` eine Überschrift h2 „Antworten“ direkt nach der Überschrift „Gruppen“ (vor „Geräte“);
+- Unterseite `#/einstellungen/antworten` mit den Überschriften Senden, Dein Stil allgemein, Ausgang (#521);
   der Abschnitt selbst steht in `[data-abschnitt="antworten"]`.
 - Darin der Schalter `role="switch"` mit dem Namen „Claude bereitet Antworten vor“ und `aria-checked`.
 - Je Mail-Konto eine Zeile `[data-konto="<kurzname>"]` mit dem Namen des Kontos und „Senden eingerichtet“ oder „nur lesen“;
@@ -106,14 +106,11 @@ def mit_stil(monat):
 # ---- AC-9: Lage, Texte, Schalter -------------------------------------------------------------------------------------
 
 @GROESSEN
-async def test_abschnitt_direkt_nach_gruppen_mit_den_texten(dienst, monat, groesse):  # AC-9, AC-10
-    async with seite(dienst, BROWSER, groesse, angemeldet=True, pfad="/#/einstellungen") as s:
+async def test_unterseite_antworten_mit_den_texten(dienst, monat, groesse):  # AC-9, AC-10
+    async with seite(dienst, BROWSER, groesse, angemeldet=True, pfad="/#/einstellungen/antworten") as s:
         await abschnitt(s).wait_for()
         ueberschriften = [u.strip() for u in await s.locator(".einstellungen-inhalt h2").all_inner_texts()]
-        gruppen = next(i for i, u in enumerate(ueberschriften) if u.startswith(t("web.einstellungen.gruppen")))
-        assert ueberschriften[gruppen + 1] == t("web.antworten.titel"), ueberschriften
-        assert ueberschriften[gruppen + 2] == t("web.gelernt.einstieg"), ueberschriften  # #246
-        assert ueberschriften[gruppen + 3] == t("web.einstellungen.geraete"), ueberschriften  # der Rest bleibt in Reihenfolge
+        assert ueberschriften == [t("web.setup.senden"), t("web.antworten.stil_allgemein"), t("web.ausgang.titel")]  # #521
         text = await abschnitt(s).inner_text()
         for schluessel in ("web.antworten.vorbereiten", "web.antworten.vorbereiten_satz", "web.antworten.stil_allgemein",
                            "web.antworten.neue_kontakte", "web.stil.unterschrift", "web.stil.allgemein"):
@@ -124,7 +121,7 @@ async def test_abschnitt_direkt_nach_gruppen_mit_den_texten(dienst, monat, groes
 @GROESSEN
 async def test_schalter_umschalten_bleibt_nach_neuladen(dienst, monat, groesse):  # AC-2, AC-9
     speicher, _ = monat
-    async with seite(dienst, BROWSER, groesse, angemeldet=True, pfad="/#/einstellungen") as s:
+    async with seite(dienst, BROWSER, groesse, angemeldet=True, pfad="/#/einstellungen/antworten") as s:
         await schalter(s).wait_for()
         await schalter(s).click()
         await s.wait_for_selector('[data-abschnitt="antworten"] [role="switch"][aria-checked="false"]')
@@ -145,7 +142,7 @@ async def test_schalter_umschalten_bleibt_nach_neuladen(dienst, monat, groesse):
 
 async def test_schalter_springt_bei_fehler_zurueck(dienst, monat):  # AC-2 (Fehlerfall laut Spec)
     speicher, _ = monat
-    async with seite(dienst, BROWSER, RECHNER, angemeldet=True, pfad="/#/einstellungen", worker=False) as s:
+    async with seite(dienst, BROWSER, RECHNER, angemeldet=True, pfad="/#/einstellungen/antworten", worker=False) as s:
         await s.route("**/api/antworten/aendern", lambda r: r.fulfill(status=500, content_type="application/json", body="{}"))
         await schalter(s).wait_for()
         await schalter(s).click()
@@ -160,7 +157,7 @@ async def test_schalter_springt_bei_fehler_zurueck(dienst, monat):  # AC-2 (Fehl
 async def test_konten_zeilen_senden_oder_nur_lesen(dienst, monat, groesse):  # AC-5
     speicher, _ = monat
     mail = [k for k in speicher.konten() if k["kanal"] == "mail"]
-    async with seite(dienst, BROWSER, groesse, angemeldet=True, pfad="/#/einstellungen") as s:
+    async with seite(dienst, BROWSER, groesse, angemeldet=True, pfad="/#/einstellungen/antworten") as s:
         await abschnitt(s).wait_for()
         zeilen = abschnitt(s).locator("[data-konto]")
         assert sorted(await zeilen.evaluate_all("(z) => z.map((e) => e.dataset.konto)")) == sorted(k["kurzname"] for k in mail)
@@ -188,7 +185,7 @@ async def test_konten_zeilen_senden_oder_nur_lesen(dienst, monat, groesse):  # A
 
 async def test_fuer_neue_kontakte_aendern(dienst, mit_stil):  # AC-6
     speicher = mit_stil
-    async with seite(dienst, BROWSER, RECHNER, angemeldet=True, pfad="/#/einstellungen") as s:
+    async with seite(dienst, BROWSER, RECHNER, angemeldet=True, pfad="/#/einstellungen/antworten") as s:
         gesendet = stil_posts(s)
         zeile = stilzeile(s, "du_sie")
         await zeile.wait_for()
@@ -212,7 +209,7 @@ async def test_fuer_neue_kontakte_aendern(dienst, mit_stil):  # AC-6
 async def test_unterschrift_ohne_wert_steht_da_und_wird_gespeichert(dienst, monat, groesse):  # AC-7
     speicher, _ = monat  # der Beispielmonat allein rechnet keine Stilprofile: keine Unterschrift ermittelt
     assert speicher.stil(None)["merkmale"]["unterschrift"]["wert"] is None
-    async with seite(dienst, BROWSER, groesse, angemeldet=True, pfad="/#/einstellungen") as s:
+    async with seite(dienst, BROWSER, groesse, angemeldet=True, pfad="/#/einstellungen/antworten") as s:
         gesendet = stil_posts(s)
         zeile = stilzeile(s, "unterschrift")
         await zeile.wait_for()
@@ -247,7 +244,7 @@ async def test_an_der_person_entfallen_zeilen_ohne_wert(dienst, monat):  # AC-8
 
 @pytest.mark.parametrize("groesse,farben", [(HANDY, "light"), (RECHNER, "light"), (HANDY, "dark")], ids=["handy", "rechner", "handy-dunkel"])
 async def test_barrierefrei_und_ohne_waagerechtes_scrollen(dienst, mit_stil, groesse, farben):  # AC-9
-    async with seite(dienst, BROWSER, groesse, angemeldet=True, farben=farben, pfad="/#/einstellungen") as s:
+    async with seite(dienst, BROWSER, groesse, angemeldet=True, farben=farben, pfad="/#/einstellungen/antworten") as s:
         await abschnitt(s).wait_for()
         for schritt in ("zu", "offen"):
             if schritt == "offen":
@@ -270,20 +267,19 @@ async def test_barrierefrei_und_ohne_waagerechtes_scrollen(dienst, mit_stil, gro
 
 @pytest.mark.parametrize("pfad", ["/api/stil", "/api/antworten"])
 async def test_scheitert_der_abschnitt_beim_laden_bleibt_der_rest_der_seite(dienst, monat, pfad):  # #219 Punkt 1
-    async with seite(dienst, BROWSER, RECHNER, angemeldet=True, pfad="/#/einstellungen", worker=False) as s:
+    async with seite(dienst, BROWSER, RECHNER, angemeldet=True, pfad="/#/einstellungen/antworten", worker=False) as s:
         await s.route("**" + pfad, lambda r: r.fulfill(status=500, content_type="application/json", body="{}")
                       if r.request.method == "GET" else r.continue_())
         await abschnitt(s).wait_for()
-        ueberschriften = [u.strip() for u in await s.locator(".einstellungen-inhalt h2").all_inner_texts()]
-        assert t("web.einstellungen.quellen") in ueberschriften and t("web.einstellungen.geraete") in ueberschriften, ueberschriften
-        assert t("web.antworten.titel") in ueberschriften, ueberschriften
+        assert await s.locator("[data-setup]:visible").count() == 7  # die Übersicht daneben bleibt vollständig (#521)
+        await s.get_by_role("heading", level=1, name=t("web.antworten.titel")).wait_for()
         await abschnitt(s).get_by_role("alert").filter(has_text=t("web.fehler")).wait_for()
         assert await schalter(s).count() == 0
 
 
 async def test_teilerfolg_beim_allgemeinen_stil_zeigt_den_gespeicherten_stand(dienst, mit_stil):  # #219 Punkt 2
     speicher = mit_stil
-    async with seite(dienst, BROWSER, RECHNER, angemeldet=True, pfad="/#/einstellungen", worker=False) as s:
+    async with seite(dienst, BROWSER, RECHNER, angemeldet=True, pfad="/#/einstellungen/antworten", worker=False) as s:
         async def zweiter_scheitert(route):
             if (route.request.post_data_json or {}).get("merkmal") == "gruss":
                 await route.fulfill(status=500, content_type="application/json", body="{}")

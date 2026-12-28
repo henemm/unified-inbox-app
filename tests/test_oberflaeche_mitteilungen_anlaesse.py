@@ -56,9 +56,9 @@ async def test_person_zeigt_sofort_melden_und_schaltet(dienst, monat, groesse): 
 
 @GROESSEN
 async def test_setup_zeigt_drei_schalter_mit_dem_wortlaut(dienst, monat, groesse):  # AC-11
-    async with seite(dienst, BROWSER, groesse, angemeldet=True, pfad="/#/einstellungen") as s:
+    async with seite(dienst, BROWSER, groesse, angemeldet=True, pfad="/#/einstellungen/mitteilungen") as s:
         await abschnitt(s).wait_for()
-        assert (await abschnitt(s).locator("h2").inner_text()).strip() == t("web.mitteilungen.titel")
+        assert (await abschnitt(s).locator("h2").inner_text()).strip() == t("web.setup.wann")
         for anlass in ANLAESSE:
             assert await anlass_schalter(s, anlass).get_attribute("aria-checked") == "true"  # Vorgabe an
         assert t("web.mitteilungen.satz") in await abschnitt(s).inner_text()
@@ -69,7 +69,7 @@ async def test_setup_zeigt_drei_schalter_mit_dem_wortlaut(dienst, monat, groesse
 
 async def test_setup_umschalten_wirkt_auf_den_dienst(dienst, monat):  # AC-11
     speicher, _ = monat
-    async with seite(dienst, BROWSER, RECHNER, angemeldet=True, pfad="/#/einstellungen") as s:
+    async with seite(dienst, BROWSER, RECHNER, angemeldet=True, pfad="/#/einstellungen/mitteilungen") as s:
         await anlass_schalter(s, "person").wait_for()
         await anlass_schalter(s, "person").click()
         await s.wait_for_function("() => document.querySelector('[data-abschnitt=mitteilungen] [data-anlass=person]')"
@@ -88,7 +88,7 @@ async def test_setup_umschalten_wirkt_auf_den_dienst(dienst, monat):  # AC-11
 
 async def test_setup_schalter_springt_bei_fehler_zurueck(dienst, monat):  # AC-11
     speicher, _ = monat
-    async with seite(dienst, BROWSER, RECHNER, angemeldet=True, pfad="/#/einstellungen", worker=False) as s:
+    async with seite(dienst, BROWSER, RECHNER, angemeldet=True, pfad="/#/einstellungen/mitteilungen", worker=False) as s:
         await s.route("**/api/mitteilungen/anlaesse", lambda r: r.fulfill(status=500, content_type="application/json", body="{}"))
         await anlass_schalter(s, "quelle").wait_for()
         await anlass_schalter(s, "quelle").click()
@@ -106,19 +106,19 @@ async def test_ohne_verfuegbare_mitteilungen_fehlt_der_block(dienst, monat):  # 
             {"verfuegbar": False, "schluessel": None, "angemeldet": False,
              "anlaesse": {"ueberblick": True, "person": True, "quelle": True}}))
 
-    async with seite(dienst, BROWSER, RECHNER, angemeldet=True, pfad="/#/einstellungen", worker=False) as s:
+    async with seite(dienst, BROWSER, RECHNER, angemeldet=True, pfad="/#/einstellungen/mitteilungen", worker=False) as s:
         await s.route("**/api/mitteilungen", nicht_verfuegbar)
         await s.reload()
-        await s.locator('[data-abschnitt="antworten"]').wait_for()
-        await s.get_by_role("heading", level=2, name=t("web.einstellungen.geraete")).wait_for()
+        await s.wait_for_function("() => document.querySelector('[data-setup=mitteilungen]').hidden")  # auch keine Zeile in der Übersicht (#521)
         assert await abschnitt(s).count() == 0
         assert t("web.mitteilungen.satz") not in await s.locator("main").inner_text()
 
 
 async def test_setup_ohne_antwort_des_stands_zeigt_den_rest(dienst, monat):  # AC-11 (der Block fehlt, der Rest bleibt)
-    async with seite(dienst, BROWSER, RECHNER, angemeldet=True, pfad="/#/einstellungen", worker=False) as s:
+    async with seite(dienst, BROWSER, RECHNER, angemeldet=True, pfad="/#/einstellungen/mitteilungen", worker=False) as s:
         await s.route("**/api/mitteilungen", lambda r: r.fulfill(status=403, content_type="application/json",
                                                                   body=json.dumps({"fehler": "nur_sitzung"})))
         await s.reload()
-        await s.locator('[data-abschnitt="antworten"]').wait_for()
+        await s.locator(".detail .ortzeile", has_text=t("web.fehler")).wait_for()
+        await s.locator('[data-setup="quellen"] small', has_text="Quellen").wait_for()
         assert await abschnitt(s).count() == 0

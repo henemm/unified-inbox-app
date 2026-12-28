@@ -3420,7 +3420,7 @@ function dauer(iso) {
 // ---- Setup „Antworten“ (#182): Schalter fürs Vorbereiten, Senden je Mail-Konto, Stil allgemein und Unterschrift -------
 
 // Der Schalter steht sofort um; scheitert das Sichern, springt er zurück, und die Meldung erscheint.
-function antwortenSchalter(vorbereiten, fehler) {
+function antwortenSchalter(vorbereiten, fehler, geaendert) {
   const b = el('button', { type: 'button', class: 'schalter', role: 'switch', 'aria-checked': String(vorbereiten) },
     el('span', { text: t('web.antworten.vorbereiten') }), el('span', { class: 'regler' }));
   let laeuft = false;
@@ -3432,6 +3432,7 @@ function antwortenSchalter(vorbereiten, fehler) {
     try {
       await senden('/api/antworten/aendern', { vorbereiten: an });
       fehler.leeren();
+      geaendert();
     } catch {
       b.setAttribute('aria-checked', String(!an));
       fehler.fehler(t('web.fehler'));
@@ -3478,15 +3479,14 @@ function mitteilungAnlass(anlass, an, fehler) {
 
 function einstellungenMitteilungen(stand, fehler) {
   if (!stand || !stand.verfuegbar || !stand.anlaesse) return [];
-  return [el('section', { 'data-abschnitt': 'mitteilungen' }, el('h2', { text: t('web.mitteilungen.titel') }),
+  return [el('section', { 'data-abschnitt': 'mitteilungen' }, el('h2', { text: t('web.setup.wann') }),
     el('div', { class: 'karte' }, ...Object.keys(MITTEILUNG_ANLAESSE).map((a) => mitteilungAnlass(a, stand.anlaesse[a], fehler)),
       el('p', { class: ['klein', 'leise'], text: t('web.mitteilungen.satz') })))];
 }
 
-function einstellungenAntworten(daten, stil, laden, fehler, ausgang) {
+function einstellungenAntworten(daten, stil, laden, fehler, ausgang, geaendert) {
   if (!daten || !stil || !ausgang) {
-    return el('section', { 'data-abschnitt': 'antworten' }, el('h2', { text: t('web.antworten.titel') }),
-      el('div', { class: 'karte' }, el('p', { role: 'alert', text: t('web.fehler') })));
+    return el('section', { 'data-abschnitt': 'antworten' }, el('div', { class: 'karte' }, el('p', { role: 'alert', text: t('web.fehler') })));
   }
   const pfad = '/api/stil';
   const zeilen = new Map();
@@ -3505,12 +3505,13 @@ function einstellungenAntworten(daten, stil, laden, fehler, ausgang) {
     }
   }
   const stilZeilen = ANTWORTEN_STIL.map((art) => { const z = bauen(stil, art); zeilen.set(art[0][0], z); return z; });
-  return el('section', { 'data-abschnitt': 'antworten' }, el('h2', { text: t('web.antworten.titel') }),
-    el('div', { class: 'karte' }, antwortenSchalter(daten.vorbereiten, fehler),
-      el('p', { class: ['klein', 'leise'], text: t('web.antworten.vorbereiten_satz') }), ...daten.konten.map(antwortenKonto),
-      el('h3', { text: t('web.antworten.stil_allgemein') }), ...stilZeilen,
-      el('p', { class: ['klein', 'leise'], text: t('web.stil.allgemein') })),
-    el('h3', { text: t('web.ausgang.titel') }),
+  return el('section', { 'data-abschnitt': 'antworten' },
+    el('div', { class: 'karte' }, antwortenSchalter(daten.vorbereiten, fehler, geaendert),
+      el('p', { class: ['klein', 'leise'], text: t('web.antworten.vorbereiten_satz') })),
+    ...(daten.konten.length ? [el('h2', { text: t('web.setup.senden') }), el('div', { class: 'karte' }, ...daten.konten.map(antwortenKonto))] : []),
+    el('h2', { text: t('web.antworten.stil_allgemein') }),
+    el('div', { class: 'karte' }, ...stilZeilen, el('p', { class: ['klein', 'leise'], text: t('web.stil.allgemein') })),
+    el('h2', { text: t('web.ausgang.titel') }),
     el('div', { class: 'karte' }, ...(ausgang.length ? [...ausgang.map(ausgangZeile),
       appLink({ class: 'weg', href: '#/einstellungen/ausgang', text: t('web.ausgang.ganz') })] : [el('p', { text: t('web.ausgang.leer') })])));
 }
@@ -3555,7 +3556,7 @@ function seiteAusgang() {
     liste.replaceChildren(...(d.ausgang.length ? d.ausgang.map(ausgangZeile) : [el('p', { text: t('web.ausgang.leer') })]),
       ...(d.weitere ? [el('p', { class: ['klein', 'leise'], text: t('web.ausgang.letzte') })] : []));
   }, () => fehler.fehler(t('web.fehler')));
-  return el('main', { class: 'ausgang-seite' }, appLink({ class: 'zurueck', href: '#/einstellungen', text: '‹ ' + t('web.nav.einstellungen') }),
+  return el('div', { class: 'ausgang-seite' }, appLink({ class: 'zurueck', href: '#/einstellungen/antworten', text: '‹ ' + t('web.antworten.titel') }),
     el('h1', { text: t('web.ausgang.titel') }), fehler, liste);
 }
 
@@ -3610,19 +3611,15 @@ function seiteGelernt() {
     }
   }
   laden();
-  return el('main', { class: 'personen-seite' }, appLink({ class: 'zurueck', href: '#/einstellungen', text: '‹ ' + t('web.nav.einstellungen') }),
+  return el('div', { class: 'personen-seite' }, appLink({ class: 'zurueck', href: '#/einstellungen', text: '‹ ' + t('web.nav.einstellungen') }),
     el('h1', { text: t('web.gelernt.titel') }), el('p', { class: 'leise', text: t('web.gelernt.satz') }), fehler, inhalt);
 }
 
-// Einstieg in Setup: eine Karte mit Stand und Link; ohne Stand des Dienstes entfällt der Abschnitt.
-function gelerntEinstieg(regeln, messung) {
-  if (!regeln || !messung) return [];
+// Der Stand für die Zeile „Gelernt“ in Setup.
+function gelerntStand(regeln, messung) {
   const x = messung.anteil_richtig === null ? '–' : String(Math.round(messung.anteil_richtig * 100));
-  const zeile = !regeln.length ? t('web.gelernt.einstieg_leer')
+  return !regeln.length ? t('web.gelernt.einstieg_leer')
     : fmt(t(regeln.length === 1 ? 'web.gelernt.einstieg_zeile_eine' : 'web.gelernt.einstieg_zeile'), { n: regeln.length, x });
-  return [el('section', { 'data-abschnitt': 'gelernt' }, el('h2', { text: t('web.gelernt.einstieg') }),
-    el('div', { class: 'karte' }, el('p', {}, el('b', { text: zeile })), el('p', { class: ['klein', 'leise'], text: t('web.gelernt.einstieg_satz') }),
-      appLink({ class: 'weg', href: '#/einstellungen/gelernt', text: t('web.gelernt.ansehen') })))];
 }
 
 // Was der Mail-Server geantwortet hat und ob die Kopie in „Gesendet“ liegt; ohne Grund entfällt „: {grund}“.
@@ -3666,7 +3663,7 @@ function seiteAusgangEintrag(nummer) {
     ...(e.text ? [el('div', { class: ['karte', 'ausgang-text'], text: e.text })] : []),
     ...(e.unterhaltung_da ? [appLink({ class: 'weg', href: ziel, text: t('web.ausgang.zur_unterhaltung') })] : []));
   }, () => fehler.fehler(t('web.fehler')));
-  return el('main', { class: 'ausgang-seite' }, appLink({ class: 'zurueck', href: '#/einstellungen/ausgang', text: '‹ ' + t('web.ausgang.titel') }),
+  return el('div', { class: 'ausgang-seite' }, appLink({ class: 'zurueck', href: '#/einstellungen/ausgang', text: '‹ ' + t('web.ausgang.titel') }),
     kopf, fehler, inhalt);
 }
 
@@ -3693,7 +3690,7 @@ async function mitteilungenAus() {
   await senden('/api/mitteilungen/abmelden', {});
 }
 
-function mitteilungSchalter(stand, blockiert, karte, meldung) {
+function mitteilungSchalter(stand, blockiert, karte, meldung, geaendert) {
   const b = el('button', { type: 'button', class: 'schalter', role: 'switch', 'aria-checked': String(stand.angemeldet && !blockiert),
     'aria-describedby': 'mitteilung-satz' }, el('span', { text: t('web.mitteilung.titel') }), el('span', { class: 'regler' }));
   b.disabled = blockiert;
@@ -3707,6 +3704,7 @@ function mitteilungSchalter(stand, blockiert, karte, meldung) {
       meldung.fehler(t('web.fehler'));
     }
     karte.zeigen();
+    geaendert();
   });
   return b;
 }
@@ -3727,7 +3725,7 @@ function mitteilungProbe(meldung) {
   return b;
 }
 
-function mitteilungenKarte() {
+function mitteilungenKarte(geaendert) {
   const karte = el('div', { class: ['karte', 'mitteilung-karte'], hidden: '' });
   const meldung = ort();
   const satz = (text) => el('p', { id: 'mitteilung-satz', class: ['klein', 'leise'], text });
@@ -3744,211 +3742,341 @@ function mitteilungenKarte() {
     if (iphoneOhneHome()) return karte.replaceChildren(satz(t('web.mitteilung.iphone')));
     const blockiert = Notification.permission === 'denied';
     const text = blockiert ? 'web.mitteilung.blockiert' : stand.angemeldet ? 'web.mitteilung.an' : 'web.mitteilung.aus';
-    karte.replaceChildren(mitteilungSchalter(stand, blockiert, karte, meldung), satz(t(text)),
+    karte.replaceChildren(mitteilungSchalter(stand, blockiert, karte, meldung, geaendert), satz(t(text)),
       ...(stand.angemeldet && !blockiert ? [mitteilungProbe(meldung)] : []), meldung);
   };
   return karte;
 }
 
-function seiteEinstellungen() {
-  const inhalt = el('div', { class: 'einstellungen-inhalt' });
-  const fehler = ort();
-  const karte = (...kinder) => el('div', { class: 'karte' }, ...kinder);
+// ---- Setup (#521, Entwurf A): Übersicht mit einer Zeile je Bereich, jeder Bereich auf seiner Unterseite ----------------
+// Vorbild Paula (`event-planer:paula/web/app.js#einstellungen`); Reihenfolge nach BED-09, davor, was es nur hier gibt.
+// Am Rechner steht die Übersicht links und die Unterseite rechts (BED-14), am Handy eines von beiden.
 
-  async function aendern(knopf, pfad, daten) {
+const setupKarte = (...kinder) => el('div', { class: 'karte' }, ...kinder);
+
+// Rahmen einer Unterseite: „‹ Setup“, Titel, Fehlerzeile und Inhalt. `bauen` lädt die Daten und liefert den Inhalt; `aendern`
+// schickt eine Änderung und lädt danach neu. `sofort` steht auch da, wenn die Daten gerade nicht laden (ohne Netz).
+function setupUnterseite(titel, bauen, { sofort = [], geaendert = () => {} } = {}) {
+  const inhalt = el('div', { class: 'einstellungen-inhalt' }, ...sofort);
+  const fehler = ort();
+  async function laden() {
+    try {
+      const kinder = await bauen(hilfen);
+      fehler.leeren();
+      inhalt.replaceChildren(...kinder);
+    } catch {
+      fehler.fehler(t('web.fehler'));
+    }
+  }
+  async function aendern(knopf, pfad, daten, meldung = () => 'web.fehler') {
     knopf.disabled = true;
     try {
       await senden(pfad, daten);
-      laden();
-      return true;
-    } catch {
-      fehler.fehler(t('web.fehler'));
+    } catch (e) {
+      fehler.fehler(t(meldung(e)));
       knopf.disabled = false;
       return false;
     }
+    laden();
+    geaendert();
+    return true;
   }
+  const hilfen = { fehler, laden, aendern };
+  laden();
+  return el('div', { class: 'personen-seite' }, appLink({ class: 'zurueck', href: '#/einstellungen', text: '‹ ' + t('web.nav.einstellungen') }),
+    el('h1', { text: titel }), fehler, inhalt);
+}
 
-  function zustandText(k) {
-    if (k.zustand === 'laeuft') return k.letzter_abruf ? fmt(t('web.einstellungen.abruf'), { dauer: dauer(k.letzter_abruf) }) : '';
-    if (k.zustand === 'gestoert') return fmt(t('web.einstellungen.seit_stoerung'), { dauer: dauer(k.zustand_seit) });
-    return t('web.einstellungen.zustand_' + k.zustand);
-  }
+// Rückfrage (Baustein): schließt nach gelungener Aktion, bei einem Fehler bleibt sie offen.
+const setupFrage = (id, knopf, text, ja, nein, tun, endgueltig = false) => rueckfrage({
+  id, knopf, frage: text, ja, nein, endgueltig, tun: async (b) => { if (!(await tun(b))) throw new Error('fehlgeschlagen'); },
+});
 
-  function quelle(k) {
-    const marke = k.zustand === 'laeuft' ? 'web.einstellungen.laeuft' : k.zustand === 'gestoert' ? 'web.einstellungen.gestoert' : '';
-    const b = el('button', { type: 'button', class: 'schalter', role: 'switch', 'aria-checked': String(k.nicht_fuer_claude) },
-      el('span', { text: t('web.person.nicht_fuer_claude') }), el('span', { class: 'regler' }));
-    b.addEventListener('click', () => aendern(b, '/api/konten/' + k.id + '/aendern', { nicht_fuer_claude: b.getAttribute('aria-checked') !== 'true' }));
-    return karte(el('p', {}, el('b', { text: k.bezeichnung || t('web.kanal.' + k.kanal) }), ' ', marke ? el('span', { class: 'marke', text: t(marke) }) : ''),
-      el('small', { text: zustandText(k) }), k.notiz_fehler ? el('small', { text: fmt(t('web.einstellungen.notiz_fehler'), { n: k.notiz_fehler }) }) : '', b);
-  }
+function quellenZustand(k) {
+  if (k.zustand === 'laeuft') return k.letzter_abruf ? fmt(t('web.einstellungen.abruf'), { dauer: dauer(k.letzter_abruf) }) : '';
+  if (k.zustand === 'gestoert') return fmt(t('web.einstellungen.seit_stoerung'), { dauer: dauer(k.zustand_seit) });
+  return t('web.einstellungen.zustand_' + k.zustand);
+}
 
-  function waehlen(g, ausgewaehlt, text, haupt) {
+function quelleKarte(k, { aendern }) {
+  const marke = k.zustand === 'laeuft' ? 'web.einstellungen.laeuft' : k.zustand === 'gestoert' ? 'web.einstellungen.gestoert' : '';
+  const b = el('button', { type: 'button', class: 'schalter', role: 'switch', 'aria-checked': String(k.nicht_fuer_claude) },
+    el('span', { text: t('web.person.nicht_fuer_claude') }), el('span', { class: 'regler' }));
+  b.addEventListener('click', () => aendern(b, '/api/konten/' + k.id + '/aendern', { nicht_fuer_claude: b.getAttribute('aria-checked') !== 'true' }));
+  return setupKarte(el('p', {}, el('b', { text: k.bezeichnung || t('web.kanal.' + k.kanal) }), ' ', marke ? el('span', { class: 'marke', text: t(marke) }) : ''),
+    el('small', { text: quellenZustand(k) }), k.notiz_fehler ? el('small', { text: fmt(t('web.einstellungen.notiz_fehler'), { n: k.notiz_fehler }) }) : '', b);
+}
+
+function setupQuellen(geaendert) {
+  return setupUnterseite(t('web.einstellungen.quellen'), async (hilfen) => (await holen('/api/konten')).konten.map((k) => quelleKarte(k, hilfen)), { geaendert });
+}
+
+function gruppeKarte(g, { aendern }) {
+  const waehlen = (ausgewaehlt, text, haupt) => {
     const b = el('button', { type: 'button', class: 'knopf', text });
     b.classList.toggle('haupt', haupt);
     b.addEventListener('click', () => aendern(b, '/api/gruppen/' + g.id + '/waehlen', { ausgewaehlt }));
     return b;
+  };
+  const abwaehlen = () => setupFrage('abwahl-' + g.id, t('web.einstellungen.nicht_einlesen'), fmt(t('web.einstellungen.abwahl_frage'), { gruppe: g.titel }),
+    t('web.einstellungen.abwahl_ja'), t('web.einstellungen.abwahl_nein'), (ja) => aendern(ja, '/api/gruppen/' + g.id + '/waehlen', { ausgewaehlt: false }));
+  if (g.ausgewaehlt === null) {
+    return setupKarte(el('p', {}, el('b', { text: g.titel }), ' ', el('span', { class: 'marke', text: t('web.einstellungen.offen') })),
+      el('div', { class: 'knoepfe' }, waehlen(true, t('web.einstellungen.einlesen'), true), abwaehlen()));
   }
+  if (g.ausgewaehlt) return setupKarte(el('p', {}, el('b', { text: g.titel })), el('small', { text: t('web.einstellungen.wird_gelesen') }), abwaehlen());
+  return setupKarte(el('p', {}, el('b', { text: g.titel })), el('small', { text: t('web.einstellungen.wird_nicht_gelesen') }), waehlen(true, t('web.einstellungen.einlesen'), false));
+}
 
-  function gruppe(g) {
-    if (g.ausgewaehlt === null) {
-      return karte(el('p', {}, el('b', { text: g.titel }), ' ', el('span', { class: 'marke', text: t('web.einstellungen.offen') })),
-        el('div', { class: 'knoepfe' }, waehlen(g, true, t('web.einstellungen.einlesen'), true), abwaehlen(g, t('web.einstellungen.nicht_einlesen'))));
-    }
-    if (g.ausgewaehlt) return karte(el('p', {}, el('b', { text: g.titel })), el('small', { text: t('web.einstellungen.wird_gelesen') }), abwaehlen(g, t('web.einstellungen.nicht_einlesen')));
-    return karte(el('p', {}, el('b', { text: g.titel })), el('small', { text: t('web.einstellungen.wird_nicht_gelesen') }), waehlen(g, true, t('web.einstellungen.einlesen'), false));
-  }
+function setupGruppen(geaendert) {
+  return setupUnterseite(t('web.einstellungen.gruppen'), async (hilfen) => {
+    const { gruppen } = await holen('/api/gruppen');
+    return gruppen.length ? gruppen.map((g) => gruppeKarte(g, hilfen)) : [leerstelle(t('web.setup.gruppen_leer'))];
+  }, { geaendert });
+}
 
-  // Rückfrage (Baustein): schließt nach gelungener Aktion, bei einem Fehler bleibt sie offen.
-  const frage = (id, knopf, text, ja, nein, tun, endgueltig = false) => rueckfrage({
-    id, knopf, frage: text, ja, nein, endgueltig, tun: async (b) => { if (!(await tun(b))) throw new Error('fehlgeschlagen'); },
+function setupAntworten(geaendert) {
+  // Fehlt eine der drei Antworten, zeigt der Abschnitt seine eigene Meldung (#219).
+  const optional = (pfad) => holen(pfad).catch(() => null);
+  return setupUnterseite(t('web.antworten.titel'), async ({ laden, fehler }) => {
+    const [daten, stil, ausgang] = await Promise.all([optional('/api/antworten'), optional('/api/stil'), optional('/api/ausgang?anzahl=3')]);
+    return [einstellungenAntworten(daten, stil?.stil, laden, fehler, ausgang?.ausgang, geaendert)];
   });
+}
 
-  function abwaehlen(g, text) {
-    return frage('abwahl-' + g.id, text, fmt(t('web.einstellungen.abwahl_frage'), { gruppe: g.titel }), t('web.einstellungen.abwahl_ja'),
-      t('web.einstellungen.abwahl_nein'), (ja) => aendern(ja, '/api/gruppen/' + g.id + '/waehlen', { ausgewaehlt: false }));
-  }
+function setupMitteilungen(geaendert) {
+  const karte = mitteilungenKarte(geaendert);
+  karte.zeigen();
+  return setupUnterseite(t('web.mitteilungen.titel'), async ({ fehler }) => [karte, ...einstellungenMitteilungen(await holen('/api/mitteilungen'), fehler)], { sofort: [karte] });
+}
 
-  async function entziehen(ja, g) {
-    ja.disabled = true;
+function zugangKarte(z, { aendern }) {
+  const protokoll = el('button', { type: 'button', class: 'knopf', text: t('web.protokoll.knopf') });
+  protokoll.addEventListener('click', () => protokollBlatt(z, protokoll));
+  return setupKarte(el('p', {}, el('b', { text: z.bezeichnung })),
+    el('small', { text: z.zuletzt ? fmt(t('web.einstellungen.zugriff'), { wann: wann(z.zuletzt) }) : t('web.einstellungen.kein_zugriff') }), protokoll,
+    setupFrage('widerruf-' + z.id, t('web.einstellungen.widerrufen'), fmt(t('web.einstellungen.widerrufen_frage'), { name: z.bezeichnung }),
+      t('web.einstellungen.widerrufen'), t('web.einstellungen.abbrechen'), (ja) => aendern(ja, '/api/zugaenge/' + z.id + '/widerrufen', {})));
+}
+
+// Schritt 2 der Anleitung: die Adresse der Instanz mit /mcp und „Kopieren“; ohne eingestellte Adresse nur ein Satz.
+function adresseSchritt(adresse) {
+  if (!adresse) return [el('p', { text: t('web.einstellungen.ohne_adresse') })];
+  const ziel = adresse + '/mcp';
+  const zeile = ort();
+  const b = el('button', { type: 'button', class: 'knopf', text: t('web.einstellungen.kopieren') });
+  b.addEventListener('click', async () => {
     try {
-      await senden('/api/anmeldung/geraete/' + g.nummer + '/entziehen', {});
-      if (g.aktuell) { angemeldet = false; zeigen(); } else laden();
-      return true;
-    } catch (e) {
-      fehler.fehler(t(e.message === '409' ? 'web.einstellungen.letztes_geraet' : 'web.fehler'));
-      ja.disabled = false;
-      return false;
-    }
-  }
+      await navigator.clipboard.writeText(ziel);
+      zeile.erledigt(t('web.einstellungen.kopiert'));
+    } catch { zeile.fehler(t('web.fehler')); }
+  });
+  return [el('div', { class: 'adresse' }, el('code', { text: ziel }), b), zeile];
+}
 
-  function geraet(g) {
-    return karte(el('p', {}, el('b', { text: g.name }), g.aktuell ? ' ' : '', g.aktuell ? el('span', { class: 'marke', text: t('web.einstellungen.dieses_geraet') }) : ''),
-      el('small', { text: fmt(t('web.einstellungen.geraet_zuletzt'), { wann: wann(g.zuletzt) }) }),
-      frage('entziehen-' + g.nummer, t('web.einstellungen.entziehen'), fmt(t('web.einstellungen.entziehen_frage'), { name: g.name }),
-        t('web.einstellungen.entziehen'), t('web.einstellungen.abbrechen'), (ja) => entziehen(ja, g)));
-  }
+// „Claude verbinden“: der Weg unter den Zugängen klappt die fünf Schritte darunter auf und zu.
+function verbinden(adresse) {
+  const b = el('button', { type: 'button', class: 'link', 'aria-expanded': 'false', 'aria-controls': 'anleitung',
+    text: t('web.einstellungen.verbinden') });
+  const schritte = el('ol', { class: 'anleitung' }, ...[1, 2, 3, 4, 5].map((n) =>
+    el('li', {}, el('p', { text: t('web.einstellungen.schritt_' + n) }), ...(n === 2 ? adresseSchritt(adresse) : []))));
+  const kasten = versteckt(el('div', { id: 'anleitung', class: 'karte' },
+    el('p', { class: 'anleitung-titel', text: t('web.einstellungen.anleitung') }), schritte));
+  b.addEventListener('click', () => {
+    const auf = b.getAttribute('aria-expanded') !== 'true';
+    b.setAttribute('aria-expanded', String(auf));
+    kasten.hidden = !auf;
+  });
+  return [setupKarte(b), kasten];
+}
 
-  function zugang(z) {
-    const protokoll = el('button', { type: 'button', class: 'knopf', text: t('web.protokoll.knopf') });
-    protokoll.addEventListener('click', () => protokollBlatt(z, protokoll));
-    return karte(el('p', {}, el('b', { text: z.bezeichnung })),
-      el('small', { text: z.zuletzt ? fmt(t('web.einstellungen.zugriff'), { wann: wann(z.zuletzt) }) : t('web.einstellungen.kein_zugriff') }),
-      protokoll,
-      frage('widerruf-' + z.id, t('web.einstellungen.widerrufen'), fmt(t('web.einstellungen.widerrufen_frage'), { name: z.bezeichnung }),
-        t('web.einstellungen.widerrufen'), t('web.einstellungen.abbrechen'), (ja) => aendern(ja, '/api/zugaenge/' + z.id + '/widerrufen', {})));
-  }
+function setupZugaenge(geaendert) {
+  return setupUnterseite(t('web.einstellungen.zugaenge'), async (hilfen) => {
+    const { zugaenge, adresse } = await holen('/api/zugaenge');
+    return [...zugaenge.map((z) => zugangKarte(z, hilfen)), ...verbinden(adresse)];
+  }, { geaendert });
+}
 
-  // Schritt 2 der Anleitung: die Adresse der Instanz mit /mcp und „Kopieren“; ohne eingestellte Adresse nur ein Satz.
-  function adresseSchritt(adresse) {
-    if (!adresse) return [el('p', { text: t('web.einstellungen.ohne_adresse') })];
-    const ziel = adresse + '/mcp';
-    const zeile = ort();
-    const b = el('button', { type: 'button', class: 'knopf', text: t('web.einstellungen.kopieren') });
-    b.addEventListener('click', async () => {
-      try {
-        await navigator.clipboard.writeText(ziel);
-        zeile.erledigt(t('web.einstellungen.kopiert'));
-      } catch { zeile.fehler(t('web.fehler')); }
-    });
-    return [el('div', { class: 'adresse' }, el('code', { text: ziel }), b), zeile];
-  }
-
-  // „Claude verbinden“: der Weg unter den Zugängen klappt die fünf Schritte darunter auf und zu.
-  function verbinden(adresse) {
-    const b = el('button', { type: 'button', class: 'link', 'aria-expanded': 'false', 'aria-controls': 'anleitung',
-      text: t('web.einstellungen.verbinden') });
-    const schritte = el('ol', { class: 'anleitung' }, ...[1, 2, 3, 4, 5].map((n) =>
-      el('li', {}, el('p', { text: t('web.einstellungen.schritt_' + n) }), ...(n === 2 ? adresseSchritt(adresse) : []))));
-    const kasten = versteckt(el('div', { id: 'anleitung', class: 'karte' },
-      el('p', { class: 'anleitung-titel', text: t('web.einstellungen.anleitung') }), schritte));
-    b.addEventListener('click', () => {
-      const auf = b.getAttribute('aria-expanded') !== 'true';
-      b.setAttribute('aria-expanded', String(auf));
-      kasten.hidden = !auf;
-    });
-    return [karte(b), kasten];
-  }
-
-  function hinzufuegen() {
-    const satz = ort();
-    const b = el('button', { type: 'button', class: 'knopf', text: t('web.einstellungen.geraet_hinzufuegen') });
-    b.addEventListener('click', async () => {
-      try {
-        const { code } = await senden('/api/anmeldung/code', {});
-        satz.erledigt(fmt(t('web.einstellungen.code_satz'), { code }));
-        fehler.leeren();
-      } catch { fehler.fehler(t('web.fehler')); }
-    });
-    return karte(b, satz);
-  }
-
-  // Erst der Vorrat, dann die Sitzung (mit Ansage): Schlägt das Abmelden fehl, ist der Vorrat trotzdem weg.
-  function abmelden() {
-    return karte(frage('abmelden-frage', t('web.einstellungen.abmelden'), t('web.vorrat.abmelden_frage'), t('web.vorrat.abmelden_ja'),
-      t('web.vorrat.abmelden_nein'), async (ja) => {
-        ja.disabled = true;
-        abmeldend = true;
-        await vorrat.loeschen().catch(() => {});
-        try {
-          await senden('/api/anmeldung/abmelden', {});
-        } catch {
-          abmeldend = false;  // weiter angemeldet: der nächste Abgleich darf den Vorrat wieder anlegen
-          fehler.fehler(t('web.fehler'));
-          ja.disabled = false;
-          return false;
-        }
-        abmeldend = false;
-        angemeldet = false;
-        history.replaceState(null, '', '#/anmelden');
-        zeigen();
-        return true;
-      }, true));
-  }
-
-  // Vorrat mit Zahl und „Vorrat löschen“ (geht auch ohne Netz), dazu der Zustand des Speichers und der Startbildschirm.
-  const vorratKarte = el('div', { class: ['karte', 'vorrat-karte'], 'data-ohne-netz': '' });
-  vorratKarte.zeigen = async () => {
+// Vorrat mit Zahl und „Vorrat löschen“ (geht auch ohne Netz), dazu der Zustand des Speichers und der Startbildschirm.
+function vorratTeil() {
+  const teil = el('div', { class: 'vorrat-karte', 'data-ohne-netz': '' });
+  teil.zeigen = async () => {
     const [n, m, dauerhaft] = await Promise.all([vorrat.zaehlen(), vorrat.meta(), navigator.storage?.persisted?.().catch(() => null)]);
-    if (!m) return vorratKarte.replaceChildren(el('p', { text: t('web.vorrat.leer') }));
+    if (!m) return teil.replaceChildren(el('p', { text: t('web.vorrat.leer') }));
     const abgelegt = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
-    vorratKarte.replaceChildren(el('p', { text: fmt(t('web.vorrat.zeile'), { n }) }),
+    teil.replaceChildren(el('p', { text: fmt(t('web.vorrat.zeile'), { n }) }),
       ...(typeof dauerhaft === 'boolean' ? [el('p', { class: 'leise', text: t(dauerhaft ? 'web.vorrat.dauerhaft_ja' : 'web.vorrat.dauerhaft_nein') })] : []),
       ...(abgelegt ? [] : [el('p', { class: 'leise', text: t('web.vorrat.startbildschirm') })]),
-      frage('vorrat-frage', t('web.vorrat.loeschen'), fmt(t('web.vorrat.loeschen_frage'), { n }), t('web.vorrat.loeschen_ja'),
-        t('web.vorrat.loeschen_nein'), async () => { await vorrat.loeschen(); vorratKarte.zeigen(); return true; }, true));
+      setupFrage('vorrat-frage', t('web.vorrat.loeschen'), fmt(t('web.vorrat.loeschen_frage'), { n }), t('web.vorrat.loeschen_ja'),
+        t('web.vorrat.loeschen_nein'), async () => { await vorrat.loeschen(); teil.zeigen(); return true; }, true));
   };
-  const dieses = el('h2', { text: t('web.einstellungen.dieses') });
-  const mitteilungKarte = mitteilungenKarte();
+  return teil;
+}
 
-  async function laden() {
+function geraetKarte(g, { aendern }) {
+  const letztes = (e) => (e.message === '409' ? 'web.einstellungen.letztes_geraet' : 'web.fehler');
+  return setupKarte(el('p', {}, el('b', { text: g.name })), el('small', { text: fmt(t('web.einstellungen.geraet_zuletzt'), { wann: wann(g.zuletzt) }) }),
+    setupFrage('entziehen-' + g.nummer, t('web.einstellungen.entziehen'), fmt(t('web.einstellungen.entziehen_frage'), { name: g.name }),
+      t('web.einstellungen.entziehen'), t('web.einstellungen.abbrechen'), (ja) => aendern(ja, '/api/anmeldung/geraete/' + g.nummer + '/entziehen', {}, letztes)));
+}
+
+function geraetHinzufuegen(fehler) {
+  const satz = ort();
+  const b = el('button', { type: 'button', class: 'knopf', text: t('web.einstellungen.geraet_hinzufuegen') });
+  b.addEventListener('click', async () => {
     try {
-      // Der Abschnitt „Antworten“ darf allein scheitern (#219): dann zeigt er die Meldung, die übrigen Abschnitte bleiben.
-      const optional = (pfad) => holen(pfad).catch(() => null);
-      const [{ konten }, { gruppen }, { geraete }, { zugaenge, adresse }, antworten, stilDaten, ausgangDaten, mitteilungen, gelerntRegeln, gelerntMessungDaten] = await Promise.all([holen('/api/konten'),
-        holen('/api/gruppen'), holen('/api/anmeldung/geraete'), holen('/api/zugaenge'), optional('/api/antworten'), optional('/api/stil'),
-        optional('/api/ausgang?anzahl=3'), optional('/api/mitteilungen'), optional('/api/regeln'), optional('/api/lernen/messung')]);  // ohne Stand fehlt nur der Block (#27)
+      const { code } = await senden('/api/anmeldung/code', {});
+      satz.erledigt(fmt(t('web.einstellungen.code_satz'), { code }));
       fehler.leeren();
-      const neu = gruppen.filter((g) => g.ausgewaehlt === null).length;
-      inhalt.replaceChildren(el('h2', { text: t('web.einstellungen.quellen') }), ...konten.map(quelle),
-        ...(gruppen.length ? [el('h2', { text: neu ? fmt(t('web.einstellungen.gruppen_neu'), { n: neu }) : t('web.einstellungen.gruppen') }), ...gruppen.map(gruppe)] : []),
-        einstellungenAntworten(antworten, stilDaten?.stil, laden, fehler, ausgangDaten?.ausgang),
-        ...gelerntEinstieg(gelerntRegeln?.regeln, gelerntMessungDaten),
-        el('h2', { text: t('web.einstellungen.geraete') }), ...geraete.filter((g) => !g.entzogen).map(geraet), hinzufuegen(),
-        el('h2', { text: t('web.einstellungen.zugaenge') }), ...zugaenge.map(zugang), ...verbinden(adresse),
-        dieses, vorratKarte, mitteilungKarte, abmelden(), ...einstellungenMitteilungen(mitteilungen, fehler), ...version);
-    } catch {
-      fehler.fehler(t('web.fehler'));
-    }
-  }
+    } catch { fehler.fehler(t('web.fehler')); }
+  });
+  return setupKarte(b, satz);
+}
 
-  // Die Version steht auch da, wenn die Daten gerade nicht laden (etwa ohne Netz).
-  const version = versionAbschnitt(karte, fmt, t);
-  inhalt.replaceChildren(dieses, vorratKarte, mitteilungKarte, ...version);
-  vorratKarte.zeigen();
-  mitteilungKarte.zeigen();
-  laden();
-  return el('main', { class: 'personen-seite' }, el('h1', { text: t('web.nav.einstellungen') }), fehler, inhalt);
+// Dieses Gerät mit seinem Vorrat, darunter die anderen. Das eigene meldet sich über „Abmelden“ ab; entziehen kann es nur ein anderes.
+function setupGeraete(geaendert) {
+  const vorratHier = vorratTeil();
+  vorratHier.zeigen();
+  const name = el('p', { hidden: '' });
+  const hier = [el('h2', { text: t('web.einstellungen.dieses') }), setupKarte(name, vorratHier)];
+  return setupUnterseite(t('web.einstellungen.geraete'), async (hilfen) => {
+    const geraete = (await holen('/api/anmeldung/geraete')).geraete.filter((g) => !g.entzogen);
+    const eigenes = geraete.find((g) => g.aktuell);
+    name.replaceChildren(el('b', { text: eigenes?.name ?? '' }));
+    name.hidden = !eigenes;
+    const andere = geraete.filter((g) => !g.aktuell);
+    return [...hier, ...(andere.length ? [el('h2', { text: t('web.setup.andere_geraete') }), ...andere.map((g) => geraetKarte(g, hilfen))] : []),
+      geraetHinzufuegen(hilfen.fehler)];
+  }, { sofort: hier, geaendert });
+}
+
+// Erst der Vorrat, dann die Sitzung (mit Ansage): Schlägt das Abmelden fehl, ist der Vorrat trotzdem weg.
+function abmeldenZeile(fehler) {
+  const frage = setupFrage('abmelden-frage', t('web.einstellungen.abmelden'), t('web.vorrat.abmelden_frage'), t('web.vorrat.abmelden_ja'),
+    t('web.vorrat.abmelden_nein'), async (ja) => {
+      ja.disabled = true;
+      abmeldend = true;
+      await vorrat.loeschen().catch(() => {});
+      try {
+        await senden('/api/anmeldung/abmelden', {});
+      } catch {
+        abmeldend = false;  // weiter angemeldet: der nächste Abgleich darf den Vorrat wieder anlegen
+        fehler.fehler(t('web.fehler'));
+        ja.disabled = false;
+        return false;
+      }
+      abmeldend = false;
+      angemeldet = false;
+      history.replaceState(null, '', '#/anmelden');
+      zeigen();
+      return true;
+    }, true);
+  return el('div', { class: 'setup-zeile abmelden-zeile' }, symbol('abmelden'), el('div', { class: 'setup-text' }, frage, el('small', { text: t('web.setup.nur_dieses') })));
+}
+
+const istGestoert = (k) => k.zustand === 'gestoert' || k.zustand === 'angehalten';
+
+// Der Stand je Zeile: `[Text, Marke, Art der Marke]`; `null` blendet die Zeile aus. Fehlt eine Antwort, bleibt die Zeile ohne Stand.
+const SETUP_STAND = {
+  quellen: async () => {
+    const { konten } = await holen('/api/konten');
+    const weg = konten.filter(istGestoert);
+    const name = (k) => k.bezeichnung || t('web.kanal.' + k.kanal);
+    if (!weg.length) return [fmt(t(konten.length === 1 ? 'web.setup.quelle_eine' : 'web.setup.quellen'), { n: konten.length })];
+    return [weg.length === 1 && weg[0].zustand === 'gestoert' ? fmt(t('web.setup.ohne_verbindung'), { name: name(weg[0]) }) : weg.map(name).join(', '),
+      fmt(t('web.setup.gestoert'), { n: weg.length }), 'rot'];
+  },
+  gruppen: async () => {
+    const { gruppen } = await holen('/api/gruppen');
+    const neu = gruppen.filter((g) => g.ausgewaehlt === null).length;
+    if (!gruppen.length) return [t('web.setup.gruppen_leer')];
+    return [fmt(t('web.setup.eingelesen'), { n: gruppen.filter((g) => g.ausgewaehlt).length, m: gruppen.length }), neu ? fmt(t('web.setup.neu'), { n: neu }) : ''];
+  },
+  antworten: async () => [t((await holen('/api/antworten')).vorbereiten ? 'web.antworten.vorbereiten' : 'web.setup.antworten_aus')],
+  gelernt: async () => {
+    const [{ regeln }, messung] = await Promise.all([holen('/api/regeln'), holen('/api/lernen/messung')]);
+    return [gelerntStand(regeln, messung)];
+  },
+  mitteilungen: async () => {
+    const stand = await holen('/api/mitteilungen');
+    return stand.verfuegbar ? [t(stand.angemeldet ? 'web.setup.mitteilungen_an' : 'web.setup.mitteilungen_aus')] : null;
+  },
+  zugaenge: async () => {
+    const { zugaenge } = await holen('/api/zugaenge');
+    const zuletzt = zugaenge.map((z) => z.zuletzt).filter(Boolean).sort().at(-1);
+    if (!zugaenge.length) return [t('web.setup.zugaenge_leer')];
+    return [fmt(t(zuletzt ? 'web.setup.zugaenge' : 'web.setup.zugaenge_ohne'), { n: zugaenge.length, wann: zuletzt ? wann(zuletzt) : '' })];
+  },
+  geraete: async () => [fmt(t('web.setup.geraete'), { n: (await holen('/api/anmeldung/geraete')).geraete.filter((g) => !g.entzogen).length })],
+};
+
+// Unterseiten der Übersicht; `ausgang` gehört zu „Antworten“ und hat keine eigene Zeile.
+const SETUP_SEITEN = {
+  quellen: ['web.einstellungen.quellen', setupQuellen], gruppen: ['web.einstellungen.gruppen', setupGruppen], antworten: ['web.antworten.titel', setupAntworten],
+  gelernt: ['web.gelernt.titel', () => seiteGelernt()], mitteilungen: ['web.mitteilungen.titel', setupMitteilungen],
+  zugaenge: ['web.einstellungen.zugaenge', setupZugaenge], geraete: ['web.einstellungen.geraete', setupGeraete],
+};
+const SETUP_GRUPPEN = [['web.setup.nachrichten', ['quellen', 'gruppen', 'antworten', 'gelernt']], ['web.setup.zugang', ['mitteilungen', 'zugaenge', 'geraete']]];
+
+function setupZeile(name) {
+  const text = el('small');
+  const marke = el('span', { class: 'marke', hidden: '' });
+  const zeile = appLink({ class: 'setup-zeile', href: '#/einstellungen/' + name, 'data-setup': name }, symbol(name),
+    el('span', { class: 'setup-text' }, el('b', { text: t(SETUP_SEITEN[name][0]) }), text), marke, el('span', { class: 'pfeil', 'aria-hidden': 'true', text: '›' }));
+  zeile.stand = async () => {
+    const stand = await SETUP_STAND[name]().catch(() => undefined);
+    if (stand === undefined) return;  // ohne Antwort bleibt die Zeile, wie sie ist
+    zeile.hidden = stand === null;
+    const [satz = '', zusatz = '', art = ''] = stand ?? [];
+    text.textContent = satz;
+    marke.textContent = zusatz;
+    marke.hidden = !zusatz;
+    marke.classList.toggle('rot', art === 'rot');
+  };
+  return zeile;
+}
+
+function setupUebersicht(fehler) {
+  const zeilen = [];
+  const gruppe = ([titel, namen]) => {
+    const neue = namen.map(setupZeile);
+    zeilen.push(...neue);
+    return [el('h2', { text: t(titel) }), el('div', { class: 'setup-zeilen' }, ...neue)];
+  };
+  const [, version] = versionAbschnitt((...kinder) => el('div', { class: 'version-fuss' }, ...kinder), fmt, t);
+  const wurzel = el('div', { class: ['eingang-seite', 'personen-seite', 'setup-uebersicht'] }, el('h1', { text: t('web.nav.einstellungen') }), fehler,
+    ...SETUP_GRUPPEN.flatMap(gruppe), el('h2', { text: t('web.setup.app') }), el('div', { class: 'setup-zeilen' }, abmeldenZeile(fehler)), version);
+  wurzel.stand = () => Promise.all(zeilen.map((z) => z.stand()));
+  wurzel.markieren = (name) => {
+    for (const z of zeilen) if (z.dataset.setup === name) z.setAttribute('aria-current', 'true'); else z.removeAttribute('aria-current');
+  };
+  frischAn(wurzel, wurzel.stand);
+  return wurzel;
+}
+
+// Die Übersicht bleibt beim Wechsel der Unterseite stehen; `oeffnen` tauscht nur die rechte Seite. Am Rechner steht dort nie eine
+// leere Fläche: ohne Wahl zeigt sie die Quellen (wie der Eingang die erste Unterhaltung).
+function seiteEinstellungen(teil, unterpunkt) {
+  const uebersicht = setupUebersicht(ort());
+  const detail = el('div', { class: 'detail' });
+  const wurzel = el('main', { class: ['geteilt', 'setup'] }, uebersicht, detail);
+  let stelle = 0;  // wo die Übersicht am Handy stand
+  wurzel.oeffnen = (name, nummer) => {
+    const ausgang = name === 'ausgang';
+    const gewaehlt = ausgang || Object.hasOwn(SETUP_SEITEN, name ?? '') ? name : '';
+    if (wurzel.dataset.detail !== '1') stelle = window.scrollY;
+    wurzel.dataset.detail = gewaehlt ? '1' : '';
+    const zeigt = gewaehlt || (matchMedia('(min-width: 1100px)').matches ? 'quellen' : '');
+    detail.replaceChildren(...(!zeigt ? [] : [ausgang ? (/^\d+$/.test(nummer ?? '') ? seiteAusgangEintrag(nummer) : seiteAusgang()) : SETUP_SEITEN[zeigt][1](uebersicht.stand)]));
+    detail.scrollTop = 0;
+    uebersicht.markieren(ausgang ? 'antworten' : zeigt);
+    if (!gewaehlt) uebersicht.stand();
+    document.title = (gewaehlt ? detail : uebersicht).querySelector('h1').textContent;
+    if (wurzel.isConnected) window.scrollTo(0, gewaehlt ? 0 : stelle);
+  };
+  wurzel.oeffnen(teil, unterpunkt);
+  if (teil) uebersicht.stand();
+  return wurzel;
 }
 
 // ---- Vorgänge (#333, Teil von #296; Entwurf aus #287): Liste mit „Am Zug“ und nächster Frist, daneben der Vorgang ------------
@@ -4616,6 +4744,15 @@ const SYMBOLE = {
   personen: [['circle', { cx: 12, cy: 8.5, r: 3.8 }], ['path', { d: 'M4.5 20c.8-4 3.8-6 7.5-6s6.7 2 7.5 6' }]],
   suche: [['circle', { cx: 10.5, cy: 10.5, r: 6.5 }], ['path', { d: 'm15.5 15.5 5 5' }]],
   einstellungen: [['path', { d: 'M4 7h9M17 7h3M4 17h3M11 17h9' }], ['circle', { cx: 15, cy: 7, r: 2.3 }], ['circle', { cx: 9, cy: 17, r: 2.3 }]],
+  // Zeilen in Setup (#521)
+  quellen: [['path', { d: 'M12 4v10M8 10.5l4 4 4-4' }], ['path', { d: 'M4 15v4.5h16V15' }]],
+  gruppen: [['circle', { cx: 9, cy: 9, r: 3.2 }], ['path', { d: 'M3 19c.6-3.3 3-5 6-5s5.4 1.7 6 5M15.5 6.2a3 3 0 0 1 0 5.8M17.5 14.4c2 .6 3.2 2.2 3.6 4.6' }]],
+  antworten: [['path', { d: 'M10 6 4 11.5l6 5.5M4.5 11.5H14c4 0 6 2.5 6 6.5' }]],
+  gelernt: [['path', { d: 'M4 6.5 12 3l8 3.5L12 10z' }], ['path', { d: 'M7 8.5V14c0 1.5 2.2 3 5 3s5-1.5 5-3V8.5M20 6.5V13' }]],
+  mitteilungen: [['path', { d: 'M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 1.5h-15zM10 20.5h4' }]],
+  zugaenge: [['path', { d: 'M12 3.5v17M3.5 12h17M6 6l12 12M18 6 6 18' }]],
+  geraete: [['rect', { x: 7, y: 3, width: 10, height: 18, rx: 2.5 }], ['path', { d: 'M11 18h2' }]],
+  abmelden: [['path', { d: 'M14 4H5v16h9M10 12h10M16.5 8.5 20 12l-3.5 3.5' }]],
 };
 
 function symbol(ziel) {
@@ -4645,7 +4782,7 @@ function leistePruefen() {
 
 // Gestörte Quellen: die Konten im Zustand „gestört“ oder „angehalten“ (ohne die Seite Heute, #421).
 async function gestoerteQuellen() {
-  return (await holen('/api/konten')).konten.filter((k) => k.zustand === 'gestoert' || k.zustand === 'angehalten');
+  return (await holen('/api/konten')).konten.filter(istGestoert);
 }
 
 // Die Zahl gestörter Quellen sitzt an Setup; sie kommt erst nach dem Zeichnen der Seite dazu.
@@ -4691,8 +4828,7 @@ function rahmen(aktiv, rest, unterpunkt) {
       : aktiv === 'vorgaenge' ? seiteVorgaenge(/^\d+$/.test(rest ?? '') ? rest : '')
       : aktiv === 'personen' ? (/^\d+$/.test(rest ?? '') ? seitePerson(rest) : seitePersonen())
         : aktiv === 'suche' ? seiteSuche()
-          : aktiv === 'einstellungen' ? (rest === 'gelernt' ? seiteGelernt() : rest !== 'ausgang' ? seiteEinstellungen()
-            : /^\d+$/.test(unterpunkt ?? '') ? seiteAusgangEintrag(unterpunkt) : seiteAusgang())
+          : aktiv === 'einstellungen' ? seiteEinstellungen(rest, unterpunkt)
           : el('main', {}, el('h1', { text: t('web.nav.' + aktiv) }));
   return [inhalt, nav, kopfSetup];
 }
@@ -4729,7 +4865,9 @@ function zeigen() {
   wegMerken(location.hash);
   const app = document.getElementById('app');
   document.body.classList.toggle('rahmen', angemeldet);
-  const vorhanden = app.querySelector('.geteilt');
+  const setup = app.querySelector('main.setup');
+  if (angemeldet && ziel === 'einstellungen' && setup) return setup.oeffnen(rest, unterpunkt);
+  const vorhanden = app.querySelector('.geteilt:not(.setup)');
   if (angemeldet && ziel === 'eingang' && vorhanden && (nummer || vorhanden.dataset.vorfilter === (rest === 'wartet' ? rest : ''))) {
     detailZeigen(vorhanden, nummer, anNachricht);
     return;
@@ -4737,7 +4875,7 @@ function zeigen() {
   if (angemeldet) app.replaceChildren(...rahmen(ziel, rest, unterpunkt));
   else app.replaceChildren(ziel === 'erstes-geraet' ? seiteErstesGeraet() : seiteAnmelden());
   if (nummer) detailZeigen(app.querySelector('.geteilt'), nummer, anNachricht);
-  else document.title = app.querySelector('h1').textContent;
+  else if (ziel !== 'einstellungen') document.title = app.querySelector('h1').textContent;  // Setup setzt ihn selbst
 }
 
 async function starten() {
@@ -4783,7 +4921,7 @@ async function starten() {
   addEventListener('hashchange', zeigen);
   // Tipp auf eine Mitteilung (#479): der Worker nennt die Stelle, wenn er das Fenster nicht selbst dorthin führen kann.
   navigator.serviceWorker?.addEventListener('message', (e) => {
-    if (e.data?.art === 'gehe' && /^#\/[a-z]+$/.test(e.data.ziel ?? '')) location.hash = e.data.ziel;
+    if (e.data?.art === 'gehe' && /^#(\/[a-z]+){1,2}$/.test(e.data.ziel ?? '')) location.hash = e.data.ziel;
   });
   addEventListener('resize', leistePruefen);
   addEventListener('online', pruefen);  // nur ein Anlass zu fragen, kein Beleg für den Dienst (#435)

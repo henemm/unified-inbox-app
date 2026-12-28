@@ -139,13 +139,13 @@ async def test_start_ohne_netz(dienst, browser):  # AC-6
 @pytest.mark.parametrize("browser", BROWSER)
 async def test_einstellungen_abschnitt_version(dienst, browser):  # AC-7
     async with seite(dienst, browser, HANDY, angemeldet=True, pfad="/#/einstellungen") as s:
-        await s.get_by_role("heading", level=2, name=t("web.version.titel")).wait_for()
+        await s.locator(".version-fuss", has_text="Version ").wait_for()
         await bereit(s)
-        assert "· aktuell" in await s.locator(".einstellungen-inhalt").inner_text()
+        assert "· aktuell" in await s.locator(".version-fuss").inner_text()
         knopf = s.get_by_role("button", name=t("web.version.pruefen"))
         assert (await knopf.bounding_box())["height"] >= 44
         meta = await s.locator('meta[name="huellenversion"]').get_attribute("content")
-        inhalt = await s.locator(".einstellungen-inhalt").inner_text()
+        inhalt = await s.locator(".version-fuss").inner_text()
         assert t("web.version.stand").replace("{v}", WORT_DER_HUELLE(meta)) in inhalt  # #439: das Wort, nicht die Kennung
         assert t("web.version.kennung").replace("{k}", meta) in inhalt
 
@@ -156,9 +156,9 @@ async def test_ohne_worker_nur_version(dienst, browser):  # AC-7
         await s.add_init_script("Object.defineProperty(navigator, 'serviceWorker', {value: undefined})")
         await s.goto(dienst[0] + "/#/einstellungen")
         await s.reload()
-        await s.get_by_role("heading", level=2, name=t("web.version.titel")).wait_for()
+        await s.locator(".version-fuss", has_text="Version ").wait_for()
         assert await s.get_by_role("button", name=t("web.version.pruefen")).count() == 0
-        assert "Version " in await s.locator(".einstellungen-inhalt").inner_text()
+        assert "Version " in await s.locator(".version-fuss").inner_text()
 
 
 # --- Suche nach Neuem wie die erprobten PWAs (#438) ---
@@ -304,7 +304,7 @@ async def test_spaeter_blendet_aus_und_alte_version_laeuft(instanz, dienst, brow
         await s.wait_for_timeout(1500)
         assert await karte.is_hidden() and not ladungen  # bleibt aus, die alte Version läuft weiter
         # „Aktualisieren“ steht weiter in den Einstellungen (nicht in der Karte) und wirkt
-        weiter = s.locator(".einstellungen-inhalt").get_by_role("button", name=t("web.hinweis.aktualisieren"))
+        weiter = s.locator(".version-fuss").get_by_role("button", name=t("web.hinweis.aktualisieren"))
         await weiter.click()
         await s.wait_for_function("() => !document.body.innerText.includes('Neue Version bereit')")
 
@@ -321,7 +321,7 @@ async def test_angefangener_text_haelt_den_hinweis_zurueck(instanz, dienst, brow
         huelle_aendern(instanz)
         await instanz.neu_starten()
         await s.get_by_role("button", name=t("web.version.pruefen")).click()
-        await s.locator(".einstellungen-inhalt").get_by_text(NEU).wait_for()  # die Version ist da (Einstellungen)
+        await s.locator(".version-fuss").get_by_text(NEU).wait_for()  # die Version ist da (Einstellungen)
         await s.wait_for_timeout(2500)
         assert await s.locator(KARTE).is_hidden()  # aber kein Hinweis über dem Text
         await feld.fill("")  # gesendet oder geleert
@@ -340,7 +340,7 @@ async def test_offenes_fenster_haelt_den_hinweis_zurueck(instanz, dienst, browse
         huelle_aendern(instanz)
         await instanz.neu_starten()
         await s.get_by_role("button", name=t("web.version.pruefen")).dispatch_event("click")
-        await s.locator(".einstellungen-inhalt").get_by_text(NEU).wait_for()
+        await s.locator(".version-fuss").get_by_text(NEU).wait_for()
         await s.wait_for_timeout(2500)
         assert await s.locator(KARTE).is_hidden()
         await s.evaluate("() => document.getElementById('probe-fenster').close()")
