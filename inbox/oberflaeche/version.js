@@ -168,7 +168,13 @@ function melden(ist) {
   return neu ? 'neu' : 'aktuell';
 }
 
-const aktualisiert = async () => { try { await registrierung.update(); } catch { /* ohne Netz bleibt es beim bisherigen Stand */ } };
+// Gleich nach einem Neustart des Dienstes scheitert ein Abruf über eine alte, schon getrennte Verbindung (#521): nach kurzer Pause
+// genau ein zweiter Versuch, sonst hieße es „aktuell“, obwohl gerade eine neue Version kam. Ohne Netz bleibt es beim bisherigen Stand.
+async function aktualisiert() {
+  try { await registrierung.update(); return; } catch { if (!navigator.onLine) return; }
+  await new Promise((weiter) => setTimeout(weiter, 500));
+  try { await registrierung.update(); } catch { /* bleibt beim bisherigen Stand */ }
+}
 
 // „Auf Neueres prüfen“: sofort; liefert 'aktuell' oder 'neu'.
 export async function pruefen() {
@@ -278,11 +284,12 @@ export function abschnitt(karte, fmt, texte) {
 
   anzeigen = zeichnen;
   zeichnen();
-  return [el('h2', { text: t('web.version.titel') }), inhalt, verlauf(karte)];
+  return [el('h2', { text: t('web.version.titel') }), inhalt];
 }
 
-// „Was ist neu“ (#441): die letzten Versionen zum Nachlesen, die laufende markiert (Vorbild Paula `wasNeu`). Die Liste ist die der
-// laufenden Version; ohne Eintrag (nicht lesbar) bleibt der Abschnitt weg. Das Versionswort kennt nur die laufende Version.
+// „Was ist neu“ (#441): die letzten Versionen zum Nachlesen, die laufende markiert (Vorbild Paula `wasNeu`), in Setup auf eigener
+// Seite (#521). Die Liste ist die der laufenden Version; ohne Eintrag (nicht lesbar) entfällt die Zeile in Setup. Das Versionswort
+// kennt nur die laufende Version.
 const LETZTE = 5;
 const ERSTE = 3;
 function datumText(tag) {
@@ -292,13 +299,19 @@ function datumText(tag) {
   return d.toLocaleDateString(sprache, { day: 'numeric', month: 'long', ...jahr });
 }
 
-function verlauf(karte) {
-  const wurzel = el('div', { class: 'verlauf', hidden: '' });
+// Datum des neuesten Eintrags für die Zeile in Setup, leer ohne Liste.
+export const zuletztNeu = async () => {
+  const eintraege = await laufende();
+  return eintraege.length ? datumText(eintraege.reduce((a, b) => (b.nr > a.nr ? b : a)).datum) : '';
+};
+
+export async function verlauf(karte, texte) {
+  t = texte;
+  const wurzel = el('div', { class: 'verlauf' });
   let alle = false;
-  let eintraege = [];
+  const eintraege = [...await laufende()].sort((a, b) => b.nr - a.nr).slice(0, LETZTE);
+  if (!eintraege.length) throw new Error('keine Notizen');
   function zeichnen() {
-    wurzel.hidden = !eintraege.length;
-    if (!eintraege.length) return;
     const jetzt = hoechste(eintraege);
     const sichtbar = eintraege.slice(0, alle ? LETZTE : ERSTE);
     const zeilen = sichtbar.map((e) => {
@@ -314,8 +327,8 @@ function verlauf(karte) {
       b.addEventListener('click', () => { alle = !alle; zeichnen(); wurzel.querySelector('button')?.focus(); });
       kinder.push(b);
     }
-    wurzel.replaceChildren(el('h2', { text: t('web.neu.titel') }), karte(...kinder));
+    wurzel.replaceChildren(karte(...kinder));
   }
-  laufende().then((liste) => { eintraege = liste.sort((a, b) => b.nr - a.nr).slice(0, LETZTE); zeichnen(); });
+  zeichnen();
   return wurzel;
 }

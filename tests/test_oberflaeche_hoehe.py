@@ -37,8 +37,14 @@ async def variable(s, name):
     return await s.evaluate("(n) => document.documentElement.style.getPropertyValue(n)", name)
 
 
+async def erwartet(s, name, wert):
+    """Wartet auf den Wert: Ein frisch gestartetes WebKit misst nach dem Ändern der Fenstergröße auch einmal deutlich später."""
+    await s.wait_for_function("([n, w]) => document.documentElement.style.getPropertyValue(n) === w", arg=[name, wert])
+
+
 async def fenster(s, hoehe):
     await s.set_viewport_size({"width": HANDY["width"], "height": hoehe})
+    await s.wait_for_function("(h) => innerHeight === h", arg=hoehe)  # WebKit meldet die neue Höhe unter Last später
     await s.wait_for_timeout(120)
 
 
@@ -54,9 +60,9 @@ async def test_fehlende_hoehe_wird_gemessen_und_wieder_gut(dienst, browser):
     async with app(dienst, browser) as s:
         assert await variable(s, "--hoehe-fehlt") == "0px"
         await fenster(s, 500)   # Fenster bleibt klein stehen, kein Feld im Fokus
-        assert await variable(s, "--hoehe-fehlt") == "344px"
+        await erwartet(s, "--hoehe-fehlt", "344px")
         await fenster(s, HANDY["height"])
-        assert await variable(s, "--hoehe-fehlt") == "0px"
+        await erwartet(s, "--hoehe-fehlt", "0px")
 
 
 @pytest.mark.parametrize("browser", BROWSER)
@@ -66,13 +72,13 @@ async def test_mit_feld_im_fokus_ist_es_die_tastatur(dienst, browser):
         feld = s.locator("#probe")
         await s.evaluate("() => { window.__t = []; addEventListener('tastatur', (e) => window.__t.push(e.detail)); }")
         await fenster(s, 500)
-        assert await variable(s, "--tastatur") == "344px"
+        await erwartet(s, "--tastatur", "344px")
         assert await variable(s, "--hoehe-fehlt") == "0px"   # mit offener Tastatur kein Fehler
         assert await s.evaluate("() => window.__t.at(-1)") == {"offen": True, "hoehe": 344}
         await feld.evaluate("(e) => e.blur()")
         await fenster(s, HANDY["height"])
         await s.wait_for_timeout(500)
-        assert await variable(s, "--tastatur") == "0px"
+        await erwartet(s, "--tastatur", "0px")
         assert await s.evaluate("() => window.__t.at(-1)") == {"offen": False, "hoehe": 0}
 
 
@@ -107,5 +113,5 @@ async def test_leiste_sitzt_nach_der_tastatur_wieder_unten(dienst, browser):
         normal = await unten()
         await fenster(s, 500)   # stehengebliebene Fensterhöhe
         # Gemessen wird gegen die alte Höhe: die Leiste rückt um 344 px nach unten, aus dem sichtbaren Teil heraus
-        assert await variable(s, "--hoehe-fehlt") == "344px"
+        await erwartet(s, "--hoehe-fehlt", "344px")
         assert await s.evaluate("() => document.querySelector('nav').getBoundingClientRect().bottom") == pytest.approx(844 - normal, abs=1)

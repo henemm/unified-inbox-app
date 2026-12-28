@@ -66,7 +66,7 @@ async def test_blatt_zeigt_aufrufe_mit_namen_und_laedt_aeltere(dienst, monat, br
     speicher.lesen_protokollieren(zugang, "notiz_schreiben", {"personen": p})
     for _ in range(22):
         speicher.lesen_protokollieren(zugang, "heute_lesen", {"termine": ids(speicher, "termine", n=2)})
-    async with seite(dienst, browser, groesse=RECHNER, angemeldet=True, pfad="/#/einstellungen") as s:
+    async with seite(dienst, browser, groesse=RECHNER, angemeldet=True, pfad="/#/einstellungen/zugaenge") as s:
         kart = s.locator(".einstellungen-inhalt .karte", has=s.locator("b", has_text="Claude Code am iMac")).first
         await kart.get_by_role("button", name=t("web.protokoll.knopf"), exact=True).click()
         blatt = s.locator("dialog.protokoll-blatt")
@@ -87,6 +87,6 @@ async def test_blatt_zeigt_aufrufe_mit_namen_und_laedt_aeltere(dienst, monat, br
 async def test_blatt_ohne_aufrufe_sagt_es(dienst, monat, browser):
     speicher, _ = monat
     speicher.zugang_anlegen("schluessel", "Claude Code am iMac")
-    async with seite(dienst, browser, angemeldet=True, pfad="/#/einstellungen") as s:
+    async with seite(dienst, browser, angemeldet=True, pfad="/#/einstellungen/zugaenge") as s:
         await s.get_by_role("button", name=t("web.protokoll.knopf"), exact=True).click()
         await s.locator("dialog.protokoll-blatt").get_by_text(t("web.protokoll.leer")).wait_for()
