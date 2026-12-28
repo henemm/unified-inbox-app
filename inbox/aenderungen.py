@@ -13,9 +13,12 @@ from __future__ import annotations
 import json
 
 # Prüfwert der Hülle ohne diese Liste, beim letzten Eintrag gesetzt (`python -m inbox.aenderungen`).
-HUELLENSTAND = "2b3f8a95730c"
+HUELLENSTAND = "9edc62d80216"
 
 EINTRAEGE = (
+    {"nr": 11, "datum": "2026-12-28", "intern": True,
+     "de": {"satz": "Kleine Verbesserungen im Hintergrund.", "punkte": []},
+     "en": {"satz": "Small improvements behind the scenes.", "punkte": []}},
     {"nr": 10, "datum": "2026-12-28",
      "de": {"satz": "Mitteilungen kommen jetzt bei neuen und wichtigen Nachrichten, bei Vorgängen, beim Nachfassen und vor jedem Termin.",
             "punkte": ["Unter „Setup › Mitteilungen“ hat jeder Anlass einen eigenen Schalter.",
