@@ -13,9 +13,12 @@ from __future__ import annotations
 import json
 
 # Prüfwert der Hülle ohne diese Liste, beim letzten Eintrag gesetzt (`python -m inbox.aenderungen`).
-HUELLENSTAND = "6a3138cc9d20"
+HUELLENSTAND = "55c4640d1c18"
 
 EINTRAEGE = (
+    {"nr": 8, "datum": "2026-12-28",
+     "de": {"satz": "Beim Tippen auf dem iPhone bleiben Feld und „Speichern“ über der Tastatur sichtbar.", "punkte": []},
+     "en": {"satz": "When typing on the iPhone, the field and “Save” stay visible above the keyboard.", "punkte": []}},
     {"nr": 7, "datum": "2026-12-28",
      "de": {"satz": "Setup ist jetzt eine kurze Übersicht: Jede Zeile zeigt den Stand, ein Tipp öffnet die Einzelheiten.",
             "punkte": ["Eine gestörte Quelle steht oben, in Rot und mit dem Grund.",
