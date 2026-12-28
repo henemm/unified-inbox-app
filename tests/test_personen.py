@@ -364,7 +364,7 @@ def test_zusammenfuehren_buendelt_kennungen_merkmale_notizen_und_ausnahme(mehmet
             handlung()
     # Jede Nachricht beider Kanäle zeigt jetzt dieselbe Person.
     for u in s.unterhaltungen()["unterhaltungen"]:
-        assert u["beteiligte"][0]["person"] == {"id": per_mail["id"], "name": "Mehmet Yilmaz"}
+        assert u["beteiligte"][0]["person"] == {"id": per_mail["id"], "name": "Mehmet Yilmaz", "rufname": None}
     assert [e["art"] for e in s.verlauf(per_mail["id"])["eintraege"]][0] == "zusammengefuehrt"
 
 

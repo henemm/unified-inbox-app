@@ -2,6 +2,7 @@
 Englisch; die Notizen liegen im Vorrat der Version (/aenderungen.json). Ohne Browser. Alle Daten sind erfunden."""
 import json
 import re
+import subprocess
 from datetime import date
 
 import pytest
@@ -23,10 +24,85 @@ async def dienst(aiohttp_client, monat):
 
 
 def test_zur_aktuellen_huelle_gibt_es_einen_eintrag():
-    """Ändert sich eine Datei der Hülle, muss oben ein neuer Eintrag stehen und HUELLENSTAND neu gesetzt sein."""
-    assert aenderungen.HUELLENSTAND == seiten.huellenstand(), (
-        "Die Hülle hat sich geändert: oben in inbox/aenderungen.py einen neuen Eintrag (nr + 1, Datum, Satz auf Deutsch und "
-        f"Englisch) schreiben und HUELLENSTAND = \"{seiten.huellenstand()}\" setzen (python -m inbox.aenderungen).")
+    """Ändert dieser Zweig eine Datei der Hülle, muss oben ein neuer Eintrag stehen (Vergleich mit dem Hauptstand, #541)."""
+    basis = aenderungen.basis_bestimmen()
+    if basis is None:
+        pytest.skip("kein Hauptstand zum Vergleichen (kein origin/main, kein Merge-Stand)")
+    assert aenderungen.huelle_ohne_eintrag(basis) is None, aenderungen.huelle_ohne_eintrag(basis)
+
+
+def _git(ordner, *args):
+    subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@example.org", *args], cwd=ordner, check=True,
+                   capture_output=True)
+
+
+def _eintrag(nr):
+    return f'EINTRAEGE = (\n    {{"nr": {nr}, "datum": "2026-12-28"}},\n)\n'
+
+
+@pytest.fixture
+def repo(tmp_path):
+    """Wegwerf-Repo mit erfundenen Dateien: Stand 1 = „Hauptstand“ mit Eintrag 15."""
+    for pfad, inhalt in (("inbox/oberflaeche/app.js", "a\n"), ("inbox/seiten.py", "s\n"), ("inbox/andere.py", "x\n"),
+                         ("inbox/aenderungen.py", _eintrag(15))):
+        (tmp_path / pfad).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / pfad).write_text(inhalt)
+    _git(tmp_path, "init", "-q", "-b", "main")
+    _git(tmp_path, "add", ".")
+    _git(tmp_path, "commit", "-q", "-m", "basis")
+    return tmp_path
+
+
+def _aendern(repo, datei, inhalt, nr=None):
+    (repo / datei).write_text(inhalt)
+    if nr:
+        (repo / "inbox/aenderungen.py").write_text(_eintrag(nr))
+    _git(repo, "commit", "-aq", "-m", "zweig")
+
+
+def test_huelle_geaendert_ohne_eintrag_wird_gemeldet(repo):
+    _git(repo, "checkout", "-q", "-b", "zweig")
+    _aendern(repo, "inbox/oberflaeche/app.js", "neu\n")
+    assert "nr 16" in aenderungen.huelle_ohne_eintrag("main", repo)
+
+
+def test_huelle_geaendert_mit_neuem_eintrag_ist_gut(repo):
+    _git(repo, "checkout", "-q", "-b", "zweig")
+    _aendern(repo, "inbox/seiten.py", "neu\n", nr=16)
+    assert aenderungen.huelle_ohne_eintrag("main", repo) is None
+
+
+def test_ohne_huellenaenderung_braucht_es_keinen_eintrag(repo):
+    _git(repo, "checkout", "-q", "-b", "zweig")
+    _aendern(repo, "inbox/andere.py", "neu\n")
+    assert aenderungen.huelle_ohne_eintrag("main", repo) is None
+
+
+def test_zwei_parallele_zweige_nacheinander(repo):
+    """Der Anlass (#541): Zweig B hat seinen Eintrag, bevor A gemergt wurde; nach A auf main fällt das auf, bevor main rot wird."""
+    _git(repo, "checkout", "-q", "-b", "a")
+    _aendern(repo, "inbox/oberflaeche/app.js", "von a\n", nr=16)
+    _git(repo, "checkout", "-q", "main")
+    _git(repo, "checkout", "-q", "-b", "b")
+    (repo / "inbox/seiten.py").write_text("von b\n")
+    _aendern(repo, "inbox/seiten.py", "von b\n", nr=16)
+    assert aenderungen.huelle_ohne_eintrag("main", repo) is None  # B allein gegen den alten Hauptstand: gut
+    _git(repo, "checkout", "-q", "main")
+    _git(repo, "merge", "-q", "--ff-only", "a")  # A ist gemergt
+    _git(repo, "checkout", "-q", "b")
+    _git(repo, "merge", "-q", "--no-edit", "-X", "theirs", "main")  # Merge-Stand wie in der CI (hier ohne Textkonflikt)
+    assert "nr 17" in aenderungen.huelle_ohne_eintrag("main", repo)  # Nummer 16 gibt es schon: B muss neu nummerieren
+
+
+def test_basis_ist_bei_merge_stand_der_hauptstand(repo):
+    _git(repo, "checkout", "-q", "-b", "zweig")
+    _aendern(repo, "inbox/andere.py", "z\n")
+    _git(repo, "checkout", "-q", "main")
+    _aendern(repo, "inbox/andere.py", "m\n")
+    haupt = subprocess.run(["git", "rev-parse", "HEAD"], cwd=repo, capture_output=True, text=True).stdout.strip()
+    _git(repo, "checkout", "-q", "--detach", "main")
+    _git(repo, "merge", "-q", "--no-ff", "--no-edit", "-X", "theirs", "zweig")
+    assert aenderungen.basis_bestimmen(repo) == haupt
 
 
 def test_eintraege_sind_wohlgeformt():
