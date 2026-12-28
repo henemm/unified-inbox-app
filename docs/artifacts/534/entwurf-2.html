@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Entwurf 2: A, kurz wie ein Chat (#534)</title>
+<!-- Abschnitt „Neuer Stand“ der claude.ai-Entwurfsseite, Stand 28.12.2026 11:00 Uhr MEZ (Version 1798455660-833c), wörtlich übernommen. Erfundene Daten. -->
+<style>
+  :root { --bg:#F2F4F0; --sf:#FFFFFF; --ink:#1A2521; --mu:#4C5752; --li:#D3D9D0; --ac:#1F6F5B; --tint:#E3EFEA; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; padding:28px; }
+  h1 { font-size:24px; margin:0 0 4px; }
+  h2 { font-size:19px; margin:30px 0 12px; }
+  .unter { color:var(--mu); margin:0 0 20px; font-size:15px; max-width:1260px; }
+  .reihe { display:flex; gap:28px; flex-wrap:wrap; align-items:flex-start; }
+  .spalte { width:400px; }
+  .spalte > h3 { font-size:15px; margin:0 0 6px; color:var(--mu); text-transform:uppercase; letter-spacing:.04em; }
+  .spalte > p { font-size:14px; color:var(--mu); margin:0 0 10px; min-height:84px; }
+  .neu h2 { margin-top:26px; }
+  .neu .legende { display:flex; flex-wrap:wrap; gap:6px 18px; font-size:14px; margin:0 0 16px; }
+  .neu .legende span { display:inline-flex; align-items:center; gap:6px; }
+  .neu .spalte > p { min-height:66px; }
+  .dienst { flex:none; display:block; }
+  .schirm { background:var(--sf); border:1px solid var(--li); border-radius:12px; overflow:hidden; }
+  .liste { list-style:none; margin:0; padding:0; }
+  .liste li { display:grid; grid-template-columns:20px minmax(0,1fr) auto; gap:1px 10px; align-items:center; padding:10px 14px; border-top:1px solid var(--li); }
+  .liste li:first-child { border-top:0; }
+  .liste b { font-size:16px; }
+  .liste time { font-size:13px; color:var(--mu); text-align:right; }
+  .vor { grid-column:2; font-size:14px; color:var(--mu); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .dran { background:#FBEBD3; color:#7A4300; font-size:12px; font-weight:600; border-radius:99px; padding:1px 8px; white-space:nowrap; }
+  .verlauf { background:var(--bg); padding:14px; }
+  .kopf { display:flex; align-items:center; gap:8px; font-size:18px; font-weight:700; }
+  .leute { font-size:13px; color:var(--mu); margin:2px 0 10px; }
+  .karte { background:var(--sf); border:1px solid var(--li); border-radius:12px; font-size:14px; padding:8px 12px; }
+  .karte summary { cursor:pointer; color:var(--ac); font-weight:600; }
+  .karte p { margin:6px 0 0; }
+  .tag { text-align:center; font-size:12px; color:var(--mu); margin:12px 0 6px; }
+  .msg { display:flex; gap:8px; align-items:flex-end; margin:0 0 6px; }
+  .msg.ich { justify-content:flex-end; }
+  .ini { flex:none; width:28px; height:28px; border-radius:50%; background:#D3D9D0; font-size:12px; font-weight:700; display:grid; place-items:center; }
+  .msg p { margin:0; max-width:78%; background:var(--sf); border:1px solid var(--li); border-radius:14px 14px 14px 4px; padding:6px 11px; font-size:15px; line-height:1.4; }
+  .msg.ich p { background:#CFE5DC; border-color:#CFE5DC; border-radius:14px 14px 4px 14px; }
+  .msg small { font-size:12px; color:var(--mu); margin-left:8px; white-space:nowrap; }
+  .msg small .dienst { display:inline-block; vertical-align:-2px; margin-right:4px; }
+  .kopf .paar { display:flex; gap:2px; }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute">
+  <defs>
+    <symbol id="li" viewBox="0 0 20 20"><rect width="20" height="20" rx="6" fill="#0A66C2"/><text x="10" y="14.2" text-anchor="middle" font-size="11.5" font-weight="700" fill="#fff" font-family="system-ui,sans-serif">in</text></symbol>
+    <symbol id="im" viewBox="0 0 20 20"><rect width="20" height="20" rx="6" fill="#1E9E45"/><path d="M10 5c-3.3 0-6 2-6 4.6 0 1.5.9 2.8 2.3 3.6L6 15.5l2.6-1.4c.5.1.9.1 1.4.1 3.3 0 6-2 6-4.6S13.3 5 10 5z" fill="#fff"/></symbol>
+    <symbol id="wa" viewBox="0 0 20 20"><rect width="20" height="20" rx="6" fill="#0B7A6B"/><text x="10" y="14.2" text-anchor="middle" font-size="11.5" font-weight="700" fill="#fff" font-family="system-ui,sans-serif">W</text></symbol>
+    <symbol id="si" viewBox="0 0 20 20"><rect width="20" height="20" rx="6" fill="#3A5BD9"/><text x="10" y="14.2" text-anchor="middle" font-size="11.5" font-weight="700" fill="#fff" font-family="system-ui,sans-serif">S</text></symbol>
+    <symbol id="em" viewBox="0 0 20 20"><rect width="20" height="20" rx="6" fill="#B4501E"/><path d="M4.5 6.5h11v7.5h-11z M4.5 7l5.5 4 5.5-4" fill="none" stroke="#fff" stroke-width="1.5" stroke-linejoin="round"/></symbol>
+  </defs>
+</svg>
+<h1>Personen mit dem Namen, mit dem du sie ansprichst</h1>
+<p class="unter">Inbox und Gruppen-Unterhaltung in Handybreite, hell. Erfundene Daten (Beispielmonat von Robin Keller).</p>
+<section class="neu">
+<h2>Neuer Stand: A, kurz wie ein Chat</h2>
+<div class="legende"><span><svg class="dienst" width="20" height="20"><use href="#li"/></svg> LinkedIn</span> <span><svg class="dienst" width="20" height="20"><use href="#im"/></svg> iMessage</span> <span><svg class="dienst" width="20" height="20"><use href="#wa"/></svg> WhatsApp</span> <span><svg class="dienst" width="20" height="20"><use href="#si"/></svg> Signal</span> <span><svg class="dienst" width="20" height="20"><use href="#em"/></svg> E-Mail</span></div>
+<div class="reihe">
+  <div class="spalte"><h3>Inbox</h3><p>Je Eintrag zwei Zeilen: Dienst-Icon, Name, Datum, darunter der Anfang der Nachricht. Nur „Braucht dich“ bleibt als Hinweis, der Rest steht im geöffneten Eintrag.</p><div class="schirm"><ul class="liste">
+<li><svg class="dienst" width="20" height="20"><use href="#im"/></svg><b>Ida</b><time>29. Nov.</time><span class="vor">Wir fahren gleich los. Hast du den Kuchen?</span><span class="dran">Braucht dich</span></li>
+<li><svg class="dienst" width="20" height="20"><use href="#im"/></svg><b>Wolfgang</b><time>22. Nov.</time><span class="vor">Danke fürs Einrichten, es läuft alles.</span><span class="dran">Braucht dich</span></li>
+<li><svg class="dienst" width="20" height="20"><use href="#li"/></svg><b>Svenja Thal</b><time>18. Nov.</time><span class="vor">Hallo Robin, ich besetze gerade eine Projektleitung in Hamburg und musste an dein Profil denken.</span><span class="dran">Braucht dich</span></li>
+<li><svg class="dienst" width="20" height="20"><use href="#wa"/></svg><b>Familie Sommer</b><time>16. Nov.</time><span class="vor">✦ Sonntagsessen bei Sommers: alle kommen, Salat und Rouladen stehen fest.</span></li>
+<li><svg class="dienst" width="20" height="20"><use href="#em"/></svg><b>Karin</b><time>15. Nov.</time><span class="vor">Vertraulich: Protokoll der Beiratssitzung · ich stimme zu, mit einer Anmerkung zum Pachtvertrag</span></li>
+<li><svg class="dienst" width="20" height="20"><use href="#em"/></svg><b>Jonas Albrecht</b><time>13. Nov.</time><span class="vor">Protokoll Baubesprechung Lindenhof · anbei das Protokoll von gestern.</span></li>
+<li><svg class="dienst" width="20" height="20"><use href="#wa"/></svg><b>Mehmet Yilmaz</b><time>11. Nov.</time><span class="vor">Schicke ich Ihnen gleich per Mail.</span></li>
+<li><svg class="dienst" width="20" height="20"><use href="#em"/></svg><b>Service-Team</b><time>11. Nov.</time><span class="vor">Wichtiger Hinweis für Ihren digitalen Assistenten</span><span class="dran">Braucht dich</span></li>
+<li><svg class="dienst" width="20" height="20"><use href="#si"/></svg><b>Dr. Helene Voss</b><time>10. Nov.</time><span class="vor">Danke, alles angekommen. Ich melde mich nächste Woche mit dem Entwurf.</span><span class="dran">Braucht dich</span></li>
+<li><svg class="dienst" width="20" height="20"><use href="#em"/></svg><b>Mehmet Yilmaz</b><time>6. Nov.</time><span class="vor">Leitungsführung Lindenhof · für die Leitungsführung im Dachgeschoss brauche ich die Lage der Gauben.</span><span class="dran">Braucht dich</span></li>
+</ul></div></div>
+  <div class="spalte"><h3>Verlauf</h3><p>Andere links mit Anfangsbuchstabe, du rechts ohne. Die zwei Idas heißen „IS“ und „IB“, weil „I“ doppelt wäre. Claudes Karte ist zugeklappt, Antippen öffnet sie.</p><div class="schirm verlauf"><div class="kopf"><svg class="dienst" width="22" height="22"><use href="#wa"/></svg>Familie Sommer</div><div class="leute">Ida S., Wolfgang, Renate, Ida B.</div>
+<details class="karte"><summary>✦ Offen: Passt 13 Uhr auch für Oma?</summary><p><b>Am Zug:</b> die andere Seite. Abwarten, ob sich Renate zur Uhrzeit meldet.</p><p><b>Warum:</b> Ida B. hat auf Wolfgangs Frage mit „ich bringe Salat mit“ geantwortet; Renate kocht Rouladen.</p><p><u>Stimmt nicht</u> · <u>4 Nachrichten als Beleg</u></p></details>
+<div class="tag">16. Nov.</div>
+<div class="msg"><span class="ini" title="Wolfgang">W</span><p>Wer kommt am Sonntag zum Essen?<small>19:00</small></p></div>
+<div class="msg"><span class="ini" title="Ida S.">IS</span><p>Wir, mit den Kindern.<small>19:06</small></p></div>
+<div class="msg ich"><p>Bin dabei und bringe den Nachtisch mit.<small>19:15</small></p></div>
+<div class="msg"><span class="ini" title="Renate">R</span><p>Schön!<small><u>Original</u> 19:21</small></p></div>
+<div class="msg"><span class="ini" title="Ida B.">IB</span><p>Ich komme auch und bringe Salat mit.<small>19:30</small></p></div>
+<div class="msg ich"><p>Schön!<small><u>Original</u> 19:42</small></p></div></div></div>
+  <div class="spalte"><h3>Verlauf, gemischt</h3><p>Läuft ein Vorgang über mehrere Dienste, stehen alle Icons im Kopf, und jede Nachricht trägt ihr kleines Icon vor der Uhrzeit. So sieht man auch, wo eine Antwort hingeht.</p><div class="schirm verlauf"><div class="kopf"><span class="paar"><svg class="dienst" width="22" height="22"><use href="#em"/></svg><svg class="dienst" width="22" height="22"><use href="#wa"/></svg></span>Leitungsführung Lindenhof</div><div class="leute">Mehmet Yilmaz</div>
+<div class="tag">6. Nov.</div>
+<div class="msg"><span class="ini" title="Mehmet Yilmaz">MY</span><p>Für die Leitungsführung im Dachgeschoss brauche ich die Lage der Gauben.<small><svg class="dienst" width="14" height="14"><use href="#em"/></svg>09:12</small></p></div>
+<div class="tag">11. Nov.</div>
+<div class="msg ich"><p>Kurze Frage: Gibt es schon einen Entwurf für die Leitungen?<small><svg class="dienst" width="14" height="14"><use href="#wa"/></svg>16:40</small></p></div>
+<div class="msg"><span class="ini" title="Mehmet Yilmaz">MY</span><p>Schicke ich Ihnen gleich per Mail.<small><svg class="dienst" width="14" height="14"><use href="#wa"/></svg>16:52</small></p></div></div></div>
+</div>
+<p class="unter" style="margin-top:14px">Dieser Stand ist nachgezeichnet, kein Bild der echten Web-App.</p>
+</section>
+</body>
+</html>
