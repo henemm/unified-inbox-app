@@ -5,6 +5,7 @@ import { setzeTexte, karten as hinweisKarten, ort, rueckfrage, leerstelle, leist
 import { starten as versionStarten, abschnitt as versionAbschnitt } from '/version.js';
 import * as vorrat from '/vorrat.js';
 import { messen, notiere, starten as fahrtStarten } from '/fahrtenschreiber.js';
+import { starten as hoeheStarten } from '/hoehe.js';
 
 const NAV = ['eingang', 'vorgaenge', 'termine', 'personen', 'suche', 'einstellungen'];
 const OFFEN = ['anmelden', 'erstes-geraet'];
@@ -360,7 +361,7 @@ function zeileMitDoch(u, liste, festlegen, neuLaden) {
     zeilenOrt.erledigt(fmt(t('web.eingang.doch_hinweis'), { name: nameVon(wer) }), { text: t('web.eingang.zuruecknehmen'),
       tun: async () => { if (await festlegen(u, zeilenOrt, h)) neuLaden(); } });
   });
-  const erledigt = el('button', { type: 'button', class: 'knapp', 'data-art': 'erledigt', text: t('web.handgriff.erledigt') });
+  const erledigt = el('button', { type: 'button', class: 'knapp', 'data-art': 'erledigt', 'data-ohne-netz': '', text: t('web.handgriff.erledigt') });
   erledigt.addEventListener('click', () => li.handgriff('erledigt'));
   li.append(erledigt, doch, zeilenOrt);
   return li;
@@ -380,12 +381,82 @@ let eingangAuffrischen = () => {};
 // Schickt einen Handgriff; ein Fehler steht an `stelle` (der Text des Dienstes aus dem Katalog), dann gibt es keinen Hinweis.
 async function handgriffSenden(art, u, stelle, angaben = {}) {
   stelle.leeren();
+  if (art === 'erledigt' && ohneNetz) return handgriffVormerken(u, stelle);
   try {
     return (await senden(`/api/unterhaltungen/${u.id}/handgriff`, { art, ...angaben })).handgriff;
   } catch (f) {
+    // Ein Netzfehler (keine Antwort des Dienstes): Erledigt wird vorgemerkt, alles andere braucht das Netz (#503).
+    if (art === 'erledigt' && netzfehler(f)) {
+      netzWeg();
+      return handgriffVormerken(u, stelle);
+    }
     stelle.fehler(f.meldung || t('web.fehler'));
     return null;
   }
+}
+
+// Keine Antwort des Dienstes: `senden` wirft dann den Fehler des Browsers, nie einen mit Statuszahl oder Dienst-Text.
+const netzfehler = (f) => !f.meldung && !/^\d+$/.test(f.message);
+
+// Ohne Netz geht nur Erledigt (#503, PO 28.12.2026): Der Handgriff liegt auf dem Gerät und wird nachgereicht (`nachreichen`); bis
+// dahin gilt die Unterhaltung im Vorrat als erledigt, damit der Eingang auch nach dem Neuladen stimmt. Gibt wie der Dienst einen
+// Handgriff zurück, mit `vorgemerkt` (der Nummer in der Warteschlange) statt `id`.
+async function handgriffVormerken(u, stelle) {
+  try {
+    const nr = await vorrat.vormerken({ art: 'erledigt', unterhaltung: u.id, name: absender(u) });
+    await vorrat.erledigtMarkieren(u.id, true);
+    netzLeisteSetzen();
+    return { id: null, art: 'erledigt', vorgemerkt: nr };
+  } catch {
+    stelle.fehler(t('web.fehler'));
+    return null;
+  }
+}
+
+// Kommt das Netz zurück, gehen die vorgemerkten Handgriffe in Reihenfolge an dieselbe Schnittstelle wie mit Netz; erst danach
+// gleicht die App ab (Vorbild Paula `vorgemerktesSenden`). Ein Netzfehler oder 5xx hält an: Der Rest bleibt für den nächsten Anlass.
+// Der Dienst lehnt ab (z. B. Nachricht weg)? Dann entfällt der Eintrag, die Zeile steht wieder richtig da, und eine kurze Meldung sagt es.
+let nachreicht = null;
+function nachreichen() {
+  return nachreicht ??= nachreichenLauf().finally(() => { nachreicht = null; });
+}
+
+const nachgereicht = new Map(); // Nummer in der Warteschlange -> Nummer des echten Handgriffs, damit die Rücknahme ihn danach erreicht
+let unterwegs = 0; // der Eintrag, der gerade gesendet wird
+
+// Wahr, wenn alles nachgereicht oder abgelehnt ist; bei Netzfehler, 5xx oder 429 bleibt der Rest liegen (dann kein Abgleich).
+async function nachreichenLauf() {
+  let geaendert = false;
+  let alles = true;
+  for (const v of await vorrat.vorgemerkte()) {
+    if (ohneNetz || abmeldend || !angemeldet) { alles = false; break; }
+    if (!(await vorrat.vormerkDa(v.nr))) continue;  // inzwischen von der Rücknahme herausgenommen
+    unterwegs = v.nr;
+    try {
+      nachgereicht.set(v.nr, (await senden(`/api/unterhaltungen/${v.unterhaltung}/handgriff`, { art: v.art })).handgriff.id);
+    } catch (f) {
+      const status = Number(f.message);
+      if (!(status >= 400 && status < 500) || status === 401 || status === 429) { alles = false; break; }
+      await vorrat.erledigtMarkieren(v.unterhaltung, false);
+      meldungNachreichen(fmt(t('web.handgriff.nachreichen_abgelehnt'), { name: v.name, grund: f.meldung || t('web.fehler') }));
+    }
+    await vorrat.vormerkEntfernen(v.nr);
+    geaendert = true;
+  }
+  unterwegs = 0;
+  netzLeisteSetzen();
+  if (geaendert) eingangAuffrischen();
+  return alles;
+}
+
+// Die kurze Zeile am unteren Rand (BED-04), wie nach einem Handgriff, nur ohne „Rückgängig“.
+function meldungNachreichen(text) {
+  const stelle = document.querySelector('.handgriff-hinweis');
+  if (!stelle) return;
+  clearTimeout(handgriffStand.uhr);
+  handgriffStand.letzter = null;
+  stelle.replaceChildren(el('span', { class: 'text', text }));
+  handgriffStand.uhr = setTimeout(hinweisLeeren, HANDGRIFF_MS);
 }
 
 function hinweisLeeren() {
@@ -399,11 +470,11 @@ function hinweisZeigen(h, u, nachher, zurueck = null, satz = null) {
   const stelle = document.querySelector('.handgriff-hinweis');
   if (!stelle) return;
   clearTimeout(handgriffStand.uhr);
-  handgriffStand.letzter = { h, nachher, zurueck };
+  handgriffStand.letzter = { h, nachher, zurueck, u: u.id };
   const knopf = el('button', { type: 'button', class: 'link', text: t('web.handgriff.rueckgaengig') });
   knopf.addEventListener('click', rueckgaengig);
   const wann = h.bis ? wannText(h.bis) : '';
-  const teile = [el('span', { class: 'text', text: satz ?? fmt(t('web.handgriff.hinweis_' + h.art), { name: absender(u), wann }) }), knopf];
+  const teile = [el('span', { class: 'text', text: satz ?? fmt(t(h.vorgemerkt ? 'web.handgriff.hinweis_vorgemerkt' : 'web.handgriff.hinweis_' + h.art), { name: absender(u), wann }) }), knopf];
   if (h.regel_angebot) {
     const regel = el('button', { type: 'button', class: 'regel-knopf', text: t('web.handgriff.immer_absender') });
     regel.addEventListener('click', () => regelAnlegen(h, u));
@@ -440,7 +511,16 @@ async function rueckgaengig() {
   // Solange das Zurücknehmen läuft, gibt es kein zweites.
   handgriffStand.letzter = null;
   try {
-    await (letzter.zurueck ? letzter.zurueck() : senden(`/api/handgriffe/${letzter.h.id}/zurueck`, {}));
+    if (letzter.h.vorgemerkt) {
+      // Noch nicht nachgereicht: Der Handgriff verlässt die Warteschlange. War er schon weg, gilt der echte (siehe `nachreichen`).
+      const nr = letzter.h.vorgemerkt;
+      if (unterwegs === nr && nachreicht) await nachreicht.catch(() => {});  // gerade gesendet: erst abwarten, dann zurücknehmen
+      if (!nachgereicht.has(nr) && await vorrat.vormerkEntfernen(nr)) {
+        await vorrat.erledigtMarkieren(letzter.u, false);
+        netzLeisteSetzen();
+      } else if (nachgereicht.has(nr)) await senden(`/api/handgriffe/${nachgereicht.get(nr)}/zurueck`, {});
+      else throw new Error('weg');
+    } else await (letzter.zurueck ? letzter.zurueck() : senden(`/api/handgriffe/${letzter.h.id}/zurueck`, {}));
     hinweisLeeren();
     letzter.nachher();
   } catch {
@@ -523,7 +603,7 @@ function handgriffLeiste(stelle, unt, auffrischen) {
   const vorschlag = unt.bewertung?.spaeter_bis && new Date(unt.bewertung.spaeter_bis + 'T08:00:00') > new Date() ? unt.bewertung.spaeter_bis : null;
   const bis = vorschlag;  // nur solange der Vorschlag in der Zukunft liegt, sonst das gewohnte Blatt  // Vorschlag aus der Bewertung (#294): ein Tipp legt auf diesen Tag, 8 Uhr
   const knoepfe = ['erledigt', 'spaeter', unt.wichtig ? 'nicht_mehr_wichtig' : 'wichtig', unt.persoenlich ? 'nicht_persoenlich' : 'doch_persoenlich'].map((art) => {
-    const k = el('button', { type: 'button', class: 'knapp', 'data-art': art,
+    const k = el('button', { type: 'button', class: 'knapp', 'data-art': art, ...(art === 'erledigt' ? { 'data-ohne-netz': '' } : {}),
       text: art === 'spaeter' && bis ? fmt(t('web.handgriff.spaeter_bis'), { tag: tagText(bis) }) : t('web.handgriff.' + art) });
     k.addEventListener('click', () => stelle.handgriff(art));
     return k;
@@ -1210,7 +1290,7 @@ async function abmeldenAufDiesemGeraet() {
   clearTimeout(pruefUhr);
   pruefUhr = undefined;
   leisteLeeren('netz');
-  await vorrat.loeschen().catch(() => {});
+  await Promise.all([vorrat.loeschen(), vorrat.vormerkLeeren()]).catch(() => {});
   if (!war) return;
   history.replaceState(null, '', '#/anmelden');
   zeigen();
@@ -1226,8 +1306,14 @@ async function netzWeg() {
   notiere('netz', { z: 'weg' });
   pruefenPlanen();
   sperrenAlle();
-  const m = await vorrat.meta();
-  if (ohneNetz) leisteSetzen('netz', { text: fmt(t('web.hinweis.ohne_netz'), { zeit: m ? nachrichtZeit(m.zeit) : '' }) });
+  netzLeisteSetzen();
+}
+
+// Die Zeile „Ohne Netz · Stand von …“, dazu die Zahl der vorgemerkten Handgriffe (#503).
+async function netzLeisteSetzen() {
+  if (!ohneNetz) return;
+  const [m, n] = await Promise.all([vorrat.meta(), vorrat.vormerkZahl()]);
+  if (ohneNetz) leisteSetzen('netz', { text: fmt(t('web.hinweis.ohne_netz'), { zeit: m ? nachrichtZeit(m.zeit) : '' }) + (n ? ' · ' + fmt(t('web.hinweis.vorgemerkt_zahl'), { n }) : '') });
 }
 
 function netzDa() {
@@ -1239,7 +1325,7 @@ function netzDa() {
   pruefUhr = undefined;
   leisteLeeren('netz');
   for (const b of document.querySelectorAll('#app [data-gesperrt]')) entsperren(b);
-  abgleichen();
+  nachreichen().then((alles) => alles && abgleichen());
   document.querySelector('main.setup')?.wiederDa();
 }
 
@@ -1346,11 +1432,12 @@ async function frischStandHolen() {
 }
 
 async function frischFragen(sofort = false) {
-  if (frischLaeuft || !angemeldet || abmeldend || ohneNetz || document.visibilityState !== 'visible' || navigator.onLine === false) return;
+  if (frischLaeuft || (nachreicht && !sofort) || !angemeldet || abmeldend || ohneNetz || document.visibilityState !== 'visible' || navigator.onLine === false) return;
   if (!sofort && Date.now() - frischZuletzt < FRISCH_ABSTAND) return;
   frischLaeuft = true;
   frischZuletzt = Date.now();
   try {
+    if (await vorrat.vormerkZahl()) await nachreichen();  // Reste nach 5xx oder Netzfehler: beim nächsten Anlass noch einmal (#503)
     const stand = await frischStandHolen();
     if (stand === null || (frischStand !== null && stand < frischStand)) return;  // keine Antwort oder eine ältere
     if (frischStand === null) { frischStand = stand; return; }
@@ -3990,7 +4077,7 @@ function abmeldenZeile() {
     t('web.vorrat.abmelden_nein'), async (ja) => {
       ja.disabled = true;
       abmeldend = true;
-      await vorrat.loeschen().catch(() => {});
+      await Promise.all([vorrat.loeschen(), vorrat.vormerkLeeren()]).catch(() => {});
       try {
         await senden('/api/anmeldung/abmelden', {});
       } catch {
@@ -4950,7 +5037,7 @@ async function starten() {
     const antwort = await geraeteAbruf;
     if (antwort.status >= 500) throw new Error(String(antwort.status));  // wie ein Netzfehler: der Vorrat zählt
     angemeldet = antwort.ok;
-    if (await abgemeldet(antwort)) await vorrat.loeschen().catch(() => {});
+    if (await abgemeldet(antwort)) await Promise.all([vorrat.loeschen(), vorrat.vormerkLeeren()]).catch(() => {});
   } catch {
     gestoert = true;
     // Ohne Netz gilt die App als angemeldet, wenn ein Vorrat da ist; sonst zeigt sie die Anmeldung mit dem Fehlertext.
@@ -4977,10 +5064,11 @@ async function starten() {
   const fehler = document.querySelector('.ortzeile');
   if (gestoert && !ohneNetz && fehler) fehler.fehler(t('web.fehler'));
   versionStarten(t, { eingabe: eingabeOffen });
-  if (angemeldet && !ohneNetz) abgleichen();
+  if (angemeldet && !ohneNetz) nachreichen().then((alles) => alles && abgleichen());  // Reste einer früheren Sitzung zuerst, dann der Abgleich (#503)
   frischStarten();
   window.__startFertig = true;  // Ende des Starts: Der Fänger (startfehler.js, #445) meldet danach nichts mehr
 }
 
 fahrtStarten({ version: document.querySelector('meta[name="huellenversion"]')?.getAttribute('content') || '' });  // Fahrtenschreiber (#444)
+hoeheStarten();  // Fensterhöhe und Tastatur (#442)
 starten();
