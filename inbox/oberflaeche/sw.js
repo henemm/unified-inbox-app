@@ -72,33 +72,55 @@ self.addEventListener('fetch', (ereignis) => {
   } else if (HUELLE.includes(adresse.pathname)) ereignis.respondWith(datei(anfrage, adresse.pathname));
 });
 
-// Mitteilungen (#26): Die Nutzlast nennt nur den Anlass. Der Text kommt aus dem Katalog in der Sprache des Geräts,
-// für einen unbekannten Anlass bleibt er leer; Nachrichtentext zeigt der Worker nie.
-const ANLAESSE = ['probe', 'ueberblick', 'person', 'quelle'];
-// Wohin der Tipp führt (#479): der Überblick zum Überblick, eine Person zum Eingang, die Probe zu Setup › Mitteilungen, eine Quelle zu Setup › Quellen (dort steht der Grund).
-const ZIELE = { probe: '#/einstellungen/mitteilungen', ueberblick: '#/ueberblick', person: '#/eingang', quelle: '#/einstellungen/quellen' };
+// Mitteilungen (#26, #523): Die Nutzlast nennt den Anlass und höchstens Zahl, Kanal oder Beginn. Titel und Text kommen aus
+// dem Katalog in der Sprache des Geräts, für einen unbekannten Anlass bleiben sie leer; Name oder Nachrichtentext zeigt der Worker nie.
+const ANLAESSE = ['probe', 'nachricht', 'wichtig', 'vorgang', 'nachfassen', 'termin', 'ueberblick', 'quelle'];
+// Wohin der Tipp führt (#479): Nachrichten zur Inbox, Vorgänge und Nachfassen zu Vorgänge, ein Termin zu Meets, der Überblick zum
+// Überblick, die Probe zu Setup › Mitteilungen, eine Quelle zu Setup › Quellen (dort steht der Grund).
+const ZIELE = { probe: '#/einstellungen/mitteilungen', nachricht: '#/eingang', wichtig: '#/eingang', vorgang: '#/vorgaenge',
+  nachfassen: '#/vorgaenge', termin: '#/termine', ueberblick: '#/ueberblick', quelle: '#/einstellungen/quellen' };
 
-function anlassVon(daten) {
+function nutzlastVon(daten) {
   try {
-    return (daten && daten.json().anlass) || '';
+    const n = daten && daten.json();
+    return n && typeof n === 'object' ? n : {};
   } catch {
-    return '';
+    return {};
   }
 }
 
-async function mitteilen(anlass) {
+// Der Text zum Anlass: mehrere als Zahl, eine Nachricht mit ihrem Kanal, ein Termin mit der Uhrzeit in der Zeitzone des Geräts.
+function mitteilungText(katalog, n) {
+  const k = (s) => katalog['web.hinweis.mitteilung.' + s] || '';
+  const zahl = Number.isInteger(n.zahl) ? n.zahl : 1;
+  if (n.anlass === 'nachricht') {
+    if (zahl > 1) return k('nachricht_mehr').replace('{zahl}', String(zahl));
+    const kanal = katalog['web.kanal.' + n.kanal];
+    return n.kanal === 'mail' ? k('nachricht_mail') : kanal ? k('nachricht').replace('{kanal}', kanal) : k('nachricht_mehr').replace('{zahl}', '1');
+  }
+  if ((n.anlass === 'vorgang' || n.anlass === 'nachfassen') && zahl > 1) return k(n.anlass + '_mehr').replace('{zahl}', String(zahl));
+  if (n.anlass === 'termin') {
+    const beginn = new Date(typeof n.beginn === 'string' ? n.beginn : '');
+    const uhrzeit = Number.isNaN(beginn.getTime()) ? '' : beginn.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
+    return k('termin').replace('{uhrzeit}', uhrzeit);
+  }
+  return k(n.anlass);
+}
+
+async function mitteilen(n) {
   let katalog = {};
   try {
     katalog = await (await texte(new Request(TEXTE))).json();
   } catch {
     katalog = {};
   }
-  const text = ANLAESSE.includes(anlass) ? katalog['web.hinweis.mitteilung.' + anlass] || '' : '';
-  return self.registration.showNotification(katalog['web.mitteilung.app'] || '', { body: text, tag: 'mitteilung', data: { ziel: ZIELE[anlass] || '#/eingang' } });
+  const bekannt = ANLAESSE.includes(n.anlass);
+  const titel = (bekannt && katalog['web.hinweis.mitteilung_titel.' + n.anlass]) || katalog['web.mitteilung.app'] || '';
+  return self.registration.showNotification(titel, { body: bekannt ? mitteilungText(katalog, n) : '', data: { ziel: ZIELE[n.anlass] || '#/eingang' } });
 }
 
 self.addEventListener('push', (ereignis) => {
-  ereignis.waitUntil(mitteilen(anlassVon(ereignis.data)));
+  ereignis.waitUntil(mitteilen(nutzlastVon(ereignis.data)));
 });
 
 const ZIEL_OK = /^#(\/[a-z]+){1,2}$/;  // eine Seite oder ihre Unterseite (#521)

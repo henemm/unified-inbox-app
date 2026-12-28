@@ -13,9 +13,18 @@ from __future__ import annotations
 import json
 
 # Prüfwert der Hülle ohne diese Liste, beim letzten Eintrag gesetzt (`python -m inbox.aenderungen`).
-HUELLENSTAND = "8c5578ccbdc6"
+HUELLENSTAND = "2b3f8a95730c"
 
 EINTRAEGE = (
+    {"nr": 10, "datum": "2026-12-28",
+     "de": {"satz": "Mitteilungen kommen jetzt bei neuen und wichtigen Nachrichten, bei Vorgängen, beim Nachfassen und vor jedem Termin.",
+            "punkte": ["Unter „Setup › Mitteilungen“ hat jeder Anlass einen eigenen Schalter.",
+                       "Ruhezeiten stellst du am Gerät ein, auf dem iPhone mit einem Fokus.",
+                       "Mitteilungen nennen weiter keinen Namen und keinen Nachrichtentext."]},
+     "en": {"satz": "Notifications now come for new and important messages, cases, follow-ups and before every meet.",
+            "punkte": ["Under “Setup › Notifications” every occasion has its own switch.",
+                       "Set quiet times on the device, on the iPhone with a Focus.",
+                       "Notifications still never name anyone and never show message text."]}},
     {"nr": 9, "datum": "2026-12-28",
      "de": {"satz": "In der Vorgangsliste brechen lange Titel und Kennzeichen jetzt um und bleiben lesbar.", "punkte": []},
      "en": {"satz": "In the case list, long titles and labels now wrap and stay readable.", "punkte": []}},
