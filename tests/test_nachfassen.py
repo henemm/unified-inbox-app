@@ -1,6 +1,7 @@
 """Vorgänge 6 (#422, Teil von Epic #426): Nachfassen. Fällig ist es einen Werktag nach einem zugesagten Tag, sonst nach fünf Werktagen
 ohne Antwort (feste Regel, kein Modell); „Noch warten“ verschiebt im Einzelfall; Claude legt für fällige Vorgänge vorab einen Entwurf
 bereit, gesendet wird nur auf Tipp. Alle Daten sind erfunden."""
+import testuhr
 import pytest
 
 from inbox import regeln
@@ -192,7 +193,7 @@ async def test_web_noch_warten(dienst):
     s.vorgang_zustand_waehlen(v, "andere")
     antwort = await client.post(f"/api/vorgaenge/{v}/warten", json={}, headers=MIT)
     assert antwort.status == 400                                  # noch nicht fällig
-    s.db.execute("UPDATE vorgang_zustaende SET seit = strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '-30 days')")
+    s.db.execute("UPDATE vorgang_zustaende SET seit = ?", (testuhr.vor(30),))
     liste = (await (await client.get("/api/vorgaenge", headers=MIT)).json())["vorgaenge"]
     assert next(z for z in liste if z["id"] == v)["nachfassen"]["faellig"] is True
     antwort = await client.post(f"/api/vorgaenge/{v}/warten", json={}, headers=MIT)

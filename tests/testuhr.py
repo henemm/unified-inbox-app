@@ -22,6 +22,12 @@ TESTUHR = datetime.fromisoformat(os.environ.get("TEST_UHR") or "2026-12-27T12:00
 _ECHT_DATETIME, _ECHT_DATE = datetime, date
 
 
+def vor(tage: float) -> str:
+    """Zeitstempel `tage` vor der Testuhr im Format der Datenbank (`2026-12-24T12:00:00Z`). Tests, die Zeiten in SQLite
+    setzen, nehmen diesen Wert statt SQLites `'now'`: Das lief mit der echten Uhr und kippte, sobald sie weiterlief (#557)."""
+    return (TESTUHR - timedelta(days=tage)).astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
 class _EchtPruefung(type):
     """`isinstance(x, datetime)` bleibt für echte Zeitpunkte wahr, auch wenn ein Modul die feste Klasse trägt."""
 
