@@ -7635,6 +7635,53 @@ class Speicher:
                 "zusagen": {"anzahl": len(zusagen), "eintraege": [self._heute_zusage(z, fuer_claude) for z in zusagen[:grenze_z]],
                             "mehr": len(zusagen) > grenze_z}}
 
+    def _dran_beleg(self, nachricht: int | None) -> tuple[dict | None, dict | None]:
+        """Für eine Zeile von „Heute dran“: (Ziel {unterhaltung, nachricht}, Herkunft {kanal, von, zeit}) der Nachricht; ohne sie (None, None)."""
+        z = None if nachricht is None else self.db.execute(
+            "SELECT n.id, n.unterhaltung_id, n.zeit, n.richtung, k.kanal, kn.name AS von_name, kn.wert AS von_wert FROM nachrichten n"
+            " JOIN konten k ON k.id = n.konto_id LEFT JOIN kennungen kn ON kn.id = n.absender_id WHERE n.id = ?", (nachricht,)).fetchone()
+        if z is None:
+            return None, None
+        von = "" if z["richtung"] == "ausgehend" else (z["von_name"] or z["von_wert"] or "")
+        return ({"unterhaltung": z["unterhaltung_id"], "nachricht": z["id"]},
+                {"kanal": z["kanal"], "von": von, "zeit": z["zeit"], "eigene": z["richtung"] == "ausgehend"})
+
+    def heute_dran(self, tag: str | None = None, jetzt: str | None = None) -> dict:
+        """Die Karte „Heute dran“ oben in der Inbox (#576), bei jedem Aufruf aus dem aktuellen Stand berechnet, nur für den Betreiber:
+        erst Fristen der Vorgänge (heute oder überfällig, überfällige zuerst), dann Zusagen mit Datum heute oder früher, dann der nächste
+        Termin von heute (laufend oder noch bevorstehend, nicht ganztägig). Jede Zeile: {art, text, stufe (ueberfaellig|heute|termin),
+        ziel, beleg}. `anzahl` nennt alle Zeilen. Ohne Anlass: keine Zeilen."""
+        jetzt = _jetzt() if jetzt is None else regeln.zeitpunkt_lesen(jetzt)
+        if tag is None:
+            tag = datetime.fromisoformat(jetzt[:-1] + "+00:00").astimezone(self.zeitzone).date().isoformat()
+        tag = regeln.tag_lesen(tag)
+
+        def stufe(datum: str) -> str:
+            return "ueberfaellig" if datum < tag else "heute"
+
+        zeilen = []
+        fristen = self.db.execute(
+            "SELECT p.id, p.text, p.frist, p.vorgang_id, (SELECT MIN(nachricht_id) FROM vorgang_punkt_belege WHERE punkt_id = p.id) AS beleg"
+            " FROM vorgang_punkte p JOIN vorgaenge v ON v.id = p.vorgang_id WHERE p.stand = 'gilt' AND v.stand != 'erledigt'"
+            " AND p.frist IS NOT NULL AND p.frist <= ? ORDER BY p.frist, p.id", (tag,)).fetchall()
+        for f in fristen:
+            ziel, beleg = self._dran_beleg(f["beleg"])
+            zeilen.append({"art": "frist", "text": f["text"], "stufe": stufe(f["frist"]), "datum": f["frist"],
+                           "ziel": ziel or {"vorgang": f["vorgang_id"]}, "beleg": beleg})
+        for z in sorted((z for z in self.zusagen() if z["bis"] and z["bis"] <= tag), key=lambda z: (z["bis"], z["id"])):
+            ziel, beleg = self._dran_beleg(z["belege"][0] if z["belege"] else None)
+            if ziel is None and z["unterhaltung"] is not None:
+                ziel = {"unterhaltung": z["unterhaltung"]}
+            zeilen.append({"art": "zusage", "text": z["text"], "stufe": stufe(z["bis"]), "datum": z["bis"],
+                           "ziel": ziel or ({"person": z["person"]} if z["person"] is not None else None), "beleg": beleg})
+        von_utc, bis_utc = regeln.tag_grenzen(tag, self.zeitzone)
+        for t in self.termine(beruehrt=(tag, tag, von_utc, bis_utc), extern=True):
+            if t["ganztags"] or t["ende"] <= jetzt or not regeln.termin_beruehrt(t["beginn"], t["ende"], False, tag, self.zeitzone):
+                continue
+            zeilen.append({"art": "termin", "text": t["titel"], "stufe": "termin", "beginn": t["beginn"], "ziel": {"termin": t["id"]}, "beleg": None})
+            break
+        return {"tag": tag, "anzahl": len(zeilen), "zeilen": zeilen}
+
     def tag_heute(self, fuer_claude: bool = False) -> str:
         """Der heutige Tag (JJJJ-MM-TT) in der Zeitzone der Instanz."""
         return datetime.fromisoformat(_jetzt()[:-1] + "+00:00").astimezone(self.zeitzone).date().isoformat()
