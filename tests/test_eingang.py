@@ -116,9 +116,9 @@ def test_wartet_auf_dich_folgt_der_regel(heute):  # AC-4
 def test_kataloge_stimmen_ueberein():  # AC-5
     def schluessel(katalog):
         return {k: sorted(__import__("re").findall(r"\{(\w+)\}", v)) for k, v in katalog.items()
-                if k.startswith(("web.eingang.", "web.kanal.", "web.kanalzeichen."))}
+                if k.startswith(("web.eingang.", "web.kanal.", "web.kanalzeichen.", "web.zeichen."))}
     de, en = schluessel(texte_de.TEXTE), schluessel(texte_en.TEXTE)
-    assert de == en and "web.eingang.persoenlich" in de and "web.kanal.linkedin" in de and "web.kanalzeichen.mail" in de
+    assert de == en and "web.eingang.persoenlich" in de and "web.kanal.linkedin" in de and "web.zeichen.werbung" in de
     for name in ("persoenlich", "wartet", "alle_kanaele", "zeitraum", "zeichen", "zeitraum_woche",
                  "zeitraum_monat", "mehr", "leer", "ohne_titel"):
         assert texte.text("de", "web.eingang." + name)

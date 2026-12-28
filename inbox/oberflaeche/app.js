@@ -261,14 +261,59 @@ function kurzZeigen(li, u, name, fehler) {
   fuss.append(knopf);
 }
 
-// ---- Kanal und Verweis ins Original (#170) ---------------------------------------------------------------------
-// Kachel mit Zeichen und Kanalwort; der Pfeil ↗ öffnet die letzte Nachricht in der Original-App, nur bei bekanntem Schema
-// (originalAdresse und ORIGINAL_SCHEMATA wie auf der Seite „Unterhaltung“).
-
-function kanalKachel(kanal) {
-  return el('span', { class: 'kanal' }, el('b', { class: 'kanalzeichen', 'aria-hidden': 'true', text: t('web.kanalzeichen.' + kanal) }),
-    el('span', { class: 'kanalwort', text: t('web.kanal.' + kanal) }));
+// ---- Zeichen: Dienst und Bereich, ein gemeinsamer Baustein (#548, Umbau Design Schritt 1) -----------------------------
+// Dienst-Zeichen: abgerundetes Quadrat in der Farbe des Dienstes mit weißem Symbol (eigene Zeichen, keine Original-Logos).
+// Bereichs-Zeichen: einfaches Symbol in Farbe des Bereichs. Beide tragen den Namen als zugänglichen Namen, nie nur Farbe.
+// Farben und Größen stehen in app.css (.dienst, .bereich); Namen im Textkatalog (web.kanal.*, web.zeichen.*).
+const SVG_NS = 'http://www.w3.org/2000/svg';
+function svgZeichnen(teile, eigenschaften) {
+  const svg = document.createElementNS(SVG_NS, 'svg');
+  for (const [k, v] of Object.entries({ viewBox: '0 0 24 24', 'aria-hidden': 'true', focusable: 'false', ...eigenschaften })) svg.setAttribute(k, v);
+  for (const [name, werte, text] of teile) {
+    const teil = document.createElementNS(SVG_NS, name);
+    for (const [k, v] of Object.entries(werte)) teil.setAttribute(k, v);
+    if (text) teil.textContent = text;
+    svg.append(teil);
+  }
+  return svg;
 }
+const BUCHSTABE = { x: 12, y: 16.6, 'text-anchor': 'middle', 'font-weight': 800, 'font-family': 'system-ui, sans-serif', fill: '#fff' };
+const DIENST_SYMBOLE = {
+  imessage: [['path', { fill: '#fff', d: 'M12 4.5c-4.7 0-8.5 3-8.5 6.8 0 2.1 1.1 3.9 2.9 5.2-.2 1.1-.8 2.1-1.7 2.9 1.6-.1 3-.7 4.1-1.5.9.3 2 .4 3.2.4 4.7 0 8.5-3 8.5-6.8S16.7 4.5 12 4.5z' }]],
+  whatsapp: [['text', { ...BUCHSTABE, 'font-size': 16 }, 'W']],
+  signal: [['text', { ...BUCHSTABE, 'font-size': 16 }, 'S']],
+  linkedin: [['text', { ...BUCHSTABE, 'font-size': 14, y: 16.2 }, 'in']],
+  mail: [['rect', { x: 3.8, y: 6.2, width: 16.4, height: 11.6, rx: 2, fill: 'none', stroke: '#fff', 'stroke-width': 1.8 }],
+    ['path', { d: 'm4.5 8 7.5 5.5L19.5 8', fill: 'none', stroke: '#fff', 'stroke-width': 1.8, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }]],
+};
+// Kein Dienst-Zeichen im Design (Kalender): neutrale Kachel mit Buchstaben aus dem Textkatalog.
+function dienstZeichen(kanal, klein = false, name = t('web.kanal.' + kanal)) {
+  const symbol = DIENST_SYMBOLE[kanal];
+  const kachel = el('span', { class: klein ? ['dienst', 'klein'] : 'dienst', 'data-dienst': kanal, role: 'img', 'aria-label': name });
+  kachel.append(symbol ? svgZeichnen(symbol, {}) : svgZeichnen([['text', { ...BUCHSTABE, 'font-size': 14 }, t('web.kanalzeichen.' + kanal)]], {}));
+  return kachel;
+}
+const kanalKachel = (kanal) => dienstZeichen(kanal);
+
+const LINIE = { fill: 'none', stroke: 'currentColor', 'stroke-width': 1.9, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' };
+const BEREICH_SYMBOLE = {
+  braucht_dich: [['circle', { cx: 12, cy: 12, r: 9 }], ['path', { d: 'M12 7.5v5.5M12 16.3v.1' }]],
+  antwort: [['path', { d: 'M10 7 5 12l5 5M5 12h9a5 5 0 0 1 5 5v1' }]],
+  zur_kenntnis: [['circle', { cx: 12, cy: 12, r: 9 }], ['path', { d: 'M12 11v5.5M12 7.8v.1' }]],
+  neu: [['circle', { cx: 12, cy: 12, r: 5.5, fill: 'currentColor', stroke: 'none' }]],
+  spaeter: [['path', { d: 'M5 6h6l-6 7h6M13 11h6l-6 7h6' }]],
+  wieder_da: [['circle', { cx: 12, cy: 13, r: 7 }], ['path', { d: 'M12 9.5V13l2.5 1.5M4 6l3-2.5M20 6l-3-2.5' }]],
+  meldung: [['path', { d: 'M6 3.5h12V21l-2-1.5-2 1.5-2-1.5L10 21l-2-1.5L6 21zM9 8h6M9 12h6' }]],
+  rundschreiben: [['rect', { x: 3.5, y: 5, width: 17, height: 14, rx: 2 }], ['path', { d: 'M7 9h5M7 12.5h10M7 16h10' }]],
+  werbung: [['path', { d: 'M18 6 6 18' }], ['circle', { cx: 7.5, cy: 7.5, r: 2 }], ['circle', { cx: 16.5, cy: 16.5, r: 2 }]],
+};
+const BEREICHE = Object.keys(BEREICH_SYMBOLE);
+function bereichZeichen(bereich) {
+  const kachel = el('span', { class: 'bereich', 'data-bereich': bereich, role: 'img', 'aria-label': t('web.zeichen.' + bereich) });
+  kachel.append(svgZeichnen(BEREICH_SYMBOLE[bereich], LINIE));
+  return kachel;
+}
+export { dienstZeichen, bereichZeichen, BEREICHE };
 
 // Eigener Link neben dem Zeilenlink (nie darin); der Tipp geht nicht an die Zeile weiter.
 function originalPfeil(adresse) {
@@ -1515,8 +1560,7 @@ function nachrichtText(n, auszug) {
 }
 
 // Kleines Kanal-Zeichen (wie die Kachel im Eingang) an Nachrichten und Belegen eines Verlaufs (#380).
-const kanalZeichenKlein = (kanal) => el('span', { class: 'kz', role: 'img', 'aria-label': fmt(t('web.verlauf.per'), { kanal: t('web.kanal.' + kanal) }),
-  text: t('web.kanalzeichen.' + kanal) });
+const kanalZeichenKlein = (kanal) => dienstZeichen(kanal, true, fmt(t('web.verlauf.per'), { kanal: t('web.kanal.' + kanal) }));
 
 // Über dem Beginn eines Mail-Fadens: Betreff und, wer außer der Person dabei ist. Wird nach jedem Nachladen neu gesetzt.
 function faedenSetzen(liste, geladen, teile) {
@@ -2818,7 +2862,7 @@ function akteText(markdown, verweise) {
 }
 
 function akteKontakt(z) {
-  const kachel = el('span', { class: 'kanal', role: 'img', 'aria-label': t('web.kanal.' + z.kanal), text: t('web.kanalzeichen.' + z.kanal) });
+  const kachel = dienstZeichen(z.kanal);
   const von = z.von?.name || z.von?.wert;
   const kopf = [z.richtung === 'ausgehend' ? t('web.akte.du') : von, nachrichtZeit(z.zeit), z.automatisch ? t('web.akte.automatisch') : ''].filter(Boolean).join(' · ');
   return el('li', {}, kachel, el('div', {}, el('p', { class: ['klein', 'leise'], text: kopf }),
@@ -3137,7 +3181,7 @@ function sucheUnterhaltung(u) {
   const wer = gegenueber ? gegenueber.person?.name || gegenueber.name || gegenueber.wert : '';
   const titel = u.titel || (u.konto.kanal === 'mail' ? t('web.eingang.ohne_titel') : wer);
   const kopf = el('p', { class: 'kopf' },
-    el('span', { class: 'kanal', role: 'img', 'aria-label': t('web.kanal.' + u.konto.kanal), text: t('web.kanalzeichen.' + u.konto.kanal) }),
+    dienstZeichen(u.konto.kanal),
     ' ', el('b', { text: titel }));
   if (wer && wer !== titel) kopf.append(' ', el('small', { text: '· ' + wer }));
   return el('li', {}, el('a', { class: 'treffer', href: '#/unterhaltung/' + u.id }, kopf,
