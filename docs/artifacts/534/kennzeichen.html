@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Entwurf: Kennzeichen in der Inbox-Zeile (#534)</title>
+<!-- Erfundene Daten (Beispielmonat von Robin Keller). Heute: Bild der echten Web-App. A und B: nachgezeichnet. Nur hell. -->
+<style>
+  :root { --bg:#F2F4F0; --sf:#FFFFFF; --ink:#1A2521; --mu:#4C5752; --li:#D3D9D0; --ac:#1F6F5B; --tint:#E3EFEA; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; padding:28px; }
+  h1 { font-size:24px; margin:0 0 4px; }
+  h2 { font-size:19px; margin:26px 0 10px; }
+  .unter { color:var(--mu); margin:0 0 18px; font-size:15px; max-width:1260px; }
+  .reihe { display:flex; gap:28px; flex-wrap:wrap; align-items:flex-start; }
+  .spalte { width:390px; }
+  .spalte > h3 { font-size:15px; margin:0 0 6px; color:var(--mu); text-transform:uppercase; letter-spacing:.04em; }
+  .spalte > p { font-size:14px; color:var(--mu); margin:0 0 10px; min-height:110px; }
+  .heute { height:1090px; overflow:hidden; border:1px solid var(--li); border-radius:12px; }
+  .heute img { width:100%; display:block; }
+  .schirm { background:var(--sf); border:1px solid var(--li); border-radius:12px; overflow:hidden; }
+  .liste { list-style:none; margin:0; padding:0; }
+  .liste li { display:grid; grid-template-columns:20px minmax(0,1fr) auto; gap:1px 10px; align-items:center; padding:10px 14px; border-top:1px solid var(--li); }
+  .liste li:first-child { border-top:0; }
+  .liste b { font-size:16px; }
+  .liste time { font-size:13px; color:var(--mu); text-align:right; white-space:nowrap; }
+  .liste time.neu { color:var(--ac); font-weight:700; }
+  .liste time.neu::after { content:""; display:inline-block; width:8px; height:8px; border-radius:50%; background:var(--ac); margin-left:6px; vertical-align:1px; }
+  .vor { grid-column:2; font-size:14px; color:var(--mu); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .dran { background:#FBEBD3; color:#7A4300; font-size:12px; font-weight:600; border-radius:99px; padding:1px 8px; white-space:nowrap; }
+  .dran.ruhig { background:var(--tint); color:var(--ac); }
+  .dienst { display:block; }
+  table { border-collapse:collapse; background:var(--sf); border:1px solid var(--li); border-radius:12px; font-size:14px; max-width:1230px; }
+  th, td { text-align:left; padding:6px 12px; border-top:1px solid var(--li); vertical-align:top; }
+  th { background:var(--tint); border-top:0; }
+  .empf { background:var(--tint); border-radius:16px; padding:12px 16px; max-width:1230px; margin-top:18px; }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute">
+  <defs>
+    <symbol id="li" viewBox="0 0 20 20"><rect width="20" height="20" rx="6" fill="#0A66C2"/><text x="10" y="14.2" text-anchor="middle" font-size="11.5" font-weight="700" fill="#fff" font-family="system-ui,sans-serif">in</text></symbol>
+    <symbol id="im" viewBox="0 0 20 20"><rect width="20" height="20" rx="6" fill="#1E9E45"/><path d="M10 5c-3.3 0-6 2-6 4.6 0 1.5.9 2.8 2.3 3.6L6 15.5l2.6-1.4c.5.1.9.1 1.4.1 3.3 0 6-2 6-4.6S13.3 5 10 5z" fill="#fff"/></symbol>
+    <symbol id="wa" viewBox="0 0 20 20"><rect width="20" height="20" rx="6" fill="#0B7A6B"/><text x="10" y="14.2" text-anchor="middle" font-size="11.5" font-weight="700" fill="#fff" font-family="system-ui,sans-serif">W</text></symbol>
+    <symbol id="si" viewBox="0 0 20 20"><rect width="20" height="20" rx="6" fill="#3A5BD9"/><text x="10" y="14.2" text-anchor="middle" font-size="11.5" font-weight="700" fill="#fff" font-family="system-ui,sans-serif">S</text></symbol>
+    <symbol id="em" viewBox="0 0 20 20"><rect width="20" height="20" rx="6" fill="#B4501E"/><path d="M4.5 6.5h11v7.5h-11z M4.5 7l5.5 4 5.5-4" fill="none" stroke="#fff" stroke-width="1.5" stroke-linejoin="round"/></symbol>
+  </defs>
+</svg>
+<h1>Kennzeichen in der Inbox-Zeile</h1>
+<p class="unter">Handybreite, hell, erfundene Daten (Beispielmonat von Robin Keller). Namen und Dienst-Zeichen sind schon entschieden (Möglichkeit A aus #534). Offen ist nur, welche Kennzeichen in der Zeile bleiben. Die Frist bei Jonas Albrecht und der Vorgang bei Mehmet Yilmaz sind für das Bild ergänzt.</p>
+
+<h2>Welche Kennzeichen heute in einer Zeile stehen können</h2>
+<table>
+  <tr><th>Kennzeichen</th><th>Beispiel</th><th>Was es sagt</th></tr>
+  <tr><td>Kanal-Kachel mit Wort</td><td>„W WhatsApp“, „@ E-Mail“</td><td>Über welchen Dienst die Nachricht kam (wird durch das farbige Zeichen ersetzt, entschieden)</td></tr>
+  <tr><td>Bereich</td><td>„Braucht dich“, „Antwort“, „Zur Kenntnis“, „Neu“, „Meldung“, „Rundschreiben“, „Werbung laut Claude“</td><td>In welchen Bereich der Inbox der Eintrag gehört</td></tr>
+  <tr><td>Wartet</td><td>„wartet auf dich“, „Frage an dich“, „Fehler“</td><td>Die letzte Nachricht ist von der anderen Seite und unbeantwortet; Fehler einer Quelle</td></tr>
+  <tr><td>Einschätzung von Claude (bis zu drei)</td><td>„Rückfrage · du bist dran“, „nicht beantwortet“, „Zusage · erledigt“, „Info“, „bis Fr., 4. Dez.“, „Termin? Sonntag 13 Uhr“, „Vorgang Lindenhof“, „Entwurf liegt bereit“, „Anhang: Protokoll“</td><td>Was Claude aus der Unterhaltung liest; „Vorgang …“ öffnet den Vorgang</td></tr>
+  <tr><td>Herkunft</td><td>„aus festen Regeln · Claude kommt gleich dazu“, „Einschätzung von Claude“ mit „Stimmt nicht“</td><td>Woher die Kurzfassung stammt; „Stimmt nicht“ verwirft sie</td></tr>
+  <tr><td>Hervorhebung</td><td>„wichtig“, „Wichtig laut Claude“, „wieder da“</td><td>Wichtige Person; nach „Später“ zurückgekommen</td></tr>
+  <tr><td>Konto</td><td>„Konto Mail Büro“</td><td>An welches Postfach die Mail ging</td></tr>
+</table>
+
+<h2>Heute neben zwei Möglichkeiten</h2>
+<div class="reihe">
+  <div class="spalte"><h3>Heute</h3><p>Bis zu fünf Kennzeichen je Eintrag, dazu die Herkunft der Kurzfassung und bei Mails das Konto. Ein Eintrag braucht drei bis sieben Zeilen.</p><div class="heute"><img src="heute-inbox.png" alt="Heute: Inbox mit allen Kennzeichen"></div></div>
+
+  <div class="spalte"><h3>A · Nur „Braucht dich“</h3><p>Zwei Zeilen je Eintrag. Als Hinweis steht nur „Braucht dich“. Alles andere steht erst im geöffneten Eintrag: Frist, Vorgang, Entwurf, Fehler, Wichtig, Neu, Konto, „Stimmt nicht“.</p><div class="schirm"><ul class="liste">
+<li><svg class="dienst" width="20" height="20"><use href="#im"/></svg><b>Ida</b><time>29. Nov.</time><span class="vor">Wir fahren gleich los. Hast du den Kuchen?</span><span class="dran">Braucht dich</span></li>
+<li><svg class="dienst" width="20" height="20"><use href="#im"/></svg><b>Wolfgang</b><time>22. Nov.</time><span class="vor">Danke fürs Einrichten, es läuft alles.</span><span class="dran">Braucht dich</span></li>
+<li><svg class="dienst" width="20" height="20"><use href="#li"/></svg><b>Svenja Thal</b><time>18. Nov.</time><span class="vor">Hallo Robin, ich besetze gerade eine Projektleitung in Hamburg.</span><span class="dran">Braucht dich</span></li>
+<li><svg class="dienst" width="20" height="20"><use href="#wa"/></svg><b>Familie Sommer</b><time>16. Nov.</time><span class="vor">✦ Sonntagsessen bei Sommers: alle kommen, Salat und Rouladen stehen fest.</span></li>
+<li><svg class="dienst" width="20" height="20"><use href="#em"/></svg><b>Karin</b><time>15. Nov.</time><span class="vor">Vertraulich: Protokoll der Beiratssitzung · ich stimme zu</span></li>
+<li><svg class="dienst" width="20" height="20"><use href="#em"/></svg><b>Jonas Albrecht</b><time>13. Nov.</time><span class="vor">Protokoll Baubesprechung Lindenhof · anbei das Protokoll von gestern.</span></li>
+<li><svg class="dienst" width="20" height="20"><use href="#wa"/></svg><b>Mehmet Yilmaz</b><time>11. Nov.</time><span class="vor">Schicke ich Ihnen gleich per Mail.</span></li>
+<li><svg class="dienst" width="20" height="20"><use href="#em"/></svg><b>Service-Team</b><time>11. Nov.</time><span class="vor">Wichtiger Hinweis für Ihren digitalen Assistenten</span><span class="dran">Braucht dich</span></li>
+<li><svg class="dienst" width="20" height="20"><use href="#si"/></svg><b>Dr. Helene Voss</b><time>10. Nov.</time><span class="vor">Danke, alles angekommen. Ich melde mich nächste Woche.</span><span class="dran">Braucht dich</span></li>
+<li><svg class="dienst" width="20" height="20"><use href="#em"/></svg><b>Mehmet Yilmaz</b><time>6. Nov.</time><span class="vor">Leitungsführung Lindenhof · brauche die Lage der Gauben.</span><span class="dran">Braucht dich</span></li>
+</ul></div></div>
+
+  <div class="spalte"><h3>B · Ein Hinweis, der zählt (Empfehlung)</h3><p>Zwei Zeilen je Eintrag, höchstens ein Hinweis, der wichtigste zuerst: Fehler, Braucht dich, Frist, Termin, Vorgang, Entwurf liegt bereit. Neues hat einen grünen Punkt am Datum, wie im Messenger. Herkunft, Konto, „Stimmt nicht“ stehen im geöffneten Eintrag.</p><div class="schirm"><ul class="liste">
+<li><svg class="dienst" width="20" height="20"><use href="#im"/></svg><b>Ida</b><time>29. Nov.</time><span class="vor">Wir fahren gleich los. Hast du den Kuchen?</span><span class="dran">Braucht dich</span></li>
+<li><svg class="dienst" width="20" height="20"><use href="#im"/></svg><b>Wolfgang</b><time>22. Nov.</time><span class="vor">Danke fürs Einrichten, es läuft alles.</span><span class="dran">Braucht dich</span></li>
+<li><svg class="dienst" width="20" height="20"><use href="#li"/></svg><b>Svenja Thal</b><time>18. Nov.</time><span class="vor">Hallo Robin, ich besetze gerade eine Projektleitung in Hamburg.</span><span class="dran">Braucht dich</span></li>
+<li><svg class="dienst" width="20" height="20"><use href="#wa"/></svg><b>Familie Sommer</b><time>16. Nov.</time><span class="vor">✦ Sonntagsessen bei Sommers: alle kommen, Salat und Rouladen stehen fest.</span><span class="dran ruhig">Termin? So. 13 Uhr</span></li>
+<li><svg class="dienst" width="20" height="20"><use href="#em"/></svg><b>Karin</b><time class="neu">15. Nov.</time><span class="vor">Vertraulich: Protokoll der Beiratssitzung · ich stimme zu</span></li>
+<li><svg class="dienst" width="20" height="20"><use href="#em"/></svg><b>Jonas Albrecht</b><time class="neu">13. Nov.</time><span class="vor">Protokoll Baubesprechung Lindenhof · anbei das Protokoll von gestern.</span><span class="dran ruhig">bis Fr., 4. Dez.</span></li>
+<li><svg class="dienst" width="20" height="20"><use href="#wa"/></svg><b>Mehmet Yilmaz</b><time class="neu">11. Nov.</time><span class="vor">Schicke ich Ihnen gleich per Mail.</span><span class="dran ruhig">Vorgang Lindenhof</span></li>
+<li><svg class="dienst" width="20" height="20"><use href="#em"/></svg><b>Service-Team</b><time>11. Nov.</time><span class="vor">Wichtiger Hinweis für Ihren digitalen Assistenten</span><span class="dran">Braucht dich</span></li>
+<li><svg class="dienst" width="20" height="20"><use href="#si"/></svg><b>Dr. Helene Voss</b><time>10. Nov.</time><span class="vor">Danke, alles angekommen. Ich melde mich nächste Woche.</span><span class="dran">Braucht dich</span></li>
+<li><svg class="dienst" width="20" height="20"><use href="#em"/></svg><b>Mehmet Yilmaz</b><time>6. Nov.</time><span class="vor">Leitungsführung Lindenhof · brauche die Lage der Gauben.</span><span class="dran">Braucht dich</span></li>
+</ul></div></div>
+</div>
+
+<div class="empf"><b>Was in beiden wegfällt:</b> das Wort unter dem Dienst-Zeichen, „wartet auf dich“ (sagt dasselbe wie „Braucht dich“), die Bereichswörter „Antwort“, „Zur Kenntnis“, „Neu“, „Info“, die Zeile „aus festen Regeln …“ bzw. „Einschätzung von Claude“ mit „Stimmt nicht“, die Konto-Zeile bei Mails und die Anführungszeichen um den Text.<br><br>
+<b>Folge A:</b> am ruhigsten, ganz wie ein Messenger. Aber eine Frist, ein Fehler einer Quelle, ein bereitliegender Entwurf und der Sprung in den Vorgang sind erst nach dem Öffnen sichtbar, und Neues sieht aus wie Gelesenes.<br>
+<b>Folge B:</b> ebenso zwei Zeilen; man sieht ohne Öffnen, was drängt, und was neu ist. Steht mehr als ein Hinweis an, zeigt die Zeile nur den wichtigsten, der Rest steht im Eintrag.<br><br>
+<b>Empfehlung: B.</b> Es ist genauso kurz wie A, verliert aber nichts, was zum Handeln zählt (Frist, Fehler, der eben erst eingebaute Sprung in den Vorgang), und der Punkt für Neues ist in jedem Messenger üblich.</div>
+</body>
+</html>
