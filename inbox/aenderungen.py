@@ -13,7 +13,7 @@ from __future__ import annotations
 import json
 
 # Prüfwert der Hülle ohne diese Liste, beim letzten Eintrag gesetzt (`python -m inbox.aenderungen`).
-HUELLENSTAND = "0012adbe3a91"
+HUELLENSTAND = "cd8f43dadd2c"
 
 EINTRAEGE = (
     {"nr": 5, "datum": "2026-12-28",
