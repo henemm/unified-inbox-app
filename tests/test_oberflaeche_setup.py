@@ -305,6 +305,19 @@ async def test_unbekannte_unterseite_zeigt_die_uebersicht_und_fragt_einmal(diens
         assert len(abfragen) == 1
 
 
+async def test_ein_einzelner_aussetzer_sperrt_setup_nicht(dienst, monat):
+    """Scheitert nur ein Abruf (etwa beim Neustart des Dienstes), gilt die App nicht als ohne Netz, und kein Knopf ist gesperrt."""
+    async with seite(dienst, "chromium", HANDY, angemeldet=True, worker=False) as s:
+        await vorrat_gefuellt(s)
+        await s.route("**/api/konten", lambda r: r.abort())
+        async with s.expect_event("requestfailed"):
+            await s.evaluate("() => { location.hash = '#/einstellungen'; }")
+        await mit_stand(s, "geraete")
+        await s.wait_for_timeout(1500)
+        assert "Ohne Netz" not in await s.locator("#leiste").inner_text()
+        assert await s.locator("[data-gesperrt]").count() == 0
+
+
 async def test_wieder_netz_holt_stand_und_unterseite_nach(dienst, monat):
     async with seite(dienst, "chromium", RECHNER, angemeldet=True, worker=False) as s:
         await vorrat_gefuellt(s)  # der Start ist durch: Setup muss den Ausfall selbst bemerken

@@ -11,6 +11,7 @@ Vertrag mit der Oberfläche, auf den sich diese Tests stützen:
 - Stilzeilen wie an der Person (`stilZeile`): `[data-merkmal="du_sie"]` mit dem Titel „Für neue Kontakte“ und
   `[data-merkmal="unterschrift"]` mit „Unterschrift“, beide mit „Ändern“; der Block ist eine Gruppe (`role="group"`).
 """
+import re
 import socket
 from datetime import date
 
@@ -263,11 +264,13 @@ async def test_barrierefrei_und_ohne_waagerechtes_scrollen(dienst, mit_stil, gro
 
 @pytest.mark.parametrize("pfad", ["/api/stil", "/api/antworten"])
 async def test_scheitert_der_abschnitt_beim_laden_bleibt_der_rest_der_seite(dienst, monat, pfad):  # #219 Punkt 1
-    async with seite(dienst, BROWSER, RECHNER, angemeldet=True, pfad="/#/einstellungen/antworten", worker=False) as s:
+    async with seite(dienst, BROWSER, RECHNER, angemeldet=True, worker=False) as s:
         await s.route("**" + pfad, lambda r: r.fulfill(status=500, content_type="application/json", body="{}")
                       if r.request.method == "GET" else r.continue_())
+        await s.evaluate("() => { location.hash = '#/einstellungen/antworten'; }")  # erst jetzt: der Fehler gilt ab dem ersten Abruf
         await abschnitt(s).wait_for()
-        assert await s.locator("[data-setup]:visible").count() == 7  # die Übersicht daneben bleibt vollständig (#521)
+        await s.locator('[data-setup="neu"] small').filter(has_text=re.compile(r"\d")).wait_for()
+        assert await s.locator("[data-setup]:visible").count() == 8  # die Übersicht daneben bleibt vollständig (#521)
         await s.get_by_role("heading", level=1, name=t("web.antworten.titel")).wait_for()
         await abschnitt(s).get_by_role("alert").filter(has_text=t("web.fehler")).wait_for()
         assert await schalter(s).count() == 0

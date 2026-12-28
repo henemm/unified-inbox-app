@@ -1257,11 +1257,14 @@ async function holen(pfad) {
   } catch (f) {
     // Nur bei einem Netzfehler, nie bei einer Antwort des Dienstes: dieselbe Antwort aus dem Vorrat, wo es sie gibt (#57).
     // Ohne Vorrat (kein Stand) bleibt es beim Fehler. Gibt es einen, nur nicht für diese Anfrage (etwa in Setup), bleibt der
-    // Fehler stehen, die App gilt aber als ohne Netz: Sonst fragt niemand nach, und die Seite holte nie etwas nach (#521).
+    // Fehler stehen, und die App klärt, ob das Netz weg ist: Sonst fragte niemand nach, und die Seite holte nie etwas nach (#521).
     if (f.dienst) throw f;
     const daten = await vorrat.lesen(pfad);
-    if (daten || await vorrat.meta()) netzWeg();
-    if (!daten) throw f;
+    if (!daten) {
+      if (await vorrat.meta()) netzVerdacht();
+      throw f;
+    }
+    netzWeg();
     return daten;
   }
 }
@@ -1317,6 +1320,23 @@ async function netzWeg() {
   pruefenPlanen();
   sperrenAlle();
   netzLeisteSetzen();
+}
+
+// Ein einzelner gescheiterter Abruf (etwa beim Neustart des Dienstes) sperrt noch nichts: erst wenn kurz danach auch der
+// Stand-Zähler nicht antwortet, gilt die App als ohne Netz (#521).
+let verdacht = false;
+async function netzVerdacht() {
+  if (ohneNetz || verdacht) return;
+  verdacht = true;
+  try {
+    await new Promise((weiter) => setTimeout(weiter, 1000));
+    const { status } = await messen('/api/stand', { signal: AbortSignal.timeout(FRIST_ANFRAGE) });
+    if (status >= 502 && status <= 504) netzWeg();  // vom Webserver, nicht vom Dienst (wie in `lesen`)
+  } catch {
+    if (angemeldet) netzWeg();
+  } finally {
+    verdacht = false;
+  }
 }
 
 // Die Zeile „Ohne Netz · Stand von …“, dazu die Zahl der vorgemerkten Handgriffe (#503).
