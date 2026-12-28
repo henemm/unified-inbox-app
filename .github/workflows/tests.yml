@@ -6,7 +6,8 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: tests-${{ github.ref }}
+  # Pushes auf main je Commit (sonst ersetzt ein neuer Merge den wartenden Lauf, #582), Pull Requests je Zweig.
+  group: tests-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   # Die Testreihe läuft in sechs Teilen gleichzeitig (pytest `--teil K/N`, tests/conftest.py); jeder Test liegt in genau
@@ -23,6 +24,8 @@ jobs:
         teil: [1, 2, 3, 4, 5, 6]
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2  # der Hauptstand unter dem Merge-Stand: Vergleich der Änderungsnotizen (#541)
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
