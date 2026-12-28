@@ -1,5 +1,6 @@
 """Personen (Paket 3, docs/specs/feature/personen.md): Entstehen, Vorschläge, Zusammenführen und Trennen, Pflege,
 Offenes, Geschichte, Verlauf, Vergessen. Alle Daten sind erfunden."""
+import testuhr
 import json
 
 import pytest
@@ -707,8 +708,8 @@ def test_offenes_in_abschnitten_und_die_zaehlung_an_der_person(welt):
                 break
         assert gesammelt == alle
     with s._schreiben() as db:  # die Zählung an der Person rechnet mit der Uhr von jetzt
-        db.execute("UPDATE nachrichten SET zeit = strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '-3 days')")
-        db.execute("UPDATE unterhaltungen SET letzte_zeit = strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '-3 days')")
+        db.execute("UPDATE nachrichten SET zeit = ?", (testuhr.vor(3),))
+        db.execute("UPDATE unterhaltungen SET letzte_zeit = ?", (testuhr.vor(3),))
     assert person_von(s, "ida0@sommer-familie.example")["offen"] == {"wartet_auf_mich": 1, "ich_warte": 0}
     assert person_von(s, "mehmet0@yilmaz-elektro.example")["offen"] == {"wartet_auf_mich": 0, "ich_warte": 1}
 
