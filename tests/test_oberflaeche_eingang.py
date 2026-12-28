@@ -302,7 +302,7 @@ UNBEKANNT = ["", "javascript:alert(1)", "data:text/html,x", "ftp://beispiel.exam
 # Je Zeile: Dienst-Zeichen (Dienst, Name, Größe), Konto-Zeile und Pfeil (Ziel, Name, Tippfläche, nicht verschachtelt).
 ZEILEN_LESEN = """(auswahl) => [...document.querySelectorAll(auswahl)].map((li) => {
   const a = li.querySelector(':scope > a.zeile');
-  const z = a.querySelector(':scope > .dienst');
+  const z = a.querySelector(':scope > .karte-zeichen > .dienst');
   const pfeile = li.querySelectorAll(':scope > a.original');
   const p = li.querySelector(':scope > a.original');
   const r = p?.getBoundingClientRect();

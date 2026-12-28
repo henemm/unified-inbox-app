@@ -736,6 +736,7 @@ TEXTE = {
     "web.zeichen.meldung": "Meldung",
     "web.zeichen.rundschreiben": "Rundschreiben",
     "web.zeichen.werbung": "Werbung",
+    "web.karte.du": "Du",
     "web.kanalzeichen.kalender": "K",
     "web.unterhaltung.einschaetzung": "Einschätzung von Claude",
     "web.unterhaltung.zusammenfassung": "Zusammenfassung von Claude",
