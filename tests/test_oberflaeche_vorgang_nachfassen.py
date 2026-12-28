@@ -1,6 +1,7 @@
 """Vorgänge 6 (#422, Teil von Epic #426): Nachfassen in der Liste und im Vorgang. „Heute dran“ nimmt fällige Vorgänge auf (Marke „Nachfassen fällig“,
 „Entwurf ansehen“, „Noch warten“), „Andere sind dran“ zeigt „Nachfassen ab …“. Echter Browser, Rechner und Handy; Texte aus dem Entscheid zu #406.
 Alle Daten sind erfunden."""
+import testuhr
 import os
 from datetime import date, timedelta
 
@@ -27,8 +28,8 @@ def nachfassen(monat):
         v[name] = speicher.vorgang_anlegen(name, [n], anlass="Gehört zusammen.")["id"]
         speicher.vorgang_zustand_waehlen(v[name], "andere")
     speicher.db.execute("UPDATE vorgang_zustaende SET bis = ? WHERE vorgang_id = ?", ((date.today() - timedelta(days=4)).isoformat(), v["Lindenhof Fassade"]))
-    speicher.db.execute("UPDATE vorgang_zustaende SET seit = strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '-10 days') WHERE vorgang_id IN (?, ?)",
-                        (v["Angebot Umzugsfirma"], v["Lindenhof Fassade"]))
+    speicher.db.execute("UPDATE vorgang_zustaende SET seit = ? WHERE vorgang_id IN (?, ?)",
+                        (testuhr.vor(10), v["Angebot Umzugsfirma"], v["Lindenhof Fassade"]))
     n = nachrichten[0]
     speicher.entwurf_anlegen(n[1], "Guten Tag, kurze Nachfrage zu unserem Angebot: Haben Sie schon einen Termin für die Besichtigung?", "claude", [], [n[1]])
     return speicher, v, nachrichten
@@ -91,7 +92,7 @@ async def test_nachfassen_im_vorgang_am_handy(dienst, nachfassen, browser):
 async def test_liste_am_handy_und_zahl_an_der_leiste(dienst, nachfassen):
     async with seite(dienst, "chromium", HANDY, angemeldet=True, pfad="/#/vorgaenge") as s:
         await s.locator(".vorgang-gruppe").first.wait_for()
-        assert "2" in await s.locator('nav a[href="#/vorgaenge"] b.neu').inner_text()
+        await s.locator('nav a[href="#/vorgaenge"] b.neu', has_text="2").wait_for()
         if BILDER:
             await s.screenshot(path=os.path.join(BILDER, "liste-handy.png"), full_page=True)
         assert await s.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
@@ -114,4 +115,4 @@ async def test_faellig_mit_frage_erledigt_steht_nur_unter_stimmt_das_noch(dienst
         await s.locator(".vorgang-gruppe").first.wait_for()
         assert await s.locator('[data-gruppe="heute"] h2').inner_text() == "Heute dran · 1"
         assert "Lindenhof Fassade" in await s.locator('[data-gruppe="frage"]').inner_text()
-        assert "1" in await s.locator('nav a[href="#/vorgaenge"] b.neu').inner_text()
+        await s.locator('nav a[href="#/vorgaenge"] b.neu', has_text="1").wait_for()
