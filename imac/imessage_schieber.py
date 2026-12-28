@@ -185,12 +185,24 @@ class Schieber:
         gruppen = [{"chat_identifier": kennung, "display_name": titel or "", "date": datum,
                     "participants": [r[0] for r in db.execute(_BETEILIGTE, (chat_id,))]}
                    for chat_id, kennung, titel, datum in db.execute(_GRUPPEN, (self.gruppen_ab,)).fetchall()]
-        for anfang in range(0, len(gruppen), GRUPPEN_JE_ANFRAGE):
-            status, _ = self._anfragen(GRUPPEN, {"gruppen": gruppen[anfang:anfang + GRUPPEN_JE_ANFRAGE]})
-            if status != 200:
-                _LOG.warning("Gruppenliste nicht angenommen (Status %d)", status)
-                return
-        _LOG.info("Gruppenliste gesendet: %d Gruppen", len(gruppen))
+        try:
+            gesendet = sum(self._gruppen_teil(gruppen[anfang:anfang + GRUPPEN_JE_ANFRAGE])
+                           for anfang in range(0, len(gruppen), GRUPPEN_JE_ANFRAGE))
+        except Abbruch:  # ein älterer Server kennt den Weg nicht und antwortet mit seiner Auffang-Antwort
+            _LOG.warning("Gruppenliste nicht angenommen (älterer Server?)")
+            return
+        _LOG.info("Gruppenliste gesendet: %d von %d Gruppen", gesendet, len(gruppen))
+
+    def _gruppen_teil(self, gruppen: list) -> int:
+        """Sendet einen Teil der Gruppenliste; ist er dem Server zu groß, in zwei Hälften. Liefert die Zahl angenommener Gruppen."""
+        status, _ = self._anfragen(GRUPPEN, {"gruppen": gruppen})
+        if status == 200:
+            return len(gruppen)
+        if status == 413 and len(gruppen) > 1:
+            mitte = len(gruppen) // 2
+            return self._gruppen_teil(gruppen[:mitte]) + self._gruppen_teil(gruppen[mitte:])
+        _LOG.warning("Gruppenliste nicht angenommen (Status %d, %d Gruppen)", status, len(gruppen))
+        return 0
 
     def durchgang(self) -> int:
         """Ein Durchgang; liefert die Zahl gesendeter Zeilen, bei Störung 0, und stürzt nie ab."""

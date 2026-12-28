@@ -3891,7 +3891,7 @@ function seiteEinstellungen() {
     const mitglieder = g.mitglieder ?? [];
     const gezeigt = mitglieder.slice(0, 3);
     const weitere = Math.max(mitglieder.length, (g.personen ?? 0) - 1) - gezeigt.length;
-    const namen = weitere > 0 ? fmt(t('web.einstellungen.gruppe_namen_weitere'), { namen: gezeigt.join(', '), n: weitere })
+    const namen = !gezeigt.length ? '' : weitere > 0 ? fmt(t('web.einstellungen.gruppe_namen_weitere'), { namen: gezeigt.join(', '), n: weitere })
       : gezeigt.length > 1 ? fmt(t('web.einstellungen.gruppe_namen_und'), { namen: gezeigt.slice(0, -1).join(', '), letzter: gezeigt.at(-1) })
         : gezeigt.join('');
     const mit = !g.titel || !gezeigt.length ? ''

@@ -44,7 +44,7 @@ async def test_gruppenkarten_reichen_zum_entscheiden(dienst, monat, browser):
     speicher.person_anlegen({"name": "Anna Berg", "kennungen": [{"art": "telefon", "wert": "+491713920081"}]})
     gestern = (datetime.now(timezone.utc) - timedelta(days=1)).isoformat()
     vier = [{"art": "imessage", "wert": "+49171392008" + str(i), "name": "Ben Kurz" if i == 2 else ""} for i in range(1, 5)]
-    speicher.gruppe_melden(konto, {"kennung": "chat-leer", "titel": ""})
+    speicher.gruppe_melden(konto, {"kennung": "chat-leer", "titel": "", "personen": 5})  # Zahl bekannt, Mitglieder nicht
     speicher.gruppe_melden(konto, {"kennung": "chat-ohne-namen", "titel": "", "mitglieder": vier, "zuletzt": gestern})
     speicher.gruppe_melden(konto, {"kennung": "chat-bastel", "titel": "Bastelkreis", "mitglieder": vier[:2], "zuletzt": gestern})
     async with seite(dienst, browser, angemeldet=True, pfad="/#/einstellungen") as s:
@@ -55,7 +55,7 @@ async def test_gruppenkarten_reichen_zum_entscheiden(dienst, monat, browser):
         bastel = await karte(s, "Bastelkreis").inner_text()
         assert "iMessage · 3 Personen · zuletzt gestern" in bastel and "mit Anna Berg und Ben Kurz" in bastel
         leer = karte(s, t("web.einstellungen.gruppe_ohne_namen"))
-        assert t("web.einstellungen.offen") in await leer.inner_text() and "Personen" not in await leer.inner_text()
+        assert t("web.einstellungen.offen") in await leer.inner_text() and "iMessage · 5 Personen" in await leer.inner_text()
         # Unentschiedene ohne bekannte Aktivität stehen unten, nicht mehr ganz oben.
         namen = await s.locator(".einstellungen-inhalt .karte b").all_inner_texts()
         assert namen.index("Anna Berg, Ben Kurz, +491713920083 und 1 weitere") < namen.index(t("web.einstellungen.gruppe_ohne_namen"))
