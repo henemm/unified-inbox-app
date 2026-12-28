@@ -311,7 +311,7 @@ function verlauf(karte) {
     if (eintraege.length > ERSTE) {
       const b = el('button', { type: 'button', class: 'link', text: alle ? t('web.neu.weniger') : t('web.neu.aelter') });
       b.setAttribute('aria-expanded', String(alle));
-      b.addEventListener('click', () => { alle = !alle; zeichnen(); });
+      b.addEventListener('click', () => { alle = !alle; zeichnen(); wurzel.querySelector('button')?.focus(); });
       kinder.push(b);
     }
     wurzel.replaceChildren(el('h2', { text: t('web.neu.titel') }), karte(...kinder));

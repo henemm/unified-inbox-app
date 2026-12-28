@@ -84,5 +84,7 @@ async def test_einstellungen_zeigen_die_letzten_versionen(dienst, browser):
         assert t("web.neu.laeuft") not in await liste.nth(1).inner_text()
         await s.get_by_role("button", name=t("web.neu.aelter")).click()
         assert await liste.count() == 5
+        # Der Fokus bleibt auf dem Knopf (Tastatur, Screenreader), auch wenn die Liste neu gezeichnet wird.
+        assert await s.evaluate("document.activeElement.textContent") == t("web.neu.weniger")
         await s.get_by_role("button", name=t("web.neu.weniger")).click()
         assert await liste.count() == 3
