@@ -49,8 +49,8 @@ async def test_ein_verlauf_mit_kanalzeichen_und_betreffzeilen(dienst, jonas, bro
         ids = await s.locator(".detail .nachricht").evaluate_all("(a) => a.map((e) => Number(e.dataset.id))")
         assert ids == [x["id"] for x in erwartet]
         kanal_von = {u["id"]: k if k in ("linkedin", "whatsapp") else "mail" for k, u in kurz.items()}
-        zeichen = await s.locator(".detail .nachricht time .dienst.klein").evaluate_all("(a) => a.map((e) => [e.dataset.dienst, e.getAttribute('aria-label')])")
-        assert zeichen == [[kanal_von[x["unterhaltung"]], per(kanal_von[x["unterhaltung"]])] for x in erwartet]
+        zeichen = await s.locator(".detail .nachricht > .karte-zeichen > .dienst").evaluate_all("(a) => a.map((e) => [e.dataset.dienst, e.getAttribute('aria-label')])")
+        assert zeichen == [[kanal_von[x["unterhaltung"]], t("web.kanal." + kanal_von[x["unterhaltung"]])] for x in erwartet]  # #569: das Zeichen steht links an der Karte
         assert await s.locator(".detail h1").inner_text() == "Jonas Albrecht"
         kanaele = ", ".join(t("web.kanal." + k) for k in ("linkedin", "mail", "whatsapp"))
         assert await s.locator(".detail .kopf-unterhaltung .meta").first.inner_text() == kanaele + " · " + t("web.unterhaltung.art.direkt")
@@ -70,7 +70,7 @@ async def test_gruppe_bleibt_fuer_sich(dienst, monat, browser):
     async with seite(dienst, browser, HANDY, angemeldet=True, pfad="/#/eingang") as s:
         await oeffnen(s, gruppe)
         assert await s.locator(".detail .nachricht").count() == len(speicher.nachrichten(gruppe)["nachrichten"])
-        assert await s.locator(".detail .dienst, .detail .faden").count() == 0
+        assert await s.locator(".detail .faden").count() == 0
         assert await s.locator(".detail h1").inner_text() == "Familie Sommer"
 
 
