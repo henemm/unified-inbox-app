@@ -361,6 +361,8 @@ TEXTE = {
     "oauth.rueckweg": "Danach geht es zurück zu {host}.",
     "oauth.knopf": "Mit Passkey bestätigen",
     "oauth.warnung": "Nur bestätigen, wenn du gerade selbst in der Claude-App verbindest.",
+    "oauth.rueckweg_lokal": "Danach geht es zurück zu einem Programm auf diesem Rechner, zum Beispiel Claude Code.",
+    "oauth.warnung_lokal": "Nur bestätigen, wenn du gerade selbst auf diesem Rechner Claude Code verbindest.",
     "oauth.abbrechen": "Abbrechen",
     "oauth.misslungen": "Das hat nicht geklappt. Bitte versuche es in Claude noch einmal.",
     "oauth.ungueltig": "Diese Anfrage ist nicht gültig. Bitte starte die Verbindung noch einmal in Claude.",
