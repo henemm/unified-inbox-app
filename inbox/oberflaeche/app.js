@@ -2,7 +2,7 @@
 // Alles aus Antworten wird mit textContent gesetzt, nie als HTML.
 
 import { setzeTexte, karten as hinweisKarten, ort, rueckfrage, leerstelle, leisteSetzen, leisteLeeren, sperren, entsperren } from '/hinweise.js';
-import { starten as versionStarten, abschnitt as versionAbschnitt } from '/version.js';
+import { starten as versionStarten, abschnitt as versionAbschnitt, verlauf, zuletztNeu } from '/version.js';
 import * as vorrat from '/vorrat.js';
 import { messen, notiere, starten as fahrtStarten } from '/fahrtenschreiber.js';
 import { starten as hoeheStarten } from '/hoehe.js';
@@ -4130,6 +4130,10 @@ const SETUP_STAND = {
     return [fmt(t(zuletzt ? 'web.setup.zugaenge' : 'web.setup.zugaenge_ohne'), { n: zugaenge.length, wann: zuletzt ? wann(zuletzt) : '' })];
   },
   geraete: async () => [fmt(t('web.setup.geraete'), { n: (await holen('/api/anmeldung/geraete')).geraete.filter((g) => !g.entzogen).length })],
+  neu: async () => {
+    const datum = await zuletztNeu();
+    return datum ? [fmt(t('web.setup.neu_zuletzt'), { datum })] : null;
+  },
 };
 
 // Unterseiten der Übersicht; `ausgang` gehört zu „Antworten“ und hat keine eigene Zeile.
@@ -4137,6 +4141,7 @@ const SETUP_SEITEN = {
   quellen: ['web.einstellungen.quellen', setupQuellen], gruppen: ['web.einstellungen.gruppen', setupGruppen], antworten: ['web.antworten.titel', setupAntworten],
   gelernt: ['web.gelernt.titel', seiteGelernt], mitteilungen: ['web.mitteilungen.titel', setupMitteilungen],
   zugaenge: ['web.einstellungen.zugaenge', setupZugaenge], geraete: ['web.einstellungen.geraete', setupGeraete],
+  neu: ['web.neu.titel', () => setupUnterseite(t('web.neu.titel'), async () => [await verlauf(setupKarte, t)])],
 };
 const SETUP_GRUPPEN = [['web.setup.nachrichten', ['quellen', 'gruppen', 'antworten', 'gelernt']], ['web.setup.zugang', ['mitteilungen', 'zugaenge', 'geraete']]];
 
@@ -4165,10 +4170,12 @@ function setupUebersicht() {
     zeilen.push(...neue);
     return [el('h2', { text: t(titel) }), el('div', { class: 'setup-zeilen' }, ...neue)];
   };
+  const neu = setupZeile('neu');
+  zeilen.push(neu);
   let abmelden = abmeldenZeile();
   const [, version] = versionAbschnitt((...kinder) => el('div', { class: 'version-fuss' }, ...kinder), fmt, t);
   const wurzel = el('div', { class: ['eingang-seite', 'personen-seite', 'setup-uebersicht'] }, el('h1', { text: t('web.nav.einstellungen') }),
-    ...SETUP_GRUPPEN.flatMap(gruppe), el('h2', { text: t('web.setup.app') }), el('div', { class: 'setup-zeilen' }, abmelden), version);
+    ...SETUP_GRUPPEN.flatMap(gruppe), el('h2', { text: t('web.setup.app') }), el('div', { class: 'setup-zeilen' }, neu, abmelden), version);
   // Beim Wechsel auf eine Unterseite schließt eine offene Rückfrage zum Abmelden, und ihre Meldung verschwindet.
   wurzel.schliessen = () => { const neu = abmeldenZeile(); abmelden.replaceWith(neu); abmelden = neu; };
   wurzel.stand = () => Promise.all(zeilen.map((z) => z.stand()));
@@ -4886,6 +4893,7 @@ const SYMBOLE = {
   mitteilungen: [['path', { d: 'M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 1.5h-15zM10 20.5h4' }]],
   zugaenge: [['path', { d: 'M12 3.5v17M3.5 12h17M6 6l12 12M18 6 6 18' }]],
   geraete: [['rect', { x: 7, y: 3, width: 10, height: 18, rx: 2.5 }], ['path', { d: 'M11 18h2' }]],
+  neu: [['path', { d: 'M12 3.5 14 9.5l6 .2-4.8 3.7 1.7 6L12 16l-4.9 3.4 1.7-6L4 9.7l6-.2z' }]],
   abmelden: [['path', { d: 'M14 4H5v16h9M10 12h10M16.5 8.5 20 12l-3.5 3.5' }]],
 };
 

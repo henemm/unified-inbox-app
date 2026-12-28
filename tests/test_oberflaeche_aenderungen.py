@@ -72,11 +72,12 @@ async def test_ohne_notiz_bleibt_die_karte_wie_vorher(instanz, dienst, browser):
 
 
 @pytest.mark.parametrize("browser", BROWSER)
-async def test_einstellungen_zeigen_die_letzten_versionen(dienst, browser):
+async def test_setup_zeigt_die_letzten_versionen_auf_ihrer_seite(dienst, browser):
     jetzt = aenderungen.EINTRAEGE[0]
-    async with seite(dienst, browser, HANDY, angemeldet=True, pfad="/#/einstellungen") as s:
-        await s.get_by_role("heading", level=2, name=t("web.neu.titel")).wait_for()
+    async with seite(dienst, browser, HANDY, angemeldet=True, pfad="/#/einstellungen/neu") as s:
+        await s.get_by_role("heading", level=1, name=t("web.neu.titel")).wait_for()
         await bereit(s)
+        await s.locator(".verlauf-liste > li").first.wait_for()
         liste = s.locator(".verlauf-liste > li")
         assert await liste.count() == 3
         assert jetzt["de"]["satz"] in await liste.nth(0).inner_text()

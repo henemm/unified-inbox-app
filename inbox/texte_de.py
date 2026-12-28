@@ -1060,6 +1060,7 @@ TEXTE = {
     "web.setup.zugaenge_ohne": "{n} verbunden",
     "web.setup.zugaenge_leer": "Noch nicht verbunden",
     "web.setup.geraete": "{n} angemeldet",
+    "web.setup.neu_zuletzt": "Zuletzt am {datum}",
     "web.setup.nur_dieses": "Nur dieses Gerät",
     "web.einstellungen.quellen": "Quellen",
     "web.einstellungen.laeuft": "läuft",

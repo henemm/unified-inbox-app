@@ -9,9 +9,9 @@ from test_oberflaeche_gelernt import mit_regeln
 from test_oberflaeche_leiste import _stoerung
 from test_oberflaeche_vorrat import vorrat_gefuellt
 
-ZEILEN = ["quellen", "gruppen", "antworten", "gelernt", "mitteilungen", "zugaenge", "geraete"]
+ZEILEN = ["quellen", "gruppen", "antworten", "gelernt", "mitteilungen", "zugaenge", "geraete", "neu"]
 TITEL = {"quellen": "Quellen", "gruppen": "Gruppen", "antworten": "Antworten", "gelernt": "Gelernt", "mitteilungen": "Mitteilungen",
-         "zugaenge": "Zugänge von Claude", "geraete": "Geräte"}
+         "zugaenge": "Zugänge von Claude", "geraete": "Geräte", "neu": "Was ist neu"}
 
 
 def zeile(s, name):
@@ -39,6 +39,7 @@ async def test_uebersicht_nennt_je_bereich_den_stand(dienst, monat, browser):
         assert t("web.antworten.vorbereiten") in await mit_stand(s, "antworten")
         assert t("web.gelernt.einstieg_leer") in await mit_stand(s, "gelernt")
         assert "1 verbunden" in await mit_stand(s, "zugaenge")
+        assert "Zuletzt am " in await mit_stand(s, "neu")
         assert "1 angemeldet" in await mit_stand(s, "geraete")
         assert await s.locator("main .karte:visible").count() == 0  # keine Karten mehr auf der Übersicht
         # Kurz: weniger als zwei Bildschirme statt gut acht.
@@ -60,7 +61,7 @@ async def test_jede_zeile_oeffnet_ihre_unterseite_und_zurueck(dienst, monat, bro
             await s.get_by_role("heading", level=1, name="Setup", exact=True).wait_for()
             assert await zeile(s, name).is_visible()
         await s.go_back()  # auch die Taste „Zurück“ des Geräts
-        await s.get_by_role("heading", level=1, name=TITEL["geraete"], exact=True).wait_for()
+        await s.get_by_role("heading", level=1, name=TITEL[ZEILEN[-1]], exact=True).wait_for()
 
 
 @pytest.mark.parametrize("browser", BROWSER)
