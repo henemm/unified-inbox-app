@@ -3929,25 +3929,42 @@ const gruppeWaehlen = (g, ausgewaehlt, { aendern }) => (knopf) => {
 };
 
 const abwahlFrage = (g, hilfen, ausloeser) => rueckfrage({
-  id: 'abwahl-' + g.id, knopf: t('web.einstellungen.nicht_einlesen'), ausloeser, frage: fmt(t('web.einstellungen.abwahl_frage'), { gruppe: g.titel }),
+  id: 'abwahl-' + g.id, knopf: t('web.einstellungen.nicht_einlesen'), ausloeser, frage: fmt(t('web.einstellungen.abwahl_frage'), { gruppe: gruppeAngaben(g).name }),
   ja: t('web.einstellungen.abwahl_ja'), nein: t('web.einstellungen.abwahl_nein'),
   tun: async (b) => { if (!(await gruppeWaehlen(g, false, hilfen)(b))) throw new Error('fehlgeschlagen'); },
 });
 
+// Karte einer Gruppe (#404): Name, sonst die Mitglieder; Kanal, Personen und letzte Aktivität; bei Namen „mit …“.
+function gruppeAngaben(g) {
+  const mitglieder = g.mitglieder ?? [];
+  const gezeigt = mitglieder.slice(0, 3);
+  const weitere = Math.max(mitglieder.length, (g.personen ?? 0) - 1) - gezeigt.length;
+  const namen = !gezeigt.length ? '' : weitere > 0 ? fmt(t('web.einstellungen.gruppe_namen_weitere'), { namen: gezeigt.join(', '), n: weitere })
+    : gezeigt.length > 1 ? fmt(t('web.einstellungen.gruppe_namen_und'), { namen: gezeigt.slice(0, -1).join(', '), letzter: gezeigt.at(-1) })
+      : gezeigt.join('');
+  const mit = !g.titel || !gezeigt.length ? ''
+    : weitere > 0 ? fmt(t('web.einstellungen.gruppe_mit_weiteren'), { namen: gezeigt.join(', '), n: weitere }) : fmt(t('web.einstellungen.gruppe_mit'), { namen });
+  const zeile = [g.kanal ? t('web.kanal.' + g.kanal) : '', g.personen ? fmt(t('web.einstellungen.gruppe_personen'), { n: g.personen }) : '',
+    g.zuletzt ? fmt(t('web.einstellungen.gruppe_zuletzt'), { wann: wann(g.zuletzt) }) : ''].filter(Boolean).join(' · ');
+  return { name: g.titel || namen || t('web.einstellungen.gruppe_ohne_namen'), zeilen: [zeile, mit].filter(Boolean).map((text) => el('small', { text })) };
+}
+
 // Noch nicht entschieden: Karte mit beiden Knöpfen.
 function gruppeKarte(g, hilfen) {
+  const { name, zeilen } = gruppeAngaben(g);
   const ein = el('button', { type: 'button', class: 'knopf', text: t('web.einstellungen.einlesen') });
   ein.classList.add('haupt');
   ein.addEventListener('click', () => gruppeWaehlen(g, true, hilfen)(ein));
-  return setupKarte(el('p', {}, el('b', { text: g.titel }), ' ', el('span', { class: 'marke', text: t('web.einstellungen.offen') })),
+  return setupKarte(el('p', {}, el('b', { text: name }), ' ', el('span', { class: 'marke', text: t('web.einstellungen.offen') })), ...zeilen,
     el('div', { class: 'knoepfe' }, ein, abwahlFrage(g, hilfen)));
 }
 
 // Entschieden: schmale Zeile mit Schalter; Ausschalten fragt vorher nach.
 function gruppeZeile(g, hilfen) {
+  const { name } = gruppeAngaben(g);
   const schalter = el('button', { type: 'button', id: 'gruppe-' + g.id, class: 'schalter', role: 'switch', 'aria-checked': String(g.ausgewaehlt),
-    'aria-label': fmt(t('web.setup.gruppe_einlesen'), { gruppe: g.titel }) }, el('span', { class: 'regler' }));
-  const kopf = el('div', { class: 'setup-text' }, el('b', { text: g.titel }), el('small', { text: t(g.ausgewaehlt ? 'web.einstellungen.wird_gelesen' : 'web.einstellungen.wird_nicht_gelesen') }));
+    'aria-label': fmt(t('web.setup.gruppe_einlesen'), { gruppe: name }) }, el('span', { class: 'regler' }));
+  const kopf = el('div', { class: 'setup-text' }, el('b', { text: name }), el('small', { text: t(g.ausgewaehlt ? 'web.einstellungen.wird_gelesen' : 'web.einstellungen.wird_nicht_gelesen') }));
   if (!g.ausgewaehlt) schalter.addEventListener('click', () => gruppeWaehlen(g, true, hilfen)(schalter));
   return el('div', { class: ['setup-zeile', 'gruppen-zeile'].join(' ') }, kopf, g.ausgewaehlt ? abwahlFrage(g, hilfen, schalter) : schalter);
 }

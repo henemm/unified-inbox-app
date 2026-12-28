@@ -606,7 +606,7 @@ Der Dienst hat einen zweiten, eng begrenzten Empfangsweg (eigene `web.Applicatio
 
 ### Ablauf
 
-- **Routen:** `GET /annahme/imessage/marke` (höchste angenommene `rowid` mit `guid`, Rückblick-Grenze) und `POST /annahme/imessage/stapel` (höchstens 200 Nachrichten und 256 KiB, sonst ganz abgelehnt). Alles Übrige (falscher Schlüssel, Pfad, Methode, fremde Absenderadresse) bekommt dieselbe Antwort wie die Auffangroute.
+- **Routen:** `GET /annahme/imessage/marke` (höchste angenommene `rowid` mit `guid`, Rückblick-Grenze) und `POST /annahme/imessage/stapel` (höchstens 200 Nachrichten und 256 KiB, sonst ganz abgelehnt). Dazu `POST /annahme/imessage/gruppen` (#404, höchstens 500 Gruppen): die Gruppenliste des iMac mit Kennung, Titel, Teilnehmern und Zeit der letzten Nachricht, nie Text; das Programm schickt sie nach dem Start und dann stündlich. Alles Übrige (falscher Schlüssel, Pfad, Methode, fremde Absenderadresse) bekommt dieselbe Antwort wie die Auffangroute.
 - **Riegel:** Bindung nur an die Annahme-Adresse, Absender nur aus 100.64.0.0/10 oder Loopback, eigener Schlüssel (`hmac.compare_digest`). Der Annahme-Schlüssel öffnet die Lese-Schnittstelle nicht und umgekehrt. Das Protokoll nennt nur die Fehlerart.
 - **Speichern:** über `abschnitt_aufnehmen` (Nachrichten und Marke in einer Transaktion, die Marke rückt nur vor). Kennung ist die `guid`; Doppelte zählen als „doppelt“. Reaktionen und ungültige Zeilen werden gezählt und übersprungen. Nachrichten nur mit Anhang bleiben (mit Name, Art, Größe; ohne Inhalt). Text aus `attributedBody` liest `inbox/imessage_text.py`; Gruppen laufen über `gruppe_melden`.
 - **Lebenszeichen:** Jede Anfrage mit gültigem Schlüssel an der Stapel-Route setzt das Konto auf „laeuft“.
@@ -813,6 +813,7 @@ Spec: `docs/specs/fast/web-app-suche.md` (#39). Seite „Suche“ (`#/suche`): S
 Spec: `docs/specs/fast/web-app-einstellungen-quellen-gruppen.md` (#46, Teil von #15). Seite `#/einstellungen` mit Quellen und Gruppen nach dem freigegebenen Entwurf.
 
 - **Schnittstelle:** `POST /api/gruppen/{id}/waehlen` (`Speicher.gruppe_waehlen`) und `POST /api/konten/{id}/aendern` (nur `nicht_fuer_claude`, `Speicher.konto_nicht_fuer_claude`, wirkt sofort in jedem Werkzeug des Konnektors).
+- **Gruppenkarten zum Entscheiden (#404):** Jede Karte nennt den Namen (ohne Namen die Mitglieder, bis drei, dann „und N weitere“; ganz ohne Angaben „Gruppe ohne Namen“), Kanal, Zahl der Personen samt Betreiber und letzte Aktivität, bei Gruppen mit Namen „mit …“. Unentschiedene stehen oben, die zuletzt aktive zuerst. Die Angaben der Quelle (iMessage, Beeper, LinkedIn) merkt sich `unterhaltungen.gruppe_angaben` (Stufe 59), bewusst nicht `beteiligte`: Eine unentschiedene Gruppe erzeugt keine Personen und keine Kennungen. Claude bekommt die Mitglieder nicht. Ein Beeper-Chat, in dem alle anderen denselben Namen tragen (dieselbe Person mit zwei Nummern), gilt als privater Chat und wird eingelesen, solange über ihn als Gruppe nicht entschieden ist.
 - **Löschen nach 30 Tagen** (bisher nicht gebaut): `Speicher.abgewaehlte_gruppen_loeschen` beim Start und alle 6 Stunden; die Rückfrage der Seite verspricht nur, was geschieht.
 - **Version und Aktualisieren:** mit #55 gebaut (siehe `docs/web-app.md`, „Installierbar und Versionshinweis“); der Vorrat ist mit #57 gebaut (siehe Paket 4f-3).
 
