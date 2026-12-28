@@ -1,5 +1,5 @@
 // Gemeinsame Bausteine für alle Hinweise der Web-App (#86), nach Reichweite:
-// Leiste oben (ganze App), Karte auf der Seite, Zeile am Ort, Rückfrage, Leerstelle, gesperrter Knopf, Mitteilungstexte.
+// Leiste oben (ganze App, nur „Ohne Netz“), Karte „Neue Version“ unten (#440, BED-01), Karte auf der Seite, Zeile am Ort, Rückfrage, Leerstelle, gesperrter Knopf, Mitteilungstexte.
 // Sichtbare Texte kommen aus dem Katalog (setzeTexte), nie aus dem Code. Alles wird mit textContent gesetzt.
 
 let t = () => '';
@@ -44,9 +44,9 @@ const knopf = (text, aktion, klasse = 'knopf') => {
 
 const vorsatz = (schluessel) => el('span', { class: 'nur-sr', text: t(schluessel) ? t(schluessel) + ': ' : '' });
 
-// ---- 1 Leiste oben: deckend, nicht schließbar, höchstens eine (Ohne Netz vor Neue Version), höchstens ein Knopf --------
+// ---- 1 Leiste oben: deckend, nicht schließbar, ohne Knopf; hält an, solange der Zustand gilt (BED-03) ------------------
 
-const LEISTEN = ['netz', 'version'];
+const LEISTEN = ['netz'];
 const leisten = {};
 
 function leisteZeigen() {
@@ -61,12 +61,37 @@ function leisteZeigen() {
   const { text, zeile, aktion } = leisten[art];
   wurzel.className = 'leiste-' + art;
   wurzel.setAttribute('role', 'status');
-  wurzel.append(zeichen(art === 'netz' ? 'ohne_netz' : 'neu'), el('span', { class: 'leiste-text', text }, ...(zeile ? [el('small', { class: 'leiste-zeile', text: zeile })] : [])));
+  wurzel.append(zeichen('ohne_netz'), el('span', { class: 'leiste-text', text }, ...(zeile ? [el('small', { class: 'leiste-zeile', text: zeile })] : [])));
   if (aktion) wurzel.append(knopf(aktion.text, aktion.tun, 'knopf haupt'));
 }
 
 export function leisteSetzen(art, daten) { leisten[art] = daten; leisteZeigen(); }
 export function leisteLeeren(art) { delete leisten[art]; leisteZeigen(); }
+
+// ---- 1b Karte „Neue Version“ unten über der Navigation (#440, BED-01): Titel, ein Satz, „Später“ links, „Aktualisieren“ rechts --
+// Vorbild Paula `hinweisZeichnen`. Gezeichnet wird nur bei geänderten Angaben, damit eine laufende Bedienung nie neu aufgebaut wird.
+
+let versionskarteStand = '';
+
+export function versionskarteSetzen({ text, zeile, aktion, spaeter }) {
+  const wurzel = document.getElementById('versionskarte');
+  if (!wurzel) return;
+  const stand = [text, zeile, aktion.text, spaeter.text].join('|');
+  if (stand === versionskarteStand && !wurzel.hidden) return;
+  versionskarteStand = stand;
+  wurzel.replaceChildren(zeichen('neu'), el('div', { class: 'versionskarte-inhalt' },
+    el('b', { text }), ...(zeile ? [el('small', { text: zeile })] : []),
+    el('div', { class: 'knoepfe' }, knopf(spaeter.text, spaeter.tun, 'knopf'), knopf(aktion.text, aktion.tun, 'knopf haupt'))));
+  wurzel.hidden = false;
+}
+
+export function versionskarteLeeren() {
+  const wurzel = document.getElementById('versionskarte');
+  versionskarteStand = '';
+  if (!wurzel) return;
+  wurzel.replaceChildren();
+  wurzel.hidden = true;
+}
 
 // ---- 2 Karte auf der Seite: höchstens zwei, Achtung vor Hinweis, Gleiches gebündelt --------------------------------
 

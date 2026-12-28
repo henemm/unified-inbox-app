@@ -115,7 +115,7 @@ async def test_neue_version_hinweis_und_aktualisieren(instanz, dienst, browser):
         assert await hinweise(s) == 1
         ladungen = []
         s.on("load", lambda *_: ladungen.append(1))
-        await s.get_by_role("button", name=t("web.hinweis.aktualisieren")).first.click()
+        await s.locator("#versionskarte").get_by_role("button", name=t("web.hinweis.aktualisieren")).click()
         await s.wait_for_function("() => !document.body.innerText.includes('Neue Version bereit')")
         await s.wait_for_timeout(500)
         assert len(ladungen) == 1  # genau ein Neuladen
@@ -243,7 +243,7 @@ async def test_rueckfall_neuladen_ohne_controllerchange(instanz, dienst, browser
         ladungen = []
         s.on("load", lambda *_: ladungen.append(time.monotonic()))
         beginn = time.monotonic()
-        await s.get_by_role("button", name=t("web.hinweis.aktualisieren")).first.click()
+        await s.locator("#versionskarte").get_by_role("button", name=t("web.hinweis.aktualisieren")).click()
         # Auf den Zustand warten (das Neuladen), nicht auf feste Zeiten: ein langsamer Lauf (Firefox in der CI) verschiebt nur den Zeitpunkt.
         while not ladungen and time.monotonic() - beginn < 20:
             await asyncio.sleep(0.1)
@@ -267,6 +267,110 @@ async def test_pruefen_findet_version_bei_laufender_browserpruefung(instanz, die
         await instanz.neu_starten()
         await knopf.dispatch_event("click", timeout=15000)
         await s.get_by_role("status").filter(has_text=NEU).wait_for(timeout=15000)
+
+
+async def neue_version_melden(instanz, dienst, s):
+    """Die Hülle ändert sich; die Seite findet die neue Version über „Auf Neueres prüfen“ in den Einstellungen."""
+    await bereit(s)
+    huelle_aendern(instanz)
+    await instanz.neu_starten()
+    await s.goto(dienst[0] + "/#/einstellungen")
+    await s.get_by_role("button", name=t("web.version.pruefen")).click()
+
+
+KARTE = "#versionskarte"
+FELD = "() => { const f = document.createElement('textarea'); f.id = 'probe-feld'; f.setAttribute('aria-label', 'Probe'); document.getElementById('app').append(f); }"
+
+
+@pytest.mark.parametrize("browser", BROWSER)
+async def test_spaeter_blendet_aus_und_alte_version_laeuft(instanz, dienst, browser):  # #440
+    async with seite(dienst, browser, HANDY, angemeldet=True) as s:
+        await neue_version_melden(instanz, dienst, s)
+        karte = s.locator(KARTE)
+        await karte.wait_for(state="visible")
+        spaeter = karte.get_by_role("button", name=t("web.hinweis.spaeter"))
+        aktualisieren = karte.get_by_role("button", name=t("web.hinweis.aktualisieren"))
+        # Karte unten über der Navigation (BED-01); „Später“ links, der Hauptknopf rechts (BED-15)
+        k, n = await karte.bounding_box(), await s.locator("nav").bounding_box()
+        assert k["y"] + k["height"] <= n["y"] + 1
+        assert (await spaeter.bounding_box())["x"] < (await aktualisieren.bounding_box())["x"]
+        assert (await spaeter.bounding_box())["height"] >= 44
+        assert await s.locator("#leiste").is_hidden()  # nicht mehr oben
+        ladungen = []
+        s.on("load", lambda *_: ladungen.append(1))
+        await spaeter.click()
+        await karte.wait_for(state="hidden")
+        await rueckkehr(s, "pageshow")
+        await s.wait_for_timeout(1500)
+        assert await karte.is_hidden() and not ladungen  # bleibt aus, die alte Version läuft weiter
+        # „Aktualisieren“ steht weiter in den Einstellungen (nicht in der Karte) und wirkt
+        weiter = s.locator(".einstellungen-inhalt").get_by_role("button", name=t("web.hinweis.aktualisieren"))
+        await weiter.click()
+        await s.wait_for_function("() => !document.body.innerText.includes('Neue Version bereit')")
+
+
+@pytest.mark.parametrize("browser", BROWSER)
+async def test_angefangener_text_haelt_den_hinweis_zurueck(instanz, dienst, browser):  # #440, PWA-04
+    async with seite(dienst, browser, HANDY, angemeldet=True) as s:
+        await bereit(s)
+        await s.goto(dienst[0] + "/#/einstellungen")
+        await s.get_by_role("button", name=t("web.version.pruefen")).wait_for()
+        await s.evaluate(FELD)
+        feld = s.get_by_label("Probe")
+        await feld.fill("Guten Tag Frau Beispiel, ich melde mich")
+        huelle_aendern(instanz)
+        await instanz.neu_starten()
+        await s.get_by_role("button", name=t("web.version.pruefen")).click()
+        await s.locator(".einstellungen-inhalt").get_by_text(NEU).wait_for()  # die Version ist da (Einstellungen)
+        await s.wait_for_timeout(2500)
+        assert await s.locator(KARTE).is_hidden()  # aber kein Hinweis über dem Text
+        await feld.fill("")  # gesendet oder geleert
+        await s.locator(KARTE).wait_for(state="visible", timeout=4000)
+        await feld.fill("noch einmal angefangen")
+        await s.locator(KARTE).wait_for(state="hidden", timeout=4000)  # wer wieder tippt, dem verschwindet er
+
+
+@pytest.mark.parametrize("browser", BROWSER)
+async def test_offenes_fenster_haelt_den_hinweis_zurueck(instanz, dienst, browser):  # #440, BED-02
+    async with seite(dienst, browser, HANDY, angemeldet=True) as s:
+        await bereit(s)
+        await s.goto(dienst[0] + "/#/einstellungen")
+        await s.get_by_role("button", name=t("web.version.pruefen")).wait_for()
+        await s.evaluate("() => { const d = document.createElement('dialog'); d.id = 'probe-fenster'; d.textContent = 'Probe'; document.getElementById('app').append(d); d.showModal(); }")
+        huelle_aendern(instanz)
+        await instanz.neu_starten()
+        await s.get_by_role("button", name=t("web.version.pruefen")).dispatch_event("click")
+        await s.locator(".einstellungen-inhalt").get_by_text(NEU).wait_for()
+        await s.wait_for_timeout(2500)
+        assert await s.locator(KARTE).is_hidden()
+        await s.evaluate("() => document.getElementById('probe-fenster').close()")
+        await s.locator(KARTE).wait_for(state="visible", timeout=4000)
+
+
+@pytest.mark.parametrize("browser", BROWSER)
+async def test_neuladen_ohne_tipp_wartet_auf_den_text(instanz, dienst, browser):  # #440, PWA-04
+    async with seite(dienst, browser, HANDY, angemeldet=True) as s:
+        await bereit(s)
+        await s.goto(dienst[0] + "/?neu")  # eine Navigation: nun steuert der Worker die Seite
+        await bereit(s)
+        await s.goto(dienst[0] + "/#/einstellungen")
+        await s.get_by_role("button", name=t("web.version.pruefen")).wait_for()
+        await s.evaluate(FELD)
+        feld = s.get_by_label("Probe")
+        await feld.fill("angefangene Antwort")
+        ladungen = []
+        s.on("load", lambda *_: ladungen.append(1))
+        # Ein anderer Tab hat den Wechsel ausgelöst: `controllerchange` ohne Tipp
+        await s.evaluate("() => navigator.serviceWorker.dispatchEvent(new Event('controllerchange'))")
+        await s.wait_for_timeout(2500)
+        assert not ladungen  # kein Neuladen über dem Text
+        await feld.fill("")
+        await s.wait_for_function("() => true")
+        for _ in range(40):
+            if ladungen:
+                break
+            await s.wait_for_timeout(100)
+        assert len(ladungen) == 1  # danach genau einmal
 
 
 @pytest.mark.parametrize("browser", BROWSER)
