@@ -3886,9 +3886,10 @@ function zugangKarte(z, { aendern }) {
   const protokoll = el('button', { type: 'button', class: 'knopf', text: t('web.protokoll.knopf') });
   protokoll.addEventListener('click', () => protokollBlatt(z, protokoll));
   return setupKarte(el('p', {}, el('b', { text: z.bezeichnung })),
-    el('small', { text: z.zuletzt ? fmt(t('web.einstellungen.zugriff'), { wann: wann(z.zuletzt) }) : t('web.einstellungen.kein_zugriff') }), protokoll,
-    setupFrage('widerruf-' + z.id, t('web.einstellungen.widerrufen'), fmt(t('web.einstellungen.widerrufen_frage'), { name: z.bezeichnung }),
-      t('web.einstellungen.widerrufen'), t('web.einstellungen.abbrechen'), (ja) => aendern(ja, '/api/zugaenge/' + z.id + '/widerrufen', {})));
+    el('small', { text: z.zuletzt ? fmt(t('web.einstellungen.zugriff'), { wann: wann(z.zuletzt) }) : t('web.einstellungen.kein_zugriff') }),
+    el('div', { class: 'knoepfe' }, protokoll, setupFrage('widerruf-' + z.id, t('web.einstellungen.widerrufen'),
+      fmt(t('web.einstellungen.widerrufen_frage'), { name: z.bezeichnung }), t('web.einstellungen.widerrufen'), t('web.einstellungen.abbrechen'),
+      (ja) => aendern(ja, '/api/zugaenge/' + z.id + '/widerrufen', {}))));
 }
 
 // Schritt 2 der Anleitung: die Adresse der Instanz mit /mcp und „Kopieren“; ohne eingestellte Adresse nur ein Satz.

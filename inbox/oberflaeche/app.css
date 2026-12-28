@@ -652,6 +652,9 @@ a.mehr { display: inline-flex; align-items: center; min-height: 44px; margin-top
 .marke.rot { color: #A1260F; background: #F9E3DE; }
 .marke.gruen { color: var(--ac); background: var(--tint); }
 .grundzeile { margin: 6px 0 0; padding: 8px 12px; font-size: 15px; color: #7A1D0B; background: #F9E3DE; border-radius: 10px; }
+/* Eine offene Rückfrage nimmt die ganze Breite, statt den Knopf daneben zu quetschen. */
+.setup .karte > .knoepfe:has(> div > .rueckfrage:not([hidden])) { flex-wrap: wrap; }
+.setup .karte > .knoepfe > div:has(> .rueckfrage:not([hidden])) { flex-basis: 100%; }
 .gruppen-zeile { flex-wrap: wrap; }
 .gruppen-zeile button.schalter { width: auto; min-height: 44px; margin: 0; padding: 0; border: 0; background: none; }
 .gruppen-zeile button.schalter[hidden] { display: none; }

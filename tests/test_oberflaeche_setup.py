@@ -326,3 +326,14 @@ async def test_rueckfrage_steht_ueber_der_leiste(dienst, monat, browser):
         await nein.wait_for()
         await s.wait_for_timeout(300)
         assert await nein.evaluate("(e) => e.getBoundingClientRect().bottom <= document.querySelector('nav').getBoundingClientRect().top")
+
+
+@pytest.mark.parametrize("teil,knopf,daneben", [("gruppen", "web.einstellungen.nicht_einlesen", "web.einstellungen.einlesen"),
+                                                ("zugaenge", "web.einstellungen.widerrufen", "web.protokoll.knopf")])
+async def test_offene_rueckfrage_quetscht_den_knopf_daneben_nicht(dienst, monat, teil, knopf, daneben):
+    monat[0].zugang_anlegen("claude_app", "Claude-App")
+    async with seite(dienst, "chromium", HANDY, angemeldet=True, pfad="/#/einstellungen/" + teil) as s:
+        await s.locator(".detail .karte").get_by_role("button", name=t(knopf), exact=True).first.click()
+        await s.get_by_role("alertdialog").wait_for()
+        neben = s.locator(".detail .karte").get_by_role("button", name=t(daneben), exact=True).first
+        assert await neben.evaluate("(e) => e.scrollWidth <= e.clientWidth && e.clientHeight < 60")
