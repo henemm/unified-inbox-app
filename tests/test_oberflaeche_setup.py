@@ -300,6 +300,9 @@ async def test_unbekannte_unterseite_zeigt_die_uebersicht_und_fragt_einmal(diens
     async with seite(dienst, "chromium", HANDY, angemeldet=True) as s:
         abfragen = []
         s.on("request", lambda r: abfragen.append(r.url) if r.url.endswith("/api/gruppen") else None)
+        # Erst nach dem Start umschalten (#563): Kommt das hashchange erst nach dem ersten Zeichnen des Starts an, das die neue
+        # Adresse schon gelesen hat, zeichnet die App zweimal; das prüft dieser Test nicht.
+        await s.wait_for_function("() => window.__startFertig")
         await s.evaluate("() => { location.hash = '#/einstellungen/unbekannt'; }")
         await mit_stand(s, "gruppen")
         await s.wait_for_timeout(300)
