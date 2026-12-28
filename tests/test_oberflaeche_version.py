@@ -419,5 +419,5 @@ async def test_hinweis_nennt_laufende_und_neue_version_als_wort(instanz, dienst,
         await s.get_by_role("button", name=t("web.version.pruefen")).click()
         leiste = s.get_by_role("status").filter(has_text=NEU).first
         await leiste.wait_for()
-        assert f"{alt} → {neu}" in await leiste.inner_text()
+        assert f"die Version „{alt}“ → die Version „{neu}“" in await leiste.inner_text()
         assert alt != neu

@@ -118,7 +118,7 @@ async function ermitteln() {
   return Boolean(v && seitenVersion() && v !== seitenVersion());
 }
 
-const wechselText = () => (wechsel && wechsel.alt && wechsel.neu ? `${wechsel.alt} → ${wechsel.neu}` : '');
+const wechselText = () => (wechsel && wechsel.alt && wechsel.neu ? `${ersetzen(t('web.version.wort'), { v: wechsel.alt })} → ${ersetzen(t('web.version.wort'), { v: wechsel.neu })}` : '');
 
 const ersetzen = (text, werte) => text.replace(/\{(\w+)\}/g, (_, k) => werte[k]);
 const AUFGEZAEHLT = 4; // so viele Neuerungen listet die Karte, der Rest wird gezählt
@@ -318,7 +318,7 @@ export async function verlauf(karte, texte) {
     const zeilen = sichtbar.map((e) => {
       const f = fassung(e, document.documentElement.lang);
       return el('li', {}, el('div', { class: 'verlauf-kopf' }, el('b', { text: datumText(e.datum) }),
-        ...(e.nr === jetzt ? [el('span', { class: 'laeuft', text: [t('web.neu.laeuft'), versionswort(seitenVersion())].filter(Boolean).join(' · ') })] : [])),
+        ...(e.nr === jetzt ? [el('span', { class: 'laeuft', text: [t('web.neu.laeuft'), versionswort(seitenVersion()) && ersetzen(t('web.version.wort'), { v: versionswort(seitenVersion()) })].filter(Boolean).join(' · ') })] : [])),
       el('p', { text: f.satz }), ...(f.punkte.length ? [el('ul', {}, ...f.punkte.map((p) => el('li', { text: p })))] : []));
     });
     const kinder = [el('ul', { class: 'verlauf-liste' }, ...zeilen)];
