@@ -109,3 +109,81 @@ async def test_leiste_sitzt_nach_der_tastatur_wieder_unten(dienst, browser):
         # Gemessen wird gegen die alte Höhe: die Leiste rückt um 344 px nach unten, aus dem sichtbaren Teil heraus
         assert await variable(s, "--hoehe-fehlt") == "344px"
         assert await s.evaluate("() => document.querySelector('nav').getBoundingClientRect().bottom") == pytest.approx(844 - normal, abs=1)
+
+
+# --- #477 (PWA-09): Feld und Speichern bleiben bei offener Tastatur sichtbar ---------------------------------------
+# iOS im Browser verkleinert das Fenster nicht, nur den sichtbaren Bereich (visualViewport). Der Test baut diesen Zustand nach.
+
+FALSCHER_SICHTBEREICH = """
+(() => {
+  const vv = new EventTarget();
+  Object.assign(vv, { height: innerHeight, offsetTop: 0, offsetLeft: 0, scale: 1, width: innerWidth });
+  Object.defineProperty(window, 'visualViewport', { get: () => vv });
+  window.__tastatur = (px) => { vv.height = innerHeight - px; vv.dispatchEvent(new Event('resize')); };
+})();
+"""
+
+BAUEN = """
+(wurzel, ids) => {
+  const e = (tag, eig = {}, ...kinder) => { const n = Object.assign(document.createElement(tag), eig); n.append(...kinder); return n; };
+  const feld = e('textarea', { id: 'probe', rows: 6 });
+  const knopf = e('button', { type: 'button', className: 'knopf haupt', id: 'speichern', textContent: 'Speichern' });
+  wurzel.append(e('label', { className: 'pflege-feld' }, 'Text', feld), e('div', { className: 'knoepfe' }, knopf));
+  return feld;
+}
+"""
+
+BLATT = "() => { const d = document.createElement('dialog'); d.className = 'pflege-blatt'; document.body.append(d); d.showModal(); (" + BAUEN + ")(d).focus(); }"
+EINGEBETTET = """() => {
+  const f = document.createElement('div'); f.id = 'editor'; f.style.marginTop = (innerHeight - 160) + 'px';
+  const ende = document.createElement('div'); ende.style.height = '900px';
+  document.body.append(f, ende); window.scrollTo(0, 0); (""" + BAUEN + """)(f).focus();
+}"""
+
+
+@pytest.mark.parametrize("browser", BROWSER)
+async def test_blatt_bleibt_bei_offener_tastatur_im_sichtbaren_teil(dienst, browser):
+    adresse, _ = dienst
+    b = await browser_holen(browser)
+    kontext = await b.new_context(viewport=HANDY, locale="de-DE", user_agent=IPHONE, service_workers="block")
+    try:
+        await kontext.add_init_script(FALSCHER_SICHTBEREICH)
+        s = await kontext.new_page()
+        s.set_default_timeout(4000)
+        await s.goto(adresse + "/")
+        await s.wait_for_selector("[data-hoehe-anker]", state="attached")
+        await s.evaluate(BLATT)
+        grenze = lambda: s.evaluate("() => { const v = visualViewport; return v.height + v.offsetTop; }")  # noqa: E731
+        kante = lambda sel: s.evaluate("(q) => document.querySelector(q).getBoundingClientRect().bottom", sel)  # noqa: E731
+        ohne = await kante("#speichern")
+        await s.evaluate("() => window.__tastatur(344)")
+        await s.wait_for_timeout(200)
+        assert await variable(s, "--verdeckt") == "344px"
+        assert await kante("#speichern") <= await grenze() + 0.5
+        assert await kante("#probe") <= await grenze() + 0.5
+        await s.evaluate("() => window.__tastatur(0)")
+        await s.wait_for_timeout(200)
+        assert await variable(s, "--verdeckt") == "0px"
+        assert await kante("#speichern") == pytest.approx(ohne, abs=1)
+    finally:
+        await kontext.close()
+
+
+@pytest.mark.parametrize("browser", BROWSER)
+async def test_eingebettetes_formular_scrollt_speichern_ins_bild(dienst, browser):
+    adresse, _ = dienst
+    b = await browser_holen(browser)
+    kontext = await b.new_context(viewport=HANDY, locale="de-DE", user_agent=IPHONE, service_workers="block")
+    try:
+        await kontext.add_init_script(FALSCHER_SICHTBEREICH)
+        s = await kontext.new_page()
+        s.set_default_timeout(4000)
+        await s.goto(adresse + "/")
+        await s.wait_for_selector("[data-hoehe-anker]", state="attached")
+        await s.evaluate(EINGEBETTET)
+        await s.evaluate("() => window.__tastatur(344)")
+        await s.wait_for_timeout(500)
+        unten = await s.evaluate("() => document.querySelector('#speichern').getBoundingClientRect().bottom")
+        assert 0 < unten <= HANDY["height"] - 344 + 0.5
+    finally:
+        await kontext.close()
