@@ -111,7 +111,7 @@ nav {
   position: fixed;
   left: 10px;
   right: 10px;
-  bottom: calc(22px + env(safe-area-inset-bottom));
+  bottom: calc(22px + env(safe-area-inset-bottom) - var(--hoehe-fehlt, 0px));
   height: var(--leiste);
   display: flex;
   padding: 4px 0;
@@ -672,7 +672,7 @@ a.mehr { display: inline-flex; align-items: center; min-height: 44px; margin-top
   position: fixed;
   left: 14px;
   right: 14px;
-  bottom: calc(34px + var(--leiste) + env(safe-area-inset-bottom));
+  bottom: calc(34px + var(--leiste) + env(safe-area-inset-bottom) - var(--hoehe-fehlt, 0px));
   z-index: 5;
   display: flex;
   gap: 12px;
@@ -787,7 +787,7 @@ ul.eingang a.zeile { touch-action: pan-y; }
   position: fixed;
   left: 14px;
   right: 14px;
-  bottom: calc(34px + var(--leiste) + env(safe-area-inset-bottom));
+  bottom: calc(34px + var(--leiste) + env(safe-area-inset-bottom) - var(--hoehe-fehlt, 0px));
   z-index: 6;
   display: flex;
   align-items: center;

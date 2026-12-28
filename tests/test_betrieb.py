@@ -547,3 +547,9 @@ def test_vorrat_js_ist_ein_offener_weg_der_web_app():  # #57: neue Datei der Hü
     orte = dict(re.findall(r"location ([^{]+?)\s*\{([^}]*)\}", _ohne_kommentare("nginx-inbox.conf")))
     assert orte["= /vorrat.js"] == orte["= /app.js"]
     assert "zone=inbox_web burst=60 nodelay;" in orte["= /vorrat.js"] and "proxy_pass http://127.0.0.1:8747;" in orte["= /vorrat.js"]
+
+
+def test_hoehe_js_ist_ein_offener_weg_der_web_app():  # #442: neue Datei der Hülle, gleiche Drosselung wie /app.js
+    konf = re.sub(r"#.*", "", (BETRIEB / "nginx-inbox.conf").read_text(encoding="utf-8"))
+    orte = dict(re.findall(r"location ([^{]+?)\s*\{([^}]*)\}", konf))
+    assert orte["= /hoehe.js"] == orte["= /app.js"]
