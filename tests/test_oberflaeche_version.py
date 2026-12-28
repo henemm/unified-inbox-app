@@ -143,7 +143,8 @@ async def test_einstellungen_abschnitt_version(dienst, browser):  # AC-7
         await bereit(s)
         assert "· aktuell" in await s.locator(".version-fuss").inner_text()
         knopf = s.get_by_role("button", name=t("web.version.pruefen"))
-        assert (await knopf.bounding_box())["height"] >= 44
+        # Der Knopf wird beim Anmelden des Workers noch einmal gezeichnet: auf den stehenden warten, statt den alten zu messen.
+        await s.wait_for_function("(text) => [...document.querySelectorAll('.version-fuss button')].some((b) => b.textContent === text && b.getBoundingClientRect().height >= 44)", arg=t("web.version.pruefen"))
         meta = await s.locator('meta[name="huellenversion"]').get_attribute("content")
         inhalt = await s.locator(".version-fuss").inner_text()
         assert t("web.version.stand").replace("{v}", WORT_DER_HUELLE(meta)) in inhalt  # #439: das Wort, nicht die Kennung
