@@ -3830,8 +3830,11 @@ function seiteEinstellungen() {
   }
 
   function zugang(z) {
+    const protokoll = el('button', { type: 'button', class: 'knopf', text: t('web.protokoll.knopf') });
+    protokoll.addEventListener('click', () => protokollBlatt(z, protokoll));
     return karte(el('p', {}, el('b', { text: z.bezeichnung })),
       el('small', { text: z.zuletzt ? fmt(t('web.einstellungen.zugriff'), { wann: wann(z.zuletzt) }) : t('web.einstellungen.kein_zugriff') }),
+      protokoll,
       frage('widerruf-' + z.id, t('web.einstellungen.widerrufen'), fmt(t('web.einstellungen.widerrufen_frage'), { name: z.bezeichnung }),
         t('web.einstellungen.widerrufen'), t('web.einstellungen.abbrechen'), (ja) => aendern(ja, '/api/zugaenge/' + z.id + '/widerrufen', {})));
   }
@@ -4111,6 +4114,76 @@ function vorgangAbschnitte(v) {
 // Zusammengelegt wird nur nach einem Tipp und der Rückfrage mit den Folgen; Namen und Texte kommen nur über textContent.
 
 // `vorsicht`: für Zusammenlegen; der Fokus liegt auf „Abbrechen“, und Enter in einem Feld bestätigt nicht.
+// Leseprotokoll eines Zugangs (#518, BED-07): Blatt nur auf Tipp, Titel links, Schließen rechts, Esc schließt; je Aufruf ein Satz
+// mit Namen statt Nummern, nach Tagen, 20 je Seite mit „Ältere zeigen“. Nachrichten stehen nur als Zahl da.
+const PROTOKOLL_ARTEN = ['unterhaltungen', 'nachrichten', 'personen', 'termine', 'konten'];
+
+function protokollEintrag(e) {
+  const teile = PROTOKOLL_ARTEN.filter((a) => e.anzahl[a] > 0).map((a) =>
+    fmt(t('web.protokoll.' + a + (e.anzahl[a] === 1 ? '_eins' : '_mehr')), { n: e.anzahl[a] }));
+  const titel = teile.length ? fmt(t(e.schrieb ? 'web.protokoll.bearbeitet' : 'web.protokoll.gelesen'), { was: teile.join(', ') }) : t('web.protokoll.nichts');
+  const namen = PROTOKOLL_ARTEN.flatMap((a) => {
+    const liste = e.namen[a] ?? [];
+    const mehr = e.anzahl[a] - liste.length;
+    return [...liste, ...(liste.length && mehr > 0 ? [fmt(t('web.protokoll.weitere'), { n: mehr })] : [])];
+  });
+  const zeit = new Date(e.zeit);
+  return el('li', { class: 'eintrag' },
+    el('div', { class: 'eintrag-kopf' },
+      el('b', { text: titel }), ...(e.schrieb ? [el('span', { class: 'marke', text: t('web.protokoll.schrieb') })] : []),
+      el('time', { datetime: e.zeit, text: zwei(zeit.getHours()) + ':' + zwei(zeit.getMinutes()) })),
+    ...(namen.length ? [el('p', { class: 'leise', text: namen.join(' · ') })] : []));
+}
+
+function protokollBlatt(z, ausloeser) {
+  if (document.querySelector('dialog[open]')) return;
+  const schliessen = el('button', { type: 'button', class: 'protokoll-zu', 'aria-label': t('web.protokoll.schliessen'), text: '×' });
+  const liste = el('div', { class: 'protokoll-liste' });
+  const fehler = ort();
+  const mehr = el('button', { type: 'button', class: 'knopf', text: t('web.protokoll.aelter') });
+  mehr.hidden = true;
+  const d = el('dialog', { class: 'protokoll-blatt', 'aria-labelledby': 'protokoll-titel' },
+    el('div', { class: 'protokoll-kopf' },
+      el('div', {}, el('h2', { id: 'protokoll-titel', text: t('web.protokoll.titel') }),
+        el('p', { class: 'leise', text: fmt(t('web.protokoll.untertitel'), { name: z.bezeichnung }) })), schliessen),
+    liste, fehler, mehr);
+  let letzterTag = null, nummer = null, ladend = false, leer = true;
+  const laden = async () => {
+    if (ladend) return;
+    ladend = true;
+    mehr.disabled = true;
+    try {
+      const { eintraege, weiter } = await holen('/api/zugaenge/' + z.id + '/protokoll' + (nummer ? '?vor=' + nummer : ''));
+      fehler.leeren();
+      for (const e of eintraege) {
+        const tag = wann(e.zeit);
+        if (tag !== letzterTag) {
+          liste.append(el('h3', { class: 'protokoll-tag', text: tag.charAt(0).toUpperCase() + tag.slice(1) }));
+          liste.append(el('ul', { class: 'protokoll-eintraege' }));
+          letzterTag = tag;
+        }
+        liste.lastElementChild.append(protokollEintrag(e));
+      }
+      if (eintraege.length) leer = false;
+      if (leer) liste.replaceChildren(el('p', { class: 'leise', text: t('web.protokoll.leer') }));
+      nummer = weiter;
+      mehr.hidden = weiter === null;
+    } catch {
+      fehler.fehler(t('web.fehler'), laden);
+    } finally {
+      ladend = false;
+      mehr.disabled = false;
+    }
+  };
+  mehr.addEventListener('click', laden);
+  schliessen.addEventListener('click', () => d.close());
+  d.addEventListener('close', () => { d.remove(); fokusZurueck(ausloeser); });
+  document.body.append(d);
+  d.showModal();
+  schliessen.focus();
+  laden();
+}
+
 function pflegeBlatt(titel, inhalt, knopf, tun, vorsicht = false) {
   if (document.querySelector('dialog[open]')) return;
   const zurueck = document.activeElement;

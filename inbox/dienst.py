@@ -1010,6 +1010,20 @@ async def zugaenge(anfrage: web.Request) -> web.Response:
                      "adresse": anfrage.app[EINSTELLUNGEN].adresse})
 
 
+async def zugang_protokoll(anfrage: web.Request) -> web.Response:
+    """Das Leseprotokoll eines Zugangs für die Einstellungen (#518): 20 Einträge je Seite, neueste zuerst, Namen statt Nummern.
+    `schrieb` heißt: das Werkzeug legt etwas an (nicht nur lesen). Nur der Besitzer sieht es."""
+    angaben = _angaben(anfrage, {"vor"})
+    vor = _zahl(angaben["vor"]) if "vor" in angaben else None
+    if vor == 0:
+        raise Fehler("eingabe")
+    seite = anfrage.app[SPEICHER].leseprotokoll_zeigen(_nummer(anfrage), vor)
+    for e in seite["eintraege"]:
+        werkzeug = konnektor.WERKZEUGE.get(e["werkzeug"])
+        e["schrieb"] = werkzeug is None or not werkzeug.nur_lesen  # ein unbekanntes Werkzeug gilt vorsichtshalber als schreibend
+    return _antwort(seite)
+
+
 async def zugang_widerrufen(anfrage: web.Request) -> web.Response:
     anfrage.app[SPEICHER].zugang_widerrufen(_nummer(anfrage))
     return _antwort({"ok": True})
@@ -1428,7 +1442,7 @@ def app_bauen(einstellungen: Einstellungen, speicher: Speicher | None = None, ve
     app.on_startup.append(starten)
     app.on_cleanup.append(schliessen)
     app.on_response_prepare.append(_koepfe)
-    for pfad, handler in ((GESUNDHEIT, gesundheit), ("/api/stand", stand), ("/api/konten", konten), ("/api/zugaenge", zugaenge),
+    for pfad, handler in ((GESUNDHEIT, gesundheit), ("/api/stand", stand), ("/api/konten", konten), ("/api/zugaenge", zugaenge), ("/api/zugaenge/{id}/protokoll", zugang_protokoll),
                           ("/api/eingang", eingang), ("/api/eingang/ausgeblendet", eingang_ausgeblendet),
                           ("/api/eingang/bereiche", eingang_bereiche), ("/api/eingang/kurzfassung", eingang_kurzfassung),
                           ("/api/absender/persoenlich", absender_persoenlich_liste), ("/api/unterhaltungen", unterhaltungen), ("/api/unterhaltungen/{id}", unterhaltung),
