@@ -7,7 +7,7 @@ from test_oberflaeche import BROWSER, HANDY, RECHNER, axe_modul, dienst, seite, 
 
 SCHLUESSEL = ("achtung", "hinweis", "erledigt", "noch_einmal", "seite_laedt_nicht", "nur_mit_netz", "ohne_netz", "neue_version",
               "aktualisieren", "spaeter", "alle_anzeigen", "suche.keine", "suche.keine_tipp",
-              "mitteilung.ueberblick", "mitteilung.person", "mitteilung.quelle")
+              "mitteilung.ueberblick", "mitteilung.wichtig", "mitteilung.quelle")
 
 LADEN = """async () => {
   const h = await import('/hinweise.js');
@@ -31,7 +31,7 @@ def test_texte_in_beiden_sprachen():
         for k in SCHLUESSEL:
             assert texte.KATALOGE[sprache]["web.hinweis." + k]
     assert t("web.hinweis.mitteilung.ueberblick") == "Der Überblick des Tages ist fertig."
-    assert t("web.hinweis.mitteilung.person") == "Eine ausgewählte Person hat geschrieben."
+    assert t("web.hinweis.mitteilung.wichtig") == "Eine Nachricht wartet auf deine Antwort."  # #523
     assert t("web.hinweis.mitteilung.quelle") == "Eine Quelle fällt länger aus."
     assert t("web.hinweis.nur_mit_netz") == "Nur mit Netz"
 

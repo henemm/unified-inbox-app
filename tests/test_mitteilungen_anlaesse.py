@@ -1,4 +1,4 @@
-"""Mitteilungen bei drei Anlässen: Überblick fertig, ausgewählte Person hat geschrieben, Quelle fällt länger aus
+"""Mitteilungen bei Überblick fertig, wichtiger Nachricht (früher „ausgewählte Person hat geschrieben“, #523) und Quelle fällt aus
 (docs/specs/fast/mitteilungen-anlaesse.md, #27, AC-1 bis AC-10, AC-12).
 
 Kein Netz: Sender und Uhr sind ausgetauscht, der Wächter wird von Hand aufgerufen. Alle Namen, Adressen und Texte sind
@@ -27,7 +27,8 @@ from test_mitteilungen import Abo, Sender, geraet
 
 PAKET = Path(__file__).resolve().parent.parent / "inbox"
 BETREFF, TEXT = "Dachstuhl Lindenhof, Angebot erfunden", "Geheimer Nachrichtentext quark"
-ANLAESSE = ("ueberblick", "person", "quelle")
+ANLAESSE = ("ueberblick", "wichtig", "quelle")  # „person“ ging in „wichtig“ auf (#523); die übrigen in test_mitteilungen_b.py
+VORGABE = dict.fromkeys(("nachricht", "wichtig", "vorgang", "nachfassen", "termin", "ueberblick", "quelle"), True)
 _NR = itertools.count(1)
 
 
@@ -48,6 +49,8 @@ def welt(monat, sender, uhr):
     abo = Abo()
     mt = Mitteilungen(speicher, ADRESSE, sender=sender, uhr=uhr)
     mt.anmelden(geraet(speicher, "Telefon Dachs"), abo.endpoint, abo.p256dh, abo.auth)
+    for anlass in ("nachricht", "vorgang", "nachfassen", "termin"):  # die Anlässe aus #523 prüft test_mitteilungen_b.py
+        speicher.mitteilung_anlass_setzen(anlass, False)
     return speicher, nummern, mt, abo
 
 
@@ -103,7 +106,7 @@ def test_stufe_29_bestehende_datenbank_niemand_meldet_sofort(tmp_path, monkeypat
     try:
         assert neu.db.execute("PRAGMA user_version").fetchone()[0] == len(speicher_modul.SCHEMA)
         assert neu.person(nummer)["sofort_melden"] is False
-        assert neu.mitteilung_anlaesse() == {"ueberblick": True, "person": True, "quelle": True}
+        assert neu.mitteilung_anlaesse() == VORGABE
     finally:
         neu.schliessen()
 
@@ -136,18 +139,18 @@ async def test_person_mit_sofort_melden_meldet_ohne_name_betreff_text(welt, send
     schreiben(speicher, nummern)
     schreiben(speicher, nummern)  # zwei neue Nachrichten im selben Lauf: eine Mitteilung
     await mt.pruefen()
-    assert gesendet(sender, abo) == ["person"]
+    assert gesendet(sender, abo) == ["wichtig"]
     endpunkt, kopf, koerper = sender.anfragen[0]
     klar = abo.entschluesseln(koerper)
-    assert json.loads(klar) == {"anlass": "person"}
+    assert json.loads(klar) == {"anlass": "wichtig"}
     offen = klar.decode() + json.dumps(kopf, ensure_ascii=False) + endpunkt
     for stueck in ("Jonas", "Albrecht", BETREFF, TEXT, beispiel.JONAS_MAIL, "Dachstuhl", "quark"):
         assert stueck not in offen, stueck
     await mt.pruefen()
-    assert gesendet(sender, abo) == ["person"]  # nichts Neues, nichts mehr
+    assert gesendet(sender, abo) == ["wichtig"]  # nichts Neues, nichts mehr
     schreiben(speicher, nummern)
     await mt.pruefen()
-    assert gesendet(sender, abo) == ["person", "person"]
+    assert gesendet(sender, abo) == ["wichtig", "wichtig"]
 
 
 async def test_ohne_sofort_melden_oder_ausgehend_keine_mitteilung(welt, sender):  # AC-3
@@ -169,7 +172,7 @@ async def test_nachricht_von_vor_dem_setzen_meldet_nicht(welt, sender):  # AC-3
     assert sender.anfragen == []
     schreiben(speicher, nummern, von=beispiel.IDA_MAIL)
     await mt.pruefen()
-    assert gesendet(sender, abo) == ["person"]
+    assert gesendet(sender, abo) == ["wichtig"]
 
 
 async def test_vorgabe_niemand_hat_sofort_melden(welt, sender):  # AC-3 (Vorgabe: niemand)
@@ -229,7 +232,7 @@ async def test_neue_stoerung_meldet_wieder(welt, sender, uhr):  # AC-5
 def eintreten(anlass, speicher, nummern, uhr, tag=None):
     if anlass == "ueberblick":
         ueberblick(speicher, tag)
-    elif anlass == "person":
+    elif anlass == "wichtig":
         schreiben(speicher, nummern)
     else:
         wa = nummern["konten"]["whatsapp"]
@@ -265,7 +268,7 @@ async def test_ein_schalter_aus_laesst_die_anderen_melden(welt, sender, uhr):  #
     ueberblick(speicher)
     schreiben(speicher, nummern)
     await mt.pruefen()
-    assert gesendet(sender, abo) == ["person"]
+    assert gesendet(sender, abo) == ["wichtig"]
 
 
 # ---- AC-7: erster Lauf nach dem Update ----------------------------------------------------------------------------------
@@ -288,7 +291,7 @@ async def test_grundstand_bleibt_ueber_einen_neustart(welt, sender, uhr):  # AC-
     schreiben(speicher, nummern)
     neu = Mitteilungen(speicher, ADRESSE, sender=sender, uhr=uhr)  # neuer Dienst, dieselbe Datenbank
     await neu.pruefen()
-    assert gesendet(sender, abo) == ["person"]
+    assert gesendet(sender, abo) == ["wichtig"]
 
 
 # ---- AC-8: nicht verfügbar, kein Gerät ----------------------------------------------------------------------------------
@@ -361,27 +364,27 @@ async def test_anlaesse_schalten_und_im_stand_sehen(dienst, monat):  # AC-9
     speicher, _ = monat
     sitzung = await geraet_anlegen(dienst, Passkey())
     status, stand = await aufrufen(dienst, "GET", "/api/mitteilungen", sitzung)
-    assert status == 200 and stand["anlaesse"] == {"ueberblick": True, "person": True, "quelle": True}  # Vorgabe an
-    status, antwort = await aufrufen(dienst, "POST", "/api/mitteilungen/anlaesse", sitzung, {"anlass": "person", "an": False})
-    assert status == 200 and antwort["anlaesse"] == {"ueberblick": True, "person": False, "quelle": True}
+    assert status == 200 and stand["anlaesse"] == VORGABE  # Vorgabe an
+    status, antwort = await aufrufen(dienst, "POST", "/api/mitteilungen/anlaesse", sitzung, {"anlass": "wichtig", "an": False})
+    assert status == 200 and antwort["anlaesse"] == {**VORGABE, "wichtig": False}
     _, stand = await aufrufen(dienst, "GET", "/api/mitteilungen", sitzung)
-    assert stand["anlaesse"] == {"ueberblick": True, "person": False, "quelle": True}
-    assert speicher.mitteilung_anlaesse() == {"ueberblick": True, "person": False, "quelle": True}
-    status, antwort = await aufrufen(dienst, "POST", "/api/mitteilungen/anlaesse", sitzung, {"anlass": "person", "an": True})
-    assert status == 200 and antwort["anlaesse"]["person"] is True
+    assert stand["anlaesse"] == {**VORGABE, "wichtig": False}
+    assert speicher.mitteilung_anlaesse() == {**VORGABE, "wichtig": False}
+    status, antwort = await aufrufen(dienst, "POST", "/api/mitteilungen/anlaesse", sitzung, {"anlass": "wichtig", "an": True})
+    assert status == 200 and antwort["anlaesse"]["wichtig"] is True
 
 
 @pytest.mark.parametrize("inhalt", [{"anlass": "probe", "an": False}, {"anlass": "gruppe", "an": True},
-                                    {"anlass": "termin", "an": True}, {"anlass": "person", "an": "aus"},
-                                    {"anlass": "person", "an": 0}, {"anlass": "person", "an": None}, {"anlass": "person"},
-                                    {"an": False}, {"anlass": ["person"], "an": False},
-                                    {"anlass": "person", "an": False, "extra": 1}, []])
+                                    {"anlass": "person", "an": True}, {"anlass": "ruhezeit", "an": True},
+                                    {"anlass": "wichtig", "an": "aus"}, {"anlass": "wichtig", "an": 0}, {"anlass": "wichtig", "an": None},
+                                    {"anlass": "wichtig"}, {"an": False}, {"anlass": ["wichtig"], "an": False},
+                                    {"anlass": "wichtig", "an": False, "extra": 1}, []])
 async def test_falsche_eingabe_wird_abgelehnt(dienst, monat, inhalt):  # AC-9
     speicher, _ = monat
     sitzung = await geraet_anlegen(dienst, Passkey())
     status, antwort = await aufrufen(dienst, "POST", "/api/mitteilungen/anlaesse", sitzung, inhalt)
     assert status == 400 and antwort["fehler"] == "eingabe"
-    assert speicher.mitteilung_anlaesse() == {"ueberblick": True, "person": True, "quelle": True}
+    assert speicher.mitteilung_anlaesse() == VORGABE
 
 
 async def test_ohne_sitzung_abgelehnt(dienst, monat):  # AC-9
@@ -395,12 +398,12 @@ async def test_ohne_sitzung_abgelehnt(dienst, monat):  # AC-9
 
 
 def test_schalter_im_speicher_nur_fuer_den_betreiber(speicher):  # AC-9
-    assert speicher.mitteilung_anlaesse() == {"ueberblick": True, "person": True, "quelle": True}
+    assert speicher.mitteilung_anlaesse() == VORGABE
     with pytest.raises(Fehler):
-        speicher.mitteilung_anlass_setzen("person", False, wer="claude")
+        speicher.mitteilung_anlass_setzen("wichtig", False, wer="claude")
     with pytest.raises(Fehler):
         speicher.mitteilung_anlass_setzen("probe", False)
-    assert speicher.mitteilung_anlass_setzen("quelle", False) == {"ueberblick": True, "person": True, "quelle": False}
+    assert speicher.mitteilung_anlass_setzen("quelle", False) == {**VORGABE, "quelle": False}
 
 
 # ---- AC-10: Person ----------------------------------------------------------------------------------------------------
@@ -448,7 +451,7 @@ async def test_nach_zusammenfuehren_meldet_die_bleibende_person(welt, sender):  
     await mt.pruefen()
     schreiben(speicher, nummern, von=beispiel.JONAS_MAIL)
     await mt.pruefen()
-    assert gesendet(sender, abo) == ["person"]
+    assert gesendet(sender, abo) == ["wichtig"]
 
 
 # ---- AC-12: Texte -------------------------------------------------------------------------------------------------------
@@ -457,12 +460,16 @@ NEUE_TEXTE = {
     "web.person.sofort_melden": "Sofort melden",
     "web.person.sofort_melden_satz": "Mitteilung, wenn {name} schreibt, ohne Namen und Text",
     "web.mitteilungen.titel": "Mitteilungen",
+    "web.mitteilungen.nachricht": "Neue Nachricht von einer Person",  # Wahl B, #523
+    "web.mitteilungen.wichtig": "Wichtige Nachricht",
+    "web.mitteilungen.vorgang": "Ein Vorgang wartet auf dich",
+    "web.mitteilungen.nachfassen": "Nachfassen fällig",
+    "web.mitteilungen.termin": "Jeder Termin, 30 Minuten vorher",
     "web.mitteilungen.ueberblick": "Überblick des Tages ist fertig",
-    "web.mitteilungen.person": "Eine ausgewählte Person hat geschrieben",
-    "web.mitteilungen.quelle": "Eine Quelle fällt länger aus",
-    "web.mitteilungen.satz": "Wen, wählst du an der Person („sofort melden“); Vorgabe: niemand. Mitteilungen nennen keinen "
-                             "Namen und keinen Nachrichtentext. Neue Gruppen und Termine melden sich nicht; neue Gruppen "
-                             "siehst du unter „Gruppen“.",  # freigegeben mit #521
+    "web.mitteilungen.quelle": "Eine Quelle fällt aus",
+    "web.mitteilungen.satz": "Wichtig ist, was Claude als wichtig einstuft, und jede Nachricht von Personen mit „Sofort melden“. "
+                             "Ruhezeiten stellst du am Gerät ein, auf dem iPhone mit einem Fokus. Mitteilungen nennen keinen Namen "
+                             "und keinen Nachrichtentext.",
     "verlauf.sofort_melden": "„Sofort melden“ geändert",
 }
 

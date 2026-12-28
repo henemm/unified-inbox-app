@@ -128,7 +128,8 @@ def test_mitteilung_fuehrt_auf_die_unterseite(ziel, adresse):  # V4
 def test_texte_nennen_den_neuen_ort():
     assert "Setup › Geräte › Gerät hinzufügen" in t("web.erstes.satz")
     assert "Setup › Devices › Add device" in texte.text("en", "web.erstes.satz")
-    assert "unter „Gruppen“" in t("web.mitteilungen.satz") and "hier" not in t("web.mitteilungen.satz")
+    # #523 (Wahl B): der Satz erklärt „wichtig“ und die Ruhezeit am Gerät; der Hinweis auf „Gruppen“ entfiel mit den neuen Anlässen
+    assert "Fokus" in t("web.mitteilungen.satz") and "hier" not in t("web.mitteilungen.satz")
 
 
 @pytest.mark.parametrize("browser", BROWSER)
