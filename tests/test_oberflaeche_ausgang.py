@@ -7,9 +7,9 @@ ablegt. Einträge im Ausgang legt der Test wie das Senden über den Speicher an 
 Zeiten relativ zu heute in der Ortszeit des Rechners, die auch der Browser benutzt. Alle Namen und Adressen sind erfunden.
 
 Vertrag mit der Oberfläche, auf den sich diese Tests stützen:
-- Setup: in `[data-abschnitt="antworten"]` eine Überschrift h3 „Ausgang“ nach „Dein Stil allgemein“; je Eintrag ein Link
+- Setup: in `[data-abschnitt="antworten"]` eine Überschrift h2 „Ausgang“ nach „Dein Stil allgemein“; je Eintrag ein Link
   `[data-ausgang="<Nummer>"]` auf `#/einstellungen/ausgang/<Nummer>`, darunter der Link „Ganzen Ausgang ansehen“.
-- Liste `#/einstellungen/ausgang`: h1 „Ausgang“, Zeilen `[data-ausgang="<Nummer>"]` wie in Setup, Link „‹ Setup“.
+- Liste `#/einstellungen/ausgang`: h1 „Ausgang“, Zeilen `[data-ausgang="<Nummer>"]` wie in Setup, Link „‹ Antworten“.
 - Eintrag `#/einstellungen/ausgang/<Nummer>`: h1 = Betreff, Zeilen `[data-feld="an|von|entwurf|geaendert|gesendet|ergebnis"]`
   (Bezeichnung, dann Wert), der Text in `.ausgang-text`, die Links „Zur Unterhaltung“ und „‹ Ausgang“.
 """
@@ -113,7 +113,7 @@ def abschnitt(s):
 
 
 async def ueberschrift(s) -> str:
-    h1 = s.get_by_role("heading", level=1)
+    h1 = s.locator(".detail h1")  # am Rechner steht links die Übersicht mit „Setup“ (#521)
     await h1.first.wait_for()
     return (await h1.first.inner_text()).strip()
 
@@ -147,10 +147,10 @@ async def wartet_auf_hash(s, erwartet: str):
 @GROESSEN
 async def test_setup_zeigt_die_letzten_drei(dienst, vier, groesse):  # AC-6
     erster, zweiter, dritter, vierter = vier
-    async with seite(dienst, BROWSER, groesse, angemeldet=True, pfad="/#/einstellungen") as s:
+    async with seite(dienst, BROWSER, groesse, angemeldet=True, pfad="/#/einstellungen/antworten") as s:
         teil = abschnitt(s)
         await teil.locator(ZEILEN).first.wait_for()
-        ueber = [eng(u) for u in await teil.locator("h3").all_inner_texts()]
+        ueber = [eng(u) for u in await teil.locator("h2").all_inner_texts()]
         assert AUSGANG in ueber, ueber
         assert ueber.index(AUSGANG) > ueber.index(t("web.antworten.stil_allgemein")), ueber
         assert await zeilen(teil) == [erster["nummer"], zweiter["nummer"], dritter["nummer"]]
@@ -172,10 +172,10 @@ async def test_setup_zeigt_die_letzten_drei(dienst, vier, groesse):  # AC-6
 
 
 async def test_setup_ohne_eintraege(dienst, erika):  # AC-6
-    async with seite(dienst, BROWSER, HANDY, angemeldet=True, pfad="/#/einstellungen") as s:
+    async with seite(dienst, BROWSER, HANDY, angemeldet=True, pfad="/#/einstellungen/antworten") as s:
         teil = abschnitt(s)
         await teil.get_by_text(NOCH_NICHTS, exact=True).wait_for()
-        assert AUSGANG in [eng(u) for u in await teil.locator("h3").all_inner_texts()]
+        assert AUSGANG in [eng(u) for u in await teil.locator("h2").all_inner_texts()]
         assert await teil.get_by_role("link", name=GANZER_AUSGANG).count() == 0
         assert await teil.locator(ZEILEN).count() == 0
 
@@ -185,7 +185,7 @@ async def test_setup_ohne_eintraege(dienst, erika):  # AC-6
 @GROESSEN
 async def test_ganzer_ausgang_und_zurueck(dienst, vier, groesse):  # AC-7
     nummern = [e["nummer"] for e in vier]
-    async with seite(dienst, BROWSER, groesse, angemeldet=True, pfad="/#/einstellungen") as s:
+    async with seite(dienst, BROWSER, groesse, angemeldet=True, pfad="/#/einstellungen/antworten") as s:
         link = abschnitt(s).get_by_role("link", name=GANZER_AUSGANG, exact=True)
         await link.click()
         await wartet_auf_hash(s, "#/einstellungen/ausgang")
@@ -197,7 +197,7 @@ async def test_ganzer_ausgang_und_zurueck(dienst, vier, groesse):  # AC-7
         assert LETZTE_200 not in await s.locator("body").inner_text()
         setup = s.locator('nav a[href="#/einstellungen"]')
         assert await setup.first.get_attribute("aria-current") == "page"
-        zurueck = s.get_by_role("link", name="‹ Setup", exact=True)
+        zurueck = s.get_by_role("link", name="‹ Antworten", exact=True)
         assert await zurueck.count() == 1
         # Ein Tipp auf eine Zeile öffnet den Eintrag.
         await s.locator(f'[data-ausgang="{nummern[1]}"]').click()
@@ -205,8 +205,8 @@ async def test_ganzer_ausgang_und_zurueck(dienst, vier, groesse):  # AC-7
         assert await ueberschrift(s) == "Re: Kuchen fürs Gartenfest"
         assert await s.locator('nav a[href="#/einstellungen"]').first.get_attribute("aria-current") == "page"
         await gehen(s, "#/einstellungen/ausgang")
-        await s.get_by_role("link", name="‹ Setup", exact=True).click()
-        await wartet_auf_hash(s, "#/einstellungen")
+        await s.get_by_role("link", name="‹ Antworten", exact=True).click()
+        await wartet_auf_hash(s, "#/einstellungen/antworten")
         await abschnitt(s).wait_for()
 
 
@@ -317,7 +317,7 @@ ELEMENTE = """() => [...document.body.querySelectorAll('img, script:not([src]), 
 async def test_html_bleibt_text(dienst, erika):  # AC-10
     speicher, _, nachricht, _ = erika
     e = eintrag(speicher, lokal(9, 44), nachricht, text=BOESER_TEXT, von="ich", betreff=BOESER_BETREFF, an_name=BOESE_NAME)
-    async with seite(dienst, BROWSER, HANDY, angemeldet=True, pfad="/#/einstellungen") as s:
+    async with seite(dienst, BROWSER, HANDY, angemeldet=True, pfad="/#/einstellungen/antworten") as s:
         zeile = abschnitt(s).locator(f'[data-ausgang="{e["nummer"]}"]')
         await zeile.wait_for()
         text = await zeile.inner_text()
@@ -394,6 +394,6 @@ async def test_liste_und_eintrag_zugaenglich(dienst, vier, browser, farben):  # 
             await eintrag_oeffnen(s, vier[0]["nummer"])
             await s.locator(".ausgang-text").wait_for()
             await pruefen(s, "Eintrag", browser, groesse, farben)
-            await gehen(s, "#/einstellungen")
+            await gehen(s, "#/einstellungen/antworten")
             await abschnitt(s).locator(ZEILEN).first.wait_for()
             await pruefen(s, "Setup", browser, groesse, farben, auswahl=SETUP, axe=False)  # axe für Setup: test_oberflaeche_antworten_setup

@@ -85,7 +85,7 @@ async def einstellungen(dienst, abo: Abo, erlaubnis="default", nachfrage="grante
                                       f"erlaubnis: {erlaubnis!r}, nachfrage: {nachfrage!r}}});")
         s = await kontext.new_page()
         s.set_default_timeout(4000)
-        await s.goto(adresse + "/#/einstellungen")
+        await s.goto(adresse + "/#/einstellungen/mitteilungen")
         yield s
     finally:
         await kontext.close()
@@ -211,7 +211,7 @@ async def test_worker_zeigt_die_mitteilung_und_der_tipp_oeffnet_die_app(dienst):
         assert len(s.context.pages) == 1  # kein zweites Fenster
 
 
-@pytest.mark.parametrize("anlass,ziel", [("ueberblick", "#/ueberblick"), ("person", "#/eingang"), ("quelle", "#/einstellungen"), ("probe", "#/einstellungen")])
+@pytest.mark.parametrize("anlass,ziel", [("ueberblick", "#/ueberblick"), ("person", "#/eingang"), ("quelle", "#/einstellungen/quellen"), ("probe", "#/einstellungen/mitteilungen")])
 async def test_tipp_auf_die_mitteilung_fuehrt_zur_passenden_stelle(dienst, anlass, ziel):  # #479, PWA-18
     adresse, _, _, _ = dienst
     async with einstellungen(dienst, Abo(), recht=True) as s:
