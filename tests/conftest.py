@@ -4,6 +4,7 @@ import os
 
 import pytest
 
+import testuhr  # noqa: F401 – stellt die Uhr, bevor irgendein Modul von inbox oder ein Test `datetime` einliest (#519)
 import beispiel
 from zeitgrenze import zeitgrenze
 from inbox.speicher import Speicher

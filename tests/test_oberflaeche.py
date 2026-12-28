@@ -13,6 +13,7 @@ from contextlib import asynccontextmanager
 import pytest
 from aiohttp import web
 
+import testuhr
 from inbox import texte
 from inbox.dienst import ANMELDUNG, app_bauen
 from inbox.einstellungen import Einstellungen
@@ -91,6 +92,7 @@ async def seite(dienst, browser: str, groesse=HANDY, angemeldet: bool = False, f
                                         "domain": "localhost", "path": "/",
                                         "secure": True, "httpOnly": True, "sameSite": "Strict"}])
         # Die Vorgabe des Eingangs ist „Neueste zuerst“ (#357); die älteren Tests prüfen die Ansicht nach Dringlichkeit.
+        await kontext.add_init_script(testuhr.browser_zeit_skript())  # `Date` im Browser auf der Testuhr (#519)
         await kontext.add_init_script(f"if (!localStorage.getItem('eingang_ansicht')) localStorage.setItem('eingang_ansicht', '{ansicht}')")
         s = await kontext.new_page()
         s.diagnose = diagnose = []  # für Zeitüberschreitungen: was die Seite zuletzt gemeldet hat (#259)
