@@ -1193,7 +1193,7 @@ Spec: `docs/specs/fast/morgen-antworten-vorbereiten.md` (#122, Teil von #9). Kei
 ## Stand der Technik nach Web-Push Teil 2 (#180, Teil von #26)
 
 - `inbox/oberflaeche/app.js`: Karte „Mitteilungen auf diesem Gerät“ unter Einstellungen › Dieses Gerät (`mitteilungenKarte`, Zustände aus, an mit „Probe senden“, blockiert, iPhone ohne Home-Bildschirm); kein neues Modul der Hülle, damit keine neue Route im Web-Server nötig ist.
-- `inbox/oberflaeche/sw.js`: `push` zeigt den Text des Katalogs zum Anlass, `notificationclick` fokussiert ein offenes Fenster oder öffnet `/`. Die Version der Hülle ändert sich dadurch von selbst.
+- `inbox/oberflaeche/sw.js`: `push` zeigt den Text des Katalogs zum Anlass, `notificationclick` führt zur passenden Stelle (#479: Überblick → `#/ueberblick`, Person → `#/eingang`, Quelle und Probe → `#/einstellungen`; ein offenes Fenster wechselt dorthin und kommt nach vorn, sonst öffnet die App dort; ist das Fenster nicht vom Worker gesteuert, wechselt die Seite auf seine Nachricht selbst). Die Nutzlast bleibt der bloße Anlass. Die Version der Hülle ändert sich dadurch von selbst.
 - Neue Texte (Deutsch und Englisch): `web.mitteilung.*`. Tests: `tests/test_mitteilungen_ui.py` (Chromium; der Teil mit dem Worker braucht das volle Chromium, `channel="chromium"`, weil die schlanke Headless-Fassung Mitteilungen immer ablehnt).
 - Die Auslöser (Überblick fertig, ausgewählte Person, Quelle gestört) kamen mit #27, unten.
 

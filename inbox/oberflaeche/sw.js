@@ -75,6 +75,8 @@ self.addEventListener('fetch', (ereignis) => {
 // Mitteilungen (#26): Die Nutzlast nennt nur den Anlass. Der Text kommt aus dem Katalog in der Sprache des Geräts,
 // für einen unbekannten Anlass bleibt er leer; Nachrichtentext zeigt der Worker nie.
 const ANLAESSE = ['probe', 'ueberblick', 'person', 'quelle'];
+// Wohin der Tipp führt (#479): der Überblick zum Überblick, eine Person zum Eingang, Probe und Quelle zu Setup (dort zeigt die Störung ihren Hinweis).
+const ZIELE = { probe: '#/einstellungen', ueberblick: '#/ueberblick', person: '#/eingang', quelle: '#/einstellungen' };
 
 function anlassVon(daten) {
   try {
@@ -92,18 +94,25 @@ async function mitteilen(anlass) {
     katalog = {};
   }
   const text = ANLAESSE.includes(anlass) ? katalog['web.hinweis.mitteilung.' + anlass] || '' : '';
-  return self.registration.showNotification(katalog['web.mitteilung.app'] || '', { body: text, tag: 'mitteilung' });
+  return self.registration.showNotification(katalog['web.mitteilung.app'] || '', { body: text, tag: 'mitteilung', data: { ziel: ZIELE[anlass] || '#/eingang' } });
 }
 
 self.addEventListener('push', (ereignis) => {
   ereignis.waitUntil(mitteilen(anlassVon(ereignis.data)));
 });
 
-// Tipp auf die Mitteilung: ein offenes Fenster der App nach vorn holen, sonst die App öffnen.
+const ZIEL_OK = /^#\/[a-z]+$/;
+
+// Tipp auf die Mitteilung (#479): ein offenes Fenster der App geht zur Stelle und kommt nach vorn, sonst öffnet sich die App dort.
 self.addEventListener('notificationclick', (ereignis) => {
   ereignis.notification.close();
-  ereignis.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((fenster) => {
+  const hash0 = (ereignis.notification.data && ereignis.notification.data.ziel) || '';
+  const hash = ZIEL_OK.test(hash0) ? hash0 : '';
+  const ziel = new URL('/' + hash, self.location.origin).href;
+  ereignis.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(async (fenster) => {
     const offen = fenster.find((f) => new URL(f.url).origin === self.location.origin);
-    return offen ? offen.focus() : self.clients.openWindow('/');
+    if (!offen) return self.clients.openWindow(ziel);
+    try { await offen.navigate(ziel); } catch { offen.postMessage({ art: 'gehe', ziel: hash }); }  // nicht vom Worker gesteuert (navigate geht nur dort): die Seite wechselt selbst
+    return offen.focus();
   }));
 });
