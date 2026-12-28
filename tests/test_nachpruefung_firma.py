@@ -35,6 +35,7 @@ def stufe_nachholen(s, pfad):
     t.db.execute("DROP TABLE zusammenfuehrung_nachpruefung")
     t.db.execute("DROP TABLE geraeteprotokoll")  # Stufe 57 (#444) kommt beim Hochziehen wieder
     t.db.execute("ALTER TABLE unterhaltungen DROP COLUMN gruppe_angaben")  # Stufe 59 (#404) ebenso
+    t.db.executescript("DROP TRIGGER ansprache_kennung; DROP TRIGGER ansprache_beteiligt; DROP TRIGGER ansprache_empfaenger; DROP TRIGGER ansprache_gesendet; DROP TRIGGER ansprache_geaendert; DROP TRIGGER ansprache_geloescht; DROP INDEX personen_ansprache_neu; ALTER TABLE personen DROP COLUMN ansprache; ALTER TABLE personen DROP COLUMN ansprache_neu;")  # Stufe 60 (#534) ebenso
     t.schliessen()
     return Speicher(pfad)
 

@@ -135,7 +135,7 @@ def test_rohnachricht_legt_alles_an_in_einheitlicher_schreibweise(post):
     (nachricht,) = s.nachrichten(ergebnis["unterhaltung"])["nachrichten"]
     ida = s.personen()[0]["id"]  # aus der Absenderin ist von selbst eine Person geworden (Paket 3)
     assert nachricht["von"] == {"art": "mail", "wert": "ida.sommer@sommer-familie.example", "name": "Ida Sommer", "eigen": False,
-                                "person": {"id": ida, "name": "Ida Sommer"}}
+                                "person": {"id": ida, "name": "Ida Sommer", "rufname": None}}
     assert [(e["wert"], e["rolle"], e["eigen"]) for e in nachricht["an"]] == [("robin@keller.example", "an", True), ("+491713920042", "kopie", False)]
     assert nachricht["anhaenge"] == [{"name": "Einladung.pdf", "art": "application/pdf", "groesse": 20480}]
     assert (nachricht["betreff"], nachricht["text"], nachricht["adresse"], nachricht["termin_kennung"], nachricht["gekuerzt"]) == (
@@ -495,8 +495,8 @@ def test_person_anlegen_mit_kennungen(post):
         {"art": "telefon", "wert": "+491713920017", "name": "", "stand": "bestaetigt"}]}
     assert {feld: person[feld] for feld in grunddaten} == grunddaten
     # Die schon aufgenommene Nachricht zeigt jetzt die Person.
-    assert s.nachrichten(u)["nachrichten"][0]["von"]["person"] == {"id": person["id"], "name": "Ida Sommer"}
-    assert s.unterhaltung(u)["beteiligte"][0]["person"] == {"id": person["id"], "name": "Ida Sommer"}
+    assert s.nachrichten(u)["nachrichten"][0]["von"]["person"] == {"id": person["id"], "name": "Ida Sommer", "rufname": None}
+    assert s.unterhaltung(u)["beteiligte"][0]["person"] == {"id": person["id"], "name": "Ida Sommer", "rufname": None}
     assert s.personen() == [grunddaten] and s.person(person["id"]) == person
     # Die Person, die beim Aufnehmen von selbst entstanden war, ist in der festgelegten aufgegangen.
     assert [tuple(z) for z in s.db.execute("SELECT wer, art FROM verlauf WHERE gegenstand = 'person' ORDER BY id")] == [
