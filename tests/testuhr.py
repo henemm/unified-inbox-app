@@ -5,15 +5,16 @@ altern sie von selbst und die Tests brechen mit dem Tag (Wochentag, Monatswechse
 `datetime.now()` und `date.today()` in allen Modulen von `inbox` und in den Tests (auch beim Einsammeln) auf `TESTUHR`, im Browser steht
 `Date` auf demselben Zeitpunkt (`seite()` in test_oberflaeche.py).
 
-Die Zeit läuft in Python nicht weiter: Jeder Aufruf liefert denselben Zeitpunkt. Tests, die Abstände messen, geben dem
+Die Zeit läuft in Python kaum weiter: Jeder Aufruf von `now()` liefert den Zeitpunkt eine Millisekunde nach dem vorigen. Tests, die Abstände messen, geben dem
 Dienst ihre eigene Uhr (`uhr=`, `jetzt=`). `TEST_UHR=2027-02-20T12:00:00+00:00` stellt die Uhr für einen Lauf anders
 (Nachweis, dass nichts am Datum hängt).
 """
 from __future__ import annotations
 
+import itertools
 import os
 import sys
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 
 
 TESTUHR = datetime.fromisoformat(os.environ.get("TEST_UHR") or "2026-12-27T12:00:00+00:00")  # ein Sonntag
@@ -31,16 +32,24 @@ class _EchtPruefung(type):
         return issubclass(unterklasse, cls._echt)
 
 
+def _jetzt() -> datetime:
+    """Die Testuhr, mit jedem Aufruf eine Millisekunde weiter: Zeitpunkte bleiben verschieden (Dateinamen mit Zeitstempel)."""
+    return TESTUHR + timedelta(milliseconds=next(_SCHRITTE))
+
+
+_SCHRITTE = itertools.count()
+
+
 class FestDatetime(_ECHT_DATETIME, metaclass=_EchtPruefung):
     _echt = _ECHT_DATETIME
 
     @classmethod
     def now(cls, tz=None):
-        return TESTUHR.astimezone(tz) if tz is not None else TESTUHR.astimezone().replace(tzinfo=None)
+        return _jetzt().astimezone(tz) if tz is not None else _jetzt().astimezone().replace(tzinfo=None)
 
     @classmethod
     def utcnow(cls):
-        return TESTUHR.astimezone(timezone.utc).replace(tzinfo=None)
+        return _jetzt().astimezone(timezone.utc).replace(tzinfo=None)
 
 
 class FestDate(_ECHT_DATE, metaclass=_EchtPruefung):
