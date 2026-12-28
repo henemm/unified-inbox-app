@@ -39,7 +39,7 @@ def _abgelehnt(termin: dict) -> bool:
     return any(k["eigen"] and k.get("zusage") == "abgesagt" for k in termin["teilnehmer"])
 
 
-def _wunsch(speicher: Speicher, konto_id: int, jetzt: datetime) -> tuple[dict, set]:
+async def _wunsch(speicher: Speicher, konto_id: int, jetzt: datetime) -> tuple[dict, set]:
     """({(Kennung, folge): Inhalt des Parallel-Termins}, Schlüssel vergangener Termine, die unberührt bleiben)."""
     try:
         speicher.konto(konto_id, fuer_claude=True)
@@ -48,13 +48,11 @@ def _wunsch(speicher: Speicher, konto_id: int, jetzt: datetime) -> tuple[dict, s
         frei = False  # das Konto ist „Nicht für Claude“: nie schreiben, vorhandenes entfernen
     von, bis = ((jetzt + timedelta(days=t)).date().isoformat() for t in (-RUECKBLICK_TAGE, FENSTER_TAGE))
     wunsch, vorbei = {}, set()
-    for t in speicher.termine(von=von, bis=bis):
-        if t["konto"]["id"] != konto_id:
-            continue
+    for t in speicher.termine(von=von, bis=bis, konto=konto_id):
         schluessel = (t["kennung"], t["folge"])
         if notiz_job._vergangen(t, jetzt):  # noqa: SLF001
             vorbei.add(schluessel)
-        elif frei and not t["ganztags"] and not _abgelehnt(t) and (personen := notiz_job._personen(speicher, t)):  # noqa: SLF001
+        elif frei and not t["ganztags"] and not _abgelehnt(t) and (personen := await notiz_job._personen(speicher, t)):  # noqa: SLF001
             wunsch[schluessel] = schreiben_google.inhalt(personen, t["beginn"])
     return wunsch, vorbei
 
@@ -156,7 +154,7 @@ async def parallel_abgleichen(speicher: Speicher, konto_id: int, zugang: Kalende
     if marke is None or marke["adresse"] != "an" or marke["fehler"]:
         speicher.schreibzustand_setzen(konto_id, *MERKER, adresse="an", fehler="", **({} if marke else {"pruefwert": "0"}))
     generation = int((marke or {}).get("pruefwert") or 0)
-    wunsch, vorbei = _wunsch(speicher, konto_id, jetzt or datetime.now(timezone.utc))
+    wunsch, vorbei = await _wunsch(speicher, konto_id, jetzt or datetime.now(timezone.utc))
     zustaende = {(z["kennung"], z["folge"]): z for z in speicher.schreibzustaende(konto_id)}
     zustaende.pop(MERKER, None)
     for schluessel, z in zustaende.items():

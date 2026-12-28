@@ -182,7 +182,7 @@ function kurzText(u, name) {
 }
 
 // Marken der Bewertung (#293, Entwurf A): höchstens drei, in der Reihenfolge Antwort, Frist, Termin, Vorgang, Anhang. Jede
-// Marke ist [Klasse, Text]. Der Vorgang erscheint, sobald der Dienst `u.vorgang.name` liefert (#295/#296); ohne ihn fehlt die Marke.
+// Marke ist [Klasse, Text, Ziel]; mit Ziel ist sie ein Link (#535: die Vorgangs-Marke ist umrandet wie ein Knopf und öffnet den Vorgang). Der Vorgang erscheint, sobald der Dienst `u.vorgang.name` liefert (#295/#296); ohne ihn fehlt die Marke.
 function tagText(datum) {
   return new Date(datum + 'T12:00:00').toLocaleDateString(document.documentElement.lang || undefined, { weekday: 'short', day: '2-digit', month: '2-digit' });
 }
@@ -203,10 +203,19 @@ function bewertungsMarken(u) {
   if (frist) marken.push(['frist', fmt(t('web.marke.frist'), { tag: tagText(frist.datum) })]);
   const termin = b.kernpunkte.find((k) => k.art === 'termin');
   if (termin) marken.push(['', fmt(t('web.marke.termin_' + (termin.stand ?? 'vorgeschlagen')), { text: termin.text })]);
-  if (u.vorgang?.name) marken.push(['vorgang', fmt(t('web.marke.vorgang'), { name: u.vorgang.name })]);
+  if (u.vorgang?.name) marken.push(['vorgang', fmt(t('web.marke.vorgang'), { name: u.vorgang.name }), u.vorgang.id == null ? null : '#/vorgaenge/' + u.vorgang.id]);
   const anhang = b.kernpunkte.find((k) => k.art === 'anhang');
   if (anhang) marken.push(['', fmt(t('web.marke.anhang'), { text: anhang.text })]);
   return marken.slice(0, 3);
+}
+
+// Eine Marke; mit Ziel ein eigener Link neben dem Zeilenlink (nie darin), dessen Tipp nicht an die Zeile weitergeht.
+function markeZeichnen(klasse, text, ziel) {
+  if (!ziel) return el('span', { class: ['marke', klasse], text });
+  const a = el('a', { class: ['marke', klasse], href: ziel, text });
+  a.addEventListener('click', (e) => e.stopPropagation());
+  a.addEventListener('pointerdown', (e) => e.stopPropagation());
+  return a;
 }
 
 function kurzMarke(u, fehler) {
@@ -227,7 +236,7 @@ function kurzZeigen(li, u, name, fehler) {
   kurz.replaceChildren(...(claude ? [el('span', { class: 'claude', 'aria-hidden': 'true', text: '✦ ' })] : []), text);
   kurz.hidden = !text;
   const marke = u.bewertung ? null : kurzMarke(u, fehler);
-  fuss.replaceChildren(...(marke ? [marke] : []), ...bewertungsMarken(u).map(([klasse, text]) => el('span', { class: ['marke', klasse], text })),
+  fuss.replaceChildren(...(marke ? [marke] : []), ...bewertungsMarken(u).map(([klasse, text, ziel]) => markeZeichnen(klasse, text, ziel)),
     ...(u.kurzfassung ? [el('span', { class: 'herkunft', text: t(claude ? 'web.kurz.von_claude' : u.claude_sieht === false ? 'web.kurz.aus_regeln_allein' : 'web.kurz.aus_regeln') })] : []));
   fuss.hidden = !fuss.childElementCount;
   li.classList.toggle('mit-kurz', !fuss.hidden);
@@ -1791,7 +1800,7 @@ function seiteUnterhaltung(nummer, anNachricht = '') {
       karten.append(...e.einordnungen.filter((x) => !(unt.bewertung && ['einschaetzung', 'zusammenfassung'].includes(x.art))).map(karte));
       offenKnopf(offen, unt);
       handgriffLeiste(leiste, unt, auffrischen);
-      if (unt.vorgang?.name) kopf.append(el('p', { class: 'meta' }, el('span', { class: ['marke', 'vorgang'], text: fmt(t('web.marke.vorgang'), { name: unt.vorgang.name }) })));
+      if (unt.vorgang?.name) kopf.append(el('p', { class: 'meta' }, markeZeichnen('vorgang', fmt(t('web.marke.vorgang'), { name: unt.vorgang.name }), unt.vorgang.id == null ? null : '#/vorgaenge/' + unt.vorgang.id)));
       if (unt.bewertung) {
         bewertung = bewertungKarte(unt, { springen, geladen: () => geladen, kanalVon, fehler,
           leiste,  // die Handgriffe der Unterhaltung stehen in der Karte, nicht doppelt darüber
@@ -3877,13 +3886,29 @@ function seiteEinstellungen() {
     return b;
   }
 
+  // Karte einer Gruppe (#404): Name, sonst die Mitglieder; Kanal, Personen und letzte Aktivität; bei Namen „mit …“.
+  function gruppeAngaben(g) {
+    const mitglieder = g.mitglieder ?? [];
+    const gezeigt = mitglieder.slice(0, 3);
+    const weitere = Math.max(mitglieder.length, (g.personen ?? 0) - 1) - gezeigt.length;
+    const namen = !gezeigt.length ? '' : weitere > 0 ? fmt(t('web.einstellungen.gruppe_namen_weitere'), { namen: gezeigt.join(', '), n: weitere })
+      : gezeigt.length > 1 ? fmt(t('web.einstellungen.gruppe_namen_und'), { namen: gezeigt.slice(0, -1).join(', '), letzter: gezeigt.at(-1) })
+        : gezeigt.join('');
+    const mit = !g.titel || !gezeigt.length ? ''
+      : weitere > 0 ? fmt(t('web.einstellungen.gruppe_mit_weiteren'), { namen: gezeigt.join(', '), n: weitere }) : fmt(t('web.einstellungen.gruppe_mit'), { namen });
+    const zeile = [g.kanal ? t('web.kanal.' + g.kanal) : '', g.personen ? fmt(t('web.einstellungen.gruppe_personen'), { n: g.personen }) : '',
+      g.zuletzt ? fmt(t('web.einstellungen.gruppe_zuletzt'), { wann: wann(g.zuletzt) }) : ''].filter(Boolean).join(' · ');
+    return { name: g.titel || namen || t('web.einstellungen.gruppe_ohne_namen'), zeilen: [zeile, mit].filter(Boolean).map((text) => el('small', { text })) };
+  }
+
   function gruppe(g) {
+    const { name, zeilen } = gruppeAngaben(g);
     if (g.ausgewaehlt === null) {
-      return karte(el('p', {}, el('b', { text: g.titel }), ' ', el('span', { class: 'marke', text: t('web.einstellungen.offen') })),
-        el('div', { class: 'knoepfe' }, waehlen(g, true, t('web.einstellungen.einlesen'), true), abwaehlen(g, t('web.einstellungen.nicht_einlesen'))));
+      return karte(el('p', {}, el('b', { text: name }), ' ', el('span', { class: 'marke', text: t('web.einstellungen.offen') })), ...zeilen,
+        el('div', { class: 'knoepfe' }, waehlen(g, true, t('web.einstellungen.einlesen'), true), abwaehlen(g, name, t('web.einstellungen.nicht_einlesen'))));
     }
-    if (g.ausgewaehlt) return karte(el('p', {}, el('b', { text: g.titel })), el('small', { text: t('web.einstellungen.wird_gelesen') }), abwaehlen(g, t('web.einstellungen.nicht_einlesen')));
-    return karte(el('p', {}, el('b', { text: g.titel })), el('small', { text: t('web.einstellungen.wird_nicht_gelesen') }), waehlen(g, true, t('web.einstellungen.einlesen'), false));
+    if (g.ausgewaehlt) return karte(el('p', {}, el('b', { text: name })), ...zeilen, el('small', { text: t('web.einstellungen.wird_gelesen') }), abwaehlen(g, name, t('web.einstellungen.nicht_einlesen')));
+    return karte(el('p', {}, el('b', { text: name })), ...zeilen, el('small', { text: t('web.einstellungen.wird_nicht_gelesen') }), waehlen(g, true, t('web.einstellungen.einlesen'), false));
   }
 
   // Rückfrage (Baustein): schließt nach gelungener Aktion, bei einem Fehler bleibt sie offen.
@@ -3891,8 +3916,8 @@ function seiteEinstellungen() {
     id, knopf, frage: text, ja, nein, endgueltig, tun: async (b) => { if (!(await tun(b))) throw new Error('fehlgeschlagen'); },
   });
 
-  function abwaehlen(g, text) {
-    return frage('abwahl-' + g.id, text, fmt(t('web.einstellungen.abwahl_frage'), { gruppe: g.titel }), t('web.einstellungen.abwahl_ja'),
+  function abwaehlen(g, name, text) {
+    return frage('abwahl-' + g.id, text, fmt(t('web.einstellungen.abwahl_frage'), { gruppe: name }), t('web.einstellungen.abwahl_ja'),
       t('web.einstellungen.abwahl_nein'), (ja) => aendern(ja, '/api/gruppen/' + g.id + '/waehlen', { ausgewaehlt: false }));
   }
 
@@ -4606,6 +4631,8 @@ function seiteVorgaenge(nummer) {
   const vorschlaege = el('div', { class: 'vorschlaege' });
   let alle = [];
   const zurueck = el('a', { class: 'zurueck', href: '#/vorgaenge', text: '‹ ' + t('web.nav.vorgaenge') });
+  // Direkt geöffnet (z. B. aus der Marke in der Inbox, #535): „Zurück“ führt dorthin, woher man kam; aus der Liste heraus zur Liste.
+  const [herkunftZiel, herkunftText] = nummer ? rueckweg('#/vorgaenge') : ['#/vorgaenge', t('web.nav.vorgaenge')];
   const wurzel = el('main', { class: ['geteilt', 'vorgaenge-seite'] },
     el('div', { class: 'eingang-seite' }, el('h1', { tabindex: '-1', text: t('web.nav.vorgaenge') }), el('p', { class: 'leise', text: t('web.vorgaenge.untertitel') }), fehler, vorschlaege, liste, leer),
     detail);
@@ -4619,6 +4646,9 @@ function seiteVorgaenge(nummer) {
       else li.firstChild.removeAttribute('aria-current');
     }
     wurzel.dataset.detail = '1';
+    const direkt = String(id) === String(nummer);
+    zurueck.href = direkt ? herkunftZiel : '#/vorgaenge';
+    zurueck.textContent = '‹ ' + (direkt ? herkunftText : t('web.nav.vorgaenge'));
     try {
       const { vorgang } = await holen('/api/vorgaenge/' + id);
       if (gewaehlt !== String(id)) return;  // inzwischen ein anderer gewählt

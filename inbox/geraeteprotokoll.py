@@ -2,7 +2,7 @@
 
 Hängt die Web-App beim Betreiber, bleibt sonst keine Spur (#435 musste aus den Protokollen des Webservers erschlossen werden).
 Darum schreibt die Seite auf dem Gerät mit, was sie tut, und schickt es beim nächsten Kontakt hierher. Es gehört **nur Technik**
-hinein, nie Inhalte (docs/sicherheit.md): Pfad ohne Suchteil und ohne Kennungen, Status, Dauer, Art des Fehlers, Wechsel „ohne
+hinein, nie Inhalte (docs/sicherheit.md): Pfad ohne Suchteil und ohne Kennungen, Status, Dauer, Art des Fehlers (Stelle und eingebauter Name, nie sein Text), Wechsel „ohne
 Netz“/„wieder da“, Version. Die Seite hält das ein; der Dienst prüft es hier noch einmal und lässt nur durch, was in der Zulassung
 unten steht. Alles andere, auch ein unbekanntes Feld, fällt weg.
 
@@ -55,6 +55,14 @@ def _version(wert):
     return wert if isinstance(wert, str) and _VERSION.fullmatch(wert) else None
 
 
+# Art eines JavaScript-Fehlers (#482): nur die eingebauten Namen, nie sein Text.
+FEHLERARTEN = ("Error", "TypeError", "RangeError", "ReferenceError", "SyntaxError", "EvalError", "URIError", "DOMException", "AggregateError")
+
+
+def _fehlerart(wert):
+    return wert if wert in FEHLERARTEN else None
+
+
 def _methode(wert):
     return wert if wert in ("GET", "POST") else None
 
@@ -71,7 +79,8 @@ _ZULASSUNG = {
     "netz": {"z": _wechsel},
     "online": {}, "offline": {}, "pageshow": {},
     "shown": {"online": _wahr}, "hidden": {"online": _wahr},
-    "fehler": {"at": _stelle},
+    "fehler": {"at": _stelle, "n": _fehlerart},
+    "zusage": {"at": _stelle, "n": _fehlerart},  # unbehandelte abgelehnte Zusage (unhandledrejection)
 }
 
 

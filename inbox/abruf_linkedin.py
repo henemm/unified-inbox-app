@@ -230,7 +230,9 @@ def _rohnachrichten(speicher: Speicher, konto_id: int, zeilen: list[dict], ich_n
         titel, gruppe = _wert((neu[0][0] if neu else zeilen[0]), "conversation title"), len(andere) + ohne > 1
         if gruppe:
             try:
-                speicher.gruppe_melden(konto_id, {"kennung": faden, "titel": titel})
+                speicher.gruppe_melden(konto_id, {"kennung": faden, "titel": titel, "personen": len(andere) + ohne + 1,
+                                                  "mitglieder": [{"art": KANAL, "wert": p, "name": n} for p, n in andere.items()],
+                                                  **({"zuletzt": max(zeit for _, zeit in neu)} if neu else {})})
             except regeln.Fehler:  # war bisher eine direkte Unterhaltung: Das Alte bleibt, Neues kommt nicht dazu
                 continue
         elif not andere:

@@ -25,6 +25,7 @@ from .speicher import Speicher
 
 KANAL = "kalender"
 MAX_ANTWORT = 50_000_000
+ABSCHNITT = 100  # so viele Termine legt ein Durchgang am Stück ab, dann kommt der Dienst dran (#490)
 _D, _C = "{DAV:}", "{urn:ietf:params:xml:ns:caldav}"
 
 
@@ -152,15 +153,19 @@ async def abrufen(speicher: Speicher, konto_id: int, zugang: Kalender, rueckblic
     jetzt = jetzt or datetime.now(timezone.utc)
     von, bis = monate_versetzt(jetzt, -rueckblick), monate_versetzt(jetzt, vorschau)
     texte = await asyncio.to_thread(eintraege, zugang, von, bis)
+    # Lesen im Nebenfaden: Es ist reine Rechnung und brauchte an der Instanz am Stück bis rund 1 s (#490).
+    gelesen_je_text = await asyncio.to_thread(lambda: [(kalender.termine_lesen(text, zugang.zeitzone, von, bis), adresse, etag)
+                                                       for text, adresse, etag in texte])
     gelesen, quelle, uebergangen = {}, {}, 0
-    for text, adresse, etag in texte:
-        ergebnis = kalender.termine_lesen(text, zugang.zeitzone, von, bis)
+    for ergebnis, adresse, etag in gelesen_je_text:
         uebergangen += ergebnis["uebergangen"]
         gelesen.update({(t["kennung"], t["folge"]): t for t in ergebnis["termine"]})
         quelle.update({(t["kennung"], t["folge"]): (adresse, etag) for t in ergebnis["termine"] if adresse})
     zahlen = {"aufgenommen": 0, "geaendert": 0, "entfernt": 0, "uebergangen": uebergangen, "gesendet_gefunden": True}
     behalten = set()
-    for schluessel, termin in gelesen.items():
+    for nr, (schluessel, termin) in enumerate(gelesen.items()):
+        if nr and nr % ABSCHNITT == 0:
+            await asyncio.sleep(0)  # der Dienst antwortet zwischendurch (#490); jeder Termin ist eine Änderung für sich
         try:
             antwort = speicher.termin_aufnehmen(konto_id, termin)
         except Fehler:

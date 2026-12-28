@@ -690,6 +690,17 @@ a.mehr { display: inline-flex; align-items: center; min-height: 44px; margin-top
 .versionskarte-inhalt .knoepfe { justify-content: flex-end; }
 .versionskarte-inhalt .knopf { flex: 0 0 auto; width: auto; }
 .versionskarte-inhalt .knopf:not(.haupt) { color: var(--ac); background: none; border-color: transparent; }
+/* Notizen in der Karte und die Liste „Was ist neu“ in den Einstellungen (#441). Die Karte wächst nach oben. */
+.versionskarte-satz { margin: 6px 0 2px; font-size: 14px; }
+.versionskarte-liste { margin: 4px 0 2px; padding: 0; list-style: none; font-size: 14px; max-height: 40vh; overflow-y: auto; } /* nur die Liste scrollt, die Knöpfe bleiben im Blick */
+.versionskarte-liste > li { padding: 6px 0; border-top: 1px solid var(--li); }
+.versionskarte-liste ul, .verlauf-liste ul { margin: 3px 0 0; padding-left: 18px; color: var(--mu); font-size: 13px; }
+.verlauf-liste { margin: 0; padding: 0; list-style: none; }
+.verlauf-liste > li { padding: 10px 0; border-top: 1px solid var(--li); }
+.verlauf-liste > li:first-child { padding-top: 0; border-top: 0; }
+.verlauf-kopf { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.verlauf-liste p { margin: 3px 0 0; font-size: 14px; }
+.laeuft { padding: 1px 8px; font-size: 12px; font-weight: 600; color: var(--ac); background: var(--tint); border-radius: 99px; }
 @media (min-width: 768px) {
   #versionskarte { left: calc(var(--navbreite) + 24px); right: auto; bottom: 24px; width: 420px; }
 }
@@ -911,6 +922,7 @@ ul.eingang .marke.du { color: #8A4B08; background: #FBEFD9; }
 ul.eingang .marke.ok { color: #1F6F5B; background: #E3EFEA; }
 ul.eingang .marke.vorgang, .meta .marke.vorgang { color: var(--ac); background: none; border: 1px solid var(--ac); }
 .meta .marke.vorgang { display: inline-block; padding: 1px 9px; font-size: 13px; font-weight: 600; border-radius: 99px; }
+a.marke.vorgang { padding: 5px 11px; text-decoration: none; }  /* Link (#535): Tippfläche größer, kein Unterstrich */
 @media (prefers-color-scheme: dark) {
   ul.eingang .marke.frist { color: #FFD2C8; background: #4A1A10; }
   ul.eingang .marke.du { color: #F5C98A; background: #3A2C14; }
