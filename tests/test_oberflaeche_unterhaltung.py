@@ -138,7 +138,8 @@ async def test_anhang_wird_genannt_nicht_geoeffnet(dienst, monat, browser):  # A
     async with seite(dienst, browser, HANDY, angemeldet=True, pfad="/#/eingang") as s:
         await oeffnen(s, zeile[0])
         anhang = s.locator(".detail .anhang").first
-        assert await anhang.inner_text() == texte_de.TEXTE["web.unterhaltung.anhang"].replace("{name}", zeile[1])
+        # Hinter dem letzten Anhang steht die Uhrzeit der Blase (#546); der Anhang selbst ist nur genannt.
+        assert await anhang.evaluate("(e) => e.firstChild.textContent") == texte_de.TEXTE["web.unterhaltung.anhang"].replace("{name}", zeile[1])
         assert await s.locator(".detail .anhang a").count() == 0
 
 

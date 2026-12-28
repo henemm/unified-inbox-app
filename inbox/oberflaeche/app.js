@@ -1495,20 +1495,14 @@ function frischStarten() {
   frischFragen(true);  // die Grundlage: der Stand zum Zeitpunkt des Starts
 }
 
-// Der Text der Nachricht; in einer von Claude bewerteten Unterhaltung (#293) als Auszug, das Original auf Tipp. Der Auszug ist
-// der Extrakt von Claude (`n.extrakt.text`, mit ✦, sobald #295 ihn liefert), sonst der Regel-Auszug (`n.auszug`, ohne ✦).
+// Der Text der Nachricht; in einer von Claude bewerteten Unterhaltung (#293) als Auszug, das Original auf Tipp (Angaben der Blase,
+// #546). Der Auszug ist der Extrakt von Claude (`n.extrakt.text`, mit ✦), sonst der Regel-Auszug (`n.auszug`, ohne ✦).
 function nachrichtText(n, auszug) {
   const voll = n.text || n.betreff || '';
   const kurz = n.extrakt?.text || n.auszug || '';
   if (!auszug || !kurz || kurz.trim() === voll.trim()) return [el('p', { class: 'text', text: voll })];
-  const original = el('p', { class: ['text', 'original-text'], text: voll, hidden: '' });
-  const knopf = el('button', { type: 'button', class: ['link', 'original-knopf'], 'aria-expanded': 'false', text: t('web.unterhaltung.original_zeigen') });
-  knopf.addEventListener('click', () => {
-    original.hidden = !original.hidden;
-    knopf.setAttribute('aria-expanded', String(!original.hidden));
-    knopf.textContent = t(original.hidden ? 'web.unterhaltung.original_zeigen' : 'web.unterhaltung.original_verbergen');
-  });
-  return [el('p', { class: ['text', 'auszug'] }, ...(n.extrakt?.text ? [el('span', { class: 'claude', 'aria-hidden': 'true', text: '✦ ' })] : []), kurz), knopf, original];
+  return [el('p', { class: ['text', 'auszug'] }, ...(n.extrakt?.text ? [el('span', { class: 'claude', 'aria-hidden': 'true', text: '✦ ' })] : []), kurz),
+    el('p', { class: ['text', 'original-text'], text: voll, hidden: '' })];
 }
 
 // Kleines Kanal-Zeichen (wie die Kachel im Eingang) an Nachrichten und Belegen eines Verlaufs (#380).
@@ -1530,15 +1524,136 @@ function faedenSetzen(liste, geladen, teile) {
   }
 }
 
-function nachricht(n, auszug = false, kanal = '') {
+// ---- Nachrichten wie im Messenger (#546, Entwurf 2 aus #527) ---------------------------------------------------------------
+// Eigene rechts, andere links. Ein Name steht nur, wo er nicht schon oben steht (Gruppe, weitere Beteiligte eines Mail-Fadens):
+// Vorname in fester Farbe je Person über der ersten Blase einer Folge, Bildchen mit Anfangsbuchstaben neben der letzten.
+// In der Blase nur die Uhrzeit; der Tag steht einmal als Marke. Ein Tipp auf die Blase zeigt Absender, Kanal und volles Datum.
+const FOLGE_MS = 10 * 60 * 1000;  // dieselbe Person innerhalb von zehn Minuten: eine Folge
+const NAMENSFARBEN = 6;
+const absenderVoll = (n) => (n.von && (n.von.person?.name || n.von.name || n.von.wert)) || '';
+const kennungVon = (k) => (k?.person?.id != null ? 'p' + k.person.id : 'k' + (k?.wert ?? ''));
+const mitBuchstaben = (wort) => /^\p{L}/u.test(wort ?? '');
+
+// Name über der Blase, an einer Stelle (Regel wie #534): der Vorname; tragen zwei Absender denselben, mit dem Anfangsbuchstaben
+// des Nachnamens („Ida S.“, „Ida B.“). Ohne Buchstaben (eine Nummer) bleibt der ganze Name. `namen`: Kennung → voller Name.
+function kurzNamen(namen) {
+  const worte = new Map([...namen].map(([k, v]) => [k, v.trim().split(/\s+/)]));
+  const zahl = new Map();
+  for (const w of worte.values()) zahl.set(w[0], (zahl.get(w[0]) ?? 0) + 1);
+  return new Map([...worte].map(([k, w]) => [k, !mitBuchstaben(w[0]) ? w.join(' ')
+    : zahl.get(w[0]) > 1 && w.length > 1 && mitBuchstaben(w.at(-1)) ? `${w[0]} ${w.at(-1)[0]}.` : w[0]]));
+}
+
+function anfangsbuchstaben(name) {
+  const w = name.trim().split(/\s+/).filter(mitBuchstaben);
+  return w.length ? (w[0][0] + (w.length > 1 ? w.at(-1)[0] : '')).toLocaleUpperCase() : '#';
+}
+
+function namensfarbe(kennung) {
+  let h = 0;
+  for (const z of kennung) h = (h * 31 + z.codePointAt(0)) >>> 0;
+  return 'farbe-' + (h % NAMENSFARBEN + 1);
+}
+
+function tagesmarke(d) {
+  const sprache = document.documentElement.lang || undefined;
+  const mitternacht = (x) => new Date(x.getFullYear(), x.getMonth(), x.getDate());
+  const heute = mitternacht(new Date());
+  const abstand = Math.round((heute - mitternacht(d)) / 86400000);
+  if (abstand === 0) return t('web.verlauf.heute');
+  if (abstand === 1) return t('web.verlauf.gestern');
+  if (abstand > 1 && abstand < 7) return d.toLocaleDateString(sprache, { weekday: 'long' });
+  return d.toLocaleDateString(sprache, { day: 'numeric', month: 'short', ...(d.getFullYear() !== heute.getFullYear() ? { year: 'numeric' } : {}) });
+}
+
+// `art`: { kanal, zeichen (Kanalzeichen zeigen), name (Name und Bildchen zeigen) }.
+function nachricht(n, auszug = false, art = {}) {
   const eigen = n.richtung === 'ausgehend';
-  const e = el('article', { class: 'nachricht' + (eigen ? ' eigen' : ''), 'data-id': String(n.id), tabindex: '-1' });
-  const absender = n.von && (n.von.person?.name || n.von.name || n.von.wert);
-  if (!eigen && absender) e.append(el('p', { class: 'absender' }, personLink(n.von.person, el('b', { text: absender }))));
+  const e = el('article', { class: ['nachricht', ...(eigen ? ['eigen'] : []), ...(art.name ? ['mit-bild'] : [])], 'data-id': String(n.id), tabindex: '-1' });
+  const voll = absenderVoll(n);
+  if (art.name && voll) {
+    const farbe = namensfarbe(kennungVon(n.von));
+    e.classList.add(farbe);
+    e.append(el('span', { class: 'bild', 'aria-hidden': 'true', text: anfangsbuchstaben(voll) }),
+      el('p', { class: 'absender' }, personLink(n.von.person, el('b', { title: voll, text: voll }))));
+  }
   e.append(...nachrichtText(n, auszug),
-    ...n.anhaenge.map((a) => el('p', { class: 'anhang', text: t('web.unterhaltung.anhang').replace('{name}', a.name) })),
-    el('time', { datetime: n.zeit }, ...(kanal ? [kanalZeichenKlein(kanal)] : []), nachrichtZeit(n.zeit)));
+    ...n.anhaenge.map((a) => el('p', { class: 'anhang', text: t('web.unterhaltung.anhang').replace('{name}', a.name) })));
+  // Die Uhrzeit steht am Ende der letzten sichtbaren Zeile (wie im Messenger), bei Anhängen hinter dem letzten.
+  const zeit = el('time', { datetime: n.zeit }, ...(art.zeichen && art.kanal ? [kanalZeichenKlein(art.kanal)] : []), uhrzeit(n.zeit));
+  ([...e.querySelectorAll('.anhang')].at(-1) ?? e.querySelector('.text')).append(zeit);
+  const umschalten = () => angabenUmschalten(e, n, art.kanal, voll);
+  e.addEventListener('click', (ev) => {
+    if (ev.target.closest('a, button, .angaben') || String(getSelection?.() ?? '')) return;
+    umschalten();
+  });
+  e.addEventListener('keydown', (ev) => {
+    if (ev.target === e && (ev.key === 'Enter' || ev.key === ' ')) { ev.preventDefault(); umschalten(); }
+  });
   return e;
+}
+
+// Angaben der Blase: Absender und Kanal, das volle Datum, bei einem Auszug „Original zeigen“. Es ist immer höchstens eine offen.
+function angabenUmschalten(e, n, kanal, voll) {
+  const offen = e.querySelector(':scope > .angaben');
+  for (const x of document.querySelectorAll('.nachricht > .angaben')) x.remove();
+  if (offen) return;
+  const sprache = document.documentElement.lang || undefined;
+  const d = new Date(n.zeit);
+  const wer = n.richtung === 'ausgehend' ? '' : voll;
+  const kopf = [wer, kanal ? t('web.kanal.' + kanal) : ''].filter(Boolean);
+  const angaben = el('div', { class: 'angaben', role: 'group', 'aria-label': t('web.verlauf.angaben') },
+    el('p', { class: 'info' }, ...(kopf.length === 2 ? [fmt(t('web.verlauf.von_per'), { name: kopf[0], kanal: kopf[1] })] : kopf), ...(kopf.length ? [el('br')] : []),
+      d.toLocaleDateString(sprache, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }) + ', ' + uhrzeit(d)));
+  const original = e.querySelector('.original-text');
+  if (original) {
+    const knopf = el('button', { type: 'button', class: 'original-knopf', 'aria-expanded': String(!original.hidden),
+      text: t(original.hidden ? 'web.unterhaltung.original_zeigen' : 'web.unterhaltung.original_verbergen') });
+    knopf.addEventListener('click', () => {
+      original.hidden = !original.hidden;
+      knopf.setAttribute('aria-expanded', String(!original.hidden));
+      knopf.textContent = t(original.hidden ? 'web.unterhaltung.original_zeigen' : 'web.unterhaltung.original_verbergen');
+    });
+    angaben.append(knopf);
+  }
+  e.append(angaben);
+}
+
+// Ein Tipp daneben oder Escape schließt die Angaben.
+document.addEventListener('click', (ev) => {
+  if (!(ev.target instanceof Element) || !ev.target.closest('.nachricht')) for (const x of document.querySelectorAll('.nachricht > .angaben')) x.remove();
+});
+document.addEventListener('keydown', (ev) => {
+  if (ev.key !== 'Escape') return;
+  const offen = document.querySelector('.nachricht > .angaben');
+  if (!offen) return;
+  const blase = offen.parentElement;
+  offen.remove();
+  blase.focus();
+});
+
+// Nach jedem Laden: Tagesmarken, Folgen und die kurzen Namen (sie hängen von allen geladenen Absendern ab).
+function blasenSetzen(liste, geladen) {
+  for (const x of liste.querySelectorAll('.tagesmarke')) x.remove();
+  const kurz = kurzNamen(new Map(geladen.filter((n) => n.richtung !== 'ausgehend' && absenderVoll(n)).map((n) => [kennungVon(n.von), absenderVoll(n)])));
+  let vor = null;
+  let vorE = null;
+  for (const n of geladen) {
+    const e = liste.querySelector(`.nachricht[data-id="${n.id}"]`);
+    if (!e) continue;
+    const d = new Date(n.zeit);
+    const faden = e.previousElementSibling?.classList.contains('faden') ? e.previousElementSibling : null;
+    const neuerTag = !vor || new Date(vor.zeit).toDateString() !== d.toDateString();
+    if (neuerTag) (faden ?? e).before(el('p', { class: 'tagesmarke', role: 'separator', text: tagesmarke(d) }));
+    const folge = !!vor && !neuerTag && !faden && vor.richtung === n.richtung && kennungVon(vor.von) === kennungVon(n.von) && d - new Date(vor.zeit) <= FOLGE_MS;
+    e.classList.toggle('folge', folge);
+    e.classList.remove('weiter');
+    if (folge) vorE.classList.add('weiter');
+    const name = e.querySelector('.absender b');
+    if (name) name.textContent = kurz.get(kennungVon(n.von)) ?? name.title;
+    vor = n;
+    vorE = e;
+  }
 }
 
 // Karte mit der Bewertung von Claude am Anfang der Unterhaltung (#293, Entwurf A): bei einer Antwort auf den Betreiber
@@ -1682,6 +1797,10 @@ function seiteUnterhaltung(nummer, anNachricht = '') {
   let teile = null;  // Unterhaltungen des Verlaufs der Person (#380), sonst nichts: Gruppen und Rundschreiben stehen für sich
   const koepfe = new Map();  // Köpfe der anderen Unterhaltungen des Verlaufs, für Antworten auf ihrem Kanal
   const kanalVon = (n) => teile?.get(n.unterhaltung)?.konto.kanal ?? '';
+  let allein = null;  // Kennung des einzigen Gegenübers (sein Name steht oben, nicht an der Blase); null in Gruppen (#546)
+  // Wie die Blase aussieht: Kanalzeichen nur, wenn der Verlauf mehr als einen Kanal hat; Name, wo er nicht oben steht.
+  const blasenArt = (n) => ({ kanal: kanalVon(n) || wurzel.dataset.kanal, zeichen: new Set([...(teile?.values() ?? [])].map((u) => u.konto.kanal)).size > 1,
+    name: n.richtung !== 'ausgehend' && kennungVon(n.von) !== allein });
   const gesendet = new Map();  // Nachricht → Eintrag im Ausgang der eben gesendeten Antwort
   async function koepfeLaden() {
     const fehlen = [...new Set(geladen.map((n) => n.unterhaltung))].filter((id) => id !== daten.id && !koepfe.has(id));
@@ -1727,8 +1846,9 @@ function seiteUnterhaltung(nummer, anNachricht = '') {
     if (!neu && weiter) q.set('vor', weiter);
     const daten = await holen(`/api/unterhaltungen/${nummer}/${teile ? 'verlauf/' : ''}nachrichten?` + q);
     geladen = [...daten.nachrichten, ...geladen];
-    verlauf.prepend(...daten.nachrichten.map((n) => nachricht(n, mitAuszug, kanalVon(n))));
+    verlauf.prepend(...daten.nachrichten.map((n) => nachricht(n, mitAuszug, blasenArt(n))));
     if (teile) faedenSetzen(verlauf, geladen, teile);
+    blasenSetzen(verlauf, geladen);
     weiter = daten.weiter;
     frueher.hidden = !weiter;
     ersetzen();
@@ -1809,6 +1929,7 @@ function seiteUnterhaltung(nummer, anNachricht = '') {
       // Namen bekannter Personen führen zu ihrer Seite (Kopf der Unterhaltung).
       const namenListe = () => beteiligte.flatMap((b, i) => [...(i ? [', '] : []), personLink(b.person, el('span', { text: andere[i] }))]);
       wurzel.dataset.kanal = unt.konto.kanal;
+      allein = v.person ? kennungVon({ person: v.person }) : unt.art !== 'gruppe' && beteiligte.length === 1 ? kennungVon(beteiligte[0]) : null;
       // Im Verlauf steht die Person als Überschrift; Betreff und weitere Beteiligte stehen an den Mail-Fäden.
       const ohneTitel = v.person || (andere.length && titel === andere.join(', '));
       const namen = v.person ? [personLink(v.person, el('span', { text: v.person.name }))] : namenListe();

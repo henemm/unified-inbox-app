@@ -138,11 +138,12 @@ async def test_unterhaltung_mit_karte_und_auszuegen(dienst, monat, browser, groe
         assert await karte.get_by_role("button", name=t("web.unterhaltung.stimmt_nicht")).is_visible()
         assert await karte.get_by_role("button", name=t("web.handgriff.spaeter")).is_visible()
         assert await karte.locator(".belege button.beleg").count() == len(belege)  # jeder Beleg ein Verweis
-        # Verlauf als Auszüge; das Original erscheint auf Tipp.
+        # Verlauf als Auszüge; das Original erscheint auf Tipp (Tipp auf die Blase, dann „Original zeigen“, #546).
         langer = next((n for n in nachrichten if len((n["text"] or "").strip()) > len(n["auszug"]) + 5), None)
         if langer:
             artikel = s.locator(f'article[data-id="{langer["id"]}"]')
             assert await artikel.locator(".original-text").is_hidden()
+            await artikel.locator(".auszug").click()
             await artikel.get_by_role("button", name=t("web.unterhaltung.original_zeigen")).click()
             assert await artikel.locator(".original-text").is_visible()
             await artikel.get_by_role("button", name=t("web.unterhaltung.original_verbergen")).click()
@@ -154,7 +155,7 @@ async def test_unterhaltung_mit_karte_und_auszuegen(dienst, monat, browser, groe
         # „Stimmt nicht“: Karte weg, Verlauf wieder vollständig.
         await karte.get_by_role("button", name=t("web.unterhaltung.stimmt_nicht")).click()
         await karte.wait_for(state="detached")
-        await s.wait_for_function("() => document.querySelectorAll('.original-knopf').length === 0")
+        await s.wait_for_function("() => document.querySelectorAll('.original-text').length === 0")
         if groesse == RECHNER:  # die Zeile in der Liste daneben zeigt wieder die Fassung aus festen Regeln
             zeile = s.locator(f'.bereiche li[data-unterhaltung="{ziel}"] .kurz-fuss')
             await zeile.get_by_text(t("web.kurz.aus_regeln")).wait_for()
@@ -173,7 +174,7 @@ async def test_ohne_bewertung_bleibt_die_unterhaltung_wie_bisher(dienst, monat, 
     ziel, _ = _antwort_unterhaltung(speicher)
     async with seite(dienst, browser, HANDY, angemeldet=True, pfad=f"/#/unterhaltung/{ziel}") as s:
         await s.locator("article.nachricht").first.wait_for()
-        assert await s.locator("section.bewertung").count() == 0 and await s.locator(".original-knopf").count() == 0
+        assert await s.locator("section.bewertung").count() == 0 and await s.locator(".original-text").count() == 0
 
 
 @pytest.mark.parametrize("browser", BROWSER)

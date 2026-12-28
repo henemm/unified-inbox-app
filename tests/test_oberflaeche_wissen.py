@@ -39,6 +39,7 @@ async def test_vorgang_auszug_und_hinweis_erscheinen(dienst, monat, browser, gro
         nachricht = detail.locator(".nachricht").first
         assert AUSZUG in await nachricht.locator(".auszug").inner_text() and "✦" in await nachricht.locator(".auszug").inner_text()
         assert not await nachricht.locator(".original-text").is_visible()
+        await nachricht.locator(".auszug").click()  # Tipp auf die Blase zeigt ihre Angaben (#546)
         await nachricht.get_by_role("button", name=t("web.unterhaltung.original_zeigen")).click()
         assert await nachricht.locator(".original-text").is_visible()
         # „Gut zu wissen“ steht unter „Warum“.
