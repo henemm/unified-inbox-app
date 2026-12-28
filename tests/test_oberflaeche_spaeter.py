@@ -6,6 +6,7 @@ bis und ohne_antwort, den Abschnitt spaeter der Bereiche und spaeter.wieder_da. 
 
 Die Uhr des Browsers steht fest (Playwright clock), und zwar einige Tage nach heute: So sind alle Zeitpunkte, die das Blatt
 aus der Ortszeit des Geräts rechnet, auch für den Dienst (echte Uhr) in der Zukunft und höchstens ein Jahr voraus."""
+import asyncio
 import json
 import re
 import time
@@ -737,3 +738,29 @@ def test_texte_spaeter_in_deutsch_und_englisch():  # AC-12
     assert texte.text("de", "web.spaeter.titel", name="Ida Sommer") == "Später · Ida Sommer"
     montag = texte.text("en", "web.spaeter.am", tag=texte.text("en", "web.wochentag.mo"), zeit="8:00")
     assert texte.text("en", "web.handgriff.hinweis_spaeter", name="Ida Sommer", wann=montag) == "Later · Ida Sommer, Mon 8:00"
+
+
+async def test_blatt_schliesst_vor_dem_auffrischen(dienst, monat):
+    """#563: Das Blatt schließt, sobald „Später“ gilt, nicht erst nach dem Auffrischen der Unterhaltung. Sonst nimmt die Taste Z
+    (Rückgängig) bei langsamem Dienst nichts an: Sie zählt nicht, solange ein Fenster offen ist."""
+    speicher, _ = monat
+    u = ziel(speicher)
+    async with seite(dienst, "chromium", HANDY, angemeldet=True, pfad="/#/eingang", worker=False) as s:
+        await oeffnen(s, u["id"])
+        langsam = []
+
+        async def verzoegern(route):
+            if langsam:  # erst das Auffrischen nach dem Handgriff, nicht das Öffnen
+                await asyncio.sleep(2)
+            await route.continue_()
+        await s.route(f"**/api/unterhaltungen/{u['id']}", verzoegern)
+        await s.keyboard.press("s")
+        b = blatt(s, u)
+        await b.wait_for()
+        langsam.append(1)
+        await wahl(b, "web.spaeter.morgen_frueh").click()
+        await rueckgaengig(s).wait_for()
+        await b.wait_for(state="hidden", timeout=1000)  # nicht erst nach den 2 s des Auffrischens
+        await s.keyboard.press("z")
+        await hinweis_leer(s)
+        assert speicher.unterhaltung(u["id"])["spaeter"] is None

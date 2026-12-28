@@ -648,7 +648,9 @@ async function leisteSpaeter(unt, angaben, ort, auffrischen) {
   const h = await handgriffSenden('spaeter', unt, ort, angaben);
   if (!h) return null;
   hinweisZeigen(h, unt, auffrischen);
-  await auffrischen();
+  // Nicht abwarten (wie `zeileSpaeter`): Das Blatt schließt, sobald „Später“ gilt; sonst nähme die Taste Z bei langsamem Dienst
+  // nichts an, solange es noch offen ist (#563). `auffrischen` fängt seine Fehler selbst.
+  auffrischen();
   return h;
 }
 
