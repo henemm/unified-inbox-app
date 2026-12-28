@@ -109,7 +109,7 @@ async def test_ohne_verfuegbare_mitteilungen_fehlt_der_block(dienst, monat):  # 
     async with seite(dienst, BROWSER, RECHNER, angemeldet=True, pfad="/#/einstellungen/mitteilungen", worker=False) as s:
         await s.route("**/api/mitteilungen", nicht_verfuegbar)
         await s.reload()
-        await s.wait_for_function("() => document.querySelector('[data-setup=mitteilungen]').hidden")  # auch keine Zeile in der Übersicht (#521)
+        await s.wait_for_function("() => document.querySelector('[data-setup=mitteilungen]')?.hidden")  # auch keine Zeile in der Übersicht (#521)
         assert await abschnitt(s).count() == 0
         assert t("web.mitteilungen.satz") not in await s.locator("main").inner_text()
 
