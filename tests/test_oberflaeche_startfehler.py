@@ -40,7 +40,7 @@ async def test_kaputter_start_zeigt_text_und_knopf(dienst, browser, art):  # noq
         assert await meldung.get_by_text(TITEL).is_visible()
         knopf = meldung.get_by_role("button", name=KNOPF)
         assert await knopf.is_visible()
-        assert await s.evaluate("window.__startFertig") is not True
+        assert await s.evaluate("() => window.__startFertig") is not True
         # „Neu laden“ lädt wirklich neu: ohne die Zerstörung startet die App und die Meldung verschwindet.
         await s.unroute(f"**{KAPUTT[art][0]}")
         await knopf.click()
@@ -52,7 +52,7 @@ async def test_kaputter_start_zeigt_text_und_knopf(dienst, browser, art):  # noq
 async def test_normaler_start_setzt_den_merker(dienst, browser):  # noqa: F811
     async with seite(dienst, browser, groesse=HANDY, worker=False) as s:
         await s.get_by_role("heading", level=1).first.wait_for()
-        await s.wait_for_function("window.__startFertig === true")
+        await s.wait_for_function("() => window.__startFertig === true")
         assert await s.get_by_role("alert").filter(has_text=TITEL).count() == 0
 
 
@@ -69,7 +69,7 @@ async def test_ohne_katalog_gilt_der_feste_rueckfall(dienst, browser):  # noqa: 
 
 async def test_ein_fehler_nach_dem_start_bleibt_still(dienst):  # noqa: F811
     async with seite(dienst, "chromium", groesse=HANDY, worker=False) as s:
-        await s.wait_for_function("window.__startFertig === true")
-        await s.evaluate("setTimeout(() => { throw new Error('später'); }, 0)")
+        await s.wait_for_function("() => window.__startFertig === true")
+        await s.evaluate("() => { setTimeout(() => { throw new Error('später'); }, 0); }")
         await s.wait_for_timeout(300)
         assert await s.get_by_role("alert").filter(has_text=TITEL).count() == 0
