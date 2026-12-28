@@ -115,9 +115,8 @@ export function starten(texte, { eingabe, angemeldet } = {}) {
   setInterval(abgleichen, TAKT);
 }
 
-// Abschnitt der Einstellungen: die Schritte für dieses Gerät; mit Browser-Dialog zusätzlich ein Knopf. In der installierten App entfällt er.
-export function abschnitt(texte) {
-  if (alsApp()) return [];
+// Unterseite von Setup (#521, BED-09): die Schritte für dieses Gerät; mit Browser-Dialog zusätzlich ein Knopf. Die Zeile dazu entfällt in der installierten App.
+export function anleitung(texte) {
   const art = geraet();
   const schritte = { iphone: 4, android: 3, sonst: 0 }[art];
   const inhalt = el('div', { class: ['karte', 'install-karte'] }, el('p', { text: texte('web.installieren.warum') }));
@@ -133,5 +132,5 @@ export function abschnitt(texte) {
   };
   zeichnen();
   inhalt.append(dialog);
-  return [el('h2', { text: texte('web.installieren.titel') }), inhalt];
+  return inhalt;
 }

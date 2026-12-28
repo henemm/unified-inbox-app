@@ -1,6 +1,7 @@
 """Vorgänge 4 (#420, Teil von Epic #426): Liste nach Zustand mit „Heute dran“ oben, „Stimmt das noch?“, Zustand und „Nächster Schritt“ im
 Vorgang, Zahl an der Navigation. Echter Browser, Rechner und Handy; Texte aus dem Entscheid zu #406. Alle Daten sind erfunden."""
 import os
+import re
 from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
@@ -114,7 +115,7 @@ async def test_erledigt_frage_ja_und_noch_offen(dienst, zustaende, browser):
         await s.locator('[data-gruppe="frage"]').wait_for(state="detached")
         assert "Kita-Platz Mila" in await s.locator('[data-gruppe="heute"]').inner_text()  # zurück in seine Gruppe
         assert speicher.vorgang_erledigt_frage(v["Kita-Platz Mila"]) is None
-        assert await s.locator("nav a[href='#/vorgaenge'] b.neu").inner_text() == "3"
+        await s.locator("nav a[href='#/vorgaenge'] b.neu", has_text=re.compile("^3$")).wait_for()  # die Zahl kommt mit eigenem Abruf nach
         # Die zweite Frage: Claude fragt erst nach einer neuen Nachricht wieder; hier legt der Test sie direkt neu an
         speicher.db.execute("INSERT INTO vorgang_erledigt_fragen (vorgang_id, grund, am) VALUES (?, 'Wieder fertig?', '2999-01-01T00:00:00Z')", (v["Kita-Platz Mila"],))
         await s.reload()

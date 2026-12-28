@@ -72,15 +72,35 @@ export function leisteLeeren(art) { delete leisten[art]; leisteZeigen(); }
 // Vorbild Paula `hinweisZeichnen`. Gezeichnet wird nur bei geänderten Angaben, damit eine laufende Bedienung nie neu aufgebaut wird.
 
 let versionskarteStand = '';
+let karteAufgeklappt = false; // „Was ist neu“ in der Karte aufgeklappt (#441)
+let karteLetzte = null;
 
-export function versionskarteSetzen({ text, zeile, aktion, spaeter }) {
+// Notizen in der Karte (#441): ein Satz, „Was ist neu“ klappt die Einzelheiten auf. `n`: { kopf, mehr, weniger, eintraege, weitere }.
+function notizenTeil(n) {
+  if (!n) return [];
+  const satz = el('p', { class: 'versionskarte-satz' }, n.kopf);
+  if (n.eintraege) {
+    const knopfMehr = knopf(karteAufgeklappt ? n.weniger : n.mehr, () => { karteAufgeklappt = !karteAufgeklappt; versionskarteSetzen(karteLetzte); document.querySelector('.versionskarte-satz button')?.focus(); }, 'link');
+    knopfMehr.setAttribute('aria-expanded', String(karteAufgeklappt));
+    satz.append(' ', knopfMehr);
+  }
+  if (!karteAufgeklappt || !n.eintraege) return [satz];
+  const zeilen = n.eintraege.map((e) => el('li', {}, ...(e.satz ? [el('span', { text: e.satz })] : []),
+    ...(e.punkte.length ? [el('ul', {}, ...e.punkte.map((p) => el('li', { text: p })))] : [])));
+  if (n.weitere) zeilen.push(el('li', { class: 'leise', text: n.weitere }));
+  return [satz, el('ul', { class: 'versionskarte-liste' }, ...zeilen)];
+}
+
+export function versionskarteSetzen(angaben) {
+  const { text, zeile, aktion, spaeter, notizen } = angaben;
   const wurzel = document.getElementById('versionskarte');
   if (!wurzel) return;
-  const stand = [text, zeile, aktion.text, spaeter.text].join('|');
+  const stand = [text, zeile, aktion.text, spaeter.text, notizen ? JSON.stringify(notizen) : '', karteAufgeklappt].join('|');
   if (stand === versionskarteStand && !wurzel.hidden) return;
   versionskarteStand = stand;
+  karteLetzte = angaben;
   wurzel.replaceChildren(zeichen('neu'), el('div', { class: 'versionskarte-inhalt' },
-    el('b', { text }), ...(zeile ? [el('small', { text: zeile })] : []),
+    el('b', { text }), ...(zeile ? [el('small', { text: zeile })] : []), ...notizenTeil(notizen),
     el('div', { class: 'knoepfe' }, knopf(spaeter.text, spaeter.tun, 'knopf'), knopf(aktion.text, aktion.tun, 'knopf haupt'))));
   wurzel.hidden = false;
 }
@@ -88,6 +108,7 @@ export function versionskarteSetzen({ text, zeile, aktion, spaeter }) {
 export function versionskarteLeeren() {
   const wurzel = document.getElementById('versionskarte');
   versionskarteStand = '';
+  karteAufgeklappt = false;
   if (!wurzel) return;
   wurzel.replaceChildren();
   wurzel.hidden = true;
@@ -139,8 +160,8 @@ export function ort() {
 
 // ---- 4 Rückfrage: erst der Text, dann „ja“ oder „Abbrechen“; Rot nur, wenn es endgültig ist ------------------------
 
-export function rueckfrage({ id, knopf: knopfText, frage, ja: jaText, nein: neinText, endgueltig = false, tun }) {
-  const ausloeser = el('button', { type: 'button', class: 'knopf', text: knopfText });
+export function rueckfrage({ id, knopf: knopfText, frage, ja: jaText, nein: neinText, endgueltig = false, tun, ausloeser: eigener }) {
+  const ausloeser = eigener ?? el('button', { type: 'button', class: 'knopf', text: knopfText });
   const dialog = el('div', { class: 'karte rueckfrage', role: 'alertdialog', 'aria-labelledby': id, hidden: true });
   const ja = el('button', { type: 'button', class: 'knopf haupt' + (endgueltig ? ' rot' : ''), text: jaText });
   const nein = el('button', { type: 'button', class: 'knopf', text: neinText });
