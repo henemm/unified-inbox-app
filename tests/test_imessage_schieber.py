@@ -139,6 +139,9 @@ class Annahmeserver:
         self.antworten: list[dict] = []     # Antworten dieser Stapel
         self.fehler: list = []              # Folge vorab: "netz" (Verbindung ohne Antwort) oder ein Statuscode je Stapelanfrage
         self.ablehnen = None                # Funktion(Zeilen) -> Statuscode oder None
+        self.gruppenweg = True              # False: ein älterer Server ohne Gruppenliste (Auffang-Antwort 401)
+        self.gruppen_grenze = None          # höchstens so viele Gruppen je Anfrage, sonst 413
+        self.gruppenlisten: list[list] = [] # angenommene Gruppenlisten (#404)
         self.auftraege: queue.Queue = queue.Queue()
         self.beenden = threading.Event()
         bereit = threading.Event()
@@ -194,6 +197,14 @@ class Annahmeserver:
                 koerper = self.rfile.read(int(self.headers.get("Content-Length", 0)))
                 if not self._angemeldet():
                     return
+                if self.path == annahme_imessage.GRUPPEN and not aussen.gruppenweg:
+                    return self._antworten(401, {})
+                if self.path == annahme_imessage.GRUPPEN:
+                    gruppen = json.loads(koerper)["gruppen"]
+                    if aussen.gruppen_grenze is not None and len(gruppen) > aussen.gruppen_grenze:
+                        return self._antworten(413, {})
+                    aussen.gruppenlisten.append(gruppen)
+                    return self._antworten(200, annahme_imessage.gruppen_einliefern(speicher, konto, gruppen))
                 if self.path != annahme_imessage.STAPEL:
                     return self._antworten(404, {})
                 zeilen = json.loads(koerper)["nachrichten"]
@@ -607,3 +618,40 @@ def test_kommandozeile_einmal_macht_einen_durchgang(db, server, monkeypatch):
     umgebung = {"INBOX_ANNAHME_URL": server.url, "INBOX_ANNAHME_SCHLUESSEL": SCHLUESSEL, "IMESSAGE_DB": db.pfad}
     assert imessage_schieber.haupt(umgebung) == 0
     assert kennungen(server) == [guid_von(r) for r in (1, 2, 3)] and marke(server)["rowid"] == 3
+
+
+# ---- Gruppenliste (#404) --------------------------------------------------------------------------------------------
+
+def test_gruppenliste_nach_dem_start_und_dann_stuendlich(db, server, bauen):
+    gruppe = db.chat(GRUPPE, 43, "", [beispiel.IDA_TELEFON, beispiel.MEHMET_TELEFON])
+    datum = db.nachricht(1, "Nur in der Gruppe", chat=gruppe, tage=40)
+    db.chat("chat-uralt", 43, "Uralt", [beispiel.IDA_TELEFON])  # ohne Nachricht seit der Rückblick-Grenze: nicht dabei
+    uhr = [JETZT]
+    s = bauen(jetzt=lambda: uhr[0])
+    s.durchgang()
+    assert server.gruppenlisten == [[{"chat_identifier": GRUPPE, "display_name": "", "date": datum,
+                                      "participants": [beispiel.IDA_TELEFON, beispiel.MEHMET_TELEFON]}]]
+    karte = server.fuehre(lambda sp, k: sp.gruppen())[0]
+    assert (karte["mitglieder"], karte["personen"], karte["zuletzt"], karte["anzahl"]) == (
+        [beispiel.IDA_TELEFON, beispiel.MEHMET_TELEFON], 3, zeit_text(datum), 0)
+    s.durchgang()
+    assert len(server.gruppenlisten) == 1  # erst nach einer Stunde wieder
+    uhr[0] = JETZT + timedelta(seconds=imessage_schieber.GRUPPEN_TAKT)
+    s.durchgang()
+    assert len(server.gruppenlisten) == 2
+
+
+def test_aelterer_server_ohne_gruppenweg_stoert_die_nachrichten_nicht(db, server, bauen, pausen):
+    server.gruppenweg = False
+    db.chat(GRUPPE, 43, "Wandern", [beispiel.IDA_TELEFON])
+    db.nachricht(1, "Hallo")
+    assert bauen().durchgang() == 1 and pausen == []
+    assert [z["text"] for z in gespeichert(server)] == ["Hallo"]
+
+
+def test_zu_grosse_gruppenliste_geht_in_haelften(db, server, bauen):
+    server.gruppen_grenze = 1
+    for i in range(3):
+        db.nachricht(i + 1, "Hallo", chat=db.chat(f"chat-g{i}", 43, f"G{i}", [beispiel.IDA_TELEFON]))
+    bauen().durchgang()
+    assert sorted(g[0]["chat_identifier"] for g in server.gruppenlisten) == ["chat-g0", "chat-g1", "chat-g2"]
