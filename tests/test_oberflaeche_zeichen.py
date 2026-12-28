@@ -51,6 +51,7 @@ def monat(speicher):
 @pytest.mark.parametrize("farben", ["light", "dark"])
 async def test_baustein_dienst_und_bereichszeichen(dienst, browser, farben):
     async with seite(dienst, browser, HANDY, angemeldet=True, farben=farben, pfad="/#/eingang") as s:
+        await s.get_by_role("heading", level=1).first.wait_for()  # erst wenn die App ihren Textkatalog geladen hat (sonst Wackler: leerer Name)
         r = await s.evaluate(ALLE_ZEICHEN)
     assert list(r["dienste"]) == list(FARBEN)
     for kanal, farbe in FARBEN.items():
@@ -75,7 +76,7 @@ async def test_liste_und_verlauf_zeigen_farbige_zeichen(dienst, monat, browser, 
     async with seite(dienst, browser, groesse, angemeldet=True, pfad="/#/eingang") as s:
         zeilen = s.locator(".bereiche ul.eingang > li > a.zeile")
         await zeilen.first.wait_for()
-        farben = await zeilen.evaluate_all("(a) => a.map((z) => { const d = z.querySelector(':scope > .dienst');"
+        farben = await zeilen.evaluate_all("(a) => a.map((z) => { const d = z.querySelector(':scope > .karte-zeichen > .dienst');"
                                            " return [d.dataset.dienst, getComputedStyle(d).backgroundColor, z.innerText]; })")
         assert farben
         for kanal, hintergrund, text in farben:

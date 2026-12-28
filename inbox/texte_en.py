@@ -737,6 +737,7 @@ TEXTE = {
     "web.zeichen.meldung": "Notice",
     "web.zeichen.rundschreiben": "Newsletter",
     "web.zeichen.werbung": "Promotion",
+    "web.karte.du": "You",
     "web.kanalzeichen.kalender": "K",
     "web.unterhaltung.einschaetzung": "Assessment by Claude",
     "web.unterhaltung.zusammenfassung": "Summary by Claude",

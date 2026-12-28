@@ -315,6 +315,28 @@ function bereichZeichen(bereich) {
 }
 export { dienstZeichen, bereichZeichen, BEREICHE };
 
+// ---- Die eine Karte für Liste, Unterhaltung und Vorgang (#569, Umbau Design Schritt 2) ---------------------------------
+// Links das Dienst-Zeichen, darunter (nur wo es eines gibt) das Zeichen des Bereichs; daneben im Kopf Name und Datum mit Uhrzeit,
+// darunter der Inhalt. `wurzel` ist das Element (a, article, li …) mit seinen Eigenschaften; `eigen` ist die eigene Nachricht
+// (im Chat rechts in Grün). Name und Inhalt sind Knoten oder Text, nie HTML.
+function karte({ wurzel = 'div', eigenschaften = {}, kanal, bereich = '', name = '', zeit = '', zeitAnzeige = '', eigen = false,
+  kopfZusatz = [], inhalt = [], klasse = [] }) {
+  const zeichen = el('span', { class: 'karte-zeichen' }, dienstZeichen(kanal), ...(bereich ? [bereichZeichen(bereich)] : []));
+  const kopf = el('p', { class: ['kopf', 'karte-kopf'] }, el('b', { class: 'karte-name' }, name), ...kopfZusatz,
+    el('time', { datetime: zeit, text: zeitAnzeige }));
+  return el(wurzel, { ...eigenschaften, class: ['eine-karte', ...(eigen ? ['eigen'] : []), ...[].concat(klasse)] }, zeichen,
+    el('div', { class: ['inhalt', 'karte-inhalt'] }, kopf, ...inhalt));
+}
+export { karte };
+
+// Das Zeichen des Bereichs, soweit die Unterhaltung es selbst verrät; die übrigen Bereiche setzt die Liste mit Schritt 3 (#550).
+function bereichVon(u) {
+  if (u.spaeter?.wieder_da) return 'wieder_da';
+  if (u.spaeter) return 'spaeter';
+  if (u.werbung_claude) return 'werbung';
+  return { meldung: 'meldung', sammel: 'rundschreiben' }[u.einordnung] ?? '';
+}
+
 // Eigener Link neben dem Zeilenlink (nie darin); der Tipp geht nicht an die Zeile weiter.
 function originalPfeil(adresse) {
   const ziel = originalAdresse(adresse);
@@ -331,17 +353,16 @@ function zeile(u, { fehler = false } = {}) {
   const anderer = gegenueber ? nameVon(gegenueber) : '';
   const gruppe = u.art === 'gruppe';
   const name = gruppe ? u.titel || anderer : anderer || u.titel;
-  const kopf = el('p', { class: 'kopf' }, el('b', { text: name }));
   // Eine wichtige Person (#207): Marke als Wort und grüne Kante; der Dienst stellt sie in ihrem Bereich nach oben.
-  if (u.wichtig) kopf.append(' ', el('span', { class: 'marke-wichtig', text: t('web.eingang.marke_wichtig') }));
-  else if (u.wichtig_claude) kopf.append(' ', el('span', { class: 'marke-wichtig', text: t('web.eingang.marke_wichtig_claude') }));
+  const marken = [];
+  if (u.wichtig) marken.push(' ', el('span', { class: 'marke-wichtig', text: t('web.eingang.marke_wichtig') }));
+  else if (u.wichtig_claude) marken.push(' ', el('span', { class: 'marke-wichtig', text: t('web.eingang.marke_wichtig_claude') }));
   // Zur gewählten Zeit zurückgekommen (#213): Marke als Wort, bis zum nächsten Handgriff.
-  if (u.spaeter?.wieder_da) kopf.append(' ', markeWiederDa());
-  const a = el('a', { class: 'zeile', href: '#/unterhaltung/' + u.id },
-    kanalKachel(u.konto.kanal),
-    el('div', { class: 'inhalt' }, kopf, el('p', { class: 'kurz' }),
-      ...(u.konto.kanal === 'mail' ? [el('p', { class: 'konto', text: fmt(t('web.eingang.konto'), { name: u.konto.bezeichnung }) })] : [])),
-    el('time', { datetime: u.letzte_zeit, text: zeitText(u.letzte_zeit) }));
+  if (u.spaeter?.wieder_da) marken.push(' ', markeWiederDa());
+  const a = karte({ wurzel: 'a', eigenschaften: { href: '#/unterhaltung/' + u.id }, klasse: 'zeile', kanal: u.konto.kanal, bereich: bereichVon(u),
+    name, zeit: u.letzte_zeit, zeitAnzeige: zeitText(u.letzte_zeit), kopfZusatz: marken,
+    inhalt: [el('p', { class: 'kurz' }),
+      ...(u.konto.kanal === 'mail' ? [el('p', { class: 'konto', text: fmt(t('web.eingang.konto'), { name: u.konto.bezeichnung }) })] : [])] });
   if ((unterhaltungNummer() || document.querySelector('.geteilt')?.dataset.vorschau) === String(u.id)) a.setAttribute('aria-current', 'true');
   const pfeil = originalPfeil(u.letzte?.adresse);
   const li = el('li', { 'data-unterhaltung': String(u.id), class: pfeil ? 'mit-original' : '' }, a, ...(pfeil ? [pfeil] : []),
@@ -1579,13 +1600,11 @@ function faedenSetzen(liste, geladen, teile) {
 
 function nachricht(n, auszug = false, kanal = '') {
   const eigen = n.richtung === 'ausgehend';
-  const e = el('article', { class: 'nachricht' + (eigen ? ' eigen' : ''), 'data-id': String(n.id), tabindex: '-1' });
   const absender = n.von && (n.von.person?.name || n.von.name || n.von.wert);
-  if (!eigen && absender) e.append(el('p', { class: 'absender' }, personLink(n.von.person, el('b', { text: absender }))));
-  e.append(...nachrichtText(n, auszug),
-    ...n.anhaenge.map((a) => el('p', { class: 'anhang', text: t('web.unterhaltung.anhang').replace('{name}', a.name) })),
-    el('time', { datetime: n.zeit }, ...(kanal ? [kanalZeichenKlein(kanal)] : []), nachrichtZeit(n.zeit)));
-  return e;
+  const name = eigen ? t('web.karte.du') : absender ? personLink(n.von.person, el('b', { class: 'absender', text: absender })) : '';
+  return karte({ wurzel: 'article', eigenschaften: { 'data-id': String(n.id), tabindex: '-1' }, klasse: ['nachricht', 'chat'], eigen, kanal,
+    name, zeit: n.zeit, zeitAnzeige: nachrichtZeit(n.zeit),
+    inhalt: [...nachrichtText(n, auszug), ...n.anhaenge.map((a) => el('p', { class: 'anhang', text: t('web.unterhaltung.anhang').replace('{name}', a.name) }))] });
 }
 
 // Karte mit der Bewertung von Claude am Anfang der Unterhaltung (#293, Entwurf A): bei einer Antwort auf den Betreiber
@@ -1774,7 +1793,7 @@ function seiteUnterhaltung(nummer, anNachricht = '') {
     if (!neu && weiter) q.set('vor', weiter);
     const daten = await holen(`/api/unterhaltungen/${nummer}/${teile ? 'verlauf/' : ''}nachrichten?` + q);
     geladen = [...daten.nachrichten, ...geladen];
-    verlauf.prepend(...daten.nachrichten.map((n) => nachricht(n, mitAuszug, kanalVon(n))));
+    verlauf.prepend(...daten.nachrichten.map((n) => nachricht(n, mitAuszug, kanalVon(n) || wurzel.dataset.kanal)));
     if (teile) faedenSetzen(verlauf, geladen, teile);
     weiter = daten.weiter;
     frueher.hidden = !weiter;
@@ -4447,13 +4466,14 @@ function akteZeilen(text, belegLinks) {
 const belegAdresse = (nachricht, unterhaltung) => `#/unterhaltung/${unterhaltung}/nachricht/${nachricht}`;
 
 function vorgangZeitleiste(e, herausnehmen) {
-  const wer = e.richtung === 'ausgehend' || e.von?.eigen ? t('web.beleg.dir') : (e.von?.person?.name || e.von?.name || e.von?.wert || '');
-  const kopf = [wer, `${wann(e.zeit)} ${uhrzeit(e.zeit)}`, ...(e.automatisch ? [t('web.vorgaenge.automatisch')] : [])].filter(Boolean).join(' · ');
+  const eigen = e.richtung === 'ausgehend' || !!e.von?.eigen;
+  const wer = eigen ? t('web.karte.du') : (e.von?.person?.name || e.von?.name || e.von?.wert || '');
   const nicht = el('button', { type: 'button', class: ['knopf', 'nicht-dazu'], text: t('web.vorgaenge.gehoert_nicht_dazu') });
   nicht.addEventListener('click', () => { nicht.disabled = true; herausnehmen(); });
-  return el('li', {}, kanalKachel(e.kanal), el('div', {}, el('p', { class: 'nebenzeile', text: kopf }),
-    el('p', {}, e.text + ' ', el('a', { class: 'beleg', href: belegAdresse(e.nachricht, e.unterhaltung), text: t('web.vorgaenge.beleg') })),
-    ...(e.zuordnung ? [el('p', { class: ['klein', 'zuordnung-grund'], text: e.zuordnung.grund })] : []), nicht));
+  return el('li', {}, karte({ klasse: 'chat', eigen, kanal: e.kanal, name: wer, zeit: e.zeit, zeitAnzeige: `${wann(e.zeit)} ${uhrzeit(e.zeit)}`,
+    kopfZusatz: e.automatisch ? [' · ', el('span', { class: 'karte-marke', text: t('web.vorgaenge.automatisch') })] : [],
+    inhalt: [el('p', {}, e.text + ' ', el('a', { class: 'beleg', href: belegAdresse(e.nachricht, e.unterhaltung), text: t('web.vorgaenge.beleg') })),
+      ...(e.zuordnung ? [el('p', { class: ['klein', 'zuordnung-grund'], text: e.zuordnung.grund })] : []), nicht] }));
 }
 
 // Unterlagen und Termine am Vorgang (#424): nur lesend, jede Zeile mit Beleg; ohne Eintrag fehlt der Abschnitt.

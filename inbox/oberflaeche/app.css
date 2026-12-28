@@ -293,6 +293,20 @@ ul.eingang a.zeile[aria-current="true"], ul.ausgeblendet a.zeile[aria-current="t
 ul.eingang > li.wichtig > a.zeile { border-left: 4px solid var(--ac); padding-left: 11px; }
 ul.eingang .marke-wichtig { display: inline-block; padding: 1px 9px; font-size: 13px; font-weight: 600; color: var(--ac); background: var(--tint); border-radius: 99px; }
 
+/* Die eine Karte (#569): Zeichen links (Dienst, darunter Bereich), im Kopf Name und Datum mit Uhrzeit, darunter der Inhalt.
+   In der Liste ist sie die Zeile, im Chat (`.chat`) die Sprechblase: andere links in Weiß, eigene rechts in Grün. */
+.eine-karte { display: flex; gap: 10px; align-items: flex-start; min-width: 0; }
+.karte-zeichen { flex: none; display: flex; flex-direction: column; align-items: center; gap: 6px; width: 20px; }
+.karte-inhalt { flex: 1 1 auto; min-width: 0; }
+.karte-kopf { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 6px; margin: 0; }
+.karte-name { min-width: 0; overflow-wrap: anywhere; }
+.karte-kopf time { margin-left: auto; flex: none; font-size: 13px; color: var(--mu); white-space: nowrap; }
+.karte-marke { font-size: 13px; color: var(--mu); }
+.eine-karte.chat { max-width: 92%; padding: 10px 14px; background: var(--sf); border: 1px solid var(--li); border-radius: 16px; }
+.eine-karte.chat.eigen { margin-left: auto; background: var(--tint); border-color: var(--tint); }
+.eine-karte.chat p { margin: 0; }
+.eine-karte.chat .karte-kopf { margin-bottom: 2px; }
+
 /* Dienst- und Bereichs-Zeichen (#548): ein Baustein für Liste, Chat, Vorgang und Suche. 20 px in der Liste, 14 px an der Nachricht. */
 .dienst { flex: none; display: inline-flex; width: 20px; height: 20px; border-radius: 5px; background: var(--ac); vertical-align: middle; }
 .dienst.klein { width: 14px; height: 14px; border-radius: 4px; margin-right: 6px; vertical-align: -2px; }
@@ -310,7 +324,7 @@ ul.eingang .marke-wichtig { display: inline-block; padding: 1px 9px; font-size: 
 
 ul.eingang .konto, ul.ausgeblendet .konto { margin-top: 2px; font-size: 12px; color: var(--mu); }
 ul.eingang li.mit-original, ul.ausgeblendet li.mit-original { position: relative; }
-ul.eingang li.mit-original > a.zeile time, ul.ausgeblendet li.mit-original > a.zeile time { min-width: 44px; padding-bottom: 50px; text-align: right; line-height: 20px; }
+ul.eingang li.mit-original .kurz, ul.ausgeblendet li.mit-original .kurz, ul.eingang li.mit-original .konto, ul.ausgeblendet li.mit-original .konto { padding-right: 54px; }
 ul.eingang a.original, ul.ausgeblendet a.original {
   position: absolute;
   top: 38px;
@@ -462,23 +476,15 @@ button.knapp, button.beleg {
 
 .nachrichten { display: flex; flex-direction: column; gap: 9px; margin-top: 12px; }
 
-.nachricht {
-  align-self: flex-start;
-  max-width: 85%;
-  padding: 10px 14px;
-  background: var(--sf);
-  border: 1px solid var(--li);
-  border-radius: 16px;
-}
+.nachricht { align-self: flex-start; max-width: 92%; }
 
-.nachricht.eigen { align-self: flex-end; background: var(--tint); border-color: var(--tint); }
+.nachricht.eigen { align-self: flex-end; }
 .nachricht:focus { outline: 3px solid var(--ac); outline-offset: 2px; }
 /* Ziel eines Verweises (#99): etwa 3 s Rahmen und Tönung, ohne Bewegung */
 .nachricht.markiert { background: var(--tint); border-color: var(--ac); box-shadow: 0 0 0 1px var(--ac); }
 .nachricht p { margin: 0; }
 .nachricht .text { white-space: pre-wrap; }
 .nachricht .anhang { margin-top: 6px; font-size: 14px; color: var(--mu); }
-.nachricht time { display: block; margin-top: 4px; font-size: 13px; color: var(--mu); }
 .nachrichten .faden { margin: 10px 0 0; font-size: 13px; color: var(--mu); overflow-wrap: anywhere; }
 .faden b { color: var(--ink); font-weight: 600; }
 
@@ -1043,9 +1049,12 @@ dialog.pflege-blatt ul { padding-left: 20px; }
 .akte-wert p { margin: 0 0 4px; }
 .akte-wert p.belege { font-size: 14px; color: var(--mu); }
 a.beleg { font-size: 12px; color: var(--ac); text-decoration: underline; text-underline-offset: 2px; }
-.vorgang-zeitleiste li, .vorgang-unterlagen li { display: flex; gap: 12px; padding: 12px 0; border-top: 1px solid var(--li); }
-.vorgang-zeitleiste li > div, .vorgang-unterlagen li > div { flex: 1; min-width: 0; }
-.vorgang-zeitleiste li p, .vorgang-unterlagen li p { margin: 0 0 2px; }
+.vorgang-zeitleiste li { display: flex; padding: 5px 0; }
+.vorgang-zeitleiste li > .eine-karte { flex: 0 1 auto; }
+.vorgang-zeitleiste li > .eine-karte.eigen { margin-left: auto; }
+.vorgang-unterlagen li { display: flex; gap: 12px; padding: 12px 0; border-top: 1px solid var(--li); }
+.vorgang-unterlagen li > div { flex: 1; min-width: 0; }
+.vorgang-unterlagen li p { margin: 0 0 2px; }
 .vorgang-zeitleiste .nicht-dazu, .vorgang-unterlagen .nicht-dazu { flex: none; min-height: 44px; margin-top: 4px; font-size: 14px; color: var(--mu); }
 .vorgang-zeitleiste .zuordnung-grund, .vorgang-unterlagen .zuordnung-grund { margin-top: 2px; }
 nav b.neu { margin-left: auto; min-width: 18px; padding: 0 6px; font-size: 11px; font-weight: 700; line-height: 18px; text-align: center; color: var(--auf-ac); background: var(--ac); border-radius: 99px; }
