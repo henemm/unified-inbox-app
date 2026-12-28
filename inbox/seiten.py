@@ -16,7 +16,7 @@ from pathlib import Path
 
 from aiohttp import web
 
-from . import texte
+from . import aenderungen, texte
 
 ORDNER = Path(__file__).parent / "oberflaeche"
 RICHTLINIE = ("default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; "
@@ -26,6 +26,7 @@ RICHTLINIE = ("default-src 'none'; script-src 'self'; style-src 'self'; img-src 
 TEXTE = "/api/texte"
 WORKER = "/sw.js"
 MANIFEST = "/manifest.webmanifest"
+AENDERUNGEN = "/aenderungen.json"  # die Notizen (inbox/aenderungen.py), im Vorrat jeder Version
 PLATZHALTER = "__VERSION__"
 FARBE = "#1F6F5B"  # Akzentfarbe der App (app.css, hell)
 # Pfad → (Datei im Ordner `oberflaeche` oder None, Inhaltstyp)
@@ -34,12 +35,14 @@ DATEIEN = {"/": ("index.html", "text/html"), "/app.js": ("app.js", "text/javascr
            "/version.js": ("version.js", "text/javascript"), "/fahrtenschreiber.js": ("fahrtenschreiber.js", "text/javascript"),
            "/vorrat.js": ("vorrat.js", "text/javascript"),
            "/startfehler.js": ("startfehler.js", "text/javascript"), "/hoehe.js": ("hoehe.js", "text/javascript"),
+           "/aenderungen.js": ("aenderungen.js", "text/javascript"),
+           AENDERUNGEN: (None, "application/json"),
            "/symbol-192.png": ("symbol-192.png", "image/png"),
            "/symbol-512.png": ("symbol-512.png", "image/png"), "/symbol-maske-512.png": ("symbol-maske-512.png", "image/png"),
            "/symbol-apple.png": ("symbol-apple.png", "image/png"),
            "/robots.txt": (None, "text/plain")}
 # Die Hülle in fester Reihenfolge: daraus kommen Version und Cache-Liste des Workers.
-HUELLE = ("/", "/app.js", "/hinweise.js", "/version.js", "/fahrtenschreiber.js", "/vorrat.js", "/startfehler.js", "/hoehe.js", "/app.css", MANIFEST, "/symbol-192.png",
+HUELLE = ("/", "/app.js", "/hinweise.js", "/version.js", "/fahrtenschreiber.js", "/vorrat.js", "/startfehler.js", "/hoehe.js", "/aenderungen.js", AENDERUNGEN, "/app.css", MANIFEST, "/symbol-192.png",
           "/symbol-512.png", "/symbol-maske-512.png", "/symbol-apple.png")
 ROBOTS = "User-agent: *\nDisallow: /\n"
 # Texte auf Deutsch (Sprache der Instanz-Vorgabe), ohne Adresse der Instanz.
@@ -89,6 +92,13 @@ def version_berechnen(inhalte: dict[str, str | bytes]) -> str:
     return pruef.hexdigest()[:12]
 
 
+def huellenstand() -> str:
+    """Prüfwert der Hülle ohne die Notizen selbst: `aenderungen.HUELLENSTAND` muss ihn nennen (Test, #441)."""
+    inhalte = {p: _lesen(DATEIEN[p][0]) for p in HUELLE if p in DATEIEN and p != AENDERUNGEN}
+    manifest = json.dumps(MANIFEST_INHALT, ensure_ascii=False)
+    return version_berechnen({**inhalte, MANIFEST: manifest, WORKER: (ORDNER / "sw.js").read_text(encoding="utf-8")})
+
+
 async def web_texte(anfrage: web.Request) -> web.Response:
     """Alle Texte der Seiten (`web.*`, dazu die Störungsgründe) in der Sprache der Anfrage; Platzhalter bleiben stehen."""
     sprache = texte.sprache_aus_kopf(anfrage.headers.get("Accept-Language"))
@@ -102,6 +112,7 @@ async def web_texte(anfrage: web.Request) -> web.Response:
 def einhaengen(app: web.Application, erwartung) -> None:
     """Liest die Hülle beim Start, berechnet ihre Version und hängt alle offenen Wege ein."""
     inhalte = {pfad: _lesen(name) for pfad, (name, _) in DATEIEN.items()}
+    inhalte[AENDERUNGEN] = aenderungen.als_json()
     manifest = json.dumps(MANIFEST_INHALT, ensure_ascii=False)
     worker = (ORDNER / "sw.js").read_text(encoding="utf-8")
     version = version_berechnen({**{p: inhalte[p] for p in HUELLE if p in inhalte}, MANIFEST: manifest, WORKER: worker})
