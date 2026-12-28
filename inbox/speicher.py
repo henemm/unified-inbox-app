@@ -931,6 +931,18 @@ SCHEMA = (
     CREATE TRIGGER ansprache_geloescht AFTER DELETE ON nachrichten WHEN OLD.richtung = 'ausgehend' BEGIN
         UPDATE personen SET ansprache_neu = 1 WHERE id IN (SELECT kn.person_id FROM beteiligte b JOIN kennungen kn ON kn.id = b.kennung_id
             WHERE b.unterhaltung_id = OLD.unterhaltung_id); END;
+    CREATE TRIGGER ansprache_verschoben AFTER UPDATE OF zeit, unterhaltung_id ON nachrichten WHEN NEW.richtung = 'ausgehend' BEGIN
+        UPDATE personen SET ansprache_neu = 1 WHERE id IN (SELECT kn.person_id FROM beteiligte b JOIN kennungen kn ON kn.id = b.kennung_id
+            WHERE b.unterhaltung_id IN (OLD.unterhaltung_id, NEW.unterhaltung_id)); END;
+    CREATE TRIGGER ansprache_art AFTER UPDATE OF art ON unterhaltungen BEGIN
+        UPDATE personen SET ansprache_neu = 1 WHERE id IN (SELECT kn.person_id FROM beteiligte b JOIN kennungen kn ON kn.id = b.kennung_id
+            WHERE b.unterhaltung_id = NEW.id); END;
+    CREATE TRIGGER ansprache_nicht_beteiligt AFTER DELETE ON beteiligte BEGIN
+        UPDATE personen SET ansprache_neu = 1 WHERE id = (SELECT person_id FROM kennungen WHERE id = OLD.kennung_id); END;
+    CREATE TRIGGER ansprache_kein_empfaenger AFTER DELETE ON empfaenger BEGIN
+        UPDATE personen SET ansprache_neu = 1 WHERE id = (SELECT person_id FROM kennungen WHERE id = OLD.kennung_id); END;
+    CREATE TRIGGER ansprache_name AFTER UPDATE OF name ON personen BEGIN
+        UPDATE personen SET ansprache_neu = 1 WHERE id = NEW.id; END;
     """,
 )
 ANSPRACHE_NACHRICHTEN = 20  # so viele eigene Nachrichten an eine Person zählen für Du oder Sie (die neuesten, #534)

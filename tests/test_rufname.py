@@ -24,6 +24,11 @@ from inbox.speicher import Speicher
     ("Prof. Dr. med. Hans-Peter Klein", "Hans-Peter"),
     ("Yilmaz, Mehmet", "Mehmet"),
     ("Papa", "Papa"),
+    ("Dr.-Ing. Ida Brandt", "Ida"),
+    ("Dipl.-Ing. Jonas Albrecht", "Jonas"),
+    ("Smith, John, Jr.", "John"),
+    ("A. Müller", None),             # nur ein Anfangsbuchstabe
+    ("3M Deutschland", None),
     ("Herr Albrecht", None),          # nur Anrede und Nachname: kein Vorname
     ("ida@sommer-familie.example", None),
     ("+49 171 3920017", None),
@@ -127,3 +132,24 @@ async def test_konnektor_nennt_rufnamen_nur_bei_geduzten(aiohttp_client, speiche
     assert "Rufname" not in texte_[1] and "Jonas Albrecht (Person " in texte_[1]
     for sprache in ("de", "en"):
         assert "Ida S." in texte.text(sprache, "konnektor.anweisung")
+
+
+def test_umbenennen_ermittelt_neu(speicher):
+    # Hieß Karin zuerst wie ihre Adresse, erkennt „Liebe Karin“ erst nach dem Namen
+    karin = next(p["id"] for p in speicher.personen() if p["name"] == "Karin Oswald")
+    speicher.db.execute("UPDATE personen SET name = 'k.oswald@beirat-lindenau.example', ansprache = NULL WHERE id = ?", (karin,))
+    with speicher._schreiben() as db:
+        db.execute("UPDATE personen SET name = 'Karin Oswald' WHERE id = ?", (karin,))
+    assert rufnamen(speicher)["Karin Oswald"] == "Karin"
+
+
+def test_aenderungen_an_unterhaltung_und_beteiligten_ermitteln_neu(speicher):
+    renate = next(p["id"] for p in speicher.personen() if p["name"] == "Renate Sommer")
+    for sql in ("UPDATE unterhaltungen SET art = art WHERE titel = 'Familie Sommer'",
+                "DELETE FROM beteiligte WHERE kennung_id IN (SELECT id FROM kennungen WHERE person_id = %d)" % renate,
+                "UPDATE nachrichten SET zeit = zeit WHERE unterhaltung_id = (SELECT id FROM unterhaltungen WHERE titel = 'Familie Sommer')"):
+        speicher.db.execute("UPDATE personen SET ansprache_neu = 0")
+        speicher.db.execute("BEGIN")
+        speicher.db.execute(sql)
+        assert speicher.db.execute("SELECT ansprache_neu FROM personen WHERE id = ?", (renate,)).fetchone()[0] == 1, sql
+        speicher.db.execute("ROLLBACK")

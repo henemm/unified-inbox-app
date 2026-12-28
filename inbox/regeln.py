@@ -570,11 +570,12 @@ def vorname(name) -> str | None:
     if not isinstance(name, str) or "@" in name:
         return None
     nachname, komma, rest = name.partition(",")
-    woerter = (rest if komma and rest.strip() else nachname).split()
+    woerter = [w.strip(",") for w in (rest if komma and rest.strip() else nachname).split()]
     if any(w.strip(".").casefold() in _ANREDE_TITEL for w in woerter):
         return None
-    woerter = [w for w in woerter if not all(t in _TITEL for t in w.strip(".").casefold().split("-"))]
-    if not woerter or not any(z.isalpha() for z in woerter[0]):
+    woerter = [w for w in woerter if w and not all(t.strip(".") in _TITEL for t in w.casefold().split("-"))]
+    # Ein Vorname beginnt mit einem Buchstaben und ist kein Anfangsbuchstabe („A.“); „3M“ oder „+49 …“ geben keinen her.
+    if not woerter or not woerter[0][0].isalpha() or len(woerter[0].rstrip(".")) < 2:
         return None
     return woerter[0]
 
