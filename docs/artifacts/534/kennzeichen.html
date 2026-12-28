@@ -43,6 +43,10 @@
   th, td { text-align:left; padding:6px 12px; border-top:1px solid var(--li); vertical-align:top; }
   th { background:var(--tint); border-top:0; }
   .empf { background:var(--tint); border-radius:16px; padding:12px 16px; max-width:1230px; margin-top:18px; }
+  .liste.mitbz .bz { grid-row:2; grid-column:1; align-self:start; justify-self:center; margin-top:3px; line-height:0; }
+  .liste.mitbz .vg, .liste.mitbz .kopf { grid-row:1; grid-column:3; }
+  .liste.mitbz .kopf { display:flex; gap:6px; align-items:center; white-space:nowrap; }
+  .vg { color:var(--ac); font-size:13px; font-weight:600; text-decoration:underline; text-underline-offset:2px; white-space:nowrap; }
 </style>
 </head>
 <body>
@@ -141,11 +145,12 @@
 <li><svg class="dienst" width="20" height="20"><use href="#em"/></svg><b>Jonas Albrecht</b><time class="neu">13. Nov.</time><span class="vor">Protokoll Baubesprechung Lindenhof · anbei das Protokoll von gestern.</span><span class="dran" style="background:none;padding:0" title="Zur Kenntnis" aria-label="Zur Kenntnis"><svg width="18" height="18" style="color:#4C5752;vertical-align:-3px"><use href="#b-kenntnis"/></svg></span></li>
 <li><svg class="dienst" width="20" height="20"><use href="#em"/></svg><b>Vogel Gartenbau</b><time>12. Nov.</time><span class="vor">Gartenbrief November · Jetzt ist die beste Zeit, Tulpenzwiebeln zu setzen.</span><span class="dran" style="background:none;padding:0" title="Rundschreiben" aria-label="Rundschreiben"><svg width="18" height="18" style="color:#4C5752;vertical-align:-3px"><use href="#b-rundschreiben"/></svg></span></li>
 </ul></div></div>
-  <div class="spalte"><h3>2 · Zeichen, „Braucht dich“ und Vorgang als Wort (gewählt ✓)</h3><p>Wie 1, aber „Braucht dich“ und der Vorgang („Vorgang Lindenhof“, führt in den Vorgang) bleiben als Wort. Alle anderen Bereiche als Zeichen.</p><div class="schirm"><ul class="liste zwei">
-<li><svg class="dienst" width="20" height="20"><use href="#im"/></svg><b>Ida</b><time>29. Nov.</time><span class="vor">Wir fahren gleich los. Hast du den Kuchen?</span><span class="dran">Braucht dich</span></li>
-<li><svg class="dienst" width="20" height="20"><use href="#em"/></svg><b>Jonas Albrecht</b><time class="neu">13. Nov.</time><span class="vor">Protokoll Baubesprechung Lindenhof · anbei das Protokoll von gestern.</span><span class="dran" style="background:none;padding:0" title="Zur Kenntnis" aria-label="Zur Kenntnis"><svg width="18" height="18" style="color:#4C5752;vertical-align:-3px"><use href="#b-kenntnis"/></svg></span></li>
-<li><svg class="dienst" width="20" height="20"><use href="#em"/></svg><b>Vogel Gartenbau</b><time>12. Nov.</time><span class="vor">Gartenbrief November · Jetzt ist die beste Zeit, Tulpenzwiebeln zu setzen.</span><span class="dran" style="background:none;padding:0" title="Rundschreiben" aria-label="Rundschreiben"><svg width="18" height="18" style="color:#4C5752;vertical-align:-3px"><use href="#b-rundschreiben"/></svg></span></li>
-<li><svg class="dienst" width="20" height="20"><use href="#wa"/></svg><b>Mehmet Yilmaz</b><time class="neu">11. Nov.</time><span class="vor">Schicke ich Ihnen gleich per Mail.</span><span class="dran ruhig">Vorgang Lindenhof</span></li>
+  <div class="spalte"><h3>2 · Zeichen, „Braucht dich“ und Vorgang als Wort (gewählt ✓)</h3><p>„Braucht dich“ und der Vorgang stehen als Wort in der Titelzeile; der Vorgang ist ein Link und führt in den Vorgang. Das Zeichen des Bereichs steht klein unter dem Dienst-Zeichen, so bleibt die Titelzeile frei. Mit gewählten Zeichen (i im Kreis, Zeitung, Pfeil zurück).</p><div class="schirm"><ul class="liste zwei mitbz">
+<li><svg class="dienst" width="20" height="20"><use href="#im"/></svg><b>Ida</b><span class="dran">Braucht dich</span><time>29. Nov.</time><span class="vor">Wir fahren gleich los. Hast du den Kuchen?</span></li>
+<li><svg class="dienst" width="20" height="20"><use href="#em"/></svg><b>Mehmet Yilmaz</b><span class="kopf"><a class="vg" href="#">Vorgang Lindenhof</a><span class="dran">Braucht dich</span></span><time>6. Nov.</time><span class="vor">Leitungsführung Lindenhof · für die Leitungsführung im Dachgeschoss brauche ich die Lage der Gauben.</span></li>
+<li><svg class="dienst" width="20" height="20"><use href="#wa"/></svg><b>Mehmet Yilmaz</b><a class="vg" href="#">Vorgang Lindenhof</a><time class="neu">11. Nov.</time><span class="vor">Schicke ich Ihnen gleich per Mail.</span><span class="bz"><svg width="18" height="18" style="color:#1F6F5B"><use href="#b-antwort"/></svg></span></li>
+<li><svg class="dienst" width="20" height="20"><use href="#em"/></svg><b>Jonas Albrecht</b><time class="neu">13. Nov.</time><span class="vor">Protokoll Baubesprechung Lindenhof · anbei das Protokoll von gestern.</span><span class="bz"><svg width="18" height="18" style="color:#4C5752"><use href="#b-info"/></svg></span></li>
+<li><svg class="dienst" width="20" height="20"><use href="#em"/></svg><b>Vogel Gartenbau</b><time>12. Nov.</time><span class="vor">Gartenbrief November · Jetzt ist die beste Zeit, Tulpenzwiebeln zu setzen.</span><span class="bz"><svg width="18" height="18" style="color:#4C5752"><use href="#b-zeitung"/></svg></span></li>
 </ul></div></div>
 </div>
 
