@@ -1153,18 +1153,15 @@ function wartendeListe(filter, fehler) {
 // Filter und geöffneter Bereich liegen außerhalb der Seite und gelten beim Rückweg weiter (#99).
 let eingangStand = null;
 
-// Oben in der Inbox (#421): Sicherheitsmeldungen (früher auf Heute) und die Morgen-Karte, wenn der Überblick von heute früh da ist.
+// Oben in der Inbox (#421): Sicherheitsmeldungen (früher auf Heute) und die Karte „Heute dran“ (#576), bei jedem Laden neu berechnet.
 function eingangOben() {
   const hinweise = hinweisKarten();
   const karte = el('div', {});
   const gezeigt = new Set();
-  Promise.allSettled([holen('/api/meldungen'), holen('/api/ueberblick')]).then(([meldungen, ueberblick]) => {
+  Promise.allSettled([holen('/api/meldungen'), holen('/api/heute-dran')]).then(([meldungen, dran]) => {
     if (!karte.isConnected && !hinweise.wurzel.isConnected) return;
     if (meldungen.status === 'fulfilled') meldungenZeigen(meldungen.value, hinweise, gezeigt);
-    if (ueberblick.status !== 'fulfilled') return;
-    const { ueberblick: x, heute } = ueberblick.value;
-    // Ein Überblick eines früheren Tages gilt hier als keiner.
-    if (x && x.tag === heute) karte.replaceChildren(ueberblickKarte(x));
+    if (dran.status === 'fulfilled' && dran.value.heute_dran.zeilen.length) karte.replaceChildren(heuteDranKarte(dran.value.heute_dran));
   });
   return el('div', { class: 'eingang-oben' }, hinweise.wurzel, karte);
 }
@@ -3311,7 +3308,7 @@ function seiteSuche() {
 
 // ---- Heute und Überblick (Paket 8d) ---------------------------------------------------------------------------
 
-const KARTE_AUSSAGEN = 2;
+const DRAN_ZEILEN = 3;
 
 function datumLang(iso) {
   return new Date(iso).toLocaleDateString(document.documentElement.lang || undefined, { weekday: 'long', day: 'numeric', month: 'long' });
@@ -3341,15 +3338,40 @@ function aussageZeile(aussage, nummern) {
   return el('li', {}, el('span', { text: aussage.text }), ' ', ...belege);
 }
 
-// Die Morgen-Karte oben in der Inbox (#421): zwei Sätze des Überblicks von heute früh, dazu „Ganzer Überblick“ und „Zu den Vorgängen“.
-function ueberblickKarte(x) {
-  const lose = x.abschnitte.find((a) => a.name === '')?.aussagen ?? [];
-  const aussagen = (lose.length ? lose : x.abschnitte.flatMap((a) => a.aussagen)).slice(0, KARTE_AUSSAGEN);
-  return el('section', { class: ['karte', 'ueberblick'] },
-    el('div', { class: 'kartenkopf' }, el('h2', { text: t('web.inbox.karte') }), el('time', { datetime: x.am, text: uhrzeit(x.am) })),
-    el('ul', { class: 'aussagen' }, ...aussagen.map((a) => el('li', { text: a.text }))),
-    el('p', { class: 'karten-links' }, el('a', { href: '#/ueberblick', text: t('web.inbox.ganzer_ueberblick') }), ' ',
-      el('a', { href: '#/vorgaenge', text: t('web.inbox.zu_den_vorgaengen') })));
+// Wohin eine Zeile von „Heute dran“ führt: zur Nachricht des Belegs, sonst zur Unterhaltung, zum Vorgang, zum Termin oder zur Person.
+function dranAdresse(ziel) {
+  if (ziel?.nachricht) return nachrichtAdresse(ziel.unterhaltung, ziel.nachricht);
+  if (ziel?.unterhaltung) return '#/unterhaltung/' + ziel.unterhaltung;
+  if (ziel?.vorgang) return '#/vorgaenge/' + ziel.vorgang;
+  if (ziel?.termin) return '#/termine/' + ziel.termin;
+  return ziel?.person ? '#/personen/' + ziel.person : '#/eingang';
+}
+
+function dranZeile(z) {
+  const marke = z.art === 'termin' ? el('span', { class: 'marke-gruen', text: uhr(new Date(z.beginn)) })
+    : z.stufe === 'ueberfaellig' ? el('span', { class: 'marke-frist', text: t('web.dran.ueberfaellig') })
+      : z.art === 'frist' ? el('span', { class: 'marke-frist', text: t('web.dran.bis_heute') }) : el('span', { class: 'marke', text: t('web.dran.zugesagt') });
+  const herkunft = z.beleg ? belegText({ kanal: z.beleg.kanal, zeit: z.beleg.zeit, richtung: z.beleg.eigene ? 'ausgehend' : 'eingehend',
+    von: z.beleg.von ? { name: z.beleg.von } : null }, { kurz: true }) : '';
+  return el('li', {}, el('a', { class: 'dran-zeile', href: dranAdresse(z.ziel) },
+    el('span', { class: 'dran-text' }, el('b', { text: z.text }), herkunft ? el('small', { text: herkunft }) : ''), marke, el('span', { class: 'dran-pfeil', 'aria-hidden': 'true', text: '›' })));
+}
+
+// Die Karte „Heute dran · n“ oben in der Inbox (#576): höchstens drei Zeilen, der Rest klappt mit „n weitere zeigen“ auf.
+function heuteDranKarte(x) {
+  const liste = el('ul', { class: 'dran-liste' });
+  const mehr = el('button', { type: 'button', class: 'dran-mehr' });
+  let offen = false;
+  const zeichnen = () => {
+    liste.replaceChildren(...(offen ? x.zeilen : x.zeilen.slice(0, DRAN_ZEILEN)).map(dranZeile));
+    mehr.hidden = x.zeilen.length <= DRAN_ZEILEN;
+    mehr.textContent = offen ? t('web.dran.weniger') : fmt(t('web.dran.weitere'), { n: x.zeilen.length - DRAN_ZEILEN });
+    mehr.setAttribute('aria-expanded', String(offen));
+  };
+  mehr.addEventListener('click', () => { offen = !offen; zeichnen(); });
+  zeichnen();
+  return el('section', { class: ['karte', 'ueberblick', 'heute-dran'] },
+    el('div', { class: 'kartenkopf' }, el('h2', { text: fmt(t('web.dran.titel'), { n: x.anzahl }) })), liste, mehr);
 }
 
 // ---- Beleg einer Herkunft: Kanal und Absender (#50) ---------------------------------------------------------

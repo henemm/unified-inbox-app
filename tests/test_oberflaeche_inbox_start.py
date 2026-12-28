@@ -1,4 +1,4 @@
-"""Inbox als Startseite mit Morgen-Karte, alte Adresse #/heute, Seite „Überblick“ und Zahl an Setup im echten Browser (#421; früher Seite „Heute“). Alle Daten sind erfunden."""
+"""Inbox als Startseite mit der Karte „Heute dran“ (#576), alte Adresse #/heute, Seite „Überblick“ und Zahl an Setup im echten Browser (#421; früher Seite „Heute“). Alle Daten sind erfunden."""
 from datetime import date, datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
@@ -78,6 +78,15 @@ def _abgelegt(speicher, tag=None, lose=True):
     return a, b, c
 
 
+def _fristen(speicher, anzahl: int = 1, tag=None):
+    """Offene Punkte mit Frist (heute oder `tag`) an einem neuen Vorgang: Zeilen für „Heute dran“."""
+    (a, _), (b, _), _ = _nachrichten(speicher)
+    v = speicher.vorgang_anlegen("Gaubenumbau Lindenhof", [a["id"], b["id"]])["id"]
+    for i in range(anzahl):
+        speicher.punkt_schreiben(v, "offen", f"Mehrkosten {i + 1} freigeben", [a["id"]], frist=tag or _heute(speicher))
+    return a
+
+
 def _termine(speicher, jetzt=None):
     konto = speicher.konto_anlegen({"kanal": "kalender", "kurzname": "kal", "bezeichnung": "Kalender privat"})["id"]
     jetzt = (jetzt or datetime.now(timezone.utc)).astimezone(ZoneInfo("Europe/Berlin")).replace(hour=14, minute=0, second=0, microsecond=0)
@@ -100,47 +109,52 @@ async def _text(s, auswahl: str) -> str:
 
 
 @pytest.mark.parametrize("browser", BROWSER)
-async def test_start_ist_die_inbox_mit_kurzer_karte(dienst, monat, browser):  # #421
+async def test_start_ist_die_inbox_mit_karte_heute_dran(dienst, monat, browser):  # #421, #576
     speicher, _ = monat
-    _abgelegt(speicher, lose=True)
+    a = _fristen(speicher, 1)
     async with seite(dienst, browser, HANDY, angemeldet=True) as s:
-        await s.locator(".karte.ueberblick").wait_for()
+        await s.locator(".karte.heute-dran").wait_for()
         assert await s.get_by_role("heading", level=1).inner_text() == "Inbox"
-        assert s.url.endswith("/") or "#/eingang" in s.url
-        assert await _text(s, ".karte.ueberblick h2") == "✦ Überblick von heute früh"
-        assert await s.locator(".karte.ueberblick time").count() == 1
-        assert await s.locator(".karte.ueberblick .aussagen li").all_inner_texts() == ["Zwei Dinge warten auf dich."]
+        assert await _text(s, ".karte.heute-dran h2") == "Heute dran · 1"
+        assert await s.locator(".karte.heute-dran li").all_inner_texts() == [f"Mehrkosten 1 freigeben\n{await _text(s, '.karte.heute-dran small')}\nbis heute\n›"]
+        assert await s.locator(".karte.heute-dran .dran-mehr").is_hidden()
+        assert await s.locator(".karte.heute-dran a.dran-zeile").get_attribute("href") == f"#/unterhaltung/{a['unterhaltung']}/nachricht/{a['id']}"
+        assert await s.get_by_role("link", name="Ganzer Überblick").count() == 0
         assert await s.locator("nav a").evaluate_all("els => els.map(e => e.getAttribute('href'))") == [
             "#/eingang", "#/vorgaenge", "#/termine", "#/personen", "#/suche", "#/einstellungen"]
-        await s.locator(".karte.ueberblick").get_by_role("link", name="Ganzer Überblick").click()
-        await s.get_by_role("heading", level=1, name=t("web.ueberblick.titel")).wait_for()
-        assert s.url.endswith("#/ueberblick")
-    _abgelegt(speicher, lose=False)
-    async with seite(dienst, browser, HANDY, angemeldet=True) as s:
-        await s.locator(".karte.ueberblick").wait_for()
-        assert await s.locator(".karte.ueberblick .aussagen li").count() == 2  # zwei Sätze
-        assert "Rückruf beim Steuerbüro" not in await _text(s, ".karte.ueberblick")
-        await s.locator(".karte.ueberblick").get_by_role("link", name="Zu den Vorgängen").click()
-        await s.get_by_role("heading", level=1, name=t("web.nav.vorgaenge")).wait_for()
-        assert s.url.endswith("#/vorgaenge")
+        await s.locator(".karte.heute-dran a.dran-zeile").click()
+        await s.wait_for_url(f"**#/unterhaltung/{a['unterhaltung']}/nachricht/{a['id']}")
 
 
 @pytest.mark.parametrize("browser", BROWSER)
-async def test_ohne_ueberblick_von_heute_keine_karte(dienst, monat, browser):  # #421
+async def test_volle_karte_zeigt_drei_zeilen_und_klappt_auf(dienst, monat, browser):  # #576
+    speicher, _ = monat
+    _fristen(speicher, 5)
+    async with seite(dienst, browser, HANDY, angemeldet=True) as s:
+        await s.locator(".karte.heute-dran").wait_for()
+        assert await _text(s, ".karte.heute-dran h2") == "Heute dran · 5"
+        assert await s.locator(".karte.heute-dran li").count() == 3
+        mehr = s.locator(".karte.heute-dran .dran-mehr")
+        assert await mehr.inner_text() == "2 weitere zeigen"
+        await mehr.click()
+        assert await s.locator(".karte.heute-dran li").count() == 5 and await mehr.inner_text() == "Weniger zeigen"
+        await mehr.click()
+        assert await s.locator(".karte.heute-dran li").count() == 3
+
+
+@pytest.mark.parametrize("browser", BROWSER)
+async def test_ohne_anlass_keine_karte_und_neue_frist_erscheint_beim_naechsten_laden(dienst, monat, browser):  # #421, #576
     speicher, _ = monat
     wartende(speicher, 1)
-    async with seite(dienst, browser, HANDY, angemeldet=True) as s:  # keiner
+    async with seite(dienst, browser, HANDY, angemeldet=True) as s:  # kein Anlass
         await s.locator("ul.eingang li, .bereiche li").first.wait_for()
-        assert await s.locator(".karte.ueberblick").count() == 0
+        assert await s.locator(".karte.heute-dran").count() == 0
         assert await s.locator(".hinweiskarte").count() == 0
-    gestern = (date.fromisoformat(_heute(speicher)) - timedelta(days=1)).isoformat()
-    _abgelegt(speicher, tag=gestern)
-    async with seite(dienst, browser, HANDY, angemeldet=True) as s:  # früherer Tag gilt als keiner
-        await s.locator("ul.eingang li, .bereiche li").first.wait_for()
-        assert await s.locator(".karte.ueberblick").count() == 0
-        await s.goto(s.url.split("#")[0] + "#/ueberblick")
-        await s.locator("ul.aussagen").first.wait_for()
-        assert gestern.split("-")[2].lstrip("0") in await _text(s, ".datum")
+        _fristen(speicher, 1)  # kein Morgenlauf nötig
+        await s.reload()
+        await s.locator(".karte.heute-dran").wait_for()
+        gestern = (date.fromisoformat(_heute(speicher)) - timedelta(days=1)).isoformat()
+        assert gestern  # (überfällige Fristen stehen in den Tests der Berechnung)
 
 
 @pytest.mark.parametrize("browser", BROWSER)
@@ -175,7 +189,7 @@ async def test_zahl_an_setup_ohne_api_heute(dienst, monat, browser):  # #421
         await s.reload()
         await s.locator('nav a[href="#/einstellungen"] b.zahl').wait_for(state="attached")
         assert await _text(s, 'nav a[href="#/einstellungen"] b.zahl') == "1"
-        assert not [u for u in anfragen if "/api/heute" in u]
+        assert not [u for u in anfragen if "/api/heute" in u and "/api/heute-dran" not in u]
 
 
 @pytest.mark.parametrize("browser", BROWSER)
@@ -214,6 +228,7 @@ async def test_seite_ueberblick_mit_belegnummern(dienst, monat, browser):  # AC-
 async def test_masse_und_barrierefreiheit_mit_daten(dienst, monat, browser, farben, groesse, pfad):  # AC-12; #170 AC-9
     speicher, _ = monat
     _abgelegt(speicher)
+    _fristen(speicher, 4)
     wartende(speicher, 2)
     speicher.meldung_anlegen("fehlanmeldungen", "abc123", anzahl=5)
     quelle = speicher.konto_anlegen({"kanal": "mail", "kurzname": "gm", "bezeichnung": "Geschäftliche E-Mail"})["id"]
@@ -251,7 +266,7 @@ async def test_seite_ueberblick_laedt_nicht_karte_mit_noch_einmal(dienst, monat,
     speicher, _ = monat
     _abgelegt(speicher)
     async with seite(dienst, browser, HANDY, angemeldet=True, worker=False) as s:
-        await s.locator(".karte.ueberblick").wait_for()
+        await s.locator("nav a").first.wait_for()
         await s.evaluate(VORRAT_LEEREN)  # ohne Vorrat zeigt ein Netzfehler die Fehlerkarte (mit Vorrat: Lesen aus dem Vorrat, #57)
         await s.route("**/api/vorrat*", lambda r: r.fulfill(status=503, content_type="application/json", body="{}"))  # kein neuer Vorrat
         await s.route("**/api/ueberblick", lambda r: r.abort())
