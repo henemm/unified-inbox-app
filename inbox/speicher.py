@@ -7232,17 +7232,18 @@ class Speicher:
 
     def termine(self, von: str | None = None, bis: str | None = None, fuer_claude: bool = False,
                 beruehrt: tuple[str, str, str, str] | None = None, person: int | None = None, anzahl: int | None = None,
-                absteigend: bool = False, extern: bool = False) -> list[dict]:
+                absteigend: bool = False, extern: bool = False, konto: int | None = None) -> list[dict]:
         """Termine, deren Beginn im Zeitraum liegt (Tage als JJJJ-MM-TT, beide eingeschlossen), nach Beginn geordnet; abgesagte fehlen.
+        Mit `konto` nur die dieses Kontos (für die Jobs nach dem Abruf, #490).
         `beruehrt` (erster Tag, letzter Tag, Anfang und Ende in UTC) nimmt stattdessen alle, die diesen Zeitraum berühren (Vorauswahl).
         Mit `person` nur die, bei denen eine wirksame Kennung dieser Person Teilnehmer ist (unbekannte Person: Fehler „unbekannt“);
         `absteigend` kehrt die Folge um, `anzahl` (1 bis TERMINE_PERSON_HOECHSTENS) begrenzt sie. Mit `extern` nur einmalige
         Termine (ohne `folge`), bei denen eine Kennung extern ist oder gar keine Beteiligten bekannt sind (#93)."""
-        return [self._termin_aus(z, fuer_claude) for z in self._termin_zeilen(von, bis, fuer_claude, beruehrt, person, anzahl, absteigend, extern)]
+        return [self._termin_aus(z, fuer_claude) for z in self._termin_zeilen(von, bis, fuer_claude, beruehrt, person, anzahl, absteigend, extern, konto)]
 
     def _termin_zeilen(self, von: str | None = None, bis: str | None = None, fuer_claude: bool = False,
                        beruehrt: tuple[str, str, str, str] | None = None, person: int | None = None, anzahl: int | None = None,
-                       absteigend: bool = False, extern: bool = False) -> list:
+                       absteigend: bool = False, extern: bool = False, konto: int | None = None) -> list:
         """Die Zeilen zu `termine`, noch nicht aufgebaut."""
         if not isinstance(absteigend, bool) or not isinstance(extern, bool) or (anzahl is not None and (isinstance(anzahl, bool) or not isinstance(anzahl, int)
                                                                        or not 1 <= anzahl <= TERMINE_PERSON_HOECHSTENS)):
@@ -7256,6 +7257,8 @@ class Speicher:
             sql += (" AND ((t.ganztags = 1 AND substr(t.beginn, 1, 10) <= ? AND substr(COALESCE(t.ende, t.beginn), 1, 10) >= ?)"
                     " OR (t.ganztags = 0 AND t.beginn < ? AND (t.ende > ? OR (COALESCE(t.ende, t.beginn) <= t.beginn AND t.beginn >= ?))))")
             werte += [beruehrt[1], beruehrt[0], beruehrt[3], beruehrt[2], beruehrt[2]]
+        if konto is not None:
+            sql, werte = sql + " AND t.konto_id = ?", werte + [self._nummer(konto)]
         if von is not None:
             sql, werte = sql + " AND t.beginn >= ?", werte + [regeln.tag_lesen(von)]
         if bis is not None:

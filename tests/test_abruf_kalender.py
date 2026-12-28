@@ -228,3 +228,30 @@ def test_ac10_dienst_legt_konten_an_und_ruft_ab(quelle, tmp_path):
             return [k["kanal"] for k in sp.konten()], [t["titel"] for t in sp.termine()]
     kanaele, titel = asyncio.run(lauf())
     assert kanaele == ["kalender"] and titel == ["Zahnarzt"]
+
+
+def test_durchgang_liest_im_nebenfaden_und_laesst_den_dienst_zwischendurch_antworten(quelle, speicher, monkeypatch):
+    """#490: Ein Kalender-Durchgang hielt den Dienst an der Instanz alle 15 Minuten 1–1,7 s an (Lesen der Kalenderdaten und
+    Ablegen von rund 2 000 Terminen am Stück). Jetzt liest ein Nebenfaden, und beim Ablegen kommt der Dienst regelmäßig dran."""
+    from inbox import kalender
+    quelle.termine = {f"{i}.ics": termin(f"t-{i}", f"202606{12 + i % 10}T10{i % 60:02d}00Z", f"Termin {i}") for i in range(250)}
+    zugang = caldav(quelle)
+    konto = abruf_kalender.konto_einrichten(speicher, zugang)
+    faeden, takte, gesehen = set(), [0], []
+    lesen, aufnehmen = kalender.termine_lesen, speicher.termin_aufnehmen
+    monkeypatch.setattr(kalender, "termine_lesen", lambda *a, **k: faeden.add(threading.current_thread()) or lesen(*a, **k))
+    monkeypatch.setattr(speicher, "termin_aufnehmen", lambda *a, **k: gesehen.append(takte[0]) or aufnehmen(*a, **k))
+
+    async def durchgang():
+        async def ticken():
+            while True:
+                takte[0] += 1
+                await asyncio.sleep(0)
+        nebenher = asyncio.create_task(ticken())
+        try:
+            return await abruf_kalender.abrufen(speicher, konto, zugang, jetzt=JETZT)
+        finally:
+            nebenher.cancel()
+    assert asyncio.run(durchgang())["aufgenommen"] == 250
+    assert faeden and threading.main_thread() not in faeden
+    assert len(gesehen) == 250 and len(set(gesehen)) >= 250 // abruf_kalender.ABSCHNITT

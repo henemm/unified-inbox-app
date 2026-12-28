@@ -343,3 +343,33 @@ def test_fehleranzeige_der_konten_nennt_die_zahl_der_nicht_geschriebenen_notizen
             return (await antwort.json())["konten"]
     konten = asyncio.run(lauf())
     assert konten[0]["notiz_fehler"] == 1
+
+
+def test_wunsch_laesst_den_dienst_je_person_und_nur_eigene_termine(welt, monkeypatch):
+    """#490: Die Angaben zur Person eines Termins kosten je Person einige Millisekunden; an der Instanz brauchte ein Termin mit vielen
+    Gästen bis 280 ms, der ganze Wunsch 0,35 s am Stück. Jetzt kommt der Dienst nach jeder Person dran, und gelesen werden nur die
+    Termine des eigenen Kontos."""
+    welt.person(LEA, "Hafenfest")
+    welt.q.setzen("a.ics", ical("t-1", gaeste=("jonas@lindenhof.example", "lea@hafen.example")))
+    konto, _ = welt.lauf()
+    fremd = welt.s.konto_anlegen({"kanal": "kalender", "kurzname": "kal-fremd", "bezeichnung": "Fremd"})["id"]
+    welt.s.termin_aufnehmen(fremd, {"kennung": "f-1", "titel": "Fremd", "beginn": "2026-06-12T10:00:00Z", "teilnehmer": [JONAS]})
+    takte, gesehen, termine = [0], [], []
+    person, alle = welt.s.person, welt.s.termine
+    monkeypatch.setattr(welt.s, "person", lambda *a, **k: gesehen.append(takte[0]) or person(*a, **k))
+    monkeypatch.setattr(welt.s, "termine", lambda *a, **k: termine.extend(alle(*a, **k)) or alle(*a, **k))
+
+    async def wunsch():
+        async def ticken():
+            while True:
+                takte[0] += 1
+                await asyncio.sleep(0)
+        nebenher = asyncio.create_task(ticken())
+        try:
+            return await notiz_job._wunsch(welt.s, konto, JETZT)
+        finally:
+            nebenher.cancel()
+    wunsch_, _ = asyncio.run(wunsch())
+    assert list(wunsch_) == [("t-1", "")] and "Lea Brandt" in wunsch_["t-1", ""]
+    assert len(gesehen) == 2 and gesehen[0] != gesehen[1]
+    assert {t["konto"]["id"] for t in termine} == {konto}
