@@ -49,8 +49,8 @@ async def test_ein_verlauf_mit_kanalzeichen_und_betreffzeilen(dienst, jonas, bro
         ids = await s.locator(".detail .nachricht").evaluate_all("(a) => a.map((e) => Number(e.dataset.id))")
         assert ids == [x["id"] for x in erwartet]
         kanal_von = {u["id"]: k if k in ("linkedin", "whatsapp") else "mail" for k, u in kurz.items()}
-        zeichen = await s.locator(".detail .nachricht time .kz").evaluate_all("(a) => a.map((e) => [e.textContent, e.getAttribute('aria-label')])")
-        assert zeichen == [[t("web.kanalzeichen." + kanal_von[x["unterhaltung"]]), per(kanal_von[x["unterhaltung"]])] for x in erwartet]
+        zeichen = await s.locator(".detail .nachricht time .dienst.klein").evaluate_all("(a) => a.map((e) => [e.dataset.dienst, e.getAttribute('aria-label')])")
+        assert zeichen == [[kanal_von[x["unterhaltung"]], per(kanal_von[x["unterhaltung"]])] for x in erwartet]
         assert await s.locator(".detail h1").inner_text() == "Jonas Albrecht"
         kanaele = ", ".join(t("web.kanal." + k) for k in ("linkedin", "mail", "whatsapp"))
         assert await s.locator(".detail .kopf-unterhaltung .meta").first.inner_text() == kanaele + " · " + t("web.unterhaltung.art.direkt")
@@ -70,7 +70,7 @@ async def test_gruppe_bleibt_fuer_sich(dienst, monat, browser):
     async with seite(dienst, browser, HANDY, angemeldet=True, pfad="/#/eingang") as s:
         await oeffnen(s, gruppe)
         assert await s.locator(".detail .nachricht").count() == len(speicher.nachrichten(gruppe)["nachrichten"])
-        assert await s.locator(".detail .kz, .detail .faden").count() == 0
+        assert await s.locator(".detail .dienst, .detail .faden").count() == 0
         assert await s.locator(".detail h1").inner_text() == "Familie Sommer"
 
 
@@ -105,7 +105,7 @@ async def test_belege_mit_zeichen_und_deine_mail(dienst, jonas, browser):
         await oeffnen(s, u)
         beleg = s.locator(".detail .bewertung button.beleg").first
         await beleg.wait_for()
-        assert (await beleg.locator(".kz").get_attribute("aria-label")) == per("mail")
+        assert (await beleg.locator(".dienst").get_attribute("aria-label")) == per("mail")
         assert texte_de.TEXTE["web.bewertung.beleg_eigen_mail"].split("{")[0] in await beleg.inner_text()
 
 
@@ -130,7 +130,7 @@ async def test_ohne_netz_derselbe_verlauf(dienst, jonas):
         await oeffnen(s, kurz["whatsapp"]["id"])
         await s.locator(".detail .nachricht").nth(len(erwartet) - 1).wait_for()
         assert await s.locator(".detail .nachricht").evaluate_all("(a) => a.map((e) => Number(e.dataset.id))") == erwartet
-        assert await s.locator(".detail .kz").count() == len(erwartet)
+        assert await s.locator(".detail .dienst").count() == len(erwartet)
 
 
 async def test_antwortfeld_bei_alter_unterhaltung_mit_eigener_letzter_nachricht(dienst, jonas):
