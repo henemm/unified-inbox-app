@@ -3,6 +3,7 @@
 
 import { setzeTexte, karten as hinweisKarten, ort, rueckfrage, leerstelle, leisteSetzen, leisteLeeren, sperren, entsperren } from '/hinweise.js';
 import { starten as versionStarten, abschnitt as versionAbschnitt } from '/version.js';
+import { starten as installStarten, abschnitt as installAbschnitt } from '/installieren.js';
 import * as vorrat from '/vorrat.js';
 import { messen, notiere, starten as fahrtStarten } from '/fahrtenschreiber.js';
 
@@ -3931,7 +3932,7 @@ function seiteEinstellungen() {
         ...gelerntEinstieg(gelerntRegeln?.regeln, gelerntMessungDaten),
         el('h2', { text: t('web.einstellungen.geraete') }), ...geraete.filter((g) => !g.entzogen).map(geraet), hinzufuegen(),
         el('h2', { text: t('web.einstellungen.zugaenge') }), ...zugaenge.map(zugang), ...verbinden(adresse),
-        dieses, vorratKarte, mitteilungKarte, abmelden(), ...einstellungenMitteilungen(mitteilungen, fehler), ...version);
+        dieses, vorratKarte, mitteilungKarte, ...installAbschnitt(t), abmelden(), ...einstellungenMitteilungen(mitteilungen, fehler), ...version);
     } catch {
       fehler.fehler(t('web.fehler'));
     }
@@ -3939,7 +3940,7 @@ function seiteEinstellungen() {
 
   // Die Version steht auch da, wenn die Daten gerade nicht laden (etwa ohne Netz).
   const version = versionAbschnitt(karte, fmt, t);
-  inhalt.replaceChildren(dieses, vorratKarte, mitteilungKarte, ...version);
+  inhalt.replaceChildren(dieses, vorratKarte, mitteilungKarte, ...installAbschnitt(t), ...version);
   vorratKarte.zeigen();
   mitteilungKarte.zeigen();
   laden();
@@ -4714,6 +4715,7 @@ async function starten() {
   const fehler = document.querySelector('.ortzeile');
   if (gestoert && !ohneNetz && fehler) fehler.fehler(t('web.fehler'));
   versionStarten(t, { eingabe: eingabeOffen });
+  installStarten(t, { eingabe: eingabeOffen, angemeldet: () => angemeldet && !ohneNetz });
   if (angemeldet && !ohneNetz) abgleichen();
   frischStarten();
   window.__startFertig = true;  // Ende des Starts: Der Fänger (startfehler.js, #445) meldet danach nichts mehr

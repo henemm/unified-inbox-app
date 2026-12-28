@@ -668,7 +668,7 @@ a.mehr { display: inline-flex; align-items: center; min-height: 44px; margin-top
 
 /* Karte „Neue Version“ (#440, BED-01): unten über der Navigation, am Rechner links unten neben der Seitenleiste. Der Hinweis mit
    „Rückgängig“ (z-index 6) darf kurz darüber liegen. */
-#versionskarte {
+#versionskarte, #installkarte {
   position: fixed;
   left: 14px;
   right: 14px;
@@ -683,15 +683,18 @@ a.mehr { display: inline-flex; align-items: center; min-height: 44px; margin-top
   border-radius: 16px;
   box-shadow: var(--schatten);
 }
-#versionskarte[hidden] { display: none; }
-#versionskarte .zeichen { margin-top: 2px; color: var(--ac); }
+#versionskarte[hidden], #installkarte[hidden] { display: none; }
+#versionskarte .zeichen, #installkarte .zeichen { margin-top: 2px; color: var(--ac); }
 .versionskarte-inhalt { flex: 1; min-width: 0; }
+.installkarte-satz { margin: 4px 0 0; }
+.install-schritte { margin: 8px 0; padding-left: 22px; }
+.install-schritte li { margin: 4px 0; }
 .versionskarte-inhalt small { display: block; margin-top: 2px; color: var(--mu); }
 .versionskarte-inhalt .knoepfe { justify-content: flex-end; }
 .versionskarte-inhalt .knopf { flex: 0 0 auto; width: auto; }
 .versionskarte-inhalt .knopf:not(.haupt) { color: var(--ac); background: none; border-color: transparent; }
 @media (min-width: 768px) {
-  #versionskarte { left: calc(var(--navbreite) + 24px); right: auto; bottom: 24px; width: 420px; }
+  #versionskarte, #installkarte { left: calc(var(--navbreite) + 24px); right: auto; bottom: 24px; width: 420px; }
 }
 .hinweiskarten { display: flex; flex-direction: column; gap: 10px; margin: 12px 0; }
 .hinweiskarten:empty { display: none; }
