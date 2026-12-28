@@ -5394,17 +5394,22 @@ class Speicher:
                 "doppelt": sum(e["grund"] == "doppelt" for e in ergebnisse), "ergebnisse": ergebnisse}
 
     def linkedin_kontakte_aufnehmen(self, konto_id: int, kontakte: dict[str, tuple[str, str]]) -> None:
-        """Merkt sich Kontakte: Profil -> (Name, Tag). Ein neuer Name ersetzt den alten; wer an der Quelle fehlt, bleibt."""
+        """Merkt sich Kontakte: Profil -> (Name, Tag). Ein neuer Name ersetzt den alten; wer an der Quelle fehlt, bleibt.
+        Gesucht wird nur für neue und geänderte Kontakte (#490): Alles andere fand die Suche schon beim letzten Abruf oder beim
+        Aufnehmen der Person; der Bestand kommt jede Stunde gleich, und alles neu zu suchen hielt den Dienst rund 20 s an."""
+        konto_id = self._nummer(konto_id)
         with self._schreiben() as db:
+            bisher = {z["profil"]: (z["name"], z["verbunden_am"])
+                      for z in db.execute("SELECT profil, name, verbunden_am FROM linkedin_kontakte WHERE konto_id = ?", (konto_id,))}
+            neu = {profil: (name, tag) for profil, (name, tag) in kontakte.items() if bisher.get(profil) != (name, tag)}
             db.executemany("INSERT INTO linkedin_kontakte (konto_id, profil, name, verbunden_am, namensschluessel) VALUES (?, ?, ?, ?, ?)"
                            " ON CONFLICT DO UPDATE SET (name, verbunden_am, namensschluessel) ="
-                           " (excluded.name, excluded.verbunden_am, excluded.namensschluessel)"
-                           " WHERE (name, verbunden_am) != (excluded.name, excluded.verbunden_am)",
-                           [(self._nummer(konto_id), profil, name, tag, regeln.namensschluessel(name))
-                            for profil, (name, tag) in kontakte.items()])
+                           " (excluded.name, excluded.verbunden_am, excluded.namensschluessel)",
+                           [(konto_id, profil, name, tag, regeln.namensschluessel(name)) for profil, (name, tag) in neu.items()])
             # Profile, die schon eine Person aus Nachrichten haben: Passt der Name zu einer anderen, ein Vorschlag.
-            for z in db.execute("SELECT DISTINCT kn.person_id FROM kennungen kn JOIN linkedin_kontakte lk ON lk.profil = kn.wert"
-                                " WHERE kn.art = 'linkedin' AND kn.person_id IS NOT NULL AND kn.stand IN " + _WIRKSAM).fetchall():
+            for z in db.execute("SELECT DISTINCT person_id FROM kennungen WHERE art = 'linkedin' AND person_id IS NOT NULL"
+                                " AND stand IN " + _WIRKSAM + " AND wert IN (SELECT value FROM json_each(?))",
+                                (json.dumps(list(neu)),)).fetchall():
                 self._vorschlaege_suchen(z["person_id"])
 
     def _faden(self, konto_id: int, kennung: str, verweise: list[str]):
