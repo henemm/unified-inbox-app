@@ -5,6 +5,7 @@ import { setzeTexte, karten as hinweisKarten, ort, rueckfrage, leerstelle, leist
 import { starten as versionStarten, abschnitt as versionAbschnitt } from '/version.js';
 import * as vorrat from '/vorrat.js';
 import { messen, notiere, starten as fahrtStarten } from '/fahrtenschreiber.js';
+import { starten as hoeheStarten } from '/hoehe.js';
 
 const NAV = ['eingang', 'vorgaenge', 'termine', 'personen', 'suche', 'einstellungen'];
 const OFFEN = ['anmelden', 'erstes-geraet'];
@@ -4725,5 +4726,6 @@ async function starten() {
   window.__startFertig = true;  // Ende des Starts: Der Fänger (startfehler.js, #445) meldet danach nichts mehr
 }
 
+hoeheStarten();  // Fensterhöhe und Tastatur (#442)
 fahrtStarten({ version: document.querySelector('meta[name="huellenversion"]')?.getAttribute('content') || '' });  // Fahrtenschreiber (#444)
 starten();
