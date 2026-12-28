@@ -139,6 +139,8 @@ class Annahmeserver:
         self.antworten: list[dict] = []     # Antworten dieser Stapel
         self.fehler: list = []              # Folge vorab: "netz" (Verbindung ohne Antwort) oder ein Statuscode je Stapelanfrage
         self.ablehnen = None                # Funktion(Zeilen) -> Statuscode oder None
+        self.gruppenweg = True              # False: ein älterer Server ohne Gruppenliste (404)
+        self.gruppenlisten: list[list] = [] # angenommene Gruppenlisten (#404)
         self.auftraege: queue.Queue = queue.Queue()
         self.beenden = threading.Event()
         bereit = threading.Event()
@@ -194,6 +196,10 @@ class Annahmeserver:
                 koerper = self.rfile.read(int(self.headers.get("Content-Length", 0)))
                 if not self._angemeldet():
                     return
+                if self.path == annahme_imessage.GRUPPEN and aussen.gruppenweg:
+                    gruppen = json.loads(koerper)["gruppen"]
+                    aussen.gruppenlisten.append(gruppen)
+                    return self._antworten(200, annahme_imessage.gruppen_einliefern(speicher, konto, gruppen))
                 if self.path != annahme_imessage.STAPEL:
                     return self._antworten(404, {})
                 zeilen = json.loads(koerper)["nachrichten"]
@@ -607,3 +613,32 @@ def test_kommandozeile_einmal_macht_einen_durchgang(db, server, monkeypatch):
     umgebung = {"INBOX_ANNAHME_URL": server.url, "INBOX_ANNAHME_SCHLUESSEL": SCHLUESSEL, "IMESSAGE_DB": db.pfad}
     assert imessage_schieber.haupt(umgebung) == 0
     assert kennungen(server) == [guid_von(r) for r in (1, 2, 3)] and marke(server)["rowid"] == 3
+
+
+# ---- Gruppenliste (#404) --------------------------------------------------------------------------------------------
+
+def test_gruppenliste_nach_dem_start_und_dann_stuendlich(db, server, bauen):
+    gruppe = db.chat(GRUPPE, 43, "", [beispiel.IDA_TELEFON, beispiel.MEHMET_TELEFON])
+    datum = db.nachricht(1, "Nur in der Gruppe", chat=gruppe, tage=40)
+    db.chat("chat-uralt", 43, "Uralt", [beispiel.IDA_TELEFON])  # ohne Nachricht seit der Rückblick-Grenze: nicht dabei
+    uhr = [JETZT]
+    s = bauen(jetzt=lambda: uhr[0])
+    s.durchgang()
+    assert server.gruppenlisten == [[{"chat_identifier": GRUPPE, "display_name": "", "date": datum,
+                                      "participants": [beispiel.IDA_TELEFON, beispiel.MEHMET_TELEFON]}]]
+    karte = server.fuehre(lambda sp, k: sp.gruppen())[0]
+    assert (karte["mitglieder"], karte["personen"], karte["zuletzt"], karte["anzahl"]) == (
+        [beispiel.IDA_TELEFON, beispiel.MEHMET_TELEFON], 3, zeit_text(datum), 0)
+    s.durchgang()
+    assert len(server.gruppenlisten) == 1  # erst nach einer Stunde wieder
+    uhr[0] = JETZT + timedelta(seconds=imessage_schieber.GRUPPEN_TAKT)
+    s.durchgang()
+    assert len(server.gruppenlisten) == 2
+
+
+def test_aelterer_server_ohne_gruppenweg_stoert_die_nachrichten_nicht(db, server, bauen, pausen):
+    server.gruppenweg = False
+    db.chat(GRUPPE, 43, "Wandern", [beispiel.IDA_TELEFON])
+    db.nachricht(1, "Hallo")
+    assert bauen().durchgang() == 1 and pausen == []
+    assert [z["text"] for z in gespeichert(server)] == ["Hallo"]

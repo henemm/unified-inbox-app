@@ -114,6 +114,17 @@ def _gegenueber(chat: dict, netz: str) -> list[dict]:
     return [_kennung(p, netz) for p in teilnehmer if isinstance(p, dict) and not p.get("isSelf")]
 
 
+def _gruppe(chat: dict) -> bool:
+    """Ob der Chat als Gruppe gilt: was Beeper nicht `single` nennt, außer alle anderen tragen denselben Namen (dieselbe
+    Person mit zwei Nummern, etwa „Mia & Mia“): Das ist ein privater Chat und wird eingelesen (#404)."""
+    if chat.get("type") == "single":
+        return False
+    teilnehmer = chat.get("participants") or {}
+    andere = [p for p in teilnehmer.get("items") or [] if isinstance(p, dict) and not p.get("isSelf")]
+    namen = {p["fullName"].strip().casefold() if isinstance(p.get("fullName"), str) else "" for p in andere}
+    return teilnehmer.get("hasMore") is True or not andere or len(namen) != 1 or namen == {""}
+
+
 def _kennung(person: dict, netz: str) -> dict:
     nummer, kennung = person.get("phoneNumber"), person.get("id")
     name = person.get("fullName") if isinstance(person.get("fullName"), str) else ""
@@ -155,7 +166,7 @@ def _roh(nachricht: dict, chat: dict, netz: str, namen: dict[str, dict]) -> dict
     von = None if von_mir or not isinstance(absender, str) else (namen.get(absender) or _kennung({"id": absender}, netz))
     if von and not von["name"] and isinstance(nachricht.get("senderName"), str):
         von = {**von, "name": nachricht["senderName"]}
-    gruppe = chat.get("type") != "single"
+    gruppe = _gruppe(chat)
     unterhaltung = {"kennung": chat["id"], "titel": chat.get("title") if isinstance(chat.get("title"), str) else "",
                     "art": "gruppe" if gruppe else "direkt", "beteiligte": [] if gruppe else _gegenueber(chat, netz)}
     roh = {"kennung": kennung, "original": kennung, "unterhaltung": unterhaltung, "zeit": zeit, "text": text,
@@ -173,9 +184,12 @@ async def abrufen(speicher: Speicher, konto_id: int, zugang: Zugang, rueckblick:
     bis = _zeit(speicher.konto_marke(konto_id).get("bis"))
     neu_ab = max(seit, bis - UEBERLAPP) if bis else seit
     for chat in await asyncio.to_thread(chats, zugang.token, zugang.netz, seit):
-        if chat.get("type") != "single":
+        if _gruppe(chat):
+            gesamt = (chat.get("participants") or {}).get("total")
             try:
-                speicher.gruppe_melden(konto_id, {"kennung": chat["id"], "titel": chat.get("title") or ""})
+                speicher.gruppe_melden(konto_id, {"kennung": chat["id"], "titel": chat.get("title") or "", "mitglieder": _gegenueber(chat, zugang.netz),
+                                                  "zuletzt": chat.get("lastActivity"),
+                                                  **({"personen": gesamt} if isinstance(gesamt, int) and not isinstance(gesamt, bool) and gesamt > 0 else {})})
             except regeln.Fehler:  # war bisher eine direkte Unterhaltung: Das Alte bleibt
                 continue
             ausgewaehlt, zuletzt = speicher.gruppe_stand(konto_id, chat["id"])

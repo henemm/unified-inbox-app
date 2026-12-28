@@ -19,6 +19,9 @@ from datetime import datetime, timedelta, timezone
 
 MARKE = "/annahme/imessage/marke"
 STAPEL = "/annahme/imessage/stapel"
+GRUPPEN = "/annahme/imessage/gruppen"
+GRUPPEN_TAKT = 3600  # Sekunden zwischen zwei Gruppenlisten
+GRUPPEN_JE_ANFRAGE = 100
 STANDARD_DB = "~/Library/Messages/chat.db"
 TAKT = 60  # Sekunden zwischen zwei Durchgängen
 PAUSE_HOECHSTENS = 300
@@ -32,6 +35,9 @@ _NACHRICHTEN = ("SELECT m.ROWID, m.guid, m.text, m.attributedBody, h.id, m.date,
                 "WHERE m.ROWID > ? AND m.date >= ? ORDER BY m.ROWID LIMIT ?")
 _BETEILIGTE = ("SELECT h.id FROM chat_handle_join j JOIN handle h ON h.ROWID = j.handle_id WHERE j.chat_id = ? "
                "ORDER BY h.ROWID")
+_GRUPPEN = ("SELECT c.ROWID, c.chat_identifier, c.display_name, MAX(m.date) FROM chat c "
+            "JOIN chat_message_join j ON j.chat_id = c.ROWID JOIN message m ON m.ROWID = j.message_id "
+            "WHERE c.style = 43 GROUP BY c.ROWID HAVING MAX(m.date) >= ? ORDER BY c.ROWID")
 _ANHAENGE = ("SELECT a.transfer_name, a.mime_type, a.total_bytes FROM message_attachment_join j "
              "JOIN attachment a ON a.ROWID = j.attachment_id WHERE j.message_id = ? ORDER BY a.ROWID")
 
@@ -58,6 +64,8 @@ class Schieber:
         self.jetzt = jetzt or (lambda: datetime.now(timezone.utc))
         self.stand: int | None = None  # höchste rowid, die der Server bestätigt hat (oder die übersprungen wurde)
         self.ab = 0                    # früheste Zeit (chat.db-Format), ab der gelesen wird
+        self.gruppen_ab = 0            # Rückblick-Grenze für die Gruppenliste (chat.db-Format)
+        self.gruppen_faellig: datetime | None = None  # nächste Gruppenliste; leer: gleich
 
     # ---- Netz ----------------------------------------------------------------------------------------------------
 
@@ -108,17 +116,18 @@ class Schieber:
         if status != 200:
             raise Abbruch("Marke nicht lesbar (Status %d)" % status)
         marke = antwort.get("marke") if isinstance(antwort.get("marke"), dict) else {}
+        try:
+            grenze = datetime.fromisoformat(antwort["rueckblick_ab"])
+            grenze = grenze if grenze.tzinfo else grenze.replace(tzinfo=timezone.utc)
+        except (KeyError, TypeError, ValueError):
+            grenze = self.jetzt() - timedelta(days=365)
+        self.gruppen_ab = _ns(grenze)
         if isinstance(marke.get("rowid"), int) and isinstance(marke.get("guid"), str):
             zeile = db.execute("SELECT guid FROM message WHERE ROWID = ?", (marke["rowid"],)).fetchone()
             if zeile and zeile[0] == marke["guid"]:
                 self.stand, self.ab = marke["rowid"], 0
                 _LOG.info("Abgleich: Marke passt (rowid %d)", self.stand)
                 return
-        try:
-            grenze = datetime.fromisoformat(antwort["rueckblick_ab"])
-            grenze = grenze if grenze.tzinfo else grenze.replace(tzinfo=timezone.utc)
-        except (KeyError, TypeError, ValueError):
-            grenze = self.jetzt() - timedelta(days=365)
         self.stand, self.ab = 0, _ns(grenze)
         _LOG.info("Abgleich: Beginn bei der Rückblick-Grenze")
 
@@ -165,6 +174,24 @@ class Schieber:
         mitte = len(zeilen) // 2
         return self._senden(zeilen[:mitte]) + self._senden(zeilen[mitte:])
 
+    def _gruppen_senden(self, db) -> None:
+        """Nach dem Start und dann stündlich die Liste der Gruppen mit Aktivität seit der Rückblick-Grenze: Kennung, Titel,
+        Teilnehmer und Zeit der letzten Nachricht, nie Text (#404). So kennt der Server ihre Mitglieder, auch wenn dort lange
+        nichts geschrieben wurde. Eine Annahme ohne diesen Weg (älterer Server) stört die Nachrichten nicht."""
+        jetzt = self.jetzt()
+        if self.gruppen_faellig is not None and jetzt < self.gruppen_faellig:
+            return
+        self.gruppen_faellig = jetzt + timedelta(seconds=GRUPPEN_TAKT)
+        gruppen = [{"chat_identifier": kennung, "display_name": titel or "", "date": datum,
+                    "participants": [r[0] for r in db.execute(_BETEILIGTE, (chat_id,))]}
+                   for chat_id, kennung, titel, datum in db.execute(_GRUPPEN, (self.gruppen_ab,)).fetchall()]
+        for anfang in range(0, len(gruppen), GRUPPEN_JE_ANFRAGE):
+            status, _ = self._anfragen(GRUPPEN, {"gruppen": gruppen[anfang:anfang + GRUPPEN_JE_ANFRAGE]})
+            if status != 200:
+                _LOG.warning("Gruppenliste nicht angenommen (Status %d)", status)
+                return
+        _LOG.info("Gruppenliste gesendet: %d Gruppen", len(gruppen))
+
     def durchgang(self) -> int:
         """Ein Durchgang; liefert die Zahl gesendeter Zeilen, bei Störung 0, und stürzt nie ab."""
         try:
@@ -190,6 +217,7 @@ class Schieber:
                 gesamt += self._senden(zeilen)
             if gesamt == 0:  # Lebenszeichen: ein leerer Stapel
                 self._senden([])
+            self._gruppen_senden(db)
             return gesamt
         finally:
             db.close()

@@ -411,6 +411,8 @@ async def test_ac5_gruppe_wird_gemeldet_und_erst_nach_auswahl_gespeichert(li, se
     assert await lauf(li, speicher, konto) == ""
     gruppe, = speicher.gruppen()
     assert (gruppe["titel"], gruppe["ausgewaehlt"], gruppe["anzahl"], gruppe["konto"]) == ("Lindenhof", None, 0, konto)
+    # Für die Karte (#404): Mitglieder, Personen samt mir und letzte Aktivität, ohne gespeicherte Nachricht.
+    assert (sorted(gruppe["mitglieder"]), gruppe["personen"], gruppe["zuletzt"]) == (["Ida Sommer", "Jonas Albrecht"], 3, "2026-06-01T09:10:00Z")
     assert not [t for t in texte_im_speicher(speicher) if "Gruppentext" in t]
     assert speicher.suche("Gruppentext")["treffer"] == []
     speicher.gruppe_waehlen(gruppe["id"], True)
