@@ -27,6 +27,15 @@ Begründungen, Abweichungen von der Empfehlung und Folgen: [`adr/0002-zugang-im-
 
 Der Betreiber hat am 23.12.2026 festgelegt: Fragen, die er nicht beurteilen kann oder will, entscheidet Claude als Tech Lead nach bewährter Praxis. Solche Entscheidungen stehen hier mit Begründung; der Betreiber kann jede davon jederzeit ändern.
 
+### Bestätigungsseite bei Anmeldung aus Claude Code (#513)
+
+Entschieden am 28.12.2026 (Leitstand als Tech Lead): Meldet sich ein Programm mit einem Rückweg über den eigenen Rechner an (Claude Code), zeigt die Passkey-Bestätigungsseite statt Rückweg-Satz und Warnung der Claude-App diese zwei Sätze:
+
+- Deutsch: „Danach geht es zurück zu einem Programm auf diesem Rechner, zum Beispiel Claude Code.“ und „Nur bestätigen, wenn du gerade selbst auf diesem Rechner Claude Code verbindest.“
+- Englisch: “Afterwards you return to a program on this computer, such as Claude Code.” and “Only confirm if you are connecting Claude Code on this computer yourself right now.”
+
+Grund: eine Sicherheitswarnung auf einer bestehenden Seite nach demselben Muster wie die heutige („Nur bestätigen, wenn du gerade selbst in der Claude-App verbindest.“), keine Gestaltungsfrage. Der Host `localhost` würde dem Betreiber nichts sagen; die Warnung nennt, was er gerade tun muss, damit ein untergeschobener Link auffällt. Vorbild: Frieda warnt auf ihrer Zustimmungsseite ebenso bei Loopback. Die Seite der Claude-App bleibt unverändert.
+
 ### Automatische Antworten: Erinnern, „abwesend“ ohne Datum, Reihenfolge (#282) – gegenstandslos
 
 > **Gegenstandslos seit 26.12.2026, aufgegangen in #287.** #282 ist verworfen; Antworten bewertet Claude (`docs/specs/feature/claude-beim-eingang.md`). Wann erinnert wird und wie lange „abwesend“ gilt, schlägt Claude dort je Fall aus der Nachricht vor. Die drei Punkte bleiben nur zum Nachlesen stehen.
