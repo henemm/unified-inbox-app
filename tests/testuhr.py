@@ -19,7 +19,7 @@ from datetime import date, datetime, timezone
 
 import inbox
 
-TESTUHR = datetime.fromisoformat(os.environ.get("TEST_UHR") or "2026-12-23T12:00:00+00:00")  # ein Mittwoch
+TESTUHR = datetime.fromisoformat(os.environ.get("TEST_UHR") or "2026-12-27T12:00:00+00:00")  # ein Sonntag
 
 _ECHT_DATETIME, _ECHT_DATE = datetime, date
 
