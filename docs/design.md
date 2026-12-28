@@ -1,0 +1,201 @@
+# Design und Bedienung von Inbox und Vorgängen
+
+**Dies ist die eine Quelle für Gestaltung und Bedienung von Inbox, Unterhaltung und Vorgang.** Stand 28.12.2026, Entscheidungen des Betreibers aus #527, #534 und #566 sowie die Karte „Heute dran“ (#576). Alle Daten in den Bildern sind erfunden.
+
+**Vorrang:** Weicht etwas anderes davon ab (`docs/web-app.md`, ältere Entwürfe unter `docs/artifacts/`, Tickets, Code), gilt dieses Dokument. `docs/web-app.md` beschreibt, was gebaut ist; dieses Dokument sagt, was gelten soll.
+
+**Änderungen** nur nach Entscheidung des Betreibers, eingetragen im Abschnitt „Änderungsverzeichnis“ mit Datum und Ticket. Wer einen Umbauschritt baut, hält sich an dieses Dokument, trägt den Stand in der Tabelle „Umbauschritte“ nach und holt vor Änderungen an `docs/web-app.md` oder am Textkatalog den neuesten Hauptstand.
+
+**Bedienkonzept:** Wo und wie ein Hinweis, eine Rückfrage, ein Fenster, eine Handlung oder die Navigation erscheint, regelt das Bedienkonzept in `docs/pwa-standard.md` (BED-01 bis BED-17). Es wird hier nicht wiederholt. Widersprüche stehen im Abschnitt „Verhältnis zum Bedienkonzept“.
+
+## Bilder
+
+Die Bilder liegen unter `docs/design/`; Beschriftungen in den Bildern sind nur sinngemäß, maßgeblich ist der Text dieses Dokuments.
+
+### Am Handy
+
+- **Inbox: Liste** – Je Unterhaltung eine Karte. Ein Tipp öffnet den Chat. ![Inbox-Liste am Handy](design/inbox-liste.png)
+  Fünf Karten: Jonas Albrecht mit Link „Vorgang Lindenhof“ und orangem Ausrufezeichen, Ida mit „Braucht dich“ und grünem Punkt, Familie Som… mit grüner Kante und „Termin? So. 13 Uhr“, Mira Kessler mit i-Zeichen, Vogel Gartenbau mit Zahnrad und Zeitungszeichen; unten die Leiste Inbox, Vorgänge (1), Meets, People, Suche.
+- **Inbox: Unterhaltung** – Dieselben Karten als Chat. ![Unterhaltung am Handy](design/inbox-b.png)
+  Unterhaltung mit Jonas Albrecht: „Braucht dich“ und „Vorgang Lindenhof“, Karte „Stand heute“ (Stand; Am Zug: „Du: Anthrazit oder Weiß, bis Mi., 30.12.“; Knöpfe Erledigt, Später, ⋯), darunter „Unterhaltung · 6 Nachrichten“ als Chat (zwei weiße Blasen von Jonas, grüne Blase „Du“) und „3 ältere zeigen“.
+- **Vorgang** – Derselbe Chat unter „Zeitleiste“, mit allen Beteiligten. ![Vorgang am Handy](design/b-handy.png)
+  Vorgang „Dachausbau Lindenhof“: „Du bist dran · seit 1 Tag“, Karten „Nächster Schritt“ (Knopf „Ruhen lassen bis …“) und „Stand heute“ (Stand, Am Zug, Nächster Schritt; Fußzeile „Claude · heute 11:43 · 10 Belege ⋯“), Frage-Zeile an Claude, „Vereinbart“ (zwei Einträge mit Frist-Marker), „Offen“ (ein Eintrag), „Zeitleiste · 10 Nachrichten“ als Chat mit iMessage- und E-Mail-Zeichen und „5 ältere zeigen“.
+
+### Am Rechner
+
+- **Inbox** ![Inbox am Rechner](design/inbox-rechner-b.png)
+  Drei Spalten: Seitenleiste (Inbox, Vorgänge 1, Meets, People, Suche, Setup), Inbox-Liste mit ausgewählter Karte, rechts die geöffnete Unterhaltung mit Stand-Karte und Chat.
+- **Vorgang** ![Vorgang am Rechner](design/b-rechner.png)
+  Vorgänge mit Liste „Heute dran · 1“ und rechts dem Vorgang „Dachausbau Lindenhof“ (Nächster Schritt, Stand heute, Frage an Claude, Vereinbart, Offen, Zeitleiste als Chat).
+
+### Was ein Tipp öffnet (am Rechner als Fenster in der Mitte)
+
+- **Tipp auf eine Nachricht** – Genaues Datum und „Gehört nicht dazu“. ![Tipp auf eine Nachricht](design/b-nachricht.png)
+  Der Vorgang abgedunkelt, eine Nachricht hervorgehoben, darunter das Fenster „Jonas Albrecht · iMessage / Sonntag, 20. Dezember 2026, 16:15“ mit „Gehört nicht dazu“.
+- **„10 Belege“** – Je Nachricht Claudes Zusammenfassung in einem Satz. ![Worauf sich der Stand stützt](design/a-belege.png)
+  Unteres Blatt „Worauf sich der Stand stützt“ („10 Nachrichten · Claude hat den Stand heute um 11:43 daraus geschrieben.“) mit fünf Belegen (Dienst-Zeichen, Absender, Zeit, ✦-Satz, Link „Original“) und „5 ältere zeigen“.
+- **„Original“** – Im selben Blatt, mit Rückweg. ![Original](design/a-original.png)
+  Blatt „Original“ mit Rückweg „‹ Belege“: Absender, Dienst, Zeit, Originaltext im grauen Kasten, „✦ Claude fasst zusammen: …“ und Knopf „In der Unterhaltung öffnen“.
+- **⋯ am Stand** – Ändern, Stimmt nicht, Frühere Fassungen. ![Mehr-Menü](design/a-mehr.png)
+  Menü am Stand: „Ändern“, „Stimmt nicht · zurück zu Fassung 6“, „Frühere Fassungen (6)“.
+- **„10 Belege“ am Rechner** ![Belege am Rechner](design/a-rechner-belege.png)
+  Dasselbe Blatt als Fenster in der Mitte über der abgedunkelten Rechner-Ansicht.
+
+### Zum Vergleich: der Vorgang in der App vor dem Umbau (gilt nicht)
+
+Diese beiden Bilder zeigen den überholten Stand (Stand in Spalten, viele „Beleg“-Links, Liste „Fassungen dieser Akte“, große Frage-Karte, eigener „Gehört nicht dazu“-Knopf je Nachricht). Sie sind nur der Vergleich, kein Vorbild.
+
+- Handy: ![Vorgang vor dem Umbau, Handy](design/heute-handy.png)
+- Rechner: ![Vorgang vor dem Umbau, Rechner](design/heute-rechner.png)
+
+## Regeln
+
+### Eine Karte für alles
+
+- Liste, Unterhaltung und Vorgang nutzen dieselbe Karte: links das Dienst-Zeichen, darunter das Zeichen des Bereichs, daneben Name und Datum, darunter der Text.
+- Das Neueste steht überall oben.
+
+### Chat (Unterhaltung und Vorgang)
+
+- Andere links in Weiß, du rechts in Grün.
+- In der Karte steht der Originaltext, ohne ✦.
+- Datum und Uhrzeit stehen in der Kopfzeile.
+- Das Dienst-Zeichen steht an jeder Nachricht, denn ein Vorgang kann über mehrere Dienste laufen.
+- Ein Tipp auf eine Nachricht zeigt das genaue Datum, im Vorgang auch „Gehört nicht dazu“.
+- Ältere Nachrichten sind unten mit „N ältere zeigen“ erreichbar; die Zahl der Nachrichten steht im Kopf („Unterhaltung · N Nachrichten“, „Zeitleiste · N Nachrichten“).
+
+### Inbox-Liste
+
+- Zwei Zeilen Text je Karte.
+- Höchstens ein Hinweis im Titel, der wichtigste zuerst: Fehler, Braucht dich, Frist, Termin, Vorgang, Entwurf liegt bereit.
+- Der Vorgang ist ein Link und führt in den Vorgang.
+- Ausnahme: Gehört ein Eintrag zu einem Vorgang und braucht dich, steht der Vorgang im Titel und das orange Ausrufezeichen unter dem Dienst-Zeichen.
+- Neues hat einen grünen Punkt am Datum.
+- Nur im geöffneten Eintrag: Konto, „Stimmt nicht“ und alle weiteren Hinweise.
+
+### Woher ein Text kommt
+
+- ✦ grün: von Claude geschrieben oder eingeschätzt.
+- ✦ grau: Claude hat noch nicht gelesen, bis dahin steht der Anfang der Nachricht da.
+- ⚙︎ Zahnrad: feste Regel, Claude schaut nicht hin.
+- Kein Zeichen: Original oder von dir gesetzt.
+
+### Wichtig
+
+- Grüne Kante links, ohne Wort.
+- Von dir markiert: nur die Kante.
+- Von Claude eingeschätzt: Kante und ✦ vor dem Namen.
+
+### Namen
+
+- Wen du duzt, steht mit Vornamen da. Wen du siezt oder noch nie angeschrieben hast, mit vollem Namen.
+- Du oder Sie erkennt die Inbox aus deinen eigenen Nachrichten. Ohne eigenes Zeichen gilt in Gruppen, in denen du schreibst, Du.
+- Was du bei der Person unter „Du oder Sie“ einstellst, geht immer vor.
+- Gleicher Vorname in einer Ansicht: „Ida S.“ und „Ida B.“. Titel wie „Dr.“ fallen beim Vornamen weg.
+- In People bleibt der volle Name.
+- Eigene Karten tragen den Namen „Du“.
+
+### Vorgang
+
+- „Stand“, „Am Zug“ und „Nächster Schritt“ stehen als grüne Überschrift über dem Text, nicht in einer eigenen Spalte.
+- Unter dem Stand eine leise Zeile: Claude, Uhrzeit, Zahl der Belege, ⋯.
+- Bei „Vereinbart“ und „Offen“ steht „1 Beleg“ oder „2 Belege“. Keine Fußnoten im Text.
+- „Ändern“, „Stimmt nicht“ und frühere Fassungen liegen hinter ⋯.
+- Die Frage an Claude ist eine Zeile.
+- Teile, die es neben dem Design gibt: „Unterlagen“ und „Termine“ bleiben eigene Abschnitte unter „Offen“, jeweils nur, wenn es welche gibt; „Angelegt …“ steht im ⋯-Menü oben im Vorgang.
+
+### Unterhaltung
+
+- Kopf: ‹ Inbox, Name, ⋯, darunter „Braucht dich“ und der Vorgang-Link.
+- Karte „✦ Stand heute“ mit Stand und Am Zug; Knöpfe Erledigt, Später und ⋯. „Ich warte auf Antwort“ steht im ⋯ dieser Karte (seltener Handgriff).
+- E-Mails zeigen den Betreff fett als erste Zeile des Textes, nur bei E-Mails.
+
+### Inbox: Filter
+
+- Die Filter (Dienste, Zeitraum, Reihenfolge) liegen hinter dem Filter-Knopf oben rechts; die Filterzeile über der Liste entfällt.
+
+### Karte „Heute dran“ (#576)
+
+- Oben in der Inbox steht „Heute dran · N“, laufend aktuell berechnet (nicht einmal am Morgen erzeugt), mit höchstens drei Zeilen; die Zahl im Kopf nennt alle.
+- Reihenfolge: überfällig oder Frist heute, Zusage heute, nächster Termin heute.
+- Je Zeile Titel, darunter die Herkunft, rechts die Marke („überfällig“, „bis heute“, „zugesagt“ oder die Uhrzeit) und ein Pfeil zum Beleg.
+- An vollen Tagen darunter „N weitere zeigen“ (Variante A, Entscheidung 28.12.2026): ein Tipp klappt die Karte auf alle Zeilen auf, „Weniger zeigen“ klappt sie zu. Das folgt dem Muster „3 ältere zeigen“; eine eigene Seite entfällt.
+- Ohne Anlass gibt es keine Karte. Aufbau, Rand, Farben und Marken wie in der Vorgangsliste.
+- Es entfallen: die zwei Sätze vom Morgen, die Seite „Ganzer Überblick“ und der Verweis „Zu den Vorgängen“ auf der Karte. Die Mitteilung am Morgen (#523) kommt nur, wenn etwas ansteht.
+
+### Zeichen je Bereich
+
+| Zeichen | Name | Beschreibung |
+|---|---|---|
+| Ausrufezeichen im Kreis, orange | **Braucht dich** | Ausrufezeichen. Steht als Wort im Titel, wenn dort kein Vorgang steht. |
+| Pfeil zurück, grün | **Antwort** | Pfeil zurück |
+| i im Kreis, grau | **Zur Kenntnis** | i im Kreis |
+| Punkt, grün | **Neu** | Punkt am Datum |
+| „zz“, grau | **Später** | „zz“ wie Schlummern |
+| Wecker, grün | **Wieder da** | Wecker |
+| Beleg-Bon, grau | **Meldung** | Beleg |
+| Zeitung, grau | **Rundschreiben** | Zeitung |
+| Prozentzeichen, grau | **Werbung** | Prozentzeichen |
+
+### Zeichen je Dienst
+
+| Farbe | Symbol | Dienst |
+|---|---|---|
+| Grün `#1E9E45` | weiße Sprechblase | **iMessage** |
+| Dunkeltürkis `#0B7A6B` | weißes „W“ | **WhatsApp** |
+| Blau `#3A5BD9` | weißes „S“ | **Signal** |
+| Blau `#0A66C2` | weißes „in“ | **LinkedIn** |
+| Rostbraun `#B4501E` | weißer Briefumschlag | **E-Mail** |
+
+Je Dienst ein farbiges Quadrat mit Symbol.
+
+### Was ein Tipp öffnet
+
+- **Tipp auf eine Nachricht:** genaues Datum und „Gehört nicht dazu“ (Vorgang).
+- **„10 Belege“:** das Blatt „Worauf sich der Stand stützt“ mit Claudes Zusammenfassung je Nachricht in einem Satz und dem Link „Original“.
+- **„Original“:** im selben Blatt, mit Rückweg „‹ Belege“ und dem Knopf „In der Unterhaltung öffnen“.
+- **⋯ am Stand:** Ändern, „Stimmt nicht · zurück zu Fassung N“, „Frühere Fassungen (N)“.
+- Am Handy öffnet sich das als Blatt von unten, am Rechner als Fenster in der Mitte.
+
+## Umbauschritte
+
+Je Regel der Schritt, der sie baut, und ob er gebaut ist. Stand 28.12.2026; die Spalte „Gebaut“ trägt, wer einen Schritt abschließt, nach.
+
+| Schritt | Ticket | Regeln | Gebaut |
+|---|---|---|---|
+| 1 Zeichen | #548 | Zeichen je Dienst, Zeichen je Bereich als gemeinsamer Baustein | ja |
+| 2 Eine Karte | #569 | Eine Karte für alles (Zeichen links, Name und Datum im Kopf, Text); Neuestes oben folgt mit #527, übrige Bereichszeichen der Liste mit #550 | ja, teilweise |
+| 3 Inbox-Liste | #550 | Inbox-Liste (zwei Zeilen, ein Hinweis im Titel, Vorgang als Link, Ausnahme orange !, grüner Punkt, Konto/„Stimmt nicht“ nur im Eintrag), Woher ein Text kommt (✦ grau, ⚙︎) | nein |
+| 4 Wichtig | #570 | Wichtig (nur Kante; von Claude Kante und ✦ vor dem Namen) | nein |
+| 5 Unterhaltung | #527 | Unterhaltung (Kopf, „Stand heute“, N Nachrichten, Neuestes oben, „N ältere zeigen“, Tipp zeigt Datum), Betreff fett, „Ich warte auf Antwort“ im ⋯ | nein |
+| 6 Namen | #534 | Namen (Dienst und Konnektor mit PR #554, Anzeige in der Web-App nach dem Dienst-Teil) | nein |
+| 7 Stand im Vorgang | #571 | Vorgang: grüne Überschriften, leise Zeile, ⋯-Menü; „Angelegt …“ im ⋯ | nein |
+| 8 Blätter | #572 | „Worauf sich der Stand stützt“ und „Original“ | nein |
+| 9 Vereinbart und Offen | #573 | „N Belege“ und ⋯ je Zeile; Abschnitte „Unterlagen“ und „Termine“ unter „Offen“ | nein |
+| 10 Frage an Claude | #565 | Die Frage an Claude als eine Zeile | nein |
+| 11 Zeitleiste als Chat | #574 | Chat im Vorgang aus Originalnachrichten, „Zeitleiste · N Nachrichten“, „ältere zeigen“, Tipp mit „Gehört nicht dazu“ | nein |
+| Filter | in #550 bzw. eigenem Ticket | Filter hinter dem Filter-Knopf | nein (Ticket noch zu klären) |
+| Heute dran | #576 | Karte „Heute dran“ (PR #578) | nein |
+
+Reihenfolge der Schritte: 1 → 2 → 3, 4, 5 → 6 → 7 → 8 → 9, 10 → 11. Höchstens zwei Schritte zugleich, weil alle dieselbe Datei der Web-App ändern.
+
+Nicht Teil des Umbaus: die frühere Überblick-Karte oben in der Inbox (#564, durch „Heute dran“ ersetzt), #547 (dieselbe Person je Dienst in eigener Zeile) und #462 (von Claude beendete Punkte unter „Offen“).
+
+## Verhältnis zum Bedienkonzept
+
+Das Bedienkonzept (`docs/pwa-standard.md`) gilt für alles, was dieses Dokument nicht ausdrücklich regelt. Berührungspunkte und Widersprüche:
+
+- **BED-07 Fenster und Blätter:** deckt sich mit „Was ein Tipp öffnet“ (Handy Blatt von unten, Rechner Fenster in der Mitte, nie zwei Blätter übereinander). „Original“ ersetzt deshalb das Blatt „Worauf sich der Stand stützt“ im selben Blatt, statt ein zweites zu öffnen.
+- **BED-13 Handlungen an einem Eintrag:** häufige Handlungen sichtbar, seltene hinter ⋯ – passt zu Erledigt/Später sichtbar und Ändern, „Stimmt nicht“, Frühere Fassungen hinter ⋯.
+- **BED-14 Einzelheiten:** Handy eigene Ansicht mit „Zurück“, Rechner neben der Liste – passt zu Liste, Unterhaltung und Vorgang.
+- **BED-10 Navigation:** die Leiste unten (Inbox, Vorgänge, Meets, People, Suche) und am Rechner die Seitenleiste mit Setup gelten wie dort beschrieben.
+- **Widerspruch BED-11 (Suche und Filter):** BED-11 stellt Filter „als Feld über der Liste“; dieses Dokument legt die Filter hinter einen Filter-Knopf oben rechts. Es gilt dieses Dokument (Entscheidung des Betreibers vom 28.12.2026 im Gesamtkonzept #566); die Suche über alles bleibt ein eigener Bereich nach BED-11. Die Kopie `docs/pwa-standard.md` ändert dieses Repo nicht; die Abweichung ist an henemm-infra zu melden.
+- **BED-08 Kopfzeile:** „Suche, Filter und Ansichtswahl stehen bei der Liste“ – der Filter-Knopf sitzt oben rechts an der Liste und bleibt damit im Sinne von BED-08.
+
+## Änderungsverzeichnis
+
+| Datum | Ticket | Änderung |
+|---|---|---|
+| 2026-12-28 | #566, #527, #534 | Gültiges Design festgelegt (Regeln und Bilder); Zusatzentscheidungen: Filter hinter Filter-Knopf, „Unterlagen“ und „Termine“ unter „Offen“, „Angelegt …“ im ⋯, „Ich warte auf Antwort“ im ⋯ von „Stand heute“, E-Mail-Betreff fett |
+| 2026-12-28 | #576 | Karte „Heute dran“, Variante A („N weitere zeigen“), ersetzt die Überblick-Karte vom Morgen |
+| 2026-12-28 | #580 | Zusammenführung in dieses Dokument |
