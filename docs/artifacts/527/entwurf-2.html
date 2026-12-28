@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="de"><head><meta charset="utf-8"><title>Entwurf #527 – Unterhaltung wie im Messenger</title>
+<meta name="claude:search" content="Zweiter Gestaltungsentwurf für eine Nachrichten-App: Zusammenfassung oben, darunter die neuesten Nachrichten als Sprechblasen wie im Messenger (andere links, ich rechts, Anfangsbuchstaben statt voller Namen, kurze Uhrzeiten und Tagesmarken). Handy-Bildschirme mit erfundenen Beispieldaten.">
+<meta name="viewport" content="width=device-width">
+<!-- Entwurf 2 zu #527 (PO-Wahl: A mit den Nachrichten wie in C, Messenger-Darstellung). Nur hell, alle Namen und Inhalte erfunden (Beispielmonat aus tests/beispiel.py). Farben wie inbox/oberflaeche/app.css. Heute = Mo., 28. Dez. -->
+<style>
+:root{--bg:#F2F4F0;--sf:#FFFFFF;--ink:#1A2521;--mu:#4C5752;--li:#D3D9D0;--ac:#1F6F5B;--tint:#E3EFEA;--glas:rgba(255,255,255,.74);--linie:rgba(26,37,33,.11);--schatten:0 10px 30px rgba(26,37,33,.16);
+--p1:#2F5E9E;--p2:#8A3F7A;--p3:#9A4E17}
+*{box-sizing:border-box}
+body{margin:0;padding:24px;background:#E7EAE5;font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--ink);width:1720px}
+h2{margin:0 0 6px;font-size:22px}.unter{margin:0 0 18px;color:var(--mu);font-size:15px}
+.raster{display:grid;grid-template-columns:repeat(4,390px);gap:28px 30px;align-items:start}
+.fall h3{margin:0 0 4px;font-size:16px}.fall p.u{margin:0 0 10px;color:var(--mu);font-size:14px;line-height:1.35;min-height:76px}
+.tel{position:relative;width:390px;height:844px;background:var(--bg);border-radius:30px;border:1px solid var(--li);overflow:hidden;box-shadow:var(--schatten)}
+.tel img{width:390px;display:block}
+.inhalt{position:absolute;inset:0 0 92px 0;padding:8px 16px 8px;display:flex;flex-direction:column}
+/* Kopf wie im Messenger: Zurück, Bildchen, Name, eine Zeile darunter */
+.kopfz{display:flex;align-items:center;gap:10px;margin:22px 0 12px;flex:none}
+.kopfz .zur{color:var(--ac);font-size:30px;line-height:1;font-weight:400;width:22px}
+.av{flex:none;display:inline-flex;align-items:center;justify-content:center;border-radius:50%;font-weight:700;letter-spacing:.2px}
+.av.g{width:40px;height:40px;font-size:15px;background:var(--tint);color:var(--ac)}
+.av.k{width:28px;height:28px;font-size:11px}
+.kopfz .nm{font-size:19px;font-weight:700;line-height:1.2;text-decoration:underline;text-underline-offset:3px;text-decoration-thickness:1px}
+.kopfz .nm.ohne{text-decoration:none}
+.kopfz .mt{font-size:13px;color:var(--mu);line-height:1.3}
+/* Karte wie Möglichkeit A */
+.karte{flex:none;background:var(--sf);border:1px solid var(--li);border-radius:16px;padding:11px 14px;margin:0 0 8px}
+.karte .kopf{color:var(--ac);font-weight:700;margin:0 0 3px;font-size:15px}
+.karte .lead{font-weight:600;margin:0 0 6px;font-size:15px;line-height:1.35}
+.karte dl{display:grid;grid-template-columns:max-content 1fr;gap:1px 12px;margin:0 0 6px;font-size:15px;line-height:1.35}
+.karte dt{color:var(--mu)}.karte dd{margin:0}
+.karte .warum{font-size:13px;color:var(--mu);margin:0 0 8px;line-height:1.35}
+.st{color:var(--ac);font-weight:700}
+.kn{display:flex;gap:8px;flex-wrap:wrap}
+.kn span{display:inline-flex;align-items:center;min-height:40px;padding:0 14px;border:1px solid var(--li);border-radius:12px;color:var(--ac);font-weight:600;font-size:15px;background:var(--sf)}
+.kn span.mehr{padding:0 12px;font-size:18px;letter-spacing:1px}
+/* Verlauf: unten verankert wie im Messenger, die neueste Nachricht steht direkt über der Leiste */
+.verlauf{flex:1;min-height:0;display:flex;flex-direction:column;justify-content:flex-end;overflow:hidden}
+.verlauf.oben{justify-content:flex-start}
+.falte{flex:none;display:flex;align-items:center;gap:6px;min-height:44px;padding:0 12px;margin:0 0 auto;border:1px dashed var(--li);border-radius:12px;color:var(--ac);font-weight:600;font-size:14px}
+.verlauf.oben .falte{margin-bottom:4px}
+.falte small{color:var(--mu);font-weight:400}
+.tag{align-self:center;margin:10px 0 6px;padding:1px 10px;border-radius:10px;background:rgba(26,37,33,.07);font-size:12px;font-weight:600;color:var(--mu)}
+.neu{display:flex;align-items:center;gap:8px;margin:8px 0 6px;color:var(--ac);font-size:12px;font-weight:700}
+.neu::before,.neu::after{content:"";flex:1;height:1px;background:var(--ac);opacity:.45}
+.faden{align-self:stretch;margin:10px 0 6px;font-size:12px;color:var(--mu);text-align:center}
+.faden b{color:var(--ink);font-weight:600}
+/* Sprechblasen */
+.z{display:flex;align-items:flex-end;gap:6px;margin-top:2px}
+.z.start{margin-top:8px}
+.z.ich{justify-content:flex-end}
+.z .platz{width:28px;flex:none}
+.b{max-width:78%;padding:6px 10px 5px 11px;background:var(--sf);border-radius:18px;font-size:15px;line-height:1.33;box-shadow:0 1px 1.5px rgba(26,37,33,.14)}
+.z.ich .b{background:var(--tint);box-shadow:0 0 0 1px #CFE2D9}
+.z:not(.ich) .b.mitte,.z:not(.ich) .b.oberes{border-bottom-left-radius:6px}
+.z:not(.ich) .b.mitte,.z:not(.ich) .b.unteres{border-top-left-radius:6px}
+.z.ich .b.mitte,.z.ich .b.oberes{border-bottom-right-radius:6px}
+.z.ich .b.mitte,.z.ich .b.unteres{border-top-right-radius:6px}
+.b .wer{display:block;font-size:13px;font-weight:700;line-height:1.3;margin-bottom:1px}
+.b .zt{float:right;margin:5px 0 -3px 10px;font-size:11.5px;color:var(--mu);white-space:nowrap}
+.b .zt .bel{color:var(--ac);font-weight:700;margin-right:3px}
+.b .anh{display:block;margin-top:4px;font-size:13px;color:var(--mu)}
+.kz{display:inline-flex;align-items:center;justify-content:center;min-width:15px;height:14px;padding:0 2px;margin-right:4px;font-size:9px;font-weight:700;color:var(--ac);background:var(--tint);border-radius:4px;vertical-align:1px}
+.z.ich .kz{background:var(--sf)}
+.c1{color:var(--p1)}.c2{color:var(--p2)}.c3{color:var(--p3)}
+.av.c1{background:#E2E9F4}.av.c2{background:#F1E4EE}.av.c3{background:#F5E8DD}
+/* Tipp auf eine Nachricht */
+.b.gewaehlt{box-shadow:0 0 0 2px var(--ac);position:relative;z-index:4}
+.menue{align-self:flex-start;margin:6px 0 0 34px;background:var(--sf);border:1px solid var(--li);border-radius:14px;box-shadow:var(--schatten);font-size:15px;min-width:250px;overflow:hidden}
+.menue div{padding:10px 14px;border-top:1px solid var(--li)}.menue div:first-child{border-top:0}
+.menue .info{color:var(--mu);font-size:13px;line-height:1.4}
+.menue .ak{color:var(--ac);font-weight:600}
+.menue.schwebt{position:absolute;left:16px;top:470px;margin:0;z-index:3}
+.schleier{position:absolute;inset:0;background:rgba(26,37,33,.18);z-index:2}
+.nav{position:absolute;left:10px;right:10px;bottom:16px;height:62px;border-radius:31px;background:var(--glas);backdrop-filter:blur(8px);border:1px solid var(--linie);display:flex;justify-content:space-around;align-items:center;color:var(--mu);font-size:12px;box-shadow:var(--schatten)}
+.nav i{font-style:normal}.nav .an{color:var(--ac);font-weight:700}
+.regel{background:var(--sf);border:1px solid var(--li);border-radius:16px;padding:14px 16px;font-size:14.5px;line-height:1.45}
+.regel p{margin:0 0 9px}.regel p:last-child{margin:0}
+</style></head><body>
+<h2>#527 Entwurf 2 – Zusammenfassung oben, Nachrichten wie im Messenger</h2>
+<p class="unter">Deine Wahl: Möglichkeit A mit den Nachrichten wie in C. Nur hell, alle Namen und Inhalte erfunden, heute ist Montag, 28. Dezember. Jeder Rahmen ist genau ein Handy-Bildschirm beim Öffnen.</p>
+<div class="raster">
+
+<!-- ============ Heute: Jonas ============ -->
+<div class="fall"><h3>Heute – Jonas</h3><p class="u">Die neueste Nachricht steht rund fünf Bildschirme tiefer. Jede Nachricht trägt den vollen Namen, „Original zeigen“ und das volle Datum.</p>
+<div class="tel"><img src="heute-jonas-handy.png" alt="Heute: Unterhaltung mit Jonas Albrecht beim Öffnen"></div></div>
+
+<!-- ============ Neu: Jonas ============ -->
+<div class="fall"><h3>Neu – Jonas (Empfehlung)</h3><p class="u">Oben die Einschätzung, darunter füllen die neuesten Nachrichten den Rest des Bildschirms von unten her, wie im Messenger. Jonas links, du rechts. Kein Name in der Blase, nur Uhrzeit und Kanal; der Tag steht einmal als Marke.</p>
+<div class="tel"><div class="inhalt">
+<div class="kopfz"><span class="zur">‹</span><span class="av g">JA</span><span><span class="nm">Jonas Albrecht</span><br><span class="mt">WhatsApp, E-Mail, LinkedIn · persönlich</span></span></div>
+<div class="karte"><p class="kopf">✦ Claude: wartet auf dich</p>
+<p class="lead">Jonas braucht bis morgen Mittag zwei Entscheidungen zum Dach, sonst rutscht die Bestellung hinter die Feiertage.</p>
+<dl><dt>Frage</dt><dd>Dachüberstand 60 oder 80 cm?</dd><dt>Frage</dt><dd>Rinne in Zink oder Kupfer?</dd><dt>Frist</dt><dd>bis Di., 29.12., Mittag</dd></dl>
+<p class="warum">Warum: zwei offene Fragen an dich mit Frist. <span class="st">✦</span> zeigt, worauf sich Claude stützt.</p>
+<div class="kn"><span>Erledigt</span><span>Später</span><span class="mehr">⋯</span></div></div>
+<div class="verlauf">
+<div class="falte">▸ 18 frühere Nachrichten</div>
+<div class="neu">Neu · Heute</div>
+<div class="z"><div class="b oberes">Kurze Frage zum Dachüberstand: 60 oder 80 cm? Im Angebot stehen 60, auf dem Plan 80.<span class="zt"><span class="bel">✦</span><span class="kz">W</span>08:15</span></div></div>
+<div class="z"><div class="b mitte">Davon hängt ab, wie viele Sparren wir noch bestellen müssen.<span class="zt"><span class="kz">W</span>08:16</span></div></div>
+<div class="z"><div class="b mitte">Und brauchen Sie die Rinne in Zink oder Kupfer? Kupfer hätte drei Wochen Lieferzeit.<span class="zt"><span class="bel">✦</span><span class="kz">W</span>08:30</span></div></div>
+<div class="z"><div class="b unteres">Wenn ich bis morgen Mittag Bescheid habe, schaffen wir die Bestellung noch vor den Feiertagen.<span class="zt"><span class="bel">✦</span><span class="kz">W</span>10:05</span></div></div>
+</div></div><div class="nav"><i class="an">Inbox</i><i>Vorgänge</i><i>Meets</i><i>People</i><i>Suche</i></div></div></div>
+
+<!-- ============ Heute: Gruppe ============ -->
+<div class="fall"><h3>Heute – Gruppe</h3><p class="u">Familie Sommer: Idas Frage an dich (07:50) steht gut drei Bildschirme tiefer.</p>
+<div class="tel"><img src="heute-gruppe-handy.png" alt="Heute: Gruppe Familie Sommer beim Öffnen"></div></div>
+
+<!-- ============ Neu: Gruppe ============ -->
+<div class="fall"><h3>Neu – Gruppe (Empfehlung)</h3><p class="u">Bildchen mit Anfangsbuchstaben und Vorname in fester Farbe, wie bei iMessage, Signal und Telegram. Passt nicht alles Neue hin, sagt die Faltzeile, wie viel Neues noch darin steckt.</p>
+<div class="tel"><div class="inhalt">
+<div class="kopfz"><span class="zur">‹</span><span class="av g">FS</span><span><span class="nm ohne">Familie Sommer</span><br><span class="mt">Ida, Renate, Wolfgang · WhatsApp-Gruppe</span></span></div>
+<div class="karte"><p class="kopf">✦ Claude: wartet auf dich</p>
+<p class="lead">Essen am 25. jetzt um 17 Uhr; Ida fragt, ob du das schaffst und Sahne mitbringst.</p>
+<dl><dt>Frage</dt><dd>Schaffst du 17 Uhr?</dd><dt>Bitte</dt><dd>Sahne mitbringen</dd></dl>
+<div class="kn"><span>Erledigt</span><span>Später</span><span class="mehr">⋯</span></div></div>
+<div class="verlauf">
+<div class="falte">▸ 12 frühere Nachrichten <small>davon 4 neu</small></div>
+<div class="tag">Gestern</div>
+<div class="z start"><span class="av k c3">RS</span><div class="b"><span class="wer c3">Renate</span>Wer holt Oma ab?<span class="zt">12:40</span></div></div>
+<div class="z start"><span class="av k c1">WS</span><div class="b"><span class="wer c1">Wolfgang</span>Ich, um 15 Uhr.<span class="zt">12:55</span></div></div>
+<div class="z start"><span class="av k c2">IS</span><div class="b"><span class="wer c2">Ida</span>Wie lange bleibt ihr?<span class="zt">20:15</span></div></div>
+<div class="tag">Heute</div>
+<div class="z start"><span class="av k c3">RS</span><div class="b"><span class="wer c3">Renate</span>Neuer Plan: Essen um 17 statt 18 Uhr, Oma wird früh müde.<span class="zt"><span class="bel">✦</span>07:45</span></div></div>
+<div class="z start"><span class="av k c2">IS</span><div class="b"><span class="wer c2">Ida</span>Robin, schaffst du 17 Uhr? Und kannst du noch Sahne mitbringen?<span class="zt"><span class="bel">✦</span>07:50</span></div></div>
+</div></div><div class="nav"><i class="an">Inbox</i><i>Vorgänge</i><i>Meets</i><i>People</i><i>Suche</i></div></div></div>
+
+<!-- ============ Zeile 2 ============ -->
+<div class="fall"><h3>Neu – nach Tipp auf die Faltzeile</h3><p class="u">Die früheren Nachrichten klappen an Ort und Stelle auf. Tagesmarken statt Datum an jeder Nachricht; Mail-Fäden behalten ihre Betreffzeile, Anhänge stehen in der Blase.</p>
+<div class="tel"><div class="inhalt">
+<div class="kopfz"><span class="zur">‹</span><span class="av g">JA</span><span><span class="nm">Jonas Albrecht</span><br><span class="mt">WhatsApp, E-Mail, LinkedIn · persönlich</span></span></div>
+<div class="karte"><p class="kopf">✦ Claude: wartet auf dich</p>
+<p class="lead">Jonas braucht bis morgen Mittag zwei Entscheidungen zum Dach, sonst rutscht die Bestellung hinter die Feiertage.</p>
+<div class="kn"><span>Erledigt</span><span>Später</span><span class="mehr">⋯</span></div></div>
+<div class="verlauf oben">
+<div class="falte">▾ Frühere ausblenden</div>
+<div class="tag">30. Nov.</div>
+<div class="z"><div class="b">danke für das Gespräch auf der Holzbau-Tagung.<span class="zt"><span class="kz">in</span>10:15</span></div></div>
+<div class="z ich start"><div class="b">Sehr gern, ich bin gespannt.<span class="zt"><span class="kz">in</span>12:02</span></div></div>
+<div class="tag">1. Dez.</div>
+<div class="faden">✉ <b>Angebot Dachstuhl Lindenhof</b> · mit Mehmet Yilmaz</div>
+<div class="z"><div class="b">anbei unser Angebot für den Dachstuhl am Lindenhof.<span class="anh">📎 Angebot-Lindenhof.pdf</span><span class="zt"><span class="kz">@</span>09:05</span></div></div>
+<div class="z ich start"><div class="b">danke, ich sehe mir das Angebot bis Mittwoch an.<span class="zt"><span class="kz">@</span>16:30</span></div></div>
+<div class="tag">3. Dez.</div>
+<div class="z"><div class="b oberes">Passt.<span class="zt"><span class="kz">@</span>11:15</span></div></div>
+<div class="faden">✉ <b>Einladung: Baubesprechung Lindenhof</b> · mit Mehmet Yilmaz</div>
+<div class="z"><div class="b">Baubesprechung Lindenhof<span class="anh">📎 einladung.ics</span><span class="zt"><span class="kz">@</span>11:20</span></div></div>
+<div class="tag">10. Dez.</div>
+<div class="z"><div class="b">Stehe im Stau, bin 10 Minuten später am Lindenhof.<span class="zt"><span class="kz">W</span>13:48</span></div></div>
+</div></div><div class="nav"><i class="an">Inbox</i><i>Vorgänge</i><i>Meets</i><i>People</i><i>Suche</i></div></div></div>
+
+<div class="fall"><h3>Neu – Tipp auf eine Nachricht</h3><p class="u">„Original zeigen“ steht nicht mehr unter jeder Nachricht. Ein Tipp auf die Blase zeigt es, zusammen mit vollem Datum, Kanal und Absender.</p>
+<div class="tel"><div class="inhalt">
+<div class="kopfz"><span class="zur">‹</span><span class="av g">JA</span><span><span class="nm">Jonas Albrecht</span><br><span class="mt">WhatsApp, E-Mail, LinkedIn · persönlich</span></span></div>
+<div class="karte"><p class="kopf">✦ Claude: wartet auf dich</p>
+<p class="lead">Jonas braucht bis morgen Mittag zwei Entscheidungen zum Dach, sonst rutscht die Bestellung hinter die Feiertage.</p>
+<dl><dt>Frage</dt><dd>Dachüberstand 60 oder 80 cm?</dd><dt>Frage</dt><dd>Rinne in Zink oder Kupfer?</dd><dt>Frist</dt><dd>bis Di., 29.12., Mittag</dd></dl>
+<p class="warum">Warum: zwei offene Fragen an dich mit Frist. <span class="st">✦</span> zeigt, worauf sich Claude stützt.</p>
+<div class="kn"><span>Erledigt</span><span>Später</span><span class="mehr">⋯</span></div></div>
+<div class="verlauf">
+<div class="falte">▸ 18 frühere Nachrichten</div>
+<div class="neu">Neu · Heute</div>
+<div class="z"><div class="b oberes">Kurze Frage zum Dachüberstand: 60 oder 80 cm? Im Angebot stehen 60, auf dem Plan 80.<span class="zt"><span class="bel">✦</span><span class="kz">W</span>08:15</span></div></div>
+<div class="z"><div class="b mitte">Davon hängt ab, wie viele Sparren wir noch bestellen müssen.<span class="zt"><span class="kz">W</span>08:16</span></div></div>
+<div class="z"><div class="b mitte gewaehlt">Und brauchen Sie die Rinne in Zink oder Kupfer? Kupfer hätte drei Wochen Lieferzeit.<span class="zt"><span class="bel">✦</span><span class="kz">W</span>08:30</span></div></div>
+<div class="z"><div class="b unteres">Wenn ich bis morgen Mittag Bescheid habe, schaffen wir die Bestellung noch vor den Feiertagen.<span class="zt"><span class="bel">✦</span><span class="kz">W</span>10:05</span></div></div>
+</div></div><div class="schleier"></div><div class="menue schwebt"><div class="info">Jonas Albrecht · WhatsApp<br>Montag, 28. Dezember 2026, 08:30</div><div class="ak">Original zeigen</div></div><div class="nav"><i class="an">Inbox</i><i>Vorgänge</i><i>Meets</i><i>People</i><i>Suche</i></div></div></div>
+
+<div class="fall"><h3>Andere Möglichkeit – Gruppe nur mit Vornamen</h3><p class="u">Wie bei WhatsApp: kein Bildchen, nur der Vorname in Farbe über jeder Blase. Spart in der Breite Platz, Absender sind beim schnellen Überfliegen aber schwerer zu unterscheiden.</p>
+<div class="tel"><div class="inhalt">
+<div class="kopfz"><span class="zur">‹</span><span class="av g">FS</span><span><span class="nm ohne">Familie Sommer</span><br><span class="mt">Ida, Renate, Wolfgang · WhatsApp-Gruppe</span></span></div>
+<div class="karte"><p class="kopf">✦ Claude: wartet auf dich</p>
+<p class="lead">Essen am 25. jetzt um 17 Uhr; Ida fragt, ob du das schaffst und Sahne mitbringst.</p>
+<dl><dt>Frage</dt><dd>Schaffst du 17 Uhr?</dd><dt>Bitte</dt><dd>Sahne mitbringen</dd></dl>
+<div class="kn"><span>Erledigt</span><span>Später</span><span class="mehr">⋯</span></div></div>
+<div class="verlauf">
+<div class="falte">▸ 12 frühere Nachrichten <small>davon 4 neu</small></div>
+<div class="tag">Gestern</div>
+<div class="z start"><div class="b"><span class="wer c3">Renate</span>Wer holt Oma ab?<span class="zt">12:40</span></div></div>
+<div class="z start"><div class="b"><span class="wer c1">Wolfgang</span>Ich, um 15 Uhr.<span class="zt">12:55</span></div></div>
+<div class="z start"><div class="b"><span class="wer c2">Ida</span>Wie lange bleibt ihr?<span class="zt">20:15</span></div></div>
+<div class="tag">Heute</div>
+<div class="z start"><div class="b"><span class="wer c3">Renate</span>Neuer Plan: Essen um 17 statt 18 Uhr, Oma wird früh müde.<span class="zt"><span class="bel">✦</span>07:45</span></div></div>
+<div class="z start"><div class="b"><span class="wer c2">Ida</span>Robin, schaffst du 17 Uhr? Und kannst du noch Sahne mitbringen?<span class="zt"><span class="bel">✦</span>07:50</span></div></div>
+</div></div><div class="nav"><i class="an">Inbox</i><i>Vorgänge</i><i>Meets</i><i>People</i><i>Suche</i></div></div></div>
+
+<div class="fall"><h3>Regeln</h3><p class="u">Nach fester Regel, ohne Sprachmodell und ohne neue Speicherung:</p>
+<div class="regel">
+<p><b>Seiten:</b> deine Nachrichten rechts in Grün, alle anderen links in Weiß.</p>
+<p><b>Namen:</b> zu zweit keiner in der Blase (er steht oben). In Gruppen der Vorname in fester Farbe je Person über der ersten Blase einer Folge, das Bildchen mit Anfangsbuchstaben neben der letzten.</p>
+<p><b>Folgen:</b> schreibt dieselbe Person mehrmals innerhalb von zehn Minuten, rücken die Blasen eng zusammen.</p>
+<p><b>Zeit:</b> in der Blase nur die Uhrzeit. Der Tag steht einmal als Marke: Heute, Gestern, Wochentag in der letzten Woche, sonst „30. Nov.“, aus anderen Jahren mit Jahr.</p>
+<p><b>Kanal:</b> das kleine Zeichen (W, @, in) nur, wenn die Unterhaltung mehr als einen Kanal hat.</p>
+<p><b>Wie viel offen steht:</b> von der neuesten Nachricht rückwärts so viele, wie unter die Karte passen. „Neu“ beginnt nach deiner letzten eigenen Nachricht; passt Neues nicht mehr hin, sagt die Faltzeile „davon N neu“.</p>
+<p><b>Am Rechner</b> gilt dasselbe in der rechten Spalte.</p></div></div>
+
+</div></body></html>
