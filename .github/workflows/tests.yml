@@ -21,8 +21,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        teil: [6]
-        kopie: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20]
+        teil: [1, 2, 3, 4, 5, 6]
+        kopie: [1, 2, 3, 4, 5, 6]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -46,9 +46,7 @@ jobs:
       # Die Systempakete liegen nicht im Zwischenspeicher und werden je Lauf neu installiert.
       - if: steps.browser.outputs.cache-hit == 'true'
         run: python -m playwright install-deps chromium firefox webkit
-      - run: |
-          for i in 1 2 3 4; do (timeout 240 sh -c 'while :; do :; done' &) ; done
-          python -m pytest -q -rs tests/test_oberflaeche_einstellungen.py -k firefox --count 1 || python -m pytest -q -rs tests/test_oberflaeche_einstellungen.py -k firefox
+      - run: python -m pytest -q -rs --teil ${{ matrix.teil }}/6
   # Pflichtprüfung des Branch-Schutzes: grün nur, wenn alle Teile grün sind (auch ein abgebrochener oder übersprungener
   # Teil lässt sie rot werden).
   tests:
