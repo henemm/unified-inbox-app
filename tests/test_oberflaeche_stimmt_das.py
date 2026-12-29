@@ -76,7 +76,8 @@ async def test_kasten_ueber_dem_text_und_tipp_oeffnet_bearbeiten_an_der_stelle(d
         await s.locator(PUNKT).nth(1).click()
         await karte.locator("textarea").wait_for()
         assert await s.locator(KASTEN).inner_text() == f"{t('web.antwort.stimmt_das')}\n{OHNE_STELLE}"
-        assert await auswahl(s) == {"start": 0, "ende": 0, "richtung": "none", "fokus": True}
+        a = await auswahl(s)  # die Richtung eines leeren Bereichs meldet jeder Browser anders
+        assert (a["start"], a["ende"], a["fokus"]) == (0, 0, True), a
         await karte.get_by_role("button", name=t("web.antwort.abbrechen")).click()
 
         # „Bearbeiten“ ohne Punkt: kein Kasten über dem Feld
