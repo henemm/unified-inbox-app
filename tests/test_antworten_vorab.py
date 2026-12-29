@@ -64,9 +64,9 @@ def test_einzellauf_darf_entwerfen_der_sammellauf_nicht():
 
 # ---- Browser -------------------------------------------------------------------------------------------------------------
 
-def _vorbereiten(speicher, **mehr):
+def _vorbereiten(speicher, antwort=None, **mehr):
     ziel = MAIL  # eine Mail: nur dort gibt es „Entwurf prüfen und senden“; Chats haben „Kopieren“ (#350)
-    bewerten(speicher, ziel, "antwort_auf_dich", antwort=ANTWORT, **mehr)
+    bewerten(speicher, ziel, "antwort_auf_dich", antwort=antwort or ANTWORT, **mehr)
     nachricht = _neueste_eingehende(speicher, ziel)
     speicher.entwurf_anlegen(nachricht, ENTWURF, "claude", ["Gemeint ist Donnerstag."], [nachricht])
     return ziel
@@ -76,11 +76,11 @@ def _vorbereiten(speicher, **mehr):
 @pytest.mark.parametrize("groesse", [HANDY, RECHNER])
 async def test_entwurf_steht_in_der_karte_und_die_zeile_hat_die_marke(dienst, monat, browser, groesse):
     speicher, _ = monat
-    ziel = _vorbereiten(speicher)
+    ziel = _vorbereiten(speicher, antwort={**ANTWORT, "am_zug": "niemand"})  # #550: wer dran ist, zeigt „Braucht dich“ statt des Entwurfs
     async with seite(dienst, browser, groesse, angemeldet=True, pfad="/#/eingang") as s:
         await eingang_offen(s)
         zeile = s.locator(f'.bereiche li[data-unterhaltung="{speicher.verlauf_vertreter(ziel)}"]')  # eine Zeile je Verlauf (#382)
-        assert t("web.marke.entwurf_bereit") in await zeile.inner_text()
+        assert await zeile.locator(".hinweis[data-hinweis='entwurf']").inner_text() == t("web.marke.entwurf_bereit")
         await s.goto(f"{s.url.split('#')[0]}#/unterhaltung/{ziel}")
         karte = s.locator("section.bewertung")
         await karte.locator(".entwurf-platz .entwurf").wait_for()
