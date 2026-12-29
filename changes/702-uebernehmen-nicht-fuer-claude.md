@@ -1,0 +1,1 @@
+Übernehmen eines Vorschlags von Claude bei einer Person, die inzwischen auf „Nicht für Claude“ steht, zeigt jetzt einen verständlichen Satz statt „unbekannt“ (#702, zu #678). Die Grenze bleibt: übernommen wird nichts, verwerfen geht.

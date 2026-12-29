@@ -54,6 +54,7 @@ TEXTE = {
     "verlauf.nachschlagen_bestaetigt": "lookup confirmed",
     "verlauf.nachschlagen_verworfen": "lookup rejected (wrong person)",
     "fehler.hinweis_geaendert": "This has changed in the meantime. Please reload the page.",
+    "fehler.hinweis_nicht_fuer_claude": "This person is set to “Not for Claude”. Claude’s suggestion can no longer be accepted, but you can dismiss it.",
     "fehler.konflikt": "The file has changed in the meantime. Please reload the page.",
     "fehler.unbekannt": "This does not exist (any more).",
     "fehler.anmeldung": "Please sign in first.",

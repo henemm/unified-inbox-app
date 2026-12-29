@@ -323,3 +323,20 @@ def test_auftraege_verlangen_eine_stelle_je_aussage():
     assert "genau an eine Stelle" in eingang.ANWEISUNG_HINWEIS and "oder in mehrere davon" not in eingang.ANWEISUNG_HINWEIS
     for auftrag in (eingang.ANWEISUNG, eingang.ANWEISUNG_PFLEGE, eingang.ANWEISUNG_HINWEIS):
         assert "Woher der Betreiber die Person kennt, steht nie in der Akte" in auftrag
+
+
+def test_uebernehmen_nach_nicht_fuer_claude_wird_abgelehnt_mit_eigenem_grund_und_verwerfen_geht(welt):
+    """#702: Der Vorschlag stand schon da, dann kam „Nicht für Claude“: Übernehmen bleibt verboten, aber mit eigener Meldung, nicht „unbekannt“."""
+    speicher, _, p, _ = welt
+    h = speicher.hinweis_geben(p, TEXT)["id"]
+    speicher.hinweis_vorschlagen(h, "woher", p, "Vom Nachbarschaftsfest 2025.", [])
+    speicher.hinweis_antworten(h, "Ich schlage vor, das ins Woher zu schreiben.")
+    speicher.hinweis_lauf(h, True, "2027-01-10T10:00:00Z")
+    vorher = speicher.person(p)["woher"]
+    speicher.person_aendern(p, {"nicht_fuer_claude": True})
+    with pytest.raises(Fehler) as e:
+        speicher.hinweis_uebernehmen(h)
+    assert e.value.code == "hinweis_nicht_fuer_claude"
+    assert speicher.person(p)["woher"] == vorher
+    speicher.hinweis_verwerfen(h)
+    assert speicher.person(p)["hinweis"]["entscheidung"] == "verworfen"
