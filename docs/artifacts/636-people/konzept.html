@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>People neu ordnen</title>
+<meta name="claude:search" content="Konzeptseite für die Seite People einer Inbox-Web-App: Zweck, der heutige Bildschirm und zwei Entwürfe als Handy-Bildschirme nebeneinander, mit Folgen und einer Empfehlung. Ein Gestaltungsentwurf wie ein Design-Review mit erfundenen Beispielpersonen.">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#F2F4F0,#121815);--sf:light-dark(#fff,#1B2420);--ink:light-dark(#1A2521,#E6ECE8);--mu:light-dark(#4C5752,#A9B5AF);--ac:light-dark(#1F6F5B,#6CCBAE);--li:light-dark(rgba(26,37,33,.12),rgba(231,238,234,.14));--hl:light-dark(#E3EFE9,#1E3129)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(28px,4vw,56px);padding-inline:max(5vw,16px)}
+.in{max-width:1180px;margin:0 auto}
+h1{font-size:clamp(32px,5vw,48px);line-height:1.05;margin:0 0 14px}
+h2{font-size:clamp(24px,3vw,32px);line-height:1.15;margin:0 0 10px}
+h3{font-size:19px;margin:0 0 6px}
+p{max-width:68ch;margin:0 0 12px}
+.mu{color:var(--mu)}.klein{font-size:14px;color:var(--mu)}
+.kopf{background:var(--ac);color:#fff}
+.kopf .mu{color:rgba(255,255,255,.85)}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]) .kopf{color:#0d1a15}:root:not([data-theme=light]) .kopf .mu{color:rgba(13,26,21,.8)}}
+:root[data-theme=dark] .kopf{color:#0d1a15}:root[data-theme=dark] .kopf .mu{color:rgba(13,26,21,.8)}
+.reihe{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:24px;align-items:start;margin-top:20px}
+figure{margin:0}
+figure img{display:block;width:100%;max-width:320px;border-radius:28px;border:1px solid var(--li);box-shadow:0 8px 28px rgba(0,0,0,.08);background:#fff}
+figcaption{margin-top:10px;font-size:15px;color:var(--mu);max-width:320px}
+figcaption b{color:var(--ink)}
+.karte{background:var(--sf);border:1px solid var(--li);border-radius:18px;padding:18px 20px}
+.zwei{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:18px;margin-top:16px}
+ul{margin:6px 0 0;padding-left:20px}li{margin:4px 0}
+.marke{display:inline-block;font-size:14px;font-weight:700;padding:3px 10px;border-radius:99px;background:var(--hl);color:var(--ac);margin-bottom:10px}
+.wahl{border:2px solid var(--ac)}
+.text{font-family:ui-monospace,Menlo,monospace;font-size:15px;background:var(--hl);padding:2px 6px;border-radius:6px}
+nav.scroll{display:flex;gap:18px;overflow-x:auto;padding-block:10px;font-size:15px}
+nav a{color:var(--ac);font-weight:600;text-decoration:none;white-space:nowrap}
+.hell{background:var(--sf)}
+</style>
+</head>
+<body>
+<header class="band kopf"><div class="in">
+<h1>People wird wieder ein Adressbuch</h1>
+<p class="mu">Empfehlung: Entwurf A. Unter der Suche stehen sofort die Personen. Alles zum Prüfen und Rückgängigmachen von Zuordnungen liegt hinter einer einzigen Zeile „Zuordnungen prüfen“ in einer eigenen Ansicht.</p>
+<p class="mu">Du entscheidest: A, B oder etwas anderes. Gebaut wird erst nach deiner Wahl.</p>
+</div></header>
+
+<div class="band" style="padding-block:6px"><div class="in"><nav class="scroll">
+<a href="#zweck">Wozu die Seite da ist</a><a href="#heute">Heute</a><a href="#a">Entwurf A</a><a href="#b">Entwurf B</a><a href="#folgen">Folgen im Vergleich</a><a href="#texte">Neue Texte</a>
+</nav></div></div>
+
+<section class="band" id="zweck"><div class="in">
+<h2>Wozu People da ist</h2>
+<p>Du suchst eine Person und siehst alles über sie: über welche Wege sie dir schreibt, eure Unterhaltungen, deine Notizen und was noch offen ist. Nebenbei korrigierst du, wenn Claude zwei Kontakte falsch oder gar nicht zusammengelegt hat.</p>
+<p>Das Nachschlagen ist die Hauptsache, das Aufräumen die Nebensache. Die Frage „Dieselbe Person?“ steht seit Kurzem ohnehin schon im geöffneten Eintrag der Inbox, genau dort, wo die Nachricht der Person liegt. Auf People darf sie deshalb nach hinten rücken.</p>
+</div></section>
+
+<section class="band hell" id="heute"><div class="in">
+<h2>Heute: das Aufräumen verdeckt die Personen</h2>
+<p>Beim Öffnen sieht man zwei große Fragekarten und keine einzige Person. Darunter folgen die Liste „Zusammengeführt · letzte 14 Tage“ und „Von Claude als verschieden eingestuft“, erst dann „Alle“. Nach einer großen Zusammenführung wie am 27.12. (122 Personen) muss man weit nach unten, bevor das Adressbuch anfängt.</p>
+<div class="reihe">
+<figure><img src="heute.png" alt="Heute: erster Bildschirm von People mit zwei Fragekarten"><figcaption><b>Erster Bildschirm heute.</b> Nur die Fragen „Dieselbe Person?“, keine Person zu sehen.</figcaption></figure>
+<figure><img src="heute-ganz.png" alt="Heute: die ganze Seite People, lang"><figcaption><b>Die ganze Seite heute.</b> Erst ganz unten beginnt „Alle“.</figcaption></figure>
+</div>
+<p class="klein" style="margin-top:16px">Alle Namen, Adressen und Nummern sind erfunden. Die Bilder stammen aus der echten App; die Entwürfe sind daraus umgestellt.</p>
+</div></section>
+
+<section class="band" id="a"><div class="in">
+<span class="marke">Empfehlung</span>
+<h2>Entwurf A: Personen zuerst, Aufräumen in eigener Ansicht</h2>
+<p>Unter der Suche eine Zeile „Zuordnungen prüfen“ mit der Zahl offener Fragen, danach sofort die Personen. Ein Tipp auf die Zeile öffnet die Ansicht „Zuordnungen“ mit Zurück zu People. Dort stehen die drei Teile von heute unverändert: die offenen Fragen, „Zusammengeführt · letzte 14 Tage“ mit Rückgängig, und „Von Claude als verschieden eingestuft“. So machen es auch die Adressbücher von Apple („Duplikate gefunden“) und Google („Zusammenführen und korrigieren“).</p>
+<div class="reihe">
+<figure><img src="a-people.png" alt="Entwurf A: People mit Zeile Zuordnungen prüfen und direkt danach die Personen"><figcaption><b>People.</b> Eine Zeile oben, die grüne 2 zählt nur offene Fragen. Danach das Adressbuch.</figcaption></figure>
+<figure><img src="a-zuordnungen.png" alt="Entwurf A: eigene Ansicht Zuordnungen mit den Fragekarten"><figcaption><b>Nach dem Tipp: Zuordnungen.</b> Fragen, Zusammengeführtes und „verschieden“, wie heute, mit ‹ People zurück.</figcaption></figure>
+</div>
+<div class="zwei">
+<div class="karte"><h3>Was sich ändert</h3><ul>
+<li>Die Personen stehen auf dem ersten Bildschirm.</li>
+<li>Die Überschrift „Alle“ entfällt, weil die Liste allein steht.</li>
+<li>Ohne offene Fragen bleibt die Zeile ohne grüne Zahl. Gibt es nichts zu prüfen und nichts zurückzunehmen, verschwindet sie ganz.</li>
+</ul></div>
+<div class="karte"><h3>Was bleibt</h3><ul>
+<li>Die Personenzeile: Name, wann zuletzt, über welche Wege.</li>
+<li>Fragekarten, Rückgängig und „Doch dieselbe Person“ funktionieren wie heute, nur an anderer Stelle.</li>
+<li>Die Frage im geöffneten Eintrag der Inbox bleibt.</li>
+</ul></div>
+</div>
+</div></section>
+
+<section class="band hell" id="b"><div class="in">
+<span class="marke">Alternative</span>
+<h2>Entwurf B: alles auf einer Seite, nur zugeklappt</h2>
+<p>Keine eigene Ansicht. Oben eine zugeklappte Zeile „Dieselbe Person? · 2“, die die Fragen an Ort und Stelle aufklappt. Der Abschnitt „Zusammengeführt“ entfällt; stattdessen trägt die Personenzeile 14 Tage lang die Marke „✦ zusammengeführt“. „Verschieden“ wird ebenfalls eine zugeklappte Zeile.</p>
+<div class="reihe">
+<figure><img src="b-people.png" alt="Entwurf B: People mit zugeklappter Zeile und Marken zusammengeführt an den Personen"><figcaption><b>People.</b> Fragen zugeklappt, die Marke steht direkt am Namen.</figcaption></figure>
+</div>
+<div class="zwei">
+<div class="karte"><h3>Gut daran</h3><ul><li>Ein Tipp weniger zu den Fragen.</li><li>Man sieht an der Person selbst, dass Claude sie zusammengelegt hat.</li></ul></div>
+<div class="karte"><h3>Schwäche</h3><ul><li>Nach einer großen Zusammenführung (wie die 122 vom 27.12.) trägt fast jede Zeile die Marke. Die Liste wird unruhig, und die Marke sagt nichts mehr.</li><li>Rückgängig gibt es dann nur noch in der einzelnen Person, nicht mehr gesammelt an einer Stelle.</li></ul></div>
+</div>
+</div></section>
+
+<section class="band" id="folgen"><div class="in">
+<h2>Folgen im Vergleich</h2>
+<div class="zwei">
+<div class="karte wahl"><h3>A: eigene Ansicht</h3><ul>
+<li>Erster Bildschirm: Personen ab der zweiten Zeile.</li>
+<li>Zu den Fragen: ein Tipp mehr als heute.</li>
+<li>Gesammeltes Rückgängig für 14 Tage: bleibt.</li>
+<li>Viele Zusammenführungen: stören die Liste nicht.</li>
+<li>Passt zur Regel der App: eigene Aufgabe, eigene Ansicht mit Zurück.</li>
+</ul></div>
+<div class="karte"><h3>B: zugeklappt auf einer Seite</h3><ul>
+<li>Erster Bildschirm: Personen ab der zweiten Zeile.</li>
+<li>Zu den Fragen: ein Tipp mehr als heute, ohne Seitenwechsel.</li>
+<li>Gesammeltes Rückgängig: entfällt, nur noch je Person.</li>
+<li>Viele Zusammenführungen: Marke an fast jeder Zeile.</li>
+<li>Seite wird wieder lang, sobald man aufklappt.</li>
+</ul></div>
+</div>
+<p style="margin-top:18px"><b>Empfehlung A</b>, weil die Liste ruhig bleibt, egal wie viel Claude zusammenlegt, und weil das gesammelte Rückgängig erhalten bleibt. Den einen Tipp mehr gleicht aus, dass die Fragen ohnehin schon in der Inbox auftauchen.</p>
+</div></section>
+
+<section class="band hell" id="texte"><div class="in">
+<h2>Neue Texte in Entwurf A</h2>
+<div class="karte">
+<p><span class="text">Zuordnungen prüfen</span> Zeile auf People</p>
+<p><span class="text">2 offene Fragen · 23 von Claude zusammengeführt</span> Unterzeile; ohne offene Fragen nur der zweite Teil, ohne Zusammenführungen nur der erste</p>
+<p><span class="text">Zuordnungen</span> Titel der neuen Ansicht, darüber <span class="text">‹ People</span></p>
+<p style="margin:0"><span class="text">Hier prüfst du, wen Claude für dieselbe Person hält, und nimmst Zusammenführungen zurück.</span> Satz unter dem Titel</p>
+</div>
+<p class="klein" style="margin-top:12px">Alle übrigen Texte bleiben wörtlich wie heute. Entfällt: die Überschrift „Alle“.</p>
+</div></section>
+</body>
+</html>
