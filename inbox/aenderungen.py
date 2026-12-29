@@ -23,6 +23,13 @@ HUELLE_PFADE = ("inbox/oberflaeche/", "inbox/seiten.py")
 DATEI = "inbox/aenderungen.py"
 
 EINTRAEGE = (
+    {"nr": 54, "datum": "2026-12-29",
+     "de": {"satz": "Auch auf der Seite einer Firma kannst du Claude jetzt einen Hinweis geben.",
+            "punkte": ["Claude schlägt vor, was sich an der Firma ändert: Name, dein Bezug, eine Adresse, Ansprechpartner und ihre Rolle.",
+                       "Erst „Übernehmen“ ändert die Firma, „Rückgängig“ holt den Stand davor zurück."]},
+     "en": {"satz": "You can now give Claude a note on a company's page too.",
+            "punkte": ["Claude suggests what changes at the company: name, your relationship, an address, contacts and their roles.",
+                       "Only “Accept” changes the company, “Undo” restores what was there before."]}},
     {"nr": 53, "datum": "2026-12-29",
      "de": {"satz": "Kam eine LinkedIn-Anfrage kurz nach einer Veranstaltung, fragt die Seite der Person, ob ihr euch von dort kennt.",
             "punkte": ["„Ja, von dort“ trägt die Veranstaltung mit Datum ein, „Nein“ blendet die Frage aus; beides lässt sich rückgängig machen."]},
