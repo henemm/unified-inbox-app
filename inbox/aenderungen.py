@@ -23,6 +23,13 @@ HUELLE_PFADE = ("inbox/oberflaeche/", "inbox/seiten.py")
 DATEI = "inbox/aenderungen.py"
 
 EINTRAEGE = (
+    {"nr": 36, "datum": "2026-12-29",
+     "de": {"satz": "Beim Zusammenführen sagt der Knopf, warum er gesperrt ist.",
+            "punkte": ["Ist von einem der beiden Kontakte keine Adresse angehakt, steht am Knopf „Zusammenführen“ statt einer Zahl.",
+                       "Darüber steht, von welcher Adresse nichts angehakt ist und was du tun kannst."]},
+     "en": {"satz": "When you combine two contacts, the button says why it is locked.",
+            "punkte": ["If no address of one of the two contacts is ticked, the button no longer shows a number.",
+                       "Above it a note names the address with nothing ticked and what you can do."]}},
     {"nr": 35, "datum": "2026-12-29",
      "de": {"satz": "Vor dem Senden siehst du die ganze Mail.",
             "punkte": ["„Senden …“ öffnet ein Fenster mit Absender, Empfänger, Betreff und Text, genau so, wie die Mail hinausgeht.",

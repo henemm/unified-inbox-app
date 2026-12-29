@@ -1,0 +1,1 @@
+Zusammenführen (#635): Ist der Knopf gesperrt, weil von einem der beiden Kontakte keine Adresse angehakt ist, steht dort „Zusammenführen“ statt einer falschen Zahl, und ein Hinweis nennt die Adresse und was zu tun ist.

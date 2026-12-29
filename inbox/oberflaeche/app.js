@@ -2460,17 +2460,19 @@ function seitePersonen() {
       ...(zweifel ? [el('p', { class: ['grund', 'unsicher'], text: fmt(t('web.personen.unsicher'), { grund: zweifel.urteil_text }) })] : []));
     const belege = belegVerweise(v.gruende.flatMap((g) => g.belege_verweise ?? []));
     if (belege) karte.append(belege);
-    karte.append(el('div', { class: 'knoepfe' }, entscheidenKnopf(v, 'verwerfen', t('web.personen.nein'), false), wahl.knopf),
+    karte.append(wahl.hinweis, el('div', { class: 'knoepfe' }, entscheidenKnopf(v, 'verwerfen', t('web.personen.nein'), false), wahl.knopf),
       el('p', { class: 'leise-satz', text: fmt(t('web.personen.adressen_satz'), { name: a.name }) }));
     return karte;
   }
 
   // #415 (Entwurf A): je Adresse ein Häkchen, Sammeladressen einer Firma nicht angehakt. Was nicht angehakt ist, bleibt ein eigener
-  // Kontakt; zusammenführen lässt sich nur, wenn von beiden Personen mindestens eine Adresse angehakt ist.
+  // Kontakt; zusammenführen lässt sich nur, wenn von beiden Personen mindestens eine Adresse angehakt ist. Ist der Knopf deshalb
+  // gesperrt, sagt er es (#635): kein Zählwort, das nicht stimmt, und ein Hinweis mit der Adresse (beide Personen tragen oft denselben Namen).
   function adressenWahl(v, a, b) {
     const zeilen = [a, b].flatMap((p) => p.kennungen.map((k) => ({ p, k, kasten: el('input', { type: 'checkbox' }), unter: el('small') })));
     const knopf = entscheidenKnopf(v, 'annehmen', '', true,
       () => ({ ohne: zeilen.filter((z) => !z.kasten.checked).map(({ k }) => ({ art: k.art, wert: k.wert })) }));
+    const hinweis = el('p', { class: ['leise-satz', 'zusammen-hinweis'], id: 'zusammen-hinweis-' + v.id, hidden: true });
     const auffrischen = () => {
       for (const { k, kasten, unter } of zeilen) {
         const art = k.sammel ? t('web.personen.sammeladresse') : kennungName(k.art) + ' · '
@@ -2478,8 +2480,12 @@ function seitePersonen() {
         unter.textContent = kasten.checked ? art : art + ' · ' + t('web.personen.bleibt_eigen');
       }
       const an = zeilen.filter((z) => z.kasten.checked);
-      knopf.textContent = fmt(t('web.personen.adressen_zusammen'), { n: an.length });
-      knopf.disabled = ![a, b].every((p) => an.some((z) => z.p === p));
+      const leer = [a, b].find((p) => !an.some((z) => z.p === p));
+      knopf.textContent = leer ? t('web.personen.zusammen_gesperrt') : fmt(t('web.personen.adressen_zusammen'), { n: an.length });
+      knopf.disabled = !!leer;
+      hinweis.hidden = !leer;
+      hinweis.textContent = leer ? fmt(t('web.personen.zusammen_nichts'), { wert: leer.kennungen[0].wert }) : '';
+      if (leer) knopf.setAttribute('aria-describedby', hinweis.id); else knopf.removeAttribute('aria-describedby');
     };
     const liste = el('ul', { class: 'wahl' }, ...zeilen.map((z) => {
       z.kasten.checked = !z.k.sammel;
@@ -2487,7 +2493,7 @@ function seitePersonen() {
       return el('li', {}, el('label', {}, z.kasten, el('span', { class: 'text' }, el('b', { text: z.k.wert }), z.unter)));
     }));
     auffrischen();
-    return { liste, knopf };
+    return { liste, knopf, hinweis };
   }
 
   // Was Dienst oder Claude selbst zusammengeführt hat, 14 Tage lang (#361, Entwurf A); „Trennen“ steht an der Person.
