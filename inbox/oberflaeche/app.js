@@ -188,26 +188,37 @@ function tagText(datum) {
   return new Date(datum + 'T12:00:00').toLocaleDateString(document.documentElement.lang || undefined, { weekday: 'short', day: '2-digit', month: '2-digit' });
 }
 
-function bewertungsMarken(u) {
+// Braucht dich: der Dienst wartet auf dich, Claude sagt es, du bist in der Antwort dran oder die Regel sieht eine Frage an dich.
+const brauchtDich = (u) => !!(u.wartet_auf_dich || ['wartet_auf_dich', 'meldung_braucht_dich'].includes(u.bewertung?.einschaetzung)
+  || u.bewertung?.antwort?.am_zug === 'du' || (!u.bewertung && u.kurzfassung?.regel.marke === 'frage'));
+
+// Der eine Hinweis im Titel (#550, Design „Inbox-Liste“): höchstens einer, in der Reihenfolge Fehler, Braucht dich, Frist, Termin,
+// Vorgang, Entwurf liegt bereit. Ausnahme: gehört die Zeile zu einem Vorgang und braucht dich, steht der Vorgang im Titel und
+// `braucht` bleibt gesetzt (das Zeichen des Bereichs zeigt dann das Ausrufezeichen unter dem Dienst-Zeichen).
+function hinweisVon(u, fehler) {
   const b = u.bewertung;
-  if (!b) return [];
-  const marken = [];
-  const a = b.antwort;
-  if (a) {
-    const wort = t('web.reaktion.' + a.reaktion);
-    if (a.am_zug === 'du') marken.push(['du', a.beantwortet === 'nein' ? t('web.marke.nicht_beantwortet') : fmt(t('web.marke.du_dran'), { reaktion: wort })]);
-    else if (a.reaktion === 'zusage' && a.am_zug === 'niemand') marken.push(['ok', t('web.marke.zusage_erledigt')]);
-    else marken.push(['', wort]);
+  if (!b && (fehler || u.kurzfassung?.regel.marke === 'fehler')) return { art: 'fehler', text: t('web.kurz.marke_fehler') };
+  const vorgang = u.vorgang?.name ? { art: 'vorgang', text: fmt(t('web.marke.vorgang'), { name: u.vorgang.name }), ziel: u.vorgang.id == null ? null : '#/vorgaenge/' + u.vorgang.id } : null;
+  if (brauchtDich(u)) return vorgang ? { ...vorgang, braucht: true } : { art: 'braucht_dich', text: t('web.eingang.marke_braucht_dich') };
+  const punkte = b?.kernpunkte ?? [];
+  const frist = punkte.filter((k) => k.art === 'frist').sort((x, y) => (x.datum < y.datum ? -1 : 1))[0];
+  if (frist) return { art: 'frist', text: fmt(t('web.marke.frist'), { tag: tagText(frist.datum) }) };
+  const termin = punkte.find((k) => k.art === 'termin');
+  if (termin) return { art: 'termin', text: fmt(t('web.marke.termin_' + (termin.stand ?? 'vorgeschlagen')), { text: termin.text }) };
+  if (vorgang) return vorgang;
+  if (u.entwurf_bereit) return { art: 'entwurf', text: t('web.marke.entwurf_bereit') };  // Entwurf vorab (#294)
+  return null;
+}
+
+// Ein Hinweis; mit Ziel ein eigener Link neben dem Zeilenlink (nie darin), dessen Tipp nicht an die Zeile weitergeht.
+function hinweisZeichnen({ art, text, ziel }) {
+  const h = ziel ? el('a', { class: 'hinweis', href: ziel, text }) : el('span', { class: 'hinweis', text });
+  h.dataset.hinweis = art;
+  if (ziel) {
+    h.addEventListener('click', (e) => e.stopPropagation());
+    h.addEventListener('pointerdown', (e) => e.stopPropagation());
   }
-  if (u.entwurf_bereit) marken.push(['bereit', t('web.marke.entwurf_bereit')]);  // Entwurf vorab (#294)
-  const frist = b.kernpunkte.filter((k) => k.art === 'frist').sort((x, y) => (x.datum < y.datum ? -1 : 1))[0];
-  if (frist) marken.push(['frist', fmt(t('web.marke.frist'), { tag: tagText(frist.datum) })]);
-  const termin = b.kernpunkte.find((k) => k.art === 'termin');
-  if (termin) marken.push(['', fmt(t('web.marke.termin_' + (termin.stand ?? 'vorgeschlagen')), { text: termin.text })]);
-  if (u.vorgang?.name) marken.push(['vorgang', fmt(t('web.marke.vorgang'), { name: u.vorgang.name }), u.vorgang.id == null ? null : '#/vorgaenge/' + u.vorgang.id]);
-  const anhang = b.kernpunkte.find((k) => k.art === 'anhang');
-  if (anhang) marken.push(['', fmt(t('web.marke.anhang'), { text: anhang.text })]);
-  return marken.slice(0, 3);
+  return h;
 }
 
 // Eine Marke; mit Ziel ein eigener Link neben dem Zeilenlink (nie darin), dessen Tipp nicht an die Zeile weitergeht.
@@ -219,46 +230,17 @@ function markeZeichnen(klasse, text, ziel) {
   return a;
 }
 
-function kurzMarke(u, fehler) {
-  const marke = u.kurzfassung?.regel.marke;
-  if (fehler || marke === 'fehler') return el('span', { class: ['zeichen', 'rot'], text: t('web.kurz.marke_fehler') });
-  if (u.wartet_auf_dich) return el('span', { class: 'zeichen', text: t('web.eingang.zeichen') });
-  if (marke === 'frage') return el('span', { class: 'marke-frage', text: t('web.kurz.marke_frage') });
-  return null;
-}
-
-// Marke, Herkunft und „Stimmt nicht“ stehen unter dem Zeilenlink (ein Knopf darf nicht im Link stehen), an die Zeile angesetzt.
-// „Stimmt nicht“ verwirft die Zusammenfassung, trägt den Handgriff stimmt_nicht ein und zeigt wieder die Regel-Fassung.
-function kurzZeigen(li, u, name, fehler) {
+// Der Text in zwei Zeilen; davor die Herkunft als Zeichen statt Worten: ✦ grün von Claude, ✦ grau (Claude hat noch nicht gelesen),
+// ⚙ feste Regel, Claude schaut nicht hin. „Stimmt nicht“ und das Konto stehen erst im geöffneten Eintrag.
+function kurzZeigen(li, u, name) {
   const kurz = li.querySelector('.kurz');
-  const fuss = li.querySelector(':scope > .kurz-fuss');
   const claude = u.bewertung ?? u.kurzfassung?.claude;
   const text = kurzText(u, name);
-  kurz.replaceChildren(...(claude ? [el('span', { class: 'claude', 'aria-hidden': 'true', text: '✦ ' })] : []), text);
+  const art = claude ? 'claude' : !u.kurzfassung ? '' : u.claude_sieht === false ? 'regel' : 'ungelesen';
+  const wort = { claude: 'web.kurz.von_claude', ungelesen: 'web.kurz.aus_regeln', regel: 'web.kurz.aus_regeln_allein' }[art];
+  const zeichen = art ? [el('span', { class: 'herkunft-zeichen', 'data-herkunft': art, role: 'img', 'aria-label': t(wort), text: art === 'regel' ? '⚙' : '✦' }), ' '] : [];
+  kurz.replaceChildren(...zeichen, text);
   kurz.hidden = !text;
-  const marke = u.bewertung ? null : kurzMarke(u, fehler);
-  fuss.replaceChildren(...(marke ? [marke] : []), ...bewertungsMarken(u).map(([klasse, text, ziel]) => markeZeichnen(klasse, text, ziel)),
-    ...(u.kurzfassung ? [el('span', { class: 'herkunft', text: t(claude ? 'web.kurz.von_claude' : u.claude_sieht === false ? 'web.kurz.aus_regeln_allein' : 'web.kurz.aus_regeln') })] : []));
-  fuss.hidden = !fuss.childElementCount;
-  li.classList.toggle('mit-kurz', !fuss.hidden);
-  if (!claude) return;
-  const knopf = el('button', { type: 'button', class: ['link', 'stimmt-nicht'], text: t('web.kurz.stimmt_nicht') });
-  knopf.addEventListener('click', async () => {
-    const stelle = li.querySelector(':scope > .ortzeile');
-    knopf.disabled = true;
-    try {
-      await senden(u.bewertung ? `/api/bewertungen/${claude.id}/verwerfen` : `/api/einordnungen/${claude.id}/verwerfen`, {});
-    } catch (f) {
-      stelle?.fehler(f.meldung || t('web.fehler'));
-      knopf.disabled = false;
-      return;
-    }
-    if (u.bewertung) u.bewertung = null;
-    else u.kurzfassung = { ...u.kurzfassung, claude: null };
-    kurzZeigen(li, u, name, fehler);
-    if (stelle) await handgriffSenden('stimmt_nicht', u, stelle);
-  });
-  fuss.append(knopf);
 }
 
 // ---- Zeichen: Dienst und Bereich, ein gemeinsamer Baustein (#548, Umbau Design Schritt 1) -----------------------------
@@ -322,19 +304,22 @@ export { dienstZeichen, bereichZeichen, BEREICHE };
 function karte({ wurzel = 'div', eigenschaften = {}, kanal, bereich = '', name = '', zeit = '', zeitAnzeige = '', eigen = false,
   kopfZusatz = [], inhalt = [], klasse = [] }) {
   const zeichen = el('span', { class: 'karte-zeichen' }, dienstZeichen(kanal), ...(bereich ? [bereichZeichen(bereich)] : []));
-  const kopf = el('p', { class: ['kopf', 'karte-kopf'] }, el('b', { class: 'karte-name' }, name), ...kopfZusatz,
+  const kopf = el('p', { class: ['kopf', 'karte-kopf'] }, el('b', { class: 'karte-name' }, ...[].concat(name)), ...kopfZusatz,
     el('time', { datetime: zeit, text: zeitAnzeige }));
   return el(wurzel, { ...eigenschaften, class: ['eine-karte', ...(eigen ? ['eigen'] : []), ...[].concat(klasse)] }, zeichen,
     el('div', { class: ['inhalt', 'karte-inhalt'] }, kopf, ...inhalt));
 }
 export { karte };
 
-// Das Zeichen des Bereichs, soweit die Unterhaltung es selbst verrät; die übrigen Bereiche setzt die Liste mit Schritt 3 (#550).
-function bereichVon(u) {
+// Das Zeichen des Bereichs (#550): Später und Wieder da, Werbung, dann die Einschätzung von Claude (braucht dich nur in der Ausnahme
+// mit Vorgang, sonst steht es als Hinweis im Titel), sonst die Einordnung aus festen Regeln.
+const EINSCHAETZUNG_BEREICH = { zur_kenntnis: 'zur_kenntnis', antwort_auf_dich: 'antwort', rundschreiben: 'rundschreiben', meldung: 'meldung' };
+function bereichVon(u, braucht = false) {
   if (u.spaeter?.wieder_da) return 'wieder_da';
   if (u.spaeter) return 'spaeter';
   if (u.werbung_claude) return 'werbung';
-  return { meldung: 'meldung', sammel: 'rundschreiben' }[u.einordnung] ?? '';
+  if (braucht) return 'braucht_dich';
+  return EINSCHAETZUNG_BEREICH[u.bewertung?.einschaetzung] ?? { meldung: 'meldung', sammel: 'rundschreiben' }[u.einordnung] ?? '';
 }
 
 // Eigener Link neben dem Zeilenlink (nie darin); der Tipp geht nicht an die Zeile weiter.
@@ -353,24 +338,19 @@ function zeile(u, { fehler = false } = {}) {
   const anderer = gegenueber ? nameVon(gegenueber) : '';
   const gruppe = u.art === 'gruppe';
   const name = gruppe ? u.titel || anderer : anderer || u.titel;
-  // Eine wichtige Person (#207): Marke als Wort und grüne Kante; der Dienst stellt sie in ihrem Bereich nach oben.
-  const marken = [];
-  if (u.wichtig) marken.push(' ', el('span', { class: 'marke-wichtig', text: t('web.eingang.marke_wichtig') }));
-  else if (u.wichtig_claude) marken.push(' ', el('span', { class: 'marke-wichtig', text: t('web.eingang.marke_wichtig_claude') }));
-  // Zur gewählten Zeit zurückgekommen (#213): Marke als Wort, bis zum nächsten Handgriff.
-  if (u.spaeter?.wieder_da) marken.push(' ', markeWiederDa());
-  const a = karte({ wurzel: 'a', eigenschaften: { href: '#/unterhaltung/' + u.id }, klasse: 'zeile', kanal: u.konto.kanal, bereich: bereichVon(u),
-    name, zeit: u.letzte_zeit, zeitAnzeige: zeitText(u.letzte_zeit), kopfZusatz: marken,
-    inhalt: [el('p', { class: 'kurz' }),
-      ...(u.konto.kanal === 'mail' ? [el('p', { class: 'konto', text: fmt(t('web.eingang.konto'), { name: u.konto.bezeichnung }) })] : [])] });
+  // Eine wichtige Person (#207) oder laut Claude wichtig: grüne Kante (ohne Wort), bei Claude dazu ✦ vor dem Namen.
+  const vonClaude = !u.wichtig && !!(u.wichtig_claude || u.bewertung?.wichtig);
+  const hinweis = hinweisVon(u, fehler);
+  const marken = [...(hinweis ? [hinweisZeichnen(hinweis)] : []),
+    ...(u.neu ? [el('span', { class: 'neu-punkt', role: 'img', 'aria-label': t('web.zeichen.neu') })] : [])];
+  const a = karte({ wurzel: 'a', eigenschaften: { href: '#/unterhaltung/' + u.id }, klasse: 'zeile', kanal: u.konto.kanal,
+    bereich: bereichVon(u, !!hinweis?.braucht), name: vonClaude ? [el('span', { class: 'claude', 'aria-hidden': 'true', text: '✦ ' }), name] : name,
+    zeit: u.letzte_zeit, zeitAnzeige: zeitText(u.letzte_zeit), kopfZusatz: marken, inhalt: [el('p', { class: 'kurz' })] });
   if ((unterhaltungNummer() || document.querySelector('.geteilt')?.dataset.vorschau) === String(u.id)) a.setAttribute('aria-current', 'true');
   const pfeil = originalPfeil(u.letzte?.adresse);
-  const li = el('li', { 'data-unterhaltung': String(u.id), class: pfeil ? 'mit-original' : '' }, a, ...(pfeil ? [pfeil] : []),
-    el('div', { class: 'kurz-fuss' }));
-  if (u.wichtig) li.classList.add('wichtig');
-  kurzZeigen(li, u, name, fehler);
-  const einordnung = u.einordnung || (u.werbung_claude && 'sammel_claude');
-  if (einordnung) li.querySelector(':scope > .kurz-fuss').prepend(el('span', { class: 'marke-einordnung', text: t('web.eingang.marke_' + einordnung) }));
+  const li = el('li', { 'data-unterhaltung': String(u.id), class: pfeil ? 'mit-original' : '' }, a, ...(pfeil ? [pfeil] : []));
+  if (u.wichtig || vonClaude) li.classList.add('wichtig');
+  kurzZeigen(li, u, name);
   zeileHandgriffe(li, u);
   return li;
 }
@@ -1248,14 +1228,24 @@ function seiteEingang(vorfilter = '') {
     }));
   neu();
   const oben = vorfilter ? null : eingangOben();
+  const panel = el('div', { class: 'filter', id: 'eingang-filter', hidden: !(filter.kanal || filter.tage) },
+    auswahl('kanal', t('web.eingang.alle_kanaele'),
+      [['', t('web.eingang.alle_kanaele')], ...KANAELE.map((k) => [k, t('web.kanal.' + k)])]),
+    auswahl('tage', t('web.eingang.zeitraum'),
+      ZEITRAEUME.map(([wert, name]) => [wert, t('web.eingang.zeitraum' + name)])));
+  // Der Filter steht hinter einem Knopf oben rechts (#550); ein gesetzter Filter bleibt am Knopf sichtbar (data-aktiv).
+  const filterKnopf = el('button', { type: 'button', class: 'filter-knopf', 'aria-label': t('web.eingang.filter'), title: t('web.eingang.filter'),
+    'aria-expanded': String(!!(filter.kanal || filter.tage)), 'aria-controls': 'eingang-filter' }, svgZeichnen([['path', { d: 'M4 6h16M7 12h10M10 18h4' }]], LINIE));
+  const aktivMerken = () => { if (filter.kanal || filter.tage) filterKnopf.dataset.aktiv = '1'; else delete filterKnopf.dataset.aktiv; };
+  aktivMerken();
+  filterKnopf.addEventListener('click', () => {
+    panel.hidden = !panel.hidden;
+    filterKnopf.setAttribute('aria-expanded', String(!panel.hidden));
+  });
+  panel.addEventListener('change', aktivMerken);
   return el('div', { class: 'eingang-seite' },
-    el('h1', { text: t('web.nav.eingang') }),
-    ...(oben ? [oben] : []),
-    el('div', { class: 'filter' },
-      auswahl('kanal', t('web.eingang.alle_kanaele'),
-        [['', t('web.eingang.alle_kanaele')], ...KANAELE.map((k) => [k, t('web.kanal.' + k)])]),
-      auswahl('tage', t('web.eingang.zeitraum'),
-        ZEITRAEUME.map(([wert, name]) => [wert, t('web.eingang.zeitraum' + name)]))),
+    el('div', { class: 'eingang-kopf' }, el('h1', { text: t('web.nav.eingang') }), filterKnopf),
+    ...(oben ? [oben] : []), panel,
     ...(wartende ? [] : [umschalter]), fehler, inhalt);
 }
 
@@ -1903,7 +1893,8 @@ function seiteUnterhaltung(nummer, anNachricht = '') {
       kopf.append(el('div', { class: 'kopf-zeile' }, el('h1', {}, ...(ohneTitel ? namen : [titel])), kopfMenue),
         ...(andere.length && !ohneTitel ? [el('p', { class: 'personen' }, ...namenListe())] : []),
         el('p', { class: ['meta', 'marken'] }, ...(braucht ? [el('span', { class: 'marke-braucht' }, bereichZeichen('braucht_dich'), ' ' + t('web.eingang.braucht_dich'))] : []),
-          ...(unt.vorgang?.name ? [markeZeichnen('vorgang', fmt(t('web.marke.vorgang'), { name: unt.vorgang.name }), unt.vorgang.id == null ? null : '#/vorgaenge/' + unt.vorgang.id)] : [])));
+          ...(unt.vorgang?.name ? [markeZeichnen('vorgang', fmt(t('web.marke.vorgang'), { name: unt.vorgang.name }), unt.vorgang.id == null ? null : '#/vorgaenge/' + unt.vorgang.id)] : [])),
+        ...(unt.konto.kanal === 'mail' ? [el('p', { class: ['meta', 'eintrag-konto'], text: fmt(t('web.eingang.konto'), { name: unt.konto.bezeichnung }) })] : []));
       document.title = v.person?.name ?? titel;
       mitAuszug = !!unt.bewertung;
       // Mit Bewertung von Claude ersetzt deren Karte die älteren Einschätzungen und Zusammenfassungen (#293).

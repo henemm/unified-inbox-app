@@ -563,6 +563,7 @@ TEXTE = {
     "web.eingang.leer": "Nichts gefunden.",
     "web.eingang.ohne_titel": "(ohne Betreff)",
     "web.eingang.original": "Im Original öffnen",
+    "web.eingang.filter": "Filter",
     "web.eingang.konto": "Konto {name}",
     "web.eingang.ausgeblendet": "{n} ausgeblendet",
     "web.eingang.doch": "Doch persönlich",

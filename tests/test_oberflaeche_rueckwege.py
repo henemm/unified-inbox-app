@@ -316,6 +316,7 @@ async def test_inbox_filter_bleibt_beim_rueckweg(dienst, welt, browser):  # AC-4
     kanal = u["konto"]["kanal"]
     async with seite(dienst, browser, HANDY, angemeldet=True, pfad="/#/eingang") as s:
         await s.locator(".eingang-seite .filter").wait_for(state="attached")
+        await s.get_by_role("button", name=t("web.eingang.filter")).click()  # #550: der Filter steht hinter dem Knopf
         await s.locator(".eingang-seite .filter select").first.select_option(kanal)
         await hash_setzen(s, f"#/unterhaltung/{u['id']}")  # wie ein Tipp auf die Zeile
         await unterhaltung_offen(s)

@@ -53,7 +53,8 @@ def hinweis_wichtig(u) -> str:
 
 
 def marke(s, u):
-    return zeile(s, u).get_by_text(t("web.eingang.marke_wichtig"), exact=True)
+    """Seit #550 ohne Wort: eine wichtige Person trägt die grüne Kante (Klasse `wichtig` an der Zeile)."""
+    return s.locator(f'.bereiche li.wichtig[data-unterhaltung="{u["id"]}"]')
 
 
 async def oben(s, u):
@@ -164,6 +165,7 @@ async def test_taste_w_in_der_liste(dienst, monat, browser):  # AC-6, AC-7, AC-9
         await blatt.wait_for()
         await s.keyboard.press("Escape")
         await blatt.wait_for(state="hidden")
+        await s.evaluate("() => { document.querySelector('.eingang-seite .filter').hidden = false; }")  # #550: der Filter steht hinter dem Knopf
         await s.get_by_label(t("web.eingang.alle_kanaele")).focus()
         await s.keyboard.press("w")
         await s.wait_for_timeout(300)
@@ -191,6 +193,7 @@ async def test_blatt_schliessen_holt_den_fokus_nicht_aus_einem_feld(dienst, mona
         await s.get_by_role("dialog", name=texte.text("de", "web.spaeter.titel", name=name(u))).wait_for()
         # „close“ kommt erst nach dem Schließen: wer dazwischen ein Feld fokussiert, behält den Fokus (und W bleibt wirkungslos).
         geblieben = await s.evaluate("""async (label) => {
+            document.querySelector('.eingang-seite .filter').hidden = false;  // #550: der Filter steht hinter dem Knopf
             document.querySelector('dialog[open]').close();
             const feld = [...document.querySelectorAll('select')].find((x) => x.labels?.[0]?.textContent.includes(label)
               || x.getAttribute('aria-label') === label);
@@ -253,7 +256,7 @@ async def test_marke_und_gruene_kante(dienst, monat, browser, groesse, farben): 
         await eingang(s)
         await oben(s, u)
         await marke(s, u).wait_for()
-        assert await marke(s, u).is_visible()  # die Bedeutung steht als Wort da, nicht nur als Farbe
+        assert await marke(s, u).is_visible()  # die Zeile trägt die Kante (#550: ohne Wort)
         kante = await s.evaluate(KANTE, u["id"])
         assert kante["farbe"] == kante["ac"] and kante["breite"] >= 3, kante  # grüne Kante in der App-Farbe
         sonst = await s.evaluate(KANTE, erste["id"])

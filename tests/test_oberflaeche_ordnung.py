@@ -57,31 +57,28 @@ async def test_eingang_nach_dringlichkeit_mit_bewertung(dienst, monat, browser, 
         band = s.locator(".bereiche a.alarm").filter(has_text="Zahlung fehlgeschlagen, bis Freitag")
         assert await band.count() == 1 and "✦" in await band.inner_text()
         zeile = s.locator(ZEILEN).filter(has=s.locator(f'a[href="#/unterhaltung/{braucht}"]'))
-        text = await zeile.inner_text()
+        text = await zeile.locator(".kurz").text_content()  # #550: auf dem Handy kürzt die Klemme auf zwei Zeilen, der Text bleibt ganz
         assert KURZ in text and "✦" in await zeile.locator(".kurz").inner_text()
-        marken = [await m.inner_text() for m in await zeile.locator(".kurz-fuss .marke").all()]
-        assert len(marken) == 3 and marken[0].startswith("bis ") and "13.01." in marken[0]  # früheste Frist, höchstens drei
-        assert marken[1] == texte.text("de", "web.marke.termin_vorgeschlagen", text="Do 08:30")  # Vorgang fehlt ohne Daten, dann Anhang
-        assert marken[2] == texte.text("de", "web.marke.anhang", text="Statik")
-        assert t("web.kurz.von_claude") in await zeile.locator(".kurz-fuss").inner_text()
-        # Antwort: Marke „du bist dran“.
+        hinweise = [await m.inner_text() for m in await zeile.locator(".hinweis").all()]
+        assert hinweise == [t("web.eingang.marke_braucht_dich")]  # #550: höchstens ein Hinweis; Braucht dich schlägt Frist, Termin, Anhang
+        assert await zeile.locator(".kurz .herkunft-zeichen").get_attribute("aria-label") == t("web.kurz.von_claude")
+        # Antwort: du bist dran, also Braucht dich.
         z2 = s.locator(ZEILEN).filter(has=s.locator(f'a[href="#/unterhaltung/{nummer_antwort}"]'))
-        assert texte.text("de", "web.marke.du_dran", reaktion=t("web.reaktion.rueckfrage")) in await z2.locator(".kurz-fuss").inner_text()
+        assert [await m.inner_text() for m in await z2.locator(".hinweis").all()] == [t("web.eingang.marke_braucht_dich")]
         # Sammelzeilen mit einem Satz von Claude; Rundschreiben nicht beteuert, solange Zeilen unbewertet sind.
         zk = s.locator(SAMMEL + '[data-bereich="zur_kenntnis"]')
         assert t("web.eingang.gruppe_zur_kenntnis") + " · 1" in await zk.inner_text()
         assert texte.text("de", "web.eingang.zur_kenntnis_satz", texte="Sam hat eine Karte für Oma besorgt.") in await zk.inner_text()
         assert t("web.eingang.sammel_nichts") not in await s.locator(SAMMEL + '[data-bereich="sammel"]').inner_text()
-        # Zeile ohne Bewertung: Regel-Fassung mit Hinweis.
+        # Zeile ohne Bewertung: Regel-Fassung mit grauem ✦ (Claude hat noch nicht gelesen), ohne Hinweis.
         z3 = s.locator(ZEILEN).filter(has=s.locator(f'a[href="#/unterhaltung/{ohne["id"]}"]'))
-        assert t("web.kurz.aus_regeln") in await z3.locator(".kurz-fuss").inner_text()
-        assert await z3.locator(".kurz-fuss .marke").count() == 0
+        assert await z3.locator(".herkunft-zeichen").get_attribute("aria-label") == t("web.kurz.aus_regeln")
+        assert await z3.locator(".hinweis").count() == 0
         # Eine für Claude ausgenommene Unterhaltung verspricht nichts.
         versteckt = next((u for u in alt["persoenlich_neu"]["unterhaltungen"] if u["id"] not in sichtbar), None)
         if versteckt:
             z4 = s.locator(ZEILEN).filter(has=s.locator(f'a[href="#/unterhaltung/{versteckt["id"]}"]'))
-            herkunft = await z4.locator(".kurz-fuss").inner_text()
-            assert t("web.kurz.aus_regeln_allein") in herkunft and "Claude kommt" not in herkunft
+            assert await z4.locator(".herkunft-zeichen").get_attribute("aria-label") == t("web.kurz.aus_regeln_allein")
         # Kein Seitwärtsrollen.
         assert not await s.evaluate("document.documentElement.scrollWidth > document.documentElement.clientWidth")
 
@@ -99,25 +96,6 @@ async def test_sammelzeile_steht_auch_wenn_alles_bewertet_ist(dienst, monat, bro
     async with seite(dienst, browser, HANDY, angemeldet=True, pfad="/#/eingang") as s:
         await eingang(s)
         assert await s.locator(SAMMEL + '[data-bereich="sammel"]').count() == 1  # Sammelzeile ganz unten (#448), ohne Zusicherung
-
-
-@pytest.mark.parametrize("browser", BROWSER)
-async def test_stimmt_nicht_in_der_zeile_nimmt_die_bewertung_zurueck(dienst, monat, browser):
-    speicher, _ = monat
-    sichtbar = {u["id"] for u in speicher.unterhaltungen(anzahl=200, fuer_claude=True)["unterhaltungen"]}
-    ziel = next(u["id"] for u in speicher.bereiche(anzahl=200)["persoenlich_neu"]["unterhaltungen"]  # Rundschreiben bleiben Rundschreiben
-                if u["id"] in sichtbar)
-    bewertung = bewerten(speicher, ziel, "zur_kenntnis")
-    async with seite(dienst, browser, HANDY, angemeldet=True, pfad="/#/eingang") as s:
-        await eingang(s)
-        await s.locator(SAMMEL + '[data-bereich="zur_kenntnis"]').click()
-        zeile = s.locator(".bereiche > ul.eingang > li").filter(has=s.locator(f'a[href="#/unterhaltung/{ziel}"]'))
-        assert KURZ in await zeile.inner_text()
-        await zeile.get_by_role("button", name=t("web.kurz.stimmt_nicht")).click()
-        await zeile.locator(".kurz-fuss").get_by_text(t("web.kurz.aus_regeln")).wait_for()
-        assert KURZ not in await zeile.inner_text() and "✦" not in await zeile.inner_text()
-    stand = speicher.db.execute("SELECT stand FROM bewertungen WHERE id = ?", (bewertung["id"],)).fetchone()[0]
-    assert stand == "verworfen" and speicher.bewertung(ziel) is None
 
 
 @pytest.mark.parametrize("browser", BROWSER)
@@ -156,9 +134,9 @@ async def test_unterhaltung_mit_karte_und_auszuegen(dienst, monat, browser, groe
         await karte.wait_for(state="detached")
         await s.wait_for_function("() => document.querySelectorAll('.original-knopf').length === 0")
         if groesse == RECHNER:  # die Zeile in der Liste daneben zeigt wieder die Fassung aus festen Regeln
-            zeile = s.locator(f'.bereiche li[data-unterhaltung="{ziel}"] .kurz-fuss')
-            await zeile.get_by_text(t("web.kurz.aus_regeln")).wait_for()
-            assert "✦" not in await zeile.inner_text()
+            zeichen = s.locator(f'.bereiche li[data-unterhaltung="{ziel}"] .kurz .herkunft-zeichen[data-herkunft="ungelesen"]')
+            await zeichen.wait_for()
+            assert await zeichen.get_attribute("aria-label") == t("web.kurz.aus_regeln")
         for _ in range(40):  # der Handgriff „Stimmt nicht“ folgt dem Verwerfen
             if speicher.handgriffe(art="stimmt_nicht")["handgriffe"]:
                 break
@@ -298,7 +276,8 @@ async def test_eingang_neueste_zuerst_ist_vorgabe_umschalter_merkt_die_wahl(dien
         await s.locator('.ansicht button[data-ansicht="dringlichkeit"]').click()
         await s.wait_for_selector(".bereiche > h2.abschnitt")
         await s.locator('.bereiche button.sammel[data-bereich="sammel"]').click()
-        assert t("web.eingang.marke_sammel_claude") in await s.locator(f'li:has(a[href="#/unterhaltung/{direkt}"])').first.inner_text()
+        zeichen = s.locator(f'li:has(a[href="#/unterhaltung/{direkt}"])').first.locator('.bereich[data-bereich="werbung"]')
+        assert await zeichen.get_attribute("aria-label") == t("web.zeichen.werbung")  # #550: Zeichen statt Wort
         await s.locator(".bereich-zurueck").click()
         # Die Wahl bleibt nach dem Neuladen.
         await s.reload()

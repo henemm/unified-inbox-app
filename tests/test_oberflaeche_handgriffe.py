@@ -219,6 +219,7 @@ async def test_tasten_im_eingang(dienst, monat, browser):  # AC-4, AC-7
         # sein close-Ereignis entfernt es und gibt den Fokus an die Zeile zurück; ein früheres Fokussieren des Auswahlfelds
         # würde davon überholt und E träfe die Zeile (#248).
         await s.wait_for_function("() => !document.querySelector('dialog')")
+        await s.evaluate("() => { document.querySelector('.eingang-seite .filter').hidden = false; }")  # #550: der Filter steht hinter dem Knopf
         await s.get_by_label(t("web.eingang.alle_kanaele")).focus()
         await s.keyboard.press("e")  # nicht in Eingabefeldern
         await s.wait_for_timeout(300)

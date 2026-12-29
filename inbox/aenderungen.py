@@ -23,7 +23,7 @@ HUELLE_PFADE = ("inbox/oberflaeche/", "inbox/seiten.py")
 DATEI = "inbox/aenderungen.py"
 
 EINTRAEGE = (
-    {"nr": 17, "datum": "2026-12-29",
+    {"nr": 18, "datum": "2026-12-29",
      "de": {"satz": "Die Unterhaltung zeigt das Neueste oben und oben die Karte „Stand heute“.",
             "punkte": ["Unter dem Namen steht, ob es dich braucht und zu welchem Vorgang es gehört; Erledigt und Später sind gleich da, die selteneren Handgriffe hinter ⋯.",
                        "Die Nachrichten laufen von neu nach alt, ältere zeigst du unten mit „N ältere zeigen“.",
@@ -32,6 +32,15 @@ EINTRAEGE = (
             "punkte": ["Under the name you see whether it needs you and which case it belongs to; Done and Later are right there, the rarer actions behind ⋯.",
                        "Messages run from newest to oldest; show older ones at the bottom with “Show N older”.",
                        "Tapping a message shows its exact date; for emails the subject is bold on the first line."]}},
+    {"nr": 17, "datum": "2026-12-29",
+     "de": {"satz": "Die Zeilen der Inbox sind aufgeräumt.",
+            "punkte": ["Jede Zeile hat höchstens einen Hinweis im Titel, etwa „Braucht dich“, eine Frist oder den Vorgang.",
+                       "Neues trägt einen grünen Punkt am Datum; ✦ und ⚙ zeigen, woher der Text kommt.",
+                       "Der Filter steht hinter einem Knopf oben rechts; Konto und „Stimmt nicht“ siehst du erst im geöffneten Eintrag."]},
+     "en": {"satz": "The inbox rows are tidier.",
+            "punkte": ["Each row has at most one hint in its title, such as “Needs you”, a deadline or the case.",
+                       "New items carry a green dot next to the date; ✦ and ⚙ show where the text comes from.",
+                       "The filter sits behind a button at the top right; account and “Not right” appear once you open an entry."]}},
     {"nr": 16, "datum": "2026-12-28",
      "de": {"satz": "Oben in der Inbox steht jetzt „Heute dran“.",
             "punkte": ["Die Karte zeigt, was heute fällig ist: überfällige Fristen, Zusagen mit Datum heute und den nächsten Termin.",

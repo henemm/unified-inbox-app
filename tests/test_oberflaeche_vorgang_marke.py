@@ -51,7 +51,7 @@ async def test_tipp_auf_vorgangs_marke_oeffnet_den_vorgang_und_zurueck_fuehrt_in
         await s.goto(s.url.split("#")[0] + "#/eingang")
         await eingang(s)
         zeile = s.locator(ZEILEN).filter(has=s.locator(f'a[href="#/unterhaltung/{ziel}"]'))
-        marke = zeile.locator(".kurz-fuss .marke.vorgang")
+        marke = zeile.locator(".hinweis[data-hinweis='vorgang']")
         await marke.wait_for()
         assert await marke.inner_text() == texte.text("de", "web.marke.vorgang", name=NAME)
         assert await marke.evaluate("(e) => e.tagName") == "A"  # sieht wie ein Knopf aus, also tut er etwas

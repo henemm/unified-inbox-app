@@ -30,7 +30,7 @@ async def test_vorgang_auszug_und_hinweis_erscheinen(dienst, monat, browser, gro
     async with seite(dienst, browser, groesse, angemeldet=True, pfad="/#/eingang") as s:
         await eingang(s)
         zeile = s.locator(".bereiche > ul.eingang > li").filter(has=s.locator(f'a[href="#/unterhaltung/{u}"]'))
-        assert t("web.marke.vorgang").replace("{name}", "Büroumzug") in await zeile.locator(".kurz-fuss").inner_text()
+        assert t("web.marke.vorgang").replace("{name}", "Büroumzug") == await zeile.locator(".hinweis[data-hinweis='vorgang']").inner_text()
         await s.goto(s.url.split("#")[0] + f"#/unterhaltung/{u}")
         await s.locator(".detail .nachricht").first.wait_for()
         detail = s.locator(".detail")

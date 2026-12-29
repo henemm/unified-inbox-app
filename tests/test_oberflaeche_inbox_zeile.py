@@ -1,0 +1,215 @@
+"""Inbox-Zeile nach dem gültigen Design (Issue #550, Umbau Design Schritt 3).
+
+Maßgeblich ist die Seite „Inbox und Vorgänge: gültiges Design“ (Kommentar in #566, 28.12.2026), Abschnitt „Inbox-Liste“: zwei Zeilen
+Text je Karte, höchstens ein Hinweis im Titel (Fehler, Braucht dich, Frist, Termin, Vorgang, Entwurf liegt bereit), der Vorgang als
+Link, die Ausnahme (Vorgang und braucht dich: Vorgang im Titel, oranges Ausrufezeichen unter dem Dienst-Zeichen), Neues mit grünem
+Punkt am Datum, ✦ grün, ✦ grau und ⚙ statt Worten, Konto und „Stimmt nicht“ nur im geöffneten Eintrag, die Filterzeile hinter dem
+Filter-Knopf oben rechts. Alle Daten sind erfunden (tests/beispiel.py).
+"""
+import json
+
+import pytest
+from playwright.async_api import Error
+
+from inbox import texte
+from test_bewertung import _antwort_unterhaltung
+from test_oberflaeche import BROWSER, HANDY, RECHNER, dienst, seite, t  # noqa: F401 – dienst ist eine Fixture
+from test_oberflaeche_eingang import eingang, monat  # noqa: F401 – monat ist eine Fixture
+from test_oberflaeche_ordnung import ANTWORT, KERN, ZEILEN, bewerten
+from test_oberflaeche_vorgang_marke import NAME, _mit_vorgang
+
+LESEN = """(li) => { const a = li.querySelector(':scope > a.zeile'), kopf = a.querySelector('.karte-kopf');
+  const hinweise = [...kopf.querySelectorAll('.hinweis')];
+  const z = a.querySelector('.karte-zeichen');
+  const kurz = a.querySelector('.kurz');
+  return { hinweise: hinweise.map((h) => ({ text: h.innerText, art: h.dataset.hinweis, tag: h.tagName, href: h.getAttribute('href') })),
+           bereich: z.querySelector('.bereich')?.dataset.bereich ?? '', neu: !!kopf.querySelector('.neu-punkt'),
+           herkunft: kurz.querySelector('.herkunft-zeichen')?.dataset.herkunft ?? '', kurzText: kurz.innerText,
+           klemme: getComputedStyle(kurz).webkitLineClamp || getComputedStyle(kurz).lineClamp, fuss: !!li.querySelector('.kurz-fuss'), konto: !!li.querySelector('.konto'),
+           stimmtNicht: !!li.querySelector('.stimmt-nicht'), marken: li.querySelectorAll('.marke, .marke-wichtig, .marke-einordnung').length }; }"""
+
+
+async def liste(s):
+    """Der Eingang in der Ansicht „Neueste zuerst“: alle Zeilen stehen einzeln da, nichts ist zu einer Sammelzeile zusammengefasst."""
+    await eingang(s)
+    knopf = s.locator('.ansicht button[data-ansicht="neueste"]')
+    if await knopf.get_attribute("aria-pressed") != "true":
+        await knopf.click()
+        await s.wait_for_selector(f'.ansicht button[data-ansicht="neueste"][aria-pressed="true"]')
+        await eingang(s)
+
+
+def zeile_zu(s, nummer):
+    return s.locator(ZEILEN).filter(has=s.locator(f'a[href="#/unterhaltung/{nummer}"]'))
+
+
+def freie(speicher, anzahl):
+    """Unterhaltungen aus „Neu“, die Claude sehen darf, je Verlauf eine (eine Bewertung gilt für den ganzen Verlauf)."""
+    sichtbar = {u["id"] for u in speicher.unterhaltungen(anzahl=200, fuer_claude=True)["unterhaltungen"]}
+    benutzt, frei = set(), []
+    for u in speicher.bereiche(anzahl=200)["persoenlich_neu"]["unterhaltungen"]:
+        wurzel = min(speicher._verlauf_ids(u["id"]))
+        if u["id"] in sichtbar and wurzel not in benutzt:
+            frei.append(u["id"])
+            benutzt.add(wurzel)
+    return frei[:anzahl]
+
+
+@pytest.mark.parametrize("browser", BROWSER)
+@pytest.mark.parametrize("groesse", [HANDY, RECHNER])
+async def test_hoechstens_ein_hinweis_in_der_reihenfolge_des_designs(dienst, monat, browser, groesse):
+    speicher, _ = monat
+    braucht, kenntnis, termin = freie(speicher, 3)
+    bewerten(speicher, braucht, "wartet_auf_dich", kernpunkte=KERN)  # Braucht dich schlägt Frist, Termin und Anhang
+    bewerten(speicher, kenntnis, "zur_kenntnis", kurz="Sam hat eine Karte besorgt.", kernpunkte=KERN)  # Frist schlägt Termin
+    bewerten(speicher, termin, "zur_kenntnis", kurz="Sam schlägt einen Termin vor.",
+             kernpunkte=[{"art": "termin", "text": "Do 08:30", "stand": "vorgeschlagen"}, {"art": "anhang", "text": "Statik"}])
+    async with seite(dienst, browser, groesse, angemeldet=True, pfad="/#/eingang") as s:
+        await liste(s)
+        b = await zeile_zu(s, braucht).evaluate(LESEN)
+        k = await zeile_zu(s, kenntnis).evaluate(LESEN)
+        te = await zeile_zu(s, termin).evaluate(LESEN)
+        alle = await s.locator(ZEILEN).evaluate_all(f"(a) => a.map({LESEN})")
+    assert [h["text"] for h in b["hinweise"]] == [t("web.eingang.marke_braucht_dich")], b
+    assert [h["art"] for h in k["hinweise"]] == ["frist"] and k["hinweise"][0]["text"].startswith("bis "), k
+    assert [(h["art"], h["text"]) for h in te["hinweise"]] == [("termin", texte.text("de", "web.marke.termin_vorgeschlagen", text="Do 08:30"))], te
+    assert k["bereich"] == "zur_kenntnis" and te["bereich"] == "zur_kenntnis", (k, te)  # das Zeichen steht unter dem Dienst-Zeichen
+    for z in alle:
+        assert len(z["hinweise"]) <= 1, z
+        assert not (z["fuss"] or z["konto"] or z["stimmtNicht"] or z["marken"]), z  # nichts unter der Karte, keine Wort-Marken
+
+
+@pytest.mark.parametrize("browser", BROWSER)
+async def test_fehler_schlaegt_braucht_dich(dienst, monat, browser):
+    speicher, _ = monat
+    alarm = freie(speicher, 1)[0]
+    bewerten(speicher, alarm, "meldung_braucht_dich", kurz="Zahlung fehlgeschlagen, bis Freitag sonst Sperre.")
+    async with seite(dienst, browser, HANDY, angemeldet=True, pfad="/#/eingang") as s:
+        await liste(s)
+        alle = await s.locator(ZEILEN).evaluate_all(f"(a) => a.map({LESEN})")
+    assert all(len(z["hinweise"]) <= 1 for z in alle)
+    fehler = [z for z in alle if any(h["art"] == "fehler" for h in z["hinweise"])]
+    for z in fehler:
+        assert z["hinweise"][0]["text"] == t("web.kurz.marke_fehler"), z  # Fehler vor Braucht dich
+
+
+@pytest.mark.parametrize("browser", BROWSER)
+@pytest.mark.parametrize("groesse", [HANDY, RECHNER])
+async def test_vorgang_ist_ein_link_und_mit_braucht_dich_die_ausnahme(dienst, monat, browser, groesse):
+    speicher, _ = monat
+    ziel, _ = _antwort_unterhaltung(speicher)
+    bewerten(speicher, ziel, "antwort_auf_dich", kurz="Antwort mit zwei Rückfragen.", antwort=ANTWORT)  # du bist dran
+    andere = freie(speicher, 2)
+    bewerten(speicher, andere[0], "zur_kenntnis", kurz="Sam hat eine Karte besorgt.")  # gehört zu einem Vorgang, braucht dich nicht
+    nachricht = speicher.nachrichten(ziel, anzahl=1)["nachrichten"][0]["id"]
+    vorgang = speicher.vorgang_anlegen(NAME, [nachricht], anlass="Beispiel")["id"]
+
+    async def bereiche(route):
+        try:
+            antwort = await route.fetch()
+            daten = await antwort.json()
+        except Error:  # die Seite wurde schon geschlossen
+            return
+        for nummer in (ziel, andere[0]):
+            _mit_vorgang(daten, nummer, {"id": vorgang, "name": NAME})
+        await route.fulfill(response=antwort, body=json.dumps(daten))
+
+    async with seite(dienst, browser, groesse, angemeldet=True, pfad="/", worker=False) as s:
+        await s.route("**/api/eingang/bereiche*", bereiche)
+        await s.goto(s.url.split("#")[0] + "#/eingang")
+        await liste(s)
+        await zeile_zu(s, ziel).locator(".hinweis[data-hinweis='vorgang']").wait_for()  # die erste Antwort kam vor der Umleitung
+        braucht = await zeile_zu(s, ziel).evaluate(LESEN)
+        ruhig = await zeile_zu(s, andere[0]).evaluate(LESEN)
+    wort = texte.text("de", "web.marke.vorgang", name=NAME)
+    # Ausnahme: Vorgang im Titel (als Link) und das orange Ausrufezeichen unter dem Dienst-Zeichen, kein Wort „Braucht dich“.
+    assert [(h["art"], h["text"], h["tag"], h["href"]) for h in braucht["hinweise"]] == [("vorgang", wort, "A", f"#/vorgaenge/{vorgang}")], braucht
+    assert braucht["bereich"] == "braucht_dich", braucht
+    assert [(h["art"], h["tag"]) for h in ruhig["hinweise"]] == [("vorgang", "A")] and ruhig["bereich"] == "zur_kenntnis", ruhig
+
+
+@pytest.mark.parametrize("browser", BROWSER)
+async def test_text_zwei_zeilen_und_herkunft_als_zeichen(dienst, monat, browser):
+    speicher, _ = monat
+    claude, regel_allein = freie(speicher, 2)
+    bewerten(speicher, claude, "zur_kenntnis", kurz="Sam hat eine Karte für Oma besorgt, sie liegt im Flur und wartet.")
+    async with seite(dienst, browser, HANDY, angemeldet=True, pfad="/#/eingang") as s:
+        await liste(s)
+        c = await zeile_zu(s, claude).evaluate(LESEN)
+        alle = await s.locator(ZEILEN).evaluate_all(f"(a) => a.map({LESEN})")
+        grau = await s.locator(ZEILEN + " .herkunft-zeichen[data-herkunft='ungelesen']").first.get_attribute("aria-label")
+    assert c["herkunft"] == "claude" and c["klemme"].split()[0] == "2", c  # ✦ grün: von Claude; höchstens zwei Zeilen
+    assert {z["herkunft"] for z in alle} <= {"claude", "ungelesen", "regel", ""}, alle
+    assert "ungelesen" in {z["herkunft"] for z in alle}  # ✦ grau: Claude hat noch nicht gelesen
+    assert grau == t("web.kurz.aus_regeln")
+    for z in alle:
+        assert "Einschätzung von Claude" not in z["kurzText"] and "aus festen Regeln" not in z["kurzText"], z  # Zeichen statt Worten
+
+
+@pytest.mark.parametrize("browser", BROWSER)
+async def test_zahnrad_wenn_claude_nicht_hinsieht(dienst, monat, browser):
+    speicher, _ = monat
+    sichtbar = {u["id"] for u in speicher.unterhaltungen(anzahl=200, fuer_claude=True)["unterhaltungen"]}
+    versteckt = [u for u in speicher.bereiche(anzahl=200)["persoenlich_neu"]["unterhaltungen"] if u["id"] not in sichtbar]
+    if not versteckt:
+        pytest.skip("im Beispiel ist alles für Claude sichtbar")
+    async with seite(dienst, browser, HANDY, angemeldet=True, pfad="/#/eingang") as s:
+        await liste(s)
+        z = await zeile_zu(s, versteckt[0]["id"]).evaluate(LESEN)
+        zeichen = await zeile_zu(s, versteckt[0]["id"]).locator(".herkunft-zeichen").get_attribute("aria-label")
+    assert z["herkunft"] == "regel" and zeichen == t("web.kurz.aus_regeln_allein"), z  # ⚙: feste Regel, Claude schaut nicht hin
+
+
+@pytest.mark.parametrize("browser", BROWSER)
+async def test_neues_hat_den_gruenen_punkt_am_datum(dienst, monat, browser):
+    speicher, _ = monat
+    b = speicher.bereiche(anzahl=200)
+    neu = {u["id"] for u in b["persoenlich_neu"]["unterhaltungen"]}
+    alt = [u["id"] for u in b["rundschreiben"]["unterhaltungen"]]
+    async with seite(dienst, browser, HANDY, angemeldet=True, pfad="/#/eingang") as s:
+        await liste(s)
+        alle = await s.locator(ZEILEN).evaluate_all(
+            f"(a) => a.map((li) => ({{ id: Number(li.dataset.unterhaltung), ...({LESEN})(li) }}))")
+        punkt = s.locator(ZEILEN + " .neu-punkt").first
+        assert await punkt.get_attribute("aria-label") == t("web.zeichen.neu")
+        gleiche_zeile = await punkt.evaluate("(p) => p.nextElementSibling?.tagName")
+    assert gleiche_zeile == "TIME"  # der Punkt steht am Datum
+    assert any(z["neu"] for z in alle)
+    for z in alle:
+        assert z["neu"] == (z["id"] in neu), z
+    assert not any(z["neu"] for z in alle if z["id"] in alt)
+
+
+@pytest.mark.parametrize("browser", BROWSER)
+@pytest.mark.parametrize("groesse", [HANDY, RECHNER])
+async def test_filter_steht_hinter_dem_knopf_oben_rechts(dienst, monat, browser, groesse):
+    async with seite(dienst, browser, groesse, angemeldet=True, pfad="/#/eingang") as s:
+        await liste(s)
+        knopf = s.get_by_role("button", name=t("web.eingang.filter"))
+        panel = s.locator(".eingang-seite .filter")
+        assert await knopf.count() == 1 and await knopf.get_attribute("aria-expanded") == "false"
+        assert not await panel.is_visible()  # keine Filterzeile über der Liste
+        kopf = await s.locator(".eingang-seite h1").evaluate("(h) => h.getBoundingClientRect().toJSON()")
+        k = await knopf.evaluate("(e) => e.getBoundingClientRect().toJSON()")
+        seite_breit = await s.evaluate("() => document.querySelector('.eingang-seite').getBoundingClientRect().toJSON()")
+        assert k["top"] < kopf["bottom"] + 4 and k["left"] > kopf["left"] and k["right"] <= seite_breit["right"] + 1  # oben rechts neben der Überschrift
+        assert k["width"] >= 44 and k["height"] >= 44
+        await knopf.click()
+        assert await knopf.get_attribute("aria-expanded") == "true" and await panel.is_visible()
+        await panel.locator("select").first.select_option("mail")
+        await s.wait_for_function(
+            "() => [...document.querySelectorAll('ul.eingang a.zeile .dienst')].every((d) => d.dataset.dienst === 'mail')")
+        await s.wait_for_function("() => !!document.querySelector('ul.eingang a.zeile')")
+        assert await knopf.get_attribute("data-aktiv") == "1"  # ein gesetzter Filter bleibt am Knopf sichtbar
+        await knopf.click()
+        assert not await panel.is_visible()
+
+
+@pytest.mark.parametrize("browser", BROWSER)
+async def test_konto_steht_im_geoeffneten_eintrag(dienst, monat, browser):
+    speicher, _ = monat
+    mail = next(u for u in speicher.bereiche(anzahl=200)["persoenlich_neu"]["unterhaltungen"] if u["konto"]["kanal"] == "mail")
+    async with seite(dienst, browser, HANDY, angemeldet=True, pfad=f"/#/unterhaltung/{mail['id']}") as s:
+        kopf = s.locator(".eintrag-konto")
+        await kopf.wait_for()
+        assert await kopf.inner_text() == texte.text("de", "web.eingang.konto", name=mail["konto"]["bezeichnung"])
