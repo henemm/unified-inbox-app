@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Zustand mit einem Tipp</title>
+<meta name="claude:search" content="Konzeptseite für den Kopf eines Vorgangs in einer Inbox-Web-App: den Zustand (Du, Andere, Ruht, Erledigt) mit einem Tipp über Zeichen ändern. Heute neben drei Entwürfen als Handy- und Rechner-Bildschirme, Zahl der Tipps im Vergleich, Empfehlung. Erfundene Beispieldaten.">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#F2F4F0,#121815);--sf:light-dark(#fff,#1B2420);--ink:light-dark(#1A2521,#E6ECE8);--mu:light-dark(#4C5752,#A9B5AF);--ac:light-dark(#1F6F5B,#6CCBAE);--li:light-dark(rgba(26,37,33,.12),rgba(231,238,234,.14));--hl:light-dark(#E3EFE9,#1E3129)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(28px,4vw,56px);padding-inline:max(5vw,16px)}
+.in{max-width:1180px;margin:0 auto}
+h1{font-size:clamp(32px,5vw,48px);line-height:1.05;margin:0 0 14px}
+h2{font-size:clamp(24px,3vw,32px);line-height:1.15;margin:0 0 10px}
+h3{font-size:19px;margin:0 0 6px}
+p{max-width:68ch;margin:0 0 12px}
+.mu{color:var(--mu)}.klein{font-size:14px;color:var(--mu)}
+.kopf{background:var(--ac);color:#fff}
+.kopf .mu{color:rgba(255,255,255,.85)}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]) .kopf{color:#0d1a15}:root:not([data-theme=light]) .kopf .mu{color:rgba(13,26,21,.8)}}
+:root[data-theme=dark] .kopf{color:#0d1a15}:root[data-theme=dark] .kopf .mu{color:rgba(13,26,21,.8)}
+.reihe{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:24px;align-items:start;margin-top:20px}
+figure{margin:0}
+figure img{display:block;width:100%;max-width:320px;border-radius:28px;border:1px solid var(--li);box-shadow:0 8px 28px rgba(0,0,0,.08);background:#fff}
+figcaption{margin-top:10px;font-size:15px;color:var(--mu);max-width:320px}
+figcaption b{color:var(--ink)}
+.karte{background:var(--sf);border:1px solid var(--li);border-radius:18px;padding:18px 20px}
+.zwei{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:18px;margin-top:16px}
+ul{margin:6px 0 0;padding-left:20px}li{margin:4px 0}
+.marke{display:inline-block;font-size:14px;font-weight:700;padding:3px 10px;border-radius:99px;background:var(--hl);color:var(--ac);margin-bottom:10px}
+.wahl{border:2px solid var(--ac)}
+.text{font-family:ui-monospace,Menlo,monospace;font-size:15px;background:var(--hl);padding:2px 6px;border-radius:6px}
+nav.scroll{display:flex;gap:18px;overflow-x:auto;padding-block:10px;font-size:15px}
+nav a{color:var(--ac);font-weight:600;text-decoration:none;white-space:nowrap}
+.hell{background:var(--sf)}
+.breit{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:24px;margin-top:24px}
+.breit figure img,.breit figcaption{max-width:none}.breit figure img{border-radius:14px}
+.tab{overflow-x:auto;margin-top:18px}
+table{border-collapse:collapse;width:100%;min-width:520px;font-size:16px;font-variant-numeric:tabular-nums}
+th,td{text-align:left;padding:12px 14px;border-bottom:1px solid var(--li);vertical-align:top}
+thead th{font-size:14px;color:var(--mu)}tbody th{font-weight:600}
+td.gut{color:var(--ac);font-weight:700}
+</style>
+</head>
+<body>
+<header class="band kopf"><div class="in">
+<h1>Zustand ändern mit einem Tipp</h1>
+<p class="mu">Empfehlung: Entwurf A. Unter dem Namen des Vorgangs stehen immer vier Zeichen mit kurzem Wort: Du, Andere, Ruht, Erledigt. Ein Tipp darauf ändert den Zustand sofort, unten erscheint „Rückgängig“.</p>
+<p class="mu">Du entscheidest zweierlei: A, B oder C, und ob „Ruht“ gleich bis nächsten Montag gilt oder erst nach dem Tag fragt. Gebaut wird erst nach deiner Wahl.</p>
+</div></header>
+
+<div class="band" style="padding-block:6px"><div class="in"><nav class="scroll">
+<a href="#heute">Heute</a><a href="#a">Entwurf A</a><a href="#ruht">Ruht mit Datum</a><a href="#andere">Entwürfe B und C</a><a href="#tipps">Tipps im Vergleich</a><a href="#rest">Was sonst gilt</a><a href="#texte">Texte</a>
+</nav></div></div>
+
+<section class="band hell" id="heute"><div class="in">
+<h2>Heute: erst aufklappen, dann wählen</h2>
+<p>Der Zustand steht als Marke da. Zum Ändern tippst du auf „Zustand ändern“, dann klappen vier große Knöpfe auf und schieben den Inhalt nach unten. „Ruht“ öffnet danach noch einen Kalender. Und „Ruhen lassen bis …“ steht darunter ein zweites Mal.</p>
+<div class="reihe">
+<figure><img src="heute-handy.png" alt="Heute am Handy: Marke Du bist dran und Link Zustand ändern"><figcaption><b>Heute.</b> Marke und Link.</figcaption></figure>
+<figure><img src="heute-handy-auf.png" alt="Heute am Handy nach dem ersten Tipp: vier Textknöpfe in zwei Zeilen"><figcaption><b>Nach dem ersten Tipp.</b> Erst jetzt kannst du wählen.</figcaption></figure>
+</div>
+<p class="klein" style="margin-top:16px">Alle Namen und Nachrichten sind erfunden. „Heute“ sind Bilder aus der echten App; die Entwürfe sind darin umgestellt.</p>
+</div></section>
+
+<section class="band" id="a"><div class="in">
+<span class="marke">Empfehlung</span>
+<h2>Entwurf A: vier Zeichen mit Wort, immer sichtbar</h2>
+<p>Die Leiste zeigt den Zustand und ändert ihn zugleich. Der gewählte Zustand ist farbig gefüllt, der Satz darunter sagt, seit wann er gilt.</p>
+<div class="reihe">
+<figure><img src="a-handy.png" alt="Entwurf A am Handy: Leiste mit Du, Andere, Ruht, Erledigt; Du ist orange gefüllt"><figcaption><b>Entwurf A am Handy.</b> Vier gleich breite Flächen, gut mit dem Daumen zu treffen.</figcaption></figure>
+<figure><img src="a-handy-ruht.png" alt="Entwurf A nach dem Tipp auf Ruht: Ruht ist gewählt, unten eine Zeile mit Anderer Tag und Rückgängig"><figcaption><b>Ein Tipp auf „Ruht“.</b> Gilt sofort bis nächsten Montag. Unten: „Anderer Tag“ und „Rückgängig“.</figcaption></figure>
+</div>
+<div class="breit">
+<figure><img src="heute-rechner.png" alt="Heute am Rechner, aufgeklappt"><figcaption><b>Heute am Rechner</b>, aufgeklappt.</figcaption></figure>
+<figure><img src="a-rechner.png" alt="Entwurf A am Rechner: kompakte Leiste unter dem Namen"><figcaption><b>Entwurf A am Rechner.</b> Dieselbe Leiste, kompakt links. Die Liste daneben bleibt gleich.</figcaption></figure>
+</div>
+<div class="zwei">
+<div class="karte"><h3>Was wegfällt</h3><ul>
+<li>Der Link „Zustand ändern“ und die aufklappende Knopfzeile.</li>
+<li>Der Knopf „Ruhen lassen bis …“ unter „Nächster Schritt“, weil „Ruht“ jetzt direkt darüber steht.</li>
+</ul></div>
+<div class="karte"><h3>Der Preis</h3><ul>
+<li>Der Kopf ist am Handy rund 40 Punkte höher als heute im zugeklappten Zustand. Meist gleicht der entfallene Knopf unter „Nächster Schritt“ das wieder aus.</li>
+</ul></div>
+</div>
+</div></section>
+
+<section class="band hell" id="ruht"><div class="in">
+<h2>„Ruht“ braucht ein Datum. Woher kommt es?</h2>
+<p>Ein ruhender Vorgang muss wissen, wann er wieder auftaucht. Dafür gibt es zwei Wege.</p>
+<div class="zwei">
+<div class="karte wahl"><span class="marke">Empfehlung</span><h3>1: sofort bis nächsten Montag</h3><ul>
+<li>Ein Tipp, fertig. Heute, am Dienstag, 29.12., heißt das: ruht bis Mo., 4.1.</li>
+<li>Passt der Tag nicht, tippst du unten auf „Anderer Tag“ und wählst.</li>
+<li>Morgen oder in einem Monat: drei Tipps. Ein beliebiger Tag im Kalender: mehr.</li>
+</ul></div>
+<div class="karte"><h3>2: immer erst fragen</h3><ul>
+<li>Der Tipp öffnet gleich die Auswahl, wie bei „Später“ in der Inbox.</li>
+<li>Immer zwei Tipps, dafür wählst du den Tag jedes Mal bewusst.</li>
+</ul></div>
+</div>
+<div class="reihe">
+<figure><img src="a-handy-blatt.png" alt="Auswahl Ruhen lassen bis: Morgen, Nächste Woche, In einem Monat, Tag wählen"><figcaption><b>Die Auswahl.</b> Sie ist in beiden Wegen gleich. Nur „Tag wählen …“ öffnet den Kalender.</figcaption></figure>
+</div>
+</div></section>
+
+<section class="band" id="andere"><div class="in">
+<span class="marke">Alternativen</span>
+<h2>Entwürfe B und C: kleiner, aber schwerer zu lesen</h2>
+<div class="reihe">
+<figure><img src="b-handy.png" alt="Entwurf B am Handy: Text links, vier Zeichen ohne Wort rechts"><figcaption><b>B: nur Zeichen.</b> So niedrig wie heute. Aber was Sanduhr und „zz“ heißen, musst du dir merken. Am Rechner hilft ein Hinweis beim Darüberfahren, am Handy nur langes Drücken.</figcaption></figure>
+<figure><img src="c-handy.png" alt="Entwurf C am Handy: Umschalter, nur der gewählte Teil trägt Text"><figcaption><b>C: Umschalter.</b> Nur der gewählte Zustand trägt Text. Die Flächen wandern bei jedem Wechsel, und längere Texte wie „Andere sind dran · seit 11 Tagen · Nachfassen fällig“ passen am Handy nicht in die Zeile.</figcaption></figure>
+</div>
+</div></section>
+
+<section class="band hell" id="tipps"><div class="in">
+<h2>Tipps im Vergleich</h2>
+<p>A, B und C brauchen gleich viele Tipps. Sie unterscheiden sich darin, wie sicher du das richtige Zeichen triffst.</p>
+<div class="tab"><table>
+<thead><tr><th scope="col">Was du tust</th><th scope="col">Heute</th><th scope="col">A, B, C mit Weg 1</th><th scope="col">A, B, C mit Weg 2</th></tr></thead>
+<tbody>
+<tr><th scope="row">Du, Andere oder Erledigt</th><td>2</td><td class="gut">1</td><td class="gut">1</td></tr>
+<tr><th scope="row">Ruht bis nächsten Montag</th><td>3 oder mehr, mit Kalender</td><td class="gut">1</td><td>2</td></tr>
+<tr><th scope="row">Ruht bis morgen oder einen Monat</th><td>3 oder mehr, mit Kalender</td><td>3</td><td>2</td></tr>
+<tr><th scope="row">Vertippt, zurück</th><td>2, Claudes Begründung ist weg</td><td class="gut">1, alles wie vorher</td><td class="gut">1, alles wie vorher</td></tr>
+</tbody></table></div>
+<p style="margin-top:20px"><b>Empfehlung: A mit Weg 1.</b> Es ist der einzige Entwurf, in dem du jedes Zeichen ohne Nachdenken lesen kannst, und jeder häufige Wechsel ist genau ein Tipp.</p>
+</div></section>
+
+<section class="band" id="rest"><div class="in">
+<h2>Was in jedem Entwurf gilt</h2>
+<ul>
+<li><b>Rückgängig:</b> Jeder Wechsel wirkt sofort, ohne Nachfrage. „Rückgängig“ stellt den vorigen Zustand samt Datum und Claudes Begründung wieder her.</li>
+<li><b>Liste der Vorgänge:</b> bleibt, wie sie ist. Vier Zeichen in jeder Zeile würden sie unruhig machen, und du tippst leicht daneben.</li>
+<li><b>Farben:</b> Orange heißt wie bisher „du bist dran“. „Andere“ und „Erledigt“ sind grün, „Ruht“ ist grau.</li>
+<li><b>Vorlesefunktion:</b> liest die vollen Namen vor, etwa „Andere sind dran“, und welcher Zustand gewählt ist.</li>
+</ul>
+</div></section>
+
+<section class="band hell" id="texte"><div class="in">
+<h2>Texte in Entwurf A</h2>
+<div class="karte">
+<p><span class="text">Du</span> <span class="text">Andere</span> <span class="text">Ruht</span> <span class="text">Erledigt</span> unter den Zeichen</p>
+<p><span class="text">Du bist dran · seit 10 Tagen</span> Satz unter der Leiste, Wortlaut wie heute</p>
+<p><span class="text">Ruht bis Mo., 4.1.</span> Satz unter der Leiste und Zeile unten nach dem Tipp</p>
+<p><span class="text">Anderer Tag</span> <span class="text">Rückgängig</span> in der Zeile unten; nach den anderen Wechseln steht dort der neue Zustand und nur „Rückgängig“</p>
+<p style="margin:0"><span class="text">Ruhen lassen bis …</span> Titel der Auswahl, darin <span class="text">Morgen</span> <span class="text">Nächste Woche</span> <span class="text">In einem Monat</span> <span class="text">Tag wählen …</span> <span class="text">Schließen</span></p>
+</div>
+<p class="klein" style="margin-top:12px">Entfällt: „Zustand ändern“.</p>
+</div></section>
+</body>
+</html>
