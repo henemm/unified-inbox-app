@@ -145,6 +145,16 @@ Aus den gesendeten Mails nach Regeln ermittelt (`inbox/stil.py`), je Person und 
 
 Was Claude sieht, wird beim Lesen aus den Mails gerechnet, die Claude in dem Moment sehen darf (nicht gespeichert); so folgt es jeder Änderung von „Nicht für Claude“ an Konto, Person oder Kennung sofort. Wird eine Person gelöscht, geht ihr Profil mit.
 
+## Firmen (#653, Konzept #639)
+
+Stufe 64. Eine Firma ist ein eigenes Ding neben den Personen; sichtbar wird sie erst mit den folgenden Teilen von #639.
+
+- **Firma** (`firmen`): Name, **Bezug** zum Betreiber (`beteiligt`, `dienstleister`, `kunde`, `sonstiges`; in der Web-App „Beteiligt“, „Dienstleister“, „Kunde“, „Sonstiges“), wer sie angelegt hat (`ich` oder `claude`).
+- **Adressen der Firma** (`firma_adressen`): Domains in Kleinbuchstaben, ohne „@“. Eine Domain gehört höchstens einer Firma; Mailanbieter (GMX, Gmail …) sind nie eine Firmenadresse.
+- **Personen der Firma** (`firma_personen`): keine, eine oder mehrere Firmen je Person, je mit **Rolle** (freier Text, auch leer). Wer in einer anderen Person aufgegangen ist (Zusammenführung), steht in der Firma als diese Person; nimmt der Betreiber die Zusammenführung zurück, steht sie wieder dort. Wird eine Person vergessen, verlässt sie ihre Firmen. Claude sieht in einer Firma keine Person, die er nicht sehen darf („Nicht für Claude“).
+- **Handlungen** (`Speicher.firma_*`, Web-Schnittstelle `/api/firmen…`, dieselben Methoden für den Konnektor): anlegen (auch mit Adressen und Personen in einem Zug; auch durch Claude), umbenennen, Bezug ändern, Adressen setzen, Person zuordnen, Person lösen, Rolle setzen. Außer dem Anlegen macht das nur der Betreiber.
+- **Rückgängig** (`firma_aenderungen`): Jede Handlung steht mit dem Stand davor und danach im Protokoll und lässt sich **genau einmal vollständig** zurücknehmen (`firma_zuruecknehmen`, `POST /api/firmen/aenderungen/{nr}/zuruecknehmen`), die jüngste noch geltende Handlung einer Firma zuerst (sonst `firma_reihenfolge`). Das Zurücknehmen des Anlegens löscht die Firma samt Adressen und Zuordnungen; das Protokoll bleibt.
+
 ## Du oder Sie je Person und Rufname (#534)
 
 Wen der Betreiber duzt, der erscheint mit dem Vornamen (`rufname` an jeder Person, die mit einer Kennung nach außen geht); gesiezt oder nie geschrieben bleibt `rufname` leer, dann gilt der volle Name. Spalten `personen.ansprache` (`du`/`sie`/leer, ermittelt) und `personen.ansprache_neu` (muss neu ermittelt werden), seit Datenbank-Stufe 60.

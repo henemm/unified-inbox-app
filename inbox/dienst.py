@@ -1112,6 +1112,59 @@ async def zusammenfuehrung_zuruecknehmen(anfrage: web.Request) -> web.Response:
     return _antwort(anfrage.app[SPEICHER].zusammenfuehrung_zuruecknehmen(_nummer(anfrage)))
 
 
+async def firmen_liste(anfrage: web.Request) -> web.Response:
+    """Alle Firmen nach Namen (#653)."""
+    _angaben(anfrage, set())
+    return _antwort({"firmen": anfrage.app[SPEICHER].firmen()})
+
+
+async def firma_seite(anfrage: web.Request) -> web.Response:
+    _angaben(anfrage, set())
+    return _antwort({"firma": anfrage.app[SPEICHER].firma(_nummer(anfrage))})
+
+
+async def person_firmen(anfrage: web.Request) -> web.Response:
+    """Die Firmen einer Person mit ihrer Rolle (#653)."""
+    _angaben(anfrage, set())
+    return _antwort({"firmen": anfrage.app[SPEICHER].person_firmen(_nummer(anfrage))})
+
+
+async def firma_anlegen(anfrage: web.Request) -> web.Response:
+    daten = await _koerper(anfrage, {"name", "bezug", "adressen", "personen"})
+    return _antwort(anfrage.app[SPEICHER].firma_anlegen(daten))
+
+
+def _firma_handlung(feld: str, aufruf: str, *weitere: str):
+    """Eine schreibende Handlung an einer Firma: die Felder des Körpers gehen der Reihe nach an die Methode des Speichers (#653)."""
+    async def handler(anfrage: web.Request) -> web.Response:
+        daten = await _koerper(anfrage, {feld, *weitere})
+        if feld not in daten:
+            raise Fehler("eingabe")
+        speicher = anfrage.app[SPEICHER]
+        return _antwort(getattr(speicher, aufruf)(_nummer(anfrage), *(daten[f] for f in (feld, *weitere) if f in daten)))
+    return handler
+
+
+async def firma_person_loesen(anfrage: web.Request) -> web.Response:
+    daten = await _koerper(anfrage, {"person"})
+    if "person" not in daten:
+        raise Fehler("eingabe")
+    return _antwort(anfrage.app[SPEICHER].firma_person_loesen(_nummer(anfrage), daten["person"]))
+
+
+async def firma_rolle(anfrage: web.Request) -> web.Response:
+    daten = await _koerper(anfrage, {"person", "rolle"})
+    if "person" not in daten or "rolle" not in daten:
+        raise Fehler("eingabe")
+    return _antwort(anfrage.app[SPEICHER].firma_rolle_setzen(_nummer(anfrage), daten["person"], daten["rolle"]))
+
+
+async def firma_zuruecknehmen(anfrage: web.Request) -> web.Response:
+    """„Rückgängig“ für jede Handlung an einer Firma (#653); `id` ist die Nummer der Änderung aus der Antwort der Handlung."""
+    await _koerper(anfrage, set())
+    return _antwort(anfrage.app[SPEICHER].firma_zuruecknehmen(_nummer(anfrage)))
+
+
 async def person_vergessen(anfrage: web.Request) -> web.Response:
     """Unumkehrbar; die Rückfrage stellt die Seite. Schreibend, also gilt der Schutz gegen fremde Seiten (Origin) wie überall."""
     await _koerper(anfrage, set())
@@ -1526,6 +1579,15 @@ def app_bauen(einstellungen: Einstellungen, speicher: Speicher | None = None, ve
         app.router.add_get(pfad, handler, expect_handler=_erwartung)
     for pfad in ("/api/ausgang", "/api/ausgang/{id}"):
         app.router.add_route("*", pfad, ausgang_nur_lesen, expect_handler=_erwartung)
+    for pfad, handler in (("/api/firmen", firmen_liste), ("/api/firmen/{id}", firma_seite), ("/api/personen/{id}/firmen", person_firmen)):
+        app.router.add_get(pfad, handler, expect_handler=_erwartung)
+    for pfad, handler in (("/api/firmen", firma_anlegen), ("/api/firmen/{id}/umbenennen", _firma_handlung("name", "firma_umbenennen")),
+                          ("/api/firmen/{id}/bezug", _firma_handlung("bezug", "firma_bezug_aendern")),
+                          ("/api/firmen/{id}/adressen", _firma_handlung("adressen", "firma_adressen_setzen")),
+                          ("/api/firmen/{id}/personen", _firma_handlung("person", "firma_person_zuordnen", "rolle")),
+                          ("/api/firmen/{id}/personen/loesen", firma_person_loesen), ("/api/firmen/{id}/personen/rolle", firma_rolle),
+                          ("/api/firmen/aenderungen/{id}/zuruecknehmen", firma_zuruecknehmen)):
+        app.router.add_post(pfad, handler, expect_handler=_erwartung)
     app.router.add_post("/api/suche", suche_web, expect_handler=_erwartung)
     app.router.add_post("/api/suche/alles", suche_alles_web, expect_handler=_erwartung)
     app.router.add_post("/api/geraeteprotokoll", geraeteprotokoll_ablegen, expect_handler=_erwartung)
