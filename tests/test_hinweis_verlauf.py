@@ -130,6 +130,7 @@ def test_auftrag_verlangt_eine_antwort_und_sagt_was_noch_nicht_geht():
     assert "hinweis_antworten" in eingang.WERKZEUGE_HINWEIS
     assert "hinweis_antworten" in eingang.ANWEISUNG_HINWEIS and "noch nicht kannst" in eingang.ANWEISUNG_HINWEIS
     assert "rueckfrage" in eingang.ANWEISUNG_HINWEIS and "„vorher“" in eingang.ANWEISUNG_HINWEIS
+    assert "gilt noch nicht" in eingang.ANWEISUNG_HINWEIS and "nicht wiederholen" in eingang.ANWEISUNG_HINWEIS  # nur Vorschlag (#678)
 
 
 def test_frueheres_geht_nicht_an_claude_wenn_die_person_nicht_fuer_claude_ist(welt):
