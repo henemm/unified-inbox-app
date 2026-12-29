@@ -84,12 +84,13 @@ async def test_antworten_auf_dem_kanal_der_nachricht(dienst, jonas, browser):
         antwort = s.locator(f'.detail .nachricht[data-id="{letzte["id"]}"] + .eigene-antwort')
         await antwort.wait_for()
         text = await antwort.inner_text()
-        assert "Angebot Dachstuhl Lindenhof" in text and kurz["angebot"]["konto"]["bezeichnung"] in text
+        # Mail-Antwort mit dem Betreff der Mail; den Absender nennt erst das Sendefenster, nicht der Name des Postfachs (#626).
+        assert "Re: Angebot Dachstuhl Lindenhof" in text and kurz["angebot"]["konto"]["bezeichnung"] not in text
         # Der Entwurf aus dem WhatsApp-Chat steht unter seiner Nachricht, als Chat (ohne Senden, mit Kopieren).
         entwurf = s.locator(f'.detail .nachricht[data-id="{wa["id"]}"] + .entwurf')
         await entwurf.wait_for()
         assert "WhatsApp" in await entwurf.inner_text()
-        assert await entwurf.get_by_role("button", name=t("web.antwort.entwurf_senden")).count() == 0
+        assert await entwurf.get_by_role("button", name=t("web.antwort.senden")).count() == 0
 
 
 @pytest.mark.parametrize("browser", BROWSER)

@@ -28,7 +28,7 @@ BROWSER = ("chromium",)
 KARTE = ".detail .entwurf"            # Entwurf von Claude unter der beantworteten Mail
 EIGENE = ".detail .eigene-antwort"    # Block „Deine Antwort“
 SCHUTZ = ".schutzkarte"
-RUECKFRAGE = ".rueckfrage:not([hidden])"  # geschlossen bleibt sie verborgen stehen
+RUECKFRAGE = "dialog.senden-fenster[open]"  # Fenster in der Mitte (#626); geschlossen ist es weg
 GESENDET = ".detail .gesendet"
 
 BO = "bo@beispiel.example"
@@ -104,7 +104,7 @@ async def oeffnen(s, unterhaltung: int):
 
 async def knoepfe(stelle) -> list[str]:
     """Die Namen der Knöpfe „Senden …“, „Bearbeiten“, „Verwerfen“ in der Reihenfolge der Seite."""
-    namen = {t("web.antwort.senden"), t("web.antwort.entwurf_senden"), t("web.antwort.bearbeiten"), t("web.antwort.verwerfen")}
+    namen = {t("web.antwort.senden"), t("web.antwort.bearbeiten"), t("web.antwort.verwerfen")}
     return [n.strip() for n in await stelle.locator("button").all_inner_texts() if n.strip() in namen]
 
 
@@ -124,8 +124,8 @@ def empfangen(smtp) -> email.message.EmailMessage:  # noqa: F811
 
 
 async def rueckfrage_oeffnen(s, stelle):
-    # Unter einem Entwurf von Claude heißt der Knopf „Entwurf prüfen und senden“ (#294), bei der eigenen Antwort „Senden …“
-    await stelle.get_by_role("button", name=re.compile(f"^({re.escape(t('web.antwort.senden'))}|{re.escape(t('web.antwort.entwurf_senden'))})$")).click()
+    # Unter dem Entwurf von Claude und unter der eigenen Antwort heißt der Knopf „Senden …“ (#626)
+    await stelle.get_by_role("button", name=t("web.antwort.senden"), exact=True).click()
     frage = s.locator(RUECKFRAGE)
     await frage.wait_for()
     return frage
@@ -145,8 +145,9 @@ async def test_entwurf_von_claude_unter_der_mail(dienst, anna, browser):  # AC-1
         assert await direkt_unter(s, KARTE, nummer)
         text = await karte.inner_text()
         assert t("web.antwort.titel") in text
-        for zeile in (t("web.antwort.an"), "Anna Beispiel", ANNA, t("web.antwort.von"), KONTO, t("web.antwort.betreff"), "Re: Termin"):
+        for zeile in (t("web.antwort.an"), "Anna Beispiel", ANNA, t("web.antwort.betreff"), "Re: Termin"):
             assert zeile in text, zeile
+        assert KONTO not in text  # #626: die Bezeichnung des Postfachs steht nicht als Absender da
         assert await karte.locator("input, textarea, select").count() == 0  # der Empfänger ist nicht änderbar
         assert ENTWURF.splitlines()[2] in text and "Robin" in text
         assert t("web.antwort.annahme", annahme=ANNAHME) in text
@@ -158,8 +159,8 @@ async def test_entwurf_von_claude_unter_der_mail(dienst, anna, browser):  # AC-1
         assert t("web.antwort.stil", name="Anna Beispiel", merkmale=f"Sie · „{ANREDE}“ · „{GRUSS}“") in text
         stil = karte.get_by_role("link", name=t("web.antwort.stil_ansehen"))
         assert await stil.get_attribute("href") == f"#/personen/{person}"
-        assert await knoepfe(karte) == [t("web.antwort.entwurf_senden"), t("web.antwort.bearbeiten"), t("web.antwort.verwerfen")]
-        senden = karte.get_by_role("button", name=t("web.antwort.entwurf_senden"), exact=True)
+        assert await knoepfe(karte) == [t("web.antwort.senden"), t("web.antwort.bearbeiten"), t("web.antwort.verwerfen")]
+        senden = karte.get_by_role("button", name=t("web.antwort.senden"), exact=True)
         assert "haupt" in (await senden.get_attribute("class") or "").split()
         # Der Beleg springt zur belegten Nachricht.
         await karte.get_by_role("button", name=t("web.antwort.beleg_eins", n=1)).click()
@@ -222,24 +223,46 @@ async def test_entwurf_verwerfen(dienst, anna, smtp, browser):  # AC-3  # noqa: 
 # ---- AC-4: Rückfrage abbrechen ------------------------------------------------------------------------------------
 
 @pytest.mark.parametrize("browser", BROWSER)
-async def test_rueckfrage_abbrechen(dienst, anna, smtp, browser):  # AC-4  # noqa: F811
+async def test_rueckfrage_abbrechen(dienst, anna, smtp, browser):  # AC-4, #626  # noqa: F811
+    """Das Fenster zeigt die ganze Mail (Von mit der echten Absenderadresse, An, Betreff, Text); Abbrechen und Esc senden
+    nichts und lassen die Karte, wie sie war."""
     speicher, _, nummer, u, _ = anna
     e = claude(speicher, nummer)
     async with seite(dienst, browser, HANDY, angemeldet=True) as s:
         await oeffnen(s, u)
         karte = s.locator(KARTE)
         await karte.wait_for()
+        vorher = await karte.inner_text()
         frage = await rueckfrage_oeffnen(s, karte)
         text = await frage.inner_text()
-        assert t("web.antwort.rueckfrage") in text
-        assert t("web.antwort.rueckfrage_text", adresse=ANNA, konto=KONTO) in text
+        assert t("web.antwort.rueckfrage") in text and t("web.antwort.rueckfrage_text") in text
+        for wert in (zugang().adressen[0], ANNA, "Re: Termin", "Donnerstag um zehn passt mir gut.", "Viele Grüße\nRobin"):
+            assert wert in text, wert
+        assert KONTO not in text  # die Bezeichnung des Postfachs ist kein Absender
         assert await frage.get_by_role("button", name=t("web.antwort.senden_jetzt"), exact=True).count() == 1
         assert (await s.evaluate("document.activeElement.textContent")).strip() == t("web.antwort.abbrechen")
+        namen = [n.strip() for n in await frage.locator(".knoepfe button").all_inner_texts()]
+        assert namen == [t("web.antwort.abbrechen"), t("web.antwort.senden_jetzt")]
         await frage.get_by_role("button", name=t("web.antwort.abbrechen")).click()
-        await s.wait_for_function("() => !document.querySelector('.rueckfrage:not([hidden])')")
-        assert await karte.count() == 1
+        await s.wait_for_function("() => !document.querySelector('dialog.senden-fenster')")
+        assert await karte.inner_text() == vorher
+        await rueckfrage_oeffnen(s, karte)
+        await s.keyboard.press("Escape")
+        await s.wait_for_function("() => !document.querySelector('dialog.senden-fenster')")
+        assert await karte.inner_text() == vorher
     assert smtp.mails == []
     assert speicher.entwurf(e["id"])["zustand"] == "offen"
+
+
+@pytest.mark.parametrize("browser", BROWSER)
+async def test_karte_nennt_keinen_postfachnamen_als_absender(dienst, anna, browser):  # #626
+    speicher, _, nummer, u, _ = anna
+    claude(speicher, nummer)
+    async with seite(dienst, browser, HANDY, angemeldet=True) as s:
+        await oeffnen(s, u)
+        karte = s.locator(KARTE)
+        await karte.wait_for()
+        assert KONTO not in await karte.inner_text()
 
 
 # ---- AC-5: Senden mit Rückfrage -----------------------------------------------------------------------------------
@@ -256,7 +279,7 @@ async def test_senden_mit_rueckfrage(dienst, anna, smtp, browser):  # AC-5  # no
         await frage.get_by_role("button", name=t("web.antwort.senden_jetzt"), exact=True).wait_for()
         # Zweimal schnell hintereinander getippt: gesendet wird genau einmal.
         await s.evaluate("""() => {
-          const k = [...document.querySelectorAll('.rueckfrage:not([hidden]) button')].find((b) => b.textContent.trim() === %s);
+          const k = [...document.querySelectorAll('dialog.senden-fenster[open] button')].find((b) => b.textContent.trim() === %s);
           k.click(); k.click();
         }""" % json.dumps(t("web.antwort.senden_jetzt")))
         zeile = s.locator(GESENDET)
@@ -304,10 +327,10 @@ async def test_schutzkarte(dienst, anna, browser):  # AC-6
         assert t("web.antwort.pruefen") in inhalt
         assert t("web.antwort.fund.adresse", wert=FREMD) in inhalt
         assert t("web.antwort.empfaenger_bleibt", name="Anna Beispiel") in inhalt
-        assert await knoepfe(karte) == [t("web.antwort.bearbeiten"), t("web.antwort.verwerfen"), t("web.antwort.entwurf_senden")]
+        assert await knoepfe(karte) == [t("web.antwort.bearbeiten"), t("web.antwort.verwerfen"), t("web.antwort.senden")]
         bearbeiten = karte.get_by_role("button", name=t("web.antwort.bearbeiten"))
         assert "haupt" in (await bearbeiten.get_attribute("class") or "").split()
-        assert "haupt" not in (await karte.get_by_role("button", name=t("web.antwort.entwurf_senden"), exact=True).get_attribute("class") or "").split()
+        assert "haupt" not in (await karte.get_by_role("button", name=t("web.antwort.senden"), exact=True).get_attribute("class") or "").split()
         # Die Schutzkarte steht über den Knöpfen.
         assert (await schutz.bounding_box())["y"] < (await bearbeiten.bounding_box())["y"]
         await bearbeiten.click()
@@ -351,8 +374,9 @@ async def test_eigene_antwort(dienst, anna, smtp, browser):  # AC-8  # noqa: F81
         assert await direkt_unter(s, EIGENE, nummer)
         text = await block.inner_text()
         assert t("web.antwort.eigene") in text
-        for zeile in (t("web.antwort.an"), ANNA, t("web.antwort.von"), KONTO, t("web.antwort.betreff"), "Re: Termin"):
+        for zeile in (t("web.antwort.an"), ANNA, t("web.antwort.betreff"), "Re: Termin"):
             assert zeile in text, zeile
+        assert KONTO not in text  # #626: kein Postfachname als Absender
         assert t("web.antwort.eigene_stil", name="Anna Beispiel", du_sie="Sie") in text
         vorbelegt = await block.locator("textarea").input_value()
         assert vorbelegt.startswith(ANREDE) and "\n\n" in vorbelegt
@@ -374,7 +398,7 @@ async def test_eigene_antwort(dienst, anna, smtp, browser):  # AC-8  # noqa: F81
         assert await s.locator(KARTE).count() == 0
         assert await block.locator("textarea").input_value() == mein
         frage = await rueckfrage_oeffnen(s, block)
-        assert t("web.antwort.rueckfrage_text", adresse=ANNA, konto=KONTO) in await frage.inner_text()
+        assert mein.split("\n\n")[1] in await frage.inner_text()  # #626: das Fenster zeigt den Text, der hinausgeht
         await frage.get_by_role("button", name=t("web.antwort.senden_jetzt"), exact=True).click()
         await s.locator(GESENDET).wait_for()
         assert (await s.locator(GESENDET).inner_text()).strip() == t("web.antwort.gesendet", adresse=ANNA)

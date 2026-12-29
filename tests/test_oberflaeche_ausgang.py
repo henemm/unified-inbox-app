@@ -35,7 +35,7 @@ GROESSEN = pytest.mark.parametrize("groesse", [HANDY, RECHNER], ids=["handy", "r
 BETREFF = "Re: Termin am Donnerstag"
 ZEILEN = "[data-ausgang]"
 KARTE = ".detail .entwurf"
-RUECKFRAGE = ".rueckfrage:not([hidden])"
+RUECKFRAGE = "dialog.senden-fenster[open]"  # #626
 GESENDET = ".detail .gesendet"
 
 # Freigegebene Texte (PO, 24.12.2026) und die vom Tech Lead ergänzten, wörtlich aus der Spec.
@@ -341,7 +341,7 @@ async def test_ausgang_ansehen_nach_dem_senden(dienst, erika, smtp):  # AC-11  #
     async with seite(dienst, BROWSER, HANDY, angemeldet=True, pfad=f"/#/unterhaltung/{unterhaltung}") as s:
         karte = s.locator(KARTE)
         await karte.wait_for()
-        await karte.get_by_role("button", name=t("web.antwort.entwurf_senden"), exact=True).click()
+        await karte.get_by_role("button", name=t("web.antwort.senden"), exact=True).click()
         frage = s.locator(RUECKFRAGE)
         await frage.get_by_role("button", name=t("web.antwort.senden_jetzt"), exact=True).click()
         zeile = s.locator(GESENDET)

@@ -363,6 +363,42 @@ async def test_gleicher_name_einmal_und_ein_beleg_je_unterhaltung_und_tag(dienst
 
 
 @pytest.mark.parametrize("browser", BROWSER)
+async def test_zusammenfuehren_gesperrt_nennt_den_grund_und_zaehlt_ehrlich(dienst, monat, browser):  # #635
+    """Der gemeldete Fall: A mit vier Adressen, B mit einer, B abgewählt: kein stummer grauer Knopf, sondern ein Hinweis mit der Adresse."""
+    speicher, _ = monat
+    tag = (date.today() - timedelta(days=3)).isoformat()
+    a_adressen = [f"niko{i}@berger-design.example" for i in range(4)]
+    privat = "niko.privat@mailpost.example"
+    for nummer, adresse in enumerate([*a_adressen, privat]):
+        _niko(speicher, adresse, "Anbei die Entwürfe.", f"niko-{nummer}", f"{tag}T09:1{nummer}:00+01:00")
+    von = {a: next(p["id"] for p in speicher.personen() if any(k["wert"] == a for k in p["kennungen"])) for a in [*a_adressen, privat]}
+    for weitere in a_adressen[1:]:
+        speicher.personen_zusammenfuehren(von[a_adressen[0]], von[weitere])
+    (v,) = [v for v in speicher.vorschlaege(fuer_claude=True) if von[privat] in {p["id"] for p in v["personen"]}]
+    speicher.vorschlag_beurteilen(v["id"], "zweifel", "Gleicher Name, zwei Postfächer.", [])
+    async with seite(dienst, browser, angemeldet=True, pfad="/#/personen") as s:
+        karte = s.locator(".vorschlaege .karte", has_text="zwei Postfächer")
+        await karte.wait_for()
+        hinweis = karte.locator(".zusammen-hinweis")
+        assert await karte.get_by_role("button", name=texte.text("de", "web.personen.adressen_zusammen", n=5)).is_enabled()
+        assert await hinweis.is_hidden()
+        await karte.get_by_role("checkbox", name=privat).uncheck()  # der gemeldete Fall
+        gesperrt = karte.get_by_role("button", name=texte.text("de", "web.personen.zusammen_gesperrt"), exact=True)
+        assert await gesperrt.is_disabled()  # der Knopf behauptet keine Zahl mehr
+        assert await hinweis.is_visible()
+        assert await hinweis.inner_text() == texte.text("de", "web.personen.zusammen_nichts", wert=privat)  # Adresse, nicht der gleiche Name
+        assert await gesperrt.get_attribute("aria-describedby") == await hinweis.get_attribute("id")
+        await karte.get_by_role("checkbox", name=privat).check()
+        await karte.get_by_role("checkbox", name=a_adressen[3]).uncheck()  # Teilauswahl: aktiv, richtige Zahl
+        assert await karte.get_by_role("button", name=texte.text("de", "web.personen.adressen_zusammen", n=4)).is_enabled()
+        assert await hinweis.is_hidden()
+        for a in a_adressen:  # von A bliebe nichts: der Hinweis nennt eine Adresse von A
+            await karte.get_by_role("checkbox", name=a).uncheck()
+        assert await karte.get_by_role("button", name=texte.text("de", "web.personen.zusammen_gesperrt"), exact=True).is_disabled()
+        assert await hinweis.inner_text() == texte.text("de", "web.personen.zusammen_nichts", wert=a_adressen[0])
+
+
+@pytest.mark.parametrize("browser", BROWSER)
 async def test_adressen_einzeln_waehlen_sammeladresse_bleibt_eigen(dienst, monat, browser):  # #415, Entwurf A
     speicher, _ = monat
     tag = (date.today() - timedelta(days=3)).isoformat()
@@ -385,7 +421,7 @@ async def test_adressen_einzeln_waehlen_sammeladresse_bleibt_eigen(dienst, monat
         haupt = karte.get_by_role("button", name=texte.text("de", "web.personen.adressen_zusammen", n=2))
         assert await haupt.is_enabled()
         await kasten[persoenlich].uncheck()  # von Niko persönlich bliebe nichts: nicht zusammenführbar
-        assert await karte.get_by_role("button", name=texte.text("de", "web.personen.adressen_zusammen", n=1)).is_disabled()
+        assert await karte.get_by_role("button", name=texte.text("de", "web.personen.zusammen_gesperrt"), exact=True).is_disabled()
         await kasten[persoenlich].check()
         assert t("web.personen.adressen_satz").split("{")[0] in await karte.inner_text()
         await haupt.click()

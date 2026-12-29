@@ -2127,7 +2127,7 @@ function seiteUnterhaltung(nummer, anNachricht = '') {
 // ---- Antworten in der Unterhaltung (#120): Entwurf unter der Mail, eigene Antwort, Senden nur nach der Rückfrage ------
 // Der Empfänger ist immer der Absender der beantworteten Mail; die Seite zeigt ihn nur an. Alles bleibt reiner Text.
 
-const reBetreff = (b) => (b.toLowerCase().startsWith('re:') ? b : ('Re: ' + b).trim());
+const reBetreff = (b) => (/^(re|aw):/i.test(b) ? b : ('Re: ' + b).trim());  // wie der Dienst (#626)
 
 function knopfAntwort(text, haupt, tun) {
   const k = el('button', { type: 'button', class: 'knopf' + (haupt ? ' haupt' : ''), text });
@@ -2138,8 +2138,9 @@ function knopfAntwort(text, haupt, tun) {
 function antwortKopf(c, n) {
   const zeile = (k, ...inhalt) => el('p', { class: 'kopfzeile' }, el('strong', { text: t(k) }), ' ', ...inhalt);
   const name = n.von.person?.name || n.von.name;
+  // Keine Von-Zeile: die Bezeichnung des Postfachs ist kein Absender; die echte Adresse nennt das Sendefenster (#626).
   return [zeile('web.antwort.an', el('span', { class: 'schloss', 'aria-hidden': 'true' }), name ? name + ' · ' + n.von.wert : n.von.wert),
-    zeile('web.antwort.von', c.unt.konto.bezeichnung), zeile('web.antwort.betreff', reBetreff(n.betreff || c.unt.titel || ''))];
+    zeile('web.antwort.betreff', reBetreff(n.betreff || c.unt.titel || ''))];
 }
 
 function antwortStilZeile(n, stil) {
@@ -2152,34 +2153,50 @@ function antwortStilZeile(n, stil) {
     el('a', { class: 'verweis', href: '#/personen/' + n.von.person.id, text: t('web.antwort.stil_ansehen') }))];
 }
 
-// „Senden …“ mit Rückfrage; ein neuer Einmal-Schlüssel je geöffneter Rückfrage, ein zweiter Tipp sendet nicht erneut.
-function sendenMitRueckfrage(c, n, meldung, entwurfHolen, knopf = t('web.antwort.senden')) {
-  let schluessel = '';
-  let laufend = null;
-  const w = rueckfrage({ id: 'rueckfrage-' + n.id, knopf, frage: t('web.antwort.rueckfrage'),
-    ja: t('web.antwort.senden_jetzt'), nein: t('web.antwort.abbrechen'), tun: (ja) => (laufend ??= (async () => {
-      ja.disabled = true;
-      try {
-        const e = await entwurfHolen();
-        const antwort = await senden(`/api/entwuerfe/${e.id}/senden`, { einmal_schluessel: schluessel });
-        if (antwort.ausgang.ergebnis !== 'gesendet') {
-          // Nicht gesendet (abgelehnt, teilweise, Fehler): der Fehlertext des Dienstes aus dem Ausgang, sonst der allgemeine.
-          throw Object.assign(new Error(antwort.ausgang.ergebnis), { meldung: antwort.ausgang.fehlertext || '' });
-        }
-        c.gesendet.set(n.id, antwort.ausgang);
-        await c.neu();
-      } catch (f) {
-        meldung.fehler(f.meldung || t('web.fehler'));
-        throw f;
-      } finally {
-        ja.disabled = false;
-        laufend = null;
+// „Senden …“ öffnet das Sendefenster mit der ganzen Mail, wie sie hinausgeht (#626): Von (die echte Absenderadresse vom
+// Dienst), An, Betreff, Text. Ein neuer Einmal-Schlüssel je Öffnen; ein zweiter Tipp sendet nicht erneut. Scheitert das
+// Senden, schließt das Fenster und die Karte nennt den Grund.
+function sendenMitRueckfrage(c, n, meldung, entwurfHolen, textHolen) {
+  let oeffnet = false;
+  const knopf = knopfAntwort(t('web.antwort.senden'), false, async () => {
+    if (oeffnet || document.querySelector('dialog[open]')) return;
+    oeffnet = true;
+    let kopf;
+    try {
+      kopf = (await holen(`/api/nachrichten/${n.id}/entwuerfe`)).kopf;
+    } catch (f) {
+      meldung.fehler(f.meldung || t('web.fehler'));
+      return;
+    } finally {
+      oeffnet = false;
+    }
+    sendeFenster(c, n, meldung, entwurfHolen, kopf, textHolen());
+  });
+  return el('span', { class: 'senden-weg' }, knopf);
+}
+
+function sendeFenster(c, n, meldung, entwurfHolen, kopf, text) {
+  const schluessel = crypto.randomUUID();
+  const zeile = (k, wert) => el('p', { class: 'kopfzeile' }, el('strong', { text: t(k) }), ' ', wert);
+  const name = n.von.person?.name || n.von.name;
+  const inhalt = [...(kopf.von ? [zeile('web.antwort.von', kopf.von)] : []),
+    zeile('web.antwort.an', name ? name + ' · ' + n.von.wert : n.von.wert), zeile('web.antwort.betreff', kopf.betreff),
+    el('p', { class: 'senden-text', text }), el('p', { class: 'klein', text: t('web.antwort.rueckfrage_text') })];
+  pflegeBlatt(t('web.antwort.rueckfrage'), inhalt, t('web.antwort.senden_jetzt'), async () => {
+    try {
+      const e = await entwurfHolen();
+      const antwort = await senden(`/api/entwuerfe/${e.id}/senden`, { einmal_schluessel: schluessel });
+      if (antwort.ausgang.ergebnis !== 'gesendet') {
+        // Nicht gesendet (abgelehnt, teilweise, Fehler): der Fehlertext des Dienstes aus dem Ausgang, sonst der allgemeine.
+        meldung.fehler(antwort.ausgang.fehlertext || t('web.fehler'));
+        return;
       }
-    })()) });
-  w.classList.add('senden-weg');
-  w.querySelector('.rueckfrage p').after(el('p', { text: fmt(t('web.antwort.rueckfrage_text'), { adresse: n.von.wert, konto: c.unt.konto.bezeichnung }) }));
-  w.querySelector('button').addEventListener('click', () => { schluessel = crypto.randomUUID(); });
-  return w;
+      c.gesendet.set(n.id, antwort.ausgang);
+      await c.neu();
+    } catch (f) {
+      meldung.fehler(f.meldung || t('web.fehler'));
+    }
+  }, true, 'senden-fenster');
 }
 
 function schutzkarte(n, e) {
@@ -2233,7 +2250,7 @@ function entwurfKnoepfe(c, n, e, k, meldung, bearbeiten) {
   if (e.veraltet) return el('div', { class: 'knoepfe' }, verwerfen);
   if (istChat(c)) return el('div', { class: 'knoepfe' }, chatKopierKnopf(c, n, e, meldung), knopfAntwort(t('web.antwort.bearbeiten'), false, bearbeiten), verwerfen);
   const pruefen = e.funde.length > 0;
-  const sendenWeg = sendenMitRueckfrage(c, n, meldung, async () => e, t('web.antwort.entwurf_senden'));
+  const sendenWeg = sendenMitRueckfrage(c, n, meldung, async () => e, () => e.text);
   if (!pruefen) sendenWeg.querySelector('button').classList.add('haupt');
   const b = knopfAntwort(t('web.antwort.bearbeiten'), pruefen, bearbeiten);
   return el('div', { class: 'knoepfe' }, ...(pruefen ? [b, verwerfen, sendenWeg] : [sendenWeg, b, verwerfen]));
@@ -2287,7 +2304,7 @@ function eigeneAntwort(c, n, stil, e) {
   };
   const behalten = knopfAntwort(t('web.antwort.behalten'), false, () => sichern().then(() => meldung.leeren(),
     (f) => meldung.fehler(f.meldung || t('web.fehler'))));
-  const sendenWeg = sendenMitRueckfrage(c, n, meldung, sichern);
+  const sendenWeg = sendenMitRueckfrage(c, n, meldung, sichern, () => feld.value);
   sendenWeg.querySelector('button').classList.add('haupt');
   const hinweis = n.von.person && w('du_sie') ? [el('p', { class: 'stil-hinweis', text: fmt(t('web.antwort.eigene_stil'),
     { name: nameVon(n.von), du_sie: t('web.stil.wert.' + w('du_sie')) }) })] : [];
@@ -2446,17 +2463,19 @@ function seitePersonen(teil) {
       ...(zweifel ? [el('p', { class: ['grund', 'unsicher'], text: fmt(t('web.personen.unsicher'), { grund: zweifel.urteil_text }) })] : []));
     const belege = belegVerweise(v.gruende.flatMap((g) => g.belege_verweise ?? []));
     if (belege) karte.append(belege);
-    karte.append(el('div', { class: 'knoepfe' }, entscheidenKnopf(v, 'verwerfen', t('web.personen.nein'), false), wahl.knopf),
+    karte.append(wahl.hinweis, el('div', { class: 'knoepfe' }, entscheidenKnopf(v, 'verwerfen', t('web.personen.nein'), false), wahl.knopf),
       el('p', { class: 'leise-satz', text: fmt(t('web.personen.adressen_satz'), { name: a.name }) }));
     return karte;
   }
 
   // #415 (Entwurf A): je Adresse ein Häkchen, Sammeladressen einer Firma nicht angehakt. Was nicht angehakt ist, bleibt ein eigener
-  // Kontakt; zusammenführen lässt sich nur, wenn von beiden Personen mindestens eine Adresse angehakt ist.
+  // Kontakt; zusammenführen lässt sich nur, wenn von beiden Personen mindestens eine Adresse angehakt ist. Ist der Knopf deshalb
+  // gesperrt, sagt er es (#635): kein Zählwort, das nicht stimmt, und ein Hinweis mit der Adresse (beide Personen tragen oft denselben Namen).
   function adressenWahl(v, a, b) {
     const zeilen = [a, b].flatMap((p) => p.kennungen.map((k) => ({ p, k, kasten: el('input', { type: 'checkbox' }), unter: el('small') })));
     const knopf = entscheidenKnopf(v, 'annehmen', '', true,
       () => ({ ohne: zeilen.filter((z) => !z.kasten.checked).map(({ k }) => ({ art: k.art, wert: k.wert })) }));
+    const hinweis = el('p', { class: ['leise-satz', 'zusammen-hinweis'], id: 'zusammen-hinweis-' + v.id, hidden: true });
     const auffrischen = () => {
       for (const { k, kasten, unter } of zeilen) {
         const art = k.sammel ? t('web.personen.sammeladresse') : kennungName(k.art) + ' · '
@@ -2464,8 +2483,12 @@ function seitePersonen(teil) {
         unter.textContent = kasten.checked ? art : art + ' · ' + t('web.personen.bleibt_eigen');
       }
       const an = zeilen.filter((z) => z.kasten.checked);
-      knopf.textContent = fmt(t('web.personen.adressen_zusammen'), { n: an.length });
-      knopf.disabled = ![a, b].every((p) => an.some((z) => z.p === p));
+      const leer = [a, b].find((p) => !an.some((z) => z.p === p));
+      knopf.textContent = leer ? t('web.personen.zusammen_gesperrt') : fmt(t('web.personen.adressen_zusammen'), { n: an.length });
+      knopf.disabled = !!leer;
+      hinweis.hidden = !leer;
+      hinweis.textContent = leer ? fmt(t('web.personen.zusammen_nichts'), { wert: leer.kennungen[0].wert }) : '';
+      if (leer) knopf.setAttribute('aria-describedby', hinweis.id); else knopf.removeAttribute('aria-describedby');
     };
     const liste = el('ul', { class: 'wahl' }, ...zeilen.map((z) => {
       z.kasten.checked = !z.k.sammel;
@@ -2473,7 +2496,7 @@ function seitePersonen(teil) {
       return el('li', {}, el('label', {}, z.kasten, el('span', { class: 'text' }, el('b', { text: z.k.wert }), z.unter)));
     }));
     auffrischen();
-    return { liste, knopf };
+    return { liste, knopf, hinweis };
   }
 
   // Was Dienst oder Claude selbst zusammengeführt hat, 14 Tage lang (#361, Entwurf A); „Trennen“ steht an der Person.
@@ -4918,14 +4941,14 @@ function protokollBlatt(z, ausloeser) {
   laden();
 }
 
-function pflegeBlatt(titel, inhalt, knopf, tun, vorsicht = false) {
+function pflegeBlatt(titel, inhalt, knopf, tun, vorsicht = false, klasse = '') {
   if (document.querySelector('dialog[open]')) return;
   const zurueck = document.activeElement;
   const fehler = ort();
   const ja = el('button', { type: 'submit', class: ['knopf', 'haupt'], text: knopf });
   const nein = el('button', { type: 'button', class: 'knopf', text: t('web.antwort.abbrechen') });
-  const form = el('form', {}, ...inhalt, fehler, el('div', { class: 'knoepfe' }, ja, nein));
-  const d = el('dialog', { class: 'pflege-blatt', 'aria-labelledby': 'pflege-titel' }, el('h2', { id: 'pflege-titel', text: titel }), form);
+  const form = el('form', {}, ...inhalt, fehler, el('div', { class: 'knoepfe' }, ...(vorsicht ? [nein, ja] : [ja, nein])));
+  const d = el('dialog', { class: ['pflege-blatt', klasse].filter(Boolean), 'aria-labelledby': 'pflege-titel' }, el('h2', { id: 'pflege-titel', text: titel }), form);
   nein.addEventListener('click', () => d.close());
   form.addEventListener('submit', async (e) => {
     e.preventDefault();

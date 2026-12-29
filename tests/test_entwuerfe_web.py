@@ -422,3 +422,15 @@ async def test_lesefelder_nur_fuer_sitzung(bauen, speicher, smtp):  # #120 AC-9
     # Verworfen: weder bereit noch unter der Mail.
     speicher.entwurf_verwerfen(speicher.entwuerfe(nummer)[0]["id"], "ich")
     assert (await unterhaltung(mit))["entwuerfe"] == []
+
+
+# ---- #626: Kopf fürs Sendefenster ---------------------------------------------------------------------------------
+
+async def test_liste_nennt_absender_und_betreff_fuers_sendefenster(bauen, speicher):
+    """Das Sendefenster zeigt die Adresse, mit der wirklich gesendet wird, und den Betreff der Antwort (#626)."""
+    client, konto, nummer = await bauen()
+    aw = eigene_mail(speicher, konto, "<aw@beispiel.example>", "AW: Angebot")
+    wert = await sitzung(client)
+    for n, betreff in ((nummer, "Re: Termin"), (aw, "AW: Angebot")):
+        antwort = await schicken(client, liste(n), sitzung=wert, methode="get")
+        assert (await antwort.json())["kopf"] == {"von": zugang().adressen[0], "betreff": betreff}
