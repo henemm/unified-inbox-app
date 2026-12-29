@@ -1,6 +1,6 @@
-<!DOCTYPE html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Antwort-Entwurf: Wahl A oder B</title>
-<meta name="claude:search" content="Entscheidungsvorlage für die Karte, auf der Claude einen Antwort-Entwurf zeigt. Vergleicht den heutigen Stand mit zwei Fassungen A und B für Karte, Sendefenster und Bearbeiten, mit Bildern vom Handy, Vor- und Nachteilen und einer Empfehlung.">
-<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;700&family=Inter:wght@400;600&display=swap" rel="stylesheet">
+<!DOCTYPE html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Antwort-Entwurf: Prüfpunkte</title>
+<meta name="claude:search" content="Entscheidungsvorlage für die Karte, auf der Claude einen Antwort-Entwurf zeigt. Vergleicht den heutigen Stand mit einer neuen Fassung und einer Alternative dafür, wie man Prüfpunkte zum Entwurf ändert oder wegtippt, mit Bildern vom Handy, Vor- und Nachteilen und einer Empfehlung.">
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;700&family=Inter:wght@400;600&display=swap" rel="stylesheet">
 <style>
 :root{color-scheme:light;--bg:#F2F4F0;--sf:#fff;--ink:#1A2521;--mu:#4C5752;--li:#D3D9D0;--ac:#1F6F5B;--tint:#E3EFEA;--warm:#fdf4e3;--warmli:#edd3a4;--warmink:#7a4b00}
 *{box-sizing:border-box;min-width:0}
@@ -39,7 +39,9 @@ figcaption{font-size:14px;color:var(--mu);margin-top:8px}
 .text{white-space:pre-line;margin:10px 0 12px}
 .pruefen{background:var(--warm);border:1px solid var(--warmli);border-radius:12px;padding:10px 12px;font-size:14px;color:#5a3d06}
 .pruefen strong{display:block;font-size:13px;margin-bottom:4px;color:var(--warmink)}
-.pruefen ul{padding-left:18px;margin:0}.pruefen li{margin:3px 0}
+.pruefen ul{padding-left:18px;margin:0}.pruefen li{margin:6px 0}
+.pk{display:flex;gap:6px;margin-top:4px;flex-wrap:wrap}.pk span{border:1px solid var(--warmli);background:#fff;border-radius:10px;padding:3px 10px;font-size:13px;font-weight:600;color:var(--warmink)}
+.karte .pruefen,.karte .zu{margin-bottom:10px}
 .zu{background:var(--warm);border:1px solid var(--warmli);border-radius:12px;padding:9px 12px;font-size:14px;color:var(--warmink);font-weight:600;display:flex;justify-content:space-between}
 .beleg{display:inline-block;border:1px solid #b9c2bc;border-radius:12px;padding:5px 12px;font-weight:600;font-size:14px;color:var(--ac);background:#fff;margin-top:12px}
 .kn{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}
@@ -66,86 +68,88 @@ figcaption{font-size:14px;color:var(--mu);margin-top:8px}
 .empf p{color:#e3efea;font-size:17px}
 .empf b{color:#fff}
 .scroll{display:flex;gap:16px;overflow-x:auto;font-size:14px;padding-top:18px}.scroll a{flex:none;color:#fff}
+
+.pk{display:flex;gap:6px;margin-top:5px;flex-wrap:wrap}
+.pk span{border:1px solid var(--warmli);background:#fff;border-radius:10px;padding:4px 10px;font-size:13px;font-weight:600;color:var(--warmink)}
+.karte .pruefen,.karte .zu{margin-bottom:10px}
+.pruefen li{margin:7px 0}
+.tippe{list-style:none;padding:0!important}
+.tippe li{display:flex;justify-content:space-between;gap:8px;background:#fff;border:1px solid var(--warmli);border-radius:10px;padding:7px 10px}
+.tippe li b{color:var(--warmink)}
+.alles{display:block;text-align:center;border:1px solid var(--warmli);background:#fff;border-radius:10px;padding:6px;font-weight:600;font-size:14px;color:var(--warmink);margin-top:8px}
+.fertig{background:var(--tint);border-radius:12px;padding:8px 12px;font-size:14px;color:var(--ac);font-weight:600;display:flex;justify-content:space-between;margin-bottom:10px}
+.leer2{background:#fff;border:1px dashed #b9c2bc;border-radius:14px;padding:16px;font-size:14px;color:var(--mu)}
+.mark{background:#fbe9c8;border-radius:3px}
+body.einzel{width:440px;padding:0}body.einzel .band{padding:16px}body.einzel .raster{grid-template-columns:390px}
+body.einzel .weg,body.einzel .kopf,body.einzel #worum,body.einzel #besser,body.einzel #minus,body.einzel #vergleich,body.einzel #empfehlung,body.einzel #bilder>.in>p,body.einzel #bilder h2{display:none}
 </style></head><body>
 
 <section class="band kopf"><div class="in">
-<p class="klein" style="color:#cfe3db">Entscheidung zum Antwort-Entwurf von Claude · gewählt wird im Cockpit</p>
-<h1>Empfehlung: Fassung A – Hinweise kurz und sichtbar, vor dem Senden die ganze Mail</h1>
-<p style="margin-top:14px">Beide Fassungen beheben, was dich gestört hat. Sie unterscheiden sich darin, wie viel sofort zu sehen ist und wie viel erst nach einem Tipp.</p>
+<p class="klein" style="color:#cfe3db">Antwort-Entwurf von Claude, zweite Runde · gewählt wird im Cockpit</p>
+<h1>Empfehlung: die neue Fassung – je Punkt zwei Knöpfe, die sagen, was passiert</h1>
+<p style="margin-top:14px">Deine Rückmeldung zur ersten Runde ist eingearbeitet: Überschrift „Stimmt das?“, der Block steht über dem Text, und zu jedem Punkt ist klar, was du tun kannst.</p>
 <div class="ziel">
-<div class="box"><b>A · alles auf einen Blick</b>Drei kurze Prüfpunkte offen auf der Karte, im Sendefenster die ganze Mail, das Antwortfeld erst auf Tipp.</div>
-<div class="box"><b>B · kompakt</b>Prüfpunkte eingeklappt, im Sendefenster nur der Anfang des Textes, das Antwortfeld immer offen.</div>
+<div class="box"><b>Neu · zwei Knöpfe je Punkt</b>„Im Text ändern“ öffnet den Text zum Bearbeiten. „Stimmt nicht“ blendet den Punkt aus, mit „Rückgängig“.</div>
+<div class="box"><b>Alternative · Punkt antippen</b>Ein Tipp auf den Punkt öffnet den Text an der passenden Stelle. Darunter nur „Alles geprüft“.</div>
 </div>
-<nav class="scroll"><a href="#worum">Worum es geht</a><a href="#besser">In beiden besser</a><a href="#bilder">Heute, A und B</a><a href="#weg">Was wegfällt</a><a href="#vergleich">A gegen B</a><a href="#empfehlung">Empfehlung</a></nav>
+<nav class="scroll"><a href="#worum">Worum es geht</a><a href="#besser">In beiden gleich</a><a href="#bilder">Heute, Neu, Alternative</a><a href="#minus">Was wegfällt</a><a href="#vergleich">Vergleich</a><a href="#empfehlung">Empfehlung</a></nav>
 </div></section>
 
 <section class="band weiss" id="worum"><div class="in">
 <h2>Worum es geht</h2>
-<p class="zitat">„… ist schon einmal ziemlich schlecht zu lesen … was soll da genau gesendet werden (inhaltlich?) … Abbrechen gibt es gar nicht. Bitte Feature gründlich durchdenken … So ist es unbrauchbar.“ – deine Rückmeldung vom 29.12.</p>
-<ul class="liste">
-<li><b>Hinweise unlesbar:</b> Sechs gleich große Kästen, jeder beginnt mit „Angenommen, nicht belegt“ und endet mit „bitte prüfen“. Darunter mischen sich echte Hinweise mit Pannen von Claude („Ausgabe war gekürzt“, „Stilprofil konnte ich nicht abrufen“).</li>
-<li><b>Unklar, was gesendet wird:</b> Die Rückfrage vor dem Senden zeigt nur Empfänger und „von die Keller“, nicht den Text und nicht deine Absenderadresse.</li>
-<li><b>„von die Keller“:</b> Dort stand der Name deines Kontos statt deiner Adresse.</li>
-<li><b>Entwurf weg, kein Abbrechen:</b> Was wie Bearbeiten aussah, war Verwerfen. Der Entwurf war sofort weg, und das leere Antwortfeld darunter ließ sich nicht schließen.</li>
-</ul>
+<p class="zitat">„Überschrift: Stimmt das? Box über den Text. Aber: Was macht der User, wenn das nicht stimmt? Interaktionsmöglichkeit unklar!“ – dein Kommentar zur ersten Runde</p>
+<p>Die Fassungen A und B der ersten Runde sind damit vom Tisch. Geblieben ist das Ziel aus deiner ersten Rückmeldung: Hinweise gut lesbar, klar sichtbar, was gesendet wird, und überall ein Weg zurück. Neu dazu kommt: Bei jedem Punkt muss man sehen, was man damit tun kann.</p>
 </div></section>
 
 <section class="band" id="besser"><div class="in">
-<h2>Was in beiden Fassungen ohnehin besser wird</h2>
+<h2>Was in beiden Fassungen gleich ist</h2>
 <div class="besser">
-<div><b>Sendefenster in der Mitte</b>Zeigt deine echte Absenderadresse, Empfänger und Betreff. Vorausgewählt ist „Abbrechen“, gesendet wird nur mit „Jetzt senden“.</div>
-<div><b>Verwerfen mit Rückgängig</b>Nach dem Verwerfen erscheint unten „Entwurf verworfen · Rückgängig“. Ein Tipp holt den Entwurf zurück.</div>
-<div><b>Bearbeiten mit Abbrechen und Sichern</b>Der Text wird in der Karte selbst änderbar. „Abbrechen“ lässt den Entwurf unverändert stehen.</div>
-<div><b>„1 Nachricht“ bleibt</b>Zeigt, auf welche Mail sich Claudes Entwurf stützt. Ohne diesen Beleg nimmt der Dienst keinen Entwurf an.</div>
-<div><b>Keine Pannen-Hinweise</b>Meldungen wie „Ausgabe gekürzt“ kommen nicht mehr vor. Claude bekommt die Mails so, dass sie nicht mehr abgeschnitten werden, und der Dienst filtert solche Sätze heraus.</div>
-<div><b>Kurze Hinweise</b>Höchstens drei Punkte, nur zum Inhalt, ohne „Angenommen …“ und „bitte prüfen“.</div>
+<div><b>„Stimmt das?“ über dem Text</b>Höchstens drei kurze Punkte, nur zum Inhalt, ohne „Angenommen …“ und ohne Pannen-Meldungen.</div>
+<div><b>Senden geht trotzdem</b>Offene Punkte halten das Senden nicht auf. Sie sind Hinweise, keine Sperre.</div>
+<div><b>Sendefenster mit ganzer Mail</b>Echte Absenderadresse, Empfänger, Betreff und Text; vorausgewählt „Abbrechen“, gesendet nur mit „Jetzt senden“.</div>
+<div><b>Bearbeiten mit Abbrechen und Sichern</b>Der Text wird in der Karte änderbar; „Abbrechen“ lässt den Entwurf, wie er war.</div>
+<div><b>Verwerfen mit Rückgängig</b>Danach kein offenes leeres Feld mehr, nur ein Knopf „Antworten“.</div>
+<div><b>„1 Nachricht“ bleibt</b>Zeigt, auf welche Mail sich der Entwurf stützt.</div>
 </div>
 </div></section>
 
 <section class="band weiss" id="bilder"><div class="in">
-<h2>Heute, A und B nebeneinander</h2>
+<h2>Heute, Neu und Alternative nebeneinander</h2>
 <p class="klein">Handy, erfundene Beispieldaten (Anna Beispiel, Robin). Auf dem Rechner sieht es gleich aus, die Karte steht dort rechts neben der Unterhaltung.</p>
-
-<div class="abschnitt"><h3>1 · Die Karte mit dem Entwurf</h3><div class="raster">
-<figure class="spalte" style="margin:0"><h4><span class="h">Heute</span></h4><div class="tel"><img src="heute-1-karte-handy.png" alt="Heutige Karte mit sechs Hinweiskästen"></div>
-<figcaption>Sechs Kästen mit „Angenommen, nicht belegt“, darunter Pannen und eine Stilzeile, die dem Entwurf widerspricht.</figcaption></figure>
-<figure class="spalte" style="margin:0"><h4><span>A</span>Ein Block „Vor dem Senden prüfen“</h4><div class="tel"><div class="karte">
-<div class="k-kopf">✦ Entwurf von Claude – noch nicht gesendet</div>
-<div class="z"><b>An</b>Anna Beispiel</div><div class="z"><b>Betreff</b>Re: Termin</div>
-<div class="text">Hallo Anna,
+<div class="abschnitt"><h3>1 · Die Karte mit dem Entwurf</h3><div class="raster"><figure class="spalte c-heute" style="margin:0"><h4><span class="h">Heute</span></h4><div class="tel"><img src="heute-1-karte-handy.png" alt="Heutige Karte mit sechs Hinweiskästen"></div><figcaption>Sechs Kästen unter dem Text, jeder mit „Angenommen, nicht belegt“. Man kann mit ihnen nichts tun.</figcaption></figure><figure class="spalte c-neu" style="margin:0"><h4><span>Neu</span>Je Punkt zwei Knöpfe</h4><div class="tel"><div class="karte"><div class="k-kopf">✦ Entwurf von Claude – noch nicht gesendet</div>
+<div class="z"><b>An</b>Anna Beispiel</div><div class="z"><b>Betreff</b>Re: Termin</div><div class="pruefen"><strong>Stimmt das?</strong><ul><li>Anna fragt, welcher Raum betroffen ist – im Entwurf fehlt die Antwort.<span class="pk"><span>Im Text ändern</span><span>Stimmt nicht</span></span></li><li>Anna rät, den Regler selbst zurückzusetzen – dazu sagt der Entwurf nichts.<span class="pk"><span>Im Text ändern</span><span>Stimmt nicht</span></span></li><li>Annas Firma ist bis 3.1. in Betriebsferien – lieber ab 4.1. senden.<span class="pk"><span>Im Text ändern</span><span>Stimmt nicht</span></span></li></ul></div><div class="text">Hallo Anna,
 
 ich wollte kurz wegen des Thermostats im Bad nachhaken. Können wir das nach euren Betriebsferien noch klären?
 
 Schönen Gruß
-Robin</div>
-<div class="pruefen"><strong>Vor dem Senden prüfen</strong><ul>
-<li>Anna fragt, welcher Raum betroffen ist – im Entwurf fehlt die Antwort.</li>
-<li>Anna rät, den Regler selbst zurückzusetzen – dazu sagt der Entwurf nichts.</li>
-<li>Annas Firma ist bis 3.1. in Betriebsferien – lieber ab 4.1. senden.</li></ul></div>
-<span class="beleg">1 Nachricht</span>
-<div class="kn"><div class="k p v">Senden …</div><div class="k">Bearbeiten</div><div class="k">Verwerfen</div></div>
-</div></div>
-<figcaption>Drei kurze Punkte stehen offen da und werden ohne Tipp gelesen.</figcaption></figure>
-<figure class="spalte" style="margin:0"><h4><span>B</span>Hinweise eingeklappt</h4><div class="tel"><div class="karte">
-<div class="k-kopf">✦ Entwurf von Claude – noch nicht gesendet</div>
-<div class="z"><b>An</b>Anna Beispiel</div><div class="z"><b>Betreff</b>Re: Termin</div>
-<div class="text">Hallo Anna,
+Robin</div><span class="beleg">1 Nachricht</span>
+<div class="kn"><div class="k p v">Senden …</div><div class="k">Bearbeiten</div><div class="k">Verwerfen</div></div></div></div><figcaption>Über dem Text die Frage „Stimmt das?“. Jeder Punkt hat zwei Knöpfe, die sagen, was passiert.</figcaption></figure><figure class="spalte c-alt" style="margin:0"><h4><span>Alternative</span>Punkt antippen</h4><div class="tel"><div class="karte"><div class="k-kopf">✦ Entwurf von Claude – noch nicht gesendet</div>
+<div class="z"><b>An</b>Anna Beispiel</div><div class="z"><b>Betreff</b>Re: Termin</div><div class="pruefen"><strong>Stimmt das?</strong><ul class="tippe"><li><span>Anna fragt, welcher Raum betroffen ist – im Entwurf fehlt die Antwort.</span><b>›</b></li><li><span>Anna rät, den Regler selbst zurückzusetzen – dazu sagt der Entwurf nichts.</span><b>›</b></li><li><span>Annas Firma ist bis 3.1. in Betriebsferien – lieber ab 4.1. senden.</span><b>›</b></li></ul><span class="alles">Alles geprüft</span></div><div class="text">Hallo Anna,
 
 ich wollte kurz wegen des Thermostats im Bad nachhaken. Können wir das nach euren Betriebsferien noch klären?
 
 Schönen Gruß
-Robin</div>
-<div class="zu"><span>3 Punkte vor dem Senden prüfen</span><span>▸</span></div>
-<span class="beleg">1 Nachricht</span>
-<div class="kn"><div class="k p v">Senden …</div><div class="k">Bearbeiten</div><div class="k">Verwerfen</div></div>
-</div></div>
-<figcaption>Die Karte ist kürzer, die drei Punkte erscheinen erst nach einem Tipp auf die Zeile.</figcaption></figure>
-</div></div>
+Robin</div><span class="beleg">1 Nachricht</span>
+<div class="kn"><div class="k p v">Senden …</div><div class="k">Bearbeiten</div><div class="k">Verwerfen</div></div></div></div><figcaption>Jeder Punkt ist selbst der Knopf (Pfeil rechts). Darunter ein Knopf „Alles geprüft“ für alle zusammen.</figcaption></figure></div></div><div class="abschnitt"><h3>2 · Wenn ein Punkt nicht stimmt oder fehlt</h3><div class="raster"><figure class="spalte c-heute" style="margin:0"><h4><span class="h">Heute</span></h4><div class="leer2">Heute geht dafür nichts: Die Kästen bleiben stehen, bis der Entwurf gesendet oder verworfen ist.</div><figcaption>Keine Möglichkeit, einen Hinweis zu verwerfen oder ihn gleich im Text zu beheben.</figcaption></figure><figure class="spalte c-neu" style="margin:0"><h4><span>Neu</span>„Stimmt nicht“ und „Im Text ändern“</h4><div class="tel"><div class="karte"><div class="k-kopf">✦ Entwurf von Claude – noch nicht gesendet</div>
+<div class="z"><b>An</b>Anna Beispiel</div><div class="z"><b>Betreff</b>Re: Termin</div><div class="pruefen"><strong>Stimmt das?</strong><ul><li>Anna fragt, welcher Raum betroffen ist – im Entwurf fehlt die Antwort.<span class="pk"><span>Im Text ändern</span><span>Stimmt nicht</span></span></li><li>Annas Firma ist bis 3.1. in Betriebsferien – lieber ab 4.1. senden.<span class="pk"><span>Im Text ändern</span><span>Stimmt nicht</span></span></li></ul></div><div class="text">Hallo Anna,
 
-<div class="abschnitt"><h3>2 · Nach „Senden …“: was genau rausgeht</h3><div class="raster">
-<figure class="spalte" style="margin:0"><h4><span class="h">Heute</span></h4><div class="tel"><img src="heute-2-rueckfrage-handy.png" alt="Heutige Rückfrage vor dem Senden" style="height:520px;object-fit:cover;object-position:bottom"></div>
-<figcaption>Kleiner Kasten unter der Karte: nur Empfänger und „von die Keller“, kein Text.</figcaption></figure>
-<figure class="spalte" style="margin:0"><h4><span>A</span>Fenster mit ganzer Mail</h4><div class="tel"><div class="dunkel"></div><div class="dialog">
+ich wollte kurz wegen des Thermostats im Bad nachhaken. Können wir das nach euren Betriebsferien noch klären?
+
+Schönen Gruß
+Robin</div><span class="beleg">1 Nachricht</span>
+<div class="kn"><div class="k p v">Senden …</div><div class="k">Bearbeiten</div><div class="k">Verwerfen</div></div></div></div><div class="toast"><span>Punkt ausgeblendet</span><b>Rückgängig</b></div><figcaption>Hier wurde beim zweiten Punkt „Stimmt nicht“ getippt: Er ist weg, unten steht „Rückgängig“. „Im Text ändern“ öffnet den Text zum Bearbeiten (wie in Abschnitt 4).</figcaption></figure><figure class="spalte c-alt" style="margin:0"><h4><span>Alternative</span>Tipp öffnet den Text an der Stelle</h4><div class="tel"><div class="karte"><div class="k-kopf">✦ Entwurf bearbeiten</div><div class="pruefen"><strong>Stimmt das?</strong>Anna fragt, welcher Raum betroffen ist – im Entwurf fehlt die Antwort.</div><div class="feld">Hallo Anna,
+
+ich wollte kurz wegen des Thermostats <span class="mark">im Bad</span><i></i> nachhaken. Können wir das nach euren Betriebsferien noch klären?
+
+Schönen Gruß
+Robin</div><div class="kn"><div class="k">Abbrechen</div><div class="k">Sichern</div></div></div></div><div class="tel" style="margin-top:12px"><div class="karte"><div class="k-kopf">✦ Entwurf von Claude – noch nicht gesendet</div>
+<div class="z"><b>An</b>Anna Beispiel</div><div class="z"><b>Betreff</b>Re: Termin</div><div class="fertig"><span>✓ Alles geprüft</span><span class="lnk">Punkte zeigen</span></div><div class="text">Hallo Anna,
+
+ich wollte kurz wegen des Thermostats im Bad nachhaken. Können wir das nach euren Betriebsferien noch klären?
+
+Schönen Gruß
+Robin</div><span class="beleg">1 Nachricht</span>
+<div class="kn"><div class="k p v">Senden …</div><div class="k">Bearbeiten</div><div class="k">Verwerfen</div></div></div></div><figcaption>Oben: Tipp auf den ersten Punkt öffnet den Text, die passende Stelle ist markiert, der Punkt steht darüber. Unten: nach „Alles geprüft“ schrumpft der Block auf eine Zeile.</figcaption></figure></div></div><div class="abschnitt"><h3>3 · Nach „Senden …“: was genau rausgeht</h3><div class="raster"><figure class="spalte c-heute" style="margin:0"><h4><span class="h">Heute</span></h4><div class="tel"><img src="heute-2-rueckfrage-handy.png" alt="Heutige Rückfrage vor dem Senden" style="height:520px;object-fit:cover;object-position:bottom"></div><figcaption>Kleiner Kasten unter der Karte: nur Empfänger und „von die Keller“, kein Text.</figcaption></figure><figure class="spalte c-neu" style="margin:0"><h4><span>Neu</span>Fenster mit ganzer Mail</h4><div class="tel"><div class="dunkel"></div><div class="dialog">
 <h5>Diese Mail senden?</h5>
 <div class="z"><b>Von</b>robin@beispiel.example</div><div class="z"><b>An</b>anna@beispiel.example</div><div class="z"><b>Betreff</b>Re: Termin</div>
 <div class="text">Hallo Anna,
@@ -156,23 +160,18 @@ Schönen Gruß
 Robin</div>
 <p class="klein">Gesendet lässt sie sich nicht zurückholen.</p>
 <div class="kn"><div class="k f">Abbrechen</div><div class="k p">Jetzt senden</div></div>
-</div></div>
-<figcaption>Alles, was rausgeht, steht da: Absender, Empfänger, Betreff und der ganze Text.</figcaption></figure>
-<figure class="spalte" style="margin:0"><h4><span>B</span>Fenster kompakt</h4><div class="tel"><div class="dunkel"></div><div class="dialog">
+</div></div><figcaption>Absender, Empfänger, Betreff und der ganze Text. Vorausgewählt ist „Abbrechen“. Offene Punkte halten das Senden nicht auf.</figcaption></figure><figure class="spalte c-alt" style="margin:0"><h4><span>Alternative</span>Fenster mit ganzer Mail</h4><div class="tel"><div class="dunkel"></div><div class="dialog">
 <h5>Diese Mail senden?</h5>
 <div class="z"><b>Von</b>robin@beispiel.example</div><div class="z"><b>An</b>anna@beispiel.example</div><div class="z"><b>Betreff</b>Re: Termin</div>
-<div class="text">Hallo Anna, ich wollte kurz wegen des Thermostats im Bad nachhaken …</div>
-<span class="lnk">Ganzen Text zeigen</span>
-<p class="klein" style="margin-top:8px">Gesendet lässt sie sich nicht zurückholen.</p>
-<div class="kn"><div class="k f">Abbrechen</div><div class="k p">Jetzt senden</div></div>
-</div></div>
-<figcaption>Kleineres Fenster mit dem Anfang des Textes, der Rest erst nach „Ganzen Text zeigen“.</figcaption></figure>
-</div></div>
+<div class="text">Hallo Anna,
 
-<div class="abschnitt"><h3>3 · Bearbeiten, Verwerfen und selbst antworten</h3><div class="raster">
-<figure class="spalte" style="margin:0"><h4><span class="h">Heute</span>nach „Verwerfen“</h4><div class="tel"><img src="heute-3-verworfen-handy.png" alt="Heutiges leeres Antwortfeld nach dem Verwerfen"></div>
-<figcaption>Der Entwurf ist sofort weg. Das leere Feld mit fremder Anrede bleibt stehen und lässt sich nicht schließen.</figcaption></figure>
-<figure class="spalte" style="margin:0"><h4><span>A</span>Bearbeiten in der Karte</h4><div class="tel"><div class="karte">
+ich wollte kurz wegen des Thermostats im Bad nachhaken. Können wir das nach euren Betriebsferien noch klären?
+
+Schönen Gruß
+Robin</div>
+<p class="klein">Gesendet lässt sie sich nicht zurückholen.</p>
+<div class="kn"><div class="k f">Abbrechen</div><div class="k p">Jetzt senden</div></div>
+</div></div><figcaption>Gleich wie bei der neuen Fassung.</figcaption></figure></div></div><div class="abschnitt"><h3>4 · Bearbeiten, Verwerfen und selbst antworten</h3><div class="raster"><figure class="spalte c-heute" style="margin:0"><h4><span class="h">Heute</span>nach „Verwerfen“</h4><div class="tel"><img src="heute-3-verworfen-handy.png" alt="Heutiges leeres Antwortfeld nach dem Verwerfen"></div><figcaption>Der Entwurf ist sofort weg. Das leere Feld bleibt stehen und lässt sich nicht schließen.</figcaption></figure><figure class="spalte c-neu" style="margin:0"><h4><span>Neu</span>Bearbeiten in der Karte</h4><div class="tel"><div class="karte">
 <div class="k-kopf">✦ Entwurf bearbeiten</div>
 <div class="z"><b>An</b>Anna Beispiel</div><div class="z"><b>Betreff</b>Re: Termin</div>
 <div class="feld">Hallo Anna,
@@ -185,58 +184,55 @@ Robin</div>
 </div>
 <div class="toast"><span>Entwurf verworfen</span><b>Rückgängig</b></div>
 <div class="leer">Noch keine Antwort. <span class="lnk">Antworten</span></div>
-</div>
-<figcaption>Oben: Bearbeiten mit Abbrechen und Sichern. Darunter nach dem Verwerfen: Rückgängig und ein Knopf „Antworten“ statt eines offenen Feldes.</figcaption></figure>
-<figure class="spalte" style="margin:0"><h4><span>B</span>Feld bleibt offen</h4><div class="tel"><div class="karte">
-<div class="k-kopf">Deine Antwort</div>
+</div><figcaption>Bearbeiten mit „Abbrechen“ und „Sichern“. Nach „Verwerfen“: „Rückgängig“, danach nur ein Knopf „Antworten“.</figcaption></figure><figure class="spalte c-alt" style="margin:0"><h4><span>Alternative</span>Bearbeiten in der Karte</h4><div class="tel"><div class="karte">
+<div class="k-kopf">✦ Entwurf bearbeiten</div>
 <div class="z"><b>An</b>Anna Beispiel</div><div class="z"><b>Betreff</b>Re: Termin</div>
 <div class="feld">Hallo Anna,
 
-<i></i>
+ich wollte kurz wegen des Thermostats im Bad nachhaken. Betroffen ist das Bad oben<i></i>
 
 Schönen Gruß
 Robin</div>
-<div class="kn"><div class="k">Abbrechen</div><div class="k p">Senden …</div></div>
+<div class="kn"><div class="k">Abbrechen</div><div class="k">Sichern</div><div class="k p v">Senden …</div></div>
 </div>
 <div class="toast"><span>Entwurf verworfen</span><b>Rückgängig</b></div>
-</div>
-<figcaption>Das Antwortfeld steht immer unter der Unterhaltung, jetzt mit Abbrechen und mit Anrede und Gruß wie im Entwurf.</figcaption></figure>
-</div></div>
+<div class="leer">Noch keine Antwort. <span class="lnk">Antworten</span></div>
+</div><figcaption>Gleich wie bei der neuen Fassung.</figcaption></figure></div></div>
 </div></section>
 
-<section class="band" id="weg"><div class="in">
+<section class="band" id="minus"><div class="in">
 <h2>Was wegfällt oder schlechter wird</h2>
 <div class="minus">
 <div><h3>In beiden Fassungen</h3><ul class="liste">
-<li>Die Zeile „Im Stil mit … · Stil ansehen“ fällt auf der Karte weg. Passt Anrede oder Gruß nicht, kommt das als einer der Prüfpunkte.</li>
-<li>Die genauen Adressen stehen nicht mehr auf der Karte, sondern nur noch im Sendefenster. Auf der Karte steht der Name.</li>
-<li>Höchstens drei Hinweise: Ein vierter, weniger wichtiger Punkt wird nicht gezeigt.</li></ul></div>
-<div><h3>Zusätzlich bei A</h3><ul class="liste">
-<li>Die Karte ist durch den offenen Prüfblock etwas länger.</li>
-<li>Selbst antworten braucht einen Tipp mehr („Antworten“), weil das Feld nicht mehr dauernd offen ist.</li></ul></div>
-<div><h3>Zusätzlich bei B</h3><ul class="liste">
-<li>Die Prüfpunkte sieht man erst nach einem Tipp, sie werden leichter übersehen.</li>
-<li>Den ganzen Text sieht man vor dem Senden erst nach „Ganzen Text zeigen“.</li>
-<li>Das leere Antwortfeld steht immer unter der Unterhaltung und lässt sich mit dem Entwurf verwechseln.</li></ul></div>
+<li>Die Zeile „Im Stil mit … · Stil ansehen“ fällt weg. Passen Anrede oder Gruß nicht, kommt das als ein Punkt.</li>
+<li>Die genauen Adressen stehen nur noch im Sendefenster, auf der Karte steht der Name.</li>
+<li>„Stimmt nicht“ gilt nur für diesen einen Entwurf. Claude lernt daraus noch nichts; das gehört zum eigenen Vorhaben „Lernen“.</li>
+<li>Eine Erinnerung („am 4.1. senden“) gibt es nicht. Der Hinweis auf die Betriebsferien ist ein Punkt wie die anderen.</li></ul></div>
+<div><h3>Zusätzlich bei der neuen Fassung</h3><ul class="liste">
+<li>Zwei Knöpfe je Punkt machen den Block etwas länger.</li>
+<li>„Im Text ändern“ öffnet den Text, springt aber nicht an die passende Stelle.</li></ul></div>
+<div><h3>Zusätzlich bei der Alternative</h3><ul class="liste">
+<li>Dass ein Punkt antippbar ist, zeigt nur der kleine Pfeil – das war genau die Unklarheit aus deinem Kommentar.</li>
+<li>Einen einzelnen falschen Punkt kann man nicht wegtippen, nur alle zusammen mit „Alles geprüft“.</li>
+<li>Die passende Stelle im Text zu finden, ist eine Schätzung von Claude und kann danebenliegen.</li></ul></div>
 </div>
 </div></section>
 
 <section class="band weiss" id="vergleich"><div class="in">
-<h2>A gegen B</h2>
+<h2>Neu gegen Alternative</h2>
 <div class="vgl">
-<div class="zeile t"><div></div><div>A</div><div>B</div></div>
-<div class="zeile"><div>Prüfpunkte</div><div class="gut">sofort sichtbar, werden gelesen</div><div>nach Tipp, leicht übersehen</div></div>
-<div class="zeile"><div>Vor dem Senden</div><div class="gut">ganze Mail im Blick</div><div>Textanfang, Rest nach Tipp</div></div>
+<div class="zeile t"><div></div><div>Neu</div><div>Alternative</div></div>
+<div class="zeile"><div>Was ein Tipp bewirkt</div><div class="gut">steht auf dem Knopf</div><div>nur ein Pfeil als Hinweis</div></div>
+<div class="zeile"><div>Ein Punkt stimmt nicht</div><div class="gut">„Stimmt nicht“, mit Rückgängig</div><div>nur „Alles geprüft“ für alle</div></div>
+<div class="zeile"><div>Etwas im Text ergänzen</div><div>Text öffnet sich oben</div><div class="gut">Text öffnet sich an der Stelle</div></div>
 <div class="zeile"><div>Länge der Karte</div><div>etwas länger</div><div class="gut">kürzer</div></div>
-<div class="zeile"><div>Selbst antworten</div><div>ein Tipp auf „Antworten“</div><div class="gut">Feld schon offen</div></div>
-<div class="zeile"><div>Verwechslung Entwurf und eigenes Feld</div><div class="gut">kann nicht passieren</div><div>möglich, wie heute</div></div>
 </div>
 </div></section>
 
 <section class="band empf" id="empfehlung"><div class="in">
-<h2>Empfehlung: A</h2>
-<p>Deine beiden Hauptpunkte waren „schlecht zu lesen“ und „was genau wird gesendet?“. A beantwortet beide ohne zusätzlichen Tipp: die drei Punkte stehen offen da, und vor dem Senden siehst du die ganze Mail. Bei B würde gerade ein wichtiger Hinweis wie „Firma bis 3.1. in Betriebsferien“ leicht übersehen.</p>
-<p>Der Preis von A ist eine etwas längere Karte und ein Tipp mehr, wenn du selbst schreiben willst. Dafür kann das leere Feld nicht mehr mit dem Entwurf verwechselt werden.</p>
-<p class="klein" style="color:#cfe3db">Nach deiner Wahl wird es in drei Schritten gebaut: zuerst die Hinweise, dann das Sendefenster, dann Bearbeiten, Verwerfen und Antworten.</p>
+<h2>Empfehlung: die neue Fassung</h2>
+<p>Dein Punkt war „Interaktionsmöglichkeit unklar“. Bei der neuen Fassung steht bei jedem Punkt in Worten, was ein Tipp bewirkt, und ein falscher Punkt lässt sich einzeln wegtippen und zurückholen. Die Alternative ist kürzer, verlässt sich aber auf einen kleinen Pfeil und kennt nur „alles oder nichts“.</p>
+<p class="klein" style="color:#cfe3db">Nach deiner Wahl wird es in drei Schritten gebaut: zuerst die Punkte mit ihren Knöpfen, dann das Sendefenster, dann Bearbeiten, Verwerfen und Antworten.</p>
 </div></section>
+<script>{const n=location.hash.slice(1);if(n==='neu'||n==='alternative'){document.body.classList.add('einzel');const z=n==='neu'?'c-neu':'c-alt';document.querySelectorAll('.spalte').forEach(e=>{if(!e.classList.contains(z))e.classList.add('weg')})}}</script>
 </body></html>
