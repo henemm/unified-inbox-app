@@ -2680,6 +2680,19 @@ function seiteFirmen() {
     el('div', { class: 'suchzeile' }, feld, plus), formular, fehler, hinweis, liste, leer);
 }
 
+// Titel einer Unterhaltung auf der Firmenseite (#671): wie in der Inbox-Zeile das Gegenüber, bei einem Chat ohne Betreff dazu der Kanal
+// und der Anfang der letzten Nachricht („Ida Sommer · WhatsApp – Wir fahren gleich los …“); Mails behalten ihren Betreff.
+function firmaUnterhaltungTitel(u) {
+  if (u.titel && u.konto.kanal === 'mail') return u.titel;
+  const gegenueber = u.gegenueber || u.beteiligte?.find((b) => !b.eigen);
+  const anderer = gegenueber ? nameVon(gegenueber) : '';
+  const name = u.art === 'gruppe' ? u.titel || anderer : anderer || u.titel;
+  if (!name) return u.titel || t('web.eingang.ohne_titel');
+  const anfang = (u.letzte?.auszug ?? '').replace(/\s+/g, ' ').trim();
+  const kurz = anfang.length > 40 ? anfang.slice(0, 40).trimEnd() + ' …' : anfang;
+  return `${name} · ${t('web.kanal.' + u.konto.kanal)}${kurz ? ' – ' + kurz : ''}`;
+}
+
 // Die Seite einer Firma: Bezug und Adressen, Ansprechpartner mit Rolle, Vorgänge, letzte Unterhaltungen, „Dein Bezug“, Adressen.
 function seiteFirma(id) {
   const kopf = el('h1');
@@ -2744,6 +2757,18 @@ function seiteFirma(id) {
     return [el('h2', { text: t('web.firma.adressen') }), formular, el('p', { class: ['klein', 'leise'], text: t('web.firma.adressen_satz') })];
   }
 
+  // Der Name der Firma (#671): ein Feld wie bei den Adressen; „Rückgängig“ kommt wie bei den übrigen Feldern der Seite.
+  function namenFeld(f) {
+    const feld = el('input', { type: 'text', id: 'firma-name', value: f.name, maxlength: '120', autocomplete: 'off', 'aria-label': t('web.firma.name') });
+    const speichern = el('button', { type: 'submit', class: 'knapp', text: t('web.firma.name_speichern') });
+    const formular = el('form', { class: 'firma-adressen' }, feld, speichern);
+    formular.addEventListener('submit', (e) => {
+      e.preventDefault();
+      if (feld.value.trim() !== f.name) tun('umbenennen', { name: feld.value }, t('web.firma.hinweis_umbenannt'));
+    });
+    return [el('h2', { text: t('web.firma.name') }), formular];
+  }
+
   async function laden() {
     try {
       const [{ firma: f, unterhaltungen, vorgaenge }, { personen }] = await Promise.all([holen(`/api/firmen/${id}/ansicht`), holen('/api/personenliste')]);
@@ -2755,9 +2780,9 @@ function seiteFirma(id) {
         ...(vorgaenge.length ? [el('h2', { text: t('web.firma.vorgaenge') }),
           ...vorgaenge.map((v) => karte(el('p', {}, el('a', { class: 'person-link', href: '#/vorgaenge/' + v.id }, el('b', { text: v.name })))))] : []),
         ...(unterhaltungen.length ? [el('h2', { text: t('web.firma.unterhaltungen') }),
-          ...unterhaltungen.map((u) => karte(el('p', {}, el('a', { class: 'person-link', href: '#/unterhaltung/' + u.id, text: u.titel || t('web.eingang.ohne_titel') }),
+          ...unterhaltungen.map((u) => karte(el('p', {}, el('a', { class: 'person-link', href: '#/unterhaltung/' + u.id, text: firmaUnterhaltungTitel(u) }),
             el('small', { class: 'nebenzeile', text: wann(u.letzte_zeit) }))))] : []),
-        ...bezugWahl(f), ...adressenFeld(f));
+        ...bezugWahl(f), ...namenFeld(f), ...adressenFeld(f));
     } catch {
       fehler.fehler(t('web.fehler'));
     }
