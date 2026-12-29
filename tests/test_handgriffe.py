@@ -64,7 +64,8 @@ def test_jeder_handgriff_erzeugt_genau_einen_eintrag_mit_den_merkmalen(welt, art
     s, konto = welt
     u = eingehend(s, konto, "anna@beirat.example")["unterhaltung"]
     assert liste(s) == []
-    eintrag = s.handgriff(art, u, **zusatz(art))
+    extra = zusatz(art)  # einmal berechnet: zwei Aufrufe können in verschiedene Sekunden fallen
+    eintrag = s.handgriff(art, u, **extra)
     alle = liste(s)
     assert len(alle) == 1 and alle[0]["id"] == eintrag["id"]
     assert eintrag["art"] == art and eintrag["unterhaltung"] == u
@@ -72,7 +73,7 @@ def test_jeder_handgriff_erzeugt_genau_einen_eintrag_mit_den_merkmalen(welt, art
     assert eintrag["konto"] == konto and eintrag["kanal"] == "mail"
     assert eintrag["betreff_muster"] == "rechnung # # liegt bereit"
     assert eintrag["geantwortet"] is False and eintrag["zurueckgenommen"] is None and eintrag["zeit"]
-    assert eintrag["bis"] == zusatz(art).get("bis") and eintrag["ohne_antwort"] is False  # AC-8
+    assert eintrag["bis"] == extra.get("bis") and eintrag["ohne_antwort"] is False  # AC-8
 
 
 def test_ob_geantwortet_wurde_wird_festgehalten(welt):
