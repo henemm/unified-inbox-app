@@ -179,8 +179,20 @@ async def test_ohne_worker_nur_version(dienst, browser):  # AC-7
 
 # --- Suche nach Neuem wie die erprobten PWAs (#438) ---
 
-ZAEHLER = """() => { window.__updates = 0; const o = ServiceWorkerRegistration.prototype.update;
-  ServiceWorkerRegistration.prototype.update = function () { window.__updates++; return o.call(this); }; }"""
+# Zählt jede Prüfung und merkt sich, wie viele noch laufen (`__laufend`): eine Prüfung der App besteht aus bis zu zwei
+# Aufrufen und, scheitert einer, einem dritten nach 500 ms (#667). Wer den Dienst neu startet, wartet vorher mit `ruhig`.
+ZAEHLER = """() => { window.__updates = 0; window.__laufend = 0; const o = ServiceWorkerRegistration.prototype.update;
+  ServiceWorkerRegistration.prototype.update = function () { window.__updates++; window.__laufend++;
+    const fertig = () => { window.__laufend--; };
+    const p = o.call(this); p.then(fertig, fertig); return p; }; }"""
+RUHIG = "() => window.__laufend === 0"
+
+
+async def ruhig(s):
+    # Keine Prüfung mehr unterwegs; sonst scheitert sie am Neustart des Dienstes und die App versucht es nach 500 ms erneut.
+    await s.wait_for_function(RUHIG)
+    await s.wait_for_timeout(100)  # Platz für den Zug zwischen erster und zweiter Prüfung
+    await s.wait_for_function(RUHIG)
 VOR = "() => { const j = Date.now; const v = (window.__versatz = (window.__versatz || 0) + 120000); Date.now = () => j.call(Date) + v; }"
 
 
@@ -216,9 +228,11 @@ async def test_drossel_und_wartende_version(instanz, dienst, browser):
         await s.evaluate("() => { window.__updates = 0; }")
         await rueckkehr(s, "pageshow")
         await s.wait_for_function("() => window.__updates >= 1")
+        await ruhig(s)
         erste = await s.evaluate("() => window.__updates")
         await rueckkehr(s, "pageshow")
         await s.wait_for_function(f"() => window.__updates > {erste}")
+        await ruhig(s)
         # Wartet eine Version, sucht die Seite nicht mehr
         huelle_aendern(instanz)
         await instanz.neu_starten()
