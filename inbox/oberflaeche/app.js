@@ -5008,7 +5008,9 @@ function belegeBlatt(a, ausloeser) {
       kopf(t('web.stuetzt.original'), null, zurueck),
       el('p', { class: 'beleg-quelle' }, kanalZeichenKlein(b.kanal), ' ', el('b', { text: wer(b) }), ' · ', t('web.kanal.' + b.kanal), ' · ', nachrichtZeit(b.zeit)),
       ...(b.betreff ? [el('p', { class: 'beleg-betreff', text: b.betreff })] : []),
-      el('p', { class: 'original-text', text: b.text }), oeffnen);
+      el('p', { class: 'original-text', text: b.text }),
+      ...(b.zuordnung_grund ? [el('p', { class: 'beleg-warum' }, el('span', { 'aria-hidden': 'true', text: '✦ ' }), fmt(t('web.stuetzt.zuordnung'), { grund: b.zuordnung_grund }))] : []),
+      oeffnen);
     zurueck.focus();
   }
   d.addEventListener('close', () => { d.remove(); fokusZurueck(ausloeser); });

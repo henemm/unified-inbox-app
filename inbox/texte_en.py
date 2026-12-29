@@ -1124,6 +1124,7 @@ TEXTE = {
     "web.stuetzt.untertitel_du": "{n} messages · You changed the status ({wann}).",
     "web.stuetzt.untertitel_du_eins": "1 message · You changed the status ({wann}).",
     "web.stuetzt.aelter": "Show {n} older",
+    "web.stuetzt.zuordnung": "Belongs to this case because: {grund}",
     "web.stuetzt.original": "Original",
     "web.stuetzt.zurueck": "‹ Evidence",
     "web.stuetzt.oeffnen": "Open in the conversation",

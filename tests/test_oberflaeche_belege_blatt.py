@@ -93,3 +93,24 @@ async def test_blatt_und_original_sind_barrierefrei(dienst, vorgang):
                 assert ergebnis.response["violations"] == [], ergebnis.generate_report()
                 if erst:
                     await blatt.get_by_role("button", name=t("web.stuetzt.original"), exact=True).first.click()
+
+
+@pytest.mark.parametrize("browser", BROWSER)
+async def test_original_zeigt_den_grund_der_zuordnung(dienst, vorgang, browser):
+    speicher, v, ids = vorgang
+    vorhanden = sorted(speicher.vorgang_nachrichten_ids(v))
+    ziel = next(i for i in ids if i in vorhanden)
+    speicher.vorgang_zuordnen(v, ziel, [vorhanden[0]] if vorhanden[0] != ziel else [vorhanden[-1]], "Nennt dasselbe Angebot wie die Mail vom Montag.")
+    async with seite(dienst, browser, RECHNER, angemeldet=True, pfad=f"/#/vorgaenge/{v}") as s:
+        await s.locator("button.stand-belege").click()
+        blatt = s.locator("dialog.belege-blatt[open]")
+        await blatt.get_by_role("button", name=t("web.stuetzt.aelter").replace("{n}", "2")).click()
+        zeilen = blatt.locator("li.beleg-zeile")
+        gefunden = 0
+        for i in range(await zeilen.count()):
+            await zeilen.nth(i).get_by_role("button", name=t("web.stuetzt.original"), exact=True).click()
+            if await blatt.locator(".beleg-warum").count():
+                gefunden += 1
+                assert "Nennt dasselbe Angebot wie die Mail vom Montag." in await blatt.locator(".beleg-warum").inner_text()
+            await blatt.get_by_role("button", name=t("web.stuetzt.zurueck"), exact=True).click()
+        assert gefunden == 1, "der Grund steht nur bei der Nachricht, die einen hat"

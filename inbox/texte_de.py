@@ -1124,6 +1124,7 @@ TEXTE = {
     "web.stuetzt.untertitel_du": "{n} Nachrichten · Du hast den Stand {wann} geändert.",
     "web.stuetzt.untertitel_du_eins": "1 Nachricht · Du hast den Stand {wann} geändert.",
     "web.stuetzt.aelter": "{n} ältere zeigen",
+    "web.stuetzt.zuordnung": "Gehört zum Vorgang, weil: {grund}",
     "web.stuetzt.original": "Original",
     "web.stuetzt.zurueck": "‹ Belege",
     "web.stuetzt.oeffnen": "In der Unterhaltung öffnen",

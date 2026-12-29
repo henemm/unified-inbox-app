@@ -1179,6 +1179,7 @@ ul.beleg-liste { margin: 8px 0 0; padding: 0; list-style: none; }
 .belege-blatt .knopf { width: 100%; margin-top: 10px; }
 .beleg-zurueck { display: block; width: auto; white-space: nowrap; min-height: 44px; margin: -8px 0 0 -6px; padding: 0 6px; font: inherit; font-size: 15px; color: var(--ac); background: none; border: 0; cursor: pointer; }
 .beleg-quelle { margin: 12px 0 6px; font-size: 14px; color: var(--mu); }
+.beleg-warum { margin: 10px 0 0; font-size: 14px; color: var(--mu); }
 .beleg-betreff { margin: 0 0 6px; font-weight: 600; }
 .original-text { margin: 0; padding: 12px 14px; white-space: pre-wrap; overflow-wrap: anywhere; background: var(--tint); border-radius: 12px; }
 .belege-blatt a.knopf { display: block; min-height: 44px; line-height: 44px; padding-block: 0; box-sizing: border-box; text-align: center; text-decoration: none; }

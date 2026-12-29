@@ -23,6 +23,13 @@ HUELLE_PFADE = ("inbox/oberflaeche/", "inbox/seiten.py")
 DATEI = "inbox/aenderungen.py"
 
 EINTRAEGE = (
+    {"nr": 24, "datum": "2026-12-29",
+     "de": {"satz": "Du kannst die Belege eines Stands ansehen.",
+            "punkte": ["„N Belege“ öffnet die Nachrichten, auf die sich der Stand stützt; „Original“ zeigt den ganzen Text.",
+                       "Wo Claude einen Grund für die Zuordnung zum Vorgang genannt hat, steht er beim Original."]},
+     "en": {"satz": "You can look at the evidence behind a status.",
+            "punkte": ["“N sources” opens the messages the status is based on; “Original” shows the full text.",
+                       "Where Claude gave a reason for linking a message to the case, it appears with the original."]}},
     {"nr": 23, "datum": "2026-12-29",
      "de": {"satz": "Die Zeitleiste im Vorgang ist jetzt ein Chat.",
             "punkte": ["Du siehst die Originalnachrichten: die der anderen links, deine rechts, mit dem Zeichen des Dienstes.",
