@@ -23,7 +23,7 @@ HUELLE_PFADE = ("inbox/oberflaeche/", "inbox/seiten.py")
 DATEI = "inbox/aenderungen.py"
 
 EINTRAEGE = (
-    {"nr": 16, "datum": "2026-12-28",
+    {"nr": 17, "datum": "2026-12-29",
      "de": {"satz": "Die Unterhaltung zeigt das Neueste oben und oben die Karte „Stand heute“.",
             "punkte": ["Unter dem Namen steht, ob es dich braucht und zu welchem Vorgang es gehört; Erledigt und Später sind gleich da, die selteneren Handgriffe hinter ⋯.",
                        "Die Nachrichten laufen von neu nach alt, ältere zeigst du unten mit „N ältere zeigen“.",
@@ -32,6 +32,13 @@ EINTRAEGE = (
             "punkte": ["Under the name you see whether it needs you and which case it belongs to; Done and Later are right there, the rarer actions behind ⋯.",
                        "Messages run from newest to oldest; show older ones at the bottom with “Show N older”.",
                        "Tapping a message shows its exact date; for emails the subject is bold on the first line."]}},
+    {"nr": 16, "datum": "2026-12-28",
+     "de": {"satz": "Oben in der Inbox steht jetzt „Heute dran“.",
+            "punkte": ["Die Karte zeigt, was heute fällig ist: überfällige Fristen, Zusagen mit Datum heute und den nächsten Termin.",
+                       "Sie ist zu jeder Uhrzeit aktuell, nicht mehr nur vom Morgen. Ohne Anlass erscheint keine Karte."]},
+     "en": {"satz": "The top of the inbox now shows “Due today”.",
+            "punkte": ["The card lists what is due today: overdue deadlines, promises dated today and the next appointment.",
+                       "It is up to date at any time of day, not just from the morning. With nothing due, there is no card."]}},
     {"nr": 15, "datum": "2026-12-28",
      "de": {"satz": "Liste, Unterhaltung und Vorgang zeigen jede Nachricht jetzt als gleiche Karte.",
             "punkte": ["Links steht das Zeichen des Dienstes, oben Name und Zeit, darunter der Text.",

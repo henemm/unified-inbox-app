@@ -52,8 +52,8 @@ Daraus folgt:
 
 ### 4. Tagesüberblick
 
-- Morgens ein Überblick: was wesentlich ist, wer wartet, welche Termine anstehen und was man dafür wissen sollte.
-- Jede Aussage im Überblick führt zum Beleg. Nichts ohne Quelle.
+- Oben in der Inbox steht „Heute dran“ (#576): höchstens drei Zeilen, berechnet bei jedem Laden aus Fristen, Zusagen mit Datum und dem nächsten Termin von heute; die Zahl im Kopf nennt alle, der Rest klappt auf. Ohne Anlass gibt es keine Karte. Die zwei Sätze „Überblick von heute früh“ entfallen (Entscheidung des Betreibers, 28.12.2026).
+- Jede Zeile führt zum Beleg. Nichts ohne Quelle.
 - Mitteilungen aufs Handy, jedes Ereignis sofort (Wahl B, #523): neue Nachricht von einer Person, wichtige Nachricht (von Claude eingestuft oder von Personen mit „Sofort melden“), ein Vorgang wartet auf dich, Nachfassen fällig, jeder Termin 30 Minuten vorher, Überblick fertig, eine Quelle fällt länger als 30 Minuten aus. Je Anlass ein Schalter unter Setup › Mitteilungen, eingeschaltet wird nur dort. Ruhezeiten regelt das Gerät (iPhone: Fokus), nicht die Inbox. Mitteilungen nennen keinen Namen und keinen Nachrichtentext.
 
 ### 5. Im Gespräch mit Claude

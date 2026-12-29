@@ -126,6 +126,9 @@ async def test_an_vertretung_schreiben_zeigt_nur_einen_text_zum_kopieren(dienst,
         karte = s.locator("section.bewertung")
         block = karte.locator(".entwurf.vertretung")
         await block.wait_for(state="hidden")
+        # Der Entwurf kommt erst nach dem ersten Zeichnen in die Karte und schiebt die Knöpfe nach unten (#561): erst danach klicken,
+        # sonst trifft der Klick (belegt in WebKit) die Stelle, an der der Knopf eben noch stand, und der Block bleibt verborgen.
+        await karte.locator(".entwurf-platz .entwurf").wait_for()
         await karte.get_by_role("button", name=t("web.vertretung.schreiben")).click()
         await block.wait_for(state="visible")
         assert VERTRETUNG["text"] in await block.inner_text()
