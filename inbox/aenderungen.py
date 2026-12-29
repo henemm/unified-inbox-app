@@ -23,13 +23,20 @@ HUELLE_PFADE = ("inbox/oberflaeche/", "inbox/seiten.py")
 DATEI = "inbox/aenderungen.py"
 
 EINTRAEGE = (
-    {"nr": 31, "datum": "2026-12-29",
+    {"nr": 32, "datum": "2026-12-29",
      "de": {"satz": "An der Person trennst du jede Adresse einzeln ab.",
             "punkte": ["„Abtrennen“ steht an jeder Adresse, auch an einer, die mit einer Zusammenführung kam; die Adresse wird wieder ein eigener Kontakt.",
                        "Unten erscheint kurz „… ist wieder ein eigener Kontakt“ mit „Rückgängig“."]},
      "en": {"satz": "On a person's page you detach each address on its own.",
             "punkte": ["“Detach” is shown at every address, including one that was combined from two contacts; the address becomes a separate contact again.",
                        "A short “… is a separate contact again” line with “Undo” appears at the bottom."]}},
+    {"nr": 31, "datum": "2026-12-29",
+     "de": {"satz": "Der Kopf der Inbox ist aufgeräumt.",
+            "punkte": ["Titel, Filter-Knopf und Einstellungs-Knopf stehen am Handy auf einer Linie und sehen gleich aus.",
+                       "Die Umschaltung „Neueste zuerst / Nach Dringlichkeit“ liegt hinter dem Filter-Knopf; die Liste beginnt weiter oben."]},
+     "en": {"satz": "The inbox header is tidied up.",
+            "punkte": ["On the phone, the title, the filter button and the settings button sit on one line and look alike.",
+                       "The “Newest first / By urgency” switch now sits behind the filter button; the list starts higher up."]}},
     {"nr": 30, "datum": "2026-12-29",
      "de": {"satz": "Der Eintrag fragt, ob zwei Personen dieselbe sind.",
             "punkte": ["Steht jemand als zwei Personen da (etwa mit Mail-Adresse und WhatsApp-Nummer), fragt der geöffnete Eintrag „Dieselbe Person?“.",

@@ -29,9 +29,17 @@ LESEN = """(li) => { const a = li.querySelector(':scope > a.zeile'), kopf = a.qu
            stimmtNicht: !!li.querySelector('.stimmt-nicht'), marken: li.querySelectorAll('.marke, .marke-wichtig, .marke-einordnung').length }; }"""
 
 
+async def filter_oeffnen(s):
+    """Die Reihenfolge liegt hinter dem Filter-Knopf (#622)."""
+    knopf = s.get_by_role("button", name=t("web.eingang.filter"))
+    if await knopf.get_attribute("aria-expanded") != "true":
+        await knopf.click()
+
+
 async def liste(s):
     """Der Eingang in der Ansicht „Neueste zuerst“: alle Zeilen stehen einzeln da, nichts ist zu einer Sammelzeile zusammengefasst."""
     await eingang(s)
+    await filter_oeffnen(s)
     knopf = s.locator('.ansicht button[data-ansicht="neueste"]')
     if await knopf.get_attribute("aria-pressed") != "true":
         await knopf.click()
@@ -200,7 +208,7 @@ async def test_oeffnen_nimmt_den_punkt_und_die_marke_bleibt_im_dienst(dienst, mo
 @pytest.mark.parametrize("groesse", [HANDY, RECHNER])
 async def test_filter_steht_hinter_dem_knopf_oben_rechts(dienst, monat, browser, groesse):
     async with seite(dienst, browser, groesse, angemeldet=True, pfad="/#/eingang") as s:
-        await liste(s)
+        await eingang(s)  # Vorgabe: Reihenfolge „Neueste zuerst“, Filter zu
         knopf = s.get_by_role("button", name=t("web.eingang.filter"))
         panel = s.locator(".eingang-seite .filter")
         assert await knopf.count() == 1 and await knopf.get_attribute("aria-expanded") == "false"
@@ -219,6 +227,27 @@ async def test_filter_steht_hinter_dem_knopf_oben_rechts(dienst, monat, browser,
         assert await knopf.get_attribute("data-aktiv") == "1"  # ein gesetzter Filter bleibt am Knopf sichtbar
         await knopf.click()
         assert not await panel.is_visible()
+
+
+@pytest.mark.parametrize("browser", BROWSER)
+async def test_kopf_am_handy_knoepfe_auf_einer_linie_und_knapp(dienst, monat, browser):
+    """#622: Titel, Filter-Knopf und Einstellungs-Knopf stehen auf einer Linie, sind gleich groß und gleich gestaltet; die
+    Reihenfolge-Umschaltung liegt hinter dem Filter-Knopf, und zwischen Titel und erster Karte bleibt wenig Platz."""
+    async with seite(dienst, browser, HANDY, angemeldet=True, pfad="/#/eingang") as s:
+        await eingang(s)
+        rechteck = "(e) => { const r = e.getBoundingClientRect(); return { mitte: r.top + r.height / 2, breit: r.width, hoch: r.height, links: r.left, rechts: r.right, unten: r.bottom, oben: r.top }; }"
+        titel = await s.locator(".eingang-seite h1").evaluate(rechteck)
+        filter = await s.get_by_role("button", name=t("web.eingang.filter")).evaluate(rechteck)
+        setup = await s.locator("a.kopf-setup").evaluate(rechteck)
+        for knopf in (filter, setup):
+            assert abs(knopf["mitte"] - titel["mitte"]) <= 3, (knopf, titel)
+        assert abs(filter["breit"] - setup["breit"]) <= 1 and abs(filter["hoch"] - setup["hoch"]) <= 1
+        assert filter["rechts"] <= setup["links"] and setup["links"] - filter["rechts"] <= 16  # nebeneinander, kein Loch
+        gestalt = "(e) => { const c = getComputedStyle(e); return [c.borderTopWidth, c.borderRadius, c.boxShadow === 'none']; }"
+        assert await s.get_by_role("button", name=t("web.eingang.filter")).evaluate(gestalt) == await s.locator("a.kopf-setup").evaluate(gestalt)
+        assert not await s.locator(".eingang-seite .ansicht").is_visible()  # keine Umschaltung über der Liste
+        erste = await s.locator(ZEILEN).first.evaluate(rechteck)
+        assert erste["oben"] - titel["unten"] <= 90, (erste, titel)  # kein leerer Platz zwischen Titel und Liste
 
 
 @pytest.mark.parametrize("browser", BROWSER)

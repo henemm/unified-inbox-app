@@ -46,6 +46,7 @@ async def test_inbox_vorname_bei_du_voller_name_bei_sie(dienst, monat, browser):
     speicher, _ = monat
     async with seite(dienst, browser, HANDY, angemeldet=True, pfad="/#/eingang") as s:
         await s.wait_for_selector(".bereiche ul.eingang > li, .bereiche .leer")
+        await s.get_by_role("button", name=t("web.eingang.filter")).click()
         await s.locator(".ansicht button[data-ansicht='neueste']").click()
         await s.wait_for_selector(".bereiche ul.eingang > li")
         text = await s.locator(".bereiche").inner_text()
