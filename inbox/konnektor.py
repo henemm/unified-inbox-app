@@ -588,6 +588,13 @@ def firma_zuordnen_vorschlagen(speicher: Speicher, e: dict, sprache: str) -> tup
     return _vorgeschlagen(speicher, e, "firma", e["person"], sprache, firma=e["firma"], rolle=e.get("rolle", ""))
 
 
+def firma_aendern_vorschlagen(speicher: Speicher, e: dict, sprache: str) -> tuple[str, dict]:
+    """Nur im Lauf zu einem Hinweis an einer Firma (#680): eine Änderung an der Firma vorschlagen; erst „Übernehmen“ führt sie aus."""
+    angaben = {k: e[k] for k in ("name", "bezug", "adresse", "person", "rolle") if k in e}
+    speicher.firma_hinweis_vorschlagen(e["hinweis"], e["art"], **angaben)
+    return texte.text(sprache, "konnektor.hinweis.vorgeschlagen"), {"personen": [e["person"]] if "person" in e else []}
+
+
 def zusammenfuehren_vorschlagen(speicher: Speicher, e: dict, sprache: str) -> tuple[str, dict]:
     if e.get("hinweis") is not None:  # mit Hinweis (#679) eine Zeile im Vorschlag statt eines Paares „Dieselbe Person?“
         return _vorgeschlagen(speicher, e, "zusammenfuehren", e["person_a"], sprache, andere=e["person_b"])
@@ -979,6 +986,10 @@ _ALLE = {
         ("person_a", "person_b", "text", "belege")), zusammenfuehren_vorschlagen),
     "firma_zuordnen_vorschlagen": Werkzeug("konnektor.werkzeug.firma_zuordnen_vorschlagen", _schema({
         "hinweis": _NUMMER, "person": _NUMMER, "firma": _NUMMER, "rolle": _TEXT}, ("hinweis", "person", "firma")), firma_zuordnen_vorschlagen),
+    "firma_aendern_vorschlagen": Werkzeug("konnektor.werkzeug.firma_aendern_vorschlagen", _schema({
+        "hinweis": _NUMMER, "art": {"type": "string", "enum": ["name", "bezug", "adresse", "person", "rolle", "loesen"]}, "name": _TEXT,
+        "bezug": {"type": "string", "enum": list(FIRMA_BEZUEGE)}, "adresse": _TEXT, "person": _NUMMER, "rolle": _TEXT},
+        ("hinweis", "art")), firma_aendern_vorschlagen),
     "vorschlag_beurteilen": Werkzeug("konnektor.werkzeug.vorschlag_beurteilen", _schema({
         "vorschlag": _NUMMER, "urteil": {"type": "string", "enum": list(regeln.VORSCHLAG_URTEILE)}, "text": _TEXT, "belege": _BELEGE_ODER_HINWEIS},
         ("vorschlag", "urteil", "text")), vorschlag_beurteilen),

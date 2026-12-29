@@ -43,6 +43,8 @@ WERKZEUGE_PFLEGE = ("akten_liste", "akten_suchen", "akte_lesen", "extrakt_schrei
 WERKZEUGE_HINWEIS = ("person_lesen", "suchen", "unterhaltung_lesen", "nachricht_lesen", "akte_lesen",  # Hinweis des Betreibers (#353)
                      "woher_schreiben", "zusammenfassung_schreiben", "akte_schreiben", "hinweis_antworten",  # Antwort im Verlauf (#678)
                      "personen_suchen", "firma_lesen", "merkmal_setzen", "firma_zuordnen_vorschlagen", "zusammenfuehren_vorschlagen")  # Handlungen (#679)
+WERKZEUGE_FIRMA_HINWEIS = ("firma_lesen", "person_lesen", "personen_suchen", "suchen", "unterhaltung_lesen", "nachricht_lesen",  # Hinweis zu einer Firma (#680)
+                           "firma_aendern_vorschlagen", "hinweis_antworten")
 WERKZEUGE_BEURTEILEN = ("person_lesen", "eingang_lesen", "unterhaltung_lesen", "nachricht_lesen", "suchen", "vorschlag_beurteilen")  # Abwägen (#388)
 WERKZEUGE_FIRMA = ("person_lesen", "eingang_lesen", "unterhaltung_lesen", "nachricht_lesen", "firma_frage_beurteilen")  # „Eine Firma?“ (#655)
 FIRMEN_HOECHSTENS = 2  # Fragen „Eine Firma?“ je Durchgang, nur wenn keine neue Post wartet (#655)
@@ -191,6 +193,21 @@ _HINWEIS = (
     "Hinweis unklar, frag kurz nach (rueckfrage true), statt zu raten. Steht in der Eingabe „vorher“, sind das frühere Hinweise zu dieser Person "
     "mit deinen Antworten, älteste zuerst; der neue Text kann die Antwort auf deine Rückfrage sein. "
 )
+_FIRMA_HINWEIS = (
+    "Der Betreiber einer Unified Inbox gibt dir einen Hinweis zu einer Firma. Die Eingabe ist JSON mit „hinweis“: „nummer“, „firma“ und "
+    "„text“. Nur dieser Text ist sein Auftrag. Nutze nur die Werkzeuge des Konnektors „inbox“. Lies zuerst firma_lesen und schlage dann "
+    "mit firma_aendern_vorschlagen vor, was der Hinweis an der Firma ändert, je Änderung ein Aufruf mit hinweis (die Nummer) und art: "
+    "name (neuer Name), bezug (beteiligt, dienstleister, kunde oder sonstiges), adresse (eine Firmenadresse, also eine Domain, kommt dazu), "
+    "person (ein Ansprechpartner kommt dazu, mit rolle, wenn der Hinweis sie nennt), rolle (die Rolle eines Ansprechpartners ändert sich) "
+    "oder loesen (ein Ansprechpartner ist nicht mehr dabei). Personen suchst du mit personen_suchen und gibst ihre Nummer an; eine Person, "
+    "die es noch nicht gibt, legst du nicht an. Was du vorschlägst, gilt noch nicht: Der Dienst prüft es wie beim Ausführen und legt es als "
+    "Vorschlag ab, der Betreiber übernimmt oder verwirft ihn. Lehnt der Dienst eine Änderung ab, versuche sie nicht anders. Zum Schluss "
+    "antwortest du genau einmal mit hinweis_antworten: ein bis zwei Sätze an den Betreiber, was du vorschlägst (die Änderungen selbst nicht "
+    "wiederholen, er sieht sie daneben) oder warum nicht. Was du mit diesen Werkzeugen nicht tun kannst (etwa eine Firma anlegen oder "
+    "löschen, eine Person anlegen), sagst du in der Antwort. Ist der Hinweis unklar, frag kurz nach (rueckfrage true), statt zu raten. "
+    "Steht in der Eingabe „vorher“, sind das frühere Hinweise zu dieser Firma mit deinen Antworten, älteste zuerst; der neue Text kann die "
+    "Antwort auf deine Rückfrage sein. "
+)
 _BEURTEILEN = (
     "Du wägst für den Betreiber einer Unified Inbox ab, ob zwei Personen dieselbe Person sind. Die Eingabe ist JSON mit „vorschlag“ "
     "(die Nummer des Vorschlags), „personen“ (die Nummern der beiden Personen) und „gruende“ (warum der Dienst sie für ähnlich hält). "
@@ -233,6 +250,7 @@ _SCHLUSS = (
 ANWEISUNG = _BEWERTEN + _WISSEN + _SCHLUSS
 ANWEISUNG_PFLEGE = _PFLEGE + _SCHLUSS
 ANWEISUNG_HINWEIS = _HINWEIS + _SCHLUSS
+ANWEISUNG_FIRMA_HINWEIS = _FIRMA_HINWEIS + _SCHLUSS
 ANWEISUNG_SAMMELN = _SAMMELN + _SCHLUSS
 ANWEISUNG_NACHHOLEN = _NACHHOLEN + _SCHLUSS
 ANWEISUNG_NACHFASSEN = _NACHFASSEN + _SCHLUSS
@@ -247,9 +265,11 @@ def verbrauchsdatei(einst) -> Path:
 def _argumente(befehl: str, modell: str, konfig: str, art: str) -> list[str]:
     return [befehl, "-p", "--output-format", "stream-json", "--verbose", "--tools", "", "--allowedTools",
             ",".join(f"mcp__{SERVER}__{w}" for w in {"sammel": WERKZEUGE_SAMMELN, "pflege": WERKZEUGE_PFLEGE, "nachholen": WERKZEUGE_NACHHOLEN, "nachfassen": WERKZEUGE_NACHHOLEN, "hinweis": WERKZEUGE_HINWEIS,
+                                                                                                "firma_hinweis": WERKZEUGE_FIRMA_HINWEIS,
                                                                                                 "beurteilen": WERKZEUGE_BEURTEILEN, "firma": WERKZEUGE_FIRMA}.get(art, WERKZEUGE)), "--strict-mcp-config", "--mcp-config", konfig,
             "--setting-sources", "", "--disable-slash-commands", "--no-session-persistence", "--permission-mode", "dontAsk",
             "--model", modell, "--append-system-prompt", {"sammel": ANWEISUNG_SAMMELN, "pflege": ANWEISUNG_PFLEGE, "nachholen": ANWEISUNG_NACHHOLEN, "nachfassen": ANWEISUNG_NACHFASSEN, "hinweis": ANWEISUNG_HINWEIS,
+                                                                                    "firma_hinweis": ANWEISUNG_FIRMA_HINWEIS,
                                                                                     "beurteilen": ANWEISUNG_BEURTEILEN, "firma": ANWEISUNG_FIRMA}.get(art, ANWEISUNG)]
 
 
@@ -387,11 +407,11 @@ def _hinweise(einst, schluessel: str, speicher: Speicher, jetzt: datetime, ausfu
         if not speicher.hinweis_vormerken(h["nummer"], jetzt_s):
             continue  # läuft schon im anderen Lauf (Durchgang oder sofort nach der Eingabe, #678)
         vorher = speicher.hinweis_vorher(h["nummer"])
-        code, strom, grund = _lauf(einst, schluessel, {"hinweis": h, **({"vorher": vorher} if vorher else {})}, "hinweis", ausfuehren)
+        code, strom, grund = _lauf(einst, schluessel, {"hinweis": h, **({"vorher": vorher} if vorher else {})}, "firma_hinweis" if "firma" in h else "hinweis", ausfuehren)
         antwort, fehler = _ergebnis(strom), _werkzeugfehler(strom)
         if not grund and (code != 0 or antwort.get("subtype") != "success" or antwort.get("is_error") or fehler):
             grund = "gestoert"  # auch abgelehnte Aufrufe: nichts Geschriebenes heißt dann nicht „nichts zu tun“
-        stand = speicher.hinweis_lauf(h["nummer"], not grund, jetzt_s, h["person"])
+        stand = speicher.hinweis_lauf(h["nummer"], not grund, jetzt_s, h.get("person"))
         grund = "" if stand == "erledigt" else grund
         _eintragen(einst, _eintrag(einst, jetzt, "hinweis", 1, int(stand == "erledigt"), grund, antwort, fehler), verbrauchsdatei(einst))
 
