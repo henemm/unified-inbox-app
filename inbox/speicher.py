@@ -3818,9 +3818,14 @@ class Speicher:
         return self._beleg_verweise(belege)
 
     def _beleg_verweise(self, belege: list[int]) -> list[dict]:
-        """Zu jedem Beleg die Unterhaltung, damit die Seite ihn verlinken kann (#334)."""
-        return [{"nachricht": r["id"], "unterhaltung": r["unterhaltung_id"], "zeit": r["zeit"]} for r in self.db.execute(
-            "SELECT id, unterhaltung_id, zeit FROM nachrichten WHERE id IN (SELECT value FROM json_each(?)) ORDER BY id", (json.dumps(sorted(set(belege))),))]
+        """Zu jedem Beleg die Unterhaltung, damit die Seite ihn verlinken kann (#334), dazu Dienst, Richtung, Absender, Betreff und Text für das
+        Blatt „Worauf sich der Stand stützt“ (#572); für den Betreiber, ungefiltert."""
+        return [{"nachricht": r["id"], "unterhaltung": r["unterhaltung_id"], "zeit": r["zeit"], "kanal": r["kanal"], "richtung": r["richtung"],
+                 "von": self._kennung_aus(r, "von_"), "betreff": r["betreff"], "text": r["text"]} for r in self.db.execute(
+            "SELECT n.id, n.unterhaltung_id, n.zeit, n.richtung, n.betreff, n.text, k.kanal, kn.art AS von_art, kn.wert AS von_wert, kn.name AS von_name,"
+            " kn.eigen AS von_eigen, kn.stand AS von_stand, kn.person_id AS von_person_id, p.name AS von_person_name"
+            " FROM nachrichten n JOIN konten k ON k.id = n.konto_id LEFT JOIN kennungen kn ON kn.id = n.absender_id LEFT JOIN personen p ON p.id = kn.person_id"
+            " WHERE n.id IN (SELECT value FROM json_each(?)) ORDER BY n.id", (json.dumps(sorted(set(belege))),))]
 
     def _akte_fuer_seite(self, akte: dict) -> None:
         """Ergänzt die geltende Akte für die Seite (Person und Vorgang gleich, #334, #336, #397): offener Vorschlag von Claude, ob „Stimmt nicht“

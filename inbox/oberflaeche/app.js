@@ -4939,6 +4939,57 @@ function vorgangFrage(v) {
   return [el('section', { class: ['karte', 'frage'], 'data-abschnitt': 'frage' }, kopf, formular, antwort, fehler)];
 }
 
+// Blatt „Worauf sich der Stand stützt“ (#572, Umbau Schritt 8): je Beleg Dienst-Zeichen, Absender, Zeit und „Original“, die ersten fünf, den Rest auf
+// „N ältere zeigen“. „Original“ ersetzt den Inhalt im selben Blatt (nie ein zweites), mit Rückweg „‹ Belege“ und „In der Unterhaltung öffnen“.
+// Der Satz von Claude je Beleg folgt mit #597; bis dahin bleibt die Stelle leer. Texte nur über textContent.
+const BELEGE_ZUERST = 5;
+
+function belegeBlatt(a, ausloeser) {
+  if (document.querySelector('dialog[open]')) return;
+  const verweise = [...a.beleg_verweise].sort((x, y) => (y.zeit < x.zeit ? -1 : y.zeit > x.zeit ? 1 : y.nachricht - x.nachricht));
+  const wer = (b) => (b.richtung === 'ausgehend' || b.von?.eigen ? t('web.karte.du') : (b.von ? nameVon(b.von) : ''));
+  const schliessen = el('button', { type: 'button', class: 'protokoll-zu', 'aria-label': t('web.protokoll.schliessen'), text: '×' });
+  const inhalt = el('div', { class: 'belege-inhalt' });
+  const d = el('dialog', { class: ['protokoll-blatt', 'belege-blatt'], 'aria-labelledby': 'belege-titel' }, inhalt);
+  const kopf = (titel, unter, links) => el('div', { class: 'protokoll-kopf' },
+    el('div', {}, ...(links ? [links] : []), el('h2', { id: 'belege-titel', text: titel }), ...(unter ? [unter] : [])), schliessen);
+  let alle = false;
+  function liste() {
+    const von = a.wer === 'ich' ? 'web.stuetzt.untertitel_du' : 'web.stuetzt.untertitel';
+    const eins = verweise.length === 1;
+    const zeilen = (alle ? verweise : verweise.slice(0, BELEGE_ZUERST)).map((b) => {
+      const original = el('button', { type: 'button', class: 'beleg', text: t('web.stuetzt.original') });
+      original.addEventListener('click', () => zeigeOriginal(b));
+      return el('li', { class: 'beleg-zeile', 'data-nachricht': b.nachricht }, kanalZeichenKlein(b.kanal),
+        el('div', { class: 'beleg-text' }, el('b', { text: wer(b) }), ' ', el('time', { datetime: b.zeit, text: nachrichtZeit(b.zeit) })), original);
+    });
+    const mehr = !alle && verweise.length > BELEGE_ZUERST
+      ? [el('button', { type: 'button', class: 'knopf', text: fmt(t('web.stuetzt.aelter'), { n: verweise.length - BELEGE_ZUERST }) })] : [];
+    mehr[0]?.addEventListener('click', () => { alle = true; liste(); });
+    inhalt.replaceChildren(
+      kopf(t('web.stuetzt.titel'), el('p', { class: ['leise', 'belege-unter'], text: fmt(t(eins ? von + '_eins' : von), { n: verweise.length, wann: nachrichtZeit(a.am) }) })),
+      el('ul', { class: 'beleg-liste' }, ...zeilen), ...mehr);
+  }
+  function zeigeOriginal(b) {
+    const zurueck = el('button', { type: 'button', class: 'beleg-zurueck', text: t('web.stuetzt.zurueck') });
+    zurueck.addEventListener('click', liste);
+    const oeffnen = el('a', { class: ['knopf', 'haupt'], href: belegAdresse(b.nachricht, b.unterhaltung), text: t('web.stuetzt.oeffnen') });
+    oeffnen.addEventListener('click', () => d.close());
+    inhalt.replaceChildren(
+      kopf(t('web.stuetzt.original'), null, zurueck),
+      el('p', { class: 'beleg-quelle' }, kanalZeichenKlein(b.kanal), ' ', el('b', { text: wer(b) }), ' · ', t('web.kanal.' + b.kanal), ' · ', nachrichtZeit(b.zeit)),
+      ...(b.betreff ? [el('p', { class: 'beleg-betreff', text: b.betreff })] : []),
+      el('p', { class: 'original-text', text: b.text }), oeffnen);
+    zurueck.focus();
+  }
+  d.addEventListener('close', () => { d.remove(); fokusZurueck(ausloeser); });
+  d.addEventListener('click', (e) => { if (e.target === schliessen || schliessen.contains(e.target)) d.close(); });
+  document.body.append(d);
+  liste();
+  d.showModal();
+  schliessen.focus();
+}
+
 // Die leise Zeile unter dem Stand (#571): „✦ Claude · Zeit“, „N Belege“ und ⋯ mit Ändern, „Stimmt nicht · zurück zu Fassung N“ und
 // „Frühere Fassungen (N)“. Die Fassungen erscheinen erst auf Wunsch unter der Karte.
 function standFuss(a, eingriffe) {
@@ -4956,9 +5007,11 @@ function standFuss(a, eingriffe) {
     eingriffe.fassungen.hidden = true;
   }
   const belege = a.belege.length;
+  const belegKnopf = el('button', { type: 'button', class: 'stand-belege', text: belege === 1 ? t('web.vorgaenge.belege_eins') : fmt(t('web.vorgaenge.belege_viele'), { n: belege }) });
+  belegKnopf.addEventListener('click', () => belegeBlatt(a, belegKnopf));
   return el('p', { class: 'stand-fuss' },
     el('span', { class: 'leise', text: `✦ ${a.wer === 'ich' ? t('web.akte.du') : 'Claude'} · ${nachrichtZeit(a.am)}` }),
-    el('span', { class: 'stand-belege', text: belege === 1 ? t('web.vorgaenge.belege_eins') : fmt(t('web.vorgaenge.belege_viele'), { n: belege }) }),
+    belegKnopf,
     mehrMenue(t('web.vorgaenge.stand_mehr'), eintraege));
 }
 
