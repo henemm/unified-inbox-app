@@ -23,13 +23,21 @@ def neuer_vorgang(speicher, n):
     speicher.vorgang_anlegen(NEU, n[2:3], anlass="Gehört zusammen.")
 
 
+async def grundlage_abwarten(s):
+    """Neu laden und warten, bis die erste Frage nach dem Stand beantwortet ist (#666). Erst danach dürfen sich die Daten
+    ändern: Die Seite frischt nur auf, was nach dieser Grundlage kam; eine Änderung davor steckt schon in der Grundlage.
+    Die fertige Seite allein belegt das nicht, die Antwort kann unter Last später kommen."""
+    async with s.expect_response(lambda r: r.url.endswith("/api/stand")) as antwort:
+        await s.reload()
+    await (await antwort.value).finished()
+
+
 async def bereit(s, adresse):
     """Seite Vorgänge steht, die Uhr ist unter Kontrolle, der Start liegt mehr als eine Minute zurück."""
     await s.clock.install()
     await s.goto(adresse + "/#/vorgaenge")
-    await s.reload()  # `seite` hat die Seite schon geladen: erst ein neues Dokument steht unter der Uhr des Tests
+    await grundlage_abwarten(s)  # `seite` hat die Seite schon geladen: erst ein neues Dokument steht unter der Uhr des Tests
     await s.locator(".vorgang-gruppen").wait_for()
-    await s.wait_for_timeout(1500)  # der Start fragt den Stand einmal (Grundlage)
     await s.evaluate("window.__marke = 1")
     await s.clock.fast_forward(61000)
 
