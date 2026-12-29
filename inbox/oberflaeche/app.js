@@ -2854,9 +2854,9 @@ function seiteFirma(id) {
       kopf.textContent = f.name;
       document.title = f.name;
       unter.textContent = [t('web.firmen.bezug.' + f.bezug), ...f.adressen].join(' · ');
-      const basis = `/api/firmen/${id}`;  // ✦ oben wie an der Person (#680): Hinweis an Claude, Vorschlag, erst „Übernehmen“ ändert die Firma
-      rest.replaceChildren(claudeHinweis(basis, verlauf || [], () => holen(`${basis}/ansicht`).then((a) => a.claude_verlauf), laden),
-        ...lauf(stand, ohne), ...ansprechpartner(f, personen),
+      const basis = `/api/firmen/${id}`;  // ✦ wie an der Person (#680), gleich unter „Was gerade läuft“ (#656): erst „Übernehmen“ ändert die Firma
+      rest.replaceChildren(...lauf(stand, ohne), claudeHinweis(basis, verlauf || [], () => holen(`${basis}/ansicht`).then((a) => a.claude_verlauf), laden),
+        ...ansprechpartner(f, personen),
         ...(vorgaenge.length ? [el('h2', { text: t('web.firma.vorgaenge') }),
           ...vorgaenge.map((v) => karte(el('p', {}, el('a', { class: 'person-link', href: '#/vorgaenge/' + v.id }, el('b', { text: v.name })))))] : []),
         ...(unterhaltungen.length ? [el('h2', { text: t('web.firma.unterhaltungen') }),

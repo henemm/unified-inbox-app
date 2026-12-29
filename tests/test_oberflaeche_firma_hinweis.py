@@ -26,7 +26,7 @@ async def test_hinweis_an_der_firma_vorschlag_uebernehmen_und_rueckgaengig(diens
         feld = zeile(s).get_by_role("textbox")
         await feld.wait_for()
         assert await feld.get_attribute("placeholder") == t("web.claude_hinweis.platzhalter")
-        assert await s.locator(".person-inhalt > *").first.get_attribute("data-abschnitt") == "hinweis"
+        assert await s.locator(".person-inhalt > *").first.get_attribute("data-abschnitt") == "hinweis"  # ohne „Was gerade läuft“ ganz oben
         await feld.fill(TEXT)
         await zeile(s).get_by_role("button", name=t("web.claude_hinweis.senden")).click()
         await zeile(s).locator(".cv-du").get_by_text(TEXT).wait_for()
@@ -72,3 +72,16 @@ async def test_rueckfrage_an_der_firma_bleibt_im_chat(dienst, monat, browser):
         await feld.press("Enter")
         await zeile(s).locator(".cv-du").first.get_by_text("Seit Januar.").wait_for()
         assert [v["text"] for v in speicher.firma_ansicht(f)["claude_verlauf"]] == ["Seit Januar.", TEXT]
+
+
+@pytest.mark.parametrize("browser", ("chromium",))
+async def test_die_zeile_steht_gleich_unter_was_gerade_laeuft(dienst, monat, browser):
+    speicher, _ = monat
+    f = firma_anlegen(speicher)
+    p = speicher.firma(f)["personen"][0]["id"]
+    u = speicher.unterhaltungen(anzahl=50, person=p, fuer_claude=True)["unterhaltungen"][0]
+    speicher.firma_lauf_setzen(f, [{"text": "Angebot liegt vor.", "belege": [u["letzte"]["id"]]}])
+    async with seite(dienst, browser, HANDY, angemeldet=True, pfad=f"/#/personen/firmen/{f}") as s:
+        await zeile(s).wait_for()
+        kinder = await s.locator(".person-inhalt > *").evaluate_all("(e) => e.slice(0, 2).map((x) => x.dataset.abschnitt || x.className)")
+        assert kinder == ["karte firma-lauf", "hinweis"]
