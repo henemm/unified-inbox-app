@@ -234,7 +234,7 @@ nav b.zahl, .kopf-setup b.zahl {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  nav a { transition: none; }
+  nav a, .trennstelle.geht, .vorgang-zeitleiste li.abgetrennt.geht { transition: none; }
 }
 
 /* Eingang (Entwurf Variante A): Filter als Chips, Unterhaltungen als Karten in zeitlicher Folge */
@@ -1085,7 +1085,15 @@ a.beleg { font-size: 12px; color: var(--ac); text-decoration: underline; text-un
 .vorgang-unterlagen li { display: flex; gap: 12px; padding: 12px 0; border-top: 1px solid var(--li); }
 .vorgang-unterlagen li > div { flex: 1; min-width: 0; }
 .vorgang-unterlagen li p { margin: 0 0 2px; }
-.vorgang-zeitleiste .nicht-dazu, .vorgang-unterlagen .nicht-dazu { flex: none; min-height: 44px; margin-top: 4px; font-size: 14px; color: var(--mu); }
+.genau-zusatz { display: flex; flex-wrap: wrap; gap: 0 8px; }  /* nach Tipp: „Gehört nicht dazu“ und „Ab hier …“ (#616) */
+.genau-zusatz .nicht-dazu, .vorgang-unterlagen .nicht-dazu { flex: none; min-height: 44px; margin-top: 4px; font-size: 14px; color: var(--mu); }
+/* Linie an der Trennstelle (#616): kurz mit „Rückgängig“, dann blendet sie aus; getrennte Nachrichten im Vorgang sind bis dahin blass. */
+.trennstelle { display: flex; align-items: center; gap: 4px; margin: 6px 0; font-size: 13px; color: var(--mu); }
+.trennstelle::before, .trennstelle::after { content: ''; flex: 1 1 16px; border-top: 1px solid var(--li); }
+.trennstelle .text { flex: 0 1 auto; text-align: center; }
+.trennstelle button.link { flex: none; white-space: nowrap; }
+.vorgang-zeitleiste li.abgetrennt { opacity: .45; }
+.trennstelle.geht, .vorgang-zeitleiste li.abgetrennt.geht { opacity: 0; transition: opacity .3s; }
 .vorgang-zeitleiste .zuordnung-grund, .vorgang-unterlagen .zuordnung-grund { margin-top: 2px; }
 nav b.neu { margin-left: auto; min-width: 18px; padding: 0 6px; font-size: 11px; font-weight: 700; line-height: 18px; text-align: center; color: var(--auf-ac); background: var(--ac); border-radius: 99px; }
 @media (max-width: 767.98px) {

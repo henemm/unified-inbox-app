@@ -74,7 +74,10 @@ async def test_tipp_zeigt_datum_und_gehoert_nicht_dazu(dienst, umzug, browser):
             await abschnitt.screenshot(path=_bild("zeitleiste-tipp.png", browser))
         gewaehlt = int(await karte.get_attribute("data-id"))
         await knopf.click()
-        await s.wait_for_function("() => document.querySelectorAll('[data-abschnitt=zeitleiste] li').length === 1")
+        linie = abschnitt.locator(".trennstelle")   # die Linie an der Trennstelle mit „Rückgängig“ (#616), dann blendet alles aus
+        await linie.wait_for()
+        assert t("web.vorgaenge.nicht_mehr_linie").split("„")[0] in await linie.inner_text()
+        await s.wait_for_function("() => document.querySelectorAll('[data-abschnitt=zeitleiste] li').length === 1", timeout=15000)
         assert await abschnitt.locator("h2").inner_text() == t("web.vorgaenge.zeitleiste_eine").replace("{n}", "1")
     assert gewaehlt not in speicher.vorgang(v)["belege"]
     # ein zweiter Tipp blendet Datum und Knopf wieder aus

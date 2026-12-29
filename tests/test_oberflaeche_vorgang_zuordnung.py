@@ -47,7 +47,9 @@ async def test_gehoert_nicht_dazu_nimmt_die_nachricht_aus_dem_vorgang(dienst, zu
         zeile = s.locator('[data-abschnitt="zeitleiste"] li', has=s.locator(f'[data-id="{andere}"]'))
         await zeile.locator(".text").first.click()  # erst der Tipp zeigt „Gehört nicht dazu“
         await zeile.get_by_role("button", name=t("web.vorgaenge.gehoert_nicht_dazu")).click()
-        await s.wait_for_function("() => document.querySelectorAll('[data-abschnitt=zeitleiste] li').length === 2")
+        # erst blass mit der Linie „Nicht mehr in …“ und „Rückgängig“ (#616), nach kurzer Zeit weg
+        await s.locator('[data-abschnitt="zeitleiste"] li.abgetrennt').wait_for()
+        await s.wait_for_function("() => document.querySelectorAll('[data-abschnitt=zeitleiste] li').length === 2", timeout=15000)
         assert text not in await s.locator('[data-abschnitt="zeitleiste"]').inner_text()
     assert andere not in speicher.vorgang(v)["belege"]
     with pytest.raises(Fehler) as f:   # sie kommt nie wieder
