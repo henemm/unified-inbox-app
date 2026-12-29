@@ -203,7 +203,7 @@ def test_der_lauf_hat_die_werkzeuge_und_legt_nur_vorschlaege_ab(einst, firma, zu
     speicher.firma_hinweis_geben(f, FRAGE)
     durchgang(einst, speicher, claude, hoechstens=0)
     lauf = next(a for a in claude.aufrufe if '"hinweis"' in a["eingabe"])
-    assert eingang.ANWEISUNG_FIRMA_HINWEIS in lauf["argumente"] and "mcp__inbox__firma_aendern_vorschlagen" in " ".join(lauf["argumente"])
+    assert eingang.ANWEISUNG_FIRMA_HINWEIS in lauf["argv"] and "mcp__inbox__firma_aendern_vorschlagen" in " ".join(lauf["argv"])
     v = verlauf(speicher, f)[0]
     assert v["stand"] == "erledigt" and v["antwort"] == "Zwei Änderungen vorgeschlagen."
     assert [x["art"] for x in v["vorschlag"]] == ["name", "person"]
