@@ -26,10 +26,19 @@ def neuer_vorgang(speicher, n):
 async def grundlage_abwarten(s):
     """Neu laden und warten, bis die erste Frage nach dem Stand beantwortet ist (#666). Erst danach dürfen sich die Daten
     ändern: Die Seite frischt nur auf, was nach dieser Grundlage kam; eine Änderung davor steckt schon in der Grundlage.
-    Die fertige Seite allein belegt das nicht, die Antwort kann unter Last später kommen."""
-    async with s.expect_response(lambda r: r.url.endswith("/api/stand")) as antwort:
-        await s.reload()
-    await (await antwort.value).finished()
+    Die fertige Seite allein belegt das nicht, die Antwort kann unter Last später kommen.
+    Es zählt nur eine fertig geladene Antwort des neuen Dokuments: Eine Frage der alten Seite, die noch unterwegs war, bricht
+    das Neuladen ab, und auf ihr Ende zu warten hing ohne Zeitgrenze (CI, PR zu #666)."""
+    neu = []
+    def geladen(f):
+        if f == s.main_frame:
+            neu.append(f)
+    s.on("framenavigated", geladen)
+    try:
+        async with s.expect_event("requestfinished", lambda r: bool(neu) and r.url.endswith("/api/stand"), timeout=15000):
+            await s.reload()
+    finally:
+        s.remove_listener("framenavigated", geladen)
 
 
 async def bereit(s, adresse):
