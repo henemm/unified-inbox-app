@@ -984,7 +984,10 @@ ul.eingang .spaeter-fuss button.knapp { margin: 4px 0 0; border-radius: 99px; }
 .pruefpunkt .pfeil { flex: none; font-size: 18px; font-weight: 600; }
 .pruefpunkt:focus-visible { outline: 2px solid var(--ac); outline-offset: 2px; }
 .stil-hinweis, .veraltet { font-size: 14px; color: var(--mu); }
-.entwurf textarea, .eigene-antwort textarea { display: block; width: 100%; margin: 8px 0; padding: 10px 12px; font: inherit; font-size: 16px; color: var(--ink); background: var(--sf); border: 1px solid var(--mu); border-radius: 12px; }
+.entwurf textarea, .eigene-antwort textarea { display: block; width: 100%; margin: 8px 0; padding: 10px 12px; font: inherit; font-size: 16px; color: var(--ink); background: var(--sf); border: 1px solid var(--mu); border-radius: 12px; resize: none; }  /* kein Größengriff (#629) */
+/* Ohne Entwurf nur „Noch keine Antwort. Antworten“ (#629): eine leise Zeile, kein Kasten. */
+.eigene-antwort.zu { padding: 0 2px; color: var(--mu); background: none; border: 0; }
+.eigene-antwort.zu p { margin: 0; }
 .schutzkarte { margin: 10px 0; padding: 10px 12px; color: #6B3A06; background: #FBEFD9; border-radius: 12px; }
 .entwurf .knoepfe, .eigene-antwort .knoepfe { flex-wrap: wrap; }
 .senden-weg { display: flex; flex: 1 0 auto; }

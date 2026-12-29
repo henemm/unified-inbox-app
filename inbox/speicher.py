@@ -9096,6 +9096,21 @@ class Speicher:
             db.execute("UPDATE entwuerfe SET zustand = 'verworfen' WHERE id = ?", (z["id"],))
         return self.entwurf(z["id"])
 
+    def entwurf_wiederherstellen(self, entwurf_id: int, wer: str) -> dict:
+        """„Rückgängig“ nach dem Verwerfen (#629): derselbe Entwurf ist wieder offen, unverändert. Geht nicht
+        (`zustand_geaendert`), wenn er nicht verworfen ist oder zur selben Mail und Herkunft schon ein neuer offen ist."""
+        if wer != "ich":
+            raise Fehler("eingabe")
+        with self._schreiben() as db:
+            z = self._eins("SELECT * FROM entwuerfe WHERE id = ?", self._nummer(entwurf_id))
+            if z["zustand"] != "verworfen" or db.execute(
+                    "SELECT 1 FROM entwuerfe WHERE nachricht_id = ? AND herkunft = ? AND zustand = 'offen'",
+                    (z["nachricht_id"], z["herkunft"])).fetchone():
+                raise Fehler("zustand_geaendert")
+            db.execute("UPDATE entwuerfe SET zustand = 'offen' WHERE id = ?", (z["id"],))
+        _LOG.info("Entwurf %s: nach dem Verwerfen wiederhergestellt", z["id"])
+        return self.entwurf(z["id"])
+
     def entwurf_senden_vorbereiten(self, entwurf_id: int, fuer_claude: bool = False) -> dict:
         """Was der Senden-Weg (#117) für genau einen offenen, nicht veralteten Entwurf braucht: Mail, Text, `geaendert`
         und Herkunft (betreiber, oder claude mit Zeit und Belegen). Den Empfänger bestimmt allein antwort_bezug."""

@@ -211,7 +211,7 @@ async def test_entwurf_verwerfen(dienst, anna, smtp, browser):  # AC-3  # noqa: 
         await s.wait_for_function("() => !document.querySelector('.detail .entwurf')")
         assert speicher.entwurf(e["id"])["zustand"] == "verworfen"
         await s.locator(EIGENE).wait_for()
-        assert t("web.antwort.eigene") in await s.locator(EIGENE).inner_text()
+        assert t("web.antwort.noch_keine") in await s.locator(EIGENE).inner_text()  # statt des offenen Felds (#629)
         await oeffnen(s, u)
         await s.locator(EIGENE).wait_for()
         assert await s.locator(KARTE).count() == 0
@@ -371,6 +371,8 @@ async def test_eigene_antwort(dienst, anna, smtp, browser):  # AC-8  # noqa: F81
         block = s.locator(EIGENE)
         await block.wait_for()
         assert await direkt_unter(s, EIGENE, nummer)
+        await block.get_by_role("button", name=t("web.antwort.antworten")).click()  # das Feld öffnet erst auf Tipp (#629)
+        await block.locator("textarea").wait_for()
         text = await block.inner_text()
         assert t("web.antwort.eigene") in text
         for zeile in (t("web.antwort.an"), ANNA, t("web.antwort.betreff"), "Re: Termin"):
@@ -471,4 +473,7 @@ async def test_antworten_zugaenglich(dienst, anna, browser, farben, groesse):  #
         await pruefen(s, "Rückfrage", groesse, farben)
         await oeffnen(s, unterhaltung_von(speicher, ohne))
         await s.locator(EIGENE).wait_for()
+        await pruefen(s, "Noch keine Antwort", groesse, farben)
+        await s.locator(EIGENE).get_by_role("button", name=t("web.antwort.antworten")).click()
+        await s.locator(EIGENE + " textarea").wait_for()
         await pruefen(s, "Deine Antwort", groesse, farben)

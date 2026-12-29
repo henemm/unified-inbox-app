@@ -132,6 +132,9 @@ ANTWORTEN = {
     "web.antwort.beleg_eins": "{n} Nachricht",
     "web.antwort.beleg_mehr": "{n} Nachrichten",
     "web.antwort.sichern": "Sichern",
+    "web.antwort.verworfen": "Entwurf verworfen",  # #629, PO 29.12.2026
+    "web.antwort.noch_keine": "Noch keine Antwort.",  # #629, PO 29.12.2026
+    "web.antwort.antworten": "Antworten",  # #629, PO 29.12.2026
 }
 
 
@@ -144,8 +147,10 @@ def test_texte_der_antworten_wortlich_und_nur_im_katalog():
         assert schluessel in en and en[schluessel].strip(), schluessel
         assert platzhalter(en[schluessel]) == platzhalter(wortlaut), schluessel
         # Sichtbarer Text steht nie in app.js (kurze Wörter wie „An“ prüft nur der Katalog).
-        if len(wortlaut) > 8:
+        if len(wortlaut) > 8 and " " in wortlaut:
             assert wortlaut not in app and en[schluessel] not in app, schluessel
+        elif len(wortlaut) > 8:  # ein einzelnes Wort („Antworten“ steckt auch in Funktionsnamen): nicht als Zeichenkette
+            assert not re.search(r"""['"`]""" + re.escape(wortlaut) + r"""['"`]""", app), schluessel
 
 
 # #350 (Variante b, PO 27.12.2026): Texte des Entwurfs für Chat-Kanäle, wörtlich wie im Issue festgehalten.

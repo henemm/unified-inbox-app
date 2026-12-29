@@ -661,7 +661,7 @@ def test_jede_lesende_methode_kennt_die_ausnahmen_fuer_claude():
                   "ausgang_ablage",
                   "stil_ermitteln", "stil_alle", "stil_aendern", "stil_zuruecksetzen",
                   "push_schluessel", "push_abo_setzen", "push_abo_entfernen", "push_abo_verwerfen", "meldung_anlegen", "meldung_quittieren",
-                  "entwurf_anlegen", "entwurf_aendern", "entwurf_verwerfen", "entwurf_gesendet",
+                  "entwurf_anlegen", "entwurf_aendern", "entwurf_verwerfen", "entwurf_wiederherstellen", "entwurf_gesendet",
                   "handgriff", "handgriff_zuruecknehmen", "regel_anlegen", "regel_muster_anlegen", "regel_zuruecknehmen", "antworten_aendern", "schreibzustand_setzen",
                   "schreibzustand_loeschen", "schreibzustand_entfernen",
                   "mitteilung_anlass_setzen", "mitteilung_merker_setzen", "vorschlag_messung_ablegen", "claude_vorschlaege_aufraeumen", "bewertung_setzen",
