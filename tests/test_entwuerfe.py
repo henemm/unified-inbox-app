@@ -357,3 +357,32 @@ def test_konnektor_hat_weiterhin_keine_sendefunktion():  # AC-9 (zusätzlich zum
     quelle = Path(konnektor.__file__).read_text(encoding="utf-8")
     zeigt = [n.attr for n in ast.walk(ast.parse(quelle)) if isinstance(n, ast.Attribute)]
     assert not [a for a in zeigt if a.startswith("entwurf_senden") or a == "entwurf_gesendet"]
+
+
+# ---- Rückgängig nach dem Verwerfen (#629) ---------------------------------------------------------------------------
+
+def test_rueckgaengig_stellt_den_verworfenen_entwurf_vollstaendig_wieder_her(speicher, nachricht, uhr, caplog):  # #629
+    e = claude(speicher, nachricht)
+    vorher = speicher.entwurf(e["id"])
+    speicher.entwurf_verwerfen(e["id"], "ich")
+    with caplog.at_level("INFO", logger="inbox.entwurf"):
+        zurueck = speicher.entwurf_wiederherstellen(e["id"], "ich")
+    assert zurueck == vorher  # Text, Prüfpunkte, Belege, Funde, Zustand offen: alles wie vor dem Tipp
+    assert any("wiederhergestellt" in r.getMessage() for r in caplog.records)  # mit Protokoll
+    assert speicher.entwurf_aendern(e["id"], "Neu", "ich")["zustand"] == "offen"  # wieder voll benutzbar
+
+
+def test_rueckgaengig_nur_fuer_den_betreiber_und_nur_fuer_verworfene(speicher, nachricht, uhr):  # #629
+    e = claude(speicher, nachricht)
+    assert code(speicher.entwurf_wiederherstellen, e["id"], "ich") == "zustand_geaendert"  # war nie verworfen
+    speicher.entwurf_verwerfen(e["id"], "ich")
+    assert code(speicher.entwurf_wiederherstellen, e["id"], "claude") in ("eingabe", "gesperrt")
+    assert speicher.entwurf(e["id"])["zustand"] == "verworfen"
+
+
+def test_rueckgaengig_geht_nicht_wenn_schon_ein_neuer_entwurf_da_ist(speicher, nachricht, uhr):  # #629
+    e = ich(speicher, nachricht)
+    speicher.entwurf_verwerfen(e["id"], "ich")
+    neu = ich(speicher, nachricht, "Ein anderer Text")
+    assert code(speicher.entwurf_wiederherstellen, e["id"], "ich") == "zustand_geaendert"
+    assert speicher.entwurf(e["id"])["zustand"] == "verworfen" and speicher.entwurf(neu["id"])["zustand"] == "offen"

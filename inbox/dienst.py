@@ -719,6 +719,14 @@ async def entwurf_verwerfen(anfrage: web.Request) -> web.Response:
     return _antwort({"entwurf": anfrage.app[SPEICHER].entwurf_verwerfen(_nummer(anfrage), wer="ich")})
 
 
+async def entwurf_wiederherstellen(anfrage: web.Request) -> web.Response:
+    """„Rückgängig“ nach dem Verwerfen (#629)."""
+    _nur_sitzung(anfrage)
+    if await anfrage.read():  # leerer Körper oder `{}`
+        await _koerper(anfrage, set())
+    return _antwort({"entwurf": anfrage.app[SPEICHER].entwurf_wiederherstellen(_nummer(anfrage), wer="ich")})
+
+
 def _passt_zum_entwurf(speicher: Speicher, eintrag: dict, entwurf: dict) -> bool:
     """Ein Protokoll-Eintrag gehört zu genau diesem offenen Entwurf: dieselbe Mail, derselbe Text (Prüfwert), dieselbe
     Herkunft und `geaendert`, und kein anderer Entwurf trägt ihn schon."""
@@ -1607,7 +1615,8 @@ def app_bauen(einstellungen: Einstellungen, speicher: Speicher | None = None, ve
     app.router.add_post("/api/nachrichten/{id}/antwort", antwort_senden, expect_handler=_erwartung)
     app.router.add_get("/api/nachrichten/{id}/entwuerfe", entwuerfe_liste, expect_handler=_erwartung)
     for pfad, handler in (("/api/nachrichten/{id}/entwuerfe", entwurf_anlegen), ("/api/entwuerfe/{id}/aendern", entwurf_aendern),
-                          ("/api/entwuerfe/{id}/verwerfen", entwurf_verwerfen), ("/api/entwuerfe/{id}/senden", entwurf_senden)):
+                          ("/api/entwuerfe/{id}/verwerfen", entwurf_verwerfen), ("/api/entwuerfe/{id}/wiederherstellen", entwurf_wiederherstellen),
+                          ("/api/entwuerfe/{id}/senden", entwurf_senden)):
         app.router.add_post(pfad, handler, expect_handler=_erwartung)
     for pfad, handler in (("/api/vorschlaege/{id}/annehmen", vorschlag_annehmen), ("/api/vorschlaege/{id}/verwerfen", vorschlag_verwerfen),
                           ("/api/personen/{id}/aendern", person_aendern), ("/api/personen/{id}/notiz", person_notiz), ("/api/personen/{id}/woher", person_woher), ("/api/personen/{id}/hinweis", person_hinweis), ("/api/personen/{id}/akte/aendern", person_akte_aendern), ("/api/personen/{id}/akte/zurueck", person_akte_zurueck), ("/api/personen/{id}/akte/zurueck/aufheben", person_akte_zurueck_aufheben), ("/api/personen/{id}/akte/vorschlaege/{vorschlag}/uebernehmen", akte_vorschlag_entscheiden), ("/api/personen/{id}/akte/vorschlaege/{vorschlag}/verwerfen", akte_vorschlag_entscheiden), ("/api/hinweise/{id}/zurueck", hinweis_zurueck), ("/api/zusagen/{id}/erledigt", zusage_abhaken), ("/api/personen/{id}/trennen", person_trennen), ("/api/personen/{id}/trennen/zurueck", person_trennen_zurueck), ("/api/zusammenfuehrungen/{id}/zuruecknehmen", zusammenfuehrung_zuruecknehmen), ("/api/personen/{id}/vergessen", person_vergessen),

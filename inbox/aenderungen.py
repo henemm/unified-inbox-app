@@ -23,6 +23,15 @@ HUELLE_PFADE = ("inbox/oberflaeche/", "inbox/seiten.py")
 DATEI = "inbox/aenderungen.py"
 
 EINTRAEGE = (
+    {"nr": 44, "datum": "2026-12-29",
+     "de": {"satz": "Einen verworfenen Antwort-Entwurf holst du mit „Rückgängig“ zurück.",
+            "punkte": ["Nach „Verwerfen“ steht unten „Entwurf verworfen · Rückgängig“; der Entwurf kommt unverändert wieder.",
+                       "Ohne Entwurf steht nur „Noch keine Antwort. Antworten“; das Feld öffnet sich erst auf Tipp und schließt mit „Abbrechen“.",
+                       "Beim Bearbeiten kannst du gleich senden: „Abbrechen“, „Sichern“, „Senden …“."]},
+     "en": {"satz": "A discarded reply draft comes back with “Undo”.",
+            "punkte": ["After “Discard”, the bottom line reads “Draft discarded · Undo”; the draft returns unchanged.",
+                       "Without a draft you only see “No reply yet. Reply”; the field opens on tap and closes with “Cancel”.",
+                       "While editing you can send right away: “Cancel”, “Save”, “Send …”."]}},
     {"nr": 43, "datum": "2026-12-29",
      "de": {"satz": "Über einem Antwort-Entwurf von Claude steht jetzt „Stimmt das?“ mit höchstens drei Punkten zum Inhalt.",
             "punkte": ["Ein Tipp auf einen Punkt öffnet den Entwurf zum Bearbeiten, die passende Stelle ist markiert.",

@@ -2232,6 +2232,9 @@ function entwurfKnoepfe(c, n, e, k, meldung, bearbeiten) {
     verwerfen.disabled = true;
     try {
       await senden(`/api/entwuerfe/${e.id}/verwerfen`, {});
+      // Wirkt sofort; die Zeile unten nimmt es zurück (#629), danach ist der Entwurf vollständig wieder da.
+      rueckgaengigZeigen(t('web.antwort.verworfen'), () => senden(`/api/entwuerfe/${e.id}/wiederherstellen`, {}),
+        () => { if (c.verlauf.isConnected) c.neu(); });
       await c.neu();
     } catch (f) {
       meldung.fehler(f.meldung || t('web.fehler'));
@@ -2275,7 +2278,7 @@ function entwurfKarte(c, n, e, stil) {
     const kasten = k.querySelector('.pruefen');
     if (punkt?.text) kasten.replaceWith(pruefKasten([punkt]));
     else kasten?.remove();
-    const sichern = knopfAntwort(t('web.antwort.sichern'), true, async () => {
+    const sichern = knopfAntwort(t('web.antwort.sichern'), false, async () => {
       sichern.disabled = true;
       try {
         k.replaceWith(entwurfKarte(c, n, (await senden(`/api/entwuerfe/${e.id}/aendern`, { text: feld.value })).entwurf, stil));
@@ -2285,7 +2288,12 @@ function entwurfKarte(c, n, e, stil) {
       }
     });
     const zurueck = knopfAntwort(t('web.antwort.abbrechen'), false, () => k.replaceWith(entwurfKarte(c, n, e, stil)));
-    k.querySelector('.knoepfe').replaceWith(el('div', { class: 'knoepfe' }, sichern, zurueck));
+    // Senden aus dem Bearbeiten (#629): das Sendefenster zeigt den Text im Feld; erst beim Senden wird er gesichert.
+    const aktuell = async () => (feld.value === e.text ? e : (await senden(`/api/entwuerfe/${e.id}/aendern`, { text: feld.value })).entwurf);
+    const sendenWeg = istChat(c) || e.veraltet ? [] : [sendenMitRueckfrage(c, n, meldung, aktuell, () => feld.value)];
+    sendenWeg[0]?.querySelector('button').classList.toggle('haupt', !e.funde.length);
+    if (!sendenWeg.length) sichern.classList.add('haupt');
+    k.querySelector('.knoepfe').replaceWith(el('div', { class: 'knoepfe' }, zurueck, sichern, ...sendenWeg));
     text.replaceWith(feld);
     feld.focus();
     const ab = punkt?.stelle ? e.text.indexOf(punkt.stelle) : -1;
@@ -2302,8 +2310,22 @@ function entwurfKarte(c, n, e, stil) {
   return k;
 }
 
+// Ohne Entwurf nur „Noch keine Antwort. Antworten“ (#629); der Tipp öffnet das Feld, „Abbrechen“ schließt es ohne Spur.
+function keineAntwort(c, n, stil) {
+  const knopf = el('button', { type: 'button', class: 'link', text: t('web.antwort.antworten') });
+  const zeile = el('section', { class: ['eigene-antwort', 'zu'], 'aria-label': t('web.antwort.eigene') },
+    el('p', {}, el('span', { text: t('web.antwort.noch_keine') }), ' ', knopf));
+  knopf.addEventListener('click', () => {
+    const offen = eigeneAntwort(c, n, stil, null, () => offen.replaceWith(keineAntwort(c, n, stil)));
+    zeile.replaceWith(offen);
+    offen.querySelector('textarea').focus();
+  });
+  return zeile;
+}
+
 // „Deine Antwort“: ein Textfeld, vorbelegt aus dem Stil (oder der gespeicherte Entwurf des Betreibers). Kein Claude.
-function eigeneAntwort(c, n, stil, e) {
+// `schliessen` (nur ohne gesicherten Entwurf): „Abbrechen“ klappt das Feld wieder zu; ist inzwischen gesichert, bleibt der Entwurf.
+function eigeneAntwort(c, n, stil, e, schliessen = null) {
   const w = (m) => stil?.merkmale[m]?.wert;
   const feld = el('textarea', { 'aria-label': t('web.antwort.eigene'), rows: '8' });
   feld.value = e ? e.text : [w('anrede') ?? '', '', '', w('gruss'), w('unterschrift')].filter((x) => x != null).join('\n');
@@ -2318,11 +2340,12 @@ function eigeneAntwort(c, n, stil, e) {
     (f) => meldung.fehler(f.meldung || t('web.fehler'))));
   const sendenWeg = sendenMitRueckfrage(c, n, meldung, sichern, () => feld.value);
   sendenWeg.querySelector('button').classList.add('haupt');
+  const abbrechen = schliessen ? [knopfAntwort(t('web.antwort.abbrechen'), false, () => (entwurf ? c.neu() : schliessen()))] : [];
   const hinweis = n.von.person && w('du_sie') ? [el('p', { class: 'stil-hinweis', text: fmt(t('web.antwort.eigene_stil'),
     { name: nameVon(n.von), du_sie: t('web.stil.wert.' + w('du_sie')) }) })] : [];
   return el('section', { class: 'eigene-antwort', 'aria-label': t('web.antwort.eigene') },
     el('p', { class: 'klein' }, el('strong', { text: t('web.antwort.eigene') })), ...antwortKopf(c, n), feld, ...hinweis,
-    el('div', { class: 'knoepfe' }, sendenWeg, behalten), meldung);
+    el('div', { class: 'knoepfe' }, sendenWeg, behalten, ...abbrechen), meldung);
 }
 
 // „Gesendet an …“ und daneben der Weg zum Eintrag dieser Sendung im Ausgang (#181).
@@ -2363,7 +2386,7 @@ async function antwortenZeigen(c) {
       .map((e) => (e.herkunft === 'claude' ? entwurfKarte(cn, n, e, stil) : eigeneAntwort(cn, n, stil, e)));
     if (inKarte) platz.append(...unter.filter((e) => e.herkunft === 'claude').map((e) => entwurfKarte(cn, n, e, stil)));
     if (c.gesendet.has(n.id)) teile.unshift(gesendetZeile(c.gesendet.get(n.id)));
-    else if (juengste.has(n) && !unter.length) teile.push(eigeneAntwort(cn, n, stil, null));
+    else if (juengste.has(n) && !unter.length) teile.push(keineAntwort(cn, n, stil));
     c.verlauf.querySelector(`.nachricht[data-id="${n.id}"]`)?.after(...teile);
   }
 }

@@ -162,6 +162,12 @@ async def test_anlegen_lesen_aendern_verwerfen(bauen, speicher, smtp):  # AC-3
     assert speicher.entwurf(e["id"])["zustand"] == "verworfen"
     assert smtp.mails == [] and ausgang(speicher) == []
 
+    zurueck = await schicken(client, route(e["id"], "wiederherstellen"), {}, sitzung=wert)  # Rückgängig (#629)
+    assert zurueck.status == 200, await zurueck.text()
+    assert (await zurueck.json())["entwurf"]["zustand"] == "offen" == speicher.entwurf(e["id"])["zustand"]
+    nochmal = await schicken(client, route(e["id"], "wiederherstellen"), {}, sitzung=wert)
+    assert nochmal.status == 409
+
 
 # ---- Keine Felder für Empfänger (AC-4) ------------------------------------------------------------------------------
 
