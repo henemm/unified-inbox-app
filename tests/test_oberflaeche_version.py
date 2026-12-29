@@ -267,7 +267,7 @@ PRUEF_STAND = """() => navigator.serviceWorker.getRegistration().then((r) => ({ 
 
 async def pruefen_klicken(s):
     """Tippt „Auf Neueres prüfen“, sobald der Knopf frei ist (#690). Scheitert beim Neustart des Dienstes ein Abruf des Abgleichs,
-    gilt die Seite als ohne Netz und sperrt den Knopf (`data-gesperrt`) bis zur nächsten Antwort des Dienstes (bis zu 15 s): `dispatch_event` auf
+    galt die Seite bis #494 als ohne Netz und sperrte den Knopf (`data-gesperrt`) bis zur nächsten Antwort des Dienstes (bis zu 15 s): `dispatch_event` auf
     einen gesperrten Knopf verpufft ohne Fehler, und die Prüfung begänne nie. Eine Person kann ihn so lange auch nicht tippen."""
     text = t("web.version.pruefen")
     frei = """([text, neu]) => { const b = [...document.querySelectorAll('button')].find((k) => k.textContent.trim() === text);
@@ -283,15 +283,22 @@ async def abgleich_scheitern_lassen(s):
     async def stand(route):
         await route.fulfill(json={"stand": 10**9})
     await s.route("**/api/stand", stand)
-    await s.route("**/api/vorrat*", lambda route: route.abort("connectionrefused"))
+    gescheitert = asyncio.Event()
+    async def vorrat(route):
+        gescheitert.set()
+        await route.abort("connectionrefused")
+    await s.route("**/api/vorrat*", vorrat)
     await rueckkehr(s, "visibilitychange")
-    await s.wait_for_function("() => document.querySelector('#app [data-gesperrt]') !== null")
+    await asyncio.wait_for(gescheitert.wait(), 10)
+    await s.wait_for_timeout(1500)  # länger als die Rückfrage beim Stand-Zähler (netzVerdacht, 1 s)
+    # Ein einzelner Fehlschlag sperrt nichts mehr (#494); bis dahin sperrte er den Knopf bis zu 15 s.
+    assert await s.locator("#app [data-gesperrt]").count() == 0
     await s.unroute("**/api/stand")
     await s.unroute("**/api/vorrat*")
 
 
 @pytest.mark.parametrize("browser", BROWSER)
-async def test_pruefen_nach_gesperrtem_knopf_beim_neustart(instanz, dienst, browser):  # #690
+async def test_pruefen_nach_gescheitertem_abgleich_beim_neustart(instanz, dienst, browser):  # #690
     async with seite(dienst, browser, HANDY, angemeldet=True) as s:
         await bereit(s)
         await s.goto(dienst[0] + "/#/einstellungen")
@@ -333,6 +340,30 @@ async def test_rueckfall_neuladen_ohne_controllerchange(instanz, dienst, browser
         assert ladungen[0] - beginn >= 3.5  # nicht vor Ablauf der 4 s des Rückfalls
         await asyncio.sleep(1.5)
         assert len(ladungen) == 1  # und genau einmal
+
+
+@pytest.mark.parametrize("browser", BROWSER)
+async def test_ein_gescheiterter_abgleich_sperrt_den_pruefknopf_nicht(instanz, dienst, browser):
+    """#494: Fiel der Abgleich des Vorrats in den Neustart des Dienstes, galt die App sofort als ohne Netz und sperrte
+    „Auf Neueres prüfen“ bis zur nächsten Nachfrage 15 s später; der Tipp tat nichts. Ein einzelner Fehlschlag sperrt nichts (#521)."""
+    async with seite(dienst, browser, HANDY, angemeldet=True) as s:
+        # Der Dienst startet gerade neu: vom ersten Abgleich an scheitert jeder Abruf eine halbe Sekunde lang wie über eine
+        # getrennte Verbindung (in der CI ERR_CONNECTION_REFUSED), danach antwortet er wieder.
+        await s.add_init_script("""(() => { const o = window.fetch; let bis = 0;
+          window.fetch = function (u, ...r) { const p = String(u), jetzt = performance.now();
+            if (!bis && p.startsWith('/api/vorrat')) bis = jetzt + 500;
+            if (jetzt < bis && p.startsWith('/api/')) return Promise.reject(new TypeError('getrennt'));
+            return o.call(this, u, ...r); }; })()""")
+        await bereit(s)
+        await s.goto(dienst[0] + "/?neu#/einstellungen")  # eine neue Seite, nicht nur ein neuer Anker
+        knopf = s.get_by_role("button", name=t("web.version.pruefen"))
+        await knopf.wait_for()
+        await s.wait_for_timeout(1500)  # länger als die Rückfrage beim Stand-Zähler (netzVerdacht, 1 s)
+        assert await knopf.get_attribute("aria-disabled") is None
+        huelle_aendern(instanz)
+        await instanz.neu_starten()
+        await knopf.dispatch_event("click", timeout=15000)
+        await s.get_by_role("status").filter(has_text=NEU).wait_for(timeout=15000)
 
 
 @pytest.mark.parametrize("browser", BROWSER)
