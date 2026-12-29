@@ -138,3 +138,26 @@ async def test_woher_aus_dem_hinweis_steht_als_von_dir(dienst, monat, browser):
         await s.evaluate(f"() => {{ location.hash = '#/personen/{andere}'; }}")
         await karte.get_by_text("Aus dem Umzug.").wait_for()
         assert "✦ Claude" in await karte.locator(".stand-fuss").inner_text()  # ohne Hinweis bleibt es Claudes Aussage
+
+
+@pytest.mark.parametrize("browser", BROWSER)
+async def test_uebernehmen_nach_nicht_fuer_claude_zeigt_den_satz_und_verwerfen_geht(dienst, monat, browser):
+    """#702: Die Seite stand offen, dann wurde die Person auf „Nicht für Claude“ gesetzt: ein verständlicher Satz statt „unbekannt“, Verwerfen geht."""
+    speicher, _ = monat
+    p = speicher.personen(fuer_claude=True)[0]["id"]
+    h = speicher.hinweis_geben(p, TEXT)["id"]
+    speicher.hinweis_vorschlagen(h, "woher", p, "Vom Nachbarschaftsfest 2025.", [])
+    speicher.hinweis_antworten(h, "Ich schlage vor, das ins Woher zu schreiben.")
+    speicher.hinweis_lauf(h, True, "2027-01-10T10:00:00Z")
+    async with seite(dienst, browser, HANDY, angemeldet=True, pfad=f"/#/personen/{p}") as s:
+        karte = zeile(s).locator(".cv-karte")
+        await karte.wait_for()
+        speicher.person_aendern(p, {"nicht_fuer_claude": True})
+        await karte.get_by_role("button", name=t("web.claude_hinweis.uebernehmen")).click()
+        satz = zeile(s).get_by_text(t("fehler.hinweis_nicht_fuer_claude"))
+        await satz.wait_for()
+        assert "unbekannt" not in (await zeile(s).inner_text()).lower()
+        assert speicher.person(p)["woher"]["text"] != "Vom Nachbarschaftsfest 2025."
+        await karte.get_by_role("button", name=t("web.claude_hinweis.verwerfen")).click()
+        await zeile(s).wait_for(state="detached")  # bei dieser Person gibt es keine Zeile mehr
+        assert speicher.person(p)["hinweis"]["entscheidung"] == "verworfen"

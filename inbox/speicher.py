@@ -2634,6 +2634,8 @@ class Speicher:
         self._nur_ich(wer)
         with self._schreiben() as db:
             z = self._hinweis_entscheidbar(db, hinweis_id, "")
+            if db.execute("SELECT nicht_fuer_claude FROM personen WHERE id = ?", (z["person_id"],)).fetchone()[0]:
+                raise Fehler("hinweis_nicht_fuer_claude")  # #702: nach „Nicht für Claude“ gilt der Vorschlag nicht mehr; verwerfen geht
             seit = db.execute("SELECT COALESCE(MAX(id), 0) FROM verlauf").fetchone()[0]
             seit_akte = db.execute("SELECT COALESCE(MAX(id), 0) FROM akte_vorschlaege").fetchone()[0]  # eine Akte des Betreibers bekommt nur einen Vorschlag
             db.execute("UPDATE person_hinweise SET stand = 'offen' WHERE id = ?", (z["id"],))  # nur innerhalb dieser Änderung
