@@ -1374,10 +1374,11 @@ class Speicher:
             raise Fehler("unbekannt")
         return wert
 
-    def _vermerken(self, wer: str, gegenstand: str, nummer: int, art: str, **angaben) -> None:
-        """Eintrag im Verlauf; nur innerhalb einer Änderung aufrufen."""
+    def _vermerken(self, wer: str, gegenstand: str, nummer: int, art: str, *, am: str | None = None, **angaben) -> None:
+        """Eintrag im Verlauf; nur innerhalb einer Änderung aufrufen. `am`: der Zeitpunkt, den die Änderung selbst schon
+        verwendet hat (sonst läge ein Sekundenwechsel dazwischen)."""
         self.db.execute("INSERT INTO verlauf (am, wer, gegenstand, gegenstand_id, art, angaben) VALUES (?, ?, ?, ?, ?, ?)",
-                        (_jetzt(), wer, gegenstand, nummer, art, json.dumps(angaben, ensure_ascii=False)))
+                        (am or _jetzt(), wer, gegenstand, nummer, art, json.dumps(angaben, ensure_ascii=False)))
 
     def stand(self) -> int:
         """Zähler, der bei jeder wirksamen Änderung weiterzählt."""
@@ -6394,9 +6395,10 @@ class Speicher:
         with self._schreiben() as db:
             z = self._eins("SELECT * FROM unterhaltungen WHERE id = ? AND art = 'gruppe'", self._nummer(unterhaltung_id))
             if z["gruppe_ausgewaehlt"] != wert:
+                jetzt = _jetzt()
                 db.execute("UPDATE unterhaltungen SET gruppe_ausgewaehlt = ?, abgewaehlt_am = ? WHERE id = ?",
-                           (wert, "" if wert else _jetzt(), z["id"]))
-                self._vermerken(wer, "unterhaltung", z["id"], "gruppe_gewaehlt", ausgewaehlt=bool(wert))
+                           (wert, "" if wert else jetzt, z["id"]))
+                self._vermerken(wer, "unterhaltung", z["id"], "gruppe_gewaehlt", am=jetzt, ausgewaehlt=bool(wert))
         return self._gruppe(z["id"])
 
     _GRUPPE_SQL = "SELECT u.*, k.kanal FROM unterhaltungen u JOIN konten k ON k.id = u.konto_id WHERE u.art = 'gruppe'"
