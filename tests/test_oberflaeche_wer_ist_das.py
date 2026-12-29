@@ -283,7 +283,7 @@ async def test_skript_im_ergebnis_laeuft_nicht_und_fremde_quelle_ist_kein_link(d
 def test_alle_texte_stehen_in_beiden_katalogen():  # AC-8
     de = {k for k in texte.KATALOGE["de"] if k.startswith("web.person.wer.")}
     en = {k for k in texte.KATALOGE["en"] if k.startswith("web.person.wer.")}
-    erwartet = {"titel", "marke", "vermutet", "verbunden", "warum_genau", "warum_aehnlich", "mehrdeutig", "passt", "falsch",
+    erwartet = {"titel", "marke", "vermutet", "verbunden", "anfrage_ich", "anfrage_ich_am", "anfrage_person", "anfrage_person_am", "warum_genau", "warum_aehnlich", "mehrdeutig", "passt", "falsch",
                 "verknuepft", "bestaetigt", "leer", "gesucht", "nur_name", "hinweis", "los", "aendern", "laeuft", "name",
                 "firma", "abbrechen", "linkedin", "gesperrt", "nachgeschlagen", "ungeprueft", "quelle", "unklar", "am",
                 "stimmt_nicht"}
