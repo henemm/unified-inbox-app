@@ -23,6 +23,11 @@ HUELLE_PFADE = ("inbox/oberflaeche/", "inbox/seiten.py")
 DATEI = "inbox/aenderungen.py"
 
 EINTRAEGE = (
+    {"nr": 51, "datum": "2026-12-29",
+     "de": {"satz": "Hakt die Verbindung beim Öffnen kurz, bleiben die Knöpfe bedienbar, auch „Auf Neueres prüfen“.",
+            "punkte": []},
+     "en": {"satz": "If the connection stutters briefly on opening, the buttons stay usable, including “Check for updates”.",
+            "punkte": []}},
     {"nr": 50, "datum": "2026-12-29",
      "de": {"satz": "An der Person steht jetzt, wer die LinkedIn-Verbindung angefragt hat.",
             "punkte": ["Neben „Verbunden seit …“ steht zum Beispiel „Anfrage kam von dir“, mit Datum.",
