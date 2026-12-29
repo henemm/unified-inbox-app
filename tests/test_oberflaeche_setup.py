@@ -1,10 +1,12 @@
 """Setup als Übersicht mit Unterseiten (#521, Entwurf A) im echten Browser. Alle Daten sind erfunden."""
+import asyncio
 import json
 
 import pytest
 
 from inbox import texte
 from test_oberflaeche import BROWSER, HANDY, RECHNER, axe_modul, dienst, seite, t  # noqa: F401 – dienst ist eine Fixture
+from test_oberflaeche_frisch import grundlage_abwarten
 from test_oberflaeche_gelernt import mit_regeln
 from test_oberflaeche_leiste import _stoerung
 from test_oberflaeche_vorrat import vorrat_gefuellt
@@ -12,6 +14,11 @@ from test_oberflaeche_vorrat import vorrat_gefuellt
 ZEILEN = ["quellen", "gruppen", "antworten", "gelernt", "mitteilungen", "zugaenge", "geraete", "installieren", "neu"]
 TITEL = {"quellen": "Quellen", "gruppen": "Gruppen", "antworten": "Antworten", "gelernt": "Gelernt", "mitteilungen": "Mitteilungen",
          "zugaenge": "Zugänge von Claude", "geraete": "Geräte", "installieren": "Als App installieren", "neu": "Was ist neu"}
+
+
+async def _spaet(route):
+    await asyncio.sleep(1)
+    await route.continue_()
 
 
 def zeile(s, name):
@@ -276,9 +283,13 @@ async def test_blockierte_mitteilungen_heissen_auch_links_aus(dienst, monat):
         assert t("web.setup.mitteilungen_aus") in await mit_stand(s, "mitteilungen")
 
 
-async def test_auffrischen_erneuert_auch_die_offene_unterseite(dienst, monat):
+@pytest.mark.parametrize("langsam", [False, True])
+async def test_auffrischen_erneuert_auch_die_offene_unterseite(dienst, monat, langsam):
     speicher, _ = monat
     async with seite(dienst, "chromium", RECHNER, angemeldet=True, pfad="/#/einstellungen/quellen") as s:
+        if langsam:  # wie unter Last in der CI (#666): die erste Frage nach dem Stand antwortet erst nach der Seite
+            await s.route("**/api/stand", _spaet)
+        await grundlage_abwarten(s)
         await s.locator(".detail .karte").first.wait_for()
         assert await s.locator(".detail .marke.rot").count() == 0
         _stoerung(speicher, 1)

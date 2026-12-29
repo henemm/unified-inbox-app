@@ -23,13 +23,30 @@ def neuer_vorgang(speicher, n):
     speicher.vorgang_anlegen(NEU, n[2:3], anlass="Gehört zusammen.")
 
 
+async def grundlage_abwarten(s):
+    """Neu laden und warten, bis die erste Frage nach dem Stand beantwortet ist (#666). Erst danach dürfen sich die Daten
+    ändern: Die Seite frischt nur auf, was nach dieser Grundlage kam; eine Änderung davor steckt schon in der Grundlage.
+    Die fertige Seite allein belegt das nicht, die Antwort kann unter Last später kommen.
+    Es zählt nur eine fertig geladene Antwort des neuen Dokuments: Eine Frage der alten Seite, die noch unterwegs war, bricht
+    das Neuladen ab, und auf ihr Ende zu warten hing ohne Zeitgrenze (CI, PR zu #666)."""
+    neu = []
+    def geladen(f):
+        if f == s.main_frame:
+            neu.append(f)
+    s.on("framenavigated", geladen)
+    try:
+        async with s.expect_event("requestfinished", lambda r: bool(neu) and r.url.endswith("/api/stand"), timeout=15000):
+            await s.reload()
+    finally:
+        s.remove_listener("framenavigated", geladen)
+
+
 async def bereit(s, adresse):
     """Seite Vorgänge steht, die Uhr ist unter Kontrolle, der Start liegt mehr als eine Minute zurück."""
     await s.clock.install()
     await s.goto(adresse + "/#/vorgaenge")
-    await s.reload()  # `seite` hat die Seite schon geladen: erst ein neues Dokument steht unter der Uhr des Tests
+    await grundlage_abwarten(s)  # `seite` hat die Seite schon geladen: erst ein neues Dokument steht unter der Uhr des Tests
     await s.locator(".vorgang-gruppen").wait_for()
-    await s.wait_for_timeout(1500)  # der Start fragt den Stand einmal (Grundlage)
     await s.evaluate("window.__marke = 1")
     await s.clock.fast_forward(61000)
 
