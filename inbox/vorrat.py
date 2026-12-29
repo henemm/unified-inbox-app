@@ -16,7 +16,7 @@ from .speicher import ABSCHNITT_HOECHSTENS, Speicher
 
 TAGE_ZURUECK = 30  # so weit reicht der Vorrat
 TAGE_VORAUS = 14  # Termine: so weit voraus zeigt die Seite Termine
-FORMAT = 4  # Form des Schnappschusses (#58, 3: Verlauf je Person #380, 4: ohne „heute“ #421); ein Vorrat in anderer Form wird beim Abgleich ganz neu geladen
+FORMAT = 5  # Form des Schnappschusses (#58, 3: Verlauf je Person #380, 4: ohne „heute“ #421, 5: `kontakt_rang` #652); ein Vorrat in anderer Form wird beim Abgleich ganz neu geladen
 OFFEN = ("wartet_auf_mich", "ich_warte")
 
 
@@ -47,7 +47,7 @@ def _ids(liste: list[dict]) -> list[int]:
 
 
 def _person(speicher: Speicher, n: int, liste: dict, jetzt: str) -> dict:
-    """Eine Person für den Vorrat (#58): dazu ihre Zeile der Seite Personen samt Stelle (`rang`), die Nummern ihrer
+    """Eine Person für den Vorrat (#58): dazu ihre Zeile der Seite Personen samt Stelle (`rang`, `kontakt_rang` für die Suche), die Nummern ihrer
     Unterhaltungen und der offenen (nach den Regeln des Speichers, nicht im Browser nachgebaut) und „Wer ist das?“."""
     nummern = speicher.nummern_der_person(n, jetzt)  # nur die Nummern, ohne jede Zeile aufzubauen (#432)
     return {"person": speicher.person(n), "verlauf": _alle(lambda **a: speicher.verlauf(n, **a), "eintraege"), "liste": liste[n],
@@ -98,7 +98,8 @@ def _schnappschuss(speicher: Speicher, jetzt: str | None) -> dict:
                 m["nachrichten"] = _nachrichten(speicher, x["id"], seit)
                 m["einordnungen"] = speicher.einordnungen_zur_seite(x["id"])
                 unterhaltungen.append(m)
-    liste = {x["id"]: {**x, "rang": rang} for rang, x in enumerate(speicher.personen_liste())}
+    kontakt = {x["id"]: rang for rang, x in enumerate(speicher.personen_liste(nach_kontakt=True))}
+    liste = {x["id"]: {**x, "rang": rang, "kontakt_rang": kontakt[x["id"]]} for rang, x in enumerate(speicher.personen_liste())}
     personen = [_person(speicher, n, liste, jetzt) for n in speicher.personen_in([u["id"] for u in unterhaltungen])]
     termine = [_termin(speicher, x["id"], jetzt)
                for x in speicher.termine((ab - timedelta(days=TAGE_ZURUECK)).isoformat(), (ab + timedelta(days=TAGE_VORAUS)).isoformat())]

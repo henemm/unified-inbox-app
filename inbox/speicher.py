@@ -1696,13 +1696,14 @@ class Speicher:
             + (_PERSON_FUER_CLAUDE + _FUER_CLAUDE if fuer_claude else "") + " ORDER BY p.id", (json.dumps(unterhaltungen),))
         return [z[0] for z in zeilen]
 
-    def personen_liste(self, suche: str | None = None, fuer_claude: bool = False) -> list[dict]:
+    def personen_liste(self, suche: str | None = None, fuer_claude: bool = False, nach_kontakt: bool = False) -> list[dict]:
         """Für die Seite „Personen“: je Person Name, Kanäle und Zeit des letzten Kontakts (direkte Unterhaltungen), von A bis Z
-        nach dem Namen, wie er dasteht (deutsche Ordnung, #652). `suche` trifft Namen und Kennungen (ohne Groß und Klein)."""
+        nach dem Namen, wie er dasteht (deutsche Ordnung, #652); mit `nach_kontakt` nach letztem Kontakt (so ordnet
+        die Suche ihre Treffer, auch im Vorrat). `suche` trifft Namen und Kennungen (ohne Groß und Klein)."""
         text = (suche or "").strip().casefold()
         liste = self._nach_kontakt([p for p in self.personen(fuer_claude=fuer_claude) if not text or text in p["name"].casefold()
                                     or any(text in k["wert"].casefold() for k in p["kennungen"])], fuer_claude)
-        return sorted(liste, key=lambda p: (regeln.name_ordnung(p["name"]), p["id"]))
+        return liste if nach_kontakt else sorted(liste, key=lambda p: (regeln.name_ordnung(p["name"]), p["id"]))
 
     def _nach_kontakt(self, personen: list[dict], fuer_claude: bool) -> list[dict]:
         """Je Person {id, name, kanaele, letzter} aus den direkten Unterhaltungen; nach letztem Kontakt, wer keinen hat,

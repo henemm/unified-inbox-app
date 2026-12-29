@@ -2,6 +2,7 @@
 import pytest
 
 import beispiel
+from inbox import regeln
 from inbox.dienst import ANMELDUNG, app_bauen
 from inbox.einstellungen import Einstellungen
 from test_dienst import MIT, SCHLUESSEL
@@ -29,13 +30,11 @@ async def schreiben(client, pfad, daten=None, status=200, koepfe=MIT):
     return await antwort.json()
 
 
-async def test_liste_nach_letztem_kontakt_mit_kanaelen(dienst):
+async def test_liste_von_a_bis_z_mit_kanaelen(dienst):
     client, speicher, nummern, _ = dienst
     liste = (await lesen(client, "/api/personenliste"))["personen"]
     assert {p["id"] for p in liste} == {p["id"] for p in speicher.personen()}
-    zeiten = [p["letzter"] for p in liste if p["letzter"]]
-    assert zeiten == sorted(zeiten, reverse=True)
-    assert all(p["letzter"] for p in liste[:len(zeiten)]) and all(not p["letzter"] for p in liste[len(zeiten):])
+    assert [p["name"] for p in liste] == sorted((p["name"] for p in liste), key=regeln.name_ordnung)  # #652
     jonas = next(p for p in liste if p["name"] == "Jonas Albrecht")
     assert jonas["kanaele"] == sorted(jonas["kanaele"]) and jonas["kanaele"]
     assert set(jonas) == {"id", "name", "kanaele", "letzter"}

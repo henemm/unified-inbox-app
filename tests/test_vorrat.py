@@ -176,7 +176,7 @@ def _ids(liste) -> list[int]:
 
 
 def _rang_frei(liste: dict) -> dict:
-    return {k: v for k, v in liste.items() if k != "rang"}
+    return {k: v for k, v in liste.items() if k not in ("rang", "kontakt_rang")}
 
 
 def _grosse_gruppe(speicher, nummern, n=10):
@@ -194,7 +194,7 @@ def _grosse_gruppe(speicher, nummern, n=10):
 def test_schnappschuss_hat_format_2_und_alle_alten_schluessel(monat):  # AC-9
     speicher, _ = monat
     s = vorrat.schnappschuss(speicher, SPAET)
-    assert s["format"] == 4
+    assert s["format"] == 5
     assert {"stand", "unterhaltungen", "personen", "termine", "ueberblick"} <= set(s)
     assert all({"person", "verlauf"} <= set(p) for p in s["personen"])  # bisherige Schlüssel der Personen bleiben
     assert all(u["nachrichten"] and "wartet_auf_dich" in u for u in s["unterhaltungen"])
@@ -205,7 +205,7 @@ def test_personen_tragen_liste_wie_der_speicher(monat):  # AC-9
     s = vorrat.schnappschuss(speicher, SPAET)
     erwartet = speicher.personen_liste()
     drin = {p["person"]["id"]: p["liste"] for p in s["personen"]}
-    assert drin and all(set(l) >= {"id", "name", "kanaele", "letzter", "rang"} for l in drin.values())
+    assert drin and all(set(l) >= {"id", "name", "kanaele", "letzter", "rang", "kontakt_rang"} for l in drin.values())
     for stelle, x in enumerate(erwartet):
         if x["id"] in drin:
             assert _rang_frei(drin[x["id"]]) == x
@@ -270,4 +270,4 @@ async def test_vorrat_ohne_sitzung_bleibt_401_auch_mit_format_2(dienst):  # AC-9
     for pfad in ("/api/vorrat", "/api/vorrat?stand=1"):
         antwort = await client.get(pfad)
         assert antwort.status == 401 and await antwort.json() == ABGEWIESEN
-    assert (await abrufen(client))["format"] == 4  # mit Sitzung trägt die Antwort das Format
+    assert (await abrufen(client))["format"] == 5  # mit Sitzung trägt die Antwort das Format
