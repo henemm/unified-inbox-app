@@ -5,12 +5,5 @@
     "mitteilungen",
     "claude"
   ],
-  "ausnahmen": [
-    {
-      "kennung": "BED-11",
-      "grund": "Die Filter der Inbox liegen hinter einem Filter-Knopf oben rechts an der Liste statt als Feld über der Liste, damit die Liste ruhiger bleibt.",
-      "seit": "2026-12-28",
-      "beleg": "unified-inbox-app#566"
-    }
-  ]
+  "ausnahmen": []
 }
