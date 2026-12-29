@@ -112,6 +112,8 @@ TEXTE = {
     "fehler.firma_name": "The company needs a name (at most 120 characters).",
     "fehler.firma_person_schon": "This person already belongs to the company.",
     "fehler.firma_reihenfolge": "Something else was changed on this company afterwards. Please undo that first.",
+    "fehler.firma_beleg": "A company needs evidence from at least two people who wrote from this company address.",
+    "fehler.firma_frage_entschieden": "This question has already been answered.",
     "fehler.firma_zurueck": "This has already been undone.",
     "fehler.firma_zurueck_unmoeglich": "The person no longer exists, so this cannot be undone.",
     "fehler.zusammenfuehrung_reihenfolge": "This person has since been merged with another one. Please undo that first.",

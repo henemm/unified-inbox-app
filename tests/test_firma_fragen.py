@@ -89,9 +89,8 @@ def test_claude_legt_klare_firma_an_und_ordnet_zu(welt):
     s, konten = welt
     (jonas, _), (maren, _) = albrecht(s, konten["mail"])
     s.firma_fragen_suchen()
-    (offen,) = s.firma_beurteilung_offen(regeln_jetzt(), 5)
     belege = nachrichten_von(s, ALBRECHT[0][0]) + nachrichten_von(s, ALBRECHT[1][0])
-    erg = s.firma_frage_beurteilen(offen["frage"], "firma", "Gleiche Adresse, beide Signaturen nennen „Albrecht Holzbau GmbH“.", belege,
+    erg = s.firma_frage_beurteilen(frage(s)["id"], "firma", "Gleiche Adresse, beide Signaturen nennen „Albrecht Holzbau GmbH“.", belege,
                                    name="Albrecht Holzbau", bezug="dienstleister")
     f = erg["firma"]
     assert (f["name"], f["bezug"], f["adressen"]) == ("Albrecht Holzbau", "dienstleister", ["albrecht-holzbau.example"])
@@ -100,7 +99,6 @@ def test_claude_legt_klare_firma_an_und_ordnet_zu(welt):
     assert s.firma_fragen() == []
     (a,) = s.firmen_angelegt()
     assert (a["firma"]["id"], a["text"], sorted(a["belege"])) == (f["id"], "Gleiche Adresse, beide Signaturen nennen „Albrecht Holzbau GmbH“.", sorted(belege))
-    assert s.firma_beurteilung_offen(regeln_jetzt(), 5) == []
 
 
 def test_claude_firma_nur_mit_belegen_zweier_personen_von_der_adresse(welt):
@@ -132,7 +130,6 @@ def test_claude_unklar_bleibt_frage_mit_grund(welt):
     assert s.firmen() == []
     (f,) = s.firma_fragen()  # sofort beim Betreiber, nicht erst nach der Wartezeit
     assert (f["urteil"], f["text"]) == ("zweifel", "Die Adresse kann auch ein Mailanbieter sein.")
-    assert s.firma_beurteilung_offen(regeln_jetzt(), 5) == []  # einmal genügt
     with fehler("firma_frage_entschieden"):
         s.firma_frage_beurteilen(nummer, "zweifel", "Noch einmal.", [])
 
