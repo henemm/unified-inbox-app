@@ -113,6 +113,7 @@ Diese beiden Bilder zeigen den überholten Stand (Stand in Spalten, viele „Bel
 ### Inbox: Filter
 
 - Die Filter (Dienste, Zeitraum, Reihenfolge) liegen hinter dem Filter-Knopf oben rechts; die Filterzeile über der Liste entfällt.
+- Kopf am Handy (#622): Titel, Filter-Knopf und Einstellungs-Knopf auf einer Linie, beide Knöpfe 44 px, gleiche Gestalt (Glas, Rand, Schatten), Filter-Knopf links neben dem Einstellungs-Knopf.
 
 ### Karte „Heute dran“ (#576)
 
