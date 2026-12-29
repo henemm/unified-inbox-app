@@ -3768,6 +3768,7 @@ class Speicher:
                 raise Fehler("unbekannt")
             v, vorher = w["vorgang_id"], json.loads(w["vorher"])
             if (db.execute("SELECT 1 FROM vorgang_zustand_wahlen WHERE vorgang_id = ? AND id > ?", (v, w["id"])).fetchone()
+                    or db.execute("SELECT aufgegangen_in FROM vorgaenge WHERE id = ?", (v,)).fetchone()[0] is not None  # zusammengelegt
                     or self._zustand_bild(db, v) != json.loads(w["nachher"])):
                 raise Fehler("zustand_geaendert")
             db.execute("DELETE FROM vorgang_zustaende WHERE vorgang_id = ?", (v,))

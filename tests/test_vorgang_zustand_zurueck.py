@@ -105,6 +105,18 @@ def test_stand_inzwischen_geaendert_dann_wird_abgelehnt(welt, uhr):
     _fehler("zustand_geaendert", s.vorgang_wahl_zurueck, w)
 
 
+def test_nach_dem_zusammenlegen_wird_abgelehnt_und_nichts_geschrieben(welt, uhr):
+    s, v, n = welt
+    ziel = s.vorgang_anlegen("Nordlicht Zeitplan", [n["zweite"]], anlass="Zeitplan")["id"]
+    s.vorgang_zustand_waehlen(ziel, "du")
+    w = s.vorgang_zustand_waehlen(v, "andere")["wahl"]["id"]
+    s.vorgaenge_zusammenlegen(ziel, v)
+    zeilen = [dict(r) for r in s.db.execute("SELECT * FROM vorgang_zustaende ORDER BY vorgang_id")]
+    _fehler("zustand_geaendert", s.vorgang_wahl_zurueck, w)
+    assert [dict(r) for r in s.db.execute("SELECT * FROM vorgang_zustaende ORDER BY vorgang_id")] == zeilen
+    assert s.db.execute("SELECT zurueck_am FROM vorgang_zustand_wahlen WHERE id = ?", (w,)).fetchone()[0] == ""
+
+
 def test_zweites_zuruecknehmen_und_unbekannte_wahl(welt, uhr):
     s, v, n = welt
     w = s.vorgang_zustand_waehlen(v, "du")["wahl"]["id"]
