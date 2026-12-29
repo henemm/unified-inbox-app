@@ -53,7 +53,7 @@ async def test_abschnitte_in_der_reihenfolge_des_entwurfs(dienst, ida, browser):
         assert await abschnitt(s, "woher").locator("h2").inner_text() == t("web.person.woher")
         assert t("web.person.woher_leer") in await abschnitt(s, "woher").inner_text()
         zus = abschnitt(s, "zusammenfassung")
-        assert "Plant das Hoffest mit." in await zus.inner_text() and t("web.person.von_claude") in await zus.inner_text()
+        assert "Plant das Hoffest mit." in await zus.inner_text() and "✦ Claude · " in await zus.inner_text()
 
 
 @pytest.mark.parametrize("akte", [True, False])
@@ -214,12 +214,12 @@ async def test_ac9_woher_in_drei_zustaenden_und_beim_aendern(dienst, ida, browse
         w = abschnitt(s, "woher")
         await w.locator(".einordnung").wait_for()
         text = await w.inner_text()
-        assert "Ihr kennt euch vom Hoffest." in text and t("web.person.von_claude") in text
-        beleg = w.locator(".einordnung a")
-        assert (await beleg.inner_text()).startswith(t("web.person.woher_beleg").split("{datum}")[0])
-        assert (await beleg.get_attribute("href")).startswith("#/unterhaltung/")
-        assert await _knoepfe(w) == [t("web.person.woher_stimmt_nicht"), t("web.person.woher_aendern")]
-        # Ändern: Textfeld, Hinweis, Speichern, Abbrechen; Speichern macht daraus den eigenen Text.
+        assert "Ihr kennt euch vom Hoffest." in text and "✦ Claude · " in text
+        assert await w.locator(".einordnung a").count() == 0  # keine einzelnen Nachricht-Links mehr (#638)
+        assert await w.locator("button.stand-belege").inner_text() == t("web.vorgaenge.belege_eins")
+        # Ändern liegt hinter ⋯ und zeigt Textfeld, Hinweis, Speichern, Abbrechen; Speichern macht daraus den eigenen Text.
+        await w.locator("details.mehr > summary").click()
+        assert [await b.inner_text() for b in await w.locator("details.mehr button").all()] == [t("web.person.woher_aendern"), t("web.eintrag.stimmt_nicht_folge.woher")]
         await w.get_by_role("button", name=t("web.person.woher_aendern")).click()
         assert await w.locator("textarea").input_value() == "Ihr kennt euch vom Hoffest."
         assert t("web.person.woher_hinweis") in await w.inner_text()
@@ -250,7 +250,73 @@ async def test_ac9_stimmt_nicht_nimmt_claudes_text_zurueck(dienst, ida, browser)
     speicher.woher_schreiben(nr, "Ihr kennt euch vom Hoffest.", [erster["nachricht"]])
     async with seite(dienst, browser, RECHNER, angemeldet=True, pfad=f"/#/personen/{nr}") as s:
         w = abschnitt(s, "woher")
-        await w.get_by_role("button", name=t("web.person.woher_stimmt_nicht")).click()
+        await w.locator("details.mehr > summary").click()
+        await w.get_by_role("button", name=t("web.eintrag.stimmt_nicht_folge.woher")).click()
         await w.get_by_role("button", name=t("web.person.woher_selbst")).wait_for()
         assert speicher.person(nr)["woher"]["text"] is None
         assert speicher.db.execute("SELECT stand FROM einordnungen WHERE art = 'woher'").fetchone()[0] == "verworfen"
+        # #638: der Hinweis bietet „Rückgängig“; danach gilt der Text von Claude wieder, unverändert.
+        await s.locator(".handgriff-hinweis").get_by_role("button", name=t("web.handgriff.rueckgaengig")).click()
+        await w.locator(".einordnung").wait_for()
+        assert "Ihr kennt euch vom Hoffest." in await w.inner_text()
+        assert speicher.db.execute("SELECT stand FROM einordnungen WHERE art = 'woher'").fetchone()[0] == "gilt"
+
+
+# ---- #638: Belege und „Stimmt nicht“ aufgeräumt wie im Vorgang ------------------------------------------------------------
+
+@pytest.mark.parametrize("browser", ["chromium"])
+async def test_zusammenfassung_hat_fusszeile_blatt_und_rueckgaengig(dienst, ida, browser):  # #638
+    speicher, nr = ida
+    async with seite(dienst, browser, HANDY, angemeldet=True, pfad=f"/#/personen/{nr}") as s:
+        z = abschnitt(s, "zusammenfassung")
+        await z.wait_for()
+        fuss = z.locator(".stand-fuss")
+        assert (await fuss.locator(".leise").inner_text()).startswith("✦ Claude · ")
+        assert await z.get_by_role("link").count() == 0  # keine Reihe einzelner „Nachricht · …“-Links
+        assert await fuss.locator("button.stand-belege").inner_text() == t("web.vorgaenge.belege_viele").replace("{n}", "2")
+        # „N Belege“ öffnet das vorhandene Blatt mit den Belegen
+        await fuss.locator("button.stand-belege").click()
+        blatt = s.locator("dialog.belege-blatt")
+        await blatt.wait_for()
+        assert await blatt.locator("li.beleg-zeile").count() == 2
+        await blatt.get_by_role("button", name=t("web.protokoll.schliessen")).click()
+        await blatt.wait_for(state="detached")
+        # hinter ⋯ steht der Menüpunkt mit der Folge
+        await fuss.locator("details.mehr > summary").click()
+        punkte = [await b.inner_text() for b in await fuss.locator("details.mehr button").all()]
+        assert punkte == [t("web.eintrag.stimmt_nicht_folge.zusammenfassung")]
+        await fuss.locator("details.mehr button").click()
+        await z.wait_for(state="detached")
+        assert speicher.db.execute("SELECT stand FROM einordnungen WHERE art = 'zusammenfassung'").fetchone()[0] == "verworfen"
+        # Rückgängig stellt den vorigen Stand ganz her
+        await s.locator(".handgriff-hinweis").get_by_role("button", name=t("web.handgriff.rueckgaengig")).click()
+        await abschnitt(s, "zusammenfassung").wait_for()
+        assert "Plant das Hoffest mit." in await abschnitt(s, "zusammenfassung").inner_text()
+        assert speicher.db.execute("SELECT stand FROM einordnungen WHERE art = 'zusammenfassung'").fetchone()[0] == "gilt"
+
+
+@pytest.mark.parametrize("browser", ["chromium"])
+async def test_akte_der_person_fusszeile_stimmt_nicht_nennt_fassung_und_rueckgaengig(dienst, ida, browser):  # #638
+    speicher, nr = ida
+    beleg = speicher.einordnungen(person=nr)[0]["belege"][0]
+    speicher.akte_schreiben("person", nr, f"## Wer ist das\nNachbarin [{beleg}].", [beleg])
+    speicher.akte_schreiben("person", nr, f"## Wer ist das\nNachbarin und Imkerin [{beleg}].", [beleg])
+    async with seite(dienst, browser, RECHNER, angemeldet=True, pfad=f"/#/personen/{nr}") as s:
+        akte = abschnitt(s, "akte")
+        await akte.wait_for()
+        fuss = akte.locator(".stand-fuss")
+        assert await akte.locator(".akte-text a").count() == 0  # weder im Text noch im Fuß einzelne Beleg-Links
+        assert "[" not in await akte.locator(".akte-text").inner_text()
+        assert (await fuss.locator("button.stand-belege").inner_text()) == t("web.vorgaenge.belege_eins")
+        assert await akte.get_by_role("button", name=t("web.akte.stimmt_nicht")).count() == 0  # nicht frei im Text
+        await fuss.locator("details.mehr > summary").click()
+        punkte = [await b.inner_text() for b in await fuss.locator("details.mehr button").all()]
+        assert punkte[:2] == [t("web.akte.aendern"), t("web.akte.stimmt_nicht_zurueck").replace("{n}", "1")]
+        await fuss.locator("details.mehr button", has_text="zurück zu Fassung").click()
+        await s.wait_for_function("() => document.querySelector('[data-abschnitt=akte]').innerText.includes('Nachbarin.') && !document.querySelector('[data-abschnitt=akte]').innerText.includes('Imkerin')")
+        assert speicher.akte("person", nr)["fassung"] == 3
+        # Rückgängig: der abgelehnte Text gilt wieder (als neue Fassung)
+        await s.locator(".handgriff-hinweis").get_by_role("button", name=t("web.handgriff.rueckgaengig")).click()
+        await s.wait_for_function("() => document.querySelector('[data-abschnitt=akte]').innerText.includes('Imkerin')")
+        stand = speicher.akte("person", nr)
+        assert stand["fassung"] == 4 and "Imkerin" in stand["text"] and stand["wer"] == "claude" and stand["belege"] == [beleg]

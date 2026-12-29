@@ -23,13 +23,22 @@ HUELLE_PFADE = ("inbox/oberflaeche/", "inbox/seiten.py")
 DATEI = "inbox/aenderungen.py"
 
 EINTRAEGE = (
-    {"nr": 37, "datum": "2026-12-29",
+    {"nr": 38, "datum": "2026-12-29",
      "de": {"satz": "People zeigt zuerst die Personen.",
             "punkte": ["Unter der Suche stehen gleich alle Personen.",
                        "Offene Fragen zu Zuordnungen und was Claude zusammengeführt hat, findest du hinter der Zeile „Zuordnungen prüfen“."]},
      "en": {"satz": "People now shows the people first.",
             "punkte": ["Right below the search you see all people.",
                        "Open questions about matches and what Claude combined are behind the “Review matches” row."]}},
+    {"nr": 37, "datum": "2026-12-29",
+     "de": {"satz": "Auf der Seite einer Person ist es aufgeräumt: „N Belege“ statt einer langen Link-Reihe.",
+            "punkte": ["Unter jedem Eintrag von Claude steht nur noch „Claude · Zeit · N Belege ⋯“; „N Belege“ öffnet die Belege.",
+                       "Ändern, „Stimmt nicht“ und frühere Fassungen liegen hinter ⋯; der Menüpunkt sagt, was danach passiert.",
+                       "Nach „Stimmt nicht“ erscheint kurz „Rückgängig“, das alles wieder herstellt."]},
+     "en": {"satz": "A person's page is tidier: “N sources” instead of a long row of links.",
+            "punkte": ["Under every entry from Claude there is only “Claude · time · N sources ⋯”; “N sources” opens them.",
+                       "Edit, “Not right” and earlier versions sit behind ⋯; the menu item says what happens next.",
+                       "After “Not right” a short “Undo” brings everything back."]}},
     {"nr": 36, "datum": "2026-12-29",
      "de": {"satz": "Beim Zusammenführen sagt der Knopf, warum er gesperrt ist.",
             "punkte": ["Ist von einem der beiden Kontakte keine Adresse angehakt, steht am Knopf „Zusammenführen“ statt einer Zahl.",
