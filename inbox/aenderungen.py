@@ -23,6 +23,13 @@ HUELLE_PFADE = ("inbox/oberflaeche/", "inbox/seiten.py")
 DATEI = "inbox/aenderungen.py"
 
 EINTRAEGE = (
+    {"nr": 21, "datum": "2026-12-29",
+     "de": {"satz": "Der Stand im Vorgang ist ruhiger geworden.",
+            "punkte": ["„Stand“, „Am Zug“ und „Nächster Schritt“ stehen als grüne Überschrift über dem Text.",
+                       "„Ändern“, „Stimmt nicht“ und frühere Fassungen findest du hinter den drei Punkten."]},
+     "en": {"satz": "The status in a case is calmer now.",
+            "punkte": ["“Status”, “Your move” and “Next step” appear as green headings above the text.",
+                       "“Edit”, “Not right” and earlier versions are behind the three dots."]}},
     {"nr": 20, "datum": "2026-12-29",
      "de": {"satz": "Wen du duzt, steht mit Vornamen da.",
             "punkte": ["Titel wie „Dr.“ fallen weg; wen du siezt oder noch nie angeschrieben hast, steht mit vollem Namen da.",
