@@ -4703,7 +4703,7 @@ async function inboxNeuZeigen(nav = document.querySelector('nav')) {
   try {
     const link = nav?.querySelector('a[href="#/eingang"]');
     if (!link) return;
-    const n = (await holen('/api/eingang/bereiche?anzahl=1')).ordnung.neueste.neu_zahl || 0;
+    const n = (await holen('/api/eingang/bereiche?anzahl=' + ABSCHNITT)).ordnung.neueste.neu_zahl || 0;
     link.querySelector('b.neu')?.remove();
     link.querySelector('span.nur-sr[data-zahl]')?.remove();
     if (!n || !link.isConnected) return;
