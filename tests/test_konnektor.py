@@ -39,6 +39,7 @@ BEWERTUNG = ["bewertung_lesen", "bewertung_schreiben"]  # #291
 BEURTEILEN = ["vorschlag_beurteilen", "firma_frage_beurteilen"]  # #387, #655
 WISSEN = ["akten_liste", "akten_suchen", "akte_lesen", "extrakt_schreiben", "vorgang_anlegen", "vorgang_zuordnen", "vorgang_zustand_setzen", "vorgang_erledigt_fragen", "akte_schreiben", "vorgang_punkte_lesen", "vorgang_punkt_schreiben"]  # #308, #309, #418, #423
 DOPPELTE = ["vorgaenge_doppelte_lesen", "vorgang_zusammenlegen_vorschlagen"]  # #337
+FIRMA = ["firma_lesen", "firma_lauf_schreiben"]  # #656
 SCHLUESSEL = "nur-fuer-tests-erfunden-0123456789abcdef"
 WURZEL = Path(__file__).resolve().parent.parent
 try:
@@ -205,7 +206,7 @@ async def test_initialize_mit_anweisung_und_werkzeugliste(dienst, zugang):
                                          headers={"Authorization": "Bearer " + schluessel})
     assert benachrichtigung.status == 202 and await benachrichtigung.read() == b""
     werkzeuge = (await rpc(dienst, schluessel, "tools/list"))["result"]["tools"]
-    assert [w["name"] for w in werkzeuge] == NEUN + FUENF + BEURTEILEN + HERKUNFT + ZUSAGEN + ZWEI + HEUTE + STIL + WOHER + ANTWORT + LERNEN + BEWERTUNG + WISSEN + DOPPELTE
+    assert [w["name"] for w in werkzeuge] == NEUN + FUENF + BEURTEILEN + HERKUNFT + ZUSAGEN + ZWEI + HEUTE + STIL + WOHER + ANTWORT + LERNEN + BEWERTUNG + WISSEN + DOPPELTE + FIRMA
     for w in werkzeuge:
         assert w["description"] == texte.text("de", konnektor.WERKZEUGE[w["name"]].beschreibung)
         assert w["inputSchema"]["type"] == "object"
@@ -217,7 +218,8 @@ async def test_initialize_mit_anweisung_und_werkzeugliste(dienst, zugang):
 
 NUR_LESEN = {"eingang_lesen", "unterhaltung_lesen", "quellen_zustand", "nachricht_lesen", "suchen", "personen_suchen", "person_lesen",
              "offenes_lesen", "termine_lesen", "ueberblick_lesen", "heute_lesen", "stil_lesen", "antwort_vorbereiten", "korrekturen_lesen",
-             "bewertung_lesen", "akten_liste", "akten_suchen", "akte_lesen", "vorgang_punkte_lesen", "vorgaenge_doppelte_lesen"}
+             "bewertung_lesen", "akten_liste", "akten_suchen", "akte_lesen", "vorgang_punkte_lesen", "vorgaenge_doppelte_lesen",
+             "firma_lesen"}
 
 
 async def test_jedes_werkzeug_sagt_ob_es_nur_liest(dienst, zugang):
@@ -886,7 +888,7 @@ async def test_ausgenommenes_kann_weder_bezug_noch_beleg_sein(dienst, zugang):
 def test_kein_werkzeug_aendert_ausnahmen_gruppen_oder_zugaenge():
     verboten = ("ausnahme", "gruppe", "zugang", "loeschen", "senden", "vergessen", "widerruf")  # antwort_* nur Entwürfe (#178)
     assert not [n for n in konnektor.WERKZEUGE if any(v in n for v in verboten)]
-    assert set(konnektor.WERKZEUGE) == set(NEUN + FUENF + HERKUNFT + ZUSAGEN + ZWEI + HEUTE + STIL + WOHER + ANTWORT + LERNEN + BEWERTUNG + WISSEN + DOPPELTE + BEURTEILEN)
+    assert set(konnektor.WERKZEUGE) == set(NEUN + FUENF + HERKUNFT + ZUSAGEN + ZWEI + HEUTE + STIL + WOHER + ANTWORT + LERNEN + BEWERTUNG + WISSEN + DOPPELTE + BEURTEILEN + FIRMA)
 
 
 async def test_einordnen_steht_ohne_inhalt_im_leseprotokoll(dienst, zugang):
@@ -1362,7 +1364,7 @@ async def test_jedes_werkzeug_hat_einen_kurzen_titel_in_beiden_sprachen(dienst, 
     liste = {}
     for sprache in ("de", "en"):
         liste[sprache] = {w["name"]: w["title"] for w in (await rpc(dienst, schluessel, "tools/list", **{"Accept-Language": sprache}))["result"]["tools"]}
-    assert len(liste["de"]) == 43
+    assert len(liste["de"]) == 45
     for name, titel in liste["de"].items():
         assert titel and titel != name and "_" not in titel and len(titel) <= 50, name
         assert liste["en"][name] and liste["en"][name] != name and "_" not in liste["en"][name], name
