@@ -3036,9 +3036,11 @@ class Speicher:
                 if self._schnitt:  # was der Betreiber herausgenommen hat, bleibt draußen, samt Schnitt und Rückgängig (#616)
                     db.execute("UPDATE vorgang_herausnahmen SET vorgang_id = ? WHERE vorgang_id = ?", ids)
                 for n in self._zurueck_menge(db, z["id"]):
-                    db.execute("UPDATE extrakte SET vorgang_id = NULL WHERE vorgang_id = ? AND nachricht_id = ?", (z["id"], n))
-                    db.execute("DELETE FROM vorgang_belege WHERE vorgang_id = ? AND nachricht_id = ? AND (SELECT COUNT(*) FROM vorgang_belege WHERE vorgang_id = ?) > 1",
-                               (z["id"], n, z["id"]))
+                    weg = [e[0] for e in db.execute("SELECT id FROM extrakte WHERE vorgang_id = ? AND nachricht_id = ?", (z["id"], n))]
+                    db.execute("UPDATE extrakte SET vorgang_id = NULL WHERE id IN (SELECT value FROM json_each(?))", (json.dumps(weg),))
+                    beleg = db.execute("DELETE FROM vorgang_belege WHERE vorgang_id = ? AND nachricht_id = ? AND (SELECT COUNT(*) FROM vorgang_belege"
+                                       " WHERE vorgang_id = ?) > 1", (z["id"], n, z["id"])).rowcount
+                    self._herausnahme_ergaenzen(db, z["id"], n, weg, [n] if beleg else [])
             akten = self._vorgang_akten_zusammenlegen(*ids)
             if self._punkte:
                 db.execute("UPDATE vorgang_punkte SET vorgang_id = ? WHERE vorgang_id = ?", ids)
@@ -3348,11 +3350,27 @@ class Speicher:
         akte = None
         z = self._akten_neu and db.execute("SELECT a.id FROM akten a JOIN akte_belege b ON b.akte_id = a.id WHERE a.vorgang_id = ? AND a.stand = 'gilt'"
                                            " AND b.nachricht_id IN (SELECT value FROM json_each(?))", (vorgang, liste)).fetchone()
-        if z:  # die Akte stützt sich auf eine der Nachrichten: Claude schreibt sie neu (#615)
-            if not db.execute("SELECT 1 FROM akten_neuschreiben WHERE akte_id = ?", (z[0],)).fetchone():
-                akte = z[0]
-            db.execute("INSERT OR REPLACE INTO akten_neuschreiben (akte_id, grund, am) VALUES (?, ?, ?)", (z[0], grund, _jetzt()))
+        # die Akte stützt sich auf eine der Nachrichten: Claude schreibt sie neu (#615); eine frühere Vormerkung bleibt, wie sie ist
+        if z and not db.execute("SELECT 1 FROM akten_neuschreiben WHERE akte_id = ?", (z[0],)).fetchone():
+            akte = z[0]
+            db.execute("INSERT INTO akten_neuschreiben (akte_id, grund, am) VALUES (?, ?, ?)", (z[0], grund, _jetzt()))
         return {"belege": belege, "extrakte": extrakte, "akte": akte}
+
+    def _herausnahme_ergaenzen(self, db, vorgang: int, nachricht: int, extrakte: list[int], belege: list[int]) -> None:
+        """Beim Zusammenlegen hält eine geltende Herausnahme Nachrichten des hineingelegten Vorgangs draußen (#616): Was dabei wegfällt,
+        kommt in ihren Stand davor, damit „Rückgängig“ auch das zurückholt (die neueste, die die Nachricht trifft)."""
+        if not (self._schnitt and (extrakte or belege)):
+            return
+        h = db.execute("SELECT id, vorher FROM vorgang_herausnahmen h WHERE vorgang_id = :v AND zurueck_am = '' AND ((art = 'eine' AND nachricht_id = :n)"
+                       " OR (art = 'ab_hier' AND EXISTS (SELECT 1 FROM nachrichten n WHERE n.id = :n AND n.unterhaltung_id = h.unterhaltung_id"
+                       " AND (n.zeit > h.ab_zeit OR (n.zeit = h.ab_zeit AND n.id >= h.nachricht_id))))) ORDER BY id DESC LIMIT 1",
+                       {"v": vorgang, "n": nachricht}).fetchone()
+        if h is None:
+            return
+        vorher = json.loads(h["vorher"])
+        vorher["extrakte"] = sorted(set(vorher["extrakte"]) | set(extrakte))
+        vorher["belege"] = sorted(set(vorher["belege"]) | set(belege))
+        db.execute("UPDATE vorgang_herausnahmen SET vorher = ? WHERE id = ?", (json.dumps(vorher), h["id"]))
 
     def _herausnahme_merken(self, db, vorgang: int, nachricht: int, art: str, vorher: dict) -> int | None:
         if not self._schnitt:

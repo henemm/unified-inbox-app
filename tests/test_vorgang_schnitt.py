@@ -164,3 +164,28 @@ def test_ohne_bleibende_nachricht_fehlt_ab_hier(welt):  # noqa: F811
          for i, t in enumerate(TEXTE[:2])]
     s.vorgang_anlegen("Nur Chat", m, anlass="Chat")
     assert [x["vorgang"]["ab_hier"] for x in s.nachrichten(s.nachricht(m[0])["unterhaltung"])["nachrichten"]] == [False, True]
+
+
+def test_rueckgaengig_nach_zusammenlegen_holt_alles_wieder(chat):
+    """Gegenprüfung: Legt der Betreiber nach dem Schnitt einen Vorgang hinein, dessen Nachrichten hinter dem Schnitt liegen, hält der Schnitt
+    sie draußen; Rückgängig holt sie alle zurück, ob per Auszug oder per Zuordnung im Vorgang."""
+    s, v, n, m, _, w = chat
+    a = s.vorgang_ab_hier(v, m[2])["herausnahme"]["id"]
+    q = s.vorgang_anlegen("Karten", [n["nichts"]], anlass="Karten")["id"]
+    neu = _neue(s, w)
+    s.vorgang_zuordnen(q, neu, [n["nichts"]], "Gehört hierher")
+    s.extrakt_setzen(m[3], "Fragt nach dem Urlaub.", vorgang=q)
+    s.vorgaenge_zusammenlegen(v, q)
+    assert not {m[3], neu} & s.vorgang_nachrichten_ids(v)                         # der Schnitt gilt auch für das Hineingelegte
+    s.vorgang_herausnahme_zurueck(a)
+    assert s.vorgang_nachrichten_ids(v) >= {n["angebot"], n["nichts"], *m, neu}
+    assert s.extrakt(m[3])["vorgang"]["id"] == v
+
+
+def test_rueckgaengig_laesst_eine_fruehere_vormerkung_der_akte_stehen(chat):
+    s, v, n, m, _, _ = chat
+    akte = s.db.execute("SELECT id FROM akten WHERE vorgang_id = ? AND stand = 'gilt'", (v,)).fetchone()[0]
+    s.db.execute("INSERT INTO akten_neuschreiben (akte_id, grund, am) VALUES (?, 'zusammenfuehrung', '2027-01-13T12:00:00Z')", (akte,))
+    s.db.commit()
+    s.vorgang_herausnahme_zurueck(s.vorgang_ab_hier(v, m[2])["herausnahme"]["id"])
+    assert [a["grund"] for a in s.akten_neuschreiben(fuer_claude=True)] == ["zusammenfuehrung"]
