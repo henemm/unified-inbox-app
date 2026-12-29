@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="de"><head><meta charset="utf-8"><title>#678 Claude-Verlauf an der Person – Entwurf</title>
+<style>
+body{font-family:-apple-system,system-ui,sans-serif;background:#F2F4F0;color:#1A2521;margin:24px;}
+h1{font-size:22px;margin:0 0 4px} .unter{color:#4C5752;margin:0 0 20px;font-size:14px}
+.raster{display:grid;grid-template-columns:repeat(3,390px);gap:28px}
+h2{font-size:17px;margin:0 0 4px} .satz{font-size:13px;color:#4C5752;margin:0 0 10px;min-height:54px}
+img{width:390px;border:1px solid #D3D9D0;border-radius:18px;display:block;margin-bottom:6px;background:#fff}
+.zl{font-size:12px;color:#4C5752;margin:0 0 14px}
+</style></head><body>
+<h1>Hinweis an Claude wird zu einem kleinen Verlauf (Person)</h1>
+<p class="unter">Erfundene Beispieldaten. Oben: nach Claudes Antwort mit Rückfrage. Unten: gleich nach der Eingabe.</p>
+<div class="raster">
+<div><h2>Heute</h2><p class="satz">Eine Zeile: „Wird eingearbeitet“, später „✓ In „Woher“ eingearbeitet“ oder „Nicht eingearbeitet“. Keine Antwort, keine Rückfrage.</p>
+<img src="heute-eingearbeitet.png"><p class="zl">Nach dem Lauf (erst im nächsten Takt)</p>
+<img src="heute-wartet.png"><p class="zl">Nach der Eingabe</p></div>
+<div><h2>Entwurf A · Verlauf als kleiner Chat</h2><p class="satz">Feld oben wie „Frage an Claude“ im Vorgang. Darunter Blasen, Neuestes oben: du rechts grün, Claude links weiß mit ✦. Unter einer Änderung „Rückgängig“. Ältere auf Tipp.</p>
+<img src="a-antwort.png"><p class="zl">Claude fragt zurück, das Feld heißt „Antworten …“</p>
+<img src="a-arbeitet.png"><p class="zl">„Claude arbeitet“ bis zur Antwort</p></div>
+<div><h2>Entwurf B · Nur der letzte Austausch</h2><p class="satz">Feld oben wie A. Darunter eine Karte nur mit deiner letzten Eingabe und Claudes Antwort; der ganze Verlauf öffnet sich auf „Verlauf · 4“ als Blatt.</p>
+<img src="b-antwort.png"><p class="zl">Claude fragt zurück</p>
+<img src="b-arbeitet.png"><p class="zl">„Claude arbeitet“ bis zur Antwort</p></div>
+</div></body></html>
