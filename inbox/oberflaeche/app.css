@@ -482,8 +482,20 @@ button.knapp, button.beleg {
 .nachricht p { margin: 0; }
 .nachricht .text { white-space: pre-wrap; }
 .nachricht .anhang { margin-top: 6px; font-size: 14px; color: var(--mu); }
-.nachrichten .faden { margin: 10px 0 0; font-size: 13px; color: var(--mu); overflow-wrap: anywhere; }
-.faden b { color: var(--ink); font-weight: 600; }
+.nachricht .betreff { overflow-wrap: anywhere; }
+.nachricht .genau { margin-top: 2px; font-size: 13px; color: var(--mu); }  /* Tipp auf die Karte: das genaue Datum (#527) */
+.nachricht { cursor: pointer; }
+/* Kopf der Unterhaltung (#527): Name und ⋯ in einer Zeile, darunter „Braucht dich“ und der Vorgang */
+.kopf-zeile { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+.kopf-zeile h1 { min-width: 0; overflow-wrap: anywhere; }
+.kopf-zeile details.mehr[hidden] { display: none; }
+.meta.marken { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.marke-braucht { display: inline-flex; align-items: center; gap: 4px; font-size: 14px; font-weight: 600; }
+.verlauf-titel { margin: 18px 2px 0; font-size: 14px; font-weight: 600; color: var(--mu); }
+.handgriffe details.mehr > summary { width: 44px; margin: 4px 8px 0 0; }
+.handgriffe details.mehr > div { right: auto; left: 0; }
+details.mehr a { display: flex; align-items: center; min-height: 44px; padding: 6px 12px; color: var(--ink); text-decoration: none; }
+details.mehr .offen-knopf button.knapp { margin: 0; color: var(--ink); background: transparent; border: 0; }
 
 @media (min-width: 1100px) {
   .geteilt { display: grid; grid-template-columns: minmax(340px, 420px) 1fr; align-items: start; }
@@ -977,9 +989,8 @@ button.sammel.satz .namen::before { content: " – "; }
 button.sammel.satz { background: var(--tint); border-color: var(--tint); }
 .einordnung.bewertung { padding: 14px 16px; background: var(--sf); border: 1px solid var(--li); }
 .einordnung.bewertung .kopf { margin: 0 0 8px; font-weight: 700; color: var(--ac); }
-.einordnung.bewertung .lead { font-weight: 600; }
-.einordnung.bewertung dl { display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; margin: 0 0 10px; }
-.einordnung.bewertung dt { color: var(--mu); }
+.einordnung.bewertung dl { margin: 0 0 10px; }  /* „Stand“, „Am Zug“ …: grüne Überschrift über dem Text (#527) */
+.einordnung.bewertung dt { margin-top: 8px; font-size: 14px; font-weight: 700; color: var(--ac); }
 .einordnung.bewertung dd { margin: 0; overflow-wrap: anywhere; }
 .einordnung.bewertung .warum { padding: 8px 12px; background: var(--tint); border-radius: 12px; font-size: 14px; }
 .einordnung.bewertung .knoepfe { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; }

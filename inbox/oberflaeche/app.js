@@ -652,7 +652,8 @@ async function zeileSpaeter(li, u, angaben, ort) {
 // Die Leiste einer Unterhaltung mit einem Gegenüber: Erledigt, Wichtig bzw. Nicht mehr wichtig (#207) und, je nach
 // Einstufung, Nicht oder Doch persönlich. `auffrischen` lädt danach den Stand vom Dienst; die Tasten rufen stelle.handgriff.
 // „Nicht mehr wichtig“ nimmt den geltenden Eintrag zurück: Der Handgriff wichtig liefert ihn, ohne einen neuen anzulegen.
-function handgriffLeiste(stelle, unt, auffrischen) {
+// `weitere`: Knöpfe, die mit „Wichtig“ und „Persönlich“ hinter dem ⋯ stehen (die Unterhaltung legt „Ich warte auf Antwort“ dazu).
+function handgriffLeiste(stelle, unt, auffrischen, weitere = []) {
   stelle.handgriff = null;
   if (!einGegenueber(unt)) return stelle.replaceChildren();
   const fehler = ort();
@@ -669,6 +670,7 @@ function handgriffLeiste(stelle, unt, auffrischen) {
     if (art === 'spaeter') return spaeterBlatt(unt, (angaben, ort) => leisteSpaeter(unt, angaben, ort, auffrischen));
     const fokus = stelle.contains(document.activeElement);
     const platz = knoepfe.indexOf(document.activeElement);
+    const aufMehr = document.activeElement?.matches?.('details.mehr > summary') && stelle.contains(document.activeElement);  // das ⋯-Menü schließt beim Tipp und nimmt den Fokus
     const aufheben = art === 'nicht_mehr_wichtig';
     for (const k of knoepfe) k.disabled = true;
     let h = await handgriffSenden(aufheben ? 'wichtig' : art, unt, fehler);
@@ -686,9 +688,16 @@ function handgriffLeiste(stelle, unt, auffrischen) {
     if (!aufheben) hinweisZeigen(h, unt, auffrischen);
     await auffrischen();
     // Der Fokus bleibt auf demselben Knopf oder an derselben Stelle der Leiste (Wichtig wird zu Nicht mehr wichtig).
-    if (fokus) (stelle.querySelector(`[data-art="${art}"]`) ?? stelle.querySelectorAll('button')[platz] ?? stelle.querySelector('button'))?.focus();
+    if (aufMehr) stelle.querySelector('details.mehr > summary')?.focus();
+    else if (fokus) {
+      const ziel = stelle.querySelector(`[data-art="${art}"]`) ?? stelle.querySelectorAll('button')[platz] ?? stelle.querySelector('button');
+      // Liegt der Knopf hinter ⋯ (zu), geht der Fokus auf ⋯.
+      (ziel?.closest('details.mehr:not([open])')?.querySelector('summary') ?? ziel)?.focus();
+    }
   };
-  return stelle.replaceChildren(...(unt.spaeter?.wieder_da ? [markeWiederDa()] : []), ...knoepfe, fehler);
+  // Erledigt und Später liegen offen, die seltenen Handgriffe (Wichtig, Persönlich, Ich warte auf Antwort) hinter ⋯ (#527).
+  return stelle.replaceChildren(...(unt.spaeter?.wieder_da ? [markeWiederDa()] : []), ...knoepfe.slice(0, 2),
+    mehrMenue(t('web.unterhaltung.mehr'), [...knoepfe.slice(2), ...weitere]), fehler);
 }
 
 async function leisteSpaeter(unt, angaben, ort, auffrischen) {
@@ -1570,28 +1579,32 @@ function nachrichtText(n, auszug) {
 // Kleines Kanal-Zeichen (wie die Kachel im Eingang) an Nachrichten und Belegen eines Verlaufs (#380).
 const kanalZeichenKlein = (kanal) => dienstZeichen(kanal, true, fmt(t('web.verlauf.per'), { kanal: t('web.kanal.' + kanal) }));
 
-// Über dem Beginn eines Mail-Fadens: Betreff und, wer außer der Person dabei ist. Wird nach jedem Nachladen neu gesetzt.
-function faedenSetzen(liste, geladen, teile) {
-  for (const x of liste.querySelectorAll('.faden')) x.remove();
-  let vorher = null;
-  for (const n of geladen) {
-    if (n.unterhaltung === vorher) continue;
-    vorher = n.unterhaltung;
-    const u = teile.get(n.unterhaltung);
-    if (u?.konto.kanal !== 'mail') continue;
-    const mit = u.mit.map((m) => m.name).join(', ');
-    liste.querySelector(`.nachricht[data-id="${n.id}"]`)?.before(el('p', { class: 'faden' }, t('web.verlauf.betreff') + ' ',
-      el('b', { text: u.titel || t('web.eingang.ohne_titel') }), ...(mit ? [fmt(t('web.verlauf.mit'), { namen: mit })] : [])));
-  }
+// Ein Tipp auf die Karte zeigt das genaue Datum (Design „Chat“); ein zweiter Tipp blendet es wieder aus. Links und Knöpfe in der
+// Karte behalten ihren eigenen Tipp. Am Rechner wird daraus mit Schritt 8 (#566) ein Fenster; bis dahin steht es in der Karte.
+function genauesDatum(n, kanal) {
+  const sprache = document.documentElement.lang || undefined;
+  const d = new Date(n.zeit);
+  return `${d.toLocaleDateString(sprache, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}, ${d.toLocaleTimeString(sprache, { hour: '2-digit', minute: '2-digit' })}`
+    + (kanal ? ' · ' + t('web.kanal.' + kanal) : '');
 }
 
 function nachricht(n, auszug = false, kanal = '') {
   const eigen = n.richtung === 'ausgehend';
   const absender = n.von && (n.von.person?.name || n.von.name || n.von.wert);
   const name = eigen ? t('web.karte.du') : absender ? personLink(n.von.person, el('b', { class: 'absender', text: absender })) : '';
-  return karte({ wurzel: 'article', eigenschaften: { 'data-id': String(n.id), tabindex: '-1' }, klasse: ['nachricht', 'chat'], eigen, kanal,
+  const k = karte({ wurzel: 'article', eigenschaften: { 'data-id': String(n.id), tabindex: '-1' }, klasse: ['nachricht', 'chat'], eigen, kanal,
     name, zeit: n.zeit, zeitAnzeige: nachrichtZeit(n.zeit),
-    inhalt: [...nachrichtText(n, auszug), ...n.anhaenge.map((a) => el('p', { class: 'anhang', text: t('web.unterhaltung.anhang').replace('{name}', a.name) }))] });
+    // Bei E-Mails steht der Betreff fett als erste Zeile des Textes.
+    inhalt: [...(kanal === 'mail' && n.betreff ? [el('p', { class: 'betreff' }, el('b', { text: n.betreff }))] : []), ...nachrichtText(n, auszug),
+      ...n.anhaenge.map((a) => el('p', { class: 'anhang', text: t('web.unterhaltung.anhang').replace('{name}', a.name) }))] });
+  const umschalten = () => {
+    const da = k.querySelector('.genau');
+    if (da) return da.remove();
+    k.querySelector('.karte-kopf').after(el('p', { class: 'genau', text: genauesDatum(n, kanal) }));
+  };
+  k.addEventListener('click', (e) => { if (!(e.target instanceof Element) || !e.target.closest('a, button, input, textarea')) umschalten(); });
+  k.addEventListener('keydown', (e) => { if (e.target === k && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); umschalten(); } });
+  return k;
 }
 
 // Karte mit der Bewertung von Claude am Anfang der Unterhaltung (#293, Entwurf A): bei einer Antwort auf den Betreiber
@@ -1623,10 +1636,11 @@ function bewertungKarte(unt, { springen, leiste, geladen, kanalVon, verworfen, f
     vertretung.hidden = !vertretung.hidden;
     vertretungKnopf.setAttribute('aria-expanded', String(!vertretung.hidden));
   });
-  const kopf = el('p', { class: 'kopf' }, el('span', { class: 'claude', 'aria-hidden': 'true', text: '✦ ' }), el('b'));
+  const kopf = el('p', { class: 'kopf' }, el('span', { class: 'claude', 'aria-hidden': 'true', text: '✦ ' }), el('b', { text: t('web.bewertung.titel') }));
   const reihen = el('dl');
   const reihe = (name, inhalt) => reihen.append(el('dt', { text: name }), el('dd', {}, ...[].concat(inhalt)));
   const a = b.antwort;
+  reihe(t('web.bewertung.stand'), b.kurzfassung);  // „Stand“ und „Am Zug“ als grüne Überschriften über dem Text
   if (a) {
     reihe(t('web.bewertung.beantwortet'), t('web.bewertung.beantwortet_' + a.beantwortet));
     if (a.offen) reihe(t('web.bewertung.offen'), a.offen);
@@ -1638,7 +1652,7 @@ function bewertungKarte(unt, { springen, leiste, geladen, kanalVon, verworfen, f
   const belege = el('div', { class: 'belege' });
   const stimmtNicht = el('button', { type: 'button', class: 'knapp', text: t('web.unterhaltung.stimmt_nicht') });
   const k = el('section', { class: ['einordnung', 'bewertung'], 'data-art': b.einschaetzung },
-    kopf, ...(a ? [] : [el('p', { class: 'lead', text: b.kurzfassung })]), reihen,
+    kopf, reihen,
     el('p', { class: 'warum' }, el('b', { text: t('web.bewertung.warum') + ': ' }), b.grund),
     // „Gut zu wissen“ (Entwurf A): erscheint, sobald die Bewertung einen Hinweis liefert (#294/#295), sonst ausgeblendet.
     ...(b.hinweis ? [el('p', { class: ['warum', 'hinweis'] }, el('b', { text: t('web.bewertung.hinweis') + ': ' }), b.hinweis)] : []),
@@ -1659,12 +1673,6 @@ function bewertungKarte(unt, { springen, leiste, geladen, kanalVon, verworfen, f
   });
   function fuellen() {
     const bekannt = new Map(geladen().map((n) => [n.id, n]));
-    // Nummern sind nur innerhalb der bewerteten Unterhaltung mit `bis_nachricht` vergleichbar (#380).
-    const eigene = geladen().filter((n) => n.unterhaltung === unt.id && n.richtung === 'ausgehend' && n.id <= b.bis_nachricht).at(-1);
-    kopf.querySelector('b').textContent = a
-      ? (eigene ? fmt(t('web.bewertung.kopf_antwort'), { datum: new Date(eigene.zeit).toLocaleDateString(document.documentElement.lang || undefined, { day: '2-digit', month: '2-digit' }) })
-        : t('web.bewertung.kopf_antwort_ohne'))
-      : fmt(t('web.bewertung.kopf'), { einschaetzung: t('web.bewertung.einschaetzung.' + b.einschaetzung) });
     k.setAttribute('aria-label', kopf.textContent.trim());
     belege.replaceChildren(el('span', { class: 'klein', text: t('web.bewertung.stuetzt') }), ...b.belege.map((id) => {
       const n = bekannt.get(id);
@@ -1722,9 +1730,12 @@ function seiteUnterhaltung(nummer, anNachricht = '') {
   const kopf = el('div', { class: 'kopf-unterhaltung' });
   const karten = el('div', { class: 'einordnungen' });
   const fehler = ort();
-  const frueher = el('button', { type: 'button', class: 'mehr', text: t('web.unterhaltung.frueher'), hidden: '' });
+  const frueher = el('button', { type: 'button', class: 'mehr', hidden: '' });
   const verlauf = el('div', { class: 'nachrichten' });
+  const zahl = el('h2', { class: 'verlauf-titel', hidden: '' });  // „Unterhaltung · N Nachrichten“
   const original = el('div', { class: 'original-weg' });
+  const kopfMenue = mehrMenue(t('web.unterhaltung.mehr'), [original]);  // ⋯ im Kopf: Weg in die Original-App, sobald es einen gibt
+  kopfMenue.hidden = true;
   const offen = el('div', { class: 'offen-knopf' });
   const leiste = el('div', { class: 'handgriffe' });
   let weiter = null;
@@ -1773,6 +1784,16 @@ function seiteUnterhaltung(nummer, anNachricht = '') {
       original.append(el('a', { class: 'original', href: mit.adresse, rel: ['noopener', 'noreferrer'].join(' '),
         text: t(mail ? 'web.unterhaltung.original_mail' : 'web.unterhaltung.original') }));
     }
+    kopfMenue.hidden = !mit;
+  }
+
+  // Alle Nachrichten der Ansicht (im Verlauf einer Person die aller ihrer Unterhaltungen), und wie viele davon noch fehlen.
+  const gesamt = () => (teile ? [...teile.values()].reduce((summe, x) => summe + (x.anzahl ?? 0), 0) : daten.anzahl);
+  function zaehlenZeigen() {
+    const n = weiter ? Math.max(gesamt(), geladen.length + 1) : geladen.length;  // alles geladen: die Zahl stimmt sicher
+    zahl.hidden = false;
+    zahl.textContent = fmt(t(n === 1 ? 'web.unterhaltung.titel_eine' : 'web.unterhaltung.titel_viele'), { n });
+    frueher.textContent = fmt(t('web.unterhaltung.aeltere'), { n: Math.max(n - geladen.length, 1) });
   }
 
   async function nachladen(neu) {
@@ -1780,9 +1801,10 @@ function seiteUnterhaltung(nummer, anNachricht = '') {
     if (!neu && weiter) q.set('vor', weiter);
     const daten = await holen(`/api/unterhaltungen/${nummer}/${teile ? 'verlauf/' : ''}nachrichten?` + q);
     geladen = [...daten.nachrichten, ...geladen];
-    verlauf.prepend(...daten.nachrichten.map((n) => nachricht(n, mitAuszug, kanalVon(n) || wurzel.dataset.kanal)));
-    if (teile) faedenSetzen(verlauf, geladen, teile);
+    // Das Neueste steht oben: die geladenen Nachrichten laufen von neu nach alt, ältere kommen unten dazu.
+    verlauf.append(...[...daten.nachrichten].reverse().map((n) => nachricht(n, mitAuszug, kanalVon(n) || wurzel.dataset.kanal)));
     weiter = daten.weiter;
+    zaehlenZeigen();
     frueher.hidden = !weiter;
     ersetzen();
     bewertung?.fuellen();
@@ -1803,7 +1825,7 @@ function seiteUnterhaltung(nummer, anNachricht = '') {
   async function auffrischen() {
     try {
       const { unterhaltung: neu } = await holen(`/api/unterhaltungen/${nummer}`);
-      handgriffLeiste(leiste, neu, auffrischen);
+      handgriffLeiste(leiste, neu, auffrischen, [offen]);
       offenKnopf(offen, neu);
     } catch {
       fehler.fehler(t('web.fehler'));
@@ -1865,18 +1887,20 @@ function seiteUnterhaltung(nummer, anNachricht = '') {
       // Im Verlauf steht die Person als Überschrift; Betreff und weitere Beteiligte stehen an den Mail-Fäden.
       const ohneTitel = v.person || (andere.length && titel === andere.join(', '));
       const namen = v.person ? [personLink(v.person, el('span', { text: v.person.name }))] : namenListe();
-      const kanaele = v.person ? kanalNamen([...new Set(v.unterhaltungen.map((x) => x.konto.kanal))]) : t('web.kanal.' + unt.konto.kanal);
-      kopf.append(el('h1', {}, ...(ohneTitel ? namen : [titel])),
+      // Kopf (Design): ‹ Inbox, Name, ⋯; darunter „Braucht dich“ und der Vorgang als Link.
+      const b = unt.bewertung;
+      const braucht = b && (b.antwort ? b.antwort.am_zug === 'du' : ['wartet_auf_dich', 'meldung_braucht_dich'].includes(b.einschaetzung));
+      kopf.append(el('div', { class: 'kopf-zeile' }, el('h1', {}, ...(ohneTitel ? namen : [titel])), kopfMenue),
         ...(andere.length && !ohneTitel ? [el('p', { class: 'personen' }, ...namenListe())] : []),
-        el('p', { class: 'meta', text: kanaele + ' · ' + t('web.unterhaltung.art.' + unt.art) }),
+        el('p', { class: ['meta', 'marken'] }, ...(braucht ? [el('span', { class: 'marke-braucht' }, bereichZeichen('braucht_dich'), ' ' + t('web.eingang.braucht_dich'))] : []),
+          ...(unt.vorgang?.name ? [markeZeichnen('vorgang', fmt(t('web.marke.vorgang'), { name: unt.vorgang.name }), unt.vorgang.id == null ? null : '#/vorgaenge/' + unt.vorgang.id)] : [])),
         ...(unt.konto.kanal === 'mail' ? [el('p', { class: ['meta', 'eintrag-konto'], text: fmt(t('web.eingang.konto'), { name: unt.konto.bezeichnung }) })] : []));
       document.title = v.person?.name ?? titel;
       mitAuszug = !!unt.bewertung;
       // Mit Bewertung von Claude ersetzt deren Karte die älteren Einschätzungen und Zusammenfassungen (#293).
       karten.append(...e.einordnungen.filter((x) => !(unt.bewertung && ['einschaetzung', 'zusammenfassung'].includes(x.art))).map(karte));
       offenKnopf(offen, unt);
-      handgriffLeiste(leiste, unt, auffrischen);
-      if (unt.vorgang?.name) kopf.append(el('p', { class: 'meta' }, markeZeichnen('vorgang', fmt(t('web.marke.vorgang'), { name: unt.vorgang.name }), unt.vorgang.id == null ? null : '#/vorgaenge/' + unt.vorgang.id)));
+      handgriffLeiste(leiste, unt, auffrischen, [offen]);
       if (unt.bewertung) {
         bewertung = bewertungKarte(unt, { springen, geladen: () => geladen, kanalVon, fehler,
           leiste,  // die Handgriffe der Unterhaltung stehen in der Karte, nicht doppelt darüber
@@ -1900,7 +1924,7 @@ function seiteUnterhaltung(nummer, anNachricht = '') {
     }
   })();
   frueher.addEventListener('click', () => nachladen(false).then(antworten).catch(() => { fehler.fehler(t('web.fehler')); }));
-  wurzel.append(zurueckLink('#/eingang'), kopf, leiste, karten, fehler, frueher, verlauf, offen, original);
+  wurzel.append(zurueckLink('#/eingang'), kopf, leiste, karten, fehler, zahl, verlauf, frueher);
   frischAn(wurzel, neuZeichnen);
   return wurzel;
 }
@@ -4659,15 +4683,15 @@ function zusammenlegenBlatt(ziel, quellen, fertig) {
   }, true);
 }
 
-function vorgangMenue(v, andere, fertig) {
-  const menue = el('details', { class: 'mehr' }, el('summary', { 'aria-label': t('web.vorgaenge.mehr'), text: '⋯' }));
-  const punkt = (text, tun) => {
-    const knopf = el('button', { type: 'button', text });
-    knopf.addEventListener('click', () => { menue.open = false; menue.querySelector('summary').focus(); tun(); });
-    return knopf;
-  };
-  menue.append(el('div', {}, punkt(t('web.vorgaenge.umbenennen'), () => umbenennenBlatt(v, fertig)),
-    ...(andere.length ? [punkt(t('web.vorgaenge.mit_anderem'), () => zusammenlegenBlatt(v, andere, fertig))] : [])));
+// Das ⋯-Menü (#527, gemeinsamer Baustein für Unterhaltung und Vorgang): `knoepfe` sind Knöpfe oder Behälter mit Knöpfen; ein Tipp auf
+// einen Knopf schließt das Menü und setzt den Fokus zurück, dann läuft dessen eigener Handgriff.
+function mehrMenue(name, knoepfe) {
+  const menue = el('details', { class: 'mehr' }, el('summary', { 'aria-label': name, text: '⋯' }), el('div', {}, ...knoepfe));
+  menue.addEventListener('click', (e) => {
+    if (!(e.target instanceof Element) || !e.target.closest('button, a')) return;
+    menue.open = false;
+    menue.querySelector('summary').focus();
+  }, true);
   // Offen schließt es auch bei einem Tipp daneben und bei Esc, egal wo der Fokus steht.
   const schliessen = (e) => {
     if (menue.isConnected && (e.type === 'keydown' ? e.key !== 'Escape' : menue.contains(e.target))) return;
@@ -4683,6 +4707,16 @@ function vorgangMenue(v, andere, fertig) {
   });
   menue.addEventListener('focusout', (e) => { if (e.relatedTarget && !menue.contains(e.relatedTarget)) menue.open = false; });
   return menue;
+}
+
+function vorgangMenue(v, andere, fertig) {
+  const punkt = (text, tun) => {
+    const knopf = el('button', { type: 'button', text });
+    knopf.addEventListener('click', tun);
+    return knopf;
+  };
+  return mehrMenue(t('web.vorgaenge.mehr'), [punkt(t('web.vorgaenge.umbenennen'), () => umbenennenBlatt(v, fertig)),
+    ...(andere.length ? [punkt(t('web.vorgaenge.mit_anderem'), () => zusammenlegenBlatt(v, andere, fertig))] : [])]);
 }
 
 function vorschlagKarte(p, vorgaenge, fertig, fehler) {

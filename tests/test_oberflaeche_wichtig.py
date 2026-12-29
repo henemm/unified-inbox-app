@@ -9,6 +9,7 @@ from pathlib import Path
 import pytest
 
 from inbox import texte
+from leistenknopf import knopf_texte as texte_der_knoepfe, leistenknopf
 from test_oberflaeche import BROWSER, HANDY, RECHNER, axe_modul, dienst, seite, t  # noqa: F401 – dienst ist eine Fixture
 from test_oberflaeche_eingang import eingang, hrefs, monat, name, von, warten_auf_hrefs  # noqa: F401 – monat ist eine Fixture
 from test_oberflaeche_handgriffe import HINWEIS, arten, meldung_mit_einem, mitschnitt, oeffnen, rueckgaengig, zeile
@@ -18,7 +19,6 @@ NEUE_TEXTE = {
     "web.handgriff.nicht_mehr_wichtig": ("Nicht mehr wichtig", "No longer important"),
     "web.handgriff.hinweis_wichtig": ("Wichtig · {name} steht künftig oben", "Important · {name} stays at the top"),
     "web.handgriff.taste_w": ("W – Wichtig", "W – Important"),
-    "web.eingang.marke_wichtig": ("wichtig", "important"),
 }
 LISTEN = ".bereiche > ul.eingang"
 WARTET = LISTEN + ":nth-of-type(1)"  # der erste Bereich der Übersicht: „Wartet auf dich“
@@ -67,11 +67,12 @@ def leiste(s):
 
 
 def knopf(s, schluessel):
-    return leiste(s).get_by_role("button", name=t(schluessel), exact=True)
+    return leistenknopf(leiste(s), t(schluessel))
 
 
 async def knopf_texte(s) -> list[str]:
-    return [x.strip() for x in await leiste(s).locator("button").all_inner_texts()]
+    offen = {t(k) for k in ("web.unterhaltung.abhaken", "web.unterhaltung.wieder_offen", "web.unterhaltung.warten", "web.unterhaltung.nicht_mehr_warten")}
+    return [x for x in await texte_der_knoepfe(leiste(s)) if x not in offen]  # diese vier gehören nicht zu den Handgriffen
 
 
 def geltend(speicher) -> list[dict]:
@@ -231,14 +232,14 @@ async def test_leiste_ohne_maus(dienst, monat, browser):  # AC-9, AC-10 (Fokus a
         await s.keyboard.press("Enter")
         await s.locator(HINWEIS).get_by_text(hinweis_wichtig(u)).wait_for()
         await knopf(s, "web.handgriff.nicht_mehr_wichtig").wait_for()
-        # Der Fokus bleibt an derselben Stelle der Leiste, jetzt auf „Nicht mehr wichtig“.
-        await s.wait_for_function("(text) => document.activeElement?.closest('.detail .handgriffe')"
-                                  " && document.activeElement.textContent.trim() === text", arg=t("web.handgriff.nicht_mehr_wichtig"))
+        # Hinter ⋯ schließt das Menü nach dem Tipp und der Fokus geht zurück auf ⋯ (Design Schritt 5, #527).
+        fokus_auf_mehr = "() => document.activeElement?.matches('.detail .handgriffe details.mehr > summary')"
+        await s.wait_for_function(fokus_auf_mehr)
         assert speicher.unterhaltung(u["id"])["wichtig"] is True
+        await knopf(s, "web.handgriff.nicht_mehr_wichtig").focus()
         await s.keyboard.press("Enter")
         await knopf(s, "web.handgriff.wichtig").wait_for()
-        await s.wait_for_function("(text) => document.activeElement?.closest('.detail .handgriffe')"
-                                  " && document.activeElement.textContent.trim() === text", arg=t("web.handgriff.wichtig"))
+        await s.wait_for_function(fokus_auf_mehr)
         assert speicher.unterhaltung(u["id"])["wichtig"] is False
 
 
@@ -291,7 +292,7 @@ async def test_fehler_bei_wichtig_bleibt_am_ort(dienst, monat, browser, groesse)
         await oeffnen(s, u["id"])
         await knopf(s, "web.handgriff.wichtig").click()
         await s.locator(".detail .handgriffe .ortzeile.fehler").wait_for()
-        assert t("web.fehler") in await s.locator(".detail .handgriffe .ortzeile").inner_text()
+        assert t("web.fehler") in await s.locator(".detail .handgriffe .ortzeile.fehler").inner_text()
         assert await rueckgaengig(s).count() == 0 and await knopf(s, "web.handgriff.wichtig").count() == 1
         assert await knopf(s, "web.handgriff.nicht_mehr_wichtig").count() == 0
         assert speicher.unterhaltung(u["id"])["wichtig"] is False and geltend(speicher) == []

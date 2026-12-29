@@ -23,11 +23,20 @@ HUELLE_PFADE = ("inbox/oberflaeche/", "inbox/seiten.py")
 DATEI = "inbox/aenderungen.py"
 
 EINTRAEGE = (
-    {"nr": 18, "datum": "2026-12-29",
+    {"nr": 19, "datum": "2026-12-29",
      "de": {"satz": "Die Seite „People“ lässt sich am Handy nicht mehr zur Seite schieben.",
             "punkte": ["Lange E-Mail-Adressen brechen in den Karten um, statt die Seite breiter zu machen."]},
      "en": {"satz": "The “People” page can no longer be dragged sideways on your phone.",
             "punkte": ["Long email addresses now wrap inside the cards instead of making the page wider."]}},
+    {"nr": 18, "datum": "2026-12-29",
+     "de": {"satz": "Die Unterhaltung zeigt das Neueste oben und oben die Karte „Stand heute“.",
+            "punkte": ["Unter dem Namen steht, ob es dich braucht und zu welchem Vorgang es gehört; Erledigt und Später sind gleich da, die selteneren Handgriffe hinter ⋯.",
+                       "Die Nachrichten laufen von neu nach alt, ältere zeigst du unten mit „N ältere zeigen“.",
+                       "Ein Tipp auf eine Nachricht zeigt das genaue Datum; bei E-Mails steht der Betreff fett in der ersten Zeile."]},
+     "en": {"satz": "A conversation now shows the newest message on top, below the “Status today” card.",
+            "punkte": ["Under the name you see whether it needs you and which case it belongs to; Done and Later are right there, the rarer actions behind ⋯.",
+                       "Messages run from newest to oldest; show older ones at the bottom with “Show N older”.",
+                       "Tapping a message shows its exact date; for emails the subject is bold on the first line."]}},
     {"nr": 17, "datum": "2026-12-29",
      "de": {"satz": "Die Zeilen der Inbox sind aufgeräumt.",
             "punkte": ["Jede Zeile hat höchstens einen Hinweis im Titel, etwa „Braucht dich“, eine Frist oder den Vorgang.",

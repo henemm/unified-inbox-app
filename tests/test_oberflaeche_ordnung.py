@@ -112,7 +112,7 @@ async def test_unterhaltung_mit_karte_und_auszuegen(dienst, monat, browser, groe
         for erwartet in (t("web.bewertung.beantwortet"), t("web.bewertung.beantwortet_teilweise"), ANTWORT["offen"], t("web.bewertung.am_zug"),
                          t("web.bewertung.am_zug_du"), t("web.bewertung.naechster"), ANTWORT["naechster_schritt"], "Frist am Mittwoch"):
             assert erwartet in text, erwartet
-        assert text.startswith("✦ Claude: ") and "✦" in text
+        assert text.startswith("✦ " + t("web.bewertung.titel")) and "✦" in text
         assert await karte.get_by_role("button", name=t("web.unterhaltung.stimmt_nicht")).is_visible()
         assert await karte.get_by_role("button", name=t("web.handgriff.spaeter")).is_visible()
         assert await karte.locator(".belege button.beleg").count() == len(belege)  # jeder Beleg ein Verweis
