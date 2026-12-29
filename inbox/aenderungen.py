@@ -23,6 +23,13 @@ HUELLE_PFADE = ("inbox/oberflaeche/", "inbox/seiten.py")
 DATEI = "inbox/aenderungen.py"
 
 EINTRAEGE = (
+    {"nr": 39, "datum": "2026-12-29",
+     "de": {"satz": "„Ruhen lassen bis …“ verschiebt nichts mehr.",
+            "punkte": ["Das Datumsfeld erscheint in normaler Größe unter den Knöpfen.",
+                       "Gespeichert wird erst mit „Ruhen lassen“; „Abbrechen“ schließt die Wahl."]},
+     "en": {"satz": "“Rest until …” no longer squashes anything.",
+            "punkte": ["The date field appears at its normal size below the buttons.",
+                       "Nothing is saved until you tap “Let it rest”; “Cancel” closes the choice."]}},
     {"nr": 38, "datum": "2026-12-29",
      "de": {"satz": "Was du Claude über jemanden sagst, steht einmal und als deine Aussage.",
             "punkte": ["Sagst du in einem Hinweis, woher du jemanden kennst, steht das nur noch unter „Woher du sie kennst“, nicht noch einmal in der Akte.",

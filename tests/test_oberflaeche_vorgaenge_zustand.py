@@ -158,6 +158,7 @@ async def test_vorgang_zeigt_zustand_naechsten_schritt_und_aendert_ihn(dienst, z
         bis = (date.today() + timedelta(days=9)).isoformat()
         await s.locator('[data-abschnitt="naechster"]').get_by_role("button", name=t("web.vorgaenge.ruhen_bis")).click()
         await s.locator('[data-abschnitt="naechster"] input[type=date]').fill(bis)
+        await s.locator('[data-abschnitt="naechster"]').get_by_role("button", name=t("web.vorgaenge.ruhen_ja"), exact=True).click()
         await s.wait_for_function("() => document.querySelector('.zustand-kopf .marke')?.classList.contains('zustand-ruht')")
         z = speicher.vorgang_zustand(v["Büroumbau Nordlicht"])
         assert (z["zustand"], z["bis"], z["wer"]) == ("ruht", bis, "ich")

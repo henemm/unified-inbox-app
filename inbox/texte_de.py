@@ -467,6 +467,8 @@ TEXTE = {
     "web.vorgaenge.noch_warten": "Noch warten",
     "web.vorgaenge.entwurf_bereit": "Entwurf bereit",
     "web.vorgaenge.ruhen_bis": "Ruhen lassen bis …",
+    "web.vorgaenge.ruhen_ja": "Ruhen lassen",
+    "web.vorgaenge.ruhen_nein": "Abbrechen",
     "web.vorgaenge.frist": "{text} · {datum}",
     "web.vorgaenge.angelegt": "Angelegt {datum}",
     "web.vorgaenge.beteiligte": "Beteiligte: {namen}",

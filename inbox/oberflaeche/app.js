@@ -5191,16 +5191,30 @@ function vorgangZustandKopf(v, neuLaden) {
     menue, fehler);
 }
 
-// „Ruhen lassen bis …“: ein Datum wählen, dann ruht der Vorgang bis dahin.
+// „Ruhen lassen bis …“: ein Datum wählen, dann ruht der Vorgang bis dahin. Die Wahl steht in eigener Zeile unter den Knöpfen, damit
+// keiner seine Form verliert (#641), und speichert erst beim Bestätigen (am iPhone meldet das Datumsrad jede Drehung).
 function ruhenKnopf(v, waehlen, name, klasse = 'knapp') {
-  const b = el('button', { type: 'button', class: klasse, text: name, 'data-zustand': 'ruht' });
+  const b = el('button', { type: 'button', class: klasse, text: name, 'data-zustand': 'ruht', 'aria-expanded': 'false' });
+  let form = null;
+  const zu = () => {
+    form.remove();
+    form = null;
+    b.setAttribute('aria-expanded', 'false');
+    b.focus();
+  };
   b.addEventListener('click', () => {
-    const feld = el('input', { type: 'date', 'aria-label': t('web.vorgaenge.ruhen_bis'), min: new Date().toLocaleDateString('sv') });
-    feld.addEventListener('change', () => { if (feld.value) waehlen(b, 'ruht', feld.value); });
-    feld.addEventListener('blur', () => { if (!feld.value && feld.isConnected) feld.replaceWith(b); });
-    b.replaceWith(feld);
-    feld.focus();
-    feld.showPicker?.();
+    if (!form) {
+      const feld = el('input', { type: 'date', 'aria-label': t('web.vorgaenge.ruhen_bis'), required: '', min: new Date().toLocaleDateString('sv') });
+      const ja = el('button', { type: 'submit', class: ['knopf', 'ruhen-ja'], text: t('web.vorgaenge.ruhen_ja') });
+      const nein = el('button', { type: 'button', class: ['knopf', 'ruhen-nein'], text: t('web.vorgaenge.ruhen_nein') });
+      form = el('form', { class: 'ruhen-wahl' }, feld, el('div', {}, nein, ja));
+      form.addEventListener('submit', (e) => { e.preventDefault(); waehlen(ja, 'ruht', feld.value); });
+      form.addEventListener('keydown', (e) => { if (e.key === 'Escape') zu(); });
+      nein.addEventListener('click', zu);
+      b.closest('.knoepfe, .zustand-wahl').after(form);
+      b.setAttribute('aria-expanded', 'true');
+    }
+    form.querySelector('input').focus();
   });
   return b;
 }
