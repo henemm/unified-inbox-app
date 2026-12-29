@@ -2834,14 +2834,25 @@ function seiteFirma(id) {
     return [el('h2', { text: t('web.firma.name') }), formular];
   }
 
+  // „✦ Was gerade läuft“ (#656): nur, wenn Claude etwas geschrieben hat; je Punkt der Verweis auf die Nachricht, darunter leise, wer fehlt.
+  function lauf(stand, ohne) {
+    if (!stand?.punkte.length) return [];
+    const namen = new Intl.ListFormat(document.documentElement.lang || undefined, { type: 'conjunction' }).format(ohne);
+    return [el('div', { class: ['karte', 'firma-lauf'] }, el('h2', { text: t('web.firma.lauf.titel') }),
+      ...stand.punkte.map((punkt) => el('p', {}, punkt.text, ...punkt.belege.flatMap((b) => [' ', el('a', { class: 'verweis', href: '#/unterhaltung/' + b.unterhaltung,
+        text: fmt(t('web.beleg.vom'), { art: t(b.kanal === 'mail' ? 'web.beleg.mail' : 'web.beleg.nachricht'), wann: gelerntTag(b.zeit) }) })]))),
+      el('p', { class: ['klein', 'leise'], text: [t('web.firma.lauf.von_claude'),
+        ...(ohne.length ? [fmt(t(ohne.length === 1 ? 'web.firma.lauf.ohne_eine' : 'web.firma.lauf.ohne_mehrere'), { namen })] : [])].join(' ') }))];
+  }
+
   async function laden() {
     try {
-      const [{ firma: f, unterhaltungen, vorgaenge }, { personen }] = await Promise.all([holen(`/api/firmen/${id}/ansicht`), holen('/api/personenliste')]);
+      const [{ firma: f, unterhaltungen, vorgaenge, lauf: stand, nicht_fuer_claude: ohne }, { personen }] = await Promise.all([holen(`/api/firmen/${id}/ansicht`), holen('/api/personenliste')]);
       fehler.leeren();
       kopf.textContent = f.name;
       document.title = f.name;
       unter.textContent = [t('web.firmen.bezug.' + f.bezug), ...f.adressen].join(' · ');
-      rest.replaceChildren(...ansprechpartner(f, personen),
+      rest.replaceChildren(...lauf(stand, ohne), ...ansprechpartner(f, personen),
         ...(vorgaenge.length ? [el('h2', { text: t('web.firma.vorgaenge') }),
           ...vorgaenge.map((v) => karte(el('p', {}, el('a', { class: 'person-link', href: '#/vorgaenge/' + v.id }, el('b', { text: v.name })))))] : []),
         ...(unterhaltungen.length ? [el('h2', { text: t('web.firma.unterhaltungen') }),
