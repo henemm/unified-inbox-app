@@ -10,7 +10,7 @@ Die Web-App ist aus dem Internet erreichbar (Entscheidung vom 23.12.2026), ohne 
 
 Die Seite „Heute“ (Today) gibt es nicht mehr; `#/heute` führt in die Inbox (Startseite). Was sie zeigte, ist umgezogen (Entscheidung #406):
 
-- Morgen-Karte oben in der Inbox: „✦ Überblick von heute früh“ mit höchstens zwei Sätzen des Tagesüberblicks, dazu „Ganzer Überblick“ (`#/ueberblick`) und „Zu den Vorgängen“; ohne Überblick von heute fehlt die Karte. Die Morgen-Mitteilung öffnet die App und damit die Inbox.
+- Karte „Heute dran · n“ oben in der Inbox (#576, ersetzt die Morgen-Karte): bei jedem Laden aus dem aktuellen Stand berechnet (`GET /api/heute-dran`), ohne Morgenlauf. Reihenfolge: Fristen der Vorgänge (überfällig, dann heute), Zusagen mit Datum heute oder früher, der nächste Termin von heute. Höchstens drei Zeilen, der Rest klappt mit „n weitere zeigen“ auf („Weniger zeigen“ zu); die Zahl im Kopf nennt alle. Jede Zeile führt zur Nachricht des Belegs (sonst Vorgang, Unterhaltung, Termin). Ohne Anlass keine Karte. Die Seite „Ganzer Überblick“ ist von der Karte aus nicht mehr erreichbar.
 - Sicherheitsmeldungen (neuer Zugang, gehäufte Fehlanmeldungen, `GET /api/meldungen`) stehen als Achtungskarten oben in der Inbox.
 - „Wartet auf dich“ steht in der Inbox („Braucht dich“, `#/eingang/wartet`); „Du wartest“ und Zusagen nur noch in Vorgängen und Unterhaltungen; Termine in Meets.
 - Die rote Zahl an Setup zählt gestörte Quellen aus `GET /api/konten` (Zustand gestört oder angehalten).

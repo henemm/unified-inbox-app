@@ -23,11 +23,18 @@ HUELLE_PFADE = ("inbox/oberflaeche/", "inbox/seiten.py")
 DATEI = "inbox/aenderungen.py"
 
 EINTRAEGE = (
-    {"nr": 16, "datum": "2026-12-29",
+    {"nr": 17, "datum": "2026-12-29",
      "de": {"satz": "Die Seite „People“ lässt sich am Handy nicht mehr zur Seite schieben.",
             "punkte": ["Lange E-Mail-Adressen brechen in den Karten um, statt die Seite breiter zu machen."]},
      "en": {"satz": "The “People” page can no longer be dragged sideways on your phone.",
             "punkte": ["Long email addresses now wrap inside the cards instead of making the page wider."]}},
+    {"nr": 16, "datum": "2026-12-28",
+     "de": {"satz": "Oben in der Inbox steht jetzt „Heute dran“.",
+            "punkte": ["Die Karte zeigt, was heute fällig ist: überfällige Fristen, Zusagen mit Datum heute und den nächsten Termin.",
+                       "Sie ist zu jeder Uhrzeit aktuell, nicht mehr nur vom Morgen. Ohne Anlass erscheint keine Karte."]},
+     "en": {"satz": "The top of the inbox now shows “Due today”.",
+            "punkte": ["The card lists what is due today: overdue deadlines, promises dated today and the next appointment.",
+                       "It is up to date at any time of day, not just from the morning. With nothing due, there is no card."]}},
     {"nr": 15, "datum": "2026-12-28",
      "de": {"satz": "Liste, Unterhaltung und Vorgang zeigen jede Nachricht jetzt als gleiche Karte.",
             "punkte": ["Links steht das Zeichen des Dienstes, oben Name und Zeit, darunter der Text.",
