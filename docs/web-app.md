@@ -59,7 +59,7 @@ Die Seite „Heute“ (Today) gibt es nicht mehr; `#/heute` führt in die Inbox 
 - „Wer ist das?“ (#89, `docs/specs/fast/web-app-wer-ist-das.md`): vermutete LinkedIn-Treffer mit Grund und „Passt“ / „Falsche Person“ (bei mehreren der Hinweis, keiner vorgewählt; abgelehnte verschwinden), ein bestätigter als „LinkedIn-Profil verknüpft“. Ohne Ergebnis stehen die Suchwörter und was hinausgeht vor dem Tipp; „Ändern“ erlaubt andere Wörter, „Im Internet nachschlagen“ sucht erst auf Tipp. Das Ergebnis „von Claude“ mit Quellen (Link nur bei `http`/`https`), Unklarem und Datum; „Passt“ / „Falsche Person“, bestätigt „Stimmt nicht“. Fehler des Dienstes erscheinen mit seinem Text im Bereich; bei „Nicht für Claude“ gibt es keinen Knopf. Der LinkedIn-Verweis öffnet nur einen neuen Tab.
 - „‹ Zurück“ führt dorthin, woher man kam (Inbox, Unterhaltung, Meets, Termin, People); nach dem Neuladen zu People.
 - Schalter „Nicht für Claude“, darunter die Erklärung „Claude sieht diese Person nicht und entwirft ihr keine Antworten.“ (#121).
-- „Trennen“ für falsch zusammengeführte Kennungen, „Person vergessen“ (ganz unten, mit Rückfrage auf der Seite; Nachrichten bleiben).
+- „Trennen“ im Kasten einer Zusammenführung stellt beide Personen wieder her; „Abtrennen“ an jeder Adresse (auch einer, die mit einer Zusammenführung kam) macht sie wieder zu einem eigenen Kontakt, unten mit „Rückgängig“ (#415), „Person vergessen“ (ganz unten, mit Rückfrage auf der Seite; Nachrichten bleiben).
 
 ### Termine
 

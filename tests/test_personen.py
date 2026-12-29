@@ -982,15 +982,77 @@ def test_vergessen_laesst_nichts_im_verlauf_anderer_und_eine_neue_person_erbt_ni
     assert "Clara" not in json.dumps(s.verlauf(a), ensure_ascii=False)
 
 
-def test_kennung_aus_einer_zusammenfuehrung_loest_man_durch_zuruecknehmen(mehmet):
+def _ohne_geaendert(s, stand: dict) -> dict:
+    """`inhalt` ohne den Zeitpunkt „geändert“ der Personen (er zählt beim Rückgängig weiter, wie beim Zurücknehmen)."""
+    spalte = [n for n, z in enumerate(s.db.execute("SELECT name FROM pragma_table_info('personen')")) if z[0] == "geaendert"][0]
+    return {**stand, "personen": [z[:spalte] + z[spalte + 1:] for z in stand["personen"]]}
+
+
+def test_eine_adresse_aus_einer_zusammenfuehrung_laesst_sich_abtrennen(mehmet):
+    # #415 Teil 2: „Abtrennen“ gilt für jede Adresse, auch für eine, die mit einer Zusammenführung kam.
     s, _ = mehmet
     per_mail, per_chat = paar(s)
     s.person_aendern(per_chat["id"], {"notiz": "Chat"})
     nummer = s.personen_zusammenfuehren(per_mail["id"], per_chat["id"])["zusammenfuehrung"]
-    with fehler("kennung_zusammengefuehrt"):
-        s.kennung_loesen(per_mail["id"], {"art": "telefon", "wert": MEHMET_TELEFON})
+    geloest = s.kennung_loesen(per_mail["id"], {"art": "telefon", "wert": MEHMET_TELEFON})
+    assert [k["wert"] for k in geloest["person"]["kennungen"]] == [MEHMET_MAIL]
+    assert geloest["neu"]["id"] not in (per_mail["id"], per_chat["id"]) and [k["wert"] for k in geloest["neu"]["kennungen"]] == [MEHMET_TELEFON]
+    # Die Zusammenführung lässt sich danach weiter zurücknehmen; die abgetrennte Nummer bleibt beim neuen Kontakt.
+    s.zusammenfuehrung_zuruecknehmen(nummer)
+    assert s.person(per_chat["id"])["notiz"] == "Chat" and s.person(per_chat["id"])["kennungen"] == []
+    assert [k["wert"] for k in s.person(geloest["neu"]["id"])["kennungen"]] == [MEHMET_TELEFON]
+
+
+def test_abtrennen_laesst_sich_vollstaendig_rueckgaengig_machen(mehmet):
+    s, konten = mehmet
+    per_mail, per_chat = paar(s)
+    s.person_aendern(per_chat["id"], {"notiz": "Chat", "nicht_fuer_claude": True})
+    nummer = s.personen_zusammenfuehren(per_mail["id"], per_chat["id"])["zusammenfuehrung"]
+    s.kennung_zuordnen(per_mail["id"], {"art": "telefon", "wert": "030 23125118"})  # kommt in keiner Unterhaltung vor
+    for wert in (MEHMET_TELEFON, "+493023125118"):  # mit neuem Kontakt und ohne
+        vorher, person = inhalt(s, ohne=("stand",)), s.person(per_mail["id"])
+        geloest = s.kennung_loesen(per_mail["id"], {"art": "telefon", "wert": wert})
+        assert (geloest["neu"] is None) == (wert == "+493023125118")
+        for wer in HANDELNDE:
+            with fehler("nur_ich"):
+                s.kennung_loesen_zuruecknehmen(per_mail["id"], {"art": "telefon", "wert": wert}, wer=wer)
+        zurueck = s.kennung_loesen_zuruecknehmen(per_mail["id"], {"art": "telefon", "wert": wert})
+        # Die Person steht da wie vorher, der neue Kontakt ist weg, und jede Zeile jeder Tabelle (auch der Verlauf) ist wie vorher.
+        assert zurueck == s.person(per_mail["id"]) and {**zurueck, "geaendert": ""} == {**person, "geaendert": ""}
+        assert _ohne_geaendert(s, inhalt(s, ohne=("stand",))) == _ohne_geaendert(s, vorher)
+        with fehler("abtrennung_zurueck"):  # zweimal geht nicht
+            s.kennung_loesen_zuruecknehmen(per_mail["id"], {"art": "telefon", "wert": wert})
+    # Die Zusammenführung lässt sich danach wie gewohnt zurücknehmen.
     s.zusammenfuehrung_zuruecknehmen(nummer)
     assert [k["wert"] for k in s.person(per_chat["id"])["kennungen"]] == [MEHMET_TELEFON]
+
+
+_TELEFON, _BUERO = {"art": "telefon", "wert": MEHMET_TELEFON}, {"art": "telefon", "wert": "+493023125118"}  # das Büro: ohne Unterhaltung
+_NACH_DEM_ABTRENNEN = {  # was seither am neuen Kontakt oder an der Adresse geschah
+    "notiz": (_TELEFON, lambda s, person, neu: s.person_aendern(neu, {"notiz": "gepflegt"})),
+    "weitere_adresse": (_TELEFON, lambda s, person, neu: s.kennung_zuordnen(neu, {"art": "mail", "wert": "mehmet@privat.example"})),
+    "aufgegangen": (_TELEFON, lambda s, person, neu: s.kennung_zuordnen(person, _TELEFON)),
+    "claude_ordnet_ein": (_TELEFON, lambda s, person, neu: s.db.execute(
+        "INSERT INTO einordnungen (art, person_id, text, wer, am) VALUES ('zusammenfassung', ?, 'Elektriker.', 'claude', 'x')", (neu,))),
+    "anderswo_zugeordnet": (_BUERO, lambda s, person, neu: s.person_anlegen({"name": "Büro Yilmaz", "kennungen": [_BUERO]})),
+}
+
+
+@pytest.mark.parametrize("was", list(_NACH_DEM_ABTRENNEN))
+def test_rueckgaengig_nach_abtrennen_nur_solange_der_neue_kontakt_unberuehrt_ist(mehmet, was):
+    s, _ = mehmet
+    per_mail, per_chat = paar(s)
+    s.personen_zusammenfuehren(per_mail["id"], per_chat["id"])
+    s.kennung_zuordnen(per_mail["id"], _BUERO)
+    angabe, aendern = _NACH_DEM_ABTRENNEN[was]
+    with fehler("abtrennung_zurueck"):  # noch nichts abgetrennt
+        s.kennung_loesen_zuruecknehmen(per_mail["id"], angabe)
+    neu = s.kennung_loesen(per_mail["id"], angabe)["neu"]
+    aendern(s, per_mail["id"], neu and neu["id"])
+    vorher = inhalt(s)
+    with fehler("abtrennung_zurueck"):
+        s.kennung_loesen_zuruecknehmen(per_mail["id"], angabe)
+    assert inhalt(s) == vorher
 
 
 def test_grenzen_nach_einer_zusammenfuehrung_sperren_die_pflege_nicht(welt):

@@ -4974,11 +4974,10 @@ class Speicher:
     def _kennung_abtrennen(self, person, kennung, wer: str, suchen: bool = True) -> int | None:
         """Nimmt `kennung` aus `person` heraus (innerhalb einer Änderung). Kommt sie in persönlichen Unterhaltungen oder Gruppen vor,
         wird sie wieder ein eigener Kontakt, und das Paar gilt als getrennt. `suchen` sucht gleich Vorschläge für den neuen Kontakt.
-        Antwort: Nummer der neuen Person oder None."""
-        db, nummer, art, wert = self.db, person["id"], kennung["art"], kennung["wert"]
+        Der Vermerk im Verlauf hält den alten Stand und den neuen Kontakt fest, für „Rückgängig“ (#415). Antwort: Nummer der neuen Person oder None."""
+        db, nummer, art, wert, neu = self.db, person["id"], kennung["art"], kennung["wert"], None
         db.execute("UPDATE kennungen SET person_id = NULL, stand = '' WHERE id = ?", (kennung["id"],))
         db.execute("UPDATE personen SET geaendert = ? WHERE id = ?", (_jetzt(), nummer))
-        self._vermerken(wer, "person", nummer, "kennung_geloest", kennung={"art": art, "wert": wert})
         for z in db.execute("SELECT DISTINCT u.art FROM beteiligte b JOIN unterhaltungen u ON u.id = b.unterhaltung_id"
                             " WHERE b.kennung_id = ? AND u.anzahl > 0 AND u.art IN ('direkt', 'gruppe')", (kennung["id"],)).fetchall():
             if regeln.person_entsteht(z["art"], art, wert, False, "", False):
@@ -4988,8 +4987,9 @@ class Speicher:
                 self._getrennt(nummer, neu, wer)
                 if suchen:
                     self._vorschlaege_suchen(neu)
-                return neu
-        return None
+                break
+        self._vermerken(wer, "person", nummer, "kennung_geloest", kennung={"art": art, "wert": wert}, stand=kennung["stand"], neu=neu)
+        return neu
 
     def kennung_loesen(self, person_id: int, angabe: dict, wer: str = "ich") -> dict:
         """Nimmt eine Kennung wieder aus einer Person heraus. Kommt sie in Unterhaltungen vor, wird sie wieder ein
@@ -5001,11 +5001,44 @@ class Speicher:
             nummer = self._person_zeile(person_id)["id"]
             person = self._person_zeile(nummer)
             kennung = self._eins("SELECT * FROM kennungen WHERE art = ? AND wert = ? AND person_id = ?", art, wert, nummer)
-            for m in db.execute("SELECT abbild FROM zusammenfuehrungen WHERE ziel_id = ? AND zurueckgenommen_am = ''", (nummer,)).fetchall():
-                if kennung["id"] in [k[0] for k in json.loads(m["abbild"])["kennungen"]]:
-                    raise Fehler("kennung_zusammengefuehrt")  # sie kam mit einer anderen Person: die Zusammenführung zurücknehmen
+            # Auch eine Kennung, die mit einer Zusammenführung kam (#415): Deren Zurücknehmen verschiebt nur, was noch beim Ziel liegt.
             neu = self._kennung_abtrennen(person, kennung, wer)
         return {"person": self.person(nummer), "neu": self.person(neu) if neu is not None else None}
+
+    # Was an einem neuen Kontakt nach dem Abtrennen nicht geschehen sein darf, damit „Rückgängig“ ihn ohne Verlust löscht.
+    _UNBERUEHRT = ("SELECT 1 FROM personen p WHERE p.id = :neu AND (p.aufgegangen_in IS NOT NULL OR p.notiz != ''"
+                   " OR EXISTS (SELECT 1 FROM personen a WHERE a.aufgegangen_in = p.id)"
+                   " OR (SELECT COUNT(*) FROM kennungen WHERE person_id = p.id) != 1"
+                   " OR EXISTS (SELECT 1 FROM zusammenfuehrungen WHERE :neu IN (ziel_id, quelle_id))"
+                   + "".join(f" OR EXISTS (SELECT 1 FROM {t} WHERE person_id = p.id)" for t in ("merkmale", "einordnungen", "akten", "person_hinweise"))
+                   + " OR EXISTS (SELECT 1 FROM verlauf WHERE gegenstand = 'person' AND art != 'entstanden'"
+                   " AND (gegenstand_id = p.id OR json_extract(angaben, '$.mit') = p.id)))")
+
+    def kennung_loesen_zuruecknehmen(self, person_id: int, angabe: dict, wer: str = "ich") -> dict:
+        """„Rückgängig“ nach dem Abtrennen (#415): Die Kennung kommt mit ihrem alten Stand zur Person zurück, der dabei entstandene
+        Kontakt verschwindet samt Verlauf und Vorschlägen. Nur solange seither nichts an ihm oder an der Kennung geschah, sonst
+        `abtrennung_zurueck`. Antwort: die Person."""
+        self._nur_ich(wer)
+        angabe = _nur(angabe, {"art", "wert"})
+        art, wert = regeln.kennung_lesen(angabe.get("art"), angabe.get("wert"), self.landesvorwahl)
+        with self._schreiben() as db:
+            nummer = self._person_zeile(person_id)["id"]
+            vermerk = db.execute("SELECT id, angaben FROM verlauf WHERE gegenstand = 'person' AND gegenstand_id = ? AND art = 'kennung_geloest'"
+                                 " AND json_extract(angaben, '$.kennung.art') = ? AND json_extract(angaben, '$.kennung.wert') = ?"
+                                 " ORDER BY am DESC, id DESC LIMIT 1", (nummer, art, wert)).fetchone()
+            angaben = json.loads(vermerk["angaben"]) if vermerk else {}
+            kennung = db.execute("SELECT * FROM kennungen WHERE art = ? AND wert = ?", (art, wert)).fetchone()
+            neu = angaben.get("neu")
+            if "stand" not in angaben or kennung is None or kennung["person_id"] != neu or (neu is None and kennung["stand"] != "") \
+                    or (neu is not None and db.execute(self._UNBERUEHRT, {"neu": neu}).fetchone()):
+                raise Fehler("abtrennung_zurueck")
+            db.execute("UPDATE kennungen SET person_id = ?, stand = ? WHERE id = ?", (nummer, angaben["stand"], kennung["id"]))
+            if neu is not None:  # wie beim Vergessen: sein Verlauf und was im Verlauf anderer auf ihn verweist; Vorschläge hängen an ihm
+                db.execute("DELETE FROM verlauf WHERE gegenstand = 'person' AND (gegenstand_id = ? OR json_extract(angaben, '$.mit') = ?)", (neu, neu))
+                db.execute("DELETE FROM personen WHERE id = ?", (neu,))
+            db.execute("DELETE FROM verlauf WHERE id = ?", (vermerk["id"],))
+            db.execute("UPDATE personen SET geaendert = ? WHERE id = ?", (_jetzt(), nummer))
+        return self.person(nummer)
 
     # ---- Verlauf und Vergessen --------------------------------------------------------------------------------------
 

@@ -23,6 +23,13 @@ HUELLE_PFADE = ("inbox/oberflaeche/", "inbox/seiten.py")
 DATEI = "inbox/aenderungen.py"
 
 EINTRAEGE = (
+    {"nr": 29, "datum": "2026-12-29",
+     "de": {"satz": "An der Person trennst du jede Adresse einzeln ab.",
+            "punkte": ["„Abtrennen“ steht an jeder Adresse, auch an einer, die mit einer Zusammenführung kam; die Adresse wird wieder ein eigener Kontakt.",
+                       "Unten erscheint kurz „… ist wieder ein eigener Kontakt“ mit „Rückgängig“."]},
+     "en": {"satz": "On a person's page you detach each address on its own.",
+            "punkte": ["“Detach” is shown at every address, including one that was combined from two contacts; the address becomes a separate contact again.",
+                       "A short “… is a separate contact again” line with “Undo” appears at the bottom."]}},
     {"nr": 28, "datum": "2026-12-29",
      "de": {"satz": "Beim Vorschlag „Dieselbe Person?“ wählst du die Adressen einzeln.",
             "punkte": ["Jede Adresse hat ein Häkchen; Sammeladressen einer Firma wie support@ sind nicht angehakt.",
