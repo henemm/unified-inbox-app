@@ -23,6 +23,13 @@ HUELLE_PFADE = ("inbox/oberflaeche/", "inbox/seiten.py")
 DATEI = "inbox/aenderungen.py"
 
 EINTRAEGE = (
+    {"nr": 34, "datum": "2026-12-29",
+     "de": {"satz": "Beim Zusammenführen sagt der Knopf, warum er gesperrt ist.",
+            "punkte": ["Ist von einem der beiden Kontakte keine Adresse angehakt, steht am Knopf „Zusammenführen“ statt einer Zahl.",
+                       "Darüber steht, von welcher Adresse nichts angehakt ist und was du tun kannst."]},
+     "en": {"satz": "When merging, the button says why it is locked.",
+            "punkte": ["If no address of one of the two contacts is ticked, the button reads “Merge” instead of a number.",
+                       "Above it a note names the address with nothing ticked and what you can do."]}},
     {"nr": 33, "datum": "2026-12-29",
      "de": {"satz": "Du kannst einen Vorgang trennen: „Ab hier gehört nichts mehr dazu“.",
             "punkte": ["Tippe auf eine Nachricht, die zu einem Vorgang gehört, auch in der Unterhaltung: Neben „Gehört nicht dazu“ steht jetzt „Ab hier gehört nichts mehr dazu“.",
