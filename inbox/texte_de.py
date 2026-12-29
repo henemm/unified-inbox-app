@@ -847,7 +847,7 @@ TEXTE = {
     "web.firma.adressen": "Adressen der Firma",
     "web.firma.adressen_satz": "Mehrere Adressen mit Komma trennen, zum Beispiel „firma.example, team.example“. Mails von diesen Adressen gehören zur Firma.",
     "web.firma.name": "Name der Firma",
-    "web.firma.name_speichern": "Name speichern",
+    "web.firma.name_speichern": "Umbenennen",
     "web.firma.hinweis_umbenannt": "Name geändert.",
     "web.firma.speichern": "Speichern",
     "web.firma.hinweis_geaendert": "Geändert.",
