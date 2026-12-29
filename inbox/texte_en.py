@@ -98,6 +98,7 @@ TEXTE = {
     "fehler.herausnahme_spaeter": "More has been taken out of the case since. Only the latest can be undone.",
     "fehler.zustand_geaendert": "The state has changed since. It can no longer be undone.",
     "fehler.beleg_unbekannt": "One of the messages given as evidence does not exist.",
+    "fehler.beleg_firma": "A piece of evidence does not belong to this company: it must come from a conversation with one of its contacts.",
     "fehler.vorschlag_entschieden": "This suggestion has already been decided.",
     "fehler.beurteilung_name": "Claude does not judge two people with different names; it stays a suggestion for the owner.",
     "fehler.beurteilung_nummer": "The reason names message numbers; the evidence is already linked on the card. Please leave the numbers out.",

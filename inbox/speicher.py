@@ -90,6 +90,7 @@ ZUSAGEN_HOECHSTENS = 20  # so viele offene Zusagen von Claude hält ein Bezug h�
 OHNE_WOHER_HOECHSTENS = 15  # so viele Personen ohne Woher-Text bekommt Claude je Morgen-Sitzung höchstens
 OHNE_WOHER_NEU_TAGE = 7  # wessen erster Kontakt so viele Tage zurückliegt, kommt in der Auswahl zuerst
 UEBERBLICK_AUSSAGEN = 30  # so viele Aussagen hat ein Überblick höchstens
+FIRMA_LAUF_PUNKTE = 8  # so viele Punkte hat „Was gerade läuft“ an einer Firma höchstens (#656)
 UEBERBLICK_ABSCHNITT = 80  # so lang darf der Name eines Abschnitts im Überblick höchstens sein
 VERTRETUNG_NAME = 80  # Zeichen des Namens einer Vertretung in der Bewertung (#294)
 ENTWURF_TEXT = 20_000  # so lang darf der Text eines Entwurfs höchstens sein
@@ -5513,6 +5514,7 @@ class Speicher:
             fid, vorher, nachher = a["firma_id"], json.loads(a["vorher"]), json.loads(a["nachher"])
             if a["art"] == "angelegt":
                 db.execute("DELETE FROM firmen WHERE id = ?", (fid,))
+                db.execute("DELETE FROM einordnungen WHERE art = 'firma_lauf' AND wert = ?", (str(fid),))  # Punkte und Belege hängen daran
             else:
                 self._firma_zeile(fid)
                 if a["art"] == "umbenannt":
@@ -5617,7 +5619,65 @@ class Speicher:
                 + " AND pk.person_id IN (" + ",".join("?" * len(ids)) + "))", ids)}
             vorgaenge = [{"id": v["id"], "name": v["name"], "am_zug": v["am_zug"]} for v in self.vorgaenge_seite()
                          if v["id"] in gehoert and v["stand"] == "offen"]
-        return {"firma": f, "unterhaltungen": neueste, "vorgaenge": vorgaenge}
+        nicht = [] if fuer_claude else sorted((z[0] for z in self.db.execute(
+            "SELECT p.name FROM personen p WHERE p.nicht_fuer_claude = 1 AND p.id IN (" + ",".join("?" * len(ids)) + ")", ids)), key=str.casefold)
+        return {"firma": f, "unterhaltungen": neueste, "vorgaenge": vorgaenge, "lauf": self.firma_lauf(f["id"], fuer_claude, ausfuehrlich=not fuer_claude),
+                "nicht_fuer_claude": nicht}
+
+    # ---- „Was gerade läuft“ an einer Firma (#656): Claude schreibt Punkte, jeder mit Belegen ----------------------------
+
+    def firma_lauf_setzen(self, firma_id: int, punkte, wer: str = "claude") -> dict:
+        """Claude legt „Was gerade läuft“ für eine Firma ab: 1 bis FIRMA_LAUF_PUNKTE Punkte {text, belege}. Jeder Beleg ist eine
+        Nachricht, die Claude sehen darf (sonst `beleg_unbekannt`), aus einer Unterhaltung mit einem für Claude sichtbaren
+        Ansprechpartner der Firma (sonst `beleg_firma`). Ersetzt den früheren Stand; ist ein Punkt fehlerhaft, bleibt alles, wie es war."""
+        if wer != "claude":
+            raise Fehler("eingabe")
+        punkte = _liste(punkte)
+        if not 1 <= len(punkte) <= FIRMA_LAUF_PUNKTE:
+            raise Fehler("eingabe")
+        punkte = [self._aussage_lesen(_nur(p, {"text", "belege"}))[1:] for p in punkte]
+        with self._schreiben() as db:
+            f = self.firma(firma_id, fuer_claude=True)
+            ids = [p["id"] for p in f["personen"]]
+            for nachricht in dict.fromkeys(b for _, belege in punkte for b in belege):
+                z = db.execute("SELECT n.unterhaltung_id FROM nachrichten n JOIN unterhaltungen u ON u.id = n.unterhaltung_id JOIN konten k ON k.id = u.konto_id"
+                               " WHERE n.id = ?" + _FUER_CLAUDE, (nachricht,)).fetchone()
+                if not z:
+                    raise Fehler("beleg_unbekannt")
+                if not ids or not db.execute(
+                        "SELECT 1 FROM beteiligte pb JOIN kennungen pk ON pk.id = pb.kennung_id WHERE pb.unterhaltung_id = ? AND pk.stand IN " + _WIRKSAM
+                        + " AND pk.person_id IN (" + ",".join("?" * len(ids)) + ")", (z[0], *ids)).fetchone():
+                    raise Fehler("beleg_firma")
+            ersetzt = [z[0] for z in db.execute("SELECT id FROM einordnungen WHERE art = 'firma_lauf' AND wert = ? AND stand = 'gilt'", (str(f["id"]),))]
+            db.executemany("UPDATE einordnungen SET stand = 'ersetzt' WHERE id = ?", [(alt,) for alt in ersetzt])
+            neu = db.execute("INSERT INTO einordnungen (art, wert, stand, wer, am) VALUES ('firma_lauf', ?, 'gilt', ?, ?)",
+                             (str(f["id"]), wer, _jetzt())).lastrowid
+            for reihe, (text, belege) in enumerate(punkte, 1):
+                punkt = db.execute("INSERT INTO ueberblick_aussagen (einordnung_id, reihe, text) VALUES (?, ?, ?)", (neu, reihe, text)).lastrowid
+                db.executemany("INSERT INTO ueberblick_belege (aussage_id, nachricht_id) VALUES (?, ?)", [(punkt, b) for b in belege])
+            self._vermerken(wer, "einordnung", neu, "gesetzt", ersetzt=ersetzt, firma=f["id"])
+        return self.firma_lauf(f["id"], fuer_claude=True)
+
+    def firma_lauf(self, firma_id: int, fuer_claude: bool = False, ausfuehrlich: bool = False) -> dict | None:
+        """Der gültige Stand „Was gerade läuft“ einer Firma: {id, am, fehlen, punkte[{text, belege}]}, None ohne Stand. Ein Punkt, von
+        dem ein Beleg nachträglich für Claude ausgenommen ist, fehlt in beiden Sichten und zählt nur in `fehlen`: Er stützt sich auf
+        etwas, das Claude nicht mehr sehen darf. `ausfuehrlich` (Web-App): jeder Beleg als {id, unterhaltung, zeit, kanal}."""
+        f = self._firma_zeile(firma_id)
+        z = self.db.execute("SELECT * FROM einordnungen WHERE art = 'firma_lauf' AND wert = ? AND stand = 'gilt' ORDER BY id DESC LIMIT 1",
+                            (str(f["id"]),)).fetchone()
+        if z is None:
+            return None
+        sichtbar = ("SELECT n.id, n.unterhaltung_id, n.zeit, k.kanal FROM ueberblick_belege b JOIN nachrichten n ON n.id = b.nachricht_id"
+                    " JOIN unterhaltungen u ON u.id = n.unterhaltung_id JOIN konten k ON k.id = u.konto_id WHERE b.aussage_id = ?" + _FUER_CLAUDE + " ORDER BY n.id")
+        punkte, fehlen = [], 0
+        for a in self.db.execute("SELECT * FROM ueberblick_aussagen WHERE einordnung_id = ? ORDER BY reihe", (z["id"],)).fetchall():
+            belege = self.db.execute(sichtbar, (a["id"],)).fetchall()
+            if not belege or len(belege) != self.db.execute("SELECT COUNT(*) FROM ueberblick_belege WHERE aussage_id = ?", (a["id"],)).fetchone()[0]:
+                fehlen += 1
+                continue
+            punkte.append({"text": a["text"], "belege": [({"id": b[0], "unterhaltung": b[1], "zeit": b[2], "kanal": b[3]} if ausfuehrlich else b[0])
+                                                         for b in belege]})
+        return {"id": z["id"], "am": z["am"], "fehlen": fehlen, "punkte": punkte}
 
     # ---- „Eine Firma?“ (#655, Teil 4 von #639) ----------------------------------------------------------------------------------
     # Die feste Regel findet Firmenadressen mit mindestens zwei Personen und stellt nur die Frage; anlegen tut sie nichts. Claude legt
@@ -6398,7 +6458,7 @@ class Speicher:
                 # Was Claude aus diesen Nachrichten geschrieben hat, geht mit: Aussagen des Überblicks (samt leer gewordenem
                 # Überblick) und die Texte der Vorschläge; ein offener Vorschlag ohne Beleg fällt ganz weg.
                 db.executemany("DELETE FROM ueberblick_aussagen WHERE id = ?", [(a,) for a in aussagen])
-                db.execute("DELETE FROM einordnungen WHERE art = 'ueberblick' AND NOT EXISTS"
+                db.execute("DELETE FROM einordnungen WHERE art IN ('ueberblick', 'firma_lauf') AND NOT EXISTS"
                            " (SELECT 1 FROM ueberblick_aussagen WHERE einordnung_id = einordnungen.id)")
                 for v in vorschlaege:
                     db.execute("DELETE FROM vorschlaege WHERE id = ? AND stand = 'offen' AND NOT EXISTS"

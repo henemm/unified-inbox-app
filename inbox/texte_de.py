@@ -98,6 +98,7 @@ TEXTE = {
     "fehler.herausnahme_spaeter": "Danach wurde schon mehr aus dem Vorgang genommen. Rückgängig geht nur für das Letzte.",
     "fehler.zustand_geaendert": "Der Zustand hat sich inzwischen geändert. Rückgängig geht nicht mehr.",
     "fehler.beleg_unbekannt": "Einen der genannten Belege gibt es nicht.",
+    "fehler.beleg_firma": "Ein Beleg gehört nicht zu dieser Firma: Er muss aus einer Unterhaltung mit einem ihrer Ansprechpartner stammen.",
     "fehler.vorschlag_entschieden": "Über diesen Vorschlag ist schon entschieden.",
     "fehler.beurteilung_name": "Zwei Personen mit verschiedenen Namen beurteilt Claude nicht; das bleibt ein Vorschlag für den Betreiber.",
     "fehler.beurteilung_nummer": "Die Begründung nennt Nachrichtennummern; die Belege stehen schon als Verweise an der Karte. Bitte ohne Nummern.",
