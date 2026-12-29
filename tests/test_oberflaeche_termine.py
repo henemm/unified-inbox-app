@@ -82,7 +82,7 @@ async def test_vermutung_bestaetigen_und_verwerfen(dienst, monat, browser):
         assert t("web.herkunft.vermutet") in woher and f"„{BETREFF}“" in woher
         assert "Claude denkt: gehört zur Mail von Jonas Albrecht." in woher and "Beleg · Mail vom 5.11." in woher  # #50
         await s.get_by_role("link", name=t("web.termin.unterhaltung")).click()
-        await s.locator(".detail .faden").filter(has_text=BETREFF).wait_for()  # im Verlauf der Person (#380)
+        await s.locator(".detail .nachricht .betreff").filter(has_text=BETREFF).wait_for()  # im Verlauf der Person (#380)
         assert f"#/unterhaltung/{nummern['unterhaltung']}/nachricht/" in s.url  # #99: der Beleg führt an die Nachricht
         await s.go_back()
         await s.get_by_role("button", name=t("web.termin.ja")).click()
