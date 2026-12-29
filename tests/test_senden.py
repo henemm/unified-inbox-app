@@ -107,7 +107,8 @@ def test_kopfzeilen(speicher, konto, server):  # AC-3
     assert eintrag["message_id"] == eigene
 
 
-@pytest.mark.parametrize("betreff, erwartet", [("Termin", "Re: Termin"), ("RE: Termin", "RE: Termin"), ("re: Termin", "re: Termin")])
+@pytest.mark.parametrize("betreff, erwartet", [("Termin", "Re: Termin"), ("RE: Termin", "RE: Termin"), ("re: Termin", "re: Termin"),
+                                                  ("AW: Termin", "AW: Termin"), ("Aw: Termin", "Aw: Termin")])  # #626: kein „Re: AW:“
 def test_re_regel(speicher, konto, server, betreff, erwartet):  # AC-4
     nummer = aufnehmen(speicher, konto, rohmail(betreff=betreff))
     eintrag = antworten(speicher, server, nummer)
