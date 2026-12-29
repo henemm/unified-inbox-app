@@ -186,8 +186,21 @@ async def test_geraet_entziehen_nur_nach_rueckfrage_und_hinzufuegen_zeigt_den_co
     _, anmeldung = dienst
     async with seite(dienst, browser, angemeldet=True, pfad="/#/einstellungen/geraete") as s:
         await karte(s, "MacBook").wait_for()
+        await s.evaluate("""() => {
+            const z0 = performance.now(); window.__spur = [];
+            const name = (e) => (e.className || e.tagName || '') + '#' + (e.id || '');
+            new MutationObserver((ms) => { for (const m of ms) window.__spur.push(Math.round(performance.now() - z0) + ' mut ' + name(m.target) + ' +' + m.addedNodes.length + ' -' + m.removedNodes.length + ' ' + (m.attributeName || '')); })
+              .observe(document.getElementById('app'), { childList: true, subtree: true, attributes: true, attributeFilter: ['hidden'] });
+            document.addEventListener('click', (e) => window.__spur.push(Math.round(performance.now() - z0) + ' click ' + name(e.target) + ' ' + (e.target.textContent || '').slice(0, 20)), true);
+            window.__spur.push('start hash=' + location.hash + ' nav=' + performance.getEntriesByType('navigation').length);
+        }""")
         await karte(s, "MacBook").get_by_role("button", name=t("web.einstellungen.entziehen"), exact=True).click()
         frage = s.get_by_role("alertdialog")
+        try:
+            await frage.wait_for()
+        except Exception:
+            spur = await s.evaluate("() => window.__spur")
+            raise AssertionError("Rückfrage fehlt; Spur:\n" + "\n".join(spur) + "\nDiagnose:\n" + "\n".join(s.diagnose)) from None
         assert texte.text("de", "web.einstellungen.entziehen_frage", name="MacBook") == await frage.locator("p").inner_text()
         await frage.get_by_role("button", name=t("web.einstellungen.abbrechen")).click()
         assert sorted(g["name"] for g in anmeldung.geraete() if not g["entzogen"]) == ["MacBook", "Telefon Dachs"]
