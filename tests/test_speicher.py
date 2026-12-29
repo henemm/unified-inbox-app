@@ -666,7 +666,7 @@ def test_jede_lesende_methode_kennt_die_ausnahmen_fuer_claude():
                   "schreibzustand_loeschen", "schreibzustand_entfernen",
                   "mitteilung_anlass_setzen", "mitteilung_merker_setzen", "vorschlag_messung_ablegen", "claude_vorschlaege_aufraeumen", "bewertung_setzen",
                      "bewertung_versuch", "bewertung_lauf_vermerken", "bewertung_gelesen", "bewertung_verwerfen",
-                     "vorgang_anlegen", "vorgang_zuordnen", "vorgang_zuordnung_zurueck", "vorgang_zustand_setzen", "vorgang_zustand_waehlen", "vorgang_warten", "nachfassen_versuch", "vorgang_erledigt_fragen", "vorgang_erledigt_antwort", "extrakt_setzen", "akte_schreiben", "akte_leeren", "akte_aendern", "akte_zurueck", "vorschlag_uebernehmen", "vorschlag_verwerfen", "vorgang_geoeffnet", "punkt_schreiben", "punkt_aendern", "punkt_zurueck",
+                     "vorgang_anlegen", "vorgang_zuordnen", "vorgang_zuordnung_zurueck", "vorgang_ab_hier", "vorgang_herausnahme_zurueck", "vorgang_zustand_setzen", "vorgang_zustand_waehlen", "vorgang_warten", "nachfassen_versuch", "vorgang_erledigt_fragen", "vorgang_erledigt_antwort", "extrakt_setzen", "akte_schreiben", "akte_leeren", "akte_aendern", "akte_zurueck", "vorschlag_uebernehmen", "vorschlag_verwerfen", "vorgang_geoeffnet", "punkt_schreiben", "punkt_aendern", "punkt_zurueck",
                   "vorgang_umbenennen", "vorgaenge_zusammenlegen", "vorgang_vorschlagen", "vorgang_getrennt_lassen",
                   "geraeteprotokoll_ablegen", "geraeteprotokoll_aufraeumen", "hinweis_geben", "hinweis_zuruecknehmen", "hinweis_vormerken", "hinweis_lauf", "beurteilung_versuch",
                   "texte_ersetzen"}
