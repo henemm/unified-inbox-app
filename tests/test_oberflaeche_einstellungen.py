@@ -186,8 +186,22 @@ async def test_geraet_entziehen_nur_nach_rueckfrage_und_hinzufuegen_zeigt_den_co
     _, anmeldung = dienst
     async with seite(dienst, browser, angemeldet=True, pfad="/#/einstellungen/geraete") as s:
         await karte(s, "MacBook").wait_for()
+        # Spur für den seltenen Ausfall (#601): Die Rückfrage erscheint nach dem Klick nicht; wer sie wegzeichnet, zeigt die Spur.
+        await s.evaluate("""() => {
+            const z0 = performance.now(); window.__spur = [];
+            const ab = () => Math.round(performance.now() - z0);
+            new MutationObserver((ms) => { for (const m of ms) window.__spur.push(ab() + ' dom ' + (m.target.className || m.target.tagName) + ' +' + m.addedNodes.length + ' -' + m.removedNodes.length); })
+              .observe(document.getElementById('app'), { childList: true, subtree: true });
+            document.addEventListener('click', (e) => window.__spur.push(ab() + ' klick ' + (e.target.textContent || '').slice(0, 20)), true);
+        }""")
+        s.on("response", lambda r: s.diagnose.append(f"{r.status} {r.request.method} {r.url}") if "/api/" in r.url else None)
         await karte(s, "MacBook").get_by_role("button", name=t("web.einstellungen.entziehen"), exact=True).click()
         frage = s.get_by_role("alertdialog")
+        try:
+            await frage.wait_for(timeout=4000)
+        except Exception:
+            spur = await s.evaluate("() => ({ spur: window.__spur, hash: location.hash, karten: [...document.querySelectorAll('#app h2, #app .karte')].map((k) => k.className + ':' + k.textContent.slice(0, 30)) })")
+            raise AssertionError("Rückfrage fehlt (#601); Spur:\n" + "\n".join(spur["spur"]) + f"\nHash {spur['hash']}\nKarten {spur['karten']}\nAntworten/Meldungen:\n" + "\n".join(s.diagnose)) from None
         assert texte.text("de", "web.einstellungen.entziehen_frage", name="MacBook") == await frage.locator("p").inner_text()
         await frage.get_by_role("button", name=t("web.einstellungen.abbrechen")).click()
         assert sorted(g["name"] for g in anmeldung.geraete() if not g["entzogen"]) == ["MacBook", "Telefon Dachs"]
