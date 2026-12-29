@@ -3,6 +3,7 @@ entstand; der Eingangslauf ordnet den Gruß über den Auszug dem Vorgang aus dem
 nicht über `vorgang_zuordnen`). Der Betreiber sieht das in der Inbox-Zeile am Handy, nimmt die Nachricht heraus, und danach ist sie
 überall weg und kommt nach einem neuen Eingangslauf nicht wieder. Alle Daten sind erfunden."""
 import itertools
+import os
 from datetime import datetime, timedelta, timezone
 
 import pytest
@@ -14,6 +15,16 @@ from test_oberflaeche_eingang import ZEILEN, eingang, monat  # noqa: F401 – mo
 NAME = "Mietvertrag Gartenstraße 7"
 GRUSS = "Frohe Weihnachten euch allen und einen guten Rutsch!"
 _nr = itertools.count(1)
+
+
+def _bild(s, name, browser):
+    """Mit GEHOERT_BILDER (Ordner) legt der erste Browser Bilder der Schritte ab, als Beleg fürs Issue."""
+    ordner = os.environ.get("GEHOERT_BILDER")
+    return s.screenshot(path=os.path.join(ordner, name)) if ordner and browser == BROWSER[0] else _nichts()
+
+
+async def _nichts():
+    return None
 
 
 def _zeit(tage: int, stunde: int = 10) -> str:
@@ -45,7 +56,7 @@ def weihnachtsgruss(monat):
     gruss = chat_nachricht(speicher, konto, GRUSS, 4)
     speicher.extrakt_setzen(gruss, "Wünscht frohe Weihnachten.", vorgang=v)   # der Eingangslauf: „mit Vorgang, wenn sie klar dazugehören“
     speicher.akte_schreiben("vorgang", v, "**Stand:** Mietvertrag unterschrieben, Mira meldet sich zu Weihnachten.", mai + [gruss])
-    speicher.vorgang_punkt_schreiben(v, "vereinbart", "Unterschrift am Freitag", [mai[1], gruss])
+    speicher.punkt_schreiben(v, "vereinbart", "Unterschrift am Freitag", [mai[1], gruss])
     u = speicher.nachricht(gruss)["unterhaltung"]
     return speicher, v, u, mai, gruss
 
@@ -58,12 +69,15 @@ async def test_gehoert_nicht_dazu_vom_eintrag_aus_und_danach_ueberall_weg(dienst
         zeile = s.locator(ZEILEN).filter(has=s.locator(f'a[href="#/unterhaltung/{u}"]'))
         marke = zeile.locator(".hinweis[data-hinweis='vorgang']")
         await marke.wait_for()                                    # so sieht der Betreiber die falsche Zuordnung
+        await _bild(s, "1-eingang-vorher.png", browser)
         await marke.click()
         await s.wait_for_function("(h) => location.hash === h", arg=f"#/vorgaenge/{v}")
         leiste = s.locator('[data-abschnitt="zeitleiste"]')
         karte = leiste.locator(f'[data-id="{gruss}"]')
         await karte.wait_for()
-        await karte.locator(".text").first.tap() if browser != "firefox" else await karte.locator(".text").first.click()
+        await karte.locator(".text").first.click()
+        await karte.scroll_into_view_if_needed()
+        await _bild(s, "2-vorgang-gehoert-nicht-dazu.png", browser)
         await karte.get_by_role("button", name=t("web.vorgaenge.gehoert_nicht_dazu")).click()
         await s.wait_for_function("(id) => !document.querySelector(`[data-abschnitt=zeitleiste] [data-id=\"${id}\"]`)", arg=str(gruss))
         assert GRUSS not in await s.locator(".detail").inner_text()
@@ -72,6 +86,7 @@ async def test_gehoert_nicht_dazu_vom_eintrag_aus_und_danach_ueberall_weg(dienst
         await eingang(s)
         await zeile.wait_for()
         assert await zeile.locator(".hinweis[data-hinweis='vorgang']").count() == 0
+        await _bild(s, "3-eingang-nachher.png", browser)
         await s.goto(s.url.split("#")[0] + f"#/unterhaltung/{u}")    # und die Unterhaltung auch nicht
         await s.locator(f'.detail [data-id="{gruss}"]').wait_for()
         assert await s.locator(".detail .marke.vorgang").count() == 0
@@ -86,7 +101,7 @@ async def test_gehoert_nicht_dazu_vom_eintrag_aus_und_danach_ueberall_weg(dienst
     for versuch in (lambda: speicher.extrakt_setzen(gruss, "Wünscht frohe Weihnachten.", vorgang=v),
                     lambda: speicher.vorgang_zuordnen(v, gruss, [mai[0]], "Gleicher Chat."),
                     lambda: speicher.akte_schreiben("vorgang", v, "**Stand:** wieder mit Gruß.", mai + [gruss]),
-                    lambda: speicher.vorgang_punkt_schreiben(v, "offen", "Antwort auf den Gruß", [gruss])):
+                    lambda: speicher.punkt_schreiben(v, "offen", "Antwort auf den Gruß", [gruss])):
         with pytest.raises(Fehler) as f:
             versuch()
         assert f.value.code == "zuordnung_zurueckgenommen"
