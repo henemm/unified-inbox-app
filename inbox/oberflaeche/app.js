@@ -1788,6 +1788,16 @@ function seiteUnterhaltung(nummer, anNachricht = '') {
     .then(() => antwortenZeigen({ unt: daten, koepfe, verlauf, geladen: () => geladen, gesendet, springen, neu: neuZeichnen, platz: () => bewertung?.platz }))
     .catch(() => { fehler.fehler(t('web.fehler')); });
 
+  // Geöffnet (#591): der grüne Punkt in der Liste verschwindet; die Lesemarke liegt nur im Dienst, an der Quelle wird nichts als gelesen markiert.
+  function gelesenMerken() {
+    if (ohneNetz) return;
+    senden(`/api/unterhaltungen/${nummer}/geoeffnet`, {}).then(() => {
+      for (const id of new Set([String(nummer), ...(teile ? [...teile.keys()].map(String) : [])])) {
+        document.querySelector(`li[data-unterhaltung="${id}"] .neu-punkt`)?.remove();
+      }
+    }, () => {});
+  }
+
   async function verlaufLaden() {
     const { verlauf: v } = await holen(`/api/unterhaltungen/${nummer}/verlauf`);
     teile = v.person ? new Map(v.unterhaltungen.map((u) => [u.id, u])) : null;
@@ -1949,6 +1959,7 @@ function seiteUnterhaltung(nummer, anNachricht = '') {
         (b) => (b.unterhaltung === unt.id || teile?.has(b.unterhaltung) ? (springen(b.id), true) : false)));
       daten = unt;
       await ersteNachrichten();
+      gelesenMerken();
       await antworten();
       if (anNachricht) await springen(anNachricht);
     } catch {

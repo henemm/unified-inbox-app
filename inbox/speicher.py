@@ -78,6 +78,7 @@ AKTE_ARTEN = ("person", "vorgang")
 PUNKT_TEXT = 500  # Zeichen eines Punkts unter „Vereinbart“ oder „Offen“ am Vorgang (#423)
 PUNKT_ARTEN = ("vereinbart", "offen")
 PUNKTE_HOECHSTENS = 30  # so viele geltende Punkte trägt ein Vorgang
+UNTERHALTUNG_NEU_TAGE = 7  # „neu“ (grüner Punkt) einer nie geöffneten Unterhaltung: eingehende Nachrichten dieser letzten Tage (#591)
 VORGANG_NEU_TAGE = 7  # „neu“ in der Liste Vorgänge: eingehende Nachrichten dieser letzten Tage, solange der Vorgang nie geöffnet wurde (sonst ab der Lesemarke, #333)
 VORGANG_MINDEST_BELEGE = 2  # ohne ausdrücklichen Anlass braucht ein neuer Vorgang so viele verschiedene Nachrichten
 ANTWORT_BEANTWORTET = ("ja", "teilweise", "nein")
@@ -951,6 +952,11 @@ SCHEMA = (
     """
     ALTER TABLE akte_belege ADD COLUMN satz TEXT;
     """,
+    # Stufe 62 (#591, Umbau Design): Lesemarke je Unterhaltung = Zeitpunkt, an dem der Betreiber sie zuletzt geöffnet hat. Sie liegt nur hier,
+    # nie an den Quellen; der grüne Punkt am Datum steht, solange eine eingehende Nachricht danach kam.
+    """
+    ALTER TABLE unterhaltungen ADD COLUMN gelesen TEXT;
+    """,
 )
 ANSPRACHE_NACHRICHTEN = 20  # so viele eigene Nachrichten an eine Person zählen für Du oder Sie (die neuesten, #534)
 MITTEILUNG_ANLAESSE = ("nachricht", "wichtig", "vorgang", "nachfassen", "termin", "ueberblick", "quelle")  # je ein Schalter unter Setup (#27, #523)
@@ -1227,6 +1233,7 @@ class Speicher:
         self._punkte = len(SCHEMA) >= 54  # ohne Stufe 54 (nur in Tests mit verkürztem Schema) keine Punkte „Vereinbart“ und „Offen“ (#423)
         self._hinweise = len(SCHEMA) >= 47  # ohne Stufe 47 (nur in Tests mit verkürztem Schema) keine Hinweise an Claude (#353)
         self._hinweis = len(SCHEMA) >= 42  # ohne Stufe 42 (nur in Tests mit verkürztem Schema) kein Hinweis in der Bewertung (#309)
+        self._lesemarke_unterhaltung = len(SCHEMA) >= 62  # ohne Stufe 62 (verkürztes Schema in Tests) keine Lesemarke je Unterhaltung (#591)
         self._lesemarke = len(SCHEMA) >= 45  # ohne Stufe 45 (nur in Tests mit verkürztem Schema) keine Lesemarke der Vorgänge (#333)
         self._wissen = len(SCHEMA) >= 38  # ohne Stufe 38 (nur in Tests mit verkürztem Schema) weder Vorgang noch Auszug in der Anzeige (#310)
         self._akten_neu = len(SCHEMA) >= 40  # ohne Stufe 40 (nur in Tests mit verkürztem Schema) keine Akten bei Zusammenführung (#315)
@@ -6379,6 +6386,35 @@ class Speicher:
             return "rundschreiben"
         return "braucht_dich" if regeln.fehler_betreff(z["titel"]) and not self._abgehakt(z["id"]) else "nichts_zu_tun"
 
+    def _ungesehen(self, ids: list[int], jetzt: str) -> bool:
+        """Hat eine der Unterhaltungen (ein Verlauf, #382) eine eingehende Nachricht, die der Betreiber noch nicht gesehen hat (#591)?
+        Seit der Lesemarke; ohne Marke (nie geöffnet) zählen die letzten `UNTERHALTUNG_NEU_TAGE` Tage."""
+        if not self._lesemarke_unterhaltung:
+            return False
+        platz = ",".join("?" * len(ids))
+        marke, letzte = self.db.execute(
+            f"SELECT (SELECT MAX(gelesen) FROM unterhaltungen WHERE id IN ({platz})), (SELECT MAX(zeit) FROM nachrichten"
+            f" WHERE unterhaltung_id IN ({platz}) AND richtung = 'eingehend' AND zeit <= ?)", (*ids, *ids, jetzt)).fetchone()
+        if not letzte:
+            return False
+        grenze = (datetime.fromisoformat(jetzt.replace("Z", "+00:00")) - timedelta(days=UNTERHALTUNG_NEU_TAGE)).strftime("%Y-%m-%dT%H:%M:%SZ")
+        return letzte > marke if marke else letzte >= grenze
+
+    def unterhaltung_geoeffnet(self, unterhaltung_id: int, jetzt: str | None = None) -> dict:
+        """Der Betreiber hat die Unterhaltung geöffnet (#591): setzt die Lesemarke (im Verlauf einer Person die aller Unterhaltungen darin,
+        weil die Liste eine Zeile je Verlauf zeigt). Sie liegt nur im Speicher; an den Quellen wird nichts als gelesen markiert.
+        Unbekannt: `unbekannt`. Antwort: {id, gelesen}."""
+        zeile = self._unterhaltung_zeile(unterhaltung_id, False)
+        jetzt = jetzt or _jetzt()
+        try:
+            ids = [x["id"] for x in self._verlauf_zeilen(zeile["id"], False)[1]] if zeile["art"] == "direkt" else []
+        except Fehler:
+            ids = []
+        ids = sorted({zeile["id"], *ids})
+        with self._schreiben() as db:
+            db.execute(f"UPDATE unterhaltungen SET gelesen = ? WHERE id IN ({','.join('?' * len(ids))})", (jetzt, *ids))
+        return {"id": zeile["id"], "gelesen": jetzt}
+
     def _abgehakt(self, unterhaltung_id: int) -> bool:
         """Hat der Betreiber die letzte Nachricht dieser Unterhaltung mit Erledigt abgehakt? Eine neue Nachricht hebt es auf (#360)."""
         if not self._kann_haben("erledigt", unterhaltung_id):
@@ -6430,11 +6466,12 @@ class Speicher:
 
         def aus(z) -> dict:  # jede Zeile einmal: sie steht in „Neueste“, ihrer Gruppe und ihrem Bereich (#447)
             if z["id"] not in gebaut:
-                gebaut[z["id"]] = self._unterhaltung_aus(z, fuer_claude, jetzt)
+                ids = merk[z["id"]][1] if z["id"] in merk else [z["id"]]
+                gebaut[z["id"]] = self._unterhaltung_aus(z, fuer_claude, jetzt) | {"neu": not fuer_claude and self._ungesehen(ids, jetzt)}
             return gebaut[z["id"]]
 
         def abschnitt(name: str, bis: int | None = anzahl) -> list[dict]:
-            return [aus(z) | {"wartet_auf_dich": name == "wartet", "neu": name == "persoenlich_neu"} for z in teile[name][:bis]]
+            return [aus(z) | {"wartet_auf_dich": name == "wartet"} for z in teile[name][:bis]]
 
         braucht_dich = abschnitt("braucht_dich", None)  # Fehler bleiben sichtbar: nie gekürzt
         ordnung = self._ordnung(teile, anzahl, fuer_claude, aus)
@@ -6484,7 +6521,7 @@ class Speicher:
         alle = sorted(((z, b, name, w, ziel, wb) for ziel, es in gruppen.items() if ziel != "sammel" for z, b, name, w, wb in es),
                       key=lambda e: (e[0]["letzte_zeit"], e[0]["id"]), reverse=True)
         ergebnis["neueste"] = {"zahl": len(alle), "unterhaltungen": [
-            aus(z) | {"wartet_auf_dich": name == "wartet", "neu": name == "persoenlich_neu"}
+            aus(z) | {"wartet_auf_dich": name == "wartet"}
             | ({} if fuer_claude else {"einordnung": "sammel_claude" if wb or (b and b["einschaetzung"] == "rundschreiben") else "meldung" if b and b["einschaetzung"].startswith("meldung") else ziel,
                                        "wichtig_claude": bool(b and b["wichtig"])})
             for z, b, name, _, ziel, wb in alle[:anzahl]]}
@@ -6493,7 +6530,7 @@ class Speicher:
             eintraege.sort(key=lambda e: not e[3])  # wichtige zuerst, sonst die Zeitfolge (stabil)
             sichtbar = eintraege[:anzahl]  # auch die Meldungen werden wie die anderen Gruppen gekürzt (#357)
             ergebnis[ziel] = {"zahl": len(eintraege), "unterhaltungen": [
-                aus(z) | {"wartet_auf_dich": name == "wartet", "neu": name == "persoenlich_neu"}
+                aus(z) | {"wartet_auf_dich": name == "wartet"}
                 | ({"werbung_claude": True} if wb else {}) for z, _, name, _, wb in sichtbar]}
             if ziel in ("zur_kenntnis", "sammel"):
                 ergebnis[ziel] |= {"beispiele": [b["kurzfassung"] for _, b, *_ in eintraege if b][:2],
