@@ -664,6 +664,10 @@ a.unterhaltung-link { display: inline-flex; align-items: center; min-height: 44p
 .karte.zusammen .kopf { margin: 0 0 4px; }
 .karte.zusammen.claude .kopf b::before { content: "✦ "; color: var(--ac); }
 .karte.zusammen .knoepfe .knopf { flex: 0 1 auto; }
+/* „Eine Firma?“ und „Firma angelegt“ in Zuordnungen (#655) */
+.firma-angelegt .kopf a { color: inherit; text-decoration: none; }
+.firma-fragen .bezug-wahl { display: flex; align-items: center; gap: 8px; }
+.firma-fragen .bezug-wahl select { font: inherit; padding: 4px 8px; border-radius: 8px; }
 .zusammengefuehrt .marke { color: #1F6F5B; background: #E3EFEA; vertical-align: 1px; }
 @media (prefers-color-scheme: dark) { .zusammengefuehrt .marke { color: #9FD8C4; background: #17352C; } }
 .kartenkopf { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
