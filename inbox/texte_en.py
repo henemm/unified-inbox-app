@@ -1127,6 +1127,7 @@ TEXTE = {
     "web.stuetzt.aelter": "Show {n} older",
     "web.stuetzt.zuordnung": "Belongs to this case because: {grund}",
     "web.stuetzt.original": "Original",
+    "web.stuetzt.fasst": "Claude summarises:",
     "web.stuetzt.zurueck": "‹ Evidence",
     "web.stuetzt.oeffnen": "Open in the conversation",
     "web.protokoll.aelter": "Show older",

@@ -23,6 +23,13 @@ HUELLE_PFADE = ("inbox/oberflaeche/", "inbox/seiten.py")
 DATEI = "inbox/aenderungen.py"
 
 EINTRAEGE = (
+    {"nr": 26, "datum": "2026-12-29",
+     "de": {"satz": "Bei jedem Beleg steht, was Claude daraus gelesen hat.",
+            "punkte": ["Unter Absender und Zeit steht ein kurzer Satz von Claude, zum Beispiel „Sie sagt den Termin zu.“.",
+                       "Im Original steht derselbe Satz als „Claude fasst zusammen: …“. Wo Claude keinen geschrieben hat, bleibt die Stelle leer."]},
+     "en": {"satz": "Each source shows what Claude read from it.",
+            "punkte": ["Below sender and time there is a short sentence from Claude, for example “She confirms the appointment.”.",
+                       "The original shows the same sentence as “Claude summarises: …”. Where Claude wrote none, the place stays empty."]}},
     {"nr": 25, "datum": "2026-12-29",
      "de": {"satz": "„Vereinbart“ und „Offen“ sind aufgeräumt.",
             "punkte": ["Unter jedem Eintrag steht nur noch „N Belege“ und ⋯; ein Tipp auf die Belege öffnet die Nachrichten dahinter.",
