@@ -257,19 +257,31 @@ async def test_verschieden_liste_zugeklappt_und_doch_dieselbe(dienst, monat, bro
     speicher.vorschlag_beurteilen(ida["id"], "verschieden", "Zwei Menschen, nur der Familienname gleicht sich.", [])
     assert speicher.vorschlaege(stand="verschieden")
     async with seite(dienst, browser, angemeldet=True, pfad="/#/personen") as s:
-        liste = s.locator("section.verschieden")
-        zu = liste.get_by_role("button", name=texte.text("de", "web.personen.verschieden", n=1) + " " + t("web.personen.anzeigen"))
-        await zu.wait_for()
-        assert await liste.locator(".karte").count() == 0  # zugeklappt: keine Karte, und der Betreiber wird nicht gefragt
-        assert await s.locator(".vorschlaege .karte", has_text="Ida Sommer").count() == 0
-        await zu.click()
-        karte = liste.locator(".karte")
-        await karte.get_by_text("Zwei Menschen, nur der Familienname gleicht sich.").wait_for()
-        assert await karte.get_by_role("button", name=t("web.personen.nein")).count() == 0
-        verstoesse = [(v["id"], v["help"]) for v in (await axe_modul.Axe().run(s)).response["violations"]]
-        assert not verstoesse, verstoesse
-        await karte.get_by_role("button", name=t("web.personen.doch")).click()
-        await s.wait_for_function("() => !document.querySelector('section.verschieden .karte')")
+        # Spur für den seltenen Ausfall (#611): Schlägt ein Schritt fehl, zeigt der Fehler Zustand, Änderungen und Antworten der Seite.
+        await s.evaluate("""() => {
+            const z0 = performance.now(); window.__spur = [];
+            new MutationObserver((ms) => { for (const m of ms) window.__spur.push(Math.round(performance.now() - z0) + ' dom ' + (m.target.className || m.target.tagName) + ' +' + m.addedNodes.length + ' -' + m.removedNodes.length); })
+              .observe(document.getElementById('app'), { childList: true, subtree: true });
+            document.addEventListener('click', (e) => window.__spur.push(Math.round(performance.now() - z0) + ' klick ' + (e.target.textContent || '').slice(0, 20)), true);
+        }""")
+        s.on("response", lambda r: s.diagnose.append(f"{r.status} {r.request.method} {r.url}") if "/api/" in r.url else None)
+        try:
+            liste = s.locator("section.verschieden")
+            zu = liste.get_by_role("button", name=texte.text("de", "web.personen.verschieden", n=1) + " " + t("web.personen.anzeigen"))
+            await zu.wait_for()
+            assert await liste.locator(".karte").count() == 0  # zugeklappt: keine Karte, und der Betreiber wird nicht gefragt
+            assert await s.locator(".vorschlaege .karte", has_text="Ida Sommer").count() == 0
+            await zu.click()
+            karte = liste.locator(".karte")
+            await karte.get_by_text("Zwei Menschen, nur der Familienname gleicht sich.").wait_for()
+            assert await karte.get_by_role("button", name=t("web.personen.nein")).count() == 0
+            verstoesse = [(v["id"], v["help"]) for v in (await axe_modul.Axe().run(s)).response["violations"]]
+            assert not verstoesse, verstoesse
+            await karte.get_by_role("button", name=t("web.personen.doch")).click()
+            await s.wait_for_function("() => !document.querySelector('section.verschieden .karte')")
+        except Exception as fehler:
+            spur = await s.evaluate("() => ({ spur: window.__spur, hash: location.hash, liste: (document.querySelector('section.verschieden') || {}).outerHTML, vorschlaege: document.querySelectorAll('.vorschlaege .karte').length })")
+            raise AssertionError(f"{type(fehler).__name__}: {fehler} (#611); Spur:\n" + "\n".join(spur["spur"]) + f"\nHash {spur['hash']}\nKarten oben {spur['vorschlaege']}\nListe {spur['liste']}\nAntworten:\n" + "\n".join(s.diagnose)) from fehler
     assert not speicher.vorschlaege(stand="verschieden")
     assert len({p["id"] for p in speicher.personen_liste() if p["name"] in ("Ida Sommer", "Wolfgang Sommer")}) == 1
 
