@@ -20,6 +20,12 @@ def abschnitt(s):
     return s.locator('[data-abschnitt="akte"]')
 
 
+async def menue(s, schluessel):
+    """Öffnet das ⋯ am Fuß der Akte und tippt den Eintrag (#638)."""
+    await abschnitt(s).locator(".stand-fuss details.mehr > summary").click()
+    await abschnitt(s).locator(".stand-fuss details.mehr button", has_text=t(schluessel).split("{n}")[0].strip()).first.click()
+
+
 @pytest.mark.parametrize("browser", BROWSER)
 async def test_akte_zeigt_karten_marken_und_auszuege(dienst, monat, browser):
     speicher, _ = monat
@@ -30,7 +36,8 @@ async def test_akte_zeigt_karten_marken_und_auszuege(dienst, monat, browser):
         for teil in ("Wer ist das", "Inhaber der Musterfirma", "Offen zwischen euch", "Du bist dran:", "Er ist dran:", "Büroumzug",
                      t("web.akte.letzte"), "Der Umzug ist für März geplant.", t("web.akte.pflege")):
             assert teil in text, teil
-        assert await abschnitt(s).locator("a.verweis").count() >= 2  # Beleg je Aussage mit Nachrichtennummer und im Fuß
+        assert await abschnitt(s).locator(".akte-text a").count() == 0  # keine einzelnen Beleg-Links mehr (#638)
+        assert await abschnitt(s).locator(".stand-fuss button.stand-belege").count() == 1  # dafür „N Belege“
         assert "<script>" in text and await s.evaluate("() => window.boese === undefined")  # fremder Text bleibt Text
         assert "[" not in await abschnitt(s).locator(".akte-text").inner_text()  # die Nummern sind Verweise geworden
         # Spalte „Letzte Kontakte“ läuft normal breit (nicht schmal umbrochen wie im Entwurfsbild)
@@ -69,7 +76,7 @@ async def test_aendern_speichert_fassung_des_betreibers_und_claude_schlaegt_nur_
     async with seite(dienst, browser, RECHNER, angemeldet=True, pfad=f"/#/personen/{p}") as s:
         await abschnitt(s).wait_for()
         assert await abschnitt(s).get_by_role("button", name=t("web.akte.stimmt_nicht")).count() == 0  # erste Fassung: nichts zurückzunehmen
-        await abschnitt(s).get_by_role("button", name=t("web.akte.aendern")).click()
+        await menue(s, "web.akte.aendern")
         await abschnitt(s).locator("textarea").fill("Meine Fassung.\nDuzt mich.")
         await abschnitt(s).get_by_role("button", name=t("web.akte.speichern")).click()
         await abschnitt(s).locator(".marke", has_text=t("web.akte.deine_fassung")).wait_for()
@@ -81,10 +88,11 @@ async def test_aendern_speichert_fassung_des_betreibers_und_claude_schlaegt_nur_
         await karte.wait_for()
         assert "Angebot ist eingegangen." in await karte.inner_text() and "Fassung 2" in await karte.inner_text()
         assert "Angebot ist eingegangen." not in await abschnitt(s).locator(".akte-text").inner_text()
+        await menue(s, "web.akte.fruehere")
         fassungen = await abschnitt(s).locator('[data-abschnitt="fassungen"]').inner_text()
         assert "Fassung 2" in fassungen and "Fassung 1" in fassungen and "Claude" in fassungen and t("web.akte.gilt") in fassungen
         await karte.get_by_role("button", name=t("web.akte.uebernehmen")).click()
-        await abschnitt(s).locator('[data-abschnitt="fassungen"]', has_text="Fassung 3").wait_for()
+        await abschnitt(s).locator('[data-abschnitt="fassungen"]', has_text="Fassung 3").wait_for(state="attached")
         assert await abschnitt(s).locator('[data-abschnitt="vorschlag"]').count() == 0
         assert "Angebot ist eingegangen." in await abschnitt(s).locator(".akte-text").inner_text()
 
@@ -97,8 +105,8 @@ async def test_stimmt_nicht_geht_zurueck_und_verwerfen_laesst_die_fassung(dienst
     async with seite(dienst, browser, RECHNER, angemeldet=True, pfad=f"/#/personen/{p}") as s:
         await abschnitt(s).wait_for()
         assert "falsche Behauptung" in await abschnitt(s).locator(".akte-text").inner_text()
-        await abschnitt(s).get_by_role("button", name=t("web.akte.stimmt_nicht")).click()
-        await abschnitt(s).locator('[data-abschnitt="fassungen"]', has_text="Fassung 3").wait_for()
+        await menue(s, "web.akte.stimmt_nicht")
+        await abschnitt(s).locator('[data-abschnitt="fassungen"]', has_text="Fassung 3").wait_for(state="attached")
         text = await abschnitt(s).locator(".akte-text").inner_text()
         assert "Inhaber der Musterfirma" in text and "falsche Behauptung" not in text
         # eigene Fassung, Vorschlag verwerfen
@@ -107,5 +115,6 @@ async def test_stimmt_nicht_geht_zurueck_und_verwerfen_laesst_die_fassung(dienst
         await s.reload()
         await abschnitt(s).locator('[data-abschnitt="vorschlag"]').get_by_role("button", name=t("web.akte.verwerfen")).click()
         await abschnitt(s).locator('[data-abschnitt="vorschlag"]').wait_for(state="detached")
+        await menue(s, "web.akte.fruehere")
         assert "Fassung 4" in await abschnitt(s).locator('[data-abschnitt="fassungen"]').inner_text()
         assert "Noch etwas." not in await abschnitt(s).locator(".akte-text").inner_text()

@@ -352,6 +352,12 @@ async def einordnung_verwerfen(anfrage: web.Request) -> web.Response:
     return _antwort({"ok": True})
 
 
+async def einordnung_wiederherstellen(anfrage: web.Request) -> web.Response:
+    """„Rückgängig“ nach „Stimmt nicht“ an einem Eintrag von Claude (#638)."""
+    anfrage.app[SPEICHER].einordnung_wiederherstellen(_nummer(anfrage))
+    return _antwort({"ok": True})
+
+
 async def bewertung_verwerfen(anfrage: web.Request) -> web.Response:
     anfrage.app[SPEICHER].bewertung_verwerfen(_nummer(anfrage))
     return _antwort({"ok": True})
@@ -872,6 +878,14 @@ async def person_akte_zurueck(anfrage: web.Request) -> web.Response:
     daten = await _koerper(anfrage, {"fassung"})
     art, seite = _akte_art(anfrage)
     anfrage.app[SPEICHER].akte_zurueck(art, _nummer(anfrage), daten.get("fassung"))
+    return _antwort({"vorgang": seite(_nummer(anfrage))} if art == "vorgang" else seite(_nummer(anfrage)))
+
+
+async def person_akte_zurueck_aufheben(anfrage: web.Request) -> web.Response:
+    """„Rückgängig“ nach „Stimmt nicht“ an der Akte: der abgelehnte Text gilt wieder (#638)."""
+    daten = await _koerper(anfrage, {"fassung"})
+    art, seite = _akte_art(anfrage)
+    anfrage.app[SPEICHER].akte_zurueck_aufheben(art, _nummer(anfrage), daten.get("fassung"))
     return _antwort({"vorgang": seite(_nummer(anfrage))} if art == "vorgang" else seite(_nummer(anfrage)))
 
 
@@ -1520,6 +1534,7 @@ def app_bauen(einstellungen: Einstellungen, speicher: Speicher | None = None, ve
     app.router.add_post("/api/herkunft/{id}/bestaetigen", herkunft_bestaetigen, expect_handler=_erwartung)
     app.router.add_post("/api/herkunft/{id}/verwerfen", herkunft_verwerfen, expect_handler=_erwartung)
     app.router.add_post("/api/einordnungen/{id}/verwerfen", einordnung_verwerfen, expect_handler=_erwartung)
+    app.router.add_post("/api/einordnungen/{id}/wiederherstellen", einordnung_wiederherstellen, expect_handler=_erwartung)
     app.router.add_post("/api/bewertungen/{id}/verwerfen", bewertung_verwerfen, expect_handler=_erwartung)
     app.router.add_post("/api/nachrichten/{id}/antwort", antwort_senden, expect_handler=_erwartung)
     app.router.add_get("/api/nachrichten/{id}/entwuerfe", entwuerfe_liste, expect_handler=_erwartung)
@@ -1527,13 +1542,13 @@ def app_bauen(einstellungen: Einstellungen, speicher: Speicher | None = None, ve
                           ("/api/entwuerfe/{id}/verwerfen", entwurf_verwerfen), ("/api/entwuerfe/{id}/senden", entwurf_senden)):
         app.router.add_post(pfad, handler, expect_handler=_erwartung)
     for pfad, handler in (("/api/vorschlaege/{id}/annehmen", vorschlag_annehmen), ("/api/vorschlaege/{id}/verwerfen", vorschlag_verwerfen),
-                          ("/api/personen/{id}/aendern", person_aendern), ("/api/personen/{id}/notiz", person_notiz), ("/api/personen/{id}/woher", person_woher), ("/api/personen/{id}/hinweis", person_hinweis), ("/api/personen/{id}/akte/aendern", person_akte_aendern), ("/api/personen/{id}/akte/zurueck", person_akte_zurueck), ("/api/personen/{id}/akte/vorschlaege/{vorschlag}/uebernehmen", akte_vorschlag_entscheiden), ("/api/personen/{id}/akte/vorschlaege/{vorschlag}/verwerfen", akte_vorschlag_entscheiden), ("/api/hinweise/{id}/zurueck", hinweis_zurueck), ("/api/zusagen/{id}/erledigt", zusage_abhaken), ("/api/personen/{id}/trennen", person_trennen), ("/api/personen/{id}/trennen/zurueck", person_trennen_zurueck), ("/api/zusammenfuehrungen/{id}/zuruecknehmen", zusammenfuehrung_zuruecknehmen), ("/api/personen/{id}/vergessen", person_vergessen),
+                          ("/api/personen/{id}/aendern", person_aendern), ("/api/personen/{id}/notiz", person_notiz), ("/api/personen/{id}/woher", person_woher), ("/api/personen/{id}/hinweis", person_hinweis), ("/api/personen/{id}/akte/aendern", person_akte_aendern), ("/api/personen/{id}/akte/zurueck", person_akte_zurueck), ("/api/personen/{id}/akte/zurueck/aufheben", person_akte_zurueck_aufheben), ("/api/personen/{id}/akte/vorschlaege/{vorschlag}/uebernehmen", akte_vorschlag_entscheiden), ("/api/personen/{id}/akte/vorschlaege/{vorschlag}/verwerfen", akte_vorschlag_entscheiden), ("/api/hinweise/{id}/zurueck", hinweis_zurueck), ("/api/zusagen/{id}/erledigt", zusage_abhaken), ("/api/personen/{id}/trennen", person_trennen), ("/api/personen/{id}/trennen/zurueck", person_trennen_zurueck), ("/api/zusammenfuehrungen/{id}/zuruecknehmen", zusammenfuehrung_zuruecknehmen), ("/api/personen/{id}/vergessen", person_vergessen),
                           ("/api/personen/{id}/linkedin/passt", linkedin_passt), ("/api/personen/{id}/linkedin/falsch", linkedin_falsch),
                           ("/api/personen/{id}/nachschlagen", nachschlagen_anstossen), ("/api/personen/{id}/nachschlagen/passt", nachschlagen_passt),
                           ("/api/personen/{id}/nachschlagen/falsch", nachschlagen_falsch),
                           ("/api/stil/aendern", stil_aendern), ("/api/stil/zuruecksetzen", stil_zuruecksetzen),
                           ("/api/personen/{id}/stil/aendern", stil_aendern), ("/api/personen/{id}/stil/zuruecksetzen", stil_zuruecksetzen),
-                          ("/api/unterhaltungen/{id}/wartend", unterhaltung_wartend), ("/api/vorgaenge/{id}/geoeffnet", vorgang_geoeffnet), ("/api/unterhaltungen/{id}/geoeffnet", unterhaltung_geoeffnet), ("/api/vorgaenge/{id}/akte/aendern", person_akte_aendern), ("/api/vorgaenge/{id}/akte/zurueck", person_akte_zurueck), ("/api/vorgaenge/{id}/akte/vorschlaege/{vorschlag}/uebernehmen", akte_vorschlag_entscheiden), ("/api/vorgaenge/{id}/akte/vorschlaege/{vorschlag}/verwerfen", akte_vorschlag_entscheiden), ("/api/vorgaenge/{id}/punkte/{punkt}/aendern", vorgang_punkt_aendern), ("/api/vorgaenge/{id}/punkte/{punkt}/zurueck", vorgang_punkt_zurueck), ("/api/vorgaenge/{id}/umbenennen", vorgang_umbenennen),
+                          ("/api/unterhaltungen/{id}/wartend", unterhaltung_wartend), ("/api/vorgaenge/{id}/geoeffnet", vorgang_geoeffnet), ("/api/unterhaltungen/{id}/geoeffnet", unterhaltung_geoeffnet), ("/api/vorgaenge/{id}/akte/aendern", person_akte_aendern), ("/api/vorgaenge/{id}/akte/zurueck", person_akte_zurueck), ("/api/vorgaenge/{id}/akte/zurueck/aufheben", person_akte_zurueck_aufheben), ("/api/vorgaenge/{id}/akte/vorschlaege/{vorschlag}/uebernehmen", akte_vorschlag_entscheiden), ("/api/vorgaenge/{id}/akte/vorschlaege/{vorschlag}/verwerfen", akte_vorschlag_entscheiden), ("/api/vorgaenge/{id}/punkte/{punkt}/aendern", vorgang_punkt_aendern), ("/api/vorgaenge/{id}/punkte/{punkt}/zurueck", vorgang_punkt_zurueck), ("/api/vorgaenge/{id}/umbenennen", vorgang_umbenennen),
                           ("/api/vorgaenge/{id}/zusammenlegen", vorgang_zusammenlegen), ("/api/vorgaenge/{id}/zustand", vorgang_zustand), ("/api/vorgaenge/{id}/warten", vorgang_warten), ("/api/vorgaenge/{id}/frage", vorgang_frage), ("/api/vorgaenge/{id}/erledigt", vorgang_erledigt_antwort), ("/api/vorgaenge/{id}/nachrichten/{nachricht}/zurueck", vorgang_zuordnung_zurueck), ("/api/vorgaenge/{id}/nachrichten/{nachricht}/ab-hier", vorgang_ab_hier), ("/api/vorgaenge/herausnahmen/{id}/zurueck", vorgang_herausnahme_zurueck), ("/api/vorgaenge/vorschlaege/{id}/getrennt", vorgang_getrennt_lassen),
                           ("/api/unterhaltungen/{id}/erledigt", unterhaltung_erledigt),
                           ("/api/absender/persoenlich", absender_persoenlich), ("/api/gruppen/{id}/waehlen", gruppe_waehlen), ("/api/konten/{id}/aendern", konto_aendern), ("/api/zugaenge/{id}/widerrufen", zugang_widerrufen),

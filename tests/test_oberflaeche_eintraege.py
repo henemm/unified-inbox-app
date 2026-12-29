@@ -32,6 +32,24 @@ def eintrag(s, nummer):
     return s.locator(f'[data-eintrag="{nummer}"]')
 
 
+def stimmt_nicht(zeile):
+    """Der Menüpunkt „Stimmt nicht · …“ hinter dem ⋯ an der Seite der Person (#638)."""
+    return zeile.locator("details.mehr button", has_text=t("web.eintrag.stimmt_nicht"))
+
+
+async def stimmt_nicht_tippen(zeile, tastatur=None):
+    """Öffnet das ⋯ und tippt „Stimmt nicht“; mit `tastatur` (die Seite) per Enter statt Klick."""
+    summary = zeile.locator("details.mehr > summary")
+    if tastatur:
+        await summary.focus()
+        await tastatur.keyboard.press("Enter")
+        await stimmt_nicht(zeile).focus()
+        await tastatur.keyboard.press("Enter")
+    else:
+        await summary.click()
+        await stimmt_nicht(zeile).click()
+
+
 @pytest.fixture
 def monat(speicher):
     tag = date.today() - timedelta(days=27)
@@ -93,12 +111,11 @@ async def test_person_zeigt_eintraege_von_claude_und_eigenes_unterscheidbar(dien
         # Jeder Eintrag von Claude: sichtbar und im Zugänglichkeitsbaum „von Claude“, Nachricht als Verweis zur Unterhaltung
         for art in ("notiz", "merkmal", "zusage", "zusammenfassung"):
             zeile = eintrag(s, w["e"][art])
-            assert t(VON_CLAUDE) in await zeile.inner_text(), art
+            assert "✦ Claude · " in await zeile.inner_text(), art
             assert t(VON_CLAUDE) in (await zeile.get_attribute("aria-label") or ""), art
-            await zeile.get_by_role("button", name=t("web.eintrag.stimmt_nicht")).wait_for()
-            verweis = zeile.get_by_role("link", name=vor("web.eintrag.nachricht"))
-            assert await verweis.count() == 1, art
-            assert await verweis.get_attribute("href") == f"#/unterhaltung/{w['u']}", art
+            await zeile.locator("details.mehr > summary").wait_for()
+            assert await zeile.get_by_role("link").count() == 0, art  # keine einzelnen Nachricht-Links mehr (#638)
+            await zeile.locator("button.stand-belege", has_text=t("web.vorgaenge.belege_eins")).wait_for()
         assert await notiz.locator(f'[data-eintrag="{w["e"]["notiz"]}"]').count() == 1
         assert "Plant das Hoffest mit." in await eintrag(s, w["e"]["notiz"]).inner_text()
         # Merkmale: eigenes als Marke ohne Kennzeichnung, das von Claude mit „von Claude“
@@ -118,7 +135,7 @@ async def test_person_zeigt_eintraege_von_claude_und_eigenes_unterscheidbar(dien
         # Zusammenfassung: Nachrichten als Verweise statt der bloßen Zahl
         zus = eintrag(s, w["e"]["zusammenfassung"])
         assert await abschnitt(s, "zusammenfassung").locator(f'[data-eintrag="{w["e"]["zusammenfassung"]}"]').count() == 1
-        assert await zus.get_by_role("link").count() == 1  # Verweis statt der bloßen Zahl
+        assert await zus.locator("button.stand-belege").count() == 1  # „N Belege“ statt der bloßen Zahl (#638)
 
 
 @pytest.mark.parametrize("browser", BROWSER)
@@ -169,12 +186,7 @@ async def test_stimmt_nicht_entfernt_genau_den_eintrag_dauerhaft(dienst, welt, b
     async with seite(dienst, browser, HANDY, angemeldet=True, pfad=f"/#/personen/{w['ida']}") as s:
         await eintrag(s, w["e"]["notiz"]).wait_for()
         for i, art in enumerate(arten):
-            knopf = eintrag(s, w["e"][art]).get_by_role("button", name=t("web.eintrag.stimmt_nicht"))
-            if i % 2:
-                await knopf.focus()
-                await s.keyboard.press("Enter")  # per Tastatur
-            else:
-                await knopf.click()
+            await stimmt_nicht_tippen(eintrag(s, w["e"][art]), s if i % 2 else None)  # ungerade per Tastatur
             await eintrag(s, w["e"][art]).wait_for(state="detached")
             for rest in arten[i + 1:]:
                 assert await eintrag(s, w["e"][rest]).count() == 1, (art, rest)
@@ -205,10 +217,10 @@ async def test_stimmt_nicht_bei_dienstfehler_bleibt_mit_meldung(dienst, welt, br
     w = welt
     async with seite(dienst, browser, RECHNER, angemeldet=True, pfad=f"/#/personen/{w['ida']}", worker=False) as s:
         await s.route("**/api/einordnungen/*/verwerfen", lambda r: r.fulfill(status=500, content_type="application/json", body="{}"))
-        await eintrag(s, w["e"]["notiz"]).get_by_role("button", name=t("web.eintrag.stimmt_nicht")).click()
+        await stimmt_nicht_tippen(eintrag(s, w["e"]["notiz"]))
         await s.get_by_role("alert").filter(has_text=t("web.fehler")).first.wait_for()
         assert await eintrag(s, w["e"]["notiz"]).count() == 1
-        await eintrag(s, w["e"]["notiz"]).get_by_role("button", name=t("web.eintrag.stimmt_nicht")).wait_for()
+        await eintrag(s, w["e"]["notiz"]).locator("details.mehr > summary").wait_for()
     assert stand(w["speicher"], w["e"]["notiz"]) == "gilt"
 
 
@@ -229,9 +241,7 @@ async def test_nach_stimmt_nicht_bleibt_kein_leerer_abschnitt_und_der_fokus_sinn
     zusammenfassung = speicher.einordnung_setzen("zusammenfassung", {"person": ida}, "", "Organisiert gern.", n[:1])["id"]
 
     async def weg(nummer):
-        knopf = eintrag(s, nummer).get_by_role("button", name=t("web.eintrag.stimmt_nicht"))
-        await knopf.focus()
-        await s.keyboard.press("Enter")
+        await stimmt_nicht_tippen(eintrag(s, nummer), s)
         await eintrag(s, nummer).wait_for(state="detached")
 
     async with seite(dienst, browser, RECHNER, angemeldet=True, pfad=f"/#/personen/{ida}") as s:
@@ -371,7 +381,8 @@ async def test_zusagen_voll_erscheint_als_meldung_an_der_zeile(dienst, welt, bro
 
 def test_texte_stehen_in_beiden_katalogen():  # AC-7
     erwartet = {"von_claude", "von_dir", "stimmt_nicht", "notiz", "notiz_bearbeiten", "nachricht", "hinweis", "zusagen",
-                "von_mir", "an_mich", "bis", "erledigt", "wieder_oeffnen", "speichern", "abbrechen"}
+                "von_mir", "an_mich", "bis", "erledigt", "wieder_oeffnen", "speichern", "abbrechen",
+                "entfernt", *("stimmt_nicht_folge." + a for a in ("woher", "zusammenfassung", "merkmal", "zusage", "notiz"))}  # #638
     de = {k for k in texte.KATALOGE["de"] if k.startswith("web.eintrag.")}
     en = {k for k in texte.KATALOGE["en"] if k.startswith("web.eintrag.")}
     assert de == en == {"web.eintrag." + k for k in erwartet}

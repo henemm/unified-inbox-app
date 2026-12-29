@@ -1547,7 +1547,7 @@ class Speicher:
         return {**self._person_aus(z, fuer_claude), **({} if fuer_claude else {"sofort_melden": z["sofort_melden"] is not None}),
                 "kontakt": {"erster": min(zeiten) if zeiten else None, "letzter": max(zeiten) if zeiten else None,
                             "kanaele": kanaele, "unterhaltungen": anzahl},
-                "woher": self._woher(nummer, fuer_claude),
+                "woher": self._mit_verweisen([self._woher(nummer, fuer_claude)], fuer_claude)[0],
                 "offen": {welche: sum(1 for _ in self._offen_zeilen(welche, nummer, jetzt, None, fuer_claude))
                           for welche in ("wartet_auf_mich", "ich_warte")},
                 "zusammengefuehrt": [] if fuer_claude else [{"id": m["id"], "am": m["am"], "person": {"id": m["person_id"], "name": m["name"]},
@@ -1555,8 +1555,15 @@ class Speicher:
                                                              "belege": self._zusammenfuehrung_belege(m["id"])} for m in aufgegangen],
                 "vorschlaege": len(self.vorschlaege(person=nummer, fuer_claude=fuer_claude, nur_beurteilte=True)),
                 "linkedin": self._linkedin(z, fuer_claude), **self._nachgeschlagen(z, fuer_claude),
-                **({} if fuer_claude else {"eintraege": self.eintraege(person=nummer),
-                                           "zusammenfassungen": self._zusammenfassungen(nummer), "hinweis": self._hinweis_zu(nummer)})}
+                **({} if fuer_claude else {"eintraege": self._mit_verweisen(self.eintraege(person=nummer)),
+                                           "zusammenfassungen": self._mit_verweisen(self._zusammenfassungen(nummer)), "hinweis": self._hinweis_zu(nummer)})}
+
+    def _mit_verweisen(self, liste: list[dict], fuer_claude: bool = False) -> list[dict]:
+        """Für das Blatt „Worauf sich … stützt“ (#638): jeder Eintrag von Claude an der Seite der Person trägt zusätzlich `beleg_verweise`
+        (Dienst, Absender, Text je Nachricht). Für Claude bleibt alles, wie es ist."""
+        if fuer_claude:
+            return liste
+        return [{**e, "beleg_verweise": self._beleg_verweise([b["id"] for b in e["belege"]]) if e.get("belege") else []} for e in liste]
 
     def _zusammenfuehrung_belege(self, zusammenfuehrung_id: int) -> list[dict]:
         """Die Nachrichten, auf die sich eine Zusammenführung stützt, mit Zeit, Kanal und Unterhaltung für den Verweis (#361)."""
@@ -1609,7 +1616,7 @@ class Speicher:
         bleibt der erste Kontakt leer: Termine brauchen nur den Text, und die Suche danach ist teuer (#459)."""
         leer = {"erster": self._kontakt_nachricht(person_id, fuer_claude) if erster else None, "text": None, "herkunft": None,
                 "id": None, "belege": []}
-        z = self.db.execute("SELECT id, text, wer FROM einordnungen WHERE art = 'woher' AND person_id = ? AND stand = 'gilt'"
+        z = self.db.execute("SELECT id, text, wer, am FROM einordnungen WHERE art = 'woher' AND person_id = ? AND stand = 'gilt'"
                             " ORDER BY id DESC LIMIT 1", (person_id,)).fetchone()
         if not z:
             return leer
@@ -1619,7 +1626,7 @@ class Speicher:
             + (_FUER_CLAUDE if fuer_claude else "") + " ORDER BY n.zeit, n.id", (z["id"],))]
         if fuer_claude and len(belege) != self.db.execute("SELECT COUNT(*) FROM belege WHERE einordnung_id = ?", (z["id"],)).fetchone()[0]:
             return leer
-        return {**leer, "text": z["text"], "herkunft": z["wer"], "id": z["id"], "belege": belege}
+        return {**leer, "text": z["text"], "herkunft": z["wer"], "id": z["id"], "am": z["am"], "belege": belege}
 
     def ohne_woher(self, fuer_claude: bool = False) -> list[dict]:
         """Für die Morgen-Sitzung: bis zu OHNE_WOHER_HOECHSTENS Personen ohne geltenden Woher-Text, die mindestens eine
@@ -4354,6 +4361,23 @@ class Speicher:
             db.execute("INSERT INTO akte_vorschlaege (akte_id, text, stand, am) VALUES (?, ?, 'verworfen', ?)", (nummer, z["text"], _jetzt()))
         return self.akte(art, gegenstand)
 
+    def akte_zurueck_aufheben(self, art: str, gegenstand, fassung: int | None = None) -> dict:
+        """„Rückgängig“ nach „Stimmt nicht“ an der Akte (#638): der abgelehnte Text gilt wieder, als neue Fassung von Claude mit den Belegen und
+        Sätzen von damals. Nur, solange die „Stimmt nicht“-Fassung die geltende ist (sonst `konflikt`)."""
+        with self._schreiben() as db:
+            z, spalte = self._akte_geltend(db, art, gegenstand)
+            self._akte_noch_diese(z, fassung)
+            alt = db.execute(f"SELECT * FROM akten WHERE {spalte} = ? AND fassung = ?", (z[spalte], z["fassung"] - 1)).fetchone()
+            v = db.execute("SELECT id, text FROM akte_vorschlaege WHERE akte_id = ? AND stand = 'verworfen'", (z["id"],)).fetchone()
+            if not (z["wer"] == "claude" and alt and v):
+                raise Fehler("eingabe")
+            belege = [b[0] for b in db.execute("SELECT nachricht_id FROM akte_belege WHERE akte_id = ?", (alt["id"],))]
+            nummer = self._akte_neue_fassung(db, z, spalte, v["text"], "claude", belege, "wiederhergestellt")
+            db.execute("UPDATE akte_belege SET satz = (SELECT a.satz FROM akte_belege a WHERE a.akte_id = ? AND a.nachricht_id = akte_belege.nachricht_id)"
+                       " WHERE akte_id = ?", (alt["id"], nummer))
+            db.execute("DELETE FROM akte_vorschlaege WHERE id = ?", (v["id"],))
+        return self.akte(art, gegenstand)
+
     def _vorschlag_zeigen(self, akte: dict) -> dict | None:
         """Der offene Vorschlag von Claude zur geltenden Akte: {id, am, zusatz (die Zeilen, die in der Fassung des Betreibers fehlen), belege};
         sonst `None`."""
@@ -4594,6 +4618,25 @@ class Speicher:
                 raise Fehler("unbekannt")
             db.execute("UPDATE einordnungen SET stand = 'verworfen' WHERE id = ?", (nummer,))
             self._vermerken(wer, "einordnung", nummer, "verworfen")
+        return {"id": nummer}
+
+    def einordnung_wiederherstellen(self, einordnung_id: int, wer: str = "ich") -> dict:
+        """„Rückgängig“ nach „Stimmt nicht“ (#638): ein verworfener Eintrag von Claude gilt wieder, genau wie vorher. Gilt inzwischen ein anderer
+        Text derselben Art (Woher, Zusammenfassung), geht es nicht (`konflikt`); alles andere gilt als unbekannt."""
+        self._nur_ich(wer)
+        nummer = self._nummer(einordnung_id)
+        with self._schreiben() as db:
+            z = db.execute("SELECT art, person_id, unterhaltung_id FROM einordnungen WHERE id = ? AND wer = 'claude' AND stand = 'verworfen'"
+                           " AND art IN ('einschaetzung', 'zusammenfassung', 'notiz', 'merkmal', 'zusage', 'woher')"
+                           " AND (unterhaltung_id IS NOT NULL OR person_id IS NOT NULL)", (nummer,)).fetchone()
+            if not z:
+                raise Fehler("unbekannt")
+            if z["art"] in ("woher", "zusammenfassung", "einschaetzung") and db.execute(
+                    "SELECT 1 FROM einordnungen WHERE art = ? AND stand = 'gilt' AND person_id IS ? AND unterhaltung_id IS ?",
+                    (z["art"], z["person_id"], z["unterhaltung_id"])).fetchone():
+                raise Fehler("konflikt")
+            db.execute("UPDATE einordnungen SET stand = 'gilt' WHERE id = ?", (nummer,))
+            self._vermerken(wer, "einordnung", nummer, "wiederhergestellt")
         return {"id": nummer}
 
     def zusage_abhaken(self, zusage: int, erledigt: bool, wer: str = "ich") -> dict:
