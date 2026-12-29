@@ -1204,3 +1204,8 @@ ul.beleg-liste { margin: 8px 0 0; padding: 0; list-style: none; }
 .punkt-fuss details.mehr > summary { width: 44px; height: 44px; background: transparent; border: 0; color: var(--mu); }
 .punkt-fassungen { margin: 0 0 6px; }
 .menue-info { margin: 6px 12px; }
+
+/* Frage „Dieselbe Person?“ im geöffneten Eintrag (#547) */
+.dieselbe-person { margin: 12px 0; }
+.dieselbe-person p { margin: 0 0 4px; line-height: 1.4; }
+.dieselbe-person .knoepfe .knopf { flex: 0 1 auto; }

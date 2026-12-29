@@ -170,10 +170,11 @@ async def test_zahnrad_wenn_claude_nicht_hinsieht(dienst, monat, browser):
 
 @pytest.mark.parametrize("browser", BROWSER)
 async def test_neues_hat_den_gruenen_punkt_am_datum(dienst, monat, browser):
+    """#591: Der Punkt ist die Lesemarke je Unterhaltung (neue eingehende Nachricht seit dem letzten Öffnen), nicht der Bereich."""
     speicher, _ = monat
     b = speicher.bereiche(anzahl=200)
-    neu = {u["id"] for u in b["persoenlich_neu"]["unterhaltungen"]}
-    alt = [u["id"] for u in b["rundschreiben"]["unterhaltungen"]]
+    neu = {u["id"] for u in b["ordnung"]["neueste"]["unterhaltungen"] if u["neu"]}
+    assert neu, "im Beispiel gibt es ungesehene Nachrichten"
     async with seite(dienst, browser, HANDY, angemeldet=True, pfad="/#/eingang") as s:
         await liste(s)
         alle = await s.locator(ZEILEN).evaluate_all(
@@ -182,10 +183,25 @@ async def test_neues_hat_den_gruenen_punkt_am_datum(dienst, monat, browser):
         assert await punkt.get_attribute("aria-label") == t("web.zeichen.neu")
         gleiche_zeile = await punkt.evaluate("(p) => p.nextElementSibling?.tagName")
     assert gleiche_zeile == "TIME"  # der Punkt steht am Datum
-    assert any(z["neu"] for z in alle)
     for z in alle:
         assert z["neu"] == (z["id"] in neu), z
-    assert not any(z["neu"] for z in alle if z["id"] in alt)
+
+
+@pytest.mark.parametrize("browser", BROWSER)
+async def test_oeffnen_nimmt_den_punkt_und_die_marke_bleibt_im_dienst(dienst, monat, browser):
+    speicher, _ = monat
+    neu = [u["id"] for u in speicher.bereiche(anzahl=200)["ordnung"]["neueste"]["unterhaltungen"] if u["neu"]]
+    ziel = neu[0]
+    async with seite(dienst, browser, HANDY, angemeldet=True, pfad="/#/eingang") as s:
+        await liste(s)
+        zeile = s.locator(f'{ZEILEN}[data-unterhaltung="{ziel}"]')
+        assert await zeile.locator(".neu-punkt").count() == 1
+        await zeile.locator("a.zeile").first.click()
+        await s.wait_for_selector(".unterhaltung .nachrichten > *")
+        await s.wait_for_function("(id) => !document.querySelector(`li[data-unterhaltung=\"${id}\"] .neu-punkt`)", arg=str(ziel))
+    letzte = max(m["zeit"] for m in speicher.nachrichten(ziel, anzahl=200)["nachrichten"] if m["richtung"] == "eingehend")
+    assert speicher.db.execute("SELECT gelesen FROM unterhaltungen WHERE id = ?", (ziel,)).fetchone()[0]  # die Marke steht im Dienst
+    assert not next(u for u in speicher.bereiche(anzahl=200)["ordnung"]["neueste"]["unterhaltungen"] if u["id"] == ziel)["neu"], letzte
 
 
 @pytest.mark.parametrize("browser", BROWSER)
