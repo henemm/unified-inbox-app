@@ -36,6 +36,8 @@ def welt_paare(tmp_path):
     s.db.execute("UPDATE nachrichten SET aufgenommen = ?", (zeit(10),))
     for (u,) in s.db.execute("SELECT id FROM unterhaltungen").fetchall():
         bewerten(s, u)
+    s.firma_fragen_suchen()  # „Eine Firma?“ für mailpost.example gehört nicht zu diesen Tests (#655): schon mit „Nein“ beantwortet
+    s.db.execute("UPDATE firma_fragen SET stand = 'nein'")
     nummern = {}
     for v in s.vorschlaege(fuer_claude=True):
         nummern[v["personen"][0]["name"]] = v["id"]

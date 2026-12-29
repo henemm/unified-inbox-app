@@ -36,7 +36,7 @@ WOHER = ["woher_schreiben"]  # #69
 ANTWORT = ["antwort_vorbereiten", "antwort_entwerfen"]  # #178
 LERNEN = ["korrekturen_lesen", "regel_vorschlagen"]  # #270
 BEWERTUNG = ["bewertung_lesen", "bewertung_schreiben"]  # #291
-BEURTEILEN = ["vorschlag_beurteilen"]  # #387
+BEURTEILEN = ["vorschlag_beurteilen", "firma_frage_beurteilen"]  # #387, #655
 WISSEN = ["akten_liste", "akten_suchen", "akte_lesen", "extrakt_schreiben", "vorgang_anlegen", "vorgang_zuordnen", "vorgang_zustand_setzen", "vorgang_erledigt_fragen", "akte_schreiben", "vorgang_punkte_lesen", "vorgang_punkt_schreiben"]  # #308, #309, #418, #423
 DOPPELTE = ["vorgaenge_doppelte_lesen", "vorgang_zusammenlegen_vorschlagen"]  # #337
 SCHLUESSEL = "nur-fuer-tests-erfunden-0123456789abcdef"
@@ -1362,7 +1362,7 @@ async def test_jedes_werkzeug_hat_einen_kurzen_titel_in_beiden_sprachen(dienst, 
     liste = {}
     for sprache in ("de", "en"):
         liste[sprache] = {w["name"]: w["title"] for w in (await rpc(dienst, schluessel, "tools/list", **{"Accept-Language": sprache}))["result"]["tools"]}
-    assert len(liste["de"]) == 42
+    assert len(liste["de"]) == 43
     for name, titel in liste["de"].items():
         assert titel and titel != name and "_" not in titel and len(titel) <= 50, name
         assert liste["en"][name] and liste["en"][name] != name and "_" not in liste["en"][name], name

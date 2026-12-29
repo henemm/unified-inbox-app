@@ -456,7 +456,7 @@ def test_leerer_durchgang_meldet_trotzdem(einst, welt_datei, zugang):
     speicher.db.execute("UPDATE nachrichten SET aufgenommen = ?", (zeit(0.5),))  # alles noch in Bewegung
     claude = Claude(pfad, schluessel=zugang)
     e, melder = durchgang(einst, speicher, claude)
-    assert claude.aufrufe == [] and e == {"gelungen": 0, "gescheitert": 0, "meldung": True, "pflege": None, "nachgeholt": 0, "nachgefasst": 0, "zusammengefuehrt": 1, "beurteilt": 0} and melder.adressen == [MELDUNG]
+    assert claude.aufrufe == [] and e == {"gelungen": 0, "gescheitert": 0, "meldung": True, "pflege": None, "nachgeholt": 0, "nachgefasst": 0, "zusammengefuehrt": 1, "beurteilt": 0, "firmen": 0} and melder.adressen == [MELDUNG]
 
 
 def test_meldung_scheitert_lauf_bleibt_erfolg(einst, welt_datei, zugang):
