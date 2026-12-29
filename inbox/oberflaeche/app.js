@@ -2849,12 +2849,14 @@ function seiteFirma(id) {
 
   async function laden() {
     try {
-      const [{ firma: f, unterhaltungen, vorgaenge, lauf: stand, nicht_fuer_claude: ohne }, { personen }] = await Promise.all([holen(`/api/firmen/${id}/ansicht`), holen('/api/personenliste')]);
+      const [{ firma: f, unterhaltungen, vorgaenge, lauf: stand, nicht_fuer_claude: ohne, claude_verlauf: verlauf }, { personen }] = await Promise.all([holen(`/api/firmen/${id}/ansicht`), holen('/api/personenliste')]);
       fehler.leeren();
       kopf.textContent = f.name;
       document.title = f.name;
       unter.textContent = [t('web.firmen.bezug.' + f.bezug), ...f.adressen].join(' · ');
-      rest.replaceChildren(...lauf(stand, ohne), ...ansprechpartner(f, personen),
+      const basis = `/api/firmen/${id}`;  // ✦ wie an der Person (#680), gleich unter „Was gerade läuft“ (#656): erst „Übernehmen“ ändert die Firma
+      rest.replaceChildren(...lauf(stand, ohne), claudeHinweis(basis, verlauf || [], () => holen(`${basis}/ansicht`).then((a) => a.claude_verlauf), laden),
+        ...ansprechpartner(f, personen),
         ...(vorgaenge.length ? [el('h2', { text: t('web.firma.vorgaenge') }),
           ...vorgaenge.map((v) => karte(el('p', {}, el('a', { class: 'person-link', href: '#/vorgaenge/' + v.id }, el('b', { text: v.name })))))] : []),
         ...(unterhaltungen.length ? [el('h2', { text: t('web.firma.unterhaltungen') }),
@@ -3614,7 +3616,8 @@ function personAkte(d, id, laden) {
 
 const HINWEIS_NACHSEHEN_MS = 10000;
 
-function personHinweis(id, p, laden) {
+// An der Person und, gleich gebaut, an der Firma (#680): `basis` ist die Adresse der Seite, `nachladen` liefert den Verlauf neu.
+function claudeHinweis(basis, verlauf, nachladen, laden) {
   const fehler = ort();
   const feld = el('input', { type: 'text', class: 'frage-feld', maxlength: '500', 'aria-label': t('web.claude_hinweis.platzhalter') });
   const pfeil = el('button', { type: 'submit', class: 'frage-pfeil', 'aria-label': t('web.claude_hinweis.senden') }, el('span', { 'aria-hidden': 'true', text: '↑' }));
@@ -3640,7 +3643,7 @@ function personHinweis(id, p, laden) {
   };
   formular.addEventListener('submit', (e) => {
     e.preventDefault();
-    if (feld.value.trim()) tun(pfeil, () => senden(`/api/personen/${id}/hinweis`, { text: feld.value }));
+    if (feld.value.trim()) tun(pfeil, () => senden(`${basis}/hinweis`, { text: feld.value }));
     else feld.focus();
   });
 
@@ -3661,7 +3664,8 @@ function personHinweis(id, p, laden) {
       knopf('web.claude_hinweis.verwerfen', 'knopf', (b) => tun(b, () => senden(`/api/hinweise/${v.id}/verwerfen`, {})))];
     return el('div', { class: 'cv-karte', 'data-entscheidung': v.entscheidung || 'offen' }, claudeKopf(v.antwort_am),
       el('p', { text: v.antwort || t('web.claude_hinweis.nicht') }),
-      ...v.vorschlag.map((x) => el('div', { class: 'cv-vorschlag', 'data-art': x.art }, el('small', { text: t('web.claude_hinweis.stelle.' + x.art) }), el('p', { text: x.text }))),
+      ...v.vorschlag.map((x) => el('div', { class: 'cv-vorschlag', 'data-art': x.art }, el('small', { text: t('web.claude_hinweis.stelle.' + x.art) }),
+        el('p', { text: x.art === 'bezug' ? t('web.firmen.bezug.' + x.text) : x.text }))),
       ...(v.vorschlag.length ? [el('div', { class: 'cv-knoepfe' }, ...entschieden)] : []));
   }
 
@@ -3682,7 +3686,7 @@ function personHinweis(id, p, laden) {
   function nachsehen(verlauf) {
     setTimeout(async () => {
       if (!abschnitt.isConnected) return;
-      const neu = await holen('/api/personen/' + id).then((a) => a.person.claude_verlauf || [], () => verlauf);
+      const neu = await nachladen().then((v) => v || [], () => verlauf);
       if (!abschnitt.isConnected) return;
       const vorher = verlauf[0];
       if (neu[0]?.id === vorher?.id && neu[0]?.stand === vorher?.stand && neu[0]?.versuche === vorher?.versuche) return nachsehen(verlauf);
@@ -3691,10 +3695,14 @@ function personHinweis(id, p, laden) {
     }, HINWEIS_NACHSEHEN_MS);
   }
 
-  const verlauf = p.claude_verlauf || [];
   zeichnen(verlauf);
   if (verlauf[0]?.stand === 'offen') nachsehen(verlauf);
   return abschnitt;
+}
+
+function personHinweis(id, p, laden) {
+  const basis = '/api/personen/' + id;
+  return claudeHinweis(basis, p.claude_verlauf || [], () => holen(basis).then((a) => a.person.claude_verlauf), laden);
 }
 
 // Ganz oben auf der Seite einer Person: ihre Firmen mit Rolle (#654); ein Tipp öffnet die Firma.
