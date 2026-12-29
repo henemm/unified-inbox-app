@@ -1,6 +1,6 @@
 """Umbau Schritt 8 (#572): Tipp auf „N Belege“ öffnet das Blatt „Worauf sich der Stand stützt“; „Original“ ersetzt den Inhalt im selben Blatt, mit
 Rückweg „‹ Belege“ und dem Knopf „In der Unterhaltung öffnen“. Am Handy ein Blatt von unten, am Rechner ein Fenster in der Mitte. Den Satz von Claude
-je Beleg gibt es noch nicht (#597): die Stelle bleibt leer, ohne Platzhalter. Alle Daten sind erfunden."""
+je Beleg zeigt das Blatt nur, wo es ihn gibt (#597). Alle Daten sind erfunden."""
 import os
 
 import pytest
@@ -114,3 +114,35 @@ async def test_original_zeigt_den_grund_der_zuordnung(dienst, vorgang, browser):
                 assert "Nennt dasselbe Angebot wie die Mail vom Montag." in await blatt.locator(".beleg-warum").inner_text()
             await blatt.get_by_role("button", name=t("web.stuetzt.zurueck"), exact=True).click()
         assert gefunden == 1, "der Grund steht nur bei der Nachricht, die einen hat"
+
+
+@pytest.mark.parametrize("browser", BROWSER)
+@pytest.mark.parametrize("groesse", [RECHNER, HANDY])
+async def test_satz_von_claude_je_beleg_nur_wo_es_ihn_gibt(dienst, vorgang, browser, groesse):
+    """#597: Hat Claude zu einem Beleg einen Satz geschrieben, steht er in der Zeile (✦) und im Original („Claude fasst zusammen: …“);
+    ohne Satz bleibt die Stelle leer, ohne Platzhalter."""
+    speicher, v, ids = vorgang
+    satz = "Sie sagt den Termin am Donnerstag zu."
+    speicher.akte_schreiben("vorgang", v, "Stand: Angebot liegt vor [%d]." % ids[0], ids, saetze={ids[0]: satz})
+    async with seite(dienst, browser, groesse, angemeldet=True, pfad=f"/#/vorgaenge/{v}") as s:
+        await s.locator('[data-abschnitt="stand"] button.stand-belege').click()
+        blatt = s.locator("dialog.belege-blatt[open]")
+        await blatt.wait_for()
+        mit = blatt.locator(f'li.beleg-zeile[data-nachricht="{ids[0]}"]')
+        ohne = blatt.locator(f'li.beleg-zeile[data-nachricht="{ids[1]}"]')
+        if await mit.count() == 0:
+            await blatt.get_by_role("button", name=t("web.stuetzt.aelter").replace("{n}", "2")).click()
+        assert await mit.locator(".beleg-satz").inner_text() == "✦ " + satz
+        assert await ohne.locator(".beleg-satz").count() == 0
+        assert await s.evaluate("() => document.documentElement.scrollWidth <= innerWidth")
+        if os.environ.get("VORGAENGE_BILDER") and browser == BROWSER[0]:
+            await s.screenshot(path=os.path.join(os.environ["VORGAENGE_BILDER"], f"belege-satz-{groesse['width']}.png"))
+        await mit.get_by_role("button", name=t("web.stuetzt.original"), exact=True).click()
+        assert await blatt.locator(".beleg-fasst").inner_text() == t("web.stuetzt.fasst") + " " + satz
+        if os.environ.get("VORGAENGE_BILDER") and browser == BROWSER[0]:
+            await s.screenshot(path=os.path.join(os.environ["VORGAENGE_BILDER"], f"original-satz-{groesse['width']}.png"))
+        await blatt.get_by_role("button", name=t("web.stuetzt.zurueck"), exact=True).click()
+        if await ohne.count() == 0:
+            await blatt.get_by_role("button", name=t("web.stuetzt.aelter").replace("{n}", "2")).click()
+        await ohne.get_by_role("button", name=t("web.stuetzt.original"), exact=True).click()
+        assert await blatt.locator(".beleg-fasst").count() == 0
