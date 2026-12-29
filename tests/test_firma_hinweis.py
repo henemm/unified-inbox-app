@@ -241,3 +241,12 @@ def test_die_firma_wird_zurueckgenommen_und_ihr_verlauf_geht_mit(firma):
     speicher.firma_zuruecknehmen(a["aenderung"])
     assert not speicher.db.execute("SELECT 1 FROM person_hinweise WHERE id = ?", (h,)).fetchone()
     assert all(x["nummer"] != h for x in speicher.hinweise_faellig(zeit(-1), 5))
+
+
+def test_ein_ersetzter_vorschlag_behaelt_seinen_platz(firma):
+    speicher, _, f, _, erika = firma
+    h = speicher.firma_hinweis_geben(f, FRAGE)["id"]
+    speicher.firma_hinweis_vorschlagen(h, "person", person=erika, rolle="Einkauf")
+    speicher.firma_hinweis_vorschlagen(h, "rolle", person=erika, rolle="Leitung Einkauf")  # hängt davon ab, dass Erika erst dazukommt
+    speicher.firma_hinweis_vorschlagen(h, "person", person=erika, rolle="Vertrieb")
+    assert [v["art"] for v in verlauf(speicher, f)[0]["vorschlag"]] == ["person", "rolle"]

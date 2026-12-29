@@ -2703,16 +2703,17 @@ class Speicher:
                 if art != "loesen":
                     neu["rolle"] = regeln.text_lesen(angaben.get("rolle", ""), 120, "eingabe")
                     neu["text"] += f" · {neu['rolle']}" if neu["rolle"] else ""
-            liste = [v for v in json.loads(z["vorschlag"]) if not (v["art"] == art and v.get("adresse") == neu.get("adresse")
-                                                                    and v.get("person") == neu.get("person"))]
+            alt = json.loads(z["vorschlag"])
+            gleich = [i for i, v in enumerate(alt) if v["art"] == art and v.get("adresse") == neu.get("adresse") and v.get("person") == neu.get("person")]
+            liste = [*alt[:gleich[0]], neu, *alt[gleich[0] + 1:]] if gleich else [*alt, neu]  # ersetzt an seinem Platz, die Reihenfolge bleibt
             db.execute("SAVEPOINT probe")
             try:
-                for v in [*liste, neu]:
+                for v in liste:
                     self._firma_hinweis_anwenden(z["firma_id"], v)
             finally:
                 db.execute("ROLLBACK TO probe")
                 db.execute("RELEASE probe")
-            db.execute("UPDATE person_hinweise SET vorschlag = ? WHERE id = ?", (json.dumps([*liste, neu], ensure_ascii=False), hinweis_id))
+            db.execute("UPDATE person_hinweise SET vorschlag = ? WHERE id = ?", (json.dumps(liste, ensure_ascii=False), hinweis_id))
         return {"hinweis": hinweis_id, "art": art, "text": neu["text"]}
 
     def _firma_hinweis_anwenden(self, firma: int, v: dict) -> dict:
