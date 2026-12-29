@@ -23,6 +23,13 @@ HUELLE_PFADE = ("inbox/oberflaeche/", "inbox/seiten.py")
 DATEI = "inbox/aenderungen.py"
 
 EINTRAEGE = (
+    {"nr": 28, "datum": "2026-12-29",
+     "de": {"satz": "Beim Vorschlag „Dieselbe Person?“ wählst du die Adressen einzeln.",
+            "punkte": ["Jede Adresse hat ein Häkchen; Sammeladressen einer Firma wie support@ sind nicht angehakt.",
+                       "Nicht angehakte Adressen bleiben ein eigener Kontakt und werden mit der Person nicht wieder vorgeschlagen."]},
+     "en": {"satz": "In the “Same person?” suggestion you choose the addresses one by one.",
+            "punkte": ["Each address has a tick box; shared company addresses such as support@ are not ticked.",
+                       "Unticked addresses stay a separate contact and won't be suggested with that person again."]}},
     {"nr": 27, "datum": "2026-12-29",
      "de": {"satz": "Der Vorschlag „Dieselbe Person?“ liest sich ruhiger.",
             "punkte": ["Heißen beide gleich, steht der Name nur einmal da.",
