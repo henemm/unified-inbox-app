@@ -923,6 +923,7 @@ TEXTE = {
     "web.vorgaenge.belege_eins": "1 Beleg",
     "web.vorgaenge.belege_viele": "{n} Belege",
     "web.vorgaenge.stand_mehr": "Mehr zum Stand",
+    "web.vorgaenge.punkt_mehr": "Mehr zu diesem Eintrag",
     "web.akte.stimmt_nicht_zurueck": "Stimmt nicht · zurück zu Fassung {n}",
     "web.akte.fruehere": "Frühere Fassungen ({n})",
     "web.akte.fassungen": "Fassungen dieser Akte",
