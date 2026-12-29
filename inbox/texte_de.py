@@ -96,6 +96,7 @@ TEXTE = {
     "fehler.zuordnung_zurueckgenommen": "Der Betreiber hat diese Nachricht aus dem Vorgang genommen („Gehört nicht dazu“ oder „Ab hier gehört nichts mehr dazu“). Sie kommt nicht wieder hinein.",
     "fehler.vorgang_leer": "Davor steht keine Nachricht mehr im Vorgang; er bliebe leer.",
     "fehler.herausnahme_spaeter": "Danach wurde schon mehr aus dem Vorgang genommen. Rückgängig geht nur für das Letzte.",
+    "fehler.zustand_geaendert": "Der Zustand hat sich inzwischen geändert. Rückgängig geht nicht mehr.",
     "fehler.beleg_unbekannt": "Einen der genannten Belege gibt es nicht.",
     "fehler.vorschlag_entschieden": "Über diesen Vorschlag ist schon entschieden.",
     "fehler.beurteilung_name": "Zwei Personen mit verschiedenen Namen beurteilt Claude nicht; das bleibt ein Vorschlag für den Betreiber.",

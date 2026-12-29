@@ -96,6 +96,7 @@ TEXTE = {
     "fehler.zuordnung_zurueckgenommen": "The operator has taken this message out of the case (“Doesn't belong here” or “Nothing from here on belongs”). It will not come back.",
     "fehler.vorgang_leer": "No message of the case comes before this one; the case would be empty.",
     "fehler.herausnahme_spaeter": "More has been taken out of the case since. Only the latest can be undone.",
+    "fehler.zustand_geaendert": "The state has changed since. It can no longer be undone.",
     "fehler.beleg_unbekannt": "One of the messages given as evidence does not exist.",
     "fehler.vorschlag_entschieden": "This suggestion has already been decided.",
     "fehler.beurteilung_name": "Claude does not judge two people with different names; it stays a suggestion for the owner.",

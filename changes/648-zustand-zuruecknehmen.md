@@ -1,0 +1,1 @@
+Vorgang (#648): Eine Wahl des Zustands lässt sich einmal vollständig zurücknehmen; danach sind Zustand, Grund und Belege, Stand und eine beantwortete Frage „Erledigt?“ wie vorher. Sichtbar wird das mit #649.
