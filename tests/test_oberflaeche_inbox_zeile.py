@@ -251,6 +251,24 @@ async def test_kopf_am_handy_knoepfe_auf_einer_linie_und_knapp(dienst, monat, br
 
 
 @pytest.mark.parametrize("browser", BROWSER)
+async def test_kopf_am_handy_bleibt_auf_einer_linie_wenn_die_reihenfolge_offen_ist(dienst, monat, browser):
+    """#659: Auch mit aufgeklapptem Filter (Reihenfolge sichtbar) bleibt der Filter-Knopf auf der Linie der Überschrift."""
+    async with seite(dienst, browser, HANDY, angemeldet=True, pfad="/#/eingang") as s:
+        await eingang(s)
+        rechteck = "(e) => { const r = e.getBoundingClientRect(); return { mitte: r.top + r.height / 2, oben: r.top, unten: r.bottom }; }"
+        knopf = s.get_by_role("button", name=t("web.eingang.filter"))
+        vorher = await knopf.evaluate(rechteck)
+        await knopf.click()
+        assert await s.locator(".eingang-seite .ansicht").is_visible()
+        titel = await s.locator(".eingang-seite h1").evaluate(rechteck)
+        filter = await knopf.evaluate(rechteck)
+        setup = await s.locator("a.kopf-setup").evaluate(rechteck)
+        assert abs(filter["mitte"] - titel["mitte"]) <= 3, (filter, titel)
+        assert abs(filter["mitte"] - setup["mitte"]) <= 3, (filter, setup)
+        assert abs(filter["mitte"] - vorher["mitte"]) <= 1  # der Knopf springt beim Aufklappen nicht
+
+
+@pytest.mark.parametrize("browser", BROWSER)
 async def test_konto_steht_im_geoeffneten_eintrag(dienst, monat, browser):
     speicher, _ = monat
     mail = next(u for u in speicher.bereiche(anzahl=200)["persoenlich_neu"]["unterhaltungen"] if u["konto"]["kanal"] == "mail")
