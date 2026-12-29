@@ -71,7 +71,7 @@ Diese beiden Bilder zeigen den überholten Stand (Stand in Spalten, viele „Bel
 - Höchstens ein Hinweis im Titel, der wichtigste zuerst: Fehler, Braucht dich, Frist, Termin, Vorgang, Entwurf liegt bereit.
 - Der Vorgang ist ein Link und führt in den Vorgang.
 - Ausnahme: Gehört ein Eintrag zu einem Vorgang und braucht dich, steht der Vorgang im Titel und das orange Ausrufezeichen unter dem Dienst-Zeichen.
-- Neues hat einen grünen Punkt am Datum. Er ist die Lesemarke der Unterhaltung (#591, 29.12.2026): Er steht, solange seit dem letzten Öffnen eine neue eingehende Nachricht da ist, verschwindet beim Öffnen und kommt mit der nächsten neuen Nachricht wieder; die Marke gilt auf allen Geräten, liegt nur im Dienst und markiert an der Quelle nichts als gelesen. Er bedeutet nicht mehr „neu und persönlich“, das zeigt nur noch der Bereich.
+- Neues hat einen grünen Punkt am Datum. Er ist die Lesemarke der Unterhaltung (#591, 29.12.2026): Er steht, solange seit dem letzten Öffnen eine neue eingehende Nachricht da ist, verschwindet beim Öffnen und kommt mit der nächsten neuen Nachricht wieder; die Marke gilt auf allen Geräten, liegt nur im Dienst und markiert an der Quelle nichts als gelesen. Er bedeutet nicht mehr „neu und persönlich“, das zeigt nur noch der Bereich. Dieselbe Zahl steht an „Inbox“ in der Navigation (Unterhaltungen mit Ungesehenem, alle gezählt, nicht nur die gezeigten; #591, 29.12.2026).
 - Nur im geöffneten Eintrag: Konto, „Stimmt nicht“ und alle weiteren Hinweise.
 
 ### Woher ein Text kommt

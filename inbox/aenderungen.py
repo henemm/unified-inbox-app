@@ -23,6 +23,13 @@ HUELLE_PFADE = ("inbox/oberflaeche/", "inbox/seiten.py")
 DATEI = "inbox/aenderungen.py"
 
 EINTRAEGE = (
+    {"nr": 40, "datum": "2026-12-29",
+     "de": {"satz": "An „Inbox“ in der Leiste steht jetzt, in wie vielen Unterhaltungen etwas Neues auf dich wartet.",
+            "punkte": ["Die Zahl sinkt, sobald du eine Unterhaltung geöffnet hast.",
+                       "Sie zählt alle Unterhaltungen mit grünem Punkt, auch die, die in der Liste noch nicht zu sehen sind."]},
+     "en": {"satz": "“Inbox” in the bar now shows in how many conversations something new is waiting for you.",
+            "punkte": ["The number goes down as soon as you open a conversation.",
+                       "It counts every conversation with a green dot, including those not yet visible in the list."]}},
     {"nr": 39, "datum": "2026-12-29",
      "de": {"satz": "„Ruhen lassen bis …“ verschiebt nichts mehr.",
             "punkte": ["Das Datumsfeld erscheint in normaler Größe unter den Knöpfen.",

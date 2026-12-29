@@ -6687,7 +6687,8 @@ class Speicher:
             return [aus(z) | {"wartet_auf_dich": name == "wartet"} for z in teile[name][:bis]]
 
         braucht_dich = abschnitt("braucht_dich", None)  # Fehler bleiben sichtbar: nie gekürzt
-        ordnung = self._ordnung(teile, anzahl, fuer_claude, aus)
+        ordnung = self._ordnung(teile, anzahl, fuer_claude, aus,
+                                lambda z: not fuer_claude and self._ungesehen(merk[z["id"]][1] if z["id"] in merk else [z["id"]], jetzt))
         return {"ordnung": ordnung, "wartet": {"zahl": len(teile["wartet"]), "unterhaltungen": abschnitt("wartet")},
                 "persoenlich_neu": {"zahl": len(teile["persoenlich_neu"]), "unterhaltungen": abschnitt("persoenlich_neu")},
                 "meldungen": {"zahl": len(teile["braucht_dich"]) + len(teile["nichts_zu_tun"]), "braucht_dich": braucht_dich,
@@ -6707,7 +6708,7 @@ class Speicher:
             return True
         return z["art"] == "direkt" and bool(self.db.execute("SELECT" + _FESTGELEGT.replace("u.id", "?"), (z["id"],)).fetchone()[0])
 
-    def _ordnung(self, teile: dict, anzahl: int, fuer_claude: bool, aus) -> dict:
+    def _ordnung(self, teile: dict, anzahl: int, fuer_claude: bool, aus, ungesehen=lambda z: False) -> dict:
         """Der Eingang nach Dringlichkeit (#293, Entwurf A): {meldung, braucht_dich, antworten, zur_kenntnis, sammel, uebrige},
         je {zahl, unterhaltungen} (höchstens ein Abschnitt), dazu `neueste` (alles nach Zeit, #357). Maßgeblich ist die Einschätzung
         von Claude, solange sie die neueste Nachricht kannte; sonst, und für Rundschreiben nach Listen-Kennzeichen immer, die
@@ -6733,7 +6734,7 @@ class Speicher:
         # `wichtig_claude`); die Gruppen unten bleiben die Ansicht nach Dringlichkeit.
         alle = sorted(((z, b, name, w, ziel, wb) for ziel, es in gruppen.items() if ziel != "sammel" for z, b, name, w, wb in es),
                       key=lambda e: (e[0]["letzte_zeit"], e[0]["id"]), reverse=True)
-        ergebnis["neueste"] = {"zahl": len(alle), "unterhaltungen": [
+        ergebnis["neueste"] = {"zahl": len(alle), "neu_zahl": sum(1 for z, *_ in alle if ungesehen(z)), "unterhaltungen": [
             aus(z) | {"wartet_auf_dich": name == "wartet"}
             | ({} if fuer_claude else {"einordnung": "sammel_claude" if wb or (b and b["einschaetzung"] == "rundschreiben") else "meldung" if b and b["einschaetzung"].startswith("meldung") else ziel,
                                        "wichtig_claude": bool(b and b["wichtig"])})
