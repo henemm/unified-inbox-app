@@ -151,8 +151,8 @@ nav a[href="#/einstellungen"] { display: none; }
 
 .kopf-setup {
   position: absolute;
-  top: 16px;
-  right: 16px;
+  top: 18px;  /* Mitte auf der Linie der Überschrift: 24 px Seitenrand + halbe Zeilenhöhe von h1 (#622) */
+  right: 20px;  /* bündig mit dem Seitenrand */
   z-index: 4;
   display: flex;
   align-items: center;
@@ -366,13 +366,15 @@ a.hinweis[data-hinweis="vorgang"] { color: var(--ac); border: 1px solid var(--ac
   .hinweis[data-hinweis="braucht_dich"] { color: #F5C98A; background: #3A2C14; }
 }
 .neu-punkt { display: inline-block; flex: none; width: 9px; height: 9px; margin-right: 6px; border-radius: 50%; background: var(--ac); }
-.eingang-kopf { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding-right: 56px; }  /* Platz für Setup oben rechts */
-.rahmen main .eingang-kopf h1 { flex: 1 1 auto; min-width: 0; padding-right: 0; }
+/* Kopf (#622): Titel und Filter-Knopf auf einer Linie, der Filter-Knopf links neben dem Einstellungs-Knopf (beide 44 px, gleiche Gestalt) */
+.eingang-kopf { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-right: 52px; margin-bottom: 8px; }  /* Platz für Setup oben rechts */
+.rahmen main .eingang-kopf h1 { flex: 1 1 auto; min-width: 0; padding-right: 0; margin: 0; }
 .filter[hidden] { display: none; }
-button.filter-knopf { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; padding: 0;
-  color: var(--ac); background: var(--sf); border: 1px solid var(--li); border-radius: 50%; }
+button.filter-knopf { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; min-height: 0; padding: 0; margin: -6px 0;
+  color: var(--ink); background: var(--glas); border: 1px solid var(--linie); border-radius: 50%; box-shadow: var(--schatten);
+  -webkit-backdrop-filter: blur(18px) saturate(180%); backdrop-filter: blur(18px) saturate(180%); }
 button.filter-knopf svg { width: 22px; height: 22px; }
-button.filter-knopf[data-aktiv="1"] { border: 2px solid var(--ac); background: var(--tint); }
+button.filter-knopf[data-aktiv="1"] { color: var(--ac); border: 2px solid var(--ac); background: color-mix(in srgb, var(--ac) 14%, var(--glas)); }
 ul.eingang .zeichen, ul.ausgeblendet .zeichen, .einordnung .zeichen, .belege .zeichen {
   display: inline-block;
   padding: 1px 9px;

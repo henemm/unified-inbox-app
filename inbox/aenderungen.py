@@ -23,6 +23,13 @@ HUELLE_PFADE = ("inbox/oberflaeche/", "inbox/seiten.py")
 DATEI = "inbox/aenderungen.py"
 
 EINTRAEGE = (
+    {"nr": 31, "datum": "2026-12-29",
+     "de": {"satz": "Der Kopf der Inbox ist aufgeräumt.",
+            "punkte": ["Titel, Filter-Knopf und Einstellungs-Knopf stehen am Handy auf einer Linie und sehen gleich aus.",
+                       "Die Umschaltung „Neueste zuerst / Nach Dringlichkeit“ liegt hinter dem Filter-Knopf; die Liste beginnt weiter oben."]},
+     "en": {"satz": "The inbox header is tidied up.",
+            "punkte": ["On the phone, the title, the filter button and the settings button sit on one line and look alike.",
+                       "The “Newest first / By urgency” switch now sits behind the filter button; the list starts higher up."]}},
     {"nr": 30, "datum": "2026-12-29",
      "de": {"satz": "Der Eintrag fragt, ob zwei Personen dieselbe sind.",
             "punkte": ["Steht jemand als zwei Personen da (etwa mit Mail-Adresse und WhatsApp-Nummer), fragt der geöffnete Eintrag „Dieselbe Person?“.",

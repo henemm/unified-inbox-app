@@ -1253,7 +1253,9 @@ function seiteEingang(vorfilter = '') {
     }));
   neu();
   const oben = vorfilter ? null : eingangOben();
+  // Die Reihenfolge liegt hinter dem Filter-Knopf (#584, #622), nicht als Umschaltung über der Liste.
   const panel = el('div', { class: 'filter', id: 'eingang-filter', hidden: !(filter.kanal || filter.tage) },
+    ...(wartende ? [] : [umschalter]),
     auswahl('kanal', t('web.eingang.alle_kanaele'),
       [['', t('web.eingang.alle_kanaele')], ...KANAELE.map((k) => [k, t('web.kanal.' + k)])]),
     auswahl('tage', t('web.eingang.zeitraum'),
@@ -1271,7 +1273,7 @@ function seiteEingang(vorfilter = '') {
   return el('div', { class: 'eingang-seite' },
     el('div', { class: 'eingang-kopf' }, el('h1', { text: t('web.nav.eingang') }), filterKnopf),
     ...(oben ? [oben] : []), panel,
-    ...(wartende ? [] : [umschalter]), fehler, inhalt);
+    fehler, inhalt);
 }
 
 // ---- Unterhaltung ---------------------------------------------------------------------------------------------
