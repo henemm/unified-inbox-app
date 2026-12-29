@@ -11,7 +11,7 @@ tags: [web-app, personen, person, oberflaeche]
 
 ## Zweck
 
-Die Seiten „Personen“ (Liste nach letztem Kontakt, Suche, offene Vorschläge „Dieselbe Person?“ mit „Ja, dieselbe Person“ und „Nein“) und „Person“ (Offenes, Kennungen mit „Trennen“, Kontakt, Schalter „Nicht für Claude“) nach dem freigegebenen Entwurf (PO 23.12.2026, Kommentare im nicht öffentlichen Vorgänger, dort Nr. 5). Zuschnitt (Leitstand, 24.12.2026): Die Suche ist #39, „Person vergessen“ ist #40.
+Die Seiten „Personen“ (Liste von A bis Z seit #652, vorher nach letztem Kontakt, Suche, offene Vorschläge „Dieselbe Person?“ mit „Ja, dieselbe Person“ und „Nein“) und „Person“ (Offenes, Kennungen mit „Trennen“, Kontakt, Schalter „Nicht für Claude“) nach dem freigegebenen Entwurf (PO 23.12.2026, Kommentare im nicht öffentlichen Vorgänger, dort Nr. 5). Zuschnitt (Leitstand, 24.12.2026): Die Suche ist #39, „Person vergessen“ ist #40.
 
 ## Festlegungen
 

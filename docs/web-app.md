@@ -49,7 +49,7 @@ Die Seite „Heute“ (Today) gibt es nicht mehr; `#/heute` führt in die Inbox 
 
 ### Personen
 
-- Liste mit Suche; Sortierung nach letztem Kontakt.
+- Liste mit Suche; Sortierung von A bis Z nach dem Namen, wie er dasteht (deutsche Ordnung, Ä wie A; #652, Konzept #639).
 - Offene Vorschläge zum Zusammenführen oben, mit „Nein“ und „{n} Adressen zusammenführen“; jede Karte nennt den Grund („Warum: …“) und verlinkt beide Namen (#88). Jede Adresse hat ein Häkchen, Sammeladressen einer Firma sind nicht angehakt; nicht angehakte Adressen bleiben ein eigener Kontakt und werden mit der Person nicht wieder vorgeschlagen (#415).
 
 ### Person
