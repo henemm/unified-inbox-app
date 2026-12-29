@@ -1253,7 +1253,9 @@ function seiteEingang(vorfilter = '') {
     }));
   neu();
   const oben = vorfilter ? null : eingangOben();
+  // Die Reihenfolge liegt hinter dem Filter-Knopf (#584, #622), nicht als Umschaltung über der Liste.
   const panel = el('div', { class: 'filter', id: 'eingang-filter', hidden: !(filter.kanal || filter.tage) },
+    ...(wartende ? [] : [umschalter]),
     auswahl('kanal', t('web.eingang.alle_kanaele'),
       [['', t('web.eingang.alle_kanaele')], ...KANAELE.map((k) => [k, t('web.kanal.' + k)])]),
     auswahl('tage', t('web.eingang.zeitraum'),
@@ -1271,7 +1273,7 @@ function seiteEingang(vorfilter = '') {
   return el('div', { class: 'eingang-seite' },
     el('div', { class: 'eingang-kopf' }, el('h1', { text: t('web.nav.eingang') }), filterKnopf),
     ...(oben ? [oben] : []), panel,
-    ...(wartende ? [] : [umschalter]), fehler, inhalt);
+    fehler, inhalt);
 }
 
 // ---- Unterhaltung ---------------------------------------------------------------------------------------------
@@ -1788,6 +1790,64 @@ function seiteUnterhaltung(nummer, anNachricht = '') {
     .then(() => antwortenZeigen({ unt: daten, koepfe, verlauf, geladen: () => geladen, gesendet, springen, neu: neuZeichnen, platz: () => bewertung?.platz }))
     .catch(() => { fehler.fehler(t('web.fehler')); });
 
+  // „Dieselbe Person?“ im geöffneten Eintrag (#547): gibt es einen offenen Vorschlag, die Person mit einer anderen zusammenzuführen,
+  // fragt der Eintrag danach. Ja und Nein gehen denselben Weg wie auf der Seite Personen (/api/vorschlaege/{id}/annehmen|verwerfen).
+  async function dieselbePersonFrage(unt) {
+    const personen = [...new Set(unt.beteiligte.filter((b) => !b.eigen && b.person?.id).map((b) => b.person.id))];
+    if (unt.art !== 'direkt' || !personen.length) return null;
+    let liste;
+    try {
+      liste = (await Promise.all(personen.map((id) => holen('/api/vorschlaege?person=' + id)))).flatMap((r) => r.vorschlaege);
+    } catch {
+      return null;  // die Frage ist ein Zusatz: ohne sie bleibt der Eintrag, wie er ist
+    }
+    const v = liste[0];
+    if (!v) return null;
+    const hier = v.personen.find((p) => personen.includes(p.id)) ?? v.personen[0];
+    const dort = v.personen.find((p) => p.id !== hier.id) ?? v.personen[0];
+    const k = dort.kennungen[0];
+    // Wie die Karte unter People (#415): Sammeladressen einer Firma sind nicht angehakt und bleiben ein eigener Kontakt. Hat eine der
+    // beiden Personen nur solche, lässt sich hier nicht entscheiden; die Seite Personen zeigt die Auswahl.
+    if (!v.personen.every((p) => p.kennungen.some((x) => !x.sammel))) return null;
+    const ohne = v.personen.flatMap((p) => p.kennungen).filter((x) => x.sammel).map((x) => ({ art: x.art, wert: x.wert }));
+    // Je Paar entscheidet eine Antwort für alle Gründe; die Gründe aller Vorschläge des Paars stehen in einer Zeile.
+    const paar = liste.filter((x) => x.personen.every((p) => v.personen.some((q) => q.id === p.id)));
+    const gruende = [...new Set(paar.map((g) => (g.grund === 'claude' && g.text ? g.text : t('web.personen.grund.' + g.grund))))];
+    const warum = gruende.map((g) => '✦ ' + g).join(' ');
+    const stelle = el('section', { class: ['karte', 'dieselbe-person'], 'aria-label': t('web.dieselbe.frage_ende') });
+    const antwort = (aktion, text, haupt) => {
+      const knopf = el('button', { type: 'button', class: haupt ? ['knopf', 'haupt'] : 'knopf', text });
+      knopf.addEventListener('click', async () => {
+        knopf.disabled = true;
+        try {
+          await senden('/api/vorschlaege/' + v.id + '/' + aktion, aktion === 'annehmen' ? { ohne } : {});
+          stelle.remove();
+          eingangAuffrischen();  // die Liste zeigt die Person nun in einer Zeile
+          if (aktion === 'annehmen') await neuZeichnen();  // die Unterhaltungen beider stehen nun in einem Verlauf
+        } catch {
+          fehler.fehler(t('web.fehler'));
+          knopf.disabled = false;
+        }
+      });
+      return knopf;
+    };
+    stelle.append(
+      el('p', {}, el('b', { text: fmt(t('web.dieselbe.frage'), { name: dort.name, dienst: k ? kennungName(k.art) : '', wert: k?.wert ?? '' }) })),
+      ...(warum ? [el('p', { class: ['klein', 'leise'], text: warum })] : []),
+      el('div', { class: 'knoepfe' }, antwort('annehmen', t('web.dieselbe.ja'), true), antwort('verwerfen', t('web.dieselbe.nein'), false)));
+    return stelle;
+  }
+
+  // Geöffnet (#591): der grüne Punkt in der Liste verschwindet; die Lesemarke liegt nur im Dienst, an der Quelle wird nichts als gelesen markiert.
+  function gelesenMerken() {
+    if (ohneNetz) return;
+    senden(`/api/unterhaltungen/${nummer}/geoeffnet`, {}).then(() => {
+      for (const id of new Set([String(nummer), ...(teile ? [...teile.keys()].map(String) : [])])) {
+        document.querySelector(`li[data-unterhaltung="${id}"] .neu-punkt`)?.remove();
+      }
+    }, () => {});
+  }
+
   async function verlaufLaden() {
     const { verlauf: v } = await holen(`/api/unterhaltungen/${nummer}/verlauf`);
     teile = v.person ? new Map(v.unterhaltungen.map((u) => [u.id, u])) : null;
@@ -1947,8 +2007,11 @@ function seiteUnterhaltung(nummer, anNachricht = '') {
       }
       karten.append(...zusagenAbschnitt((unt.eintraege ?? []).filter((x) => x.art === 'zusage'), fehler,
         (b) => (b.unterhaltung === unt.id || teile?.has(b.unterhaltung) ? (springen(b.id), true) : false)));
+      const frage = await dieselbePersonFrage(unt);
+      if (frage) karten.prepend(frage);
       daten = unt;
       await ersteNachrichten();
+      gelesenMerken();
       await antworten();
       if (anNachricht) await springen(anNachricht);
     } catch {
@@ -2234,13 +2297,13 @@ function seitePersonen() {
       text: fmt(t('web.beleg.vom'), { art: t(b.kanal === 'mail' ? 'web.beleg.mail' : 'web.beleg.nachricht'), wann: gelerntTag(b.zeit) }) }))) : null;
   }
 
-  function entscheidenKnopf(v, aktion, text, haupt) {
+  function entscheidenKnopf(v, aktion, text, haupt, daten = () => ({})) {
     const k = el('button', { type: 'button', class: 'knopf', text });
     if (haupt) k.classList.add('haupt');
     k.addEventListener('click', async () => {
       k.disabled = true;
       try {
-        await senden('/api/vorschlaege/' + v.id + '/' + aktion, {});
+        await senden('/api/vorschlaege/' + v.id + '/' + aktion, daten());
         laden();
       } catch {
         fehler.fehler(t('web.fehler'));
@@ -2274,13 +2337,40 @@ function seitePersonen() {
       + (g.grund === 'claude' && g.text ? g.text : t('web.personen.grund.' + g.grund)) }));
     // Zweifel: Claudes Begründung und die Belege, auf die sie sich stützt (#389); entschieden wird weiter vom Betreiber.
     const zweifel = v.gruende.find((g) => g.urteil === 'zweifel' && g.urteil_text);
-    const karte = el('div', { class: 'karte' }, paarTitel(a, b),
-      ...[...a.kennungen, ...b.kennungen].map((k) => el('small', { class: 'nebenzeile', text: kennungName(k.art) + ' ' + k.wert })), ...warum,
+    const wahl = adressenWahl(v, a, b);
+    const karte = el('div', { class: 'karte' }, paarTitel(a, b), el('p', { class: 'leise-satz', text: fmt(t('web.personen.adressen_von'), { name: a.name }) }),
+      wahl.liste, ...warum,
       ...(zweifel ? [el('p', { class: ['grund', 'unsicher'], text: fmt(t('web.personen.unsicher'), { grund: zweifel.urteil_text }) })] : []));
     const belege = belegVerweise(v.gruende.flatMap((g) => g.belege_verweise ?? []));
     if (belege) karte.append(belege);
-    karte.append(el('div', { class: 'knoepfe' }, entscheidenKnopf(v, 'annehmen', t('web.personen.ja'), true), entscheidenKnopf(v, 'verwerfen', t('web.personen.nein'), false)));
+    karte.append(el('div', { class: 'knoepfe' }, entscheidenKnopf(v, 'verwerfen', t('web.personen.nein'), false), wahl.knopf),
+      el('p', { class: 'leise-satz', text: fmt(t('web.personen.adressen_satz'), { name: a.name }) }));
     return karte;
+  }
+
+  // #415 (Entwurf A): je Adresse ein Häkchen, Sammeladressen einer Firma nicht angehakt. Was nicht angehakt ist, bleibt ein eigener
+  // Kontakt; zusammenführen lässt sich nur, wenn von beiden Personen mindestens eine Adresse angehakt ist.
+  function adressenWahl(v, a, b) {
+    const zeilen = [a, b].flatMap((p) => p.kennungen.map((k) => ({ p, k, kasten: el('input', { type: 'checkbox' }), unter: el('small') })));
+    const knopf = entscheidenKnopf(v, 'annehmen', '', true,
+      () => ({ ohne: zeilen.filter((z) => !z.kasten.checked).map(({ k }) => ({ art: k.art, wert: k.wert })) }));
+    const auffrischen = () => {
+      for (const { k, kasten, unter } of zeilen) {
+        const art = k.sammel ? t('web.personen.sammeladresse') : kennungName(k.art) + ' · '
+          + (k.unterhaltungen === 1 ? t('web.personen.unterhaltungen_eins') : fmt(t('web.personen.unterhaltungen_mehr'), { n: k.unterhaltungen ?? 0 }));
+        unter.textContent = kasten.checked ? art : art + ' · ' + t('web.personen.bleibt_eigen');
+      }
+      const an = zeilen.filter((z) => z.kasten.checked);
+      knopf.textContent = fmt(t('web.personen.adressen_zusammen'), { n: an.length });
+      knopf.disabled = ![a, b].every((p) => an.some((z) => z.p === p));
+    };
+    const liste = el('ul', { class: 'wahl' }, ...zeilen.map((z) => {
+      z.kasten.checked = !z.k.sammel;
+      z.kasten.addEventListener('change', auffrischen);
+      return el('li', {}, el('label', {}, z.kasten, el('span', { class: 'text' }, el('b', { text: z.k.wert }), z.unter)));
+    }));
+    auffrischen();
+    return { liste, knopf };
   }
 
   // Was Dienst oder Claude selbst zusammengeführt hat, 14 Tage lang (#361, Entwurf A); „Trennen“ steht an der Person.

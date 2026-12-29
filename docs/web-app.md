@@ -45,11 +45,12 @@ Die Seite „Heute“ (Today) gibt es nicht mehr; `#/heute` führt in die Inbox 
 - Bei direkten Unterhaltungen: „Ich warte auf Antwort“ (letzte Nachricht von mir, Gegenknopf „Nicht mehr warten“) oder „Erledigt, keine Antwort nötig“ (letzte Nachricht an mich, Gegenknopf „Wieder offen“), #87.
 - „‹ Zurück“ führt dorthin, wo man herkam (Überblick, Inbox, Termin, Suche, Person); bei direkt geöffneter Adresse oder nach dem Neuladen in die Inbox. Dieselbe Funktion `rueckweg(standard)` gilt für Termin (Standard Meets) und Person (Standard People); die Seite führt dazu einen kleinen Weg-Stapel, der bei einer schon bekannten Adresse zurückschneidet (kein Kreis Unterhaltung ↔ Person). Suchwort und Treffer der Suche sowie der Filter der Inbox bleiben beim Rückweg erhalten (#99).
 - Verweise [n] im Überblick und der Verweis im Beleg eines Termins öffnen `#/unterhaltung/<id>/nachricht/<nachrichten-id>`: Die Unterhaltung lädt frühere Abschnitte nach, rückt die Nachricht in die Mitte, setzt den Fokus und hebt sie etwa 3 Sekunden hervor (Klasse `markiert`). Unbekannte Nummer: die Unterhaltung öffnet sich wie sonst (#99).
+- „Dieselbe Person?“ (#547): Gibt es zu einer Person im Eintrag einen offenen, von Claude beurteilten Vorschlag, sie mit einer anderen zusammenzuführen (Mail-Adresse und WhatsApp-Nummer derselben Person), steht oben im Eintrag eine Karte „<Name> schreibt dir auch über <Dienst> (<Adresse>). Dieselbe Person?“ mit Grund und den Knöpfen Ja und Nein. Beide gehen denselben Weg wie auf der Seite Personen (`/api/vorschlaege/{id}/annehmen` und `…/verwerfen`); nach Ja steht die Person in einer Zeile. Die Inbox-Liste selbst trägt keinen Hinweis.
 
 ### Personen
 
 - Liste mit Suche; Sortierung nach letztem Kontakt.
-- Offene Vorschläge zum Zusammenführen oben, mit „Ja, dieselbe Person“ und „Nein“; jede Karte nennt den Grund („Warum: …“) und verlinkt beide Namen (#88).
+- Offene Vorschläge zum Zusammenführen oben, mit „Nein“ und „{n} Adressen zusammenführen“; jede Karte nennt den Grund („Warum: …“) und verlinkt beide Namen (#88). Jede Adresse hat ein Häkchen, Sammeladressen einer Firma sind nicht angehakt; nicht angehakte Adressen bleiben ein eigener Kontakt und werden mit der Person nicht wieder vorgeschlagen (#415).
 
 ### Person
 

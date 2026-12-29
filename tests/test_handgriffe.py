@@ -395,7 +395,7 @@ def test_bestehende_datenbank_wird_ohne_verlust_auf_stufe_26_migriert(tmp_path, 
     assert neu.db.execute("PRAGMA user_version").fetchone()[0] == len(speicher_modul.SCHEMA)
     nachher = {t: [tuple(z) for z in neu.db.execute(f"SELECT * FROM {t}")] for t in vorher}
     assert [z[:-2] for z in nachher.pop("handgriffe")] == vorher.pop("handgriffe")
-    assert [z[:-1] for z in nachher.pop("unterhaltungen")] == vorher.pop("unterhaltungen")  # + gruppe_angaben (#404)
+    assert [z[:-2] for z in nachher.pop("unterhaltungen")] == vorher.pop("unterhaltungen")  # + gruppe_angaben (#404), gelesen (#591)
     assert [z[:-1] for z in nachher.pop("nachrichten")] == vorher.pop("nachrichten") and nachher == vorher  # + automatisch (#286)
     assert [(e["art"], e["bis"], e["ohne_antwort"]) for e in neu.handgriffe()["handgriffe"]] == [("erledigt", None, False), ("wichtig", None, False)]
     assert neu.unterhaltung(u)["spaeter"] is None and neu.unterhaltung(u)["erledigt"] is True

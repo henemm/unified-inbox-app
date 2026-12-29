@@ -331,3 +331,58 @@ def test_zweite_zuordnung_verschiebt_den_auszug_nicht(welt):
     q = s.vorgang_anlegen("Karten", [n["nichts"]], anlass="Karten")["id"]
     s.vorgang_zuordnen(q, n["chat"], [n["nichts"]], "Auch hier")
     assert n["chat"] in _namen(s, v)
+
+
+# ---- „Gehört nicht dazu“ auf jedem Weg hinein (#615) ----------------------------------------------------------------------
+
+def _hinein(s, v, n, weg):
+    """Die drei Wege, auf denen eine Nachricht in einen Vorgang kommt: Beleg der Anlage, Auszug mit Vorgang (so ordnet der Eingangslauf
+    im Betrieb fast alles zu), Zuordnung mit Grund."""
+    if weg == "beleg":
+        v = s.vorgang_anlegen("Nordlicht Zeitplan", [n["angebot"], n["chat"]], anlass="Angebot und Freigabe")["id"]
+        s.extrakt_setzen(n["chat"], "Nordlicht gibt grünes Licht.", vorgang=v)
+    elif weg == "auszug":
+        s.extrakt_setzen(n["chat"], "Nordlicht gibt grünes Licht.", vorgang=v)
+    else:
+        s.extrakt_setzen(n["chat"], "Nordlicht gibt grünes Licht.")
+        s.vorgang_zuordnen(v, n["chat"], [n["angebot"]], "Nennt das Angebot")
+    s.akte_schreiben("vorgang", v, "**Stand:** Angebot liegt vor, Freigabe ist da.", [n["angebot"], n["chat"]])
+    s.punkt_schreiben(v, "vereinbart", "Bestellung nach Freigabe", [n["chat"]])
+    s.punkt_schreiben(v, "offen", "Angebot prüfen", [n["angebot"], n["chat"]])
+    return v
+
+
+@pytest.mark.parametrize("weg", ["beleg", "auszug", "zuordnung"])
+def test_gehoert_nicht_dazu_ist_ueberall_weg_auf_jedem_weg(welt, weg):
+    s, v, n = welt
+    v = _hinein(s, v, n, weg)
+    u = s.nachricht(n["chat"])["unterhaltung"]
+    assert n["chat"] in s.vorgang_nachrichten_ids(v) and s.unterhaltung(u)["vorgang"]["id"] == v
+    seite = s.vorgang_zuordnung_zurueck(v, n["chat"])
+    assert n["chat"] not in s.vorgang_nachrichten_ids(v)
+    assert n["chat"] not in {x["id"] for x in seite["chat"]["nachrichten"]} and n["chat"] not in {e["nachricht"] for e in seite["zeitleiste"]}
+    assert n["chat"] not in seite["akte"]["belege"] and n["chat"] not in {b["nachricht"] for b in seite["akte"]["beleg_verweise"]}
+    assert [(p["text"], p["belege"]) for p in seite["punkte"]] == [("Angebot prüfen", [n["angebot"]])]   # ohne Beleg fällt der Punkt weg
+    assert s.unterhaltung(u)["vorgang"] is None
+    assert [(a["art"], a["gegenstand"], a["grund"]) for a in s.akten_neuschreiben(fuer_claude=True)] == [("vorgang", v, "zuordnung_zurueck")]
+    for versuch in (lambda: s.akte_schreiben("vorgang", v, "**Stand:** wieder mit Freigabe.", [n["angebot"], n["chat"]]),
+                    lambda: s.punkt_schreiben(v, "offen", "Freigabe bestätigen", [n["chat"]])):
+        with pytest.raises(Fehler) as f:
+            versuch()
+        assert f.value.code == "zuordnung_zurueckgenommen"
+    s.akte_schreiben("vorgang", v, "**Stand:** Angebot liegt vor.", [n["angebot"]])     # neu geschrieben: die Vormerkung ist erledigt
+    assert s.akten_neuschreiben(fuer_claude=True) == []
+
+
+def test_marke_folgt_dem_neuesten_auszug(welt):
+    """Die Marke nennt den Vorgang nur, wenn der neueste Auszug der Unterhaltung ihn nennt; ein späterer Gruß ohne Vorgang beendet sie (#615)."""
+    s, v, n = welt
+    m = s.konto_anlegen({"kanal": "whatsapp", "kurzname": "w2", "bezeichnung": "w2"})["id"]
+    alt = _aufnehmen(s, m, "+4917600000222", "Jonas Brandt", "", "Das Angebot Nordlicht 2027-014 passt.", faden="c9", zeit="2027-01-12T08:00:00+01:00", kanal="whatsapp")
+    s.extrakt_setzen(alt, "Angebot passt.", vorgang=v)
+    u = s.nachricht(alt)["unterhaltung"]
+    assert s.unterhaltung(u)["vorgang"]["id"] == v
+    gruss = _aufnehmen(s, m, "+4917600000222", "Jonas Brandt", "", "Frohe Weihnachten!", faden="c9", zeit="2027-01-13T08:00:00+01:00", kanal="whatsapp")
+    assert s.unterhaltung(u)["vorgang"]["id"] == v                                    # ohne Auszug zählt der Gruß noch nicht
+    s.extrakt_setzen(gruss, "Wünscht frohe Weihnachten.")
+    assert s.unterhaltung(u)["vorgang"] is None

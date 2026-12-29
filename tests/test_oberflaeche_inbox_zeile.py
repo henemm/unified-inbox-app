@@ -29,9 +29,17 @@ LESEN = """(li) => { const a = li.querySelector(':scope > a.zeile'), kopf = a.qu
            stimmtNicht: !!li.querySelector('.stimmt-nicht'), marken: li.querySelectorAll('.marke, .marke-wichtig, .marke-einordnung').length }; }"""
 
 
+async def filter_oeffnen(s):
+    """Die Reihenfolge liegt hinter dem Filter-Knopf (#622)."""
+    knopf = s.get_by_role("button", name=t("web.eingang.filter"))
+    if await knopf.get_attribute("aria-expanded") != "true":
+        await knopf.click()
+
+
 async def liste(s):
     """Der Eingang in der Ansicht „Neueste zuerst“: alle Zeilen stehen einzeln da, nichts ist zu einer Sammelzeile zusammengefasst."""
     await eingang(s)
+    await filter_oeffnen(s)
     knopf = s.locator('.ansicht button[data-ansicht="neueste"]')
     if await knopf.get_attribute("aria-pressed") != "true":
         await knopf.click()
@@ -162,10 +170,11 @@ async def test_zahnrad_wenn_claude_nicht_hinsieht(dienst, monat, browser):
 
 @pytest.mark.parametrize("browser", BROWSER)
 async def test_neues_hat_den_gruenen_punkt_am_datum(dienst, monat, browser):
+    """#591: Der Punkt ist die Lesemarke je Unterhaltung (neue eingehende Nachricht seit dem letzten Öffnen), nicht der Bereich."""
     speicher, _ = monat
     b = speicher.bereiche(anzahl=200)
-    neu = {u["id"] for u in b["persoenlich_neu"]["unterhaltungen"]}
-    alt = [u["id"] for u in b["rundschreiben"]["unterhaltungen"]]
+    neu = {u["id"] for u in b["ordnung"]["neueste"]["unterhaltungen"] if u["neu"]}
+    assert neu, "im Beispiel gibt es ungesehene Nachrichten"
     async with seite(dienst, browser, HANDY, angemeldet=True, pfad="/#/eingang") as s:
         await liste(s)
         alle = await s.locator(ZEILEN).evaluate_all(
@@ -174,17 +183,32 @@ async def test_neues_hat_den_gruenen_punkt_am_datum(dienst, monat, browser):
         assert await punkt.get_attribute("aria-label") == t("web.zeichen.neu")
         gleiche_zeile = await punkt.evaluate("(p) => p.nextElementSibling?.tagName")
     assert gleiche_zeile == "TIME"  # der Punkt steht am Datum
-    assert any(z["neu"] for z in alle)
     for z in alle:
         assert z["neu"] == (z["id"] in neu), z
-    assert not any(z["neu"] for z in alle if z["id"] in alt)
+
+
+@pytest.mark.parametrize("browser", BROWSER)
+async def test_oeffnen_nimmt_den_punkt_und_die_marke_bleibt_im_dienst(dienst, monat, browser):
+    speicher, _ = monat
+    neu = [u["id"] for u in speicher.bereiche(anzahl=200)["ordnung"]["neueste"]["unterhaltungen"] if u["neu"]]
+    ziel = neu[0]
+    async with seite(dienst, browser, HANDY, angemeldet=True, pfad="/#/eingang") as s:
+        await liste(s)
+        zeile = s.locator(f'{ZEILEN}[data-unterhaltung="{ziel}"]')
+        assert await zeile.locator(".neu-punkt").count() == 1
+        await zeile.locator("a.zeile").first.click()
+        await s.wait_for_selector(".unterhaltung .nachrichten > *")
+        await s.wait_for_function("(id) => !document.querySelector(`li[data-unterhaltung=\"${id}\"] .neu-punkt`)", arg=str(ziel))
+    letzte = max(m["zeit"] for m in speicher.nachrichten(ziel, anzahl=200)["nachrichten"] if m["richtung"] == "eingehend")
+    assert speicher.db.execute("SELECT gelesen FROM unterhaltungen WHERE id = ?", (ziel,)).fetchone()[0]  # die Marke steht im Dienst
+    assert not next(u for u in speicher.bereiche(anzahl=200)["ordnung"]["neueste"]["unterhaltungen"] if u["id"] == ziel)["neu"], letzte
 
 
 @pytest.mark.parametrize("browser", BROWSER)
 @pytest.mark.parametrize("groesse", [HANDY, RECHNER])
 async def test_filter_steht_hinter_dem_knopf_oben_rechts(dienst, monat, browser, groesse):
     async with seite(dienst, browser, groesse, angemeldet=True, pfad="/#/eingang") as s:
-        await liste(s)
+        await eingang(s)  # Vorgabe: Reihenfolge „Neueste zuerst“, Filter zu
         knopf = s.get_by_role("button", name=t("web.eingang.filter"))
         panel = s.locator(".eingang-seite .filter")
         assert await knopf.count() == 1 and await knopf.get_attribute("aria-expanded") == "false"
@@ -203,6 +227,27 @@ async def test_filter_steht_hinter_dem_knopf_oben_rechts(dienst, monat, browser,
         assert await knopf.get_attribute("data-aktiv") == "1"  # ein gesetzter Filter bleibt am Knopf sichtbar
         await knopf.click()
         assert not await panel.is_visible()
+
+
+@pytest.mark.parametrize("browser", BROWSER)
+async def test_kopf_am_handy_knoepfe_auf_einer_linie_und_knapp(dienst, monat, browser):
+    """#622: Titel, Filter-Knopf und Einstellungs-Knopf stehen auf einer Linie, sind gleich groß und gleich gestaltet; die
+    Reihenfolge-Umschaltung liegt hinter dem Filter-Knopf, und zwischen Titel und erster Karte bleibt wenig Platz."""
+    async with seite(dienst, browser, HANDY, angemeldet=True, pfad="/#/eingang") as s:
+        await eingang(s)
+        rechteck = "(e) => { const r = e.getBoundingClientRect(); return { mitte: r.top + r.height / 2, breit: r.width, hoch: r.height, links: r.left, rechts: r.right, unten: r.bottom, oben: r.top }; }"
+        titel = await s.locator(".eingang-seite h1").evaluate(rechteck)
+        filter = await s.get_by_role("button", name=t("web.eingang.filter")).evaluate(rechteck)
+        setup = await s.locator("a.kopf-setup").evaluate(rechteck)
+        for knopf in (filter, setup):
+            assert abs(knopf["mitte"] - titel["mitte"]) <= 3, (knopf, titel)
+        assert abs(filter["breit"] - setup["breit"]) <= 1 and abs(filter["hoch"] - setup["hoch"]) <= 1
+        assert filter["rechts"] <= setup["links"] and setup["links"] - filter["rechts"] <= 16  # nebeneinander, kein Loch
+        gestalt = "(e) => { const c = getComputedStyle(e); return [c.borderTopWidth, c.borderRadius, c.boxShadow === 'none']; }"
+        assert await s.get_by_role("button", name=t("web.eingang.filter")).evaluate(gestalt) == await s.locator("a.kopf-setup").evaluate(gestalt)
+        assert not await s.locator(".eingang-seite .ansicht").is_visible()  # keine Umschaltung über der Liste
+        erste = await s.locator(ZEILEN).first.evaluate(rechteck)
+        assert erste["oben"] - titel["unten"] <= 90, (erste, titel)  # kein leerer Platz zwischen Titel und Liste
 
 
 @pytest.mark.parametrize("browser", BROWSER)

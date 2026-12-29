@@ -269,6 +269,7 @@ async def test_eingang_neueste_zuerst_ist_vorgabe_umschalter_merkt_die_wahl(dien
         zeiten = await s.locator(ZEILEN + " time").evaluate_all("els => els.map((e) => e.dateTime)")
         assert zeiten == sorted(zeiten, reverse=True)
         assert await s.locator(f'.bereiche a.zeile[href="#/unterhaltung/{direkt}"]').count() == 0
+        await s.get_by_role("button", name=t("web.eingang.filter")).click()  # #622: die Reihenfolge liegt hinter dem Filter-Knopf
         knopf = s.locator(".ansicht button")
         assert [await k.inner_text() for k in await knopf.all()] == [t("web.eingang.ansicht_neueste"), t("web.eingang.ansicht_dringlichkeit")]
         assert await s.locator('.ansicht button[data-ansicht="neueste"]').get_attribute("aria-pressed") == "true"

@@ -70,7 +70,7 @@ Diese beiden Bilder zeigen den überholten Stand (Stand in Spalten, viele „Bel
 - Höchstens ein Hinweis im Titel, der wichtigste zuerst: Fehler, Braucht dich, Frist, Termin, Vorgang, Entwurf liegt bereit.
 - Der Vorgang ist ein Link und führt in den Vorgang.
 - Ausnahme: Gehört ein Eintrag zu einem Vorgang und braucht dich, steht der Vorgang im Titel und das orange Ausrufezeichen unter dem Dienst-Zeichen.
-- Neues hat einen grünen Punkt am Datum.
+- Neues hat einen grünen Punkt am Datum. Er ist die Lesemarke der Unterhaltung (#591, 29.12.2026): Er steht, solange seit dem letzten Öffnen eine neue eingehende Nachricht da ist, verschwindet beim Öffnen und kommt mit der nächsten neuen Nachricht wieder; die Marke gilt auf allen Geräten, liegt nur im Dienst und markiert an der Quelle nichts als gelesen. Er bedeutet nicht mehr „neu und persönlich“, das zeigt nur noch der Bereich.
 - Nur im geöffneten Eintrag: Konto, „Stimmt nicht“ und alle weiteren Hinweise.
 
 ### Woher ein Text kommt
@@ -113,6 +113,7 @@ Diese beiden Bilder zeigen den überholten Stand (Stand in Spalten, viele „Bel
 ### Inbox: Filter
 
 - Die Filter (Dienste, Zeitraum, Reihenfolge) liegen hinter dem Filter-Knopf oben rechts; die Filterzeile über der Liste entfällt.
+- Kopf am Handy (#622): Titel, Filter-Knopf und Einstellungs-Knopf auf einer Linie, beide Knöpfe 44 px, gleiche Gestalt (Glas, Rand, Schatten), Filter-Knopf links neben dem Einstellungs-Knopf.
 
 ### Karte „Heute dran“ (#576)
 
@@ -130,7 +131,7 @@ Diese beiden Bilder zeigen den überholten Stand (Stand in Spalten, viele „Bel
 | Ausrufezeichen im Kreis, orange | **Braucht dich** | Ausrufezeichen. Steht als Wort im Titel, wenn dort kein Vorgang steht. |
 | Pfeil zurück, grün | **Antwort** | Pfeil zurück |
 | i im Kreis, grau | **Zur Kenntnis** | i im Kreis |
-| Punkt, grün | **Neu** | Punkt am Datum |
+| Punkt, grün | **Neu** | Punkt am Datum (Lesemarke je Unterhaltung, #591) |
 | „zz“, grau | **Später** | „zz“ wie Schlummern |
 | Wecker, grün | **Wieder da** | Wecker |
 | Beleg-Bon, grau | **Meldung** | Beleg |
@@ -179,7 +180,7 @@ Je Regel der Schritt, der sie baut, und ob er gebaut ist. Stand 28.12.2026; die 
 
 Reihenfolge der Schritte: 1 → 2 → 3, 4, 5 → 6 → 7 → 8 → 9, 10 → 11. Höchstens zwei Schritte zugleich, weil alle dieselbe Datei der Web-App ändern.
 
-Nicht Teil des Umbaus: die frühere Überblick-Karte oben in der Inbox (#564, durch „Heute dran“ ersetzt), #547 (dieselbe Person je Dienst in eigener Zeile) und #462 (von Claude beendete Punkte unter „Offen“).
+Nicht Teil des Umbaus: die frühere Überblick-Karte oben in der Inbox (#564, durch „Heute dran“ ersetzt), #547 (dieselbe Person je Dienst in eigener Zeile; am 29.12.2026 entschieden: Frage „Dieselbe Person?“ mit Ja/Nein im geöffneten Eintrag, die Liste bleibt unverändert, siehe `docs/web-app.md`) und #462 (von Claude beendete Punkte unter „Offen“).
 
 ## Verhältnis zum Bedienkonzept
 

@@ -78,6 +78,7 @@ AKTE_ARTEN = ("person", "vorgang")
 PUNKT_TEXT = 500  # Zeichen eines Punkts unter „Vereinbart“ oder „Offen“ am Vorgang (#423)
 PUNKT_ARTEN = ("vereinbart", "offen")
 PUNKTE_HOECHSTENS = 30  # so viele geltende Punkte trägt ein Vorgang
+UNTERHALTUNG_NEU_TAGE = 7  # „neu“ (grüner Punkt) einer nie geöffneten Unterhaltung: eingehende Nachrichten dieser letzten Tage (#591)
 VORGANG_NEU_TAGE = 7  # „neu“ in der Liste Vorgänge: eingehende Nachrichten dieser letzten Tage, solange der Vorgang nie geöffnet wurde (sonst ab der Lesemarke, #333)
 VORGANG_MINDEST_BELEGE = 2  # ohne ausdrücklichen Anlass braucht ein neuer Vorgang so viele verschiedene Nachrichten
 ANTWORT_BEANTWORTET = ("ja", "teilweise", "nein")
@@ -711,7 +712,7 @@ SCHEMA = (
     """,
     # Stufe 40 (Akten bei Zusammenführung, #315 von #295; ADR 0005): Akten, die neu zu schreiben sind, weil eine Person in einer anderen
     # aufging und die geltende Akte nicht alle Belege kennt. Die Vormerkung gilt, solange ihre Fassung die geltende ist; das Neuschreiben
-    # (`akte_schreiben`) erledigt sie von selbst. grund: `zusammenfuehrung`.
+    # (`akte_schreiben`) erledigt sie von selbst. grund: `zusammenfuehrung`, `zuordnung_zurueck` (#615).
     """
     CREATE TABLE akten_neuschreiben (
         akte_id INTEGER PRIMARY KEY REFERENCES akten(id) ON DELETE CASCADE, grund TEXT NOT NULL, am TEXT NOT NULL);
@@ -950,6 +951,11 @@ SCHEMA = (
     # einer Nachricht der Fassung; NULL bei Fassungen vor dieser Stufe (die Seite zeigt dann nichts).
     """
     ALTER TABLE akte_belege ADD COLUMN satz TEXT;
+    """,
+    # Stufe 62 (#591, Umbau Design): Lesemarke je Unterhaltung = Zeitpunkt, an dem der Betreiber sie zuletzt geöffnet hat. Sie liegt nur hier,
+    # nie an den Quellen; der grüne Punkt am Datum steht, solange eine eingehende Nachricht danach kam.
+    """
+    ALTER TABLE unterhaltungen ADD COLUMN gelesen TEXT;
     """,
 )
 ANSPRACHE_NACHRICHTEN = 20  # so viele eigene Nachrichten an eine Person zählen für Du oder Sie (die neuesten, #534)
@@ -1227,6 +1233,7 @@ class Speicher:
         self._punkte = len(SCHEMA) >= 54  # ohne Stufe 54 (nur in Tests mit verkürztem Schema) keine Punkte „Vereinbart“ und „Offen“ (#423)
         self._hinweise = len(SCHEMA) >= 47  # ohne Stufe 47 (nur in Tests mit verkürztem Schema) keine Hinweise an Claude (#353)
         self._hinweis = len(SCHEMA) >= 42  # ohne Stufe 42 (nur in Tests mit verkürztem Schema) kein Hinweis in der Bewertung (#309)
+        self._lesemarke_unterhaltung = len(SCHEMA) >= 62  # ohne Stufe 62 (verkürztes Schema in Tests) keine Lesemarke je Unterhaltung (#591)
         self._lesemarke = len(SCHEMA) >= 45  # ohne Stufe 45 (nur in Tests mit verkürztem Schema) keine Lesemarke der Vorgänge (#333)
         self._wissen = len(SCHEMA) >= 38  # ohne Stufe 38 (nur in Tests mit verkürztem Schema) weder Vorgang noch Auszug in der Anzeige (#310)
         self._akten_neu = len(SCHEMA) >= 40  # ohne Stufe 40 (nur in Tests mit verkürztem Schema) keine Akten bei Zusammenführung (#315)
@@ -2086,6 +2093,13 @@ class Speicher:
         nummern = [b[0] for b in belege]
         personen = [self._person_aus(self.db.execute("SELECT * FROM personen WHERE id = ?", (nummer,)).fetchone(), fuer_claude)
                     for nummer in (z["person_a"], z["person_b"])]
+        for person in personen:  # je Adresse: Sammeladresse einer Firma? und, nur für den Betreiber, in wie vielen Unterhaltungen (#415)
+            for k in person["kennungen"]:
+                k["sammel"] = regeln.sammeladresse(k["art"], k["wert"])
+                if not fuer_claude:
+                    k["unterhaltungen"] = self.db.execute(
+                        "SELECT COUNT(DISTINCT u.id) FROM beteiligte b JOIN kennungen kn ON kn.id = b.kennung_id JOIN unterhaltungen u ON u.id = b.unterhaltung_id"
+                        " WHERE kn.person_id = ? AND kn.art = ? AND kn.wert = ? AND u.anzahl > 0", (person["id"], k["art"], k["wert"])).fetchone()[0]
         return {"id": z["id"], "grund": z["grund"], "stand": z["stand"], "wer": z["wer"], "am": z["am"], "text": z["text"],
                 "urteil": z["urteil"], "urteil_text": z["urteil_text"], "personen": personen, "belege": nummern,
                 "belege_verweise": self._vorschlag_verweise(nummern)}
@@ -3134,6 +3148,17 @@ class Speicher:
         return db.execute("SELECT 1 FROM vorgang_zuordnungen WHERE vorgang_id = ? AND nachricht_id = ? AND stand = 'zurueckgenommen'",
                           (vorgang, nachricht)).fetchone() is not None
 
+    def _zurueck_menge(self, db, vorgang: int) -> set[int]:
+        """Die Nachrichten, die der Betreiber aus dem Vorgang genommen hat (#615)."""
+        if not self._zuordnung:
+            return set()
+        return {z[0] for z in db.execute("SELECT nachricht_id FROM vorgang_zuordnungen WHERE vorgang_id = ? AND stand = 'zurueckgenommen'", (vorgang,))}
+
+    def _nicht_zurueckgenommen(self, db, vorgang: int, belege) -> None:
+        """Neue Belege für Akte und Punkte eines Vorgangs dürfen keine Nachricht sein, die der Betreiber herausgenommen hat (#615)."""
+        if set(belege) & self._zurueck_menge(db, vorgang):
+            raise Fehler("zuordnung_zurueckgenommen")
+
     def _vorgang_nachrichten(self, db, vorgang: int, fuer_claude: bool = False) -> set[int]:
         """Die Nachrichten, die im Vorgang stehen: Belege der Anlage, Zuordnungen und Auszüge mit dem Vorgang; Zurückgenommene nicht.
         Für Claude nur die, die er sehen darf."""
@@ -3217,7 +3242,8 @@ class Speicher:
     def vorgang_zuordnung_zurueck(self, vorgang: int, nachricht: int) -> dict:
         """„Gehört nicht dazu“ (nur der Betreiber): Die Nachricht verlässt den Vorgang; ihr Auszug bleibt, aber ohne Vorgang. Sie kommt
         nie wieder hinein (`zuordnung_zurueckgenommen`), und die Regel schlägt sie nicht mehr vor. Der letzte Beleg eines Vorgangs bleibt
-        stehen, damit er bestehen bleibt. Unbekannt, wenn die Nachricht nicht im Vorgang steht. Antwort: `vorgang_seite`."""
+        stehen, damit er bestehen bleibt. Stützt sich die geltende Akte auf die Nachricht, ist sie zum Neuschreiben vorgemerkt (#615); auf der
+        Seite fehlt die Nachricht unter den Belegen von Akte und Punkten. Unbekannt, wenn die Nachricht nicht im Vorgang steht. Antwort: `vorgang_seite`."""
         with self._schreiben() as db:
             v = self.vorgang(vorgang)
             nachricht = self._nummer(nachricht)
@@ -3228,6 +3254,10 @@ class Speicher:
             if db.execute("SELECT COUNT(*) FROM vorgang_belege WHERE vorgang_id = ?", (v["id"],)).fetchone()[0] > 1:
                 db.execute("DELETE FROM vorgang_belege WHERE vorgang_id = ? AND nachricht_id = ?", (v["id"], nachricht))
             db.execute("UPDATE extrakte SET vorgang_id = NULL WHERE vorgang_id = ? AND nachricht_id = ?", (v["id"], nachricht))
+            akte = db.execute("SELECT a.id FROM akten a JOIN akte_belege b ON b.akte_id = a.id WHERE a.vorgang_id = ? AND a.stand = 'gilt'"
+                              " AND b.nachricht_id = ?", (v["id"], nachricht)).fetchone()
+            if akte and self._akten_neu:  # die Akte stützt sich auf die Nachricht: Claude schreibt sie neu (#615)
+                db.execute("INSERT OR REPLACE INTO akten_neuschreiben (akte_id, grund, am) VALUES (?, 'zuordnung_zurueck', ?)", (akte[0], _jetzt()))
             self._vermerken("ich", "vorgang", v["id"], "zuordnung_zurueck", nachricht=nachricht)
         return self.vorgang_seite(v["id"])
 
@@ -3921,6 +3951,8 @@ class Speicher:
     def _akte_fuer_vorgang_seite(self, vorgang: int) -> dict | None:
         akte = self._akte_oder_nichts("vorgang", vorgang)
         if akte:
+            zurueck = self._zurueck_menge(self.db, vorgang)  # Herausgenommenes stützt die Akte nicht mehr, bis Claude sie neu schreibt (#615)
+            akte["belege"] = [b for b in akte["belege"] if b not in zurueck]
             self._akte_fuer_seite(akte)
         return akte
 
@@ -3948,7 +3980,9 @@ class Speicher:
     def _punkte_seite(self, vorgang: int) -> list[dict]:
         """Die Punkte für die Seite (nur Betreiber): dazu `fassungen` (alle anderen der Reihe, neueste zuerst), `verweise` (Beleg mit
         Unterhaltung) und `zurueck_moeglich` („Stimmt nicht“ gibt es nur bei Fassungen von Claude)."""
-        ergebnis = self.vorgang_punkte(vorgang)
+        zurueck = self._zurueck_menge(self.db, vorgang)  # Herausgenommenes fehlt unter den Belegen; ein Punkt ohne Beleg fehlt ganz (#615)
+        ergebnis = [{**p, "belege": [b for b in p["belege"] if b not in zurueck]} for p in self.vorgang_punkte(vorgang)]
+        ergebnis = [p for p in ergebnis if p["belege"]]
         for p in ergebnis:
             p["fassungen"] = [{k: v for k, v in self._punkt_aus(z).items() if k != "punkt"} for z in self.db.execute(
                 "SELECT * FROM vorgang_punkte WHERE reihe = ? AND fassung != ? ORDER BY fassung DESC", (p["punkt"], p["fassung"]))]
@@ -4005,6 +4039,7 @@ class Speicher:
         with self._schreiben() as db:
             nummer, _ = self._akte_gegenstand("vorgang", vorgang, True)
             self._belege_pruefen(db, belege)
+            self._nicht_zurueckgenommen(db, nummer, belege)
             alt = None if punkt is None else self._punkt_geltend(db, nummer, punkt, True)
             if alt and alt["wer"] != "claude":
                 raise Fehler("punkt_betreiber")
@@ -4093,6 +4128,8 @@ class Speicher:
         with self._schreiben() as db:
             gegenstand, _ = self._akte_gegenstand(art, gegenstand, True)
             self._belege_pruefen(db, belege)
+            if art == "vorgang":
+                self._nicht_zurueckgenommen(db, gegenstand, belege)
             spalte = "person_id" if art == "person" else "vorgang_id"
             alt = db.execute(f"SELECT id, fassung, wer, text, art, person_id, vorgang_id FROM akten WHERE {spalte} = ? AND stand = 'gilt'", (gegenstand,)).fetchone()
             if hinweis is not None:
@@ -4555,12 +4592,16 @@ class Speicher:
         verborgen = self.db.execute("SELECT COUNT(*) FROM unterhaltungen u JOIN konten k ON k.id = u.konto_id WHERE NOT (1 = 1" + _FUER_CLAUDE + ")").fetchone()[0]
         return {"konten": konten, "unterhaltungen": verborgen}
 
-    def vorschlag_entscheiden(self, vorschlag_id: int, annehmen: bool, ziel: int | None = None, wer: str = "ich") -> dict:
+    def vorschlag_entscheiden(self, vorschlag_id: int, annehmen: bool, ziel: int | None = None, wer: str = "ich", ohne=()) -> dict:
         """Der Betreiber stimmt zu oder verwirft. Zustimmen führt die beiden zusammen (`ziel` bleibt bestehen; ohne
-        Angabe die ältere Person). Verwerfen gilt für das Paar: Es wird nicht wieder vorgeschlagen.
+        Angabe die ältere Person). Verwerfen gilt für das Paar: Es wird nicht wieder vorgeschlagen. `ohne` nennt Adressen
+        ({art, wert}), die beim Zustimmen herausbleiben: Sie werden ein eigener Kontakt und mit der Person nicht wieder vorgeschlagen (#415).
         Antwort: {stand, person, zusammenfuehrung}; die letzten beiden nur nach dem Zustimmen."""
         self._nur_ich(wer)
         annehmen = bool(_wahr(annehmen))
+        ohne = self._adressen_lesen(ohne)
+        if ohne and not annehmen:
+            raise Fehler("eingabe")
         with self._schreiben() as db:
             v = self._eins("SELECT * FROM vorschlaege WHERE id = ?", self._nummer(vorschlag_id))
             if v["stand"] != "offen" and not (v["stand"] == "verschieden" and annehmen):  # „Doch dieselbe Person“ (#389)
@@ -4577,8 +4618,42 @@ class Speicher:
             if ziel is not None and (isinstance(ziel, bool) or ziel not in (a["id"], b["id"])):
                 raise Fehler("eingabe")
             bleibt, geht = (b, a) if ziel == b["id"] else (a, b)
-            nummer = self._zusammenfuehren(bleibt, geht, wer)
+            heraus = self._herausnehmen(a, b, ohne)
+            neue = [self._kennung_abtrennen(person, kennung, wer, suchen=False) for person, kennung in heraus]
+            nummer = self._zusammenfuehren(self._person_zeile(bleibt["id"]), self._person_zeile(geht["id"]), wer)
+            for neu in filter(None, neue):  # auch mit der zusammengeführten Person kommt das Paar nicht wieder
+                self._getrennt(bleibt["id"], neu, wer)
+                self._vorschlaege_suchen(neu)
         return {"stand": "angenommen", "person": self.person(bleibt["id"]), "zusammenfuehrung": nummer}
+
+    def _adressen_lesen(self, ohne) -> set[tuple[str, str]]:
+        """Liste von {art, wert} in einheitlicher Schreibweise; alles andere ist ein Eingabefehler."""
+        if not isinstance(ohne, (list, tuple)):
+            raise Fehler("eingabe")
+        gelesen = set()
+        for angabe in ohne:
+            angabe = _nur(angabe, {"art", "wert"})
+            if not isinstance(angabe.get("art"), str) or not isinstance(angabe.get("wert"), str):
+                raise Fehler("eingabe")
+            try:
+                gelesen.add(regeln.kennung_lesen(angabe["art"], angabe["wert"], self.landesvorwahl))
+            except Fehler as fehler:
+                raise Fehler("eingabe") from fehler
+        return gelesen
+
+    def _herausnehmen(self, a, b, ohne: set) -> list:
+        """Die Kennungen aus `ohne` je Person (Zeile der Person, Zeile der Kennung). Jede muss zu `a` oder `b` gehören, und von beiden
+        bleibt mindestens eine, sonst gäbe es nichts zusammenzuführen."""
+        heraus = []
+        for person in (a, b):
+            kennungen = self.db.execute("SELECT * FROM kennungen WHERE person_id = ?", (person["id"],)).fetchall()
+            weg = [k for k in kennungen if (k["art"], k["wert"]) in ohne]
+            if weg and len(weg) == len(kennungen):
+                raise Fehler("eingabe")
+            heraus += [(person, k) for k in weg]
+        if len(heraus) != len(ohne):
+            raise Fehler("eingabe")
+        return heraus
 
     # ---- Zusammenführen und Trennen ---------------------------------------------------------------------------------
 
@@ -4926,6 +5001,26 @@ class Speicher:
                 self._vorschlaege_suchen(nummer)
         return self.person(nummer)
 
+    def _kennung_abtrennen(self, person, kennung, wer: str, suchen: bool = True) -> int | None:
+        """Nimmt `kennung` aus `person` heraus (innerhalb einer Änderung). Kommt sie in persönlichen Unterhaltungen oder Gruppen vor,
+        wird sie wieder ein eigener Kontakt, und das Paar gilt als getrennt. `suchen` sucht gleich Vorschläge für den neuen Kontakt.
+        Antwort: Nummer der neuen Person oder None."""
+        db, nummer, art, wert = self.db, person["id"], kennung["art"], kennung["wert"]
+        db.execute("UPDATE kennungen SET person_id = NULL, stand = '' WHERE id = ?", (kennung["id"],))
+        db.execute("UPDATE personen SET geaendert = ? WHERE id = ?", (_jetzt(), nummer))
+        self._vermerken(wer, "person", nummer, "kennung_geloest", kennung={"art": art, "wert": wert})
+        for z in db.execute("SELECT DISTINCT u.art FROM beteiligte b JOIN unterhaltungen u ON u.id = b.unterhaltung_id"
+                            " WHERE b.kennung_id = ? AND u.anzahl > 0 AND u.art IN ('direkt', 'gruppe')", (kennung["id"],)).fetchall():
+            if regeln.person_entsteht(z["art"], art, wert, False, "", False):
+                neu = self._person_entsteht(db.execute("SELECT * FROM kennungen WHERE id = ?", (kennung["id"],)).fetchone())
+                if person["nicht_fuer_claude"]:  # im Zweifel verborgen: Das Kennzeichen geht mit
+                    db.execute("UPDATE personen SET nicht_fuer_claude = 1 WHERE id = ?", (neu,))
+                self._getrennt(nummer, neu, wer)
+                if suchen:
+                    self._vorschlaege_suchen(neu)
+                return neu
+        return None
+
     def kennung_loesen(self, person_id: int, angabe: dict, wer: str = "ich") -> dict:
         """Nimmt eine Kennung wieder aus einer Person heraus. Kommt sie in Unterhaltungen vor, wird sie wieder ein
         eigener Kontakt; dass die beiden dieselbe Person seien, gilt dann als verworfen. Antwort: {person, neu}."""
@@ -4939,19 +5034,7 @@ class Speicher:
             for m in db.execute("SELECT abbild FROM zusammenfuehrungen WHERE ziel_id = ? AND zurueckgenommen_am = ''", (nummer,)).fetchall():
                 if kennung["id"] in [k[0] for k in json.loads(m["abbild"])["kennungen"]]:
                     raise Fehler("kennung_zusammengefuehrt")  # sie kam mit einer anderen Person: die Zusammenführung zurücknehmen
-            db.execute("UPDATE kennungen SET person_id = NULL, stand = '' WHERE id = ?", (kennung["id"],))
-            db.execute("UPDATE personen SET geaendert = ? WHERE id = ?", (_jetzt(), nummer))
-            self._vermerken(wer, "person", nummer, "kennung_geloest", kennung={"art": art, "wert": wert})
-            neu = None
-            for z in db.execute("SELECT DISTINCT u.art FROM beteiligte b JOIN unterhaltungen u ON u.id = b.unterhaltung_id"
-                                " WHERE b.kennung_id = ? AND u.anzahl > 0 AND u.art IN ('direkt', 'gruppe')", (kennung["id"],)).fetchall():
-                if regeln.person_entsteht(z["art"], art, wert, False, "", False):
-                    neu = self._person_entsteht(self.db.execute("SELECT * FROM kennungen WHERE id = ?", (kennung["id"],)).fetchone())
-                    if person["nicht_fuer_claude"]:  # im Zweifel verborgen: Das Kennzeichen geht mit
-                        db.execute("UPDATE personen SET nicht_fuer_claude = 1 WHERE id = ?", (neu,))
-                    self._getrennt(nummer, neu, wer)
-                    self._vorschlaege_suchen(neu)
-                    break
+            neu = self._kennung_abtrennen(person, kennung, wer)
         return {"person": self.person(nummer), "neu": self.person(neu) if neu is not None else None}
 
     # ---- Verlauf und Vergessen --------------------------------------------------------------------------------------
@@ -6055,15 +6138,18 @@ class Speicher:
                                    "claude_sieht": self._claude_sieht(z["id"]), "vorgang": self._vorgang_marke(z["id"])})
 
     def _vorgang_marke(self, unterhaltung_id: int) -> dict | None:
-        """Die Marke „Vorgang“ für den Betreiber (#310): der Vorgang aus dem neuesten geltenden Extrakt der Unterhaltung, der einen
-        Vorgang nennt. Nur was Claude sehen darf und was gilt (nicht ersetzt); sonst nichts. {id, name}."""
+        """Die Marke „Vorgang“ für den Betreiber (#310): der Vorgang, den der neueste geltende Extrakt der Unterhaltung nennt. Nennt der
+        neueste keinen, gibt es keine Marke (#615: ein Gruß zu Weihnachten zeigt nicht den Vorgang aus dem Mai). Nur was Claude sehen darf
+        und was gilt (nicht ersetzt); sonst nichts. {id, name}."""
         if not self._wissen or not self._kann_haben("vorgang", unterhaltung_id):
             return None
-        z = self.db.execute(
-            "SELECT v.id, v.name FROM extrakte e JOIN vorgaenge v ON v.id = e.vorgang_id JOIN nachrichten n ON n.id = e.nachricht_id"
-            " JOIN unterhaltungen u ON u.id = n.unterhaltung_id JOIN konten k ON k.id = u.konto_id"
-            " WHERE u.id = ? AND e.stand = 'gilt'" + _FUER_CLAUDE + self._VORGANG_SICHTBAR + " ORDER BY n.zeit DESC, n.id DESC, e.id DESC LIMIT 1",
+        e = self.db.execute(
+            "SELECT e.id, e.vorgang_id FROM extrakte e JOIN nachrichten n ON n.id = e.nachricht_id JOIN unterhaltungen u ON u.id = n.unterhaltung_id"
+            " JOIN konten k ON k.id = u.konto_id WHERE u.id = ? AND e.stand = 'gilt'" + _FUER_CLAUDE + " ORDER BY n.zeit DESC, n.id DESC, e.id DESC LIMIT 1",
             (unterhaltung_id,)).fetchone()
+        if e is None or e["vorgang_id"] is None:
+            return None
+        z = self.db.execute("SELECT v.id, v.name FROM vorgaenge v WHERE v.id = ?" + self._VORGANG_SICHTBAR, (e["vorgang_id"],)).fetchone()
         return z and {"id": z["id"], "name": z["name"]}
 
     def _extrakt_anzeige(self, nachricht_id: int) -> dict | None:
@@ -6300,6 +6386,35 @@ class Speicher:
             return "rundschreiben"
         return "braucht_dich" if regeln.fehler_betreff(z["titel"]) and not self._abgehakt(z["id"]) else "nichts_zu_tun"
 
+    def _ungesehen(self, ids: list[int], jetzt: str) -> bool:
+        """Hat eine der Unterhaltungen (ein Verlauf, #382) eine eingehende Nachricht, die der Betreiber noch nicht gesehen hat (#591)?
+        Seit der Lesemarke; ohne Marke (nie geöffnet) zählen die letzten `UNTERHALTUNG_NEU_TAGE` Tage."""
+        if not self._lesemarke_unterhaltung:
+            return False
+        platz = ",".join("?" * len(ids))
+        marke, letzte = self.db.execute(
+            f"SELECT (SELECT MAX(gelesen) FROM unterhaltungen WHERE id IN ({platz})), (SELECT MAX(zeit) FROM nachrichten"
+            f" WHERE unterhaltung_id IN ({platz}) AND richtung = 'eingehend' AND zeit <= ?)", (*ids, *ids, jetzt)).fetchone()
+        if not letzte:
+            return False
+        grenze = (datetime.fromisoformat(jetzt.replace("Z", "+00:00")) - timedelta(days=UNTERHALTUNG_NEU_TAGE)).strftime("%Y-%m-%dT%H:%M:%SZ")
+        return letzte > marke if marke else letzte >= grenze
+
+    def unterhaltung_geoeffnet(self, unterhaltung_id: int, jetzt: str | None = None) -> dict:
+        """Der Betreiber hat die Unterhaltung geöffnet (#591): setzt die Lesemarke (im Verlauf einer Person die aller Unterhaltungen darin,
+        weil die Liste eine Zeile je Verlauf zeigt). Sie liegt nur im Speicher; an den Quellen wird nichts als gelesen markiert.
+        Unbekannt: `unbekannt`. Antwort: {id, gelesen}."""
+        zeile = self._unterhaltung_zeile(unterhaltung_id, False)
+        jetzt = jetzt or _jetzt()
+        try:
+            ids = [x["id"] for x in self._verlauf_zeilen(zeile["id"], False)[1]] if zeile["art"] == "direkt" else []
+        except Fehler:
+            ids = []
+        ids = sorted({zeile["id"], *ids})
+        with self._schreiben() as db:
+            db.execute(f"UPDATE unterhaltungen SET gelesen = ? WHERE id IN ({','.join('?' * len(ids))})", (jetzt, *ids))
+        return {"id": zeile["id"], "gelesen": jetzt}
+
     def _abgehakt(self, unterhaltung_id: int) -> bool:
         """Hat der Betreiber die letzte Nachricht dieser Unterhaltung mit Erledigt abgehakt? Eine neue Nachricht hebt es auf (#360)."""
         if not self._kann_haben("erledigt", unterhaltung_id):
@@ -6351,11 +6466,12 @@ class Speicher:
 
         def aus(z) -> dict:  # jede Zeile einmal: sie steht in „Neueste“, ihrer Gruppe und ihrem Bereich (#447)
             if z["id"] not in gebaut:
-                gebaut[z["id"]] = self._unterhaltung_aus(z, fuer_claude, jetzt)
+                ids = merk[z["id"]][1] if z["id"] in merk else [z["id"]]
+                gebaut[z["id"]] = self._unterhaltung_aus(z, fuer_claude, jetzt) | {"neu": not fuer_claude and self._ungesehen(ids, jetzt)}
             return gebaut[z["id"]]
 
         def abschnitt(name: str, bis: int | None = anzahl) -> list[dict]:
-            return [aus(z) | {"wartet_auf_dich": name == "wartet", "neu": name == "persoenlich_neu"} for z in teile[name][:bis]]
+            return [aus(z) | {"wartet_auf_dich": name == "wartet"} for z in teile[name][:bis]]
 
         braucht_dich = abschnitt("braucht_dich", None)  # Fehler bleiben sichtbar: nie gekürzt
         ordnung = self._ordnung(teile, anzahl, fuer_claude, aus)
@@ -6405,7 +6521,7 @@ class Speicher:
         alle = sorted(((z, b, name, w, ziel, wb) for ziel, es in gruppen.items() if ziel != "sammel" for z, b, name, w, wb in es),
                       key=lambda e: (e[0]["letzte_zeit"], e[0]["id"]), reverse=True)
         ergebnis["neueste"] = {"zahl": len(alle), "unterhaltungen": [
-            aus(z) | {"wartet_auf_dich": name == "wartet", "neu": name == "persoenlich_neu"}
+            aus(z) | {"wartet_auf_dich": name == "wartet"}
             | ({} if fuer_claude else {"einordnung": "sammel_claude" if wb or (b and b["einschaetzung"] == "rundschreiben") else "meldung" if b and b["einschaetzung"].startswith("meldung") else ziel,
                                        "wichtig_claude": bool(b and b["wichtig"])})
             for z, b, name, _, ziel, wb in alle[:anzahl]]}
@@ -6414,7 +6530,7 @@ class Speicher:
             eintraege.sort(key=lambda e: not e[3])  # wichtige zuerst, sonst die Zeitfolge (stabil)
             sichtbar = eintraege[:anzahl]  # auch die Meldungen werden wie die anderen Gruppen gekürzt (#357)
             ergebnis[ziel] = {"zahl": len(eintraege), "unterhaltungen": [
-                aus(z) | {"wartet_auf_dich": name == "wartet", "neu": name == "persoenlich_neu"}
+                aus(z) | {"wartet_auf_dich": name == "wartet"}
                 | ({"werbung_claude": True} if wb else {}) for z, _, name, _, wb in sichtbar]}
             if ziel in ("zur_kenntnis", "sammel"):
                 ergebnis[ziel] |= {"beispiele": [b["kurzfassung"] for _, b, *_ in eintraege if b][:2],

@@ -151,8 +151,8 @@ nav a[href="#/einstellungen"] { display: none; }
 
 .kopf-setup {
   position: absolute;
-  top: 16px;
-  right: 16px;
+  top: 18px;  /* Mitte auf der Linie der Überschrift: 24 px Seitenrand + halbe Zeilenhöhe von h1 (#622) */
+  right: 20px;  /* bündig mit dem Seitenrand */
   z-index: 4;
   display: flex;
   align-items: center;
@@ -366,13 +366,15 @@ a.hinweis[data-hinweis="vorgang"] { color: var(--ac); border: 1px solid var(--ac
   .hinweis[data-hinweis="braucht_dich"] { color: #F5C98A; background: #3A2C14; }
 }
 .neu-punkt { display: inline-block; flex: none; width: 9px; height: 9px; margin-right: 6px; border-radius: 50%; background: var(--ac); }
-.eingang-kopf { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding-right: 56px; }  /* Platz für Setup oben rechts */
-.rahmen main .eingang-kopf h1 { flex: 1 1 auto; min-width: 0; padding-right: 0; }
+/* Kopf (#622): Titel und Filter-Knopf auf einer Linie, der Filter-Knopf links neben dem Einstellungs-Knopf (beide 44 px, gleiche Gestalt) */
+.eingang-kopf { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-right: 52px; margin-bottom: 8px; }  /* Platz für Setup oben rechts */
+.rahmen main .eingang-kopf h1 { flex: 1 1 auto; min-width: 0; padding-right: 0; margin: 0; }
 .filter[hidden] { display: none; }
-button.filter-knopf { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; padding: 0;
-  color: var(--ac); background: var(--sf); border: 1px solid var(--li); border-radius: 50%; }
+button.filter-knopf { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; min-height: 0; padding: 0; margin: -6px 0;
+  color: var(--ink); background: var(--glas); border: 1px solid var(--linie); border-radius: 50%; box-shadow: var(--schatten);
+  -webkit-backdrop-filter: blur(18px) saturate(180%); backdrop-filter: blur(18px) saturate(180%); }
 button.filter-knopf svg { width: 22px; height: 22px; }
-button.filter-knopf[data-aktiv="1"] { border: 2px solid var(--ac); background: var(--tint); }
+button.filter-knopf[data-aktiv="1"] { color: var(--ac); border: 2px solid var(--ac); background: color-mix(in srgb, var(--ac) 14%, var(--glas)); }
 ul.eingang .zeichen, ul.ausgeblendet .zeichen, .einordnung .zeichen, .belege .zeichen {
   display: inline-block;
   padding: 1px 9px;
@@ -530,6 +532,17 @@ a.person-link { display: inline-flex; align-items: center; min-height: 44px; ver
 .personen-seite .merkmale { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 2px; }
 .karte .grund { font-size: 14px; color: var(--mu); }
 .knoepfe { display: flex; gap: 8px; margin-top: 10px; }
+/* Vorschlag „Dieselbe Person?“: je Adresse ein Häkchen (#415, Entwurf A). */
+.karte .wahl { list-style: none; margin: 6px 0 4px; padding: 0; }
+.karte .wahl li + li { border-top: 1px solid var(--linie); }
+.karte .wahl label { display: flex; align-items: center; gap: 12px; min-height: 52px; margin: 0; font-weight: 400; cursor: pointer; }
+section.vorschlaege .knoepfe .knopf { overflow-wrap: normal; hyphens: auto; }  /* Knopftext bricht zwischen Wörtern um, nicht mitten im Wort */
+section.vorschlaege .knoepfe:has(.haupt) .knopf:not(.haupt) { flex: 0 0 34%; }  /* „Nein“ schmaler, damit „N Adressen zusammenführen“ Platz hat */
+.karte .wahl input { flex: none; width: 24px; height: 24px; margin: 0; accent-color: var(--ac); }
+.karte .wahl .text { flex: 1 1 auto; min-width: 0; }
+.karte .wahl .text b { display: block; font-weight: 500; overflow-wrap: anywhere; }
+.karte .wahl input:not(:checked) + .text b { color: var(--mu); }
+.karte .leise-satz { font-size: 14px; color: var(--mu); }
 .knopf {
   flex: 1;
   width: auto;
@@ -1191,3 +1204,8 @@ ul.beleg-liste { margin: 8px 0 0; padding: 0; list-style: none; }
 .punkt-fuss details.mehr > summary { width: 44px; height: 44px; background: transparent; border: 0; color: var(--mu); }
 .punkt-fassungen { margin: 0 0 6px; }
 .menue-info { margin: 6px 12px; }
+
+/* Frage „Dieselbe Person?“ im geöffneten Eintrag (#547) */
+.dieselbe-person { margin: 12px 0; }
+.dieselbe-person p { margin: 0 0 4px; line-height: 1.4; }
+.dieselbe-person .knoepfe .knopf { flex: 0 1 auto; }
