@@ -23,13 +23,22 @@ HUELLE_PFADE = ("inbox/oberflaeche/", "inbox/seiten.py")
 DATEI = "inbox/aenderungen.py"
 
 EINTRAEGE = (
-    {"nr": 44, "datum": "2026-12-29",
+    {"nr": 45, "datum": "2026-12-29",
      "de": {"satz": "Den Zustand eines Vorgangs änderst du mit einem Tipp.",
             "punkte": ["Unter dem Namen stehen vier Zeichen: Du, Andere, Ruht, Erledigt.",
                        "„Ruht“ fragt erst, bis wann; unten kannst du jede Wahl mit „Rückgängig“ zurücknehmen."]},
      "en": {"satz": "You change the status of a case with one tap.",
             "punkte": ["Four symbols sit under the name: You, Others, Resting, Done.",
                        "“Resting” first asks until when; you can undo any choice at the bottom."]}},
+    {"nr": 44, "datum": "2026-12-29",
+     "de": {"satz": "Unter People gibt es jetzt Firmen.",
+            "punkte": ["Über der Suche wechselst du zwischen „Personen“ und „Firmen“.",
+                       "Die Firmen stehen von A bis Z; auf der Seite einer Firma siehst du Ansprechpartner, Vorgänge und letzte Unterhaltungen.",
+                       "Bei jeder Person stehen ihre Firmen ganz oben."]},
+     "en": {"satz": "People now has companies.",
+            "punkte": ["Above the search you switch between “People” and “Companies”.",
+                       "Companies are listed from A to Z; a company’s page shows its contacts, cases and latest conversations.",
+                       "Each person shows their companies at the top."]}},
     {"nr": 43, "datum": "2026-12-29",
      "de": {"satz": "Über einem Antwort-Entwurf von Claude steht jetzt „Stimmt das?“ mit höchstens drei Punkten zum Inhalt.",
             "punkte": ["Ein Tipp auf einen Punkt öffnet den Entwurf zum Bearbeiten, die passende Stelle ist markiert.",
