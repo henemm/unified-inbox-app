@@ -2144,16 +2144,6 @@ function antwortKopf(c, n) {
     zeile('web.antwort.betreff', reBetreff(n.betreff || c.unt.titel || ''))];
 }
 
-function antwortStilZeile(n, stil) {
-  if (!n.von.person || !stil) return [];
-  const w = (m) => stil.merkmale[m]?.wert;
-  const zitat = (m) => w(m) && fmt(t('web.stil.zitat'), { wert: w(m) });
-  const merkmale = [w('du_sie') && t('web.stil.wert.' + w('du_sie')), zitat('anrede'), zitat('gruss'),
-    w('laenge') && t('web.stil.knapp.' + w('laenge'))].filter(Boolean).join(' · ');
-  return [el('p', { class: 'stil-hinweis' }, fmt(t('web.antwort.stil'), { name: nameVon(n.von), merkmale }), ' ',
-    el('a', { class: 'verweis', href: '#/personen/' + n.von.person.id, text: t('web.antwort.stil_ansehen') }))];
-}
-
 // „Senden …“ öffnet das Sendefenster mit der ganzen Mail, wie sie hinausgeht (#626): Von (die echte Absenderadresse vom
 // Dienst), An, Betreff, Text. Ein neuer Einmal-Schlüssel je Öffnen; ein zweiter Tipp sendet nicht erneut. Scheitert das
 // Senden, schließt das Fenster und die Karte nennt den Grund.
@@ -2249,12 +2239,26 @@ function entwurfKnoepfe(c, n, e, k, meldung, bearbeiten) {
     }
   });
   if (e.veraltet) return el('div', { class: 'knoepfe' }, verwerfen);
-  if (istChat(c)) return el('div', { class: 'knoepfe' }, chatKopierKnopf(c, n, e, meldung), knopfAntwort(t('web.antwort.bearbeiten'), false, bearbeiten), verwerfen);
+  if (istChat(c)) return el('div', { class: 'knoepfe' }, chatKopierKnopf(c, n, e, meldung), knopfAntwort(t('web.antwort.bearbeiten'), false, () => bearbeiten()), verwerfen);
   const pruefen = e.funde.length > 0;
   const sendenWeg = sendenMitRueckfrage(c, n, meldung, async () => e, () => e.text);
   if (!pruefen) sendenWeg.querySelector('button').classList.add('haupt');
-  const b = knopfAntwort(t('web.antwort.bearbeiten'), pruefen, bearbeiten);
+  const b = knopfAntwort(t('web.antwort.bearbeiten'), pruefen, () => bearbeiten());
   return el('div', { class: 'knoepfe' }, ...(pruefen ? [b, verwerfen, sendenWeg] : [sendenWeg, b, verwerfen]));
+}
+
+// Kasten „Stimmt das?“ über dem Entwurfstext (#628): höchstens drei Punkte zum Inhalt, jeder Punkt selbst der Knopf, der
+// Bearbeiten an seiner Stelle öffnet. Ohne `tippen` (im Bearbeiten) steht der Punkt nur da.
+function pruefKasten(punkte, tippen) {
+  const zeile = (p) => {
+    if (!tippen) return el('li', { text: p.text });
+    const knopf = el('button', { type: 'button', class: 'pruefpunkt' }, el('span', { text: p.text }),
+      el('span', { class: 'pfeil', 'aria-hidden': 'true', text: '›' }));
+    knopf.addEventListener('click', () => tippen(p));
+    return el('li', {}, knopf);
+  };
+  return el('div', { class: 'pruefen', role: 'group', 'aria-label': t('web.antwort.stimmt_das') },
+    el('strong', { text: t('web.antwort.stimmt_das') }), el('ul', {}, ...punkte.slice(0, 3).map(zeile)));
 }
 
 function entwurfKarte(c, n, e, stil) {
@@ -2264,9 +2268,13 @@ function entwurfKarte(c, n, e, stil) {
   const belege = e.belege.length ? [el('div', { class: 'belege' }, knopfAntwort(fmt(t(e.belege.length === 1 ? 'web.antwort.beleg_eins'
     : 'web.antwort.beleg_mehr'), { n: e.belege.length }), false, () => c.springen(e.belege[0])))] : [];
   belege[0]?.firstChild.classList.replace('knopf', 'beleg');
-  const bearbeiten = () => {
+  // Ein Tipp auf einen Prüfpunkt öffnet Bearbeiten mit dem Punkt über dem Feld und markierter Stelle (#628).
+  const bearbeiten = (punkt) => {
     const feld = el('textarea', { 'aria-label': t('web.antwort.titel'), rows: '8' });
     feld.value = e.text;
+    const kasten = k.querySelector('.pruefen');
+    if (punkt?.text) kasten.replaceWith(pruefKasten([punkt]));
+    else kasten?.remove();
     const sichern = knopfAntwort(t('web.antwort.sichern'), true, async () => {
       sichern.disabled = true;
       try {
@@ -2280,12 +2288,15 @@ function entwurfKarte(c, n, e, stil) {
     k.querySelector('.knoepfe').replaceWith(el('div', { class: 'knoepfe' }, sichern, zurueck));
     text.replaceWith(feld);
     feld.focus();
+    const ab = punkt?.stelle ? e.text.indexOf(punkt.stelle) : -1;
+    if (ab >= 0) feld.setSelectionRange(ab, ab + punkt.stelle.length, 'forward');
+    else feld.setSelectionRange(0, 0);
   };
   k.append(el('p', { class: 'klein' }, el('strong', { text: t('web.antwort.titel') })),
-    ...(istChat(c) ? [] : antwortKopf(c, n)), text,
-    ...e.annahmen.map((a) => el('p', { class: 'annahme', text: fmt(t('web.antwort.annahme'), { annahme: a }) })),
+    ...(istChat(c) ? [] : antwortKopf(c, n)),
+    ...(e.pruefpunkte.length && !e.veraltet ? [pruefKasten(e.pruefpunkte, bearbeiten)] : []), text,
     ...(istChat(c) ? [el('p', { class: 'klein', text: fmt(t('web.entwurf.chat_hinweis'), { kanal: t('web.kanal.' + c.unt.konto.kanal) }) })]
-      : antwortStilZeile(n, stil)), ...belege,
+      : []), ...belege,
     ...(e.veraltet ? [el('p', { class: 'veraltet', text: t('web.fehler.veraltet') })] : e.funde.length ? [schutzkarte(n, e)] : []),
     entwurfKnoepfe(c, n, e, k, meldung, bearbeiten), meldung);
   return k;

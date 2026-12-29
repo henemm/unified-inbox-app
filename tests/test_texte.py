@@ -109,9 +109,7 @@ ANTWORTEN = {
     "web.antwort.an": "An",
     "web.antwort.von": "Von",
     "web.antwort.betreff": "Betreff",
-    "web.antwort.annahme": "Angenommen, nicht belegt: {annahme} – bitte prüfen.",
-    "web.antwort.stil": "Im Stil mit {name}: {merkmale}",
-    "web.antwort.stil_ansehen": "Stil ansehen",
+    "web.antwort.stimmt_das": "Stimmt das?",  # #628, PO 29.12.2026
     "web.antwort.senden": "Senden …",
     "web.antwort.bearbeiten": "Bearbeiten",
     "web.antwort.verwerfen": "Verwerfen",
