@@ -183,7 +183,7 @@ Je Regel der Schritt, der sie baut, und ob er gebaut ist. Stand 28.12.2026; die 
 | 11 Zeitleiste als Chat | #574 | Chat im Vorgang aus Originalnachrichten, „Zeitleiste · N Nachrichten“, „ältere zeigen“, Tipp mit „Gehört nicht dazu“ | ja (29.12.2026) |
 | Filter | #584 (nach Schritt 3, #550) | Filter hinter dem Filter-Knopf | nein |
 | Heute dran | #576 | Karte „Heute dran“ (PR #578) | nein |
-| Zustand | #648 (Dienst), dann #649 (Oberfläche) | Leiste aus vier Zeichen, Auswahl bei „Ruht“, Rückgängig (#644) | nein |
+| Zustand | #648 (Dienst), #649 (Oberfläche) | Leiste aus vier Zeichen, Auswahl bei „Ruht“, Rückgängig (#644) | ja (29.12.2026) |
 
 Reihenfolge der Schritte: 1 → 2 → 3, 4, 5 → 6 → 7 → 8 → 9, 10 → 11. Höchstens zwei Schritte zugleich, weil alle dieselbe Datei der Web-App ändern.
 
