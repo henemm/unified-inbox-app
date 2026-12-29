@@ -5729,6 +5729,33 @@ class Speicher:
                 liste.append(self._firma_frage_aus(z, fuer_claude))
         return liste
 
+    def firma_beurteilung_offen(self, jetzt: str, anzahl: int) -> list[dict]:
+        """Fragen, die der Eingangslauf Claude zum Abwägen gibt: offen, ohne Urteil, alle Personen für Claude sichtbar, mindestens zwei,
+        nicht zuletzt versucht und nicht aufgegeben. Je Eintrag {frage, domain, personen, name, signatur}."""
+        ergebnis = []
+        for z in self.db.execute("SELECT * FROM firma_fragen WHERE stand = 'offen' AND urteil = '' ORDER BY id").fetchall():
+            if len(ergebnis) >= anzahl:
+                break
+            personen = self._firma_domain_personen(z["domain"])
+            versuche, zuletzt = self._firma_versuche(z["id"])
+            if len(personen) < 2 or not self._firma_frage_claude_sieht(personen) or versuche >= BEURTEILEN_VERSUCHE or (
+                    zuletzt and (self._zeit_lesen(jetzt) - self._zeit_lesen(zuletzt)).total_seconds() < BEURTEILEN_ABSTAND):
+                continue
+            ergebnis.append({"frage": z["id"], "domain": z["domain"], "personen": personen, "name": z["name"], "signatur": z["signatur"]})
+        return ergebnis
+
+    def firma_beurteilung_versuch(self, frage: int, jetzt: str) -> None:
+        """Der Eingangslauf vermerkt vor dem Lauf einen Versuch für diese Frage (nur Zahl und Zeitpunkt)."""
+        nummer = self._nummer(frage)
+        self.db.execute("INSERT INTO app_einstellungen (schluessel, wert, geaendert) VALUES (?, ?, ?) ON CONFLICT (schluessel) DO UPDATE"
+                        " SET wert = excluded.wert, geaendert = excluded.geaendert",
+                        (f"firma_beurteilen:{nummer}", f"{self._firma_versuche(nummer)[0] + 1};{jetzt}", jetzt))
+
+    def firma_beurteilt(self, frage: int) -> bool:
+        """Ist über diese Frage entschieden (angelegt, Zweifel gemeldet, vom Betreiber beantwortet)? Allein die Datenbank sagt es."""
+        z = self.db.execute("SELECT stand, urteil FROM firma_fragen WHERE id = ?", (self._nummer(frage),)).fetchone()
+        return z is None or z["stand"] != "offen" or bool(z["urteil"])
+
     def _firma_frage_offen(self, frage) -> sqlite3.Row:
         z = self._eins("SELECT * FROM firma_fragen WHERE id = ?", self._nummer(frage))
         if z["stand"] != "offen":

@@ -142,7 +142,7 @@ def messen() -> list[dict]:
         bereit.wait(20)
         try:
             jetzt = datetime.now(timezone.utc)
-            ergebnis = {"beurteilt": 0}
+            ergebnis = {"beurteilt": 0, "firmen": 0}
             eingang._beurteilen(einst, schluessel, speicher, jetzt, _ausfuehren, ergebnis, hoechstens=len(FAELLE))
             zeilen = []
             for fall, (nummer, _, wahrheit) in paare.items():
