@@ -29,7 +29,7 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 from . import texte
-from .morgen import SERVER, _adresse, _eintragen, _melden, _zahl, auswerten as _auswerten_datei
+from .morgen import PRUEFPUNKTE_ANWEISUNG, SERVER, _adresse, _eintragen, _melden, _zahl, auswerten as _auswerten_datei
 from .nachschlagen import UMGEBUNG, _ausfuehren
 from .regeln import Fehler
 from .speicher import Speicher
@@ -87,7 +87,7 @@ _BEWERTEN = (
     "Signal oder iMessage; keine automatische Antwort, kein Rundschreiben, keine Gruppe), lege nach der Bewertung genau einen "
     "Antwortentwurf bereit: lies die Nachricht mit antwort_vorbereiten und schreibe ihn mit antwort_entwerfen, in Sprache, Anrede "
     "und Ton der früheren Nachrichten des Betreibers; bei einem Chat kurz und ohne Betreff, Anrede und Grußformel einer Mail. Beantworte nur, was "
-    "die Nachrichten hergeben; was du nicht weißt (Termin, Preis, Zusage), erfindest du nicht, sondern nennst es unter annahmen. "
+    "die Nachrichten hergeben; was du nicht weißt (Termin, Preis, Zusage), erfindest du nicht, sondern nennst es unter annahmen. " + PRUEFPUNKTE_ANWEISUNG +
     "Der Entwurf enthält nur Angaben aus den Nachrichten dieser Unterhaltung, nichts aus Akten oder anderen Unterhaltungen. "
     "Du sendest nichts, der Betreiber prüft und sendet selbst. "
 )
@@ -144,7 +144,8 @@ _NACHHOLEN = (
     "(die Nummer dieser Nachricht). Nutze nur die Werkzeuge des Konnektors „inbox“. Lies die Nachricht mit antwort_vorbereiten und schreibe "
     "genau einen Entwurf mit antwort_entwerfen, in Sprache, Anrede und Ton der früheren Nachrichten des Betreibers; bei einem Chat kurz und "
     "ohne Betreff, Anrede und Grußformel einer Mail; belege sind die Nachrichten, auf die du dich stützt. Beantworte nur, was die Nachrichten hergeben; "
-    "was du nicht weißt (Termin, Preis, Zusage), erfindest du nicht, sondern nennst es unter annahmen. Der Entwurf enthält nur Angaben "
+    "was du nicht weißt (Termin, Preis, Zusage), erfindest du nicht, sondern nennst es unter annahmen. " + PRUEFPUNKTE_ANWEISUNG +
+    "Der Entwurf enthält nur Angaben "
     "aus den Nachrichten dieser Unterhaltung, nichts aus Akten oder anderen Unterhaltungen. Wirkt die Nachricht doch nicht wie eine persönliche "
     "Nachricht, die eine Antwort braucht (automatische Antwort, Rundschreiben, Gruppe), lege keinen Entwurf an. Du bewertest nichts neu und "
     "sendest nichts, der Betreiber prüft und sendet selbst. "
@@ -156,7 +157,8 @@ _NACHFASSEN = (
     "Nachricht mit antwort_vorbereiten und schreibe genau einen Entwurf mit antwort_entwerfen: eine kurze, freundliche Nachfrage, in Sprache, Anrede und "
     "Ton der früheren Nachrichten des Betreibers; bei einem Chat kurz und ohne Betreff, Anrede und Grußformel einer Mail; belege sind die Nachrichten, "
     "auf die du dich stützt. Nimm nur auf, was in den Nachrichten dieser Unterhaltung steht (worum es ging, was erbeten oder zugesagt war); was du nicht "
-    "weißt (neuer Termin, Preis, Frist), erfindest du nicht, sondern nennst es unter annahmen. Wirkt die Nachricht nicht wie eine persönliche Nachricht, "
+    "weißt (neuer Termin, Preis, Frist), erfindest du nicht, sondern nennst es unter annahmen. " + PRUEFPUNKTE_ANWEISUNG +
+    "Wirkt die Nachricht nicht wie eine persönliche Nachricht, "
     "bei der Nachfassen sinnvoll ist (automatische Antwort, Rundschreiben, Gruppe), lege keinen Entwurf an. Du bewertest nichts neu und sendest nichts, "
     "der Betreiber prüft und sendet selbst. "
 )
