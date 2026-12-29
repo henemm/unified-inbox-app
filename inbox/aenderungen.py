@@ -23,6 +23,15 @@ HUELLE_PFADE = ("inbox/oberflaeche/", "inbox/seiten.py")
 DATEI = "inbox/aenderungen.py"
 
 EINTRAEGE = (
+    {"nr": 44, "datum": "2026-12-29",
+     "de": {"satz": "Unter People gibt es jetzt Firmen.",
+            "punkte": ["Über der Suche wechselst du zwischen „Personen“ und „Firmen“.",
+                       "Die Firmen stehen von A bis Z; auf der Seite einer Firma siehst du Ansprechpartner, Vorgänge und letzte Unterhaltungen.",
+                       "Bei jeder Person stehen ihre Firmen ganz oben."]},
+     "en": {"satz": "People now has companies.",
+            "punkte": ["Above the search you switch between “People” and “Companies”.",
+                       "Companies are listed from A to Z; a company’s page shows its contacts, cases and latest conversations.",
+                       "Each person shows their companies at the top."]}},
     {"nr": 43, "datum": "2026-12-29",
      "de": {"satz": "Über einem Antwort-Entwurf von Claude steht jetzt „Stimmt das?“ mit höchstens drei Punkten zum Inhalt.",
             "punkte": ["Ein Tipp auf einen Punkt öffnet den Entwurf zum Bearbeiten, die passende Stelle ist markiert.",
