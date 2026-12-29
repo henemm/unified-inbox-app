@@ -248,3 +248,44 @@ def test_beleg_verweise_der_akte_tragen_absender_kanal_und_text_fuer_das_blatt(m
     for x in verweise:
         assert set(x) >= {"nachricht", "unterhaltung", "zeit", "kanal", "richtung", "von", "text", "betreff"}
         assert x["kanal"] and x["text"]
+
+
+# ---- Satz von Claude je Beleg (#597) -------------------------------------------------------------------------------
+
+def test_satz_je_beleg_gehoert_zu_genau_seiner_nachricht(monat):
+    """Claude schreibt mit der Akte je Beleg einen kurzen Satz; er steht in `beleg_verweise` bei genau seiner Nachricht (#597)."""
+    speicher, _ = monat
+    n, v = _vorgang(speicher)
+    speicher.akte_schreiben("vorgang", v, "Erste.", [n[0], n[1]], saetze={n[1]: "Sie sagt den Termin zu."})
+    verweise = {x["nachricht"]: x for x in speicher.vorgang_seite(v)["akte"]["beleg_verweise"]}
+    assert verweise[n[1]]["satz"] == "Sie sagt den Termin zu."
+    assert verweise[n[0]]["satz"] == ""
+
+
+def test_satz_ohne_beleg_oder_zu_lang_wird_abgelehnt(monat):
+    speicher, _ = monat
+    n, v = _vorgang(speicher)
+    with pytest.raises(Fehler) as f:
+        speicher.akte_schreiben("vorgang", v, "Erste.", [n[0]], saetze={n[1]: "Gehört zu keinem Beleg."})
+    assert f.value.code == "beleg_fehlt"
+    with pytest.raises(Fehler) as f:
+        speicher.akte_schreiben("vorgang", v, "Erste.", [n[0]], saetze={n[0]: "x" * 300})
+    assert f.value.code == "eingabe"
+
+
+def test_alte_akte_ohne_saetze_zeigt_leer_und_naechste_fassung_traegt_ihn(monat):
+    speicher, _ = monat
+    n, v = _vorgang(speicher)
+    speicher.akte_schreiben("vorgang", v, "Erste.", [n[0], n[1]])
+    assert {x["satz"] for x in speicher.vorgang_seite(v)["akte"]["beleg_verweise"]} == {""}
+    speicher.akte_schreiben("vorgang", v, "Zweite.", [n[0], n[1]], saetze={n[0]: "Er fragt nach dem Preis."})
+    assert {x["nachricht"]: x["satz"] for x in speicher.vorgang_seite(v)["akte"]["beleg_verweise"]}[n[0]] == "Er fragt nach dem Preis."
+
+
+async def test_konnektor_akte_schreiben_nimmt_saetze(dienst, zugang):
+    speicher, _, schluessel = zugang
+    n, v = _vorgang(speicher)
+    text, fehler = await aufruf(dienst, schluessel, "akte_schreiben", {
+        "art": "vorgang", "gegenstand": v, "text": "Stand.", "belege": [n[0]], "saetze": {str(n[0]): "Er bittet um Rückruf."}})
+    assert not fehler, text
+    assert speicher.vorgang_seite(v)["akte"]["beleg_verweise"][0]["satz"] == "Er bittet um Rückruf."
