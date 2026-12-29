@@ -774,6 +774,8 @@ TEXTE = {
     "web.personen.nein": "No",
     "web.personen.adressen_von": "These addresses belong to {name}:",
     "web.personen.adressen_zusammen": "Merge {n} addresses",
+    "web.personen.zusammen_gesperrt": "Merge",
+    "web.personen.zusammen_nichts": "Nothing is ticked for {wert}, so there is nothing to merge. Tick at least one of its addresses or tap “No”.",
     "web.personen.adressen_satz": "Unticked addresses stay a separate contact and won't be suggested with {name} again.",
     "web.personen.sammeladresse": "Shared company address",
     "web.personen.bleibt_eigen": "stays a separate contact",

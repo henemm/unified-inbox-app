@@ -774,6 +774,8 @@ TEXTE = {
     "web.personen.nein": "Nein",
     "web.personen.adressen_von": "Diese Adressen gehören zu {name}:",
     "web.personen.adressen_zusammen": "{n} Adressen zusammenführen",
+    "web.personen.zusammen_gesperrt": "Zusammenführen",
+    "web.personen.zusammen_nichts": "Von {wert} ist keine Adresse angehakt. Dann gibt es nichts zusammenzuführen. Hake mindestens eine Adresse an oder tippe auf „Nein“.",
     "web.personen.adressen_satz": "Nicht angehakte Adressen bleiben ein eigener Kontakt und werden mit {name} nicht wieder vorgeschlagen.",
     "web.personen.sammeladresse": "Sammeladresse der Firma",
     "web.personen.bleibt_eigen": "bleibt eigener Kontakt",
