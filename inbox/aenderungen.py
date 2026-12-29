@@ -23,13 +23,20 @@ HUELLE_PFADE = ("inbox/oberflaeche/", "inbox/seiten.py")
 DATEI = "inbox/aenderungen.py"
 
 EINTRAEGE = (
-    {"nr": 34, "datum": "2026-12-29",
+    {"nr": 35, "datum": "2026-12-29",
      "de": {"satz": "Vor dem Senden siehst du die ganze Mail.",
             "punkte": ["„Senden …“ öffnet ein Fenster mit Absender, Empfänger, Betreff und Text, genau so, wie die Mail hinausgeht.",
                        "„Abbrechen“ ist vorgewählt; gesendet wird erst mit „Jetzt senden“."]},
      "en": {"satz": "Before sending, you see the whole mail.",
             "punkte": ["“Send …” opens a window with sender, recipient, subject and text, exactly as the mail goes out.",
                        "“Cancel” is preselected; nothing is sent until you tap “Send now”."]}},
+    {"nr": 34, "datum": "2026-12-29",
+     "de": {"satz": "Kopf und Karten sitzen am Handy gerade.",
+            "punkte": ["In jeder Karte stehen Dienst-Zeichen, Name und Datum auf einer Linie, auch wenn der Name antippbar ist.",
+                       "Auf Unterseiten sitzt der Einstellungs-Knopf auf der Höhe von „‹ Inbox“."]},
+     "en": {"satz": "Header and cards line up on the phone.",
+            "punkte": ["In every card the service icon, name and date sit on one line, even when the name is tappable.",
+                       "On sub-pages the settings button sits level with “‹ Inbox”."]}},
     {"nr": 33, "datum": "2026-12-29",
      "de": {"satz": "Du kannst einen Vorgang trennen: „Ab hier gehört nichts mehr dazu“.",
             "punkte": ["Tippe auf eine Nachricht, die zu einem Vorgang gehört, auch in der Unterhaltung: Neben „Gehört nicht dazu“ steht jetzt „Ab hier gehört nichts mehr dazu“.",
