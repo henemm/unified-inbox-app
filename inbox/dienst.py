@@ -873,6 +873,14 @@ async def person_woher(anfrage: web.Request) -> web.Response:
     return _antwort({"woher": anfrage.app[SPEICHER].woher_setzen(_nummer(anfrage), daten["text"])})
 
 
+async def person_veranstaltung_nein(anfrage: web.Request) -> web.Response:
+    """„Nein“ zu „Vom … am …?“ an der Person (#700), mit `/zurueck` am Ende Rückgängig. Antwort: die Person."""
+    daten = await _koerper(anfrage, {"termin"})
+    s = anfrage.app[SPEICHER]
+    merken = s.veranstaltung_ablehnen_zuruecknehmen if anfrage.path.endswith("/zurueck") else s.veranstaltung_ablehnen
+    return _antwort({"person": merken(_nummer(anfrage), daten.get("termin"))})
+
+
 def _akte_art(anfrage: web.Request) -> tuple[str, object]:
     """Gehört der Aufruf zur Akte einer Person oder eines Vorgangs (#397), und die Seite, die danach zurückkommt."""
     if anfrage.path.startswith("/api/vorgaenge/"):
@@ -1565,7 +1573,10 @@ def app_bauen(einstellungen: Einstellungen, speicher: Speicher | None = None, ve
                                                     einstellungen.antwortfrist_stunden, einstellungen.offen_tage,
                                                     zeitzone=einstellungen.zeitzone, warte_stunden=einstellungen.warte_stunden,
                                                     eigene_domaenen=einstellungen.eigene_domaenen,
-                                                    buchungstitel=einstellungen.buchungstitel)
+                                                    buchungstitel=einstellungen.buchungstitel,
+                                                    veranstaltung_woerter=einstellungen.veranstaltung_woerter,
+                                                    veranstaltung_ausschluss=einstellungen.veranstaltung_ausschluss,
+                                                    veranstaltung_kalender=einstellungen.veranstaltung_kalender)
     app[VORRAT] = vorrat.Rechner(speicher)
     app[LESEN] = lesefaden.Lesefaden(speicher)
     app[SUCHE] = internetsuche or nachschlagen.suche_claude(einstellungen)
@@ -1672,7 +1683,7 @@ def app_bauen(einstellungen: Einstellungen, speicher: Speicher | None = None, ve
                           ("/api/entwuerfe/{id}/senden", entwurf_senden)):
         app.router.add_post(pfad, handler, expect_handler=_erwartung)
     for pfad, handler in (("/api/vorschlaege/{id}/annehmen", vorschlag_annehmen), ("/api/vorschlaege/{id}/verwerfen", vorschlag_verwerfen),
-                          ("/api/personen/{id}/aendern", person_aendern), ("/api/personen/{id}/notiz", person_notiz), ("/api/personen/{id}/woher", person_woher), ("/api/personen/{id}/hinweis", person_hinweis), ("/api/personen/{id}/akte/aendern", person_akte_aendern), ("/api/personen/{id}/akte/zurueck", person_akte_zurueck), ("/api/personen/{id}/akte/zurueck/aufheben", person_akte_zurueck_aufheben), ("/api/personen/{id}/akte/vorschlaege/{vorschlag}/uebernehmen", akte_vorschlag_entscheiden), ("/api/personen/{id}/akte/vorschlaege/{vorschlag}/verwerfen", akte_vorschlag_entscheiden), ("/api/hinweise/{id}/zurueck", hinweis_zurueck), ("/api/hinweise/{id}/uebernehmen", hinweis_entscheiden), ("/api/hinweise/{id}/verwerfen", hinweis_entscheiden), ("/api/hinweise/{id}/rueckgaengig", hinweis_entscheiden), ("/api/zusagen/{id}/erledigt", zusage_abhaken), ("/api/personen/{id}/trennen", person_trennen), ("/api/personen/{id}/trennen/zurueck", person_trennen_zurueck), ("/api/zusammenfuehrungen/{id}/zuruecknehmen", zusammenfuehrung_zuruecknehmen), ("/api/personen/{id}/vergessen", person_vergessen),
+                          ("/api/personen/{id}/aendern", person_aendern), ("/api/personen/{id}/notiz", person_notiz), ("/api/personen/{id}/woher", person_woher), ("/api/personen/{id}/veranstaltung/nein", person_veranstaltung_nein), ("/api/personen/{id}/veranstaltung/nein/zurueck", person_veranstaltung_nein), ("/api/personen/{id}/hinweis", person_hinweis), ("/api/personen/{id}/akte/aendern", person_akte_aendern), ("/api/personen/{id}/akte/zurueck", person_akte_zurueck), ("/api/personen/{id}/akte/zurueck/aufheben", person_akte_zurueck_aufheben), ("/api/personen/{id}/akte/vorschlaege/{vorschlag}/uebernehmen", akte_vorschlag_entscheiden), ("/api/personen/{id}/akte/vorschlaege/{vorschlag}/verwerfen", akte_vorschlag_entscheiden), ("/api/hinweise/{id}/zurueck", hinweis_zurueck), ("/api/hinweise/{id}/uebernehmen", hinweis_entscheiden), ("/api/hinweise/{id}/verwerfen", hinweis_entscheiden), ("/api/hinweise/{id}/rueckgaengig", hinweis_entscheiden), ("/api/zusagen/{id}/erledigt", zusage_abhaken), ("/api/personen/{id}/trennen", person_trennen), ("/api/personen/{id}/trennen/zurueck", person_trennen_zurueck), ("/api/zusammenfuehrungen/{id}/zuruecknehmen", zusammenfuehrung_zuruecknehmen), ("/api/personen/{id}/vergessen", person_vergessen),
                           ("/api/personen/{id}/linkedin/passt", linkedin_passt), ("/api/personen/{id}/linkedin/falsch", linkedin_falsch),
                           ("/api/personen/{id}/nachschlagen", nachschlagen_anstossen), ("/api/personen/{id}/nachschlagen/passt", nachschlagen_passt),
                           ("/api/personen/{id}/nachschlagen/falsch", nachschlagen_falsch),

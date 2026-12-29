@@ -23,6 +23,11 @@ HUELLE_PFADE = ("inbox/oberflaeche/", "inbox/seiten.py")
 DATEI = "inbox/aenderungen.py"
 
 EINTRAEGE = (
+    {"nr": 53, "datum": "2026-12-29",
+     "de": {"satz": "Kam eine LinkedIn-Anfrage kurz nach einer Veranstaltung, fragt die Seite der Person, ob ihr euch von dort kennt.",
+            "punkte": ["„Ja, von dort“ trägt die Veranstaltung mit Datum ein, „Nein“ blendet die Frage aus; beides lässt sich rückgängig machen."]},
+     "en": {"satz": "If someone sent you a LinkedIn request shortly after an event, their page asks under “How you know them” whether you met there.",
+            "punkte": ["“Yes, from there” adds the event with its date, “No” hides the question; both can be undone."]}},
     {"nr": 52, "datum": "2026-12-29",
      "de": {"satz": "Der Hinweis an Claude auf der Seite einer Person ist jetzt ein kleiner Chat.",
             "punkte": ["Claude legt gleich los, antwortet kurz und fragt nach, wenn etwas unklar ist; du antwortest im selben Feld.",

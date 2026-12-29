@@ -3190,8 +3190,18 @@ function woherKnopf(text, ablauf, voll = false) {
   return b;
 }
 
-function woherAnzeige(p, bearbeiten, verwerfen) {
+// „Vom Gründerabend am 17. Nov.?“ (#700): statt „Claude ergänzt …“ eine Frage, wenn die LinkedIn-Anfrage nach einer Veranstaltung kam.
+function woherVeranstaltung(v, ja, nein) {
+  const datum = new Date(v.tag + 'T12:00:00').toLocaleDateString(document.documentElement.lang || undefined, { day: 'numeric', month: 'short' });
+  const grund = v.abstand === 0 ? t('web.person.veranstaltung_grund_0') : v.abstand === 1 ? t('web.person.veranstaltung_grund_1')
+    : fmt(t('web.person.veranstaltung_grund_n'), { n: v.abstand });
+  return [el('p', { 'data-veranstaltung': '', text: fmt(t('web.person.veranstaltung_frage'), { titel: v.titel, datum }) }),
+    el('p', { class: ['klein', 'leise'], text: grund }), woherKnopf(t('web.person.veranstaltung_nein'), nein), woherKnopf(t('web.person.veranstaltung_ja'), ja)];
+}
+
+function woherAnzeige(p, bearbeiten, verwerfen, frage) {
   const w = p.woher;
+  if (!w.text && p.veranstaltung) return frage;
   if (!w.text) return [el('p', { class: 'leise', text: t('web.person.woher_leer') }), woherKnopf(t('web.person.woher_selbst'), bearbeiten)];
   if (w.herkunft === 'ich') {
     return [el('div', { class: 'eigen' }, el('p', { text: w.text }), el('p', { class: ['klein', 'leise'], text: t('web.person.woher_von_dir') })),
@@ -3232,7 +3242,17 @@ function personWoher(p, laden) {
     await senden(`/api/einordnungen/${p.woher.id}/verwerfen`, {});
     rueckgaengigZeigen(t(p.woher.hinweis_am ? 'web.person.woher_entfernt' : 'web.eintrag.entfernt'), () => senden(`/api/einordnungen/${p.woher.id}/wiederherstellen`, {}), laden);
   });
-  const anzeigen = () => inhalt.replaceChildren(...woherAnzeige(p, bearbeiten, verwerfen));
+  const v = p.veranstaltung;
+  const ja = (ev) => tun(ev.currentTarget, async () => {
+    const [jahr, monat, tag] = v.tag.split('-');
+    await senden(`/api/personen/${p.id}/woher`, { text: fmt(t('web.person.veranstaltung_woher'), { titel: v.titel, datum: `${tag}.${monat}.${jahr}` }) });
+    rueckgaengigZeigen(t('web.person.veranstaltung_eingetragen'), () => senden(`/api/personen/${p.id}/woher`, { text: '' }), laden);
+  });
+  const nein = (ev) => tun(ev.currentTarget, async () => {
+    await senden(`/api/personen/${p.id}/veranstaltung/nein`, { termin: v.termin });
+    rueckgaengigZeigen(t('web.person.veranstaltung_ausgeblendet'), () => senden(`/api/personen/${p.id}/veranstaltung/nein/zurueck`, { termin: v.termin }), laden);
+  });
+  const anzeigen = () => inhalt.replaceChildren(...woherAnzeige(p, bearbeiten, verwerfen, v ? woherVeranstaltung(v, ja, nein) : []));
   function bearbeiten() {
     const feld = el('textarea', { id: 'woher-text', rows: '3', 'aria-label': t('web.person.woher') });
     feld.value = p.woher.text ?? '';
