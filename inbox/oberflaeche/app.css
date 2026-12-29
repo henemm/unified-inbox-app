@@ -1064,12 +1064,16 @@ ul.vorgang-liste, ul.vorgang-zeitleiste, ul.vorgang-unterlagen, ul.vorgang-termi
 .zustand-kopf .klein { margin: 0; }
 .zustand-menue > summary { min-height: 44px; display: inline-flex; align-items: center; color: var(--ac); text-decoration: underline; cursor: pointer; }
 .zustand-wahl { display: flex; flex-wrap: wrap; gap: 8px; margin: 4px 0 8px; }
-.zustand-wahl input[type="date"] { min-height: 44px; padding: 4px 10px; font: inherit; color: var(--ink); background: var(--sf); border: 1px solid var(--li); border-radius: 12px; }
 .zustand-wahl [aria-current="true"] { font-weight: 700; border-color: var(--ac); }
+.ruhen-wahl { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; margin: 10px 0 4px; }
+.ruhen-wahl input { width: 100%; max-width: 16em; min-height: 44px; padding: 4px 10px; border-color: var(--li); color-scheme: light dark; }
+.ruhen-wahl > div { display: flex; flex-wrap: wrap; gap: 8px; }
+.ruhen-wahl .knopf { flex: 0 0 auto; border-radius: 14px; font-weight: 600; }
+.ruhen-wahl .ruhen-ja { color: var(--ac); }
+.ruhen-wahl .ruhen-nein { color: var(--mu); background: transparent; border-color: transparent; }
 .vorgaenge-seite .karte.naechster h2 { margin: 0 0 6px; color: var(--ac); font-size: 14px; }
 .karte.naechster .knoepfe .knopf { flex: 1 1 0; display: inline-flex; align-items: center; justify-content: center; text-align: center; text-decoration: none; border-radius: 14px; font: inherit; font-weight: 600; }
 .karte.naechster .knoepfe .knopf:not(.haupt) { color: var(--ac); }
-.karte.naechster input[type="date"] { min-height: 44px; padding: 4px 10px; font: inherit; color: var(--ink); background: var(--sf); border: 1px solid var(--li); border-radius: 12px; }
 .marke-neu { flex: none; padding: 1px 9px; font-size: 13px; font-weight: 600; color: var(--ac); background: var(--tint); border-radius: 99px; }
 .vorgaenge-seite .detail h2 { font-size: 15px; margin: 18px 2px 7px; }
 .karte.stand h2 { margin: 0 0 8px; color: var(--ac); font-size: 14px; }
