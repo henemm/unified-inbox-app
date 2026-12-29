@@ -3619,7 +3619,8 @@ function personHinweis(id, p, laden) {
     const wohin = h.geaendert.map((a) => t('web.claude_hinweis.text.' + a)).join(', ');
     const satz = offen ? t(h.versuche ? 'web.claude_hinweis.wiederholt' : 'web.claude_hinweis.wartet')
       : h.stand === 'erledigt' ? fmt(t('web.claude_hinweis.erledigt'), { wohin }) : t('web.claude_hinweis.nicht');
-    const kurz = el('span', { class: 'kurz', text: `${satz}: „${h.text}“` });
+    const nurAntwort = h.stand === 'erledigt' && !h.geaendert.length && h.antwort;  // bis zum Verlauf (#678): Claudes Antwort statt „eingearbeitet“
+    const kurz = el('span', { class: 'kurz', text: nurAntwort ? `✦ ${h.antwort}` : `${satz}: „${h.text}“` });
     kurz.addEventListener('click', () => kurz.classList.toggle('lang'));  // am Handy abgeschnitten: Tippen zeigt alles
     return el('p', { class: 'hinweis-stand' }, kurz,
       offen ? textknopf('web.claude_hinweis.zuruecknehmen', (b) => tun(b, () => senden(`/api/hinweise/${h.id}/zurueck`, {})))

@@ -21,6 +21,7 @@ from datetime import datetime
 from aiohttp import web
 
 from . import abruf_beeper, abruf_kalender, abruf_linkedin, abruf_mail, annahme_imessage, frage, geraeteprotokoll, konnektor, langsam, lesefaden, nachschlagen, notiz_job, oauth, parallel_job, regeln, seiten, senden, texte, vorrat
+from . import eingang as eingangslauf
 from .anmeldung import Anmeldung
 from .bremse import HAEUFUNG_FEHLER, HAEUFUNG_FENSTER, Bremse, Haeufung, herkunft, kurzwert
 from .einstellungen import Einstellungen
@@ -942,7 +943,9 @@ async def person_hinweis(anfrage: web.Request) -> web.Response:
     daten = await _koerper(anfrage, {"text"})
     if "text" not in daten:
         raise Fehler("eingabe")
-    return _antwort({"hinweis": anfrage.app[SPEICHER].hinweis_geben(_nummer(anfrage), daten["text"])})
+    hinweis = anfrage.app[SPEICHER].hinweis_geben(_nummer(anfrage), daten["text"])
+    eingangslauf.anstossen(anfrage.app[EINSTELLUNGEN])  # Claude legt gleich los, nicht erst im nächsten Durchgang (#678)
+    return _antwort({"hinweis": hinweis})
 
 
 async def hinweis_zurueck(anfrage: web.Request) -> web.Response:

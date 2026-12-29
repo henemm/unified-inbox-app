@@ -87,6 +87,7 @@ Namen und Beschreibungen stehen im Textkatalog, Deutsch und Englisch.
 | `korrekturen_lesen` | Die Korrekturen des Betreibers (Nicht persönlich, Doch persönlich, Stimmt nicht) der letzten Tage mit Domain, Betreff-Anfang und Nachrichtennummern (#270); nur Unterhaltungen, die Claude sehen darf |
 | `regel_vorschlagen` | Dem Betreiber eine Regel (Domain oder Betreff-Anfang) vorschlagen, nur mit Belegen, die der Dienst nachprüft (#270); „betrifft“ und „beantwortet“ rechnet der Dienst; wirkt erst, wenn der Betreiber in der Web-App übernimmt, Claude kann nichts übernehmen; ein Nein des Betreibers gilt auch später |
 | `woher_schreiben` | Woher der Betreiber eine Person kennt, in ein bis zwei Sätzen mit Beleg (#69); nur einmal: Steht schon ein Text (von Claude oder vom Betreiber), lehnt der Dienst mit `schon_da` ab; nach „Stimmt nicht“ nicht erneut aus denselben Nachrichten. Mit `hinweis` (#353) ersetzt es den Text von Claude, ein selbst geschriebener bleibt |
+| `hinweis_antworten` | Nur im Lauf zu einem Hinweis des Betreibers (#678): kurze Antwort, was Claude getan hat oder warum nicht, mit `rueckfrage` als Frage an den Betreiber; einmal je offenem Hinweis. Der Betreiber sieht sie im Verlauf an der Person, seine Antwort kommt als neuer Hinweis (der Lauf bekommt frühere Hinweise samt Antwort unter `vorher`) |
 
 Bewusst kein Werkzeug: Ausnahmen ändern, Gruppen auswählen, Zugänge verwalten. Das geht nur in der Web-App.
 

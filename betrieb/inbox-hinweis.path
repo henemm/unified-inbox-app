@@ -1,0 +1,12 @@
+# Wartet auf die Marke, die der Dienst nach einem Hinweis an Claude legt (#678), und startet dann inbox-hinweis.service. Der Lauf nimmt
+# die Marke als Erstes weg; liegt sie nach seinem Ende wieder da (neue Eingabe währenddessen), startet systemd ihn erneut.
+# Kopie nach /etc/systemd/system/, <ORDNER> ersetzen, dann `systemctl daemon-reload && systemctl enable --now inbox-hinweis.path`.
+[Unit]
+Description=Unified Inbox: Hinweis an Claude sofort abarbeiten (Marke)
+
+[Path]
+PathExists=<ORDNER>/daten/hinweis.anstoss
+Unit=inbox-hinweis.service
+
+[Install]
+WantedBy=paths.target

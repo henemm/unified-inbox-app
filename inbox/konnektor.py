@@ -563,6 +563,12 @@ def woher_schreiben(speicher: Speicher, e: dict, sprache: str) -> tuple[str, dic
     return _eingeordnet(x, "personen", e["person"], sprache)
 
 
+def hinweis_antworten(speicher: Speicher, e: dict, sprache: str) -> tuple[str, dict]:
+    """Claudes kurze Antwort auf einen Hinweis des Betreibers (#678); der Betreiber sieht sie im Verlauf an der Person."""
+    speicher.hinweis_antworten(e["hinweis"], e["text"], e.get("rueckfrage", False))
+    return texte.text(sprache, "konnektor.hinweis.beantwortet"), {}
+
+
 def zusammenfuehren_vorschlagen(speicher: Speicher, e: dict, sprache: str) -> tuple[str, dict]:
     v = speicher.zusammenfuehren_vorschlagen(e["person_a"], e["person_b"], {"text": e["text"], "belege": e["belege"]})
     return (texte.text(sprache, "konnektor.vorgeschlagen", nummer=v["id"]),
@@ -968,6 +974,8 @@ _ALLE = {
     "stil_lesen": Werkzeug("konnektor.werkzeug.stil_lesen", _schema({"person": _NUMMER}), stil_lesen),
     "woher_schreiben": Werkzeug("konnektor.werkzeug.woher_schreiben", _schema(
         {"person": _NUMMER, "text": _TEXT, "belege": _BELEGE_ODER_HINWEIS, "hinweis": _NUMMER}, ("person", "text", "belege")), woher_schreiben),
+    "hinweis_antworten": Werkzeug("konnektor.werkzeug.hinweis_antworten", _schema(
+        {"hinweis": _NUMMER, "text": _TEXT, "rueckfrage": {"type": "boolean"}}, ("hinweis", "text")), hinweis_antworten),
     "antwort_vorbereiten": Werkzeug("konnektor.werkzeug.antwort_vorbereiten", _schema(
         {"nachricht": _NUMMER}, ("nachricht",)), antwort_vorbereiten),
     "antwort_entwerfen": Werkzeug("konnektor.werkzeug.antwort_entwerfen", _schema({

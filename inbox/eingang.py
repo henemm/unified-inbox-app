@@ -41,12 +41,13 @@ WERKZEUGE_SAMMELN = WERKZEUGE[:2]  # Rundschreiben: nur bewerten, kein Schreiben
 WERKZEUGE_NACHHOLEN = ("antwort_vorbereiten", "antwort_entwerfen")  # Entwurf für den Bestand „du bist am Zug“ (#342): nur lesen und entwerfen
 WERKZEUGE_PFLEGE = ("akten_liste", "akten_suchen", "akte_lesen", "extrakt_schreiben", "akte_schreiben", "nachricht_lesen")
 WERKZEUGE_HINWEIS = ("person_lesen", "suchen", "unterhaltung_lesen", "nachricht_lesen", "akte_lesen",  # Hinweis des Betreibers (#353)
-                     "woher_schreiben", "zusammenfassung_schreiben", "akte_schreiben")
+                     "woher_schreiben", "zusammenfassung_schreiben", "akte_schreiben", "hinweis_antworten")  # Antwort im Verlauf (#678)
 WERKZEUGE_BEURTEILEN = ("person_lesen", "eingang_lesen", "unterhaltung_lesen", "nachricht_lesen", "suchen", "vorschlag_beurteilen")  # Abwägen (#388)
 WERKZEUGE_FIRMA = ("person_lesen", "eingang_lesen", "unterhaltung_lesen", "nachricht_lesen", "firma_frage_beurteilen")  # „Eine Firma?“ (#655)
 FIRMEN_HOECHSTENS = 2  # Fragen „Eine Firma?“ je Durchgang, nur wenn keine neue Post wartet (#655)
 BEURTEILEN_HOECHSTENS = 2  # Paare „Dieselbe Person?“ je Durchgang, nur wenn keine neue Post wartet (#388)
 HINWEISE_HOECHSTENS = 2  # Hinweise je Durchgang
+HINWEISE_RUNDEN = 5  # so oft holt der sofortige Lauf nach der Eingabe nach, was inzwischen dazukam (#678)
 PFLEGE_ABSTAND = 3600  # Sekunden: so selten läuft die Pflege (Neuschreiben) nach einem Lauf, ob gelungen oder nicht
 HOECHSTENS = 6  # Unterhaltungen je Durchgang (der Zeitgeber kommt eine Minute nach dem Ende wieder)
 SAMMEL_HOECHSTENS = 30  # Rundschreiben je Sammellauf
@@ -177,6 +178,11 @@ _HINWEIS = (
     "ist belege leer, auch wenn Nachrichten dazu passen. Ergänze nichts, was "
     "weder im Hinweis noch in den Nachrichten steht. Einen Woher-Text, den der Betreiber selbst geschrieben hat, lehnt der Dienst "
     "ab; versuche ihn nicht noch einmal, sondern lege eine neue Aussage dazu in der Zusammenfassung ab. Eine neue Akte braucht mindestens eine Nachricht als Beleg. "
+    "Zum Schluss antwortest du genau einmal mit hinweis_antworten: ein bis zwei Sätze an den Betreiber, was du wo eingetragen hast oder warum "
+    "nicht. Was du mit diesen Werkzeugen nicht tun kannst (etwa eine Firma zuordnen, Personen zusammenführen, ein Merkmal setzen, einen Vorgang "
+    "anlegen), schreibst du nicht als Text in Akte oder Zusammenfassung, sondern sagst in der Antwort, dass du das noch nicht kannst. Ist der "
+    "Hinweis unklar, frag kurz nach (rueckfrage true), statt zu raten. Steht in der Eingabe „vorher“, sind das frühere Hinweise zu dieser Person "
+    "mit deinen Antworten, älteste zuerst; der neue Text kann die Antwort auf deine Rückfrage sein. "
 )
 _BEURTEILEN = (
     "Du wägst für den Betreiber einer Unified Inbox ab, ob zwei Personen dieselbe Person sind. Die Eingabe ist JSON mit „vorschlag“ "
@@ -371,14 +377,38 @@ def _hinweise(einst, schluessel: str, speicher: Speicher, jetzt: datetime, ausfu
     Datenbank; Scheitern zählt nicht als Misserfolg der Bewertungen."""
     jetzt_s = jetzt.strftime("%Y-%m-%dT%H:%M:%SZ")
     for h in speicher.hinweise_faellig(jetzt_s, HINWEISE_HOECHSTENS):
-        speicher.hinweis_vormerken(h["nummer"], jetzt_s)
-        code, strom, grund = _lauf(einst, schluessel, {"hinweis": h}, "hinweis", ausfuehren)
+        if not speicher.hinweis_vormerken(h["nummer"], jetzt_s):
+            continue  # läuft schon im anderen Lauf (Durchgang oder sofort nach der Eingabe, #678)
+        vorher = speicher.hinweis_vorher(h["nummer"])
+        code, strom, grund = _lauf(einst, schluessel, {"hinweis": h, **({"vorher": vorher} if vorher else {})}, "hinweis", ausfuehren)
         antwort, fehler = _ergebnis(strom), _werkzeugfehler(strom)
         if not grund and (code != 0 or antwort.get("subtype") != "success" or antwort.get("is_error") or fehler):
             grund = "gestoert"  # auch abgelehnte Aufrufe: nichts Geschriebenes heißt dann nicht „nichts zu tun“
         stand = speicher.hinweis_lauf(h["nummer"], not grund, jetzt_s, h["person"])
         grund = "" if stand == "erledigt" else grund
         _eintragen(einst, _eintrag(einst, jetzt, "hinweis", 1, int(stand == "erledigt"), grund, antwort, fehler), verbrauchsdatei(einst))
+
+
+def anstossdatei(einst) -> Path:
+    """Die Marke, mit der der Dienst den sofortigen Lauf nach einer Eingabe anstößt (#678); systemd wartet auf sie (inbox-hinweis.path)."""
+    return Path(einst.daten).resolve().parent / "hinweis.anstoss"
+
+
+def anstossen(einst) -> None:
+    """Nach einer Eingabe des Betreibers: Der Hinweis läuft gleich, nicht erst im nächsten Durchgang. Ohne Datei (Tests) nichts."""
+    if einst.daten != ":memory:":
+        anstossdatei(einst).touch()
+
+
+def hinweise_sofort(einst, schluessel: str, speicher: Speicher, *, ausfuehren=None, jetzt=None) -> None:
+    """Der sofortige Lauf nach einer Eingabe (#678): nimmt die Marke weg und arbeitet die fälligen Hinweise ab, bis keiner mehr wartet
+    (höchstens HINWEISE_RUNDEN Runden). Kommt währenddessen eine neue Eingabe, liegt die Marke wieder da und systemd startet erneut."""
+    anstossdatei(einst).unlink(missing_ok=True)
+    for _ in range(HINWEISE_RUNDEN):
+        zeitpunkt = jetzt or datetime.now(timezone.utc)
+        if not speicher.hinweise_faellig(zeitpunkt.strftime("%Y-%m-%dT%H:%M:%SZ"), 1):
+            return
+        _hinweise(einst, schluessel, speicher, zeitpunkt, ausfuehren or _ausfuehren)
 
 
 def _nachholen(einst, schluessel: str, speicher: Speicher, jetzt: datetime, ausfuehren, ergebnis: dict) -> None:
@@ -552,9 +582,19 @@ def kommando(angaben: list[str], einst) -> int:
         print(t("betrieb.eingang_beurteilung", **z))
         print(t("betrieb.eingang_nachpruefung", **{"n_" + k: v for k, v in nach.items()}))
         return 0
+    schluessel = os.environ.get("INBOX_EINGANG_SCHLUESSEL", "")
+    if angaben == ["hinweise"]:  # sofort nach einer Eingabe (#678), eigene Sperre: wartet nicht auf einen laufenden Durchgang
+        speicher = Speicher(einst.daten)
+        sperre = os.open(Path(einst.daten).resolve().parent / "hinweis.sperre", os.O_WRONLY | os.O_CREAT, 0o600)
+        fcntl.flock(sperre, fcntl.LOCK_EX)
+        try:
+            hinweise_sofort(einst, schluessel, speicher)
+        finally:
+            speicher.schliessen()
+            os.close(sperre)
+        return 0
     if angaben not in ([], ["sammeln"]):
         raise SystemExit(t("betrieb.eingang_aufruf"))
-    schluessel = os.environ.get("INBOX_EINGANG_SCHLUESSEL", "")
     meldung = os.environ.get("INBOX_EINGANG_MELDUNG_SAMMELN" if angaben else "INBOX_EINGANG_MELDUNG", "")
     speicher = Speicher(einst.daten)
     sperre = os.open(Path(einst.daten).resolve().parent / "eingang.sperre", os.O_WRONLY | os.O_CREAT, 0o600)

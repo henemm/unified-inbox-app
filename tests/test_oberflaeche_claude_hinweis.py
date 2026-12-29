@@ -53,6 +53,19 @@ async def test_eingearbeitet_nennt_den_text_und_bietet_neuen_hinweis(dienst, mon
 
 
 @pytest.mark.parametrize("browser", ("chromium",))
+async def test_antwort_ohne_aenderung_zeigt_claudes_antwort(dienst, monat, browser):
+    # #678: Antwortet Claude nur (etwa „kann ich noch nicht“), steht seine Antwort da, nicht „In … eingearbeitet“
+    speicher, _ = monat
+    p = speicher.personen(fuer_claude=True)[0]["id"]
+    h = speicher.hinweis_geben(p, TEXT)
+    speicher.hinweis_antworten(h["id"], "Firmen zuordnen kann ich noch nicht.")
+    speicher.hinweis_lauf(h["id"], True, "2027-01-10T10:00:00Z")
+    async with seite(dienst, browser, HANDY, angemeldet=True, pfad=f"/#/personen/{p}") as s:
+        await zeile(s).get_by_text("✦ Firmen zuordnen kann ich noch nicht.").wait_for()
+        assert await zeile(s).get_by_text("eingearbeitet").count() == 0
+
+
+@pytest.mark.parametrize("browser", ("chromium",))
 async def test_person_nicht_fuer_claude_hat_keine_zeile(dienst, monat, browser):
     speicher, _ = monat
     p = speicher.personen(fuer_claude=True)[0]["id"]

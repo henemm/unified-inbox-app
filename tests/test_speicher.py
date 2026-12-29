@@ -652,7 +652,7 @@ def test_jede_lesende_methode_kennt_die_ausnahmen_fuer_claude():
                   "rohnachricht_aufnehmen", "abschnitt_aufnehmen", "konto_zustand_setzen", "termin_aufnehmen", "termine_abgleichen", "herkunft_entscheiden", "herkunft_vorschlagen", "buchungslinks_bewerten", "schliessen", "person_aendern", "personen_abgleichen",
                   "zusammenfuehren_vorschlagen", "vorschlag_beurteilen", "vorschlag_entscheiden", "personen_zusammenfuehren", "zusammenfuehrung_zuruecknehmen", "sichere_zusammenfuehren", "nachpruefung_oeffnen",
                   "kennung_zuordnen", "kennung_loesen", "kennung_loesen_zuruecknehmen", "person_vergessen", "unterhaltung_wartend", "unterhaltung_erledigt", "linkedin_kontakte_aufnehmen",
-                  "linkedin_entscheiden", "nachschlagen", "nachschlagen_entscheiden", "einordnung_setzen", "einordnung_verwerfen", "einordnung_wiederherstellen", "woher_schreiben", "woher_setzen", "regel_vorschlaege_ermitteln", "regel_vorschlag_machen", "regel_vorschlag_uebernehmen", "regel_vorschlag_ablehnen", "zusage_erledigen", "zusage_abhaken", "ueberblick_setzen",
+                  "linkedin_entscheiden", "nachschlagen", "nachschlagen_entscheiden", "einordnung_setzen", "einordnung_verwerfen", "einordnung_wiederherstellen", "woher_schreiben", "woher_setzen", "hinweis_antworten", "regel_vorschlaege_ermitteln", "regel_vorschlag_machen", "regel_vorschlag_uebernehmen", "regel_vorschlag_ablehnen", "zusage_erledigen", "zusage_abhaken", "ueberblick_setzen",
                   "zugang_anlegen", "zugang_pruefen", "zugang_widerrufen", "lesen_protokollieren",
                   "code_anlegen", "code_einloesen", "codes_verwerfen", "aufgabe_anlegen",
                   "aufgabe_verbrauchen", "passkey_anlegen", "passkey_benutzt", "passkey_entziehen", "sitzung_anlegen",
@@ -696,7 +696,7 @@ def test_jede_lesende_methode_kennt_die_ausnahmen_fuer_claude():
                        # Abruf von Beeper (#355): ob eine Gruppe eingelesen wird und der Zeitpunkt ihrer jüngsten Nachricht, kein Text
                        "gruppe_stand",
                        # Hinweise des Betreibers (#353): nur zu Personen, die Claude sehen darf (tests/test_hinweise.py)
-                       "hinweise_faellig",
+                       "hinweise_faellig", "hinweis_vorher",  # #678: frühere Hinweise samt Antwort, ebenso nur zu sichtbaren Personen
                        # Abwägen (#388): offene Paare nur, wenn Claude beide Personen und die Belege sehen darf (Nummern, Gründe); Ja/Nein; nur Zahlen
                        "beurteilung_offen", "beurteilt", "firma_beurteilung_offen", "firma_beurteilt", "beurteilung_zahlen", "nachpruefung_zahlen",
                        # Lesekopie für den Vorrat (#414): nur eine zweite Verbindung, kein Inhalt (sie filtert selbst wie das Original)

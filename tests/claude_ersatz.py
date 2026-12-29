@@ -22,7 +22,7 @@ ERLAUBT = ",".join("mcp__inbox__" + w for w in (
 NACHHOLEN = "mcp__inbox__antwort_vorbereiten,mcp__inbox__antwort_entwerfen"  # Entwurf für den Bestand (#342): nur diese beiden
 ERLAUBT_EINZEL = ERLAUBT + ",mcp__inbox__antwort_vorbereiten,mcp__inbox__antwort_entwerfen"  # Entwurf vorab (#294): der Einzellauf
 HINWEIS = ",".join("mcp__inbox__" + w for w in (  # Hinweis des Betreibers (#353)
-    "person_lesen", "suchen", "unterhaltung_lesen", "nachricht_lesen", "akte_lesen", "woher_schreiben", "zusammenfassung_schreiben", "akte_schreiben"))
+    "person_lesen", "suchen", "unterhaltung_lesen", "nachricht_lesen", "akte_lesen", "woher_schreiben", "zusammenfassung_schreiben", "akte_schreiben", "hinweis_antworten"))
 
 
 def wert(argv: list[str], name: str) -> str | None:
