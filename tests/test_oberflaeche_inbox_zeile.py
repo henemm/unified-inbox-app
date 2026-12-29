@@ -307,3 +307,23 @@ def test_wort_wichtig_ist_aus_dem_textkatalog_entfallen():
     for sprache in ("de", "en"):
         for schluessel in ("web.eingang.marke_wichtig", "web.eingang.marke_wichtig_claude"):
             assert schluessel not in texte.KATALOGE[sprache], (sprache, schluessel)
+
+
+@pytest.mark.parametrize("browser", BROWSER)
+async def test_zahl_an_inbox_sinkt_nach_dem_oeffnen(dienst, monat, browser):
+    speicher, _ = monat
+    erwartet = speicher.bereiche(anzahl=1)["ordnung"]["neueste"]["neu_zahl"]
+    assert erwartet >= 1
+    ziel = [u["id"] for u in speicher.bereiche(anzahl=200)["ordnung"]["neueste"]["unterhaltungen"] if u["neu"]][0]
+    zahl = 'nav a[href="#/eingang"] b.neu'
+    async with seite(dienst, browser, HANDY, angemeldet=True, pfad="/#/eingang") as s:
+        await liste(s)
+        await s.wait_for_selector(zahl)
+        assert await s.locator(zahl).inner_text() == str(erwartet)
+        assert await s.locator('nav a[href="#/eingang"] span.nur-sr[data-zahl]').count() == 1
+        await s.locator(f'{ZEILEN}[data-unterhaltung="{ziel}"] a.zeile').first.click()
+        await s.wait_for_selector(".unterhaltung .nachrichten > *")
+        if erwartet == 1:
+            await s.wait_for_function("() => !document.querySelector('nav a[href=\"#/eingang\"] b.neu')")
+        else:
+            await s.wait_for_function("(n) => document.querySelector('nav a[href=\"#/eingang\"] b.neu')?.textContent === n", arg=str(erwartet - 1))

@@ -651,6 +651,41 @@ def eigener_text(text: str) -> str:
     return "\n".join(zeilen)
 
 
+# Antwort vorbereiten (#627): Der Verlauf unter einer Mail beginnt mit einem Zitatkopf („Am <Datum> schrieb …:“, „On <date>
+# … wrote:“, mit Ziffer und Doppelpunkt am Ende, damit „Am Montag schrieb ich dir …“ im Text keiner ist), einer Trennlinie
+# („-----Original Message-----“) oder einem Kopfblock wie in Outlook („Von: …“ und gleich darunter „Gesendet: …“).
+_VERLAUF_ANFANG = re.compile(r"^\s*(?:-{2,}\s*(?:original|ursprüngliche|weitergeleitete|forwarded)|(?:am|on)\s.*\d.*\s(?:schrieb|wrote)\b.*:\s*$)",
+                             re.IGNORECASE)
+_VERLAUF_VON = re.compile(r"^\s*\*?(?:von|from)\s*:", re.IGNORECASE)
+_VERLAUF_FOLGE = re.compile(r"^\s*\*?(?:gesendet|sent|datum|date|an|to)\s*:", re.IGNORECASE)
+
+
+def ohne_verlauf(text: str) -> str:
+    """Die Mail ohne den zitierten Verlauf: alles ab dem Beginn des Verlaufs fällt weg, ebenso einzelne Zeilen mit „>“."""
+    zeilen = (text or "").splitlines()
+    behalten = []
+    for i, zeile in enumerate(zeilen):
+        if _VERLAUF_ANFANG.match(zeile) or (_VERLAUF_VON.match(zeile) and any(_VERLAUF_FOLGE.match(z) for z in zeilen[i + 1:i + 3])):
+            break
+        if not zeile.lstrip().startswith(">"):
+            behalten.append(zeile)
+    return "\n".join(behalten).strip()
+
+
+# Prüfpunkte eines Entwurfs (#627): Sätze über Technik statt über den Inhalt („Ausgabe war gekürzt“, „konnte ich nicht
+# abrufen“, „Werkzeug“) sind keine Hilfe für den Betreiber; der Dienst übernimmt sie nicht.
+_PANNE = re.compile(
+    r"gekürzt|abgeschnitten|truncat|\bwerkzeug|\btools?\b|\bausgabe\b|\boutput\b|konnektor|connector"
+    r"|\bkonnte\b[^.;:]*\bnicht\b[^.;:]*\b(?:abrufen|prüfen|lesen|laden|öffnen|sehen|einsehen|ermitteln|feststellen)\b"
+    r"|\bnicht\s+(?:abrufbar|verfügbar|einsehbar|prüfbar)\b"
+    r"|(?:could\s*n[o']t|cannot|can't|unable\s+to)\b[^.;:]*\b(?:retrieve|check|load|access|read|see|fetch|verify)\b", re.IGNORECASE)
+
+
+def ist_panne(satz: str) -> bool:
+    """Spricht der Satz von einer technischen Panne statt vom Inhalt der Antwort?"""
+    return _PANNE.search(satz) is not None
+
+
 def name_in_adresse(schluessel: str, adresse: str) -> bool:
     """Steckt ein Wort des Namensschlüssels (ab drei Buchstaben) im Teil der Mailadresse vor dem „@“? „ue“ gilt wie „ü“
     (wie bei `namenstreffer`). So gilt `k.oswald@…` als Adresse von Karin Oswald, `max@…` nicht als die einer Firma

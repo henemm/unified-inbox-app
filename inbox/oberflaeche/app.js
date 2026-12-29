@@ -1915,6 +1915,7 @@ function seiteUnterhaltung(nummer, anNachricht = '') {
       for (const id of new Set([String(nummer), ...(teile ? [...teile.keys()].map(String) : [])])) {
         document.querySelector(`li[data-unterhaltung="${id}"] .neu-punkt`)?.remove();
       }
+      inboxNeuZeigen();
     }, () => {});
   }
 
@@ -4723,6 +4724,24 @@ async function vorgaengeNeuZeigen(nav = document.querySelector('nav')) {
   }
 }
 
+// Die Zahl an „Inbox“ (#591): Unterhaltungen mit einer Nachricht, die du noch nicht gesehen hast; der Dienst zählt alle, nicht nur die gezeigten.
+async function inboxNeuZeigen(nav = document.querySelector('nav')) {
+  try {
+    const link = nav?.querySelector('a[href="#/eingang"]');
+    if (!link) return;
+    if (ohneNetz) return;  // ohne Netz keine Zahl statt einer veralteten
+    // Ohne `holen`: scheitert der Abruf, soll das nicht die Prüfung „Netz weg?“ der App auslösen; die Zahl fehlt dann nur.
+    const n = (await lesen('/api/eingang/bereiche?anzahl=' + ABSCHNITT)).ordnung.neueste.neu_zahl || 0;
+    link.querySelector('b.neu')?.remove();
+    link.querySelector('span.nur-sr[data-zahl]')?.remove();
+    if (!n || !link.isConnected) return;
+    link.append(el('b', { class: 'neu', 'aria-hidden': 'true', text: String(n) }),
+      el('span', { class: 'nur-sr', 'data-zahl': '1', text: fmt(t(n === 1 ? 'web.nav.inbox_neu_eine' : 'web.nav.inbox_neu_mehr'), { n }) }));
+  } catch {
+    // Ohne Zahl bleibt die Navigation, wie sie ist.
+  }
+}
+
 // „seit heute“ / „seit n Tagen“: die Tage zählt der Dienst in der Zeitzone der Instanz (#497), nicht das Gerät.
 function seitText(tage) {
   return tage === 0 ? t('web.vorgaenge.seit_heute') : tage === 1 ? t('web.vorgaenge.seit_tag') : fmt(t('web.vorgaenge.seit_tagen'), { n: tage });
@@ -5597,6 +5616,7 @@ function rahmen(aktiv, rest, unterpunkt) {
     leistePruefen();
     stoerungZeigen(nav);
     vorgaengeNeuZeigen(nav);
+    inboxNeuZeigen(nav);
   });
   const inhalt = aktiv === 'ueberblick' ? seiteUeberblick() : aktiv === 'eingang' ? seiteGeteilt(rest === 'wartet' ? rest : '')
     : aktiv === 'termine' ? (/^\d+$/.test(rest ?? '') ? seiteTermin(rest) : seiteTermine())
