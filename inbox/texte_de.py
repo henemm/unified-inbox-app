@@ -1127,6 +1127,7 @@ TEXTE = {
     "web.stuetzt.aelter": "{n} ältere zeigen",
     "web.stuetzt.zuordnung": "Gehört zum Vorgang, weil: {grund}",
     "web.stuetzt.original": "Original",
+    "web.stuetzt.fasst": "Claude fasst zusammen:",
     "web.stuetzt.zurueck": "‹ Belege",
     "web.stuetzt.oeffnen": "In der Unterhaltung öffnen",
     "web.protokoll.aelter": "Ältere zeigen",

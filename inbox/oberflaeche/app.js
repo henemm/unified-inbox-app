@@ -4984,7 +4984,7 @@ function vorgangFrage(v) {
 
 // Blatt „Worauf sich der Stand stützt“ (#572, Umbau Schritt 8): je Beleg Dienst-Zeichen, Absender, Zeit und „Original“, die ersten fünf, den Rest auf
 // „N ältere zeigen“. „Original“ ersetzt den Inhalt im selben Blatt (nie ein zweites), mit Rückweg „‹ Belege“ und „In der Unterhaltung öffnen“.
-// Der Satz von Claude je Beleg folgt mit #597; bis dahin bleibt die Stelle leer. Texte nur über textContent.
+// Der Satz von Claude je Beleg (#597): Zeile „✦ Satz“ unter Absender und Zeit, im Original „Claude fasst zusammen: Satz“; ohne Satz bleibt die Stelle leer. Texte nur über textContent.
 const BELEGE_ZUERST = 5;
 
 function belegeBlatt(a, ausloeser) {
@@ -5004,7 +5004,8 @@ function belegeBlatt(a, ausloeser) {
       const original = el('button', { type: 'button', class: 'beleg', text: t('web.stuetzt.original') });
       original.addEventListener('click', () => zeigeOriginal(b));
       return el('li', { class: 'beleg-zeile', 'data-nachricht': b.nachricht }, kanalZeichenKlein(b.kanal),
-        el('div', { class: 'beleg-text' }, el('b', { text: wer(b) }), ' ', el('time', { datetime: b.zeit, text: nachrichtZeit(b.zeit) })), original);
+        el('div', { class: 'beleg-text' }, el('b', { text: wer(b) }), ' ', el('time', { datetime: b.zeit, text: nachrichtZeit(b.zeit) }),
+          ...(b.satz ? [el('span', { class: 'beleg-satz', text: '✦ ' + b.satz })] : [])), original);
     });
     const mehr = !alle && verweise.length > BELEGE_ZUERST
       ? [el('button', { type: 'button', class: 'knopf', text: fmt(t('web.stuetzt.aelter'), { n: verweise.length - BELEGE_ZUERST }) })] : [];
@@ -5022,6 +5023,7 @@ function belegeBlatt(a, ausloeser) {
       kopf(t('web.stuetzt.original'), null, zurueck),
       el('p', { class: 'beleg-quelle' }, kanalZeichenKlein(b.kanal), ' ', el('b', { text: wer(b) }), ' · ', t('web.kanal.' + b.kanal), ' · ', nachrichtZeit(b.zeit)),
       ...(b.betreff ? [el('p', { class: 'beleg-betreff', text: b.betreff })] : []),
+      ...(b.satz ? [el('p', { class: 'beleg-fasst', text: t('web.stuetzt.fasst') + ' ' + b.satz })] : []),
       el('p', { class: 'original-text', text: b.text }),
       ...(b.zuordnung_grund ? [el('p', { class: 'beleg-warum' }, el('span', { 'aria-hidden': 'true', text: '✦ ' }), fmt(t('web.stuetzt.zuordnung'), { grund: b.zuordnung_grund }))] : []),
       oeffnen);
