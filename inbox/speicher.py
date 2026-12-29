@@ -1036,7 +1036,16 @@ SCHEMA = (
     ALTER TABLE person_hinweise ADD COLUMN entscheidung TEXT NOT NULL DEFAULT '';
     ALTER TABLE person_hinweise ADD COLUMN uebernommen TEXT NOT NULL DEFAULT '{}';
     """,
+    # Stufe 69 (#700): „Nein“ des Betreibers zu „Vom {Veranstaltung} am {Tag}?“ an einer Person; die Frage kommt dann nicht wieder.
+    """
+    CREATE TABLE veranstaltung_abgelehnt (
+        person_id INTEGER NOT NULL REFERENCES personen(id) ON DELETE CASCADE,
+        termin_id INTEGER NOT NULL REFERENCES termine(id) ON DELETE CASCADE, PRIMARY KEY (person_id, termin_id)) WITHOUT ROWID;
+    """,
 )
+VERANSTALTUNG_TAGE = 3  # so viele Tage nach einer Veranstaltung zählen neue LinkedIn-Verbindungen zu ihr (#700)
+VERANSTALTUNG_UMFELD = 30  # Tage davor und danach, aus denen die übliche Zahl neuer Verbindungen kommt
+VERANSTALTUNG_MINDESTENS = 5  # so viele Verbindungen braucht eine Häufung mindestens, und das Dreifache des Üblichen
 FIRMA_FRAGE_WARTEN = timedelta(days=1)  # so lange hat Claude Zeit, dann sieht der Betreiber die Frage auch ohne Urteil (#655)
 FIRMA_ANGELEGT_TAGE = 14  # so lange steht eine von Claude angelegte Firma unter „Firma angelegt“
 FIRMA_BEZUEGE = ("beteiligt", "dienstleister", "kunde", "sonstiges")  # Bezug einer Firma zum Betreiber (#653)
@@ -1269,7 +1278,8 @@ def _auszug(text: str) -> str:
 class Speicher:
     def __init__(self, pfad: str, landesvorwahl: str = "49", antwortfrist_stunden: int = 24, offen_tage: int = 90,
                  zeitzone: str = "Europe/Berlin", warte_stunden: int = 48, eigene_domaenen: tuple[str, ...] = (),
-                 buchungstitel: tuple[str, ...] = ()):
+                 buchungstitel: tuple[str, ...] = (), veranstaltung_woerter: tuple[str, ...] = (),
+                 veranstaltung_ausschluss: tuple[str, ...] = (), veranstaltung_kalender: tuple[str, ...] = ()):
         try:
             self.zeitzone = ZoneInfo(zeitzone)  # Zeitzone der Instanz: „heute“ und die Tagesgrenzen (gespeichert wird in UTC)
         except (KeyError, ValueError, OSError):
@@ -1280,7 +1290,12 @@ class Speicher:
         self.offen_tage = offen_tage  # ältere letzte Nachrichten gelten nicht mehr als offen
         self.eigene_domaenen = frozenset(d.lower() for d in eigene_domaenen)  # Mail-Adressen dieser Domänen gelten als eigen (#93)
         self.buchungstitel = tuple(b.lower() for b in buchungstitel)  # Titelanfänge der Buchungslinks: immer extern (#166)
-        self._neu = (pfad, landesvorwahl, antwortfrist_stunden, offen_tage, zeitzone, warte_stunden, eigene_domaenen, buchungstitel)
+        # Veranstaltungen für „Woher du sie kennst“ (#700): Wörter im Titel (leer: aus), ausschließende Wörter, Kalender (leer: alle)
+        self.veranstaltung_woerter = tuple(w.lower() for w in veranstaltung_woerter)
+        self.veranstaltung_ausschluss = tuple(w.lower() for w in veranstaltung_ausschluss)
+        self.veranstaltung_kalender = tuple(veranstaltung_kalender)
+        self._neu = (pfad, landesvorwahl, antwortfrist_stunden, offen_tage, zeitzone, warte_stunden, eigene_domaenen, buchungstitel,
+                     veranstaltung_woerter, veranstaltung_ausschluss, veranstaltung_kalender)
         self._gelesen: dict[int, int] = {}  # Unterhaltung -> höchste gelesene Nachricht (#292)
         self._merk: dict = {}  # gemerkte Verlaufs-Antworten; gelten nur für den Stand `_merk_stand` (#414)
         self._merk_stand: int | None = None
@@ -1655,17 +1670,79 @@ class Speicher:
         return {**self._person_aus(z, fuer_claude), **({} if fuer_claude else {"sofort_melden": z["sofort_melden"] is not None}),
                 "kontakt": {"erster": min(zeiten) if zeiten else None, "letzter": max(zeiten) if zeiten else None,
                             "kanaele": kanaele, "unterhaltungen": anzahl},
-                "woher": self._mit_verweisen([self._woher(nummer, fuer_claude)], fuer_claude)[0],
+                "woher": (woher := self._mit_verweisen([self._woher(nummer, fuer_claude)], fuer_claude)[0]),
                 "offen": {welche: sum(1 for _ in self._offen_zeilen(welche, nummer, jetzt, None, fuer_claude))
                           for welche in ("wartet_auf_mich", "ich_warte")},
                 "zusammengefuehrt": [] if fuer_claude else [{"id": m["id"], "am": m["am"], "person": {"id": m["person_id"], "name": m["name"]},
                                                              "kennungen": self._mitgekommen(nummer, m["abbild"]), "wer": m["wer"], "grund": m["grund"], "text": m["text"],
                                                              "belege": self._zusammenfuehrung_belege(m["id"])} for m in aufgegangen],
                 "vorschlaege": len(self.vorschlaege(person=nummer, fuer_claude=fuer_claude, nur_beurteilte=True)),
-                "linkedin": self._linkedin(z, fuer_claude), **self._nachgeschlagen(z, fuer_claude),
-                **({} if fuer_claude else {"eintraege": self._mit_verweisen(self.eintraege(person=nummer)),
+                "linkedin": (linkedin := self._linkedin(z, fuer_claude)), **self._nachgeschlagen(z, fuer_claude),
+                **({} if fuer_claude else {"veranstaltung": self._veranstaltung(nummer, woher, linkedin), "eintraege": self._mit_verweisen(self.eintraege(person=nummer)),
                                            "zusammenfassungen": self._mit_verweisen(self._zusammenfassungen(nummer)), "hinweis": self._hinweis_zu(nummer),
                                            "claude_verlauf": self._hinweis_verlauf(nummer)})}
+
+    def _veranstaltung(self, person_id: int, woher: dict, linkedin: list[dict]) -> dict | None:
+        """„Vom Gründerabend am 17. Nov.?“ (#700): Steht noch nicht da, woher ich sie kenne, und kam ihre LinkedIn-Anfrage am Tag einer
+        Veranstaltung oder danach, die Verbindung höchstens drei Tage danach, und kamen in diesen Tagen auffällig viele Verbindungen,
+        dann die jüngste solche Veranstaltung: {termin, titel, tag, abstand (Tage von der Veranstaltung bis zur Anfrage)}, sonst None."""
+        if not self.veranstaltung_woerter or woher["text"]:
+            return None
+        tage = sorted((k["anfrage"]["am"], k["verbunden_am"]) for k in linkedin
+                      if k["stand"] == "bestaetigt" and k.get("anfrage", {}).get("am") and k["verbunden_am"])
+        if not tage:
+            return None
+        anfrage, verbunden = date.fromisoformat(tage[0][0][:10]), date.fromisoformat(tage[0][1][:10])
+        kalender = " AND k.kurzname IN (SELECT value FROM json_each(?))" if self.veranstaltung_kalender else ""
+        zeilen = self.db.execute(
+            "SELECT t.id, t.titel, t.beginn, t.ganztags FROM termine t JOIN konten k ON k.id = t.konto_id WHERE k.kanal = 'kalender'"
+            " AND t.folge = '' AND t.abgesagt = 0 AND t.beginn >= ? AND t.beginn < ?" + kalender
+            + " AND NOT EXISTS (SELECT 1 FROM veranstaltung_abgelehnt a WHERE a.person_id = ? AND a.termin_id = t.id)",
+            (str(verbunden - timedelta(days=VERANSTALTUNG_TAGE + 1)), str(anfrage + timedelta(days=2)),
+             *([json.dumps(self.veranstaltung_kalender)] if self.veranstaltung_kalender else []), person_id)).fetchall()
+        treffer = []
+        for t in zeilen:
+            titel = t["titel"].lower()
+            if not any(w in titel for w in self.veranstaltung_woerter) or any(w in titel for w in self.veranstaltung_ausschluss):
+                continue
+            tag = (date.fromisoformat(t["beginn"][:10]) if t["ganztags"]
+                   else datetime.fromisoformat(t["beginn"].replace("Z", "+00:00")).astimezone(self.zeitzone).date())
+            if tag <= anfrage and verbunden <= tag + timedelta(days=VERANSTALTUNG_TAGE) and self._verbindungen_gehaeuft(tag):
+                treffer.append((tag, t["beginn"], t["id"], t["titel"]))
+        if not treffer:
+            return None
+        tag, _, termin, titel = max(treffer)
+        return {"termin": termin, "titel": titel, "tag": str(tag), "abstand": (anfrage - tag).days}
+
+    def _verbindungen_gehaeuft(self, tag: date) -> bool:
+        """Kamen am Tag und in den drei Tagen danach mindestens fünf neue LinkedIn-Verbindungen und mindestens dreimal so viele,
+        wie im Umfeld (30 Tage davor und danach) in vier Tagen üblich sind?"""
+        def zahl(von: date, bis: date) -> int:
+            return self.db.execute("SELECT COUNT(DISTINCT profil) FROM linkedin_kontakte WHERE verbunden_am >= ? AND verbunden_am <= ?",
+                                   (str(von), str(bis) + "~")).fetchone()[0]
+        n, ende = VERANSTALTUNG_TAGE, VERANSTALTUNG_UMFELD
+        haeufung = zahl(tag, tag + timedelta(days=n))
+        umfeld = zahl(tag - timedelta(days=ende), tag - timedelta(days=1)) + zahl(tag + timedelta(days=n + 1), tag + timedelta(days=n + ende))
+        return haeufung >= VERANSTALTUNG_MINDESTENS and haeufung * 2 * ende >= 3 * umfeld * (n + 1)
+
+    def veranstaltung_ablehnen(self, person_id: int, termin_id: int, wer: str = "ich") -> dict:
+        """„Nein“ zu „Vom … am …?“: Diese Veranstaltung wird der Person nicht mehr vorgeschlagen. Antwort: die Person."""
+        return self._veranstaltung_merken(person_id, termin_id, wer, True)
+
+    def veranstaltung_ablehnen_zuruecknehmen(self, person_id: int, termin_id: int, wer: str = "ich") -> dict:
+        """Rückgängig zu `veranstaltung_ablehnen`: Die Frage gilt wieder wie vorher. Antwort: die Person."""
+        return self._veranstaltung_merken(person_id, termin_id, wer, False)
+
+    def _veranstaltung_merken(self, person_id: int, termin_id: int, wer: str, nein: bool) -> dict:
+        self._nur_ich(wer)
+        with self._schreiben() as db:
+            nummer = self._person_zeile(person_id)["id"]
+            termin = self._eins("SELECT id FROM termine WHERE id = ?", self._nummer(termin_id))["id"]
+            if nein:
+                db.execute("INSERT OR IGNORE INTO veranstaltung_abgelehnt (person_id, termin_id) VALUES (?, ?)", (nummer, termin))
+            else:
+                db.execute("DELETE FROM veranstaltung_abgelehnt WHERE person_id = ? AND termin_id = ?", (nummer, termin))
+        return self.person(nummer)
 
     def _mit_verweisen(self, liste: list[dict], fuer_claude: bool = False) -> list[dict]:
         """Für das Blatt „Worauf sich … stützt“ (#638): jeder Eintrag von Claude an der Seite der Person trägt zusätzlich `beleg_verweise`

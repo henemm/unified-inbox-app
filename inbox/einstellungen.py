@@ -110,6 +110,12 @@ class Einstellungen:
     eigene_domaenen: tuple[str, ...] = ()
     # INBOX_BUCHUNGSTITEL: kommagetrennte Titelanfänge der Buchungslinks; solche Termine gelten in Meets immer als extern (#166).
     buchungstitel: tuple[str, ...] = ()
+    # „Vom Gründerabend am 17. Nov.?“ an der Person (#700), alle kommagetrennt und klein: INBOX_VERANSTALTUNG_WOERTER Wörter im Titel
+    # einer Veranstaltung (leer: aus), INBOX_VERANSTALTUNG_AUSSCHLUSS Wörter, die einen Termin ausschließen, INBOX_VERANSTALTUNG_KALENDER
+    # Kurznamen der Kalender, die zählen (leer: alle).
+    veranstaltung_woerter: tuple[str, ...] = ()
+    veranstaltung_ausschluss: tuple[str, ...] = ()
+    veranstaltung_kalender: tuple[str, ...] = ()
 
     # „Wer ist das?“ (#44): Die Suche läuft über `claude -p` (Abo, kein Schlüssel).
     claude_befehl: str = "claude"  # INBOX_CLAUDE_BEFEHL: Befehl oder Pfad von Claude Code; „aus“ schaltet die Suche ab
@@ -259,6 +265,14 @@ def _eigene_domaenen(u) -> tuple[str, ...]:
     return domaenen
 
 
+def _liste(u, name: str) -> tuple[str, ...]:
+    """Kommagetrennte Einträge klein geschrieben, ohne Leerzeichen am Rand und ohne leere; ein zu langer verhindert den Start."""
+    eintraege = tuple(e.strip().lower() for e in u.get(name, "").split(",") if e.strip())
+    if any(len(e) > 200 for e in eintraege):
+        raise Fehler(name.removeprefix("INBOX_").lower())
+    return eintraege
+
+
 def _buchungstitel(u) -> tuple[str, ...]:
     """Titelanfänge klein geschrieben, ohne Leerzeichen am Rand und ohne leere Einträge; ein zu langer verhindert den Start."""
     anfaenge = tuple(b.strip().lower() for b in u.get("INBOX_BUCHUNGSTITEL", "").split(",") if b.strip())
@@ -328,6 +342,8 @@ def laden(umgebung=None) -> Einstellungen:
         warte_stunden=warte_stunden,
         offen_tage=offen_tage,
         zeitzone=zeitzone, eigene_domaenen=_eigene_domaenen(u), buchungstitel=_buchungstitel(u),
+        veranstaltung_woerter=_liste(u, "INBOX_VERANSTALTUNG_WOERTER"), veranstaltung_ausschluss=_liste(u, "INBOX_VERANSTALTUNG_AUSSCHLUSS"),
+        veranstaltung_kalender=_liste(u, "INBOX_VERANSTALTUNG_KALENDER"),
         postfaecher=_postfaecher(u),
         mail_rueckblick=rueckblick,
         mail_takt=takt,
