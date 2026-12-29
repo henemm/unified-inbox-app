@@ -611,6 +611,18 @@ async function rueckgaengig() {
   }
 }
 
+// Dieselbe Zeile mit „Rückgängig“ außerhalb des Eingangs (#415, an der Person): `zurueck` nimmt die Handlung zurück, `nachher` lädt neu.
+function rueckgaengigZeigen(satz, zurueck, nachher) {
+  const stelle = document.querySelector('.handgriff-hinweis');
+  if (!stelle) return;
+  clearTimeout(handgriffStand.uhr);
+  handgriffStand.letzter = { h: {}, nachher, zurueck };
+  const knopf = el('button', { type: 'button', class: 'link', text: t('web.handgriff.rueckgaengig') });
+  knopf.addEventListener('click', rueckgaengig);
+  stelle.replaceChildren(el('span', { class: 'text', text: satz }), knopf);
+  handgriffStand.uhr = setTimeout(hinweisLeeren, HANDGRIFF_MS);
+}
+
 // Wischen mit Finger oder Stift: nach rechts `rechts`, nach links `links` (#213); die Zeile folgt, ein kurzer Weg bleibt
 // ohne Wirkung.
 function wischen(a, rechts, links) {
@@ -3204,12 +3216,13 @@ function seitePerson(id) {
           ...offen.map(([u, zeichen]) => karte(el('p', {}, el('span', { class: 'marke', text: zeichen }), ' ',
             (u.titel || t('web.eingang.ohne_titel')) + ', ' + fmt(t('web.person.seit'), { wann: wann(u.letzte_zeit) })))));
       }
-      // Je Zusammenführung ein Kasten mit Wer, Warum, Belegen und „Trennen“ (#361, Entwurf A); Kennungen, die damit kamen,
-      // tragen kein eigenes „Trennen“. Die übrigen löst „Trennen“ einzeln.
+      // Je Zusammenführung ein Kasten mit Wer, Warum, Belegen und „Trennen“ (#361, Entwurf A). Jede Adresse, auch eine, die mit einer
+      // Zusammenführung kam, löst „Abtrennen“ einzeln, solange die Person danach noch eine behält (#415, Entwurf B).
       const zusammen = p.zusammengefuehrt ?? [];
-      const mit = (k) => zusammen.some((m) => m.kennungen.some((x) => x.art === k.art && x.wert === k.wert));
+      const loesbar = p.kennungen.length > 1;
       const kennungen = p.kennungen.map((k) => el('p', { class: 'kennung' }, el('span', { text: kennungName(k.art) + ': ' + k.wert }),
-        ...(p.kennungen.length > 1 && !mit(k) ? [el('span', {}, trennen(k, null, p.name))] : [])));  // in einer Hülle: gesperrt bleibt der Zeilenabstand gleich (WebKit)
+        ...(loesbar ? [el('span', {}, abtrennen(k))] : [])));  // in einer Hülle: gesperrt bleibt der Zeilenabstand gleich (WebKit)
+      if (loesbar) kennungen.push(el('p', { class: ['klein', 'leise'], text: t('web.person.abtrennen_satz') }));
       teile.push(...zusammen.map((m, i) => zusammenKasten(m, p.name, i > 0)), el('h2', { text: t('web.person.kennungen') }), karte(...kennungen));
       const k = p.kontakt;
       const art = zuletzt.unterhaltungen[0]?.konto.kanal;
@@ -3231,7 +3244,7 @@ function seitePerson(id) {
   function zusammenKasten(m, name, aelter) {
     const wer = m.wer in { ich: 1, dienst: 1, claude: 1 } ? m.wer : 'dienst';
     const warum = ['nennt', 'firma', 'zusatzadresse'].includes(m.grund) ? t('web.person.zusammen.grund.' + m.grund) : (wer === 'claude' ? m.text : '');  // bei Claude sein eigener Text (bleibt Text, #389)
-    const knopf = trennen(null, m, name);
+    const knopf = trennen(m, name);
     if (aelter) knopf.disabled = true;
     return el('div', { class: ['karte', 'zusammen', ...(wer === 'claude' ? ['claude'] : [])] },
       el('p', { class: 'kopf' }, el('b', { text: fmt(t('web.person.zusammen.' + wer), { tag: gelerntTag(m.am) }) })),
@@ -3242,18 +3255,33 @@ function seitePerson(id) {
       el('p', { class: ['klein', 'leise'], text: t(aelter ? 'web.person.zusammen.erst_neuere' : 'web.person.zusammen.satz') }));
   }
 
-  function trennen(k, zusammenfuehrung, name) {
-    const welche = k ? [k] : zusammenfuehrung.kennungen;  // im Kasten: die Kennungen, die mit der Zusammenführung kamen
+  // „Abtrennen“ (#415): Die Adresse wird wieder ein eigener Kontakt; unten die Bestätigung mit „Rückgängig“ (BED-04).
+  function abtrennen(k) {
+    const b = el('button', { type: 'button', class: 'knopf', text: t('web.person.abtrennen'),
+      'aria-label': t('web.person.abtrennen') + ': ' + kennungName(k.art) + ' ' + k.wert });
+    b.addEventListener('click', async () => {
+      b.disabled = true;
+      try {
+        await senden('/api/personen/' + id + '/trennen', { art: k.art, wert: k.wert });
+        await laden();
+        rueckgaengigZeigen(fmt(t('web.person.abgetrennt'), { adresse: k.wert }),
+          () => senden('/api/personen/' + id + '/trennen/zurueck', { art: k.art, wert: k.wert }), laden);
+      } catch (e) {
+        fehler.fehler(e.meldung || t('web.fehler'));
+        fehler.scrollIntoView({ block: 'nearest' });
+        b.disabled = false;
+      }
+    });
+    return b;
+  }
+
+  function trennen(zusammenfuehrung, name) {
+    const welche = zusammenfuehrung.kennungen;  // die Kennungen, die mit der Zusammenführung kamen
     const b = el('button', { type: 'button', class: 'knopf', text: t('web.person.trennen'),
       ...(welche.length ? { 'aria-label': t('web.person.trennen') + ': ' + welche.map((x) => kennungName(x.art) + ' ' + x.wert).join(', ') } : {}) });
     b.addEventListener('click', async () => {
       b.disabled = true;
       try {
-        if (!zusammenfuehrung) {
-          await senden('/api/personen/' + id + '/trennen', { art: k.art, wert: k.wert });
-          laden();
-          return;
-        }
         await senden('/api/zusammenfuehrungen/' + zusammenfuehrung.id + '/zuruecknehmen', {});
         await laden();
         fehler.erledigt(fmt(t('web.person.getrennt'), { a: name, b: zusammenfuehrung.person.name }));
@@ -3306,7 +3334,7 @@ function seitePerson(id) {
 
   laden();
   frischAn(rest, laden);
-  return el('main', { class: 'personen-seite' }, zurueckLink('#/personen'), kopf, fehler, rest);
+  return el('main', { class: 'personen-seite' }, zurueckLink('#/personen'), kopf, fehler, rest, el('div', { class: 'handgriff-hinweis', role: 'status' }));
 }
 
 // ---- Suche (Paket 4d-2) -----------------------------------------------------------------------------------------
