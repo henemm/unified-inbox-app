@@ -2662,6 +2662,7 @@ class Speicher:
         if v["art"] == "merkmal":
             return self.einordnung_setzen("merkmal", {"person": person}, v["merkmal"], "", [], hinweis=hinweis)
         if v["art"] in ("firma", "zusammenfuehren"):
+            person = self._person_zeile(person, True)["id"]  # wie beim Schreiben: nur für eine Person, die Claude sehen darf
             self._hinweis_pruefen(self.db, hinweis, v["art"], "person", person)
             if v["art"] == "firma":
                 return self.firma_person_zuordnen(self._firma_zeile(v["firma"])["id"], person, v["rolle"], wer="ich")
@@ -2681,12 +2682,13 @@ class Speicher:
             seit_akte = db.execute("SELECT COALESCE(MAX(id), 0) FROM akte_vorschlaege").fetchone()[0]  # eine Akte des Betreibers bekommt nur einen Vorschlag
             seit_firma, seit_zusammen = (db.execute(f"SELECT COALESCE(MAX(id), 0) FROM {t}").fetchone()[0] for t in ("firma_aenderungen", "zusammenfuehrungen"))
             db.execute("UPDATE person_hinweise SET stand = 'offen' WHERE id = ?", (z["id"],))  # nur innerhalb dieser Änderung
+            paare = [self._paar_stand(db, z["person_id"], v["andere"]) for v in json.loads(z["vorschlag"]) if v["art"] == "zusammenfuehren"]
             for v in json.loads(z["vorschlag"]):
                 self._hinweis_anwenden(z["id"], v)
             neu = {"einordnungen": {}, "akten": {}, "geaendert": json.loads(z["geaendert"]), "akte_vorschlaege": [
                 a[0] for a in db.execute("SELECT id FROM akte_vorschlaege WHERE id > ?", (seit_akte,))], "firma": [
                 a[0] for a in db.execute("SELECT id FROM firma_aenderungen WHERE id > ? ORDER BY id DESC", (seit_firma,))], "zusammenfuehrungen": [
-                a[0] for a in db.execute("SELECT id FROM zusammenfuehrungen WHERE id > ? ORDER BY id DESC", (seit_zusammen,))]}
+                a[0] for a in db.execute("SELECT id FROM zusammenfuehrungen WHERE id > ? ORDER BY id DESC", (seit_zusammen,))], "paare": paare}
             for g in db.execute("SELECT gegenstand, gegenstand_id, art, angaben FROM verlauf WHERE id > ? AND art IN ('gesetzt', 'ersetzt')", (seit,)):
                 angaben = json.loads(g["angaben"])
                 if g["gegenstand"] == "einordnung" and g["art"] == "gesetzt":
@@ -2747,6 +2749,18 @@ class Speicher:
                 self.firma_zuruecknehmen(nummer, wer)
         except Fehler as fehler:
             raise Fehler("hinweis_geaendert") from fehler
+        for a, b, zeilen in u.get("paare", []):  # das Paar „Dieselbe Person?“ wie vorher, nicht „getrennt“
+            self.db.execute("DELETE FROM vorschlaege WHERE person_a = ? AND person_b = ? AND id NOT IN (" + ",".join("?" * len(zeilen)) + ")",
+                            (a, b, *(x["id"] for x in zeilen)))
+            self.db.executemany("UPDATE vorschlaege SET stand = :stand, entschieden_am = :entschieden_am, urteil = :urteil,"
+                                " urteil_text = :urteil_text WHERE id = :id", zeilen)
+
+    @staticmethod
+    def _paar_stand(db, person: int, andere: int) -> list:
+        """Vor dem Übernehmen eines Zusammenführens (#679): [a, b, Stand der Zeilen des Paares], damit „Rückgängig“ ihn wiederherstellt."""
+        a, b = sorted((person, andere))
+        return [a, b, [dict(z) for z in db.execute("SELECT id, stand, entschieden_am, urteil, urteil_text FROM vorschlaege"
+                                                    " WHERE person_a = ? AND person_b = ?", (a, b))]]
 
     def _hinweis_entscheidbar(self, db, hinweis_id, entscheidung: str | None):
         """Ein Hinweis mit Vorschlag, dessen Lauf vorbei ist; `entscheidung` '' (noch offen) oder None (schon entschieden)."""

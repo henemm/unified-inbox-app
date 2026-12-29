@@ -1,6 +1,8 @@
 """Weitere Handlungen in Claudes Vorschlag zu einem Hinweis (Issue #679, Teil 2 von #673): Merkmal setzen, der Firma zuordnen, mit einer
 anderen Person zusammenführen. Claude ändert nichts; erst „Übernehmen“ führt aus, über dieselben Methoden wie die Web-App, und
 „Rückgängig“ stellt den Stand davor vollständig her. Alle Daten sind erfunden."""
+import json
+
 import pytest
 
 from inbox import eingang
@@ -171,3 +173,26 @@ def test_der_lauf_hat_die_werkzeuge_und_legt_nur_vorschlaege_ab(einst, welt, zug
     assert merkmale(speicher, p) == [] and firma_von(speicher, f) == [] and aufgegangen_in(speicher, q) is None
     a, b = sorted((p, q))  # mit Hinweis kein Paar „Dieselbe Person?“, sondern eine Zeile in der Karte
     assert not speicher.db.execute("SELECT 1 FROM vorschlaege WHERE person_a = ? AND person_b = ? AND wer = 'claude'", (a, b)).fetchone()
+
+
+def test_wird_die_person_des_hinweises_waehrend_des_laufs_gesperrt_schlaegt_claude_nichts_vor(welt):
+    speicher, _, p, _ = welt
+    q = andere(speicher, p)
+    f = speicher.firma_anlegen({"name": "Beispiel GmbH"})["firma"]["id"]
+    h = speicher.hinweis_geben(p, FRAGE)["id"]
+    speicher.person_aendern(p, {"nicht_fuer_claude": True})
+    for art, mehr in (("merkmal", {"merkmal": "Kunde"}), ("firma", {"firma": f}), ("zusammenfuehren", {"andere": q})):
+        with pytest.raises(Fehler, match="unbekannt"):
+            speicher.hinweis_vorschlagen(h, art, p, "", [], **mehr)
+    assert json.loads(speicher.db.execute("SELECT vorschlag FROM person_hinweise WHERE id = ?", (h,)).fetchone()[0]) == []
+
+
+def test_rueckgaengig_stellt_eine_offene_frage_dieselbe_person_wieder_her(drei):
+    speicher, p, q, f, h = drei
+    a, b = sorted((p, q))
+    speicher._vorschlag(a, b, "gleicher_name")
+    vorher = [tuple(z) for z in speicher.db.execute("SELECT id, grund, stand, urteil FROM vorschlaege WHERE person_a = ? AND person_b = ?", (a, b))]
+    assert [z[2] for z in vorher] == ["offen"]
+    speicher.hinweis_uebernehmen(h)
+    speicher.hinweis_rueckgaengig(h)
+    assert [tuple(z) for z in speicher.db.execute("SELECT id, grund, stand, urteil FROM vorschlaege WHERE person_a = ? AND person_b = ?", (a, b))] == vorher
