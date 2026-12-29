@@ -103,7 +103,7 @@ async def test_menue_umbenennen_mit_fehlermeldung_und_zusammenlegen_mit_auswahl(
         assert "„Omas 70. – Geschenk“ geht in „Umbau Lindenhof“ auf." in await blatt.inner_text()
         await _bild(s, "pflege-auswahl", browser)
         await blatt.get_by_role("button", name=t("web.vorgaenge.zusammenlegen")).click()
-        await s.wait_for_function("() => document.querySelectorAll('[data-abschnitt=zeitleiste] li').length === 3")
+        await s.wait_for_function("() => document.querySelectorAll('[data-abschnitt=zeitleiste] li').length === 4")
         assert _namen(speicher) == ["Omas 70.", "Umbau Lindenhof"] and s.url.endswith(f"#/vorgaenge/{dritter}")
 
 

@@ -215,12 +215,22 @@ async def test_konto_steht_im_geoeffneten_eintrag(dienst, monat, browser):
         assert await kopf.inner_text() == texte.text("de", "web.eingang.konto", name=mail["konto"]["bezeichnung"])
 
 
-KANTE_LESEN = """(li) => { const a = li.querySelector(':scope > a.zeile');
+# Alle Zeilen in einem Zug aus dem aktuellen Stand der Seite, sobald jede dasteht (#596): Die Liste wird nach dem ersten Aufbau
+# noch einmal neu gezeichnet (erst Vorrat, dann Dienst). Eine vorher gefasste Zeile hängt dann nicht mehr auf der Seite, und
+# Chromium liefert für sie leere Werte (Farbe '', Breite NaN).
+KANTEN_LESEN = """([zeilen, nummern]) => {
+  const finden = (n) => [...document.querySelectorAll(zeilen)].find((li) => li.querySelector(`a[href="#/unterhaltung/${n}"]`));
+  const gefunden = nummern.map(finden);
+  if (gefunden.some((li) => !li)) return null;
   const probe = document.createElement('span'); probe.style.color = 'var(--ac)'; document.body.append(probe);
   const ac = getComputedStyle(probe).color; probe.remove();
-  const st = getComputedStyle(a), name = a.querySelector('.karte-name, .karte-kopf b, .karte-kopf .name');
-  return { breite: parseFloat(st.borderLeftWidth), farbe: st.borderLeftColor, ac,
-           claude: !!a.querySelector('.karte-kopf .claude'), kopf: a.querySelector('.karte-kopf').innerText }; }"""
+  return gefunden.map((li) => { const a = li.querySelector(':scope > a.zeile'), st = getComputedStyle(a);
+    return { breite: parseFloat(st.borderLeftWidth), farbe: st.borderLeftColor, ac,
+             claude: !!a.querySelector('.karte-kopf .claude'), kopf: a.querySelector('.karte-kopf').innerText }; }); }"""
+
+
+async def kanten(s, *nummern):
+    return await (await s.wait_for_function(KANTEN_LESEN, arg=[ZEILEN, list(nummern)])).json_value()
 
 
 @pytest.mark.parametrize("browser", BROWSER)
@@ -237,9 +247,7 @@ async def test_wichtig_nur_als_gruene_kante(dienst, monat, browser, groesse):
     bewerten(speicher, claude, "zur_kenntnis", kurz="Sam hat eine Karte besorgt.", wichtig=True)
     async with seite(dienst, browser, groesse, angemeldet=True, pfad="/#/eingang") as s:
         await liste(s)
-        e = await zeile_zu(s, eigene).evaluate(KANTE_LESEN)
-        c = await zeile_zu(s, claude).evaluate(KANTE_LESEN)
-        n = await zeile_zu(s, nichts).evaluate(KANTE_LESEN)
+        e, c, n = await kanten(s, eigene, claude, nichts)
         alle = await s.locator(ZEILEN).evaluate_all("(a) => a.map((x) => x.querySelector('.karte-kopf').innerText)")  # nur der Kopf: Nachrichtentext darf das Wort enthalten
     for gruen in (e, c):
         assert gruen["farbe"] == gruen["ac"] and gruen["breite"] >= 3, gruen  # grüne Kante in der App-Farbe

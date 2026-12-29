@@ -54,7 +54,12 @@ async def test_frage_mit_beleg_zeigt_antwort_und_beleg_link(dienst_frage, browse
     async with seite(dienst, browser, groesse, angemeldet=True, pfad=f"/#/vorgaenge/{v}") as s:
         abschnitt = s.locator('[data-abschnitt="frage"]')
         await abschnitt.wait_for()
-        assert t("web.vorgaenge.frage_titel") in await abschnitt.locator("h2").inner_text()
+        # #565: eine Zeile, keine eigene Karte und keine Überschrift, direkt unter dem Stand und über der Zeitleiste
+        assert await abschnitt.locator("h2").count() == 0
+        assert "karte" not in (await abschnitt.get_attribute("class") or "")
+        assert (await abschnitt.bounding_box())["height"] <= 60
+        reihe = await s.evaluate("() => [...document.querySelectorAll('[data-abschnitt]')].map((e) => e.dataset.abschnitt)")
+        assert reihe.index("stand") < reihe.index("frage") < reihe.index("zeitleiste")
         assert await s.get_by_role("button", name=t("web.vorgaenge.frage_senden")).count() == 1
         await _stellen(s, "Was hatte ich zur Bauleitung geschrieben?")
         antwort = abschnitt.locator("[data-antwort]")
@@ -67,7 +72,7 @@ async def test_frage_mit_beleg_zeigt_antwort_und_beleg_link(dienst_frage, browse
         ergebnis = await axe_modul.Axe().run(s)
         assert ergebnis.response["violations"] == [], ergebnis.generate_report()
         if os.environ.get("VORGAENGE_BILDER") and browser == BROWSER[0]:
-            await abschnitt.screenshot(path=os.path.join(os.environ["VORGAENGE_BILDER"], f"vorgang-frage-{groesse['width']}.png"))
+            await s.screenshot(path=os.path.join(os.environ["VORGAENGE_BILDER"], f"vorgang-frage-{groesse['width']}.png"))
 
 
 @pytest.mark.parametrize("browser", BROWSER)

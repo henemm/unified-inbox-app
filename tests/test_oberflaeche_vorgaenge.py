@@ -54,7 +54,7 @@ async def test_navigation_liste_und_vorgang_am_rechner(dienst, umzug, browser):
         text = await zeile.inner_text()
         assert "Umzug Büro Hafenstraße 12" in text and t("web.vorgaenge.zustand.du") in text and "Vertrag" in text
         assert await zeile.locator(".marke-neu").count() <= 1
-        # Am Rechner steht der erste Vorgang schon rechts; Stand heute mit Zeilen und Belegen, Zeitleiste mit Beleg je Auszug
+        # Am Rechner steht der erste Vorgang schon rechts; Stand heute mit Zeilen und Belegen, Zeitleiste als Chat
         await s.locator('[data-abschnitt="stand"] .akte-zeile').first.wait_for()
         stand = s.locator('[data-abschnitt="stand"]')
         assert t("web.vorgaenge.stand_heute") in await stand.inner_text()
@@ -68,9 +68,6 @@ async def test_navigation_liste_und_vorgang_am_rechner(dienst, umzug, browser):
         assert await zeit.count() == 2
         if os.environ.get("VORGAENGE_BILDER") and browser == BROWSER[0]:
             await s.screenshot(path=os.path.join(os.environ["VORGAENGE_BILDER"], "vorgaenge-rechner.png"), full_page=True)
-        assert "Schlüsselübergabe Fr 10:00" in await s.locator('[data-abschnitt="zeitleiste"]').inner_text()
-        href = await zeit.first.locator("a.beleg").get_attribute("href")
-        assert href.startswith("#/unterhaltung/") and "/nachricht/" in href
         # Geöffnet: die Lesemarke ist gesetzt; der zweite Vorgang ist noch neu, also bleibt der Punkt an der Navigation
         for _ in range(50):  # das Setzen der Lesemarke läuft nach dem Zeichnen
             if {z["id"]: z["neu"] for z in speicher.vorgaenge_seite()}[v] == 0:
@@ -117,7 +114,7 @@ async def test_vorgang_ohne_akte_und_ohne_claude_sicht(dienst, monat, browser):
     speicher.vorgang_anlegen("Ohne Stand", n[:2])
     async with seite(dienst, browser, HANDY, angemeldet=True, pfad="/#/vorgaenge/1") as s:
         await s.get_by_text(t("web.vorgaenge.keine_akte")).wait_for()
-        assert await s.locator('[data-abschnitt="zeitleiste"] p.leise').inner_text() == t("web.vorgaenge.zeitleiste_leer")
+        assert await s.locator('[data-abschnitt="zeitleiste"] h2').inner_text() == t("web.vorgaenge.zeitleiste_viele").replace("{n}", "2")
 
 
 async def test_barrierefrei_in_beiden_groessen(dienst, umzug):

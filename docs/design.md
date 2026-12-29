@@ -173,7 +173,7 @@ Je Regel der Schritt, der sie baut, und ob er gebaut ist. Stand 28.12.2026; die 
 | 8 Blätter | #572 | „Worauf sich der Stand stützt“ und „Original“ (ohne ✦-Satz je Beleg, der folgt mit #597) | ja (29.12.2026) |
 | 9 Vereinbart und Offen | #573 | „N Belege“ und ⋯ je Zeile; Abschnitte „Unterlagen“ und „Termine“ unter „Offen“ | nein |
 | 10 Frage an Claude | #565 | Die Frage an Claude als eine Zeile | nein |
-| 11 Zeitleiste als Chat | #574 | Chat im Vorgang aus Originalnachrichten, „Zeitleiste · N Nachrichten“, „ältere zeigen“, Tipp mit „Gehört nicht dazu“ | nein |
+| 11 Zeitleiste als Chat | #574 | Chat im Vorgang aus Originalnachrichten, „Zeitleiste · N Nachrichten“, „ältere zeigen“, Tipp mit „Gehört nicht dazu“ | ja (29.12.2026) |
 | Filter | #584 (nach Schritt 3, #550) | Filter hinter dem Filter-Knopf | nein |
 | Heute dran | #576 | Karte „Heute dran“ (PR #578) | nein |
 

@@ -68,8 +68,6 @@ async def test_vorgang_zeitleiste_ist_die_karte(dienst, umzug, browser, groesse)
         punkte = s.locator('[data-abschnitt="zeitleiste"] li > .eine-karte')
         await punkte.first.wait_for()
         alle = await punkte.evaluate_all(f"(a) => a.map({AUFBAU})")
-        assert await s.locator('[data-abschnitt="zeitleiste"] li > .eine-karte a.beleg').count() == len(alle)
-        assert await s.locator('[data-abschnitt="zeitleiste"] li > .eine-karte button.nicht-dazu').count() == len(alle)
     assert len(alle) == 2
     for k in alle:
         assert k["dienst"] and k["name"] and k["zeit"] and k["zeichenLinks"] and k["kopfUeberText"], k

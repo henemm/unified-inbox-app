@@ -1618,7 +1618,7 @@ function genauesDatum(n, kanal) {
     + (kanal ? ' · ' + t('web.kanal.' + kanal) : '');
 }
 
-function nachricht(n, auszug = false, kanal = '') {
+function nachricht(n, auszug = false, kanal = '', zusatz = null) {
   const eigen = n.richtung === 'ausgehend';
   const absender = n.von && nameVon(n.von);
   const name = eigen ? t('web.karte.du') : absender ? personLink(n.von.person, el('b', { class: 'absender', text: absender })) : '';
@@ -1627,10 +1627,12 @@ function nachricht(n, auszug = false, kanal = '') {
     // Bei E-Mails steht der Betreff fett als erste Zeile des Textes.
     inhalt: [...(kanal === 'mail' && n.betreff ? [el('p', { class: 'betreff' }, el('b', { text: n.betreff }))] : []), ...nachrichtText(n, auszug),
       ...n.anhaenge.map((a) => el('p', { class: 'anhang', text: t('web.unterhaltung.anhang').replace('{name}', a.name) }))] });
+  // `zusatz`: Knoten, die mit dem Datum erscheinen (im Vorgang „Gehört nicht dazu“, #574).
   const umschalten = () => {
-    const da = k.querySelector('.genau');
-    if (da) return da.remove();
+    const da = k.querySelectorAll('.genau, .genau-zusatz');
+    if (da.length) return da.forEach((x) => x.remove());
     k.querySelector('.karte-kopf').after(el('p', { class: 'genau', text: genauesDatum(n, kanal) }));
+    if (zusatz) k.querySelector('.karte-inhalt').append(el('div', { class: 'genau-zusatz' }, ...zusatz()));
   };
   k.addEventListener('click', (e) => { if (!(e.target instanceof Element) || !e.target.closest('a, button, input, textarea')) umschalten(); });
   k.addEventListener('keydown', (e) => { if (e.target === k && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); umschalten(); } });
@@ -4529,15 +4531,42 @@ function akteZeilen(text, belegLinks) {
 
 const belegAdresse = (nachricht, unterhaltung) => `#/unterhaltung/${unterhaltung}/nachricht/${nachricht}`;
 
-function vorgangZeitleiste(e, herausnehmen) {
-  const eigen = e.richtung === 'ausgehend' || !!e.von?.eigen;
-  const wer = eigen ? t('web.karte.du') : (e.von ? nameVon(e.von) : '');
-  const nicht = el('button', { type: 'button', class: ['knopf', 'nicht-dazu'], text: t('web.vorgaenge.gehoert_nicht_dazu') });
-  nicht.addEventListener('click', () => { nicht.disabled = true; herausnehmen(); });
-  return el('li', {}, karte({ klasse: 'chat', eigen, kanal: e.kanal, name: wer, zeit: e.zeit, zeitAnzeige: `${wann(e.zeit)} ${uhrzeit(e.zeit)}`,
-    kopfZusatz: e.automatisch ? [' · ', el('span', { class: 'karte-marke', text: t('web.vorgaenge.automatisch') })] : [],
-    inhalt: [el('p', {}, e.text + ' ', el('a', { class: 'beleg', href: belegAdresse(e.nachricht, e.unterhaltung), text: t('web.vorgaenge.beleg') })),
-      ...(e.zuordnung ? [el('p', { class: ['klein', 'zuordnung-grund'], text: e.zuordnung.grund })] : []), nicht] }));
+// Die Zeitleiste als Chat aus den zugeordneten Originalnachrichten (#574): Kopf „Zeitleiste · N Nachrichten“, das Neueste oben, unten
+// „N ältere zeigen“. Ein Tipp auf eine Nachricht zeigt das genaue Datum und „Gehört nicht dazu“. Die ersten kommen mit dem Vorgang.
+function vorgangZeitleiste(v, herausnehmen) {
+  const { nachrichten, gesamt } = v.chat;
+  let weiter = v.chat.weiter;
+  let gezeigt = 0;
+  const liste = el('ul', { class: 'vorgang-zeitleiste' });
+  const frueher = el('button', { type: 'button', class: 'mehr', hidden: '' });
+  const nicht = (n) => {
+    const knopf = el('button', { type: 'button', class: ['knopf', 'nicht-dazu'], text: t('web.vorgaenge.gehoert_nicht_dazu') });
+    knopf.addEventListener('click', () => { knopf.disabled = true; herausnehmen(v.id, n.id); });
+    return [knopf];
+  };
+  function zeigen(neue) {
+    // die Nachrichten einer Seite laufen von alt nach neu, das Neueste steht oben
+    liste.append(...[...neue].reverse().map((n) => el('li', {}, nachricht(n, false, n.kanal, () => nicht(n)))));
+    gezeigt += neue.length;
+    frueher.hidden = !weiter;
+    frueher.textContent = fmt(t('web.unterhaltung.aeltere'), { n: Math.max(gesamt - gezeigt, 1) });
+  }
+  zeigen(nachrichten);
+  frueher.addEventListener('click', async () => {
+    frueher.disabled = true;
+    try {
+      const mehr = await holen(`/api/vorgaenge/${v.id}/nachrichten?vor=${weiter}`);
+      weiter = mehr.weiter;
+      zeigen(mehr.nachrichten);
+    } catch {
+      // die Schaltfläche bleibt, ein neuer Tipp versucht es noch einmal
+    } finally {
+      frueher.disabled = false;
+    }
+  });
+  return el('section', { 'data-abschnitt': 'zeitleiste' },
+    el('h2', { class: 'verlauf-titel', text: fmt(t(gesamt === 1 ? 'web.vorgaenge.zeitleiste_eine' : 'web.vorgaenge.zeitleiste_viele'), { n: gesamt }) }),
+    ...(gesamt ? [liste, frueher] : [el('p', { class: 'leise', text: t('web.vorgaenge.zeitleiste_leer') })]));
 }
 
 // Unterlagen und Termine am Vorgang (#424): nur lesend, jede Zeile mit Beleg; ohne Eintrag fehlt der Abschnitt.
@@ -4912,13 +4941,13 @@ function vorgangNaechsterSchritt(v, neuLaden) {
 // „Frag Claude zu diesem Vorgang“ (#425): ein Tipp startet einen kurzen Lauf nur über diesen Vorgang; die Antwort nennt ihre Belege, sonst
 // lehnt der Dienst ab und die Seite zeigt seinen Satz. Was „Nicht für Claude“ ist, wird gar nicht erst gefragt.
 function vorgangFrage(v) {
-  const kopf = el('h2', { text: t('web.vorgaenge.frage_titel') });
-  if (!v.fuer_claude) return [el('section', { class: ['karte', 'frage'], 'data-abschnitt': 'frage' }, kopf, el('p', { class: 'leise', text: t('web.vorgaenge.frage_gesperrt') }))];
+  const zeichen = el('span', { class: 'frage-stern', 'aria-hidden': 'true', text: '✦' });
+  if (!v.fuer_claude) return [el('section', { class: 'frage', 'data-abschnitt': 'frage' }, el('p', { class: 'leise', text: t('web.vorgaenge.frage_gesperrt') }))];
   const fehler = ort();
   const antwort = el('div', { class: 'frage-antwort', 'aria-live': 'polite' });
   const feld = el('input', { type: 'text', class: 'frage-feld', maxlength: '500', required: '', placeholder: t('web.vorgaenge.frage_platz'), 'aria-label': t('web.vorgaenge.frage_platz') });
-  const knopf = el('button', { type: 'submit', class: ['knopf', 'haupt'], text: t('web.vorgaenge.frage_senden') });
-  const formular = el('form', { class: 'frage-zeile' }, feld, knopf);
+  const knopf = el('button', { type: 'submit', class: 'frage-pfeil', 'aria-label': t('web.vorgaenge.frage_senden') }, el('span', { 'aria-hidden': 'true', text: '↑' }));
+  const formular = el('form', { class: 'frage-zeile' }, zeichen, feld, knopf);
   formular.addEventListener('submit', async (e) => {
     e.preventDefault();
     if (!feld.value.trim()) return;
@@ -4936,7 +4965,7 @@ function vorgangFrage(v) {
       feld.disabled = knopf.disabled = false;
     }
   });
-  return [el('section', { class: ['karte', 'frage'], 'data-abschnitt': 'frage' }, kopf, formular, antwort, fehler)];
+  return [el('section', { class: 'frage', 'data-abschnitt': 'frage' }, formular, antwort, fehler)];
 }
 
 // Blatt „Worauf sich der Stand stützt“ (#572, Umbau Schritt 8): je Beleg Dienst-Zeichen, Absender, Zeit und „Original“, die ersten fünf, den Rest auf
@@ -5017,7 +5046,6 @@ function standFuss(a, eingriffe) {
 
 function vorgangDetail(v, menue, herausnehmen, neuLaden = () => {}) {
   const beteiligte = v.beteiligte.map(personName);
-  const unterhaltungVon = new Map(v.zeitleiste.map((e) => [e.nachricht, e.unterhaltung]));
   const stand = el('section', { class: ['karte', 'stand'], 'data-abschnitt': 'stand' });
   let eingriffe = {};
   if (v.akte) {
@@ -5031,10 +5059,8 @@ function vorgangDetail(v, menue, herausnehmen, neuLaden = () => {}) {
     ...(beteiligte.length ? [el('p', { class: 'klein', text: fmt(t('web.vorgaenge.beteiligte'), { namen: beteiligte.join(', ') }) })] : []),
     ...(v.fuer_claude ? [] : [el('p', { class: 'klein', text: t('web.vorgaenge.nicht_fuer_claude') })]),
     stand, ...(eingriffe.vorschlag ? [eingriffe.vorschlag] : []), ...(eingriffe.fassungen ? [eingriffe.fassungen] : []),
-    ...vorgangPunkte(v, neuLaden), ...vorgangAbschnitte(v), ...vorgangFrage(v),
-    el('section', { 'data-abschnitt': 'zeitleiste' }, el('h2', { text: t('web.vorgaenge.zeitleiste') }),
-      v.zeitleiste.length ? el('ul', { class: 'vorgang-zeitleiste' }, ...v.zeitleiste.map((e) => vorgangZeitleiste(e, () => herausnehmen(v.id, e.nachricht))))
-        : el('p', { class: 'leise', text: t('web.vorgaenge.zeitleiste_leer') }))];
+    ...vorgangFrage(v), ...vorgangPunkte(v, neuLaden), ...vorgangAbschnitte(v),
+    vorgangZeitleiste(v, herausnehmen)];
 }
 
 function vorgangGruppe(g, wahl, tun, offen) {
