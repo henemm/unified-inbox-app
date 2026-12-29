@@ -1800,6 +1800,54 @@ function seiteUnterhaltung(nummer, anNachricht = '') {
     .then(() => antwortenZeigen({ unt: daten, koepfe, verlauf, geladen: () => geladen, gesendet, springen, neu: neuZeichnen, platz: () => bewertung?.platz }))
     .catch(() => { fehler.fehler(t('web.fehler')); });
 
+  // „Dieselbe Person?“ im geöffneten Eintrag (#547): gibt es einen offenen Vorschlag, die Person mit einer anderen zusammenzuführen,
+  // fragt der Eintrag danach. Ja und Nein gehen denselben Weg wie auf der Seite Personen (/api/vorschlaege/{id}/annehmen|verwerfen).
+  async function dieselbePersonFrage(unt) {
+    const personen = [...new Set(unt.beteiligte.filter((b) => !b.eigen && b.person?.id).map((b) => b.person.id))];
+    if (unt.art !== 'direkt' || !personen.length) return null;
+    let liste;
+    try {
+      liste = (await Promise.all(personen.map((id) => holen('/api/vorschlaege?person=' + id)))).flatMap((r) => r.vorschlaege);
+    } catch {
+      return null;  // die Frage ist ein Zusatz: ohne sie bleibt der Eintrag, wie er ist
+    }
+    const v = liste[0];
+    if (!v) return null;
+    const hier = v.personen.find((p) => personen.includes(p.id)) ?? v.personen[0];
+    const dort = v.personen.find((p) => p.id !== hier.id) ?? v.personen[0];
+    const k = dort.kennungen[0];
+    // Wie die Karte unter People (#415): Sammeladressen einer Firma sind nicht angehakt und bleiben ein eigener Kontakt. Hat eine der
+    // beiden Personen nur solche, lässt sich hier nicht entscheiden; die Seite Personen zeigt die Auswahl.
+    if (!v.personen.every((p) => p.kennungen.some((x) => !x.sammel))) return null;
+    const ohne = v.personen.flatMap((p) => p.kennungen).filter((x) => x.sammel).map((x) => ({ art: x.art, wert: x.wert }));
+    // Je Paar entscheidet eine Antwort für alle Gründe; die Gründe aller Vorschläge des Paars stehen in einer Zeile.
+    const paar = liste.filter((x) => x.personen.every((p) => v.personen.some((q) => q.id === p.id)));
+    const gruende = [...new Set(paar.map((g) => (g.grund === 'claude' && g.text ? g.text : t('web.personen.grund.' + g.grund))))];
+    const warum = gruende.map((g) => '✦ ' + g).join(' ');
+    const stelle = el('section', { class: ['karte', 'dieselbe-person'], 'aria-label': t('web.dieselbe.frage_ende') });
+    const antwort = (aktion, text, haupt) => {
+      const knopf = el('button', { type: 'button', class: haupt ? ['knopf', 'haupt'] : 'knopf', text });
+      knopf.addEventListener('click', async () => {
+        knopf.disabled = true;
+        try {
+          await senden('/api/vorschlaege/' + v.id + '/' + aktion, aktion === 'annehmen' ? { ohne } : {});
+          stelle.remove();
+          eingangAuffrischen();  // die Liste zeigt die Person nun in einer Zeile
+          if (aktion === 'annehmen') await neuZeichnen();  // die Unterhaltungen beider stehen nun in einem Verlauf
+        } catch {
+          fehler.fehler(t('web.fehler'));
+          knopf.disabled = false;
+        }
+      });
+      return knopf;
+    };
+    stelle.append(
+      el('p', {}, el('b', { text: fmt(t('web.dieselbe.frage'), { name: dort.name, dienst: k ? kennungName(k.art) : '', wert: k?.wert ?? '' }) })),
+      ...(warum ? [el('p', { class: ['klein', 'leise'], text: warum })] : []),
+      el('div', { class: 'knoepfe' }, antwort('annehmen', t('web.dieselbe.ja'), true), antwort('verwerfen', t('web.dieselbe.nein'), false)));
+    return stelle;
+  }
+
   // Geöffnet (#591): der grüne Punkt in der Liste verschwindet; die Lesemarke liegt nur im Dienst, an der Quelle wird nichts als gelesen markiert.
   function gelesenMerken() {
     if (ohneNetz) return;
@@ -1969,6 +2017,8 @@ function seiteUnterhaltung(nummer, anNachricht = '') {
       }
       karten.append(...zusagenAbschnitt((unt.eintraege ?? []).filter((x) => x.art === 'zusage'), fehler,
         (b) => (b.unterhaltung === unt.id || teile?.has(b.unterhaltung) ? (springen(b.id), true) : false)));
+      const frage = await dieselbePersonFrage(unt);
+      if (frage) karten.prepend(frage);
       daten = unt;
       await ersteNachrichten();
       gelesenMerken();

@@ -23,13 +23,20 @@ HUELLE_PFADE = ("inbox/oberflaeche/", "inbox/seiten.py")
 DATEI = "inbox/aenderungen.py"
 
 EINTRAEGE = (
-    {"nr": 30, "datum": "2026-12-29",
+    {"nr": 31, "datum": "2026-12-29",
      "de": {"satz": "An der Person trennst du jede Adresse einzeln ab.",
             "punkte": ["„Abtrennen“ steht an jeder Adresse, auch an einer, die mit einer Zusammenführung kam; die Adresse wird wieder ein eigener Kontakt.",
                        "Unten erscheint kurz „… ist wieder ein eigener Kontakt“ mit „Rückgängig“."]},
      "en": {"satz": "On a person's page you detach each address on its own.",
             "punkte": ["“Detach” is shown at every address, including one that was combined from two contacts; the address becomes a separate contact again.",
                        "A short “… is a separate contact again” line with “Undo” appears at the bottom."]}},
+    {"nr": 30, "datum": "2026-12-29",
+     "de": {"satz": "Der Eintrag fragt, ob zwei Personen dieselbe sind.",
+            "punkte": ["Steht jemand als zwei Personen da (etwa mit Mail-Adresse und WhatsApp-Nummer), fragt der geöffnete Eintrag „Dieselbe Person?“.",
+                       "Mit „Ja“ steht die Person danach in einer Zeile."]},
+     "en": {"satz": "An entry now asks whether two people are the same.",
+            "punkte": ["If someone appears as two people (say, with an email address and a WhatsApp number), the open entry asks “Same person?”.",
+                       "With “Yes” the person then appears in a single row."]}},
     {"nr": 29, "datum": "2026-12-29",
      "de": {"satz": "Der grüne Punkt in der Inbox verschwindet, sobald du die Unterhaltung geöffnet hast.",
             "punkte": ["Er zeigt, dass seit deinem letzten Blick etwas Neues eingegangen ist.",
