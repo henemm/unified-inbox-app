@@ -23,6 +23,15 @@ HUELLE_PFADE = ("inbox/oberflaeche/", "inbox/seiten.py")
 DATEI = "inbox/aenderungen.py"
 
 EINTRAEGE = (
+    {"nr": 43, "datum": "2026-12-29",
+     "de": {"satz": "Über einem Antwort-Entwurf von Claude steht jetzt „Stimmt das?“ mit höchstens drei Punkten zum Inhalt.",
+            "punkte": ["Ein Tipp auf einen Punkt öffnet den Entwurf zum Bearbeiten, die passende Stelle ist markiert.",
+                       "Senden geht auch, wenn Punkte stehen; sie sind Hinweise, keine Sperre.",
+                       "Die Zeile „Im Stil mit …“ steht nicht mehr in der Karte."]},
+     "en": {"satz": "A reply draft by Claude now starts with “Is this right?” and at most three points about its content.",
+            "punkte": ["Tapping a point opens the draft for editing with the matching passage selected.",
+                       "You can still send while points are shown; they are hints, not a lock.",
+                       "The line “In your style with …” is no longer on the card."]}},
     {"nr": 42, "datum": "2026-12-29",
      "de": {"satz": "People zeigt zuerst die Personen.",
             "punkte": ["Unter der Suche stehen gleich alle Personen.",

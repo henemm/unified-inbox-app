@@ -150,15 +150,14 @@ async def test_entwurf_von_claude_unter_der_mail(dienst, anna, browser):  # AC-1
         assert KONTO not in text  # #626: die Bezeichnung des Postfachs steht nicht als Absender da
         assert await karte.locator("input, textarea, select").count() == 0  # der Empfänger ist nicht änderbar
         assert ENTWURF.splitlines()[2] in text and "Robin" in text
-        assert t("web.antwort.annahme", annahme=ANNAHME) in text
-        # #339: freigegebene Wortlaute, die Annahme steht gelb hervorgehoben
+        # #339: freigegebener Wortlaut; #628: der Prüfpunkt steht gelb im Kasten „Stimmt das?“, ohne „Angenommen …“
         assert "✦ Entwurf von Claude – noch nicht gesendet" in text
-        assert f"Angenommen, nicht belegt: {ANNAHME} – bitte prüfen." in text
-        farbe = await karte.locator(".annahme").evaluate("e => getComputedStyle(e).backgroundColor")
+        kasten = karte.locator(".pruefen")
+        assert await kasten.inner_text() == f"Stimmt das?\n{ANNAHME}\n›"
+        assert "Angenommen" not in text
+        farbe = await kasten.evaluate("e => getComputedStyle(e).backgroundColor")
         assert farbe == "rgb(251, 239, 217)", farbe
-        assert t("web.antwort.stil", name="Anna Beispiel", merkmale=f"Sie · „{ANREDE}“ · „{GRUSS}“") in text
-        stil = karte.get_by_role("link", name=t("web.antwort.stil_ansehen"))
-        assert await stil.get_attribute("href") == f"#/personen/{person}"
+        assert "Im Stil mit" not in text and await karte.locator(f'a[href="#/personen/{person}"]').count() == 0  # #628
         assert await knoepfe(karte) == [t("web.antwort.senden"), t("web.antwort.bearbeiten"), t("web.antwort.verwerfen")]
         senden = karte.get_by_role("button", name=t("web.antwort.senden"), exact=True)
         assert "haupt" in (await senden.get_attribute("class") or "").split()
@@ -426,7 +425,7 @@ async def test_entwurf_nur_text(dienst, anna, browser):  # AC-10
         assert await karte.locator("img, script, b, i, u").count() == 0
         inhalt = await karte.inner_text()
         assert "<img src=x onerror=alert(1)> Hallo <b>fett</b>" in inhalt and "<script>alert(2)</script>" in inhalt
-        assert t("web.antwort.annahme", annahme=annahme) in inhalt
+        assert await karte.locator(".pruefpunkt").inner_text() == annahme + "\n›"
         assert t("web.antwort.fund.adresse", wert=fund) in inhalt
         umbruch = await s.evaluate("""(text) => [...document.querySelectorAll('.detail .entwurf *')]
           .filter((e) => e.textContent === text).map((e) => getComputedStyle(e).whiteSpace)""", roh)
