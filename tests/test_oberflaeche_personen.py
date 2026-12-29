@@ -60,12 +60,13 @@ async def test_vorschlag_entscheiden(dienst, monat, browser, entscheidung, stand
     speicher, _ = monat
     vorher, offen = len(speicher.personen_liste()), paare(speicher)
     async with seite(dienst, browser, angemeldet=True, pfad=ZUORDNUNGEN) as s:
-        await personen(s)
+        await s.wait_for_selector(".vorschlaege .karte")
         knopf = s.locator(".vorschlaege .knopf.haupt") if entscheidung == "ja" else s.get_by_role("button", name=t("web.personen.nein"))
         await knopf.first.click()  # „Ja“ heißt seit #415 „N Adressen zusammenführen“
         await s.wait_for_function("(n) => document.querySelectorAll('.vorschlaege .karte').length < n", arg=offen)
         assert paare(speicher) < offen
         assert len(speicher.personen_liste()) == (vorher - 1 if stand == "angenommen" else vorher)
+        await s.get_by_role("link", name="‹ " + t("web.nav.personen")).click()  # zurück zu People: die Liste zeigt den neuen Stand
         await s.wait_for_function("(n) => document.querySelectorAll('ul.personenliste > li').length === n", arg=len(speicher.personen_liste()))
 
 
