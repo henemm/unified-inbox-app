@@ -957,6 +957,18 @@ SCHEMA = (
     """
     ALTER TABLE unterhaltungen ADD COLUMN gelesen TEXT;
     """,
+    # Stufe 63 (#616): Was der Betreiber aus einem Vorgang genommen hat, mit dem Stand davor für „Rückgängig“ (`vorher`, JSON). `art` eine:
+    # „Gehört nicht dazu“ für `nachricht_id`; ab_hier: diese und jede spätere Nachricht der Unterhaltung (ab `ab_zeit`), auch künftige.
+    # Zurückgenommen (`zurueck_am`) gilt die Zeile nicht mehr.
+    """
+    CREATE TABLE vorgang_herausnahmen (
+        id INTEGER PRIMARY KEY, vorgang_id INTEGER NOT NULL REFERENCES vorgaenge(id) ON DELETE CASCADE,
+        nachricht_id INTEGER NOT NULL REFERENCES nachrichten(id) ON DELETE CASCADE,
+        unterhaltung_id INTEGER NOT NULL REFERENCES unterhaltungen(id) ON DELETE CASCADE, ab_zeit TEXT NOT NULL,
+        art TEXT NOT NULL CHECK (art IN ('eine', 'ab_hier')), vorher TEXT NOT NULL, wer TEXT NOT NULL, am TEXT NOT NULL,
+        zurueck_am TEXT NOT NULL DEFAULT '');
+    CREATE INDEX vorgang_herausnahmen_vorgang ON vorgang_herausnahmen(vorgang_id, zurueck_am);
+    """,
 )
 ANSPRACHE_NACHRICHTEN = 20  # so viele eigene Nachrichten an eine Person zählen für Du oder Sie (die neuesten, #534)
 MITTEILUNG_ANLAESSE = ("nachricht", "wichtig", "vorgang", "nachfassen", "termin", "ueberblick", "quelle")  # je ein Schalter unter Setup (#27, #523)
@@ -1234,6 +1246,7 @@ class Speicher:
         self._hinweise = len(SCHEMA) >= 47  # ohne Stufe 47 (nur in Tests mit verkürztem Schema) keine Hinweise an Claude (#353)
         self._hinweis = len(SCHEMA) >= 42  # ohne Stufe 42 (nur in Tests mit verkürztem Schema) kein Hinweis in der Bewertung (#309)
         self._lesemarke_unterhaltung = len(SCHEMA) >= 62  # ohne Stufe 62 (verkürztes Schema in Tests) keine Lesemarke je Unterhaltung (#591)
+        self._schnitt = len(SCHEMA) >= 63  # ohne Stufe 63 (verkürztes Schema in Tests) kein „Ab hier gehört nichts mehr dazu“ (#616)
         self._lesemarke = len(SCHEMA) >= 45  # ohne Stufe 45 (nur in Tests mit verkürztem Schema) keine Lesemarke der Vorgänge (#333)
         self._wissen = len(SCHEMA) >= 38  # ohne Stufe 38 (nur in Tests mit verkürztem Schema) weder Vorgang noch Auszug in der Anzeige (#310)
         self._akten_neu = len(SCHEMA) >= 40  # ohne Stufe 40 (nur in Tests mit verkürztem Schema) keine Akten bei Zusammenführung (#315)
@@ -2718,8 +2731,14 @@ class Speicher:
         sql = ("SELECT DISTINCT n2.unterhaltung_id FROM vorgaenge v JOIN vorgang_belege a ON a.vorgang_id = v.id"
                " JOIN nachrichten na ON na.id = a.nachricht_id JOIN vorgang_belege b ON b.vorgang_id = v.id"
                " JOIN nachrichten n2 ON n2.id = b.nachricht_id JOIN unterhaltungen u ON u.id = n2.unterhaltung_id JOIN konten k ON k.id = u.konto_id"
-               " WHERE v.aufgegangen_in IS NULL AND na.unterhaltung_id IN (" + ",".join("?" * len(ids)) + ")" + self._VORGANG_SICHTBAR + _FUER_CLAUDE)
+               " WHERE v.aufgegangen_in IS NULL AND na.unterhaltung_id IN (" + ",".join("?" * len(ids)) + ")" + self._ohne_schnitt() + self._VORGANG_SICHTBAR + _FUER_CLAUDE)
         return sorted(z[0] for z in self.db.execute(sql, ids) if z[0] not in ids)
+
+    def _ohne_schnitt(self) -> str:
+        """SQL-Zusatz: Eine Unterhaltung `na`, die der Betreiber ab einer Nachricht vom Vorgang `v` getrennt hat, gehört für Claude nicht mehr
+        zu ihm, auch wenn ihre früheren Nachrichten Belege bleiben (#616)."""
+        return (" AND NOT EXISTS (SELECT 1 FROM vorgang_herausnahmen h WHERE h.vorgang_id = v.id AND h.unterhaltung_id = na.unterhaltung_id"
+                " AND h.art = 'ab_hier' AND h.zurueck_am = '')") if self._schnitt else ""
 
     def _vorgang_neueste(self, ids: list[int]) -> int:
         """Die höchste Nachricht (ein- oder ausgehend: auch eine Antwort des Betreibers ändert, wer am Zug ist) in den weiteren Unterhaltungen
@@ -2735,7 +2754,8 @@ class Speicher:
         unterhaltungen (die weiteren), nachrichten (die jüngsten `anzahl` aus ihnen, älteste zuerst)}. Für Claude nur, was er sehen darf."""
         ids = self._verlauf_ids(self._unterhaltung_zeile(unterhaltung, fuer_claude)["id"])
         sql = ("SELECT DISTINCT v.id FROM vorgaenge v JOIN vorgang_belege a ON a.vorgang_id = v.id JOIN nachrichten na ON na.id = a.nachricht_id"
-               " WHERE v.aufgegangen_in IS NULL AND na.unterhaltung_id IN (" + ",".join("?" * len(ids)) + ")" + (self._VORGANG_SICHTBAR if fuer_claude else "") + " ORDER BY v.id")
+               " WHERE v.aufgegangen_in IS NULL AND na.unterhaltung_id IN (" + ",".join("?" * len(ids)) + ")" + self._ohne_schnitt()
+               + (self._VORGANG_SICHTBAR if fuer_claude else "") + " ORDER BY v.id")
         ergebnis = []
         for (nummer,) in self.db.execute(sql, ids).fetchall():
             v = self.vorgang(nummer, fuer_claude)
@@ -2743,7 +2763,8 @@ class Speicher:
             if not weitere:
                 continue
             zeilen = self.db.execute("SELECT id FROM nachrichten WHERE unterhaltung_id IN (" + ",".join("?" * len(weitere)) + ")"
-                                     " ORDER BY zeit DESC, id DESC LIMIT ?", (*weitere, anzahl)).fetchall()
+                                     " AND id NOT IN (SELECT value FROM json_each(?)) ORDER BY zeit DESC, id DESC LIMIT ?",
+                                     (*weitere, json.dumps(sorted(self._zurueck_menge(self.db, nummer))), anzahl)).fetchall()
             ergebnis.append({"id": v["id"], "name": v["name"], "stand": v["stand"], "unterhaltungen": weitere,
                              "nachrichten": sorted(z[0] for z in zeilen)})
         return ergebnis
@@ -3012,10 +3033,14 @@ class Speicher:
                 db.execute("UPDATE vorgang_zuordnungen SET stand = 'zurueckgenommen' WHERE vorgang_id = ? AND nachricht_id IN"
                            " (SELECT nachricht_id FROM vorgang_zuordnungen WHERE vorgang_id = ? AND stand = 'zurueckgenommen')", ids)
                 db.execute("UPDATE OR IGNORE vorgang_zuordnungen SET vorgang_id = ? WHERE vorgang_id = ?", ids)
-                for (n,) in db.execute("SELECT nachricht_id FROM vorgang_zuordnungen WHERE vorgang_id = ? AND stand = 'zurueckgenommen'", (z["id"],)).fetchall():
-                    db.execute("UPDATE extrakte SET vorgang_id = NULL WHERE vorgang_id = ? AND nachricht_id = ?", (z["id"], n))
-                    db.execute("DELETE FROM vorgang_belege WHERE vorgang_id = ? AND nachricht_id = ? AND (SELECT COUNT(*) FROM vorgang_belege WHERE vorgang_id = ?) > 1",
-                               (z["id"], n, z["id"]))
+                if self._schnitt:  # was der Betreiber herausgenommen hat, bleibt draußen, samt Schnitt und Rückgängig (#616)
+                    db.execute("UPDATE vorgang_herausnahmen SET vorgang_id = ? WHERE vorgang_id = ?", ids)
+                for n in self._zurueck_menge(db, z["id"]):
+                    weg = [e[0] for e in db.execute("SELECT id FROM extrakte WHERE vorgang_id = ? AND nachricht_id = ?", (z["id"], n))]
+                    db.execute("UPDATE extrakte SET vorgang_id = NULL WHERE id IN (SELECT value FROM json_each(?))", (json.dumps(weg),))
+                    beleg = db.execute("DELETE FROM vorgang_belege WHERE vorgang_id = ? AND nachricht_id = ? AND (SELECT COUNT(*) FROM vorgang_belege"
+                                       " WHERE vorgang_id = ?) > 1", (z["id"], n, z["id"])).rowcount
+                    self._herausnahme_ergaenzen(db, z["id"], n, weg, [n] if beleg else [])
             akten = self._vorgang_akten_zusammenlegen(*ids)
             if self._punkte:
                 db.execute("UPDATE vorgang_punkte SET vorgang_id = ? WHERE vorgang_id = ?", ids)
@@ -3143,16 +3168,23 @@ class Speicher:
 
     # ---- Zuordnung neuer Nachrichten zu Vorgängen (#418): Claude ordnet mit Beleg zu, der Betreiber nimmt zurück ----
 
-    @staticmethod
-    def _zurueckgenommen(db, vorgang: int, nachricht: int) -> bool:
-        return db.execute("SELECT 1 FROM vorgang_zuordnungen WHERE vorgang_id = ? AND nachricht_id = ? AND stand = 'zurueckgenommen'",
-                          (vorgang, nachricht)).fetchone() is not None
+    # die Nachrichten ab einem geltenden Schnitt „Ab hier gehört nichts mehr dazu“ (#616), auch die erst später gekommenen
+    _SCHNITT = ("SELECT n.id FROM vorgang_herausnahmen h JOIN nachrichten n ON n.unterhaltung_id = h.unterhaltung_id"
+                " AND (n.zeit > h.ab_zeit OR (n.zeit = h.ab_zeit AND n.id >= h.nachricht_id))"
+                " WHERE h.vorgang_id = ? AND h.art = 'ab_hier' AND h.zurueck_am = ''")
+
+    def _zurueckgenommen(self, db, vorgang: int, nachricht: int) -> bool:
+        if db.execute("SELECT 1 FROM vorgang_zuordnungen WHERE vorgang_id = ? AND nachricht_id = ? AND stand = 'zurueckgenommen'",
+                      (vorgang, nachricht)).fetchone():
+            return True
+        return self._schnitt and db.execute(self._SCHNITT + " AND n.id = ?", (vorgang, nachricht)).fetchone() is not None
 
     def _zurueck_menge(self, db, vorgang: int) -> set[int]:
-        """Die Nachrichten, die der Betreiber aus dem Vorgang genommen hat (#615)."""
+        """Die Nachrichten, die der Betreiber aus dem Vorgang genommen hat (#615), auch ab einem Schnitt (#616)."""
         if not self._zuordnung:
             return set()
-        return {z[0] for z in db.execute("SELECT nachricht_id FROM vorgang_zuordnungen WHERE vorgang_id = ? AND stand = 'zurueckgenommen'", (vorgang,))}
+        menge = {z[0] for z in db.execute("SELECT nachricht_id FROM vorgang_zuordnungen WHERE vorgang_id = ? AND stand = 'zurueckgenommen'", (vorgang,))}
+        return menge | ({z[0] for z in db.execute(self._SCHNITT, (vorgang,))} if self._schnitt else set())
 
     def _nicht_zurueckgenommen(self, db, vorgang: int, belege) -> None:
         """Neue Belege für Akte und Punkte eines Vorgangs dürfen keine Nachricht sein, die der Betreiber herausgenommen hat (#615)."""
@@ -3166,10 +3198,7 @@ class Speicher:
                                  " UNION SELECT nachricht_id FROM extrakte WHERE vorgang_id = ? AND stand = 'gilt'", (vorgang, vorgang)))
         if self._zuordnung:
             zeilen += db.execute("SELECT nachricht_id FROM vorgang_zuordnungen WHERE vorgang_id = ? AND stand = 'gilt'", (vorgang,)).fetchall()
-            zurueck = {z[0] for z in db.execute("SELECT nachricht_id FROM vorgang_zuordnungen WHERE vorgang_id = ? AND stand = 'zurueckgenommen'", (vorgang,))}
-        else:
-            zurueck = set()
-        ids = {z[0] for z in zeilen} - zurueck
+        ids = {z[0] for z in zeilen} - self._zurueck_menge(db, vorgang)
         if fuer_claude and ids:
             ids = {z[0] for z in db.execute("SELECT n.id FROM nachrichten n JOIN unterhaltungen u ON u.id = n.unterhaltung_id JOIN konten k ON k.id = u.konto_id"
                                             " WHERE n.id IN (SELECT value FROM json_each(?))" + _FUER_CLAUDE, (json.dumps(sorted(ids)),))}
@@ -3243,23 +3272,112 @@ class Speicher:
         """„Gehört nicht dazu“ (nur der Betreiber): Die Nachricht verlässt den Vorgang; ihr Auszug bleibt, aber ohne Vorgang. Sie kommt
         nie wieder hinein (`zuordnung_zurueckgenommen`), und die Regel schlägt sie nicht mehr vor. Der letzte Beleg eines Vorgangs bleibt
         stehen, damit er bestehen bleibt. Stützt sich die geltende Akte auf die Nachricht, ist sie zum Neuschreiben vorgemerkt (#615); auf der
-        Seite fehlt die Nachricht unter den Belegen von Akte und Punkten. Unbekannt, wenn die Nachricht nicht im Vorgang steht. Antwort: `vorgang_seite`."""
+        Seite fehlt die Nachricht unter den Belegen von Akte und Punkten. Unbekannt, wenn die Nachricht nicht im Vorgang steht.
+        Antwort: `vorgang_seite` mit `herausnahme` {id (für „Rückgängig“, #616), anzahl}."""
         with self._schreiben() as db:
             v = self.vorgang(vorgang)
             nachricht = self._nummer(nachricht)
             if nachricht not in self._vorgang_nachrichten(db, v["id"]):
                 raise Fehler("unbekannt")
+            z = db.execute("SELECT stand, grund, wer, am FROM vorgang_zuordnungen WHERE vorgang_id = ? AND nachricht_id = ?", (v["id"], nachricht)).fetchone()
             db.execute("INSERT INTO vorgang_zuordnungen (vorgang_id, nachricht_id, stand, wer, am) VALUES (?, ?, 'zurueckgenommen', 'ich', ?)"
                        " ON CONFLICT (vorgang_id, nachricht_id) DO UPDATE SET stand = 'zurueckgenommen', wer = 'ich', am = excluded.am", (v["id"], nachricht, _jetzt()))
-            if db.execute("SELECT COUNT(*) FROM vorgang_belege WHERE vorgang_id = ?", (v["id"],)).fetchone()[0] > 1:
-                db.execute("DELETE FROM vorgang_belege WHERE vorgang_id = ? AND nachricht_id = ?", (v["id"], nachricht))
-            db.execute("UPDATE extrakte SET vorgang_id = NULL WHERE vorgang_id = ? AND nachricht_id = ?", (v["id"], nachricht))
-            akte = db.execute("SELECT a.id FROM akten a JOIN akte_belege b ON b.akte_id = a.id WHERE a.vorgang_id = ? AND a.stand = 'gilt'"
-                              " AND b.nachricht_id = ?", (v["id"], nachricht)).fetchone()
-            if akte and self._akten_neu:  # die Akte stützt sich auf die Nachricht: Claude schreibt sie neu (#615)
-                db.execute("INSERT OR REPLACE INTO akten_neuschreiben (akte_id, grund, am) VALUES (?, 'zuordnung_zurueck', ?)", (akte[0], _jetzt()))
+            vorher = self._aus_vorgang_nehmen(db, v["id"], [nachricht], "zuordnung_zurueck") | {"zuordnung": dict(z) if z else None}
+            nummer = self._herausnahme_merken(db, v["id"], nachricht, "eine", vorher)
             self._vermerken("ich", "vorgang", v["id"], "zuordnung_zurueck", nachricht=nachricht)
-        return self.vorgang_seite(v["id"])
+        return self.vorgang_seite(v["id"]) | {"herausnahme": {"id": nummer, "anzahl": 1}}
+
+    def vorgang_ab_hier(self, vorgang: int, nachricht: int) -> dict:
+        """„Ab hier gehört nichts mehr dazu“ (#616, nur der Betreiber): Die Nachricht und alle späteren ihrer Unterhaltung verlassen den Vorgang
+        wie bei „Gehört nicht dazu“, auch die, die erst noch kommen; die früheren bleiben. Bliebe nichts im Vorgang, lehnt der Dienst ab
+        (`vorgang_leer`); unbekannt, wenn die Nachricht nicht im Vorgang steht. Die Akte ist bei Bedarf zum Neuschreiben vorgemerkt
+        (`grund` schnitt). Antwort: `vorgang_seite` mit `herausnahme` {id (für „Rückgängig“), anzahl (so viele Nachrichten verließen ihn)}."""
+        if not (self._schnitt and self._zuordnung):
+            raise Fehler("eingabe")
+        with self._schreiben() as db:
+            v = self.vorgang(vorgang)
+            nachricht = self._nummer(nachricht)
+            stand = self._vorgang_nachrichten(db, v["id"])
+            if nachricht not in stand:
+                raise Fehler("unbekannt")
+            z = db.execute("SELECT unterhaltung_id, zeit FROM nachrichten WHERE id = ?", (nachricht,)).fetchone()
+            ab = stand & {r[0] for r in db.execute("SELECT id FROM nachrichten WHERE unterhaltung_id = ? AND (zeit > ? OR (zeit = ? AND id >= ?))",
+                                                   (z["unterhaltung_id"], z["zeit"], z["zeit"], nachricht))}
+            if not stand - ab:
+                raise Fehler("vorgang_leer")
+            nummer = self._herausnahme_merken(db, v["id"], nachricht, "ab_hier", self._aus_vorgang_nehmen(db, v["id"], sorted(ab), "schnitt"))
+            self._vermerken("ich", "vorgang", v["id"], "ab_hier", nachricht=nachricht, nachrichten=sorted(ab))
+        return self.vorgang_seite(v["id"]) | {"herausnahme": {"id": nummer, "anzahl": len(ab)}}
+
+    def vorgang_herausnahme_zurueck(self, herausnahme: int) -> dict:
+        """„Rückgängig“ nach „Gehört nicht dazu“ oder „Ab hier gehört nichts mehr dazu“ (#616, nur der Betreiber): stellt Belege, Auszüge,
+        Zuordnung und Akte wie davor her; die Nachrichten sind wieder frei. Nur die neueste geltende Herausnahme eines Vorgangs
+        (`herausnahme_spaeter`); eine schon zurückgenommene ist unbekannt. Antwort: `vorgang_seite`."""
+        if not self._schnitt:
+            raise Fehler("unbekannt")
+        with self._schreiben() as db:
+            h = db.execute("SELECT * FROM vorgang_herausnahmen WHERE id = ? AND zurueck_am = ''", (self._nummer(herausnahme),)).fetchone()
+            if h is None:
+                raise Fehler("unbekannt")
+            if db.execute("SELECT 1 FROM vorgang_herausnahmen WHERE vorgang_id = ? AND id > ? AND zurueck_am = ''", (h["vorgang_id"], h["id"])).fetchone():
+                raise Fehler("herausnahme_spaeter")
+            v, vorher = h["vorgang_id"], json.loads(h["vorher"])
+            db.executemany("INSERT OR IGNORE INTO vorgang_belege (vorgang_id, nachricht_id) VALUES (?, ?)", [(v, b) for b in vorher["belege"]])
+            db.execute("UPDATE extrakte SET vorgang_id = ? WHERE vorgang_id IS NULL AND id IN (SELECT value FROM json_each(?))", (v, json.dumps(vorher["extrakte"])))
+            if vorher["akte"]:
+                db.execute("DELETE FROM akten_neuschreiben WHERE akte_id = ?", (vorher["akte"],))
+            if h["art"] == "eine" and vorher["zuordnung"] is None:
+                db.execute("DELETE FROM vorgang_zuordnungen WHERE vorgang_id = ? AND nachricht_id = ?", (v, h["nachricht_id"]))
+            elif h["art"] == "eine":
+                db.execute("UPDATE vorgang_zuordnungen SET stand = :stand, grund = :grund, wer = :wer, am = :am WHERE vorgang_id = :v AND nachricht_id = :n",
+                           vorher["zuordnung"] | {"v": v, "n": h["nachricht_id"]})
+            db.execute("UPDATE vorgang_herausnahmen SET zurueck_am = ? WHERE id = ?", (_jetzt(), h["id"]))
+            self._vermerken("ich", "vorgang", v, "herausnahme_zurueck", herausnahme=h["id"], nachricht=h["nachricht_id"])
+        return self.vorgang_seite(v)
+
+    def _aus_vorgang_nehmen(self, db, vorgang: int, nachrichten: list[int], grund: str) -> dict:
+        """Nimmt Nachrichten aus dem Vorgang (#615, #616): ihre Belege fallen weg (der letzte des Vorgangs bleibt, damit er besteht), ihre
+        Auszüge verlieren den Vorgang, und stützt sich die geltende Akte auf eine von ihnen, ist sie zum Neuschreiben vorgemerkt (`grund`).
+        Antwort: der Stand davor für „Rückgängig“ {belege, extrakte, akte (nur eine hier neu gesetzte Vormerkung)}."""
+        liste, belege = json.dumps(sorted(nachrichten)), []
+        for (b,) in db.execute("SELECT nachricht_id FROM vorgang_belege WHERE vorgang_id = ? AND nachricht_id IN (SELECT value FROM json_each(?))",
+                               (vorgang, liste)).fetchall():
+            if db.execute("SELECT COUNT(*) FROM vorgang_belege WHERE vorgang_id = ?", (vorgang,)).fetchone()[0] > 1:
+                db.execute("DELETE FROM vorgang_belege WHERE vorgang_id = ? AND nachricht_id = ?", (vorgang, b))
+                belege.append(b)
+        extrakte = [e[0] for e in db.execute("SELECT id FROM extrakte WHERE vorgang_id = ? AND nachricht_id IN (SELECT value FROM json_each(?))", (vorgang, liste))]
+        db.execute("UPDATE extrakte SET vorgang_id = NULL WHERE id IN (SELECT value FROM json_each(?))", (json.dumps(extrakte),))
+        akte = None
+        z = self._akten_neu and db.execute("SELECT a.id FROM akten a JOIN akte_belege b ON b.akte_id = a.id WHERE a.vorgang_id = ? AND a.stand = 'gilt'"
+                                           " AND b.nachricht_id IN (SELECT value FROM json_each(?))", (vorgang, liste)).fetchone()
+        # die Akte stützt sich auf eine der Nachrichten: Claude schreibt sie neu (#615); eine frühere Vormerkung bleibt, wie sie ist
+        if z and not db.execute("SELECT 1 FROM akten_neuschreiben WHERE akte_id = ?", (z[0],)).fetchone():
+            akte = z[0]
+            db.execute("INSERT INTO akten_neuschreiben (akte_id, grund, am) VALUES (?, ?, ?)", (z[0], grund, _jetzt()))
+        return {"belege": belege, "extrakte": extrakte, "akte": akte}
+
+    def _herausnahme_ergaenzen(self, db, vorgang: int, nachricht: int, extrakte: list[int], belege: list[int]) -> None:
+        """Beim Zusammenlegen hält eine geltende Herausnahme Nachrichten des hineingelegten Vorgangs draußen (#616): Was dabei wegfällt,
+        kommt in ihren Stand davor, damit „Rückgängig“ auch das zurückholt (die neueste, die die Nachricht trifft)."""
+        if not (self._schnitt and (extrakte or belege)):
+            return
+        h = db.execute("SELECT id, vorher FROM vorgang_herausnahmen h WHERE vorgang_id = :v AND zurueck_am = '' AND ((art = 'eine' AND nachricht_id = :n)"
+                       " OR (art = 'ab_hier' AND EXISTS (SELECT 1 FROM nachrichten n WHERE n.id = :n AND n.unterhaltung_id = h.unterhaltung_id"
+                       " AND (n.zeit > h.ab_zeit OR (n.zeit = h.ab_zeit AND n.id >= h.nachricht_id))))) ORDER BY id DESC LIMIT 1",
+                       {"v": vorgang, "n": nachricht}).fetchone()
+        if h is None:
+            return
+        vorher = json.loads(h["vorher"])
+        vorher["extrakte"] = sorted(set(vorher["extrakte"]) | set(extrakte))
+        vorher["belege"] = sorted(set(vorher["belege"]) | set(belege))
+        db.execute("UPDATE vorgang_herausnahmen SET vorher = ? WHERE id = ?", (json.dumps(vorher), h["id"]))
+
+    def _herausnahme_merken(self, db, vorgang: int, nachricht: int, art: str, vorher: dict) -> int | None:
+        if not self._schnitt:
+            return None
+        z = db.execute("SELECT unterhaltung_id, zeit FROM nachrichten WHERE id = ?", (nachricht,)).fetchone()
+        return db.execute("INSERT INTO vorgang_herausnahmen (vorgang_id, nachricht_id, unterhaltung_id, ab_zeit, art, vorher, wer, am)"
+                          " VALUES (?, ?, ?, ?, ?, ?, 'ich', ?)", (vorgang, nachricht, z[0], z[1], art, json.dumps(vorher), _jetzt())).lastrowid
 
     def _nachricht_fuer_regel(self, nachricht: int) -> dict:
         z = self.db.execute("SELECT betreff, text FROM nachrichten WHERE id = ?", (nachricht,)).fetchone()
@@ -3349,8 +3467,7 @@ class Speicher:
                 "SELECT n.id FROM nachrichten n JOIN unterhaltungen u ON u.id = n.unterhaltung_id JOIN konten k ON k.id = u.konto_id"
                 " WHERE k.kanal = 'mail' AND n.unterhaltung_id IN (SELECT unterhaltung_id FROM nachrichten WHERE id IN (SELECT value FROM json_each(?)))",
                 (json.dumps(sorted(ids)),))}
-            if self._zuordnung:
-                ids -= {z[0] for z in db.execute("SELECT nachricht_id FROM vorgang_zuordnungen WHERE vorgang_id = ? AND stand = 'zurueckgenommen'", (vorgang,))}
+            ids -= self._zurueck_menge(db, vorgang)
         return sorted(ids)
 
     def _zustand_regel(self, db, v: dict, jetzt: str, fuer_claude: bool = False) -> dict:
@@ -3625,9 +3742,9 @@ class Speicher:
             if self._zuordnung:
                 if vorgang_id is not None and self._zurueckgenommen(db, vorgang_id, nachricht):
                     raise Fehler("zuordnung_zurueckgenommen")
-                if vorgang_id is None:  # eine geltende Zuordnung bleibt, auch wenn der Auszug neu geschrieben wird (#418)
+                if vorgang_id is None:  # eine geltende Zuordnung bleibt, auch wenn der Auszug neu geschrieben wird (#418), nicht nach einem Schnitt (#616)
                     z = db.execute("SELECT vorgang_id FROM vorgang_zuordnungen WHERE nachricht_id = ? AND stand = 'gilt' ORDER BY id DESC LIMIT 1", (nachricht,)).fetchone()
-                    vorgang_id = z[0] if z else None
+                    vorgang_id = z[0] if z and not self._zurueckgenommen(db, z[0], nachricht) else None
             alt = [z[0] for z in db.execute("SELECT id FROM extrakte WHERE nachricht_id = ? AND stand = 'gilt'", (nachricht,))]
             db.executemany("UPDATE extrakte SET stand = 'ersetzt' WHERE id = ?", [(a,) for a in alt])
             neu = db.execute("INSERT INTO extrakte (nachricht_id, text, person_id, vorgang_id, stand, wer, am) VALUES (?, ?, ?, ?, 'gilt', ?, ?)",
@@ -7435,7 +7552,24 @@ class Speicher:
             "termin_kennung": z["termin_kennung"], "automatisch": bool(z["automatisch"]) if "automatisch" in z.keys() else False,
             "anhaenge": [dict(a) for a in self.db.execute(
                 "SELECT name, art, groesse FROM anhaenge WHERE nachricht_id = ? ORDER BY id", (z["id"],))],
-        } | ({} if fuer_claude else {"extrakt": self._extrakt_anzeige(z["id"])})
+        } | ({} if fuer_claude else {"extrakt": self._extrakt_anzeige(z["id"]), "vorgang": self._nachricht_vorgang(z)})
+
+    def _nachricht_vorgang(self, z) -> dict | None:
+        """Für die Seite (#616, nur der Betreiber): der Vorgang, in dem die Nachricht steht, {id, name, ab_hier (ob „Ab hier gehört nichts
+        mehr dazu“ geht: es bliebe eine andere Nachricht im Vorgang)}; sonst None."""
+        if not (self._wissen and self._schnitt):
+            return None
+        for g in self.db.execute("SELECT g.id, g.name FROM vorgaenge g WHERE g.aufgegangen_in IS NULL AND g.id IN (SELECT vorgang_id FROM vorgang_belege"
+                                 " WHERE nachricht_id = :n UNION SELECT vorgang_id FROM extrakte WHERE nachricht_id = :n AND stand = 'gilt'"
+                                 " UNION SELECT vorgang_id FROM vorgang_zuordnungen WHERE nachricht_id = :n AND stand = 'gilt') ORDER BY g.id",
+                                 {"n": z["id"]}).fetchall():
+            stand = self._vorgang_nachrichten(self.db, g["id"])
+            if z["id"] in stand:
+                bleibt = self.db.execute("SELECT 1 FROM nachrichten WHERE id IN (SELECT value FROM json_each(?)) AND NOT (unterhaltung_id = ?"
+                                         " AND (zeit > ? OR (zeit = ? AND id >= ?))) LIMIT 1",
+                                         (json.dumps(sorted(stand)), z["unterhaltung_id"], z["zeit"], z["zeit"], z["id"])).fetchone()
+                return {"id": g["id"], "name": g["name"], "ab_hier": bleibt is not None}
+        return None
 
     _NACHRICHT = ("SELECT n.*, kn.art AS von_art, kn.wert AS von_wert, kn.name AS von_name, kn.eigen AS von_eigen,"
                   " kn.stand AS von_stand, kn.person_id AS von_person_id, p.name AS von_person_name"

@@ -61,7 +61,8 @@ Diese beiden Bilder zeigen den überholten Stand (Stand in Spalten, viele „Bel
 - In der Karte steht der Originaltext, ohne ✦.
 - Datum und Uhrzeit stehen in der Kopfzeile.
 - Das Dienst-Zeichen steht an jeder Nachricht, denn ein Vorgang kann über mehrere Dienste laufen.
-- Ein Tipp auf eine Nachricht zeigt das genaue Datum, im Vorgang auch „Gehört nicht dazu“.
+- Ein Tipp auf eine Nachricht zeigt das genaue Datum. Steht sie in einem Vorgang, kommen in Unterhaltung und Vorgang „Gehört nicht dazu“ und „Ab hier gehört nichts mehr dazu“ dazu (#616); „Ab hier“ fehlt, wenn danach nichts im Vorgang bliebe.
+- Nach dem Trennen steht an der Trennstelle kurz eine Linie „Ab hier nicht mehr in „…““ bzw. „Nicht mehr in „…““ mit „Rückgängig“; nach der Zeit des Rückgängig-Hinweises blendet sie aus, eine bleibende Trennlinie gibt es nicht (#616). Im Vorgang sind die getrennten Nachrichten bis dahin blass und blenden mit der Linie aus; in der Unterhaltung bleiben alle Nachrichten stehen, nur die Marke „Vorgang“ oben fällt weg.
 - Ältere Nachrichten sind unten mit „N ältere zeigen“ erreichbar; die Zahl der Nachrichten steht im Kopf („Unterhaltung · N Nachrichten“, „Zeitleiste · N Nachrichten“).
 
 ### Inbox-Liste
@@ -153,7 +154,7 @@ Je Dienst ein farbiges Quadrat mit Symbol.
 
 ### Was ein Tipp öffnet
 
-- **Tipp auf eine Nachricht:** genaues Datum und „Gehört nicht dazu“ (Vorgang).
+- **Tipp auf eine Nachricht:** genaues Datum, an Nachrichten im Vorgang „Gehört nicht dazu“ und „Ab hier gehört nichts mehr dazu“ (#616).
 - **„10 Belege“:** das Blatt „Worauf sich der Stand stützt“ mit Claudes Zusammenfassung je Nachricht in einem Satz und dem Link „Original“.
 - **„Original“:** im selben Blatt, mit Rückweg „‹ Belege“ und dem Knopf „In der Unterhaltung öffnen“.
 - **⋯ am Stand:** Ändern, „Stimmt nicht · zurück zu Fassung N“, „Frühere Fassungen (N)“.
@@ -201,3 +202,4 @@ Das Bedienkonzept (`docs/pwa-standard.md`) gilt für alles, was dieses Dokument 
 | 2026-12-28 | #566, #527, #534 | Gültiges Design festgelegt (Regeln und Bilder); Zusatzentscheidungen: Filter hinter Filter-Knopf, „Unterlagen“ und „Termine“ unter „Offen“, „Angelegt …“ im ⋯, „Ich warte auf Antwort“ im ⋯ von „Stand heute“, E-Mail-Betreff fett |
 | 2026-12-28 | #576 | Karte „Heute dran“, Variante A („N weitere zeigen“), ersetzt die Überblick-Karte vom Morgen |
 | 2026-12-28 | #580 | Zusammenführung in dieses Dokument; BED-11 als Ausnahme festgehalten |
+| 2026-12-29 | #616 | „Ab hier gehört nichts mehr dazu“ neben „Gehört nicht dazu“, auch in der Unterhaltung; danach kurz eine Linie an der Trennstelle mit „Rückgängig“, die ausblendet (Wahl des Betreibers: Variante „Neu“ mit seiner Ergänzung, keine bleibende Trennlinie) |
