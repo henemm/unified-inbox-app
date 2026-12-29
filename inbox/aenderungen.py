@@ -23,6 +23,11 @@ HUELLE_PFADE = ("inbox/oberflaeche/", "inbox/seiten.py")
 DATEI = "inbox/aenderungen.py"
 
 EINTRAEGE = (
+    {"nr": 22, "datum": "2026-12-29",
+     "de": {"satz": "Die Frage an Claude im Vorgang braucht weniger Platz.",
+            "punkte": ["Sie ist jetzt eine Zeile mit Pfeilknopf direkt unter dem Stand."]},
+     "en": {"satz": "Asking Claude in a matter takes less space now.",
+            "punkte": ["It is a single line with an arrow button right below the status."]}},
     {"nr": 21, "datum": "2026-12-29",
      "de": {"satz": "Der Stand im Vorgang ist ruhiger geworden.",
             "punkte": ["„Stand“, „Am Zug“ und „Nächster Schritt“ stehen als grüne Überschrift über dem Text.",
