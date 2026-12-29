@@ -1,0 +1,1 @@
+Ohne Netz (#494): Scheitert der Abgleich im Hintergrund nur einmal, etwa weil der Dienst gerade neu startet, gilt die App nicht mehr sofort als ohne Netz. Erst wenn kurz danach auch der Stand-Zähler nicht antwortet, sperrt sie die Knöpfe. Vorher blieben „Auf Neueres prüfen“ und die anderen Knöpfe bis zu 15 Sekunden gesperrt, obwohl der Dienst längst wieder antwortete.

@@ -336,6 +336,30 @@ async def test_rueckfall_neuladen_ohne_controllerchange(instanz, dienst, browser
 
 
 @pytest.mark.parametrize("browser", BROWSER)
+async def test_ein_gescheiterter_abgleich_sperrt_den_pruefknopf_nicht(instanz, dienst, browser):
+    """#494: Fiel der Abgleich des Vorrats in den Neustart des Dienstes, galt die App sofort als ohne Netz und sperrte
+    „Auf Neueres prüfen“ bis zur nächsten Nachfrage 15 s später; der Tipp tat nichts. Ein einzelner Fehlschlag sperrt nichts (#521)."""
+    async with seite(dienst, browser, HANDY, angemeldet=True) as s:
+        # Der Dienst startet gerade neu: vom ersten Abgleich an scheitert jeder Abruf eine halbe Sekunde lang wie über eine
+        # getrennte Verbindung (in der CI ERR_CONNECTION_REFUSED), danach antwortet er wieder.
+        await s.add_init_script("""(() => { const o = window.fetch; let bis = 0;
+          window.fetch = function (u, ...r) { const p = String(u), jetzt = performance.now();
+            if (!bis && p.startsWith('/api/vorrat')) bis = jetzt + 500;
+            if (jetzt < bis && p.startsWith('/api/')) return Promise.reject(new TypeError('getrennt'));
+            return o.call(this, u, ...r); }; })()""")
+        await bereit(s)
+        await s.goto(dienst[0] + "/?neu#/einstellungen")  # eine neue Seite, nicht nur ein neuer Anker
+        knopf = s.get_by_role("button", name=t("web.version.pruefen"))
+        await knopf.wait_for()
+        await s.wait_for_timeout(1500)  # länger als die Rückfrage beim Stand-Zähler (netzVerdacht, 1 s)
+        assert await knopf.get_attribute("aria-disabled") is None
+        huelle_aendern(instanz)
+        await instanz.neu_starten()
+        await knopf.dispatch_event("click", timeout=15000)
+        await s.get_by_role("status").filter(has_text=NEU).wait_for(timeout=15000)
+
+
+@pytest.mark.parametrize("browser", BROWSER)
 async def test_pruefen_findet_version_bei_laufender_browserpruefung(instanz, dienst, browser):
     async with seite(dienst, browser, HANDY, angemeldet=True) as s:
         await bereit(s)
