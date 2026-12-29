@@ -1190,6 +1190,30 @@ async def firma_zuruecknehmen(anfrage: web.Request) -> web.Response:
     return _antwort(anfrage.app[SPEICHER].firma_zuruecknehmen(_nummer(anfrage)))
 
 
+async def firma_fragen(anfrage: web.Request) -> web.Response:
+    """„Eine Firma?“ und die von Claude angelegten Firmen der letzten Tage (#655)."""
+    _angaben(anfrage, set())
+    speicher = anfrage.app[SPEICHER]
+    return _antwort({"fragen": speicher.firma_fragen(), "angelegt": speicher.firmen_angelegt()})
+
+
+async def firma_frage_ja(anfrage: web.Request) -> web.Response:
+    """„Firma anlegen“ an einer Frage, auf Wunsch mit anderem Namen und Bezug."""
+    daten = await _koerper(anfrage, {"name", "bezug"})
+    return _antwort(anfrage.app[SPEICHER].firma_frage_entscheiden(_nummer(anfrage), True, daten.get("name"), daten.get("bezug")))
+
+
+async def firma_frage_nein(anfrage: web.Request) -> web.Response:
+    await _koerper(anfrage, set())
+    return _antwort(anfrage.app[SPEICHER].firma_frage_entscheiden(_nummer(anfrage), False))
+
+
+async def firma_frage_zuruecknehmen(anfrage: web.Request) -> web.Response:
+    """„Rückgängig“ an einer angelegten Firma: sie ist ganz weg, und die Frage kommt nicht wieder."""
+    await _koerper(anfrage, set())
+    return _antwort(anfrage.app[SPEICHER].firma_frage_zuruecknehmen(_nummer(anfrage)))
+
+
 async def person_vergessen(anfrage: web.Request) -> web.Response:
     """Unumkehrbar; die Rückfrage stellt die Seite. Schreibend, also gilt der Schutz gegen fremde Seiten (Origin) wie überall."""
     await _koerper(anfrage, set())
@@ -1604,6 +1628,7 @@ def app_bauen(einstellungen: Einstellungen, speicher: Speicher | None = None, ve
         app.router.add_get(pfad, handler, expect_handler=_erwartung)
     for pfad in ("/api/ausgang", "/api/ausgang/{id}"):
         app.router.add_route("*", pfad, ausgang_nur_lesen, expect_handler=_erwartung)
+    app.router.add_get("/api/firmen/fragen", firma_fragen, expect_handler=_erwartung)  # vor /api/firmen/{id}
     for pfad, handler in (("/api/firmen", firmen_liste), ("/api/firmen/{id}", firma_seite),
                           ("/api/firmenliste", firmen_ansicht_liste), ("/api/firmen/{id}/ansicht", firma_ansicht), ("/api/personen/{id}/firmen", person_firmen)):
         app.router.add_get(pfad, handler, expect_handler=_erwartung)
@@ -1612,7 +1637,9 @@ def app_bauen(einstellungen: Einstellungen, speicher: Speicher | None = None, ve
                           ("/api/firmen/{id}/adressen", _firma_handlung("adressen", "firma_adressen_setzen")),
                           ("/api/firmen/{id}/personen", _firma_handlung("person", "firma_person_zuordnen", "rolle")),
                           ("/api/firmen/{id}/personen/loesen", firma_person_loesen), ("/api/firmen/{id}/personen/rolle", firma_rolle),
-                          ("/api/firmen/aenderungen/{id}/zuruecknehmen", firma_zuruecknehmen)):
+                          ("/api/firmen/aenderungen/{id}/zuruecknehmen", firma_zuruecknehmen),
+                          ("/api/firmen/fragen/{id}/ja", firma_frage_ja), ("/api/firmen/fragen/{id}/nein", firma_frage_nein),
+                          ("/api/firmen/fragen/{id}/zuruecknehmen", firma_frage_zuruecknehmen)):
         app.router.add_post(pfad, handler, expect_handler=_erwartung)
     app.router.add_post("/api/suche", suche_web, expect_handler=_erwartung)
     app.router.add_post("/api/suche/alles", suche_alles_web, expect_handler=_erwartung)

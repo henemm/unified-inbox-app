@@ -2434,6 +2434,8 @@ function seitePersonen(teil) {
   const zuordnungenZeile = el('a', { class: 'zuordnungen-zeile', href: '#/personen/zuordnungen', hidden: '' });
   const vorschlaege = el('section', { class: 'vorschlaege', hidden: '' });
   const zusammen = el('section', { class: 'zusammengefuehrt', hidden: '' });
+  const firmenFragen = el('section', { class: 'firma-fragen', hidden: '' });
+  const firmenAngelegt = el('section', { class: 'firma-angelegt', hidden: '' });
   const verschieden = el('section', { class: 'verschieden', hidden: '' });
   let verschiedenOffen = false;  // die Liste „verschieden“ ist nur ein Rückweg und bleibt zugeklappt, bis der Betreiber sie öffnet (#389)
   const liste = el('ul', { class: 'personenliste' });
@@ -2548,11 +2550,12 @@ function seitePersonen(teil) {
   }
 
   // Die Zeile auf People: grüne Zahl nur für offene Fragen; ohne jeden Inhalt der Ansicht entfällt sie.
-  function zeileZeigen(fragen, z, verschiedenZahl) {
+  function zeileZeigen(fragen, z, verschiedenZahl, firmen = 0) {
     const claude = z.filter((x) => x.wer === 'claude').length;
     const teile = [...(fragen ? [fragen === 1 ? t('web.personen.offene_fragen_eins') : fmt(t('web.personen.offene_fragen_mehr'), { n: fragen })] : []),
-      ...(claude ? [fmt(t('web.personen.von_claude_zusammen'), { n: claude })] : [])];
-    zuordnungenZeile.hidden = !fragen && !z.length && !verschiedenZahl;
+      ...(claude ? [fmt(t('web.personen.von_claude_zusammen'), { n: claude })] : []),
+      ...(firmen ? [firmen === 1 ? t('web.personen.firma_angelegt_eins') : fmt(t('web.personen.firma_angelegt_mehr'), { n: firmen })] : [])];
+    zuordnungenZeile.hidden = !fragen && !z.length && !verschiedenZahl && !firmen;
     zuordnungenZeile.replaceChildren(el('span', { class: 'text' }, el('b', { text: t('web.personen.zuordnungen') }),
       ...(teile.length ? [el('small', { text: teile.join(' · ') })] : [])),
     ...(fragen ? [el('b', { class: 'zahl', text: String(fragen) })] : []), el('span', { class: 'pfeil', 'aria-hidden': 'true', text: '›' }));
@@ -2562,9 +2565,9 @@ function seitePersonen(teil) {
     const mein = ++nummer;
     const q = zuordnungen ? '' : feld.value.trim();
     try {
-      const [l, roh, zg, vs] = await Promise.all([zuordnungen ? { personen: [] } : holen('/api/personenliste' + (q ? '?q=' + encodeURIComponent(q) : '')),
+      const [l, roh, zg, vs, ff] = await Promise.all([zuordnungen ? { personen: [] } : holen('/api/personenliste' + (q ? '?q=' + encodeURIComponent(q) : '')),
         q ? { vorschlaege: [] } : holen('/api/vorschlaege'), q ? { zusammenfuehrungen: [] } : holen('/api/zusammenfuehrungen'),
-        q ? { vorschlaege: [] } : holen('/api/vorschlaege?stand=verschieden')]);
+        q ? { vorschlaege: [] } : holen('/api/vorschlaege?stand=verschieden'), q ? { fragen: [], angelegt: [] } : holen('/api/firmen/fragen')]);
       if (mein !== nummer) return;
       // Entschieden wird je Paar: Mehrere Gründe für dasselbe Paar ergeben nur eine Karte.
       const paare = new Map();
@@ -2581,11 +2584,12 @@ function seitePersonen(teil) {
       const verschiedenListe = vs.vorschlaege.filter((x) => { const k = x.personen.map((p) => p.id).sort().join('-'); return !gesehen.has(k) && gesehen.add(k); });
       const z = zg.zusammenfuehrungen;
       if (!zuordnungen) {
-        zeileZeigen(v.vorschlaege.length, z, verschiedenListe.length);
+        zeileZeigen(v.vorschlaege.length + ff.fragen.length, z, verschiedenListe.length, ff.angelegt.length);
         leer.hidden = l.personen.length > 0;
         return;
       }
-      leer.hidden = v.vorschlaege.length + z.length + verschiedenListe.length > 0;
+      leer.hidden = v.vorschlaege.length + z.length + verschiedenListe.length + ff.fragen.length + ff.angelegt.length > 0;
+      firmenZuordnungen(firmenFragen, firmenAngelegt, ff, { belegVerweise, laden, fehler });
       vorschlaege.hidden = v.vorschlaege.length === 0;
       vorschlaege.replaceChildren(...(v.vorschlaege.length
         ? [el('h2', { text: fmt(t('web.personen.vorschlaege'), { n: v.vorschlaege.length }) }), ...v.vorschlaege.map(vorschlag)] : []));
@@ -2604,10 +2608,48 @@ function seitePersonen(teil) {
     frischAn(vorschlaege, laden);
     return el('main', { class: 'personen-seite' }, el('a', { class: 'zurueck', href: '#/personen', text: '‹ ' + t('web.nav.personen') }),
       el('h1', { text: t('web.personen.zuordnungen_titel') }), el('p', { class: 'leise-satz', text: t('web.personen.zuordnungen_satz') }),
-      fehler, vorschlaege, zusammen, verschieden, leer);
+      fehler, firmenFragen, firmenAngelegt, vorschlaege, zusammen, verschieden, leer);
   }
   frischAn(liste, laden);
   return el('main', { class: 'personen-seite' }, el('h1', { text: t('web.nav.personen') }), personenSchalter('personen'), feld, zuordnungenZeile, fehler, liste, leer);
+}
+
+// „Eine Firma?“ und „Firma angelegt“ in Zuordnungen (#655, Konzept #639): je Frage die Personen der Firmenadresse, Claudes Zweifel oder
+// der Name aus den Signaturen, die Belege, der Bezug zur Wahl und „Nein“ / „Firma anlegen“; je von Claude angelegter Firma Grund,
+// Belege und „Rückgängig“ (die Firma ist dann ganz weg).
+function firmenZuordnungen(fragenTeil, angelegtTeil, daten, { belegVerweise, laden, fehler }) {
+  const namen = (personen) => new Intl.ListFormat(document.documentElement.lang || undefined, { type: 'conjunction' }).format(personen);
+  const knopf = (pfad, text, haupt, koerper = () => ({})) => {
+    const k = el('button', { type: 'button', class: haupt ? ['knopf', 'haupt'] : 'knopf', text });
+    k.addEventListener('click', async () => {
+      k.disabled = true;
+      try { await senden(pfad, koerper()); laden(); } catch { fehler.fehler(t('web.fehler')); k.disabled = false; }
+    });
+    return k;
+  };
+  const frage = (f) => {
+    const wahl = el('select', { 'aria-label': t('web.firma.dein_bezug') },
+      ...FIRMA_BEZUEGE.map((b) => el('option', { value: b, text: t('web.firmen.bezug.' + b) })));
+    wahl.value = 'sonstiges';
+    const grund = f.urteil === 'zweifel' ? fmt(t('web.firmen.frage_unklar'), { grund: f.text })
+      : (f.signatur ? fmt(t('web.firmen.frage_signatur'), { name: f.signatur }) : '');
+    return el('div', { class: 'karte' }, el('b', { text: f.name }),
+      el('p', { text: fmt(t('web.firmen.frage_satz'), { namen: namen(f.personen.map((p) => p.name)), adresse: f.domain }) }),
+      ...(grund ? [el('p', { class: ['grund', 'unsicher'], text: grund })] : []), ...[belegVerweise(f.belege_verweise ?? [])].filter(Boolean),
+      el('label', { class: ['leise-satz', 'bezug-wahl'] }, t('web.firma.dein_bezug') + ' ', wahl),
+      el('div', { class: 'knoepfe' }, knopf('/api/firmen/fragen/' + f.id + '/nein', t('web.personen.nein'), false),
+        knopf('/api/firmen/fragen/' + f.id + '/ja', t('web.firmen.frage_anlegen'), true, () => ({ bezug: wahl.value }))));
+  };
+  const angelegt = (a) => el('div', { class: 'karte' },
+    el('p', { class: 'kopf' }, el('a', { href: '#/personen/firmen/' + a.firma.id }, el('b', { text: a.firma.name })), ' ', el('span', { class: 'marke', text: t('web.personen.von_claude') })),
+    el('p', { text: fmt(t('web.firmen.angelegt_satz'), { namen: namen(a.firma.personen.map((p) => (p.rolle ? p.name + ' (' + p.rolle + ')' : p.name))),
+      tag: gelerntTag(a.am), bezug: t('web.firmen.bezug.' + a.firma.bezug) }) }),
+    el('p', { class: 'grund', text: t('web.personen.warum') + ' ' + a.text }), ...[belegVerweise(a.belege_verweise ?? [])].filter(Boolean),
+    el('div', { class: 'knoepfe' }, knopf('/api/firmen/fragen/' + a.id + '/zuruecknehmen', t('web.firmen.rueckgaengig'), false)));
+  fragenTeil.hidden = daten.fragen.length === 0;
+  fragenTeil.replaceChildren(...(daten.fragen.length ? [el('h2', { text: fmt(t('web.firmen.fragen'), { n: daten.fragen.length }) }), ...daten.fragen.map(frage)] : []));
+  angelegtTeil.hidden = daten.angelegt.length === 0;
+  angelegtTeil.replaceChildren(...(daten.angelegt.length ? [el('h2', { text: fmt(t('web.firmen.angelegt'), { n: daten.angelegt.length }) }), ...daten.angelegt.map(angelegt)] : []));
 }
 
 // ---- Firmen unter People (#654, Konzept #639) ------------------------------------------------------------------
