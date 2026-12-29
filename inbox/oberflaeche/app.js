@@ -2947,12 +2947,19 @@ function werKnopf(text, ablauf, fehler, laden) {
   return b;
 }
 
+// „Anfrage kam von dir“ / „Anfrage kam von {name}“, mit dem Tag, wenn LinkedIn ihn nannte (#687).
+function anfrageText(x) {
+  const mit = x.anfrage.am ? '_am' : '';
+  return fmt(t('web.person.wer.anfrage_' + x.anfrage.richtung + mit), { name: x.name, datum: x.anfrage.am ? tagKurz(x.anfrage.am) : '' });
+}
+
 function werTreffer(id, liste, fehler, laden) {
   const sichtbar = liste.filter((x) => x.stand !== 'abgelehnt');
   const teile = sichtbar.length > 1 && sichtbar.some((x) => x.mehrdeutig) ? [el('p', { class: 'leise', text: t('web.person.wer.mehrdeutig') })] : [];
   for (const x of sichtbar) {
     const ok = x.stand === 'bestaetigt';
     const seit = x.verbunden_am ? [fmt(t('web.person.wer.verbunden'), { monat: monatJahr(x.verbunden_am) })] : [];
+    if (x.anfrage) seit.push(anfrageText(x));
     const karte = el('div', { class: ['karte', 'wer-treffer'] },
       el('p', { class: 'klein' }, el('span', { class: 'marke', text: t(ok ? 'web.person.wer.verknuepft' : 'web.person.wer.marke') })),
       el('p', {}, el('b', { text: x.name }), ...(ok ? [] : [' ', el('span', { class: 'leise', text: '· ' + t('web.person.wer.vermutet') })])),
@@ -3168,6 +3175,13 @@ function woherErster(p) {
     fmt(vorlage.slice(bis), werte));
 }
 
+// Die Notiz der LinkedIn-Anfrage (#687): nur bei einem bestätigten Kontakt, als feste Zeile; der Text steht als Text da.
+function woherNotizen(p) {
+  return (p.linkedin ?? []).filter((x) => x.stand === 'bestaetigt' && x.anfrage?.notiz).map((x) =>
+    el('p', { class: 'fakt', 'data-linkedin-notiz': '' }, fmt(t('web.person.woher_linkedin_notiz_' + x.anfrage.richtung), { name: x.name }), ' ',
+      el('i', { text: '„' + x.anfrage.notiz + '“' })));
+}
+
 function woherKnopf(text, ablauf, voll = false) {
   const b = el('button', { type: 'button', class: voll ? ['knapp', 'voll'] : 'knapp', text });
   b.addEventListener('click', ablauf);
@@ -3227,7 +3241,7 @@ function personWoher(p, laden) {
   }
   anzeigen();
   return el('section', { class: 'woher', 'data-abschnitt': 'woher' }, el('h2', { text: t('web.person.woher') }),
-    ...(p.woher.erster ? [woherErster(p)] : []), inhalt, fehler);
+    ...(p.woher.erster ? [woherErster(p)] : []), ...woherNotizen(p), inhalt, fehler);
 }
 
 // `oben` steht direkt unter dem Namen, vor allem anderen (#352); `unten` nach „Wer ist das?“.
