@@ -66,6 +66,24 @@ async def test_vorschlag_annehmen_und_verwerfen(dienst):
     await schreiben(client, f"/api/vorschlaege/{v1['id']}/verwerfen", status=400)  # schon entschieden
 
 
+async def test_vorschlag_annehmen_mit_auswahl_der_adressen(dienst):
+    """#415: Die Seite schickt beim Zustimmen die Adressen, die herausbleiben; falsche Auswahl lehnt der Dienst ab."""
+    client, speicher, nummern, _ = dienst
+    erste, zweite = nummern["personen"]["Ida Sommer"], nummern["personen"]["Wolfgang Sommer"]
+    v = None
+    for e in nummern["ergebnisse"]:  # ein Beleg, den Claude sehen darf
+        try:
+            v = speicher.zusammenfuehren_vorschlagen(erste, zweite, {"belege": [e["nachricht"]]})
+            break
+        except Exception:  # noqa: BLE001
+            continue
+    alle = [{"art": k["art"], "wert": k["wert"]} for k in speicher.person(erste)["kennungen"]]
+    await schreiben(client, f"/api/vorschlaege/{v['id']}/annehmen", {"ohne": alle}, status=400)  # von Ida bliebe nichts
+    await schreiben(client, f"/api/vorschlaege/{v['id']}/annehmen", {"ohne": [], "ziel": erste}, status=400)  # nur bekannte Felder
+    antwort = await schreiben(client, f"/api/vorschlaege/{v['id']}/annehmen", {"ohne": []})
+    assert antwort["stand"] == "angenommen"
+
+
 async def test_nicht_fuer_claude_schalten_und_nur_das(dienst):
     client, speicher, nummern, _ = dienst
     pid = nummern["personen"]["Ida Sommer"]
