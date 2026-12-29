@@ -23,6 +23,13 @@ HUELLE_PFADE = ("inbox/oberflaeche/", "inbox/seiten.py")
 DATEI = "inbox/aenderungen.py"
 
 EINTRAEGE = (
+    {"nr": 26, "datum": "2026-12-29",
+     "de": {"satz": "Der Eintrag fragt, ob zwei Personen dieselbe sind.",
+            "punkte": ["Steht jemand als zwei Personen da (etwa mit Mail-Adresse und WhatsApp-Nummer), fragt der geöffnete Eintrag „Dieselbe Person?“.",
+                       "Mit „Ja“ steht die Person danach in einer Zeile."]},
+     "en": {"satz": "An entry now asks whether two people are the same.",
+            "punkte": ["If someone appears as two people (say, with an email address and a WhatsApp number), the open entry asks “Same person?”.",
+                       "With “Yes” the person then appears in a single row."]}},
     {"nr": 25, "datum": "2026-12-29",
      "de": {"satz": "„Vereinbart“ und „Offen“ sind aufgeräumt.",
             "punkte": ["Unter jedem Eintrag steht nur noch „N Belege“ und ⋯; ein Tipp auf die Belege öffnet die Nachrichten dahinter.",
