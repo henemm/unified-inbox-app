@@ -1,0 +1,1 @@
+Wackelnder Test behoben (#409): „Erledigt an einer Meldung“ wartet nach der Rückkehr in den Eingang, bis die Auffrischung die Karte entfernt hat, statt sofort zu zählen; eine künstlich verzögerte Auffrischung stellt den Fehler jetzt jedes Mal nach.
