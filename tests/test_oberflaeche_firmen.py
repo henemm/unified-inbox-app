@@ -71,7 +71,7 @@ async def test_seite_einer_firma_und_firmen_an_der_person(dienst, firmen, browse
     async with seite(dienst, browser, HANDY, angemeldet=True, pfad=f"/#/personen/firmen/{albrecht}") as s:
         await s.locator("h1").filter(has_text="Albrecht Holzbau").wait_for()
         ueberschriften = await s.locator("h2").all_inner_texts()
-        assert ueberschriften[0] == t("web.firma.ansprechpartner") and ueberschriften[-2:] == [t("web.firma.dein_bezug"), t("web.firma.adressen")]
+        assert ueberschriften[0] == t("web.firma.ansprechpartner") and ueberschriften[-3:] == [t("web.firma.dein_bezug"), t("web.firma.name"), t("web.firma.adressen")]
         assert await s.get_by_text("albrecht-holzbau.example").count() >= 1
         assert await s.get_by_label(t("web.firma.rolle_von").format(name="Jonas Albrecht")).input_value() == "Geschäftsführer"
         assert await s.evaluate("() => document.documentElement.scrollWidth <= document.documentElement.clientWidth")
