@@ -2871,9 +2871,12 @@ function woherAnzeige(p, bearbeiten, verwerfen) {
   const n = w.beleg_verweise?.length ?? 0;
   const beleg = n ? el('button', { type: 'button', class: 'stand-belege', text: n === 1 ? t('web.vorgaenge.belege_eins') : fmt(t('web.vorgaenge.belege_viele'), { n }) }) : null;
   beleg?.addEventListener('click', () => belegeBlatt({ wer: 'claude', am: w.am, beleg_verweise: w.beleg_verweise }, beleg));
+  // #640: Was Claude aus einem Hinweis des Betreibers schrieb, ist dessen Aussage: „von dir“ mit dem Tag des Hinweises.
+  const quelle = w.hinweis_am ? fmt(t('web.person.woher_aus_hinweis'), { datum: tagKurz(w.hinweis_am) }) : `✦ Claude · ${nachrichtZeit(w.am)}`;
   return [el('div', { class: 'einordnung' }, el('p', { text: w.text }),
-    el('p', { class: ['stand-fuss', 'punkt-fuss'] }, el('span', { class: 'leise', text: `✦ Claude · ${nachrichtZeit(w.am)}` }), ...(beleg ? [beleg] : []),
-      mehrMenue(t('web.person.eintrag_mehr'), [punkt(t('web.person.woher_aendern'), bearbeiten), punkt(t('web.eintrag.stimmt_nicht_folge.woher'), verwerfen)])))];
+    el('p', { class: ['stand-fuss', 'punkt-fuss'] }, el('span', { class: 'leise', text: quelle }), ...(beleg ? [beleg] : []),
+      mehrMenue(t(w.hinweis_am ? 'web.vorgaenge.punkt_mehr' : 'web.person.eintrag_mehr'), [punkt(t('web.person.woher_aendern'), bearbeiten),
+        punkt(t(w.hinweis_am ? 'web.person.woher_hinweis_stimmt_nicht' : 'web.eintrag.stimmt_nicht_folge.woher'), verwerfen)])))];
 }
 
 function personWoher(p, laden) {
@@ -2892,7 +2895,7 @@ function personWoher(p, laden) {
   };
   const verwerfen = (ev) => tun(ev.currentTarget, async () => {
     await senden(`/api/einordnungen/${p.woher.id}/verwerfen`, {});
-    rueckgaengigZeigen(t('web.eintrag.entfernt'), () => senden(`/api/einordnungen/${p.woher.id}/wiederherstellen`, {}), laden);
+    rueckgaengigZeigen(t(p.woher.hinweis_am ? 'web.person.woher_entfernt' : 'web.eintrag.entfernt'), () => senden(`/api/einordnungen/${p.woher.id}/wiederherstellen`, {}), laden);
   });
   const anzeigen = () => inhalt.replaceChildren(...woherAnzeige(p, bearbeiten, verwerfen));
   function bearbeiten() {

@@ -60,3 +60,32 @@ async def test_person_nicht_fuer_claude_hat_keine_zeile(dienst, monat, browser):
     async with seite(dienst, browser, HANDY, angemeldet=True, pfad=f"/#/personen/{p}") as s:
         await s.locator('[data-abschnitt="woher"]').wait_for()
         assert await zeile(s).count() == 0
+
+
+@pytest.mark.parametrize("browser", BROWSER)
+async def test_woher_aus_dem_hinweis_steht_als_von_dir(dienst, monat, browser):
+    """#640: Was aus dem Hinweis des Betreibers stammt, trägt „von dir“ mit dem Tag des Hinweises, nicht „Claude“."""
+    speicher, _ = monat
+    p, andere = [x["id"] for x in speicher.personen(fuer_claude=True)[:2]]
+    n = speicher._kontakt_nachricht(p, True)["nachricht"]
+    h = speicher.hinweis_geben(p, TEXT)
+    e = speicher.einordnung_setzen("woher", {"person": p}, "", "Vom Nachbarschaftsfest.", [n], hinweis=h["id"])
+    speicher.hinweis_lauf(h["id"], True, "2027-01-10T10:00:00Z")
+    speicher.woher_schreiben(andere, "Aus dem Umzug.", [speicher._kontakt_nachricht(andere, True)["nachricht"]])
+    async with seite(dienst, browser, HANDY, angemeldet=True, pfad=f"/#/personen/{p}") as s:
+        karte = s.locator('[data-abschnitt="woher"]')
+        await karte.get_by_text("Vom Nachbarschaftsfest.").wait_for()
+        fuss = await karte.locator(".stand-fuss").inner_text()
+        assert fuss.startswith(t("web.person.woher_aus_hinweis").split("{")[0]) and "Claude" not in fuss
+        assert await karte.get_by_role("button", name=t("web.vorgaenge.belege_eins")).count() == 1
+        assert await s.evaluate("() => document.documentElement.scrollWidth <= innerWidth")
+        await karte.locator("details.mehr summary").click()
+        await karte.get_by_role("button", name=t("web.person.woher_hinweis_stimmt_nicht")).click()
+        await s.get_by_text(t("web.person.woher_entfernt")).wait_for()
+        assert speicher.person(p)["woher"]["text"] is None
+        await s.locator(".handgriff-hinweis").get_by_role("button", name=t("web.handgriff.rueckgaengig")).click()
+        await karte.get_by_text("Vom Nachbarschaftsfest.").wait_for()
+        assert speicher.person(p)["woher"]["id"] == e["id"] and speicher.person(p)["woher"]["hinweis_am"]
+        await s.evaluate(f"() => {{ location.hash = '#/personen/{andere}'; }}")
+        await karte.get_by_text("Aus dem Umzug.").wait_for()
+        assert "✦ Claude" in await karte.locator(".stand-fuss").inner_text()  # ohne Hinweis bleibt es Claudes Aussage
