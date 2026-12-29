@@ -2184,6 +2184,7 @@ class Speicher:
                 if not (regeln.namenstreffer(x["namensschluessel"], y["namensschluessel"]) or "linkedin" in gruende):
                     raise Fehler("beurteilung_name")
             self._belege_pruefen(db, belege)
+            self._ohne_nachrichtennummern(db, text, belege, (a, b))
             if urteil == "dieselbe":
                 if not all(db.execute("SELECT 1 FROM nachrichten n JOIN kennungen kn ON kn.id = n.absender_id WHERE kn.person_id = ?"
                                       " AND kn.stand IN " + _WIRKSAM + " AND n.id IN (" + ",".join("?" * len(belege)) + ")", (p, *belege)).fetchone()
@@ -2306,6 +2307,16 @@ class Speicher:
             if not db.execute("SELECT 1 FROM nachrichten n JOIN unterhaltungen u ON u.id = n.unterhaltung_id JOIN konten k ON k.id = u.konto_id"
                               " WHERE n.id = ?" + _FUER_CLAUDE, (nachricht,)).fetchone():
                 raise Fehler("beleg_unbekannt")
+
+    def _ohne_nachrichtennummern(self, db, text: str, belege: list[int], personen: tuple[int, int]) -> None:
+        """Claudes Begründung nennt keine Nachrichtennummern (#588): Die Belege stehen als eigene Verweise an der Karte, im Satz
+        sind ihre Nummern für den Betreiber nur Rauschen („In 5092 und 4770 …“). Abgelehnt wird eine Zahl, die die Nummer eines
+        Belegs oder einer Nachricht aus einer Unterhaltung mit einer der beiden Personen ist; andere Zahlen (Tage, Mengen) bleiben."""
+        zahlen = {int(z) for z in re.findall(r"\b\d{1,12}\b", text)}
+        if zahlen & set(belege) or (zahlen and db.execute(
+                "SELECT 1 FROM nachrichten n JOIN beteiligte bt ON bt.unterhaltung_id = n.unterhaltung_id JOIN kennungen kn ON kn.id = bt.kennung_id"
+                " WHERE kn.person_id IN (?, ?) AND n.id IN (" + ",".join("?" * len(zahlen)) + ") LIMIT 1", (*personen, *zahlen)).fetchone()):
+            raise Fehler("beurteilung_nummer")
 
     def _einordnung_wert(self, art: str, wert: str, angaben) -> tuple[str, str]:
         """Prüft den Wert je Art und die Zusatzangaben (nur bei der Zusage: `bis` als JJJJ-MM-TT); gibt (wert, angaben als JSON)."""

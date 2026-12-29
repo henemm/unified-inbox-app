@@ -23,6 +23,13 @@ HUELLE_PFADE = ("inbox/oberflaeche/", "inbox/seiten.py")
 DATEI = "inbox/aenderungen.py"
 
 EINTRAEGE = (
+    {"nr": 27, "datum": "2026-12-29",
+     "de": {"satz": "Der Vorschlag „Dieselbe Person?“ liest sich ruhiger.",
+            "punkte": ["Heißen beide gleich, steht der Name nur einmal da.",
+                       "Jede Unterhaltung steht bei den Belegen nur einmal je Tag, und Claudes Begründung nennt keine Nachrichtennummern mehr."]},
+     "en": {"satz": "The “Same person?” suggestion reads more calmly.",
+            "punkte": ["If both have the same name, it appears only once.",
+                       "Each conversation appears only once per day in the evidence, and Claude's reasoning no longer quotes message numbers."]}},
     {"nr": 26, "datum": "2026-12-29",
      "de": {"satz": "Bei jedem Beleg steht, was Claude daraus gelesen hat.",
             "punkte": ["Unter Absender und Zeit steht ein kurzer Satz von Claude, zum Beispiel „Sie sagt den Termin zu.“.",

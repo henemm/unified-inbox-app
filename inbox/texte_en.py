@@ -97,6 +97,7 @@ TEXTE = {
     "fehler.beleg_unbekannt": "One of the messages given as evidence does not exist.",
     "fehler.vorschlag_entschieden": "This suggestion has already been decided.",
     "fehler.beurteilung_name": "Claude does not judge two people with different names; it stays a suggestion for the owner.",
+    "fehler.beurteilung_nummer": "The reason names message numbers; the evidence is already linked on the card. Please leave the numbers out.",
     "fehler.beurteilung_gesperrt": "Claude does not judge this pair: it involves own addresses or numbers, or the owner has already rejected or separated it.",
     "fehler.beurteilung_beleg": "“Same person” needs evidence from both people: at least one message that each of the two wrote themselves.",
     "fehler.herkunft_entschieden": "This origin has already been decided.",

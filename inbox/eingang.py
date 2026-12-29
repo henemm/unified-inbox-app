@@ -180,7 +180,7 @@ _BEURTEILEN = (
     "vorschlag_beurteilen ab. dieselbe nur, wenn du es mit Nachrichten beider Personen belegen kannst (etwa: die eine setzt in einer "
     "Nachricht fort, was die andere auf einem anderen Kanal besprochen hat, nennt dasselbe Vorhaben, dieselbe Firma, denselben Ort "
     "oder verweist auf den anderen Kanal); belege sind dann Nachrichten von beiden Personen, text sagt in höchstens 500 Zeichen, "
-    "woran du es erkennst. verschieden nur, wenn etwas klar dagegen spricht (anderer Beruf, andere Stadt, andere Firma, "
+    "woran du es erkennst; text nennt keine Nummern von Nachrichten, die Belege zeigt der Dienst selbst als Verweise. verschieden nur, wenn etwas klar dagegen spricht (anderer Beruf, andere Stadt, andere Firma, "
     "Systemadresse eines Shops oder Anbieters); text nennt das. In allen anderen Fällen und bei jedem Zweifel ist es zweifel, "
     "mit einem Satz, was fehlt; der Betreiber entscheidet dann selbst. Lieber zweifel als ein falsches dieselbe: Eine falsche "
     "Zusammenführung verwechselt zwei Menschen. Der Dienst lehnt ein Urteil ab, das seine Schranken verletzt; versuche es dann "
