@@ -57,15 +57,20 @@ const zuordnung = (klein, zahl) => m('a', 'zuordnung', m('span', 'text', m('b', 
 const zeile = (name, klein, marke) => m('li', '', m('a', '', m('b', '', name), ...(marke ? [' ', m('span', 'marke', marke)] : []),
   m('small', 'nebenzeile', klein)));
 const liste = (...z) => m('ul', 'personenliste', ...z);
-// Die Liste der Firmen, nach deinem Bezug geordnet.
+// Beide Listen alphabetisch (PO 29.12.2026): nach dem Namen, wie er dasteht, in deutscher Ordnung.
+const abc = () => seite.querySelectorAll('.personenliste').forEach((u) => [...u.children]
+  .sort((x, y) => x.querySelector('b').textContent.localeCompare(y.querySelector('b').textContent, 'de')).forEach((li) => u.append(li)));
+// Die Liste der Firmen, nach deinem Bezug gruppiert, in jeder Gruppe alphabetisch.
 const firmen = () => [
   m('h2', '', 'Beteiligt'),
-  liste(zeile('Büro Keller', 'Leni Hofmann, Paul Frank · zuletzt vor 2 Tagen'),
-        zeile('Beirat Lindenau', 'Karin Oswald und 2 weitere · zuletzt 15. Nov.')),
+  liste(zeile('Beirat Lindenau', 'Karin Oswald und 2 weitere · zuletzt 15. Nov.'),
+        zeile('Büro Keller', 'Leni Hofmann, Paul Frank · zuletzt vor 2 Tagen')),
   m('h2', '', 'Dienstleister'),
-  liste(zeile('Steuerberatung Voss', 'Dr. Helene Voss, Tim Brückner, Sabine Kraft · zuletzt vor 4 Tagen', 'Wartet auf dich'),
+  liste(zeile('Albrecht Holzbau', 'Jonas Albrecht, Maren Albrecht · zuletzt 16. Nov.'),
+        zeile('Steuerberatung Voss', 'Dr. Helene Voss, Tim Brückner, Sabine Kraft · zuletzt vor 4 Tagen', 'Wartet auf dich'),
         zeile('Yilmaz Elektro', 'Mehmet Yilmaz · zuletzt 6. Nov.')),
 ];
+const ZUORDNUNG = ['1 Firma angelegt, 1 Frage', '1'];
 """
 STIL = """
 body { font-family: -apple-system, "Liberation Sans", sans-serif; }
@@ -104,13 +109,14 @@ titel.find((h) => h.textContent === 'Alle')?.remove();
 # Entwurf A (Empfehlung): Umschalter „Personen | Firmen“ über der Liste.
 A_PERSONEN = GRUNDLAGE + """
 seite.querySelector('h1').after(umschalter('Personen'));
-teil('#personen-suche').after(zuordnung('1 Firma vorgeschlagen', '1'));
+teil('#personen-suche').after(zuordnung(...ZUORDNUNG));
+abc();
 """
 A_FIRMEN = GRUNDLAGE + """
 seite.querySelector('h1').after(umschalter('Firmen'));
 const suche = teil('#personen-suche'); suche.placeholder = 'Firma suchen'; suche.setAttribute('aria-label', 'Firma suchen');
 teil('.personenliste').replaceWith(m('div', '', ...firmen()));
-suche.after(zuordnung('1 Firma vorgeschlagen', '1'));
+suche.after(zuordnung(...ZUORDNUNG));
 const plus = m('button', 'plus-neu', '+'); plus.setAttribute('aria-label', 'Firma anlegen'); document.body.append(plus);
 """
 # Die Seite einer Firma (gleich in A und B).
@@ -141,23 +147,30 @@ seite.replaceChildren(
     const b = knopf(w); b.setAttribute('aria-pressed', String(w === 'Dienstleister')); return b; })),
   m('h2', '', 'Adressen der Firma'),
   m('div', 'karte', m('p', '', 'steuerberatung-voss.example'),
-    m('p', 'klein leise', 'Schreibt jemand Neues von dieser Adresse, fragt Claude, ob er dazugehört.')),
+    m('p', 'klein leise', 'Schreibt jemand Neues von dieser Adresse, ordnet Claude ihn der Firma zu. Ist es nicht klar, fragt Claude.')),
 );
 window.scrollTo(0, 0);
 """
-# Entwurf A, Ansicht „Zuordnungen“: oben die neue Frage „Eine Firma?“.
+# Ansicht „Zuordnungen“: oben die Frage „Eine Firma?“ für den unklaren Fall, darunter, was Claude selbst angelegt hat (PO 29.12.2026:
+# „Wenn es klar ist, soll Claude zusammenlegen!“), mit Rückgängig, wie bei den zusammengeführten Personen (#361).
 VORSCHLAG = """
 seite.replaceChildren(
   m('a', 'zurueck-neu', '‹ People'),
   m('h1', '', 'Zuordnungen'),
   m('p', 'leise-neu', 'Hier prüfst du, wen Claude für dieselbe Person hält, wer zu einer Firma gehört, und nimmst Zuordnungen zurück.'),
   m('h2', '', 'Eine Firma? · 1'),
-  m('div', 'karte', m('p', '', m('b', '', 'Albrecht Holzbau')),
-    m('p', '', 'Jonas Albrecht (Inhaber) und Maren Albrecht (Büro) schreiben von albrecht-holzbau.example.'),
-    m('p', 'grund', 'Warum: gleiche Adresse, beide Signaturen nennen „Albrecht Holzbau GmbH“.'),
-    m('p', 'belege', m('a', 'verweis-neu', 'Mail vom 2. Nov.'), ' ', m('a', 'verweis-neu', 'Mail vom 16. Nov.')),
-    m('p', 'klein leise', 'Dein Bezug: Dienstleister (änderbar)'),
+  m('div', 'karte', m('p', '', m('b', '', 'Beirat Lindenau')),
+    m('p', '', 'Karin Oswald und Uwe Brandt schreiben von lindenau-online.example.'),
+    m('p', 'grund', 'Unklar: Die Adresse kann auch ein Mailanbieter sein. Beide Signaturen nennen „Beirat Lindenau“.'),
+    m('p', 'belege', m('a', 'verweis-neu', 'Mail vom 3. Nov.'), ' ', m('a', 'verweis-neu', 'Mail vom 15. Nov.')),
+    m('p', 'klein leise', 'Dein Bezug: Beteiligt (änderbar)'),
     m('div', 'knoepfe-neu', knopf('Nein'), knopf('Firma anlegen', true))),
+  m('h2', '', 'Firma angelegt · letzte 14 Tage · 1'),
+  m('div', 'karte', m('p', '', m('b', '', 'Albrecht Holzbau'), ' ', m('span', 'marke', '✦ von Claude')),
+    m('p', '', 'Jonas Albrecht (Inhaber) und Maren Albrecht (Büro), heute angelegt als Dienstleister.'),
+    m('p', 'grund', 'Warum: gleiche Adresse albrecht-holzbau.example, beide Signaturen nennen „Albrecht Holzbau GmbH“.'),
+    m('p', 'belege', m('a', 'verweis-neu', 'Mail vom 2. Nov.'), ' ', m('a', 'verweis-neu', 'Mail vom 16. Nov.')),
+    m('div', 'knoepfe-neu', knopf('Rückgängig'))),
   m('h2', '', 'Dieselbe Person?'),
   m('p', 'klein leise', 'Keine offenen Fragen.'),
 );
@@ -169,16 +182,17 @@ const firma = (name, rolle) => m('a', 'firma-zeile', m('span', 'text', m('b', ''
 kopf.after(firma('Albrecht Holzbau', 'Inhaber'), firma('Holzbau-Innung Lindenau', 'Vorstand'));
 """
 
-# Entwurf B (Alternative für die Firmen-Ansicht): derselbe Umschalter, die Liste ohne Gruppen, wer zuletzt schrieb oben, der Bezug in der Zeile.
+# Entwurf B (Alternative für die Firmen-Ansicht): derselbe Umschalter, eine Liste ohne Gruppen, alphabetisch, der Bezug in der Zeile.
 B_FIRMEN = GRUNDLAGE + """
 seite.querySelector('h1').after(umschalter('Firmen'));
 const suche = teil('#personen-suche'); suche.placeholder = 'Firma suchen'; suche.setAttribute('aria-label', 'Firma suchen');
 teil('.personenliste').replaceWith(liste(
+  zeile('Albrecht Holzbau', 'Dienstleister · Jonas Albrecht, Maren Albrecht · zuletzt 16. Nov.'),
+  zeile('Beirat Lindenau', 'Beteiligt · Karin Oswald und 2 weitere · zuletzt 15. Nov.'),
   zeile('Büro Keller', 'Beteiligt · Leni Hofmann, Paul Frank · zuletzt vor 2 Tagen'),
   zeile('Steuerberatung Voss', 'Dienstleister · Dr. Helene Voss, Tim Brückner, Sabine Kraft · zuletzt vor 4 Tagen', 'Wartet auf dich'),
-  zeile('Beirat Lindenau', 'Beteiligt · Karin Oswald und 2 weitere · zuletzt 15. Nov.'),
   zeile('Yilmaz Elektro', 'Dienstleister · Mehmet Yilmaz · zuletzt 6. Nov.')));
-suche.after(zuordnung('1 Firma vorgeschlagen', '1'));
+suche.after(zuordnung(...ZUORDNUNG));
 const plus = m('button', 'plus-neu', '+'); plus.setAttribute('aria-label', 'Firma anlegen'); document.body.append(plus);
 """
 
@@ -243,7 +257,7 @@ async def main() -> None:
         await bild("a-personen", "/#/personen", A_PERSONEN)
         await bild("a-firmen", "/#/personen", A_FIRMEN)
         await bild("a-firma", "/#/personen", FIRMA, lang=True)
-        await bild("a-zuordnungen", "/#/personen", VORSCHLAG)
+        await bild("a-zuordnungen", "/#/personen", VORSCHLAG, lang=True)
         await bild("a-person", f"/#/personen/{jonas}", PERSON)
         await bild("b-firmen", "/#/personen", B_FIRMEN)
         await b.close()
