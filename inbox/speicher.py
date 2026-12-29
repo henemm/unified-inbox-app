@@ -6295,7 +6295,7 @@ class Speicher:
             return gebaut[z["id"]]
 
         def abschnitt(name: str, bis: int | None = anzahl) -> list[dict]:
-            return [aus(z) | {"wartet_auf_dich": name == "wartet"} for z in teile[name][:bis]]
+            return [aus(z) | {"wartet_auf_dich": name == "wartet", "neu": name == "persoenlich_neu"} for z in teile[name][:bis]]
 
         braucht_dich = abschnitt("braucht_dich", None)  # Fehler bleiben sichtbar: nie gekürzt
         ordnung = self._ordnung(teile, anzahl, fuer_claude, aus)
@@ -6345,7 +6345,7 @@ class Speicher:
         alle = sorted(((z, b, name, w, ziel, wb) for ziel, es in gruppen.items() if ziel != "sammel" for z, b, name, w, wb in es),
                       key=lambda e: (e[0]["letzte_zeit"], e[0]["id"]), reverse=True)
         ergebnis["neueste"] = {"zahl": len(alle), "unterhaltungen": [
-            aus(z) | {"wartet_auf_dich": name == "wartet"}
+            aus(z) | {"wartet_auf_dich": name == "wartet", "neu": name == "persoenlich_neu"}
             | ({} if fuer_claude else {"einordnung": "sammel_claude" if wb or (b and b["einschaetzung"] == "rundschreiben") else "meldung" if b and b["einschaetzung"].startswith("meldung") else ziel,
                                        "wichtig_claude": bool(b and b["wichtig"])})
             for z, b, name, _, ziel, wb in alle[:anzahl]]}
@@ -6354,7 +6354,7 @@ class Speicher:
             eintraege.sort(key=lambda e: not e[3])  # wichtige zuerst, sonst die Zeitfolge (stabil)
             sichtbar = eintraege[:anzahl]  # auch die Meldungen werden wie die anderen Gruppen gekürzt (#357)
             ergebnis[ziel] = {"zahl": len(eintraege), "unterhaltungen": [
-                aus(z) | {"wartet_auf_dich": name == "wartet"}
+                aus(z) | {"wartet_auf_dich": name == "wartet", "neu": name == "persoenlich_neu"}
                 | ({"werbung_claude": True} if wb else {}) for z, _, name, _, wb in sichtbar]}
             if ziel in ("zur_kenntnis", "sammel"):
                 ergebnis[ziel] |= {"beispiele": [b["kurzfassung"] for _, b, *_ in eintraege if b][:2],

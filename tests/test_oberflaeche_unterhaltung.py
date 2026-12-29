@@ -172,6 +172,7 @@ async def test_rechner_ansicht_geteilt_liste_bleibt(dienst, faden, browser):  # 
     speicher, u, n = faden
     async with seite(dienst, browser, RECHNER, angemeldet=True, pfad="/#/eingang") as s:
         await s.wait_for_selector(ZEILEN)
+        await s.get_by_role("button", name=t("web.eingang.filter")).click()  # #550: der Filter steht hinter dem Knopf
         kanal = s.get_by_label(t("web.eingang.alle_kanaele"))
         await kanal.select_option("mail")
         await s.wait_for_function("() => [...document.querySelectorAll('ul.eingang > li > a.zeile > .dienst')].every((k) => k.dataset.dienst === 'mail')")

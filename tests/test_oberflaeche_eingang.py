@@ -105,7 +105,8 @@ async def test_bereiche_untereinander(dienst, monat, browser):  # #191 AC-4
         assert name(b["rundschreiben"]["unterhaltungen"][0]) in await sammel.locator(".namen").inner_text()
         assert (await s.locator(".bereiche > *").last.get_attribute("data-bereich")) == "sammel"  # ganz unten
         # Zeilen ohne Bewertung tragen den Rückfall-Hinweis.
-        assert t("web.kurz.aus_regeln") in await s.locator(".bereiche > ul.eingang > li").first.inner_text()
+        erste = s.locator(".bereiche > ul.eingang > li").first.locator(".herkunft-zeichen")  # #550: Zeichen statt Worten
+        assert await erste.get_attribute("aria-label") in (t("web.kurz.aus_regeln"), t("web.kurz.aus_regeln_allein"))
         assert any("/api/eingang/bereiche?" in a for a in anfragen) and not any("/api/eingang?" in a for a in anfragen), anfragen
 
 
@@ -117,9 +118,9 @@ async def test_wartet_auf_dich_zeichen(dienst, monat, browser):  # #191 AC-4; fr
         await eingang(s)
         wartet = s.locator(".bereiche > ul.eingang:nth-of-type(1) > li")
         assert await wartet.count() == len(b["wartet"]["unterhaltungen"])
-        assert await wartet.locator(".zeichen").count() == await wartet.count()
-        assert await s.locator(".bereiche > ul.eingang:nth-of-type(2) .zeichen").count() == 0
-        assert t("web.eingang.zeichen") in await wartet.locator(".zeichen").first.inner_text()
+        hinweis = ".hinweis[data-hinweis='braucht_dich']"  # #550: der Hinweis im Titel
+        assert await wartet.locator(hinweis).count() == await wartet.count()
+        assert t("web.eingang.marke_braucht_dich") in await wartet.locator(hinweis).first.inner_text()
 
 
 @pytest.mark.parametrize("browser", BROWSER)
@@ -161,6 +162,7 @@ async def test_kanal_und_zeitraum(dienst, monat, browser):  # früher AC-8; #191
     assert linkedin and len(woche) < len(persoenlich()) and not beides
     async with seite(dienst, browser, angemeldet=True, pfad="/#/eingang") as s:
         await eingang(s)
+        await s.get_by_role("button", name=t("web.eingang.filter")).click()  # #550: der Filter steht hinter dem Knopf
         kanal = s.get_by_label(t("web.eingang.alle_kanaele"))
         await kanal.select_option(label=t("web.kanal.linkedin"))
         await warten_auf_hrefs(s, linkedin)
@@ -308,7 +310,7 @@ ZEILEN_LESEN = """(auswahl) => [...document.querySelectorAll(auswahl)].map((li) 
   const r = p?.getBoundingClientRect();
   return { href: a.getAttribute('href'), dienst: z?.dataset.dienst ?? null,
     name: z?.getAttribute('aria-label') ?? null, rolle: z?.getAttribute('role') ?? null, breite: z ? z.getBoundingClientRect().width : 0,
-    konto: a.querySelector('.konto')?.textContent ?? null, pfeile: pfeile.length, verschachtelt: a.querySelectorAll('a').length,
+    konto: li.querySelector('.konto')?.textContent ?? null, pfeile: pfeile.length, verschachtelt: a.querySelectorAll('a').length,
     pfeil: p ? { ziel: p.getAttribute('href'), name: p.getAttribute('aria-label'), titel: p.title, rel: p.rel,
                  fenster: p.target, breite: r.width, hoehe: r.height } : null };
 })"""
@@ -333,8 +335,7 @@ def zeilen_pruefen(zeilen, unterhaltungen, gesetzt):
         kanal = u["konto"]["kanal"]
         assert (z["dienst"], z["name"], z["rolle"]) == (kanal, t("web.kanal." + kanal), "img"), z  # AC-3, #548: Zeichen mit Namen
         assert z["breite"] == 20, z
-        konto = texte.text("de", "web.eingang.konto", name=u["konto"]["bezeichnung"]) if kanal == "mail" else None
-        assert z["konto"] == konto, z  # AC-4
+        assert z["konto"] is None, z  # AC-4, #550: das Konto steht erst im geöffneten Eintrag
         assert z["verschachtelt"] == 0, z
         adresse = gesetzt.get(u["id"], "")
         if adresse in BEKANNT:  # AC-5
@@ -365,24 +366,15 @@ async def test_kurzfassung_in_der_zeile(dienst, monat, browser, groesse):  # #17
                 assert text.count(u["titel"]) <= 1, (u["titel"], text)  # kein doppelter Betreff
             if u["letzte"]["auszug"] and len(u["letzte"]["auszug"]) > 140:
                 assert u["letzte"]["auszug"] not in text  # Kurzfassung statt Rohtext
-            assert await li.locator(".kurz-fuss .zeichen, .kurz-fuss .marke-frage").count() <= 1  # höchstens eine Marke
+            assert await li.locator(".hinweis").count() <= 1  # höchstens ein Hinweis
         zeile = zeilen.filter(has=s.locator(f'a[href="#/unterhaltung/{ziel["id"]}"]'))
         assert "✦" in await zeile.locator(".kurz").inner_text()
         assert "Fragt nach dem Termin am Dienstag." in await zeile.locator(".kurz").inner_text()
-        assert t("web.kurz.von_claude") in await zeile.locator(".kurz-fuss").inner_text()
+        assert await zeile.locator(".kurz .herkunft-zeichen[data-herkunft='claude']").get_attribute("aria-label") == t("web.kurz.von_claude")
+        assert await zeile.get_by_role("button", name=t("web.kurz.stimmt_nicht")).count() == 0  # „Stimmt nicht“ nur im geöffneten Eintrag (#550)
         if os.environ.get("KURZFASSUNG_BILDER") and browser == BROWSER[0]:
             await s.screenshot(path=os.path.join(os.environ["KURZFASSUNG_BILDER"], f"eingang-hell-{groesse['width']}.png"), full_page=True)
-        # „Stimmt nicht“: Zusammenfassung verworfen, Handgriff eingetragen, die Zeile fällt auf die Regel-Fassung zurück.
-        await zeile.get_by_role("button", name=t("web.kurz.stimmt_nicht")).click()
-        await zeile.locator(".kurz-fuss").get_by_text(t("web.kurz.aus_regeln")).wait_for()
-        assert await zeile.get_by_role("button", name=t("web.kurz.stimmt_nicht")).count() == 0
-        assert "✦" not in await zeile.inner_text()
-        for _ in range(40):  # der Handgriff folgt dem Verwerfen
-            if handgriffe := speicher.handgriffe(art="stimmt_nicht")["handgriffe"]:
-                break
-            await s.wait_for_timeout(50)
-        assert [h["unterhaltung"] for h in handgriffe] == [ziel["id"]]
-        assert next(x for x in speicher.unterhaltungen(anzahl=200)["unterhaltungen"] if x["id"] == ziel["id"])["kurzfassung"]["claude"] is None
+
 
 @pytest.mark.parametrize("browser", BROWSER)
 @pytest.mark.parametrize("groesse", [HANDY, RECHNER])
