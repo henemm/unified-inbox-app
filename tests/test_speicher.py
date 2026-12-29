@@ -1247,3 +1247,16 @@ def test_bestehende_datenbank_bekommt_die_ueberblick_stufe_ohne_verlust(tmp_path
     x = s.ueberblick_setzen("2026-12-24", [{"text": "Ida plant den 70. Geburtstag", "belege": [nachricht]}])
     assert _gelesen(x) == [("", [("Ida plant den 70. Geburtstag", [nachricht])])]
     s.schliessen()
+
+
+def test_abwahl_zeitpunkt_gleich_verlauf_auch_bei_sekundenwechsel(speicher, monkeypatch):
+    # Regression (#665): läuft die Uhr zwischen Abwahl und Verlaufseintrag um eine Sekunde weiter, müssen beide dennoch
+    # denselben Zeitpunkt tragen (früher wackelte der Test oben an der Sekundengrenze).
+    s = speicher
+    konto = s.konto_anlegen({"kanal": "whatsapp", "kurzname": "whatsapp", "bezeichnung": "WhatsApp"})["id"]
+    gruppe = s.gruppe_melden(konto, {"kennung": "g1", "titel": "Laufgruppe"})["id"]
+    s.gruppe_waehlen(gruppe, True)
+    sekunde = iter(range(10, 60))
+    monkeypatch.setattr(speicher_modul, "_jetzt", lambda: f"2026-11-05T08:00:{next(sekunde):02d}Z")
+    ab = s.gruppe_waehlen(gruppe, False)
+    assert ab["abgewaehlt_am"] == s.db.execute("SELECT am FROM verlauf ORDER BY id DESC").fetchone()[0]
