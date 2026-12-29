@@ -23,13 +23,22 @@ HUELLE_PFADE = ("inbox/oberflaeche/", "inbox/seiten.py")
 DATEI = "inbox/aenderungen.py"
 
 EINTRAEGE = (
-    {"nr": 33, "datum": "2026-12-29",
+    {"nr": 34, "datum": "2026-12-29",
      "de": {"satz": "Vor dem Senden siehst du die ganze Mail.",
             "punkte": ["„Senden …“ öffnet ein Fenster mit Absender, Empfänger, Betreff und Text, genau so, wie die Mail hinausgeht.",
                        "„Abbrechen“ ist vorgewählt; gesendet wird erst mit „Jetzt senden“."]},
      "en": {"satz": "Before sending, you see the whole mail.",
             "punkte": ["“Send …” opens a window with sender, recipient, subject and text, exactly as the mail goes out.",
                        "“Cancel” is preselected; nothing is sent until you tap “Send now”."]}},
+    {"nr": 33, "datum": "2026-12-29",
+     "de": {"satz": "Du kannst einen Vorgang trennen: „Ab hier gehört nichts mehr dazu“.",
+            "punkte": ["Tippe auf eine Nachricht, die zu einem Vorgang gehört, auch in der Unterhaltung: Neben „Gehört nicht dazu“ steht jetzt „Ab hier gehört nichts mehr dazu“.",
+                       "Diese Nachricht und alles, was danach im selben Chat kommt, gehören dann nicht mehr zum Vorgang.",
+                       "Danach steht kurz eine Linie mit „Rückgängig“ an der Stelle, die von selbst verschwindet."]},
+     "en": {"satz": "You can split a case: “Nothing from here on belongs”.",
+            "punkte": ["Tap a message that belongs to a case, in the conversation too: next to “Doesn't belong here” there is now “Nothing from here on belongs”.",
+                       "That message and everything after it in the same chat then no longer belong to the case.",
+                       "A line with “Undo” then shows briefly at that spot and disappears by itself."]}},
     {"nr": 32, "datum": "2026-12-29",
      "de": {"satz": "An der Person trennst du jede Adresse einzeln ab.",
             "punkte": ["„Abtrennen“ steht an jeder Adresse, auch an einer, die mit einer Zusammenführung kam; die Adresse wird wieder ein eigener Kontakt.",

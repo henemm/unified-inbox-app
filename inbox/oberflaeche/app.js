@@ -453,6 +453,7 @@ function zeileMitDoch(u, liste, festlegen, neuLaden) {
 // und Tasten. Jeder Handgriff zeigt unten einen Hinweis mit „Rückgängig“ für 8 Sekunden; die Taste Z wirkt ebenso.
 
 const HANDGRIFF_MS = 8000;
+const AUSBLENDEN_MS = 300;  // so lange blendet die Linie an der Trennstelle aus (#616)
 // Mit dem Regel-Knopf (#250) bleibt der Hinweis länger stehen.
 const REGEL_ANGEBOT_MS = 12000;
 const WISCH_PX = 80;
@@ -1632,6 +1633,58 @@ function genauesDatum(n, kanal) {
     + (kanal ? ' · ' + t('web.kanal.' + kanal) : '');
 }
 
+// „Gehört nicht dazu“ und „Ab hier gehört nichts mehr dazu“ (#418, #616) an einer Nachricht im Vorgang `vorgang` {id, name}; „Ab hier“
+// nur mit `ab` (sonst bliebe nichts im Vorgang). `getan(art, herausnahme)` bekommt die Herausnahme ({id}) für „Rückgängig“.
+function trennKnoepfe(n, vorgang, ab, getan, fehler) {
+  const knopf = (text, pfad, art) => {
+    const b = el('button', { type: 'button', class: ['knopf', 'nicht-dazu'], text: t(text) });
+    b.addEventListener('click', async () => {
+      const alle = [...b.parentElement.querySelectorAll('button')];
+      for (const x of alle) x.disabled = true;
+      try {
+        getan(art, (await senden(`/api/vorgaenge/${vorgang.id}/nachrichten/${n.id}/${pfad}`, {})).vorgang.herausnahme);
+      } catch (e) {
+        fehler(e.meldung || t('web.fehler'));
+        for (const x of alle) x.disabled = false;
+      }
+    });
+    return b;
+  };
+  return [knopf('web.vorgaenge.gehoert_nicht_dazu', 'zurueck', 'eine'), ...(ab ? [knopf('web.vorgaenge.ab_hier', 'ab-hier', 'ab_hier')] : [])];
+}
+
+// Die Linie an der Trennstelle (#616, PO-Ergänzung): „Ab hier nicht mehr in „…““ bzw. „Nicht mehr in „…““ mit „Rückgängig“. Nach
+// HANDGRIFF_MS blendet sie aus und ruft `weg`; „Rückgängig“ nimmt die Herausnahme zurück und ruft `zurueck`.
+function trennLinie(tag, art, vorgang, herausnahme, { weg, zurueck, fehler }) {
+  const text = fmt(t(art === 'eine' ? 'web.vorgaenge.nicht_mehr_linie' : 'web.vorgaenge.ab_hier_linie'), { vorgang: vorgang.name });
+  const knopf = el('button', { type: 'button', class: 'link', text: t('web.handgriff.rueckgaengig') });
+  const linie = el(tag, { class: 'trennstelle', role: 'status' }, el('span', { class: 'text', text }), ' · ', knopf);
+  const ausblenden = () => {
+    if (!linie.isConnected) return;
+    linie.classList.add('geht');
+    weg();
+    setTimeout(() => linie.remove(), AUSBLENDEN_MS);
+  };
+  let uhr = setTimeout(ausblenden, HANDGRIFF_MS);
+  knopf.addEventListener('click', async () => {
+    clearTimeout(uhr);
+    knopf.disabled = true;
+    try {
+      await senden(`/api/vorgaenge/herausnahmen/${herausnahme.id}/zurueck`, {});
+      linie.remove();
+      zurueck();
+    } catch (e) {
+      fehler(e.meldung || t('web.fehler'));
+      knopf.disabled = false;
+      uhr = setTimeout(ausblenden, HANDGRIFF_MS);
+    }
+  });
+  return linie;
+}
+
+// Folgt die Nachricht `m` in ihrer Unterhaltung auf `n` (oder ist sie es)? Für „Ab hier“ (#616), wie im Dienst nach Zeit und Nummer.
+const abHier = (m, n) => m.unterhaltung === n.unterhaltung && (m.zeit > n.zeit || (m.zeit === n.zeit && m.id >= n.id));
+
 function nachricht(n, auszug = false, kanal = '', zusatz = null) {
   const eigen = n.richtung === 'ausgehend';
   const absender = n.von && nameVon(n.von);
@@ -1641,12 +1694,13 @@ function nachricht(n, auszug = false, kanal = '', zusatz = null) {
     // Bei E-Mails steht der Betreff fett als erste Zeile des Textes.
     inhalt: [...(kanal === 'mail' && n.betreff ? [el('p', { class: 'betreff' }, el('b', { text: n.betreff }))] : []), ...nachrichtText(n, auszug),
       ...n.anhaenge.map((a) => el('p', { class: 'anhang', text: t('web.unterhaltung.anhang').replace('{name}', a.name) }))] });
-  // `zusatz`: Knoten, die mit dem Datum erscheinen (im Vorgang „Gehört nicht dazu“, #574).
+  // `zusatz`: Knoten, die mit dem Datum erscheinen (an Nachrichten im Vorgang „Gehört nicht dazu“ und „Ab hier …“, #574, #616).
   const umschalten = () => {
     const da = k.querySelectorAll('.genau, .genau-zusatz');
     if (da.length) return da.forEach((x) => x.remove());
     k.querySelector('.karte-kopf').after(el('p', { class: 'genau', text: genauesDatum(n, kanal) }));
-    if (zusatz) k.querySelector('.karte-inhalt').append(el('div', { class: 'genau-zusatz' }, ...zusatz()));
+    const dazu = zusatz?.() ?? [];
+    if (dazu.length) k.querySelector('.karte-inhalt').append(el('div', { class: 'genau-zusatz' }, ...dazu));
   };
   k.addEventListener('click', (e) => { if (!(e.target instanceof Element) || !e.target.closest('a, button, input, textarea')) umschalten(); });
   k.addEventListener('keydown', (e) => { if (e.target === k && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); umschalten(); } });
@@ -1790,6 +1844,10 @@ function seiteUnterhaltung(nummer, anNachricht = '') {
   let mitAuszug = false;  // bewertete Unterhaltung: Verlauf als Auszüge (#293)
   let bewertung = null;  // Karte mit der Bewertung (#293)
   let teile = null;  // Unterhaltungen des Verlaufs der Person (#380), sonst nichts: Gruppen und Rundschreiben stehen für sich
+  const marken = el('p', { class: ['meta', 'marken'] });  // im Kopf: „Braucht dich“ und der Vorgang
+  let marke = null;  // die Marke „Vorgang“ darin
+  const vorgangMarke = (u) => (u.vorgang?.name ? markeZeichnen('vorgang', fmt(t('web.marke.vorgang'), { name: u.vorgang.name }),
+    u.vorgang.id == null ? null : '#/vorgaenge/' + u.vorgang.id) : null);
   const koepfe = new Map();  // Köpfe der anderen Unterhaltungen des Verlaufs, für Antworten auf ihrem Kanal
   const kanalVon = (n) => teile?.get(n.unterhaltung)?.konto.kanal ?? '';
   const gesendet = new Map();  // Nachricht → Eintrag im Ausgang der eben gesendeten Antwort
@@ -1906,7 +1964,8 @@ function seiteUnterhaltung(nummer, anNachricht = '') {
     const daten = await holen(`/api/unterhaltungen/${nummer}/${teile ? 'verlauf/' : ''}nachrichten?` + q);
     geladen = [...daten.nachrichten, ...geladen];
     // Das Neueste steht oben: die geladenen Nachrichten laufen von neu nach alt, ältere kommen unten dazu.
-    verlauf.append(...[...daten.nachrichten].reverse().map((n) => nachricht(n, mitAuszug, kanalVon(n) || wurzel.dataset.kanal)));
+    verlauf.append(...[...daten.nachrichten].reverse().map((n) => nachricht(n, mitAuszug, kanalVon(n) || wurzel.dataset.kanal,
+      () => (n.vorgang ? trennKnoepfe(n, n.vorgang, n.vorgang.ab_hier, (art, h) => getrennt(n, n.vorgang, art, h), fehler.fehler) : []))));
     weiter = daten.weiter;
     zaehlenZeigen();
     frueher.hidden = !weiter;
@@ -1923,6 +1982,33 @@ function seiteUnterhaltung(nummer, anNachricht = '') {
       return eigene.length < daten.anzahl && !eigene.some((n) => n.richtung === 'eingehend');
     };
     while (teile && weiter && fehlt()) await nachladen(false);
+  }
+
+  // Getrennt (#616): Die Nachrichten bleiben im Chat; an der Trennstelle steht kurz die Linie mit „Rückgängig“, die Marke oben folgt dem Dienst.
+  function getrennt(n, vorgang, art, herausnahme) {
+    const vorher = geladen.filter((m) => m.vorgang?.id === vorgang.id && (art === 'eine' ? m.id === n.id : abHier(m, n))).map((m) => [m, m.vorgang]);
+    for (const [m] of vorher) {
+      m.vorgang = null;
+      verlauf.querySelectorAll(`[data-id="${m.id}"] :is(.genau, .genau-zusatz)`).forEach((x) => x.remove());  // der Tipp ist erledigt
+    }
+    verlauf.querySelector(`[data-id="${n.id}"]`)?.after(trennLinie('p', art, vorgang, herausnahme, { weg: () => {}, fehler: fehler.fehler,
+      zurueck: () => {
+        for (const [m, g] of vorher) m.vorgang = g;
+        markeAuffrischen();
+      } }));
+    markeAuffrischen();
+  }
+  async function markeAuffrischen() {
+    try {
+      const { unterhaltung: neu } = await holen(`/api/unterhaltungen/${nummer}`);
+      const da = vorgangMarke(neu);
+      if (marke) marke.replaceWith(...(da ? [da] : []));
+      else if (da) marken.append(da);
+      marke = da;
+    } catch {
+      fehler.fehler(t('web.fehler'));
+    }
+    eingangAuffrischen();
   }
 
   // Nach einem Handgriff oder Rückgängig: der Stand vom Dienst, dazu die Liste.
@@ -1996,9 +2082,11 @@ function seiteUnterhaltung(nummer, anNachricht = '') {
       const braucht = b && (b.antwort ? b.antwort.am_zug === 'du' : ['wartet_auf_dich', 'meldung_braucht_dich'].includes(b.einschaetzung));
       kopf.append(el('div', { class: 'kopf-zeile' }, el('h1', {}, ...(ohneTitel ? namen : [titel])), kopfMenue),
         ...(andere.length && !ohneTitel ? [el('p', { class: 'personen' }, ...namenListe())] : []),
-        el('p', { class: ['meta', 'marken'] }, ...(braucht ? [el('span', { class: 'marke-braucht' }, bereichZeichen('braucht_dich'), ' ' + t('web.eingang.braucht_dich'))] : []),
-          ...(unt.vorgang?.name ? [markeZeichnen('vorgang', fmt(t('web.marke.vorgang'), { name: unt.vorgang.name }), unt.vorgang.id == null ? null : '#/vorgaenge/' + unt.vorgang.id)] : [])),
+        marken,
         ...(unt.konto.kanal === 'mail' ? [el('p', { class: ['meta', 'eintrag-konto'], text: fmt(t('web.eingang.konto'), { name: unt.konto.bezeichnung }) })] : []));
+      marke = vorgangMarke(unt);
+      marken.append(...(braucht ? [el('span', { class: 'marke-braucht' }, bereichZeichen('braucht_dich'), ' ' + t('web.eingang.braucht_dich'))] : []),
+        ...(marke ? [marke] : []));
       document.title = v.person ? personName(v.person) : titel;
       mitAuszug = !!unt.bewertung;
       // Mit Bewertung von Claude ersetzt deren Karte die älteren Einschätzungen und Zusammenfassungen (#293).
@@ -4671,21 +4759,37 @@ function akteZeilen(text, belegLinks) {
 const belegAdresse = (nachricht, unterhaltung) => `#/unterhaltung/${unterhaltung}/nachricht/${nachricht}`;
 
 // Die Zeitleiste als Chat aus den zugeordneten Originalnachrichten (#574): Kopf „Zeitleiste · N Nachrichten“, das Neueste oben, unten
-// „N ältere zeigen“. Ein Tipp auf eine Nachricht zeigt das genaue Datum und „Gehört nicht dazu“. Die ersten kommen mit dem Vorgang.
-function vorgangZeitleiste(v, herausnehmen) {
+// „N ältere zeigen“. Ein Tipp auf eine Nachricht zeigt das genaue Datum, „Gehört nicht dazu“ und „Ab hier gehört nichts mehr dazu“. Die
+// ersten kommen mit dem Vorgang. Getrennte Nachrichten werden sofort blass und blenden mit der Linie aus; danach lädt `trennen.neu` neu.
+function vorgangZeitleiste(v, trennen) {
   const { nachrichten, gesamt } = v.chat;
   let weiter = v.chat.weiter;
   let gezeigt = 0;
   const liste = el('ul', { class: 'vorgang-zeitleiste' });
   const frueher = el('button', { type: 'button', class: 'mehr', hidden: '' });
-  const nicht = (n) => {
-    const knopf = el('button', { type: 'button', class: ['knopf', 'nicht-dazu'], text: t('web.vorgaenge.gehoert_nicht_dazu') });
-    knopf.addEventListener('click', () => { knopf.disabled = true; herausnehmen(v.id, n.id); });
-    return [knopf];
+  const eintraege = new Map();  // Nachricht → [Nachricht, Zeile]
+  const getrennt = (n, art, herausnahme) => {
+    const weg = [...eintraege.values()].filter(([m]) => (art === 'eine' ? m.id === n.id : abHier(m, n))).map(([, li]) => li);
+    for (const li of weg) {
+      li.classList.add('abgetrennt');
+      li.querySelectorAll('.genau, .genau-zusatz').forEach((x) => x.remove());
+    }
+    eintraege.get(n.id)[1].after(trennLinie('li', art, v, herausnahme, { fehler: trennen.fehler, zurueck: trennen.neu,
+      weg: () => {
+        for (const li of weg) li.classList.add('geht');
+        setTimeout(trennen.neu, AUSBLENDEN_MS);
+      } }));
   };
+  const knoepfe = (n, li) => (li.classList.contains('abgetrennt') ? []
+    : trennKnoepfe(n, v, n.vorgang?.id === v.id && n.vorgang.ab_hier, (art, h) => getrennt(n, art, h), trennen.fehler));
   function zeigen(neue) {
     // die Nachrichten einer Seite laufen von alt nach neu, das Neueste steht oben
-    liste.append(...[...neue].reverse().map((n) => el('li', {}, nachricht(n, false, n.kanal, () => nicht(n)))));
+    liste.append(...[...neue].reverse().map((n) => {
+      const li = el('li', {});
+      li.append(nachricht(n, false, n.kanal, () => knoepfe(n, li)));
+      eintraege.set(n.id, [n, li]);
+      return li;
+    }));
     gezeigt += neue.length;
     frueher.hidden = !weiter;
     frueher.textContent = fmt(t('web.unterhaltung.aeltere'), { n: Math.max(gesamt - gezeigt, 1) });
@@ -5201,7 +5305,7 @@ function standFuss(a, eingriffe) {
     mehrMenue(t('web.vorgaenge.stand_mehr'), eintraege));
 }
 
-function vorgangDetail(v, menue, herausnehmen, neuLaden = () => {}) {
+function vorgangDetail(v, menue, trennen, neuLaden = () => {}) {
   const beteiligte = v.beteiligte.map(personName);
   const stand = el('section', { class: ['karte', 'stand'], 'data-abschnitt': 'stand' });
   let eingriffe = {};
@@ -5217,7 +5321,7 @@ function vorgangDetail(v, menue, herausnehmen, neuLaden = () => {}) {
     ...(v.fuer_claude ? [] : [el('p', { class: 'klein', text: t('web.vorgaenge.nicht_fuer_claude') })]),
     stand, ...(eingriffe.vorschlag ? [eingriffe.vorschlag] : []), ...(eingriffe.fassungen ? [eingriffe.fassungen] : []),
     ...vorgangFrage(v), ...vorgangPunkte(v, neuLaden), ...vorgangAbschnitte(v),
-    vorgangZeitleiste(v, herausnehmen)];
+    vorgangZeitleiste(v, trennen)];
 }
 
 function vorgangGruppe(g, wahl, tun, offen) {
@@ -5259,7 +5363,8 @@ function seiteVorgaenge(nummer) {
     try {
       const { vorgang } = await holen('/api/vorgaenge/' + id);
       if (gewaehlt !== String(id)) return;  // inzwischen ein anderer gewählt
-      detail.replaceChildren(zurueck, ...vorgangDetail(vorgang, vorgangMenue(vorgang, alle.filter((v) => v.id !== vorgang.id), geaendert), herausnehmen, () => geaendert(vorgang.id)));
+      detail.replaceChildren(zurueck, ...vorgangDetail(vorgang, vorgangMenue(vorgang, alle.filter((v) => v.id !== vorgang.id), geaendert),
+        { fehler: fehler.fehler, neu: () => geaendert(vorgang.id) }, () => geaendert(vorgang.id)));
       if (angezeigt !== String(id)) detail.scrollTop = 0;  // eine neue Wahl beginnt oben, ein Neuladen desselben Vorgangs behält die Stelle (#457)
       angezeigt = String(id);
       document.title = vorgang.name;
@@ -5285,15 +5390,6 @@ function seiteVorgaenge(nummer) {
     } catch (e) {
       fehler.fehler(e.meldung || t('web.fehler'));
       for (const b of geschwister) b.disabled = false;
-    }
-  }
-  // „Gehört nicht dazu“ (#418): die Nachricht verlässt den Vorgang; danach neu laden.
-  async function herausnehmen(vorgangId, nachricht) {
-    try {
-      await senden(`/api/vorgaenge/${vorgangId}/nachrichten/${nachricht}/zurueck`, {});
-      await geaendert(vorgangId);
-    } catch {
-      fehler.fehler(t('web.fehler'));
     }
   }
   // Nach dem Pflegen: neu laden; war ein Vorgang offen, steht dort der, in den gelegt oder der umbenannt wurde.
