@@ -376,7 +376,7 @@ async def test_zusammenfuehren_gesperrt_nennt_den_grund_und_zaehlt_ehrlich(diens
         speicher.personen_zusammenfuehren(von[a_adressen[0]], von[weitere])
     (v,) = [v for v in speicher.vorschlaege(fuer_claude=True) if von[privat] in {p["id"] for p in v["personen"]}]
     speicher.vorschlag_beurteilen(v["id"], "zweifel", "Gleicher Name, zwei Postfächer.", [])
-    async with seite(dienst, browser, angemeldet=True, pfad="/#/personen") as s:
+    async with seite(dienst, browser, angemeldet=True, pfad=ZUORDNUNGEN) as s:
         karte = s.locator(".vorschlaege .karte", has_text="zwei Postfächer")
         await karte.wait_for()
         hinweis = karte.locator(".zusammen-hinweis")
