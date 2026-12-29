@@ -30,16 +30,44 @@ def monat(speicher):
     return speicher, beispiel.anlegen(speicher)
 
 
+SPUR = """(() => {
+  window.__spur = []; const log = (...a) => window.__spur.push(performance.now().toFixed(0)+' '+a.join(' '));
+  const o = ServiceWorkerRegistration.prototype.update;
+  ServiceWorkerRegistration.prototype.update = function () { const n = (window.__n = (window.__n||0)+1); log('update#'+n+' start inst='+!!this.installing+' wait='+!!this.waiting);
+    return o.call(this).then((r) => { log('update#'+n+' ok inst='+!!this.installing+' wait='+!!this.waiting+(this.installing? ' st='+this.installing.state:'')); return r; }, (e) => { log('update#'+n+' err '+e); throw e; }); };
+  addEventListener('click', (e) => log('click '+(e.target&&e.target.textContent)+' disabled='+(e.target&&e.target.disabled)), true);
+  navigator.serviceWorker && navigator.serviceWorker.addEventListener('controllerchange', () => log('controllerchange'));
+})()"""
+
+
+def _spur_mw(instanz):
+    @web.middleware
+    async def spur(req, handler):
+        if req.path != "/sw.js":
+            return await handler(req)
+        instanz.spur.append(f"{time.monotonic():.3f} srv sw.js start {req.headers.get('Service-Worker', '')}")
+        try:
+            r = await handler(req)
+        except BaseException as f:
+            instanz.spur.append(f"{time.monotonic():.3f} srv sw.js fehler {f!r}")
+            raise
+        instanz.spur.append(f"{time.monotonic():.3f} srv sw.js ende {r.status} etag={r.headers.get('ETag')} len={r.content_length}")
+        return r
+    return spur
+
+
 class Instanz:
     def __init__(self, speicher, ordner):
         with socket.socket() as s:
             s.bind(("127.0.0.1", 0))
             self.port = s.getsockname()[1]
         self.adresse, self.speicher, self.ordner, self.runner, self.app = f"http://localhost:{self.port}", speicher, ordner, None, None
+        self.spur = []
 
     async def start(self):
         self.app = app_bauen(Einstellungen(daten=":memory:", schluessel=SCHLUESSEL, adresse=self.adresse), self.speicher)
         self.app.middlewares.insert(0, sitzung_aus_kopf)
+        self.app.middlewares.insert(0, _spur_mw(self))
         self.runner = web.AppRunner(self.app)
         await self.runner.setup()
         await web.TCPSite(self.runner, "127.0.0.1", self.port).start()
@@ -247,15 +275,26 @@ async def test_rueckfall_neuladen_ohne_controllerchange(instanz, dienst, browser
         # der Wechsel kommt nie: der Auftrag zur Übernahme erreicht den wartenden Worker nicht
         await s.add_init_script("""(() => { const o = ServiceWorker.prototype.postMessage;
           ServiceWorker.prototype.postMessage = function (m, ...r) { if (m && m.art === 'uebernehmen') return; return o.call(this, m, ...r); }; })()""")
+        await s.add_init_script(SPUR)
         await bereit(s)
         await s.goto(dienst[0] + "/?neu")  # eine Navigation: nun steuert der Worker die Seite
         await bereit(s)
         await s.goto(dienst[0] + "/#/einstellungen")
         await s.get_by_role("button", name=t("web.version.pruefen")).wait_for()
+        instanz.spur.append(f"{time.monotonic():.3f} test neustart beginnt; seite {await s.evaluate('performance.now()'):.0f}")
         huelle_aendern(instanz)
         await instanz.neu_starten()
+        instanz.spur.append(f"{time.monotonic():.3f} test neustart fertig; seite {await s.evaluate('performance.now()'):.0f}")
         await s.get_by_role("button", name=t("web.version.pruefen")).dispatch_event("click", timeout=15000)
-        await s.get_by_role("status").filter(has_text=NEU).wait_for(timeout=15000)
+        try:
+            await s.get_by_role("status").filter(has_text=NEU).wait_for(timeout=15000)
+        except Exception:
+            seite_spur = await s.evaluate("window.__spur")
+            satz = await s.locator(".version-satz").all_inner_texts()
+            knopf = await s.evaluate("[...document.querySelectorAll('button')].map(b => b.textContent + (b.disabled ? '(aus)' : '')).join(' | ')")
+            reg = await s.evaluate("navigator.serviceWorker.getRegistration().then(r => ({i: r.installing && r.installing.state, w: r.waiting && r.waiting.state, a: r.active && r.active.state, c: !!navigator.serviceWorker.controller}))")
+            print("\nSPUR494", browser, "\n".join(["seite:"] + seite_spur + ["dienst:"] + instanz.spur), satz, knopf, reg, s.diagnose[-20:], sep="\n")
+            raise
         ladungen = []
         s.on("load", lambda *_: ladungen.append(time.monotonic()))
         beginn = time.monotonic()
