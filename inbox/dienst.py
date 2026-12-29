@@ -657,8 +657,18 @@ async def ausgang_nur_lesen(anfrage: web.Request) -> web.Response:
 # ---- Entwürfe (#201): nur mit Sitzung; der Empfänger kommt allein aus antwort_bezug ---------------------------------
 
 async def entwuerfe_liste(anfrage: web.Request) -> web.Response:
+    """Die Entwürfe zu einer Mail und der Kopf fürs Sendefenster (#626): die Adresse, mit der wirklich gesendet würde, und
+    der Betreff der Antwort; `von` ist leer, wo dieses Konto nicht sendet."""
     _nur_sitzung(anfrage)
-    return _antwort({"entwuerfe": anfrage.app[SPEICHER].entwuerfe(_nummer(anfrage))})
+    nummer = _nummer(anfrage)
+    entwuerfe = anfrage.app[SPEICHER].entwuerfe(nummer)
+    bezug = anfrage.app[SPEICHER].antwort_bezug(nummer)
+    postfach = next((p for p in anfrage.app[EINSTELLUNGEN].postfaecher if p.kurzname == bezug["konto"]), None)
+    try:
+        von = senden.absender(postfach) if postfach and postfach.smtp and bezug["kanal"] == "mail" else None
+    except Fehler:
+        von = None
+    return _antwort({"entwuerfe": entwuerfe, "kopf": {"von": von, "betreff": senden.betreff_antwort(bezug["betreff"] or "")}})
 
 
 async def entwurf_anlegen(anfrage: web.Request) -> web.Response:

@@ -950,8 +950,7 @@ ul.eingang .spaeter-fuss button.knapp { margin: 4px 0 0; border-radius: 99px; }
 .senden-weg { display: flex; flex: 1 0 auto; }
 .senden-weg > .knopf { flex: 1; }
 .entwurf .knoepfe .knopf, .eigene-antwort .knoepfe .knopf { flex: 1 0 auto; white-space: nowrap; }  /* lieber die Reihe umbrechen als den Knopftext */
-.senden-weg:has(> .rueckfrage:not([hidden])) { flex-basis: 100%; }
-.senden-weg .rueckfrage { flex: 1; margin: 0; }
+dialog.senden-fenster .senden-text { margin: 12px 0; padding: 10px 12px; white-space: pre-wrap; background: var(--bg); border-radius: 10px; max-height: 45vh; overflow: auto; }  /* die ganze Mail, wie sie hinausgeht (#626) */
 .gesendet { margin: 4px 0 8px; font-weight: 600; color: var(--ac); }
 /* Ausgang (#181): Zeilen in Setup und auf der Liste, Felder des Eintrags, der Text als reiner Text. */
 .gesendet-zeile { display: flex; flex-wrap: wrap; align-items: center; gap: 0 12px; }

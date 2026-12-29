@@ -87,7 +87,7 @@ def uebermitteln(zugang: SmtpZugang, nachricht: EmailMessage, von: str, an: list
             verbindung.close()
 
 
-def _absender(postfach: Postfach) -> str:
+def absender(postfach: Postfach) -> str:
     """Erste eigene Adresse des Postfachs, sonst der Benutzer, wenn er eine Adresse ist; geraten wird nicht."""
     try:
         return regeln.mailadresse_lesen(postfach.adressen[0] if postfach.adressen else postfach.benutzer)
@@ -95,8 +95,9 @@ def _absender(postfach: Postfach) -> str:
         raise Fehler("postfach", postfach=postfach.kurzname) from None
 
 
-def _betreff(betreff: str) -> str:
-    return betreff if betreff.lower().startswith("re:") else f"Re: {betreff}".rstrip()
+def betreff_antwort(betreff: str) -> str:
+    """„Re: …“ davor, außer der Betreff ist schon eine Antwort („Re:“, „AW:“ in jeder Schreibung; #626)."""
+    return betreff if betreff.lower().startswith(("re:", "aw:")) else f"Re: {betreff}".rstrip()
 
 
 def nachricht_bauen(von: str, an: dict, betreff: str, text: str, kennung: str, verweise: list[str]) -> EmailMessage:
@@ -130,8 +131,8 @@ def _vorbereiten(speicher: Speicher, postfach: Postfach, nachricht_nr: int, text
         raise Fehler("unbekannt")
     if not bezug["von"] or bezug["von"]["art"] != "mail":
         raise Fehler("eingabe")
-    von = _absender(postfach)
-    nachricht = nachricht_bauen(von, bezug["von"], _betreff(bezug["betreff"]), text, bezug["kennung"], bezug["verweise"])
+    von = absender(postfach)
+    nachricht = nachricht_bauen(von, bezug["von"], betreff_antwort(bezug["betreff"]), text, bezug["kennung"], bezug["verweise"])
     return bezug, nachricht, von
 
 
