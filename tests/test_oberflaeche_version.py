@@ -265,6 +265,44 @@ PRUEF_STAND = """() => navigator.serviceWorker.getRegistration().then((r) => ({ 
   i: r?.installing?.state, w: r?.waiting?.state, a: r?.active?.state }))"""
 
 
+async def pruefen_klicken(s):
+    """Tippt „Auf Neueres prüfen“, sobald der Knopf frei ist (#690). Scheitert beim Neustart des Dienstes ein Abruf des Abgleichs,
+    gilt die Seite als ohne Netz und sperrt den Knopf (`data-gesperrt`) bis zur nächsten Antwort des Dienstes (bis zu 15 s): `dispatch_event` auf
+    einen gesperrten Knopf verpufft ohne Fehler, und die Prüfung begänne nie. Eine Person kann ihn so lange auch nicht tippen."""
+    text = t("web.version.pruefen")
+    frei = """([text, neu]) => { const b = [...document.querySelectorAll('button')].find((k) => k.textContent.trim() === text);
+      return (b && !b.disabled && !b.hasAttribute('data-gesperrt')) || [...document.querySelectorAll('[role=status]')].some((e) => e.textContent.includes(neu)); }"""
+    await s.wait_for_function(frei, arg=[text, NEU], timeout=40000)  # oder die Seite hat die neue Version schon von selbst gefunden
+    knopf = s.get_by_role("button", name=text)
+    if await knopf.count():
+        await knopf.dispatch_event("click")
+
+
+async def abgleich_scheitern_lassen(s):
+    """Stellt den Zeitpunkt nach: Der Stand-Zähler antwortet mit Neuem, der Abruf des Vorrats scheitert (der Dienst startet gerade neu)."""
+    async def stand(route):
+        await route.fulfill(json={"stand": 10**9})
+    await s.route("**/api/stand", stand)
+    await s.route("**/api/vorrat*", lambda route: route.abort("connectionrefused"))
+    await rueckkehr(s, "visibilitychange")
+    await s.wait_for_function("() => document.querySelector('#app [data-gesperrt]') !== null")
+    await s.unroute("**/api/stand")
+    await s.unroute("**/api/vorrat*")
+
+
+@pytest.mark.parametrize("browser", BROWSER)
+async def test_pruefen_nach_gesperrtem_knopf_beim_neustart(instanz, dienst, browser):  # #690
+    async with seite(dienst, browser, HANDY, angemeldet=True) as s:
+        await bereit(s)
+        await s.goto(dienst[0] + "/#/einstellungen")
+        await s.get_by_role("button", name=t("web.version.pruefen")).wait_for()
+        await abgleich_scheitern_lassen(s)
+        huelle_aendern(instanz)
+        await instanz.neu_starten()
+        await pruefen_klicken(s)
+        await s.get_by_role("status").filter(has_text=NEU).wait_for(timeout=15000)
+
+
 @pytest.mark.parametrize("browser", BROWSER)
 async def test_rueckfall_neuladen_ohne_controllerchange(instanz, dienst, browser):
     async with seite(dienst, browser, HANDY, angemeldet=True) as s:
@@ -279,7 +317,7 @@ async def test_rueckfall_neuladen_ohne_controllerchange(instanz, dienst, browser
         await s.get_by_role("button", name=t("web.version.pruefen")).wait_for()
         huelle_aendern(instanz)
         await instanz.neu_starten()
-        await s.get_by_role("button", name=t("web.version.pruefen")).dispatch_event("click", timeout=15000)
+        await pruefen_klicken(s)
         try:
             await s.get_by_role("status").filter(has_text=NEU).wait_for(timeout=15000)
         except Exception as f:  # selten nur in der CI und nicht nachstellbar (#494): festhalten, was die Seite sah
@@ -309,7 +347,7 @@ async def test_pruefen_findet_version_bei_laufender_browserpruefung(instanz, die
           ServiceWorkerRegistration.prototype.update = function () { if (erste) { erste = false; return Promise.resolve(this); } return o.call(this); }; }""")
         huelle_aendern(instanz)
         await instanz.neu_starten()
-        await knopf.dispatch_event("click", timeout=15000)
+        await pruefen_klicken(s)
         await s.get_by_role("status").filter(has_text=NEU).wait_for(timeout=15000)
 
 
@@ -400,7 +438,7 @@ async def test_offenes_fenster_haelt_den_hinweis_zurueck(instanz, dienst, browse
         await s.evaluate("() => { const d = document.createElement('dialog'); d.id = 'probe-fenster'; d.textContent = 'Probe'; document.getElementById('app').append(d); d.showModal(); }")
         huelle_aendern(instanz)
         await instanz.neu_starten()
-        await s.get_by_role("button", name=t("web.version.pruefen")).dispatch_event("click")
+        await pruefen_klicken(s)
         await s.locator(".version-fuss").get_by_text(NEU).wait_for()
         await s.wait_for_timeout(2500)
         assert await s.locator(KARTE).is_hidden()
