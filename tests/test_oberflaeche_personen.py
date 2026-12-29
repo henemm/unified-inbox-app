@@ -92,15 +92,22 @@ async def test_person_zeigt_alles_und_schaltet_nicht_fuer_claude(dienst, monat, 
 
 
 @pytest.mark.parametrize("browser", BROWSER)
-async def test_trennen(dienst, monat, browser):
+async def test_abtrennen_und_rueckgaengig(dienst, monat, browser):  # #415, Entwurf B
     speicher, nummern = monat
     pid = nummern["personen"]["Jonas Albrecht"]
-    vorher = len(speicher.person(pid)["kennungen"])
+    vorher = speicher.person(pid)
     async with seite(dienst, browser, angemeldet=True, pfad=f"/#/personen/{pid}") as s:
         await s.get_by_role("heading", level=1, name="Jonas Albrecht").wait_for()
-        await s.get_by_role("button", name=t("web.person.trennen") + ": LinkedIn " + beispiel.JONAS_LINKEDIN).click()
-        await s.wait_for_function("(n) => document.querySelectorAll('.kennung').length === n", arg=vorher - 1)
-        assert len(speicher.person(pid)["kennungen"]) == vorher - 1
+        await s.get_by_text(t("web.person.abtrennen_satz")).wait_for()
+        await s.get_by_role("button", name=t("web.person.abtrennen") + ": LinkedIn " + beispiel.JONAS_LINKEDIN).click()
+        hinweis = s.locator(".handgriff-hinweis")
+        await hinweis.get_by_text(texte.text("de", "web.person.abgetrennt", adresse=beispiel.JONAS_LINKEDIN)).wait_for()
+        assert await s.locator(".kennung").count() == len(vorher["kennungen"]) - 1
+        assert len(speicher.person(pid)["kennungen"]) == len(vorher["kennungen"]) - 1
+        await hinweis.get_by_role("button", name=t("web.handgriff.rueckgaengig")).click()
+        await s.wait_for_function("(n) => document.querySelectorAll('.kennung').length === n", arg=len(vorher["kennungen"]))
+        await s.wait_for_function("() => !document.querySelector('.handgriff-hinweis').textContent")
+        assert speicher.person(pid)["kennungen"] == vorher["kennungen"]
 
 
 @pytest.mark.parametrize("browser", BROWSER)
@@ -203,13 +210,16 @@ async def test_vom_dienst_zusammengefuehrt_liste_und_kasten(dienst, monat, brows
         beleg = speicher.person(z["person"]["id"])["zusammengefuehrt"][0]["belege"][0]
         assert await kasten.locator(f'a[href="#/unterhaltung/{beleg["unterhaltung"]}"]').count() == 1
         await kasten.get_by_text(t("web.person.zusammen.satz")).wait_for()
-        # Kennungen, die mit der Zusammenführung kamen, tragen kein eigenes „Trennen“ mehr: das steht im Kasten
+        # Der Knopf im Kasten nennt die Kennungen, die mit der Zusammenführung kamen; jede lässt sich auch einzeln abtrennen (#415).
         dazu = speicher.person(z["person"]["id"])["zusammengefuehrt"][0]["kennungen"]
         namen = {"telefon": "Telefon", "mail": "E-Mail"}
         for k in dazu:
-            assert await s.locator(".kennung").get_by_role("button", name=t("web.person.trennen") + ": " + namen[k["art"]] + " " + k["wert"]).count() == 0
-            assert await kasten.get_by_role("button", name=namen[k["art"]] + " " + k["wert"]).count() == 1  # der Knopf im Kasten nennt sie
-        assert await s.locator(".kennung button").count() == len(speicher.person(z["person"]["id"])["kennungen"]) - len(dazu)
+            assert await kasten.get_by_role("button", name=namen[k["art"]] + " " + k["wert"]).count() == 1
+        assert await s.locator(".kennung button").count() == len(speicher.person(z["person"]["id"])["kennungen"])
+        k = dazu[0]
+        await s.locator(".kennung").get_by_role("button", name=t("web.person.abtrennen") + ": " + namen[k["art"]] + " " + k["wert"]).click()
+        await s.locator(".handgriff-hinweis").get_by_text(texte.text("de", "web.person.abgetrennt", adresse=k["wert"])).wait_for()
+        assert {"art": k["art"], "wert": k["wert"]} not in [{"art": x["art"], "wert": x["wert"]} for x in speicher.person(z["person"]["id"])["kennungen"]]
 
 
 @pytest.mark.parametrize("browser", BROWSER)
