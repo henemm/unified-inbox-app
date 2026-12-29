@@ -72,11 +72,10 @@ A_RUHT = """
 leiste('ruht', 'Ruht bis Mo., 4.1.');
 document.querySelector('.karte.naechster')?.remove();
 document.querySelector('.handgriff-hinweis')?.remove();
-const h = m('div', 'handgriff-hinweis', m('span', 'text', 'Ruht bis Mo.,\\u00a04.1.'), m('button', 'link', 'Anderer Tag'), m('button', 'link', 'Rückgängig'));
+const h = m('div', 'handgriff-hinweis', m('span', 'text', 'Ruht bis Mo.,\\u00a04.1.'), m('button', 'link', 'Rückgängig'));
 document.querySelector('main').append(h);
 """
-A_BLATT = A_RUHT + """
-h.remove();
+A_BLATT = ENTWURF_A + """
 const wahl = (a, b) => m('button', 'wahl', m('span', '', a), ...(b ? [m('small', '', b)] : []));
 const d = m('dialog', 'spaeter-blatt', m('h2', '', 'Ruhen lassen bis …'), m('div', 'wahlen', wahl('Morgen', 'Mi., 30.12.'), wahl('Nächste Woche', 'Mo., 4.1.'),
   wahl('In einem Monat', 'Fr., 29.1.'), wahl('Tag wählen …')), m('form', '', m('button', 'knapp', 'Schließen')));
