@@ -23,6 +23,13 @@ HUELLE_PFADE = ("inbox/oberflaeche/", "inbox/seiten.py")
 DATEI = "inbox/aenderungen.py"
 
 EINTRAEGE = (
+    {"nr": 48, "datum": "2026-12-29",
+     "de": {"satz": "Unter Zuordnungen fragt die App jetzt „Eine Firma?“, wenn mehrere Personen von derselben Firmenadresse schreiben.",
+            "punkte": ["„Firma anlegen“ legt die Firma mit allen Personen der Adresse an; „Dein Bezug“ wählst du dabei aus.",
+                       "Firmen, die Claude selbst angelegt hat, stehen 14 Tage unter „Firma angelegt“ und lassen sich mit „Rückgängig“ ganz zurücknehmen."]},
+     "en": {"satz": "Under assignments the app now asks “One company?” when several people write from the same company address.",
+            "punkte": ["“Create company” creates it with everyone from that address; you choose your relation to it.",
+                       "Companies Claude created itself stay under “Company created” for 14 days and can be undone completely."]}},
     {"nr": 47, "datum": "2026-12-29",
      "de": {"satz": "Einen verworfenen Antwort-Entwurf holst du mit „Rückgängig“ zurück.",
             "punkte": ["Nach „Verwerfen“ steht unten „Entwurf verworfen · Rückgängig“; der Entwurf kommt unverändert wieder.",

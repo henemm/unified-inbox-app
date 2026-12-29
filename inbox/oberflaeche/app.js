@@ -2567,7 +2567,7 @@ function seitePersonen(teil) {
     try {
       const [l, roh, zg, vs, ff] = await Promise.all([zuordnungen ? { personen: [] } : holen('/api/personenliste' + (q ? '?q=' + encodeURIComponent(q) : '')),
         q ? { vorschlaege: [] } : holen('/api/vorschlaege'), q ? { zusammenfuehrungen: [] } : holen('/api/zusammenfuehrungen'),
-        q ? { vorschlaege: [] } : holen('/api/vorschlaege?stand=verschieden'), q ? { fragen: [], angelegt: [] } : holen('/api/firmen/fragen')]);
+        q ? { vorschlaege: [] } : holen('/api/vorschlaege?stand=verschieden'), q ? { fragen: [], angelegt: [] } : holen('/api/firmen/fragen').catch(() => ({ fragen: [], angelegt: [] }))]);  // ohne Netz nicht im Vorrat
       if (mein !== nummer) return;
       // Entschieden wird je Paar: Mehrere Gründe für dasselbe Paar ergeben nur eine Karte.
       const paare = new Map();
