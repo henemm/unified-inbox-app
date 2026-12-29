@@ -439,6 +439,8 @@ TEXTE = {
     "web.nav.personen": "People",
     "web.nav.stoerung_eine": ", 1 Quelle gestört",
     "web.nav.stoerung_mehr": ", {n} Quellen gestört",
+    "web.nav.inbox_neu_eine": ", 1 Unterhaltung mit Neuem",
+    "web.nav.inbox_neu_mehr": ", {n} Unterhaltungen mit Neuem",
     "web.nav.suche": "Suche",
     "web.nav.einstellungen": "Setup",
     "web.nav.vorgaenge": "Vorgänge",

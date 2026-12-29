@@ -75,7 +75,7 @@ async def test_navigation_liste_und_vorgang_am_rechner(dienst, umzug, browser):
             await asyncio.sleep(0.1)
         assert {z["id"]: z["neu"] for z in speicher.vorgaenge_seite()}[v] == 0
         zweiter = s.locator(".vorgang-liste li").nth(1)
-        assert await zweiter.locator(".marke-neu").count() == 1 and await s.locator("nav b.neu").inner_text() == "2"  # die Zahl zählt „Heute dran“ (#420)
+        assert await zweiter.locator(".marke-neu").count() == 1 and await s.locator("nav a[href='#/vorgaenge'] b.neu").inner_text() == "2"  # die Zahl zählt „Heute dran“ (#420)
         await zweiter.locator("a").click()
         await s.wait_for_function("() => !document.querySelector('.marke-neu')")
         assert all(z["neu"] == 0 for z in speicher.vorgaenge_seite())
@@ -104,7 +104,7 @@ async def test_am_handy_erst_liste_dann_vorgang_und_zurueck(dienst, umzug, brows
 async def test_ohne_vorgaenge_steht_ein_leerer_zustand(dienst, monat, browser):
     async with seite(dienst, browser, HANDY, angemeldet=True, pfad="/#/vorgaenge") as s:
         await s.get_by_text(t("web.vorgaenge.leer")).wait_for()
-        assert await s.locator("nav b.neu").count() == 0
+        assert await s.locator("nav a[href='#/vorgaenge'] b.neu").count() == 0
 
 
 @pytest.mark.parametrize("browser", BROWSER)

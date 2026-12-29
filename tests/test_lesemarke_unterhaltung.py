@@ -75,3 +75,20 @@ async def test_web_oeffnen_setzt_die_marke(dienst):
     assert (await client.post(f"/api/unterhaltungen/{u}/geoeffnet", json={})).status == 401
     liste = (await lesen(client, "/api/eingang/bereiche?anzahl=200"))["ordnung"]["neueste"]["unterhaltungen"]
     assert not next(x for x in liste if x["id"] == u)["neu"]
+
+
+def test_neu_zahl_zaehlt_alle_unterhaltungen_nicht_nur_die_gezeigten(monat):
+    speicher, _ = monat
+    jetzt = max(u["letzte_zeit"] for u in speicher.bereiche(anzahl=200)["ordnung"]["neueste"]["unterhaltungen"])
+    voll = speicher.bereiche(anzahl=200, jetzt=jetzt)["ordnung"]["neueste"]
+    kurz = speicher.bereiche(anzahl=1, jetzt=jetzt)["ordnung"]["neueste"]
+    erwartet = sum(1 for u in voll["unterhaltungen"] if u["neu"])
+    assert voll["neu_zahl"] == kurz["neu_zahl"] >= 1 and erwartet <= voll["neu_zahl"]
+    erste = next(u["id"] for u in voll["unterhaltungen"] if u["neu"])
+    speicher.unterhaltung_geoeffnet(erste, jetzt=jetzt)
+    assert speicher.bereiche(anzahl=1, jetzt=jetzt)["ordnung"]["neueste"]["neu_zahl"] == voll["neu_zahl"] - 1
+
+
+def test_neu_zahl_ist_fuer_claude_null(monat):
+    speicher, _ = monat
+    assert speicher.bereiche(anzahl=1, fuer_claude=True)["ordnung"]["neueste"]["neu_zahl"] == 0
