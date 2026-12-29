@@ -5010,7 +5010,8 @@ class Speicher:
                    " OR EXISTS (SELECT 1 FROM personen a WHERE a.aufgegangen_in = p.id)"
                    " OR (SELECT COUNT(*) FROM kennungen WHERE person_id = p.id) != 1"
                    " OR EXISTS (SELECT 1 FROM zusammenfuehrungen WHERE :neu IN (ziel_id, quelle_id))"
-                   + "".join(f" OR EXISTS (SELECT 1 FROM {t} WHERE person_id = p.id)" for t in ("merkmale", "einordnungen", "akten", "person_hinweise"))
+                   + "".join(f" OR EXISTS (SELECT 1 FROM {t} WHERE person_id = p.id)" for t in ("merkmale", "einordnungen", "akten", "person_hinweise", "extrakte"))
+                   + " OR EXISTS (SELECT 1 FROM stilprofile WHERE person_id = p.id AND coalesce(aenderung, '') != '')"
                    + " OR EXISTS (SELECT 1 FROM verlauf WHERE gegenstand = 'person' AND art != 'entstanden'"
                    " AND (gegenstand_id = p.id OR json_extract(angaben, '$.mit') = p.id)))")
 
@@ -5029,7 +5030,10 @@ class Speicher:
             angaben = json.loads(vermerk["angaben"]) if vermerk else {}
             kennung = db.execute("SELECT * FROM kennungen WHERE art = ? AND wert = ?", (art, wert)).fetchone()
             neu = angaben.get("neu")
-            if "stand" not in angaben or kennung is None or kennung["person_id"] != neu or (neu is None and kennung["stand"] != "") \
+            spaeter = vermerk and db.execute(  # seither an anderer Stelle zugeordnet oder gelöst: dieser Vermerk gilt nicht mehr
+                "SELECT 1 FROM verlauf WHERE id > ? AND json_extract(angaben, '$.kennung.art') = ? AND json_extract(angaben, '$.kennung.wert') = ?"
+                " LIMIT 1", (vermerk["id"], art, wert)).fetchone()
+            if "stand" not in angaben or spaeter or kennung is None or kennung["person_id"] != neu or (neu is None and kennung["stand"] != "") \
                     or (neu is not None and db.execute(self._UNBERUEHRT, {"neu": neu}).fetchone()):
                 raise Fehler("abtrennung_zurueck")
             db.execute("UPDATE kennungen SET person_id = ?, stand = ? WHERE id = ?", (nummer, angaben["stand"], kennung["id"]))

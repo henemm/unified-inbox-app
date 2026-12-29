@@ -1035,6 +1035,11 @@ _NACH_DEM_ABTRENNEN = {  # was seither am neuen Kontakt oder an der Adresse gesc
     "claude_ordnet_ein": (_TELEFON, lambda s, person, neu: s.db.execute(
         "INSERT INTO einordnungen (art, person_id, text, wer, am) VALUES ('zusammenfassung', ?, 'Elektriker.', 'claude', 'x')", (neu,))),
     "anderswo_zugeordnet": (_BUERO, lambda s, person, neu: s.person_anlegen({"name": "Büro Yilmaz", "kennungen": [_BUERO]})),
+    "anderswo_wieder_geloest": (_BUERO, lambda s, person, neu: s.kennung_loesen(
+        s.person_anlegen({"name": "Büro Yilmaz", "kennungen": [_BUERO]})["id"], _BUERO)),
+    "stil_festgelegt": (_TELEFON, lambda s, person, neu: s.stil_aendern(neu, "du_sie", "du")),
+    "claude_fasst_zusammen": (_TELEFON, lambda s, person, neu: s.extrakt_setzen(
+        s.db.execute("SELECT id FROM nachrichten ORDER BY id DESC LIMIT 1").fetchone()[0], "Kurz.", person=neu)),
 }
 
 
