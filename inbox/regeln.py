@@ -391,6 +391,29 @@ def vorgang_namen_aehnlich(a: str, b: str) -> bool:
     return SequenceMatcher(None, "".join(w[0]), "".join(w[1])).ratio() >= 0.85
 
 
+# ---- Dieselbe Aussage in Woher und Akte (#640) --------------------------------------------------------------------------
+
+_AUSSAGE_FUELLWOERTER = frozenset(vergleichstext(w) for w in (
+    "der die das den dem des ein eine einen einem einer eines und oder aber auch noch von vom zum zur bei beim mit für auf aus über durch "
+    "ist war sind waren hat hatte haben habt hast wird wurde sich ihr ihre ihren ihrer sie sein seine seiner euch dich dir ich mir uns wir "
+    "dessen deren dort als mal bekannt kennst kennt kennen herkunft woher person "
+    "the and from with who whom where was were has had you your her his they them she this that know known through via").split())
+
+
+def _aussage_woerter(satz: str, ohne: frozenset[str]) -> set[str]:
+    """Die tragenden Wörter eines Satzes, auf sechs Zeichen gekürzt (Mitgründer, Mitgründerin)."""
+    return {w[:6] for w in re.findall(r"[^\W_]{3,}", vergleichstext(satz)) if w not in _AUSSAGE_FUELLWOERTER and w not in ohne}
+
+
+def wiederholt_aussage(text: str, aussage: str, name: str | None = None) -> bool:
+    """Steht ein Satz von `aussage` im Wesentlichen auch in `text`? Ja, wenn ein Satz in `text` mindestens drei Viertel seiner tragenden
+    Wörter (wenigstens zwei; ohne den Namen der Person) enthält und zur Hälfte aus ihnen besteht. Wer nur ein Stichwort davon nennt
+    oder den Satz um viel Neues erweitert, wiederholt nicht."""
+    ohne = frozenset(re.findall(r"[^\W_]+", vergleichstext(name)))
+    a, b = ([_aussage_woerter(s, ohne) for s in re.split(r"(?<=[.!?])\s+|\n+", x)] for x in (aussage, text))
+    return any(len(w) >= 2 and len(w & v) >= 0.75 * len(w) and len(w & v) >= 0.5 * len(v) for w in a for v in b)
+
+
 # ---- Zuordnung neuer Nachrichten zu Vorgängen (#418) --------------------------------------------------------------------
 
 _BETREFF_VORSATZ = re.compile(r"^\s*((aw|re|wg|fw|fwd|antwort|weitergeleitet)\s*:\s*)+", re.IGNORECASE)

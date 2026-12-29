@@ -1612,11 +1612,11 @@ class Speicher:
 
     def _woher(self, person_id: int, fuer_claude: bool, erster: bool = True) -> dict:
         """„Woher du sie kennst“: `erster` (Nulllinie) und der geltende Text (von Claude oder vom Betreiber) mit Herkunft,
-        Nummer und Belegen. Für Claude fehlt ein Text von Claude, sobald einer seiner Belege ausgenommen ist. Ohne `erster`
+        Nummer und Belegen; `hinweis_am`, wenn Claude ihn aus einem Hinweis des Betreibers schrieb (seine Aussage, #640). Für Claude fehlt ein Text von Claude, sobald einer seiner Belege ausgenommen ist. Ohne `erster`
         bleibt der erste Kontakt leer: Termine brauchen nur den Text, und die Suche danach ist teuer (#459)."""
         leer = {"erster": self._kontakt_nachricht(person_id, fuer_claude) if erster else None, "text": None, "herkunft": None,
                 "id": None, "belege": []}
-        z = self.db.execute("SELECT id, text, wer, am FROM einordnungen WHERE art = 'woher' AND person_id = ? AND stand = 'gilt'"
+        z = self.db.execute("SELECT id, text, wer, am, angaben FROM einordnungen WHERE art = 'woher' AND person_id = ? AND stand = 'gilt'"
                             " ORDER BY id DESC LIMIT 1", (person_id,)).fetchone()
         if not z:
             return leer
@@ -1626,7 +1626,10 @@ class Speicher:
             + (_FUER_CLAUDE if fuer_claude else "") + " ORDER BY n.zeit, n.id", (z["id"],))]
         if fuer_claude and len(belege) != self.db.execute("SELECT COUNT(*) FROM belege WHERE einordnung_id = ?", (z["id"],)).fetchone()[0]:
             return leer
-        return {**leer, "text": z["text"], "herkunft": z["wer"], "id": z["id"], "am": z["am"], "belege": belege}
+        h = self._hinweise and self.db.execute("SELECT am FROM person_hinweise WHERE id = ?",
+                                               (json.loads(z["angaben"] or "{}").get("hinweis"),)).fetchone()
+        return {**leer, "text": z["text"], "herkunft": z["wer"], "id": z["id"], "am": z["am"], "hinweis_am": h["am"] if h else None,
+                "belege": belege}
 
     def ohne_woher(self, fuer_claude: bool = False) -> list[dict]:
         """Für die Morgen-Sitzung: bis zu OHNE_WOHER_HOECHSTENS Personen ohne geltenden Woher-Text, die mindestens eine
@@ -2477,6 +2480,13 @@ class Speicher:
         return json.loads(z["geaendert"])
 
     @staticmethod
+    def _woher_einmal(db, person: int, woher: str | None, akte: str | None) -> None:
+        """Woher und Akte aus demselben Hinweis sagen nie dasselbe (#640): sonst `woher_doppelt`, und Claude schreibt die Akte ohne den Satz."""
+        name = db.execute("SELECT name FROM personen WHERE id = ?", (person,)).fetchone()[0]
+        if woher and akte and regeln.wiederholt_aussage(akte, woher, name):
+            raise Fehler("woher_doppelt")
+
+    @staticmethod
     def _hinweis_geschrieben(db, hinweis: int, geschrieben: list[str], art: str) -> None:
         db.execute("UPDATE person_hinweise SET geaendert = ? WHERE id = ?", (json.dumps(list(dict.fromkeys([*geschrieben, art]))), hinweis))
 
@@ -2506,6 +2516,9 @@ class Speicher:
             if hinweis is not None:
                 geschrieben = self._hinweis_pruefen(db, hinweis, art, spalte, nummer)
                 angaben = json.dumps({**json.loads(angaben), "hinweis": hinweis})
+                if art == "woher" and "akte" in geschrieben:
+                    self._woher_einmal(db, nummer, text, (db.execute(
+                        "SELECT text FROM akten WHERE person_id = ? AND stand = 'gilt' AND wer = 'claude'", (nummer,)).fetchone() or [None])[0])
             if art == "woher" and db.execute("SELECT 1 FROM einordnungen WHERE art = 'woher' AND person_id = ? AND stand = 'gilt'"
                                              + (" AND wer = 'ich'" if hinweis is not None else ""), (nummer,)).fetchone():
                 raise Fehler("schon_da")  # ein geltender Woher-Text bleibt; nur ein Hinweis darf den von Claude ersetzen
@@ -4244,7 +4257,8 @@ class Speicher:
         """Claude schreibt die Akte einer Person oder eines Vorgangs (Markdown, höchstens `AKTE_TEXT` Zeichen). Belege sind Pflicht
         (`beleg_fehlt`) und müssen Nachrichten sein, die Claude sehen darf (`beleg_unbekannt`); Person und Vorgang müssen für Claude
         sichtbar sein. Die frühere Fassung wird ersetzt und bleibt lesbar. Mit `hinweis` (#353, nur Person) bleiben deren Belege
-        erhalten, `belege` darf dann leer sein; ganz ohne Nachricht entsteht auch so keine Akte. Es löst nichts aus. Antwort: `akte`."""
+        erhalten, `belege` darf dann leer sein; ganz ohne Nachricht entsteht auch so keine Akte, und was schon unter „Woher“ steht,
+        lehnt der Dienst ab (`woher_doppelt`, #640). Es löst nichts aus. Antwort: `akte`."""
         if wer != "claude":
             raise Fehler("eingabe")
         text = regeln.text_lesen(text, AKTE_TEXT, "eingabe", pflicht=True)
@@ -4258,6 +4272,8 @@ class Speicher:
             alt = db.execute(f"SELECT id, fassung, wer, text, art, person_id, vorgang_id FROM akten WHERE {spalte} = ? AND stand = 'gilt'", (gegenstand,)).fetchone()
             if hinweis is not None:
                 geschrieben = self._hinweis_pruefen(db, hinweis, "akte", art, gegenstand)
+                self._woher_einmal(db, gegenstand, self._woher(gegenstand, True, erster=False)["text"],  # was der Betreiber selbst schrieb, zählt nicht
+                                   "\n".join(self._zusatz(alt["text"], text)) if alt and alt["wer"] == "ich" else text)
                 belege = list(dict.fromkeys([*belege, *(z[0] for z in db.execute(
                     "SELECT n.id FROM akte_belege b JOIN nachrichten n ON n.id = b.nachricht_id JOIN unterhaltungen u ON u.id = n.unterhaltung_id"
                     " JOIN konten k ON k.id = u.konto_id WHERE b.akte_id = ?" + _FUER_CLAUDE, (alt["id"] if alt else 0,)))]))

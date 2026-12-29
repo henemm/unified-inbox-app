@@ -4,6 +4,7 @@ import json
 import pytest
 
 from inbox import eingang
+from inbox.konnektor import person_lesen
 from inbox.regeln import Fehler
 from test_eingangslauf import (JETZT, Claude, durchgang, einst, verbrauch, welt_datei, zeit, zugang)  # noqa: F401
 
@@ -222,3 +223,93 @@ def schreibt_akte(text):
                                                                  "belege": [], "hinweis": h["nummer"]})
             assert not fehler, antwort
     return verhalten
+
+
+# ---- Herkunft aus dem Hinweis: eine Stelle, sichtbar als Aussage des Betreibers (#640) ----------------------------------
+
+HERKUNFT = "Ich kenne sie über das Startup Blaukraut, in dem sie mal Mitgründerin war."
+WOHER = "Über das Startup Blaukraut, bei dem sie Mitgründerin war."
+
+
+def test_woher_aus_dem_hinweis_nennt_den_hinweis_als_herkunft(welt):
+    speicher, _, p, n = welt
+    speicher.woher_schreiben(p, "Ihr plant den Büroumzug.", [n])
+    assert speicher.person(p)["woher"]["hinweis_am"] is None  # ohne Hinweis bleibt es eine Aussage von Claude
+    h = speicher.hinweis_geben(p, HERKUNFT)
+    speicher.einordnung_setzen("woher", {"person": p}, "", WOHER, [n], hinweis=h["id"])
+    woher = speicher.person(p)["woher"]
+    am = speicher.db.execute("SELECT am FROM person_hinweise WHERE id = ?", (h["id"],)).fetchone()[0]
+    assert (woher["text"], woher["hinweis_am"]) == (WOHER, am)
+    assert [b["id"] for b in woher["belege"]] == [n]  # sie steuern weiter, was Claude sehen darf
+    speicher.woher_setzen(p, "Mein eigener Text.")
+    assert speicher.person(p)["woher"]["hinweis_am"] is None
+
+
+def test_claude_liest_dass_der_woher_text_vom_betreiber_stammt(welt):
+    speicher, _, p, _ = welt
+    h = speicher.hinweis_geben(p, HERKUNFT)
+    speicher.einordnung_setzen("woher", {"person": p}, "", WOHER, [], hinweis=h["id"])
+    text, _ = person_lesen(speicher, {"person": p}, "de")
+    assert "aus einem Hinweis des Betreibers" in text and WOHER in text
+
+
+@pytest.mark.parametrize("satz", [
+    "Bekannt über das Startup Blaukraut, bei dem sie Mitgründerin war.",
+    "Bekannt über das Startup Blaukraut, dessen Mitgründerin sie war (von dir).",
+    "- **Herkunft:** Startup Blaukraut, Mitgründerin"])
+def test_akte_wiederholt_den_woher_text_nicht(welt, satz):
+    speicher, _, p, n = welt
+    speicher.akte_schreiben("person", p, "## Stand\nPlant den Büroumzug.", [n])
+    h = speicher.hinweis_geben(p, HERKUNFT)
+    speicher.einordnung_setzen("woher", {"person": p}, "", WOHER, [], hinweis=h["id"])
+    with pytest.raises(Fehler) as f:
+        speicher.akte_schreiben("person", p, f"## Stand\n{satz} Plant den Büroumzug.", [], hinweis=h["id"])
+    assert f.value.code == "woher_doppelt"
+    assert speicher.person_akte_seite(p)["akte"]["fassung"] == 1 and hinweis(speicher, p)["geaendert"] == ["woher"]
+
+
+def test_akte_darf_anderes_aus_dem_hinweis_aufnehmen(welt):
+    speicher, _, p, n = welt
+    speicher.akte_schreiben("person", p, "## Stand\nPlant den Büroumzug.", [n])
+    h = speicher.hinweis_geben(p, HERKUNFT + " Sie schuldet mir noch die Unterlagen.")
+    speicher.einordnung_setzen("woher", {"person": p}, "", WOHER, [], hinweis=h["id"])
+    neu = "## Stand\nPlant den Büroumzug.\n## Offen\nUnterlagen aus der Zeit bei Blaukraut fehlen noch (von dir)."
+    assert speicher.akte_schreiben("person", p, neu, [], hinweis=h["id"])["fassung"] == 2
+    assert hinweis(speicher, p)["geaendert"] == ["woher", "akte"]
+
+
+def test_auch_in_umgekehrter_reihenfolge_steht_die_aussage_nur_einmal(welt):
+    speicher, _, p, n = welt
+    h = speicher.hinweis_geben(p, HERKUNFT)
+    speicher.akte_schreiben("person", p, "Bekannt über das Startup Blaukraut, bei dem sie Mitgründerin war.", [n], hinweis=h["id"])
+    with pytest.raises(Fehler) as f:
+        speicher.einordnung_setzen("woher", {"person": p}, "", WOHER, [], hinweis=h["id"])
+    assert f.value.code == "woher_doppelt"
+    speicher.akte_schreiben("person", p, "Plant den Büroumzug.", [n], hinweis=h["id"])
+    speicher.einordnung_setzen("woher", {"person": p}, "", WOHER, [], hinweis=h["id"])
+    assert speicher.person(p)["woher"]["text"] == WOHER
+
+
+def test_ein_lauf_der_doppelt_schreibt_endet_mit_einer_stelle(einst, welt, zugang):
+    speicher, pfad, p, n = welt
+    speicher.akte_schreiben("person", p, "Plant den Büroumzug.", [n])
+    meldungen = []
+
+    def doppelt(claude, eingabe):
+        if h := eingabe.get("hinweis"):
+            claude.werkzeug("woher_schreiben", {"person": h["person"], "hinweis": h["nummer"], "text": WOHER, "belege": []})
+            meldungen.append(claude.werkzeug("akte_schreiben", {"art": "person", "gegenstand": h["person"], "hinweis": h["nummer"], "belege": [],
+                                                                "text": "Bekannt über das Startup Blaukraut, bei dem sie Mitgründerin war. Plant den Büroumzug."}))
+
+    speicher.hinweis_geben(p, HERKUNFT)
+    durchgang(einst, speicher, Claude(pfad, doppelt, schluessel=zugang), hoechstens=0)
+    ((text, fehler),) = meldungen
+    assert fehler and "Woher" in text  # sagt Claude, was zu tun ist
+    assert speicher.person(p)["woher"]["text"] == WOHER and speicher.person_akte_seite(p)["akte"]["text"] == "Plant den Büroumzug."
+    assert (hinweis(speicher, p)["stand"], hinweis(speicher, p)["geaendert"]) == ("erledigt", ["woher"])
+
+
+def test_auftraege_verlangen_eine_stelle_je_aussage():
+    assert "genau an eine Stelle" in eingang.ANWEISUNG_HINWEIS and "oder in mehrere davon" not in eingang.ANWEISUNG_HINWEIS
+    for auftrag in (eingang.ANWEISUNG, eingang.ANWEISUNG_PFLEGE, eingang.ANWEISUNG_HINWEIS):
+        assert "Woher der Betreiber die Person kennt, steht nie in der Akte" in auftrag

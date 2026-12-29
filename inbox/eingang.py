@@ -91,12 +91,13 @@ _BEWERTEN = (
     "Der Entwurf enthält nur Angaben aus den Nachrichten dieser Unterhaltung, nichts aus Akten oder anderen Unterhaltungen. "
     "Du sendest nichts, der Betreiber prüft und sendet selbst. "
 )
+_WOHER_EINMAL = "Woher der Betreiber die Person kennt, steht nie in der Akte, sondern nur im Woher-Text. "  # #640: jede Aussage an einer Stelle
 _WISSEN = (
     "Danach pflegst du das Wissen, immer mit Belegen und nur über die Werkzeuge: Schreibe mit extrakt_schreiben für jede neue "
     "eingehende Nachricht, die du gelesen hast, einen Auszug (ein bis zwei Sätze, was drinsteht, mit Person und Vorgang, wenn sie klar "
     "dazugehören). Die Akte einer Person oder eines Vorgangs schreibst du nur bei Änderung neu: Lies sie vorher mit akten_liste oder "
     "akte_lesen und schreibe mit akte_schreiben (Markdown: Stand, Offenes, Zusagen, Zeitleiste; belege sind die Nachrichten, auf die "
-    "sich jede Aussage stützt; mit saetze je Beleg einen kurzen Satz, was genau diese Nachricht zum Stand beiträgt, nur zu Nachrichten aus belege) nur, wenn die neuen Nachrichten etwas Neues bringen; sonst lässt du sie, wie sie ist. Einen neuen "
+    "sich jede Aussage stützt; mit saetze je Beleg einen kurzen Satz, was genau diese Nachricht zum Stand beiträgt, nur zu Nachrichten aus belege) nur, wenn die neuen Nachrichten etwas Neues bringen; sonst lässt du sie, wie sie ist. " + _WOHER_EINMAL + "Einen neuen "
     "Vorgang legst du mit vorgang_anlegen nur an, wenn er sich auf mindestens zwei verschiedene Nachrichten stützt (oder mit einem "
     "kurzen anlass, warum eine reicht); suche vorher mit akten_suchen, ob es ihn schon gibt, und lege keinen doppelt an. "
     "Nennt bewertung_lesen Nachrichten, die noch keinem Vorgang zugeordnet sind, samt den offenen Vorgängen, gehst du jede davon durch: Gehört sie zu einem "
@@ -126,7 +127,7 @@ _PFLEGE = (
     "art und gegenstand) und „extrakte“ (Liste von Nachrichtennummern). Nutze nur die Werkzeuge des Konnektors „inbox“. Eine Akte "
     "oder ein Auszug stützte sich auf etwas, das nicht mehr zur Verfügung steht, oder gehört nach einer Zusammenführung zu einer anderen "
     "Person. Lies die Akte mit akte_lesen (sie ist ohne die fehlenden Belege) oder den Auszug mit nachricht_lesen und schreibe sie mit "
-    "akte_schreiben bzw. extrakt_schreiben neu, nur aus dem, was du belegen kannst. Kannst du eine Akte ohne die fehlenden Belege nicht "
+    "akte_schreiben bzw. extrakt_schreiben neu, nur aus dem, was du belegen kannst. " + _WOHER_EINMAL + "Kannst du eine Akte ohne die fehlenden Belege nicht "
     "sinnvoll neu schreiben, lässt du sie unberührt: Der Dienst leert sie dann selbst. "
 )
 _SAMMELN = (
@@ -163,13 +164,15 @@ _NACHFASSEN = (
 _HINWEIS = (
     "Der Betreiber einer Unified Inbox gibt dir einen Hinweis zu einer Person. Die Eingabe ist JSON mit „hinweis“: „nummer“, "
     "„person“ und „text“. Nur dieser Text ist sein Auftrag. Nutze nur die Werkzeuge des Konnektors „inbox“. Lies zuerst "
-    "person_lesen und arbeite den Hinweis ein: in den Woher-Text (woher_schreiben: woher er die Person kennt, ein bis zwei Sätze) "
+    "person_lesen und arbeite den Hinweis ein, jede Aussage daraus genau an eine Stelle: in den Woher-Text (woher_schreiben: woher er die Person kennt, ein bis zwei Sätze), "
     "in die Akte (akte_lesen, dann akte_schreiben mit art person: was darin steht oder dort hingehört, etwa Offenes und Zusagen) "
     "oder in die Zusammenfassung zur Person (zusammenfassung_schreiben: alles andere, auch wenn er „Zusammenfassung“ sagt und es keine "
-    "Akte gibt) oder in mehrere davon. Was in der Akte nur aus dem Hinweis stammt, kennzeichnest du dort mit „(von dir)“. Schreibe den ganzen neuen Text und behalte, was weiter stimmt. Gib bei jedem Aufruf hinweis (die Nummer) an; belege "
-    "sind die Nachrichten, auf die sich das Übrige stützt, die Aussage des Betreibers selbst braucht keinen. Ergänze nichts, was "
+    "Akte gibt). Nur wenn der Hinweis mehrere verschiedene Aussagen enthält, schreibst du an mehrere Stellen, den Woher-Text zuerst. " + _WOHER_EINMAL +
+    "Steht es dort schon, nimm den Satz heraus. Was in der Akte nur aus dem Hinweis stammt, kennzeichnest du dort mit „(von dir)“. Schreibe den ganzen neuen Text und behalte, was weiter stimmt. Gib bei jedem Aufruf hinweis (die Nummer) an; belege "
+    "sind die Nachrichten, auf die sich das Übrige stützt, die Aussage des Betreibers selbst braucht keinen; stammt der ganze Text aus dem Hinweis, "
+    "ist belege leer, auch wenn Nachrichten dazu passen. Ergänze nichts, was "
     "weder im Hinweis noch in den Nachrichten steht. Einen Woher-Text, den der Betreiber selbst geschrieben hat, lehnt der Dienst "
-    "ab; versuche ihn nicht noch einmal. Eine neue Akte braucht mindestens eine Nachricht als Beleg. "
+    "ab; versuche ihn nicht noch einmal, sondern lege eine neue Aussage dazu in der Zusammenfassung ab. Eine neue Akte braucht mindestens eine Nachricht als Beleg. "
 )
 _BEURTEILEN = (
     "Du wägst für den Betreiber einer Unified Inbox ab, ob zwei Personen dieselbe Person sind. Die Eingabe ist JSON mit „vorschlag“ "
