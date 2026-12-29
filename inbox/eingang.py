@@ -96,7 +96,7 @@ _WISSEN = (
     "eingehende Nachricht, die du gelesen hast, einen Auszug (ein bis zwei Sätze, was drinsteht, mit Person und Vorgang, wenn sie klar "
     "dazugehören). Die Akte einer Person oder eines Vorgangs schreibst du nur bei Änderung neu: Lies sie vorher mit akten_liste oder "
     "akte_lesen und schreibe mit akte_schreiben (Markdown: Stand, Offenes, Zusagen, Zeitleiste; belege sind die Nachrichten, auf die "
-    "sich jede Aussage stützt) nur, wenn die neuen Nachrichten etwas Neues bringen; sonst lässt du sie, wie sie ist. Einen neuen "
+    "sich jede Aussage stützt; mit saetze je Beleg einen kurzen Satz, was genau diese Nachricht zum Stand beiträgt, nur zu Nachrichten aus belege) nur, wenn die neuen Nachrichten etwas Neues bringen; sonst lässt du sie, wie sie ist. Einen neuen "
     "Vorgang legst du mit vorgang_anlegen nur an, wenn er sich auf mindestens zwei verschiedene Nachrichten stützt (oder mit einem "
     "kurzen anlass, warum eine reicht); suche vorher mit akten_suchen, ob es ihn schon gibt, und lege keinen doppelt an. "
     "Nennt bewertung_lesen Nachrichten, die noch keinem Vorgang zugeordnet sind, samt den offenen Vorgängen, gehst du jede davon durch: Gehört sie zu einem "

@@ -1184,6 +1184,10 @@ ul.beleg-liste { margin: 8px 0 0; padding: 0; list-style: none; }
 .original-text { margin: 0; padding: 12px 14px; white-space: pre-wrap; overflow-wrap: anywhere; background: var(--tint); border-radius: 12px; }
 .belege-blatt a.knopf { display: block; min-height: 44px; line-height: 44px; padding-block: 0; box-sizing: border-box; text-align: center; text-decoration: none; }
 .stand-fuss details.mehr > summary { width: 44px; height: 44px; background: transparent; border: 0; color: var(--mu); }
+.punkt-fuss { margin: 0; padding-top: 0; border-top: 0; justify-content: space-between; }
+.punkt-fuss > details.mehr { margin-left: auto; }
+.punkt-fuss details.mehr > summary { width: 44px; height: 44px; background: transparent; border: 0; color: var(--mu); }
+.punkt-fassungen { margin: 0 0 6px; }
 .menue-info { margin: 6px 12px; }
 
 /* Frage „Dieselbe Person?“ im geöffneten Eintrag (#547) */

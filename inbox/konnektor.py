@@ -813,7 +813,7 @@ def vorgang_zusammenlegen_vorschlagen(speicher: Speicher, e: dict, sprache: str)
 
 
 def akte_schreiben(speicher: Speicher, e: dict, sprache: str) -> tuple[str, dict]:
-    a = speicher.akte_schreiben(e["art"], e["gegenstand"], e["text"], e["belege"], hinweis=e.get("hinweis"))
+    a = speicher.akte_schreiben(e["art"], e["gegenstand"], e["text"], e["belege"], hinweis=e.get("hinweis"), saetze=e.get("saetze"))
     schluessel = "konnektor.akte.vorschlag_" + a["vorschlag"] if a.get("vorschlag") else "konnektor.akte.geschrieben"
     return (texte.text(sprache, schluessel, fassung=a["fassung"], art=a["art"], nummer=a["gegenstand"]),
             {"nachrichten": a["belege"], "personen": [a["gegenstand"]] if a["art"] == "person" else []})
@@ -940,7 +940,8 @@ _ALLE = {
     "vorgang_erledigt_fragen": Werkzeug("konnektor.werkzeug.vorgang_erledigt_fragen", _schema({
         "vorgang": _NUMMER, "grund": _TEXT, "belege": _BELEGE}, ("vorgang", "grund", "belege")), vorgang_erledigt_fragen),
     "akte_schreiben": Werkzeug("konnektor.werkzeug.akte_schreiben", _schema({
-        "art": _AKTE_ART, "gegenstand": _NUMMER, "text": _TEXT, "belege": _BELEGE_ODER_HINWEIS, "hinweis": _NUMMER},
+        "art": _AKTE_ART, "gegenstand": _NUMMER, "text": _TEXT, "belege": _BELEGE_ODER_HINWEIS, "hinweis": _NUMMER,
+         "saetze": {"type": "object", "additionalProperties": {"type": "string"}}},
         ("art", "gegenstand", "text", "belege")), akte_schreiben),
     "vorgang_punkte_lesen": Werkzeug("konnektor.werkzeug.vorgang_punkte_lesen", _schema({"vorgang": _NUMMER}, ("vorgang",)), vorgang_punkte_lesen),
     "vorgang_punkt_schreiben": Werkzeug("konnektor.werkzeug.vorgang_punkt_schreiben", _schema({

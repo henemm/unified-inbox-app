@@ -17,6 +17,12 @@ def vorgang(monat):
     return speicher, v, n, erste, zweite
 
 
+async def menue(z, schluessel, **teile):
+    """Öffnet das ⋯ der Zeile und tippt den Eintrag (#573)."""
+    await z.locator("details.mehr > summary").click()
+    await z.locator("details.mehr button", has_text=t(schluessel).split("{n}")[0].strip()).first.click()
+
+
 def zeile(s, abschnitt, punkt):
     return s.locator(f'[data-abschnitt="{abschnitt}"] li[data-punkt="{punkt}"]')
 
@@ -33,14 +39,22 @@ async def test_vereinbart_und_offen_stehen_mit_beleg_und_frist_am_vorgang(dienst
         text = await z.inner_text()
         assert "Angebot über 4.200 € angenommen" in text and "<script>" in text and await s.evaluate("() => window.boese === undefined")
         assert t("web.vorgaenge.zugesagt_bis").split("{")[0].strip() in text and "5" in text  # „zugesagt bis … 5.3.“
-        assert t("web.vorgaenge.beleg") in text
-        href = await z.locator("a.beleg").first.get_attribute("href")
-        assert href.startswith("#/unterhaltung/") and href.endswith(f"/nachricht/{n[0]}")
-        assert "Rückmeldung zum Termin fehlt." in await zeile(s, "offen", zweite).inner_text()
-        assert await z.get_by_role("button", name=t("web.akte.stimmt_nicht")).count() == 1
-        assert await s.evaluate("() => document.documentElement.scrollWidth <= innerWidth")
+        # Umbau Schritt 9 (#573): „1 Beleg“ und ⋯ statt „Beleg“-Link und offener Knöpfe
+        assert t("web.vorgaenge.belege_eins") in text and await z.locator("a.beleg").count() == 0
+        assert "⋯" in await z.locator(".punkt-fuss").inner_text()
+        for offen in ("web.akte.aendern", "web.akte.stimmt_nicht"):
+            assert await z.get_by_role("button", name=t(offen), exact=True).count() == 0, "kein offener Knopf mehr"
         if os.environ.get("VORGAENGE_BILDER") and browser == BROWSER[0]:
             await s.screenshot(path=os.path.join(os.environ["VORGAENGE_BILDER"], f"vorgang-punkte-{groesse['width']}.png"), full_page=True)
+        await z.locator("button.stand-belege").click()
+        blatt = s.locator("dialog.belege-blatt[open]")
+        await blatt.wait_for()
+        assert await blatt.locator("li.beleg-zeile").count() == 1 and await blatt.locator(f'li[data-nachricht="{n[0]}"]').count() == 1
+        await s.keyboard.press("Escape")
+        assert "Rückmeldung zum Termin fehlt." in await zeile(s, "offen", zweite).inner_text()
+        await z.locator("details.mehr > summary").click()
+        assert await z.locator("details.mehr button").all_inner_texts() == [t("web.akte.aendern"), t("web.akte.stimmt_nicht")]
+        assert await s.evaluate("() => document.documentElement.scrollWidth <= innerWidth")
 
 
 @pytest.mark.parametrize("browser", BROWSER)
@@ -58,13 +72,16 @@ async def test_aendern_ist_neue_fassung_des_betreibers_und_claude_ueberschreibt_
     async with seite(dienst, browser, RECHNER, angemeldet=True, pfad=f"/#/vorgaenge/{v}") as s:
         z = zeile(s, "offen", zweite)
         await z.wait_for()
-        await z.get_by_role("button", name=t("web.akte.aendern")).click()
+        await menue(z, "web.akte.aendern")
         await z.locator("textarea").fill("Rückmeldung zum Termin steht aus (Anruf am Montag).")
         await z.get_by_role("button", name=t("web.akte.speichern")).click()
         await z.locator(".marke", has_text=t("web.akte.deine_fassung")).wait_for()
         assert "Anruf am Montag" in await z.inner_text()
-        assert await z.get_by_role("button", name=t("web.akte.stimmt_nicht")).count() == 0  # seine Fassung
-        assert "Fassung 1" in await z.locator("details").inner_text() or await z.locator("details summary").count() == 1
+        await z.locator("details.mehr > summary").click()
+        assert await z.locator("details.mehr button", has_text=t("web.akte.stimmt_nicht")).count() == 0  # seine Fassung
+        await z.locator("details.mehr > summary").click()
+        await menue(z, "web.akte.fruehere", n=1)
+        assert "Fassung 1" in await z.locator(".punkt-fassungen").inner_text()
         with pytest.raises(Exception) as f:
             speicher.punkt_schreiben(v, "offen", "Etwas anderes.", [n[1]], punkt=zweite)
         assert f.value.code == "punkt_betreiber"
@@ -77,7 +94,7 @@ async def test_abbrechen_aendert_nichts(dienst, vorgang, browser):
     async with seite(dienst, browser, RECHNER, angemeldet=True, pfad=f"/#/vorgaenge/{v}") as s:
         z = zeile(s, "offen", zweite)
         await z.wait_for()
-        await z.get_by_role("button", name=t("web.akte.aendern")).click()
+        await menue(z, "web.akte.aendern")
         await z.locator("textarea").fill("Verworfen.")
         await z.get_by_role("button", name=t("web.akte.abbrechen")).click()
         assert "Rückmeldung zum Termin fehlt." in await z.inner_text() and await z.locator("textarea").count() == 0
@@ -92,12 +109,13 @@ async def test_stimmt_nicht_entfernt_den_punkt_oder_stellt_die_vorige_fassung_he
         z = zeile(s, "offen", zweite)
         await z.wait_for()
         assert "Rückmeldung kommt Montag." in await z.inner_text()
-        assert await z.locator("details").count() == 1  # frühere Fassung ist lesbar
-        await z.get_by_role("button", name=t("web.akte.stimmt_nicht")).click()
+        await menue(z, "web.akte.fruehere", n=1)
+        assert "Rückmeldung zum Termin fehlt." in await z.locator(".punkt-fassungen").inner_text()  # frühere Fassung ist lesbar
+        await menue(z, "web.akte.stimmt_nicht_zurueck", n=1)
         await z.locator(".punkt-text", has_text="Rückmeldung zum Termin fehlt.").wait_for()
         assert "Montag" not in await z.locator(".punkt-text").inner_text()
         # die erste Fassung hat nichts davor: „Stimmt nicht“ entfernt den Punkt
-        await zeile(s, "vereinbart", erste).get_by_role("button", name=t("web.akte.stimmt_nicht")).click()
+        await menue(zeile(s, "vereinbart", erste), "web.akte.stimmt_nicht")
         await s.locator('[data-abschnitt="vereinbart"]').wait_for(state="detached")
         assert await s.locator('[data-abschnitt="offen"]').count() == 1
     assert [p["punkt"] for p in speicher.vorgang_punkte(v)] == [zweite]
