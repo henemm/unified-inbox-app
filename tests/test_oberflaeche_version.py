@@ -241,12 +241,23 @@ async def test_unsichtbar_keine_suche(dienst, browser):
         assert await s.evaluate("() => window.__updates") == 0
 
 
+# Für die Fehlermeldung: jede Prüfung beim Worker mit ihrem Ergebnis und der Stand der Registrierung danach (#494).
+UPDATE_SPUR = """(() => { window.__spur = []; const o = ServiceWorkerRegistration.prototype.update;
+  const log = (r, was) => window.__spur.push(`${performance.now().toFixed(0)} ${was} i=${r.installing?.state} w=${r.waiting?.state}`);
+  ServiceWorkerRegistration.prototype.update = function () { log(this, 'update');
+    return o.call(this).then((x) => { log(this, 'ok'); return x; }, (e) => { log(this, `fehler ${e}`); throw e; }); }; })()"""
+PRUEF_STAND = """() => navigator.serviceWorker.getRegistration().then((r) => ({ spur: window.__spur,
+  satz: document.querySelector('.version-satz')?.innerText, gesteuert: !!navigator.serviceWorker.controller,
+  i: r?.installing?.state, w: r?.waiting?.state, a: r?.active?.state }))"""
+
+
 @pytest.mark.parametrize("browser", BROWSER)
 async def test_rueckfall_neuladen_ohne_controllerchange(instanz, dienst, browser):
     async with seite(dienst, browser, HANDY, angemeldet=True) as s:
         # der Wechsel kommt nie: der Auftrag zur Übernahme erreicht den wartenden Worker nicht
         await s.add_init_script("""(() => { const o = ServiceWorker.prototype.postMessage;
           ServiceWorker.prototype.postMessage = function (m, ...r) { if (m && m.art === 'uebernehmen') return; return o.call(this, m, ...r); }; })()""")
+        await s.add_init_script(UPDATE_SPUR)
         await bereit(s)
         await s.goto(dienst[0] + "/?neu")  # eine Navigation: nun steuert der Worker die Seite
         await bereit(s)
@@ -255,7 +266,10 @@ async def test_rueckfall_neuladen_ohne_controllerchange(instanz, dienst, browser
         huelle_aendern(instanz)
         await instanz.neu_starten()
         await s.get_by_role("button", name=t("web.version.pruefen")).dispatch_event("click", timeout=15000)
-        await s.get_by_role("status").filter(has_text=NEU).wait_for(timeout=15000)
+        try:
+            await s.get_by_role("status").filter(has_text=NEU).wait_for(timeout=15000)
+        except Exception as f:  # selten nur in der CI und nicht nachstellbar (#494): festhalten, was die Seite sah
+            raise AssertionError(f"keine neue Version gemeldet: {await s.evaluate(PRUEF_STAND)}; Seite meldete: {s.diagnose[-20:]}") from f
         ladungen = []
         s.on("load", lambda *_: ladungen.append(time.monotonic()))
         beginn = time.monotonic()
