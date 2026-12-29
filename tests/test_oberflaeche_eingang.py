@@ -42,7 +42,7 @@ def von(u) -> tuple:
 
 def name(u) -> str:
     b = next(b for b in u["beteiligte"] if not b["eigen"])
-    return (b["person"] or {}).get("name") or b["name"] or b["wert"]
+    return (b["person"] or {}).get("rufname") or (b["person"] or {}).get("name") or b["name"] or b["wert"]  # #534: Vorname, wo du duzt
 
 
 async def hrefs(s, sel: str) -> list[str]:

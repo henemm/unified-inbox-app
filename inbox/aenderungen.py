@@ -23,6 +23,15 @@ HUELLE_PFADE = ("inbox/oberflaeche/", "inbox/seiten.py")
 DATEI = "inbox/aenderungen.py"
 
 EINTRAEGE = (
+    {"nr": 20, "datum": "2026-12-29",
+     "de": {"satz": "Wen du duzt, steht mit Vornamen da.",
+            "punkte": ["Titel wie „Dr.“ fallen weg; wen du siezt oder noch nie angeschrieben hast, steht mit vollem Namen da.",
+                       "Gleiche Vornamen in einer Ansicht tragen den Anfangsbuchstaben des Nachnamens: „Ida S.“ und „Ida B.“.",
+                       "In People bleibt der volle Name; deine eigenen Karten heißen „Du“."]},
+     "en": {"satz": "People you address informally now appear by first name.",
+            "punkte": ["Titles such as “Dr.” are dropped; people you address formally or have never written to keep their full name.",
+                       "Equal first names in one view get the initial of the last name: “Ida S.” and “Ida B.”.",
+                       "People keeps the full name; your own cards are called “You”."]}},
     {"nr": 19, "datum": "2026-12-29",
      "de": {"satz": "Die Seite „People“ lässt sich am Handy nicht mehr zur Seite schieben.",
             "punkte": ["Lange E-Mail-Adressen brechen in den Karten um, statt die Seite breiter zu machen."]},

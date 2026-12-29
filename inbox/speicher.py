@@ -3710,7 +3710,7 @@ class Speicher:
         person = None
         if z["person_id"] is not None:
             b = self.db.execute("SELECT id, name FROM personen WHERE id = ?", (self._person_bleibend(z["person_id"]),)).fetchone()
-            person = b and {"id": b["id"], "name": b["name"]}
+            person = b and {"id": b["id"], "name": b["name"], "rufname": self._rufname(b["id"], b["name"])}
         return {"extrakt": z["extrakt_id"], "nachricht": z["nachricht_id"], "unterhaltung": z["unterhaltung_id"], "zeit": z["zeit"],
                 "richtung": z["richtung"], "automatisch": bool(z["automatisch"]), "kanal": z["kanal"], "konto": z["konto"],
                 "von": self._kennung_aus(z, "von_"), "text": z["text"], "person": person, "wer": z["extrakt_wer"], "am": z["extrakt_am"],
