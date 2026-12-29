@@ -50,7 +50,8 @@ Die Seite „Heute“ (Today) gibt es nicht mehr; `#/heute` führt in die Inbox 
 ### Personen
 
 - Liste mit Suche; Sortierung nach letztem Kontakt.
-- Offene Vorschläge zum Zusammenführen oben, mit „Nein“ und „{n} Adressen zusammenführen“; jede Karte nennt den Grund („Warum: …“) und verlinkt beide Namen (#88). Jede Adresse hat ein Häkchen, Sammeladressen einer Firma sind nicht angehakt; nicht angehakte Adressen bleiben ein eigener Kontakt und werden mit der Person nicht wieder vorgeschlagen (#415).
+- Aufbau nach Entwurf A (#636, Wahl des Betreibers am 29.12.2026): unter der Suche eine Zeile „Zuordnungen prüfen“ (Unterzeile „{n} offene Fragen · {m} von Claude zusammengeführt“, Teile mit 0 entfallen; grüne Zahl nur für offene Fragen), dann sofort die Personen, ohne Überschrift. Die Zeile entfällt, wenn es keine offene Frage, keine Zusammenführung der letzten 14 Tage und kein „verschieden“ gibt; während einer Suche bleibt sie verborgen. Sie führt in die eigene Ansicht „Zuordnungen“ (`#/personen/zuordnungen`, „‹ People“ zurück, Satz unter dem Titel), dort stehen die offenen Fragen, „Zusammengeführt · letzte 14 Tage“ und „Von Claude als verschieden eingestuft“ wie bisher; ohne Inhalt „Nichts zu prüfen.“ Eine von dort geöffnete Person führt mit „‹ Zuordnungen“ zurück. Eine spätere Ansicht „Firmen“ (#639) kann als weitere Zeile oder als Umschalter über der Liste dazukommen.
+- Offene Vorschläge zum Zusammenführen (in „Zuordnungen“), mit „Nein“ und „{n} Adressen zusammenführen“; jede Karte nennt den Grund („Warum: …“) und verlinkt beide Namen (#88). Jede Adresse hat ein Häkchen, Sammeladressen einer Firma sind nicht angehakt; nicht angehakte Adressen bleiben ein eigener Kontakt und werden mit der Person nicht wieder vorgeschlagen (#415).
 
 ### Person
 

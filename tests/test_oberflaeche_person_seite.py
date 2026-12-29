@@ -159,7 +159,7 @@ async def test_vorschlag_zeigt_grund_und_namen_als_link(dienst, monat, browser):
         speicher.vorschlag_beurteilen(v["id"], "zweifel", "Es fehlt ein Beleg.", [])
     vorschlaege = speicher.vorschlaege()
     assert vorschlaege
-    async with seite(dienst, browser, RECHNER, angemeldet=True, pfad="/#/personen") as s:
+    async with seite(dienst, browser, RECHNER, angemeldet=True, pfad="/#/personen/zuordnungen") as s:
         await s.wait_for_selector(".vorschlaege .karte")
         karte = s.locator(".vorschlaege .karte").first
         assert (await karte.inner_text()).count(t("web.personen.warum").split("{")[0].strip()) >= 1

@@ -26,6 +26,7 @@ def monat(speicher):
 
 
 ZEILEN = "ul.personenliste > li"
+ZUORDNUNGEN = "/#/personen/zuordnungen"  # #636: Fragen, Zusammengeführtes und „verschieden“ in eigener Ansicht
 
 
 def paare(speicher) -> int:
@@ -45,8 +46,7 @@ async def test_liste_vorschlag_und_suche(dienst, monat, browser):
         await personen(s)
         assert [await z.locator("b").inner_text() for z in await s.locator(ZEILEN).all()] == erwartet
         offen = paare(speicher)
-        assert offen >= 1 and await s.locator(".vorschlaege .karte").count() == offen
-        assert texte.text("de", "web.personen.vorschlaege", n=offen) in await s.locator(".vorschlaege h2").first.inner_text()
+        assert offen >= 1 and await s.locator(".karte").count() == 0  # #636: keine Fragekarte mehr auf People
         await s.get_by_placeholder(t("web.personen.suchen")).fill("falkner-gibt-es-nicht")
         await s.wait_for_selector(".leer:not([hidden])")
         await s.get_by_placeholder(t("web.personen.suchen")).fill("albrecht")
@@ -59,7 +59,7 @@ async def test_liste_vorschlag_und_suche(dienst, monat, browser):
 async def test_vorschlag_entscheiden(dienst, monat, browser, entscheidung, stand):
     speicher, _ = monat
     vorher, offen = len(speicher.personen_liste()), paare(speicher)
-    async with seite(dienst, browser, angemeldet=True, pfad="/#/personen") as s:
+    async with seite(dienst, browser, angemeldet=True, pfad=ZUORDNUNGEN) as s:
         await personen(s)
         knopf = s.locator(".vorschlaege .knopf.haupt") if entscheidung == "ja" else s.get_by_role("button", name=t("web.personen.nein"))
         await knopf.first.click()  # „Ja“ heißt seit #415 „N Adressen zusammenführen“
@@ -141,7 +141,7 @@ async def test_text_aus_namen_bleibt_text(dienst, monat, browser):
         assert "<b>fett</b>" in await s.locator("main").inner_text()
 
 
-SEITEN = ("/#/personen", "/#/personen/{id}")
+SEITEN = ("/#/personen", ZUORDNUNGEN, "/#/personen/{id}")
 
 
 @pytest.mark.parametrize("browser", BROWSER)
@@ -195,12 +195,11 @@ async def test_vom_dienst_zusammengefuehrt_liste_und_kasten(dienst, monat, brows
     speicher, _ = monat
     assert speicher.sichere_zusammenfuehren() == {"zusammengefuehrt": 1}  # Mehmet Yilmaz: die Signatur nennt die Nummer
     (z,) = speicher.zusammenfuehrungen()
-    async with seite(dienst, browser, angemeldet=True, pfad="/#/personen") as s:
+    async with seite(dienst, browser, angemeldet=True, pfad=ZUORDNUNGEN) as s:
         liste = s.locator("section.zusammengefuehrt")
         await liste.get_by_role("heading", name=texte.text("de", "web.personen.zusammengefuehrt", n=1)).wait_for()
         zeile = liste.get_by_role("link", name="Mehmet Yilmaz")
         await zeile.get_by_text(t("web.personen.feste_regel")).wait_for()
-        assert await s.get_by_role("heading", name=t("web.personen.alle")).count() == 1
         await zeile.click()
         await s.get_by_role("heading", level=1, name="Mehmet Yilmaz").wait_for()
         kasten = s.locator(".zusammen")
@@ -251,7 +250,7 @@ async def test_zweifel_karte_zeigt_claudes_grund_und_belege(dienst, monat, brows
     speicher, _ = monat
     mehmet = next(v for v in speicher.vorschlaege(nur_beurteilte=True) if v["belege"])
     speicher.vorschlag_beurteilen(mehmet["id"], "zweifel", "Gleicher Name, aber nichts Hartes.", mehmet["belege"])
-    async with seite(dienst, browser, angemeldet=True, pfad="/#/personen") as s:
+    async with seite(dienst, browser, angemeldet=True, pfad=ZUORDNUNGEN) as s:
         await s.wait_for_selector(".vorschlaege .karte")
         karte = s.locator(".vorschlaege .karte", has_text="Gleicher Name, aber nichts Hartes.")
         await karte.get_by_text(texte.text("de", "web.personen.unsicher", grund="Gleicher Name, aber nichts Hartes.")).wait_for()
@@ -267,7 +266,7 @@ async def test_verschieden_liste_zugeklappt_und_doch_dieselbe(dienst, monat, bro
     ida = next(v for v in speicher.vorschlaege(nur_beurteilte=True) if {p["name"] for p in v["personen"]} == {"Ida Sommer", "Wolfgang Sommer"})
     speicher.vorschlag_beurteilen(ida["id"], "verschieden", "Zwei Menschen, nur der Familienname gleicht sich.", [])
     assert speicher.vorschlaege(stand="verschieden")
-    async with seite(dienst, browser, angemeldet=True, pfad="/#/personen") as s:
+    async with seite(dienst, browser, angemeldet=True, pfad=ZUORDNUNGEN) as s:
         # Spur für den seltenen Ausfall (#611): Schlägt ein Schritt fehl, zeigt der Fehler Zustand, Änderungen und Antworten der Seite.
         await s.evaluate("""() => {
             const z0 = performance.now(); window.__spur = [];
@@ -318,7 +317,7 @@ BREITE = """() => ({fenster: innerWidth, dokument: document.documentElement.scro
     && !e.closest('[hidden]')).slice(0, 5).map((e) => e.tagName + '.' + e.className)})"""
 
 
-@pytest.mark.parametrize("pfad", ["/#/personen", "/#/", "/#/personen/{ida}"])
+@pytest.mark.parametrize("pfad", [ZUORDNUNGEN, "/#/", "/#/personen/{ida}"])
 async def test_seite_wird_am_handy_nie_breiter_als_das_fenster(dienst, monat, pfad):  # #586
     """Lange Adressen in den Vorschlägen dürfen die Seite nicht verbreitern (sonst lässt sie sich seitlich verschieben)."""
     speicher, nummern = monat
@@ -326,8 +325,8 @@ async def test_seite_wird_am_handy_nie_breiter_als_das_fenster(dienst, monat, pf
         speicher.kennung_zuordnen(nummern["personen"][name], {"art": "mail", "wert": name.split()[0].lower() + "." + LANG})
     pfad = pfad.format(ida=nummern["personen"]["Ida Sommer"])
     async with seite(dienst, "chromium", HANDY, angemeldet=True, pfad=pfad) as s:
-        await s.wait_for_selector("ul.eingang, ul.personenliste, [data-abschnitt=unterhaltungen]")
-        if pfad.endswith("/personen"):
+        await s.wait_for_selector("ul.eingang, ul.personenliste, .vorschlaege .karte, [data-abschnitt=unterhaltungen]")
+        if pfad == ZUORDNUNGEN:
             await s.wait_for_selector(".vorschlaege .karte")
         m = await s.evaluate(BREITE)
         assert m["dokument"] <= m["fenster"] and m["koerper"] <= m["fenster"] and not m["zu_breit"], m
@@ -351,7 +350,7 @@ async def test_gleicher_name_einmal_und_ein_beleg_je_unterhaltung_und_tag(dienst
     b2 = _niko(speicher, "niko.berger@mailpost.example", "Weitergeleitet: Entwürfe", "niko-privat", tag + "T10:41:00+01:00", ausgehend=True)
     (v,) = [v for v in speicher.vorschlaege(fuer_claude=True) if v["personen"][0]["name"] == "Niko Berger"]
     speicher.vorschlag_beurteilen(v["id"], "zweifel", "Gleicher Name, aber nichts Hartes.", [a, b1, b2])
-    async with seite(dienst, browser, angemeldet=True, pfad="/#/personen") as s:
+    async with seite(dienst, browser, angemeldet=True, pfad=ZUORDNUNGEN) as s:
         karte = s.locator(".vorschlaege .karte", has_text="Gleicher Name, aber nichts Hartes.")
         await karte.wait_for()
         titel = karte.locator("b").first
@@ -373,7 +372,7 @@ async def test_adressen_einzeln_waehlen_sammeladresse_bleibt_eigen(dienst, monat
     speicher.personen_zusammenfuehren(von[support], von[portal])
     (v,) = [v for v in speicher.vorschlaege(fuer_claude=True) if {p["id"] for p in v["personen"]} == {von[persoenlich], von[support]}]
     speicher.vorschlag_beurteilen(v["id"], "zweifel", "Gleicher Name, aber support@ ist eine Sammeladresse.", [])
-    async with seite(dienst, browser, angemeldet=True, pfad="/#/personen") as s:
+    async with seite(dienst, browser, angemeldet=True, pfad=ZUORDNUNGEN) as s:
         karte = s.locator(".vorschlaege .karte", has_text="support@ ist eine Sammeladresse")
         await karte.wait_for()
         assert await karte.get_by_text(texte.text("de", "web.personen.adressen_von", name="Niko Berger")).count() == 1
@@ -394,3 +393,81 @@ async def test_adressen_einzeln_waehlen_sammeladresse_bleibt_eigen(dienst, monat
     assert sorted(k["wert"] for k in niko["kennungen"]) == sorted([persoenlich, portal])
     eigen = next(p for p in speicher.personen() if any(k["wert"] == support for k in p["kennungen"]))
     assert eigen["id"] != niko["id"] and not [v for v in speicher.vorschlaege() if {p["id"] for p in v["personen"]} == {niko["id"], eigen["id"]}]
+
+
+@pytest.mark.parametrize("browser", BROWSER)
+async def test_people_zuerst_zuordnungen_in_eigener_ansicht(dienst, monat, browser):  # #636, Entwurf A
+    """People zeigt unter der Suche nur eine Zeile „Zuordnungen prüfen“ und sofort die Personen; die Zeile führt in die
+    Ansicht „Zuordnungen“ mit Fragen und Zusammengeführtem, und von dort geht es mit ‹ People zurück."""
+    speicher, _ = monat
+    assert speicher.sichere_zusammenfuehren() == {"zusammengefuehrt": 1}  # Mehmet Yilmaz, nach fester Regel (nicht „von Claude“)
+    offen = paare(speicher)
+    async with seite(dienst, browser, HANDY, angemeldet=True, pfad="/#/personen") as s:
+        await personen(s)
+        zeile = s.get_by_role("link", name=t("web.personen.zuordnungen"))
+        await zeile.wait_for()
+        text = await zeile.inner_text()
+        frage = t("web.personen.offene_fragen_eins") if offen == 1 else texte.text("de", "web.personen.offene_fragen_mehr", n=offen)
+        assert frage in text and str(offen) in await zeile.locator("b.zahl").inner_text()
+        assert "von Claude" not in text  # die eine Zusammenführung kam nach fester Regel
+        # Reihenfolge: Suche, Zeile, Personen; keine Karten, kein Abschnitt und keine Überschrift „Alle“ mehr
+        folge = await s.evaluate("""() => [...document.querySelector('.personen-seite').children].filter((e) => !e.hidden)
+            .map((e) => e.id || e.className || e.tagName)""")
+        assert folge.index("personen-suche") < folge.index("zuordnungen-zeile") < folge.index("personenliste"), folge
+        assert await s.locator(".personen-seite h2:visible, .karte:visible, section:visible").count() == 0
+        oben = await s.locator(ZEILEN).first.bounding_box()
+        assert oben["y"] + oben["height"] < HANDY["height"] - 100  # die erste Person steht auf dem ersten Bildschirm
+        await zeile.click()
+        await s.get_by_role("heading", level=1, name=t("web.personen.zuordnungen_titel")).wait_for()
+        assert s.url.endswith("#/personen/zuordnungen")
+        await s.get_by_text(t("web.personen.zuordnungen_satz")).wait_for()
+        assert await s.locator(".vorschlaege .karte").count() == offen
+        await s.locator("section.zusammengefuehrt").get_by_role("link", name="Mehmet Yilmaz").wait_for()
+        assert await s.locator("#personen-suche").count() == 0 and await s.locator(ZEILEN + ":visible").count() == 1  # nur Zusammengeführtes
+        # Eine Person aus den Zuordnungen öffnen und wieder zurück in die Zuordnungen
+        await s.locator("section.zusammengefuehrt").get_by_role("link", name="Mehmet Yilmaz").click()
+        await s.get_by_role("heading", level=1, name="Mehmet Yilmaz").wait_for()
+        zurueck = s.locator("a.zurueck").first
+        assert await zurueck.get_attribute("href") == "#/personen/zuordnungen"
+        assert t("web.personen.zuordnungen_titel") in await zurueck.inner_text()
+        await zurueck.click()
+        await s.get_by_role("heading", level=1, name=t("web.personen.zuordnungen_titel")).wait_for()
+        zurueck = s.get_by_role("link", name="‹ " + t("web.nav.personen"))
+        assert await zurueck.get_attribute("href") == "#/personen"
+        await zurueck.click()
+        await personen(s)
+        await s.get_by_role("link", name=t("web.personen.zuordnungen")).wait_for()
+
+
+def _alle_fragen_verwerfen(speicher):
+    while offen := speicher.vorschlaege():  # „Nein“ gilt je Paar: weitere Gründe desselben Paars sind danach mit entschieden
+        speicher.vorschlag_entscheiden(offen[0]["id"], annehmen=False)
+    assert not speicher.vorschlaege(nur_beurteilte=True)
+
+
+async def test_zeile_zuordnungen_ohne_fragen_ohne_zahl_mit_claude(dienst, monat):  # #636
+    """Ohne offene Fragen trägt die Zeile keine grüne Zahl; Claudes Zusammenführungen stehen als Zahl in der Unterzeile."""
+    speicher, _ = monat
+    _alle_fragen_verwerfen(speicher)
+    for n, name in enumerate(("Anna Brandt", "Benedikt Ohm")):
+        a = speicher.person_anlegen({"name": name, "kennungen": [{"art": "mail", "wert": f"p{n}@post.example"}]})["id"]
+        b = speicher.person_anlegen({"name": name, "kennungen": [{"art": "telefon", "wert": f"+4917139203{n:02d}"}]})["id"]
+        with speicher._schreiben():
+            speicher._zusammenfuehren(speicher._person_zeile(a), speicher._person_zeile(b), "claude", text="Gleicher Name.")
+    async with seite(dienst, "chromium", HANDY, angemeldet=True, pfad="/#/personen") as s:
+        zeile = s.get_by_role("link", name=t("web.personen.zuordnungen"))
+        await zeile.get_by_text(texte.text("de", "web.personen.von_claude_zusammen", n=2)).wait_for()
+        assert await zeile.locator("b.zahl").count() == 0
+        assert t("web.personen.offene_fragen_eins") not in await zeile.inner_text()
+
+
+async def test_ohne_zuordnungen_keine_zeile_und_leere_ansicht(dienst, monat):  # #636
+    speicher, _ = monat
+    _alle_fragen_verwerfen(speicher)
+    assert not speicher.zusammenfuehrungen() and not speicher.vorschlaege(stand="verschieden")
+    async with seite(dienst, "chromium", HANDY, angemeldet=True, pfad="/#/personen") as s:
+        await personen(s)
+        await s.wait_for_timeout(300)
+        assert await s.locator(".zuordnungen-zeile:visible").count() == 0
+        await s.evaluate("() => { location.hash = '#/personen/zuordnungen'; }")
+        await s.get_by_text(t("web.personen.zuordnungen_leer")).wait_for()
