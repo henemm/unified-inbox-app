@@ -23,6 +23,13 @@ HUELLE_PFADE = ("inbox/oberflaeche/", "inbox/seiten.py")
 DATEI = "inbox/aenderungen.py"
 
 EINTRAEGE = (
+    {"nr": 29, "datum": "2026-12-29",
+     "de": {"satz": "Der grüne Punkt in der Inbox verschwindet, sobald du die Unterhaltung geöffnet hast.",
+            "punkte": ["Er zeigt, dass seit deinem letzten Blick etwas Neues eingegangen ist.",
+                       "Das merkt sich nur die Inbox; an E-Mail, WhatsApp und den anderen Quellen wird nichts als gelesen markiert."]},
+     "en": {"satz": "The green dot in the inbox disappears once you have opened the conversation.",
+            "punkte": ["It shows that something new arrived since you last looked.",
+                       "Only the inbox remembers this; nothing is marked as read in email, WhatsApp or the other sources."]}},
     {"nr": 28, "datum": "2026-12-29",
      "de": {"satz": "Beim Vorschlag „Dieselbe Person?“ wählst du die Adressen einzeln.",
             "punkte": ["Jede Adresse hat ein Häkchen; Sammeladressen einer Firma wie support@ sind nicht angehakt.",
