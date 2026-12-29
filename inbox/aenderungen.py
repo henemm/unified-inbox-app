@@ -23,6 +23,22 @@ HUELLE_PFADE = ("inbox/oberflaeche/", "inbox/seiten.py")
 DATEI = "inbox/aenderungen.py"
 
 EINTRAEGE = (
+    {"nr": 51, "datum": "2026-12-29",
+     "de": {"satz": "Der Hinweis an Claude auf der Seite einer Person ist jetzt ein kleiner Chat.",
+            "punkte": ["Claude legt gleich los, antwortet kurz und fragt nach, wenn etwas unklar ist; du antwortest im selben Feld.",
+                       "Was Claude eintragen will, ist erst ein Vorschlag: „Übernehmen“ trägt es ein, „Verwerfen“ lässt alles, wie es ist, „Rückgängig“ holt den Stand davor zurück.",
+                       "Den Chat dazu findest du unter „Verlauf“."]},
+     "en": {"satz": "The note to Claude on a person's page is now a small chat.",
+            "punkte": ["Claude starts right away, replies briefly and asks when something is unclear; you reply in the same field.",
+                       "What Claude wants to enter is only a suggestion at first: “Accept” enters it, “Discard” leaves everything as it is, “Undo” restores what was there before.",
+                       "You find the chat under “History”."]}},
+    {"nr": 50, "datum": "2026-12-29",
+     "de": {"satz": "An der Person steht jetzt, wer die LinkedIn-Verbindung angefragt hat.",
+            "punkte": ["Neben „Verbunden seit …“ steht zum Beispiel „Anfrage kam von dir“, mit Datum.",
+                       "Die Notiz der Anfrage steht unter „Woher du sie kennst“. Gemerktes bleibt, auch wenn LinkedIn die Einladung nach einem halben Jahr löscht."]},
+     "en": {"satz": "A person's page now shows who sent the LinkedIn connection request.",
+            "punkte": ["Next to “Connected since …” it says, for example, “You sent the request”, with the date.",
+                       "The note on the request appears under “How you know them”. What was saved stays, even after LinkedIn deletes the invitation after half a year."]}},
     {"nr": 49, "datum": "2026-12-29",
      "de": {"satz": "Auf der Seite einer Firma steht jetzt „✦ Was gerade läuft“.",
             "punkte": ["Claude fasst zusammen, was mit der Firma offen ist; jeder Punkt verweist auf die Nachricht, auf die er sich stützt.",

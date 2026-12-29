@@ -1016,7 +1016,16 @@ SCHEMA = (
         frage_id INTEGER NOT NULL REFERENCES firma_fragen(id) ON DELETE CASCADE,
         nachricht_id INTEGER NOT NULL REFERENCES nachrichten(id) ON DELETE CASCADE, PRIMARY KEY (frage_id, nachricht_id)) WITHOUT ROWID;
     """,
-    # Stufe 67 (#678): Claudes kurze Antwort auf einen Hinweis des Betreibers (was er getan hat, warum nicht, oder eine Rückfrage), damit
+    # Stufe 67 (#687): Wer eine LinkedIn-Verbindung angefragt hat. Eine Zeile je Profil des Gegenübers: `richtung` ich (ich habe angefragt)
+    # oder person, `gesendet_am` Tag (JJJJ-MM-TT) oder leer, `notiz` der Text der Anfrage. LinkedIn hält Einladungen nur rund sechs
+    # Monate; was hier steht, bleibt auch, wenn es dort verschwindet (nie löschen, nie überschreiben).
+    """
+    CREATE TABLE linkedin_einladungen (
+        konto_id INTEGER NOT NULL REFERENCES konten(id) ON DELETE CASCADE, profil TEXT NOT NULL,
+        richtung TEXT NOT NULL CHECK (richtung IN ('ich', 'person')), gesendet_am TEXT NOT NULL DEFAULT '', notiz TEXT NOT NULL DEFAULT '',
+        PRIMARY KEY (konto_id, profil)) WITHOUT ROWID;
+    """,
+    # Stufe 68 (#678): Claudes kurze Antwort auf einen Hinweis des Betreibers (was er getan hat, warum nicht, oder eine Rückfrage), damit
     # aus den Hinweisen zu einer Person ein kleiner Verlauf wird. Was Claude daraufhin schreiben will, liegt als `vorschlag` bereit (Liste
     # {art, text, belege, saetze}); erst der Betreiber übernimmt (`entscheidung` uebernommen, was dabei entstand in `uebernommen`) oder verwirft.
     """
@@ -1335,7 +1344,7 @@ class Speicher:
         self._zuordnung = len(SCHEMA) >= 53  # ohne Stufe 53 (nur in Tests mit verkürztem Schema) keine Zuordnung zu Vorgängen (#418)
         self._punkte = len(SCHEMA) >= 54  # ohne Stufe 54 (nur in Tests mit verkürztem Schema) keine Punkte „Vereinbart“ und „Offen“ (#423)
         self._hinweise = len(SCHEMA) >= 47  # ohne Stufe 47 (nur in Tests mit verkürztem Schema) keine Hinweise an Claude (#353)
-        self._hinweis_antwort = len(SCHEMA) >= 67  # ohne Stufe 67 (nur in Tests mit verkürztem Schema) keine Antwort von Claude darauf (#678)
+        self._hinweis_antwort = len(SCHEMA) >= 68  # ohne Stufe 68 (nur in Tests mit verkürztem Schema) keine Antwort von Claude darauf (#678)
         self._hinweis = len(SCHEMA) >= 42  # ohne Stufe 42 (nur in Tests mit verkürztem Schema) kein Hinweis in der Bewertung (#309)
         self._lesemarke_unterhaltung = len(SCHEMA) >= 62  # ohne Stufe 62 (verkürztes Schema in Tests) keine Lesemarke je Unterhaltung (#591)
         self._schnitt = len(SCHEMA) >= 63  # ohne Stufe 63 (verkürztes Schema in Tests) kein „Ab hier gehört nichts mehr dazu“ (#616)
@@ -2072,7 +2081,7 @@ class Speicher:
 
         def eintrag(k, stand: str, grund: str, mehrdeutig: bool) -> dict:
             return {"profil": k["profil"], "name": k["name"], "verbunden_am": k["verbunden_am"], "stand": stand, "grund": grund,
-                    "mehrdeutig": mehrdeutig}
+                    "mehrdeutig": mehrdeutig, **self._einladung(k["konto_id"], k["profil"])}
         eigene: dict[str, dict] = {}
         for k in self.db.execute(self._EIGENE_KONTAKTE + claude + " ORDER BY lk.profil, lk.konto_id", (p["id"],)):
             eigene.setdefault(k["profil"], eintrag(k, "bestaetigt", "eigen", False))
@@ -2081,6 +2090,11 @@ class Speicher:
         treffer = self._kontakte_zum_namen(p["namensschluessel"], claude)
         return [eintrag(k, "abgelehnt" if self._linkedin_abgelehnt(p["id"], k["profil"]) else "vermutet", grund, len(treffer) > 1)
                 for k, grund in treffer]
+
+    def _einladung(self, konto_id: int, profil: str) -> dict:
+        """Wer angefragt hat (#687): `anfrage` {richtung ich/person, am, notiz}; fehlt der Schlüssel, ist nichts bekannt."""
+        z = self.db.execute("SELECT * FROM linkedin_einladungen WHERE konto_id = ? AND profil = ?", (konto_id, profil)).fetchone()
+        return {"anfrage": {"richtung": z["richtung"], "am": z["gesendet_am"], "notiz": z["notiz"]}} if z else {}
 
     def _linkedin_abgelehnt(self, person_id: int, profil: str) -> bool:
         """„Nein“ gilt: als Zeile in `linkedin_abgelehnt` (auch wenn das Profil erst danach eine eigene Person bekam) oder
@@ -6753,6 +6767,18 @@ class Speicher:
                                 " AND stand IN " + _WIRKSAM + " AND wert IN (SELECT value FROM json_each(?))",
                                 (json.dumps(list(neu)),)).fetchall():
                 self._vorschlaege_suchen(z["person_id"])
+
+    def linkedin_einladungen_aufnehmen(self, konto_id: int, einladungen: dict[str, tuple[str, str, str]]) -> int:
+        """Merkt sich Einladungen: Profil des Gegenübers -> (Richtung, Tag, Notiz). Was schon steht, bleibt, wie es ist; nur eine
+        fehlende Notiz oder ein fehlender Tag wird ergänzt (#687). Gibt die Zahl der neuen Profile zurück."""
+        konto_id, neu = self._nummer(konto_id), 0
+        with self._schreiben() as db:
+            for profil, (richtung, tag, notiz) in einladungen.items():
+                neu += not db.execute("SELECT 1 FROM linkedin_einladungen WHERE konto_id = ? AND profil = ?", (konto_id, profil)).fetchone()
+                db.execute("INSERT INTO linkedin_einladungen (konto_id, profil, richtung, gesendet_am, notiz) VALUES (?, ?, ?, ?, ?)"
+                           " ON CONFLICT DO UPDATE SET gesendet_am = IIF(gesendet_am = '', excluded.gesendet_am, gesendet_am),"
+                           " notiz = IIF(notiz = '', excluded.notiz, notiz)", (konto_id, profil, richtung, tag, notiz))
+        return neu
 
     def _faden(self, konto_id: int, kennung: str, verweise: list[str]):
         """Die Unterhaltung, zu der eine Mail nach ihren Verweisen gehört, oder nichts.
