@@ -1085,17 +1085,21 @@ ul.vorgang-liste, ul.vorgang-zeitleiste, ul.vorgang-unterlagen, ul.vorgang-termi
 @media (prefers-color-scheme: dark) { .marke-nachfassen { color: #F5C98A; background: #3A2C14; } }
 .vorgang-liste li.mit-knoepfen:has(.marke-nachfassen) { border: 2px solid #D9A441; background: #FFFAF0; }
 @media (prefers-color-scheme: dark) { .vorgang-liste li.mit-knoepfen:has(.marke-nachfassen) { border-color: #8A6A2A; background: #2A2314; } }
-.zustand-kopf { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin: 2px 0 6px; }
+.zustand-kopf { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; margin: 2px 0 6px; }
 .zustand-kopf .klein { margin: 0; }
-.zustand-menue > summary { min-height: 44px; display: inline-flex; align-items: center; color: var(--ac); text-decoration: underline; cursor: pointer; }
-.zustand-wahl { display: flex; flex-wrap: wrap; gap: 8px; margin: 4px 0 8px; }
-.zustand-wahl [aria-current="true"] { font-weight: 700; border-color: var(--ac); }
-.ruhen-wahl { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; margin: 10px 0 4px; }
-.ruhen-wahl input { width: 100%; max-width: 16em; min-height: 44px; padding: 4px 10px; border-color: var(--li); color-scheme: light dark; }
-.ruhen-wahl > div { display: flex; flex-wrap: wrap; gap: 8px; }
-.ruhen-wahl .knopf { flex: 0 0 auto; border-radius: 14px; font-weight: 600; }
-.ruhen-wahl .ruhen-ja { color: var(--ac); }
-.ruhen-wahl .ruhen-nein { color: var(--mu); background: transparent; border-color: transparent; }
+.zustand-leiste { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; width: 100%; padding: 4px; background: var(--sf); border: 1px solid var(--li); border-radius: 16px; }
+.zustand-leiste button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-width: 44px; min-height: 52px; margin: 0; padding: 4px 6px;
+  font: inherit; font-size: 13px; font-weight: 600; line-height: 1.2; color: var(--mu); background: transparent; border: 0; border-radius: 12px; cursor: pointer; }
+.zustand-leiste button:focus-visible { outline: 3px solid var(--ac); outline-offset: 1px; }
+.zustand-leiste button:disabled { cursor: default; }
+.zustand-leiste svg { width: 22px; height: 22px; display: block; flex: none; }
+.zustand-leiste [aria-checked="true"].zustand-du { color: #8A4B08; background: #FBEFD9; }
+.zustand-leiste [aria-checked="true"].zustand-andere, .zustand-leiste [aria-checked="true"].zustand-erledigt { color: var(--ac); background: var(--tint); }
+.zustand-leiste [aria-checked="true"].zustand-ruht { color: var(--ink); background: var(--li); }
+@media (prefers-color-scheme: dark) { .zustand-leiste [aria-checked="true"].zustand-du { color: #F5C98A; background: #3A2C14; } }
+.zustand-kopf .marke { padding: 0 2px; font-size: 14px; font-weight: 400; color: var(--mu); background: none; }
+.zustand-kopf .marke-frist { margin-left: 4px; }
+@media (min-width: 768px) { .zustand-leiste { width: 400px; } }
 .vorgaenge-seite .karte.naechster h2 { margin: 0 0 6px; color: var(--ac); font-size: 14px; }
 .karte.naechster .knoepfe .knopf { flex: 1 1 0; display: inline-flex; align-items: center; justify-content: center; text-align: center; text-decoration: none; border-radius: 14px; font: inherit; font-weight: 600; }
 .karte.naechster .knoepfe .knopf:not(.haupt) { color: var(--ac); }

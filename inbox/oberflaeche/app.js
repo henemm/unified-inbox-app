@@ -5424,83 +5424,106 @@ function vorgangPunkte(v, neuLaden) {
       el('ul', { class: 'vorgang-punkte' }, ...zeilen.map((p) => punktZeile({ ...p, vorgang: v.id }, neuLaden))))] : [];
   });
 }
-// Zustandsmarke im Kopf des Vorgangs mit „Zustand ändern“ (#420): ein Tipp wählt, die Wahl des Betreibers gilt (#419).
+// Zustand im Kopf des Vorgangs (#649): eine Leiste aus vier Zeichen mit Wort, darunter der Satz. Ein Tipp auf Du, Andere, Erledigt gilt
+// sofort; „Ruht“ öffnet immer erst das Blatt „Ruhen lassen bis …“. Danach steht unten die Zeile mit „Rückgängig“ (#648).
+const ZUSTAND_ZEICHEN = {
+  du: BEREICH_SYMBOLE.braucht_dich,
+  andere: [['path', { d: 'M7 3.5h10M7 20.5h10M8.2 3.5V7l3.8 5-3.8 5v3.5M15.8 3.5V7L12 12l3.8 5v3.5' }]],
+  ruht: BEREICH_SYMBOLE.spaeter,
+  erledigt: [['path', { d: 'M5 12.8 9.8 17.5 19.5 7' }]],
+};
+const ZUSTAENDE = Object.keys(ZUSTAND_ZEICHEN);
+const ZUSTAND_NAME = { du: 'web.vorgaenge.zustand.du', andere: 'web.vorgaenge.zustand.andere', ruht: 'web.vorgaenge.zustand.ruht', erledigt: 'web.vorgaenge.erledigt' };
+const isoTag = (d) => d.getFullYear() + '-' + zwei(d.getMonth() + 1) + '-' + zwei(d.getDate());
+
 function vorgangZustandKopf(v, neuLaden) {
   const fehler = ort();
   const zustand = zustandVon(v);
-  const text = zustand === 'ruht' || (zustand === 'andere' && v.zustand?.bis) ? [t('web.vorgaenge.zustand.' + zustand), zustandText(v)]
-    : [zustand === 'erledigt' ? t('web.vorgaenge.erledigt') : t('web.vorgaenge.zustand.' + zustand), ...(zustand === 'erledigt' ? [] : [zustandText(v)])];
+  const text = zustand === 'erledigt' ? [t('web.vorgaenge.erledigt')]
+    : zustand === 'ruht' ? [fmt(t('web.vorgaenge.hinweis_ruht'), { datum: kurzTag(tagVon(v.zustand.bis)) })] : [t('web.vorgaenge.zustand.' + zustand), zustandText(v)];
   if (nachfassenFaellig(v)) text.push(t('web.vorgaenge.nachfassen_faellig'));
   const frist = v.naechste_frist && zustand !== 'erledigt' ? fmt(t('web.vorgaenge.frist'), { text: v.naechste_frist.text, datum: kurzTag(tagVon(v.naechste_frist.datum)) }) : '';
-  const waehlen = async (b, zustandNeu, bis) => {
-    b.disabled = true;
+  const waehlen = async (neu, bis) => {
     fehler.leeren();
     try {
-      await senden(`/api/vorgaenge/${v.id}/zustand`, bis ? { zustand: zustandNeu, bis } : { zustand: zustandNeu });
+      const { vorgang } = await senden(`/api/vorgaenge/${v.id}/zustand`, bis ? { zustand: neu, bis } : { zustand: neu });
+      const satz = neu === 'ruht' ? fmt(t('web.vorgaenge.hinweis_ruht'), { datum: kurzTag(tagVon(vorgang.zustand?.bis ?? bis)) }) : t(ZUSTAND_NAME[neu]);
+      const wahl = vorgang.wahl;
+      if (wahl?.id) rueckgaengigZeigen(satz, () => senden(`/api/vorgaenge/wahlen/${wahl.id}/zurueck`, {}), neuLaden);
       neuLaden();
+      return true;
     } catch (e) {
       fehler.fehler(e.meldung || t('web.fehler'));
-      b.disabled = false;
+      return false;
     }
   };
-  const menue = el('details', { class: 'zustand-menue' }, el('summary', { text: t('web.vorgaenge.zustand_aendern') }));
-  const knopf = (name, neuZustand) => {
-    const b = el('button', { type: 'button', class: 'knapp', text: name, 'data-zustand': neuZustand });
-    if (neuZustand === zustand) b.setAttribute('aria-current', 'true');
-    b.addEventListener('click', () => { if (neuZustand !== zustand) waehlen(b, neuZustand); else menue.open = false; });
+  const knoepfe = ZUSTAENDE.map((z) => {
+    const b = el('button', { type: 'button', role: 'radio', class: ['zustand-' + z], 'data-zustand': z, 'aria-label': t(ZUSTAND_NAME[z]),
+      'aria-checked': String(z === zustand), tabindex: z === zustand ? '0' : '-1' }, svgZeichnen(ZUSTAND_ZEICHEN[z], LINIE), el('span', { text: t('web.vorgaenge.leiste_' + z) }));
+    b.addEventListener('click', async () => {
+      if (z === 'ruht') return ruhenBlatt(waehlen);
+      if (z === zustand) return;
+      for (const k of knoepfe) k.disabled = true;
+      if (!await waehlen(z)) for (const k of knoepfe) k.disabled = false;
+    });
     return b;
-  };
-  menue.append(el('div', { class: 'zustand-wahl' }, knopf(t('web.vorgaenge.zustand.du'), 'du'), knopf(t('web.vorgaenge.zustand.andere'), 'andere'),
-    ruhenKnopf(v, waehlen, t('web.vorgaenge.zustand.ruht')), knopf(t('web.vorgaenge.erledigt'), 'erledigt')));
-  return el('div', { class: 'zustand-kopf' },
-    el('p', { class: 'klein' }, el('span', { class: ['marke', 'zustand-' + zustand], text: text.join(' · ') }),
-      ...(frist ? [' ', el('span', { class: 'marke-frist', text: frist })] : [])),
-    menue, fehler);
-}
-
-// „Ruhen lassen bis …“: ein Datum wählen, dann ruht der Vorgang bis dahin. Die Wahl steht in eigener Zeile unter den Knöpfen, damit
-// keiner seine Form verliert (#641), und speichert erst beim Bestätigen (am iPhone meldet das Datumsrad jede Drehung).
-function ruhenKnopf(v, waehlen, name, klasse = 'knapp') {
-  const b = el('button', { type: 'button', class: klasse, text: name, 'data-zustand': 'ruht', 'aria-expanded': 'false' });
-  let form = null;
-  const zu = () => {
-    form.remove();
-    form = null;
-    b.setAttribute('aria-expanded', 'false');
-    b.focus();
-  };
-  b.addEventListener('click', () => {
-    if (!form) {
-      const feld = el('input', { type: 'date', 'aria-label': t('web.vorgaenge.ruhen_bis'), required: '', min: new Date().toLocaleDateString('sv') });
-      const ja = el('button', { type: 'submit', class: ['knopf', 'ruhen-ja'], text: t('web.vorgaenge.ruhen_ja') });
-      const nein = el('button', { type: 'button', class: ['knopf', 'ruhen-nein'], text: t('web.vorgaenge.ruhen_nein') });
-      form = el('form', { class: 'ruhen-wahl' }, feld, el('div', {}, nein, ja));
-      form.addEventListener('submit', (e) => { e.preventDefault(); waehlen(ja, 'ruht', feld.value); });
-      form.addEventListener('keydown', (e) => { if (e.key === 'Escape') zu(); });
-      nein.addEventListener('click', zu);
-      b.closest('.knoepfe, .zustand-wahl').after(form);
-      b.setAttribute('aria-expanded', 'true');
-    }
-    form.querySelector('input').focus();
   });
-  return b;
+  const leiste = el('div', { class: 'zustand-leiste', role: 'radiogroup', 'aria-label': t('web.vorgaenge.leiste') }, ...knoepfe);
+  leiste.addEventListener('keydown', (e) => {
+    const schritt = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
+    const i = knoepfe.indexOf(document.activeElement);
+    if (!schritt || i < 0) return;
+    e.preventDefault();
+    const ziel = knoepfe[(i + schritt + knoepfe.length) % knoepfe.length];
+    for (const k of knoepfe) k.tabIndex = k === ziel ? 0 : -1;
+    ziel.focus();
+  });
+  return el('div', { class: 'zustand-kopf' }, leiste,
+    el('p', { class: 'klein' }, el('span', { class: ['marke', 'zustand-' + zustand], text: text.join(' · ') }),
+      ...(frist ? [' ', el('span', { class: 'marke-frist', text: frist })] : [])), fehler);
 }
 
-// „✦ Nächster Schritt“ (#420): Claudes Satz zum Zustand, dazu der Entwurf, wenn einer bereitliegt, und „Ruhen lassen bis …“.
+// „Ruhen lassen bis …“ (#649): Blatt wie „Später“ in der Inbox. `ausfuehren(zustand, bis)` meldet, ob es geklappt hat; bis dahin bleibt der alte Zustand.
+function ruhenBlatt(ausfuehren) {
+  if (document.querySelector('dialog[open]')) return null;
+  const zurueck = document.activeElement;
+  const heute = tagBeginn(new Date());
+  const monat = new Date(heute.getFullYear(), heute.getMonth() + 1, 1);
+  monat.setDate(Math.min(heute.getDate(), new Date(monat.getFullYear(), monat.getMonth() + 1, 0).getDate()));
+  const wahlen = [['morgen', tagUm(heute, 1, 0)], ['woche', tagUm(heute, (8 - heute.getDay()) % 7 || 7, 0)], ['monat', monat]];
+  const d = el('dialog', { class: 'spaeter-blatt', 'aria-labelledby': 'ruhen-titel' }, el('h2', { id: 'ruhen-titel', text: t('web.vorgaenge.ruhen_bis') }));
+  let laeuft = false;
+  const los = async (bis) => {
+    if (laeuft) return;
+    laeuft = true;
+    if (await ausfuehren('ruht', bis)) d.close();
+    laeuft = false;
+  };
+  const knoepfe = wahlen.map(([schluessel, tag]) => {
+    const k = el('button', { type: 'button', class: 'wahl' }, el('span', { text: t('web.vorgaenge.ruhen_' + schluessel) }), el('small', { text: kurzTag(tag) }));
+    k.addEventListener('click', () => los(isoTag(tag)));
+    return k;
+  });
+  const feld = el('input', { type: 'date', required: '', 'aria-label': t('web.vorgaenge.ruhen_tag'), min: isoTag(tagUm(heute, 1, 0)) });
+  const eigen = el('form', { class: 'eigene-zeit', hidden: '' }, feld, el('button', { type: 'submit', class: ['knapp', 'voll'], text: t('web.vorgaenge.ruhen_ja') }));
+  eigen.addEventListener('submit', (e) => { e.preventDefault(); if (feld.value) los(feld.value); });
+  const zuEigen = el('button', { type: 'button', class: 'wahl', text: t('web.vorgaenge.ruhen_tag') });
+  zuEigen.addEventListener('click', () => { eigen.hidden = false; feld.focus(); });
+  const liste = el('div', { class: 'wahlen' }, ...knoepfe, zuEigen);
+  d.append(liste, eigen, el('form', { method: 'dialog' }, el('button', { type: 'submit', class: 'knapp', text: t('web.handgriff.schliessen') })));
+  d.addEventListener('keydown', (e) => pfeilWahl(e, liste));
+  d.addEventListener('close', () => { d.remove(); fokusZurueck(zurueck); });
+  document.body.append(d);
+  d.showModal();
+  knoepfe[0].focus();
+  return d;
+}
+
+// „✦ Nächster Schritt“ (#420): Claudes Satz zum Zustand, dazu der Entwurf, wenn einer bereitliegt.
 function vorgangNaechsterSchritt(v, neuLaden) {
   const nachfassen = nachfassenFaellig(v);
   if (!nachfassen && (zustandVon(v) !== 'du' || !(v.zustand?.grund || v.entwurf))) return [];
   const fehler = ort();
-  const waehlen = async (b, zustand, bis) => {
-    b.disabled = true;
-    try {
-      await senden(`/api/vorgaenge/${v.id}/zustand`, { zustand, bis });
-      neuLaden();
-    } catch (e) {
-      fehler.fehler(e.meldung || t('web.fehler'));
-      b.disabled = false;
-    }
-  };
   const entwurf = v.entwurf && el('a', { class: ['knopf', 'haupt'], href: belegAdresse(v.entwurf.nachricht, v.entwurf.unterhaltung), text: t('web.vorgaenge.entwurf_ansehen') });
   const warten = nachfassen && nachfassenKnoepfe({ ...v, entwurf: null }, async (b, ablauf) => {
     b.disabled = true;
@@ -5514,7 +5537,7 @@ function vorgangNaechsterSchritt(v, neuLaden) {
   });
   return [el('section', { class: ['karte', 'naechster'], 'data-abschnitt': 'naechster' }, el('h2', { text: t('web.vorgaenge.naechster_schritt') }),
     ...(v.zustand.grund ? [el('p', { text: v.zustand.grund })] : []),
-    el('div', { class: 'knoepfe' }, ...(entwurf ? [entwurf] : []), ...(warten || []), ruhenKnopf(v, waehlen, t('web.vorgaenge.ruhen_bis'), 'knopf')), fehler)];
+    el('div', { class: 'knoepfe' }, ...(entwurf ? [entwurf] : []), ...(warten || [])), fehler)];
 }
 
 // „Frag Claude zu diesem Vorgang“ (#425): ein Tipp startet einen kurzen Lauf nur über diesen Vorgang; die Antwort nennt ihre Belege, sonst
@@ -5668,7 +5691,7 @@ function seiteVorgaenge(nummer) {
   const [herkunftZiel, herkunftText] = nummer ? rueckweg('#/vorgaenge') : ['#/vorgaenge', t('web.nav.vorgaenge')];
   const wurzel = el('main', { class: ['geteilt', 'vorgaenge-seite'] },
     el('div', { class: 'eingang-seite' }, el('h1', { tabindex: '-1', text: t('web.nav.vorgaenge') }), el('p', { class: 'leise', text: t('web.vorgaenge.untertitel') }), fehler, vorschlaege, liste, leer),
-    detail);
+    detail, el('div', { class: 'handgriff-hinweis', role: 'status' }));
   let gewaehlt = '';
   let angezeigt = '';
   const breit = () => matchMedia('(min-width: 1100px)').matches;

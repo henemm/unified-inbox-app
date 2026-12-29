@@ -23,7 +23,7 @@ HUELLE_PFADE = ("inbox/oberflaeche/", "inbox/seiten.py")
 DATEI = "inbox/aenderungen.py"
 
 EINTRAEGE = (
-    {"nr": 45, "datum": "2026-12-29",
+    {"nr": 46, "datum": "2026-12-29",
      "de": {"satz": "Einen verworfenen Antwort-Entwurf holst du mit „Rückgängig“ zurück.",
             "punkte": ["Nach „Verwerfen“ steht unten „Entwurf verworfen · Rückgängig“; der Entwurf kommt unverändert wieder.",
                        "Ohne Entwurf steht nur „Noch keine Antwort. Antworten“; das Feld öffnet sich erst auf Tipp und schließt mit „Abbrechen“.",
@@ -32,6 +32,13 @@ EINTRAEGE = (
             "punkte": ["After “Discard”, the bottom line reads “Draft discarded · Undo”; the draft returns unchanged.",
                        "Without a draft you only see “No reply yet. Reply”; the field opens on tap and closes with “Cancel”.",
                        "While editing you can send right away: “Cancel”, “Save”, “Send …”."]}},
+    {"nr": 45, "datum": "2026-12-29",
+     "de": {"satz": "Den Zustand eines Vorgangs änderst du mit einem Tipp.",
+            "punkte": ["Unter dem Namen stehen vier Zeichen: Du, Andere, Ruht, Erledigt.",
+                       "„Ruht“ fragt erst, bis wann; unten kannst du jede Wahl mit „Rückgängig“ zurücknehmen."]},
+     "en": {"satz": "You change the status of a case with one tap.",
+            "punkte": ["Four symbols sit under the name: You, Others, Resting, Done.",
+                       "“Resting” first asks until when; you can undo any choice at the bottom."]}},
     {"nr": 44, "datum": "2026-12-29",
      "de": {"satz": "Unter People gibt es jetzt Firmen.",
             "punkte": ["Über der Suche wechselst du zwischen „Personen“ und „Firmen“.",

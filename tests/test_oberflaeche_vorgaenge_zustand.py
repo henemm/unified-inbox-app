@@ -139,30 +139,7 @@ async def test_vorgang_zeigt_zustand_naechsten_schritt_und_aendert_ihn(dienst, z
         assert "Dr. Albers antworten" in await karte.inner_text()
         href = await karte.get_by_role("link", name=t("web.vorgaenge.entwurf_ansehen")).get_attribute("href")
         assert href == f"#/unterhaltung/{nachrichten[0][0]}/nachricht/{nachrichten[0][1]}"
-        if BILDER and browser == BROWSER[0]:
-            await s.locator(".zustand-menue summary").click()
-            await s.screenshot(path=os.path.join(BILDER, "vorgang-rechner.png"), full_page=True)
-            await s.locator(".zustand-menue summary").click()
-        # Zustand ändern: andere sind dran
-        await s.locator(".zustand-menue summary").click()
-        await s.locator('.zustand-wahl button[data-zustand="andere"]').click()
-        await s.wait_for_function("() => document.querySelector('.zustand-kopf .marke')?.classList.contains('zustand-andere')")
-        assert await s.locator(".zustand-kopf .marke").inner_text() == f"{t('web.vorgaenge.zustand.andere')} · {t('web.vorgaenge.seit_heute')}"
-        assert await s.locator('[data-abschnitt="naechster"]').count() == 0  # nur wer dran ist, hat einen nächsten Schritt
-        assert speicher.vorgang_zustand(v["Büroumbau Nordlicht"])["zustand"] == "andere"
-        assert "Büroumbau Nordlicht" in await s.locator('[data-gruppe="andere"]').inner_text()
-        # Zurück auf „du“, dann „Ruhen lassen bis …“ mit einem Datum
-        await s.locator(".zustand-menue summary").click()
-        await s.locator('.zustand-wahl button[data-zustand="du"]').click()
-        await s.wait_for_function("() => document.querySelector('.zustand-kopf .marke')?.classList.contains('zustand-du')")
-        bis = (date.today() + timedelta(days=9)).isoformat()
-        await s.locator('[data-abschnitt="naechster"]').get_by_role("button", name=t("web.vorgaenge.ruhen_bis")).click()
-        await s.locator('[data-abschnitt="naechster"] input[type=date]').fill(bis)
-        await s.locator('[data-abschnitt="naechster"]').get_by_role("button", name=t("web.vorgaenge.ruhen_ja"), exact=True).click()
-        await s.wait_for_function("() => document.querySelector('.zustand-kopf .marke')?.classList.contains('zustand-ruht')")
-        z = speicher.vorgang_zustand(v["Büroumbau Nordlicht"])
-        assert (z["zustand"], z["bis"], z["wer"]) == ("ruht", bis, "ich")
-        assert t("web.vorgaenge.zustand.ruht") in await s.locator(".zustand-kopf .marke").inner_text()
+        # Wechsel und Auswahl bei „Ruht“ prüft test_oberflaeche_vorgang_leiste.py
 
 
 async def test_vorgang_am_handy_bild(dienst, zustaende):
