@@ -652,7 +652,7 @@ def test_jede_lesende_methode_kennt_die_ausnahmen_fuer_claude():
                   "rohnachricht_aufnehmen", "abschnitt_aufnehmen", "konto_zustand_setzen", "termin_aufnehmen", "termine_abgleichen", "herkunft_entscheiden", "herkunft_vorschlagen", "buchungslinks_bewerten", "schliessen", "person_aendern", "personen_abgleichen",
                   "zusammenfuehren_vorschlagen", "vorschlag_beurteilen", "vorschlag_entscheiden", "personen_zusammenfuehren", "zusammenfuehrung_zuruecknehmen", "sichere_zusammenfuehren", "nachpruefung_oeffnen",
                   "kennung_zuordnen", "kennung_loesen", "kennung_loesen_zuruecknehmen", "person_vergessen", "unterhaltung_wartend", "unterhaltung_erledigt", "linkedin_kontakte_aufnehmen", "linkedin_einladungen_aufnehmen",
-                  "linkedin_entscheiden", "nachschlagen", "nachschlagen_entscheiden", "einordnung_setzen", "einordnung_verwerfen", "einordnung_wiederherstellen", "woher_schreiben", "woher_setzen", "regel_vorschlaege_ermitteln", "regel_vorschlag_machen", "regel_vorschlag_uebernehmen", "regel_vorschlag_ablehnen", "zusage_erledigen", "zusage_abhaken", "ueberblick_setzen",
+                  "linkedin_entscheiden", "nachschlagen", "nachschlagen_entscheiden", "einordnung_setzen", "einordnung_verwerfen", "einordnung_wiederherstellen", "woher_schreiben", "woher_setzen", "hinweis_antworten", "regel_vorschlaege_ermitteln", "regel_vorschlag_machen", "regel_vorschlag_uebernehmen", "regel_vorschlag_ablehnen", "zusage_erledigen", "zusage_abhaken", "ueberblick_setzen",
                   "zugang_anlegen", "zugang_pruefen", "zugang_widerrufen", "lesen_protokollieren",
                   "code_anlegen", "code_einloesen", "codes_verwerfen", "aufgabe_anlegen",
                   "aufgabe_verbrauchen", "passkey_anlegen", "passkey_benutzt", "passkey_entziehen", "sitzung_anlegen",
@@ -668,7 +668,8 @@ def test_jede_lesende_methode_kennt_die_ausnahmen_fuer_claude():
                      "bewertung_versuch", "bewertung_lauf_vermerken", "bewertung_gelesen", "bewertung_verwerfen",
                      "vorgang_anlegen", "vorgang_zuordnen", "vorgang_zuordnung_zurueck", "vorgang_ab_hier", "vorgang_herausnahme_zurueck", "vorgang_zustand_setzen", "vorgang_zustand_waehlen", "vorgang_wahl_zurueck", "vorgang_warten", "nachfassen_versuch", "vorgang_erledigt_fragen", "vorgang_erledigt_antwort", "extrakt_setzen", "akte_schreiben", "akte_leeren", "akte_aendern", "akte_zurueck", "akte_zurueck_aufheben", "vorschlag_uebernehmen", "vorschlag_verwerfen", "vorgang_geoeffnet", "punkt_schreiben", "punkt_aendern", "punkt_zurueck",
                   "vorgang_umbenennen", "vorgaenge_zusammenlegen", "vorgang_vorschlagen", "vorgang_getrennt_lassen",
-                  "geraeteprotokoll_ablegen", "geraeteprotokoll_aufraeumen", "hinweis_geben", "hinweis_zuruecknehmen", "hinweis_vormerken", "hinweis_lauf", "beurteilung_versuch",
+                  "geraeteprotokoll_ablegen", "geraeteprotokoll_aufraeumen", "hinweis_geben", "hinweis_zuruecknehmen", "hinweis_vormerken", "hinweis_lauf",
+                  "hinweis_vorschlagen", "hinweis_uebernehmen", "hinweis_verwerfen", "hinweis_rueckgaengig", "beurteilung_versuch",
                   "texte_ersetzen", "firma_anlegen", "firma_umbenennen", "firma_bezug_aendern", "firma_adressen_setzen", "firma_person_zuordnen",
                   "firma_person_loesen", "firma_rolle_setzen", "firma_zuruecknehmen", "firma_fragen_suchen", "firma_frage_beurteilen", "firma_frage_entscheiden", "firma_frage_zuruecknehmen", "firma_beurteilung_versuch", "firma_lauf_setzen"}
     # Verraten nichts über Konten, Personen oder Nachrichten; `konto_marke` ist nur für den Abrufer da, die Passkeys und
@@ -696,7 +697,7 @@ def test_jede_lesende_methode_kennt_die_ausnahmen_fuer_claude():
                        # Abruf von Beeper (#355): ob eine Gruppe eingelesen wird und der Zeitpunkt ihrer jüngsten Nachricht, kein Text
                        "gruppe_stand",
                        # Hinweise des Betreibers (#353): nur zu Personen, die Claude sehen darf (tests/test_hinweise.py)
-                       "hinweise_faellig",
+                       "hinweise_faellig", "hinweis_vorher",  # #678: frühere Hinweise samt Antwort, ebenso nur zu sichtbaren Personen
                        # Abwägen (#388): offene Paare nur, wenn Claude beide Personen und die Belege sehen darf (Nummern, Gründe); Ja/Nein; nur Zahlen
                        "beurteilung_offen", "beurteilt", "firma_beurteilung_offen", "firma_beurteilt", "beurteilung_zahlen", "nachpruefung_zahlen",
                        # Lesekopie für den Vorrat (#414): nur eine zweite Verbindung, kein Inhalt (sie filtert selbst wie das Original)

@@ -3588,14 +3588,20 @@ function personAkte(d, id, laden) {
     el('div', { class: 'akte-spalte' }, rechts, ...(eingriffe.fassungen ? [eingriffe.fassungen] : []))), fuss)];
 }
 
-// ---- Hinweis an Claude (#353): eine Zeile unter dem Namen -----------------------------------------------------
+// ---- Hinweis an Claude (#353), als kleiner Chat (#678, Entwurf A) -----------------------------------------------------
+// Oben die Eingabe wie „Frage an Claude“ im Vorgang, darunter die Blasen, Neuestes oben: du rechts, Claude links. Hat Claude
+// keine Rückfrage mehr, bleibt nur seine Karte mit dem Vorschlag; erst „Übernehmen“ ändert etwas. Der Chat steht unter „Verlauf“.
 
 const HINWEIS_NACHSEHEN_MS = 10000;
 
 function personHinweis(id, p, laden) {
   const fehler = ort();
-  const zeile = el('div');
-  const abschnitt = el('section', { class: 'claude-hinweis', 'data-abschnitt': 'hinweis' }, zeile, fehler);
+  const feld = el('input', { type: 'text', class: 'frage-feld', maxlength: '500', 'aria-label': t('web.claude_hinweis.platzhalter') });
+  const pfeil = el('button', { type: 'submit', class: 'frage-pfeil', 'aria-label': t('web.claude_hinweis.senden') }, el('span', { 'aria-hidden': 'true', text: '↑' }));
+  const formular = el('form', { class: 'frage-zeile' }, el('span', { class: 'frage-stern', 'aria-hidden': 'true', text: '✦' }), feld, pfeil);
+  const inhalt = el('div', { class: 'cv', 'aria-live': 'polite' });
+  const abschnitt = el('section', { class: 'claude-hinweis', 'data-abschnitt': 'hinweis' }, formular, fehler, inhalt);
+  let verlaufOffen = false;
   const tun = async (b, ablauf) => {
     b.disabled = true;
     fehler.leeren();
@@ -3607,61 +3613,67 @@ function personHinweis(id, p, laden) {
       b.disabled = false;
     }
   };
-  const textknopf = (name, ablauf) => {
-    const b = el('button', { type: 'button', class: 'textknopf', text: t(name) });
+  const knopf = (name, klasse, ablauf) => {
+    const b = el('button', { type: 'button', class: klasse, text: t(name) });
     b.addEventListener('click', () => ablauf(b));
     return b;
   };
+  formular.addEventListener('submit', (e) => {
+    e.preventDefault();
+    if (feld.value.trim()) tun(pfeil, () => senden(`/api/personen/${id}/hinweis`, { text: feld.value }));
+    else feld.focus();
+  });
 
-  function eingabe() {
-    const feld = el('textarea', { rows: '1', maxlength: '500', placeholder: t('web.claude_hinweis.platzhalter'), 'aria-label': t('web.claude_hinweis.platzhalter') });
-    const pfeil = el('button', { type: 'button', class: ['knapp', 'voll', 'pfeil'], 'aria-label': t('web.claude_hinweis.senden'), text: '➤' });
-    const form = el('div', { class: 'hinweis-eingabe' }, feld, textknopf('web.claude_hinweis.abbrechen', () => {
-      feld.value = '';
-      fehler.leeren();
-      feld.rows = 1;
-      form.classList.remove('offen');
-    }), pfeil);
-    feld.addEventListener('focus', () => { feld.rows = 3; form.classList.add('offen'); });
-    pfeil.addEventListener('click', () => {
-      if (feld.value.trim()) tun(pfeil, () => senden(`/api/personen/${id}/hinweis`, { text: feld.value }));
-      else feld.focus();
-    });
-    return form;
+  const claudeKopf = (am) => el('div', { class: 'kopf' }, el('b', { text: '✦ Claude' }), ...(am ? [' · ' + nachrichtZeit(am)] : []));
+  const blase = (wer, kopf, ...rest) => el('div', { class: ['cv-blase', 'cv-' + wer] }, kopf, ...rest);
+  function blasen(v) {
+    const claude = v.stand === 'offen'
+      ? blase('claude', claudeKopf(), el('p', { class: 'cv-arbeitet', text: t(v.versuche ? 'web.claude_hinweis.wiederholt' : 'web.claude_hinweis.arbeitet') }),
+        knopf('web.claude_hinweis.zuruecknehmen', 'textknopf', (b) => tun(b, () => senden(`/api/hinweise/${v.id}/zurueck`, {}))))
+      : blase('claude', claudeKopf(v.antwort_am), el('p', { text: v.antwort || t('web.claude_hinweis.nicht') }));
+    return [claude, blase('du', el('div', { class: 'kopf', text: t('web.claude_hinweis.du') + ' · ' + nachrichtZeit(v.am) }), el('p', { text: v.text }))];
   }
 
-  function stand(h) {
-    const offen = h.stand === 'offen';
-    const wohin = h.geaendert.map((a) => t('web.claude_hinweis.text.' + a)).join(', ');
-    const satz = offen ? t(h.versuche ? 'web.claude_hinweis.wiederholt' : 'web.claude_hinweis.wartet')
-      : h.stand === 'erledigt' ? fmt(t('web.claude_hinweis.erledigt'), { wohin }) : t('web.claude_hinweis.nicht');
-    const kurz = el('span', { class: 'kurz', text: `${satz}: „${h.text}“` });
-    kurz.addEventListener('click', () => kurz.classList.toggle('lang'));  // am Handy abgeschnitten: Tippen zeigt alles
-    return el('p', { class: 'hinweis-stand' }, kurz,
-      offen ? textknopf('web.claude_hinweis.zuruecknehmen', (b) => tun(b, () => senden(`/api/hinweise/${h.id}/zurueck`, {})))
-        : textknopf('web.claude_hinweis.neu', () => {
-          zeile.replaceChildren(eingabe());
-          zeile.querySelector('textarea').focus();
-        }));
+  function karte(v) {
+    const entschieden = v.entscheidung ? [el('span', { class: 'cv-entschieden', text: t('web.claude_hinweis.' + v.entscheidung) }),
+      knopf('web.claude_hinweis.rueckgaengig', 'textknopf', (b) => tun(b, () => senden(`/api/hinweise/${v.id}/rueckgaengig`, {})))] : [
+      knopf('web.claude_hinweis.uebernehmen', ['knopf', 'haupt'], (b) => tun(b, () => senden(`/api/hinweise/${v.id}/uebernehmen`, {}))),
+      knopf('web.claude_hinweis.verwerfen', 'knopf', (b) => tun(b, () => senden(`/api/hinweise/${v.id}/verwerfen`, {})))];
+    return el('div', { class: 'cv-karte', 'data-entscheidung': v.entscheidung || 'offen' }, claudeKopf(v.antwort_am),
+      el('p', { text: v.antwort || t('web.claude_hinweis.nicht') }),
+      ...v.vorschlag.map((x) => el('div', { class: 'cv-vorschlag', 'data-art': x.art }, el('small', { text: t('web.claude_hinweis.stelle.' + x.art) }), el('p', { text: x.text }))),
+      ...(v.vorschlag.length ? [el('div', { class: 'cv-knoepfe' }, ...entschieden)] : []));
   }
 
-  // Solange der Hinweis offen ist, sieht die Seite selbst nach und zeichnet erst neu, wenn sich etwas getan hat.
-  function nachsehen(h) {
+  function zeichnen(verlauf) {
+    const [neu] = verlauf;
+    let chat = neu ? 1 : 0;  // die laufende Unterhaltung: Hinweise, solange der davor mit einer Rückfrage endete
+    while (chat < verlauf.length && verlauf[chat].rueckfrage) chat += 1;
+    const alsChat = neu && (neu.stand === 'offen' || neu.rueckfrage);
+    feld.placeholder = alsChat && neu.stand !== 'offen' ? t('web.claude_hinweis.antworten') : t('web.claude_hinweis.platzhalter');
+    const zeigen = verlaufOffen ? verlauf : alsChat ? verlauf.slice(0, chat) : [];
+    const mehr = verlauf.length > (alsChat ? chat : 0)
+      ? [knopf(verlaufOffen ? 'web.claude_hinweis.verlauf_zu' : 'web.claude_hinweis.verlauf', ['textknopf', 'cv-mehr'], () => { verlaufOffen = !verlaufOffen; zeichnen(verlauf); })] : [];
+    const blasenZeigen = zeigen.flatMap((v) => (v === neu && !alsChat ? blasen(v).slice(1) : blasen(v)));  // Claudes Antwort steht schon in der Karte
+    inhalt.replaceChildren(...(neu && !alsChat ? [karte(neu)] : []), ...blasenZeigen, ...mehr);
+  }
+
+  // Solange Claude arbeitet, sieht die Seite selbst nach; neu gezeichnet wird nur dieser Abschnitt, nie über Getipptes hinweg.
+  function nachsehen(verlauf) {
     setTimeout(async () => {
       if (!abschnitt.isConnected) return;
-      const neu = await holen('/api/personen/' + id).then((a) => a.person.hinweis, () => h);
+      const neu = await holen('/api/personen/' + id).then((a) => a.person.claude_verlauf || [], () => verlauf);
       if (!abschnitt.isConnected) return;
-      if (neu?.stand === h.stand && neu?.versuche === h.versuche) nachsehen(h);
-      else if (!abschnitt.parentElement.dataset.getippt) laden();
-      else {  // nie über Getipptes hinweg neu zeichnen: nur die Zeile ändert sich
-        zeile.replaceChildren(neu ? stand(neu) : eingabe());
-        if (neu?.stand === 'offen') nachsehen(neu);
-      }
+      const vorher = verlauf[0];
+      if (neu[0]?.id === vorher?.id && neu[0]?.stand === vorher?.stand && neu[0]?.versuche === vorher?.versuche) return nachsehen(verlauf);
+      zeichnen(neu);
+      if (neu[0]?.stand === 'offen') nachsehen(neu);
     }, HINWEIS_NACHSEHEN_MS);
   }
 
-  zeile.replaceChildren(p.hinweis ? stand(p.hinweis) : eingabe());
-  if (p.hinweis?.stand === 'offen') nachsehen(p.hinweis);
+  const verlauf = p.claude_verlauf || [];
+  zeichnen(verlauf);
+  if (verlauf[0]?.stand === 'offen') nachsehen(verlauf);
   return abschnitt;
 }
 

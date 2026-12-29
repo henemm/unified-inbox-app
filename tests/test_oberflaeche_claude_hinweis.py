@@ -1,4 +1,4 @@
-"""Hinweis-Zeile auf der Seite der Person im echten Browser (Issue #353). Alle Daten sind erfunden."""
+"""Hinweis an Claude auf der Seite der Person im echten Browser (Issue #353, als Chat #678). Alle Daten sind erfunden."""
 import pytest
 
 from test_oberflaeche import BROWSER, HANDY, dienst, seite, t  # noqa: F401
@@ -11,7 +11,8 @@ def zeile(s):
 
 
 @pytest.mark.parametrize("browser", BROWSER)
-async def test_eine_zeile_klappt_auf_sendet_und_laesst_sich_zuruecknehmen(dienst, monat, browser):
+async def test_senden_zeigt_den_chat_und_laesst_sich_zuruecknehmen(dienst, monat, browser):
+    """#678, Entwurf A: oben die Eingabe wie „Frage an Claude“, darunter Claude („arbeitet“) und deine Blase, Neuestes oben."""
     speicher, _ = monat
     p = speicher.personen(fuer_claude=True)[0]["id"]
     async with seite(dienst, browser, HANDY, angemeldet=True, pfad=f"/#/personen/{p}") as s:
@@ -20,36 +21,84 @@ async def test_eine_zeile_klappt_auf_sendet_und_laesst_sich_zuruecknehmen(dienst
         assert (await zeile(s).bounding_box())["height"] <= 48  # im Ruhezustand eine Zeile
         assert await feld.get_attribute("placeholder") == t("web.claude_hinweis.platzhalter")
         assert await s.locator(".person-inhalt > *").first.get_attribute("data-abschnitt") == "hinweis"
-        await feld.click()
-        assert (await feld.bounding_box())["height"] > 60
-        await zeile(s).get_by_role("button", name=t("web.claude_hinweis.abbrechen")).click()
-        assert (await feld.bounding_box())["height"] <= 48
         await feld.fill(TEXT)
         await zeile(s).get_by_role("button", name=t("web.claude_hinweis.senden")).click()
-        await zeile(s).get_by_text(TEXT[:20]).wait_for()
+        await zeile(s).locator(".cv-du").get_by_text(TEXT).wait_for()
         assert speicher.person(p)["hinweis"]["stand"] == "offen"
-        assert (await zeile(s).bounding_box())["height"] <= 48
+        klassen = await zeile(s).locator(".cv-blase").evaluate_all("(e) => e.map((x) => x.className)")
+        assert klassen == ["cv-blase cv-claude", "cv-blase cv-du"]  # Claude oben, deine Blase darunter
+        assert await zeile(s).locator(".cv-arbeitet").inner_text() == t("web.claude_hinweis.arbeitet")
+        du, claude = [await zeile(s).locator(k).bounding_box() for k in (".cv-du", ".cv-claude")]
+        assert du["x"] + du["width"] > claude["x"] + claude["width"]  # du rechts, Claude links
         assert await s.evaluate("() => document.documentElement.scrollWidth <= innerWidth")
         await zeile(s).get_by_role("button", name=t("web.claude_hinweis.zuruecknehmen")).click()
-        await zeile(s).get_by_role("textbox").wait_for()
+        await zeile(s).locator(".cv-blase").first.wait_for(state="detached")
         assert speicher.person(p)["hinweis"] is None
 
 
 @pytest.mark.parametrize("browser", ("chromium",))
-async def test_eingearbeitet_nennt_den_text_und_bietet_neuen_hinweis(dienst, monat, browser):
+async def test_rueckfrage_bleibt_im_chat_und_du_antwortest_im_selben_feld(dienst, monat, browser):
     speicher, _ = monat
     p = speicher.personen(fuer_claude=True)[0]["id"]
-    n = speicher._kontakt_nachricht(p, True)["nachricht"]
-    h = speicher.hinweis_geben(p, TEXT)
+    h = speicher.hinweis_geben(p, TEXT)["id"]
+    speicher.hinweis_antworten(h, "Welches Fest meinst du?", True)
+    speicher.hinweis_lauf(h, True, "2027-01-10T10:00:00Z")
     async with seite(dienst, browser, HANDY, angemeldet=True, pfad=f"/#/personen/{p}") as s:
-        await zeile(s).get_by_text(TEXT[:20]).wait_for()
-        speicher.einordnung_setzen("woher", {"person": p}, "", "Vom Nachbarschaftsfest.", [n], hinweis=h["id"])
-        speicher.hinweis_lauf(h["id"], True, "2027-01-10T10:00:00Z")
-        # die offene Seite sieht selbst nach und zeichnet neu
-        await zeile(s).get_by_text(t("web.claude_hinweis.text.woher")).wait_for(timeout=20000)
-        await s.get_by_text("Vom Nachbarschaftsfest.").wait_for()
-        await zeile(s).get_by_role("button", name=t("web.claude_hinweis.neu")).click()
-        await zeile(s).get_by_role("textbox").wait_for()
+        await zeile(s).locator(".cv-claude").get_by_text("Welches Fest meinst du?").wait_for()
+        assert await zeile(s).locator(".cv-du").get_by_text(TEXT).count() == 1
+        feld = zeile(s).get_by_role("textbox")
+        assert await feld.get_attribute("placeholder") == t("web.claude_hinweis.antworten")
+        await feld.fill("Das Sommerfest im Hof.")
+        await feld.press("Enter")
+        await zeile(s).locator(".cv-du").first.get_by_text("Das Sommerfest im Hof.").wait_for()
+        assert await zeile(s).locator(".cv-blase").count() == 4  # die Rückfrage bleibt darunter stehen
+        assert [v["text"] for v in speicher.person(p)["claude_verlauf"]] == ["Das Sommerfest im Hof.", TEXT]
+
+
+@pytest.mark.parametrize("browser", BROWSER)
+async def test_am_ende_bleibt_nur_der_vorschlag_und_erst_uebernehmen_aendert(dienst, monat, browser):
+    speicher, _ = monat
+    p = speicher.personen(fuer_claude=True)[0]["id"]
+    h = speicher.hinweis_geben(p, TEXT)["id"]
+    async with seite(dienst, browser, HANDY, angemeldet=True, pfad=f"/#/personen/{p}") as s:
+        await zeile(s).locator(".cv-arbeitet").wait_for()
+        speicher.hinweis_vorschlagen(h, "woher", p, "Vom Nachbarschaftsfest 2025.", [])
+        speicher.hinweis_antworten(h, "Ich schlage vor, das ins Woher zu schreiben.")
+        speicher.hinweis_lauf(h, True, "2027-01-10T10:00:00Z")
+        karte = zeile(s).locator(".cv-karte")
+        await karte.wait_for(timeout=20000)  # die offene Seite sieht selbst nach
+        assert await zeile(s).locator(".cv-blase").count() == 0  # die Blasen verschwinden
+        assert await karte.get_by_text("Ich schlage vor, das ins Woher zu schreiben.").count() == 1
+        vorschlag = karte.locator('.cv-vorschlag[data-art="woher"]')
+        assert (await vorschlag.locator("small").inner_text(), await vorschlag.locator("p").inner_text()) == (
+            t("web.claude_hinweis.stelle.woher"), "Vom Nachbarschaftsfest 2025.")
+        assert speicher.person(p)["woher"]["text"] != "Vom Nachbarschaftsfest 2025."
+        await karte.get_by_role("button", name=t("web.claude_hinweis.uebernehmen")).click()
+        await s.locator('[data-abschnitt="woher"]').get_by_text("Vom Nachbarschaftsfest 2025.").wait_for()
+        await zeile(s).get_by_text(t("web.claude_hinweis.uebernommen")).wait_for()
+        assert await s.evaluate("() => document.documentElement.scrollWidth <= innerWidth")
+        await zeile(s).get_by_role("button", name=t("web.claude_hinweis.rueckgaengig")).click()
+        await zeile(s).get_by_role("button", name=t("web.claude_hinweis.verwerfen")).click()
+        await zeile(s).get_by_text(t("web.claude_hinweis.verworfen")).wait_for()
+        assert speicher.person(p)["woher"]["text"] != "Vom Nachbarschaftsfest 2025."
+        await zeile(s).get_by_role("button", name=t("web.claude_hinweis.verlauf")).click()  # der Chat steht unter „Verlauf“
+        await zeile(s).locator(".cv-du").get_by_text(TEXT).wait_for()
+        assert await zeile(s).locator(".cv-claude").count() == 0  # Claudes Antwort steht schon in der Karte, nicht doppelt
+        await zeile(s).get_by_role("button", name=t("web.claude_hinweis.verlauf_zu")).click()
+        assert await zeile(s).locator(".cv-blase").count() == 0
+
+
+@pytest.mark.parametrize("browser", ("chromium",))
+async def test_antwort_ohne_vorschlag_zeigt_nur_claudes_antwort(dienst, monat, browser):
+    # Antwortet Claude nur (etwa „kann ich noch nicht“), steht seine Antwort in der Karte, ohne Knöpfe
+    speicher, _ = monat
+    p = speicher.personen(fuer_claude=True)[0]["id"]
+    h = speicher.hinweis_geben(p, TEXT)
+    speicher.hinweis_antworten(h["id"], "Firmen zuordnen kann ich noch nicht.")
+    speicher.hinweis_lauf(h["id"], True, "2027-01-10T10:00:00Z")
+    async with seite(dienst, browser, HANDY, angemeldet=True, pfad=f"/#/personen/{p}") as s:
+        await zeile(s).locator(".cv-karte").get_by_text("Firmen zuordnen kann ich noch nicht.").wait_for()
+        assert await zeile(s).get_by_role("button", name=t("web.claude_hinweis.uebernehmen")).count() == 0
 
 
 @pytest.mark.parametrize("browser", ("chromium",))

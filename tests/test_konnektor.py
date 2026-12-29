@@ -32,7 +32,7 @@ ZUSAGEN = ["zusage_merken", "zusage_erledigen"]
 ZWEI = ["ueberblick_schreiben", "ueberblick_lesen"]
 HEUTE = ["heute_lesen"]
 STIL = ["stil_lesen"]
-WOHER = ["woher_schreiben"]  # #69
+WOHER = ["woher_schreiben", "hinweis_antworten"]  # #69, Antwort auf einen Hinweis (#678)
 ANTWORT = ["antwort_vorbereiten", "antwort_entwerfen"]  # #178
 LERNEN = ["korrekturen_lesen", "regel_vorschlagen"]  # #270
 BEWERTUNG = ["bewertung_lesen", "bewertung_schreiben"]  # #291
@@ -1364,7 +1364,7 @@ async def test_jedes_werkzeug_hat_einen_kurzen_titel_in_beiden_sprachen(dienst, 
     liste = {}
     for sprache in ("de", "en"):
         liste[sprache] = {w["name"]: w["title"] for w in (await rpc(dienst, schluessel, "tools/list", **{"Accept-Language": sprache}))["result"]["tools"]}
-    assert len(liste["de"]) == 45
+    assert len(liste["de"]) == 46
     for name, titel in liste["de"].items():
         assert titel and titel != name and "_" not in titel and len(titel) <= 50, name
         assert liste["en"][name] and liste["en"][name] != name and "_" not in liste["en"][name], name

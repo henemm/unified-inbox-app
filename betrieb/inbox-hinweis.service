@@ -1,0 +1,35 @@
+# Sofortiger Lauf nach einem Hinweis des Betreibers an Claude (#678): Claude Code (`claude -p`, Abo) arbeitet die offenen Hinweise zu Personen ab,
+# gleich nach der Eingabe statt erst im nächsten Durchgang des Eingangslaufs (inbox/eingang.py, `eingang hinweise`). Gestartet von
+# inbox-hinweis.path, sobald der Dienst die Marke <ORDNER>/daten/hinweis.anstoss legt. Gleiche Einstellungen und Rechte wie inbox-eingang.service.
+# Kopie nach /etc/systemd/system/; <ORDNER> und <BENUTZER> ersetzen (docs/betrieb.md, „Eingangslauf“).
+[Unit]
+Description=Unified Inbox: Hinweise an Claude sofort abarbeiten
+After=network-online.target inbox.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=<BENUTZER>
+Group=<BENUTZER>
+WorkingDirectory=<ORDNER>/software
+EnvironmentFile=<ORDNER>/einstellungen.env
+EnvironmentFile=<ORDNER>/eingang.env
+ExecStart=<ORDNER>/python/bin/python -m inbox eingang hinweise
+TimeoutStartSec=30min
+UMask=0077
+ProtectSystem=strict
+ReadWritePaths=<ORDNER>/daten -/home/<BENUTZER>/.claude -/home/<BENUTZER>/.config -/home/<BENUTZER>/.cache
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+NoNewPrivileges=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+SystemCallArchitectures=native

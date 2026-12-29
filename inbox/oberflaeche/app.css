@@ -1180,16 +1180,29 @@ a.verweis { font-size: 13px; }
 .akte-fuss { margin: 8px 2px 0; }
 
 /* Hinweis an Claude (#353): im Ruhezustand eine Zeile, klappt beim Tippen auf */
-.hinweis-eingabe { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; }
-.claude-hinweis textarea { flex: 1; min-width: 0; min-height: 44px; margin: 0; padding: 9px 12px; font: inherit; font-size: 16px; line-height: 1.4; color: var(--ink); background: var(--sf); border: 1px solid var(--mu); border-radius: 12px; resize: none; }
-.hinweis-eingabe.offen textarea { flex-basis: 100%; }
-.hinweis-eingabe > .textknopf { display: none; }
-.hinweis-eingabe.offen > .textknopf { display: inline-block; }
-.hinweis-eingabe button.pfeil { flex: none; display: flex; align-items: center; justify-content: center; width: 44px; height: 44px; margin: 0 0 0 auto; padding: 0; }
-.hinweis-stand { display: flex; align-items: center; gap: 8px; min-height: 44px; margin: 0; font-size: 14px; }
-.hinweis-stand .kurz { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* Hinweis an Claude als kleiner Chat (#678, Entwurf A): Eingabe wie „Frage an Claude“, Blasen darunter, zuletzt nur Claudes Karte */
+.claude-hinweis .ortzeile:empty { display: none; }
+.cv { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
+.cv:empty { display: none; }
+.cv-blase { max-width: 86%; padding: 9px 13px; border-radius: 16px; font-size: 15px; line-height: 1.4; overflow-wrap: anywhere; }
+.cv-blase p, .cv-karte p { margin: 0; }
+.cv .kopf { font-size: 12px; color: var(--mu); margin-bottom: 2px; }
+.cv .kopf b { color: var(--ac); }
+.cv-du { margin-left: auto; background: var(--tint); }
+.cv-claude { margin-right: auto; background: var(--sf); border: 1px solid var(--li); }
+.cv-arbeitet { color: var(--mu); font-style: italic; }
+.cv-arbeitet::after { content: ' ●●●'; letter-spacing: 2px; color: var(--ac); font-style: normal; }
+.cv-karte { padding: 10px 14px; background: var(--sf); border: 1px solid var(--li); border-radius: 16px; font-size: 15px; line-height: 1.4; overflow-wrap: anywhere; }
+.cv-vorschlag { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--li); }
+.cv-vorschlag small { display: block; font-size: 12px; color: var(--mu); }
+.cv-vorschlag p { white-space: pre-wrap; }
+.cv-knoepfe { display: flex; gap: 8px; align-items: center; margin-top: 10px; }
+.cv-entschieden { flex: 1; color: var(--mu); font-size: 14px; }
 .claude-hinweis button.textknopf { flex: none; width: auto; min-height: 44px; margin: 0; padding: 0; font: inherit; font-size: 14px; color: var(--ac); background: none; border: 0; text-decoration: underline; cursor: pointer; }
-.hinweis-stand .kurz.lang { white-space: normal; }
+.cv-blase button.textknopf { display: block; }
+.claude-hinweis button.cv-mehr { align-self: center; padding: 0 10px; }
+.claude-hinweis .frage-feld { min-height: 44px; }
+.claude-hinweis .frage-pfeil { width: 44px; height: 44px; min-height: 44px; }
 
 /* Eingang (#357): Umschalter „Neueste zuerst / Nach Dringlichkeit“ und die Einordnung als Marke an der Zeile */
 .eingang-seite .ansicht { display: flex; gap: 8px; margin: 12px 0; }
