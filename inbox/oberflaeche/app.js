@@ -4703,7 +4703,9 @@ async function inboxNeuZeigen(nav = document.querySelector('nav')) {
   try {
     const link = nav?.querySelector('a[href="#/eingang"]');
     if (!link) return;
-    const n = (await holen('/api/eingang/bereiche?anzahl=' + ABSCHNITT)).ordnung.neueste.neu_zahl || 0;
+    if (ohneNetz) return;  // ohne Netz keine Zahl statt einer veralteten
+    // Ohne `holen`: scheitert der Abruf, soll das nicht die Prüfung „Netz weg?“ der App auslösen; die Zahl fehlt dann nur.
+    const n = (await lesen('/api/eingang/bereiche?anzahl=' + ABSCHNITT)).ordnung.neueste.neu_zahl || 0;
     link.querySelector('b.neu')?.remove();
     link.querySelector('span.nur-sr[data-zahl]')?.remove();
     if (!n || !link.isConnected) return;
