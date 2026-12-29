@@ -1124,6 +1124,17 @@ async def firmen_liste(anfrage: web.Request) -> web.Response:
     return _antwort({"firmen": anfrage.app[SPEICHER].firmen()})
 
 
+async def firmen_ansicht_liste(anfrage: web.Request) -> web.Response:
+    """Die Firmen für die Ansicht „Firmen“ mit Ansprechpartnern, letztem Kontakt und „wartet“; `q` sucht (#654)."""
+    angaben = _angaben(anfrage, {"q"})
+    return _antwort({"firmen": anfrage.app[SPEICHER].firmen_liste(angaben.get("q"))})
+
+
+async def firma_ansicht(anfrage: web.Request) -> web.Response:
+    _angaben(anfrage, set())
+    return _antwort(anfrage.app[SPEICHER].firma_ansicht(_nummer(anfrage)))
+
+
 async def firma_seite(anfrage: web.Request) -> web.Response:
     _angaben(anfrage, set())
     return _antwort({"firma": anfrage.app[SPEICHER].firma(_nummer(anfrage))})
@@ -1585,7 +1596,8 @@ def app_bauen(einstellungen: Einstellungen, speicher: Speicher | None = None, ve
         app.router.add_get(pfad, handler, expect_handler=_erwartung)
     for pfad in ("/api/ausgang", "/api/ausgang/{id}"):
         app.router.add_route("*", pfad, ausgang_nur_lesen, expect_handler=_erwartung)
-    for pfad, handler in (("/api/firmen", firmen_liste), ("/api/firmen/{id}", firma_seite), ("/api/personen/{id}/firmen", person_firmen)):
+    for pfad, handler in (("/api/firmen", firmen_liste), ("/api/firmen/{id}", firma_seite),
+                          ("/api/firmenliste", firmen_ansicht_liste), ("/api/firmen/{id}/ansicht", firma_ansicht), ("/api/personen/{id}/firmen", person_firmen)):
         app.router.add_get(pfad, handler, expect_handler=_erwartung)
     for pfad, handler in (("/api/firmen", firma_anlegen), ("/api/firmen/{id}/umbenennen", _firma_handlung("name", "firma_umbenennen")),
                           ("/api/firmen/{id}/bezug", _firma_handlung("bezug", "firma_bezug_aendern")),
