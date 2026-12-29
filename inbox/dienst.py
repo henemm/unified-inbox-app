@@ -518,6 +518,12 @@ async def ueberblick(anfrage: web.Request) -> web.Response:
                      "heute": speicher.tag_heute()})
 
 
+async def heute_dran(anfrage: web.Request) -> web.Response:
+    """Die Karte „Heute dran“ oben in der Inbox (#576), bei jedem Abruf neu berechnet."""
+    _angaben(anfrage, set())
+    return _antwort({"heute_dran": anfrage.app[SPEICHER].heute_dran()})
+
+
 async def vorrat_abrufen(anfrage: web.Request) -> web.Response:
     """Vorrat der letzten 30 Tage: bei gleichem Stand nur die Kurzantwort, sonst der ganze Schnappschuss (nur lesend)."""
     angaben = _angaben(anfrage, {"stand"})
@@ -1455,7 +1461,7 @@ def app_bauen(einstellungen: Einstellungen, speicher: Speicher | None = None, ve
                           ("/api/unterhaltungen/{id}/einordnungen", unterhaltung_einordnungen), ("/api/unterhaltungen/{id}/bewertung", unterhaltung_bewertung),
                           ("/api/personen", personen), ("/api/personenliste", personenliste), ("/api/gruppen", gruppen), ("/api/termine", termine), ("/api/termine/{id}", termin),
                           ("/api/personen/{id}", person), ("/api/personen/{id}/verlauf", person_verlauf), ("/api/vorgaenge", vorgaenge_liste), ("/api/vorgaenge/{id}", vorgang_seite), ("/api/personen/{id}/akte", person_akte), ("/api/personen/{id}/nachschlagen", nachschlagen_vorschlag), ("/api/merkmale", merkmale),
-                          ("/api/vorschlaege", vorschlaege), ("/api/zusammenfuehrungen", zusammenfuehrungen), ("/api/offen/wartet-auf-mich", wartet_auf_mich), ("/api/meldungen", meldungen), ("/api/ueberblick", ueberblick), ("/api/vorrat", vorrat_abrufen),
+                          ("/api/vorschlaege", vorschlaege), ("/api/zusammenfuehrungen", zusammenfuehrungen), ("/api/offen/wartet-auf-mich", wartet_auf_mich), ("/api/meldungen", meldungen), ("/api/ueberblick", ueberblick), ("/api/heute-dran", heute_dran), ("/api/vorrat", vorrat_abrufen),
                           ("/api/offen/ich-warte", ich_warte), ("/api/stil", stil), ("/api/personen/{id}/stil", stil), ("/api/handgriffe", handgriffe),
                           ("/api/regeln", regeln_liste), ("/api/lernen/messung", lernen_messung), ("/api/regel-vorschlaege", regel_vorschlaege_liste),
                           ("/api/antworten", antworten), ("/api/ausgang", ausgang_liste), ("/api/ausgang/{id}", ausgang_eintrag)):
