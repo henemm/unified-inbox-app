@@ -224,4 +224,4 @@ async def test_eingang_zeile_zeigt_den_namen_der_antwortenden(dienst, monat):  #
     async with seite(dienst, "chromium", HANDY, angemeldet=True, pfad="/#/eingang") as s:
         zeile = s.locator("ul.eingang > li", has_text="Gartenfest").first
         await zeile.wait_for()
-        assert await zeile.locator("p.kopf b").inner_text() == LENA[0]
+        assert await zeile.locator("p.kopf b").inner_text() == LENA[0].split()[0]  # #534: geduzt, also Vorname

@@ -50,8 +50,8 @@ async def test_liste_nach_tagen_mit_herkunft_und_hinweis(dienst, monat, browser)
         assert (await s.locator("main h2").first.inner_text()).startswith(t("web.termine.morgen") + " · ")
         assert (await s.locator(".hinweiskarte.hinweis p").inner_text()) == t("web.termine.vermutung_eine")
         zeichen = [await z.inner_text() for z in await s.locator(".terminkarte .stufe").all()]
-        assert zeichen[0] == "Sicher · Einladung von Jonas A."  # #50
-        assert zeichen[1] == "Vermutet · Mail von Jonas A."
+        assert zeichen[0] == "Sicher · Einladung von Jonas Albrecht"  # #50, #534: gesiezt, also voller Name
+        assert zeichen[1] == "Vermutet · Mail von Jonas Albrecht"
         assert len(zeichen) == 2
 
 

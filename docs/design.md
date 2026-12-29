@@ -168,7 +168,7 @@ Je Regel der Schritt, der sie baut, und ob er gebaut ist. Stand 28.12.2026; die 
 | 3 Inbox-Liste | #550 | Inbox-Liste (zwei Zeilen, ein Hinweis im Titel, Vorgang als Link, Ausnahme orange !, grüner Punkt, Konto/„Stimmt nicht“ nur im Eintrag), Woher ein Text kommt (✦ grau, ⚙︎) | nein |
 | 4 Wichtig | #570 | Wichtig (nur Kante; von Claude Kante und ✦ vor dem Namen) | ja |
 | 5 Unterhaltung | #527 | Unterhaltung (Kopf, „Stand heute“, N Nachrichten, Neuestes oben, „N ältere zeigen“, Tipp zeigt Datum), Betreff fett, „Ich warte auf Antwort“ im ⋯ | nein |
-| 6 Namen | #534 | Namen (Dienst und Konnektor mit PR #554, Anzeige in der Web-App nach dem Dienst-Teil) | nein |
+| 6 Namen | #534 | Namen (Dienst und Konnektor mit PR #554, Anzeige in der Web-App mit #534) | ja |
 | 7 Stand im Vorgang | #571 | Vorgang: grüne Überschriften, leise Zeile, ⋯-Menü; „Angelegt …“ im ⋯ | ja (29.12.2026) |
 | 8 Blätter | #572 | „Worauf sich der Stand stützt“ und „Original“ | nein |
 | 9 Vereinbart und Offen | #573 | „N Belege“ und ⋯ je Zeile; Abschnitte „Unterlagen“ und „Termine“ unter „Offen“ | nein |

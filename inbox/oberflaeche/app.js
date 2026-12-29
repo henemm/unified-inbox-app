@@ -163,7 +163,32 @@ function zeitText(iso) {
 
 const unterhaltungNummer = () => /^#\/unterhaltung\/(\d+)$/.exec(location.hash)?.[1] ?? '';
 
-const nameVon = (b) => b.person?.name || b.name || b.wert;
+// ---- Namen (#534, Design „Namen“): wen du duzt, mit Vornamen; sonst voller Name; gleicher Vorname in einer Ansicht mit Anfangsbuchstabe ----
+const vollerName = (b) => b.person?.name || b.name || b.wert;
+let ansichtNamen = new Map();  // Person → „Ida S.“, gilt bis zum nächsten Seitenwechsel
+const nachnameAnfang = (name) => {
+  const wort = name.trim().split(/\s+/).filter((w) => !w.endsWith('.'));
+  return wort.length > 1 ? wort[wort.length - 1][0].toLocaleUpperCase() + '.' : '';
+};
+// Jede Antwort des Dienstes: Personen mit gleichem Rufnamen merken sich den Anfangsbuchstaben des Nachnamens.
+function namenMerken(daten) {
+  const nach = new Map();
+  const gehen = (x) => {
+    if (Array.isArray(x)) return x.forEach(gehen);
+    if (!x || typeof x !== 'object') return;
+    const p = x.person && typeof x.person === 'object' ? x.person : x;
+    if (p.rufname && p.id != null && p.name) {
+      const gruppe = nach.get(p.rufname.toLocaleLowerCase()) ?? new Map();
+      gruppe.set(p.id, p);
+      nach.set(p.rufname.toLocaleLowerCase(), gruppe);
+    }
+    Object.values(x).forEach(gehen);
+  };
+  gehen(daten);
+  for (const gruppe of nach.values()) if (gruppe.size > 1) for (const p of gruppe.values()) ansichtNamen.set(p.id, p.rufname + ' ' + nachnameAnfang(p.name));
+}
+const personName = (p) => (p ? ansichtNamen.get(p.id) ?? p.rufname ?? p.name : '');
+const nameVon = (b) => (b.person ? personName(b.person) : vollerName(b));
 
 // ---- Kurzfassung in der Zeile (#175, Entwurf Variante A) -------------------------------------------------------
 // Absender oben, darunter die Kurzfassung in einem Satz: mit ✦ die von Claude (mit „Stimmt nicht“), sonst die aus
@@ -1309,6 +1334,11 @@ function rechtzeitig(abruf, ms) {
 }
 
 async function holen(pfad) {
+  const daten = await holenRoh(pfad);
+  namenMerken(daten);
+  return daten;
+}
+async function holenRoh(pfad) {
   const abruf = lesen(pfad);
   abruf.catch(() => {});  // scheitert er erst, nachdem der Vorrat zählte, wartet niemand mehr auf ihn
   // Ohne Netz nur GEDULD lang, dann der Vorrat (#391). Der Abruf läuft weiter: Antwortet der Dienst später, ist die App
@@ -1590,7 +1620,7 @@ function genauesDatum(n, kanal) {
 
 function nachricht(n, auszug = false, kanal = '') {
   const eigen = n.richtung === 'ausgehend';
-  const absender = n.von && (n.von.person?.name || n.von.name || n.von.wert);
+  const absender = n.von && nameVon(n.von);
   const name = eigen ? t('web.karte.du') : absender ? personLink(n.von.person, el('b', { class: 'absender', text: absender })) : '';
   const k = karte({ wurzel: 'article', eigenschaften: { 'data-id': String(n.id), tabindex: '-1' }, klasse: ['nachricht', 'chat'], eigen, kanal,
     name, zeit: n.zeit, zeitAnzeige: nachrichtZeit(n.zeit),
@@ -1676,7 +1706,7 @@ function bewertungKarte(unt, { springen, leiste, geladen, kanalVon, verworfen, f
     k.setAttribute('aria-label', kopf.textContent.trim());
     belege.replaceChildren(el('span', { class: 'klein', text: t('web.bewertung.stuetzt') }), ...b.belege.map((id) => {
       const n = bekannt.get(id);
-      const wer = n && (n.von?.person?.name || n.von?.name || n.von?.wert);
+      const wer = n?.von && nameVon(n.von);
       const kanal = n ? kanalVon(n) : '';
       const text = !n ? t('web.bewertung.beleg_aelter')
         : n.richtung === 'ausgehend' ? fmt(t(kanal === 'mail' ? 'web.bewertung.beleg_eigen_mail' : 'web.bewertung.beleg_eigen'), { zeit: nachrichtZeit(n.zeit) })
@@ -1879,14 +1909,14 @@ function seiteUnterhaltung(nummer, anNachricht = '') {
       const [u, e, v] = await Promise.all([holen(`/api/unterhaltungen/${nummer}`), holen(`/api/unterhaltungen/${nummer}/einordnungen`), verlaufLaden()]);
       const unt = u.unterhaltung;
       const beteiligte = unt.beteiligte.filter((b) => !b.eigen);
-      const andere = beteiligte.map((b) => b.person?.name || b.name || b.wert);
+      const andere = beteiligte.map(nameVon);
       const titel = unt.titel || andere.join(', ') || t('web.eingang.ohne_titel');
       // Namen bekannter Personen führen zu ihrer Seite (Kopf der Unterhaltung).
       const namenListe = () => beteiligte.flatMap((b, i) => [...(i ? [', '] : []), personLink(b.person, el('span', { text: andere[i] }))]);
       wurzel.dataset.kanal = unt.konto.kanal;
       // Im Verlauf steht die Person als Überschrift; Betreff und weitere Beteiligte stehen an den Mail-Fäden.
       const ohneTitel = v.person || (andere.length && titel === andere.join(', '));
-      const namen = v.person ? [personLink(v.person, el('span', { text: v.person.name }))] : namenListe();
+      const namen = v.person ? [personLink(v.person, el('span', { text: personName(v.person) }))] : namenListe();
       // Kopf (Design): ‹ Inbox, Name, ⋯; darunter „Braucht dich“ und der Vorgang als Link.
       const b = unt.bewertung;
       const braucht = b && (b.antwort ? b.antwort.am_zug === 'du' : ['wartet_auf_dich', 'meldung_braucht_dich'].includes(b.einschaetzung));
@@ -1895,7 +1925,7 @@ function seiteUnterhaltung(nummer, anNachricht = '') {
         el('p', { class: ['meta', 'marken'] }, ...(braucht ? [el('span', { class: 'marke-braucht' }, bereichZeichen('braucht_dich'), ' ' + t('web.eingang.braucht_dich'))] : []),
           ...(unt.vorgang?.name ? [markeZeichnen('vorgang', fmt(t('web.marke.vorgang'), { name: unt.vorgang.name }), unt.vorgang.id == null ? null : '#/vorgaenge/' + unt.vorgang.id)] : [])),
         ...(unt.konto.kanal === 'mail' ? [el('p', { class: ['meta', 'eintrag-konto'], text: fmt(t('web.eingang.konto'), { name: unt.konto.bezeichnung }) })] : []));
-      document.title = v.person?.name ?? titel;
+      document.title = v.person ? personName(v.person) : titel;
       mitAuszug = !!unt.bewertung;
       // Mit Bewertung von Claude ersetzt deren Karte die älteren Einschätzungen und Zusammenfassungen (#293).
       karten.append(...e.einordnungen.filter((x) => !(unt.bewertung && ['einschaetzung', 'zusammenfassung'].includes(x.art))).map(karte));
@@ -1953,7 +1983,7 @@ function antwortStilZeile(n, stil) {
   const zitat = (m) => w(m) && fmt(t('web.stil.zitat'), { wert: w(m) });
   const merkmale = [w('du_sie') && t('web.stil.wert.' + w('du_sie')), zitat('anrede'), zitat('gruss'),
     w('laenge') && t('web.stil.knapp.' + w('laenge'))].filter(Boolean).join(' · ');
-  return [el('p', { class: 'stil-hinweis' }, fmt(t('web.antwort.stil'), { name: n.von.person.name.split(' ')[0], merkmale }), ' ',
+  return [el('p', { class: 'stil-hinweis' }, fmt(t('web.antwort.stil'), { name: nameVon(n.von), merkmale }), ' ',
     el('a', { class: 'verweis', href: '#/personen/' + n.von.person.id, text: t('web.antwort.stil_ansehen') }))];
 }
 
@@ -1990,7 +2020,7 @@ function sendenMitRueckfrage(c, n, meldung, entwurfHolen, knopf = t('web.antwort
 function schutzkarte(n, e) {
   return el('div', { class: 'schutzkarte', role: 'note' }, el('p', {}, el('strong', { text: t('web.antwort.pruefen') })),
     ...e.funde.map((f) => el('p', { text: fmt(t('web.antwort.fund.' + f.art), { wert: f.wert }) })),
-    el('p', { text: fmt(t('web.antwort.empfaenger_bleibt'), { name: n.von.person?.name || n.von.name || n.von.wert }) }));
+    el('p', { text: fmt(t('web.antwort.empfaenger_bleibt'), { name: nameVon(n.von) }) }));
 }
 
 // Entwurf für einen Chat (LinkedIn, WhatsApp, Signal, iMessage, #350): nur ein Text zum Kopieren, Senden gibt es hier nicht.
@@ -2095,7 +2125,7 @@ function eigeneAntwort(c, n, stil, e) {
   const sendenWeg = sendenMitRueckfrage(c, n, meldung, sichern);
   sendenWeg.querySelector('button').classList.add('haupt');
   const hinweis = n.von.person && w('du_sie') ? [el('p', { class: 'stil-hinweis', text: fmt(t('web.antwort.eigene_stil'),
-    { name: n.von.person.name, du_sie: t('web.stil.wert.' + w('du_sie')) }) })] : [];
+    { name: nameVon(n.von), du_sie: t('web.stil.wert.' + w('du_sie')) }) })] : [];
   return el('section', { class: 'eigene-antwort', 'aria-label': t('web.antwort.eigene') },
     el('p', { class: 'klein' }, el('strong', { text: t('web.antwort.eigene') })), ...antwortKopf(c, n), feld, ...hinweis,
     el('div', { class: 'knoepfe' }, sendenWeg, behalten), meldung);
@@ -2894,7 +2924,7 @@ function akteText(markdown, verweise) {
 
 function akteKontakt(z) {
   const kachel = dienstZeichen(z.kanal);
-  const von = z.von?.name || z.von?.wert;
+  const von = z.von && nameVon(z.von);
   const kopf = [z.richtung === 'ausgehend' ? t('web.akte.du') : von, nachrichtZeit(z.zeit), z.automatisch ? t('web.akte.automatisch') : ''].filter(Boolean).join(' · ');
   return el('li', {}, kachel, el('div', {}, el('p', { class: ['klein', 'leise'], text: kopf }),
     el('p', {}, z.text, ' ', akteVerweis({ unterhaltung: z.unterhaltung, zeit: z.zeit }))));
@@ -3211,7 +3241,7 @@ function sucheZaehlung(zahlen) {
 
 function sucheUnterhaltung(u) {
   const gegenueber = u.treffer.map((x) => x.von).find((v) => v && !v.eigen);
-  const wer = gegenueber ? gegenueber.person?.name || gegenueber.name || gegenueber.wert : '';
+  const wer = gegenueber ? nameVon(gegenueber) : '';
   const titel = u.titel || (u.konto.kanal === 'mail' ? t('web.eingang.ohne_titel') : wer);
   const kopf = el('p', { class: 'kopf' },
     dienstZeichen(u.konto.kanal),
@@ -3394,20 +3424,15 @@ function heuteDranKarte(x) {
 // ---- Beleg einer Herkunft: Kanal und Absender (#50) ---------------------------------------------------------
 
 const kurzTagZahl = (iso) => new Date(iso).toLocaleDateString(document.documentElement.lang || undefined, { day: 'numeric', month: 'numeric' });
-const kurzName = (name) => {
-  const teile = name.trim().split(/\s+/);
-  return teile.length > 1 && !name.includes('@') ? teile[0] + ' ' + teile[teile.length - 1][0] + '.' : name;
-};
 // Wer schrieb: „dir“ bei eigenen Nachrichten, der Name der Person, sonst Name oder Kennung; leer, wenn die Quelle keinen Absender nennt.
-function belegWer(n, kurz) {
+function belegWer(n) {
   if (n.richtung === 'ausgehend' || n.von?.eigen) return t('web.beleg.dir');
-  const name = n.von && (n.von.person?.name || n.von.name || n.von.wert);
-  return name ? (kurz ? kurzName(name) : name) : '';
+  return n.von ? nameVon(n.von) : '';
 }
 // „Mail von Jonas A.“, „Einladung von Jonas Albrecht“, ohne Absender „Mail vom 14.12.“
-function belegText(n, { kurz = false, einladung = false } = {}) {
+function belegText(n, { einladung = false } = {}) {
   const art = t(einladung ? 'web.beleg.einladung' : n.kanal === 'mail' ? 'web.beleg.mail' : 'web.beleg.nachricht');
-  const wer = belegWer(n, kurz);
+  const wer = belegWer(n);
   return wer ? fmt(t('web.beleg.von'), { art, wer }) : fmt(t('web.beleg.vom'), { art, wann: kurzTagZahl(n.zeit) });
 }
 
@@ -3494,13 +3519,13 @@ const tagKopf = (d) => {
   return (tage === 0 ? t('web.termine.heute') + ' · ' : tage === 1 ? t('web.termine.morgen') + ' · ' : '') + kurzTag(d);
 };
 const stufeVon = (x) => x.herkunft_stufe;
-const namen = (x) => x.teilnehmer.filter((k) => !k.eigen).map((k) => k.person?.name || k.name || k.wert);
+const namen = (x) => x.teilnehmer.filter((k) => !k.eigen).map((k) => nameVon(k));
 
 function herkunftZeile(x) {
   const h = x.herkunft.find((e) => e.stufe === x.herkunft_stufe);
   const sicher = x.herkunft_stufe === 'sicher';
-  const text = x.herkunft_stufe === 'vermutet' ? fmt(t('web.herkunft.zeile_vermutet'), { beleg: belegText(h.nachricht, { kurz: true }) })
-    : sicher && belegWer(h.nachricht, true) ? fmt(t('web.herkunft.zeile_sicher_von'), { beleg: belegText(h.nachricht, { kurz: true, einladung: true }) })
+  const text = x.herkunft_stufe === 'vermutet' ? fmt(t('web.herkunft.zeile_vermutet'), { beleg: belegText(h.nachricht) })
+    : sicher && belegWer(h.nachricht) ? fmt(t('web.herkunft.zeile_sicher_von'), { beleg: belegText(h.nachricht, { einladung: true }) })
     : t('web.herkunft.' + (sicher ? 'zeile_sicher' : x.herkunft_stufe));
   return el('span', { class: ['stufe', 'stufe-' + x.herkunft_stufe].join(' '), text });
 }
@@ -3572,13 +3597,13 @@ function teilnehmerKarte(k, offen) {
     el('p', { class: 'nebenzeile', text: fmt(t('web.termin.kanaele'), { kanaele: kanalNamen(kontakt.kanaele), n: kontakt.unterhaltungen }) })];
   const marken = [[offen.wartet_auf_mich, 'web.termin.wartet'], [offen.ich_warte, 'web.termin.ich_warte']]
     .filter(([liste]) => liste.some(meine)).map(([, text]) => el('span', { class: 'marke', text: t(text) }));
-  return el('div', { class: 'karte' }, personLink(k.person, el('b', { text: k.person?.name || k.name || k.wert })), ...zeilen, ...marken);
+  return el('div', { class: 'karte' }, personLink(k.person, el('b', { text: nameVon(k) })), ...zeilen, ...marken);
 }
 
 function satzHerkunft(stufe, h) {
   // Die feste Regel (#451) vermutet einen Buchungslink, nicht Claude: eigener Satz mit dem Tag der Mail.
   if (stufe === 'vermutet' && h?.grundlage === 'buchungslink') return fmt(t('web.termin.satz_vermutet_buchungslink'), { wann: kurzTagZahl(h.nachricht.zeit) });
-  const wer = h && stufe === 'sicher' ? belegWer(h.nachricht, false) : '';
+  const wer = h && stufe === 'sicher' ? belegWer(h.nachricht) : '';
   return fmt(t('web.termin.satz_' + stufe + (wer ? '_von' : '')), { wann: h ? wann(h.am) : '', wer, beleg: h ? belegText(h.nachricht) : '' });
 }
 
@@ -4506,7 +4531,7 @@ const belegAdresse = (nachricht, unterhaltung) => `#/unterhaltung/${unterhaltung
 
 function vorgangZeitleiste(e, herausnehmen) {
   const eigen = e.richtung === 'ausgehend' || !!e.von?.eigen;
-  const wer = eigen ? t('web.karte.du') : (e.von?.person?.name || e.von?.name || e.von?.wert || '');
+  const wer = eigen ? t('web.karte.du') : (e.von ? nameVon(e.von) : '');
   const nicht = el('button', { type: 'button', class: ['knopf', 'nicht-dazu'], text: t('web.vorgaenge.gehoert_nicht_dazu') });
   nicht.addEventListener('click', () => { nicht.disabled = true; herausnehmen(); });
   return el('li', {}, karte({ klasse: 'chat', eigen, kanal: e.kanal, name: wer, zeit: e.zeit, zeitAnzeige: `${wann(e.zeit)} ${uhrzeit(e.zeit)}`,
@@ -4517,7 +4542,7 @@ function vorgangZeitleiste(e, herausnehmen) {
 
 // Unterlagen und Termine am Vorgang (#424): nur lesend, jede Zeile mit Beleg; ohne Eintrag fehlt der Abschnitt.
 function vorgangUnterlage(x) {
-  const wer = x.richtung === 'ausgehend' || x.von?.eigen ? t('web.beleg.dir') : (x.von?.person?.name || x.von?.name || x.von?.wert || '');
+  const wer = x.richtung === 'ausgehend' || x.von?.eigen ? t('web.beleg.dir') : (x.von ? nameVon(x.von) : '');
   return el('li', {}, kanalKachel(x.kanal), el('div', {}, el('p', { class: 'titel', text: x.name }),
     el('p', { class: 'nebenzeile' }, [wer, wann(x.zeit)].filter(Boolean).join(' · ') + ' ',
       el('a', { class: 'beleg', href: belegAdresse(x.nachricht, x.unterhaltung), text: t('web.vorgaenge.beleg') }))));
@@ -4938,7 +4963,7 @@ function standFuss(a, eingriffe) {
 }
 
 function vorgangDetail(v, menue, herausnehmen, neuLaden = () => {}) {
-  const beteiligte = v.beteiligte.map((p) => p.name);
+  const beteiligte = v.beteiligte.map(personName);
   const unterhaltungVon = new Map(v.zeitleiste.map((e) => [e.nachricht, e.unterhaltung]));
   const stand = el('section', { class: ['karte', 'stand'], 'data-abschnitt': 'stand' });
   let eingriffe = {};
@@ -5184,6 +5209,7 @@ function wegMerken(adresse) {
 }
 
 function zeigen() {
+  ansichtNamen = new Map();
   const [erstes, rest, unterpunkt, nr] = location.hash.replace(/^#\//, '').split('/');
   let ziel = erstes;
   if (erstes === 'heute') {  // die alte Adresse #/heute führt in die Inbox (#421)
