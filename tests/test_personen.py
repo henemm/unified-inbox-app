@@ -277,7 +277,7 @@ def test_claude_schlaegt_nur_mit_beleg_vor(welt):
         "text": "Beide stellen sich als Svenja vor; die Chat-Nachricht nennt eine neue Nummer.", "belege": [a["nachricht"], b["nachricht"]]})
     assert (vorschlag["grund"], vorschlag["wer"], vorschlag["stand"]) == ("claude", "claude", "offen")
     assert vorschlag["belege"] == [a["nachricht"], b["nachricht"]] and vorschlag["text"].startswith("Beide stellen")
-    assert s.vorschlaege() == [vorschlag] and s.stand() == stand + 1
+    assert s.vorschlaege(fuer_claude=True) == [vorschlag] and s.stand() == stand + 1  # Claudes Sicht: ohne Zählung je Adresse (#415)
     # Wirksam ist nichts: weiterhin zwei Personen.
     assert person_von(s, "svenja@thal-beratung.example")["id"] != person_von(s, "+491713920055")["id"]
     # Der Betreiber stimmt zu und wählt, wer bleibt.

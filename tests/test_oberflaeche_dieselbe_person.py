@@ -116,3 +116,27 @@ def test_braucht_dich_nach_dem_zusammenfuehren_wie_bei_jeder_zusammengefuehrten_
             verlauf).fetchone()
         assert neueste["richtung"] == "ausgehend", "fällt heraus, obwohl die neueste Nachricht des Verlaufs nicht von dir ist"
     assert not _wartet(speicher) - vorher  # und es kommt nichts hinzu, was vorher nicht wartete
+
+
+@pytest.mark.parametrize("browser", BROWSER)
+async def test_ja_laesst_die_sammeladresse_eigen_wie_die_karte_unter_personen(dienst, monat, browser):  # #415, Entwurf A gilt auch hier
+    from datetime import date, timedelta
+
+    from test_oberflaeche_personen import _niko
+    speicher, _ = monat
+    tag = (date.today() - timedelta(days=3)).isoformat()
+    persoenlich, support, portal = "niko@berger-design.example", "support@berger-design.example", "berger-design@hilfe-portal.example"
+    for nummer, (adresse, text) in enumerate(((persoenlich, "Anbei die Entwürfe."), (support, "Ihr Ticket ist eingegangen."), (portal, "Neue Antwort."))):
+        _niko(speicher, adresse, text, "niko-" + str(nummer), f"{tag}T09:1{nummer}:00+01:00")
+    von = {a: next(p["id"] for p in speicher.personen() if any(k["wert"] == a for k in p["kennungen"])) for a in (persoenlich, support, portal)}
+    speicher.personen_zusammenfuehren(von[support], von[portal])
+    (v,) = [v for v in speicher.vorschlaege(fuer_claude=True) if {p["id"] for p in v["personen"]} == {von[persoenlich], von[support]}]
+    speicher.vorschlag_beurteilen(v["id"], "zweifel", "Gleicher Name, aber support@ ist eine Sammeladresse.", [])
+    eintrag = next(u["id"] for u in speicher.unterhaltungen(anzahl=200)["unterhaltungen"]
+                   if any((b["person"] or {}).get("id") == von[persoenlich] and not b["eigen"] for b in u["beteiligte"]))
+    async with seite(dienst, browser, angemeldet=True, pfad=f"/#/unterhaltung/{eintrag}") as s:
+        await s.wait_for_selector(FRAGE)
+        await s.locator(FRAGE).get_by_role("button", name=t("web.dieselbe.ja"), exact=True).click()
+        await s.wait_for_selector(FRAGE, state="detached")
+    niko = next(p for p in speicher.personen() if any(k["wert"] == persoenlich for k in p["kennungen"]))
+    assert sorted(k["wert"] for k in niko["kennungen"]) == sorted([persoenlich, portal])  # die Sammeladresse bleibt eigener Kontakt
