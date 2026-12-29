@@ -5789,7 +5789,7 @@ class Speicher:
                 db.execute("UPDATE firma_fragen SET stand = 'nein', entschieden_am = ? WHERE id = ?", (_jetzt(), z["id"]))
         return {"frage": z["id"], "firma": self.firma(firma) if firma else None}
 
-    def firmen_angelegt(self, tage: int = FIRMA_ANGELEGT_TAGE) -> list[dict]:
+    def firmen_angelegt(self, tage: int = FIRMA_ANGELEGT_TAGE, fuer_claude: bool = False) -> list[dict]:
         """Die Firmen, die Claude in den letzten `tage` Tagen angelegt hat, neueste zuerst: [{id (der Frage), firma, am, text, belege,
         belege_verweise}]."""
         grenze = (datetime.now(timezone.utc) - timedelta(days=tage)).strftime("%Y-%m-%dT%H:%M:%SZ")
@@ -5797,7 +5797,7 @@ class Speicher:
         for z in self.db.execute("SELECT q.* FROM firma_fragen q JOIN firmen f ON f.id = q.firma_id WHERE q.stand = 'angelegt' AND f.wer = 'claude'"
                                  " AND q.entschieden_am >= ? ORDER BY q.entschieden_am DESC, q.id DESC", (grenze,)).fetchall():
             belege = [b[0] for b in self.db.execute("SELECT nachricht_id FROM firma_frage_belege WHERE frage_id = ? ORDER BY nachricht_id", (z["id"],))]
-            liste.append({"id": z["id"], "firma": self.firma(z["firma_id"]), "am": z["entschieden_am"], "text": z["text"], "belege": belege,
+            liste.append({"id": z["id"], "firma": self.firma(z["firma_id"], fuer_claude), "am": z["entschieden_am"], "text": z["text"], "belege": belege,
                           "belege_verweise": self._vorschlag_verweise(belege)})
         return liste
 
