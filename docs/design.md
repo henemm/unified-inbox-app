@@ -104,6 +104,10 @@ Diese beiden Bilder zeigen den überholten Stand (Stand in Spalten, viele „Bel
 - „Ändern“, „Stimmt nicht“ und frühere Fassungen liegen hinter ⋯.
 - Die Frage an Claude ist eine Zeile.
 - Teile, die es neben dem Design gibt: „Unterlagen“ und „Termine“ bleiben eigene Abschnitte unter „Offen“, jeweils nur, wenn es welche gibt; „Angelegt …“ steht im ⋯-Menü oben im Vorgang.
+- **Zustand (#644):** Unter dem Namen steht immer eine Leiste aus vier Zeichen mit kurzem Wort: „Du“ (Ausrufezeichen im Kreis), „Andere“ (Sanduhr), „Ruht“ („zz“), „Erledigt“ (Haken). Gewählt: Du orange, Andere und Erledigt grün, Ruht grau. Darunter der Satz, seit wann oder bis wann er gilt. Bild: `docs/artifacts/644-zustand/a-handy.png`.
+- Ein Tipp auf Du, Andere oder Erledigt gilt sofort. Ein Tipp auf „Ruht“ öffnet immer erst die Auswahl „Ruhen lassen bis …“ (Morgen, Nächste Woche, In einem Monat, Tag wählen …), einheitlich mit „Später“ in der Inbox; bis zur Wahl bleibt der alte Zustand.
+- Danach steht unten eine einzeilige Zeile mit dem neuen Zustand und „Rückgängig“, das den vorigen Zustand samt Datum, Grund und Belegen wiederherstellt.
+- „Zustand ändern“ und „Ruhen lassen bis …“ unter „Nächster Schritt“ entfallen. Die Liste der Vorgänge bleibt ohne Leiste.
 
 ### Unterhaltung
 
@@ -179,6 +183,7 @@ Je Regel der Schritt, der sie baut, und ob er gebaut ist. Stand 28.12.2026; die 
 | 11 Zeitleiste als Chat | #574 | Chat im Vorgang aus Originalnachrichten, „Zeitleiste · N Nachrichten“, „ältere zeigen“, Tipp mit „Gehört nicht dazu“ | ja (29.12.2026) |
 | Filter | #584 (nach Schritt 3, #550) | Filter hinter dem Filter-Knopf | nein |
 | Heute dran | #576 | Karte „Heute dran“ (PR #578) | nein |
+| Zustand | #648 (Dienst), dann #649 (Oberfläche) | Leiste aus vier Zeichen, Auswahl bei „Ruht“, Rückgängig (#644) | nein |
 
 Reihenfolge der Schritte: 1 → 2 → 3, 4, 5 → 6 → 7 → 8 → 9, 10 → 11. Höchstens zwei Schritte zugleich, weil alle dieselbe Datei der Web-App ändern.
 
@@ -203,3 +208,4 @@ Das Bedienkonzept (`docs/pwa-standard.md`) gilt für alles, was dieses Dokument 
 | 2026-12-28 | #576 | Karte „Heute dran“, Variante A („N weitere zeigen“), ersetzt die Überblick-Karte vom Morgen |
 | 2026-12-28 | #580 | Zusammenführung in dieses Dokument; BED-11 als Ausnahme festgehalten |
 | 2026-12-29 | #616 | „Ab hier gehört nichts mehr dazu“ neben „Gehört nicht dazu“, auch in der Unterhaltung; danach kurz eine Linie an der Trennstelle mit „Rückgängig“, die ausblendet (Wahl des Betreibers: Variante „Neu“ mit seiner Ergänzung, keine bleibende Trennlinie) |
+| 2026-12-29 | #644 | Zustand eines Vorgangs als Leiste aus vier Zeichen mit Wort, immer sichtbar; „Ruht“ öffnet immer erst die Auswahl (Wahl des Betreibers: Entwurf A, Weg 2; verworfen: nur Zeichen, Umschalter, „Ruht“ sofort bis Montag) |
