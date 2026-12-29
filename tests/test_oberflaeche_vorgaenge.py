@@ -62,7 +62,8 @@ async def test_navigation_liste_und_vorgang_am_rechner(dienst, umzug, browser):
         assert namen == ["Offen", "Am Zug", "Nächster Schritt"]  # Uhrzeit und Adresse machen keine Kopfzeile
         assert "Fr 10:00 im Büro" in await stand.locator(".akte-wert").last.inner_text()
         assert await stand.locator("b").all_inner_texts() == ["bis 1.2.", "Du:"]
-        assert await stand.locator("a.beleg").count() == 2
+        assert await stand.locator("a.beleg").count() == 0  # die Belege stehen als „2 Belege“ in der leisen Zeile (#571)
+        assert t("web.vorgaenge.belege_viele").replace("{n}", "2") in await stand.locator(".stand-fuss").inner_text()
         zeit = s.locator('[data-abschnitt="zeitleiste"] li')
         assert await zeit.count() == 2
         if os.environ.get("VORGAENGE_BILDER") and browser == BROWSER[0]:

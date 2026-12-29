@@ -103,6 +103,46 @@ async def test_stimmt_nicht_entfernt_den_punkt_oder_stellt_die_vorige_fassung_he
     assert [p["punkt"] for p in speicher.vorgang_punkte(v)] == [zweite]
 
 
+async def stand_menue(stand, schluessel, **teile):
+    """Öffnet das ⋯ am Stand und tippt den Eintrag (#571: „Ändern“, „Stimmt nicht“ und frühere Fassungen liegen dahinter)."""
+    await stand.locator("details.mehr > summary").click()
+    await stand.locator("details.mehr button", has_text=t(schluessel).split("{n}")[0].strip()).first.click()
+
+
+@pytest.mark.parametrize("browser", BROWSER)
+@pytest.mark.parametrize("groesse", [RECHNER, HANDY])
+async def test_stand_hat_ueberschriften_leise_zeile_und_menue(dienst, vorgang, browser, groesse):
+    """Umbau Schritt 7 (#571): Überschrift über dem Text, darunter „✦ Claude · Zeit · N Belege · ⋯“; Ändern, Stimmt nicht und frühere
+    Fassungen nur im ⋯, „Angelegt …“ im ⋯ oben."""
+    speicher, v, n, _, _ = vorgang
+    speicher.akte_schreiben("vorgang", v, "Stand: Angebot fehlt [%d].\nAm Zug: **Du:** Angebot anfragen." % n[0], n[:1])
+    speicher.akte_schreiben("vorgang", v, "Stand: Angebot liegt vor [%d].\nAm Zug: **Du:** Angebot prüfen." % n[1], n[:2])
+    async with seite(dienst, browser, groesse, angemeldet=True, pfad=f"/#/vorgaenge/{v}") as s:
+        stand = s.locator('[data-abschnitt="stand"]')
+        await stand.locator(".akte-zeile").first.wait_for()
+        name, wert = (await stand.locator(".akte-name").first.bounding_box(), await stand.locator(".akte-wert").first.bounding_box())
+        assert name["y"] + name["height"] <= wert["y"] + 1, "die Überschrift steht über dem Text, nicht in einer Spalte"
+        assert await stand.locator(".akte-name").first.evaluate("e => getComputedStyle(e).color") == await stand.locator("h2").evaluate(
+            "e => getComputedStyle(e).color"), "grüne Überschrift wie „Stand heute“"
+        fuss = (await stand.locator(".stand-fuss").inner_text()).replace("\n", " ")
+        assert "Claude" in fuss and t("web.vorgaenge.belege_viele").replace("{n}", "2") in fuss and "⋯" in fuss
+        assert await stand.locator("a.beleg").count() == 0 and "Stützt sich" not in await stand.inner_text()
+        for offen in ("web.akte.aendern", "web.akte.stimmt_nicht"):
+            assert await stand.get_by_role("button", name=t(offen), exact=True).count() == 0, "kein offener Knopf mehr"
+        assert await s.locator('[data-abschnitt="fassungen"]').is_hidden(), "die Karte der Fassungen entfällt"
+        await stand.locator("details.mehr > summary").click()
+        menue = await stand.locator("details.mehr button").all_inner_texts()
+        assert menue == [t("web.akte.aendern"), t("web.akte.stimmt_nicht_zurueck").replace("{n}", "1"), t("web.akte.fruehere").replace("{n}", "1")]
+        await s.keyboard.press("Escape")
+        # „Angelegt …“ steht nicht mehr im Text, sondern im ⋯ oben
+        assert t("web.vorgaenge.angelegt").split("{")[0].strip() not in await s.locator(".detail").evaluate(
+            "d => [...d.children].filter(c => !c.matches('.vorgang-kopf')).map(c => c.innerText).join(' ')")
+        await s.locator(".vorgang-kopf details.mehr > summary").click()
+        assert t("web.vorgaenge.angelegt").split("{")[0].strip() in await s.locator(".vorgang-kopf details.mehr").inner_text()
+        if os.environ.get("VORGAENGE_BILDER") and browser == BROWSER[0]:
+            await s.screenshot(path=os.path.join(os.environ["VORGAENGE_BILDER"], f"stand-{groesse['width']}.png"), full_page=True)
+
+
 @pytest.mark.parametrize("browser", BROWSER)
 async def test_akte_am_vorgang_hat_aendern_stimmt_nicht_fassungen_und_vorschlag(dienst, vorgang, browser):
     speicher, v, n, _, _ = vorgang
@@ -112,10 +152,11 @@ async def test_akte_am_vorgang_hat_aendern_stimmt_nicht_fassungen_und_vorschlag(
         stand = s.locator('[data-abschnitt="stand"]')
         await stand.wait_for()
         assert "Angebot liegt vor" in await stand.inner_text()
-        await stand.get_by_role("button", name=t("web.akte.stimmt_nicht")).click()
+        await stand_menue(stand, "web.akte.stimmt_nicht_zurueck", n=1)
+        await stand_menue(stand, "web.akte.fruehere", n=2)
         await s.locator('[data-abschnitt="fassungen"]', has_text="Fassung 3").wait_for()
         assert "Angebot fehlt" in await stand.inner_text()
-        await stand.get_by_role("button", name=t("web.akte.aendern")).click()
+        await stand_menue(stand, "web.akte.aendern")
         await stand.locator("textarea").fill("Offen: Angebot fehlt (meine Fassung).")
         await stand.get_by_role("button", name=t("web.akte.speichern")).click()
         await stand.locator(".marke", has_text=t("web.akte.deine_fassung")).wait_for()
@@ -127,6 +168,7 @@ async def test_akte_am_vorgang_hat_aendern_stimmt_nicht_fassungen_und_vorschlag(
         await karte.get_by_role("button", name=t("web.akte.uebernehmen")).click()
         await s.locator('[data-abschnitt="vorschlag"]').wait_for(state="detached")
         assert "Lieferung Freitag" in await stand.inner_text()
+        await stand_menue(stand, "web.akte.fruehere", n=4)
         assert "Fassung 5" in await s.locator('[data-abschnitt="fassungen"]').inner_text()
 
 

@@ -2901,7 +2901,8 @@ function akteKontakt(z) {
 }
 
 // „Stimmt nicht“, „Ändern“, Vorschlag von Claude und frühere Fassungen (#336): Claude überschreibt die Fassung des Betreibers nie.
-function akteEingriffe(basis, a, links, verweise, laden, darstellen = (x) => akteText(x.text, verweise)) {
+// `imMenue` (Vorgang, #571): „Ändern“ und „Stimmt nicht“ stehen nicht als Knöpfe im Text, sondern kommen als Handgriffe zurück (`aendern`, `zuruecknehmen`).
+function akteEingriffe(basis, a, links, verweise, laden, darstellen = (x) => akteText(x.text, verweise), imMenue = false) {
   const fehler = ort();
   const tun = async (b, ablauf) => {
     b.disabled = true;
@@ -2920,8 +2921,9 @@ function akteEingriffe(basis, a, links, verweise, laden, darstellen = (x) => akt
     return b;
   };
   const text = [...(a.wer === 'ich' ? [el('span', { class: 'marke', text: t('web.akte.deine_fassung') })] : []), ...darstellen(a)];
-  const normal = () => [...text, el('p', { class: 'akte-knoepfe' },
-    ...(a.zurueck_moeglich ? [knopf('web.akte.stimmt_nicht', [], (b) => tun(b, () => senden(`${basis}/akte/zurueck`, { fassung: a.fassung })))] : []),
+  const zuruecknehmen = (b) => tun(b, () => senden(`${basis}/akte/zurueck`, { fassung: a.fassung }));
+  const normal = () => imMenue ? [...text, fehler] : [...text, el('p', { class: 'akte-knoepfe' },
+    ...(a.zurueck_moeglich ? [knopf('web.akte.stimmt_nicht', [], zuruecknehmen)] : []),
     knopf('web.akte.aendern', ['voll'], () => bearbeiten())), fehler];
   function bearbeiten() {
     const feld = el('textarea', { rows: '8', maxlength: '6000', 'aria-label': t('web.akte.aendern_titel') });
@@ -2945,7 +2947,7 @@ function akteEingriffe(basis, a, links, verweise, laden, darstellen = (x) => akt
   };
   const fassungen = el('div', { class: ['karte', 'akte-karte'], 'data-abschnitt': 'fassungen' }, el('h3', { class: 'akte-kopf', text: t('web.akte.fassungen') }),
     reihe(a, true), ...a.fassungen.map((f) => reihe(f, false)));
-  return { vorschlag, fassungen };
+  return { vorschlag, fassungen, aendern: () => bearbeiten(), zuruecknehmen: a.zurueck_moeglich ? zuruecknehmen : null };
 }
 
 function personAkte(d, id, laden) {
@@ -4715,7 +4717,8 @@ function vorgangMenue(v, andere, fertig) {
     knopf.addEventListener('click', tun);
     return knopf;
   };
-  return mehrMenue(t('web.vorgaenge.mehr'), [punkt(t('web.vorgaenge.umbenennen'), () => umbenennenBlatt(v, fertig)),
+  return mehrMenue(t('web.vorgaenge.mehr'), [el('p', { class: ['klein', 'leise', 'menue-info'], text: fmt(t('web.vorgaenge.angelegt'), { datum: tagKurz(v.angelegt) }) }),
+    punkt(t('web.vorgaenge.umbenennen'), () => umbenennenBlatt(v, fertig)),
     ...(andere.length ? [punkt(t('web.vorgaenge.mit_anderem'), () => zusammenlegenBlatt(v, andere, fertig))] : [])]);
 }
 
@@ -4911,24 +4914,43 @@ function vorgangFrage(v) {
   return [el('section', { class: ['karte', 'frage'], 'data-abschnitt': 'frage' }, kopf, formular, antwort, fehler)];
 }
 
+// Die leise Zeile unter dem Stand (#571): „✦ Claude · Zeit“, „N Belege“ und ⋯ mit Ändern, „Stimmt nicht · zurück zu Fassung N“ und
+// „Frühere Fassungen (N)“. Die Fassungen erscheinen erst auf Wunsch unter der Karte.
+function standFuss(a, eingriffe) {
+  const punkt = (text, tun) => {
+    const knopf = el('button', { type: 'button', text });
+    knopf.addEventListener('click', () => tun(knopf));
+    return knopf;
+  };
+  const eintraege = [punkt(t('web.akte.aendern'), () => eingriffe.aendern())];
+  if (eingriffe.zuruecknehmen) {
+    eintraege.push(punkt(fmt(t('web.akte.stimmt_nicht_zurueck'), { n: Math.max(...a.fassungen.map((f) => f.fassung)) }), eingriffe.zuruecknehmen));
+  }
+  if (a.fassungen.length) {
+    eintraege.push(punkt(fmt(t('web.akte.fruehere'), { n: a.fassungen.length }), () => { eingriffe.fassungen.hidden = !eingriffe.fassungen.hidden; }));
+    eingriffe.fassungen.hidden = true;
+  }
+  const belege = a.belege.length;
+  return el('p', { class: 'stand-fuss' },
+    el('span', { class: 'leise', text: `✦ ${a.wer === 'ich' ? t('web.akte.du') : 'Claude'} · ${nachrichtZeit(a.am)}` }),
+    el('span', { class: 'stand-belege', text: belege === 1 ? t('web.vorgaenge.belege_eins') : fmt(t('web.vorgaenge.belege_viele'), { n: belege }) }),
+    mehrMenue(t('web.vorgaenge.stand_mehr'), eintraege));
+}
+
 function vorgangDetail(v, menue, herausnehmen, neuLaden = () => {}) {
   const beteiligte = v.beteiligte.map((p) => p.name);
   const unterhaltungVon = new Map(v.zeitleiste.map((e) => [e.nachricht, e.unterhaltung]));
-  const belegLinks = v.akte ? v.akte.belege.filter((n) => unterhaltungVon.has(n)).map((n) =>
-    el('a', { class: 'beleg', href: belegAdresse(n, unterhaltungVon.get(n)), text: t('web.vorgaenge.beleg') })) : [];
   const stand = el('section', { class: ['karte', 'stand'], 'data-abschnitt': 'stand' });
   let eingriffe = {};
   if (v.akte) {
     const inhalt = el('div', { class: 'akte-inhalt' });
-    const zeilen = (x) => akteZeilen(x.text, x === v.akte && belegLinks.length
-      ? [el('p', { class: 'belege' }, t('web.vorgaenge.belege') + ' ', ...belegLinks.flatMap((l, i) => (i ? [' ', l] : [l])))] : []);
-    eingriffe = akteEingriffe('/api/vorgaenge/' + v.id, v.akte, inhalt, new Map(v.akte.beleg_verweise.map((x) => [x.nachricht, x])), neuLaden, zeilen);
-    stand.append(el('h2', { text: t('web.vorgaenge.stand_heute') }), inhalt);
+    eingriffe = akteEingriffe('/api/vorgaenge/' + v.id, v.akte, inhalt, new Map(v.akte.beleg_verweise.map((x) => [x.nachricht, x])), neuLaden,
+      (x) => akteZeilen(x.text, []), true);
+    stand.append(el('h2', { text: t('web.vorgaenge.stand_heute') }), inhalt, standFuss(v.akte, eingriffe));
   } else stand.append(el('p', { class: 'leise', text: t('web.vorgaenge.keine_akte') }));
   return [el('div', { class: 'vorgang-kopf' }, el('h1', { tabindex: '-1', text: v.name }), menue),
     vorgangZustandKopf(v, neuLaden), ...vorgangNaechsterSchritt(v, neuLaden),
-    el('p', { class: 'klein', text: [fmt(t('web.vorgaenge.angelegt'), { datum: tagKurz(v.angelegt) }),
-      ...(beteiligte.length ? [fmt(t('web.vorgaenge.beteiligte'), { namen: beteiligte.join(', ') })] : [])].join(' · ') }),
+    ...(beteiligte.length ? [el('p', { class: 'klein', text: fmt(t('web.vorgaenge.beteiligte'), { namen: beteiligte.join(', ') }) })] : []),
     ...(v.fuer_claude ? [] : [el('p', { class: 'klein', text: t('web.vorgaenge.nicht_fuer_claude') })]),
     stand, ...(eingriffe.vorschlag ? [eingriffe.vorschlag] : []), ...(eingriffe.fassungen ? [eingriffe.fassungen] : []),
     ...vorgangPunkte(v, neuLaden), ...vorgangAbschnitte(v), ...vorgangFrage(v),

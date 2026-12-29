@@ -1061,8 +1061,8 @@ dialog.pflege-blatt h2 { margin: 0 0 10px; font-size: 20px; }
 dialog.pflege-blatt ul { padding-left: 20px; }
 .pflege-feld { display: flex; flex-direction: column; gap: 4px; margin-top: 10px; font-size: 14px; color: var(--mu); }
 .pflege-feld input, .pflege-feld select { width: 100%; min-height: 44px; margin: 0; font-size: 16px; color: var(--ink); background: var(--sf); border: 1px solid var(--li); border-radius: 12px; }
-.akte-zeile { display: grid; grid-template-columns: minmax(70px, 120px) 1fr; gap: 4px 12px; padding: 6px 0; }
-.akte-name { color: var(--mu); }
+.akte-zeile { padding: 6px 0; }
+.akte-name { display: block; margin-bottom: 2px; color: var(--ac); font-size: 14px; font-weight: 700; }
 .akte-wert p { margin: 0 0 4px; }
 .akte-wert p.belege { font-size: 14px; color: var(--mu); }
 a.beleg { font-size: 12px; color: var(--ac); text-decoration: underline; text-underline-offset: 2px; }
@@ -1158,3 +1158,10 @@ ul.vorgang-punkte { list-style: none; margin: 0; padding: 0; }
 
 /* Tastatur offen (#477, PWA-09): Blätter enden über der Tastatur und scrollen, statt dass Feld oder Speichern darunter liegen. */
 dialog[open]:modal { inset-block-end: var(--verdeckt, 0px); max-height: calc(100dvh - var(--verdeckt, 0px) - 24px); overflow-y: auto; overscroll-behavior: contain; }
+
+/* Stand im Vorgang (#571): leise Zeile unter dem Text, ⋯ ohne Rahmen */
+.stand-fuss { display: flex; align-items: center; gap: 12px; margin: 8px 0 0; padding-top: 4px; border-top: 1px solid var(--li); font-size: 14px; }
+.stand-fuss .leise { flex: 1; min-width: 0; color: var(--mu); }
+.stand-belege { color: var(--ac); font-weight: 600; }
+.stand-fuss details.mehr > summary { width: 44px; height: 44px; background: transparent; border: 0; color: var(--mu); }
+.menue-info { margin: 6px 12px; }

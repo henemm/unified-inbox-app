@@ -86,7 +86,7 @@ async def test_getrennt_lassen_nimmt_die_karte_weg(dienst, feier, browser):
 async def test_menue_umbenennen_mit_fehlermeldung_und_zusammenlegen_mit_auswahl(dienst, feier, browser):
     speicher, ziel, quelle, dritter = feier
     async with seite(dienst, browser, HANDY, angemeldet=True, pfad=f"/#/vorgaenge/{dritter}") as s:
-        menue = s.locator("details.mehr")
+        menue = s.locator(".vorgang-kopf details.mehr")
         await menue.locator("summary").click()
         await _bild(s, "pflege-menue", browser)
         await s.get_by_role("button", name=t("web.vorgaenge.umbenennen")).click()
@@ -111,7 +111,7 @@ async def test_barrierefrei_mit_karte_menue_und_rueckfrage(dienst, feier):
     for farben in ("light", "dark"):
         async with seite(dienst, "chromium", RECHNER, angemeldet=True, farben=farben, pfad="/#/vorgaenge") as s:
             await s.locator('[data-abschnitt="stand"]').wait_for()
-            await s.locator("details.mehr summary").click()
+            await s.locator(".vorgang-kopf details.mehr summary").click()
             for schritt in ("menue", "rueckfrage"):
                 if schritt == "rueckfrage":
                     await s.get_by_role("button", name=t("web.vorgaenge.mit_anderem")).click()
@@ -141,14 +141,14 @@ async def test_zweimal_enter_legt_nicht_zusammen_und_zurueck_schliesst_das_blatt
 async def test_menue_schliesst_daneben_und_der_fokus_bleibt_nach_dem_speichern(dienst, feier, browser):
     dritter = feier[3]
     async with seite(dienst, browser, RECHNER, angemeldet=True, pfad=f"/#/vorgaenge/{dritter}") as s:
-        menue = s.locator("details.mehr")
+        menue = s.locator(".vorgang-kopf details.mehr")
         await menue.locator("summary").click()
         await s.locator('.vorgaenge-seite .eingang-seite h1').click()
-        await s.wait_for_function("() => !document.querySelector('details.mehr').open")
+        await s.wait_for_function("() => !document.querySelector('.vorgang-kopf details.mehr').open")
         await menue.locator("summary").click()
         await s.locator('.vorgaenge-seite .leise').first.click()
         await s.keyboard.press("Escape")
-        await s.wait_for_function("() => !document.querySelector('details.mehr').open")
+        await s.wait_for_function("() => !document.querySelector('.vorgang-kopf details.mehr').open")
         await menue.locator("summary").click()
         await s.get_by_role("button", name=t("web.vorgaenge.umbenennen")).click()
         await s.locator("dialog input").fill("Umbau")
