@@ -1,5 +1,6 @@
 """Handgriffe im Eingang, Teil 1 (docs/specs/fast/handgriffe-eingang.md, #193): Wischen, Leiste, Tasten und Rückgängig
 für Erledigt, Nicht persönlich und Doch persönlich auf dem Protokoll aus #192. Alle Daten sind erfunden."""
+import asyncio
 import json
 import re
 import time
@@ -338,10 +339,17 @@ async def test_erledigt_an_einer_meldung_braucht_dich(dienst, monat, browser):  
         await eingang(s)
         await s.locator(alarm).wait_for()  # die Meldung steht unter „Braucht dich“
         await oeffnen(s, u)
+        async def langsam(r):
+            await asyncio.sleep(1.5)
+            await r.continue_()
+        await s.route("**/api/eingang/bereiche*", langsam)
         await s.locator('button[data-art="erledigt"]').first.click()
         await s.locator(HINWEIS).get_by_text("Erledigt").wait_for()
         assert [st for st, _ in antworten] == [200]
         assert speicher.unterhaltung(u)["erledigt"] is True
         await s.goto(s.url.split("#")[0] + "#/eingang")
         await eingang(s)
+        # Die Liste bleibt beim Wechsel in die Unterhaltung stehen (seiteGeteilt) und zeigt nach der Rückkehr noch den alten Stand,
+        # bis die Auffrischung nach dem Handgriff antwortet. Darauf warten statt sofort zu zählen (#409).
+        await s.locator(alarm).wait_for(state="detached")
         assert await s.locator(alarm).count() == 0  # die Karte ist erledigt

@@ -81,8 +81,8 @@ async def test_setup_zeigt_die_letzten_versionen_auf_ihrer_seite(dienst, browser
         liste = s.locator(".verlauf-liste > li")
         assert await liste.count() == 3
         assert jetzt["de"]["satz"] in await liste.nth(0).inner_text()
-        assert t("web.neu.laeuft") in await liste.nth(0).inner_text()  # die laufende ist markiert
-        assert await liste.nth(1).locator(".laeuft").count() == 0  # die Marke, nicht das Wort: ein Satz darf „läuft“ enthalten
+        assert t("web.neu.laeuft") in await liste.nth(0).locator(".laeuft").inner_text()  # die laufende ist markiert
+        assert await liste.nth(1).locator(".laeuft").count() == 0  # nicht am Wort: Ein Satz darf „läuft“ enthalten
         await s.get_by_role("button", name=t("web.neu.aelter")).click()
         assert await liste.count() == 5
         # Der Fokus bleibt auf dem Knopf (Tastatur, Screenreader), auch wenn die Liste neu gezeichnet wird.
