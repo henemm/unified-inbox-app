@@ -48,7 +48,7 @@ HERKUNFT = web.RequestKey("herkunft", str)  # Herkunft der Anfrage (inbox/bremse
 BREMSE_ENG = web.AppKey("bremse_eng", Bremse)
 BREMSE_WEIT = web.AppKey("bremse_weit", Bremse)
 HAEUFUNG = web.AppKey("haeufung", Haeufung)  # Fehlanmeldungen je Herkunft für die Meldung (#177)
-_STATUS = {"unbekannt": 404, "anmeldung": 401, "nur_sitzung": 403, "letztes_geraet": 409, "konflikt": 409, "zustand_geaendert": 409, "nur_lesen": 409, "mitteilung_aus": 409, "zu_viele": 429,
+_STATUS = {"unbekannt": 404, "anmeldung": 401, "nur_sitzung": 403, "letztes_geraet": 409, "konflikt": 409, "hinweis_geaendert": 409, "zustand_geaendert": 409, "nur_lesen": 409, "mitteilung_aus": 409, "zu_viele": 429,
            "intern": 500}
 RETRY_LAEUFT = 2  # Sekunden bis zum nächsten Versuch, wenn derselbe Aufruf noch läuft
 _LOG = logging.getLogger("inbox.dienst")
@@ -944,13 +944,24 @@ async def person_hinweis(anfrage: web.Request) -> web.Response:
     if "text" not in daten:
         raise Fehler("eingabe")
     hinweis = anfrage.app[SPEICHER].hinweis_geben(_nummer(anfrage), daten["text"])
-    eingangslauf.anstossen(anfrage.app[EINSTELLUNGEN])  # Claude legt gleich los, nicht erst im nächsten Durchgang (#678)
+    try:
+        eingangslauf.anstossen(anfrage.app[EINSTELLUNGEN])  # Claude legt gleich los, nicht erst im nächsten Durchgang (#678)
+    except OSError:
+        pass  # nur eine Beschleunigung: der nächste Durchgang nimmt den Hinweis ohnehin mit
     return _antwort({"hinweis": hinweis})
 
 
 async def hinweis_zurueck(anfrage: web.Request) -> web.Response:
     await _koerper(anfrage, set())
     return _antwort(anfrage.app[SPEICHER].hinweis_zuruecknehmen(_nummer(anfrage)))
+
+
+async def hinweis_entscheiden(anfrage: web.Request) -> web.Response:
+    """Claudes Vorschlag zu einem Hinweis übernehmen, verwerfen oder das rückgängig machen (#678); nur hier, nie über den Konnektor."""
+    await _koerper(anfrage, set())
+    s = anfrage.app[SPEICHER]
+    tun = {"uebernehmen": s.hinweis_uebernehmen, "verwerfen": s.hinweis_verwerfen, "rueckgaengig": s.hinweis_rueckgaengig}
+    return _antwort({"hinweis": tun[anfrage.path.rsplit("/", 1)[1]](_nummer(anfrage))})
 
 
 async def zusage_abhaken(anfrage: web.Request) -> web.Response:
@@ -1661,7 +1672,7 @@ def app_bauen(einstellungen: Einstellungen, speicher: Speicher | None = None, ve
                           ("/api/entwuerfe/{id}/senden", entwurf_senden)):
         app.router.add_post(pfad, handler, expect_handler=_erwartung)
     for pfad, handler in (("/api/vorschlaege/{id}/annehmen", vorschlag_annehmen), ("/api/vorschlaege/{id}/verwerfen", vorschlag_verwerfen),
-                          ("/api/personen/{id}/aendern", person_aendern), ("/api/personen/{id}/notiz", person_notiz), ("/api/personen/{id}/woher", person_woher), ("/api/personen/{id}/hinweis", person_hinweis), ("/api/personen/{id}/akte/aendern", person_akte_aendern), ("/api/personen/{id}/akte/zurueck", person_akte_zurueck), ("/api/personen/{id}/akte/zurueck/aufheben", person_akte_zurueck_aufheben), ("/api/personen/{id}/akte/vorschlaege/{vorschlag}/uebernehmen", akte_vorschlag_entscheiden), ("/api/personen/{id}/akte/vorschlaege/{vorschlag}/verwerfen", akte_vorschlag_entscheiden), ("/api/hinweise/{id}/zurueck", hinweis_zurueck), ("/api/zusagen/{id}/erledigt", zusage_abhaken), ("/api/personen/{id}/trennen", person_trennen), ("/api/personen/{id}/trennen/zurueck", person_trennen_zurueck), ("/api/zusammenfuehrungen/{id}/zuruecknehmen", zusammenfuehrung_zuruecknehmen), ("/api/personen/{id}/vergessen", person_vergessen),
+                          ("/api/personen/{id}/aendern", person_aendern), ("/api/personen/{id}/notiz", person_notiz), ("/api/personen/{id}/woher", person_woher), ("/api/personen/{id}/hinweis", person_hinweis), ("/api/personen/{id}/akte/aendern", person_akte_aendern), ("/api/personen/{id}/akte/zurueck", person_akte_zurueck), ("/api/personen/{id}/akte/zurueck/aufheben", person_akte_zurueck_aufheben), ("/api/personen/{id}/akte/vorschlaege/{vorschlag}/uebernehmen", akte_vorschlag_entscheiden), ("/api/personen/{id}/akte/vorschlaege/{vorschlag}/verwerfen", akte_vorschlag_entscheiden), ("/api/hinweise/{id}/zurueck", hinweis_zurueck), ("/api/hinweise/{id}/uebernehmen", hinweis_entscheiden), ("/api/hinweise/{id}/verwerfen", hinweis_entscheiden), ("/api/hinweise/{id}/rueckgaengig", hinweis_entscheiden), ("/api/zusagen/{id}/erledigt", zusage_abhaken), ("/api/personen/{id}/trennen", person_trennen), ("/api/personen/{id}/trennen/zurueck", person_trennen_zurueck), ("/api/zusammenfuehrungen/{id}/zuruecknehmen", zusammenfuehrung_zuruecknehmen), ("/api/personen/{id}/vergessen", person_vergessen),
                           ("/api/personen/{id}/linkedin/passt", linkedin_passt), ("/api/personen/{id}/linkedin/falsch", linkedin_falsch),
                           ("/api/personen/{id}/nachschlagen", nachschlagen_anstossen), ("/api/personen/{id}/nachschlagen/passt", nachschlagen_passt),
                           ("/api/personen/{id}/nachschlagen/falsch", nachschlagen_falsch),

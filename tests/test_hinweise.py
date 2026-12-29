@@ -87,11 +87,17 @@ def test_ein_lauf_arbeitet_den_hinweis_in_woher_und_zusammenfassung_ein(einst, w
     erlaubt = a[a.index("--allowedTools") + 1].split(",")
     assert set(erlaubt) == {"mcp__inbox__" + w for w in eingang.WERKZEUGE_HINWEIS}
     assert json.loads(aufruf["eingabe"]) == {"hinweis": {"nummer": h["id"], "person": p, "text": TEXT}}
+    person = speicher.person(p)  # der Lauf schlägt nur vor (#678): nichts gilt, bis der Betreiber übernimmt
+    assert person["woher"]["text"] == "Ihr plant den Büroumzug." and not person["zusammenfassungen"]
+    assert person["hinweis"]["stand"] == "erledigt" and person["hinweis"]["geaendert"] == []
+    assert person["hinweis"]["vorschlag"] == [{"art": "woher", "text": "Ihr kennt euch vom Nachbarschaftsfest 2025."},
+                                              {"art": "zusammenfassung", "text": "Nachbarschaftsfest und Umzug."}]
+    speicher.hinweis_uebernehmen(h["id"])
     person = speicher.person(p)
     assert person["woher"]["text"] == "Ihr kennt euch vom Nachbarschaftsfest 2025."
     assert [b["id"] for b in person["woher"]["belege"]] == [n]  # die Belege der ersetzten Fassung bleiben
     assert [z["text"] for z in person["zusammenfassungen"]] == ["Nachbarschaftsfest und Umzug."]
-    assert person["hinweis"]["stand"] == "erledigt" and person["hinweis"]["geaendert"] == ["woher", "zusammenfassung"]
+    assert person["hinweis"]["entscheidung"] == "uebernommen" and person["hinweis"]["geaendert"] == ["woher", "zusammenfassung"]
     assert verbrauch(einst)[-1]["art"] == "hinweis" and verbrauch(einst)[-1]["ok"]
     durchgang(einst, speicher, claude, hoechstens=0)
     assert len(nur_hinweis(claude)) == 1  # erledigt läuft nicht noch einmal
@@ -191,6 +197,8 @@ def test_hinweis_aendert_die_akte_und_die_belege_bleiben(einst, welt, zugang):
     speicher.hinweis_geben(p, TEXT)
     claude = Claude(pfad, schreibt_akte("## Wer ist das\nNachbarschaftsfest 2025 (von dir)."), schluessel=zugang)
     durchgang(einst, speicher, claude, hoechstens=0)
+    assert speicher.person_akte_seite(p)["akte"]["fassung"] == 1  # erst der Vorschlag (#678)
+    speicher.hinweis_uebernehmen(hinweis(speicher, p)["id"])
     akte = speicher.person_akte_seite(p)["akte"]
     assert akte["text"].endswith("(von dir).") and akte["fassung"] == 2 and akte["belege"] == [n]
     assert hinweis(speicher, p)["stand"] == "erledigt" and hinweis(speicher, p)["geaendert"] == ["akte"]
@@ -304,7 +312,9 @@ def test_ein_lauf_der_doppelt_schreibt_endet_mit_einer_stelle(einst, welt, zugan
     speicher.hinweis_geben(p, HERKUNFT)
     durchgang(einst, speicher, Claude(pfad, doppelt, schluessel=zugang), hoechstens=0)
     ((text, fehler),) = meldungen
-    assert fehler and "Woher" in text  # sagt Claude, was zu tun ist
+    assert fehler and "Woher" in text  # sagt Claude, was zu tun ist; der Vorschlag prüft wie das Schreiben (#678)
+    assert [v["art"] for v in hinweis(speicher, p)["vorschlag"]] == ["woher"]
+    speicher.hinweis_uebernehmen(hinweis(speicher, p)["id"])
     assert speicher.person(p)["woher"]["text"] == WOHER and speicher.person_akte_seite(p)["akte"]["text"] == "Plant den Büroumzug."
     assert (hinweis(speicher, p)["stand"], hinweis(speicher, p)["geaendert"]) == ("erledigt", ["woher"])
 

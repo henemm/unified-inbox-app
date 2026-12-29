@@ -543,6 +543,8 @@ def zusammenfassung_schreiben(speicher: Speicher, e: dict, sprache: str) -> tupl
     bezug = {k: e[k] for k in ("unterhaltung", "person") if k in e}
     if len(bezug) != 1:
         raise Fehler("eingabe")  # genau eines von beiden
+    if e.get("hinweis") is not None and "person" in bezug:
+        return _vorgeschlagen(speicher, e, "zusammenfassung", e["person"], sprache)
     x = speicher.einordnung_setzen("zusammenfassung", bezug, "", e["text"], e["belege"], hinweis=e.get("hinweis"))
     (art, nummer), = bezug.items()
     return _eingeordnet(x, art + "en", nummer, sprache)
@@ -558,7 +560,16 @@ def merkmal_setzen(speicher: Speicher, e: dict, sprache: str) -> tuple[str, dict
     return _eingeordnet(x, "personen", e["person"], sprache)
 
 
+def _vorgeschlagen(speicher: Speicher, e: dict, art: str, person, sprache: str) -> tuple[str, dict]:
+    """Im Lauf zu einem Hinweis (#678) schreibt Claude nicht, sondern schlägt vor; der Betreiber übernimmt oder verwirft."""
+    x = speicher.hinweis_vorschlagen(e["hinweis"], art, person, e["text"], e["belege"], e.get("saetze"))
+    schluessel = "konnektor.akte.vorschlag_abgelehnt" if x.get("vorschlag") == "abgelehnt" else "konnektor.hinweis.vorgeschlagen"
+    return texte.text(sprache, schluessel), {"personen": [person], "nachrichten": x.get("belege", [])}
+
+
 def woher_schreiben(speicher: Speicher, e: dict, sprache: str) -> tuple[str, dict]:
+    if e.get("hinweis") is not None:
+        return _vorgeschlagen(speicher, e, "woher", e["person"], sprache)
     x = speicher.einordnung_setzen("woher", {"person": e["person"]}, "", e["text"], e["belege"], hinweis=e.get("hinweis"))
     return _eingeordnet(x, "personen", e["person"], sprache)
 
@@ -882,6 +893,10 @@ def vorgang_zusammenlegen_vorschlagen(speicher: Speicher, e: dict, sprache: str)
 
 
 def akte_schreiben(speicher: Speicher, e: dict, sprache: str) -> tuple[str, dict]:
+    if e.get("hinweis") is not None:
+        if e["art"] != "person":
+            raise Fehler("eingabe")
+        return _vorgeschlagen(speicher, e, "akte", e["gegenstand"], sprache)
     a = speicher.akte_schreiben(e["art"], e["gegenstand"], e["text"], e["belege"], hinweis=e.get("hinweis"), saetze=e.get("saetze"))
     schluessel = "konnektor.akte.vorschlag_" + a["vorschlag"] if a.get("vorschlag") else "konnektor.akte.geschrieben"
     return (texte.text(sprache, schluessel, fassung=a["fassung"], art=a["art"], nummer=a["gegenstand"]),
