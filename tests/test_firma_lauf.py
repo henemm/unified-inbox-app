@@ -99,3 +99,12 @@ def test_anlegen_zuruecknehmen_nimmt_den_stand_mit(welt):
     assert s.db.execute("SELECT COUNT(*) FROM einordnungen WHERE art = 'firma_lauf'").fetchone()[0] == 0
     with pytest.raises(Fehler):
         s.firma_lauf_setzen(w["firma"], _punkte(("Protokoll offen.", [w["von_jonas"][0]])))
+
+
+def test_offene_frage_mit_verborgener_person_nennt_auch_diese(welt):
+    """Wer wegen einer offenen Frage „Dieselbe Person?“ mit Helene für Claude verborgen ist, fehlt für Claude und steht darum im Satz."""
+    w = welt
+    s = w["s"]
+    s.db.execute("INSERT INTO vorschlaege (person_a, person_b, grund, stand, wer, am) VALUES (?, ?, 'name', 'offen', 'regel', '2026-12-01T00:00:00Z')",
+                 tuple(sorted((w["jonas"], w["helene"]))))
+    assert s.firma_ansicht(w["firma"])["nicht_fuer_claude"] == ["Dr. Helene Voss", "Jonas Albrecht"]

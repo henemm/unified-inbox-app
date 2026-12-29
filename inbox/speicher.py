@@ -5620,7 +5620,7 @@ class Speicher:
             vorgaenge = [{"id": v["id"], "name": v["name"], "am_zug": v["am_zug"]} for v in self.vorgaenge_seite()
                          if v["id"] in gehoert and v["stand"] == "offen"]
         nicht = [] if fuer_claude else sorted((z[0] for z in self.db.execute(
-            "SELECT p.name FROM personen p WHERE p.nicht_fuer_claude = 1 AND p.id IN (" + ",".join("?" * len(ids)) + ")", ids)), key=str.casefold)
+            "SELECT p.name FROM personen p WHERE p.id IN (SELECT id FROM verborgene_personen) AND p.id IN (" + ",".join("?" * len(ids)) + ")", ids)), key=str.casefold)
         return {"firma": f, "unterhaltungen": neueste, "vorgaenge": vorgaenge, "lauf": self.firma_lauf(f["id"], fuer_claude, ausfuehrlich=not fuer_claude),
                 "nicht_fuer_claude": nicht}
 
