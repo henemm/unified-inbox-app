@@ -1393,8 +1393,7 @@ TEXTE.update({
     "konnektor.werkzeug.vorgang_zustand_setzen": "Den Zustand eines Vorgangs setzen: vorgang, zustand (du = der Betreiber ist dran, andere = andere sind dran, ruht = das Thema ruht), grund (ein Satz, höchstens 300 Zeichen), belege (Nummern von Nachrichten, auf die du dich stützt; mindestens eine steht im Vorgang) und bis (JJJJ-MM-TT: bei andere zugesagt bis, bei ruht Pflicht: ruht bis). Die feste Regel (letzte Nachricht vom Betreiber → andere sind dran) gilt, solange du nichts setzt; setze nur, wenn die Nachrichten etwas anderes belegen. Hat der Betreiber den Zustand gewählt, lehnt der Dienst ab. „Erledigt“ gibt es hier nicht (dafür vorgang_erledigt_fragen). Gilt sofort und löst nichts aus.",
     "konnektor.werkzeug.vorgang_erledigt_fragen": "Die Frage „Erledigt?“ zu einem Vorgang ablegen, wenn die Nachrichten nahelegen, dass er fertig ist: vorgang, grund (ein Satz, höchstens 300 Zeichen), belege (Nummern von Nachrichten; mindestens eine steht im Vorgang). Du setzt nie selbst „erledigt“; der Betreiber antwortet mit „Ja, erledigt“ oder „Noch offen“. Nach „Noch offen“ fragst du erst wieder, wenn eine neue Nachricht kam. Löst nichts aus.",
     # Frag Claude zu diesem Vorgang (#425, Epic #426). Die ersten drei Seitentexte stehen wörtlich im Kommentar von #406 (27.12.2026).
-    "web.vorgaenge.frage_titel": "Frag Claude zu diesem Vorgang",
-    "web.vorgaenge.frage_platz": "Frage zu diesem Vorgang …",
+    "web.vorgaenge.frage_platz": "Frag Claude zu diesem Vorgang …",
     "web.vorgaenge.frage_senden": "Fragen",
     "web.vorgaenge.frage_laeuft": "Claude liest den Vorgang …",
     "web.vorgaenge.frage_gesperrt": "Claude darf zu diesem Vorgang nichts beantworten: Er enthält Nachrichten, die für Claude ausgenommen sind.",

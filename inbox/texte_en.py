@@ -1393,8 +1393,7 @@ TEXTE.update({
     "konnektor.werkzeug.vorgang_zustand_setzen": "Set the status of a case: vorgang, zustand (du = the operator's turn, andere = someone else's turn, ruht = the topic is resting), grund (one sentence, at most 300 characters), belege (numbers of messages you rely on; at least one is in the case) and bis (YYYY-MM-DD: for andere promised by, required for ruht: resting until). The fixed rule (last message from the operator → someone else's turn) applies as long as you set nothing; set only what the messages show otherwise. If the operator chose the status, the service refuses. There is no “done” here (use vorgang_erledigt_fragen). Applies immediately and triggers nothing.",
     "konnektor.werkzeug.vorgang_erledigt_fragen": "File the question “Done?” about a case when the messages suggest it is finished: vorgang, grund (one sentence, at most 300 characters), belege (numbers of messages; at least one is in the case). You never mark a case done yourself; the operator answers “Yes, done” or “Still open”. After “Still open” you ask again only when a new message has arrived. Triggers nothing.",
     # Ask Claude about this matter (#425, epic #426).
-    "web.vorgaenge.frage_titel": "Ask Claude about this matter",
-    "web.vorgaenge.frage_platz": "Question about this matter …",
+    "web.vorgaenge.frage_platz": "Ask Claude about this matter …",
     "web.vorgaenge.frage_senden": "Ask",
     "web.vorgaenge.frage_laeuft": "Claude is reading the matter …",
     "web.vorgaenge.frage_gesperrt": "Claude may not answer questions about this matter: it contains messages that are excluded for Claude.",

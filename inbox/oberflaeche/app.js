@@ -4912,13 +4912,13 @@ function vorgangNaechsterSchritt(v, neuLaden) {
 // „Frag Claude zu diesem Vorgang“ (#425): ein Tipp startet einen kurzen Lauf nur über diesen Vorgang; die Antwort nennt ihre Belege, sonst
 // lehnt der Dienst ab und die Seite zeigt seinen Satz. Was „Nicht für Claude“ ist, wird gar nicht erst gefragt.
 function vorgangFrage(v) {
-  const kopf = el('h2', { text: t('web.vorgaenge.frage_titel') });
-  if (!v.fuer_claude) return [el('section', { class: ['karte', 'frage'], 'data-abschnitt': 'frage' }, kopf, el('p', { class: 'leise', text: t('web.vorgaenge.frage_gesperrt') }))];
+  const zeichen = el('span', { class: 'frage-stern', 'aria-hidden': 'true', text: '✦' });
+  if (!v.fuer_claude) return [el('section', { class: 'frage', 'data-abschnitt': 'frage' }, el('p', { class: 'leise', text: t('web.vorgaenge.frage_gesperrt') }))];
   const fehler = ort();
   const antwort = el('div', { class: 'frage-antwort', 'aria-live': 'polite' });
   const feld = el('input', { type: 'text', class: 'frage-feld', maxlength: '500', required: '', placeholder: t('web.vorgaenge.frage_platz'), 'aria-label': t('web.vorgaenge.frage_platz') });
-  const knopf = el('button', { type: 'submit', class: ['knopf', 'haupt'], text: t('web.vorgaenge.frage_senden') });
-  const formular = el('form', { class: 'frage-zeile' }, feld, knopf);
+  const knopf = el('button', { type: 'submit', class: 'frage-pfeil', 'aria-label': t('web.vorgaenge.frage_senden') }, el('span', { 'aria-hidden': 'true', text: '↑' }));
+  const formular = el('form', { class: 'frage-zeile' }, zeichen, feld, knopf);
   formular.addEventListener('submit', async (e) => {
     e.preventDefault();
     if (!feld.value.trim()) return;
@@ -4936,7 +4936,7 @@ function vorgangFrage(v) {
       feld.disabled = knopf.disabled = false;
     }
   });
-  return [el('section', { class: ['karte', 'frage'], 'data-abschnitt': 'frage' }, kopf, formular, antwort, fehler)];
+  return [el('section', { class: 'frage', 'data-abschnitt': 'frage' }, formular, antwort, fehler)];
 }
 
 // Die leise Zeile unter dem Stand (#571): „✦ Claude · Zeit“, „N Belege“ und ⋯ mit Ändern, „Stimmt nicht · zurück zu Fassung N“ und
@@ -4978,7 +4978,7 @@ function vorgangDetail(v, menue, herausnehmen, neuLaden = () => {}) {
     ...(beteiligte.length ? [el('p', { class: 'klein', text: fmt(t('web.vorgaenge.beteiligte'), { namen: beteiligte.join(', ') }) })] : []),
     ...(v.fuer_claude ? [] : [el('p', { class: 'klein', text: t('web.vorgaenge.nicht_fuer_claude') })]),
     stand, ...(eingriffe.vorschlag ? [eingriffe.vorschlag] : []), ...(eingriffe.fassungen ? [eingriffe.fassungen] : []),
-    ...vorgangPunkte(v, neuLaden), ...vorgangAbschnitte(v), ...vorgangFrage(v),
+    ...vorgangFrage(v), ...vorgangPunkte(v, neuLaden), ...vorgangAbschnitte(v),
     el('section', { 'data-abschnitt': 'zeitleiste' }, el('h2', { text: t('web.vorgaenge.zeitleiste') }),
       v.zeitleiste.length ? el('ul', { class: 'vorgang-zeitleiste' }, ...v.zeitleiste.map((e) => vorgangZeitleiste(e, () => herausnehmen(v.id, e.nachricht))))
         : el('p', { class: 'leise', text: t('web.vorgaenge.zeitleiste_leer') }))];
