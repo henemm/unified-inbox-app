@@ -1,5 +1,6 @@
 """Firmen unter People im echten Browser (#654, Teil 3 von #639): Umschalter, Liste von A bis Z, Seite einer Firma, Firmen an der Person.
 Alle Daten sind erfunden."""
+import os
 from datetime import date, timedelta
 
 import pytest
@@ -70,7 +71,7 @@ async def test_seite_einer_firma_und_firmen_an_der_person(dienst, firmen, browse
     async with seite(dienst, browser, HANDY, angemeldet=True, pfad=f"/#/personen/firmen/{albrecht}") as s:
         await s.locator("h1").filter(has_text="Albrecht Holzbau").wait_for()
         ueberschriften = await s.locator("h2").all_inner_texts()
-        assert ueberschriften[0] == t("web.firma.ansprechpartner") and ueberschriften[-2:] == [t("web.firma.dein_bezug"), t("web.firma.adressen")]
+        assert ueberschriften[0] == t("web.firma.ansprechpartner") and ueberschriften[-3:] == [t("web.firma.dein_bezug"), t("web.firma.name"), t("web.firma.adressen")]
         assert await s.get_by_text("albrecht-holzbau.example").count() >= 1
         assert await s.get_by_label(t("web.firma.rolle_von").format(name="Jonas Albrecht")).input_value() == "Geschäftsführer"
         assert await s.evaluate("() => document.documentElement.scrollWidth <= document.documentElement.clientWidth")
@@ -102,3 +103,40 @@ async def test_seite_einer_firma_und_firmen_an_der_person(dienst, firmen, browse
         assert "Albrecht Holzbau" in await abschnitt.inner_text() and "Buchhaltung" in await abschnitt.inner_text()
         await abschnitt.get_by_role("link", name="Albrecht Holzbau").click()
         await s.wait_for_url(f"**/#/personen/firmen/{albrecht}")
+
+
+@pytest.mark.parametrize("browser", BROWSER)
+async def test_firma_umbenennen_mit_rueckgaengig(dienst, firmen, browser):
+    speicher, _, albrecht, _ = firmen
+    async with seite(dienst, browser, HANDY, angemeldet=True, pfad=f"/#/personen/firmen/{albrecht}") as s:
+        feld = s.get_by_label(t("web.firma.name"), exact=True)
+        await feld.wait_for()
+        assert await feld.input_value() == "Albrecht Holzbau"
+        await feld.fill("Albrecht Holzbau GmbH")
+        await s.get_by_role("button", name=t("web.firma.name_speichern")).click()
+        await s.locator("h1").filter(has_text="Albrecht Holzbau GmbH").wait_for()
+        assert speicher.firma(albrecht)["name"] == "Albrecht Holzbau GmbH"
+        await s.get_by_role("button", name=t("web.firma.rueckgaengig")).click()
+        await s.locator("h1").filter(has_text="Albrecht Holzbau").and_(s.locator(":not(:has-text('GmbH'))")).wait_for()
+        assert speicher.firma(albrecht)["name"] == "Albrecht Holzbau"
+        assert await s.get_by_label(t("web.firma.name"), exact=True).input_value() == "Albrecht Holzbau"
+        # leerer Name wird abgelehnt, die Firma behält ihren Namen
+        await s.get_by_label(t("web.firma.name"), exact=True).fill("  ")
+        await s.get_by_role("button", name=t("web.firma.name_speichern")).click()
+        await s.locator(".fehler, [role=alert]").first.wait_for()
+        assert speicher.firma(albrecht)["name"] == "Albrecht Holzbau"
+
+
+@pytest.mark.parametrize("browser", BROWSER)
+async def test_firmenseite_chats_wie_in_der_inbox_benannt(dienst, firmen, browser):
+    speicher, p, albrecht, _ = firmen
+    speicher.firma_person_zuordnen(albrecht, p["Ida Sommer"], "Buchhaltung")
+    async with seite(dienst, browser, HANDY, angemeldet=True, pfad=f"/#/personen/firmen/{albrecht}") as s:
+        await s.get_by_role("heading", name=t("web.firma.unterhaltungen")).wait_for()
+        texte = await s.locator("a.person-link[href^='#/unterhaltung/']").all_inner_texts()
+        assert texte, "keine Unterhaltungen gezeigt"
+        assert not any(x == t("web.eingang.ohne_titel") for x in texte)
+        chat = [x for x in texte if t("web.kanal.whatsapp") in x or t("web.kanal.signal") in x or t("web.kanal.imessage") in x]
+        assert chat and all(" · " in x and " – " in x for x in chat), texte
+        if bild := os.environ.get("FIRMA_BILD"):  # Nachweisbild fürs Issue
+            await s.screenshot(path=bild, full_page=True)

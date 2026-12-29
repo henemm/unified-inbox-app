@@ -23,6 +23,13 @@ HUELLE_PFADE = ("inbox/oberflaeche/", "inbox/seiten.py")
 DATEI = "inbox/aenderungen.py"
 
 EINTRAEGE = (
+    {"nr": 46, "datum": "2026-12-29",
+     "de": {"satz": "Auf der Seite einer Firma kannst du jetzt den Namen ändern.",
+            "punkte": ["Unter „Name der Firma“ tippen, ändern, „Umbenennen“; mit „Rückgängig“ geht es zurück.",
+                       "Chats unter „Letzte Unterhaltungen“ zeigen Person, Kanal und den Anfang der letzten Nachricht statt „(ohne Betreff)“."]},
+     "en": {"satz": "You can now rename a company on its page.",
+            "punkte": ["Under “Company name” edit it and tap “Rename”; “Undo” takes it back.",
+                       "Chats under “Latest conversations” show the person, channel and the start of the last message instead of “(no subject)”."]}},
     {"nr": 45, "datum": "2026-12-29",
      "de": {"satz": "Den Zustand eines Vorgangs änderst du mit einem Tipp.",
             "punkte": ["Unter dem Namen stehen vier Zeichen: Du, Andere, Ruht, Erledigt.",
