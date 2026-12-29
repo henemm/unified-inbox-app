@@ -106,6 +106,12 @@ async def ueberschrift_da(s):
     await s.get_by_role("heading", level=1).wait_for()
 
 
+async def anmeldung_da(s):
+    # Zeigt die App „Anmelden“ erst, wenn das Löschen des Vorrats (IndexedDB) fertig ist; das dauert in Firefox auf einem
+    # ausgelasteten CI-Läufer länger als die üblichen 4 s (gemessen unter Last: 0,03 bis 1,6 s auf einem schnellen Rechner; #545).
+    await s.get_by_role("heading", level=1, name=t("web.anmelden.titel")).wait_for(timeout=20000)
+
+
 async def text(s):
     return await s.locator("#app").inner_text()
 
@@ -320,7 +326,7 @@ async def test_abmelden_loescht_vorrat_vor_dem_abmelden(dienst, monat, browser):
         await s.evaluate("() => { location.hash = '#/einstellungen'; }")  # „Abmelden“ steht auf der Übersicht (#521)
         await s.get_by_role("button", name=t("web.einstellungen.abmelden"), exact=True).click()
         await s.get_by_role("alertdialog").get_by_role("button", name=t("web.vorrat.abmelden_ja")).click()
-        await s.get_by_role("heading", level=1, name=t("web.anmelden.titel")).wait_for()
+        await anmeldung_da(s)
         assert stand == [False] and not await s.evaluate(DA)
 
 
@@ -359,7 +365,7 @@ async def test_erwartete_401_loescht_und_zeigt_anmeldung(dienst, monat, browser)
         await vorrat_gefuellt(s)
         await s.route("**/api/vorrat*", lambda r: r.fulfill(status=401, content_type="application/json", body='{"fehler": "anmeldung"}'))
         await s.reload()
-        await s.get_by_role("heading", level=1, name=t("web.anmelden.titel")).wait_for()
+        await anmeldung_da(s)
         assert not await s.evaluate(DA)
 
 
@@ -393,7 +399,7 @@ async def abmelden_bestaetigen(s):
     await s.evaluate("() => { location.hash = '#/einstellungen'; }")  # „Abmelden“ steht auf der Übersicht (#521)
     await s.get_by_role("button", name=t("web.einstellungen.abmelden"), exact=True).click()
     await s.get_by_role("alertdialog").get_by_role("button", name=t("web.vorrat.abmelden_ja")).click()
-    await s.get_by_role("heading", level=1, name=t("web.anmelden.titel")).wait_for()
+    await anmeldung_da(s)
 
 
 async def vorrat_loeschen_bestaetigen(s):
@@ -405,7 +411,7 @@ async def vorrat_loeschen_bestaetigen(s):
 async def abgemeldet_beim_lesen(s):
     await s.route("**/api/eingang/bereiche*", lambda r: r.fulfill(status=401, content_type="application/json", body='{"fehler": "anmeldung"}'))
     await s.evaluate("() => { location.hash = '#/eingang'; }")
-    await s.get_by_role("heading", level=1, name=t("web.anmelden.titel")).wait_for()
+    await anmeldung_da(s)
 
 
 @pytest.mark.parametrize("ausloeser", ("abmelden", "loeschen", "401"))
