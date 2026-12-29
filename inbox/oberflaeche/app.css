@@ -305,10 +305,9 @@ ul.eingang > li.wichtig > a.zeile { border-left: 4px solid var(--ac); padding-le
 .karte-inhalt { flex: 1 1 auto; min-width: 0; }
 .karte-kopf { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 6px; margin: 0; }
 .karte-name { min-width: 0; overflow-wrap: anywhere; }
-/* Antippbarer Name in der Kopfzeile (#632): die Zeile bleibt eine Textzeile hoch, damit Zeichen, Name und Datum auf einer Linie stehen;
-   die Tippfläche von 44 px entsteht unsichtbar um den Namen herum, statt als Mindesthöhe im Fluss. */
-.karte-name a.person-link { display: inline; position: relative; min-height: 0; vertical-align: baseline; }
-.karte-name a.person-link::after { content: ""; position: absolute; left: -4px; right: -4px; top: 50%; height: 44px; transform: translateY(-50%); }
+/* Antippbarer Name in der Kopfzeile (#632): der Link bleibt 44 px hoch (Tippfläche), nimmt in der Zeile durch negative Ränder aber nur
+   eine Textzeile ein, damit Zeichen, Name und Datum auf einer Linie stehen. */
+.karte-name a.person-link { display: inline-flex; align-items: center; min-height: 44px; margin: -12px 0; vertical-align: baseline; position: relative; z-index: 1; }
 .karte-kopf time { margin-left: auto; flex: none; font-size: 13px; color: var(--mu); white-space: nowrap; }
 .eine-karte.chat { max-width: 92%; padding: 10px 14px; background: var(--sf); border: 1px solid var(--li); border-radius: 16px; }
 .eine-karte.chat.eigen { margin-left: auto; background: var(--tint); border-color: var(--tint); }
