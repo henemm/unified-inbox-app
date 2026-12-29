@@ -155,7 +155,7 @@ async def test_entwurf_von_claude_unter_der_mail(dienst, anna, browser):  # AC-1
         assert f"Angenommen, nicht belegt: {ANNAHME} – bitte prüfen." in text
         farbe = await karte.locator(".annahme").evaluate("e => getComputedStyle(e).backgroundColor")
         assert farbe == "rgb(251, 239, 217)", farbe
-        assert t("web.antwort.stil", name="Anna", merkmale=f"Sie · „{ANREDE}“ · „{GRUSS}“") in text
+        assert t("web.antwort.stil", name="Anna Beispiel", merkmale=f"Sie · „{ANREDE}“ · „{GRUSS}“") in text
         stil = karte.get_by_role("link", name=t("web.antwort.stil_ansehen"))
         assert await stil.get_attribute("href") == f"#/personen/{person}"
         assert await knoepfe(karte) == [t("web.antwort.entwurf_senden"), t("web.antwort.bearbeiten"), t("web.antwort.verwerfen")]
