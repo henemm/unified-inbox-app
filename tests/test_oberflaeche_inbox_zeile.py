@@ -213,3 +213,44 @@ async def test_konto_steht_im_geoeffneten_eintrag(dienst, monat, browser):
         kopf = s.locator(".eintrag-konto")
         await kopf.wait_for()
         assert await kopf.inner_text() == texte.text("de", "web.eingang.konto", name=mail["konto"]["bezeichnung"])
+
+
+KANTE_LESEN = """(li) => { const a = li.querySelector(':scope > a.zeile');
+  const probe = document.createElement('span'); probe.style.color = 'var(--ac)'; document.body.append(probe);
+  const ac = getComputedStyle(probe).color; probe.remove();
+  const st = getComputedStyle(a), name = a.querySelector('.karte-name, .karte-kopf b, .karte-kopf .name');
+  return { breite: parseFloat(st.borderLeftWidth), farbe: st.borderLeftColor, ac,
+           claude: !!a.querySelector('.karte-kopf .claude'), kopf: a.querySelector('.karte-kopf').innerText }; }"""
+
+
+@pytest.mark.parametrize("browser", BROWSER)
+@pytest.mark.parametrize("groesse", [HANDY, RECHNER])
+async def test_wichtig_nur_als_gruene_kante(dienst, monat, browser, groesse):
+    """#570 (Schritt 4): von dir markiert nur die Kante, von Claude eingeschätzt Kante und ✦ vor dem Namen, nie das Wort „wichtig“."""
+    speicher, _ = monat
+    alle_frei = {u["id"]: u for u in speicher.bereiche(anzahl=200)["persoenlich_neu"]["unterhaltungen"]}
+    je_person = {}
+    for nummer in (n for n in freie(speicher, 50) if alle_frei[n]["art"] == "direkt"):  # drei verschiedene Gegenüber: „wichtig“ von dir gilt für die Person, nicht für die Zeile
+        je_person.setdefault(tuple(b["wert"] for b in alle_frei[nummer]["beteiligte"] if not b["eigen"]), nummer)
+    eigene, claude, nichts = list(je_person.values())[:3]
+    speicher.handgriff("wichtig", eigene)
+    bewerten(speicher, claude, "zur_kenntnis", kurz="Sam hat eine Karte besorgt.", wichtig=True)
+    async with seite(dienst, browser, groesse, angemeldet=True, pfad="/#/eingang") as s:
+        await liste(s)
+        e = await zeile_zu(s, eigene).evaluate(KANTE_LESEN)
+        c = await zeile_zu(s, claude).evaluate(KANTE_LESEN)
+        n = await zeile_zu(s, nichts).evaluate(KANTE_LESEN)
+        alle = await s.locator(ZEILEN).evaluate_all("(a) => a.map((x) => x.querySelector('.karte-kopf').innerText)")  # nur der Kopf: Nachrichtentext darf das Wort enthalten
+    for gruen in (e, c):
+        assert gruen["farbe"] == gruen["ac"] and gruen["breite"] >= 3, gruen  # grüne Kante in der App-Farbe
+        assert "wichtig" not in gruen["kopf"].lower(), gruen  # ohne Wort
+    assert not e["claude"], e  # von dir markiert: nur die Kante
+    assert c["claude"] and c["kopf"].lstrip().startswith("✦"), c  # von Claude eingeschätzt: ✦ vor dem Namen
+    assert n["breite"] < 3 and not n["claude"], n
+    assert not any("wichtig" in z.lower() for z in alle), alle
+
+
+def test_wort_wichtig_ist_aus_dem_textkatalog_entfallen():
+    for sprache in ("de", "en"):
+        for schluessel in ("web.eingang.marke_wichtig", "web.eingang.marke_wichtig_claude"):
+            assert schluessel not in texte.KATALOGE[sprache], (sprache, schluessel)
