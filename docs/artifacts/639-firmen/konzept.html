@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Firmen unter People</title>
-<meta name="claude:search" content="Konzeptseite für eine neue Ansicht Firmen auf der Seite People einer Inbox-Web-App: Zweck, der heutige Bildschirm und Entwürfe als Handy-Bildschirme nebeneinander, mit Folgen und einer Empfehlung. Ein Gestaltungsentwurf wie ein Design-Review mit erfundenen Beispielfirmen und Personen.">
+<meta name="claude:search" content="Konzeptseite für eine neue Ansicht Firmen auf der Seite People einer Inbox-Web-App: Zweck, der heutige Bildschirm, die gewählte Firmenliste von A bis Z und die verworfene gruppierte Variante als Handy-Bildschirme, mit Umsetzungsschritten und neuen Texten. Ein Gestaltungsentwurf wie ein Design-Review mit erfundenen Beispielfirmen und Personen.">
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#F2F4F0,#121815);--sf:light-dark(#fff,#1B2420);--ink:light-dark(#1A2521,#E6ECE8);--mu:light-dark(#4C5752,#A9B5AF);--ac:light-dark(#1F6F5B,#6CCBAE);--li:light-dark(rgba(26,37,33,.12),rgba(231,238,234,.14));--hl:light-dark(#E3EFE9,#1E3129)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
@@ -33,19 +33,19 @@ ul,ol{margin:6px 0 0;padding-left:20px}li{margin:4px 0}
 .wahl{border:2px solid var(--ac)}
 .text{font-family:ui-monospace,Menlo,monospace;font-size:15px;background:var(--hl);padding:2px 6px;border-radius:6px}
 nav.scroll{display:flex;gap:18px;overflow-x:auto;padding-block:10px;font-size:15px}
-nav a{color:var(--ac);font-weight:600;text-decoration:none;white-space:nowrap}
+nav a{flex:0 0 auto;color:var(--ac);font-weight:600;text-decoration:none;white-space:nowrap}
 .hell{background:var(--sf)}
 </style>
 </head>
 <body>
 <header class="band kopf"><div class="in">
 <h1>Firmen bekommen ihre eigene Ansicht unter People</h1>
-<p class="mu">Festgelegt sind der Umschalter „Personen | Firmen“ über der Liste, die Ordnung A bis Z für beide Listen und dass Claude eine Firma selbst anlegt, wenn es klar ist. Offen ist nur, ob die Firmen nach deinem Bezug gruppiert werden. Empfehlung: Entwurf A, gruppiert (Beteiligt, Dienstleister, Kunde, Sonstiges), in jeder Gruppe A bis Z.</p>
-<p class="mu">Du entscheidest: A, B oder etwas anderes. Gebaut wird erst nach deiner Wahl.</p>
+<p class="mu">Entschieden: der Umschalter „Personen | Firmen“ über der Liste, beide Listen von A bis Z, Claude legt eine Firma selbst an, wenn es klar ist, und die Firmen stehen in einer einzigen Liste von A bis Z ohne Gruppen (Entwurf B, deine Wahl vom 29.12.2026: „einfach Liste von A-Z“). Dein Bezug zur Firma steht vorn in der Zeile.</p>
+<p class="mu">Gebaut wird in fünf Schritten, siehe unten.</p>
 </div></header>
 
 <div class="band" style="padding-block:6px"><div class="in"><nav class="scroll">
-<a href="#zweck">Wozu</a><a href="#heute">Heute</a><a href="#einstieg">Einstieg</a><a href="#a">Entwurf A</a><a href="#b">Entwurf B</a><a href="#firma">Seite einer Firma</a><a href="#person">An der Person</a><a href="#entstehen">Wie eine Firma entsteht</a><a href="#folgen">Folgen im Vergleich</a><a href="#schritte">Umsetzung in Schritten</a><a href="#texte">Neue Texte</a>
+<a href="#zweck">Wozu</a><a href="#heute">Heute</a><a href="#einstieg">Einstieg</a><a href="#b">Firmenliste (gewählt)</a><a href="#a">Verworfen: gruppiert</a><a href="#firma">Seite einer Firma</a><a href="#person">An der Person</a><a href="#entstehen">Wie eine Firma entsteht</a><a href="#folgen">Was sich ändert</a><a href="#schritte">Umsetzung in Schritten</a><a href="#texte">Neue Texte</a>
 </nav></div></div>
 
 <section class="band" id="zweck"><div class="in">
@@ -74,34 +74,30 @@ nav a{color:var(--ac);font-weight:600;text-decoration:none;white-space:nowrap}
 </div>
 </div></section>
 
-<section class="band hell" id="a"><div class="in">
-<span class="marke">Empfehlung</span>
-<h2>Entwurf A: Firmen nach deinem Bezug gruppiert</h2>
-<p>Nach dem Tipp auf „Firmen“ stehen die Firmen in Gruppen: Beteiligt, Dienstleister, Kunde, Sonstiges (leere Gruppen entfallen). In jeder Gruppe stehen sie von A bis Z. Jede Zeile zeigt den Namen, die Ansprechpartner und wann zuletzt geschrieben wurde. Wartet dort jemand auf dich, steht „Wartet auf dich“ am Namen. Mit dem Plus-Knopf legst du eine Firma von Hand an.</p>
+<section class="band hell" id="b"><div class="in">
+<span class="marke">Gewählt</span>
+<h2>Die Firmenliste: eine Liste von A bis Z</h2>
+<p>Nach dem Tipp auf „Firmen“ stehen alle Firmen in einer Liste von A bis Z, genau wie die Personen, ohne Gruppen. Jede Zeile zeigt den Namen, darunter zuerst deinen Bezug (Beteiligt, Dienstleister, Kunde oder Sonstiges), dann die Ansprechpartner und wann zuletzt geschrieben wurde. Wartet dort jemand auf dich, steht „Wartet auf dich“ am Namen. Mit dem Plus-Knopf legst du eine Firma von Hand an.</p>
 <div class="reihe">
-<figure><img src="a-firmen.png" alt="Entwurf A: Firmenliste in Gruppen Beteiligt und Dienstleister"><figcaption><b>People, Ansicht Firmen.</b> Eigene Firmen oben, Dienstleister darunter.</figcaption></figure>
-</div>
-<div class="zwei">
-<div class="karte"><h3>Gut daran</h3><ul><li>Die eigenen Firmen stehen immer am selben Platz, getrennt von Handwerkern und Kanzleien.</li><li>Die Zeilen bleiben kurz, weil der Bezug schon in der Überschrift steht.</li></ul></div>
-<div class="karte"><h3>Schwäche</h3><ul><li>Wer nicht weiß, in welcher Gruppe eine Firma steht, sucht sie über das Suchfeld.</li></ul></div>
-</div>
-</div></section>
-
-<section class="band" id="b"><div class="in">
-<span class="marke">Alternative</span>
-<h2>Entwurf B: eine Liste von A bis Z</h2>
-<p>Derselbe Umschalter, aber keine Gruppen. Alle Firmen stehen in einer Liste von A bis Z, genau wie die Personen. Der Bezug wandert als erstes Wort in die Unterzeile.</p>
-<div class="reihe">
-<figure><img src="b-firmen.png" alt="Entwurf B: Firmenliste ohne Gruppen, von A bis Z"><figcaption><b>People, Ansicht Firmen.</b> Ordnung wie bei den Personen.</figcaption></figure>
+<figure><img src="b-firmen.png" alt="Firmenliste ohne Gruppen, von A bis Z, Bezug vorn in der Unterzeile"><figcaption><b>People, Ansicht Firmen.</b> Ordnung wie bei den Personen, Bezug vorn in der Zeile.</figcaption></figure>
 </div>
 <div class="zwei">
 <div class="karte"><h3>Gut daran</h3><ul><li>Dieselbe Ordnung wie bei den Personen, nichts Neues zu lernen.</li><li>Jede Firma steht an genau einer Stelle im Alphabet.</li></ul></div>
-<div class="karte"><h3>Schwäche</h3><ul><li>Die eigenen Firmen stehen verstreut zwischen Handwerkern und Kanzleien.</li><li>Die Unterzeilen werden länger und brechen am Handy öfter um.</li></ul></div>
+<div class="karte"><h3>Darauf achten wir beim Bau</h3><ul><li>Die Unterzeile ist länger und darf am Handy umbrechen; der Name bleibt einzeilig lesbar.</li><li>Die eigenen Firmen findest du über das Suchfeld oder am Wort „Beteiligt“.</li></ul></div>
+</div>
+</div></section>
+
+<section class="band" id="a"><div class="in">
+<span class="marke">Verworfen</span>
+<h2>Nicht gewählt: Firmen nach deinem Bezug gruppiert</h2>
+<p>Die Firmen hätten in Gruppen gestanden (Beteiligt, Dienstleister, Kunde, Sonstiges), in jeder Gruppe A bis Z. Das war die Empfehlung, weil die eigenen Firmen so immer oben stehen. Du hast die einfache Liste gewählt; der Bezug steht dafür in jeder Zeile.</p>
+<div class="reihe">
+<figure><img src="a-firmen.png" alt="Verworfen: Firmenliste in Gruppen Beteiligt und Dienstleister"><figcaption><b>Verworfen.</b> Firmenliste in Gruppen.</figcaption></figure>
 </div>
 </div></section>
 
 <section class="band hell" id="firma"><div class="in">
-<h2>Die Seite einer Firma, in A und B gleich</h2>
+<h2>Die Seite einer Firma</h2>
 <p>Oben dein Bezug und die Mailadresse der Firma. Darunter „✦ Was gerade läuft“: Claude fasst zusammen, was offen ist, und nennt zu jedem Punkt die Nachricht, auf die es sich stützt. Ist jemand der Firma als „Nicht für Claude“ markiert, fehlen dessen Nachrichten in dieser Zusammenfassung, und das steht auch dabei.</p>
 <p>Danach die Ansprechpartner mit ihrer Rolle, „Person hinzufügen“, die Vorgänge der Firma, die letzten Unterhaltungen, „Dein Bezug“ zum Umstellen und die Adressen der Firma.</p>
 <div class="reihe">
@@ -128,31 +124,28 @@ nav a{color:var(--ac);font-weight:600;text-decoration:none;white-space:nowrap}
 </div></section>
 
 <section class="band" id="folgen"><div class="in">
-<h2>Folgen im Vergleich</h2>
+<h2>Was sich ändert</h2>
 <div class="zwei">
-<div class="karte wahl"><h3>A: nach Bezug gruppiert, A bis Z</h3><ul>
-<li>Eigene Firmen: immer oben, am festen Platz.</li>
-<li>Gerade aktiv: erkennbar an „Wartet auf dich“.</li>
-<li>Zeilen: kurz.</li>
-<li>Neu zu lernen: die Gruppen.</li>
+<div class="karte wahl"><h3>Neu</h3><ul>
+<li>Umschalter „Personen | Firmen“ über der Liste.</li>
+<li>Firmen in einer Liste von A bis Z, Bezug vorn in der Zeile.</li>
+<li>Eine eigene Seite je Firma, an der Person ihre Firmen.</li>
+<li>Claude legt klare Firmen selbst an, mit „Rückgängig“.</li>
 </ul></div>
-<div class="karte"><h3>B: eine Liste A bis Z</h3><ul>
-<li>Eigene Firmen: verstreut im Alphabet.</li>
-<li>Gerade aktiv: erkennbar an „Wartet auf dich“.</li>
-<li>Zeilen: länger, brechen öfter um.</li>
-<li>Neu zu lernen: nichts, wie bei Personen.</li>
+<div class="karte"><h3>Was entfällt</h3><ul>
+<li>Die Ordnung der Personen nach dem letzten Kontakt; auch sie stehen von A bis Z.</li>
+<li>Wer gerade auf dich wartet, zeigen weiter die Marke „Wartet auf dich“ und die Inbox.</li>
 </ul></div>
 </div>
-<p style="margin-top:18px"><b>Empfehlung A</b>, weil die eigenen Firmen so immer oben stehen, getrennt von den Dienstleistern; innerhalb der Gruppen gilt dasselbe A bis Z wie überall.</p>
-<p><b>Was entfällt:</b> die Ordnung der Personen nach dem letzten Kontakt. Der Satz unter „Zuordnungen“ nennt künftig auch, wer zu einer Firma gehört.</p>
+<p style="margin-top:18px">Der Satz unter „Zuordnungen“ nennt künftig auch, wer zu einer Firma gehört.</p>
 </div></section>
 
 <section class="band hell" id="schritte"><div class="in">
-<h2>Umsetzung in fünf Schritten nach deiner Wahl</h2>
+<h2>Umsetzung in fünf Schritten</h2>
 <ol>
 <li>Personen von A bis Z (geht sofort, unabhängig vom Rest).</li>
 <li>Firmen im Hintergrund: anlegen, Personen zuordnen, Rolle und Bezug, alles mit Rückgängig.</li>
-<li>Umschalter, Ansicht Firmen, Seite einer Firma und die Firmen an der Person.</li>
+<li>Umschalter, Firmenliste von A bis Z, Seite einer Firma und die Firmen an der Person.</li>
 <li>Claude legt klare Firmen selbst an und fragt bei unklaren, beides in Zuordnungen.</li>
 <li>„✦ Was gerade läuft“ und die Zusammenfassung über Claude.</li>
 </ol>
@@ -165,7 +158,7 @@ nav a{color:var(--ac);font-weight:600;text-decoration:none;white-space:nowrap}
 <p><span class="text">Personen</span> <span class="text">Firmen</span> Umschalter auf People</p>
 <p><span class="text">Firma suchen</span> Suchfeld in der Ansicht Firmen</p>
 <p><span class="text">1 Firma angelegt, 1 Frage</span> (Zahlen je nach Stand) Unterzeile von „Zuordnungen prüfen“</p>
-<p><span class="text">Beteiligt</span> <span class="text">Dienstleister</span> <span class="text">Kunde</span> <span class="text">Sonstiges</span> Gruppen und Bezug</p>
+<p><span class="text">Beteiligt</span> <span class="text">Dienstleister</span> <span class="text">Kunde</span> <span class="text">Sonstiges</span> Bezug, vorn in der Zeile der Firmenliste und unter „Dein Bezug“ auf der Firmenseite</p>
 <p><span class="text">✦ Was gerade läuft</span> Zusammenfassung auf der Seite einer Firma</p>
 <p><span class="text">Ansprechpartner</span> <span class="text">Person hinzufügen</span> <span class="text">Dein Bezug</span> <span class="text">Adressen der Firma</span> Abschnitte der Firmenseite</p>
 <p><span class="text">Schreibt jemand Neues von dieser Adresse, ordnet Claude ihn der Firma zu. Ist es nicht klar, fragt Claude.</span> unter den Adressen der Firma</p>
