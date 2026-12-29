@@ -23,6 +23,13 @@ HUELLE_PFADE = ("inbox/oberflaeche/", "inbox/seiten.py")
 DATEI = "inbox/aenderungen.py"
 
 EINTRAEGE = (
+    {"nr": 25, "datum": "2026-12-29",
+     "de": {"satz": "„Vereinbart“ und „Offen“ sind aufgeräumt.",
+            "punkte": ["Unter jedem Eintrag steht nur noch „N Belege“ und ⋯; ein Tipp auf die Belege öffnet die Nachrichten dahinter.",
+                       "Ändern, „Stimmt nicht“ und frühere Fassungen findest du hinter dem ⋯."]},
+     "en": {"satz": "“Agreed” and “Open” are tidied up.",
+            "punkte": ["Each entry now shows just “N sources” and ⋯; tap the sources to open the messages behind it.",
+                       "Edit, “Not right” and earlier versions are behind the ⋯."]}},
     {"nr": 24, "datum": "2026-12-29",
      "de": {"satz": "Du kannst die Belege eines Stands ansehen.",
             "punkte": ["„N Belege“ öffnet die Nachrichten, auf die sich der Stand stützt; „Original“ zeigt den ganzen Text.",

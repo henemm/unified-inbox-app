@@ -4832,14 +4832,28 @@ function punktZeile(p, neuLaden) {
   const frist = p.frist && el('span', { class: ['marke', 'punkt-frist'], text: p.art === 'vereinbart'
     ? fmt(t('web.vorgaenge.zugesagt_bis'), { tag: kurzTag(tagVon(p.frist)) }) : kurzTag(tagVon(p.frist)) });
   const li = el('li', { 'data-punkt': p.punkt });
+  // Umbau Schritt 9 (#573): unter dem Text nur eine leise Zeile „N Belege · ⋯“; Ändern, „Stimmt nicht“ und frühere Fassungen liegen im ⋯.
+  const fuss = () => {
+    const eintrag = (text, tun) => {
+      const k = el('button', { type: 'button', text });
+      k.addEventListener('click', () => tun(k));
+      return k;
+    };
+    const fruehere = el('div', { class: 'punkt-fassungen', hidden: '' }, ...p.fassungen.map(punktFassung));
+    const eintraege = [eintrag(t('web.akte.aendern'), () => bearbeiten())];
+    if (p.zurueck_moeglich) {
+      const nr = p.fassungen.length ? fmt(t('web.akte.stimmt_nicht_zurueck'), { n: Math.max(...p.fassungen.map((f) => f.fassung)) }) : t('web.akte.stimmt_nicht');
+      eintraege.push(eintrag(nr, (k) => tun(k, () => senden(basis + '/zurueck', { fassung: p.fassung }))));
+    }
+    if (p.fassungen.length) eintraege.push(eintrag(fmt(t('web.akte.fruehere'), { n: p.fassungen.length }), () => { fruehere.hidden = !fruehere.hidden; }));
+    const belege = p.verweise.length;
+    const beleg = belege && el('button', { type: 'button', class: 'stand-belege', text: belege === 1 ? t('web.vorgaenge.belege_eins') : fmt(t('web.vorgaenge.belege_viele'), { n: belege }) });
+    beleg?.addEventListener('click', () => belegeBlatt({ wer: p.wer, am: p.am, beleg_verweise: p.verweise }, beleg));
+    return [el('p', { class: ['stand-fuss', 'punkt-fuss'] }, ...(beleg ? [beleg] : []), mehrMenue(t('web.vorgaenge.punkt_mehr'), eintraege)), fehler, fruehere];
+  };
   const normal = () => li.replaceChildren(
     el('p', { class: 'punkt-text' }, ...(p.wer === 'ich' ? [el('span', { class: 'marke', text: t('web.akte.deine_fassung') }), ' '] : []), p.text,
-      ...(frist ? [' ', frist] : []), ' ', ...punktBelege(p).flatMap((a) => [a, ' '])),
-    el('p', { class: 'akte-knoepfe' },
-      ...(p.zurueck_moeglich ? [knopf('web.akte.stimmt_nicht', [], (b) => tun(b, () => senden(basis + '/zurueck', { fassung: p.fassung })))] : []),
-      knopf('web.akte.aendern', ['voll'], () => bearbeiten())), fehler,
-    ...(p.fassungen.length ? [el('details', { class: 'akte-fassung' },
-      el('summary', { text: `${fmt(t('web.akte.fassung'), { n: p.fassung })} · ${t('web.akte.gilt')}` }), ...p.fassungen.map(punktFassung))] : []));
+      ...(frist ? [' ', frist] : [])), ...fuss());
   function bearbeiten() {
     const feld = el('textarea', { rows: '3', maxlength: '500', 'aria-label': t('web.akte.aendern_titel') });
     feld.value = p.text;
