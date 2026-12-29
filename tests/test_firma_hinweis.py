@@ -8,7 +8,7 @@ from inbox import eingang
 from inbox.regeln import Fehler
 from test_eingangslauf import (JETZT, SCHLUESSEL, Claude, durchgang, einst, welt_datei, zeit, zugang)  # noqa: F401
 from test_hinweise import welt  # noqa: F401
-from test_vorgaenge_web import dienst as dienst_web  # noqa: F401 – Fixture
+from test_vorgaenge_web import dienst as dienst_web, lesen  # noqa: F401 – Fixture
 
 FRAGE = "Die heißen jetzt Beispiel Werke AG, sind Kunde, Erika macht dort den Einkauf und Max ist nicht mehr dabei."
 
@@ -228,7 +228,7 @@ async def test_eingabe_und_knoepfe_ueber_den_dienst(dienst_web):
     speicher.hinweis_lauf(h["id"], True, zeit(0))
     x = (await _senden(client, f"/api/hinweise/{h['id']}/uebernehmen", {}))["hinweis"]
     assert x["entscheidung"] == "uebernommen" and speicher.firma(f)["bezug"] == "kunde"
-    seite = await (await client.get(f"/api/firmen/{f}/ansicht")).json()
+    seite = await lesen(client, f"/api/firmen/{f}/ansicht")
     assert seite["claude_verlauf"][0]["entscheidung"] == "uebernommen"
     assert (await _senden(client, f"/api/hinweise/{h['id']}/rueckgaengig", {}))["hinweis"]["entscheidung"] == ""
     assert speicher.firma(f)["bezug"] == "sonstiges"
