@@ -161,3 +161,40 @@ async def test_uebernehmen_nach_nicht_fuer_claude_zeigt_den_satz_und_verwerfen_g
         await karte.get_by_role("button", name=t("web.claude_hinweis.verwerfen")).click()
         await zeile(s).wait_for(state="detached")  # bei dieser Person gibt es keine Zeile mehr
         assert speicher.person(p)["hinweis"]["entscheidung"] == "verworfen"
+
+
+@pytest.mark.parametrize("browser", BROWSER)
+async def test_handlungen_stehen_als_zeilen_und_erst_uebernehmen_fuehrt_sie_aus(dienst, monat, browser):
+    """#679: Merkmal, Firma und Zusammenführen stehen als eigene Zeilen in der Karte; „Übernehmen“ führt alles aus, „Rückgängig“ holt den
+    Stand davor zurück, auch die andere Person."""
+    import os
+    speicher, _ = monat
+    p, q = [x["id"] for x in speicher.personen(fuer_claude=True)[:2]]
+    name_q = speicher.person(q)["name"]
+    f = speicher.firma_anlegen({"name": "Beispiel GmbH"})["firma"]["id"]
+    h = speicher.hinweis_geben(p, "Kundin, im Einkauf der Beispiel GmbH, dieselbe wie die zweite Adresse.")["id"]
+    speicher.hinweis_vorschlagen(h, "merkmal", p, "", [], merkmal="Kunde")
+    speicher.hinweis_vorschlagen(h, "firma", p, "", [], firma=f, rolle="Einkauf")
+    speicher.hinweis_vorschlagen(h, "zusammenfuehren", p, "", [], andere=q)
+    speicher.hinweis_antworten(h, "Ich schlage drei Änderungen vor.")
+    speicher.hinweis_lauf(h, True, "2027-01-10T10:00:00Z")
+    async with seite(dienst, browser, HANDY, angemeldet=True, pfad=f"/#/personen/{p}") as s:
+        karte = zeile(s).locator(".cv-karte")
+        await karte.wait_for()
+        zeilen = [(await v.get_attribute("data-art"), await v.locator("small").inner_text(), await v.locator("p").inner_text())
+                  for v in await karte.locator(".cv-vorschlag").all()]
+        assert zeilen == [("merkmal", t("web.claude_hinweis.stelle.merkmal"), "Kunde"),
+                          ("firma", t("web.claude_hinweis.stelle.firma"), "Beispiel GmbH · Einkauf"),
+                          ("zusammenfuehren", t("web.claude_hinweis.stelle.zusammenfuehren"), name_q)]
+        assert await s.evaluate("() => document.documentElement.scrollWidth <= innerWidth")
+        if os.environ.get("NACHWEIS_679") and browser == "chromium":
+            await karte.screenshot(path=os.environ["NACHWEIS_679"])
+        assert speicher.firma(f)["personen"] == []
+        await karte.get_by_role("button", name=t("web.claude_hinweis.uebernehmen")).click()
+        await zeile(s).get_by_text(t("web.claude_hinweis.uebernommen")).wait_for()
+        assert [x["rolle"] for x in speicher.firma(f)["personen"]] == ["Einkauf"]
+        assert speicher.db.execute("SELECT aufgegangen_in FROM personen WHERE id = ?", (q,)).fetchone()[0] == p
+        await zeile(s).get_by_role("button", name=t("web.claude_hinweis.rueckgaengig")).click()
+        await karte.get_by_role("button", name=t("web.claude_hinweis.uebernehmen")).wait_for()
+        assert speicher.firma(f)["personen"] == [] and speicher.person(q)["id"] == q
+        assert [e for e in speicher.person(p)["eintraege"] if e["art"] == "merkmal"] == []

@@ -2596,18 +2596,24 @@ class Speicher:
                        (text, int(rueckfrage), _jetzt(), self._nummer(hinweis_id)))
         return {"hinweis": self._nummer(hinweis_id), "rueckfrage": rueckfrage}
 
-    def hinweis_vorschlagen(self, hinweis_id, art: str, person, text, belege, saetze=None) -> dict:
+    def hinweis_vorschlagen(self, hinweis_id, art: str, person, text, belege, saetze=None, **mehr) -> dict:
         """Im Lauf zu einem offenen Hinweis (#678): Was Claude in Woher, Zusammenfassung oder Akte schreiben will, prüft der Dienst wie beim
         Schreiben (samt dem, was zu diesem Hinweis schon vorgeschlagen ist), legt es aber nur als Vorschlag ab; nichts gilt, bis der Betreiber
-        übernimmt. Ein neuer Vorschlag derselben Art ersetzt den früheren. Antwort: wie beim Schreiben."""
-        if art not in ("woher", "zusammenfassung", "akte"):
-            raise Fehler("eingabe")
-        neu = {"art": art, "person": person, "text": text, "belege": belege, **({"saetze": saetze} if saetze is not None else {})}
+        übernimmt. Dazu kommen Handlungen (#679): ein Merkmal (`merkmal=`), die Person einer bestehenden Firma zuordnen (`firma=`, `rolle=`)
+        und eine andere Person in ihr aufgehen lassen (`andere=`). Ein neuer Vorschlag an derselben Stelle ersetzt den früheren (beim Merkmal
+        gleichen Namens, bei der Firma derselben Firma). Antwort: wie beim Schreiben."""
+        neu = self._hinweis_vorschlag_lesen(art, person, text, belege, saetze, mehr)
         with self._schreiben() as db:
-            z = db.execute("SELECT vorschlag FROM person_hinweise WHERE id = ? AND stand = 'offen'", (self._nummer(hinweis_id),)).fetchone()
+            z = db.execute("SELECT person_id, vorschlag FROM person_hinweise WHERE id = ? AND stand = 'offen'", (self._nummer(hinweis_id),)).fetchone()
             if not z:
                 raise Fehler("eingabe")
-            liste = [v for v in json.loads(z["vorschlag"]) if v["art"] != art]
+            if art == "zusammenfuehren" and neu["andere"] == z["person_id"]:  # gleich, in welcher Reihenfolge Claude die beiden nennt
+                neu["person"], neu["andere"] = neu["andere"], neu["person"]
+            if art == "firma":
+                neu["text"] = self._firma_zeile(neu["firma"])["name"] + (f" · {neu['rolle']}" if neu["rolle"] else "")
+            elif art == "zusammenfuehren":
+                neu["text"] = self._person_zeile(neu["andere"], True)["name"]
+            liste = [v for v in json.loads(z["vorschlag"]) if not self._hinweis_gleiche_stelle(v, neu)]
             db.execute("SAVEPOINT probe")
             try:
                 for v in [*liste, neu]:
@@ -2619,13 +2625,49 @@ class Speicher:
                 db.execute("UPDATE person_hinweise SET vorschlag = ? WHERE id = ?", (json.dumps([*liste, neu], ensure_ascii=False), hinweis_id))
         return ergebnis
 
+    def _hinweis_vorschlag_lesen(self, art: str, person, text, belege, saetze, mehr: dict) -> dict:
+        """Prüft die Angaben eines Vorschlags zu einem Hinweis: je Art genau die, die dazugehören."""
+        erlaubt = {"woher": set(), "zusammenfassung": set(), "akte": set(), "merkmal": {"merkmal"}, "firma": {"firma", "rolle"},
+                   "zusammenfuehren": {"andere"}}
+        if art not in erlaubt or not set(mehr) <= erlaubt[art] or (art != "akte" and saetze is not None):
+            raise Fehler("eingabe")
+        if art == "merkmal":
+            if not isinstance(mehr.get("merkmal"), str):
+                raise Fehler("eingabe")
+            wert = self._einordnung_wert("merkmal", mehr["merkmal"], None)[0]
+            return {"art": art, "person": person, "text": wert, "belege": belege, "merkmal": wert}
+        if art == "firma":
+            return {"art": art, "person": person, "text": "", "belege": belege, "firma": mehr.get("firma"),
+                    "rolle": regeln.text_lesen(mehr.get("rolle", ""), 120, "eingabe")}
+        if art == "zusammenfuehren":
+            return {"art": art, "person": person, "text": "", "belege": belege, "andere": mehr.get("andere")}
+        return {"art": art, "person": person, "text": text, "belege": belege, **({"saetze": saetze} if saetze is not None else {})}
+
+    @staticmethod
+    def _hinweis_gleiche_stelle(alt: dict, neu: dict) -> bool:
+        if alt["art"] != neu["art"]:
+            return False
+        if neu["art"] == "merkmal":
+            return alt["merkmal"].casefold() == neu["merkmal"].casefold()
+        return neu["art"] != "firma" or alt["firma"] == neu["firma"]
+
     def _hinweis_anwenden(self, hinweis: int, v: dict) -> dict:
-        """Wendet einen Vorschlag an, immer an der Person, zu der der Hinweis jetzt gehört (auch nach dem Zusammenführen)."""
+        """Wendet einen Vorschlag an, immer an der Person, zu der der Hinweis jetzt gehört (auch nach dem Zusammenführen), über dieselben
+        Methoden wie die Web-App."""
         person = self.db.execute("SELECT person_id FROM person_hinweise WHERE id = ?", (hinweis,)).fetchone()[0]
         if v["person"] != person and not self.db.execute("SELECT 1 FROM personen WHERE id = ? AND aufgegangen_in = ?", (v["person"], person)).fetchone():
             raise Fehler("eingabe")  # nur die Person des Hinweises, oder eine, die inzwischen in ihr aufgegangen ist
         if v["art"] == "akte":
             return self.akte_schreiben("person", person, v["text"], v["belege"], hinweis=hinweis, saetze=v.get("saetze"))
+        if v["art"] == "merkmal":
+            return self.einordnung_setzen("merkmal", {"person": person}, v["merkmal"], "", [], hinweis=hinweis)
+        if v["art"] in ("firma", "zusammenfuehren"):
+            person = self._person_zeile(person, True)["id"]  # wie beim Schreiben: nur für eine Person, die Claude sehen darf
+            self._hinweis_pruefen(self.db, hinweis, v["art"], "person", person)
+            if v["art"] == "firma":
+                return self.firma_person_zuordnen(self._firma_zeile(v["firma"])["id"], person, v["rolle"], wer="ich")
+            andere = self._person_zeile(v["andere"], True)["id"]
+            return self.personen_zusammenfuehren(person, andere, wer="ich")
         return self.einordnung_setzen(v["art"], {"person": person}, "", v["text"], v["belege"], hinweis=hinweis)
 
     def hinweis_uebernehmen(self, hinweis_id, wer: str = "ich") -> dict:
@@ -2638,11 +2680,15 @@ class Speicher:
                 raise Fehler("hinweis_nicht_fuer_claude")  # #702: nach „Nicht für Claude“ gilt der Vorschlag nicht mehr; verwerfen geht
             seit = db.execute("SELECT COALESCE(MAX(id), 0) FROM verlauf").fetchone()[0]
             seit_akte = db.execute("SELECT COALESCE(MAX(id), 0) FROM akte_vorschlaege").fetchone()[0]  # eine Akte des Betreibers bekommt nur einen Vorschlag
+            seit_firma, seit_zusammen = (db.execute(f"SELECT COALESCE(MAX(id), 0) FROM {t}").fetchone()[0] for t in ("firma_aenderungen", "zusammenfuehrungen"))
             db.execute("UPDATE person_hinweise SET stand = 'offen' WHERE id = ?", (z["id"],))  # nur innerhalb dieser Änderung
+            paare = [self._paar_stand(db, z["person_id"], v["andere"]) for v in json.loads(z["vorschlag"]) if v["art"] == "zusammenfuehren"]
             for v in json.loads(z["vorschlag"]):
                 self._hinweis_anwenden(z["id"], v)
             neu = {"einordnungen": {}, "akten": {}, "geaendert": json.loads(z["geaendert"]), "akte_vorschlaege": [
-                a[0] for a in db.execute("SELECT id FROM akte_vorschlaege WHERE id > ?", (seit_akte,))]}
+                a[0] for a in db.execute("SELECT id FROM akte_vorschlaege WHERE id > ?", (seit_akte,))], "firma": [
+                a[0] for a in db.execute("SELECT id FROM firma_aenderungen WHERE id > ? ORDER BY id DESC", (seit_firma,))], "zusammenfuehrungen": [
+                a[0] for a in db.execute("SELECT id FROM zusammenfuehrungen WHERE id > ? ORDER BY id DESC", (seit_zusammen,))], "paare": paare}
             for g in db.execute("SELECT gegenstand, gegenstand_id, art, angaben FROM verlauf WHERE id > ? AND art IN ('gesetzt', 'ersetzt')", (seit,)):
                 angaben = json.loads(g["angaben"])
                 if g["gegenstand"] == "einordnung" and g["art"] == "gesetzt":
@@ -2670,6 +2716,7 @@ class Speicher:
         with self._schreiben() as db:
             z = self._hinweis_entscheidbar(db, hinweis_id, None)
             u = json.loads(z["uebernommen"]) if z["entscheidung"] == "uebernommen" else {"einordnungen": {}, "akten": {}, "geaendert": json.loads(z["geaendert"])}
+            self._hinweis_handlungen_zurueck(u, wer)
             for neu, ersetzt in u["einordnungen"].items():
                 if not db.execute("UPDATE einordnungen SET stand = 'zurueck' WHERE id = ? AND stand = 'gilt'", (int(neu),)).rowcount:
                     raise Fehler("hinweis_geaendert")
@@ -2691,6 +2738,29 @@ class Speicher:
                         "SELECT nachricht_id FROM akte_belege WHERE akte_id = ?", (alt,))], "zurueckgenommen", hinweis=z["id"])
             db.execute("UPDATE person_hinweise SET entscheidung = '', uebernommen = '{}', geaendert = ? WHERE id = ?", (json.dumps(u["geaendert"]), z["id"]))
         return self._hinweis_zu(z["person_id"])
+
+    def _hinweis_handlungen_zurueck(self, u: dict, wer: str) -> None:
+        """Nimmt Zusammenführung und Firmenzuordnung eines übernommenen Vorschlags zurück, jüngste zuerst (#679). Hat sich seither daran
+        etwas geändert, geht das nicht mehr; die umgebende Änderung nimmt dann alles zurück."""
+        try:
+            for nummer in u.get("zusammenfuehrungen", []):
+                self._zuruecknehmen(nummer, wer)
+            for nummer in u.get("firma", []):
+                self.firma_zuruecknehmen(nummer, wer)
+        except Fehler as fehler:
+            raise Fehler("hinweis_geaendert") from fehler
+        for a, b, zeilen in u.get("paare", []):  # das Paar „Dieselbe Person?“ wie vorher, nicht „getrennt“
+            self.db.execute("DELETE FROM vorschlaege WHERE person_a = ? AND person_b = ? AND id NOT IN (" + ",".join("?" * len(zeilen)) + ")",
+                            (a, b, *(x["id"] for x in zeilen)))
+            self.db.executemany("UPDATE vorschlaege SET stand = :stand, entschieden_am = :entschieden_am, urteil = :urteil,"
+                                " urteil_text = :urteil_text WHERE id = :id", zeilen)
+
+    @staticmethod
+    def _paar_stand(db, person: int, andere: int) -> list:
+        """Vor dem Übernehmen eines Zusammenführens (#679): [a, b, Stand der Zeilen des Paares], damit „Rückgängig“ ihn wiederherstellt."""
+        a, b = sorted((person, andere))
+        return [a, b, [dict(z) for z in db.execute("SELECT id, stand, entschieden_am, urteil, urteil_text FROM vorschlaege"
+                                                    " WHERE person_a = ? AND person_b = ?", (a, b))]]
 
     def _hinweis_entscheidbar(self, db, hinweis_id, entscheidung: str | None):
         """Ein Hinweis mit Vorschlag, dessen Lauf vorbei ist; `entscheidung` '' (noch offen) oder None (schon entschieden)."""
@@ -2740,9 +2810,10 @@ class Speicher:
         return stand
 
     def _hinweis_pruefen(self, db, hinweis: int, art: str, spalte: str, person: int) -> list[str]:
-        """Ein Hinweis trägt nur Woher, Zusammenfassung und Akte der Person, für die er offen ist. Gibt, was schon geschrieben ist."""
+        """Ein Hinweis trägt nur Woher, Zusammenfassung, Akte und die Handlungen aus #679 der Person, für die er offen ist. Gibt, was schon
+        geschrieben ist."""
         z = None
-        if art in ("woher", "zusammenfassung", "akte") and spalte == "person":
+        if art in ("woher", "zusammenfassung", "akte", "merkmal", "firma", "zusammenfuehren") and spalte == "person":
             z = db.execute("SELECT geaendert FROM person_hinweise WHERE id = ? AND person_id = ? AND stand = 'offen'",
                            (self._nummer(hinweis), person)).fetchone()
         if not z:
