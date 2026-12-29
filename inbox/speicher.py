@@ -2606,9 +2606,13 @@ class Speicher:
         return ergebnis
 
     def _hinweis_anwenden(self, hinweis: int, v: dict) -> dict:
+        """Wendet einen Vorschlag an, immer an der Person, zu der der Hinweis jetzt gehört (auch nach dem Zusammenführen)."""
+        person = self.db.execute("SELECT person_id FROM person_hinweise WHERE id = ?", (hinweis,)).fetchone()[0]
+        if v["person"] != person and not self.db.execute("SELECT 1 FROM personen WHERE id = ? AND aufgegangen_in = ?", (v["person"], person)).fetchone():
+            raise Fehler("eingabe")  # nur die Person des Hinweises, oder eine, die inzwischen in ihr aufgegangen ist
         if v["art"] == "akte":
-            return self.akte_schreiben("person", v["person"], v["text"], v["belege"], hinweis=hinweis, saetze=v.get("saetze"))
-        return self.einordnung_setzen(v["art"], {"person": v["person"]}, "", v["text"], v["belege"], hinweis=hinweis)
+            return self.akte_schreiben("person", person, v["text"], v["belege"], hinweis=hinweis, saetze=v.get("saetze"))
+        return self.einordnung_setzen(v["art"], {"person": person}, "", v["text"], v["belege"], hinweis=hinweis)
 
     def hinweis_uebernehmen(self, hinweis_id, wer: str = "ich") -> dict:
         """„Übernehmen“ (#678): Claudes Vorschlag zu einem Hinweis gilt, über dieselben Wege wie beim Schreiben (gilt inzwischen etwas,
@@ -2617,10 +2621,12 @@ class Speicher:
         with self._schreiben() as db:
             z = self._hinweis_entscheidbar(db, hinweis_id, "")
             seit = db.execute("SELECT COALESCE(MAX(id), 0) FROM verlauf").fetchone()[0]
+            seit_akte = db.execute("SELECT COALESCE(MAX(id), 0) FROM akte_vorschlaege").fetchone()[0]  # eine Akte des Betreibers bekommt nur einen Vorschlag
             db.execute("UPDATE person_hinweise SET stand = 'offen' WHERE id = ?", (z["id"],))  # nur innerhalb dieser Änderung
             for v in json.loads(z["vorschlag"]):
                 self._hinweis_anwenden(z["id"], v)
-            neu = {"einordnungen": {}, "akten": {}, "geaendert": json.loads(z["geaendert"])}
+            neu = {"einordnungen": {}, "akten": {}, "geaendert": json.loads(z["geaendert"]), "akte_vorschlaege": [
+                a[0] for a in db.execute("SELECT id FROM akte_vorschlaege WHERE id > ?", (seit_akte,))]}
             for g in db.execute("SELECT gegenstand, gegenstand_id, art, angaben FROM verlauf WHERE id > ? AND art IN ('gesetzt', 'ersetzt')", (seit,)):
                 angaben = json.loads(g["angaben"])
                 if g["gegenstand"] == "einordnung" and g["art"] == "gesetzt":
@@ -2653,6 +2659,9 @@ class Speicher:
                     raise Fehler("hinweis_geaendert")
                 db.executemany("UPDATE einordnungen SET stand = 'gilt' WHERE id = ? AND stand = 'ersetzt'", [(e,) for e in ersetzt])
                 self._vermerken(wer, "einordnung", int(neu), "zurueckgenommen", hinweis=z["id"])
+            for v in u.get("akte_vorschlaege", []):
+                if not db.execute("DELETE FROM akte_vorschlaege WHERE id = ? AND stand = 'offen'", (v,)).rowcount:
+                    raise Fehler("hinweis_geaendert")
             for neu, alt in u["akten"].items():
                 a = db.execute("SELECT * FROM akten WHERE id = ? AND stand = 'gilt'", (int(neu),)).fetchone()
                 if not a:
@@ -5133,7 +5142,8 @@ class Speicher:
         woher = self._woher_zusammenfuehren(ziel["id"], quelle["id"], wer)
         hinweise = []
         if self._hinweise:  # der offene Hinweis geht mit und beim Trennen wieder zurück (#353)
-            hinweise = [z[0] for z in db.execute("SELECT id FROM person_hinweise WHERE person_id = ? AND stand = 'offen'", (quelle["id"],))]
+            hinweise = [z[0] for z in db.execute("SELECT id FROM person_hinweise WHERE person_id = ? AND (stand = 'offen' OR (vorschlag != '[]'"
+                                                 " AND entscheidung = ''))", (quelle["id"],))]  # auch ein Vorschlag, der noch wartet (#678)
             db.executemany("UPDATE person_hinweise SET person_id = ? WHERE id = ?", [(ziel["id"], h) for h in hinweise])
         kennungen = [[k["id"], k["stand"]] for k in db.execute("SELECT id, stand FROM kennungen WHERE person_id = ? ORDER BY id", (quelle["id"],))]
         # Was über die Quelle vermutet oder verworfen ist, gilt jetzt auch für das Ziel: Ein offener Vorschlag mit einer

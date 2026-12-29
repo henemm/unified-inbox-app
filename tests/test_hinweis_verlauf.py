@@ -278,3 +278,29 @@ async def test_die_knoepfe_ueber_den_dienst(dienst_web):
     assert (await _senden(client, f"/api/hinweise/{h}/verwerfen", {}))["hinweis"]["entscheidung"] == "verworfen"
     await _senden(client, f"/api/hinweise/{h}/verwerfen", {"mehr": 1}, 400)
     await _senden(client, "/api/hinweise/99999/uebernehmen", {}, 404)
+
+
+def test_rueckgaengig_nimmt_den_vorschlag_an_der_akte_des_betreibers_zurueck(welt):
+    speicher, _, p, n = welt
+    speicher.akte_schreiben("person", p, "Alt.", [n])
+    a = speicher.person_akte_seite(p)["akte"]
+    speicher.akte_aendern("person", p, "Meine Fassung.", a["fassung"])  # die Akte ist jetzt die des Betreibers
+    h = speicher.hinweis_geben(p, FRAGE)["id"]
+    speicher.hinweis_vorschlagen(h, "akte", p, "Meine Fassung.\nSingt im Chor (von dir).", [])
+    speicher.hinweis_lauf(h, True, zeit(0), p)
+    speicher.hinweis_uebernehmen(h)
+    assert speicher.person_akte_seite(p)["akte"]["vorschlag"]  # liegt als Vorschlag an seiner Akte
+    speicher.hinweis_rueckgaengig(h)
+    assert speicher.person_akte_seite(p)["akte"]["vorschlag"] is None
+
+
+def test_ein_wartender_vorschlag_geht_beim_zusammenfuehren_mit(welt):
+    speicher, _, p, n = welt
+    ziel = speicher.personen(fuer_claude=True)[1]["id"]
+    h = speicher.hinweis_geben(p, FRAGE)["id"]
+    speicher.hinweis_vorschlagen(h, "zusammenfassung", p, "Singt im Chor.", [])
+    speicher.hinweis_lauf(h, True, zeit(0), p)
+    speicher.personen_zusammenfuehren(ziel, p)
+    assert speicher.person(ziel)["hinweis"]["id"] == h
+    speicher.hinweis_uebernehmen(h)
+    assert [z["text"] for z in speicher.person(ziel)["zusammenfassungen"]] == ["Singt im Chor."]
