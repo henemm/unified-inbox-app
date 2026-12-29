@@ -23,13 +23,20 @@ HUELLE_PFADE = ("inbox/oberflaeche/", "inbox/seiten.py")
 DATEI = "inbox/aenderungen.py"
 
 EINTRAEGE = (
-    {"nr": 35, "datum": "2026-12-29",
+    {"nr": 36, "datum": "2026-12-29",
      "de": {"satz": "„Ruhen lassen bis …“ verschiebt nichts mehr.",
             "punkte": ["Das Datumsfeld erscheint in normaler Größe unter den Knöpfen.",
                        "Gespeichert wird erst mit „Ruhen lassen“; „Abbrechen“ schließt die Wahl."]},
      "en": {"satz": "“Rest until …” no longer squashes anything.",
             "punkte": ["The date field appears at its normal size below the buttons.",
                        "Nothing is saved until you tap “Let it rest”; “Cancel” closes the choice."]}},
+    {"nr": 35, "datum": "2026-12-29",
+     "de": {"satz": "Vor dem Senden siehst du die ganze Mail.",
+            "punkte": ["„Senden …“ öffnet ein Fenster mit Absender, Empfänger, Betreff und Text, genau so, wie die Mail hinausgeht.",
+                       "„Abbrechen“ ist vorgewählt; gesendet wird erst mit „Jetzt senden“."]},
+     "en": {"satz": "Before sending, you see the whole mail.",
+            "punkte": ["“Send …” opens a window with sender, recipient, subject and text, exactly as the mail goes out.",
+                       "“Cancel” is preselected; nothing is sent until you tap “Send now”."]}},
     {"nr": 34, "datum": "2026-12-29",
      "de": {"satz": "Kopf und Karten sitzen am Handy gerade.",
             "punkte": ["In jeder Karte stehen Dienst-Zeichen, Name und Datum auf einer Linie, auch wenn der Name antippbar ist.",

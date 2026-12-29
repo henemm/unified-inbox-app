@@ -86,9 +86,9 @@ async def test_entwurf_steht_in_der_karte_und_die_zeile_hat_die_marke(dienst, mo
         await karte.locator(".entwurf-platz .entwurf").wait_for()
         assert ENTWURF.split("\n")[0] in await karte.locator(".entwurf-text").inner_text()
         assert await s.locator("article .entwurf, .verlauf .entwurf").count() == 0  # nicht zusätzlich unter der Mail
-        senden = karte.get_by_role("button", name=t("web.antwort.entwurf_senden"))
+        senden = karte.get_by_role("button", name=t("web.antwort.senden"), exact=True)
         await senden.click()  # öffnet nur die Rückfrage, sendet nichts
-        await karte.locator(".rueckfrage:not([hidden])").wait_for()
+        await s.locator("dialog.senden-fenster[open]").wait_for()  # #626: Fenster in der Mitte
         assert await s.locator(".gesendet").count() == 0
 
 
@@ -97,7 +97,7 @@ async def test_am_handy_verdeckt_die_leiste_den_entwurf_nicht(dienst, monat, bro
     speicher, _ = monat
     ziel = _vorbereiten(speicher)
     async with seite(dienst, browser, HANDY, angemeldet=True, pfad=f"/#/unterhaltung/{ziel}") as s:
-        knopf = s.get_by_role("button", name=t("web.antwort.entwurf_senden"))
+        knopf = s.get_by_role("button", name=t("web.antwort.senden"), exact=True)
         await knopf.wait_for()
         await knopf.scroll_into_view_if_needed()
         unten, leiste = await _detail_unten(s)
@@ -164,7 +164,7 @@ async def test_chat_entwurf_hat_kopieren_und_keinen_sendeweg(dienst, monat, brow
         assert CHAT_TEXT in text and t("web.antwort.titel") in text
         assert t("web.entwurf.chat_hinweis").replace("{kanal}", t("web.kanal.imessage")) in text
         assert await entwurf.get_by_role("button", name=t("web.entwurf.kopieren"), exact=True).count() == 1
-        assert await entwurf.get_by_role("button", name=t("web.antwort.entwurf_senden")).count() == 0  # nichts zu senden
+        assert await entwurf.get_by_role("button", name=t("web.antwort.senden")).count() == 0  # nichts zu senden
         assert await entwurf.get_by_role("button", name=t("web.entwurf.kopieren_oeffnen").split("{")[0].strip(), exact=False).count() == 0
         assert t("web.antwort.betreff") not in text  # kein Betreff bei einem Chat
         assert await entwurf.get_by_role("button", name=t("web.antwort.bearbeiten")).count() == 1
