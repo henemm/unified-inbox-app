@@ -287,3 +287,24 @@ async def test_kasten_zeigt_claudes_grundtext(dienst, monat, browser):  # #389: 
         kasten = s.locator(".zusammen")
         await kasten.get_by_text(t("web.personen.warum") + " " + text).wait_for()
         assert await kasten.locator(".belege a").count() == 2
+
+
+LANG = "ida.sommer.sehr.lange.adresse.fuer.den.test@sehr-langer-erfundener-domainname-ohne-umbruch.beispiel.example"
+BREITE = """() => ({fenster: innerWidth, dokument: document.documentElement.scrollWidth, koerper: document.body.scrollWidth,
+  zu_breit: [...document.querySelectorAll('body *')].filter((e) => e.getBoundingClientRect().right > innerWidth + 1
+    && !e.closest('[hidden]')).slice(0, 5).map((e) => e.tagName + '.' + e.className)})"""
+
+
+@pytest.mark.parametrize("pfad", ["/#/personen", "/#/", "/#/personen/{ida}"])
+async def test_seite_wird_am_handy_nie_breiter_als_das_fenster(dienst, monat, pfad):  # #586
+    """Lange Adressen in den Vorschlägen dürfen die Seite nicht verbreitern (sonst lässt sie sich seitlich verschieben)."""
+    speicher, nummern = monat
+    for name in ("Ida Sommer", "Wolfgang Sommer"):
+        speicher.kennung_zuordnen(nummern["personen"][name], {"art": "mail", "wert": name.split()[0].lower() + "." + LANG})
+    pfad = pfad.format(ida=nummern["personen"]["Ida Sommer"])
+    async with seite(dienst, "chromium", HANDY, angemeldet=True, pfad=pfad) as s:
+        await s.wait_for_selector("ul.eingang, ul.personenliste, [data-abschnitt=unterhaltungen]")
+        if pfad.endswith("/personen"):
+            await s.wait_for_selector(".vorschlaege .karte")
+        m = await s.evaluate(BREITE)
+        assert m["dokument"] <= m["fenster"] and m["koerper"] <= m["fenster"] and not m["zu_breit"], m
