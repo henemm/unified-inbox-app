@@ -1,0 +1,1 @@
+Test „Drossel und wartende Version“ (#667): wartet vor dem Neustart des Dienstes, bis keine Versionsprüfung mehr unterwegs ist; vorher zählte eine am Neustart gescheiterte Prüfung samt Wiederholung eine zu viel.
