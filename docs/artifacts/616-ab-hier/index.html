@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vorgang ab hier trennen</title>
+<meta name="claude:search" content="Entwurf für eine Inbox-Web-App am Handy: eine Unterhaltung ab einer gewählten Nachricht aus einem Vorgang lösen. Drei Spalten mit Bildschirmbildern, Heute, Neu und Alternative, mit erfundenen Beispieldaten. Vergleich zweier Bedienwege, ähnlich einer Design-Vorlage zur Freigabe.">
+<style>
+:root{color-scheme:light;--bg:#F2F4F0;--sf:#FFFFFF;--ink:#1A2521;--mu:#4C5752;--li:#D3D9D0;--ac:#1F6F5B;--tint:#E3EFEA}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 -apple-system,BlinkMacSystemFont,"Inter","Segoe UI",sans-serif;overflow-x:clip}
+.band{padding-block:clamp(24px,4vw,48px);padding-inline:max(4vw,16px)}
+.kopf{background:var(--ac);color:#fff}
+.kopf h1{margin:0 0 10px;font-size:clamp(30px,5vw,44px);line-height:1.05;font-weight:800}
+.kopf p{margin:0;max-width:68ch;font-size:17px}
+main{max-width:1240px;margin:0 auto}
+.spalten{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:28px;align-items:start}
+.spalte h2{margin:0 0 4px;font-size:22px;line-height:1.2}
+.spalte .unter{margin:0 0 14px;color:var(--mu);font-size:15px}
+.empf{display:inline-block;margin-left:6px;padding:1px 10px;font-size:13px;font-weight:700;color:#fff;background:var(--ac);border-radius:99px;vertical-align:middle}
+figure{margin:0 0 18px}
+figure img{display:block;width:100%;max-width:390px;border-radius:22px;border:1px solid var(--li);box-shadow:0 10px 30px rgba(26,37,33,.12);background:var(--sf)}
+figcaption{margin-top:8px;font-size:15px;color:var(--mu);max-width:390px}
+.text{background:var(--sf);border-top:1px solid var(--li)}
+.text section{max-width:780px}
+.text h2{font-size:22px;margin:0 0 8px}
+.text ul{padding-left:20px;margin:0 0 20px}
+.text li{margin-bottom:6px}
+q{quotes:"„" "“"}
+.wort{font-weight:700;color:var(--ac)}
+.klein{font-size:14px;color:var(--mu)}
+</style>
+</head>
+<body>
+<header class="band kopf">
+  <h1>Vorgang ab hier trennen</h1>
+  <p>Im Chat mit Mira ging es im Mai um den Mietvertrag. Im Dezember kamen ein Weihnachtsgruß und die Silvesterplanung, und alles landete im Vorgang <q>Mietvertrag Gartenstraße 7</q>. Heute nimmt man jede Nachricht einzeln heraus, nur im Vorgang, und jede neue Nachricht aus dem Chat kann wieder hineinrutschen.</p>
+</header>
+<main class="band">
+  <div class="spalten">
+    <div class="spalte">
+      <h2>Heute</h2>
+      <p class="unter">In der Unterhaltung zeigt ein Tipp nur das Datum.</p>
+      <figure><img src="heute-1-unterhaltung-tipp.png" alt="Unterhaltung mit Mira Kessler: Tipp auf den Weihnachtsgruß zeigt nur das genaue Datum"><figcaption>Unterhaltung: kein Weg, den Vorgang zu korrigieren.</figcaption></figure>
+      <figure><img src="heute-2-vorgang-tipp.png" alt="Vorgang: Tipp auf den Weihnachtsgruß zeigt Datum und den Knopf Gehört nicht dazu"><figcaption>Vorgang: <q>Gehört nicht dazu</q> wirkt nur auf diese eine Nachricht, also viermal tippen. Ohne Rückgängig.</figcaption></figure>
+    </div>
+    <div class="spalte">
+      <h2>Neu <span class="empf">Empfehlung</span></h2>
+      <p class="unter">Derselbe Tipp, in Unterhaltung und Vorgang, mit zwei Knöpfen.</p>
+      <figure><img src="neu-1-unterhaltung-tipp.png" alt="Unterhaltung: Tipp auf den Weihnachtsgruß zeigt Datum und die Knöpfe Gehört nicht dazu und Ab hier gehört nichts mehr dazu"><figcaption>Unterhaltung: dort, wo du liest. Die Knöpfe stehen nur an Nachrichten, die im Vorgang sind.</figcaption></figure>
+      <figure><img src="neu-2-vorgang-tipp.png" alt="Vorgang: dieselben zwei Knöpfe in der Zeitleiste"><figcaption>Vorgang: dieselben zwei Knöpfe in der Zeitleiste.</figcaption></figure>
+      <figure><img src="neu-3-unterhaltung-nachher.png" alt="Unterhaltung danach: Vorgangs-Hinweis weg, unten die Zeile 4 Nachrichten nicht mehr in Mietvertrag Gartenstraße 7 mit Rückgängig"><figcaption>Danach: Es wirkt sofort, unten steht einige Sekunden <q>4 Nachrichten nicht mehr in „Mietvertrag Gartenstraße 7“ · Rückgängig</q>, wie bei Erledigt und Später.</figcaption></figure>
+    </div>
+    <div class="spalte">
+      <h2>Alternative</h2>
+      <p class="unter">Gleicher Einstieg, aber der Schnitt bleibt im Chat sichtbar.</p>
+      <figure><img src="neu-1-unterhaltung-tipp.png" alt="Unterhaltung: derselbe Tipp mit zwei Knöpfen"><figcaption>Einstieg wie bei Neu.</figcaption></figure>
+      <figure><img src="alt-3-unterhaltung-trennlinie.png" alt="Unterhaltung danach mit gestrichelter Linie: Darüber nicht mehr im Vorgang, Wieder dazu"><figcaption>Danach: Eine Linie <q>Darüber nicht mehr im Vorgang · Wieder dazu</q> bleibt im Chat stehen. Rückgängig geht auch Tage später, dafür steht die Linie für immer zwischen den Nachrichten.</figcaption></figure>
+    </div>
+  </div>
+</main>
+<div class="band text">
+  <section>
+    <h2>Was <q>Ab hier gehört nichts mehr dazu</q> tut</h2>
+    <ul>
+      <li>Diese Nachricht und alle späteren aus diesem Chat gehören nicht mehr zu diesem Vorgang. Die früheren bleiben drin.</li>
+      <li>Auch Nachrichten, die später in diesem Chat ankommen, ordnet Claude diesem Vorgang nicht mehr zu. Einem anderen oder neuen Vorgang darf Claude sie zuordnen.</li>
+      <li>Nichts wird gelöscht. Rückgängig stellt alles wieder her, wie es vorher war.</li>
+      <li>Der Stand des Vorgangs wird neu geschrieben, ohne die herausgenommenen Nachrichten.</li>
+      <li>Der Knopf fehlt an der ältesten Nachricht des Vorgangs, denn dann bliebe er leer. Dafür gibt es <q>Gehört nicht dazu</q>.</li>
+      <li><q>Gehört nicht dazu</q> bekommt dieselbe Zeile mit Rückgängig: <q>Nicht mehr in „Mietvertrag Gartenstraße 7“ · Rückgängig</q>.</li>
+    </ul>
+    <h2>Warum Neu</h2>
+    <p>Die kurze Zeile mit Rückgängig kennst du schon von Erledigt und Später, der Chat bleibt sauber. Die Alternative lohnt sich nur, wenn du einen Schnitt auch nach Tagen noch im Chat sehen willst.</p>
+    <p class="klein">Alle Namen und Nachrichten sind erfunden. Neue Texte: <span class="wort">Ab hier gehört nichts mehr dazu</span>, <span class="wort">4 Nachrichten nicht mehr in „…“</span>, <span class="wort">Nicht mehr in „…“</span>; Alternative zusätzlich <span class="wort">Darüber nicht mehr im Vorgang</span>, <span class="wort">Wieder dazu</span>.</p>
+  </section>
+</div>
+</body>
+</html>
