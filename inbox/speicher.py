@@ -73,6 +73,7 @@ ZUORDNUNG_GRUND = 300  # Zeichen der Begründung einer Zuordnung zu einem Vorgan
 ZUSTAENDE = ("du", "andere", "ruht")  # was Claude setzen darf (#419); „erledigt“ setzt nur der Betreiber
 ZUSTAND_GRUND = 300  # Zeichen der Begründung eines Zustands oder der Frage „Erledigt?“
 AKTE_TEXT = 6000  # Zeichen einer Akte (Markdown)
+BELEG_SATZ = 200  # Zeichen des Satzes von Claude je Beleg einer Akte (#597)
 AKTE_ARTEN = ("person", "vorgang")
 PUNKT_TEXT = 500  # Zeichen eines Punkts unter „Vereinbart“ oder „Offen“ am Vorgang (#423)
 PUNKT_ARTEN = ("vereinbart", "offen")
@@ -944,6 +945,11 @@ SCHEMA = (
         UPDATE personen SET ansprache_neu = 1 WHERE id = (SELECT person_id FROM kennungen WHERE id = OLD.kennung_id); END;
     CREATE TRIGGER ansprache_name AFTER UPDATE OF name ON personen BEGIN
         UPDATE personen SET ansprache_neu = 1 WHERE id = NEW.id; END;
+    """,
+    # Stufe 61 (#597, Umbau Design Schritt 8b): der Satz von Claude je Beleg einer Akte-Fassung („Sie sagt den Termin zu.“). Gehört zu genau
+    # einer Nachricht der Fassung; NULL bei Fassungen vor dieser Stufe (die Seite zeigt dann nichts).
+    """
+    ALTER TABLE akte_belege ADD COLUMN satz TEXT;
     """,
 )
 ANSPRACHE_NACHRICHTEN = 20  # so viele eigene Nachrichten an eine Person zählen für Du oder Sie (die neuesten, #534)
@@ -3826,14 +3832,16 @@ class Speicher:
         self._nicht_fuer_claude(fuer_claude)
         return self._beleg_verweise(belege)
 
-    def _beleg_verweise(self, belege: list[int], vorgang: int | None = None) -> list[dict]:
+    def _beleg_verweise(self, belege: list[int], vorgang: int | None = None, akte: int | None = None) -> list[dict]:
         """Zu jedem Beleg die Unterhaltung, damit die Seite ihn verlinken kann (#334), dazu Dienst, Richtung, Absender, Betreff und Text für das
         Blatt „Worauf sich der Stand stützt“ (#572); für den Betreiber, ungefiltert. Mit `vorgang` dazu `zuordnung_grund`: Claudes Grund, warum
-        die Nachricht zum Vorgang gehört (leer, wenn es keinen gibt, #574)."""
+        die Nachricht zum Vorgang gehört (leer, wenn es keinen gibt, #574). Mit `akte` (Nummer der geltenden Fassung) dazu `satz`: Claudes Satz
+        zu dieser Nachricht (leer bei Fassungen vor Stufe 61 und ohne Satz, #597)."""
+        saetze = {r[0]: r[1] for r in self.db.execute("SELECT nachricht_id, satz FROM akte_belege WHERE akte_id = ? AND satz IS NOT NULL", (akte,))} if akte else {}
         gruende = {}
         if vorgang is not None and self._zuordnung:
             gruende = {r[0]: r[1] for r in self.db.execute("SELECT nachricht_id, grund FROM vorgang_zuordnungen WHERE vorgang_id = ? AND stand = 'gilt'", (vorgang,))}
-        return [{**v, "zuordnung_grund": gruende.get(v["nachricht"], "")} if vorgang is not None else v for v in [{"nachricht": r["id"], "unterhaltung": r["unterhaltung_id"], "zeit": r["zeit"], "kanal": r["kanal"], "richtung": r["richtung"],
+        return [{**v, "satz": saetze.get(v["nachricht"], ""), **({"zuordnung_grund": gruende.get(v["nachricht"], "")} if vorgang is not None else {})} for v in [{"nachricht": r["id"], "unterhaltung": r["unterhaltung_id"], "zeit": r["zeit"], "kanal": r["kanal"], "richtung": r["richtung"],
                  "von": self._kennung_aus(r, "von_"), "betreff": r["betreff"], "text": r["text"]} for r in self.db.execute(
             "SELECT n.id, n.unterhaltung_id, n.zeit, n.richtung, n.betreff, n.text, k.kanal, kn.art AS von_art, kn.wert AS von_wert, kn.name AS von_name,"
             " kn.eigen AS von_eigen, kn.stand AS von_stand, kn.person_id AS von_person_id, p.name AS von_person_name"
@@ -3847,7 +3855,8 @@ class Speicher:
         akte["zurueck_moeglich"] = akte["wer"] == "claude" and bool(akte["fassungen"]) and not self._zurueck_gesetzt(
             self.db, self.db.execute("SELECT id FROM akten WHERE stand = 'gilt' AND art = ? AND COALESCE(person_id, vorgang_id) = ?", (akte["art"], akte["gegenstand"])).fetchone())
         akte["beleg_verweise"] = self._beleg_verweise([*akte["belege"], *(akte["vorschlag"]["belege"] if akte["vorschlag"] else ())],
-                                                      akte["gegenstand"] if akte["art"] == "vorgang" else None)
+                                                      akte["gegenstand"] if akte["art"] == "vorgang" else None,
+                                                      self.db.execute("SELECT id FROM akten WHERE stand = 'gilt' AND art = ? AND COALESCE(person_id, vorgang_id) = ?", (akte["art"], akte["gegenstand"])).fetchone()[0])
 
     def vorgang_seite(self, vorgang_id: int, jetzt: str | None = None) -> dict:
         """Ein Vorgang für die Seite (#332), nur für den Betreiber: die Zeile der Liste, dazu `anlass`, `belege`, die geltende `akte`
@@ -4045,7 +4054,23 @@ class Speicher:
         return {"person": {"id": p["id"], "name": p["name"]}, "akte": akte,
                 "vorgaenge": self._liste_ordnen(vorgaenge), "auszuege": [self._zeitleiste_eintrag(z) for z in zeilen]}
 
-    def akte_schreiben(self, art: str, gegenstand, text: str, belege, wer: str = "claude", hinweis: int | None = None) -> dict:
+    def _saetze_lesen(self, saetze, belege: list[int]) -> dict[int, str]:
+        """Die Sätze von Claude je Beleg (#597): {Nachricht: Satz}, jede Nachricht muss einer der Belege sein (sonst `beleg_fehlt`, der Satz
+        gehört genau zu seiner Nachricht), höchstens `BELEG_SATZ` Zeichen (sonst `eingabe`); leere Sätze entfallen."""
+        if saetze is None:
+            return {}
+        if not isinstance(saetze, dict):
+            raise Fehler("eingabe")
+        ergebnis = {}
+        for schluessel, satz in saetze.items():
+            nachricht = self._nummer_oder(int(schluessel) if isinstance(schluessel, str) and schluessel.isdigit() else schluessel, "beleg_fehlt")
+            if nachricht not in belege:
+                raise Fehler("beleg_fehlt")
+            if satz := regeln.text_lesen(satz, BELEG_SATZ, "eingabe"):
+                ergebnis[nachricht] = satz
+        return ergebnis
+
+    def akte_schreiben(self, art: str, gegenstand, text: str, belege, wer: str = "claude", hinweis: int | None = None, saetze=None) -> dict:
         """Claude schreibt die Akte einer Person oder eines Vorgangs (Markdown, höchstens `AKTE_TEXT` Zeichen). Belege sind Pflicht
         (`beleg_fehlt`) und müssen Nachrichten sein, die Claude sehen darf (`beleg_unbekannt`); Person und Vorgang müssen für Claude
         sichtbar sein. Die frühere Fassung wird ersetzt und bleibt lesbar. Mit `hinweis` (#353, nur Person) bleiben deren Belege
@@ -4067,6 +4092,9 @@ class Speicher:
                 if not belege:
                     raise Fehler("beleg_fehlt")
                 self._hinweis_geschrieben(db, hinweis, geschrieben, "akte")
+            saetze = self._saetze_lesen(saetze, belege)
+            if alt and hinweis is not None:  # die bisherigen Belege bleiben, mit ihrem Satz
+                saetze = {**{z[0]: z[1] for z in db.execute("SELECT nachricht_id, satz FROM akte_belege WHERE akte_id = ? AND satz IS NOT NULL", (alt["id"],))}, **saetze}
             if alt and (stand := self._akte_vorschlagen(db, alt, text, belege)):
                 # nichts von der Akte preisgeben: sie kann Belege haben, die Claude nicht (mehr) sehen darf
                 return {"art": art, "gegenstand": gegenstand, "fassung": alt["fassung"], "belege": [], "vorschlag": stand}
@@ -4075,7 +4103,7 @@ class Speicher:
             fassung = db.execute(f"SELECT COALESCE(MAX(fassung), 0) + 1 FROM akten WHERE {spalte} = ?", (gegenstand,)).fetchone()[0]  # auch nach dem Leeren
             nummer = db.execute(f"INSERT INTO akten (art, {spalte}, fassung, text, stand, wer, am) VALUES (?, ?, ?, ?, 'gilt', ?, ?)",
                                 (art, gegenstand, fassung, text, wer, _jetzt())).lastrowid
-            db.executemany("INSERT INTO akte_belege (akte_id, nachricht_id) VALUES (?, ?)", [(nummer, b) for b in sorted(belege)])
+            db.executemany("INSERT INTO akte_belege (akte_id, nachricht_id, satz) VALUES (?, ?, ?)", [(nummer, b, saetze.get(b)) for b in sorted(belege)])
             if alt:
                 self._vermerken(wer, "akte", alt["id"], "ersetzt", durch=nummer)
             self._vermerken(wer, "akte", nummer, "gesetzt", akte=art, fuer=gegenstand, fassung=fassung, belege=sorted(belege))
@@ -4121,7 +4149,8 @@ class Speicher:
         fassung = db.execute(f"SELECT MAX(fassung) + 1 FROM akten WHERE {spalte} = ?", (z[spalte],)).fetchone()[0]
         nummer = db.execute(f"INSERT INTO akten (art, {spalte}, fassung, text, stand, wer, am) VALUES (?, ?, ?, ?, 'gilt', ?, ?)",
                             (z["art"], z[spalte], fassung, text, wer, _jetzt())).lastrowid
-        db.executemany("INSERT INTO akte_belege (akte_id, nachricht_id) VALUES (?, ?)", [(nummer, b) for b in sorted(set(belege))])
+        db.executemany("INSERT INTO akte_belege (akte_id, nachricht_id, satz) VALUES (?, ?, (SELECT satz FROM akte_belege WHERE akte_id = ? AND nachricht_id = ?))",
+                       [(nummer, b, z["id"], b) for b in sorted(set(belege))])  # der Satz von Claude bleibt bei seiner Nachricht
         self._vermerken("ich", "akte", nummer, vermerk, akte=z["art"], fuer=z[spalte], fassung=fassung, **angaben)
         return nummer
 
