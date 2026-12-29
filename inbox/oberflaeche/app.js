@@ -1505,7 +1505,9 @@ async function abgleichen() {
     // Ein Vorrat in anderer Form (#58) wird ganz neu geladen: ohne `stand` kommt immer der Schnappschuss.
     antwort = await messen('/api/vorrat' + (m?.format === vorrat.FORMAT ? '?stand=' + encodeURIComponent(m.stand) : ''));
   } catch {
-    return netzWeg();
+    // Wie bei jedem einzelnen Fehlschlag (#521): erst der Stand-Zähler entscheidet. Fiel der Abgleich in den Neustart des Dienstes,
+    // sperrte die App sonst alle Knöpfe bis zur nächsten Nachfrage 15 s später (#494).
+    return netzVerdacht();
   }
   if (ohneNetz) netzDa();
   if (await abgemeldet(antwort)) return abmeldenAufDiesemGeraet();

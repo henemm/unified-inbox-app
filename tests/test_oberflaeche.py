@@ -49,16 +49,18 @@ async def sitzung_aus_kopf(request, handler):
 @pytest.fixture
 async def dienst(monat):
     """(Adresse, Anmeldung) eines echten Dienstes auf einem freien lokalen Port."""
-    with socket.socket() as s:
-        s.bind(("127.0.0.1", 0))
-        port = s.getsockname()[1]
+    # Der Port bleibt gebunden, bis der Dienst ihn übernimmt: gäbe man ihn zwischendurch frei, könnte ein gleichzeitiger Lauf oder ein Browser
+    # ihn als eigenen Port nehmen (ERR_CONNECTION_RESET, #491).
+    sock = socket.socket()
+    sock.bind(("127.0.0.1", 0))
+    port = sock.getsockname()[1]
     adresse = f"http://localhost:{port}"
     speicher, _ = monat
     app = app_bauen(Einstellungen(daten=":memory:", schluessel=SCHLUESSEL, adresse=adresse), speicher)
     app.middlewares.insert(0, sitzung_aus_kopf)
     runner = web.AppRunner(app)
     await runner.setup()
-    await web.TCPSite(runner, "127.0.0.1", port).start()
+    await web.SockSite(runner, sock).start()
     yield adresse, app[ANMELDUNG]
     await runner.cleanup()
 

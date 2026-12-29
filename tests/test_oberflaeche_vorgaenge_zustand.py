@@ -44,6 +44,9 @@ def zustaende(monat):
     v = {}
     for name, (u, n) in zip(namen, nachrichten):
         v[name] = speicher.vorgang_anlegen(name, [n], anlass="Gehört zusammen.")["id"]
+    # „Heute dran“ ordnet nach der jüngsten Änderung, dazu zählt der Anlegezeitpunkt (auf die Sekunde). Beide Vorgänge entstehen hier im selben
+    # Augenblick; springt die Sekunde dazwischen, stünde „Umzug“ oben (#491). Darum ist „Umzug“ ausdrücklich der ältere.
+    speicher.db.execute("UPDATE vorgaenge SET erstellt = '2000-01-01T00:00:00Z' WHERE id = ?", (v["Umzug Büro Hafenstraße 12"],))
     heute = date.today()
     wahl = speicher.vorgang_zustand_waehlen
     wahl(v["Lindenhof Fassade"], "andere", (heute + timedelta(days=3)).isoformat())
