@@ -5556,6 +5556,50 @@ class Speicher:
         return [{"id": f["id"], "name": f["name"], "bezug": f["bezug"], "rolle": next(p["rolle"] for p in f["personen"] if p["id"] == nummer)}
                 for f in self.firmen(fuer_claude) if any(p["id"] == nummer for p in f["personen"])]
 
+    def _firma_wartende(self, fuer_claude: bool = False) -> set[int]:
+        """Die Personen, auf deren Nachricht der Betreiber gerade antworten muss (Unterhaltungen unter „Wartet auf dich“)."""
+        ids = [z["id"] for z in self._offen_zeilen("wartet_auf_mich", None, _jetzt(), None, fuer_claude)]
+        if not ids:
+            return set()
+        return {z[0] for z in self.db.execute(
+            "SELECT DISTINCT pk.person_id FROM beteiligte pb JOIN kennungen pk ON pk.id = pb.kennung_id WHERE pk.stand IN " + _WIRKSAM
+            + " AND pk.person_id IS NOT NULL AND pb.unterhaltung_id IN (" + ",".join("?" * len(ids)) + ")", ids)}
+
+    def firmen_liste(self, suche: str | None = None, fuer_claude: bool = False) -> list[dict]:
+        """Für die Ansicht „Firmen“ (#654): je Firma Name, Bezug, Ansprechpartner (Namen), Zeit des letzten Kontakts mit einem von ihnen und
+        ob dort jemand auf Antwort wartet; von A bis Z nach dem Namen. `suche` trifft Name und Firmenadresse (ohne Groß und Klein)."""
+        text = (suche or "").strip().casefold()
+        kontakt = {p["id"]: p["letzter"] for p in self._nach_kontakt(self.personen(fuer_claude=fuer_claude), fuer_claude)}
+        wartend = self._firma_wartende(fuer_claude)
+        liste = []
+        for f in self.firmen(fuer_claude):
+            if text and text not in f["name"].casefold() and not any(text in d for d in f["adressen"]):
+                continue
+            ids = [p["id"] for p in f["personen"]]
+            liste.append({"id": f["id"], "name": f["name"], "bezug": f["bezug"], "ansprechpartner": [p["name"] for p in f["personen"]],
+                          "letzter": max((kontakt[i] for i in ids if kontakt.get(i)), default=None), "wartet": any(i in wartend for i in ids)})
+        return sorted(liste, key=lambda f: (regeln.name_ordnung(f["name"]), f["id"]))
+
+    def firma_ansicht(self, firma_id: int, fuer_claude: bool = False) -> dict:
+        """Die Seite einer Firma (#654): die Firma samt `unterhaltungen` (die drei letzten mit ihren Ansprechpartnern) und `vorgaenge`
+        (offene Vorgänge, in deren Belegen Unterhaltungen der Ansprechpartner vorkommen; für Claude keine, die Liste ist nur für den Betreiber)."""
+        f = self.firma(firma_id, fuer_claude)
+        ids = [p["id"] for p in f["personen"]]
+        unterhaltungen = {}
+        for i in ids:
+            for u in self.unterhaltungen(anzahl=3, person=i, fuer_claude=fuer_claude)["unterhaltungen"]:
+                unterhaltungen[u["id"]] = u
+        neueste = sorted(unterhaltungen.values(), key=lambda u: (u["letzte_zeit"], u["id"]), reverse=True)[:3]
+        vorgaenge = []
+        if ids and not fuer_claude:
+            gehoert = {z[0] for z in self.db.execute(
+                "SELECT DISTINCT b.vorgang_id FROM vorgang_belege b JOIN nachrichten n ON n.id = b.nachricht_id WHERE n.unterhaltung_id IN"
+                " (SELECT pb.unterhaltung_id FROM beteiligte pb JOIN kennungen pk ON pk.id = pb.kennung_id WHERE pk.stand IN " + _WIRKSAM
+                + " AND pk.person_id IN (" + ",".join("?" * len(ids)) + "))", ids)}
+            vorgaenge = [{"id": v["id"], "name": v["name"], "am_zug": v["am_zug"]} for v in self.vorgaenge_seite()
+                         if v["id"] in gehoert and v["stand"] == "offen"]
+        return {"firma": f, "unterhaltungen": neueste, "vorgaenge": vorgaenge}
+
     # ---- Verlauf und Vergessen --------------------------------------------------------------------------------------
 
     def verlauf(self, person: int, vor: str | None = None, anzahl: int = ABSCHNITT_VORGABE, fuer_claude: bool = False) -> dict:
