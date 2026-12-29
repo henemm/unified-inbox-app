@@ -972,7 +972,30 @@ SCHEMA = (
         zurueck_am TEXT NOT NULL DEFAULT '');
     CREATE INDEX vorgang_herausnahmen_vorgang ON vorgang_herausnahmen(vorgang_id, zurueck_am);
     """,
+    # Stufe 64 (#653, Firmen von #639): Eine Firma mit Bezug (beteiligt, dienstleister, kunde, sonstiges), ihren Adressen (Domains, je Domain höchstens eine
+    # Firma) und den Personen mit Rolle (eine Person kann zu mehreren Firmen gehören). `firma_aenderungen` ist das Protokoll jeder Handlung mit dem Stand
+    # davor und danach (JSON) für „Rückgängig“; es hängt bewusst nicht an der Firma, denn das Zurücknehmen von „Angelegt“ löscht die Firma.
+    """
+    CREATE TABLE firmen (
+        id INTEGER PRIMARY KEY, name TEXT NOT NULL,
+        bezug TEXT NOT NULL CHECK (bezug IN ('beteiligt', 'dienstleister', 'kunde', 'sonstiges')),
+        wer TEXT NOT NULL, erstellt TEXT NOT NULL, geaendert TEXT NOT NULL);
+    CREATE TABLE firma_adressen (
+        domain TEXT PRIMARY KEY, firma_id INTEGER NOT NULL REFERENCES firmen(id) ON DELETE CASCADE) WITHOUT ROWID;
+    CREATE INDEX firma_adressen_firma ON firma_adressen(firma_id);
+    CREATE TABLE firma_personen (
+        firma_id INTEGER NOT NULL REFERENCES firmen(id) ON DELETE CASCADE,
+        person_id INTEGER NOT NULL REFERENCES personen(id) ON DELETE CASCADE, rolle TEXT NOT NULL DEFAULT '',
+        PRIMARY KEY (firma_id, person_id)) WITHOUT ROWID;
+    CREATE INDEX firma_personen_person ON firma_personen(person_id);
+    CREATE TABLE firma_aenderungen (
+        id INTEGER PRIMARY KEY, firma_id INTEGER NOT NULL, art TEXT NOT NULL, vorher TEXT NOT NULL, nachher TEXT NOT NULL,
+        wer TEXT NOT NULL, am TEXT NOT NULL, zurueck_am TEXT NOT NULL DEFAULT '');
+    CREATE INDEX firma_aenderungen_firma ON firma_aenderungen(firma_id, zurueck_am);
+    """,
 )
+FIRMA_BEZUEGE = ("beteiligt", "dienstleister", "kunde", "sonstiges")  # Bezug einer Firma zum Betreiber (#653)
+_DOMAIN = re.compile(r"(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,}")
 ANSPRACHE_NACHRICHTEN = 20  # so viele eigene Nachrichten an eine Person zählen für Du oder Sie (die neuesten, #534)
 MITTEILUNG_ANLAESSE = ("nachricht", "wichtig", "vorgang", "nachfassen", "termin", "ueberblick", "quelle")  # je ein Schalter unter Setup (#27, #523)
 MITTEILUNG_FRISCH = timedelta(hours=2)  # ältere Nachrichten (nachgeholter Bestand) melden sich nicht (#523)
@@ -5281,6 +5304,203 @@ class Speicher:
             db.execute("DELETE FROM verlauf WHERE id = ?", (vermerk["id"],))
             db.execute("UPDATE personen SET geaendert = ? WHERE id = ?", (_jetzt(), nummer))
         return self.person(nummer)
+
+    # ---- Firmen (#653, Konzept #639) ------------------------------------------------------------------------------------
+    # Eine Stelle für Web-Schnittstelle und Konnektor. Jede Handlung steht im Protokoll `firma_aenderungen` und lässt sich genau einmal
+    # vollständig zurücknehmen, die jüngste offene Handlung einer Firma zuerst. Anlegen darf auch Claude (Teil 4 von #639), alles andere nur der Betreiber.
+
+    @staticmethod
+    def _firma_domain(wert) -> str:
+        """Eine Firmenadresse in einheitlicher Schreibweise (klein, ohne „@“ und Leerraum); kein Mailanbieter, der sagt nichts über die Firma."""
+        text = regeln.text_lesen(wert, 253, "firma_adresse", pflicht=True).lower().lstrip("@")
+        if not _DOMAIN.fullmatch(text) or text in regeln.FREEMAIL:
+            raise Fehler("firma_adresse")
+        return text
+
+    def _firma_zeile(self, firma_id) -> sqlite3.Row:
+        return self._eins("SELECT * FROM firmen WHERE id = ?", self._nummer(firma_id))
+
+    def _firma_vermerk(self, firma_id: int, art: str, vorher, nachher, wer: str) -> int:
+        return self.db.execute("INSERT INTO firma_aenderungen (firma_id, art, vorher, nachher, wer, am) VALUES (?, ?, ?, ?, ?, ?)",
+                               (firma_id, art, json.dumps(vorher, ensure_ascii=False), json.dumps(nachher, ensure_ascii=False), wer, _jetzt())).lastrowid
+
+    def _firma_adressen_schreiben(self, firma_id: int, domains: list[str]) -> None:
+        self.db.execute("DELETE FROM firma_adressen WHERE firma_id = ?", (firma_id,))
+        for domain in domains:
+            if self.db.execute("SELECT 1 FROM firma_adressen WHERE domain = ?", (domain,)).fetchone():
+                raise Fehler("firma_adresse_vergeben")
+            self.db.execute("INSERT INTO firma_adressen (domain, firma_id) VALUES (?, ?)", (domain, firma_id))
+
+    def _firma_domains_lesen(self, wert) -> list[str]:
+        return sorted({self._firma_domain(d) for d in _liste(wert)})
+
+    def _firma_person_pruefen(self, angabe) -> tuple[int, str]:
+        angabe = _nur(angabe, {"person", "rolle"})
+        return self._person_zeile(angabe.get("person"))["id"], regeln.text_lesen(angabe.get("rolle"), 120, "eingabe")
+
+    def firma_anlegen(self, daten: dict, wer: str = "ich") -> dict:
+        """Legt eine Firma an: {name, bezug, adressen[], personen[{person, rolle}]}. Antwort: {firma, aenderung}; mit der Nummer der Änderung
+        lässt sich alles zusammen (samt Zuordnungen) zurücknehmen."""
+        if wer not in ("ich", "claude"):
+            raise Fehler("nur_ich")
+        daten = _nur(daten, {"name", "bezug", "adressen", "personen"})
+        name = regeln.text_lesen(daten.get("name"), 120, "firma_name", pflicht=True)
+        bezug = daten.get("bezug", "sonstiges")
+        if bezug not in FIRMA_BEZUEGE:
+            raise Fehler("firma_bezug")
+        domains = self._firma_domains_lesen(daten.get("adressen"))
+        with self._schreiben() as db:
+            personen = [self._firma_person_pruefen(a) for a in _liste(daten.get("personen"))]
+            if len({p for p, _ in personen}) != len(personen):
+                raise Fehler("firma_person_schon")
+            jetzt = _jetzt()
+            nummer = db.execute("INSERT INTO firmen (name, bezug, wer, erstellt, geaendert) VALUES (?, ?, ?, ?, ?)", (name, bezug, wer, jetzt, jetzt)).lastrowid
+            self._firma_adressen_schreiben(nummer, domains)
+            db.executemany("INSERT INTO firma_personen (firma_id, person_id, rolle) VALUES (?, ?, ?)", [(nummer, p, r) for p, r in personen])
+            aenderung = self._firma_vermerk(nummer, "angelegt", None, {"name": name, "bezug": bezug, "adressen": domains}, wer)
+        return {"firma": self.firma(nummer), "aenderung": aenderung}
+
+    def _firma_aendern(self, firma_id, art: str, vorher_nachher, wer: str) -> dict:
+        """Gemeinsamer Rahmen der Handlungen: `vorher_nachher(zeile)` ändert und liefert (vorher, nachher) für das Protokoll."""
+        self._nur_ich(wer)
+        with self._schreiben() as db:
+            zeile = self._firma_zeile(firma_id)
+            vorher, nachher = vorher_nachher(zeile)
+            db.execute("UPDATE firmen SET geaendert = ? WHERE id = ?", (_jetzt(), zeile["id"]))
+            aenderung = self._firma_vermerk(zeile["id"], art, vorher, nachher, wer)
+        return {"firma": self.firma(zeile["id"]), "aenderung": aenderung}
+
+    def firma_umbenennen(self, firma_id: int, name, wer: str = "ich") -> dict:
+        neu = regeln.text_lesen(name, 120, "firma_name", pflicht=True)
+
+        def tun(z):
+            self.db.execute("UPDATE firmen SET name = ? WHERE id = ?", (neu, z["id"]))
+            return {"name": z["name"]}, {"name": neu}
+        return self._firma_aendern(firma_id, "umbenannt", tun, wer)
+
+    def firma_bezug_aendern(self, firma_id: int, bezug, wer: str = "ich") -> dict:
+        if bezug not in FIRMA_BEZUEGE:
+            raise Fehler("firma_bezug")
+
+        def tun(z):
+            self.db.execute("UPDATE firmen SET bezug = ? WHERE id = ?", (bezug, z["id"]))
+            return {"bezug": z["bezug"]}, {"bezug": bezug}
+        return self._firma_aendern(firma_id, "bezug", tun, wer)
+
+    def firma_adressen_setzen(self, firma_id: int, adressen, wer: str = "ich") -> dict:
+        """Setzt die Adressen (Domains) der Firma als Ganzes."""
+        neu = self._firma_domains_lesen(adressen)
+
+        def tun(z):
+            alt = [d[0] for d in self.db.execute("SELECT domain FROM firma_adressen WHERE firma_id = ? ORDER BY domain", (z["id"],))]
+            self._firma_adressen_schreiben(z["id"], neu)
+            return {"adressen": alt}, {"adressen": neu}
+        return self._firma_aendern(firma_id, "adressen", tun, wer)
+
+    def firma_person_zuordnen(self, firma_id: int, person_id: int, rolle="", wer: str = "ich") -> dict:
+        text = regeln.text_lesen(rolle, 120, "eingabe")
+
+        def tun(z):
+            person = self._person_zeile(person_id)["id"]
+            if self.db.execute("SELECT 1 FROM firma_personen WHERE firma_id = ? AND person_id = ?", (z["id"], person)).fetchone():
+                raise Fehler("firma_person_schon")
+            self.db.execute("INSERT INTO firma_personen (firma_id, person_id, rolle) VALUES (?, ?, ?)", (z["id"], person, text))
+            return None, {"person": person, "rolle": text}
+        return self._firma_aendern(firma_id, "zugeordnet", tun, wer)
+
+    def _firma_mitglied(self, firma: int, person_id) -> sqlite3.Row:
+        return self._eins("SELECT * FROM firma_personen WHERE firma_id = ? AND person_id = ?", firma, self._nummer(person_id))
+
+    def firma_person_loesen(self, firma_id: int, person_id: int, wer: str = "ich") -> dict:
+        def tun(z):
+            m = self._firma_mitglied(z["id"], person_id)
+            self.db.execute("DELETE FROM firma_personen WHERE firma_id = ? AND person_id = ?", (z["id"], m["person_id"]))
+            return {"person": m["person_id"], "rolle": m["rolle"]}, None
+        return self._firma_aendern(firma_id, "geloest", tun, wer)
+
+    def firma_rolle_setzen(self, firma_id: int, person_id: int, rolle, wer: str = "ich") -> dict:
+        text = regeln.text_lesen(rolle, 120, "eingabe")
+
+        def tun(z):
+            m = self._firma_mitglied(z["id"], person_id)
+            self.db.execute("UPDATE firma_personen SET rolle = ? WHERE firma_id = ? AND person_id = ?", (text, z["id"], m["person_id"]))
+            return {"person": m["person_id"], "rolle": m["rolle"]}, {"person": m["person_id"], "rolle": text}
+        return self._firma_aendern(firma_id, "rolle", tun, wer)
+
+    def firma_zuruecknehmen(self, aenderung_id: int, wer: str = "ich") -> dict:
+        """Nimmt eine Handlung vollständig zurück, genau einmal und nur die jüngste noch geltende der Firma (sonst `firma_reihenfolge`).
+        Antwort: {firma, aenderung}; `firma` ist leer, wenn das Anlegen zurückgenommen wurde und die Firma damit weg ist."""
+        self._nur_ich(wer)
+        with self._schreiben() as db:
+            a = self._eins("SELECT * FROM firma_aenderungen WHERE id = ?", self._nummer(aenderung_id))
+            if a["zurueck_am"]:
+                raise Fehler("firma_zurueck")
+            if db.execute("SELECT 1 FROM firma_aenderungen WHERE firma_id = ? AND id > ? AND zurueck_am = ''", (a["firma_id"], a["id"])).fetchone():
+                raise Fehler("firma_reihenfolge")
+            fid, vorher, nachher = a["firma_id"], json.loads(a["vorher"]), json.loads(a["nachher"])
+            if a["art"] == "angelegt":
+                db.execute("DELETE FROM firmen WHERE id = ?", (fid,))
+            else:
+                self._firma_zeile(fid)
+                if a["art"] == "umbenannt":
+                    db.execute("UPDATE firmen SET name = ? WHERE id = ?", (vorher["name"], fid))
+                elif a["art"] == "bezug":
+                    db.execute("UPDATE firmen SET bezug = ? WHERE id = ?", (vorher["bezug"], fid))
+                elif a["art"] == "adressen":
+                    self._firma_adressen_schreiben(fid, vorher["adressen"])
+                elif a["art"] == "zugeordnet":
+                    db.execute("DELETE FROM firma_personen WHERE firma_id = ? AND person_id = ?", (fid, nachher["person"]))
+                elif a["art"] == "geloest":
+                    if not db.execute("SELECT 1 FROM personen WHERE id = ?", (vorher["person"],)).fetchone():
+                        raise Fehler("firma_zurueck_unmoeglich")  # die Person ist inzwischen vergessen
+                    db.execute("INSERT INTO firma_personen (firma_id, person_id, rolle) VALUES (?, ?, ?)", (fid, vorher["person"], vorher["rolle"]))
+                elif a["art"] == "rolle":
+                    db.execute("UPDATE firma_personen SET rolle = ? WHERE firma_id = ? AND person_id = ?", (vorher["rolle"], fid, vorher["person"]))
+                db.execute("UPDATE firmen SET geaendert = ? WHERE id = ?", (_jetzt(), fid))
+            db.execute("UPDATE firma_aenderungen SET zurueck_am = ? WHERE id = ?", (_jetzt(), a["id"]))
+        gibt = db.execute("SELECT 1 FROM firmen WHERE id = ?", (fid,)).fetchone()
+        return {"firma": self.firma(fid) if gibt else None, "aenderung": a["id"]}
+
+    def _firma_aktuell(self, person_id: int) -> int:
+        """Die Person, in der `person_id` heute steht (nach Zusammenführungen)."""
+        while True:
+            weiter = self.db.execute("SELECT aufgegangen_in FROM personen WHERE id = ?", (person_id,)).fetchone()
+            if weiter is None or weiter[0] is None:
+                return person_id
+            person_id = weiter[0]
+
+    def firma(self, firma_id: int, fuer_claude: bool = False) -> dict:
+        """Eine Firma: {id, name, bezug, adressen[], personen[{id, name, rolle}]}, die Personen nach Namen. Wer in einer anderen Person aufgegangen
+        ist, steht als diese da; für Claude fehlen Personen, die er nicht sehen darf."""
+        z = self._firma_zeile(firma_id)
+        personen: dict[int, dict] = {}
+        for m in self.db.execute("SELECT person_id, rolle FROM firma_personen WHERE firma_id = ?", (z["id"],)):
+            nummer = self._firma_aktuell(m["person_id"])
+            if nummer in personen:
+                continue
+            try:
+                p = self._person_zeile(nummer, fuer_claude)
+            except Fehler:
+                continue
+            personen[nummer] = {"id": nummer, "name": p["name"], "rolle": m["rolle"]}
+        return {"id": z["id"], "name": z["name"], "bezug": z["bezug"],
+                "adressen": [d[0] for d in self.db.execute("SELECT domain FROM firma_adressen WHERE firma_id = ? ORDER BY domain", (z["id"],))],
+                "personen": sorted(personen.values(), key=lambda p: (p["name"].casefold(), p["id"]))}
+
+    def firmen(self, fuer_claude: bool = False) -> list[dict]:
+        """Alle Firmen nach Namen (ohne Groß und Klein)."""
+        return sorted((self.firma(z[0], fuer_claude) for z in self.db.execute("SELECT id FROM firmen")), key=lambda f: (f["name"].casefold(), f["id"]))
+
+    def person_firmen(self, person_id: int, fuer_claude: bool = False) -> list[dict]:
+        """Die Firmen einer Person mit ihrer Rolle: [{id, name, bezug, rolle}], nach Namen. Für Claude leer, wenn er die Person nicht sehen darf."""
+        try:
+            nummer = self._person_zeile(person_id, fuer_claude)["id"]
+        except Fehler:
+            if fuer_claude:
+                return []
+            raise
+        return [{"id": f["id"], "name": f["name"], "bezug": f["bezug"], "rolle": next(p["rolle"] for p in f["personen"] if p["id"] == nummer)}
+                for f in self.firmen(fuer_claude) if any(p["id"] == nummer for p in f["personen"])]
 
     # ---- Verlauf und Vergessen --------------------------------------------------------------------------------------
 
