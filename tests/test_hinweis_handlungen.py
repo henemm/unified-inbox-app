@@ -30,9 +30,13 @@ def andere(speicher, p):
     return next(x["id"] for x in speicher.personen(fuer_claude=True) if x["id"] != p)
 
 
+def aufgegangen_in(speicher, q):
+    return speicher.db.execute("SELECT aufgegangen_in FROM personen WHERE id = ?", (q,)).fetchone()[0]
+
+
 def stand(speicher, p, q, f):
     """Was eine Handlung ändern kann: Merkmale, Firma, ob die andere Person noch für sich steht, und ihre Kennungen."""
-    return (merkmale(speicher, p), firma_von(speicher, f), speicher.person(q)["id"] == q,
+    return (merkmale(speicher, p), firma_von(speicher, f), aufgegangen_in(speicher, q) is None,
             sorted(k["wert"] for k in speicher.person(p)["kennungen"]))
 
 
@@ -69,7 +73,7 @@ def test_uebernehmen_fuehrt_alles_aus_und_rueckgaengig_stellt_den_stand_davor_he
     speicher.hinweis_uebernehmen(h)
     assert merkmale(speicher, p) == ["Kunde"]
     assert firma_von(speicher, f) == [(p, "Einkauf")]
-    assert speicher.person(q)["id"] == p  # aufgegangen in der Person des Hinweises
+    assert aufgegangen_in(speicher, q) == p  # aufgegangen in der Person des Hinweises
     assert set(kennungen_q) <= {k["wert"] for k in speicher.person(p)["kennungen"]}
     speicher.hinweis_rueckgaengig(h)
     assert stand(speicher, p, q, f) == vorher
@@ -139,7 +143,7 @@ def test_rueckgaengig_geht_nicht_mehr_wenn_sich_an_der_firma_etwas_geaendert_hat
     speicher.firma_rolle_setzen(f, p, "Leitung")
     with pytest.raises(Fehler, match="hinweis_geaendert"):
         speicher.hinweis_rueckgaengig(h)
-    assert merkmale(speicher, p) == ["Kunde"] and speicher.person(q)["id"] == p  # nichts halb zurückgenommen
+    assert merkmale(speicher, p) == ["Kunde"] and aufgegangen_in(speicher, q) == p  # nichts halb zurückgenommen
     assert speicher.person(p)["hinweis"]["entscheidung"] == "uebernommen"
 
 
@@ -164,6 +168,6 @@ def test_der_lauf_hat_die_werkzeuge_und_legt_nur_vorschlaege_ab(einst, welt, zug
     speicher.hinweis_geben(p, FRAGE)
     durchgang(einst, speicher, claude, hoechstens=0)
     assert [v["art"] for v in speicher.person(p)["hinweis"]["vorschlag"]] == ["merkmal", "firma", "zusammenfuehren"]
-    assert merkmale(speicher, p) == [] and firma_von(speicher, f) == [] and speicher.person(q)["id"] == q
+    assert merkmale(speicher, p) == [] and firma_von(speicher, f) == [] and aufgegangen_in(speicher, q) is None
     a, b = sorted((p, q))  # mit Hinweis kein Paar „Dieselbe Person?“, sondern eine Zeile in der Karte
     assert not speicher.db.execute("SELECT 1 FROM vorschlaege WHERE person_a = ? AND person_b = ? AND wer = 'claude'", (a, b)).fetchone()

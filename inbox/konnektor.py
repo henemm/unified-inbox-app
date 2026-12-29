@@ -556,13 +556,16 @@ def notiz_schreiben(speicher: Speicher, e: dict, sprache: str) -> tuple[str, dic
 
 
 def merkmal_setzen(speicher: Speicher, e: dict, sprache: str) -> tuple[str, dict]:
+    if e.get("hinweis") is not None:
+        return _vorgeschlagen(speicher, e, "merkmal", e["person"], sprache, merkmal=e["merkmal"])
     x = speicher.einordnung_setzen("merkmal", {"person": e["person"]}, e["merkmal"], "", e["belege"])
     return _eingeordnet(x, "personen", e["person"], sprache)
 
 
-def _vorgeschlagen(speicher: Speicher, e: dict, art: str, person, sprache: str) -> tuple[str, dict]:
-    """Im Lauf zu einem Hinweis (#678) schreibt Claude nicht, sondern schlägt vor; der Betreiber übernimmt oder verwirft."""
-    x = speicher.hinweis_vorschlagen(e["hinweis"], art, person, e["text"], e["belege"], e.get("saetze"))
+def _vorgeschlagen(speicher: Speicher, e: dict, art: str, person, sprache: str, **mehr) -> tuple[str, dict]:
+    """Im Lauf zu einem Hinweis (#678) schreibt Claude nicht, sondern schlägt vor; der Betreiber übernimmt oder verwirft. `mehr`: die
+    Angaben einer Handlung (#679)."""
+    x = speicher.hinweis_vorschlagen(e["hinweis"], art, person, e.get("text", ""), e.get("belege", []), e.get("saetze"), **mehr)
     schluessel = "konnektor.akte.vorschlag_abgelehnt" if x.get("vorschlag") == "abgelehnt" else "konnektor.hinweis.vorgeschlagen"
     return texte.text(sprache, schluessel), {"personen": [person], "nachrichten": x.get("belege", [])}
 
@@ -580,7 +583,14 @@ def hinweis_antworten(speicher: Speicher, e: dict, sprache: str) -> tuple[str, d
     return texte.text(sprache, "konnektor.hinweis.beantwortet"), {}
 
 
+def firma_zuordnen_vorschlagen(speicher: Speicher, e: dict, sprache: str) -> tuple[str, dict]:
+    """Nur im Lauf zu einem Hinweis (#679): die Person einer bestehenden Firma zuordnen, als Vorschlag."""
+    return _vorgeschlagen(speicher, e, "firma", e["person"], sprache, firma=e["firma"], rolle=e.get("rolle", ""))
+
+
 def zusammenfuehren_vorschlagen(speicher: Speicher, e: dict, sprache: str) -> tuple[str, dict]:
+    if e.get("hinweis") is not None:  # mit Hinweis (#679) eine Zeile im Vorschlag statt eines Paares „Dieselbe Person?“
+        return _vorgeschlagen(speicher, e, "zusammenfuehren", e["person_a"], sprache, andere=e["person_b"])
     v = speicher.zusammenfuehren_vorschlagen(e["person_a"], e["person_b"], {"text": e["text"], "belege": e["belege"]})
     return (texte.text(sprache, "konnektor.vorgeschlagen", nummer=v["id"]),
             {"personen": [e["person_a"], e["person_b"]], "nachrichten": v["belege"]})
@@ -963,10 +973,12 @@ _ALLE = {
     "notiz_schreiben": Werkzeug("konnektor.werkzeug.notiz_schreiben", _schema(
         {"person": _NUMMER, "text": _TEXT, "belege": _BELEGE}, ("person", "text", "belege")), notiz_schreiben),
     "merkmal_setzen": Werkzeug("konnektor.werkzeug.merkmal_setzen", _schema(
-        {"person": _NUMMER, "merkmal": _TEXT, "belege": _BELEGE}, ("person", "merkmal", "belege")), merkmal_setzen),
+        {"person": _NUMMER, "merkmal": _TEXT, "belege": _BELEGE_ODER_HINWEIS, "hinweis": _NUMMER}, ("person", "merkmal", "belege")), merkmal_setzen),
     "zusammenfuehren_vorschlagen": Werkzeug("konnektor.werkzeug.zusammenfuehren_vorschlagen", _schema({
-        "person_a": _NUMMER, "person_b": _NUMMER, "text": _TEXT, "belege": _BELEGE},
+        "person_a": _NUMMER, "person_b": _NUMMER, "text": _TEXT, "belege": _BELEGE_ODER_HINWEIS, "hinweis": _NUMMER},
         ("person_a", "person_b", "text", "belege")), zusammenfuehren_vorschlagen),
+    "firma_zuordnen_vorschlagen": Werkzeug("konnektor.werkzeug.firma_zuordnen_vorschlagen", _schema({
+        "hinweis": _NUMMER, "person": _NUMMER, "firma": _NUMMER, "rolle": _TEXT}, ("hinweis", "person", "firma")), firma_zuordnen_vorschlagen),
     "vorschlag_beurteilen": Werkzeug("konnektor.werkzeug.vorschlag_beurteilen", _schema({
         "vorschlag": _NUMMER, "urteil": {"type": "string", "enum": list(regeln.VORSCHLAG_URTEILE)}, "text": _TEXT, "belege": _BELEGE_ODER_HINWEIS},
         ("vorschlag", "urteil", "text")), vorschlag_beurteilen),

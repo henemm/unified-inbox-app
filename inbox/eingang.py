@@ -41,7 +41,8 @@ WERKZEUGE_SAMMELN = WERKZEUGE[:2]  # Rundschreiben: nur bewerten, kein Schreiben
 WERKZEUGE_NACHHOLEN = ("antwort_vorbereiten", "antwort_entwerfen")  # Entwurf für den Bestand „du bist am Zug“ (#342): nur lesen und entwerfen
 WERKZEUGE_PFLEGE = ("akten_liste", "akten_suchen", "akte_lesen", "extrakt_schreiben", "akte_schreiben", "nachricht_lesen")
 WERKZEUGE_HINWEIS = ("person_lesen", "suchen", "unterhaltung_lesen", "nachricht_lesen", "akte_lesen",  # Hinweis des Betreibers (#353)
-                     "woher_schreiben", "zusammenfassung_schreiben", "akte_schreiben", "hinweis_antworten")  # Antwort im Verlauf (#678)
+                     "woher_schreiben", "zusammenfassung_schreiben", "akte_schreiben", "hinweis_antworten",  # Antwort im Verlauf (#678)
+                     "personen_suchen", "firma_lesen", "merkmal_setzen", "firma_zuordnen_vorschlagen", "zusammenfuehren_vorschlagen")  # Handlungen (#679)
 WERKZEUGE_BEURTEILEN = ("person_lesen", "eingang_lesen", "unterhaltung_lesen", "nachricht_lesen", "suchen", "vorschlag_beurteilen")  # Abwägen (#388)
 WERKZEUGE_FIRMA = ("person_lesen", "eingang_lesen", "unterhaltung_lesen", "nachricht_lesen", "firma_frage_beurteilen")  # „Eine Firma?“ (#655)
 FIRMEN_HOECHSTENS = 2  # Fragen „Eine Firma?“ je Durchgang, nur wenn keine neue Post wartet (#655)
@@ -180,8 +181,13 @@ _HINWEIS = (
     "ab; versuche ihn nicht noch einmal, sondern lege eine neue Aussage dazu in der Zusammenfassung ab. Eine neue Akte braucht mindestens eine Nachricht als Beleg. "
     "Was du so schreibst, gilt noch nicht: Der Dienst legt es als Vorschlag ab, und der Betreiber übernimmt oder verwirft ihn. "
     "Zum Schluss antwortest du genau einmal mit hinweis_antworten: ein bis zwei Sätze an den Betreiber, wo du etwas einzutragen vorschlägst (den Text selbst "
-    "nicht wiederholen, der Betreiber sieht ihn daneben) oder warum nicht. Was du mit diesen Werkzeugen nicht tun kannst (etwa eine Firma zuordnen, Personen zusammenführen, ein Merkmal setzen, einen Vorgang "
-    "anlegen), schreibst du nicht als Text in Akte oder Zusammenfassung, sondern sagst in der Antwort, dass du das noch nicht kannst. Ist der "
+    "nicht wiederholen, der Betreiber sieht ihn daneben) oder warum nicht. Sagt der Hinweis, was die Person ist (etwa Kunde), setzt du ein "
+    "Merkmal (merkmal_setzen); arbeitet sie bei einer Firma, suchst du sie mit firma_lesen und schlägst die Zuordnung vor "
+    "(firma_zuordnen_vorschlagen, mit rolle, wenn der Hinweis sie nennt); ist sie dieselbe wie eine andere Person, suchst du diese mit "
+    "personen_suchen und schlägst das Zusammenführen vor (zusammenfuehren_vorschlagen mit person_a, person_b und text). Auch das gilt erst, "
+    "wenn der Betreiber übernimmt; eine Firma, die es noch nicht gibt, legst du nicht an. Was du mit diesen Werkzeugen nicht tun kannst "
+    "(etwa eine Firma anlegen, einen Vorgang anlegen), schreibst du nicht als Text in Akte oder Zusammenfassung, sondern sagst in der Antwort, "
+    "dass du das noch nicht kannst. Ist der "
     "Hinweis unklar, frag kurz nach (rueckfrage true), statt zu raten. Steht in der Eingabe „vorher“, sind das frühere Hinweise zu dieser Person "
     "mit deinen Antworten, älteste zuerst; der neue Text kann die Antwort auf deine Rückfrage sein. "
 )
