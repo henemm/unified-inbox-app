@@ -3826,10 +3826,19 @@ class Speicher:
         self._nicht_fuer_claude(fuer_claude)
         return self._beleg_verweise(belege)
 
-    def _beleg_verweise(self, belege: list[int]) -> list[dict]:
-        """Zu jedem Beleg die Unterhaltung, damit die Seite ihn verlinken kann (#334)."""
-        return [{"nachricht": r["id"], "unterhaltung": r["unterhaltung_id"], "zeit": r["zeit"]} for r in self.db.execute(
-            "SELECT id, unterhaltung_id, zeit FROM nachrichten WHERE id IN (SELECT value FROM json_each(?)) ORDER BY id", (json.dumps(sorted(set(belege))),))]
+    def _beleg_verweise(self, belege: list[int], vorgang: int | None = None) -> list[dict]:
+        """Zu jedem Beleg die Unterhaltung, damit die Seite ihn verlinken kann (#334), dazu Dienst, Richtung, Absender, Betreff und Text für das
+        Blatt „Worauf sich der Stand stützt“ (#572); für den Betreiber, ungefiltert. Mit `vorgang` dazu `zuordnung_grund`: Claudes Grund, warum
+        die Nachricht zum Vorgang gehört (leer, wenn es keinen gibt, #574)."""
+        gruende = {}
+        if vorgang is not None and self._zuordnung:
+            gruende = {r[0]: r[1] for r in self.db.execute("SELECT nachricht_id, grund FROM vorgang_zuordnungen WHERE vorgang_id = ? AND stand = 'gilt'", (vorgang,))}
+        return [{**v, "zuordnung_grund": gruende.get(v["nachricht"], "")} if vorgang is not None else v for v in [{"nachricht": r["id"], "unterhaltung": r["unterhaltung_id"], "zeit": r["zeit"], "kanal": r["kanal"], "richtung": r["richtung"],
+                 "von": self._kennung_aus(r, "von_"), "betreff": r["betreff"], "text": r["text"]} for r in self.db.execute(
+            "SELECT n.id, n.unterhaltung_id, n.zeit, n.richtung, n.betreff, n.text, k.kanal, kn.art AS von_art, kn.wert AS von_wert, kn.name AS von_name,"
+            " kn.eigen AS von_eigen, kn.stand AS von_stand, kn.person_id AS von_person_id, p.name AS von_person_name"
+            " FROM nachrichten n JOIN konten k ON k.id = n.konto_id LEFT JOIN kennungen kn ON kn.id = n.absender_id LEFT JOIN personen p ON p.id = kn.person_id"
+            " WHERE n.id IN (SELECT value FROM json_each(?)) ORDER BY n.id", (json.dumps(sorted(set(belege))),))]]
 
     def _akte_fuer_seite(self, akte: dict) -> None:
         """Ergänzt die geltende Akte für die Seite (Person und Vorgang gleich, #334, #336, #397): offener Vorschlag von Claude, ob „Stimmt nicht“
@@ -3837,7 +3846,8 @@ class Speicher:
         akte["vorschlag"] = self._vorschlag_zeigen(akte)
         akte["zurueck_moeglich"] = akte["wer"] == "claude" and bool(akte["fassungen"]) and not self._zurueck_gesetzt(
             self.db, self.db.execute("SELECT id FROM akten WHERE stand = 'gilt' AND art = ? AND COALESCE(person_id, vorgang_id) = ?", (akte["art"], akte["gegenstand"])).fetchone())
-        akte["beleg_verweise"] = self._beleg_verweise([*akte["belege"], *(akte["vorschlag"]["belege"] if akte["vorschlag"] else ())])
+        akte["beleg_verweise"] = self._beleg_verweise([*akte["belege"], *(akte["vorschlag"]["belege"] if akte["vorschlag"] else ())],
+                                                      akte["gegenstand"] if akte["art"] == "vorgang" else None)
 
     def vorgang_seite(self, vorgang_id: int, jetzt: str | None = None) -> dict:
         """Ein Vorgang für die Seite (#332), nur für den Betreiber: die Zeile der Liste, dazu `anlass`, `belege`, die geltende `akte`

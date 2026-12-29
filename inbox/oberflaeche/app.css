@@ -1168,6 +1168,20 @@ dialog[open]:modal { inset-block-end: var(--verdeckt, 0px); max-height: calc(100
 /* Stand im Vorgang (#571): leise Zeile unter dem Text, ⋯ ohne Rahmen */
 .stand-fuss { display: flex; align-items: center; gap: 12px; margin: 8px 0 0; padding-top: 4px; border-top: 1px solid var(--li); font-size: 14px; }
 .stand-fuss .leise { flex: 1; min-width: 0; color: var(--mu); }
-.stand-belege { color: var(--ac); font-weight: 600; }
+.stand-belege { flex: 0 0 auto; width: auto; white-space: nowrap; min-height: 44px; padding: 0 4px; font: inherit; color: var(--ac); font-weight: 600; background: none; border: 0; cursor: pointer; }
+.stand-belege:focus-visible { outline: 3px solid var(--ac); outline-offset: 2px; }
+ul.beleg-liste { margin: 8px 0 0; padding: 0; list-style: none; }
+.beleg-zeile { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 8px 0; border-top: 1px solid var(--li); }
+.beleg-zeile:first-child { border-top: 0; }
+.beleg-zeile .beleg-text { flex: 1; min-width: 0; font-size: 15px; }
+.beleg-zeile time { display: block; font-size: 13px; color: var(--mu); }
+.beleg-zeile button.beleg { min-height: 44px; padding: 0 6px; font: inherit; font-size: 14px; color: var(--ac); background: none; border: 0; cursor: pointer; }
+.belege-blatt .knopf { width: 100%; margin-top: 10px; }
+.beleg-zurueck { display: block; width: auto; white-space: nowrap; min-height: 44px; margin: -8px 0 0 -6px; padding: 0 6px; font: inherit; font-size: 15px; color: var(--ac); background: none; border: 0; cursor: pointer; }
+.beleg-quelle { margin: 12px 0 6px; font-size: 14px; color: var(--mu); }
+.beleg-warum { margin: 10px 0 0; font-size: 14px; color: var(--mu); }
+.beleg-betreff { margin: 0 0 6px; font-weight: 600; }
+.original-text { margin: 0; padding: 12px 14px; white-space: pre-wrap; overflow-wrap: anywhere; background: var(--tint); border-radius: 12px; }
+.belege-blatt a.knopf { display: block; min-height: 44px; line-height: 44px; padding-block: 0; box-sizing: border-box; text-align: center; text-decoration: none; }
 .stand-fuss details.mehr > summary { width: 44px; height: 44px; background: transparent; border: 0; color: var(--mu); }
 .menue-info { margin: 6px 12px; }

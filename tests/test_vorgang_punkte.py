@@ -236,3 +236,15 @@ async def test_werkzeuge_haben_beschreibungen_in_beiden_sprachen(dienst, zugang)
 async def _liste(dienst, schluessel, sprache):
     from test_konnektor import rpc
     return (await rpc(dienst, schluessel, "tools/list", **{"Accept-Language": sprache}))["result"]["tools"]
+
+
+def test_beleg_verweise_der_akte_tragen_absender_kanal_und_text_fuer_das_blatt(monat):
+    """Das Blatt „Worauf sich der Stand stützt“ (#572) zeigt je Beleg Dienst, Absender, Zeit und Text; einen Satz von Claude gibt es noch nicht (#597)."""
+    speicher, _ = monat
+    n, v = _vorgang(speicher)
+    speicher.akte_schreiben("vorgang", v, "Erste.", [n[0], n[1]])
+    verweise = speicher.vorgang_seite(v)["akte"]["beleg_verweise"]
+    assert [x["nachricht"] for x in verweise] == sorted([n[0], n[1]])
+    for x in verweise:
+        assert set(x) >= {"nachricht", "unterhaltung", "zeit", "kanal", "richtung", "von", "text", "betreff"}
+        assert x["kanal"] and x["text"]
