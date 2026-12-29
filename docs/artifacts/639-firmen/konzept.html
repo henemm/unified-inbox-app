@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Firmen unter People</title>
+<meta name="claude:search" content="Konzeptseite für eine neue Ansicht Firmen auf der Seite People einer Inbox-Web-App: Zweck, der heutige Bildschirm und Entwürfe als Handy-Bildschirme nebeneinander, mit Folgen und einer Empfehlung. Ein Gestaltungsentwurf wie ein Design-Review mit erfundenen Beispielfirmen und Personen.">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#F2F4F0,#121815);--sf:light-dark(#fff,#1B2420);--ink:light-dark(#1A2521,#E6ECE8);--mu:light-dark(#4C5752,#A9B5AF);--ac:light-dark(#1F6F5B,#6CCBAE);--li:light-dark(rgba(26,37,33,.12),rgba(231,238,234,.14));--hl:light-dark(#E3EFE9,#1E3129)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(28px,4vw,56px);padding-inline:max(5vw,16px)}
+.in{max-width:1180px;margin:0 auto}
+h1{font-size:clamp(32px,5vw,48px);line-height:1.05;margin:0 0 14px}
+h2{font-size:clamp(24px,3vw,32px);line-height:1.15;margin:0 0 10px}
+h3{font-size:19px;margin:0 0 6px}
+p{max-width:68ch;margin:0 0 12px}
+.mu{color:var(--mu)}.klein{font-size:14px;color:var(--mu)}
+.kopf{background:var(--ac);color:#fff}
+.kopf .mu{color:rgba(255,255,255,.85)}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]) .kopf{color:#0d1a15}:root:not([data-theme=light]) .kopf .mu{color:rgba(13,26,21,.8)}}
+:root[data-theme=dark] .kopf{color:#0d1a15}:root[data-theme=dark] .kopf .mu{color:rgba(13,26,21,.8)}
+.reihe{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:24px;align-items:start;margin-top:20px}
+figure{margin:0}
+figure img{display:block;width:100%;max-width:320px;border-radius:28px;border:1px solid var(--li);box-shadow:0 8px 28px rgba(0,0,0,.08);background:#fff}
+figcaption{margin-top:10px;font-size:15px;color:var(--mu);max-width:320px}
+figcaption b{color:var(--ink)}
+.karte{background:var(--sf);border:1px solid var(--li);border-radius:18px;padding:18px 20px}
+.zwei{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:18px;margin-top:16px}
+ul,ol{margin:6px 0 0;padding-left:20px}li{margin:4px 0}
+.marke{display:inline-block;font-size:14px;font-weight:700;padding:3px 10px;border-radius:99px;background:var(--hl);color:var(--ac);margin-bottom:10px}
+.wahl{border:2px solid var(--ac)}
+.text{font-family:ui-monospace,Menlo,monospace;font-size:15px;background:var(--hl);padding:2px 6px;border-radius:6px}
+nav.scroll{display:flex;gap:18px;overflow-x:auto;padding-block:10px;font-size:15px}
+nav a{color:var(--ac);font-weight:600;text-decoration:none;white-space:nowrap}
+.hell{background:var(--sf)}
+</style>
+</head>
+<body>
+<header class="band kopf"><div class="in">
+<h1>Firmen bekommen ihre eigene Ansicht unter People</h1>
+<p class="mu">Der Einstieg steht fest, wie du ihn wolltest: ein Umschalter „Personen | Firmen“ über der Liste. Offen ist nur, wie die Liste der Firmen geordnet wird. Empfehlung: Entwurf A, nach deinem Bezug gruppiert (Beteiligt, Dienstleister, Kunde, Sonstiges).</p>
+<p class="mu">Du entscheidest: A, B oder etwas anderes. Gebaut wird erst nach deiner Wahl.</p>
+</div></header>
+
+<div class="band" style="padding-block:6px"><div class="in"><nav class="scroll">
+<a href="#zweck">Wozu</a><a href="#heute">Heute</a><a href="#einstieg">Einstieg</a><a href="#a">Entwurf A</a><a href="#b">Entwurf B</a><a href="#firma">Seite einer Firma</a><a href="#person">An der Person</a><a href="#entstehen">Wie eine Firma entsteht</a><a href="#folgen">Folgen im Vergleich</a><a href="#schritte">Umsetzung in Schritten</a><a href="#texte">Neue Texte</a>
+</nav></div></div>
+
+<section class="band" id="zweck"><div class="in">
+<h2>Wozu Firmen da sind</h2>
+<p>Firmen, an denen du beteiligt bist, und Dienstleister mit mehreren Ansprechpartnern auf einen Blick: wer dort arbeitet, was gerade läuft, wer auf dich wartet. Personen und Firmen sind miteinander verknüpft, in beide Richtungen.</p>
+<p>Damit wird auch die Bitte an Claude möglich, die das Produkt vorsieht: „Fass mir den Austausch mit dieser Firma zusammen.“</p>
+</div></section>
+
+<section class="band hell" id="heute"><div class="in">
+<h2>Heute gibt es nur Personen</h2>
+<p>Eine Firma kennt die App nicht. Wer bei der Steuerberatung arbeitet, sieht man nur, wenn man die Namen im Kopf hat. Die gemeinsame Mailadresse ist heute bloß ein schwacher Hinweis, wenn Claude zwei Kontakte zusammenlegt. Auf der Seite einer Person steht nirgends, für wen sie arbeitet.</p>
+<div class="reihe">
+<figure><img src="heute-people.png" alt="Heute: People mit Fragekarten und Personenliste"><figcaption><b>People heute.</b> Nur Personen, keine Firmen.</figcaption></figure>
+<figure><img src="heute-person.png" alt="Heute: Seite von Jonas Albrecht ohne Firma"><figcaption><b>Jonas Albrecht heute.</b> Kein Hinweis auf Albrecht Holzbau.</figcaption></figure>
+</div>
+<p class="klein" style="margin-top:16px">Alle Namen, Firmen und Adressen sind erfunden. Die Bilder stammen aus der echten App; die Entwürfe sind daraus umgestellt. Sie bauen auf dem gewählten Entwurf A für People auf (Zeile „Zuordnungen prüfen“), der selbst noch nicht gebaut ist.</p>
+</div></section>
+
+<section class="band" id="einstieg"><div class="in">
+<span class="marke">Festgelegt</span>
+<h2>Einstieg: Umschalter „Personen | Firmen“</h2>
+<p>Über der Suche zwei Knöpfe im selben Stil wie die Ansichtswahl der Inbox. „Personen“ ist vorgewählt, die Seite sieht dann aus wie bisher. Die Zeile „Zuordnungen prüfen“ bleibt in beiden Ansichten und zählt jetzt auch vorgeschlagene Firmen mit.</p>
+<div class="reihe">
+<figure><img src="a-personen.png" alt="Umschalter Personen und Firmen über der Personenliste"><figcaption><b>People, Ansicht Personen.</b> Neu ist nur der Umschalter oben.</figcaption></figure>
+</div>
+</div></section>
+
+<section class="band hell" id="a"><div class="in">
+<span class="marke">Empfehlung</span>
+<h2>Entwurf A: Firmen nach deinem Bezug gruppiert</h2>
+<p>Nach dem Tipp auf „Firmen“ stehen die Firmen in Gruppen: Beteiligt, Dienstleister, Kunde, Sonstiges (leere Gruppen entfallen). Jede Zeile zeigt den Namen, die Ansprechpartner und wann zuletzt geschrieben wurde. Wartet dort jemand auf dich, steht „Wartet auf dich“ am Namen. Mit dem Plus-Knopf legst du eine Firma von Hand an.</p>
+<div class="reihe">
+<figure><img src="a-firmen.png" alt="Entwurf A: Firmenliste in Gruppen Beteiligt und Dienstleister"><figcaption><b>People, Ansicht Firmen.</b> Eigene Firmen oben, Dienstleister darunter.</figcaption></figure>
+</div>
+<div class="zwei">
+<div class="karte"><h3>Gut daran</h3><ul><li>Die eigenen Firmen stehen immer am selben Platz, getrennt von Handwerkern und Kanzleien.</li><li>Die Zeilen bleiben kurz, weil der Bezug schon in der Überschrift steht.</li></ul></div>
+<div class="karte"><h3>Schwäche</h3><ul><li>Wer zuletzt geschrieben hat, steht nicht automatisch oben; das zeigt nur die Marke „Wartet auf dich“.</li></ul></div>
+</div>
+</div></section>
+
+<section class="band" id="b"><div class="in">
+<span class="marke">Alternative</span>
+<h2>Entwurf B: eine Liste, wer zuletzt schrieb, steht oben</h2>
+<p>Derselbe Umschalter, aber keine Gruppen. Die Firmen stehen in einer Liste wie die Personen, die zuletzt aktive ganz oben. Der Bezug wandert als erstes Wort in die Unterzeile.</p>
+<div class="reihe">
+<figure><img src="b-firmen.png" alt="Entwurf B: Firmenliste ohne Gruppen, nach letztem Kontakt"><figcaption><b>People, Ansicht Firmen.</b> Ordnung wie bei den Personen.</figcaption></figure>
+</div>
+<div class="zwei">
+<div class="karte"><h3>Gut daran</h3><ul><li>Dieselbe Ordnung wie bei den Personen, nichts Neues zu lernen.</li><li>Wo gerade etwas läuft, steht oben.</li></ul></div>
+<div class="karte"><h3>Schwäche</h3><ul><li>Die eigenen Firmen rutschen zwischen Dienstleister und wandern ständig.</li><li>Die Unterzeilen werden länger und brechen am Handy öfter um.</li></ul></div>
+</div>
+</div></section>
+
+<section class="band hell" id="firma"><div class="in">
+<h2>Die Seite einer Firma, in A und B gleich</h2>
+<p>Oben dein Bezug und die Mailadresse der Firma. Darunter „✦ Was gerade läuft“: Claude fasst zusammen, was offen ist, und nennt zu jedem Punkt die Nachricht, auf die es sich stützt. Ist jemand der Firma als „Nicht für Claude“ markiert, fehlen dessen Nachrichten in dieser Zusammenfassung, und das steht auch dabei.</p>
+<p>Danach die Ansprechpartner mit ihrer Rolle, „Person hinzufügen“, die Vorgänge der Firma, die letzten Unterhaltungen, „Dein Bezug“ zum Umstellen und die Adressen der Firma.</p>
+<div class="reihe">
+<figure><img src="a-firma.png" alt="Seite der Steuerberatung Voss mit Zusammenfassung, Ansprechpartnern und Vorgängen"><figcaption><b>Steuerberatung Voss.</b> Die ganze Seite, von oben bis unten.</figcaption></figure>
+</div>
+</div></section>
+
+<section class="band" id="person"><div class="in">
+<h2>An der Person: für wen sie arbeitet</h2>
+<p>Auf der Seite einer Person stehen ganz oben die Firmen, zu denen sie gehört, je mit Rolle. Eine Person kann zu mehreren Firmen gehören, zum Beispiel Inhaber im eigenen Betrieb und im Vorstand der Innung. Ein Tipp öffnet die Firma.</p>
+<div class="reihe">
+<figure><img src="a-person.png" alt="Seite von Jonas Albrecht mit zwei Firmen oben"><figcaption><b>Jonas Albrecht.</b> Zwei Firmen, zwei Rollen.</figcaption></figure>
+</div>
+</div></section>
+
+<section class="band hell" id="entstehen"><div class="in">
+<h2>Wie eine Firma entsteht: Claude schlägt vor, du legst an</h2>
+<p>Schreiben mehrere Personen von derselben Firmenadresse oder nennen ihre Signaturen dieselbe Firma, schlägt Claude die Firma vor, mit Grund und den Mails als Beleg. Der Vorschlag steht in „Zuordnungen“ unter der neuen Frage „Eine Firma?“. Wirksam wird er erst mit „Firma anlegen“. Fällt Claude aus, greift eine feste Regel: mindestens zwei Personen mit derselben Adresse, nie bei Freemail-Anbietern. Von Hand anlegen geht jederzeit.</p>
+<div class="reihe">
+<figure><img src="a-zuordnungen.png" alt="Zuordnungen mit Vorschlag Eine Firma? Albrecht Holzbau"><figcaption><b>Zuordnungen.</b> Der Vorschlag mit Grund, Belegen, Nein und Firma anlegen.</figcaption></figure>
+</div>
+<div class="zwei">
+<div class="karte wahl"><h3>Vorschlag von Claude (Empfehlung)</h3><p style="margin:0">Wenig Arbeit für dich, und nichts gilt ohne dein Ja. Das passt zur Regel der App, dass Zuordnungen erst nach deiner Bestätigung wirken.</p></div>
+<div class="karte"><h3>Nur von Hand</h3><p style="margin:0">Keine Fehler, aber du legst jede Firma selbst an und ordnest jede Person zu. Bei 20 Dienstleistern ist das ein Nachmittag.</p></div>
+<div class="karte"><h3>Automatisch aus der Adresse</h3><p style="margin:0">Sofort fertig, aber Fehler ohne Rückfrage, etwa bei Sammeladressen. Widerspricht der Regel „wirksam erst nach Bestätigung“.</p></div>
+</div>
+</div></section>
+
+<section class="band" id="folgen"><div class="in">
+<h2>Folgen im Vergleich</h2>
+<div class="zwei">
+<div class="karte wahl"><h3>A: nach Bezug gruppiert</h3><ul>
+<li>Eigene Firmen: immer oben, am festen Platz.</li>
+<li>Gerade aktiv: erkennbar an „Wartet auf dich“.</li>
+<li>Zeilen: kurz.</li>
+<li>Neu zu lernen: die Gruppen.</li>
+</ul></div>
+<div class="karte"><h3>B: eine Liste nach zuletzt</h3><ul>
+<li>Eigene Firmen: wandern mit jeder Nachricht.</li>
+<li>Gerade aktiv: steht oben.</li>
+<li>Zeilen: länger, brechen öfter um.</li>
+<li>Neu zu lernen: nichts, wie bei Personen.</li>
+</ul></div>
+</div>
+<p style="margin-top:18px"><b>Empfehlung A</b>, weil man Firmen meist gezielt sucht (die Kanzlei, das eigene Büro) und nicht wie Personen nach dem letzten Kontakt. Was gerade drängt, zeigt die Marke und ohnehin die Inbox.</p>
+<p><b>Was entfällt:</b> nichts. Der Satz unter „Zuordnungen“ nennt künftig auch, wer zu einer Firma gehört.</p>
+</div></section>
+
+<section class="band hell" id="schritte"><div class="in">
+<h2>Umsetzung in vier Schritten nach deiner Wahl</h2>
+<ol>
+<li>Firmen im Hintergrund: anlegen, Personen zuordnen, Rolle und Bezug, alles mit Rückgängig.</li>
+<li>Umschalter, Ansicht Firmen, Seite einer Firma und die Firmen an der Person.</li>
+<li>Vorschläge „Eine Firma?“ in Zuordnungen.</li>
+<li>„✦ Was gerade läuft“ und die Zusammenfassung über Claude.</li>
+</ol>
+<p class="klein" style="margin-top:12px">Jeder Schritt ist für sich nutzbar; nach Schritt 2 kannst du Firmen schon von Hand anlegen und ansehen.</p>
+</div></section>
+
+<section class="band" id="texte"><div class="in">
+<h2>Neue Texte</h2>
+<div class="karte">
+<p><span class="text">Personen</span> <span class="text">Firmen</span> Umschalter auf People</p>
+<p><span class="text">Firma suchen</span> Suchfeld in der Ansicht Firmen</p>
+<p><span class="text">1 Firma vorgeschlagen</span> / <span class="text">2 Firmen vorgeschlagen</span> Unterzeile von „Zuordnungen prüfen“</p>
+<p><span class="text">Beteiligt</span> <span class="text">Dienstleister</span> <span class="text">Kunde</span> <span class="text">Sonstiges</span> Gruppen und Bezug</p>
+<p><span class="text">✦ Was gerade läuft</span> Zusammenfassung auf der Seite einer Firma</p>
+<p><span class="text">Ansprechpartner</span> <span class="text">Person hinzufügen</span> <span class="text">Dein Bezug</span> <span class="text">Adressen der Firma</span> Abschnitte der Firmenseite</p>
+<p><span class="text">Schreibt jemand Neues von dieser Adresse, fragt Claude, ob er dazugehört.</span> unter den Adressen der Firma</p>
+<p><span class="text">Eine Firma?</span> <span class="text">Nein</span> <span class="text">Firma anlegen</span> Vorschlag in Zuordnungen</p>
+<p style="margin:0"><span class="text">Hier prüfst du, wen Claude für dieselbe Person hält, wer zu einer Firma gehört, und nimmst Zuordnungen zurück.</span> Satz unter dem Titel „Zuordnungen“</p>
+</div>
+</div></section>
+</body>
+</html>
