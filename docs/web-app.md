@@ -2,6 +2,8 @@
 
 Installierbare Web-App (PWA): ohne Bauschritt, ein Skript-Modul, Texte aus dem Katalog, strenge Inhaltsrichtlinie, Service Worker mit Versionshinweis. Gestaltung und Wortlaut werden vor dem Bauen als Entwurf mit erfundenen Daten gezeigt und freigegeben.
 
+**Gestaltung und Bedienung von Inbox, Unterhaltung und Vorgang:** maßgeblich ist `docs/design.md` (Regeln, Zeichen, Bilder, Umbauschritte). Dieses Dokument beschreibt, was gebaut ist; weicht es von `docs/design.md` ab, gilt `docs/design.md`.
+
 Die Web-App ist aus dem Internet erreichbar (Entscheidung vom 23.12.2026), ohne Tailscale auf dem Handy.
 
 ## Seiten
