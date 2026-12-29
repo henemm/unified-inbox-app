@@ -308,3 +308,32 @@ async def test_seite_wird_am_handy_nie_breiter_als_das_fenster(dienst, monat, pf
             await s.wait_for_selector(".vorschlaege .karte")
         m = await s.evaluate(BREITE)
         assert m["dokument"] <= m["fenster"] and m["koerper"] <= m["fenster"] and not m["zu_breit"], m
+
+
+def _niko(speicher, von, text, faden, zeit, ausgehend=False) -> int:
+    """Eine erfundene Mail von oder an Niko Berger im Beispielmonat."""
+    konto = speicher.db.execute("SELECT id FROM konten WHERE kanal = 'mail' ORDER BY id").fetchone()[0]
+    ich, niko = {"art": "mail", "wert": beispiel.ICH_ARBEIT, "name": beispiel.ICH}, {"art": "mail", "wert": von, "name": "Niko Berger"}
+    return speicher.rohnachricht_aufnehmen(konto, {
+        "kennung": f"<{faden}-{zeit}@berger-design.example>", "unterhaltung": {"kennung": faden, "titel": "Logo", "art": "direkt"}, "zeit": zeit,
+        "von": ich if ausgehend else niko, "an": [niko if ausgehend else ich], "betreff": "Logo", "text": text})["nachricht"]
+
+
+@pytest.mark.parametrize("browser", BROWSER)
+async def test_gleicher_name_einmal_und_ein_beleg_je_unterhaltung_und_tag(dienst, monat, browser):  # #588
+    speicher, _ = monat
+    tag = (date.today() - timedelta(days=3)).isoformat()
+    a = _niko(speicher, "niko@berger-design.example", "Anbei die Entwürfe.", "niko-logo", tag + "T09:12:00+01:00")
+    b1 = _niko(speicher, "niko.berger@mailpost.example", "Hier noch einmal privat.", "niko-privat", tag + "T10:30:00+01:00")
+    b2 = _niko(speicher, "niko.berger@mailpost.example", "Weitergeleitet: Entwürfe", "niko-privat", tag + "T10:41:00+01:00", ausgehend=True)
+    (v,) = [v for v in speicher.vorschlaege(fuer_claude=True) if v["personen"][0]["name"] == "Niko Berger"]
+    speicher.vorschlag_beurteilen(v["id"], "zweifel", "Gleicher Name, aber nichts Hartes.", [a, b1, b2])
+    async with seite(dienst, browser, angemeldet=True, pfad="/#/personen") as s:
+        karte = s.locator(".vorschlaege .karte", has_text="Gleicher Name, aber nichts Hartes.")
+        await karte.wait_for()
+        titel = karte.locator("b").first
+        assert await titel.inner_text() == "Niko Berger"  # nicht „Niko Berger · Niko Berger“
+        assert await titel.locator("a").count() == 1
+        verweise = karte.locator(".belege a.verweis")
+        assert await verweise.count() == 2  # zwei Mails derselben Unterhaltung am selben Tag sind ein Beleg
+        assert len({await x.get_attribute("href") for x in await verweise.all()}) == 2

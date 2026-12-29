@@ -2223,9 +2223,13 @@ function seitePersonen() {
   const fehler = ort();
   let nummer = 0;
 
-  const dedupe = (belege) => [...new Map(belege.map((b) => [b.id, b])).values()];
+  // Ein Verweis je Unterhaltung und Tag (#588): zwei Mails derselben Unterhaltung am selben Tag ergäben zwei gleich lautende Verweise.
+  const dedupe = (belege) => [...new Map(belege.map((b) => [b.unterhaltung + '|' + gelerntTag(b.zeit), b])).values()];
+  // Tragen beide Personen denselben Namen, steht er nur einmal im Titel (#588); die Adressen darunter unterscheiden sie.
+  const paarTitel = (a, b) => el('b', {}, personLink(a, a.name), ...(a.name === b.name ? [] : [' · ', personLink(b, b.name)]));
 
-  function belegVerweise(belege) {
+  function belegVerweise(alle) {
+    const belege = dedupe(alle);
     return belege.length ? el('p', { class: 'belege' }, ...belege.map((b) => el('a', { class: 'verweis', href: '#/unterhaltung/' + b.unterhaltung,
       text: fmt(t('web.beleg.vom'), { art: t(b.kanal === 'mail' ? 'web.beleg.mail' : 'web.beleg.nachricht'), wann: gelerntTag(b.zeit) }) }))) : null;
   }
@@ -2249,7 +2253,7 @@ function seitePersonen() {
   // Zugeklappt: nur eine Zeile. Aufgeklappt je Paar Claudes Begründung und „Doch dieselbe Person“; ein „Nein“ gibt es hier nicht.
   function verschiedenKarte(v) {
     const [a, b] = v.personen;
-    return el('div', { class: 'karte' }, el('b', {}, personLink(a, a.name), ' · ', personLink(b, b.name)),
+    return el('div', { class: 'karte' }, paarTitel(a, b),
       ...[...a.kennungen, ...b.kennungen].map((k) => el('small', { class: 'nebenzeile', text: kennungName(k.art) + ' ' + k.wert })),
       ...(v.urteil_text ? [el('p', { class: 'grund', text: v.urteil_text })] : []), ...[belegVerweise(v.belege_verweise ?? [])].filter(Boolean),
       el('div', { class: 'knoepfe' }, entscheidenKnopf(v, 'annehmen', t('web.personen.doch'), false)));
@@ -2270,10 +2274,10 @@ function seitePersonen() {
       + (g.grund === 'claude' && g.text ? g.text : t('web.personen.grund.' + g.grund)) }));
     // Zweifel: Claudes Begründung und die Belege, auf die sie sich stützt (#389); entschieden wird weiter vom Betreiber.
     const zweifel = v.gruende.find((g) => g.urteil === 'zweifel' && g.urteil_text);
-    const karte = el('div', { class: 'karte' }, el('b', {}, personLink(a, a.name), ' · ', personLink(b, b.name)),
+    const karte = el('div', { class: 'karte' }, paarTitel(a, b),
       ...[...a.kennungen, ...b.kennungen].map((k) => el('small', { class: 'nebenzeile', text: kennungName(k.art) + ' ' + k.wert })), ...warum,
       ...(zweifel ? [el('p', { class: ['grund', 'unsicher'], text: fmt(t('web.personen.unsicher'), { grund: zweifel.urteil_text }) })] : []));
-    const belege = belegVerweise(dedupe(v.gruende.flatMap((g) => g.belege_verweise ?? [])));
+    const belege = belegVerweise(v.gruende.flatMap((g) => g.belege_verweise ?? []));
     if (belege) karte.append(belege);
     karte.append(el('div', { class: 'knoepfe' }, entscheidenKnopf(v, 'annehmen', t('web.personen.ja'), true), entscheidenKnopf(v, 'verwerfen', t('web.personen.nein'), false)));
     return karte;

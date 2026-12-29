@@ -283,3 +283,37 @@ def test_belege_tragen_unterhaltung_kanal_und_zeit_fuer_den_verweis(paar):
     (z,) = s.vorschlaege()
     assert [b["id"] for b in z["belege_verweise"]] == [b1, b2]
     assert all({"unterhaltung", "kanal", "zeit"} <= set(b) for b in z["belege_verweise"])
+
+
+# ---- Begründung ohne Nachrichtennummern (#588) --------------------------------------------------------------------------
+
+@pytest.mark.parametrize("urteil", ["zweifel", "verschieden", "dieselbe"])
+def test_text_mit_nummern_von_belegen_lehnt_der_dienst_ab(paar, urteil):
+    """Die Belege stehen als eigene Liste an der Karte; im Satz wären ihre Nummern für den Betreiber nur Rauschen."""
+    s, _, v, (b1, b2) = paar
+    for text in (f"In {b1} und {b2} geht es um dieselbe Statik.", f"Siehe Nachricht #{b2}.", f"Belege: {b1},{b2}"):
+        with fehler("beurteilung_nummer"):
+            beurteilen(s, v, urteil, text, [b1, b2])
+    unveraendert(s, v)
+
+
+def test_auch_nummern_eigener_mails_aus_ihren_unterhaltungen_zaehlen(paar):
+    """Wie im Bildschirmfoto des Betreibers: „in 5092 und 4770 leitest du Mails weiter“ nennt eigene Mails, keine Belege."""
+    s, konten, v, (b1, _) = paar
+    faden = s.db.execute("SELECT u.quelle_kennung FROM nachrichten n JOIN unterhaltungen u ON u.id = n.unterhaltung_id WHERE n.id = ?", (b1,)).fetchone()[0]
+    eigene = mail(s, konten["mail"], BUERO, "Weitergeleitet: Statik", faden=faden, name="Svenja Thal", ausgehend=True)["nachricht"]
+    with fehler("beurteilung_nummer"):
+        beurteilen(s, v, "zweifel", f"In {eigene} leitest du die Statik weiter.")
+    unveraendert(s, v)
+
+
+def test_andere_zahlen_bleiben_erlaubt(paar):
+    s, _, v, (b1, b2) = paar
+    groesste = s.db.execute("SELECT MAX(id) FROM nachrichten").fetchone()[0]
+    text = f"Beide nennen das Projekt {groesste + 1000} und den 10. Dezember; drei Entwürfe."
+    assert beurteilen(s, v, "zweifel", text, [b1, b2])["urteil"] == "zweifel"
+
+
+def test_anweisung_verbietet_nummern_im_text():
+    from inbox.eingang import ANWEISUNG_BEURTEILEN
+    assert "keine Nummern" in ANWEISUNG_BEURTEILEN

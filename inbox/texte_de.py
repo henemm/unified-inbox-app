@@ -97,6 +97,7 @@ TEXTE = {
     "fehler.beleg_unbekannt": "Einen der genannten Belege gibt es nicht.",
     "fehler.vorschlag_entschieden": "Über diesen Vorschlag ist schon entschieden.",
     "fehler.beurteilung_name": "Zwei Personen mit verschiedenen Namen beurteilt Claude nicht; das bleibt ein Vorschlag für den Betreiber.",
+    "fehler.beurteilung_nummer": "Die Begründung nennt Nachrichtennummern; die Belege stehen schon als Verweise an der Karte. Bitte ohne Nummern.",
     "fehler.beurteilung_gesperrt": "Dieses Paar beurteilt Claude nicht: Es betrifft eigene Adressen oder Nummern, oder der Betreiber hat es schon verworfen oder getrennt.",
     "fehler.beurteilung_beleg": "Für „dieselbe“ braucht es Belege von beiden Personen: mindestens eine Nachricht, die jede der beiden selbst geschrieben hat.",
     "fehler.herkunft_entschieden": "Über diese Herkunft ist schon entschieden.",
