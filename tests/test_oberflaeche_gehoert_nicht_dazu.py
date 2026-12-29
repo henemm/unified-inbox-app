@@ -79,7 +79,8 @@ async def test_gehoert_nicht_dazu_vom_eintrag_aus_und_danach_ueberall_weg(dienst
         await karte.scroll_into_view_if_needed()
         await _bild(s, "2-vorgang-gehoert-nicht-dazu.png", browser)
         await karte.get_by_role("button", name=t("web.vorgaenge.gehoert_nicht_dazu")).click()
-        await s.wait_for_function("(id) => !document.querySelector(`[data-abschnitt=zeitleiste] [data-id=\"${id}\"]`)", arg=str(gruss))
+        await s.wait_for_function("(id) => !document.querySelector(`[data-abschnitt=zeitleiste] [data-id=\"${id}\"]`)", arg=str(gruss),
+                                  timeout=15000)   # nach der Linie mit „Rückgängig“ (#616)
         assert GRUSS not in await s.locator(".detail").inner_text()
 
         await s.goto(s.url.split("#")[0] + "#/eingang")             # zurück in die Inbox: der Eintrag nennt den Vorgang nicht mehr
