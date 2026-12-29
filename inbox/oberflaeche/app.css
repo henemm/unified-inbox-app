@@ -960,7 +960,13 @@ ul.eingang .spaeter-fuss button.knapp { margin: 4px 0 0; border-radius: 99px; }
 .kopfzeile { font-size: 15px; }
 .schloss::before { content: "\1F512\FE0E"; margin-right: 4px; }
 .entwurf-text { margin: 10px 0; white-space: pre-wrap; }
-.annahme { padding: 6px 10px; font-size: 14px; color: var(--warn-ink); background: var(--warn-bg); border: 1px solid var(--warn-rand); border-radius: 10px; }
+/* Kasten „Stimmt das?“ über dem Entwurfstext (#628): jeder Punkt ist selbst der Knopf zum Bearbeiten an seiner Stelle. */
+.pruefen { margin: 10px 0; padding: 8px 10px; font-size: 14px; color: var(--warn-ink); background: var(--warn-bg); border: 1px solid var(--warn-rand); border-radius: 12px; }
+.pruefen ul { margin: 6px 0 0; padding: 0; list-style: none; }
+.pruefen li + li { margin-top: 6px; }
+.pruefpunkt { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; min-height: 44px; padding: 7px 10px; font: inherit; text-align: left; color: inherit; background: var(--sf); border: 1px solid var(--warn-rand); border-radius: 10px; cursor: pointer; }
+.pruefpunkt .pfeil { flex: none; font-size: 18px; font-weight: 600; }
+.pruefpunkt:focus-visible { outline: 2px solid var(--ac); outline-offset: 2px; }
 .stil-hinweis, .veraltet { font-size: 14px; color: var(--mu); }
 .entwurf textarea, .eigene-antwort textarea { display: block; width: 100%; margin: 8px 0; padding: 10px 12px; font: inherit; font-size: 16px; color: var(--ink); background: var(--sf); border: 1px solid var(--mu); border-radius: 12px; }
 .schutzkarte { margin: 10px 0; padding: 10px 12px; color: #6B3A06; background: #FBEFD9; border-radius: 12px; }
