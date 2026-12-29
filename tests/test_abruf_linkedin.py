@@ -645,7 +645,7 @@ async def test_ac6_nur_get_und_nur_der_bestand(li, server, speicher, konto):
     gelesen = {}
     for a in (a for a in server.aufrufe if a["pfad"].endswith("memberSnapshotData")):
         gelesen.setdefault(a["angaben"]["domain"], []).append(int(a["angaben"].get("start", 0)))
-    assert set(gelesen) == {"PROFILE", "CONNECTIONS", "INBOX"}
+    assert set(gelesen) == {"PROFILE", "CONNECTIONS", "INBOX", "INVITATIONS"}
     assert gelesen["CONNECTIONS"] == [0, 1, 2, 3] and gelesen["INBOX"] == [0, 1, 2, 3]
 
 

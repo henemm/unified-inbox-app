@@ -1,7 +1,7 @@
 """Abruf der eigenen LinkedIn-Daten über die amtliche Schnittstelle. Er liest nur.
 
 Es gibt nur GET, immer an `ADRESSE`; Weiterleitungen werden nicht befolgt, damit der Schlüssel nirgendwo anders hingeht.
-Jeder Durchgang liest den ganzen Bestand; „nicht doppelt“ macht allein die Kennung der Nachricht. Dazu kommen die Änderungen der
+Jeder Durchgang liest den ganzen Bestand; „nicht doppelt“ macht allein die Kennung der Nachricht. Dazu kommen die Einladungen (Richtung, Tag, Notiz; #687) und die Änderungen der
 letzten 28 Tage (nur neue Textnachrichten in direkten Unterhaltungen): Sie erscheinen dort Stunden bis Tage vor dem Bestand
 (#11) und tragen dieselbe Kennung wie später im Bestand. Zustand, Pausen und
 Protokoll kommen aus `abruf_mail.lauf` und `schleife` (dort `abruf=abrufen`).
@@ -161,6 +161,28 @@ def _kontakte(zeilen: list[dict]) -> dict[str, tuple[str, str]]:
     return ergebnis
 
 
+_SENDEZEIT = ("%m/%d/%y, %I:%M %p", "%m/%d/%Y, %I:%M %p", "%Y-%m-%d %H:%M:%S UTC", "%Y-%m-%d %H:%M:%S", "%Y-%m-%dT%H:%M:%S.%fZ",
+              "%Y-%m-%dT%H:%M:%SZ", "%Y-%m-%d", "%d %b %Y")  # die Schnittstelle dokumentiert das Format nicht (#687)
+
+
+def _tag(text: str) -> str:
+    """Der Tag (JJJJ-MM-TT) aus dem Sendezeitpunkt einer Einladung; leer, wenn das Format unbekannt ist."""
+    zeit = next(filter(None, (_zeit(text, form) for form in _SENDEZEIT)), None)
+    return zeit.date().isoformat() if zeit else ""
+
+
+def _einladungen(zeilen: list[dict]) -> dict[str, tuple[str, str, str]]:
+    """Gegenüber (Profil) -> (Richtung `ich`/`person`, Tag, Notiz). Nur Einträge mit klarer Richtung und Profil des Gegenübers;
+    kommt ein Profil mehrfach vor, gilt die älteste (ohne Tag zuletzt)."""
+    ergebnis = {}
+    for z in sorted(zeilen, key=lambda z: _tag(_wert(z, "sent at")) or "9"):
+        richtung = {"outgoing": "ich", "incoming": "person"}.get(_wert(z, "direction").casefold())
+        profil = _profil(_wert(z, "inviteeprofileurl" if richtung == "ich" else "inviterprofileurl")) if richtung else ""
+        if profil:
+            ergebnis.setdefault(profil, (richtung, _tag(_wert(z, "sent at")), _wert(z, "message")[:2000]))
+    return ergebnis
+
+
 def _eigenes_profil(zeilen: list[dict], ich: str) -> str:
     """Die Absender-Adresse mit meinem Namen, die in den meisten Unterhaltungen vorkommt; bei Gleichstand keine."""
     vorkommen = {(z["profil"], z["faden"]) for z in zeilen if ich and z["profil"] and z["name"].casefold() == ich.casefold()}
@@ -265,11 +287,23 @@ async def _ereignisse_holen(token: str, jetzt: datetime) -> dict:
         return {}
 
 
+async def _einladungen_merken(speicher: Speicher, konto_id: int, token: str) -> None:
+    """Wer eine Verbindung angefragt hat (#687). LinkedIn hält Einladungen nur rund sechs Monate; was einmal gemerkt ist, bleibt.
+    Fällt dieser Bereich aus, läuft der Rest weiter: Falsches wird nie gespeichert."""
+    try:
+        speicher.linkedin_einladungen_aufnehmen(konto_id, _einladungen(await asyncio.to_thread(bestand, token, "INVITATIONS")))
+    except abruf_mail.Gestoert as f:
+        if f.grund in ("schluessel", "pause"):
+            raise
+        abruf_mail._LOG.warning("Abruf %s: Einladungen übergangen (%s)", KANAL, f.grund)
+
+
 async def abrufen(speicher: Speicher, konto_id: int, zugang: Zugang, rueckblick: int = 24, jetzt: datetime | None = None) -> dict:
     """Ein Durchgang. Gespeichert wird erst, wenn ein Bereich ganz gelesen ist: Ob es eine Gruppe ist, zeigt erst das Ganze."""
     seit = _zeit(abruf_mail.seit_datum(jetzt or datetime.now(timezone.utc), rueckblick), "%d-%b-%Y")
     kontakte = _kontakte(await asyncio.to_thread(bestand, zugang.token, "CONNECTIONS"))
     speicher.linkedin_kontakte_aufnehmen(konto_id, kontakte)
+    await _einladungen_merken(speicher, konto_id, zugang.token)
     ich = next(filter(None, map(_name, await asyncio.to_thread(bestand, zugang.token, "PROFILE"))), "")
     zeilen = await asyncio.to_thread(bestand, zugang.token, "INBOX")
     ereignisse = await _ereignisse_holen(zugang.token, jetzt or datetime.now(timezone.utc))

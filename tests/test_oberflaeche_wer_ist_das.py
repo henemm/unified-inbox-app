@@ -313,3 +313,22 @@ async def test_bereich_barrierefrei_hell_und_dunkel(dienst, speicher, browser, f
             assert not await s.evaluate("() => document.documentElement.scrollWidth > document.documentElement.clientWidth")
             ergebnis = await axe_modul.Axe().run(s)
             assert not [(v["id"], v["help"]) for v in ergebnis.response["violations"]], (browser, farben, groesse)
+
+
+# ---- #687: wer die Verbindung angefragt hat ----------------------------------------------------------------------------
+
+@pytest.mark.parametrize("browser", BROWSER[:1])
+async def test_anfrage_steht_an_der_person_und_die_notiz_unter_woher(dienst, erika, browser):  # #687
+    speicher, pid = erika
+    konto = next(k["id"] for k in speicher.konten() if k["kanal"] == "linkedin")
+    speicher.linkedin_einladungen_aufnehmen(konto, {ERIKA_PROFIL: ("person", "2024-04-28", "Wir kennen uns vom Holzbau-Treffen.")})
+    async with seite(dienst, browser, HANDY, angemeldet=True, pfad=f"/#/personen/{pid}") as s:
+        await oeffnen(s)
+        karte = wer(s).locator(".wer-treffer")
+        assert texte.text("de", "web.person.wer.anfrage_person_am", name=ERIKA, datum="28. Apr. 2024") in await karte.inner_text()
+        assert await s.locator('[data-abschnitt="woher"] [data-linkedin-notiz]').count() == 0  # erst nach „Passt“
+        await karte.get_by_role("button", name=t("web.person.wer.passt")).click()
+        notiz = s.locator('[data-abschnitt="woher"] [data-linkedin-notiz]')
+        await notiz.wait_for()
+        assert await notiz.inner_text() == texte.text("de", "web.person.woher_linkedin_notiz_person", name=ERIKA) + " „Wir kennen uns vom Holzbau-Treffen.“"
+        assert texte.text("de", "web.person.wer.verbunden", monat=MONAT) in await wer(s).locator(".wer-treffer").inner_text()
