@@ -2760,8 +2760,10 @@ function fokusSetzen(ziel) {
   ziel.focus();
 }
 
-function stimmtNicht(e, zeile, fehler, nachher) {
-  const b = el('button', { type: 'button', class: 'knapp', text: t('web.eintrag.stimmt_nicht') });
+// `rueck` ({ laden, text }, Seite der Person, #638): der Knopf liegt als Menüpunkt hinter ⋯, nennt die Folge im Text und danach
+// kommt ein Hinweis mit „Rückgängig“, der den Eintrag unverändert wieder gelten lässt.
+function stimmtNicht(e, zeile, fehler, nachher, rueck) {
+  const b = el('button', { type: 'button', ...(rueck ? {} : { class: 'knapp' }), text: rueck ? rueck.text : t('web.eintrag.stimmt_nicht') });
   b.addEventListener('click', async () => {
     b.disabled = true;
     try {
@@ -2772,6 +2774,7 @@ function stimmtNicht(e, zeile, fehler, nachher) {
       zeile.remove();
       const rueckfall = nachher?.();
       fokusSetzen(naechster?.querySelector('button') ?? rueckfall ?? kopf);
+      if (rueck) rueckgaengigZeigen(t('web.eintrag.entfernt'), () => senden(`/api/einordnungen/${e.id}/wiederherstellen`, {}), rueck.laden);
     } catch (f) {
       fehler.fehler(f.meldung || t('web.fehler'));
       b.disabled = false;
@@ -2780,8 +2783,18 @@ function stimmtNicht(e, zeile, fehler, nachher) {
   return b;
 }
 
+// Die leise Fußzeile eines Eintrags von Claude auf der Seite der Person (#638, wie im Vorgang): „✦ Claude · Zeit“, „N Belege“ (öffnet das
+// Blatt „Worauf sich … stützt“) und ⋯ mit dem, was `extra` mitbringt, und „Stimmt nicht · <Folge>“.
+function claudeFuss(e, art, zeile, fehler, nachher, laden, extra = []) {
+  const n = e.beleg_verweise?.length ?? 0;
+  const beleg = n ? el('button', { type: 'button', class: 'stand-belege', text: n === 1 ? t('web.vorgaenge.belege_eins') : fmt(t('web.vorgaenge.belege_viele'), { n }) }) : null;
+  beleg?.addEventListener('click', () => belegeBlatt({ wer: 'claude', am: e.am, beleg_verweise: e.beleg_verweise }, beleg));
+  return el('p', { class: ['stand-fuss', 'punkt-fuss'] }, el('span', { class: 'leise', text: `✦ Claude · ${nachrichtZeit(e.am)}` }), ...(beleg ? [beleg] : []),
+    mehrMenue(t('web.person.eintrag_mehr'), [...extra, stimmtNicht(e, zeile, fehler, nachher, { laden, text: t('web.eintrag.stimmt_nicht_folge.' + art) })]));
+}
+
 // Abschnitt „Zusagen“ (Person und Unterhaltung): offene zuerst, abgehakte durchgestrichen darunter.
-function zusagenAbschnitt(zusagen, fehler, springen) {
+function zusagenAbschnitt(zusagen, fehler, springen, laden) {
   if (!zusagen.length) return [];
   const liste = el('ul', { class: 'zusagen' });
   const abschnitt = el('section', { 'data-abschnitt': 'zusagen' }, el('h2', { text: t('web.eintrag.zusagen') }), liste);
@@ -2793,11 +2806,12 @@ function zusagenAbschnitt(zusagen, fehler, springen) {
     const li = el('li', { class: ['einordnung', 'zusage', ...(z.erledigt ? ['erledigt'] : [])], 'data-eintrag': String(z.id), 'aria-label': mitClaude(z.text) },
       el('p', {}, el('b', { text: t('web.eintrag.' + z.wert) }), ' ', el('span', { class: 'text', text: z.text }),
         ...(z.bis ? [' ', el('span', { class: 'leise', text: fmt(t('web.eintrag.bis'), { tag: tag(z.bis) }) })] : [])),
-      belegVerweise(z, springen));
-    li.append(el('div', {}, umschalten, stimmtNicht(z, li, fehler, () => {
+      ...(laden ? [] : [belegVerweise(z, springen)]));
+    const entfernt = () => {
       zusagen.splice(zusagen.indexOf(z), 1);
       if (!zusagen.length) abschnitt.remove();  // nur wenn es welche gibt
-    })), meldung);
+    };
+    li.append(...(laden ? [el('div', {}, umschalten), claudeFuss(z, 'zusage', li, fehler, entfernt, laden)] : [el('div', {}, umschalten, stimmtNicht(z, li, fehler, entfernt))]), meldung);
     umschalten.addEventListener('click', async () => {
       umschalten.disabled = true;
       try {
@@ -2848,10 +2862,18 @@ function woherAnzeige(p, bearbeiten, verwerfen) {
     return [el('div', { class: 'eigen' }, el('p', { text: w.text }), el('p', { class: ['klein', 'leise'], text: t('web.person.woher_von_dir') })),
       woherKnopf(t('web.person.woher_aendern'), bearbeiten)];
   }
+  // #638: wie im Vorgang eine leise Fußzeile; „Ändern“ und „Stimmt nicht · …“ liegen hinter ⋯.
+  const punkt = (text, tun) => {
+    const k = el('button', { type: 'button', text });
+    k.addEventListener('click', tun);
+    return k;
+  };
+  const n = w.beleg_verweise?.length ?? 0;
+  const beleg = n ? el('button', { type: 'button', class: 'stand-belege', text: n === 1 ? t('web.vorgaenge.belege_eins') : fmt(t('web.vorgaenge.belege_viele'), { n }) }) : null;
+  beleg?.addEventListener('click', () => belegeBlatt({ wer: 'claude', am: w.am, beleg_verweise: w.beleg_verweise }, beleg));
   return [el('div', { class: 'einordnung' }, el('p', { text: w.text }),
-    el('p', { class: ['zeile', 'klein'] }, el('span', { class: 'zeichen', text: t('web.person.von_claude') }),
-      ...w.belege.map((b) => el('a', { href: '#/unterhaltung/' + b.unterhaltung, text: fmt(t('web.person.woher_beleg'), { datum: tagKurz(b.zeit) }) }))),
-    woherKnopf(t('web.person.woher_stimmt_nicht'), verwerfen), woherKnopf(t('web.person.woher_aendern'), bearbeiten))];
+    el('p', { class: ['stand-fuss', 'punkt-fuss'] }, el('span', { class: 'leise', text: `✦ Claude · ${nachrichtZeit(w.am)}` }), ...(beleg ? [beleg] : []),
+      mehrMenue(t('web.person.eintrag_mehr'), [punkt(t('web.person.woher_aendern'), bearbeiten), punkt(t('web.eintrag.stimmt_nicht_folge.woher'), verwerfen)])))];
 }
 
 function personWoher(p, laden) {
@@ -2868,7 +2890,10 @@ function personWoher(p, laden) {
       b.disabled = false;
     }
   };
-  const verwerfen = (ev) => tun(ev.currentTarget, () => senden(`/api/einordnungen/${p.woher.id}/verwerfen`, {}));
+  const verwerfen = (ev) => tun(ev.currentTarget, async () => {
+    await senden(`/api/einordnungen/${p.woher.id}/verwerfen`, {});
+    rueckgaengigZeigen(t('web.eintrag.entfernt'), () => senden(`/api/einordnungen/${p.woher.id}/wiederherstellen`, {}), laden);
+  });
   const anzeigen = () => inhalt.replaceChildren(...woherAnzeige(p, bearbeiten, verwerfen));
   function bearbeiten() {
     const feld = el('textarea', { id: 'woher-text', rows: '3', 'aria-label': t('web.person.woher') });
@@ -2895,23 +2920,23 @@ function personEinordnungen(p, fehler, laden) {
       ...(p.merkmale.length ? [el('p', { class: 'merkmale' }, ...p.merkmale.map((m) => el('span', { class: 'marke', text: m })))] : []),
       ...(merkmale.length ? [ul] : []));
     ul.append(...merkmale.map((m) => {
-      const li = el('li', { 'data-eintrag': String(m.id), 'aria-label': mitClaude(m.wert) }, el('span', { class: 'marke', text: m.wert }), ' ', belegVerweise(m));
-      li.append(stimmtNicht(m, li, fehler, () => {
+      const li = el('li', { 'data-eintrag': String(m.id), 'aria-label': mitClaude(m.wert) }, el('span', { class: 'marke', text: m.wert }));
+      li.append(claudeFuss(m, 'merkmal', li, fehler, () => {
         if (ul.children.length) return undefined;
         ul.remove();
         if (p.merkmale.length) return kopf;
         abschnitt.remove();
         return undefined;
-      }));
+      }, laden));
       return li;
     }));
     unten.push(abschnitt);
   }
   for (const z of p.zusammenfassungen ?? []) {
     const k = el('article', { class: 'einordnung', 'data-eintrag': String(z.id), 'aria-label': mitClaude(t('web.person.zusammenfassung')) },
-      el('p', { class: 'klein' }, el('b', { text: t('web.person.zusammenfassung') })), el('p', { text: z.text }), belegVerweise(z));
+      el('p', { class: 'klein' }, el('b', { text: t('web.person.zusammenfassung') })), el('p', { text: z.text }));
     const abschnitt = el('section', { 'data-abschnitt': 'zusammenfassung', 'aria-label': t('web.person.zusammenfassung') }, k);
-    k.append(stimmtNicht(z, k, fehler, () => { abschnitt.remove(); }));
+    k.append(claudeFuss(z, 'zusammenfassung', k, fehler, () => { abschnitt.remove(); }, laden));
     oben.push(abschnitt);
   }
   return { oben, unten };
@@ -2932,12 +2957,12 @@ function personNotiz(id, p, fehler, laden) {
   abschnitt.append(bearbeiten, editor);
   for (const n of claude) {
     const k = el('article', { class: 'einordnung', 'data-eintrag': String(n.id), 'aria-label': mitClaude(t('web.eintrag.notiz')) },
-      el('p', { text: n.text }), belegVerweise(n));
-    k.append(stimmtNicht(n, k, fehler, () => {
+      el('p', { text: n.text }));
+    k.append(claudeFuss(n, 'notiz', k, fehler, () => {
       // Ohne eigene und ohne Notiz von Claude zeigt der Abschnitt nur „Notiz bearbeiten“.
       if (!p.notiz && !abschnitt.querySelector('[data-eintrag]')) hinweis.remove();
       return kopf;
-    }));
+    }, laden));
     abschnitt.append(k);
   }
   if (p.notiz || claude.length) abschnitt.append(hinweis);
@@ -3151,7 +3176,7 @@ function akteKontakt(z) {
 
 // „Stimmt nicht“, „Ändern“, Vorschlag von Claude und frühere Fassungen (#336): Claude überschreibt die Fassung des Betreibers nie.
 // `imMenue` (Vorgang, #571): „Ändern“ und „Stimmt nicht“ stehen nicht als Knöpfe im Text, sondern kommen als Handgriffe zurück (`aendern`, `zuruecknehmen`).
-function akteEingriffe(basis, a, links, verweise, laden, darstellen = (x) => akteText(x.text, verweise), imMenue = false) {
+function akteEingriffe(basis, a, links, verweise, laden, darstellen = (x) => akteText(x.text, verweise), imMenue = false, rueckgaengig = false) {
   const fehler = ort();
   const tun = async (b, ablauf) => {
     b.disabled = true;
@@ -3170,7 +3195,12 @@ function akteEingriffe(basis, a, links, verweise, laden, darstellen = (x) => akt
     return b;
   };
   const text = [...(a.wer === 'ich' ? [el('span', { class: 'marke', text: t('web.akte.deine_fassung') })] : []), ...darstellen(a)];
-  const zuruecknehmen = (b) => tun(b, () => senden(`${basis}/akte/zurueck`, { fassung: a.fassung }));
+  const zuruecknehmen = (b) => tun(b, async () => {
+    await senden(`${basis}/akte/zurueck`, { fassung: a.fassung });
+    // #638: der Hinweis nennt die Fassung, auf die es zurückging; „Rückgängig“ lässt den abgelehnten Text wieder gelten.
+    if (rueckgaengig) rueckgaengigZeigen(fmt(t('web.akte.zurueckgenommen'), { n: Math.max(...a.fassungen.map((f) => f.fassung)) }),
+      () => senden(`${basis}/akte/zurueck/aufheben`, { fassung: a.fassung + 1 }), laden);
+  });
   const normal = () => imMenue ? [...text, fehler] : [...text, el('p', { class: 'akte-knoepfe' },
     ...(a.zurueck_moeglich ? [knopf('web.akte.stimmt_nicht', [], zuruecknehmen)] : []),
     knopf('web.akte.aendern', ['voll'], () => bearbeiten())), fehler];
@@ -3203,16 +3233,18 @@ function personAkte(d, id, laden) {
   const a = d.akte;
   if (!a && !d.auszuege.length && !d.vorgaenge.length) return [];
   const verweise = new Map((a?.beleg_verweise ?? []).map((v) => [v.nachricht, v]));
-  const links = el('div', { class: ['karte', 'akte-karte', 'akte-text'] }, ...(a ? akteText(a.text, verweise) : []));
-  const eingriffe = a ? akteEingriffe('/api/personen/' + id, a, links, verweise, laden) : {};
+  const inhalt = el('div', { class: 'akte-inhalt' });
+  const links = el('div', { class: ['karte', 'akte-karte', 'akte-text'] }, inhalt);
+  // #638: keine einzelnen Beleg-Links im Text und im Fuß, sondern „N Belege“ und ⋯ (wie im Vorgang).
+  const eingriffe = a ? akteEingriffe('/api/personen/' + id, a, inhalt, verweise, laden, (x) => akteText(x.text.replace(/\s*\[#?\d+\]/g, ''), new Map()), true, true) : {};
+  if (a) links.append(standFuss(a, eingriffe));
   if (d.vorgaenge.length) {
     links.append(el('h3', { class: 'akte-kopf', text: t('web.akte.vorgaenge') }),
       el('p', { class: 'merkmale' }, ...d.vorgaenge.map((v) => el('span', { class: ['marke', 'vorgang'], text: v.name }))));
   }
   const rechts = el('div', { class: ['karte', 'akte-karte'] }, el('h3', { class: 'akte-kopf' }, el('span', { 'aria-hidden': 'true', text: '✦ ' }), t('web.akte.letzte')),
     el('ul', { class: 'akte-kontakte' }, ...d.auszuege.slice(0, 5).map(akteKontakt)));
-  const fuss = el('p', { class: ['klein', 'leise', 'akte-fuss'] }, '✦ ' + t('web.akte.pflege'),
-    ...(a ? [' · ', ...a.beleg_verweise.flatMap((v) => [akteVerweis(v), ' '])] : []));
+  const fuss = el('p', { class: ['klein', 'leise', 'akte-fuss'] }, '✦ ' + t('web.akte.pflege'));
   return [el('section', { class: 'akte', 'data-abschnitt': 'akte' }, el('div', { class: 'akte-raster' },
     el('div', { class: 'akte-spalte' }, links, ...(eingriffe.vorschlag ? [eingriffe.vorschlag] : [])),
     el('div', { class: 'akte-spalte' }, rechts, ...(eingriffe.fassungen ? [eingriffe.fassungen] : []))), fuss)];
@@ -3320,7 +3352,7 @@ function seitePerson(id) {
       const einordnungen = personEinordnungen(p, fehler, laden);
       const teile = [...(p.nicht_fuer_claude ? [] : [personHinweis(id, p, laden)]), ...einordnungen.oben, ...(akte ? personAkte(akte, id, laden) : []),
         personUnterhaltungen(id, p, zuletzt), ...personTermine(kommende, vergangene), personWer(id, p, vorschlag, laden), ...einordnungen.unten,
-        ...personStil(id, p, stil, laden, stilZustand), personNotiz(id, p, fehler, laden), ...zusagenAbschnitt((p.eintraege ?? []).filter((e) => e.art === 'zusage'), fehler)];
+        ...personStil(id, p, stil, laden, stilZustand), personNotiz(id, p, fehler, laden), ...zusagenAbschnitt((p.eintraege ?? []).filter((e) => e.art === 'zusage'), fehler, undefined, laden)];
       const offen = [...wartet.unterhaltungen.map((u) => [u, t('web.eingang.zeichen')]), ...ich.unterhaltungen.map((u) => [u, t('web.person.ich_warte')])];
       if (offen.length) {
         teile.push(el('h2', { text: t('web.person.offen') }),
@@ -5318,7 +5350,7 @@ function vorgangDetail(v, menue, trennen, neuLaden = () => {}) {
   if (v.akte) {
     const inhalt = el('div', { class: 'akte-inhalt' });
     eingriffe = akteEingriffe('/api/vorgaenge/' + v.id, v.akte, inhalt, new Map(v.akte.beleg_verweise.map((x) => [x.nachricht, x])), neuLaden,
-      (x) => akteZeilen(x.text, []), true);
+      (x) => akteZeilen(x.text, []), true, true);
     stand.append(el('h2', { text: t('web.vorgaenge.stand_heute') }), inhalt, standFuss(v.akte, eingriffe));
   } else stand.append(el('p', { class: 'leise', text: t('web.vorgaenge.keine_akte') }));
   return [el('div', { class: 'vorgang-kopf' }, el('h1', { tabindex: '-1', text: v.name }), menue),
