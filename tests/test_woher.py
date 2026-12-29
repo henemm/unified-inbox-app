@@ -83,7 +83,7 @@ def test_ac2_ohne_nachricht_bleibt_erster_leer_auch_mit_termin(welt):
     s.termin_aufnehmen(kalender, {"kennung": "hoffest-1", "titel": "Hoffest", "beginn": "2026-02-20T15:00:00+01:00",
                                   "teilnehmer": [ICH, {"art": "mail", "wert": "lea.kern@hafen.example"}]})
     woher = s.person(lea)["woher"]
-    assert woher == {"erster": None, "text": None, "herkunft": None, "id": None, "belege": []}
+    assert woher == {"erster": None, "text": None, "herkunft": None, "id": None, "belege": [], "beleg_verweise": []}  # #638: Verweise für das Blatt
 
 
 # ---- Claude schreibt (AC-3 bis AC-5) ----------------------------------------------------------------------------------

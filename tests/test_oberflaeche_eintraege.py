@@ -381,7 +381,8 @@ async def test_zusagen_voll_erscheint_als_meldung_an_der_zeile(dienst, welt, bro
 
 def test_texte_stehen_in_beiden_katalogen():  # AC-7
     erwartet = {"von_claude", "von_dir", "stimmt_nicht", "notiz", "notiz_bearbeiten", "nachricht", "hinweis", "zusagen",
-                "von_mir", "an_mich", "bis", "erledigt", "wieder_oeffnen", "speichern", "abbrechen"}
+                "von_mir", "an_mich", "bis", "erledigt", "wieder_oeffnen", "speichern", "abbrechen",
+                "entfernt", *("stimmt_nicht_folge." + a for a in ("woher", "zusammenfassung", "merkmal", "zusage", "notiz"))}  # #638
     de = {k for k in texte.KATALOGE["de"] if k.startswith("web.eintrag.")}
     en = {k for k in texte.KATALOGE["en"] if k.startswith("web.eintrag.")}
     assert de == en == {"web.eintrag." + k for k in erwartet}
