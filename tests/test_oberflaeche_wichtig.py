@@ -19,7 +19,6 @@ NEUE_TEXTE = {
     "web.handgriff.nicht_mehr_wichtig": ("Nicht mehr wichtig", "No longer important"),
     "web.handgriff.hinweis_wichtig": ("Wichtig · {name} steht künftig oben", "Important · {name} stays at the top"),
     "web.handgriff.taste_w": ("W – Wichtig", "W – Important"),
-    "web.eingang.marke_wichtig": ("wichtig", "important"),
 }
 LISTEN = ".bereiche > ul.eingang"
 WARTET = LISTEN + ":nth-of-type(1)"  # der erste Bereich der Übersicht: „Wartet auf dich“
