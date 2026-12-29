@@ -35,6 +35,8 @@ h1{font-size:24px;margin-bottom:4px}
 .leer{border:1px dashed #b9c2bc;border-radius:14px;padding:12px;font-size:14px;color:#4C5752;background:#fff}
 .notiz{font-size:13px;color:#4C5752;margin-top:8px}
 .notiz li{margin-left:16px}
+.beleg{display:inline-block;border:1px solid #b9c2bc;border-radius:12px;padding:6px 12px;font-weight:600;font-size:14px;color:#1F6F5B;background:#fff;margin-top:12px}
+body.einzel{width:440px}body.einzel .reihe{grid-template-columns:390px}body.einzel .lead,body.einzel h1{display:none}body.einzel .reihe h2{margin-bottom:0}body.einzel .weg{display:none}
 </style></head><body>
 <h1>Antwort-Entwurf von Claude: Heute, A und B</h1>
 <p class="lead">Erfundene Daten (Anna Beispiel, Robin, Konto „Mail privat“). Handy, hell. Auf dem Rechner steht dieselbe Karte rechts in der Unterhaltung, die Bestätigung als Fenster in der Mitte.</p>
@@ -55,9 +57,10 @@ Robin</div>
 <li>Anna fragt, welcher Raum betroffen ist – im Entwurf fehlt die Antwort.</li>
 <li>Anna rät, den Regler selbst zurückzusetzen – dazu sagt der Entwurf nichts.</li>
 <li>Annas Firma ist bis 3.1. in Betriebsferien – lieber ab 4.1. senden.</li></ul></div>
+<span class="beleg">1 Nachricht</span>
 <div class="knoepfe"><div class="k p voll">Senden …</div><div class="k">Bearbeiten</div><div class="k">Verwerfen</div></div>
 </div>
-<ul class="notiz"><li>höchstens drei Punkte, nur Inhalt</li><li>Pannen („Ausgabe gekürzt“, „Stilprofil fehlt“) kommen nicht mehr vor</li><li>Stilzeile entfällt</li></ul></div></div>
+<ul class="notiz"><li>höchstens drei Punkte, nur Inhalt</li><li>„1 Nachricht“ zeigt, worauf der Entwurf beruht</li><li>Pannen („Ausgabe gekürzt“, „Stilprofil fehlt“) kommen nicht mehr vor</li><li>Stilzeile entfällt</li></ul></div></div>
 <div class="spalte"><h3><b>B</b> · Hinweise eingeklappt</h3><div class="tel"><div class="karte">
 <div class="kopf">✦ Entwurf von Claude – noch nicht gesendet</div>
 <div class="zeile"><b>An</b>Anna Beispiel</div>
@@ -69,6 +72,7 @@ ich wollte kurz wegen des Thermostats im Bad nachhaken. Können wir das nach eur
 Schönen Gruß
 Robin</div>
 <div class="zu"><span>⚠ 3 Punkte vor dem Senden prüfen</span><span>▸</span></div>
+<span class="beleg">1 Nachricht</span>
 <div class="knoepfe"><div class="k p voll">Senden …</div><div class="k">Bearbeiten</div><div class="k">Verwerfen</div></div>
 </div>
 <ul class="notiz"><li>dieselben drei Punkte, erst nach Tipp sichtbar</li><li>Karte bleibt kurz, Hinweise leichter übersehen</li></ul></div></div>
@@ -135,4 +139,6 @@ Robin</div>
 <div class="toast"><span>Entwurf verworfen</span><b>Rückgängig</b></div>
 <ul class="notiz"><li>Feld steht immer unter der Unterhaltung</li><li>Anrede und Gruß wie im Entwurf (Du-Form)</li></ul></div></div>
 </div>
+<script>/* #1, #2, #3 zeigt nur eine Spalte (Heute, A, B) */
+const n=parseInt(location.hash.slice(1));if(n){document.body.classList.add('einzel');document.querySelectorAll('.reihe').forEach(r=>r.querySelectorAll('.spalte').forEach((sp,i)=>{if(i!==n-1)sp.classList.add('weg')}))}</script>
 </body></html>
