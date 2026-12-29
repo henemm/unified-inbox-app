@@ -301,7 +301,6 @@ ul.eingang > li.wichtig > a.zeile { border-left: 4px solid var(--ac); padding-le
 .karte-kopf { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 6px; margin: 0; }
 .karte-name { min-width: 0; overflow-wrap: anywhere; }
 .karte-kopf time { margin-left: auto; flex: none; font-size: 13px; color: var(--mu); white-space: nowrap; }
-.karte-marke { font-size: 13px; color: var(--mu); }
 .eine-karte.chat { max-width: 92%; padding: 10px 14px; background: var(--sf); border: 1px solid var(--li); border-radius: 16px; }
 .eine-karte.chat.eigen { margin-left: auto; background: var(--tint); border-color: var(--tint); }
 .eine-karte.chat p { margin: 0; }

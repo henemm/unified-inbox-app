@@ -23,6 +23,13 @@ HUELLE_PFADE = ("inbox/oberflaeche/", "inbox/seiten.py")
 DATEI = "inbox/aenderungen.py"
 
 EINTRAEGE = (
+    {"nr": 23, "datum": "2026-12-29",
+     "de": {"satz": "Die Zeitleiste im Vorgang ist jetzt ein Chat.",
+            "punkte": ["Du siehst die Originalnachrichten: die der anderen links, deine rechts, mit dem Zeichen des Dienstes.",
+                       "Ein Tipp auf eine Nachricht zeigt das genaue Datum und „Gehört nicht dazu“."]},
+     "en": {"satz": "The timeline in a case is a chat now.",
+            "punkte": ["You see the original messages: theirs on the left, yours on the right, with the service icon.",
+                       "Tap a message to see the exact date and “Doesn't belong here”."]}},
     {"nr": 22, "datum": "2026-12-29",
      "de": {"satz": "Die Frage an Claude im Vorgang braucht weniger Platz.",
             "punkte": ["Sie ist jetzt eine Zeile mit Pfeilknopf direkt unter dem Stand."]},

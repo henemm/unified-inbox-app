@@ -22,6 +22,7 @@ from zoneinfo import ZoneInfo
 from . import entwurf_pruefung, regeln, stil as stilregeln
 from .regeln import Fehler
 
+CHAT_ERSTE = 5  # so viele Nachrichten zeigt die Zeitleiste eines Vorgangs zuerst (#574)
 ABSCHNITT_VORGABE = 50  # so viele Einträge liefert ein Abschnitt, wenn nichts anderes verlangt ist
 ABSCHNITT_HOECHSTENS = 200
 TERMINE_PERSON_HOECHSTENS = 100  # so viele Termine einer Person liefert `termine(person=…)` höchstens auf einmal
@@ -3188,6 +3189,14 @@ class Speicher:
         weiter = seite[-1]["id"] if len(seite) < len(zeilen) else None
         return {"nachrichten": seite[::-1], "weiter": weiter, "gesamt": len(ids)}
 
+    def vorgang_chat(self, vorgang_id: int, vor: int | None = None, anzahl: int = 30) -> dict:
+        """Die Zeitleiste des Vorgangs als Chat (#574, nur für den Betreiber): die zugeordneten Originalnachrichten über alle Kanäle,
+        je mit dem `kanal` ihres Kontos, wie `vorgang_nachrichten_seite` ({nachrichten (zeitlich geordnet), weiter, gesamt})."""
+        seite = self.vorgang_nachrichten_seite(vorgang_id, vor, anzahl)
+        for n in seite["nachrichten"]:
+            n["kanal"] = self.db.execute("SELECT k.kanal FROM unterhaltungen u JOIN konten k ON k.id = u.konto_id WHERE u.id = ?", (n["unterhaltung"],)).fetchone()[0]
+        return seite
+
     def vorgang_zuordnung_zurueck(self, vorgang: int, nachricht: int) -> dict:
         """„Gehört nicht dazu“ (nur der Betreiber): Die Nachricht verlässt den Vorgang; ihr Auszug bleibt, aber ohne Vorgang. Sie kommt
         nie wieder hinein (`zuordnung_zurueckgenommen`), und die Regel schlägt sie nicht mehr vor. Der letzte Beleg eines Vorgangs bleibt
@@ -3843,6 +3852,7 @@ class Speicher:
         nachrichten = sorted(self._vorgang_nachrichten(self.db, v["id"]))
         return {**self._vorgang_zeile(v, jetzt or _jetzt()), "anlass": v["anlass"], "belege": v["belege"],
                 "akte": self._akte_fuer_vorgang_seite(v["id"]), "punkte": self._punkte_seite(v["id"]), "zeitleiste": [self._zeitleiste_eintrag(z) for z in zeilen],
+                "chat": self.vorgang_chat(v["id"], anzahl=CHAT_ERSTE),
                 "beteiligte": sorted(beteiligte.values(), key=lambda p: p["name"].casefold()),
                 "unterlagen": self._vorgang_unterlagen(nachrichten), "termine": self._vorgang_termine(nachrichten),
                 "entwurf": self._vorgang_entwurf(nachrichten)}

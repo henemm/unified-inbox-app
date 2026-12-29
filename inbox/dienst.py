@@ -412,6 +412,13 @@ async def vorgang_seite(anfrage: web.Request) -> web.Response:
     return _antwort({"vorgang": anfrage.app[SPEICHER].vorgang_seite(_nummer(anfrage))})
 
 
+async def vorgang_chat(anfrage: web.Request) -> web.Response:
+    """Ältere Nachrichten der Zeitleiste (#574): `vor` ist die Nummer der ältesten gezeigten Nachricht."""
+    angaben = _angaben(anfrage, {"vor", "anzahl"})
+    return _antwort(anfrage.app[SPEICHER].vorgang_chat(_nummer(anfrage), _zahl(angaben["vor"]) if "vor" in angaben else None,
+                                                       min(_zahl(angaben["anzahl"]), 100) if "anzahl" in angaben else 30))
+
+
 async def vorgang_geoeffnet(anfrage: web.Request) -> web.Response:
     """Lesemarke des Vorgangs setzen (#333); nur im Speicher, an den Quellen wird nichts markiert."""
     await _koerper(anfrage, set())
@@ -1460,7 +1467,7 @@ def app_bauen(einstellungen: Einstellungen, speicher: Speicher | None = None, ve
                           ("/api/unterhaltungen/{id}/verlauf", unterhaltung_verlauf), ("/api/unterhaltungen/{id}/verlauf/nachrichten", unterhaltung_verlauf_nachrichten), ("/api/suche", suche), ("/api/suche/alles", suche_alles),
                           ("/api/unterhaltungen/{id}/einordnungen", unterhaltung_einordnungen), ("/api/unterhaltungen/{id}/bewertung", unterhaltung_bewertung),
                           ("/api/personen", personen), ("/api/personenliste", personenliste), ("/api/gruppen", gruppen), ("/api/termine", termine), ("/api/termine/{id}", termin),
-                          ("/api/personen/{id}", person), ("/api/personen/{id}/verlauf", person_verlauf), ("/api/vorgaenge", vorgaenge_liste), ("/api/vorgaenge/{id}", vorgang_seite), ("/api/personen/{id}/akte", person_akte), ("/api/personen/{id}/nachschlagen", nachschlagen_vorschlag), ("/api/merkmale", merkmale),
+                          ("/api/personen/{id}", person), ("/api/personen/{id}/verlauf", person_verlauf), ("/api/vorgaenge", vorgaenge_liste), ("/api/vorgaenge/{id}", vorgang_seite), ("/api/vorgaenge/{id}/nachrichten", vorgang_chat), ("/api/personen/{id}/akte", person_akte), ("/api/personen/{id}/nachschlagen", nachschlagen_vorschlag), ("/api/merkmale", merkmale),
                           ("/api/vorschlaege", vorschlaege), ("/api/zusammenfuehrungen", zusammenfuehrungen), ("/api/offen/wartet-auf-mich", wartet_auf_mich), ("/api/meldungen", meldungen), ("/api/ueberblick", ueberblick), ("/api/heute-dran", heute_dran), ("/api/vorrat", vorrat_abrufen),
                           ("/api/offen/ich-warte", ich_warte), ("/api/stil", stil), ("/api/personen/{id}/stil", stil), ("/api/handgriffe", handgriffe),
                           ("/api/regeln", regeln_liste), ("/api/lernen/messung", lernen_messung), ("/api/regel-vorschlaege", regel_vorschlaege_liste),

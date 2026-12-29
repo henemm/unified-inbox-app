@@ -687,7 +687,7 @@ def test_jede_lesende_methode_kennt_die_ausnahmen_fuer_claude():
                        "extrakte_neu_zu_schreiben",
                        # Seiten für den Betreiber (#332): bewusst ungefiltert (er sieht auch „Nicht für Claude“), nie über den Konnektor erreichbar
                        # (tests/test_vorgaenge_web.py prüft das); Claude liest nur über vorgaenge, akten und akte mit fuer_claude
-                       "vorgaenge_seite", "vorgang_seite", "person_akte_seite", "vorgang_vorschlaege",
+                       "vorgaenge_seite", "vorgang_seite", "vorgang_chat", "person_akte_seite", "vorgang_vorschlaege",
                        # Zustand je Vorgang (#419): für die Seiten des Betreibers ungefiltert; Claude liest ihn nur über vorgang_zustaende_der_unterhaltung (mit fuer_claude)
                        "vorgang_zustand", "vorgang_erledigt_frage",
                        # Entwürfe nachholen (#342): nur Nummern sichtbarer Mails, ein Versuchsvermerk und ein Ja/Nein
