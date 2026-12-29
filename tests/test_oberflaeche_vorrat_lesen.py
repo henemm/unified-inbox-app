@@ -130,6 +130,8 @@ async def test_personen_ohne_netz_wie_mit_netz_filtern_ohne_vorschlaege(dienst, 
         await offline(s)
         fehler = fehler_sammeln(s)
         await gehe(s, "#/personen")
+        # Die Zeilen kommen asynchron aus dem Vorrat, die Überschrift steht schon vorher da: auf die Liste warten, nicht auf die Zeit (#692).
+        await s.wait_for_function("() => document.querySelectorAll('#app ul.personenliste li a b').length >= 5", timeout=20000)
         ohne = await namen(s)
         assert len(ohne) >= 5 and {"Jonas Albrecht", "Ida Sommer", NEU[0]} <= set(ohne)
         assert ohne == [n for n in mit if n in ohne]  # dieselbe Reihenfolge wie die Antwort des Dienstes, soweit im Vorrat
@@ -137,8 +139,13 @@ async def test_personen_ohne_netz_wie_mit_netz_filtern_ohne_vorschlaege(dienst, 
         assert await s.locator("section.vorschlaege:visible").count() == 0  # ... und der Abschnitt „Vorschläge“ fehlt
         for q in suchen:
             await s.locator("#personen-suche").fill(q)
-            await s.wait_for_timeout(700)
-            assert await namen(s) == [n for n in gefiltert[q] if n in ohne], q
+            erwartet = [n for n in gefiltert[q] if n in ohne]
+            try:  # auf die gefilterte Liste warten (sie kommt asynchron aus dem Vorrat); stimmt sie nie, zeigt die Prüfung unten den Unterschied
+                await s.wait_for_function("(e) => JSON.stringify([...document.querySelectorAll('#app ul.personenliste li a b')].map((b) => b.textContent)) === JSON.stringify(e)",
+                                          arg=erwartet, timeout=20000)
+            except Exception:  # noqa: BLE001
+                pass
+            assert await namen(s) == erwartet, q
             assert t("web.fehler") not in await text(s)
         assert await namen(s) and fehler == []
 
