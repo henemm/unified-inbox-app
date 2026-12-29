@@ -1,0 +1,242 @@
+<!DOCTYPE html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Antwort-Entwurf: Wahl A oder B</title>
+<meta name="claude:search" content="Entscheidungsvorlage für die Karte, auf der Claude einen Antwort-Entwurf zeigt. Vergleicht den heutigen Stand mit zwei Fassungen A und B für Karte, Sendefenster und Bearbeiten, mit Bildern vom Handy, Vor- und Nachteilen und einer Empfehlung.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;700&family=Inter:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light;--bg:#F2F4F0;--sf:#fff;--ink:#1A2521;--mu:#4C5752;--li:#D3D9D0;--ac:#1F6F5B;--tint:#E3EFEA;--warm:#fdf4e3;--warmli:#edd3a4;--warmink:#7a4b00}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(28px,4vw,56px);padding-inline:max(5vw,16px)}
+.in{max-width:1240px;margin:0 auto}
+h1,h2,h3{font-family:"Inter Tight",Inter,system-ui,sans-serif;line-height:1.1;margin:0}
+h1{font-size:clamp(32px,5vw,48px);max-width:20ch}
+h2{font-size:clamp(24px,3vw,32px);margin-bottom:14px}
+h3{font-size:19px;margin-bottom:10px}
+p{margin:0 0 12px;max-width:68ch}
+.kopf{background:var(--ac);color:#fff}
+.kopf p{color:#e3efea;font-size:17px}
+.kopf .ziel{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:18px;margin-top:22px}
+.kopf .box{background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.25);border-radius:16px;padding:16px 18px}
+.kopf .box b{display:block;font:700 22px "Inter Tight",sans-serif;margin-bottom:4px}
+.weiss{background:var(--sf)}
+.klein{font-size:13px;color:var(--mu)}
+ul.liste{margin:0;padding-left:20px}ul.liste li{margin:6px 0;max-width:68ch}
+.zitat{border-left:4px solid var(--ac);padding:4px 0 4px 16px;font-style:italic;color:var(--mu);margin:0 0 18px;max-width:68ch}
+.raster{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:22px;align-items:start}
+.besser{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:14px}
+.besser div{background:var(--tint);border-radius:14px;padding:14px 16px}
+.besser b{display:block;margin-bottom:2px}
+.abschnitt{margin-top:34px}
+.abschnitt:first-of-type{margin-top:0}
+.spalte h4{margin:0 0 8px;font:700 15px "Inter Tight",sans-serif}
+.spalte h4 span{background:var(--ac);color:#fff;border-radius:8px;padding:1px 8px;margin-right:6px}
+.spalte h4 span.h{background:var(--mu)}
+.tel{background:var(--bg);border-radius:22px;padding:12px;border:1px solid #c9d0c6;position:relative;overflow:hidden}
+.tel img{width:100%;display:block;border-radius:10px}
+figcaption{font-size:14px;color:var(--mu);margin-top:8px}
+.karte{background:#fff;border:1px solid #c9d6cf;border-radius:16px;padding:14px;box-shadow:0 4px 14px rgba(26,37,33,.06);font-size:15px}
+.k-kopf{font:700 13px Inter,sans-serif;color:var(--ac);margin-bottom:8px}
+.z{font-size:14px;margin:2px 0;display:flex;gap:8px}.z b{flex:0 0 56px;color:var(--mu);font-weight:600}
+.text{white-space:pre-line;margin:10px 0 12px}
+.pruefen{background:var(--warm);border:1px solid var(--warmli);border-radius:12px;padding:10px 12px;font-size:14px;color:#5a3d06}
+.pruefen strong{display:block;font-size:13px;margin-bottom:4px;color:var(--warmink)}
+.pruefen ul{padding-left:18px;margin:0}.pruefen li{margin:3px 0}
+.zu{background:var(--warm);border:1px solid var(--warmli);border-radius:12px;padding:9px 12px;font-size:14px;color:var(--warmink);font-weight:600;display:flex;justify-content:space-between}
+.beleg{display:inline-block;border:1px solid #b9c2bc;border-radius:12px;padding:5px 12px;font-weight:600;font-size:14px;color:var(--ac);background:#fff;margin-top:12px}
+.kn{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}
+.k{border:1px solid #b9c2bc;border-radius:12px;padding:9px 10px;font-weight:600;font-size:15px;background:#fff;text-align:center}
+.k.p{background:var(--ac);color:#fff;border-color:var(--ac)}.k.v{grid-column:1/-1}.k.f{outline:3px solid #8cc3b2;outline-offset:1px}
+.dunkel{position:absolute;inset:0;background:rgba(26,37,33,.42)}
+.dialog{position:relative;background:#fff;border-radius:18px;padding:14px;box-shadow:0 18px 40px rgba(0,0,0,.28);margin:40px 0;font-size:15px}
+.dialog h5{font:700 17px "Inter Tight",sans-serif;margin:0 0 8px}
+.dialog .text{font-size:14px;background:var(--bg);border-radius:10px;padding:9px 11px;margin:8px 0}
+.lnk{color:var(--ac);text-decoration:underline;font-size:14px}
+.feld{border:1.5px solid var(--ac);border-radius:12px;padding:10px 12px;white-space:pre-line;margin-top:10px;min-height:140px;background:#fff}
+.feld i{display:inline-block;width:1.5px;height:17px;background:var(--ac);vertical-align:-3px}
+.toast{background:var(--ink);color:#fff;border-radius:14px;padding:10px 14px;font-size:14px;display:flex;justify-content:space-between;margin-top:12px}
+.toast b{color:#9fd9c5}
+.leer{border:1px dashed #b9c2bc;border-radius:14px;padding:11px 12px;font-size:14px;color:var(--mu);background:#fff;margin-top:12px}
+.minus{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:18px}
+.minus div{background:#fff;border:1px solid var(--li);border-radius:16px;padding:16px 18px}
+.vgl{display:grid;gap:10px}
+.vgl .zeile{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr) minmax(0,1fr);gap:12px;background:#fff;border-radius:12px;padding:12px 14px;align-items:start}
+.vgl .zeile.t{background:none;padding-block:0;font-weight:700;color:var(--mu);font-size:14px}
+.vgl .gut{color:var(--ac);font-weight:600}
+@media(max-width:600px){.vgl .zeile{grid-template-columns:1fr}.vgl .zeile.t{display:none}.vgl .zeile>div:nth-child(2)::before{content:"A: ";font-weight:700}.vgl .zeile>div:nth-child(3)::before{content:"B: ";font-weight:700}.vgl .zeile>div:first-child{font-weight:700}}
+.empf{background:var(--ac);color:#fff}
+.empf p{color:#e3efea;font-size:17px}
+.empf b{color:#fff}
+.scroll{display:flex;gap:16px;overflow-x:auto;font-size:14px;padding-top:18px}.scroll a{flex:none;color:#fff}
+</style></head><body>
+
+<section class="band kopf"><div class="in">
+<p class="klein" style="color:#cfe3db">Entscheidung zum Antwort-Entwurf von Claude · gewählt wird im Cockpit</p>
+<h1>Empfehlung: Fassung A – Hinweise kurz und sichtbar, vor dem Senden die ganze Mail</h1>
+<p style="margin-top:14px">Beide Fassungen beheben, was dich gestört hat. Sie unterscheiden sich darin, wie viel sofort zu sehen ist und wie viel erst nach einem Tipp.</p>
+<div class="ziel">
+<div class="box"><b>A · alles auf einen Blick</b>Drei kurze Prüfpunkte offen auf der Karte, im Sendefenster die ganze Mail, das Antwortfeld erst auf Tipp.</div>
+<div class="box"><b>B · kompakt</b>Prüfpunkte eingeklappt, im Sendefenster nur der Anfang des Textes, das Antwortfeld immer offen.</div>
+</div>
+<nav class="scroll"><a href="#worum">Worum es geht</a><a href="#besser">In beiden besser</a><a href="#bilder">Heute, A und B</a><a href="#weg">Was wegfällt</a><a href="#vergleich">A gegen B</a><a href="#empfehlung">Empfehlung</a></nav>
+</div></section>
+
+<section class="band weiss" id="worum"><div class="in">
+<h2>Worum es geht</h2>
+<p class="zitat">„… ist schon einmal ziemlich schlecht zu lesen … was soll da genau gesendet werden (inhaltlich?) … Abbrechen gibt es gar nicht. Bitte Feature gründlich durchdenken … So ist es unbrauchbar.“ – deine Rückmeldung vom 29.12.</p>
+<ul class="liste">
+<li><b>Hinweise unlesbar:</b> Sechs gleich große Kästen, jeder beginnt mit „Angenommen, nicht belegt“ und endet mit „bitte prüfen“. Darunter mischen sich echte Hinweise mit Pannen von Claude („Ausgabe war gekürzt“, „Stilprofil konnte ich nicht abrufen“).</li>
+<li><b>Unklar, was gesendet wird:</b> Die Rückfrage vor dem Senden zeigt nur Empfänger und „von die Keller“, nicht den Text und nicht deine Absenderadresse.</li>
+<li><b>„von die Keller“:</b> Dort stand der Name deines Kontos statt deiner Adresse.</li>
+<li><b>Entwurf weg, kein Abbrechen:</b> Was wie Bearbeiten aussah, war Verwerfen. Der Entwurf war sofort weg, und das leere Antwortfeld darunter ließ sich nicht schließen.</li>
+</ul>
+</div></section>
+
+<section class="band" id="besser"><div class="in">
+<h2>Was in beiden Fassungen ohnehin besser wird</h2>
+<div class="besser">
+<div><b>Sendefenster in der Mitte</b>Zeigt deine echte Absenderadresse, Empfänger und Betreff. Vorausgewählt ist „Abbrechen“, gesendet wird nur mit „Jetzt senden“.</div>
+<div><b>Verwerfen mit Rückgängig</b>Nach dem Verwerfen erscheint unten „Entwurf verworfen · Rückgängig“. Ein Tipp holt den Entwurf zurück.</div>
+<div><b>Bearbeiten mit Abbrechen und Sichern</b>Der Text wird in der Karte selbst änderbar. „Abbrechen“ lässt den Entwurf unverändert stehen.</div>
+<div><b>„1 Nachricht“ bleibt</b>Zeigt, auf welche Mail sich Claudes Entwurf stützt. Ohne diesen Beleg nimmt der Dienst keinen Entwurf an.</div>
+<div><b>Keine Pannen-Hinweise</b>Meldungen wie „Ausgabe gekürzt“ kommen nicht mehr vor. Claude bekommt die Mails so, dass sie nicht mehr abgeschnitten werden, und der Dienst filtert solche Sätze heraus.</div>
+<div><b>Kurze Hinweise</b>Höchstens drei Punkte, nur zum Inhalt, ohne „Angenommen …“ und „bitte prüfen“.</div>
+</div>
+</div></section>
+
+<section class="band weiss" id="bilder"><div class="in">
+<h2>Heute, A und B nebeneinander</h2>
+<p class="klein">Handy, erfundene Beispieldaten (Anna Beispiel, Robin). Auf dem Rechner sieht es gleich aus, die Karte steht dort rechts neben der Unterhaltung.</p>
+
+<div class="abschnitt"><h3>1 · Die Karte mit dem Entwurf</h3><div class="raster">
+<figure class="spalte" style="margin:0"><h4><span class="h">Heute</span></h4><div class="tel"><img src="heute-1-karte-handy.png" alt="Heutige Karte mit sechs Hinweiskästen"></div>
+<figcaption>Sechs Kästen mit „Angenommen, nicht belegt“, darunter Pannen und eine Stilzeile, die dem Entwurf widerspricht.</figcaption></figure>
+<figure class="spalte" style="margin:0"><h4><span>A</span>Ein Block „Vor dem Senden prüfen“</h4><div class="tel"><div class="karte">
+<div class="k-kopf">✦ Entwurf von Claude – noch nicht gesendet</div>
+<div class="z"><b>An</b>Anna Beispiel</div><div class="z"><b>Betreff</b>Re: Termin</div>
+<div class="text">Hallo Anna,
+
+ich wollte kurz wegen des Thermostats im Bad nachhaken. Können wir das nach euren Betriebsferien noch klären?
+
+Schönen Gruß
+Robin</div>
+<div class="pruefen"><strong>Vor dem Senden prüfen</strong><ul>
+<li>Anna fragt, welcher Raum betroffen ist – im Entwurf fehlt die Antwort.</li>
+<li>Anna rät, den Regler selbst zurückzusetzen – dazu sagt der Entwurf nichts.</li>
+<li>Annas Firma ist bis 3.1. in Betriebsferien – lieber ab 4.1. senden.</li></ul></div>
+<span class="beleg">1 Nachricht</span>
+<div class="kn"><div class="k p v">Senden …</div><div class="k">Bearbeiten</div><div class="k">Verwerfen</div></div>
+</div></div>
+<figcaption>Drei kurze Punkte stehen offen da und werden ohne Tipp gelesen.</figcaption></figure>
+<figure class="spalte" style="margin:0"><h4><span>B</span>Hinweise eingeklappt</h4><div class="tel"><div class="karte">
+<div class="k-kopf">✦ Entwurf von Claude – noch nicht gesendet</div>
+<div class="z"><b>An</b>Anna Beispiel</div><div class="z"><b>Betreff</b>Re: Termin</div>
+<div class="text">Hallo Anna,
+
+ich wollte kurz wegen des Thermostats im Bad nachhaken. Können wir das nach euren Betriebsferien noch klären?
+
+Schönen Gruß
+Robin</div>
+<div class="zu"><span>3 Punkte vor dem Senden prüfen</span><span>▸</span></div>
+<span class="beleg">1 Nachricht</span>
+<div class="kn"><div class="k p v">Senden …</div><div class="k">Bearbeiten</div><div class="k">Verwerfen</div></div>
+</div></div>
+<figcaption>Die Karte ist kürzer, die drei Punkte erscheinen erst nach einem Tipp auf die Zeile.</figcaption></figure>
+</div></div>
+
+<div class="abschnitt"><h3>2 · Nach „Senden …“: was genau rausgeht</h3><div class="raster">
+<figure class="spalte" style="margin:0"><h4><span class="h">Heute</span></h4><div class="tel"><img src="heute-2-rueckfrage-handy.png" alt="Heutige Rückfrage vor dem Senden" style="height:520px;object-fit:cover;object-position:bottom"></div>
+<figcaption>Kleiner Kasten unter der Karte: nur Empfänger und „von die Keller“, kein Text.</figcaption></figure>
+<figure class="spalte" style="margin:0"><h4><span>A</span>Fenster mit ganzer Mail</h4><div class="tel"><div class="dunkel"></div><div class="dialog">
+<h5>Diese Mail senden?</h5>
+<div class="z"><b>Von</b>robin@beispiel.example</div><div class="z"><b>An</b>anna@beispiel.example</div><div class="z"><b>Betreff</b>Re: Termin</div>
+<div class="text">Hallo Anna,
+
+ich wollte kurz wegen des Thermostats im Bad nachhaken. Können wir das nach euren Betriebsferien noch klären?
+
+Schönen Gruß
+Robin</div>
+<p class="klein">Gesendet lässt sie sich nicht zurückholen.</p>
+<div class="kn"><div class="k f">Abbrechen</div><div class="k p">Jetzt senden</div></div>
+</div></div>
+<figcaption>Alles, was rausgeht, steht da: Absender, Empfänger, Betreff und der ganze Text.</figcaption></figure>
+<figure class="spalte" style="margin:0"><h4><span>B</span>Fenster kompakt</h4><div class="tel"><div class="dunkel"></div><div class="dialog">
+<h5>Diese Mail senden?</h5>
+<div class="z"><b>Von</b>robin@beispiel.example</div><div class="z"><b>An</b>anna@beispiel.example</div><div class="z"><b>Betreff</b>Re: Termin</div>
+<div class="text">Hallo Anna, ich wollte kurz wegen des Thermostats im Bad nachhaken …</div>
+<span class="lnk">Ganzen Text zeigen</span>
+<p class="klein" style="margin-top:8px">Gesendet lässt sie sich nicht zurückholen.</p>
+<div class="kn"><div class="k f">Abbrechen</div><div class="k p">Jetzt senden</div></div>
+</div></div>
+<figcaption>Kleineres Fenster mit dem Anfang des Textes, der Rest erst nach „Ganzen Text zeigen“.</figcaption></figure>
+</div></div>
+
+<div class="abschnitt"><h3>3 · Bearbeiten, Verwerfen und selbst antworten</h3><div class="raster">
+<figure class="spalte" style="margin:0"><h4><span class="h">Heute</span>nach „Verwerfen“</h4><div class="tel"><img src="heute-3-verworfen-handy.png" alt="Heutiges leeres Antwortfeld nach dem Verwerfen"></div>
+<figcaption>Der Entwurf ist sofort weg. Das leere Feld mit fremder Anrede bleibt stehen und lässt sich nicht schließen.</figcaption></figure>
+<figure class="spalte" style="margin:0"><h4><span>A</span>Bearbeiten in der Karte</h4><div class="tel"><div class="karte">
+<div class="k-kopf">✦ Entwurf bearbeiten</div>
+<div class="z"><b>An</b>Anna Beispiel</div><div class="z"><b>Betreff</b>Re: Termin</div>
+<div class="feld">Hallo Anna,
+
+ich wollte kurz wegen des Thermostats im Bad nachhaken. Betroffen ist das Bad oben<i></i>
+
+Schönen Gruß
+Robin</div>
+<div class="kn"><div class="k">Abbrechen</div><div class="k">Sichern</div><div class="k p v">Senden …</div></div>
+</div>
+<div class="toast"><span>Entwurf verworfen</span><b>Rückgängig</b></div>
+<div class="leer">Noch keine Antwort. <span class="lnk">Antworten</span></div>
+</div>
+<figcaption>Oben: Bearbeiten mit Abbrechen und Sichern. Darunter nach dem Verwerfen: Rückgängig und ein Knopf „Antworten“ statt eines offenen Feldes.</figcaption></figure>
+<figure class="spalte" style="margin:0"><h4><span>B</span>Feld bleibt offen</h4><div class="tel"><div class="karte">
+<div class="k-kopf">Deine Antwort</div>
+<div class="z"><b>An</b>Anna Beispiel</div><div class="z"><b>Betreff</b>Re: Termin</div>
+<div class="feld">Hallo Anna,
+
+<i></i>
+
+Schönen Gruß
+Robin</div>
+<div class="kn"><div class="k">Abbrechen</div><div class="k p">Senden …</div></div>
+</div>
+<div class="toast"><span>Entwurf verworfen</span><b>Rückgängig</b></div>
+</div>
+<figcaption>Das Antwortfeld steht immer unter der Unterhaltung, jetzt mit Abbrechen und mit Anrede und Gruß wie im Entwurf.</figcaption></figure>
+</div></div>
+</div></section>
+
+<section class="band" id="weg"><div class="in">
+<h2>Was wegfällt oder schlechter wird</h2>
+<div class="minus">
+<div><h3>In beiden Fassungen</h3><ul class="liste">
+<li>Die Zeile „Im Stil mit … · Stil ansehen“ fällt auf der Karte weg. Passt Anrede oder Gruß nicht, kommt das als einer der Prüfpunkte.</li>
+<li>Die genauen Adressen stehen nicht mehr auf der Karte, sondern nur noch im Sendefenster. Auf der Karte steht der Name.</li>
+<li>Höchstens drei Hinweise: Ein vierter, weniger wichtiger Punkt wird nicht gezeigt.</li></ul></div>
+<div><h3>Zusätzlich bei A</h3><ul class="liste">
+<li>Die Karte ist durch den offenen Prüfblock etwas länger.</li>
+<li>Selbst antworten braucht einen Tipp mehr („Antworten“), weil das Feld nicht mehr dauernd offen ist.</li></ul></div>
+<div><h3>Zusätzlich bei B</h3><ul class="liste">
+<li>Die Prüfpunkte sieht man erst nach einem Tipp, sie werden leichter übersehen.</li>
+<li>Den ganzen Text sieht man vor dem Senden erst nach „Ganzen Text zeigen“.</li>
+<li>Das leere Antwortfeld steht immer unter der Unterhaltung und lässt sich mit dem Entwurf verwechseln.</li></ul></div>
+</div>
+</div></section>
+
+<section class="band weiss" id="vergleich"><div class="in">
+<h2>A gegen B</h2>
+<div class="vgl">
+<div class="zeile t"><div></div><div>A</div><div>B</div></div>
+<div class="zeile"><div>Prüfpunkte</div><div class="gut">sofort sichtbar, werden gelesen</div><div>nach Tipp, leicht übersehen</div></div>
+<div class="zeile"><div>Vor dem Senden</div><div class="gut">ganze Mail im Blick</div><div>Textanfang, Rest nach Tipp</div></div>
+<div class="zeile"><div>Länge der Karte</div><div>etwas länger</div><div class="gut">kürzer</div></div>
+<div class="zeile"><div>Selbst antworten</div><div>ein Tipp auf „Antworten“</div><div class="gut">Feld schon offen</div></div>
+<div class="zeile"><div>Verwechslung Entwurf und eigenes Feld</div><div class="gut">kann nicht passieren</div><div>möglich, wie heute</div></div>
+</div>
+</div></section>
+
+<section class="band empf" id="empfehlung"><div class="in">
+<h2>Empfehlung: A</h2>
+<p>Deine beiden Hauptpunkte waren „schlecht zu lesen“ und „was genau wird gesendet?“. A beantwortet beide ohne zusätzlichen Tipp: die drei Punkte stehen offen da, und vor dem Senden siehst du die ganze Mail. Bei B würde gerade ein wichtiger Hinweis wie „Firma bis 3.1. in Betriebsferien“ leicht übersehen.</p>
+<p>Der Preis von A ist eine etwas längere Karte und ein Tipp mehr, wenn du selbst schreiben willst. Dafür kann das leere Feld nicht mehr mit dem Entwurf verwechselt werden.</p>
+<p class="klein" style="color:#cfe3db">Nach deiner Wahl wird es in drei Schritten gebaut: zuerst die Hinweise, dann das Sendefenster, dann Bearbeiten, Verwerfen und Antworten.</p>
+</div></section>
+</body></html>
