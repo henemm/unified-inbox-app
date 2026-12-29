@@ -276,7 +276,7 @@ def _woher(woher: dict, sprache: str) -> list[str]:
     zeilen = [_woher_erster(woher["erster"], sprache)] if woher["erster"] else []
     if woher["text"]:
         belege = ", ".join(str(b["id"]) for b in woher["belege"])
-        zeilen.append(_zeile(texte.text(sprache, "konnektor.woher." + woher["herkunft"], nummer=woher["id"]),
+        zeilen.append(_zeile(texte.text(sprache, "konnektor.woher." + ("hinweis" if woher["hinweis_am"] else woher["herkunft"]), nummer=woher["id"]),
                              texte.text(sprache, "konnektor.belege", nummern=belege) if belege else ""))
         zeilen.append(_bereich(woher["text"]))
     return zeilen

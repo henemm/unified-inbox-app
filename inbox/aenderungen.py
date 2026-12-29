@@ -23,6 +23,13 @@ HUELLE_PFADE = ("inbox/oberflaeche/", "inbox/seiten.py")
 DATEI = "inbox/aenderungen.py"
 
 EINTRAEGE = (
+    {"nr": 38, "datum": "2026-12-29",
+     "de": {"satz": "Was du Claude über jemanden sagst, steht einmal und als deine Aussage.",
+            "punkte": ["Sagst du in einem Hinweis, woher du jemanden kennst, steht das nur noch unter „Woher du sie kennst“, nicht noch einmal in der Akte.",
+                       "Darunter steht „von dir · Hinweis vom …“ statt „Claude“, auch bei schon eingearbeiteten Hinweisen."]},
+     "en": {"satz": "What you tell Claude about someone appears once, as your statement.",
+            "punkte": ["If a note says how you know someone, it now appears only under “How you know them”, not again in the file.",
+                       "Below it you see “by you · note from …” instead of “Claude”, also for notes already worked in."]}},
     {"nr": 37, "datum": "2026-12-29",
      "de": {"satz": "Auf der Seite einer Person ist es aufgeräumt: „N Belege“ statt einer langen Link-Reihe.",
             "punkte": ["Unter jedem Eintrag von Claude steht nur noch „Claude · Zeit · N Belege ⋯“; „N Belege“ öffnet die Belege.",
