@@ -2392,15 +2392,18 @@ function vorschauZeigen(wurzel) {
   erste.querySelector('a.zeile')?.setAttribute('aria-current', 'true');
 }
 
-function seitePersonen() {
+// People (#636, Entwurf A): Suche, eine Zeile „Zuordnungen prüfen“, dann die Personen. Fragen, Zusammengeführtes und „verschieden“
+// stehen in der eigenen Ansicht „Zuordnungen“ (`teil === 'zuordnungen'`, #/personen/zuordnungen) mit ‹ People zurück.
+function seitePersonen(teil) {
+  const zuordnungen = teil === 'zuordnungen';
   const feld = el('input', { type: 'search', id: 'personen-suche', 'aria-label': t('web.personen.suchen'), placeholder: t('web.personen.suchen'), autocomplete: 'off' });
+  const zuordnungenZeile = el('a', { class: 'zuordnungen-zeile', href: '#/personen/zuordnungen', hidden: '' });
   const vorschlaege = el('section', { class: 'vorschlaege', hidden: '' });
   const zusammen = el('section', { class: 'zusammengefuehrt', hidden: '' });
   const verschieden = el('section', { class: 'verschieden', hidden: '' });
   let verschiedenOffen = false;  // die Liste „verschieden“ ist nur ein Rückweg und bleibt zugeklappt, bis der Betreiber sie öffnet (#389)
-  const alle = el('h2', { text: t('web.personen.alle'), hidden: '' });
   const liste = el('ul', { class: 'personenliste' });
-  const leer = versteckt(leerstelle(t('web.eingang.leer')));
+  const leer = versteckt(leerstelle(t(zuordnungen ? 'web.personen.zuordnungen_leer' : 'web.eingang.leer')));
   const fehler = ort();
   let nummer = 0;
 
@@ -2510,11 +2513,22 @@ function seitePersonen() {
     return el('li', {}, el('a', { href: '#/personen/' + p.id }, el('b', { text: p.name }), el('small', { class: 'nebenzeile', text: klein })));
   }
 
+  // Die Zeile auf People: grüne Zahl nur für offene Fragen; ohne jeden Inhalt der Ansicht entfällt sie.
+  function zeileZeigen(fragen, z, verschiedenZahl) {
+    const claude = z.filter((x) => x.wer === 'claude').length;
+    const teile = [...(fragen ? [fragen === 1 ? t('web.personen.offene_fragen_eins') : fmt(t('web.personen.offene_fragen_mehr'), { n: fragen })] : []),
+      ...(claude ? [fmt(t('web.personen.von_claude_zusammen'), { n: claude })] : [])];
+    zuordnungenZeile.hidden = !fragen && !z.length && !verschiedenZahl;
+    zuordnungenZeile.replaceChildren(el('span', { class: 'text' }, el('b', { text: t('web.personen.zuordnungen') }),
+      ...(teile.length ? [el('small', { text: teile.join(' · ') })] : [])),
+    ...(fragen ? [el('b', { class: 'zahl', text: String(fragen) })] : []), el('span', { class: 'pfeil', 'aria-hidden': 'true', text: '›' }));
+  }
+
   async function laden() {
     const mein = ++nummer;
-    const q = feld.value.trim();
+    const q = zuordnungen ? '' : feld.value.trim();
     try {
-      const [l, roh, zg, vs] = await Promise.all([holen('/api/personenliste' + (q ? '?q=' + encodeURIComponent(q) : '')),
+      const [l, roh, zg, vs] = await Promise.all([zuordnungen ? { personen: [] } : holen('/api/personenliste' + (q ? '?q=' + encodeURIComponent(q) : '')),
         q ? { vorschlaege: [] } : holen('/api/vorschlaege'), q ? { zusammenfuehrungen: [] } : holen('/api/zusammenfuehrungen'),
         q ? { vorschlaege: [] } : holen('/api/vorschlaege?stand=verschieden')]);
       if (mein !== nummer) return;
@@ -2529,17 +2543,22 @@ function seitePersonen() {
       }) };
       fehler.leeren();
       liste.replaceChildren(...l.personen.map(zeile));
-      leer.hidden = l.personen.length > 0;
+      const gesehen = new Set();  // je Paar eine Zeile, auch wenn mehrere Gründe dazu führten
+      const verschiedenListe = vs.vorschlaege.filter((x) => { const k = x.personen.map((p) => p.id).sort().join('-'); return !gesehen.has(k) && gesehen.add(k); });
+      const z = zg.zusammenfuehrungen;
+      if (!zuordnungen) {
+        zeileZeigen(v.vorschlaege.length, z, verschiedenListe.length);
+        leer.hidden = l.personen.length > 0;
+        return;
+      }
+      leer.hidden = v.vorschlaege.length + z.length + verschiedenListe.length > 0;
       vorschlaege.hidden = v.vorschlaege.length === 0;
       vorschlaege.replaceChildren(...(v.vorschlaege.length
         ? [el('h2', { text: fmt(t('web.personen.vorschlaege'), { n: v.vorschlaege.length }) }), ...v.vorschlaege.map(vorschlag)] : []));
-      const z = zg.zusammenfuehrungen;
       zusammen.hidden = z.length === 0;
       zusammen.replaceChildren(...(z.length
         ? [el('h2', { text: fmt(t('web.personen.zusammengefuehrt'), { n: z.length }) }), el('ul', { class: 'personenliste' }, ...z.map(zusammenZeile))] : []));
-      const gesehen = new Set();  // je Paar eine Zeile, auch wenn mehrere Gründe dazu führten
-      verschiedenZeigen(vs.vorschlaege.filter((x) => { const k = x.personen.map((p) => p.id).sort().join('-'); return !gesehen.has(k) && gesehen.add(k); }));
-      alle.hidden = v.vorschlaege.length === 0 && z.length === 0 && vs.vorschlaege.length === 0;
+      verschiedenZeigen(verschiedenListe);
     } catch {
       if (mein === nummer) fehler.fehler(t('web.fehler'));
     }
@@ -2547,8 +2566,14 @@ function seitePersonen() {
   let warten;
   feld.addEventListener('input', () => { clearTimeout(warten); warten = setTimeout(laden, 200); });
   laden();
+  if (zuordnungen) {
+    frischAn(vorschlaege, laden);
+    return el('main', { class: 'personen-seite' }, el('a', { class: 'zurueck', href: '#/personen', text: '‹ ' + t('web.nav.personen') }),
+      el('h1', { text: t('web.personen.zuordnungen_titel') }), el('p', { class: 'leise-satz', text: t('web.personen.zuordnungen_satz') }),
+      fehler, vorschlaege, zusammen, verschieden, leer);
+  }
   frischAn(liste, laden);
-  return el('main', { class: 'personen-seite' }, el('h1', { text: t('web.nav.personen') }), feld, fehler, vorschlaege, zusammen, verschieden, alle, liste, leer);
+  return el('main', { class: 'personen-seite' }, el('h1', { text: t('web.nav.personen') }), feld, zuordnungenZeile, fehler, liste, leer);
 }
 
 // „‹ Zurück“ von Unterhaltung, Termin und Person (#99): dorthin, woher man kam (die Seite davor im Weg-Stapel), sonst
@@ -2556,6 +2581,7 @@ function seitePersonen() {
 const RUECKWEGE = [[/^#\/ueberblick$/, 'web.ueberblick.titel'], [/^#\/eingang(\/wartet)?$/, 'web.nav.eingang'],
   [/^#\/unterhaltung\/\d+(\/nachricht\/\d+)?$/, 'web.person.zurueck_unterhaltung'], [/^#\/termine$/, 'web.nav.termine'],
   [/^#\/termine\/\d+$/, 'web.person.zurueck_termin'], [/^#\/suche$/, 'web.nav.suche'], [/^#\/personen\/\d+$/, 'web.rueckweg.person'],
+  [/^#\/personen\/zuordnungen$/, 'web.personen.zuordnungen_titel'],
   [/^#\/personen$/, 'web.person.zurueck'], [/^#\/vorgaenge$/, 'web.nav.vorgaenge']];
 
 function rueckweg(standard) {
@@ -5595,7 +5621,7 @@ function rahmen(aktiv, rest, unterpunkt) {
   const inhalt = aktiv === 'ueberblick' ? seiteUeberblick() : aktiv === 'eingang' ? seiteGeteilt(rest === 'wartet' ? rest : '')
     : aktiv === 'termine' ? (/^\d+$/.test(rest ?? '') ? seiteTermin(rest) : seiteTermine())
       : aktiv === 'vorgaenge' ? seiteVorgaenge(/^\d+$/.test(rest ?? '') ? rest : '')
-      : aktiv === 'personen' ? (/^\d+$/.test(rest ?? '') ? seitePerson(rest) : seitePersonen())
+      : aktiv === 'personen' ? (/^\d+$/.test(rest ?? '') ? seitePerson(rest) : seitePersonen(rest))
         : aktiv === 'suche' ? seiteSuche()
           : aktiv === 'einstellungen' ? seiteEinstellungen(rest, unterpunkt)
           : el('main', {}, el('h1', { text: t('web.nav.' + aktiv) }));
