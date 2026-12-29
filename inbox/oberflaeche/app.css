@@ -222,6 +222,7 @@ nav b.zahl, .kopf-setup b.zahl {
   nav a[href="#/einstellungen"] { display: flex; }
   #app > header { display: none; }  /* am Rechner steht Setup in der Seitenleiste */
   .rahmen main h1 { padding-right: 0; }
+  .rahmen main .eingang-kopf { padding-right: 0; }
   nav.nur a span { position: static; width: auto; height: auto; overflow: visible; clip-path: none; }
   nav b.zahl { position: static; margin-left: auto; }
 
@@ -291,7 +292,6 @@ ul.eingang a.zeile, ul.ausgeblendet a.zeile {
 ul.eingang a.zeile[aria-current="true"], ul.ausgeblendet a.zeile[aria-current="true"] { border: 2px solid var(--ac); padding: 11px 13px; }
 /* Wichtige Person (#207): grüne Kante in der App-Farbe und die Marke „wichtig“ als Wort */
 ul.eingang > li.wichtig > a.zeile { border-left: 4px solid var(--ac); padding-left: 11px; }
-ul.eingang .marke-wichtig { display: inline-block; padding: 1px 9px; font-size: 13px; font-weight: 600; color: var(--ac); background: var(--tint); border-radius: 99px; }
 
 /* Die eine Karte (#569): Zeichen links (Dienst, darunter Bereich), im Kopf Name und Datum mit Uhrzeit, darunter der Inhalt.
    In der Liste ist sie die Zeile, im Chat (`.chat`) die Sprechblase: andere links in Weiß, eigene rechts in Grün. */
@@ -349,34 +349,31 @@ ul.eingang p, ul.ausgeblendet p { margin: 0; }
 ul.eingang .anriss, ul.ausgeblendet .anriss { font-size: 14px; color: var(--mu); }
 ul.eingang time, ul.ausgeblendet time { flex: 0 0 auto; font-size: 13px; color: var(--mu); white-space: nowrap; }
 
-/* Kurzfassung in der Zeile (#175, Variante A): Absender oben, darunter die Kurzfassung in einem Satz; Marke, Herkunft
-   und „Stimmt nicht“ in einer kleinen Zeile, an den Zeilenlink angesetzt (ein Knopf darf nicht im Link stehen).
-   Der linke Einzug folgt der Kachel: 14 px Rand + 28 px Kachel + 10 px Abstand. */
-ul.eingang .kurz, ul.ausgeblendet .kurz { margin-top: 2px; font-size: 14.5px; line-height: 1.36; overflow-wrap: anywhere; }
-ul.eingang .kurz .claude, ul.ausgeblendet .kurz .claude { color: var(--ac); }
-ul.eingang li.mit-kurz > a.zeile, ul.ausgeblendet li.mit-kurz > a.zeile { border-bottom: 0; border-radius: 16px 16px 0 0; padding-bottom: 2px; }
-ul.eingang .kurz-fuss, ul.ausgeblendet .kurz-fuss {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 2px 10px;
-  min-height: 30px;
-  padding: 2px 14px 6px 52px;
-  font-size: 13px;
-  color: var(--mu);
-  background: var(--sf);
-  border: 1px solid var(--li);
-  border-top: 0;
-  border-radius: 0 0 16px 16px;
+/* Kurzfassung in der Zeile (#550, Design „Inbox-Liste“): Absender oben, darunter der Text in höchstens zwei Zeilen; davor die Herkunft
+   als Zeichen (✦ grün von Claude, ✦ grau noch ungelesen, ⚙ feste Regel). Hinweis im Titel, Neu-Punkt am Datum. */
+ul.eingang .kurz, ul.ausgeblendet .kurz { margin-top: 2px; font-size: 14.5px; line-height: 1.36; overflow-wrap: anywhere;
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
+ul.eingang .kurz .claude, ul.ausgeblendet .kurz .claude, .karte-name .claude { color: var(--ac); }
+.herkunft-zeichen { font-size: 13px; color: var(--mu); }
+.herkunft-zeichen[data-herkunft="claude"] { color: var(--ac); }
+.karte-kopf .hinweis { margin-top: 0; }  /* die allgemeine Klasse .hinweis (oben) setzt einen Abstand nach oben */
+.hinweis { display: inline-block; padding: 1px 9px; font-size: 13px; font-weight: 600; color: var(--mu); background: var(--tint); border-radius: 99px; text-decoration: none; }
+.hinweis[data-hinweis="fehler"] { color: #B3261E; background: #FBE3E1; }
+.hinweis[data-hinweis="braucht_dich"] { color: #8A4B08; background: #FBEFD9; }
+.hinweis[data-hinweis="frist"], .hinweis[data-hinweis="termin"], .hinweis[data-hinweis="entwurf"] { color: var(--ac); }
+a.hinweis[data-hinweis="vorgang"] { color: var(--ac); border: 1px solid var(--ac); background: transparent; }
+@media (prefers-color-scheme: dark) {
+  .hinweis[data-hinweis="fehler"] { color: #F2B8B5; background: #3A1A18; }
+  .hinweis[data-hinweis="braucht_dich"] { color: #F5C98A; background: #3A2C14; }
 }
-ul.eingang li.mit-kurz > a.zeile[aria-current="true"], ul.ausgeblendet li.mit-kurz > a.zeile[aria-current="true"] { border-bottom: 0; padding-bottom: 3px; }
-ul.eingang a.zeile[aria-current="true"] + .kurz-fuss, ul.ausgeblendet a.zeile[aria-current="true"] + .kurz-fuss { border: 2px solid var(--ac); border-top: 0; padding: 2px 13px 5px 51px; }
-ul.eingang .marke-frage, ul.ausgeblendet .marke-frage {
-  display: inline-block; padding: 1px 9px; font-size: 13px; font-weight: 600; color: #8A4B08; background: #FBEFD9; border-radius: 99px;
-}
-@media (prefers-color-scheme: dark) { ul.eingang .marke-frage, ul.ausgeblendet .marke-frage { color: #F5C98A; background: #3A2C14; } }
-ul.eingang button.stimmt-nicht, ul.ausgeblendet button.stimmt-nicht { font-size: 13px; font-weight: 600; }
-
+.neu-punkt { display: inline-block; flex: none; width: 9px; height: 9px; margin-right: 6px; border-radius: 50%; background: var(--ac); }
+.eingang-kopf { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding-right: 56px; }  /* Platz für Setup oben rechts */
+.rahmen main .eingang-kopf h1 { flex: 1 1 auto; min-width: 0; padding-right: 0; }
+.filter[hidden] { display: none; }
+button.filter-knopf { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; padding: 0;
+  color: var(--ac); background: var(--sf); border: 1px solid var(--li); border-radius: 50%; }
+button.filter-knopf svg { width: 22px; height: 22px; }
+button.filter-knopf[data-aktiv="1"] { border: 2px solid var(--ac); background: var(--tint); }
 ul.eingang .zeichen, ul.ausgeblendet .zeichen, .einordnung .zeichen, .belege .zeichen {
   display: inline-block;
   padding: 1px 9px;
@@ -1113,7 +1110,6 @@ a.verweis { font-size: 13px; }
 .eingang-seite .ansicht { display: flex; gap: 8px; margin: 12px 0; }
 .eingang-seite .ansicht button { flex: 1; min-height: 44px; padding: 8px 12px; font: inherit; font-weight: 600; color: var(--ac); background: transparent; border: 1px solid var(--tint); border-radius: 14px; cursor: pointer; }
 .eingang-seite .ansicht button[aria-pressed="true"] { background: var(--tint); }
-ul.eingang .marke-einordnung { display: inline-block; padding: 1px 9px; font-size: 13px; font-weight: 600; color: var(--ac); background: var(--tint); border-radius: 99px; }
 
 /* Personen zusammenführen (#389): Claudes Zweifel an der Karte, Liste „verschieden“ als zugeklappter Rückweg. */
 .karte .grund.unsicher { color: var(--ink); }

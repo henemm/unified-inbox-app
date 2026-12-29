@@ -198,7 +198,8 @@ def wieder_da(speicher, u):
 
 
 def marke(ort):
-    return ort.get_by_text(t("web.eingang.marke_wieder_da"), exact=True)
+    """In der Liste das Zeichen des Bereichs (#550), in der Leiste der Unterhaltung weiter das Wort."""
+    return ort.locator('.bereich[data-bereich="wieder_da"], .marke-wieder-da')
 
 
 async def am_ort(s, u, text: str):
@@ -467,6 +468,7 @@ async def test_taste_s_und_blatt_per_tastatur(dienst, monat, browser):  # AC-7, 
         await warten_auf_hrefs(s, vorher)
         assert speicher.unterhaltung(u["id"])["spaeter"] is None
         # Nicht in Eingabefeldern und nicht bei offenem Dialog.
+        await s.evaluate("() => { document.querySelector('.eingang-seite .filter').hidden = false; }")  # #550: der Filter steht hinter dem Knopf
         kanaele = s.get_by_label(t("web.eingang.alle_kanaele"))
         await kanaele.focus()
         await s.keyboard.press("s")  # wählt im Feld höchstens einen Kanal mit S, öffnet aber kein Blatt
@@ -608,7 +610,7 @@ async def test_rueckkehr_mit_marke_wieder_da(dienst, monat, browser, groesse):  
         await s.keyboard.press("w")
         await rueckgaengig(s).wait_for()
         await s.wait_for_function("([id, wort]) => { const li = document.querySelector("
-                                  "'.bereiche li[data-unterhaltung=\"' + id + '\"]'); return li && !li.textContent.includes(wort); }",
+                                  "'.bereiche li[data-unterhaltung=\"' + id + '\"]'); return li && !li.querySelector('.bereich[data-bereich=wieder_da]'); }",
                                   arg=[str(u["id"]), t("web.eingang.marke_wieder_da")])
         assert speicher.unterhaltung(u["id"])["spaeter"] is None
         # In der Leiste der Unterhaltung: Marke, nach dem nächsten Handgriff (Erledigt) weg.

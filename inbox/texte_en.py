@@ -563,6 +563,7 @@ TEXTE = {
     "web.eingang.leer": "Nothing found.",
     "web.eingang.ohne_titel": "(no subject)",
     "web.eingang.original": "Open in original",
+    "web.eingang.filter": "Filter",
     "web.eingang.konto": "Account {name}",
     "web.eingang.ausgeblendet": "{n} hidden",
     "web.eingang.doch": "Mark as personal",
