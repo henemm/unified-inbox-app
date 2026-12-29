@@ -750,7 +750,9 @@ async def entwurf_senden(anfrage: web.Request) -> web.Response:
 
 
 async def vorschlag_annehmen(anfrage: web.Request) -> web.Response:
-    return _antwort(anfrage.app[SPEICHER].vorschlag_entscheiden(_nummer(anfrage), True))
+    """Zustimmen; `ohne` nennt Adressen, die dabei herausbleiben (#415). Ohne Inhalt wie bisher alle."""
+    daten = await _koerper(anfrage, {"ohne"}) if anfrage.can_read_body else {}
+    return _antwort(anfrage.app[SPEICHER].vorschlag_entscheiden(_nummer(anfrage), True, ohne=daten.get("ohne", ())))
 
 
 async def vorschlag_verwerfen(anfrage: web.Request) -> web.Response:

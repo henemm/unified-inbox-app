@@ -61,7 +61,8 @@ async def test_vorschlag_entscheiden(dienst, monat, browser, entscheidung, stand
     vorher, offen = len(speicher.personen_liste()), paare(speicher)
     async with seite(dienst, browser, angemeldet=True, pfad="/#/personen") as s:
         await personen(s)
-        await s.get_by_role("button", name=t("web.personen." + entscheidung)).first.click()
+        knopf = s.locator(".vorschlaege .knopf.haupt") if entscheidung == "ja" else s.get_by_role("button", name=t("web.personen.nein"))
+        await knopf.first.click()  # „Ja“ heißt seit #415 „N Adressen zusammenführen“
         await s.wait_for_function("(n) => document.querySelectorAll('.vorschlaege .karte').length < n", arg=offen)
         assert paare(speicher) < offen
         assert len(speicher.personen_liste()) == (vorher - 1 if stand == "angenommen" else vorher)
@@ -247,7 +248,7 @@ async def test_zweifel_karte_zeigt_claudes_grund_und_belege(dienst, monat, brows
         assert await karte.locator(".belege a.verweis").count() == len(mehmet["belege"])
         for b in mehmet["belege_verweise"]:
             assert await karte.locator(f'.belege a[href="#/unterhaltung/{b["unterhaltung"]}"]').count() >= 1
-        await karte.get_by_role("button", name=t("web.personen.ja")).wait_for()  # die Entscheidung bleibt beim Betreiber
+        await karte.locator(".knopf.haupt").wait_for()  # die Entscheidung bleibt beim Betreiber
 
 
 @pytest.mark.parametrize("browser", BROWSER)
@@ -349,3 +350,37 @@ async def test_gleicher_name_einmal_und_ein_beleg_je_unterhaltung_und_tag(dienst
         verweise = karte.locator(".belege a.verweis")
         assert await verweise.count() == 2  # zwei Mails derselben Unterhaltung am selben Tag sind ein Beleg
         assert len({await x.get_attribute("href") for x in await verweise.all()}) == 2
+
+
+@pytest.mark.parametrize("browser", BROWSER)
+async def test_adressen_einzeln_waehlen_sammeladresse_bleibt_eigen(dienst, monat, browser):  # #415, Entwurf A
+    speicher, _ = monat
+    tag = (date.today() - timedelta(days=3)).isoformat()
+    persoenlich, support, portal = "niko@berger-design.example", "support@berger-design.example", "berger-design@hilfe-portal.example"
+    for nummer, (adresse, text) in enumerate(((persoenlich, "Anbei die Entwürfe."), (support, "Ihr Ticket ist eingegangen."), (portal, "Neue Antwort."))):
+        _niko(speicher, adresse, text, "niko-" + str(nummer), f"{tag}T09:1{nummer}:00+01:00")
+    von = {a: next(p["id"] for p in speicher.personen() if any(k["wert"] == a for k in p["kennungen"])) for a in (persoenlich, support, portal)}
+    speicher.personen_zusammenfuehren(von[support], von[portal])
+    (v,) = [v for v in speicher.vorschlaege(fuer_claude=True) if {p["id"] for p in v["personen"]} == {von[persoenlich], von[support]}]
+    speicher.vorschlag_beurteilen(v["id"], "zweifel", "Gleicher Name, aber support@ ist eine Sammeladresse.", [])
+    async with seite(dienst, browser, angemeldet=True, pfad="/#/personen") as s:
+        karte = s.locator(".vorschlaege .karte", has_text="support@ ist eine Sammeladresse")
+        await karte.wait_for()
+        assert await karte.get_by_text(texte.text("de", "web.personen.adressen_von", name="Niko Berger")).count() == 1
+        kasten = {a: karte.get_by_role("checkbox", name=a) for a in (persoenlich, support, portal)}
+        assert [await kasten[a].is_checked() for a in (persoenlich, portal, support)] == [True, True, False]  # die Sammeladresse nicht
+        zeile_support = await karte.locator("li", has_text=support).inner_text()
+        assert t("web.personen.sammeladresse") in zeile_support and t("web.personen.bleibt_eigen") in zeile_support
+        assert t("web.personen.unterhaltungen_eins") in await karte.locator("li", has_text=persoenlich).inner_text()
+        haupt = karte.get_by_role("button", name=texte.text("de", "web.personen.adressen_zusammen", n=2))
+        assert await haupt.is_enabled()
+        await kasten[persoenlich].uncheck()  # von Niko persönlich bliebe nichts: nicht zusammenführbar
+        assert await karte.get_by_role("button", name=texte.text("de", "web.personen.adressen_zusammen", n=1)).is_disabled()
+        await kasten[persoenlich].check()
+        assert t("web.personen.adressen_satz").split("{")[0] in await karte.inner_text()
+        await haupt.click()
+        await karte.wait_for(state="detached")
+    niko = next(p for p in speicher.personen() if any(k["wert"] == persoenlich for k in p["kennungen"]))
+    assert sorted(k["wert"] for k in niko["kennungen"]) == sorted([persoenlich, portal])
+    eigen = next(p for p in speicher.personen() if any(k["wert"] == support for k in p["kennungen"]))
+    assert eigen["id"] != niko["id"] and not [v for v in speicher.vorschlaege() if {p["id"] for p in v["personen"]} == {niko["id"], eigen["id"]}]

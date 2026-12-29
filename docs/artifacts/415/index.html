@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Adressen beim Zusammenführen einzeln wählen</title>
+<meta name="claude:search" content="Entwurf für eine Inbox-App: Wenn die App zwei Kontakte als dieselbe Person vorschlägt, soll man einzelne Adressen herausnehmen können, etwa die Sammeladresse einer Firma. Heute neben zwei Entwürfen (Häkchen je Adresse im Vorschlag, Abtrennen an der Person) mit Bildern vom Handy und einer Empfehlung, beides zu bauen.">
+<style>
+:root{color-scheme:light;--bg:#F2F4F0;--sf:#fff;--ink:#1A2521;--mu:#4C5752;--li:#D3D9D0;--ac:#1F6F5B;--tint:#E3EFEA}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16.5px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(28px,4vw,52px) max(5vw,16px)}
+.in{max-width:1160px;margin:0 auto}
+.weiss{background:var(--sf);border-block:1px solid var(--li)}
+.kopf{background:var(--ac);color:#fff}
+.kopf h1{font-size:clamp(30px,4.2vw,46px);line-height:1.08;margin:0 0 14px}
+.kopf p{font-size:18px;margin:0 0 10px;max-width:72ch}
+h2{font-size:clamp(24px,3vw,32px);line-height:1.15;margin:0 0 12px}
+h3{font-size:18px;margin:0 0 6px}
+p{max-width:70ch;margin:0 0 12px}
+img{width:100%;height:auto;display:block;border-radius:16px;border:1px solid var(--li)}
+figure{margin:0}
+figcaption{font-size:14px;color:var(--mu);margin-top:6px;max-width:40ch}
+.reihe{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,330px));gap:28px;align-items:start;margin-top:18px}
+.marke{display:inline-block;background:var(--tint);color:var(--ac);font-weight:700;font-size:14px;border-radius:8px;padding:2px 10px;margin-bottom:8px}
+.marke.emp{background:var(--ac);color:#fff}
+ul{padding-left:1.3em;margin:0 0 12px}
+li{margin-bottom:6px;max-width:72ch}
+table{border-collapse:collapse;width:100%;font-size:15px;margin-top:14px}
+th,td{text-align:left;vertical-align:top;padding:9px 12px 9px 0;border-bottom:1px solid var(--li)}
+thead th{color:var(--mu);font-weight:600}
+tr.emp{background:var(--tint)}
+tr.emp th,tr.emp td{padding-left:10px}
+.leise{color:var(--mu);font-size:14.5px}
+@media(max-width:700px){thead{display:none}tr{display:block;padding:10px 0;border-bottom:1px solid var(--li)}th,td{display:block;border:0;padding:2px 0}}
+</style>
+</head>
+<body>
+
+<header class="band kopf"><div class="in">
+<h1>Adressen beim Zusammenführen einzeln wählen</h1>
+<p><b>Empfehlung: beides bauen.</b> Im Vorschlag „Dieselbe Person?“ steht vor jeder Adresse ein Häkchen; Sammeladressen wie support@ oder info@ sind von vornherein nicht angehakt. An der Person lässt sich zusätzlich jede Adresse einzeln abtrennen, auch wenn sie längst übernommen wurde.</p>
+<p class="leise" style="color:#d9ebe4">Alle Bilder stammen aus der echten App mit erfundenen Daten (Niko Berger, Endung .example).</p>
+</div></header>
+
+<section class="band"><div class="in">
+<span class="marke">Heute</span>
+<h2>Alles oder nichts</h2>
+<p>Der Vorschlag kennt nur „Ja, dieselbe Person“ und „Nein“. „Ja“ übernimmt alle drei Adressen, auch die Sammeladresse der Firma. „Nein“ sperrt das Paar für immer. An der Person lässt sich danach nur die ganze Zusammenführung zurücknehmen; die einzelne Adresse support@ hat keinen Knopf.</p>
+<p>Dazu drei Fehler im Vorschlag: der Name steht doppelt im Titel, Claudes Begründung nennt rohe Nachrichtennummern („In 48 und 46 …“), und zwei Mails aus derselben Unterhaltung erscheinen als zwei gleich lautende Links mit Lücke dazwischen. Die behebe ich unabhängig von dieser Wahl.</p>
+<div class="reihe">
+<figure><img src="heute-karte.png" alt="Vorschlag heute: Titel Niko Berger zweimal, drei Adressen als Text, Begründung mit Nachrichtennummern, Knöpfe Ja und Nein"><figcaption>Vorschlag heute: drei Adressen, nur Ja oder Nein.</figcaption></figure>
+<figure><img src="heute-person-ausschnitt.png" alt="Person heute nach Ja: drei Adressen, nur an einer steht Trennen, support@ ohne Knopf"><figcaption>Nach „Ja“: support@ hängt an Niko und lässt sich nicht einzeln lösen.</figcaption></figure>
+</div>
+</div></section>
+
+<section class="band weiss"><div class="in">
+<span class="marke">Entwurf A</span>
+<h2>Häkchen je Adresse im Vorschlag</h2>
+<p>Jede Adresse steht als eigene Zeile mit Häkchen. Der Hauptknopf rechts nennt, was passiert: „2 Adressen zusammenführen“. Eine Sammeladresse erkennt die App an festen Wörtern vor dem @ (support, info, noreply, kontakt …) und hakt sie nicht an; Claude darf das in der Begründung erklären, entscheidet aber nicht allein. Nicht angehakte Adressen bleiben ein eigener Kontakt und kommen mit Niko nicht wieder als Vorschlag.</p>
+<div class="reihe">
+<figure><img src="a-karte.png" alt="Entwurf A: Vorschlag mit drei Adresszeilen und Häkchen, support@ nicht angehakt als Sammeladresse, Knöpfe Nein und 2 Adressen zusammenführen"><figcaption>Vorher wählen: zwei angehakt, die Sammeladresse nicht.</figcaption></figure>
+<figure><img src="a-danach-ausschnitt.png" alt="Entwurf A danach: Niko Berger mit zwei Adressen, support@ fehlt"><figcaption>Danach: Niko hat zwei Adressen, support@ bleibt ein eigener Kontakt.</figcaption></figure>
+</div>
+<p class="leise" style="margin-top:16px">Grenze: hilft nur beim Vorschlag. Was die App oder Claude schon selbst zusammengeführt hat, bleibt so.</p>
+</div></section>
+
+<section class="band"><div class="in">
+<span class="marke">Entwurf B</span>
+<h2>„Abtrennen“ an jeder Adresse der Person</h2>
+<p>Im Vorschlag bleibt alles wie heute. Dafür bekommt an der Person jede Adresse einen Knopf „Abtrennen“, auch die, die mit einer Zusammenführung kamen. Ein Tipp löst die Adresse, unten erscheint die Bestätigung mit „Rückgängig“.</p>
+<div class="reihe">
+<figure><img src="b-person-ausschnitt.png" alt="Entwurf B: Kennungen mit drei Adressen, an jeder ein Knopf Abtrennen, support@ markiert"><figcaption>Jede Adresse lässt sich abtrennen (markiert: support@).</figcaption></figure>
+<figure><img src="b-danach-ausschnitt.png" alt="Entwurf B danach: zwei Adressen, unten Hinweis support@ ist wieder ein eigener Kontakt mit Rückgängig"><figcaption>Nach dem Tipp: Bestätigung mit „Rückgängig“.</figcaption></figure>
+</div>
+<p class="leise" style="margin-top:16px">Grenze: erst falsch zusammenführen, dann reparieren; im Vorschlag selbst fehlt die Wahl.</p>
+</div></section>
+
+<section class="band weiss"><div class="in">
+<h2>Was sich für dich ändert</h2>
+<ul>
+<li><b>Fällt weg:</b> der Knopf „Ja, dieselbe Person“ (bei A und A+B). An seine Stelle tritt „2 Adressen zusammenführen“, „Nein“ bleibt links.</li>
+<li><b>Neu:</b> Sammeladressen der Firma landen nicht mehr ungefragt bei einer Person.</li>
+<li><b>Folge:</b> Eine herausgenommene oder abgetrennte Adresse wird ein eigener Kontakt. Trägt sie denselben Namen, stehen in People zwei „Niko Berger“; die App schlägt dieses Paar aber nicht noch einmal vor.</li>
+<li><b>Bleibt:</b> „Trennen“ für die ganze Zusammenführung bleibt, wie es ist.</li>
+</ul>
+<table>
+<thead><tr><th>Möglichkeit</th><th>Was du bekommst</th><th>Was fehlt</th></tr></thead>
+<tbody>
+<tr><th>A · Häkchen im Vorschlag</th><td>Vor dem Zusammenführen wählen, Sammeladressen vorab weg</td><td>Alte Zusammenführungen lassen sich nicht einzeln reparieren</td></tr>
+<tr><th>B · Abtrennen an der Person</th><td>Jede Adresse jederzeit lösbar, auch alte Fälle</td><td>Erst nachträglich; der Vorschlag bleibt alles oder nichts</td></tr>
+<tr class="emp"><th>A + B · Empfehlung</th><td>Wählen beim Vorschlag und reparieren an der Person</td><td>Etwas mehr Arbeit, ich liefere es in zwei Schritten</td></tr>
+</tbody>
+</table>
+</div></section>
+
+</body>
+</html>

@@ -2086,6 +2086,13 @@ class Speicher:
         nummern = [b[0] for b in belege]
         personen = [self._person_aus(self.db.execute("SELECT * FROM personen WHERE id = ?", (nummer,)).fetchone(), fuer_claude)
                     for nummer in (z["person_a"], z["person_b"])]
+        for person in personen:  # je Adresse: Sammeladresse einer Firma? und, nur für den Betreiber, in wie vielen Unterhaltungen (#415)
+            for k in person["kennungen"]:
+                k["sammel"] = regeln.sammeladresse(k["art"], k["wert"])
+                if not fuer_claude:
+                    k["unterhaltungen"] = self.db.execute(
+                        "SELECT COUNT(DISTINCT u.id) FROM beteiligte b JOIN kennungen kn ON kn.id = b.kennung_id JOIN unterhaltungen u ON u.id = b.unterhaltung_id"
+                        " WHERE kn.person_id = ? AND kn.art = ? AND kn.wert = ? AND u.anzahl > 0", (person["id"], k["art"], k["wert"])).fetchone()[0]
         return {"id": z["id"], "grund": z["grund"], "stand": z["stand"], "wer": z["wer"], "am": z["am"], "text": z["text"],
                 "urteil": z["urteil"], "urteil_text": z["urteil_text"], "personen": personen, "belege": nummern,
                 "belege_verweise": self._vorschlag_verweise(nummern)}
@@ -4555,12 +4562,16 @@ class Speicher:
         verborgen = self.db.execute("SELECT COUNT(*) FROM unterhaltungen u JOIN konten k ON k.id = u.konto_id WHERE NOT (1 = 1" + _FUER_CLAUDE + ")").fetchone()[0]
         return {"konten": konten, "unterhaltungen": verborgen}
 
-    def vorschlag_entscheiden(self, vorschlag_id: int, annehmen: bool, ziel: int | None = None, wer: str = "ich") -> dict:
+    def vorschlag_entscheiden(self, vorschlag_id: int, annehmen: bool, ziel: int | None = None, wer: str = "ich", ohne=()) -> dict:
         """Der Betreiber stimmt zu oder verwirft. Zustimmen führt die beiden zusammen (`ziel` bleibt bestehen; ohne
-        Angabe die ältere Person). Verwerfen gilt für das Paar: Es wird nicht wieder vorgeschlagen.
+        Angabe die ältere Person). Verwerfen gilt für das Paar: Es wird nicht wieder vorgeschlagen. `ohne` nennt Adressen
+        ({art, wert}), die beim Zustimmen herausbleiben: Sie werden ein eigener Kontakt und mit der Person nicht wieder vorgeschlagen (#415).
         Antwort: {stand, person, zusammenfuehrung}; die letzten beiden nur nach dem Zustimmen."""
         self._nur_ich(wer)
         annehmen = bool(_wahr(annehmen))
+        ohne = self._adressen_lesen(ohne)
+        if ohne and not annehmen:
+            raise Fehler("eingabe")
         with self._schreiben() as db:
             v = self._eins("SELECT * FROM vorschlaege WHERE id = ?", self._nummer(vorschlag_id))
             if v["stand"] != "offen" and not (v["stand"] == "verschieden" and annehmen):  # „Doch dieselbe Person“ (#389)
@@ -4577,8 +4588,42 @@ class Speicher:
             if ziel is not None and (isinstance(ziel, bool) or ziel not in (a["id"], b["id"])):
                 raise Fehler("eingabe")
             bleibt, geht = (b, a) if ziel == b["id"] else (a, b)
-            nummer = self._zusammenfuehren(bleibt, geht, wer)
+            heraus = self._herausnehmen(a, b, ohne)
+            neue = [self._kennung_abtrennen(person, kennung, wer, suchen=False) for person, kennung in heraus]
+            nummer = self._zusammenfuehren(self._person_zeile(bleibt["id"]), self._person_zeile(geht["id"]), wer)
+            for neu in filter(None, neue):  # auch mit der zusammengeführten Person kommt das Paar nicht wieder
+                self._getrennt(bleibt["id"], neu, wer)
+                self._vorschlaege_suchen(neu)
         return {"stand": "angenommen", "person": self.person(bleibt["id"]), "zusammenfuehrung": nummer}
+
+    def _adressen_lesen(self, ohne) -> set[tuple[str, str]]:
+        """Liste von {art, wert} in einheitlicher Schreibweise; alles andere ist ein Eingabefehler."""
+        if not isinstance(ohne, (list, tuple)):
+            raise Fehler("eingabe")
+        gelesen = set()
+        for angabe in ohne:
+            angabe = _nur(angabe, {"art", "wert"})
+            if not isinstance(angabe.get("art"), str) or not isinstance(angabe.get("wert"), str):
+                raise Fehler("eingabe")
+            try:
+                gelesen.add(regeln.kennung_lesen(angabe["art"], angabe["wert"], self.landesvorwahl))
+            except Fehler as fehler:
+                raise Fehler("eingabe") from fehler
+        return gelesen
+
+    def _herausnehmen(self, a, b, ohne: set) -> list:
+        """Die Kennungen aus `ohne` je Person (Zeile der Person, Zeile der Kennung). Jede muss zu `a` oder `b` gehören, und von beiden
+        bleibt mindestens eine, sonst gäbe es nichts zusammenzuführen."""
+        heraus = []
+        for person in (a, b):
+            kennungen = self.db.execute("SELECT * FROM kennungen WHERE person_id = ?", (person["id"],)).fetchall()
+            weg = [k for k in kennungen if (k["art"], k["wert"]) in ohne]
+            if weg and len(weg) == len(kennungen):
+                raise Fehler("eingabe")
+            heraus += [(person, k) for k in weg]
+        if len(heraus) != len(ohne):
+            raise Fehler("eingabe")
+        return heraus
 
     # ---- Zusammenführen und Trennen ---------------------------------------------------------------------------------
 
@@ -4926,6 +4971,26 @@ class Speicher:
                 self._vorschlaege_suchen(nummer)
         return self.person(nummer)
 
+    def _kennung_abtrennen(self, person, kennung, wer: str, suchen: bool = True) -> int | None:
+        """Nimmt `kennung` aus `person` heraus (innerhalb einer Änderung). Kommt sie in persönlichen Unterhaltungen oder Gruppen vor,
+        wird sie wieder ein eigener Kontakt, und das Paar gilt als getrennt. `suchen` sucht gleich Vorschläge für den neuen Kontakt.
+        Antwort: Nummer der neuen Person oder None."""
+        db, nummer, art, wert = self.db, person["id"], kennung["art"], kennung["wert"]
+        db.execute("UPDATE kennungen SET person_id = NULL, stand = '' WHERE id = ?", (kennung["id"],))
+        db.execute("UPDATE personen SET geaendert = ? WHERE id = ?", (_jetzt(), nummer))
+        self._vermerken(wer, "person", nummer, "kennung_geloest", kennung={"art": art, "wert": wert})
+        for z in db.execute("SELECT DISTINCT u.art FROM beteiligte b JOIN unterhaltungen u ON u.id = b.unterhaltung_id"
+                            " WHERE b.kennung_id = ? AND u.anzahl > 0 AND u.art IN ('direkt', 'gruppe')", (kennung["id"],)).fetchall():
+            if regeln.person_entsteht(z["art"], art, wert, False, "", False):
+                neu = self._person_entsteht(db.execute("SELECT * FROM kennungen WHERE id = ?", (kennung["id"],)).fetchone())
+                if person["nicht_fuer_claude"]:  # im Zweifel verborgen: Das Kennzeichen geht mit
+                    db.execute("UPDATE personen SET nicht_fuer_claude = 1 WHERE id = ?", (neu,))
+                self._getrennt(nummer, neu, wer)
+                if suchen:
+                    self._vorschlaege_suchen(neu)
+                return neu
+        return None
+
     def kennung_loesen(self, person_id: int, angabe: dict, wer: str = "ich") -> dict:
         """Nimmt eine Kennung wieder aus einer Person heraus. Kommt sie in Unterhaltungen vor, wird sie wieder ein
         eigener Kontakt; dass die beiden dieselbe Person seien, gilt dann als verworfen. Antwort: {person, neu}."""
@@ -4939,19 +5004,7 @@ class Speicher:
             for m in db.execute("SELECT abbild FROM zusammenfuehrungen WHERE ziel_id = ? AND zurueckgenommen_am = ''", (nummer,)).fetchall():
                 if kennung["id"] in [k[0] for k in json.loads(m["abbild"])["kennungen"]]:
                     raise Fehler("kennung_zusammengefuehrt")  # sie kam mit einer anderen Person: die Zusammenführung zurücknehmen
-            db.execute("UPDATE kennungen SET person_id = NULL, stand = '' WHERE id = ?", (kennung["id"],))
-            db.execute("UPDATE personen SET geaendert = ? WHERE id = ?", (_jetzt(), nummer))
-            self._vermerken(wer, "person", nummer, "kennung_geloest", kennung={"art": art, "wert": wert})
-            neu = None
-            for z in db.execute("SELECT DISTINCT u.art FROM beteiligte b JOIN unterhaltungen u ON u.id = b.unterhaltung_id"
-                                " WHERE b.kennung_id = ? AND u.anzahl > 0 AND u.art IN ('direkt', 'gruppe')", (kennung["id"],)).fetchall():
-                if regeln.person_entsteht(z["art"], art, wert, False, "", False):
-                    neu = self._person_entsteht(self.db.execute("SELECT * FROM kennungen WHERE id = ?", (kennung["id"],)).fetchone())
-                    if person["nicht_fuer_claude"]:  # im Zweifel verborgen: Das Kennzeichen geht mit
-                        db.execute("UPDATE personen SET nicht_fuer_claude = 1 WHERE id = ?", (neu,))
-                    self._getrennt(nummer, neu, wer)
-                    self._vorschlaege_suchen(neu)
-                    break
+            neu = self._kennung_abtrennen(person, kennung, wer)
         return {"person": self.person(nummer), "neu": self.person(neu) if neu is not None else None}
 
     # ---- Verlauf und Vergessen --------------------------------------------------------------------------------------
