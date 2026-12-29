@@ -1001,7 +1001,21 @@ SCHEMA = (
         vorher TEXT NOT NULL, nachher TEXT NOT NULL, am TEXT NOT NULL, zurueck_am TEXT NOT NULL DEFAULT '');
     CREATE INDEX vorgang_zustand_wahlen_vorgang ON vorgang_zustand_wahlen(vorgang_id);
     """,
+    # Stufe 66 (#655): „Eine Firma?“ je Firmenadresse (Domain) höchstens einmal, mit Namensvorschlag (`name`) und dem Namen aus der Signatur
+    # nach fester Regel (`signatur`). `stand` offen, nein (auch nach „Rückgängig“) oder angelegt (`firma_id`); `urteil` zweifel mit `text`, wenn
+    # Claude unsicher ist. Die Personen ergeben sich jedes Mal neu aus der Domain, die Belege stehen fest.
+    """
+    CREATE TABLE firma_fragen (
+        id INTEGER PRIMARY KEY, domain TEXT NOT NULL UNIQUE, name TEXT NOT NULL, signatur TEXT NOT NULL DEFAULT '',
+        stand TEXT NOT NULL DEFAULT 'offen' CHECK (stand IN ('offen', 'nein', 'angelegt')), urteil TEXT NOT NULL DEFAULT '',
+        text TEXT NOT NULL DEFAULT '', wer TEXT NOT NULL DEFAULT '', firma_id INTEGER, am TEXT NOT NULL, entschieden_am TEXT NOT NULL DEFAULT '');
+    CREATE TABLE firma_frage_belege (
+        frage_id INTEGER NOT NULL REFERENCES firma_fragen(id) ON DELETE CASCADE,
+        nachricht_id INTEGER NOT NULL REFERENCES nachrichten(id) ON DELETE CASCADE, PRIMARY KEY (frage_id, nachricht_id)) WITHOUT ROWID;
+    """,
 )
+FIRMA_FRAGE_WARTEN = timedelta(days=1)  # so lange hat Claude Zeit, dann sieht der Betreiber die Frage auch ohne Urteil (#655)
+FIRMA_ANGELEGT_TAGE = 14  # so lange steht eine von Claude angelegte Firma unter „Firma angelegt“
 FIRMA_BEZUEGE = ("beteiligt", "dienstleister", "kunde", "sonstiges")  # Bezug einer Firma zum Betreiber (#653)
 _DOMAIN = re.compile(r"(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,}")
 ANSPRACHE_NACHRICHTEN = 20  # so viele eigene Nachrichten an eine Person zählen für Du oder Sie (die neuesten, #534)
@@ -2411,14 +2425,15 @@ class Speicher:
                               " WHERE n.id = ?" + _FUER_CLAUDE, (nachricht,)).fetchone():
                 raise Fehler("beleg_unbekannt")
 
-    def _ohne_nachrichtennummern(self, db, text: str, belege: list[int], personen: tuple[int, int]) -> None:
+    def _ohne_nachrichtennummern(self, db, text: str, belege: list[int], personen: tuple[int, ...]) -> None:
         """Claudes Begründung nennt keine Nachrichtennummern (#588): Die Belege stehen als eigene Verweise an der Karte, im Satz
         sind ihre Nummern für den Betreiber nur Rauschen („In 5092 und 4770 …“). Abgelehnt wird eine Zahl, die die Nummer eines
         Belegs oder einer Nachricht aus einer Unterhaltung mit einer der beiden Personen ist; andere Zahlen (Tage, Mengen) bleiben."""
         zahlen = {int(z) for z in re.findall(r"\b\d{1,12}\b", text)}
         if zahlen & set(belege) or (zahlen and db.execute(
                 "SELECT 1 FROM nachrichten n JOIN beteiligte bt ON bt.unterhaltung_id = n.unterhaltung_id JOIN kennungen kn ON kn.id = bt.kennung_id"
-                " WHERE kn.person_id IN (?, ?) AND n.id IN (" + ",".join("?" * len(zahlen)) + ") LIMIT 1", (*personen, *zahlen)).fetchone()):
+                " WHERE kn.person_id IN (" + ",".join("?" * len(personen)) + ") AND n.id IN (" + ",".join("?" * len(zahlen)) + ") LIMIT 1",
+                (*personen, *zahlen)).fetchone()):
             raise Fehler("beurteilung_nummer")
 
     def _einordnung_wert(self, art: str, wert: str, angaben) -> tuple[str, str]:
@@ -5403,16 +5418,20 @@ class Speicher:
         if bezug not in FIRMA_BEZUEGE:
             raise Fehler("firma_bezug")
         domains = self._firma_domains_lesen(daten.get("adressen"))
-        with self._schreiben() as db:
+        with self._schreiben():
             personen = [self._firma_person_pruefen(a) for a in _liste(daten.get("personen"))]
             if len({p for p, _ in personen}) != len(personen):
                 raise Fehler("firma_person_schon")
-            jetzt = _jetzt()
-            nummer = db.execute("INSERT INTO firmen (name, bezug, wer, erstellt, geaendert) VALUES (?, ?, ?, ?, ?)", (name, bezug, wer, jetzt, jetzt)).lastrowid
-            self._firma_adressen_schreiben(nummer, domains)
-            db.executemany("INSERT INTO firma_personen (firma_id, person_id, rolle) VALUES (?, ?, ?)", [(nummer, p, r) for p, r in personen])
-            aenderung = self._firma_vermerk(nummer, "angelegt", None, {"name": name, "bezug": bezug, "adressen": domains}, wer)
+            nummer, aenderung = self._firma_einfuegen(name, bezug, domains, personen, wer)
         return {"firma": self.firma(nummer), "aenderung": aenderung}
+
+    def _firma_einfuegen(self, name: str, bezug: str, domains: list[str], personen: list[tuple[int, str]], wer: str) -> tuple[int, int]:
+        """Legt die Firma innerhalb einer laufenden Änderung an: (Nummer der Firma, Nummer der Änderung „angelegt“)."""
+        jetzt = _jetzt()
+        nummer = self.db.execute("INSERT INTO firmen (name, bezug, wer, erstellt, geaendert) VALUES (?, ?, ?, ?, ?)", (name, bezug, wer, jetzt, jetzt)).lastrowid
+        self._firma_adressen_schreiben(nummer, domains)
+        self.db.executemany("INSERT INTO firma_personen (firma_id, person_id, rolle) VALUES (?, ?, ?)", [(nummer, p, r) for p, r in personen])
+        return nummer, self._firma_vermerk(nummer, "angelegt", None, {"name": name, "bezug": bezug, "adressen": domains}, wer)
 
     def _firma_aendern(self, firma_id, art: str, vorher_nachher, wer: str) -> dict:
         """Gemeinsamer Rahmen der Handlungen: `vorher_nachher(zeile)` ändert und liefert (vorher, nachher) für das Protokoll."""
@@ -5599,6 +5618,201 @@ class Speicher:
             vorgaenge = [{"id": v["id"], "name": v["name"], "am_zug": v["am_zug"]} for v in self.vorgaenge_seite()
                          if v["id"] in gehoert and v["stand"] == "offen"]
         return {"firma": f, "unterhaltungen": neueste, "vorgaenge": vorgaenge}
+
+    # ---- „Eine Firma?“ (#655, Teil 4 von #639) ----------------------------------------------------------------------------------
+    # Die feste Regel findet Firmenadressen mit mindestens zwei Personen und stellt nur die Frage; anlegen tut sie nichts. Claude legt
+    # klare Fälle mit Belegen von zwei Personen selbst an, unklare bleiben Frage an den Betreiber. Jemand Neues von der Adresse einer
+    # bekannten Firma kommt gleich dazu. Alles lässt sich zurücknehmen.
+
+    def _firma_domain_personen(self, domain: str) -> list[int]:
+        """Die Personen hinter persönlichen Adressen der Domain (keine Sammeladresse, nicht der Betreiber), nach Nummer."""
+        personen = {z["person_id"] for z in self.db.execute(
+            "SELECT k.person_id, k.wert FROM kennungen k JOIN personen p ON p.id = k.person_id WHERE k.art = 'mail' AND k.eigen = 0"
+            " AND k.stand IN " + _WIRKSAM + " AND p.aufgegangen_in IS NULL AND k.wert LIKE ?", ("%@" + domain,))
+            if not regeln.sammeladresse("mail", z["wert"])}
+        return sorted(p for p in personen if not self._ist_betreiber(p))
+
+    def _firma_frage_belege(self, domain: str, personen: list[int]) -> list[int]:
+        """Die ersten Nachrichten dieser Personen von Adressen der Domain, höchstens BELEGE_HOECHSTENS."""
+        return [z[0] for z in self.db.execute(
+            "SELECT n.id FROM nachrichten n JOIN kennungen k ON k.id = n.absender_id WHERE k.wert LIKE ? AND k.person_id IN ("
+            + ",".join("?" * len(personen)) + ") ORDER BY n.id LIMIT ?", ("%@" + domain, *personen, BELEGE_HOECHSTENS))]
+
+    def _firma_signatur(self, belege: list[int], domain: str) -> str:
+        """Der Firmenname, den die Signaturen von mindestens zwei Personen gleich nennen (feste Regel), sonst leer."""
+        namen: dict[str, tuple[str, set[int]]] = {}
+        for z in self.db.execute("SELECT n.text, k.person_id FROM nachrichten n JOIN kennungen k ON k.id = n.absender_id WHERE n.id IN ("
+                                 + ",".join("?" * len(belege)) + ")", belege):
+            if name := regeln.signatur_firma(z["text"], domain):
+                namen.setdefault(name.casefold(), (name, set()))[1].add(z["person_id"])
+        passend = sorted((v for v in namen.values() if len(v[1]) >= 2), key=lambda v: -len(v[1]))
+        return passend[0][0] if passend else ""
+
+    def firma_fragen_suchen(self) -> dict:
+        """Eingangslauf: stellt „Eine Firma?“ für neue Firmenadressen (mindestens zwei Personen, kein Mailanbieter, nicht die eigene
+        Adresse, noch keine Firma und keine frühere Frage) und ordnet Neue von der Adresse einer Firma zu. Antwort: {fragen, zugeordnet}."""
+        eigen = {w.partition("@")[2] for (w,) in self.db.execute("SELECT wert FROM kennungen WHERE eigen = 1 AND art = 'mail'")}
+        bekannt = {d for (d,) in self.db.execute("SELECT domain FROM firma_adressen UNION SELECT domain FROM firma_fragen")}
+        domains = {w.partition("@")[2].lower() for (w,) in self.db.execute(
+            "SELECT wert FROM kennungen WHERE art = 'mail' AND eigen = 0 AND person_id IS NOT NULL AND stand IN " + _WIRKSAM)}
+        fragen = 0
+        with self._schreiben() as db:
+            for domain in sorted(domains - eigen - bekannt):
+                if domain in regeln.FREEMAIL or not regeln.firma_aus_adresse("x@" + domain) or not _DOMAIN.fullmatch(domain):
+                    continue
+                personen = self._firma_domain_personen(domain)
+                if len(personen) < 2:
+                    continue
+                belege = self._firma_frage_belege(domain, personen)
+                signatur = self._firma_signatur(belege, domain)
+                nummer = db.execute("INSERT INTO firma_fragen (domain, name, signatur, wer, am) VALUES (?, ?, ?, 'dienst', ?)",
+                                    (domain, signatur or regeln.firma_name_aus_domain(domain), signatur, _jetzt())).lastrowid
+                db.executemany("INSERT INTO firma_frage_belege (frage_id, nachricht_id) VALUES (?, ?)", [(nummer, b) for b in belege])
+                fragen += 1
+            zugeordnet = self._firma_neue_zuordnen()
+        return {"fragen": fragen, "zugeordnet": zugeordnet}
+
+    def _firma_neue_zuordnen(self) -> int:
+        """Ordnet Personen, die nach der Firma entstanden sind, über die Firmenadresse zu; wer einmal gelöst oder zugeordnet war, nicht wieder."""
+        anzahl = 0
+        for domain, firma, erstellt in self.db.execute("SELECT a.domain, f.id, f.erstellt FROM firma_adressen a JOIN firmen f ON f.id = a.firma_id").fetchall():
+            for person in self._firma_domain_personen(domain):
+                if self.db.execute(
+                        "SELECT 1 FROM personen p WHERE p.id = ? AND (p.erstellt < ? OR EXISTS (SELECT 1 FROM firma_personen WHERE firma_id = ? AND person_id = p.id)"
+                        " OR EXISTS (SELECT 1 FROM firma_aenderungen WHERE firma_id = ? AND art IN ('zugeordnet', 'geloest')"
+                        " AND ? IN (json_extract(vorher, '$.person'), json_extract(nachher, '$.person'))))", (person, erstellt, firma, firma, person)).fetchone():
+                    continue
+                self.db.execute("INSERT INTO firma_personen (firma_id, person_id, rolle) VALUES (?, ?, '')", (firma, person))
+                self._firma_vermerk(firma, "zugeordnet", None, {"person": person, "rolle": ""}, "dienst")
+                anzahl += 1
+        return anzahl
+
+    def _firma_frage_claude_sieht(self, personen: list[int]) -> bool:
+        try:
+            for p in personen:
+                self._person_zeile(p, True)
+        except Fehler:
+            return False
+        return True
+
+    def _firma_frage_aus(self, z: sqlite3.Row, fuer_claude: bool = False) -> dict:
+        personen = []
+        for p in self._firma_domain_personen(z["domain"]):
+            try:
+                personen.append({"id": p, "name": self._person_zeile(p, fuer_claude)["name"]})
+            except Fehler:
+                continue
+        belege = [b[0] for b in self.db.execute("SELECT nachricht_id FROM firma_frage_belege WHERE frage_id = ? ORDER BY nachricht_id", (z["id"],))]
+        return {"id": z["id"], "domain": z["domain"], "name": z["name"], "signatur": z["signatur"], "urteil": z["urteil"], "text": z["text"],
+                "personen": sorted(personen, key=lambda p: (p["name"].casefold(), p["id"])), "belege": belege,
+                "belege_verweise": self._vorschlag_verweise(belege)}
+
+    def _firma_versuche(self, frage: int) -> tuple[int, str]:
+        z = self.db.execute("SELECT wert FROM app_einstellungen WHERE schluessel = ?", (f"firma_beurteilen:{frage}",)).fetchone()
+        if not z:
+            return 0, ""
+        anzahl, _, zuletzt = z[0].partition(";")
+        return int(anzahl), zuletzt
+
+    def firma_fragen(self, fuer_claude: bool = False) -> list[dict]:
+        """Die offenen Fragen „Eine Firma?“, älteste zuerst. Der Betreiber sieht eine, sobald Claude Zweifel hat, aufgegeben hat, sie nicht
+        beurteilen darf oder FIRMA_FRAGE_WARTEN verstrichen ist; Claude sieht jede, bei der er alle Personen sehen darf."""
+        grenze = (datetime.now(timezone.utc) - FIRMA_FRAGE_WARTEN).strftime("%Y-%m-%dT%H:%M:%SZ")
+        liste = []
+        for z in self.db.execute("SELECT * FROM firma_fragen WHERE stand = 'offen' ORDER BY id").fetchall():
+            sieht = self._firma_frage_claude_sieht(self._firma_domain_personen(z["domain"]))
+            if fuer_claude:
+                zeigen = sieht
+            else:
+                zeigen = z["urteil"] == "zweifel" or not sieht or z["am"] < grenze or self._firma_versuche(z["id"])[0] >= BEURTEILEN_VERSUCHE
+            if zeigen:
+                liste.append(self._firma_frage_aus(z, fuer_claude))
+        return liste
+
+    def _firma_frage_offen(self, frage) -> sqlite3.Row:
+        z = self._eins("SELECT * FROM firma_fragen WHERE id = ?", self._nummer(frage))
+        if z["stand"] != "offen":
+            raise Fehler("firma_frage_entschieden")
+        return z
+
+    def _firma_aus_frage(self, z: sqlite3.Row, name, bezug, personen: list[int], wer: str) -> int:
+        """Legt zur Frage die Firma mit allen Personen der Domain an und vermerkt sie an der Frage (innerhalb einer Änderung)."""
+        name = regeln.text_lesen(z["name"] if name is None else name, 120, "firma_name", pflicht=True)
+        bezug = "sonstiges" if bezug is None else bezug
+        if bezug not in FIRMA_BEZUEGE:
+            raise Fehler("firma_bezug")
+        firma, _ = self._firma_einfuegen(name, bezug, [z["domain"]], [(p, "") for p in personen], wer)
+        self.db.execute("UPDATE firma_fragen SET stand = 'angelegt', firma_id = ?, entschieden_am = ? WHERE id = ?", (firma, _jetzt(), z["id"]))
+        return firma
+
+    def firma_frage_beurteilen(self, frage, urteil, text, belege=(), name=None, bezug=None, wer: str = "claude") -> dict:
+        """Claude beurteilt „Eine Firma?“: `firma` legt sie gleich an (nur mit Belegen von mindestens zwei Personen der Firmenadresse),
+        `zweifel` legt die Frage mit dem Grund dem Betreiber vor. Begründung höchstens 500 Zeichen, ohne Nachrichtennummern.
+        Antwort: {frage, urteil, firma}."""
+        if wer != "claude":
+            raise Fehler("nur_ich")
+        if urteil not in ("firma", "zweifel"):
+            raise Fehler("eingabe")
+        text = regeln.text_lesen(text, 500, "eingabe", pflicht=True)
+        belege = self._belege_lesen(belege) if (_liste(belege) or urteil == "firma") else []
+        firma = None
+        with self._schreiben() as db:
+            z = self._firma_frage_offen(frage)
+            if z["urteil"]:
+                raise Fehler("firma_frage_entschieden")
+            personen = self._firma_domain_personen(z["domain"])
+            if not self._firma_frage_claude_sieht(personen):
+                raise Fehler("unbekannt")
+            self._belege_pruefen(db, belege)
+            self._ohne_nachrichtennummern(db, text, belege, tuple(personen) or (0,))
+            if urteil == "firma":
+                von = [db.execute("SELECT k.person_id FROM nachrichten n JOIN kennungen k ON k.id = n.absender_id WHERE n.id = ? AND k.wert LIKE ?",
+                                  (b, "%@" + z["domain"])).fetchone() for b in belege]
+                if None in von or len({v[0] for v in von} & set(personen)) < 2 or any(v[0] not in personen for v in von):
+                    raise Fehler("firma_beleg")
+                firma = self._firma_aus_frage(z, name, bezug, personen, "claude")
+                db.execute("DELETE FROM firma_frage_belege WHERE frage_id = ?", (z["id"],))
+            db.execute("UPDATE firma_fragen SET urteil = ?, text = ?, wer = 'claude' WHERE id = ?", (urteil, text, z["id"]))
+            db.executemany("INSERT OR IGNORE INTO firma_frage_belege (frage_id, nachricht_id) VALUES (?, ?)", [(z["id"], b) for b in belege])
+        return {"frage": z["id"], "urteil": urteil, "firma": self.firma(firma) if firma else None}
+
+    def firma_frage_entscheiden(self, frage, ja: bool, name=None, bezug=None, wer: str = "ich") -> dict:
+        """Der Betreiber beantwortet „Eine Firma?“: „Firma anlegen“ (mit allen Personen der Adresse) oder „Nein“ (fragt nicht wieder).
+        Antwort: {frage, firma}."""
+        self._nur_ich(wer)
+        firma = None
+        with self._schreiben() as db:
+            z = self._firma_frage_offen(frage)
+            if ja:
+                firma = self._firma_aus_frage(z, name, bezug, self._firma_domain_personen(z["domain"]), wer)
+            else:
+                db.execute("UPDATE firma_fragen SET stand = 'nein', entschieden_am = ? WHERE id = ?", (_jetzt(), z["id"]))
+        return {"frage": z["id"], "firma": self.firma(firma) if firma else None}
+
+    def firmen_angelegt(self, tage: int = FIRMA_ANGELEGT_TAGE, fuer_claude: bool = False) -> list[dict]:
+        """Die Firmen, die Claude in den letzten `tage` Tagen angelegt hat, neueste zuerst: [{id (der Frage), firma, am, text, belege,
+        belege_verweise}]."""
+        grenze = (datetime.now(timezone.utc) - timedelta(days=tage)).strftime("%Y-%m-%dT%H:%M:%SZ")
+        liste = []
+        for z in self.db.execute("SELECT q.* FROM firma_fragen q JOIN firmen f ON f.id = q.firma_id WHERE q.stand = 'angelegt' AND f.wer = 'claude'"
+                                 " AND q.entschieden_am >= ? ORDER BY q.entschieden_am DESC, q.id DESC", (grenze,)).fetchall():
+            belege = [b[0] for b in self.db.execute("SELECT nachricht_id FROM firma_frage_belege WHERE frage_id = ? ORDER BY nachricht_id", (z["id"],))]
+            liste.append({"id": z["id"], "firma": self.firma(z["firma_id"], fuer_claude), "am": z["entschieden_am"], "text": z["text"], "belege": belege,
+                          "belege_verweise": self._vorschlag_verweise(belege)})
+        return liste
+
+    def firma_frage_zuruecknehmen(self, frage, wer: str = "ich") -> dict:
+        """„Rückgängig“ an einer angelegten Firma: Die Firma ist ganz weg (samt allem, was danach an ihr geschah), die Frage steht auf
+        „Nein“ und kommt nicht wieder. Antwort: {frage}."""
+        self._nur_ich(wer)
+        with self._schreiben() as db:
+            z = self._eins("SELECT * FROM firma_fragen WHERE id = ?", self._nummer(frage))
+            if z["stand"] != "angelegt":
+                raise Fehler("firma_frage_entschieden")
+            db.execute("DELETE FROM firmen WHERE id = ?", (z["firma_id"],))
+            db.execute("UPDATE firma_aenderungen SET zurueck_am = ? WHERE firma_id = ? AND zurueck_am = ''", (_jetzt(), z["firma_id"]))
+            db.execute("UPDATE firma_fragen SET stand = 'nein' WHERE id = ?", (z["id"],))
+        return {"frage": z["id"]}
 
     # ---- Verlauf und Vergessen --------------------------------------------------------------------------------------
 

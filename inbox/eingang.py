@@ -303,6 +303,8 @@ def durchgang(einst, schluessel: str, meldung: str, speicher: Speicher, *, ausfu
     # Sichere Fälle von Personen führt der Dienst nach festen Regeln zusammen, ohne Claude (#361): vor der Bewertung, damit sie die
     # ganze Person sieht.
     zusammengefuehrt = 0 if sammeln else speicher.sichere_zusammenfuehren()["zusammengefuehrt"]
+    if not sammeln:  # „Eine Firma?“ nach fester Regel und Neue zu bekannten Firmen (#655): nach dem Zusammenführen, das Personen eint
+        speicher.firma_fragen_suchen()
     art = "sammel" if sammeln else "einzel"
     faellig = speicher.bewertung_offen(jetzt_s, rundschreiben=sammeln, anzahl=(SAMMEL_HOECHSTENS if sammeln else HOECHSTENS)
                                       if hoechstens is None else hoechstens)

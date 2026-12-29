@@ -491,6 +491,32 @@ def suchwoerter_lesen(name, firma) -> tuple[str, str]:
     return _suchwort(name, True), _suchwort(firma, False)
 
 
+# „Eine Firma?“ (#655): Der Firmenname aus der Signatur nach festen Regeln. Gesucht wird in den letzten Zeilen des eigenen Textes (ohne
+# Zitat) eine Zeile mit Rechtsform oder mit Wörtern der Firmenadresse; Zeilen mit Adresse, Verweis oder Telefonnummer sind keine Namen.
+_RECHTSFORM = re.compile(r"\b(?:gmbh|mbh|ag|kg|kgaa|ug|ohg|gbr|e\.\s?v\.|e\.\s?k\.|se|ltd|inc|llc|plc|sarl|bv)(?:\b|(?<=\.))", re.IGNORECASE)
+_KEIN_NAME = re.compile(r"@|https?:|www\.|\d{3}")
+SIGNATUR_ZEILEN = 8  # so viele letzte Zeilen des eigenen Textes gelten als Signatur
+
+
+def signatur_firma(text, domain: str) -> str:
+    """Der Firmenname aus der Signatur oder leer: die Zeile mit Rechtsform, sonst die mit den meisten Wörtern der Firmenadresse."""
+    woerter = {w for w in re.split(r"[^a-z0-9äöüß]+", (firma_aus_adresse("x@" + domain) or "").casefold()) if len(w) >= 4}
+    zeilen = [z.strip() for z in eigener_text(text or "").splitlines() if z.strip()][-SIGNATUR_ZEILEN:]
+    besten, wert = "", 0
+    for zeile in zeilen:
+        if len(zeile) > 80 or _KEIN_NAME.search(zeile):
+            continue
+        treffer = sum(w in zeile.casefold() for w in woerter) + (10 if _RECHTSFORM.search(zeile) else 0)
+        if treffer and treffer >= wert:
+            besten, wert = zeile, treffer
+    return besten
+
+
+def firma_name_aus_domain(domain: str) -> str:
+    """Ein lesbarer Name aus der Firmenadresse, wenn die Signatur keinen nennt: „albrecht-holzbau.example“ → „Albrecht-Holzbau“."""
+    return "-".join(t[:1].upper() + t[1:] for t in (firma_aus_adresse("x@" + domain) or domain).split("-"))
+
+
 def linkedin_suchverweis(name: str, firma: str) -> str:
     """Verweis auf die Personensuche von LinkedIn; er wird nur angezeigt, nie abgerufen."""
     woerter = " ".join(w.strip() for w in (name or "", firma or "") if w and w.strip())
