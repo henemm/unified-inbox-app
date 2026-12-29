@@ -140,3 +140,26 @@ async def test_firmenseite_chats_wie_in_der_inbox_benannt(dienst, firmen, browse
         assert chat and all(" · " in x and " – " in x for x in chat), texte
         if bild := os.environ.get("FIRMA_BILD"):  # Nachweisbild fürs Issue
             await s.screenshot(path=bild, full_page=True)
+
+
+@pytest.mark.parametrize("browser", BROWSER)
+async def test_was_gerade_laeuft_mit_belegen_und_wer_fehlt(dienst, firmen, browser):
+    """#656: Karte „✦ Was gerade läuft“ direkt unter dem Kopf, je Punkt der Verweis auf die Nachricht, darunter leise, wer fehlt."""
+    speicher, p, albrecht, leer = firmen
+    speicher.firma_person_zuordnen(albrecht, p["Dr. Helene Voss"], "Steuerberaterin")
+    u = speicher.unterhaltungen(anzahl=50, person=p["Jonas Albrecht"], fuer_claude=True)["unterhaltungen"][0]
+    speicher.firma_lauf_setzen(albrecht, [{"text": "Dachstuhl: Angebot liegt vor, Antwort bis Mittwoch.", "belege": [u["letzte"]["id"]]}])
+    async with seite(dienst, browser, HANDY, angemeldet=True, pfad=f"/#/personen/firmen/{albrecht}") as s:
+        karte = s.locator(".firma-lauf")
+        await karte.wait_for()
+        assert await s.locator("h2").first.inner_text() == t("web.firma.lauf.titel")
+        assert await s.evaluate("() => document.querySelector('.person-inhalt').firstElementChild.classList.contains('firma-lauf')")
+        assert "Dachstuhl: Angebot liegt vor, Antwort bis Mittwoch." in await karte.inner_text()
+        assert t("web.firma.lauf.ohne_eine").format(namen="Dr. Helene Voss") in await karte.inner_text()
+        assert await s.evaluate("() => document.documentElement.scrollWidth <= document.documentElement.clientWidth")
+        await karte.locator("a.verweis").first.click()
+        await s.wait_for_url(f"**/#/unterhaltung/{u['id']}")
+    async with seite(dienst, browser, HANDY, angemeldet=True, pfad=f"/#/personen/firmen/{leer}") as s:
+        await s.locator("h1").filter(has_text="Zimmerei Nord").wait_for()
+        await s.locator("h2").first.wait_for()
+        assert await s.locator(".firma-lauf").count() == 0

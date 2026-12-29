@@ -23,6 +23,13 @@ HUELLE_PFADE = ("inbox/oberflaeche/", "inbox/seiten.py")
 DATEI = "inbox/aenderungen.py"
 
 EINTRAEGE = (
+    {"nr": 49, "datum": "2026-12-29",
+     "de": {"satz": "Auf der Seite einer Firma steht jetzt „✦ Was gerade läuft“.",
+            "punkte": ["Claude fasst zusammen, was mit der Firma offen ist; jeder Punkt verweist auf die Nachricht, auf die er sich stützt.",
+                       "Wer „Nicht für Claude“ ist, steht darunter; deren Nachrichten fehlen in der Zusammenfassung."]},
+     "en": {"satz": "A company's page now shows “✦ What's going on”.",
+            "punkte": ["Claude sums up what is open with the company; each point links to the message it is based on.",
+                       "Anyone who is “Not for Claude” is named below; their messages are left out of the summary."]}},
     {"nr": 48, "datum": "2026-12-29",
      "de": {"satz": "Unter Zuordnungen fragt die App jetzt „Eine Firma?“, wenn mehrere Personen von derselben Firmenadresse schreiben.",
             "punkte": ["„Firma anlegen“ legt die Firma mit allen Personen der Adresse an; „Dein Bezug“ wählst du dabei aus.",

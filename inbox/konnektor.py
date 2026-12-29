@@ -26,6 +26,7 @@ ANTWORT_MAIL_ZEICHEN = 6000  # die beantwortete Mail ohne Verlauf, für antwort_
 ANTWORT_FRUEHER_ZEICHEN = 1500  # je frühere Mail des Betreibers; zusammen bleibt die Ausgabe weit unter der Grenze von Claude Code
 TREFFER_JE_SEITE = 20
 PERSONEN_HOECHSTENS = 25
+FIRMA_UNTERHALTUNGEN = 10  # so viele letzte Unterhaltungen der Ansprechpartner zeigt firma_lesen (#656)
 TERMINE_HOECHSTENS = 50
 OFFEN_ARTEN = ("wartet_auf_mich", "ich_warte", "zusagen", "ohne_woher")
 PROTOKOLLE = ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")  # bekannte Fassungen, neueste zuerst (#516, Vorbild Paula)
@@ -658,6 +659,49 @@ def ueberblick_lesen(speicher: Speicher, e: dict, sprache: str) -> tuple[str, di
     return "\n".join(zeilen), {"nachrichten": list(dict.fromkeys(belege))}
 
 
+# ---- Firmen (#656): lesen und „Was gerade läuft“ schreiben ------------------------------------------------------------
+
+def _firma_zeile(f: dict, sprache: str) -> str:
+    return _zeile(texte.text(sprache, "konnektor.firma.kopf", nummer=f["id"]), _kopf(f["name"]), texte.text(sprache, "web.firmen.bezug." + f["bezug"]))
+
+
+def firma_lesen(speicher: Speicher, e: dict, sprache: str) -> tuple[str, dict]:
+    """Ohne `firma` die passenden Firmen (`suche` trifft Name und Adresse); mit `firma` Kopf, Ansprechpartner, der bisherige Stand
+    „Was gerade läuft“ mit Belegen und die letzten Unterhaltungen der Ansprechpartner. Wer nicht für Claude ist, fehlt überall."""
+    t = lambda schluessel, **angaben: texte.text(sprache, schluessel, **angaben)  # noqa: E731
+    if "firma" not in e:
+        liste = speicher.firmen_liste(e.get("suche"), fuer_claude=True)
+        return "\n".join([_firma_zeile(f, sprache) for f in liste] or [t("konnektor.leer")]), {}
+    f = speicher.firma(e["firma"], fuer_claude=True)
+    zeilen = [_firma_zeile(f, sprache), t("konnektor.firma.adressen", adressen=", ".join(f["adressen"]) or "–")]
+    zeilen += [_zeile(t("konnektor.person_kopf", nummer=p["id"]), _kopf(p["name"]), _kopf(p["rolle"])) for p in f["personen"]]
+    lauf, belege = speicher.firma_lauf(f["id"], fuer_claude=True), []
+    if lauf is None:
+        zeilen.append(t("konnektor.firma.lauf_keiner"))
+    else:
+        zeilen.append(_zeile(t("konnektor.firma.lauf"), lauf["am"]))
+        if lauf["fehlen"]:
+            zeilen.append(t("konnektor.ueberblick.fehlen", anzahl=lauf["fehlen"]))
+        for punkt in lauf["punkte"]:
+            belege += punkt["belege"]
+            zeilen += [_zeile(t("konnektor.firma.punkt"), t("konnektor.belege", nummern=", ".join(str(b) for b in punkt["belege"]))), _bereich(punkt["text"])]
+    unterhaltungen = {}
+    for p in f["personen"]:
+        for u in speicher.unterhaltungen(anzahl=FIRMA_UNTERHALTUNGEN, person=p["id"], fuer_claude=True)["unterhaltungen"]:
+            unterhaltungen[u["id"]] = u
+    neueste = sorted(unterhaltungen.values(), key=lambda u: (u["letzte_zeit"], u["id"]), reverse=True)[:FIRMA_UNTERHALTUNGEN]
+    text, geliefert = _liste(neueste, None, sprache)
+    geliefert["personen"] = list(dict.fromkeys([p["id"] for p in f["personen"]] + geliefert["personen"]))
+    geliefert["nachrichten"] = list(dict.fromkeys(geliefert["nachrichten"] + belege))
+    return "\n".join(zeilen + [text]), geliefert
+
+
+def firma_lauf_schreiben(speicher: Speicher, e: dict, sprache: str) -> tuple[str, dict]:
+    x = speicher.firma_lauf_setzen(e["firma"], e["punkte"])
+    return (texte.text(sprache, "konnektor.firma.abgelegt", anzahl=len(x["punkte"])),
+            {"nachrichten": list(dict.fromkeys(b for p in x["punkte"] for b in p["belege"]))})
+
+
 # ---- Antworten (Issue #178) -----------------------------------------------------------------------------------------
 # Der Empfänger ist nie eine Angabe: Gesendet wird (nur durch den Betreiber, mit Sitzung) immer an den Absender der
 # beantworteten Mail. Die Schutzregeln liegen in Speicher.entwurf_anlegen; der Konnektor reicht sie nur durch.
@@ -867,7 +911,8 @@ _AKTE_ART = {"type": "string", "enum": ["person", "vorgang"]}
 _NUR_LESEN = frozenset({
     "eingang_lesen", "unterhaltung_lesen", "quellen_zustand", "nachricht_lesen", "suchen", "personen_suchen", "person_lesen",
     "offenes_lesen", "termine_lesen", "ueberblick_lesen", "heute_lesen", "stil_lesen", "antwort_vorbereiten", "korrekturen_lesen",
-    "bewertung_lesen", "akten_liste", "akten_suchen", "akte_lesen", "vorgang_punkte_lesen", "vorgaenge_doppelte_lesen"})
+    "bewertung_lesen", "akten_liste", "akten_suchen", "akte_lesen", "vorgang_punkte_lesen", "vorgaenge_doppelte_lesen",
+    "firma_lesen"})
 _ALLE = {
     "eingang_lesen": Werkzeug("konnektor.werkzeug.eingang_lesen", _schema({
         "seit": {"type": "string"}, "kanal": {"type": "string", "enum": [k for k in regeln.KANAELE if k != "kalender"]},
@@ -974,6 +1019,11 @@ _ALLE = {
     "vorgang_zusammenlegen_vorschlagen": Werkzeug("konnektor.werkzeug.vorgang_zusammenlegen_vorschlagen", _schema({
         "vorgang_a": _NUMMER, "vorgang_b": _NUMMER, "text": _TEXT, "belege": _BELEGE}, ("vorgang_a", "vorgang_b", "text", "belege")),
         vorgang_zusammenlegen_vorschlagen),
+    "firma_lesen": Werkzeug("konnektor.werkzeug.firma_lesen", _schema({"firma": _NUMMER, "suche": _TEXT}), firma_lesen),
+    "firma_lauf_schreiben": Werkzeug("konnektor.werkzeug.firma_lauf_schreiben", _schema({
+        "firma": _NUMMER, "punkte": {"type": "array", "minItems": 1, "maxItems": 8, "items": {
+            "type": "object", "properties": {"text": _TEXT, "belege": _BELEGE}, "required": ["text", "belege"], "additionalProperties": False}}},
+        ("firma", "punkte")), firma_lauf_schreiben),
 }
 WERKZEUGE = {name: replace(w, nur_lesen=name in _NUR_LESEN) for name, w in _ALLE.items()}
 
