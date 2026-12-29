@@ -23,13 +23,14 @@ HUELLE_PFADE = ("inbox/oberflaeche/", "inbox/seiten.py")
 DATEI = "inbox/aenderungen.py"
 
 EINTRAEGE = (
-    {"nr": 40, "datum": "2026-12-29",
+    {"nr": 41, "datum": "2026-12-29",
      "de": {"satz": "People zeigt zuerst die Personen.",
             "punkte": ["Unter der Suche stehen gleich alle Personen.",
                        "Offene Fragen zu Zuordnungen und was Claude zusammengeführt hat, findest du hinter der Zeile „Zuordnungen prüfen“."]},
      "en": {"satz": "People now shows the people first.",
             "punkte": ["Right below the search you see all people.",
                        "Open questions about matches and what Claude combined are behind the “Review matches” row."]}},
+    {"nr": 40, "datum": "2026-12-29",
      "de": {"satz": "An „Inbox“ in der Leiste steht jetzt, in wie vielen Unterhaltungen etwas Neues auf dich wartet.",
             "punkte": ["Die Zahl sinkt, sobald du eine Unterhaltung geöffnet hast.",
                        "Sie zählt alle Unterhaltungen mit grünem Punkt, auch die, die in der Liste noch nicht zu sehen sind."]},
