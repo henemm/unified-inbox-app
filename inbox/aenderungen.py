@@ -23,6 +23,13 @@ HUELLE_PFADE = ("inbox/oberflaeche/", "inbox/seiten.py")
 DATEI = "inbox/aenderungen.py"
 
 EINTRAEGE = (
+    {"nr": 43, "datum": "2026-12-29",
+     "de": {"satz": "Den Zustand eines Vorgangs änderst du mit einem Tipp.",
+            "punkte": ["Unter dem Namen stehen vier Zeichen: Du, Andere, Ruht, Erledigt.",
+                       "„Ruht“ fragt erst, bis wann; unten kannst du jede Wahl mit „Rückgängig“ zurücknehmen."]},
+     "en": {"satz": "You change the status of a case with one tap.",
+            "punkte": ["Four symbols sit under the name: You, Others, Resting, Done.",
+                       "“Resting” first asks until when; you can undo any choice at the bottom."]}},
     {"nr": 42, "datum": "2026-12-29",
      "de": {"satz": "People zeigt zuerst die Personen.",
             "punkte": ["Unter der Suche stehen gleich alle Personen.",
