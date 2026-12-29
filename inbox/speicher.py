@@ -12,6 +12,7 @@ import copy
 import hashlib
 import hmac
 import json
+import logging
 import re
 import secrets
 import sqlite3
@@ -92,6 +93,8 @@ UEBERBLICK_AUSSAGEN = 30  # so viele Aussagen hat ein Überblick höchstens
 UEBERBLICK_ABSCHNITT = 80  # so lang darf der Name eines Abschnitts im Überblick höchstens sein
 VERTRETUNG_NAME = 80  # Zeichen des Namens einer Vertretung in der Bewertung (#294)
 ENTWURF_TEXT = 20_000  # so lang darf der Text eines Entwurfs höchstens sein
+_LOG = logging.getLogger("inbox.entwurf")
+ENTWURF_PRUEFPUNKTE = 3  # so viele inhaltliche Prüfpunkte behält ein Entwurf von Claude höchstens (#627)
 ENTWURF_ANNAHMEN = 20  # so viele Annahmen trägt ein Entwurf höchstens, je höchstens EINORDNUNG_TEXT Zeichen
 ENTWUERFE_JE_TAG = 20  # so viele Entwürfe darf Claude je Kalendertag der Instanzzeit anlegen (Ersetzen zählt mit)
 NACHHOLEN_RESERVE = 5  # davon bleiben immer frei für neue Post: der nachgeholte Bestand nimmt nur, was darüber liegt (#342)
@@ -1108,6 +1111,35 @@ def _feld_fassen(feld: str, lesen, wert, regel: str):
         if f.code != "eingabe":
             raise
         raise Fehler("bewertung_feld", feld=feld, regel=regel) from None
+
+
+def _pruefpunkt_lesen(wert) -> dict:
+    """Ein Prüfpunkt: ein Satz (früher nur so) oder {text, stelle}; `stelle` ist ein wörtlicher Ausschnitt des Entwurfs (#627)."""
+    if isinstance(wert, str):
+        wert = {"text": wert}
+    if not isinstance(wert, dict) or "text" not in wert or set(wert) - {"text", "stelle"}:
+        raise Fehler("eingabe")
+    stelle = regeln.text_lesen(wert.get("stelle"), EINORDNUNG_TEXT, "eingabe")
+    return {"text": regeln.text_lesen(wert["text"], EINORDNUNG_TEXT, "eingabe", pflicht=True), "stelle": stelle or None}
+
+
+def _pruefpunkte_waehlen(punkte: list[dict], text: str) -> tuple[list[dict], list[tuple[str, dict]]]:
+    """Höchstens ENTWURF_PRUEFPUNKTE Punkte zum Inhalt; Pannen-Sätze und der Rest gehen nur ins Protokoll. Eine Textstelle
+    bleibt nur, wenn sie wörtlich im Entwurf steht."""
+    behalten, weg = [], []
+    for p in punkte:
+        grund = "panne" if regeln.ist_panne(p["text"]) else "zuviel" if len(behalten) >= ENTWURF_PRUEFPUNKTE else ""
+        if grund:
+            weg.append((grund, p))
+        else:
+            behalten.append({**p, "stelle": p["stelle"] if p["stelle"] and p["stelle"] in text else None})
+    return behalten, weg
+
+
+def _pruefpunkte_aus(gespeichert: str) -> dict:
+    """`pruefpunkte` mit Textstelle und, wie bisher, `annahmen` als Sätze; alte Entwürfe tragen nur Sätze."""
+    punkte = [p if isinstance(p, dict) else {"text": p, "stelle": None} for p in json.loads(gespeichert)]
+    return {"annahmen": [p["text"] for p in punkte], "pruefpunkte": punkte}
 
 
 def _liste(wert) -> list:
@@ -6689,7 +6721,8 @@ class Speicher:
             return [aus(z) | {"wartet_auf_dich": name == "wartet"} for z in teile[name][:bis]]
 
         braucht_dich = abschnitt("braucht_dich", None)  # Fehler bleiben sichtbar: nie gekürzt
-        ordnung = self._ordnung(teile, anzahl, fuer_claude, aus)
+        ordnung = self._ordnung(teile, anzahl, fuer_claude, aus,
+                                lambda z: not fuer_claude and self._ungesehen(merk[z["id"]][1] if z["id"] in merk else [z["id"]], jetzt))
         return {"ordnung": ordnung, "wartet": {"zahl": len(teile["wartet"]), "unterhaltungen": abschnitt("wartet")},
                 "persoenlich_neu": {"zahl": len(teile["persoenlich_neu"]), "unterhaltungen": abschnitt("persoenlich_neu")},
                 "meldungen": {"zahl": len(teile["braucht_dich"]) + len(teile["nichts_zu_tun"]), "braucht_dich": braucht_dich,
@@ -6709,7 +6742,7 @@ class Speicher:
             return True
         return z["art"] == "direkt" and bool(self.db.execute("SELECT" + _FESTGELEGT.replace("u.id", "?"), (z["id"],)).fetchone()[0])
 
-    def _ordnung(self, teile: dict, anzahl: int, fuer_claude: bool, aus) -> dict:
+    def _ordnung(self, teile: dict, anzahl: int, fuer_claude: bool, aus, ungesehen=lambda z: False) -> dict:
         """Der Eingang nach Dringlichkeit (#293, Entwurf A): {meldung, braucht_dich, antworten, zur_kenntnis, sammel, uebrige},
         je {zahl, unterhaltungen} (höchstens ein Abschnitt), dazu `neueste` (alles nach Zeit, #357). Maßgeblich ist die Einschätzung
         von Claude, solange sie die neueste Nachricht kannte; sonst, und für Rundschreiben nach Listen-Kennzeichen immer, die
@@ -6735,7 +6768,7 @@ class Speicher:
         # `wichtig_claude`); die Gruppen unten bleiben die Ansicht nach Dringlichkeit.
         alle = sorted(((z, b, name, w, ziel, wb) for ziel, es in gruppen.items() if ziel != "sammel" for z, b, name, w, wb in es),
                       key=lambda e: (e[0]["letzte_zeit"], e[0]["id"]), reverse=True)
-        ergebnis["neueste"] = {"zahl": len(alle), "unterhaltungen": [
+        ergebnis["neueste"] = {"zahl": len(alle), "neu_zahl": sum(1 for z, *_ in alle if ungesehen(z)), "unterhaltungen": [
             aus(z) | {"wartet_auf_dich": name == "wartet"}
             | ({} if fuer_claude else {"einordnung": "sammel_claude" if wb or (b and b["einschaetzung"] == "rundschreiben") else "meldung" if b and b["einschaetzung"].startswith("meldung") else ziel,
                                        "wichtig_claude": bool(b and b["wichtig"])})
@@ -8364,7 +8397,7 @@ class Speicher:
     def _entwurf_aus(z) -> dict:
         """Ein offener Entwurf ist `veraltet`, sobald die Unterhaltung eine spätere Nachricht hat (beim Lesen berechnet)."""
         return {"id": z["id"], "nachricht": z["nachricht_id"], "unterhaltung": z["unterhaltung_id"], "herkunft": z["herkunft"],
-                "text": z["text"], "annahmen": json.loads(z["annahmen"]), "belege": json.loads(z["belege"]), "zeit": z["zeit"],
+                "text": z["text"], **_pruefpunkte_aus(z["annahmen"]), "belege": json.loads(z["belege"]), "zeit": z["zeit"],
                 "zustand": z["zustand"], "geaendert": bool(z["geaendert"]), "funde": json.loads(z["funde"]),
                 "ausgang_id": z["ausgang_id"], "veraltet": z["zustand"] == "offen" and bool(z["spaeter"])}
 
@@ -8390,10 +8423,11 @@ class Speicher:
         if unbekannt or wer not in ("ich", "claude"):
             raise Fehler("eingabe")
         text = regeln.text_lesen(text, ENTWURF_TEXT, "eingabe", pflicht=True)
-        annahmen = [regeln.text_lesen(a, EINORDNUNG_TEXT, "eingabe", pflicht=True) for a in _liste(annahmen)]
+        punkte = [_pruefpunkt_lesen(a) for a in _liste(annahmen)]
         claude = wer == "claude"
-        if len(annahmen) > ENTWURF_ANNAHMEN or (not claude and _liste(belege)):
+        if len(punkte) > ENTWURF_ANNAHMEN or (not claude and _liste(belege)):
             raise Fehler("eingabe")
+        punkte, weg = _pruefpunkte_waehlen(punkte, text)
         belege = self._belege_lesen(belege) if claude else []
         herkunft = "claude" if claude else "betreiber"
         with self._schreiben() as db:
@@ -8406,8 +8440,10 @@ class Speicher:
                        (ziel["id"], herkunft))
             nummer = db.execute("INSERT INTO entwuerfe (unterhaltung_id, nachricht_id, herkunft, text, annahmen, belege, zeit, funde, bis_nachricht)"
                                 " VALUES (?, ?, ?, ?, ?, ?, ?, ?, (SELECT MAX(id) FROM nachrichten WHERE unterhaltung_id = ?))",
-                                (ziel["unterhaltung_id"], ziel["id"], herkunft, text, json.dumps(annahmen, ensure_ascii=False),
+                                (ziel["unterhaltung_id"], ziel["id"], herkunft, text, json.dumps(punkte, ensure_ascii=False),
                                  json.dumps(belege), _jetzt(), json.dumps(funde, ensure_ascii=False), ziel["unterhaltung_id"])).lastrowid
+        for grund, p in weg:  # nur im Protokoll, nie in der Karte
+            _LOG.info("Entwurf %s: Prüfpunkt nicht übernommen (%s): %s", nummer, grund, p["text"])
         return self.entwurf(nummer)
 
     def _entwurf_ziel(self, db, nachricht_id, claude: bool):

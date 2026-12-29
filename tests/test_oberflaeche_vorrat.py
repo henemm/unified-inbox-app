@@ -112,8 +112,13 @@ async def anmeldung_da(s):
     await s.get_by_role("heading", level=1, name=t("web.anmelden.titel")).wait_for(timeout=20000)
 
 
+# Die Zahl an der Navigation (#591) kommt vom Dienst und fehlt ohne Netz bewusst (keine Zahl statt einer veralteten); sie gehört nicht zum Vergleich.
+ZAHLEN_AUS = "[...document.querySelectorAll('#app nav b.neu, #app nav span[data-zahl]')]"
+
+
 async def text(s):
-    return await s.locator("#app").inner_text()
+    return await s.evaluate("() => { const z = " + ZAHLEN_AUS + "; for (const e of z) e.style.display = 'none'; const t = document.querySelector('#app').innerText;"
+                            " for (const e of z) e.style.display = ''; return t; }")
 
 
 # Sichtbarer Text ohne die Zeilen „Nur mit Netz“ und das Schloss gesperrter Knöpfe (die prüft AC-5); jede herausgenommene
@@ -123,10 +128,11 @@ OHNE_SPERRTEXT = """() => {
   const knoepfe = [...document.querySelectorAll('#app .gesperrt')];
   const schloesser = knoepfe.flatMap((k) => [...k.querySelectorAll('.zeichen')]);
   const texte = zeilen.map((z) => z.textContent);
-  for (const z of [...zeilen, ...schloesser]) z.style.display = 'none';
+  const zahlen = [...document.querySelectorAll('#app nav b.neu, #app nav span[data-zahl]')];
+  for (const z of [...zeilen, ...schloesser, ...zahlen]) z.style.display = 'none';
   for (const k of knoepfe) k.classList.remove('gesperrt');  // Gestaltung des gesperrten Knopfs ändert die Zeilen
   const sichtbar = document.querySelector('#app').innerText;
-  for (const z of [...zeilen, ...schloesser]) z.style.display = '';
+  for (const z of [...zeilen, ...schloesser, ...zahlen]) z.style.display = '';
   for (const k of knoepfe) k.classList.add('gesperrt');
   return [sichtbar, texte];
 }"""
