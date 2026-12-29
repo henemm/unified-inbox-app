@@ -2607,7 +2607,186 @@ function seitePersonen(teil) {
       fehler, vorschlaege, zusammen, verschieden, leer);
   }
   frischAn(liste, laden);
-  return el('main', { class: 'personen-seite' }, el('h1', { text: t('web.nav.personen') }), feld, zuordnungenZeile, fehler, liste, leer);
+  return el('main', { class: 'personen-seite' }, el('h1', { text: t('web.nav.personen') }), personenSchalter('personen'), feld, zuordnungenZeile, fehler, liste, leer);
+}
+
+// ---- Firmen unter People (#654, Konzept #639) ------------------------------------------------------------------
+
+const FIRMA_BEZUEGE = ['beteiligt', 'dienstleister', 'kunde', 'sonstiges'];
+
+// „Personen | Firmen“ über der Suche, im Stil der Ansichtswahl der Inbox; die Ansicht steht in der Adresse.
+function personenSchalter(aktuell) {
+  return el('div', { class: 'personen-schalter', role: 'group', 'aria-label': t('web.personen.ansicht') },
+    ...['personen', 'firmen'].map((a) => {
+      const knopf = el('button', { type: 'button', 'aria-pressed': String(a === aktuell), text: t('web.personen.ansicht_' + a) });
+      knopf.addEventListener('click', () => { if (a !== aktuell) location.hash = a === 'firmen' ? '#/personen/firmen' : '#/personen'; });
+      return knopf;
+    }));
+}
+
+// Eine Handlung an einer Firma meldet sich mit „Rückgängig“; der Dienst nimmt genau diese eine Handlung zurück.
+function firmaHinweis(stelle, satz, aenderung, danach) {
+  const knopf = el('button', { type: 'button', class: 'link', text: t('web.firma.rueckgaengig') });
+  knopf.addEventListener('click', async () => {
+    knopf.disabled = true;
+    try {
+      await senden(`/api/firmen/aenderungen/${aenderung}/zuruecknehmen`, {});
+      stelle.replaceChildren(el('span', { class: 'text', text: t('web.firma.zurueckgenommen') }));
+      danach();
+    } catch (f) {
+      stelle.replaceChildren(el('span', { class: 'text', text: f.meldung ?? t('web.fehler') }));
+    }
+  });
+  stelle.replaceChildren(el('span', { class: 'text', text: satz }), knopf);
+}
+
+function seiteFirmen() {
+  const feld = el('input', { type: 'search', id: 'firmen-suche', 'aria-label': t('web.firmen.suchen'), placeholder: t('web.firmen.suchen'), autocomplete: 'off' });
+  const liste = el('ul', { class: 'personenliste' });
+  const leer = versteckt(leerstelle(t('web.firmen.leer')));
+  const fehler = ort();
+  const hinweis = el('div', { class: 'firma-hinweis', role: 'status' });
+  let nummer = 0;
+
+  const zeile = (f) => {
+    const klein = [t('web.firmen.bezug.' + f.bezug), ...(f.ansprechpartner.length ? [f.ansprechpartner.join(', ')] : []),
+      ...(f.letzter ? [fmt(t('web.firmen.zuletzt'), { wann: wann(f.letzter) })] : [])].join(' · ');
+    return el('li', {}, el('a', { href: '#/personen/firmen/' + f.id }, el('b', { text: f.name }),
+      ...(f.wartet ? [' ', el('span', { class: 'marke', text: t('web.eingang.wartet') })] : []), el('small', { class: 'nebenzeile', text: klein })));
+  };
+  async function laden() {
+    const mein = ++nummer;
+    const q = feld.value.trim();
+    try {
+      const { firmen } = await holen('/api/firmenliste' + (q ? '?q=' + encodeURIComponent(q) : ''));
+      if (mein !== nummer) return;
+      fehler.leeren();
+      liste.replaceChildren(...firmen.map(zeile));
+      leer.hidden = firmen.length > 0 || q !== '';
+    } catch {
+      if (mein === nummer) fehler.fehler(t('web.fehler'));
+    }
+  }
+  // Der Plus-Knopf klappt ein kleines Formular auf: Name und Bezug, die Adressen kommen auf der Seite der Firma dazu.
+  const name = el('input', { type: 'text', id: 'firma-name', 'aria-label': t('web.firmen.name'), placeholder: t('web.firmen.name'), maxlength: '120', autocomplete: 'off' });
+  const bezug = el('select', { 'aria-label': t('web.firma.dein_bezug') }, ...FIRMA_BEZUEGE.map((b) => el('option', { value: b, text: t('web.firmen.bezug.' + b) })));
+  const anlegen = el('button', { type: 'submit', class: 'knapp', text: t('web.firmen.anlegen') });
+  const formular = el('form', { class: 'firma-neu', hidden: '' }, name, bezug, anlegen);
+  const plus = el('button', { type: 'button', class: 'plus-knopf', 'aria-label': t('web.firmen.neu'), 'aria-expanded': 'false', text: '+' });
+  plus.addEventListener('click', () => {
+    formular.hidden = !formular.hidden;
+    plus.setAttribute('aria-expanded', String(!formular.hidden));
+    if (!formular.hidden) name.focus();
+  });
+  formular.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    if (!name.value.trim()) return;
+    anlegen.disabled = true;
+    try {
+      const r = await senden('/api/firmen', { name: name.value, bezug: bezug.value, adressen: [] });
+      name.value = '';
+      formular.hidden = true;
+      plus.setAttribute('aria-expanded', 'false');
+      firmaHinweis(hinweis, t('web.firma.hinweis_angelegt'), r.aenderung, laden);
+      await laden();
+    } catch (f) {
+      fehler.fehler(f.meldung ?? t('web.fehler'));
+    } finally {
+      anlegen.disabled = false;
+    }
+  });
+  let warten;
+  feld.addEventListener('input', () => { clearTimeout(warten); warten = setTimeout(laden, 200); });
+  laden();
+  frischAn(liste, laden);
+  return el('main', { class: 'personen-seite' }, el('h1', { text: t('web.nav.personen') }), personenSchalter('firmen'),
+    el('div', { class: 'suchzeile' }, feld, plus), formular, fehler, hinweis, liste, leer);
+}
+
+// Die Seite einer Firma: Bezug und Adressen, Ansprechpartner mit Rolle, Vorgänge, letzte Unterhaltungen, „Dein Bezug“, Adressen.
+function seiteFirma(id) {
+  const kopf = el('h1');
+  const unter = el('p', { class: 'leise-satz' });
+  const rest = el('div', { class: 'person-inhalt' });
+  const fehler = ort();
+  const hinweis = el('div', { class: 'firma-hinweis', role: 'status' });
+  const karte = (...kinder) => el('div', { class: 'karte' }, ...kinder);
+  const tun = async (pfad, daten, satz) => {
+    try {
+      const r = await senden(`/api/firmen/${id}/${pfad}`, daten);
+      fehler.leeren();
+      firmaHinweis(hinweis, satz, r.aenderung, laden);
+      await laden();
+    } catch (f) {
+      fehler.fehler(f.meldung ?? t('web.fehler'));
+    }
+  };
+
+  function ansprechpartner(f, personen) {
+    const zeilen = f.personen.map((p) => {
+      const rolle = el('input', { type: 'text', value: p.rolle, maxlength: '120', placeholder: t('web.firma.rolle'), autocomplete: 'off',
+        'aria-label': fmt(t('web.firma.rolle_von'), { name: p.name }) });
+      rolle.addEventListener('change', () => tun('personen/rolle', { person: p.id, rolle: rolle.value }, t('web.firma.hinweis_geaendert')));
+      const weg = el('button', { type: 'button', class: 'link', text: t('web.firma.entfernen'), 'aria-label': fmt(t('web.firma.entfernen_von'), { name: p.name }) });
+      weg.addEventListener('click', () => tun('personen/loesen', { person: p.id }, fmt(t('web.firma.hinweis_entfernt'), { name: p.name })));
+      return karte(el('p', {}, el('a', { class: 'person-link', href: '#/personen/' + p.id }, el('b', { text: p.name }))), el('div', { class: 'firma-rolle' }, rolle, weg));
+    });
+    const dabei = new Set(f.personen.map((p) => p.id));
+    const wahl = el('select', { 'aria-label': t('web.firma.person_waehlen') }, el('option', { value: '', text: t('web.firma.person_waehlen') }),
+      ...personen.filter((p) => !dabei.has(p.id)).map((p) => el('option', { value: String(p.id), text: p.name })));
+    const neueRolle = el('input', { type: 'text', maxlength: '120', placeholder: t('web.firma.rolle'), 'aria-label': t('web.firma.rolle'), autocomplete: 'off' });
+    const dazu = el('button', { type: 'submit', class: 'knapp', text: t('web.firma.hinzufuegen') });
+    const formular = el('form', { class: 'firma-neu', hidden: '' }, wahl, neueRolle, dazu);
+    formular.addEventListener('submit', (e) => {
+      e.preventDefault();
+      if (wahl.value) tun('personen', { person: Number(wahl.value), rolle: neueRolle.value }, t('web.firma.hinweis_geaendert'));
+    });
+    const auf = el('button', { type: 'button', class: 'knapp', 'aria-expanded': 'false', text: t('web.firma.person_hinzufuegen') });
+    auf.addEventListener('click', () => { formular.hidden = !formular.hidden; auf.setAttribute('aria-expanded', String(!formular.hidden)); });
+    return [el('h2', { text: t('web.firma.ansprechpartner') }), ...(zeilen.length ? zeilen : [el('p', { class: 'leise', text: t('web.firma.keine_personen') })]), auf, formular];
+  }
+
+  function bezugWahl(f) {
+    return [el('h2', { text: t('web.firma.dein_bezug') }), el('div', { class: ['personen-schalter', 'bezug'], role: 'group', 'aria-label': t('web.firma.dein_bezug') },
+      ...FIRMA_BEZUEGE.map((b) => {
+        const knopf = el('button', { type: 'button', 'aria-pressed': String(b === f.bezug), text: t('web.firmen.bezug.' + b) });
+        knopf.addEventListener('click', () => { if (b !== f.bezug) tun('bezug', { bezug: b }, t('web.firma.hinweis_geaendert')); });
+        return knopf;
+      }))];
+  }
+
+  function adressenFeld(f) {
+    const feld = el('input', { type: 'text', id: 'firma-adressen', value: f.adressen.join(', '), autocomplete: 'off', autocapitalize: 'none', spellcheck: 'false',
+      'aria-label': t('web.firma.adressen') });
+    const speichern = el('button', { type: 'submit', class: 'knapp', text: t('web.firma.speichern') });
+    const formular = el('form', { class: 'firma-adressen' }, feld, speichern);
+    formular.addEventListener('submit', (e) => {
+      e.preventDefault();
+      tun('adressen', { adressen: feld.value.split(/[,\s]+/).filter(Boolean) }, t('web.firma.hinweis_geaendert'));
+    });
+    return [el('h2', { text: t('web.firma.adressen') }), formular, el('p', { class: ['klein', 'leise'], text: t('web.firma.adressen_satz') })];
+  }
+
+  async function laden() {
+    try {
+      const [{ firma: f, unterhaltungen, vorgaenge }, { personen }] = await Promise.all([holen(`/api/firmen/${id}/ansicht`), holen('/api/personenliste')]);
+      fehler.leeren();
+      kopf.textContent = f.name;
+      document.title = f.name;
+      unter.textContent = [t('web.firmen.bezug.' + f.bezug), ...f.adressen].join(' · ');
+      rest.replaceChildren(...ansprechpartner(f, personen),
+        ...(vorgaenge.length ? [el('h2', { text: t('web.firma.vorgaenge') }),
+          ...vorgaenge.map((v) => karte(el('p', {}, el('a', { class: 'person-link', href: '#/vorgaenge/' + v.id }, el('b', { text: v.name })))))] : []),
+        ...(unterhaltungen.length ? [el('h2', { text: t('web.firma.unterhaltungen') }),
+          ...unterhaltungen.map((u) => karte(el('p', {}, el('a', { class: 'person-link', href: '#/unterhaltung/' + u.id, text: u.titel || t('web.eingang.ohne_titel') }),
+            el('small', { class: 'nebenzeile', text: wann(u.letzte_zeit) }))))] : []),
+        ...bezugWahl(f), ...adressenFeld(f));
+    } catch {
+      fehler.fehler(t('web.fehler'));
+    }
+  }
+  laden();
+  return el('main', { class: 'personen-seite' }, zurueckLink('#/personen/firmen'), kopf, unter, fehler, hinweis, rest);
 }
 
 // „‹ Zurück“ von Unterhaltung, Termin und Person (#99): dorthin, woher man kam (die Seite davor im Weg-Stapel), sonst
@@ -2616,6 +2795,7 @@ const RUECKWEGE = [[/^#\/ueberblick$/, 'web.ueberblick.titel'], [/^#\/eingang(\/
   [/^#\/unterhaltung\/\d+(\/nachricht\/\d+)?$/, 'web.person.zurueck_unterhaltung'], [/^#\/termine$/, 'web.nav.termine'],
   [/^#\/termine\/\d+$/, 'web.person.zurueck_termin'], [/^#\/suche$/, 'web.nav.suche'], [/^#\/personen\/\d+$/, 'web.rueckweg.person'],
   [/^#\/personen\/zuordnungen$/, 'web.personen.zuordnungen_titel'],
+  [/^#\/personen\/firmen\/\d+$/, 'web.rueckweg.firma'], [/^#\/personen\/firmen$/, 'web.firmen.zurueck'],
   [/^#\/personen$/, 'web.person.zurueck'], [/^#\/vorgaenge$/, 'web.nav.vorgaenge']];
 
 function rueckweg(standard) {
@@ -3391,6 +3571,14 @@ function personHinweis(id, p, laden) {
   return abschnitt;
 }
 
+// Ganz oben auf der Seite einer Person: ihre Firmen mit Rolle (#654); ein Tipp öffnet die Firma.
+function personFirmen(firmen) {
+  if (!firmen.length) return [];
+  return [el('section', { 'data-abschnitt': 'firmen', 'aria-label': t('web.person.firmen') }, el('h2', { text: t('web.person.firmen') }),
+    el('ul', { class: 'personenliste' }, ...firmen.map((f) => el('li', {}, el('a', { href: '#/personen/firmen/' + f.id }, el('b', { text: f.name }),
+      el('small', { class: 'nebenzeile', text: [t('web.firmen.bezug.' + f.bezug), ...(f.rolle ? [f.rolle] : [])].join(' · ') }))))))];
+}
+
 function seitePerson(id) {
   const stilZustand = { offen: false };  // beim Öffnen der Seite immer zu (#359)
   const kopf = el('h1');
@@ -3403,18 +3591,18 @@ function seitePerson(id) {
 
   async function laden() {
     try {
-      const [{ person: p }, wartet, ich, zuletzt, kommende, vergangene, vorschlag, stil, akte] = await Promise.all([
+      const [{ person: p }, wartet, ich, zuletzt, kommende, vergangene, vorschlag, stil, akte, firmen] = await Promise.all([
         holen('/api/personen/' + id), holen('/api/offen/wartet-auf-mich?person=' + id),
         holen('/api/offen/ich-warte?person=' + id), holen('/api/unterhaltungen?anzahl=3&person=' + id),
         holen('/api/termine?' + new URLSearchParams({ person: id, von: tagSchluessel(heute), anzahl: '5' })),
         holen('/api/termine?' + new URLSearchParams({ person: id, bis: tagSchluessel(gestern), anzahl: '5', absteigend: '1' })),
         holen('/api/personen/' + id + '/nachschlagen'), holen('/api/personen/' + id + '/stil').then((a) => a.stil, () => null),
-        holen('/api/personen/' + id + '/akte').catch(() => null)]);
+        holen('/api/personen/' + id + '/akte').catch(() => null), holen('/api/personen/' + id + '/firmen').then((a) => a.firmen, () => [])]);
       fehler.leeren();
       kopf.textContent = p.name;
       document.title = p.name;
       const einordnungen = personEinordnungen(p, fehler, laden);
-      const teile = [...(p.nicht_fuer_claude ? [] : [personHinweis(id, p, laden)]), ...einordnungen.oben, ...(akte ? personAkte(akte, id, laden) : []),
+      const teile = [...personFirmen(firmen), ...(p.nicht_fuer_claude ? [] : [personHinweis(id, p, laden)]), ...einordnungen.oben, ...(akte ? personAkte(akte, id, laden) : []),
         personUnterhaltungen(id, p, zuletzt), ...personTermine(kommende, vergangene), personWer(id, p, vorschlag, laden), ...einordnungen.unten,
         ...personStil(id, p, stil, laden, stilZustand), personNotiz(id, p, fehler, laden), ...zusagenAbschnitt((p.eintraege ?? []).filter((e) => e.art === 'zusage'), fehler, undefined, laden)];
       const offen = [...wartet.unterhaltungen.map((u) => [u, t('web.eingang.zeichen')]), ...ich.unterhaltungen.map((u) => [u, t('web.person.ich_warte')])];
@@ -5655,7 +5843,8 @@ function rahmen(aktiv, rest, unterpunkt) {
   const inhalt = aktiv === 'ueberblick' ? seiteUeberblick() : aktiv === 'eingang' ? seiteGeteilt(rest === 'wartet' ? rest : '')
     : aktiv === 'termine' ? (/^\d+$/.test(rest ?? '') ? seiteTermin(rest) : seiteTermine())
       : aktiv === 'vorgaenge' ? seiteVorgaenge(/^\d+$/.test(rest ?? '') ? rest : '')
-      : aktiv === 'personen' ? (/^\d+$/.test(rest ?? '') ? seitePerson(rest) : seitePersonen(rest))
+      : aktiv === 'personen' ? (rest === 'firmen' ? (/^\d+$/.test(unterpunkt ?? '') ? seiteFirma(unterpunkt) : seiteFirmen())
+        : /^\d+$/.test(rest ?? '') ? seitePerson(rest) : seitePersonen(rest))
         : aktiv === 'suche' ? seiteSuche()
           : aktiv === 'einstellungen' ? seiteEinstellungen(rest, unterpunkt)
           : el('main', {}, el('h1', { text: t('web.nav.' + aktiv) }));

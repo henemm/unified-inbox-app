@@ -534,6 +534,22 @@ ul.personenliste a, .karte {
   overflow-wrap: anywhere;  /* lange Adressen und Namen brechen um, statt die Seite zu verbreitern (#586) */
 }
 .karte p { margin: 4px 0; }
+/* Firmen unter People (#654): Umschalter wie die Ansichtswahl der Inbox, Plus-Knopf, Formulare */
+.personen-schalter { display: flex; gap: 8px; margin: 12px 0; }
+.personen-schalter button { flex: 1; min-height: 44px; padding: 8px 12px; font: inherit; font-weight: 600; color: var(--ac); background: transparent; border: 1px solid var(--tint); border-radius: 14px; cursor: pointer; }
+.personen-schalter button[aria-pressed="true"] { background: var(--tint); }
+.personen-schalter.bezug { flex-wrap: wrap; }
+.suchzeile { display: flex; align-items: center; gap: 10px; }
+.suchzeile input { flex: 1; margin-top: 0 !important; }
+.personen-schalter.bezug button { flex: 1 1 40%; }
+.plus-knopf { flex: none; width: 44px; height: 44px; font: inherit; font-size: 26px; line-height: 1; color: var(--ac); background: var(--tint); border: 0; border-radius: 50%; cursor: pointer; }
+.firma-neu, .firma-adressen { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0; }
+.firma-neu[hidden] { display: none; }
+.firma-neu input, .firma-adressen input { flex: 1 1 180px; }
+.firma-rolle { display: flex; align-items: center; gap: 10px; }
+.firma-rolle input { flex: 1; }
+.firma-hinweis:empty { display: none; }
+.firma-hinweis { display: flex; align-items: center; gap: 12px; margin: 10px 2px; font-size: 14px; }
 /* Seite der Person (#88): Abschnitte in der Reihenfolge des Entwurfs, Namen als Link zur Person. */
 a.person-link { display: inline-flex; align-items: center; min-height: 44px; vertical-align: middle; color: inherit; text-decoration: underline; text-underline-offset: 2px; }
 .personen-seite h3 { font-size: 14px; font-weight: 600; color: var(--mu); margin: 12px 2px 0; }

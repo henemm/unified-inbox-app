@@ -23,7 +23,7 @@ HUELLE_PFADE = ("inbox/oberflaeche/", "inbox/seiten.py")
 DATEI = "inbox/aenderungen.py"
 
 EINTRAEGE = (
-    {"nr": 44, "datum": "2026-12-29",
+    {"nr": 45, "datum": "2026-12-29",
      "de": {"satz": "Einen verworfenen Antwort-Entwurf holst du mit „Rückgängig“ zurück.",
             "punkte": ["Nach „Verwerfen“ steht unten „Entwurf verworfen · Rückgängig“; der Entwurf kommt unverändert wieder.",
                        "Ohne Entwurf steht nur „Noch keine Antwort. Antworten“; das Feld öffnet sich erst auf Tipp und schließt mit „Abbrechen“.",
@@ -32,6 +32,15 @@ EINTRAEGE = (
             "punkte": ["After “Discard”, the bottom line reads “Draft discarded · Undo”; the draft returns unchanged.",
                        "Without a draft you only see “No reply yet. Reply”; the field opens on tap and closes with “Cancel”.",
                        "While editing you can send right away: “Cancel”, “Save”, “Send …”."]}},
+    {"nr": 44, "datum": "2026-12-29",
+     "de": {"satz": "Unter People gibt es jetzt Firmen.",
+            "punkte": ["Über der Suche wechselst du zwischen „Personen“ und „Firmen“.",
+                       "Die Firmen stehen von A bis Z; auf der Seite einer Firma siehst du Ansprechpartner, Vorgänge und letzte Unterhaltungen.",
+                       "Bei jeder Person stehen ihre Firmen ganz oben."]},
+     "en": {"satz": "People now has companies.",
+            "punkte": ["Above the search you switch between “People” and “Companies”.",
+                       "Companies are listed from A to Z; a company’s page shows its contacts, cases and latest conversations.",
+                       "Each person shows their companies at the top."]}},
     {"nr": 43, "datum": "2026-12-29",
      "de": {"satz": "Über einem Antwort-Entwurf von Claude steht jetzt „Stimmt das?“ mit höchstens drei Punkten zum Inhalt.",
             "punkte": ["Ein Tipp auf einen Punkt öffnet den Entwurf zum Bearbeiten, die passende Stelle ist markiert.",
