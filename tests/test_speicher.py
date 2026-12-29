@@ -648,7 +648,7 @@ def test_verlauf_nennt_wer_wann_was(speicher):
 
 def test_jede_lesende_methode_kennt_die_ausnahmen_fuer_claude():
     # Wer eine neue lesende Methode schreibt, muss sich zu „Nicht für Claude“ verhalten; sonst scheitert dieser Test.
-    schreibend = {"konto_anlegen", "konto_nicht_fuer_claude", "konto_fuer_meets", "abgewaehlte_gruppen_loeschen", "eigene_kennung_anlegen", "person_anlegen", "gruppe_melden", "gruppe_waehlen", "absender_persoenlich",
+    schreibend = {"unterhaltung_geoeffnet", "konto_anlegen", "konto_nicht_fuer_claude", "konto_fuer_meets", "abgewaehlte_gruppen_loeschen", "eigene_kennung_anlegen", "person_anlegen", "gruppe_melden", "gruppe_waehlen", "absender_persoenlich",
                   "rohnachricht_aufnehmen", "abschnitt_aufnehmen", "konto_zustand_setzen", "termin_aufnehmen", "termine_abgleichen", "herkunft_entscheiden", "herkunft_vorschlagen", "buchungslinks_bewerten", "schliessen", "person_aendern", "personen_abgleichen",
                   "zusammenfuehren_vorschlagen", "vorschlag_beurteilen", "vorschlag_entscheiden", "personen_zusammenfuehren", "zusammenfuehrung_zuruecknehmen", "sichere_zusammenfuehren", "nachpruefung_oeffnen",
                   "kennung_zuordnen", "kennung_loesen", "kennung_loesen_zuruecknehmen", "person_vergessen", "unterhaltung_wartend", "unterhaltung_erledigt", "linkedin_kontakte_aufnehmen",

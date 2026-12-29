@@ -78,6 +78,7 @@ AKTE_ARTEN = ("person", "vorgang")
 PUNKT_TEXT = 500  # Zeichen eines Punkts unter „Vereinbart“ oder „Offen“ am Vorgang (#423)
 PUNKT_ARTEN = ("vereinbart", "offen")
 PUNKTE_HOECHSTENS = 30  # so viele geltende Punkte trägt ein Vorgang
+UNTERHALTUNG_NEU_TAGE = 7  # „neu“ (grüner Punkt) einer nie geöffneten Unterhaltung: eingehende Nachrichten dieser letzten Tage (#591)
 VORGANG_NEU_TAGE = 7  # „neu“ in der Liste Vorgänge: eingehende Nachrichten dieser letzten Tage, solange der Vorgang nie geöffnet wurde (sonst ab der Lesemarke, #333)
 VORGANG_MINDEST_BELEGE = 2  # ohne ausdrücklichen Anlass braucht ein neuer Vorgang so viele verschiedene Nachrichten
 ANTWORT_BEANTWORTET = ("ja", "teilweise", "nein")
@@ -711,7 +712,7 @@ SCHEMA = (
     """,
     # Stufe 40 (Akten bei Zusammenführung, #315 von #295; ADR 0005): Akten, die neu zu schreiben sind, weil eine Person in einer anderen
     # aufging und die geltende Akte nicht alle Belege kennt. Die Vormerkung gilt, solange ihre Fassung die geltende ist; das Neuschreiben
-    # (`akte_schreiben`) erledigt sie von selbst. grund: `zusammenfuehrung`.
+    # (`akte_schreiben`) erledigt sie von selbst. grund: `zusammenfuehrung`, `zuordnung_zurueck` (#615).
     """
     CREATE TABLE akten_neuschreiben (
         akte_id INTEGER PRIMARY KEY REFERENCES akten(id) ON DELETE CASCADE, grund TEXT NOT NULL, am TEXT NOT NULL);
@@ -950,6 +951,11 @@ SCHEMA = (
     # einer Nachricht der Fassung; NULL bei Fassungen vor dieser Stufe (die Seite zeigt dann nichts).
     """
     ALTER TABLE akte_belege ADD COLUMN satz TEXT;
+    """,
+    # Stufe 62 (#591, Umbau Design): Lesemarke je Unterhaltung = Zeitpunkt, an dem der Betreiber sie zuletzt geöffnet hat. Sie liegt nur hier,
+    # nie an den Quellen; der grüne Punkt am Datum steht, solange eine eingehende Nachricht danach kam.
+    """
+    ALTER TABLE unterhaltungen ADD COLUMN gelesen TEXT;
     """,
 )
 ANSPRACHE_NACHRICHTEN = 20  # so viele eigene Nachrichten an eine Person zählen für Du oder Sie (die neuesten, #534)
@@ -1227,6 +1233,7 @@ class Speicher:
         self._punkte = len(SCHEMA) >= 54  # ohne Stufe 54 (nur in Tests mit verkürztem Schema) keine Punkte „Vereinbart“ und „Offen“ (#423)
         self._hinweise = len(SCHEMA) >= 47  # ohne Stufe 47 (nur in Tests mit verkürztem Schema) keine Hinweise an Claude (#353)
         self._hinweis = len(SCHEMA) >= 42  # ohne Stufe 42 (nur in Tests mit verkürztem Schema) kein Hinweis in der Bewertung (#309)
+        self._lesemarke_unterhaltung = len(SCHEMA) >= 62  # ohne Stufe 62 (verkürztes Schema in Tests) keine Lesemarke je Unterhaltung (#591)
         self._lesemarke = len(SCHEMA) >= 45  # ohne Stufe 45 (nur in Tests mit verkürztem Schema) keine Lesemarke der Vorgänge (#333)
         self._wissen = len(SCHEMA) >= 38  # ohne Stufe 38 (nur in Tests mit verkürztem Schema) weder Vorgang noch Auszug in der Anzeige (#310)
         self._akten_neu = len(SCHEMA) >= 40  # ohne Stufe 40 (nur in Tests mit verkürztem Schema) keine Akten bei Zusammenführung (#315)
@@ -3141,6 +3148,17 @@ class Speicher:
         return db.execute("SELECT 1 FROM vorgang_zuordnungen WHERE vorgang_id = ? AND nachricht_id = ? AND stand = 'zurueckgenommen'",
                           (vorgang, nachricht)).fetchone() is not None
 
+    def _zurueck_menge(self, db, vorgang: int) -> set[int]:
+        """Die Nachrichten, die der Betreiber aus dem Vorgang genommen hat (#615)."""
+        if not self._zuordnung:
+            return set()
+        return {z[0] for z in db.execute("SELECT nachricht_id FROM vorgang_zuordnungen WHERE vorgang_id = ? AND stand = 'zurueckgenommen'", (vorgang,))}
+
+    def _nicht_zurueckgenommen(self, db, vorgang: int, belege) -> None:
+        """Neue Belege für Akte und Punkte eines Vorgangs dürfen keine Nachricht sein, die der Betreiber herausgenommen hat (#615)."""
+        if set(belege) & self._zurueck_menge(db, vorgang):
+            raise Fehler("zuordnung_zurueckgenommen")
+
     def _vorgang_nachrichten(self, db, vorgang: int, fuer_claude: bool = False) -> set[int]:
         """Die Nachrichten, die im Vorgang stehen: Belege der Anlage, Zuordnungen und Auszüge mit dem Vorgang; Zurückgenommene nicht.
         Für Claude nur die, die er sehen darf."""
@@ -3224,7 +3242,8 @@ class Speicher:
     def vorgang_zuordnung_zurueck(self, vorgang: int, nachricht: int) -> dict:
         """„Gehört nicht dazu“ (nur der Betreiber): Die Nachricht verlässt den Vorgang; ihr Auszug bleibt, aber ohne Vorgang. Sie kommt
         nie wieder hinein (`zuordnung_zurueckgenommen`), und die Regel schlägt sie nicht mehr vor. Der letzte Beleg eines Vorgangs bleibt
-        stehen, damit er bestehen bleibt. Unbekannt, wenn die Nachricht nicht im Vorgang steht. Antwort: `vorgang_seite`."""
+        stehen, damit er bestehen bleibt. Stützt sich die geltende Akte auf die Nachricht, ist sie zum Neuschreiben vorgemerkt (#615); auf der
+        Seite fehlt die Nachricht unter den Belegen von Akte und Punkten. Unbekannt, wenn die Nachricht nicht im Vorgang steht. Antwort: `vorgang_seite`."""
         with self._schreiben() as db:
             v = self.vorgang(vorgang)
             nachricht = self._nummer(nachricht)
@@ -3235,6 +3254,10 @@ class Speicher:
             if db.execute("SELECT COUNT(*) FROM vorgang_belege WHERE vorgang_id = ?", (v["id"],)).fetchone()[0] > 1:
                 db.execute("DELETE FROM vorgang_belege WHERE vorgang_id = ? AND nachricht_id = ?", (v["id"], nachricht))
             db.execute("UPDATE extrakte SET vorgang_id = NULL WHERE vorgang_id = ? AND nachricht_id = ?", (v["id"], nachricht))
+            akte = db.execute("SELECT a.id FROM akten a JOIN akte_belege b ON b.akte_id = a.id WHERE a.vorgang_id = ? AND a.stand = 'gilt'"
+                              " AND b.nachricht_id = ?", (v["id"], nachricht)).fetchone()
+            if akte and self._akten_neu:  # die Akte stützt sich auf die Nachricht: Claude schreibt sie neu (#615)
+                db.execute("INSERT OR REPLACE INTO akten_neuschreiben (akte_id, grund, am) VALUES (?, 'zuordnung_zurueck', ?)", (akte[0], _jetzt()))
             self._vermerken("ich", "vorgang", v["id"], "zuordnung_zurueck", nachricht=nachricht)
         return self.vorgang_seite(v["id"])
 
@@ -3928,6 +3951,8 @@ class Speicher:
     def _akte_fuer_vorgang_seite(self, vorgang: int) -> dict | None:
         akte = self._akte_oder_nichts("vorgang", vorgang)
         if akte:
+            zurueck = self._zurueck_menge(self.db, vorgang)  # Herausgenommenes stützt die Akte nicht mehr, bis Claude sie neu schreibt (#615)
+            akte["belege"] = [b for b in akte["belege"] if b not in zurueck]
             self._akte_fuer_seite(akte)
         return akte
 
@@ -3955,7 +3980,9 @@ class Speicher:
     def _punkte_seite(self, vorgang: int) -> list[dict]:
         """Die Punkte für die Seite (nur Betreiber): dazu `fassungen` (alle anderen der Reihe, neueste zuerst), `verweise` (Beleg mit
         Unterhaltung) und `zurueck_moeglich` („Stimmt nicht“ gibt es nur bei Fassungen von Claude)."""
-        ergebnis = self.vorgang_punkte(vorgang)
+        zurueck = self._zurueck_menge(self.db, vorgang)  # Herausgenommenes fehlt unter den Belegen; ein Punkt ohne Beleg fehlt ganz (#615)
+        ergebnis = [{**p, "belege": [b for b in p["belege"] if b not in zurueck]} for p in self.vorgang_punkte(vorgang)]
+        ergebnis = [p for p in ergebnis if p["belege"]]
         for p in ergebnis:
             p["fassungen"] = [{k: v for k, v in self._punkt_aus(z).items() if k != "punkt"} for z in self.db.execute(
                 "SELECT * FROM vorgang_punkte WHERE reihe = ? AND fassung != ? ORDER BY fassung DESC", (p["punkt"], p["fassung"]))]
@@ -4012,6 +4039,7 @@ class Speicher:
         with self._schreiben() as db:
             nummer, _ = self._akte_gegenstand("vorgang", vorgang, True)
             self._belege_pruefen(db, belege)
+            self._nicht_zurueckgenommen(db, nummer, belege)
             alt = None if punkt is None else self._punkt_geltend(db, nummer, punkt, True)
             if alt and alt["wer"] != "claude":
                 raise Fehler("punkt_betreiber")
@@ -4100,6 +4128,8 @@ class Speicher:
         with self._schreiben() as db:
             gegenstand, _ = self._akte_gegenstand(art, gegenstand, True)
             self._belege_pruefen(db, belege)
+            if art == "vorgang":
+                self._nicht_zurueckgenommen(db, gegenstand, belege)
             spalte = "person_id" if art == "person" else "vorgang_id"
             alt = db.execute(f"SELECT id, fassung, wer, text, art, person_id, vorgang_id FROM akten WHERE {spalte} = ? AND stand = 'gilt'", (gegenstand,)).fetchone()
             if hinweis is not None:
@@ -6145,15 +6175,18 @@ class Speicher:
                                    "claude_sieht": self._claude_sieht(z["id"]), "vorgang": self._vorgang_marke(z["id"])})
 
     def _vorgang_marke(self, unterhaltung_id: int) -> dict | None:
-        """Die Marke „Vorgang“ für den Betreiber (#310): der Vorgang aus dem neuesten geltenden Extrakt der Unterhaltung, der einen
-        Vorgang nennt. Nur was Claude sehen darf und was gilt (nicht ersetzt); sonst nichts. {id, name}."""
+        """Die Marke „Vorgang“ für den Betreiber (#310): der Vorgang, den der neueste geltende Extrakt der Unterhaltung nennt. Nennt der
+        neueste keinen, gibt es keine Marke (#615: ein Gruß zu Weihnachten zeigt nicht den Vorgang aus dem Mai). Nur was Claude sehen darf
+        und was gilt (nicht ersetzt); sonst nichts. {id, name}."""
         if not self._wissen or not self._kann_haben("vorgang", unterhaltung_id):
             return None
-        z = self.db.execute(
-            "SELECT v.id, v.name FROM extrakte e JOIN vorgaenge v ON v.id = e.vorgang_id JOIN nachrichten n ON n.id = e.nachricht_id"
-            " JOIN unterhaltungen u ON u.id = n.unterhaltung_id JOIN konten k ON k.id = u.konto_id"
-            " WHERE u.id = ? AND e.stand = 'gilt'" + _FUER_CLAUDE + self._VORGANG_SICHTBAR + " ORDER BY n.zeit DESC, n.id DESC, e.id DESC LIMIT 1",
+        e = self.db.execute(
+            "SELECT e.id, e.vorgang_id FROM extrakte e JOIN nachrichten n ON n.id = e.nachricht_id JOIN unterhaltungen u ON u.id = n.unterhaltung_id"
+            " JOIN konten k ON k.id = u.konto_id WHERE u.id = ? AND e.stand = 'gilt'" + _FUER_CLAUDE + " ORDER BY n.zeit DESC, n.id DESC, e.id DESC LIMIT 1",
             (unterhaltung_id,)).fetchone()
+        if e is None or e["vorgang_id"] is None:
+            return None
+        z = self.db.execute("SELECT v.id, v.name FROM vorgaenge v WHERE v.id = ?" + self._VORGANG_SICHTBAR, (e["vorgang_id"],)).fetchone()
         return z and {"id": z["id"], "name": z["name"]}
 
     def _extrakt_anzeige(self, nachricht_id: int) -> dict | None:
@@ -6390,6 +6423,35 @@ class Speicher:
             return "rundschreiben"
         return "braucht_dich" if regeln.fehler_betreff(z["titel"]) and not self._abgehakt(z["id"]) else "nichts_zu_tun"
 
+    def _ungesehen(self, ids: list[int], jetzt: str) -> bool:
+        """Hat eine der Unterhaltungen (ein Verlauf, #382) eine eingehende Nachricht, die der Betreiber noch nicht gesehen hat (#591)?
+        Seit der Lesemarke; ohne Marke (nie geöffnet) zählen die letzten `UNTERHALTUNG_NEU_TAGE` Tage."""
+        if not self._lesemarke_unterhaltung:
+            return False
+        platz = ",".join("?" * len(ids))
+        marke, letzte = self.db.execute(
+            f"SELECT (SELECT MAX(gelesen) FROM unterhaltungen WHERE id IN ({platz})), (SELECT MAX(zeit) FROM nachrichten"
+            f" WHERE unterhaltung_id IN ({platz}) AND richtung = 'eingehend' AND zeit <= ?)", (*ids, *ids, jetzt)).fetchone()
+        if not letzte:
+            return False
+        grenze = (datetime.fromisoformat(jetzt.replace("Z", "+00:00")) - timedelta(days=UNTERHALTUNG_NEU_TAGE)).strftime("%Y-%m-%dT%H:%M:%SZ")
+        return letzte > marke if marke else letzte >= grenze
+
+    def unterhaltung_geoeffnet(self, unterhaltung_id: int, jetzt: str | None = None) -> dict:
+        """Der Betreiber hat die Unterhaltung geöffnet (#591): setzt die Lesemarke (im Verlauf einer Person die aller Unterhaltungen darin,
+        weil die Liste eine Zeile je Verlauf zeigt). Sie liegt nur im Speicher; an den Quellen wird nichts als gelesen markiert.
+        Unbekannt: `unbekannt`. Antwort: {id, gelesen}."""
+        zeile = self._unterhaltung_zeile(unterhaltung_id, False)
+        jetzt = jetzt or _jetzt()
+        try:
+            ids = [x["id"] for x in self._verlauf_zeilen(zeile["id"], False)[1]] if zeile["art"] == "direkt" else []
+        except Fehler:
+            ids = []
+        ids = sorted({zeile["id"], *ids})
+        with self._schreiben() as db:
+            db.execute(f"UPDATE unterhaltungen SET gelesen = ? WHERE id IN ({','.join('?' * len(ids))})", (jetzt, *ids))
+        return {"id": zeile["id"], "gelesen": jetzt}
+
     def _abgehakt(self, unterhaltung_id: int) -> bool:
         """Hat der Betreiber die letzte Nachricht dieser Unterhaltung mit Erledigt abgehakt? Eine neue Nachricht hebt es auf (#360)."""
         if not self._kann_haben("erledigt", unterhaltung_id):
@@ -6441,11 +6503,12 @@ class Speicher:
 
         def aus(z) -> dict:  # jede Zeile einmal: sie steht in „Neueste“, ihrer Gruppe und ihrem Bereich (#447)
             if z["id"] not in gebaut:
-                gebaut[z["id"]] = self._unterhaltung_aus(z, fuer_claude, jetzt)
+                ids = merk[z["id"]][1] if z["id"] in merk else [z["id"]]
+                gebaut[z["id"]] = self._unterhaltung_aus(z, fuer_claude, jetzt) | {"neu": not fuer_claude and self._ungesehen(ids, jetzt)}
             return gebaut[z["id"]]
 
         def abschnitt(name: str, bis: int | None = anzahl) -> list[dict]:
-            return [aus(z) | {"wartet_auf_dich": name == "wartet", "neu": name == "persoenlich_neu"} for z in teile[name][:bis]]
+            return [aus(z) | {"wartet_auf_dich": name == "wartet"} for z in teile[name][:bis]]
 
         braucht_dich = abschnitt("braucht_dich", None)  # Fehler bleiben sichtbar: nie gekürzt
         ordnung = self._ordnung(teile, anzahl, fuer_claude, aus)
@@ -6495,7 +6558,7 @@ class Speicher:
         alle = sorted(((z, b, name, w, ziel, wb) for ziel, es in gruppen.items() if ziel != "sammel" for z, b, name, w, wb in es),
                       key=lambda e: (e[0]["letzte_zeit"], e[0]["id"]), reverse=True)
         ergebnis["neueste"] = {"zahl": len(alle), "unterhaltungen": [
-            aus(z) | {"wartet_auf_dich": name == "wartet", "neu": name == "persoenlich_neu"}
+            aus(z) | {"wartet_auf_dich": name == "wartet"}
             | ({} if fuer_claude else {"einordnung": "sammel_claude" if wb or (b and b["einschaetzung"] == "rundschreiben") else "meldung" if b and b["einschaetzung"].startswith("meldung") else ziel,
                                        "wichtig_claude": bool(b and b["wichtig"])})
             for z, b, name, _, ziel, wb in alle[:anzahl]]}
@@ -6504,7 +6567,7 @@ class Speicher:
             eintraege.sort(key=lambda e: not e[3])  # wichtige zuerst, sonst die Zeitfolge (stabil)
             sichtbar = eintraege[:anzahl]  # auch die Meldungen werden wie die anderen Gruppen gekürzt (#357)
             ergebnis[ziel] = {"zahl": len(eintraege), "unterhaltungen": [
-                aus(z) | {"wartet_auf_dich": name == "wartet", "neu": name == "persoenlich_neu"}
+                aus(z) | {"wartet_auf_dich": name == "wartet"}
                 | ({"werbung_claude": True} if wb else {}) for z, _, name, _, wb in sichtbar]}
             if ziel in ("zur_kenntnis", "sammel"):
                 ergebnis[ziel] |= {"beispiele": [b["kurzfassung"] for _, b, *_ in eintraege if b][:2],
