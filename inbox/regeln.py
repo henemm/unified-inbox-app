@@ -572,6 +572,14 @@ def namensschluessel(name) -> str:
     return " ".join(sorted(woerter))
 
 
+def name_ordnung(name) -> tuple:
+    """Sortierschlüssel für Listen von A bis Z (#652): nach dem Namen, wie er dasteht, deutsche Ordnung: ohne Akzente und
+    Umlautpunkte (Ä wie A), ß wie ss, Groß und Klein gleich; Titel zählen mit („Dr. Helene Voss“ unter D)."""
+    zerlegt = unicodedata.normalize("NFKD", str(name or "").casefold().replace("ß", "ss").replace("ı", "i"))
+    text = "".join(z for z in zerlegt if not unicodedata.combining(z)).lstrip(" \t.,;:-_\"'«»„“()[]")
+    return (text == "", text, str(name or ""))
+
+
 def namenstreffer(a: str, b: str) -> str:
     """Passen zwei Namensschlüssel zueinander? „genau“: gleich. „aehnlich“: die Wörter des einen stecken alle im anderen
     (Zusatz, zweiter Vorname), „ue“ gilt wie „ü“, beide mit mindestens zwei Wörtern. Sonst leer."""
