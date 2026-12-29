@@ -179,7 +179,7 @@ Je Regel der Schritt, der sie baut, und ob er gebaut ist. Stand 28.12.2026; die 
 
 Reihenfolge der Schritte: 1 → 2 → 3, 4, 5 → 6 → 7 → 8 → 9, 10 → 11. Höchstens zwei Schritte zugleich, weil alle dieselbe Datei der Web-App ändern.
 
-Nicht Teil des Umbaus: die frühere Überblick-Karte oben in der Inbox (#564, durch „Heute dran“ ersetzt), #547 (dieselbe Person je Dienst in eigener Zeile) und #462 (von Claude beendete Punkte unter „Offen“).
+Nicht Teil des Umbaus: die frühere Überblick-Karte oben in der Inbox (#564, durch „Heute dran“ ersetzt), #547 (dieselbe Person je Dienst in eigener Zeile; am 29.12.2026 entschieden: Frage „Dieselbe Person?“ mit Ja/Nein im geöffneten Eintrag, die Liste bleibt unverändert, siehe `docs/web-app.md`) und #462 (von Claude beendete Punkte unter „Offen“).
 
 ## Verhältnis zum Bedienkonzept
 
