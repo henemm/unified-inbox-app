@@ -1,0 +1,1 @@
+Prüfungen (#491): Die Reihenfolge in „Heute dran“ hing im Test an der Sekunde, in der die Vorgänge angelegt wurden; und der Testdienst gab seinen Port kurz frei, den ein gleichzeitiger Lauf übernehmen konnte (Verbindungsabbruch). Beides ist behoben, am Programm ändert sich nichts.
