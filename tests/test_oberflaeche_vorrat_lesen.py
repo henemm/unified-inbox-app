@@ -352,7 +352,7 @@ async def test_nicht_im_vorrat_und_altes_format_zeigen_die_fehlerzeile(dienst, m
     draussen = [f"#/personen/{nummern['draussen']}", f"#/termine/{nummern['termine']['fern']}", "#/personen/999999", "#/termine/999999"]
     async with seite(dienst, browser, HANDY, angemeldet=True, pfad="/#/personen") as s:
         await vorrat_gefuellt(s)
-        assert (await meta(s)).get("format") == 4  # der Vorrat trägt das Format des neuen Schnappschusses
+        assert (await meta(s)).get("format") == 5  # der Vorrat trägt das Format des neuen Schnappschusses
         await offline(s)
         fehler = fehler_sammeln(s)
         for ziel in draussen:
@@ -379,7 +379,7 @@ async def test_abgleich_mit_netz_laedt_alten_vorrat_neu_danach_antwortet_der_vor
         s.on("request", lambda r: anfragen.append(r.url) if "/api/vorrat" in r.url else None)
         await s.reload()
         await ueberschrift_da(s)
-        await warten(s, "async () => (await new Promise((ok) => { const r = indexedDB.open('vorrat'); r.onsuccess = () => { const q = r.result.transaction('meta').objectStore('meta').get('stand'); q.onsuccess = () => { r.result.close(); ok(q.result); }; }; })).format === 4")
+        await warten(s, "async () => (await new Promise((ok) => { const r = indexedDB.open('vorrat'); r.onsuccess = () => { const q = r.result.transaction('meta').objectStore('meta').get('stand'); q.onsuccess = () => { r.result.close(); ok(q.result); }; }; })).format === 5")
         assert anfragen and all("stand=" not in u for u in anfragen)  # anderes Format: ohne `stand`, also der ganze Schnappschuss
         await gehe(s, f"#/personen/{jonas}")
         mit = await text(s)

@@ -8,7 +8,7 @@ const SPEICHER = ['unterhaltungen', 'nachrichten', 'einordnungen', 'personen', '
 const TAGE = 30;
 const TAG = 86400000;
 const ABSCHNITT = 50; // wie ABSCHNITT_VORGABE des Dienstes
-export const FORMAT = 4; // wie `vorrat.FORMAT` des Dienstes: erst ab dieser Form liegen Personen und Termine vollständig vor
+export const FORMAT = 5; // wie `vorrat.FORMAT` des Dienstes: erst ab dieser Form liegen Personen und Termine vollständig vor
 
 const fertig = (r) => new Promise((ok, nein) => { r.onsuccess = () => ok(r.result); r.onerror = () => nein(r.error); });
 const zeitVor = (tage) => new Date(Date.now() - tage * TAG).toISOString().replace(/\.\d+Z$/, 'Z');
@@ -238,7 +238,7 @@ function termineFiltern(liste, q) {
   return q.has('anzahl') ? l.slice(0, Number(q.get('anzahl'))) : l;
 }
 
-// Wie `Speicher.personen_liste`: `q` trifft Namen und Kennungen ohne Groß/Klein; die Reihenfolge ist die Stelle beim Dienst.
+// Wie `Speicher.personen_liste`: `q` trifft Namen und Kennungen ohne Groß/Klein; die Reihenfolge ist die Stelle beim Dienst (`rang`, von A bis Z; die Suche ordnet nach `kontakt_rang`).
 function personenliste(liste, q) {
   const text = (q.get('q') ?? '').trim().toLowerCase();
   const passt = (x) => !text || x.person.name.toLowerCase().includes(text) || x.person.kennungen.some((k) => k.wert.toLowerCase().includes(text));
@@ -319,7 +319,7 @@ function fundstellen(ws, felder) {
 // Wie `_personen_treffer` und `_termin_treffer` des Dienstes: Personen nach Kontakt mit Namenstreffern zuerst; Termine
 // erst die kommenden nach Beginn, dann die vergangenen, neueste zuerst.
 async function personenTermineSuchen(db, ws) {
-  const personen = (await alle(db, 'personen')).sort((a, b) => a.liste.rang - b.liste.rang).map(({ person: p, liste }) => ({ ...liste,
+  const personen = (await alle(db, 'personen')).sort((a, b) => a.liste.kontakt_rang - b.liste.kontakt_rang).map(({ person: p, liste }) => ({ ...liste,
     gefunden_in: fundstellen(ws, { name: [p.name], kennung: p.kennungen.flatMap((k) => [k.wert, k.name]), merkmal: p.merkmale }) }))
     .filter((x) => x.gefunden_in).sort((a, b) => !a.gefunden_in.includes('name') - !b.gefunden_in.includes('name'));
   const jetzt = zeitVor(0);
