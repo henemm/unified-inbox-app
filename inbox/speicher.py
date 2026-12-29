@@ -993,6 +993,14 @@ SCHEMA = (
         wer TEXT NOT NULL, am TEXT NOT NULL, zurueck_am TEXT NOT NULL DEFAULT '');
     CREATE INDEX firma_aenderungen_firma ON firma_aenderungen(firma_id, zurueck_am);
     """,
+    # Stufe 65 (#648): Jede Wahl des Zustands durch den Betreiber mit dem Stand davor und danach (JSON) für „Rückgängig“: `vorher` {zeile,
+    # belege, stand, fragen (durch „erledigt“ mit Ja beantwortet)}, `nachher` {zeile, stand}. Zurückgenommen (`zurueck_am`) gilt sie nicht mehr.
+    """
+    CREATE TABLE vorgang_zustand_wahlen (
+        id INTEGER PRIMARY KEY, vorgang_id INTEGER NOT NULL REFERENCES vorgaenge(id) ON DELETE CASCADE, zustand TEXT NOT NULL,
+        vorher TEXT NOT NULL, nachher TEXT NOT NULL, am TEXT NOT NULL, zurueck_am TEXT NOT NULL DEFAULT '');
+    CREATE INDEX vorgang_zustand_wahlen_vorgang ON vorgang_zustand_wahlen(vorgang_id);
+    """,
 )
 FIRMA_BEZUEGE = ("beteiligt", "dienstleister", "kunde", "sonstiges")  # Bezug einer Firma zum Betreiber (#653)
 _DOMAIN = re.compile(r"(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,}")
@@ -1302,6 +1310,7 @@ class Speicher:
         self._hinweis = len(SCHEMA) >= 42  # ohne Stufe 42 (nur in Tests mit verkürztem Schema) kein Hinweis in der Bewertung (#309)
         self._lesemarke_unterhaltung = len(SCHEMA) >= 62  # ohne Stufe 62 (verkürztes Schema in Tests) keine Lesemarke je Unterhaltung (#591)
         self._schnitt = len(SCHEMA) >= 63  # ohne Stufe 63 (verkürztes Schema in Tests) kein „Ab hier gehört nichts mehr dazu“ (#616)
+        self._wahl_zurueck = len(SCHEMA) >= 65  # ohne Stufe 65 (verkürztes Schema in Tests) kein „Rückgängig“ nach einer Wahl des Zustands (#648)
         self._lesemarke = len(SCHEMA) >= 45  # ohne Stufe 45 (nur in Tests mit verkürztem Schema) keine Lesemarke der Vorgänge (#333)
         self._wissen = len(SCHEMA) >= 38  # ohne Stufe 38 (nur in Tests mit verkürztem Schema) weder Vorgang noch Auszug in der Anzeige (#310)
         self._akten_neu = len(SCHEMA) >= 40  # ohne Stufe 40 (nur in Tests mit verkürztem Schema) keine Akten bei Zusammenführung (#315)
@@ -3711,7 +3720,8 @@ class Speicher:
     def vorgang_zustand_waehlen(self, vorgang: int, zustand: str, bis=None) -> dict:
         """Der Betreiber wählt den Zustand mit einem Tipp: `du`, `andere` (optional `bis`), `ruht` (mit `bis`), `erledigt` oder `regel`
         (die Wahl zurücknehmen; die feste Regel gilt wieder). Seine Wahl gilt; Claude überschreibt sie nicht. „erledigt“ beantwortet eine
-        offene Frage „Erledigt?“ mit Ja; jeder andere Zustand öffnet einen erledigten Vorgang wieder. Antwort: `vorgang_seite`."""
+        offene Frage „Erledigt?“ mit Ja; jeder andere Zustand öffnet einen erledigten Vorgang wieder. Antwort: `vorgang_seite` mit `wahl` {id}
+        (für „Rückgängig“, `vorgang_wahl_zurueck`, #648)."""
         if not self._vzustand or zustand not in (*ZUSTAENDE, "erledigt", "regel"):
             raise Fehler("eingabe")
         jetzt = _jetzt()
@@ -3720,6 +3730,7 @@ class Speicher:
             raise Fehler("eingabe")
         with self._schreiben() as db:
             v = self.vorgang(vorgang)
+            vorher = self._zustand_bild(db, v["id"], mit_belegen=True)
             db.execute("DELETE FROM vorgang_zustand_belege WHERE vorgang_id = ?", (v["id"],))
             if zustand == "regel":
                 db.execute("DELETE FROM vorgang_zustaende WHERE vorgang_id = ?", (v["id"],))
@@ -3729,9 +3740,50 @@ class Speicher:
                            " grund = '', wer = 'ich', am = excluded.am", (v["id"], zustand, jetzt, bis, jetzt))
             db.execute("UPDATE vorgaenge SET stand = ? WHERE id = ?", ("erledigt" if zustand == "erledigt" else "offen", v["id"]))
             if zustand == "erledigt":
+                vorher["fragen"] = [r[0] for r in db.execute("SELECT id FROM vorgang_erledigt_fragen WHERE vorgang_id = ? AND stand = 'offen'", (v["id"],))]
                 db.execute("UPDATE vorgang_erledigt_fragen SET stand = 'ja', entschieden = ? WHERE vorgang_id = ? AND stand = 'offen'", (jetzt, v["id"]))
+            nummer = db.execute("INSERT INTO vorgang_zustand_wahlen (vorgang_id, zustand, vorher, nachher, am) VALUES (?, ?, ?, ?, ?)",
+                                (v["id"], zustand, json.dumps(vorher), json.dumps(self._zustand_bild(db, v["id"])), jetzt)).lastrowid if self._wahl_zurueck else None
             self._vermerken("ich", "vorgang", v["id"], "zustand_gewaehlt", zustand=zustand, bis=bis)
-        return self.vorgang_seite(v["id"], jetzt)
+        return self.vorgang_seite(v["id"], jetzt) | {"wahl": {"id": nummer}}
+
+    def _zustand_bild(self, db, vorgang: int, mit_belegen: bool = False) -> dict:
+        """Was eine Wahl des Zustands ändert (#648): die Zeile in `vorgang_zustaende` (oder nichts), der Stand des Vorgangs, auf Wunsch die Belege."""
+        z = db.execute("SELECT zustand, seit, bis, grund, wer, am FROM vorgang_zustaende WHERE vorgang_id = ?", (vorgang,)).fetchone()
+        bild = {"zeile": dict(z) if z else None, "stand": db.execute("SELECT stand FROM vorgaenge WHERE id = ?", (vorgang,)).fetchone()[0]}
+        if mit_belegen:
+            bild |= {"belege": [r[0] for r in db.execute("SELECT nachricht_id FROM vorgang_zustand_belege WHERE vorgang_id = ? ORDER BY 1", (vorgang,))], "fragen": []}
+        return bild
+
+    def vorgang_wahl_zurueck(self, wahl: int) -> dict:
+        """„Rückgängig“ nach einer Wahl des Zustands (#648, nur der Betreiber, einmal): stellt Zustand, seit, bis, Grund, wer, wann und Belege wie
+        davor her (oder wieder die feste Regel), dazu den Stand des Vorgangs und eine durch „erledigt“ beantwortete Frage „Erledigt?“. Hat sich
+        seither etwas geändert (neue Wahl, Claude, Stand), bleibt alles, wie es ist (`zustand_geaendert`); eine zurückgenommene oder fremde
+        Nummer ist `unbekannt`. Antwort: `vorgang_seite`."""
+        if not self._wahl_zurueck:
+            raise Fehler("unbekannt")
+        with self._schreiben() as db:
+            w = db.execute("SELECT * FROM vorgang_zustand_wahlen WHERE id = ? AND zurueck_am = ''", (self._nummer(wahl),)).fetchone()
+            if w is None:
+                raise Fehler("unbekannt")
+            v, vorher = w["vorgang_id"], json.loads(w["vorher"])
+            if (db.execute("SELECT 1 FROM vorgang_zustand_wahlen WHERE vorgang_id = ? AND id > ?", (v, w["id"])).fetchone()
+                    or db.execute("SELECT aufgegangen_in FROM vorgaenge WHERE id = ?", (v,)).fetchone()[0] is not None  # zusammengelegt
+                    or self._zustand_bild(db, v) != json.loads(w["nachher"])):
+                raise Fehler("zustand_geaendert")
+            db.execute("DELETE FROM vorgang_zustaende WHERE vorgang_id = ?", (v,))
+            db.execute("DELETE FROM vorgang_zustand_belege WHERE vorgang_id = ?", (v,))
+            if vorher["zeile"]:
+                db.execute("INSERT INTO vorgang_zustaende (vorgang_id, zustand, seit, bis, grund, wer, am) VALUES (:v, :zustand, :seit, :bis, :grund, :wer, :am)",
+                           vorher["zeile"] | {"v": v})
+            db.execute("INSERT INTO vorgang_zustand_belege (vorgang_id, nachricht_id) SELECT ?, id FROM nachrichten WHERE id IN (SELECT value FROM json_each(?))",
+                       (v, json.dumps(vorher["belege"])))
+            db.execute("UPDATE vorgaenge SET stand = ? WHERE id = ?", (vorher["stand"], v))
+            db.execute("UPDATE vorgang_erledigt_fragen SET stand = 'offen', entschieden = NULL WHERE stand = 'ja' AND id IN (SELECT value FROM json_each(?))"
+                       " AND NOT EXISTS (SELECT 1 FROM vorgang_erledigt_fragen WHERE vorgang_id = ? AND stand = 'offen')", (json.dumps(vorher["fragen"]), v))
+            db.execute("UPDATE vorgang_zustand_wahlen SET zurueck_am = ? WHERE id = ?", (_jetzt(), w["id"]))
+            self._vermerken("ich", "vorgang", v, "zustand_zurueck", wahl=w["id"], zustand=w["zustand"])
+        return self.vorgang_seite(v)
 
     def vorgang_erledigt_fragen(self, vorgang: int, belege, grund: str, wer: str = "claude") -> dict:
         """Claude legt die Frage „Erledigt?“ ab (er setzt nie selbst „erledigt“): `grund` in einem Satz, die Belege müssen Nachrichten sein, die
