@@ -88,7 +88,8 @@ async def offline(s):
     await s.context.set_offline(True)
     await s.reload()
     await ueberschrift_da(s)
-    assert (await s.locator("#leiste").inner_text()).startswith("Ohne Netz · Stand von ")
+    # Die Leiste setzt die App erst, nachdem sie den Stand aus dem Vorrat gelesen hat (`netzLeisteSetzen`, asynchron): auf ihren Text warten, nicht auf die Überschrift (#613).
+    await s.wait_for_function("() => (document.querySelector('#leiste')?.innerText || '').startsWith('Ohne Netz · Stand von ')", timeout=20000)
 
 
 async def ohne_stil(s):
