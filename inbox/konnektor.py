@@ -590,7 +590,7 @@ def firma_zuordnen_vorschlagen(speicher: Speicher, e: dict, sprache: str) -> tup
 
 def firma_aendern_vorschlagen(speicher: Speicher, e: dict, sprache: str) -> tuple[str, dict]:
     """Nur im Lauf zu einem Hinweis an einer Firma (#680): eine Änderung an der Firma vorschlagen; erst „Übernehmen“ führt sie aus."""
-    angaben = {k: e[k] for k in ("name", "bezug", "adresse", "person", "rolle") if k in e}
+    angaben = {k: e[k] for k in ("name", "bezug", "adresse", "person", "rolle", "firma") if k in e}
     speicher.firma_hinweis_vorschlagen(e["hinweis"], e["art"], **angaben)
     return texte.text(sprache, "konnektor.hinweis.vorgeschlagen"), {"personen": [e["person"]] if "person" in e else []}
 
@@ -998,8 +998,8 @@ _ALLE = {
     "firma_zuordnen_vorschlagen": Werkzeug("konnektor.werkzeug.firma_zuordnen_vorschlagen", _schema({
         "hinweis": _NUMMER, "person": _NUMMER, "firma": _NUMMER, "rolle": _TEXT}, ("hinweis", "person", "firma")), firma_zuordnen_vorschlagen),
     "firma_aendern_vorschlagen": Werkzeug("konnektor.werkzeug.firma_aendern_vorschlagen", _schema({
-        "hinweis": _NUMMER, "art": {"type": "string", "enum": ["name", "bezug", "adresse", "person", "rolle", "loesen"]}, "name": _TEXT,
-        "bezug": {"type": "string", "enum": list(FIRMA_BEZUEGE)}, "adresse": _TEXT, "person": _NUMMER, "rolle": _TEXT},
+        "hinweis": _NUMMER, "art": {"type": "string", "enum": ["name", "bezug", "adresse", "person", "rolle", "loesen", "zusammenlegen"]}, "name": _TEXT,
+        "bezug": {"type": "string", "enum": list(FIRMA_BEZUEGE)}, "adresse": _TEXT, "person": _NUMMER, "rolle": _TEXT, "firma": _NUMMER},
         ("hinweis", "art")), firma_aendern_vorschlagen),
     "unterhaltung_aendern_vorschlagen": Werkzeug("konnektor.werkzeug.unterhaltung_aendern_vorschlagen", _schema({
         "hinweis": _NUMMER, "art": {"type": "string", "enum": ["erledigt", "spaeter", "wartend", "wichtig", "persoenlich", "nicht_persoenlich"]},
