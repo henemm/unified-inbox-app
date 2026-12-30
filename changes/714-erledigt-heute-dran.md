@@ -1,0 +1,1 @@
+„Heute dran“ (#714): Tippst du an einer Unterhaltung auf „Erledigt“, verschwinden Fristen und Zusagen, die sich auf diese Unterhaltung stützen, sofort aus der Karte, auch nach dem Neuladen. „Wieder offen“ oder eine neue Nachricht holen sie zurück; am Vorgang selbst bleibt die Frist stehen.
