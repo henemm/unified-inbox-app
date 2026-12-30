@@ -89,16 +89,20 @@ def test_nur_passende_veranstaltungen(abweichung):
     assert frage(s, p["Svenja Thal"]) is None
 
 
-def test_ohne_stichwoerter_abgeschaltet():
+def test_ohne_stichwoerter_zaehlt_jeder_titel():
+    """PO 30.12.2026: Die Wörterliste war nur ein Beispiel; ohne Liste zählt jeder Termin, Ausschlusswörter gelten weiter."""
     s = neu(woerter=())
+    _, p = welt(s, titel="Teamrunde")
+    assert frage(s, p["Svenja Thal"]) is not None
+    s2 = neu(woerter=())
+    _, p = welt(s2, titel="Teamrunde Call")
+    assert frage(s2, p["Svenja Thal"]) is None
+
+
+def test_ohne_kalenderwahl_abgeschaltet():
+    s = neu(kalender=())
     _, p = welt(s)
     assert frage(s, p["Svenja Thal"]) is None
-
-
-def test_ohne_kalenderwahl_zaehlen_alle_kalender():
-    s = neu(kalender=())
-    _, p = welt(s, kalender="privat")
-    assert frage(s, p["Svenja Thal"]) is not None
 
 
 def test_nein_kommt_nicht_wieder_und_rueckgaengig_stellt_her():
