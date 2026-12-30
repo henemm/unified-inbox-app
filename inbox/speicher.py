@@ -2788,7 +2788,7 @@ class Speicher:
         """Im Lauf zu einem offenen Hinweis an einer Unterhaltung (#682): Was Claude mit der Unterhaltung tun will (erledigt, später bis,
         „Ich warte auf Antwort“, Absender wichtig, persönlich, nicht persönlich), prüft der Dienst wie beim Ausführen (samt dem, was zu
         diesem Hinweis schon vorgeschlagen ist), legt es aber nur als Vorschlag ab; erst „Übernehmen“ führt es aus."""
-        if self._UNTERHALTUNG_HINWEIS_ARTEN.get(art) != set(angaben) or not self._vorgang_hinweise:
+        if not isinstance(art, str) or self._UNTERHALTUNG_HINWEIS_ARTEN.get(art) != set(angaben) or not self._vorgang_hinweise:
             raise Fehler("eingabe")
         neu = {"art": art, "text": ""}
         if art == "spaeter":

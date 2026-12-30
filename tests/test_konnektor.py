@@ -27,7 +27,7 @@ NEUN = ["eingang_lesen", "unterhaltung_lesen", "quellen_zustand", "nachricht_les
         "person_lesen", "offenes_lesen", "termine_lesen"]
 FUENF = ["einschaetzung_setzen", "zusammenfassung_schreiben", "notiz_schreiben", "merkmal_setzen",
          "zusammenfuehren_vorschlagen"]
-HINWEIS_HANDLUNG = ["firma_zuordnen_vorschlagen", "firma_aendern_vorschlagen"]  # nur im Lauf zu einem Hinweis (#679, #680)
+HINWEIS_HANDLUNG = ["firma_zuordnen_vorschlagen", "firma_aendern_vorschlagen", "unterhaltung_aendern_vorschlagen"]  # nur im Lauf zu einem Hinweis (#679, #680, #682)
 HERKUNFT = ["herkunft_vorschlagen"]
 ZUSAGEN = ["zusage_merken", "zusage_erledigen"]
 ZWEI = ["ueberblick_schreiben", "ueberblick_lesen"]
@@ -1365,7 +1365,7 @@ async def test_jedes_werkzeug_hat_einen_kurzen_titel_in_beiden_sprachen(dienst, 
     liste = {}
     for sprache in ("de", "en"):
         liste[sprache] = {w["name"]: w["title"] for w in (await rpc(dienst, schluessel, "tools/list", **{"Accept-Language": sprache}))["result"]["tools"]}
-    assert len(liste["de"]) == 48
+    assert len(liste["de"]) == 49
     for name, titel in liste["de"].items():
         assert titel and titel != name and "_" not in titel and len(titel) <= 50, name
         assert liste["en"][name] and liste["en"][name] != name and "_" not in liste["en"][name], name

@@ -187,7 +187,8 @@ def test_der_dienst_prueft_jede_handlung_wie_beim_ausfuehren(unt):
     for art, angaben, fehler in (("spaeter", {}, "eingabe"), ("spaeter", {"bis": "morgen"}, "handgriff_bis"),
                                  ("spaeter", {"bis": bis_in(-1)}, "handgriff_bis"), ("spaeter", {"bis": bis_in(400)}, "handgriff_bis"),
                                  ("erledigt", {"bis": bis_in(3)}, "eingabe"), ("loeschen", {}, "eingabe"),
-                                 ("original_antworten", {}, "eingabe"), ("wartend", {}, "wartend_nicht_moeglich")):
+                                 ("original_antworten", {}, "eingabe"), ("wartend", {}, "wartend_nicht_moeglich"),
+                                 (["erledigt"], {}, "eingabe"), ({"art": 1}, {}, "eingabe")):
         with pytest.raises(Fehler, match=fehler):
             speicher.unterhaltung_hinweis_vorschlagen(h, art, **angaben)
     assert verlauf(speicher, u)[0]["vorschlag"] == []
