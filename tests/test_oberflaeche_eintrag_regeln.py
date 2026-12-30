@@ -89,9 +89,10 @@ async def test_handlungsregeln_je_eintragsart(dienst, monat, browser, groesse, a
             assert await leiste.locator("details.mehr button", has_text="Stimmt nicht").count() == 0
             return
         stimmt = leiste.locator("details.mehr button", has_text=t("web.bewertung.stimmt_nicht"))
-        # Mit Stand von Claude: „Warum“ steht da, „✦ Stimmt nicht“ liegt hinter ⋯ und nennt, was bewertet wird.
+        # Mit Stand von Claude: „Warum“ steht da, „✦ Einschätzung von Claude stimmt nicht“ liegt hinter ⋯ (Wortlaut: Entscheidung
+        # des Betreibers vom 30.12.2026, #715).
         assert await detail.locator("section.bewertung .warum").first.is_visible()
-        assert t("web.bewertung.stimmt_nicht").startswith("✦ ")
+        assert t("web.bewertung.stimmt_nicht") == "✦ Einschätzung von Claude stimmt nicht"
         assert await stimmt.count() == 1 and await stimmt.is_hidden()
         await leiste.locator("details.mehr > summary").click()
         assert await stimmt.is_visible()

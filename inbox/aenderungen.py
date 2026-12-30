@@ -25,9 +25,9 @@ DATEI = "inbox/aenderungen.py"
 EINTRAEGE = (
     {"nr": 57, "datum": "2026-12-30",
      "de": {"satz": "Auch Gruppen und Mails mit mehreren Beteiligten haben im geöffneten Eintrag jetzt „Erledigt“ und „Später“.",
-            "punkte": ["„✦ Stimmt nicht“ liegt hinter ⋯ und sagt, was zurückgenommen wird: der Stand heute von Claude samt „Warum“."]},
+            "punkte": ["„✦ Einschätzung von Claude stimmt nicht“ liegt hinter ⋯ der Karte „Stand heute“ und nimmt den Stand von Claude samt „Warum“ zurück."]},
      "en": {"satz": "Groups and emails with several people now also have “Done” and “Later” in the open entry.",
-            "punkte": ["“✦ Not right” sits behind ⋯ and says what is withdrawn: Claude’s status today including “Why”."]}},
+            "punkte": ["“✦ Claude’s assessment is not right” sits behind ⋯ on the “Status today” card and withdraws Claude’s status including “Why”."]}},
     {"nr": 56, "datum": "2026-12-30",
      "de": {"satz": "Im Vorgang gibt es jetzt ein Feld für Claude: „Sag oder frag Claude etwas …“.",
             "punkte": ["Fragen beantwortet Claude wie bisher mit Verweisen auf die Nachrichten.",

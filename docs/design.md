@@ -112,7 +112,7 @@ Diese beiden Bilder zeigen den überholten Stand (Stand in Spalten, viele „Bel
 ### Unterhaltung
 
 - Kopf: ‹ Inbox, Name, ⋯, darunter „Braucht dich“ und der Vorgang-Link.
-- Karte „✦ Stand heute“ mit Stand und Am Zug; Knöpfe Erledigt, Später und ⋯. „Ich warte auf Antwort“ steht im ⋯ dieser Karte (seltener Handgriff), ebenso „✦ Stimmt nicht“ (nimmt den Stand von Claude samt „Warum“ zurück).
+- Karte „✦ Stand heute“ mit Stand und Am Zug; Knöpfe Erledigt, Später und ⋯. „Ich warte auf Antwort“ steht im ⋯ dieser Karte (seltener Handgriff), ebenso „✦ Einschätzung von Claude stimmt nicht“ (nimmt den Stand von Claude samt „Warum“ zurück; Entscheidung des Betreibers 30.12.2026, #715).
 - Erledigt und Später hat jeder geöffnete Eintrag, auch Gruppen und Mails mit mehreren Beteiligten; Wichtig und Persönlich gelten einem Absender und stehen nur bei einem Gegenüber im ⋯ (#715, 30.12.2026).
 - E-Mails zeigen den Betreff fett als erste Zeile des Textes, nur bei E-Mails.
 
