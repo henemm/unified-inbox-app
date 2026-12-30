@@ -283,3 +283,19 @@ def test_zurueckgenommene_zuordnung_kommt_nach_rueckgaengig_nicht_wieder(paar):
     s.firma_zuruecknehmen(x["aenderung"])
     s.firma_fragen_suchen()
     assert s.person_firmen(person_von(s, "nele@" + B)["id"]) == []
+
+
+@pytest.mark.parametrize("bleibt, geht", (("Ute", "Kai"), ("Kai", "Ute")))
+def test_entfernen_und_rolle_wirken_auf_zusammengefuehrte_personen(paar, bleibt, geht):
+    """Eine Person aus zweien hat in der Firma zwei Zeilen: „Entfernen“ und die Rolle gelten für das, was die Seite zeigt."""
+    s, _, a, b, p = paar
+    s.personen_zusammenfuehren(p[bleibt], p[geht])
+    s.firmen_zusammenlegen(a, b)
+    vorher = abbild(s)
+    x = s.firma_rolle_setzen(a, p[bleibt], "Neu")
+    assert rollen(s, a)[p[bleibt]] == "Neu"
+    y = s.firma_person_loesen(a, p[bleibt])
+    assert p[bleibt] not in rollen(s, a)
+    s.firma_zuruecknehmen(y["aenderung"])
+    s.firma_zuruecknehmen(x["aenderung"])
+    assert abbild(s) == vorher

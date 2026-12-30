@@ -6282,23 +6282,30 @@ class Speicher:
             return None, {"person": person, "rolle": text}
         return self._firma_aendern(firma_id, "zugeordnet", tun, wer)
 
-    def _firma_mitglied(self, firma: int, person_id) -> sqlite3.Row:
-        return self._eins("SELECT * FROM firma_personen WHERE firma_id = ? AND person_id = ?", firma, self._nummer(person_id))
+    def _firma_mitglied(self, firma: int, person_id) -> list[list]:
+        """Die Zeilen eines Ansprechpartners, [Person, Rolle]: mehrere, wenn zusammengeführte Personen je eine haben (#741). Die erste
+        (kleinste Nummer) zeigt `firma`."""
+        person = self._firma_aktuell(self._nummer(person_id))
+        zeilen = [list(m) for m in self.db.execute("SELECT person_id, rolle FROM firma_personen WHERE firma_id = ? ORDER BY person_id", (firma,)).fetchall()
+                  if self._firma_aktuell(m[0]) == person]
+        if not zeilen:
+            raise Fehler("unbekannt")
+        return zeilen
 
     def firma_person_loesen(self, firma_id: int, person_id: int, wer: str = "ich") -> dict:
         def tun(z):
-            m = self._firma_mitglied(z["id"], person_id)
-            self.db.execute("DELETE FROM firma_personen WHERE firma_id = ? AND person_id = ?", (z["id"], m["person_id"]))
-            return {"person": m["person_id"], "rolle": m["rolle"]}, None
+            zeilen = self._firma_mitglied(z["id"], person_id)
+            self.db.executemany("DELETE FROM firma_personen WHERE firma_id = ? AND person_id = ?", [(z["id"], person) for person, _ in zeilen])
+            return {"person": self._firma_aktuell(zeilen[0][0]), "rolle": zeilen[0][1], "zeilen": zeilen}, None
         return self._firma_aendern(firma_id, "geloest", tun, wer)
 
     def firma_rolle_setzen(self, firma_id: int, person_id: int, rolle, wer: str = "ich") -> dict:
         text = regeln.text_lesen(rolle, 120, "eingabe")
 
         def tun(z):
-            m = self._firma_mitglied(z["id"], person_id)
-            self.db.execute("UPDATE firma_personen SET rolle = ? WHERE firma_id = ? AND person_id = ?", (text, z["id"], m["person_id"]))
-            return {"person": m["person_id"], "rolle": m["rolle"]}, {"person": m["person_id"], "rolle": text}
+            person, bisher = self._firma_mitglied(z["id"], person_id)[0]
+            self.db.execute("UPDATE firma_personen SET rolle = ? WHERE firma_id = ? AND person_id = ?", (text, z["id"], person))
+            return {"person": person, "rolle": bisher}, {"person": person, "rolle": text}
         return self._firma_aendern(firma_id, "rolle", tun, wer)
 
     def firmen_zusammenlegen(self, ziel: int, quelle: int, wer: str = "ich") -> dict:
@@ -6398,7 +6405,8 @@ class Speicher:
                 elif a["art"] == "geloest":
                     if not db.execute("SELECT 1 FROM personen WHERE id = ?", (vorher["person"],)).fetchone():
                         raise Fehler("firma_zurueck_unmoeglich")  # die Person ist inzwischen vergessen
-                    db.execute("INSERT INTO firma_personen (firma_id, person_id, rolle) VALUES (?, ?, ?)", (fid, vorher["person"], vorher["rolle"]))
+                    db.executemany("INSERT INTO firma_personen (firma_id, person_id, rolle) SELECT ?, id, ? FROM personen WHERE id = ?",
+                                   [(fid, rolle, person) for person, rolle in vorher.get("zeilen") or [[vorher["person"], vorher["rolle"]]]])
                 elif a["art"] == "rolle":
                     db.execute("UPDATE firma_personen SET rolle = ? WHERE firma_id = ? AND person_id = ?", (vorher["rolle"], fid, vorher["person"]))
                 elif a["art"] == "zusammengelegt":
