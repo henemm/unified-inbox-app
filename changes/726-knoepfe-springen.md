@@ -1,0 +1,1 @@
+Geöffneter Eintrag mit bereitliegendem Entwurf: Die Knöpfe der Karte „Stand heute“ erscheinen erst zusammen mit dem Entwurf und springen beim Tippen nicht mehr weg; beim Auffrischen bleibt der Entwurf ruhig stehen. Vorher konnte ein Tipp auf „Später“ ins Leere gehen.

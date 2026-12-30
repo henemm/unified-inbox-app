@@ -556,6 +556,7 @@ a.person-link { display: inline-flex; align-items: center; min-height: 44px; ver
 .personen-seite .merkmale { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 2px; }
 .karte .grund { font-size: 14px; color: var(--mu); }
 .knoepfe { display: flex; gap: 8px; margin-top: 10px; }
+.knoepfe.wartet { visibility: hidden; }  /* der Platz bleibt, bis darüber nichts mehr dazukommt (#726) */
 /* Vorschlag „Dieselbe Person?“: je Adresse ein Häkchen (#415, Entwurf A). */
 .karte .wahl { list-style: none; margin: 6px 0 4px; padding: 0; }
 .karte .wahl li + li { border-top: 1px solid var(--linie); }
