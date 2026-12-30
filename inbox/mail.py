@@ -384,6 +384,11 @@ def rohnachricht(daten: bytes, eingang: datetime | None = None, original: str = 
         sichtbar = bool(an or kopie) or bool(genannt and "undisclosed" not in genannt and not genannt.endswith(":;"))
         art_der_mail = regeln.mail_einstufen(kopf, absender[0][1] if absender else "", sichtbar, adressen, eigene, betreff)
         liste = art_der_mail == "rundschreiben" and regeln.listen_kennzeichen(kopf)
+    # Von mir und ohne lesbaren Empfänger: Bericht eines eigenen Geräts, kein Gespräch (#736).
+    if (eigene and not adressen and art_der_mail == "direkt"
+            and (gesendet or regeln.nur_an_mich([a for _, a in absender[:1]], eigene))
+            and regeln.ohne_fremde_adresse(" ".join(_roh(mail, name) for name in ("To", "Cc", "Bcc")), eigene)):
+        art_der_mail = "an_mich"
 
     roh = {"kennung": kennung, "verweise": verweise, "unterhaltung": {"titel": titel_aus(betreff), "art": art_der_mail},
            "automatisch": art_der_mail == "automatisch",

@@ -1088,6 +1088,18 @@ SCHEMA = (
     CREATE INDEX person_hinweise_vorgang ON person_hinweise(vorgang_id);
     CREATE INDEX person_hinweise_unterhaltung ON person_hinweise(unterhaltung_id);
     """,
+    # Stufe 72 (#736): Mail-Unterhaltungen, die nur aus eigenen Nachrichten ohne fremden Empfänger bestehen (Berichte eigener Geräte,
+    # Notizen an eine andere eigene Adresse), gelten als „an mich“ und stehen nicht mehr in der Inbox. Gelöscht wird nichts; was der
+    # Betreiber auf Später gelegt hat, bleibt.
+    """
+    UPDATE unterhaltungen SET art = 'an_mich' WHERE art = 'direkt' AND anzahl > 0
+      AND konto_id IN (SELECT id FROM konten WHERE kanal = 'mail')
+      AND NOT EXISTS (SELECT 1 FROM nachrichten n LEFT JOIN kennungen k ON k.id = n.absender_id
+                      WHERE n.unterhaltung_id = unterhaltungen.id AND n.richtung != 'ausgehend' AND coalesce(k.eigen, 0) = 0)
+      AND NOT EXISTS (SELECT 1 FROM nachrichten n JOIN empfaenger e ON e.nachricht_id = n.id JOIN kennungen k ON k.id = e.kennung_id
+                      WHERE n.unterhaltung_id = unterhaltungen.id AND k.eigen = 0)
+      AND NOT EXISTS (SELECT 1 FROM handgriffe h WHERE h.unterhaltung_id = unterhaltungen.id AND h.art = 'spaeter' AND h.zurueck IS NULL);
+    """,
 )
 VERANSTALTUNG_TAGE = 3  # so viele Tage nach einer Veranstaltung zählen neue LinkedIn-Verbindungen zu ihr (#700)
 VERANSTALTUNG_UMFELD = 30  # Tage davor und danach, aus denen die übliche Zahl neuer Verbindungen kommt
@@ -7560,6 +7572,8 @@ class Speicher:
             self._einladungen_verknuepfen(nachricht_id=nummer)
         for name, art, groesse in anhaenge:
             db.execute("INSERT INTO anhaenge (nachricht_id, name, art, groesse) VALUES (?, ?, ?, ?)", (nummer, name, art, groesse))
+        if unterhaltung["art"] == "an_mich" and unterhaltung["anzahl"] and not von_mir and absender is not None and not absender["eigen"]:
+            db.execute("UPDATE unterhaltungen SET art = 'direkt' WHERE id = ?", (unterhaltung["id"],))  # jemand antwortet (#736)
         dabei = [z["id"] for z in ([] if von_mir or absender is None else [absender]) + [z for z, _ in empfaenger.values()] + im_chat
                  if not z["eigen"]]
         for kennung_id in dabei:
@@ -7599,6 +7613,12 @@ class Speicher:
         if unterhaltung_roh.get("art") == "an_mich":  # Mail von mir nur an mich: Bericht eines eigenen Skripts oder Notiz, kein Gespräch
             return True
         art, wert, absender = von
+        von_mir = richtung == "ausgehend" or (richtung is None and bool(absender and absender["eigen"]))
+        an = weitere[:len(_liste(roh.get("an")))]
+        # „Von mir nur an mich“ gilt über alle eigenen Adressen der Instanz, nicht nur über die des einen Postfachs (#736).
+        if konto["kanal"] == "mail" and von_mir and unterhaltung_roh.get("art", "direkt") == "direkt" and an and all(
+                z is not None and z["eigen"] for _, _, z in an):
+            return True
         if unterhaltung_roh.get("art") != "gruppe" and (richtung == "ausgehend" or (richtung is None and absender and absender["eigen"])):
             return self._an_gefilterte(konto, unterhaltung_roh, kennung, verweise, betreff, weitere)
         if richtung == "ausgehend" or unterhaltung_roh.get("art") == "gruppe":

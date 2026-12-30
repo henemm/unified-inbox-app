@@ -74,7 +74,7 @@ Das Kennzeichen „Gruppe ausgewählt“ an der Unterhaltung hat drei Werte:
 | persönlich | an mich direkt adressiert, keine Listen-Kennzeichen |
 | Rundschreiben | Listen-Kennzeichen im Kopf (Abmelde-Adresse, Listen-Kennung) |
 | automatisch | Absender ohne Antwortmöglichkeit, Dienst-Absender (ganzer Name vor dem „@“ ohne Trennzeichen: `alert(s)`, `alarm(s)`, `notification(s)`, `notify`, `monitor`, `monitoring`, `mailer`), Kennzeichen für automatische Mails |
-| an mich selbst (`an_mich`) | von einer eigenen Adresse nur an eigene Adressen (Notiz an sich selbst, Bericht eines eigenen Skripts), auch aus „Gesendet“; Kennzeichen für automatische Mails und Listen gehen vor. Nie Persönlich, nie „Wartet auf dich“ oder „Du wartest“, keine Person; auffindbar über die Art-Auswahl und unter „Übrige“ |
+| an mich selbst (`an_mich`) | von einer eigenen Adresse nur an eigene Adressen (Notiz an sich selbst, Bericht eines eigenen Skripts), auch aus „Gesendet“; „eigene Adressen“ meint alle der Instanz, und eine eigene Mail ohne lesbaren Empfänger (Bericht eines eigenen Geräts, nicht bei verborgenen Empfängern) zählt dazu (30.12.2026, #736). Kennzeichen für automatische Mails und Listen gehen vor. Antwortet jemand anderes darauf, ist die Unterhaltung wieder persönlich. Nie Persönlich, nie „Wartet auf dich“ oder „Du wartest“, keine Person; auffindbar über die Art-Auswahl und unter „Übrige“ |
 
 Die Einstufung ist ein Vorschlag des Dienstes und lässt sich je Absender festlegen.
 

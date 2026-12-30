@@ -406,3 +406,54 @@ def test_ungueltige_angaben_melden_den_fehler_wie_vorher(post, aendern):
     aendern(roh)
     with pytest.raises(Fehler):
         s.rohnachricht_aufnehmen(konto, roh)
+
+
+# ---- „Von mir nur an mich“ über alle eigenen Adressen der Instanz (#736) ---------------------------------------------
+
+@pytest.mark.parametrize("richtung", [None, "ausgehend"])
+def test_mail_an_eine_andere_eigene_adresse_wird_abgelehnt(post, richtung):
+    s, konto = post
+    s.eigene_kennung_anlegen({"art": "mail", "wert": "robin@buero.example"})
+    roh = mail(1, von="robin@keller.example", betreff="Bericht", text="Alles gut", an=[{"art": "mail", "wert": "robin@buero.example"}])
+    if richtung:
+        roh["richtung"] = richtung
+    assert s.rohnachricht_aufnehmen(konto, roh)["grund"] == "automatisch" and anzahl(s, "nachrichten") == 0
+
+
+@pytest.mark.parametrize("an", [["ida@sommer.example"], ["robin@buero.example", "ida@sommer.example"], []])
+def test_eigene_mail_an_andere_bleibt(post, an):
+    s, konto = post
+    s.eigene_kennung_anlegen({"art": "mail", "wert": "robin@buero.example"})
+    roh = mail(1, von="robin@keller.example", betreff="Frage", text="Kommst du?", an=[{"art": "mail", "wert": a} for a in an])
+    assert s.rohnachricht_aufnehmen(konto, roh)["aufgenommen"]
+
+
+def test_bestand_an_eigene_adressen_verschwindet_aus_der_inbox(tmp_path, monkeypatch):
+    import inbox.speicher as modul
+    pfad = str(tmp_path / "inbox.sqlite")
+    with monkeypatch.context() as m:
+        m.setattr(modul, "SCHEMA", modul.SCHEMA[:71])
+        alt = Speicher(pfad)
+        alt.automatisches_ablehnen = False
+        konto = alt.konto_anlegen({"kanal": "mail", "kurzname": "mail-privat", "bezeichnung": "Mail privat"})["id"]
+        for adresse in ("robin@keller.example", "robin@buero.example"):
+            alt.eigene_kennung_anlegen({"art": "mail", "wert": adresse})
+        faelle = {"ohne": [], "eigen": ["robin@buero.example"], "fremd": ["ida@sommer.example"]}
+        for nr, (name, an) in enumerate(faelle.items()):
+            alt.rohnachricht_aufnehmen(konto, mail(nr, von="robin@keller.example", betreff=name, text="x",
+                                                   an=[{"art": "mail", "wert": a} for a in an]))
+        alt.db.close()
+    neu = Speicher(pfad)
+    assert dict(neu.db.execute("SELECT titel, art FROM unterhaltungen")) == {"ohne": "an_mich", "eigen": "an_mich", "fremd": "direkt"}
+    assert anzahl(neu, "nachrichten") == 3  # nichts gelöscht
+
+
+def test_antwort_eines_anderen_holt_eine_notiz_an_mich_zurueck(speicher):
+    s = speicher
+    s.automatisches_ablehnen = False
+    konto = s.konto_anlegen({"kanal": "mail", "kurzname": "mail-privat", "bezeichnung": "Mail privat"})["id"]
+    s.eigene_kennung_anlegen({"art": "mail", "wert": "robin@keller.example"})
+    erste = mail(1, von="robin@keller.example", art="an_mich", betreff="Plan", text="x")
+    s.rohnachricht_aufnehmen(konto, erste)
+    s.rohnachricht_aufnehmen(konto, mail(2, von="ida@sommer.example", betreff="Re: Plan", text="y", verweise=[erste["kennung"]]))
+    assert [z[0] for z in s.db.execute("SELECT art FROM unterhaltungen")] == ["direkt"]

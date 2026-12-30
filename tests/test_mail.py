@@ -392,3 +392,22 @@ def test_html_im_reinen_textteil_wird_lesbar():  # #410
 ])
 def test_lesbar(roh, erwartet):  # #410
     assert mail.lesbar(roh) == (roh if erwartet is None else erwartet)
+
+
+@pytest.mark.parametrize("kopf, gesendet, erwartet", [
+    # Bericht eines eigenen Geräts über das eigene Postfach: kein lesbarer Empfänger (#736)
+    ([], True, "an_mich"),
+    ([("To", "")], True, "an_mich"),
+    ([("To", "Heimrouter")], True, "an_mich"),
+    ([("To", "Robin <robin@keller.example> (Gerät) <")], True, "an_mich"),
+    # an verborgene Empfänger oder eine unlesbare fremde Adresse: das kann an Menschen gegangen sein
+    ([("To", "undisclosed-recipients:;")], True, "direkt"),
+    ([("To", "Verteiler:;")], True, "direkt"),
+    ([("To", "Ida <ida@sommer-familie.example")  ], True, "direkt"),
+    # eingehend von einer eigenen Adresse, Empfänger genannt, aber unlesbar
+    ([("To", "Heimrouter")], False, "an_mich"),
+])
+def test_eigene_mail_ohne_lesbaren_empfaenger(kopf, gesendet, erwartet):
+    daten = pf.mail(pf.ROBIN, [], "Anruf von 030 1234567", "Bericht.", kopf=kopf)
+    roh = mail.rohnachricht(daten, EINGANG, gesendet=gesendet, eigene=EIGENE)
+    assert roh["unterhaltung"]["art"] == erwartet
