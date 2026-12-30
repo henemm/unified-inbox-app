@@ -27,6 +27,14 @@ Begründungen, Abweichungen von der Empfehlung und Folgen: [`adr/0002-zugang-im-
 
 Der Betreiber hat am 23.12.2026 festgelegt: Fragen, die er nicht beurteilen kann oder will, entscheidet Claude als Tech Lead nach bewährter Praxis. Solche Entscheidungen stehen hier mit Begründung; der Betreiber kann jede davon jederzeit ändern.
 
+### Ein Claude-Feld auf der Vorgangsseite (#681)
+
+Entschieden am 30.12.2026 (Leitstand als Tech Lead): Die Vorgangsseite bekommt genau ein Feld für Claude, „Sag oder frag Claude etwas …“, an der Stelle der bisherigen Frage „Frag Claude zu diesem Vorgang …“ (#425); Antwort und Vorschlagskarte (Übernehmen, Verwerfen, Rückgängig, Verlauf) stehen darunter wie an der Person (Entwurf A; verworfen: Entwurf B mit einem zweiten Feld „Hinweis an Claude …“ oben).
+
+Grund: Der Wunsch des Betreibers in #673 ist genau ein Eingabeweg für Claude je Seite („wenn ich irgendwo etwas für Claude eingebe … kleiner Chat“); zwei ✦-Felder widersprächen dem.
+
+Auflage: Die Frage wird nicht schlechter. Eine feste Regel (`regeln.ist_frage`: Fragezeichen am Ende oder ein Fragewort am Anfang) leitet Fragen auf den bisherigen Frage-Lauf; die Antwort kommt wie bisher mit anklickbaren Belegen. Alles andere ist ein Hinweis an Claude mit Vorschlägen zum Vorgang (Zustand, Stand heute, Name). Zusammenlegen schlägt Claude dort nicht vor, weil es sich nicht rückgängig machen lässt.
+
 ### Bestätigungsseite bei Anmeldung aus Claude Code (#513)
 
 Entschieden am 28.12.2026 (Leitstand als Tech Lead): Meldet sich ein Programm mit einem Rückweg über den eigenen Rechner an (Claude Code), zeigt die Passkey-Bestätigungsseite statt Rückweg-Satz und Warnung der Claude-App diese zwei Sätze:

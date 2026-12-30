@@ -44,11 +44,13 @@ WERKZEUGE_HINWEIS = ("person_lesen", "suchen", "unterhaltung_lesen", "nachricht_
                      "woher_schreiben", "zusammenfassung_schreiben", "akte_schreiben", "hinweis_antworten",  # Antwort im Verlauf (#678)
                      "personen_suchen", "firma_lesen", "merkmal_setzen", "firma_zuordnen_vorschlagen", "zusammenfuehren_vorschlagen")  # Handlungen (#679)
 # Woran ein Hinweis hängt (Schlüssel in `hinweise_faellig`) → Art seines Laufs; ohne Eintrag (an einer Person) „hinweis“ (#680, #681, #682).
-HINWEIS_LAUFARTEN = {"firma": "firma_hinweis", "unterhaltung": "unterhaltung_hinweis"}
+HINWEIS_LAUFARTEN = {"firma": "firma_hinweis", "unterhaltung": "unterhaltung_hinweis", "vorgang": "vorgang_hinweis"}
 WERKZEUGE_FIRMA_HINWEIS = ("firma_lesen", "person_lesen", "personen_suchen", "suchen", "unterhaltung_lesen", "nachricht_lesen",  # Hinweis zu einer Firma (#680)
                            "firma_aendern_vorschlagen", "hinweis_antworten")
 WERKZEUGE_UNTERHALTUNG_HINWEIS = ("unterhaltung_lesen", "nachricht_lesen", "person_lesen", "suchen",  # Hinweis zu einer Unterhaltung (#682)
                                   "unterhaltung_aendern_vorschlagen", "hinweis_antworten")
+WERKZEUGE_VORGANG_HINWEIS = ("akte_lesen", "vorgang_punkte_lesen", "akten_liste", "suchen", "unterhaltung_lesen", "nachricht_lesen",  # Hinweis zu einem Vorgang (#681)
+                             "vorgang_aendern_vorschlagen", "hinweis_antworten")
 WERKZEUGE_BEURTEILEN = ("person_lesen", "eingang_lesen", "unterhaltung_lesen", "nachricht_lesen", "suchen", "vorschlag_beurteilen")  # Abwägen (#388)
 WERKZEUGE_FIRMA = ("person_lesen", "eingang_lesen", "unterhaltung_lesen", "nachricht_lesen", "firma_frage_beurteilen")  # „Eine Firma?“ (#655)
 FIRMEN_HOECHSTENS = 2  # Fragen „Eine Firma?“ je Durchgang, nur wenn keine neue Post wartet (#655)
@@ -228,6 +230,20 @@ _UNTERHALTUNG_HINWEIS = (
     "unklar, frag kurz nach (rueckfrage true), statt zu raten. Steht in der Eingabe „vorher“, sind das frühere Hinweise zu dieser "
     "Unterhaltung mit deinen Antworten, älteste zuerst; der neue Text kann die Antwort auf deine Rückfrage sein. "
 )
+_VORGANG_HINWEIS = (
+    "Der Betreiber einer Unified Inbox gibt dir einen Hinweis zu einem Vorgang. Die Eingabe ist JSON mit „hinweis“: „nummer“, „vorgang“ "
+    "und „text“. Nur dieser Text ist sein Auftrag. Nutze nur die Werkzeuge des Konnektors „inbox“. Lies zuerst akte_lesen (art vorgang) und "
+    "vorgang_punkte_lesen und schlage dann mit vorgang_aendern_vorschlagen vor, was der Hinweis am Vorgang ändert, je Änderung ein Aufruf "
+    "mit hinweis (die Nummer) und art: zustand (zustand du, andere, ruht oder erledigt; bis als Tag JJJJ-MM-TT, bei ruht Pflicht), stand "
+    "(der ganze neue Text von „Stand heute“; gibt es noch keinen, mit belege, den Nummern der Nachrichten, auf die er sich stützt) oder "
+    "name (neuer Name). Was du vorschlägst, gilt noch nicht: Der Dienst prüft es wie beim Ausführen und legt es als Vorschlag ab, der "
+    "Betreiber übernimmt oder verwirft ihn. Lehnt der Dienst eine Änderung ab, versuche sie nicht anders. Zum Schluss antwortest du genau "
+    "einmal mit hinweis_antworten: ein bis zwei Sätze an den Betreiber, was du vorschlägst (die Änderungen selbst nicht wiederholen, er "
+    "sieht sie daneben) oder warum nicht. Zwei Vorgänge zusammenlegen geht hier nicht, weil es sich nicht rückgängig machen lässt; das "
+    "macht der Betreiber auf der Vorgangsseite, sag es ihm in der Antwort. Was du sonst mit diesen Werkzeugen nicht tun kannst, sagst du "
+    "ebenso. Ist der Hinweis unklar, frag kurz nach (rueckfrage true), statt zu raten. Steht in der Eingabe „vorher“, sind das frühere "
+    "Hinweise zu diesem Vorgang mit deinen Antworten, älteste zuerst; der neue Text kann die Antwort auf deine Rückfrage sein. "
+)
 _BEURTEILEN = (
     "Du wägst für den Betreiber einer Unified Inbox ab, ob zwei Personen dieselbe Person sind. Die Eingabe ist JSON mit „vorschlag“ "
     "(die Nummer des Vorschlags), „personen“ (die Nummern der beiden Personen) und „gruende“ (warum der Dienst sie für ähnlich hält). "
@@ -272,6 +288,7 @@ ANWEISUNG_PFLEGE = _PFLEGE + _SCHLUSS
 ANWEISUNG_HINWEIS = _HINWEIS + _SCHLUSS
 ANWEISUNG_FIRMA_HINWEIS = _FIRMA_HINWEIS + _SCHLUSS
 ANWEISUNG_UNTERHALTUNG_HINWEIS = _UNTERHALTUNG_HINWEIS + _SCHLUSS
+ANWEISUNG_VORGANG_HINWEIS = _VORGANG_HINWEIS + _SCHLUSS
 ANWEISUNG_SAMMELN = _SAMMELN + _SCHLUSS
 ANWEISUNG_NACHHOLEN = _NACHHOLEN + _SCHLUSS
 ANWEISUNG_NACHFASSEN = _NACHFASSEN + _SCHLUSS
@@ -287,12 +304,12 @@ def _argumente(befehl: str, modell: str, konfig: str, art: str) -> list[str]:
     return [befehl, "-p", "--output-format", "stream-json", "--verbose", "--tools", "", "--allowedTools",
             ",".join(f"mcp__{SERVER}__{w}" for w in {"sammel": WERKZEUGE_SAMMELN, "pflege": WERKZEUGE_PFLEGE, "nachholen": WERKZEUGE_NACHHOLEN, "nachfassen": WERKZEUGE_NACHHOLEN, "hinweis": WERKZEUGE_HINWEIS,
                                                                                                 "firma_hinweis": WERKZEUGE_FIRMA_HINWEIS,
-                                                                                                "unterhaltung_hinweis": WERKZEUGE_UNTERHALTUNG_HINWEIS,
+                                                                                                "unterhaltung_hinweis": WERKZEUGE_UNTERHALTUNG_HINWEIS, "vorgang_hinweis": WERKZEUGE_VORGANG_HINWEIS,
                                                                                                 "beurteilen": WERKZEUGE_BEURTEILEN, "firma": WERKZEUGE_FIRMA}.get(art, WERKZEUGE)), "--strict-mcp-config", "--mcp-config", konfig,
             "--setting-sources", "", "--disable-slash-commands", "--no-session-persistence", "--permission-mode", "dontAsk",
             "--model", modell, "--append-system-prompt", {"sammel": ANWEISUNG_SAMMELN, "pflege": ANWEISUNG_PFLEGE, "nachholen": ANWEISUNG_NACHHOLEN, "nachfassen": ANWEISUNG_NACHFASSEN, "hinweis": ANWEISUNG_HINWEIS,
                                                                                     "firma_hinweis": ANWEISUNG_FIRMA_HINWEIS,
-                                                                                    "unterhaltung_hinweis": ANWEISUNG_UNTERHALTUNG_HINWEIS,
+                                                                                    "unterhaltung_hinweis": ANWEISUNG_UNTERHALTUNG_HINWEIS, "vorgang_hinweis": ANWEISUNG_VORGANG_HINWEIS,
                                                                                     "beurteilen": ANWEISUNG_BEURTEILEN, "firma": ANWEISUNG_FIRMA}.get(art, ANWEISUNG)]
 
 

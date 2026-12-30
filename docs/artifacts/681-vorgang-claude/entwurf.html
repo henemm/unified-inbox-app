@@ -1,0 +1,19 @@
+<!DOCTYPE html>
+<html lang="de"><head><meta charset="utf-8"><title>Entwurf #681 – Claude auf der Vorgangsseite</title>
+<style>
+body{font-family:-apple-system,system-ui,sans-serif;background:#f2f4ef;color:#1b2a22;margin:0;padding:28px}
+h1{font-size:22px;margin:0 0 6px}p.lead{margin:0 0 22px;max-width:1200px;line-height:1.45}
+.reihe{display:flex;gap:28px;align-items:flex-start}
+.spalte{width:390px}.spalte h2{font-size:17px;margin:0 0 4px}.spalte .sub{font-size:13px;color:#4b5a51;min-height:54px;margin:0 0 10px;line-height:1.4}
+.spalte img{width:390px;height:1000px;object-fit:cover;object-position:top;border-radius:18px;box-shadow:0 2px 10px rgba(0,0,0,.12);display:block}
+.folge{font-size:14px;line-height:1.45;margin-top:12px;background:#fff;border-radius:12px;padding:12px 14px}
+.empf{outline:3px solid #1f6f57;outline-offset:6px;border-radius:18px}
+.tag{display:inline-block;background:#1f6f57;color:#fff;font-size:12px;border-radius:8px;padding:2px 8px;margin-left:6px;vertical-align:2px}
+</style></head><body>
+<h1>Claude-Verlauf auf der Vorgangsseite – Entwurf</h1>
+<p class="lead">Wie an Person und Firma soll man Claude auch am Vorgang etwas sagen können („Das Angebot ist angenommen …“), und Claude schlägt daraufhin Änderungen vor (Zustand, Stand heute, Name, Zusammenlegen), die man übernimmt oder verwirft. Der Vorgang hat aber schon ein Claude-Feld zum Fragen. Die Frage ist, ob es eins oder zwei Felder werden. Alle Beispieldaten sind erfunden.</p>
+<div class="reihe">
+<div class="spalte"><h2>Heute</h2><p class="sub">Ein Feld „Frag Claude zu diesem Vorgang …“, Antwort sofort mit Belegen.</p><img src="heute.png"><div class="folge">Hinweise an Claude gehen am Vorgang noch nicht.</div></div>
+<div class="spalte"><h2>Entwurf A <span class="tag">Empfehlung</span></h2><p class="sub">Ein Feld „Sag oder frag Claude etwas …“ an der Stelle der heutigen Frage. Antwort und Vorschlag darunter, wie an der Person.</p><div class="empf"><img src="a.png"></div><div class="folge">Ein Feld für alles, ruhige Seite, gleiches Bild wie Person und Firma. Folge: Auch Fragen beantwortet Claude dann wie Hinweise, also nach einigen Sekunden und als kurze Antwort im Verlauf statt sofort mit anklickbaren Belegen.</div></div>
+<div class="spalte"><h2>Entwurf B</h2><p class="sub">Neues Feld „Hinweis an Claude …“ oben unter dem nächsten Schritt; das Fragefeld bleibt unten.</p><img src="b.png"><div class="folge">Fragen bleiben sofort mit Belegen. Folge: zwei Claude-Felder auf einer Seite; man muss wissen, welches wofür ist.</div></div>
+</div></body></html>

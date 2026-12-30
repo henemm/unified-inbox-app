@@ -599,6 +599,11 @@ def unterhaltung_aendern_vorschlagen(speicher: Speicher, e: dict, sprache: str) 
     """Nur im Lauf zu einem Hinweis an einer Unterhaltung (#682): eine Handlung an der Unterhaltung vorschlagen; erst „Übernehmen“ führt sie aus."""
     speicher.unterhaltung_hinweis_vorschlagen(e["hinweis"], e["art"], **({"bis": e["bis"]} if "bis" in e else {}))
     return texte.text(sprache, "konnektor.hinweis.vorgeschlagen"), {}
+def vorgang_aendern_vorschlagen(speicher: Speicher, e: dict, sprache: str) -> tuple[str, dict]:
+    """Nur im Lauf zu einem Hinweis an einem Vorgang (#681): Zustand, Stand heute oder Name vorschlagen; erst „Übernehmen“ führt es aus."""
+    angaben = {k: e[k] for k in ("zustand", "bis", "text", "belege", "name") if k in e}
+    speicher.vorgang_hinweis_vorschlagen(e["hinweis"], e["art"], **angaben)
+    return texte.text(sprache, "konnektor.hinweis.vorgeschlagen"), {"nachrichten": list(e.get("belege", []))}
 
 
 def zusammenfuehren_vorschlagen(speicher: Speicher, e: dict, sprache: str) -> tuple[str, dict]:
@@ -999,6 +1004,10 @@ _ALLE = {
     "unterhaltung_aendern_vorschlagen": Werkzeug("konnektor.werkzeug.unterhaltung_aendern_vorschlagen", _schema({
         "hinweis": _NUMMER, "art": {"type": "string", "enum": ["erledigt", "spaeter", "wartend", "wichtig", "persoenlich", "nicht_persoenlich"]},
         "bis": _TEXT}, ("hinweis", "art")), unterhaltung_aendern_vorschlagen),
+    "vorgang_aendern_vorschlagen": Werkzeug("konnektor.werkzeug.vorgang_aendern_vorschlagen", _schema({
+        "hinweis": _NUMMER, "art": {"type": "string", "enum": ["zustand", "stand", "name"]},
+        "zustand": {"type": "string", "enum": ["du", "andere", "ruht", "erledigt"]}, "bis": {"type": "string"}, "text": _TEXT,
+        "belege": _BELEGE_ODER_HINWEIS, "name": _TEXT}, ("hinweis", "art")), vorgang_aendern_vorschlagen),
     "vorschlag_beurteilen": Werkzeug("konnektor.werkzeug.vorschlag_beurteilen", _schema({
         "vorschlag": _NUMMER, "urteil": {"type": "string", "enum": list(regeln.VORSCHLAG_URTEILE)}, "text": _TEXT, "belege": _BELEGE_ODER_HINWEIS},
         ("vorschlag", "urteil", "text")), vorschlag_beurteilen),
