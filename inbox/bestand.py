@@ -107,7 +107,8 @@ def _haelt(speicher: Speicher, u: sqlite3.Row) -> str:
     db, werte = speicher.db, {"u": u["id"]}
     if u["art"] == "gruppe":
         return "gruppe"
-    if u["art"] != "an_mich" and db.execute("SELECT 1 FROM nachrichten WHERE unterhaltung_id = :u AND richtung = 'ausgehend'", werte).fetchone():
+    ohne = "" if u["art"] != "an_mich" else " AND NOT EXISTS (SELECT 1 FROM empfaenger e WHERE e.nachricht_id = n.id)"  # (#736)
+    if db.execute("SELECT 1 FROM nachrichten n WHERE unterhaltung_id = :u AND richtung = 'ausgehend'" + ohne, werte).fetchone():
         return "eigene_nachricht"
     fremde = [z[0] for z in db.execute("SELECT b.kennung_id FROM beteiligte b JOIN kennungen k ON k.id = b.kennung_id"
                                        " WHERE b.unterhaltung_id = :u AND k.eigen = 0 UNION SELECT n.absender_id FROM nachrichten n"

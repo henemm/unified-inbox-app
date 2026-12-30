@@ -964,6 +964,21 @@ def nur_an_mich(empfaenger, eigene) -> bool:
     return bool(adressen) and all(a in meine for a in adressen)
 
 
+_ADRESSARTIG = re.compile(r"[^\s<>(),;:\"']+@[^\s<>(),;:\"']+")
+
+
+def ohne_fremde_adresse(empfaengerzeilen, eigene) -> bool:
+    """Steht in den rohen Kopfzeilen An, Kopie und Blindkopie einer eigenen Mail, aus der sich kein Empfänger lesen lässt, sicher
+    niemand anderes (#736)? `empfaengerzeilen`: je Kopfzeile ein Text. Nein bei verborgenen Empfängern („undisclosed“, Gruppe
+    `Name: … ;`) und bei allem, was wie eine fremde Adresse aussieht."""
+    meine = {a.casefold() for a in eigene if isinstance(a, str)}
+    for zeile in empfaengerzeilen:
+        text = zeile.strip().casefold()
+        if "undisclosed" in text or (":" in text and ";" in text) or any(a not in meine for a in _ADRESSARTIG.findall(text)):
+            return False
+    return True
+
+
 # Betreff-Vorsatz einer automatischen Antwort für Server, die keine Kopfzeile setzen (#301). Nur am Anfang des Betreffs und mit
 # Doppelpunkt, nie nach „Re:“/„AW:“: „Re: Abwesend: Planung“ schreibt ein Mensch.
 _AUTOMATISCHER_BETREFF = re.compile(

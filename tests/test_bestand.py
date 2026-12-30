@@ -485,3 +485,16 @@ def test_befehl_nennt_nur_zahlen(datei):
     for falsch in ([], ["zurueckholen"], ["zurueckholen", sicherung, "x"], ["entfernen"]):
         with pytest.raises(SystemExit):
             bestand.kommando(s, falsch)
+
+
+def test_eigene_mail_ohne_empfaenger_wird_nie_geloescht(speicher):
+    speicher.automatisches_ablehnen = False
+    konto = speicher.konto_anlegen({"kanal": "mail", "kurzname": "mail-privat", "bezeichnung": "Mail privat"})["id"]
+    speicher.eigene_kennung_anlegen({"art": "mail", "wert": "robin@keller.example"})
+    for nr, art in enumerate(["an_mich", "direkt"]):
+        speicher.rohnachricht_aufnehmen(konto, {
+            "kennung": f"<o{nr}@erfunden.example>", "zeit": f"2026-12-2{nr}T10:00:00Z", "richtung": "ausgehend",
+            "unterhaltung": {"kennung": f"f{nr}", "titel": "x", "art": art}, "betreff": "x", "text": "x", "an": [],
+            "von": {"art": "mail", "wert": "robin@keller.example"}})
+    speicher.automatisches_ablehnen = True
+    assert bestand.pruefen(speicher)["entfernen"] == []

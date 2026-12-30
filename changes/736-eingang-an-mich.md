@@ -1,0 +1,1 @@
+Berichte eigener Geräte (eigene Mail ohne lesbaren Empfänger) und Mails an eine andere eigene Adresse gelten als „an mich“: Sie kommen nicht mehr herein, und vorhandene stehen nicht mehr in der Inbox (#736). Gelöscht wird nichts.
