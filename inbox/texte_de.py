@@ -117,6 +117,7 @@ TEXTE = {
     "fehler.firma_person_schon": "Diese Person gehört schon zu der Firma.",
     "fehler.firma_reihenfolge": "An dieser Firma wurde danach noch etwas geändert. Bitte zuerst das zurücknehmen.",
     "fehler.firma_beleg": "Für eine Firma braucht es Belege von mindestens zwei Personen, die von dieser Firmenadresse geschrieben haben.",
+    "fehler.firma_dieselbe": "Das ist schon dieselbe Firma.",
     "fehler.firma_frage_entschieden": "Diese Frage ist schon beantwortet.",
     "fehler.firma_zurueck": "Das ist schon zurückgenommen.",
     "fehler.firma_zurueck_unmoeglich": "Die Person gibt es nicht mehr, darum lässt sich das nicht zurücknehmen.",
