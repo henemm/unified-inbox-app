@@ -1,6 +1,7 @@
 """Die Web-App frischt ihre Daten bei Rückkehr und im Takt auf, ohne Neuladen (#437, Teil von #436). Echter Dienst, echter
 Browser, alle Daten erfunden. Die Uhr der Seite steht unter der Hand des Tests (Playwright `clock`): Die Minute Abstand und der
 Takt von fünf Minuten laufen in Sekunden ab."""
+import asyncio
 from datetime import date, timedelta
 
 import pytest
@@ -41,14 +42,43 @@ async def grundlage_abwarten(s):
         s.remove_listener("framenavigated", geladen)
 
 
+def lesen_verfolgen(s):
+    """Merkt sich an der Seite, welche Abrufe der Schnittstelle noch laufen. Zwei zählen nicht: das Protokoll des Geräts und die
+    Frage nach den Geräten, deren Inhalt die App nie liest (sie endet deshalb erst mit ihrer Frist)."""
+    s.offen = set()
+    zaehlt = lambda r: "/api/" in r.url and "geraeteprotokoll" not in r.url and not r.url.endswith("/api/anmeldung/geraete")
+    def begonnen(r):
+        if r.is_navigation_request() and r.frame == s.main_frame:
+            s.offen.clear()  # neues Dokument: Was das alte noch holte, meldet nicht jeder Browser als gescheitert
+        elif zaehlt(r):
+            s.offen.add(r)
+    s.on("request", begonnen)
+    s.on("requestfinished", s.offen.discard)
+    s.on("requestfailed", s.offen.discard)
+
+
+async def vorspulen(s, ms):
+    """Die Uhr der Seite erst vorstellen, wenn alle Abrufe fertig sind (#720). Die Uhr von Playwright stellt auch die Fristen
+    `AbortSignal.timeout`: Ein noch laufender Abruf bräche sonst ab, die App hielte das zu Recht für einen Netzfehler und fragte
+    nach dem Stand. Unter Last antwortet der Dienst oft erst, wenn die Ansicht schon steht."""
+    ruhig = 0
+    for _ in range(150):
+        await s.wait_for_timeout(100)
+        ruhig = 0 if s.offen else ruhig + 1
+        if ruhig == 5:  # auch kein Abruf, der gleich auf einen fertigen folgt
+            return await s.clock.fast_forward(ms)
+    raise AssertionError(f"Abrufe laufen noch: {[r.url for r in s.offen]}")
+
+
 async def bereit(s, adresse):
     """Seite Vorgänge steht, die Uhr ist unter Kontrolle, der Start liegt mehr als eine Minute zurück."""
     await s.clock.install()
     await s.goto(adresse + "/#/vorgaenge")
+    lesen_verfolgen(s)
     await grundlage_abwarten(s)  # `seite` hat die Seite schon geladen: erst ein neues Dokument steht unter der Uhr des Tests
     await s.locator(".vorgang-gruppen").wait_for()
     await s.evaluate("window.__marke = 1")
-    await s.clock.fast_forward(61000)
+    await vorspulen(s, 61000)
 
 
 def abrufe(s):
@@ -76,7 +106,7 @@ async def test_takt_zeigt_neuen_stand_ohne_ereignis(dienst, umzug, browser):
     async with seite(dienst, browser, HANDY, angemeldet=True) as s:
         await bereit(s, dienst[0])
         neuer_vorgang(speicher, n)
-        await s.clock.fast_forward(5 * 60 * 1000 + 1000)
+        await vorspulen(s, 5 * 60 * 1000 + 1000)
         await s.get_by_text(NEU).first.wait_for()
         assert await s.evaluate("window.__marke") == 1
 
@@ -92,12 +122,31 @@ async def test_gleicher_stand_fragt_nur_den_stand(dienst, umzug, browser):
 
 
 @pytest.mark.parametrize("browser", BROWSER)
+async def test_traege_antwort_beim_vorstellen_der_uhr_bricht_nicht_ab(dienst, umzug, browser):
+    """Antwortet der Dienst unter Last erst, wenn die Ansicht schon steht, darf das Vorstellen der Uhr den Abruf nicht
+    abbrechen (#720): Sonst fragt die App ein zweites Mal nach dem Stand."""
+    async with seite(dienst, browser, HANDY, angemeldet=True, worker=False) as s:
+        async def traege(route):
+            await asyncio.sleep(2)  # die Last: die Antwort kommt nach der fertigen Ansicht
+            try:
+                await route.continue_()
+            except Exception:  # noqa: BLE001 – das Neuladen hat die Anfrage verworfen
+                pass
+        await s.route("**/api/konten", traege)
+        await bereit(s, dienst[0])
+        liste = abrufe(s)
+        await s.evaluate(SICHTBAR % "visible")
+        await s.wait_for_timeout(1500)
+        assert liste == ["api/stand"]
+
+
+@pytest.mark.parametrize("browser", BROWSER)
 async def test_verborgene_seite_ruft_nichts_ab(dienst, umzug, browser):
     async with seite(dienst, browser, HANDY, angemeldet=True) as s:
         await bereit(s, dienst[0])
         await s.evaluate(SICHTBAR % "hidden")
         liste = abrufe(s)
-        await s.clock.fast_forward(6 * 60 * 1000)
+        await vorspulen(s, 6 * 60 * 1000)
         await s.wait_for_timeout(1000)
         assert liste == []
 
@@ -114,7 +163,7 @@ async def test_eingabe_bleibt_erhalten_und_wird_danach_nachgeholt(dienst, umzug,
         assert await s.get_by_text(NEU).count() == 0  # solange getippt wird, bleibt die Ansicht stehen
         assert await s.input_value("#probe") == "halb geschriebene Antwort"
         await s.evaluate("document.getElementById('probe').remove()")
-        await s.clock.fast_forward(61000)
+        await vorspulen(s, 61000)
         await s.evaluate(SICHTBAR % "visible")
         await s.get_by_text(NEU).first.wait_for()
 
@@ -145,7 +194,7 @@ async def test_auffrischen_loest_sich_nicht_selbst_wieder_aus(dienst, umzug, bro
         await s.evaluate(SICHTBAR % "visible")
         await s.get_by_text(NEU).first.wait_for()
         await s.wait_for_timeout(1500)
-        await s.clock.fast_forward(61000)
+        await vorspulen(s, 61000)
         liste = abrufe(s)
         await s.evaluate(SICHTBAR % "visible")
         await s.wait_for_timeout(1500)
