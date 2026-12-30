@@ -16,10 +16,10 @@ from test_oberflaeche_eingang import SAMMEL, eingang, monat, name, von  # noqa: 
 HINWEIS = ".handgriff-hinweis"
 NEUE_TEXTE = {
     "web.handgriff.erledigt": ("Erledigt", "Done"),
-    "web.handgriff.nicht_persoenlich": ("Nicht persönlich", "Not personal"),
+    "web.handgriff.nicht_persoenlich": ("Aus Inbox entfernen", "Remove from Inbox"),
     "web.handgriff.doch_persoenlich": ("Doch persönlich", "Mark as personal"),
     "web.handgriff.hinweis_erledigt": ("Erledigt · {name}", "Done · {name}"),
-    "web.handgriff.hinweis_nicht_persoenlich": ("Nicht persönlich · {name}", "Not personal · {name}"),
+    "web.handgriff.hinweis_nicht_persoenlich": ("Aus Inbox entfernt · {name}", "Removed from Inbox · {name}"),
     "web.handgriff.hinweis_doch_persoenlich": ("Doch persönlich · {name}", "Personal · {name}"),
     "web.handgriff.rueckgaengig": ("Rückgängig", "Undo"),
     "web.handgriff.tasten": ("Tasten im Eingang", "Inbox shortcuts"),

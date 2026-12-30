@@ -1,0 +1,2 @@
+„Nicht persönlich“ heißt jetzt „Aus Inbox entfernen“ und genügt mit einem Tipp: Die Unterhaltung geht aus der Inbox, und Neues von diesem Absender kommt nicht mehr in die App (bei Weiterleitungen ohne Antwort: Neues an diese Adresse). „Rückgängig“ unten oder „Zurücknehmen“ unter „Gelernt“ hebt den Filter auf. Bestätigte Kontakte, Absender, denen du geantwortet hast, und als persönlich Festgelegte werden nie gefiltert.
+bump: minor

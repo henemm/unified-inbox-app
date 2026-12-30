@@ -72,15 +72,16 @@ def test_regel_spalte_ist_die_nulllinie_und_aendert_nichts(welt):
     """GIVEN drei Unterhaltungen von einer Domain, zwei davon als „Nicht persönlich“ korrigiert, und Claude schlägt nichts vor
     WHEN gemessen wird
     THEN lassen die Regeln diese zwei Korrekturen entfallen, Claude keine, nichts wäre fälschlich weggeräumt; die Messung hat nichts
-    angelegt (keine Vorschläge, keine Regeln)."""
+    angelegt (keine Vorschläge, keine Regeln über die aus den Tipps hinaus)."""
     s, k = welt
     a = ware(s, k["mail"])
     korrigieren(s, a[0], a[1])
+    regeln_vorher = zahl(s, "absender_regeln")
     m = s.vorschlag_messung_ablegen([])
     assert m["korrekturen"] == 2 and m["tage"] == 30
     assert m["regeln"] == {"entfallen": 2, "falsch": 0} and m["claude"] == {"entfallen": 0, "falsch": 0}
     assert m["claude_besser"] is False
-    assert zahl(s, "regel_vorschlaege") == 0 and zahl(s, "absender_regeln") == 0
+    assert zahl(s, "regel_vorschlaege") == 0 and zahl(s, "absender_regeln") == regeln_vorher
     assert s.vorschlag_messung()["regeln"] == m["regeln"]
 
 

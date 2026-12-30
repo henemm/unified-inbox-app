@@ -33,7 +33,7 @@ async def test_gelernt_zeigt_regeln_beleg_und_messung(dienst, monat, browser, gr
         assert await s.get_by_role("heading", level=2, name=texte.text("de", "web.gelernt.regeln", n=2)).count() == 1
         erste = s.locator("[data-regel]", has_text=BRANDT[0]).first
         text = await erste.inner_text()
-        assert BRANDT[1] in text and "betrifft 5 Unterhaltungen" in text and "Nicht persönlich" in text
+        assert BRANDT[1] in text and "betrifft 5 Unterhaltungen" in text and "Aus Inbox entfernen" in text
         # Beispiele: höchstens drei, dann „und 2 weitere“; erst nach dem Tipp sichtbar.
         bsp = erste.locator("ul.beispiele")
         assert not await bsp.is_visible()

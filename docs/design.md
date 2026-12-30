@@ -117,6 +117,13 @@ Diese beiden Bilder zeigen den überholten Stand (Stand in Spalten, viele „Bel
 - Erledigt und Später hat jeder geöffnete Eintrag, auch Gruppen und Mails mit mehreren Beteiligten; Wichtig und Persönlich gelten einem Absender und stehen nur bei einem Gegenüber im ⋯ (#715, 30.12.2026).
 - E-Mails zeigen den Betreff fett als erste Zeile des Textes, nur bei E-Mails.
 
+### Aus Inbox entfernen (#717, 30.12.2026)
+
+- Der Handgriff heißt überall „Aus Inbox entfernen“, nie „Nicht persönlich“ (Vorgabe des Betreibers).
+- Ein Tipp genügt, ohne Rückfrage: Die Unterhaltung geht aus der Inbox, und der Filter für das Gegenüber gilt sofort; Neues von dort kommt nicht mehr in die App. Der Hinweis unten sagt das und hat „Rückgängig“; später nimmt „Zurücknehmen“ unter „Gelernt“ den Filter weg.
+- Kein Filter (der Handgriff gilt dann nur für diese Unterhaltung, der Hinweis sagt dann nur „Aus Inbox entfernt · Name“): bei Gruppen, mehreren Absendern, bestätigtem Kontakt, als persönlich Festgelegtem wo du je geantwortet hast und wen du schon angeschrieben hast. Schreibst du dem Gegenüber später, ruht der Filter.
+- Besteht die Unterhaltung nur aus eigenen Mails ohne Antwort (etwa eine Weiterleitung an einen Buchhaltungsdienst), gilt der Filter der Empfängeradresse, auch für künftige eigene Weiterleitungen nur dorthin. Andere eigene Mails an die Adresse und Antworten auf abgelehnte Weiterleitungen kommen weiter an; ohne Weiterleitungs-Betreff (Fwd:, WG:) entsteht kein solcher Filter, wenn an die Adresse schon anderes ging.
+
 ### Inbox: Filter
 
 - Die Filter (Dienste, Zeitraum, Reihenfolge) liegen hinter dem Filter-Knopf oben rechts; die Filterzeile über der Liste entfällt.
@@ -210,5 +217,6 @@ Das Bedienkonzept (`docs/pwa-standard.md`) gilt für alles, was dieses Dokument 
 | 2026-12-28 | #576 | Karte „Heute dran“, Variante A („N weitere zeigen“), ersetzt die Überblick-Karte vom Morgen |
 | 2026-12-28 | #580 | Zusammenführung in dieses Dokument; BED-11 als Ausnahme festgehalten |
 | 2026-12-29 | #616 | „Ab hier gehört nichts mehr dazu“ neben „Gehört nicht dazu“, auch in der Unterhaltung; danach kurz eine Linie an der Trennstelle mit „Rückgängig“, die ausblendet (Wahl des Betreibers: Variante „Neu“ mit seiner Ergänzung, keine bleibende Trennlinie) |
+| 2026-12-30 | #717 | „Nicht persönlich“ heißt „Aus Inbox entfernen“ und legt mit einem Tipp den Filter an; der zweite Knopf „Immer für diesen Absender“ entfällt |
 | 2026-12-29 | #644 | Zustand eines Vorgangs als Leiste aus vier Zeichen mit Wort, immer sichtbar; „Ruht“ öffnet immer erst die Auswahl (Wahl des Betreibers: Entwurf A, Weg 2; verworfen: nur Zeichen, Umschalter, „Ruht“ sofort bis Montag) |
 | 2026-12-30 | #716 | Inbox zeigt nur Persönliches: Band „Meldung braucht dich“ und Sammelzeile „Rundschreiben und Werbung“ entfallen, die Zahl an „Inbox“ zählt nur Persönliches |
