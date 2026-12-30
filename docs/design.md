@@ -120,8 +120,8 @@ Diese beiden Bilder zeigen den überholten Stand (Stand in Spalten, viele „Bel
 
 - Der Handgriff heißt überall „Aus Inbox entfernen“, nie „Nicht persönlich“ (Vorgabe des Betreibers).
 - Ein Tipp genügt, ohne Rückfrage: Die Unterhaltung geht aus der Inbox, und der Filter für das Gegenüber gilt sofort; Neues von dort kommt nicht mehr in die App. Der Hinweis unten sagt das und hat „Rückgängig“; später nimmt „Zurücknehmen“ unter „Gelernt“ den Filter weg.
-- Kein Filter (der Handgriff gilt dann nur für diese Unterhaltung, der Hinweis sagt dann nur „Aus Inbox entfernt · Name“): bei Gruppen, mehreren Absendern, bestätigtem Kontakt, als persönlich Festgelegtem und wo du je geantwortet hast.
-- Besteht die Unterhaltung nur aus eigenen Mails ohne Antwort (etwa eine Weiterleitung an einen Buchhaltungsdienst), gilt der Filter der Empfängeradresse, auch für künftige eigene Mails nur dorthin.
+- Kein Filter (der Handgriff gilt dann nur für diese Unterhaltung, der Hinweis sagt dann nur „Aus Inbox entfernt · Name“): bei Gruppen, mehreren Absendern, bestätigtem Kontakt, als persönlich Festgelegtem wo du je geantwortet hast und wen du schon angeschrieben hast. Schreibst du dem Gegenüber später, ruht der Filter.
+- Besteht die Unterhaltung nur aus eigenen Mails ohne Antwort (etwa eine Weiterleitung an einen Buchhaltungsdienst), gilt der Filter der Empfängeradresse, auch für künftige eigene Weiterleitungen nur dorthin. Andere eigene Mails an die Adresse und Antworten auf abgelehnte Weiterleitungen kommen weiter an; ohne Weiterleitungs-Betreff (Fwd:, WG:) entsteht kein solcher Filter, wenn an die Adresse schon anderes ging.
 
 ### Inbox: Filter
 
