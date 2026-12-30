@@ -411,3 +411,11 @@ def test_eigene_mail_ohne_lesbaren_empfaenger(kopf, gesendet, erwartet):
     daten = pf.mail(pf.ROBIN, [], "Anruf von 030 1234567", "Bericht.", kopf=kopf)
     roh = mail.rohnachricht(daten, EINGANG, gesendet=gesendet, eigene=EIGENE)
     assert roh["unterhaltung"]["art"] == erwartet
+
+
+@pytest.mark.parametrize("kopf", [
+    [("To", "Verborgene Empfänger: ;")], [("To", "Freunde: ;")], [("To", "Freunde:;"), ("Bcc", "Heimrouter")],
+])
+def test_gruppensyntax_gilt_als_verborgene_empfaenger(kopf):
+    daten = pf.mail(pf.ROBIN, [], "Einladung", "Kommt ihr?", kopf=kopf)
+    assert mail.rohnachricht(daten, EINGANG, gesendet=True, eigene=EIGENE)["unterhaltung"]["art"] == "direkt"

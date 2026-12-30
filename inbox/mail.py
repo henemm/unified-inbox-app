@@ -387,7 +387,7 @@ def rohnachricht(daten: bytes, eingang: datetime | None = None, original: str = 
     # Von mir und ohne lesbaren Empfänger: Bericht eines eigenen Geräts, kein Gespräch (#736).
     if (eigene and not adressen and art_der_mail == "direkt"
             and (gesendet or regeln.nur_an_mich([a for _, a in absender[:1]], eigene))
-            and regeln.ohne_fremde_adresse(" ".join(_roh(mail, name) for name in ("To", "Cc", "Bcc")), eigene)):
+            and regeln.ohne_fremde_adresse([_roh(mail, name) for name in ("To", "Cc", "Bcc")], eigene)):
         art_der_mail = "an_mich"
 
     roh = {"kennung": kennung, "verweise": verweise, "unterhaltung": {"titel": titel_aus(betreff), "art": art_der_mail},
@@ -396,6 +396,8 @@ def rohnachricht(daten: bytes, eingang: datetime | None = None, original: str = 
            "anhaenge": anhaenge, "termin_kennung": termin, "adresse": mail_adresse(selbst[0] if selbst else "")}
     if liste:
         roh["liste"] = True
+    if antwort_an := [a for _, a in _adressen(mail, "Reply-To")][:EMPFAENGER_HOECHSTENS]:
+        roh["antwort_an"] = antwort_an
     if absender:
         roh["von"] = {"art": "mail", "wert": absender[0][1], "name": absender[0][0]}
     if gesendet:

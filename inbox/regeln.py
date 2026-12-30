@@ -967,15 +967,16 @@ def nur_an_mich(empfaenger, eigene) -> bool:
 _ADRESSARTIG = re.compile(r"[^\s<>(),;:\"']+@[^\s<>(),;:\"']+")
 
 
-def ohne_fremde_adresse(empfaengerzeilen: str, eigene) -> bool:
+def ohne_fremde_adresse(empfaengerzeilen, eigene) -> bool:
     """Steht in den rohen Kopfzeilen An, Kopie und Blindkopie einer eigenen Mail, aus der sich kein Empfänger lesen lässt, sicher
-    niemand anderes (#736)? Nein bei verborgenen Empfängern („undisclosed“, leere Gruppe `Name:;`) und bei allem, was wie eine
-    fremde Adresse aussieht."""
-    text = empfaengerzeilen.strip().casefold()
-    if "undisclosed" in text or text.endswith(":;"):
-        return False
+    niemand anderes (#736)? `empfaengerzeilen`: je Kopfzeile ein Text. Nein bei verborgenen Empfängern („undisclosed“, Gruppe
+    `Name: … ;`) und bei allem, was wie eine fremde Adresse aussieht."""
     meine = {a.casefold() for a in eigene if isinstance(a, str)}
-    return all(a in meine for a in _ADRESSARTIG.findall(text))
+    for zeile in empfaengerzeilen:
+        text = zeile.strip().casefold()
+        if "undisclosed" in text or (":" in text and ";" in text) or any(a not in meine for a in _ADRESSARTIG.findall(text)):
+            return False
+    return True
 
 
 # Betreff-Vorsatz einer automatischen Antwort für Server, die keine Kopfzeile setzen (#301). Nur am Anfang des Betreffs und mit

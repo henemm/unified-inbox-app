@@ -1090,7 +1090,7 @@ SCHEMA = (
     """,
     # Stufe 72 (#736): Mail-Unterhaltungen, die nur aus eigenen Nachrichten ohne fremden Empfänger bestehen (Berichte eigener Geräte,
     # Notizen an eine andere eigene Adresse), gelten als „an mich“ und stehen nicht mehr in der Inbox. Gelöscht wird nichts; was der
-    # Betreiber auf Später gelegt hat, bleibt.
+    # Betreiber auf Später gelegt, als wichtig, persönlich oder wartend markiert hat, bleibt.
     """
     UPDATE unterhaltungen SET art = 'an_mich' WHERE art = 'direkt' AND anzahl > 0
       AND konto_id IN (SELECT id FROM konten WHERE kanal = 'mail')
@@ -1098,7 +1098,9 @@ SCHEMA = (
                       WHERE n.unterhaltung_id = unterhaltungen.id AND n.richtung != 'ausgehend' AND coalesce(k.eigen, 0) = 0)
       AND NOT EXISTS (SELECT 1 FROM nachrichten n JOIN empfaenger e ON e.nachricht_id = n.id JOIN kennungen k ON k.id = e.kennung_id
                       WHERE n.unterhaltung_id = unterhaltungen.id AND k.eigen = 0)
-      AND NOT EXISTS (SELECT 1 FROM handgriffe h WHERE h.unterhaltung_id = unterhaltungen.id AND h.art = 'spaeter' AND h.zurueck IS NULL);
+      AND NOT EXISTS (SELECT 1 FROM handgriffe h WHERE h.unterhaltung_id = unterhaltungen.id AND h.zurueck IS NULL
+                      AND h.art IN ('spaeter', 'wichtig', 'doch_persoenlich'))
+      AND NOT EXISTS (SELECT 1 FROM wartend w WHERE w.unterhaltung_id = unterhaltungen.id AND w.wer = 'ich');
     """,
 )
 VERANSTALTUNG_TAGE = 3  # so viele Tage nach einer Veranstaltung zählen neue LinkedIn-Verbindungen zu ihr (#700)
@@ -1118,7 +1120,8 @@ AUSGANG_ABLAGEN = ("abgelegt", "fehler", "keine")  # Endwerte der Ablage in „G
 
 _MARKE = re.compile(r"^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z)~(\d{1,18})$")
 _ROH_FELDER = {"kennung", "unterhaltung", "zeit", "von", "an", "richtung", "betreff", "text", "original", "adresse",
-               "anhaenge", "termin_kennung", "verweise", "automatisch", "liste", "gesendet_fehlt"}
+               "anhaenge", "termin_kennung", "verweise", "automatisch", "liste", "gesendet_fehlt",
+               "antwort_an"}
 VERWEISE_HOECHSTENS = 100  # so viele Verweise einer Mail zählen für den Faden (die ersten und die letzten)
 MARKE_HOECHSTENS = 20_000  # Zeichen der Marke eines Kontos als JSON
 _TERMIN_FELDER = {"kennung", "folge", "titel", "beginn", "ende", "ganztags", "ort", "veranstalter", "teilnehmer",
@@ -7572,10 +7575,10 @@ class Speicher:
             self._einladungen_verknuepfen(nachricht_id=nummer)
         for name, art, groesse in anhaenge:
             db.execute("INSERT INTO anhaenge (nachricht_id, name, art, groesse) VALUES (?, ?, ?, ?)", (nummer, name, art, groesse))
-        if unterhaltung["art"] == "an_mich" and unterhaltung["anzahl"] and not von_mir and absender is not None and not absender["eigen"]:
-            db.execute("UPDATE unterhaltungen SET art = 'direkt' WHERE id = ?", (unterhaltung["id"],))  # jemand antwortet (#736)
         dabei = [z["id"] for z in ([] if von_mir or absender is None else [absender]) + [z for z, _ in empfaenger.values()] + im_chat
                  if not z["eigen"]]
+        if unterhaltung["art"] == "an_mich" and unterhaltung["anzahl"] and dabei:  # ein anderer kommt dazu: ein Gespräch (#736)
+            db.execute("UPDATE unterhaltungen SET art = 'direkt' WHERE id = ?", (unterhaltung["id"],))
         for kennung_id in dabei:
             db.execute("INSERT OR IGNORE INTO beteiligte (unterhaltung_id, kennung_id) VALUES (?, ?)", (unterhaltung["id"], kennung_id))
         # Paket 3: Aus den Beteiligten werden Personen, und der Dienst sucht Gründe für Vorschläge.
@@ -7617,7 +7620,7 @@ class Speicher:
         an = weitere[:len(_liste(roh.get("an")))]
         # „Von mir nur an mich“ gilt über alle eigenen Adressen der Instanz, nicht nur über die des einen Postfachs (#736).
         if konto["kanal"] == "mail" and von_mir and unterhaltung_roh.get("art", "direkt") == "direkt" and an and all(
-                z is not None and z["eigen"] for _, _, z in an):
+                z is not None and z["eigen"] for _, _, z in an) and not self._fremde_antwortadresse(roh):
             return True
         if unterhaltung_roh.get("art") != "gruppe" and (richtung == "ausgehend" or (richtung is None and absender and absender["eigen"])):
             return self._an_gefilterte(konto, unterhaltung_roh, kennung, verweise, betreff, weitere)
@@ -7701,6 +7704,14 @@ class Speicher:
         except Fehler:
             return None
         return art, wert, self.db.execute("SELECT * FROM kennungen WHERE art = ? AND wert = ?", (art, wert)).fetchone()
+
+    def _fremde_antwortadresse(self, roh) -> bool:
+        """Soll die Antwort an jemand anderen gehen (Kontaktformular von der eigenen Adresse, #736)?"""
+        for wert in _liste(roh.get("antwort_an")):
+            z = self._kennung_nachschlagen({"art": "mail", "wert": wert})
+            if z is not None and not (z[2] and z[2]["eigen"]):
+                return True
+        return False
 
     def _vor_ablehnen_geschuetzt(self, konto, unterhaltung_roh, kennung, verweise, absender) -> bool:
         """Was der Eingang nie als automatisch ablehnt (#704), neben bestätigten Kontakten: eigene und als persönlich festgelegte

@@ -457,3 +457,23 @@ def test_antwort_eines_anderen_holt_eine_notiz_an_mich_zurueck(speicher):
     s.rohnachricht_aufnehmen(konto, erste)
     s.rohnachricht_aufnehmen(konto, mail(2, von="ida@sommer.example", betreff="Re: Plan", text="y", verweise=[erste["kennung"]]))
     assert [z[0] for z in s.db.execute("SELECT art FROM unterhaltungen")] == ["direkt"]
+
+
+def test_kontaktformular_an_eine_andere_eigene_adresse_bleibt(post):
+    s, konto = post
+    s.eigene_kennung_anlegen({"art": "mail", "wert": "robin@buero.example"})
+    roh = mail(1, von="robin@keller.example", betreff="Anfrage", text="Habt ihr Zeit?",
+               an=[{"art": "mail", "wert": "robin@buero.example"}], antwort_an=["kunde@fremd.example"])
+    assert s.rohnachricht_aufnehmen(konto, roh)["aufgenommen"]
+
+
+def test_eigene_antwort_an_andere_holt_eine_notiz_an_mich_zurueck(speicher):
+    s = speicher
+    s.automatisches_ablehnen = False
+    konto = s.konto_anlegen({"kanal": "mail", "kurzname": "mail-privat", "bezeichnung": "Mail privat"})["id"]
+    s.eigene_kennung_anlegen({"art": "mail", "wert": "robin@keller.example"})
+    erste = mail(1, von="robin@keller.example", art="an_mich", betreff="Plan", text="x")
+    s.rohnachricht_aufnehmen(konto, erste)
+    s.rohnachricht_aufnehmen(konto, mail(2, von="robin@keller.example", betreff="Re: Plan", text="y", verweise=[erste["kennung"]],
+                                         an=[{"art": "mail", "wert": "ida@sommer.example"}]))
+    assert [z[0] for z in s.db.execute("SELECT art FROM unterhaltungen")] == ["direkt"]
