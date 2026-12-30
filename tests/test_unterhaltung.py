@@ -128,7 +128,7 @@ def test_texte_der_unterhaltung_in_beiden_katalogen():  # AC-4
         return {k for k in katalog.TEXTE if k.startswith("web.unterhaltung.") or k.startswith("web.einschaetzung.")}
     de, en = schluessel(texte_de), schluessel(texte_en)
     assert de == en and "web.unterhaltung.stimmt_nicht" in de
-    assert texte.text("de", "web.unterhaltung.stimmt_nicht") == "Stimmt nicht"
+    assert texte.text("de", "web.unterhaltung.stimmt_nicht") == "✦ Stimmt nicht"  # ✦ an jedem „Stimmt nicht“ (#715)
     assert texte.text("de", "web.unterhaltung.einschaetzung") == "Einschätzung von Claude"
     assert texte.text("de", "web.unterhaltung.original_mail") == "In der Mail-App öffnen"
     for k in de:

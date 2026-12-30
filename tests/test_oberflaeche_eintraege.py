@@ -388,7 +388,7 @@ def test_texte_stehen_in_beiden_katalogen():  # AC-7
     assert de == en == {"web.eintrag." + k for k in erwartet}
     assert all(texte.KATALOGE["en"][k] and texte.KATALOGE["en"][k] != texte.KATALOGE["de"][k] for k in de)
     # Wortlaute aus dem Entwurf
-    assert t("web.eintrag.von_claude") == "von Claude" and t("web.eintrag.stimmt_nicht") == "Stimmt nicht"
+    assert t("web.eintrag.von_claude") == "von Claude" and t("web.eintrag.stimmt_nicht") == "✦ Stimmt nicht"
     assert t("web.eintrag.notiz") == "Notiz" and t("web.eintrag.notiz_bearbeiten") == "Notiz bearbeiten"
     assert texte.KATALOGE["de"]["web.eintrag.nachricht"].startswith("Nachricht")
     assert t("web.eintrag.hinweis") == ("Gilt sofort; „Stimmt nicht“ entfernt den Eintrag. "

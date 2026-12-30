@@ -116,3 +116,39 @@ def test_tag_gilt_in_der_zeitzone_der_instanz(speicher):
     punkt(speicher, "2026-12-29")
     assert speicher.heute_dran(jetzt="2026-12-28T23:30:00Z")["anzahl"] == 1  # 00:30 Uhr am 29.12. in Berlin
     assert speicher.heute_dran(jetzt="2026-12-28T22:30:00Z")["anzahl"] == 0
+
+
+def test_erledigt_an_der_unterhaltung_nimmt_die_frist_aus_der_karte(speicher):  # #714
+    p = punkt(speicher, "2026-12-27", "Gespräch zugesagt, Uhrzeit fehlt")
+    assert dran(speicher)["anzahl"] == 1
+    speicher.handgriff("erledigt", p["unterhaltung"])
+    assert dran(speicher) == {"tag": TAG, "anzahl": 0, "zeilen": []}
+    speicher.unterhaltung_erledigt(p["unterhaltung"], False)  # „Wieder offen“ holt den Anlass zurück
+    assert dran(speicher)["anzahl"] == 1
+
+
+def test_erledigt_an_der_unterhaltung_nimmt_die_zusage_aus_der_karte(speicher):  # #714
+    n = zusage(speicher, TAG)
+    speicher.handgriff("erledigt", n["unterhaltung"])
+    assert dran(speicher)["anzahl"] == 0
+
+
+def test_neue_nachricht_nach_erledigt_holt_den_anlass_zurueck(speicher):  # #714
+    p = punkt(speicher, TAG)
+    speicher.handgriff("erledigt", p["unterhaltung"])
+    konto = next(k["id"] for k in speicher.konten() if k["kanal"] == "mail")
+    speicher.rohnachricht_aufnehmen(konto, {
+        "kennung": "m1-neu", "unterhaltung": {"kennung": "faden:m1", "titel": "Gauben m1", "art": "direkt", "beteiligte": [GEGEN]},
+        "zeit": "2026-12-28T09:00:00Z", "richtung": "eingehend", "von": GEGEN, "an": [], "text": "Und, wie sieht es aus?"})
+    assert dran(speicher)["anzahl"] == 1
+
+
+def test_erledigt_an_anderer_unterhaltung_laesst_die_frist_stehen(speicher):  # #714
+    punkt(speicher, TAG, kennung="a")
+    konto = next(k["id"] for k in speicher.konten() if k["kanal"] == "mail")
+    fremd = {"art": "mail", "wert": "lea@sonnenhof.example", "name": "Lea Sonnenhof"}
+    andere = speicher.rohnachricht_aufnehmen(konto, {
+        "kennung": "b", "unterhaltung": {"kennung": "faden:b", "titel": "Anderes", "art": "direkt", "beteiligte": [fremd]},
+        "zeit": "2026-12-27T09:00:00Z", "richtung": "eingehend", "von": fremd, "an": [], "text": "Kurze Frage"})
+    speicher.handgriff("erledigt", andere["unterhaltung"])
+    assert dran(speicher)["anzahl"] == 1

@@ -279,3 +279,21 @@ async def test_seite_ueberblick_laedt_nicht_karte_mit_noch_einmal(dienst, monat,
         await karte.get_by_role("button", name=t("web.hinweis.noch_einmal")).click()
         await s.locator("ul.aussagen").first.wait_for()
         assert await s.locator(".hinweiskarte.achtung").count() == 0
+
+
+@pytest.mark.parametrize("browser", BROWSER)
+async def test_erledigt_in_der_unterhaltung_nimmt_den_anlass_aus_heute_dran(dienst, monat, ohne_beispiel, browser):  # #714
+    speicher, _ = monat
+    from test_heute_dran import punkt
+    p = punkt(speicher, _heute(speicher), "Gespräch zugesagt, eine Uhrzeit fehlt")
+    async with seite(dienst, browser, RECHNER, angemeldet=True) as s:  # am Rechner: Inbox links, Unterhaltung rechts
+        await s.locator(".karte.heute-dran").wait_for()
+        assert await _text(s, ".karte.heute-dran h2") == "Heute dran · 1"
+        await s.locator(".karte.heute-dran a.dran-zeile").click()
+        await s.wait_for_url(f"**#/unterhaltung/{p['unterhaltung']}/nachricht/{p['nachricht']}")
+        knopf = s.locator('.detail .handgriffe button[data-art="erledigt"]')
+        await knopf.click()
+        await s.locator(".karte.heute-dran").wait_for(state="detached")  # ohne Neuladen
+        await s.reload()
+        await s.locator(".detail .handgriffe").wait_for()
+        assert await s.locator(".karte.heute-dran").count() == 0  # auch nach dem Neuladen

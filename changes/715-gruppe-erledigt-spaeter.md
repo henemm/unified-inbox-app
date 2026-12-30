@@ -1,0 +1,1 @@
+Geöffneter Eintrag (#715): Auch Gruppen und Mails mit mehreren Beteiligten haben jetzt „Erledigt“ und „Später“. „Stimmt nicht“ liegt hinter ⋯ und heißt an der Karte „Stand heute“ „✦ Einschätzung von Claude stimmt nicht“; jedes „Stimmt nicht“ trägt das Zeichen ✦. Ein Test prüft die Handlungsregeln aus der Design-Beschreibung für jede Art von Eintrag.

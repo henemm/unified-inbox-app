@@ -113,7 +113,8 @@ async def test_unterhaltung_mit_karte_und_auszuegen(dienst, monat, browser, groe
                          t("web.bewertung.am_zug_du"), t("web.bewertung.naechster"), ANTWORT["naechster_schritt"], "Frist am Mittwoch"):
             assert erwartet in text, erwartet
         assert text.startswith("✦ " + t("web.bewertung.titel")) and "✦" in text
-        assert await karte.get_by_role("button", name=t("web.unterhaltung.stimmt_nicht")).is_visible()
+        # „✦ Stimmt nicht“ liegt hinter ⋯ (docs/design.md BED-13, #715).
+        assert await karte.get_by_role("button", name=t("web.bewertung.stimmt_nicht"), include_hidden=True).is_hidden()
         assert await karte.get_by_role("button", name=t("web.handgriff.spaeter")).is_visible()
         assert await karte.locator(".belege button.beleg").count() == len(belege)  # jeder Beleg ein Verweis
         # Verlauf als Auszüge; das Original erscheint auf Tipp.
@@ -129,8 +130,9 @@ async def test_unterhaltung_mit_karte_und_auszuegen(dienst, monat, browser, groe
         # Beleg springt zur Nachricht.
         await karte.locator(".belege button.beleg").first.click()
         await s.locator("article.markiert").wait_for()
-        # „Stimmt nicht“: Karte weg, Verlauf wieder vollständig.
-        await karte.get_by_role("button", name=t("web.unterhaltung.stimmt_nicht")).click()
+        # „Stimmt nicht“ (hinter ⋯): Karte weg, Verlauf wieder vollständig.
+        await karte.locator(".handgriffe details.mehr > summary").click()
+        await karte.get_by_role("button", name=t("web.bewertung.stimmt_nicht")).click()
         await karte.wait_for(state="detached")
         await s.wait_for_function("() => document.querySelectorAll('.original-knopf').length === 0")
         if groesse == RECHNER:  # die Zeile in der Liste daneben zeigt wieder die Fassung aus festen Regeln
@@ -207,13 +209,14 @@ async def test_bewertete_unterhaltung_hat_nur_eine_leiste_in_der_karte(dienst, m
         # Wie im Entwurf A: keine zweite Leiste über der Karte, „Später“ steht nur einmal da.
         assert await s.locator(".unterhaltung > .handgriffe").count() == 0
         assert await s.locator(".unterhaltung").get_by_role("button", name=t("web.handgriff.spaeter")).count() == 1
-        # Die Handgriffe gehen nicht verloren: sie stehen in der Karte, bei „Stimmt nicht“.
+        # Die Handgriffe gehen nicht verloren: sie stehen in der Karte, „✦ Stimmt nicht“ hinter ⋯ (#715).
         for art in ("erledigt", "spaeter", "wichtig"):
             assert await karte.locator(f'button[data-art="{art}"]').count() == 1, art
         assert await karte.locator('button[data-art$="persoenlich"]').count() == 1  # Nicht persönlich oder Doch persönlich
-        assert await karte.get_by_role("button", name=t("web.unterhaltung.stimmt_nicht")).is_visible()
+        assert await karte.get_by_role("button", name=t("web.bewertung.stimmt_nicht"), include_hidden=True).count() == 1
         # Ohne Bewertung (nach „Stimmt nicht“) steht die Leiste wieder über dem Verlauf.
-        await karte.get_by_role("button", name=t("web.unterhaltung.stimmt_nicht")).click()
+        await karte.locator(".handgriffe details.mehr > summary").click()
+        await karte.get_by_role("button", name=t("web.bewertung.stimmt_nicht")).click()
         await karte.wait_for(state="detached")
         await s.locator(".unterhaltung > .handgriffe button[data-art=\"erledigt\"]").wait_for()
 

@@ -687,17 +687,17 @@ async function zeileSpaeter(li, u, angaben, ort) {
   return h;
 }
 
-// Die Leiste einer Unterhaltung mit einem Gegenüber: Erledigt, Wichtig bzw. Nicht mehr wichtig (#207) und, je nach
-// Einstufung, Nicht oder Doch persönlich. `auffrischen` lädt danach den Stand vom Dienst; die Tasten rufen stelle.handgriff.
+// Die Leiste einer Unterhaltung: Erledigt und Später für jede (auch Gruppen, #715); mit einem Gegenüber dazu Wichtig bzw. Nicht
+// mehr wichtig (#207) und, je nach Einstufung, Nicht oder Doch persönlich. `auffrischen` lädt danach den Stand vom Dienst; die Tasten rufen stelle.handgriff.
 // „Nicht mehr wichtig“ nimmt den geltenden Eintrag zurück: Der Handgriff wichtig liefert ihn, ohne einen neuen anzulegen.
 // `weitere`: Knöpfe, die mit „Wichtig“ und „Persönlich“ hinter dem ⋯ stehen (die Unterhaltung legt „Ich warte auf Antwort“ dazu).
 function handgriffLeiste(stelle, unt, auffrischen, weitere = []) {
   stelle.handgriff = null;
-  if (!einGegenueber(unt)) return stelle.replaceChildren();
   const fehler = ort();
   const vorschlag = unt.bewertung?.spaeter_bis && new Date(unt.bewertung.spaeter_bis + 'T08:00:00') > new Date() ? unt.bewertung.spaeter_bis : null;
   const bis = vorschlag;  // nur solange der Vorschlag in der Zukunft liegt, sonst das gewohnte Blatt  // Vorschlag aus der Bewertung (#294): ein Tipp legt auf diesen Tag, 8 Uhr
-  const knoepfe = ['erledigt', 'spaeter', unt.wichtig ? 'nicht_mehr_wichtig' : 'wichtig', unt.persoenlich ? 'nicht_persoenlich' : 'doch_persoenlich'].map((art) => {
+  const absender = einGegenueber(unt) ? [unt.wichtig ? 'nicht_mehr_wichtig' : 'wichtig', unt.persoenlich ? 'nicht_persoenlich' : 'doch_persoenlich'] : [];
+  const knoepfe = ['erledigt', 'spaeter', ...absender].map((art) => {
     const k = el('button', { type: 'button', class: 'knapp', 'data-art': art, ...(art === 'erledigt' ? { 'data-ohne-netz': '' } : {}),
       text: art === 'spaeter' && bis ? fmt(t('web.handgriff.spaeter_bis'), { tag: tagText(bis) }) : t('web.handgriff.' + art) });
     k.addEventListener('click', () => stelle.handgriff(art));
@@ -733,9 +733,11 @@ function handgriffLeiste(stelle, unt, auffrischen, weitere = []) {
       (ziel?.closest('details.mehr:not([open])')?.querySelector('summary') ?? ziel)?.focus();
     }
   };
-  // Erledigt und Später liegen offen, die seltenen Handgriffe (Wichtig, Persönlich, Ich warte auf Antwort) hinter ⋯ (#527).
+  // Erledigt und Später liegen offen, die seltenen Handgriffe (Wichtig, Persönlich, Ich warte auf Antwort, Stimmt nicht) hinter ⋯
+  // (#527, #715); ohne einen davon entfällt ⋯. `weitere` darf leere Stellen enthalten (Ich warte auf Antwort gibt es nicht immer).
+  const selten = [...knoepfe.slice(2), ...weitere.filter((x) => x.matches('button') || x.querySelector('button'))];
   return stelle.replaceChildren(...(unt.spaeter?.wieder_da ? [markeWiederDa()] : []), ...knoepfe.slice(0, 2),
-    mehrMenue(t('web.unterhaltung.mehr'), [...knoepfe.slice(2), ...weitere]), fehler);
+    ...(selten.length ? [mehrMenue(t('web.unterhaltung.mehr'), selten)] : []), fehler);
 }
 
 async function leisteSpaeter(unt, angaben, ort, auffrischen) {
@@ -1181,16 +1183,22 @@ function wartendeListe(filter, fehler) {
 let eingangStand = null;
 
 // Oben in der Inbox (#421): Sicherheitsmeldungen (früher auf Heute) und die Karte „Heute dran“ (#576), bei jedem Laden neu berechnet.
+// `dranNeu` holt nur die Karte neu, etwa nach Erledigt (#714); scheitert das, bleibt die bisherige stehen.
 function eingangOben() {
   const hinweise = hinweisKarten();
   const karte = el('div', {});
   const gezeigt = new Set();
+  const dranZeigen = (dran) => {
+    if (dran.status === 'fulfilled') karte.replaceChildren(...(dran.value.heute_dran.zeilen.length ? [heuteDranKarte(dran.value.heute_dran)] : []));
+  };
   Promise.allSettled([holen('/api/meldungen'), holen('/api/heute-dran')]).then(([meldungen, dran]) => {
     if (!karte.isConnected && !hinweise.wurzel.isConnected) return;
     if (meldungen.status === 'fulfilled') meldungenZeigen(meldungen.value, hinweise, gezeigt);
-    if (dran.status === 'fulfilled' && dran.value.heute_dran.zeilen.length) karte.replaceChildren(heuteDranKarte(dran.value.heute_dran));
+    dranZeigen(dran);
   });
-  return el('div', { class: 'eingang-oben' }, hinweise.wurzel, karte);
+  const wurzel = el('div', { class: 'eingang-oben' }, hinweise.wurzel, karte);
+  wurzel.dranNeu = () => Promise.allSettled([holen('/api/heute-dran')]).then(([dran]) => { if (karte.isConnected) dranZeigen(dran); });
+  return wurzel;
 }
 
 function seiteEingang(vorfilter = '') {
@@ -1239,7 +1247,7 @@ function seiteEingang(vorfilter = '') {
       return null;
     }
   }
-  eingangAuffrischen = neu;
+  eingangAuffrischen = () => { oben?.dranNeu(); return neu(); };  // nach einem Handgriff auch „Heute dran“ (#714)
   frischAn(inhalt, neu);
 
   const auswahl = (name, bezeichnung, optionen) => {
@@ -1711,7 +1719,7 @@ function nachricht(n, auszug = false, kanal = '', zusatz = null) {
 
 // Karte mit der Bewertung von Claude am Anfang der Unterhaltung (#293, Entwurf A): bei einer Antwort auf den Betreiber
 // Beantwortet, Offen, Am Zug und Nächster Schritt, sonst die Kernpunkte; darunter Warum, die Handgriffe der Unterhaltung
-// (`leiste`, mit „Später“), „Stimmt nicht“ und die Belege. `fuellen` setzt Datum im Kopf und Belege ein, sobald die Nachrichten geladen sind.
+// (`leiste`, mit „Später“; dort hinter ⋯ auch „Stimmt nicht“, #715) und die Belege. `fuellen` setzt Datum im Kopf und Belege ein, sobald die Nachrichten geladen sind.
 function vertretungBlock(v) {
   const meldung = el('span', { class: 'klein', role: 'status' });
   const kopieren = el('button', { type: 'button', class: 'knapp', text: t('web.vertretung.kopieren') });
@@ -1752,14 +1760,14 @@ function bewertungKarte(unt, { springen, leiste, geladen, kanalVon, verworfen, f
     for (const k of b.kernpunkte) reihe(t('web.bewertung.kern.' + k.art), k.art === 'frist' ? fmt(t('web.bewertung.frist_wert'), { tag: tagText(k.datum), text: k.text }) : k.text);
   }
   const belege = el('div', { class: 'belege' });
-  const stimmtNicht = el('button', { type: 'button', class: 'knapp', text: t('web.unterhaltung.stimmt_nicht') });
+  const stimmtNicht = el('button', { type: 'button', class: 'knapp', text: t('web.bewertung.stimmt_nicht') });
   const k = el('section', { class: ['einordnung', 'bewertung'], 'data-art': b.einschaetzung },
     kopf, reihen,
     el('p', { class: 'warum' }, el('b', { text: t('web.bewertung.warum') + ': ' }), b.grund),
     // „Gut zu wissen“ (Entwurf A): erscheint, sobald die Bewertung einen Hinweis liefert (#294/#295), sonst ausgeblendet.
     ...(b.hinweis ? [el('p', { class: ['warum', 'hinweis'] }, el('b', { text: t('web.bewertung.hinweis') + ': ' }), b.hinweis)] : []),
     platz, ...(vertretung ? [vertretung] : []),
-    el('div', { class: 'knoepfe' }, leiste, ...(vertretungKnopf ? [vertretungKnopf] : []), stimmtNicht), belege);
+    el('div', { class: 'knoepfe' }, leiste, ...(vertretungKnopf ? [vertretungKnopf] : [])), belege);
   stimmtNicht.addEventListener('click', async () => {
     stimmtNicht.disabled = true;
     try {
@@ -1770,6 +1778,7 @@ function bewertungKarte(unt, { springen, leiste, geladen, kanalVon, verworfen, f
       return;
     }
     unt.bewertung = null;
+    stimmtNicht.remove();
     k.remove();
     verworfen();
   });
@@ -1789,7 +1798,7 @@ function bewertungKarte(unt, { springen, leiste, geladen, kanalVon, verworfen, f
     }));
   }
   fuellen();
-  return { karte: k, fuellen, platz };
+  return { karte: k, fuellen, platz, stimmtNicht };
 }
 
 // „Ich warte auf Antwort“ (letzte Nachricht von mir) und „Erledigt, keine Antwort nötig“ (letzte an mich), nur bei
@@ -1840,6 +1849,7 @@ function seiteUnterhaltung(nummer, anNachricht = '') {
   kopfMenue.hidden = true;
   const offen = el('div', { class: 'offen-knopf' });
   const leiste = el('div', { class: 'handgriffe' });
+  const selten = () => [offen, ...(bewertung ? [bewertung.stimmtNicht] : [])];  // hinter ⋯ der Leiste (#715)
   let weiter = null;
   let geladen = [];
   let daten = null;  // Kopf der Unterhaltung, für die Antworten (#120)
@@ -2018,8 +2028,8 @@ function seiteUnterhaltung(nummer, anNachricht = '') {
   async function auffrischen() {
     try {
       const { unterhaltung: neu } = await holen(`/api/unterhaltungen/${nummer}`);
-      handgriffLeiste(leiste, neu, auffrischen, [offen]);
       offenKnopf(offen, neu);
+      handgriffLeiste(leiste, neu, auffrischen, selten());
     } catch {
       fehler.fehler(t('web.fehler'));
     }
@@ -2095,7 +2105,6 @@ function seiteUnterhaltung(nummer, anNachricht = '') {
       // Mit Bewertung von Claude ersetzt deren Karte die älteren Einschätzungen und Zusammenfassungen (#293).
       karten.append(...e.einordnungen.filter((x) => !(unt.bewertung && ['einschaetzung', 'zusammenfassung'].includes(x.art))).map(karte));
       offenKnopf(offen, unt);
-      handgriffLeiste(leiste, unt, auffrischen, [offen]);
       if (unt.bewertung) {
         bewertung = bewertungKarte(unt, { springen, geladen: () => geladen, kanalVon, fehler,
           leiste,  // die Handgriffe der Unterhaltung stehen in der Karte, nicht doppelt darüber
@@ -2108,6 +2117,7 @@ function seiteUnterhaltung(nummer, anNachricht = '') {
           } });
         karten.prepend(bewertung.karte);
       }
+      handgriffLeiste(leiste, unt, auffrischen, selten());
       // Claude-Verlauf (#682): unter „Stand heute“, ohne Bewertung ganz oben; nach Übernehmen oder Rückgängig zeigt die Leiste den neuen Stand.
       const hinweisBasis = `/api/unterhaltungen/${nummer}`;
       const hinweisVerlauf = () => holen(hinweisBasis).then((a) => a.unterhaltung.claude_verlauf);

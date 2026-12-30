@@ -9562,7 +9562,8 @@ class Speicher:
     def heute_dran(self, tag: str | None = None, jetzt: str | None = None, fuer_claude: bool = False) -> dict:
         """Die Karte „Heute dran“ oben in der Inbox (#576), bei jedem Aufruf aus dem aktuellen Stand berechnet, nur für den Betreiber:
         erst Fristen der Vorgänge (heute oder überfällig, überfällige zuerst), dann Zusagen mit Datum heute oder früher, dann der nächste
-        Termin von heute (laufend oder noch bevorstehend, nicht ganztägig). Jede Zeile: {art, text, stufe (ueberfaellig|heute|termin),
+        Termin von heute (laufend oder noch bevorstehend, nicht ganztägig). Fristen und Zusagen, deren Unterhaltung (die des Belegs) von
+        Hand abgehakt ist, fehlen, bis „Wieder offen“ oder eine neue Nachricht das Abhaken aufhebt (#714). Jede Zeile: {art, text, stufe (ueberfaellig|heute|termin),
         ziel, beleg}. `anzahl` nennt alle Zeilen. Ohne Anlass: keine Zeilen."""
         self._nicht_fuer_claude(fuer_claude)
         jetzt = _jetzt() if jetzt is None else regeln.zeitpunkt_lesen(jetzt)
@@ -9573,6 +9574,11 @@ class Speicher:
         def stufe(datum: str) -> str:
             return "ueberfaellig" if datum < tag else "heute"
 
+        def abgehakt(ziel: dict | None) -> bool:  # „Erledigt“ an der Unterhaltung des Belegs nimmt den Anlass heraus (#714)
+            u = ziel and ziel.get("unterhaltung")
+            letzte = u and self._bezug(u)
+            return bool(letzte and self._erledigt(u, letzte["id"]))
+
         zeilen = []
         fristen = self.db.execute(
             "SELECT p.id, p.text, p.frist, p.vorgang_id, (SELECT MIN(nachricht_id) FROM vorgang_punkt_belege WHERE punkt_id = p.id) AS beleg"
@@ -9580,12 +9586,16 @@ class Speicher:
             " AND p.frist IS NOT NULL AND p.frist <= ? ORDER BY p.frist, p.id", (tag,)).fetchall()
         for f in fristen:
             ziel, beleg = self._dran_beleg(f["beleg"])
+            if abgehakt(ziel):
+                continue
             zeilen.append({"art": "frist", "text": f["text"], "stufe": stufe(f["frist"]), "datum": f["frist"],
                            "ziel": ziel or {"vorgang": f["vorgang_id"]}, "beleg": beleg})
         for z in sorted((z for z in self.zusagen() if z["bis"] and z["bis"] <= tag), key=lambda z: (z["bis"], z["id"])):
             ziel, beleg = self._dran_beleg(z["belege"][0] if z["belege"] else None)
             if ziel is None and z["unterhaltung"] is not None:
                 ziel = {"unterhaltung": z["unterhaltung"]}
+            if abgehakt(ziel):
+                continue
             zeilen.append({"art": "zusage", "text": z["text"], "stufe": stufe(z["bis"]), "datum": z["bis"],
                            "ziel": ziel or ({"person": z["person"]} if z["person"] is not None else None), "beleg": beleg})
         von_utc, bis_utc = regeln.tag_grenzen(tag, self.zeitzone)
