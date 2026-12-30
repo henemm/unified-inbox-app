@@ -75,10 +75,8 @@ async def test_rueckfrage_an_der_unterhaltung_bleibt_im_chat(dienst, monat, brow
 @pytest.mark.parametrize("browser", ("chromium",))
 async def test_die_zeile_steht_unter_stand_heute(dienst, monat, browser):
     speicher, _ = monat
-    u = next((z[0] for z in speicher.db.execute("SELECT unterhaltung_id FROM bewertungen ORDER BY unterhaltung_id")), None) \
-        if speicher.db.execute("SELECT name FROM sqlite_master WHERE name = 'bewertungen'").fetchone() else None
-    if u is None:
-        pytest.skip("im Beispiel keine bewertete Unterhaltung")
+    u = next(i for (i,) in speicher.db.execute("SELECT id FROM unterhaltungen WHERE anzahl > 0 ORDER BY id")
+             if speicher.unterhaltung(i)["bewertung"])  # eine bewertete Unterhaltung: dort steht „Stand heute“
     async with seite(dienst, browser, HANDY, angemeldet=True, pfad=f"/#/unterhaltungen/{u}") as s:
         await zeile(s).wait_for()
         vorher = await zeile(s).evaluate("(e) => e.previousElementSibling && e.previousElementSibling.className")

@@ -22,7 +22,7 @@ def bis_in(tage: int) -> str:
 def stand(speicher, u):
     """Alles, was ein Vorschlag an der Unterhaltung ändern kann."""
     x = speicher.unterhaltung(u)
-    return x["erledigt"], (x["spaeter"] or {}).get("bis"), x["wartend"], x["wichtig"], x["persoenlich"]
+    return x["erledigt"], (x["spaeter"] or {}).get("bis"), x["wartend"], x["wichtig"], bool(x["persoenlich"])
 
 
 def verlauf(speicher, u):

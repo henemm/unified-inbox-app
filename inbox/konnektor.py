@@ -595,6 +595,12 @@ def firma_aendern_vorschlagen(speicher: Speicher, e: dict, sprache: str) -> tupl
     return texte.text(sprache, "konnektor.hinweis.vorgeschlagen"), {"personen": [e["person"]] if "person" in e else []}
 
 
+def unterhaltung_aendern_vorschlagen(speicher: Speicher, e: dict, sprache: str) -> tuple[str, dict]:
+    """Nur im Lauf zu einem Hinweis an einer Unterhaltung (#682): eine Handlung an der Unterhaltung vorschlagen; erst „Übernehmen“ führt sie aus."""
+    speicher.unterhaltung_hinweis_vorschlagen(e["hinweis"], e["art"], **({"bis": e["bis"]} if "bis" in e else {}))
+    return texte.text(sprache, "konnektor.hinweis.vorgeschlagen"), {}
+
+
 def zusammenfuehren_vorschlagen(speicher: Speicher, e: dict, sprache: str) -> tuple[str, dict]:
     if e.get("hinweis") is not None:  # mit Hinweis (#679) eine Zeile im Vorschlag statt eines Paares „Dieselbe Person?“
         return _vorgeschlagen(speicher, e, "zusammenfuehren", e["person_a"], sprache, andere=e["person_b"])
@@ -990,6 +996,9 @@ _ALLE = {
         "hinweis": _NUMMER, "art": {"type": "string", "enum": ["name", "bezug", "adresse", "person", "rolle", "loesen"]}, "name": _TEXT,
         "bezug": {"type": "string", "enum": list(FIRMA_BEZUEGE)}, "adresse": _TEXT, "person": _NUMMER, "rolle": _TEXT},
         ("hinweis", "art")), firma_aendern_vorschlagen),
+    "unterhaltung_aendern_vorschlagen": Werkzeug("konnektor.werkzeug.unterhaltung_aendern_vorschlagen", _schema({
+        "hinweis": _NUMMER, "art": {"type": "string", "enum": ["erledigt", "spaeter", "wartend", "wichtig", "persoenlich", "nicht_persoenlich"]},
+        "bis": _TEXT}, ("hinweis", "art")), unterhaltung_aendern_vorschlagen),
     "vorschlag_beurteilen": Werkzeug("konnektor.werkzeug.vorschlag_beurteilen", _schema({
         "vorschlag": _NUMMER, "urteil": {"type": "string", "enum": list(regeln.VORSCHLAG_URTEILE)}, "text": _TEXT, "belege": _BELEGE_ODER_HINWEIS},
         ("vorschlag", "urteil", "text")), vorschlag_beurteilen),

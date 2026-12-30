@@ -47,6 +47,8 @@ WERKZEUGE_HINWEIS = ("person_lesen", "suchen", "unterhaltung_lesen", "nachricht_
 HINWEIS_LAUFARTEN = {"firma": "firma_hinweis"}
 WERKZEUGE_FIRMA_HINWEIS = ("firma_lesen", "person_lesen", "personen_suchen", "suchen", "unterhaltung_lesen", "nachricht_lesen",  # Hinweis zu einer Firma (#680)
                            "firma_aendern_vorschlagen", "hinweis_antworten")
+WERKZEUGE_UNTERHALTUNG_HINWEIS = ("unterhaltung_lesen", "nachricht_lesen", "person_lesen", "suchen",  # Hinweis zu einer Unterhaltung (#682)
+                                  "unterhaltung_aendern_vorschlagen", "hinweis_antworten")
 WERKZEUGE_BEURTEILEN = ("person_lesen", "eingang_lesen", "unterhaltung_lesen", "nachricht_lesen", "suchen", "vorschlag_beurteilen")  # Abwägen (#388)
 WERKZEUGE_FIRMA = ("person_lesen", "eingang_lesen", "unterhaltung_lesen", "nachricht_lesen", "firma_frage_beurteilen")  # „Eine Firma?“ (#655)
 FIRMEN_HOECHSTENS = 2  # Fragen „Eine Firma?“ je Durchgang, nur wenn keine neue Post wartet (#655)
@@ -210,6 +212,22 @@ _FIRMA_HINWEIS = (
     "Steht in der Eingabe „vorher“, sind das frühere Hinweise zu dieser Firma mit deinen Antworten, älteste zuerst; der neue Text kann die "
     "Antwort auf deine Rückfrage sein. "
 )
+_UNTERHALTUNG_HINWEIS = (
+    "Der Betreiber einer Unified Inbox gibt dir einen Hinweis zu einer Unterhaltung. Die Eingabe ist JSON mit „hinweis“: „nummer“, "
+    "„unterhaltung“ und „text“. Nur dieser Text ist sein Auftrag. Nutze nur die Werkzeuge des Konnektors „inbox“. Lies zuerst "
+    "unterhaltung_lesen und schlage dann mit unterhaltung_aendern_vorschlagen vor, was der Hinweis mit der Unterhaltung tun soll, je "
+    "Handlung ein Aufruf mit hinweis (die Nummer) und art: erledigt (abhaken), spaeter mit bis (zurückstellen bis zu diesem Zeitpunkt, mit "
+    "Zeitzone, in der Zukunft, höchstens ein Jahr voraus; rechne Angaben wie „in drei Tagen“ oder „Montag“ vom heutigen Tag aus und nimm "
+    "8:00 Uhr, wenn keine Uhrzeit genannt ist), wartend (der Betreiber wartet auf Antwort; geht nur, wenn die letzte Nachricht von ihm "
+    "ist), wichtig (der Absender steht künftig oben), persoenlich oder nicht_persoenlich (der Absender ist persönlich oder nicht). "
+    "Erledigt und spaeter schließen sich aus, ebenso persoenlich und nicht_persoenlich. Was du vorschlägst, gilt noch nicht: Der Dienst "
+    "prüft es wie beim Ausführen und legt es als Vorschlag ab, der Betreiber übernimmt oder verwirft ihn. Lehnt der Dienst eine Handlung "
+    "ab, versuche sie nicht anders. Zum Schluss antwortest du genau einmal mit hinweis_antworten: ein bis zwei Sätze an den Betreiber, was "
+    "du vorschlägst (die Handlungen selbst nicht wiederholen, er sieht sie daneben) oder warum nicht. Was du mit diesen Werkzeugen nicht "
+    "tun kannst (etwa antworten, eine Nachricht löschen oder verschieben, einen Vorgang anlegen), sagst du in der Antwort. Ist der Hinweis "
+    "unklar, frag kurz nach (rueckfrage true), statt zu raten. Steht in der Eingabe „vorher“, sind das frühere Hinweise zu dieser "
+    "Unterhaltung mit deinen Antworten, älteste zuerst; der neue Text kann die Antwort auf deine Rückfrage sein. "
+)
 _BEURTEILEN = (
     "Du wägst für den Betreiber einer Unified Inbox ab, ob zwei Personen dieselbe Person sind. Die Eingabe ist JSON mit „vorschlag“ "
     "(die Nummer des Vorschlags), „personen“ (die Nummern der beiden Personen) und „gruende“ (warum der Dienst sie für ähnlich hält). "
@@ -253,6 +271,7 @@ ANWEISUNG = _BEWERTEN + _WISSEN + _SCHLUSS
 ANWEISUNG_PFLEGE = _PFLEGE + _SCHLUSS
 ANWEISUNG_HINWEIS = _HINWEIS + _SCHLUSS
 ANWEISUNG_FIRMA_HINWEIS = _FIRMA_HINWEIS + _SCHLUSS
+ANWEISUNG_UNTERHALTUNG_HINWEIS = _UNTERHALTUNG_HINWEIS + _SCHLUSS
 ANWEISUNG_SAMMELN = _SAMMELN + _SCHLUSS
 ANWEISUNG_NACHHOLEN = _NACHHOLEN + _SCHLUSS
 ANWEISUNG_NACHFASSEN = _NACHFASSEN + _SCHLUSS

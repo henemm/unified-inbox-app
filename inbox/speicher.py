@@ -2760,6 +2760,95 @@ class Speicher:
             return self.firma_rolle_setzen(firma, person, v["rolle"], wer="ich")
         return self.firma_person_loesen(firma, person, wer="ich")
 
+    def unterhaltung_hinweis_geben(self, unterhaltung_id: int, text, wer: str = "ich") -> dict:
+        """Wie `hinweis_geben`, zu einer Unterhaltung (#682), nur zu einer, die Claude sehen darf; ein noch offener früherer Hinweis ohne
+        Antwort und ohne Vorschlag fällt weg."""
+        self._nur_ich(wer)
+        text = regeln.text_lesen(text, EINORDNUNG_TEXT, "eingabe", pflicht=True)
+        if not self._vorgang_hinweise:
+            raise Fehler("eingabe")
+        with self._schreiben() as db:
+            nummer = self._unterhaltung_zeile(unterhaltung_id, True)["id"]
+            db.execute("DELETE FROM person_hinweise WHERE unterhaltung_id = ? AND stand = 'offen' AND geaendert = '[]' AND antwort = ''"
+                       " AND vorschlag = '[]'", (nummer,))
+            db.execute("UPDATE person_hinweise SET stand = 'erledigt' WHERE unterhaltung_id = ? AND stand = 'offen'", (nummer,))
+            db.execute("INSERT INTO person_hinweise (unterhaltung_id, text, am) VALUES (?, ?, ?)", (nummer, text, _jetzt()))
+        return self._hinweis_zu(nummer, "unterhaltung_id")
+
+    # Je Art eines Vorschlags an der Unterhaltung (#682): die Angaben, die es geben muss. Erledigt und Später sind eine Stelle,
+    # persönlich und nicht persönlich auch; ein neuer Vorschlag dort ersetzt den früheren an seinem Platz.
+    _UNTERHALTUNG_HINWEIS_ARTEN = {"erledigt": set(), "spaeter": {"bis"}, "wartend": set(), "wichtig": set(), "persoenlich": set(),
+                                   "nicht_persoenlich": set()}
+    _UNTERHALTUNG_HINWEIS_STELLE = {"erledigt": "ablage", "spaeter": "ablage", "persoenlich": "persoenlich", "nicht_persoenlich": "persoenlich"}
+
+    def unterhaltung_hinweis_vorschlagen(self, hinweis_id, art: str, **angaben) -> dict:
+        """Im Lauf zu einem offenen Hinweis an einer Unterhaltung (#682): Was Claude mit der Unterhaltung tun will (erledigt, später bis,
+        „Ich warte auf Antwort“, Absender wichtig, persönlich, nicht persönlich), prüft der Dienst wie beim Ausführen (samt dem, was zu
+        diesem Hinweis schon vorgeschlagen ist), legt es aber nur als Vorschlag ab; erst „Übernehmen“ führt es aus."""
+        if self._UNTERHALTUNG_HINWEIS_ARTEN.get(art) != set(angaben) or not self._vorgang_hinweise:
+            raise Fehler("eingabe")
+        neu = {"art": art, "text": ""}
+        if art == "spaeter":
+            neu["bis"] = neu["text"] = self._spaeter_bis(angaben["bis"])
+        with self._schreiben() as db:
+            z = db.execute("SELECT unterhaltung_id, vorschlag FROM person_hinweise WHERE id = ? AND stand = 'offen' AND unterhaltung_id IS NOT NULL",
+                           (self._nummer(hinweis_id),)).fetchone()
+            if not z:
+                raise Fehler("eingabe")
+            u = self._unterhaltung_zeile(z["unterhaltung_id"], True)["id"]  # nie an einer Unterhaltung, die Claude nicht sehen darf
+            stelle = self._UNTERHALTUNG_HINWEIS_STELLE.get(art, art)
+            alt = json.loads(z["vorschlag"])
+            gleich = [i for i, v in enumerate(alt) if self._UNTERHALTUNG_HINWEIS_STELLE.get(v["art"], v["art"]) == stelle]
+            liste = [*alt[:gleich[0]], neu, *alt[gleich[0] + 1:]] if gleich else [*alt, neu]
+            db.execute("SAVEPOINT probe")
+            try:
+                self._unterhaltung_hinweis_anwenden(u, liste)
+            finally:
+                db.execute("ROLLBACK TO probe")
+                db.execute("RELEASE probe")
+            db.execute("UPDATE person_hinweise SET vorschlag = ? WHERE id = ?", (json.dumps(liste, ensure_ascii=False), self._nummer(hinweis_id)))
+        return {"hinweis": self._nummer(hinweis_id), "art": art, "text": neu["text"]}
+
+    def _unterhaltung_hinweis_anwenden(self, u: int, liste: list[dict]) -> None:
+        """Führt die Handlungen eines Vorschlags an der Unterhaltung aus, über dieselben Methoden wie die Seite (#682). Später zuletzt:
+        Jeder weitere Handgriff löst ein geltendes Später ab."""
+        for v in sorted(liste, key=lambda v: v["art"] == "spaeter"):
+            if v["art"] == "wartend":
+                self.unterhaltung_wartend(u, True, wer="ich")
+            else:
+                self.handgriff({"persoenlich": "doch_persoenlich"}.get(v["art"], v["art"]), u, wer="ich", bis=v.get("bis"))
+
+    def _unterhaltung_hinweis_uebernehmen(self, z) -> None:
+        """„Übernehmen“ für einen Hinweis zu einer Unterhaltung (#682). Der Hinweis merkt sich für „Rückgängig“ die neuen Handgriffe
+        (jüngste zuerst), die Später, die sie abgelöst haben, und ob „Ich warte auf Antwort“ neu gilt; was schon galt, bleibt."""
+        db = self.db
+        try:
+            u = self._unterhaltung_zeile(z["unterhaltung_id"], True)["id"]
+        except Fehler:
+            raise Fehler("hinweis_nicht_fuer_claude") from None  # wie an der Person (#702): danach gilt der Vorschlag nicht mehr
+        seit = db.execute("SELECT COALESCE(MAX(id), 0) FROM handgriffe").fetchone()[0]
+        offen = {h[0] for h in db.execute("SELECT id FROM handgriffe WHERE art = 'spaeter' AND zurueck IS NULL")}
+        wartend = self.unterhaltung(u)["wartend"]
+        self._unterhaltung_hinweis_anwenden(u, json.loads(z["vorschlag"]))
+        neu = {"einordnungen": {}, "akten": {}, "geaendert": json.loads(z["geaendert"]),
+               "handgriffe": [h[0] for h in db.execute("SELECT id FROM handgriffe WHERE id > ? ORDER BY id DESC", (seit,))],
+               "abgeloest": [h[0] for h in db.execute("SELECT id FROM handgriffe WHERE art = 'spaeter' AND zurueck IS NOT NULL AND id <= ?", (seit,))
+                             if h[0] in offen], "wartend": not wartend and self.unterhaltung(u)["wartend"], "unterhaltung": u}
+        db.execute("UPDATE person_hinweise SET entscheidung = 'uebernommen', uebernommen = ? WHERE id = ?", (json.dumps(neu), z["id"]))
+
+    def _unterhaltung_hinweis_zurueck(self, u: dict, wer: str) -> None:
+        """„Rückgängig“ für einen übernommenen Hinweis an einer Unterhaltung (#682): die neuen Handgriffe zurück, abgelöste Später gelten
+        wieder, „Ich warte auf Antwort“ fällt weg, wenn er es gesetzt hat. Hat der Betreiber inzwischen selbst etwas zurückgenommen, geht
+        das nicht mehr; die umgebende Änderung nimmt dann alles zurück."""
+        try:
+            for nummer in u.get("handgriffe", []):
+                self.handgriff_zuruecknehmen(nummer, wer)
+        except Fehler as fehler:
+            raise Fehler("hinweis_geaendert") from fehler
+        self.db.executemany("UPDATE handgriffe SET zurueck = NULL WHERE id = ?", [(h,) for h in u.get("abgeloest", [])])
+        if u.get("wartend"):
+            self.unterhaltung_wartend(u["unterhaltung"], False, wer)
+
     def _hinweis_zu(self, person_id: int, spalte: str = "person_id") -> dict | None:
         """Der jüngste Hinweis zu einer Person (oder mit `spalte` firma_id zu einer Firma, #680), wie ihn die Seite zeigt."""
         if not self._hinweise:
