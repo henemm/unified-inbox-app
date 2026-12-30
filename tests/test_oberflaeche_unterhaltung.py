@@ -275,7 +275,11 @@ async def test_ich_warte_auf_antwort(dienst, monat, browser):  # #87 AC-7
             await frisch(s, andere["id"])
             assert await (await im_menue(s, t("web.unterhaltung.warten"), False)).count() == 0
             assert await (await im_menue(s, t("web.unterhaltung.nicht_mehr_warten"), False)).count() == 0
-        assert await (await im_menue(s, t("web.unterhaltung.abhaken"), False)).count() == 0  # Gruppe
+        # Gruppe (docs/design.md, #715): Erledigt und Später stehen offen wie an jedem Eintrag; nur das Abhaken mit
+        # „keine Antwort nötig“ (#87) bleibt den direkten Unterhaltungen vorbehalten.
+        for art in ("erledigt", "spaeter"):
+            assert await s.locator(f'.detail .handgriffe button[data-art="{art}"]').is_visible()
+        assert await (await im_menue(s, t("web.unterhaltung.abhaken"), False)).count() == 0
 
 
 @pytest.mark.parametrize("browser", BROWSER)
