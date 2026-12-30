@@ -2853,6 +2853,112 @@ class Speicher:
         if u.get("wartend"):
             self.unterhaltung_wartend(u["unterhaltung"], False, wer)
 
+    def vorgang_hinweis_geben(self, vorgang_id: int, text, wer: str = "ich") -> dict:
+        """Wie `hinweis_geben`, zu einem Vorgang (#681), den Claude sehen darf: Der Betreiber sagt Claude, was am Vorgang zu ändern ist; ein
+        noch offener früherer Hinweis ohne Antwort und ohne Vorschlag fällt weg."""
+        self._nur_ich(wer)
+        text = regeln.text_lesen(text, EINORDNUNG_TEXT, "eingabe", pflicht=True)
+        if not self._vorgang_hinweise:
+            raise Fehler("eingabe")
+        with self._schreiben() as db:
+            nummer = self.vorgang(vorgang_id, fuer_claude=True)["id"]
+            db.execute("DELETE FROM person_hinweise WHERE vorgang_id = ? AND stand = 'offen' AND geaendert = '[]' AND antwort = '' AND vorschlag = '[]'", (nummer,))
+            db.execute("UPDATE person_hinweise SET stand = 'erledigt' WHERE vorgang_id = ? AND stand = 'offen'", (nummer,))
+            db.execute("INSERT INTO person_hinweise (vorgang_id, text, am) VALUES (?, ?, ?)", (nummer, text, _jetzt()))
+        return self._hinweis_zu(nummer, "vorgang_id")
+
+    # Je Art eines Vorschlags am Vorgang (#681): Pflichtangaben und weitere erlaubte. Zusammenlegen fehlt, es lässt sich nicht zurücknehmen.
+    _VORGANG_HINWEIS_ARTEN = {"zustand": ({"zustand"}, {"bis"}), "stand": ({"text"}, {"belege"}), "name": ({"name"}, set())}
+
+    def vorgang_hinweis_vorschlagen(self, hinweis_id, art: str, **angaben) -> dict:
+        """Im Lauf zu einem offenen Hinweis an einem Vorgang (#681): Zustand (du, andere, ruht mit `bis`, erledigt), „Stand heute“ (die Akte;
+        ohne Akte nur mit Beleg) oder Name prüft der Dienst wie beim Ausführen (samt dem, was zu diesem Hinweis schon vorgeschlagen ist),
+        legt es aber nur als Vorschlag ab; erst „Übernehmen“ führt es aus. Ein neuer Vorschlag gleicher Art ersetzt den früheren an seinem Platz."""
+        pflicht, kann = self._VORGANG_HINWEIS_ARTEN.get(art, (None, None))
+        if pflicht is None or not pflicht <= set(angaben) <= pflicht | kann or not self._vorgang_hinweise:
+            raise Fehler("eingabe")
+        neu = {"art": art}
+        if art == "zustand":
+            if angaben["zustand"] not in (*ZUSTAENDE, "erledigt"):
+                raise Fehler("eingabe")
+            neu |= {"text": angaben["zustand"], "zustand": angaben["zustand"], "bis": angaben.get("bis")}
+        elif art == "stand":
+            neu |= {"text": regeln.text_lesen(angaben["text"], AKTE_TEXT, "eingabe", pflicht=True), "belege": _liste(angaben.get("belege", []))}
+        else:
+            neu["name"] = neu["text"] = regeln.text_lesen(angaben["name"], VORGANG_NAME, "eingabe", pflicht=True)
+        with self._schreiben() as db:
+            z = db.execute("SELECT vorgang_id, vorschlag FROM person_hinweise WHERE id = ? AND stand = 'offen' AND vorgang_id IS NOT NULL",
+                           (self._nummer(hinweis_id),)).fetchone()
+            if not z:
+                raise Fehler("eingabe")
+            v = self.vorgang(z["vorgang_id"], fuer_claude=True)["id"]
+            alt = json.loads(z["vorschlag"])
+            gleich = [i for i, x in enumerate(alt) if x["art"] == art]
+            liste = [*alt[:gleich[0]], neu, *alt[gleich[0] + 1:]] if gleich else [*alt, neu]
+            db.execute("SAVEPOINT probe")
+            try:
+                for x in liste:
+                    self._vorgang_hinweis_anwenden(v, x)
+            finally:
+                db.execute("ROLLBACK TO probe")
+                db.execute("RELEASE probe")
+            db.execute("UPDATE person_hinweise SET vorschlag = ? WHERE id = ?", (json.dumps(liste, ensure_ascii=False), hinweis_id))
+        return {"hinweis": hinweis_id, "art": art, "text": neu["text"]}
+
+    def _vorgang_hinweis_anwenden(self, v: int, x: dict) -> dict:
+        """Führt eine Handlung eines Vorschlags am Vorgang aus, über dieselben Methoden wie die Vorgangsseite (#681). Antwort: was
+        „Rückgängig“ dazu braucht."""
+        if x["art"] == "name":
+            vorher = self.vorgang(v)["name"]
+            merk = bool(self.db.execute("SELECT 1 FROM vorgang_merknamen WHERE vorgang_id = ? AND name = ?", (v, x["name"])).fetchone())
+            nachher = self.vorgang_umbenennen(v, x["name"])["name"]
+            return {"art": "name", "vorher": vorher, "nachher": nachher, "merk": merk}
+        if x["art"] == "zustand":
+            return {"art": "zustand", "wahl": self.vorgang_zustand_waehlen(v, x["zustand"], x["bis"])["wahl"]["id"]}
+        alt = self.db.execute("SELECT id FROM akten WHERE vorgang_id = ? AND stand = 'gilt'", (v,)).fetchone()
+        if alt:  # die Akte bekommt eine neue Fassung mit ihren Belegen, wie beim Ändern auf der Seite
+            self.akte_aendern("vorgang", v, x["text"])
+        else:
+            self.akte_schreiben("vorgang", v, x["text"], x["belege"])
+        neu = self.db.execute("SELECT id FROM akten WHERE vorgang_id = ? AND stand = 'gilt'", (v,)).fetchone()[0]
+        return {"art": "stand", "akte": neu, "vorher": alt and alt[0]}
+
+    def _vorgang_hinweis_uebernehmen(self, z) -> None:
+        """„Übernehmen“ für einen Hinweis zu einem Vorgang (#681): jede Handlung über die Methode der Vorgangsseite; was dabei entsteht,
+        merkt sich der Hinweis für „Rückgängig“."""
+        try:
+            v = self.vorgang(z["vorgang_id"], fuer_claude=True)["id"]
+        except Fehler as fehler:
+            raise Fehler("hinweis_nicht_fuer_claude") from fehler  # wie an der Person (#702); verwerfen geht
+        ops = [self._vorgang_hinweis_anwenden(v, x) for x in json.loads(z["vorschlag"])]
+        neu = {"einordnungen": {}, "akten": {}, "geaendert": json.loads(z["geaendert"]), "vorgang": [v, ops]}
+        self.db.execute("UPDATE person_hinweise SET entscheidung = 'uebernommen', uebernommen = ? WHERE id = ?", (json.dumps(neu), z["id"]))
+
+    def _vorgang_hinweis_zurueck(self, v: int, ops: list[dict], wer: str) -> None:
+        """Nimmt die Handlungen eines übernommenen Vorschlags am Vorgang zurück, jüngste zuerst (#681); hat sich seither etwas daran
+        geändert, `hinweis_geaendert` (über `_hinweis_handlungen_zurueck`)."""
+        db = self.db
+        for op in reversed(ops):
+            if op["art"] == "name":
+                if self.vorgang(v)["name"] != op["nachher"]:
+                    raise Fehler("hinweis_geaendert")
+                self.vorgang_umbenennen(v, op["vorher"])
+                if not op["merk"]:
+                    db.execute("DELETE FROM vorgang_merknamen WHERE vorgang_id = ? AND name = ?", (v, op["nachher"]))
+            elif op["art"] == "zustand":
+                self.vorgang_wahl_zurueck(op["wahl"])
+            else:
+                a = db.execute("SELECT * FROM akten WHERE id = ? AND stand = 'gilt'", (op["akte"],)).fetchone()
+                if not a:
+                    raise Fehler("hinweis_geaendert")
+                if op["vorher"] is None:
+                    db.execute("UPDATE akten SET stand = 'ersetzt' WHERE id = ?", (a["id"],))
+                    self._vermerken(wer, "akte", a["id"], "zurueckgenommen")
+                else:
+                    alt = db.execute("SELECT * FROM akten WHERE id = ?", (op["vorher"],)).fetchone()
+                    self._akte_neue_fassung(db, a, "vorgang_id", alt["text"], alt["wer"], [b[0] for b in db.execute(
+                        "SELECT nachricht_id FROM akte_belege WHERE akte_id = ?", (alt["id"],))], "zurueckgenommen")
+
     def _hinweis_zu(self, person_id: int, spalte: str = "person_id") -> dict | None:
         """Der jüngste Hinweis zu einer Person (oder mit `spalte` firma_id zu einer Firma, #680), wie ihn die Seite zeigt."""
         if not self._hinweise:
@@ -2865,13 +2971,13 @@ class Speicher:
 
     @staticmethod
     def _vorschlag_zeigen_hinweis(vorschlag: str) -> list[dict]:
-        """Was die Seite vom Vorschlag zeigt: je Stelle Art und Text (#678)."""
-        return [{"art": v["art"], "text": v["text"]} for v in json.loads(vorschlag)]
+        """Was die Seite vom Vorschlag zeigt: je Stelle Art und Text (#678), beim Zustand am Vorgang auch `bis` (#681)."""
+        return [{"art": v["art"], "text": v["text"], **({"bis": v["bis"]} if v["art"] == "zustand" and v.get("bis") else {})} for v in json.loads(vorschlag)]
 
     def _hinweis_verlauf(self, person_id: int, spalte: str = "person_id") -> list[dict]:
         """Die letzten HINWEIS_VERLAUF Hinweise zu einer Person (oder mit `spalte` firma_id zu einer Firma, #680) samt Claudes Antwort,
         neueste zuerst (#678), wie die Seite sie zeigt."""
-        if not self._hinweis_antwort or (spalte == "firma_id" and not self._firma_hinweise) or (spalte == "unterhaltung_id" and not self._vorgang_hinweise):
+        if not self._hinweis_antwort or (spalte == "firma_id" and not self._firma_hinweise) or (spalte in ("unterhaltung_id", "vorgang_id") and not self._vorgang_hinweise):
             return []
         return [{**dict(z), "rueckfrage": bool(z["rueckfrage"]), "geaendert": json.loads(z["geaendert"]),
                  "vorschlag": self._vorschlag_zeigen_hinweis(z["vorschlag"])} for z in self.db.execute(
@@ -2997,8 +3103,10 @@ class Speicher:
         self._nur_ich(wer)
         with self._schreiben() as db:
             z = self._hinweis_entscheidbar(db, hinweis_id, "")
-            if z["person_id"] is None:
-                (self._unterhaltung_hinweis_uebernehmen if self._hinweis_ort(z)[0] == "unterhaltung_id" else self._firma_hinweis_uebernehmen)(z)
+            spalte = self._hinweis_ort(z)[0]
+            if spalte != "person_id":
+                {"firma_id": self._firma_hinweis_uebernehmen, "unterhaltung_id": self._unterhaltung_hinweis_uebernehmen,
+                 "vorgang_id": self._vorgang_hinweis_uebernehmen}[spalte](z)
                 return self._hinweis_fuer(z)
             if db.execute("SELECT nicht_fuer_claude FROM personen WHERE id = ?", (z["person_id"],)).fetchone()[0]:
                 raise Fehler("hinweis_nicht_fuer_claude")  # #702: nach „Nicht für Claude“ gilt der Vorschlag nicht mehr; verwerfen geht
@@ -3086,6 +3194,8 @@ class Speicher:
                 self._zuruecknehmen(nummer, wer)
             for nummer in u.get("firma", []):
                 self.firma_zuruecknehmen(nummer, wer)
+            if "vorgang" in u:
+                self._vorgang_hinweis_zurueck(*u["vorgang"], wer)
         except Fehler as fehler:
             raise Fehler("hinweis_geaendert") from fehler
         for a, b, zeilen in u.get("paare", []):  # das Paar „Dieselbe Person?“ wie vorher, nicht „getrennt“
@@ -3128,8 +3238,13 @@ class Speicher:
     def _hinweis_faellig_orte(self) -> list[tuple[str, str, str]]:
         """Je Stelle außer der Person, an der ein Hinweis hängen kann: (Spalte, Schlüssel in `hinweise_faellig`, Bedingung an h, die
         Claude den Hinweis bearbeiten lässt). Vorgang (#681) und Unterhaltung (#682) tragen sich hier ein."""
-        return ([("firma_id", "firma", "")] if self._firma_hinweise else []) + (
-            [("unterhaltung_id", "unterhaltung", _HINWEIS_UNTERHALTUNG_FUER_CLAUDE)] if self._vorgang_hinweise else [])
+        orte = [("firma_id", "firma", "")] if self._firma_hinweise else []
+        if self._vorgang_hinweise:
+            orte.append(("unterhaltung_id", "unterhaltung", _HINWEIS_UNTERHALTUNG_FUER_CLAUDE))
+        if self._vorgang_hinweise:  # nur an einem Vorgang, den Claude sehen darf (#681)
+            orte.append(("vorgang_id", "vorgang", " AND EXISTS (SELECT 1 FROM vorgaenge v WHERE v.id = h.vorgang_id AND v.aufgegangen_in IS NULL"
+                         + self._VORGANG_SICHTBAR + ")"))
+        return orte
 
     def hinweis_vormerken(self, hinweis_id: int, jetzt: str) -> bool:
         """Vor dem Lauf: Auch ein Absturz wiederholt ihn nicht sofort. False, wenn ihn inzwischen ein anderer Lauf übernommen hat
@@ -3763,6 +3878,8 @@ class Speicher:
             merknamen = [m[0] for m in db.execute("SELECT name FROM vorgang_merknamen WHERE vorgang_id = ?", (q["id"],))]
             self._merken(z["id"], [z["name"], q["name"], *merknamen], name)
             self._vorgang_vorschlaege_umhaengen(*ids)
+            if self._vorgang_hinweise:  # der Claude-Verlauf geht mit (#681)
+                db.execute("UPDATE person_hinweise SET vorgang_id = ? WHERE vorgang_id = ?", ids)
             db.execute("UPDATE vorgaenge SET aufgegangen_in = ? WHERE id = ?", ids)
             self._vermerken("ich", "vorgang", z["id"], "zusammengelegt", quelle=q["id"], name=q["name"], belege=q["belege"],
                             extrakte=extrakte, akten=akten, vorher=z["name"])
@@ -4786,7 +4903,7 @@ class Speicher:
                 "chat": self.vorgang_chat(v["id"], anzahl=CHAT_ERSTE),
                 "beteiligte": sorted(beteiligte.values(), key=lambda p: p["name"].casefold()),
                 "unterlagen": self._vorgang_unterlagen(nachrichten), "termine": self._vorgang_termine(nachrichten),
-                "entwurf": self._vorgang_entwurf(nachrichten)}
+                "entwurf": self._vorgang_entwurf(nachrichten), "claude_verlauf": self._hinweis_verlauf(v["id"], "vorgang_id")}
 
     def _vorgang_entwurf(self, nachrichten: list[int]) -> dict | None:
         """Der neueste offene Entwurf zu einer Nachricht des Vorgangs (#420, für „Entwurf ansehen“): {id, unterhaltung, nachricht} oder nichts."""

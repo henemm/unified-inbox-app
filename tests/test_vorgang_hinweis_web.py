@@ -15,7 +15,7 @@ async def test_eine_frage_im_feld_bekommt_die_antwort_mit_anklickbarem_beleg(die
     assert antwort.status == 200, await antwort.text()
     daten = (await antwort.json())["frage"]
     assert daten["belege"] == [n["bauleitung"]] and "Bauleitung" in daten["antwort"]
-    assert str(n["bauleitung"]) in daten["verweise"]  # je Beleg die Unterhaltung, damit die Seite ihn verlinkt
+    assert [x["nachricht"] for x in daten["verweise"]] == [n["bauleitung"]]  # je Beleg die Unterhaltung, damit die Seite ihn verlinkt
     assert s.vorgang_seite(v)["claude_verlauf"] == []  # eine Frage wird kein Hinweis
 
 

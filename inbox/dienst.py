@@ -1336,7 +1336,12 @@ async def vorgang_frage(anfrage: web.Request) -> web.Response:
     """Frag Claude zu diesem Vorgang (#425): auf Tipp ein kurzer Lauf, nur dieser Vorgang. Die Antwort kommt nur mit Belegen; sonst lehnt der
     Dienst ab (`frage_ohne_beleg`). Was „Nicht für Claude“ ist, bleibt draußen (`frage_gesperrt`, ohne dass Claude startet)."""
     daten = await _koerper(anfrage, {"frage"})
-    if not isinstance(daten.get("frage"), str) or not (text := " ".join(daten["frage"].split())) or len(text) > frage.FRAGE_ZEICHEN:
+    return _antwort(await _vorgang_frage_beantworten(anfrage, daten.get("frage")))
+
+
+async def _vorgang_frage_beantworten(anfrage: web.Request, eingabe) -> dict:
+    """Der Lauf einer Frage zum Vorgang (#425), für „Frag Claude“ und das eine Feld an Claude (#681): {antwort, belege, verweise}."""
+    if not isinstance(eingabe, str) or not (text := " ".join(eingabe.split())) or len(text) > frage.FRAGE_ZEICHEN:
         raise Fehler("frage_leer")
     speicher, nummer = anfrage.app[SPEICHER], _nummer(anfrage)
     speicher.vorgang(nummer)  # unbekannt für den Betreiber: 404
@@ -1350,7 +1355,23 @@ async def vorgang_frage(anfrage: web.Request) -> web.Response:
     host = f"[{host}]" if ":" in host and host not in ('::',) else host
     adresse = f"http://{host if host not in ('', '0.0.0.0', '::') else '127.0.0.1'}:{anfrage.transport.get_extra_info('sockname')[1]}{frage.PFAD}"
     ergebnis = await asyncio.to_thread(anfrage.app[FRAGE], nummer, text, adresse)
-    return _antwort({**ergebnis, "verweise": speicher.beleg_verweise(ergebnis["belege"])})  # je Beleg die Unterhaltung, damit die Seite ihn verlinkt
+    return {**ergebnis, "verweise": speicher.beleg_verweise(ergebnis["belege"])}  # je Beleg die Unterhaltung, damit die Seite ihn verlinkt
+
+
+async def vorgang_hinweis(anfrage: web.Request) -> web.Response:
+    """Das eine Feld an Claude auf der Vorgangsseite (#681): eine Frage (feste Regel `regeln.ist_frage`) beantwortet der Frage-Lauf mit
+    Belegen ({"frage": …}), alles andere wird ein Hinweis an Claude ({"hinweis": …}). Nur hier, nie über den Konnektor."""
+    daten = await _koerper(anfrage, {"text"})
+    if not isinstance(daten.get("text"), str):
+        raise Fehler("eingabe")
+    if regeln.ist_frage(daten["text"]):
+        return _antwort({"frage": await _vorgang_frage_beantworten(anfrage, daten["text"])})
+    hinweis = anfrage.app[SPEICHER].vorgang_hinweis_geben(_nummer(anfrage), daten["text"])
+    try:
+        eingangslauf.anstossen(anfrage.app[EINSTELLUNGEN])  # Claude legt gleich los (#678)
+    except OSError:
+        pass  # nur eine Beschleunigung: der nächste Durchgang nimmt den Hinweis ohnehin mit
+    return _antwort({"hinweis": hinweis})
 
 
 async def _nichts(anfrage: web.Request) -> web.Response:
@@ -1693,7 +1714,7 @@ def app_bauen(einstellungen: Einstellungen, speicher: Speicher | None = None, ve
                           ("/api/stil/aendern", stil_aendern), ("/api/stil/zuruecksetzen", stil_zuruecksetzen),
                           ("/api/personen/{id}/stil/aendern", stil_aendern), ("/api/personen/{id}/stil/zuruecksetzen", stil_zuruecksetzen),
                           ("/api/unterhaltungen/{id}/wartend", unterhaltung_wartend), ("/api/vorgaenge/{id}/geoeffnet", vorgang_geoeffnet), ("/api/unterhaltungen/{id}/geoeffnet", unterhaltung_geoeffnet), ("/api/vorgaenge/{id}/akte/aendern", person_akte_aendern), ("/api/vorgaenge/{id}/akte/zurueck", person_akte_zurueck), ("/api/vorgaenge/{id}/akte/zurueck/aufheben", person_akte_zurueck_aufheben), ("/api/vorgaenge/{id}/akte/vorschlaege/{vorschlag}/uebernehmen", akte_vorschlag_entscheiden), ("/api/vorgaenge/{id}/akte/vorschlaege/{vorschlag}/verwerfen", akte_vorschlag_entscheiden), ("/api/vorgaenge/{id}/punkte/{punkt}/aendern", vorgang_punkt_aendern), ("/api/vorgaenge/{id}/punkte/{punkt}/zurueck", vorgang_punkt_zurueck), ("/api/vorgaenge/{id}/umbenennen", vorgang_umbenennen),
-                          ("/api/vorgaenge/{id}/zusammenlegen", vorgang_zusammenlegen), ("/api/vorgaenge/{id}/zustand", vorgang_zustand), ("/api/vorgaenge/{id}/warten", vorgang_warten), ("/api/vorgaenge/{id}/frage", vorgang_frage), ("/api/vorgaenge/{id}/erledigt", vorgang_erledigt_antwort), ("/api/vorgaenge/{id}/nachrichten/{nachricht}/zurueck", vorgang_zuordnung_zurueck), ("/api/vorgaenge/{id}/nachrichten/{nachricht}/ab-hier", vorgang_ab_hier), ("/api/vorgaenge/herausnahmen/{id}/zurueck", vorgang_herausnahme_zurueck), ("/api/vorgaenge/wahlen/{id}/zurueck", vorgang_wahl_zurueck), ("/api/vorgaenge/vorschlaege/{id}/getrennt", vorgang_getrennt_lassen),
+                          ("/api/vorgaenge/{id}/zusammenlegen", vorgang_zusammenlegen), ("/api/vorgaenge/{id}/zustand", vorgang_zustand), ("/api/vorgaenge/{id}/warten", vorgang_warten), ("/api/vorgaenge/{id}/frage", vorgang_frage), ("/api/vorgaenge/{id}/hinweis", vorgang_hinweis), ("/api/vorgaenge/{id}/erledigt", vorgang_erledigt_antwort), ("/api/vorgaenge/{id}/nachrichten/{nachricht}/zurueck", vorgang_zuordnung_zurueck), ("/api/vorgaenge/{id}/nachrichten/{nachricht}/ab-hier", vorgang_ab_hier), ("/api/vorgaenge/herausnahmen/{id}/zurueck", vorgang_herausnahme_zurueck), ("/api/vorgaenge/wahlen/{id}/zurueck", vorgang_wahl_zurueck), ("/api/vorgaenge/vorschlaege/{id}/getrennt", vorgang_getrennt_lassen),
                           ("/api/unterhaltungen/{id}/erledigt", unterhaltung_erledigt),
                           ("/api/absender/persoenlich", absender_persoenlich), ("/api/gruppen/{id}/waehlen", gruppe_waehlen), ("/api/konten/{id}/aendern", konto_aendern), ("/api/zugaenge/{id}/widerrufen", zugang_widerrufen),
                           ("/api/meldungen/{id}/quittieren", meldung_quittieren), ("/api/unterhaltungen/{id}/handgriff", handgriff),

@@ -18,7 +18,7 @@ def stand(speicher, v):
     """Alles, was ein Vorschlag am Vorgang ändern kann."""
     s = speicher.vorgang_seite(v)
     akte = s["akte"]
-    return s["name"], s["zustand"], akte and akte["text"]
+    return s["name"], s["zustand"] and s["zustand"]["zustand"], akte and akte["text"]
 
 
 def verlauf(speicher, v):

@@ -1031,3 +1031,15 @@ def gebucht_von(titel: str, namen) -> bool:
     treffer = _BUCHUNGSTITEL.search(titel or "")
     klammer = treffer.group(1).casefold() if treffer else ""
     return any(len(n.strip()) >= 3 and re.search(r"(?<!\w)" + re.escape(n.strip().casefold()) + r"(?!\w)", klammer) for n in namen if n)
+
+
+# Ein Feld für Frage und Hinweis an Claude (#681): eine Frage endet auf „?“ oder beginnt mit einem Fragewort, eine Bitte ist keine Frage.
+_FRAGEWORT = re.compile(r"^(was|wer|wie|wann|wo|warum|weshalb|wieso|welche\w*|woher|wohin|wozu|womit|wofür|worum|gibt es"
+                        r"|what|who|how|when|where|why|which)\b", re.IGNORECASE)
+_BITTE = re.compile(r"\b(bitte|please)\b|^(kannst|könntest|würdest|magst|kann|could|can|would|will) (du|sie|you)\b", re.IGNORECASE)
+
+
+def ist_frage(text: str) -> bool:
+    """Ob der Betreiber im Feld an Claude eine Frage stellt (Antwort mit Belegen, #425) und keinen Hinweis gibt."""
+    t = (text or "").strip()
+    return bool(t) and not _BITTE.search(t) and (t.endswith("?") or bool(_FRAGEWORT.match(t)))
