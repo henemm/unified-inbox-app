@@ -54,7 +54,7 @@ bestand_aufraeumen() {
     for eintrag in "$ORDNER"/sicherung/bestand/bis-*.sqlite; do
         tag=${eintrag##*/bis-} tag=${tag%.sqlite}
         [[ "$tag" =~ ^[0-9]{8}$ ]] || continue
-        [[ ! "$tag" < "${heute:0:8}" ]] || rm -f -- "$eintrag"
+        [[ ! "$tag" < "${heute:0:8}" ]] || rm -f -- "$eintrag" || warnung "Abgelaufene Sicherung ließ sich nicht löschen: $eintrag"
     done
 }
 

@@ -33,12 +33,11 @@ _BETREIBER = (
     "SELECT 1 FROM belege b JOIN einordnungen e ON e.id = b.einordnung_id JOIN nachrichten n ON n.id = b.nachricht_id"
     " WHERE n.unterhaltung_id = :u AND e.wer = 'ich'",
     "SELECT 1 FROM herkunft h JOIN nachrichten n ON n.id = h.nachricht_id WHERE n.unterhaltung_id = :u AND h.wer = 'ich'",
-    "SELECT 1 FROM vorgang_zuordnungen z JOIN nachrichten n ON n.id = z.nachricht_id WHERE n.unterhaltung_id = :u AND z.wer = 'ich'",
-    "SELECT 1 FROM vorgang_belege b JOIN vorgaenge v ON v.id = b.vorgang_id JOIN nachrichten n ON n.id = b.nachricht_id"
-    " WHERE n.unterhaltung_id = :u AND v.wer = 'ich'",
-    "SELECT 1 FROM akte_belege b JOIN akten a ON a.id = b.akte_id JOIN nachrichten n ON n.id = b.nachricht_id"
-    " WHERE n.unterhaltung_id = :u AND a.wer = 'ich' AND a.stand = 'gilt'",
 )
+# Woraus ein Vorgang oder eine Akte besteht: Ohne den Beleg verschwände dort auch, was der Betreiber daran geschrieben hat.
+_WISSEN = tuple(f"SELECT 1 FROM {tabelle} b JOIN nachrichten n ON n.id = b.nachricht_id WHERE n.unterhaltung_id = :u" for tabelle in (
+    "vorgang_belege", "vorgang_zuordnungen", "vorgang_zuordnung_belege", "vorgang_punkt_belege", "vorgang_zustand_belege",
+    "vorgang_erledigt_frage_belege", "vorgang_vorschlag_belege", "akte_belege", "akte_vorschlag_belege"))
 # Ein Kontakt, den der Betreiber gepflegt hat, ohne ihn zu bestätigen (Name, Notiz, Merkmal, Ausnahme …).
 _GEPFLEGT = (
     "SELECT 1 FROM beteiligte b JOIN kennungen k ON k.id = b.kennung_id JOIN personen p ON p.id = k.person_id"
@@ -62,16 +61,13 @@ def _rohnachrichten(speicher: Speicher, u: sqlite3.Row, eigene: list[str]) -> li
 
     beteiligte = [angabe(z) for z in db.execute("SELECT k.* FROM beteiligte b JOIN kennungen k ON k.id = b.kennung_id"
                                                 " WHERE b.unterhaltung_id = ?", (u["id"],))]
-    ergebnis, erste = [], None
+    ergebnis = []
     for n in db.execute("SELECT * FROM nachrichten WHERE unterhaltung_id = ? ORDER BY zeit, id", (u["id"],)).fetchall():
         von = db.execute("SELECT * FROM kennungen WHERE id = ?", (n["absender_id"],)).fetchone()
         an = [angabe(z) | {"rolle": z["rolle"]} for z in db.execute(
             "SELECT k.*, e.rolle FROM empfaenger e JOIN kennungen k ON k.id = e.kennung_id WHERE e.nachricht_id = ?", (n["id"],))]
         art, adressen = u["art"], sorted(z["wert"] for z in an)
-        gleich = erste == (n["absender_id"], adressen)
-        if erste is None:
-            erste = (n["absender_id"], adressen)
-        elif u["kanal"] == "mail" and not (art == "rundschreiben" and gleich):
+        if ergebnis and u["kanal"] == "mail":
             art = "automatisch" if n["automatisch"] else regeln.mail_einstufen({}, von["wert"] if von else "", True, adressen, eigene, n["betreff"])
         roh = {"kennung": n["quelle_kennung"], "zeit": n["zeit"], "richtung": n["richtung"], "betreff": n["betreff"], "text": n["text"],
                "an": an, "automatisch": bool(n["automatisch"]), "unterhaltung": {"art": art, "beteiligte": beteiligte}}
@@ -125,6 +121,8 @@ def _haelt(speicher: Speicher, u: sqlite3.Row) -> str:
         return "verweis_unbekannt"
     if any(db.execute(sql, werte).fetchone() for sql in _BETREIBER):
         return "vom_betreiber"
+    if any(db.execute(sql, werte).fetchone() for sql in _WISSEN):
+        return "vorgang_oder_akte"
     return "gepflegter_kontakt" if db.execute(_GEPFLEGT, werte).fetchone() else ""
 
 
@@ -232,8 +230,8 @@ def _unterhaltung_zurueck(speicher: Speicher, alt: sqlite3.Connection, nummer: i
 
 def zurueckholen(speicher: Speicher, sicherung: str, nur: list[int] | None = None) -> dict:
     """Holt aus der Sicherung wieder, was `entfernen` gelöscht hat (nach den Vermerken im Verlauf; `nur`: allein diese Nummern), ohne
-    das seither Dazugekommene anzufassen. Alles oder nichts, ein zweiter Lauf ändert nichts. Nicht zurück kommen Verknüpfungen mit
-    Akten, Vorgängen, Terminen und dem Überblick; sie stehen in der Sicherung. Antwort: {unterhaltungen, nachrichten}."""
+    das seither Dazugekommene anzufassen. Alles oder nichts, ein zweiter Lauf ändert nichts. Nicht zurück kommen Claudes
+    Einordnungen und Verknüpfungen mit Terminen und dem Überblick; sie stehen in der Sicherung. Antwort: {unterhaltungen, nachrichten}."""
     try:
         alt = sqlite3.connect(Path(sicherung).resolve().as_uri() + "?mode=ro&immutable=1", uri=True)
         alt.row_factory = sqlite3.Row
@@ -243,7 +241,12 @@ def zurueckholen(speicher: Speicher, sicherung: str, nur: list[int] | None = Non
                 " HAVING MAX(CASE art WHEN ?1 THEN id END) > coalesce(MAX(CASE art WHEN ?2 THEN id END), 0)", (ENTFERNT, ZURUECK))]
             if nur is not None and not set(nur) <= set(fehlt):
                 raise Fehler("unbekannt")
-            geholt = [_unterhaltung_zurueck(speicher, alt, nummer) for nummer in (fehlt if nur is None else nur)]
+            # Nach einem zweiten `entfernen` steht nicht jede Nummer in jeder Sicherung; kennt sie gar keine, ist es die falsche.
+            da = {z[0] for z in alt.execute("SELECT id FROM unterhaltungen")}
+            holen = [nummer for nummer in fehlt if nummer in da] if nur is None else list(dict.fromkeys(nur))
+            if fehlt and not holen:
+                raise Fehler("eingabe")
+            geholt = [_unterhaltung_zurueck(speicher, alt, nummer) for nummer in holen]
     except (sqlite3.DatabaseError, IndexError):  # keine Datenbank, eine andere oder eine, in der die Unterhaltung fehlt
         raise Fehler("eingabe") from None
     return {"unterhaltungen": len(geholt), "nachrichten": sum(geholt)}

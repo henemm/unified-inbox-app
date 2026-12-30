@@ -193,6 +193,92 @@ def test_hoechste_nummer_bleibt_damit_nummern_nicht_neu_vergeben_werden(post):
     assert bestand.entfernen(s)["gehalten"] == {"hoechste_nummer": 1} and nummern(s) == {hoechste} and weg != hoechste
 
 
+VORGANG = "INSERT INTO vorgaenge (id, name, wer, erstellt) VALUES (1, 'Reise', 'claude', '2026-12-29')"
+TERMIN = ("INSERT INTO termine (id, konto_id, quelle_kennung, folge, titel, beginn, ende, aufgenommen, geaendert)"
+          " SELECT 1, MIN(id), 't1', '', 'Fest', '2026-12-30', '2026-12-30', '', '' FROM konten")
+EINORDNUNG = "INSERT INTO einordnungen (id, art, unterhaltung_id, wer, am) VALUES (1, 'notiz', "
+
+
+@pytest.mark.parametrize("name, befehle", [
+    ("vom_betreiber", ["INSERT INTO wartend VALUES (:u, :n, '', 'ich')"]),
+    ("vom_betreiber", ["INSERT INTO person_hinweise (unterhaltung_id, text, am) VALUES (:u, 'Bitte merken', '')"]),
+    ("vom_betreiber", [EINORDNUNG + ":u, 'ich', '')"]),
+    ("vom_betreiber", [EINORDNUNG + "NULL, 'ich', '')", "INSERT INTO belege VALUES (1, :n)"]),
+    ("vom_betreiber", ["INSERT INTO handgriffe (zeit, art, unterhaltung_id) VALUES ('', 'original_antworten', :u)"]),
+    ("vom_betreiber", ["INSERT INTO ausgang (einmal_schluessel, zeit, konto, an_adresse, herkunft, geaendert, geraet, pruefwert, unterhaltung)"
+                       " VALUES ('a', '', '', '', 'betreiber', 0, '', '', :u)"]),
+    ("vom_betreiber", ["INSERT INTO entwuerfe (unterhaltung_id, nachricht_id, herkunft, text, zeit) VALUES (:u, :n, 'betreiber', 'Hallo', '')"]),
+    ("vom_betreiber", ["INSERT INTO entwuerfe (unterhaltung_id, nachricht_id, herkunft, text, zeit, geaendert) VALUES (:u, :n, 'claude', 'Hallo', '', 1)"]),
+    ("vom_betreiber", [VORGANG, "INSERT INTO vorgang_herausnahmen (vorgang_id, nachricht_id, unterhaltung_id, ab_zeit, art, vorher, wer, am)"
+                       " VALUES (1, :n, :u, '', 'eine', '', 'ich', '')"]),
+    ("vom_betreiber", [TERMIN, "INSERT INTO herkunft (termin_id, nachricht_id, stufe, wer, am) VALUES (1, :n, 'sicher', 'ich', '')"]),
+    ("vorgang_oder_akte", [VORGANG, "INSERT INTO vorgang_belege VALUES (1, :n)"]),
+    ("vorgang_oder_akte", [VORGANG, "INSERT INTO vorgang_zuordnungen (vorgang_id, nachricht_id, wer, am) VALUES (1, :n, 'claude', '')"]),
+    ("vorgang_oder_akte", [VORGANG, "INSERT INTO vorgang_zustaende (vorgang_id, zustand, seit, wer, am) VALUES (1, 'ruht', '', 'ich', '')",
+                           "INSERT INTO vorgang_zustand_belege VALUES (1, :n)"]),
+    ("vorgang_oder_akte", [VORGANG, "INSERT INTO akten (id, art, vorgang_id, fassung, text, wer, am) VALUES (1, 'vorgang', 1, 1, 'Text', 'ich', '')",
+                           "INSERT INTO akte_belege (akte_id, nachricht_id) VALUES (1, :n)"]),
+])
+def test_was_am_bestand_haengt_haelt_ihn(post, name, befehle):
+    s, konto = post
+    u = frueher(s, konto, mail(1, **RUND))
+    letzte(s, konto)
+    n = s.db.execute("SELECT id FROM nachrichten WHERE unterhaltung_id = ?", (u,)).fetchone()[0]
+    assert dict(bestand.pruefen(s)["entfernen"]) == {u: "rundschreiben"}
+    for sql in befehle:
+        s.db.execute(sql, {"u": u, "n": n})
+    assert grund(s, u) == name
+
+
+def test_punkt_des_betreibers_am_vorgang_bleibt_sichtbar(post):
+    s, konto = post
+    for nr in (1, 2):
+        frueher(s, konto, mail(nr, **{**AUTO, "von": f"noreply@bahnhof{nr}.example"}))
+    n, m = [z[0] for z in s.db.execute("SELECT id FROM nachrichten ORDER BY id")]
+    letzte(s, konto)
+    v = s.vorgang_anlegen("Reise", [n, m])["id"]
+    s.punkt_schreiben(v, "offen", "Ticket prüfen", [n])
+    reihe, fassung = s.db.execute("SELECT reihe, fassung FROM vorgang_punkte").fetchone()
+    s.punkt_aendern(v, reihe, "Ida braucht auch ein Ticket", fassung)
+    bestand.entfernen(s)
+    assert [p["text"] for p in s._punkte_seite(v)] == ["Ida braucht auch ein Ticket"]
+
+
+@pytest.mark.parametrize("erste", [RUND, AUTO])
+def test_persoenliche_mail_vom_selben_absender_im_faden_haelt_ihn(post, erste):
+    s, konto = post
+    u = frueher(s, konto, mail(1, **{**erste, "von": "kim@atelier-beispiel.example"}, liste=erste is RUND))
+    zweite = mail(2, von="kim@atelier-beispiel.example", betreff="Re: Dein Bild", text="Dein Bild liegt noch bei mir, wann holst du es ab?",
+                  verweise=["<m1@beispiel.example>"])
+    assert s.rohnachricht_aufnehmen(konto, zweite)["unterhaltung"] == u  # der Eingang nimmt sie heute auf
+    letzte(s, konto)
+    assert grund(s, u) == "nicht_jede_nachricht"
+
+
+def test_rundmail_an_verborgene_empfaenger_von_bekanntem_kontakt_bleibt(post):
+    s, konto = post
+    frueher(s, konto, mail(1, von=IDA, betreff="Hallo", text="Bis bald!"))  # Der Dienst legt den Kontakt selbst an
+    verborgen = frueher(s, konto, mail(2, von=IDA, betreff="Einladung", text="Ihr Lieben, wir feiern!", art="rundschreiben", an=[]))
+    offen = frueher(s, konto, mail(3, von=IDA, betreff="Vereinspost", text="An alle", art="rundschreiben"))
+    letzte(s, konto)
+    assert dict(bestand.pruefen(s)["entfernen"]) == {offen: "rundschreiben"}
+    assert bestand.pruefen(s)["gehalten"] == {"schutz_des_eingangs": 1} and verborgen in nummern(s)
+
+
+def test_bewertung_ohne_verbliebenen_beleg_geht_mit_eine_andere_bleibt(post):
+    s, konto = post
+    weg = frueher(s, konto, mail(1, **RUND))
+    bleibt = frueher(s, konto, mail(2, von=IDA, betreff="Fest", text="Kommst du?"))
+    auch = letzte(s, konto)
+    n = s.db.execute("SELECT id FROM nachrichten WHERE unterhaltung_id = ?", (weg,)).fetchone()[0]
+    for nummer, u in ((1, bleibt), (2, auch)):  # die zweite hatte schon vorher keinen Beleg und bleibt darum unberührt
+        s.db.execute("INSERT INTO bewertungen (id, unterhaltung_id, kurzfassung, einschaetzung, wichtig, grund, bis_nachricht, wer, am)"
+                     " VALUES (?, ?, 'x', 'zur_kenntnis', 0, 'x', ?, 'claude', '')", (nummer, u, n))
+    s.db.execute("INSERT INTO bewertung_belege (bewertung_id, nachricht_id) VALUES (1, ?)", (n,))
+    bestand.entfernen(s)
+    assert [z[0] for z in s.db.execute("SELECT id FROM bewertungen")] == [2]
+
+
 # ---- Abhängiges und Zurückholen --------------------------------------------------------------------------------------
 
 @pytest.fixture
@@ -268,6 +354,19 @@ def test_zurueckholen_mit_falscher_datei_aendert_nichts(datei, tmp_path):
     with pytest.raises(Fehler):
         bestand.zurueckholen(s, sicherung, [weg, 999])
     assert inhalt(s) == vorher
+
+
+def test_nach_zwei_laeufen_holt_jede_sicherung_das_ihre(datei, tmp_path):
+    s, konto, weg, zweite, bleibt, erste_sicherung = datei
+    sichern(s, erste_sicherung)
+    bestand.entfernen(s)
+    dritte = frueher(s, konto, mail(57, **{**RUND, "von": "post@markt.example"}))
+    frueher(s, konto, mail(58, von=IDA, betreff="Fest", text="Kommst du?"))
+    zweite_sicherung = str(tmp_path / "zweite.sqlite")
+    sichern(s, zweite_sicherung)
+    assert dict(bestand.entfernen(s)["entfernen"]) == {dritte: "rundschreiben"}
+    assert bestand.zurueckholen(s, erste_sicherung)["unterhaltungen"] == 2 and dritte not in nummern(s)
+    assert bestand.zurueckholen(s, zweite_sicherung)["unterhaltungen"] == 1 and {weg, zweite, dritte} <= nummern(s)
 
 
 def test_scheitert_etwas_bleibt_alles(datei, monkeypatch):
