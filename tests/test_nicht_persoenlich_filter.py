@@ -154,3 +154,47 @@ def test_weiterleitung_an_dialogpartner_wird_nicht_gefiltert(welt):
     mail(s, k["mail"], ANNA, faden="dialog", ausgehend=True)
     assert "regel" not in s.handgriff("nicht_persoenlich", weiterleiten(s, k["mail"], an=ANNA))
     assert kommt_an(s, k["mail"], ANNA, ausgehend=True)
+
+
+# ---- Nichts geht verloren (Gegenprüfung) -----------------------------------------------------------------------------
+
+def test_neue_mail_ohne_weiterleitung_und_antwort_darauf_bleiben(welt):
+    s, k = welt
+    u = mail(s, k["mail"], JONAS, ausgehend=True, betreff="Kurze Frage")
+    assert "regel" not in s.handgriff("nicht_persoenlich", u)
+
+
+def test_nach_weiterleitungsfilter_kommt_neue_eigene_mail_und_die_antwort_an(welt):
+    s, k = welt
+    s.handgriff("nicht_persoenlich", weiterleiten(s, k["mail"], an=JONAS))
+    assert kommt_an(s, k["mail"], JONAS, faden="frage", ausgehend=True, betreff="Kurze Frage")
+    assert kommt_an(s, k["mail"], JONAS, faden="frage", betreff="Re: Kurze Frage")
+    assert kommt_an(s, k["mail"], JONAS, betreff="Noch etwas")  # seit dem Gespräch ruht der Filter
+
+
+def test_antwort_auf_abgelehnte_weiterleitung_bleibt(welt):
+    s, k = welt
+    s.handgriff("nicht_persoenlich", weiterleiten(s, k["mail"], an=JONAS))
+    assert not kommt_an(s, k["mail"], JONAS, faden="weg", ausgehend=True, betreff="Fwd: Eingangsrechnung")
+    antwort = s.rohnachricht_aufnehmen(k["mail"], {
+        "kennung": "<antwort@lernen.example>", "unterhaltung": {"art": "direkt"},
+        "verweise": ["<abgelehnt@lernen.example>"], "betreff": "Re: Fwd: Eingangsrechnung",
+        "zeit": "2026-12-20T10:00:00+01:00", "von": {"art": "mail", "wert": JONAS[1]},
+        "an": [{"art": "mail", "wert": ICH[1]}], "text": "Danke, eine Frage dazu"})
+    assert antwort["aufgenommen"]
+
+
+def test_spaeter_angeschriebener_absender_wird_nicht_mehr_abgelehnt(welt):
+    s, k = welt
+    s.handgriff("nicht_persoenlich", mail(s, k["mail"], BRANDT))
+    mail(s, k["mail"], BRANDT, ausgehend=True, betreff="Ihr Angebot")
+    assert kommt_an(s, k["mail"], BRANDT)
+
+
+def test_wer_schon_angeschrieben_wurde_wird_nicht_gefiltert(welt):
+    s, k = welt
+    s.rohnachricht_aufnehmen(k["mail"], {
+        "kennung": "<zwei@lernen.example>", "unterhaltung": {"kennung": "zwei-an", "art": "rundschreiben"},
+        "zeit": "2026-12-19T10:00:00+01:00", "richtung": "ausgehend", "von": {"art": "mail", "wert": ICH[1]},
+        "an": [{"art": "mail", "wert": KRUMM[1]}, {"art": "mail", "wert": JONAS[1]}], "text": "x"})
+    kein_filter(s, k, mail(s, k["mail"], KRUMM, faden="rein"), KRUMM)

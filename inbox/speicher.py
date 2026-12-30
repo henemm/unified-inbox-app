@@ -1174,6 +1174,9 @@ _AN_FILTER = (" SELECT ef.kennung_id FROM absender_regeln ef JOIN handgriffe eh 
               " WHERE ef.aufgehoben IS NULL AND ef.kennung_id IS NOT NULL"
               " AND EXISTS (SELECT 1 FROM nachrichten en WHERE en.unterhaltung_id = eh.unterhaltung_id)"
               " AND NOT EXISTS (SELECT 1 FROM nachrichten en WHERE en.unterhaltung_id = eh.unterhaltung_id AND en.richtung = 'eingehend')")
+# Betreff-Anfänge einer Weiterleitung: Nur die lehnt ein solcher Filter ab, alles andere an die Adresse ist Schriftwechsel.
+_WEITERLEITUNG = ("fwd:", "fw:", "wg:", "wtr:")
+_KEINE_WEITERLEITUNG = " AND NOT (" + " OR ".join(f"lower(ltrim(COALESCE(a.betreff, ''))) LIKE '{v}%'" for v in _WEITERLEITUNG) + ")"
 _NUR_EIGENE = " NOT EXISTS (SELECT 1 FROM nachrichten ne WHERE ne.unterhaltung_id = u.id AND ne.richtung = 'eingehend')"
 _AN_FILTER_GILT = (" (" + _NUR_EIGENE + " AND EXISTS (SELECT 1 FROM nachrichten fn JOIN empfaenger fe ON fe.nachricht_id = fn.id"
                    " WHERE fn.unterhaltung_id = u.id AND fe.kennung_id IN (" + _AN_FILTER + ")))")
@@ -7525,7 +7528,7 @@ class Speicher:
             return True
         art, wert, absender = von
         if unterhaltung_roh.get("art") != "gruppe" and (richtung == "ausgehend" or (richtung is None and absender and absender["eigen"])):
-            return self._an_gefilterte(konto, unterhaltung_roh, kennung, verweise, weitere)
+            return self._an_gefilterte(konto, unterhaltung_roh, kennung, verweise, betreff, weitere)
         if richtung == "ausgehend" or unterhaltung_roh.get("art") == "gruppe":
             return False
         dabei = [z for z in [absender, *(z for _, _, z in weitere)] if z is not None and not z["eigen"] and z["person_id"] is not None]
@@ -7544,23 +7547,43 @@ class Speicher:
         if not self._absender_regeln:
             return False
         for r in self.db.execute("SELECT art, kennung_id, muster FROM absender_regeln WHERE aufgehoben IS NULL"):
-            if ((r["art"] == "absender" and absender is not None and r["kennung_id"] == absender["id"])
+            if ((r["art"] == "absender" and absender is not None and r["kennung_id"] == absender["id"]
+                    and not self._filter_ruht(konto, absender["id"], verweise))
                     or (r["art"] == "domain" and regeln.muster_passt_domain(art, wert, r["muster"]))
                     or (r["art"] == "betreff" and regeln.muster_passt_betreff(betreff, r["muster"]))):
                 return True
         return False
 
-    def _an_gefilterte(self, konto, unterhaltung_roh, kennung, verweise, weitere) -> bool:
-        """Eine eigene Mail, deren fremde Empfänger alle „Nicht persönlich“ an einer Unterhaltung ohne Antwort bekommen haben (#717).
+    def _angeschrieben(self, kennung_id: int, weiterleitungen: bool) -> bool:
+        """Liegt eine eigene Mail an diese Kennung hier (ohne `weiterleitungen` zählen nur andere), oder lief mit ihr ein Gespräch
+        (eine Unterhaltung mit ihr als Absender und eigener Nachricht)?"""
+        return self.db.execute(
+            "SELECT 1 FROM nachrichten a JOIN empfaenger e ON e.nachricht_id = a.id WHERE a.richtung = 'ausgehend' AND e.kennung_id = ?1"
+            + ("" if weiterleitungen else _KEINE_WEITERLEITUNG)
+            + " UNION ALL SELECT 1 FROM nachrichten a JOIN nachrichten e ON e.unterhaltung_id = a.unterhaltung_id"
+            " WHERE a.richtung = 'ausgehend' AND e.richtung = 'eingehend' AND e.absender_id = ?1 LIMIT 1", (kennung_id,)).fetchone() is not None
+
+    def _filter_ruht(self, konto, kennung_id: int, verweise) -> bool:
+        """Lehnt der Filter eines Absenders diese eingehende Mail trotzdem nicht ab? Ja, wenn er inzwischen angeschrieben wurde,
+        und beim Filter an eine Empfängeradresse auch, wenn die Mail auf eine verweist, die hier nicht liegt: Das kann eine
+        Antwort auf eine abgelehnte Weiterleitung sein."""
+        if self._angeschrieben(kennung_id, False):
+            return True
+        an_filter = self.db.execute("SELECT 1 WHERE ? IN (" + _AN_FILTER + ")", (kennung_id,)).fetchone()
+        return bool(an_filter) and self._verweist_auf_unbekanntes(konto, verweise)
+
+    def _an_gefilterte(self, konto, unterhaltung_roh, kennung, verweise, betreff, weitere) -> bool:
+        """Eine eigene Weiterleitung, deren fremde Empfänger alle „Nicht persönlich“ an einer Unterhaltung ohne Antwort bekommen haben (#717).
         Sie bleibt, sobald ein Empfänger bestätigter Kontakt oder festgelegt ist oder im Faden schon etwas Eingehendes liegt."""
-        if not self._absender_regeln or konto["kanal"] != "mail":
+        if not self._absender_regeln or konto["kanal"] != "mail" or not (betreff or "").lstrip().lower().startswith(_WEITERLEITUNG):
             return False
         fremde = [z for _, _, z in weitere if z is None or not z["eigen"]]
         gefiltert = {r[0] for r in self.db.execute(_AN_FILTER)}
         if not fremde or any(z is None or z["id"] not in gefiltert or (z["person_id"] is not None and z["stand"] == "bestaetigt")
                              for z in fremde):
             return False
-        if any(self.db.execute("SELECT 1 FROM persoenliche_absender WHERE kennung_id = ?", (z["id"],)).fetchone() for z in fremde):
+        if any(self.db.execute("SELECT 1 FROM persoenliche_absender WHERE kennung_id = ?", (z["id"],)).fetchone()
+               or self._angeschrieben(z["id"], False) for z in fremde):
             return False
         for u in self._bestehende(konto, unterhaltung_roh, kennung, verweise):
             if self.db.execute("SELECT 1 FROM nachrichten WHERE unterhaltung_id = ? AND richtung = 'eingehend'", (u["id"],)).fetchone():
@@ -8764,7 +8787,8 @@ class Speicher:
 
     def _filter_anlegen(self, unterhaltung: int, handgriff: int) -> int | None:
         """Der Filter für das eine Gegenüber (nie in Gruppen): der Absender, bei nur eigenen Mails die Empfängeradresse. Keiner,
-        wenn es schon einen gibt oder mit dieser Kennung je ein Gespräch lief. Nur innerhalb einer Änderung."""
+        wenn es schon einen gibt, mit dieser Kennung je ein Gespräch lief oder sie angeschrieben wurde (an eine Empfängeradresse
+        zählen Weiterleitungen nicht). Nur innerhalb einer Änderung."""
         db = self.db
         u = db.execute("SELECT u.art, k.kanal FROM unterhaltungen u JOIN konten k ON k.id = u.konto_id WHERE u.id = ?", (unterhaltung,)).fetchone()
         if u["art"] == "gruppe":
@@ -8772,14 +8796,14 @@ class Speicher:
         gegenueber = [z[0] for z in db.execute(
             "SELECT DISTINCT n.absender_id FROM nachrichten n JOIN kennungen kn ON kn.id = n.absender_id"
             " WHERE n.unterhaltung_id = ? AND n.richtung = 'eingehend' AND kn.eigen = 0", (unterhaltung,))]
+        weiterleitungen_zaehlen = True
         if u["kanal"] == "mail" and not db.execute("SELECT 1 FROM nachrichten WHERE unterhaltung_id = ? AND richtung = 'eingehend'",
                                                    (unterhaltung,)).fetchone():
+            weiterleitungen_zaehlen = False
             gegenueber = [z[0] for z in db.execute(
                 "SELECT DISTINCT e.kennung_id FROM nachrichten n JOIN empfaenger e ON e.nachricht_id = n.id"
                 " JOIN kennungen kn ON kn.id = e.kennung_id WHERE n.unterhaltung_id = ? AND kn.eigen = 0", (unterhaltung,))]
-        if len(gegenueber) != 1 or not self._regelfaehig(gegenueber[0]) or db.execute(
-                "SELECT 1 FROM nachrichten a JOIN nachrichten e ON e.unterhaltung_id = a.unterhaltung_id"
-                " WHERE a.richtung = 'ausgehend' AND e.richtung = 'eingehend' AND e.absender_id = ?", (gegenueber[0],)).fetchone():
+        if len(gegenueber) != 1 or not self._regelfaehig(gegenueber[0]) or self._angeschrieben(gegenueber[0], weiterleitungen_zaehlen):
             return None
         return db.execute("INSERT INTO absender_regeln (kennung_id, ziel, zeit, handgriff_id) VALUES (?, 'rundschreiben', ?, ?)",
                           (gegenueber[0], _jetzt(), handgriff)).lastrowid
