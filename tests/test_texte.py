@@ -82,11 +82,6 @@ def test_sprache_aus_dem_kopf_der_anfrage():
 # AC-9 (#87): die Texte der Inbox „Persönlich“, wörtlich wie im freigegebenen Entwurf und in docs/offene-entscheidungen.md.
 PERSOENLICH = {
     "web.eingang.ausgeblendet": ("{n} ausgeblendet", "{n} hidden"),
-    "web.eingang.doch": ("Doch persönlich", "Mark as personal"),
-    "web.eingang.doch_erklaerung": ("„Doch persönlich“ gilt für diesen Absender dauerhaft.",
-                                    "“Mark as personal” applies to this sender permanently."),
-    "web.eingang.doch_hinweis": ("{name} gilt jetzt dauerhaft als persönlich.", "{name} now always counts as personal."),
-    "web.eingang.zuruecknehmen": ("Zurücknehmen", "Undo"),
     "web.unterhaltung.warten": ("Ich warte auf Antwort", "I'm waiting for a reply"),
     "web.unterhaltung.nicht_mehr_warten": ("Nicht mehr warten", "Stop waiting"),
     "web.unterhaltung.abhaken": ("Erledigt, keine Antwort nötig", "Done, no reply needed"),

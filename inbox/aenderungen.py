@@ -23,6 +23,13 @@ HUELLE_PFADE = ("inbox/oberflaeche/", "inbox/seiten.py")
 DATEI = "inbox/aenderungen.py"
 
 EINTRAEGE = (
+    {"nr": 61, "datum": "2026-12-30",
+     "de": {"satz": "Die Inbox zeigt nur noch persönliche Unterhaltungen.",
+            "punkte": ["Das Band „Meldung braucht dich“ und die Zeile „Rundschreiben und Werbung“ gibt es nicht mehr.",
+                       "Was automatisch ist, findest du über die Suche."]},
+     "en": {"satz": "The inbox now only shows personal conversations.",
+            "punkte": ["The “Needs you” banner for notifications and the “Newsletters and ads” row are gone.",
+                       "You can still find automated messages with search."]}},
     {"nr": 60, "datum": "2026-12-30",
      "de": {"satz": "Die Knöpfe an der Karte „Stand heute“ springen nicht mehr weg, wenn der Entwurf nachkommt.",
             "punkte": []},

@@ -98,6 +98,9 @@ def _schnappschuss(speicher: Speicher, jetzt: str | None) -> dict:
                 m["nachrichten"] = _nachrichten(speicher, x["id"], seit)
                 m["einordnungen"] = speicher.einordnungen_zur_seite(x["id"])
                 unterhaltungen.append(m)
+    geschuetzt = speicher._inbox_geschuetzt()  # noqa: SLF001 – ohne Netz gilt derselbe Schutz wie im Dienst (#716)
+    for u in unterhaltungen:
+        u["inbox_bleibt"] = any(x["id"] in geschuetzt for x in u["verlauf"]["unterhaltungen"]) or u["id"] in geschuetzt
     kontakt = {x["id"]: rang for rang, x in enumerate(speicher.personen_liste(nach_kontakt=True))}
     liste = {x["id"]: {**x, "rang": rang, "kontakt_rang": kontakt[x["id"]]} for rang, x in enumerate(speicher.personen_liste())}
     personen = [_person(speicher, n, liste, jetzt) for n in speicher.personen_in([u["id"] for u in unterhaltungen])]

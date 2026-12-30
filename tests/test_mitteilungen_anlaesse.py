@@ -496,3 +496,15 @@ def test_app_js_ohne_sichtbaren_text():  # AC-12
             for stueck in re.split(r"\{[a-z_]+\}", texte.KATALOGE[sprache].get(schluessel, "")):
                 if " " in stueck.strip() and len(stueck.strip()) > 8:  # einzelne Wörter wie „Mitteilungen“ prüft nur der Katalog
                     assert stueck.strip() not in app, (sprache, schluessel, stueck)
+
+
+@pytest.mark.parametrize("einschaetzung,erwartet", [("zur_kenntnis", ["wichtig"]), ("meldung", []), ("rundschreiben", [])])
+async def test_wichtig_meldet_nichts_was_nicht_in_der_inbox_steht(welt, sender, einschaetzung, erwartet):  # #716
+    speicher, nummern, mt, abo = welt
+    await mt.pruefen()
+    schreiben(speicher, nummern, von="neuigkeiten@anbieter.example")
+    unterhaltung, nachricht = speicher.db.execute("SELECT unterhaltung_id, id FROM nachrichten ORDER BY id DESC LIMIT 1").fetchone()
+    speicher.bewertung_setzen(unterhaltung, {"kurzfassung": "Erfunden.", "einschaetzung": einschaetzung, "wichtig": True,
+                                             "grund": "erfunden"}, [nachricht])
+    await mt.pruefen()
+    assert gesendet(sender, abo) == erwartet

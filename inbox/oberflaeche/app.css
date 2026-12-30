@@ -401,22 +401,9 @@ ul.eingang .zeichen, ul.ausgeblendet .zeichen, .einordnung .zeichen, .belege .ze
 
 button.mehr { margin: 16px auto 0; width: auto; color: var(--ink); background: var(--sf); border-color: var(--li); }
 
-/* Eingang in Bereichen (#191, Entwurf Variante A): Fehlerzeilen oben, Bereiche untereinander, gesammelte Zeilen */
+/* Eingang in Bereichen (#191, Entwurf Variante A): Bereiche untereinander, gesammelte Zeilen */
 .eingang-seite h2.abschnitt { display: flex; justify-content: space-between; gap: 8px; font-size: 15px; margin: 22px 2px 0; color: var(--mu); }
 .eingang-seite h2.abschnitt .anzahl { font-weight: 700; }
-a.alarm {
-  display: flex;
-  align-items: center;
-  min-height: 44px;
-  margin-top: 8px;
-  padding: 10px 14px;
-  color: #7A1D0B;
-  font-weight: 600;
-  text-decoration: none;
-  background: #F9E3DE;
-  border-radius: 14px;
-  overflow-wrap: anywhere;
-}
 button.sammel {
   display: flex;
   align-items: center;
@@ -437,10 +424,7 @@ button.bereich-zurueck { width: auto; margin: 0; padding: 0 4px; color: var(--ac
 .eingang-seite h2.bereich-titel { font-size: 22px; margin: 6px 2px 2px; }
 ul.eingang .zeichen.rot { color: #A1260F; background: #F9E3DE; }
 ul.eingang > li > button.knapp { margin-left: 14px; }
-details.buendel { margin: 4px 0 0 14px; }
-details.buendel > summary { display: flex; align-items: center; min-height: 44px; color: var(--ac); font-weight: 600; cursor: pointer; }
 @media (prefers-color-scheme: dark) {
-  a.alarm { color: #FFD2C8; background: #4A1A10; }
   ul.eingang .zeichen.rot { color: #FFD2C8; background: #4A1A10; }
 }
 
@@ -1041,8 +1025,6 @@ a.marke.vorgang { padding: 5px 11px; text-decoration: none; }  /* Link (#535): T
   ul.eingang .marke.du { color: #F5C98A; background: #3A2C14; }
   ul.eingang .marke.ok { color: #6CCBAE; background: #21352D; }
 }
-a.alarm .satz { font-weight: 400; }
-a.alarm .claude { color: inherit; }
 button.sammel.satz b, button.sammel.satz .namen { display: inline; }
 button.sammel.satz .namen::before { content: " – "; }
 button.sammel.satz { background: var(--tint); border-color: var(--tint); }
@@ -1241,8 +1223,6 @@ ul.vorgang-punkte { list-style: none; margin: 0; padding: 0; }
 .vorgang-termine .beleg { display: inline-block; margin: 4px 0 0 4px; }
 
 /* „Alle abhaken“ oben in der geöffneten Sammelzeile (#448) */
-.alle-abhaken-ort { margin: 10px 0 4px; }
-.alle-abhaken-ort button.knapp { margin: 0; }
 
 /* Startfehler (#445): Karte in der Seitenmitte, bleibt stehen, ein Knopf „Neu laden“ (BED-05) */
 .startfehler {

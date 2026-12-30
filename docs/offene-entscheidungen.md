@@ -27,6 +27,12 @@ Begründungen, Abweichungen von der Empfehlung und Folgen: [`adr/0002-zugang-im-
 
 Der Betreiber hat am 23.12.2026 festgelegt: Fragen, die er nicht beurteilen kann oder will, entscheidet Claude als Tech Lead nach bewährter Praxis. Solche Entscheidungen stehen hier mit Begründung; der Betreiber kann jede davon jederzeit ändern.
 
+### Was trotz Einstufung in der Inbox bleibt (#716)
+
+- **Entscheidung (Tech Lead, 30.12.2026):** Die Inbox zeigt nur Persönliches (Betreiber, #704). Eine Unterhaltung, in der der Betreiber selbst geschrieben hat oder an der ein bestätigter Kontakt beteiligt ist, bleibt auch dann, wenn Claude oder eine feste Regel sie als Rundschreiben oder Meldung einstuft; ebenso „Doch persönlich“, „Wichtig“ und ein fälliges „Später“. „Nicht persönlich“ nimmt sie trotzdem heraus. Mail nur an sich selbst zählt nicht als „selbst geschrieben“.
+- **Warum:** Derselbe Schutz wie beim Eingang (#704); ohne Sammelzeile würde ein Irrtum der Einstufung sonst still ein Gespräch verstecken.
+- **Umkehrbar:** Ja; nur `Speicher._inbox_bleibt` und `inboxBleibt` in `vorrat.js`.
+
 ### Ein Claude-Feld auf der Vorgangsseite (#681)
 
 Entschieden am 30.12.2026 (Leitstand als Tech Lead): Die Vorgangsseite bekommt genau ein Feld für Claude, „Sag oder frag Claude etwas …“, an der Stelle der bisherigen Frage „Frag Claude zu diesem Vorgang …“ (#425); Antwort und Vorschlagskarte (Übernehmen, Verwerfen, Rückgängig, Verlauf) stehen darunter wie an der Person (Entwurf A; verworfen: Entwurf B mit einem zweiten Feld „Hinweis an Claude …“ oben).
