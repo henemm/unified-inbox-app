@@ -28,7 +28,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
-from . import texte
+from . import kurz, texte
 from .morgen import PRUEFPUNKTE_ANWEISUNG, SERVER, _adresse, _eintragen, _melden, _zahl, auswerten as _auswerten_datei
 from .nachschlagen import UMGEBUNG, _ausfuehren
 from .regeln import Fehler
@@ -648,6 +648,13 @@ def kommando(angaben: list[str], einst) -> int:
             speicher.schliessen()
         print(t("betrieb.eingang_beurteilung", **z))
         print(t("betrieb.eingang_nachpruefung", **{"n_" + k: v for k, v in nach.items()}))
+        return 0
+    if angaben == ["kurz"]:  # lange Nachrichten für Mitteilungen (#732), ohne Konnektor und ohne Schlüssel
+        speicher = Speicher(einst.daten)
+        try:
+            kurz.abarbeiten(einst, speicher)
+        finally:
+            speicher.schliessen()
         return 0
     schluessel = os.environ.get("INBOX_EINGANG_SCHLUESSEL", "")
     if angaben == ["hinweise"]:  # sofort nach einer Eingabe (#678), eigene Sperre: wartet nicht auf einen laufenden Durchgang

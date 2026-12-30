@@ -26,7 +26,7 @@ from cryptography.hazmat.primitives.asymmetric.utils import decode_dss_signature
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 
-from . import mitteilungstext
+from . import kurz, mitteilungstext
 
 ANLAESSE = ("probe", "nachricht", "wichtig", "vorgang", "nachfassen", "termin", "ueberblick", "quelle")
 ENDPUNKT_HOECHSTENS = 512  # Zeichen
@@ -34,6 +34,7 @@ VAPID_GILT = timedelta(hours=12)  # höchstens so lange gilt der Kopf (RFC 8292 
 TTL = 24 * 3600  # Sekunden, die der Push-Dienst eine Mitteilung für ein gerade nicht erreichbares Gerät aufhebt
 DATENSATZ = 4096  # Größe eines Datensatzes nach RFC 8188; eine Mitteilung passt immer in einen
 SENDEN_ZEIT = 15  # Sekunden je Anfrage an einen Push-Dienst
+WAECHTER_TAKT_WARTEND = 5  # Sekunden, solange eine Mitteilung auf ihre Zusammenfassung wartet
 WAECHTER_TAKT = 60  # Sekunden zwischen zwei Läufen des Wächters (#27)
 AUSFALL_NACH = timedelta(minutes=30)  # so lange gestört, dann meldet eine Quelle (#27)
 TERMIN_VORHER = timedelta(minutes=30)  # so lange vor dem Beginn meldet sich ein Termin (#523)
@@ -146,6 +147,7 @@ class Mitteilungen:
         self._sender = sender or _http_senden
         self._uhr = uhr or (lambda: datetime.now(timezone.utc))
         self._privat: ec.EllipticCurvePrivateKey | None = None
+        self.anstossen = None  # stößt die Zusammenfassung an (inbox/kurz.py); None: es wird nie gewartet
 
     def verfuegbar(self) -> bool:
         return bool(self.adresse)
@@ -254,6 +256,7 @@ class Mitteilungen:
         for teil in (self._vorgaenge_lage(merker, jetzt), self._termine_lage(merker, jetzt)):
             neu.update(teil[0])
             faellig += teil[1]
+        faellig, neu["wartet"] = self._zusammenfassen_lassen(merker.get("wartet", []), faellig, schalter, jetzt)
         self.speicher.mitteilung_merker_setzen(neu)
         gesendet = []
         for anlass in schalter:
@@ -261,7 +264,56 @@ class Mitteilungen:
                 if a == anlass and schalter[a]:
                     await self.senden(a, angaben=self._angaben(a, angaben))
                     gesendet.append(a)
+        for a, was in faellig:
+            if a in ("nachricht", "wichtig"):
+                for nummer in was:
+                    self.speicher.kurz_entfernen(nummer)
         return gesendet
+
+    def _zusammenfassen_lassen(self, wartend: list, faellig: list, schalter: dict, jetzt: datetime) -> tuple[list, list]:
+        """Hält lange Nachrichten zurück, bis die Zusammenfassung da oder die Geduld (kurz.GEDULD) um ist: (jetzt fällig, weiter
+        wartend). Was aus derselben Unterhaltung dazukommt, wird eine Mitteilung; „wichtig“ nimmt die wartende „nachricht“ auf."""
+        posten: dict = {}  # (Anlass, Unterhaltung): [Nummern, wartet seit]
+        sofort = []
+        for anlass, was, seit in [*wartend, *((a, w, None) for a, w in faellig)]:
+            if anlass not in ("nachricht", "wichtig"):
+                sofort.append((anlass, was))
+                continue
+            if anlass == "wichtig" and not schalter["wichtig"]:
+                if not seit:
+                    continue  # frisch: dieselbe Nachricht steht schon unter „nachricht“
+                anlass = "nachricht"  # Schalter während des Wartens aus: nicht mit „wichtig“ verschwinden
+            try:
+                u = self.speicher.mitteilung_nachricht(was[-1])["unterhaltung"]
+            except Exception:  # noqa: BLE001 – nicht lesbar: die Mitteilung geht trotzdem hinaus
+                sofort.append((anlass, was))
+                continue
+            gewartet = posten.get(("nachricht", u), [None, None])[1]  # nur was wartet; Frisches trennt die Lage selbst
+            alt = posten.pop(("nachricht", u)) if anlass == "wichtig" and gewartet else None
+            vorher = posten.get((anlass, u)) or alt
+            nummern, beginn = vorher or [[], seit]
+            posten[(anlass, u)] = [sorted({*nummern, *was, *(alt[0] if alt else [])}), beginn or seit]
+        weiter = []
+        for (anlass, _), (nummern, seit) in posten.items():
+            seit = seit or jetzt.strftime("%Y-%m-%dT%H:%M:%SZ")
+            alter = jetzt - datetime.strptime(seit, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
+            if self.anstossen and schalter[anlass] and alter < kurz.GEDULD and self._braucht_zeit(nummern):
+                weiter.append([anlass, nummern, seit])
+            else:
+                sofort.append((anlass, nummern))
+        if weiter and self.speicher.kurz_offen():
+            try:
+                self.anstossen()
+            except OSError as fehler:  # nach der Geduld geht der Textanfang hinaus
+                _LOG.error("Zusammenfassung nicht angestoßen: %s", type(fehler).__name__)
+        return sofort, weiter
+
+    def _braucht_zeit(self, nummern: list) -> bool:
+        try:
+            return bool(self.speicher.push_abos(None)) and self.speicher.kurz_moeglich() and mitteilungstext.wartet_auf_kurzfassung(self.speicher, nummern)
+        except Exception as fehler:  # noqa: BLE001 – nur die Art des Fehlers, nie Inhalt
+            _LOG.error("Mitteilung ohne Zusammenfassung: %s", type(fehler).__name__)
+            return False
 
     def _angaben(self, anlass: str, was) -> dict:
         """Name und Inhalt zu einem fälligen Anlass. Lassen sie sich nicht lesen, geht die Mitteilung ohne sie hinaus."""
@@ -329,8 +381,10 @@ class Mitteilungen:
     async def waechter(self) -> None:
         """Prüft jede Minute; ein Fehler beendet den Wächter nicht, der nächste Lauf versucht es erneut."""
         while True:
+            wartet = None
             try:
                 await self.pruefen()
+                wartet = (self.speicher.mitteilung_merker() or {}).get("wartet")
             except Exception:  # noqa: BLE001
                 _LOG.exception("Wächter der Mitteilungen")
-            await asyncio.sleep(WAECHTER_TAKT)
+            await asyncio.sleep(WAECHTER_TAKT_WARTEND if wartet else WAECHTER_TAKT)

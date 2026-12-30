@@ -10,6 +10,7 @@ from __future__ import annotations
 import re
 import unicodedata
 
+from . import kurz
 from .regeln import Fehler
 from .stil import ohne_zitat
 
@@ -80,12 +81,32 @@ def nachricht(speicher, nummern: list[int], wichtig: bool = False) -> dict:
         angaben["gruppe"] = kuerzen(n["gruppe"], NAME_HOECHSTENS)
     if len(nummern) > 1:
         angaben["zahl"] = len(nummern)
-    bewertung = speicher.bewertung(n["unterhaltung"]) if wichtig else None
+    lang = len(angaben.get("text", "")) > kurz.SCHWELLE
+    bewertung = speicher.bewertung(n["unterhaltung"]) if wichtig or lang else None
     if bewertung and bewertung["bis_nachricht"] >= nummern[-1]:
-        schritt = (bewertung["antwort"] or {}).get("naechster_schritt") or ""
+        schritt = (bewertung["antwort"] or {}).get("naechster_schritt") or "" if wichtig else ""
         angaben["text"] = kuerzen(" → ".join(t for t in (bewertung["kurzfassung"], schritt) if t))
         angaben.pop("anhang", None)
+    elif lang and (zusammen := speicher.kurz_lesen(nummern[-1])):
+        angaben["text"] = kuerzen(zusammen)
     return angaben
+
+
+def wartet_auf_kurzfassung(speicher, nummern: list[int]) -> bool:
+    """Ob die jüngste Nachricht lang ist, Claude sie sehen darf und noch nichts Kurzes da ist; dann ist es gewünscht."""
+    nummer = nummern[-1]
+    n = speicher.mitteilung_nachricht(nummer)
+    if len(inhalt(n, n["kanal"] == "mail").get("text", "")) <= kurz.SCHWELLE or speicher.kurz_lesen(nummer) is not None:
+        return False
+    bewertung = speicher.bewertung(n["unterhaltung"])
+    if bewertung and bewertung["bis_nachricht"] >= nummer:
+        return False
+    try:
+        speicher.nachricht(nummer, fuer_claude=True)
+    except Fehler:
+        return False  # „Nicht für Claude“: nur Name und Textanfang
+    speicher.kurz_wuenschen(nummer)
+    return True
 
 
 def vorgang(speicher, nummer: int) -> dict:

@@ -1430,7 +1430,7 @@ TEXTE = {
     "web.mitteilungen.ueberblick": "Today’s overview is ready",
     "web.mitteilungen.quelle": "A source goes down",
     "web.mitteilungen.satz": ("Important means what Claude rates as important, and every message from people marked “notify at once”. "
-                              "Set quiet times on the device, on the iPhone with a Focus. Notifications show name and content. "
+                              "Set quiet times on the device, on the iPhone with a Focus. Notifications show name and content, with long messages summarised. "
                               "Choose on the device what appears on the lock screen."),
     "web.vorrat.zeile": "Offline copy: last 30 days, {n} messages",
     "web.vorrat.loeschen": "Delete offline copy",

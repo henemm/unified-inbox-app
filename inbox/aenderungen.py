@@ -23,6 +23,13 @@ HUELLE_PFADE = ("inbox/oberflaeche/", "inbox/seiten.py")
 DATEI = "inbox/aenderungen.py"
 
 EINTRAEGE = (
+    {"nr": 64, "datum": "2026-12-30",
+     "de": {"satz": "Lange Nachrichten stehen in der Mitteilung zusammengefasst.",
+            "punkte": ["Kurze kommen weiter sofort im Wortlaut.",
+                       "Was „Nicht für Claude“ ist, wird nie zusammengefasst."]},
+     "en": {"satz": "Long messages now appear summarised in the notification.",
+            "punkte": ["Short ones still arrive right away, word for word.",
+                       "Anything marked “Not for Claude” is never summarised."]}},
     {"nr": 63, "datum": "2026-12-30",
      "de": {"satz": "Mitteilungen zeigen jetzt Name und Inhalt.",
             "punkte": ["Je Unterhaltung kommt eine Mitteilung, ein Tipp darauf öffnet sie.",

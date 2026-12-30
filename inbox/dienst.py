@@ -20,7 +20,7 @@ from datetime import datetime
 
 from aiohttp import web
 
-from . import abruf_beeper, abruf_kalender, abruf_linkedin, abruf_mail, annahme_imessage, frage, geraeteprotokoll, konnektor, langsam, lesefaden, nachschlagen, notiz_job, oauth, parallel_job, regeln, seiten, senden, texte, vorrat
+from . import abruf_beeper, abruf_kalender, abruf_linkedin, abruf_mail, annahme_imessage, frage, geraeteprotokoll, konnektor, kurz, langsam, lesefaden, nachschlagen, notiz_job, oauth, parallel_job, regeln, seiten, senden, texte, vorrat
 from . import eingang as eingangslauf
 from .anmeldung import Anmeldung
 from .bremse import HAEUFUNG_FEHLER, HAEUFUNG_FENSTER, Bremse, Haeufung, herkunft, kurzwert
@@ -1609,6 +1609,8 @@ def app_bauen(einstellungen: Einstellungen, speicher: Speicher | None = None, ve
     app[ENTWURF_SENDET] = set()
     app[ANMELDUNG] = Anmeldung(speicher, einstellungen.adresse, uhr=uhr)
     app[MITTEILUNGEN] = Mitteilungen(speicher, einstellungen.adresse, sender=mitteilung_sender, uhr=uhr)
+    if einstellungen.daten != ":memory:":
+        app[MITTEILUNGEN].anstossen = lambda: kurz.anstossen(einstellungen)
     app[BREMSE_ENG] = Bremse(je_minute=10, vorrat=5, uhr=uhr)
     app[BREMSE_WEIT] = Bremse(je_minute=600, vorrat=100, uhr=uhr)
     app[OAUTH] = oauth.Oauth(speicher, app[ANMELDUNG], einstellungen.adresse, uhr=uhr)

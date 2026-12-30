@@ -664,7 +664,7 @@ def test_jede_lesende_methode_kennt_die_ausnahmen_fuer_claude():
                   "entwurf_anlegen", "entwurf_aendern", "entwurf_verwerfen", "entwurf_wiederherstellen", "entwurf_gesendet",
                   "handgriff", "handgriff_zuruecknehmen", "regel_anlegen", "regel_muster_anlegen", "regel_zuruecknehmen", "antworten_aendern", "schreibzustand_setzen",
                   "schreibzustand_loeschen", "schreibzustand_entfernen",
-                  "mitteilung_anlass_setzen", "mitteilung_merker_setzen", "vorschlag_messung_ablegen", "claude_vorschlaege_aufraeumen", "bewertung_setzen",
+                  "mitteilung_anlass_setzen", "mitteilung_merker_setzen", "kurz_wuenschen", "kurz_ablegen", "kurz_entfernen", "vorschlag_messung_ablegen", "claude_vorschlaege_aufraeumen", "bewertung_setzen",
                      "bewertung_versuch", "bewertung_lauf_vermerken", "bewertung_gelesen", "bewertung_verwerfen",
                      "vorgang_anlegen", "vorgang_zuordnen", "vorgang_zuordnung_zurueck", "vorgang_ab_hier", "vorgang_herausnahme_zurueck", "vorgang_zustand_setzen", "vorgang_zustand_waehlen", "vorgang_wahl_zurueck", "vorgang_warten", "nachfassen_versuch", "vorgang_erledigt_fragen", "vorgang_erledigt_antwort", "extrakt_setzen", "akte_schreiben", "akte_leeren", "akte_aendern", "akte_zurueck", "akte_zurueck_aufheben", "vorschlag_uebernehmen", "vorschlag_verwerfen", "vorgang_geoeffnet", "punkt_schreiben", "punkt_aendern", "punkt_zurueck",
                   "vorgang_umbenennen", "vorgaenge_zusammenlegen", "vorgang_vorschlagen", "vorgang_getrennt_lassen",
@@ -685,6 +685,8 @@ def test_jede_lesende_methode_kennt_die_ausnahmen_fuer_claude():
                    "mitteilung_vorgaenge", "mitteilung_termine",
                    # Text der Mitteilung (#732): nur für die Geräte des Betreibers, ungefiltert, nie über den Konnektor erreichbar
                    "mitteilung_nachricht",
+                   # Zusammenfassungen dafür (#732): Nummern und Ja/Nein; der Text nur für die Geräte des Betreibers
+                   "kurz_moeglich", "kurz_offen", "kurz_lesen",
                        # Eingangslauf (#292): Nummern, Zeitpunkte und Zahlen; die Warteschlange enthält schon nur, was Claude sehen darf
                        "bewertung_offen", "bewertung_aelteste_offene", "bewertung_wiederholungen", "bewertung_aktuell",
                        # Wissensschicht (#308): nur Nummern von Nachrichten, die Claude sehen darf
