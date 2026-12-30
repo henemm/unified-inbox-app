@@ -1747,6 +1747,9 @@ function bewertungKarte(unt, { springen, leiste, geladen, kanalVon, verworfen, f
     vertretungKnopf.setAttribute('aria-expanded', String(!vertretung.hidden));
   });
   const kopf = el('p', { class: 'kopf' }, el('span', { class: 'claude', 'aria-hidden': 'true', text: '✦ ' }), el('b', { text: t('web.bewertung.titel') }));
+  // Liegt ein Entwurf bereit, kommt er erst nach dem ersten Zeichnen über die Knöpfe: Bis dahin sind sie nicht zu sehen und nicht zu treffen,
+  // sonst springen sie unter dem Finger weg (#726).
+  const knopfReihe = el('div', { class: ['knoepfe', ...(unt.entwuerfe?.length ? ['wartet'] : [])] }, leiste, ...(vertretungKnopf ? [vertretungKnopf] : []));
   const reihen = el('dl');
   const reihe = (name, inhalt) => reihen.append(el('dt', { text: name }), el('dd', {}, ...[].concat(inhalt)));
   const a = b.antwort;
@@ -1767,7 +1770,7 @@ function bewertungKarte(unt, { springen, leiste, geladen, kanalVon, verworfen, f
     // „Gut zu wissen“ (Entwurf A): erscheint, sobald die Bewertung einen Hinweis liefert (#294/#295), sonst ausgeblendet.
     ...(b.hinweis ? [el('p', { class: ['warum', 'hinweis'] }, el('b', { text: t('web.bewertung.hinweis') + ': ' }), b.hinweis)] : []),
     platz, ...(vertretung ? [vertretung] : []),
-    el('div', { class: 'knoepfe' }, leiste, ...(vertretungKnopf ? [vertretungKnopf] : [])), belege);
+    knopfReihe, belege);
   stimmtNicht.addEventListener('click', async () => {
     stimmtNicht.disabled = true;
     try {
@@ -1798,7 +1801,7 @@ function bewertungKarte(unt, { springen, leiste, geladen, kanalVon, verworfen, f
     }));
   }
   fuellen();
-  return { karte: k, fuellen, platz, stimmtNicht };
+  return { karte: k, fuellen, platz, stimmtNicht, bereit: () => knopfReihe.classList.remove('wartet') };
 }
 
 // „Ich warte auf Antwort“ (letzte Nachricht von mir) und „Erledigt, keine Antwort nötig“ (letzte an mich), nur bei
@@ -2142,6 +2145,8 @@ function seiteUnterhaltung(nummer, anNachricht = '') {
       if (anNachricht) await springen(anNachricht);
     } catch {
       fehler.fehler(t('web.fehler'));
+    } finally {
+      bewertung?.bereit();
     }
   })();
   frueher.addEventListener('click', () => nachladen(false).then(antworten).catch(() => { fehler.fehler(t('web.fehler')); }));
@@ -2382,9 +2387,7 @@ function gesendetZeile(eintrag) {
 // Setzt Karten, „Deine Antwort“ und „Gesendet an …“ unter die geladenen Mails; ein Entwurf unter einer nicht geladenen Mail
 // erscheint erst mit „Frühere Nachrichten anzeigen“.
 async function antwortenZeigen(c) {
-  for (const x of c.verlauf.querySelectorAll('.entwurf, .eigene-antwort, .gesendet-zeile')) x.remove();
   const platz = c.platz?.();  // Karte mit Bewertung: der Entwurf zur neuesten eingehenden Mail steht dort (#294)
-  platz?.replaceChildren();
   const mails = c.geladen();
   const neueste = mails.findLast((n) => n.unterhaltung === c.unt.id && n.richtung === 'eingehend');
   // Im Verlauf (#380) gehört jede Nachricht zu ihrer Unterhaltung: Kanal, Konto und Betreff der Antwort kommen von dort.
@@ -2402,9 +2405,14 @@ async function antwortenZeigen(c) {
     if (!stile.has(pfad)) stile.set(pfad, holen(pfad).then((d) => d.stil, () => null));
     return stile.get(pfad);
   };
-  for (const n of mails.filter((m) => m.von && (juengste.has(m) || c.gesendet.has(m.id) || offen.some((e) => e.nachricht === m.id)))) {
+  const ziele = mails.filter((m) => m.von && (juengste.has(m) || c.gesendet.has(m.id) || offen.some((e) => e.nachricht === m.id)));
+  const geholt = await Promise.all(ziele.map(stilVon));
+  // Erst jetzt, ohne Pause dazwischen, das Alte durch das Neue ersetzen: sonst rutscht alles darunter hoch und wieder herunter (#726).
+  for (const x of c.verlauf.querySelectorAll('.entwurf, .eigene-antwort, .gesendet-zeile')) x.remove();
+  platz?.replaceChildren();
+  for (const [i, n] of ziele.entries()) {
     const cn = { ...c, unt: kopfVon(n) };
-    const stil = await stilVon(n);
+    const stil = geholt[i];
     const unter = offen.filter((e) => e.nachricht === n.id);
     const inKarte = platz && n === neueste;
     const teile = unter.filter((e) => !(inKarte && e.herkunft === 'claude'))

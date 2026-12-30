@@ -1,6 +1,7 @@
 """Antworten bewerten, Entwurf vorab bereitlegen (Issue #294, Bauschritt 5 von #287): neue Angaben der Bewertung (hinweis,
 spaeter_bis, vertretung), der Einzellauf bekommt die Entwurfs-Werkzeuge (der Sammellauf nicht), und im Browser steht der Entwurf
 in der Karte, die Zeile trägt die Marke, „Später bis …“ und „An Vertretung schreiben“ (nur kopieren). Alle Daten sind erfunden."""
+import asyncio
 from datetime import date, timedelta
 
 import pytest
@@ -10,6 +11,7 @@ from inbox.regeln import Fehler
 from test_bewertung import _antwort_unterhaltung
 from test_oberflaeche import BROWSER, HANDY, RECHNER, dienst, seite, t  # noqa: F401 – dienst ist eine Fixture
 from test_oberflaeche_eingang import eingang as eingang_offen, monat  # noqa: F401 – monat ist eine Fixture
+from test_oberflaeche_frisch import SICHTBAR, grundlage_abwarten
 from test_oberflaeche_ordnung import ANTWORT, _detail_unten, bewerten
 
 MAIL = 6  # Unterhaltung des Beispielmonats: persönliche Mail mit eigener Nachricht
@@ -112,10 +114,60 @@ async def test_spaeter_bis_legt_auf_den_vorgeschlagenen_tag(dienst, monat, brows
     ziel = _vorbereiten(speicher, spaeter_bis=_spaeter(7))
     async with seite(dienst, browser, RECHNER, angemeldet=True, pfad=f"/#/unterhaltung/{ziel}") as s:
         knopf = s.locator('section.bewertung button[data-art="spaeter"]')
+        await knopf.wait_for()  # erst sichtbar, wenn der Entwurf darüber steht (#726)
         assert (await knopf.inner_text()).startswith(t("web.handgriff.spaeter_bis").split("{")[0])
-        await knopf.click()
-        await s.wait_for_timeout(500)
+        async with s.expect_response(lambda r: r.url.endswith("/handgriff")):  # die Antwort heißt: gespeichert
+            await knopf.click()
     assert speicher.unterhaltung(ziel)["spaeter"]["bis"].startswith(_spaeter(7))
+
+
+async def _entwuerfe_anhalten(s):
+    """Hält den Abruf der Entwürfe zurück, bis `frei` gesetzt ist; `gefragt` meldet, dass die Seite darauf wartet."""
+    gefragt, frei = asyncio.Event(), asyncio.Event()
+
+    async def halten(route):
+        gefragt.set()
+        await frei.wait()
+        await route.continue_()
+    await s.route("**/entwuerfe", halten)
+    return gefragt, frei
+
+
+@pytest.mark.parametrize("browser", BROWSER)
+async def test_knoepfe_der_karte_springen_nicht_wenn_der_entwurf_spaet_kommt(dienst, monat, browser):  # #726
+    speicher, _ = monat
+    ziel = _vorbereiten(speicher, spaeter_bis=_spaeter(7))
+    async with seite(dienst, browser, RECHNER, angemeldet=True, worker=False) as s:
+        gefragt, frei = await _entwuerfe_anhalten(s)
+        await s.goto(f"{dienst[0]}/#/unterhaltung/{ziel}")
+        await asyncio.wait_for(gefragt.wait(), 4)
+        knopf = s.locator('section.bewertung button[data-art="spaeter"]')
+        await knopf.wait_for(state="attached")
+        assert not await knopf.is_visible()  # solange über ihm noch etwas dazukommt, ist er nicht zu treffen
+        frei.set()
+        await knopf.wait_for()
+        assert await s.locator("section.bewertung .entwurf-platz .entwurf").count() == 1
+
+
+@pytest.mark.parametrize("browser", BROWSER)
+async def test_beim_auffrischen_bleibt_der_entwurf_stehen(dienst, monat, browser):  # #726
+    speicher, _ = monat
+    ziel = _vorbereiten(speicher)
+    async with seite(dienst, browser, RECHNER, angemeldet=True, worker=False) as s:
+        await s.clock.install()
+        await s.goto(f"{dienst[0]}/#/unterhaltung/{ziel}")
+        await grundlage_abwarten(s)
+        entwurf = s.locator("section.bewertung .entwurf-platz .entwurf")
+        await entwurf.wait_for()
+        gefragt, frei = await _entwuerfe_anhalten(s)
+        await s.clock.fast_forward(61000)
+        speicher.vorgang_anlegen("Frischer Vorgang Lindenhof", [ziel], anlass="Gehört zusammen.")
+        await s.evaluate(SICHTBAR % "visible")
+        await asyncio.wait_for(gefragt.wait(), 10)
+        assert await entwurf.count() == 1  # sonst rutschen die Knöpfe hoch und gleich wieder herunter
+        frei.set()
+        await entwurf.wait_for()
+        assert await entwurf.count() == 1
 
 
 @pytest.mark.parametrize("browser", BROWSER)
