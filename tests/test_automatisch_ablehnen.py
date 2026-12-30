@@ -306,19 +306,28 @@ def test_vom_dienst_angelegter_kontakt_schuetzt_keine_tan_sms(speicher):
     assert speicher.rohnachricht_aufnehmen(konto, sms(2, "Ihre SignDienst TAN: 123456"))["grund"] == "automatisch"
 
 
-def test_antwort_auf_meine_mail_bleibt_auch_wenn_gesendet_spaeter_kommt(post):
-    """Der Abruf holt den Eingang vor „Gesendet“: Die Antwort über eine Liste kommt an, bevor meine Mail gespeichert ist."""
+def test_antworten_auf_abgelehnte_listenmails_bleiben_draussen(post):
+    """Was abgelehnt wird, hinterlässt keine Kennung: Ein Kommentar, der auf die abgelehnte Erstmail verweist, ist trotzdem
+    automatisch (dritte Gegenprüfung). Antworten auf eigene Mails schützt der Abruf, der „Gesendet“ zuerst holt."""
     from inbox import mail as mail_modul
     s, konto = post
     eigene = ("robin@keller.example",)
-    meine = rfc(1, "Robin Keller <robin@keller.example>", "Helfer gesucht", "Wer hilft am Samstag?", an="verein@listen.example")
-    antwort = rfc(2, "'Ida Sommer' via Verein <verein@listen.example>", "Re: Helfer gesucht", "Ich helfe gern, Robin!",
-                  koepfe="List-Id: <verein.listen.example>\r\nReferences: <r1@beispiel.example>\r\n"
-                         "In-Reply-To: <r1@beispiel.example>\r\n", an="verein@listen.example")
-    zuerst = s.abschnitt_aufnehmen(konto, [mail_modul.rohnachricht(antwort, eigene=eigene)])
-    dann = s.abschnitt_aufnehmen(konto, [mail_modul.rohnachricht(meine, gesendet=True, eigene=eigene)])
-    assert [e["grund"] for e in zuerst["ergebnisse"] + dann["ergebnisse"]] == ["", ""]
-    assert anzahl(s, "nachrichten") == 2 and anzahl(s, "unterhaltungen") == 1
+    kopf = "List-Id: <hinweise.plattform.example>\r\nList-Unsubscribe: <mailto:weg@plattform.example>\r\n"
+    erst = rfc(1, "Plattform <hinweise@plattform.example>", "[projekt] Neuer Eintrag", "Ein neuer Eintrag", koepfe=kopf)
+    kommentar = rfc(2, "Plattform <hinweise@plattform.example>", "Re: [projekt] Neuer Eintrag", "Ein Kommentar",
+                    koepfe=kopf + "References: <r1@beispiel.example>\r\nIn-Reply-To: <r1@beispiel.example>\r\n")
+    meldung = rfc(3, "Kontoschutz <konto@kontoschutz.example>", "Re: Neues Gerät in deinem Konto", "Ein neues Gerät in deinem Konto.",
+                  koepfe="References: <frueher@kontoschutz.example>\r\n")
+    ergebnis = s.abschnitt_aufnehmen(konto, [mail_modul.rohnachricht(m, eigene=eigene) for m in (erst, kommentar, meldung)])
+    assert [e["grund"] for e in ergebnis["ergebnisse"]] == ["automatisch"] * 3 and anzahl(s, "nachrichten") == 0
+
+
+def test_mail_ohne_lesbaren_absender_wird_nicht_abgelehnt(post):
+    """Eine kaputte Mail ohne Absender und Empfänger fehlt nie stillschweigend (Mail-Spezifikation, AC-14)."""
+    from inbox import mail as mail_modul
+    s, konto = post
+    roh = mail_modul.rohnachricht(b"Subject: nur Kopf\r\n\r\n", eigene=("robin@keller.example",))
+    assert s.rohnachricht_aufnehmen(konto, roh)["aufgenommen"] is True
 
 
 def test_bestaetigter_kontakt_in_kopie_schuetzt(post):

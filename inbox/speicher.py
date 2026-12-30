@@ -7401,6 +7401,7 @@ class Speicher:
         adresse = regeln.text_lesen(roh.get("adresse"), 2000, "eingabe")
         termin_kennung = regeln.text_lesen(roh.get("termin_kennung"), 1000, "eingabe")
         automatisch = _wahr(roh.get("automatisch", False))
+        liste = _wahr(roh.get("liste", False))
         anhaenge = []
         for anhang in _liste(roh.get("anhaenge")):
             anhang = _nur(anhang, {"name", "art", "groesse"})
@@ -7433,7 +7434,7 @@ class Speicher:
                     " (SELECT 1 FROM empfaenger e WHERE e.nachricht_id = n.id AND e.kennung_id = :k)))",
                     {"u": schon["unterhaltung_id"], "k": schon["absender_id"]})
             return {"aufgenommen": False, "grund": "doppelt", "nachricht": schon["id"], "unterhaltung": schon["unterhaltung_id"]}
-        if self._automatisch_abgelehnt(konto, roh, unterhaltung_roh, kennung, verweise, richtung, betreff, text, automatisch):
+        if self._automatisch_abgelehnt(konto, roh, unterhaltung_roh, kennung, verweise, richtung, betreff, text, automatisch, liste):
             return {"aufgenommen": False, "grund": "automatisch", "nachricht": None, "unterhaltung": None}
         if verweise is None:
             unterhaltung = self._unterhaltung(konto["id"], unterhaltung_roh)
@@ -7482,7 +7483,7 @@ class Speicher:
                    " letzte_zeit = max(coalesce(letzte_zeit, ?), ?) WHERE id = ?", (zeit, zeit, zeit, zeit, unterhaltung["id"]))
         if verweise is not None:
             if unterhaltung["erste_zeit"] is not None and zeit < unterhaltung["erste_zeit"]:
-                # Diese Mail ist älter als alles, was vom Faden schon da ist (der Eingang wird vor „Gesendet“ abgeholt):
+                # Diese Mail ist älter als alles, was vom Faden schon da ist (etwa ältere Mails des Fadens im Eingang nach meiner Antwort aus „Gesendet“):
                 # Art und Titel des Fadens kommen von seiner ersten Mail, nicht von der zuerst abgeholten.
                 titel = regeln.text_lesen(unterhaltung_roh.get("titel"), 300, "eingabe", kuerzen=True)
                 db.execute("UPDATE unterhaltungen SET art = ?, titel = CASE WHEN ? != '' THEN ? ELSE titel END WHERE id = ?",
@@ -7491,13 +7492,13 @@ class Speicher:
                            [(konto["id"], bezug, unterhaltung["id"]) for bezug in [kennung, *verweise]])
         return {"aufgenommen": True, "grund": "", "nachricht": nummer, "unterhaltung": unterhaltung["id"]}
 
-    def _automatisch_abgelehnt(self, konto, roh, unterhaltung_roh, kennung, verweise, richtung, betreff, text, automatisch) -> bool:
+    def _automatisch_abgelehnt(self, konto, roh, unterhaltung_roh, kennung, verweise, richtung, betreff, text, automatisch, liste) -> bool:
         """Lehnt der Eingang diese Nachricht als automatisch ab (#704)? Mails nur an mich (Art `an_mich`) immer, sonst nur eingehende
         Nachrichten außerhalb von Gruppen. Automatisch ist, was die Abrufer so nennen (Art `automatisch` oder `rundschreiben`,
         Kennzeichen `automatisch`), was die festen Regeln erkennen (`regeln.automatisch_erkannt`) und was ein angelernter Filter
-        trifft (Absender, Domain, Betreff-Muster). Geschützt ist, was `_vor_ablehnen_geschuetzt` nennt. Eine Mail, die auf eine
-        noch unbekannte Mail verweist, lehnen nur angelernte Filter ab: Sie kann die Antwort auf eine eigene Mail sein, die erst mit
-        „Gesendet“ kommt. Schreibt nichts: Was abgelehnt wird, hinterlässt keine Kennung und keine Unterhaltung."""
+        trifft (Absender, Domain, Betreff-Muster). Geschützt ist, was `_vor_ablehnen_geschuetzt` nennt; eine Antwort auf eine eigene
+        Mail, weil der Mail-Abruf „Gesendet“ zuerst holt. Eine Mail ohne lesbaren Absender fehlt nie stillschweigend. Schreibt
+        nichts: Was abgelehnt wird, hinterlässt keine Kennung und keine Unterhaltung."""
         if not self.automatisches_ablehnen:
             return False
         # Ungültige Angaben lehnt der Eingang nicht ab: Der gewohnte Weg entscheidet und meldet den Fehler wie vor #704.
@@ -7505,6 +7506,8 @@ class Speicher:
         weitere = [self._kennung_nachschlagen(angabe, rolle=True) for angabe in _liste(roh.get("an"))]
         weitere += [self._kennung_nachschlagen(angabe) for angabe in _liste(unterhaltung_roh.get("beteiligte"))]
         if von is None or None in weitere or unterhaltung_roh.get("art", "direkt") not in regeln.UNTERHALTUNG_ARTEN:
+            return False
+        if konto["kanal"] == "mail" and roh.get("von") is None:  # kaputte Mail: lieber zeigen als verlieren
             return False
         if unterhaltung_roh.get("art") == "an_mich":  # Mail von mir nur an mich: Bericht eines eigenen Skripts oder Notiz, kein Gespräch
             return True
@@ -7517,10 +7520,10 @@ class Speicher:
         # Ein bekannter Kontakt, den der Dienst selbst angelegt hat (Stand „sicher“), hält eine Rundmail an verborgene Empfänger
         # persönlich wie im Bereich „Persönlich“ (#191), außer hinter ihm steht eine Sammeladresse. Listen und Massenversand (`liste`)
         # hält er nicht, gegen feste Regeln und angelernte Filter zählt nur ein bestätigter.
-        bekannt = unterhaltung_roh.get("art") == "rundschreiben" and not _wahr(roh.get("liste", False)) and any(
+        bekannt = unterhaltung_roh.get("art") == "rundschreiben" and not liste and any(
             z["stand"] == "sicher" and not regeln.sammeladresse(z["art"], z["wert"]) for z in dabei)
         if (((automatisch or unterhaltung_roh.get("art") in ("automatisch", "rundschreiben")) and not bekannt)
-                or regeln.automatisch_erkannt(konto["kanal"], art, wert, betreff, text)) and not self._verweist_auf_unbekanntes(konto, verweise):
+                or regeln.automatisch_erkannt(konto["kanal"], art, wert, betreff, text)):
             return True
         if not self._absender_regeln:
             return False
@@ -7565,11 +7568,6 @@ class Speicher:
                                                " AND zurueck IS NULL", (u["id"],)).fetchone():
                 return True
         return False
-
-    def _verweist_auf_unbekanntes(self, konto, verweise) -> bool:
-        """Verweist die Mail auf mindestens eine Mail, die hier (noch) nicht liegt?"""
-        return any(not self.db.execute("SELECT 1 FROM verweise WHERE konto_id = ? AND kennung = ?", (konto["id"], bezug)).fetchone()
-                   for bezug in verweise or ())
 
     def termin_aufnehmen(self, konto_id: int, roh: dict) -> dict:
         """Nimmt einen Termin aus einem Kalender-Konto auf (nur Ablage; die Verknüpfung mit Nachrichten kommt mit Paket 6).

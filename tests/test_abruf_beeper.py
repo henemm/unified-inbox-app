@@ -444,3 +444,16 @@ def test_schon_gespeicherte_formatierte_nachrichten_werden_lesbar(speicher, kont
     assert "Ich <3 dich" in texte_jetzt and not any("<strong>" in t for t in texte_jetzt)
     assert speicher.db.execute("SELECT count(*) FROM volltext WHERE volltext MATCH 'Zweiter'").fetchone()[0] == 1
     assert abruf_beeper.nacharbeiten(speicher, konten["whatsapp"]) == 0
+
+
+@pytest.mark.ablehnen
+async def test_eigene_frage_schuetzt_die_antwort_auch_ueber_mehrere_abschnitte(server, speicher, konten):
+    """#704: Beeper liefert die neueste Nachricht zuerst. Gespeichert wird älteste zuerst, auch über die Abschnitte zu 20
+    Nachrichten hinweg; sonst käme die Antwort mit dem Code vor der eigenen Frage an und würde abgelehnt."""
+    server.chats[1]["lastActivity"] = "2026-06-10T09:30:00Z"
+    server.nachrichten["!jonas:beeper.local"] = [
+        nachricht("f1", ICH, "2026-06-10T09:00:00Z", "Schick mir bitte den Login-Code fürs Portal"),
+        nachricht("f2", JONAS, "2026-06-10T09:01:00Z", "Der Login-Code lautet 48291, gültig bis heute Abend"),
+        *(nachricht(f"f{3 + i}", JONAS, f"2026-06-10T09:{2 + i:02d}:00Z", f"Noch was {i}") for i in range(19))]
+    await lauf(speicher, konten)
+    assert "Der Login-Code lautet 48291, gültig bis heute Abend" in texte_im_speicher(speicher, "whatsapp")

@@ -257,7 +257,7 @@ def _eingangszeit(kopf: bytes) -> datetime | None:
 
 async def abrufen(speicher: Speicher, konto_id: int, zugang: Postfach, rueckblick: int = 24, verbinden=None,
                   jetzt: datetime | None = None, abschnitt: int = ABSCHNITT) -> dict:
-    """Ein Durchgang für ein Postfach: Eingang und Gesendet, je Ordner alles oberhalb der Marke.
+    """Ein Durchgang für ein Postfach: Gesendet und Eingang, je Ordner alles oberhalb der Marke.
 
     Die Marke steht am Konto, je Ordner {ordner, gueltigkeit, nummer, rueckblick}: Name, Gültigkeits-Kennung des
     Servers, höchste abgeholte Nummer und ob der erste Abgleich (Rückblick) fertig ist. Sie rückt mit jedem Abschnitt in
@@ -273,7 +273,8 @@ async def abrufen(speicher: Speicher, konto_id: int, zugang: Postfach, rueckblic
         await asyncio.to_thread(postfach.anmelden)
         gesendet = await asyncio.to_thread(postfach.ordner_gesendet)
         ergebnis["gesendet_gefunden"] = gesendet is not None
-        for rolle, ordner in (("eingang", EINGANG), ("gesendet", gesendet)):
+        # „Gesendet“ zuerst (#704): Eine Antwort über eine Liste lehnt der Eingang ab, außer meine Mail im Faden ist schon da.
+        for rolle, ordner in (("gesendet", gesendet), ("eingang", EINGANG)):
             if ordner is None:
                 continue
             gueltigkeit, hoechste = await asyncio.to_thread(postfach.oeffnen, ordner)
