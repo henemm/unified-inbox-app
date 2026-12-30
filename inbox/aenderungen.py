@@ -23,6 +23,11 @@ HUELLE_PFADE = ("inbox/oberflaeche/", "inbox/seiten.py")
 DATEI = "inbox/aenderungen.py"
 
 EINTRAEGE = (
+    {"nr": 59, "datum": "2026-12-30",
+     "de": {"satz": "Über dem Feld „Hinweis an Claude“ ist jetzt Abstand zu den Knöpfen darüber.",
+            "punkte": []},
+     "en": {"satz": "There is now space between the “Note to Claude” field and the buttons above it.",
+            "punkte": []}},
     {"nr": 58, "datum": "2026-12-30",
      "de": {"satz": "„Erledigt“ an einer Unterhaltung nimmt ihren Anlass jetzt sofort aus „Heute dran“.",
             "punkte": ["„Wieder offen“ oder eine neue Nachricht holt ihn zurück; am Vorgang bleibt die Frist stehen."]},

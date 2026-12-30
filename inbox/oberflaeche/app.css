@@ -1181,6 +1181,8 @@ a.verweis { font-size: 13px; }
 
 /* Hinweis an Claude (#353): im Ruhezustand eine Zeile, klappt beim Tippen auf */
 /* Hinweis an Claude als kleiner Chat (#678, Entwurf A): Eingabe wie „Frage an Claude“, Blasen darunter, zuletzt nur Claudes Karte */
+.claude-hinweis { margin: 12px 0; }  /* Kartenabstand: sonst klebt das Feld an der Knopfleiste oder der Karte darüber (#724) */
+.leise-satz:has(~ .person-inhalt > .claude-hinweis:first-child) { margin-bottom: 0; }  /* an der Firma sonst beide Abstände übereinander */
 .claude-hinweis .ortzeile:empty { display: none; }
 .cv { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
 .cv:empty { display: none; }
