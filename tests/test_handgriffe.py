@@ -475,9 +475,9 @@ def _bereich_von(s, u) -> str:
     return "nirgends"
 
 
-def test_nicht_persoenlich_sortiert_den_ganzen_verlauf_sofort_zu_rundschreiben_auch_ohne_regel(welt):
-    """#251, #382: Ohne festgelegten Absender wirkt der Handgriff trotzdem, für alle Unterhaltungen der Zeile (des Verlaufs);
-    eine später beginnende Unterhaltung desselben Absenders ist wieder persönlich."""
+def test_nicht_persoenlich_sortiert_den_ganzen_verlauf_und_filtert_den_absender(welt):
+    """#251, #382, #717: Ohne festgelegten Absender wirkt der Handgriff für alle Unterhaltungen der Zeile (des Verlaufs) und
+    legt den Filter an: Auch eine später beginnende Unterhaltung desselben Absenders steht nicht mehr oben."""
     s, konto = welt
     u = eingehend(s, konto, "info@laden.example")["unterhaltung"]
     andere = eingehend(s, konto, "info@laden.example")["unterhaltung"]
@@ -493,7 +493,7 @@ def test_nicht_persoenlich_sortiert_den_ganzen_verlauf_sofort_zu_rundschreiben_a
         "kennung": "<neu@test.example>", "unterhaltung": {"kennung": "faden-neu", "art": "direkt"}, "zeit": "2026-12-20T10:00:00Z",
         "von": {"art": "mail", "wert": "info@laden.example"}, "an": [{"art": "mail", "wert": "robin@keller.example"}],
         "betreff": "Neues Angebot", "text": "Erfundener Text."})["unterhaltung"]
-    assert s.verlauf_vertreter(neu) == neu and _bereich_von(s, neu) in ("wartet", "persoenlich_neu")
+    assert _bereich_von(s, s.verlauf_vertreter(neu)) == "rundschreiben"
     s.handgriff_zuruecknehmen(h["id"])  # Rückgängig holt beide zurück
     assert s.unterhaltung(u)["persoenlich"] == "direkt" and s.unterhaltung(andere)["persoenlich"] == "direkt"
 

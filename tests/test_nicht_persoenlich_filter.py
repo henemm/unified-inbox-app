@@ -1,0 +1,156 @@
+"""„Nicht persönlich“ legt sofort einen Filter an (#717): ohne Rückfrage, mit Rückgängig. Geschützt sind bestätigte
+Kontakte, Unterhaltungen mit eigener Antwort und als persönlich festgelegte Absender. Alle Daten sind erfunden."""
+import pytest
+
+from test_lernen_regeln import (ANNA, BRANDT, ICH, IDA, JONAS, KRUMM, LENA, bereich, kennung, mail, welt,  # noqa: F401
+                                zahl_der_regeln)
+
+pytestmark = pytest.mark.ablehnen
+
+DIENST = ("Buchdienst Eingang", "eingang@buchdienst.example")
+
+
+def kommt_an(s, konto, von, **mehr) -> bool:
+    vorher = s.db.execute("SELECT COUNT(*) FROM nachrichten").fetchone()[0]
+    mail(s, konto, von, **mehr)
+    return s.db.execute("SELECT COUNT(*) FROM nachrichten").fetchone()[0] > vorher
+
+
+def weiterleiten(s, konto, an=DIENST, faden=None):
+    return mail(s, konto, an, faden=faden, ausgehend=True, betreff="Fwd: Eingangsrechnung")
+
+
+def test_ein_tipp_filtert_den_absender(welt):
+    s, k = welt
+    u = mail(s, k["mail"], BRANDT)
+    h = s.handgriff("nicht_persoenlich", u)
+    assert h["regel"]["id"] == s.regeln()[0]["id"] and "regel_angebot" not in h
+    assert bereich(s, u) == "rundschreiben"
+    assert not kommt_an(s, k["mail"], BRANDT)
+    assert kommt_an(s, k["mail"], KRUMM)
+
+
+def test_ruecknahme_nimmt_den_filter_weg(welt):
+    s, k = welt
+    u = mail(s, k["mail"], BRANDT)
+    h = s.handgriff("nicht_persoenlich", u)
+    s.handgriff_zuruecknehmen(h["id"])
+    assert s.regeln() == [] and kommt_an(s, k["mail"], BRANDT)
+
+
+def test_filterliste_nimmt_den_filter_weg(welt):
+    s, k = welt
+    h = s.handgriff("nicht_persoenlich", mail(s, k["mail"], BRANDT))
+    s.regel_zuruecknehmen(h["regel"]["id"])
+    assert kommt_an(s, k["mail"], BRANDT)
+
+
+def test_zweiter_tipp_legt_keinen_zweiten_filter_an(welt):
+    s, k = welt
+    u = mail(s, k["mail"], BRANDT)
+    s.handgriff("nicht_persoenlich", u)
+    s.db.execute("UPDATE handgriffe SET zeit = '2026-12-01T10:00:00Z'")  # nicht im selben Zug
+    zweiter = s.handgriff("nicht_persoenlich", u)
+    assert "regel" not in zweiter and zahl_der_regeln(s) == 1
+    s.handgriff_zuruecknehmen(zweiter["id"])
+    assert zahl_der_regeln(s) == 1 and len(s.regeln()) == 1
+
+
+# ---- Schutz ----------------------------------------------------------------------------------------------------------
+
+def kein_filter(s, k, u, wer):
+    h = s.handgriff("nicht_persoenlich", u)
+    assert "regel" not in h and s.regeln() == []
+    assert kommt_an(s, k["mail"], wer)
+
+
+def test_bestaetigter_kontakt_wird_nie_gefiltert(welt):
+    s, k = welt
+    u = mail(s, k["mail"], IDA)
+    s.person_anlegen({"name": IDA[0], "kennungen": [kennung(IDA)]})
+    kein_filter(s, k, u, IDA)
+
+
+def test_bestaetigter_kontakt_in_kopie_verhindert_den_filter(welt):
+    s, k = welt
+    s.person_anlegen({"name": IDA[0], "kennungen": [kennung(IDA)]})
+    u = s.rohnachricht_aufnehmen(k["mail"], {
+        "kennung": "<kopie@lernen.example>", "unterhaltung": {"kennung": "kopie", "art": "direkt"},
+        "zeit": "2026-12-20T10:00:00+01:00", "von": {"art": "mail", "wert": BRANDT[1]},
+        "an": [{"art": "mail", "wert": ICH[1]}, {"art": "mail", "wert": IDA[1], "rolle": "kopie"}], "text": "x"})["unterhaltung"]
+    kein_filter(s, k, u, BRANDT)
+
+
+def test_eigene_antwort_im_faden_verhindert_den_filter(welt):
+    s, k = welt
+    u = mail(s, k["mail"], ANNA, faden="anna")
+    mail(s, k["mail"], ANNA, faden="anna", ausgehend=True)
+    kein_filter(s, k, u, ANNA)
+
+
+def test_eigene_antwort_in_einer_anderen_unterhaltung_verhindert_den_filter(welt):
+    s, k = welt
+    mail(s, k["mail"], JONAS, faden="alt")
+    mail(s, k["mail"], JONAS, faden="alt", ausgehend=True)
+    kein_filter(s, k, mail(s, k["mail"], JONAS, faden="neu"), JONAS)
+
+
+def test_als_persoenlich_festgelegt_wird_beim_ersten_tipp_nicht_gefiltert(welt):
+    s, k = welt
+    u = mail(s, k["mail"], LENA)
+    s.handgriff("doch_persoenlich", u)
+    kein_filter(s, k, u, LENA)
+
+
+def test_mehrere_absender_in_einer_unterhaltung_bleiben_ungefiltert(welt):
+    s, k = welt
+    u = mail(s, k["mail"], BRANDT, faden="zwei")
+    mail(s, k["mail"], KRUMM, faden="zwei")
+    kein_filter(s, k, u, KRUMM)
+
+
+# ---- Eigene Weiterleitungen ohne Antwort -----------------------------------------------------------------------------
+
+def test_weiterleitung_ein_tipp_und_kuenftige_kommen_nicht_mehr(welt):
+    s, k = welt
+    alt, u = weiterleiten(s, k["mail"]), weiterleiten(s, k["mail"])
+    h = s.handgriff("nicht_persoenlich", u)
+    assert h["regel"] and s.regeln()[0]["betrifft"] == 2
+    assert bereich(s, alt) == "rundschreiben"
+    assert not kommt_an(s, k["mail"], DIENST, ausgehend=True, betreff="Fwd: Eingangsrechnung")
+    assert not kommt_an(s, k["mail"], DIENST)  # auch die Eingangsbestätigung des Dienstes
+    assert kommt_an(s, k["mail"], KRUMM, ausgehend=True)  # Weiterleitungen an andere bleiben
+    s.handgriff_zuruecknehmen(h["id"])
+    assert kommt_an(s, k["mail"], DIENST, ausgehend=True)
+
+
+def test_weiterleitung_an_den_dienst_und_an_andere_bleibt(welt):
+    s, k = welt
+    s.handgriff("nicht_persoenlich", weiterleiten(s, k["mail"]))
+    antwort = s.rohnachricht_aufnehmen(k["mail"], {
+        "kennung": "<beide@lernen.example>", "unterhaltung": {"kennung": "beide", "art": "direkt"},
+        "zeit": "2026-12-20T10:00:00+01:00", "richtung": "ausgehend", "von": {"art": "mail", "wert": ICH[1]},
+        "an": [{"art": "mail", "wert": DIENST[1]}, {"art": "mail", "wert": JONAS[1]}], "text": "x"})
+    assert antwort["aufgenommen"]
+
+
+def test_filter_aus_eingehendem_haelt_eigene_mails_nicht_auf(welt):
+    s, k = welt
+    s.handgriff("nicht_persoenlich", mail(s, k["mail"], BRANDT))
+    assert kommt_an(s, k["mail"], BRANDT, ausgehend=True)
+
+
+def test_weiterleitung_an_bestaetigten_kontakt_wird_nicht_gefiltert(welt):
+    s, k = welt
+    u = weiterleiten(s, k["mail"], an=IDA)
+    s.person_anlegen({"name": IDA[0], "kennungen": [kennung(IDA)]})
+    assert "regel" not in s.handgriff("nicht_persoenlich", u)
+    assert kommt_an(s, k["mail"], IDA, ausgehend=True)
+
+
+def test_weiterleitung_an_dialogpartner_wird_nicht_gefiltert(welt):
+    s, k = welt
+    mail(s, k["mail"], ANNA, faden="dialog")
+    mail(s, k["mail"], ANNA, faden="dialog", ausgehend=True)
+    assert "regel" not in s.handgriff("nicht_persoenlich", weiterleiten(s, k["mail"], an=ANNA))
+    assert kommt_an(s, k["mail"], ANNA, ausgehend=True)

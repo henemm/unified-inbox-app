@@ -454,8 +454,8 @@ function zeileMitDoch(u, liste, festlegen, neuLaden) {
 
 const HANDGRIFF_MS = 8000;
 const AUSBLENDEN_MS = 300;  // so lange blendet die Linie an der Trennstelle aus (#616)
-// Mit dem Regel-Knopf (#250) bleibt der Hinweis länger stehen.
-const REGEL_ANGEBOT_MS = 12000;
+// Legt der Tipp einen Filter an (#717), bleibt der Hinweis länger stehen.
+const FILTER_MS = 12000;
 const WISCH_PX = 80;
 const handgriffStand = { letzter: null, uhr: 0 };
 let eingangAuffrischen = () => {};
@@ -556,35 +556,9 @@ function hinweisZeigen(h, u, nachher, zurueck = null, satz = null) {
   const knopf = el('button', { type: 'button', class: 'link', text: t('web.handgriff.rueckgaengig') });
   knopf.addEventListener('click', rueckgaengig);
   const wann = h.bis ? wannText(h.bis) : '';
-  const teile = [el('span', { class: 'text', text: satz ?? fmt(t(h.vorgemerkt ? 'web.handgriff.hinweis_vorgemerkt' : 'web.handgriff.hinweis_' + h.art), { name: absender(u), wann }) }), knopf];
-  if (h.regel_angebot) {
-    const regel = el('button', { type: 'button', class: 'regel-knopf', text: t('web.handgriff.immer_absender') });
-    regel.addEventListener('click', () => regelAnlegen(h, u));
-    teile.push(regel);
-  }
+  const teile = [el('span', { class: 'text', text: satz ?? fmt(t(h.vorgemerkt ? 'web.handgriff.hinweis_vorgemerkt' : h.regel ? 'web.handgriff.hinweis_filter' : 'web.handgriff.hinweis_' + h.art), { name: absender(u), wann }) }), knopf];
   stelle.replaceChildren(...teile);
-  handgriffStand.uhr = setTimeout(hinweisLeeren, h.regel_angebot ? REGEL_ANGEBOT_MS : HANDGRIFF_MS);
-}
-
-// „Immer für diesen Absender“ (#250): legt über den Dienst die Regel an; „Rückgängig“ nimmt sie wieder zurück.
-async function regelAnlegen(h, u) {
-  const letzter = handgriffStand.letzter;
-  if (!letzter || letzter.h.id !== h.id) return;
-  clearTimeout(handgriffStand.uhr);
-  const stelle = document.querySelector('.handgriff-hinweis');
-  for (const k of stelle.querySelectorAll('button')) k.disabled = true;
-  try {
-    const { regel } = await senden('/api/regeln', { handgriff: h.id, absender: { art: h.regel_angebot.absender.art, wert: h.regel_angebot.absender.wert } });
-    const knopf = el('button', { type: 'button', class: 'link', text: t('web.handgriff.rueckgaengig') });
-    knopf.addEventListener('click', rueckgaengig);
-    handgriffStand.letzter = { h, nachher: letzter.nachher, zurueck: () => senden(`/api/regeln/${regel.id}/zurueck`, {}) };
-    stelle.replaceChildren(el('span', { class: 'text', text: fmt(t('web.handgriff.hinweis_regel'), { name: absender(u) }) }), knopf);
-    handgriffStand.uhr = setTimeout(hinweisLeeren, HANDGRIFF_MS);
-    letzter.nachher();
-  } catch {
-    stelle.replaceChildren(el('span', { class: 'text', text: t('web.fehler') }));
-    handgriffStand.uhr = setTimeout(hinweisLeeren, HANDGRIFF_MS);
-  }
+  handgriffStand.uhr = setTimeout(hinweisLeeren, h.regel ? FILTER_MS : HANDGRIFF_MS);
 }
 
 async function rueckgaengig() {

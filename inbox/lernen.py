@@ -27,8 +27,8 @@ ZEITLIMIT = 900  # Sekunden
 TAGE = 30
 ANWEISUNG = (
     "Du hilfst dem Betreiber einer Unified Inbox, Korrekturen künftig zu sparen. Nutze nur die Werkzeuge des Konnektors „inbox“. "
-    "Lies mit korrekturen_lesen die Korrekturen der letzten 30 Tage (Nicht persönlich, Doch persönlich, Stimmt nicht) mit Domains "
-    "und Betreff-Anfang der Unterhaltungen. Schlage mit regel_vorschlagen Regeln vor, die viele „Nicht persönlich“-Korrekturen "
+    "Lies mit korrekturen_lesen die Korrekturen der letzten 30 Tage (Aus Inbox entfernen, Doch persönlich, Stimmt nicht) mit Domains "
+    "und Betreff-Anfang der Unterhaltungen. Schlage mit regel_vorschlagen Regeln vor, die viele „Aus Inbox entfernen“-Korrekturen "
     "überflüssig gemacht hätten: art „domain“ (alle Absender einer Firmen-Domain) oder art „betreff“ (gleicher Betreff-Anfang, "
     "etwa „Wochenangebote KW“). Jeder Vorschlag nennt als Belege die Nummern der Nachrichten, auf die er sich stützt, und passt "
     "auf alle diese Nachrichten. Schlage nichts vor, was Unterhaltungen träfe, auf die der Betreiber geantwortet hat oder die er mit "

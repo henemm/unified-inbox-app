@@ -221,7 +221,7 @@ _UNTERHALTUNG_HINWEIS = (
     "Handlung ein Aufruf mit hinweis (die Nummer) und art: erledigt (abhaken), spaeter mit bis (zurückstellen bis zu diesem Zeitpunkt, mit "
     "Zeitzone, in der Zukunft, höchstens ein Jahr voraus; rechne Angaben wie „in drei Tagen“ oder „Montag“ vom heutigen Tag aus und nimm "
     "8:00 Uhr, wenn keine Uhrzeit genannt ist), wartend (der Betreiber wartet auf Antwort; geht nur, wenn die letzte Nachricht von ihm "
-    "ist), wichtig (der Absender steht künftig oben), persoenlich oder nicht_persoenlich (der Absender ist persönlich oder nicht). "
+    "ist), wichtig (der Absender steht künftig oben), persoenlich oder nicht_persoenlich (der Absender ist persönlich, oder „Aus Inbox entfernen“: Weiteres von ihm wird nicht mehr übernommen). "
     "Erledigt und spaeter schließen sich aus, ebenso persoenlich und nicht_persoenlich. Was du vorschlägst, gilt noch nicht: Der Dienst "
     "prüft es wie beim Ausführen und legt es als Vorschlag ab, der Betreiber übernimmt oder verwirft ihn. Lehnt der Dienst eine Handlung "
     "ab, versuche sie nicht anders. Zum Schluss antwortest du genau einmal mit hinweis_antworten: ein bis zwei Sätze an den Betreiber, was "

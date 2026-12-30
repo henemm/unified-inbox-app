@@ -141,51 +141,42 @@ def mit_regel(s, konto, wer=BRANDT, anzahl=2) -> tuple[list[int], dict, dict]:
 
 # ---- AC-1: Angebot schon beim ersten „Nicht persönlich“ ------------------------------------------------------------
 
-def test_ac1_angebot_schon_beim_ersten_mal_ohne_regel_und_ohne_wechsel(welt):
-    """GIVEN Möbelhaus Brandt, regelfähig, mit zwei Unterhaltungen und noch keinem Handgriff
-    WHEN der Betreiber in einer davon zum ersten Mal „Nicht persönlich“ macht
-    THEN enthält die Antwort das Angebot mit Absender, Ziel und der ID dieses Handgriffs; es entsteht keine Regel und
-    keine weitere Unterhaltung wechselt den Bereich (nur diese eine steht nach #251 unter „Rundschreiben“)."""
+def test_ac1_der_erste_tipp_legt_die_regel_an(welt):
+    """GIVEN Möbelhaus Brandt, regelfähig, mit einer Unterhaltung und noch keinem Handgriff (#717)
+    WHEN der Betreiber dort „Aus Inbox entfernen“ wählt
+    THEN nennt die Antwort die angelegte Regel mit diesem Handgriff als Beleg; andere Absender bleiben, wo sie sind."""
     s, k = welt
-    erste, zweite = mail(s, k["mail"], BRANDT), mail(s, k["mail"], KRUMM)  # eigene Verläufe: ein Handgriff gilt je Verlauf (#382)
-    mail(s, k["mail"], ANNA)
-    vorher = einteilung(s)
+    erste, zweite = mail(s, k["mail"], BRANDT), mail(s, k["mail"], KRUMM)
     eintrag = s.handgriff("nicht_persoenlich", erste)
-    assert eintrag["art"] == "nicht_persoenlich" and eintrag["unterhaltung"] == erste  # der Handgriff wirkt wie bisher
-    assert eintrag["regel_angebot"] == {"absender": {"art": "mail", "wert": BRANDT[1], "name": BRANDT[0]},
-                                        "ziel": "rundschreiben", "handgriff": eintrag["id"]}
-    assert "quark" not in str(eintrag["regel_angebot"]) and "Geheimer" not in str(eintrag["regel_angebot"])
-    assert s.regeln() == [] and zahl_der_regeln(s) == 0
-    ohne_erste = {name: [u for u in ids if u != erste] for name, ids in vorher.items()}
-    nachher = einteilung(s)
-    assert {name: [u for u in ids if u != erste] for name, ids in nachher.items()} == ohne_erste
+    (regel,) = s.regeln()
+    assert eintrag["regel"] == {"id": regel["id"]} and regel["belege"] == [{"zeit": eintrag["zeit"], "unterhaltung": erste}]
+    assert regel["absender"]["wert"] == BRANDT[1] and "quark" not in str(regel)
     assert bereich(s, erste) == "rundschreiben" and bereich(s, zweite) in PERSOENLICH
 
 
-def test_ac1_angebot_auch_nach_frueherem_doch_persoenlich(welt):
-    """GIVEN ein früheres, geltendes „Doch persönlich“ bei Möbelhaus Brandt
-    WHEN der Betreiber danach in einer anderen Unterhaltung „Nicht persönlich“ macht
-    THEN gibt es das Angebot trotzdem (die neue Wahl gilt)."""
+def test_ac1_nach_doch_persoenlich_filtert_erst_der_zweite_tipp(welt):
+    """GIVEN ein geltendes „Doch persönlich“ bei Möbelhaus Brandt
+    WHEN der Betreiber danach zweimal „Aus Inbox entfernen“ wählt
+    THEN hebt der erste Tipp nur die Festlegung auf, erst der zweite legt die Regel an."""
     s, k = welt
-    s.handgriff("doch_persoenlich", mail(s, k["mail"], BRANDT))
-    eintrag = s.handgriff("nicht_persoenlich", mail(s, k["mail"], BRANDT))
-    assert eintrag["regel_angebot"]["handgriff"] == eintrag["id"]
+    u = mail(s, k["mail"], BRANDT)
+    s.handgriff("doch_persoenlich", u)
+    assert "regel" not in s.handgriff("nicht_persoenlich", u) and s.regeln() == []
+    assert s.handgriff("nicht_persoenlich", u)["regel"]
 
 
-def test_ac1_kein_angebot_bei_kontakt_eigener_kennung_oder_geltender_regel(welt):
-    """GIVEN Ida als bekannter Kontakt, eine Unterhaltung nur mit eigenen Nachrichten und eine geltende Regel für Brandt
-    WHEN der Betreiber dort jeweils „Nicht persönlich“ macht
-    THEN fehlt das Angebot; andere Handgriffe als „Nicht persönlich“ bringen nie eines."""
+def test_ac1_keine_regel_bei_kontakt_oder_geltender_regel_und_bei_anderen_handgriffen(welt):
+    """GIVEN Ida als bekannter Kontakt und eine geltende Regel für Brandt
+    WHEN der Betreiber dort „Aus Inbox entfernen“ wählt, anderswo andere Handgriffe
+    THEN entsteht keine weitere Regel."""
     s, k = welt
     s.person_anlegen({"name": IDA[0], "kennungen": [kennung(IDA)]})
-    assert ohne_angebot(s.handgriff("nicht_persoenlich", mail(s, k["mail"], IDA)))
-    nur_eigene = mail(s, k["mail"], ANNA, ausgehend=True)  # kein fremder Absender, nur die eigene Kennung
-    assert ohne_angebot(s.handgriff("nicht_persoenlich", nur_eigene))
+    assert "regel" not in s.handgriff("nicht_persoenlich", mail(s, k["mail"], IDA))
     mit_regel(s, k["mail"])
-    assert ohne_angebot(s.handgriff("nicht_persoenlich", mail(s, k["mail"], BRANDT)))
+    assert "regel" not in s.handgriff("nicht_persoenlich", mail(s, k["mail"], BRANDT))
     krumm = mail(s, k["mail"], KRUMM)
     for art in ("wichtig", "stimmt_nicht", "erledigt"):
-        assert ohne_angebot(s.handgriff(art, krumm)), art
+        assert "regel" not in s.handgriff(art, krumm), art
     assert len(s.regeln()) == 1
 
 
@@ -239,7 +230,7 @@ def test_ac2_gruppen_bleiben_wo_sie_sind(welt):
     s, k = welt
     direkt = [chat(s, k["wa"], BRANDT_TELEFON, {"kennung": f"brandt-chat-{n}", "art": "direkt"}) for n in range(2)]
     eintrag = s.handgriff("nicht_persoenlich", direkt[0])
-    absender = eintrag["regel_angebot"]["absender"]
+    absender = s.regeln()[0]["absender"]
     assert absender["art"] == "telefon"
     gruppe = s.gruppe_melden(k["wa"], {"kennung": "tauschboerse", "titel": "Möbel-Tauschbörse"})["id"]
     s.gruppe_waehlen(gruppe, True)
@@ -307,7 +298,7 @@ def test_ac3_handgriff_muss_ein_geltendes_nicht_persoenlich_des_absenders_sein(w
             s.regel_anlegen(unbekannt, kennung(BRANDT))
     with fehler("unbekannt"):
         s.regel_zuruecknehmen(9999)
-    assert s.regeln() == [] and zahl_der_regeln(s) == 0
+    assert zahl_der_regeln(s) == 2  # nur die zwei aus den beiden „Aus Inbox entfernen“ bei Brandt, die erste aufgehoben
 
 
 def _kontakt(s, k):
@@ -330,11 +321,11 @@ def test_ac3_nicht_regelfaehiger_absender_wird_abgelehnt(welt, nicht_regelfaehig
     THEN lehnt der Speicher mit regel_absender ab."""
     s, k = welt
     eintrag = s.handgriff("nicht_persoenlich", mail(s, k["mail"], BRANDT))
-    assert eintrag["regel_angebot"]
+    assert eintrag["regel"]
     nicht_regelfaehig(s, k)
     with fehler("regel_absender"):
         s.regel_anlegen(eintrag["id"], kennung(BRANDT))
-    assert zahl_der_regeln(s) == 0
+    assert zahl_der_regeln(s) == 1
 
 
 def test_ac3_nur_der_betreiber_und_nur_gueltige_eingaben(welt):
@@ -351,7 +342,7 @@ def test_ac3_nur_der_betreiber_und_nur_gueltige_eingaben(welt):
     for methode in (s.regeln, s.lernen_messung):
         with fehler("nur_ich"):
             methode(fuer_claude=True)
-    assert zahl_der_regeln(s) == 0
+    assert zahl_der_regeln(s) == 1
     regel = s.regel_anlegen(eintrag["id"], kennung(BRANDT))
     for wer in HANDELNDE:
         with fehler("nur_ich"):
@@ -369,21 +360,18 @@ def test_ac4_ruecknahme_hebt_die_regel_auf_ohne_zu_loeschen(welt):
     s, k = welt
     unterhaltungen = [mail(s, k["mail"], BRANDT) for _ in range(2)]
     mail(s, k["mail"], ANNA)
-    eintrag = s.handgriff("nicht_persoenlich", unterhaltungen[0])  # gilt für den ganzen Verlauf (#382) …
-    unterhaltungen.append(mail(s, k["mail"], BRANDT))  # … eine spätere Unterhaltung ist wieder persönlich, bis die Regel gilt
-    vorher = einteilung(s)
-    regel = s.regel_anlegen(eintrag["id"], kennung(BRANDT))
-    assert einteilung(s) != vorher
+    eintrag = s.handgriff("nicht_persoenlich", unterhaltungen[0])
+    unterhaltungen.append(mail(s, k["mail"], BRANDT))
+    regel = s.regeln()[0]
+    assert eintrag["regel"] == {"id": regel["id"]} and all(bereich(s, u) == "rundschreiben" for u in unterhaltungen)
     zurueck = s.regel_zuruecknehmen(regel["id"])
     assert zurueck["id"] == regel["id"] and zurueck["aufgehoben"]
     assert regel_zeile(s, regel["id"])["aufgehoben"] == zurueck["aufgehoben"]  # bleibt stehen
-    assert s.regeln() == [] and einteilung(s) == vorher
+    assert s.regeln() == [] and bereich(s, unterhaltungen[2]) in PERSOENLICH
     with fehler("regel_zurueck"):
         s.regel_zuruecknehmen(regel["id"])
-    neu = s.handgriff("nicht_persoenlich", unterhaltungen[1])  # ohne neue Wahl keine Regel …
-    assert neu["regel_angebot"]["handgriff"] == neu["id"] and s.regeln() == []
-    zweite = s.regel_anlegen(neu["id"], kennung(BRANDT))  # … mit ihr eine neue
-    assert zweite["id"] != regel["id"] and s.regeln() == [zweite]
+    neu = s.handgriff("nicht_persoenlich", unterhaltungen[2])  # ein neuer Tipp legt eine neue an
+    assert neu["regel"]["id"] != regel["id"]
     assert all(bereich(s, u) == "rundschreiben" for u in unterhaltungen)
 
 
@@ -422,10 +410,8 @@ def test_ac5_doch_persoenlich_hebt_die_regel_auf_und_sie_lebt_ohne_neue_wahl_nic
     assert zeile["aufgehoben"] and zeile["aufgehoben_durch"] == doch["id"]
     assert all(bereich(s, u) in PERSOENLICH for u in unterhaltungen)
     assert s.absender_persoenlich_liste() == [kennung(BRANDT)]  # Doch persönlich wirkt wie bisher
-    wieder = s.handgriff("nicht_persoenlich", unterhaltungen[2])
-    assert s.regeln() == [] and regel_zeile(s, regel["id"])["aufgehoben"]
-    assert wieder["regel_angebot"]["handgriff"] == wieder["id"]
-    # Ohne Regel gilt „Nicht persönlich“ nur für den Verlauf (#251, #382): eine spätere Unterhaltung ist wieder persönlich.
+    wieder = s.handgriff("nicht_persoenlich", unterhaltungen[2])  # hebt nur die Festlegung auf, ohne neue Regel
+    assert "regel" not in wieder and s.regeln() == [] and regel_zeile(s, regel["id"])["aufgehoben"]
     assert [bereich(s, u) for u in unterhaltungen] == ["rundschreiben"] * 3
     assert bereich(s, mail(s, k["mail"], BRANDT)) in PERSOENLICH
 
@@ -520,7 +506,7 @@ def test_ac7_messung_an_erfundenen_daten_nachgerechnet(welt):
                  ((datetime.now(timezone.utc) - timedelta(days=40)).strftime("%Y-%m-%dT%H:%M:%SZ"), alter_handgriff["id"]))
     messung = s.lernen_messung()
     assert {n: messung[n] for n in ("tage", "unterhaltungen", "korrigiert", "regeln")} == {
-        "tage": 30, "unterhaltungen": 6, "korrigiert": 2, "regeln": 0}
+        "tage": 30, "unterhaltungen": 6, "korrigiert": 2, "regeln": 3}
     assert messung["anteil_richtig"] == pytest.approx(1 - 2 / 6)
     woche = s.lernen_messung(tage=7)  # brandt, anna, Mehmet, frueh
     assert (woche["tage"], woche["unterhaltungen"], woche["korrigiert"]) == (7, 4, 2)
@@ -622,10 +608,8 @@ async def test_dienst_angebot_anlegen_liste_messung_und_zurueck(dienst):  # AC-1
     antwort = await client.post(f"/api/unterhaltungen/{unterhaltungen[0]}/handgriff", json={"art": "nicht_persoenlich"}, headers=MIT)
     assert antwort.status == 200
     eintrag = (await antwort.json())["handgriff"]
-    angebot = eintrag["regel_angebot"]
-    assert angebot == {"absender": {"art": "mail", "wert": BRANDT[1], "name": BRANDT[0]}, "ziel": "rundschreiben",
-                       "handgriff": eintrag["id"]}
-    koerper = {"handgriff": angebot["handgriff"], "absender": kennung(BRANDT)}
+    assert eintrag["regel"] == {"id": s.regeln()[0]["id"]}
+    koerper = {"handgriff": eintrag["id"], "absender": kennung(BRANDT)}
     antwort = await client.post("/api/regeln", json=koerper, headers=MIT)
     assert antwort.status == 200
     regel = (await antwort.json())["regel"]
@@ -672,7 +656,7 @@ async def test_dienst_ablehnungen(dienst):  # AC-3
     assert (await client.post("/api/regeln/9999/zurueck", json={}, headers=MIT)).status == 404
     assert (await client.get("/api/regeln?x=1", headers=MIT)).status == 400
     assert (await client.get("/api/regeln/vorschlaege", headers=MIT)).status == 404  # entfallen (Änderung 26.12.2026)
-    assert s.regeln() == [] and zahl_der_regeln(s) == 0
+    assert len(s.regeln()) == 1 and zahl_der_regeln(s) == 1  # nur die aus dem Tipp bei Brandt
 
 
 async def test_dienst_ohne_sitzung_und_fuer_claude_gesperrt(dienst):  # AC-3
@@ -689,7 +673,7 @@ async def test_dienst_ohne_sitzung_und_fuer_claude_gesperrt(dienst):  # AC-3
         for koepfe in ({}, {"Authorization": "Bearer falsch"}, {"Authorization": "Bearer " + claude}):
             antwort = await getattr(client, methode)(pfad, headers=koepfe, **({"json": koerper} if koerper is not None else {}))
             assert antwort.status == 401, (pfad, koepfe)
-    assert s.regeln() == [regel] and zahl_der_regeln(s) == 1  # nichts angelegt, nichts aufgehoben
+    assert regel in s.regeln() and zahl_der_regeln(s) == 2  # nichts angelegt, nichts aufgehoben
     for methode, pfad, koerper in wege:  # mit Sitzung sind die Wege da
         antwort = await getattr(client, methode)(pfad, headers=MIT, **({"json": koerper} if koerper is not None else {}))
         assert antwort.status == 200, pfad
