@@ -3629,21 +3629,24 @@ function personAkte(d, id, laden) {
 
 const HINWEIS_NACHSEHEN_MS = 10000;
 
-// An der Person und, gleich gebaut, an der Firma (#680): `basis` ist die Adresse der Seite, `nachladen` liefert den Verlauf neu.
-function claudeHinweis(basis, verlauf, nachladen, laden) {
+// An der Person und, gleich gebaut, an der Firma (#680) und am Vorgang (#681): `basis` ist die Adresse der Seite, `nachladen` liefert den Verlauf
+// neu. `wie.frage`: der Dienst beantwortet Fragesätze sofort ({frage}); die Antwort mit Belegen steht über dem Verlauf und wird nicht gespeichert.
+function claudeHinweis(basis, verlauf, nachladen, laden, wie = {}) {
   const fehler = ort();
-  const feld = el('input', { type: 'text', class: 'frage-feld', maxlength: '500', 'aria-label': t('web.claude_hinweis.platzhalter') });
+  const platz = wie.platzhalter || 'web.claude_hinweis.platzhalter';
+  const feld = el('input', { type: 'text', class: 'frage-feld', maxlength: '500', 'aria-label': t(platz) });
   const pfeil = el('button', { type: 'submit', class: 'frage-pfeil', 'aria-label': t('web.claude_hinweis.senden') }, el('span', { 'aria-hidden': 'true', text: '↑' }));
   const formular = el('form', { class: 'frage-zeile' }, el('span', { class: 'frage-stern', 'aria-hidden': 'true', text: '✦' }), feld, pfeil);
   const inhalt = el('div', { class: 'cv', 'aria-live': 'polite' });
-  const abschnitt = el('section', { class: 'claude-hinweis', 'data-abschnitt': 'hinweis' }, formular, fehler, inhalt);
+  const antwort = el('div', { class: 'frage-antwort', 'aria-live': 'polite' });
+  const abschnitt = el('section', { class: 'claude-hinweis', 'data-abschnitt': 'hinweis' }, formular, fehler, antwort, inhalt);
   let verlaufOffen = false;
   const tun = async (b, ablauf) => {
     b.disabled = true;
     fehler.leeren();
     try {
-      await ablauf();
-      laden();
+      if (await ablauf() !== false) laden();
+      else b.disabled = false;
     } catch (e) {
       fehler.fehler(e.meldung || t('web.fehler'));
       b.disabled = false;
@@ -3656,8 +3659,15 @@ function claudeHinweis(basis, verlauf, nachladen, laden) {
   };
   formular.addEventListener('submit', (e) => {
     e.preventDefault();
-    if (feld.value.trim()) tun(pfeil, () => senden(`${basis}/hinweis`, { text: feld.value }));
-    else feld.focus();
+    if (!feld.value.trim()) return feld.focus();
+    if (wie.frage) antwort.replaceChildren(el('p', { class: 'leise', text: t('web.vorgaenge.frage_laeuft') }));
+    tun(pfeil, async () => {
+      const r = await senden(`${basis}/hinweis`, { text: feld.value }).catch((x) => { antwort.replaceChildren(); throw x; });
+      if (!r.frage) return true;
+      antwort.replaceChildren(el('p', { class: 'frage-text', 'data-antwort': '' }, el('span', { 'aria-hidden': 'true', text: '✦ ' }),
+        r.frage.antwort, ' ', ...punktBelege({ verweise: r.frage.verweise }).flatMap((a) => [a, ' '])));
+      return false;
+    });
   });
 
   const claudeKopf = (am) => el('div', { class: 'kopf' }, el('b', { text: '✦ Claude' }), ...(am ? [' · ' + nachrichtZeit(am)] : []));
@@ -3678,7 +3688,7 @@ function claudeHinweis(basis, verlauf, nachladen, laden) {
     return el('div', { class: 'cv-karte', 'data-entscheidung': v.entscheidung || 'offen' }, claudeKopf(v.antwort_am),
       el('p', { text: v.antwort || t('web.claude_hinweis.nicht') }),
       ...v.vorschlag.map((x) => el('div', { class: 'cv-vorschlag', 'data-art': x.art }, el('small', { text: t('web.claude_hinweis.stelle.' + x.art) }),
-        ...(x.text ? [el('p', { text: x.art === 'bezug' ? t('web.firmen.bezug.' + x.text) : x.art === 'spaeter' ? wannText(x.text) : x.text })] : []))),
+        ...(x.text ? [el('p', { text: vorschlagText(x) })] : []))),
       ...(v.vorschlag.length ? [el('div', { class: 'cv-knoepfe' }, ...entschieden)] : []));
   }
 
@@ -3687,7 +3697,7 @@ function claudeHinweis(basis, verlauf, nachladen, laden) {
     let chat = neu ? 1 : 0;  // die laufende Unterhaltung: Hinweise, solange der davor mit einer Rückfrage endete
     while (chat < verlauf.length && verlauf[chat].rueckfrage) chat += 1;
     const alsChat = neu && (neu.stand === 'offen' || neu.rueckfrage);
-    feld.placeholder = alsChat && neu.stand !== 'offen' ? t('web.claude_hinweis.antworten') : t('web.claude_hinweis.platzhalter');
+    feld.placeholder = alsChat && neu.stand !== 'offen' ? t('web.claude_hinweis.antworten') : t(platz);
     const zeigen = verlaufOffen ? verlauf : alsChat ? verlauf.slice(0, chat) : [];
     const mehr = verlauf.length > (alsChat ? chat : 0)
       ? [knopf(verlaufOffen ? 'web.claude_hinweis.verlauf_zu' : 'web.claude_hinweis.verlauf', ['textknopf', 'cv-mehr'], () => { verlaufOffen = !verlaufOffen; zeichnen(verlauf); })] : [];
@@ -3711,6 +3721,14 @@ function claudeHinweis(basis, verlauf, nachladen, laden) {
   zeichnen(verlauf);
   if (verlauf[0]?.stand === 'offen') nachsehen(verlauf);
   return abschnitt;
+}
+
+// Was eine Stelle des Vorschlags zeigt: Bezug und Zustand als Wort aus dem Textkatalog, ruht mit dem Tag (#681), Später als Zeit (#682), sonst der Text.
+function vorschlagText(x) {
+  if (x.art === 'bezug') return t('web.firmen.bezug.' + x.text);
+  if (x.art === 'spaeter') return wannText(x.text);
+  if (x.art !== 'zustand') return x.text;
+  return x.bis ? fmt(t('web.vorgaenge.hinweis_ruht'), { datum: kurzTag(tagVon(x.bis)) }) : t(ZUSTAND_NAME[x.text]);
 }
 
 function personHinweis(id, p, laden) {
@@ -5689,32 +5707,12 @@ function vorgangNaechsterSchritt(v, neuLaden) {
 
 // „Frag Claude zu diesem Vorgang“ (#425): ein Tipp startet einen kurzen Lauf nur über diesen Vorgang; die Antwort nennt ihre Belege, sonst
 // lehnt der Dienst ab und die Seite zeigt seinen Satz. Was „Nicht für Claude“ ist, wird gar nicht erst gefragt.
-function vorgangFrage(v) {
-  const zeichen = el('span', { class: 'frage-stern', 'aria-hidden': 'true', text: '✦' });
-  if (!v.fuer_claude) return [el('section', { class: 'frage', 'data-abschnitt': 'frage' }, el('p', { class: 'leise', text: t('web.vorgaenge.frage_gesperrt') }))];
-  const fehler = ort();
-  const antwort = el('div', { class: 'frage-antwort', 'aria-live': 'polite' });
-  const feld = el('input', { type: 'text', class: 'frage-feld', maxlength: '500', required: '', placeholder: t('web.vorgaenge.frage_platz'), 'aria-label': t('web.vorgaenge.frage_platz') });
-  const knopf = el('button', { type: 'submit', class: 'frage-pfeil', 'aria-label': t('web.vorgaenge.frage_senden') }, el('span', { 'aria-hidden': 'true', text: '↑' }));
-  const formular = el('form', { class: 'frage-zeile' }, zeichen, feld, knopf);
-  formular.addEventListener('submit', async (e) => {
-    e.preventDefault();
-    if (!feld.value.trim()) return;
-    feld.disabled = knopf.disabled = true;
-    fehler.leeren();
-    antwort.replaceChildren(el('p', { class: 'leise', text: t('web.vorgaenge.frage_laeuft') }));
-    try {
-      const r = await senden(`/api/vorgaenge/${v.id}/frage`, { frage: feld.value });
-      antwort.replaceChildren(el('p', { class: 'frage-text', 'data-antwort': '' }, el('span', { 'aria-hidden': 'true', text: '✦ ' }),
-        r.antwort, ' ', ...punktBelege({ verweise: r.verweise }).flatMap((a) => [a, ' '])));
-    } catch (x) {
-      antwort.replaceChildren();
-      fehler.fehler(x.meldung || t('web.fehler'));
-    } finally {
-      feld.disabled = knopf.disabled = false;
-    }
-  });
-  return [el('section', { class: 'frage', 'data-abschnitt': 'frage' }, formular, antwort, fehler)];
+// Das eine Feld an Claude im Vorgang (#425, seit #681 wie an Person und Firma): Fragen beantwortet Claude mit Belegen, alles andere ist ein Hinweis.
+function vorgangClaude(v, laden) {
+  if (!v.fuer_claude) return [el('section', { class: 'claude-hinweis', 'data-abschnitt': 'hinweis' }, el('p', { class: 'leise', text: t('web.vorgaenge.frage_gesperrt') }))];
+  const basis = '/api/vorgaenge/' + v.id;
+  return [claudeHinweis(basis, v.claude_verlauf || [], () => holen(basis).then((a) => a.vorgang.claude_verlauf), laden,
+    { platzhalter: 'web.claude_hinweis.platzhalter_vorgang', frage: true })];
 }
 
 // Blatt „Worauf sich der Stand stützt“ (#572, Umbau Schritt 8): je Beleg Dienst-Zeichen, Absender, Zeit und „Original“, die ersten fünf, den Rest auf
@@ -5812,7 +5810,7 @@ function vorgangDetail(v, menue, trennen, neuLaden = () => {}) {
     ...(beteiligte.length ? [el('p', { class: 'klein', text: fmt(t('web.vorgaenge.beteiligte'), { namen: beteiligte.join(', ') }) })] : []),
     ...(v.fuer_claude ? [] : [el('p', { class: 'klein', text: t('web.vorgaenge.nicht_fuer_claude') })]),
     stand, ...(eingriffe.vorschlag ? [eingriffe.vorschlag] : []), ...(eingriffe.fassungen ? [eingriffe.fassungen] : []),
-    ...vorgangFrage(v), ...vorgangPunkte(v, neuLaden), ...vorgangAbschnitte(v),
+    ...vorgangClaude(v, neuLaden), ...vorgangPunkte(v, neuLaden), ...vorgangAbschnitte(v),
     vorgangZeitleiste(v, trennen)];
 }
 
