@@ -800,7 +800,7 @@ TEXTE = {
     "web.unterhaltung.original_mail": "In der Mail-App öffnen",
     "web.unterhaltung.original": "In der Original-App öffnen",
     "web.bewertung.titel": "Stand heute",
-    "web.bewertung.stimmt_nicht": "✦ Stimmt nicht · Stand heute von Claude entfällt",
+    "web.bewertung.stimmt_nicht": "✦ Einschätzung von Claude stimmt nicht",
     "web.bewertung.stand": "Stand",
     "web.unterhaltung.titel_eine": "Unterhaltung · {n} Nachricht",
     "web.unterhaltung.titel_viele": "Unterhaltung · {n} Nachrichten",
