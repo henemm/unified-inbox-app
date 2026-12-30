@@ -550,11 +550,11 @@ def test_erledigt_an_einer_meldung_ohne_zaehlende_nachricht_wirkt_und_kein_abstu
 
 
 def braucht(s):
-    """Nummern der Karten unter „Braucht dich“ (Meldung) in beiden Ansichten des Eingangs."""
+    """Nummern der Meldungen, die „Braucht dich“ hätten: seit #716 nur noch im Bereich, nie in der Inbox."""
     b = s.bereiche()
-    ordnung = {x["id"] for x in b["ordnung"]["meldung"]["unterhaltungen"]}
-    assert ordnung == {x["id"] for x in b["meldungen"]["braucht_dich"]}
-    return ordnung
+    meldungen = {x["id"] for x in b["meldungen"]["braucht_dich"]}
+    assert not meldungen & {x["id"] for x in b["ordnung"]["neueste"]["unterhaltungen"]}
+    return meldungen
 
 
 def meldung_nachtrag(s, konto, faden):

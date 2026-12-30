@@ -1,0 +1,1 @@
+Inbox zeigt nur Persönliches (#716): Das Band „Meldung braucht dich“ und die Zeile „Rundschreiben und Werbung“ entfallen, die Zahl an „Inbox“ zählt nur Persönliches. Eigene Gespräche, bestätigte Kontakte und eigene Markierungen bleiben immer sichtbar.

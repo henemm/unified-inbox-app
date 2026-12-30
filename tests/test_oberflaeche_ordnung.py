@@ -41,7 +41,9 @@ async def test_eingang_nach_dringlichkeit_mit_bewertung(dienst, monat, browser, 
             frei.append(u)
             benutzt.add(min(speicher._verlauf_ids(u["id"])))
     frei.sort(key=lambda u: len(speicher._verlauf_ids(u["id"])))  # kleine Verläufe zuerst: In einem Verlauf zeigt jede Unterhaltung dieselbe Bewertung
-    kenntnis, alarm, braucht = [u["id"] for u in frei[:3]]
+    kenntnis, braucht = [u["id"] for u in frei[:2]]
+    alarm = next(u["id"] for u in alt["meldungen"]["nichts_zu_tun"]
+                 if u["id"] in sichtbar and u["id"] not in speicher._inbox_geschuetzt())
     rund = _fremd(speicher)
     bewerten(speicher, braucht, "wartet_auf_dich", kernpunkte=KERN)
     bewerten(speicher, nummer_antwort, "antwort_auf_dich", kurz="Antwort mit zwei Rückfragen.", antwort=ANTWORT)
@@ -53,9 +55,10 @@ async def test_eingang_nach_dringlichkeit_mit_bewertung(dienst, monat, browser, 
         await eingang(s)
         gruppen = [await h.inner_text() for h in await s.locator(".bereiche > h2.abschnitt > span:first-child").all()]
         assert gruppen[:2] == [t("web.eingang.gruppe_braucht_dich"), t("web.eingang.gruppe_antworten")]
-        # Band: Betreff, dann die Kurzfassung von Claude mit ✦.
-        band = s.locator(".bereiche a.alarm").filter(has_text="Zahlung fehlgeschlagen, bis Freitag")
-        assert await band.count() == 1 and "✦" in await band.inner_text()
+        # Nur Persönliches (#716): Meldung und Rundschreiben nach Claude stehen nicht in der Inbox.
+        assert await s.locator(".bereiche a.alarm").count() == 0
+        for weg in (alarm, rund):
+            assert await s.locator(f'.bereiche a.zeile[href="#/unterhaltung/{weg}"]').count() == 0
         zeile = s.locator(ZEILEN).filter(has=s.locator(f'a[href="#/unterhaltung/{braucht}"]'))
         text = await zeile.locator(".kurz").text_content()  # #550: auf dem Handy kürzt die Klemme auf zwei Zeilen, der Text bleibt ganz
         assert KURZ in text and "✦" in await zeile.locator(".kurz").inner_text()
@@ -65,11 +68,11 @@ async def test_eingang_nach_dringlichkeit_mit_bewertung(dienst, monat, browser, 
         # Antwort: du bist dran, also Braucht dich.
         z2 = s.locator(ZEILEN).filter(has=s.locator(f'a[href="#/unterhaltung/{nummer_antwort}"]'))
         assert [await m.inner_text() for m in await z2.locator(".hinweis").all()] == [t("web.eingang.marke_braucht_dich")]
-        # Sammelzeilen mit einem Satz von Claude; Rundschreiben nicht beteuert, solange Zeilen unbewertet sind.
+        # „Zur Kenntnis“ als Sammelzeile mit einem Satz von Claude.
         zk = s.locator(SAMMEL + '[data-bereich="zur_kenntnis"]')
         assert t("web.eingang.gruppe_zur_kenntnis") + " · 1" in await zk.inner_text()
         assert texte.text("de", "web.eingang.zur_kenntnis_satz", texte="Sam hat eine Karte für Oma besorgt.") in await zk.inner_text()
-        assert t("web.eingang.sammel_nichts") not in await s.locator(SAMMEL + '[data-bereich="sammel"]').inner_text()
+        assert await s.locator(SAMMEL + '[data-bereich="sammel"]').count() == 0
         # Zeile ohne Bewertung: Regel-Fassung mit grauem ✦ (Claude hat noch nicht gelesen), ohne Hinweis.
         z3 = s.locator(ZEILEN).filter(has=s.locator(f'a[href="#/unterhaltung/{ohne["id"]}"]'))
         assert await z3.locator(".herkunft-zeichen").get_attribute("aria-label") == t("web.kurz.aus_regeln")
@@ -81,21 +84,6 @@ async def test_eingang_nach_dringlichkeit_mit_bewertung(dienst, monat, browser, 
             assert await z4.locator(".herkunft-zeichen").get_attribute("aria-label") == t("web.kurz.aus_regeln_allein")
         # Kein Seitwärtsrollen.
         assert not await s.evaluate("document.documentElement.scrollWidth > document.documentElement.clientWidth")
-
-
-@pytest.mark.parametrize("browser", BROWSER)
-async def test_sammelzeile_steht_auch_wenn_alles_bewertet_ist(dienst, monat, browser):
-    speicher, _ = monat
-    sichtbar = {u["id"] for u in speicher.unterhaltungen(anzahl=200, fuer_claude=True)["unterhaltungen"]}
-    b = speicher.bereiche(anzahl=200)
-    sammel = b["rundschreiben"]["unterhaltungen"] + b["meldungen"]["nichts_zu_tun"]
-    if any(u["id"] not in sichtbar for u in sammel):
-        pytest.skip("im Beispiel sind nicht alle Rundschreiben für Claude sichtbar")  # nur bewertbar, was Claude sehen darf
-    for u in sammel:
-        bewerten(speicher, u["id"], "rundschreiben", kurz="Rundschreiben.")
-    async with seite(dienst, browser, HANDY, angemeldet=True, pfad="/#/eingang") as s:
-        await eingang(s)
-        assert await s.locator(SAMMEL + '[data-bereich="sammel"]').count() == 1  # Sammelzeile ganz unten (#448), ohne Zusicherung
 
 
 @pytest.mark.parametrize("browser", BROWSER)
@@ -261,14 +249,12 @@ async def test_am_handy_bleibt_die_rechte_spalte_weg_ohne_wahl(dienst, monat, br
 @pytest.mark.parametrize("browser", BROWSER)
 async def test_eingang_neueste_zuerst_ist_vorgabe_umschalter_merkt_die_wahl(dienst, monat, browser):  # #357
     speicher, _ = monat
-    alt = speicher.bereiche(anzahl=200)
-    sichtbar = {u["id"] for u in speicher.unterhaltungen(anzahl=200, fuer_claude=True)["unterhaltungen"]}
-    direkt = next(u["id"] for u in alt["persoenlich_neu"]["unterhaltungen"] if u["id"] in sichtbar and u["art"] == "direkt")
+    direkt = _fremd(speicher)
     bewerten(speicher, direkt, "rundschreiben", kurz="Bietet eine Schulung an.", wichtig=True)
     async with seite(dienst, browser, HANDY, angemeldet=True, pfad="/#/eingang", ansicht="neueste") as s:
         await eingang(s)
-        # Vorgabe: eine Liste nach Zeit, keine Gruppen; Rundschreiben und Werbung stehen unten in der Sammelzeile (#448).
-        assert await s.locator(".bereiche > h2.abschnitt").count() == 1  # nur „Gesammelt“
+        # Vorgabe: eine Liste nach Zeit, keine Gruppen; Werbung laut Claude steht nicht in der Inbox (#716).
+        assert await s.locator(".bereiche > h2.abschnitt").count() == 0
         zeiten = await s.locator(ZEILEN + " time").evaluate_all("els => els.map((e) => e.dateTime)")
         assert zeiten == sorted(zeiten, reverse=True)
         assert await s.locator(f'.bereiche a.zeile[href="#/unterhaltung/{direkt}"]').count() == 0
@@ -276,13 +262,10 @@ async def test_eingang_neueste_zuerst_ist_vorgabe_umschalter_merkt_die_wahl(dien
         knopf = s.locator(".ansicht button")
         assert [await k.inner_text() for k in await knopf.all()] == [t("web.eingang.ansicht_neueste"), t("web.eingang.ansicht_dringlichkeit")]
         assert await s.locator('.ansicht button[data-ansicht="neueste"]').get_attribute("aria-pressed") == "true"
-        # Umschalten zeigt die Gruppen; die Werbung steht in der geöffneten Sammelzeile, mit Marke.
+        # Umschalten zeigt die Gruppen, auch dort ohne die Werbung.
         await s.locator('.ansicht button[data-ansicht="dringlichkeit"]').click()
         await s.wait_for_selector(".bereiche > h2.abschnitt")
-        await s.locator('.bereiche button.sammel[data-bereich="sammel"]').click()
-        zeichen = s.locator(f'li:has(a[href="#/unterhaltung/{direkt}"])').first.locator('.bereich[data-bereich="werbung"]')
-        assert await zeichen.get_attribute("aria-label") == t("web.zeichen.werbung")  # #550: Zeichen statt Wort
-        await s.locator(".bereich-zurueck").click()
+        assert await s.locator(f'.bereiche a.zeile[href="#/unterhaltung/{direkt}"]').count() == 0
         # Die Wahl bleibt nach dem Neuladen.
         await s.reload()
         await s.wait_for_selector(".bereiche > h2.abschnitt")

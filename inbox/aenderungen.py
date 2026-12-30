@@ -23,13 +23,20 @@ HUELLE_PFADE = ("inbox/oberflaeche/", "inbox/seiten.py")
 DATEI = "inbox/aenderungen.py"
 
 EINTRAEGE = (
-    {"nr": 61, "datum": "2026-12-30",
+    {"nr": 62, "datum": "2026-12-30",
      "de": {"satz": "„Aus Inbox entfernen“ genügt jetzt mit einem Tipp: Neues vom selben Absender kommt nicht mehr in die App.",
             "punkte": ["„Rückgängig“ unten oder „Zurücknehmen“ unter „Gelernt“ hebt das wieder auf.",
                        "Wem du schreibst oder geantwortet hast, der wird nie gefiltert."]},
      "en": {"satz": "“Remove from Inbox” now takes one tap: new messages from the same sender no longer reach the app.",
             "punkte": ["“Undo” below or “Withdraw” under “Learned” reverses it.",
                        "Anyone you write or have replied to is never filtered."]}},
+    {"nr": 61, "datum": "2026-12-30",
+     "de": {"satz": "Die Inbox zeigt nur noch persönliche Unterhaltungen.",
+            "punkte": ["Das Band „Meldung braucht dich“ und die Zeile „Rundschreiben und Werbung“ gibt es nicht mehr.",
+                       "Was automatisch ist, findest du über die Suche."]},
+     "en": {"satz": "The inbox now only shows personal conversations.",
+            "punkte": ["The “Needs you” banner for notifications and the “Newsletters and ads” row are gone.",
+                       "You can still find automated messages with search."]}},
     {"nr": 60, "datum": "2026-12-30",
      "de": {"satz": "Die Knöpfe an der Karte „Stand heute“ springen nicht mehr weg, wenn der Entwurf nachkommt.",
             "punkte": []},

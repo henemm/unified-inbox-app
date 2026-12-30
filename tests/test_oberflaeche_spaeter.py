@@ -557,7 +557,7 @@ async def test_zeile_spaeter_unter_gesammelt(dienst, monat, browser, groesse):  
         await uhr(s, jetzt)
         await eingang(s)
         ohne = await sammel_stand(s)
-        assert [x for x, _ in ohne] == ["sammel"]  # ohne Zurückgestellte keine Zeile „Später“
+        assert ohne == []  # ohne Zurückgestellte keine Zeile „Später“, und Automatisches steht nicht mehr gesammelt darunter (#716)
         # Genau eine: „<Name> · <wann>“ und die Zahl 1.
         speicher.handgriff("spaeter", a["id"], bis=iso(spaet))
         await s.reload()
@@ -568,7 +568,7 @@ async def test_zeile_spaeter_unter_gesammelt(dienst, monat, browser, groesse):  
         assert t("web.eingang.bereich_spaeter") in text
         assert texte.text("de", "web.eingang.spaeter_eine", name=name(a), wann=wann_text(jetzt, spaet)) in text, text
         assert (await zeile_spaeter.locator(".anzahl").inner_text()).strip() == "1"
-        assert [x for x in await sammel_stand(s) if x[0] != "spaeter"] == ohne  # Meldungen und Rundschreiben unverändert
+        assert [x for x in await sammel_stand(s) if x[0] != "spaeter"] == ohne  # sonst kommt keine Zeile dazu
         assert f"#/unterhaltung/{a['id']}" not in await hrefs(s, LISTEN)
         # Zwei: die Namen und die Zahl 2; der Bereich zeigt sie nach Zeit aufsteigend.
         speicher.handgriff("spaeter", b["id"], bis=iso(frueh))

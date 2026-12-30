@@ -220,9 +220,9 @@ const brauchtDich = (u) => !!(u.wartet_auf_dich || ['wartet_auf_dich', 'meldung_
 // Der eine Hinweis im Titel (#550, Design „Inbox-Liste“): höchstens einer, in der Reihenfolge Fehler, Braucht dich, Frist, Termin,
 // Vorgang, Entwurf liegt bereit. Ausnahme: gehört die Zeile zu einem Vorgang und braucht dich, steht der Vorgang im Titel und
 // `braucht` bleibt gesetzt (das Zeichen des Bereichs zeigt dann das Ausrufezeichen unter dem Dienst-Zeichen).
-function hinweisVon(u, fehler) {
+function hinweisVon(u) {
   const b = u.bewertung;
-  if (!b && (fehler || u.kurzfassung?.regel.marke === 'fehler')) return { art: 'fehler', text: t('web.kurz.marke_fehler') };
+  if (!b && u.kurzfassung?.regel.marke === 'fehler') return { art: 'fehler', text: t('web.kurz.marke_fehler') };
   const vorgang = u.vorgang?.name ? { art: 'vorgang', text: fmt(t('web.marke.vorgang'), { name: u.vorgang.name }), ziel: u.vorgang.id == null ? null : '#/vorgaenge/' + u.vorgang.id } : null;
   if (brauchtDich(u)) return vorgang ? { ...vorgang, braucht: true } : { art: 'braucht_dich', text: t('web.eingang.marke_braucht_dich') };
   const punkte = b?.kernpunkte ?? [];
@@ -342,9 +342,8 @@ const EINSCHAETZUNG_BEREICH = { zur_kenntnis: 'zur_kenntnis', antwort_auf_dich: 
 function bereichVon(u, braucht = false) {
   if (u.spaeter?.wieder_da) return 'wieder_da';
   if (u.spaeter) return 'spaeter';
-  if (u.werbung_claude) return 'werbung';
   if (braucht) return 'braucht_dich';
-  return EINSCHAETZUNG_BEREICH[u.bewertung?.einschaetzung] ?? { meldung: 'meldung', sammel: 'rundschreiben' }[u.einordnung] ?? '';
+  return EINSCHAETZUNG_BEREICH[u.bewertung?.einschaetzung] ?? '';
 }
 
 // Eigener Link neben dem Zeilenlink (nie darin); der Tipp geht nicht an die Zeile weiter.
@@ -358,14 +357,14 @@ function originalPfeil(adresse) {
   return a;
 }
 
-function zeile(u, { fehler = false } = {}) {
+function zeile(u) {
   const gegenueber = u.gegenueber || u.beteiligte.find((b) => !b.eigen);
   const anderer = gegenueber ? nameVon(gegenueber) : '';
   const gruppe = u.art === 'gruppe';
   const name = gruppe ? u.titel || anderer : anderer || u.titel;
   // Eine wichtige Person (#207) oder laut Claude wichtig: grüne Kante (ohne Wort), bei Claude dazu ✦ vor dem Namen.
   const vonClaude = !u.wichtig && !!(u.wichtig_claude || u.bewertung?.wichtig);
-  const hinweis = hinweisVon(u, fehler);
+  const hinweis = hinweisVon(u);
   const marken = [...(hinweis ? [hinweisZeichnen(hinweis)] : []),
     ...(u.neu ? [el('span', { class: 'neu-punkt', role: 'img', 'aria-label': t('web.zeichen.neu') })] : [])];
   const a = karte({ wurzel: 'a', eigenschaften: { href: '#/unterhaltung/' + u.id }, klasse: 'zeile', kanal: u.konto.kanal,
@@ -419,33 +418,6 @@ function blaettern(liste, mehr, fehler, abfrage, zeileBauen, danach = () => {}) 
 function einGegenueber(u) {
   const andere = u.beteiligte.filter((b) => !b.eigen);
   return u.art !== 'gruppe' && andere.length === 1 ? andere[0] : null;
-}
-
-// Zeile einer Meldung oder eines Rundschreibens; „Doch persönlich“ ersetzt sie (und die desselben Absenders) durch den Hinweis
-// mit „Zurücknehmen“.
-function zeileMitDoch(u, liste, festlegen, neuLaden) {
-  const li = zeile(u);
-  const wer = einGegenueber(u);
-  if (!wer) return li;
-  const kennung = { art: wer.art, wert: wer.wert };
-  li.dataset.kennung = JSON.stringify(kennung);
-  const doch = el('button', { type: 'button', class: 'knapp', text: t('web.eingang.doch') });
-  const zeilenOrt = li.querySelector('.ortzeile');
-  doch.addEventListener('click', async () => {
-    doch.disabled = true;
-    const h = await festlegen(u, zeilenOrt);
-    if (!h) { doch.disabled = false; return; }
-    for (const x of [...liste.children]) if (x !== li && x.dataset.kennung === li.dataset.kennung) x.remove();
-    delete li.dataset.kennung;
-    li.replaceChildren(zeilenOrt);
-    li.classList.add('festgelegt');
-    zeilenOrt.erledigt(fmt(t('web.eingang.doch_hinweis'), { name: nameVon(wer) }), { text: t('web.eingang.zuruecknehmen'),
-      tun: async () => { if (await festlegen(u, zeilenOrt, h)) neuLaden(); } });
-  });
-  const erledigt = el('button', { type: 'button', class: 'knapp', 'data-art': 'erledigt', 'data-ohne-netz': '', text: t('web.handgriff.erledigt') });
-  erledigt.addEventListener('click', () => li.handgriff('erledigt'));
-  li.append(erledigt, doch, zeilenOrt);
-  return li;
 }
 
 // ---- Handgriffe im Eingang (#193) ------------------------------------------------------------------------------
@@ -879,10 +851,8 @@ function eingangTaste(e) {
 document.addEventListener('keydown', eingangTaste);
 
 // ---- Eingang in Bereichen (#191) -------------------------------------------------------------------------------
-// Bereiche untereinander statt Reiter: oben die Fehlerzeilen, dann „Wartet auf dich“ und „Neu und persönlich“, darunter
-// Meldungen und Rundschreiben je als eine gesammelte Zeile; ein Tipp öffnet den Bereich. Nichts wird ausgeblendet (#168).
+// Die Inbox zeigt nur Persönliches (#716): kein Band, keine Sammelzeile für Meldungen und Rundschreiben.
 
-const SAMMEL = ['meldungen', 'rundschreiben'];
 const NAMEN_HOECHSTENS = 3;
 const BEREICH_HOECHSTENS = 200;
 
@@ -900,21 +870,15 @@ function ueberschrift(text, zahl) {
   return el('h2', { class: 'abschnitt' }, el('span', { text }), ...(zahl === undefined ? [] : [el('span', { class: 'anzahl', text: String(zahl) })]));
 }
 
-const fehlerText = (u) => fmt(t('web.eingang.fehler_meldung'), { betreff: u.titel || t('web.eingang.ohne_titel') });
-
-const fehlerZeile = (u) => zeile(u, { fehler: true });
-
-function sammelZeile(b, name, oeffnen) {
-  const liste = name === 'meldungen'
-    ? [...b.meldungen.braucht_dich, ...b.meldungen.nichts_zu_tun].sort((x, y) => (x.letzte_zeit < y.letzte_zeit ? 1 : -1))
-    : b[name].unterhaltungen;
-  // Später (#213): bei genau einer „Name · wann“, sonst die Namen.
-  const namen = name === 'spaeter' && b.spaeter.zahl === 1 && liste.length
+// Die Zeile „Später“ (#213): bei genau einer „Name · wann“, sonst die Namen; ein Tipp öffnet den Bereich.
+function spaeterSammelZeile(b, oeffnen) {
+  const liste = b.spaeter.unterhaltungen;
+  const namen = b.spaeter.zahl === 1 && liste.length
     ? fmt(t('web.eingang.spaeter_eine'), { name: absender(liste[0]), wann: wannText(liste[0].spaeter.bis) }) : absenderNamen(liste);
-  const knopf = el('button', { type: 'button', class: 'sammel', 'data-bereich': name },
-    el('span', { class: 'inhalt' }, el('b', { text: t('web.eingang.bereich_' + name) }), el('span', { class: 'namen', text: namen })),
-    el('span', { class: 'anzahl', text: String(b[name].zahl) }));
-  knopf.addEventListener('click', () => oeffnen(name));
+  const knopf = el('button', { type: 'button', class: 'sammel', 'data-bereich': 'spaeter' },
+    el('span', { class: 'inhalt' }, el('b', { text: t('web.eingang.bereich_spaeter') }), el('span', { class: 'namen', text: namen })),
+    el('span', { class: 'anzahl', text: String(b.spaeter.zahl) }));
+  knopf.addEventListener('click', () => oeffnen('spaeter'));
   return knopf;
 }
 
@@ -927,65 +891,29 @@ function gesammeltZeile(name, titel, g, oeffnen) {
   return knopf;
 }
 
-// Ganz am Ende beider Ansichten (#448): Rundschreiben und Werbung, Erledigt und Später.
+// Ganz am Ende beider Ansichten (#448): Erledigt und Später.
 function gesammeltBlock(b, oeffnen) {
   const zeilen = [];
-  if (b.ordnung.sammel.zahl) zeilen.push(gesammeltZeile('sammel', t('web.eingang.gruppe_sammel'), b.ordnung.sammel, oeffnen));
   if (b.erledigt?.zahl) zeilen.push(gesammeltZeile('erledigt', t('web.eingang.gruppe_erledigt'), b.erledigt, oeffnen));
-  if (b.spaeter?.zahl) zeilen.push(sammelZeile(b, 'spaeter', oeffnen));
+  if (b.spaeter?.zahl) zeilen.push(spaeterSammelZeile(b, oeffnen));
   return zeilen.length ? [ueberschrift(t('web.eingang.gesammelt')), ...zeilen] : [];
 }
 
-// Gleichartige Unterhaltungen desselben Absenders stehen gebündelt: die neueste als Zeile, die übrigen aufklappbar.
-function buendelListe(liste, festlegen, neu) {
-  const ul = el('ul', { class: 'eingang' });
-  const gruppen = new Map();
-  for (const u of liste) {
-    const wer = einGegenueber(u);
-    const schluessel = wer ? [u.art, wer.art, wer.wert].join('|') : 'u' + u.id;
-    gruppen.set(schluessel, [...(gruppen.get(schluessel) ?? []), u]);
-  }
-  for (const [erste, ...rest] of gruppen.values()) {
-    const li = zeileMitDoch(erste, ul, festlegen, neu);
-    if (rest.length) {
-      li.append(el('details', { class: 'buendel' }, el('summary', { text: fmt(t('web.eingang.gebuendelt'), { n: rest.length }) }),
-        el('ul', { class: 'eingang' }, ...rest.map(zeile))));
-    }
-    ul.append(li);
-  }
-  return ul;
-}
+// Eingang nach Dringlichkeit (#293, Entwurf A): Braucht dich, Antworten auf deine Nachrichten, Zur Kenntnis als
+// Sammelzeile; was Claude noch nicht gelesen hat, darunter.
+const ORDNUNG = ['neueste', 'braucht_dich', 'antworten', 'zur_kenntnis', 'uebrige'];
 
-// Eingang nach Dringlichkeit (#293, Entwurf A): oben Meldungen, die dich brauchen; dann Braucht dich, Antworten auf deine
-// Nachrichten, Zur Kenntnis und Rundschreiben und Meldungen als Sammelzeilen; was Claude noch nicht gelesen hat, darunter.
-const ORDNUNG = ['neueste', 'meldung', 'braucht_dich', 'antworten', 'zur_kenntnis', 'sammel', 'uebrige'];
-
-function meldungsBand(u) {
-  const text = u.bewertung
-    ? el('span', {}, el('b', { text: u.titel || t('web.eingang.ohne_titel') }), ' · ',
-      el('span', { class: 'satz' }, el('span', { class: 'claude', 'aria-hidden': 'true', text: '✦ ' }), u.bewertung.kurzfassung))
-    : fehlerText(u);
-  return el('a', { class: 'alarm', href: '#/unterhaltung/' + u.id }, text);
-}
-
-function sammelSatz(b, name, oeffnen) {
-  const g = b.ordnung[name];
-  const satz = name === 'zur_kenntnis'
-    ? (g.beispiele.length ? fmt(t('web.eingang.zur_kenntnis_satz'), { texte: g.beispiele.join('; ') }) : absenderNamen(g.unterhaltungen))
-    : (!g.unbewertet && !g.wichtig ? t('web.eingang.sammel_nichts') : absenderNamen(g.unterhaltungen));
-  const knopf = el('button', { type: 'button', class: ['sammel', 'satz'], 'data-bereich': name },
-    el('span', { class: 'inhalt' }, el('b', { text: `${t('web.eingang.gruppe_' + name)} · ${g.zahl}` }), el('span', { class: 'namen', text: satz })));
-  knopf.addEventListener('click', () => oeffnen(name));
+function zurKenntnisZeile(b, oeffnen) {
+  const g = b.ordnung.zur_kenntnis;
+  const satz = g.beispiele.length ? fmt(t('web.eingang.zur_kenntnis_satz'), { texte: g.beispiele.join('; ') }) : absenderNamen(g.unterhaltungen);
+  const knopf = el('button', { type: 'button', class: ['sammel', 'satz'], 'data-bereich': 'zur_kenntnis' },
+    el('span', { class: 'inhalt' }, el('b', { text: `${t('web.eingang.gruppe_zur_kenntnis')} · ${g.zahl}` }), el('span', { class: 'namen', text: satz })));
+  knopf.addEventListener('click', () => oeffnen('zur_kenntnis'));
   return knopf;
 }
 
 function uebersichtNachDringlichkeit(b, oeffnen) {
-  const teile = b.ordnung.meldung.unterhaltungen.map(meldungsBand);
-  if (b.ordnung.meldung.zahl > teile.length) {
-    const mehr = el('button', { type: 'button', class: 'mehr', 'data-bereich': 'meldung', text: t('web.eingang.mehr') });
-    mehr.addEventListener('click', () => oeffnen('meldung'));
-    teile.push(mehr);
-  }
+  const teile = [];
   const gruppe = (name) => {
     const g = b.ordnung[name];
     if (!g.zahl) return;
@@ -998,7 +926,7 @@ function uebersichtNachDringlichkeit(b, oeffnen) {
   };
   gruppe('braucht_dich');
   gruppe('antworten');
-  if (b.ordnung.zur_kenntnis.zahl) teile.push(sammelSatz(b, 'zur_kenntnis', oeffnen));
+  if (b.ordnung.zur_kenntnis.zahl) teile.push(zurKenntnisZeile(b, oeffnen));
   gruppe('uebrige');
   teile.push(...gesammeltBlock(b, oeffnen));
   return teile.length ? teile : [leerstelle(t('web.eingang.leer'))];
@@ -1023,43 +951,7 @@ const ansichtLesen = () => { try { const a = localStorage.getItem('eingang_ansic
 const ansichtMerken = (a) => { try { localStorage.setItem('eingang_ansicht', a); } catch { /* ohne Speicher gilt sie nur für diese Sitzung */ } };
 
 function uebersicht(b, oeffnen, ansicht = 'neueste') {
-  if (b.ordnung?.neueste && ansicht === 'neueste') return uebersichtNeueste(b, oeffnen);
-  if (b.ordnung) return uebersichtNachDringlichkeit(b, oeffnen);  // ohne `ordnung` (Vorrat ohne Netz) die Bereiche wie bisher
-  const teile = b.fehler.map((u) => el('a', { class: 'alarm', href: '#/unterhaltung/' + u.id, text: fehlerText(u) }));
-  for (const name of ['wartet', 'persoenlich_neu']) {
-    const bereich = b[name];
-    if (!bereich.zahl) continue;
-    teile.push(ueberschrift(t('web.eingang.bereich_' + name), bereich.zahl), el('ul', { class: 'eingang' }, ...bereich.unterhaltungen.map(zeile)));
-    if (bereich.zahl <= bereich.unterhaltungen.length) continue;
-    if (name === 'wartet') teile.push(el('a', { class: 'mehr', href: '#/eingang/wartet', text: t('web.eingang.mehr') }));
-    else {
-      const mehr = el('button', { type: 'button', class: 'mehr', text: t('web.eingang.mehr') });
-      mehr.addEventListener('click', () => oeffnen(name));
-      teile.push(mehr);
-    }
-  }
-  const sammel = [...SAMMEL, 'spaeter'].filter((name) => b[name]?.zahl);
-  if (sammel.length) teile.push(ueberschrift(t('web.eingang.gesammelt')), ...sammel.map((name) => sammelZeile(b, name, oeffnen)));
-  return teile.length ? teile : [leerstelle(t('web.eingang.leer'))];
-}
-
-// „Alle abhaken“ in der geöffneten Sammelzeile: jede Unterhaltung wird abgehakt; ein Hinweis nimmt alle zusammen zurück.
-function alleAbhakenKnopf(liste, neu) {
-  const knopf = el('button', { type: 'button', class: ['knapp', 'voll', 'alle-abhaken'], text: t('web.eingang.alle_abhaken') });
-  const stelle = ort();
-  knopf.addEventListener('click', async () => {
-    knopf.disabled = true;
-    stelle.leeren();
-    const gesetzt = [];
-    for (const u of liste) {
-      try { gesetzt.push((await senden(`/api/unterhaltungen/${u.id}/handgriff`, { art: 'erledigt' })).handgriff); } catch { /* der Rest wird trotzdem abgehakt */ }
-    }
-    if (!gesetzt.length) { knopf.disabled = false; stelle.fehler(t('web.fehler')); return; }
-    hinweisZeigen(gesetzt[0], liste[0], neu, async () => { for (const h of gesetzt) await senden(`/api/handgriffe/${h.id}/zurueck`, {}); },
-      fmt(t('web.eingang.alle_abgehakt'), { n: gesetzt.length }));
-    neu();
-  });
-  return el('div', { class: 'alle-abhaken-ort' }, knopf, stelle);
+  return ansicht === 'neueste' ? uebersichtNeueste(b, oeffnen) : uebersichtNachDringlichkeit(b, oeffnen);
 }
 
 // Der Bereich „Erledigt“ (#448): abgehakte Unterhaltungen mit „Zurückholen“.
@@ -1090,28 +982,16 @@ function erledigtOffen(b, zurueckKnopf, neu) {
   return teile;
 }
 
-function bereichOffen(b, name, zurueck, festlegen, neu) {
+function bereichOffen(b, name, zurueck, neu) {
   const knopf = el('button', { type: 'button', class: 'bereich-zurueck', text: '‹ ' + t('web.eingang.zurueck') });
   knopf.addEventListener('click', zurueck);
   if (name === 'erledigt') return erledigtOffen(b, knopf, neu);
   const nachDringlichkeit = ORDNUNG.includes(name);
   const titel = nachDringlichkeit ? t(name === 'neueste' ? 'web.eingang.ansicht_neueste' : 'web.eingang.gruppe_' + name) : t('web.eingang.bereich_' + name);
-  const teile = [knopf, el('h2', { class: 'bereich-titel', tabindex: '-1', text: titel })];
-  if (name === 'sammel' && b.ordnung?.sammel.zahl) teile.push(alleAbhakenKnopf(b.ordnung.sammel.unterhaltungen, neu));
-  if (nachDringlichkeit) {
-    const g = b.ordnung?.[name] ?? { zahl: 0, unterhaltungen: [] };
-    teile.push(name === 'sammel' ? buendelListe(g.unterhaltungen, festlegen, neu) : el('ul', { class: 'eingang' }, ...g.unterhaltungen.map(zeile)));
-    if (!g.zahl) teile.push(leerstelle(t('web.eingang.leer')));
-    return teile;
-  }
-  if (SAMMEL.includes(name)) teile.push(el('p', { class: 'klein', text: t(`web.eingang.${name}_erklaerung`) }));
-  if (name === 'meldungen') {
-    const { braucht_dich: braucht, nichts_zu_tun: nichts } = b.meldungen;
-    if (braucht.length) teile.push(ueberschrift(t('web.eingang.braucht_dich'), braucht.length), el('ul', { class: 'eingang' }, ...braucht.map(fehlerZeile)));
-    if (nichts.length) teile.push(ueberschrift(t('web.eingang.nichts_zu_tun'), nichts.length), buendelListe(nichts, festlegen, neu));
-  } else if (name === 'rundschreiben') teile.push(buendelListe(b.rundschreiben.unterhaltungen, festlegen, neu));
-  else teile.push(el('ul', { class: 'eingang' }, ...b[name].unterhaltungen.map(name === 'spaeter' ? spaeterZeile : zeile)));
-  if (!b[name].zahl) teile.push(leerstelle(t('web.eingang.leer')));
+  const g = (nachDringlichkeit ? b.ordnung[name] : b[name]) ?? { zahl: 0, unterhaltungen: [] };
+  const teile = [knopf, el('h2', { class: 'bereich-titel', tabindex: '-1', text: titel }),
+    el('ul', { class: 'eingang' }, ...g.unterhaltungen.map(name === 'spaeter' ? spaeterZeile : zeile))];
+  if (!g.zahl) teile.push(leerstelle(t('web.eingang.leer')));
   return teile;
 }
 
@@ -1194,7 +1074,7 @@ function seiteEingang(vorfilter = '') {
       const b = await holen('/api/eingang/bereiche?' + q);
       if (mein !== nummer) return;
       fehler.leeren();
-      inhalt.replaceChildren(...(stand.offen ? bereichOffen(b, stand.offen, zurueck, festlegen, neu) : uebersicht(b, oeffnen, stand.ansicht)));
+      inhalt.replaceChildren(...(stand.offen ? bereichOffen(b, stand.offen, zurueck, neu) : uebersicht(b, oeffnen, stand.ansicht)));
       const geteilt = inhalt.closest('.geteilt');
       if (geteilt) vorschauZeigen(geteilt);
     } catch {
@@ -1211,15 +1091,6 @@ function seiteEingang(vorfilter = '') {
     stand.offen = '';
     await neu();
     inhalt.querySelector(`[data-bereich="${war}"]`)?.focus();
-  }
-  // „Doch persönlich“ in Zeilen der gesammelten Bereiche über den Handgriff-Weg; mit `h` nimmt es diesen zurück.
-  async function festlegen(u, zeilenOrt, h = null) {
-    try {
-      return (await (h ? senden(`/api/handgriffe/${h.id}/zurueck`, {}) : senden(`/api/unterhaltungen/${u.id}/handgriff`, { art: 'doch_persoenlich' }))).handgriff;
-    } catch {
-      zeilenOrt.fehler(t('web.fehler'));
-      return null;
-    }
   }
   eingangAuffrischen = () => { oben?.dranNeu(); return neu(); };  // nach einem Handgriff auch „Heute dran“ (#714)
   frischAn(inhalt, neu);

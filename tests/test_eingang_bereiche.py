@@ -229,8 +229,7 @@ async def test_route_nur_mit_schluessel(dienst):
 
 # ---- Textkatalog ----------------------------------------------------------------------------------------------------
 
-NAMEN = ("bereich_wartet", "bereich_persoenlich_neu", "bereich_meldungen", "bereich_rundschreiben",
-         "braucht_dich", "nichts_zu_tun", "fehler_meldung")
+NAMEN = ("bereich_wartet", "braucht_dich",)
 
 
 def test_texte_der_bereiche_in_beiden_sprachen():  # AC-1, AC-2 (sichtbare Texte im Katalog)
@@ -240,7 +239,6 @@ def test_texte_der_bereiche_in_beiden_sprachen():  # AC-1, AC-2 (sichtbare Texte
         de, en = texte_de.TEXTE[schluessel], texte_en.TEXTE[schluessel]
         assert sorted(re.findall(r"\{(\w+)\}", de)) == sorted(re.findall(r"\{(\w+)\}", en)), schluessel
         assert texte.text("de", schluessel) and texte.text("en", schluessel)
-    assert "{betreff}" in texte_de.TEXTE["web.eingang.fehler_meldung"]
 
 
 def test_fehlerzeilen_bleiben_vollstaendig(faelle):  # AC-2 (Fehler bleiben sichtbar, auch über einen Abschnitt hinaus)

@@ -67,6 +67,7 @@ Diese beiden Bilder zeigen den überholten Stand (Stand in Spalten, viele „Bel
 
 ### Inbox-Liste
 
+- **Die Inbox zeigt nur persönliche Unterhaltungen** (Entscheidung des Betreibers 30.12.2026, #704, #716). Kein Band „Meldung braucht dich“, keine Sammelzeile „Rundschreiben und Werbung“; was nach den festen Regeln oder nach Claude Rundschreiben oder Meldung ist, steht nicht in der Liste und zählt nicht an „Inbox“. Es bleibt über die Suche und beim Absender erreichbar. „Zur Kenntnis“ bleibt für Persönliches. Unten stehen unter „Gesammelt“ nur „Erledigt“ und „Später“.
 - Zwei Zeilen Text je Karte.
 - Höchstens ein Hinweis im Titel, der wichtigste zuerst: Fehler, Braucht dich, Frist, Termin, Vorgang, Entwurf liegt bereit.
 - Der Vorgang ist ein Link und führt in den Vorgang.
@@ -218,3 +219,4 @@ Das Bedienkonzept (`docs/pwa-standard.md`) gilt für alles, was dieses Dokument 
 | 2026-12-29 | #616 | „Ab hier gehört nichts mehr dazu“ neben „Gehört nicht dazu“, auch in der Unterhaltung; danach kurz eine Linie an der Trennstelle mit „Rückgängig“, die ausblendet (Wahl des Betreibers: Variante „Neu“ mit seiner Ergänzung, keine bleibende Trennlinie) |
 | 2026-12-30 | #717 | „Nicht persönlich“ heißt „Aus Inbox entfernen“ und legt mit einem Tipp den Filter an; der zweite Knopf „Immer für diesen Absender“ entfällt |
 | 2026-12-29 | #644 | Zustand eines Vorgangs als Leiste aus vier Zeichen mit Wort, immer sichtbar; „Ruht“ öffnet immer erst die Auswahl (Wahl des Betreibers: Entwurf A, Weg 2; verworfen: nur Zeichen, Umschalter, „Ruht“ sofort bis Montag) |
+| 2026-12-30 | #716 | Inbox zeigt nur Persönliches: Band „Meldung braucht dich“ und Sammelzeile „Rundschreiben und Werbung“ entfallen, die Zahl an „Inbox“ zählt nur Persönliches |
