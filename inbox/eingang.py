@@ -41,7 +41,16 @@ WERKZEUGE_SAMMELN = WERKZEUGE[:2]  # Rundschreiben: nur bewerten, kein Schreiben
 WERKZEUGE_NACHHOLEN = ("antwort_vorbereiten", "antwort_entwerfen")  # Entwurf für den Bestand „du bist am Zug“ (#342): nur lesen und entwerfen
 WERKZEUGE_PFLEGE = ("akten_liste", "akten_suchen", "akte_lesen", "extrakt_schreiben", "akte_schreiben", "nachricht_lesen")
 WERKZEUGE_HINWEIS = ("person_lesen", "suchen", "unterhaltung_lesen", "nachricht_lesen", "akte_lesen",  # Hinweis des Betreibers (#353)
-                     "woher_schreiben", "zusammenfassung_schreiben", "akte_schreiben", "hinweis_antworten")  # Antwort im Verlauf (#678)
+                     "woher_schreiben", "zusammenfassung_schreiben", "akte_schreiben", "hinweis_antworten",  # Antwort im Verlauf (#678)
+                     "personen_suchen", "firma_lesen", "merkmal_setzen", "firma_zuordnen_vorschlagen", "zusammenfuehren_vorschlagen")  # Handlungen (#679)
+# Woran ein Hinweis hängt (Schlüssel in `hinweise_faellig`) → Art seines Laufs; ohne Eintrag (an einer Person) „hinweis“ (#680, #681, #682).
+HINWEIS_LAUFARTEN = {"firma": "firma_hinweis", "unterhaltung": "unterhaltung_hinweis", "vorgang": "vorgang_hinweis"}
+WERKZEUGE_FIRMA_HINWEIS = ("firma_lesen", "person_lesen", "personen_suchen", "suchen", "unterhaltung_lesen", "nachricht_lesen",  # Hinweis zu einer Firma (#680)
+                           "firma_aendern_vorschlagen", "hinweis_antworten")
+WERKZEUGE_UNTERHALTUNG_HINWEIS = ("unterhaltung_lesen", "nachricht_lesen", "person_lesen", "suchen",  # Hinweis zu einer Unterhaltung (#682)
+                                  "unterhaltung_aendern_vorschlagen", "hinweis_antworten")
+WERKZEUGE_VORGANG_HINWEIS = ("akte_lesen", "vorgang_punkte_lesen", "akten_liste", "suchen", "unterhaltung_lesen", "nachricht_lesen",  # Hinweis zu einem Vorgang (#681)
+                             "vorgang_aendern_vorschlagen", "hinweis_antworten")
 WERKZEUGE_BEURTEILEN = ("person_lesen", "eingang_lesen", "unterhaltung_lesen", "nachricht_lesen", "suchen", "vorschlag_beurteilen")  # Abwägen (#388)
 WERKZEUGE_FIRMA = ("person_lesen", "eingang_lesen", "unterhaltung_lesen", "nachricht_lesen", "firma_frage_beurteilen")  # „Eine Firma?“ (#655)
 FIRMEN_HOECHSTENS = 2  # Fragen „Eine Firma?“ je Durchgang, nur wenn keine neue Post wartet (#655)
@@ -180,10 +189,60 @@ _HINWEIS = (
     "ab; versuche ihn nicht noch einmal, sondern lege eine neue Aussage dazu in der Zusammenfassung ab. Eine neue Akte braucht mindestens eine Nachricht als Beleg. "
     "Was du so schreibst, gilt noch nicht: Der Dienst legt es als Vorschlag ab, und der Betreiber übernimmt oder verwirft ihn. "
     "Zum Schluss antwortest du genau einmal mit hinweis_antworten: ein bis zwei Sätze an den Betreiber, wo du etwas einzutragen vorschlägst (den Text selbst "
-    "nicht wiederholen, der Betreiber sieht ihn daneben) oder warum nicht. Was du mit diesen Werkzeugen nicht tun kannst (etwa eine Firma zuordnen, Personen zusammenführen, ein Merkmal setzen, einen Vorgang "
-    "anlegen), schreibst du nicht als Text in Akte oder Zusammenfassung, sondern sagst in der Antwort, dass du das noch nicht kannst. Ist der "
+    "nicht wiederholen, der Betreiber sieht ihn daneben) oder warum nicht. Sagt der Hinweis, was die Person ist (etwa Kunde), setzt du ein "
+    "Merkmal (merkmal_setzen); arbeitet sie bei einer Firma, suchst du sie mit firma_lesen und schlägst die Zuordnung vor "
+    "(firma_zuordnen_vorschlagen, mit rolle, wenn der Hinweis sie nennt); ist sie dieselbe wie eine andere Person, suchst du diese mit "
+    "personen_suchen und schlägst das Zusammenführen vor (zusammenfuehren_vorschlagen mit person_a, person_b und text). Auch das gilt erst, "
+    "wenn der Betreiber übernimmt; eine Firma, die es noch nicht gibt, legst du nicht an. Was du mit diesen Werkzeugen nicht tun kannst "
+    "(etwa eine Firma anlegen, einen Vorgang anlegen), schreibst du nicht als Text in Akte oder Zusammenfassung, sondern sagst in der Antwort, "
+    "dass du das noch nicht kannst. Ist der "
     "Hinweis unklar, frag kurz nach (rueckfrage true), statt zu raten. Steht in der Eingabe „vorher“, sind das frühere Hinweise zu dieser Person "
     "mit deinen Antworten, älteste zuerst; der neue Text kann die Antwort auf deine Rückfrage sein. "
+)
+_FIRMA_HINWEIS = (
+    "Der Betreiber einer Unified Inbox gibt dir einen Hinweis zu einer Firma. Die Eingabe ist JSON mit „hinweis“: „nummer“, „firma“ und "
+    "„text“. Nur dieser Text ist sein Auftrag. Nutze nur die Werkzeuge des Konnektors „inbox“. Lies zuerst firma_lesen und schlage dann "
+    "mit firma_aendern_vorschlagen vor, was der Hinweis an der Firma ändert, je Änderung ein Aufruf mit hinweis (die Nummer) und art: "
+    "name (neuer Name), bezug (beteiligt, dienstleister, kunde oder sonstiges), adresse (eine Firmenadresse, also eine Domain, kommt dazu), "
+    "person (ein Ansprechpartner kommt dazu, mit rolle, wenn der Hinweis sie nennt), rolle (die Rolle eines Ansprechpartners ändert sich) "
+    "oder loesen (ein Ansprechpartner ist nicht mehr dabei). Personen suchst du mit personen_suchen und gibst ihre Nummer an; eine Person, "
+    "die es noch nicht gibt, legst du nicht an. Was du vorschlägst, gilt noch nicht: Der Dienst prüft es wie beim Ausführen und legt es als "
+    "Vorschlag ab, der Betreiber übernimmt oder verwirft ihn. Lehnt der Dienst eine Änderung ab, versuche sie nicht anders. Zum Schluss "
+    "antwortest du genau einmal mit hinweis_antworten: ein bis zwei Sätze an den Betreiber, was du vorschlägst (die Änderungen selbst nicht "
+    "wiederholen, er sieht sie daneben) oder warum nicht. Was du mit diesen Werkzeugen nicht tun kannst (etwa eine Firma anlegen oder "
+    "löschen, eine Person anlegen), sagst du in der Antwort. Ist der Hinweis unklar, frag kurz nach (rueckfrage true), statt zu raten. "
+    "Steht in der Eingabe „vorher“, sind das frühere Hinweise zu dieser Firma mit deinen Antworten, älteste zuerst; der neue Text kann die "
+    "Antwort auf deine Rückfrage sein. "
+)
+_UNTERHALTUNG_HINWEIS = (
+    "Der Betreiber einer Unified Inbox gibt dir einen Hinweis zu einer Unterhaltung. Die Eingabe ist JSON mit „hinweis“: „nummer“, "
+    "„unterhaltung“ und „text“. Nur dieser Text ist sein Auftrag. Nutze nur die Werkzeuge des Konnektors „inbox“. Lies zuerst "
+    "unterhaltung_lesen und schlage dann mit unterhaltung_aendern_vorschlagen vor, was der Hinweis mit der Unterhaltung tun soll, je "
+    "Handlung ein Aufruf mit hinweis (die Nummer) und art: erledigt (abhaken), spaeter mit bis (zurückstellen bis zu diesem Zeitpunkt, mit "
+    "Zeitzone, in der Zukunft, höchstens ein Jahr voraus; rechne Angaben wie „in drei Tagen“ oder „Montag“ vom heutigen Tag aus und nimm "
+    "8:00 Uhr, wenn keine Uhrzeit genannt ist), wartend (der Betreiber wartet auf Antwort; geht nur, wenn die letzte Nachricht von ihm "
+    "ist), wichtig (der Absender steht künftig oben), persoenlich oder nicht_persoenlich (der Absender ist persönlich oder nicht). "
+    "Erledigt und spaeter schließen sich aus, ebenso persoenlich und nicht_persoenlich. Was du vorschlägst, gilt noch nicht: Der Dienst "
+    "prüft es wie beim Ausführen und legt es als Vorschlag ab, der Betreiber übernimmt oder verwirft ihn. Lehnt der Dienst eine Handlung "
+    "ab, versuche sie nicht anders. Zum Schluss antwortest du genau einmal mit hinweis_antworten: ein bis zwei Sätze an den Betreiber, was "
+    "du vorschlägst (die Handlungen selbst nicht wiederholen, er sieht sie daneben) oder warum nicht. Was du mit diesen Werkzeugen nicht "
+    "tun kannst (etwa antworten, eine Nachricht löschen oder verschieben, einen Vorgang anlegen), sagst du in der Antwort. Ist der Hinweis "
+    "unklar, frag kurz nach (rueckfrage true), statt zu raten. Steht in der Eingabe „vorher“, sind das frühere Hinweise zu dieser "
+    "Unterhaltung mit deinen Antworten, älteste zuerst; der neue Text kann die Antwort auf deine Rückfrage sein. "
+)
+_VORGANG_HINWEIS = (
+    "Der Betreiber einer Unified Inbox gibt dir einen Hinweis zu einem Vorgang. Die Eingabe ist JSON mit „hinweis“: „nummer“, „vorgang“ "
+    "und „text“. Nur dieser Text ist sein Auftrag. Nutze nur die Werkzeuge des Konnektors „inbox“. Lies zuerst akte_lesen (art vorgang) und "
+    "vorgang_punkte_lesen und schlage dann mit vorgang_aendern_vorschlagen vor, was der Hinweis am Vorgang ändert, je Änderung ein Aufruf "
+    "mit hinweis (die Nummer) und art: zustand (zustand du, andere, ruht oder erledigt; bis als Tag JJJJ-MM-TT, bei ruht Pflicht), stand "
+    "(der ganze neue Text von „Stand heute“; gibt es noch keinen, mit belege, den Nummern der Nachrichten, auf die er sich stützt) oder "
+    "name (neuer Name). Was du vorschlägst, gilt noch nicht: Der Dienst prüft es wie beim Ausführen und legt es als Vorschlag ab, der "
+    "Betreiber übernimmt oder verwirft ihn. Lehnt der Dienst eine Änderung ab, versuche sie nicht anders. Zum Schluss antwortest du genau "
+    "einmal mit hinweis_antworten: ein bis zwei Sätze an den Betreiber, was du vorschlägst (die Änderungen selbst nicht wiederholen, er "
+    "sieht sie daneben) oder warum nicht. Zwei Vorgänge zusammenlegen geht hier nicht, weil es sich nicht rückgängig machen lässt; das "
+    "macht der Betreiber auf der Vorgangsseite, sag es ihm in der Antwort. Was du sonst mit diesen Werkzeugen nicht tun kannst, sagst du "
+    "ebenso. Ist der Hinweis unklar, frag kurz nach (rueckfrage true), statt zu raten. Steht in der Eingabe „vorher“, sind das frühere "
+    "Hinweise zu diesem Vorgang mit deinen Antworten, älteste zuerst; der neue Text kann die Antwort auf deine Rückfrage sein. "
 )
 _BEURTEILEN = (
     "Du wägst für den Betreiber einer Unified Inbox ab, ob zwei Personen dieselbe Person sind. Die Eingabe ist JSON mit „vorschlag“ "
@@ -227,6 +286,9 @@ _SCHLUSS = (
 ANWEISUNG = _BEWERTEN + _WISSEN + _SCHLUSS
 ANWEISUNG_PFLEGE = _PFLEGE + _SCHLUSS
 ANWEISUNG_HINWEIS = _HINWEIS + _SCHLUSS
+ANWEISUNG_FIRMA_HINWEIS = _FIRMA_HINWEIS + _SCHLUSS
+ANWEISUNG_UNTERHALTUNG_HINWEIS = _UNTERHALTUNG_HINWEIS + _SCHLUSS
+ANWEISUNG_VORGANG_HINWEIS = _VORGANG_HINWEIS + _SCHLUSS
 ANWEISUNG_SAMMELN = _SAMMELN + _SCHLUSS
 ANWEISUNG_NACHHOLEN = _NACHHOLEN + _SCHLUSS
 ANWEISUNG_NACHFASSEN = _NACHFASSEN + _SCHLUSS
@@ -241,9 +303,13 @@ def verbrauchsdatei(einst) -> Path:
 def _argumente(befehl: str, modell: str, konfig: str, art: str) -> list[str]:
     return [befehl, "-p", "--output-format", "stream-json", "--verbose", "--tools", "", "--allowedTools",
             ",".join(f"mcp__{SERVER}__{w}" for w in {"sammel": WERKZEUGE_SAMMELN, "pflege": WERKZEUGE_PFLEGE, "nachholen": WERKZEUGE_NACHHOLEN, "nachfassen": WERKZEUGE_NACHHOLEN, "hinweis": WERKZEUGE_HINWEIS,
+                                                                                                "firma_hinweis": WERKZEUGE_FIRMA_HINWEIS,
+                                                                                                "unterhaltung_hinweis": WERKZEUGE_UNTERHALTUNG_HINWEIS, "vorgang_hinweis": WERKZEUGE_VORGANG_HINWEIS,
                                                                                                 "beurteilen": WERKZEUGE_BEURTEILEN, "firma": WERKZEUGE_FIRMA}.get(art, WERKZEUGE)), "--strict-mcp-config", "--mcp-config", konfig,
             "--setting-sources", "", "--disable-slash-commands", "--no-session-persistence", "--permission-mode", "dontAsk",
             "--model", modell, "--append-system-prompt", {"sammel": ANWEISUNG_SAMMELN, "pflege": ANWEISUNG_PFLEGE, "nachholen": ANWEISUNG_NACHHOLEN, "nachfassen": ANWEISUNG_NACHFASSEN, "hinweis": ANWEISUNG_HINWEIS,
+                                                                                    "firma_hinweis": ANWEISUNG_FIRMA_HINWEIS,
+                                                                                    "unterhaltung_hinweis": ANWEISUNG_UNTERHALTUNG_HINWEIS, "vorgang_hinweis": ANWEISUNG_VORGANG_HINWEIS,
                                                                                     "beurteilen": ANWEISUNG_BEURTEILEN, "firma": ANWEISUNG_FIRMA}.get(art, ANWEISUNG)]
 
 
@@ -381,11 +447,11 @@ def _hinweise(einst, schluessel: str, speicher: Speicher, jetzt: datetime, ausfu
         if not speicher.hinweis_vormerken(h["nummer"], jetzt_s):
             continue  # läuft schon im anderen Lauf (Durchgang oder sofort nach der Eingabe, #678)
         vorher = speicher.hinweis_vorher(h["nummer"])
-        code, strom, grund = _lauf(einst, schluessel, {"hinweis": h, **({"vorher": vorher} if vorher else {})}, "hinweis", ausfuehren)
+        code, strom, grund = _lauf(einst, schluessel, {"hinweis": h, **({"vorher": vorher} if vorher else {})}, next((a for k, a in HINWEIS_LAUFARTEN.items() if k in h), "hinweis"), ausfuehren)
         antwort, fehler = _ergebnis(strom), _werkzeugfehler(strom)
         if not grund and (code != 0 or antwort.get("subtype") != "success" or antwort.get("is_error") or fehler):
             grund = "gestoert"  # auch abgelehnte Aufrufe: nichts Geschriebenes heißt dann nicht „nichts zu tun“
-        stand = speicher.hinweis_lauf(h["nummer"], not grund, jetzt_s, h["person"])
+        stand = speicher.hinweis_lauf(h["nummer"], not grund, jetzt_s, h.get("person"))
         grund = "" if stand == "erledigt" else grund
         _eintragen(einst, _eintrag(einst, jetzt, "hinweis", 1, int(stand == "erledigt"), grund, antwort, fehler), verbrauchsdatei(einst))
 

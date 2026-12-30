@@ -34,6 +34,13 @@ INBOX_EIGENE_DOMAENEN=
 # Titelanfänge der Buchungslinks (Terminplaner), mit Komma getrennt (etwa Erstgespräch:). Einmalige Termine, deren Titel so beginnt,
 # zählen in Meets und Today immer als extern (ohne Groß- und Kleinschreibung). Leer: keine Wirkung. Ein Eintrag über 200 Zeichen verhindert den Start.
 INBOX_BUCHUNGSTITEL=
+# „Vom Gründerabend am 17. Nov.?“ an der Person (#700): Kam eine LinkedIn-Anfrage am Tag einer Veranstaltung oder danach und kamen
+# in den drei Tagen danach auffällig viele Verbindungen, fragt die Seite der Person, ob man sich von dort kennt. Kommagetrennt, ohne
+# Groß- und Kleinschreibung: die Kurznamen der Kalender, die zählen (leer: aus), Wörter, die einen Termin ausschließen, und nur
+# bei Bedarf Wörter, von denen eines im Titel stehen muss (leer: jeder Termin zählt).
+INBOX_VERANSTALTUNG_KALENDER=
+INBOX_VERANSTALTUNG_AUSSCHLUSS=
+INBOX_VERANSTALTUNG_WOERTER=
 # Postfächer: Kurznamen, mit Komma getrennt (Kleinbuchstaben, Ziffern, Bindestriche). Leer: Es wird keine Mail abgeholt.
 # Der Kurzname wird zum Konto im Dienst; ihn später zu ändern legt ein neues Konto an.
 INBOX_POSTFAECHER=

@@ -2108,6 +2108,19 @@ function seiteUnterhaltung(nummer, anNachricht = '') {
           } });
         karten.prepend(bewertung.karte);
       }
+      // Claude-Verlauf (#682): unter „Stand heute“, ohne Bewertung ganz oben; nach Übernehmen oder Rückgängig zeigt die Leiste den neuen Stand.
+      const hinweisBasis = `/api/unterhaltungen/${nummer}`;
+      const hinweisVerlauf = () => holen(hinweisBasis).then((a) => a.unterhaltung.claude_verlauf);
+      let hinweis = null;
+      const hinweisLaden = () => hinweisVerlauf().then((v) => {
+        const frisch = claudeHinweis(hinweisBasis, v || [], hinweisVerlauf, hinweisLaden);
+        hinweis.replaceWith(frisch);
+        hinweis = frisch;
+        return auffrischen();
+      }).catch(() => { fehler.fehler(t('web.fehler')); });
+      hinweis = claudeHinweis(hinweisBasis, unt.claude_verlauf || [], hinweisVerlauf, hinweisLaden);
+      if (bewertung) bewertung.karte.after(hinweis);
+      else karten.prepend(hinweis);
       karten.append(...zusagenAbschnitt((unt.eintraege ?? []).filter((x) => x.art === 'zusage'), fehler,
         (b) => (b.unterhaltung === unt.id || teile?.has(b.unterhaltung) ? (springen(b.id), true) : false)));
       const frage = await dieselbePersonFrage(unt);
@@ -2849,12 +2862,14 @@ function seiteFirma(id) {
 
   async function laden() {
     try {
-      const [{ firma: f, unterhaltungen, vorgaenge, lauf: stand, nicht_fuer_claude: ohne }, { personen }] = await Promise.all([holen(`/api/firmen/${id}/ansicht`), holen('/api/personenliste')]);
+      const [{ firma: f, unterhaltungen, vorgaenge, lauf: stand, nicht_fuer_claude: ohne, claude_verlauf: verlauf }, { personen }] = await Promise.all([holen(`/api/firmen/${id}/ansicht`), holen('/api/personenliste')]);
       fehler.leeren();
       kopf.textContent = f.name;
       document.title = f.name;
       unter.textContent = [t('web.firmen.bezug.' + f.bezug), ...f.adressen].join(' · ');
-      rest.replaceChildren(...lauf(stand, ohne), ...ansprechpartner(f, personen),
+      const basis = `/api/firmen/${id}`;  // ✦ wie an der Person (#680), gleich unter „Was gerade läuft“ (#656): erst „Übernehmen“ ändert die Firma
+      rest.replaceChildren(...lauf(stand, ohne), claudeHinweis(basis, verlauf || [], () => holen(`${basis}/ansicht`).then((a) => a.claude_verlauf), laden),
+        ...ansprechpartner(f, personen),
         ...(vorgaenge.length ? [el('h2', { text: t('web.firma.vorgaenge') }),
           ...vorgaenge.map((v) => karte(el('p', {}, el('a', { class: 'person-link', href: '#/vorgaenge/' + v.id }, el('b', { text: v.name })))))] : []),
         ...(unterhaltungen.length ? [el('h2', { text: t('web.firma.unterhaltungen') }),
@@ -3190,8 +3205,18 @@ function woherKnopf(text, ablauf, voll = false) {
   return b;
 }
 
-function woherAnzeige(p, bearbeiten, verwerfen) {
+// „Vom Gründerabend am 17. Nov.?“ (#700): statt „Claude ergänzt …“ eine Frage, wenn die LinkedIn-Anfrage nach einer Veranstaltung kam.
+function woherVeranstaltung(v, ja, nein) {
+  const datum = new Date(v.tag + 'T12:00:00').toLocaleDateString(document.documentElement.lang || undefined, { day: 'numeric', month: 'short' });
+  const grund = v.abstand === 0 ? t('web.person.veranstaltung_grund_0') : v.abstand === 1 ? t('web.person.veranstaltung_grund_1')
+    : fmt(t('web.person.veranstaltung_grund_n'), { n: v.abstand });
+  return [el('p', { 'data-veranstaltung': '', text: fmt(t('web.person.veranstaltung_frage'), { titel: v.titel, datum }) }),
+    el('p', { class: ['klein', 'leise'], text: grund }), woherKnopf(t('web.person.veranstaltung_nein'), nein), woherKnopf(t('web.person.veranstaltung_ja'), ja)];
+}
+
+function woherAnzeige(p, bearbeiten, verwerfen, frage) {
   const w = p.woher;
+  if (!w.text && p.veranstaltung) return frage;
   if (!w.text) return [el('p', { class: 'leise', text: t('web.person.woher_leer') }), woherKnopf(t('web.person.woher_selbst'), bearbeiten)];
   if (w.herkunft === 'ich') {
     return [el('div', { class: 'eigen' }, el('p', { text: w.text }), el('p', { class: ['klein', 'leise'], text: t('web.person.woher_von_dir') })),
@@ -3232,7 +3257,17 @@ function personWoher(p, laden) {
     await senden(`/api/einordnungen/${p.woher.id}/verwerfen`, {});
     rueckgaengigZeigen(t(p.woher.hinweis_am ? 'web.person.woher_entfernt' : 'web.eintrag.entfernt'), () => senden(`/api/einordnungen/${p.woher.id}/wiederherstellen`, {}), laden);
   });
-  const anzeigen = () => inhalt.replaceChildren(...woherAnzeige(p, bearbeiten, verwerfen));
+  const v = p.veranstaltung;
+  const ja = (ev) => tun(ev.currentTarget, async () => {
+    const [jahr, monat, tag] = v.tag.split('-');
+    await senden(`/api/personen/${p.id}/woher`, { text: fmt(t('web.person.veranstaltung_woher'), { titel: v.titel, datum: `${tag}.${monat}.${jahr}` }) });
+    rueckgaengigZeigen(t('web.person.veranstaltung_eingetragen'), () => senden(`/api/personen/${p.id}/woher`, { text: '' }), laden);
+  });
+  const nein = (ev) => tun(ev.currentTarget, async () => {
+    await senden(`/api/personen/${p.id}/veranstaltung/nein`, { termin: v.termin });
+    rueckgaengigZeigen(t('web.person.veranstaltung_ausgeblendet'), () => senden(`/api/personen/${p.id}/veranstaltung/nein/zurueck`, { termin: v.termin }), laden);
+  });
+  const anzeigen = () => inhalt.replaceChildren(...woherAnzeige(p, bearbeiten, verwerfen, v ? woherVeranstaltung(v, ja, nein) : []));
   function bearbeiten() {
     const feld = el('textarea', { id: 'woher-text', rows: '3', 'aria-label': t('web.person.woher') });
     feld.value = p.woher.text ?? '';
@@ -3594,20 +3629,24 @@ function personAkte(d, id, laden) {
 
 const HINWEIS_NACHSEHEN_MS = 10000;
 
-function personHinweis(id, p, laden) {
+// An der Person und, gleich gebaut, an der Firma (#680) und am Vorgang (#681): `basis` ist die Adresse der Seite, `nachladen` liefert den Verlauf
+// neu. `wie.frage`: der Dienst beantwortet Fragesätze sofort ({frage}); die Antwort mit Belegen steht über dem Verlauf und wird nicht gespeichert.
+function claudeHinweis(basis, verlauf, nachladen, laden, wie = {}) {
   const fehler = ort();
-  const feld = el('input', { type: 'text', class: 'frage-feld', maxlength: '500', 'aria-label': t('web.claude_hinweis.platzhalter') });
+  const platz = wie.platzhalter || 'web.claude_hinweis.platzhalter';
+  const feld = el('input', { type: 'text', class: 'frage-feld', maxlength: '500', 'aria-label': t(platz) });
   const pfeil = el('button', { type: 'submit', class: 'frage-pfeil', 'aria-label': t('web.claude_hinweis.senden') }, el('span', { 'aria-hidden': 'true', text: '↑' }));
   const formular = el('form', { class: 'frage-zeile' }, el('span', { class: 'frage-stern', 'aria-hidden': 'true', text: '✦' }), feld, pfeil);
   const inhalt = el('div', { class: 'cv', 'aria-live': 'polite' });
-  const abschnitt = el('section', { class: 'claude-hinweis', 'data-abschnitt': 'hinweis' }, formular, fehler, inhalt);
+  const antwort = el('div', { class: 'frage-antwort', 'aria-live': 'polite' });
+  const abschnitt = el('section', { class: 'claude-hinweis', 'data-abschnitt': 'hinweis' }, formular, fehler, antwort, inhalt);
   let verlaufOffen = false;
   const tun = async (b, ablauf) => {
     b.disabled = true;
     fehler.leeren();
     try {
-      await ablauf();
-      laden();
+      if (await ablauf() !== false) laden();
+      else b.disabled = false;
     } catch (e) {
       fehler.fehler(e.meldung || t('web.fehler'));
       b.disabled = false;
@@ -3620,8 +3659,15 @@ function personHinweis(id, p, laden) {
   };
   formular.addEventListener('submit', (e) => {
     e.preventDefault();
-    if (feld.value.trim()) tun(pfeil, () => senden(`/api/personen/${id}/hinweis`, { text: feld.value }));
-    else feld.focus();
+    if (!feld.value.trim()) return feld.focus();
+    if (wie.frage) antwort.replaceChildren(el('p', { class: 'leise', text: t('web.vorgaenge.frage_laeuft') }));
+    tun(pfeil, async () => {
+      const r = await senden(`${basis}/hinweis`, { text: feld.value }).catch((x) => { antwort.replaceChildren(); throw x; });
+      if (!r.frage) return true;
+      antwort.replaceChildren(el('p', { class: 'frage-text', 'data-antwort': '' }, el('span', { 'aria-hidden': 'true', text: '✦ ' }),
+        r.frage.antwort, ' ', ...punktBelege({ verweise: r.frage.verweise }).flatMap((a) => [a, ' '])));
+      return false;
+    });
   });
 
   const claudeKopf = (am) => el('div', { class: 'kopf' }, el('b', { text: '✦ Claude' }), ...(am ? [' · ' + nachrichtZeit(am)] : []));
@@ -3641,7 +3687,8 @@ function personHinweis(id, p, laden) {
       knopf('web.claude_hinweis.verwerfen', 'knopf', (b) => tun(b, () => senden(`/api/hinweise/${v.id}/verwerfen`, {})))];
     return el('div', { class: 'cv-karte', 'data-entscheidung': v.entscheidung || 'offen' }, claudeKopf(v.antwort_am),
       el('p', { text: v.antwort || t('web.claude_hinweis.nicht') }),
-      ...v.vorschlag.map((x) => el('div', { class: 'cv-vorschlag', 'data-art': x.art }, el('small', { text: t('web.claude_hinweis.stelle.' + x.art) }), el('p', { text: x.text }))),
+      ...v.vorschlag.map((x) => el('div', { class: 'cv-vorschlag', 'data-art': x.art }, el('small', { text: t('web.claude_hinweis.stelle.' + x.art) }),
+        ...(x.text ? [el('p', { text: vorschlagText(x) })] : []))),
       ...(v.vorschlag.length ? [el('div', { class: 'cv-knoepfe' }, ...entschieden)] : []));
   }
 
@@ -3650,7 +3697,7 @@ function personHinweis(id, p, laden) {
     let chat = neu ? 1 : 0;  // die laufende Unterhaltung: Hinweise, solange der davor mit einer Rückfrage endete
     while (chat < verlauf.length && verlauf[chat].rueckfrage) chat += 1;
     const alsChat = neu && (neu.stand === 'offen' || neu.rueckfrage);
-    feld.placeholder = alsChat && neu.stand !== 'offen' ? t('web.claude_hinweis.antworten') : t('web.claude_hinweis.platzhalter');
+    feld.placeholder = alsChat && neu.stand !== 'offen' ? t('web.claude_hinweis.antworten') : t(platz);
     const zeigen = verlaufOffen ? verlauf : alsChat ? verlauf.slice(0, chat) : [];
     const mehr = verlauf.length > (alsChat ? chat : 0)
       ? [knopf(verlaufOffen ? 'web.claude_hinweis.verlauf_zu' : 'web.claude_hinweis.verlauf', ['textknopf', 'cv-mehr'], () => { verlaufOffen = !verlaufOffen; zeichnen(verlauf); })] : [];
@@ -3662,7 +3709,7 @@ function personHinweis(id, p, laden) {
   function nachsehen(verlauf) {
     setTimeout(async () => {
       if (!abschnitt.isConnected) return;
-      const neu = await holen('/api/personen/' + id).then((a) => a.person.claude_verlauf || [], () => verlauf);
+      const neu = await nachladen().then((v) => v || [], () => verlauf);
       if (!abschnitt.isConnected) return;
       const vorher = verlauf[0];
       if (neu[0]?.id === vorher?.id && neu[0]?.stand === vorher?.stand && neu[0]?.versuche === vorher?.versuche) return nachsehen(verlauf);
@@ -3671,10 +3718,22 @@ function personHinweis(id, p, laden) {
     }, HINWEIS_NACHSEHEN_MS);
   }
 
-  const verlauf = p.claude_verlauf || [];
   zeichnen(verlauf);
   if (verlauf[0]?.stand === 'offen') nachsehen(verlauf);
   return abschnitt;
+}
+
+// Was eine Stelle des Vorschlags zeigt: Bezug und Zustand als Wort aus dem Textkatalog, ruht mit dem Tag (#681), Später als Zeit (#682), sonst der Text.
+function vorschlagText(x) {
+  if (x.art === 'bezug') return t('web.firmen.bezug.' + x.text);
+  if (x.art === 'spaeter') return wannText(x.text);
+  if (x.art !== 'zustand') return x.text;
+  return x.bis ? fmt(t('web.vorgaenge.hinweis_ruht'), { datum: kurzTag(tagVon(x.bis)) }) : t(ZUSTAND_NAME[x.text]);
+}
+
+function personHinweis(id, p, laden) {
+  const basis = '/api/personen/' + id;
+  return claudeHinweis(basis, p.claude_verlauf || [], () => holen(basis).then((a) => a.person.claude_verlauf), laden);
 }
 
 // Ganz oben auf der Seite einer Person: ihre Firmen mit Rolle (#654); ein Tipp öffnet die Firma.
@@ -5648,32 +5707,12 @@ function vorgangNaechsterSchritt(v, neuLaden) {
 
 // „Frag Claude zu diesem Vorgang“ (#425): ein Tipp startet einen kurzen Lauf nur über diesen Vorgang; die Antwort nennt ihre Belege, sonst
 // lehnt der Dienst ab und die Seite zeigt seinen Satz. Was „Nicht für Claude“ ist, wird gar nicht erst gefragt.
-function vorgangFrage(v) {
-  const zeichen = el('span', { class: 'frage-stern', 'aria-hidden': 'true', text: '✦' });
-  if (!v.fuer_claude) return [el('section', { class: 'frage', 'data-abschnitt': 'frage' }, el('p', { class: 'leise', text: t('web.vorgaenge.frage_gesperrt') }))];
-  const fehler = ort();
-  const antwort = el('div', { class: 'frage-antwort', 'aria-live': 'polite' });
-  const feld = el('input', { type: 'text', class: 'frage-feld', maxlength: '500', required: '', placeholder: t('web.vorgaenge.frage_platz'), 'aria-label': t('web.vorgaenge.frage_platz') });
-  const knopf = el('button', { type: 'submit', class: 'frage-pfeil', 'aria-label': t('web.vorgaenge.frage_senden') }, el('span', { 'aria-hidden': 'true', text: '↑' }));
-  const formular = el('form', { class: 'frage-zeile' }, zeichen, feld, knopf);
-  formular.addEventListener('submit', async (e) => {
-    e.preventDefault();
-    if (!feld.value.trim()) return;
-    feld.disabled = knopf.disabled = true;
-    fehler.leeren();
-    antwort.replaceChildren(el('p', { class: 'leise', text: t('web.vorgaenge.frage_laeuft') }));
-    try {
-      const r = await senden(`/api/vorgaenge/${v.id}/frage`, { frage: feld.value });
-      antwort.replaceChildren(el('p', { class: 'frage-text', 'data-antwort': '' }, el('span', { 'aria-hidden': 'true', text: '✦ ' }),
-        r.antwort, ' ', ...punktBelege({ verweise: r.verweise }).flatMap((a) => [a, ' '])));
-    } catch (x) {
-      antwort.replaceChildren();
-      fehler.fehler(x.meldung || t('web.fehler'));
-    } finally {
-      feld.disabled = knopf.disabled = false;
-    }
-  });
-  return [el('section', { class: 'frage', 'data-abschnitt': 'frage' }, formular, antwort, fehler)];
+// Das eine Feld an Claude im Vorgang (#425, seit #681 wie an Person und Firma): Fragen beantwortet Claude mit Belegen, alles andere ist ein Hinweis.
+function vorgangClaude(v, laden) {
+  if (!v.fuer_claude) return [el('section', { class: 'claude-hinweis', 'data-abschnitt': 'hinweis' }, el('p', { class: 'leise', text: t('web.vorgaenge.frage_gesperrt') }))];
+  const basis = '/api/vorgaenge/' + v.id;
+  return [claudeHinweis(basis, v.claude_verlauf || [], () => holen(basis).then((a) => a.vorgang.claude_verlauf), laden,
+    { platzhalter: 'web.claude_hinweis.platzhalter_vorgang', frage: true })];
 }
 
 // Blatt „Worauf sich der Stand stützt“ (#572, Umbau Schritt 8): je Beleg Dienst-Zeichen, Absender, Zeit und „Original“, die ersten fünf, den Rest auf
@@ -5771,7 +5810,7 @@ function vorgangDetail(v, menue, trennen, neuLaden = () => {}) {
     ...(beteiligte.length ? [el('p', { class: 'klein', text: fmt(t('web.vorgaenge.beteiligte'), { namen: beteiligte.join(', ') }) })] : []),
     ...(v.fuer_claude ? [] : [el('p', { class: 'klein', text: t('web.vorgaenge.nicht_fuer_claude') })]),
     stand, ...(eingriffe.vorschlag ? [eingriffe.vorschlag] : []), ...(eingriffe.fassungen ? [eingriffe.fassungen] : []),
-    ...vorgangFrage(v), ...vorgangPunkte(v, neuLaden), ...vorgangAbschnitte(v),
+    ...vorgangClaude(v, neuLaden), ...vorgangPunkte(v, neuLaden), ...vorgangAbschnitte(v),
     vorgangZeitleiste(v, trennen)];
 }
 

@@ -27,6 +27,7 @@ NEUN = ["eingang_lesen", "unterhaltung_lesen", "quellen_zustand", "nachricht_les
         "person_lesen", "offenes_lesen", "termine_lesen"]
 FUENF = ["einschaetzung_setzen", "zusammenfassung_schreiben", "notiz_schreiben", "merkmal_setzen",
          "zusammenfuehren_vorschlagen"]
+HINWEIS_HANDLUNG = ["firma_zuordnen_vorschlagen", "firma_aendern_vorschlagen", "unterhaltung_aendern_vorschlagen", "vorgang_aendern_vorschlagen"]  # nur im Lauf zu einem Hinweis (#679, #680, #682, #681)
 HERKUNFT = ["herkunft_vorschlagen"]
 ZUSAGEN = ["zusage_merken", "zusage_erledigen"]
 ZWEI = ["ueberblick_schreiben", "ueberblick_lesen"]
@@ -206,7 +207,7 @@ async def test_initialize_mit_anweisung_und_werkzeugliste(dienst, zugang):
                                          headers={"Authorization": "Bearer " + schluessel})
     assert benachrichtigung.status == 202 and await benachrichtigung.read() == b""
     werkzeuge = (await rpc(dienst, schluessel, "tools/list"))["result"]["tools"]
-    assert [w["name"] for w in werkzeuge] == NEUN + FUENF + BEURTEILEN + HERKUNFT + ZUSAGEN + ZWEI + HEUTE + STIL + WOHER + ANTWORT + LERNEN + BEWERTUNG + WISSEN + DOPPELTE + FIRMA
+    assert [w["name"] for w in werkzeuge] == NEUN + FUENF + HINWEIS_HANDLUNG + BEURTEILEN + HERKUNFT + ZUSAGEN + ZWEI + HEUTE + STIL + WOHER + ANTWORT + LERNEN + BEWERTUNG + WISSEN + DOPPELTE + FIRMA
     for w in werkzeuge:
         assert w["description"] == texte.text("de", konnektor.WERKZEUGE[w["name"]].beschreibung)
         assert w["inputSchema"]["type"] == "object"
@@ -888,7 +889,7 @@ async def test_ausgenommenes_kann_weder_bezug_noch_beleg_sein(dienst, zugang):
 def test_kein_werkzeug_aendert_ausnahmen_gruppen_oder_zugaenge():
     verboten = ("ausnahme", "gruppe", "zugang", "loeschen", "senden", "vergessen", "widerruf")  # antwort_* nur Entwürfe (#178)
     assert not [n for n in konnektor.WERKZEUGE if any(v in n for v in verboten)]
-    assert set(konnektor.WERKZEUGE) == set(NEUN + FUENF + HERKUNFT + ZUSAGEN + ZWEI + HEUTE + STIL + WOHER + ANTWORT + LERNEN + BEWERTUNG + WISSEN + DOPPELTE + BEURTEILEN + FIRMA)
+    assert set(konnektor.WERKZEUGE) == set(NEUN + FUENF + HINWEIS_HANDLUNG + HERKUNFT + ZUSAGEN + ZWEI + HEUTE + STIL + WOHER + ANTWORT + LERNEN + BEWERTUNG + WISSEN + DOPPELTE + BEURTEILEN + FIRMA)
 
 
 async def test_einordnen_steht_ohne_inhalt_im_leseprotokoll(dienst, zugang):
@@ -1364,7 +1365,7 @@ async def test_jedes_werkzeug_hat_einen_kurzen_titel_in_beiden_sprachen(dienst, 
     liste = {}
     for sprache in ("de", "en"):
         liste[sprache] = {w["name"]: w["title"] for w in (await rpc(dienst, schluessel, "tools/list", **{"Accept-Language": sprache}))["result"]["tools"]}
-    assert len(liste["de"]) == 46
+    assert len(liste["de"]) == 50
     for name, titel in liste["de"].items():
         assert titel and titel != name and "_" not in titel and len(titel) <= 50, name
         assert liste["en"][name] and liste["en"][name] != name and "_" not in liste["en"][name], name

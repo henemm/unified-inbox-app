@@ -873,6 +873,14 @@ async def person_woher(anfrage: web.Request) -> web.Response:
     return _antwort({"woher": anfrage.app[SPEICHER].woher_setzen(_nummer(anfrage), daten["text"])})
 
 
+async def person_veranstaltung_nein(anfrage: web.Request) -> web.Response:
+    """„Nein“ zu „Vom … am …?“ an der Person (#700), mit `/zurueck` am Ende Rückgängig. Antwort: die Person."""
+    daten = await _koerper(anfrage, {"termin"})
+    s = anfrage.app[SPEICHER]
+    merken = s.veranstaltung_ablehnen_zuruecknehmen if anfrage.path.endswith("/zurueck") else s.veranstaltung_ablehnen
+    return _antwort({"person": merken(_nummer(anfrage), daten.get("termin"))})
+
+
 def _akte_art(anfrage: web.Request) -> tuple[str, object]:
     """Gehört der Aufruf zur Akte einer Person oder eines Vorgangs (#397), und die Seite, die danach zurückkommt."""
     if anfrage.path.startswith("/api/vorgaenge/"):
@@ -939,11 +947,13 @@ def _punkt_nummer(anfrage: web.Request) -> int:
 
 
 async def person_hinweis(anfrage: web.Request) -> web.Response:
-    """Ein Hinweis des Betreibers an Claude zu einer Person (#353); nur hier, nie über den Konnektor."""
+    """Ein Hinweis des Betreibers an Claude zu einer Person (#353), einer Firma (#680) oder einer Unterhaltung (#682); nur hier, nie über den Konnektor."""
     daten = await _koerper(anfrage, {"text"})
     if "text" not in daten:
         raise Fehler("eingabe")
-    hinweis = anfrage.app[SPEICHER].hinweis_geben(_nummer(anfrage), daten["text"])
+    s = anfrage.app[SPEICHER]
+    geben = {"firmen": s.firma_hinweis_geben, "unterhaltungen": s.unterhaltung_hinweis_geben}.get(anfrage.path.split("/")[2], s.hinweis_geben)
+    hinweis = geben(_nummer(anfrage), daten["text"])
     try:
         eingangslauf.anstossen(anfrage.app[EINSTELLUNGEN])  # Claude legt gleich los, nicht erst im nächsten Durchgang (#678)
     except OSError:
@@ -1326,7 +1336,12 @@ async def vorgang_frage(anfrage: web.Request) -> web.Response:
     """Frag Claude zu diesem Vorgang (#425): auf Tipp ein kurzer Lauf, nur dieser Vorgang. Die Antwort kommt nur mit Belegen; sonst lehnt der
     Dienst ab (`frage_ohne_beleg`). Was „Nicht für Claude“ ist, bleibt draußen (`frage_gesperrt`, ohne dass Claude startet)."""
     daten = await _koerper(anfrage, {"frage"})
-    if not isinstance(daten.get("frage"), str) or not (text := " ".join(daten["frage"].split())) or len(text) > frage.FRAGE_ZEICHEN:
+    return _antwort(await _vorgang_frage_beantworten(anfrage, daten.get("frage")))
+
+
+async def _vorgang_frage_beantworten(anfrage: web.Request, eingabe) -> dict:
+    """Der Lauf einer Frage zum Vorgang (#425), für „Frag Claude“ und das eine Feld an Claude (#681): {antwort, belege, verweise}."""
+    if not isinstance(eingabe, str) or not (text := " ".join(eingabe.split())) or len(text) > frage.FRAGE_ZEICHEN:
         raise Fehler("frage_leer")
     speicher, nummer = anfrage.app[SPEICHER], _nummer(anfrage)
     speicher.vorgang(nummer)  # unbekannt für den Betreiber: 404
@@ -1340,7 +1355,23 @@ async def vorgang_frage(anfrage: web.Request) -> web.Response:
     host = f"[{host}]" if ":" in host and host not in ('::',) else host
     adresse = f"http://{host if host not in ('', '0.0.0.0', '::') else '127.0.0.1'}:{anfrage.transport.get_extra_info('sockname')[1]}{frage.PFAD}"
     ergebnis = await asyncio.to_thread(anfrage.app[FRAGE], nummer, text, adresse)
-    return _antwort({**ergebnis, "verweise": speicher.beleg_verweise(ergebnis["belege"])})  # je Beleg die Unterhaltung, damit die Seite ihn verlinkt
+    return {**ergebnis, "verweise": speicher.beleg_verweise(ergebnis["belege"])}  # je Beleg die Unterhaltung, damit die Seite ihn verlinkt
+
+
+async def vorgang_hinweis(anfrage: web.Request) -> web.Response:
+    """Das eine Feld an Claude auf der Vorgangsseite (#681): eine Frage (feste Regel `regeln.ist_frage`) beantwortet der Frage-Lauf mit
+    Belegen ({"frage": …}), alles andere wird ein Hinweis an Claude ({"hinweis": …}). Nur hier, nie über den Konnektor."""
+    daten = await _koerper(anfrage, {"text"})
+    if not isinstance(daten.get("text"), str):
+        raise Fehler("eingabe")
+    if regeln.ist_frage(daten["text"]):
+        return _antwort({"frage": await _vorgang_frage_beantworten(anfrage, daten["text"])})
+    hinweis = anfrage.app[SPEICHER].vorgang_hinweis_geben(_nummer(anfrage), daten["text"])
+    try:
+        eingangslauf.anstossen(anfrage.app[EINSTELLUNGEN])  # Claude legt gleich los (#678)
+    except OSError:
+        pass  # nur eine Beschleunigung: der nächste Durchgang nimmt den Hinweis ohnehin mit
+    return _antwort({"hinweis": hinweis})
 
 
 async def _nichts(anfrage: web.Request) -> web.Response:
@@ -1565,7 +1596,10 @@ def app_bauen(einstellungen: Einstellungen, speicher: Speicher | None = None, ve
                                                     einstellungen.antwortfrist_stunden, einstellungen.offen_tage,
                                                     zeitzone=einstellungen.zeitzone, warte_stunden=einstellungen.warte_stunden,
                                                     eigene_domaenen=einstellungen.eigene_domaenen,
-                                                    buchungstitel=einstellungen.buchungstitel)
+                                                    buchungstitel=einstellungen.buchungstitel,
+                                                    veranstaltung_woerter=einstellungen.veranstaltung_woerter,
+                                                    veranstaltung_ausschluss=einstellungen.veranstaltung_ausschluss,
+                                                    veranstaltung_kalender=einstellungen.veranstaltung_kalender)
     app[VORRAT] = vorrat.Rechner(speicher)
     app[LESEN] = lesefaden.Lesefaden(speicher)
     app[SUCHE] = internetsuche or nachschlagen.suche_claude(einstellungen)
@@ -1650,6 +1684,7 @@ def app_bauen(einstellungen: Einstellungen, speicher: Speicher | None = None, ve
                           ("/api/firmen/{id}/bezug", _firma_handlung("bezug", "firma_bezug_aendern")),
                           ("/api/firmen/{id}/adressen", _firma_handlung("adressen", "firma_adressen_setzen")),
                           ("/api/firmen/{id}/personen", _firma_handlung("person", "firma_person_zuordnen", "rolle")),
+                          ("/api/firmen/{id}/hinweis", person_hinweis), ("/api/unterhaltungen/{id}/hinweis", person_hinweis),
                           ("/api/firmen/{id}/personen/loesen", firma_person_loesen), ("/api/firmen/{id}/personen/rolle", firma_rolle),
                           ("/api/firmen/aenderungen/{id}/zuruecknehmen", firma_zuruecknehmen),
                           ("/api/firmen/fragen/{id}/ja", firma_frage_ja), ("/api/firmen/fragen/{id}/nein", firma_frage_nein),
@@ -1672,14 +1707,14 @@ def app_bauen(einstellungen: Einstellungen, speicher: Speicher | None = None, ve
                           ("/api/entwuerfe/{id}/senden", entwurf_senden)):
         app.router.add_post(pfad, handler, expect_handler=_erwartung)
     for pfad, handler in (("/api/vorschlaege/{id}/annehmen", vorschlag_annehmen), ("/api/vorschlaege/{id}/verwerfen", vorschlag_verwerfen),
-                          ("/api/personen/{id}/aendern", person_aendern), ("/api/personen/{id}/notiz", person_notiz), ("/api/personen/{id}/woher", person_woher), ("/api/personen/{id}/hinweis", person_hinweis), ("/api/personen/{id}/akte/aendern", person_akte_aendern), ("/api/personen/{id}/akte/zurueck", person_akte_zurueck), ("/api/personen/{id}/akte/zurueck/aufheben", person_akte_zurueck_aufheben), ("/api/personen/{id}/akte/vorschlaege/{vorschlag}/uebernehmen", akte_vorschlag_entscheiden), ("/api/personen/{id}/akte/vorschlaege/{vorschlag}/verwerfen", akte_vorschlag_entscheiden), ("/api/hinweise/{id}/zurueck", hinweis_zurueck), ("/api/hinweise/{id}/uebernehmen", hinweis_entscheiden), ("/api/hinweise/{id}/verwerfen", hinweis_entscheiden), ("/api/hinweise/{id}/rueckgaengig", hinweis_entscheiden), ("/api/zusagen/{id}/erledigt", zusage_abhaken), ("/api/personen/{id}/trennen", person_trennen), ("/api/personen/{id}/trennen/zurueck", person_trennen_zurueck), ("/api/zusammenfuehrungen/{id}/zuruecknehmen", zusammenfuehrung_zuruecknehmen), ("/api/personen/{id}/vergessen", person_vergessen),
+                          ("/api/personen/{id}/aendern", person_aendern), ("/api/personen/{id}/notiz", person_notiz), ("/api/personen/{id}/woher", person_woher), ("/api/personen/{id}/veranstaltung/nein", person_veranstaltung_nein), ("/api/personen/{id}/veranstaltung/nein/zurueck", person_veranstaltung_nein), ("/api/personen/{id}/hinweis", person_hinweis), ("/api/personen/{id}/akte/aendern", person_akte_aendern), ("/api/personen/{id}/akte/zurueck", person_akte_zurueck), ("/api/personen/{id}/akte/zurueck/aufheben", person_akte_zurueck_aufheben), ("/api/personen/{id}/akte/vorschlaege/{vorschlag}/uebernehmen", akte_vorschlag_entscheiden), ("/api/personen/{id}/akte/vorschlaege/{vorschlag}/verwerfen", akte_vorschlag_entscheiden), ("/api/hinweise/{id}/zurueck", hinweis_zurueck), ("/api/hinweise/{id}/uebernehmen", hinweis_entscheiden), ("/api/hinweise/{id}/verwerfen", hinweis_entscheiden), ("/api/hinweise/{id}/rueckgaengig", hinweis_entscheiden), ("/api/zusagen/{id}/erledigt", zusage_abhaken), ("/api/personen/{id}/trennen", person_trennen), ("/api/personen/{id}/trennen/zurueck", person_trennen_zurueck), ("/api/zusammenfuehrungen/{id}/zuruecknehmen", zusammenfuehrung_zuruecknehmen), ("/api/personen/{id}/vergessen", person_vergessen),
                           ("/api/personen/{id}/linkedin/passt", linkedin_passt), ("/api/personen/{id}/linkedin/falsch", linkedin_falsch),
                           ("/api/personen/{id}/nachschlagen", nachschlagen_anstossen), ("/api/personen/{id}/nachschlagen/passt", nachschlagen_passt),
                           ("/api/personen/{id}/nachschlagen/falsch", nachschlagen_falsch),
                           ("/api/stil/aendern", stil_aendern), ("/api/stil/zuruecksetzen", stil_zuruecksetzen),
                           ("/api/personen/{id}/stil/aendern", stil_aendern), ("/api/personen/{id}/stil/zuruecksetzen", stil_zuruecksetzen),
                           ("/api/unterhaltungen/{id}/wartend", unterhaltung_wartend), ("/api/vorgaenge/{id}/geoeffnet", vorgang_geoeffnet), ("/api/unterhaltungen/{id}/geoeffnet", unterhaltung_geoeffnet), ("/api/vorgaenge/{id}/akte/aendern", person_akte_aendern), ("/api/vorgaenge/{id}/akte/zurueck", person_akte_zurueck), ("/api/vorgaenge/{id}/akte/zurueck/aufheben", person_akte_zurueck_aufheben), ("/api/vorgaenge/{id}/akte/vorschlaege/{vorschlag}/uebernehmen", akte_vorschlag_entscheiden), ("/api/vorgaenge/{id}/akte/vorschlaege/{vorschlag}/verwerfen", akte_vorschlag_entscheiden), ("/api/vorgaenge/{id}/punkte/{punkt}/aendern", vorgang_punkt_aendern), ("/api/vorgaenge/{id}/punkte/{punkt}/zurueck", vorgang_punkt_zurueck), ("/api/vorgaenge/{id}/umbenennen", vorgang_umbenennen),
-                          ("/api/vorgaenge/{id}/zusammenlegen", vorgang_zusammenlegen), ("/api/vorgaenge/{id}/zustand", vorgang_zustand), ("/api/vorgaenge/{id}/warten", vorgang_warten), ("/api/vorgaenge/{id}/frage", vorgang_frage), ("/api/vorgaenge/{id}/erledigt", vorgang_erledigt_antwort), ("/api/vorgaenge/{id}/nachrichten/{nachricht}/zurueck", vorgang_zuordnung_zurueck), ("/api/vorgaenge/{id}/nachrichten/{nachricht}/ab-hier", vorgang_ab_hier), ("/api/vorgaenge/herausnahmen/{id}/zurueck", vorgang_herausnahme_zurueck), ("/api/vorgaenge/wahlen/{id}/zurueck", vorgang_wahl_zurueck), ("/api/vorgaenge/vorschlaege/{id}/getrennt", vorgang_getrennt_lassen),
+                          ("/api/vorgaenge/{id}/zusammenlegen", vorgang_zusammenlegen), ("/api/vorgaenge/{id}/zustand", vorgang_zustand), ("/api/vorgaenge/{id}/warten", vorgang_warten), ("/api/vorgaenge/{id}/frage", vorgang_frage), ("/api/vorgaenge/{id}/hinweis", vorgang_hinweis), ("/api/vorgaenge/{id}/erledigt", vorgang_erledigt_antwort), ("/api/vorgaenge/{id}/nachrichten/{nachricht}/zurueck", vorgang_zuordnung_zurueck), ("/api/vorgaenge/{id}/nachrichten/{nachricht}/ab-hier", vorgang_ab_hier), ("/api/vorgaenge/herausnahmen/{id}/zurueck", vorgang_herausnahme_zurueck), ("/api/vorgaenge/wahlen/{id}/zurueck", vorgang_wahl_zurueck), ("/api/vorgaenge/vorschlaege/{id}/getrennt", vorgang_getrennt_lassen),
                           ("/api/unterhaltungen/{id}/erledigt", unterhaltung_erledigt),
                           ("/api/absender/persoenlich", absender_persoenlich), ("/api/gruppen/{id}/waehlen", gruppe_waehlen), ("/api/konten/{id}/aendern", konto_aendern), ("/api/zugaenge/{id}/widerrufen", zugang_widerrufen),
                           ("/api/meldungen/{id}/quittieren", meldung_quittieren), ("/api/unterhaltungen/{id}/handgriff", handgriff),

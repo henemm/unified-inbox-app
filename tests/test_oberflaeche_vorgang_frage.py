@@ -1,6 +1,6 @@
-"""„Frag Claude zu diesem Vorgang“ im echten Browser (#425, Epic #426): Feld und „Fragen“ im Vorgang, Antwort mit Beleg-Link, Ablehnung ohne Beleg mit
-dem Satz des Dienstes, „Nicht für Claude“ ohne Feld. Der Lauf von Claude ist hier ersetzt (die Kette bis `claude -p` prüft tests/test_frage.py).
-Texte aus dem Entscheid zu #406. Alle Daten sind erfunden."""
+"""Das eine Claude-Feld im Vorgang im echten Browser (#425, seit #681 „Sag oder frag Claude etwas …“): eine Frage bekommt die Antwort mit Beleg-Link,
+Ablehnung ohne Beleg mit dem Satz des Dienstes, „Nicht für Claude“ ohne Feld; ein Hinweis wird eine Karte mit Übernehmen und Rückgängig. Der Lauf von
+Claude ist hier ersetzt (die Kette bis `claude -p` prüft tests/test_frage.py). Alle Daten sind erfunden."""
 import os
 import socket
 
@@ -43,8 +43,8 @@ async def dienst_frage(monat):
 
 
 async def _stellen(s, text):
-    await s.get_by_placeholder(t("web.vorgaenge.frage_platz")).fill(text)
-    await s.get_by_role("button", name=t("web.vorgaenge.frage_senden")).click()
+    await s.get_by_placeholder(t("web.claude_hinweis.platzhalter_vorgang")).fill(text)
+    await s.get_by_role("button", name=t("web.claude_hinweis.senden")).click()
 
 
 @pytest.mark.parametrize("browser", BROWSER)
@@ -52,15 +52,15 @@ async def _stellen(s, text):
 async def test_frage_mit_beleg_zeigt_antwort_und_beleg_link(dienst_frage, browser, groesse):
     dienst, speicher, v, n, fragen = dienst_frage
     async with seite(dienst, browser, groesse, angemeldet=True, pfad=f"/#/vorgaenge/{v}") as s:
-        abschnitt = s.locator('[data-abschnitt="frage"]')
+        abschnitt = s.locator('[data-abschnitt="hinweis"]')
         await abschnitt.wait_for()
         # #565: eine Zeile, keine eigene Karte und keine Überschrift, direkt unter dem Stand und über der Zeitleiste
         assert await abschnitt.locator("h2").count() == 0
         assert "karte" not in (await abschnitt.get_attribute("class") or "")
         assert (await abschnitt.bounding_box())["height"] <= 60
         reihe = await s.evaluate("() => [...document.querySelectorAll('[data-abschnitt]')].map((e) => e.dataset.abschnitt)")
-        assert reihe.index("stand") < reihe.index("frage") < reihe.index("zeitleiste")
-        assert await s.get_by_role("button", name=t("web.vorgaenge.frage_senden")).count() == 1
+        assert reihe.index("stand") < reihe.index("hinweis") < reihe.index("zeitleiste")
+        assert await s.get_by_role("button", name=t("web.claude_hinweis.senden")).count() == 1
         await _stellen(s, "Was hatte ich zur Bauleitung geschrieben?")
         antwort = abschnitt.locator("[data-antwort]")
         await antwort.wait_for()
@@ -79,12 +79,12 @@ async def test_frage_mit_beleg_zeigt_antwort_und_beleg_link(dienst_frage, browse
 async def test_ohne_beleg_zeigt_die_seite_den_satz_des_dienstes(dienst_frage, browser):
     dienst, speicher, v, n, fragen = dienst_frage
     async with seite(dienst, browser, RECHNER, angemeldet=True, pfad=f"/#/vorgaenge/{v}") as s:
-        await s.locator('[data-abschnitt="frage"]').wait_for()
+        await s.locator('[data-abschnitt="hinweis"]').wait_for()
         await _stellen(s, "Was ist mit dem Zeppelinhangar?")
         satz = t("fehler.frage_ohne_beleg")
         await s.get_by_text(satz).wait_for()
         assert await s.locator("[data-antwort]").count() == 0
-        assert await s.get_by_role("button", name=t("web.vorgaenge.frage_senden")).is_enabled()   # man kann neu fragen
+        assert await s.get_by_role("button", name=t("web.claude_hinweis.senden")).is_enabled()   # man kann neu fragen
 
 
 @pytest.mark.parametrize("browser", BROWSER)
@@ -92,7 +92,46 @@ async def test_nicht_fuer_claude_hat_kein_feld(dienst_frage, browser):
     dienst, speicher, v, n, fragen = dienst_frage
     speicher.db.execute("UPDATE konten SET nicht_fuer_claude = 1")
     async with seite(dienst, browser, RECHNER, angemeldet=True, pfad=f"/#/vorgaenge/{v}") as s:
-        abschnitt = s.locator('[data-abschnitt="frage"]')
+        abschnitt = s.locator('[data-abschnitt="hinweis"]')
         await abschnitt.wait_for()
         assert t("web.vorgaenge.frage_gesperrt") in await abschnitt.inner_text()
         assert await abschnitt.get_by_role("button").count() == 0 and fragen == []
+
+
+@pytest.mark.parametrize("browser", BROWSER)
+async def test_hinweis_wird_karte_mit_uebernehmen_und_rueckgaengig(dienst_frage, browser):
+    """Kein Fragesatz: ein Hinweis an Claude; sein Vorschlag (Zustand, Stand heute, Name) ändert den Vorgang erst mit „Übernehmen“."""
+    dienst, speicher, v, n, fragen = dienst_frage
+    name = speicher.vorgang_seite(v)["name"]
+    async with seite(dienst, browser, HANDY, angemeldet=True, pfad=f"/#/vorgaenge/{v}") as s:
+        abschnitt = s.locator('[data-abschnitt="hinweis"]')
+        await abschnitt.wait_for()
+        await _stellen(s, "Der Tischler meldet sich nach den Ferien.")
+        await abschnitt.locator(".cv-du").get_by_text("Der Tischler meldet sich nach den Ferien.").wait_for()
+        await abschnitt.locator(".cv-arbeitet").wait_for()
+        assert fragen == []
+        h = speicher.vorgang_seite(v)["claude_verlauf"][0]["id"]
+        speicher.vorgang_hinweis_vorschlagen(h, "zustand", zustand="ruht", bis="2099-07-01")
+        speicher.vorgang_hinweis_vorschlagen(h, "stand", text="Der Tischler meldet sich nach den Ferien.", belege=[n[0]])
+        speicher.vorgang_hinweis_vorschlagen(h, "name", name="Büroumbau Tischler")
+        speicher.hinweis_antworten(h, "Ich schlage Zustand, Stand und Namen vor.")
+        speicher.hinweis_lauf(h, True, "2027-01-10T10:00:00Z")
+        karte = abschnitt.locator(".cv-karte")
+        await karte.wait_for(timeout=20000)  # die offene Seite sieht selbst nach
+        zeilen = [(await z.locator("small").inner_text(), await z.locator("p").inner_text()) for z in await karte.locator(".cv-vorschlag").all()]
+        assert zeilen[0][0] == t("web.claude_hinweis.stelle.zustand") and zeilen[0][1].startswith("Ruht bis ") and "1.7." in zeilen[0][1]
+        assert zeilen[1:] == [
+                          (t("web.claude_hinweis.stelle.stand"), "Der Tischler meldet sich nach den Ferien."),
+                          (t("web.claude_hinweis.stelle.name"), "Büroumbau Tischler")]
+        assert await s.locator(".vorgang-kopf h1").inner_text() == name  # nichts ändert sich vor dem Übernehmen
+        assert await s.evaluate("() => document.documentElement.scrollWidth <= innerWidth")
+        if os.environ.get("BELEG_ORDNER") and browser == BROWSER[0]:
+            await s.screenshot(path=os.path.join(os.environ["BELEG_ORDNER"], "vorgang-vorschlag.png"), full_page=True)
+        await karte.get_by_role("button", name=t("web.claude_hinweis.uebernehmen")).click()
+        await s.locator(".vorgang-kopf h1", has_text="Büroumbau Tischler").wait_for()
+        await abschnitt.get_by_text(t("web.claude_hinweis.uebernommen")).wait_for()
+        assert speicher.vorgang_seite(v)["zustand"]["zustand"] == "ruht"
+        await abschnitt.get_by_role("button", name=t("web.claude_hinweis.rueckgaengig")).click()
+        await s.locator(".vorgang-kopf h1", has_text=name).wait_for()
+        await abschnitt.get_by_role("button", name=t("web.claude_hinweis.uebernehmen")).wait_for()
+        assert speicher.vorgang_seite(v)["zustand"]["zustand"] != "ruht"

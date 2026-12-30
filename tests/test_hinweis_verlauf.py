@@ -17,7 +17,7 @@ ANTWORT = "Im Kammerchor Musterstadt."
 
 
 def antwortet(*schritte):
-    """Je Lauf ein Schritt: Liste von (werkzeug, angaben); `hinweis` und `person` setzt die Attrappe selbst ein."""
+    """Je Lauf ein Schritt: Liste von (werkzeug, angaben); `hinweis` und `person` (wo das Werkzeug sie kennt) setzt die Attrappe selbst ein."""
     schritte = list(schritte)
 
     def verhalten(claude, eingabe):
@@ -25,7 +25,7 @@ def antwortet(*schritte):
         if not h or not schritte:
             return
         for werkzeug, angaben in schritte.pop(0):
-            extra = {"hinweis": h["nummer"], **({"person": h["person"]} if werkzeug != "hinweis_antworten" else {})}
+            extra = {"hinweis": h["nummer"], **({"person": h["person"]} if werkzeug not in ("hinweis_antworten", "zusammenfuehren_vorschlagen") else {})}
             text, fehler = claude.werkzeug(werkzeug, {**extra, **angaben})
             assert not fehler, text
     return verhalten
@@ -250,7 +250,7 @@ def test_nur_der_betreiber_entscheidet_und_erst_nach_dem_lauf(welt):
     with pytest.raises(Fehler):
         speicher.hinweis_vorschlagen(h, "woher", p, WOHER_NEU, [])  # nach dem Lauf schlägt Claude nichts mehr vor
     with pytest.raises(Fehler):
-        speicher.hinweis_vorschlagen(h, "merkmal", p, "Chor", [])
+        speicher.hinweis_vorschlagen(h, "notiz", p, "Chor", [])
 
 
 def test_ein_neuer_vorschlag_derselben_stelle_ersetzt_den_frueheren(welt):

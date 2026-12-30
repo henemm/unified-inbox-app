@@ -1,0 +1,1 @@
+Woher du sie kennst (#700): Jeder einzelne Termin aus den gewählten Kalendern kann die Frage „Vom … am …?“ auslösen, wie er auch heißt; eine Wörterliste ist nicht mehr nötig. Eingeschaltet wird über die Wahl der Kalender, Ausschlusswörter gelten weiter.

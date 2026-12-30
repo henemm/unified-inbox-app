@@ -102,7 +102,7 @@ Diese beiden Bilder zeigen den überholten Stand (Stand in Spalten, viele „Bel
 - Unter dem Stand eine leise Zeile: Claude, Uhrzeit, Zahl der Belege, ⋯.
 - Bei „Vereinbart“ und „Offen“ steht „1 Beleg“ oder „2 Belege“. Keine Fußnoten im Text.
 - „Ändern“, „Stimmt nicht“ und frühere Fassungen liegen hinter ⋯.
-- Die Frage an Claude ist eine Zeile.
+- Die Frage an Claude ist eine Zeile; seit #681 (30.12.2026) ist es das eine Feld „Sag oder frag Claude etwas …“ für Fragen und Hinweise, mit Verlauf und Vorschlagskarte darunter wie an Person und Firma.
 - Teile, die es neben dem Design gibt: „Unterlagen“ und „Termine“ bleiben eigene Abschnitte unter „Offen“, jeweils nur, wenn es welche gibt; „Angelegt …“ steht im ⋯-Menü oben im Vorgang.
 - **Zustand (#644):** Unter dem Namen steht immer eine Leiste aus vier Zeichen mit kurzem Wort: „Du“ (Ausrufezeichen im Kreis), „Andere“ (Sanduhr), „Ruht“ („zz“), „Erledigt“ (Haken). Gewählt: Du orange, Andere und Erledigt grün, Ruht grau. Darunter der Satz, seit wann oder bis wann er gilt. Bild: `docs/artifacts/644-zustand/a-handy.png`.
 - Ein Tipp auf Du, Andere oder Erledigt gilt sofort. Ein Tipp auf „Ruht“ öffnet immer erst die Auswahl „Ruhen lassen bis …“ (Morgen, Nächste Woche, In einem Monat, Tag wählen …), einheitlich mit „Später“ in der Inbox; bis zur Wahl bleibt der alte Zustand.
