@@ -1106,7 +1106,7 @@ AUSGANG_ABLAGEN = ("abgelegt", "fehler", "keine")  # Endwerte der Ablage in „G
 
 _MARKE = re.compile(r"^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z)~(\d{1,18})$")
 _ROH_FELDER = {"kennung", "unterhaltung", "zeit", "von", "an", "richtung", "betreff", "text", "original", "adresse",
-               "anhaenge", "termin_kennung", "verweise", "automatisch", "liste"}
+               "anhaenge", "termin_kennung", "verweise", "automatisch", "liste", "gesendet_fehlt"}
 VERWEISE_HOECHSTENS = 100  # so viele Verweise einer Mail zählen für den Faden (die ersten und die letzten)
 MARKE_HOECHSTENS = 20_000  # Zeichen der Marke eines Kontos als JSON
 _TERMIN_FELDER = {"kennung", "folge", "titel", "beginn", "ende", "ganztags", "ort", "veranstalter", "teilnehmer",
@@ -7244,7 +7244,8 @@ class Speicher:
         rolle}], richtung (nur wenn die Quelle sie selbst weiß; sonst ergibt sie sich aus den eigenen Kennungen),
         betreff, text, original, adresse, anhaenge [{name, art, groesse}], termin_kennung (bei einer Einladung),
         verweise (nur Mail: die Kennungen der Nachrichten, auf die sich diese bezieht, älteste zuerst), liste (nur Mail: ein
-        Rundschreiben über eine Liste oder einen Massenversand, nicht bloß an verborgene Empfänger; #704).
+        Rundschreiben über eine Liste oder einen Massenversand, nicht bloß an verborgene Empfänger; #704), gesendet_fehlt (nur Mail: „Gesendet“ war
+        in diesem Durchgang nicht lesbar; eine Mail mit Verweis auf eine unbekannte kann dann eine Antwort an mich sein).
 
         Mit `verweise` (auch einer leeren Liste) sucht der Speicher den Gesprächsfaden selbst: Die Nachricht kommt in die
         Unterhaltung, zu der ihre eigene Kennung oder einer ihrer Verweise schon gehört (der jüngste Verweis zählt
@@ -7402,6 +7403,7 @@ class Speicher:
         termin_kennung = regeln.text_lesen(roh.get("termin_kennung"), 1000, "eingabe")
         automatisch = _wahr(roh.get("automatisch", False))
         liste = _wahr(roh.get("liste", False))
+        _wahr(roh.get("gesendet_fehlt", False))
         anhaenge = []
         for anhang in _liste(roh.get("anhaenge")):
             anhang = _nur(anhang, {"name", "art", "groesse"})
@@ -7524,7 +7526,9 @@ class Speicher:
             z["stand"] == "sicher" and not regeln.sammeladresse(z["art"], z["wert"]) for z in dabei)
         if (((automatisch or unterhaltung_roh.get("art") in ("automatisch", "rundschreiben")) and not bekannt)
                 or regeln.automatisch_erkannt(konto["kanal"], art, wert, betreff, text)):
-            return True
+            # Ohne lesbares „Gesendet“ kann eine unbekannte Mail, auf die diese verweist, meine sein: dann entscheiden nur Filter.
+            if not (roh.get("gesendet_fehlt") and self._verweist_auf_unbekanntes(konto, verweise)):
+                return True
         if not self._absender_regeln:
             return False
         for r in self.db.execute("SELECT art, kennung_id, muster FROM absender_regeln WHERE aufgehoben IS NULL"):
@@ -7533,6 +7537,11 @@ class Speicher:
                     or (r["art"] == "betreff" and regeln.muster_passt_betreff(betreff, r["muster"]))):
                 return True
         return False
+
+    def _verweist_auf_unbekanntes(self, konto, verweise) -> bool:
+        """Verweist die Mail auf mindestens eine Mail, die hier nicht liegt?"""
+        return any(not self.db.execute("SELECT 1 FROM verweise WHERE konto_id = ? AND kennung = ?", (konto["id"], bezug)).fetchone()
+                   for bezug in verweise or ())
 
     def _kennung_nachschlagen(self, angabe, rolle: bool = False):
         """Liest eine Kennung wie `_kennung`, ohne sie anzulegen: (art, wert, Zeile oder None); None, wenn die Angabe ungültig ist.

@@ -297,7 +297,7 @@ async def test_absturz_beim_speichern_eines_abschnitts_hinterlaesst_nichts_halbe
 
         def stuerzt_ab(self, konto_zeile, roh):
             aufrufe.append(roh["kennung"])
-            if len(aufrufe) == 7:  # mitten im zweiten Abschnitt
+            if len(aufrufe) >= 7:  # mitten im zweiten Abschnitt, danach geht nichts mehr
                 raise RuntimeError("Strom weg, mit Inhalt: Bautagebuch")
             return echt(self, konto_zeile, roh)
 
@@ -680,3 +680,43 @@ async def test_gesendet_kommt_vor_dem_eingang_damit_antworten_ueber_listen_bleib
     assert list(geholt_je_ordner(server, ab)) == ["Sent Messages", "INBOX"]
     assert geholt_je_ordner(server, ab) == {"Sent Messages": [meine], "INBOX": [antwort]}
     assert len(speicher.suche("helfe gern")["treffer"]) == 1
+
+
+def listenantwort_ablegen(p):
+    """Eine Antwort über eine Liste auf eine Mail von mir, die hier (noch) nicht liegt."""
+    p.ablegen("INBOX", pf.mail(("Ida Sommer via Verein", "verein@listen.example"), [("Verein", "verein@listen.example")],
+                               "Re: Helfer gesucht", "Ich helfe gern!", kennung="<helfer-2@listen.example>", datum=pf.JETZT,
+                               verweise=["<helfer-1@keller.example>"], kopf=[("List-Id", "<verein.listen.example>")]), pf.JETZT)
+
+
+@pytest.mark.ablehnen
+@pytest.mark.parametrize("fehler, grund", [(abruf_mail.Gestoert("antwort"), "antwort"), (RuntimeError("kaputt"), "intern")])
+async def test_scheitert_gesendet_kommt_der_eingang_trotzdem(speicher, konto, server, monkeypatch, fehler, grund):
+    """#704: „Gesendet“ kommt zuerst, darf den Eingang aber nicht aufhalten. Die Störung bleibt sichtbar, und eine Antwort auf
+    eine Mail, die hier fehlt, wird in diesem Zustand nicht abgelehnt."""
+    echt = abruf_mail.ImapPostfach.oeffnen
+
+    def oeffnen(self, ordner):
+        if ordner != "INBOX":
+            raise fehler
+        return echt(self, ordner)
+
+    monkeypatch.setattr(abruf_mail.ImapPostfach, "oeffnen", oeffnen)
+    listenantwort_ablegen(server)
+    assert await lauf(speicher, konto, server) == grund
+    assert speicher.konto(konto)["zustand"] == "gestoert" and set(speicher.konto_marke(konto)) == {"eingang"}
+    assert len(speicher.suche("helfe gern")["treffer"]) == 1
+    monkeypatch.setattr(abruf_mail.ImapPostfach, "oeffnen", echt)
+    assert await lauf(speicher, konto, server) == "" and set(speicher.konto_marke(konto)) == {"eingang", "gesendet"}
+
+
+@pytest.mark.ablehnen
+async def test_ohne_ordner_gesendet_bleibt_die_antwort_auf_eine_unbekannte_mail(speicher, konto):
+    p = pf.Postfach()
+    listenantwort_ablegen(p)
+    p.starten()
+    try:
+        assert await lauf(speicher, konto, p, zugang(gesendet="Gibt es nicht")) == "ordner_gesendet"
+        assert len(speicher.suche("helfe gern")["treffer"]) == 1
+    finally:
+        p.stoppen()
