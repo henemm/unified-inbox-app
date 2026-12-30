@@ -369,6 +369,7 @@ def rohnachricht(daten: bytes, eingang: datetime | None = None, original: str = 
     text = lesbar(text)
 
     adressen = [e["wert"] for e in empfaenger]
+    liste = False  # Rundschreiben über eine Liste oder einen Massenversand, nicht bloß an verborgene Empfänger (#704)
     if gesendet:
         art_der_mail = "an_mich" if regeln.nur_an_mich(adressen, eigene) else "direkt"
     else:
@@ -382,11 +383,14 @@ def rohnachricht(daten: bytes, eingang: datetime | None = None, original: str = 
         genannt = " ".join(_roh(mail, name) for name in ("To", "Cc")).strip().lower()
         sichtbar = bool(an or kopie) or bool(genannt and "undisclosed" not in genannt and not genannt.endswith(":;"))
         art_der_mail = regeln.mail_einstufen(kopf, absender[0][1] if absender else "", sichtbar, adressen, eigene, betreff)
+        liste = art_der_mail == "rundschreiben" and regeln.listen_kennzeichen(kopf)
 
     roh = {"kennung": kennung, "verweise": verweise, "unterhaltung": {"titel": titel_aus(betreff), "art": art_der_mail},
            "automatisch": art_der_mail == "automatisch",
            "zeit": _zeit(mail, eingang), "an": empfaenger, "betreff": betreff, "text": text, "original": original[:1000],
            "anhaenge": anhaenge, "termin_kennung": termin, "adresse": mail_adresse(selbst[0] if selbst else "")}
+    if liste:
+        roh["liste"] = True
     if absender:
         roh["von"] = {"art": "mail", "wert": absender[0][1], "name": absender[0][0]}
     if gesendet:

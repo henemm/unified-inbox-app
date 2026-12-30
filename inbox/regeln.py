@@ -976,6 +976,15 @@ def automatischer_betreff(betreff) -> bool:
     return isinstance(betreff, str) and bool(_AUTOMATISCHER_BETREFF.match(betreff))
 
 
+def listen_kennzeichen(kopf: dict) -> bool:
+    """Trägt die Mail Kennzeichen einer Liste oder eines Massenversands (List-Id, List-Unsubscribe, List-Post, Precedence: bulk)?
+    `kopf`: Kopfzeilen mit klein geschriebenem Namen."""
+    def wert(name: str) -> str:
+        eintrag = kopf.get(name)
+        return eintrag.strip().lower() if isinstance(eintrag, str) else ""
+    return any(wert(name) for name in _LISTEN_KOEPFE) or wert("precedence") in ("bulk", "list", "junk")
+
+
 def mail_einstufen(kopf: dict, absender: str = "", empfaenger_sichtbar: bool = True, empfaenger=(), eigene=(), betreff: str = "") -> str:
     """Art einer Mail nach festen Regeln: `automatisch`, `rundschreiben`, `an_mich` oder `direkt` (persönlich).
 
@@ -998,7 +1007,7 @@ def mail_einstufen(kopf: dict, absender: str = "", empfaenger_sichtbar: bool = T
             or wert("content-type").startswith("multipart/report") or wert("x-autoreply") or wert("x-autorespond")
             or lokal in _POSTDIENST or automatischer_betreff(betreff)):
         return "automatisch"
-    if any(wert(name) for name in _LISTEN_KOEPFE) or wert("precedence") in ("bulk", "list", "junk"):
+    if listen_kennzeichen(kopf):
         return "rundschreiben"
     if any(muster in re.sub(r"[-_.+]", "", lokal) for muster in _OHNE_ANTWORT_MUSTER):
         return "automatisch"

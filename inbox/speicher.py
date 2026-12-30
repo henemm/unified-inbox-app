@@ -1106,7 +1106,7 @@ AUSGANG_ABLAGEN = ("abgelegt", "fehler", "keine")  # Endwerte der Ablage in „G
 
 _MARKE = re.compile(r"^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z)~(\d{1,18})$")
 _ROH_FELDER = {"kennung", "unterhaltung", "zeit", "von", "an", "richtung", "betreff", "text", "original", "adresse",
-               "anhaenge", "termin_kennung", "verweise", "automatisch"}
+               "anhaenge", "termin_kennung", "verweise", "automatisch", "liste"}
 VERWEISE_HOECHSTENS = 100  # so viele Verweise einer Mail zählen für den Faden (die ersten und die letzten)
 MARKE_HOECHSTENS = 20_000  # Zeichen der Marke eines Kontos als JSON
 _TERMIN_FELDER = {"kennung", "folge", "titel", "beginn", "ende", "ganztags", "ort", "veranstalter", "teilnehmer",
@@ -7243,7 +7243,8 @@ class Speicher:
         Zeitzone), von {art, wert, name} (leer, wenn die Quelle keinen brauchbaren Absender nennt), an [{art, wert, name,
         rolle}], richtung (nur wenn die Quelle sie selbst weiß; sonst ergibt sie sich aus den eigenen Kennungen),
         betreff, text, original, adresse, anhaenge [{name, art, groesse}], termin_kennung (bei einer Einladung),
-        verweise (nur Mail: die Kennungen der Nachrichten, auf die sich diese bezieht, älteste zuerst).
+        verweise (nur Mail: die Kennungen der Nachrichten, auf die sich diese bezieht, älteste zuerst), liste (nur Mail: ein
+        Rundschreiben über eine Liste oder einen Massenversand, nicht bloß an verborgene Empfänger; #704).
 
         Mit `verweise` (auch einer leeren Liste) sucht der Speicher den Gesprächsfaden selbst: Die Nachricht kommt in die
         Unterhaltung, zu der ihre eigene Kennung oder einer ihrer Verweise schon gehört (der jüngste Verweis zählt
@@ -7513,11 +7514,13 @@ class Speicher:
         dabei = [z for z in [absender, *(z for _, _, z in weitere)] if z is not None and not z["eigen"] and z["person_id"] is not None]
         if any(z["stand"] == "bestaetigt" for z in dabei) or self._vor_ablehnen_geschuetzt(konto, unterhaltung_roh, kennung, verweise, absender):
             return False
-        # Ein bekannter Kontakt (auch vom Dienst selbst angelegt, Stand „sicher“) hält eine Nachricht persönlich wie im Bereich
-        # „Persönlich“ (#191); gegen einen angelernten Filter zählt nur ein bestätigter.
-        if ((automatisch or unterhaltung_roh.get("art") in ("automatisch", "rundschreiben")
-             or regeln.automatisch_erkannt(konto["kanal"], art, wert, betreff, text))
-                and not any(z["stand"] == "sicher" for z in dabei) and not self._verweist_auf_unbekanntes(konto, verweise)):
+        # Ein bekannter Kontakt, den der Dienst selbst angelegt hat (Stand „sicher“), hält eine Rundmail an verborgene Empfänger
+        # persönlich wie im Bereich „Persönlich“ (#191), außer hinter ihm steht eine Sammeladresse. Listen und Massenversand (`liste`)
+        # hält er nicht, gegen feste Regeln und angelernte Filter zählt nur ein bestätigter.
+        bekannt = unterhaltung_roh.get("art") == "rundschreiben" and not _wahr(roh.get("liste", False)) and any(
+            z["stand"] == "sicher" and not regeln.sammeladresse(z["art"], z["wert"]) for z in dabei)
+        if (((automatisch or unterhaltung_roh.get("art") in ("automatisch", "rundschreiben")) and not bekannt)
+                or regeln.automatisch_erkannt(konto["kanal"], art, wert, betreff, text)) and not self._verweist_auf_unbekanntes(konto, verweise):
             return True
         if not self._absender_regeln:
             return False

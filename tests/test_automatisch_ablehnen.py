@@ -261,6 +261,21 @@ def test_kontodienste_sind_dienst(wert):
     assert regeln.dienst_absender("mail", wert) is True
 
 
+def test_listenmail_eines_bekannten_kontakts_bleibt_draussen(post):
+    """Prüffall 2 des PO: Listen (List-Id) mit Personennamen kommen nicht herein, auch wenn die Listenadresse schon ein vom Dienst
+    angelegter Kontakt ist; der Schutz bekannter Kontakte gilt nur für Rundmails ohne Listen-Kennzeichen (Blindkopie)."""
+    from inbox import mail as mail_modul
+    s, konto = post
+    eigene = ("robin@keller.example",)
+    s.rohnachricht_aufnehmen(konto, mail(1, von="nachbarn@listen.example", betreff="Frage", text="Hallo Robin"))
+    assert s.db.execute("SELECT stand FROM kennungen WHERE wert = 'nachbarn@listen.example'").fetchone()[0] == "sicher"
+    liste = rfc(2, "'Ida Sommer' via Nachbarschaft <nachbarn@listen.example>", "[group] Act Now: 6 Verified Leads", "Hallo zusammen",
+                koepfe="List-Id: <nachbarn.listen.example>\r\n")
+    roh = mail_modul.rohnachricht(liste, eigene=eigene)
+    assert roh.get("liste") is True
+    assert s.rohnachricht_aufnehmen(konto, roh)["grund"] == "automatisch"
+
+
 def test_bekannter_kontakt_im_rundschreiben_schuetzt(post):
     """Vor #704 blieb ein Rundschreiben mit einem bekannten Kontakt persönlich (#191), auch wenn der Dienst die Person selbst
     angelegt hat (Stand „sicher“)."""
@@ -269,6 +284,26 @@ def test_bekannter_kontakt_im_rundschreiben_schuetzt(post):
     einladung = mail(2, von="ida.sommer@sommer-familie.example", betreff="Einladung Geburtstag", text="Ihr seid alle eingeladen",
                      art="rundschreiben")
     assert s.rohnachricht_aufnehmen(konto, einladung)["aufgenommen"] is True
+
+
+def test_vom_dienst_angelegter_kontakt_einer_sammeladresse_schuetzt_nicht(post):
+    s, konto = post
+    s.rohnachricht_aufnehmen(konto, mail(1, von="info@laden.example", betreff="Ihre Bestellung", text="Danke für die Bestellung"))
+    assert s.db.execute("SELECT stand FROM kennungen WHERE wert = 'info@laden.example'").fetchone()[0] == "sicher"
+    werbung = mail(2, von="info@laden.example", betreff="Angebote der Woche", text="Nur heute 20 Prozent", art="rundschreiben")
+    assert s.rohnachricht_aufnehmen(konto, werbung)["grund"] == "automatisch"
+
+
+def test_vom_dienst_angelegter_kontakt_schuetzt_keine_tan_sms(speicher):
+    konto = speicher.konto_anlegen({"kanal": "imessage", "kurzname": "imessage", "bezeichnung": "iMessage"})["id"]
+    speicher.automatisches_ablehnen = False  # Bestand aus der Zeit vor #704: die SMS-Absenderin wurde ein Kontakt
+    def sms(nr, text):
+        return {"kennung": f"sms-{nr}", "unterhaltung": {"kennung": "SignDienst", "titel": "", "art": "direkt", "beteiligte": [
+            {"art": "imessage", "wert": "SignDienst"}]}, "zeit": f"2026-12-29T10:0{nr}:00+01:00", "richtung": "eingehend",
+            "von": {"art": "imessage", "wert": "SignDienst"}, "text": text}
+    speicher.rohnachricht_aufnehmen(konto, sms(1, "Willkommen bei SignDienst"))
+    speicher.automatisches_ablehnen = True
+    assert speicher.rohnachricht_aufnehmen(konto, sms(2, "Ihre SignDienst TAN: 123456"))["grund"] == "automatisch"
 
 
 def test_antwort_auf_meine_mail_bleibt_auch_wenn_gesendet_spaeter_kommt(post):
