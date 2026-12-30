@@ -12,3 +12,6 @@ INBOX_SICHERUNG_KOPIE_BEFEHL=
 INBOX_SICHERUNG_MELDUNG=
 # Wie viele Stände auf dem Server bleiben.
 INBOX_SICHERUNG_BEHALTEN=14
+# Voller Pfad des Ordners für die verschlüsselten Stände; leer: <ORDNER>/sicherung/taeglich. Der Dienst braucht dort
+# Schreibrecht (ReadWritePaths oder StateDirectory in inbox-sicherung.service).
+INBOX_SICHERUNG_ABLAGE=

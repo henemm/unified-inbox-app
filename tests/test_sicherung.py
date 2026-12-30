@@ -227,3 +227,26 @@ def test_vorlagen_der_sicherung_nennen_keine_echte_instanz():
         domains = set(re.findall(r"\b(?:[a-z0-9-]+\.)+(?:com|de|net|org|eu|io|dev)\b", text, re.I))
         assert {d for d in domains if not d.endswith("example.org")} == set(), name
         assert "/srv/" not in text and "/home/" not in text and "AGE-SECRET-KEY" not in text
+
+
+def test_ablage_ausserhalb_bekommt_nie_klartext(inst):  # henemm-infra#1123
+    """Der Ordner der Instanz kann verschlüsselt sein, die Ablage der Tagesstände nicht: Dorthin darf nur die age-Datei."""
+    ablage, spur = inst.tmp / "ablage", inst.tmp / "spur"
+    (inst.tmp / "stubs" / "age").write_text(f'#!/bin/bash\nfind {ablage} {inst.ordner}/sicherung -type f > {spur}\nexec {shutil.which("age")} "$@"\n')
+    (inst.tmp / "stubs" / "age").chmod(0o755)
+    for _ in range(3):
+        r = inst.sichern(INBOX_SICHERUNG_ABLAGE=str(ablage), INBOX_SICHERUNG_BEHALTEN="2")
+        assert r.returncode == 0, r.stdout + r.stderr
+        klartext = [z for z in spur.read_text().splitlines() if not z.endswith(".age")]
+        assert klartext and all(z.startswith(f"{inst.ordner}/sicherung/") for z in klartext)
+    staende = sorted(ablage.iterdir())
+    assert len(staende) == 2 and all(p.read_bytes().startswith(b"age-encryption") for p in staende)
+    assert stat.S_IMODE(ablage.stat().st_mode) == 0o700 and stat.S_IMODE(staende[0].stat().st_mode) == 0o600
+    assert (inst.tmp / "kopien").read_text().splitlines()[-1] == str(staende[-1])
+    assert not inst.staende() and [p for p in (inst.ordner / "sicherung").rglob("*") if p.is_file()] == []
+
+
+@pytest.mark.parametrize("wert", ["relativ/ablage", "/"])
+def test_ablage_ohne_brauchbaren_pfad_sichert_nichts(inst, wert):
+    assert inst.sichern(INBOX_SICHERUNG_ABLAGE=wert).returncode == 1
+    assert not inst.staende() and not inst.meldungen()
