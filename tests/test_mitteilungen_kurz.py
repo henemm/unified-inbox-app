@@ -1,11 +1,14 @@
 """Lange Nachrichten in der Mitteilung zusammengefasst (#732, Teil 2): kurz sofort, lang nach Claude oder nach der Geduld als
 Textanfang; nie für „Nicht für Claude“, keine doppelt, keine verloren. Alles erfunden."""
+import asyncio
 import json
+import sqlite3
 from datetime import timedelta
+from pathlib import Path
 
 import beispiel
 import pytest
-from inbox import kurz
+from inbox import kurz, mitteilungen
 from inbox.mitteilungen import Mitteilungen
 from test_mitteilungen_b import ADRESSE, bewerten, nachricht, nur, nutzlasten, sender, uhr, welt  # noqa: F401 – Fixtures
 
@@ -126,3 +129,70 @@ async def test_wartendes_uebersteht_einen_neustart(lage, sender, uhr):
     neu = Mitteilungen(speicher, ADRESSE, sender=sender, uhr=uhr)
     await neu.pruefen()
     assert len(sender.anfragen) == 1
+
+
+async def test_wichtig_aus_laesst_die_wartende_nachricht_nicht_verschwinden(lage, sender, uhr):
+    speicher, nummern, mt, abo, _ = lage
+    nur(speicher, "nachricht")
+    await mt.pruefen()
+    neu = nachricht(speicher, nummern, uhr, text=LANG)
+    await mt.pruefen()
+    bewerten(speicher, neu, True)
+    await mt.pruefen()
+    uhr.jetzt = uhr() + kurz.GEDULD
+    await mt.pruefen()
+    assert [n["anlass"] for n in nutzlasten(sender, abo)] == ["nachricht"]
+
+
+async def test_fehler_beim_anstossen_haelt_keine_mitteilung_auf(lage, sender, uhr):
+    speicher, nummern, mt, abo, _ = lage
+
+    def kaputt():
+        raise PermissionError("erfunden")
+
+    mt.anstossen = kaputt
+    await mt.pruefen()
+    nachricht(speicher, nummern, uhr, text=LANG)
+    await mt.pruefen()
+    uhr.jetzt = uhr() + kurz.GEDULD
+    await mt.pruefen()
+    assert len(sender.anfragen) == 1
+
+
+async def test_waechter_ueberlebt_eine_gesperrte_datenbank(lage, monkeypatch):
+    speicher, _, mt, _, _ = lage
+    takte = []
+
+    def gesperrt():
+        raise sqlite3.OperationalError("database is locked")
+
+    async def schlafen(sekunden):
+        takte.append(sekunden)
+        if len(takte) == 2:
+            raise asyncio.CancelledError
+
+    monkeypatch.setattr(speicher, "mitteilung_merker", gesperrt)
+    monkeypatch.setattr(mitteilungen.asyncio, "sleep", schlafen)
+    with pytest.raises(asyncio.CancelledError):
+        await mt.waechter()
+    assert len(takte) == 2
+
+
+async def test_claude_sieht_bei_mail_weder_zitat_noch_signatur(lage, sender, uhr):
+    speicher, nummern, mt, *_ = lage
+    await mt.pruefen()
+    nachricht(speicher, nummern, uhr, text=LANG + "\n\nViele Grüße\nJonas Dachs\n\n> Altes Zitat vom Kran")
+    await mt.pruefen()
+    gesehen = []
+    kurz.abarbeiten(Einst(), speicher, ausfuehren=claude(gesehen=gesehen))
+    eingabe = gesehen[0][1]
+    assert "Gerüst" in eingabe and "Kran" not in eingabe and "Grüße" not in eingabe
+
+
+def test_die_marke_ist_vor_dem_lauf_weg():
+    """Scheitert der Lauf früh, startet inbox-kurz.path sonst endlos neu."""
+    betrieb = Path(__file__).resolve().parent.parent / "betrieb"
+    dienst = (betrieb / "inbox-kurz.service").read_text(encoding="utf-8")
+    assert "ExecStartPre=-/bin/rm -f <ORDNER>/daten/kurz.anstoss" in dienst
+    assert all("StartLimitIntervalSec=0" not in (betrieb / f"inbox-kurz.{a}").read_text(encoding="utf-8")
+               for a in ("path", "service"))

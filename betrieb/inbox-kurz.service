@@ -5,7 +5,6 @@
 Description=Unified Inbox: lange Nachrichten für Mitteilungen zusammenfassen
 After=network-online.target inbox.service
 Wants=network-online.target
-StartLimitIntervalSec=0
 
 [Service]
 Type=oneshot
@@ -14,6 +13,8 @@ Group=<BENUTZER>
 WorkingDirectory=<ORDNER>/software
 EnvironmentFile=<ORDNER>/einstellungen.env
 EnvironmentFile=<ORDNER>/eingang.env
+# Vor dem Lauf, damit auch ein früh gescheiterter inbox-kurz.path nicht endlos neu startet.
+ExecStartPre=-/bin/rm -f <ORDNER>/daten/kurz.anstoss
 ExecStart=<ORDNER>/python/bin/python -m inbox eingang kurz
 TimeoutStartSec=5min
 UMask=0077

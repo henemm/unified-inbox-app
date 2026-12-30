@@ -279,6 +279,10 @@ class Mitteilungen:
             if anlass not in ("nachricht", "wichtig"):
                 sofort.append((anlass, was))
                 continue
+            if anlass == "wichtig" and not schalter["wichtig"]:
+                if not seit:
+                    continue  # frisch: dieselbe Nachricht steht schon unter „nachricht“
+                anlass = "nachricht"  # Schalter während des Wartens aus: nicht mit „wichtig“ verschwinden
             try:
                 u = self.speicher.mitteilung_nachricht(was[-1])["unterhaltung"]
             except Exception:  # noqa: BLE001 – nicht lesbar: die Mitteilung geht trotzdem hinaus
@@ -298,7 +302,10 @@ class Mitteilungen:
             else:
                 sofort.append((anlass, nummern))
         if weiter and self.speicher.kurz_offen():
-            self.anstossen()
+            try:
+                self.anstossen()
+            except OSError as fehler:  # nach der Geduld geht der Textanfang hinaus
+                _LOG.error("Zusammenfassung nicht angestoßen: %s", type(fehler).__name__)
         return sofort, weiter
 
     def _braucht_zeit(self, nummern: list) -> bool:
@@ -374,9 +381,10 @@ class Mitteilungen:
     async def waechter(self) -> None:
         """Prüft jede Minute; ein Fehler beendet den Wächter nicht, der nächste Lauf versucht es erneut."""
         while True:
+            wartet = None
             try:
                 await self.pruefen()
+                wartet = (self.speicher.mitteilung_merker() or {}).get("wartet")
             except Exception:  # noqa: BLE001
                 _LOG.exception("Wächter der Mitteilungen")
-            wartet = (self.speicher.mitteilung_merker() or {}).get("wartet")
             await asyncio.sleep(WAECHTER_TAKT_WARTEND if wartet else WAECHTER_TAKT)

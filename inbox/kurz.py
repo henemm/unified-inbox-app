@@ -17,6 +17,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
 from pathlib import Path
 
+from . import mitteilungstext
 from .nachschlagen import UMGEBUNG, _ausfuehren
 from .regeln import Fehler
 
@@ -63,7 +64,10 @@ def _eingabe(speicher, nummer: int) -> str:
         n = speicher.nachricht(nummer, fuer_claude=True)  # inzwischen ausgenommen: nichts an Claude
     except Fehler:
         return ""
-    return json.dumps({"betreff": n["betreff"], "text": n["text"][:EINGABE_HOECHSTENS]}, ensure_ascii=False)
+    text = n["text"]
+    if speicher.mitteilung_nachricht(nummer)["kanal"] == "mail":
+        text = mitteilungstext._eigene_zeilen(text)  # ohne Zitat und Signatur
+    return json.dumps({"betreff": n["betreff"], "text": text[:EINGABE_HOECHSTENS]}, ensure_ascii=False)
 
 
 def abarbeiten(einst, speicher, *, ausfuehren=None) -> None:

@@ -1,10 +1,8 @@
 # Wartet auf die Marke, die der Dienst legt, wenn eine lange Nachricht für eine Mitteilung zusammenzufassen ist (#732), und startet dann
-# inbox-kurz.service. Der Lauf nimmt die Marke als Erstes weg. Kopie nach /etc/systemd/system/, <ORDNER> ersetzen, dann
+# inbox-kurz.service. Der Dienst nimmt die Marke vor dem Lauf weg. Kopie nach /etc/systemd/system/, <ORDNER> ersetzen, dann
 # `systemctl daemon-reload && systemctl enable --now inbox-kurz.path`.
 [Unit]
 Description=Unified Inbox: lange Nachrichten für Mitteilungen zusammenfassen (Marke)
-# Viele Nachrichten hintereinander sind kein Fehlstart.
-StartLimitIntervalSec=0
 
 [Path]
 PathExists=<ORDNER>/daten/kurz.anstoss
