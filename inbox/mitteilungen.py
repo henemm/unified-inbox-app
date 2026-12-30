@@ -294,7 +294,10 @@ class Mitteilungen:
         if not erster:
             wichtig = {**(lage["wichtig"] if "bewertung" in merker else {}), **lage["person"]}
             doppelt = wichtig if schalter["wichtig"] else {}  # dieselbe Nachricht nicht zweimal im selben Lauf
-            faellig += [("nachricht", nummern) for u, nummern in lage["neu"].items() if u not in doppelt]
+            for u, nummern in lage["neu"].items():  # was nach dem Wichtigen kam (Gruppe), geht nicht darin unter
+                rest = [n for n in nummern if n > max(doppelt.get(u, [0]))]
+                if rest:
+                    faellig.append(("nachricht", rest))
             faellig += [("wichtig", nummern) for nummern in wichtig.values()]
             if lage["ueberblick"] > merker.get("ueberblick", ""):
                 faellig.append(("ueberblick", None))

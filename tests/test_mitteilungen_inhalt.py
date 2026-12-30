@@ -82,3 +82,46 @@ async def test_nichts_davon_im_protokoll_und_ohne_inhalt_kommt_sie_trotzdem(welt
         await mt.pruefen()
     assert nutzlasten(sender, abo) == [{"anlass": "nachricht"}]
     assert "Jonas" not in caplog.text and "geheim" not in caplog.text
+
+
+async def test_sofort_melden_meldet_keinen_nachgeholten_bestand(welt, sender, uhr):
+    speicher, nummern, mt, _ = welt
+    nur(speicher, "wichtig")
+    speicher.person_aendern(nummern["personen"]["Jonas Albrecht"], {"sofort_melden": True})
+    await mt.pruefen()
+    nachricht(speicher, nummern, uhr, minuten=-6000)
+    await mt.pruefen()
+    assert sender.anfragen == []
+
+
+async def test_wichtig_nennt_nie_den_eigenen_namen(welt, sender, uhr):
+    speicher, nummern, mt, abo = welt
+    nur(speicher, "wichtig")
+    await mt.pruefen()
+    frage = nachricht(speicher, nummern, uhr, faden="b-hin")
+    antwort = nachricht(speicher, nummern, uhr, faden="b-hin", ausgehend=True, minuten=-20)
+    bewerten(speicher, antwort, True)
+    await mt.pruefen()
+    assert nutzlasten(sender, abo) == [meldung("wichtig", frage, text="Eine Rückfrage zum Angebot.")]
+
+
+async def test_sofort_melden_in_der_gruppe_verschluckt_nichts(welt, sender, uhr):
+    speicher, nummern, mt, abo = welt
+    nur(speicher, "nachricht", "wichtig")
+    speicher.person_aendern(nummern["personen"]["Jonas Albrecht"], {"sofort_melden": True})
+    await mt.pruefen()
+    chor = speicher.gruppe_melden(nummern["konten"]["whatsapp"], {"kennung": "b-chor", "titel": "Chor erfunden"})
+    speicher.gruppe_waehlen(chor["id"], True)
+    for von, text in ((beispiel.JONAS_TELEFON, "Bin da"), ("+4915550009999", "Probe abgesagt")):
+        nachricht(speicher, nummern, uhr, konto="whatsapp", von=von, faden="b-chor", art="gruppe", text=text)
+    await mt.pruefen()
+    assert sorted((n["anlass"], n["text"]) for n in nutzlasten(sender, abo)) == [
+        ("nachricht", "Probe abgesagt"), ("wichtig", "Bin da")]
+
+
+def test_alte_texte_bleiben_fuer_den_alten_service_worker():
+    """Er holt den neuen Katalog, solange er noch läuft; ohne diese Schlüssel wäre seine Mitteilung leer."""
+    from inbox import texte_de, texte_en
+    for katalog in (texte_de.TEXTE, texte_en.TEXTE):
+        for s in ("nachricht", "nachricht_mail", "nachricht_mehr", "vorgang_mehr", "nachfassen_mehr"):
+            assert katalog["web.hinweis.mitteilung." + s]

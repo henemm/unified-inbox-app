@@ -7053,9 +7053,9 @@ class Speicher:
 
         person = je_unterhaltung(db.execute(
             "SELECT n.unterhaltung_id, n.id FROM nachrichten n JOIN kennungen k ON k.id = n.absender_id JOIN personen p ON p.id = k.person_id"
-            " WHERE n.id > ? AND n.id <= ? AND n.richtung = 'eingehend' AND k.stand IN " + _WIRKSAM +
+            " WHERE n.id > ? AND n.id <= ? AND n.richtung = 'eingehend' AND n.zeit >= ? AND k.stand IN " + _WIRKSAM +
             " AND p.aufgegangen_in IS NULL AND p.sofort_melden IS NOT NULL AND n.id > p.sofort_melden ORDER BY n.id",
-            (nachricht_seit, hoechste)))
+            (nachricht_seit, hoechste, frisch)))
         neu = je_unterhaltung(db.execute(
             "SELECT n.unterhaltung_id, n.id FROM nachrichten n JOIN unterhaltungen u ON u.id = n.unterhaltung_id"
             " WHERE n.id > ? AND n.id <= ? AND n.richtung = 'eingehend' AND n.zeit >= ? AND u.art NOT IN ('automatisch', 'an_mich', 'rundschreiben')"
@@ -7064,12 +7064,14 @@ class Speicher:
         if self._bewertungen:
             bewertung = db.execute("SELECT COALESCE(MAX(id), 0) FROM bewertungen").fetchone()[0]
             geschuetzt = self._inbox_geschuetzt()  # was nicht in der Inbox steht, meldet auch nicht als wichtig (#716)
-            wichtig = {z["unterhaltung_id"]: [z["bis_nachricht"]] for z in db.execute(
-                "SELECT b.einschaetzung, b.bis_nachricht, n.unterhaltung_id FROM bewertungen b JOIN nachrichten n ON n.id = b.bis_nachricht"
+            wichtig = {z["unterhaltung_id"]: [z["von_anderen"]] for z in db.execute(
+                # Name und Inhalt stammen aus der letzten eingehenden Nachricht, nie aus der eigenen Antwort (#732)
+                "SELECT b.einschaetzung, n.unterhaltung_id, (SELECT MAX(e.id) FROM nachrichten e WHERE e.unterhaltung_id ="
+                " n.unterhaltung_id AND e.id <= b.bis_nachricht AND e.richtung = 'eingehend') AS von_anderen FROM bewertungen b JOIN nachrichten n ON n.id = b.bis_nachricht"
                 " WHERE b.id > ? AND b.id <= ? AND b.wichtig = 1 AND b.stand = 'gilt' AND n.zeit >= ?",
                 (bewertung_seit, bewertung, frisch)).fetchall()
-                if z["einschaetzung"] not in ("rundschreiben", "meldung", "meldung_braucht_dich")
-                or self.inbox_bleibt(z["unterhaltung_id"], geschuetzt, jetzt)}
+                if z["von_anderen"] and (z["einschaetzung"] not in ("rundschreiben", "meldung", "meldung_braucht_dich")
+                                         or self.inbox_bleibt(z["unterhaltung_id"], geschuetzt, jetzt))}
         gestoert = {str(z[0]): z[1] for z in db.execute("SELECT id, zustand_seit FROM konten WHERE zustand = 'gestoert'")}
         return {"ueberblick": tag or "", "nachricht": hoechste, "person": person, "gestoert": gestoert,
                 "neu": neu, "bewertung": bewertung, "wichtig": wichtig,

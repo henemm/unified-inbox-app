@@ -1381,6 +1381,12 @@ TEXTE = {
     "web.hinweis.alle_anzeigen": "Alle anzeigen",
     "web.hinweis.suche.keine": "Keine Treffer für „{wort}“.",
     "web.hinweis.suche.keine_tipp": "Prüfe die Schreibweise oder suche nach einem Namen.",
+    # Bis der neue Service Worker übernommen hat, liest der alte diese fünf (#732); in der nächsten Version entfernen.
+    "web.hinweis.mitteilung.nachricht": "Eine neue Nachricht auf {kanal}.",
+    "web.hinweis.mitteilung.nachricht_mail": "Eine neue Nachricht per Mail.",
+    "web.hinweis.mitteilung.nachricht_mehr": "{zahl} neue Nachrichten.",
+    "web.hinweis.mitteilung.vorgang_mehr": "{zahl} Vorgänge warten jetzt auf dich.",
+    "web.hinweis.mitteilung.nachfassen_mehr": "Bei {zahl} Vorgängen ist Nachfassen fällig.",
     "web.hinweis.mitteilung.nachricht_ohne": "Eine neue Nachricht.",
     "web.hinweis.mitteilung.gruppe": "{name} in {gruppe}",
     "web.hinweis.mitteilung.wichtig_von": "Wichtig: {name}",
