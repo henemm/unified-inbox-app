@@ -66,6 +66,18 @@ def zeitgrenze_je_test(request):
         yield
 
 
+def pytest_configure(config):
+    config.addinivalue_line("markers", "ablehnen: der Eingang lehnt Automatisches ab wie im Betrieb (#704)")
+
+
+@pytest.fixture(autouse=True)
+def automatisches_aufnehmen(request, monkeypatch):
+    """Übergang (#704): Tests ohne Markierung `ablehnen` nehmen Automatisches noch auf, weil sie die Bereiche „Rundschreiben“ und
+    „Meldungen“ prüfen, die mit #716 bis #718 entfallen. Im Betrieb lehnt der Eingang es ab."""
+    if request.node.get_closest_marker("ablehnen") is None:
+        monkeypatch.setattr(Speicher, "automatisches_ablehnen", False)
+
+
 @pytest.fixture
 def aiohttp_client(aiohttp_client):
     """Wie das Original, aber mit `eigene_herkunft`; `middlewares=()` schaltet es für einen Test ab."""

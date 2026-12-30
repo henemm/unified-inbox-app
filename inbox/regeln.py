@@ -1011,6 +1011,55 @@ def mail_einstufen(kopf: dict, absender: str = "", empfaenger_sichtbar: bool = T
     return "direkt"
 
 
+# Automatisches, das der Eingang ablehnt (#704). Einmalcodes: ein eindeutiges Codewort mit 4 bis 8 Ziffern kurz dahinter, ein
+# schlichtes („Code“, „PIN“) nur mit Anrede davor, oder „482913 ist dein Code“. Ein Code im Chat braucht zusätzlich ein Zeichen
+# einer Codenachricht (Anrede, „lautet“, „nicht weitergeben“, „gültig“), denn Menschen schicken sich Türcodes.
+_CODEWORT_STARK = (r"(?:\b(?:TAN|OTP|mTAN|smsTAN)\b|(?i:(?:bestätigungs|verifizierungs|verifikations|sicherheits|anmelde|einmal|login"
+                   r"|authentifizierungs)-?(?:code|kennwort|passwort)|\b(?:verification|security|confirmation|login|sign[- ]?in"
+                   r"|authentication|one[- ]time)\s+(?:pass)?code|\bone[- ]time\s+password))")
+_CODEWORT_SCHLICHT = r"(?:(?i:\b(?:dein|deine|your)\s+)|\bIhre?\s+)(?i:(?:pass)?code|PIN)\b"
+_CODE_DAHINTER = r"[^\d\n]{0,25}?(?<![\d,.])\d{4,8}(?![\d,.]\d)"
+_EINMALCODE = re.compile(
+    r"(?:" + _CODEWORT_STARK + "|" + _CODEWORT_SCHLICHT + ")" + _CODE_DAHINTER
+    + r"|(?<![\w-])(?:[A-Z]{1,3}-)?\d{4,8}\s+(?:ist|is)\s+(?:(?i:dein|deine|your)|Ihre?)\b[^.\n]{0,40}?(?i:code|tan|pin|passwort|password)")
+_CODE_ZEICHEN = re.compile(r"(?i:\b(?:dein|deine|your|lautet|nicht\s+weitergeben|niemandem|do\s+not\s+share|don'?t\s+share|never\s+share"
+                           r"|gültig|valid|expires?)\b)|\bIhre?\b")
+# Sicherheitsmeldungen eines Kontos (nur Mail): ein Ereignis am Konto und ein Wort für das Konto im selben Anfang.
+_SICHERHEIT = re.compile(
+    r"\bneue[snr]?\s+(?:vertraute[snr]?\s+|vertrauenswürdige[snr]?\s+)?Gerät|\bvertraute[snr]?\s+Gerät|vertrauenswürdig|\bneue\s+Anmeldung"
+    r"|Anmeldeversuch|\b(?:Passwort|Kennwort)\s+(?:\w+\s+){0,3}(?:geändert|zurückgesetzt|zurücksetzen)|Zwei-?Faktor|\b2FA\b"
+    r"|\b(?:ungewöhnliche|verdächtige)\s+(?:Aktivität|Anmeldung)|Sicherheitswarnung|\bnew\s+(?:sign[- ]?in|login|device)|trusted\s+device"
+    r"|security\s+alert|\bpassword\s+(?:reset|changed|change)|reset\s+your\s+password|two[- ]factor|\b(?:unusual|suspicious)\s+(?:activity|sign[- ]?in)",
+    re.IGNORECASE)
+_KONTO_WORT = re.compile(r"Konto|Account|Anmeldung|angemeldet|anmelden|sign[- ]?in|signed\s+in|log[- ]?in", re.IGNORECASE)
+# SMS-Absender ohne Nummer: ein Name (höchstens elf Zeichen, wie Mobilfunknetze sie zulassen) oder eine Kurzwahl.
+_SMS_NAME = re.compile(r"(?=.*[A-Za-z])[A-Za-z0-9][A-Za-z0-9 .&-]{0,10}|\d{3,6}")
+_IMESSAGE_CHAT = re.compile(r"chat\d+", re.IGNORECASE)
+
+
+def automatisch_erkannt(kanal: str, art: str, wert: str, betreff: str | None, text: str | None) -> str:
+    """Ist das eine automatische Nachricht, die der Eingang ablehnt (#704)? Feste Regeln ohne Modell; leer, wenn nicht.
+
+    `sms_ohne_nummer`: SMS von einem Namen oder einer Kurzwahl (nur ein Dienst schreibt so). `einmalcode`: Bestätigungscode,
+    TAN und Ähnliches; bei Mail nur im Betreff und am Anfang des Textes, im Chat nur von einer Nummer und mit einem Zeichen einer
+    Codenachricht. `sicherheit`: Meldung über ein Konto (neues Gerät, neue Anmeldung, Passwort geändert), nur bei Mail. Mails von
+    Adressen bei Freemail-Anbietern sind nie einmalcode oder sicherheit: dahinter stehen Menschen, keine Dienste.
+    `art`, `wert`: die Kennung des Absenders, wie `kennung_lesen` sie schreibt."""
+    betreff, text = betreff or "", text or ""
+    if kanal == "imessage" and art == "imessage" and _SMS_NAME.fullmatch(wert or "") and not _IMESSAGE_CHAT.fullmatch(wert):
+        return "sms_ohne_nummer"
+    if kanal == "mail":
+        if art == "mail" and (wert or "").rsplit("@", 1)[-1].lower() in FREEMAIL:
+            return ""
+        if _EINMALCODE.search(betreff + "\n" + text[:160]):
+            return "einmalcode"
+        anfang = betreff + "\n" + text[:300]
+        return "sicherheit" if _SICHERHEIT.search(anfang) and _KONTO_WORT.search(anfang) else ""
+    if kanal in ("imessage", "whatsapp", "signal") and art == "telefon" and _EINMALCODE.search(text) and _CODE_ZEICHEN.search(text):
+        return "einmalcode"
+    return ""
+
+
 # Buchungsseiten bekannter Dienste (#451): Google-Terminbuchung, Calendly, Cal.com, Zcal, SavvyCal, TidyCal, HubSpot,
 # Microsoft Bookings, YouCanBook.me, Doodle. Nur die Adresse zählt, nicht ein Wort wie „Termin“.
 _BUCHUNGSLINK = re.compile(

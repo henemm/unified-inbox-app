@@ -212,7 +212,7 @@ def _einliefern(speicher: Speicher, konto: int, zeilen: list) -> dict:
     if ungueltig:
         _LOG.warning("Annahme iMessage: ungueltig (%d Zeilen)", ungueltig)
     ergebnis = speicher.abschnitt_aufnehmen(konto, rohnachrichten, marke if marke != alte else None)
-    nicht_gewaehlt = sum(e["grund"] == "gruppe_nicht_ausgewaehlt" for e in ergebnis["ergebnisse"])
+    nicht_gewaehlt = sum(e["grund"] in ("gruppe_nicht_ausgewaehlt", "automatisch") for e in ergebnis["ergebnisse"])  # #704
     return {"aufgenommen": ergebnis["aufgenommen"], "doppelt": ergebnis["doppelt"],
             "uebersprungen": uebersprungen + ungueltig + nicht_gewaehlt, "marke": marke}
 

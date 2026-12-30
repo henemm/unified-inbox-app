@@ -180,7 +180,10 @@ def test_beispiel_als_datei_zum_vorzeigen(tmp_path):
     lauf = subprocess.run([sys.executable, "-m", "tests.beispiel", str(pfad)], cwd=WURZEL, capture_output=True, text=True, timeout=60)
     assert lauf.returncode == 0, lauf.stderr
     s = Speicher(str(pfad))
-    assert len(s.konten()) == 9 and len(s.unterhaltungen(anzahl=200)["unterhaltungen"]) > 20
+    # Wie im Betrieb lehnt der Eingang Rundschreiben und automatische Mails ab (#704): Es bleibt nur Persönliches.
+    unterhaltungen = s.unterhaltungen(anzahl=200)["unterhaltungen"]
+    assert len(s.konten()) == 9 and len(unterhaltungen) > 15
+    assert {u["art"] for u in unterhaltungen} <= {"direkt", "gruppe"}
     s.schliessen()
     # Eine vorhandene Datei wird nicht überschrieben.
     assert subprocess.run([sys.executable, "-m", "tests.beispiel", str(pfad)], cwd=WURZEL, capture_output=True, timeout=60).returncode != 0

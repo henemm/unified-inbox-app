@@ -4,6 +4,9 @@ Alle Daten sind erfunden."""
 import pytest
 
 from inbox import regeln
+from inbox.speicher import Speicher
+
+pytestmark = pytest.mark.ablehnen
 
 
 # ---- Regeln ohne Modell --------------------------------------------------------------------------------------------
@@ -110,6 +113,13 @@ def test_eigene_nachricht_wird_nie_abgelehnt(post):
     assert s.rohnachricht_aufnehmen(konto, eigene)["aufgenommen"] is True
 
 
+def test_mail_nur_an_mich_kommt_nicht_in_die_app(post):
+    s, konto = post
+    bericht = mail(1, von="robin@keller.example", betreff="Sicherung erledigt", text="Alle Dateien gesichert.", art="an_mich",
+                   an=[{"art": "mail", "wert": "robin@keller.example"}])
+    assert s.rohnachricht_aufnehmen(konto, bericht)["grund"] == "automatisch" and anzahl(s, "nachrichten") == 0
+
+
 def test_schutz_wo_ich_geschrieben_habe_bleibt_auch_automatisches(post):
     s, konto = post
     eigene = mail(1, von="robin@keller.example", betreff="Termin", text="Hallo Ida, passt Freitag?",
@@ -151,3 +161,32 @@ def test_angelernter_domainfilter_lehnt_kuenftig_ab(post):
     s.regel_muster_anlegen({"art": "domain", "wert": "reisen-beispiel.example"})
     zweite = s.rohnachricht_aufnehmen(konto, mail(2, von="angebote@reisen-beispiel.example", betreff="Neu", text="Hallo"))
     assert zweite["grund"] == "automatisch"
+
+
+def test_im_betrieb_ist_ablehnen_eingeschaltet():
+    assert Speicher.automatisches_ablehnen is True
+
+
+# ---- Ganzer Weg einer Mail, wie der Abrufer sie liefert -------------------------------------------------------------
+
+def rfc(nr: int, von: str, betreff: str, text: str, koepfe: str = "", an: str = "Robin Keller <robin@keller.example>") -> bytes:
+    return (f"From: {von}\r\nTo: {an}\r\nSubject: {betreff}\r\nDate: Tue, 29 Dec 2026 10:{nr:02d}:00 +0100\r\n"
+            f"Message-ID: <r{nr}@beispiel.example>\r\n{koepfe}MIME-Version: 1.0\r\nContent-Type: text/plain; charset=utf-8\r\n\r\n{text}\r\n"
+            ).encode("utf-8")
+
+
+def test_abruf_lehnt_sicherheitsmeldung_und_liste_ab_und_behaelt_persoenliches(post):
+    from inbox import mail as mail_modul
+    s, konto = post
+    eigene = ("robin@keller.example",)
+    mails = [
+        rfc(1, "Kontoschutz <konto@kontoschutz.example>", "Security alert: new trusted device added to your account",
+            "A new trusted device was added to your account."),
+        rfc(2, "'Ida Sommer' via Nachbarschaft <nachbarn@listen.example>", "[group] Act Now: 6 Verified Leads",
+            "Hallo zusammen", koepfe="List-Id: <nachbarn.listen.example>\r\nList-Unsubscribe: <mailto:weg@listen.example>\r\n"),
+        rfc(3, "Robin Keller <robin@keller.example>", "Sicherung erledigt", "Alle Dateien gesichert."),
+        rfc(4, "Jonas Falk <jonas@werkstatt-falk.example>", "Rechnung 2026-1187", "Hallo Robin, anbei die Rechnung. Gruß Jonas"),
+    ]
+    ergebnis = s.abschnitt_aufnehmen(konto, [mail_modul.rohnachricht(m, eigene=eigene) for m in mails])
+    assert [e["grund"] for e in ergebnis["ergebnisse"]] == ["automatisch", "automatisch", "automatisch", ""]
+    assert ergebnis["aufgenommen"] == 1 and anzahl(s, "nachrichten") == anzahl(s, "unterhaltungen") == 1

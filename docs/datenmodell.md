@@ -78,6 +78,14 @@ Das Kennzeichen „Gruppe ausgewählt“ an der Unterhaltung hat drei Werte:
 
 Die Einstufung ist ein Vorschlag des Dienstes und lässt sich je Absender festlegen.
 
+### Eingang lehnt Automatisches ab (#704)
+
+Seit #704 nimmt der Eingang nur Persönliches auf: Was als automatisch gilt, wird beim Aufnehmen (`Speicher.rohnachricht_aufnehmen`) abgelehnt (`grund` = `automatisch`) und gar nicht gespeichert, auch keine Kennung des Absenders und keine leere Unterhaltung. Es gilt für eingehende Nachrichten außerhalb von Gruppen und für Mails von mir nur an mich (`an_mich`: Bericht eines eigenen Skripts oder Notiz, kein Gespräch).
+
+- **Automatisch** ist: was der Abrufer so nennt (Art `automatisch` oder `rundschreiben` nach der Einstufung oben, Kennzeichen `automatisch`); was die festen Regeln `regeln.automatisch_erkannt` erkennen (ohne Modell): `sicherheit` (nur Mail; Betreff und die ersten 300 Zeichen nennen ein Ereignis am Konto wie neues Gerät, neue Anmeldung, Passwort geändert, Zwei-Faktor und dazu ein Wort für das Konto), `einmalcode` (Mail: Betreff und die ersten 160 Zeichen; ein eindeutiges Codewort wie Bestätigungscode, TAN, verification code mit 4 bis 8 Ziffern kurz dahinter, ein schlichtes „Code“ oder „PIN“ nur mit Anrede davor, oder „482913 ist dein Code“; im Chat nur von einer Nummer und mit einem Zeichen einer Codenachricht wie Anrede, „lautet“, „nicht weitergeben“, „gültig“), `sms_ohne_nummer` (iMessage/SMS von einem Namen mit höchstens elf Zeichen oder einer Kurzwahl mit 3 bis 6 Ziffern); Mails von Freemail-Adressen sind nie `sicherheit` oder `einmalcode`. Dazu jede geltende angelernte Regel (`absender_regeln`: Absender, Domain, Betreff-Muster).
+- **Geschützt** (wird immer aufgenommen): eigene Nachrichten; eine bestehende Unterhaltung (bei Mail über die Verweise), in der der Betreiber geschrieben oder „Doch persönlich“ gewählt hat; ein Absender, dessen Person der Betreiber bestätigt hat, und ein als persönlich festgelegter Absender.
+- Was schon gespeichert ist, bleibt vorerst; das Entfernen des Bestands ist ein eigener Schritt (#718).
+
 ## Personen und Kennungen
 
 Gebaut mit Paket 3; Akzeptanzkriterien in [`specs/feature/personen.md`](specs/feature/personen.md).
