@@ -6328,41 +6328,50 @@ class Speicher:
         for person, rolle in vorher:
             dabei.setdefault(self._firma_aktuell(person), [person, rolle])
         for person, rolle in self.db.execute(lesen, (quelle,)).fetchall():
-            schon = dabei.get(self._firma_aktuell(person))  # auch nach dem Zusammenführen von Personen nur einmal
-            if schon is None:
-                self.db.execute("INSERT INTO firma_personen (firma_id, person_id, rolle) VALUES (?, ?, ?)", (ziel, person, rolle))
-                dabei[self._firma_aktuell(person)] = [person, rolle]
-            elif rolle and not schon[1]:
+            schon = dabei.setdefault(self._firma_aktuell(person), [person, rolle])
+            if rolle and not schon[1]:
                 self.db.execute("UPDATE firma_personen SET rolle = ? WHERE firma_id = ? AND person_id = ?", (rolle, ziel, schon[0]))
                 schon[1] = rolle
+            # Zusammengeführte Personen behalten je eine eigene Zeile, damit sie auch getrennt noch dabei sind; es zeigt sich die mit der
+            # kleinsten Nummer, darum trägt eine kleinere die Rolle, die schon galt.
+            self.db.execute("INSERT OR IGNORE INTO firma_personen (firma_id, person_id, rolle) VALUES (?, ?, ?)",
+                            (ziel, person, schon[1] if person < schon[0] else rolle))
+            schon[0] = min(schon[0], person)
         return vorher
 
     def _firma_lauf_zusammenlegen(self, ziel: int, quelle: int) -> dict:
         """„Was gerade läuft“: Hat nur die Quelle einen Stand, gilt er am Ziel weiter, bis Claude ihn für beide neu schreibt. Antwort für
-        „Rückgängig“: der Stand des Ziels, der gewanderte der Quelle und die bis dahin höchste Nummer."""
-        gilt = {f: self.db.execute("SELECT MAX(id) FROM einordnungen WHERE art = 'firma_lauf' AND wert = ? AND stand = 'gilt'", (str(f),)).fetchone()[0]
+        „Rückgängig“: der Stand des Ziels und der gewanderte der Quelle, je [Nummer, Zeitpunkt] (Nummern gelöschter Zeilen vergibt SQLite neu)."""
+        gilt = {f: [list(z) for z in self.db.execute("SELECT id, am FROM einordnungen WHERE art = 'firma_lauf' AND wert = ? AND stand = 'gilt'", (str(f),))]
                 for f in (ziel, quelle)}
-        gewandert = gilt[quelle] if gilt[ziel] is None else None
-        self.db.execute("UPDATE einordnungen SET wert = ? WHERE id = ?", (str(ziel), gewandert))
-        return {"ziel": gilt[ziel], "quelle": gewandert, "bis": self.db.execute("SELECT COALESCE(MAX(id), 0) FROM einordnungen").fetchone()[0]}
+        gewandert = [] if gilt[ziel] else gilt[quelle]
+        self.db.executemany("UPDATE einordnungen SET wert = ? WHERE id = ?", [(str(ziel), nummer) for nummer, _ in gewandert])
+        return {"ziel": gilt[ziel], "quelle": gewandert}
 
     def _firma_zusammenlegen_zurueck(self, ziel: int, aenderung: int, vorher: dict, nachher: dict) -> None:
         """Beide Firmen stehen wieder da wie vorher; nur innerhalb von `firma_zuruecknehmen`. Wen der Dienst seither über eine Firmenadresse
-        zugeordnet hat, ordnet er im nächsten Durchgang der richtigen von beiden neu zu; wer inzwischen vergessen ist, bleibt es."""
+        zugeordnet hat, ordnet er im nächsten Durchgang der richtigen von beiden neu zu, außer der Betreiber hat das schon zurückgenommen;
+        wer inzwischen vergessen ist, bleibt es, auch wenn seine Nummer neu vergeben ist."""
         db, quelle, lauf = self.db, nachher["quelle"], nachher["lauf"]
-        db.execute("DELETE FROM firma_aenderungen WHERE firma_id = ? AND id > ? AND wer = 'dienst' AND zurueck_am = ''", (ziel, aenderung))
+        seither = "FROM firma_aenderungen WHERE firma_id = ? AND id > ? AND wer = 'dienst' AND art = 'zugeordnet' AND zurueck_am"
+        db.execute("DELETE FROM firma_personen WHERE firma_id = ? AND person_id IN (SELECT json_extract(nachher, '$.person') " + seither + " = '')",
+                   (ziel, ziel, aenderung))
+        db.execute("DELETE " + seither + " = ''", (ziel, aenderung))
+        db.execute("INSERT INTO firma_aenderungen (firma_id, art, vorher, nachher, wer, am, zurueck_am) SELECT ?, art, vorher, nachher, wer, am, zurueck_am "
+                   + seither + " != ''", (quelle, ziel, aenderung))
         db.execute("UPDATE firmen SET aufgegangen_in = NULL, geaendert = ? WHERE id = ?", (_jetzt(), quelle))
         db.execute("UPDATE firmen SET bezug = ? WHERE id = ?", (vorher["bezug"], ziel))
         db.executemany("UPDATE firma_adressen SET firma_id = ? WHERE domain = ? AND firma_id = ?", [(quelle, d, ziel) for d in nachher["adressen"]])
-        db.execute("DELETE FROM firma_personen WHERE firma_id = ?", (ziel,))
-        db.executemany("INSERT INTO firma_personen (firma_id, person_id, rolle) SELECT ?, id, ? FROM personen WHERE id = ?",
-                       [(ziel, rolle, person) for person, rolle in vorher["personen"]])
-        db.execute("UPDATE einordnungen SET stand = 'ersetzt' WHERE art = 'firma_lauf' AND wert = ? AND id > ? AND stand = 'gilt'", (str(ziel), lauf["bis"]))
-        db.execute("UPDATE einordnungen SET stand = 'gilt' WHERE id = ?", (lauf["ziel"],))
-        db.execute("UPDATE einordnungen SET stand = 'gilt', wert = ? WHERE id = ?", (str(quelle), lauf["quelle"]))
+        db.execute("DELETE FROM firma_personen WHERE firma_id = ? AND person_id NOT IN (SELECT value FROM json_each(?))",
+                   (ziel, json.dumps([person for person, _ in vorher["personen"]])))
+        db.executemany("UPDATE firma_personen SET rolle = ? WHERE firma_id = ? AND person_id = ?", [(rolle, ziel, person) for person, rolle in vorher["personen"]])
+        db.execute("UPDATE einordnungen SET stand = 'ersetzt' WHERE art = 'firma_lauf' AND wert = ? AND stand = 'gilt'", (str(ziel),))
+        db.executemany("UPDATE einordnungen SET stand = 'gilt', wert = ? WHERE id = ? AND am = ? AND art = 'firma_lauf' AND wert = ?",
+                       [(str(f), nummer, am, str(ziel)) for f, staende in ((ziel, lauf["ziel"]), (quelle, lauf["quelle"])) for nummer, am in staende])
 
     def firma_zuruecknehmen(self, aenderung_id: int, wer: str = "ich") -> dict:
-        """Nimmt eine Handlung vollständig zurück, genau einmal und nur die jüngste noch geltende der Firma (sonst `firma_reihenfolge`).
+        """Nimmt eine Handlung vollständig zurück, genau einmal und nur die jüngste noch geltende der Firma (sonst `firma_reihenfolge`). Wen
+        der Dienst seither von selbst zugeordnet hat, hält nur Adressen und Anlegen auf (#741): Von ihnen hängt die Zuordnung ab.
         Antwort: {firma, aenderung}; `firma` ist leer, wenn das Anlegen zurückgenommen wurde und die Firma damit weg ist."""
         self._nur_ich(wer)
         with self._schreiben() as db:
@@ -6370,7 +6379,7 @@ class Speicher:
             if a["zurueck_am"]:
                 raise Fehler("firma_zurueck")
             if db.execute("SELECT 1 FROM firma_aenderungen WHERE firma_id = ? AND id > ? AND zurueck_am = ''"
-                          " AND NOT (? = 'zusammengelegt' AND wer = 'dienst')", (a["firma_id"], a["id"], a["art"])).fetchone() or self._firma_aufgegangen(a["firma_id"]):
+                          " AND NOT (? IN ('umbenannt', 'bezug', 'rolle', 'zugeordnet', 'geloest', 'zusammengelegt') AND wer = 'dienst')", (a["firma_id"], a["id"], a["art"])).fetchone() or self._firma_aufgegangen(a["firma_id"]):
                 raise Fehler("firma_reihenfolge")
             fid, vorher, nachher = a["firma_id"], json.loads(a["vorher"]), json.loads(a["nachher"])
             if a["art"] == "angelegt":

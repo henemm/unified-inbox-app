@@ -204,3 +204,82 @@ def test_nur_der_betreiber_legt_zusammen(paar):
     with fehler("unbekannt"):
         s.firmen_zusammenlegen(a, 99999)
     assert len(s.firmen()) == 2
+
+
+def test_getrennte_personen_bleiben_an_der_bleibenden(paar):
+    """Wer beim Zusammenlegen in einer anderen Person steckte, ist nach dem Trennen wieder Ansprechpartner, mit seiner Rolle."""
+    s, _, a, b, p = paar
+    s.personen_zusammenfuehren(p["Ute"], p["Kai"])
+    vorher = abbild(s)
+    x = s.firmen_zusammenlegen(a, b)
+    nummer = s.db.execute("SELECT MAX(id) FROM zusammenfuehrungen").fetchone()[0]
+    s._zuruecknehmen(nummer, "ich")
+    assert rollen(s, a) == {p["Tom"]: "Vertrieb", p["Ute"]: "Leitung", p["Kai"]: "Technik", p["Vera"]: ""}
+    s.firma_zuruecknehmen(x["aenderung"])
+    assert abbild(s)["personen"] == vorher["personen"]
+
+
+def test_die_vorhandene_rolle_gilt_auch_bei_zusammengefuehrten(paar):
+    s, _, a, b, p = paar
+    s.firma_person_loesen(a, p["Ute"])
+    s.firma_person_zuordnen(a, p["Kai"], "Einkauf")
+    s.personen_zusammenfuehren(p["Ute"], p["Kai"])
+    s.firmen_zusammenlegen(a, b)
+    assert rollen(s, a)[p["Ute"]] == "Einkauf"
+
+
+def test_neu_vergebene_personennummer_wird_kein_ansprechpartner(paar):
+    """SQLite vergibt die Nummer einer vergessenen Person neu; „Rückgängig“ darf die neue nicht in die Firma setzen."""
+    s, konto, a, b, _ = paar
+    s.db.execute("UPDATE firmen SET erstellt = '2026-01-01T00:00:00Z'")
+    mail(s, konto, "zoe@" + A, "Hallo", name="Zoe Alt")
+    zoe = person_von(s, "zoe@" + A)["id"]
+    s.firma_person_zuordnen(a, zoe, "Geschäftsführung")
+    x = s.firmen_zusammenlegen(a, b)
+    s.person_vergessen(zoe)
+    mail(s, konto, "max@fremd.example", "Hallo", name="Max Fremd")
+    assert person_von(s, "max@fremd.example")["id"] == zoe
+    s.firma_zuruecknehmen(x["aenderung"])
+    assert zoe not in rollen(s, a)
+
+
+def test_neu_vergebene_nummer_einer_einordnung_bleibt_unberuehrt(paar):
+    s, _, a, b, p = paar
+    s.firma_lauf_setzen(b, [{"text": "Angebot offen.", "belege": [beleg(s, p["Kai"])]}])
+    x = s.firmen_zusammenlegen(a, b)
+    alt = s.db.execute("SELECT MAX(id) FROM einordnungen").fetchone()[0]
+    s.db.execute("DELETE FROM einordnungen WHERE id = ?", (alt,))  # wie beim Aufräumen, wenn die Belege weg sind
+    s.einordnung_setzen("merkmal", {"person": p["Tom"]}, "Kunde", "", [beleg(s, p["Tom"])])
+    lesen = lambda: [tuple(z) for z in s.db.execute("SELECT id, art, wert, stand FROM einordnungen")]  # noqa: E731
+    vorher = lesen()
+    assert vorher[-1][:2] == (alt, "merkmal")
+    s.firma_zuruecknehmen(x["aenderung"])
+    assert lesen() == vorher
+
+
+def test_zuordnung_des_dienstes_haelt_auch_nach_umbenennen_nicht_auf(paar):
+    s, konto, a, b, _ = paar
+    s.db.execute("UPDATE firmen SET erstellt = '2026-01-01T00:00:00Z'")
+    vorher = abbild(s)
+    x = s.firmen_zusammenlegen(a, b)
+    y = s.firma_umbenennen(a, "Nordwind Gruppe")
+    mail(s, konto, "nele@" + B, "Hallo", name="Nele Neu")
+    s.firma_fragen_suchen()
+    with fehler("firma_reihenfolge"):
+        s.firma_zuruecknehmen(x["aenderung"])
+    s.firma_zuruecknehmen(y["aenderung"])
+    s.firma_zuruecknehmen(x["aenderung"])
+    nachher = abbild(s)
+    assert (nachher["firmen"], nachher["personen"]) == (vorher["firmen"], vorher["personen"])
+
+
+def test_zurueckgenommene_zuordnung_kommt_nach_rueckgaengig_nicht_wieder(paar):
+    s, konto, a, b, _ = paar
+    s.db.execute("UPDATE firmen SET erstellt = '2026-01-01T00:00:00Z'")
+    x = s.firmen_zusammenlegen(a, b)
+    mail(s, konto, "nele@" + B, "Hallo", name="Nele Neu")
+    s.firma_fragen_suchen()
+    s.firma_zuruecknehmen(s.db.execute("SELECT MAX(id) FROM firma_aenderungen WHERE wer = 'dienst'").fetchone()[0])
+    s.firma_zuruecknehmen(x["aenderung"])
+    s.firma_fragen_suchen()
+    assert s.person_firmen(person_von(s, "nele@" + B)["id"]) == []
