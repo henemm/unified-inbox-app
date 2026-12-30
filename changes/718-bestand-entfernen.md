@@ -1,0 +1,2 @@
+Alte automatische Nachrichten (#718): Was vor der neuen Eingangsregel gespeichert wurde und heute abgelehnt würde (Rundschreiben, automatische Mails, Codes, SMS ohne Nummer), lässt sich aus der App entfernen, mit demselben Schutz wie beim Eingang. Alles, woran du beteiligt bist, bleibt: bestätigte Kontakte, Absender, denen du geschrieben hast, „Wichtig“, „Später“ und Gruppen. Die Postfächer bleiben unverändert; 30 Tage lang lässt sich alles zurückholen.
+bump: minor

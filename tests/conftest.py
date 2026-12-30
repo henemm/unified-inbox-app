@@ -72,8 +72,8 @@ def pytest_configure(config):
 
 @pytest.fixture(autouse=True)
 def automatisches_aufnehmen(request, monkeypatch):
-    """Übergang (#704): Tests ohne Markierung `ablehnen` nehmen Automatisches noch auf, weil sie die Bereiche „Rundschreiben“ und
-    „Meldungen“ prüfen, die mit #716 bis #718 entfallen. Im Betrieb lehnt der Eingang es ab."""
+    """Tests ohne Markierung `ablehnen` nehmen Automatisches auf, wie es vor #704 gespeichert wurde und, soweit geschützt, weiter
+    vorliegt (#718). Im Betrieb lehnt der Eingang es ab."""
     if request.node.get_closest_marker("ablehnen") is None:
         monkeypatch.setattr(Speicher, "automatisches_ablehnen", False)
 

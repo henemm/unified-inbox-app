@@ -1356,8 +1356,8 @@ def _auszug(text: str) -> str:
 
 
 class Speicher:
-    # Der Eingang lehnt Automatisches ab (#704). Nur für den Übergang abschaltbar: Bestehende Tests der Bereiche „Rundschreiben“ und
-    # „Meldungen“ legen solche Nachrichten an; die Bereiche entfallen mit #716 bis #718, dann auch dieser Schalter.
+    # Der Eingang lehnt Automatisches ab (#704). Abschaltbar nur für Tests, die solche Nachrichten brauchen: Vor #704
+    # Gespeichertes gibt es weiter, soweit es geschützt ist (#718).
     automatisches_ablehnen = True
 
     def __init__(self, pfad: str, landesvorwahl: str = "49", antwortfrist_stunden: int = 24, offen_tage: int = 90,

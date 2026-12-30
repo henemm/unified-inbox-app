@@ -8,15 +8,18 @@ und nichts sie hält (`_haelt`). Was sich aus dem Gespeicherten nicht mehr siche
 Alle Ausgaben sind Zahlen, nie Inhalte. Aufruf: `python -m inbox bestand …`, Ablauf in docs/betrieb.md."""
 from __future__ import annotations
 
+import json
 import sqlite3
 from collections import Counter
+from contextlib import closing
 from pathlib import Path
 
-from . import regeln
+from . import regeln, texte
 from .regeln import Fehler
 from .speicher import Speicher
 
 ENTFERNT = "bestand_entfernt"  # Vermerk im Verlauf je entfernter Unterhaltung; daran erkennt `zurueckholen`, was fehlt
+ZURUECK = "bestand_zurueckgeholt"
 
 # Was der Betreiber selbst angelegt oder entschieden hat (je Unterhaltung :u): Das hält sie, auch wo der Eingang nur neue Nachrichten kennt.
 _BETREIBER = (
@@ -42,6 +45,11 @@ _GEPFLEGT = (
     " WHERE b.unterhaltung_id = :u AND k.eigen = 0 AND (p.notiz != '' OR p.nicht_fuer_claude = 1 OR p.sofort_melden IS NOT NULL"
     " OR EXISTS (SELECT 1 FROM merkmale m WHERE m.person_id = p.id)"
     " OR EXISTS (SELECT 1 FROM verlauf v WHERE v.gegenstand = 'person' AND v.gegenstand_id = p.id AND v.wer = 'ich'))")
+
+# Verweist eine Mail ohne Kennzeichen der Quelle auf eine, die hier nicht liegt, kann das eine eigene sein (wie `gesendet_fehlt` im Eingang).
+_VERWEIST_AUF_UNBEKANNTES = (
+    "SELECT 1 FROM verweise v WHERE v.unterhaltung_id = :u AND NOT EXISTS"
+    " (SELECT 1 FROM nachrichten n WHERE n.konto_id = v.konto_id AND n.quelle_kennung = v.kennung)")
 
 
 def _rohnachrichten(speicher: Speicher, u: sqlite3.Row, eigene: list[str]) -> list[dict]:
@@ -113,6 +121,8 @@ def _haelt(speicher: Speicher, u: sqlite3.Row) -> str:
         return "wichtig"
     if speicher._spaeter_marke(u["id"]):
         return "spaeter"
+    if u["kanal"] == "mail" and u["art"] == "direkt" and db.execute(_VERWEIST_AUF_UNBEKANNTES, werte).fetchone():
+        return "verweis_unbekannt"
     if any(db.execute(sql, werte).fetchone() for sql in _BETREIBER):
         return "vom_betreiber"
     return "gepflegter_kontakt" if db.execute(_GEPFLEGT, werte).fetchone() else ""
@@ -155,12 +165,101 @@ def entfernen(speicher: Speicher) -> dict:
     with speicher._schreiben() as db:
         ergebnis = pruefen(speicher)
         ergebnis["nachrichten"] = 0
+        weg = json.dumps([nummer for nummer, _ in ergebnis["entfernen"]])
+        bewertungen = [z[0] for z in db.execute("SELECT DISTINCT b.bewertung_id FROM bewertung_belege b JOIN nachrichten n ON n.id = b.nachricht_id"
+                                                " WHERE n.unterhaltung_id IN (SELECT value FROM json_each(?))", (weg,))]
         for nummer, regel in ergebnis["entfernen"]:
             geloescht = speicher._nachrichten_loeschen(nummer)
             db.execute("DELETE FROM unterhaltungen WHERE id = ?", (nummer,))
             speicher._vermerken("dienst", "unterhaltung", nummer, ENTFERNT, nachrichten=geloescht, regel=regel)
             ergebnis["nachrichten"] += geloescht
-        # Eine Bewertung an einer bleibenden Unterhaltung desselben Verlaufs, deren Belege alle gingen: kein Wert der KI ohne Beleg.
-        db.execute("DELETE FROM bewertungen WHERE wer = 'claude' AND NOT EXISTS (SELECT 1 FROM bewertung_belege WHERE bewertung_id = bewertungen.id)"
-                   " AND EXISTS (SELECT 1 FROM bewertung_unterhaltungen WHERE bewertung_id = bewertungen.id)" if ergebnis["entfernen"] else "SELECT 1")
+        # Kein Wert der KI ohne Beleg: Eine Bewertung an einer bleibenden Unterhaltung desselben Verlaufs geht, wenn alle ihre Belege gingen.
+        db.executemany("DELETE FROM bewertungen WHERE id = ? AND wer = 'claude' AND NOT EXISTS (SELECT 1 FROM bewertung_belege WHERE bewertung_id = ?)",
+                       [(b, b) for b in bewertungen])
     return ergebnis
+
+
+def _uebernehmen(speicher: Speicher, zeile: sqlite3.Row, tabelle: str, **anders) -> int | None:
+    """Schreibt eine Zeile der Sicherung in dieselbe Tabelle, soweit es ihre Spalten noch gibt; `anders` ersetzt Werte. Was es schon
+    gibt, bleibt. Eine eigene Nummer (`id`) behält sie, wenn die noch frei ist. Antwort: ihre Nummer, bei nichts Neuem nichts."""
+    db = speicher.db
+    werte = {k: zeile[k] for k in zeile.keys()} | anders
+    namen = [z[1] for z in db.execute(f"PRAGMA table_info({tabelle})") if z[1] in werte]
+    if "id" in namen and db.execute(f"SELECT 1 FROM {tabelle} WHERE id = ?", (werte["id"],)).fetchone():
+        namen.remove("id")
+    lauf = db.execute(f"INSERT OR IGNORE INTO {tabelle} ({', '.join(namen)}) VALUES ({', '.join('?' * len(namen))})", [werte[n] for n in namen])
+    return lauf.lastrowid if lauf.rowcount else None
+
+
+def _unterhaltung_zurueck(speicher: Speicher, alt: sqlite3.Connection, nummer: int) -> int:
+    """Holt eine Unterhaltung aus der Sicherung: Nachrichten mit Empfängern und Anhängen, Beteiligte, Verweise, Erledigt, die Bewertung
+    samt Belegen und die Handgriffe des Betreibers. Antwort: Zahl der zurückgeholten Nachrichten."""
+    db = speicher.db
+
+    def zeilen(tabelle: str, spalte: str, wert: int) -> list:
+        return alt.execute(f"SELECT * FROM {tabelle} WHERE {spalte} = ?", (wert,)).fetchall()
+
+    u = zeilen("unterhaltungen", "id", nummer)[0]
+    da = db.execute("SELECT id FROM unterhaltungen WHERE konto_id = ? AND quelle_kennung = ?", (u["konto_id"], u["quelle_kennung"])).fetchone()
+    ziel = da[0] if da else _uebernehmen(speicher, u, "unterhaltungen")
+    neu = {}  # Nummer der Nachricht in der Sicherung -> hier
+    for n in zeilen("nachrichten", "unterhaltung_id", nummer):
+        if (nachricht := _uebernehmen(speicher, n, "nachrichten", unterhaltung_id=ziel)) is None:
+            continue  # inzwischen wieder da
+        neu[n["id"]] = nachricht
+        for tabelle in ("empfaenger", "signaturen", "anhaenge", "extrakte"):
+            for z in zeilen(tabelle, "nachricht_id", n["id"]):
+                _uebernehmen(speicher, z, tabelle, nachricht_id=nachricht)
+    for tabelle in ("beteiligte", "verweise"):
+        for z in zeilen(tabelle, "unterhaltung_id", nummer):
+            _uebernehmen(speicher, z, tabelle, unterhaltung_id=ziel)
+    for z in zeilen("erledigt", "unterhaltung_id", nummer):
+        if z["nachricht_id"] in neu:
+            _uebernehmen(speicher, z, "erledigt", unterhaltung_id=ziel, nachricht_id=neu[z["nachricht_id"]])
+    for b in zeilen("bewertungen", "unterhaltung_id", nummer) if da is None else ():
+        belege = [neu[z["nachricht_id"]] for z in zeilen("bewertung_belege", "bewertung_id", b["id"]) if z["nachricht_id"] in neu]
+        if belege and b["bis_nachricht"] in neu:
+            bewertung = _uebernehmen(speicher, b, "bewertungen", unterhaltung_id=ziel, bis_nachricht=neu[b["bis_nachricht"]])
+            db.executemany("INSERT INTO bewertung_belege (bewertung_id, nachricht_id) VALUES (?, ?)", [(bewertung, n) for n in belege])
+            db.execute("INSERT INTO bewertung_unterhaltungen (bewertung_id, unterhaltung_id) VALUES (?, ?)", (bewertung, ziel))
+    db.executemany("UPDATE handgriffe SET unterhaltung_id = ? WHERE id = ? AND unterhaltung_id IS NULL",
+                   [(ziel, z["id"]) for z in zeilen("handgriffe", "unterhaltung_id", nummer)])
+    db.execute("UPDATE unterhaltungen SET (anzahl, erste_zeit, letzte_zeit) = (SELECT COUNT(*), MIN(zeit), MAX(zeit) FROM nachrichten"
+               " WHERE unterhaltung_id = ?1) WHERE id = ?1", (ziel,))
+    speicher._vermerken("dienst", "unterhaltung", nummer, ZURUECK, nachrichten=len(neu))
+    return len(neu)
+
+
+def zurueckholen(speicher: Speicher, sicherung: str, nur: list[int] | None = None) -> dict:
+    """Holt aus der Sicherung wieder, was `entfernen` gelöscht hat (nach den Vermerken im Verlauf; `nur`: allein diese Nummern), ohne
+    das seither Dazugekommene anzufassen. Alles oder nichts, ein zweiter Lauf ändert nichts. Nicht zurück kommen Verknüpfungen mit
+    Akten, Vorgängen, Terminen und dem Überblick; sie stehen in der Sicherung. Antwort: {unterhaltungen, nachrichten}."""
+    try:
+        alt = sqlite3.connect(Path(sicherung).resolve().as_uri() + "?mode=ro&immutable=1", uri=True)
+        alt.row_factory = sqlite3.Row
+        with closing(alt), speicher._schreiben() as db:
+            fehlt = [z[0] for z in db.execute(
+                "SELECT gegenstand_id FROM verlauf WHERE gegenstand = 'unterhaltung' AND art IN (?1, ?2) GROUP BY gegenstand_id"
+                " HAVING MAX(CASE art WHEN ?1 THEN id END) > coalesce(MAX(CASE art WHEN ?2 THEN id END), 0)", (ENTFERNT, ZURUECK))]
+            if nur is not None and not set(nur) <= set(fehlt):
+                raise Fehler("unbekannt")
+            geholt = [_unterhaltung_zurueck(speicher, alt, nummer) for nummer in (fehlt if nur is None else nur)]
+    except (sqlite3.DatabaseError, IndexError):  # keine Datenbank, eine andere oder eine, in der die Unterhaltung fehlt
+        raise Fehler("eingabe") from None
+    return {"unterhaltungen": len(geholt), "nachrichten": sum(geholt)}
+
+
+def kommando(speicher: Speicher, angaben: list[str]) -> str:
+    """`bestand pruefen | entfernen | zurueckholen <Sicherung> [Nummer …]`; die Ausgabe nennt nur Zahlen."""
+    def zahlen(topf: Counter) -> str:
+        return ", ".join(f"{name} {zahl}" for name, zahl in topf.most_common()) or "0"
+
+    if angaben in (["pruefen"], ["entfernen"]):
+        x = pruefen(speicher) if angaben == ["pruefen"] else entfernen(speicher)
+        return texte.text(texte.VORGABE, "betrieb.bestand_" + angaben[0], gesamt=x["gesamt"], entfernen=len(x["entfernen"]),
+                          nachrichten=x.get("nachrichten", 0), regeln=zahlen(x["regeln"]), gehalten=zahlen(x["gehalten"]),
+                          kontakt_regeln=zahlen(x["mit_kontakt"]["regeln"]), kontakt_gehalten=zahlen(x["mit_kontakt"]["gehalten"]))
+    if len(angaben) >= 2 and angaben[0] == "zurueckholen" and all(a.isascii() and a.isdigit() for a in angaben[2:]):
+        x = zurueckholen(speicher, angaben[1], [int(a) for a in angaben[2:]] or None)
+        return texte.text(texte.VORGABE, "betrieb.bestand_zurueckholen", **x)
+    raise SystemExit(texte.text(texte.VORGABE, "betrieb.bestand_aufruf"))

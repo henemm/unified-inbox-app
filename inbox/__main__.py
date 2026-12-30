@@ -2,6 +2,7 @@
 
 Zugänge für den Konnektor, bis die Web-App sie zeigt: python -m inbox zugang anlegen "<Bezeichnung>" | liste | widerrufen <Nummer>.
 `python -m inbox morgen [auswerten]` ist die Morgen-Sitzung (inbox/morgen.py), `python -m inbox eingang [sammeln|auswerten]` der Eingangslauf (inbox/eingang.py).
+`python -m inbox bestand pruefen|entfernen|zurueckholen` nimmt automatischen Bestand heraus (#718, docs/betrieb.md).
 `python -m inbox mitteilung probe` sendet eine Probe an alle angemeldeten Geräte (#26).
 `python -m inbox geraeteprotokoll [Tage]` zeigt den Fahrtenschreiber der Web-App (#444, nur Technik, 7 Tage).
 `python -m inbox code` stellt auf dem Server einen Code zum Koppeln eines Geräts aus (der erste geht nur so)."""
@@ -14,7 +15,7 @@ from datetime import datetime, timezone
 
 from aiohttp import web
 
-from . import eingang, geraeteprotokoll, morgen, texte
+from . import bestand, eingang, geraeteprotokoll, morgen, texte
 from .anmeldung import CODE_GILT, Anmeldung
 from .dienst import app_bauen
 from .einstellungen import laden
@@ -41,7 +42,7 @@ def _zugang_befehl(speicher: Speicher, angaben: list[str]) -> str:
     raise SystemExit(t("betrieb.zugang_aufruf"))
 
 
-def zugang(angaben: list[str]) -> None:
+def zugang(angaben: list[str], befehl=_zugang_befehl) -> None:
     try:
         speicher = Speicher(laden().daten)
     except Fehler as f:
@@ -49,7 +50,7 @@ def zugang(angaben: list[str]) -> None:
     except sqlite3.Error:
         raise SystemExit(texte.text(texte.VORGABE, "betrieb.daten")) from None
     try:
-        print(_zugang_befehl(speicher, angaben))
+        print(befehl(speicher, angaben))
     except Fehler as f:
         raise SystemExit(texte.text(texte.VORGABE, "fehler." + f.code, **f.angaben)) from None
     finally:
@@ -163,6 +164,8 @@ def main() -> None:
         return zugang(sys.argv[2:])
     if sys.argv[1:2] == ["herkunft"]:
         return herkunft(sys.argv[2:])
+    if sys.argv[1:2] == ["bestand"]:
+        return zugang(sys.argv[2:], bestand.kommando)
     if sys.argv[1:2] == ["morgen"]:
         raise SystemExit(morgen_sitzung(sys.argv[2:]))
     if sys.argv[1:2] == ["eingang"]:

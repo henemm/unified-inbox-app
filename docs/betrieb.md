@@ -31,7 +31,7 @@ Für eine Claude-Sitzung am Server, als root. Vorausgesetzt sind Linux mit syste
    | `software/`, `python-…/`, `python` | root | der Dienst kann seinen eigenen Code nicht ändern |
    | Einstellungsdatei | root, 600 | systemd liest sie und reicht die Werte weiter |
    | `daten/` | `<BENUTZER>`, 700 | der einzige Ort, an den der Dienst schreibt |
-   | `sicherung/` | root, 700 | Datenbank vor jeder Aktualisierung; `taeglich/`: verschlüsselte Tagessicherungen |
+   | `sicherung/` | root, 700 | Datenbank vor jeder Aktualisierung; `taeglich/`: verschlüsselte Tagessicherungen; `bestand/`: einzelne Sicherung mit Ablauftag im Namen (#718) |
 
    `python-…/`, `daten/` und `sicherung/` legt das Skript in Schritt 5 an.
 3. **Einstellungen:** `betrieb/einstellungen.beispiel` kopieren (`install -m 600`); wohin, steht in den ersten Zeilen der Vorlage. Eintragen: `INBOX_DATEN=<ORDNER>/daten/inbox.sqlite`, `INBOX_ADRESSE`, `INBOX_CLAUDE_BEFEHL=aus` (die Suche über Claude Code braucht ein Heimatverzeichnis, das der abgeschottete Dienst nicht sieht). `INBOX_SCHLUESSEL` bleibt leer. Wer dienstliche Termine hat, trägt die Domänen der eigenen Firma in `INBOX_EIGENE_DOMAENEN` ein (kommagetrennt); sonst zählen Kollegen in Meets und Today als extern. Wer Termine über Buchungslinks (Terminplaner) vergibt, trägt deren Titelanfänge in `INBOX_BUCHUNGSTITEL` ein (kommagetrennt, etwa `Erstgespräch:`); solche Termine zählen in Meets und Today immer als extern. Wer an der Person gefragt werden möchte, ob man sich von einer Veranstaltung kennt (#700), trägt die zählenden Kalender in `INBOX_VERANSTALTUNG_KALENDER` ein (Kurznamen, kommagetrennt; leer: aus), dazu bei Bedarf ausschließende Wörter in `INBOX_VERANSTALTUNG_AUSSCHLUSS` (etwa `reise,call`). Jeder einzelne, nicht abgesagte Termin dieser Kalender zählt, wie er auch heißt; nur wer die Fragen auf bestimmte Titel begrenzen will, trägt Wörter in `INBOX_VERANSTALTUNG_WOERTER` ein.
@@ -211,6 +211,17 @@ Das größte Betriebsrisiko ist nicht der Absturz, sondern **stilles Fehlen**: E
   5. **Üben:** Dasselbe vor den ersten echten Daten einmal mit einer Wegwerf-Kopie des Ordners (Ziel an einem anderen Ort, ohne den Dienst anzuhalten) durchspielen und das Ergebnis im Issue vermerken. Die Tests (`tests/test_sicherung.py`) belegen denselben Weg mit erfundenen Daten.
 - Im schlimmsten Fall lässt sich fast alles neu abholen. Nicht neu abholbar sind Notizen, Merkmale, bestätigte Zuordnungen, Einschätzungen, Auswahl der Gruppen und Ausnahmen. Sie sind der eigentliche Wert der Sicherung.
 - Die Sicherung vor einer Aktualisierung (`aktualisieren.sh`, die letzten fünf in `sicherung/`) bleibt davon getrennt und unverschlüsselt auf dem Server; sie gilt nur dem Rückweg.
+
+### Automatischen Bestand entfernen (#718)
+
+Der Eingang lehnt Automatisches seit #704 ab; `python -m inbox bestand …` nimmt heraus, was davor gespeichert wurde. Regeln und Schutz stehen in [Datenmodell](datenmodell.md#automatischen-bestand-entfernen-718). Alle Ausgaben sind Zahlen, an den Quellen ändert sich nichts. Als root, `BESTAND` steht für `sudo -u <BENUTZER> env INBOX_DATEN=<DATENBANK> <ORDNER>/python/bin/python -m inbox bestand` im Ordner `<ORDNER>/software`:
+
+1. **Probelauf auf einer Kopie:** Kopie über die Sicherungsschnittstelle von SQLite anlegen, `<DATENBANK>` ist die Kopie: `BESTAND pruefen`, `BESTAND entfernen`, `BESTAND zurueckholen <Sicherung>`; danach die Kopie löschen.
+2. **Anhalten:** das selbsttätige Einspielen neuer Stände pausieren, warten, bis kein Eingangslauf arbeitet, die Zeitgeber `inbox-eingang`, `inbox-eingang-sammeln` und `inbox-morgen` sowie `inbox-hinweis.path` und zuletzt `inbox` anhalten.
+3. **Sichern:** über die Sicherungsschnittstelle nach `<ORDNER>/sicherung/bestand/bis-<JJJJMMTT>.sqlite` (Ordner 700, Datei 600, root). Der Tag im Namen ist der letzte Tag der Aufbewahrung (30 Tage); danach löscht sie die tägliche Sicherung (`betrieb/sichern.sh`), die Aufräumregeln der anderen Sicherungen berühren sie nicht. Mit `integrity_check` und einem Vergleich der Zeilenzahlen prüfen.
+4. **Entfernen:** `BESTAND entfernen` (eine Änderung, alles oder nichts), dann alles wieder starten, Gesundheit prüfen, nachmessen (`BESTAND pruefen` nennt 0).
+
+**Zurückholen** innerhalb der 30 Tage, der Dienst steht dabei wie in Schritt 2: die Sicherung für den Benutzer lesbar in den Datenordner kopieren (`install -o <BENUTZER> -m 600`), `BESTAND zurueckholen <Kopie>`, die Kopie löschen. Das holt alles Entfernte in die laufende Datenbank, ohne Neueres anzufassen; mit Nummern dahinter nur diese Unterhaltungen (die Nummern stehen in der Sicherung). Nicht zurück kommen Verknüpfungen mit Akten, Vorgängen, Terminen und dem Überblick. Ganz auf den alten Stand führt nur der Tausch der Datei wie unter „Wiederherstellen“ ab Schritt 2, dann fehlt alles, was seither dazukam (Nachrichten holt der Abruf neu, eigene Eingaben nicht).
 
 ## Aktualisieren
 
