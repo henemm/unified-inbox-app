@@ -37,7 +37,7 @@ Die Bilder liegen unter `docs/design/`; Beschriftungen in den Bildern sind nur s
 - **„Original“** – Im selben Blatt, mit Rückweg. ![Original](design/a-original.png)
   Blatt „Original“ mit Rückweg „‹ Belege“: Absender, Dienst, Zeit, Originaltext im grauen Kasten, „✦ Claude fasst zusammen: …“ und Knopf „In der Unterhaltung öffnen“.
 - **⋯ am Stand** – Ändern, Stimmt nicht, Frühere Fassungen. ![Mehr-Menü](design/a-mehr.png)
-  Menü am Stand: „Ändern“, „Stimmt nicht · zurück zu Fassung 6“, „Frühere Fassungen (6)“.
+  Menü am Stand: „Ändern“, „✦ Stimmt nicht · zurück zu Fassung 6“, „Frühere Fassungen (6)“.
 - **„10 Belege“ am Rechner** ![Belege am Rechner](design/a-rechner-belege.png)
   Dasselbe Blatt als Fenster in der Mitte über der abgedunkelten Rechner-Ansicht.
 
@@ -112,7 +112,8 @@ Diese beiden Bilder zeigen den überholten Stand (Stand in Spalten, viele „Bel
 ### Unterhaltung
 
 - Kopf: ‹ Inbox, Name, ⋯, darunter „Braucht dich“ und der Vorgang-Link.
-- Karte „✦ Stand heute“ mit Stand und Am Zug; Knöpfe Erledigt, Später und ⋯. „Ich warte auf Antwort“ steht im ⋯ dieser Karte (seltener Handgriff).
+- Karte „✦ Stand heute“ mit Stand und Am Zug; Knöpfe Erledigt, Später und ⋯. „Ich warte auf Antwort“ steht im ⋯ dieser Karte (seltener Handgriff), ebenso „✦ Stimmt nicht“ (nimmt den Stand von Claude samt „Warum“ zurück).
+- Erledigt und Später hat jeder geöffnete Eintrag, auch Gruppen und Mails mit mehreren Beteiligten; Wichtig und Persönlich gelten einem Absender und stehen nur bei einem Gegenüber im ⋯ (#715, 30.12.2026).
 - E-Mails zeigen den Betreff fett als erste Zeile des Textes, nur bei E-Mails.
 
 ### Inbox: Filter
@@ -161,28 +162,28 @@ Je Dienst ein farbiges Quadrat mit Symbol.
 - **Tipp auf eine Nachricht:** genaues Datum, an Nachrichten im Vorgang „Gehört nicht dazu“ und „Ab hier gehört nichts mehr dazu“ (#616).
 - **„10 Belege“:** das Blatt „Worauf sich der Stand stützt“ mit Claudes Zusammenfassung je Nachricht in einem Satz und dem Link „Original“.
 - **„Original“:** im selben Blatt, mit Rückweg „‹ Belege“ und dem Knopf „In der Unterhaltung öffnen“.
-- **⋯ am Stand:** Ändern, „Stimmt nicht · zurück zu Fassung N“, „Frühere Fassungen (N)“.
+- **⋯ am Stand:** Ändern, „✦ Stimmt nicht · zurück zu Fassung N“, „Frühere Fassungen (N)“.
 - Am Handy öffnet sich das als Blatt von unten, am Rechner als Fenster in der Mitte.
 
 ## Umbauschritte
 
-Je Regel der Schritt, der sie baut, und ob er gebaut ist. Stand 28.12.2026; die Spalte „Gebaut“ trägt, wer einen Schritt abschließt, nach.
+Je Regel der Schritt, der sie baut, und ob er gebaut ist. Die Spalte „Gebaut“ trägt, wer einen Schritt abschließt, nach, und zwar erst nach Abgleich mit den Regeln oben (nicht schon, weil das Ticket geschlossen ist). Am 30.12.2026 je Zeile gegen Code und Tests abgeglichen (#715); die Handlungsregeln des geöffneten Eintrags prüft seitdem ein Test für jede Art (Einzelunterhaltung, Gruppe, Mail, „Zur Kenntnis“, mit und ohne Vorgang, mit „Warum“).
 
 | Schritt | Ticket | Regeln | Gebaut |
 |---|---|---|---|
 | 1 Zeichen | #548 | Zeichen je Dienst, Zeichen je Bereich als gemeinsamer Baustein | ja |
-| 2 Eine Karte | #569 | Eine Karte für alles (Zeichen links, Name und Datum im Kopf, Text); Neuestes oben folgt mit #527, übrige Bereichszeichen der Liste mit #550 | ja, teilweise |
-| 3 Inbox-Liste | #550 | Inbox-Liste (zwei Zeilen, ein Hinweis im Titel, Vorgang als Link, Ausnahme orange !, grüner Punkt, Konto/„Stimmt nicht“ nur im Eintrag), Woher ein Text kommt (✦ grau, ⚙︎) | nein |
+| 2 Eine Karte | #569 | Eine Karte für alles (Zeichen links, Name und Datum im Kopf, Text); Neuestes oben folgt mit #527, übrige Bereichszeichen der Liste mit #550 | ja (beides nachgezogen, abgeglichen 30.12.2026) |
+| 3 Inbox-Liste | #550 | Inbox-Liste (zwei Zeilen, ein Hinweis im Titel, Vorgang als Link, Ausnahme orange !, grüner Punkt, Konto/„Stimmt nicht“ nur im Eintrag), Woher ein Text kommt (✦ grau, ⚙︎) | ja (29.12.2026, abgeglichen 30.12.2026) |
 | 4 Wichtig | #570 | Wichtig (nur Kante; von Claude Kante und ✦ vor dem Namen) | ja |
-| 5 Unterhaltung | #527 | Unterhaltung (Kopf, „Stand heute“, N Nachrichten, Neuestes oben, „N ältere zeigen“, Tipp zeigt Datum), Betreff fett, „Ich warte auf Antwort“ im ⋯ | nein |
+| 5 Unterhaltung | #527 | Unterhaltung (Kopf, „Stand heute“, N Nachrichten, Neuestes oben, „N ältere zeigen“, Tipp zeigt Datum), Betreff fett, „Ich warte auf Antwort“ im ⋯ | ja (29.12.2026); Erledigt und Später auch bei Gruppen und Mails mit mehreren Beteiligten sowie „✦ Stimmt nicht“ hinter ⋯ erst mit #715 (30.12.2026) |
 | 6 Namen | #534 | Namen (Dienst und Konnektor mit PR #554, Anzeige in der Web-App mit #534) | ja |
 | 7 Stand im Vorgang | #571 | Vorgang: grüne Überschriften, leise Zeile, ⋯-Menü; „Angelegt …“ im ⋯ | ja (29.12.2026) |
 | 8 Blätter | #572 | „Worauf sich der Stand stützt“ und „Original“ (ohne ✦-Satz je Beleg, der folgt mit #597; im Original steht der Grund der Zuordnung, aus #574) | ja (29.12.2026) |
-| 9 Vereinbart und Offen | #573 | „N Belege“ und ⋯ je Zeile; Abschnitte „Unterlagen“ und „Termine“ unter „Offen“ | nein |
-| 10 Frage an Claude | #565 | Die Frage an Claude als eine Zeile | nein |
+| 9 Vereinbart und Offen | #573 | „N Belege“ und ⋯ je Zeile; Abschnitte „Unterlagen“ und „Termine“ unter „Offen“ | ja (29.12.2026, abgeglichen 30.12.2026) |
+| 10 Frage an Claude | #565 | Die Frage an Claude als eine Zeile | ja (29.12.2026; seit #681 das eine Feld für Fragen und Hinweise) |
 | 11 Zeitleiste als Chat | #574 | Chat im Vorgang aus Originalnachrichten, „Zeitleiste · N Nachrichten“, „ältere zeigen“, Tipp mit „Gehört nicht dazu“ | ja (29.12.2026) |
-| Filter | #584 (nach Schritt 3, #550) | Filter hinter dem Filter-Knopf | nein |
-| Heute dran | #576 | Karte „Heute dran“ (PR #578) | nein |
+| Filter | #584 (nach Schritt 3, #550) | Filter hinter dem Filter-Knopf | ja (29.12.2026, abgeglichen 30.12.2026) |
+| Heute dran | #576 | Karte „Heute dran“ (PR #578) | ja (29.12.2026, abgeglichen 30.12.2026) |
 | Zustand | #648 (Dienst), #649 (Oberfläche) | Leiste aus vier Zeichen, Auswahl bei „Ruht“, Rückgängig (#644) | ja (29.12.2026) |
 
 Reihenfolge der Schritte: 1 → 2 → 3, 4, 5 → 6 → 7 → 8 → 9, 10 → 11. Höchstens zwei Schritte zugleich, weil alle dieselbe Datei der Web-App ändern.
@@ -194,7 +195,7 @@ Nicht Teil des Umbaus: die frühere Überblick-Karte oben in der Inbox (#564, du
 Das Bedienkonzept (`docs/pwa-standard.md`) gilt für alles, was dieses Dokument nicht ausdrücklich regelt. Berührungspunkte und Widersprüche:
 
 - **BED-07 Fenster und Blätter:** deckt sich mit „Was ein Tipp öffnet“ (Handy Blatt von unten, Rechner Fenster in der Mitte, nie zwei Blätter übereinander). „Original“ ersetzt deshalb das Blatt „Worauf sich der Stand stützt“ im selben Blatt, statt ein zweites zu öffnen.
-- **BED-13 Handlungen an einem Eintrag:** häufige Handlungen sichtbar, seltene hinter ⋯ – passt zu Erledigt/Später sichtbar und Ändern, „Stimmt nicht“, Frühere Fassungen hinter ⋯.
+- **BED-13 Handlungen an einem Eintrag:** häufige Handlungen sichtbar, seltene hinter ⋯ – passt zu Erledigt/Später sichtbar und Ändern, „Stimmt nicht“, Frühere Fassungen hinter ⋯. „Stimmt nicht“ trägt überall das Zeichen ✦, weil es Claudes Text oder Einschätzung bewertet (Vorgabe des Betreibers, 30.12.2026, #715).
 - **BED-14 Einzelheiten:** Handy eigene Ansicht mit „Zurück“, Rechner neben der Liste – passt zu Liste, Unterhaltung und Vorgang.
 - **BED-10 Navigation:** die Leiste unten (Inbox, Vorgänge, Meets, People, Suche) und am Rechner die Seitenleiste mit Setup gelten wie dort beschrieben.
 - **Widerspruch BED-11 (Suche und Filter):** BED-11 stellt Filter „als Feld über der Liste“; dieses Dokument legt die Filter hinter einen Filter-Knopf oben rechts. Es gilt dieses Dokument (Entscheidung des Betreibers vom 28.12.2026 im Gesamtkonzept #566); die Suche über alles bleibt ein eigener Bereich nach BED-11. Die Abweichung ist hier als bewusste Ausnahme festgehalten (Grund: die Liste bleibt ruhiger; Beleg #566, seit 2026-12-28) und an henemm-infra#1022 gemeldet. In `docs/pwa-standard.json` steht sie nicht, weil dort nur `PWA-`-Kennungen möglich sind. Die Kopie `docs/pwa-standard.md` bleibt unverändert.
