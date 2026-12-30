@@ -23,6 +23,13 @@ HUELLE_PFADE = ("inbox/oberflaeche/", "inbox/seiten.py")
 DATEI = "inbox/aenderungen.py"
 
 EINTRAEGE = (
+    {"nr": 56, "datum": "2026-12-30",
+     "de": {"satz": "Im Vorgang gibt es jetzt ein Feld für Claude: „Sag oder frag Claude etwas …“.",
+            "punkte": ["Fragen beantwortet Claude wie bisher mit Verweisen auf die Nachrichten.",
+                       "Hinweise führen zu Vorschlägen für Zustand, „Stand heute“ oder Namen; erst „Übernehmen“ wirkt, „Rückgängig“ holt den Stand davor zurück."]},
+     "en": {"satz": "A case now has one field for Claude: “Tell or ask Claude something …”.",
+            "punkte": ["Claude answers questions as before, with links to the messages.",
+                       "Notes lead to suggestions for status, “status today” or name; only “Accept” takes effect, “Undo” restores what was there before."]}},
     {"nr": 55, "datum": "2026-12-30",
      "de": {"satz": "Auch in einer Unterhaltung kannst du Claude jetzt einen Hinweis geben.",
             "punkte": ["Claude schlägt vor, was mit der Unterhaltung geschieht: erledigt, später, „Ich warte auf Antwort“, Absender wichtig oder persönlich.",
