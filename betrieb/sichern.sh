@@ -11,6 +11,8 @@
 #                                  außerhalb des Servers bringt und nur dann mit 0 endet, wenn es die Kopie geprüft hat
 #   INBOX_SICHERUNG_MELDUNG        Überwachungs-Adresse (https), die nach geprüfter Sicherung und Kopie aufgerufen wird
 #   INBOX_SICHERUNG_BEHALTEN       wie viele Stände auf dem Server bleiben (sonst 14)
+#   INBOX_SICHERUNG_ABLAGE         voller Pfad des Ordners für die verschlüsselten Stände (sonst sicherung/taeglich), etwa
+#                                  auf einer anderen Platte; der Klartext bleibt immer im Ordner der Instanz
 #
 # Ausgang: 0 gesichert, kopiert und gemeldet; 1 sonst. Ohne 0 geht keine Erfolgsmeldung hinaus.
 # Im Ordner der Instanz: daten/inbox.sqlite (gehört dem Dienst), sicherung/taeglich/inbox-<Zeit>.sqlite.age (nur root),
@@ -81,6 +83,8 @@ main() {
     local empfaenger="${INBOX_SICHERUNG_EMPFAENGER:-}" kopie="${INBOX_SICHERUNG_KOPIE_BEFEHL:-}"
     local meldung="${INBOX_SICHERUNG_MELDUNG:-}" behalten="${INBOX_SICHERUNG_BEHALTEN:-14}"
     [[ "$empfaenger" == age1* ]] || abbruch "INBOX_SICHERUNG_EMPFAENGER fehlt oder ist kein öffentlicher age-Schlüssel (age1…)."
+    local ablage="${INBOX_SICHERUNG_ABLAGE:-$ORDNER/sicherung/taeglich}"
+    [[ "$ablage" == /*[!/]* ]] || abbruch "INBOX_SICHERUNG_ABLAGE ist kein voller Pfad."
     { [[ "$kopie" == /* ]] && [ -x "$kopie" ]; } || abbruch "INBOX_SICHERUNG_KOPIE_BEFEHL fehlt oder ist kein ausführbares Programm mit vollem Pfad."
     [[ "$meldung" == https://* ]] || abbruch "INBOX_SICHERUNG_MELDUNG fehlt oder ist keine https-Adresse."
     [[ "$behalten" =~ ^[1-9][0-9]*$ ]] || abbruch "INBOX_SICHERUNG_BEHALTEN ist keine Zahl ab 1."
@@ -95,20 +99,22 @@ main() {
     trap 'exit 129' HUP
 
     bestand_aufraeumen
-    local ordner="$ORDNER/sicherung/taeglich" ziel
-    install -d -m 700 -- "$ORDNER/sicherung" "$ordner"
-    ARBEIT=$(mktemp -d -- "$ordner/.arbeit.XXXXXX")
+    local ziel
+    install -d -m 700 -- "$ORDNER/sicherung" "$ablage"
+    ARBEIT=$(mktemp -d -- "$ORDNER/sicherung/.arbeit.XXXXXX")
     datenbank_sichern "$ARBEIT/inbox.sqlite" || abbruch "Die Datenbank ließ sich nicht sichern."
     # Der Klartext liegt nur im Arbeitsordner und verschwindet beim Ende, auch bei Abbruch.
     age -r "$empfaenger" -o "$ARBEIT/inbox.sqlite.age" -- "$ARBEIT/inbox.sqlite" || abbruch "Die Verschlüsselung ist gescheitert."
     [ "$(head -c 14 -- "$ARBEIT/inbox.sqlite.age")" = "age-encryption" ] || abbruch "Die verschlüsselte Datei ist keine age-Datei."
-    ziel="$ordner/inbox-$(zeitstempel).sqlite.age"
-    mv -- "$ARBEIT/inbox.sqlite.age" "$ziel"
+    ziel="$ablage/inbox-$(zeitstempel).sqlite.age"
+    # Liegt die Ablage auf einer anderen Platte, ist das Verschieben ein Kopieren: erst unter fremdem Namen, nie halb.
+    mv -- "$ARBEIT/inbox.sqlite.age" "$ablage/.teil"
+    mv -- "$ablage/.teil" "$ziel"
     rm -rf -- "$ARBEIT"
     ARBEIT=""
 
     local eintrag staende=()
-    for eintrag in "$ordner"/inbox-*.sqlite.age; do
+    for eintrag in "$ablage"/inbox-*.sqlite.age; do
         [ ! -e "$eintrag" ] || staende+=("$eintrag")
     done
     while [ "${#staende[@]}" -gt "$behalten" ]; do  # der Name beginnt mit der Zeit, der älteste steht vorn

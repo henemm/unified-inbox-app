@@ -1,0 +1,1 @@
+Tägliche Sicherung (henemm-infra#1123): Der Ordner für die verschlüsselten Stände ist einstellbar (`INBOX_SICHERUNG_ABLAGE`), etwa auf einer anderen Platte. Der unverschlüsselte Zwischenstand bleibt immer im Ordner der Instanz.
