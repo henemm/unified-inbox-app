@@ -976,6 +976,15 @@ def automatischer_betreff(betreff) -> bool:
     return isinstance(betreff, str) and bool(_AUTOMATISCHER_BETREFF.match(betreff))
 
 
+def listen_kennzeichen(kopf: dict) -> bool:
+    """Trägt die Mail Kennzeichen einer Liste oder eines Massenversands (List-Id, List-Unsubscribe, List-Post, Precedence: bulk)?
+    `kopf`: Kopfzeilen mit klein geschriebenem Namen."""
+    def wert(name: str) -> str:
+        eintrag = kopf.get(name)
+        return eintrag.strip().lower() if isinstance(eintrag, str) else ""
+    return any(wert(name) for name in _LISTEN_KOEPFE) or wert("precedence") in ("bulk", "list", "junk")
+
+
 def mail_einstufen(kopf: dict, absender: str = "", empfaenger_sichtbar: bool = True, empfaenger=(), eigene=(), betreff: str = "") -> str:
     """Art einer Mail nach festen Regeln: `automatisch`, `rundschreiben`, `an_mich` oder `direkt` (persönlich).
 
@@ -998,7 +1007,7 @@ def mail_einstufen(kopf: dict, absender: str = "", empfaenger_sichtbar: bool = T
             or wert("content-type").startswith("multipart/report") or wert("x-autoreply") or wert("x-autorespond")
             or lokal in _POSTDIENST or automatischer_betreff(betreff)):
         return "automatisch"
-    if any(wert(name) for name in _LISTEN_KOEPFE) or wert("precedence") in ("bulk", "list", "junk"):
+    if listen_kennzeichen(kopf):
         return "rundschreiben"
     if any(muster in re.sub(r"[-_.+]", "", lokal) for muster in _OHNE_ANTWORT_MUSTER):
         return "automatisch"
@@ -1009,6 +1018,88 @@ def mail_einstufen(kopf: dict, absender: str = "", empfaenger_sichtbar: bool = T
     if not empfaenger_sichtbar:
         return "rundschreiben"
     return "direkt"
+
+
+# Automatisches, das der Eingang ablehnt (#704). Einmalcodes: ein eindeutiges Codewort („Bestätigungscode“, „TAN“) mit 4 bis 8
+# Ziffern kurz dahinter, ein schlichtes („Code“, „PIN“) nur mit Anrede direkt davor und 5 bis 8 Ziffern, oder „482913 ist dein
+# Code“ (5 bis 8 Ziffern). Jahreszahlen sind nie ein Code. Menschen schicken sich Türcodes und PINs mit vier Ziffern und schreiben
+# „dein Code in Zeile 1234“; darum zählt im Chat nur ein eindeutiges Codewort mit 5 bis 8 Ziffern direkt dahinter und einem Zeichen
+# einer Codenachricht („lautet“, „nicht weitergeben“, „gültig“) oder „482913 ist dein Bestätigungscode“, nie in Ich-Form.
+_CODEWORT_STARK = (r"(?:\b(?:TAN|OTP|mTAN|smsTAN)\b|(?i:(?:bestätigungs|verifizierungs|verifikations|sicherheits|anmelde|einmal|login"
+                   r"|authentifizierungs)-?(?:code|kennwort|passwort)|\b(?:verification|security|confirmation|login|sign[- ]?in"
+                   r"|authentication|one[- ]time)\s+(?:pass)?code|\bone[- ]time\s+password))")
+_CODE_ANREDE = r"(?:(?i:\b(?:dein|deine|your)\s+)|\bIhre?\s+)(?:\w+[\s-]+)?"  # höchstens ein Wort zwischen Anrede und Codewort
+_CODEWORT_SCHLICHT = _CODE_ANREDE + r"(?i:(?:pass)?code|PIN)\b"
+_KEIN_JAHR = r"(?!(?:19|20)\d\d(?!\d))"
+
+
+def _code_dahinter(von: int) -> str:
+    return r"[^\d\n]{0,25}?(?<![\d,.])" + _KEIN_JAHR + r"\d{" + str(von) + r",8}(?![\d,.]\d)"
+
+
+def _code_davor(codewort: str) -> str:
+    return r"(?<![\w-])(?:[A-Z]{1,3}-)?\d{5,8}\s+(?:ist|is)\s+" + _CODE_ANREDE + codewort
+
+
+_EINMALCODE_MAIL = re.compile(
+    "|".join([_CODEWORT_STARK + _code_dahinter(4), _CODEWORT_SCHLICHT + _code_dahinter(5),
+              _code_davor(r"(?i:[\w-]*(?:code|tan|pin|passwort|password))\b")]))
+# Im Chat steht die Zahl direkt hinter dem Codewort („Bestätigungscode lautet 482913“, „TAN: 482913“), und wer von sich selbst
+# schreibt („Meiner lautet …“, „Mein Login-Code …“), ist ein Mensch.
+_EINMALCODE_CHAT = re.compile(_CODEWORT_STARK + r"(?:\s+(?:lautet|ist|is))?\s*:?\s*(?<![\d,.])" + _KEIN_JAHR + r"\d{5,8}(?![\d,.]\d)")
+_ICH_FORM = re.compile(r"(?i:\b(?:ich|mein|meine|meiner|meinen|mir|my|mine)\b)|\bI\b")
+_EINMALCODE_CHAT_DAVOR = re.compile(_code_davor(_CODEWORT_STARK))
+_CODE_ZEICHEN = re.compile(r"(?i:\b(?:lautet|nicht\s+weitergeben|niemandem|do\s+not\s+share|don'?t\s+share|never\s+share"
+                           r"|gültig|valid|expires?)\b)")
+# Sicherheitsmeldungen eines Kontos (nur Mail von einem Dienst): ein Ereignis am Konto und ein Wort für das Konto im selben Anfang.
+_SICHERHEIT = re.compile(
+    r"\bneue[snr]?\s+(?:vertraute[snr]?\s+|vertrauenswürdige[snr]?\s+)?Gerät|\b(?:vertraute|vertrauenswürdige)[snr]?\s+Gerät"
+    r"|\bneue\s+Anmeldung|Anmeldeversuch|\b(?:Passwort|Kennwort)\s+(?:\w+\s+){0,3}(?:geändert|zurückgesetzt|zurücksetzen)|Zwei-?Faktor"
+    r"|\b2FA\b|\b(?:ungewöhnliche|verdächtige)\s+(?:Aktivität|Anmeldung)|Sicherheitswarnung|\bnew\s+(?:sign[- ]?in|login|device)"
+    r"|trusted\s+device|security\s+alert|\bpassword\s+(?:reset|changed|change)|reset\s+your\s+password|two[- ]factor"
+    r"|\b(?:unusual|suspicious)\s+(?:activity|sign[- ]?in)", re.IGNORECASE)
+# „Anmeldung“ nicht („Neue Anmeldung für das Sommerfest“), „Vereinskonto“ und „Kontoauszug“ auch nicht.
+_KONTO_WORT = re.compile(r"\b(?:Benutzer|Kunden|Nutzer)?Kontos?\b|\bAccounts?\b|\bApple[- ]?ID\b", re.IGNORECASE)
+# Teile vor dem @ (getrennt an . _ + -), die nach einem Kontodienst klingen; ganze Teile, damit „krauth“ oder „kontopoulos“ nicht zählen.
+_DIENST_TEILE = frozenset({"security", "sicherheit", "account", "accounts", "konto", "kontoschutz", "verify", "verification", "login",
+                           "signin", "auth", "alert", "alerts", "notification", "notifications", "mfa", "2fa", "otp"})
+# SMS-Absender ohne Nummer: ein Name (höchstens elf Zeichen, wie Mobilfunknetze sie zulassen) oder eine Kurzwahl.
+_SMS_NAME = re.compile(r"(?=.*[A-Za-z])[A-Za-z0-9][A-Za-z0-9 .&-]{0,10}|\d{3,6}")
+_IMESSAGE_CHAT = re.compile(r"chat\d+", re.IGNORECASE)
+
+
+def automatisch_erkannt(kanal: str, art: str, wert: str, betreff: str | None, text: str | None) -> str:
+    """Ist das eine automatische Nachricht, die der Eingang ablehnt (#704)? Feste Regeln ohne Modell; leer, wenn nicht.
+
+    `sms_ohne_nummer`: SMS von einem Namen oder einer Kurzwahl (nur ein Dienst schreibt so). `einmalcode`: Bestätigungscode,
+    TAN und Ähnliches; bei Mail nur von einem Dienst (`dienst_absender`), im Betreff und am Anfang des Textes; im Chat nur von
+    einer Nummer und strenger (siehe oben). `sicherheit`: Meldung eines Dienstes über ein Konto (neues Gerät, neue Anmeldung,
+    Passwort geändert), nur bei Mail. Menschen schreiben auch über Codes, Geräte und Konten; darum zählt bei Mail der Absender.
+    `art`, `wert`: die Kennung des Absenders, wie `kennung_lesen` sie schreibt."""
+    betreff, text = betreff or "", text or ""
+    if kanal == "imessage" and art == "imessage" and _SMS_NAME.fullmatch(wert or "") and not _IMESSAGE_CHAT.fullmatch(wert):
+        return "sms_ohne_nummer"
+    if kanal == "mail":
+        if not dienst_absender(art, wert):
+            return ""
+        if _EINMALCODE_MAIL.search(betreff + "\n" + text[:160]):
+            return "einmalcode"
+        anfang = betreff + "\n" + text[:300]
+        return "sicherheit" if _SICHERHEIT.search(anfang) and _KONTO_WORT.search(anfang) else ""
+    if kanal in ("imessage", "whatsapp", "signal") and art == "telefon" and not _ICH_FORM.search(text) and (
+            (_EINMALCODE_CHAT.search(text) and _CODE_ZEICHEN.search(text)) or _EINMALCODE_CHAT_DAVOR.search(text)):
+        return "einmalcode"
+    return ""
+
+
+def dienst_absender(art: str, wert: str) -> bool:
+    """Steht hinter dieser Mailadresse ein Kontodienst? Adressen ohne Antwortmöglichkeit (`automatischer_absender`) und Adressen,
+    bei denen ein Teil vor dem @ nach einem Kontodienst klingt (security@, konto@, verify@, login.alerts@ …). Sammeladressen wie
+    info@, team@ oder hilfe@ nicht und Freemail-Adressen nie: Dahinter schreiben oft Menschen."""
+    if art != "mail" or not wert or wert.rsplit("@", 1)[-1].lower() in FREEMAIL:
+        return False
+    lokal = wert.split("@")[0].casefold()
+    return automatischer_absender(art, wert) or any(teil in _DIENST_TEILE for teil in re.split(r"[._+-]", lokal))
 
 
 # Buchungsseiten bekannter Dienste (#451): Google-Terminbuchung, Calendly, Cal.com, Zcal, SavvyCal, TidyCal, HubSpot,

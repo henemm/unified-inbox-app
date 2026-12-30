@@ -1106,7 +1106,7 @@ AUSGANG_ABLAGEN = ("abgelegt", "fehler", "keine")  # Endwerte der Ablage in „G
 
 _MARKE = re.compile(r"^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z)~(\d{1,18})$")
 _ROH_FELDER = {"kennung", "unterhaltung", "zeit", "von", "an", "richtung", "betreff", "text", "original", "adresse",
-               "anhaenge", "termin_kennung", "verweise", "automatisch"}
+               "anhaenge", "termin_kennung", "verweise", "automatisch", "liste", "gesendet_fehlt"}
 VERWEISE_HOECHSTENS = 100  # so viele Verweise einer Mail zählen für den Faden (die ersten und die letzten)
 MARKE_HOECHSTENS = 20_000  # Zeichen der Marke eines Kontos als JSON
 _TERMIN_FELDER = {"kennung", "folge", "titel", "beginn", "ende", "ganztags", "ort", "veranstalter", "teilnehmer",
@@ -1327,6 +1327,10 @@ def _auszug(text: str) -> str:
 
 
 class Speicher:
+    # Der Eingang lehnt Automatisches ab (#704). Nur für den Übergang abschaltbar: Bestehende Tests der Bereiche „Rundschreiben“ und
+    # „Meldungen“ legen solche Nachrichten an; die Bereiche entfallen mit #716 bis #718, dann auch dieser Schalter.
+    automatisches_ablehnen = True
+
     def __init__(self, pfad: str, landesvorwahl: str = "49", antwortfrist_stunden: int = 24, offen_tage: int = 90,
                  zeitzone: str = "Europe/Berlin", warte_stunden: int = 48, eigene_domaenen: tuple[str, ...] = (),
                  buchungstitel: tuple[str, ...] = (), veranstaltung_woerter: tuple[str, ...] = (),
@@ -7239,7 +7243,9 @@ class Speicher:
         Zeitzone), von {art, wert, name} (leer, wenn die Quelle keinen brauchbaren Absender nennt), an [{art, wert, name,
         rolle}], richtung (nur wenn die Quelle sie selbst weiß; sonst ergibt sie sich aus den eigenen Kennungen),
         betreff, text, original, adresse, anhaenge [{name, art, groesse}], termin_kennung (bei einer Einladung),
-        verweise (nur Mail: die Kennungen der Nachrichten, auf die sich diese bezieht, älteste zuerst).
+        verweise (nur Mail: die Kennungen der Nachrichten, auf die sich diese bezieht, älteste zuerst), liste (nur Mail: ein
+        Rundschreiben über eine Liste oder einen Massenversand, nicht bloß an verborgene Empfänger; #704), gesendet_fehlt (nur Mail: „Gesendet“ war
+        in diesem Durchgang nicht lesbar; eine Mail mit Verweis auf eine unbekannte kann dann eine Antwort an mich sein).
 
         Mit `verweise` (auch einer leeren Liste) sucht der Speicher den Gesprächsfaden selbst: Die Nachricht kommt in die
         Unterhaltung, zu der ihre eigene Kennung oder einer ihrer Verweise schon gehört (der jüngste Verweis zählt
@@ -7249,8 +7255,12 @@ class Speicher:
         immer mit: Sonst wüsste der Dienst bei einer eigenen Nachricht ohne Empfänger nicht, an wen sie ging, und die
         Ausnahme „Nicht für Claude“ einer Person griffe erst, wenn sie selbst schreibt.
 
-        Antwort: {aufgenommen, grund, nachricht, unterhaltung}; grund ist leer, `doppelt` oder
-        `gruppe_nicht_ausgewaehlt` (dann ist nur die Gruppe bekannt, die Nachricht ist nicht gespeichert).
+        Automatisches lehnt der Eingang ab (#704, `_automatisch_abgelehnt`): Es wird gar nicht gespeichert, auch keine Kennung
+        und keine Unterhaltung.
+
+        Antwort: {aufgenommen, grund, nachricht, unterhaltung}; grund ist leer, `doppelt`, `automatisch` (nichts gespeichert,
+        nachricht und unterhaltung leer) oder `gruppe_nicht_ausgewaehlt` (dann ist nur die Gruppe bekannt, die Nachricht ist
+        nicht gespeichert).
         """
         with self._schreiben():
             return self._aufnehmen(self._nachrichten_konto(konto_id), roh)
@@ -7282,12 +7292,27 @@ class Speicher:
                 raise Fehler("eingabe")
         with self._schreiben() as db:
             konto = self._nachrichten_konto(konto_id)
-            ergebnisse = [self._aufnehmen(konto, roh) for roh in rohnachrichten]
+            ergebnisse = [None] * len(rohnachrichten)
+            for stelle in self._aelteste_zuerst(rohnachrichten):
+                ergebnisse[stelle] = self._aufnehmen(konto, rohnachrichten[stelle])
             self._stil_nach_abruf(ergebnisse)  # neue gesendete Mails: Stilprofile neu (Issue #118)
             if marke is not None and marke_text != konto["marke"]:
                 db.execute("UPDATE konten SET marke = ? WHERE id = ?", (marke_text, konto["id"]))
         return {"aufgenommen": sum(e["aufgenommen"] for e in ergebnisse),
                 "doppelt": sum(e["grund"] == "doppelt" for e in ergebnisse), "ergebnisse": ergebnisse}
+
+    @staticmethod
+    def _aelteste_zuerst(rohnachrichten: list) -> list[int]:
+        """Reihenfolge, in der ein Abschnitt aufgenommen wird: älteste Nachricht zuerst (Beeper liefert die neueste zuerst), damit
+        eine eigene Nachricht schon da ist, wenn die Antwort darauf kommt (#704). Ist eine Zeit ungültig, bleibt die gelieferte
+        Reihenfolge; der Fehler kommt dann beim Aufnehmen."""
+        try:
+            zeiten = [regeln.zeitpunkt_lesen(roh.get("zeit")) if isinstance(roh, dict) else None for roh in rohnachrichten]
+        except Fehler:
+            return list(range(len(rohnachrichten)))
+        if None in zeiten:
+            return list(range(len(rohnachrichten)))
+        return sorted(range(len(rohnachrichten)), key=lambda stelle: zeiten[stelle])
 
     def linkedin_kontakte_aufnehmen(self, konto_id: int, kontakte: dict[str, tuple[str, str]]) -> None:
         """Merkt sich Kontakte: Profil -> (Name, Tag). Ein neuer Name ersetzt den alten; wer an der Quelle fehlt, bleibt.
@@ -7377,6 +7402,8 @@ class Speicher:
         adresse = regeln.text_lesen(roh.get("adresse"), 2000, "eingabe")
         termin_kennung = regeln.text_lesen(roh.get("termin_kennung"), 1000, "eingabe")
         automatisch = _wahr(roh.get("automatisch", False))
+        liste = _wahr(roh.get("liste", False))
+        _wahr(roh.get("gesendet_fehlt", False))
         anhaenge = []
         for anhang in _liste(roh.get("anhaenge")):
             anhang = _nur(anhang, {"name", "art", "groesse"})
@@ -7409,6 +7436,8 @@ class Speicher:
                     " (SELECT 1 FROM empfaenger e WHERE e.nachricht_id = n.id AND e.kennung_id = :k)))",
                     {"u": schon["unterhaltung_id"], "k": schon["absender_id"]})
             return {"aufgenommen": False, "grund": "doppelt", "nachricht": schon["id"], "unterhaltung": schon["unterhaltung_id"]}
+        if self._automatisch_abgelehnt(konto, roh, unterhaltung_roh, kennung, verweise, richtung, betreff, text, automatisch, liste):
+            return {"aufgenommen": False, "grund": "automatisch", "nachricht": None, "unterhaltung": None}
         if verweise is None:
             unterhaltung = self._unterhaltung(konto["id"], unterhaltung_roh)
         else:
@@ -7456,7 +7485,7 @@ class Speicher:
                    " letzte_zeit = max(coalesce(letzte_zeit, ?), ?) WHERE id = ?", (zeit, zeit, zeit, zeit, unterhaltung["id"]))
         if verweise is not None:
             if unterhaltung["erste_zeit"] is not None and zeit < unterhaltung["erste_zeit"]:
-                # Diese Mail ist älter als alles, was vom Faden schon da ist (der Eingang wird vor „Gesendet“ abgeholt):
+                # Diese Mail ist älter als alles, was vom Faden schon da ist (etwa ältere Mails des Fadens im Eingang nach meiner Antwort aus „Gesendet“):
                 # Art und Titel des Fadens kommen von seiner ersten Mail, nicht von der zuerst abgeholten.
                 titel = regeln.text_lesen(unterhaltung_roh.get("titel"), 300, "eingabe", kuerzen=True)
                 db.execute("UPDATE unterhaltungen SET art = ?, titel = CASE WHEN ? != '' THEN ? ELSE titel END WHERE id = ?",
@@ -7464,6 +7493,90 @@ class Speicher:
             db.executemany("INSERT OR IGNORE INTO verweise (konto_id, kennung, unterhaltung_id) VALUES (?, ?, ?)",
                            [(konto["id"], bezug, unterhaltung["id"]) for bezug in [kennung, *verweise]])
         return {"aufgenommen": True, "grund": "", "nachricht": nummer, "unterhaltung": unterhaltung["id"]}
+
+    def _automatisch_abgelehnt(self, konto, roh, unterhaltung_roh, kennung, verweise, richtung, betreff, text, automatisch, liste) -> bool:
+        """Lehnt der Eingang diese Nachricht als automatisch ab (#704)? Mails nur an mich (Art `an_mich`) immer, sonst nur eingehende
+        Nachrichten außerhalb von Gruppen. Automatisch ist, was die Abrufer so nennen (Art `automatisch` oder `rundschreiben`,
+        Kennzeichen `automatisch`), was die festen Regeln erkennen (`regeln.automatisch_erkannt`) und was ein angelernter Filter
+        trifft (Absender, Domain, Betreff-Muster). Geschützt ist, was `_vor_ablehnen_geschuetzt` nennt; eine Antwort auf eine eigene
+        Mail, weil der Mail-Abruf „Gesendet“ zuerst holt. Eine Mail ohne lesbaren Absender fehlt nie stillschweigend. Schreibt
+        nichts: Was abgelehnt wird, hinterlässt keine Kennung und keine Unterhaltung."""
+        if not self.automatisches_ablehnen:
+            return False
+        # Ungültige Angaben lehnt der Eingang nicht ab: Der gewohnte Weg entscheidet und meldet den Fehler wie vor #704.
+        von = self._kennung_nachschlagen(roh["von"]) if roh.get("von") is not None else ("", "", None)
+        weitere = [self._kennung_nachschlagen(angabe, rolle=True) for angabe in _liste(roh.get("an"))]
+        weitere += [self._kennung_nachschlagen(angabe) for angabe in _liste(unterhaltung_roh.get("beteiligte"))]
+        if von is None or None in weitere or unterhaltung_roh.get("art", "direkt") not in regeln.UNTERHALTUNG_ARTEN:
+            return False
+        if konto["kanal"] == "mail" and roh.get("von") is None:  # kaputte Mail: lieber zeigen als verlieren
+            return False
+        if unterhaltung_roh.get("art") == "an_mich":  # Mail von mir nur an mich: Bericht eines eigenen Skripts oder Notiz, kein Gespräch
+            return True
+        if richtung == "ausgehend" or unterhaltung_roh.get("art") == "gruppe":
+            return False
+        art, wert, absender = von
+        dabei = [z for z in [absender, *(z for _, _, z in weitere)] if z is not None and not z["eigen"] and z["person_id"] is not None]
+        if any(z["stand"] == "bestaetigt" for z in dabei) or self._vor_ablehnen_geschuetzt(konto, unterhaltung_roh, kennung, verweise, absender):
+            return False
+        # Ein bekannter Kontakt, den der Dienst selbst angelegt hat (Stand „sicher“), hält eine Rundmail an verborgene Empfänger
+        # persönlich wie im Bereich „Persönlich“ (#191), außer hinter ihm steht eine Sammeladresse. Listen und Massenversand (`liste`)
+        # hält er nicht, gegen feste Regeln und angelernte Filter zählt nur ein bestätigter.
+        bekannt = unterhaltung_roh.get("art") == "rundschreiben" and not liste and any(
+            z["stand"] == "sicher" and not regeln.sammeladresse(z["art"], z["wert"]) for z in dabei)
+        if (((automatisch or unterhaltung_roh.get("art") in ("automatisch", "rundschreiben")) and not bekannt)
+                or regeln.automatisch_erkannt(konto["kanal"], art, wert, betreff, text)):
+            # Ohne lesbares „Gesendet“ kann eine unbekannte Mail, auf die diese verweist, meine sein: dann entscheiden nur Filter.
+            if not (roh.get("gesendet_fehlt") and self._verweist_auf_unbekanntes(konto, verweise)):
+                return True
+        if not self._absender_regeln:
+            return False
+        for r in self.db.execute("SELECT art, kennung_id, muster FROM absender_regeln WHERE aufgehoben IS NULL"):
+            if ((r["art"] == "absender" and absender is not None and r["kennung_id"] == absender["id"])
+                    or (r["art"] == "domain" and regeln.muster_passt_domain(art, wert, r["muster"]))
+                    or (r["art"] == "betreff" and regeln.muster_passt_betreff(betreff, r["muster"]))):
+                return True
+        return False
+
+    def _verweist_auf_unbekanntes(self, konto, verweise) -> bool:
+        """Verweist die Mail auf mindestens eine Mail, die hier nicht liegt?"""
+        return any(not self.db.execute("SELECT 1 FROM verweise WHERE konto_id = ? AND kennung = ?", (konto["id"], bezug)).fetchone()
+                   for bezug in verweise or ())
+
+    def _kennung_nachschlagen(self, angabe, rolle: bool = False):
+        """Liest eine Kennung wie `_kennung`, ohne sie anzulegen: (art, wert, Zeile oder None); None, wenn die Angabe ungültig ist.
+        `rolle`: ein Empfänger, der zusätzlich seine Rolle nennen darf."""
+        try:
+            angabe = _nur(angabe, {"art", "wert", "name", "rolle"} if rolle else {"art", "wert", "name"})
+            if angabe.get("rolle", "an") not in regeln.EMPFAENGER_ROLLEN:
+                return None
+            art, wert = regeln.kennung_lesen(angabe.get("art"), angabe.get("wert"), self.landesvorwahl)
+            regeln.text_lesen(angabe.get("name"), 200, "eingabe", kuerzen=True)
+        except Fehler:
+            return None
+        return art, wert, self.db.execute("SELECT * FROM kennungen WHERE art = ? AND wert = ?", (art, wert)).fetchone()
+
+    def _vor_ablehnen_geschuetzt(self, konto, unterhaltung_roh, kennung, verweise, absender) -> bool:
+        """Was der Eingang nie als automatisch ablehnt (#704), neben bestätigten Kontakten: eigene und als persönlich festgelegte
+        Absender, Gruppen und Unterhaltungen, in denen der Betreiber geschrieben oder „Doch persönlich“ gewählt hat."""
+        db = self.db
+        if absender is not None and (absender["eigen"] or db.execute("SELECT 1 FROM persoenliche_absender WHERE kennung_id = ?",
+                                                                     (absender["id"],)).fetchone()):
+            return True
+        if verweise is None:
+            quelle = regeln.text_lesen(unterhaltung_roh.get("kennung"), 1000, "eingabe", pflicht=True)
+            bestehend = db.execute("SELECT id, art FROM unterhaltungen WHERE konto_id = ? AND quelle_kennung = ?", (konto["id"], quelle)).fetchall()
+        else:
+            bestehend = db.execute("SELECT DISTINCT u.id, u.art FROM verweise v JOIN unterhaltungen u ON u.id = v.unterhaltung_id"
+                                   " WHERE v.konto_id = ? AND v.kennung IN (SELECT value FROM json_each(?))",
+                                   (konto["id"], json.dumps([kennung, *verweise]))).fetchall()
+        for u in bestehend:
+            if u["art"] == "gruppe" or db.execute("SELECT 1 FROM nachrichten WHERE unterhaltung_id = ? AND richtung = 'ausgehend'", (u["id"],)).fetchone():
+                return True
+            if self._handgriffe and db.execute("SELECT 1 FROM handgriffe WHERE unterhaltung_id = ? AND art = 'doch_persoenlich'"
+                                               " AND zurueck IS NULL", (u["id"],)).fetchone():
+                return True
+        return False
 
     def termin_aufnehmen(self, konto_id: int, roh: dict) -> dict:
         """Nimmt einen Termin aus einem Kalender-Konto auf (nur Ablage; die Verknüpfung mit Nachrichten kommt mit Paket 6).

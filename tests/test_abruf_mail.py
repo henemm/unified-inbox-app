@@ -247,7 +247,8 @@ def grosses_postfach() -> pf.Postfach:
     return p
 
 
-@pytest.mark.parametrize("abbruch_nach, im_eingang, in_gesendet", [(0, 0, 0), (3, 12, 0), (8, 30, 0), (9, 30, 4)])
+# „Gesendet“ (10 Mails, 3 Abschnitte) kommt vor dem Eingang (30 Mails, 8 Abschnitte), #704.
+@pytest.mark.parametrize("abbruch_nach, im_eingang, in_gesendet", [(0, 0, 0), (2, 0, 8), (3, 0, 10), (8, 20, 10), (10, 28, 10)])
 async def test_neustart_mitten_im_abruf(tmp_path, abbruch_nach, im_eingang, in_gesendet):
     p = grosses_postfach()
     p.starten()
@@ -272,7 +273,7 @@ async def test_neustart_mitten_im_abruf(tmp_path, abbruch_nach, im_eingang, in_g
         assert await lauf(speicher, konto, p, abschnitt=4) == ""
         # Nur was fehlte, wurde noch geholt: keine Nummer bis zur Marke ein zweites Mal.
         geholt = geholt_je_ordner(p, ab)
-        assert geholt.get("INBOX", []) == list(range(im_eingang + 1, 31)) and geholt["Sent Messages"] == list(range(in_gesendet + 1, 11))
+        assert geholt.get("INBOX", []) == list(range(im_eingang + 1, 31)) and geholt.get("Sent Messages", []) == list(range(in_gesendet + 1, 11))
         # Jede Mail genau einmal, die Fäden vollständig, der Rückblick zu Ende geführt, das Postfach unberührt.
         assert speicher.db.execute("SELECT COUNT(*), COUNT(DISTINCT quelle_kennung) FROM nachrichten").fetchone()[:] == (40, 40)
         unterhaltungen = speicher.unterhaltungen(anzahl=200)["unterhaltungen"]
@@ -296,7 +297,7 @@ async def test_absturz_beim_speichern_eines_abschnitts_hinterlaesst_nichts_halbe
 
         def stuerzt_ab(self, konto_zeile, roh):
             aufrufe.append(roh["kennung"])
-            if len(aufrufe) == 7:  # mitten im zweiten Abschnitt
+            if len(aufrufe) >= 7:  # mitten im zweiten Abschnitt, danach geht nichts mehr
                 raise RuntimeError("Strom weg, mit Inhalt: Bautagebuch")
             return echt(self, konto_zeile, roh)
 
@@ -304,11 +305,13 @@ async def test_absturz_beim_speichern_eines_abschnitts_hinterlaesst_nichts_halbe
         assert await lauf(speicher, konto, p, abschnitt=4) == "intern"
         # Der erste Abschnitt ist ganz da, vom zweiten nichts, und die Marke steht hinter dem ersten.
         assert speicher.db.execute("SELECT COUNT(*) FROM nachrichten").fetchone()[0] == 4
-        assert speicher.konto_marke(konto) == {"eingang": {"ordner": "INBOX", "gueltigkeit": 1700000001, "nummer": 4, "rueckblick": False}}
+        # „Gesendet“ kommt zuerst (#704).
+        assert speicher.konto_marke(konto) == {"gesendet": {"ordner": "Sent Messages", "gueltigkeit": 1700000002, "nummer": 4,
+                                                            "rueckblick": False}}
         monkeypatch.setattr(Speicher, "_aufnehmen", echt)
         ab = len(p.protokoll)
         assert await lauf(speicher, konto, p, abschnitt=4) == ""
-        assert geholt_je_ordner(p, ab)["INBOX"] == list(range(5, 31))
+        assert geholt_je_ordner(p, ab) == {"Sent Messages": list(range(5, 11)), "INBOX": list(range(1, 31))}
         assert speicher.db.execute("SELECT COUNT(*), COUNT(DISTINCT quelle_kennung) FROM nachrichten").fetchone()[:] == (40, 40)
     finally:
         p.stoppen()
@@ -659,3 +662,61 @@ async def test_bestand_mit_html_im_text_wird_beim_abruf_lesbar(speicher, konto, 
         speicher.db.execute("UPDATE nachrichten SET text = ? WHERE id = ?", ("<p>Alter <b>Bestand</b></p>", nummer))
     assert await lauf(speicher, konto, server) == ""
     assert speicher.db.execute("SELECT text FROM nachrichten WHERE id = ?", (nummer,)).fetchone()[0] == "Alter Bestand"
+
+
+@pytest.mark.ablehnen
+async def test_gesendet_kommt_vor_dem_eingang_damit_antworten_ueber_listen_bleiben(speicher, konto, server):
+    """#704: Der Eingang lehnt Listen-Mails ab, außer im Faden steht eine eigene Mail. Darum holt der Abruf „Gesendet“ zuerst:
+    Meine Mail an die Liste und die Antwort darauf kommen im selben Durchgang an, und die Antwort bleibt."""
+    await lauf(speicher, konto, server)
+    ab, liste = len(server.protokoll), ("Verein", "verein@listen.example")
+    meine = server.ablegen("Sent Messages", pf.mail(pf.ROBIN, [liste], "Helfer gesucht", "Wer hilft am Samstag?",
+                                                    kennung="<helfer-1@keller.example>", datum=pf.JETZT), pf.JETZT)
+    antwort = server.ablegen("INBOX", pf.mail(("Ida Sommer via Verein", "verein@listen.example"), [liste], "Re: Helfer gesucht",
+                                              "Ich helfe gern!", kennung="<helfer-2@listen.example>", datum=pf.JETZT,
+                                              verweise=["<helfer-1@keller.example>"], kopf=[("List-Id", "<verein.listen.example>")]),
+                             pf.JETZT)
+    assert await lauf(speicher, konto, server) == ""
+    assert list(geholt_je_ordner(server, ab)) == ["Sent Messages", "INBOX"]
+    assert geholt_je_ordner(server, ab) == {"Sent Messages": [meine], "INBOX": [antwort]}
+    assert len(speicher.suche("helfe gern")["treffer"]) == 1
+
+
+def listenantwort_ablegen(p):
+    """Eine Antwort über eine Liste auf eine Mail von mir, die hier (noch) nicht liegt."""
+    p.ablegen("INBOX", pf.mail(("Ida Sommer via Verein", "verein@listen.example"), [("Verein", "verein@listen.example")],
+                               "Re: Helfer gesucht", "Ich helfe gern!", kennung="<helfer-2@listen.example>", datum=pf.JETZT,
+                               verweise=["<helfer-1@keller.example>"], kopf=[("List-Id", "<verein.listen.example>")]), pf.JETZT)
+
+
+@pytest.mark.ablehnen
+@pytest.mark.parametrize("fehler, grund", [(abruf_mail.Gestoert("antwort"), "antwort"), (RuntimeError("kaputt"), "intern")])
+async def test_scheitert_gesendet_kommt_der_eingang_trotzdem(speicher, konto, server, monkeypatch, fehler, grund):
+    """#704: „Gesendet“ kommt zuerst, darf den Eingang aber nicht aufhalten. Die Störung bleibt sichtbar, und eine Antwort auf
+    eine Mail, die hier fehlt, wird in diesem Zustand nicht abgelehnt."""
+    echt = abruf_mail.ImapPostfach.oeffnen
+
+    def oeffnen(self, ordner):
+        if ordner != "INBOX":
+            raise fehler
+        return echt(self, ordner)
+
+    monkeypatch.setattr(abruf_mail.ImapPostfach, "oeffnen", oeffnen)
+    listenantwort_ablegen(server)
+    assert await lauf(speicher, konto, server) == grund
+    assert speicher.konto(konto)["zustand"] == "gestoert" and set(speicher.konto_marke(konto)) == {"eingang"}
+    assert len(speicher.suche("helfe gern")["treffer"]) == 1
+    monkeypatch.setattr(abruf_mail.ImapPostfach, "oeffnen", echt)
+    assert await lauf(speicher, konto, server) == "" and set(speicher.konto_marke(konto)) == {"eingang", "gesendet"}
+
+
+@pytest.mark.ablehnen
+async def test_ohne_ordner_gesendet_bleibt_die_antwort_auf_eine_unbekannte_mail(speicher, konto):
+    p = pf.Postfach()
+    listenantwort_ablegen(p)
+    p.starten()
+    try:
+        assert await lauf(speicher, konto, p, zugang(gesendet="Gibt es nicht")) == "ordner_gesendet"
+        assert len(speicher.suche("helfe gern")["treffer"]) == 1
+    finally:
+        p.stoppen()

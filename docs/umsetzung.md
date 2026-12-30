@@ -389,10 +389,10 @@ Beim Start legt der Dienst je Postfach ein Konto an (Kanal `mail`, Kurzname wie 
 ### Ablauf eines Durchgangs
 
 1. Anmelden, Ordner „Gesendet“ suchen (Einstellung, sonst Kennzeichen `\Sent`, sonst übliche Namen).
-2. Je Ordner (erst Eingang, dann Gesendet): nur lesend öffnen, Nummern oberhalb der Marke suchen, in Abschnitten von 20 holen. Je Abschnitt eine Änderung im Speicher: Nachrichten **und** Marke (`abschnitt_aufnehmen`).
+2. Je Ordner (erst Gesendet, dann Eingang; #704): nur lesend öffnen, Nummern oberhalb der Marke suchen, in Abschnitten von 20 holen. Je Abschnitt eine Änderung im Speicher: Nachrichten **und** Marke (`abschnitt_aufnehmen`).
 3. Die Marke am Konto: je Ordner `{ordner, gueltigkeit, nummer, rueckblick}`. Solange `rueckblick` nicht fertig ist, sucht der Abruf nur ab dem Stichtag; ist er fertig, springt die Marke hinter alles, was es beim Öffnen gab, und danach kommt alles Neue. Anderer Ordnername oder neue Gültigkeits-Kennung: Abgleich von vorn; Doppelte verhindert die Nachrichten-Kennung.
 4. Netz und Lesen der Mails laufen in einem Nebenfaden (`asyncio.to_thread`), der Speicher wird nur im Hauptfaden benutzt.
-5. Danach steht das Konto auf `laeuft` (mit `letzter_abruf`) oder auf `gestoert` mit Grund: `anmeldung`, `verbindung`, `antwort`, `ordner_gesendet` (der Eingang wird trotzdem geholt), `intern`. Texte dazu stehen im Katalog unter `stoerung.<code>`. Nach Fehlern wachsen die Pausen (bis 15 Minuten, bei `anmeldung` bis 60). Ein Konto auf `angehalten` wird nicht abgerufen.
+5. Danach steht das Konto auf `laeuft` (mit `letzter_abruf`) oder auf `gestoert` mit Grund: `anmeldung`, `verbindung`, `antwort`, `ordner_gesendet` (der Eingang wird trotzdem geholt, auch wenn „Gesendet“ aus einem anderen Grund scheitert), `intern`. Texte dazu stehen im Katalog unter `stoerung.<code>`. Nach Fehlern wachsen die Pausen (bis 15 Minuten, bei `anmeldung` bis 60). Ein Konto auf `angehalten` wird nicht abgerufen.
 
 **Grenzen:** Von einer Mail werden höchstens 10 MB geholt (`MAIL_HOECHSTENS`); bei größeren fehlen Anhänge jenseits davon in der Liste. Jeder Durchgang meldet sich neu an (keine dauerhafte Verbindung). Löschen und Verschieben am Postfach werden nicht nachvollzogen (entschieden).
 

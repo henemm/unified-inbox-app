@@ -340,6 +340,18 @@ async def test_text_kommt_aus_dem_verpackten_feld_wenn_text_leer(annahme, speich
                      "GUID-ERFUNDEN-4": ""}
 
 
+# ---- #704: TAN-SMS von einem Absender ohne Nummer kommt nicht in die App ---------------------------------------------
+
+@pytest.mark.ablehnen
+async def test_tan_sms_ohne_nummer_wird_uebersprungen(annahme, speicher, konto):
+    tan = zeile(40, "Ihre SignDienst TAN: 123456", chat_identifier="SignDienst", participants=["SignDienst"], handle="SignDienst",
+                service="SMS")
+    daten = await schicken(annahme, [zeile(39, "Bis gleich"), tan])
+    assert (daten["aufgenommen"], daten["doppelt"], daten["uebersprungen"]) == (1, 0, 1)
+    assert [n["quelle_kennung"] for n in gespeichert(speicher, konto)] == ["GUID-ERFUNDEN-39"]
+    assert daten["marke"] == {"rowid": 40, "guid": "GUID-ERFUNDEN-40"}
+
+
 # ---- AC-13, AC-14, AC-15: Reaktionen, Anhänge, ungültige Zeilen -------------------------------------------------------
 
 async def test_reaktionen_werden_uebersprungen_und_die_marke_rueckt_vor(annahme, speicher, konto):

@@ -257,7 +257,7 @@ def _eingangszeit(kopf: bytes) -> datetime | None:
 
 async def abrufen(speicher: Speicher, konto_id: int, zugang: Postfach, rueckblick: int = 24, verbinden=None,
                   jetzt: datetime | None = None, abschnitt: int = ABSCHNITT) -> dict:
-    """Ein Durchgang für ein Postfach: Eingang und Gesendet, je Ordner alles oberhalb der Marke.
+    """Ein Durchgang für ein Postfach: Gesendet und Eingang, je Ordner alles oberhalb der Marke.
 
     Die Marke steht am Konto, je Ordner {ordner, gueltigkeit, nummer, rueckblick}: Name, Gültigkeits-Kennung des
     Servers, höchste abgeholte Nummer und ob der erste Abgleich (Rückblick) fertig ist. Sie rückt mit jedem Abschnitt in
@@ -266,43 +266,59 @@ async def abrufen(speicher: Speicher, konto_id: int, zugang: Postfach, rueckblic
     """
     speicher.texte_ersetzen(konto_id, mail.lesbar)  # Bestand aus der Zeit vor #410, danach ohne Wirkung
     postfach = ImapPostfach(zugang, verbinden)
-    marke = speicher.konto_marke(konto_id)
     seit = seit_datum(jetzt or datetime.now(timezone.utc), rueckblick)
     ergebnis = {"aufgenommen": 0, "doppelt": 0, "gesendet_gefunden": True}
+    stoerung = None
     try:
         await asyncio.to_thread(postfach.anmelden)
         gesendet = await asyncio.to_thread(postfach.ordner_gesendet)
         ergebnis["gesendet_gefunden"] = gesendet is not None
-        for rolle, ordner in (("eingang", EINGANG), ("gesendet", gesendet)):
-            if ordner is None:
-                continue
-            gueltigkeit, hoechste = await asyncio.to_thread(postfach.oeffnen, ordner)
-            stand = marke.get(rolle)
-            if not (isinstance(stand, dict) and stand.get("ordner") == ordner and stand.get("gueltigkeit") == gueltigkeit
-                    and isinstance(stand.get("nummer"), int)):
-                # Erster Abruf, anderer Ordner oder neue Gültigkeits-Kennung (die Nummern gelten dann nicht mehr): von
-                # vorn abgleichen. Was schon da ist, erkennt der Speicher an der Nachrichten-Kennung.
-                stand = {"ordner": ordner, "gueltigkeit": gueltigkeit, "nummer": 0, "rueckblick": False}
-            nummern = await asyncio.to_thread(postfach.nummern, stand["nummer"], None if stand.get("rueckblick") else seit)
-            for anfang in range(0, len(nummern), abschnitt):
-                teil = nummern[anfang:anfang + abschnitt]
-                rohnachrichten = await asyncio.to_thread(postfach.holen, ordner, gueltigkeit, teil, rolle == "gesendet")
-                stand = {**stand, "nummer": teil[-1]}
-                marke = {**marke, rolle: stand}
-                gespeichert = _speichern(speicher, konto_id, rohnachrichten, marke)
-                ergebnis["aufgenommen"] += gespeichert["aufgenommen"]
-                ergebnis["doppelt"] += gespeichert["doppelt"]
-            if not stand.get("rueckblick"):
-                # Der Rückblick ist fertig. Die Marke springt hinter alles, was es beim Öffnen gab: Ältere Mails als der
-                # Stichtag werden auch später nicht geholt, alles Neue schon.
-                stand = {**stand, "nummer": max(stand["nummer"], hoechste), "rueckblick": True}
-            if marke.get(rolle) != stand:
-                marke = {**marke, rolle: stand}
-                speicher.abschnitt_aufnehmen(konto_id, [], marke)
+        # „Gesendet“ zuerst (#704): Eine Antwort über eine Liste lehnt der Eingang ab, außer meine Mail im Faden ist schon da.
+        # Scheitert „Gesendet“, kommt der Eingang trotzdem; die Störung wird erst danach gemeldet.
+        if gesendet is not None:
+            try:
+                await _ordner_abrufen(speicher, konto_id, postfach, "gesendet", gesendet, seit, abschnitt, ergebnis)
+            except Exception as f:  # noqa: BLE001 – unten wieder ausgelöst
+                stoerung = f
+        await _ordner_abrufen(speicher, konto_id, postfach, "eingang", EINGANG, seit, abschnitt, ergebnis,
+                              gesendet_fehlt=gesendet is None or stoerung is not None)
+        if stoerung is not None:
+            raise stoerung
         await asyncio.to_thread(postfach.abmelden)
     finally:
         postfach.trennen()
     return ergebnis
+
+
+async def _ordner_abrufen(speicher: Speicher, konto_id: int, postfach: ImapPostfach, rolle: str, ordner: str, seit, abschnitt: int,
+                          ergebnis: dict, gesendet_fehlt: bool = False) -> None:
+    """Holt einen Ordner oberhalb seiner Marke und zählt in `ergebnis` mit. `gesendet_fehlt`: Meine Mails sind in diesem Durchgang
+    nicht vollständig da; das steht dann an jeder Rohnachricht (#704)."""
+    marke = speicher.konto_marke(konto_id)
+    gueltigkeit, hoechste = await asyncio.to_thread(postfach.oeffnen, ordner)
+    stand = marke.get(rolle)
+    if not (isinstance(stand, dict) and stand.get("ordner") == ordner and stand.get("gueltigkeit") == gueltigkeit
+            and isinstance(stand.get("nummer"), int)):
+        # Erster Abruf, anderer Ordner oder neue Gültigkeits-Kennung (die Nummern gelten dann nicht mehr): von
+        # vorn abgleichen. Was schon da ist, erkennt der Speicher an der Nachrichten-Kennung.
+        stand = {"ordner": ordner, "gueltigkeit": gueltigkeit, "nummer": 0, "rueckblick": False}
+    nummern = await asyncio.to_thread(postfach.nummern, stand["nummer"], None if stand.get("rueckblick") else seit)
+    for anfang in range(0, len(nummern), abschnitt):
+        teil = nummern[anfang:anfang + abschnitt]
+        rohnachrichten = await asyncio.to_thread(postfach.holen, ordner, gueltigkeit, teil, rolle == "gesendet")
+        if gesendet_fehlt:
+            rohnachrichten = [{**roh, "gesendet_fehlt": True} for roh in rohnachrichten]
+        stand = {**stand, "nummer": teil[-1]}
+        marke = {**marke, rolle: stand}
+        gespeichert = _speichern(speicher, konto_id, rohnachrichten, marke)
+        ergebnis["aufgenommen"] += gespeichert["aufgenommen"]
+        ergebnis["doppelt"] += gespeichert["doppelt"]
+    if not stand.get("rueckblick"):
+        # Der Rückblick ist fertig. Die Marke springt hinter alles, was es beim Öffnen gab: Ältere Mails als der
+        # Stichtag werden auch später nicht geholt, alles Neue schon.
+        stand = {**stand, "nummer": max(stand["nummer"], hoechste), "rueckblick": True}
+    if marke.get(rolle) != stand:
+        speicher.abschnitt_aufnehmen(konto_id, [], {**marke, rolle: stand})
 
 
 def _speichern(speicher: Speicher, konto_id: int, rohnachrichten: list[dict], marke: dict) -> dict:

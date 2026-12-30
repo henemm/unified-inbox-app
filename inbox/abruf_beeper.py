@@ -204,6 +204,8 @@ async def abrufen(speicher: Speicher, konto_id: int, zugang: Zugang, rueckblick:
                  if isinstance(p, dict) and isinstance(p.get("id"), str)}
         roh = [r for n in await asyncio.to_thread(nachrichten, zugang.token, chat["id"], ab)
                if (_zeit(n.get("timestamp")) or jetzt) >= ab and (r := _roh(n, chat, zugang.netz, namen))]
+        roh.reverse()  # bei gleicher Zeit zählt die umgekehrte Lieferfolge
+        roh.sort(key=lambda r: r["zeit"])  # älteste zuerst (Beeper liefert die neueste zuerst): die eigene Frage vor der Antwort (#704)
         for anfang in range(0, len(roh), abruf_mail.ABSCHNITT):
             abruf_mail._speichern(speicher, konto_id, roh[anfang:anfang + abruf_mail.ABSCHNITT], None)
             await asyncio.sleep(0)  # der Dienst antwortet zwischendurch
