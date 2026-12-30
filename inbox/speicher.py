@@ -1182,8 +1182,22 @@ _KEINE_WEITERLEITUNG = " AND NOT (" + " OR ".join(f"lower(ltrim(COALESCE(a.betre
 _NUR_EIGENE = " NOT EXISTS (SELECT 1 FROM nachrichten ne WHERE ne.unterhaltung_id = u.id AND ne.richtung = 'eingehend')"
 _AN_FILTER_GILT = (" (" + _NUR_EIGENE + " AND EXISTS (SELECT 1 FROM nachrichten fn JOIN empfaenger fe ON fe.nachricht_id = fn.id"
                    " WHERE fn.unterhaltung_id = u.id AND fe.kennung_id IN (" + _AN_FILTER + ")))")
+
+
+def _absender_wirkt(kennung: str) -> str:
+    """Wann die Regel eines Absenders eine Unterhaltung `u` aus der Inbox nimmt (#717): nie ein Gespräch mit eigener Nachricht und
+    nie, wenn er inzwischen angeschrieben wurde. Ein Filter an eine Empfängeradresse nimmt nichts Eingehendes: Was von dort kommt,
+    hat der Eingang bewusst durchgelassen. Dieselbe Bedingung wie im Eingang (`Speicher._filter_ruht`)."""
+    return (" AND " + kennung + " NOT IN (" + _AN_FILTER + ")"
+            " AND NOT EXISTS (SELECT 1 FROM nachrichten ga WHERE ga.unterhaltung_id = u.id AND ga.richtung = 'ausgehend')"
+            " AND NOT EXISTS (SELECT 1 FROM nachrichten sa JOIN empfaenger se ON se.nachricht_id = sa.id"
+            " WHERE sa.richtung = 'ausgehend' AND se.kennung_id = " + kennung + ")"
+            " AND NOT EXISTS (SELECT 1 FROM nachrichten da JOIN nachrichten de ON de.unterhaltung_id = da.unterhaltung_id"
+            " WHERE da.richtung = 'ausgehend' AND de.richtung = 'eingehend' AND de.absender_id = " + kennung + ")")
+
+
 _REGEL_GILT = (" ((EXISTS (SELECT 1 FROM nachrichten rn JOIN absender_regeln ar ON ar.kennung_id = rn.absender_id"
-               " WHERE rn.unterhaltung_id = u.id AND ar.aufgehoben IS NULL) OR" + _MUSTER_GILT + " OR" + _AN_FILTER_GILT
+               " WHERE rn.unterhaltung_id = u.id AND ar.aufgehoben IS NULL" + _absender_wirkt("ar.kennung_id") + ") OR" + _MUSTER_GILT + " OR" + _AN_FILTER_GILT
                + ") AND NOT" + _FESTGELEGT
                + " AND NOT" + _KONTAKT + ")")
 _REGEL_SPALTE = ", (u.art NOT IN ('gruppe', 'automatisch', 'an_mich') AND" + _REGEL_GILT + ") AS regel_bereich"
@@ -8790,7 +8804,8 @@ class Speicher:
         z = self._eins(self._REGEL_ZEILE + " WHERE r.id = ?", nummer)
         belege = [] if z["beleg_zeit"] is None else [{"zeit": z["beleg_zeit"], "unterhaltung": z["beleg_unterhaltung"]}]
         if z["art"] == "absender":
-            wirkung = (" (EXISTS (SELECT 1 FROM nachrichten rn WHERE rn.unterhaltung_id = u.id AND rn.absender_id = ?1) OR (" + _NUR_EIGENE
+            wirkung = (" (EXISTS (SELECT 1 FROM nachrichten rn WHERE rn.unterhaltung_id = u.id AND rn.absender_id = ?1"
+                       + _absender_wirkt("?1") + ") OR (" + _NUR_EIGENE
                        + " AND ?1 IN (" + _AN_FILTER + ") AND EXISTS (SELECT 1 FROM nachrichten fn JOIN empfaenger fe ON fe.nachricht_id = fn.id"
                        " WHERE fn.unterhaltung_id = u.id AND fe.kennung_id = ?1)))")
             werte = (z["kennung_id"],)

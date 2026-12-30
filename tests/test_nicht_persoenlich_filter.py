@@ -2,7 +2,8 @@
 Kontakte, Unterhaltungen mit eigener Antwort und als persönlich festgelegte Absender. Alle Daten sind erfunden."""
 import pytest
 
-from test_lernen_regeln import (ANNA, BRANDT, ICH, IDA, JONAS, KRUMM, LENA, bereich, kennung, mail, welt,  # noqa: F401
+from test_eingang_ordnung import _alle_ids
+from test_lernen_regeln import (ANNA, BRANDT, ICH, IDA, JONAS, KRUMM, LENA, _vor, bereich, kennung, mail, welt,  # noqa: F401
                                 zahl_der_regeln)
 
 pytestmark = pytest.mark.ablehnen
@@ -235,3 +236,48 @@ def test_antwortbetreff_ohne_verweise_kommt_beim_weiterleitungsfilter_an(welt):
     s.handgriff("nicht_persoenlich", weiterleiten(s, k["mail"], an=JONAS))
     assert eingang(s, k["mail"], JONAS, "AW: Fwd: Eingangsrechnung")
     assert not eingang(s, k["mail"], JONAS, "Eingangsrechnung")
+
+
+# ---- Was der Filter durchlässt, steht auch in der Inbox (seit #716 gibt es keinen anderen Ort) ------------------------
+
+def in_inbox(s, unterhaltung: int) -> bool:
+    return s.verlauf_vertreter(unterhaltung) in _alle_ids(s.bereiche(anzahl=200)["ordnung"])
+
+
+def neu_eingegangen(s) -> int:
+    return s.db.execute("SELECT unterhaltung_id FROM nachrichten ORDER BY id DESC LIMIT 1").fetchone()[0]
+
+
+def test_neu_angeschrieben_antwort_und_neue_themen_stehen_in_der_inbox(welt):
+    s, k = welt
+    alt = mail(s, k["mail"], BRANDT)
+    s.handgriff("nicht_persoenlich", alt)
+    mail(s, k["mail"], BRANDT, faden="angebot", ausgehend=True, betreff="Ihr Angebot")
+    antwort = mail(s, k["mail"], BRANDT, faden="angebot", betreff="Re: Ihr Angebot")
+    thema = mail(s, k["mail"], BRANDT, betreff="Noch etwas")
+    assert in_inbox(s, antwort) and in_inbox(s, thema)
+
+
+def test_antwort_auf_abgelehnte_weiterleitung_steht_in_der_inbox(welt):
+    s, k = welt
+    s.handgriff("nicht_persoenlich", weiterleiten(s, k["mail"], an=JONAS))
+    assert eingang(s, k["mail"], JONAS, "AW: Fwd: Eingangsrechnung", zeit=_vor(days=1))
+    assert in_inbox(s, neu_eingegangen(s))
+
+
+def test_gefilterter_im_eigenen_gespraech_blendet_es_nicht_aus(welt):
+    s, k = welt
+    s.handgriff("nicht_persoenlich", mail(s, k["mail"], BRANDT))
+    u = mail(s, k["mail"], KRUMM, faden="gespraech")
+    mail(s, k["mail"], KRUMM, faden="gespraech", ausgehend=True)
+    s.db.execute("UPDATE unterhaltungen SET art = 'direkt' WHERE id = ?", (u,))
+    mail(s, k["mail"], BRANDT, faden="gespraech")
+    assert in_inbox(s, u)
+
+
+def test_gefiltertes_bleibt_draussen(welt):
+    s, k = welt
+    u = mail(s, k["mail"], BRANDT)
+    assert in_inbox(s, u)
+    s.handgriff("nicht_persoenlich", u)
+    assert not in_inbox(s, u)
