@@ -7290,12 +7290,27 @@ class Speicher:
                 raise Fehler("eingabe")
         with self._schreiben() as db:
             konto = self._nachrichten_konto(konto_id)
-            ergebnisse = [self._aufnehmen(konto, roh) for roh in rohnachrichten]
+            ergebnisse = [None] * len(rohnachrichten)
+            for stelle in self._aelteste_zuerst(rohnachrichten):
+                ergebnisse[stelle] = self._aufnehmen(konto, rohnachrichten[stelle])
             self._stil_nach_abruf(ergebnisse)  # neue gesendete Mails: Stilprofile neu (Issue #118)
             if marke is not None and marke_text != konto["marke"]:
                 db.execute("UPDATE konten SET marke = ? WHERE id = ?", (marke_text, konto["id"]))
         return {"aufgenommen": sum(e["aufgenommen"] for e in ergebnisse),
                 "doppelt": sum(e["grund"] == "doppelt" for e in ergebnisse), "ergebnisse": ergebnisse}
+
+    @staticmethod
+    def _aelteste_zuerst(rohnachrichten: list) -> list[int]:
+        """Reihenfolge, in der ein Abschnitt aufgenommen wird: älteste Nachricht zuerst (Beeper liefert die neueste zuerst), damit
+        eine eigene Nachricht schon da ist, wenn die Antwort darauf kommt (#704). Ist eine Zeit ungültig, bleibt die gelieferte
+        Reihenfolge; der Fehler kommt dann beim Aufnehmen."""
+        try:
+            zeiten = [regeln.zeitpunkt_lesen(roh.get("zeit")) if isinstance(roh, dict) else None for roh in rohnachrichten]
+        except Fehler:
+            return list(range(len(rohnachrichten)))
+        if None in zeiten:
+            return list(range(len(rohnachrichten)))
+        return sorted(range(len(rohnachrichten)), key=lambda stelle: zeiten[stelle])
 
     def linkedin_kontakte_aufnehmen(self, konto_id: int, kontakte: dict[str, tuple[str, str]]) -> None:
         """Merkt sich Kontakte: Profil -> (Name, Tag). Ein neuer Name ersetzt den alten; wer an der Quelle fehlt, bleibt.
@@ -7484,21 +7499,25 @@ class Speicher:
         „Gesendet“ kommt. Schreibt nichts: Was abgelehnt wird, hinterlässt keine Kennung und keine Unterhaltung."""
         if not self.automatisches_ablehnen:
             return False
+        # Ungültige Angaben lehnt der Eingang nicht ab: Der gewohnte Weg entscheidet und meldet den Fehler wie vor #704.
+        von = self._kennung_nachschlagen(roh["von"]) if roh.get("von") is not None else ("", "", None)
+        weitere = [self._kennung_nachschlagen(angabe, rolle=True) for angabe in _liste(roh.get("an"))]
+        weitere += [self._kennung_nachschlagen(angabe) for angabe in _liste(unterhaltung_roh.get("beteiligte"))]
+        if von is None or None in weitere or unterhaltung_roh.get("art", "direkt") not in regeln.UNTERHALTUNG_ARTEN:
+            return False
         if unterhaltung_roh.get("art") == "an_mich":  # Mail von mir nur an mich: Bericht eines eigenen Skripts oder Notiz, kein Gespräch
             return True
         if richtung == "ausgehend" or unterhaltung_roh.get("art") == "gruppe":
             return False
-        art = wert = ""
-        absender = None
-        if roh.get("von") is not None:
-            gelesen = self._kennung_nachschlagen(roh["von"])
-            if gelesen is None:
-                return False  # ungültiger Absender: Der gewohnte Weg entscheidet und meldet den Fehler wie vor #704
-            art, wert, absender = gelesen
-        if self._vor_ablehnen_geschuetzt(konto, roh, unterhaltung_roh, kennung, verweise, absender):
+        art, wert, absender = von
+        dabei = [z for z in [absender, *(z for _, _, z in weitere)] if z is not None and not z["eigen"] and z["person_id"] is not None]
+        if any(z["stand"] == "bestaetigt" for z in dabei) or self._vor_ablehnen_geschuetzt(konto, unterhaltung_roh, kennung, verweise, absender):
             return False
+        # Ein bekannter Kontakt (auch vom Dienst selbst angelegt, Stand „sicher“) hält eine Nachricht persönlich wie im Bereich
+        # „Persönlich“ (#191); gegen einen angelernten Filter zählt nur ein bestätigter.
         if ((automatisch or unterhaltung_roh.get("art") in ("automatisch", "rundschreiben")
-             or regeln.automatisch_erkannt(konto["kanal"], art, wert, betreff, text)) and not self._verweist_auf_unbekanntes(konto, verweise)):
+             or regeln.automatisch_erkannt(konto["kanal"], art, wert, betreff, text))
+                and not any(z["stand"] == "sicher" for z in dabei) and not self._verweist_auf_unbekanntes(konto, verweise)):
             return True
         if not self._absender_regeln:
             return False
@@ -7509,26 +7528,25 @@ class Speicher:
                 return True
         return False
 
-    def _kennung_nachschlagen(self, angabe):
-        """Liest eine Kennung, ohne sie anzulegen: (art, wert, Zeile oder None); None, wenn die Angabe ungültig ist."""
+    def _kennung_nachschlagen(self, angabe, rolle: bool = False):
+        """Liest eine Kennung wie `_kennung`, ohne sie anzulegen: (art, wert, Zeile oder None); None, wenn die Angabe ungültig ist.
+        `rolle`: ein Empfänger, der zusätzlich seine Rolle nennen darf."""
         try:
-            angabe = _nur(angabe, {"art", "wert", "name", "rolle"})
+            angabe = _nur(angabe, {"art", "wert", "name", "rolle"} if rolle else {"art", "wert", "name"})
+            if angabe.get("rolle", "an") not in regeln.EMPFAENGER_ROLLEN:
+                return None
             art, wert = regeln.kennung_lesen(angabe.get("art"), angabe.get("wert"), self.landesvorwahl)
+            regeln.text_lesen(angabe.get("name"), 200, "eingabe", kuerzen=True)
         except Fehler:
             return None
         return art, wert, self.db.execute("SELECT * FROM kennungen WHERE art = ? AND wert = ?", (art, wert)).fetchone()
 
-    def _vor_ablehnen_geschuetzt(self, konto, roh, unterhaltung_roh, kennung, verweise, absender) -> bool:
-        """Was der Eingang nie als automatisch ablehnt (#704): eigene Absender, bestätigte Kontakte als Absender, unter den
-        Empfängern oder im Chat, als persönlich festgelegte Absender und Unterhaltungen, in denen der Betreiber geschrieben oder
-        „Doch persönlich“ gewählt hat, sowie Gruppen."""
+    def _vor_ablehnen_geschuetzt(self, konto, unterhaltung_roh, kennung, verweise, absender) -> bool:
+        """Was der Eingang nie als automatisch ablehnt (#704), neben bestätigten Kontakten: eigene und als persönlich festgelegte
+        Absender, Gruppen und Unterhaltungen, in denen der Betreiber geschrieben oder „Doch persönlich“ gewählt hat."""
         db = self.db
         if absender is not None and (absender["eigen"] or db.execute("SELECT 1 FROM persoenliche_absender WHERE kennung_id = ?",
                                                                      (absender["id"],)).fetchone()):
-            return True
-        weitere = [self._kennung_nachschlagen(angabe) for angabe in _liste(roh.get("an")) + _liste(unterhaltung_roh.get("beteiligte"))]
-        if any(z is not None and z["person_id"] is not None and z["stand"] == "bestaetigt"
-               for z in [absender, *(gelesen[2] for gelesen in weitere if gelesen is not None)]):
             return True
         if verweise is None:
             quelle = regeln.text_lesen(unterhaltung_roh.get("kennung"), 1000, "eingabe", pflicht=True)

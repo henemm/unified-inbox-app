@@ -1014,8 +1014,8 @@ def mail_einstufen(kopf: dict, absender: str = "", empfaenger_sichtbar: bool = T
 # Automatisches, das der Eingang ablehnt (#704). Einmalcodes: ein eindeutiges Codewort („Bestätigungscode“, „TAN“) mit 4 bis 8
 # Ziffern kurz dahinter, ein schlichtes („Code“, „PIN“) nur mit Anrede direkt davor und 5 bis 8 Ziffern, oder „482913 ist dein
 # Code“ (5 bis 8 Ziffern). Jahreszahlen sind nie ein Code. Menschen schicken sich Türcodes und PINs mit vier Ziffern und schreiben
-# „dein Code in Zeile 1234“; darum zählt im Chat nur ein eindeutiges Codewort mit 5 bis 8 Ziffern und einem Zeichen einer
-# Codenachricht („lautet“, „nicht weitergeben“, „gültig“) oder „482913 ist dein Bestätigungscode“.
+# „dein Code in Zeile 1234“; darum zählt im Chat nur ein eindeutiges Codewort mit 5 bis 8 Ziffern direkt dahinter und einem Zeichen
+# einer Codenachricht („lautet“, „nicht weitergeben“, „gültig“) oder „482913 ist dein Bestätigungscode“, nie in Ich-Form.
 _CODEWORT_STARK = (r"(?:\b(?:TAN|OTP|mTAN|smsTAN)\b|(?i:(?:bestätigungs|verifizierungs|verifikations|sicherheits|anmelde|einmal|login"
                    r"|authentifizierungs)-?(?:code|kennwort|passwort)|\b(?:verification|security|confirmation|login|sign[- ]?in"
                    r"|authentication|one[- ]time)\s+(?:pass)?code|\bone[- ]time\s+password))")
@@ -1035,7 +1035,10 @@ def _code_davor(codewort: str) -> str:
 _EINMALCODE_MAIL = re.compile(
     "|".join([_CODEWORT_STARK + _code_dahinter(4), _CODEWORT_SCHLICHT + _code_dahinter(5),
               _code_davor(r"(?i:[\w-]*(?:code|tan|pin|passwort|password))\b")]))
-_EINMALCODE_CHAT = re.compile(_CODEWORT_STARK + _code_dahinter(5))
+# Im Chat steht die Zahl direkt hinter dem Codewort („Bestätigungscode lautet 482913“, „TAN: 482913“), und wer von sich selbst
+# schreibt („Meiner lautet …“, „Mein Login-Code …“), ist ein Mensch.
+_EINMALCODE_CHAT = re.compile(_CODEWORT_STARK + r"(?:\s+(?:lautet|ist|is))?\s*:?\s*(?<![\d,.])" + _KEIN_JAHR + r"\d{5,8}(?![\d,.]\d)")
+_ICH_FORM = re.compile(r"(?i:\b(?:ich|mein|meine|meiner|meinen|mir|my|mine)\b)|\bI\b")
 _EINMALCODE_CHAT_DAVOR = re.compile(_code_davor(_CODEWORT_STARK))
 _CODE_ZEICHEN = re.compile(r"(?i:\b(?:lautet|nicht\s+weitergeben|niemandem|do\s+not\s+share|don'?t\s+share|never\s+share"
                            r"|gültig|valid|expires?)\b)")
@@ -1046,9 +1049,11 @@ _SICHERHEIT = re.compile(
     r"|\b2FA\b|\b(?:ungewöhnliche|verdächtige)\s+(?:Aktivität|Anmeldung)|Sicherheitswarnung|\bnew\s+(?:sign[- ]?in|login|device)"
     r"|trusted\s+device|security\s+alert|\bpassword\s+(?:reset|changed|change)|reset\s+your\s+password|two[- ]factor"
     r"|\b(?:unusual|suspicious)\s+(?:activity|sign[- ]?in)", re.IGNORECASE)
-_KONTO_WORT = re.compile(r"Konto|Account|Apple[- ]?ID", re.IGNORECASE)  # „Anmeldung“ nicht: „Neue Anmeldung für das Sommerfest“
-# Absender, hinter denen ein Dienst steht: Sammeladressen (info@, hilfe@, noreply@ …) und Adressen eines Kontodienstes.
-_DIENST_LOKALTEIL = re.compile(r"security|sicherheit|account|konto|noreply|no-reply|alert|notification|verify|login|signin|sign-in|auth")
+# „Anmeldung“ nicht („Neue Anmeldung für das Sommerfest“), „Vereinskonto“ und „Kontoauszug“ auch nicht.
+_KONTO_WORT = re.compile(r"\b(?:Benutzer|Kunden|Nutzer)?Kontos?\b|\bAccounts?\b|\bApple[- ]?ID\b", re.IGNORECASE)
+# Teile vor dem @ (getrennt an . _ + -), die nach einem Kontodienst klingen; ganze Teile, damit „krauth“ oder „kontopoulos“ nicht zählen.
+_DIENST_TEILE = frozenset({"security", "sicherheit", "account", "accounts", "konto", "kontoschutz", "verify", "verification", "login",
+                           "signin", "auth", "alert", "alerts", "notification", "notifications", "mfa", "2fa", "otp"})
 # SMS-Absender ohne Nummer: ein Name (höchstens elf Zeichen, wie Mobilfunknetze sie zulassen) oder eine Kurzwahl.
 _SMS_NAME = re.compile(r"(?=.*[A-Za-z])[A-Za-z0-9][A-Za-z0-9 .&-]{0,10}|\d{3,6}")
 _IMESSAGE_CHAT = re.compile(r"chat\d+", re.IGNORECASE)
@@ -1072,18 +1077,20 @@ def automatisch_erkannt(kanal: str, art: str, wert: str, betreff: str | None, te
             return "einmalcode"
         anfang = betreff + "\n" + text[:300]
         return "sicherheit" if _SICHERHEIT.search(anfang) and _KONTO_WORT.search(anfang) else ""
-    if kanal in ("imessage", "whatsapp", "signal") and art == "telefon" and (
+    if kanal in ("imessage", "whatsapp", "signal") and art == "telefon" and not _ICH_FORM.search(text) and (
             (_EINMALCODE_CHAT.search(text) and _CODE_ZEICHEN.search(text)) or _EINMALCODE_CHAT_DAVOR.search(text)):
         return "einmalcode"
     return ""
 
 
 def dienst_absender(art: str, wert: str) -> bool:
-    """Steht hinter dieser Mailadresse ein Dienst? Sammeladressen (`sammeladresse`) und Adressen, deren Teil vor dem @ nach einem
-    Kontodienst klingt (security@, konto@, verify@ …). Adressen bei Freemail-Anbietern nie: dahinter stehen Menschen."""
+    """Steht hinter dieser Mailadresse ein Kontodienst? Adressen ohne Antwortmöglichkeit (`automatischer_absender`) und Adressen,
+    bei denen ein Teil vor dem @ nach einem Kontodienst klingt (security@, konto@, verify@, login.alerts@ …). Sammeladressen wie
+    info@, team@ oder hilfe@ nicht und Freemail-Adressen nie: Dahinter schreiben oft Menschen."""
     if art != "mail" or not wert or wert.rsplit("@", 1)[-1].lower() in FREEMAIL:
         return False
-    return sammeladresse(art, wert) or bool(_DIENST_LOKALTEIL.search(wert.split("@")[0].casefold()))
+    lokal = wert.split("@")[0].casefold()
+    return automatischer_absender(art, wert) or any(teil in _DIENST_TEILE for teil in re.split(r"[._+-]", lokal))
 
 
 # Buchungsseiten bekannter Dienste (#451): Google-Terminbuchung, Calendly, Cal.com, Zcal, SavvyCal, TidyCal, HubSpot,

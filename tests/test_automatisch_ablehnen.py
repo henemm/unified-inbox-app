@@ -16,11 +16,11 @@ pytestmark = pytest.mark.ablehnen
     ("mail", "mail", "konto@kontoschutz.example", "Neues vertrautes Gerät in deinem Konto",
      "Hallo Robin, ein neues Gerät wurde als vertrauenswürdig hinzugefügt.", "sicherheit"),
     ("mail", "mail", "konto@kontoschutz.example", "Security alert", "A new sign-in to your account was detected.", "sicherheit"),
-    ("mail", "mail", "hilfe@kontoschutz.example", "Dein Passwort wurde geändert", "Das Passwort für dein Konto wurde soeben geändert.",
+    ("mail", "mail", "sicherheit@kontoschutz.example", "Dein Passwort wurde geändert", "Das Passwort für dein Konto wurde soeben geändert.",
      "sicherheit"),
     # Einmalcodes
-    ("mail", "mail", "hallo@signdienst.example", "Ihr Bestätigungscode", "482913 ist Ihr Code für die Anmeldung.", "einmalcode"),
-    ("mail", "mail", "hallo@signdienst.example", "Willkommen", "Your verification code is 482913.", "einmalcode"),
+    ("mail", "mail", "konto@signdienst.example", "Ihr Bestätigungscode", "482913 ist Ihr Code für die Anmeldung.", "einmalcode"),
+    ("mail", "mail", "verify@signdienst.example", "Willkommen", "Your verification code is 482913.", "einmalcode"),
     ("imessage", "telefon", "+4915112345678", "", "Dein Bestätigungscode lautet 482913. Nicht weitergeben.", "einmalcode"),
     ("imessage", "telefon", "+4915112345678", "", "G-482913 ist dein Bestätigungscode.", "einmalcode"),
     # SMS-Absender ohne Nummer (Name oder Kurzwahl)
@@ -222,6 +222,16 @@ def test_abruf_lehnt_sicherheitsmeldung_und_liste_ab_und_behaelt_persoenliches(p
     ("mail", "freund@familie-sommer.example", "Handwerker", "Ist der Handwerker vertrauenswürdig? Gefunden über mein Konto bei Hammer."),
     ("mail", "freund@familie-sommer.example", "Zwei-Faktor", "Wie richte ich Zwei-Faktor für mein Konto ein? Gruß Papa"),
     ("mail", "friend@company.example", "password reset", "Hey, can you do a password reset for my account? thx"),
+    # Zweite Gegenprüfung: Nachnamen mit „auth“, „konto“, „alert“ und Sammeladressen, hinter denen Menschen schreiben
+    ("mail", "peter.krauth@firma-falk.example", "Tür", "Hallo Robin, dein Code für die Tür ist 48291. Gruß Peter"),
+    ("mail", "m.gauthier@atelier.example", "Laptop", "Hallo, dein neues Gerät liegt bereit, dein Account ist eingerichtet."),
+    ("mail", "info@hausverwaltung-falk.example", "Schlüsselbox", "Ihr PIN-Code lautet 48291. Viele Grüße, Frau Falk"),
+    ("mail", "team@firma.example", "Laptop", "Hallo, dein neues Gerät (Laptop) ist da, dein Account ist eingerichtet. Gruß Jonas aus der IT"),
+    ("mail", "hilfe@verein-beispiel.example", "Zugang", "Hallo, ich habe dein Passwort zurückgesetzt, das Konto geht wieder. Gruß Ida"),
+    ("mail", "kontakt@praxis-sommer.example", "Termin", "Ihr Code 482913 für das Online-Formular, viele Grüße"),
+    ("mail", "konto@verein-beispiel.example", "Kasse", "Neues Gerät für die Kasse, das Vereinskonto bleibt gleich."),
+    ("whatsapp", "+4915112345678", "", "Kannst du mir den Bestätigungscode schicken? Meiner lautet 54321"),
+    ("whatsapp", "+4915112345678", "", "Mein Login-Code für Netflix lautet 48291, gültig 10 min"),
 ])
 def test_menschen_mit_codes_und_konten_bleiben(kanal, wert, betreff, text):
     art = "mail" if kanal == "mail" else "telefon"
@@ -229,13 +239,36 @@ def test_menschen_mit_codes_und_konten_bleiben(kanal, wert, betreff, text):
 
 
 @pytest.mark.parametrize("kanal, art, wert, betreff, text", [
-    ("mail", "mail", "hallo@signdienst.example", "Willkommen", "Ihr SignDienst-Code: 48291"),
+    ("mail", "mail", "no-reply.konto@signdienst.example", "Willkommen", "Ihr SignDienst-Code: 48291"),
     ("mail", "mail", "account@signdienst.example", "Anmeldung", "Your login code is 4729, it expires in 10 minutes."),
     ("whatsapp", "telefon", "+4915112345678", "", "482913 is your verification code. Do not share it."),
     ("whatsapp", "telefon", "+4915112345678", "", "Ihr Sicherheitscode lautet 52817"),
 ])
 def test_dienste_mit_codes_werden_weiter_erkannt(kanal, art, wert, betreff, text):
     assert regeln.automatisch_erkannt(kanal, art, wert, betreff, text) == "einmalcode"
+
+
+@pytest.mark.parametrize("wert", ["peter.krauth@firma-falk.example", "m.gauthier@atelier.example", "jana.rauth@beispiel.example",
+                                  "kontopoulos@beispiel.example", "kontor@beispiel.example", "author@verlag.example",
+                                  "signinger@beispiel.example", "malerteam@beispiel.example", "info@verein-beispiel.example"])
+def test_menschen_und_sammeladressen_sind_kein_dienst(wert):
+    assert regeln.dienst_absender("mail", wert) is False
+
+
+@pytest.mark.parametrize("wert", ["security@konto.example", "konto@kontoschutz.example", "account-security@dienst.example",
+                                  "no-reply@dienst.example", "verify@dienst.example", "login.alerts@dienst.example"])
+def test_kontodienste_sind_dienst(wert):
+    assert regeln.dienst_absender("mail", wert) is True
+
+
+def test_bekannter_kontakt_im_rundschreiben_schuetzt(post):
+    """Vor #704 blieb ein Rundschreiben mit einem bekannten Kontakt persönlich (#191), auch wenn der Dienst die Person selbst
+    angelegt hat (Stand „sicher“)."""
+    s, konto = post
+    s.rohnachricht_aufnehmen(konto, mail(1, von="ida.sommer@sommer-familie.example", betreff="Hallo", text="Hallo Robin, wie geht's?"))
+    einladung = mail(2, von="ida.sommer@sommer-familie.example", betreff="Einladung Geburtstag", text="Ihr seid alle eingeladen",
+                     art="rundschreiben")
+    assert s.rohnachricht_aufnehmen(konto, einladung)["aufgenommen"] is True
 
 
 def test_antwort_auf_meine_mail_bleibt_auch_wenn_gesendet_spaeter_kommt(post):
@@ -303,3 +336,29 @@ def test_gruppe_bleibt_beim_bisherigen_grund(chat):
     kaputt = chatnachricht(2, "Hallo", faden="g1@g.us", von="")
     del kaputt["unterhaltung"]["art"]
     assert s.rohnachricht_aufnehmen(konto, kaputt)["grund"] == "gruppe_nicht_ausgewaehlt"
+
+
+def test_abschnitt_neueste_zuerst_sieht_die_eigene_frage(chat):
+    """Beeper liefert je Chat die neueste Nachricht zuerst: Die eigene Frage im selben Abschnitt schützt die Antwort trotzdem."""
+    s, konto = chat
+    frage = chatnachricht(1, "Schick mir bitte den Login-Code fürs Portal", richtung="ausgehend")
+    antwort = chatnachricht(2, "Der Login-Code lautet 48291, gültig bis heute Abend")
+    ergebnis = s.abschnitt_aufnehmen(konto, [antwort, frage])
+    assert [e["aufgenommen"] for e in ergebnis["ergebnisse"]] == [True, True]
+    assert [n["text"] for n in s.db.execute("SELECT text FROM nachrichten ORDER BY zeit")] == [frage["text"], antwort["text"]]
+
+
+@pytest.mark.parametrize("aendern", [
+    lambda roh: roh.update(unterhaltung={"titel": "x", "art": "an_mich"}, von={"art": "mail", "wert": "kein-at"}),
+    lambda roh: roh["von"].update(name=123),
+    lambda roh: roh["von"].update(rolle="an"),
+    lambda roh: roh["unterhaltung"].update(art="quatsch"),
+    lambda roh: roh.update(an=[{"art": "mail", "wert": "kein-at"}]),
+])
+def test_ungueltige_angaben_melden_den_fehler_wie_vorher(post, aendern):
+    from inbox.regeln import Fehler
+    s, konto = post
+    roh = mail(1, von="news@laden.example", betreff="Angebote", text="Nur heute", art="rundschreiben")
+    aendern(roh)
+    with pytest.raises(Fehler):
+        s.rohnachricht_aufnehmen(konto, roh)
