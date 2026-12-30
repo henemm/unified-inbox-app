@@ -55,3 +55,61 @@ async def test_tipp_auf_nachricht_zeigt_das_genaue_datum(dienst, monat, browser)
         assert zeit[:4] in await genau.inner_text()  # Jahr, Wochentag und Uhrzeit stehen dort
         await karte.locator(".text").first.click()
         assert await karte.locator(".genau").count() == 0
+
+
+# ---- Gruppe: Erledigt und Später offen, „Stimmt nicht“ hinter ⋯ (#715) ----------------------------------------------
+
+def _gruppe(speicher) -> int:
+    return next(u["id"] for u in speicher.eingang(anzahl=200)["unterhaltungen"] if u["art"] == "gruppe")
+
+
+@pytest.mark.parametrize("browser", BROWSER)
+@pytest.mark.parametrize("groesse", [HANDY, RECHNER])
+async def test_gruppe_mit_stand_hat_erledigt_spaeter_und_stimmt_nicht_hinter_mehr(dienst, monat, browser, groesse):
+    speicher, _ = monat
+    ziel = _gruppe(speicher)
+    bewerten(speicher, ziel, "zur_kenntnis", kurz="Einladung an die ganze Gruppe.")
+    async with seite(dienst, browser, groesse, angemeldet=True, pfad=f"/#/unterhaltung/{ziel}") as s:
+        karte = s.locator("section.bewertung")
+        await karte.wait_for()
+        for art in ("erledigt", "spaeter"):
+            assert await karte.locator(f'button[data-art="{art}"]').is_visible()
+        # Wichtig und Persönlich gelten einem Absender; in einer Gruppe gibt es sie hier nicht.
+        assert await karte.locator('button[data-art="wichtig"], button[data-art="doch_persoenlich"]').count() == 0
+        stimmt = karte.get_by_role("button", name=t("web.bewertung.stimmt_nicht"), include_hidden=True)
+        assert await stimmt.count() == 1 and await stimmt.is_hidden()
+        assert await karte.get_by_role("button", name=t("web.unterhaltung.stimmt_nicht"), exact=True, include_hidden=True).count() == 0
+        await karte.locator("details.mehr > summary").click()
+        assert await stimmt.is_visible()
+        # Erledigt wirkt: die Gruppe ist abgehakt.
+        await karte.locator("details.mehr > summary").click()
+        await karte.locator('button[data-art="erledigt"]').click()
+        await s.locator(".handgriff-hinweis").wait_for()
+    assert speicher.unterhaltung(ziel)["erledigt"] is True
+
+
+@pytest.mark.parametrize("browser", BROWSER)
+async def test_stimmt_nicht_hinter_mehr_nimmt_den_stand_zurueck(dienst, monat, browser):
+    speicher, _ = monat
+    ziel = _gruppe(speicher)
+    bewerten(speicher, ziel, "zur_kenntnis", kurz="Einladung an die ganze Gruppe.")
+    async with seite(dienst, browser, RECHNER, angemeldet=True, pfad=f"/#/unterhaltung/{ziel}") as s:
+        karte = s.locator("section.bewertung")
+        await karte.wait_for()
+        await karte.locator("details.mehr > summary").click()
+        await karte.get_by_role("button", name=t("web.bewertung.stimmt_nicht")).click()
+        await karte.wait_for(state="detached")
+        # Ohne Stand stehen Erledigt und Später wieder über dem Verlauf.
+        await s.locator('.detail .handgriffe button[data-art="erledigt"]').wait_for()
+        assert await s.locator('.detail .handgriffe button[data-art="spaeter"]').is_visible()
+    assert speicher.unterhaltung(ziel)["bewertung"] is None
+
+
+@pytest.mark.parametrize("browser", BROWSER)
+async def test_gruppe_ohne_stand_hat_erledigt_und_spaeter(dienst, monat, browser):
+    speicher, _ = monat
+    ziel = _gruppe(speicher)
+    async with seite(dienst, browser, RECHNER, angemeldet=True, pfad=f"/#/unterhaltung/{ziel}") as s:
+        await s.locator(".detail .nachricht").first.wait_for()
+        for art in ("erledigt", "spaeter"):
+            assert await s.locator(f'.detail .handgriffe button[data-art="{art}"]').is_visible()
