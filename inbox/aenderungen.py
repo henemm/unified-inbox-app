@@ -23,6 +23,11 @@ HUELLE_PFADE = ("inbox/oberflaeche/", "inbox/seiten.py")
 DATEI = "inbox/aenderungen.py"
 
 EINTRAEGE = (
+    {"nr": 58, "datum": "2026-12-30",
+     "de": {"satz": "„Erledigt“ an einer Unterhaltung nimmt ihren Anlass jetzt sofort aus „Heute dran“.",
+            "punkte": ["„Wieder offen“ oder eine neue Nachricht holt ihn zurück; am Vorgang bleibt die Frist stehen."]},
+     "en": {"satz": "“Done” on a conversation now removes its item from “Due today” right away.",
+            "punkte": ["“Reopen” or a new message brings it back; the deadline stays on the case."]}},
     {"nr": 57, "datum": "2026-12-30",
      "de": {"satz": "Auch Gruppen und Mails mit mehreren Beteiligten haben im geöffneten Eintrag jetzt „Erledigt“ und „Später“.",
             "punkte": ["„✦ Stimmt nicht“ liegt hinter ⋯ und sagt, was zurückgenommen wird: der Stand heute von Claude samt „Warum“."]},

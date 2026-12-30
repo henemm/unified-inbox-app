@@ -1183,16 +1183,22 @@ function wartendeListe(filter, fehler) {
 let eingangStand = null;
 
 // Oben in der Inbox (#421): Sicherheitsmeldungen (früher auf Heute) und die Karte „Heute dran“ (#576), bei jedem Laden neu berechnet.
+// `dranNeu` holt nur die Karte neu, etwa nach Erledigt (#714); scheitert das, bleibt die bisherige stehen.
 function eingangOben() {
   const hinweise = hinweisKarten();
   const karte = el('div', {});
   const gezeigt = new Set();
+  const dranZeigen = (dran) => {
+    if (dran.status === 'fulfilled') karte.replaceChildren(...(dran.value.heute_dran.zeilen.length ? [heuteDranKarte(dran.value.heute_dran)] : []));
+  };
   Promise.allSettled([holen('/api/meldungen'), holen('/api/heute-dran')]).then(([meldungen, dran]) => {
     if (!karte.isConnected && !hinweise.wurzel.isConnected) return;
     if (meldungen.status === 'fulfilled') meldungenZeigen(meldungen.value, hinweise, gezeigt);
-    if (dran.status === 'fulfilled' && dran.value.heute_dran.zeilen.length) karte.replaceChildren(heuteDranKarte(dran.value.heute_dran));
+    dranZeigen(dran);
   });
-  return el('div', { class: 'eingang-oben' }, hinweise.wurzel, karte);
+  const wurzel = el('div', { class: 'eingang-oben' }, hinweise.wurzel, karte);
+  wurzel.dranNeu = () => Promise.allSettled([holen('/api/heute-dran')]).then(([dran]) => { if (karte.isConnected) dranZeigen(dran); });
+  return wurzel;
 }
 
 function seiteEingang(vorfilter = '') {
@@ -1241,7 +1247,7 @@ function seiteEingang(vorfilter = '') {
       return null;
     }
   }
-  eingangAuffrischen = neu;
+  eingangAuffrischen = () => { oben?.dranNeu(); return neu(); };  // nach einem Handgriff auch „Heute dran“ (#714)
   frischAn(inhalt, neu);
 
   const auswahl = (name, bezeichnung, optionen) => {
