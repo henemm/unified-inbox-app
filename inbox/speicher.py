@@ -7478,11 +7478,10 @@ class Speicher:
     def _automatisch_abgelehnt(self, konto, roh, unterhaltung_roh, kennung, verweise, richtung, betreff, text, automatisch) -> bool:
         """Lehnt der Eingang diese Nachricht als automatisch ab (#704)? Mails nur an mich (Art `an_mich`) immer, sonst nur eingehende
         Nachrichten außerhalb von Gruppen. Automatisch ist, was die Abrufer so nennen (Art `automatisch` oder `rundschreiben`,
-        Kennzeichen `automatisch`), was die festen Regeln
-        erkennen (`regeln.automatisch_erkannt`) und was ein angelernter Filter trifft (Absender, Domain, Betreff-Muster). Geschützt
-        sind Unterhaltungen, in denen der Betreiber geschrieben oder „Doch persönlich“ gewählt hat, bestätigte Kontakte und als
-        persönlich festgelegte Absender. Schreibt nichts: Was abgelehnt wird, hinterlässt keine Kennung und keine Unterhaltung."""
-        db = self.db
+        Kennzeichen `automatisch`), was die festen Regeln erkennen (`regeln.automatisch_erkannt`) und was ein angelernter Filter
+        trifft (Absender, Domain, Betreff-Muster). Geschützt ist, was `_vor_ablehnen_geschuetzt` nennt. Eine Mail, die auf eine
+        noch unbekannte Mail verweist, lehnen nur angelernte Filter ab: Sie kann die Antwort auf eine eigene Mail sein, die erst mit
+        „Gesendet“ kommt. Schreibt nichts: Was abgelehnt wird, hinterlässt keine Kennung und keine Unterhaltung."""
         if not self.automatisches_ablehnen:
             return False
         if unterhaltung_roh.get("art") == "an_mich":  # Mail von mir nur an mich: Bericht eines eigenen Skripts oder Notiz, kein Gespräch
@@ -7492,12 +7491,45 @@ class Speicher:
         art = wert = ""
         absender = None
         if roh.get("von") is not None:
-            angabe = _nur(roh["von"], {"art", "wert", "name"})
-            art, wert = regeln.kennung_lesen(angabe.get("art"), angabe.get("wert"), self.landesvorwahl)
-            absender = db.execute("SELECT * FROM kennungen WHERE art = ? AND wert = ?", (art, wert)).fetchone()
-        if absender is not None and (absender["eigen"] or (absender["person_id"] is not None and absender["stand"] == "bestaetigt")
-                                     or db.execute("SELECT 1 FROM persoenliche_absender WHERE kennung_id = ?", (absender["id"],)).fetchone()):
+            gelesen = self._kennung_nachschlagen(roh["von"])
+            if gelesen is None:
+                return False  # ungültiger Absender: Der gewohnte Weg entscheidet und meldet den Fehler wie vor #704
+            art, wert, absender = gelesen
+        if self._vor_ablehnen_geschuetzt(konto, roh, unterhaltung_roh, kennung, verweise, absender):
             return False
+        if ((automatisch or unterhaltung_roh.get("art") in ("automatisch", "rundschreiben")
+             or regeln.automatisch_erkannt(konto["kanal"], art, wert, betreff, text)) and not self._verweist_auf_unbekanntes(konto, verweise)):
+            return True
+        if not self._absender_regeln:
+            return False
+        for r in self.db.execute("SELECT art, kennung_id, muster FROM absender_regeln WHERE aufgehoben IS NULL"):
+            if ((r["art"] == "absender" and absender is not None and r["kennung_id"] == absender["id"])
+                    or (r["art"] == "domain" and regeln.muster_passt_domain(art, wert, r["muster"]))
+                    or (r["art"] == "betreff" and regeln.muster_passt_betreff(betreff, r["muster"]))):
+                return True
+        return False
+
+    def _kennung_nachschlagen(self, angabe):
+        """Liest eine Kennung, ohne sie anzulegen: (art, wert, Zeile oder None); None, wenn die Angabe ungültig ist."""
+        try:
+            angabe = _nur(angabe, {"art", "wert", "name", "rolle"})
+            art, wert = regeln.kennung_lesen(angabe.get("art"), angabe.get("wert"), self.landesvorwahl)
+        except Fehler:
+            return None
+        return art, wert, self.db.execute("SELECT * FROM kennungen WHERE art = ? AND wert = ?", (art, wert)).fetchone()
+
+    def _vor_ablehnen_geschuetzt(self, konto, roh, unterhaltung_roh, kennung, verweise, absender) -> bool:
+        """Was der Eingang nie als automatisch ablehnt (#704): eigene Absender, bestätigte Kontakte als Absender, unter den
+        Empfängern oder im Chat, als persönlich festgelegte Absender und Unterhaltungen, in denen der Betreiber geschrieben oder
+        „Doch persönlich“ gewählt hat, sowie Gruppen."""
+        db = self.db
+        if absender is not None and (absender["eigen"] or db.execute("SELECT 1 FROM persoenliche_absender WHERE kennung_id = ?",
+                                                                     (absender["id"],)).fetchone()):
+            return True
+        weitere = [self._kennung_nachschlagen(angabe) for angabe in _liste(roh.get("an")) + _liste(unterhaltung_roh.get("beteiligte"))]
+        if any(z is not None and z["person_id"] is not None and z["stand"] == "bestaetigt"
+               for z in [absender, *(gelesen[2] for gelesen in weitere if gelesen is not None)]):
+            return True
         if verweise is None:
             quelle = regeln.text_lesen(unterhaltung_roh.get("kennung"), 1000, "eingabe", pflicht=True)
             bestehend = db.execute("SELECT id, art FROM unterhaltungen WHERE konto_id = ? AND quelle_kennung = ?", (konto["id"], quelle)).fetchall()
@@ -7507,22 +7539,16 @@ class Speicher:
                                    (konto["id"], json.dumps([kennung, *verweise]))).fetchall()
         for u in bestehend:
             if u["art"] == "gruppe" or db.execute("SELECT 1 FROM nachrichten WHERE unterhaltung_id = ? AND richtung = 'ausgehend'", (u["id"],)).fetchone():
-                return False
+                return True
             if self._handgriffe and db.execute("SELECT 1 FROM handgriffe WHERE unterhaltung_id = ? AND art = 'doch_persoenlich'"
                                                " AND zurueck IS NULL", (u["id"],)).fetchone():
-                return False
-        if automatisch or unterhaltung_roh.get("art") in ("automatisch", "rundschreiben"):
-            return True
-        if regeln.automatisch_erkannt(konto["kanal"], art, wert, betreff, text):
-            return True
-        if not self._absender_regeln:
-            return False
-        for r in db.execute("SELECT art, kennung_id, muster FROM absender_regeln WHERE aufgehoben IS NULL"):
-            if ((r["art"] == "absender" and absender is not None and r["kennung_id"] == absender["id"])
-                    or (r["art"] == "domain" and regeln.muster_passt_domain(art, wert, r["muster"]))
-                    or (r["art"] == "betreff" and regeln.muster_passt_betreff(betreff, r["muster"]))):
                 return True
         return False
+
+    def _verweist_auf_unbekanntes(self, konto, verweise) -> bool:
+        """Verweist die Mail auf mindestens eine Mail, die hier (noch) nicht liegt?"""
+        return any(not self.db.execute("SELECT 1 FROM verweise WHERE konto_id = ? AND kennung = ?", (konto["id"], bezug)).fetchone()
+                   for bezug in verweise or ())
 
     def termin_aufnehmen(self, konto_id: int, roh: dict) -> dict:
         """Nimmt einen Termin aus einem Kalender-Konto auf (nur Ablage; die Verknüpfung mit Nachrichten kommt mit Paket 6).

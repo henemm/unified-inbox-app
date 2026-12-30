@@ -190,3 +190,116 @@ def test_abruf_lehnt_sicherheitsmeldung_und_liste_ab_und_behaelt_persoenliches(p
     ergebnis = s.abschnitt_aufnehmen(konto, [mail_modul.rohnachricht(m, eigene=eigene) for m in mails])
     assert [e["grund"] for e in ergebnis["ergebnisse"]] == ["automatisch", "automatisch", "automatisch", ""]
     assert ergebnis["aufgenommen"] == 1 and anzahl(s, "nachrichten") == anzahl(s, "unterhaltungen") == 1
+
+
+# ---- Gegenprüfung (#704): Menschen, die über Codes, Geräte und Konten schreiben, bleiben -----------------------------
+
+@pytest.mark.parametrize("kanal, wert, betreff, text", [
+    # Chat von einer Nummer: Türcodes, PINs, Zimmernummern, Jahreszahlen
+    ("whatsapp", "+4915112345678", "", "Dein Code für die Haustür ist 4711"),
+    ("signal", "+4915112345678", "", "Deine PIN für die neue Karte ist 1234, hab sie dir notiert"),
+    ("imessage", "+4915112345678", "", "Dein Code in Zeile 1234 hat einen Bug"),
+    ("whatsapp", "+4915112345678", "", "Zimmer 1234 ist dein Zimmer, WLAN-Passwort hängt an der Tür"),
+    ("whatsapp", "+4915112345678", "", "Your code for the gate is 2580, valid until Sunday"),
+    ("whatsapp", "+4915112345678", "", "Die TAN 2024 hab ich nicht mehr, gültig ist die neue Liste"),
+    ("whatsapp", "+4915112345678", "", "Hi, ich bin Ihre Vermieterin. Der Sicherheitscode für das Tor: 0815 2"),
+    ("whatsapp", "+4915112345678", "", "Hallo, Ihr Code für die Schlüsselbox lautet 4711. Viel Spaß in der Wohnung!"),
+    ("whatsapp", "+4915112345678", "", "Der Sicherheitscode für das Tor lautet 4711"),
+    # Mail von Menschen an Firmen- und Vereinsadressen
+    ("mail", "kollege@firma.example", "Re: PR 1234", "Your code in PR 1234 looks good, merging."),
+    ("mail", "kollege@firma.example", "Code-Review", "Hi, dein Code in Zeile 2048 hat einen Fehler."),
+    ("mail", "kollege@firma.example", "Dein Code-Review bis 2026?", "Hallo"),
+    ("mail", "kollege@firma.example", "Seminar", "Ihr Code für das Seminar 2026: siehe Anhang"),
+    ("mail", "kollege@firma.example", "TAN", "Die TAN 2025 für das Formular habe ich dir per SMS geschickt"),
+    ("mail", "papa@familie-sommer.example", "Bank", "Deine PIN 1234 hab ich geändert"),
+    ("mail", "friend@company.example", "Lunch", "Your code 4711 for the door, see you at 12"),
+    ("mail", "kollege@firma.example", "Tor", "Der Sicherheitscode für das Tor ist 4711"),
+    ("mail", "vorstand@verein-beispiel.example", "Neue Anmeldung für das Sommerfest", "Hallo, Lisa hat sich angemeldet."),
+    ("mail", "info@verein-beispiel.example", "Neue Anmeldung für das Sommerfest", "Hallo, Lisa hat sich angemeldet."),
+    ("mail", "kollegin@firma.example", "Hilfe", "Ich habe mein Passwort geändert und kann mich nicht mehr anmelden, kannst du helfen?"),
+    ("mail", "papa@familie-sommer.example", "Neues Handy", "Hab ein neues Gerät, wie kann ich mich bei WhatsApp anmelden?"),
+    ("mail", "it@firma.example", "Laptop", "Hallo, dein neues Gerät ist da. Bitte melde dich mit deinem Account an."),
+    ("mail", "freund@familie-sommer.example", "Handwerker", "Ist der Handwerker vertrauenswürdig? Gefunden über mein Konto bei Hammer."),
+    ("mail", "freund@familie-sommer.example", "Zwei-Faktor", "Wie richte ich Zwei-Faktor für mein Konto ein? Gruß Papa"),
+    ("mail", "friend@company.example", "password reset", "Hey, can you do a password reset for my account? thx"),
+])
+def test_menschen_mit_codes_und_konten_bleiben(kanal, wert, betreff, text):
+    art = "mail" if kanal == "mail" else "telefon"
+    assert regeln.automatisch_erkannt(kanal, art, wert, betreff, text) == ""
+
+
+@pytest.mark.parametrize("kanal, art, wert, betreff, text", [
+    ("mail", "mail", "hallo@signdienst.example", "Willkommen", "Ihr SignDienst-Code: 48291"),
+    ("mail", "mail", "account@signdienst.example", "Anmeldung", "Your login code is 4729, it expires in 10 minutes."),
+    ("whatsapp", "telefon", "+4915112345678", "", "482913 is your verification code. Do not share it."),
+    ("whatsapp", "telefon", "+4915112345678", "", "Ihr Sicherheitscode lautet 52817"),
+])
+def test_dienste_mit_codes_werden_weiter_erkannt(kanal, art, wert, betreff, text):
+    assert regeln.automatisch_erkannt(kanal, art, wert, betreff, text) == "einmalcode"
+
+
+def test_antwort_auf_meine_mail_bleibt_auch_wenn_gesendet_spaeter_kommt(post):
+    """Der Abruf holt den Eingang vor „Gesendet“: Die Antwort über eine Liste kommt an, bevor meine Mail gespeichert ist."""
+    from inbox import mail as mail_modul
+    s, konto = post
+    eigene = ("robin@keller.example",)
+    meine = rfc(1, "Robin Keller <robin@keller.example>", "Helfer gesucht", "Wer hilft am Samstag?", an="verein@listen.example")
+    antwort = rfc(2, "'Ida Sommer' via Verein <verein@listen.example>", "Re: Helfer gesucht", "Ich helfe gern, Robin!",
+                  koepfe="List-Id: <verein.listen.example>\r\nReferences: <r1@beispiel.example>\r\n"
+                         "In-Reply-To: <r1@beispiel.example>\r\n", an="verein@listen.example")
+    zuerst = s.abschnitt_aufnehmen(konto, [mail_modul.rohnachricht(antwort, eigene=eigene)])
+    dann = s.abschnitt_aufnehmen(konto, [mail_modul.rohnachricht(meine, gesendet=True, eigene=eigene)])
+    assert [e["grund"] for e in zuerst["ergebnisse"] + dann["ergebnisse"]] == ["", ""]
+    assert anzahl(s, "nachrichten") == 2 and anzahl(s, "unterhaltungen") == 1
+
+
+def test_bestaetigter_kontakt_in_kopie_schuetzt(post):
+    s, konto = post
+    s.person_anlegen({"name": "Jonas Falk", "kennungen": [{"art": "mail", "wert": "jonas@werkstatt-falk.example"}]})
+    s.rohnachricht_aufnehmen(konto, mail(1, von="team@reisen-beispiel.example", betreff="Ihre Reise", text="Hallo"))
+    s.regel_muster_anlegen({"art": "domain", "wert": "reisen-beispiel.example"})
+    assert s.rohnachricht_aufnehmen(konto, mail(2, von="team@reisen-beispiel.example", betreff="Neu", text="Hallo"))["grund"] == "automatisch"
+    mit_freund = mail(3, von="team@reisen-beispiel.example", betreff="Eure Reise", text="Hallo zusammen",
+                      an=[{"art": "mail", "wert": "robin@keller.example"},
+                          {"art": "mail", "wert": "jonas@werkstatt-falk.example", "rolle": "kopie"}])
+    assert s.rohnachricht_aufnehmen(konto, mit_freund)["aufgenommen"] is True
+
+
+def test_doch_persoenlich_schuetzt_den_faden(post):
+    s, konto = post
+    erste = s.rohnachricht_aufnehmen(konto, mail(1, von="info@laden.example", betreff="Frage", text="Hallo Robin"))
+    s.handgriff("doch_persoenlich", erste["unterhaltung"])
+    zweite = s.rohnachricht_aufnehmen(konto, mail(2, von="info@laden.example", betreff="Re: Frage", text="Angebote",
+                                                  art="rundschreiben", verweise=["<m1@beispiel.example>"]))
+    assert zweite["aufgenommen"] is True
+
+
+@pytest.fixture
+def chat(speicher):
+    return speicher, speicher.konto_anlegen({"kanal": "whatsapp", "kurzname": "wa", "bezeichnung": "WhatsApp"})["id"]
+
+
+def chatnachricht(nr, text, richtung=None, art="direkt", faden="4915112345678@s.whatsapp.net", von="4915112345678@s.whatsapp.net"):
+    roh = {"kennung": f"w{nr}", "unterhaltung": {"kennung": faden, "art": art}, "zeit": f"2026-12-29T10:{nr:02d}:00+01:00", "text": text}
+    if richtung:
+        roh["richtung"] = richtung
+    else:
+        roh["von"] = {"art": "whatsapp", "wert": von}
+    return roh
+
+
+def test_chat_mit_eigener_nachricht_davor_schuetzt(chat):
+    s, konto = chat
+    s.rohnachricht_aufnehmen(konto, chatnachricht(1, "Wie lautet der Code?", richtung="ausgehend"))
+    assert s.rohnachricht_aufnehmen(konto, chatnachricht(2, "Dein Bestätigungscode lautet 482913"))["aufgenommen"] is True
+
+
+def test_gruppe_bleibt_beim_bisherigen_grund(chat):
+    s, konto = chat
+    ergebnis = s.rohnachricht_aufnehmen(konto, chatnachricht(1, "Dein Bestätigungscode lautet 482913", art="gruppe", faden="g1@g.us"))
+    assert ergebnis["grund"] == "gruppe_nicht_ausgewaehlt"
+    # Auch mit ungültigem Absender entscheidet die abgewählte Gruppe, wie vor #704
+    s.gruppe_waehlen(ergebnis["unterhaltung"], False)
+    kaputt = chatnachricht(2, "Hallo", faden="g1@g.us", von="")
+    del kaputt["unterhaltung"]["art"]
+    assert s.rohnachricht_aufnehmen(konto, kaputt)["grund"] == "gruppe_nicht_ausgewaehlt"

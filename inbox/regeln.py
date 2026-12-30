@@ -1011,27 +1011,44 @@ def mail_einstufen(kopf: dict, absender: str = "", empfaenger_sichtbar: bool = T
     return "direkt"
 
 
-# Automatisches, das der Eingang ablehnt (#704). Einmalcodes: ein eindeutiges Codewort mit 4 bis 8 Ziffern kurz dahinter, ein
-# schlichtes („Code“, „PIN“) nur mit Anrede davor, oder „482913 ist dein Code“. Ein Code im Chat braucht zusätzlich ein Zeichen
-# einer Codenachricht (Anrede, „lautet“, „nicht weitergeben“, „gültig“), denn Menschen schicken sich Türcodes.
+# Automatisches, das der Eingang ablehnt (#704). Einmalcodes: ein eindeutiges Codewort („Bestätigungscode“, „TAN“) mit 4 bis 8
+# Ziffern kurz dahinter, ein schlichtes („Code“, „PIN“) nur mit Anrede direkt davor und 5 bis 8 Ziffern, oder „482913 ist dein
+# Code“ (5 bis 8 Ziffern). Jahreszahlen sind nie ein Code. Menschen schicken sich Türcodes und PINs mit vier Ziffern und schreiben
+# „dein Code in Zeile 1234“; darum zählt im Chat nur ein eindeutiges Codewort mit 5 bis 8 Ziffern und einem Zeichen einer
+# Codenachricht („lautet“, „nicht weitergeben“, „gültig“) oder „482913 ist dein Bestätigungscode“.
 _CODEWORT_STARK = (r"(?:\b(?:TAN|OTP|mTAN|smsTAN)\b|(?i:(?:bestätigungs|verifizierungs|verifikations|sicherheits|anmelde|einmal|login"
                    r"|authentifizierungs)-?(?:code|kennwort|passwort)|\b(?:verification|security|confirmation|login|sign[- ]?in"
                    r"|authentication|one[- ]time)\s+(?:pass)?code|\bone[- ]time\s+password))")
-_CODEWORT_SCHLICHT = r"(?:(?i:\b(?:dein|deine|your)\s+)|\bIhre?\s+)(?i:(?:pass)?code|PIN)\b"
-_CODE_DAHINTER = r"[^\d\n]{0,25}?(?<![\d,.])\d{4,8}(?![\d,.]\d)"
-_EINMALCODE = re.compile(
-    r"(?:" + _CODEWORT_STARK + "|" + _CODEWORT_SCHLICHT + ")" + _CODE_DAHINTER
-    + r"|(?<![\w-])(?:[A-Z]{1,3}-)?\d{4,8}\s+(?:ist|is)\s+(?:(?i:dein|deine|your)|Ihre?)\b[^.\n]{0,40}?(?i:code|tan|pin|passwort|password)")
-_CODE_ZEICHEN = re.compile(r"(?i:\b(?:dein|deine|your|lautet|nicht\s+weitergeben|niemandem|do\s+not\s+share|don'?t\s+share|never\s+share"
-                           r"|gültig|valid|expires?)\b)|\bIhre?\b")
-# Sicherheitsmeldungen eines Kontos (nur Mail): ein Ereignis am Konto und ein Wort für das Konto im selben Anfang.
+_CODE_ANREDE = r"(?:(?i:\b(?:dein|deine|your)\s+)|\bIhre?\s+)(?:\w+[\s-]+)?"  # höchstens ein Wort zwischen Anrede und Codewort
+_CODEWORT_SCHLICHT = _CODE_ANREDE + r"(?i:(?:pass)?code|PIN)\b"
+_KEIN_JAHR = r"(?!(?:19|20)\d\d(?!\d))"
+
+
+def _code_dahinter(von: int) -> str:
+    return r"[^\d\n]{0,25}?(?<![\d,.])" + _KEIN_JAHR + r"\d{" + str(von) + r",8}(?![\d,.]\d)"
+
+
+def _code_davor(codewort: str) -> str:
+    return r"(?<![\w-])(?:[A-Z]{1,3}-)?\d{5,8}\s+(?:ist|is)\s+" + _CODE_ANREDE + codewort
+
+
+_EINMALCODE_MAIL = re.compile(
+    "|".join([_CODEWORT_STARK + _code_dahinter(4), _CODEWORT_SCHLICHT + _code_dahinter(5),
+              _code_davor(r"(?i:[\w-]*(?:code|tan|pin|passwort|password))\b")]))
+_EINMALCODE_CHAT = re.compile(_CODEWORT_STARK + _code_dahinter(5))
+_EINMALCODE_CHAT_DAVOR = re.compile(_code_davor(_CODEWORT_STARK))
+_CODE_ZEICHEN = re.compile(r"(?i:\b(?:lautet|nicht\s+weitergeben|niemandem|do\s+not\s+share|don'?t\s+share|never\s+share"
+                           r"|gültig|valid|expires?)\b)")
+# Sicherheitsmeldungen eines Kontos (nur Mail von einem Dienst): ein Ereignis am Konto und ein Wort für das Konto im selben Anfang.
 _SICHERHEIT = re.compile(
-    r"\bneue[snr]?\s+(?:vertraute[snr]?\s+|vertrauenswürdige[snr]?\s+)?Gerät|\bvertraute[snr]?\s+Gerät|vertrauenswürdig|\bneue\s+Anmeldung"
-    r"|Anmeldeversuch|\b(?:Passwort|Kennwort)\s+(?:\w+\s+){0,3}(?:geändert|zurückgesetzt|zurücksetzen)|Zwei-?Faktor|\b2FA\b"
-    r"|\b(?:ungewöhnliche|verdächtige)\s+(?:Aktivität|Anmeldung)|Sicherheitswarnung|\bnew\s+(?:sign[- ]?in|login|device)|trusted\s+device"
-    r"|security\s+alert|\bpassword\s+(?:reset|changed|change)|reset\s+your\s+password|two[- ]factor|\b(?:unusual|suspicious)\s+(?:activity|sign[- ]?in)",
-    re.IGNORECASE)
-_KONTO_WORT = re.compile(r"Konto|Account|Anmeldung|angemeldet|anmelden|sign[- ]?in|signed\s+in|log[- ]?in", re.IGNORECASE)
+    r"\bneue[snr]?\s+(?:vertraute[snr]?\s+|vertrauenswürdige[snr]?\s+)?Gerät|\b(?:vertraute|vertrauenswürdige)[snr]?\s+Gerät"
+    r"|\bneue\s+Anmeldung|Anmeldeversuch|\b(?:Passwort|Kennwort)\s+(?:\w+\s+){0,3}(?:geändert|zurückgesetzt|zurücksetzen)|Zwei-?Faktor"
+    r"|\b2FA\b|\b(?:ungewöhnliche|verdächtige)\s+(?:Aktivität|Anmeldung)|Sicherheitswarnung|\bnew\s+(?:sign[- ]?in|login|device)"
+    r"|trusted\s+device|security\s+alert|\bpassword\s+(?:reset|changed|change)|reset\s+your\s+password|two[- ]factor"
+    r"|\b(?:unusual|suspicious)\s+(?:activity|sign[- ]?in)", re.IGNORECASE)
+_KONTO_WORT = re.compile(r"Konto|Account|Apple[- ]?ID", re.IGNORECASE)  # „Anmeldung“ nicht: „Neue Anmeldung für das Sommerfest“
+# Absender, hinter denen ein Dienst steht: Sammeladressen (info@, hilfe@, noreply@ …) und Adressen eines Kontodienstes.
+_DIENST_LOKALTEIL = re.compile(r"security|sicherheit|account|konto|noreply|no-reply|alert|notification|verify|login|signin|sign-in|auth")
 # SMS-Absender ohne Nummer: ein Name (höchstens elf Zeichen, wie Mobilfunknetze sie zulassen) oder eine Kurzwahl.
 _SMS_NAME = re.compile(r"(?=.*[A-Za-z])[A-Za-z0-9][A-Za-z0-9 .&-]{0,10}|\d{3,6}")
 _IMESSAGE_CHAT = re.compile(r"chat\d+", re.IGNORECASE)
@@ -1041,23 +1058,32 @@ def automatisch_erkannt(kanal: str, art: str, wert: str, betreff: str | None, te
     """Ist das eine automatische Nachricht, die der Eingang ablehnt (#704)? Feste Regeln ohne Modell; leer, wenn nicht.
 
     `sms_ohne_nummer`: SMS von einem Namen oder einer Kurzwahl (nur ein Dienst schreibt so). `einmalcode`: Bestätigungscode,
-    TAN und Ähnliches; bei Mail nur im Betreff und am Anfang des Textes, im Chat nur von einer Nummer und mit einem Zeichen einer
-    Codenachricht. `sicherheit`: Meldung über ein Konto (neues Gerät, neue Anmeldung, Passwort geändert), nur bei Mail. Mails von
-    Adressen bei Freemail-Anbietern sind nie einmalcode oder sicherheit: dahinter stehen Menschen, keine Dienste.
+    TAN und Ähnliches; bei Mail nur von einem Dienst (`dienst_absender`), im Betreff und am Anfang des Textes; im Chat nur von
+    einer Nummer und strenger (siehe oben). `sicherheit`: Meldung eines Dienstes über ein Konto (neues Gerät, neue Anmeldung,
+    Passwort geändert), nur bei Mail. Menschen schreiben auch über Codes, Geräte und Konten; darum zählt bei Mail der Absender.
     `art`, `wert`: die Kennung des Absenders, wie `kennung_lesen` sie schreibt."""
     betreff, text = betreff or "", text or ""
     if kanal == "imessage" and art == "imessage" and _SMS_NAME.fullmatch(wert or "") and not _IMESSAGE_CHAT.fullmatch(wert):
         return "sms_ohne_nummer"
     if kanal == "mail":
-        if art == "mail" and (wert or "").rsplit("@", 1)[-1].lower() in FREEMAIL:
+        if not dienst_absender(art, wert):
             return ""
-        if _EINMALCODE.search(betreff + "\n" + text[:160]):
+        if _EINMALCODE_MAIL.search(betreff + "\n" + text[:160]):
             return "einmalcode"
         anfang = betreff + "\n" + text[:300]
         return "sicherheit" if _SICHERHEIT.search(anfang) and _KONTO_WORT.search(anfang) else ""
-    if kanal in ("imessage", "whatsapp", "signal") and art == "telefon" and _EINMALCODE.search(text) and _CODE_ZEICHEN.search(text):
+    if kanal in ("imessage", "whatsapp", "signal") and art == "telefon" and (
+            (_EINMALCODE_CHAT.search(text) and _CODE_ZEICHEN.search(text)) or _EINMALCODE_CHAT_DAVOR.search(text)):
         return "einmalcode"
     return ""
+
+
+def dienst_absender(art: str, wert: str) -> bool:
+    """Steht hinter dieser Mailadresse ein Dienst? Sammeladressen (`sammeladresse`) und Adressen, deren Teil vor dem @ nach einem
+    Kontodienst klingt (security@, konto@, verify@ …). Adressen bei Freemail-Anbietern nie: dahinter stehen Menschen."""
+    if art != "mail" or not wert or wert.rsplit("@", 1)[-1].lower() in FREEMAIL:
+        return False
+    return sammeladresse(art, wert) or bool(_DIENST_LOKALTEIL.search(wert.split("@")[0].casefold()))
 
 
 # Buchungsseiten bekannter Dienste (#451): Google-Terminbuchung, Calendly, Cal.com, Zcal, SavvyCal, TidyCal, HubSpot,
