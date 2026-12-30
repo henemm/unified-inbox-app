@@ -5,6 +5,7 @@ import pytest
 from inbox import eingang, konnektor
 from test_firma_hinweis import fertig, verlauf
 from test_firmen_zusammenlegen import A, B, abbild, fehler, paar, rollen, welt  # noqa: F401 – Fixture
+from test_personen import mail, person_von
 
 FRAGE = "Die gibt es doppelt, siehe #/personen/firmen/2"
 
@@ -122,3 +123,42 @@ def test_ueber_den_konnektor_ohne_ein_wort_ueber_gesperrte_personen(paar):
 def test_der_auftrag_erklaert_das_zusammenlegen():
     a = eingang.ANWEISUNG_FIRMA_HINWEIS
     assert "zusammenlegen" in a and "#/personen/firmen/" in a and "firma_lesen" in a
+
+
+def test_nie_mit_einer_fremden_firma_unter_neu_vergebener_nummer(paar):
+    s, _, a, _, _ = paar
+    doppelt = s.firma_anlegen({"name": "Doppelt", "adressen": ["doppelt.example"]})
+    h = s.firma_hinweis_geben(a, FRAGE)["id"]
+    s.firma_hinweis_vorschlagen(h, "zusammenlegen", firma=doppelt["firma"]["id"])
+    fertig(s, h)
+    s.firma_zuruecknehmen(doppelt["aenderung"])
+    fremd = s.firma_anlegen({"name": "Ganz Andere AG", "adressen": ["anders.example"]})["firma"]["id"]
+    assert fremd == doppelt["firma"]["id"]  # SQLite vergibt die Nummer neu
+    with fehler("hinweis_geaendert"):
+        s.hinweis_uebernehmen(h)
+    assert s.firma(fremd)["name"] == "Ganz Andere AG" and s.firma(a)["adressen"] == [A]
+
+
+def test_uebernommen_wird_nur_was_auf_der_karte_steht(vorschlag):
+    s, a, b, _, h = vorschlag
+    aenderung = s.firma_umbenennen(b, "Suedwind")["aenderung"]
+    with fehler("hinweis_geaendert"):
+        s.hinweis_uebernehmen(h)
+    s.firma_zuruecknehmen(aenderung)
+    s.hinweis_uebernehmen(h)
+    assert s.firma(b)["id"] == a
+
+
+def test_neue_post_haelt_rueckgaengig_auch_mit_neuer_adresse_nicht_auf(paar):
+    s, konto, a, b, _ = paar
+    h = s.firma_hinweis_geben(a, FRAGE)["id"]
+    s.firma_hinweis_vorschlagen(h, "zusammenlegen", firma=b)
+    s.firma_hinweis_vorschlagen(h, "adresse", adresse="nordwind-neu.example")
+    fertig(s, h)
+    vorher = ohne_hinweise(s)
+    s.hinweis_uebernehmen(h)
+    mail(s, konto, "nora@" + B, "Hallo, ich bin neu", name="Nora Neu")
+    s.firma_fragen_suchen()
+    assert person_von(s, "nora@" + B)["id"] in rollen(s, a)
+    s.hinweis_rueckgaengig(h)
+    assert ohne_hinweise(s) == vorher

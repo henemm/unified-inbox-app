@@ -2790,11 +2790,12 @@ class Speicher:
                     neu["rolle"] = regeln.text_lesen(angaben.get("rolle", ""), 120, "eingabe")
                     neu["text"] += f" · {neu['rolle']}" if neu["rolle"] else ""
             elif art == "zusammenlegen":
-                andere = self.firma(angaben["firma"])
-                neu["firma"], neu["text"] = andere["id"], " · ".join([andere["name"], *andere["adressen"]])
+                neu.update(self._firma_andere(self._firma_zeile(angaben["firma"])["id"]))
             alt = json.loads(z["vorschlag"])
             gleich = [i for i, v in enumerate(alt) if v["art"] == art and all(v.get(k) == neu.get(k) for k in ("adresse", "person", "firma"))]
             liste = [*alt[:gleich[0]], neu, *alt[gleich[0] + 1:]] if gleich else [*alt, neu]  # ersetzt an seinem Platz, die Reihenfolge bleibt
+            if any(v["art"] == "zusammenlegen" for v in liste):  # Adressen zuerst: Nach ihnen hielte neue Post „Rückgängig“ auf (#741)
+                liste.sort(key=lambda v: v["art"] != "adresse")
             db.execute("SAVEPOINT probe")
             try:
                 for v in liste:
@@ -2804,6 +2805,14 @@ class Speicher:
                 db.execute("RELEASE probe")
             db.execute("UPDATE person_hinweise SET vorschlag = ? WHERE id = ?", (json.dumps(liste, ensure_ascii=False), hinweis_id))
         return {"hinweis": hinweis_id, "art": art, "text": neu["text"]}
+
+    def _firma_andere(self, firma: int) -> dict | None:
+        """Die andere Firma eines Vorschlags „Zusammenlegen mit“ (#741), wie die Karte sie nennt; None, wenn es sie nicht mehr eigenständig gibt."""
+        z = self.db.execute("SELECT id, erstellt FROM firmen WHERE id = ? AND aufgegangen_in IS NULL", (firma,)).fetchone()
+        if z is None:
+            return None
+        f = self.firma(z["id"])
+        return {"firma": f["id"], "erstellt": z["erstellt"], "text": " · ".join([f["name"], *f["adressen"]])}
 
     def _firma_hinweis_anwenden(self, firma: int, v: dict) -> dict:
         """Führt eine Handlung eines Vorschlags an der Firma aus, über dieselben Methoden wie die Firmenseite (#680)."""
@@ -2817,8 +2826,8 @@ class Speicher:
                 raise Fehler("firma_adresse_vergeben")
             return self.firma_adressen_setzen(firma, [*adressen, v["adresse"]], wer="ich")
         if v["art"] == "zusammenlegen":
-            if not self.db.execute("SELECT 1 FROM firmen WHERE id = ? AND aufgegangen_in IS NULL", (v["firma"],)).fetchone():
-                raise Fehler("hinweis_geaendert")  # die andere gibt es so nicht mehr: weg oder inzwischen selbst aufgegangen
+            if self._firma_andere(v["firma"]) != {k: v[k] for k in ("firma", "erstellt", "text")}:
+                raise Fehler("hinweis_geaendert")  # nicht mehr die, die auf der Karte steht: weg, aufgegangen, geändert oder Nummer neu vergeben
             return self.firmen_zusammenlegen(firma, v["firma"], wer="ich")
         person = self._person_zeile(v["person"], True)["id"]
         if v["art"] == "person":
