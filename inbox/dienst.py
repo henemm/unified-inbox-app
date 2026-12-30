@@ -947,12 +947,12 @@ def _punkt_nummer(anfrage: web.Request) -> int:
 
 
 async def person_hinweis(anfrage: web.Request) -> web.Response:
-    """Ein Hinweis des Betreibers an Claude zu einer Person (#353) oder zu einer Firma (#680); nur hier, nie über den Konnektor."""
+    """Ein Hinweis des Betreibers an Claude zu einer Person (#353), einer Firma (#680) oder einer Unterhaltung (#682); nur hier, nie über den Konnektor."""
     daten = await _koerper(anfrage, {"text"})
     if "text" not in daten:
         raise Fehler("eingabe")
     s = anfrage.app[SPEICHER]
-    geben = s.firma_hinweis_geben if anfrage.path.startswith("/api/firmen/") else s.hinweis_geben
+    geben = {"firmen": s.firma_hinweis_geben, "unterhaltungen": s.unterhaltung_hinweis_geben}.get(anfrage.path.split("/")[2], s.hinweis_geben)
     hinweis = geben(_nummer(anfrage), daten["text"])
     try:
         eingangslauf.anstossen(anfrage.app[EINSTELLUNGEN])  # Claude legt gleich los, nicht erst im nächsten Durchgang (#678)
@@ -1663,7 +1663,7 @@ def app_bauen(einstellungen: Einstellungen, speicher: Speicher | None = None, ve
                           ("/api/firmen/{id}/bezug", _firma_handlung("bezug", "firma_bezug_aendern")),
                           ("/api/firmen/{id}/adressen", _firma_handlung("adressen", "firma_adressen_setzen")),
                           ("/api/firmen/{id}/personen", _firma_handlung("person", "firma_person_zuordnen", "rolle")),
-                          ("/api/firmen/{id}/hinweis", person_hinweis),
+                          ("/api/firmen/{id}/hinweis", person_hinweis), ("/api/unterhaltungen/{id}/hinweis", person_hinweis),
                           ("/api/firmen/{id}/personen/loesen", firma_person_loesen), ("/api/firmen/{id}/personen/rolle", firma_rolle),
                           ("/api/firmen/aenderungen/{id}/zuruecknehmen", firma_zuruecknehmen),
                           ("/api/firmen/fragen/{id}/ja", firma_frage_ja), ("/api/firmen/fragen/{id}/nein", firma_frage_nein),

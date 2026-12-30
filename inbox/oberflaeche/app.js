@@ -2108,6 +2108,19 @@ function seiteUnterhaltung(nummer, anNachricht = '') {
           } });
         karten.prepend(bewertung.karte);
       }
+      // Claude-Verlauf (#682): unter „Stand heute“, ohne Bewertung ganz oben; nach Übernehmen oder Rückgängig zeigt die Leiste den neuen Stand.
+      const hinweisBasis = `/api/unterhaltungen/${nummer}`;
+      const hinweisVerlauf = () => holen(hinweisBasis).then((a) => a.unterhaltung.claude_verlauf);
+      let hinweis = null;
+      const hinweisLaden = () => hinweisVerlauf().then((v) => {
+        const frisch = claudeHinweis(hinweisBasis, v || [], hinweisVerlauf, hinweisLaden);
+        hinweis.replaceWith(frisch);
+        hinweis = frisch;
+        return auffrischen();
+      }).catch(() => { fehler.fehler(t('web.fehler')); });
+      hinweis = claudeHinweis(hinweisBasis, unt.claude_verlauf || [], hinweisVerlauf, hinweisLaden);
+      if (bewertung) bewertung.karte.after(hinweis);
+      else karten.prepend(hinweis);
       karten.append(...zusagenAbschnitt((unt.eintraege ?? []).filter((x) => x.art === 'zusage'), fehler,
         (b) => (b.unterhaltung === unt.id || teile?.has(b.unterhaltung) ? (springen(b.id), true) : false)));
       const frage = await dieselbePersonFrage(unt);
@@ -3665,7 +3678,7 @@ function claudeHinweis(basis, verlauf, nachladen, laden) {
     return el('div', { class: 'cv-karte', 'data-entscheidung': v.entscheidung || 'offen' }, claudeKopf(v.antwort_am),
       el('p', { text: v.antwort || t('web.claude_hinweis.nicht') }),
       ...v.vorschlag.map((x) => el('div', { class: 'cv-vorschlag', 'data-art': x.art }, el('small', { text: t('web.claude_hinweis.stelle.' + x.art) }),
-        el('p', { text: x.art === 'bezug' ? t('web.firmen.bezug.' + x.text) : x.text }))),
+        ...(x.text ? [el('p', { text: x.art === 'bezug' ? t('web.firmen.bezug.' + x.text) : x.art === 'spaeter' ? wannText(x.text) : x.text })] : []))),
       ...(v.vorschlag.length ? [el('div', { class: 'cv-knoepfe' }, ...entschieden)] : []));
   }
 

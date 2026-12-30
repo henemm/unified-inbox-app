@@ -1,0 +1,4 @@
+bump: minor
+
+### Claude-Verlauf auf der Seite einer Unterhaltung (Teil 5 von #673)
+- #682: In einer Unterhaltung steht unter „Stand heute“ (ohne Bewertung ganz oben) dieselbe Zeile „Hinweis an Claude …“ wie an Person und Firma. Claude antwortet kurz, fragt bei Unklarem nach und schlägt nur vor, was mit der Unterhaltung geschieht: erledigt, später bis zu einem Zeitpunkt, „Ich warte auf Antwort“, Absender wichtig, persönlich oder nicht persönlich. Der Dienst prüft jede Handlung wie beim Ausführen; nichts gilt vor „Übernehmen“, das dieselben Wege wie die Knöpfe der Seite nimmt. „Rückgängig“ stellt den Stand davor vollständig her (auch ein früheres Später) und geht nicht mehr, wenn der Betreiber inzwischen selbst etwas davon zurückgenommen hat. An einer Unterhaltung, die Claude nicht sieht, gibt es weder Lauf noch Übernehmen.
