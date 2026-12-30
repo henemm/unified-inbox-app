@@ -1,6 +1,7 @@
 """Automatischen Bestand entfernen (#718): Was vor #704 aufgenommen wurde und der Eingang heute ablehnt, geht; im Zweifel bleibt es.
 Alle Daten sind erfunden."""
 import sqlite3
+import tempfile
 from contextlib import closing
 
 import pytest
@@ -50,6 +51,18 @@ def grund(s, u) -> str:
     return next(iter(ergebnis["gehalten"]))
 
 
+def sichern(s, ziel):
+    with closing(sqlite3.connect(ziel)) as z:
+        s.db.backup(z)
+
+
+def entfernen(s) -> dict:
+    """Entfernt mit einer frischen Sicherung, wie im Betrieb."""
+    with tempfile.TemporaryDirectory() as ordner:
+        sichern(s, ordner + "/sicherung.sqlite")
+        return bestand.entfernen(s, ordner + "/sicherung.sqlite")
+
+
 RUND = dict(von="news@laden.example", betreff="Angebote der Woche", text="Nur heute 20 Prozent", art="rundschreiben")
 AUTO = dict(von="noreply@bahnhof.example", betreff="Ihre Buchung", text="Danke für die Buchung.", art="automatisch", automatisch=True)
 
@@ -63,11 +76,11 @@ def test_was_der_eingang_ablehnt_geht_und_kommt_nicht_wieder(post, roh, regel):
     s, konto = post
     weg = frueher(s, konto, mail(1, **roh))
     bleibt = letzte(s, konto)
-    ergebnis = bestand.entfernen(s)
+    ergebnis = entfernen(s)
     assert ergebnis["entfernen"] == [(weg, regel)] and ergebnis["nachrichten"] == 1
     assert nummern(s) == {bleibt} and anzahl(s, "nachrichten") == 1
     assert s.rohnachricht_aufnehmen(konto, mail(1, **roh))["grund"] == "automatisch"  # der nächste Abruf holt es nicht zurück
-    assert bestand.entfernen(s)["entfernen"] == [] and s.db.execute("PRAGMA foreign_key_check").fetchall() == []
+    assert entfernen(s)["entfernen"] == [] and s.db.execute("PRAGMA foreign_key_check").fetchall() == []
 
 
 def test_sms_ohne_nummer_geht_und_die_nachricht_eines_menschen_bleibt(speicher):
@@ -79,7 +92,7 @@ def test_sms_ohne_nummer_geht_und_die_nachricht_eines_menschen_bleibt(speicher):
     weg = frueher(s, konto, sms(1, "imessage", "SignDienst", "Ihre SignDienst TAN: 123456"))
     frueher(s, konto, sms(2, "imessage", "SignDienst", "Ihr Paket kommt heute"))
     bleibt = frueher(s, konto, sms(3, "telefon", "+4915112345678", "Bin gleich da"))
-    assert bestand.entfernen(s)["entfernen"] == [(weg, "sms_ohne_nummer")] and nummern(s) == {bleibt}
+    assert entfernen(s)["entfernen"] == [(weg, "sms_ohne_nummer")] and nummern(s) == {bleibt}
 
 
 def test_pruefen_aendert_nichts(post):
@@ -98,7 +111,7 @@ def test_filter_trifft_den_bestand_und_ueberlebt_das_entfernen(post):
     letzte(s, konto)
     griff = s.handgriff("nicht_persoenlich", weg)
     s.regel_anlegen(griff["id"], {"art": "mail", "wert": verein["von"]})
-    assert bestand.entfernen(s)["entfernen"] == [(weg, "filter")]
+    assert entfernen(s)["entfernen"] == [(weg, "filter")]
     assert s.rohnachricht_aufnehmen(konto, mail(2, **verein))["grund"] == "automatisch"
 
 
@@ -183,14 +196,14 @@ def test_gemischter_faden_bleibt_ganz(post):
                                   verweise=["<m1@beispiel.example>"])) == u
     letzte(s, konto)
     assert grund(s, u) == "nicht_jede_nachricht"
-    bestand.entfernen(s)
+    entfernen(s)
     assert anzahl(s, "nachrichten") == 3
 
 
 def test_hoechste_nummer_bleibt_damit_nummern_nicht_neu_vergeben_werden(post):
     s, konto = post
     weg, hoechste = frueher(s, konto, mail(1, **RUND)), frueher(s, konto, mail(2, **AUTO))
-    assert bestand.entfernen(s)["gehalten"] == {"hoechste_nummer": 1} and nummern(s) == {hoechste} and weg != hoechste
+    assert entfernen(s)["gehalten"] == {"hoechste_nummer": 1} and nummern(s) == {hoechste} and weg != hoechste
 
 
 VORGANG = "INSERT INTO vorgaenge (id, name, wer, erstellt) VALUES (1, 'Reise', 'claude', '2026-12-29')"
@@ -240,7 +253,7 @@ def test_punkt_des_betreibers_am_vorgang_bleibt_sichtbar(post):
     s.punkt_schreiben(v, "offen", "Ticket prüfen", [n])
     reihe, fassung = s.db.execute("SELECT reihe, fassung FROM vorgang_punkte").fetchone()
     s.punkt_aendern(v, reihe, "Ida braucht auch ein Ticket", fassung)
-    bestand.entfernen(s)
+    entfernen(s)
     assert [p["text"] for p in s._punkte_seite(v)] == ["Ida braucht auch ein Ticket"]
 
 
@@ -275,7 +288,7 @@ def test_bewertung_ohne_verbliebenen_beleg_geht_mit_eine_andere_bleibt(post):
         s.db.execute("INSERT INTO bewertungen (id, unterhaltung_id, kurzfassung, einschaetzung, wichtig, grund, bis_nachricht, wer, am)"
                      " VALUES (?, ?, 'x', 'zur_kenntnis', 0, 'x', ?, 'claude', '')", (nummer, u, n))
     s.db.execute("INSERT INTO bewertung_belege (bewertung_id, nachricht_id) VALUES (1, ?)", (n,))
-    bestand.entfernen(s)
+    entfernen(s)
     assert [z[0] for z in s.db.execute("SELECT id FROM bewertungen")] == [2]
 
 
@@ -298,11 +311,6 @@ def datei(tmp_path):
     s.schliessen()
 
 
-def sichern(s, ziel):
-    with closing(sqlite3.connect(ziel)) as z:
-        s.db.backup(z)
-
-
 INHALT = ("unterhaltungen", "nachrichten", "empfaenger", "anhaenge", "beteiligte", "verweise", "signaturen", "erledigt", "bewertungen",
           "bewertung_belege", "bewertung_unterhaltungen", "handgriffe", "extrakte", "kennungen", "personen")
 
@@ -316,13 +324,13 @@ def test_zurueckholen_stellt_den_vorigen_stand_her_und_laesst_neues_stehen(datei
     vorher = inhalt(s)
     assert vorher["bewertungen"] and vorher["anhaenge"] and vorher["erledigt"]
     sichern(s, sicherung)
-    assert {u for u, _ in bestand.entfernen(s)["entfernen"]} == {weg, zweite}
+    assert {u for u, _ in entfernen(s)["entfernen"]} == {weg, zweite}
     assert not s.suche("Angebote")["treffer"] and anzahl(s, "bewertungen") == anzahl(s, "erledigt") == anzahl(s, "anhaenge") == 0
     assert bestand.zurueckholen(s, sicherung) == {"unterhaltungen": 2, "nachrichten": 2}
     assert inhalt(s) == vorher and s.suche("Angebote")["treffer"]
     assert bestand.zurueckholen(s, sicherung) == {"unterhaltungen": 0, "nachrichten": 0}
     # noch einmal, mit Neuem dazwischen und nur eine der beiden
-    bestand.entfernen(s)
+    entfernen(s)
     neu = frueher(s, konto, mail(58, von=IDA, betreff="Fest", text="Kommst du?"))
     assert bestand.zurueckholen(s, sicherung, [zweite]) == {"unterhaltungen": 1, "nachrichten": 1}
     assert nummern(s) == {zweite, bleibt, neu} and s.db.execute("PRAGMA foreign_key_check").fetchall() == []
@@ -331,7 +339,7 @@ def test_zurueckholen_stellt_den_vorigen_stand_her_und_laesst_neues_stehen(datei
 def test_zurueckholen_neben_wieder_eingetroffenem_und_vergebenen_nummern(datei):
     s, konto, weg, zweite, bleibt, sicherung = datei
     sichern(s, sicherung)
-    bestand.entfernen(s)
+    entfernen(s)
     s.db.execute("DELETE FROM unterhaltungen WHERE id = ?", (bleibt,))  # alle Nummern frei: Neues bekommt die alten
     neu = frueher(s, konto, mail(58, von=IDA, betreff="Fest", text="Kommst du?"))
     assert neu == weg
@@ -344,7 +352,7 @@ def test_zurueckholen_neben_wieder_eingetroffenem_und_vergebenen_nummern(datei):
 def test_zurueckholen_mit_falscher_datei_aendert_nichts(datei, tmp_path):
     s, _, weg, _, _, sicherung = datei
     sichern(s, sicherung)
-    bestand.entfernen(s)
+    entfernen(s)
     vorher = inhalt(s)
     (tmp_path / "text.txt").write_text("keine Datenbank, nur Text")
     sichern(s, str(tmp_path / "nachher.sqlite"))  # eine Sicherung, in der schon alles fehlt
@@ -359,14 +367,79 @@ def test_zurueckholen_mit_falscher_datei_aendert_nichts(datei, tmp_path):
 def test_nach_zwei_laeufen_holt_jede_sicherung_das_ihre(datei, tmp_path):
     s, konto, weg, zweite, bleibt, erste_sicherung = datei
     sichern(s, erste_sicherung)
-    bestand.entfernen(s)
+    entfernen(s)
     dritte = frueher(s, konto, mail(57, **{**RUND, "von": "post@markt.example"}))
     frueher(s, konto, mail(58, von=IDA, betreff="Fest", text="Kommst du?"))
     zweite_sicherung = str(tmp_path / "zweite.sqlite")
     sichern(s, zweite_sicherung)
-    assert dict(bestand.entfernen(s)["entfernen"]) == {dritte: "rundschreiben"}
+    assert dict(entfernen(s)["entfernen"]) == {dritte: "rundschreiben"}
     assert bestand.zurueckholen(s, erste_sicherung)["unterhaltungen"] == 2 and dritte not in nummern(s)
     assert bestand.zurueckholen(s, zweite_sicherung)["unterhaltungen"] == 1 and {weg, zweite, dritte} <= nummern(s)
+
+
+def test_aeltere_sicherung_holt_nicht_was_ein_spaeterer_lauf_mit_mehr_nachrichten_entfernte(datei, tmp_path):
+    s, konto, weg, zweite, _, erste_sicherung = datei
+    faden = frueher(s, konto, mail(3, von=IDA, betreff="Fest", text="Kommst du?"))
+    frueher(s, konto, mail(4, von="jonas@werkstatt-falk.example", betreff="Rechnung", text="Hallo Robin, anbei."))
+    sichern(s, erste_sicherung)
+    assert {u for u, _ in entfernen(s)["entfernen"]} == {weg, zweite}
+    assert frueher(s, konto, mail(5, von=IDA, betreff="Re: Fest", text="Und?", verweise=["<m3@beispiel.example>"])) == faden
+    frueher(s, konto, mail(6, von="jonas@werkstatt-falk.example", betreff="Nachtrag", text="Hallo Robin, noch etwas."))
+    s.handgriff("nicht_persoenlich", faden)
+    zweite_sicherung = str(tmp_path / "zweite.sqlite")
+    sichern(s, zweite_sicherung)
+    ergebnis = entfernen(s)
+    assert dict(ergebnis["entfernen"]) == {faden: "filter"} and ergebnis["nachrichten"] == 2
+    with pytest.raises(Fehler):
+        bestand.zurueckholen(s, erste_sicherung, [faden])  # dort fehlt die zweite Nachricht
+    assert bestand.zurueckholen(s, erste_sicherung)["unterhaltungen"] == 2 and faden not in nummern(s)
+    assert bestand.zurueckholen(s, zweite_sicherung) == {"unterhaltungen": 1, "nachrichten": 2}
+
+
+@pytest.mark.parametrize("nummer_neu_vergeben", [False, True])
+def test_vergessene_person_haelt_das_zurueckholen_nicht_auf(datei, nummer_neu_vergeben):
+    s, konto, weg, zweite, _, sicherung = datei
+    meldung = frueher(s, konto, mail(3))  # Sicherheitsmeldung: Der Dienst legt dazu selbst einen Kontakt an
+    letzter = frueher(s, konto, mail(58, von="jonas@werkstatt-falk.example", betreff="Rechnung", text="Hallo Robin, anbei."))
+    n, person = s.db.execute("SELECT n.id, k.person_id FROM nachrichten n JOIN kennungen k ON k.id = n.absender_id"
+                             " WHERE n.unterhaltung_id = ?", (meldung,)).fetchone()
+    s.extrakt_setzen(n, "Neue Anmeldung", person)
+    sichern(s, sicherung)
+    assert meldung in dict(entfernen(s)["entfernen"]) and letzter in nummern(s)
+    s.person_vergessen(person)
+    if nummer_neu_vergeben:
+        s.db.execute("INSERT INTO personen (id, name, erstellt, geaendert) VALUES (?, 'Jemand anderes', '2027-01-05', '2027-01-05')", (person,))
+    assert bestand.zurueckholen(s, sicherung)["unterhaltungen"] == 3
+    assert [tuple(z) for z in s.db.execute("SELECT text, person_id FROM extrakte")] == [("Neue Anmeldung", None)]
+
+
+def test_ohne_gueltige_sicherung_dieses_standes_geht_nichts(datei, tmp_path):
+    s, konto, *_, sicherung = datei
+    sichern(s, sicherung)
+    (tmp_path / "text.txt").write_text("keine Datenbank, nur Text")
+    sichern(s, str(tmp_path / "luecke.sqlite"))
+    with closing(sqlite3.connect(tmp_path / "luecke.sqlite")) as z, z:
+        z.execute("DELETE FROM anhaenge")
+    (tmp_path / "verweis.sqlite").symlink_to(tmp_path / "inbox.sqlite")
+    vorher = inhalt(s)
+    for falsch in ("fehlt.sqlite", "text.txt", "luecke.sqlite", "inbox.sqlite", "verweis.sqlite"):
+        with pytest.raises(Fehler, match="bestand_sicherung"):
+            bestand.entfernen(s, str(tmp_path / falsch))
+    assert inhalt(s) == vorher
+    s.handgriff("wichtig", datei[4])  # seither geändert: Die Sicherung ist nicht mehr der jetzige Stand
+    with pytest.raises(Fehler, match="bestand_sicherung"):
+        bestand.entfernen(s, sicherung)
+    assert len(entfernen(s)["entfernen"]) == 2
+
+
+def test_wem_ich_im_original_geantwortet_habe_dessen_uebriges_bleibt(post):
+    s, konto = post
+    beantwortet, weitere = frueher(s, konto, mail(1, **AUTO)), frueher(s, konto, mail(2, **{**AUTO, "betreff": "Ihre Fahrkarte"}))
+    letzte(s, konto)
+    assert set(dict(bestand.pruefen(s)["entfernen"])) == {beantwortet, weitere}
+    s.db.execute("INSERT INTO handgriffe (zeit, art, unterhaltung_id) VALUES ('', 'original_antworten', ?)", (beantwortet,))
+    ergebnis = bestand.pruefen(s)
+    assert ergebnis["entfernen"] == [] and ergebnis["gehalten"] == {"vom_betreiber": 2}
 
 
 def test_scheitert_etwas_bleibt_alles(datei, monkeypatch):
@@ -381,17 +454,17 @@ def test_scheitert_etwas_bleibt_alles(datei, monkeypatch):
         return echt(nummer)
     monkeypatch.setattr(s, "_nachrichten_loeschen", bricht)
     with pytest.raises(RuntimeError):
-        bestand.entfernen(s)
+        entfernen(s)
     assert len(rufe) == 2 and inhalt(s) == vorher
 
 
 def test_befehl_nennt_nur_zahlen(datei):
     s, *_, sicherung = datei
     sichern(s, sicherung)
-    pruefen, entfernen = bestand.kommando(s, ["pruefen"]), bestand.kommando(s, ["entfernen"])
+    pruefen, entfernen = bestand.kommando(s, ["pruefen"]), bestand.kommando(s, ["entfernen", sicherung])
     assert "Zu entfernen: 2 (" in pruefen and "rundschreiben 1" in pruefen and "2 mit 2 Nachrichten entfernt" in entfernen
     assert "laden.example" not in pruefen + entfernen and "Angebote" not in pruefen + entfernen
     assert bestand.kommando(s, ["zurueckholen", sicherung]).startswith("2 Unterhaltungen mit 2 Nachrichten")
-    for falsch in ([], ["zurueckholen"], ["zurueckholen", sicherung, "x"], ["entfernen", "alles"]):
+    for falsch in ([], ["zurueckholen"], ["zurueckholen", sicherung, "x"], ["entfernen"]):
         with pytest.raises(SystemExit):
             bestand.kommando(s, falsch)

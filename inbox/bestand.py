@@ -26,7 +26,11 @@ _BETREIBER = (
     "SELECT 1 FROM wartend WHERE unterhaltung_id = :u AND wer = 'ich'",
     "SELECT 1 FROM person_hinweise WHERE unterhaltung_id = :u",
     "SELECT 1 FROM einordnungen WHERE unterhaltung_id = :u AND wer = 'ich'",
+    # „Im Original antworten“ gilt dem Absender, nicht nur dieser einen Unterhaltung: Die Antwort selbst liegt womöglich nicht hier.
     "SELECT 1 FROM handgriffe WHERE unterhaltung_id = :u AND art = 'original_antworten' AND zurueck IS NULL",
+    "SELECT 1 FROM handgriffe h JOIN nachrichten a ON a.unterhaltung_id = h.unterhaltung_id JOIN kennungen k ON k.id = a.absender_id"
+    " JOIN nachrichten n ON n.absender_id = a.absender_id"
+    " WHERE h.art = 'original_antworten' AND h.zurueck IS NULL AND k.eigen = 0 AND n.unterhaltung_id = :u",
     "SELECT 1 FROM ausgang WHERE unterhaltung = :u",
     "SELECT 1 FROM entwuerfe WHERE unterhaltung_id = :u AND (herkunft = 'betreiber' OR geaendert = 1)",
     "SELECT 1 FROM vorgang_herausnahmen WHERE unterhaltung_id = :u AND zurueck_am = ''",
@@ -157,10 +161,39 @@ def pruefen(speicher: Speicher) -> dict:
     return ergebnis
 
 
-def entfernen(speicher: Speicher) -> dict:
-    """Entfernt, was `pruefen` nennt, in einer Änderung: alles oder nichts. Abhängiges geht nach den Regeln für gelöschte Belege
+def _oeffnen(sicherung: str) -> sqlite3.Connection:
+    """Eine Sicherung, nur zum Lesen."""
+    alt = sqlite3.connect(Path(sicherung).resolve().as_uri() + "?mode=ro&immutable=1", uri=True)
+    alt.row_factory = sqlite3.Row
+    return alt
+
+
+def _sicherung_pruefen(speicher: Speicher, sicherung: str) -> None:
+    """Ist die Datei eine eigene, unversehrte Sicherung genau dieses Standes? Sonst `Fehler("bestand_sicherung")`."""
+    def zeilen(db: sqlite3.Connection) -> dict:
+        namen = [z[0] for z in db.execute("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name")]
+        return {name: db.execute(f'SELECT COUNT(*) FROM "{name}"').fetchone()[0] for name in namen}
+
+    def merkmal(db: sqlite3.Connection) -> tuple:  # zählt bei jeder Änderung weiter
+        return db.execute("SELECT nummer FROM stand WHERE id = 1").fetchone()[0], db.execute("SELECT MAX(id) FROM verlauf").fetchone()[0]
+
+    db = speicher.db
+    try:
+        eigene = db.execute("PRAGMA database_list").fetchone()[2]
+        if eigene and Path(eigene).samefile(sicherung):
+            raise Fehler("bestand_sicherung")
+        with closing(_oeffnen(sicherung)) as alt:
+            if [z[0] for z in alt.execute("PRAGMA integrity_check")] != ["ok"] or merkmal(alt) != merkmal(db) or zeilen(alt) != zeilen(db):
+                raise Fehler("bestand_sicherung")
+    except (sqlite3.Error, OSError, TypeError):
+        raise Fehler("bestand_sicherung") from None
+
+
+def entfernen(speicher: Speicher, sicherung: str) -> dict:
+    """Entfernt, was `pruefen` nennt, in einer Änderung: alles oder nichts, und nur mit einer geprüften Sicherung dieses Standes. Abhängiges geht nach den Regeln für gelöschte Belege
     (`Speicher._nachrichten_loeschen`). An den Quellen ändert sich nichts. Antwort wie `pruefen`, dazu `nachrichten`."""
     with speicher._schreiben() as db:
+        _sicherung_pruefen(speicher, sicherung)
         ergebnis = pruefen(speicher)
         ergebnis["nachrichten"] = 0
         weg = json.dumps([nummer for nummer, _ in ergebnis["entfernen"]])
@@ -189,6 +222,17 @@ def _uebernehmen(speicher: Speicher, zeile: sqlite3.Row, tabelle: str, **anders)
     return lauf.lastrowid if lauf.rowcount else None
 
 
+def _noch_da(speicher: Speicher, alt: sqlite3.Connection, extrakt: sqlite3.Row) -> dict:
+    """Person und Vorgang eines Auszugs, soweit es sie noch gibt. Eine Nummer kann seither neu vergeben sein, darum zählt auch der
+    Zeitpunkt des Anlegens."""
+    def bleibt(tabelle: str, nummer: int | None) -> int | None:
+        sql = f"SELECT erstellt FROM {tabelle} WHERE id = ?"
+        hier, dort = speicher.db.execute(sql, (nummer,)).fetchone(), alt.execute(sql, (nummer,)).fetchone()
+        return nummer if hier and dort and hier[0] == dort[0] else None
+
+    return {"person_id": bleibt("personen", extrakt["person_id"]), "vorgang_id": bleibt("vorgaenge", extrakt["vorgang_id"])}
+
+
 def _unterhaltung_zurueck(speicher: Speicher, alt: sqlite3.Connection, nummer: int) -> int:
     """Holt eine Unterhaltung aus der Sicherung: Nachrichten mit Empfängern und Anhängen, Beteiligte, Verweise, Erledigt, die Bewertung
     samt Belegen und die Handgriffe des Betreibers. Antwort: Zahl der zurückgeholten Nachrichten."""
@@ -207,7 +251,7 @@ def _unterhaltung_zurueck(speicher: Speicher, alt: sqlite3.Connection, nummer: i
         neu[n["id"]] = nachricht
         for tabelle in ("empfaenger", "signaturen", "anhaenge", "extrakte"):
             for z in zeilen(tabelle, "nachricht_id", n["id"]):
-                _uebernehmen(speicher, z, tabelle, nachricht_id=nachricht)
+                _uebernehmen(speicher, z, tabelle, nachricht_id=nachricht, **(_noch_da(speicher, alt, z) if tabelle == "extrakte" else {}))
     for tabelle in ("beteiligte", "verweise"):
         for z in zeilen(tabelle, "unterhaltung_id", nummer):
             _uebernehmen(speicher, z, tabelle, unterhaltung_id=ziel)
@@ -233,18 +277,17 @@ def zurueckholen(speicher: Speicher, sicherung: str, nur: list[int] | None = Non
     das seither Dazugekommene anzufassen. Alles oder nichts, ein zweiter Lauf ändert nichts. Nicht zurück kommen Claudes
     Einordnungen und Verknüpfungen mit Terminen, Überblick und Vorschlägen; sie stehen in der Sicherung. Antwort: {unterhaltungen, nachrichten}."""
     try:
-        alt = sqlite3.connect(Path(sicherung).resolve().as_uri() + "?mode=ro&immutable=1", uri=True)
-        alt.row_factory = sqlite3.Row
-        with closing(alt), speicher._schreiben() as db:
-            fehlt = [z[0] for z in db.execute(
-                "SELECT gegenstand_id FROM verlauf WHERE gegenstand = 'unterhaltung' AND art IN (?1, ?2) GROUP BY gegenstand_id"
-                " HAVING MAX(CASE art WHEN ?1 THEN id END) > coalesce(MAX(CASE art WHEN ?2 THEN id END), 0)", (ENTFERNT, ZURUECK))]
+        with closing(_oeffnen(sicherung)) as alt, speicher._schreiben() as db:
+            fehlt = {z[0]: z[1] for z in db.execute(  # Nummer -> Zahl der Nachrichten beim letzten Entfernen
+                "SELECT v.gegenstand_id, json_extract(v.angaben, '$.nachrichten') FROM verlauf v WHERE v.art = ?1 AND v.id = (SELECT MAX(id)"
+                " FROM verlauf WHERE gegenstand = 'unterhaltung' AND gegenstand_id = v.gegenstand_id AND art IN (?1, ?2))", (ENTFERNT, ZURUECK))}
             if nur is not None and not set(nur) <= set(fehlt):
                 raise Fehler("unbekannt")
-            # Nach einem zweiten `entfernen` steht nicht jede Nummer in jeder Sicherung; kennt sie gar keine, ist es die falsche.
-            da = {z[0] for z in alt.execute("SELECT id FROM unterhaltungen")}
-            holen = [nummer for nummer in fehlt if nummer in da] if nur is None else list(dict.fromkeys(nur))
-            if fehlt and not holen:
+            # Nach einem zweiten `entfernen` gehört nicht jede Nummer zu jeder Sicherung: Eine ältere kennt sie gar nicht oder mit
+            # weniger Nachrichten, dann bliebe der Rest weg. Kennt sie keine so, wie sie ging, ist es die falsche.
+            da = dict(alt.execute("SELECT unterhaltung_id, COUNT(*) FROM nachrichten GROUP BY unterhaltung_id").fetchall())
+            holen = [nummer for nummer in (fehlt if nur is None else dict.fromkeys(nur)) if da.get(nummer) == fehlt[nummer]]
+            if (fehlt and not holen) or (nur is not None and len(holen) < len(set(nur))):
                 raise Fehler("eingabe")
             geholt = [_unterhaltung_zurueck(speicher, alt, nummer) for nummer in holen]
     except (sqlite3.DatabaseError, IndexError):  # keine Datenbank, eine andere oder eine, in der die Unterhaltung fehlt
@@ -253,12 +296,12 @@ def zurueckholen(speicher: Speicher, sicherung: str, nur: list[int] | None = Non
 
 
 def kommando(speicher: Speicher, angaben: list[str]) -> str:
-    """`bestand pruefen | entfernen | zurueckholen <Sicherung> [Nummer …]`; die Ausgabe nennt nur Zahlen."""
+    """`bestand pruefen | entfernen <Sicherung> | zurueckholen <Sicherung> [Nummer …]`; die Ausgabe nennt nur Zahlen."""
     def zahlen(topf: Counter) -> str:
         return ", ".join(f"{name} {zahl}" for name, zahl in topf.most_common()) or "0"
 
-    if angaben in (["pruefen"], ["entfernen"]):
-        x = pruefen(speicher) if angaben == ["pruefen"] else entfernen(speicher)
+    if angaben == ["pruefen"] or (len(angaben) == 2 and angaben[0] == "entfernen"):
+        x = pruefen(speicher) if angaben == ["pruefen"] else entfernen(speicher, angaben[1])
         return texte.text(texte.VORGABE, "betrieb.bestand_" + angaben[0], gesamt=x["gesamt"], entfernen=len(x["entfernen"]),
                           nachrichten=x.get("nachrichten", 0), regeln=zahlen(x["regeln"]), gehalten=zahlen(x["gehalten"]),
                           kontakt_regeln=zahlen(x["mit_kontakt"]["regeln"]), kontakt_gehalten=zahlen(x["mit_kontakt"]["gehalten"]))
