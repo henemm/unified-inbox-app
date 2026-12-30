@@ -110,9 +110,9 @@ class Einstellungen:
     eigene_domaenen: tuple[str, ...] = ()
     # INBOX_BUCHUNGSTITEL: kommagetrennte Titelanfänge der Buchungslinks; solche Termine gelten in Meets immer als extern (#166).
     buchungstitel: tuple[str, ...] = ()
-    # „Vom Gründerabend am 17. Nov.?“ an der Person (#700), alle kommagetrennt und klein: INBOX_VERANSTALTUNG_WOERTER Wörter im Titel
-    # einer Veranstaltung (leer: aus), INBOX_VERANSTALTUNG_AUSSCHLUSS Wörter, die einen Termin ausschließen, INBOX_VERANSTALTUNG_KALENDER
-    # Kurznamen der Kalender, die zählen (leer: alle).
+    # „Vom Gründerabend am 17. Nov.?“ an der Person (#700), alle kommagetrennt und klein: INBOX_VERANSTALTUNG_KALENDER Kurznamen
+    # der Kalender, die zählen (leer: aus), INBOX_VERANSTALTUNG_AUSSCHLUSS Wörter, die einen Termin ausschließen, INBOX_VERANSTALTUNG_WOERTER
+    # nur bei Bedarf: Wörter, von denen eines im Titel stehen muss (leer: jeder Titel).
     veranstaltung_woerter: tuple[str, ...] = ()
     veranstaltung_ausschluss: tuple[str, ...] = ()
     veranstaltung_kalender: tuple[str, ...] = ()

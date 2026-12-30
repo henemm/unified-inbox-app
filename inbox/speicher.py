@@ -1736,27 +1736,27 @@ class Speicher:
                                            "claude_verlauf": self._hinweis_verlauf(nummer)})}
 
     def _veranstaltung(self, person_id: int, woher: dict, linkedin: list[dict]) -> dict | None:
-        """„Vom Gründerabend am 17. Nov.?“ (#700): Steht noch nicht da, woher ich sie kenne, und kam ihre LinkedIn-Anfrage am Tag einer
-        Veranstaltung oder danach, die Verbindung höchstens drei Tage danach, und kamen in diesen Tagen auffällig viele Verbindungen,
+        """„Vom Gründerabend am 17. Nov.?“ (#700): Steht noch nicht da, woher ich sie kenne, und kam ihre LinkedIn-Anfrage am Tag eines
+        Termins aus den gewählten Kalendern (ohne gewählte Kalender: aus) oder danach, die Verbindung höchstens drei Tage danach, und kamen in diesen Tagen auffällig viele Verbindungen,
         dann die jüngste solche Veranstaltung: {termin, titel, tag, abstand (Tage von der Veranstaltung bis zur Anfrage)}, sonst None."""
-        if not self.veranstaltung_woerter or woher["text"]:
+        if not self.veranstaltung_kalender or woher["text"]:
             return None
         tage = sorted((k["anfrage"]["am"], k["verbunden_am"]) for k in linkedin
                       if k["stand"] == "bestaetigt" and k.get("anfrage", {}).get("am") and k["verbunden_am"])
         if not tage:
             return None
         anfrage, verbunden = date.fromisoformat(tage[0][0][:10]), date.fromisoformat(tage[0][1][:10])
-        kalender = " AND k.kurzname IN (SELECT value FROM json_each(?))" if self.veranstaltung_kalender else ""
         zeilen = self.db.execute(
             "SELECT t.id, t.titel, t.beginn, t.ganztags FROM termine t JOIN konten k ON k.id = t.konto_id WHERE k.kanal = 'kalender'"
-            " AND t.folge = '' AND t.abgesagt = 0 AND t.beginn >= ? AND t.beginn < ?" + kalender
+            " AND t.folge = '' AND t.abgesagt = 0 AND t.beginn >= ? AND t.beginn < ? AND k.kurzname IN (SELECT value FROM json_each(?))"
             + " AND NOT EXISTS (SELECT 1 FROM veranstaltung_abgelehnt a WHERE a.person_id = ? AND a.termin_id = t.id)",
             (str(verbunden - timedelta(days=VERANSTALTUNG_TAGE + 1)), str(anfrage + timedelta(days=2)),
-             *([json.dumps(self.veranstaltung_kalender)] if self.veranstaltung_kalender else []), person_id)).fetchall()
+             json.dumps(self.veranstaltung_kalender), person_id)).fetchall()
         treffer = []
         for t in zeilen:
             titel = t["titel"].lower()
-            if not any(w in titel for w in self.veranstaltung_woerter) or any(w in titel for w in self.veranstaltung_ausschluss):
+            woerter = self.veranstaltung_woerter
+            if (woerter and not any(w in titel for w in woerter)) or any(w in titel for w in self.veranstaltung_ausschluss):
                 continue
             tag = (date.fromisoformat(t["beginn"][:10]) if t["ganztags"]
                    else datetime.fromisoformat(t["beginn"].replace("Z", "+00:00")).astimezone(self.zeitzone).date())
