@@ -310,7 +310,7 @@ class Mitteilungen:
 
     def _braucht_zeit(self, nummern: list) -> bool:
         try:
-            return self.speicher.kurz_moeglich() and mitteilungstext.wartet_auf_kurzfassung(self.speicher, nummern)
+            return bool(self.speicher.push_abos(None)) and self.speicher.kurz_moeglich() and mitteilungstext.wartet_auf_kurzfassung(self.speicher, nummern)
         except Exception as fehler:  # noqa: BLE001 – nur die Art des Fehlers, nie Inhalt
             _LOG.error("Mitteilung ohne Zusammenfassung: %s", type(fehler).__name__)
             return False

@@ -75,7 +75,7 @@ def abarbeiten(einst, speicher, *, ausfuehren=None) -> None:
     abgelegt: Dann geht die Mitteilung gleich mit dem Textanfang hinaus."""
     if einst.daten != ":memory:":
         anstossdatei(einst).unlink(missing_ok=True)
-    while offen := speicher.kurz_offen():
+    while offen := speicher.kurz_offen()[:3]:  # in Dreiergruppen: „Nicht für Claude“ gilt bis kurz vor dem Aufruf
         eingaben = [_eingabe(speicher, nummer) for nummer in offen]
         with ThreadPoolExecutor(max_workers=3) as pool:
             ergebnisse = pool.map(lambda e: _fassen(einst, e, ausfuehren or _ausfuehren) if e else "", eingaben)

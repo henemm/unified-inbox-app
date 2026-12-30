@@ -196,3 +196,29 @@ def test_die_marke_ist_vor_dem_lauf_weg():
     assert "ExecStartPre=-/bin/rm -f <ORDNER>/daten/kurz.anstoss" in dienst
     assert all("StartLimitIntervalSec=0" not in (betrieb / f"inbox-kurz.{a}").read_text(encoding="utf-8")
                for a in ("path", "service"))
+
+
+async def test_ohne_angemeldetes_geraet_wird_claude_nicht_gefragt(lage, sender, uhr):
+    speicher, nummern, mt, _, anstoesse = lage
+    speicher.db.execute("DELETE FROM push_abos")
+    await mt.pruefen()
+    nachricht(speicher, nummern, uhr, text=LANG)
+    await mt.pruefen()
+    assert not anstoesse and speicher.kurz_offen() == []
+
+
+async def test_waehrend_des_laufs_ausgenommenes_geht_nicht_mehr_an_claude(lage, sender, uhr):
+    speicher, nummern, mt, *_ = lage
+    await mt.pruefen()
+    for _ in range(7):
+        nachricht(speicher, nummern, uhr, text=LANG)
+    await mt.pruefen()
+    gesehen, ablegen = [], speicher.kurz_ablegen
+
+    def ausnehmen(nummer, text):
+        ablegen(nummer, text)
+        speicher.db.execute("UPDATE konten SET nicht_fuer_claude = 1")
+
+    speicher.kurz_ablegen = ausnehmen
+    kurz.abarbeiten(Einst(), speicher, ausfuehren=claude(gesehen=gesehen))
+    assert len(gesehen) == 3 and speicher.kurz_offen() == []
