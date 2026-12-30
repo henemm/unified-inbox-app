@@ -13,7 +13,7 @@ def test_ein_rundschreiben_laesst_sich_abhaken_und_steht_dann_unter_erledigt(mon
     r = _ids(speicher.bereiche(anzahl=200)["rundschreiben"])[0]
     h = speicher.handgriff("erledigt", r)
     b = speicher.bereiche(anzahl=200)
-    assert r in _ids(b["erledigt"]) and r not in _ids(b["rundschreiben"]) and r not in _ids(b["ordnung"]["sammel"])
+    assert r in _ids(b["erledigt"]) and r not in _ids(b["rundschreiben"])
     assert r not in _ids(b["ordnung"]["neueste"])
     speicher.handgriff_zuruecknehmen(h["id"])  # Zurückholen
     b = speicher.bereiche(anzahl=200)

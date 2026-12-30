@@ -8,7 +8,7 @@ const SPEICHER = ['unterhaltungen', 'nachrichten', 'einordnungen', 'personen', '
 const TAGE = 30;
 const TAG = 86400000;
 const ABSCHNITT = 50; // wie ABSCHNITT_VORGABE des Dienstes
-export const FORMAT = 5; // wie `vorrat.FORMAT` des Dienstes: erst ab dieser Form liegen Personen und Termine vollständig vor
+export const FORMAT = 6; // wie `vorrat.FORMAT` des Dienstes: erst ab dieser Form liegen Personen und Termine vollständig vor
 
 const fertig = (r) => new Promise((ok, nein) => { r.onsuccess = () => ok(r.result); r.onerror = () => nein(r.error); });
 const zeitVor = (tage) => new Date(Date.now() - tage * TAG).toISOString().replace(/\.\d+Z$/, 'Z');
@@ -121,41 +121,37 @@ function eingangFiltern(liste, q) {
 const FEHLERWORT = /(?<![\p{L}\p{N}_])(fehlgeschlagen|fehler|nicht\s+erreichbar|failed|failure|error|down)(?![\p{L}\p{N}_])/iu;
 
 // Wie `Speicher._ordnung` des Dienstes (#293): der Eingang nach Dringlichkeit; maßgeblich ist die Bewertung der Unterhaltung,
-// für Rundschreiben nach Listen-Kennzeichen und ohne Bewertung der Bereich nach festen Regeln.
-const ORDNUNG_BEWERTUNG = { wartet_auf_dich: 'braucht_dich', antwort_auf_dich: 'antworten', zur_kenntnis: 'zur_kenntnis', rundschreiben: 'sammel',
-  meldung: 'sammel', meldung_braucht_dich: 'meldung' };
-const ORDNUNG_REGELN = { wartet: 'braucht_dich', persoenlich_neu: 'uebrige', braucht_dich: 'meldung', nichts_zu_tun: 'sammel' };
+// für Rundschreiben nach Listen-Kennzeichen und ohne Bewertung der Bereich nach festen Regeln. null: automatisch, steht nicht
+// in der Inbox (#716).
+const ORDNUNG_BEWERTUNG = { wartet_auf_dich: 'braucht_dich', antwort_auf_dich: 'antworten', zur_kenntnis: 'zur_kenntnis', rundschreiben: null,
+  meldung: null, meldung_braucht_dich: null };
+const ORDNUNG_REGELN = { wartet: 'braucht_dich', persoenlich_neu: 'uebrige', braucht_dich: null, nichts_zu_tun: null };
 
 function ordnungBilden(teile, anzahl) {
-  const gruppen = { meldung: [], braucht_dich: [], antworten: [], zur_kenntnis: [], sammel: [], uebrige: [] };
+  const gruppen = { braucht_dich: [], antworten: [], zur_kenntnis: [], uebrige: [] };
   for (const name of ['wartet', 'persoenlich_neu', 'braucht_dich', 'nichts_zu_tun', 'rundschreiben']) {
     for (const u of teile[name]) {
-      let ziel = name === 'rundschreiben' ? 'sammel' : u.bewertung ? ORDNUNG_BEWERTUNG[u.bewertung.einschaetzung] : ORDNUNG_REGELN[name];
-      // Was der Betreiber persönlich gemacht hat (festgelegter Absender), überstimmt Claude nicht.
-      let werbung = false;
-      if (u.bewertung && ziel === 'sammel' && (name === 'wartet' || name === 'persoenlich_neu')) {
-        if (u.persoenlich === 'absender') ziel = ORDNUNG_REGELN[name];
-        else if (u.bewertung.einschaetzung === 'rundschreiben' && u.art === 'direkt') werbung = true;  // #448: Werbung steht in der Sammelzeile, mit Marke
+      let ziel = name === 'rundschreiben' ? null : u.bewertung ? ORDNUNG_BEWERTUNG[u.bewertung.einschaetzung] : ORDNUNG_REGELN[name];
+      if (ziel === null) {
+        if (!u.inbox_bleibt) continue;  // wie `Speicher._inbox_bleibt`, vom Dienst je Zeile gerechnet
+        ziel = ORDNUNG_REGELN[name] || 'uebrige';
       }
-      gruppen[ziel].push([u, name, werbung]);
+      gruppen[ziel].push([u, name]);
     }
   }
   const ergebnis = {};
   const nachZeit = ([a], [b]) => (a.letzte_zeit === b.letzte_zeit ? b.id - a.id : a.letzte_zeit < b.letzte_zeit ? 1 : -1);
-  const alle = Object.entries(gruppen).filter(([ziel]) => ziel !== 'sammel').flatMap(([ziel, es]) => es.map(([u, name, wb]) => [u, name, ziel, wb])).sort(nachZeit);
-  ergebnis.neueste = { zahl: alle.length, unterhaltungen: alle.slice(0, anzahl).map(([u, name, ziel, wb]) => ({ ...u, wartet_auf_dich: name === 'wartet',
-    einordnung: wb || u.bewertung?.einschaetzung === 'rundschreiben' ? 'sammel_claude' : u.bewertung?.einschaetzung?.startsWith('meldung') ? 'meldung' : ziel, wichtig_claude: !!u.bewertung?.wichtig })) };
+  const alle = Object.entries(gruppen).flatMap(([ziel, es]) => es.map(([u, name]) => [u, name, ziel])).sort(nachZeit);
+  ergebnis.neueste = { zahl: alle.length, unterhaltungen: alle.slice(0, anzahl).map(([u, name, ziel]) => ({ ...u, wartet_auf_dich: name === 'wartet',
+    einordnung: ziel, wichtig_claude: !!u.bewertung?.wichtig })) };
   for (const [ziel, eintraege] of Object.entries(gruppen)) {
     eintraege.sort(([a], [b]) => (a.letzte_zeit === b.letzte_zeit ? b.id - a.id : a.letzte_zeit < b.letzte_zeit ? 1 : -1));
     eintraege.sort(([a], [b]) => !(a.wichtig || a.bewertung?.wichtig) - !(b.wichtig || b.bewertung?.wichtig));
-    const sichtbar = eintraege.slice(0, anzahl);
-    ergebnis[ziel] = { zahl: eintraege.length, unterhaltungen: sichtbar.map(([u, name, wb]) => ({ ...u, wartet_auf_dich: name === 'wartet', ...(wb ? { werbung_claude: true } : {}) })) };
-    if (ziel === 'zur_kenntnis' || ziel === 'sammel') {
-      ergebnis[ziel].beispiele = eintraege.filter(([u]) => u.bewertung).map(([u]) => u.bewertung.kurzfassung).slice(0, 2);
-      ergebnis[ziel].unbewertet = eintraege.filter(([u]) => !u.bewertung).length;
-    }
-    if (ziel === 'sammel') ergebnis[ziel].wichtig = eintraege.filter(([u]) => u.bewertung?.wichtig).length;
+    ergebnis[ziel] = { zahl: eintraege.length, unterhaltungen: eintraege.slice(0, anzahl).map(([u, name]) => ({ ...u, wartet_auf_dich: name === 'wartet' })) };
   }
+  const zurKenntnis = gruppen.zur_kenntnis;
+  ergebnis.zur_kenntnis.beispiele = zurKenntnis.filter(([u]) => u.bewertung).map(([u]) => u.bewertung.kurzfassung).slice(0, 2);
+  ergebnis.zur_kenntnis.unbewertet = zurKenntnis.filter(([u]) => !u.bewertung).length;
   return ergebnis;
 }
 

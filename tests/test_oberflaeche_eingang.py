@@ -75,35 +75,27 @@ def meldung_mit_fehler(speicher, titel="Sicherung Heimserver fehlgeschlagen") ->
 
 
 @pytest.mark.parametrize("browser", BROWSER)
-async def test_bereiche_untereinander(dienst, monat, browser):  # #191 AC-4
+async def test_bereiche_untereinander(dienst, monat, browser):  # #191 AC-4; #716
     speicher, _ = monat
-    fehler = meldung_mit_fehler(speicher)
+    meldung_mit_fehler(speicher)
     b = speicher.bereiche(anzahl=20)
     assert b["wartet"]["zahl"] and b["persoenlich_neu"]["zahl"] and b["meldungen"]["zahl"] and b["rundschreiben"]["zahl"]
+    automatisch = verweise(b["fehler"] + b["meldungen"]["nichts_zu_tun"] + b["rundschreiben"]["unterhaltungen"])
+    geschuetzt = verweise({"id": n} for n in speicher._inbox_geschuetzt())
     anfragen = []
     async with seite(dienst, browser, angemeldet=True, pfad="/#/eingang") as s:
         s.on("request", lambda r: anfragen.append(r.url))
         await s.reload()
         await eingang(s)
-        # Ganz oben die Fehlerzeile, dann die Bereiche in fester Reihenfolge, ohne Reiter.
-        erstes = s.locator(".bereiche > *").first
-        assert await erstes.get_attribute("class") == "alarm"
-        assert await erstes.inner_text() == texte.text("de", "web.eingang.fehler_meldung", betreff="Sicherung Heimserver fehlgeschlagen")
-        assert await erstes.get_attribute("href") == f"#/unterhaltung/{fehler['id']}"
         ueberschriften = [await h.inner_text() for h in await s.locator(".bereiche > h2.abschnitt > span:first-child").all()]
-        # Entwurf A (#293): ohne Bewertung von Claude folgen die Gruppen den festen Regeln.
-        assert ueberschriften == [t("web.eingang.gruppe_braucht_dich"), t("web.eingang.gruppe_uebrige"), t("web.eingang.gesammelt")]  # Sammelzeile ganz am Ende (#448)
+        assert ueberschriften == [t("web.eingang.gruppe_braucht_dich"), t("web.eingang.gruppe_uebrige")]
         assert await bereich_hrefs(s, 0) == verweise(b["wartet"]["unterhaltungen"])
         assert await bereich_hrefs(s, 1) == verweise(b["persoenlich_neu"]["unterhaltungen"])
         assert await s.locator(".filter button.chip").count() == 0  # „Persönlich“ und „Wartet auf dich“ entfallen
-        # Meldungen und Rundschreiben zusammen als eine Sammelzeile mit Zahl und ersten Absendern (ohne Bewertung keine Aussage).
-        assert [await k.get_attribute("data-bereich") for k in await s.locator(SAMMEL).all()] == ["sammel"]
-        sammel = s.locator(SAMMEL + '[data-bereich="sammel"]')
-        gesammelt = b["rundschreiben"]["zahl"] + len(b["meldungen"]["nichts_zu_tun"])
-        assert await sammel.locator("b").inner_text() == t("web.eingang.gruppe_sammel")
-        assert await sammel.locator(".anzahl").inner_text() == str(gesammelt)
-        assert name(b["rundschreiben"]["unterhaltungen"][0]) in await sammel.locator(".namen").inner_text()
-        assert (await s.locator(".bereiche > *").last.get_attribute("data-bereich")) == "sammel"  # ganz unten
+        # Nur Persönliches (#716): kein Band, keine Sammelzeile, nichts Automatisches in der Liste.
+        assert await s.locator(".bereiche a.alarm").count() == 0 and await s.locator(SAMMEL).count() == 0
+        gezeigt = set(await hrefs(s, ".bereiche > ul.eingang"))
+        assert not gezeigt & (set(automatisch) - set(geschuetzt))
         # Zeilen ohne Bewertung tragen den Rückfall-Hinweis.
         erste = s.locator(".bereiche > ul.eingang > li").first.locator(".herkunft-zeichen")  # #550: Zeichen statt Worten
         assert await erste.get_attribute("aria-label") in (t("web.kurz.aus_regeln"), t("web.kurz.aus_regeln_allein"))
@@ -121,33 +113,6 @@ async def test_wartet_auf_dich_zeichen(dienst, monat, browser):  # #191 AC-4; fr
         hinweis = ".hinweis[data-hinweis='braucht_dich']"  # #550: der Hinweis im Titel
         assert await wartet.locator(hinweis).count() == await wartet.count()
         assert t("web.eingang.marke_braucht_dich") in await wartet.locator(hinweis).first.inner_text()
-
-
-@pytest.mark.parametrize("browser", BROWSER)
-async def test_sammelzeile_oeffnen_und_zurueck(dienst, monat, browser):  # #191 AC-4; #293 (Entwurf A)
-    speicher, _ = monat
-    meldung_mit_fehler(speicher)
-    b = speicher.bereiche(anzahl=200)
-    alle = b["meldungen"]["nichts_zu_tun"] + b["rundschreiben"]["unterhaltungen"]
-    buendel = Counter(von(u) for u in alle)
-    assert max(buendel.values()) > 1  # gleichartige vom selben Absender gibt es
-    for groesse in (HANDY, RECHNER):
-        async with seite(dienst, browser, groesse, angemeldet=True, pfad="/#/eingang") as s:
-            await eingang(s)
-            await s.locator(SAMMEL + '[data-bereich="sammel"]').click()
-            titel = s.locator(".bereiche h2.bereich-titel")
-            await titel.wait_for()
-            assert await titel.inner_text() == t("web.eingang.gruppe_sammel")
-            assert await s.evaluate("document.activeElement.classList.contains('bereich-titel')")
-            # Gebündelt je Absender, zusammen alle Meldungen und Rundschreiben ohne die Fehlerzeilen (die stehen oben als Band).
-            liste = ".bereiche > ul.eingang"
-            assert await s.locator(liste + " > li").count() == len(buendel)
-            assert sorted(await hrefs(s, liste)) == sorted(verweise(alle))
-            gebuendelt = s.locator(liste + " details.buendel > summary").first
-            assert await gebuendelt.inner_text() == texte.text("de", "web.eingang.gebuendelt", n=max(buendel.values()) - 1)
-            await s.get_by_role("button", name="‹ " + t("web.eingang.zurueck")).click()
-            await s.locator(SAMMEL).first.wait_for()
-            assert await s.evaluate("document.activeElement.dataset.bereich") == "sammel"
 
 
 @pytest.mark.parametrize("browser", BROWSER)
@@ -190,7 +155,6 @@ async def test_nicht_ausgewaehlte_gruppe_bleibt_sichtbar(dienst, monat, browser)
 @pytest.mark.parametrize("browser", BROWSER)
 async def test_html_in_titeln_bleibt_text(dienst, monat, browser):  # früher AC-10
     speicher, _ = monat
-    meldung_mit_fehler(speicher, "<img src=x onerror=alert(1)> Fehler")
     b = speicher.bereiche(anzahl=20)
     mail = next(u for u in b["wartet"]["unterhaltungen"] + b["persoenlich_neu"]["unterhaltungen"]
                 if u["konto"]["kanal"] == "mail" and u["titel"])
@@ -199,7 +163,7 @@ async def test_html_in_titeln_bleibt_text(dienst, monat, browser):  # früher AC
         await eingang(s)
         assert await s.locator(".bereiche img, .bereiche script").count() == 0
         text = await s.locator(".bereiche").inner_text()
-        assert "<img src=x onerror=alert(1)> Fett" in text and "<img src=x onerror=alert(1)> Fehler" in text
+        assert "<img src=x onerror=alert(1)> Fett" in text
 
 
 MASSE = """() => {
@@ -215,22 +179,14 @@ MASSE = """() => {
 }"""
 
 
-async def meldungen_oeffnen(s):
-    await s.locator(SAMMEL + '[data-bereich="sammel"]').click()
-    await s.locator(".bereiche h2.bereich-titel").wait_for()
-
-
 @pytest.mark.parametrize("browser", BROWSER)
 async def test_masse_im_eingang(dienst, monat, browser):  # früher AC-11; #191 AC-4; #170 AC-9
     speicher, _ = monat
-    meldung_mit_fehler(speicher)
     adressen_setzen(speicher)
     for groesse in (HANDY, RECHNER):
         async with seite(dienst, browser, groesse, angemeldet=True, pfad="/#/eingang") as s:
             await eingang(s)
             assert not (fehler := await s.evaluate(MASSE)), (groesse, fehler)
-            await meldungen_oeffnen(s)
-            assert not (fehler := await s.evaluate(MASSE)), (groesse, "Meldungen offen", fehler)
 
 
 @pytest.mark.parametrize("browser", BROWSER)
@@ -238,46 +194,11 @@ async def test_masse_im_eingang(dienst, monat, browser):  # früher AC-11; #191 
 @pytest.mark.parametrize("groesse", [HANDY, RECHNER])
 async def test_barrierefreiheit_im_eingang(dienst, monat, browser, farben, groesse):  # früher AC-11; #191 AC-4; #170 AC-9
     speicher, _ = monat
-    meldung_mit_fehler(speicher)
     adressen_setzen(speicher)
     async with seite(dienst, browser, groesse, angemeldet=True, farben=farben, pfad="/#/eingang") as s:
         await eingang(s)
         verstoesse = [(v["id"], v["help"]) for v in (await axe_modul.Axe().run(s)).response["violations"]]
         assert not verstoesse, (farben, verstoesse)
-        await meldungen_oeffnen(s)
-        verstoesse = [(v["id"], v["help"]) for v in (await axe_modul.Axe().run(s)).response["violations"]]
-        assert not verstoesse, (farben, "Meldungen offen", verstoesse)
-
-
-# ---- „Doch persönlich“ in Meldungen und Rundschreiben (#87) -------------------------------------------------------
-
-@pytest.mark.parametrize("browser", BROWSER)
-async def test_doch_persoenlich_und_zuruecknehmen(dienst, monat, browser):  # #87 AC-4, AC-5
-    speicher, _ = monat
-    rund = speicher.bereiche(anzahl=200)["rundschreiben"]["unterhaltungen"]
-    kennung, anzahl = Counter(von(u) for u in rund).most_common(1)[0]
-    assert anzahl > 1
-    ziel = next(u for u in rund if von(u) == kennung)
-    async with seite(dienst, browser, angemeldet=True, pfad="/#/eingang") as s:
-        await eingang(s)
-        await s.locator(SAMMEL + '[data-bereich="sammel"]').click()
-        await s.locator(".bereiche h2.bereich-titel").wait_for()
-        zeile = s.locator(".bereiche > ul.eingang > li").filter(has=s.locator(f'a[href="#/unterhaltung/{ziel["id"]}"]'))
-        await zeile.get_by_role("button", name=t("web.eingang.doch")).click()
-        hinweis = texte.text("de", "web.eingang.doch_hinweis", name=name(ziel))
-        await s.get_by_text(hinweis).wait_for()
-        assert {"art": kennung[0], "wert": kennung[1]} in speicher.absender_persoenlich_liste()
-        # Zurücknehmen: die Festlegung ist aufgehoben, der Bereich lädt neu und zeigt den Absender wieder.
-        await s.get_by_role("button", name=t("web.eingang.zuruecknehmen")).click()
-        await zeile.get_by_role("button", name=t("web.eingang.doch")).wait_for()
-        assert speicher.absender_persoenlich_liste() == []
-        # Der ganze Weg: „Doch persönlich“, zurück zur Übersicht, der Absender steht bei „Neu und persönlich“.
-        await zeile.get_by_role("button", name=t("web.eingang.doch")).click()
-        await s.get_by_text(hinweis).wait_for()
-        await s.get_by_role("button", name="‹ " + t("web.eingang.zurueck")).click()
-        await s.locator(SAMMEL).first.wait_for()
-        neu = verweise(u for u in rund if von(u) == kennung)
-        assert set(neu) <= set(await bereich_hrefs(s, 1))
 
 
 # ---- Kurzfassung in der Zeile (#175, docs/specs/fast/eingang-kurzfassung.md, AC-6) -------------------------------
@@ -392,11 +313,6 @@ async def test_kachel_konto_und_pfeil_im_eingang(dienst, monat, browser, groesse
         zeilen_pruefen(zeilen, persoenlich, gesetzt)
         pfeile = s.get_by_role("link", name=t("web.eingang.original"), exact=True)
         assert await pfeile.count() == sum(1 for a in gesetzt.values() if a in BEKANNT)
-        # Auch die Zeilen in Meldungen und Rundschreiben tragen die Kachel (ohne Adresse: ohne Pfeil).
-        await meldungen_oeffnen(s)
-        alle = speicher.bereiche(anzahl=200)  # Entwurf A (#293): Fehlerzeilen stehen oben als Band, die Sammelzeile hält den Rest
-        meldungen = alle["meldungen"]["nichts_zu_tun"] + alle["rundschreiben"]["unterhaltungen"]
-        zeilen_pruefen(await s.evaluate(ZEILEN_LESEN, ".bereiche ul.eingang > li:has(> a.zeile)"), meldungen, gesetzt)
 
 
 @pytest.mark.parametrize("browser", BROWSER)

@@ -7027,8 +7027,12 @@ class Speicher:
         bewertung, wichtig = 0, False
         if self._bewertungen:
             bewertung = db.execute("SELECT COALESCE(MAX(id), 0) FROM bewertungen").fetchone()[0]
-            wichtig = db.execute("SELECT 1 FROM bewertungen b JOIN nachrichten n ON n.id = b.bis_nachricht WHERE b.id > ? AND b.id <= ?"
-                                 " AND b.wichtig = 1 AND b.stand = 'gilt' AND n.zeit >= ? LIMIT 1", (bewertung_seit, bewertung, frisch)).fetchone() is not None
+            geschuetzt = self._inbox_geschuetzt()  # was nicht in der Inbox steht, meldet auch nicht als wichtig (#716)
+            wichtig = any(z["einschaetzung"] not in ("rundschreiben", "meldung", "meldung_braucht_dich")
+                          or self.inbox_bleibt(z["unterhaltung_id"], geschuetzt, jetzt) for z in db.execute(
+                              "SELECT b.einschaetzung, n.unterhaltung_id FROM bewertungen b JOIN nachrichten n ON n.id = b.bis_nachricht"
+                              " WHERE b.id > ? AND b.id <= ? AND b.wichtig = 1 AND b.stand = 'gilt' AND n.zeit >= ?",
+                              (bewertung_seit, bewertung, frisch)).fetchall())
         gestoert = {str(z[0]): z[1] for z in db.execute("SELECT id, zustand_seit FROM konten WHERE zustand = 'gestoert'")}
         return {"ueberblick": tag or "", "nachricht": hoechste, "person": person is not None, "gestoert": gestoert,
                 "kanaele": kanaele, "bewertung": bewertung, "wichtig": wichtig,
@@ -8157,9 +8161,7 @@ class Speicher:
         for sicht in {fuer_claude, True}:  # Verlauf und Bewertung je Zeile (für Claude sichtbar: #381)
             self._zeilen_vorladen(sicht)
         sql, werte = self._unterhaltung_filter(kanal, None, None, None, fuer_claude, seit, None)
-        spalten = ((_BEREICH_SPALTEN_MARKE if self._handgriffe else _BEREICH_SPALTEN)
-                   + (_REGEL_SPALTE if self._absender_regeln else ", 0 AS regel_bereich"))
-        sql = sql.replace(" FROM unterhaltungen u ", spalten + " FROM unterhaltungen u ", 1)
+        sql = sql.replace(" FROM unterhaltungen u ", self._bereich_spalten() + " FROM unterhaltungen u ", 1)
         teile = {name: [] for name in ("wartet", "persoenlich_neu", "braucht_dich", "nichts_zu_tun", "rundschreiben", "erledigt")}
         spaeter = []  # Zurückgestellte (#206): nur hier, nach bis aufsteigend
         merk = {}  # eine Zeile je Verlauf (#382): die Unterhaltung mit der neuesten Nachricht vertritt ihn
@@ -8191,8 +8193,13 @@ class Speicher:
             return [aus(z) | {"wartet_auf_dich": name == "wartet"} for z in teile[name][:bis]]
 
         braucht_dich = abschnitt("braucht_dich", None)  # Fehler bleiben sichtbar: nie gekürzt
+        def verlauf(z) -> list[int]:
+            return merk[z["id"]][1] if z["id"] in merk else [z["id"]]
+
+        geschuetzt = self._inbox_geschuetzt()
         ordnung = self._ordnung(teile, anzahl, fuer_claude, aus,
-                                lambda z: not fuer_claude and self._ungesehen(merk[z["id"]][1] if z["id"] in merk else [z["id"]], jetzt))
+                                lambda z: self._inbox_bleibt(z, verlauf(z), geschuetzt, fuer_claude, jetzt),
+                                lambda z: not fuer_claude and self._ungesehen(verlauf(z), jetzt))
         return {"ordnung": ordnung, "wartet": {"zahl": len(teile["wartet"]), "unterhaltungen": abschnitt("wartet")},
                 "persoenlich_neu": {"zahl": len(teile["persoenlich_neu"]), "unterhaltungen": abschnitt("persoenlich_neu")},
                 "meldungen": {"zahl": len(teile["braucht_dich"]) + len(teile["nichts_zu_tun"]), "braucht_dich": braucht_dich,
@@ -8201,9 +8208,10 @@ class Speicher:
                 "fehler": braucht_dich, "spaeter": {"zahl": len(teile["spaeter"]), "unterhaltungen": abschnitt("spaeter")},
                 "erledigt": {"zahl": len(teile["erledigt"]), "unterhaltungen": abschnitt("erledigt")}}
 
+    # None: automatisch, steht nicht in der Inbox (#716)
     _ORDNUNG_CLAUDE = {"wartet_auf_dich": "braucht_dich", "antwort_auf_dich": "antworten", "zur_kenntnis": "zur_kenntnis",
-                       "rundschreiben": "sammel", "meldung": "sammel", "meldung_braucht_dich": "meldung"}
-    _ORDNUNG_REGELN = {"wartet": "braucht_dich", "persoenlich_neu": "uebrige", "braucht_dich": "meldung", "nichts_zu_tun": "sammel"}
+                       "rundschreiben": None, "meldung": None, "meldung_braucht_dich": None}
+    _ORDNUNG_REGELN = {"wartet": "braucht_dich", "persoenlich_neu": "uebrige", "braucht_dich": None, "nichts_zu_tun": None}
 
     def _betreiber_persoenlich(self, z) -> bool:
         """Hat der Betreiber den Absender als persönlich festgelegt („Doch persönlich“)? Claudes Einschätzung als Rundschreiben oder
@@ -8212,49 +8220,81 @@ class Speicher:
             return True
         return z["art"] == "direkt" and bool(self.db.execute("SELECT" + _FESTGELEGT.replace("u.id", "?"), (z["id"],)).fetchone()[0])
 
-    def _ordnung(self, teile: dict, anzahl: int, fuer_claude: bool, aus, ungesehen=lambda z: False) -> dict:
-        """Der Eingang nach Dringlichkeit (#293, Entwurf A): {meldung, braucht_dich, antworten, zur_kenntnis, sammel, uebrige},
-        je {zahl, unterhaltungen} (höchstens ein Abschnitt), dazu `neueste` (alles nach Zeit, #357). Maßgeblich ist die Einschätzung
-        von Claude, solange sie die neueste Nachricht kannte; sonst, und für Rundschreiben nach Listen-Kennzeichen immer, die
-        Einteilung aus festen Regeln. `zur_kenntnis` und `sammel` tragen `beispiele` (Kurzfassungen von Claude, höchstens 2) und
-        `unbewertet` (Zeilen ohne Bewertung von Claude); `sammel` zusätzlich `wichtig` (Zeilen, die Claude für wichtig hält)."""
-        gruppen: dict[str, list] = {name: [] for name in ("meldung", "braucht_dich", "antworten", "zur_kenntnis", "sammel", "uebrige")}
+    def _bereich_spalten(self) -> str:
+        """Die Zusatzspalten, aus denen `_bereich` und `_inbox_bleibt` eine Unterhaltung einteilen."""
+        return ((_BEREICH_SPALTEN_MARKE if self._handgriffe else _BEREICH_SPALTEN)
+                + (_REGEL_SPALTE if self._absender_regeln else ", 0 AS regel_bereich"))
+
+    def inbox_bleibt(self, unterhaltung_id: int, geschuetzt: set[int], jetzt: str) -> bool:
+        """`_inbox_bleibt` für den Verlauf einer Unterhaltung, vertreten wie in der Inbox durch die neueste: für den Vorrat
+        ohne Netz und die Mitteilungen (#716)."""
+        ids = self._verlauf_ids(unterhaltung_id)
+        z = self.db.execute("SELECT u.*" + self._bereich_spalten() + f" FROM unterhaltungen u WHERE u.id IN ({','.join('?' * len(ids))})"
+                            " ORDER BY u.letzte_zeit DESC, u.id DESC LIMIT 1", ids).fetchone()
+        return self._inbox_bleibt(z, ids, geschuetzt, False, jetzt)
+
+    def _inbox_geschuetzt(self) -> set[int]:
+        """Unterhaltungen, die eine Einstufung als automatisch nicht aus der Inbox nimmt, weil der Eingang sie auch nie ablehnt (#704):
+        Der Betreiber hat selbst geschrieben, oder ein bestätigter Kontakt ist beteiligt."""
+        return {z[0] for z in self.db.execute(
+            "SELECT n.unterhaltung_id FROM nachrichten n JOIN unterhaltungen u ON u.id = n.unterhaltung_id"
+            " WHERE n.richtung = 'ausgehend' AND u.art != 'an_mich'"
+            " UNION SELECT bb.unterhaltung_id FROM beteiligte bb JOIN kennungen k ON k.id = bb.kennung_id"
+            " WHERE k.eigen = 0 AND k.person_id IS NOT NULL AND k.stand = 'bestaetigt'")}
+
+    def _inbox_bleibt(self, z, ids: list[int], geschuetzt: set[int], fuer_claude: bool, jetzt: str) -> bool:
+        """Bleibt eine als automatisch eingestufte Unterhaltung trotzdem in der Inbox (#716)? Die Wahl des Betreibers geht vor:
+        „Doch persönlich“ immer, „Nicht persönlich“ und gelernte Regeln nehmen sie heraus, „Wichtig“, ein fälliges „Später“
+        und der Schutz von `_inbox_geschuetzt` halten sie. Eine Betreff- oder Domain-Regel, die nur die neueste Unterhaltung
+        eines Verlaufs trifft, nimmt eine geschützte ältere nicht mit."""
+        if self._betreiber_persoenlich(z):
+            return True
+        if z["marke_np"]:
+            return False
+        if z["regel_bereich"]:
+            return not geschuetzt.isdisjoint(set(ids) - {z["id"]}) and not self.db.execute(
+                "SELECT 1 FROM nachrichten n JOIN absender_regeln r ON r.kennung_id = n.absender_id"
+                " WHERE n.unterhaltung_id = ? AND r.aufgehoben IS NULL", (z["id"],)).fetchone()
+        if not geschuetzt.isdisjoint(ids):
+            return True
+        marke = self._spaeter_marke(z["id"], jetzt)
+        return bool(marke and marke["wieder_da"]) or (not fuer_claude and self._wichtig(z["id"]))
+
+    def _ordnung(self, teile: dict, anzahl: int, fuer_claude: bool, aus, bleibt, ungesehen=lambda z: False) -> dict:
+        """Der Eingang nach Dringlichkeit (#293, Entwurf A): {braucht_dich, antworten, zur_kenntnis, uebrige}, je {zahl,
+        unterhaltungen} (höchstens ein Abschnitt), dazu `neueste` (alles nach Zeit, #357). Nur Persönliches (#716): Was nach den
+        festen Regeln oder nach Claude Rundschreiben oder Meldung ist, fehlt, außer `bleibt(z)` hält es. Maßgeblich ist die
+        Einschätzung von Claude, solange sie die neueste Nachricht kannte; sonst, und für Rundschreiben nach Listen-Kennzeichen
+        immer, die Einteilung aus festen Regeln. `zur_kenntnis` trägt `beispiele` (Kurzfassungen von Claude, höchstens 2) und
+        `unbewertet` (Zeilen ohne Bewertung von Claude)."""
+        gruppen: dict[str, list] = {name: [] for name in ("braucht_dich", "antworten", "zur_kenntnis", "uebrige")}
         for name in ("wartet", "persoenlich_neu", "braucht_dich", "nichts_zu_tun", "rundschreiben"):
             for z in teile[name]:
                 b = None if fuer_claude else self._bewertung_aktuell(z["id"])
-                ziel = "sammel" if name == "rundschreiben" else self._ORDNUNG_CLAUDE[b["einschaetzung"]] if b else self._ORDNUNG_REGELN[name]
-                if ziel == "meldung" and not fuer_claude and self._abgehakt(z["id"]):
-                    ziel = "sammel"  # Erledigt an einer Meldung: sie steht nicht mehr unter „Braucht dich“ (#360)
-                werbung = False
-                if b and ziel == "sammel" and name in ("wartet", "persoenlich_neu"):
-                    if self._betreiber_persoenlich(z):
-                        ziel = self._ORDNUNG_REGELN[name]  # der Betreiber hat entschieden: bleibt persönlich
-                    elif b["einschaetzung"] == "rundschreiben" and z["art"] == "direkt":
-                        werbung = True  # Werbung laut Claude (#448): in der Sammelzeile, mit Marke; „Doch persönlich“ holt sie zurück
+                ziel = None if name == "rundschreiben" else self._ORDNUNG_CLAUDE[b["einschaetzung"]] if b else self._ORDNUNG_REGELN[name]
+                if ziel is None:
+                    if not bleibt(z):
+                        continue
+                    ziel = self._ORDNUNG_REGELN[name] if name != "rundschreiben" and self._ORDNUNG_REGELN[name] else "uebrige"
                 wichtig = not fuer_claude and bool(self._wichtig(z["id"]) or (b and b["wichtig"]))
-                gruppen[ziel].append((z, b, name, wichtig, werbung))
+                gruppen[ziel].append((z, b, name, wichtig))
         ergebnis = {}
-        # „Neueste zuerst“ (#357): alles außer der Sammelzeile (#448) in einer Liste streng nach Zeit, die Einordnung als Marke an der Zeile (`einordnung`,
-        # `wichtig_claude`); die Gruppen unten bleiben die Ansicht nach Dringlichkeit.
-        alle = sorted(((z, b, name, w, ziel, wb) for ziel, es in gruppen.items() if ziel != "sammel" for z, b, name, w, wb in es),
+        # „Neueste zuerst“ (#357): alle Gruppen in einer Liste streng nach Zeit, die Einordnung als Marke an der Zeile
+        # (`einordnung`, `wichtig_claude`); die Gruppen unten bleiben die Ansicht nach Dringlichkeit.
+        alle = sorted(((z, b, name, ziel) for ziel, es in gruppen.items() for z, b, name, _ in es),
                       key=lambda e: (e[0]["letzte_zeit"], e[0]["id"]), reverse=True)
         ergebnis["neueste"] = {"zahl": len(alle), "neu_zahl": sum(1 for z, *_ in alle if ungesehen(z)), "unterhaltungen": [
             aus(z) | {"wartet_auf_dich": name == "wartet"}
-            | ({} if fuer_claude else {"einordnung": "sammel_claude" if wb or (b and b["einschaetzung"] == "rundschreiben") else "meldung" if b and b["einschaetzung"].startswith("meldung") else ziel,
-                                       "wichtig_claude": bool(b and b["wichtig"])})
-            for z, b, name, _, ziel, wb in alle[:anzahl]]}
+            | ({} if fuer_claude else {"einordnung": ziel, "wichtig_claude": bool(b and b["wichtig"])})
+            for z, b, name, ziel in alle[:anzahl]]}
         for ziel, eintraege in gruppen.items():
             eintraege.sort(key=lambda e: (e[0]["letzte_zeit"], e[0]["id"]), reverse=True)
             eintraege.sort(key=lambda e: not e[3])  # wichtige zuerst, sonst die Zeitfolge (stabil)
-            sichtbar = eintraege[:anzahl]  # auch die Meldungen werden wie die anderen Gruppen gekürzt (#357)
             ergebnis[ziel] = {"zahl": len(eintraege), "unterhaltungen": [
-                aus(z) | {"wartet_auf_dich": name == "wartet"}
-                | ({"werbung_claude": True} if wb else {}) for z, _, name, _, wb in sichtbar]}
-            if ziel in ("zur_kenntnis", "sammel"):
-                ergebnis[ziel] |= {"beispiele": [b["kurzfassung"] for _, b, *_ in eintraege if b][:2],
-                                   "unbewertet": sum(b is None for _, b, *_ in eintraege)}
-            if ziel == "sammel":
-                ergebnis[ziel]["wichtig"] = sum(e[3] for e in eintraege)
+                aus(z) | {"wartet_auf_dich": name == "wartet"} for z, _, name, _ in eintraege[:anzahl]]}
+        zur_kenntnis = gruppen["zur_kenntnis"]
+        ergebnis["zur_kenntnis"] |= {"beispiele": [b["kurzfassung"] for _, b, *_ in zur_kenntnis if b][:2],
+                                     "unbewertet": sum(b is None for _, b, *_ in zur_kenntnis)}
         return ergebnis
 
     def ausgeblendet(self, kanal: str | None = None, art: str | None = None, wartet: bool = False, tage: int | None = None,

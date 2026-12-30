@@ -1,12 +1,16 @@
 """Der Eingang nach Dringlichkeit (Issue #293, Bauschritt 4 von #287, Entwurf A): `Speicher.bereiche` liefert `ordnung`,
 jede Unterhaltung trägt ihre geltende Bewertung, „Stimmt nicht“ nimmt sie zurück, jede Nachricht trägt einen Regel-Auszug.
 Alle Daten sind erfunden (tests/beispiel.py)."""
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
 import pytest
 
+from inbox import vorrat
 from inbox.regeln import Fehler
 from test_dienst import MIT
 
-GRUPPEN = ("meldung", "braucht_dich", "antworten", "zur_kenntnis", "sammel", "uebrige")
+GRUPPEN = ("braucht_dich", "antworten", "zur_kenntnis", "uebrige")  # #716: keine Meldungen, keine Sammelzeile
 
 
 def _bewerten(speicher, unterhaltung, einschaetzung, wichtig=False, kurz="Kurzfassung von Claude, erfunden.", antwort=None):
@@ -57,21 +61,22 @@ def b(monat):
     return speicher, speicher.bereiche(anzahl=200)
 
 
-def test_ordnung_ohne_bewertung_folgt_den_festen_regeln_und_verliert_nichts(b):
+def test_ordnung_zeigt_nur_persoenliches_und_nichts_persoenliches_fehlt(b):  # #716
     speicher, alt = b
     o = alt["ordnung"]
     assert set(o) == set(GRUPPEN) | {"neueste"}
-    assert _ids(o["braucht_dich"]) == _ids(alt["wartet"]) and _ids(o["uebrige"]) == _ids(alt["persoenlich_neu"])
-    assert _ids(o["sammel"]) == _ids(alt["rundschreiben"]) | {u["id"] for u in alt["meldungen"]["nichts_zu_tun"]}
-    assert _ids(o["meldung"]) == {u["id"] for u in alt["fehler"]}
+    assert _ids(o["braucht_dich"]) == _ids(alt["wartet"]) and _ids(o["uebrige"]) >= _ids(alt["persoenlich_neu"])
+    automatisch = _ids(alt["rundschreiben"]) | {u["id"] for u in alt["meldungen"]["nichts_zu_tun"]} | {u["id"] for u in alt["fehler"]}
+    assert automatisch - _alle_ids(o)  # Meldungen und Rundschreiben stehen nicht in der Inbox
+    assert automatisch & _alle_ids(o) <= speicher._inbox_geschuetzt()  # nur, was geschützt ist
     assert len(_alle(o)) == len(set(_alle(o)))  # jede Unterhaltung in genau einer Gruppe
-    assert o["sammel"]["unbewertet"] == o["sammel"]["zahl"] and o["sammel"]["wichtig"] == 0 and o["sammel"]["beispiele"] == []
+    assert o["neueste"]["zahl"] == len(_alle_ids(o))
     assert all(u["bewertung"] is None for g in GRUPPEN for u in o[g]["unterhaltungen"])
 
 
 def test_einschaetzung_von_claude_bestimmt_die_gruppe(b):
     speicher, alt = b
-    ziele = {"wartet_auf_dich": "braucht_dich", "antwort_auf_dich": "antworten", "zur_kenntnis": "zur_kenntnis", "meldung_braucht_dich": "meldung"}
+    ziele = {"wartet_auf_dich": "braucht_dich", "antwort_auf_dich": "antworten", "zur_kenntnis": "zur_kenntnis"}
     frei = _je_verlauf(speicher, _sichtbar(speicher, alt["persoenlich_neu"]["unterhaltungen"] + alt["wartet"]["unterhaltungen"]))[:len(ziele)]
     assert len(frei) == len(ziele)
     for nummer, einschaetzung in zip(frei, ziele):
@@ -83,28 +88,92 @@ def test_einschaetzung_von_claude_bestimmt_die_gruppe(b):
         assert zeile["bewertung"]["kurzfassung"] == f"Satz zu {einschaetzung}"
     assert len(_alle(o)) == len(set(_alle(o)))
     assert "Satz zu zur_kenntnis" in o["zur_kenntnis"]["beispiele"]
+
+
+def test_rundschreiben_nach_listen_kennzeichen_bleibt_draussen_auch_wenn_claude_anderes_meint(b):
+    speicher, alt = b
+    nummer = next(n for n in _sichtbar(speicher, alt["rundschreiben"]["unterhaltungen"]) if n not in speicher._inbox_geschuetzt())
+    _bewerten(speicher, nummer, "wartet_auf_dich")
+    assert nummer not in _alle_ids(speicher.bereiche(anzahl=200)["ordnung"])
+
+
+@pytest.mark.parametrize("einschaetzung", ["rundschreiben", "meldung", "meldung_braucht_dich"])
+def test_was_claude_als_automatisch_einstuft_steht_nicht_in_der_inbox(b, einschaetzung):  # #716
+    speicher, alt = b
     fremd = _fremd(speicher)
-    _bewerten(speicher, fremd, "meldung")
+    jetzt = "2027-01-13T00:00:00Z"  # damit die Nachricht ungesehen ist und in der Zahl an „Inbox“ zählt
+    vorher = speicher.bereiche(anzahl=200, jetzt=jetzt)["ordnung"]["neueste"]
+    assert fremd in {u["id"] for u in vorher["unterhaltungen"]}
+    _bewerten(speicher, fremd, einschaetzung, wichtig=True)
+    o = speicher.bereiche(anzahl=200, jetzt=jetzt)["ordnung"]
+    assert fremd not in _alle_ids(o) and fremd not in {u["id"] for u in o["neueste"]["unterhaltungen"]}
+    assert o["neueste"]["zahl"] == vorher["zahl"] - 1 and o["neueste"]["neu_zahl"] == vorher["neu_zahl"] - 1
+    assert speicher.unterhaltung(fremd)["id"] == fremd  # nichts gelöscht: Suche und Absender öffnen sie weiter
+
+
+def test_stimmt_nicht_holt_eine_als_meldung_eingestufte_zurueck(b):  # #716
+    speicher, _ = b
+    fremd = _fremd(speicher)
+    bewertung = _bewerten(speicher, fremd, "meldung")
+    speicher.bewertung_verwerfen(bewertung["id"])
     assert fremd in _alle_ids(speicher.bereiche(anzahl=200)["ordnung"])
 
 
-def test_rundschreiben_nach_listen_kennzeichen_bleibt_in_der_sammelzeile_auch_wenn_claude_anderes_meint(b):
-    speicher, alt = b
-    nummer = _sichtbar(speicher, alt["rundschreiben"]["unterhaltungen"])[0]
-    _bewerten(speicher, nummer, "wartet_auf_dich")
-    assert nummer in _ids(speicher.bereiche(anzahl=200)["ordnung"]["sammel"])
+def test_zur_kenntnis_bleibt_in_der_inbox(b):  # #716
+    speicher, _ = b
+    fremd = _fremd(speicher)
+    _bewerten(speicher, fremd, "zur_kenntnis")
+    assert fremd in _ids(speicher.bereiche(anzahl=200)["ordnung"]["zur_kenntnis"])
 
 
-def test_claude_kann_eine_regel_meldung_entwarnen_und_ein_rundschreiben_im_persoenlichen_erkennen(b):
-    speicher, alt = b
-    fehler, persoenlich = _fremd(speicher), _sichtbar(speicher, alt["persoenlich_neu"]["unterhaltungen"])[0]
-    _bewerten(speicher, fehler, "meldung_braucht_dich", kurz="Alarm")
-    assert fehler in _ids(speicher.bereiche(anzahl=200)["ordnung"]["meldung"])
-    _bewerten(speicher, fehler, "meldung", kurz="Entwarnung kam")
-    _bewerten(speicher, persoenlich, "zur_kenntnis", wichtig=True)
+def _mit_antwort(speicher) -> int:
+    """Die fremde Unterhaltung, in der der Betreiber selbst geschrieben hat."""
+    nummer = _fremd(speicher)
+    with speicher._schreiben() as db:
+        db.execute("INSERT INTO nachrichten (konto_id, unterhaltung_id, quelle_kennung, zeit, richtung, absender_id, text, aufgenommen) "
+                   "SELECT konto_id, unterhaltung_id, 'antwort-1', '2027-01-12T08:00:00Z', 'ausgehend', absender_id, 'Gern.', aufgenommen"
+                   " FROM nachrichten WHERE unterhaltung_id = ?", (nummer,))
+    return nummer
+
+
+def _mit_kontakt(speicher) -> int:
+    """Die fremde Unterhaltung, deren Absender ein vom Betreiber bestätigter Kontakt ist."""
+    nummer = _fremd(speicher)
+    person = speicher.db.execute("SELECT id FROM personen WHERE aufgegangen_in IS NULL LIMIT 1").fetchone()[0]
+    with speicher._schreiben() as db:
+        db.execute("UPDATE kennungen SET person_id = ?, stand = 'bestaetigt' WHERE wert = 'katalog@hoerbuch-lindenau.example'", (person,))
+    return nummer
+
+
+@pytest.mark.parametrize("geschuetzt", [_mit_antwort, _mit_kontakt])
+def test_eigene_antwort_und_bestaetigter_kontakt_gehen_claude_vor(b, geschuetzt):  # #716, Schutz wie beim Eingang (#704)
+    speicher, _ = b
+    nummer = geschuetzt(speicher)
+    _bewerten(speicher, nummer, "meldung")
     o = speicher.bereiche(anzahl=200)["ordnung"]
-    assert fehler in _ids(o["sammel"]) and fehler not in _ids(o["meldung"])
-    assert persoenlich in _ids(o["zur_kenntnis"])
+    assert nummer in _alle_ids(o)
+    speicher.handgriff("nicht_persoenlich", nummer)  # die eigene Wahl geht dem Schutz vor
+    assert nummer not in _alle_ids(speicher.bereiche(anzahl=200)["ordnung"])
+
+
+@pytest.mark.parametrize("handgriff", ["wichtig", "doch_persoenlich"])
+def test_eigene_handgriffe_gehen_claude_vor(b, handgriff):  # #716
+    speicher, _ = b
+    fremd = _fremd(speicher)
+    speicher.handgriff(handgriff, fremd)
+    _bewerten(speicher, fremd, "rundschreiben")
+    assert fremd in _alle_ids(speicher.bereiche(anzahl=200)["ordnung"])
+
+
+def test_wieder_da_bleibt_sichtbar_auch_wenn_claude_es_als_meldung_sieht(b):  # #716: nichts verschwindet still
+    speicher, _ = b
+    fremd = _fremd(speicher)
+    bald = (datetime.now(timezone.utc) + timedelta(days=2)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    speicher.handgriff("spaeter", fremd, bis=bald)
+    with speicher._schreiben() as db:
+        db.execute("UPDATE handgriffe SET bis = '2026-01-01T08:00:00Z' WHERE unterhaltung_id = ? AND art = 'spaeter'", (fremd,))
+    _bewerten(speicher, fremd, "meldung")
+    assert fremd in _alle_ids(speicher.bereiche(anzahl=200)["ordnung"])
 
 
 def test_eine_veraltete_bewertung_zeigt_die_regel_fassung(b):
@@ -129,13 +198,7 @@ def test_was_der_betreiber_persoenlich_gemacht_hat_ueberstimmt_claude_nicht(b):
     kandidat = next(u for u in zeilen if u["id"] in ok and u["art"] != "gruppe")
     speicher.handgriff("doch_persoenlich", kandidat["id"])
     _bewerten(speicher, kandidat["id"], "rundschreiben", wichtig=True)
-    o = speicher.bereiche(anzahl=200)["ordnung"]
-    assert kandidat["id"] not in _ids(o["sammel"]) and kandidat["id"] in _alle_ids(o)
-    assert o["sammel"]["wichtig"] == 0
-    fremd = _fremd(speicher)
-    _bewerten(speicher, fremd, "rundschreiben", wichtig=True)
-    o = speicher.bereiche(anzahl=200)["ordnung"]
-    assert fremd in _ids(o["uebrige"]) or fremd in _ids(o["sammel"])
+    assert kandidat["id"] in _alle_ids(speicher.bereiche(anzahl=200)["ordnung"])
 
 
 def _alle_ids(o) -> set[int]:
@@ -167,7 +230,6 @@ def test_zahl_zaehlt_alle_die_liste_hoechstens_einen_abschnitt(b):
     speicher, alt = b
     o = speicher.bereiche(anzahl=1)["ordnung"]
     assert o["uebrige"]["zahl"] == alt["persoenlich_neu"]["zahl"] and len(o["uebrige"]["unterhaltungen"]) == 1
-    assert len(o["meldung"]["unterhaltungen"]) == o["meldung"]["zahl"]  # Meldungen nie gekürzt
 
 
 def test_stimmt_nicht_nimmt_die_bewertung_zurueck(b):
@@ -237,14 +299,16 @@ def test_neueste_zuerst_ist_eine_liste_streng_nach_zeit_mit_der_einordnung_als_m
     n = o["neueste"]
     zeiten = [(u["letzte_zeit"], u["id"]) for u in n["unterhaltungen"]]
     assert zeiten == sorted(zeiten, reverse=True) and n["zahl"] == len(zeiten)
-    assert {u["id"] for u in n["unterhaltungen"]} == _alle_ids(o) - _ids(o["sammel"])  # nichts fehlt außer der Sammelzeile (#448)
+    assert {u["id"] for u in n["unterhaltungen"]} == _alle_ids(o)  # nichts Persönliches fehlt
     marke = {u["id"]: (u["einordnung"], u["wichtig_claude"]) for u in n["unterhaltungen"]}
     assert marke[frei[0]] == ("zur_kenntnis", True) and marke[frei[1]] == ("braucht_dich", False)
-    assert fremd not in marke and fremd in _ids(o["sammel"])  # Rundschreiben nach Claude: in der Sammelzeile (#448)
-    entwarnt = _sichtbar(speicher, alt["persoenlich_neu"]["unterhaltungen"])[2]
+    assert fremd not in marke  # Rundschreiben nach Claude: nicht in der Inbox (#716)
+    benutzt = {min(speicher._verlauf_ids(n)) for n in (frei[0], frei[1], fremd)}
+    entwarnt = next(n for n in _sichtbar(speicher, o["neueste"]["unterhaltungen"])
+                    if min(speicher._verlauf_ids(n)) not in benutzt and speicher._inbox_geschuetzt().isdisjoint(speicher._verlauf_ids(n)))
     _bewerten(speicher, entwarnt, "meldung")
     o = speicher.bereiche(anzahl=200)["ordnung"]
-    assert entwarnt in _ids(o["sammel"]) and entwarnt not in {u["id"] for u in o["neueste"]["unterhaltungen"]}
+    assert entwarnt not in {u["id"] for u in o["neueste"]["unterhaltungen"]} | _alle_ids(o)
     assert all("einordnung" not in u for u in speicher.bereiche(anzahl=200, fuer_claude=True)["ordnung"]["neueste"]["unterhaltungen"])
 
 
@@ -254,14 +318,49 @@ def test_meldungen_werden_wie_die_anderen_gruppen_gekuerzt(b):  # #357
     assert all(len(g["unterhaltungen"]) <= 1 for g in o.values())
 
 
-def test_werbung_nach_claude_steht_in_der_sammelzeile_mit_marke_und_doch_persoenlich_holt_sie_zurueck(b):  # #448 (ersetzt #357)
+# ---- Befunde der Gegenprüfung (#716): Verlauf, gelernte Regel, Vorrat ----------------------------------------------
+
+def _faden(speicher, faden: str, betreff: str, zeit: str) -> int:
+    konto = next(k["id"] for k in speicher.konten(fuer_claude=True) if k["kanal"] == "mail")
+    return speicher.rohnachricht_aufnehmen(konto, {
+        "kennung": f"<{faden}@erfunden.example>", "unterhaltung": {"kennung": "faden:" + faden, "titel": betreff, "art": "direkt"},
+        "zeit": zeit, "von": {"art": "mail", "wert": "kim@erfunden.example", "name": "Kim Erfunden"},
+        "an": [{"art": "mail", "wert": "robin@keller.example", "name": "Robin Keller"}], "betreff": betreff,
+        "text": "Kommst du am Freitag?", "original": "INBOX/" + faden})["unterhaltung"]
+
+
+def _antworten(speicher, unterhaltung: int):
+    with speicher._schreiben() as db:
+        db.execute("INSERT INTO nachrichten (konto_id, unterhaltung_id, quelle_kennung, zeit, richtung, absender_id, text, aufgenommen) "
+                   "SELECT konto_id, unterhaltung_id, 'antwort-' || id, '2027-01-12T07:10:00Z', 'ausgehend', absender_id, 'Ja.',"
+                   " aufgenommen FROM nachrichten WHERE unterhaltung_id = ?", (unterhaltung,))
+
+
+def test_betreff_regel_am_neuen_faden_versteckt_nicht_das_beantwortete_gespraech(b):
     speicher, _ = b
-    u = {"id": _fremd(speicher)}  # eine direkte Mail eines Anbieters
-    _bewerten(speicher, u["id"], "rundschreiben")
-    o = speicher.bereiche(anzahl=200)["ordnung"]
-    zeile = next(z for z in o["sammel"]["unterhaltungen"] if z["id"] == u["id"])
-    assert zeile["werbung_claude"] is True
-    assert u["id"] not in {z["id"] for z in o["neueste"]["unterhaltungen"]}  # die Sammelzeile steht unten, nicht in der Liste
-    speicher.handgriff("doch_persoenlich", u["id"])
-    o = speicher.bereiche(anzahl=200)["ordnung"]
-    assert u["id"] not in _ids(o["sammel"]) and u["id"] in {z["id"] for z in o["neueste"]["unterhaltungen"]}
+    alt = _faden(speicher, "alt", "Freitag?", "2027-01-12T07:00:00Z")
+    _antworten(speicher, alt)
+    neu = _faden(speicher, "neu", "Wochenbrief Garten", "2027-01-12T09:00:00Z")
+    assert neu in _alle_ids(speicher.bereiche(anzahl=200)["ordnung"])
+    speicher.regel_muster_anlegen({"art": "betreff", "wert": "Wochenbrief Garten"})
+    assert neu in _alle_ids(speicher.bereiche(anzahl=200)["ordnung"])
+
+
+@pytest.mark.parametrize("fall", ["doch_persoenlich", "antwort", "meldung_ungeschuetzt"])
+def test_vorrat_sagt_je_zeile_was_der_dienst_zeigt(b, fall):
+    speicher, _ = b
+    u = _fremd(speicher)
+    if fall == "doch_persoenlich":
+        speicher.handgriff("doch_persoenlich", u)
+    elif fall == "antwort":
+        _antworten(speicher, u)
+    _bewerten(speicher, u, "meldung")
+    jetzt = "2027-01-13T00:00:00Z"
+    zeile = next(z for z in vorrat.schnappschuss(speicher, jetzt)["unterhaltungen"] if z["id"] == u)
+    assert zeile["inbox_bleibt"] is (u in _alle_ids(speicher.bereiche(anzahl=200, jetzt=jetzt)["ordnung"]))
+    assert zeile["inbox_bleibt"] is (fall != "meldung_ungeschuetzt")
+
+
+def test_vorrat_format_ist_neu_damit_geraete_die_neue_angabe_holen():
+    js = (Path(vorrat.__file__).parent / "oberflaeche" / "vorrat.js").read_text(encoding="utf-8")
+    assert vorrat.FORMAT >= 6 and f"const FORMAT = {vorrat.FORMAT};" in js
