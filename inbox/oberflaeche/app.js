@@ -2732,6 +2732,12 @@ function seiteFirma(id) {
   async function laden() {
     try {
       const [{ firma: f, unterhaltungen, vorgaenge, lauf: stand, nicht_fuer_claude: ohne, claude_verlauf: verlauf }, { personen }] = await Promise.all([holen(`/api/firmen/${id}/ansicht`), holen('/api/personenliste')]);
+      if (f.id !== Number(id)) {  // alter Link einer Firma, die in dieser aufgegangen ist (#741): weiter zur bleibenden
+        if (!kopf.isConnected) return;
+        weg.pop();
+        location.replace('#/personen/firmen/' + f.id);
+        return;
+      }
       fehler.leeren();
       kopf.textContent = f.name;
       document.title = f.name;

@@ -85,3 +85,40 @@ async def test_die_zeile_steht_gleich_unter_was_gerade_laeuft(dienst, monat, bro
         await zeile(s).wait_for()
         kinder = await s.locator(".person-inhalt > *").evaluate_all("(e) => e.slice(0, 2).map((x) => x.dataset.abschnitt || x.className)")
         assert kinder == ["karte firma-lauf", "hinweis"]
+
+
+@pytest.mark.parametrize("browser", BROWSER)
+async def test_zusammenlegen_vorschlag_uebernehmen_rueckgaengig_und_alter_link(dienst, monat, browser):
+    """#741: Zwei Firmen sind dieselbe. Claudes Vorschlag steht in derselben Karte, „Übernehmen“ macht eine daraus, der alte Link führt hin."""
+    speicher, _ = monat
+    p1, p2 = [p["id"] for p in speicher.personen(fuer_claude=True)[:2]]
+    a = speicher.firma_anlegen({"name": "Nordwind", "adressen": ["nordwind.example"], "personen": [{"person": p1, "rolle": "Leitung"}]})["firma"]["id"]
+    b = speicher.firma_anlegen({"name": "Nordwind", "bezug": "kunde", "adressen": ["nordwind-technik.example"],
+                                "personen": [{"person": p2, "rolle": "Technik"}]})["firma"]["id"]
+    h = speicher.firma_hinweis_geben(a, f"Die gibt es doppelt: #/personen/firmen/{b}")["id"]
+    speicher.firma_hinweis_vorschlagen(h, "zusammenlegen", firma=b)
+    speicher.hinweis_antworten(h, "Das ist dieselbe Firma mit einer zweiten Adresse. Ich schlage vor, beide zusammenzulegen.")
+    speicher.hinweis_lauf(h, True, "2027-01-10T10:00:00Z")
+
+    async def bild(s, name):
+        if os.environ.get("BELEG_ORDNER") and browser == "chromium":
+            await s.screenshot(path=os.path.join(os.environ["BELEG_ORDNER"], name))
+    async with seite(dienst, browser, HANDY, angemeldet=True, pfad=f"/#/personen/firmen/{a}") as s:
+        karte = zeile(s).locator(".cv-karte")
+        await karte.wait_for()
+        zeilen = [(await z.locator("small").inner_text(), await z.locator("p").inner_text()) for z in await karte.locator(".cv-vorschlag").all()]
+        assert zeilen == [(t("web.claude_hinweis.stelle.zusammenlegen"), "Nordwind · nordwind-technik.example")]
+        assert await s.evaluate("() => document.documentElement.scrollWidth <= innerWidth")
+        await bild(s, "zusammenlegen-vorschlag.png")
+        await karte.get_by_role("button", name=t("web.claude_hinweis.uebernehmen")).click()
+        await zeile(s).get_by_text(t("web.claude_hinweis.uebernommen")).wait_for()
+        await s.locator(".leise-satz", has_text="nordwind-technik.example · nordwind.example").wait_for()
+        assert await s.locator(".firma-rolle").count() == 2
+        await bild(s, "zusammenlegen-uebernommen.png")
+        await s.evaluate(f"() => {{ location.hash = '#/personen/firmen/{b}'; }}")  # der alte Link
+        await s.wait_for_function(f"() => location.hash === '#/personen/firmen/{a}'")
+        await s.locator('a.zurueck[href="#/personen/firmen"]').wait_for()  # die Seite steht neu da, „Zurück“ führt nicht auf sie selbst
+        await zeile(s).get_by_role("button", name=t("web.claude_hinweis.rueckgaengig")).click()
+        await zeile(s).get_by_role("button", name=t("web.claude_hinweis.uebernehmen")).wait_for()
+        assert await s.locator(".firma-rolle").count() == 1 and s.url.endswith(f"/{a}")
+        assert (speicher.firma(a)["adressen"], speicher.firma(b)["id"], speicher.firma(b)["bezug"]) == (["nordwind.example"], b, "kunde")

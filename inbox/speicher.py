@@ -2757,13 +2757,14 @@ class Speicher:
 
     # Je Art eines Vorschlags an der Firma (#680): die Angaben, die Pflicht sind, und die, die es sonst noch geben darf.
     _FIRMA_HINWEIS_ARTEN = {"name": ({"name"}, set()), "bezug": ({"bezug"}, set()), "adresse": ({"adresse"}, set()),
-                            "person": ({"person"}, {"rolle"}), "rolle": ({"person", "rolle"}, set()), "loesen": ({"person"}, set())}
+                            "person": ({"person"}, {"rolle"}), "rolle": ({"person", "rolle"}, set()), "loesen": ({"person"}, set()),
+                            "zusammenlegen": ({"firma"}, set())}
 
     def firma_hinweis_vorschlagen(self, hinweis_id, art: str, **angaben) -> dict:
         """Im Lauf zu einem offenen Hinweis an einer Firma (#680): Was Claude an der Firma ändern will (Name, Bezug, eine Adresse dazu,
-        Ansprechpartner mit Rolle, Rolle, nicht mehr dabei), prüft der Dienst wie beim Ausführen (samt dem, was zu diesem Hinweis schon
+        Ansprechpartner mit Rolle, Rolle, nicht mehr dabei, eine andere Firma geht darin auf, #741), prüft der Dienst wie beim Ausführen (samt dem, was zu diesem Hinweis schon
         vorgeschlagen ist), legt es aber nur als Vorschlag ab; erst „Übernehmen“ führt es aus. Ein neuer Vorschlag an derselben Stelle
-        ersetzt den früheren (gleiche Art; bei der Adresse dieselbe Domain, bei Personen dieselbe Person)."""
+        ersetzt den früheren (gleiche Art; bei der Adresse dieselbe Domain, bei Personen dieselbe Person, beim Zusammenlegen dieselbe Firma)."""
         pflicht, kann = self._FIRMA_HINWEIS_ARTEN.get(art, (None, None))
         if pflicht is None or not pflicht <= set(angaben) <= pflicht | kann or not self._firma_hinweise:
             raise Fehler("eingabe")
@@ -2788,8 +2789,11 @@ class Speicher:
                 if art != "loesen":
                     neu["rolle"] = regeln.text_lesen(angaben.get("rolle", ""), 120, "eingabe")
                     neu["text"] += f" · {neu['rolle']}" if neu["rolle"] else ""
+            elif art == "zusammenlegen":
+                andere = self.firma(angaben["firma"])
+                neu["firma"], neu["text"] = andere["id"], " · ".join([andere["name"], *andere["adressen"]])
             alt = json.loads(z["vorschlag"])
-            gleich = [i for i, v in enumerate(alt) if v["art"] == art and v.get("adresse") == neu.get("adresse") and v.get("person") == neu.get("person")]
+            gleich = [i for i, v in enumerate(alt) if v["art"] == art and all(v.get(k) == neu.get(k) for k in ("adresse", "person", "firma"))]
             liste = [*alt[:gleich[0]], neu, *alt[gleich[0] + 1:]] if gleich else [*alt, neu]  # ersetzt an seinem Platz, die Reihenfolge bleibt
             db.execute("SAVEPOINT probe")
             try:
@@ -2812,6 +2816,10 @@ class Speicher:
             if v["adresse"] in adressen:
                 raise Fehler("firma_adresse_vergeben")
             return self.firma_adressen_setzen(firma, [*adressen, v["adresse"]], wer="ich")
+        if v["art"] == "zusammenlegen":
+            if not self.db.execute("SELECT 1 FROM firmen WHERE id = ? AND aufgegangen_in IS NULL", (v["firma"],)).fetchone():
+                raise Fehler("hinweis_geaendert")  # die andere gibt es so nicht mehr: weg oder inzwischen selbst aufgegangen
+            return self.firmen_zusammenlegen(firma, v["firma"], wer="ich")
         person = self._person_zeile(v["person"], True)["id"]
         if v["art"] == "person":
             return self.firma_person_zuordnen(firma, person, v["rolle"], wer="ich")
