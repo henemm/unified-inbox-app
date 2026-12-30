@@ -43,6 +43,8 @@ WERKZEUGE_PFLEGE = ("akten_liste", "akten_suchen", "akte_lesen", "extrakt_schrei
 WERKZEUGE_HINWEIS = ("person_lesen", "suchen", "unterhaltung_lesen", "nachricht_lesen", "akte_lesen",  # Hinweis des Betreibers (#353)
                      "woher_schreiben", "zusammenfassung_schreiben", "akte_schreiben", "hinweis_antworten",  # Antwort im Verlauf (#678)
                      "personen_suchen", "firma_lesen", "merkmal_setzen", "firma_zuordnen_vorschlagen", "zusammenfuehren_vorschlagen")  # Handlungen (#679)
+# Woran ein Hinweis hängt (Schlüssel in `hinweise_faellig`) → Art seines Laufs; ohne Eintrag (an einer Person) „hinweis“ (#680, #681, #682).
+HINWEIS_LAUFARTEN = {"firma": "firma_hinweis"}
 WERKZEUGE_FIRMA_HINWEIS = ("firma_lesen", "person_lesen", "personen_suchen", "suchen", "unterhaltung_lesen", "nachricht_lesen",  # Hinweis zu einer Firma (#680)
                            "firma_aendern_vorschlagen", "hinweis_antworten")
 WERKZEUGE_BEURTEILEN = ("person_lesen", "eingang_lesen", "unterhaltung_lesen", "nachricht_lesen", "suchen", "vorschlag_beurteilen")  # Abwägen (#388)
@@ -407,7 +409,7 @@ def _hinweise(einst, schluessel: str, speicher: Speicher, jetzt: datetime, ausfu
         if not speicher.hinweis_vormerken(h["nummer"], jetzt_s):
             continue  # läuft schon im anderen Lauf (Durchgang oder sofort nach der Eingabe, #678)
         vorher = speicher.hinweis_vorher(h["nummer"])
-        code, strom, grund = _lauf(einst, schluessel, {"hinweis": h, **({"vorher": vorher} if vorher else {})}, "firma_hinweis" if "firma" in h else "hinweis", ausfuehren)
+        code, strom, grund = _lauf(einst, schluessel, {"hinweis": h, **({"vorher": vorher} if vorher else {})}, next((a for k, a in HINWEIS_LAUFARTEN.items() if k in h), "hinweis"), ausfuehren)
         antwort, fehler = _ergebnis(strom), _werkzeugfehler(strom)
         if not grund and (code != 0 or antwort.get("subtype") != "success" or antwort.get("is_error") or fehler):
             grund = "gestoert"  # auch abgelehnte Aufrufe: nichts Geschriebenes heißt dann nicht „nichts zu tun“
