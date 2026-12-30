@@ -1430,7 +1430,7 @@ TEXTE = {
     "web.mitteilungen.ueberblick": "Überblick des Tages ist fertig",
     "web.mitteilungen.quelle": "Eine Quelle fällt aus",
     "web.mitteilungen.satz": ("Wichtig ist, was Claude als wichtig einstuft, und jede Nachricht von Personen mit „Sofort melden“. "
-                              "Ruhezeiten stellst du am Gerät ein, auf dem iPhone mit einem Fokus. Mitteilungen zeigen Name und Inhalt. "
+                              "Ruhezeiten stellst du am Gerät ein, auf dem iPhone mit einem Fokus. Mitteilungen zeigen Name und Inhalt, Langes zusammengefasst. "
                               "Was auf dem Sperrbildschirm steht, stellst du am Gerät ein."),
     "web.vorrat.zeile": "Vorrat: letzte 30 Tage, {n} Nachrichten",
     "web.vorrat.loeschen": "Vorrat löschen",

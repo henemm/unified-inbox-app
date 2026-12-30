@@ -7101,6 +7101,33 @@ class Speicher:
             " AND t.ganztags = 0 AND k.fuer_meets = 1 AND t.beginn > ? AND t.beginn <= ? GROUP BY t.titel, t.beginn ORDER BY t.beginn, id",
             (von, bis))]
 
+    # Zusammenfassungen für Mitteilungen (inbox/kurz.py): eine Zeile je Nachricht, so schreiben Dienst und Lauf nie dieselbe.
+    # „?“ heißt: noch offen.
+
+    def kurz_moeglich(self) -> bool:
+        """Ob der Eingangslauf je lief: Nur dann gibt es Claude, und nur dann lohnt das Warten."""
+        return self.db.execute("SELECT 1 FROM app_einstellungen WHERE schluessel = 'eingang_seit'").fetchone() is not None
+
+    def kurz_wuenschen(self, nachricht_id: int) -> None:
+        self.db.execute("INSERT OR IGNORE INTO app_einstellungen (schluessel, wert, geaendert) VALUES (?, '?', ?)",
+                        (f"kurz_{int(nachricht_id)}", _jetzt()))
+
+    def kurz_offen(self) -> list[int]:
+        return [int(z[0][5:]) for z in self.db.execute(
+            "SELECT schluessel FROM app_einstellungen WHERE schluessel GLOB 'kurz_[0-9]*' AND wert = '?'")]
+
+    def kurz_ablegen(self, nachricht_id: int, text: str) -> None:
+        self.db.execute("UPDATE app_einstellungen SET wert = ?, geaendert = ? WHERE schluessel = ?",
+                        (json.dumps(text), _jetzt(), f"kurz_{int(nachricht_id)}"))
+
+    def kurz_lesen(self, nachricht_id: int) -> str | None:
+        """Die Zusammenfassung; leer, wenn keine gelang; None, solange offen oder nicht gewünscht."""
+        z = self.db.execute("SELECT wert FROM app_einstellungen WHERE schluessel = ?", (f"kurz_{int(nachricht_id)}",)).fetchone()
+        return None if z is None or z[0] == "?" else json.loads(z[0])
+
+    def kurz_entfernen(self, nachricht_id: int) -> None:
+        self.db.execute("DELETE FROM app_einstellungen WHERE schluessel = ?", (f"kurz_{int(nachricht_id)}",))
+
     def mitteilung_nachricht(self, nachricht_id: int) -> dict:
         """Eine Nachricht für den Text der Mitteilung (#732), nur für den Betreiber: dazu `kanal` und bei Gruppen ihr Titel."""
         z = self._eins(self._NACHRICHT + " WHERE n.id = ?", nachricht_id)

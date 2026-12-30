@@ -471,7 +471,7 @@ NEUE_TEXTE = {
     "web.mitteilungen.quelle": "Eine Quelle fällt aus",
     "web.mitteilungen.satz": "Wichtig ist, was Claude als wichtig einstuft, und jede Nachricht von Personen mit „Sofort melden“. "
                              "Ruhezeiten stellst du am Gerät ein, auf dem iPhone mit einem Fokus. Mitteilungen zeigen Name und "
-                             "Inhalt. Was auf dem Sperrbildschirm steht, stellst du am Gerät ein.",
+                             "Inhalt, Langes zusammengefasst. Was auf dem Sperrbildschirm steht, stellst du am Gerät ein.",
     "verlauf.sofort_melden": "„Sofort melden“ geändert",
 }
 
