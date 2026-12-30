@@ -23,6 +23,13 @@ HUELLE_PFADE = ("inbox/oberflaeche/", "inbox/seiten.py")
 DATEI = "inbox/aenderungen.py"
 
 EINTRAEGE = (
+    {"nr": 65, "datum": "2026-12-30",
+     "de": {"satz": "„Aus Inbox entfernen“ steht jetzt offen neben „Erledigt“ und „Später“.",
+            "punkte": ["Bei Menschen, denen du schreibst oder die du kennst, bleibt es hinter ⋯.",
+                       "Den Knopf gibt es auch an eigenen Mails ohne Gegenüber."]},
+     "en": {"satz": "“Remove from Inbox” now sits right next to “Done” and “Later”.",
+            "punkte": ["For people you write to or know, it stays behind ⋯.",
+                       "The button is also there on your own mail with no one else in it."]}},
     {"nr": 64, "datum": "2026-12-30",
      "de": {"satz": "Lange Nachrichten stehen in der Mitteilung zusammengefasst.",
             "punkte": ["Kurze kommen weiter sofort im Wortlaut.",
