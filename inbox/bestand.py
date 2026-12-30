@@ -231,7 +231,7 @@ def _unterhaltung_zurueck(speicher: Speicher, alt: sqlite3.Connection, nummer: i
 def zurueckholen(speicher: Speicher, sicherung: str, nur: list[int] | None = None) -> dict:
     """Holt aus der Sicherung wieder, was `entfernen` gelöscht hat (nach den Vermerken im Verlauf; `nur`: allein diese Nummern), ohne
     das seither Dazugekommene anzufassen. Alles oder nichts, ein zweiter Lauf ändert nichts. Nicht zurück kommen Claudes
-    Einordnungen und Verknüpfungen mit Terminen und dem Überblick; sie stehen in der Sicherung. Antwort: {unterhaltungen, nachrichten}."""
+    Einordnungen und Verknüpfungen mit Terminen, Überblick und Vorschlägen; sie stehen in der Sicherung. Antwort: {unterhaltungen, nachrichten}."""
     try:
         alt = sqlite3.connect(Path(sicherung).resolve().as_uri() + "?mode=ro&immutable=1", uri=True)
         alt.row_factory = sqlite3.Row
