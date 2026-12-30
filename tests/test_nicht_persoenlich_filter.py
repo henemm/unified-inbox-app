@@ -198,3 +198,40 @@ def test_wer_schon_angeschrieben_wurde_wird_nicht_gefiltert(welt):
         "zeit": "2026-12-19T10:00:00+01:00", "richtung": "ausgehend", "von": {"art": "mail", "wert": ICH[1]},
         "an": [{"art": "mail", "wert": KRUMM[1]}, {"art": "mail", "wert": JONAS[1]}], "text": "x"})
     kein_filter(s, k, mail(s, k["mail"], KRUMM, faden="rein"), KRUMM)
+
+
+def eingang(s, konto, von, betreff, **mehr):
+    """Eine eingehende Mail mit freien Angaben (Verweise, `gesendet_fehlt`)."""
+    return s.rohnachricht_aufnehmen(konto, {
+        "kennung": f"<{betreff}@lernen.example>".replace(" ", "-"), "unterhaltung": {"art": "direkt"}, "verweise": [],
+        "betreff": betreff, "zeit": "2026-12-20T10:00:00+01:00", "von": {"art": "mail", "wert": von[1]},
+        "an": [{"art": "mail", "wert": ICH[1]}], "text": "x", **mehr})["aufgenommen"]
+
+
+def test_antwort_bleibt_wenn_gesendet_nicht_lesbar_ist(welt):
+    s, k = welt
+    s.handgriff("nicht_persoenlich", mail(s, k["mail"], BRANDT))
+    assert eingang(s, k["mail"], BRANDT, "Re: Frage", verweise=["<meine@lernen.example>"], gesendet_fehlt=True)
+
+
+def test_nach_absenderfilter_zaehlt_auch_eine_weiterleitung_als_anschreiben(welt):
+    s, k = welt
+    s.handgriff("nicht_persoenlich", mail(s, k["mail"], BRANDT))
+    mail(s, k["mail"], BRANDT, ausgehend=True, betreff="Fwd: Plan")
+    assert kommt_an(s, k["mail"], BRANDT, betreff="Zu deiner Mail")
+
+
+def test_antwort_eines_dritten_aendert_die_art_des_filters_nicht(welt):
+    s, k = welt
+    u = weiterleiten(s, k["mail"], an=JONAS)
+    s.handgriff("nicht_persoenlich", u)
+    faden = s.db.execute("SELECT quelle_kennung FROM unterhaltungen WHERE id = ?", (u,)).fetchone()[0]
+    mail(s, k["mail"], KRUMM, faden=faden)
+    assert eingang(s, k["mail"], JONAS, "Frage dazu", verweise=["<abgelehnt@lernen.example>"])
+
+
+def test_antwortbetreff_ohne_verweise_kommt_beim_weiterleitungsfilter_an(welt):
+    s, k = welt
+    s.handgriff("nicht_persoenlich", weiterleiten(s, k["mail"], an=JONAS))
+    assert eingang(s, k["mail"], JONAS, "AW: Fwd: Eingangsrechnung")
+    assert not eingang(s, k["mail"], JONAS, "Eingangsrechnung")

@@ -1169,13 +1169,15 @@ def _muster_passt(art: str, muster: str) -> str:
 _MUSTER_GILT = (" EXISTS (SELECT 1 FROM absender_regeln mr WHERE mr.aufgehoben IS NULL AND mr.art != 'absender' AND"
                 + _OHNE_ANTWORT + " AND" + _muster_passt("mr.art", "mr.muster") + ")")
 # Filter an eine Empfängeradresse (#717): angelegt an einer Unterhaltung aus eigenen Mails ohne Antwort (steht am Beleg, ohne
-# eigene Spalte). Nur solche Filter gelten auch für eigene Mails, und nur in Unterhaltungen ohne Eingehendes.
+# eigene Spalte: Dort kam nie etwas von dieser Adresse). Nur solche Filter gelten auch für eigene Mails, und nur in Unterhaltungen ohne Eingehendes.
 _AN_FILTER = (" SELECT ef.kennung_id FROM absender_regeln ef JOIN handgriffe eh ON eh.id = ef.handgriff_id"
               " WHERE ef.aufgehoben IS NULL AND ef.kennung_id IS NOT NULL"
               " AND EXISTS (SELECT 1 FROM nachrichten en WHERE en.unterhaltung_id = eh.unterhaltung_id)"
-              " AND NOT EXISTS (SELECT 1 FROM nachrichten en WHERE en.unterhaltung_id = eh.unterhaltung_id AND en.richtung = 'eingehend')")
+              " AND NOT EXISTS (SELECT 1 FROM nachrichten en WHERE en.unterhaltung_id = eh.unterhaltung_id AND en.richtung = 'eingehend'"
+              " AND en.absender_id = ef.kennung_id)")
 # Betreff-Anfänge einer Weiterleitung: Nur die lehnt ein solcher Filter ab, alles andere an die Adresse ist Schriftwechsel.
 _WEITERLEITUNG = ("fwd:", "fw:", "wg:", "wtr:")
+_ANTWORT_VORSATZ = ("re:", "aw:", "antw:")
 _KEINE_WEITERLEITUNG = " AND NOT (" + " OR ".join(f"lower(ltrim(COALESCE(a.betreff, ''))) LIKE '{v}%'" for v in _WEITERLEITUNG) + ")"
 _NUR_EIGENE = " NOT EXISTS (SELECT 1 FROM nachrichten ne WHERE ne.unterhaltung_id = u.id AND ne.richtung = 'eingehend')"
 _AN_FILTER_GILT = (" (" + _NUR_EIGENE + " AND EXISTS (SELECT 1 FROM nachrichten fn JOIN empfaenger fe ON fe.nachricht_id = fn.id"
@@ -7548,7 +7550,7 @@ class Speicher:
             return False
         for r in self.db.execute("SELECT art, kennung_id, muster FROM absender_regeln WHERE aufgehoben IS NULL"):
             if ((r["art"] == "absender" and absender is not None and r["kennung_id"] == absender["id"]
-                    and not self._filter_ruht(konto, absender["id"], verweise))
+                    and not self._filter_ruht(konto, absender["id"], verweise, betreff, bool(roh.get("gesendet_fehlt"))))
                     or (r["art"] == "domain" and regeln.muster_passt_domain(art, wert, r["muster"]))
                     or (r["art"] == "betreff" and regeln.muster_passt_betreff(betreff, r["muster"]))):
                 return True
@@ -7563,14 +7565,16 @@ class Speicher:
             + " UNION ALL SELECT 1 FROM nachrichten a JOIN nachrichten e ON e.unterhaltung_id = a.unterhaltung_id"
             " WHERE a.richtung = 'ausgehend' AND e.richtung = 'eingehend' AND e.absender_id = ?1 LIMIT 1", (kennung_id,)).fetchone() is not None
 
-    def _filter_ruht(self, konto, kennung_id: int, verweise) -> bool:
-        """Lehnt der Filter eines Absenders diese eingehende Mail trotzdem nicht ab? Ja, wenn er inzwischen angeschrieben wurde,
-        und beim Filter an eine Empfängeradresse auch, wenn die Mail auf eine verweist, die hier nicht liegt: Das kann eine
-        Antwort auf eine abgelehnte Weiterleitung sein."""
-        if self._angeschrieben(kennung_id, False):
+    def _filter_ruht(self, konto, kennung_id: int, verweise, betreff, gesendet_fehlt: bool) -> bool:
+        """Lehnt der Filter eines Absenders diese eingehende Mail trotzdem nicht ab? Ja, wenn er inzwischen angeschrieben wurde
+        oder sie ohne lesbares „Gesendet“ auf eine Mail verweist, die hier nicht liegt. Beim Filter an eine Empfängeradresse zählen
+        Weiterleitungen nicht als Anschreiben; dafür bleibt jede Antwort (Verweis auf Unbekanntes oder Antwort-Betreff)."""
+        an_filter = self.db.execute("SELECT 1 WHERE ? IN (" + _AN_FILTER + ")", (kennung_id,)).fetchone() is not None
+        if self._angeschrieben(kennung_id, not an_filter):
             return True
-        an_filter = self.db.execute("SELECT 1 WHERE ? IN (" + _AN_FILTER + ")", (kennung_id,)).fetchone()
-        return bool(an_filter) and self._verweist_auf_unbekanntes(konto, verweise)
+        if an_filter and (betreff or "").lstrip().lower().startswith(_ANTWORT_VORSATZ):
+            return True
+        return (an_filter or gesendet_fehlt) and self._verweist_auf_unbekanntes(konto, verweise)
 
     def _an_gefilterte(self, konto, unterhaltung_roh, kennung, verweise, betreff, weitere) -> bool:
         """Eine eigene Weiterleitung, deren fremde Empfänger alle „Nicht persönlich“ an einer Unterhaltung ohne Antwort bekommen haben (#717).
