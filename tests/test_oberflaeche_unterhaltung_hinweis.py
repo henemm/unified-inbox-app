@@ -5,7 +5,8 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from test_oberflaeche import BROWSER, HANDY, dienst, seite, t  # noqa: F401
+from test_oberflaeche import BROWSER, HANDY, RECHNER, dienst, seite, t  # noqa: F401
+from test_oberflaeche_eintrag_regeln import _einzel, _gruppe
 from test_unterhaltung_hinweis import _direkt
 
 TEXT = "Das ist erledigt; der Absender ist wichtig."
@@ -83,3 +84,54 @@ async def test_die_zeile_steht_unter_stand_heute(dienst, monat, browser):
         await zeile(s).wait_for()
         vorher = await zeile(s).evaluate("(e) => e.previousElementSibling && e.previousElementSibling.className")
         assert "bewertung" in (vorher or "")
+
+
+# ---- Abstand zwischen Knopfleiste und Hinweisfeld (#724) ----------------------------------------------------------------
+
+async def luecke(s) -> float:
+    """Freier Raum über dem Hinweisfeld bis zum untersten sichtbaren Teil davor (Knopfleiste, Karte oder Abschnitt)."""
+    await zeile(s).locator(".frage-zeile").wait_for()
+    return await zeile(s).evaluate("""(abschnitt) => {
+        const oben = abschnitt.querySelector('.frage-zeile').getBoundingClientRect().top;
+        for (let e = abschnitt; e; e = e.parentElement) {
+            for (let v = e.previousElementSibling; v; v = v.previousElementSibling) {
+                // Die Leiste selbst hat keinen Rand: gemessen wird an ihren Knöpfen, sonst am Element.
+                const teile = v.matches('.handgriffe') ? [...v.querySelectorAll(':scope > button, :scope > details > summary')] : [v];
+                const unten = teile.map((x) => x.getBoundingClientRect()).filter((r) => r.height > 0).map((r) => r.bottom);
+                if (unten.length) return oben - Math.max(...unten);
+            }
+        }
+        return null;
+    }""")
+
+
+@pytest.mark.parametrize("browser", BROWSER)
+@pytest.mark.parametrize("groesse", [HANDY, RECHNER])
+@pytest.mark.parametrize("art", [_einzel, _gruppe])
+async def test_abstand_zwischen_knopfleiste_und_hinweisfeld(dienst, monat, browser, groesse, art):
+    """Ohne Karte „Stand heute“ klebten Erledigt, Später und ⋯ am Feld; jetzt liegt der Kartenabstand (12 px) dazwischen."""
+    speicher, _ = monat
+    async with seite(dienst, browser, groesse, angemeldet=True, pfad=f"/#/unterhaltung/{art(speicher)}") as s:
+        await s.locator('.handgriffe [data-art="erledigt"]').wait_for()
+        assert await s.locator(".einordnung.bewertung").count() == 0
+        assert 11 <= await luecke(s) <= 13
+        if os.environ.get("BELEG_ORDNER") and browser == "webkit":
+            await s.screenshot(path=os.path.join(os.environ["BELEG_ORDNER"], f"abstand-{art.__name__[1:]}-{groesse['width']}.png"))
+
+
+@pytest.mark.parametrize("browser", ("chromium",))
+@pytest.mark.parametrize("groesse", [HANDY, RECHNER])
+async def test_abstand_ueber_dem_feld_an_karte_vorgang_person_und_firma(dienst, monat, browser, groesse):
+    """Auch dort derselbe eine Abstand: nicht geklebt (Vorgang ohne Stand, Person) und nicht doppelt (Karte, Firma)."""
+    speicher, _ = monat
+    u = _direkt(speicher, "eingehend")
+    n = speicher.db.execute("SELECT id FROM nachrichten WHERE unterhaltung_id = ? ORDER BY zeit DESC LIMIT 1", (u,)).fetchone()[0]
+    speicher.bewertung_setzen(u, {"kurzfassung": "Kurz.", "einschaetzung": "wartet_auf_dich", "wichtig": False, "grund": "g",
+                                  "kernpunkte": []}, [n])
+    vorgang = speicher.vorgang_anlegen("Beispielvorgang Gartenhaus", [n], anlass="Erfundener Anlass für den Test")["id"]
+    person = speicher.personen(fuer_claude=True)[0]["id"]
+    firma = speicher.firma_anlegen({"name": "Beispiel GmbH", "personen": [{"person": person, "rolle": "Vertrieb"}]})["firma"]["id"]
+    for pfad in (f"/#/unterhaltung/{u}", f"/#/vorgaenge/{vorgang}", f"/#/personen/{person}", f"/#/personen/firmen/{firma}"):
+        async with seite(dienst, browser, groesse, angemeldet=True, pfad=pfad) as s:
+            abstand = await luecke(s)
+            assert 11 <= abstand <= 13, (pfad, abstand)
