@@ -195,14 +195,14 @@ def entfernen(speicher: Speicher, sicherung: str) -> dict:
     with speicher._schreiben() as db:
         _sicherung_pruefen(speicher, sicherung)
         ergebnis = pruefen(speicher)
-        ergebnis["nachrichten"] = 0
+        ergebnis["nachrichten"], stand = 0, speicher.stand()  # derselbe wie in der Sicherung
         weg = json.dumps([nummer for nummer, _ in ergebnis["entfernen"]])
         bewertungen = [z[0] for z in db.execute("SELECT DISTINCT b.bewertung_id FROM bewertung_belege b JOIN nachrichten n ON n.id = b.nachricht_id"
                                                 " WHERE n.unterhaltung_id IN (SELECT value FROM json_each(?))", (weg,))]
         for nummer, regel in ergebnis["entfernen"]:
             geloescht = speicher._nachrichten_loeschen(nummer)
             db.execute("DELETE FROM unterhaltungen WHERE id = ?", (nummer,))
-            speicher._vermerken("dienst", "unterhaltung", nummer, ENTFERNT, nachrichten=geloescht, regel=regel)
+            speicher._vermerken("dienst", "unterhaltung", nummer, ENTFERNT, nachrichten=geloescht, regel=regel, stand=stand)
             ergebnis["nachrichten"] += geloescht
         # Kein Wert der KI ohne Beleg: Eine Bewertung an einer bleibenden Unterhaltung desselben Verlaufs geht, wenn alle ihre Belege gingen.
         db.executemany("DELETE FROM bewertungen WHERE id = ? AND wer = 'claude' AND NOT EXISTS (SELECT 1 FROM bewertung_belege WHERE bewertung_id = ?)",
@@ -278,19 +278,19 @@ def zurueckholen(speicher: Speicher, sicherung: str, nur: list[int] | None = Non
     Einordnungen und Verknüpfungen mit Terminen, Überblick und Vorschlägen; sie stehen in der Sicherung. Antwort: {unterhaltungen, nachrichten}."""
     try:
         with closing(_oeffnen(sicherung)) as alt, speicher._schreiben() as db:
-            fehlt = {z[0]: z[1] for z in db.execute(  # Nummer -> Zahl der Nachrichten beim letzten Entfernen
-                "SELECT v.gegenstand_id, json_extract(v.angaben, '$.nachrichten') FROM verlauf v WHERE v.art = ?1 AND v.id = (SELECT MAX(id)"
+            fehlt = {z[0]: z[1] for z in db.execute(  # Nummer -> Stand der Sicherung, mit der sie zuletzt entfernt wurde
+                "SELECT v.gegenstand_id, json_extract(v.angaben, '$.stand') FROM verlauf v WHERE v.art = ?1 AND v.id = (SELECT MAX(id)"
                 " FROM verlauf WHERE gegenstand = 'unterhaltung' AND gegenstand_id = v.gegenstand_id AND art IN (?1, ?2))", (ENTFERNT, ZURUECK))}
             if nur is not None and not set(nur) <= set(fehlt):
                 raise Fehler("unbekannt")
-            # Nach einem zweiten `entfernen` gehört nicht jede Nummer zu jeder Sicherung: Eine ältere kennt sie gar nicht oder mit
-            # weniger Nachrichten, dann bliebe der Rest weg. Kennt sie keine so, wie sie ging, ist es die falsche.
-            da = dict(alt.execute("SELECT unterhaltung_id, COUNT(*) FROM nachrichten GROUP BY unterhaltung_id").fetchall())
-            holen = [nummer for nummer in (fehlt if nur is None else dict.fromkeys(nur)) if da.get(nummer) == fehlt[nummer]]
-            if (fehlt and not holen) or (nur is not None and len(holen) < len(set(nur))):
+            # Jede Sicherung holt nur, was mit ihr entfernt wurde: Eine ältere kennt vielleicht auch das Übrige, aber nicht so, wie es ging.
+            stand = alt.execute("SELECT nummer FROM stand WHERE id = 1").fetchone()[0]
+            holen = [nummer for nummer in (fehlt if nur is None else dict.fromkeys(nur)) if fehlt[nummer] == stand]
+            passt = db.execute("SELECT 1 FROM verlauf WHERE art = ? AND json_extract(angaben, '$.stand') = ?", (ENTFERNT, stand)).fetchone()
+            if (fehlt and not passt) or (nur is not None and len(holen) < len(set(nur))):
                 raise Fehler("eingabe")
             geholt = [_unterhaltung_zurueck(speicher, alt, nummer) for nummer in holen]
-    except (sqlite3.DatabaseError, IndexError):  # keine Datenbank, eine andere oder eine, in der die Unterhaltung fehlt
+    except (sqlite3.DatabaseError, IndexError, TypeError):  # keine Datenbank, eine andere oder eine, in der die Unterhaltung fehlt
         raise Fehler("eingabe") from None
     return {"unterhaltungen": len(geholt), "nachrichten": sum(geholt)}
 

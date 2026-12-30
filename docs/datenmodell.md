@@ -95,7 +95,7 @@ Seit #704 nimmt der Eingang nur Persönliches auf: Was als automatisch gilt, wir
 - **Was sie zusätzlich hält:** Gruppen, eigene Nachrichten darin (außer Notizen an mich selbst), bestätigte oder gepflegte Kontakte (Notiz, Merkmal, Ausnahme, eigene Änderung), Absender, denen der Betreiber geschrieben oder geantwortet hat (auch über „Im Original antworten“), „Wichtig“, „Später“, was der Betreiber selbst angelegt oder entschieden hat, was einen Vorgang oder eine Akte belegt, und bei Mails ohne Kennzeichen ein Verweis auf eine Mail, die hier nicht liegt.
 - **Nicht mehr sicher Feststellbares:** Die Art steht nur an der Unterhaltung und stammt von ihrer ersten Mail; jede weitere gilt ohne eigenes Kennzeichen als persönlich. Ein Rundschreiben hatte Listen-Kennzeichen, wenn es sichtbare Empfänger nennt.
 - **Abhängiges** geht wie bei gelöschten Belegen: Nachricht, Anhänge, Bewertung und Auszüge gehen mit; Kontakte, angelernte Filter und das Protokoll der Handgriffe bleiben.
-- **Vermerk** `bestand_entfernt` je Unterhaltung im Verlauf (nur Zahl und Regel), beim Zurückholen `bestand_zurueckgeholt`. Die Unterhaltung mit der höchsten Nummer bleibt, weil Nummern sonst neu vergeben würden.
+- **Vermerk** `bestand_entfernt` je Unterhaltung im Verlauf (nur Zahl, Regel und Stand der Sicherung), beim Zurückholen `bestand_zurueckgeholt`. Die Unterhaltung mit der höchsten Nummer bleibt, weil Nummern sonst neu vergeben würden.
 
 ## Personen und Kennungen
 

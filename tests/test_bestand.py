@@ -330,6 +330,7 @@ def test_zurueckholen_stellt_den_vorigen_stand_her_und_laesst_neues_stehen(datei
     assert inhalt(s) == vorher and s.suche("Angebote")["treffer"]
     assert bestand.zurueckholen(s, sicherung) == {"unterhaltungen": 0, "nachrichten": 0}
     # noch einmal, mit Neuem dazwischen und nur eine der beiden
+    sichern(s, sicherung)
     entfernen(s)
     neu = frueher(s, konto, mail(58, von=IDA, betreff="Fest", text="Kommst du?"))
     assert bestand.zurueckholen(s, sicherung, [zweite]) == {"unterhaltungen": 1, "nachrichten": 1}
@@ -374,6 +375,7 @@ def test_nach_zwei_laeufen_holt_jede_sicherung_das_ihre(datei, tmp_path):
     sichern(s, zweite_sicherung)
     assert dict(entfernen(s)["entfernen"]) == {dritte: "rundschreiben"}
     assert bestand.zurueckholen(s, erste_sicherung)["unterhaltungen"] == 2 and dritte not in nummern(s)
+    assert bestand.zurueckholen(s, erste_sicherung)["unterhaltungen"] == 0
     assert bestand.zurueckholen(s, zweite_sicherung)["unterhaltungen"] == 1 and {weg, zweite, dritte} <= nummern(s)
 
 
@@ -394,6 +396,21 @@ def test_aeltere_sicherung_holt_nicht_was_ein_spaeterer_lauf_mit_mehr_nachrichte
         bestand.zurueckholen(s, erste_sicherung, [faden])  # dort fehlt die zweite Nachricht
     assert bestand.zurueckholen(s, erste_sicherung)["unterhaltungen"] == 2 and faden not in nummern(s)
     assert bestand.zurueckholen(s, zweite_sicherung) == {"unterhaltungen": 1, "nachrichten": 2}
+
+
+def test_aeltere_sicherung_holt_nicht_was_seither_abgehakt_wurde(datei, tmp_path):
+    s, konto, _, _, _, erste_sicherung = datei
+    hoechste = frueher(s, konto, mail(3, **{**RUND, "von": "post@markt.example"}))  # bleibt beim ersten Lauf wegen ihrer Nummer
+    sichern(s, erste_sicherung)
+    assert hoechste not in dict(entfernen(s)["entfernen"])
+    s.handgriff("erledigt", hoechste)
+    frueher(s, konto, mail(58, von=IDA, betreff="Fest", text="Kommst du?"))
+    zweite_sicherung = str(tmp_path / "zweite.sqlite")
+    sichern(s, zweite_sicherung)
+    assert set(dict(entfernen(s)["entfernen"])) == {hoechste}
+    assert bestand.zurueckholen(s, erste_sicherung)["unterhaltungen"] == 2 and hoechste not in nummern(s)
+    assert bestand.zurueckholen(s, zweite_sicherung)["unterhaltungen"] == 1
+    assert s.db.execute("SELECT 1 FROM erledigt WHERE unterhaltung_id = ?", (hoechste,)).fetchone()
 
 
 @pytest.mark.parametrize("nummer_neu_vergeben", [False, True])
