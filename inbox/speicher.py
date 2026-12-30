@@ -51,6 +51,7 @@ HINWEIS_VERSUCHE = 6  # danach gilt ein Hinweis als nicht eingearbeitet (#353)
 HINWEIS_PAUSE = 10  # Minuten bis zum nächsten Versuch, falls ein Lauf ohne Abschluss abbricht
 HINWEIS_VERLAUF = 10  # so viele Hinweise samt Antwort zeigt die Seite der Person (#678)
 HINWEIS_VORHER = 3  # so viele frühere Hinweise samt Antwort bekommt Claude mit, damit er eine Antwort auf seine Rückfrage versteht
+HINWEIS_ORTE = ("person_id", "firma_id", "vorgang_id", "unterhaltung_id")  # woran ein Hinweis an Claude hängen kann (#680, #681, #682)
 EINORDNUNG_BEZUEGE = {"einschaetzung": ("unterhaltung",), "zusammenfassung": ("unterhaltung", "person"),
                       "notiz": ("person",), "merkmal": ("person",), "zusage": ("unterhaltung", "person"),
                       "woher": ("person",)}
@@ -1063,6 +1064,30 @@ SCHEMA = (
     CREATE INDEX person_hinweise_person ON person_hinweise(person_id);
     CREATE INDEX person_hinweise_firma ON person_hinweise(firma_id);
     """,
+    # Stufe 71 (#681 Vorgang, #682 Unterhaltung): Hinweise auch zu einem Vorgang oder einer Unterhaltung, im selben Nummernraum. Genau
+    # eine der vier Stellen ist gesetzt; die Tabelle wird wie in Stufe 70 neu gebaut, die bestehenden Zeilen bleiben unverändert. Mit dem
+    # Vorgang bzw. der Unterhaltung geht auch ihr Verlauf.
+    """
+    CREATE TABLE person_hinweise_neu (
+        id INTEGER PRIMARY KEY, person_id INTEGER REFERENCES personen(id) ON DELETE CASCADE,
+        firma_id INTEGER REFERENCES firmen(id) ON DELETE CASCADE, vorgang_id INTEGER REFERENCES vorgaenge(id) ON DELETE CASCADE,
+        unterhaltung_id INTEGER REFERENCES unterhaltungen(id) ON DELETE CASCADE, text TEXT NOT NULL,
+        stand TEXT NOT NULL DEFAULT 'offen' CHECK (stand IN ('offen', 'erledigt', 'nicht_eingearbeitet')),
+        geaendert TEXT NOT NULL DEFAULT '[]', am TEXT NOT NULL, versuche INTEGER NOT NULL DEFAULT 0, naechster TEXT NOT NULL DEFAULT '',
+        antwort TEXT NOT NULL DEFAULT '', rueckfrage INTEGER NOT NULL DEFAULT 0, antwort_am TEXT NOT NULL DEFAULT '',
+        vorschlag TEXT NOT NULL DEFAULT '[]', entscheidung TEXT NOT NULL DEFAULT '', uebernommen TEXT NOT NULL DEFAULT '{}',
+        CHECK ((person_id IS NOT NULL) + (firma_id IS NOT NULL) + (vorgang_id IS NOT NULL) + (unterhaltung_id IS NOT NULL) = 1));
+    INSERT INTO person_hinweise_neu (id, person_id, firma_id, text, stand, geaendert, am, versuche, naechster, antwort, rueckfrage,
+                                     antwort_am, vorschlag, entscheidung, uebernommen)
+        SELECT id, person_id, firma_id, text, stand, geaendert, am, versuche, naechster, antwort, rueckfrage, antwort_am, vorschlag,
+               entscheidung, uebernommen FROM person_hinweise;
+    DROP TABLE person_hinweise;
+    ALTER TABLE person_hinweise_neu RENAME TO person_hinweise;
+    CREATE INDEX person_hinweise_person ON person_hinweise(person_id);
+    CREATE INDEX person_hinweise_firma ON person_hinweise(firma_id);
+    CREATE INDEX person_hinweise_vorgang ON person_hinweise(vorgang_id);
+    CREATE INDEX person_hinweise_unterhaltung ON person_hinweise(unterhaltung_id);
+    """,
 )
 VERANSTALTUNG_TAGE = 3  # so viele Tage nach einer Veranstaltung zählen neue LinkedIn-Verbindungen zu ihr (#700)
 VERANSTALTUNG_UMFELD = 30  # Tage davor und danach, aus denen die übliche Zahl neuer Verbindungen kommt
@@ -1384,6 +1409,7 @@ class Speicher:
         self._hinweise = len(SCHEMA) >= 47  # ohne Stufe 47 (nur in Tests mit verkürztem Schema) keine Hinweise an Claude (#353)
         self._hinweis_antwort = len(SCHEMA) >= 68  # ohne Stufe 68 (nur in Tests mit verkürztem Schema) keine Antwort von Claude darauf (#678)
         self._firma_hinweise = len(SCHEMA) >= 70  # ohne Stufe 70 (nur in Tests mit verkürztem Schema) keine Hinweise zu einer Firma (#680)
+        self._vorgang_hinweise = len(SCHEMA) >= 71  # ohne Stufe 71 (verkürztes Schema in Tests) keine Hinweise zu Vorgang oder Unterhaltung (#681, #682)
         self._hinweis = len(SCHEMA) >= 42  # ohne Stufe 42 (nur in Tests mit verkürztem Schema) kein Hinweis in der Bewertung (#309)
         self._lesemarke_unterhaltung = len(SCHEMA) >= 62  # ohne Stufe 62 (verkürztes Schema in Tests) keine Lesemarke je Unterhaltung (#591)
         self._schnitt = len(SCHEMA) >= 63  # ohne Stufe 63 (verkürztes Schema in Tests) kein „Ab hier gehört nichts mehr dazu“ (#616)
@@ -2649,8 +2675,8 @@ class Speicher:
 
     @staticmethod
     def _hinweis_ort(z) -> tuple[str, int]:
-        """Woran ein Hinweis hängt: ("person_id", Nummer) oder ("firma_id", Nummer) (#680)."""
-        return ("person_id", z["person_id"]) if z["person_id"] is not None else ("firma_id", z["firma_id"])
+        """Woran ein Hinweis hängt: (Spalte, Nummer), Spalte person_id, firma_id (#680), vorgang_id (#681) oder unterhaltung_id (#682)."""
+        return next((sp, z[sp]) for sp in HINWEIS_ORTE if sp in z.keys() and z[sp] is not None)
 
     def _hinweis_fuer(self, z) -> dict | None:
         """Der jüngste Hinweis dort, wo der Hinweis `z` hängt (Person oder Firma)."""
@@ -2989,11 +3015,16 @@ class Speicher:
             "SELECT h.id AS nummer, h.person_id AS person, h.text FROM person_hinweise h JOIN personen p ON p.id = h.person_id"
             " WHERE h.stand = 'offen' AND h.naechster <= ? AND p.aufgegangen_in IS NULL" + _PERSON_FUER_CLAUDE
             + " ORDER BY h.id LIMIT ?", (jetzt, anzahl))]
-        if self._firma_hinweise:
+        for spalte, schluessel, bedingung in self._hinweis_faellig_orte():
             zeilen += [dict(z) for z in self.db.execute(
-                "SELECT id AS nummer, firma_id AS firma, text FROM person_hinweise WHERE firma_id IS NOT NULL AND stand = 'offen'"
-                " AND naechster <= ? ORDER BY id LIMIT ?", (jetzt, anzahl))]
+                f"SELECT h.id AS nummer, h.{spalte} AS {schluessel}, h.text FROM person_hinweise h WHERE h.{spalte} IS NOT NULL"
+                f" AND h.stand = 'offen' AND h.naechster <= ?{bedingung} ORDER BY h.id LIMIT ?", (jetzt, anzahl))]
         return sorted(zeilen, key=lambda z: z["nummer"])[:anzahl]
+
+    def _hinweis_faellig_orte(self) -> list[tuple[str, str, str]]:
+        """Je Stelle außer der Person, an der ein Hinweis hängen kann: (Spalte, Schlüssel in `hinweise_faellig`, Bedingung an h, die
+        Claude den Hinweis bearbeiten lässt). Vorgang (#681) und Unterhaltung (#682) tragen sich hier ein."""
+        return [("firma_id", "firma", "")] if self._firma_hinweise else []
 
     def hinweis_vormerken(self, hinweis_id: int, jetzt: str) -> bool:
         """Vor dem Lauf: Auch ein Absturz wiederholt ihn nicht sofort. False, wenn ihn inzwischen ein anderer Lauf übernommen hat
