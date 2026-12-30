@@ -291,7 +291,7 @@ def test_alle_texte_stehen_in_beiden_katalogen():  # AC-8
     assert all(texte.KATALOGE["en"][k] and texte.KATALOGE["en"][k] != texte.KATALOGE["de"][k] or k.endswith(".name") for k in de)
     # Wortlaute aus dem Entwurf und die schon vorhandenen Texte zum Nachschlagen
     assert t("web.person.wer.titel") == "Wer ist das?" and t("web.person.wer.leer") == "Noch nichts nachgeschlagen."
-    assert t("web.person.wer.nur_name") == "Es geht nur der Name hinaus." and t("web.person.wer.stimmt_nicht") == "Stimmt nicht"
+    assert t("web.person.wer.nur_name") == "Es geht nur der Name hinaus." and t("web.person.wer.stimmt_nicht") == "✦ Stimmt nicht"
     for alt in ("gesucht", "hinweis", "los", "aendern", "ungeprueft", "quelle", "unklar", "am", "passt", "falsch", "linkedin"):
         for sprache in ("de", "en"):
             katalog = texte.KATALOGE[sprache]
