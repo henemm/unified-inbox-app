@@ -15,7 +15,7 @@ Die Bilder liegen unter `docs/design/`; Beschriftungen in den Bildern sind nur s
 ### Am Handy
 
 - **Inbox: Liste** – Je Unterhaltung eine Karte. Ein Tipp öffnet den Chat. ![Inbox-Liste am Handy](design/inbox-liste.png)
-  Fünf Karten: Jonas Albrecht mit Link „Vorgang Lindenhof“ und orangem Ausrufezeichen, Ida mit „Braucht dich“ und grünem Punkt, Familie Som… mit grüner Kante und „Termin? So. 13 Uhr“, Mira Kessler mit i-Zeichen, Vogel Gartenbau mit Zahnrad und Zeitungszeichen; unten die Leiste Inbox, Vorgänge (1), Meets, People, Suche.
+  Fünf Karten: Jonas Albrecht mit Link „Vorgang Lindenhof“ und orangem Ausrufezeichen, Ida mit „Braucht dich“ und grünem Punkt, Familie Som… mit grüner Kante und „Termin? So. 13 Uhr“, Mira Kessler mit i-Zeichen, Vogel Gartenbau mit Zahnrad und Zeitungszeichen; unten die Leiste Inbox, Vorgänge (1), Meets, Contacts, Suche.
 - **Inbox: Unterhaltung** – Dieselben Karten als Chat. ![Unterhaltung am Handy](design/inbox-b.png)
   Unterhaltung mit Jonas Albrecht: „Braucht dich“ und „Vorgang Lindenhof“, Karte „Stand heute“ (Stand; Am Zug: „Du: Anthrazit oder Weiß, bis Mi., 30.12.“; Knöpfe Erledigt, Später, ⋯), darunter „Unterhaltung · 6 Nachrichten“ als Chat (zwei weiße Blasen von Jonas, grüne Blase „Du“) und „3 ältere zeigen“.
 - **Vorgang** – Derselbe Chat unter „Zeitleiste“, mit allen Beteiligten. ![Vorgang am Handy](design/b-handy.png)
@@ -24,7 +24,7 @@ Die Bilder liegen unter `docs/design/`; Beschriftungen in den Bildern sind nur s
 ### Am Rechner
 
 - **Inbox** ![Inbox am Rechner](design/inbox-rechner-b.png)
-  Drei Spalten: Seitenleiste (Inbox, Vorgänge 1, Meets, People, Suche, Setup), Inbox-Liste mit ausgewählter Karte, rechts die geöffnete Unterhaltung mit Stand-Karte und Chat.
+  Drei Spalten: Seitenleiste (Inbox, Vorgänge 1, Meets, Contacts, Suche, Setup), Inbox-Liste mit ausgewählter Karte, rechts die geöffnete Unterhaltung mit Stand-Karte und Chat.
 - **Vorgang** ![Vorgang am Rechner](design/b-rechner.png)
   Vorgänge mit Liste „Heute dran · 1“ und rechts dem Vorgang „Dachausbau Lindenhof“ (Nächster Schritt, Stand heute, Frage an Claude, Vereinbart, Offen, Zeitleiste als Chat).
 
@@ -94,7 +94,7 @@ Diese beiden Bilder zeigen den überholten Stand (Stand in Spalten, viele „Bel
 - Du oder Sie erkennt die Inbox aus deinen eigenen Nachrichten. Ohne eigenes Zeichen gilt in Gruppen, in denen du schreibst, Du.
 - Was du bei der Person unter „Du oder Sie“ einstellst, geht immer vor.
 - Gleicher Vorname in einer Ansicht: „Ida S.“ und „Ida B.“. Titel wie „Dr.“ fallen beim Vornamen weg.
-- In People bleibt der volle Name.
+- In Contacts bleibt der volle Name.
 - Eigene Karten tragen den Namen „Du“.
 
 ### Vorgang
@@ -207,7 +207,7 @@ Das Bedienkonzept (`docs/pwa-standard.md`) gilt für alles, was dieses Dokument 
 - **BED-07 Fenster und Blätter:** deckt sich mit „Was ein Tipp öffnet“ (Handy Blatt von unten, Rechner Fenster in der Mitte, nie zwei Blätter übereinander). „Original“ ersetzt deshalb das Blatt „Worauf sich der Stand stützt“ im selben Blatt, statt ein zweites zu öffnen.
 - **BED-13 Handlungen an einem Eintrag:** häufige Handlungen sichtbar, seltene hinter ⋯ – passt zu Erledigt/Später sichtbar und Ändern, „Stimmt nicht“, Frühere Fassungen hinter ⋯. „Stimmt nicht“ trägt überall das Zeichen ✦, weil es Claudes Text oder Einschätzung bewertet (Vorgabe des Betreibers, 30.12.2026, #715).
 - **BED-14 Einzelheiten:** Handy eigene Ansicht mit „Zurück“, Rechner neben der Liste – passt zu Liste, Unterhaltung und Vorgang.
-- **BED-10 Navigation:** die Leiste unten (Inbox, Vorgänge, Meets, People, Suche) und am Rechner die Seitenleiste mit Setup gelten wie dort beschrieben.
+- **BED-10 Navigation:** die Leiste unten (Inbox, Vorgänge, Meets, Contacts, Suche) und am Rechner die Seitenleiste mit Setup gelten wie dort beschrieben.
 - **Widerspruch BED-11 (Suche und Filter):** BED-11 stellt Filter „als Feld über der Liste“; dieses Dokument legt die Filter hinter einen Filter-Knopf oben rechts. Es gilt dieses Dokument (Entscheidung des Betreibers vom 28.12.2026 im Gesamtkonzept #566); die Suche über alles bleibt ein eigener Bereich nach BED-11. Die Abweichung ist hier als bewusste Ausnahme festgehalten (Grund: die Liste bleibt ruhiger; Beleg #566, seit 2026-12-28) und an henemm-infra#1022 gemeldet. In `docs/pwa-standard.json` steht sie nicht, weil dort nur `PWA-`-Kennungen möglich sind. Die Kopie `docs/pwa-standard.md` bleibt unverändert.
 - **BED-08 Kopfzeile:** „Suche, Filter und Ansichtswahl stehen bei der Liste“ – der Filter-Knopf sitzt oben rechts an der Liste und bleibt damit im Sinne von BED-08.
 
@@ -219,6 +219,7 @@ Das Bedienkonzept (`docs/pwa-standard.md`) gilt für alles, was dieses Dokument 
 | 2026-12-28 | #576 | Karte „Heute dran“, Variante A („N weitere zeigen“), ersetzt die Überblick-Karte vom Morgen |
 | 2026-12-28 | #580 | Zusammenführung in dieses Dokument; BED-11 als Ausnahme festgehalten |
 | 2026-12-29 | #616 | „Ab hier gehört nichts mehr dazu“ neben „Gehört nicht dazu“, auch in der Unterhaltung; danach kurz eine Linie an der Trennstelle mit „Rückgängig“, die ausblendet (Wahl des Betreibers: Variante „Neu“ mit seiner Ergänzung, keine bleibende Trennlinie) |
+| 2026-12-30 | #740 | Der Menüpunkt „People“ heißt „Contacts“ (Leiste, Seitenleiste, Seitentitel, Rückweg), auf Deutsch und Englisch; der Umschalter „Personen“/„Firmen“ bleibt. Die Bilder unter `docs/design/` zeigen noch den alten Namen |
 | 2026-12-30 | #736 | „Aus Inbox entfernen“ steht offen, wo nichts schützt, auch ohne fremdes Gegenüber (dort ohne Filter) |
 | 2026-12-30 | #717 | „Nicht persönlich“ heißt „Aus Inbox entfernen“ und legt mit einem Tipp den Filter an; der zweite Knopf „Immer für diesen Absender“ entfällt |
 | 2026-12-29 | #644 | Zustand eines Vorgangs als Leiste aus vier Zeichen mit Wort, immer sichtbar; „Ruht“ öffnet immer erst die Auswahl (Wahl des Betreibers: Entwurf A, Weg 2; verworfen: nur Zeichen, Umschalter, „Ruht“ sofort bis Montag) |

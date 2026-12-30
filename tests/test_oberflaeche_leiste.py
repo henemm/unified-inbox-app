@@ -8,8 +8,9 @@ from test_oberflaeche import BROWSER, HANDY, RECHNER, axe_modul, dienst, seite, 
 
 SCHMAL = {"width": 270, "height": 700}
 KLEIN = {"width": 375, "height": 700}
-NAMEN = ("Inbox", "Vorgänge", "Meets", "People", "Setup")
-NAMEN_LEISTE = ("Inbox", "Vorgänge", "Meets", "People", "Suche")  # am Handy; Setup sitzt dort oben rechts
+ENG = {"width": 320, "height": 700}
+NAMEN = ("Inbox", "Vorgänge", "Meets", "Contacts", "Setup")
+NAMEN_LEISTE = ("Inbox", "Vorgänge", "Meets", "Contacts", "Suche")  # am Handy; Setup sitzt dort oben rechts
 GROSS = {"width": 430, "height": 800}
 
 
@@ -29,6 +30,8 @@ def test_namen_in_beiden_sprachen():
         erwartet = [("Cases" if n == "Vorgänge" else n) if sprache == "en" else n for n in NAMEN]  # nur dieser Name ist übersetzt
         assert [t("web.nav." + k, sprache) for k in ("eingang", "vorgaenge", "termine", "personen", "einstellungen")] == erwartet
     assert t("web.nav.suche") == "Suche"
+    for sprache in ("de", "en"):  # der Rückweg heißt wie der Menüpunkt (#740)
+        assert t("web.person.zurueck", sprache) == "Contacts"
 
 
 @pytest.mark.parametrize("browser", BROWSER)
@@ -52,7 +55,7 @@ async def test_sechs_namen_ueber_die_ganze_breite_und_setup_oben_rechts(dienst, 
 
 
 @pytest.mark.parametrize("browser", BROWSER)
-@pytest.mark.parametrize("groesse", (KLEIN, HANDY, GROSS))
+@pytest.mark.parametrize("groesse", (ENG, KLEIN, HANDY, GROSS))
 async def test_beschriftung_mindestens_11_px_ohne_ueberlauf(dienst, browser, groesse):  # #351
     async with seite(dienst, browser, groesse, angemeldet=True) as s:
         await s.get_by_role("navigation").wait_for()
