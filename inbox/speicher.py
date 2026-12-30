@@ -7028,11 +7028,11 @@ class Speicher:
         if self._bewertungen:
             bewertung = db.execute("SELECT COALESCE(MAX(id), 0) FROM bewertungen").fetchone()[0]
             geschuetzt = self._inbox_geschuetzt()  # was nicht in der Inbox steht, meldet auch nicht als wichtig (#716)
-            wichtig = any(z["einschaetzung"] not in ("rundschreiben", "meldung", "meldung_braucht_dich") or z["unterhaltung_id"] in geschuetzt
-                          for z in db.execute(
+            wichtig = any(z["einschaetzung"] not in ("rundschreiben", "meldung", "meldung_braucht_dich")
+                          or self.inbox_bleibt(z["unterhaltung_id"], geschuetzt, jetzt) for z in db.execute(
                               "SELECT b.einschaetzung, n.unterhaltung_id FROM bewertungen b JOIN nachrichten n ON n.id = b.bis_nachricht"
                               " WHERE b.id > ? AND b.id <= ? AND b.wichtig = 1 AND b.stand = 'gilt' AND n.zeit >= ?",
-                              (bewertung_seit, bewertung, frisch)))
+                              (bewertung_seit, bewertung, frisch)).fetchall())
         gestoert = {str(z[0]): z[1] for z in db.execute("SELECT id, zustand_seit FROM konten WHERE zustand = 'gestoert'")}
         return {"ueberblick": tag or "", "nachricht": hoechste, "person": person is not None, "gestoert": gestoert,
                 "kanaele": kanaele, "bewertung": bewertung, "wichtig": wichtig,
@@ -8161,9 +8161,7 @@ class Speicher:
         for sicht in {fuer_claude, True}:  # Verlauf und Bewertung je Zeile (für Claude sichtbar: #381)
             self._zeilen_vorladen(sicht)
         sql, werte = self._unterhaltung_filter(kanal, None, None, None, fuer_claude, seit, None)
-        spalten = ((_BEREICH_SPALTEN_MARKE if self._handgriffe else _BEREICH_SPALTEN)
-                   + (_REGEL_SPALTE if self._absender_regeln else ", 0 AS regel_bereich"))
-        sql = sql.replace(" FROM unterhaltungen u ", spalten + " FROM unterhaltungen u ", 1)
+        sql = sql.replace(" FROM unterhaltungen u ", self._bereich_spalten() + " FROM unterhaltungen u ", 1)
         teile = {name: [] for name in ("wartet", "persoenlich_neu", "braucht_dich", "nichts_zu_tun", "rundschreiben", "erledigt")}
         spaeter = []  # Zurückgestellte (#206): nur hier, nach bis aufsteigend
         merk = {}  # eine Zeile je Verlauf (#382): die Unterhaltung mit der neuesten Nachricht vertritt ihn
@@ -8222,6 +8220,19 @@ class Speicher:
             return True
         return z["art"] == "direkt" and bool(self.db.execute("SELECT" + _FESTGELEGT.replace("u.id", "?"), (z["id"],)).fetchone()[0])
 
+    def _bereich_spalten(self) -> str:
+        """Die Zusatzspalten, aus denen `_bereich` und `_inbox_bleibt` eine Unterhaltung einteilen."""
+        return ((_BEREICH_SPALTEN_MARKE if self._handgriffe else _BEREICH_SPALTEN)
+                + (_REGEL_SPALTE if self._absender_regeln else ", 0 AS regel_bereich"))
+
+    def inbox_bleibt(self, unterhaltung_id: int, geschuetzt: set[int], jetzt: str) -> bool:
+        """`_inbox_bleibt` für den Verlauf einer Unterhaltung, vertreten wie in der Inbox durch die neueste: für den Vorrat
+        ohne Netz und die Mitteilungen (#716)."""
+        ids = self._verlauf_ids(unterhaltung_id)
+        z = self.db.execute("SELECT u.*" + self._bereich_spalten() + f" FROM unterhaltungen u WHERE u.id IN ({','.join('?' * len(ids))})"
+                            " ORDER BY u.letzte_zeit DESC, u.id DESC LIMIT 1", ids).fetchone()
+        return self._inbox_bleibt(z, ids, geschuetzt, False, jetzt)
+
     def _inbox_geschuetzt(self) -> set[int]:
         """Unterhaltungen, die eine Einstufung als automatisch nicht aus der Inbox nimmt, weil der Eingang sie auch nie ablehnt (#704):
         Der Betreiber hat selbst geschrieben, oder ein bestätigter Kontakt ist beteiligt."""
@@ -8234,11 +8245,16 @@ class Speicher:
     def _inbox_bleibt(self, z, ids: list[int], geschuetzt: set[int], fuer_claude: bool, jetzt: str) -> bool:
         """Bleibt eine als automatisch eingestufte Unterhaltung trotzdem in der Inbox (#716)? Die Wahl des Betreibers geht vor:
         „Doch persönlich“ immer, „Nicht persönlich“ und gelernte Regeln nehmen sie heraus, „Wichtig“, ein fälliges „Später“
-        und der Schutz von `_inbox_geschuetzt` halten sie."""
+        und der Schutz von `_inbox_geschuetzt` halten sie. Eine Betreff- oder Domain-Regel, die nur die neueste Unterhaltung
+        eines Verlaufs trifft, nimmt eine geschützte ältere nicht mit."""
         if self._betreiber_persoenlich(z):
             return True
-        if z["marke_np"] or z["regel_bereich"]:
+        if z["marke_np"]:
             return False
+        if z["regel_bereich"]:
+            return not geschuetzt.isdisjoint(set(ids) - {z["id"]}) and not self.db.execute(
+                "SELECT 1 FROM nachrichten n JOIN absender_regeln r ON r.kennung_id = n.absender_id"
+                " WHERE n.unterhaltung_id = ? AND r.aufgehoben IS NULL", (z["id"],)).fetchone()
         if not geschuetzt.isdisjoint(ids):
             return True
         marke = self._spaeter_marke(z["id"], jetzt)

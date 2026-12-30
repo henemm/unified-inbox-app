@@ -16,7 +16,7 @@ from .speicher import ABSCHNITT_HOECHSTENS, Speicher
 
 TAGE_ZURUECK = 30  # so weit reicht der Vorrat
 TAGE_VORAUS = 14  # Termine: so weit voraus zeigt die Seite Termine
-FORMAT = 5  # Form des Schnappschusses (#58, 3: Verlauf je Person #380, 4: ohne „heute“ #421, 5: `kontakt_rang` #652); ein Vorrat in anderer Form wird beim Abgleich ganz neu geladen
+FORMAT = 6  # Form des Schnappschusses (#58, 3: Verlauf je Person #380, 4: ohne „heute“ #421, 5: `kontakt_rang` #652, 6: `inbox_bleibt` #716); ein Vorrat in anderer Form wird beim Abgleich ganz neu geladen
 OFFEN = ("wartet_auf_mich", "ich_warte")
 
 
@@ -100,7 +100,7 @@ def _schnappschuss(speicher: Speicher, jetzt: str | None) -> dict:
                 unterhaltungen.append(m)
     geschuetzt = speicher._inbox_geschuetzt()  # noqa: SLF001 – ohne Netz gilt derselbe Schutz wie im Dienst (#716)
     for u in unterhaltungen:
-        u["inbox_bleibt"] = any(x["id"] in geschuetzt for x in u["verlauf"]["unterhaltungen"]) or u["id"] in geschuetzt
+        u["inbox_bleibt"] = not u.get("im_verlauf") and speicher.inbox_bleibt(u["id"], geschuetzt, jetzt)
     kontakt = {x["id"]: rang for rang, x in enumerate(speicher.personen_liste(nach_kontakt=True))}
     liste = {x["id"]: {**x, "rang": rang, "kontakt_rang": kontakt[x["id"]]} for rang, x in enumerate(speicher.personen_liste())}
     personen = [_person(speicher, n, liste, jetzt) for n in speicher.personen_in([u["id"] for u in unterhaltungen])]

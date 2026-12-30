@@ -2,9 +2,11 @@
 jede Unterhaltung trägt ihre geltende Bewertung, „Stimmt nicht“ nimmt sie zurück, jede Nachricht trägt einen Regel-Auszug.
 Alle Daten sind erfunden (tests/beispiel.py)."""
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 
 import pytest
 
+from inbox import vorrat
 from inbox.regeln import Fehler
 from test_dienst import MIT
 
@@ -314,3 +316,51 @@ def test_meldungen_werden_wie_die_anderen_gruppen_gekuerzt(b):  # #357
     speicher, _ = b
     o = speicher.bereiche(anzahl=1)["ordnung"]
     assert all(len(g["unterhaltungen"]) <= 1 for g in o.values())
+
+
+# ---- Befunde der Gegenprüfung (#716): Verlauf, gelernte Regel, Vorrat ----------------------------------------------
+
+def _faden(speicher, faden: str, betreff: str, zeit: str) -> int:
+    konto = next(k["id"] for k in speicher.konten(fuer_claude=True) if k["kanal"] == "mail")
+    return speicher.rohnachricht_aufnehmen(konto, {
+        "kennung": f"<{faden}@erfunden.example>", "unterhaltung": {"kennung": "faden:" + faden, "titel": betreff, "art": "direkt"},
+        "zeit": zeit, "von": {"art": "mail", "wert": "kim@erfunden.example", "name": "Kim Erfunden"},
+        "an": [{"art": "mail", "wert": "robin@keller.example", "name": "Robin Keller"}], "betreff": betreff,
+        "text": "Kommst du am Freitag?", "original": "INBOX/" + faden})["unterhaltung"]
+
+
+def _antworten(speicher, unterhaltung: int):
+    with speicher._schreiben() as db:
+        db.execute("INSERT INTO nachrichten (konto_id, unterhaltung_id, quelle_kennung, zeit, richtung, absender_id, text, aufgenommen) "
+                   "SELECT konto_id, unterhaltung_id, 'antwort-' || id, '2027-01-12T07:10:00Z', 'ausgehend', absender_id, 'Ja.',"
+                   " aufgenommen FROM nachrichten WHERE unterhaltung_id = ?", (unterhaltung,))
+
+
+def test_betreff_regel_am_neuen_faden_versteckt_nicht_das_beantwortete_gespraech(b):
+    speicher, _ = b
+    alt = _faden(speicher, "alt", "Freitag?", "2027-01-12T07:00:00Z")
+    _antworten(speicher, alt)
+    neu = _faden(speicher, "neu", "Wochenbrief Garten", "2027-01-12T09:00:00Z")
+    assert neu in _alle_ids(speicher.bereiche(anzahl=200)["ordnung"])
+    speicher.regel_muster_anlegen({"art": "betreff", "wert": "Wochenbrief Garten"})
+    assert neu in _alle_ids(speicher.bereiche(anzahl=200)["ordnung"])
+
+
+@pytest.mark.parametrize("fall", ["doch_persoenlich", "antwort", "meldung_ungeschuetzt"])
+def test_vorrat_sagt_je_zeile_was_der_dienst_zeigt(b, fall):
+    speicher, _ = b
+    u = _fremd(speicher)
+    if fall == "doch_persoenlich":
+        speicher.handgriff("doch_persoenlich", u)
+    elif fall == "antwort":
+        _antworten(speicher, u)
+    _bewerten(speicher, u, "meldung")
+    jetzt = "2027-01-13T00:00:00Z"
+    zeile = next(z for z in vorrat.schnappschuss(speicher, jetzt)["unterhaltungen"] if z["id"] == u)
+    assert zeile["inbox_bleibt"] is (u in _alle_ids(speicher.bereiche(anzahl=200, jetzt=jetzt)["ordnung"]))
+    assert zeile["inbox_bleibt"] is (fall != "meldung_ungeschuetzt")
+
+
+def test_vorrat_format_ist_neu_damit_geraete_die_neue_angabe_holen():
+    js = (Path(vorrat.__file__).parent / "oberflaeche" / "vorrat.js").read_text(encoding="utf-8")
+    assert vorrat.FORMAT >= 6 and f"const FORMAT = {vorrat.FORMAT};" in js

@@ -29,9 +29,9 @@ Der Betreiber hat am 23.12.2026 festgelegt: Fragen, die er nicht beurteilen kann
 
 ### Was trotz Einstufung in der Inbox bleibt (#716)
 
-- **Entscheidung (Tech Lead, 30.12.2026):** Die Inbox zeigt nur Persönliches (Betreiber, #704). Eine Unterhaltung, in der der Betreiber selbst geschrieben hat oder an der ein bestätigter Kontakt beteiligt ist, bleibt auch dann, wenn Claude oder eine feste Regel sie als Rundschreiben oder Meldung einstuft; ebenso „Doch persönlich“, „Wichtig“ und ein fälliges „Später“. „Nicht persönlich“ nimmt sie trotzdem heraus. Mail nur an sich selbst zählt nicht als „selbst geschrieben“.
+- **Entscheidung (Tech Lead, 30.12.2026):** Die Inbox zeigt nur Persönliches (Betreiber, #704). Eine Unterhaltung, in der der Betreiber selbst geschrieben hat oder an der ein bestätigter Kontakt beteiligt ist, bleibt auch dann, wenn Claude oder eine feste Regel sie als Rundschreiben oder Meldung einstuft; ebenso „Doch persönlich“, „Wichtig“ und ein fälliges „Später“. „Nicht persönlich“ (auch die gelernte Regel für den Absender) nimmt sie trotzdem heraus; eine Betreff- oder Domain-Regel nimmt ein beantwortetes älteres Gespräch desselben Verlaufs nicht mit. Mail nur an sich selbst zählt nicht als „selbst geschrieben“.
 - **Warum:** Derselbe Schutz wie beim Eingang (#704); ohne Sammelzeile würde ein Irrtum der Einstufung sonst still ein Gespräch verstecken.
-- **Umkehrbar:** Ja; nur `Speicher._inbox_bleibt` und `inboxBleibt` in `vorrat.js`.
+- **Umkehrbar:** Ja; nur `Speicher._inbox_bleibt` (ohne Netz liefert der Dienst das Ergebnis je Zeile mit).
 
 ### Ein Claude-Feld auf der Vorgangsseite (#681)
 

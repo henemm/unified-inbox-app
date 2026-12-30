@@ -508,3 +508,16 @@ async def test_wichtig_meldet_nichts_was_nicht_in_der_inbox_steht(welt, sender, 
                                              "grund": "erfunden"}, [nachricht])
     await mt.pruefen()
     assert gesendet(sender, abo) == erwartet
+
+
+@pytest.mark.parametrize("handgriff", ["wichtig", "doch_persoenlich"])
+async def test_wichtig_meldet_was_die_eigene_wahl_in_der_inbox_haelt(welt, sender, handgriff):  # #716
+    speicher, nummern, mt, abo = welt
+    await mt.pruefen()
+    schreiben(speicher, nummern, von="neuigkeiten@anbieter.example")
+    unterhaltung, nachricht = speicher.db.execute("SELECT unterhaltung_id, id FROM nachrichten ORDER BY id DESC LIMIT 1").fetchone()
+    speicher.handgriff(handgriff, unterhaltung)
+    speicher.bewertung_setzen(unterhaltung, {"kurzfassung": "Erfunden.", "einschaetzung": "meldung", "wichtig": True,
+                                             "grund": "erfunden"}, [nachricht])
+    await mt.pruefen()
+    assert gesendet(sender, abo) == ["wichtig"]
