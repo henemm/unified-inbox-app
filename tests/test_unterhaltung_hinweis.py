@@ -22,7 +22,9 @@ def bis_in(tage: int) -> str:
 def stand(speicher, u):
     """Alles, was ein Vorschlag an der Unterhaltung ändern kann."""
     x = speicher.unterhaltung(u)
-    return x["erledigt"], (x["spaeter"] or {}).get("bis"), x["wartend"], x["wichtig"], bool(x["persoenlich"])
+    absender = speicher._absender_von(u)  # persönlich: der Absender ist vom Betreiber als persönlich festgelegt
+    persoenlich = bool(speicher.db.execute("SELECT 1 FROM persoenliche_absender WHERE kennung_id = ?", (absender,)).fetchone())
+    return x["erledigt"], (x["spaeter"] or {}).get("bis"), x["wartend"], x["wichtig"], persoenlich
 
 
 def verlauf(speicher, u):
@@ -35,14 +37,15 @@ def fertig(speicher, h):
 
 
 def _direkt(speicher, richtung: str) -> int:
-    """Eine direkte Unterhaltung, die Claude sieht, mit fremdem Absender und der letzten Nachricht in `richtung`."""
+    """Eine direkte Unterhaltung, die Claude sieht, mit genau einem Gegenüber als Absender und der letzten Nachricht in `richtung`."""
     for (u,) in speicher.db.execute("SELECT id FROM unterhaltungen WHERE art = 'direkt' ORDER BY id"):
         letzte = speicher.db.execute("SELECT richtung FROM nachrichten WHERE unterhaltung_id = ? ORDER BY zeit DESC, id DESC LIMIT 1", (u,)).fetchone()
         try:
-            speicher.unterhaltung(u, fuer_claude=True)
+            x = speicher.unterhaltung(u, fuer_claude=True)
         except Fehler:
             continue
-        if letzte and letzte[0] == richtung and speicher._absender_von(u) is not None:
+        ein_gegenueber = len([b for b in x["beteiligte"] if not b["eigen"]]) == 1  # wie die Seite: nur dann steht die Leiste da
+        if letzte and letzte[0] == richtung and speicher._absender_von(u) is not None and ein_gegenueber:
             return u
     raise AssertionError("keine passende Unterhaltung im Beispiel")
 

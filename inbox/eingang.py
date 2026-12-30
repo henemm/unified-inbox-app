@@ -44,7 +44,7 @@ WERKZEUGE_HINWEIS = ("person_lesen", "suchen", "unterhaltung_lesen", "nachricht_
                      "woher_schreiben", "zusammenfassung_schreiben", "akte_schreiben", "hinweis_antworten",  # Antwort im Verlauf (#678)
                      "personen_suchen", "firma_lesen", "merkmal_setzen", "firma_zuordnen_vorschlagen", "zusammenfuehren_vorschlagen")  # Handlungen (#679)
 # Woran ein Hinweis hängt (Schlüssel in `hinweise_faellig`) → Art seines Laufs; ohne Eintrag (an einer Person) „hinweis“ (#680, #681, #682).
-HINWEIS_LAUFARTEN = {"firma": "firma_hinweis"}
+HINWEIS_LAUFARTEN = {"firma": "firma_hinweis", "unterhaltung": "unterhaltung_hinweis"}
 WERKZEUGE_FIRMA_HINWEIS = ("firma_lesen", "person_lesen", "personen_suchen", "suchen", "unterhaltung_lesen", "nachricht_lesen",  # Hinweis zu einer Firma (#680)
                            "firma_aendern_vorschlagen", "hinweis_antworten")
 WERKZEUGE_UNTERHALTUNG_HINWEIS = ("unterhaltung_lesen", "nachricht_lesen", "person_lesen", "suchen",  # Hinweis zu einer Unterhaltung (#682)
@@ -287,10 +287,12 @@ def _argumente(befehl: str, modell: str, konfig: str, art: str) -> list[str]:
     return [befehl, "-p", "--output-format", "stream-json", "--verbose", "--tools", "", "--allowedTools",
             ",".join(f"mcp__{SERVER}__{w}" for w in {"sammel": WERKZEUGE_SAMMELN, "pflege": WERKZEUGE_PFLEGE, "nachholen": WERKZEUGE_NACHHOLEN, "nachfassen": WERKZEUGE_NACHHOLEN, "hinweis": WERKZEUGE_HINWEIS,
                                                                                                 "firma_hinweis": WERKZEUGE_FIRMA_HINWEIS,
+                                                                                                "unterhaltung_hinweis": WERKZEUGE_UNTERHALTUNG_HINWEIS,
                                                                                                 "beurteilen": WERKZEUGE_BEURTEILEN, "firma": WERKZEUGE_FIRMA}.get(art, WERKZEUGE)), "--strict-mcp-config", "--mcp-config", konfig,
             "--setting-sources", "", "--disable-slash-commands", "--no-session-persistence", "--permission-mode", "dontAsk",
             "--model", modell, "--append-system-prompt", {"sammel": ANWEISUNG_SAMMELN, "pflege": ANWEISUNG_PFLEGE, "nachholen": ANWEISUNG_NACHHOLEN, "nachfassen": ANWEISUNG_NACHFASSEN, "hinweis": ANWEISUNG_HINWEIS,
                                                                                     "firma_hinweis": ANWEISUNG_FIRMA_HINWEIS,
+                                                                                    "unterhaltung_hinweis": ANWEISUNG_UNTERHALTUNG_HINWEIS,
                                                                                     "beurteilen": ANWEISUNG_BEURTEILEN, "firma": ANWEISUNG_FIRMA}.get(art, ANWEISUNG)]
 
 

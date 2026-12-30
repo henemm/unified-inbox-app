@@ -1183,6 +1183,9 @@ _PERSON_FUER_CLAUDE = (
     " WHERE kn.person_id = p.id AND kn.stand IN " + _WIRKSAM + _KENNUNG_FUER_CLAUDE + ")")
 # Ein Hinweis h (mit LEFT JOIN personen p), den Claude bearbeiten darf: zu einer Firma (#680) oder zu einer Person, die Claude sehen darf.
 _HINWEIS_FUER_CLAUDE = " AND (h.person_id IS NULL OR (1" + _PERSON_FUER_CLAUDE + "))"
+# Ein Hinweis h zu einer Unterhaltung (#682), die Claude sehen darf.
+_HINWEIS_UNTERHALTUNG_FUER_CLAUDE = (" AND h.unterhaltung_id IN (SELECT u.id FROM unterhaltungen u JOIN konten k ON k.id = u.konto_id"
+                                     " WHERE u.anzahl > 0" + _FUER_CLAUDE + ")")
 # Unterhaltungen, an denen eine Person beteiligt ist; erwartet den Namen u und die Nummer der Person als Wert. Als Liste von der
 # Person aus (Index über ihre Kennungen), nicht als Prüfung je Unterhaltung: Die prüfte alle Unterhaltungen der Instanz, je Person
 # rund 5 ms, und der Eingang fragt das für jede Person seiner Zeilen; das hielt den Dienst über 20 s an (#435).
@@ -2840,11 +2843,12 @@ class Speicher:
         """„Rückgängig“ für einen übernommenen Hinweis an einer Unterhaltung (#682): die neuen Handgriffe zurück, abgelöste Später gelten
         wieder, „Ich warte auf Antwort“ fällt weg, wenn er es gesetzt hat. Hat der Betreiber inzwischen selbst etwas zurückgenommen, geht
         das nicht mehr; die umgebende Änderung nimmt dann alles zurück."""
-        try:
-            for nummer in u.get("handgriffe", []):
+        neu = u.get("handgriffe", [])
+        if self.db.execute("SELECT 1 FROM handgriffe WHERE zurueck IS NOT NULL AND id IN (" + ",".join("?" * len(neu)) + ")", neu).fetchone():
+            raise Fehler("hinweis_geaendert")  # der Betreiber hat inzwischen selbst etwas davon zurückgenommen
+        for nummer in neu:  # was für den ganzen Verlauf in einem Zug gesetzt wurde, geht in einem Zug zurück (#382)
+            if self.db.execute("SELECT zurueck FROM handgriffe WHERE id = ?", (nummer,)).fetchone()[0] is None:
                 self.handgriff_zuruecknehmen(nummer, wer)
-        except Fehler as fehler:
-            raise Fehler("hinweis_geaendert") from fehler
         self.db.executemany("UPDATE handgriffe SET zurueck = NULL WHERE id = ?", [(h,) for h in u.get("abgeloest", [])])
         if u.get("wartend"):
             self.unterhaltung_wartend(u["unterhaltung"], False, wer)
@@ -2867,7 +2871,7 @@ class Speicher:
     def _hinweis_verlauf(self, person_id: int, spalte: str = "person_id") -> list[dict]:
         """Die letzten HINWEIS_VERLAUF Hinweise zu einer Person (oder mit `spalte` firma_id zu einer Firma, #680) samt Claudes Antwort,
         neueste zuerst (#678), wie die Seite sie zeigt."""
-        if not self._hinweis_antwort or (spalte == "firma_id" and not self._firma_hinweise):
+        if not self._hinweis_antwort or (spalte == "firma_id" and not self._firma_hinweise) or (spalte == "unterhaltung_id" and not self._vorgang_hinweise):
             return []
         return [{**dict(z), "rueckfrage": bool(z["rueckfrage"]), "geaendert": json.loads(z["geaendert"]),
                  "vorschlag": self._vorschlag_zeigen_hinweis(z["vorschlag"])} for z in self.db.execute(
@@ -2879,12 +2883,22 @@ class Speicher:
         antwort, rueckfrage}."""
         z = self.db.execute("SELECT h.* FROM person_hinweise h LEFT JOIN personen p ON p.id = h.person_id WHERE h.id = ?"
                             + _HINWEIS_FUER_CLAUDE, (hinweis_id,)).fetchone()  # nur zu Personen, die Claude sehen darf
-        if not z or not self._hinweis_antwort:
+        if not z or not self._hinweis_antwort or not self._hinweis_unterhaltung_sichtbar(z):
             return []
         spalte, ort = self._hinweis_ort(z)
         return [{"text": v["text"], "antwort": v["antwort"], "rueckfrage": bool(v["rueckfrage"])} for v in reversed(self.db.execute(
             f"SELECT text, antwort, rueckfrage FROM person_hinweise WHERE {spalte} = ? AND id < ? AND antwort != '' ORDER BY id DESC LIMIT ?",
             (ort, hinweis_id, HINWEIS_VORHER)).fetchall())]
+
+    def _hinweis_unterhaltung_sichtbar(self, z) -> bool:
+        """Hängt der Hinweis an einer Unterhaltung (#682), darf Claude ihn nur bearbeiten, solange er sie sehen darf."""
+        if "unterhaltung_id" not in z.keys() or z["unterhaltung_id"] is None:
+            return True
+        try:
+            self._unterhaltung_zeile(z["unterhaltung_id"], True)
+        except Fehler:
+            return False
+        return True
 
     def hinweis_antworten(self, hinweis_id, text, rueckfrage=False) -> dict:
         """Claudes kurze Antwort auf einen offenen Hinweis (#678): was er getan hat, warum nicht, oder eine Rückfrage. Einmal je Hinweis."""
@@ -2894,7 +2908,7 @@ class Speicher:
         with self._schreiben() as db:
             z = db.execute("SELECT antwort FROM person_hinweise h LEFT JOIN personen p ON p.id = h.person_id WHERE h.id = ? AND h.stand = 'offen'"
                            " AND p.aufgegangen_in IS NULL" + _HINWEIS_FUER_CLAUDE, (self._nummer(hinweis_id),)).fetchone()
-            if not z:
+            if not z or not self._hinweis_unterhaltung_sichtbar(db.execute("SELECT * FROM person_hinweise WHERE id = ?", (self._nummer(hinweis_id),)).fetchone()):
                 raise Fehler("eingabe")
             if z["antwort"]:
                 raise Fehler("antwort_schon")
@@ -2984,7 +2998,7 @@ class Speicher:
         with self._schreiben() as db:
             z = self._hinweis_entscheidbar(db, hinweis_id, "")
             if z["person_id"] is None:
-                self._firma_hinweis_uebernehmen(z)
+                (self._unterhaltung_hinweis_uebernehmen if self._hinweis_ort(z)[0] == "unterhaltung_id" else self._firma_hinweis_uebernehmen)(z)
                 return self._hinweis_fuer(z)
             if db.execute("SELECT nicht_fuer_claude FROM personen WHERE id = ?", (z["person_id"],)).fetchone()[0]:
                 raise Fehler("hinweis_nicht_fuer_claude")  # #702: nach „Nicht für Claude“ gilt der Vorschlag nicht mehr; verwerfen geht
@@ -3041,6 +3055,7 @@ class Speicher:
             z = self._hinweis_entscheidbar(db, hinweis_id, None)
             u = json.loads(z["uebernommen"]) if z["entscheidung"] == "uebernommen" else {"einordnungen": {}, "akten": {}, "geaendert": json.loads(z["geaendert"])}
             self._hinweis_handlungen_zurueck(u, wer)
+            self._unterhaltung_hinweis_zurueck(u, wer)
             for neu, ersetzt in u["einordnungen"].items():
                 if not db.execute("UPDATE einordnungen SET stand = 'zurueck' WHERE id = ? AND stand = 'gilt'", (int(neu),)).rowcount:
                     raise Fehler("hinweis_geaendert")
@@ -3113,7 +3128,8 @@ class Speicher:
     def _hinweis_faellig_orte(self) -> list[tuple[str, str, str]]:
         """Je Stelle außer der Person, an der ein Hinweis hängen kann: (Spalte, Schlüssel in `hinweise_faellig`, Bedingung an h, die
         Claude den Hinweis bearbeiten lässt). Vorgang (#681) und Unterhaltung (#682) tragen sich hier ein."""
-        return [("firma_id", "firma", "")] if self._firma_hinweise else []
+        return ([("firma_id", "firma", "")] if self._firma_hinweise else []) + (
+            [("unterhaltung_id", "unterhaltung", _HINWEIS_UNTERHALTUNG_FUER_CLAUDE)] if self._vorgang_hinweise else [])
 
     def hinweis_vormerken(self, hinweis_id: int, jetzt: str) -> bool:
         """Vor dem Lauf: Auch ein Absturz wiederholt ihn nicht sofort. False, wenn ihn inzwischen ein anderer Lauf übernommen hat
@@ -8097,6 +8113,7 @@ class Speicher:
             u["entwuerfe"] = [z[0] for z in self.db.execute(
                 "SELECT nachricht_id FROM entwuerfe WHERE unterhaltung_id = ? AND zustand = 'offen' GROUP BY nachricht_id"
                 " ORDER BY nachricht_id", (u["id"],))]
+            u["claude_verlauf"] = self._hinweis_verlauf(u["id"], "unterhaltung_id")  # Claude-Verlauf (#682), nur für den Betreiber
         return u
 
     def _entwurf_bereit(self, unterhaltung_id: int) -> bool:
