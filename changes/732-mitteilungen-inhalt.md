@@ -1,0 +1,1 @@
+Mitteilungen (#732): Sie zeigen jetzt, wer etwas will und was (Name, Nachrichtentext, bei Vorgang, Termin und Quelle die Sache selbst). Je Unterhaltung kommt eine eigene Mitteilung statt nur einer Zahl, und ein Tipp öffnet sie direkt.

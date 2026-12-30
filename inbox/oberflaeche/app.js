@@ -5971,7 +5971,7 @@ async function starten() {
   addEventListener('hashchange', zeigen);
   // Tipp auf eine Mitteilung (#479): der Worker nennt die Stelle, wenn er das Fenster nicht selbst dorthin führen kann.
   navigator.serviceWorker?.addEventListener('message', (e) => {
-    if (e.data?.art === 'gehe' && /^#(\/[a-z]+){1,2}$/.test(e.data.ziel ?? '')) location.hash = e.data.ziel;
+    if (e.data?.art === 'gehe' && /^#(\/[a-z]+){1,2}(\/\d+)?$/.test(e.data.ziel ?? '')) location.hash = e.data.ziel;
   });
   addEventListener('resize', leistePruefen);
   addEventListener('online', pruefen);  // nur ein Anlass zu fragen, kein Beleg für den Dienst (#435)

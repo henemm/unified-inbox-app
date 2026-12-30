@@ -72,13 +72,19 @@ self.addEventListener('fetch', (ereignis) => {
   } else if (HUELLE.includes(adresse.pathname)) ereignis.respondWith(datei(anfrage, adresse.pathname));
 });
 
-// Mitteilungen (#26, #523): Die Nutzlast nennt den Anlass und höchstens Zahl, Kanal oder Beginn. Titel und Text kommen aus
-// dem Katalog in der Sprache des Geräts, für einen unbekannten Anlass bleiben sie leer; Name oder Nachrichtentext zeigt der Worker nie.
+// Mitteilungen (#26, #523, #732): Die Nutzlast trägt Anlass, Name und Inhalt (verschlüsselt, als reiner Text). Feste Wörter
+// kommen aus dem Katalog in der Sprache des Geräts; für einen unbekannten Anlass bleiben Titel und Text leer.
 const ANLAESSE = ['probe', 'nachricht', 'wichtig', 'vorgang', 'nachfassen', 'termin', 'ueberblick', 'quelle'];
-// Wohin der Tipp führt (#479): Nachrichten zur Inbox, Vorgänge und Nachfassen zu Vorgänge, ein Termin zu Meets, der Überblick zum
+// Wohin der Tipp führt (#479): mit Nummer zur Unterhaltung, zum Vorgang oder Termin selbst, sonst zur Liste; der Überblick zum
 // Überblick, die Probe zu Setup › Mitteilungen, eine Quelle zu Setup › Quellen (dort steht der Grund).
 const ZIELE = { probe: '#/einstellungen/mitteilungen', nachricht: '#/eingang', wichtig: '#/eingang', vorgang: '#/vorgaenge',
   nachfassen: '#/vorgaenge', termin: '#/termine', ueberblick: '#/ueberblick', quelle: '#/einstellungen/quellen' };
+const EINZELN = { nachricht: '#/unterhaltung', wichtig: '#/unterhaltung', vorgang: '#/vorgaenge', nachfassen: '#/vorgaenge', termin: '#/termine' };
+
+function zielVon(n) {
+  if (EINZELN[n.anlass] && Number.isInteger(n.nr) && n.nr > 0) return EINZELN[n.anlass] + '/' + n.nr;
+  return ZIELE[n.anlass] || '#/eingang';
+}
 
 function nutzlastVon(daten) {
   try {
@@ -89,22 +95,40 @@ function nutzlastVon(daten) {
   }
 }
 
-// Der Text zum Anlass: mehrere als Zahl, eine Nachricht mit ihrem Kanal, ein Termin mit der Uhrzeit in der Zeitzone des Geräts.
+const wort = (katalog, s) => katalog['web.hinweis.mitteilung.' + s] || '';
+const zeile = (wert) => (typeof wert === 'string' ? wert : '');
+const fuellen = (muster, werte) => muster.replace(/\{(\w+)\}/g, (ganz, name) => (name in werte ? werte[name] : ganz));
+
+// Titel: der Name (bei Gruppen dazu die Gruppe, bei Wichtigem als solches erkennbar) oder der Titel der Sache; ohne ihn der Anlass.
+function mitteilungTitel(katalog, n) {
+  let name = zeile(n.titel);
+  if (name && zeile(n.gruppe)) name = fuellen(wort(katalog, 'gruppe'), { name, gruppe: n.gruppe });
+  if (name && n.anlass === 'wichtig') name = fuellen(wort(katalog, 'wichtig_von'), { name });
+  return name || katalog['web.hinweis.mitteilung_titel.' + n.anlass] || '';
+}
+
+// Text: der Inhalt, davor der Kanal; ohne Inhalt der allgemeine Satz zum Anlass.
 function mitteilungText(katalog, n) {
-  const k = (s) => katalog['web.hinweis.mitteilung.' + s] || '';
+  let text = zeile(n.text);
   const zahl = Number.isInteger(n.zahl) ? n.zahl : 1;
-  if (n.anlass === 'nachricht') {
-    if (zahl > 1) return k('nachricht_mehr').replace('{zahl}', String(zahl));
+  if (n.anlass === 'nachricht' || n.anlass === 'wichtig') {
+    if (!text && n.anhang) text = wort(katalog, 'anhang_' + n.anhang);
+    if (!text) return wort(katalog, n.anlass === 'wichtig' ? 'wichtig' : 'nachricht_ohne');
+    if (zahl > 1) text = fuellen(wort(katalog, 'weitere'), { zahl: String(zahl), text });
     const kanal = katalog['web.kanal.' + n.kanal];
-    return n.kanal === 'mail' ? k('nachricht_mail') : kanal ? k('nachricht').replace('{kanal}', kanal) : k('nachricht_mehr').replace('{zahl}', '1');
+    return kanal ? kanal + ' · ' + text : text;
   }
-  if ((n.anlass === 'vorgang' || n.anlass === 'nachfassen') && zahl > 1) return k(n.anlass + '_mehr').replace('{zahl}', String(zahl));
   if (n.anlass === 'termin') {
-    const beginn = new Date(typeof n.beginn === 'string' ? n.beginn : '');
+    const beginn = new Date(zeile(n.beginn));
     const uhrzeit = Number.isNaN(beginn.getTime()) ? '' : beginn.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
-    return k('termin').replace('{uhrzeit}', uhrzeit);
+    return [fuellen(wort(katalog, 'termin'), { uhrzeit }), zeile(n.ort)].filter(Boolean).join(' · ');
   }
-  return k(n.anlass);
+  if (n.anlass === 'nachfassen' && text) return fuellen(wort(katalog, 'nachfassen_mit'), { text });
+  if (n.anlass === 'quelle') {
+    if (n.quelle === 'eingang') return wort(katalog, 'quelle_eingang');
+    if (text) return fuellen(wort(katalog, 'quelle_name'), { name: text });
+  }
+  return text || wort(katalog, n.anlass);
 }
 
 async function mitteilen(n) {
@@ -115,15 +139,15 @@ async function mitteilen(n) {
     katalog = {};
   }
   const bekannt = ANLAESSE.includes(n.anlass);
-  const titel = (bekannt && katalog['web.hinweis.mitteilung_titel.' + n.anlass]) || katalog['web.mitteilung.app'] || '';
-  return self.registration.showNotification(titel, { body: bekannt ? mitteilungText(katalog, n) : '', data: { ziel: ZIELE[n.anlass] || '#/eingang' } });
+  const titel = (bekannt && mitteilungTitel(katalog, n)) || katalog['web.mitteilung.app'] || '';
+  return self.registration.showNotification(titel, { body: bekannt ? mitteilungText(katalog, n) : '', data: { ziel: zielVon(n) } });
 }
 
 self.addEventListener('push', (ereignis) => {
   ereignis.waitUntil(mitteilen(nutzlastVon(ereignis.data)));
 });
 
-const ZIEL_OK = /^#(\/[a-z]+){1,2}$/;  // eine Seite oder ihre Unterseite (#521)
+const ZIEL_OK = /^#(\/[a-z]+){1,2}(\/\d+)?$/;  // eine Seite oder ihre Unterseite (#521), auch ein Eintrag darin (#732)
 
 // Tipp auf die Mitteilung (#479): ein offenes Fenster der App geht zur Stelle und kommt nach vorn, sonst öffnet sich die App dort.
 self.addEventListener('notificationclick', (ereignis) => {

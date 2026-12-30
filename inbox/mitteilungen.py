@@ -1,7 +1,7 @@
 """Web-Push auf dem Gerät (#26): Schlüssel nach VAPID (RFC 8292), Verschlüsselung nach RFC 8291 (aes128gcm) und Senden.
 
-Eine Mitteilung trägt nur ihren Anlass (ANLAESSE) und höchstens eine Zahl, einen Kanal oder einen Beginn, nie Name oder
-Nachrichtentext; den Text zum Anlass holt der Service Worker aus dem Textkatalog. Wann ein Anlass eintritt, prüft der Wächter
+Eine Mitteilung trägt ihren Anlass (ANLAESSE), dazu Name und Inhalt (#732, inbox/mitteilungstext.py), nur verschlüsselt
+und nie ins Protokoll; feste Wörter holt der Service Worker aus dem Textkatalog. Wann ein Anlass eintritt, prüft der Wächter
 (#27, nach Wahl B in #523 jedes Ereignis sofort, ohne eigene Ruhezeit: die regelt das Gerät). Abos legt nur ein Gerät mit Sitzung an (inbox/dienst.py), je
 Passkey höchstens eines. Endpunkte werden geprüft, bevor sie gespeichert oder angefragt werden: nur `https`, kein
 Loopback, kein privates Netz, keine rohe IP (Schutz vor Anfragen ins eigene Netz). Antwortet der Push-Dienst mit 404
@@ -26,6 +26,8 @@ from cryptography.hazmat.primitives.asymmetric.utils import decode_dss_signature
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 
+from . import mitteilungstext
+
 ANLAESSE = ("probe", "nachricht", "wichtig", "vorgang", "nachfassen", "termin", "ueberblick", "quelle")
 ENDPUNKT_HOECHSTENS = 512  # Zeichen
 VAPID_GILT = timedelta(hours=12)  # höchstens so lange gilt der Kopf (RFC 8292 erlaubt bis 24 Stunden)
@@ -41,6 +43,8 @@ _LOKALE_ENDUNGEN = ("localhost", "local", "internal", "lan", "home.arpa", "intra
 _NAME = re.compile(r"^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$")
 _B64URL = re.compile(r"^[A-Za-z0-9_-]+={0,2}$")
 _LOG = logging.getLogger("inbox.mitteilungen")
+_ZAHLEN = {"zahl", "nr"}  # die übrigen Angaben sind Texte
+_ANGABEN = _ZAHLEN | {"kanal", "beginn", "titel", "gruppe", "text", "anhang", "ort", "quelle"}
 
 
 def _b64e(daten: bytes) -> str:
@@ -196,13 +200,13 @@ class Mitteilungen:
     # ---- Senden ----------------------------------------------------------------------------------------------------
 
     async def senden(self, anlass, nur_passkey_id: int | None = None, angaben: dict | None = None) -> dict:
-        """Sendet den Anlass an alle Abos (oder nur an das eines Geräts), mit `angaben` nur zahl (int), kanal oder beginn (Text).
+        """Sendet den Anlass an alle Abos (oder nur an das eines Geräts), mit `angaben` nur aus _ANGABEN.
         Ergebnis: gesendet, entfernt (abgelaufen, 404 oder 410), fehler (alles andere) und `grund`, wenn gar nichts hinausging
         (`nicht_verfuegbar`, `keine_geraete`)."""
         if not isinstance(anlass, str) or anlass not in ANLAESSE:
             raise ValueError("anlass")
         angaben = angaben or {}
-        if set(angaben) - {"zahl", "kanal", "beginn"} or not all(isinstance(w, int if k == "zahl" else str) for k, w in angaben.items()):
+        if set(angaben) - _ANGABEN or not all(isinstance(w, int if k in _ZAHLEN else str) for k, w in angaben.items()):
             raise ValueError("angaben")
         ergebnis = {"gesendet": 0, "entfernt": 0, "fehler": 0, "grund": None}
         if not self.verfuegbar():
@@ -210,7 +214,8 @@ class Mitteilungen:
         abos = self.speicher.push_abos(nur_passkey_id)
         if not abos:
             return {**ergebnis, "grund": "keine_geraete"}
-        nutzlast = json.dumps({"anlass": anlass, **angaben}, separators=(",", ":")).encode()
+        # Umlaute unverändert (kleiner); ein halbes Zeichen aus einer Quelle wird zu „?“ statt den Versand zu verhindern.
+        nutzlast = json.dumps({"anlass": anlass, **angaben}, ensure_ascii=False, separators=(",", ":")).encode("utf-8", "replace")
         for abo in abos:
             try:
                 endpunkt_pruefen(abo["endpoint"])
@@ -235,28 +240,47 @@ class Mitteilungen:
     # ---- Wächter (#27, #523): die Anlässe -------------------------------------------------------------------------
 
     async def pruefen(self) -> list[str]:
-        """Ein Lauf des Wächters: schreibt die Merker fort und sendet je fälligem Anlass, dessen Schalter an ist, eine
-        Mitteilung (höchstens eine je Anlass und Lauf). Beim ersten Lauf gilt Vorhandenes als gemeldet; nur eine schon
-        lange gestörte Quelle meldet. Fehlt im Merker ein Anlass (Merker von vor #523), gilt für ihn dasselbe. Weitergereicht
-        werden nur Anlass, Zahl, Kanal oder Beginn. Zurück: die gesendeten Anlässe."""
+        """Ein Lauf des Wächters: schreibt die Merker fort und sendet, was fällig ist und dessen Schalter an ist: je neuer
+        Unterhaltung, je Vorgang, Termin und Quelle eine Mitteilung. Beim ersten Lauf gilt Vorhandenes als gemeldet; nur eine
+        schon lange gestörte Quelle meldet. Fehlt im Merker ein Anlass (Merker von vor #523), gilt für ihn dasselbe. Zurück:
+        die Anlässe der gesendeten Mitteilungen."""
         if not self.verfuegbar():
             return []
         alt = self.speicher.mitteilung_merker()
         merker = alt or {}
         jetzt = self._uhr().astimezone(timezone.utc)
-        neu, faellig = self._nachrichten_lage(merker, jetzt)
+        schalter = self.speicher.mitteilung_anlaesse()
+        neu, faellig = self._nachrichten_lage(merker, jetzt, schalter)
         for teil in (self._vorgaenge_lage(merker, jetzt), self._termine_lage(merker, jetzt)):
             neu.update(teil[0])
-            faellig.update(teil[1])
+            faellig += teil[1]
         self.speicher.mitteilung_merker_setzen(neu)
-        schalter = self.speicher.mitteilung_anlaesse()
-        gesendet = [anlass for anlass in schalter if anlass in faellig and schalter[anlass]]
-        for anlass in gesendet:
-            await self.senden(anlass, angaben=faellig[anlass])
+        gesendet = []
+        for anlass in schalter:
+            for a, angaben in faellig:
+                if a == anlass and schalter[a]:
+                    await self.senden(a, angaben=self._angaben(a, angaben))
+                    gesendet.append(a)
         return gesendet
 
-    def _nachrichten_lage(self, merker: dict, jetzt: datetime) -> tuple[dict, dict]:
-        """Neue Nachricht, wichtige Nachricht, Überblick und Quelle: (Merker, {Anlass: Angaben})."""
+    def _angaben(self, anlass: str, was) -> dict:
+        """Name und Inhalt zu einem fälligen Anlass. Lassen sie sich nicht lesen, geht die Mitteilung ohne sie hinaus."""
+        try:
+            if anlass in ("nachricht", "wichtig"):
+                return mitteilungstext.nachricht(self.speicher, was, wichtig=anlass == "wichtig")
+            if anlass in ("vorgang", "nachfassen"):
+                return mitteilungstext.vorgang(self.speicher, was)
+            if anlass == "termin":
+                return mitteilungstext.termin(was)
+            if anlass == "quelle":
+                return mitteilungstext.quelle(self.speicher, was)
+            return mitteilungstext.ueberblick(self.speicher)
+        except Exception as fehler:  # noqa: BLE001 – nur die Art des Fehlers: Seine Meldung könnte Inhalt nennen
+            _LOG.error("Mitteilung %s ohne Inhalt: %s", anlass, type(fehler).__name__)
+            return {}
+
+    def _nachrichten_lage(self, merker: dict, jetzt: datetime, schalter: dict) -> tuple[dict, list]:
+        """Neue Nachricht, wichtige Nachricht, Überblick und Quelle: (Merker, [(Anlass, was)])."""
         erster = "nachricht" not in merker
         lage = self.speicher.mitteilung_lage(merker.get("nachricht", 0), jetzt.strftime("%Y-%m-%dT%H:%M:%SZ"), merker.get("bewertung", 0))
         grenze = jetzt - AUSFALL_NACH
@@ -266,38 +290,38 @@ class Mitteilungen:
         wartet = lage.get("bewertung_seit")  # Eingangslauf (#292): älteste offene Bewertung älter als 30 Minuten gilt als Ausfall
         if wartet and datetime.strptime(wartet, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc) <= grenze:
             quellen["eingang"] = alte_quellen.get("eingang") or wartet  # die Störung behält ihren Beginn: einmal je Störung
-        kanaele = lage["kanaele"]
-        nachricht = {"zahl": len(kanaele), **({"kanal": kanaele[0]} if len(kanaele) == 1 else {})}
-        faellig = {anlass: angaben for anlass, ja, angaben in (
-            ("nachricht", not erster and bool(kanaele), nachricht),
-            ("wichtig", not erster and (lage["person"] or ("bewertung" in merker and lage["wichtig"])), {}),
-            ("ueberblick", not erster and lage["ueberblick"] > merker.get("ueberblick", ""), {}),
-            ("quelle", any(alte_quellen.get(k) != s for k, s in quellen.items()), {})) if ja}
+        faellig = []
+        if not erster:
+            wichtig = {**(lage["wichtig"] if "bewertung" in merker else {}), **lage["person"]}
+            doppelt = wichtig if schalter["wichtig"] else {}  # dieselbe Nachricht nicht zweimal im selben Lauf
+            faellig += [("nachricht", nummern) for u, nummern in lage["neu"].items() if u not in doppelt]
+            faellig += [("wichtig", nummern) for nummern in wichtig.values()]
+            if lage["ueberblick"] > merker.get("ueberblick", ""):
+                faellig.append(("ueberblick", None))
+        faellig += [("quelle", k) for k, s in quellen.items() if alte_quellen.get(k) != s]
         return {"ueberblick": max(lage["ueberblick"], merker.get("ueberblick", "")), "nachricht": lage["nachricht"],
                 "bewertung": lage["bewertung"], "quellen": quellen}, faellig
 
-    def _vorgaenge_lage(self, merker: dict, jetzt: datetime) -> tuple[dict, dict]:
-        """Ein Vorgang wechselt zu dir; Nachfassen wird fällig, gemeldet frühestens um NACHFASSEN_AB: (Merker, {Anlass: Angaben})."""
+    def _vorgaenge_lage(self, merker: dict, jetzt: datetime) -> tuple[dict, list]:
+        """Ein Vorgang wechselt zu dir; Nachfassen wird fällig, gemeldet frühestens um NACHFASSEN_AB: (Merker, [(Anlass, Nummer)])."""
         lage = self.speicher.mitteilung_vorgaenge(jetzt.strftime("%Y-%m-%dT%H:%M:%SZ"))
-        faellig = {}
         du = set(lage["du"]) - set(merker.get("du", lage["du"]))
-        if du:
-            faellig["vorgang"] = {"zahl": len(du)}
         nachfassen = lage["nachfassen"]
         if jetzt.astimezone(self.speicher.zeitzone).time() < NACHFASSEN_AB and "nachfassen" in merker:
             nachfassen = merker["nachfassen"]  # vor halb acht bleibt der Stand von gestern, das Neue kommt dann
         neu = set(nachfassen) - set(merker.get("nachfassen", nachfassen))
-        if neu:
-            faellig["nachfassen"] = {"zahl": len(neu)}
+        faellig = [("vorgang", n) for n in sorted(du)] + [("nachfassen", n) for n in sorted(neu)]
         return {"du": lage["du"], "nachfassen": nachfassen}, faellig
 
-    def _termine_lage(self, merker: dict, jetzt: datetime) -> tuple[dict, dict]:
-        """Jeder Termin mit Uhrzeit, TERMIN_VORHER vor seinem Beginn, je Zeitpunkt einmal: (Merker, {Anlass: Angaben}). Je Lauf geht
-        der früheste neue Beginn hinaus; ein späterer bleibt ungemerkt und kommt im nächsten Lauf."""
-        bald = self.speicher.mitteilung_termine(jetzt.strftime("%Y-%m-%dT%H:%M:%SZ"), (jetzt + TERMIN_VORHER).strftime("%Y-%m-%dT%H:%M:%SZ"))
-        gemeldet = set(merker.get("termine", bald)) & set(bald)
-        neu = sorted(set(bald) - gemeldet)
-        return {"termine": sorted(gemeldet | set(neu[:1]))}, ({"termin": {"beginn": neu[0]}} if neu else {})
+    def _termine_lage(self, merker: dict, jetzt: datetime) -> tuple[dict, list]:
+        """Jeder Termin mit Uhrzeit, TERMIN_VORHER vor seinem Beginn, je Zeitpunkt einmal: (Merker, [(Anlass, Termin)]). Je Lauf
+        geht der früheste neue Beginn hinaus, mit jedem Termin darin; ein späterer bleibt ungemerkt und kommt im nächsten Lauf."""
+        termine = self.speicher.mitteilung_termine(jetzt.strftime("%Y-%m-%dT%H:%M:%SZ"),
+                                                   (jetzt + TERMIN_VORHER).strftime("%Y-%m-%dT%H:%M:%SZ"))
+        bald = {t["beginn"] for t in termine}
+        gemeldet = set(merker.get("termine", bald)) & bald
+        neu = sorted(bald - gemeldet)[:1]
+        return {"termine": sorted(gemeldet | set(neu))}, [("termin", t) for t in termine if t["beginn"] in neu]
 
     async def waechter(self) -> None:
         """Prüft jede Minute; ein Fehler beendet den Wächter nicht, der nächste Lauf versucht es erneut."""

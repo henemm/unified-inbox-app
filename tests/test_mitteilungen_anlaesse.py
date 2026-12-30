@@ -59,12 +59,12 @@ def gesendet(sender, abo) -> list[str]:
     return [json.loads(abo.entschluesseln(koerper))["anlass"] for _, _, koerper in sender.anfragen]
 
 
-def schreiben(speicher, nummern, von: str = beispiel.JONAS_MAIL, ausgehend: bool = False) -> None:
+def schreiben(speicher, nummern, von: str = beispiel.JONAS_MAIL, ausgehend: bool = False, faden: str = "") -> None:
     """Eine neue Mail zwischen Robin und der Adresse „von“; eingehend, sonst von Robin dorthin."""
     nr = next(_NR)
     ich, er = {"art": "mail", "wert": beispiel.ICH_PRIVAT}, {"art": "mail", "wert": von}
     antwort = speicher.rohnachricht_aufnehmen(nummern["konten"]["mail-privat"], {
-        "kennung": f"<anlass-{nr}@test.example>", "unterhaltung": {"kennung": f"anlass-faden-{nr}", "art": "direkt"},
+        "kennung": f"<anlass-{nr}@test.example>", "unterhaltung": {"kennung": faden or f"anlass-faden-{nr}", "art": "direkt"},
         "zeit": "2026-12-23T08:30:00Z", "von": ich if ausgehend else er, "an": [er if ausgehend else ich],
         "betreff": BETREFF, "text": TEXT})
     assert antwort["aufgenommen"], antwort
@@ -132,18 +132,20 @@ async def test_ueberblick_meldet_genau_einmal_auch_wenn_ersetzt(welt, sender):  
 
 # ---- AC-2, AC-3: Person -----------------------------------------------------------------------------------------------
 
-async def test_person_mit_sofort_melden_meldet_ohne_name_betreff_text(welt, sender):  # AC-2
+async def test_person_mit_sofort_melden_meldet_als_wichtig_je_unterhaltung(welt, sender):  # AC-2
     speicher, nummern, mt, abo = welt
     sofort(speicher, nummern)
     await mt.pruefen()
-    schreiben(speicher, nummern)
-    schreiben(speicher, nummern)  # zwei neue Nachrichten im selben Lauf: eine Mitteilung
+    schreiben(speicher, nummern, faden="anlass-dach")
+    schreiben(speicher, nummern, faden="anlass-dach")  # zwei neue Nachrichten derselben Unterhaltung: eine Mitteilung
     await mt.pruefen()
     assert gesendet(sender, abo) == ["wichtig"]
     endpunkt, kopf, koerper = sender.anfragen[0]
     klar = abo.entschluesseln(koerper)
-    assert json.loads(klar) == {"anlass": "wichtig"}
-    offen = klar.decode() + json.dumps(kopf, ensure_ascii=False) + endpunkt
+    nutzlast = json.loads(klar)
+    assert (nutzlast["anlass"], nutzlast["titel"], nutzlast["zahl"]) == ("wichtig", "Jonas Albrecht", 2)
+    assert nutzlast["text"] == f"{BETREFF} – {TEXT}"
+    offen = koerper.decode("latin-1") + json.dumps(kopf, ensure_ascii=False) + endpunkt
     for stueck in ("Jonas", "Albrecht", BETREFF, TEXT, beispiel.JONAS_MAIL, "Dachstuhl", "quark"):
         assert stueck not in offen, stueck
     await mt.pruefen()
@@ -458,7 +460,7 @@ async def test_nach_zusammenfuehren_meldet_die_bleibende_person(welt, sender):  
 
 NEUE_TEXTE = {
     "web.person.sofort_melden": "Sofort melden",
-    "web.person.sofort_melden_satz": "Mitteilung, wenn {name} schreibt, ohne Namen und Text",
+    "web.person.sofort_melden_satz": "Mitteilung, wenn {name} schreibt",
     "web.mitteilungen.titel": "Mitteilungen",
     "web.mitteilungen.nachricht": "Neue Nachricht von einer Person",  # Wahl B, #523
     "web.mitteilungen.wichtig": "Wichtige Nachricht",
@@ -468,8 +470,8 @@ NEUE_TEXTE = {
     "web.mitteilungen.ueberblick": "Überblick des Tages ist fertig",
     "web.mitteilungen.quelle": "Eine Quelle fällt aus",
     "web.mitteilungen.satz": "Wichtig ist, was Claude als wichtig einstuft, und jede Nachricht von Personen mit „Sofort melden“. "
-                             "Ruhezeiten stellst du am Gerät ein, auf dem iPhone mit einem Fokus. Mitteilungen nennen keinen Namen "
-                             "und keinen Nachrichtentext.",
+                             "Ruhezeiten stellst du am Gerät ein, auf dem iPhone mit einem Fokus. Mitteilungen zeigen Name und "
+                             "Inhalt. Was auf dem Sperrbildschirm steht, stellst du am Gerät ein.",
     "verlauf.sofort_melden": "„Sofort melden“ geändert",
 }
 

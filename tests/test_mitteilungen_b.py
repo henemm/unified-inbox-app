@@ -69,9 +69,18 @@ def nachricht(speicher, nummern, uhr, *, konto="mail-privat", von=beispiel.JONAS
     return antwort
 
 
+MAIL_TEXT = f"{BETREFF} – {TEXT}"
+
+
+def meldung(anlass: str, antwort: dict, name: str = "Jonas Albrecht", kanal: str = "mail", text: str = MAIL_TEXT, **mehr) -> dict:
+    return {"anlass": anlass, "nr": antwort["unterhaltung"], "kanal": kanal, "titel": name, "text": text, **mehr}
+
+
 def ohne_inhalt(sender) -> None:
+    """Name und Inhalt stehen nur verschlüsselt in der Nutzlast, nie im Kopf, im Endpunkt oder im Klartext des Körpers."""
     for endpunkt, kopf, koerper in sender.anfragen:
         offen = json.dumps(kopf, ensure_ascii=False) + endpunkt
+        offen += koerper.decode("latin-1")
         for stueck in ("Jonas", "Albrecht", BETREFF, TEXT, beispiel.JONAS_MAIL, beispiel.JONAS_TELEFON, "Lindenhof"):
             assert stueck not in offen, stueck
 
@@ -88,27 +97,28 @@ def test_sieben_schalter_vorgabe_an(speicher):
 
 # ---- Neue Nachricht von einer Person ----------------------------------------------------------------------------------
 
-async def test_neue_nachricht_nennt_nur_kanal(welt, sender, uhr):
+async def test_neue_nachricht_nennt_name_kanal_und_text(welt, sender, uhr):
     speicher, nummern, mt, abo = welt
     nur(speicher, "nachricht")
     await mt.pruefen()
-    nachricht(speicher, nummern, uhr, konto="whatsapp", von=beispiel.JONAS_TELEFON)
+    neu = nachricht(speicher, nummern, uhr, konto="whatsapp", von=beispiel.JONAS_TELEFON)
     assert await mt.pruefen() == ["nachricht"]
-    assert nutzlasten(sender, abo) == [{"anlass": "nachricht", "zahl": 1, "kanal": "whatsapp"}]
+    assert nutzlasten(sender, abo) == [meldung("nachricht", neu, kanal="whatsapp", text=TEXT)]
     ohne_inhalt(sender)
     await mt.pruefen()
     assert len(sender.anfragen) == 1  # nichts Neues, nichts mehr
 
 
-async def test_mehrere_nachrichten_im_selben_lauf_eine_mitteilung_mit_zahl(welt, sender, uhr):
+async def test_mehrere_nachrichten_je_unterhaltung_eine_mitteilung(welt, sender, uhr):
     speicher, nummern, mt, abo = welt
     nur(speicher, "nachricht")
     await mt.pruefen()
-    nachricht(speicher, nummern, uhr)
-    nachricht(speicher, nummern, uhr, von=beispiel.IDA_MAIL)
-    nachricht(speicher, nummern, uhr, konto="signal", von=beispiel.IDA_TELEFON)
+    nachricht(speicher, nummern, uhr, faden="b-dach", text="erste erfunden")
+    jonas = nachricht(speicher, nummern, uhr, faden="b-dach")
+    ida = nachricht(speicher, nummern, uhr, konto="signal", von=beispiel.IDA_TELEFON)
     await mt.pruefen()
-    assert nutzlasten(sender, abo) == [{"anlass": "nachricht", "zahl": 3}]
+    assert nutzlasten(sender, abo) == [meldung("nachricht", jonas, zahl=2),
+                                       meldung("nachricht", ida, name="Ida Sommer", kanal="signal", text=TEXT)]
 
 
 async def test_nicht_von_einer_person_oder_alt_keine_neue_nachricht(welt, sender, uhr):
@@ -137,10 +147,11 @@ async def test_claude_stuft_wichtig_ein_meldet_einmal(welt, sender, uhr):
     bewerten(speicher, nachricht(speicher, nummern, uhr, von=beispiel.IDA_MAIL), False)
     await mt.pruefen()
     assert sender.anfragen == []
-    bewerten(speicher, nachricht(speicher, nummern, uhr), True)
+    wichtig = nachricht(speicher, nummern, uhr)
+    bewerten(speicher, wichtig, True)
     await mt.pruefen()
     await mt.pruefen()
-    assert nutzlasten(sender, abo) == [{"anlass": "wichtig"}]
+    assert nutzlasten(sender, abo) == [meldung("wichtig", wichtig, text="Eine Rückfrage zum Angebot.")]
     ohne_inhalt(sender)
 
 
@@ -158,9 +169,9 @@ async def test_sofort_melden_kommt_als_wichtig(welt, sender, uhr):
     nur(speicher, "wichtig")
     speicher.person_aendern(nummern["personen"]["Jonas Albrecht"], {"sofort_melden": True})
     await mt.pruefen()
-    nachricht(speicher, nummern, uhr)
+    neu = nachricht(speicher, nummern, uhr)
     await mt.pruefen()
-    assert nutzlasten(sender, abo) == [{"anlass": "wichtig"}]
+    assert nutzlasten(sender, abo) == [meldung("wichtig", neu)]
 
 
 # ---- Vorgang wechselt zu dir, Nachfassen ----------------------------------------------------------------------------------
@@ -173,24 +184,25 @@ async def test_vorgang_wechselt_zu_dir_meldet_einmal(welt, sender, uhr):
     speicher, nummern, mt, abo = welt
     nur(speicher, "vorgang")
     raus = nachricht(speicher, nummern, uhr, ausgehend=True, faden="b-dach", minuten=-60)
-    vorgang_mit(speicher, raus, "Dachstuhl erfunden")  # Robin hat zuletzt geschrieben: andere sind dran
+    dach = vorgang_mit(speicher, raus, "Dachstuhl erfunden")  # Robin hat zuletzt geschrieben: andere sind dran
     await mt.pruefen()
     await mt.pruefen()
     assert sender.anfragen == []
     nachricht(speicher, nummern, uhr, faden="b-dach", minuten=-1)  # Antwort im selben Faden: jetzt bei dir
     await mt.pruefen()
     await mt.pruefen()
-    assert nutzlasten(sender, abo) == [{"anlass": "vorgang", "zahl": 1}]
+    assert nutzlasten(sender, abo) == [{"anlass": "vorgang", "nr": dach, "titel": "Dachstuhl erfunden"}]
 
 
-async def test_neue_vorgaenge_bei_dir_eine_mitteilung_mit_zahl(welt, sender, uhr):
+async def test_neue_vorgaenge_bei_dir_je_eine_mitteilung(welt, sender, uhr):
     speicher, nummern, mt, abo = welt
     nur(speicher, "vorgang")
     await mt.pruefen()
-    vorgang_mit(speicher, nachricht(speicher, nummern, uhr), "Gerüst erfunden")
-    vorgang_mit(speicher, nachricht(speicher, nummern, uhr, von=beispiel.IDA_MAIL), "Fenster erfunden")
+    geruest = vorgang_mit(speicher, nachricht(speicher, nummern, uhr), "Gerüst erfunden")
+    fenster = vorgang_mit(speicher, nachricht(speicher, nummern, uhr, von=beispiel.IDA_MAIL), "Fenster erfunden")
     await mt.pruefen()
-    assert nutzlasten(sender, abo) == [{"anlass": "vorgang", "zahl": 2}]
+    assert nutzlasten(sender, abo) == [{"anlass": "vorgang", "nr": geruest, "titel": "Gerüst erfunden"},
+                                       {"anlass": "vorgang", "nr": fenster, "titel": "Fenster erfunden"}]
 
 
 async def test_nachfassen_frueestens_halb_acht_ortszeit(monat, sender):
@@ -202,7 +214,7 @@ async def test_nachfassen_frueestens_halb_acht_ortszeit(monat, sender):
     nur(speicher, "nachfassen")
     await mt.pruefen()
     raus = nachricht(speicher, nummern, uhr, ausgehend=True, minuten=-8 * 24 * 60)  # vor acht Tagen, keine Antwort
-    vorgang_mit(speicher, raus, "Angebot erfunden")
+    angebot = vorgang_mit(speicher, raus, "Angebot erfunden")
     await mt.pruefen()
     uhr.vor(minutes=89)  # 7:29
     await mt.pruefen()
@@ -210,7 +222,7 @@ async def test_nachfassen_frueestens_halb_acht_ortszeit(monat, sender):
     uhr.vor(minutes=2)  # 7:31
     await mt.pruefen()
     await mt.pruefen()
-    assert nutzlasten(sender, abo) == [{"anlass": "nachfassen", "zahl": 1}]
+    assert nutzlasten(sender, abo) == [{"anlass": "nachfassen", "nr": angebot, "titel": "Angebot erfunden"}]
 
 
 # ---- Termin, 30 Minuten vorher -------------------------------------------------------------------------------------------
@@ -227,7 +239,7 @@ async def test_termin_30_minuten_vorher_genau_einmal(welt, sender, uhr):
     speicher, nummern, mt, abo = welt
     nur(speicher, "termin")
     beginn = uhr() + timedelta(minutes=45)
-    termin(speicher, nummern, beginn, "b-termin-1")
+    erster = termin(speicher, nummern, beginn, "b-termin-1")
     termin(speicher, nummern, beginn, "b-termin-2", konto="kalender-arbeit")  # zugleich: eine Mitteilung
     await mt.pruefen()
     uhr.vor(minutes=14)  # noch 31 Minuten
@@ -237,7 +249,7 @@ async def test_termin_30_minuten_vorher_genau_einmal(welt, sender, uhr):
     await mt.pruefen()
     uhr.vor(minutes=1)
     await mt.pruefen()
-    assert nutzlasten(sender, abo) == [{"anlass": "termin", "beginn": _z(beginn)}]
+    assert nutzlasten(sender, abo) == [{"anlass": "termin", "nr": erster, "beginn": _z(beginn), "titel": "Baubesprechung erfunden"}]
     ohne_inhalt(sender)
 
 
@@ -246,11 +258,12 @@ async def test_zwei_termine_mit_verschiedenem_beginn_im_selben_lauf_beide_gemeld
     nur(speicher, "termin")
     await mt.pruefen()
     frueh, spaet = uhr() + timedelta(minutes=10), uhr() + timedelta(minutes=25)  # kamen beide erst jetzt dazu
-    termin(speicher, nummern, spaet, "b-spaet")
-    termin(speicher, nummern, frueh, "b-frueh")
+    zweiter = termin(speicher, nummern, spaet, "b-spaet")
+    erster = termin(speicher, nummern, frueh, "b-frueh")
     for _ in range(3):
         await mt.pruefen()
-    assert nutzlasten(sender, abo) == [{"anlass": "termin", "beginn": _z(frueh)}, {"anlass": "termin", "beginn": _z(spaet)}]
+    assert nutzlasten(sender, abo) == [{"anlass": "termin", "nr": nr, "beginn": _z(b), "titel": "Baubesprechung erfunden"}
+                                       for nr, b in ((erster, frueh), (zweiter, spaet))]
 
 
 def test_ausgeschaltete_person_bleibt_als_wichtig_aus(speicher):  # Übergang: früher „person“
