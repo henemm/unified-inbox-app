@@ -296,16 +296,11 @@ async def test_bisherige_knoepfe_laufen_ueber_den_handgriff(dienst, monat, brows
     async with seite(dienst, browser, HANDY, angemeldet=True, pfad="/#/eingang") as s:
         anfragen = mitschnitt(s)
         await eingang(s)
-        await s.locator(SAMMEL + '[data-bereich="sammel"]').click()
-        await s.locator(".bereiche h2.bereich-titel").wait_for()
-        li = s.locator(".bereiche > ul.eingang > li").filter(has=s.locator(f'a[href="#/unterhaltung/{ziel["id"]}"]'))
-        await li.get_by_role("button", name=t("web.eingang.doch")).click()
-        await s.get_by_text(texte.text("de", "web.eingang.doch_hinweis", name=name(ziel))).wait_for()
+        await oeffnen(s, ziel["id"])  # Rundschreiben stehen nicht in der Inbox (#716): „Doch persönlich“ an der Unterhaltung
+        await leistenknopf(s.locator(".detail"), t("web.handgriff.doch_persoenlich")).click()
+        await leistenknopf(s.locator(".detail"), t("web.handgriff.nicht_persoenlich")).wait_for()
         assert (anfragen[-1][0], json.loads(anfragen[-1][1])) == (f"/api/unterhaltungen/{ziel['id']}/handgriff", {"art": "doch_persoenlich"})
-        await s.get_by_role("button", name=t("web.eingang.zuruecknehmen")).click()
-        await li.get_by_role("button", name=t("web.eingang.doch")).wait_for()
-        assert anfragen[-1][0].startswith("/api/handgriffe/") and anfragen[-1][0].endswith("/zurueck")
-        assert speicher.absender_persoenlich_liste() == []
+        assert speicher.absender_persoenlich_liste()
         await oeffnen(s, ein["id"])
         await leistenknopf(s.locator(".detail"), t("web.unterhaltung.abhaken")).click()
         await leistenknopf(s.locator(".detail"), t("web.unterhaltung.wieder_offen")).wait_for()
@@ -323,7 +318,7 @@ def test_neue_texte_nur_im_katalog():  # AC-7
 
 
 @pytest.mark.parametrize("browser", BROWSER)
-async def test_erledigt_an_einer_meldung_braucht_dich(dienst, monat, browser):  # #360: war ein Absturz im Dienst (500)
+async def test_erledigt_an_einer_meldung(dienst, monat, browser):  # #360: war ein Absturz im Dienst (500)
     speicher, _ = monat
     konto = speicher.db.execute("SELECT id FROM konten WHERE kanal = 'mail' LIMIT 1").fetchone()[0]
     eigen = speicher.db.execute("SELECT wert FROM kennungen WHERE art = 'mail' AND eigen = 1 LIMIT 1").fetchone()[0]
@@ -332,24 +327,14 @@ async def test_erledigt_an_einer_meldung_braucht_dich(dienst, monat, browser):  
         "zeit": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(time.time() - 3600)),
         "von": {"art": "mail", "wert": "dienst@monitoring.example", "name": "Nachtdienst"}, "an": [{"art": "mail", "wert": eigen}],
         "betreff": "Nachtlauf fehlgeschlagen", "text": "Erfundene Meldung", "automatisch": True})["unterhaltung"]
-    alarm = f'.bereiche a.alarm[href="#/unterhaltung/{u}"]'
+    zeile = f'.bereiche a.zeile[href="#/unterhaltung/{u}"]'
     async with seite(dienst, browser, HANDY, angemeldet=True, pfad="/#/eingang") as s:
         antworten = []
         s.on("response", lambda r: antworten.append((r.status, r.url)) if "/handgriff" in r.url else None)
         await eingang(s)
-        await s.locator(alarm).wait_for()  # die Meldung steht unter „Braucht dich“
+        assert await s.locator(zeile).count() == 0 and await s.locator(".bereiche a.alarm").count() == 0  # nicht in der Inbox (#716)
         await oeffnen(s, u)
-        async def langsam(r):
-            await asyncio.sleep(1.5)
-            await r.continue_()
-        await s.route("**/api/eingang/bereiche*", langsam)
         await s.locator('button[data-art="erledigt"]').first.click()
         await s.locator(HINWEIS).get_by_text("Erledigt").wait_for()
         assert [st for st, _ in antworten] == [200]
         assert speicher.unterhaltung(u)["erledigt"] is True
-        await s.goto(s.url.split("#")[0] + "#/eingang")
-        await eingang(s)
-        # Die Liste bleibt beim Wechsel in die Unterhaltung stehen (seiteGeteilt) und zeigt nach der Rückkehr noch den alten Stand,
-        # bis die Auffrischung nach dem Handgriff antwortet. Darauf warten statt sofort zu zählen (#409).
-        await s.locator(alarm).wait_for(state="detached")
-        assert await s.locator(alarm).count() == 0  # die Karte ist erledigt

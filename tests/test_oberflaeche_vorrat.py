@@ -543,3 +543,18 @@ async def test_bitte_um_dauerhaften_speicher(dienst, monat, browser, gewaehrt): 
         await warten(s, "() => window.__persist === 1")
         schluessel = "web.vorrat.dauerhaft_ja" if gewaehrt else "web.vorrat.dauerhaft_nein"
         await s.get_by_text(t(schluessel)).wait_for()
+
+
+@pytest.mark.parametrize("browser", BROWSER)
+async def test_ohne_netz_dieselbe_inbox_ohne_automatisches(dienst, monat, browser):  # #716: vorrat.js rechnet wie der Dienst
+    async with seite(dienst, browser, HANDY, angemeldet=True, pfad="/#/eingang") as s:
+        zeilen = s.locator(".bereiche > ul.eingang a.zeile")
+        await zeilen.first.wait_for()
+        mit_netz = [await z.get_attribute("href") for z in await zeilen.all()]
+        await vorrat_gefuellt(s)
+        await s.context.set_offline(True)
+        await s.reload()
+        await zeilen.first.wait_for()
+        assert [await z.get_attribute("href") for z in await zeilen.all()] == mit_netz
+        assert await s.locator(".bereiche a.alarm").count() == 0
+        assert await s.locator('.bereiche button.sammel[data-bereich="sammel"]').count() == 0
