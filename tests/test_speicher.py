@@ -704,6 +704,8 @@ def test_jede_lesende_methode_kennt_die_ausnahmen_fuer_claude():
                        "hinweise_faellig", "hinweis_vorher",  # #678: frühere Hinweise samt Antwort, ebenso nur zu sichtbaren Personen
                        # Abwägen (#388): offene Paare nur, wenn Claude beide Personen und die Belege sehen darf (Nummern, Gründe); Ja/Nein; nur Zahlen
                        "beurteilung_offen", "beurteilt", "firma_beurteilung_offen", "firma_beurteilt", "beurteilung_zahlen", "nachpruefung_zahlen",
+                       # „Was gerade läuft“ nach dem Zusammenlegen (#741): nur Nummern von Firmen mit einem für Claude sichtbaren Ansprechpartner; Ja/Nein
+                       "firma_lauf_neu_offen", "firma_lauf_neu_fertig",
                        # Lesekopie für den Vorrat (#414): nur eine zweite Verbindung, kein Inhalt (sie filtert selbst wie das Original)
                        "lesekopie", "lesekopie_moeglich",
                    # Inbox nur Persönliches (#716): nur Ja/Nein, für Vorrat und Mitteilungen des Betreibers
