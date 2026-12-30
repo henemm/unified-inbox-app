@@ -23,6 +23,11 @@ HUELLE_PFADE = ("inbox/oberflaeche/", "inbox/seiten.py")
 DATEI = "inbox/aenderungen.py"
 
 EINTRAEGE = (
+    {"nr": 66, "datum": "2026-12-30",
+     "de": {"satz": "Der Menüpunkt „People“ heißt jetzt „Contacts“.",
+            "punkte": ["Darunter stehen wie bisher Personen und Firmen."]},
+     "en": {"satz": "The “People” menu item is now called “Contacts”.",
+            "punkte": ["People and companies are still there, as before."]}},
     {"nr": 65, "datum": "2026-12-30",
      "de": {"satz": "„Aus Inbox entfernen“ steht jetzt offen neben „Erledigt“ und „Später“.",
             "punkte": ["Bei Menschen, denen du schreibst oder die du kennst, bleibt es hinter ⋯.",
