@@ -23,6 +23,13 @@ HUELLE_PFADE = ("inbox/oberflaeche/", "inbox/seiten.py")
 DATEI = "inbox/aenderungen.py"
 
 EINTRAEGE = (
+    {"nr": 63, "datum": "2026-12-30",
+     "de": {"satz": "Mitteilungen zeigen jetzt Name und Inhalt.",
+            "punkte": ["Je Unterhaltung kommt eine Mitteilung, ein Tipp darauf öffnet sie.",
+                       "Was auf dem Sperrbildschirm steht, stellst du am Gerät ein."]},
+     "en": {"satz": "Notifications now show name and content.",
+            "punkte": ["You get one notification per conversation, and tapping it opens it.",
+                       "Choose on the device what appears on the lock screen."]}},
     {"nr": 62, "datum": "2026-12-30",
      "de": {"satz": "„Aus Inbox entfernen“ genügt jetzt mit einem Tipp: Neues vom selben Absender kommt nicht mehr in die App.",
             "punkte": ["„Rückgängig“ unten oder „Zurücknehmen“ unter „Gelernt“ hebt das wieder auf.",

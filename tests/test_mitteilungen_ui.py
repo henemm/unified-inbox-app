@@ -257,7 +257,8 @@ async def push(s, adresse: str, daten: str) -> None:
     await cdp.send("ServiceWorker.deliverPushMessage", {"origin": adresse, "registrationId": kennungen[0], "data": daten})
 
 
-@pytest.mark.parametrize("anlass,ziel", [("ueberblick", "#/ueberblick"), ("nachricht", "#/eingang"), ("wichtig", "#/eingang"),
+@pytest.mark.parametrize("anlass,ziel", [('nachricht","nr":7,"x":"', "#/unterhaltung/7"), ('vorgang","nr":4,"x":"', "#/vorgaenge/4"),
+                                         ('termin","nr":9,"x":"', "#/termine/9"), ("ueberblick", "#/ueberblick"), ("nachricht", "#/eingang"), ("wichtig", "#/eingang"),
                                          ("vorgang", "#/vorgaenge"), ("nachfassen", "#/vorgaenge"), ("termin", "#/termine"),
                                          ("quelle", "#/einstellungen/quellen"), ("probe", "#/einstellungen/mitteilungen")])
 async def test_tipp_auf_die_mitteilung_fuehrt_zur_passenden_stelle(dienst, anlass, ziel):  # #479, PWA-18
@@ -278,15 +279,23 @@ BEGINN = "2026-12-29T09:00:00Z"
 
 
 @pytest.mark.parametrize("nutzlast,titel,text", [
-    ({"anlass": "nachricht", "zahl": 1, "kanal": "whatsapp"}, "Neue Nachricht", "Eine neue Nachricht auf WhatsApp."),
-    ({"anlass": "nachricht", "zahl": 1, "kanal": "mail"}, "Neue Nachricht", "Eine neue Nachricht per Mail."),
-    ({"anlass": "nachricht", "zahl": 3}, "Neue Nachricht", "3 neue Nachrichten."),
+    ({"anlass": "nachricht", "nr": 3, "kanal": "whatsapp", "titel": "Ida Sommer", "text": "Kommst du um acht? 🙂"},
+     "Ida Sommer", "WhatsApp · Kommst du um acht? 🙂"),
+    ({"anlass": "nachricht", "kanal": "signal", "titel": "Ida Sommer", "gruppe": "Chor", "zahl": 3, "text": "Bis gleich"},
+     "Ida Sommer in Chor", "Signal · 3 neue: Bis gleich"),
+    ({"anlass": "nachricht", "kanal": "whatsapp", "titel": "Ida Sommer", "anhang": "sprache"},
+     "Ida Sommer", "WhatsApp · Sprachnachricht"),
+    ({"anlass": "nachricht"}, "Neue Nachricht", "Eine neue Nachricht."),
+    ({"anlass": "wichtig", "kanal": "mail", "titel": "Jonas Albrecht", "text": "Angebot – bis Freitag zusagen"},
+     "Wichtig: Jonas Albrecht", "E-Mail · Angebot – bis Freitag zusagen"),
     ({"anlass": "wichtig"}, "Wichtige Nachricht", "Eine Nachricht wartet auf deine Antwort."),
-    ({"anlass": "vorgang", "zahl": 1}, "Vorgang bei dir", "Ein Vorgang wartet jetzt auf dich."),
-    ({"anlass": "vorgang", "zahl": 2}, "Vorgang bei dir", "2 Vorgänge warten jetzt auf dich."),
-    ({"anlass": "nachfassen", "zahl": 1}, "Nachfassen fällig", "Bei einem Vorgang ist Nachfassen fällig."),
-    ({"anlass": "nachfassen", "zahl": 4}, "Nachfassen fällig", "Bei 4 Vorgängen ist Nachfassen fällig."),
-    ({"anlass": "termin", "beginn": BEGINN}, "Termin in 30 Minuten", None),
+    ({"anlass": "vorgang", "nr": 4, "titel": "Dachstuhl", "text": "Angebot prüfen"}, "Dachstuhl", "Angebot prüfen"),
+    ({"anlass": "vorgang", "nr": 4, "titel": "Dachstuhl"}, "Dachstuhl", "Ein Vorgang wartet jetzt auf dich."),
+    ({"anlass": "nachfassen", "titel": "Dachstuhl", "text": "Angebot prüfen"}, "Dachstuhl", "Nachfassen: Angebot prüfen"),
+    ({"anlass": "termin", "beginn": BEGINN, "titel": "Baubesprechung", "ort": "Lindenhof"}, "Baubesprechung", None),
+    ({"anlass": "ueberblick", "text": "Zwei Dinge warten."}, "Überblick ist fertig", "Zwei Dinge warten."),
+    ({"anlass": "quelle", "text": "Mail privat"}, "Quelle fällt aus", "Mail privat fällt länger aus."),
+    ({"anlass": "quelle", "quelle": "eingang"}, "Quelle fällt aus", "Die Einschätzung durch Claude fällt länger aus."),
     ({"anlass": "quelle"}, "Quelle fällt aus", "Eine Quelle fällt länger aus."),
 ])
 async def test_worker_zeigt_titel_und_text_je_anlass(dienst, nutzlast, titel, text):  # #523 (Wahl B)
@@ -298,7 +307,7 @@ async def test_worker_zeigt_titel_und_text_je_anlass(dienst, nutzlast, titel, te
         await push(s, adresse, json.dumps(nutzlast))
         if text is None:  # die Uhrzeit rechnet das Gerät in seiner Zeitzone und Sprache
             uhrzeit = await s.evaluate("(b) => new Date(b).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })", BEGINN)
-            text = "Ein Termin beginnt um " + uhrzeit + "."
+            text = "Um " + uhrzeit + " Uhr · Lindenhof"
         assert await angezeigt(worker) == [[titel, text]]
 
 

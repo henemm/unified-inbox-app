@@ -7035,36 +7035,46 @@ class Speicher:
                         (json.dumps(merker), _jetzt()))
 
     def mitteilung_lage(self, nachricht_seit: int, jetzt: str | None = None, bewertung_seit: int = 0) -> dict:
-        """Was der Wächter prüft, nie ein Inhalt: der jüngste Tag mit geltendem Überblick von Claude, die höchste
-        Nachrichtennummer, je neuer Nachricht einer Person nach nachricht_seit ihr Kanal (`kanaele`, #523), ob danach eine Person
-        mit „sofort melden“ geschrieben hat, die höchste Bewertungsnummer und ob Claude nach bewertung_seit eine Unterhaltung
-        als wichtig eingestuft hat (`wichtig`, #523), die gestörten Konten mit ihrem zustand_seit und seit wann die älteste offene
+        """Was der Wächter prüft, nur Nummern und Zeiten, nie ein Inhalt: der jüngste Tag mit geltendem Überblick von Claude, die höchste
+        Nachrichtennummer, die neuen Nachrichten von Personen nach nachricht_seit (`neu`, #523, #732: {Unterhaltung: Nummern}),
+        darunter die von Personen mit „sofort melden“ (`person`), die höchste Bewertungsnummer und die Nachrichten, deren
+        Unterhaltung Claude nach bewertung_seit als wichtig eingestuft hat (`wichtig`, #523, {Unterhaltung: Nummern}), die gestörten Konten mit ihrem zustand_seit und seit wann die älteste offene
         Bewertung des Eingangslaufs wartet (#292). Neu zählt nur, was nicht älter als MITTEILUNG_FRISCH ist (kein nachgeholter Bestand)."""
         db = self.db
         jetzt = jetzt or _jetzt()
         frisch = (datetime.fromisoformat(jetzt.replace("Z", "+00:00")) - MITTEILUNG_FRISCH).strftime("%Y-%m-%dT%H:%M:%SZ")
         tag = db.execute("SELECT MAX(wert) FROM einordnungen WHERE art = 'ueberblick' AND wer = 'claude' AND stand = 'gilt'").fetchone()[0]
         hoechste = db.execute("SELECT COALESCE(MAX(id), 0) FROM nachrichten").fetchone()[0]
-        person = db.execute("SELECT 1 FROM nachrichten n JOIN kennungen k ON k.id = n.absender_id JOIN personen p ON p.id = k.person_id"
-                            " WHERE n.id > ? AND n.id <= ? AND n.richtung = 'eingehend' AND k.stand IN " + _WIRKSAM +
-                            " AND p.aufgegangen_in IS NULL AND p.sofort_melden IS NOT NULL AND n.id > p.sofort_melden LIMIT 1",
-                            (nachricht_seit, hoechste)).fetchone()
-        kanaele = [z[0] for z in db.execute(
-            "SELECT k.kanal FROM nachrichten n JOIN unterhaltungen u ON u.id = n.unterhaltung_id JOIN konten k ON k.id = n.konto_id"
+        def je_unterhaltung(zeilen) -> dict:
+            ergebnis: dict = {}
+            for unterhaltung, nummer in zeilen:
+                ergebnis.setdefault(unterhaltung, []).append(nummer)
+            return ergebnis
+
+        person = je_unterhaltung(db.execute(
+            "SELECT n.unterhaltung_id, n.id FROM nachrichten n JOIN kennungen k ON k.id = n.absender_id JOIN personen p ON p.id = k.person_id"
+            " WHERE n.id > ? AND n.id <= ? AND n.richtung = 'eingehend' AND n.zeit >= ? AND k.stand IN " + _WIRKSAM +
+            " AND p.aufgegangen_in IS NULL AND p.sofort_melden IS NOT NULL AND n.id > p.sofort_melden ORDER BY n.id",
+            (nachricht_seit, hoechste, frisch)))
+        neu = je_unterhaltung(db.execute(
+            "SELECT n.unterhaltung_id, n.id FROM nachrichten n JOIN unterhaltungen u ON u.id = n.unterhaltung_id"
             " WHERE n.id > ? AND n.id <= ? AND n.richtung = 'eingehend' AND n.zeit >= ? AND u.art NOT IN ('automatisch', 'an_mich', 'rundschreiben')"
-            + (" AND n.automatisch = 0" if self._zaehlt else "") + " ORDER BY n.id", (nachricht_seit, hoechste, frisch))]
-        bewertung, wichtig = 0, False
+            + (" AND n.automatisch = 0" if self._zaehlt else "") + " ORDER BY n.id", (nachricht_seit, hoechste, frisch)))
+        bewertung, wichtig = 0, {}
         if self._bewertungen:
             bewertung = db.execute("SELECT COALESCE(MAX(id), 0) FROM bewertungen").fetchone()[0]
             geschuetzt = self._inbox_geschuetzt()  # was nicht in der Inbox steht, meldet auch nicht als wichtig (#716)
-            wichtig = any(z["einschaetzung"] not in ("rundschreiben", "meldung", "meldung_braucht_dich")
-                          or self.inbox_bleibt(z["unterhaltung_id"], geschuetzt, jetzt) for z in db.execute(
-                              "SELECT b.einschaetzung, n.unterhaltung_id FROM bewertungen b JOIN nachrichten n ON n.id = b.bis_nachricht"
-                              " WHERE b.id > ? AND b.id <= ? AND b.wichtig = 1 AND b.stand = 'gilt' AND n.zeit >= ?",
-                              (bewertung_seit, bewertung, frisch)).fetchall())
+            wichtig = {z["unterhaltung_id"]: [z["von_anderen"]] for z in db.execute(
+                # Name und Inhalt stammen aus der letzten eingehenden Nachricht, nie aus der eigenen Antwort (#732)
+                "SELECT b.einschaetzung, n.unterhaltung_id, (SELECT MAX(e.id) FROM nachrichten e WHERE e.unterhaltung_id ="
+                " n.unterhaltung_id AND e.id <= b.bis_nachricht AND e.richtung = 'eingehend') AS von_anderen FROM bewertungen b JOIN nachrichten n ON n.id = b.bis_nachricht"
+                " WHERE b.id > ? AND b.id <= ? AND b.wichtig = 1 AND b.stand = 'gilt' AND n.zeit >= ?",
+                (bewertung_seit, bewertung, frisch)).fetchall()
+                if z["von_anderen"] and (z["einschaetzung"] not in ("rundschreiben", "meldung", "meldung_braucht_dich")
+                                         or self.inbox_bleibt(z["unterhaltung_id"], geschuetzt, jetzt))}
         gestoert = {str(z[0]): z[1] for z in db.execute("SELECT id, zustand_seit FROM konten WHERE zustand = 'gestoert'")}
-        return {"ueberblick": tag or "", "nachricht": hoechste, "person": person is not None, "gestoert": gestoert,
-                "kanaele": kanaele, "bewertung": bewertung, "wichtig": wichtig,
+        return {"ueberblick": tag or "", "nachricht": hoechste, "person": person, "gestoert": gestoert,
+                "neu": neu, "bewertung": bewertung, "wichtig": wichtig,
                 "bewertung_seit": self.bewertung_aelteste_offene(jetzt) if len(SCHEMA) >= 36 else ""}
 
     def mitteilung_vorgaenge(self, jetzt: str) -> dict:
@@ -7083,12 +7093,20 @@ class Speicher:
                     nachfassen.append(v["id"])
         return {"du": du, "nachfassen": nachfassen}
 
-    def mitteilung_termine(self, von: str, bis: str) -> list[str]:
-        """Für den Wächter (#523): der Beginn (UTC) jedes Termins mit Uhrzeit, der nach `von` und spätestens `bis` beginnt, je
-        Zeitpunkt einmal; nicht abgesagt, nur aus Kalendern, die für Meets zählen."""
-        return [z[0] for z in self.db.execute(
-            "SELECT DISTINCT t.beginn FROM termine t JOIN konten k ON k.id = t.konto_id WHERE t.abgesagt = 0 AND t.ganztags = 0"
-            " AND k.fuer_meets = 1 AND t.beginn > ? AND t.beginn <= ? ORDER BY t.beginn", (von, bis))]
+    def mitteilung_termine(self, von: str, bis: str) -> list[dict]:
+        """Für den Wächter (#523, #732): jeder Termin mit Uhrzeit, der nach `von` und spätestens `bis` beginnt, als {id, titel,
+        beginn (UTC), ort}; nicht abgesagt, nur aus Kalendern, die für Meets zählen; derselbe Termin aus zwei Kalendern einmal."""
+        return [dict(z) for z in self.db.execute(
+            "SELECT MIN(t.id) AS id, t.titel, t.beginn, t.ort FROM termine t JOIN konten k ON k.id = t.konto_id WHERE t.abgesagt = 0"
+            " AND t.ganztags = 0 AND k.fuer_meets = 1 AND t.beginn > ? AND t.beginn <= ? GROUP BY t.titel, t.beginn ORDER BY t.beginn, id",
+            (von, bis))]
+
+    def mitteilung_nachricht(self, nachricht_id: int) -> dict:
+        """Eine Nachricht für den Text der Mitteilung (#732), nur für den Betreiber: dazu `kanal` und bei Gruppen ihr Titel."""
+        z = self._eins(self._NACHRICHT + " WHERE n.id = ?", nachricht_id)
+        u = self.db.execute("SELECT u.art, u.titel, k.kanal FROM unterhaltungen u JOIN konten k ON k.id = u.konto_id WHERE u.id = ?",
+                            (z["unterhaltung_id"],)).fetchone()
+        return {**self._nachricht_aus(z), "kanal": u["kanal"], "gruppe": u["titel"] if u["art"] == "gruppe" else ""}
 
     # ---- Gruppen ----------------------------------------------------------------------------------------------
     # Der Abruf kennt die Liste der Gruppen; gespeichert werden nur Nachrichten aus ausgewählten Gruppen (ADR 0002).

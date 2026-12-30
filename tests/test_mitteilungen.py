@@ -386,7 +386,7 @@ async def test_ohne_inbox_adresse_nicht_verfuegbar(mt, speicher, sender):  # AC-
 
 def test_mitteilungstexte_in_beiden_sprachen():  # AC-12
     for anlass in ANLAESSE:
-        schluessel = f"web.hinweis.mitteilung.{anlass}"
+        schluessel = f"web.hinweis.mitteilung.{'nachricht_ohne' if anlass == 'nachricht' else anlass}"
         de, en = texte.KATALOGE["de"].get(schluessel), texte.KATALOGE["en"].get(schluessel)
         titel = f"web.hinweis.mitteilung_titel.{anlass}"
         assert de and en and de != en, schluessel
