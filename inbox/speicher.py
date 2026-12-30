@@ -1356,8 +1356,8 @@ def _auszug(text: str) -> str:
 
 
 class Speicher:
-    # Der Eingang lehnt Automatisches ab (#704). Nur für den Übergang abschaltbar: Bestehende Tests der Bereiche „Rundschreiben“ und
-    # „Meldungen“ legen solche Nachrichten an; die Bereiche entfallen mit #716 bis #718, dann auch dieser Schalter.
+    # Der Eingang lehnt Automatisches ab (#704). Abschaltbar nur für Tests, die solche Nachrichten brauchen: Vor #704
+    # Gespeichertes gibt es weiter, soweit es geschützt ist (#718).
     automatisches_ablehnen = True
 
     def __init__(self, pfad: str, landesvorwahl: str = "49", antwortfrist_stunden: int = 24, offen_tage: int = 90,
@@ -7214,28 +7214,35 @@ class Speicher:
             gruppen = [z[0] for z in db.execute("SELECT id FROM unterhaltungen WHERE art = 'gruppe' AND gruppe_ausgewaehlt = 0"
                                                 " AND abgewaehlt_am != '' AND abgewaehlt_am <= ? AND anzahl > 0", (grenze,))]
             for gruppe in gruppen:
-                stuetzen = [z[0] for z in db.execute("SELECT DISTINCT b.einordnung_id FROM belege b JOIN nachrichten n"
-                                                     " ON n.id = b.nachricht_id WHERE n.unterhaltung_id = ?", (gruppe,))]
-                aus_gruppe = " IN (SELECT n.id FROM nachrichten n WHERE n.unterhaltung_id = ?)"
-                aussagen = [z[0] for z in db.execute("SELECT DISTINCT aussage_id FROM ueberblick_belege WHERE nachricht_id" + aus_gruppe, (gruppe,))]
-                vorschlaege = [z[0] for z in db.execute("SELECT DISTINCT vorschlag_id FROM vorschlag_belege WHERE nachricht_id" + aus_gruppe, (gruppe,))]
-                geloescht = db.execute("DELETE FROM nachrichten WHERE unterhaltung_id = ?", (gruppe,)).rowcount
-                # Was Claude aus diesen Nachrichten geschrieben hat, geht mit: Aussagen des Überblicks (samt leer gewordenem
-                # Überblick) und die Texte der Vorschläge; ein offener Vorschlag ohne Beleg fällt ganz weg.
-                db.executemany("DELETE FROM ueberblick_aussagen WHERE id = ?", [(a,) for a in aussagen])
-                db.execute("DELETE FROM einordnungen WHERE art IN ('ueberblick', 'firma_lauf') AND NOT EXISTS"
-                           " (SELECT 1 FROM ueberblick_aussagen WHERE einordnung_id = einordnungen.id)")
-                for v in vorschlaege:
-                    db.execute("DELETE FROM vorschlaege WHERE id = ? AND stand = 'offen' AND NOT EXISTS"
-                               " (SELECT 1 FROM vorschlag_belege WHERE vorschlag_id = ?)", (v, v))
-                    db.execute("UPDATE vorschlaege SET text = '' WHERE id = ?", (v,))
-                db.execute("DELETE FROM einordnungen WHERE unterhaltung_id = ?", (gruppe,))
-                db.execute("DELETE FROM bewertungen WHERE unterhaltung_id = ?", (gruppe,))  # die Bewertung stützt sich nur auf diese Nachrichten (#291)
-                db.executemany("DELETE FROM einordnungen WHERE id = ? AND NOT EXISTS (SELECT 1 FROM belege WHERE einordnung_id = ?)",
-                               [(e, e) for e in stuetzen])
+                geloescht = self._nachrichten_loeschen(gruppe)
                 db.execute("UPDATE unterhaltungen SET anzahl = 0, erste_zeit = NULL, letzte_zeit = NULL WHERE id = ?", (gruppe,))
                 self._vermerken("ich", "unterhaltung", gruppe, "gruppe_geleert", nachrichten=geloescht)
         return len(gruppen)
+
+    def _nachrichten_loeschen(self, unterhaltung_id: int) -> int:
+        """Löscht die Nachrichten einer Unterhaltung samt dem, was sich nur auf sie stützt; nur innerhalb einer Änderung aufrufen.
+        Akten und Vorgänge merken sich den Verlust selbst (Stufen 41 und 43). Gibt die Zahl der gelöschten Nachrichten zurück."""
+        db = self.db
+        stuetzen = [z[0] for z in db.execute("SELECT DISTINCT b.einordnung_id FROM belege b JOIN nachrichten n"
+                                             " ON n.id = b.nachricht_id WHERE n.unterhaltung_id = ?", (unterhaltung_id,))]
+        aus_dieser = " IN (SELECT n.id FROM nachrichten n WHERE n.unterhaltung_id = ?)"
+        aussagen = [z[0] for z in db.execute("SELECT DISTINCT aussage_id FROM ueberblick_belege WHERE nachricht_id" + aus_dieser, (unterhaltung_id,))]
+        vorschlaege = [z[0] for z in db.execute("SELECT DISTINCT vorschlag_id FROM vorschlag_belege WHERE nachricht_id" + aus_dieser, (unterhaltung_id,))]
+        geloescht = db.execute("DELETE FROM nachrichten WHERE unterhaltung_id = ?", (unterhaltung_id,)).rowcount
+        # Was Claude aus diesen Nachrichten geschrieben hat, geht mit: Aussagen des Überblicks (samt leer gewordenem
+        # Überblick) und die Texte der Vorschläge; ein offener Vorschlag ohne Beleg fällt ganz weg.
+        db.executemany("DELETE FROM ueberblick_aussagen WHERE id = ?", [(a,) for a in aussagen])
+        db.execute("DELETE FROM einordnungen WHERE art IN ('ueberblick', 'firma_lauf') AND NOT EXISTS"
+                   " (SELECT 1 FROM ueberblick_aussagen WHERE einordnung_id = einordnungen.id)")
+        for v in vorschlaege:
+            db.execute("DELETE FROM vorschlaege WHERE id = ? AND stand = 'offen' AND NOT EXISTS"
+                       " (SELECT 1 FROM vorschlag_belege WHERE vorschlag_id = ?)", (v, v))
+            db.execute("UPDATE vorschlaege SET text = '' WHERE id = ?", (v,))
+        db.execute("DELETE FROM einordnungen WHERE unterhaltung_id = ?", (unterhaltung_id,))
+        db.execute("DELETE FROM bewertungen WHERE unterhaltung_id = ?", (unterhaltung_id,))  # die Bewertung stützt sich nur auf diese Nachrichten (#291)
+        db.executemany("DELETE FROM einordnungen WHERE id = ? AND NOT EXISTS (SELECT 1 FROM belege WHERE einordnung_id = ?)",
+                       [(e, e) for e in stuetzen])
+        return geloescht
 
     # ---- Aufnehmen --------------------------------------------------------------------------------------------
 

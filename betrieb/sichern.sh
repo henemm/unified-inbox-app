@@ -13,7 +13,8 @@
 #   INBOX_SICHERUNG_BEHALTEN       wie viele Stände auf dem Server bleiben (sonst 14)
 #
 # Ausgang: 0 gesichert, kopiert und gemeldet; 1 sonst. Ohne 0 geht keine Erfolgsmeldung hinaus.
-# Im Ordner der Instanz: daten/inbox.sqlite (gehört dem Dienst), sicherung/taeglich/inbox-<Zeit>.sqlite.age (nur root).
+# Im Ordner der Instanz: daten/inbox.sqlite (gehört dem Dienst), sicherung/taeglich/inbox-<Zeit>.sqlite.age (nur root),
+# sicherung/bestand/bis-<Tag>.sqlite (einzelne Sicherung, wird nach dem Tag gelöscht).
 set -euo pipefail
 
 warnung() { printf '%s\n' "$*" >&2; }
@@ -44,6 +45,17 @@ except sqlite3.Error as f:
 if ergebnis != "ok":
     sys.exit("Die Prüfung der Sicherung (integrity_check) ist nicht in Ordnung.")
 PYTHON
+}
+
+# Einzelne Sicherungen mit Ablauftag im Namen (sicherung/bestand/bis-JJJJMMTT.sqlite, #718): Nach dem Tag gehen sie weg.
+bestand_aufraeumen() {
+    local eintrag tag heute
+    heute=$(zeitstempel)
+    for eintrag in "$ORDNER"/sicherung/bestand/bis-*.sqlite; do
+        tag=${eintrag##*/bis-} tag=${tag%.sqlite}
+        [[ "$tag" =~ ^[0-9]{8}$ ]] || continue
+        [[ ! "$tag" < "${heute:0:8}" ]] || rm -f -- "$eintrag" || warnung "Abgelaufene Sicherung ließ sich nicht löschen: $eintrag"
+    done
 }
 
 ende() {
@@ -82,6 +94,7 @@ main() {
     trap 'exit 130' INT
     trap 'exit 129' HUP
 
+    bestand_aufraeumen
     local ordner="$ORDNER/sicherung/taeglich" ziel
     install -d -m 700 -- "$ORDNER/sicherung" "$ordner"
     ARBEIT=$(mktemp -d -- "$ordner/.arbeit.XXXXXX")

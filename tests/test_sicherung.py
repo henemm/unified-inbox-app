@@ -9,6 +9,7 @@ import sqlite3
 import stat
 import subprocess
 from contextlib import closing
+from datetime import datetime, timezone
 from pathlib import Path
 
 import pytest
@@ -141,6 +142,17 @@ def test_aufraeumen_behaelt_die_letzten_staende(inst):
     assert len(inst.meldungen()) == 4
     inst.sichern(INBOX_SICHERUNG_BEHALTEN="3")
     assert {s.name for s in inst.staende()} >= {s.name for s in staende[1:]}
+
+
+def test_einzelne_sicherung_geht_erst_nach_ihrem_ablauftag(inst):  # #718
+    ordner = inst.ordner / "sicherung" / "bestand"
+    ordner.mkdir(parents=True)
+    heute = subprocess.run(["date", "-u", "+%Y%m%d"], capture_output=True, text=True, check=True).stdout.strip()  # echte Uhr wie im Skript
+    namen = ["bis-20200101.sqlite", f"bis-{heute}.sqlite", "bis-29990101.sqlite", "bis-morgen.sqlite", "anderes-20200101.sqlite"]
+    for name in namen:
+        (ordner / name).write_text("x")
+    assert inst.sichern(INBOX_SICHERUNG_BEHALTEN="1").returncode == 0
+    assert {p.name for p in ordner.iterdir()} == set(namen[1:])
 
 
 def test_standard_sind_14_staende(inst):
