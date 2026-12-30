@@ -1102,6 +1102,13 @@ SCHEMA = (
                       AND h.art IN ('spaeter', 'wichtig', 'doch_persoenlich'))
       AND NOT EXISTS (SELECT 1 FROM wartend w WHERE w.unterhaltung_id = unterhaltungen.id AND w.wer = 'ich');
     """,
+    # Stufe 73 (#741): Eine Firma kann in einer anderen aufgegangen sein (`aufgegangen_in`). Ihre Zeile, ihre Ansprechpartner und ihr
+    # Claude-Verlauf bleiben für „Rückgängig“ stehen, sie zeigt sich aber nirgends mehr; ihre Nummer führt zur bleibenden. Bewusst ohne
+    # CASCADE: Eine bleibende Firma lässt sich nicht löschen, solange eine andere in ihr steckt.
+    """
+    ALTER TABLE firmen ADD COLUMN aufgegangen_in INTEGER REFERENCES firmen(id);
+    CREATE INDEX firmen_aufgegangen ON firmen(aufgegangen_in);
+    """,
 )
 VERANSTALTUNG_TAGE = 3  # so viele Tage nach einer Veranstaltung zählen neue LinkedIn-Verbindungen zu ihr (#700)
 VERANSTALTUNG_UMFELD = 30  # Tage davor und danach, aus denen die übliche Zahl neuer Verbindungen kommt
@@ -1461,6 +1468,7 @@ class Speicher:
         self._hinweis_antwort = len(SCHEMA) >= 68  # ohne Stufe 68 (nur in Tests mit verkürztem Schema) keine Antwort von Claude darauf (#678)
         self._firma_hinweise = len(SCHEMA) >= 70  # ohne Stufe 70 (nur in Tests mit verkürztem Schema) keine Hinweise zu einer Firma (#680)
         self._vorgang_hinweise = len(SCHEMA) >= 71  # ohne Stufe 71 (verkürztes Schema in Tests) keine Hinweise zu Vorgang oder Unterhaltung (#681, #682)
+        self._firma_aufgehen = len(SCHEMA) >= 73  # ohne Stufe 73 (verkürztes Schema in Tests) gehen keine Firmen ineinander auf (#741)
         self._hinweis = len(SCHEMA) >= 42  # ohne Stufe 42 (nur in Tests mit verkürztem Schema) kein Hinweis in der Bewertung (#309)
         self._lesemarke_unterhaltung = len(SCHEMA) >= 62  # ohne Stufe 62 (verkürztes Schema in Tests) keine Lesemarke je Unterhaltung (#591)
         self._schnitt = len(SCHEMA) >= 63  # ohne Stufe 63 (verkürztes Schema in Tests) kein „Ab hier gehört nichts mehr dazu“ (#616)
@@ -3027,10 +3035,16 @@ class Speicher:
         neueste zuerst (#678), wie die Seite sie zeigt."""
         if not self._hinweis_antwort or (spalte == "firma_id" and not self._firma_hinweise) or (spalte in ("unterhaltung_id", "vorgang_id") and not self._vorgang_hinweise):
             return []
+        orte = json.dumps(self._hinweis_orte(spalte, person_id))  # der jüngste eigene bleibt oben: an ihm hängt „Rückgängig“ (#741)
         return [{**dict(z), "rueckfrage": bool(z["rueckfrage"]), "geaendert": json.loads(z["geaendert"]),
                  "vorschlag": self._vorschlag_zeigen_hinweis(z["vorschlag"])} for z in self.db.execute(
-            "SELECT id, text, am, stand, versuche, geaendert, antwort, rueckfrage, antwort_am, vorschlag, entscheidung FROM person_hinweise WHERE {spalte} = ?"
-            " ORDER BY id DESC LIMIT ?".format(spalte=spalte), (person_id, HINWEIS_VERLAUF))]
+            "SELECT id, text, am, stand, versuche, geaendert, antwort, rueckfrage, antwort_am, vorschlag, entscheidung FROM person_hinweise"
+            " WHERE {spalte} IN (SELECT value FROM json_each(?)) ORDER BY id IS (SELECT MAX(id) FROM person_hinweise WHERE {spalte} = ?) DESC, id DESC"
+            " LIMIT ?".format(spalte=spalte), (orte, person_id, HINWEIS_VERLAUF))]
+
+    def _hinweis_orte(self, spalte: str, nummer: int) -> list[int]:
+        """Wessen Hinweise zum Verlauf gehören: bei einer Firma auch die der in ihr aufgegangenen (#741), sonst nur die eigenen."""
+        return self._firma_familie(self._firma_zeile(nummer)["id"]) if spalte == "firma_id" else [nummer]
 
     def hinweis_vorher(self, hinweis_id: int) -> list[dict]:
         """Für den Lauf: die HINWEIS_VORHER früheren Hinweise derselben Person (oder Firma, #680) mit Antwort, älteste zuerst, je {text,
@@ -3041,8 +3055,8 @@ class Speicher:
             return []
         spalte, ort = self._hinweis_ort(z)
         return [{"text": v["text"], "antwort": v["antwort"], "rueckfrage": bool(v["rueckfrage"])} for v in reversed(self.db.execute(
-            f"SELECT text, antwort, rueckfrage FROM person_hinweise WHERE {spalte} = ? AND id < ? AND antwort != '' ORDER BY id DESC LIMIT ?",
-            (ort, hinweis_id, HINWEIS_VORHER)).fetchall())]
+            f"SELECT text, antwort, rueckfrage FROM person_hinweise WHERE {spalte} IN (SELECT value FROM json_each(?)) AND id < ? AND antwort != '' ORDER BY id DESC LIMIT ?",
+            (json.dumps(self._hinweis_orte(spalte, ort)), hinweis_id, HINWEIS_VORHER)).fetchall())]
 
     def _hinweis_unterhaltung_sichtbar(self, z) -> bool:
         """Hängt der Hinweis an einer Unterhaltung (#682), darf Claude ihn nur bearbeiten, solange er sie sehen darf."""
@@ -6163,7 +6177,18 @@ class Speicher:
         return text
 
     def _firma_zeile(self, firma_id) -> sqlite3.Row:
-        return self._eins("SELECT * FROM firmen WHERE id = ?", self._nummer(firma_id))
+        """Die Firma; ist sie in einer anderen aufgegangen (#741), die bleibende: alte Links und Verweise führen dorthin."""
+        z = self._eins("SELECT * FROM firmen WHERE id = ?", self._nummer(firma_id))
+        while self._firma_aufgehen and z["aufgegangen_in"] is not None:
+            z = self._eins("SELECT * FROM firmen WHERE id = ?", z["aufgegangen_in"])
+        return z
+
+    def _firma_familie(self, firma: int) -> list[int]:
+        """Die Firma und alle, die in ihr aufgegangen sind (#741)."""
+        if not self._firma_aufgehen:
+            return [firma]
+        return [z[0] for z in self.db.execute("WITH RECURSIVE alle(id) AS (SELECT ? UNION SELECT f.id FROM firmen f JOIN alle ON f.aufgegangen_in = alle.id)"
+                                              " SELECT id FROM alle", (firma,))]
 
     def _firma_vermerk(self, firma_id: int, art: str, vorher, nachher, wer: str) -> int:
         return self.db.execute("INSERT INTO firma_aenderungen (firma_id, art, vorher, nachher, wer, am) VALUES (?, ?, ?, ?, ?, ?)",
@@ -6276,6 +6301,66 @@ class Speicher:
             return {"person": m["person_id"], "rolle": m["rolle"]}, {"person": m["person_id"], "rolle": text}
         return self._firma_aendern(firma_id, "rolle", tun, wer)
 
+    def firmen_zusammenlegen(self, ziel: int, quelle: int, wer: str = "ich") -> dict:
+        """Zwei Firmen werden eine (#741): `ziel` bleibt mit Name und Bezug (war der „sonstiges“, gilt der von `quelle`), `quelle` geht darin
+        auf. Adressen und Ansprechpartner kommen zum Ziel, auch die, die Claude nicht sehen darf; ist jemand schon dabei, bleibt seine
+        Rolle, eine leere wird gefüllt. Nichts wird gelöscht. Antwort: {firma, aenderung}."""
+        def tun(z):
+            q = self._firma_zeile(quelle)
+            if q["id"] == z["id"]:
+                raise Fehler("firma_dieselbe")
+            db, ids = self.db, (z["id"], q["id"])
+            adressen = [d[0] for d in db.execute("SELECT domain FROM firma_adressen WHERE firma_id = ? ORDER BY domain", (q["id"],))]
+            db.execute("UPDATE firma_adressen SET firma_id = ? WHERE firma_id = ?", ids)
+            vorher = {"bezug": z["bezug"], "personen": self._firma_personen_zusammenlegen(*ids)}
+            if z["bezug"] == "sonstiges":
+                db.execute("UPDATE firmen SET bezug = ? WHERE id = ?", (q["bezug"], z["id"]))
+            lauf = self._firma_lauf_zusammenlegen(*ids)
+            db.execute("UPDATE firmen SET aufgegangen_in = ? WHERE id = ?", ids)
+            return vorher, {"quelle": q["id"], "adressen": adressen, "lauf": lauf}
+        return self._firma_aendern(ziel, "zusammengelegt", tun, wer)
+
+    def _firma_personen_zusammenlegen(self, ziel: int, quelle: int) -> list[list]:
+        """Gibt dem Ziel die Ansprechpartner der Quelle dazu (deren eigene Zeilen bleiben stehen). Antwort: die des Ziels davor, [Person, Rolle]."""
+        lesen = "SELECT person_id, rolle FROM firma_personen WHERE firma_id = ? ORDER BY person_id"
+        vorher = [list(m) for m in self.db.execute(lesen, (ziel,))]
+        dabei: dict[int, list] = {}
+        for person, rolle in vorher:
+            dabei.setdefault(self._firma_aktuell(person), [person, rolle])
+        for person, rolle in self.db.execute(lesen, (quelle,)).fetchall():
+            schon = dabei.get(self._firma_aktuell(person))  # auch nach dem Zusammenführen von Personen nur einmal
+            if schon is None:
+                self.db.execute("INSERT INTO firma_personen (firma_id, person_id, rolle) VALUES (?, ?, ?)", (ziel, person, rolle))
+                dabei[self._firma_aktuell(person)] = [person, rolle]
+            elif rolle and not schon[1]:
+                self.db.execute("UPDATE firma_personen SET rolle = ? WHERE firma_id = ? AND person_id = ?", (rolle, ziel, schon[0]))
+                schon[1] = rolle
+        return vorher
+
+    def _firma_lauf_zusammenlegen(self, ziel: int, quelle: int) -> dict:
+        """„Was gerade läuft“: Hat nur die Quelle einen Stand, gilt er am Ziel weiter, bis Claude ihn für beide neu schreibt. Antwort für
+        „Rückgängig“: der Stand des Ziels, der gewanderte der Quelle und die bis dahin höchste Nummer."""
+        gilt = {f: self.db.execute("SELECT MAX(id) FROM einordnungen WHERE art = 'firma_lauf' AND wert = ? AND stand = 'gilt'", (str(f),)).fetchone()[0]
+                for f in (ziel, quelle)}
+        gewandert = gilt[quelle] if gilt[ziel] is None else None
+        self.db.execute("UPDATE einordnungen SET wert = ? WHERE id = ?", (str(ziel), gewandert))
+        return {"ziel": gilt[ziel], "quelle": gewandert, "bis": self.db.execute("SELECT COALESCE(MAX(id), 0) FROM einordnungen").fetchone()[0]}
+
+    def _firma_zusammenlegen_zurueck(self, ziel: int, aenderung: int, vorher: dict, nachher: dict) -> None:
+        """Beide Firmen stehen wieder da wie vorher; nur innerhalb von `firma_zuruecknehmen`. Wen der Dienst seither über eine Firmenadresse
+        zugeordnet hat, ordnet er im nächsten Durchgang der richtigen von beiden neu zu; wer inzwischen vergessen ist, bleibt es."""
+        db, quelle, lauf = self.db, nachher["quelle"], nachher["lauf"]
+        db.execute("DELETE FROM firma_aenderungen WHERE firma_id = ? AND id > ? AND wer = 'dienst' AND zurueck_am = ''", (ziel, aenderung))
+        db.execute("UPDATE firmen SET aufgegangen_in = NULL, geaendert = ? WHERE id = ?", (_jetzt(), quelle))
+        db.execute("UPDATE firmen SET bezug = ? WHERE id = ?", (vorher["bezug"], ziel))
+        db.executemany("UPDATE firma_adressen SET firma_id = ? WHERE domain = ? AND firma_id = ?", [(quelle, d, ziel) for d in nachher["adressen"]])
+        db.execute("DELETE FROM firma_personen WHERE firma_id = ?", (ziel,))
+        db.executemany("INSERT INTO firma_personen (firma_id, person_id, rolle) SELECT ?, id, ? FROM personen WHERE id = ?",
+                       [(ziel, rolle, person) for person, rolle in vorher["personen"]])
+        db.execute("UPDATE einordnungen SET stand = 'ersetzt' WHERE art = 'firma_lauf' AND wert = ? AND id > ? AND stand = 'gilt'", (str(ziel), lauf["bis"]))
+        db.execute("UPDATE einordnungen SET stand = 'gilt' WHERE id = ?", (lauf["ziel"],))
+        db.execute("UPDATE einordnungen SET stand = 'gilt', wert = ? WHERE id = ?", (str(quelle), lauf["quelle"]))
+
     def firma_zuruecknehmen(self, aenderung_id: int, wer: str = "ich") -> dict:
         """Nimmt eine Handlung vollständig zurück, genau einmal und nur die jüngste noch geltende der Firma (sonst `firma_reihenfolge`).
         Antwort: {firma, aenderung}; `firma` ist leer, wenn das Anlegen zurückgenommen wurde und die Firma damit weg ist."""
@@ -6284,7 +6369,8 @@ class Speicher:
             a = self._eins("SELECT * FROM firma_aenderungen WHERE id = ?", self._nummer(aenderung_id))
             if a["zurueck_am"]:
                 raise Fehler("firma_zurueck")
-            if db.execute("SELECT 1 FROM firma_aenderungen WHERE firma_id = ? AND id > ? AND zurueck_am = ''", (a["firma_id"], a["id"])).fetchone():
+            if db.execute("SELECT 1 FROM firma_aenderungen WHERE firma_id = ? AND id > ? AND zurueck_am = ''"
+                          " AND NOT (? = 'zusammengelegt' AND wer = 'dienst')", (a["firma_id"], a["id"], a["art"])).fetchone() or self._firma_aufgegangen(a["firma_id"]):
                 raise Fehler("firma_reihenfolge")
             fid, vorher, nachher = a["firma_id"], json.loads(a["vorher"]), json.loads(a["nachher"])
             if a["art"] == "angelegt":
@@ -6306,10 +6392,15 @@ class Speicher:
                     db.execute("INSERT INTO firma_personen (firma_id, person_id, rolle) VALUES (?, ?, ?)", (fid, vorher["person"], vorher["rolle"]))
                 elif a["art"] == "rolle":
                     db.execute("UPDATE firma_personen SET rolle = ? WHERE firma_id = ? AND person_id = ?", (vorher["rolle"], fid, vorher["person"]))
+                elif a["art"] == "zusammengelegt":
+                    self._firma_zusammenlegen_zurueck(fid, a["id"], vorher, nachher)
                 db.execute("UPDATE firmen SET geaendert = ? WHERE id = ?", (_jetzt(), fid))
             db.execute("UPDATE firma_aenderungen SET zurueck_am = ? WHERE id = ?", (_jetzt(), a["id"]))
         gibt = db.execute("SELECT 1 FROM firmen WHERE id = ?", (fid,)).fetchone()
         return {"firma": self.firma(fid) if gibt else None, "aenderung": a["id"]}
+
+    def _firma_aufgegangen(self, firma: int) -> bool:
+        return self._firma_aufgehen and bool(self.db.execute("SELECT 1 FROM firmen WHERE id = ? AND aufgegangen_in IS NOT NULL", (firma,)).fetchone())
 
     def _firma_aktuell(self, person_id: int) -> int:
         """Die Person, in der `person_id` heute steht (nach Zusammenführungen)."""
@@ -6338,8 +6429,8 @@ class Speicher:
                 "personen": sorted(personen.values(), key=lambda p: (p["name"].casefold(), p["id"]))}
 
     def firmen(self, fuer_claude: bool = False) -> list[dict]:
-        """Alle Firmen nach Namen (ohne Groß und Klein)."""
-        return sorted((self.firma(z[0], fuer_claude) for z in self.db.execute("SELECT id FROM firmen")), key=lambda f: (f["name"].casefold(), f["id"]))
+        """Alle Firmen nach Namen (ohne Groß und Klein), ohne die, die in einer anderen aufgegangen sind (#741)."""
+        return sorted((self.firma(z[0], fuer_claude) for z in self.db.execute("SELECT id FROM firmen").fetchall() if not self._firma_aufgegangen(z[0])), key=lambda f: (f["name"].casefold(), f["id"]))
 
     def person_firmen(self, person_id: int, fuer_claude: bool = False) -> list[dict]:
         """Die Firmen einer Person mit ihrer Rolle: [{id, name, bezug, rolle}], nach Namen. Für Claude leer, wenn er die Person nicht sehen darf."""
@@ -6508,14 +6599,17 @@ class Speicher:
         return {"fragen": fragen, "zugeordnet": zugeordnet}
 
     def _firma_neue_zuordnen(self) -> int:
-        """Ordnet Personen, die nach der Firma entstanden sind, über die Firmenadresse zu; wer einmal gelöst oder zugeordnet war, nicht wieder."""
+        """Ordnet Personen, die nach der Firma entstanden sind, über die Firmenadresse zu; wer einmal gelöst oder zugeordnet war, nicht wieder.
+        Sind Firmen zusammengelegt (#741), zählt die jüngste von ihnen und was an jeder geschah."""
         anzahl = 0
-        for domain, firma, erstellt in self.db.execute("SELECT a.domain, f.id, f.erstellt FROM firma_adressen a JOIN firmen f ON f.id = a.firma_id").fetchall():
+        for domain, firma in self.db.execute("SELECT domain, firma_id FROM firma_adressen").fetchall():
+            familie = json.dumps(self._firma_familie(firma))
+            erstellt = self.db.execute("SELECT MAX(erstellt) FROM firmen WHERE id IN (SELECT value FROM json_each(?))", (familie,)).fetchone()[0]
             for person in self._firma_domain_personen(domain):
                 if self.db.execute(
                         "SELECT 1 FROM personen p WHERE p.id = ? AND (p.erstellt < ? OR EXISTS (SELECT 1 FROM firma_personen WHERE firma_id = ? AND person_id = p.id)"
-                        " OR EXISTS (SELECT 1 FROM firma_aenderungen WHERE firma_id = ? AND art IN ('zugeordnet', 'geloest')"
-                        " AND ? IN (json_extract(vorher, '$.person'), json_extract(nachher, '$.person'))))", (person, erstellt, firma, firma, person)).fetchone():
+                        " OR EXISTS (SELECT 1 FROM firma_aenderungen WHERE firma_id IN (SELECT value FROM json_each(?)) AND art IN ('zugeordnet', 'geloest')"
+                        " AND ? IN (json_extract(vorher, '$.person'), json_extract(nachher, '$.person'))))", (person, erstellt, firma, familie, person)).fetchone():
                     continue
                 self.db.execute("INSERT INTO firma_personen (firma_id, person_id, rolle) VALUES (?, ?, '')", (firma, person))
                 self._firma_vermerk(firma, "zugeordnet", None, {"person": person, "rolle": ""}, "dienst")
@@ -6658,6 +6752,8 @@ class Speicher:
         liste = []
         for z in self.db.execute("SELECT q.* FROM firma_fragen q JOIN firmen f ON f.id = q.firma_id WHERE q.stand = 'angelegt' AND f.wer = 'claude'"
                                  " AND q.entschieden_am >= ? ORDER BY q.entschieden_am DESC, q.id DESC", (grenze,)).fetchall():
+            if self._firma_aufgegangen(z["firma_id"]):  # steckt jetzt in einer anderen (#741)
+                continue
             belege = [b[0] for b in self.db.execute("SELECT nachricht_id FROM firma_frage_belege WHERE frage_id = ? ORDER BY nachricht_id", (z["id"],))]
             liste.append({"id": z["id"], "firma": self.firma(z["firma_id"], fuer_claude), "am": z["entschieden_am"], "text": z["text"], "belege": belege,
                           "belege_verweise": self._vorschlag_verweise(belege)})
@@ -6671,6 +6767,8 @@ class Speicher:
             z = self._eins("SELECT * FROM firma_fragen WHERE id = ?", self._nummer(frage))
             if z["stand"] != "angelegt":
                 raise Fehler("firma_frage_entschieden")
+            if self._firma_aufgegangen(z["firma_id"]) or len(self._firma_familie(z["firma_id"])) > 1:
+                raise Fehler("firma_reihenfolge")  # zusammengelegt (#741): erst das zurücknehmen
             db.execute("DELETE FROM firmen WHERE id = ?", (z["firma_id"],))
             db.execute("UPDATE firma_aenderungen SET zurueck_am = ? WHERE firma_id = ? AND zurueck_am = ''", (_jetzt(), z["firma_id"]))
             db.execute("UPDATE firma_fragen SET stand = 'nein' WHERE id = ?", (z["id"],))

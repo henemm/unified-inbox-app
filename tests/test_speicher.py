@@ -671,7 +671,7 @@ def test_jede_lesende_methode_kennt_die_ausnahmen_fuer_claude():
                   "geraeteprotokoll_ablegen", "geraeteprotokoll_aufraeumen", "hinweis_geben", "hinweis_zuruecknehmen", "hinweis_vormerken", "hinweis_lauf",
                   "hinweis_vorschlagen", "firma_hinweis_vorschlagen", "firma_hinweis_geben", "unterhaltung_hinweis_vorschlagen", "unterhaltung_hinweis_geben", "vorgang_hinweis_vorschlagen", "vorgang_hinweis_geben", "hinweis_uebernehmen", "hinweis_verwerfen", "hinweis_rueckgaengig", "beurteilung_versuch",
                   "texte_ersetzen", "firma_anlegen", "firma_umbenennen", "firma_bezug_aendern", "firma_adressen_setzen", "firma_person_zuordnen",
-                  "firma_person_loesen", "firma_rolle_setzen", "firma_zuruecknehmen", "firma_fragen_suchen", "firma_frage_beurteilen", "firma_frage_entscheiden", "firma_frage_zuruecknehmen", "firma_beurteilung_versuch", "firma_lauf_setzen"}
+                  "firma_person_loesen", "firma_rolle_setzen", "firma_zuruecknehmen", "firmen_zusammenlegen", "firma_fragen_suchen", "firma_frage_beurteilen", "firma_frage_entscheiden", "firma_frage_zuruecknehmen", "firma_beurteilung_versuch", "firma_lauf_setzen"}
     # Verraten nichts über Konten, Personen oder Nachrichten; `konto_marke` ist nur für den Abrufer da, die Passkeys und
     # Sitzungen nur für die Anmeldung (inbox/anmeldung.py), `codes_offen` nur für die Gesamtgrenze der Fehlversuche (#109).
     # `stil_messen` liefert nur Zahlen (Treffer, Versuche, Quote); `antworten_lesen` nur den Schalter des Setups (#182);
