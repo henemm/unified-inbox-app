@@ -521,8 +521,8 @@ async def test_leiste_mit_spaeter(dienst, monat, browser, groesse):  # AC-8
                                         t("web.handgriff.doch_persoenlich")]
         await oeffnen(s, u["id"])
         await knopf(s, "web.handgriff.erledigt").wait_for()
-        assert await knopf_texte(s) == [t("web.handgriff.erledigt"), t("web.handgriff.spaeter"), t("web.handgriff.wichtig"),
-                                        t("web.handgriff.nicht_persoenlich")]
+        assert await knopf_texte(s) == [t("web.handgriff.erledigt"), t("web.handgriff.spaeter"), t("web.handgriff.nicht_persoenlich"),
+                                        t("web.handgriff.wichtig")]
         await knopf(s, "web.handgriff.spaeter").click()
         b = blatt(s, u)
         await b.wait_for()

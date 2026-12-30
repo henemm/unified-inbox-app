@@ -8535,6 +8535,7 @@ class Speicher:
         mit `entwuerfe`: die Mails mit einem offenen Entwurf, älteste zuerst (#120); für Claude fehlt das Feld."""
         u = self._unterhaltung_aus(self._unterhaltung_zeile(unterhaltung_id, fuer_claude), fuer_claude)
         if not fuer_claude:
+            u["entfernbar"] = self._entfernbar(u)
             u["entwuerfe"] = [z[0] for z in self.db.execute(
                 "SELECT nachricht_id FROM entwuerfe WHERE unterhaltung_id = ? AND zustand = 'offen' GROUP BY nachricht_id"
                 " ORDER BY nachricht_id", (u["id"],))]
@@ -8949,6 +8950,18 @@ class Speicher:
             return None
         return db.execute("INSERT INTO absender_regeln (kennung_id, ziel, zeit, handgriff_id) VALUES (?, 'rundschreiben', ?, ?)",
                           (gegenueber[0], _jetzt(), handgriff)).lastrowid
+
+    def _entfernbar(self, u: dict) -> str | None:
+        """Wo steht „Aus Inbox entfernen“ (#736)? `offen` neben „Erledigt“, wenn nichts die Unterhaltung schützt, `mehr` hinter ⋯
+        (bestätigter Kontakt, angeschrieben, festgelegt, mehrere fremde Beteiligte), None in Gruppen."""
+        if u["art"] == "gruppe":
+            return None
+        fremde = [z[0] for z in self.db.execute(
+            "SELECT kn.id FROM beteiligte b JOIN kennungen kn ON kn.id = b.kennung_id WHERE b.unterhaltung_id = ? AND kn.eigen = 0",
+            (u["id"],))]
+        offen = (u["art"] == "direkt" and len(fremde) <= 1 and self._filterbar(self._verlauf_ids(u["id"]))
+                 and not any(self._angeschrieben(k, False) for k in fremde))
+        return "offen" if offen else "mehr"
 
     def _regel_doch(self, art: str, absender: int | None, nummer: int | None) -> None:
         """„Doch persönlich“ hebt die geltende Regel des Absenders auf (aufgehoben_durch); nur innerhalb einer Änderung."""

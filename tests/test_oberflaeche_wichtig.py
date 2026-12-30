@@ -94,16 +94,16 @@ async def test_leiste_mit_wichtig_und_nicht_mehr_wichtig(dienst, monat, browser,
                                         t("web.handgriff.doch_persoenlich")]
         await oeffnen(s, u["id"])
         await knopf(s, "web.handgriff.erledigt").wait_for()
-        assert await knopf_texte(s) == [t("web.handgriff.erledigt"), t("web.handgriff.spaeter"), t("web.handgriff.wichtig"),
-                                        t("web.handgriff.nicht_persoenlich")]
+        assert await knopf_texte(s) == [t("web.handgriff.erledigt"), t("web.handgriff.spaeter"), t("web.handgriff.nicht_persoenlich"),
+                                        t("web.handgriff.wichtig")]
         await knopf(s, "web.handgriff.wichtig").click()
         await s.locator(HINWEIS).get_by_text(hinweis_wichtig(u)).wait_for()
         assert await rueckgaengig(s).is_visible()
         assert arten(anfragen) == ["wichtig"] and anfragen[0][0] == f"/api/unterhaltungen/{u['id']}/handgriff"
         assert speicher.unterhaltung(u["id"])["wichtig"] is True
         await knopf(s, "web.handgriff.nicht_mehr_wichtig").wait_for()  # die Person ist jetzt wichtig
-        assert await knopf_texte(s) == [t("web.handgriff.erledigt"), t("web.handgriff.spaeter"), t("web.handgriff.nicht_mehr_wichtig"),
-                                        t("web.handgriff.nicht_persoenlich")]
+        assert await knopf_texte(s) == [t("web.handgriff.erledigt"), t("web.handgriff.spaeter"), t("web.handgriff.nicht_persoenlich"),
+                                        t("web.handgriff.nicht_mehr_wichtig")]
         await rueckgaengig(s).click()
         await knopf(s, "web.handgriff.wichtig").wait_for()
         assert speicher.unterhaltung(u["id"])["wichtig"] is False and geltend(speicher) == []

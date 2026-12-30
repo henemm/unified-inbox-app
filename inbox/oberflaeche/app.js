@@ -643,7 +643,12 @@ function handgriffLeiste(stelle, unt, auffrischen, weitere = []) {
   const vorschlag = unt.bewertung?.spaeter_bis && new Date(unt.bewertung.spaeter_bis + 'T08:00:00') > new Date() ? unt.bewertung.spaeter_bis : null;
   const bis = vorschlag;  // nur solange der Vorschlag in der Zukunft liegt, sonst das gewohnte Blatt  // Vorschlag aus der Bewertung (#294): ein Tipp legt auf diesen Tag, 8 Uhr
   const absender = einGegenueber(unt) ? [unt.wichtig ? 'nicht_mehr_wichtig' : 'wichtig', unt.persoenlich ? 'nicht_persoenlich' : 'doch_persoenlich'] : [];
-  const knoepfe = ['erledigt', 'spaeter', ...absender].map((art) => {
+  // „Aus Inbox entfernen“ steht offen, wo nichts schützt, und ist auch ohne fremdes Gegenüber da (#736).
+  const entfernen = unt.art !== 'gruppe' && unt.persoenlich;
+  const offen = entfernen && unt.entfernbar === 'offen' ? ['nicht_persoenlich'] : [];
+  const arten = ['erledigt', 'spaeter', ...offen, ...absender.filter((a) => !offen.includes(a)),
+    ...(entfernen && !offen.length && !absender.length ? ['nicht_persoenlich'] : [])];
+  const knoepfe = arten.map((art) => {
     const k = el('button', { type: 'button', class: 'knapp', 'data-art': art, ...(art === 'erledigt' ? { 'data-ohne-netz': '' } : {}),
       text: art === 'spaeter' && bis ? fmt(t('web.handgriff.spaeter_bis'), { tag: tagText(bis) }) : t('web.handgriff.' + art) });
     k.addEventListener('click', () => stelle.handgriff(art));
@@ -681,8 +686,9 @@ function handgriffLeiste(stelle, unt, auffrischen, weitere = []) {
   };
   // Erledigt und Später liegen offen, die seltenen Handgriffe (Wichtig, Persönlich, Ich warte auf Antwort, Stimmt nicht) hinter ⋯
   // (#527, #715); ohne einen davon entfällt ⋯. `weitere` darf leere Stellen enthalten (Ich warte auf Antwort gibt es nicht immer).
-  const selten = [...knoepfe.slice(2), ...weitere.filter((x) => x.matches('button') || x.querySelector('button'))];
-  return stelle.replaceChildren(...(unt.spaeter?.wieder_da ? [markeWiederDa()] : []), ...knoepfe.slice(0, 2),
+  const vorn = 2 + offen.length;
+  const selten = [...knoepfe.slice(vorn), ...weitere.filter((x) => x.matches('button') || x.querySelector('button'))];
+  return stelle.replaceChildren(...(unt.spaeter?.wieder_da ? [markeWiederDa()] : []), ...knoepfe.slice(0, vorn),
     ...(selten.length ? [mehrMenue(t('web.unterhaltung.mehr'), selten)] : []), fehler);
 }
 
