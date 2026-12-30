@@ -502,7 +502,7 @@ button.knapp, button.beleg {
 .marke-braucht { display: inline-flex; align-items: center; gap: 4px; font-size: 14px; font-weight: 600; }
 .verlauf-titel { margin: 18px 2px 0; font-size: 14px; font-weight: 600; color: var(--mu); }
 .handgriffe details.mehr > summary { width: 44px; margin: 4px 8px 0 0; }
-.handgriffe details.mehr > div { right: auto; left: 0; }
+.handgriffe details.mehr > div { right: 0; left: auto; }  /* am ⋯ rechtsbündig: so passt auch „Stimmt nicht · …“ aufs Handy (#715) */
 details.mehr a { display: flex; align-items: center; min-height: 44px; padding: 6px 12px; color: var(--ink); text-decoration: none; }
 details.mehr .offen-knopf button.knapp { margin: 0; color: var(--ink); background: transparent; border: 0; }
 

@@ -800,6 +800,7 @@ TEXTE = {
     "web.unterhaltung.original_mail": "Open in the Mail app",
     "web.unterhaltung.original": "Open in the original app",
     "web.bewertung.titel": "Status today",
+    "web.bewertung.stimmt_nicht": "Not right · Claude’s status today is dropped",
     "web.bewertung.stand": "Status",
     "web.unterhaltung.titel_eine": "Conversation · {n} message",
     "web.unterhaltung.titel_viele": "Conversation · {n} messages",
