@@ -164,3 +164,59 @@ def test_ueber_den_konnektor_und_im_auftrag(firma):
     assert [v["art"] for v in verlauf(s, f)[0]["vorschlag"]] == ["person_name"]
     assert "person_name" in konnektor.WERKZEUGE["firma_aendern_vorschlagen"].schema["properties"]["art"]["enum"]
     assert "person_name" in eingang.ANWEISUNG_FIRMA_HINWEIS
+
+
+def test_claude_liest_an_der_probe_nicht_ab_dass_es_jemanden_nicht_fuer_claude_gibt(firma):
+    """Gegenprüfung: Heißt eine verborgene Person genau so, verbarg die Frage „Dieselbe Person?“ aus der Probe die umbenannte."""
+    s, konto, f, p = firma
+    mail(s, konto, "mira@privat.example", "Hallo", name="Mira Beispiel")
+    s.person_aendern(person_von(s, "mira@privat.example")["id"], {"nicht_fuer_claude": True})
+    h = s.firma_hinweis_geben(f, FRAGE)["id"]
+    s.firma_hinweis_vorschlagen(h, "person_name", person=p["Mira"], name="Mira Beispiel")
+    s.firma_hinweis_vorschlagen(h, "rolle", person=p["Mira"], rolle="Leitung")
+    fertig(s, h)
+    s.hinweis_uebernehmen(h)
+    assert {"id": p["Mira"], "name": "Mira Beispiel", "rolle": "Leitung"} in s.firma(f)["personen"]
+
+
+@pytest.mark.parametrize("neu", (("Mira Berg", MIRA), (TOM, MIRA)))  # Tom bekommt Miras alten Namen; beide tauschen
+def test_rueckgaengig_laesst_keine_frage_zurueck_wenn_namen_wandern(firma, neu):
+    s, _, f, p = firma
+    h = s.firma_hinweis_geben(f, FRAGE)["id"]
+    for wer, name in zip(("Mira", "Tom"), neu):
+        s.firma_hinweis_vorschlagen(h, "person_name", person=p[wer], name=name)
+    fertig(s, h)
+    vorher = namen(s), offene_paare(s)
+    s.hinweis_uebernehmen(h)
+    s.hinweis_rueckgaengig(h)
+    assert (namen(s), offene_paare(s)) == vorher
+
+
+def test_spaeter_eingetroffene_namensgleiche_werden_nach_rueckgaengig_nicht_mehr_gefragt(vorschlag, welt):
+    s, _, _, h = vorschlag
+    vorher = offene_paare(s)
+    s.hinweis_uebernehmen(h)
+    mail(s, welt[1]["mail"], "mira@privat.example", "Hallo", name="Mira Beispiel")
+    assert offene_paare(s) != vorher
+    s.hinweis_rueckgaengig(h)
+    assert offene_paare(s) == vorher
+
+
+def test_rueckgaengig_erst_nach_dem_trennen_wenn_jemand_gleichen_namens_aufging(vorschlag, welt):
+    s, _, p, h = vorschlag
+    mail(s, welt[1]["mail"], "mira@privat.example", "Hallo", name="Mira Beispiel")
+    s.hinweis_uebernehmen(h)
+    s.personen_zusammenfuehren(p["Mira"], person_von(s, "mira@privat.example")["id"])
+    with fehler("hinweis_geaendert"):
+        s.hinweis_rueckgaengig(h)
+    s.zusammenfuehrung_zuruecknehmen(s.db.execute("SELECT MAX(id) FROM zusammenfuehrungen").fetchone()[0])
+    s.hinweis_rueckgaengig(h)
+    assert s.person(p["Mira"])["name"] == MIRA
+
+
+@pytest.mark.parametrize("name", ("Mira → Tom", "Mira\nBeispiel", "Mira\u202eBeispiel", "Mira\u200bBeispiel"))
+def test_namen_die_die_karte_verfaelschen_lehnt_der_dienst_ab(firma, name):
+    s, _, f, p = firma
+    h = s.firma_hinweis_geben(f, FRAGE)["id"]
+    with fehler("name"):
+        s.firma_hinweis_vorschlagen(h, "person_name", person=p["Mira"], name=name)

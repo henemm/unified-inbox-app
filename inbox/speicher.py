@@ -2828,6 +2828,8 @@ class Speicher:
                     neu["name"], neu["alt"] = regeln.text_lesen(angaben["name"], 120, "name", pflicht=True), p["name"]
                     if neu["name"] == p["name"]:
                         raise Fehler("eingabe")
+                    if not neu["name"].isprintable() or "→" in neu["name"]:  # die Karte zeigt „alt → neu“, nichts Unsichtbares
+                        raise Fehler("name")
                     neu["text"] = f"{p['name']} → {neu['name']}"
                 elif art != "loesen":
                     neu["rolle"] = regeln.text_lesen(angaben.get("rolle", ""), 120, "eingabe")
@@ -2839,6 +2841,7 @@ class Speicher:
             liste = [*alt[:gleich[0]], neu, *alt[gleich[0] + 1:]] if gleich else [*alt, neu]  # ersetzt an seinem Platz, die Reihenfolge bleibt
             if any(v["art"] == "zusammenlegen" for v in liste):  # Adressen zuerst: Nach ihnen hielte neue Post „Rückgängig“ auf (#741)
                 liste.sort(key=lambda v: v["art"] != "adresse")
+            self._firma_hinweis_sichtbar(liste)
             db.execute("SAVEPOINT probe")
             try:
                 for v in liste:
@@ -2857,8 +2860,16 @@ class Speicher:
         f = self.firma(z["id"])
         return {"firma": f["id"], "erstellt": z["erstellt"], "text": " · ".join([f["name"], *f["adressen"]])}
 
+    def _firma_hinweis_sichtbar(self, vorschlag: list[dict]) -> None:
+        """Alle Personen eines Vorschlags darf Claude sehen. Geprüft vor der ersten Handlung: Ein neuer Name kann eine Frage „Dieselbe
+        Person?“ mit jemandem „nicht für Claude“ auslösen und die Person verbergen; daran darf Claude nichts ablesen (#747)."""
+        for v in vorschlag:
+            if "person" in v:
+                self._person_zeile(v["person"], True)
+
     def _firma_hinweis_anwenden(self, firma: int, v: dict) -> dict:
-        """Führt eine Handlung eines Vorschlags an der Firma aus, über dieselben Methoden wie die Firmenseite (#680)."""
+        """Führt eine Handlung eines Vorschlags an der Firma aus, über dieselben Methoden wie die Firmenseite (#680). Ob Claude die
+        Personen sehen darf, prüft vorher `_firma_hinweis_sichtbar`."""
         if v["art"] == "name":
             return self.firma_umbenennen(firma, v["name"], wer="ich")
         if v["art"] == "bezug":
@@ -2872,7 +2883,7 @@ class Speicher:
             if self._firma_andere(v["firma"]) != {k: v[k] for k in ("firma", "erstellt", "text")}:
                 raise Fehler("hinweis_geaendert")  # nicht mehr die, die auf der Karte steht: weg, aufgegangen, geändert oder Nummer neu vergeben
             return self.firmen_zusammenlegen(firma, v["firma"], wer="ich")
-        p = self._person_zeile(v["person"], True)
+        p = self._person_zeile(v["person"])
         person = p["id"]
         if v["art"] == "person_name":  # nur Ansprechpartner dieser Firma, über dieselbe Methode wie an der Person (#747)
             self._firma_mitglied(firma, person)
@@ -3268,15 +3279,15 @@ class Speicher:
         if any(self.db.execute("SELECT 1 FROM personen WHERE id = ? AND nicht_fuer_claude = 1", (v["person"],)).fetchone()
                for v in vorschlag if "person" in v):
             raise Fehler("hinweis_nicht_fuer_claude")  # wie an der Person (#702): danach gilt der Vorschlag nicht mehr; verwerfen geht
-        seit, seit_verlauf, seit_paar = (self.db.execute(f"SELECT COALESCE(MAX(id), 0) FROM {t}").fetchone()[0]
-                                         for t in ("firma_aenderungen", "verlauf", "vorschlaege"))
+        self._firma_hinweis_sichtbar(vorschlag)
+        seit, seit_verlauf, *seit_namen = (self.db.execute(f"SELECT COALESCE(MAX(id), 0) FROM {t}").fetchone()[0]
+                                           for t in ("firma_aenderungen", "verlauf", "vorschlaege", "zusammenfuehrungen"))
         for v in vorschlag:
             self._firma_hinweis_anwenden(z["firma_id"], v)
         namen = [[g["gegenstand_id"], *(json.loads(g["angaben"])[k] for k in ("alt", "neu"))] for g in self.db.execute(
             "SELECT gegenstand_id, angaben FROM verlauf WHERE id > ? AND gegenstand = 'person' AND art = 'umbenannt'", (seit_verlauf,))]
-        fragen = [a[0] for a in self.db.execute("SELECT id FROM vorschlaege WHERE id > ?", (seit_paar,))] if namen else []
         neu = {"einordnungen": {}, "akten": {}, "geaendert": json.loads(z["geaendert"]), "firma": [
-            a[0] for a in self.db.execute("SELECT id FROM firma_aenderungen WHERE id > ? ORDER BY id DESC", (seit,))], "namen": namen, "fragen": fragen}
+            a[0] for a in self.db.execute("SELECT id FROM firma_aenderungen WHERE id > ? ORDER BY id DESC", (seit,))], "namen": namen, "seit_namen": seit_namen}
         self.db.execute("UPDATE person_hinweise SET entscheidung = 'uebernommen', uebernommen = ? WHERE id = ?", (json.dumps(neu), z["id"]))
 
     def hinweis_verwerfen(self, hinweis_id, wer: str = "ich") -> dict:
@@ -3326,7 +3337,8 @@ class Speicher:
                 self._zuruecknehmen(nummer, wer)
             for nummer in u.get("firma", []):
                 self.firma_zuruecknehmen(nummer, wer)
-            self._namen_zurueck(u.get("namen", []), u.get("fragen", []), wer)
+            if u.get("namen"):
+                self._namen_zurueck(u["namen"], *u["seit_namen"], wer)
             if "vorgang" in u:
                 self._vorgang_hinweis_zurueck(*u["vorgang"], wer)
         except Fehler as fehler:
@@ -3337,15 +3349,24 @@ class Speicher:
             self.db.executemany("UPDATE vorschlaege SET stand = :stand, entschieden_am = :entschieden_am, urteil = :urteil,"
                                 " urteil_text = :urteil_text WHERE id = :id", zeilen)
 
-    def _namen_zurueck(self, namen: list, fragen: list, wer: str) -> None:
-        """Übernommene Namen von Ansprechpartnern zurück (#747), samt der Fragen „Dieselbe Person?“, die nur durch sie entstanden. Heißt
-        jemand inzwischen anders oder ist aufgegangen, geht das nicht mehr."""
+    def _namen_zurueck(self, namen: list, seit_frage: int, seit_zusammen: int, wer: str) -> None:
+        """Übernommene Namen von Ansprechpartnern zurück (#747), samt der seither offenen Fragen „Dieselbe Person?“, für die es nur wegen
+        des neuen Namens einen Grund gab. Heißt jemand inzwischen anders, ist aufgegangen oder ging jemand gleichen Namens in ihm auf,
+        geht das nicht mehr. Erst alle Namen, dann die Fragen: Dazwischen können zwei kurz gleich heißen."""
+        db = self.db
         for person, alt, neu in namen:
-            if self._person_zeile(person)["name"] != neu:
+            if self._person_zeile(person)["name"] != neu or db.execute(
+                    "SELECT 1 FROM zusammenfuehrungen z JOIN personen q ON q.id = z.quelle_id WHERE z.id > ? AND z.ziel_id = ?"
+                    " AND z.zurueckgenommen_am = '' AND q.namensschluessel = ?", (seit_zusammen, person, regeln.namensschluessel(neu))).fetchone():
                 raise Fehler("hinweis_geaendert")
-            self.db.executemany("DELETE FROM vorschlaege WHERE id = ? AND stand = 'offen' AND grund = 'gleicher_name' AND ? IN (person_a, person_b)",
-                                [(f, person) for f in fragen])
-            self.person_aendern(person, {"name": alt}, wer)
+        for person, alt, neu in namen:
+            db.execute("UPDATE personen SET name = ?, namensschluessel = ?, geaendert = ? WHERE id = ?", (alt, regeln.namensschluessel(alt), _jetzt(), person))
+            self._vermerken(wer, "person", person, "umbenannt", alt=neu, neu=alt)
+        for person, _, _ in namen:
+            db.execute("DELETE FROM vorschlaege WHERE id > ? AND stand = 'offen' AND grund = 'gleicher_name' AND ? IN (person_a, person_b) AND"
+                       " (SELECT namensschluessel FROM personen WHERE id = person_a) != (SELECT namensschluessel FROM personen WHERE id = person_b)",
+                       (seit_frage, person))
+            self._vorschlaege_suchen(person)
 
     @staticmethod
     def _paar_stand(db, person: int, andere: int) -> list:
