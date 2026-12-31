@@ -323,6 +323,8 @@ INBOX_DATEN=/tmp/beispiel.sqlite INBOX_SCHLUESSEL=<mindestens 32 Zeichen> .venv/
 
 Neue Bibliothek: in `requirements.in` eintragen, in frischer Umgebung installieren, `pip freeze` aufteilen: Dienst und seine Abhängigkeiten nach `requirements-betrieb.txt`, Testwerkzeuge nach `requirements.txt` (bindet die Betriebsliste ein). GitHub prüft jeden Pull Request und `main` mit Python 3.12 (`.github/workflows/tests.yml`).
 
+**Wackeltests:** Ein Test, der ohne Bezug zur Änderung ausfällt, bekommt ein Ticket mit dem Etikett `wackeltest` und dem Testnamen in Titel oder Text. Bei jedem weiteren Ausfall kommen Lauf, Browser und Fehlerspur von selbst als Kommentar dorthin, auch wenn der Lauf danach neu gestartet wird; ein geschlossenes Ticket öffnet sich wieder (`.github/workflows/wackeltests.yml`). Ein nicht nachstellbarer Wackeltest darf deshalb geschlossen werden. Tests werden nie automatisch wiederholt.
+
 ### Befunde der unabhängigen Prüfung und ihr Verbleib
 
 Eine zweite Sitzung hat das Paket gegen die Spec geprüft, mit eigenen Proben und mit einer Gegenprobe der Tests (Eigenschaft entfernen, Testreihe muss es merken). Behoben und mit Tests belegt:
