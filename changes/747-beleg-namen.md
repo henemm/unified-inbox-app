@@ -1,0 +1,1 @@
+- Beleg zu #747, Teil 3: Claude-Vorschläge für saubere Namen mit echtem Lauf auf erfundenen Daten nachgewiesen (Bilder unter `docs/artifacts/747/`).
