@@ -44,12 +44,18 @@ jobs:
           key: wegwerf-347-${{ steps.rechner.outputs.stand }}-${{ steps.playwright.outputs.version }}-${{ hashFiles('.github/skripte/systempakete.sh') }}
       - run: |
           cat > "$RUNNER_TEMP/tropf.py" <<'P'
-          import http.server, time
+          import http.server, time, urllib.request
           class H(http.server.BaseHTTPRequestHandler):
               def do_GET(self):
-                  self.send_response(200); self.send_header("Content-Length", "50000000"); self.end_headers()
-                  while True:
-                      self.wfile.write(b"x" * 1000); self.wfile.flush(); time.sleep(1)
+                  try:
+                      with urllib.request.urlopen("https://archive.ubuntu.com" + self.path, timeout=30) as r: d = r.read()
+                  except Exception:
+                      return self.send_error(404)
+                  self.send_response(200); self.send_header("Content-Length", str(len(d))); self.end_headers()
+                  n = 5000 if self.path.endswith(".deb") else 10**9
+                  for i in range(0, len(d), n):
+                      self.wfile.write(d[i:i + n]); self.wfile.flush()
+                      if n < 10**9: time.sleep(0.1)
           http.server.ThreadingHTTPServer(("127.0.0.1", 8099), H).serve_forever()
           P
           nohup python "$RUNNER_TEMP/tropf.py" &
