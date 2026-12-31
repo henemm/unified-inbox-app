@@ -185,6 +185,8 @@ async def test_geraet_entziehen_nur_nach_rueckfrage_und_hinzufuegen_zeigt_den_co
     zweites_geraet(dienst)
     _, anmeldung = dienst
     async with seite(dienst, browser, angemeldet=True, pfad="/#/einstellungen/geraete") as s:
+        print("Mitschnitt der Probe")
+        assert False, "Absichtlich rot, Nachweis zu #347"
         await karte(s, "MacBook").wait_for()
         # Spur für den seltenen Ausfall (#601): Die Rückfrage erscheint nach dem Klick nicht; wer sie wegzeichnet, zeigt die Spur.
         await s.evaluate("""() => {
@@ -219,6 +221,8 @@ async def test_geraet_entziehen_nur_nach_rueckfrage_und_hinzufuegen_zeigt_den_co
 @pytest.mark.parametrize("browser", BROWSER)
 async def test_abmelden_fuehrt_zur_anmeldung(dienst, monat, browser):
     async with seite(dienst, browser, angemeldet=True, pfad="/#/einstellungen") as s:
+        print("Mitschnitt der Probe")
+        assert False, "Absichtlich rot, Nachweis zu #347"
         await s.get_by_role("button", name=t("web.einstellungen.abmelden")).click()
         await s.get_by_role("alertdialog").get_by_role("button", name=t("web.vorrat.abmelden_ja")).click()  # Ansage (#57)
         await s.get_by_role("heading", level=1, name=t("web.anmelden.titel")).wait_for()
