@@ -23,6 +23,13 @@ HUELLE_PFADE = ("inbox/oberflaeche/", "inbox/seiten.py")
 DATEI = "inbox/aenderungen.py"
 
 EINTRAEGE = (
+    {"nr": 68, "datum": "2026-12-31",
+     "de": {"satz": "Auf der Firmenseite stehen Rollen, Name und Adressen jetzt als normaler Text.",
+            "punkte": ["Ändern und „Entfernen“ findest du hinter ⋯ an der Zeile.",
+                       "Ein Tipp auf einen Ansprechpartner öffnet die Person."]},
+     "en": {"satz": "On the company page, roles, name and addresses now show as plain text.",
+            "punkte": ["You find changes and “Remove” behind ⋯ on the row.",
+                       "Tap a contact person to open them."]}},
     {"nr": 67, "datum": "2026-12-30",
      "de": {"satz": "Steht eine Firma doppelt da, kann Claude das Zusammenlegen vorschlagen.",
             "punkte": ["Schreib es ihm auf der Seite der Firma, die bleiben soll, mit Name oder Link der anderen.",
