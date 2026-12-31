@@ -2107,20 +2107,18 @@ class Speicher:
             firmen.setdefault(bleibende(person), []).append(name)
         for person, wert in db.execute("SELECT person_id, wert FROM kennungen WHERE art = 'mail' AND person_id IS NOT NULL AND stand IN " + _WIRKSAM):
             adressen.setdefault(person, []).append(wert)
-        neu = [(p["id"], name) for p in personen if (name := regeln.ohne_firmenzusatz(
+        fest = {z[0] for z in db.execute("SELECT gegenstand_id FROM verlauf WHERE gegenstand = 'person' AND wer = 'ich' AND art IN ('umbenannt', 'angelegt')")}
+        neu = [(p["id"], p["name"], name) for p in personen if p["id"] not in fest and (name := regeln.ohne_firmenzusatz(
             p["name"], firmen.get(bleibende(p["id"]), ()), adressen.get(bleibende(p["id"]), ()))) != p["name"]]
         if not neu:
             return {"bereinigt": 0}
         anzahl = 0
         with self._schreiben():
-            for nummer, name in neu:
-                z = db.execute("SELECT name FROM personen WHERE id = ? AND NOT EXISTS (SELECT 1 FROM verlauf WHERE gegenstand = 'person' AND"
-                               " gegenstand_id = personen.id AND wer = 'ich' AND art IN ('umbenannt', 'angelegt'))", (nummer,)).fetchone()
-                if z is None:
-                    continue
-                db.execute("UPDATE personen SET name = ?, namensschluessel = ?, geaendert = ? WHERE id = ?",
-                           (name, regeln.namensschluessel(name), _jetzt(), nummer))
-                self._vermerken("dienst", "person", nummer, "umbenannt", alt=z["name"], neu=name)
+            for nummer, alt, name in neu:
+                if not db.execute("UPDATE personen SET name = ?, namensschluessel = ?, geaendert = ? WHERE id = ? AND name = ?",
+                                  (name, regeln.namensschluessel(name), _jetzt(), nummer, alt)).rowcount:
+                    continue  # inzwischen anders benannt
+                self._vermerken("dienst", "person", nummer, "umbenannt", alt=alt, neu=name)
                 self._vorschlaege_suchen(nummer)
                 anzahl += 1
         return {"bereinigt": anzahl}
@@ -8188,9 +8186,13 @@ class Speicher:
         """Der Titel zum Anzeigen: Bei einem direkten Chat ist er der Name aus der Quelle, auch der ohne Firmenzusatz (#747)."""
         if z["art"] != "direkt" or z["kanal"] == "mail" or not z["titel"]:
             return z["titel"]
-        p = self.db.execute("SELECT p.name FROM beteiligte b JOIN kennungen kn ON kn.id = b.kennung_id AND kn.eigen = 0 JOIN personen p"
+        p = self.db.execute("SELECT p.id, p.name FROM beteiligte b JOIN kennungen kn ON kn.id = b.kennung_id AND kn.eigen = 0 JOIN personen p"
                             " ON p.id = kn.person_id WHERE b.unterhaltung_id = ? AND kn.name = ? AND kn.stand IN " + _WIRKSAM, (unterhaltung_id, z["titel"])).fetchone()
-        return regeln.chat_titel(z["titel"], p and p["name"])
+        if p is None or p["name"] == z["titel"] or not z["titel"].strip("'\"„“").startswith(p["name"]):
+            return z["titel"]
+        firmen = [f["name"] for f in self.person_firmen(p["id"])]
+        adressen = [k[0] for k in self.db.execute("SELECT wert FROM kennungen WHERE art = 'mail' AND person_id = ? AND stand IN " + _WIRKSAM, (p["id"],))]
+        return p["name"] if regeln.ohne_firmenzusatz(z["titel"], firmen, adressen) == p["name"] else z["titel"]
 
     def _unterhaltung_aus(self, z, fuer_claude: bool = False, jetzt: str | None = None) -> dict:
         """Kopf einer Unterhaltung; `wichtig` (#207) nur für den Betreiber, nie für Claude."""

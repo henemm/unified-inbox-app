@@ -1,8 +1,10 @@
 """Personennamen ohne angehängten Firmennamen (#747): die Regel, neue Personen, der Bestand und die Grenzen. Alle Daten sind erfunden."""
+import time
+
 import pytest
 
 from inbox import regeln
-from test_personen import chat, mail, person_von, welt  # noqa: F401 – Fixture
+from test_personen import mail, person_von, welt  # noqa: F401 – Fixture
 
 HOF = ["Lindenhof Bildungswerk e.V."]
 
@@ -19,7 +21,7 @@ HOF = ["Lindenhof Bildungswerk e.V."]
     ("Prof. Dr. Mira Beispiel (notar)", ["Notar Kern und Partner"], ["beispiel@notar.example"], "Prof. Dr. Mira Beispiel"),
     ("Tom Muster, Muster Dachbau GmbH", [], ["tom.muster@dach.example"], "Tom Muster"),
     ("Tom Muster Lindenhof e.V.", HOF, ["t.muster@lindenhof.example"], "Tom Muster"),
-    ("Tom Muster Luma Leben", ["Luma Leben"], [], "Tom Muster"),
+    ("Tom Muster Luma Leben", ["Luma Leben"], ["muster@post.example"], "Tom Muster"),
     ("Anna Müller-Lüdenscheidt | Lindenhof e.V.", [], [], "Anna Müller-Lüdenscheidt"),
 ])
 def test_der_firmenzusatz_faellt_weg(name, firmen, adressen, erwartet):
@@ -48,11 +50,32 @@ def test_der_firmenzusatz_faellt_weg(name, firmen, adressen, erwartet):
     ("Mira Beispiel | Lindenhof e.V.", HOF, ["info@lindenhof.example"]),  # Sammeladresse
     ("Karl Heinz Peter Muster", ["Peter Muster"], ["k.muster@petermuster.example"]),  # die Firma heißt wie er
     ("mira@lindenhof.example", HOF, ["mira@lindenhof.example"]),
+    ("Steffi Muster (geb. Albrecht)", ["Albrecht"], ["s.muster@albrecht.example"]),
+    ("Steffi Muster (née Albrecht)", ["Albrecht Bau"], ["s.muster@albrecht.example"]),
+    ("Lina Kern - van Kirk", [], ["lina@kirk.example"]),
+    ("Lina Kern (Mutter von Tom Weber)", [], ["lina@weber.example"]),
+    ("Anna Maria Muster GmbH", ["Muster GmbH"], ["am@muster.example"]),
+    ("Karl Peter Schmidt Meyer", ["Schmidt & Meyer"], ["kp@firma.example"]),
+    ("Lina Kern | Hans", [], ["lina@hansemann.example"]),
+    ("Meier Schulz, Se Young", [], []),
+    ("Kim Min (Se Ri)", [], []),
+    ("Anna Schmidt - AG Jugend", [], []),
+    ("Li Na Bei Wang", [], ["lina@wang.example"]),
+    ("Autohaus Beispiel - Beispiel GmbH", [], []),
+    ("Stadtwerke Musterstadt | Kundencenter GmbH", [], []),
     ("Oliver von Lindenhof", HOF, ["oliver@lindenhof.example"]),
     ("", HOF, []),
 ])
 def test_im_zweifel_bleibt_der_name(name, firmen, adressen):
     assert regeln.ohne_firmenzusatz(name, firmen, adressen) == name
+
+
+@pytest.mark.parametrize("zeichen", [".", "-", "'", " ", "|", "(", "a", "a.", ", "])
+def test_ein_boeswilliger_name_haelt_nichts_auf(zeichen):
+    beginn = time.perf_counter()
+    for ende in ("1 | Lindenhof e.V.", "1 Lindenhof", ""):
+        regeln.ohne_firmenzusatz("Tom M" + zeichen * 180 + ende, HOF, ["t@lindenhof.example"])
+    assert time.perf_counter() - beginn < 0.5
 
 
 def alt_anlegen(s, konto, wert, name):
@@ -89,8 +112,8 @@ def test_bestand_wird_einmal_bereinigt(welt):
 
 def test_erst_die_spaeter_angelegte_firma_macht_den_zusatz_erkennbar(welt):
     s, konten = welt
-    chat(s, konten["whatsapp"], "+49 176 040690-35", name="Tom Muster Luma Leben")
-    p = person_von(s, "+4917604069035")["id"]
+    mail(s, konten["mail"], "tom.muster@post.example", name="Tom Muster Luma Leben")
+    p = person_von(s, "tom.muster@post.example")["id"]
     assert s.namen_bereinigen() == {"bereinigt": 0}
     f = s.firma_anlegen({"name": "Luma", "personen": [{"person": p}]})["firma"]["id"]
     assert s.namen_bereinigen() == {"bereinigt": 0}
@@ -145,3 +168,13 @@ def test_titel_eines_direkten_chats_ohne_zusatz(welt):
     assert s.suche("Garten")["treffer"][0]["unterhaltung"]["titel"] == "Mira Beispiel"
     assert s._dran_beleg(1)[1]["von"] == "Mira Beispiel"
     assert s.db.execute("SELECT titel FROM unterhaltungen").fetchone()[0].endswith("e.V.")
+
+
+def test_titel_mit_einem_laengeren_namen_bleibt(welt):
+    s, konten = welt
+    mail(s, konten["mail"], "a.mueller@post.example", name="Anna Müller")
+    s.rohnachricht_aufnehmen(konten["whatsapp"], {
+        "kennung": "x1", "unterhaltung": {"kennung": "c1", "titel": "Anna Müller-Lüdenscheidt", "art": "direkt"}, "zeit": "2026-11-04T10:00:00+01:00",
+        "richtung": "eingehend", "von": {"art": "telefon", "wert": "+4917604069035", "name": "Anna Müller-Lüdenscheidt"}, "text": "Hallo"})
+    s.personen_zusammenfuehren(person_von(s, "a.mueller@post.example")["id"], person_von(s, "+4917604069035")["id"])
+    assert "Anna Müller-Lüdenscheidt" in {u["titel"] for u in s.unterhaltungen()["unterhaltungen"]}

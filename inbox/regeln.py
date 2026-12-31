@@ -606,14 +606,26 @@ _ZUSATZ_TRENNER = (  # Art, Muster mit (Name, Zusatz); in dieser Reihenfolge, da
     ("strich", re.compile(r"^([^|]+)\|(.+)$")),
     ("klammer", re.compile(r"^(.+?)\s*[(\[]([^()\[\]]+)[)\]]$")),
     ("bindestrich", re.compile(r"^([^|]+?)\s*[-–—]\s+([^|]+)$")),
-    ("wort", re.compile(r"^([^|]+?)\s+(?:@\s*|(?:bei|via)\s+)([^|]+)$", re.IGNORECASE)),
+    ("wort", re.compile(r"^([^|]+?)\s+(?:@\s*|(?:bei|via)\s+)([^|]+)$")),
     ("komma", re.compile(r"^([^|,]+),\s*([^|,()\[\]]+)$")))
 _FIRMENWORT = {"gmbh", "mbh", "ag", "kg", "kgaa", "ug", "ohg", "gbr", "se", "ltd", "inc", "llc", "plc", "sarl", "bv", "co", "mbb", "partg"}
 _KEIN_PERSONENWORT = {"team", "service", "support", "kundenservice", "kundendienst", "kundenbetreuung", "info", "kontakt", "office", "vertrieb", "sales",
                       "marketing", "buchhaltung", "accounting", "rechnung", "event", "events", "newsletter", "redaktion", "verwaltung",
                       "sekretariat", "zentrale", "empfang", "shop", "hotel", "praxis", "kanzlei", "agentur", "verein", "stiftung", "gruppe",
-                      "personal", "bewerbung", "customer", "company", "und", "and", "der", "die", "das", "the", "für", "for"}
-_NAMENSWORT = re.compile(r"[^\W\d_][^\W\d_'’´.\-]*(?:['’´.\-]+[^\W\d_]*)*")
+                      "personal", "bewerbung", "autohaus", "stadtwerke", "sparkasse", "bank", "verlag", "versicherung", "apotheke", "restaurant",
+                      "museum", "schule", "universität", "bildungswerk", "customer", "company", "und", "and", "der", "die", "das", "the", "für", "for"}
+_NAMENSWORT = re.compile(r"[^\W\d_]+(?:['’´.\-]+[^\W\d_]+)*['’´.\-]*")
+
+
+# Wörter, die in einer Klammer oder hinter einem Strich zu einem Menschen gehören: Geburtsname, Adelsname, Verwandtschaft.
+_FAMILIE = re.compile(r"\b(?:geb|geborene[rn]?|née|nee|ehem|vormals|van|von|vom|zu|de|del|della|di|frau|mann|mutter|vater|mama|papa|sohn|tochter|bruder|"
+                      r"schwester|oma|opa|tante|onkel)\b", re.IGNORECASE)
+_KURZE_RECHTSFORM = {"ag", "se", "ug", "kg", "bv"}
+
+
+def _rechtsform_da(text: str) -> bool:
+    """Nennt der Text eine Rechtsform? Kurze gelten nur groß geschrieben und nicht am Anfang („Se Young“, „AG Jugend“ sind keine)."""
+    return any(t[0].casefold() not in _KURZE_RECHTSFORM or (t[0].isupper() and text[:t.start()].strip()) for t in _RECHTSFORM.finditer(text))
 
 
 def _zusatz_woerter(text: str) -> list[str]:
@@ -626,7 +638,7 @@ def _voller_name(text: str) -> bool:
     """Steht hier der volle Name eines Menschen: mindestens zwei Wörter neben Titeln, nur Buchstaben, keine Abteilung, keine Rechtsform?"""
     woerter = text.replace(",", " ", 1).split()
     kern = [w for w in woerter if w.casefold().strip(".") not in _TITEL]
-    return (2 <= len(kern) and len(woerter) <= 7 and all(_NAMENSWORT.fullmatch(w) for w in woerter) and not _RECHTSFORM.search(text)
+    return (2 <= len(kern) and len(woerter) <= 7 and all(_NAMENSWORT.fullmatch(w) for w in woerter) and not _rechtsform_da(text)
             and not any(teil in _KEIN_PERSONENWORT for w in kern for teil in w.casefold().split("-")))
 
 
@@ -637,13 +649,15 @@ def _im_postfach(wort: str, adressen) -> bool:
 def _zusatz_ist_firma(art: str, zusatz: str, firmen: list[list[str]], adressen) -> bool:
     """Ist `zusatz` eine Firma? Ein einzelnes Wort in Klammern oder hinter einem Bindestrich könnte ein Geburts- oder Doppelname sein
     („Steffi Muster (Albrecht)“): Es zählt nur, wenn Firma und Domain genau so heißen. Hinter einem Komma könnten Vornamen stehen."""
-    woerter, rechtsform = _zusatz_woerter(zusatz), bool(_RECHTSFORM.search(zusatz))
+    woerter, rechtsform = _zusatz_woerter(zusatz), _rechtsform_da(zusatz)
     if not woerter:
         return False
     domains = [d for d in ("".join(_zusatz_woerter(firma_aus_adresse(a))) for a in adressen) if d]
     ganz = "".join(woerter)
     if rechtsform:
         return True
+    if art != "strich" and _FAMILIE.search(zusatz):
+        return False
     if art in ("klammer", "bindestrich", "komma") and len(woerter) == 1:
         return ganz in domains and any(f[0] == ganz for f in firmen) and not _im_postfach(ganz, adressen)
     genau = ganz in domains or woerter in firmen or any(
@@ -653,19 +667,21 @@ def _zusatz_ist_firma(art: str, zusatz: str, firmen: list[list[str]], adressen) 
     if any((set(woerter) <= set(f) and f[0] in woerter) or set(f) <= set(woerter) for f in firmen):
         return True
     teile = {t for a in adressen for t in _zusatz_woerter(firma_aus_adresse(a))}
-    return any(len(w) >= 4 and (w in teile or any(d.startswith(w) or d.endswith(w) for d in domains)) for w in woerter)
+    return any((len(w) >= 4 and w in teile) or (len(w) >= 6 and any(d.startswith(w) or d.endswith(w) for d in domains)) for w in woerter)
 
 
 def _zusatz_ohne_zeichen(name: str, firmen: list[list[str]], adressen) -> str:
     """„Tom Muster Lindenhof e.V.“: ohne Trennzeichen nur, wenn hinten genau die bekannte Firma steht (oder mit Rechtsform ihr Anfang oder
-    die Domain) und deren letztes Wort nicht im Postfach der Person vorkommt, denn dann könnte es ihr Nachname sein."""
+    die Domain) und das Postfach der Person den Nachnamen davor nennt, nicht das letzte Wort der Firma: Sonst könnte die Firma wie sie heißen."""
     worte = name.split()
     for i in range(2, len(worte)):
         vorn, hinten = " ".join(worte[:i]), " ".join(worte[i:])
         z = _zusatz_woerter(hinten)
-        if not z or not _voller_name(vorn) or _im_postfach(z[-1], adressen) or not _zusatz_woerter(worte[i]):
+        nachname = (_zusatz_woerter(worte[i - 1]) or [""])[-1]
+        if (not z or not _voller_name(vorn) or _im_postfach(z[-1], adressen) or not _zusatz_woerter(worte[i])
+                or len(nachname) < 3 or not _im_postfach(nachname, adressen)):
             continue
-        if _RECHTSFORM.search(hinten):
+        if _rechtsform_da(hinten):
             passt = any(f[:len(z)] == z for f in firmen) or "".join(z) in {"".join(_zusatz_woerter(firma_aus_adresse(a))) for a in adressen}
         else:
             passt = len(z) >= 2 and z in firmen
@@ -690,11 +706,6 @@ def ohne_firmenzusatz(name: str, firmen=(), adressen=()) -> str:
             if art == "strich":
                 return name
     return _zusatz_ohne_zeichen(name, bekannt, adressen)
-
-
-def chat_titel(titel: str, name: str | None) -> str:
-    """Der Titel eines direkten Chats ist der Name aus der Quelle: Steht hinter dem Namen der Person nur noch ein Zusatz, gilt der Name."""
-    return name if name and titel.startswith(name) and re.match(r"\s*[^\w\s]|\s", titel[len(name):]) else titel
 
 
 def name_ordnung(name) -> tuple:
