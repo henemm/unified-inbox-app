@@ -1,0 +1,1 @@
+Direktnachrichten auf LinkedIn verschwinden nicht mehr aus der Inbox, wenn Claude sie für Werbung oder eine Meldung hält: Sie stehen ruhig unter „Zur Kenntnis“, ohne „Braucht dich“. „Aus Inbox entfernen“ und gelernte Regeln nehmen sie weiterhin heraus (#749).

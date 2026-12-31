@@ -8660,7 +8660,7 @@ class Speicher:
     def _inbox_bleibt(self, z, ids: list[int], geschuetzt: set[int], fuer_claude: bool, jetzt: str) -> bool:
         """Bleibt eine als automatisch eingestufte Unterhaltung trotzdem in der Inbox (#716)? Die Wahl des Betreibers geht vor:
         „Doch persönlich“ immer, „Nicht persönlich“ und gelernte Regeln nehmen sie heraus, „Wichtig“, ein fälliges „Später“
-        und der Schutz von `_inbox_geschuetzt` halten sie. Eine Betreff- oder Domain-Regel, die nur die neueste Unterhaltung
+        der Schutz von `_inbox_geschuetzt` und eine Direktnachricht auf LinkedIn (#749) halten sie. Eine Betreff- oder Domain-Regel, die nur die neueste Unterhaltung
         eines Verlaufs trifft, nimmt eine geschützte ältere nicht mit."""
         if self._betreiber_persoenlich(z):
             return True
@@ -8673,7 +8673,12 @@ class Speicher:
         if not geschuetzt.isdisjoint(ids):
             return True
         marke = self._spaeter_marke(z["id"], jetzt)
-        return bool(marke and marke["wieder_da"]) or (not fuer_claude and self._wichtig(z["id"]))
+        return bool(marke and marke["wieder_da"]) or (not fuer_claude and self._wichtig(z["id"])) or self._direktnachricht(z)
+
+    def _direktnachricht(self, z) -> bool:
+        """Eine direkte Unterhaltung auf LinkedIn (#749): Dort schreibt eine einzelne Person. Hält Claude sie für Werbung oder eine
+        Meldung, bleibt sie trotzdem in der Inbox, ruhig unter „Zur Kenntnis“."""
+        return z["art"] == "direkt" and self._eins("SELECT kanal FROM konten WHERE id = ?", z["konto_id"])["kanal"] == "linkedin"
 
     def _ordnung(self, teile: dict, anzahl: int, fuer_claude: bool, aus, bleibt, ungesehen=lambda z: False) -> dict:
         """Der Eingang nach Dringlichkeit (#293, Entwurf A): {braucht_dich, antworten, zur_kenntnis, uebrige}, je {zahl,
@@ -8683,14 +8688,18 @@ class Speicher:
         immer, die Einteilung aus festen Regeln. `zur_kenntnis` trägt `beispiele` (Kurzfassungen von Claude, höchstens 2) und
         `unbewertet` (Zeilen ohne Bewertung von Claude)."""
         gruppen: dict[str, list] = {name: [] for name in ("braucht_dich", "antworten", "zur_kenntnis", "uebrige")}
-        for name in ("wartet", "persoenlich_neu", "braucht_dich", "nichts_zu_tun", "rundschreiben"):
-            for z in teile[name]:
+        for bereich in ("wartet", "persoenlich_neu", "braucht_dich", "nichts_zu_tun", "rundschreiben"):
+            for z in teile[bereich]:
+                name = bereich
                 b = None if fuer_claude else self._bewertung_aktuell(z["id"])
                 ziel = None if name == "rundschreiben" else self._ORDNUNG_CLAUDE[b["einschaetzung"]] if b else self._ORDNUNG_REGELN[name]
                 if ziel is None:
                     if not bleibt(z):
                         continue
-                    ziel = self._ORDNUNG_REGELN[name] if name != "rundschreiben" and self._ORDNUNG_REGELN[name] else "uebrige"
+                    if b and name != "rundschreiben" and self._direktnachricht(z):
+                        name, ziel = "persoenlich_neu", "zur_kenntnis"  # ruhig, wartet nicht auf dich (#749)
+                    else:
+                        ziel = self._ORDNUNG_REGELN[name] if name != "rundschreiben" and self._ORDNUNG_REGELN[name] else "uebrige"
                 wichtig = not fuer_claude and bool(self._wichtig(z["id"]) or (b and b["wichtig"]))
                 gruppen[ziel].append((z, b, name, wichtig))
         ergebnis = {}

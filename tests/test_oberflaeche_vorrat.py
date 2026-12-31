@@ -3,7 +3,7 @@ AC-1 bis AC-10 und AC-12). Echter Dienst, echter Browser, alle Daten erfunden. O
 import asyncio
 import json
 import socket
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta, timezone
 
 import pytest
 from aiohttp import web
@@ -558,3 +558,40 @@ async def test_ohne_netz_dieselbe_inbox_ohne_automatisches(dienst, monat, browse
         assert [await z.get_attribute("href") for z in await zeilen.all()] == mit_netz
         assert await s.locator(".bereiche a.alarm").count() == 0
         assert await s.locator('.bereiche button.sammel[data-bereich="sammel"]').count() == 0
+
+
+@pytest.mark.parametrize("einschaetzung", ["rundschreiben", "meldung_braucht_dich"])
+@pytest.mark.parametrize("browser", BROWSER)
+async def test_linkedin_direktnachricht_steht_mit_und_ohne_netz_ruhig_in_der_inbox(dienst, monat, browser, einschaetzung):  # #749
+    speicher, _ = monat
+    zeit = (datetime.now(timezone.utc) - timedelta(days=2)).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+    def neu(kanal: str, wert: str, name: str) -> int:
+        konto = speicher.db.execute("SELECT id FROM konten WHERE kanal = ? LIMIT 1", (kanal,)).fetchone()[0]
+        person = {"art": kanal, "wert": wert, "name": name}
+        roh = {"kennung": f"<{kanal}-749@erfunden.example>", "unterhaltung": {"kennung": f"749-{kanal}", "titel": name, "art": "direkt"},
+               "zeit": zeit, "von": person, "text": "Darf ich dir unser Programm vorstellen?"}
+        roh |= {"an": [{"art": "mail", "wert": "robin@keller.example"}], "betreff": name} if kanal == "mail" else {"richtung": "eingehend"}
+        u = speicher.rohnachricht_aufnehmen(konto, roh)["unterhaltung"]
+        beleg = speicher.db.execute("SELECT id FROM nachrichten WHERE unterhaltung_id = ?", (u,)).fetchone()[0]
+        speicher.bewertung_setzen(u, {"kurzfassung": "Stellt ein Programm vor.", "einschaetzung": einschaetzung, "wichtig": False,
+                                      "grund": "erfunden"}, [beleg])
+        return u
+
+    linkedin, mail = neu("linkedin", "mira-tannhof-erfunden", "Mira Tannhof"), neu("mail", "info@hoerbuch-lindenau.example", "Hörbuch Lindenau")
+    async with seite(dienst, browser, HANDY, angemeldet=True, pfad="/#/eingang", ansicht="neueste") as s:
+        async def pruefen():
+            zeile = s.locator(".bereiche li").filter(has=s.locator(f'a[href="#/unterhaltung/{linkedin}"]'))
+            await zeile.first.wait_for()
+            assert await zeile.locator(".hinweis").count() == 0  # kein „Braucht dich“
+            assert await s.locator(f'.bereiche a[href="#/unterhaltung/{mail}"]').count() == 0
+
+        await pruefen()
+        await vorrat_gefuellt(s)
+        await huelle_bereit(s)
+        await s.context.set_offline(True)
+        await s.reload()
+        await pruefen()
+        await s.goto(s.url.split("#")[0] + f"#/unterhaltung/{linkedin}")
+        await s.locator(".kopf-zeile").first.wait_for()
+        assert await s.locator(".marke-braucht").count() == 0
