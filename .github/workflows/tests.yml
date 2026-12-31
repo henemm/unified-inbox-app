@@ -48,7 +48,7 @@ jobs:
           class H(http.server.BaseHTTPRequestHandler):
               def do_GET(self):
                   try:
-                      with urllib.request.urlopen("https://archive.ubuntu.com" + self.path, timeout=30) as r: d = r.read()
+                      with urllib.request.urlopen(urllib.request.Request("https://archive.ubuntu.com" + self.path, headers={"User-Agent": self.headers["User-Agent"]}), timeout=30) as r: d = r.read()
                   except Exception:
                       return self.send_error(404)
                   self.send_response(200); self.send_header("Content-Length", str(len(d))); self.end_headers()
