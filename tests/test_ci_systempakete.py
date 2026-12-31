@@ -44,14 +44,16 @@ def test_treffer_installiert_ohne_netz(lauf):
     (lauf.ablage / "libx.deb").touch()
     ergebnis, protokoll, _ = lauf()
     assert ergebnis.returncode == 0, ergebnis.stderr
-    assert protokoll == [f"apt-get install -y --no-install-recommends --no-download {lauf.ablage}/libx.deb"]
+    [aufruf] = protokoll
+    assert aufruf.startswith("apt-get install") and aufruf.endswith(f" {lauf.ablage}/libx.deb")
+    assert "Acquire::http::Proxy=http://127.0.0.1:9 " in aufruf and "Acquire::https::Proxy=http://127.0.0.1:9 " in aufruf
 
 
 def test_laden_hat_eine_zeitgrenze_und_installiert_danach(lauf):
     ergebnis, protokoll, spiegel = lauf()
     assert ergebnis.returncode == 0, ergebnis.stderr
     assert protokoll[:2] == ["grenze 150", "laden 3"]
-    assert "--no-download" in protokoll[-1]
+    assert protokoll[-1].endswith(f" {lauf.ablage}/libx.deb")
     assert "langsam.example" in spiegel
     assert not lauf.einstellung.exists()  # sonst lüde auch das Installieren nur
 
