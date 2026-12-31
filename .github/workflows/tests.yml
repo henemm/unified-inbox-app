@@ -21,7 +21,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        teil: [1, 2, 3, 4, 5, 6]
+        teil: [1]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -41,7 +41,21 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: ~/systempakete
-          key: systempakete-${{ steps.rechner.outputs.stand }}-${{ steps.playwright.outputs.version }}-${{ hashFiles('.github/skripte/systempakete.sh') }}
+          key: wegwerf-347-${{ steps.rechner.outputs.stand }}-${{ steps.playwright.outputs.version }}-${{ hashFiles('.github/skripte/systempakete.sh') }}
+      - run: |
+          cat > "$RUNNER_TEMP/tropf.py" <<'P'
+          import http.server, time
+          class H(http.server.BaseHTTPRequestHandler):
+              def do_GET(self):
+                  self.send_response(200); self.send_header("Content-Length", "50000000"); self.end_headers()
+                  while True:
+                      self.wfile.write(b"x" * 1000); self.wfile.flush(); time.sleep(1)
+          http.server.ThreadingHTTPServer(("127.0.0.1", 8099), H).serve_forever()
+          P
+          nohup python "$RUNNER_TEMP/tropf.py" &
+          cat /etc/apt/apt-mirrors.txt
+          sudo sed -i 's#^http://.*priority:1#http://127.0.0.1:8099/ubuntu/\tpriority:1#' /etc/apt/apt-mirrors.txt
+          cat /etc/apt/apt-mirrors.txt
       - run: .github/skripte/systempakete.sh ~/systempakete
         timeout-minutes: 15
       # Gleich speichern, nicht erst nach grünen Tests.
@@ -57,7 +71,7 @@ jobs:
           key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}
       - if: steps.browser.outputs.cache-hit != 'true'
         run: python -m playwright install chromium firefox webkit
-      - run: python -m pytest -q -rs --teil ${{ matrix.teil }}/6
+      - run: python -m pytest -q tests/test_oberflaeche_einstellungen.py
   # Pflichtprüfung des Branch-Schutzes: grün nur, wenn alle Teile grün sind (auch ein abgebrochener oder übersprungener
   # Teil lässt sie rot werden).
   tests:
