@@ -122,3 +122,40 @@ async def test_zusammenlegen_vorschlag_uebernehmen_rueckgaengig_und_alter_link(d
         await zeile(s).get_by_role("button", name=t("web.claude_hinweis.uebernehmen")).wait_for()
         assert await s.locator(".firma-person").count() == 1 and s.url.endswith(f"/{a}")
         assert (speicher.firma(a)["adressen"], speicher.firma(b)["id"], speicher.firma(b)["bezug"]) == (["nordwind.example"], b, "kunde")
+
+
+@pytest.mark.parametrize("browser", BROWSER)
+async def test_namen_der_ansprechpartner_uebernehmen_und_rueckgaengig(dienst, monat, browser):
+    """#747: Der Betreiber bittet um saubere Namen; die Karte zeigt alt → neu, erst „Übernehmen“ ändert die Zeilen der Ansprechpartner."""
+    speicher, _ = monat
+    alt, neu = ("Mira Beispiel Team Nord", "Tom Muster Team Nord"), ("Mira Beispiel", "Tom Muster")
+    p = [x["id"] for x in speicher.personen(fuer_claude=True)[:2]]
+    for nummer, name in zip(p, alt):
+        speicher.person_aendern(nummer, {"name": name})
+    f = speicher.firma_anlegen({"name": "Nordwind", "personen": [{"person": p[0], "rolle": "Leitung"}, {"person": p[1], "rolle": "Technik"}]})["firma"]["id"]
+    h = speicher.firma_hinweis_geben(f, "Hinter den Namen steht noch das Team, entferne das bitte.")["id"]
+    for nummer, name in zip(p, neu):
+        speicher.firma_hinweis_vorschlagen(h, "person_name", person=nummer, name=name)
+    speicher.hinweis_antworten(h, "Ich schlage die Namen ohne den Zusatz vor.")
+    speicher.hinweis_lauf(h, True, "2027-01-10T10:00:00Z")
+
+    async def bild(s, name):
+        if os.environ.get("BELEG_ORDNER") and browser == "chromium":
+            await s.screenshot(path=os.path.join(os.environ["BELEG_ORDNER"], name))
+    async with seite(dienst, browser, HANDY, angemeldet=True, pfad=f"/#/personen/firmen/{f}") as s:
+        karte = zeile(s).locator(".cv-karte")
+        await karte.wait_for()
+        zeilen = [(await z.locator("small").inner_text(), await z.locator("p").inner_text()) for z in await karte.locator(".cv-vorschlag").all()]
+        assert zeilen == [(t("web.claude_hinweis.stelle.person_name"), f"{a} → {n}") for a, n in zip(alt, neu)]
+        assert await s.evaluate("() => document.documentElement.scrollWidth <= innerWidth")
+        zeilen_firma = s.locator(".firma-person")
+        assert await zeilen_firma.filter(has_text="Team Nord").count() == 2  # nichts ändert sich vor dem Übernehmen
+        await bild(s, "namen-vorschlag.png")
+        await karte.get_by_role("button", name=t("web.claude_hinweis.uebernehmen")).click()
+        await zeile(s).get_by_text(t("web.claude_hinweis.uebernommen")).wait_for()
+        await zeilen_firma.filter(has_text="Team Nord").first.wait_for(state="detached")
+        assert await zeilen_firma.filter(has_text="Mira Beispiel").count() == 1
+        await bild(s, "namen-uebernommen.png")
+        await zeile(s).get_by_role("button", name=t("web.claude_hinweis.rueckgaengig")).click()
+        await zeilen_firma.filter(has_text="Tom Muster Team Nord").wait_for()
+        assert [speicher.person(x)["name"] for x in p] == list(alt)

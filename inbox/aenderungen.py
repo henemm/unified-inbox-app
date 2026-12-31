@@ -23,6 +23,15 @@ HUELLE_PFADE = ("inbox/oberflaeche/", "inbox/seiten.py")
 DATEI = "inbox/aenderungen.py"
 
 EINTRAEGE = (
+    {"nr": 71, "datum": "2026-12-31",
+     "de": {"satz": "Namen von Personen stehen jetzt ohne angehängten Firmennamen da.",
+            "punkte": ["Das gilt für neue und für alle vorhandenen; Namen, die du selbst gesetzt hast, bleiben.",
+                       "Bleibt etwas stehen, bitte Claude auf der Firmenseite: Es schlägt die neuen Namen vor.",
+                       "Erst „Übernehmen“ benennt um, „Rückgängig“ stellt die alten Namen wieder her."]},
+     "en": {"satz": "People’s names now show without the company name attached.",
+            "punkte": ["This applies to new and all existing people; names you set yourself stay.",
+                       "If something is left, ask Claude on the company page: it suggests the new names.",
+                       "Only “Accept” renames, “Undo” brings the old names back."]}},
     {"nr": 70, "datum": "2026-12-31",
      "de": {"satz": "Direktnachrichten auf LinkedIn bleiben in der Inbox, auch wenn Claude sie für Werbung hält.",
             "punkte": ["Sie stehen dann ohne „Braucht dich“ in der Liste.",
