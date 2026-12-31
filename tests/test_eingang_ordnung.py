@@ -304,7 +304,7 @@ def test_neueste_zuerst_ist_eine_liste_streng_nach_zeit_mit_der_einordnung_als_m
     assert marke[frei[0]] == ("zur_kenntnis", True) and marke[frei[1]] == ("braucht_dich", False)
     assert fremd not in marke  # Rundschreiben nach Claude: nicht in der Inbox (#716)
     benutzt = {min(speicher._verlauf_ids(n)) for n in (frei[0], frei[1], fremd)}
-    entwarnt = next(n for n in _sichtbar(speicher, o["neueste"]["unterhaltungen"])
+    entwarnt = next(n for n in _sichtbar(speicher, [u for u in o["neueste"]["unterhaltungen"] if u["konto"]["kanal"] != "linkedin"])  # LinkedIn bleibt (#749)
                     if min(speicher._verlauf_ids(n)) not in benutzt and speicher._inbox_geschuetzt().isdisjoint(speicher._verlauf_ids(n)))
     _bewerten(speicher, entwarnt, "meldung")
     o = speicher.bereiche(anzahl=200)["ordnung"]

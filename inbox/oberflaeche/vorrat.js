@@ -8,7 +8,7 @@ const SPEICHER = ['unterhaltungen', 'nachrichten', 'einordnungen', 'personen', '
 const TAGE = 30;
 const TAG = 86400000;
 const ABSCHNITT = 50; // wie ABSCHNITT_VORGABE des Dienstes
-export const FORMAT = 6; // wie `vorrat.FORMAT` des Dienstes: erst ab dieser Form liegen Personen und Termine vollständig vor
+export const FORMAT = 7; // wie `vorrat.FORMAT` des Dienstes: erst ab dieser Form liegen Personen und Termine vollständig vor
 
 const fertig = (r) => new Promise((ok, nein) => { r.onsuccess = () => ok(r.result); r.onerror = () => nein(r.error); });
 const zeitVor = (tage) => new Date(Date.now() - tage * TAG).toISOString().replace(/\.\d+Z$/, 'Z');
@@ -127,14 +127,20 @@ const ORDNUNG_BEWERTUNG = { wartet_auf_dich: 'braucht_dich', antwort_auf_dich: '
   meldung: null, meldung_braucht_dich: null };
 const ORDNUNG_REGELN = { wartet: 'braucht_dich', persoenlich_neu: 'uebrige', braucht_dich: null, nichts_zu_tun: null };
 
+// Wie `Speicher._direktnachricht` (#749): Auf LinkedIn schreibt eine einzelne Person. Hält Claude sie für Werbung oder eine Meldung,
+// bleibt sie ruhig unter „Zur Kenntnis“, ohne „Braucht dich“.
+export const ruhigeDirektnachricht = (u) => u.konto?.kanal === 'linkedin' && u.art === 'direkt' && ORDNUNG_BEWERTUNG[u.bewertung?.einschaetzung] === null;
+
 function ordnungBilden(teile, anzahl) {
   const gruppen = { braucht_dich: [], antworten: [], zur_kenntnis: [], uebrige: [] };
-  for (const name of ['wartet', 'persoenlich_neu', 'braucht_dich', 'nichts_zu_tun', 'rundschreiben']) {
-    for (const u of teile[name]) {
+  for (const bereich of ['wartet', 'persoenlich_neu', 'braucht_dich', 'nichts_zu_tun', 'rundschreiben']) {
+    for (const u of teile[bereich]) {
+      let name = bereich;
       let ziel = name === 'rundschreiben' ? null : u.bewertung ? ORDNUNG_BEWERTUNG[u.bewertung.einschaetzung] : ORDNUNG_REGELN[name];
       if (ziel === null) {
         if (!u.inbox_bleibt) continue;  // wie `Speicher._inbox_bleibt`, vom Dienst je Zeile gerechnet
-        ziel = ORDNUNG_REGELN[name] || 'uebrige';
+        if (name !== 'rundschreiben' && ruhigeDirektnachricht(u)) [name, ziel] = ['persoenlich_neu', 'zur_kenntnis'];
+        else ziel = ORDNUNG_REGELN[name] || 'uebrige';
       }
       gruppen[ziel].push([u, name]);
     }

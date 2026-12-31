@@ -214,7 +214,8 @@ function tagText(datum) {
 }
 
 // Braucht dich: der Dienst wartet auf dich, Claude sagt es, du bist in der Antwort dran oder die Regel sieht eine Frage an dich.
-const brauchtDich = (u) => !!(u.wartet_auf_dich || ['wartet_auf_dich', 'meldung_braucht_dich'].includes(u.bewertung?.einschaetzung)
+// Eine Direktnachricht auf LinkedIn, die Claude für Werbung oder eine Meldung hält, bleibt ruhig (#749).
+const brauchtDich = (u) => !vorrat.ruhigeDirektnachricht(u) && !!(u.wartet_auf_dich || ['wartet_auf_dich', 'meldung_braucht_dich'].includes(u.bewertung?.einschaetzung)
   || u.bewertung?.antwort?.am_zug === 'du' || (!u.bewertung && u.kurzfassung?.regel.marke === 'frage'));
 
 // Der eine Hinweis im Titel (#550, Design „Inbox-Liste“): höchstens einer, in der Reihenfolge Fehler, Braucht dich, Frist, Termin,
@@ -1946,7 +1947,7 @@ function seiteUnterhaltung(nummer, anNachricht = '') {
       const namen = v.person ? [personLink(v.person, el('span', { text: personName(v.person) }))] : namenListe();
       // Kopf (Design): ‹ Inbox, Name, ⋯; darunter „Braucht dich“ und der Vorgang als Link.
       const b = unt.bewertung;
-      const braucht = b && (b.antwort ? b.antwort.am_zug === 'du' : ['wartet_auf_dich', 'meldung_braucht_dich'].includes(b.einschaetzung));
+      const braucht = b && !vorrat.ruhigeDirektnachricht(unt) && (b.antwort ? b.antwort.am_zug === 'du' : ['wartet_auf_dich', 'meldung_braucht_dich'].includes(b.einschaetzung));
       kopf.append(el('div', { class: 'kopf-zeile' }, el('h1', {}, ...(ohneTitel ? namen : [titel])), kopfMenue),
         ...(andere.length && !ohneTitel ? [el('p', { class: 'personen' }, ...namenListe())] : []),
         marken,
