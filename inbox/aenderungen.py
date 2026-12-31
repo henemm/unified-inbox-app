@@ -23,6 +23,13 @@ HUELLE_PFADE = ("inbox/oberflaeche/", "inbox/seiten.py")
 DATEI = "inbox/aenderungen.py"
 
 EINTRAEGE = (
+    {"nr": 69, "datum": "2026-12-31",
+     "de": {"satz": "„Braucht dich“ steht nur noch da, wo du wirklich dran bist.",
+            "punkte": ["Sagt Claude, dass niemand oder die Gegenseite am Zug ist, fehlt die Marke.",
+                       "Inbox und Unterhaltung zeigen jetzt dasselbe."]},
+     "en": {"satz": "“Needs you” now shows only where it is really your turn.",
+            "punkte": ["If Claude says nobody or the other side is up, the mark is gone.",
+                       "Inbox and conversation now agree."]}},
     {"nr": 68, "datum": "2026-12-31",
      "de": {"satz": "Auf der Firmenseite stehen Rollen, Name und Adressen jetzt als normaler Text.",
             "punkte": ["Ändern und „Entfernen“ findest du hinter ⋯ an der Zeile.",
