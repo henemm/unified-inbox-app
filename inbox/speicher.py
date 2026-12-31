@@ -6579,6 +6579,33 @@ class Speicher:
                                                          for b in belege]})
         return {"id": z["id"], "am": z["am"], "fehlen": fehlen, "punkte": punkte}
 
+    def _firma_lauf_veraltet(self) -> dict[int, int]:
+        """Firmen, deren „Was gerade läuft“ noch von vor dem Zusammenlegen ist (#741): {Firma: jüngstes solches Zusammenlegen}. Das sagt allein
+        das Protokoll; ein neuer Stand oder „Rückgängig“ erledigt es von selbst."""
+        ergebnis = {}
+        for a in self.db.execute("SELECT id, firma_id, nachher FROM firma_aenderungen WHERE art = 'zusammengelegt' AND zurueck_am = '' ORDER BY id"):
+            lauf = json.loads(a["nachher"])["lauf"]
+            gilt = [list(z) for z in self.db.execute("SELECT id, am FROM einordnungen WHERE art = 'firma_lauf' AND wert = ? AND stand = 'gilt'",
+                                                      (str(a["firma_id"]),))]
+            if any(z in lauf["ziel"] + lauf["quelle"] for z in gilt):
+                ergebnis[a["firma_id"]] = a["id"]
+        return ergebnis
+
+    def firma_lauf_neu_offen(self, jetzt: str, anzahl: int) -> list[dict]:
+        """Was der Eingangslauf Claude zum Neuschreiben gibt (#741), je {firma, zusammenlegen}: nur Firmen, die schon einen Stand haben und
+        mindestens einen Ansprechpartner, den Claude sehen darf; Abstand und Höchstzahl der Versuche wie beim Abwägen."""
+        ergebnis = []
+        for firma, aenderung in self._firma_lauf_veraltet().items():
+            versuche, zuletzt = self._firma_versuche(aenderung, "firma_lauf_neu")
+            if versuche >= BEURTEILEN_VERSUCHE or (zuletzt and (self._zeit_lesen(jetzt) - self._zeit_lesen(zuletzt)).total_seconds() < BEURTEILEN_ABSTAND):
+                continue
+            if self.firma(firma, fuer_claude=True)["personen"]:
+                ergebnis.append({"firma": firma, "zusammenlegen": aenderung})
+        return ergebnis[:anzahl]
+
+    def firma_lauf_neu_fertig(self, firma: int) -> bool:
+        return firma not in self._firma_lauf_veraltet()
+
     # ---- „Eine Firma?“ (#655, Teil 4 von #639) ----------------------------------------------------------------------------------
     # Die feste Regel findet Firmenadressen mit mindestens zwei Personen und stellt nur die Frage; anlegen tut sie nichts. Claude legt
     # klare Fälle mit Belegen von zwei Personen selbst an, unklare bleiben Frage an den Betreiber. Jemand Neues von der Adresse einer
@@ -6670,8 +6697,8 @@ class Speicher:
                 "personen": sorted(personen, key=lambda p: (p["name"].casefold(), p["id"])), "belege": belege,
                 "belege_verweise": self._vorschlag_verweise(belege)}
 
-    def _firma_versuche(self, frage: int) -> tuple[int, str]:
-        z = self.db.execute("SELECT wert FROM app_einstellungen WHERE schluessel = ?", (f"firma_beurteilen:{frage}",)).fetchone()
+    def _firma_versuche(self, frage: int, art: str = "firma_beurteilen") -> tuple[int, str]:
+        z = self.db.execute("SELECT wert FROM app_einstellungen WHERE schluessel = ?", (f"{art}:{frage}",)).fetchone()
         if not z:
             return 0, ""
         anzahl, _, zuletzt = z[0].partition(";")
@@ -6707,12 +6734,13 @@ class Speicher:
             ergebnis.append({"frage": z["id"], "domain": z["domain"], "personen": personen, "name": z["name"], "signatur": z["signatur"]})
         return ergebnis
 
-    def firma_beurteilung_versuch(self, frage: int, jetzt: str) -> None:
-        """Der Eingangslauf vermerkt vor dem Lauf einen Versuch für diese Frage (nur Zahl und Zeitpunkt)."""
+    def firma_beurteilung_versuch(self, frage: int, jetzt: str, art: str = "firma_beurteilen") -> None:
+        """Der Eingangslauf vermerkt vor dem Lauf einen Versuch für diese Frage (nur Zahl und Zeitpunkt); mit `art` „firma_lauf_neu“ für das
+        Neuschreiben nach dem Zusammenlegen mit dieser Nummer (#741)."""
         nummer = self._nummer(frage)
         self.db.execute("INSERT INTO app_einstellungen (schluessel, wert, geaendert) VALUES (?, ?, ?) ON CONFLICT (schluessel) DO UPDATE"
                         " SET wert = excluded.wert, geaendert = excluded.geaendert",
-                        (f"firma_beurteilen:{nummer}", f"{self._firma_versuche(nummer)[0] + 1};{jetzt}", jetzt))
+                        (f"{art}:{nummer}", f"{self._firma_versuche(nummer, art)[0] + 1};{jetzt}", jetzt))
 
     def firma_beurteilt(self, frage: int) -> bool:
         """Ist über diese Frage entschieden (angelegt, Zweifel gemeldet, vom Betreiber beantwortet)? Allein die Datenbank sagt es."""
