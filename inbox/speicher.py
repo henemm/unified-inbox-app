@@ -8448,22 +8448,35 @@ class Speicher:
         jetzt = _jetzt() if jetzt is None else regeln.zeitpunkt_lesen(jetzt)
         seit = None if tage is None else regeln.offen_seit(jetzt, tage)
         liste, marke, merk = [], vor, {}
-        nur = {z["id"] for z in self._wartende(jetzt, fuer_claude)} if wartet else None
+        if wartet:
+            return self._eingang_wartend(anzahl, _marke_lesen(vor), jetzt, fuer_claude, (kanal, art, None, None, fuer_claude, seit, persoenlich))
         while True:
-            seite = self.unterhaltungen(vor=marke, anzahl=ABSCHNITT_HOECHSTENS if wartet else anzahl, kanal=kanal,
+            seite = self.unterhaltungen(vor=marke, anzahl=anzahl, kanal=kanal,
                                         art=art, seit=seit, fuer_claude=fuer_claude, persoenlich=persoenlich)
             for u in seite["unterhaltungen"]:
                 vertreter, ids = self._verlauf_von(u, fuer_claude, merk)  # eine Zeile je Verlauf (#382)
                 if vertreter != u["id"]:
                     continue
                 u["wartet_auf_dich"] = u["art"] == "direkt" and self._wartet(u["id"], u["letzte"], jetzt, ids)
-                if nur is None or u["id"] in nur:
-                    liste.append(u)
+                liste.append(u)
             marke = seite["weiter"]
-            if not marke or len(liste) > anzahl or (not wartet and len(liste) == anzahl):
+            if not marke or len(liste) >= anzahl:
                 break
         mehr, liste = len(liste) > anzahl, liste[:anzahl]
         return {"unterhaltungen": liste, "weiter": _marke(liste[-1]["letzte_zeit"], liste[-1]["id"]) if mehr else marke}
+
+    def _eingang_wartend(self, anzahl: int, marke, jetzt: str, fuer_claude: bool, filter_: tuple) -> dict:
+        """`eingang` mit `wartet`: nur ein Abschnitt aus `_wartende` (#754), ohne alle Unterhaltungen durchzublättern."""
+        sql, werte = self._unterhaltung_filter(*filter_)
+        passt = {z["id"] for z in self.db.execute(sql, werte)}
+        zeilen = [z for z in self._wartende(jetzt, fuer_claude)
+                  if z["id"] in passt and (not marke or (z["letzte_zeit"], z["id"]) < tuple(marke))]
+        mehr, merk, liste = len(zeilen) > anzahl, {}, []
+        for z in zeilen[:anzahl]:
+            u = self._unterhaltung_aus(z, fuer_claude)
+            u["wartet_auf_dich"] = u["art"] == "direkt" and self._wartet(u["id"], u["letzte"], jetzt, self._verlauf_von(u, fuer_claude, merk)[1])
+            liste.append(u)
+        return {"unterhaltungen": liste, "weiter": _marke(zeilen[anzahl - 1]["letzte_zeit"], zeilen[anzahl - 1]["id"]) if mehr else None}
 
     def _letzte_zaehlende(self, unterhaltung_id: int, ids: list[int] | None = None):
         """Die letzte Nachricht, die für Warten und Abhaken zählt: eine automatische Antwort ist keine Antwort (#286). Mit `ids`
