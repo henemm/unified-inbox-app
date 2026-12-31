@@ -1,6 +1,6 @@
 """Der Eingang (docs/specs/fast/web-app-eingang.md, AC-1 bis AC-5). Alle Daten sind erfunden."""
 import re
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 import pytest
@@ -94,7 +94,6 @@ async def test_wartet_filter_blaettert_ohne_luecke(dienst, heute):  # AC-3
     ganz, _ = await alle(dienst, "&wartet=1", anzahl=50)
     erwartet = [u["id"] for u in speicher.wartet_auf_mich(anzahl=200)["unterhaltungen"]]
     assert ganz and [u["id"] for u in ganz] == erwartet
-    assert all(u["wartet_auf_dich"] for u in ganz)
     klein, abschnitte = await alle(dienst, "&wartet=1", anzahl=1)
     assert [u["id"] for u in klein] == erwartet and abschnitte == len(erwartet)
     gemischt, _ = await alle(dienst, "&wartet=1&kanal=mail&tage=3650")
@@ -103,7 +102,9 @@ async def test_wartet_filter_blaettert_ohne_luecke(dienst, heute):  # AC-3
 
 def test_wartet_auf_dich_folgt_der_regel(heute):  # AC-4
     speicher, _ = heute
-    wartend = {u["id"] for u in speicher.wartet_auf_mich(anzahl=200)["unterhaltungen"]}
+    # Das Feld ist die feste Regel (letzte Nachricht eingehend, Frist vorbei), eine Eingabe von „Braucht dich“ (#754).
+    jetzt = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    wartend = {z["id"] for z in speicher._offen_fest("wartet_auf_mich", None, jetzt, None, False)}
     for u in speicher.eingang(anzahl=200)["unterhaltungen"]:
         assert u["wartet_auf_dich"] == (u["id"] in wartend)
     assert wartend and speicher.eingang(anzahl=200)["unterhaltungen"]

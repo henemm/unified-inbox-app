@@ -228,3 +228,4 @@ Das Bedienkonzept (`docs/pwa-standard.md`) gilt für alles, was dieses Dokument 
 | 2026-12-29 | #644 | Zustand eines Vorgangs als Leiste aus vier Zeichen mit Wort, immer sichtbar; „Ruht“ öffnet immer erst die Auswahl (Wahl des Betreibers: Entwurf A, Weg 2; verworfen: nur Zeichen, Umschalter, „Ruht“ sofort bis Montag) |
 | 2026-12-30 | #716 | Inbox zeigt nur Persönliches: Band „Meldung braucht dich“ und Sammelzeile „Rundschreiben und Werbung“ entfallen, die Zahl an „Inbox“ zählt nur Persönliches |
 | 2026-12-31 | #749 | Direktnachrichten auf LinkedIn bleiben in der Inbox, auch wenn Claude sie für Werbung oder eine Meldung hält: ruhig unter „Zur Kenntnis“, ohne „Braucht dich“ (Meldung des Betreibers) |
+| 2026-12-31 | #754 | Eine Regel für „Braucht dich“: Marke, Gruppe, Liste der Wartenden, „Wartet auf mich“, Firmen und Vorgänge zählen dasselbe wie die Marke; in der Inbox bleibt alles sichtbar |

@@ -213,16 +213,6 @@ function tagText(datum) {
   return new Date(datum + 'T12:00:00').toLocaleDateString(document.documentElement.lang || undefined, { weekday: 'short', day: '2-digit', month: '2-digit' });
 }
 
-// Braucht dich (#750), eine Regel für Liste und Unterhaltung: Eine geltende Bewertung (sie kannte die neueste Nachricht) entscheidet,
-// mit `antwort` nur „du bist am Zug“, sonst die Einschätzung. Ohne sie gelten die festen Regeln (wartet auf dich, Frage an dich).
-// Eine Direktnachricht auf LinkedIn, die Claude für Werbung oder eine Meldung hält, bleibt ruhig (#749).
-function brauchtDich(u) {
-  if (vorrat.ruhigeDirektnachricht(u)) return false;
-  const b = u.bewertung;
-  if (!b) return !!(u.wartet_auf_dich || u.kurzfassung?.regel.marke === 'frage');
-  return b.antwort ? b.antwort.am_zug === 'du' : ['wartet_auf_dich', 'meldung_braucht_dich'].includes(b.einschaetzung);
-}
-
 // Der eine Hinweis im Titel (#550, Design „Inbox-Liste“): höchstens einer, in der Reihenfolge Fehler, Braucht dich, Frist, Termin,
 // Vorgang, Entwurf liegt bereit. Ausnahme: gehört die Zeile zu einem Vorgang und braucht dich, steht der Vorgang im Titel und
 // `braucht` bleibt gesetzt (das Zeichen des Bereichs zeigt dann das Ausrufezeichen unter dem Dienst-Zeichen).
@@ -230,7 +220,7 @@ function hinweisVon(u) {
   const b = u.bewertung;
   if (!b && u.kurzfassung?.regel.marke === 'fehler') return { art: 'fehler', text: t('web.kurz.marke_fehler') };
   const vorgang = u.vorgang?.name ? { art: 'vorgang', text: fmt(t('web.marke.vorgang'), { name: u.vorgang.name }), ziel: u.vorgang.id == null ? null : '#/vorgaenge/' + u.vorgang.id } : null;
-  if (brauchtDich(u)) return vorgang ? { ...vorgang, braucht: true } : { art: 'braucht_dich', text: t('web.eingang.marke_braucht_dich') };
+  if (vorrat.brauchtDich(u)) return vorgang ? { ...vorgang, braucht: true } : { art: 'braucht_dich', text: t('web.eingang.marke_braucht_dich') };
   const punkte = b?.kernpunkte ?? [];
   const frist = punkte.filter((k) => k.art === 'frist').sort((x, y) => (x.datum < y.datum ? -1 : 1))[0];
   if (frist) return { art: 'frist', text: fmt(t('web.marke.frist'), { tag: tagText(frist.datum) }) };
@@ -1951,7 +1941,7 @@ function seiteUnterhaltung(nummer, anNachricht = '') {
       const ohneTitel = v.person || (andere.length && titel === andere.join(', '));
       const namen = v.person ? [personLink(v.person, el('span', { text: personName(v.person) }))] : namenListe();
       // Kopf (Design): ‹ Inbox, Name, ⋯; darunter „Braucht dich“ und der Vorgang als Link.
-      const braucht = brauchtDich(unt);
+      const braucht = vorrat.brauchtDich(unt);
       kopf.append(el('div', { class: 'kopf-zeile' }, el('h1', {}, ...(ohneTitel ? namen : [titel])), kopfMenue),
         ...(andere.length && !ohneTitel ? [el('p', { class: 'personen' }, ...namenListe())] : []),
         marken,

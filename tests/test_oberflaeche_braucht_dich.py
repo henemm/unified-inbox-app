@@ -45,6 +45,13 @@ async def kopf_braucht(s, nummer) -> bool:
     return await s.locator(".marke-braucht").count() > 0
 
 
+async def in_wartet_liste(s, nummer) -> bool:
+    await s.evaluate("() => { location.hash = '#/eingang/wartet'; }")
+    await s.wait_for_selector(".geteilt[data-vorfilter='wartet'] ul.eingang")
+    await s.wait_for_timeout(800)
+    return await s.locator(f".geteilt[data-vorfilter='wartet'] ul.eingang a[href='#/unterhaltung/{nummer}']").count() > 0
+
+
 @pytest.mark.parametrize("browser", BROWSER)
 @pytest.mark.parametrize("fall,einschaetzung,am_zug,veraltet,braucht", FAELLE, ids=[f[0] for f in FAELLE])
 async def test_liste_und_kopf_sind_einig(dienst, monat, browser, fall, einschaetzung, am_zug, veraltet, braucht):
@@ -54,6 +61,7 @@ async def test_liste_und_kopf_sind_einig(dienst, monat, browser, fall, einschaet
         await liste(s)
         assert (await zeile_zu(s, nummer).locator(HINWEIS).count() > 0) == braucht, fall
         assert await kopf_braucht(s, nummer) == braucht, fall
+        assert await in_wartet_liste(s, nummer) == braucht, fall  # #754: die Liste der Wartenden nach derselben Regel
 
 
 @pytest.mark.parametrize("browser", BROWSER)
@@ -72,6 +80,7 @@ async def test_ohne_netz_dieselbe_regel(dienst, monat, browser, fall, einschaetz
         await liste(s)
         assert (await zeile_zu(s, nummer).locator(HINWEIS).count() > 0) == braucht, fall
         assert await kopf_braucht(s, nummer) == braucht, fall
+        assert await in_wartet_liste(s, nummer) == braucht, fall
 
 
 def test_kopf_und_vorrat_tragen_die_regel_des_eingangs(monat):

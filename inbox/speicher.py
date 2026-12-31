@@ -4934,18 +4934,22 @@ class Speicher:
         return {"grund": z["grund"], "wer": z["wer"], "am": z["am"],
                 "belege": [b[0] for b in self.db.execute("SELECT nachricht_id FROM vorgang_zuordnung_belege WHERE zuordnung_id = ? ORDER BY nachricht_id", (z["id"],))]}
 
-    def _am_zug_und_frist(self, unterhaltungen, heute: str) -> tuple[dict, dict | None]:
-        """Wer bei den Unterhaltungen am Zug ist (nach der geltenden Bewertung: Antwortbewertung, sonst die Einschätzung) und die
-        nächste Frist, die noch nicht verstrichen ist."""
-        zug, frist, gezaehlt = {"du": 0, "andere": 0}, None, set()
+    def _am_zug_und_frist(self, unterhaltungen, jetzt: str) -> tuple[dict, dict | None]:
+        """Wer bei den Unterhaltungen am Zug ist („du“ wie die Marke „Braucht dich“, #754; „andere“ nach der Antwortbewertung) und
+        die nächste Frist, die noch nicht verstrichen ist."""
+        zug, frist, gezaehlt, verlaeufe, merk = {"du": 0, "andere": 0}, None, set(), set(), {}
+        geschuetzt, heute = self._inbox_geschuetzt(), jetzt[:10]
         for u in sorted(unterhaltungen):
+            ids = self._verlauf_von(self._unterhaltung_zeile(u, False), False, merk)[1]
+            z = self._neueste_zeile(ids)
+            if z["id"] not in verlaeufe:  # ein Verlauf zählt einmal
+                verlaeufe.add(z["id"])
+                zug["du"] += self._wartet_auf_dich_jetzt(z, ids, geschuetzt, False, jetzt)
             b = self._bewertung_aktuell(u)  # eine veraltete Bewertung zählt nicht (wie in der übrigen Anzeige)
             if not b or b["id"] in gezaehlt:  # die Bewertung eines Verlaufs zählt einmal (#381)
                 continue
             gezaehlt.add(b["id"])
-            wer = b["antwort"]["am_zug"] if b["antwort"] else ("du" if b["einschaetzung"] in ("wartet_auf_dich", "antwort_auf_dich") else None)
-            if wer in zug:
-                zug[wer] += 1
+            zug["andere"] += bool(b["antwort"] and b["antwort"]["am_zug"] == "andere")
             for k in b["kernpunkte"]:
                 if k["art"] == "frist" and k.get("datum", "") >= heute and (frist is None or k["datum"] < frist["datum"]):
                     frist = {"datum": k["datum"], "text": k["text"], "unterhaltung": u}
@@ -4973,7 +4977,7 @@ class Speicher:
         erledigt = v["stand"] == "erledigt"
         zug, frist = ({"du": 0, "andere": 0}, None) if erledigt else self._am_zug_und_frist(
             {z["unterhaltung_id"] for z in zeilen} | {r[0] for r in self.db.execute(
-                "SELECT n.unterhaltung_id FROM vorgang_belege b JOIN nachrichten n ON n.id = b.nachricht_id WHERE b.vorgang_id = ?", (v["id"],))}, jetzt[:10])
+                "SELECT n.unterhaltung_id FROM vorgang_belege b JOIN nachrichten n ON n.id = b.nachricht_id WHERE b.vorgang_id = ?", (v["id"],))}, jetzt)
         akte = self.db.execute("SELECT am FROM akten WHERE vorgang_id = ? AND stand = 'gilt'", (v["id"],)).fetchone()
         try:
             claude = bool(self.vorgang(v["id"], fuer_claude=True))
@@ -5500,7 +5504,7 @@ class Speicher:
         erster = self.db.execute("SELECT wert FROM app_einstellungen WHERE schluessel = 'eingang_seit'").fetchone()
         if erster:  # Was vor dem ersten Durchgang aufgenommen wurde (Erstimport), ist nur Bestand, wenn es unter „Wartet auf dich“ steht
             grenze = max(grenze, erster[0])
-        wartend = sorted({z["id"] for z in self._offen_zeilen("wartet_auf_mich", None, jetzt, None, False)})
+        wartend = sorted({z["id"] for z in self._offen_fest("wartet_auf_mich", None, jetzt, None, False)})
         sql = ("SELECT u.id AS id, u.art AS art, MIN(n.aufgenommen) AS seit, MAX(n.aufgenommen) AS letzte, MAX(n.id) AS nachricht,"
                " v.nachricht AS v_nachricht, v.versuche AS versuche, v.naechster AS naechster FROM unterhaltungen u"
                " JOIN konten k ON k.id = u.konto_id JOIN nachrichten n ON n.unterhaltung_id = u.id AND n.richtung = 'eingehend'"
@@ -8444,28 +8448,48 @@ class Speicher:
         jetzt = _jetzt() if jetzt is None else regeln.zeitpunkt_lesen(jetzt)
         seit = None if tage is None else regeln.offen_seit(jetzt, tage)
         liste, marke, merk = [], vor, {}
+        if wartet:
+            return self._eingang_wartend(anzahl, _marke_lesen(vor), jetzt, fuer_claude, (kanal, art, None, None, fuer_claude, seit, persoenlich))
         while True:
-            seite = self.unterhaltungen(vor=marke, anzahl=ABSCHNITT_HOECHSTENS if wartet else anzahl, kanal=kanal,
+            seite = self.unterhaltungen(vor=marke, anzahl=anzahl, kanal=kanal,
                                         art=art, seit=seit, fuer_claude=fuer_claude, persoenlich=persoenlich)
             for u in seite["unterhaltungen"]:
                 vertreter, ids = self._verlauf_von(u, fuer_claude, merk)  # eine Zeile je Verlauf (#382)
                 if vertreter != u["id"]:
                     continue
                 u["wartet_auf_dich"] = u["art"] == "direkt" and self._wartet(u["id"], u["letzte"], jetzt, ids)
-                if u["wartet_auf_dich"] or not wartet:
-                    liste.append(u)
+                liste.append(u)
             marke = seite["weiter"]
-            if not marke or len(liste) > anzahl or (not wartet and len(liste) == anzahl):
+            if not marke or len(liste) >= anzahl:
                 break
         mehr, liste = len(liste) > anzahl, liste[:anzahl]
         return {"unterhaltungen": liste, "weiter": _marke(liste[-1]["letzte_zeit"], liste[-1]["id"]) if mehr else marke}
+
+    def _eingang_wartend(self, anzahl: int, marke, jetzt: str, fuer_claude: bool, filter_: tuple) -> dict:
+        """`eingang` mit `wartet`: nur ein Abschnitt aus `_wartende` (#754), ohne alle Unterhaltungen durchzublättern."""
+        sql, werte = self._unterhaltung_filter(*filter_)
+        passt = {z["id"] for z in self.db.execute(sql, werte)}
+        zeilen = [z for z in self._wartende(jetzt, fuer_claude)
+                  if z["id"] in passt and (not marke or (z["letzte_zeit"], z["id"]) < tuple(marke))]
+        mehr, merk, liste = len(zeilen) > anzahl, {}, []
+        for z in zeilen[:anzahl]:
+            u = self._unterhaltung_aus(z, fuer_claude)
+            u["wartet_auf_dich"] = u["art"] == "direkt" and self._wartet(u["id"], u["letzte"], jetzt, self._verlauf_von(u, fuer_claude, merk)[1])
+            liste.append(u)
+        return {"unterhaltungen": liste, "weiter": _marke(zeilen[anzahl - 1]["letzte_zeit"], zeilen[anzahl - 1]["id"]) if mehr else None}
 
     def _letzte_zaehlende(self, unterhaltung_id: int, ids: list[int] | None = None):
         """Die letzte Nachricht, die für Warten und Abhaken zählt: eine automatische Antwort ist keine Antwort (#286). Mit `ids`
         die des ganzen Verlaufs (#382)."""
         ids = ids or [unterhaltung_id]
-        return self.db.execute("SELECT id, zeit, richtung, unterhaltung_id FROM nachrichten WHERE unterhaltung_id IN ("
-                               + ",".join("?" * len(ids)) + ")" + self._zaehlt + " ORDER BY zeit DESC, id DESC LIMIT 1", ids).fetchone()
+        karte, schluessel = self._gemerkt(), ("lz", tuple(ids))
+        if karte is not None and schluessel in karte:
+            return karte[schluessel]
+        letzte = self.db.execute("SELECT id, zeit, richtung, unterhaltung_id FROM nachrichten WHERE unterhaltung_id IN ("
+                                 + ",".join("?" * len(ids)) + ")" + self._zaehlt + " ORDER BY zeit DESC, id DESC LIMIT 1", ids).fetchone()
+        if karte is not None:
+            karte[schluessel] = letzte
+        return letzte
 
     def _bezug(self, unterhaltung_id: int):
         """Die Nachricht, auf die sich Abhaken und Warten beziehen: die letzte zählende, bei einer Unterhaltung nur mit
@@ -8481,6 +8505,69 @@ class Speicher:
         return bool(letzte and regeln.offen(letzte["richtung"], letzte["zeit"], "", False, jetzt, self.antwortfrist_stunden,
                                             self.offen_tage, self.warte_stunden) == "wartet_auf_mich"
                     and not self._erledigt(letzte["unterhaltung_id"], letzte["id"]) and not self._zurueckgestellt(unterhaltung_id, jetzt))
+
+    # ---- „Braucht dich“: eine Regel für Marke, Listen und Zählungen (#754) ------------------------------------------
+
+    def _braucht_dich(self, z, bereich: str, b: dict | None) -> bool:
+        """`brauchtDich` der Oberfläche (#750), dieselbe Regel: Eine geltende Bewertung entscheidet, mit `antwort` nur „du bist am
+        Zug“, sonst die Einschätzung; eine aussortierte Direktnachricht bleibt ruhig (#749). Ohne sie gelten die festen Regeln
+        (wartet auf dich, Frage an dich)."""
+        if b:
+            if self._ORDNUNG_CLAUDE[b["einschaetzung"]] is None and self._direktnachricht(z):
+                return False
+            if b["antwort"]:
+                return b["antwort"]["am_zug"] == "du"
+            return b["einschaetzung"] in ("wartet_auf_dich", "meldung_braucht_dich")
+        return bereich == "wartet" or self._frage_an_dich(z)
+
+    def _frage_an_dich(self, z) -> bool:
+        """Die Marke „frage“ der festen Kurzfassung (`regeln.kurzfassung`) aus der neuesten Nachricht."""
+        if z["art"] not in ("direkt", "gruppe"):
+            return False
+        n = self.db.execute("SELECT betreff, text, richtung FROM nachrichten WHERE unterhaltung_id = ? ORDER BY zeit DESC, id DESC LIMIT 1",
+                            (z["id"],)).fetchone()
+        if n is None:
+            return False
+        kanal = self._eins("SELECT kanal FROM konten WHERE id = ?", z["konto_id"])["kanal"]
+        return regeln.kurzfassung(z["titel"] or n["betreff"] or "", n["text"] or "", kanal, n["richtung"], z["art"])["marke"] == "frage"
+
+    def _inbox_ziel(self, bereich: str, b: dict | None) -> str | None:
+        """Die Gruppe nach Dringlichkeit; None: automatisch, steht nur in der Inbox, wenn `_inbox_bleibt` sie hält (#716)."""
+        if bereich == "rundschreiben":
+            return None
+        return self._ORDNUNG_CLAUDE[b["einschaetzung"]] if b else self._ORDNUNG_REGELN[bereich]
+
+    def _wartet_auf_dich_jetzt(self, z, ids: list[int], geschuetzt: set[int], fuer_claude: bool, jetzt: str) -> bool:
+        """Steht die Zeile gerade in der Inbox (nicht zurückgestellt, abgehakt oder aussortiert) und braucht dich? `z` mit den
+        Spalten aus `_bereich_spalten`."""
+        if self._zurueckgestellt(z["id"], jetzt) or self._abgehakt(z["id"]):
+            return False
+        bereich, b = self._bereich(z, jetzt, ids), self._bewertung_aktuell(z["id"])
+        return self._braucht_dich(z, bereich, b) and (self._inbox_ziel(bereich, b) is not None
+                                                      or self._inbox_bleibt(z, ids, geschuetzt, fuer_claude, jetzt))
+
+    def _wartende(self, jetzt: str, fuer_claude: bool, person: int | None = None) -> list:
+        """Alle Zeilen der Inbox, die gerade auf dich warten, neueste zuerst, je Verlauf eine (#382); je Abruf einmal gerechnet.
+        Mit `person` nur die mit ihr, ohne die übrigen zu rechnen."""
+        with self._ein_abruf():
+            karte = self._gemerkt()
+            schluessel = ("wd", jetzt, fuer_claude, person)
+            if karte is not None and schluessel in karte:
+                return karte[schluessel]
+            for sicht in {fuer_claude, True}:
+                self._zeilen_vorladen(sicht)
+            sql, werte = self._unterhaltung_filter(None, None, None, None, fuer_claude, None, None)
+            if person is not None:  # ohne `_person_zeile`: Für Claude Verborgenes fällt still heraus (Termin), statt „unbekannt“
+                sql, werte = sql + _MIT_PERSON, werte + [person]
+            sql = sql.replace(" FROM unterhaltungen u ", self._bereich_spalten() + " FROM unterhaltungen u ", 1)
+            geschuetzt, merk, liste = self._inbox_geschuetzt(), {}, []
+            for z in self.db.execute(sql + " ORDER BY u.letzte_zeit DESC, u.id DESC", werte).fetchall():
+                vertreter, ids = self._verlauf_von(z, fuer_claude, merk)
+                if vertreter == z["id"] and self._wartet_auf_dich_jetzt(z, ids, geschuetzt, fuer_claude, jetzt):
+                    liste.append(z)
+            if karte is not None:
+                karte[schluessel] = liste
+            return liste
 
     def _spaeter_marke(self, unterhaltung_id: int, jetzt: str | None = None) -> dict | None:
         """Das geltende Später einer Unterhaltung (#206): {handgriff, bis, ohne_antwort, wieder_da} oder nichts. Wieder da ist
@@ -8513,8 +8600,7 @@ class Speicher:
     def _bereich(self, z, jetzt: str, ids: list[int] | None = None) -> str:
         """In welchen Bereich des Eingangs eine Unterhaltung gehört, nur nach festen Regeln (#191)."""
         if z["persoenlich_bereich"] and not z["regel_bereich"]:
-            letzte = z["letzte_id"] and self._eins("SELECT id, richtung, zeit FROM nachrichten WHERE id = ?", z["letzte_id"])
-            return "wartet" if z["art"] == "direkt" and self._wartet(z["id"], letzte, jetzt, ids) else "persoenlich_neu"
+            return "wartet" if z["art"] == "direkt" and self._wartet(z["id"], z["letzte_id"], jetzt, ids) else "persoenlich_neu"
         if z["art"] == "rundschreiben" or z["marke_np"] or z["regel_bereich"]:
             return "rundschreiben"
         return "braucht_dich" if regeln.fehler_betreff(z["titel"]) and not self._abgehakt(z["id"]) else "nichts_zu_tun"
@@ -8692,7 +8778,7 @@ class Speicher:
             for z in teile[bereich]:
                 name = bereich
                 b = None if fuer_claude else self._bewertung_aktuell(z["id"])
-                ziel = None if name == "rundschreiben" else self._ORDNUNG_CLAUDE[b["einschaetzung"]] if b else self._ORDNUNG_REGELN[name]
+                ziel = self._inbox_ziel(name, b)
                 if ziel is None:
                     if not bleibt(z):
                         continue
@@ -8700,6 +8786,10 @@ class Speicher:
                         name, ziel = "persoenlich_neu", "zur_kenntnis"  # ruhig, wartet nicht auf dich (#749)
                     else:
                         ziel = self._ORDNUNG_REGELN[name] if name != "rundschreiben" and self._ORDNUNG_REGELN[name] else "uebrige"
+                if self._braucht_dich(z, bereich, b):
+                    ziel = "braucht_dich"
+                elif ziel == "braucht_dich":  # nach fester Regel oder Einschätzung, aber du bist nicht am Zug (#754)
+                    ziel = "zur_kenntnis"
                 wichtig = not fuer_claude and bool(self._wichtig(z["id"]) or (b and b["wichtig"]))
                 gruppen[ziel].append((z, b, name, wichtig))
         ergebnis = {}
@@ -8827,7 +8917,21 @@ class Speicher:
     # ---- Offenes: „Wartet auf mich“ und „Ich warte“ (regeln.offen) -------------------------------------------------
 
     def _offen_zeilen(self, welche: str, person: int | None, jetzt: str, marke, fuer_claude: bool):
-        """Direkte Unterhaltungen, an denen gemessen an ihrer letzten Nachricht etwas offen ist, neueste zuerst."""
+        """Die Zeilen der Listen „Wartet auf mich“ (wie die Marke „Braucht dich“, #754) und „Ich warte“, neueste zuerst."""
+        if welche != "wartet_auf_mich":
+            yield from self._offen_fest(welche, person, jetzt, marke, fuer_claude)
+            return
+        if person is not None and self._gemerkt() is not None:  # in einem Abruf (Vorrat fragt jede Person) einmal alle rechnen
+            ihre = {z[0] for z in self.db.execute("SELECT u.id FROM unterhaltungen u WHERE 1" + _MIT_PERSON, (person,))}
+            zeilen = [z for z in self._wartende(jetzt, fuer_claude) if z["id"] in ihre]
+        else:
+            zeilen = self._wartende(jetzt, fuer_claude, person)
+        for z in zeilen:
+            if not marke or (z["letzte_zeit"], z["id"]) < tuple(marke):
+                yield z
+
+    def _offen_fest(self, welche: str, person: int | None, jetzt: str, marke, fuer_claude: bool):
+        """Direkte Unterhaltungen, an denen nach festen Regeln, gemessen an ihrer letzten Nachricht, etwas offen ist, neueste zuerst."""
         sql = ("SELECT u.*, k.kanal, k.bezeichnung, n.zeit AS n_zeit, n.text AS n_text, n.betreff AS n_betreff, w.nachricht_id AS markiert"
                " FROM unterhaltungen u JOIN konten k ON k.id = u.konto_id"
                " JOIN nachrichten n ON n.id = (SELECT id FROM nachrichten WHERE unterhaltung_id = u.id" + self._zaehlt
@@ -8884,8 +8988,8 @@ class Speicher:
 
     def wartet_auf_mich(self, vor: str | None = None, anzahl: int = ABSCHNITT_VORGABE, person: int | None = None,
                         jetzt: str | None = None, fuer_claude: bool = False) -> dict:
-        """Direkte Unterhaltungen, deren letzte Nachricht eingehend und älter als die Antwortfrist ist: {unterhaltungen,
-        weiter}, neueste zuerst. Mit `person` nur die mit ihr. `jetzt` (Zeitpunkt mit Zeitzone) nur für Proben."""
+        """Die Unterhaltungen der Inbox, die dich brauchen, nach derselben Regel wie die Marke „Braucht dich“ (#754):
+        {unterhaltungen, weiter}, neueste zuerst. Mit `person` nur die mit ihr. `jetzt` (Zeitpunkt mit Zeitzone) nur für Proben."""
         return self._offen("wartet_auf_mich", vor, anzahl, person, jetzt, fuer_claude)
 
     def ich_warte(self, vor: str | None = None, anzahl: int = ABSCHNITT_VORGABE, person: int | None = None,

@@ -50,6 +50,8 @@ async def test_eingang_nach_dringlichkeit_mit_bewertung(dienst, monat, browser, 
     bewerten(speicher, kenntnis, "zur_kenntnis", kurz="Sam hat eine Karte für Oma besorgt.")
     bewerten(speicher, alarm, "meldung_braucht_dich", kurz="Zahlung fehlgeschlagen, bis Freitag sonst Sperre.")
     bewerten(speicher, rund, "rundschreiben", kurz="Newsletter der Bücherei.")
+    bewerten(speicher, frei[2]["id"], "antwort_auf_dich", kurz="Antwort, jetzt ist die Gegenseite dran.",
+             antwort=ANTWORT | {"am_zug": "andere"})
     ohne = frei[3]  # ein weiterer Verlauf ohne Bewertung
     async with seite(dienst, browser, groesse, angemeldet=True, pfad="/#/eingang") as s:
         await eingang(s)
