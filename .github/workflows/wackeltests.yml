@@ -1,0 +1,29 @@
+# Fällt ein bekannter Wackeltest aus, kommen Lauf, Browser und Fehlerspur als Kommentar an sein Ticket (#347).
+name: Wackeltests melden
+on:
+  workflow_run:
+    workflows: [Tests]
+    types: [completed]
+permissions: {}
+jobs:
+  melden:
+    # Nur Läufe aus diesem Repo: Bei Pull Requests von außen bestimmt ein Fremder den Inhalt des Protokolls.
+    if: ${{ github.event.workflow_run.conclusion != 'success' && github.event.workflow_run.head_repository.full_name == github.repository }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+      issues: write
+    steps:
+      # Bewusst der Hauptstand, nie der geprüfte Zweig: Dieser Job darf Tickets schreiben und führt keinen Code aus Pull Requests aus.
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          sparse-checkout: .github/skripte
+          persist-credentials: false
+      - run: python3 -I .github/skripte/wackeltests.py
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          LAUF: ${{ github.event.workflow_run.id }}
+          VERSUCH: ${{ github.event.workflow_run.run_attempt }}
