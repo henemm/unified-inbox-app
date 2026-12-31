@@ -221,6 +221,7 @@ Das Bedienkonzept (`docs/pwa-standard.md`) gilt für alles, was dieses Dokument 
 | 2026-12-28 | #580 | Zusammenführung in dieses Dokument; BED-11 als Ausnahme festgehalten |
 | 2026-12-29 | #616 | „Ab hier gehört nichts mehr dazu“ neben „Gehört nicht dazu“, auch in der Unterhaltung; danach kurz eine Linie an der Trennstelle mit „Rückgängig“, die ausblendet (Wahl des Betreibers: Variante „Neu“ mit seiner Ergänzung, keine bleibende Trennlinie) |
 | 2026-12-30 | #740 | Der Menüpunkt „People“ heißt „Contacts“ (Leiste, Seitenleiste, Seitentitel, Rückweg), auf Deutsch und Englisch; der Umschalter „Personen“/„Firmen“ bleibt. Die Bilder unter `docs/design/` zeigen noch den alten Namen |
+| 2026-12-31 | #746 | Firmenseite: Ansprechpartner sind kompakte Zeilen (Name fett, darunter die Rolle grau als Text), Name und Adressen ebenfalls Text. Ändern und „Entfernen“ hinter ⋯; das Eingabefeld erscheint nur beim Ändern an dieser Zeile (BED-13) |
 | 2026-12-30 | #736 | „Aus Inbox entfernen“ steht offen, wo nichts schützt, auch ohne fremdes Gegenüber (dort ohne Filter) |
 | 2026-12-30 | #717 | „Nicht persönlich“ heißt „Aus Inbox entfernen“ und legt mit einem Tipp den Filter an; der zweite Knopf „Immer für diesen Absender“ entfällt |
 | 2026-12-29 | #644 | Zustand eines Vorgangs als Leiste aus vier Zeichen mit Wort, immer sichtbar; „Ruht“ öffnet immer erst die Auswahl (Wahl des Betreibers: Entwurf A, Weg 2; verworfen: nur Zeichen, Umschalter, „Ruht“ sofort bis Montag) |

@@ -113,12 +113,12 @@ async def test_zusammenlegen_vorschlag_uebernehmen_rueckgaengig_und_alter_link(d
         await karte.get_by_role("button", name=t("web.claude_hinweis.uebernehmen")).click()
         await zeile(s).get_by_text(t("web.claude_hinweis.uebernommen")).wait_for()
         await s.locator(".leise-satz", has_text="nordwind-technik.example · nordwind.example").wait_for()
-        assert await s.locator(".firma-rolle").count() == 2
+        assert await s.locator(".firma-person").count() == 2
         await bild(s, "zusammenlegen-uebernommen.png")
         await s.evaluate(f"() => {{ location.hash = '#/personen/firmen/{b}'; }}")  # der alte Link
         await s.wait_for_function(f"() => location.hash === '#/personen/firmen/{a}'")
         await s.locator('a.zurueck[href="#/personen/firmen"]').wait_for()  # die Seite steht neu da, „Zurück“ führt nicht auf sie selbst
         await zeile(s).get_by_role("button", name=t("web.claude_hinweis.rueckgaengig")).click()
         await zeile(s).get_by_role("button", name=t("web.claude_hinweis.uebernehmen")).wait_for()
-        assert await s.locator(".firma-rolle").count() == 1 and s.url.endswith(f"/{a}")
+        assert await s.locator(".firma-person").count() == 1 and s.url.endswith(f"/{a}")
         assert (speicher.firma(a)["adressen"], speicher.firma(b)["id"], speicher.firma(b)["bezug"]) == (["nordwind.example"], b, "kunde")

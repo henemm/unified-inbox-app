@@ -27,6 +27,13 @@ def firmen(monat):
     return speicher, p, albrecht, leer
 
 
+async def handgriff(s, zeile, punkt):
+    """„⋯“ an einer Zeile der Firmenseite öffnen und den Punkt wählen (#746)."""
+    ziel = s.locator(f"[data-zeile='{zeile}']")
+    await ziel.locator("summary").click()
+    await ziel.get_by_role("button", name=punkt, exact=True).click()
+
+
 async def namen(s, auswahl="ul.personenliste > li > a > b"):
     return await s.locator(auswahl).all_inner_texts()
 
@@ -73,7 +80,8 @@ async def test_seite_einer_firma_und_firmen_an_der_person(dienst, firmen, browse
         ueberschriften = await s.locator("h2").all_inner_texts()
         assert ueberschriften[0] == t("web.firma.ansprechpartner") and ueberschriften[-3:] == [t("web.firma.dein_bezug"), t("web.firma.name"), t("web.firma.adressen")]
         assert await s.get_by_text("albrecht-holzbau.example").count() >= 1
-        assert await s.get_by_label(t("web.firma.rolle_von").format(name="Jonas Albrecht")).input_value() == "Geschäftsführer"
+        zeile = s.locator(".firma-person", has_text="Jonas Albrecht")
+        assert await zeile.locator("small").inner_text() == "Geschäftsführer"
         assert await s.evaluate("() => document.documentElement.scrollWidth <= document.documentElement.clientWidth")
         # Bezug umstellen, mit Rückgängig
         await s.get_by_role("button", name=t("web.firmen.bezug.kunde")).click()
@@ -87,9 +95,10 @@ async def test_seite_einer_firma_und_firmen_an_der_person(dienst, firmen, browse
         await s.get_by_label(t("web.firma.person_waehlen")).select_option(label="Ida Sommer")
         await s.get_by_label(t("web.firma.rolle"), exact=True).fill("Buchhaltung")
         await s.get_by_role("button", name=t("web.firma.hinzufuegen"), exact=True).click()
-        await s.get_by_label(t("web.firma.rolle_von").format(name="Ida Sommer")).wait_for()
+        await s.locator(".firma-person", has_text="Ida Sommer").locator("small", has_text="Buchhaltung").wait_for()
         assert {(x["id"], x["rolle"]) for x in speicher.firma(albrecht)["personen"]} >= {(ida, "Buchhaltung")}
         # Adressen
+        await handgriff(s, "adressen", t("web.firma.adressen_aendern"))
         feld = s.get_by_label(t("web.firma.adressen"))
         await feld.fill("albrecht-holzbau.example, werkstatt-albrecht.example")
         await s.get_by_role("button", name=t("web.firma.speichern")).click()
@@ -109,21 +118,22 @@ async def test_seite_einer_firma_und_firmen_an_der_person(dienst, firmen, browse
 async def test_firma_umbenennen_mit_rueckgaengig(dienst, firmen, browser):
     speicher, _, albrecht, _ = firmen
     async with seite(dienst, browser, HANDY, angemeldet=True, pfad=f"/#/personen/firmen/{albrecht}") as s:
+        await handgriff(s, "name", t("web.firma.name_speichern"))
         feld = s.get_by_label(t("web.firma.name"), exact=True)
-        await feld.wait_for()
         assert await feld.input_value() == "Albrecht Holzbau"
         await feld.fill("Albrecht Holzbau GmbH")
-        await s.get_by_role("button", name=t("web.firma.name_speichern")).click()
+        await s.get_by_role("button", name=t("web.firma.speichern")).click()
         await s.locator("h1").filter(has_text="Albrecht Holzbau GmbH").wait_for()
         assert speicher.firma(albrecht)["name"] == "Albrecht Holzbau GmbH"
         await s.get_by_role("button", name=t("web.firma.rueckgaengig")).click()
         await s.locator("h1").filter(has_text="Albrecht Holzbau").and_(s.locator(":not(:has-text('GmbH'))")).wait_for()
         assert speicher.firma(albrecht)["name"] == "Albrecht Holzbau"
-        assert await s.get_by_label(t("web.firma.name"), exact=True).input_value() == "Albrecht Holzbau"
+        await expect(s.locator("[data-zeile=name] .angabe-inhalt")).to_have_text("Albrecht Holzbau")
         # leerer Name wird abgelehnt, die Firma behält ihren Namen
+        await handgriff(s, "name", t("web.firma.name_speichern"))
         await s.get_by_label(t("web.firma.name"), exact=True).fill("  ")
-        await s.get_by_role("button", name=t("web.firma.name_speichern")).click()
-        await s.locator(".fehler, [role=alert]").first.wait_for()
+        await s.get_by_role("button", name=t("web.firma.speichern")).click()
+        await s.locator("[data-zeile=name] form [role=alert]").wait_for()
         assert speicher.firma(albrecht)["name"] == "Albrecht Holzbau"
 
 
@@ -163,3 +173,66 @@ async def test_was_gerade_laeuft_mit_belegen_und_wer_fehlt(dienst, firmen, brows
         await s.locator("h1").filter(has_text="Zimmerei Nord").wait_for()
         await s.locator("h2").first.wait_for()
         assert await s.locator(".firma-lauf").count() == 0
+
+
+@pytest.mark.parametrize("breite", [HANDY, RECHNER])
+@pytest.mark.parametrize("browser", BROWSER)
+async def test_ansprechpartner_als_text_und_aendern_hinter_mehr(dienst, firmen, browser, breite):
+    """#746: Die Rolle ist Text; ändern, ergänzen und entfernen liegen hinter „⋯“ der Zeile."""
+    speicher, p, albrecht, _ = firmen
+    jonas, ida = p["Jonas Albrecht"], p["Ida Sommer"]
+    speicher.firma_person_zuordnen(albrecht, ida, "")
+    rollen = lambda: {x["id"]: x["rolle"] for x in speicher.firma(albrecht)["personen"]}
+    async with seite(dienst, browser, breite, angemeldet=True, pfad=f"/#/personen/firmen/{albrecht}") as s:
+        zeile = s.locator(f"[data-zeile='person-{jonas}']")
+        ohne = s.locator(f"[data-zeile='person-{ida}']")
+        await zeile.wait_for()
+        assert await s.locator(".person-inhalt input:visible:not(.firma-neu input, .claude-hinweis input)").count() == 0
+        assert await zeile.locator("small").inner_text() == "Geschäftsführer" and await ohne.locator("small").count() == 0
+        assert not await s.get_by_role("button", name=t("web.firma.entfernen")).count()
+        link = zeile.locator("a")
+        assert (await link.bounding_box())["height"] >= 44
+        assert "underline" not in await link.evaluate("a => getComputedStyle(a.querySelector('b')).textDecorationLine + getComputedStyle(a).textDecorationLine")
+        feld = s.get_by_label(t("web.firma.rolle_von").format(name="Jonas Albrecht"))
+        mehr = zeile.locator("summary")
+        # Abbrechen und Esc lassen alles, wie es war; der Fokus kehrt zum „⋯“ zurück
+        for abbruch in ("knopf", "esc"):
+            await handgriff(s, f"person-{jonas}", t("web.firma.rolle_aendern"))
+            assert await feld.input_value() == "Geschäftsführer" and await s.locator(".firma-angabe").count() == 1
+            await feld.fill("Verworfen")
+            await (zeile.get_by_role("button", name=t("web.firmen.abbrechen")).click() if abbruch == "knopf" else feld.press("Escape"))
+            await expect(feld).to_have_count(0)
+            await expect(mehr).to_be_focused()
+        assert rollen()[jonas] == "Geschäftsführer"
+        # Ändern mit Enter
+        await handgriff(s, f"person-{jonas}", t("web.firma.rolle_aendern"))
+        await feld.fill("Inhaber und Meister für Dachstühle, Holzrahmenbau und alles, was sonst noch anfällt")
+        await feld.press("Enter")
+        await expect(zeile.locator("small")).to_contain_text("Inhaber und Meister")
+        await expect(mehr).to_be_focused()
+        assert rollen()[jonas].startswith("Inhaber")
+        assert await s.evaluate("() => document.documentElement.scrollWidth <= document.documentElement.clientWidth")
+        # Ergänzen
+        await handgriff(s, f"person-{ida}", t("web.firma.rolle_ergaenzen"))
+        await s.get_by_label(t("web.firma.rolle_von").format(name="Ida Sommer")).fill("Buchhaltung")
+        await ohne.get_by_role("button", name=t("web.firma.speichern")).click()
+        await expect(ohne.locator("small")).to_have_text("Buchhaltung")
+        assert rollen()[ida] == "Buchhaltung"
+        # das Menü der letzten Zeile ist ganz zu sehen
+        letzte = s.locator(".firma-person").last
+        await letzte.locator("summary").click()
+        entfernen = letzte.get_by_role("button", name=t("web.firma.entfernen"))
+        await expect(entfernen).to_be_in_viewport(ratio=1)
+        await entfernen.click(trial=True)
+        await s.keyboard.press("Escape")
+        # Entfernen und Rückgängig
+        await handgriff(s, f"person-{jonas}", t("web.firma.entfernen"))
+        await expect(zeile).to_have_count(0)
+        assert jonas not in rollen()
+        await s.get_by_role("button", name=t("web.firma.rueckgaengig")).click()
+        await zeile.wait_for()
+        assert rollen()[jonas].startswith("Inhaber")
+        if bild := os.environ.get("ROLLEN_BILD"):
+            await s.screenshot(path=f"{bild}-{breite['width']}.png", full_page=True)
+        await zeile.locator("a").click()
+        await s.wait_for_url(f"**/#/personen/{jonas}")

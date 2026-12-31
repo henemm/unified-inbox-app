@@ -54,7 +54,7 @@ Die Seite „Heute“ (Today) gibt es nicht mehr; `#/heute` führt in die Inbox 
 
 ### Firma
 
-- Seite einer Firma (#654, Konzept #639): Kopf mit Bezug und Adressen, Ansprechpartner mit Rolle, Vorgänge, letzte Unterhaltungen, „Dein Bezug“, Adressen; jede Änderung mit „Rückgängig“.
+- Seite einer Firma (#654, Konzept #639): Kopf mit Bezug und Adressen, Ansprechpartner mit Rolle, Vorgänge, letzte Unterhaltungen, „Dein Bezug“, Name, Adressen; jede Änderung mit „Rückgängig“. Rollen, Name und Adressen stehen als Text da (#746): „⋯“ an der Zeile ändert (Feld nur dort, „Speichern“ / „Abbrechen“, Enter und Esc) und entfernt einen Ansprechpartner; ein Tipp auf dessen Zeile öffnet die Person.
 - Doppelte Firma (#741): Sagt der Betreiber Claude auf der Seite der Firma, die bleiben soll, dass eine andere dieselbe ist (Name oder Link), zeigt die Vorschlagskarte „Zusammenlegen mit“ und Name und Adressen der anderen. Erst „Übernehmen“ legt zusammen, „Rückgängig“ stellt beide wieder her. Der Link der aufgegangenen Firma führt zur bleibenden. Einen Knopf zum Zusammenlegen gibt es nicht.
 - „✦ Was gerade läuft“ (#656) direkt unter dem Kopf, nur wenn Claude es über den Konnektor geschrieben hat: je Punkt der Text und die Verweise „Mail vom …“ / „Nachricht vom …“ auf die Unterhaltung, darunter leise „Von Claude.“ und, wenn Ansprechpartner „Nicht für Claude“ sind, „{Namen} ist/sind „Nicht für Claude“, deren Nachrichten fehlen hier.“ Ein Punkt, dessen Beleg später ausgenommen wird, verschwindet; ohne Punkte entfällt die Karte.
 
