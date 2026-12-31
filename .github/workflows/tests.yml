@@ -30,21 +30,33 @@ jobs:
         with:
           python-version: "3.12"
           cache: pip
-      # Die Tests der Sicherung nutzen das echte age (auf dem Server aus den Paketquellen von Ubuntu 24.04).
-      - run: sudo apt-get install -y --no-install-recommends age
       - run: pip install -r requirements.txt
       - id: playwright
         run: echo "version=$(python -c 'from importlib.metadata import version; print(version("playwright"))')" >> "$GITHUB_OUTPUT"
+      # Systempakete: age (die Tests der Sicherung nutzen das echte) und die Bibliotheken der Browser. Der Zwischenspeicher gilt je
+      # Stand des GitHub-Rechners; nur ohne Treffer wird geladen, mit Zeitgrenze (#347).
+      - id: rechner
+        run: echo "stand=$ImageOS-$ImageVersion" >> "$GITHUB_OUTPUT"
+      - id: pakete
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/systempakete
+          key: systempakete-${{ steps.rechner.outputs.stand }}-${{ steps.playwright.outputs.version }}-${{ hashFiles('.github/skripte/systempakete.sh') }}
+      - run: .github/skripte/systempakete.sh ~/systempakete
+        timeout-minutes: 15
+      # Gleich speichern, nicht erst nach grünen Tests.
+      - if: steps.pakete.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ~/systempakete
+          key: ${{ steps.pakete.outputs.cache-primary-key }}
       - id: browser
         uses: actions/cache@v4
         with:
           path: ~/.cache/ms-playwright
           key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}
       - if: steps.browser.outputs.cache-hit != 'true'
-        run: python -m playwright install --with-deps chromium firefox webkit
-      # Die Systempakete liegen nicht im Zwischenspeicher und werden je Lauf neu installiert.
-      - if: steps.browser.outputs.cache-hit == 'true'
-        run: python -m playwright install-deps chromium firefox webkit
+        run: python -m playwright install chromium firefox webkit
       - run: python -m pytest -q -rs --teil ${{ matrix.teil }}/6
   # Pflichtprüfung des Branch-Schutzes: grün nur, wenn alle Teile grün sind (auch ein abgebrochener oder übersprungener
   # Teil lässt sie rot werden).

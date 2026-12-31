@@ -1,0 +1,1 @@
+Prüfungen auf GitHub: Die Systempakete der Browser kommen aus dem Zwischenspeicher. Muss doch geladen werden, gilt eine Zeitgrenze mit Wechsel des Paketspiegels, statt bis zum Abbruch nach 30 Minuten zu warten (#347).
