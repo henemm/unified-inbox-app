@@ -527,11 +527,17 @@ ul.personenliste a, .karte {
 .suchzeile input { flex: 1; margin-top: 0 !important; }
 .personen-schalter.bezug button { flex: 1 1 40%; }
 .plus-knopf { flex: none; width: 44px; height: 44px; font: inherit; font-size: 26px; line-height: 1; color: var(--ac); background: var(--tint); border: 0; border-radius: 50%; cursor: pointer; }
-.firma-neu, .firma-adressen { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0; }
+.firma-neu { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0; }
 .firma-neu[hidden] { display: none; }
-.firma-neu input, .firma-adressen input { flex: 1 1 180px; }
-.firma-rolle { display: flex; align-items: center; gap: 10px; }
-.firma-rolle input { flex: 1; }
+.firma-neu input { flex: 1 1 180px; }
+/* Angaben der Firmenseite (#746): zum Lesen Text mit „⋯“ rechts, das Feld nur beim Ändern. */
+.karte.angabe { display: flex; align-items: center; gap: 8px; padding: 6px 6px 6px 14px; }
+.angabe-inhalt, .firma-angabe { flex: 1 1 auto; min-width: 0; }
+.angabe-link { display: flex; flex-direction: column; justify-content: center; min-height: 44px; color: inherit; text-decoration: none; }
+.angabe > details.mehr > summary { background: transparent; border: 0; color: var(--mu); }
+.firma-angabe { padding: 6px 8px 6px 0; }
+.firma-angabe input { box-sizing: border-box; width: 100%; }
+.firma-angabe .knoepfe { justify-content: flex-end; }
 .firma-hinweis:empty { display: none; }
 .firma-hinweis { display: flex; align-items: center; gap: 12px; margin: 10px 2px; font-size: 14px; }
 /* Seite der Person (#88): Abschnitte in der Reihenfolge des Entwurfs, Namen als Link zur Person. */

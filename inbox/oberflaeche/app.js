@@ -2650,26 +2650,70 @@ function seiteFirma(id) {
   const fehler = ort();
   const hinweis = el('div', { class: 'firma-hinweis', role: 'status' });
   const karte = (...kinder) => el('div', { class: 'karte' }, ...kinder);
-  const tun = async (pfad, daten, satz) => {
+  const tun = async (pfad, daten, satz, meldung = fehler) => {
     try {
       const r = await senden(`/api/firmen/${id}/${pfad}`, daten);
       fehler.leeren();
       firmaHinweis(hinweis, satz, r.aenderung, laden);
       await laden();
+      return true;
     } catch (f) {
-      fehler.fehler(f.meldung ?? t('web.fehler'));
+      meldung.fehler(f.meldung ?? t('web.fehler'));
+      return false;
     }
   };
 
-  function ansprechpartner(f, personen) {
-    const zeilen = f.personen.map((p) => {
-      const rolle = el('input', { type: 'text', value: p.rolle, maxlength: '120', placeholder: t('web.firma.rolle'), autocomplete: 'off',
-        'aria-label': fmt(t('web.firma.rolle_von'), { name: p.name }) });
-      rolle.addEventListener('change', () => tun('personen/rolle', { person: p.id, rolle: rolle.value }, t('web.firma.hinweis_geaendert')));
-      const weg = el('button', { type: 'button', class: 'link', text: t('web.firma.entfernen'), 'aria-label': fmt(t('web.firma.entfernen_von'), { name: p.name }) });
-      weg.addEventListener('click', () => tun('personen/loesen', { person: p.id }, fmt(t('web.firma.hinweis_entfernt'), { name: p.name })));
-      return karte(el('p', {}, el('a', { class: 'person-link', href: '#/personen/' + p.id }, el('b', { text: p.name }))), el('div', { class: 'firma-rolle' }, rolle, weg));
+  const punkt = (text, ablauf) => {
+    const knopf = el('button', { type: 'button', text });
+    knopf.addEventListener('click', ablauf);
+    return knopf;
+  };
+
+  // Eine Angabe zum Lesen mit „⋯“ (#746, BED-13): Das Feld erscheint nur an dieser Zeile und nur zum Ändern. `speichern` liefert zum
+  // eingegebenen Wert den Auftrag für `tun` oder nichts, wenn sich nichts ändert.
+  function angabe(schluessel, inhalt, { menue, aendern, feldNeu, speichern, weitere = [], klasse = [] }) {
+    const karte = el('div', { class: ['karte', 'angabe', ...klasse], 'data-zeile': schluessel });
+    const lesen = () => karte.replaceChildren(el('div', { class: 'angabe-inhalt' }, ...inhalt), mehrMenue(menue, [punkt(aendern, bearbeiten), ...weitere]));
+    const zurueck = () => { lesen(); karte.querySelector('summary').focus(); };
+    function bearbeiten() {
+      const feld = feldNeu();
+      const meldung = ort();
+      const ja = el('button', { type: 'submit', class: ['knapp', 'voll'], text: t('web.firma.speichern') });
+      const nein = el('button', { type: 'button', class: 'knapp', text: t('web.firmen.abbrechen') });
+      nein.addEventListener('click', zurueck);
+      const formular = el('form', { class: 'firma-angabe' }, feld, el('div', { class: 'knoepfe' }, nein, ja), meldung);
+      formular.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.preventDefault(); zurueck(); } });
+      formular.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const auftrag = speichern(feld.value);
+        if (!auftrag) return zurueck();
+        ja.disabled = true;
+        if (await tun(...auftrag, meldung)) rest.querySelector(`[data-zeile="${schluessel}"] summary`)?.focus();
+        else { ja.disabled = false; feld.focus(); }
+      });
+      karte.replaceChildren(formular);
+      feld.focus();
+    }
+    lesen();
+    return karte;
+  }
+
+  const textFeld = (wert, name, mehr = {}) => () => el('input', { type: 'text', value: wert, 'aria-label': name, autocomplete: 'off', ...mehr });
+
+  function personZeile(p) {
+    const weg = punkt(t('web.firma.entfernen'), () => tun('personen/loesen', { person: p.id }, fmt(t('web.firma.hinweis_entfernt'), { name: p.name })));
+    const link = el('a', { class: 'angabe-link', href: '#/personen/' + p.id }, el('b', { text: p.name }), ...(p.rolle ? [el('small', { text: p.rolle })] : []));
+    return angabe(`person-${p.id}`, [link], {
+      klasse: ['firma-person'], weitere: [weg],
+      menue: fmt(t('web.firma.mehr_zu'), { name: p.name }),
+      aendern: t(p.rolle ? 'web.firma.rolle_aendern' : 'web.firma.rolle_ergaenzen'),
+      feldNeu: textFeld(p.rolle, fmt(t('web.firma.rolle_von'), { name: p.name }), { maxlength: '120', placeholder: t('web.firma.rolle') }),
+      speichern: (wert) => wert.trim() !== p.rolle && ['personen/rolle', { person: p.id, rolle: wert }, t('web.firma.hinweis_geaendert')],
     });
+  }
+
+  function ansprechpartner(f, personen) {
+    const zeilen = f.personen.map(personZeile);
     const dabei = new Set(f.personen.map((p) => p.id));
     const wahl = el('select', { 'aria-label': t('web.firma.person_waehlen') }, el('option', { value: '', text: t('web.firma.person_waehlen') }),
       ...personen.filter((p) => !dabei.has(p.id)).map((p) => el('option', { value: String(p.id), text: p.name })));
@@ -2695,27 +2739,26 @@ function seiteFirma(id) {
   }
 
   function adressenFeld(f) {
-    const feld = el('input', { type: 'text', id: 'firma-adressen', value: f.adressen.join(', '), autocomplete: 'off', autocapitalize: 'none', spellcheck: 'false',
-      'aria-label': t('web.firma.adressen') });
-    const speichern = el('button', { type: 'submit', class: 'knapp', text: t('web.firma.speichern') });
-    const formular = el('form', { class: 'firma-adressen' }, feld, speichern);
-    formular.addEventListener('submit', (e) => {
-      e.preventDefault();
-      tun('adressen', { adressen: feld.value.split(/[,\s]+/).filter(Boolean) }, t('web.firma.hinweis_geaendert'));
-    });
-    return [el('h2', { text: t('web.firma.adressen') }), formular, el('p', { class: ['klein', 'leise'], text: t('web.firma.adressen_satz') })];
+    const inhalt = f.adressen.length ? f.adressen.map((a) => el('p', { text: a })) : [el('p', { class: 'leise', text: t('web.firma.keine_adressen') })];
+    return [el('h2', { text: t('web.firma.adressen') }), angabe('adressen', inhalt, {
+      menue: t('web.firma.mehr_adressen'),
+      aendern: t(f.adressen.length ? 'web.firma.adressen_aendern' : 'web.firma.adressen_ergaenzen'),
+      feldNeu: textFeld(f.adressen.join(', '), t('web.firma.adressen'), { id: 'firma-adressen', autocapitalize: 'none', spellcheck: 'false' }),
+      speichern: (wert) => {
+        const adressen = wert.split(/[,\s]+/).filter(Boolean);
+        return adressen.join() !== f.adressen.join() && ['adressen', { adressen }, t('web.firma.hinweis_geaendert')];
+      },
+    }), el('p', { class: ['klein', 'leise'], text: t('web.firma.adressen_satz') })];
   }
 
-  // Der Name der Firma (#671): ein Feld wie bei den Adressen; „Rückgängig“ kommt wie bei den übrigen Feldern der Seite.
+  // Der Name der Firma (#671): wie die Adressen als Text mit „⋯“; „Rückgängig“ kommt wie bei den übrigen Angaben der Seite.
   function namenFeld(f) {
-    const feld = el('input', { type: 'text', id: 'firma-name', value: f.name, maxlength: '120', autocomplete: 'off', 'aria-label': t('web.firma.name') });
-    const speichern = el('button', { type: 'submit', class: 'knapp', text: t('web.firma.name_speichern') });
-    const formular = el('form', { class: 'firma-adressen' }, feld, speichern);
-    formular.addEventListener('submit', (e) => {
-      e.preventDefault();
-      if (feld.value.trim() !== f.name) tun('umbenennen', { name: feld.value }, t('web.firma.hinweis_umbenannt'));
-    });
-    return [el('h2', { text: t('web.firma.name') }), formular];
+    return [el('h2', { text: t('web.firma.name') }), angabe('name', [el('p', { text: f.name })], {
+      menue: t('web.firma.mehr_name'),
+      aendern: t('web.firma.name_speichern'),
+      feldNeu: textFeld(f.name, t('web.firma.name'), { id: 'firma-name', maxlength: '120' }),
+      speichern: (wert) => wert.trim() !== f.name && ['umbenennen', { name: wert }, t('web.firma.hinweis_umbenannt')],
+    })];
   }
 
   // „✦ Was gerade läuft“ (#656): nur, wenn Claude etwas geschrieben hat; je Punkt der Verweis auf die Nachricht, darunter leise, wer fehlt.
