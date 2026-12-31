@@ -93,7 +93,7 @@ def _schnappschuss(speicher: Speicher, jetzt: str | None) -> dict:
                 vorhanden.add(x["id"])
                 if x["letzte_zeit"] < seit:
                     continue  # nichts außerhalb der 30 Tage; vor dem Aufbau geprüft, an der Instanz die meisten (#432)
-                m = {**speicher.unterhaltung(x["id"], jetzt=jetzt), "im_verlauf": True}
+                m = {**speicher.unterhaltung(x["id"], wartet=u["wartet_auf_dich"]), "im_verlauf": True}
                 m["verlauf"] = u["verlauf"]
                 m["nachrichten"] = _nachrichten(speicher, x["id"], seit)
                 m["einordnungen"] = speicher.einordnungen_zur_seite(x["id"])

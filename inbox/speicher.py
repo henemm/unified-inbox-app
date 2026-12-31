@@ -8743,17 +8743,18 @@ class Speicher:
                 karte["pu"].setdefault(person, []).append(unterhaltung)
         karte["u*", fuer_claude] = True
 
-    def unterhaltung(self, unterhaltung_id: int, fuer_claude: bool = False, jetzt: str | None = None) -> dict:
+    def unterhaltung(self, unterhaltung_id: int, fuer_claude: bool = False, wartet: bool | None = None) -> dict:
         """Kopf einer Unterhaltung. Eine für Claude ausgenommene gibt es für Claude nicht (`unbekannt`). Für den Betreiber
         mit `entwuerfe`: die Mails mit einem offenen Entwurf, älteste zuerst (#120), und `wartet_auf_dich` nach der Regel des
-        Eingangs für den ganzen Verlauf (#750); für Claude fehlen die Felder. `jetzt` nur für Proben und den Vorrat."""
+        Eingangs für den ganzen Verlauf (#750); für Claude fehlen die Felder. `wartet`: diese Regel ist für den Verlauf schon
+        gerechnet (Vorrat, spart die Abfragen)."""
         u = self._unterhaltung_aus(self._unterhaltung_zeile(unterhaltung_id, fuer_claude), fuer_claude)
         if not fuer_claude:
             u["entfernbar"] = self._entfernbar(u)
-            u["wartet_auf_dich"] = False
-            if u["art"] == "direkt":
-                ids = self._verlauf_ids(u["id"])
-                u["wartet_auf_dich"] = self._bereich(self._neueste_zeile(ids), jetzt or _jetzt(), ids) == "wartet"
+            if u["art"] == "direkt" and wartet is None:
+                ids = self._verlauf_von(u, False, {})[1]  # der ganze Verlauf, wie im Eingang, auch für Claude Ausgenommenes
+                wartet = self._bereich(self._neueste_zeile(ids), _jetzt(), ids) == "wartet"
+            u["wartet_auf_dich"] = u["art"] == "direkt" and wartet
             u["entwuerfe"] = [z[0] for z in self.db.execute(
                 "SELECT nachricht_id FROM entwuerfe WHERE unterhaltung_id = ? AND zustand = 'offen' GROUP BY nachricht_id"
                 " ORDER BY nachricht_id", (u["id"],))]
