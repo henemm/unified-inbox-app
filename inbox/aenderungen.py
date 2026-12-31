@@ -23,6 +23,13 @@ HUELLE_PFADE = ("inbox/oberflaeche/", "inbox/seiten.py")
 DATEI = "inbox/aenderungen.py"
 
 EINTRAEGE = (
+    {"nr": 72, "datum": "2026-12-31",
+     "de": {"satz": "„Braucht dich“ zählt jetzt in allen Listen gleich.",
+            "punkte": ["Gruppe, Wartende, „Wartet auf mich“, Firmen und Vorgänge zeigen dasselbe wie die Marke.",
+                       "Die Zahlen können dadurch höher sein; in der Inbox bleibt alles sichtbar."]},
+     "en": {"satz": "“Needs you” is now counted the same way in every list.",
+            "punkte": ["Group, waiting list, “Waiting for me”, companies and cases match the mark.",
+                       "Counts may be higher as a result; everything stays visible in the Inbox."]}},
     {"nr": 71, "datum": "2026-12-31",
      "de": {"satz": "Namen von Personen stehen jetzt ohne angehängten Firmennamen da.",
             "punkte": ["Das gilt für neue und für alle vorhandenen; Namen, die du selbst gesetzt hast, bleiben.",
