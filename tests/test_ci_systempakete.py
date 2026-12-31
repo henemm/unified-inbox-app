@@ -46,7 +46,7 @@ def test_treffer_installiert_ohne_netz(lauf):
     assert ergebnis.returncode == 0, ergebnis.stderr
     [aufruf] = protokoll
     assert aufruf.startswith("apt-get install") and aufruf.endswith(f" {lauf.ablage}/libx.deb")
-    assert "Acquire::http::Proxy=http://127.0.0.1:9 " in aufruf and "Acquire::https::Proxy=http://127.0.0.1:9 " in aufruf
+    assert " -o Dir::State::Lists=" in aufruf  # leeres Paketverzeichnis: apt kennt keinen Spiegel
 
 
 def test_laden_hat_eine_zeitgrenze_und_installiert_danach(lauf):
