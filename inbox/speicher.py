@@ -8594,9 +8594,12 @@ class Speicher:
         """`_inbox_bleibt` für den Verlauf einer Unterhaltung, vertreten wie in der Inbox durch die neueste: für den Vorrat
         ohne Netz und die Mitteilungen (#716)."""
         ids = self._verlauf_ids(unterhaltung_id)
-        z = self.db.execute("SELECT u.*" + self._bereich_spalten() + f" FROM unterhaltungen u WHERE u.id IN ({','.join('?' * len(ids))})"
-                            " ORDER BY u.letzte_zeit DESC, u.id DESC LIMIT 1", ids).fetchone()
-        return self._inbox_bleibt(z, ids, geschuetzt, False, jetzt)
+        return self._inbox_bleibt(self._neueste_zeile(ids), ids, geschuetzt, False, jetzt)
+
+    def _neueste_zeile(self, ids: list[int]):
+        """Die Unterhaltung, die einen Verlauf in der Inbox vertritt, mit den Spalten für `_bereich` und `_inbox_bleibt`."""
+        return self.db.execute("SELECT u.*" + self._bereich_spalten() + f" FROM unterhaltungen u WHERE u.id IN ({','.join('?' * len(ids))})"
+                               " ORDER BY u.letzte_zeit DESC, u.id DESC LIMIT 1", ids).fetchone()
 
     def _inbox_geschuetzt(self) -> set[int]:
         """Unterhaltungen, die eine Einstufung als automatisch nicht aus der Inbox nimmt, weil der Eingang sie auch nie ablehnt (#704):
@@ -8749,12 +8752,18 @@ class Speicher:
                 karte["pu"].setdefault(person, []).append(unterhaltung)
         karte["u*", fuer_claude] = True
 
-    def unterhaltung(self, unterhaltung_id: int, fuer_claude: bool = False) -> dict:
+    def unterhaltung(self, unterhaltung_id: int, fuer_claude: bool = False, wartet: bool | None = None) -> dict:
         """Kopf einer Unterhaltung. Eine für Claude ausgenommene gibt es für Claude nicht (`unbekannt`). Für den Betreiber
-        mit `entwuerfe`: die Mails mit einem offenen Entwurf, älteste zuerst (#120); für Claude fehlt das Feld."""
+        mit `entwuerfe`: die Mails mit einem offenen Entwurf, älteste zuerst (#120), und `wartet_auf_dich` nach der Regel des
+        Eingangs für den ganzen Verlauf (#750); für Claude fehlen die Felder. `wartet`: diese Regel ist für den Verlauf schon
+        gerechnet (Vorrat, spart die Abfragen)."""
         u = self._unterhaltung_aus(self._unterhaltung_zeile(unterhaltung_id, fuer_claude), fuer_claude)
         if not fuer_claude:
             u["entfernbar"] = self._entfernbar(u)
+            if u["art"] == "direkt" and wartet is None:
+                ids = self._verlauf_von(u, False, {})[1]  # der ganze Verlauf, wie im Eingang, auch für Claude Ausgenommenes
+                wartet = self._bereich(self._neueste_zeile(ids), _jetzt(), ids) == "wartet"
+            u["wartet_auf_dich"] = u["art"] == "direkt" and wartet
             u["entwuerfe"] = [z[0] for z in self.db.execute(
                 "SELECT nachricht_id FROM entwuerfe WHERE unterhaltung_id = ? AND zustand = 'offen' GROUP BY nachricht_id"
                 " ORDER BY nachricht_id", (u["id"],))]
