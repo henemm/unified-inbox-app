@@ -22,7 +22,9 @@ laden() {
 }
 
 installieren() {
-  sudo apt-get install -y --no-install-recommends --no-download "$ablage"/*.deb
+  # Der tote Proxy sperrt das Netz: Fehlt ein Paket, scheitert der Schritt sofort, statt doch langsam zu laden. (`--no-download`
+  # lehnt auch die Dateien aus der Ablage ab.)
+  sudo apt-get install -y --no-install-recommends -o Acquire::http::Proxy=http://127.0.0.1:9 -o Acquire::https::Proxy=http://127.0.0.1:9 "$ablage"/*.deb
 }
 
 if compgen -G "$ablage/*.deb" > /dev/null; then
