@@ -648,9 +648,9 @@ def test_wartet_auf_mich_und_ich_warte(welt):
     def titel(ergebnis):
         return [u["id"] for u in ergebnis["unterhaltungen"]]
 
-    # Wartet auf mich (#754, wie die Marke „Braucht dich“): Fragen an mich, auch in Gruppen und ältere, dazu jede direkte Unterhaltung,
-    # deren letzte Nachricht eingehend und älter als die Frist ist.
-    fragen = [gruppe, alt["unterhaltung"], uralt["unterhaltung"]]
+    # Wartet auf mich (#754, wie die Marke „Braucht dich“): Fragen an mich, auch in Gruppen, dazu jede direkte Unterhaltung, deren
+    # letzte Nachricht eingehend und älter als die Frist ist. Nach `offen_tage` verfällt beides, auch eine Frage (`uralt`).
+    fragen = [gruppe, alt["unterhaltung"]]
     assert titel(s.wartet_auf_mich(jetzt=JETZT)) == fragen
     assert titel(s.wartet_auf_mich(jetzt="2026-12-01T08:00:00+01:00")) == [frisch["unterhaltung"], *fragen]  # genau 24 Stunden
     assert titel(s.wartet_auf_mich(jetzt="2026-12-01T07:59:59+01:00")) == fragen

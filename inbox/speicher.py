@@ -8266,13 +8266,20 @@ class Speicher:
             "spaeter": self._spaeter_marke(z["id"], jetzt),
             "letzte": letzte and {"id": letzte["id"], "zeit": letzte["zeit"], "richtung": letzte["richtung"],
                                   "auszug": _auszug(letzte["text"] or letzte["betreff"]), "adresse": letzte["adresse"]},
-            "kurzfassung": {"regel": regeln.kurzfassung(z["titel"] or (letzte and letzte["betreff"]) or "",
-                                                         (letzte and letzte["text"]) or "", z["kanal"],
-                                                         letzte["richtung"] if letzte else "eingehend", z["art"]),
+            "kurzfassung": {"regel": self._kurzfassung_regel(z, letzte, z["kanal"], jetzt),
                             "claude": self._kurzfassung_claude(z["id"])},
         } | ({} if fuer_claude else {"wichtig": self._wichtig(z["id"]), "bewertung": self._bewertung_aktuell(z["id"]),
                                    "entwurf_bereit": self._entwurf_bereit(z["id"]),
                                    "claude_sieht": self._claude_sieht(z["id"]), "vorgang": self._vorgang_marke(z["id"])})
+
+    def _kurzfassung_regel(self, z, n, kanal: str, jetzt: str | None) -> dict:
+        """`regeln.kurzfassung` aus der neuesten Nachricht `n`. Die Marke „frage“ verfällt wie „wartet auf dich“ nach `offen_tage`
+        (#754); die Oberfläche bekommt nur dieses Ergebnis."""
+        kurz = regeln.kurzfassung(z["titel"] or (n and n["betreff"]) or "", (n and n["text"]) or "", kanal,
+                                  n["richtung"] if n else "eingehend", z["art"])
+        if kurz["marke"] == "frage" and n["zeit"] < regeln.offen_seit(jetzt or _jetzt(), self.offen_tage):
+            kurz["marke"] = ""
+        return kurz
 
     def _vorgang_marke(self, unterhaltung_id: int) -> dict | None:
         """Die Marke „Vorgang“ für den Betreiber (#310): der Vorgang, den der neueste geltende Extrakt der Unterhaltung nennt. Nennt der
@@ -8508,7 +8515,7 @@ class Speicher:
 
     # ---- „Braucht dich“: eine Regel für Marke, Listen und Zählungen (#754) ------------------------------------------
 
-    def _braucht_dich(self, z, bereich: str, b: dict | None) -> bool:
+    def _braucht_dich(self, z, bereich: str, b: dict | None, jetzt: str | None) -> bool:
         """`brauchtDich` der Oberfläche (#750), dieselbe Regel: Eine geltende Bewertung entscheidet, mit `antwort` nur „du bist am
         Zug“, sonst die Einschätzung; eine aussortierte Direktnachricht bleibt ruhig (#749). Ohne sie gelten die festen Regeln
         (wartet auf dich, Frage an dich)."""
@@ -8518,18 +8525,18 @@ class Speicher:
             if b["antwort"]:
                 return b["antwort"]["am_zug"] == "du"
             return b["einschaetzung"] in ("wartet_auf_dich", "meldung_braucht_dich")
-        return bereich == "wartet" or self._frage_an_dich(z)
+        return bereich == "wartet" or self._frage_an_dich(z, jetzt)
 
-    def _frage_an_dich(self, z) -> bool:
-        """Die Marke „frage“ der festen Kurzfassung (`regeln.kurzfassung`) aus der neuesten Nachricht."""
+    def _frage_an_dich(self, z, jetzt: str | None) -> bool:
+        """Die Marke „frage“ der festen Kurzfassung (`_kurzfassung_regel`) aus der neuesten Nachricht."""
         if z["art"] not in ("direkt", "gruppe"):
             return False
-        n = self.db.execute("SELECT betreff, text, richtung FROM nachrichten WHERE unterhaltung_id = ? ORDER BY zeit DESC, id DESC LIMIT 1",
+        n = self.db.execute("SELECT betreff, text, richtung, zeit FROM nachrichten WHERE unterhaltung_id = ? ORDER BY zeit DESC, id DESC LIMIT 1",
                             (z["id"],)).fetchone()
         if n is None:
             return False
         kanal = self._eins("SELECT kanal FROM konten WHERE id = ?", z["konto_id"])["kanal"]
-        return regeln.kurzfassung(z["titel"] or n["betreff"] or "", n["text"] or "", kanal, n["richtung"], z["art"])["marke"] == "frage"
+        return self._kurzfassung_regel(z, n, kanal, jetzt)["marke"] == "frage"
 
     def _inbox_ziel(self, bereich: str, b: dict | None) -> str | None:
         """Die Gruppe nach Dringlichkeit; None: automatisch, steht nur in der Inbox, wenn `_inbox_bleibt` sie hält (#716)."""
@@ -8543,7 +8550,7 @@ class Speicher:
         if self._zurueckgestellt(z["id"], jetzt) or self._abgehakt(z["id"]):
             return False
         bereich, b = self._bereich(z, jetzt, ids), self._bewertung_aktuell(z["id"])
-        return self._braucht_dich(z, bereich, b) and (self._inbox_ziel(bereich, b) is not None
+        return self._braucht_dich(z, bereich, b, jetzt) and (self._inbox_ziel(bereich, b) is not None
                                                       or self._inbox_bleibt(z, ids, geschuetzt, fuer_claude, jetzt))
 
     def _wartende(self, jetzt: str, fuer_claude: bool, person: int | None = None) -> list:
@@ -8697,7 +8704,7 @@ class Speicher:
         geschuetzt = self._inbox_geschuetzt()
         ordnung = self._ordnung(teile, anzahl, fuer_claude, aus,
                                 lambda z: self._inbox_bleibt(z, verlauf(z), geschuetzt, fuer_claude, jetzt),
-                                lambda z: not fuer_claude and self._ungesehen(verlauf(z), jetzt))
+                                lambda z: not fuer_claude and self._ungesehen(verlauf(z), jetzt), jetzt)
         return {"ordnung": ordnung, "wartet": {"zahl": len(teile["wartet"]), "unterhaltungen": abschnitt("wartet")},
                 "persoenlich_neu": {"zahl": len(teile["persoenlich_neu"]), "unterhaltungen": abschnitt("persoenlich_neu")},
                 "meldungen": {"zahl": len(teile["braucht_dich"]) + len(teile["nichts_zu_tun"]), "braucht_dich": braucht_dich,
@@ -8766,7 +8773,8 @@ class Speicher:
         Meldung, bleibt sie trotzdem in der Inbox, ruhig unter „Zur Kenntnis“."""
         return z["art"] == "direkt" and self._eins("SELECT kanal FROM konten WHERE id = ?", z["konto_id"])["kanal"] == "linkedin"
 
-    def _ordnung(self, teile: dict, anzahl: int, fuer_claude: bool, aus, bleibt, ungesehen=lambda z: False) -> dict:
+    def _ordnung(self, teile: dict, anzahl: int, fuer_claude: bool, aus, bleibt, ungesehen=lambda z: False,
+                 jetzt: str | None = None) -> dict:
         """Der Eingang nach Dringlichkeit (#293, Entwurf A): {braucht_dich, antworten, zur_kenntnis, uebrige}, je {zahl,
         unterhaltungen} (höchstens ein Abschnitt), dazu `neueste` (alles nach Zeit, #357). Nur Persönliches (#716): Was nach den
         festen Regeln oder nach Claude Rundschreiben oder Meldung ist, fehlt, außer `bleibt(z)` hält es. Maßgeblich ist die
@@ -8786,7 +8794,7 @@ class Speicher:
                         name, ziel = "persoenlich_neu", "zur_kenntnis"  # ruhig, wartet nicht auf dich (#749)
                     else:
                         ziel = self._ORDNUNG_REGELN[name] if name != "rundschreiben" and self._ORDNUNG_REGELN[name] else "uebrige"
-                if self._braucht_dich(z, bereich, b):
+                if self._braucht_dich(z, bereich, b, jetzt):
                     ziel = "braucht_dich"
                 elif ziel == "braucht_dich":  # nach fester Regel oder Einschätzung, aber du bist nicht am Zug (#754)
                     ziel = "zur_kenntnis"

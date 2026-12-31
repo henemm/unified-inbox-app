@@ -17,6 +17,9 @@ FAELLE = [("niemand", "antwort_auf_dich", "niemand", False, False), ("andere", "
           ("du", "antwort_auf_dich", "du", False, True), ("kenntnis", "zur_kenntnis", None, False, False),
           ("bitte", "wartet_auf_dich", None, False, True), ("ohne", None, None, False, True),
           ("veraltet", "antwort_auf_dich", "niemand", True, True)]
+# (Name, Tage alt bei offen_tage = 10, Einschätzung oder None, braucht dich): Altersgrenze der Frage-Regel (#754)
+ALTER = [("knapp_darunter", 9, None, True), ("knapp_darueber", 11, None, False),
+         ("darueber_bewertet", 11, "wartet_auf_dich", True), ("darunter_bewertet", 9, "zur_kenntnis", False)]
 MARKE = "#inhalt .marke-braucht, .marke-braucht"
 HINWEIS = ".hinweis[data-hinweis='braucht_dich'], .karte-zeichen .bereich[data-bereich='braucht_dich']"
 
@@ -95,3 +98,24 @@ def test_kopf_und_vorrat_tragen_die_regel_des_eingangs(monat):
     assert "wartet_auf_dich" not in speicher.unterhaltung(next(iter(wartet)), fuer_claude=True)
     for u in vorrat.schnappschuss(speicher)["unterhaltungen"]:  # auch die nur zum Öffnen mitgeführten eines Verlaufs
         assert u["wartet_auf_dich"] == speicher.unterhaltung(u["id"])["wartet_auf_dich"] or not u.get("im_verlauf")
+
+
+@pytest.mark.parametrize("browser", BROWSER)
+@pytest.mark.parametrize("fall,tage,einschaetzung,braucht", ALTER, ids=[f[0] for f in ALTER])
+async def test_alte_frage_online_und_ohne_netz(dienst, monat, browser, fall, tage, einschaetzung, braucht):
+    """#754: Die Altersgrenze (`offen_tage` des Dienstes) gilt in der Oberfläche auch ohne Netz, ohne eigene Zahl dort."""
+    from test_wartet_regel import frage_vorbereiten
+    speicher, _ = monat
+    nummer = frage_vorbereiten(speicher, "gruppe", tage, einschaetzung)
+    async with seite(dienst, browser, HANDY, angemeldet=True) as s:
+        await vorrat_gefuellt(s)
+        await huelle_bereit(s)
+        for offline in (False, True):
+            await s.context.set_offline(offline)
+            await s.reload()
+            await ueberschrift_da(s)
+            await s.evaluate("() => { location.hash = '#/eingang'; }")
+            await liste(s)
+            assert (await zeile_zu(s, nummer).locator(HINWEIS).count() > 0) == braucht, (fall, offline)
+            assert await kopf_braucht(s, nummer) == braucht, (fall, offline)
+            assert await in_wartet_liste(s, nummer) == braucht, (fall, offline)

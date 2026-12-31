@@ -1,11 +1,11 @@
 """Alle Listen nach derselben Regel wie die Marke „Braucht dich“ (Issue #754): Dienst und Oberfläche prüfen dieselben Fälle
 (FAELLE aus test_oberflaeche_braucht_dich). Alle Daten sind erfunden (tests/beispiel.py).
 """
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from test_oberflaeche_braucht_dich import FAELLE, vorbereiten
+from test_oberflaeche_braucht_dich import ALTER, FAELLE, vorbereiten, wartende
 from test_oberflaeche_ordnung import bewerten
 
 
@@ -64,3 +64,39 @@ def test_direktnachricht_auf_linkedin_bleibt_ruhig(monat):
     wo = wartet_ueberall(speicher, nummer)
     wo.pop("heute")
     assert not any(wo.values())
+
+
+# ---- Altersgrenze der Frage-Regel (#754): dieselbe wie bei „wartet auf dich“ (`offen_tage`) ----------------------
+
+def frage_vorbereiten(speicher, art, tage, einschaetzung) -> int:
+    """Eine Unterhaltung, deren neueste Nachricht eine Frage an dich ist, `tage` Tage alt; `offen_tage` steht auf 10."""
+    nummer = wartende(speicher)
+    speicher.offen_tage = 10  # erst danach: die Beispielpost ist älter
+    zeit = (datetime.now(timezone.utc) - timedelta(days=tage)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    neueste = speicher.db.execute("SELECT id FROM nachrichten WHERE unterhaltung_id = ? ORDER BY zeit DESC, id DESC LIMIT 1", (nummer,)).fetchone()[0]
+    speicher.db.execute("UPDATE nachrichten SET zeit = ?, richtung = 'eingehend', text = ? WHERE id = ?", (zeit, "Kommst du am Freitag?", neueste))
+    speicher.db.execute("UPDATE nachrichten SET zeit = '2000-01-01T00:00:00Z' WHERE unterhaltung_id = ? AND id <> ?", (nummer, neueste))
+    speicher.db.execute("UPDATE unterhaltungen SET letzte_zeit = ?, art = ?, gruppe_ausgewaehlt = ? WHERE id = ?",
+                        (zeit, art, 1 if art == "gruppe" else None, nummer))
+    if einschaetzung:
+        bewerten(speicher, nummer, einschaetzung)
+    return nummer
+
+
+@pytest.mark.parametrize("art", ["direkt", "gruppe"])
+@pytest.mark.parametrize("fall,tage,einschaetzung,braucht", ALTER, ids=[f[0] for f in ALTER])
+def test_alte_frage_ohne_bewertung_zaehlt_nicht(monat, art, fall, tage, einschaetzung, braucht):
+    speicher, _ = monat
+    nummer = frage_vorbereiten(speicher, art, tage, einschaetzung)
+    ordnung = speicher.bereiche(anzahl=200)["ordnung"]
+    ids = lambda liste: {u["id"] for u in liste}  # noqa: E731
+    wo = {"eingang": nummer in ids(speicher.eingang(wartet=True, anzahl=200)["unterhaltungen"]),
+          "offen": nummer in ids(speicher.wartet_auf_mich(anzahl=200)["unterhaltungen"]),
+          "claude": nummer in ids(speicher.wartet_auf_mich(anzahl=200, fuer_claude=True)["unterhaltungen"]),
+          "dringlichkeit": nummer in ids(ordnung["braucht_dich"]["unterhaltungen"])}
+    if einschaetzung:
+        wo.pop("claude")  # Claude sieht die eigene Bewertung in seinen Listen nicht anders als du: nur die übrigen prüfen
+    assert wo == dict.fromkeys(wo, braucht), fall
+    assert nummer in ids(ordnung["neueste"]["unterhaltungen"])  # bleibt in der Inbox sichtbar
+    kurz = speicher.unterhaltung(nummer)["kurzfassung"]["regel"]  # daraus rechnet die Oberfläche, auch ohne Netz
+    assert (kurz["marke"] == "frage") == (tage < 10), fall
