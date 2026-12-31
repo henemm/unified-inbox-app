@@ -23,6 +23,13 @@ HUELLE_PFADE = ("inbox/oberflaeche/", "inbox/seiten.py")
 DATEI = "inbox/aenderungen.py"
 
 EINTRAEGE = (
+    {"nr": 70, "datum": "2026-12-31",
+     "de": {"satz": "Direktnachrichten auf LinkedIn bleiben in der Inbox, auch wenn Claude sie für Werbung hält.",
+            "punkte": ["Sie stehen dann ohne „Braucht dich“ in der Liste.",
+                       "„Aus Inbox entfernen“ nimmt sie wie bisher heraus."]},
+     "en": {"satz": "Direct messages on LinkedIn stay in the Inbox, even if Claude takes them for advertising.",
+            "punkte": ["They are then listed without “Needs you”.",
+                       "“Remove from Inbox” still takes them out."]}},
     {"nr": 69, "datum": "2026-12-31",
      "de": {"satz": "„Braucht dich“ steht nur noch da, wo du wirklich dran bist.",
             "punkte": ["Sagt Claude, dass niemand oder die Gegenseite am Zug ist, fehlt die Marke.",

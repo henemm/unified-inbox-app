@@ -523,3 +523,27 @@ async def test_wichtig_meldet_was_die_eigene_wahl_in_der_inbox_haelt(welt, sende
                                              "grund": "erfunden"}, [nachricht])
     await mt.pruefen()
     assert gesendet(sender, abo) == ["wichtig"]
+
+
+async def test_wichtige_linkedin_nachricht_meldet_aber_nicht_nachtraeglich(welt, sender):  # #749
+    speicher, nummern, mt, abo = welt
+    konto = speicher.db.execute("SELECT id FROM konten WHERE kanal = 'linkedin'").fetchone()[0]
+    person = {"art": "linkedin", "wert": "mira-tannhof-erfunden", "name": "Mira Tannhof"}
+
+    def linkedin(nr: int, zeit: str) -> None:
+        n = speicher.rohnachricht_aufnehmen(konto, {
+            "kennung": f"li-{nr}", "unterhaltung": {"kennung": f"li-faden-{nr}", "titel": "", "art": "direkt", "beteiligte": [person]},
+            "zeit": zeit, "richtung": "eingehend", "von": person, "text": TEXT})
+        beleg = speicher.db.execute("SELECT MAX(id) FROM nachrichten WHERE unterhaltung_id = ?", (n["unterhaltung"],)).fetchone()[0]
+        speicher.bewertung_setzen(n["unterhaltung"], {"kurzfassung": "Erfunden.", "einschaetzung": "rundschreiben", "wichtig": True,
+                                                      "grund": "erfunden"}, [beleg])
+
+    await mt.pruefen()
+    linkedin(1, "2026-12-20T08:30:00Z")  # alter Bestand
+    await mt.pruefen()
+    assert gesendet(sender, abo) == []
+    linkedin(2, "2026-12-23T08:30:00Z")
+    await mt.pruefen()
+    assert gesendet(sender, abo) == ["wichtig"]
+    await mt.pruefen()
+    assert gesendet(sender, abo) == ["wichtig"]

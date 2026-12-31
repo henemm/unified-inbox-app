@@ -304,7 +304,7 @@ def test_neueste_zuerst_ist_eine_liste_streng_nach_zeit_mit_der_einordnung_als_m
     assert marke[frei[0]] == ("zur_kenntnis", True) and marke[frei[1]] == ("braucht_dich", False)
     assert fremd not in marke  # Rundschreiben nach Claude: nicht in der Inbox (#716)
     benutzt = {min(speicher._verlauf_ids(n)) for n in (frei[0], frei[1], fremd)}
-    entwarnt = next(n for n in _sichtbar(speicher, o["neueste"]["unterhaltungen"])
+    entwarnt = next(n for n in _sichtbar(speicher, [u for u in o["neueste"]["unterhaltungen"] if u["konto"]["kanal"] != "linkedin"])  # LinkedIn bleibt (#749)
                     if min(speicher._verlauf_ids(n)) not in benutzt and speicher._inbox_geschuetzt().isdisjoint(speicher._verlauf_ids(n)))
     _bewerten(speicher, entwarnt, "meldung")
     o = speicher.bereiche(anzahl=200)["ordnung"]
@@ -364,3 +364,62 @@ def test_vorrat_sagt_je_zeile_was_der_dienst_zeigt(b, fall):
 def test_vorrat_format_ist_neu_damit_geraete_die_neue_angabe_holen():
     js = (Path(vorrat.__file__).parent / "oberflaeche" / "vorrat.js").read_text(encoding="utf-8")
     assert vorrat.FORMAT >= 6 and f"const FORMAT = {vorrat.FORMAT};" in js
+
+
+# ---- LinkedIn-Direktnachrichten bleiben, auch wenn Claude sie für Werbung hält (#749) -------------------------------
+
+def _linkedin(speicher, art="direkt", zeit="2027-01-12T09:00:00Z", faden="li-werbung") -> int:
+    """Eine ungelesene LinkedIn-Nachricht einer unbekannten Person (alles erfunden)."""
+    konto = next(k["id"] for k in speicher.konten(fuer_claude=True) if k["kanal"] == "linkedin")
+    person = {"art": "linkedin", "wert": "mira-tannhof-erfunden", "name": "Mira Tannhof"}
+    return speicher.rohnachricht_aufnehmen(konto, {
+        "kennung": faden + "-1", "unterhaltung": {"kennung": faden, "titel": "Mira Tannhof", "art": art, "beteiligte": [person]},
+        "zeit": zeit, "richtung": "eingehend", "von": person, "text": "Darf ich dir unser Programm vorstellen?"})["unterhaltung"]
+
+
+AUTOMATISCH = ["rundschreiben", "meldung", "meldung_braucht_dich"]
+
+
+@pytest.mark.parametrize("einschaetzung", AUTOMATISCH)
+def test_linkedin_direktnachricht_bleibt_ruhig_in_der_inbox(b, einschaetzung):  # #749
+    speicher, _ = b
+    u, jetzt = _linkedin(speicher), "2027-01-13T12:00:00Z"
+    vorher = speicher.bereiche(anzahl=200, jetzt=jetzt)["ordnung"]
+    assert u in _ids(vorher["braucht_dich"])  # ohne Bewertung wartet sie nach den festen Regeln
+    _bewerten(speicher, u, einschaetzung)
+    o = speicher.bereiche(anzahl=200, jetzt=jetzt)["ordnung"]
+    assert u in _ids(o["zur_kenntnis"]) and u not in _ids(o["braucht_dich"])
+    zeile = next(z for z in o["neueste"]["unterhaltungen"] if z["id"] == u)
+    assert zeile["einordnung"] == "zur_kenntnis" and zeile["wartet_auf_dich"] is False
+    assert next(z for z in o["zur_kenntnis"]["unterhaltungen"] if z["id"] == u)["wartet_auf_dich"] is False
+    assert (o["neueste"]["zahl"], o["neueste"]["neu_zahl"]) == (vorher["neueste"]["zahl"], vorher["neueste"]["neu_zahl"])
+    assert next(z for z in vorrat.schnappschuss(speicher, jetzt)["unterhaltungen"] if z["id"] == u)["inbox_bleibt"] is True
+
+
+def test_linkedin_steht_auch_nach_eigener_antwort_ruhig(b):  # #749: derselbe Platz, ob geschützt oder nicht
+    speicher, _ = b
+    u = _linkedin(speicher)
+    _antworten(speicher, u)
+    _bewerten(speicher, u, "rundschreiben")
+    assert u in _ids(speicher.bereiche(anzahl=200, jetzt="2027-01-13T12:00:00Z")["ordnung"]["zur_kenntnis"])
+
+
+def test_aus_inbox_entfernen_und_gelernte_regel_nehmen_linkedin_heraus(b):  # #749
+    speicher, _ = b
+    u, jetzt = _linkedin(speicher), "2027-01-13T12:00:00Z"
+    _bewerten(speicher, u, "rundschreiben")
+    assert u in _alle_ids(speicher.bereiche(anzahl=200, jetzt=jetzt)["ordnung"])
+    speicher.handgriff("nicht_persoenlich", u)
+    assert u not in _alle_ids(speicher.bereiche(anzahl=200, jetzt=jetzt)["ordnung"])
+    zeilen = {z["id"]: z for z in vorrat.schnappschuss(speicher, jetzt)["unterhaltungen"]}
+    assert u not in zeilen or zeilen[u]["inbox_bleibt"] is False
+
+
+def test_linkedin_mit_absender_regel_bleibt_draussen(b):  # #749
+    speicher, _ = b
+    u = _linkedin(speicher)
+    _bewerten(speicher, u, "rundschreiben")
+    with speicher._schreiben() as db:
+        db.execute("INSERT INTO absender_regeln (kennung_id, ziel, zeit) SELECT absender_id, 'rundschreiben', '2027-01-12T10:00:00Z'"
+                   " FROM nachrichten WHERE unterhaltung_id = ?", (u,))
+    assert u not in _alle_ids(speicher.bereiche(anzahl=200, jetzt="2027-01-13T12:00:00Z")["ordnung"])

@@ -215,7 +215,9 @@ function tagText(datum) {
 
 // Braucht dich (#750), eine Regel für Liste und Unterhaltung: Eine geltende Bewertung (sie kannte die neueste Nachricht) entscheidet,
 // mit `antwort` nur „du bist am Zug“, sonst die Einschätzung. Ohne sie gelten die festen Regeln (wartet auf dich, Frage an dich).
+// Eine Direktnachricht auf LinkedIn, die Claude für Werbung oder eine Meldung hält, bleibt ruhig (#749).
 function brauchtDich(u) {
+  if (vorrat.ruhigeDirektnachricht(u)) return false;
   const b = u.bewertung;
   if (!b) return !!(u.wartet_auf_dich || u.kurzfassung?.regel.marke === 'frage');
   return b.antwort ? b.antwort.am_zug === 'du' : ['wartet_auf_dich', 'meldung_braucht_dich'].includes(b.einschaetzung);

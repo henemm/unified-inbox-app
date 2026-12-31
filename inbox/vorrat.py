@@ -16,7 +16,7 @@ from .speicher import ABSCHNITT_HOECHSTENS, Speicher
 
 TAGE_ZURUECK = 30  # so weit reicht der Vorrat
 TAGE_VORAUS = 14  # Termine: so weit voraus zeigt die Seite Termine
-FORMAT = 6  # Form des Schnappschusses (#58, 3: Verlauf je Person #380, 4: ohne „heute“ #421, 5: `kontakt_rang` #652, 6: `inbox_bleibt` #716); ein Vorrat in anderer Form wird beim Abgleich ganz neu geladen
+FORMAT = 7  # Form des Schnappschusses (#58, 3: Verlauf je Person #380, 4: ohne „heute“ #421, 5: `kontakt_rang` #652, 6: `inbox_bleibt` #716, 7: LinkedIn bleibt #749); ein Vorrat in anderer Form wird beim Abgleich ganz neu geladen
 OFFEN = ("wartet_auf_mich", "ich_warte")
 
 
