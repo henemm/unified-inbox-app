@@ -2078,12 +2078,52 @@ class Speicher:
     # ---- Personen entstehen von selbst ------------------------------------------------------------------------------
 
     def _person_entsteht(self, kennung: sqlite3.Row) -> int:
-        name, jetzt = kennung["name"] or kennung["wert"], _jetzt()
+        name, jetzt = self._quellname(kennung) or kennung["wert"], _jetzt()
         nummer = self.db.execute("INSERT INTO personen (name, namensschluessel, erstellt, geaendert) VALUES (?, ?, ?, ?)",
                                  (name, regeln.namensschluessel(name), jetzt, jetzt)).lastrowid
         self.db.execute("UPDATE kennungen SET person_id = ?, stand = 'sicher' WHERE id = ?", (nummer, kennung["id"]))
         self._vermerken("dienst", "person", nummer, "entstanden", kennung={"art": kennung["art"], "wert": kennung["wert"]})
         return nummer
+
+    @staticmethod
+    def _quellname(kennung) -> str:
+        """Der Name aus der Quelle ohne angehängten Firmennamen (#747); an der Kennung bleibt er, wie er kam."""
+        return regeln.ohne_firmenzusatz(kennung["name"], (), [kennung["wert"]] if kennung["art"] == "mail" else ())
+
+    def namen_bereinigen(self) -> dict:
+        """Eingangslauf: trennt angehängte Firmennamen von den Namen der Personen (#747, `regeln.ohne_firmenzusatz`), auch wenn ihre Firma
+        erst später entstand oder anders heißt. Namen, die der Betreiber gesetzt hat, bleiben. Der Name aus der Quelle bleibt an der
+        Kennung, der alte im Verlauf. Zusammengeführt wird dadurch nichts; gleiche Namen werden wie sonst Vorschläge. Antwort: {bereinigt}."""
+        db = self.db
+        personen = db.execute("SELECT id, name, aufgegangen_in FROM personen").fetchall()
+        in_ = {p["id"]: p["aufgegangen_in"] for p in personen}
+
+        def bleibende(nummer: int) -> int:  # Adressen und Firmen einer aufgegangenen Person stehen an der bleibenden
+            while in_.get(nummer) is not None:
+                nummer = in_[nummer]
+            return nummer
+        firmen, adressen = {}, {}
+        for person, name in db.execute("SELECT fp.person_id, f.name FROM firma_personen fp JOIN firmen f ON f.id = fp.firma_id WHERE f.aufgegangen_in IS NULL"):
+            firmen.setdefault(bleibende(person), []).append(name)
+        for person, wert in db.execute("SELECT person_id, wert FROM kennungen WHERE art = 'mail' AND person_id IS NOT NULL AND stand IN " + _WIRKSAM):
+            adressen.setdefault(person, []).append(wert)
+        neu = [(p["id"], name) for p in personen if (name := regeln.ohne_firmenzusatz(
+            p["name"], firmen.get(bleibende(p["id"]), ()), adressen.get(bleibende(p["id"]), ()))) != p["name"]]
+        if not neu:
+            return {"bereinigt": 0}
+        anzahl = 0
+        with self._schreiben():
+            for nummer, name in neu:
+                z = db.execute("SELECT name FROM personen WHERE id = ? AND NOT EXISTS (SELECT 1 FROM verlauf WHERE gegenstand = 'person' AND"
+                               " gegenstand_id = personen.id AND wer = 'ich' AND art IN ('umbenannt', 'angelegt'))", (nummer,)).fetchone()
+                if z is None:
+                    continue
+                db.execute("UPDATE personen SET name = ?, namensschluessel = ?, geaendert = ? WHERE id = ?",
+                           (name, regeln.namensschluessel(name), _jetzt(), nummer))
+                self._vermerken("dienst", "person", nummer, "umbenannt", alt=z["name"], neu=name)
+                self._vorschlaege_suchen(nummer)
+                anzahl += 1
+        return {"bereinigt": anzahl}
 
     def _kontakte(self, unterhaltung_art: str, kennung_ids: list[int], nachricht_id: int | None = None,
                   absender_id: int | None = None, text: str = "") -> int:
@@ -2100,8 +2140,8 @@ class Speicher:
             elif z["person_id"] is not None and z["stand"] == "sicher" and z["name"] and z["person_name"] == z["wert"]:
                 # Die Person hieß bisher wie ihre Adresse, weil die Quelle keinen Namen nannte; jetzt gibt es einen.
                 self.db.execute("UPDATE personen SET name = ?, namensschluessel = ?, geaendert = ? WHERE id = ?",
-                                (z["name"], regeln.namensschluessel(z["name"]), _jetzt(), z["person_id"]))
-                self._vermerken("dienst", "person", z["person_id"], "umbenannt", alt=z["wert"], neu=z["name"])
+                                (name := self._quellname(z), regeln.namensschluessel(name), _jetzt(), z["person_id"]))
+                self._vermerken("dienst", "person", z["person_id"], "umbenannt", alt=z["wert"], neu=name)
                 betroffen.add(z["person_id"])
         if nachricht_id is not None and absender_id is not None:
             nummern = regeln.signatur_nummern(text, self.landesvorwahl)
@@ -8144,6 +8184,14 @@ class Speicher:
     def _kennungen(self, sql: str, *werte) -> list[dict]:
         return [self._kennung_aus(z) for z in self.db.execute("SELECT " + self._KENNUNG_SPALTEN + sql, werte)]
 
+    def _titel(self, unterhaltung_id: int, z) -> str:
+        """Der Titel zum Anzeigen: Bei einem direkten Chat ist er der Name aus der Quelle, auch der ohne Firmenzusatz (#747)."""
+        if z["art"] != "direkt" or z["kanal"] == "mail" or not z["titel"]:
+            return z["titel"]
+        p = self.db.execute("SELECT p.name FROM beteiligte b JOIN kennungen kn ON kn.id = b.kennung_id AND kn.eigen = 0 JOIN personen p"
+                            " ON p.id = kn.person_id WHERE b.unterhaltung_id = ? AND kn.name = ? AND kn.stand IN " + _WIRKSAM, (unterhaltung_id, z["titel"])).fetchone()
+        return regeln.chat_titel(z["titel"], p and p["name"])
+
     def _unterhaltung_aus(self, z, fuer_claude: bool = False, jetzt: str | None = None) -> dict:
         """Kopf einer Unterhaltung; `wichtig` (#207) nur für den Betreiber, nie für Claude."""
         beteiligte = self._kennungen(" JOIN beteiligte b ON b.kennung_id = kn.id WHERE b.unterhaltung_id = ?"
@@ -8154,7 +8202,7 @@ class Speicher:
         zaehlt = letzte and self._bezug(z["id"])
         wahl = z["gruppe_ausgewaehlt"]
         return {
-            "id": z["id"], "titel": z["titel"], "art": z["art"],
+            "id": z["id"], "titel": self._titel(z["id"], z), "art": z["art"],
             "konto": {"id": z["konto_id"], "kanal": z["kanal"], "bezeichnung": z["bezeichnung"]},
             "gruppe_ausgewaehlt": None if wahl is None else bool(wahl), "persoenlich": self._persoenlich_grund(z),
             "erste_zeit": z["erste_zeit"], "letzte_zeit": z["letzte_zeit"], "anzahl": z["anzahl"],
@@ -9690,7 +9738,7 @@ class Speicher:
         person, zeilen = self._verlauf_zeilen(unterhaltung_id, fuer_claude)
         name = person and self.db.execute("SELECT name FROM personen WHERE id = ?", (person,)).fetchone()["name"]
         return {"person": person and {"id": person, "name": name}, "unterhaltungen": [{
-            "id": z["id"], "titel": z["titel"], "art": z["art"], "erste_zeit": z["erste_zeit"], "letzte_zeit": z["letzte_zeit"],
+            "id": z["id"], "titel": self._titel(z["id"], z), "art": z["art"], "erste_zeit": z["erste_zeit"], "letzte_zeit": z["letzte_zeit"],
             "anzahl": z["anzahl"], "konto": {"id": z["konto_id"], "kanal": z["kanal"], "bezeichnung": z["bezeichnung"]},
             "mit": self._weitere_beteiligte(z["id"], person)} for z in zeilen]}
 
@@ -9750,7 +9798,7 @@ class Speicher:
         treffer = [{
             "nachricht": z["id"], "zeit": z["zeit"], "richtung": z["richtung"], "betreff": z["betreff"],
             "auszug": _markierter_auszug(z["auszug"], anfang, ende), "von": self._kennung_aus(z, "von_"),
-            "unterhaltung": {"id": z["unterhaltung_id"], "titel": z["titel"], "art": z["art"],
+            "unterhaltung": {"id": z["unterhaltung_id"], "titel": self._titel(z["unterhaltung_id"], z), "art": z["art"],
                              "konto": {"id": z["konto_id"], "kanal": z["kanal"], "bezeichnung": z["bezeichnung"]}},
         } for z in zeilen]
         return {"treffer": treffer, "weiter": _marke(zeilen[-1]["zeit"], zeilen[-1]["id"]) if mehr else None}
@@ -9960,8 +10008,9 @@ class Speicher:
     def _dran_beleg(self, nachricht: int | None) -> tuple[dict | None, dict | None]:
         """Für eine Zeile von „Heute dran“: (Ziel {unterhaltung, nachricht}, Herkunft {kanal, von, zeit}) der Nachricht; ohne sie (None, None)."""
         z = None if nachricht is None else self.db.execute(
-            "SELECT n.id, n.unterhaltung_id, n.zeit, n.richtung, k.kanal, kn.name AS von_name, kn.wert AS von_wert FROM nachrichten n"
-            " JOIN konten k ON k.id = n.konto_id LEFT JOIN kennungen kn ON kn.id = n.absender_id WHERE n.id = ?", (nachricht,)).fetchone()
+            "SELECT n.id, n.unterhaltung_id, n.zeit, n.richtung, k.kanal, COALESCE(p.name, kn.name) AS von_name, kn.wert AS von_wert FROM nachrichten n"
+            " JOIN konten k ON k.id = n.konto_id LEFT JOIN kennungen kn ON kn.id = n.absender_id"
+            " LEFT JOIN personen p ON p.id = kn.person_id AND kn.stand IN " + _WIRKSAM + " WHERE n.id = ?", (nachricht,)).fetchone()
         if z is None:
             return None, None
         von = "" if z["richtung"] == "ausgehend" else (z["von_name"] or z["von_wert"] or "")

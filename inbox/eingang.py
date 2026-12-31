@@ -408,6 +408,7 @@ def durchgang(einst, schluessel: str, meldung: str, speicher: Speicher, *, ausfu
     zusammengefuehrt = 0 if sammeln else speicher.sichere_zusammenfuehren()["zusammengefuehrt"]
     if not sammeln:  # „Eine Firma?“ nach fester Regel und Neue zu bekannten Firmen (#655): nach dem Zusammenführen, das Personen eint
         speicher.firma_fragen_suchen()
+        speicher.namen_bereinigen()  # danach: auch die Leute neuer Firmen verlieren den angehängten Firmennamen (#747)
     art = "sammel" if sammeln else "einzel"
     faellig = speicher.bewertung_offen(jetzt_s, rundschreiben=sammeln, anzahl=(SAMMEL_HOECHSTENS if sammeln else HOECHSTENS)
                                       if hoechstens is None else hoechstens)
