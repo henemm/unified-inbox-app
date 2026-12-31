@@ -588,6 +588,7 @@ async def test_linkedin_direktnachricht_steht_mit_und_ohne_netz_ruhig_in_der_inb
 
         await pruefen()
         await vorrat_gefuellt(s)
+        await huelle_bereit(s)
         await s.context.set_offline(True)
         await s.reload()
         await pruefen()
