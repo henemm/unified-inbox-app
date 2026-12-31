@@ -10,11 +10,16 @@ import re
 import urllib.request
 
 ETIKETT = "wackeltest"
-SPUR_LAENGE = 12000  # Zeichen je Ausfall, vom Ende her: dort steht der Fehler (ein Kommentar fasst 65536)
+SPUR_LAENGE = 12000  # Zeichen je Ausfall
+ALLE_SPUREN = 45000  # Zeichen für alle Spuren zusammen; mit den Köpfen bleibt der Kommentar unter GitHubs Grenze von 65536
+HOECHSTENS = 40  # Ausfälle mit Spur je Kommentar
 _VORSPANN = re.compile(r"^\ufeff?\d{4}-\d\d-\d\dT[\d:.]+Z ?")
 _FARBE = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
 _KOPF = re.compile(r"^_+ (?:ERROR at \w+ of )?(?:\w+\.)*(test_\w+)(?:\[(.*)\])? _+$")
-_ENDE = re.compile(r"^(=+ .* =+|\d+ (failed|passed|error).* in .*|##\[error\].*)$")
+# Nur pytests eigene Überschriften: Ein Test darf selbst „=== … ===“ ausgeben.
+_ENDE = re.compile(r"^(=+ (ERRORS|FAILURES|PASSES|XPASSES|XFAILURES|warnings summary.*|short test summary info|slowest .*durations) =+"
+                   r"|=* ?\d+ (failed|passed|error|skipped).* in \d[\d.]*s\b.*|##\[error\].*)$")
+_MITSCHNITT = re.compile(r"^-+ Captured .* -+$", re.M)
 
 
 def ausfaelle(protokoll: str) -> list[tuple[str, str, str]]:
@@ -39,19 +44,37 @@ def ticket_zu(test: str, tickets: list[dict]) -> dict | None:
     return max(passend, key=lambda t: (t["state"] == "open", t["number"]), default=None)
 
 
+def _vom_ende(text: str, laenge: int) -> str:
+    return text if len(text) <= laenge else "[Anfang gekürzt]\n" + text[len(text) - laenge:]
+
+
+def gekuerzt(spur: str, laenge: int) -> str:
+    """Der Fehler steht am Ende der eigentlichen Spur, dahinter hängt pytest die Mitschnitte: Diese weichen zuerst."""
+    if len(spur) <= laenge:
+        return spur
+    mitschnitt = _MITSCHNITT.search(spur)
+    grenze = mitschnitt.start() if mitschnitt else len(spur)
+    fehler = _vom_ende(spur[:grenze], laenge)
+    rest = laenge - len(fehler)
+    return fehler + (_vom_ende(spur[grenze:], rest) if rest > 0 else "[Mitschnitte gekürzt]" if mitschnitt else "")
+
+
 def kommentar(lauf: dict, treffer: list[tuple[str, str, str, str]]) -> str:
     """Der Text am Ticket; `treffer` sind (Job, Test, Variante, Spur)."""
     adresse = f"{lauf['html_url']}/attempts/{lauf['run_attempt']}"
     teile = [f"**Ausfall in der CI** (automatisch gemeldet): [Lauf {lauf['id']}, Versuch {lauf['run_attempt']}]({adresse}), "
              f"Stand {lauf['head_sha'][:10]}, {lauf['run_started_at']}.\n\n"
              "Der Ausfall kann auch an der geprüften Änderung liegen; das zeigt die Spur."]
-    for job, test, variante, spur in treffer:
-        if len(spur) > SPUR_LAENGE:
-            spur = "[Anfang gekürzt]\n" + spur[-SPUR_LAENGE:]
-        variante = variante.replace("`", "'")
+    gezeigt = treffer[:HOECHSTENS]
+    laenge = min(SPUR_LAENGE, ALLE_SPUREN // len(gezeigt))
+    for job, test, variante, spur in gezeigt:
+        spur = gekuerzt(spur, laenge)
+        variante = variante.replace("`", "'")[:100]
         teile.append(f"`{test}`, Browser: {f'`{variante}`' if variante else 'keiner'}, {job}\n\n"
                      f"```text\n{spur.replace('```', chr(39) * 3)}\n```")
-    return "\n\n".join(teile)[:65000]
+    if len(treffer) > len(gezeigt):
+        teile.append(f"Dazu {len(treffer) - len(gezeigt)} weitere Ausfälle, siehe Lauf.")
+    return "\n\n".join(teile)
 
 
 def melden(github, lauf_nr: str, versuch: str) -> list[int]:
@@ -61,7 +84,8 @@ def melden(github, lauf_nr: str, versuch: str) -> list[int]:
     tickets = [t for t in github("GET", f"/issues?labels={ETIKETT}&state=all&per_page=100") if "pull_request" not in t]
     je_ticket: dict[int, list] = {}
     for job in jobs:
-        if job["conclusion"] != "failure":
+        # Beim Neustart einzelner Jobs führt GitHub die übrigen im neuen Versuch mit ihrer alten Startzeit mit; sie sind schon gemeldet.
+        if job["conclusion"] != "failure" or job["started_at"] < lauf["run_started_at"]:
             continue
         for test, variante, spur in ausfaelle(github("GET", f"/actions/jobs/{job['id']}/logs")):
             ticket = ticket_zu(test, tickets)

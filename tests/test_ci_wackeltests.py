@@ -42,10 +42,10 @@ def github():
             assert pfad == "/actions/jobs/7/logs"  # nur der rote Job wird gelesen
             return PROTOKOLL
         if "/jobs" in pfad:
-            return {"jobs": [{"id": 7, "name": "tests (Teil 2/6)", "conclusion": "failure"}, {"id": 8, "name": "tests (Teil 1/6)", "conclusion": "success"}]}
+            return {"jobs": [{"id": 7, "name": "tests (Teil 2/6)", "conclusion": "failure", "started_at": rufen.beginn}, {"id": 8, "name": "tests (Teil 1/6)", "conclusion": "success", "started_at": rufen.beginn}]}
         return {"id": 99, "run_attempt": 1, "html_url": "https://github.com/x/y/actions/runs/99", "head_sha": "abcdef0123456789",
                 "run_started_at": "2026-12-27T00:47:49Z"}
-    rufen.aufrufe, rufen.tickets = [], []
+    rufen.aufrufe, rufen.tickets, rufen.beginn = [], [], "2026-12-27T00:47:55Z"
     rufen.geschrieben = lambda: [a for a in rufen.aufrufe if a[0] != "GET"]
     return rufen
 
@@ -87,9 +87,38 @@ def test_offenes_ticket_geht_vor_neuerem_geschlossenem():
 
 
 def test_lange_spur_behaelt_das_ende():
-    lauf = {"id": 1, "run_attempt": 1, "html_url": "u", "head_sha": "a" * 40, "run_started_at": "t"}
-    text = wackeltests.kommentar(lauf, [("Teil 1", "test_a", "", "x" * 50000 + "ENDE")])
+    text = wackeltests.kommentar(LAUF, [("Teil 1", "test_a", "", "x" * 50000 + "ENDE")])
     assert len(text) < 13000 and "ENDE\n```" in text and "gekürzt" in text
+
+
+LAUF = {"id": 1, "run_attempt": 1, "html_url": "u", "head_sha": "a" * 40, "run_started_at": "t"}
+
+
+def test_lange_mitschnitte_verdraengen_die_ursache_nicht():
+    # pytest hängt die Mitschnitte hinter den Fehler; gekürzt werden sie, nicht der Fehler.
+    spur = "E   TimeoutError: URSACHE\n------ Captured stdout call ------\n" + "x" * 50000 + "ENDE"
+    text = wackeltests.kommentar(LAUF, [("Teil 1", "test_a", "", spur)])
+    assert len(text) < 13000 and "URSACHE" in text and "ENDE\n```" in text and "gekürzt" in text
+
+
+@pytest.mark.parametrize("zeile", ["=== Anmeldung ===", "3 passed Pakete in Ablage"])
+def test_ausgaben_eines_tests_beenden_die_spur_nicht(zeile):
+    [(_, _, spur)] = wackeltests.ausfaelle(f"____ test_a ____\n{zeile}\nE   URSACHE\n=== short test summary info ===\nFAILED test_a")
+    assert spur == f"{zeile}\nE   URSACHE"
+
+
+@pytest.mark.parametrize("anzahl", [6, 40, 300])
+def test_viele_ausfaelle_passen_in_einen_kommentar_mit_geschlossenen_bloecken(anzahl):
+    text = wackeltests.kommentar(LAUF, [("tests (Teil 1/6)", f"test_a{n}", "webkit", "x" * 20000 + "ENDE") for n in range(anzahl)])
+    assert len(text) <= 65000 and text.count("```") % 2 == 0
+    assert text.count("ENDE\n```") == min(anzahl, wackeltests.HOECHSTENS)
+    assert ("weitere Ausfälle" in text) == (anzahl > wackeltests.HOECHSTENS)
+
+
+def test_neustart_meldet_uebernommene_alte_jobs_nicht_noch_einmal(github):
+    github.tickets = [ticket(5, "test_abmelden_beispiel")]
+    github.beginn = "2026-12-27T00:30:00Z"  # GitHub führt beim Neustart einzelner Jobs die übrigen mit alter Startzeit mit
+    assert wackeltests.melden(github, "99", "2") == []
 
 
 def test_ablauf_fuehrt_keinen_fremden_code_mit_schreibrechten_aus():
