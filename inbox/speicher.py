@@ -8482,8 +8482,14 @@ class Speicher:
         """Die letzte Nachricht, die für Warten und Abhaken zählt: eine automatische Antwort ist keine Antwort (#286). Mit `ids`
         die des ganzen Verlaufs (#382)."""
         ids = ids or [unterhaltung_id]
-        return self.db.execute("SELECT id, zeit, richtung, unterhaltung_id FROM nachrichten WHERE unterhaltung_id IN ("
-                               + ",".join("?" * len(ids)) + ")" + self._zaehlt + " ORDER BY zeit DESC, id DESC LIMIT 1", ids).fetchone()
+        karte, schluessel = self._gemerkt(), ("lz", tuple(ids))
+        if karte is not None and schluessel in karte:
+            return karte[schluessel]
+        letzte = self.db.execute("SELECT id, zeit, richtung, unterhaltung_id FROM nachrichten WHERE unterhaltung_id IN ("
+                                 + ",".join("?" * len(ids)) + ")" + self._zaehlt + " ORDER BY zeit DESC, id DESC LIMIT 1", ids).fetchone()
+        if karte is not None:
+            karte[schluessel] = letzte
+        return letzte
 
     def _bezug(self, unterhaltung_id: int):
         """Die Nachricht, auf die sich Abhaken und Warten beziehen: die letzte zählende, bei einer Unterhaltung nur mit
