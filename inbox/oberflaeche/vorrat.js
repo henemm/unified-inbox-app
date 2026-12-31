@@ -215,7 +215,7 @@ async function antwort(db, adresse) {
 // ---- Personen, Person, Termine, Termin (#58) ----------------------------------------------------------------------
 
 const nachBeginn = (a, b) => (a.beginn === b.beginn ? a.id - b.id : a.beginn < b.beginn ? -1 : 1);
-const ohneWartet = ({ wartet_auf_dich: _, ...u }) => u; // `wartet_auf_dich` kommt nur aus dem Eingang des Dienstes
+const ohneWartet = ({ wartet_auf_dich: _, ...u }) => u; // die Listen des Dienstes führen `wartet_auf_dich` hier nicht
 
 // Die Unterhaltungen zu den Nummern des Dienstes; was nicht im Vorrat liegt (älter als 30 Tage), fehlt.
 async function auswahl(db, ids) {

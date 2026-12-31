@@ -213,9 +213,13 @@ function tagText(datum) {
   return new Date(datum + 'T12:00:00').toLocaleDateString(document.documentElement.lang || undefined, { weekday: 'short', day: '2-digit', month: '2-digit' });
 }
 
-// Braucht dich: der Dienst wartet auf dich, Claude sagt es, du bist in der Antwort dran oder die Regel sieht eine Frage an dich.
-const brauchtDich = (u) => !!(u.wartet_auf_dich || ['wartet_auf_dich', 'meldung_braucht_dich'].includes(u.bewertung?.einschaetzung)
-  || u.bewertung?.antwort?.am_zug === 'du' || (!u.bewertung && u.kurzfassung?.regel.marke === 'frage'));
+// Braucht dich (#750), eine Regel für Liste und Unterhaltung: Eine geltende Bewertung (sie kannte die neueste Nachricht) entscheidet,
+// mit `antwort` nur „du bist am Zug“, sonst die Einschätzung. Ohne sie gelten die festen Regeln (wartet auf dich, Frage an dich).
+function brauchtDich(u) {
+  const b = u.bewertung;
+  if (!b) return !!(u.wartet_auf_dich || u.kurzfassung?.regel.marke === 'frage');
+  return b.antwort ? b.antwort.am_zug === 'du' : ['wartet_auf_dich', 'meldung_braucht_dich'].includes(b.einschaetzung);
+}
 
 // Der eine Hinweis im Titel (#550, Design „Inbox-Liste“): höchstens einer, in der Reihenfolge Fehler, Braucht dich, Frist, Termin,
 // Vorgang, Entwurf liegt bereit. Ausnahme: gehört die Zeile zu einem Vorgang und braucht dich, steht der Vorgang im Titel und
@@ -1945,8 +1949,7 @@ function seiteUnterhaltung(nummer, anNachricht = '') {
       const ohneTitel = v.person || (andere.length && titel === andere.join(', '));
       const namen = v.person ? [personLink(v.person, el('span', { text: personName(v.person) }))] : namenListe();
       // Kopf (Design): ‹ Inbox, Name, ⋯; darunter „Braucht dich“ und der Vorgang als Link.
-      const b = unt.bewertung;
-      const braucht = b && (b.antwort ? b.antwort.am_zug === 'du' : ['wartet_auf_dich', 'meldung_braucht_dich'].includes(b.einschaetzung));
+      const braucht = brauchtDich(unt);
       kopf.append(el('div', { class: 'kopf-zeile' }, el('h1', {}, ...(ohneTitel ? namen : [titel])), kopfMenue),
         ...(andere.length && !ohneTitel ? [el('p', { class: 'personen' }, ...namenListe())] : []),
         marken,
