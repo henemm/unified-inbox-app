@@ -81,6 +81,14 @@ def test_am_zug_folgt_der_antwortbewertung_sonst_der_einschaetzung(monat):
     assert speicher.vorgaenge_seite(jetzt=JETZT)[0]["am_zug"] == {"du": 0, "andere": 0}
 
 
+def test_am_zug_nach_derselben_regel_wie_die_marke(monat):
+    """#754: „Antwort auf deine Nachricht“ ohne „du bist am Zug“ braucht dich nicht, in der Liste wie in der Inbox."""
+    speicher, _ = monat
+    u, n, _, _ = _aufbau(speicher)
+    _bewerten(speicher, u, n, einschaetzung="antwort_auf_dich")
+    assert speicher.vorgaenge_seite(jetzt=JETZT)[0]["am_zug"] == {"du": 0, "andere": 0}
+
+
 def test_neu_zaehlt_eingehende_nachrichten_der_letzten_sieben_tage(monat):
     speicher, _ = monat
     u, n, _, _ = _aufbau(speicher)
@@ -116,7 +124,8 @@ def test_veraltete_bewertung_zaehlt_nicht(monat):
     assert speicher.vorgaenge_seite(jetzt=JETZT)[0]["am_zug"]["du"] == 1
     speicher.db.execute("UPDATE bewertungen SET bis_nachricht = 0")  # danach kam eine Nachricht
     zeile = speicher.vorgaenge_seite(jetzt=JETZT)[0]
-    assert zeile["am_zug"] == {"du": 0, "andere": 0} and zeile["naechste_frist"] is None
+    # Ohne geltende Bewertung entscheidet die feste Regel (#754): Der Faden wartet auf dich; die Frist zählt nicht mehr.
+    assert zeile["am_zug"] == {"du": 1, "andere": 0} and zeile["naechste_frist"] is None
 
 
 def test_am_zug_und_frist_ueber_mehrere_unterhaltungen_und_ueber_belege(monat):

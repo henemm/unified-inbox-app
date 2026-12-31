@@ -189,7 +189,7 @@ def test_am_zug_zaehlt_die_bewertung_eines_verlaufs_einmal(jonas):
     speicher, _, f = jonas
     antwort = {"beantwortet": "nein", "reaktion": "rueckfrage", "am_zug": "du", "naechster_schritt": "Antworten"}
     speicher.bewertung_setzen(f["whatsapp"], {**GUT, "antwort": antwort}, _nachrichten(speicher, f["whatsapp"])[:1])
-    zug, _ = speicher._am_zug_und_frist(set(f.values()), "2026-12-24")
+    zug, _ = speicher._am_zug_und_frist(set(f.values()), "2026-12-24T12:00:00Z")
     assert zug == {"du": 1, "andere": 0}
 
 

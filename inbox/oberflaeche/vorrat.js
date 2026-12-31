@@ -113,7 +113,7 @@ function eingangFiltern(liste, q) {
   const seit = q.has('tage') ? zeitVor(Number(q.get('tage'))) : '';
   const persoenlich = q.get('persoenlich');
   return liste.filter((u) => (!q.get('kanal') || u.konto.kanal === q.get('kanal')) && (!q.get('art') || u.art === q.get('art'))
-    && (q.get('wartet') !== '1' || u.wartet_auf_dich) && u.letzte_zeit >= seit
+    && (q.get('wartet') !== '1' || wartetJetzt(u)) && u.letzte_zeit >= seit
     && (persoenlich === null || (persoenlich === '1') === (u.persoenlich !== null)));
 }
 
@@ -129,19 +129,48 @@ const ORDNUNG_REGELN = { wartet: 'braucht_dich', persoenlich_neu: 'uebrige', bra
 
 // Wie `Speicher._direktnachricht` (#749): Auf LinkedIn schreibt eine einzelne Person. Hält Claude sie für Werbung oder eine Meldung,
 // bleibt sie ruhig unter „Zur Kenntnis“, ohne „Braucht dich“.
-export const ruhigeDirektnachricht = (u) => u.konto?.kanal === 'linkedin' && u.art === 'direkt' && ORDNUNG_BEWERTUNG[u.bewertung?.einschaetzung] === null;
+const ruhigeDirektnachricht = (u) => u.konto?.kanal === 'linkedin' && u.art === 'direkt' && ORDNUNG_BEWERTUNG[u.bewertung?.einschaetzung] === null;
+
+// Braucht dich (#750), eine Regel für Marke, Listen und Gruppen (#754), dieselbe wie `Speicher._braucht_dich`: Eine geltende
+// Bewertung (sie kannte die neueste Nachricht) entscheidet, mit `antwort` nur „du bist am Zug“, sonst die Einschätzung. Ohne sie
+// gelten die festen Regeln (wartet auf dich, Frage an dich). Eine aussortierte Direktnachricht auf LinkedIn bleibt ruhig (#749).
+export function brauchtDich(u) {
+  if (ruhigeDirektnachricht(u)) return false;
+  const b = u.bewertung;
+  if (!b) return !!(u.wartet_auf_dich || u.kurzfassung?.regel.marke === 'frage');
+  return b.antwort ? b.antwort.am_zug === 'du' : ['wartet_auf_dich', 'meldung_braucht_dich'].includes(b.einschaetzung);
+}
+
+// Der Bereich nach festen Regeln, wie `Speicher._bereich`.
+function bereichVon(u) {
+  const bekannt = (u.beteiligte ?? []).some((k) => !k.eigen && k.person);
+  if (!['automatisch', 'an_mich', 'rundschreiben'].includes(u.art) || u.persoenlich !== null || bekannt) {
+    return u.art === 'direkt' && u.wartet_auf_dich ? 'wartet' : 'persoenlich_neu';
+  }
+  if (u.art === 'rundschreiben') return 'rundschreiben';
+  return typeof u.titel === 'string' && FEHLERWORT.test(u.titel) ? 'braucht_dich' : 'nichts_zu_tun';
+}
+
+const inboxZiel = (bereich, u) => (bereich === 'rundschreiben' ? null
+  : u.bewertung ? ORDNUNG_BEWERTUNG[u.bewertung.einschaetzung] : ORDNUNG_REGELN[bereich]);
+
+// „Wartet auf dich“ ohne Netz, wie `Speicher._wartet_auf_dich_jetzt`: in der Inbox sichtbar und braucht dich.
+const wartetJetzt = (u) => !u.erledigt && !(u.spaeter && !u.spaeter.wieder_da) && brauchtDich(u)
+  && (inboxZiel(bereichVon(u), u) !== null || !!u.inbox_bleibt);
 
 function ordnungBilden(teile, anzahl) {
   const gruppen = { braucht_dich: [], antworten: [], zur_kenntnis: [], uebrige: [] };
   for (const bereich of ['wartet', 'persoenlich_neu', 'braucht_dich', 'nichts_zu_tun', 'rundschreiben']) {
     for (const u of teile[bereich]) {
       let name = bereich;
-      let ziel = name === 'rundschreiben' ? null : u.bewertung ? ORDNUNG_BEWERTUNG[u.bewertung.einschaetzung] : ORDNUNG_REGELN[name];
+      let ziel = inboxZiel(name, u);
       if (ziel === null) {
         if (!u.inbox_bleibt) continue;  // wie `Speicher._inbox_bleibt`, vom Dienst je Zeile gerechnet
         if (name !== 'rundschreiben' && ruhigeDirektnachricht(u)) [name, ziel] = ['persoenlich_neu', 'zur_kenntnis'];
         else ziel = ORDNUNG_REGELN[name] || 'uebrige';
       }
+      if (brauchtDich(u)) ziel = 'braucht_dich';
+      else if (ziel === 'braucht_dich') ziel = 'zur_kenntnis';
       gruppen[ziel].push([u, name]);
     }
   }
@@ -167,11 +196,7 @@ function bereicheBilden(liste, q) {
   const teile = { wartet: [], persoenlich_neu: [], braucht_dich: [], nichts_zu_tun: [], rundschreiben: [], erledigt: [] };
   for (const u of eingangFiltern(liste, q).sort((a, b) => (a.letzte_zeit === b.letzte_zeit ? b.id - a.id : a.letzte_zeit < b.letzte_zeit ? 1 : -1))) {
     if (u.erledigt) { teile.erledigt.push(u); continue; }  // abgehakt (#448): nicht mehr oben
-    const bekannt = (u.beteiligte ?? []).some((k) => !k.eigen && k.person);
-    const persoenlich = !['automatisch', 'an_mich', 'rundschreiben'].includes(u.art) || u.persoenlich !== null || bekannt;
-    const name = persoenlich ? (u.art === 'direkt' && u.wartet_auf_dich ? 'wartet' : 'persoenlich_neu')
-      : u.art === 'rundschreiben' ? 'rundschreiben' : (typeof u.titel === 'string' && FEHLERWORT.test(u.titel) ? 'braucht_dich' : 'nichts_zu_tun');
-    teile[name].push(u);
+    teile[bereichVon(u)].push(u);
   }
   const abschnittVon = (name, bis = anzahl) => teile[name].slice(0, bis).map((u) => ({ ...u, wartet_auf_dich: name === 'wartet' }));
   const braucht = abschnittVon('braucht_dich', undefined);

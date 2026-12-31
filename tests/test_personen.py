@@ -648,11 +648,12 @@ def test_wartet_auf_mich_und_ich_warte(welt):
     def titel(ergebnis):
         return [u["id"] for u in ergebnis["unterhaltungen"]]
 
-    # Wartet auf mich: nur die direkte Unterhaltung, deren letzte Nachricht eingehend und älter als die Frist ist.
-    assert titel(s.wartet_auf_mich(jetzt=JETZT)) == [alt["unterhaltung"]]
-    assert titel(s.wartet_auf_mich(jetzt="2026-12-01T08:00:00+01:00")) == [frisch["unterhaltung"], alt["unterhaltung"]]  # genau 24 Stunden
-    assert titel(s.wartet_auf_mich(jetzt="2026-12-01T07:59:59+01:00")) == [alt["unterhaltung"]]
-    assert titel(s.wartet_auf_mich(jetzt="2026-09-10T12:00:00+01:00")) == [uralt["unterhaltung"]]  # damals war es offen, heute Geschichte
+    # Wartet auf mich (#754, wie die Marke „Braucht dich“): Fragen an mich, auch in Gruppen und ältere, dazu jede direkte Unterhaltung,
+    # deren letzte Nachricht eingehend und älter als die Frist ist.
+    fragen = [gruppe, alt["unterhaltung"], uralt["unterhaltung"]]
+    assert titel(s.wartet_auf_mich(jetzt=JETZT)) == fragen
+    assert titel(s.wartet_auf_mich(jetzt="2026-12-01T08:00:00+01:00")) == [frisch["unterhaltung"], *fragen]  # genau 24 Stunden
+    assert titel(s.wartet_auf_mich(jetzt="2026-12-01T07:59:59+01:00")) == fragen
     # Ich warte: letzte Nachricht von mir mit einer Frage; ein Zitat oder eine Adresse mit „?“ ist keine.
     assert titel(s.ich_warte(jetzt=JETZT)) == [frage["unterhaltung"]]
     # Von Hand markieren: nur wenn die letzte Nachricht von mir ist; die nächste Nachricht hebt es auf.

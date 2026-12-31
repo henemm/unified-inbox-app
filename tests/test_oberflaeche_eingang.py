@@ -79,6 +79,7 @@ async def test_bereiche_untereinander(dienst, monat, browser):  # #191 AC-4; #71
     speicher, _ = monat
     meldung_mit_fehler(speicher)
     b = speicher.bereiche(anzahl=20)
+    braucht, uebrige = (b["ordnung"][g]["unterhaltungen"] for g in ("braucht_dich", "uebrige"))  # #754: die Regel der Marke
     assert b["wartet"]["zahl"] and b["persoenlich_neu"]["zahl"] and b["meldungen"]["zahl"] and b["rundschreiben"]["zahl"]
     automatisch = verweise(b["fehler"] + b["meldungen"]["nichts_zu_tun"] + b["rundschreiben"]["unterhaltungen"])
     geschuetzt = verweise({"id": n} for n in speicher._inbox_geschuetzt())
@@ -89,8 +90,8 @@ async def test_bereiche_untereinander(dienst, monat, browser):  # #191 AC-4; #71
         await eingang(s)
         ueberschriften = [await h.inner_text() for h in await s.locator(".bereiche > h2.abschnitt > span:first-child").all()]
         assert ueberschriften == [t("web.eingang.gruppe_braucht_dich"), t("web.eingang.gruppe_uebrige")]
-        assert await bereich_hrefs(s, 0) == verweise(b["wartet"]["unterhaltungen"])
-        assert await bereich_hrefs(s, 1) == verweise(b["persoenlich_neu"]["unterhaltungen"])
+        assert await bereich_hrefs(s, 0) == verweise(braucht)
+        assert await bereich_hrefs(s, 1) == verweise(uebrige)
         assert await s.locator(".filter button.chip").count() == 0  # „Persönlich“ und „Wartet auf dich“ entfallen
         # Nur Persönliches (#716): kein Band, keine Sammelzeile, nichts Automatisches in der Liste.
         assert await s.locator(".bereiche a.alarm").count() == 0 and await s.locator(SAMMEL).count() == 0
@@ -109,7 +110,7 @@ async def test_wartet_auf_dich_zeichen(dienst, monat, browser):  # #191 AC-4; fr
     async with seite(dienst, browser, angemeldet=True, pfad="/#/eingang") as s:
         await eingang(s)
         wartet = s.locator(".bereiche > ul.eingang:nth-of-type(1) > li")
-        assert await wartet.count() == len(b["wartet"]["unterhaltungen"])
+        assert await wartet.count() == len(b["ordnung"]["braucht_dich"]["unterhaltungen"])
         hinweis = ".hinweis[data-hinweis='braucht_dich']"  # #550: der Hinweis im Titel
         assert await wartet.locator(hinweis).count() == await wartet.count()
         assert t("web.eingang.marke_braucht_dich") in await wartet.locator(hinweis).first.inner_text()
@@ -120,8 +121,8 @@ async def test_kanal_und_zeitraum(dienst, monat, browser):  # früher AC-8; #191
     speicher, _ = monat
 
     def persoenlich(**f):
-        b = speicher.bereiche(anzahl=20, **f)
-        return verweise(b["wartet"]["unterhaltungen"] + b["persoenlich_neu"]["unterhaltungen"])
+        o = speicher.bereiche(anzahl=20, **f)["ordnung"]
+        return verweise(o["braucht_dich"]["unterhaltungen"] + o["uebrige"]["unterhaltungen"])
 
     linkedin, woche, beides = persoenlich(kanal="linkedin"), persoenlich(tage=7), persoenlich(kanal="linkedin", tage=7)
     assert linkedin and len(woche) < len(persoenlich()) and not beides

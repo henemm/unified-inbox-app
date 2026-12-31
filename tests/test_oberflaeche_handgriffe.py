@@ -65,7 +65,7 @@ async def wischen(s, u, weite: int = 160):
 
 
 def wartet_erste(speicher):
-    return speicher.bereiche(anzahl=20)["wartet"]["unterhaltungen"]
+    return speicher.bereiche(anzahl=20)["ordnung"]["braucht_dich"]["unterhaltungen"]
 
 
 def meldung_mit_einem(speicher):
@@ -96,9 +96,10 @@ async def test_wischen_erledigt_und_rueckgaengig(dienst, monat, browser):  # AC-
         await rueckgaengig(s).click()
         await zeile(s, u).wait_for(state="visible")
         await s.wait_for_function("(sel) => !document.querySelector(sel).textContent.trim()", arg=HINWEIS)
-        nummer = speicher.handgriffe(zurueckgenommene=True)["handgriffe"][0]["id"]
+        # Bei einem Verlauf legt das Abhaken je Unterhaltung einen Handgriff an; zurück geht es über den ersten für alle.
+        nummer = speicher.handgriffe(zurueckgenommene=True)["handgriffe"][-1]["id"]
         assert anfragen[-1][0] == f"/api/handgriffe/{nummer}/zurueck"
-        assert speicher.unterhaltung(u["id"])["erledigt"] is False
+        assert not any(speicher.unterhaltung(n)["erledigt"] for n in speicher._verlauf_ids(u["id"]))
 
 
 @pytest.mark.parametrize("browser", BROWSER)
