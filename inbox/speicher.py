@@ -2329,7 +2329,7 @@ class Speicher:
                     "mehrdeutig": mehrdeutig, **self._einladung(k["konto_id"], k["profil"])}
         eigene: dict[str, dict] = {}
         for k in self.db.execute(self._EIGENE_KONTAKTE + claude + " ORDER BY lk.profil, lk.konto_id", (p["id"],)):
-            eigene.setdefault(k["profil"], eintrag(k, "bestaetigt", "eigen", False))
+            eigene.setdefault(k["profil"], {**eintrag(k, "bestaetigt", "eigen", False), "adresse": regeln.linkedin_profilverweis(k["profil"])})
         if eigene:
             return list(eigene.values())
         treffer = self._kontakte_zum_namen(p["namensschluessel"], claude)
@@ -2443,13 +2443,21 @@ class Speicher:
         frei = (k for k in geordnet if not self._linkedin_vermutet(k))
         return [self._linkedin_kontakt_aus(k) for k in itertools.islice(frei, hoechstens)]
 
-    def linkedin_kontakt(self, profil: str) -> dict:
+    def linkedin_kontakt(self, profil: str, fuer_claude: bool = False) -> dict:
         """Ein LinkedIn-Kontakt für seine Seite; `person` ist die Nummer der Person, der er schon gehört, sonst nichts. Das eigene
-        Profil und Vergessene sind `unbekannt`. Nur lesen."""
+        Profil und Vergessene sind `unbekannt`, für Claude auch Kontakte aus einem verborgenen Konto und solche, die (auch nur
+        vermutet) an einer Person stehen, die Claude nicht sehen darf. Nur lesen."""
         art, profil = regeln.kennung_lesen("linkedin", profil, self.landesvorwahl)
-        k = self._eins("SELECT * FROM linkedin_kontakte WHERE profil = ? AND profil NOT IN (SELECT wert FROM kennungen WHERE art = 'linkedin'"
-                       " AND (eigen = 1 OR stand = 'vergessen')) ORDER BY konto_id LIMIT 1", profil)
-        return {**self._linkedin_kontakt_aus(k), "person": self._profil_person(profil)}
+        k = self._eins("SELECT lk.* FROM linkedin_kontakte lk JOIN konten k ON k.id = lk.konto_id WHERE lk.profil = ? AND lk.profil NOT IN"
+                       " (SELECT wert FROM kennungen WHERE art = 'linkedin' AND (eigen = 1 OR stand = 'vergessen'))"
+                       + (" AND k.nicht_fuer_claude = 0" if fuer_claude else "") + " ORDER BY lk.konto_id LIMIT 1", profil)
+        if fuer_claude:
+            person = self._profil_person(profil)
+            if person is not None:
+                self._person_zeile(person, fuer_claude=True)
+            elif self._linkedin_vermutet(k):
+                raise Fehler("unbekannt")
+        return {**self._linkedin_kontakt_aus(k), "person": self._profil_person(profil), "adresse": regeln.linkedin_profilverweis(profil)}
 
     # ---- „Wer ist das?“ (#37) -----------------------------------------------------------------------------------
     # Nachgeschlagen wird nur auf Tipp des Betreibers; hinaus gehen allein Name und Firma. Die Suche selbst ist eine

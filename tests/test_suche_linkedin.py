@@ -1,7 +1,7 @@
 """Die Suche findet LinkedIn-Kontakte, mit denen es noch keine Nachricht gab (#770, Entwurf A aus #763). Alle Namen sind erfunden."""
 import pytest
 
-from inbox import texte
+from inbox import regeln, texte
 from inbox.dienst import app_bauen
 from inbox.einstellungen import Einstellungen
 from inbox.regeln import Fehler
@@ -94,6 +94,20 @@ def test_nicht_fuer_claude(netz):
     geheim = s.konto_anlegen({"kanal": "linkedin", "kurzname": "li2", "bezeichnung": "LinkedIn 2", "nicht_fuer_claude": True})["id"]
     kontakte(s, geheim, ("Rosa Winter", "rosa-winter-5", "2022-02-02"))
     assert gefunden(s, "Rosa", fuer_claude=True) == [] and gefunden(s, "Rosa") == ["rosa-winter-5"]
+    assert s.linkedin_kontakt(PETRA[1], fuer_claude=True)["name"] == PETRA[0]
+    for profil in (HANNES[1], "rosa-winter-5"):
+        assert s.linkedin_kontakt(profil)["profil"] == profil
+        with pytest.raises(Fehler, match="^unbekannt$"):
+            s.linkedin_kontakt(profil, fuer_claude=True)
+
+
+def test_vermuteter_kontakt_verraet_claude_keine_verborgene_person(netz):
+    s, post, _ = netz
+    mail(s, post, "hannes@seidel.example", "Hannes Seidel")
+    s.person_aendern(person_von(s, "hannes@seidel.example")["id"], {"nicht_fuer_claude": True})
+    assert gefunden(s, "Hannes", fuer_claude=True) == []
+    with pytest.raises(Fehler, match="^unbekannt$"):
+        s.linkedin_kontakt(HANNES[1], fuer_claude=True)
 
 
 def test_zwei_konten_kennen_dieselbe_person_einmal(netz):
@@ -106,12 +120,19 @@ def test_zwei_konten_kennen_dieselbe_person_einmal(netz):
 def test_kontakt_lesen(netz):
     s, _, konto = netz
     k = s.linkedin_kontakt("https://www.linkedin.com/in/" + HANNES[1])
-    assert k == {"profil": HANNES[1], "name": HANNES[0], "verbunden_am": HANNES[2], "nachricht": False, "person": None}
+    assert k == {"profil": HANNES[1], "name": HANNES[0], "verbunden_am": HANNES[2], "nachricht": False, "person": None,
+                 "adresse": "https://www.linkedin.com/in/" + HANNES[1]}
     li_chat(s, konto, HANNES[1], HANNES[0])
     assert s.linkedin_kontakt(HANNES[1])["person"] == person_von(s, HANNES[1])["id"]
     for falsch in ("niemand-hier", "", "a@b.example", None):
         with pytest.raises(Fehler):
             s.linkedin_kontakt(falsch)
+
+
+@pytest.mark.parametrize("profil, ende", [("hannes-1", "hannes-1"), ("j%C3%BCrgen", "j%C3%BCrgen"), ("jürgen", "j%C3%BCrgen"),
+                                          ("a%ZZ", "a%25ZZ"), ("a%FF", "a%25FF"), ("../x?y#z", "..%2Fx%3Fy%23z")])
+def test_profilverweis_kodiert_genau_einmal(profil, ende):
+    assert regeln.linkedin_profilverweis(profil) == "https://www.linkedin.com/in/" + ende
 
 
 async def test_schnittstelle(netz, aiohttp_client):

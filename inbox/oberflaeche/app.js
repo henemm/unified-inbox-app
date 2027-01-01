@@ -2893,9 +2893,9 @@ function adressteil(teil) {
   try { return decodeURIComponent(teil); } catch { return teil; }
 }
 
-// Der Weg zum Profil (#770). Ein Profil kann Zeichen schon kodiert tragen („%C3%BC“): erst lesen, dann einmal kodieren.
-function linkedinLink(profil, klasse) {
-  return el('a', { class: klasse, href: 'https://www.linkedin.com/in/' + encodeURIComponent(adressteil(profil)), target: '_blank', rel: ['noopener', 'noreferrer'],
+// Der Weg zum Profil (#770); die Adresse nennt der Dienst.
+function linkedinLink(adresse, klasse) {
+  return el('a', { class: klasse, href: adresse, target: '_blank', rel: ['noopener', 'noreferrer'],
     text: t('web.linkedin.ansehen') });
 }
 
@@ -2909,7 +2909,7 @@ function werTreffer(id, liste, fehler, laden) {
       el('p', { class: 'klein' }, el('span', { class: 'marke', text: t(ok ? 'web.person.wer.verknuepft' : 'web.person.wer.marke') })),
       el('p', {}, el('b', { text: x.name }), ...(ok ? [] : [' ', el('span', { class: 'leise', text: '· ' + t('web.person.wer.vermutet') })])),
       el('p', { class: 'klein', text: (ok ? [...seit, t('web.person.wer.bestaetigt')] : seit).join(' · ') }));
-    if (ok) karte.append(el('p', { class: 'klein' }, linkedinLink(x.profil, 'li-link')));
+    if (ok) karte.append(el('p', { class: 'klein' }, linkedinLink(x.adresse, 'li-link')));
     else {
       const weg = (art) => () => senden('/api/personen/' + id + '/linkedin/' + art, { profil: x.profil });
       karte.append(el('p', { class: 'klein', text: t(x.grund === 'aehnlich' ? 'web.person.wer.warum_aehnlich' : 'web.person.wer.warum_genau') }),
@@ -3022,7 +3022,7 @@ function seiteLinkedinKontakt(profil) {
         el('p', { class: 'klein' }, el('span', { class: 'marke', text: t('web.person.wer.marke') })),
         el('p', { text: verbundenText(k).join(' · ') }),
         ...(k.nachricht ? [] : [el('p', { class: ['klein', 'leise'], text: t('web.linkedin.keine_nachricht') })]),
-        el('div', { class: 'knoepfe' }, linkedinLink(k.profil, 'knopf'))));
+        el('div', { class: 'knoepfe' }, linkedinLink(k.adresse, 'knopf'))));
     } catch (e) {
       fehler.fehler(e.meldung || t('web.fehler'));
     }
