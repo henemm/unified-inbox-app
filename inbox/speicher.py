@@ -6174,7 +6174,8 @@ class Speicher:
                 db.execute("UPDATE akten SET fassung = ? WHERE id = ? AND stand = 'gilt' AND fassung = ?", (alt, akte_id, neu))
                 db.execute("DELETE FROM akten_neuschreiben WHERE akte_id = ?", (akte_id,))
             for kopie, stand in abbild.get("vorschlaege", []):  # Kopien am Ziel, über die seither nicht entschieden wurde
-                db.execute("DELETE FROM vorschlaege WHERE id = ? AND stand = ?", (kopie, stand))
+                # Nur am Ziel: Die Nummer einer Kopie, die mit ihrer Person ging, kann ein fremder Vorschlag tragen (#368).
+                db.execute("DELETE FROM vorschlaege WHERE id = ? AND stand = ? AND ? IN (person_a, person_b)", (kopie, stand, ziel["id"]))
             # Das Abbild wird nicht mehr gebraucht; es enthielte sonst weiter Notizen und Merkmale.
             db.execute("UPDATE zusammenfuehrungen SET zurueckgenommen_am = ?, abbild = '{}' WHERE id = ?", (jetzt, m["id"]))
             self._getrennt(ziel["id"], m["quelle_id"], wer)

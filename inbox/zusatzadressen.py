@@ -41,6 +41,8 @@ def _bleibt(speicher: Speicher, person: int | None, kennungen: list[int]) -> boo
     if any(db.execute(f"SELECT 1 FROM {t} WHERE {spalte} IN (SELECT value FROM json_each(?))", (liste,)).fetchone()
            for t, spalte in _HAELT_KENNUNG):
         return True
+    if db.execute("SELECT 1 FROM kennungen WHERE verborgen = 1 AND id IN (SELECT value FROM json_each(?))", (liste,)).fetchone():
+        return True  # auch ohne Person: Sonst sähe Claude neue Unterhaltungen mit ihr
     unterhaltungen = [z[0] for z in db.execute(
         "SELECT unterhaltung_id FROM beteiligte WHERE kennung_id IN (SELECT value FROM json_each(?))", (liste,))]
     if any(db.execute(sql, {"u": u}).fetchone() for u in unterhaltungen for sql in bestand._WISSEN):
@@ -155,5 +157,8 @@ def zuruecknehmen(speicher: Speicher) -> dict:
                                [(nummer, b["nachricht_id"]) for b in a["zeilen"]["vorschlag_belege"] if b["vorschlag_id"] == z["id"]])
             speicher._vermerken("dienst", "kennung", erste, ZURUECK, kennungen=a["kennungen"])
             ergebnis["adressen"] += len(a["kennungen"])
+        if vermerke:  # auch was nur vorerst blieb (höchste Nummer): Nach dem Zurücknehmen übernimmt kein Start mehr etwas davon
+            for _, kennungen in _gruppen(speicher):
+                speicher._vermerken("dienst", "kennung", kennungen[0], ZURUECK, kennungen=kennungen)
         ergebnis["personen"] = len(wieder)
     return ergebnis

@@ -210,6 +210,44 @@ def test_was_claude_nicht_sieht_bleibt_verborgen(bestand):
     assert [z[0] for z in s.db.execute("SELECT id FROM verborgene_personen ORDER BY 1")] == vorher
 
 
+def test_verborgene_adresse_ohne_person_bleibt_verborgen(bestand):
+    s = bestand
+    s.db.execute("UPDATE kennungen SET person_id = NULL, stand = 'vergessen', verborgen = 1 WHERE wert = ?", (SHOP,))
+    assert zusatzadressen.uebernehmen(s)["geblieben"] == 1
+    assert tuple(kennung(s, SHOP)[f] for f in ("eigen", "stand", "verborgen")) == (0, "vergessen", 1)
+
+
+def test_nach_dem_zuruecknehmen_geht_auch_die_zurueckgehaltene_nicht_mehr(s):
+    k = konto(s)
+    mail(s, k, IDA, [SHOP], name="Ida Sommer")
+    mail(s, k, IDA, [BANK])
+    eigene(s)
+    ergebnis = zusatzadressen.uebernehmen(s)
+    assert (ergebnis["adressen"], ergebnis["geblieben"]) == (1, 1)
+    assert zusatzadressen.zuruecknehmen(s)["adressen"] == 1
+    mail(s, k, "mara@lenz.example", [ICH], name="Mara Lenz")
+    assert zusatzadressen.uebernehmen(s)["adressen"] == 0
+    assert kennung(s, SHOP)["eigen"] == kennung(s, BANK)["eigen"] == 0
+
+
+def test_trennen_danach_loescht_keinen_fremden_vorschlag(bestand):
+    """Die Zusammenführung merkt sich ihre Vorschlagskopien nach Nummer; die Übernahme kann die Nummer freigeben."""
+    s = bestand
+    shop = kennung(s, SHOP)["person_id"]
+    a, b = (s.person_anlegen({"name": n})["id"] for n in ("Mara Lenz", "Mara L."))
+    s.db.execute("INSERT INTO vorschlaege (person_a, person_b, grund, wer, am) VALUES (?, ?, 'name', 'dienst', 'x')", (shop, b))
+    s.personen_zusammenfuehren(a, b)
+    nummer, kopien = s.db.execute("SELECT id, json_extract(abbild, '$.vorschlaege') FROM zusammenfuehrungen").fetchone()
+    kopie, stand = json.loads(kopien)[0]
+    zusatzadressen.uebernehmen(s)
+    assert not s.db.execute("SELECT 1 FROM vorschlaege WHERE id = ?", (kopie,)).fetchone()
+    c, d = (s.person_anlegen({"name": n})["id"] for n in ("Tom Lenz", "T. Lenz"))
+    s.db.execute("INSERT INTO vorschlaege (id, person_a, person_b, grund, wer, am, stand) VALUES (?, ?, ?, 'name', 'dienst', 'x', ?)",
+                 (kopie, c, d, stand))
+    s.zusammenfuehrung_zuruecknehmen(nummer)
+    assert tuple(s.db.execute("SELECT person_a, person_b FROM vorschlaege WHERE id = ?", (kopie,)).fetchone()) == (c, d)
+
+
 def _notiz(s, p):
     s.person_aendern(p, {"notiz": "Zweitkonto"})
 
