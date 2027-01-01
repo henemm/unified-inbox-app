@@ -991,6 +991,7 @@ TEXTE = {
     "web.claude_hinweis.rueckgaengig": "Undo",
     "web.claude_hinweis.uebernommen": "✓ Accepted",
     "web.claude_hinweis.verworfen": "Discarded",
+    "web.claude_hinweis.nicht_umgesetzt": "Not applied · you rejected Claude’s text",
     "web.claude_hinweis.verlauf": "History",
     "web.claude_hinweis.verlauf_zu": "Hide history",
     "web.claude_hinweis.stelle.woher": "How you know them",
