@@ -1,4 +1,7 @@
 """Die Suche findet LinkedIn-Kontakte, mit denen es noch keine Nachricht gab (#770, Entwurf A aus #763). Alle Namen sind erfunden."""
+import asyncio
+import threading
+
 import pytest
 
 from inbox import konnektor, regeln, texte
@@ -7,6 +10,7 @@ from inbox.einstellungen import Einstellungen
 from inbox.regeln import Fehler
 from test_dienst import MIT, SCHLUESSEL
 from test_linkedin_abgleich import inhalt, kontakte, li_chat, mail, offene_paare, person_von, welt  # noqa: F401 – welt ist eine Fixture
+from test_nachschlagen import ErsatzSuche
 from test_oberflaeche import BROWSER, HANDY, RECHNER, axe_modul, seite, t  # noqa: F401 – axe_modul ist eine Fixture
 from test_oberflaeche_wer_ist_das import dienst, suche  # noqa: F401 – Fixtures: Dienst auf leerem Speicher, Ersatz-Suche
 
@@ -121,7 +125,8 @@ def test_kontakt_lesen(netz):
     s, _, konto = netz
     k = s.linkedin_kontakt("https://www.linkedin.com/in/" + HANNES[1])
     assert k == {"profil": HANNES[1], "name": HANNES[0], "verbunden_am": HANNES[2], "nachricht": False, "person": None,
-                 "adresse": "https://www.linkedin.com/in/" + HANNES[1]}
+                 "adresse": "https://www.linkedin.com/in/" + HANNES[1], "nachgeschlagen": None,
+                 "nachschlagen": {"name": HANNES[0], "firma": "", "gesperrt": False}}
     li_chat(s, konto, HANNES[1], HANNES[0])
     assert s.linkedin_kontakt(HANNES[1])["person"] == person_von(s, HANNES[1])["id"]
     for falsch in ("niemand-hier", "", "a@b.example", None):
@@ -386,6 +391,220 @@ async def test_aufnehmen_und_rueckgaengig_auf_der_seite(dienst, netz, browser): 
         await s.locator("a.zurueck").click()
         await s.locator('section[data-bereich="linkedin"] li').first.wait_for()
         assert await s.locator('section[data-bereich="linkedin"] li').count() == 1
+
+
+# ---- „Wer ist das?“ am Kontakt (Teil 3) --------------------------------------------------------------------------------
+
+def stand(s, profil=HANNES[1]):
+    n = s.linkedin_kontakt(profil)["nachgeschlagen"]
+    return n and n["stand"]
+
+
+def test_nachschlagen_am_kontakt(netz):
+    s, _, _ = netz
+    suche = ErsatzSuche()  # noqa: F811
+    k = s.linkedin_nachschlagen(HANNES[1], "Hannes Seidel", "", suche)
+    assert suche.aufrufe == [(("Hannes Seidel", ""), {})]  # nur die Suchwörter, nie das Profil
+    assert k["nachgeschlagen"]["stand"] == "ungeprueft" and k["nachgeschlagen"]["rolle"]["text"] and k["person"] is None
+    assert s.linkedin_nachschlagen_entscheiden(HANNES[1], True)["nachgeschlagen"]["stand"] == "bestaetigt"
+    assert stand(s, PETRA[1]) is None and gefunden(s, "Hannes") == [HANNES[1]]
+    assert s.linkedin_nachschlagen_entscheiden(HANNES[1], False)["nachgeschlagen"] is None  # „Stimmt nicht“
+    with pytest.raises(Fehler, match="^unbekannt$"):
+        s.linkedin_nachschlagen_entscheiden(HANNES[1], False)
+
+
+def test_firmenzusatz_gehoert_nicht_zum_suchnamen(netz):
+    s, _, konto = netz
+    kontakte(s, konto, ("Ute Winter | Winter Holzbau GmbH", "ute-winter-4", ""))
+    assert s.linkedin_kontakt("ute-winter-4")["nachschlagen"]["name"] == "Ute Winter"
+
+
+def test_gescheiterte_suche_hinterlaesst_nichts(netz):
+    s, _, _ = netz
+    with pytest.raises(OSError):
+        s.linkedin_nachschlagen(HANNES[1], HANNES[0], "", ErsatzSuche(fehler=OSError("weg")))
+    assert stand(s) is None
+    with pytest.raises(Fehler, match="^laeuft$"):
+        s.linkedin_nachschlagen(HANNES[1], HANNES[0], "", ErsatzSuche(
+            waehrenddessen=lambda: s.linkedin_nachschlagen(HANNES[1], HANNES[0], "", ErsatzSuche())))
+    s.linkedin_nachschlagen(HANNES[1], HANNES[0], "", ErsatzSuche())  # danach geht es wieder
+    assert stand(s) == "ungeprueft"
+
+
+@pytest.mark.parametrize("wer", ["claude", "dienst"])
+def test_nur_der_betreiber_schlaegt_nach(netz, wer):
+    s, _, _ = netz
+    suche = ErsatzSuche()  # noqa: F811
+    for tun in (lambda: s.linkedin_nachschlagen(HANNES[1], HANNES[0], "", suche, wer=wer),
+                lambda: s.linkedin_nachschlagen_entscheiden(HANNES[1], True, wer=wer)):
+        with pytest.raises(Fehler):
+            tun()
+    assert not suche.aufrufe
+
+
+def test_ergebnis_geht_beim_aufnehmen_mit_und_beim_rueckgaengig_zurueck(netz):
+    s, _, _ = netz
+    s.linkedin_nachschlagen(HANNES[1], HANNES[0], "", ErsatzSuche())
+    nr = s.linkedin_person_anlegen(HANNES[1])["person"]
+    assert s.person(nr)["nachgeschlagen"]["stand"] == "ungeprueft"
+    s.linkedin_person_zuruecknehmen(nr)
+    assert stand(s) == "ungeprueft"
+    nr = s.linkedin_person_anlegen(HANNES[1])["person"]
+    assert s.nachschlagen_entscheiden(nr, True)["nachgeschlagen"]["stand"] == "bestaetigt"
+    with pytest.raises(Fehler, match="^aufnehmen_zurueck$"):
+        s.linkedin_person_zuruecknehmen(nr)
+    assert s.nachschlagen_entscheiden(nr, False)["nachgeschlagen"] is None
+
+
+def test_entscheidung_gilt_nur_dem_gezeigten_ergebnis(netz):
+    s, _, _ = netz
+    s.linkedin_nachschlagen(HANNES[1], HANNES[0], "", ErsatzSuche())
+    nr = s.linkedin_person_anlegen(HANNES[1])["person"]
+    s.nachschlagen(nr, HANNES[0], "", ErsatzSuche())
+    s.nachschlagen_entscheiden(nr, True)
+    with pytest.raises(Fehler, match="^unbekannt$"):
+        s.nachschlagen_entscheiden(nr, True)  # das verdeckte am Profil bleibt unberührt
+    assert stand(s) == "ungeprueft"
+
+
+def test_ergebnis_am_kontakt_mit_person_steht_an_der_person(netz):
+    s, _, _ = netz
+    nr = s.linkedin_person_anlegen(HANNES[1])["person"]
+    assert s.linkedin_nachschlagen(HANNES[1], HANNES[0], "", ErsatzSuche())["person"] == nr
+    assert s.person(nr)["nachgeschlagen"]["stand"] == "ungeprueft"
+    s.linkedin_nachschlagen_entscheiden(HANNES[1], True)
+    assert s.person(nr)["nachgeschlagen"]["stand"] == "bestaetigt"
+    s.person_aendern(nr, {"nicht_fuer_claude": True})
+    suche = ErsatzSuche()  # noqa: F811
+    with pytest.raises(Fehler, match="^gesperrt$"):
+        s.linkedin_nachschlagen(HANNES[1], HANNES[0], "", suche)
+    assert not suche.aufrufe and s.linkedin_kontakt(HANNES[1])["nachschlagen"]["gesperrt"] is True
+
+
+def test_waehrend_der_suche_aufgenommen_laesst_sich_rueckgaengig_machen(netz):
+    """So ruft es der Dienst: Die Suche ist fertig, wenn der Speicher das Ergebnis ablegt; der Kontakt ist da schon aufgenommen."""
+    s, _, _ = netz
+    nr = s.linkedin_person_anlegen(HANNES[1])["person"]
+    s.linkedin_nachschlagen(HANNES[1], HANNES[0], "", ErsatzSuche())
+    assert s.person(nr)["nachgeschlagen"]["stand"] == "ungeprueft"
+    s.linkedin_person_zuruecknehmen(nr)
+    assert stand(s) == "ungeprueft"
+
+
+def test_entschieden_wird_das_gezeigte_auch_bei_zwei_profilen(netz):
+    s, _, _ = netz
+    for k in (HANNES, PETRA):
+        s.linkedin_nachschlagen(k[1], k[0], "", ErsatzSuche())
+    s.linkedin_nachschlagen_entscheiden(PETRA[1], True)
+    a, b = (s.linkedin_person_anlegen(k[1])["person"] for k in (HANNES, PETRA))
+    s.personen_zusammenfuehren(a, b)
+    assert s.person(a)["nachgeschlagen"]["suchwoerter"]["name"] == PETRA[0]
+    assert s.nachschlagen_entscheiden(a, False)["nachgeschlagen"]["suchwoerter"]["name"] == HANNES[0]
+
+
+async def test_zum_selben_menschen_laeuft_nur_eine_suche(netz, aiohttp_client):
+    s, _, _ = netz
+    weiter = threading.Event()
+    suche = ErsatzSuche(waehrenddessen=lambda: weiter.wait(10))  # noqa: F811
+    client = await aiohttp_client(app_bauen(Einstellungen(daten=":memory:", schluessel=SCHLUESSEL), s, internetsuche=suche))
+    woerter = {"name": HANNES[0], "firma": ""}
+    erste = asyncio.create_task(client.post("/api/linkedin/nachschlagen", json={"profil": HANNES[1], **woerter}, headers=MIT))
+    while not suche.aufrufe:
+        await asyncio.sleep(0.01)
+    nr = s.linkedin_person_anlegen(HANNES[1])["person"]
+    zweite = await client.post(f"/api/personen/{nr}/nachschlagen", json=woerter, headers=MIT)
+    weiter.set()
+    assert zweite.status == 400 and (await erste).status == 200 and len(suche.aufrufe) == 1
+
+
+def test_nachschlagen_ist_gesperrt_was_claude_nicht_sehen_darf(netz):
+    s, post, _ = netz
+    geheim = s.konto_anlegen({"kanal": "linkedin", "kurzname": "li2", "bezeichnung": "LinkedIn 2", "nicht_fuer_claude": True})["id"]
+    kontakte(s, geheim, ("Rosa Winter", "rosa-winter-5", ""), PETRA)
+    mail(s, post, "hannes@seidel.example", HANNES[0])
+    nr = person_von(s, "hannes@seidel.example")["id"]
+    assert s.linkedin_kontakt(HANNES[1])["nachschlagen"]["gesperrt"] is False  # vermutet, aber an einer sichtbaren Person
+    s.person_aendern(nr, {"nicht_fuer_claude": True})
+    assert s.linkedin_kontakt(PETRA[1])["nachschlagen"]["gesperrt"] is False  # ein anderes, sichtbares Konto kennt sie auch
+    suche = ErsatzSuche()  # noqa: F811
+    for name, profil in (("Rosa Winter", "rosa-winter-5"), HANNES[:2]):
+        assert s.linkedin_kontakt(profil)["nachschlagen"]["gesperrt"] is True
+        with pytest.raises(Fehler, match="^gesperrt$"):
+            s.linkedin_nachschlagen(profil, name, "", suche)
+    assert not suche.aufrufe
+
+
+def test_person_vergessen_loescht_das_nachgeschlagene_am_profil(netz):
+    s, _, _ = netz
+    for profil, name in (HANNES[1::-1], PETRA[1::-1]):
+        s.linkedin_nachschlagen(profil, name, "", ErsatzSuche())
+    s.person_vergessen(s.linkedin_person_anlegen(HANNES[1])["person"])
+    assert [z[0] for z in s.db.execute("SELECT profil FROM linkedin_nachschlagen")] == [PETRA[1]]
+
+
+def test_waehrend_der_suche_vergessen_bleibt_vergessen(netz):
+    s, _, _ = netz
+    with pytest.raises(Fehler, match="^unbekannt$"):
+        s.linkedin_nachschlagen(HANNES[1], HANNES[0], "", ErsatzSuche(
+            waehrenddessen=lambda: s.person_vergessen(s.linkedin_person_anlegen(HANNES[1])["person"])))
+    assert s.db.execute("SELECT COUNT(*) FROM linkedin_nachschlagen").fetchone()[0] == 0
+
+
+async def test_schnittstelle_nachschlagen(netz, aiohttp_client):
+    s, _, _ = netz
+    suche = ErsatzSuche()  # noqa: F811
+    client = await aiohttp_client(app_bauen(Einstellungen(daten=":memory:", schluessel=SCHLUESSEL), s, internetsuche=suche))
+    weg, gut = "/api/linkedin/nachschlagen", {"profil": HANNES[1], "name": HANNES[0], "firma": ""}
+    assert (await client.post(weg, json=gut)).status == 401
+    for falsch, status in (({**gut, "name": 7}, 400), ({**gut, "name": ""}, 400), ({"profil": HANNES[1]}, 400), ({**gut, "profil": 7}, 400),
+                           ({**gut, "profil": "niemand-hier"}, 404)):
+        assert (await client.post(weg, json=falsch, headers=MIT)).status == status
+    assert not suche.aufrufe
+    a = await client.post(weg, json=gut, headers=MIT)
+    assert a.status == 200 and (await a.json())["kontakt"]["nachgeschlagen"]["stand"] == "ungeprueft"
+    a = await client.post(weg + "/passt", json={"profil": HANNES[1]}, headers=MIT)
+    assert (await a.json())["kontakt"]["nachgeschlagen"]["stand"] == "bestaetigt"
+    a = await client.post(weg + "/falsch", json={"profil": HANNES[1]}, headers=MIT)
+    assert (await a.json())["kontakt"]["nachgeschlagen"] is None and len(suche.aufrufe) == 1
+
+
+@pytest.mark.parametrize("browser", BROWSER)
+async def test_nachschlagen_auf_der_seite(dienst, netz, suche, browser):  # noqa: F811
+    s_, _, _ = netz
+    async with seite(dienst, browser, HANDY, angemeldet=True, pfad="/#/suche/linkedin/" + HANNES[1]) as s:
+        teil = s.locator('[data-abschnitt="wer"]')
+        await teil.get_by_role("heading", name=t("web.person.wer.titel")).wait_for()
+        text = await teil.inner_text()
+        assert t("web.person.wer.leer") in text and t("web.person.wer.nur_name") in text and HANNES[0] in text
+        assert await teil.get_by_role("link").count() == 0 and not suche.aufrufe  # der Weg zu LinkedIn steht schon oben
+        await teil.get_by_role("button", name=t("web.person.wer.aendern")).click()
+        await teil.get_by_label(t("web.person.wer.firma")).fill("Seidel Holzbau")
+        await teil.get_by_role("button", name=t("web.person.wer.los")).click()
+        await teil.locator(".wer-ergebnis").get_by_text(t("web.person.wer.ungeprueft")).wait_for()
+        assert [a for a, _ in suche.aufrufe] == [(HANNES[0], "Seidel Holzbau")]
+        verstoesse = [(v["id"], v["help"]) for v in (await axe_modul.Axe().run(s)).response["violations"]]
+        assert not verstoesse
+        await teil.get_by_role("button", name=t("web.person.wer.passt")).click()
+        await teil.get_by_text(t("web.person.wer.bestaetigt")).wait_for()
+        await s.get_by_role("button", name="In Contacts aufnehmen").click()
+        await s.wait_for_function("() => location.hash.startsWith('#/personen/')")
+        await teil.locator(".wer-ergebnis").get_by_text(t("web.person.wer.bestaetigt")).wait_for()  # es geht mit
+        await s.locator(".handgriff-hinweis").get_by_role("button", name=t("web.handgriff.rueckgaengig")).click()
+        await s.get_by_role("button", name="In Contacts aufnehmen").wait_for()
+        await teil.get_by_role("button", name=t("web.person.wer.stimmt_nicht")).click()
+        await teil.get_by_role("button", name=t("web.person.wer.los")).wait_for()
+    assert stand(s_) is None
+
+
+@pytest.mark.parametrize("browser", BROWSER)
+async def test_gesperrter_kontakt_bietet_kein_nachschlagen(dienst, netz, browser):  # noqa: F811
+    s_, _, _ = netz
+    geheim = s_.konto_anlegen({"kanal": "linkedin", "kurzname": "li2", "bezeichnung": "LinkedIn 2", "nicht_fuer_claude": True})["id"]
+    kontakte(s_, geheim, ("Rosa Winter", "rosa-winter-5", ""))
+    async with seite(dienst, browser, HANDY, angemeldet=True, pfad="/#/suche/linkedin/rosa-winter-5") as s:
+        teil = s.locator('[data-abschnitt="wer"]')
+        await teil.get_by_text(t("web.person.wer.gesperrt")).wait_for()
+        assert await teil.get_by_role("button").count() == 0
 
 
 # ---- Seite: suchen, öffnen, zurück ---------------------------------------------------------------------------------------

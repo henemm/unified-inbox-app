@@ -50,8 +50,8 @@ def test_bestehende_hinweise_der_stufe_70_bleiben_erhalten(tmp_path, monkeypatch
     with monkeypatch.context() as m:
         m.setattr(speicher_modul, "SCHEMA", speicher_modul.SCHEMA[:70])
         alt = Speicher(pfad)
-        p = alt.person_anlegen({"name": "Erika Beispiel", "kennungen": [{"art": "mail", "wert": "erika@beispiel.example"}]})
-        p = p.get("person", p)["id"]
+        # Direkt angelegt: `person_anlegen` liest die Person zurück und braucht dafür Tabellen neuerer Stufen (#770).
+        p = alt.db.execute("INSERT INTO personen (name, erstellt, geaendert) VALUES ('Erika Beispiel', 'jetzt', 'jetzt')").lastrowid
         f = alt.firma_anlegen({"name": "Beispiel GmbH"})["firma"]["id"]
         hp = alt.db.execute("INSERT INTO person_hinweise (person_id, text, am) VALUES (?, 'Kennt man vom Sommerfest.', 'jetzt')", (p,)).lastrowid
         alt.db.commit()
