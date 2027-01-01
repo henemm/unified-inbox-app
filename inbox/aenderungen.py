@@ -23,6 +23,13 @@ HUELLE_PFADE = ("inbox/oberflaeche/", "inbox/seiten.py")
 DATEI = "inbox/aenderungen.py"
 
 EINTRAEGE = (
+    {"nr": 73, "datum": "2027-01-01",
+     "de": {"satz": "Hinweise an Claude und Akten beim Zusammenführen stimmen jetzt.",
+            "punkte": ["Lehnst du einen übernommenen Text ab, steht am Hinweis „Nicht umgesetzt“.",
+                       "Beim Zusammenführen zweier Personen geht deine Fassung der Akte vor Claudes; „Trennen“ stellt beide wieder her."]},
+     "en": {"satz": "Notes to Claude and case files on merged people are now correct.",
+            "punkte": ["If you reject accepted text, the note says “Not applied”.",
+                       "When two people are merged, your version of the file wins over Claude’s; splitting restores both."]}},
     {"nr": 72, "datum": "2026-12-31",
      "de": {"satz": "„Braucht dich“ zählt jetzt in allen Listen gleich.",
             "punkte": ["Gruppe, Wartende, „Wartet auf mich“, Firmen und Vorgänge zeigen dasselbe wie die Marke.",

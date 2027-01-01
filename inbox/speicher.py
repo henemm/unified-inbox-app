@@ -3096,11 +3096,33 @@ class Speicher:
         """Der jüngste Hinweis zu einer Person (oder mit `spalte` firma_id zu einer Firma, #680), wie ihn die Seite zeigt."""
         if not self._hinweise:
             return None
-        z = self.db.execute("SELECT id, text, stand, versuche, geaendert, " + ("antwort, vorschlag, entscheidung" if self._hinweis_antwort
-                            else "'' AS antwort, '[]' AS vorschlag, '' AS entscheidung")
+        z = self.db.execute("SELECT id, text, stand, versuche, geaendert, " + ("antwort, vorschlag, entscheidung, uebernommen" if self._hinweis_antwort
+                            else "'' AS antwort, '[]' AS vorschlag, '' AS entscheidung, '{}' AS uebernommen")
                             + f" FROM person_hinweise WHERE {spalte} = ?"
                             " ORDER BY stand = 'offen' DESC, id DESC LIMIT 1", (person_id,)).fetchone()
-        return z and {**dict(z), "geaendert": json.loads(z["geaendert"]), "vorschlag": self._vorschlag_zeigen_hinweis(z["vorschlag"])}
+        return z and {**self._hinweis_ausgeben(z), "geaendert": json.loads(z["geaendert"]), "vorschlag": self._vorschlag_zeigen_hinweis(z["vorschlag"])}
+
+    def _hinweis_ausgeben(self, z) -> dict:
+        """Die Zeile eines Hinweises ohne das Merkbuch fürs „Rückgängig“. Hat der Betreiber übernommenen Text von Claude später abgelehnt,
+        heißt die Entscheidung `nicht_umgesetzt` (#397). Das wird beim Lesen abgeleitet: Wird die Ablehnung zurückgenommen, gilt wieder
+        `uebernommen`."""
+        zeile = dict(z)
+        uebernommen = zeile.pop("uebernommen")
+        if zeile["entscheidung"] == "uebernommen" and self._uebernommenes_abgelehnt(json.loads(uebernommen)):
+            zeile["entscheidung"] = "nicht_umgesetzt"
+        return zeile
+
+    def _uebernommenes_abgelehnt(self, u: dict) -> bool:
+        """Ist ein Text, der durch „Übernehmen“ entstand, mit „Stimmt nicht“ oder „Verwerfen“ abgelehnt? Woher und Zusammenfassung stehen
+        dann auf `verworfen`, ebenso der Vorschlag neben der eigenen Akte; eine Akte von Claude hinterlässt bei „Stimmt nicht“ ihren Text
+        als verworfenen Vorschlag an einer späteren Fassung."""
+        def trifft(abfrage: str, nummern) -> bool:
+            return bool(self.db.execute(abfrage + " IN (SELECT value FROM json_each(?))", (json.dumps([int(n) for n in nummern]),)).fetchone())
+        return (trifft("SELECT 1 FROM einordnungen WHERE stand = 'verworfen' AND id", u.get("einordnungen", {}))
+                or trifft("SELECT 1 FROM akte_vorschlaege WHERE stand = 'verworfen' AND id", u.get("akte_vorschlaege", []))
+                or trifft("SELECT 1 FROM akten neu JOIN akten spaeter ON spaeter.person_id = neu.person_id AND spaeter.id > neu.id"
+                          " JOIN akte_vorschlaege v ON v.akte_id = spaeter.id AND v.stand = 'verworfen' AND v.text = neu.text"
+                          " WHERE neu.wer = 'claude' AND neu.id", u.get("akten", {})))
 
     @staticmethod
     def _vorschlag_zeigen_hinweis(vorschlag: str) -> list[dict]:
@@ -3113,9 +3135,9 @@ class Speicher:
         if not self._hinweis_antwort or (spalte == "firma_id" and not self._firma_hinweise) or (spalte in ("unterhaltung_id", "vorgang_id") and not self._vorgang_hinweise):
             return []
         orte = json.dumps(self._hinweis_orte(spalte, person_id))  # der jüngste eigene bleibt oben: an ihm hängt „Rückgängig“ (#741)
-        return [{**dict(z), "rueckfrage": bool(z["rueckfrage"]), "geaendert": json.loads(z["geaendert"]),
+        return [{**self._hinweis_ausgeben(z), "rueckfrage": bool(z["rueckfrage"]), "geaendert": json.loads(z["geaendert"]),
                  "vorschlag": self._vorschlag_zeigen_hinweis(z["vorschlag"])} for z in self.db.execute(
-            "SELECT id, text, am, stand, versuche, geaendert, antwort, rueckfrage, antwort_am, vorschlag, entscheidung FROM person_hinweise"
+            "SELECT id, text, am, stand, versuche, geaendert, antwort, rueckfrage, antwort_am, vorschlag, entscheidung, uebernommen FROM person_hinweise"
             " WHERE {spalte} IN (SELECT value FROM json_each(?)) ORDER BY id IS (SELECT MAX(id) FROM person_hinweise WHERE {spalte} = ?) DESC, id DESC"
             " LIMIT ?".format(spalte=spalte), (orte, person_id, HINWEIS_VERLAUF))]
 
@@ -5995,6 +6017,8 @@ class Speicher:
         """Die Akte der aufgehenden Person wandert mit (#315, ADR 0005), samt Belegen und früheren Fassungen; gelöscht wird nichts.
         Hat nur die Quelle eine, wird ihre geltende Akte die des Ziels. Haben beide eine, bleibt die des Ziels gültig; die der Quelle
         wird als frühere Fassung angehängt, und die geltende Akte ist zum Neuschreiben vorgemerkt (der Eingangslauf erledigt es).
+        Ausnahme (#397): Ist die Akte des Ziels von Claude und die der Quelle vom Betreiber, geht die des Betreibers vor; sie bleibt
+        geltend, die von Claude wird frühere Fassung.
         Antwort für das Abbild: was zum Zurücknehmen nötig ist."""
         if not self._akten_neu:
             return {}
@@ -6005,6 +6029,10 @@ class Speicher:
         ziel_gilt = db.execute("SELECT id, fassung, wer FROM akten WHERE person_id = ? AND stand = 'gilt'", (ziel_id,)).fetchone()
         basis = db.execute("SELECT COALESCE(MAX(fassung), 0) FROM akten WHERE person_id = ?", (ziel_id,)).fetchone()[0]
         abbild: dict = {"verschoben": [[z["id"], z["stand"], z["fassung"]] for z in zeilen]}
+        if (ziel_gilt and ziel_gilt["wer"] == "claude"
+                and db.execute("SELECT 1 FROM akten WHERE person_id = ? AND stand = 'gilt' AND wer = 'ich'", (quelle_id,)).fetchone()):
+            db.execute("UPDATE akten SET stand = 'ersetzt' WHERE id = ?", (ziel_gilt["id"],))
+            abbild["ziel_ersetzt"], ziel_gilt = ziel_gilt["id"], None
         for i, z in enumerate(zeilen, 1):
             db.execute("UPDATE akten SET person_id = ?, fassung = ?, stand = ? WHERE id = ?",
                        (ziel_id, basis + i, "ersetzt" if ziel_gilt else z["stand"], z["id"]))
@@ -6168,6 +6196,9 @@ class Speicher:
                 akte_id, alt, neu = akten["ziel_gilt"]
                 db.execute("UPDATE akten SET fassung = ? WHERE id = ? AND stand = 'gilt' AND fassung = ?", (alt, akte_id, neu))
                 db.execute("DELETE FROM akten_neuschreiben WHERE akte_id = ?", (akte_id,))
+            if "ziel_ersetzt" in akten:  # gilt wieder, außer bei der Bleibenden ist seither eine neue Fassung entstanden (#397)
+                db.execute("UPDATE akten SET stand = 'gilt' WHERE id = ? AND stand = 'ersetzt' AND NOT EXISTS"
+                           " (SELECT 1 FROM akten WHERE person_id = ? AND stand = 'gilt')", (akten["ziel_ersetzt"], ziel["id"]))
             for kopie, stand in abbild.get("vorschlaege", []):  # Kopien am Ziel, über die seither nicht entschieden wurde
                 db.execute("DELETE FROM vorschlaege WHERE id = ? AND stand = ?", (kopie, stand))
             # Das Abbild wird nicht mehr gebraucht; es enthielte sonst weiter Notizen und Merkmale.
