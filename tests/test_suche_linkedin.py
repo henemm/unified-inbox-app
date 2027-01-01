@@ -1,4 +1,7 @@
 """Die Suche findet LinkedIn-Kontakte, mit denen es noch keine Nachricht gab (#770, Entwurf A aus #763). Alle Namen sind erfunden."""
+import asyncio
+import threading
+
 import pytest
 
 from inbox import konnektor, regeln, texte
@@ -464,7 +467,7 @@ def test_entscheidung_gilt_nur_dem_gezeigten_ergebnis(netz):
     assert stand(s) == "ungeprueft"
 
 
-def test_kontakt_mit_person_schlaegt_an_der_person_nach(netz):
+def test_ergebnis_am_kontakt_mit_person_steht_an_der_person(netz):
     s, _, _ = netz
     nr = s.linkedin_person_anlegen(HANNES[1])["person"]
     assert s.linkedin_nachschlagen(HANNES[1], HANNES[0], "", ErsatzSuche())["person"] == nr
@@ -476,6 +479,42 @@ def test_kontakt_mit_person_schlaegt_an_der_person_nach(netz):
     with pytest.raises(Fehler, match="^gesperrt$"):
         s.linkedin_nachschlagen(HANNES[1], HANNES[0], "", suche)
     assert not suche.aufrufe and s.linkedin_kontakt(HANNES[1])["nachschlagen"]["gesperrt"] is True
+
+
+def test_waehrend_der_suche_aufgenommen_laesst_sich_rueckgaengig_machen(netz):
+    """So ruft es der Dienst: Die Suche ist fertig, wenn der Speicher das Ergebnis ablegt; der Kontakt ist da schon aufgenommen."""
+    s, _, _ = netz
+    nr = s.linkedin_person_anlegen(HANNES[1])["person"]
+    s.linkedin_nachschlagen(HANNES[1], HANNES[0], "", ErsatzSuche())
+    assert s.person(nr)["nachgeschlagen"]["stand"] == "ungeprueft"
+    s.linkedin_person_zuruecknehmen(nr)
+    assert stand(s) == "ungeprueft"
+
+
+def test_entschieden_wird_das_gezeigte_auch_bei_zwei_profilen(netz):
+    s, _, _ = netz
+    for k in (HANNES, PETRA):
+        s.linkedin_nachschlagen(k[1], k[0], "", ErsatzSuche())
+    s.linkedin_nachschlagen_entscheiden(PETRA[1], True)
+    a, b = (s.linkedin_person_anlegen(k[1])["person"] for k in (HANNES, PETRA))
+    s.personen_zusammenfuehren(a, b)
+    assert s.person(a)["nachgeschlagen"]["suchwoerter"]["name"] == PETRA[0]
+    assert s.nachschlagen_entscheiden(a, False)["nachgeschlagen"]["suchwoerter"]["name"] == HANNES[0]
+
+
+async def test_zum_selben_menschen_laeuft_nur_eine_suche(netz, aiohttp_client):
+    s, _, _ = netz
+    weiter = threading.Event()
+    suche = ErsatzSuche(waehrenddessen=lambda: weiter.wait(10))  # noqa: F811
+    client = await aiohttp_client(app_bauen(Einstellungen(daten=":memory:", schluessel=SCHLUESSEL), s, internetsuche=suche))
+    woerter = {"name": HANNES[0], "firma": ""}
+    erste = asyncio.create_task(client.post("/api/linkedin/nachschlagen", json={"profil": HANNES[1], **woerter}, headers=MIT))
+    while not suche.aufrufe:
+        await asyncio.sleep(0.01)
+    nr = s.linkedin_person_anlegen(HANNES[1])["person"]
+    zweite = await client.post(f"/api/personen/{nr}/nachschlagen", json=woerter, headers=MIT)
+    weiter.set()
+    assert zweite.status == 400 and (await erste).status == 200 and len(suche.aufrufe) == 1
 
 
 def test_nachschlagen_ist_gesperrt_was_claude_nicht_sehen_darf(netz):

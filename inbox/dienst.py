@@ -1290,7 +1290,8 @@ async def nachschlagen_anstossen(anfrage: web.Request) -> web.Response:
     Prüfungen übernimmt unverändert `Speicher.nachschlagen`."""
     speicher, nummer, daten = anfrage.app[SPEICHER], _nummer(anfrage), await _koerper(anfrage, {"name", "firma"})
     return _antwort({"person": await _nachschlagen(
-        anfrage, daten, ("person", nummer), lambda: speicher.nachschlagen_vorschlag(nummer)["gesperrt"],
+        anfrage, daten, {("person", nummer)} | {("linkedin", k["wert"]) for k in speicher.person(nummer)["kennungen"] if k["art"] == "linkedin"},
+        lambda: speicher.nachschlagen_vorschlag(nummer)["gesperrt"],
         lambda name, firma, suche: speicher.nachschlagen(nummer, name, firma, suche))})
 
 
@@ -1299,20 +1300,21 @@ async def linkedin_nachschlagen(anfrage: web.Request) -> web.Response:
     speicher, daten = anfrage.app[SPEICHER], await _koerper(anfrage, {"profil", "name", "firma"})
     profil = speicher.linkedin_kontakt(_profil(daten))["profil"]  # unbekannte abweisen, bevor etwas hinausgeht
     return _antwort({"kontakt": await _nachschlagen(
-        anfrage, daten, ("linkedin", profil), lambda: speicher.linkedin_kontakt(profil)["nachschlagen"]["gesperrt"],
+        anfrage, daten, {("linkedin", profil)}, lambda: speicher.linkedin_kontakt(profil)["nachschlagen"]["gesperrt"],
         lambda name, firma, suche: speicher.linkedin_nachschlagen(profil, name, firma, suche))})
 
 
-async def _nachschlagen(anfrage: web.Request, daten: dict, wozu: tuple, gesperrt, ablegen) -> dict:
+async def _nachschlagen(anfrage: web.Request, daten: dict, wozu: set, gesperrt, ablegen) -> dict:
+    """`wozu` nennt die Person und ihre Profile: Zum selben Menschen läuft nur eine Suche, auch wenn er währenddessen aufgenommen wird."""
     if not all(isinstance(daten.get(k), str) for k in ("name", "firma")):
         raise Fehler("eingabe")
     laeuft = anfrage.app[NACHSCHLAGEN_LAEUFT]
-    if wozu in laeuft:
+    if wozu & laeuft:
         raise Fehler("laeuft")
     name, firma = regeln.suchwoerter_lesen(daten["name"], daten["firma"])  # Fehler vor dem Suchen
     if gesperrt():
         raise Fehler("gesperrt")
-    laeuft.add(wozu)
+    laeuft |= wozu
     try:
         suche = anfrage.app[SUCHE]
         try:
@@ -1327,7 +1329,7 @@ async def _nachschlagen(anfrage: web.Request, daten: dict, wozu: tuple, gesperrt
             return ergebnis
         return ablegen(name, firma, gefunden)
     finally:
-        laeuft.discard(wozu)
+        laeuft -= wozu
 
 
 async def nachschlagen_passt(anfrage: web.Request) -> web.Response:

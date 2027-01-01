@@ -293,3 +293,8 @@ Entschieden am 26.12.2026 (Tech Lead, mit Zustimmung des Betreibers zum eigenen 
 - **Warum:** (1) Rückgängig darf nie etwas löschen, was der Betreiber danach eingetragen hat. (2) Seine Entscheidung soll er nicht zweimal treffen. (3) Personen ohne Unterhaltung gibt es für Claude nicht; ohne diese Regel verschwände der Kontakt durch das Aufnehmen.
 - **Nicht gewählt:** Personen ohne Unterhaltung allgemein für Claude öffnen (das änderte die Regel für alle Personen).
 - **Umkehrbar:** Ja; `Speicher.linkedin_person_anlegen`, `linkedin_person_zuruecknehmen` und `_NUR_AUFGENOMMEN`.
+
+- **Entscheidung (#770, Teil 3, 01.01.2027):** Vom Tech Lead zum Nachschlagen am LinkedIn-Kontakt: (1) Das Ergebnis hängt am Profil und wird beim Aufnehmen nicht verschoben, die Person liest es mit. (2) Es gelten die Texte und Knöpfe von „Wer ist das?“ an der Person. (3) Kennt den Kontakt nur ein Konto „Nicht für Claude“ oder passt er zu einer verborgenen Person, ist das Nachschlagen gesperrt. (4) Im Verlauf steht es nicht.
+- **Warum:** (1) So bleibt es nach „Rückgängig“ am Kontakt erhalten. (2) Dieselbe Handlung soll überall gleich heißen. (3) Die Suche läuft über Claude. (4) Der Verlauf kennt nur Gegenstände mit Nummer.
+- **Nicht gewählt:** Den Kontakt zum Nachschlagen still als Person anlegen (Personen entstehen nur auf Tipp).
+- **Umkehrbar:** Ja; Tabelle `linkedin_nachschlagen` und `Speicher._nachschlag_ort`.

@@ -2646,18 +2646,17 @@ class Speicher:
         return self.person(nummer)
 
     def _nachschlag_entscheiden(self, tabelle: str, wo: str, wert, passt: bool) -> None:
-        staende = "('ungeprueft')" if passt else "('ungeprueft', 'bestaetigt')"
-        zeile = self._eins(f"SELECT id FROM {tabelle} WHERE {wo} AND stand IN {staende} ORDER BY stand = 'ungeprueft' DESC, id DESC LIMIT 1", wert)
+        """Entscheidet über genau das Ergebnis, das `_nachgeschlagenes` zeigt."""
+        zeile = self._eins(f"SELECT id, stand FROM {tabelle} WHERE {wo} AND stand != 'verworfen' ORDER BY id DESC LIMIT 1", wert)
+        if zeile["stand"] not in (("ungeprueft",) if passt else ("ungeprueft", "bestaetigt")):
+            raise Fehler("unbekannt")
         self.db.execute(f"UPDATE {tabelle} SET stand = ? WHERE id = ?", ("bestaetigt" if passt else "verworfen", zeile["id"]))
 
     def linkedin_nachschlagen(self, profil: str, name: str, firma: str, suche, wer: str = "ich") -> dict:
-        """Wie `nachschlagen`, zu einem LinkedIn-Kontakt (#770); gehört er schon einer Person, zu ihr. Im Verlauf steht nichts, weil
-        er kein Gegenstand mit Nummer ist. Wird er während der Suche vergessen, ist auch das Ergebnis weg. Antwort: der Kontakt."""
+        """Wie `nachschlagen`, zu einem LinkedIn-Kontakt (#770). Das Ergebnis liegt immer am Profil, auch wenn er während der Suche
+        aufgenommen wurde: So geht es mit, und „Rückgängig“ bleibt möglich. Im Verlauf steht nichts, weil er kein Gegenstand mit Nummer ist. Wird er während der Suche vergessen, ist auch das Ergebnis weg. Antwort: der Kontakt."""
         self._nur_ich(wer)
         kontakt = self.linkedin_kontakt(profil)
-        if kontakt["person"] is not None:
-            self.nachschlagen(kontakt["person"], name, firma, suche, wer)
-            return self.linkedin_kontakt(profil)
         if kontakt["nachschlagen"]["gesperrt"]:
             raise Fehler("gesperrt")
         with self._schreiben():

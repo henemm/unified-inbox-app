@@ -215,6 +215,7 @@ Das Bedienkonzept (`docs/pwa-standard.md`) gilt für alles, was dieses Dokument 
 
 | Datum | Ticket | Änderung |
 |---|---|---|
+| 2027-01-01 | #770 | „Wer ist das?“ steht auch auf der Seite eines LinkedIn-Kontakts unter den Knöpfen, mit denselben Texten und Knöpfen wie an der Person (Entwurf A) |
 | 2027-01-01 | #770 | „In Contacts aufnehmen“ ist der Hauptknopf auf der Seite eines LinkedIn-Kontakts, rechts neben „Auf LinkedIn ansehen“; danach die neue Person mit „Rückgängig“ unten (Entwurf A) |
 | 2027-01-01 | #763, #770 | LinkedIn-Kontakte ohne Nachricht erscheinen in der Suche in einem eigenen Bereich und haben eine eigene Seite mit „Auf LinkedIn ansehen“ (Wahl des Betreibers: Entwurf A, Bilder unter `docs/artifacts/763-linkedin/`) |
 | 2026-12-30 | #741 | Doppelte Firmen: Claude schlägt „Zusammenlegen mit“ in der vorhandenen Vorschlagskarte der Firmenseite vor, mit Name und Adressen der anderen; „Übernehmen“ und „Rückgängig“ wie sonst, kein eigener Knopf auf der Seite |
