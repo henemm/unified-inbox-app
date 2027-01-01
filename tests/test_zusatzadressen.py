@@ -203,6 +203,38 @@ def test_festgelegter_absender_bleibt(bestand):
     assert zusatzadressen.uebernehmen(s)["geblieben"] == 1 and kennung(s, SHOP)["eigen"] == 0
 
 
+def _vorgang(s):
+    nachricht = s.db.execute("SELECT nachricht_id FROM empfaenger WHERE kennung_id = ?", (kennung(s, SHOP)["id"],)).fetchone()[0]
+    s.vorgang_anlegen("Gartentisch", [nachricht], "vertrag")
+
+
+def _veranstalter(s):
+    s.db.execute("PRAGMA foreign_keys = OFF")
+    _einfuegen(s, "termine", veranstalter_id=kennung(s, SHOP)["id"])
+
+
+def _teilnehmer(s):
+    s.db.execute("PRAGMA foreign_keys = OFF")
+    _einfuegen(s, "teilnehmer", kennung_id=kennung(s, SHOP)["id"])
+
+
+def _einfuegen(s, tabelle, **werte):
+    """Eine Zeile mit irgendetwas in den Pflichtspalten."""
+    for z in s.db.execute(f"PRAGMA table_info({tabelle})").fetchall():
+        if z["notnull"] and z["dflt_value"] is None and z["name"] != "id":
+            werte.setdefault(z["name"], 1)
+    s.db.execute(f"INSERT INTO {tabelle} ({', '.join(werte)}) VALUES ({', '.join('?' * len(werte))})", list(werte.values()))
+
+
+@pytest.mark.parametrize("anhaengen", [_vorgang, _veranstalter, _teilnehmer])
+def test_was_an_einem_vorgang_oder_termin_haengt_bleibt(bestand, anhaengen):
+    s = bestand
+    anhaengen(s)
+    ergebnis = zusatzadressen.uebernehmen(s)
+    assert (ergebnis["adressen"], ergebnis["geblieben"]) == (1, 1)
+    assert kennung(s, SHOP)["eigen"] == 0 and kennung(s, SHOP)["person_id"] is not None
+
+
 # ---- Befehl -------------------------------------------------------------------------------------------------------
 
 def test_befehl_nennt_nur_zahlen(bestand):

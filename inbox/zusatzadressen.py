@@ -2,19 +2,24 @@
 
 Neue legt der Eingang gleich so an (`Speicher._kennung`). Aus den früher gespeicherten hat der Dienst Personen gemacht; die löst
 `uebernehmen` beim Start auf. Was dabei geht (Person, Vorschläge mit den Entscheidungen dazu, Schreibstil, Verlauf), steht als Abbild im
-Verlauf, `zuruecknehmen` stellt es wieder her. Eine Person, an der der Betreiber etwas festgelegt hat, bleibt samt ihrer Adresse, wie sie
-ist. Unterhaltungen und Nachrichten rührt beides nicht an. Aufruf: `python -m inbox zusatzadressen …`, docs/betrieb.md."""
+Verlauf, `zuruecknehmen` stellt es wieder her. Eine Person, an der der Betreiber etwas festgelegt hat oder deren Adresse zu einem Vorgang
+oder Termin gehört, bleibt samt ihrer Adresse, wie sie ist. Unterhaltungen und Nachrichten rührt beides nicht an.
+Aufruf: `python -m inbox zusatzadressen …`, docs/betrieb.md."""
 from __future__ import annotations
 
 import json
 import sqlite3
 
-from . import regeln
+from . import bestand
 from .speicher import Speicher
 
 UEBERNOMMEN = "zusatz_eigen"  # Vermerke im Verlauf der Kennung, der erste mit dem Abbild
 ZURUECK = "zusatz_eigen_zurueck"
 _GEHT_MIT = {"kennungen", "vorschlaege", "stilprofile"}  # was an einer Person hängen darf, ohne dass sie bleibt; es steht im Abbild
+
+# Festlegungen zu einem Absender und Termine: Was davon auf eine Adresse zeigt, lässt sie, wie sie ist.
+_HAELT_KENNUNG = (("persoenliche_absender", "kennung_id"), ("absender_regeln", "kennung_id"), ("handgriffe", "absender_id"),
+                  ("termine", "veranstalter_id"), ("teilnehmer", "kennung_id"))
 
 
 def _gruppen(speicher: Speicher) -> list[tuple[int | None, list[int]]]:
@@ -33,8 +38,12 @@ def _gruppen(speicher: Speicher) -> list[tuple[int | None, list[int]]]:
 def _bleibt(speicher: Speicher, person: int | None, kennungen: list[int]) -> bool:
     """Hat der Betreiber an der Adresse oder ihrer Person etwas festgelegt, oder hängt mehr an ihr als diese Adressen?"""
     db, liste = speicher.db, json.dumps(kennungen)
-    if any(db.execute(f"SELECT 1 FROM {t} WHERE kennung_id IN (SELECT value FROM json_each(?))", (liste,)).fetchone()
-           for t in ("persoenliche_absender", "absender_regeln")):
+    if any(db.execute(f"SELECT 1 FROM {t} WHERE {spalte} IN (SELECT value FROM json_each(?))", (liste,)).fetchone()
+           for t, spalte in _HAELT_KENNUNG):
+        return True
+    unterhaltungen = [z[0] for z in db.execute(
+        "SELECT unterhaltung_id FROM beteiligte WHERE kennung_id IN (SELECT value FROM json_each(?))", (liste,))]
+    if any(db.execute(sql, {"u": u}).fetchone() for u in unterhaltungen for sql in bestand._WISSEN):
         return True
     if person is None:
         return False
