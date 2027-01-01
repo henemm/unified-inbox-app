@@ -111,7 +111,7 @@ _ENTWURF = (
 )
 _BEWERTEN = _BEWERTUNG + _ENTWURF
 _VERLAUF = (
-    "Diesmal kam keine neue Nachricht: Seit der letzten Bewertung kamen Unterhaltungen zum Verlauf dazu oder fielen weg, meist weil Personen "
+    "Diesmal kam keine neue Nachricht von der Gegenseite: Seit der letzten Bewertung kamen Unterhaltungen zum Verlauf dazu oder fielen weg, meist weil Personen "
     "zusammengeführt oder getrennt wurden. Bewerte ihn, wie "
     "er jetzt dasteht; eine frühere Bewertung kannte nur einen Teil davon oder auch Fremdes. Lege nur die Bewertung ab, keinen Antwortentwurf. "
 )

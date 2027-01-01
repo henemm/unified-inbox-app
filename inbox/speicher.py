@@ -59,6 +59,7 @@ EINORDNUNG_BEZUEGE = {"einschaetzung": ("unterhaltung",), "zusammenfassung": ("u
 BEWERTUNG_KURZ = 160  # Zeichen der Kurzfassung (ein Satz)
 BEWERTUNG_HINWEIS = 240  # Zeichen des Hinweises „Gut zu wissen“ (#309), ein Satz in einer Zeile
 BEWERTUNG_EINSCHAETZUNGEN = ("wartet_auf_dich", "antwort_auf_dich", "zur_kenntnis", "rundschreiben", "meldung", "meldung_braucht_dich")
+BEWERTUNG_AUTOMATISCH = ("rundschreiben", "meldung", "meldung_braucht_dich")  # steht nur ausnahmsweise in der Inbox (#716)
 BEWERTUNG_KERNPUNKTE = ("frage", "bitte", "frist", "termin", "zusage", "anhang")  # frist braucht ein Datum
 BEWERTUNG_TERMIN_STAENDE = ("vorgeschlagen", "vereinbart", "verschoben")
 BEWERTUNG_KERNPUNKTE_HOECHSTENS = 8
@@ -7377,24 +7378,38 @@ class Speicher:
         if self._bewertungen:
             bewertung = db.execute("SELECT COALESCE(MAX(id), 0) FROM bewertungen").fetchone()[0]
             geschuetzt = self._inbox_geschuetzt()  # was nicht in der Inbox steht, meldet auch nicht als wichtig (#716)
-            wichtig = {z["unterhaltung_id"]: [z["von_anderen"]] for z in db.execute(
-                # Name und Inhalt stammen aus der letzten eingehenden Nachricht, nie aus der eigenen Antwort (#732)
-                "SELECT b.einschaetzung, n.unterhaltung_id, (SELECT MAX(e.id) FROM nachrichten e WHERE e.unterhaltung_id ="
-                " n.unterhaltung_id AND e.id <= b.bis_nachricht AND e.richtung = 'eingehend') AS von_anderen FROM bewertungen b JOIN nachrichten n ON n.id = b.bis_nachricht"
-                " WHERE b.id > ? AND b.id <= ? AND b.wichtig = 1 AND b.stand = 'gilt' AND n.zeit >= ?",
-                (bewertung_seit, bewertung, frisch)).fetchall()
-                if z["von_anderen"] and not self._wichtig_gemeldet(z["unterhaltung_id"], z["von_anderen"], bewertung_seit) and (z["einschaetzung"] not in ("rundschreiben", "meldung", "meldung_braucht_dich")
-                                         or self.inbox_bleibt(z["unterhaltung_id"], geschuetzt, jetzt))}
+            for b in db.execute("SELECT id, einschaetzung, bis_nachricht FROM bewertungen WHERE id > ? AND id <= ? AND wichtig = 1 AND stand = 'gilt'"
+                                " ORDER BY id", (bewertung_seit, bewertung)).fetchall():
+                z = self._wichtig_zu_melden(b["id"], b["bis_nachricht"], bewertung_seit)
+                if z and z["zeit"] >= frisch and (b["einschaetzung"] not in BEWERTUNG_AUTOMATISCH
+                                                  or self.inbox_bleibt(z["unterhaltung_id"], geschuetzt, jetzt)):
+                    wichtig[z["unterhaltung_id"]] = [z["id"]]
         gestoert = {str(z[0]): z[1] for z in db.execute("SELECT id, zustand_seit FROM konten WHERE zustand = 'gestoert'")}
         return {"ueberblick": tag or "", "nachricht": hoechste, "person": person, "gestoert": gestoert,
                 "neu": neu, "bewertung": bewertung, "wichtig": wichtig,
                 "bewertung_seit": self.bewertung_aelteste_offene(jetzt) if len(SCHEMA) >= 36 else ""}
 
-    def _wichtig_gemeldet(self, unterhaltung: int, nachricht: int, bewertung_seit: int) -> bool:
-        """War die Unterhaltung mit dieser letzten eingehenden Nachricht schon bis bewertung_seit als wichtig bewertet? Dann ist eine
-        Neubewertung (#356) nichts Neues und meldet nicht noch einmal."""
-        return self.db.execute("SELECT 1 FROM bewertungen b JOIN nachrichten n ON n.id = b.bis_nachricht WHERE b.id <= ? AND b.wichtig = 1"
-                               " AND n.unterhaltung_id = ? AND b.bis_nachricht >= ? LIMIT 1", (bewertung_seit, unterhaltung, nachricht)).fetchone() is not None
+    def _wichtig_zu_melden(self, bewertung: int, bis: int, bewertung_seit: int):
+        """Die Nachricht, die eine als wichtig eingestufte Bewertung meldet (id, unterhaltung_id, zeit), oder None: die jüngste eingehende
+        aus allen Unterhaltungen, die sie kannte, nie die eigene Antwort (#732), auch wenn die in einer anderen Unterhaltung steht.
+        None auch, wenn sie nur neu zugeschnitten ist (#356): Keine eingehende Nachricht ist neuer, als die Bewertungen bis
+        bewertung_seit kannten, und eine davon hat den Stand einer ihrer Unterhaltungen schon als wichtig gemeldet."""
+        ids = self._bewertung_kannte(bewertung) | {z[0] for z in self.db.execute("SELECT unterhaltung_id FROM nachrichten WHERE id = ?", (bis,))}
+        wo = ",".join("?" * len(ids))
+        letzte = self.db.execute("SELECT MAX(id) AS id, unterhaltung_id, zeit FROM nachrichten WHERE unterhaltung_id IN (" + wo + ") AND id <= ?"
+                                 " AND richtung = 'eingehend' GROUP BY unterhaltung_id ORDER BY 1 DESC", (*ids, bis)).fetchall()
+        if not letzte:
+            return None
+        bekannt: dict = {}
+        gemeldet: dict = {}
+        for z in self.db.execute("SELECT bu.unterhaltung_id AS u, b.bis_nachricht AS bis, b.wichtig, b.einschaetzung FROM bewertung_unterhaltungen bu"
+                                 " JOIN bewertungen b ON b.id = bu.bewertung_id WHERE bu.unterhaltung_id IN (" + wo + ") AND b.id <= ?",
+                                 (*ids, bewertung_seit)):
+            bekannt[z["u"]] = max(bekannt.get(z["u"], 0), z["bis"])
+            if z["wichtig"] and z["einschaetzung"] not in BEWERTUNG_AUTOMATISCH:  # Automatisches meldet meist nicht: lieber einmal doppelt als nie
+                gemeldet[z["u"]] = max(gemeldet.get(z["u"], 0), z["bis"])
+        nichts_neues = all(bekannt.get(n["unterhaltung_id"], 0) >= n["id"] for n in letzte)
+        return None if nichts_neues and any(gemeldet.get(n["unterhaltung_id"], 0) >= n["id"] for n in letzte) else letzte[0]
 
     def mitteilung_vorgaenge(self, jetzt: str) -> dict:
         """Für den Wächter (#523), nur Nummern: die offenen Vorgänge, die bei mir liegen (`du`), und die, bei denen Nachfassen

@@ -166,3 +166,62 @@ def test_neubewertung_meldet_schon_gemeldetes_wichtiges_nicht_noch_einmal(getren
     neuer = neue_nachricht(speicher, nummern, f["linkedin"], zeit(9), zeit(9))
     einschaetzen(speicher, f["linkedin"], "zur_kenntnis", wichtig=True)
     assert speicher.mitteilung_lage(stand["nachricht"], JETZT_S, stand["bewertung"])["wichtig"] == {f["linkedin"]: [neuer]}
+
+
+def _eigene_nachricht(speicher, unterhaltung: int, wann: str) -> int:
+    z = speicher.db.execute("SELECT konto_id, quelle_kennung, art FROM unterhaltungen WHERE id = ?", (unterhaltung,)).fetchone()
+    ich = speicher.db.execute("SELECT k.art, k.wert FROM nachrichten n JOIN kennungen k ON k.id = n.absender_id JOIN unterhaltungen u"
+                              " ON u.id = n.unterhaltung_id WHERE u.konto_id = ? AND n.richtung = 'ausgehend' LIMIT 1", (z[0],)).fetchone()
+    return speicher.rohnachricht_aufnehmen(z[0], {"kennung": "<eigene@test.example>", "unterhaltung": {"kennung": z[1], "art": z[2]},
+                                                  "zeit": wann, "von": {"art": ich[0], "wert": ich[1]}, "an": [], "text": "Melde mich"})["nachricht"]
+
+
+def _wichtig_seit(speicher, stand):
+    return speicher.mitteilung_lage(stand["nachricht"], JETZT_S, stand["bewertung"])["wichtig"]
+
+
+def test_neue_wichtige_nachricht_meldet_auch_nach_eigener_antwort_auf_anderem_weg(getrennt):
+    speicher, nummern, f, jonas, neu = getrennt
+    speicher.personen_zusammenfuehren(jonas, neu)
+    erste = neue_nachricht(speicher, nummern, f["whatsapp"], zeit(12), zeit(12))
+    einschaetzen(speicher, f["whatsapp"], "zur_kenntnis", wichtig=True)
+    stand = speicher.mitteilung_lage(0, JETZT_S)
+    assert stand["wichtig"] == {f["whatsapp"]: [erste]}
+    zweite = neue_nachricht(speicher, nummern, f["linkedin"], zeit(10), zeit(10))
+    assert _eigene_nachricht(speicher, f["whatsapp"], zeit(8)) > zweite
+    einschaetzen(speicher, f["linkedin"], "zur_kenntnis", wichtig=True)
+    assert _wichtig_seit(speicher, stand) == {f["linkedin"]: [zweite]}
+
+
+def test_was_als_meldung_nie_ankam_meldet_wenn_es_doch_persoenlich_ist(getrennt, monkeypatch):
+    speicher, nummern, f, _, _ = getrennt
+    monkeypatch.setattr(type(speicher), "_inbox_geschuetzt", lambda self: set())  # wie bei einem unbekannten Absender
+    nachricht = neue_nachricht(speicher, nummern, f["angebot"], zeit(10), zeit(10))
+    einschaetzen(speicher, f["angebot"], "meldung", wichtig=True)
+    stand = speicher.mitteilung_lage(0, JETZT_S)
+    assert stand["wichtig"] == {}
+    einschaetzen(speicher, f["angebot"], "zur_kenntnis", wichtig=True)
+    assert _wichtig_seit(speicher, stand) == {f["angebot"]: [nachricht]}
+
+
+@pytest.mark.parametrize("wichtig,nicht", [("linkedin", "whatsapp"), ("whatsapp", "linkedin")])
+def test_zusammenfuehren_meldet_ohne_neue_nachricht_nichts_noch_einmal(getrennt, wichtig, nicht):
+    speicher, nummern, f, jonas, neu = getrennt
+    erste = neue_nachricht(speicher, nummern, f[wichtig], zeit(12), zeit(12))
+    neue_nachricht(speicher, nummern, f[nicht], zeit(11), zeit(11))
+    einschaetzen(speicher, f[wichtig], "zur_kenntnis", wichtig=True)
+    einschaetzen(speicher, f[nicht], "zur_kenntnis", wichtig=False)
+    stand = speicher.mitteilung_lage(0, JETZT_S)
+    assert stand["wichtig"] == {f[wichtig]: [erste]}
+    speicher.personen_zusammenfuehren(jonas, neu)
+    einschaetzen(speicher, f[wichtig], "zur_kenntnis", wichtig=True)
+    assert _wichtig_seit(speicher, stand) == {}
+
+
+def test_eigene_frische_antwort_meldet_keine_alte_nachricht_als_wichtig(getrennt):
+    speicher, nummern, f, jonas, neu = getrennt
+    speicher.personen_zusammenfuehren(jonas, neu)
+    stand = speicher.mitteilung_lage(0, JETZT_S)
+    _eigene_nachricht(speicher, f["whatsapp"], zeit(8))
+    einschaetzen(speicher, f["whatsapp"], "zur_kenntnis", wichtig=True)
+    assert _wichtig_seit(speicher, stand) == {}
