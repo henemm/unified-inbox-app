@@ -2522,7 +2522,8 @@ class Speicher:
 
     def _person_spurlos(self, nummer: int) -> None:
         """Löscht eine eben entstandene Person (nach `_UNBERUEHRT`) samt Verlauf und dem, was im Verlauf anderer und im Protokoll der
-        Firmen auf sie verweist, denn ihre Nummer wird neu vergeben; Vorschläge hängen an ihr."""
+        Firmen einzeln auf sie verweist (nicht in der Liste beim Zusammenlegen, die nur mit Zeilen der Firma zusammen wirkt), denn ihre
+        Nummer wird neu vergeben; Vorschläge hängen an ihr."""
         self.db.execute("DELETE FROM firma_aenderungen WHERE am >= (SELECT erstellt FROM personen WHERE id = :p)"
                         " AND :p IN (json_extract(vorher, '$.person'), json_extract(nachher, '$.person'))", {"p": nummer})
         self.db.execute("DELETE FROM verlauf WHERE gegenstand = 'person' AND (gegenstand_id = ? OR json_extract(angaben, '$.mit') = ?)", (nummer, nummer))
