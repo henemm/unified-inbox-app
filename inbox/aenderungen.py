@@ -23,6 +23,11 @@ HUELLE_PFADE = ("inbox/oberflaeche/", "inbox/seiten.py")
 DATEI = "inbox/aenderungen.py"
 
 EINTRAEGE = (
+    {"nr": 73, "datum": "2027-01-01",
+     "de": {"satz": "Der runde Pfeil-Knopf in der Inbox bleibt jetzt auch bei kurzen Zeilen in der Karte.",
+            "punkte": ["Sehr kurze Zeilen mit diesem Knopf sind dafür etwas höher."]},
+     "en": {"satz": "The round arrow button in the Inbox now stays inside the card, even on short rows.",
+            "punkte": ["Very short rows with this button are a little taller for it."]}},
     {"nr": 72, "datum": "2026-12-31",
      "de": {"satz": "„Braucht dich“ zählt jetzt in allen Listen gleich.",
             "punkte": ["Gruppe, Wartende, „Wartet auf mich“, Firmen und Vorgänge zeigen dasselbe wie die Marke.",

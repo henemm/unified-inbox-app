@@ -351,3 +351,37 @@ async def test_pfeil_sitzt_an_der_vorgesehenen_stelle(dienst, monat, browser, gr
           return {oben: Math.round(r.top - li.top), rechts: Math.round(li.right - r.right), hoehe: Math.round(r.height)};
         })""")
         assert lagen and all(l["oben"] == 38 and l["hoehe"] == 44 for l in lagen), lagen
+
+
+# Die Karte wächst nicht mit dem Pfeil (er liegt frei darüber): für jede Textlänge messen, wie viel Luft unter ihm bleibt (#737).
+PFEIL_LUFT = """() => [...document.querySelectorAll('.bereiche > ul.eingang > li.mit-original')].flatMap((li) => {
+  const a = li.querySelector(':scope > a.zeile'), p = li.querySelector(':scope > a.original'), kurz = a.querySelector('.kurz');
+  const vorher = kurz.textContent;
+  const lagen = ['', 'Ja.', 'Fragt nach dem Termin am Dienstag. '.repeat(8)].flatMap((text) => {
+    kurz.textContent = text;
+    return [null, 'true'].map((gewaehlt) => {
+      if (gewaehlt) a.setAttribute('aria-current', gewaehlt); else a.removeAttribute('aria-current');
+      const k = a.getBoundingClientRect(), r = p.getBoundingClientRect();
+      return { laenge: text.length, gewaehlt: !!gewaehlt, unten: k.bottom - r.bottom, oben: r.top - k.top,
+               rechts: k.right - r.right, breite: r.width, hoehe: r.height };
+    });
+  });
+  kurz.textContent = vorher;
+  a.removeAttribute('aria-current');
+  return lagen;
+})"""
+
+
+@pytest.mark.parametrize("browser", BROWSER)
+@pytest.mark.parametrize("farben", ["light", "dark"])
+@pytest.mark.parametrize("groesse", [HANDY, RECHNER])
+async def test_pfeil_liegt_ganz_in_der_karte(dienst, monat, browser, farben, groesse):  # #737
+    speicher, _ = monat
+    adressen_setzen(speicher)
+    async with seite(dienst, browser, groesse, angemeldet=True, farben=farben, pfad="/#/eingang") as s:
+        await eingang(s)
+        lagen = await s.evaluate(PFEIL_LUFT)
+        assert lagen
+        draussen = [l for l in lagen if min(l["unten"], l["oben"], l["rechts"]) < 4]  # 4 px: Rahmen der Karte samt Luft
+        assert not draussen, draussen[:4]
+        assert all(l["breite"] >= 44 and l["hoehe"] >= 44 for l in lagen), lagen

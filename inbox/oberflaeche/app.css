@@ -332,6 +332,8 @@ ul.eingang > li.wichtig > a.zeile { border-left: 4px solid var(--ac); padding-le
 ul.eingang .konto, ul.ausgeblendet .konto { margin-top: 2px; font-size: 12px; color: var(--mu); }
 ul.eingang li.mit-original, ul.ausgeblendet li.mit-original { position: relative; }
 ul.eingang li.mit-original .kurz, ul.ausgeblendet li.mit-original .kurz, ul.eingang li.mit-original .konto, ul.ausgeblendet li.mit-original .konto { padding-right: 54px; }
+/* Der Pfeil liegt frei über der Karte (38 px von oben, 44 px hoch): auch eine kurze Zeile muss ihn ganz umschließen (#737). */
+ul.eingang li.mit-original > a.zeile, ul.ausgeblendet li.mit-original > a.zeile { min-height: 88px; }
 ul.eingang a.original, ul.ausgeblendet a.original {
   position: absolute;
   top: 38px;
