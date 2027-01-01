@@ -236,3 +236,26 @@ async def test_ansprechpartner_als_text_und_aendern_hinter_mehr(dienst, firmen, 
             await s.screenshot(path=f"{bild}-{breite['width']}.png", full_page=True)
         await zeile.locator("a").click()
         await s.wait_for_url(f"**/#/personen/{jonas}")
+
+
+@pytest.mark.parametrize("browser", BROWSER)
+async def test_rueckgaengig_nach_vergessen_sagt_dass_es_nicht_mehr_geht(dienst, firmen, browser):
+    """#773: Entfernt, auf einem anderen Gerät vergessen, die Nummer trägt jetzt jemand anderes: „Rückgängig“ trägt niemanden ein."""
+    speicher, _, albrecht, _ = firmen
+    zoe = speicher.person_anlegen({"name": "Zoe Beispiel"})["id"]
+    speicher.firma_person_zuordnen(albrecht, zoe, "Chefin")
+    async with seite(dienst, browser, HANDY, angemeldet=True, pfad=f"/#/personen/firmen/{albrecht}") as s:
+        await handgriff(s, f"person-{zoe}", t("web.firma.entfernen"))
+        hinweis = s.locator(".firma-hinweis")
+        await hinweis.get_by_text(t("web.firma.hinweis_entfernt").format(name="Zoe Beispiel")).wait_for()
+        speicher.person_vergessen(zoe)
+        assert speicher.person_anlegen({"name": "Max Muster"})["id"] == zoe
+        await hinweis.get_by_role("button", name=t("web.firma.rueckgaengig")).click()
+        await expect(hinweis.get_by_role("button")).to_have_count(0)
+        if bild := os.environ.get("FIRMA_773_BILD"):  # Nachweisbild fürs Issue
+            await s.screenshot(path=bild)
+        await expect(hinweis).to_have_text(t("fehler.firma_zurueck_unmoeglich"))
+        assert [x["name"] for x in speicher.firma(albrecht)["personen"]] == ["Jonas Albrecht"]
+        await s.reload()
+        await s.locator(".firma-person").first.wait_for()
+        assert await s.locator(".firma-person", has_text="Max Muster").count() == 0
