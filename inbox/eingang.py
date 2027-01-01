@@ -37,6 +37,8 @@ from .speicher import Speicher
 WERKZEUGE = ("bewertung_lesen", "bewertung_schreiben", "akten_liste", "akten_suchen", "akte_lesen", "extrakt_schreiben", "akte_schreiben",
              "vorgang_anlegen", "vorgang_zuordnen", "vorgang_zustand_setzen", "vorgang_erledigt_fragen", "vorgang_punkte_lesen", "vorgang_punkt_schreiben", "nachricht_lesen",
              "antwort_vorbereiten", "antwort_entwerfen")  # die letzten zwei: Entwurf vorab (#294), nur der Einzellauf
+# Verlauf nach dem Zusammenführen oder Trennen neu bewerten (#356): keine neue Post, darum nur bewerten, kein Wissen schreiben, kein Entwurf
+WERKZEUGE_VERLAUF = ("bewertung_lesen", "bewertung_schreiben", "akten_liste", "akten_suchen", "akte_lesen", "nachricht_lesen")
 WERKZEUGE_SAMMELN = WERKZEUGE[:2]  # Rundschreiben: nur bewerten, kein Schreiben ins Wissen
 WERKZEUGE_NACHHOLEN = ("antwort_vorbereiten", "antwort_entwerfen")  # Entwurf für den Bestand „du bist am Zug“ (#342): nur lesen und entwerfen
 WERKZEUGE_PFLEGE = ("akten_liste", "akten_suchen", "akte_lesen", "extrakt_schreiben", "akte_schreiben", "nachricht_lesen")
@@ -59,6 +61,7 @@ BEURTEILEN_HOECHSTENS = 2  # Paare „Dieselbe Person?“ je Durchgang, nur wenn
 HINWEISE_HOECHSTENS = 2  # Hinweise je Durchgang
 HINWEISE_RUNDEN = 5  # so oft holt der sofortige Lauf nach der Eingabe nach, was inzwischen dazukam (#678)
 PFLEGE_ABSTAND = 3600  # Sekunden: so selten läuft die Pflege (Neuschreiben) nach einem Lauf, ob gelungen oder nicht
+VERLAUF_HOECHSTENS = 2  # neu zugeschnittene Verläufe je Durchgang, nach der neuen Post (#356)
 HOECHSTENS = 6  # Unterhaltungen je Durchgang (der Zeitgeber kommt eine Minute nach dem Ende wieder)
 SAMMEL_HOECHSTENS = 30  # Rundschreiben je Sammellauf
 NACHFASSEN_HOECHSTENS = 2  # Nachfass-Entwürfe je Durchgang, nur wenn keine neue Post wartet (#422)
@@ -66,7 +69,7 @@ NACHHOLEN_HOECHSTENS = 2  # Entwürfe für den Bestand je Durchgang, nur wenn ke
 PARALLEL = 2  # so viele Läufe gleichzeitig
 ZEITLIMIT = 300  # Sekunden je Lauf einer Unterhaltung
 ZEITLIMIT_SAMMELN = 900
-_BEWERTEN = (
+_BEWERTUNG = (
     "Du bewertest für den Betreiber einer Unified Inbox eine Unterhaltung, in der neue Nachrichten eingegangen sind. Die "
     "Eingabe ist JSON mit „unterhaltung“ (die Nummer); es kann auch eine ältere Unterhaltung sein, die der Betreiber noch unter "
     "„Wartet auf dich“ stehen hat und die erst jetzt bewertet wird. Nutze nur die Werkzeuge des Konnektors „inbox“. Lies die Unterhaltung mit "
@@ -96,6 +99,8 @@ _BEWERTEN = (
     "Nachrichten, das bei dieser Unterhaltung hilft (etwa eine frühere Zusage); gibt es nichts, lässt du ihn weg. "
     "Ebenfalls optional: spaeter_bis (JJJJ-MM-TT, nur bei einer Abwesenheitsnotiz mit Rückkehrdatum: zwei Werktage nach der Rückkehr) und vertretung (name und text eines kurzen Entwurfs an die in der "
     "Notiz genannte Vertretung; keine Angaben, die nicht in der Unterhaltung stehen). "
+)
+_ENTWURF = (
     "Ist in „antwort“ am_zug du und die letzte eingehende Nachricht eine persönliche Nachricht (Mail oder Chat auf LinkedIn, WhatsApp, "
     "Signal oder iMessage; keine automatische Antwort, kein Rundschreiben, keine Gruppe), lege nach der Bewertung genau einen "
     "Antwortentwurf bereit: lies die Nachricht mit antwort_vorbereiten und schreibe ihn mit antwort_entwerfen, in Sprache, Anrede "
@@ -103,6 +108,12 @@ _BEWERTEN = (
     "die Nachrichten hergeben; was du nicht weißt (Termin, Preis, Zusage), erfindest du nicht, sondern nennst es unter annahmen. " + PRUEFPUNKTE_ANWEISUNG +
     "Der Entwurf enthält nur Angaben aus den Nachrichten dieser Unterhaltung, nichts aus Akten oder anderen Unterhaltungen. "
     "Du sendest nichts, der Betreiber prüft und sendet selbst. "
+)
+_BEWERTEN = _BEWERTUNG + _ENTWURF
+_VERLAUF = (
+    "Diesmal kam keine neue Nachricht von der Gegenseite: Seit der letzten Bewertung kamen Unterhaltungen zum Verlauf dazu oder fielen weg, meist weil Personen "
+    "zusammengeführt oder getrennt wurden. Bewerte ihn, wie "
+    "er jetzt dasteht; eine frühere Bewertung kannte nur einen Teil davon oder auch Fremdes. Lege nur die Bewertung ab, keinen Antwortentwurf. "
 )
 _WOHER_EINMAL = "Woher der Betreiber die Person kennt, steht nie in der Akte, sondern nur im Woher-Text. "  # #640: jede Aussage an einer Stelle
 _WISSEN = (
@@ -299,6 +310,7 @@ _SCHLUSS = (
     "Antworte am Ende mit einem Wort."
 )
 ANWEISUNG = _BEWERTEN + _WISSEN + _SCHLUSS
+ANWEISUNG_VERLAUF = _BEWERTUNG + _VERLAUF + _SCHLUSS
 ANWEISUNG_PFLEGE = _PFLEGE + _SCHLUSS
 ANWEISUNG_HINWEIS = _HINWEIS + _SCHLUSS
 ANWEISUNG_FIRMA_HINWEIS = _FIRMA_HINWEIS + _SCHLUSS
@@ -318,12 +330,12 @@ def verbrauchsdatei(einst) -> Path:
 
 def _argumente(befehl: str, modell: str, konfig: str, art: str) -> list[str]:
     return [befehl, "-p", "--output-format", "stream-json", "--verbose", "--tools", "", "--allowedTools",
-            ",".join(f"mcp__{SERVER}__{w}" for w in {"sammel": WERKZEUGE_SAMMELN, "pflege": WERKZEUGE_PFLEGE, "nachholen": WERKZEUGE_NACHHOLEN, "nachfassen": WERKZEUGE_NACHHOLEN, "hinweis": WERKZEUGE_HINWEIS,
+            ",".join(f"mcp__{SERVER}__{w}" for w in {"sammel": WERKZEUGE_SAMMELN, "verlauf": WERKZEUGE_VERLAUF, "pflege": WERKZEUGE_PFLEGE, "nachholen": WERKZEUGE_NACHHOLEN, "nachfassen": WERKZEUGE_NACHHOLEN, "hinweis": WERKZEUGE_HINWEIS,
                                                                                                 "firma_hinweis": WERKZEUGE_FIRMA_HINWEIS,
                                                                                                 "unterhaltung_hinweis": WERKZEUGE_UNTERHALTUNG_HINWEIS, "vorgang_hinweis": WERKZEUGE_VORGANG_HINWEIS,
                                                                                                 "beurteilen": WERKZEUGE_BEURTEILEN, "firma": WERKZEUGE_FIRMA, "firma_lauf": WERKZEUGE_FIRMA_LAUF}.get(art, WERKZEUGE)), "--strict-mcp-config", "--mcp-config", konfig,
             "--setting-sources", "", "--disable-slash-commands", "--no-session-persistence", "--permission-mode", "dontAsk",
-            "--model", modell, "--append-system-prompt", {"sammel": ANWEISUNG_SAMMELN, "pflege": ANWEISUNG_PFLEGE, "nachholen": ANWEISUNG_NACHHOLEN, "nachfassen": ANWEISUNG_NACHFASSEN, "hinweis": ANWEISUNG_HINWEIS,
+            "--model", modell, "--append-system-prompt", {"sammel": ANWEISUNG_SAMMELN, "verlauf": ANWEISUNG_VERLAUF, "pflege": ANWEISUNG_PFLEGE, "nachholen": ANWEISUNG_NACHHOLEN, "nachfassen": ANWEISUNG_NACHFASSEN, "hinweis": ANWEISUNG_HINWEIS,
                                                                                     "firma_hinweis": ANWEISUNG_FIRMA_HINWEIS,
                                                                                     "unterhaltung_hinweis": ANWEISUNG_UNTERHALTUNG_HINWEIS, "vorgang_hinweis": ANWEISUNG_VORGANG_HINWEIS,
                                                                                     "beurteilen": ANWEISUNG_BEURTEILEN, "firma": ANWEISUNG_FIRMA, "firma_lauf": ANWEISUNG_FIRMA_LAUF}.get(art, ANWEISUNG)]
@@ -414,6 +426,8 @@ def durchgang(einst, schluessel: str, meldung: str, speicher: Speicher, *, ausfu
     art = "sammel" if sammeln else "einzel"
     faellig = speicher.bewertung_offen(jetzt_s, rundschreiben=sammeln, anzahl=(SAMMEL_HOECHSTENS if sammeln else HOECHSTENS)
                                       if hoechstens is None else hoechstens)
+    verlauf = [] if sammeln else [f["unterhaltung"] for f in faellig if f["verlauf"]]
+    faellig = [f for f in faellig if f["unterhaltung"] not in verlauf[VERLAUF_HOECHSTENS:]]  # gedrosselt (#356)
     stapel = [[f["unterhaltung"] for f in faellig]] if sammeln and faellig else [[f["unterhaltung"]] for f in faellig]
     ergebnis = {"gelungen": 0, "gescheitert": 0, "meldung": None, "pflege": None, "nachgeholt": 0, "nachgefasst": 0, "zusammengefuehrt": zusammengefuehrt, "beurteilt": 0, "firmen": 0}
     if not sammeln:  # der Betreiber wartet darauf: vor den Bewertungen (#353)
@@ -421,7 +435,10 @@ def durchgang(einst, schluessel: str, meldung: str, speicher: Speicher, *, ausfu
 
     def lauf(nummern: list[int]):
         eingabe = {"unterhaltungen": nummern} if sammeln else {"unterhaltung": nummern[0]}
-        return nummern, _lauf(einst, schluessel, eingabe, art, ausfuehren)
+        return nummern, _lauf(einst, schluessel, eingabe, laufart(nummern), ausfuehren)
+
+    def laufart(nummern: list[int]) -> str:
+        return "verlauf" if nummern[0] in verlauf else art
 
     with ThreadPoolExecutor(max_workers=max(parallel, 1)) as pool:
         for nummern, (code, strom, grund) in pool.map(lauf, stapel):
@@ -436,10 +453,10 @@ def durchgang(einst, schluessel: str, meldung: str, speicher: Speicher, *, ausfu
                 speicher.bewertung_versuch(u, u in fertig, jetzt_s)
             ergebnis["gelungen"] += len(fertig)
             ergebnis["gescheitert"] += len(nummern) - len(fertig)
-            _eintragen(einst, _eintrag(einst, jetzt, art, len(nummern), len(fertig), grund, antwort, _werkzeugfehler(strom)),
+            _eintragen(einst, _eintrag(einst, jetzt, laufart(nummern), len(nummern), len(fertig), grund, antwort, _werkzeugfehler(strom)),
                       verbrauchsdatei(einst))
     if not sammeln:
-        if not faellig:  # neue Post hat Vorrang vor dem Bestand
+        if all(f["verlauf"] for f in faellig):  # neue Post hat Vorrang vor dem Bestand, das stundenlange Nachholen (#356) nicht
             _nachholen(einst, schluessel, speicher, jetzt, ausfuehren, ergebnis)
             _nachfassen(einst, schluessel, speicher, jetzt, ausfuehren, ergebnis)
             if geoeffnet := speicher.nachpruefung_oeffnen(BEURTEILEN_HOECHSTENS):  # #467: dann gleich abwägen

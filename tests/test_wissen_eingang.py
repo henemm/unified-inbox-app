@@ -26,6 +26,7 @@ def _bewertung(speicher, u, **mehr):
 
 def _alles_bewertet(speicher):
     """Nichts ist mehr zu bewerten: der Lauf hat nur noch die Pflege zu tun."""
+    speicher.sichere_zusammenfuehren()  # täte sonst der Lauf selbst; der neue Zuschnitt wäre dann zu bewerten (#356)
     for u in speicher.unterhaltungen(anzahl=200, fuer_claude=True)["unterhaltungen"]:
         _bewertung(speicher, u["id"])
     assert not speicher.bewertung_offen("2026-12-24T10:00:00Z", rundschreiben=False) and not speicher.bewertung_offen("2026-12-24T10:00:00Z", rundschreiben=True)
