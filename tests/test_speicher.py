@@ -688,7 +688,7 @@ def test_jede_lesende_methode_kennt_die_ausnahmen_fuer_claude():
                    # Zusammenfassungen dafür (#732): Nummern und Ja/Nein; der Text nur für die Geräte des Betreibers
                    "kurz_moeglich", "kurz_offen", "kurz_lesen",
                        # Eingangslauf (#292): Nummern, Zeitpunkte und Zahlen; die Warteschlange enthält schon nur, was Claude sehen darf
-                       "bewertung_offen", "bewertung_aelteste_offene", "bewertung_wiederholungen", "bewertung_aktuell",
+                       "bewertung_offen", "bewertung_aelteste_offene", "bewertung_wiederholungen", "bewertung_aktuell", "bewertung_aufgegeben",
                        # Wissensschicht (#308): nur Nummern von Nachrichten, die Claude sehen darf
                        "extrakte_neu_zu_schreiben",
                        # Seiten für den Betreiber (#332): bewusst ungefiltert (er sieht auch „Nicht für Claude“), nie über den Konnektor erreichbar

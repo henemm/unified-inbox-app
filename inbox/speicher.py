@@ -68,7 +68,10 @@ BEWERTUNG_RUHE = 120  # Sekunden Ruhe in einer Unterhaltung, bevor der Eingangsl
 VORGANG_AUSZUEGE = 6  # jüngste Nachrichten aus den weiteren Unterhaltungen eines Vorgangs, die `bewertung_lesen` zeigt (#417)
 BEWERTUNG_RUECKBLICK_TAGE = 3  # Nachrichten, die länger als so viele Tage vor dem Lauf aufgenommen wurden, holt er nicht nach
 BEWERTUNG_ABSTAND = 120  # Sekunden bis zum zweiten Versuch; er verdoppelt sich je Misserfolg
-BEWERTUNG_ABSTAND_HOECHSTENS = 3600  # danach alle Stunde, bis die Unterhaltung aus dem Rückblick fällt
+BEWERTUNG_ABSTAND_HOECHSTENS = 3600  # danach alle Stunde, bis die Unterhaltung aus dem Rückblick fällt oder die Obergrenze erreicht ist
+BEWERTUNG_VERGEBLICH_HOECHSTENS = 6  # so oft liest Claude, ohne etwas abzulegen, dann ist Schluss bis zur nächsten Nachricht (rund eine Stunde, #316)
+BEWERTUNG_VERSUCHE_TAEGLICH = 72  # bei Störungen (Claude oder Konnektor nicht erreichbar) stündlich bis hierhin, rund drei Tage, danach einmal am Tag …
+BEWERTUNG_VERSUCHE_HOECHSTENS = 102  # … bis hierhin, rund einen Monat: Ein Ausfall schreibt nichts ab, was keinen Rückblick hat (#356), und endlos wird nichts wiederholt
 # Wissensschicht (#295, ADR 0005): Extrakt je Nachricht und Vorgänge.
 EXTRAKT_TEXT = 300  # Zeichen eines Extrakts (ein bis zwei Sätze)
 VORGANG_NAME = 80  # Zeichen des Namens eines Vorgangs
@@ -1109,6 +1112,16 @@ SCHEMA = (
     """
     ALTER TABLE firmen ADD COLUMN aufgegangen_in INTEGER REFERENCES firmen(id);
     CREATE INDEX firmen_aufgegangen ON firmen(aufgegangen_in);
+    """,
+    # Stufe 74 (#316): Der Eingangslauf gibt nach einer Obergrenze auf. `vergeblich` zählt die Versuche, in denen Claude gelesen, aber nichts
+    # abgelegt hat, `grund` ist der des letzten Versuchs (fester Code, nie Inhalte), `verlauf` die Unterhaltungen, für die er galt (JSON). Die Tabelle hält nur Merker und entsteht neu: Was
+    # bisher hing, bekommt damit einen frischen Versuch.
+    """
+    DROP TABLE IF EXISTS bewertung_versuche;
+    CREATE TABLE bewertung_versuche (
+        unterhaltung_id INTEGER PRIMARY KEY REFERENCES unterhaltungen(id) ON DELETE CASCADE,
+        nachricht INTEGER NOT NULL, verlauf TEXT NOT NULL DEFAULT '', versuche INTEGER NOT NULL, vergeblich INTEGER NOT NULL DEFAULT 0, grund TEXT NOT NULL DEFAULT '',
+        letzter TEXT NOT NULL, naechster TEXT NOT NULL);
     """,
 )
 VERANSTALTUNG_TAGE = 3  # so viele Tage nach einer Veranstaltung zählen neue LinkedIn-Verbindungen zu ihr (#700)
@@ -5537,38 +5550,38 @@ class Speicher:
         """Unterhaltungen, die Claude sehen darf und in denen eine eingehende Nachricht noch ohne Bewertung ist (neuer als
         `bis_nachricht` der geltenden Bewertung, aufgenommen innerhalb des Rückblicks), die älteste zuerst. Je Unterhaltung:
         {unterhaltung, art, seit (älteste solche Nachricht), letzte (jüngste), nachricht, versuche, naechster}; die Versuche
-        zählen nur für den Stand, den der letzte Versuch kannte. Was unter „Wartet auf dich“ steht, gehört auch dann dazu, wenn es
-        älter als der Rückblick ist (`bestand`): Der Eingangslauf holt den Bestand einmal nach, neue Post zuerst. Zuletzt stehen
+        zählen nur für den Stand, den der letzte Versuch kannte; was danach aufgegeben ist, fehlt (#316). Was unter „Wartet auf dich“ steht, gehört auch dann
+        dazu, wenn es älter als der Rückblick ist (`bestand`): Der Eingangslauf holt den Bestand einmal nach, neue Post zuerst. Zuletzt stehen
         Verläufe ohne neue Nachricht, deren Zuschnitt sich geändert hat (`verlauf`, `_verlauf_kandidaten`)."""
         grenze = (self._zeit_lesen(jetzt) - timedelta(days=BEWERTUNG_RUECKBLICK_TAGE)).strftime("%Y-%m-%dT%H:%M:%SZ")
         erster = self.db.execute("SELECT wert FROM app_einstellungen WHERE schluessel = 'eingang_seit'").fetchone()
         if erster:  # Was vor dem ersten Durchgang aufgenommen wurde (Erstimport), ist nur Bestand, wenn es unter „Wartet auf dich“ steht
             grenze = max(grenze, erster[0])
         wartend = sorted({z["id"] for z in self._offen_fest("wartet_auf_mich", None, jetzt, None, False)})
-        sql = ("SELECT u.id AS id, u.art AS art, MIN(n.aufgenommen) AS seit, MAX(n.aufgenommen) AS letzte, MAX(n.id) AS nachricht,"
-               " v.nachricht AS v_nachricht, v.versuche AS versuche, v.naechster AS naechster FROM unterhaltungen u"
+        sql = ("SELECT u.id AS id, u.art AS art, MIN(n.aufgenommen) AS seit, MAX(n.aufgenommen) AS letzte, MAX(n.id) AS nachricht FROM unterhaltungen u"
                " JOIN konten k ON k.id = u.konto_id JOIN nachrichten n ON n.unterhaltung_id = u.id AND n.richtung = 'eingehend'"
                # Eine verworfene Bewertung („Stimmt nicht“, #293) deckt ihre Nachrichten weiter ab: Claude legt sie nicht neu an.
                " LEFT JOIN (SELECT bu.unterhaltung_id, MAX(b.bis_nachricht) AS bis_nachricht, MAX(b.id) AS id FROM bewertungen b"
                " JOIN bewertung_unterhaltungen bu ON bu.bewertung_id = b.id"  # gedeckt ist, was die Bewertung kannte (#381)
                " WHERE b.stand IN ('gilt', 'verworfen') GROUP BY bu.unterhaltung_id) b ON b.unterhaltung_id = u.id"
-               " LEFT JOIN bewertung_versuche v ON v.unterhaltung_id = u.id"
                " WHERE (b.id IS NULL OR n.id > b.bis_nachricht)"
                " AND (n.aufgenommen >= ? OR u.id IN (SELECT value FROM json_each(?)))" + _FUER_CLAUDE +
                " GROUP BY u.id ORDER BY seit, u.id")
-        ergebnis, verlaeufe = [], {}
+        ergebnis, verlaeufe, merker = [], {}, {}
         zeilen = self.db.execute(sql, (grenze, json.dumps(wartend))).fetchall()
         zeilen += self._vorgang_kandidaten({z["id"] for z in zeilen})
         for z in zeilen:
-            verlauf = self._verlauf_ids(z["id"])
-            nachricht = max(z["nachricht"], self._vorgang_neueste(verlauf))
-            gleich = z["v_nachricht"] == self._verlauf_eingehend(verlauf)  # dieselbe Nummer merkt `bewertung_versuch` (#417, #356)
+            ids = tuple(self._verlauf_ids(z["id"]))
+            if ids not in merker:
+                merker[ids] = self._vorgang_neueste(ids), self._bewertung_merker(ids)
+            neueste, v = merker[ids]
+            if v and self._bewertung_aufgegeben(v):
+                continue
             eintrag = {"unterhaltung": z["id"], "art": z["art"], "seit": z["seit"], "letzte": z["letzte"],
                        "bestand": z["seit"] < grenze,  # älter als der Rückblick: nur wegen „Wartet auf dich“ dabei
                        "verlauf": False,
-                       "nachricht": nachricht, "versuche": z["versuche"] if gleich else 0, "naechster": z["naechster"] if gleich else ""}
-            ids = tuple(verlauf) if z["art"] == "direkt" else ()
-            if len(ids) < 2:
+                       "nachricht": max(z["nachricht"], neueste), "versuche": v["versuche"] if v else 0, "naechster": v["naechster"] if v else ""}
+            if z["art"] != "direkt" or len(ids) < 2:
                 ergebnis.append(eintrag)
             elif ids not in verlaeufe:  # ein Verlauf (#381): eine Aufgabe für alle seine Unterhaltungen
                 verlaeufe[ids] = eintrag
@@ -5605,18 +5618,18 @@ class Speicher:
             if doppelt:
                 continue
             kannte = self._bewertung_kannte(max(letzte.get(i, 0) for i in ids))
-            if set(ids) <= kannte and not self._getrennt_seither(kannte, ids):
-                continue
+            if set(ids) <= kannte and not self._getrennt_seither(kannte, ids) or self.bewertung_aktuell(nummer):
+                continue  # was als bewertet gilt, darf nicht offen sein: Der Lauf hielte jeden Versuch für gelungen, ohne Ende (#316)
             n = self.db.execute("SELECT n.unterhaltung_id, n.aufgenommen, u.art FROM nachrichten n JOIN unterhaltungen u ON u.id = n.unterhaltung_id"
                                 " WHERE n.unterhaltung_id IN (" + ",".join("?" * len(ids)) + ") AND n.richtung = 'eingehend'"
                                 " ORDER BY n.id DESC LIMIT 1", ids).fetchone()
             if n is None:
                 continue  # ohne eingehende Nachricht bewertet der Eingangslauf nichts
-            hoechste = self._verlauf_eingehend(ids)
-            v = self.db.execute("SELECT versuche, naechster FROM bewertung_versuche WHERE unterhaltung_id = ? AND nachricht = ?",
-                                (n["unterhaltung_id"], hoechste)).fetchone()
+            v = self._bewertung_merker(ids)
+            if v and self._bewertung_aufgegeben(v):
+                continue  # #316
             ergebnis.append({"unterhaltung": n["unterhaltung_id"], "art": n["art"], "seit": n["aufgenommen"], "letzte": n["aufgenommen"],
-                             "bestand": True, "verlauf": True, "nachricht": hoechste, "versuche": v["versuche"] if v else 0,
+                             "bestand": True, "verlauf": True, "nachricht": self._verlauf_eingehend(ids), "versuche": v["versuche"] if v else 0,
                              "naechster": v["naechster"] if v else ""})
         return sorted(ergebnis, key=lambda k: (k["seit"], k["unterhaltung"]), reverse=True)
 
@@ -5641,10 +5654,8 @@ class Speicher:
                                   " WHERE id > ? AND unterhaltung_id IN (" + ",".join("?" * len(weitere)) + ")", (bis, *weitere)).fetchone()
             if neu["nachricht"] is None:
                 continue
-            v = self.db.execute("SELECT nachricht AS v_nachricht, versuche, naechster FROM bewertung_versuche WHERE unterhaltung_id = ?", (nummer,)).fetchone()
             ergebnis.append({"id": nummer, "art": self.db.execute("SELECT art FROM unterhaltungen WHERE id = ?", (nummer,)).fetchone()[0],
-                             "seit": neu["seit"], "letzte": neu["letzte"], "nachricht": neu["nachricht"],
-                             "v_nachricht": v and v["v_nachricht"], "versuche": v["versuche"] if v else 0, "naechster": v["naechster"] if v else ""})
+                             "seit": neu["seit"], "letzte": neu["letzte"], "nachricht": neu["nachricht"]})
         return ergebnis
 
     def bewertung_offen(self, jetzt: str, *, rundschreiben: bool = False, anzahl: int = 10, ruhe: int = BEWERTUNG_RUHE) -> list[dict]:
@@ -5681,8 +5692,10 @@ class Speicher:
     def bewertung_wiederholungen(self, jetzt: str, rundschreiben: bool = False) -> int:
         """Wie viele Unterhaltungen warten nach einem Misserfolg auf den nächsten Versuch (persönliche, oder mit
         `rundschreiben` nur Rundschreiben). Solange es welche gibt, meldet der Eingangslauf der Überwachung keinen Erfolg. Neu
-        zugeschnittene Verläufe (#356) zählen nicht: Sie fallen nie aus dem Rückblick, einer allein hielte die Meldung sonst dauernd an."""
-        return sum(1 for k in self._bewertung_kandidaten(jetzt) if (k["art"] == "rundschreiben") is rundschreiben and k["versuche"] > 0 and not k["verlauf"])
+        zugeschnittene Verläufe (#356) zählen nicht: Sie fallen nie aus dem Rückblick, einer allein hielte die Meldung sonst dauernd an.
+        Auch nicht, was nur noch täglich versucht wird (#316)."""
+        return sum(1 for k in self._bewertung_kandidaten(jetzt) if (k["art"] == "rundschreiben") is rundschreiben and 0 < k["versuche"] < BEWERTUNG_VERSUCHE_TAEGLICH
+                   and not k["verlauf"])
 
     def bewertung_aktuell(self, unterhaltung: int) -> bool:
         """Hat Claude den Verlauf der Unterhaltung nach seiner letzten eingehenden Nachricht bewertet, und kannte die Bewertung alle seine
@@ -5698,25 +5711,54 @@ class Speicher:
         kannte = self._bewertung_kannte(b["id"])
         return set(ids) <= kannte and not self._getrennt_seither(kannte, ids)
 
-    def bewertung_versuch(self, unterhaltung: int, gelungen: bool, jetzt: str) -> dict:
+    def _bewertung_stand(self, ids) -> tuple[int, str]:
+        """Wofür die Versuche eines Verlaufs gelten: seine höchste Nachricht (`_verlauf_eingehend`) und seine Unterhaltungen (JSON). Ändert
+        sich eines davon (neue Nachricht, Personen zusammengeführt oder getrennt), beginnt die Zählung von vorn (#316)."""
+        return self._verlauf_eingehend(list(ids)), json.dumps(sorted(ids))
+
+    def _bewertung_merker(self, ids):
+        """Der Merker über misslungene Versuche für den jetzigen Stand des Verlaufs, gleich an welcher seiner Unterhaltungen (#316), oder None."""
+        return self.db.execute("SELECT * FROM bewertung_versuche WHERE unterhaltung_id IN (" + ",".join("?" * len(ids)) + ")"
+                               " AND nachricht = ? AND verlauf = ? ORDER BY versuche DESC LIMIT 1", (*ids, *self._bewertung_stand(ids))).fetchone()
+
+    @staticmethod
+    def _bewertung_aufgegeben(merker) -> bool:
+        return merker["vergeblich"] >= BEWERTUNG_VERGEBLICH_HOECHSTENS or merker["versuche"] >= BEWERTUNG_VERSUCHE_HOECHSTENS
+
+    def bewertung_aufgegeben(self) -> dict[str, int]:
+        """Wie viele Unterhaltungen (Verläufe) der Eingangslauf ohne Bewertung aufgegeben hat oder nur noch täglich versucht, je Grund des letzten
+        Versuchs (#316). Nicht dabei: was inzwischen bewertet ist oder wieder ansteht, weil eine neue Nachricht kam."""
+        gruende: dict[str, int] = {}
+        for z in self.db.execute("SELECT * FROM bewertung_versuche ORDER BY unterhaltung_id").fetchall():
+            ids = self._verlauf_ids(z["unterhaltung_id"])
+            if (self._bewertung_aufgegeben(z) or z["versuche"] >= BEWERTUNG_VERSUCHE_TAEGLICH) and (z["nachricht"], z["verlauf"]) == self._bewertung_stand(ids) and not self.bewertung_aktuell(z["unterhaltung_id"]):
+                gruende[z["grund"]] = gruende.get(z["grund"], 0) + 1
+        return gruende
+
+    def bewertung_versuch(self, unterhaltung: int, gelungen: bool, jetzt: str, grund: str = "", vergeblich: bool = False) -> dict:
         """Der Eingangslauf vermerkt einen Versuch. Gelungen löscht den Merker; sonst zählt er einen Versuch mehr, und der
-        nächste ist erst nach einem wachsenden Abstand fällig (2 Minuten, verdoppelt je Misserfolg, höchstens 1 Stunde).
-        Ohne Verlauf und ohne den Stand weiterzuzählen (nur Zahlen, nie Inhalte). Antwort: {versuche, naechster}."""
+        nächste ist erst nach einem wachsenden Abstand fällig (2 Minuten, verdoppelt je Misserfolg, höchstens 1 Stunde, ab BEWERTUNG_VERSUCHE_TAEGLICH 1 Tag).
+        `vergeblich`: Claude hat gelesen, aber nichts abgelegt; davon gibt es höchstens BEWERTUNG_VERGEBLICH_HOECHSTENS, Versuche insgesamt
+        höchstens BEWERTUNG_VERSUCHE_HOECHSTENS, danach ist die Unterhaltung mit `grund` aufgegeben, bis eine neue Nachricht kommt (#316).
+        Ohne Verlauf und ohne den Stand weiterzuzählen (nur Zahlen und feste Codes, nie Inhalte). Antwort: {versuche, naechster, aufgegeben}."""
         nummer = self._nummer(unterhaltung)
         ids = self._verlauf_ids(nummer)  # die Versuche zählen je Verlauf, an der Unterhaltung, die die Warteschlange nennt (#381)
         wo = "IN (" + ",".join("?" * len(ids)) + ")"
         if gelungen:
             self.db.execute(f"DELETE FROM bewertung_versuche WHERE unterhaltung_id {wo}", ids)
-            return {"versuche": 0, "naechster": ""}
-        hoechste = self._verlauf_eingehend(ids)  # wie in der Warteschlange
-        alt = self.db.execute("SELECT nachricht, versuche FROM bewertung_versuche WHERE unterhaltung_id = ?", (nummer,)).fetchone()
-        versuche = (alt["versuche"] if alt and alt["nachricht"] == hoechste else 0) + 1
-        abstand = min(BEWERTUNG_ABSTAND * 2 ** (versuche - 1), BEWERTUNG_ABSTAND_HOECHSTENS)
+            return {"versuche": 0, "naechster": "", "aufgegeben": False}
+        alt = self._bewertung_merker(ids)
+        neu = {"versuche": (alt["versuche"] if alt else 0) + 1, "vergeblich": (alt["vergeblich"] if alt else 0) + int(vergeblich)}
+        abstand = min(BEWERTUNG_ABSTAND * 2 ** (neu["versuche"] - 1), BEWERTUNG_ABSTAND_HOECHSTENS)
+        if neu["versuche"] >= BEWERTUNG_VERSUCHE_TAEGLICH:
+            abstand = 24 * 3600
         naechster = (self._zeit_lesen(jetzt) + timedelta(seconds=abstand)).strftime("%Y-%m-%dT%H:%M:%SZ")
-        self.db.execute("INSERT INTO bewertung_versuche (unterhaltung_id, nachricht, versuche, letzter, naechster) VALUES (?, ?, ?, ?, ?)"
-                        " ON CONFLICT (unterhaltung_id) DO UPDATE SET nachricht = excluded.nachricht, versuche = excluded.versuche,"
-                        " letzter = excluded.letzter, naechster = excluded.naechster", (nummer, hoechste, versuche, jetzt, naechster))
-        return {"versuche": versuche, "naechster": naechster}
+        nachricht, verlauf = self._bewertung_stand(ids)
+        with self._still():
+            self.db.execute(f"DELETE FROM bewertung_versuche WHERE unterhaltung_id {wo}", ids)  # je Verlauf nur ein Merker
+            self.db.execute("INSERT INTO bewertung_versuche (unterhaltung_id, nachricht, verlauf, versuche, vergeblich, grund, letzter, naechster)"
+                            " VALUES (?, ?, ?, ?, ?, ?, ?, ?)", (nummer, nachricht, verlauf, neu["versuche"], neu["vergeblich"], grund, jetzt, naechster))
+        return {"versuche": neu["versuche"], "naechster": naechster, "aufgegeben": self._bewertung_aufgegeben(neu)}
 
     def einordnung_verwerfen(self, einordnung_id: int, wer: str = "ich") -> dict:
         """„Stimmt nicht“: Der Betreiber nimmt einen geltenden Eintrag von Claude zurück (Einschätzung, Zusammenfassung, Notiz, Woher,

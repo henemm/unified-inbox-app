@@ -99,6 +99,52 @@ def test_misserfolg_wartet_und_haelt_die_ueberwachung_nicht_an(getrennt):
     assert speicher.bewertung_wiederholungen(JETZT_S) == 0 and speicher.bewertung_aelteste_offene(JETZT_S) == ""
 
 
+def test_neuer_zuschnitt_wird_nach_der_obergrenze_aufgegeben_bis_eine_neue_nachricht_kommt(getrennt):
+    """#316: Auch ohne neue Nachricht fällig Gewordenes wird nicht endlos wiederholt, gleich an welcher Unterhaltung der Versuch hängt."""
+    speicher, nummern, f, jonas, neu = getrennt
+    speicher.personen_zusammenfuehren(jonas, neu)
+    (o,) = _offen(speicher)
+    andere = next(u for u in f.values() if u != o["unterhaltung"])
+    for i in range(6):
+        e = speicher.bewertung_versuch(andere if i % 2 else o["unterhaltung"], False, JETZT_S, "nichts_abgelegt", True)
+        assert e["versuche"] == i + 1
+    assert e["aufgegeben"] and _offen(speicher, "2026-12-24T23:00:00Z") == []
+    assert speicher.bewertung_aufgegeben() == {"nichts_abgelegt": 1}
+    neue_nachricht(speicher, nummern, f["linkedin"], zeit(10))
+    (o,) = _offen(speicher)
+    assert o["versuche"] == 0 and not o["verlauf"] and speicher.bewertung_aufgegeben() == {}
+
+
+def test_fuenf_tage_ausfall_schreiben_den_neuen_zuschnitt_nicht_ab(getrennt):
+    """#316: Er hat keinen Rückblick; nach dem Ausfall wird er bewertet, auch ohne neue Nachricht."""
+    speicher, _, f, jonas, neu = getrennt
+    speicher.personen_zusammenfuehren(jonas, neu)
+    versuche = 0
+    for i in range(5 * 24 * 6):
+        wann = zeit(-10 * i)
+        for o in _offen(speicher, wann):
+            speicher.bewertung_versuch(o["unterhaltung"], False, wann, "gestoert")
+            versuche += 1
+    assert 72 <= versuche < 80
+    (o,) = _offen(speicher, zeit(-6 * 24 * 60))
+    bewerten(speicher, o["unterhaltung"])
+    assert speicher.unterhaltung(f["linkedin"])["bewertung"] and _offen(speicher, zeit(-6 * 24 * 60)) == []
+
+
+def test_was_als_bewertet_gilt_steht_nicht_zugleich_an(getrennt):
+    """#316: Sonst hielte der Lauf jeden Versuch für gelungen und wiederholte ohne Abstand und ohne Obergrenze."""
+    speicher, _, f, jonas, neu = getrennt
+    speicher.personen_zusammenfuehren(jonas, neu)
+    traeger = bewerten(speicher, _offen(speicher)[0]["unterhaltung"])["id"]
+    traeger = speicher.db.execute("SELECT unterhaltung_id FROM bewertungen WHERE id = ?", (traeger,)).fetchone()[0]
+    speicher.zusammenfuehrung_zuruecknehmen(speicher.db.execute("SELECT MAX(id) FROM zusammenfuehrungen").fetchone()[0])
+    teil = next(o["unterhaltung"] for o in _offen(speicher) if traeger not in speicher._verlauf_ids(o["unterhaltung"]))
+    speicher.bewertung_verwerfen(bewerten(speicher, teil)["id"])
+    speicher.personen_zusammenfuehren(jonas, neu)
+    assert all(speicher.bewertung_aktuell(u) for u in f.values())
+    assert _offen(speicher) == []
+
+
 def test_misserfolg_mit_neuer_nachricht_im_kleineren_teil_wartet(getrennt):
     """Die ungedeckte Nachricht hat eine niedrigere Nummer als eine gedeckte: Der Abstand nach einem Misserfolg gilt trotzdem."""
     speicher, nummern, f, jonas, neu = getrennt

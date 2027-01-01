@@ -238,6 +238,7 @@ class Claude:
         self.pfad, self.verhalten, self.code, self.ausnahme, self.pause = pfad, verhalten, code, ausnahme, pause
         self.aufrufe, self.aktiv, self.hoechstens, self.sperre = [], 0, 0, threading.Lock()
         self.schluessel = schluessel
+        self.gelungen: list[tuple] = []  # gelungene Werkzeugaufrufe des laufenden Aufrufs: (Name, Eingaben)
         self.fehler: list[str] = []  # abgelehnte Werkzeugaufrufe des laufenden Aufrufs (erscheinen im Strom)
 
     def werkzeug(self, name, eingaben):
@@ -248,13 +249,15 @@ class Claude:
             text = "\n".join(t["text"] for t in r["content"])
             if r.get("isError"):
                 self.fehler.append(text)
+            else:
+                self.gelungen.append((name, eingaben))
             return text, bool(r.get("isError"))
         finally:
             s.schliessen()
 
     def __call__(self, argv, eingabe, umgebung, ordner, zeitlimit):
         konfig = argv[argv.index("--mcp-config") + 1]
-        self.fehler = []
+        self.fehler, self.gelungen = [], []
         with self.sperre:
             self.aktiv += 1
             self.hoechstens = max(self.hoechstens, self.aktiv)
@@ -271,11 +274,14 @@ class Claude:
         finally:
             with self.sperre:
                 self.aktiv -= 1
-        return self.code, strom(ok=self.code == 0, fehler=self.fehler)
+        return self.code, strom(ok=self.code == 0, fehler=self.fehler, gelungen=self.gelungen)
 
 
-def strom(ok=True, fehler=()) -> str:
+def strom(ok=True, fehler=(), gelungen=()) -> str:
     zeilen = [{"type": "system", "subtype": "init"},
+              *(z for i, (name, eingaben) in enumerate(gelungen) for z in (
+                  {"type": "assistant", "message": {"content": [{"type": "tool_use", "id": f"w{i}", "name": "mcp__inbox__" + name, "input": eingaben}]}},
+                  {"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": f"w{i}", "content": [{"type": "text", "text": "Gut."}]}]}})),
               *({"type": "user", "message": {"content": [{"type": "tool_result", "is_error": True, "content": f}]}} for f in fehler),
               {"type": "result", "subtype": "success" if ok else "error_during_execution", "is_error": not ok, "result": "Fertig.",
                "num_turns": 3, "duration_ms": 7000, "total_cost_usd": 0.0123,
@@ -437,6 +443,61 @@ def test_ohne_bewertung_trotz_gutem_ende_zaehlt_als_misserfolg(einst, welt_datei
     assert verbrauch(einst)[0]["grund"] == "nichts_abgelegt"
 
 
+def nur_lesen(claude: Claude, eingabe: dict) -> None:
+    claude.werkzeug("bewertung_lesen", {"unterhaltung": eingabe["unterhaltung"]})
+
+
+def _eine_offene(speicher) -> int:
+    """Lässt nur eine Unterhaltung in der Warteschlange und gibt sie zurück."""
+    speicher.sichere_zusammenfuehren()  # täte sonst der Lauf selbst; der neue Zuschnitt wäre dann zu bewerten (#356)
+    u = next(o["unterhaltung"] for o in offen(speicher) if len(speicher._verlauf_ids(o["unterhaltung"])) == 1)
+    for o in offen(speicher):
+        if o["unterhaltung"] != u:
+            bewerten(speicher, o["unterhaltung"])
+    return u
+
+
+def _laufen(einst, speicher, claude, u, stunden):
+    """Durchgänge alle zehn Minuten über so viele Stunden; gibt die Aufrufe für `u` und die Meldungen zurück."""
+    speicher.bewertung_lauf_vermerken(zeit(60))
+    melder = Meldungen()
+    for i in range(stunden * 6):
+        eingang.durchgang(einst, SCHLUESSEL, MELDUNG, speicher, ausfuehren=claude, melden=melder, jetzt=JETZT + timedelta(minutes=10 * i))
+    return sum(1 for a in claude.aufrufe if json.loads(a["eingabe"]) == {"unterhaltung": u}), melder.adressen
+
+
+def test_gelesen_aber_nie_abgelegt_hoert_nach_sechs_versuchen_mit_grund_auf(einst, welt_datei, zugang, capsys):
+    """#316: keine endlose Wiederholung; der Grund steht fest, die Überwachung bekommt wieder Erfolg, neue Post bekommt einen neuen Versuch."""
+    speicher, nummern, pfad = welt_datei
+    u = _eine_offene(speicher)
+    claude = Claude(pfad, verhalten=nur_lesen, schluessel=zugang)
+    versuche, meldungen = _laufen(einst, speicher, claude, u, 12)
+    assert versuche == 6 and meldungen
+    assert speicher.bewertung_aufgegeben() == {"nichts_abgelegt": 1}
+    assert [z.get("aufgegeben") for z in verbrauch(einst) if z["art"] == "einzel"] == [None] * 5 + [1]
+    assert speicher.bewertung_aelteste_offene((JETZT + timedelta(hours=12)).strftime("%Y-%m-%dT%H:%M:%SZ")) == ""
+    assert eingang.kommando(["auswerten"], einst) == 0
+    assert texte.text("de", "betrieb.eingang_aufgegeben", anzahl=1, gruende="nichts_abgelegt 1") in capsys.readouterr().out
+    neue_nachricht(speicher, nummern, u, zeit(-12 * 60))
+    spaeter = JETZT + timedelta(hours=13)
+    eingang.durchgang(einst, SCHLUESSEL, "", speicher, ausfuehren=Claude(pfad, verhalten=bewertet_alles, schluessel=zugang), jetzt=spaeter)
+    assert speicher.bewertung_aktuell(u) and speicher.bewertung_aufgegeben() == {}
+
+
+@pytest.mark.parametrize("angaben", [{"ausnahme": OSError()}, {"code": 1}, {}])  # {}: endet „gut“, aber der Konnektor war nie erreichbar
+def test_ausfall_schreibt_nach_zwoelf_stunden_nichts_ab(einst, welt_datei, zugang, angaben):
+    speicher, _, pfad = welt_datei
+    u = _eine_offene(speicher)
+    versuche, meldungen = _laufen(einst, speicher, Claude(pfad, schluessel=zugang, **angaben), u, 12)
+    assert versuche > 6 and not meldungen and speicher.bewertung_aufgegeben() == {}
+    for i in range(versuche + 1, 103):
+        e = speicher.bewertung_versuch(u, False, JETZT_S, "gestoert")
+        assert e["versuche"] == i and e["aufgegeben"] is (i == 102)
+        assert (e["naechster"] > (JETZT + timedelta(hours=23)).strftime("%Y-%m-%dT%H:%M:%SZ")) is (i >= 72)  # danach nur noch täglich
+        assert speicher.bewertung_aufgegeben() == ({"gestoert": 1} if i >= 72 else {})
+    assert speicher.bewertung_aufgegeben() == {"gestoert": 1}
+
+
 def test_fehlerhaftes_ende_ohne_bewertung_ist_ein_misserfolg(einst, welt_datei, zugang):
     speicher, _, pfad = welt_datei
     claude = Claude(pfad, code=1, schluessel=zugang)
@@ -524,6 +585,37 @@ def test_sammellauf_was_fehlt_wird_gemerkt(einst, welt_datei, zugang):
     assert e["gescheitert"] == 1 and e["gelungen"] == len(runde) - 1 and melder.adressen == []
     fehlt = [z[0] for z in speicher.db.execute("SELECT unterhaltung_id FROM bewertung_versuche")]
     assert fehlt == [min(set(json.loads(claude.aufrufe[0]["eingabe"])["unterhaltungen"]))]
+
+
+@pytest.mark.parametrize("nummer, kennung, bezug", [("richtig", None, None), ("richtig", ["a"], ["a"]), ([1], "a", "a"), (True, "a", "a"), ("7", "a", "a")])
+def test_kaputter_strom_bricht_den_durchgang_nicht_ab(einst, welt_datei, zugang, nummer, kennung, bezug):
+    """#316: Fehlt die Kennung eines Aufrufs oder ist die Nummer keine, zählt er nicht als gelesen; der Versuch wird trotzdem vermerkt."""
+    speicher, _, _ = welt_datei
+    u = _eine_offene(speicher)
+    speicher.bewertung_lauf_vermerken(zeit(60))
+    aufruf = {"type": "tool_use", "name": "mcp__inbox__bewertung_lesen", "input": {"unterhaltung": u if nummer == "richtig" else nummer}}
+    antwort = {"type": "tool_result", "content": "x"}
+    if kennung is not None:
+        aufruf["id"], antwort["tool_use_id"] = kennung, bezug
+    strom = "\n".join(json.dumps(x) for x in [{"type": "assistant", "message": {"content": [aufruf]}}, {"type": "user", "message": {"content": [antwort]}},
+                                              {"type": "result", "subtype": "success", "is_error": False}])
+    assert eingang._gelesen(strom) == set()
+    e = eingang.durchgang(einst, SCHLUESSEL, "", speicher, ausfuehren=lambda *a: (0, strom), jetzt=JETZT, hoechstens=1)
+    assert e["gescheitert"] == 1 and speicher.db.execute("SELECT versuche, vergeblich FROM bewertung_versuche").fetchone()[:] == (1, 0)
+
+
+def test_sammellauf_gibt_nur_auf_was_claude_gelesen_hat(einst, welt_datei, zugang):
+    """#316: Ein gelungener Aufruf zählt nur für die Unterhaltung, die er las; ungelesene Rundschreiben sind nicht aufgegeben."""
+    speicher, _, pfad = welt_datei
+    runde = sichtbar(speicher, True)
+    gelesen = min(runde)
+    speicher.bewertung_lauf_vermerken(zeit(60))
+    claude = Claude(pfad, verhalten=lambda c, e: nur_lesen(c, {"unterhaltung": gelesen}), schluessel=zugang)
+    for i in range(8):
+        eingang.durchgang(einst, SCHLUESSEL, "", speicher, ausfuehren=claude, jetzt=JETZT + timedelta(hours=i), sammeln=True)
+    zahlen = {z["unterhaltung_id"]: (z["versuche"], z["vergeblich"]) for z in speicher.db.execute("SELECT * FROM bewertung_versuche")}
+    assert len(runde) > 1 and zahlen == {u: (6, 6) if u == gelesen else (8, 0) for u in runde}
+    assert sum(speicher.bewertung_aufgegeben().values()) == 1
 
 
 def test_sammellauf_ohne_rundschreiben_startet_nichts(einst, welt_datei, zugang):
