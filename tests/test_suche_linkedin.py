@@ -254,6 +254,45 @@ def test_rueckgaengig_nur_solange_nichts_geschah(netz, geschehen):
     assert list(s.db.iterdump()) == vorher
 
 
+def test_rueckgaengig_abgelehnt_solange_eine_firma_auf_die_person_verweist(netz):
+    """Zugeordnet und wieder gelöst: „Rückgängig“ in der Firma trüge sonst jemand anderen ein, der die Nummer neu bekam."""
+    s, _, _ = netz
+    firma = s.firma_anlegen({"name": "Seidel Holzbau", "personen": []})["firma"]["id"]
+    nr = s.linkedin_person_anlegen(HANNES[1])["person"]
+    zuordnung = s.firma_person_zuordnen(firma, nr, "Chef")["aenderung"]
+    loesung = s.firma_person_loesen(firma, nr)["aenderung"]
+    with pytest.raises(Fehler, match="^aufnehmen_zurueck$"):
+        s.linkedin_person_zuruecknehmen(nr)
+    s.firma_zuruecknehmen(loesung)
+    s.firma_zuruecknehmen(zuordnung)
+    s.linkedin_person_zuruecknehmen(nr)  # in der Firma alles zurückgenommen: wieder unberührt
+    assert s.db.execute("SELECT COUNT(*) FROM firma_aenderungen WHERE art != 'angelegt'").fetchone()[0] == 0
+
+
+def test_abtrennen_zuruecknehmen_trotz_firma_vom_dienst(netz):
+    """Ordnet der Dienst den abgetrennten Kontakt selbst einer Firma zu, hält das „Rückgängig“ nicht auf; der Betreiber schon."""
+    s, post, _ = netz
+    adresse = {"art": "mail", "wert": "anna@seidel-holz.example"}
+    mail(s, post, "anna@holz.example", "Anna Beispiel")
+    mail(s, post, adresse["wert"], "Anna Zweit")
+    nr, zweit = (person_von(s, w)["id"] for w in ("anna@holz.example", adresse["wert"]))
+    s.kennung_loesen(zweit, adresse)
+    s.kennung_zuordnen(nr, adresse)
+    firma = s.firma_anlegen({"name": "Seidel Holz", "adressen": ["seidel-holz.example"], "personen": []})["firma"]["id"]
+    for eingriff in (False, True):
+        neu = s.kennung_loesen(nr, adresse)["neu"]["id"]
+        s.firma_fragen_suchen()
+        assert [p["id"] for p in s.firma(firma)["personen"]] == [neu]
+        if eingriff:
+            s.firma_rolle_setzen(firma, neu, "Einkauf")
+            with pytest.raises(Fehler, match="^abtrennung_zurueck$"):
+                s.kennung_loesen_zuruecknehmen(nr, adresse)
+        else:
+            s.kennung_loesen_zuruecknehmen(nr, adresse)
+            assert person_von(s, adresse["wert"])["id"] == nr and s.firma(firma)["personen"] == []
+            assert s.db.execute("SELECT COUNT(*) FROM firma_aenderungen WHERE art != 'angelegt'").fetchone()[0] == 0
+
+
 def test_rueckgaengig_gilt_nur_fuer_aufgenommene(netz):
     s, _, konto = netz
     li_chat(s, konto, HANNES[1], HANNES[0])
@@ -428,3 +467,15 @@ def test_grosse_kontaktliste_bleibt_schnell(netz):
     beginn = time.perf_counter()
     assert s.suche_alles("Seidel", anzahl=50)["linkedin"]["mehr"]
     assert time.perf_counter() - beginn < 2
+
+
+@pytest.mark.parametrize("browser", BROWSER)
+async def test_abgelehntes_rueckgaengig_nennt_den_grund(dienst, netz, browser):  # noqa: F811
+    s_, _, _ = netz
+    async with seite(dienst, browser, HANDY, angemeldet=True, pfad="/#/suche/linkedin/" + HANNES[1]) as s:
+        await s.get_by_role("button", name="In Contacts aufnehmen").click()
+        knopf = s.locator(".handgriff-hinweis").get_by_role("button", name=t("web.handgriff.rueckgaengig"))
+        await knopf.wait_for()
+        s_.person_aendern(person_von(s_, HANNES[1])["id"], {"notiz": "Vom Sommerfest"})
+        await knopf.click()
+        await s.locator(".handgriff-hinweis").get_by_text(t("fehler.aufnehmen_zurueck")).wait_for()

@@ -547,9 +547,9 @@ async function rueckgaengig() {
     } else await (letzter.zurueck ? letzter.zurueck() : senden(`/api/handgriffe/${letzter.h.id}/zurueck`, {}));
     hinweisLeeren();
     letzter.nachher();
-  } catch {
+  } catch (f) {
     clearTimeout(handgriffStand.uhr);
-    document.querySelector('.handgriff-hinweis')?.replaceChildren(el('span', { text: t('web.fehler') }));
+    document.querySelector('.handgriff-hinweis')?.replaceChildren(el('span', { text: f.meldung || t('web.fehler') }));
     handgriffStand.uhr = setTimeout(hinweisLeeren, HANDGRIFF_MS);
   }
 }
@@ -3011,7 +3011,7 @@ function seiteLinkedinKontakt(profil) {
     history.replaceState(null, '', adresse);
     zeigen();
   };
-  function aufnehmen(k) {  // „Rückgängig“ unten an der neuen Person führt hierher zurück (BED-04)
+  function aufnehmen(k) {  // das Zurücknehmen unten an der neuen Person führt hierher zurück (BED-04)
     const b = el('button', { type: 'button', class: ['knopf', 'haupt'], text: t('web.linkedin.aufnehmen') });
     b.addEventListener('click', async () => {
       b.disabled = true;

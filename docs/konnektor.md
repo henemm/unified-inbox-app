@@ -45,7 +45,7 @@ Namen und Beschreibungen stehen im Textkatalog, Deutsch und Englisch.
 | `unterhaltung_lesen` | eine Unterhaltung mit ihren Nachrichten, in Abschnitten |
 | `nachricht_lesen` | eine einzelne Nachricht vollständig |
 | `suchen` | Volltextsuche über alle Kanäle |
-| `personen_suchen` | Person über Name oder Kennung finden; danach LinkedIn-Kontakte, die noch keine Person sind (#770) |
+| `personen_suchen` | Person über Name oder Kennung finden; danach LinkedIn-Kontakte, die noch keine Person sind (#770). Sie haben keine Nummer und stehen darum nicht im Leseprotokoll; passt der Name zu einer Person, nennt Claude nur diese |
 | `person_lesen` | Person mit Kennungen, Notizen, Merkmalen, Offenem; dazu der erste Kontakt (wann, Kanal, wer zuerst schrieb) und der Woher-Text mit Herkunft (#69) |
 | `kontakt_verlauf` | entfällt: `eingang_lesen` mit Filter „person“ |
 | `termine_lesen` | Termine eines Zeitraums |

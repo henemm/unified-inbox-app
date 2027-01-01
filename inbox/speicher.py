@@ -2521,7 +2521,10 @@ class Speicher:
         return {"profil": angaben["kennung"]["wert"]}
 
     def _person_spurlos(self, nummer: int) -> None:
-        """Löscht eine eben entstandene Person samt Verlauf und dem, was im Verlauf anderer auf sie verweist; Vorschläge hängen an ihr."""
+        """Löscht eine eben entstandene Person (nach `_UNBERUEHRT`) samt Verlauf und dem, was im Verlauf anderer und im Protokoll der
+        Firmen auf sie verweist, denn ihre Nummer wird neu vergeben; Vorschläge hängen an ihr."""
+        self.db.execute("DELETE FROM firma_aenderungen WHERE am >= (SELECT erstellt FROM personen WHERE id = :p)"
+                        " AND :p IN (json_extract(vorher, '$.person'), json_extract(nachher, '$.person'))", {"p": nummer})
         self.db.execute("DELETE FROM verlauf WHERE gegenstand = 'person' AND (gegenstand_id = ? OR json_extract(angaben, '$.mit') = ?)", (nummer, nummer))
         self.db.execute("DELETE FROM personen WHERE id = ?", (nummer,))
 
@@ -6504,7 +6507,12 @@ class Speicher:
                    " OR (SELECT COUNT(*) FROM kennungen WHERE person_id = p.id) != 1"
                    " OR EXISTS (SELECT 1 FROM zusammenfuehrungen WHERE :neu IN (ziel_id, quelle_id))"
                    + "".join(f" OR EXISTS (SELECT 1 FROM {t} WHERE person_id = p.id)" for t in ("merkmale", "einordnungen", "akten", "person_hinweise", "extrakte",
-                                                                                               "nachschlagen", "firma_personen", "veranstaltung_abgelehnt", "linkedin_abgelehnt"))
+                                                                                               "nachschlagen", "veranstaltung_abgelehnt", "linkedin_abgelehnt"))
+                   # Firmen: Was der Dienst selbst zugeordnet hat, zählt nicht; was der Betreiber tat und noch gilt, schon.
+                   + " OR EXISTS (SELECT 1 FROM firma_personen f WHERE f.person_id = p.id AND NOT EXISTS (SELECT 1 FROM firma_aenderungen fa"
+                   " WHERE fa.firma_id = f.firma_id AND fa.art = 'zugeordnet' AND fa.wer = 'dienst' AND json_extract(fa.nachher, '$.person') = p.id))"
+                   " OR EXISTS (SELECT 1 FROM firma_aenderungen fa WHERE fa.wer != 'dienst' AND fa.zurueck_am = '' AND fa.am >= p.erstellt"
+                   " AND p.id IN (json_extract(fa.vorher, '$.person'), json_extract(fa.nachher, '$.person')))"
                    + " OR EXISTS (SELECT 1 FROM stilprofile WHERE person_id = p.id AND coalesce(aenderung, '') != '')"
                    + " OR EXISTS (SELECT 1 FROM verlauf WHERE gegenstand = 'person' AND art NOT IN ('entstanden', 'aufgenommen')"
                    " AND (gegenstand_id = p.id OR json_extract(angaben, '$.mit') = p.id)))")
