@@ -4041,8 +4041,12 @@ class Speicher:
         return b if b["bis_nachricht"] >= neueste and set(ids) <= kannte else None
 
     def _bewertung_kannte(self, bewertung_id: int) -> set[int]:
-        """Die Unterhaltungen, aus denen eine Bewertung entstand (#381)."""
-        return {z[0] for z in self.db.execute("SELECT unterhaltung_id FROM bewertung_unterhaltungen WHERE bewertung_id = ?", (bewertung_id,))}
+        """Die Unterhaltungen, aus denen eine Bewertung entstand (#381), ohne solche, die sie nur als Gruppe kannte und die seither direkte
+        Chats sind (#774)."""
+        return {z[0] for z in self.db.execute(
+            "SELECT bu.unterhaltung_id FROM bewertung_unterhaltungen bu WHERE bu.bewertung_id = ?1 AND NOT EXISTS (SELECT 1 FROM verlauf v"
+            " WHERE v.gegenstand = 'unterhaltung' AND v.gegenstand_id = bu.unterhaltung_id AND v.art = 'direkt_geworden'"
+            " AND json_extract(v.angaben, '$.bis_bewertung') >= ?1)", (bewertung_id,))}
 
     def _getrennt_seither(self, kannte: set[int], ids: list[int]) -> bool:
         """Kannte eine Bewertung Unterhaltungen, die nicht mehr zum Verlauf `ids` gehören (#356: Personen getrennt, Kennung gelöst)? Sie
@@ -7866,11 +7870,8 @@ class Speicher:
         if art not in regeln.UNTERHALTUNG_ARTEN:
             raise Fehler("unterhaltung_art")
         z = self.db.execute("SELECT * FROM unterhaltungen WHERE konto_id = ? AND quelle_kennung = ?", (konto_id, kennung)).fetchone()
-        if z is not None and art == "direkt" and z["art"] == "gruppe" and z["gruppe_ausgewaehlt"] is None and not z["anzahl"]:
-            # Die Quelle nennt den Chat jetzt einen direkten (etwa eine „Gruppe“ aus mir und einer Person mit zwei Nummern, #404):
-            # Solange über die Gruppe nicht entschieden ist und nichts gespeichert, gilt das.
-            self.db.execute("UPDATE unterhaltungen SET art = 'direkt' WHERE id = ?", (z["id"],))
-            z = self.db.execute("SELECT * FROM unterhaltungen WHERE id = ?", (z["id"],)).fetchone()
+        if z is not None and art == "direkt" and self._gruppe_war_keine(z, angabe.get("beteiligte")):
+            z = self._gruppe_zu_direkt(z, titel)
         if z is None:
             nummer = self.db.execute("INSERT INTO unterhaltungen (konto_id, quelle_kennung, titel, art, erstellt) VALUES (?, ?, ?, ?, ?)",
                                      (konto_id, kennung, titel, art, _jetzt())).lastrowid
@@ -7880,6 +7881,56 @@ class Speicher:
         else:
             return z
         return self.db.execute("SELECT * FROM unterhaltungen WHERE id = ?", (nummer,)).fetchone()
+
+    def _gruppe_war_keine(self, z, beteiligte) -> bool:
+        """Die Quelle nennt den Chat `z` jetzt einen direkten mit `beteiligte`. Ist die gespeicherte Gruppe dann ein privater Chat (etwa
+        eine „Gruppe“ aus mir und einer Person mit zwei Nummern, #404, #774)? Nur wenn alle, die je darin geschrieben haben oder als
+        Mitglied gemeldet waren, unter den jetzigen Beteiligten sind (dieselbe Kennung oder Person) und hinter ihnen nicht zwei
+        bestätigte Kontakte stehen: Sonst ist es eine echte Gruppe, aus der andere ausgetreten sind. Eine abgewählte bleibt es immer."""
+        if z["art"] != "gruppe" or z["gruppe_ausgewaehlt"] == 0:
+            return False
+        jetzt = [k for b in _liste(beteiligte) if (k := self._kennung_nachschlagen(b)) and not (k[2] and k[2]["eigen"])]
+        if not jetzt:  # ohne Angabe, wer dabei ist, nur solange nichts entschieden und nichts gespeichert ist
+            return z["gruppe_ausgewaehlt"] is None and not z["anzahl"]
+        angaben = json.loads(z["gruppe_angaben"] or "{}") if "gruppe_angaben" in z.keys() else {}
+        frueher = [(k["art"], k["wert"], k) for k in self.db.execute(
+            "SELECT kn.* FROM beteiligte b JOIN kennungen kn ON kn.id = b.kennung_id WHERE b.unterhaltung_id = ? AND kn.eigen = 0", (z["id"],))]
+        frueher += [k for m in angaben.get("mitglieder", []) if (k := self._kennung_nachschlagen(m)) and not (k[2] and k[2]["eigen"])]
+
+        def person(k) -> int | None:
+            return k[2]["person_id"] if k[2] and k[2]["stand"] in ("sicher", "bestaetigt") else None
+        kennungen, personen = {k[:2] for k in jetzt}, {person(k) for k in jetzt} - {None}
+        bestaetigt = {person(k) for k in jetzt + frueher if k[2] and k[2]["stand"] == "bestaetigt"}
+        return len(bestaetigt) < 2 and all(k[:2] in kennungen or person(k) in personen for k in frueher)
+
+    def _gruppe_zu_direkt(self, z, titel: str) -> sqlite3.Row:
+        """Macht aus einer Gruppe einen direkten Chat; nur innerhalb einer Änderung. Nachrichten, Handgriffe und Vorgänge hängen an der
+        Unterhaltung und bleiben. Der Vermerk nennt die jüngste Bewertung: Alle bis dahin kannten den Chat nur als Gruppe, darum
+        schätzt Claude seinen Verlauf neu ein (`_bewertung_kannte`, #774)."""
+        db = self.db
+        bis = db.execute("SELECT COALESCE(MAX(id), 0) FROM bewertungen").fetchone()[0] if self._bewertungen else 0
+        db.execute("UPDATE unterhaltungen SET art = 'direkt', gruppe_ausgewaehlt = NULL, titel = CASE WHEN ?1 != '' THEN ?1 ELSE titel END"
+                   " WHERE id = ?2", (titel, z["id"]))
+        if self._bewertungen and len(SCHEMA) >= 36:
+            db.execute("DELETE FROM bewertung_versuche WHERE unterhaltung_id = ?", (z["id"],))
+        self._vermerken("dienst", "unterhaltung", z["id"], "direkt_geworden", bis_bewertung=bis)
+        return db.execute("SELECT * FROM unterhaltungen WHERE id = ?", (z["id"],)).fetchone()
+
+    def chat_direkt_melden(self, konto_id: int, daten: dict) -> bool:
+        """Die Quelle führt den Chat {kennung, titel, beteiligte} als direkten, auch ohne neue Nachricht (#774): Steht er hier noch als
+        Gruppe, wird er zum direkten Chat, wenn `_gruppe_war_keine` es zulässt. Legt nichts an. Antwort: ob sich etwas geändert hat."""
+        daten = _nur(daten, {"kennung", "titel", "beteiligte"})
+        sql = "SELECT * FROM unterhaltungen WHERE konto_id = ? AND quelle_kennung = ? AND art = 'gruppe'"
+        werte = (self._nummer(konto_id), regeln.text_lesen(daten.get("kennung"), 1000, "eingabe", pflicht=True))
+        titel = regeln.text_lesen(daten.get("titel"), 300, "eingabe", kuerzen=True)
+        if self.db.execute(sql, werte).fetchone() is None:  # der Normalfall, ohne Änderung
+            return False
+        with self._schreiben() as db:
+            z = db.execute(sql, werte).fetchone()
+            if z is None or not self._gruppe_war_keine(z, daten.get("beteiligte")):
+                return False
+            self._gruppe_zu_direkt(z, titel)
+        return True
 
     def rohnachricht_aufnehmen(self, konto_id: int, roh: dict) -> dict:
         """Nimmt eine Nachricht auf, wie ein Abrufer sie liefert. Dieselbe Nachricht zweimal ändert nichts.
