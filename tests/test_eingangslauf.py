@@ -238,7 +238,7 @@ class Claude:
         self.pfad, self.verhalten, self.code, self.ausnahme, self.pause = pfad, verhalten, code, ausnahme, pause
         self.aufrufe, self.aktiv, self.hoechstens, self.sperre = [], 0, 0, threading.Lock()
         self.schluessel = schluessel
-        self.gelesen = False  # kam ein Werkzeugaufruf durch?
+        self.gelungen: list[tuple] = []  # gelungene Werkzeugaufrufe des laufenden Aufrufs: (Name, Eingaben)
         self.fehler: list[str] = []  # abgelehnte Werkzeugaufrufe des laufenden Aufrufs (erscheinen im Strom)
 
     def werkzeug(self, name, eingaben):
@@ -250,14 +250,14 @@ class Claude:
             if r.get("isError"):
                 self.fehler.append(text)
             else:
-                self.gelesen = True
+                self.gelungen.append((name, eingaben))
             return text, bool(r.get("isError"))
         finally:
             s.schliessen()
 
     def __call__(self, argv, eingabe, umgebung, ordner, zeitlimit):
         konfig = argv[argv.index("--mcp-config") + 1]
-        self.fehler = []
+        self.fehler, self.gelungen = [], []
         with self.sperre:
             self.aktiv += 1
             self.hoechstens = max(self.hoechstens, self.aktiv)
@@ -274,12 +274,14 @@ class Claude:
         finally:
             with self.sperre:
                 self.aktiv -= 1
-        return self.code, strom(ok=self.code == 0, fehler=self.fehler, gelesen=self.gelesen)
+        return self.code, strom(ok=self.code == 0, fehler=self.fehler, gelungen=self.gelungen)
 
 
-def strom(ok=True, fehler=(), gelesen=False) -> str:
+def strom(ok=True, fehler=(), gelungen=()) -> str:
     zeilen = [{"type": "system", "subtype": "init"},
-              *([{"type": "user", "message": {"content": [{"type": "tool_result", "content": [{"type": "text", "text": "Gelesen."}]}]}}] if gelesen else []),
+              *(z for i, (name, eingaben) in enumerate(gelungen) for z in (
+                  {"type": "assistant", "message": {"content": [{"type": "tool_use", "id": f"w{i}", "name": "mcp__inbox__" + name, "input": eingaben}]}},
+                  {"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": f"w{i}", "content": [{"type": "text", "text": "Gut."}]}]}})),
               *({"type": "user", "message": {"content": [{"type": "tool_result", "is_error": True, "content": f}]}} for f in fehler),
               {"type": "result", "subtype": "success" if ok else "error_during_execution", "is_error": not ok, "result": "Fertig.",
                "num_turns": 3, "duration_ms": 7000, "total_cost_usd": 0.0123,
@@ -580,6 +582,20 @@ def test_sammellauf_was_fehlt_wird_gemerkt(einst, welt_datei, zugang):
     assert e["gescheitert"] == 1 and e["gelungen"] == len(runde) - 1 and melder.adressen == []
     fehlt = [z[0] for z in speicher.db.execute("SELECT unterhaltung_id FROM bewertung_versuche")]
     assert fehlt == [min(set(json.loads(claude.aufrufe[0]["eingabe"])["unterhaltungen"]))]
+
+
+def test_sammellauf_gibt_nur_auf_was_claude_gelesen_hat(einst, welt_datei, zugang):
+    """#316: Ein gelungener Aufruf zählt nur für die Unterhaltung, die er las; ungelesene Rundschreiben sind nicht aufgegeben."""
+    speicher, _, pfad = welt_datei
+    runde = sichtbar(speicher, True)
+    gelesen = min(runde)
+    speicher.bewertung_lauf_vermerken(zeit(60))
+    claude = Claude(pfad, verhalten=lambda c, e: nur_lesen(c, {"unterhaltung": gelesen}), schluessel=zugang)
+    for i in range(8):
+        eingang.durchgang(einst, SCHLUESSEL, "", speicher, ausfuehren=claude, jetzt=JETZT + timedelta(hours=i), sammeln=True)
+    zahlen = {z["unterhaltung_id"]: (z["versuche"], z["vergeblich"]) for z in speicher.db.execute("SELECT * FROM bewertung_versuche")}
+    assert len(runde) > 1 and zahlen == {u: (6, 6) if u == gelesen else (8, 0) for u in runde}
+    assert sum(speicher.bewertung_aufgegeben().values()) == 1
 
 
 def test_sammellauf_ohne_rundschreiben_startet_nichts(einst, welt_datei, zugang):

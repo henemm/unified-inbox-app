@@ -363,19 +363,31 @@ def _ergebnis(strom: str) -> dict:
     return letzte
 
 
-def _werkzeugantworten(strom: str) -> list[dict]:
-    """Die Antworten auf Werkzeugaufrufe im Strom."""
-    antworten = []
+def _inhalte(strom: str) -> list[dict]:
+    """Die Teile aller Nachrichten im Strom (Text, Werkzeugaufrufe und deren Antworten)."""
+    teile = []
     for zeile in strom.splitlines():
         try:
             daten = json.loads(zeile)
         except (ValueError, RecursionError):
             continue
         inhalt = daten.get("message", {}).get("content") if isinstance(daten, dict) and isinstance(daten.get("message"), dict) else None
-        for teil in inhalt if isinstance(inhalt, list) else []:
-            if isinstance(teil, dict) and teil.get("type") == "tool_result":
-                antworten.append(teil)
-    return antworten
+        teile += [teil for teil in inhalt if isinstance(teil, dict)] if isinstance(inhalt, list) else []
+    return teile
+
+
+def _werkzeugantworten(strom: str) -> list[dict]:
+    """Die Antworten auf Werkzeugaufrufe im Strom."""
+    return [teil for teil in _inhalte(strom) if teil.get("type") == "tool_result"]
+
+
+def _gelesen(strom: str) -> set[int]:
+    """Die Unterhaltungen, zu denen `bewertung_lesen` im Strom eine Antwort bekam, auch eine zu große, die Claude Code nur als Datei ablegte (#316)."""
+    aufrufe = {}
+    for teil in _inhalte(strom):
+        if teil.get("type") == "tool_use" and str(teil.get("name", "")).endswith("__bewertung_lesen") and isinstance(teil.get("input"), dict):
+            aufrufe[teil.get("id")] = teil["input"].get("unterhaltung")
+    return {aufrufe[a["tool_use_id"]] for a in _werkzeugantworten(strom) if a.get("tool_use_id") in aufrufe and not a.get("is_error")}
 
 
 def _werkzeugfehler(strom: str) -> list[str]:
@@ -442,9 +454,9 @@ def durchgang(einst, schluessel: str, meldung: str, speicher: Speicher, *, ausfu
             elif not grund:
                 grund = ("gestoert" if code != 0 or antwort.get("subtype") != "success" or antwort.get("is_error")
                          else "nichts_abgelegt" if not fertig else "unvollstaendig")
-            # Vergeblich: Claude hat gelesen und trotzdem nichts abgelegt. Ohne eine gelungene Antwort war der Konnektor nicht da: Störung (#316).
-            vergeblich = grund in ("nichts_abgelegt", "unvollstaendig") and any(not a.get("is_error") for a in _werkzeugantworten(strom))
-            aufgegeben = sum(speicher.bewertung_versuch(u, u in fertig, jetzt_s, grund, vergeblich)["aufgegeben"] for u in nummern)
+            # Vergeblich: Claude hat genau diese Unterhaltung gelesen und trotzdem nichts abgelegt. Ungelesen zählt der Versuch wie eine Störung (#316).
+            vergeblich = _gelesen(strom) if grund in ("nichts_abgelegt", "unvollstaendig") else set()
+            aufgegeben = sum(speicher.bewertung_versuch(u, u in fertig, jetzt_s, grund, u in vergeblich)["aufgegeben"] for u in nummern)
             ergebnis["gelungen"] += len(fertig)
             ergebnis["gescheitert"] += len(nummern) - len(fertig)
             _eintragen(einst, {**_eintrag(einst, jetzt, art, len(nummern), len(fertig), grund, antwort, _werkzeugfehler(strom)),

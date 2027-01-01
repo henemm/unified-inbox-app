@@ -1112,13 +1112,13 @@ SCHEMA = (
     CREATE INDEX firmen_aufgegangen ON firmen(aufgegangen_in);
     """,
     # Stufe 74 (#316): Der Eingangslauf gibt nach einer Obergrenze auf. `vergeblich` zählt die Versuche, in denen Claude gelesen, aber nichts
-    # abgelegt hat, `grund` ist der des letzten Versuchs (fester Code, nie Inhalte). Die Tabelle hält nur Merker und entsteht neu: Was
+    # abgelegt hat, `grund` ist der des letzten Versuchs (fester Code, nie Inhalte), `verlauf` die Unterhaltungen, für die er galt (JSON). Die Tabelle hält nur Merker und entsteht neu: Was
     # bisher hing, bekommt damit einen frischen Versuch.
     """
     DROP TABLE IF EXISTS bewertung_versuche;
     CREATE TABLE bewertung_versuche (
         unterhaltung_id INTEGER PRIMARY KEY REFERENCES unterhaltungen(id) ON DELETE CASCADE,
-        nachricht INTEGER NOT NULL, versuche INTEGER NOT NULL, vergeblich INTEGER NOT NULL DEFAULT 0, grund TEXT NOT NULL DEFAULT '',
+        nachricht INTEGER NOT NULL, verlauf TEXT NOT NULL DEFAULT '', versuche INTEGER NOT NULL, vergeblich INTEGER NOT NULL DEFAULT 0, grund TEXT NOT NULL DEFAULT '',
         letzter TEXT NOT NULL, naechster TEXT NOT NULL);
     """,
 )
@@ -5628,18 +5628,18 @@ class Speicher:
         kannte = {z[0] for z in self.db.execute("SELECT unterhaltung_id FROM bewertung_unterhaltungen WHERE bewertung_id = ?", (b["id"],))}
         return set(ids) <= kannte
 
-    def _bewertung_stand(self, ids) -> int:
-        """Die höchste Nachricht, die die Bewertung eines Verlaufs kennen muss: eingehend in `ids` oder beliebig in den weiteren Unterhaltungen
-        seiner Vorgänge (#417). Für sie gelten die Versuche; kommt eine neue, beginnt die Zählung von vorn."""
+    def _bewertung_stand(self, ids) -> tuple[int, str]:
+        """Wofür die Versuche eines Verlaufs gelten: seine höchste Nachricht und seine Unterhaltungen (JSON). Ändert sich eines davon (neue
+        Nachricht, Personen zusammengeführt oder getrennt), beginnt die Zählung von vorn (#316). Die höchste ist die Nachricht, die die Bewertung eines Verlaufs kennen muss: eingehend in `ids` oder beliebig in den weiteren Unterhaltungen
+        seiner Vorgänge (#417)."""
         hoechste = self.db.execute("SELECT COALESCE(MAX(id), 0) FROM nachrichten WHERE richtung = 'eingehend' AND unterhaltung_id IN ("
                                    + ",".join("?" * len(ids)) + ")", tuple(ids)).fetchone()[0]
-        return max(hoechste, self._vorgang_neueste(list(ids)))
+        return max(hoechste, self._vorgang_neueste(list(ids))), json.dumps(sorted(ids))
 
     def _bewertung_merker(self, ids):
         """Der Merker über misslungene Versuche für den jetzigen Stand des Verlaufs, gleich an welcher seiner Unterhaltungen (#316), oder None."""
-        zeilen = self.db.execute("SELECT * FROM bewertung_versuche WHERE unterhaltung_id IN (" + ",".join("?" * len(ids)) + ")"
-                                 " ORDER BY nachricht DESC, versuche DESC LIMIT 1", tuple(ids)).fetchone()
-        return zeilen if zeilen and zeilen["nachricht"] == self._bewertung_stand(ids) else None
+        return self.db.execute("SELECT * FROM bewertung_versuche WHERE unterhaltung_id IN (" + ",".join("?" * len(ids)) + ")"
+                               " AND nachricht = ? AND verlauf = ? ORDER BY versuche DESC LIMIT 1", (*ids, *self._bewertung_stand(ids))).fetchone()
 
     @staticmethod
     def _bewertung_aufgegeben(merker) -> bool:
@@ -5651,7 +5651,7 @@ class Speicher:
         gruende: dict[str, int] = {}
         for z in self.db.execute("SELECT * FROM bewertung_versuche ORDER BY unterhaltung_id").fetchall():
             ids = self._verlauf_ids(z["unterhaltung_id"])
-            if self._bewertung_aufgegeben(z) and z["nachricht"] == self._bewertung_stand(ids) and not self.bewertung_aktuell(z["unterhaltung_id"]):
+            if self._bewertung_aufgegeben(z) and (z["nachricht"], z["verlauf"]) == self._bewertung_stand(ids) and not self.bewertung_aktuell(z["unterhaltung_id"]):
                 gruende[z["grund"]] = gruende.get(z["grund"], 0) + 1
         return gruende
 
@@ -5671,11 +5671,11 @@ class Speicher:
         neu = {"versuche": (alt["versuche"] if alt else 0) + 1, "vergeblich": (alt["vergeblich"] if alt else 0) + int(vergeblich)}
         abstand = min(BEWERTUNG_ABSTAND * 2 ** (neu["versuche"] - 1), BEWERTUNG_ABSTAND_HOECHSTENS)
         naechster = (self._zeit_lesen(jetzt) + timedelta(seconds=abstand)).strftime("%Y-%m-%dT%H:%M:%SZ")
-        stand = self._bewertung_stand(ids)
+        nachricht, verlauf = self._bewertung_stand(ids)
         with self._still():
             self.db.execute(f"DELETE FROM bewertung_versuche WHERE unterhaltung_id {wo}", ids)  # je Verlauf nur ein Merker
-            self.db.execute("INSERT INTO bewertung_versuche (unterhaltung_id, nachricht, versuche, vergeblich, grund, letzter, naechster)"
-                            " VALUES (?, ?, ?, ?, ?, ?, ?)", (nummer, stand, neu["versuche"], neu["vergeblich"], grund, jetzt, naechster))
+            self.db.execute("INSERT INTO bewertung_versuche (unterhaltung_id, nachricht, verlauf, versuche, vergeblich, grund, letzter, naechster)"
+                            " VALUES (?, ?, ?, ?, ?, ?, ?, ?)", (nummer, nachricht, verlauf, neu["versuche"], neu["vergeblich"], grund, jetzt, naechster))
         return {"versuche": neu["versuche"], "naechster": naechster, "aufgegeben": self._bewertung_aufgegeben(neu)}
 
     def einordnung_verwerfen(self, einordnung_id: int, wer: str = "ich") -> dict:

@@ -5,6 +5,8 @@ Nachricht, und eine neue Nachricht in irgendeiner Unterhaltung des Verlaufs mach
 Alle Daten sind erfunden (Beispielmonat, tests/beispiel.py): Jonas Albrecht schreibt dort erst auf LinkedIn, dann per
 E-Mail, dann per WhatsApp; das Protokoll geht danach per Mail an ihn.
 """
+import re
+
 import pytest
 
 from inbox import eingang, konnektor, texte
@@ -59,35 +61,83 @@ def test_lesen_einer_unterhaltung_ohne_verlauf_bleibt_wie_bisher(monat):
     assert texte.text("de", "konnektor.bewertung.verlauf", anzahl=0, nummern="0")[:12] not in text
 
 
+def _viele_mails(speicher, f, anzahl, text="Anbei der Lieferschein.", an=()):
+    """So viele Mails derselben Person, jede eine eigene Unterhaltung; gibt das Ergebnis der letzten zurück."""
+    z = speicher.db.execute("SELECT u.konto_id AS konto, k.art AS art, k.wert AS wert FROM unterhaltungen u JOIN nachrichten n ON n.unterhaltung_id = u.id"
+                            " JOIN kennungen k ON k.id = n.absender_id WHERE u.id = ? AND n.richtung = 'eingehend'", (f["angebot"],)).fetchone()
+    for i in range(anzahl):
+        neu = speicher.rohnachricht_aufnehmen(z["konto"], {
+            "kennung": f"<viele-{i}@test.example>", "unterhaltung": {"kennung": f"viele-{i}", "art": "direkt"},
+            "zeit": f"2026-12-{1 + i // 20:02d}T{i % 20:02d}:00:00Z", "von": {"art": z["art"], "wert": z["wert"]}, "an": list(an),
+            "betreff": f"Lieferschein {i}", "text": text})
+    return neu
+
+
+def _seiten(speicher, u):
+    """Alle Seiten von `bewertung_lesen`, wie Claude sie mit „weiter“ holt: (Text, geliefert)."""
+    marke = None
+    while True:
+        text, geliefert = konnektor.bewertung_lesen(speicher, {"unterhaltung": u, **({"weiter": marke} if marke else {})}, "de")
+        yield text, geliefert
+        gefunden = re.findall(r"weiter: (\S+)", text)
+        if not gefunden:
+            return
+        marke = gefunden[-1]
+
+
 def test_antwort_bleibt_klein_bei_hunderten_unterhaltungen_einer_person(jonas):
     """Der Fall aus #316: Jede Mail ist eine eigene Unterhaltung. Nur die Unterhaltungen der Seite stehen darin, sonst legt Claude Code die
     Antwort in eine Datei, die der Lauf nicht lesen darf, und die Bewertung kommt nie zustande."""
     speicher, _, f = jonas
-    z = speicher.db.execute("SELECT u.konto_id AS konto, k.art AS art, k.wert AS wert FROM unterhaltungen u JOIN nachrichten n ON n.unterhaltung_id = u.id"
-                            " JOIN kennungen k ON k.id = n.absender_id WHERE u.id = ? AND n.richtung = 'eingehend'", (f["angebot"],)).fetchone()
-    for i in range(400):
-        neu = speicher.rohnachricht_aufnehmen(z["konto"], {
-            "kennung": f"<viele-{i}@test.example>", "unterhaltung": {"kennung": f"viele-{i}", "art": "direkt"},
-            "zeit": f"2026-12-{1 + i // 20:02d}T{i % 20:02d}:00:00Z", "von": {"art": z["art"], "wert": z["wert"]}, "an": [],
-            "betreff": f"Lieferschein {i}", "text": "Anbei der Lieferschein."})
+    neu = _viele_mails(speicher, f, 400)
     u = neu["unterhaltung"]
     assert len(speicher.personenverlauf(u, fuer_claude=True)["unterhaltungen"]) == 400 + len(f)
-    gesehen, marke = [], None
-    while True:
-        text, geliefert = konnektor.bewertung_lesen(speicher, {"unterhaltung": u, **({"weiter": marke} if marke else {})}, "de")
+    gesehen = []
+    for text, geliefert in _seiten(speicher, u):
         assert len(text) < 30_000
         orte = {speicher.nachricht(n)["unterhaltung"] for n in geliefert["nachrichten"]}
         assert u in geliefert["unterhaltungen"] and orte <= set(geliefert["unterhaltungen"])
         assert str(400 + len(f)) + " Unterhaltungen" in text
         gesehen += geliefert["nachrichten"]
-        marke = speicher.personenverlauf_nachrichten(u, vor=marke, anzahl=konnektor.NACHRICHTEN_JE_SEITE, fuer_claude=True, zeichen=konnektor.SEITE_ZEICHEN)["weiter"]
-        if not marke:
-            break
     alle = {z[0] for w in speicher.personenverlauf(u, fuer_claude=True)["unterhaltungen"]
             for z in speicher.db.execute("SELECT id FROM nachrichten WHERE unterhaltung_id = ?", (w["id"],))}
     assert alle <= set(gesehen)  # mit „weiter“ bleibt alles erreichbar
     speicher.bewertung_setzen(u, GUT, [min(alle)])  # Belege weiter aus dem ganzen Verlauf
     assert speicher.bewertung_aktuell(u)
+
+
+@pytest.mark.parametrize("verlauf", [True, False])
+def test_die_ganze_seite_bleibt_unter_der_grenze_auch_mit_vielen_empfaengern(jonas, verlauf):
+    """#316: Begrenzt ist die ausgegebene Seite samt Köpfen, nicht nur der Text; „weiter“ lässt nichts aus und zeigt nichts doppelt."""
+    speicher, _, f = jonas
+    an = [{"art": "mail", "wert": f"kollegin-{i}@bauhof-beispiel.example", "name": f"Kollegin Nummer {i} vom Bauhof"} for i in range(15)]
+    u = _viele_mails(speicher, f, 150, "Anbei der Lieferschein. " * 20, an)["unterhaltung"]
+    if not verlauf:  # dieselben Mails als eine lange Unterhaltung
+        speicher.db.execute("UPDATE nachrichten SET unterhaltung_id = ? WHERE betreff LIKE 'Lieferschein %'", (u,))
+    lesen = konnektor.bewertung_lesen if verlauf else konnektor.unterhaltung_lesen
+    gesehen, marke, seiten = [], {}, 0
+    while True:
+        text, geliefert = lesen(speicher, {"unterhaltung": u, **marke}, "de")
+        assert len(text) <= konnektor.SEITE_GESAMT and geliefert["nachrichten"]
+        gesehen, seiten = gesehen + geliefert["nachrichten"], seiten + 1
+        if "weiter: " not in text:
+            break
+        marke = {"weiter": re.findall(r"weiter: (\S+)", text)[-1]}
+    alle = [n["id"] for n in (speicher.personenverlauf_nachrichten if verlauf else speicher.nachrichten)(u, anzahl=200, fuer_claude=True)["nachrichten"]]
+    assert len(alle) >= 150 and sorted(gesehen) == sorted(alle) and seiten > 2
+
+
+def test_einordnungen_des_verlaufs_stehen_auf_der_ersten_seite_neueste_zuerst_und_gedeckelt(jonas, monkeypatch):
+    """#316: auch die zu Unterhaltungen, die erst auf einer späteren Seite vorkommen; nur die neuesten."""
+    speicher, _, f = jonas
+    u = _viele_mails(speicher, f, 100)["unterhaltung"]
+    monkeypatch.setattr(konnektor, "EINORDNUNGEN_JE_SEITE", 2)
+    nummern = [speicher.einordnung_setzen("zusammenfassung", {"unterhaltung": f[k]}, None, f"Kurz zu {k}.", _nachrichten(speicher, f[k])[:1])["id"]
+               for k in ("linkedin", "angebot", "whatsapp")]
+    texte_ = [text for text, _ in _seiten(speicher, u)]
+    assert len(texte_) > 1 and "Kurz zu whatsapp." in texte_[0] and "Kurz zu angebot." in texte_[0] and "Kurz zu linkedin." not in texte_[0]
+    assert texte_[0].index("Kurz zu whatsapp.") < texte_[0].index("Kurz zu angebot.") and len(set(nummern)) == 3
+    assert not any("Kurz zu" in t for t in texte_[1:])
 
 
 # ---- Schreiben ------------------------------------------------------------------------------------------------------
@@ -176,6 +226,22 @@ def test_obergrenze_gilt_je_verlauf_auch_wenn_der_vertreter_wechselt(jonas):
     assert speicher.bewertung_aufgegeben() == {"nichts_abgelegt": 1}
     neue_nachricht(speicher, nummern, f["linkedin"], zeit(10))  # neue Post: ein neuer Versuch, von vorn
     (o,) = [o for o in speicher.bewertung_offen(spaeter, anzahl=500) if o["unterhaltung"] in reihe]
+    assert o["versuche"] == 0 and speicher.bewertung_aufgegeben() == {}
+
+
+def test_nach_dem_zusammenfuehren_ist_ein_anderer_verlauf_nicht_schon_aufgegeben(jonas):
+    """#316: Die Obergrenze gilt für den Verlauf, wie er versucht wurde. Kommt eine andere Person dazu, ist er neu, auch ohne neue Nachricht."""
+    speicher, nummern, f = jonas
+    neue_nachricht(speicher, nummern, f["linkedin"], zeit(10))  # die höchste Nummer liegt beim aufgegebenen Verlauf
+    for _ in range(6):
+        speicher.bewertung_versuch(f["linkedin"], False, JETZT_S, "nichts_abgelegt", True)
+    assert speicher.bewertung_aufgegeben() == {"nichts_abgelegt": 1}
+    person = speicher._begonnen_mit(f["linkedin"])
+    andere = next(o["unterhaltung"] for o in _offen(speicher) if o["art"] == "direkt" and speicher._begonnen_mit(o["unterhaltung"]) not in (None, person))
+    speicher.personen_zusammenfuehren(person, speicher._begonnen_mit(andere))
+    ids = speicher._verlauf_ids(andere)
+    assert set(f.values()) < set(ids)
+    (o,) = [o for o in _offen(speicher) if o["unterhaltung"] in ids]
     assert o["versuche"] == 0 and speicher.bewertung_aufgegeben() == {}
 
 
