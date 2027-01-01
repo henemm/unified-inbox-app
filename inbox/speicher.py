@@ -1619,6 +1619,7 @@ class Speicher:
                 self.db.execute("UPDATE kennungen SET person_id = NULL, stand = '' WHERE id = ?", (kennung["id"],))
                 self.db.execute("DELETE FROM verlauf WHERE gegenstand = 'person' AND gegenstand_id IN"
                                 " (SELECT ? UNION SELECT id FROM personen WHERE aufgegangen_in = ?)", (person["id"], person["id"]))
+                self._firma_protokoll_ohne({person["id"]})
                 self.db.execute("DELETE FROM personen WHERE id = ?", (person["id"],))
             if not kennung["eigen"]:
                 self.db.execute("UPDATE kennungen SET eigen = 1 WHERE id = ?", (kennung["id"],))
@@ -6708,6 +6709,30 @@ class Speicher:
         return self.db.execute("INSERT INTO firma_aenderungen (firma_id, art, vorher, nachher, wer, am) VALUES (?, ?, ?, ?, ?, ?)",
                                (firma_id, art, json.dumps(vorher, ensure_ascii=False), json.dumps(nachher, ensure_ascii=False), wer, _jetzt())).lastrowid
 
+    def _firma_protokoll_ohne(self, personen: set[int]) -> None:
+        """Nimmt die Nummern gleich gelöschter Personen aus dem Protokoll (#773), denn sie werden neu vergeben: einzeln steht dann nichts
+        (null) und keine Rolle (freier Text über sie), aus den Listen [Person, Rolle] fällt die Zeile weg."""
+        def ohne(stand: dict | None) -> dict | None:
+            if not stand:
+                return stand
+            neu = {k: [z for z in w if z[0] not in personen] if k in ("personen", "zeilen") else w for k, w in stand.items()}
+            if stand.get("person") in personen:
+                neu["person"] = None
+            if "rolle" in neu and (neu["person"] is None or neu.get("zeilen") != stand.get("zeilen")):
+                neu["rolle"] = ""
+            return neu
+
+        for a in self.db.execute("SELECT id, vorher, nachher FROM firma_aenderungen").fetchall():
+            alt = [json.loads(a["vorher"]), json.loads(a["nachher"])]
+            neu = [ohne(stand) for stand in alt]
+            if neu != alt:
+                self.db.execute("UPDATE firma_aenderungen SET vorher = ?, nachher = ? WHERE id = ?",
+                                (*(json.dumps(stand, ensure_ascii=False) for stand in neu), a["id"]))
+
+    def _firma_person_noch(self, person: int | None, am: str) -> bool:
+        """Gibt es die Person aus dem Protokoll noch? Wer erst nach der Handlung (`am`) entstand, trägt nur ihre Nummer (#773)."""
+        return bool(self.db.execute("SELECT 1 FROM personen WHERE id = ? AND erstellt <= ?", (person, am)).fetchone())
+
     def _firma_adressen_schreiben(self, firma_id: int, domains: list[str]) -> None:
         self.db.execute("DELETE FROM firma_adressen WHERE firma_id = ?", (firma_id,))
         for domain in domains:
@@ -6892,7 +6917,8 @@ class Speicher:
 
     def firma_zuruecknehmen(self, aenderung_id: int, wer: str = "ich") -> dict:
         """Nimmt eine Handlung vollständig zurück, genau einmal und nur die jüngste noch geltende der Firma (sonst `firma_reihenfolge`). Wen
-        der Dienst seither von selbst zugeordnet hat, hält nur Adressen und Anlegen auf (#741): Von ihnen hängt die Zuordnung ab.
+        der Dienst seither von selbst zugeordnet hat, hält nur Adressen und Anlegen auf (#741): Von ihnen hängt die Zuordnung ab. Was jemanden
+        betraf, den es nicht mehr gibt, hält nichts auf; Rolle und Lösen gehen dann nicht mehr zurück (`firma_zurueck_unmoeglich`, #773).
         Antwort: {firma, aenderung}; `firma` ist leer, wenn das Anlegen zurückgenommen wurde und die Firma damit weg ist."""
         self._nur_ich(wer)
         with self._schreiben() as db:
@@ -6900,7 +6926,10 @@ class Speicher:
             if a["zurueck_am"]:
                 raise Fehler("firma_zurueck")
             if db.execute("SELECT 1 FROM firma_aenderungen WHERE firma_id = ? AND id > ? AND zurueck_am = ''"
-                          " AND NOT (? IN ('umbenannt', 'bezug', 'rolle', 'zugeordnet', 'geloest', 'zusammengelegt') AND wer = 'dienst')", (a["firma_id"], a["id"], a["art"])).fetchone() or self._firma_aufgegangen(a["firma_id"]):
+                          " AND NOT (? IN ('umbenannt', 'bezug', 'rolle', 'zugeordnet', 'geloest', 'zusammengelegt') AND wer = 'dienst')"
+                          " AND NOT (art IN ('rolle', 'zugeordnet', 'geloest') AND NOT EXISTS (SELECT 1 FROM personen p WHERE p.erstellt <= am"
+                          " AND p.id IN (iif(json_type(vorher, '$.zeilen') IS NULL, json_extract(vorher, '$.person'), NULL), json_extract(nachher, '$.person'))"
+                          " OR p.erstellt <= am AND p.id IN (SELECT json_extract(z.value, '$[0]') FROM json_each(vorher, '$.zeilen') z)))", (a["firma_id"], a["id"], a["art"])).fetchone() or self._firma_aufgegangen(a["firma_id"]):
                 raise Fehler("firma_reihenfolge")
             fid, vorher, nachher = a["firma_id"], json.loads(a["vorher"]), json.loads(a["nachher"])
             if a["art"] == "angelegt":
@@ -6914,13 +6943,16 @@ class Speicher:
                     db.execute("UPDATE firmen SET bezug = ? WHERE id = ?", (vorher["bezug"], fid))
                 elif a["art"] == "adressen":
                     self._firma_adressen_schreiben(fid, vorher["adressen"])
-                elif a["art"] == "zugeordnet":
+                elif a["art"] == "rolle" and not self._firma_person_noch(vorher["person"], a["am"]):
+                    raise Fehler("firma_zurueck_unmoeglich")  # die Person ist inzwischen vergessen, ihre Nummer trägt vielleicht jemand anderes
+                elif a["art"] == "zugeordnet" and self._firma_person_noch(nachher["person"], a["am"]):
                     db.execute("DELETE FROM firma_personen WHERE firma_id = ? AND person_id = ?", (fid, nachher["person"]))
                 elif a["art"] == "geloest":
-                    if not db.execute("SELECT 1 FROM personen WHERE id = ?", (vorher["person"],)).fetchone():
-                        raise Fehler("firma_zurueck_unmoeglich")  # die Person ist inzwischen vergessen
-                    db.executemany("INSERT INTO firma_personen (firma_id, person_id, rolle) SELECT ?, id, ? FROM personen WHERE id = ?",
-                                   [(fid, rolle, person) for person, rolle in vorher.get("zeilen") or [[vorher["person"], vorher["rolle"]]]])
+                    zeilen = [(fid, person, rolle) for person, rolle in vorher.get("zeilen", [[vorher["person"], vorher["rolle"]]])
+                              if self._firma_person_noch(person, a["am"])]
+                    if not zeilen:
+                        raise Fehler("firma_zurueck_unmoeglich")  # von denen, die gelöst wurden, gibt es niemanden mehr
+                    db.executemany("INSERT INTO firma_personen (firma_id, person_id, rolle) VALUES (?, ?, ?)", zeilen)
                 elif a["art"] == "rolle":
                     db.execute("UPDATE firma_personen SET rolle = ? WHERE firma_id = ? AND person_id = ?", (vorher["rolle"], fid, vorher["person"]))
                 elif a["art"] == "zusammengelegt":
@@ -7378,6 +7410,7 @@ class Speicher:
                                    (verborgen, nummer)).rowcount
             for n in alle:  # ihr eigener Verlauf und was im Verlauf anderer Personen auf sie verweist
                 db.execute("DELETE FROM verlauf WHERE gegenstand = 'person' AND (gegenstand_id = ? OR json_extract(angaben, '$.mit') = ?)", (n, n))
+            self._firma_protokoll_ohne(set(alle))
             db.execute("DELETE FROM personen WHERE id = ?", (nummer,))  # alles Übrige hängt daran und geht mit
             # Ohne Namen: nur dass und wann. Nicht unter „person“, denn die Nummer kann später eine andere Person tragen.
             self._vermerken(wer, "vergessen", nummer, "vergessen")

@@ -243,6 +243,149 @@ def test_neu_vergebene_personennummer_wird_kein_ansprechpartner(paar):
     assert zoe not in rollen(s, a)
 
 
+@pytest.fixture
+def nachfolger(paar):
+    """Zoe steht als „Chefin“ in der Firma a; `weg(frueher)` lässt sie vergessen, ihre Nummer bekommt Max. Mit `frueher` liegt alles davor
+    lange zurück und der Verweis im Protokoll steht noch da (so blieb er vor #773 stehen)."""
+    s, konto, a, b, _ = paar
+    s.db.execute("UPDATE firmen SET erstellt = '2026-01-01T00:00:00Z'")
+    mail(s, konto, "zoe@alt.example", "Hallo", name="Zoe Alt")
+    zoe = person_von(s, "zoe@alt.example")["id"]
+    zugeordnet = s.firma_person_zuordnen(a, zoe, "Chefin")["aenderung"]
+
+    def weg(frueher, adresse="max@fremd.example", vergessen=s.person_vergessen):
+        protokoll = [tuple(z) for z in s.db.execute("SELECT vorher, nachher, id FROM firma_aenderungen")]
+        vergessen(zoe)
+        if frueher:
+            s.db.executemany("UPDATE firma_aenderungen SET vorher = ?, nachher = ?, am = '2026-02-01T00:00:00Z' WHERE id = ?", protokoll)
+        mail(s, konto, adresse, "Hallo", name="Max Fremd")
+        assert person_von(s, adresse)["id"] == zoe
+    return s, a, b, zoe, zugeordnet, weg
+
+
+@pytest.mark.parametrize("frueher", [False, True], ids=["neu", "altbestand"])
+def test_loesen_zuruecknehmen_traegt_niemand_anderen_ein(nachfolger, frueher):
+    """#773: Gelöst, vergessen, Nummer neu vergeben: „Rückgängig“ sagt, dass es nicht mehr geht."""
+    s, a, _, zoe, _, weg = nachfolger
+    x = s.firma_person_loesen(a, zoe)["aenderung"]
+    weg(frueher)
+    vorher = abbild(s)
+    with fehler("firma_zurueck_unmoeglich"):
+        s.firma_zuruecknehmen(x)
+    assert zoe not in rollen(s, a) and abbild(s) == vorher
+
+
+@pytest.mark.parametrize("frueher", [False, True], ids=["neu", "altbestand"])
+def test_rolle_zuruecknehmen_gibt_sie_niemand_anderem(nachfolger, frueher):
+    s, a, _, zoe, _, weg = nachfolger
+    umbenannt = s.firma_umbenennen(a, "Nordwind GmbH")["aenderung"]
+    x = s.firma_rolle_setzen(a, zoe, "Beirat")["aenderung"]
+    weg(frueher)
+    s.db.execute("INSERT INTO firma_personen (firma_id, person_id) VALUES (?, ?)", (a, zoe))  # wie vom Dienst zugeordnet
+    with fehler("firma_zurueck_unmoeglich"):
+        s.firma_zuruecknehmen(x)
+    assert s.firma_zuruecknehmen(umbenannt)["firma"]["name"] == "Nordwind"  # was mit Zoe verschwand, hält Früheres nicht auf
+    assert rollen(s, a)[zoe] == ""
+
+
+@pytest.mark.parametrize("frueher", [False, True], ids=["neu", "altbestand"])
+def test_zuordnung_zuruecknehmen_entfernt_niemand_anderen(nachfolger, frueher):
+    s, a, _, zoe, zugeordnet, weg = nachfolger
+    weg(frueher)
+    s.db.execute("INSERT INTO firma_personen (firma_id, person_id) VALUES (?, ?)", (a, zoe))  # wie vom Dienst zugeordnet
+    s.firma_zuruecknehmen(zugeordnet)  # Zoe ist schon nicht mehr dabei: der Stand davor
+    assert rollen(s, a)[zoe] == ""
+
+
+@pytest.mark.parametrize("frueher", [False, True], ids=["neu", "altbestand"])
+def test_zusammenlegen_zuruecknehmen_traegt_niemand_anderen_ein(nachfolger, frueher):
+    s, a, b, zoe, _, weg = nachfolger
+    davor = (rollen(s, a), rollen(s, b))
+    del davor[0][zoe]
+    x = s.firmen_zusammenlegen(a, b)["aenderung"]
+    weg(frueher, "max@" + B)
+    s.firma_fragen_suchen()
+    s.firma_zuruecknehmen(x)
+    assert (rollen(s, a), rollen(s, b)) == davor
+
+
+def test_dienst_ordnet_den_nachfolger_wie_jeden_neuen_zu(nachfolger):
+    """Die Zuordnung von Zoe gilt nicht für Max: Er kommt über die Firmenadresse dazu, mit leerer Rolle, und „Rückgängig“ lässt ihn so."""
+    s, a, _, zoe, _, weg = nachfolger
+    x = s.firma_rolle_setzen(a, zoe, "Beirat")["aenderung"]
+    weg(False, "max@" + A)
+    s.firma_fragen_suchen()
+    assert rollen(s, a)[zoe] == ""
+    with fehler("firma_zurueck_unmoeglich"):
+        s.firma_zuruecknehmen(x)
+    assert rollen(s, a)[zoe] == ""
+
+
+def test_eigene_adresse_hinterlaesst_keinen_verweis(nachfolger):
+    """Auch wer verschwindet, weil die Adresse dem Betreiber gehört, kommt nicht als jemand anderes zurück."""
+    s, a, _, zoe, _, weg = nachfolger
+    x = s.firma_person_loesen(a, zoe)["aenderung"]
+    weg(False, vergessen=lambda _: s.eigene_kennung_anlegen({"art": "mail", "wert": "zoe@alt.example"}))
+    with fehler("firma_zurueck_unmoeglich"):
+        s.firma_zuruecknehmen(x)
+    assert zoe not in rollen(s, a)
+
+
+def test_loesen_zuruecknehmen_bringt_nur_die_noch_bekannte_zurueck(nachfolger):
+    """Gelöst, solange zwei Kontakte eine Person waren, dann getrennt und einer vergessen: Nur der andere kommt zurück."""
+    s, a, _, zoe, _, weg = nachfolger
+    ute = next(x["id"] for x in s.firma(a)["personen"] if x["name"] == "Ute Lang")
+    s.personen_zusammenfuehren(ute, zoe)
+    x = s.firma_person_loesen(a, ute)["aenderung"]
+    s.zusammenfuehrung_zuruecknehmen(s.db.execute("SELECT MAX(id) FROM zusammenfuehrungen").fetchone()[0])
+    weg(False)
+    s.firma_zuruecknehmen(x)
+    assert zoe not in rollen(s, a) and rollen(s, a)[ute] == "Leitung"
+
+
+@pytest.fixture
+def getrennt(nachfolger):
+    """Zoe war in „tim“ aufgegangen, als er aus der Firma a entfernt wurde; danach wurden beide wieder getrennt. Er war dort selbst nie."""
+    s, a, b, zoe, zugeordnet, weg = nachfolger
+    tim = min(set(rollen(s, b)) - set(rollen(s, a)))
+    s.personen_zusammenfuehren(tim, zoe)
+    x = s.firma_person_loesen(a, tim)["aenderung"]
+    s.zusammenfuehrung_zuruecknehmen(s.db.execute("SELECT MAX(id) FROM zusammenfuehrungen").fetchone()[0])
+    return s, a, zoe, tim, zugeordnet, x, weg
+
+
+@pytest.mark.parametrize("frueher", [False, True], ids=["neu", "altbestand"])
+def test_loesen_zuruecknehmen_gibt_die_rolle_nicht_dem_der_nie_dabei_war(getrennt, frueher):
+    s, a, zoe, tim, zugeordnet, x, weg = getrennt
+    weg(frueher)
+    with fehler("firma_zurueck_unmoeglich"):
+        s.firma_zuruecknehmen(x)
+    s.firma_zuruecknehmen(zugeordnet)  # was nicht mehr geht, hält Früheres nicht auf
+    assert not {zoe, tim} & set(rollen(s, a))
+    if not frueher:
+        assert "Chefin" not in " ".join(z[0] + z[1] for z in s.db.execute("SELECT vorher, nachher FROM firma_aenderungen"))
+
+
+def test_loesen_zuruecknehmen_geht_solange_es_die_geloeste_gibt(getrennt):
+    """Vergessen ist nur Tim: Zoe kommt zurück, und bis dahin hält ihr Lösen die frühere Zuordnung auf."""
+    s, a, zoe, tim, zugeordnet, x, _ = getrennt
+    s.person_vergessen(tim)
+    with fehler("firma_reihenfolge"):
+        s.firma_zuruecknehmen(zugeordnet)
+    s.firma_zuruecknehmen(x)
+    assert rollen(s, a)[zoe] == "Chefin" and tim not in rollen(s, a)
+
+
+def test_vergessen_nimmt_auch_die_rolle_aus_dem_protokoll(nachfolger):
+    s, a, b, zoe, _, weg = nachfolger
+    s.firma_rolle_setzen(a, zoe, "Beirätin Zoe")
+    s.firmen_zusammenlegen(b, a)
+    s.firma_person_loesen(b, zoe)
+    weg(False)
+    protokoll = " ".join(z[0] + z[1] for z in s.db.execute("SELECT vorher, nachher FROM firma_aenderungen"))
+    assert "Chefin" not in protokoll and "Zoe" not in protokoll
+
+
 def test_neu_vergebene_nummer_einer_einordnung_bleibt_unberuehrt(paar):
     s, _, a, b, p = paar
     s.firma_lauf_setzen(b, [{"text": "Angebot offen.", "belege": [beleg(s, p["Kai"])]}])

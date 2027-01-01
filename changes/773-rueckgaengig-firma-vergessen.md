@@ -1,0 +1,1 @@
+„Rückgängig“ an einer Firma trägt nach „Person vergessen“ niemand anderen mehr ein (#773): Es sagt, dass es nicht mehr geht. Das gilt für „Entfernen“ und die Rolle, auch wenn die Person schon früher vergessen wurde.
