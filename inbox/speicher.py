@@ -6654,10 +6654,10 @@ class Speicher:
 
     def _firma_protokoll_ohne(self, personen: set[int]) -> None:
         """Nimmt die Nummern gleich gelöschter Personen aus dem Protokoll (#773), denn sie werden neu vergeben: einzeln steht dann nichts
-        (null), aus den Listen [Person, Rolle] fällt die Zeile weg."""
+        (null) und keine Rolle (freier Text über sie), aus den Listen [Person, Rolle] fällt die Zeile weg."""
         for a in self.db.execute("SELECT id, vorher, nachher FROM firma_aenderungen").fetchall():
             alt = [json.loads(a["vorher"]), json.loads(a["nachher"])]
-            neu = [stand and {k: None if k == "person" and w in personen else [z for z in w if z[0] not in personen] if k in ("personen", "zeilen") else w
+            neu = [stand and {k: None if k == "person" and w in personen else "" if k == "rolle" and stand.get("person") in personen else [z for z in w if z[0] not in personen] if k in ("personen", "zeilen") else w
                               for k, w in stand.items()} for stand in alt]
             if neu != alt:
                 self.db.execute("UPDATE firma_aenderungen SET vorher = ?, nachher = ? WHERE id = ?",
@@ -6862,7 +6862,8 @@ class Speicher:
             if db.execute("SELECT 1 FROM firma_aenderungen WHERE firma_id = ? AND id > ? AND zurueck_am = ''"
                           " AND NOT (? IN ('umbenannt', 'bezug', 'rolle', 'zugeordnet', 'geloest', 'zusammengelegt') AND wer = 'dienst')"
                           " AND NOT (art IN ('rolle', 'zugeordnet', 'geloest') AND NOT EXISTS (SELECT 1 FROM personen p WHERE p.erstellt <= am"
-                          " AND p.id IN (json_extract(vorher, '$.person'), json_extract(nachher, '$.person'))))", (a["firma_id"], a["id"], a["art"])).fetchone() or self._firma_aufgegangen(a["firma_id"]):
+                          " AND p.id IN (json_extract(vorher, '$.person'), json_extract(nachher, '$.person'))"
+                          " OR p.erstellt <= am AND p.id IN (SELECT json_extract(z.value, '$[0]') FROM json_each(vorher, '$.zeilen') z)))", (a["firma_id"], a["id"], a["art"])).fetchone() or self._firma_aufgegangen(a["firma_id"]):
                 raise Fehler("firma_reihenfolge")
             fid, vorher, nachher = a["firma_id"], json.loads(a["vorher"]), json.loads(a["nachher"])
             if a["art"] == "angelegt":
@@ -6876,14 +6877,16 @@ class Speicher:
                     db.execute("UPDATE firmen SET bezug = ? WHERE id = ?", (vorher["bezug"], fid))
                 elif a["art"] == "adressen":
                     self._firma_adressen_schreiben(fid, vorher["adressen"])
-                elif a["art"] in ("rolle", "geloest") and not self._firma_person_noch(vorher["person"], a["am"]):
+                elif a["art"] == "rolle" and not self._firma_person_noch(vorher["person"], a["am"]):
                     raise Fehler("firma_zurueck_unmoeglich")  # die Person ist inzwischen vergessen, ihre Nummer trägt vielleicht jemand anderes
                 elif a["art"] == "zugeordnet" and self._firma_person_noch(nachher["person"], a["am"]):
                     db.execute("DELETE FROM firma_personen WHERE firma_id = ? AND person_id = ?", (fid, nachher["person"]))
                 elif a["art"] == "geloest":
-                    db.executemany("INSERT INTO firma_personen (firma_id, person_id, rolle) VALUES (?, ?, ?)",
-                                   [(fid, person, rolle) for person, rolle in vorher.get("zeilen") or [[vorher["person"], vorher["rolle"]]]
-                                    if self._firma_person_noch(person, a["am"])])
+                    zeilen = [(fid, person, rolle) for person, rolle in vorher.get("zeilen", [[vorher["person"], vorher["rolle"]]])
+                              if self._firma_person_noch(person, a["am"])]
+                    if not zeilen:
+                        raise Fehler("firma_zurueck_unmoeglich")  # von denen, die gelöst wurden, gibt es niemanden mehr
+                    db.executemany("INSERT INTO firma_personen (firma_id, person_id, rolle) VALUES (?, ?, ?)", zeilen)
                 elif a["art"] == "rolle":
                     db.execute("UPDATE firma_personen SET rolle = ? WHERE firma_id = ? AND person_id = ?", (vorher["rolle"], fid, vorher["person"]))
                 elif a["art"] == "zusammengelegt":

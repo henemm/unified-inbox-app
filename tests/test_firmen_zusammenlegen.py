@@ -343,6 +343,46 @@ def test_loesen_zuruecknehmen_bringt_nur_die_noch_bekannte_zurueck(nachfolger):
     assert zoe not in rollen(s, a) and rollen(s, a)[ute] == "Leitung"
 
 
+@pytest.fixture
+def getrennt(nachfolger):
+    """Zoe war in „tim“ aufgegangen, als er aus der Firma a entfernt wurde; danach wurden beide wieder getrennt. Er war dort selbst nie."""
+    s, a, b, zoe, zugeordnet, weg = nachfolger
+    tim = min(set(rollen(s, b)) - set(rollen(s, a)))
+    s.personen_zusammenfuehren(tim, zoe)
+    x = s.firma_person_loesen(a, tim)["aenderung"]
+    s.zusammenfuehrung_zuruecknehmen(s.db.execute("SELECT MAX(id) FROM zusammenfuehrungen").fetchone()[0])
+    return s, a, zoe, tim, zugeordnet, x, weg
+
+
+@pytest.mark.parametrize("frueher", [False, True], ids=["neu", "altbestand"])
+def test_loesen_zuruecknehmen_gibt_die_rolle_nicht_dem_der_nie_dabei_war(getrennt, frueher):
+    s, a, zoe, tim, _, x, weg = getrennt
+    weg(frueher)
+    with fehler("firma_zurueck_unmoeglich"):
+        s.firma_zuruecknehmen(x)
+    assert not {zoe, tim} & set(rollen(s, a))
+
+
+def test_loesen_zuruecknehmen_geht_solange_es_die_geloeste_gibt(getrennt):
+    """Vergessen ist nur Tim: Zoe kommt zurück, und bis dahin hält ihr Lösen die frühere Zuordnung auf."""
+    s, a, zoe, tim, zugeordnet, x, _ = getrennt
+    s.person_vergessen(tim)
+    with fehler("firma_reihenfolge"):
+        s.firma_zuruecknehmen(zugeordnet)
+    s.firma_zuruecknehmen(x)
+    assert rollen(s, a)[zoe] == "Chefin" and tim not in rollen(s, a)
+
+
+def test_vergessen_nimmt_auch_die_rolle_aus_dem_protokoll(nachfolger):
+    s, a, b, zoe, _, weg = nachfolger
+    s.firma_rolle_setzen(a, zoe, "Beirätin Zoe")
+    s.firmen_zusammenlegen(b, a)
+    s.firma_person_loesen(b, zoe)
+    weg(False)
+    protokoll = " ".join(z[0] + z[1] for z in s.db.execute("SELECT vorher, nachher FROM firma_aenderungen"))
+    assert "Chefin" not in protokoll and "Zoe" not in protokoll
+
+
 def test_neu_vergebene_nummer_einer_einordnung_bleibt_unberuehrt(paar):
     s, _, a, b, p = paar
     s.firma_lauf_setzen(b, [{"text": "Angebot offen.", "belege": [beleg(s, p["Kai"])]}])
