@@ -104,6 +104,46 @@ def test_text_der_bleibenden_wandert_mit_der_ablehnung_nicht_mit(monat):
         speicher.akte_zurueck_aufheben("person", b)
 
 
+def test_bleibende_behaelt_nach_abgelehnter_eigener_akte_keinen_fremden_text(monat):
+    """Beide haben eine Akte; „Stimmt nicht“ an der der Bleibenden fällt auf den Text der Aufgegangenen zurück. Beim Trennen geht der."""
+    speicher, _ = monat
+    n = _sichtbar(speicher)
+    a, b = _zwei(speicher)
+    speicher.akte_schreiben("person", a, "Über A.", n[:1])
+    _uebernommen(speicher, b, "akte", "Über B.", n[:1])
+    nummer = speicher.personen_zusammenfuehren(b, a)["zusammenfuehrung"]
+    speicher.akte_zurueck("person", b)
+    assert speicher.akte("person", b)["text"] == "Über A."  # solange beide eine Person sind
+    speicher.zusammenfuehrung_zuruecknehmen(nummer)
+    assert speicher.akte("person", a)["text"] == "Über A."
+    assert not _hat_akte(speicher, b) and _stand(speicher, b)[0] == "nicht_umgesetzt"
+    speicher.akte_schreiben("person", b, "Neu über B.", n[:1])
+    assert speicher.akte("person", b)["text"] == "Neu über B."
+
+
+@pytest.mark.parametrize("zurueckgenommen", [False, True])
+def test_kette_laesst_niemandem_fremden_text(monat, zurueckgenommen):
+    """C geht in A auf, A in B (ohne Akte); „Stimmt nicht“ an B, dann beides getrennt: Cs Text gilt nur bei C."""
+    speicher, _ = monat
+    n = _sichtbar(speicher)
+    a, b = _zwei(speicher)
+    c = next(p["id"] for p in speicher.personen(fuer_claude=True) if p["id"] not in (a, b))
+    speicher.akte_schreiben("person", c, "Über C.", n[:1])
+    speicher.akte_schreiben("person", a, "Über A.", n[:1])
+    erste = speicher.personen_zusammenfuehren(a, c)["zusammenfuehrung"]
+    zweite = speicher.personen_zusammenfuehren(b, a)["zusammenfuehrung"]
+    speicher.akte_zurueck("person", b)
+    if zurueckgenommen:
+        speicher.akte_zurueck_aufheben("person", b)
+    speicher.zusammenfuehrung_zuruecknehmen(zweite)
+    speicher.zusammenfuehrung_zuruecknehmen(erste)
+    assert speicher.akte("person", c)["text"] == "Über C." and not _hat_akte(speicher, b)
+    if zurueckgenommen:
+        assert speicher.akte("person", a)["text"] == "Über A."
+    else:
+        assert not _hat_akte(speicher, a)
+
+
 def test_hinweis_rueckgaengig_nach_zurueckgenommener_ablehnung(monat):
     speicher, _ = monat
     n, p = _sichtbar(speicher), _person(speicher)

@@ -6497,6 +6497,19 @@ class Speicher:
               else "zweifel" if ("offen", "zweifel") in staende else "ohne_urteil" if ("offen", "") in staende else "anders"] += 1
         return z
 
+    def _akte_ohne_fremden_text(self, akte_id: int, fremde: list) -> None:
+        """Beim Trennen, wenn beide eine Akte hatten: Fiel „Stimmt nicht“ an der Akte der Bleibenden auf einen Text der anderen Person zurück
+        (`fremde`: deren Fassungen), gilt dieser bei ihr nicht weiter; die Ablehnung bleibt an der abgelehnten Fassung (#766)."""
+        folge = self._akte_hin_und_her(akte_id)
+        if not folge or folge[-1]["stand"] != "gilt":
+            return
+        letzte, db = folge[-1], self.db
+        eigene = {t for i, t in db.execute("SELECT id, text FROM akten WHERE person_id = ?", (letzte["person_id"],)) if i not in {f["id"] for f in folge}}
+        if letzte["text"] not in eigene and any(
+                db.execute("SELECT text FROM akten WHERE id = ?", (z[0],)).fetchone()[0] == letzte["text"] for z in fremde):
+            db.execute("UPDATE akten SET stand = 'ersetzt' WHERE id = ?", (letzte["id"],))
+            db.execute("UPDATE akte_vorschlaege SET akte_id = ? WHERE akte_id = ? AND stand = 'verworfen'", (akte_id, letzte["id"]))
+
     def zusammenfuehrung_zuruecknehmen(self, zusammenfuehrung_id: int, wer: str = "ich") -> dict:
         """Nimmt eine Zusammenführung vollständig zurück (nur der Betreiber, siehe `_zuruecknehmen`)."""
         self._nur_ich(wer)
@@ -6547,6 +6560,7 @@ class Speicher:
                 akte_id, alt, neu = akten["ziel_gilt"]
                 db.execute("UPDATE akten SET fassung = ? WHERE id = ? AND stand = 'gilt' AND fassung = ?", (alt, akte_id, neu))
                 db.execute("DELETE FROM akten_neuschreiben WHERE akte_id = ?", (akte_id,))
+                self._akte_ohne_fremden_text(akte_id, akten["verschoben"])
             if "ziel_ersetzt" in akten:  # gilt wieder, außer bei der Bleibenden ist seither eine neue Fassung entstanden (#397)
                 db.execute("UPDATE akten SET stand = 'gilt' WHERE id = ? AND stand = 'ersetzt' AND NOT EXISTS"
                            " (SELECT 1 FROM akten WHERE person_id = ? AND stand = 'gilt')", (akten["ziel_ersetzt"], ziel["id"]))
