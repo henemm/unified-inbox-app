@@ -3,6 +3,7 @@
 Zugänge für den Konnektor, bis die Web-App sie zeigt: python -m inbox zugang anlegen "<Bezeichnung>" | liste | widerrufen <Nummer>.
 `python -m inbox morgen [auswerten]` ist die Morgen-Sitzung (inbox/morgen.py), `python -m inbox eingang [sammeln|auswerten]` der Eingangslauf (inbox/eingang.py).
 `python -m inbox bestand pruefen|entfernen|zurueckholen` nimmt automatischen Bestand heraus (#718, docs/betrieb.md).
+`python -m inbox zusatzadressen pruefen|zuruecknehmen` zählt und löst die Übernahme eigener Zusatzadressen (#368, docs/betrieb.md).
 `python -m inbox mitteilung probe` sendet eine Probe an alle angemeldeten Geräte (#26).
 `python -m inbox geraeteprotokoll [Tage]` zeigt den Fahrtenschreiber der Web-App (#444, nur Technik, 7 Tage).
 `python -m inbox code` stellt auf dem Server einen Code zum Koppeln eines Geräts aus (der erste geht nur so)."""
@@ -15,7 +16,7 @@ from datetime import datetime, timezone
 
 from aiohttp import web
 
-from . import bestand, eingang, geraeteprotokoll, morgen, texte
+from . import bestand, eingang, geraeteprotokoll, morgen, texte, zusatzadressen
 from .anmeldung import CODE_GILT, Anmeldung
 from .dienst import app_bauen
 from .einstellungen import laden
@@ -64,6 +65,13 @@ def _herkunft_befehl(speicher: Speicher, angaben: list[str]) -> str:
     x = speicher.buchungslinks_bewerten()
     return texte.text(texte.VORGABE, "betrieb.herkunft_buchungslink", termine=x["termine"], neu=x["neu"],
                       vorher=x["unbekannt_vorher"], nachher=x["unbekannt_nachher"])
+
+
+def _zusatzadressen_befehl(speicher: Speicher, angaben: list[str]) -> str:
+    """`zusatzadressen pruefen | zuruecknehmen` (#368, docs/betrieb.md); Ausgabe nur Zahlen. Übernommen wird beim Start des Dienstes."""
+    if angaben not in (["pruefen"], ["zuruecknehmen"]):
+        raise Fehler("eingabe")
+    return texte.text(texte.VORGABE, "betrieb.zusatzadressen_" + angaben[0], **getattr(zusatzadressen, angaben[0])(speicher))
 
 
 def herkunft(angaben: list[str]) -> None:
@@ -164,6 +172,8 @@ def main() -> None:
         return zugang(sys.argv[2:])
     if sys.argv[1:2] == ["herkunft"]:
         return herkunft(sys.argv[2:])
+    if sys.argv[1:2] == ["zusatzadressen"]:
+        return zugang(sys.argv[2:], _zusatzadressen_befehl)
     if sys.argv[1:2] == ["bestand"]:
         return zugang(sys.argv[2:], bestand.kommando)
     if sys.argv[1:2] == ["morgen"]:

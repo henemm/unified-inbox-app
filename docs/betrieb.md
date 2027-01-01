@@ -225,6 +225,10 @@ Der Eingang lehnt Automatisches seit #704 ab; `python -m inbox bestand …` nimm
 
 **Zurückholen** innerhalb der 30 Tage, der Dienst steht dabei wie in Schritt 2: die Sicherung für den Benutzer lesbar in den Datenordner kopieren (`install -o <BENUTZER> -m 600`), `BESTAND zurueckholen <Kopie>`, die Kopie löschen. Das holt alles Entfernte in die laufende Datenbank, ohne Neueres anzufassen; mit Nummern dahinter nur diese Unterhaltungen (die Nummern stehen in der Sicherung). Bei mehreren Läufen gehört zu jedem seine Sicherung; sie holt nur, was mit ihr entfernt wurde. Nicht zurück kommen Claudes Einordnungen, Entwürfe und „Wartet auf“-Vermerke, seine Bewertungen anderer, gebliebener Unterhaltungen, die sich nur auf Entferntes stützten, und Verknüpfungen mit Terminen, dem Überblick und den Belegen von Vorschlägen; ein Auszug verliert die Verknüpfung mit einer Person oder einem Vorgang, die es nicht mehr gibt. Ganz auf den alten Stand führt nur der Tausch der Datei wie unter „Wiederherstellen“ ab Schritt 2, dann fehlt alles, was seither dazukam (Nachrichten holt der Abruf neu, eigene Eingaben nicht).
 
+### Zusatzadressen eigener Adressen (#368)
+
+Der Dienst übernimmt sie beim Start, nach der Sicherung durch `aktualisieren.sh`. `python -m inbox zusatzadressen pruefen` zählt, was noch zu übernehmen wäre und was bleibt (nach dem Start 0 zu übernehmen), `python -m inbox zusatzadressen zuruecknehmen` stellt Personen, Vorschläge und Entscheidungen wieder her; danach fasst sie kein Start mehr an. Was zwischen Start und Zurücknehmen einging, behält nur die Gegenseite als beteiligt. Aufruf wie `BESTAND` oben, Ausgabe nur Zahlen.
+
 ## Aktualisieren
 
 - Der Dienst: als root `bash <ORDNER>/software/betrieb/aktualisieren.sh --ordner <ORDNER> --benutzer <BENUTZER>`; ein bestimmter Stand mit `--stand <Commit>`. Schema-Stufen laufen von selbst.

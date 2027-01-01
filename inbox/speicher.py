@@ -1563,14 +1563,20 @@ class Speicher:
         name = regeln.text_lesen(angabe.get("name"), 200, code, kuerzen=True)
         zeile = self.db.execute("SELECT * FROM kennungen WHERE art = ? AND wert = ?", (art, wert)).fetchone()
         if zeile is None:
-            nummer = self.db.execute("INSERT INTO kennungen (art, wert, name, erstellt) VALUES (?, ?, ?, ?)",
-                                     (art, wert, name, _jetzt())).lastrowid
+            nummer = self.db.execute("INSERT INTO kennungen (art, wert, name, eigen, erstellt) VALUES (?, ?, ?, ?, ?)",
+                                     (art, wert, name, int(self._eigene_grundform(art, wert) is not None), _jetzt())).lastrowid
         elif name and not zeile["name"]:
             self.db.execute("UPDATE kennungen SET name = ? WHERE id = ?", (name, zeile["id"]))
             nummer = zeile["id"]
         else:
             return zeile
         return self.db.execute("SELECT * FROM kennungen WHERE id = ?", (nummer,)).fetchone()
+
+    def _eigene_grundform(self, art: str, wert: str) -> sqlite3.Row | None:
+        """Die eigene Adresse, deren Zusatzadresse (`name+etwas@…`) das ist; sonst nichts. Eine solche gilt selbst als eigene (#368)."""
+        if art != "mail" or (grundform := regeln.adresse_grundform(wert)) == wert:
+            return None
+        return self.db.execute("SELECT * FROM kennungen WHERE art = 'mail' AND wert = ? AND eigen = 1", (grundform,)).fetchone()
 
     def _kennung_aus(self, z, vorsatz: str = "") -> dict | None:
         """Kennung, wie sie nach außen geht; die Person nur, wenn die Zuordnung wirksam ist, mit Rufnamen (#534)."""
@@ -6097,8 +6103,7 @@ class Speicher:
         Betreiber (#368) und wird nie zusammengeführt."""
         if self.db.execute("SELECT 1 FROM kennungen WHERE person_id = ? AND eigen = 1", (person_id,)).fetchone():
             return True
-        return any(regeln.adresse_grundform(w) != w and self.db.execute("SELECT 1 FROM kennungen WHERE eigen = 1 AND art = 'mail' AND wert = ?",
-                                                                          (regeln.adresse_grundform(w),)).fetchone()
+        return any(self._eigene_grundform("mail", w) is not None
                    for (w,) in self.db.execute("SELECT wert FROM kennungen WHERE person_id = ? AND art = 'mail'", (person_id,)))
 
     def _erste_nachrichten(self, *personen: int) -> list[int]:
@@ -6297,7 +6302,8 @@ class Speicher:
                 db.execute("UPDATE akten SET stand = 'gilt' WHERE id = ? AND stand = 'ersetzt' AND NOT EXISTS"
                            " (SELECT 1 FROM akten WHERE person_id = ? AND stand = 'gilt')", (akten["ziel_ersetzt"], ziel["id"]))
             for kopie, stand in abbild.get("vorschlaege", []):  # Kopien am Ziel, über die seither nicht entschieden wurde
-                db.execute("DELETE FROM vorschlaege WHERE id = ? AND stand = ?", (kopie, stand))
+                # Nur am Ziel: Die Nummer einer Kopie, die mit ihrer Person ging, kann ein fremder Vorschlag tragen (#368).
+                db.execute("DELETE FROM vorschlaege WHERE id = ? AND stand = ? AND ? IN (person_a, person_b)", (kopie, stand, ziel["id"]))
             # Das Abbild wird nicht mehr gebraucht; es enthielte sonst weiter Notizen und Merkmale.
             db.execute("UPDATE zusammenfuehrungen SET zurueckgenommen_am = ?, abbild = '{}' WHERE id = ?", (jetzt, m["id"]))
             self._getrennt(ziel["id"], m["quelle_id"], wer)
@@ -8091,6 +8097,7 @@ class Speicher:
 
     def _kennung_nachschlagen(self, angabe, rolle: bool = False):
         """Liest eine Kennung wie `_kennung`, ohne sie anzulegen: (art, wert, Zeile oder None); None, wenn die Angabe ungültig ist.
+        Für eine noch unbekannte Zusatzadresse einer eigenen Adresse steht deren Zeile (#368).
         `rolle`: ein Empfänger, der zusätzlich seine Rolle nennen darf."""
         try:
             angabe = _nur(angabe, {"art", "wert", "name", "rolle"} if rolle else {"art", "wert", "name"})
@@ -8100,7 +8107,8 @@ class Speicher:
             regeln.text_lesen(angabe.get("name"), 200, "eingabe", kuerzen=True)
         except Fehler:
             return None
-        return art, wert, self.db.execute("SELECT * FROM kennungen WHERE art = ? AND wert = ?", (art, wert)).fetchone()
+        zeile = self.db.execute("SELECT * FROM kennungen WHERE art = ? AND wert = ?", (art, wert)).fetchone()
+        return art, wert, zeile or self._eigene_grundform(art, wert)
 
     def _fremde_antwortadresse(self, roh) -> bool:
         """Soll die Antwort an jemand anderen gehen (Kontaktformular von der eigenen Adresse, #736)?"""
