@@ -107,3 +107,42 @@ def test_zwei_fassungen_des_betreibers_bleiben_beide_lesbar(monat):
     assert "Meine Fassung: Aufgehende." in [f["text"] for f in speicher.person_akte_seite(b)["akte"]["fassungen"]]
     speicher.zusammenfuehrung_zuruecknehmen(nummer)
     assert (speicher.akte("person", a), speicher.akte("person", b)) == vorher
+
+
+def test_trennen_nimmt_keinen_vorschlag_von_nach_dem_zusammenfuehren_mit(monat):
+    """Was Claude an die gemeinsame Person vorschlägt, kann aus Nachrichten der bleibenden stammen: Es wandert nicht zur getrennten."""
+    speicher, _ = monat
+    n = _sichtbar(speicher)
+    a, b = _zwei(speicher)
+    speicher.akte_schreiben("person", a, "Aufgehende von Claude.", n[:1])
+    speicher.akte_aendern("person", a, "Meine Fassung zur Aufgehenden.")
+    speicher.akte_schreiben("person", b, "Bleibende von Claude.", n[2:3])
+    nummer = speicher.personen_zusammenfuehren(b, a)["zusammenfuehrung"]
+    speicher.akte_schreiben("person", b, "Meine Fassung zur Aufgehenden.\nNur über die Bleibende.", n[2:3])
+    assert speicher.person_akte_seite(b)["akte"]["vorschlag"]
+    speicher.zusammenfuehrung_zuruecknehmen(nummer)
+    assert speicher.person_akte_seite(a)["akte"]["vorschlag"] is None
+
+
+def test_trennen_behaelt_den_vorschlag_von_vor_dem_zusammenfuehren(monat):
+    speicher, _ = monat
+    n = _sichtbar(speicher)
+    a, b = _zwei(speicher)
+    speicher.akte_schreiben("person", a, "Von Claude.", n[:1])
+    speicher.akte_aendern("person", a, "Meine Fassung.")
+    speicher.akte_schreiben("person", a, "Meine Fassung.\nVorschlag von vorher.", n[:1])
+    vorher = speicher.person_akte_seite(a)["akte"]["vorschlag"]
+    nummer = speicher.personen_zusammenfuehren(b, a)["zusammenfuehrung"]
+    speicher.zusammenfuehrung_zuruecknehmen(nummer)
+    assert speicher.person_akte_seite(a)["akte"]["vorschlag"] == vorher
+
+
+def test_derselbe_text_noch_in_kraft_heisst_nicht_abgelehnt(monat):
+    speicher, _ = monat
+    n, p = _sichtbar(speicher), _person(speicher)
+    speicher.akte_schreiben("person", p, "Vorher.", n[:1])
+    _uebernommen(speicher, p, "akte", "Vorher.\nNeu.", n[:1])
+    speicher.akte_schreiben("person", p, "Vorher.\nNeu.", n[:1])
+    speicher.akte_zurueck("person", p, speicher.akte("person", p)["fassung"])
+    assert speicher.akte("person", p)["text"] == "Vorher.\nNeu."
+    assert _stand(speicher, p)[0] == "uebernommen"

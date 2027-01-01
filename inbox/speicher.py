@@ -3122,7 +3122,8 @@ class Speicher:
                 or trifft("SELECT 1 FROM akte_vorschlaege WHERE stand = 'verworfen' AND id", u.get("akte_vorschlaege", []))
                 or trifft("SELECT 1 FROM akten neu JOIN akten spaeter ON spaeter.person_id = neu.person_id AND spaeter.id > neu.id"
                           " JOIN akte_vorschlaege v ON v.akte_id = spaeter.id AND v.stand = 'verworfen' AND v.text = neu.text"
-                          " WHERE neu.wer = 'claude' AND neu.id", u.get("akten", {})))
+                          " WHERE neu.wer = 'claude' AND NOT EXISTS (SELECT 1 FROM akten g WHERE g.person_id = neu.person_id"
+                          " AND g.stand = 'gilt' AND g.text = neu.text) AND neu.id", u.get("akten", {})))
 
     @staticmethod
     def _vorschlag_zeigen_hinweis(vorschlag: str) -> list[dict]:
@@ -6028,7 +6029,8 @@ class Speicher:
             return {}
         ziel_gilt = db.execute("SELECT id, fassung, wer FROM akten WHERE person_id = ? AND stand = 'gilt'", (ziel_id,)).fetchone()
         basis = db.execute("SELECT COALESCE(MAX(fassung), 0) FROM akten WHERE person_id = ?", (ziel_id,)).fetchone()[0]
-        abbild: dict = {"verschoben": [[z["id"], z["stand"], z["fassung"]] for z in zeilen]}
+        abbild: dict = {"verschoben": [[z["id"], z["stand"], z["fassung"]] for z in zeilen],
+                        "vorschlag_seit": db.execute("SELECT COALESCE(MAX(id), 0) FROM akte_vorschlaege").fetchone()[0]}
         if (ziel_gilt and ziel_gilt["wer"] == "claude"
                 and db.execute("SELECT 1 FROM akten WHERE person_id = ? AND stand = 'gilt' AND wer = 'ich'", (quelle_id,)).fetchone()):
             db.execute("UPDATE akten SET stand = 'ersetzt' WHERE id = ?", (ziel_gilt["id"],))
@@ -6192,6 +6194,9 @@ class Speicher:
             akten = abbild.get("akten", {})  # Akten zurück: die der aufgehenden Person samt Fassungen, die des Ziels in seine alte Nummer
             for akte_id, stand, fassung in akten.get("verschoben", []):
                 db.execute("UPDATE akten SET person_id = ?, fassung = ?, stand = ? WHERE id = ?", (m["quelle_id"], fassung, stand, akte_id))
+            if "vorschlag_seit" in akten:  # seither Vorgeschlagenes kann aus Nachrichten der Bleibenden stammen und wandert nicht mit (#397)
+                db.executemany("DELETE FROM akte_vorschlaege WHERE akte_id = ? AND stand = 'offen' AND id > ?",
+                               [(z[0], akten["vorschlag_seit"]) for z in akten["verschoben"]])
             if "ziel_gilt" in akten:
                 akte_id, alt, neu = akten["ziel_gilt"]
                 db.execute("UPDATE akten SET fassung = ? WHERE id = ? AND stand = 'gilt' AND fassung = ?", (alt, akte_id, neu))
