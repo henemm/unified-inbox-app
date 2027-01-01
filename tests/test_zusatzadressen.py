@@ -149,13 +149,65 @@ def test_zuruecknehmen_stellt_alles_wieder_her_und_haelt(bestand):
 def test_zuruecknehmen_wenn_die_nummer_inzwischen_vergeben_ist(bestand):
     s = bestand
     zusatzadressen.uebernehmen(s)
+    # Ginge auch, was danach kam, wären die Nummern wieder frei.
+    s.db.execute("DELETE FROM personen WHERE id > 1")
     neue = [s.person_anlegen({"name": n})["id"] for n in ("Mara Lenz", "Tom Lenz", "Uli Lenz", "Eva Lenz")]
+    assert set(neue) & {z["person_id"] for (a,) in s.db.execute("SELECT angaben FROM verlauf WHERE art = ?", (zusatzadressen.UEBERNOMMEN,))
+                        for z in json.loads(a)["staende"]}
     zusatzadressen.zuruecknehmen(s)
     namen = {p["id"]: p["name"] for p in s.personen()}
     assert [namen[n] for n in neue] == ["Mara Lenz", "Tom Lenz", "Uli Lenz", "Eva Lenz"]
     for wert in (SHOP, BANK):
         assert namen[kennung(s, wert)["person_id"]] == wert and kennung(s, wert)["eigen"] == 0
     assert {frozenset(p["id"] for p in v["personen"]) for v in s.vorschlaege()} >= {frozenset(kennung(s, w)["person_id"] for w in (SHOP, BANK))}
+
+
+def test_zuruecknehmen_trennt_zwei_abbilder_mit_derselben_nummer(bestand):
+    s = bestand
+    s.db.execute("UPDATE personen SET erstellt = '2026-12-01T00:00:00Z'")
+    nummer = kennung(s, SHOP)["person_id"]
+    zusatzadressen.uebernehmen(s)
+    k = s.db.execute("SELECT id FROM konten").fetchone()[0]
+    s.db.execute("DELETE FROM personen WHERE id >= ?", (nummer,))
+    mail(s, k, IDA, ["kim+news@zweit.example"])
+    assert kennung(s, "kim+news@zweit.example")["person_id"] == nummer
+    mail(s, k, "mara@lenz.example", [ICH], name="Mara Lenz")
+    eigene(s, "kim@zweit.example")
+    assert zusatzadressen.uebernehmen(s)["personen"] == 1
+    assert zusatzadressen.zuruecknehmen(s)["personen"] == 3
+    namen = {p["id"]: p["name"] for p in s.personen()}
+    for wert in (SHOP, BANK, "kim+news@zweit.example"):
+        assert namen[kennung(s, wert)["person_id"]] == wert
+
+
+def test_zuruecknehmen_haengt_keinen_vorschlag_an_eine_fremde_person(bestand):
+    s = bestand
+    s.db.execute("UPDATE personen SET erstellt = '2026-12-01T00:00:00Z'")
+    a, ida = kennung(s, SHOP)["person_id"], kennung(s, IDA)["person_id"]
+    s.db.execute("INSERT INTO vorschlaege (person_a, person_b, grund, wer, am) VALUES (?, ?, 'name', 'dienst', 'x')", (min(a, ida), max(a, ida)))
+    zusatzadressen.uebernehmen(s)
+    s.db.execute("UPDATE personen SET erstellt = '2026-12-31T00:00:00Z', name = 'Andere Person' WHERE id = ?", (ida,))  # Nummer neu vergeben
+    zusatzadressen.zuruecknehmen(s)
+    assert not s.db.execute("SELECT 1 FROM vorschlaege WHERE ? IN (person_a, person_b) AND grund = 'name'", (ida,)).fetchone()
+
+
+def test_hoechste_nummer_bleibt_bis_es_eine_neuere_person_gibt(s):
+    k = konto(s)
+    mail(s, k, IDA, [SHOP], name="Ida Sommer")
+    eigene(s)
+    assert kennung(s, SHOP)["person_id"] == s.db.execute("SELECT MAX(id) FROM personen").fetchone()[0]
+    assert zusatzadressen.uebernehmen(s)["geblieben"] == 1
+    mail(s, k, "mara@lenz.example", [ICH], name="Mara Lenz")
+    assert zusatzadressen.uebernehmen(s)["personen"] == 1
+
+
+def test_was_claude_nicht_sieht_bleibt_verborgen(bestand):
+    s = bestand
+    # Im Zweifel verborgen ist auch, wen ein offener Vorschlag mit jemandem verbindet, den Claude nicht sieht.
+    s.db.execute("UPDATE personen SET nicht_fuer_claude = 1 WHERE id = ?", (kennung(s, BANK)["person_id"],))
+    vorher = [z[0] for z in s.db.execute("SELECT id FROM verborgene_personen ORDER BY 1")]
+    assert len(vorher) == 2 and zusatzadressen.uebernehmen(s)["geblieben"] == 2
+    assert [z[0] for z in s.db.execute("SELECT id FROM verborgene_personen ORDER BY 1")] == vorher
 
 
 def _notiz(s, p):

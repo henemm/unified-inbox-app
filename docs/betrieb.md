@@ -227,7 +227,7 @@ Der Eingang lehnt Automatisches seit #704 ab; `python -m inbox bestand …` nimm
 
 ### Zusatzadressen eigener Adressen (#368)
 
-Der Dienst übernimmt sie beim Start, nach der Sicherung durch `aktualisieren.sh`. `python -m inbox zusatzadressen pruefen` zählt, was noch zu übernehmen wäre und was bleibt (nach dem Start 0 zu übernehmen), `python -m inbox zusatzadressen zuruecknehmen` stellt Personen, Vorschläge und Entscheidungen wieder her; danach fasst sie kein Start mehr an. Aufruf wie `BESTAND` oben, Ausgabe nur Zahlen.
+Der Dienst übernimmt sie beim Start, nach der Sicherung durch `aktualisieren.sh`. `python -m inbox zusatzadressen pruefen` zählt, was noch zu übernehmen wäre und was bleibt (nach dem Start 0 zu übernehmen), `python -m inbox zusatzadressen zuruecknehmen` stellt Personen, Vorschläge und Entscheidungen wieder her; danach fasst sie kein Start mehr an. Was zwischen Start und Zurücknehmen einging, behält nur die Gegenseite als beteiligt. Aufruf wie `BESTAND` oben, Ausgabe nur Zahlen.
 
 ## Aktualisieren
 

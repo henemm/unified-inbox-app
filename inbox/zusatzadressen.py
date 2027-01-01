@@ -47,6 +47,11 @@ def _bleibt(speicher: Speicher, person: int | None, kennungen: list[int]) -> boo
         return True
     if person is None:
         return False
+    # Die höchste Nummer bekäme die nächste neue Person, und was sich andere Stellen dazu merken, träfe die falsche (wie in
+    # `bestand.pruefen`): Sie bleibt, bis es eine neuere Person gibt. Wen Claude nicht sieht, der bleibt, damit nichts sichtbar wird.
+    if (db.execute("SELECT MAX(id) FROM personen").fetchone()[0] == person
+            or db.execute("SELECT 1 FROM verborgene_personen WHERE id = ?", (person,)).fetchone()):
+        return True
     zeile = speicher._selbst_entstanden(person)
     if (zeile is None or zeile["sofort_melden"] is not None
             or db.execute("SELECT 1 FROM kennungen WHERE person_id = ? AND id NOT IN (SELECT value FROM json_each(?))", (person, liste)).fetchone()
@@ -68,6 +73,9 @@ def _abbild(db: sqlite3.Connection, person: int) -> dict:
             "vorschlaege": zeilen("SELECT * FROM vorschlaege WHERE :p IN (person_a, person_b) ORDER BY id"),
             "vorschlag_belege": zeilen("SELECT b.* FROM vorschlag_belege b JOIN vorschlaege v ON v.id = b.vorschlag_id"
                                        " WHERE :p IN (v.person_a, v.person_b)"),
+            # Woran `zuruecknehmen` erkennt, dass eine Nummer noch dieselbe Person meint.
+            "paare": zeilen("SELECT id, erstellt FROM personen WHERE id IN (SELECT person_a FROM vorschlaege WHERE :p IN (person_a, person_b)"
+                            " UNION SELECT person_b FROM vorschlaege WHERE :p IN (person_a, person_b))"),
             "stilprofile": zeilen("SELECT * FROM stilprofile WHERE person_id = :p ORDER BY id"),
             "verlauf": zeilen("SELECT * FROM verlauf WHERE gegenstand = 'person' AND gegenstand_id = :p ORDER BY id")}
 
@@ -121,9 +129,13 @@ def zuruecknehmen(speicher: Speicher) -> dict:
             "SELECT gegenstand_id, angaben FROM verlauf v WHERE gegenstand = 'kennung' AND art = ?1 AND NOT EXISTS (SELECT 1 FROM verlauf r"
             " WHERE r.gegenstand = 'kennung' AND r.gegenstand_id = v.gegenstand_id AND r.art = ?2 AND r.id > v.id) ORDER BY id",
             (UEBERNOMMEN, ZURUECK)).fetchall()]
-        # Erst alle Personen: Ein Vorschlag braucht beide. Eine inzwischen neu vergebene Nummer wird umgeschrieben.
-        neu = {z["id"]: _einsetzen(db, "personen", z) for _, a in vermerke for z in a["zeilen"].get("personen", ())}
+        # Erst alle Personen: Ein Vorschlag braucht beide. Eine inzwischen neu vergebene Nummer wird umgeschrieben; weil auch zwei
+        # Abbilder dieselbe tragen können, gehört zur Nummer immer, wann die Person entstanden ist.
+        wieder = {(z["id"], z["erstellt"]): _einsetzen(db, "personen", z) for _, a in vermerke for z in a["zeilen"].get("personen", ())}
         for erste, a in vermerke:
+            neu = {z["id"]: wieder[z["id"], z["erstellt"]] for z in a["zeilen"].get("personen", ())}
+            paare = {z["id"]: wieder.get((z["id"], z["erstellt"])) or next((n for (n,) in db.execute(
+                "SELECT id FROM personen WHERE id = ? AND erstellt = ?", (z["id"], z["erstellt"]))), None) for z in a["zeilen"].get("paare", ())}
             for z in a["staende"]:
                 db.execute("UPDATE kennungen SET eigen = 0, person_id = ?, stand = ? WHERE id = ?",
                            (neu.get(z["person_id"]), z["stand"], z["id"]))
@@ -132,9 +144,9 @@ def zuruecknehmen(speicher: Speicher) -> dict:
             for z in a["zeilen"].get("stilprofile", ()):
                 _einsetzen(db, "stilprofile", z, person_id=neu[z["person_id"]])
             for z in a["zeilen"].get("vorschlaege", ()):
-                paar = sorted(neu.get(z[seite], z[seite]) for seite in ("person_a", "person_b"))
-                if db.execute("SELECT COUNT(*) FROM personen WHERE id IN (?, ?)", paar).fetchone()[0] != 2:
+                if None in (paar := [paare.get(z[seite]) for seite in ("person_a", "person_b")]):
                     continue
+                paar.sort()
                 nummer = _einsetzen(db, "vorschlaege", z, person_a=paar[0], person_b=paar[1])
                 if nummer is None:
                     continue
@@ -143,5 +155,5 @@ def zuruecknehmen(speicher: Speicher) -> dict:
                                [(nummer, b["nachricht_id"]) for b in a["zeilen"]["vorschlag_belege"] if b["vorschlag_id"] == z["id"]])
             speicher._vermerken("dienst", "kennung", erste, ZURUECK, kennungen=a["kennungen"])
             ergebnis["adressen"] += len(a["kennungen"])
-        ergebnis["personen"] = len(neu)
+        ergebnis["personen"] = len(wieder)
     return ergebnis
