@@ -581,6 +581,7 @@ a.zuordnungen-zeile .pfeil { flex: none; font-size: 22px; color: var(--mu); }
   border: 1px solid var(--li);
 }
 .knopf.haupt { color: var(--auf-ac); background: var(--ac); border-color: var(--ac); }
+.li-kontakt a.knopf { display: flex; align-items: center; justify-content: center; font-weight: 600; text-align: center; text-decoration: none; border-radius: 12px; }  /* Link als Knopf (#770) */
 .kennung { display: flex; justify-content: space-between; align-items: center; gap: 8px; overflow-wrap: anywhere; }
 .kennung > span + span { flex: none; }  /* die Hülle um „Trennen“: die Adresse bricht um, nicht der Knopf */
 .kennung .knopf { flex: 0 0 auto; min-width: 44px; white-space: nowrap; color: var(--ac); }

@@ -11,6 +11,7 @@ from __future__ import annotations
 import copy
 import hashlib
 import hmac
+import itertools
 import json
 import logging
 import re
@@ -2391,6 +2392,64 @@ class Speicher:
             elif db.execute("INSERT OR IGNORE INTO linkedin_abgelehnt (person_id, profil) VALUES (?, ?)", (nummer, profil)).rowcount:
                 self._vermerken(wer, "person", nummer, "vorschlag_verworfen", profil=profil)
         return self.person(nummer)
+
+    # ---- LinkedIn-Kontakte ohne Person (#770): in der Suche zu finden, ohne dass aus ihnen eine Person wird --------------
+
+    def _linkedin_kontakt_aus(self, k) -> dict:
+        """Was von einem Kontakt bekannt ist; `nachricht`: Sein Profil kommt in einer Unterhaltung vor (etwa einer Gruppe)."""
+        da = self.db.execute("SELECT 1 FROM beteiligte b JOIN kennungen kn ON kn.id = b.kennung_id WHERE kn.art = 'linkedin' AND kn.wert = ?",
+                             (k["profil"],)).fetchone()
+        return {"profil": k["profil"], "name": k["name"], "verbunden_am": k["verbunden_am"], "nachricht": bool(da),
+                **self._einladung(k["konto_id"], k["profil"])}
+
+    def _personen_ohne_kontakt(self) -> dict[str, list[tuple[int, str]]]:
+        """Je Namenswort die Personen (Nummer, Namensschlüssel) ohne eigenen LinkedIn-Kontakt, je Stand einmal: Nur an ihnen kann
+        ein Kontakt als „vermutet“ stehen (`_linkedin`)."""
+        karte = self._merkkarte()
+        if karte is not None and "lk_personen" in karte:
+            return karte["lk_personen"]
+        nach_wort: dict[str, list[tuple[int, str]]] = {}
+        for q in self.db.execute(
+                "SELECT id, namensschluessel FROM personen WHERE namensschluessel != '' AND aufgegangen_in IS NULL AND id NOT IN"
+                " (SELECT kn.person_id FROM kennungen kn JOIN linkedin_kontakte lk ON lk.profil = kn.wert WHERE kn.art = 'linkedin'"
+                " AND kn.person_id IS NOT NULL AND kn.stand IN " + _WIRKSAM + ")"):
+            for w in regeln.namenswoerter(q["namensschluessel"]):
+                nach_wort.setdefault(w, []).append((q["id"], q["namensschluessel"]))
+        if karte is not None:
+            karte["lk_personen"] = nach_wort
+        return nach_wort
+
+    def _linkedin_vermutet(self, k) -> bool:
+        """Steht der Kontakt schon als „vermutet“ an einer Person? Ein „Falsche Person“ zählt nicht."""
+        personen = self._personen_ohne_kontakt()
+        kandidaten = {q for w in regeln.namenswoerter(k["namensschluessel"]) for q in personen.get(w, ())}
+        return any(regeln.namenstreffer(schluessel, k["namensschluessel"]) and not self._linkedin_abgelehnt(nummer, k["profil"])
+                   for nummer, schluessel in kandidaten)
+
+    def _linkedin_treffer(self, woerter: list[str], fuer_claude: bool, hoechstens: int) -> list[dict]:
+        """LinkedIn-Kontakte ohne Person, in deren Name oder Profil alle Wörter stehen, nach Namen geordnet. Es fehlen das eigene
+        Profil, Vergessene und wer schon an einer Person steht, auch nur vermutet. Ob jemand an einer Person steht, gilt für
+        Claude genauso: Sonst verriete der bloße Kontakt eine Person „Nicht für Claude“."""
+        if not self._abgleich:
+            return []
+        gefunden: dict[str, sqlite3.Row] = {}
+        for k in self.db.execute(
+                "SELECT lk.* FROM linkedin_kontakte lk JOIN konten k ON k.id = lk.konto_id WHERE lk.profil NOT IN (SELECT kn.wert FROM"
+                " kennungen kn WHERE kn.art = 'linkedin' AND (kn.eigen = 1 OR kn.stand = 'vergessen' OR (kn.person_id IS NOT NULL"
+                " AND kn.stand IN " + _WIRKSAM + ")))" + (" AND k.nicht_fuer_claude = 0" if fuer_claude else "") + " ORDER BY lk.konto_id"):
+            if k["profil"] not in gefunden and _fundstellen(woerter, {"name": [k["name"]], "profil": [k["profil"]]}) is not None:
+                gefunden[k["profil"]] = k
+        geordnet = sorted(gefunden.values(), key=lambda k: (regeln.vergleichstext(k["name"]), k["profil"]))
+        frei = (k for k in geordnet if not self._linkedin_vermutet(k))
+        return [self._linkedin_kontakt_aus(k) for k in itertools.islice(frei, hoechstens)]
+
+    def linkedin_kontakt(self, profil: str) -> dict:
+        """Ein LinkedIn-Kontakt für seine Seite; `person` ist die Nummer der Person, der er schon gehört, sonst nichts. Das eigene
+        Profil und Vergessene sind `unbekannt`. Nur lesen."""
+        art, profil = regeln.kennung_lesen("linkedin", profil, self.landesvorwahl)
+        k = self._eins("SELECT * FROM linkedin_kontakte WHERE profil = ? AND profil NOT IN (SELECT wert FROM kennungen WHERE art = 'linkedin'"
+                       " AND (eigen = 1 OR stand = 'vergessen')) ORDER BY konto_id LIMIT 1", profil)
+        return {**self._linkedin_kontakt_aus(k), "person": self._profil_person(profil)}
 
     # ---- „Wer ist das?“ (#37) -----------------------------------------------------------------------------------
     # Nachgeschlagen wird nur auf Tipp des Betreibers; hinaus gehen allein Name und Firma. Die Suche selbst ist eine
@@ -10140,14 +10199,15 @@ class Speicher:
 
     def suche_alles(self, text: str, anzahl: int = 20, fuer_claude: bool = False, markiert: bool = False,
                     jetzt: str | None = None) -> dict:
-        """Ein Suchfeld für alles (#92): {nachrichten, personen, termine}. `nachrichten` ist genau `suche` (erste Seite);
-        Personen und Termine sind {treffer, mehr}, je höchstens `anzahl`. Jedes Wort muss in einem der durchsuchten Felder
+        """Ein Suchfeld für alles (#92): {nachrichten, personen, termine, linkedin}. `nachrichten` ist genau `suche` (erste Seite);
+        Personen, Termine und LinkedIn-Kontakte ohne Person (#770) sind {treffer, mehr}, je höchstens `anzahl`. Jedes Wort muss in einem der durchsuchten Felder
         stehen, ohne Groß- und Kleinschreibung und ohne Akzente. Nur lesen. `jetzt` nur für Proben."""
         nachrichten = self.suche(text, anzahl=anzahl, fuer_claude=fuer_claude, markiert=markiert)
         woerter = regeln.vergleichswoerter(text)
         jetzt = _jetzt() if jetzt is None else regeln.zeitpunkt_lesen(jetzt)
         return {"nachrichten": nachrichten, "personen": _begrenzt(self._personen_treffer(woerter, fuer_claude), anzahl),
-                "termine": _begrenzt(self._termin_treffer(woerter, fuer_claude, jetzt, _anzahl(anzahl) + 1), anzahl)}
+                "termine": _begrenzt(self._termin_treffer(woerter, fuer_claude, jetzt, _anzahl(anzahl) + 1), anzahl),
+                "linkedin": _begrenzt(self._linkedin_treffer(woerter, fuer_claude, _anzahl(anzahl) + 1), anzahl)}
 
     def _personen_treffer(self, woerter: list[str], fuer_claude: bool) -> list[dict]:
         """Personen, in deren Namen, Kennungen (Wert und Name) und Merkmalen alle Wörter stehen; Namenstreffer zuerst."""
