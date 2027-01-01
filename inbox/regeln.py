@@ -523,6 +523,16 @@ def linkedin_suchverweis(name: str, firma: str) -> str:
     return LINKEDIN_SUCHE + urllib.parse.quote_plus(woerter)
 
 
+def linkedin_profilverweis(profil: str) -> str:
+    """Verweis auf ein Profil (#770), nur angezeigt, nie abgerufen. Ein Profil kann Zeichen schon kodiert tragen („%C3%BC“):
+    erst lesen, dann einmal kodieren."""
+    try:
+        profil = urllib.parse.unquote(profil, errors="strict")
+    except UnicodeDecodeError:
+        pass
+    return "https://www.linkedin.com/in/" + urllib.parse.quote(profil, safe="")
+
+
 def _angabe(wert, urls: set) -> dict:
     """Eine Angabe mit Quelle; die Quelle muss unter den gelieferten Suchergebnissen stehen und nicht auf LinkedIn liegen."""
     if not isinstance(wert, dict) or not isinstance(wert.get("quelle"), str) or wert["quelle"] not in urls:

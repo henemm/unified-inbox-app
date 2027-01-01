@@ -66,7 +66,8 @@ def treffer(s, person_id, fuer_claude=False) -> list[dict]:
 
 
 def eintrag(profil, name, tag, stand, grund, mehrdeutig=False) -> dict:
-    return {"profil": profil, "name": name, "verbunden_am": tag, "stand": stand, "grund": grund, "mehrdeutig": mehrdeutig}
+    return {"profil": profil, "name": name, "verbunden_am": tag, "stand": stand, "grund": grund, "mehrdeutig": mehrdeutig,
+            **({"adresse": "https://www.linkedin.com/in/" + profil} if stand == "bestaetigt" else {})}
 
 
 def offene_paare(s, grund=None) -> set:

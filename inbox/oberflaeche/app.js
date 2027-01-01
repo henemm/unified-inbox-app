@@ -2883,18 +2883,34 @@ function anfrageText(x) {
   return fmt(t('web.person.wer.anfrage_' + x.anfrage.richtung + mit), { name: x.name, datum: x.anfrage.am ? tagKurz(x.anfrage.am) : '' });
 }
 
+// „Verbunden seit März 2019 · Anfrage kam von dir“, soweit bekannt; der Tag der Anfrage nur mit `tag`.
+function verbundenText(x, tag = false) {
+  return [...(x.verbunden_am ? [fmt(t('web.person.wer.verbunden'), { monat: monatJahr(x.verbunden_am) })] : []), ...(x.anfrage ? [anfrageText(tag ? x : { ...x, anfrage: { ...x.anfrage, am: '' } })] : [])];
+}
+
+// Ein kodierter Teil einer Adresse als Text; ein einzelnes „%“ bleibt, wie es ist.
+function adressteil(teil) {
+  try { return decodeURIComponent(teil); } catch { return teil; }
+}
+
+// Der Weg zum Profil (#770); die Adresse nennt der Dienst.
+function linkedinLink(adresse, klasse) {
+  return el('a', { class: klasse, href: adresse, target: '_blank', rel: ['noopener', 'noreferrer'],
+    text: t('web.linkedin.ansehen') });
+}
+
 function werTreffer(id, liste, fehler, laden) {
   const sichtbar = liste.filter((x) => x.stand !== 'abgelehnt');
   const teile = sichtbar.length > 1 && sichtbar.some((x) => x.mehrdeutig) ? [el('p', { class: 'leise', text: t('web.person.wer.mehrdeutig') })] : [];
   for (const x of sichtbar) {
     const ok = x.stand === 'bestaetigt';
-    const seit = x.verbunden_am ? [fmt(t('web.person.wer.verbunden'), { monat: monatJahr(x.verbunden_am) })] : [];
-    if (x.anfrage) seit.push(anfrageText(x));
+    const seit = verbundenText(x, true);
     const karte = el('div', { class: ['karte', 'wer-treffer'] },
       el('p', { class: 'klein' }, el('span', { class: 'marke', text: t(ok ? 'web.person.wer.verknuepft' : 'web.person.wer.marke') })),
       el('p', {}, el('b', { text: x.name }), ...(ok ? [] : [' ', el('span', { class: 'leise', text: '· ' + t('web.person.wer.vermutet') })])),
       el('p', { class: 'klein', text: (ok ? [...seit, t('web.person.wer.bestaetigt')] : seit).join(' · ') }));
-    if (!ok) {
+    if (ok) karte.append(el('p', { class: 'klein' }, linkedinLink(x.adresse, 'li-link')));
+    else {
       const weg = (art) => () => senden('/api/personen/' + id + '/linkedin/' + art, { profil: x.profil });
       karte.append(el('p', { class: 'klein', text: t(x.grund === 'aehnlich' ? 'web.person.wer.warum_aehnlich' : 'web.person.wer.warum_genau') }),
         el('div', { class: 'knoepfe' }, werKnopf(t('web.person.wer.passt'), weg('passt'), fehler, laden),
@@ -2984,6 +3000,35 @@ function personWer(id, p, vorschlag, laden) {
   const teil = el('div', { class: 'wer-nachschlagen' },
     ...(p.nachgeschlagen ? [werErgebnis(id, p.nachgeschlagen, fehler, laden)] : werSuche(id, p, vorschlag, fehler, laden)), fehler);
   return el('section', { 'data-abschnitt': 'wer' }, el('h2', { text: t('web.person.wer.titel') }), ...werTreffer(id, p.linkedin ?? [], fehler, laden), teil);
+}
+
+// ---- Seite eines LinkedIn-Kontakts ohne Person (#770): aus der Suche, `#/suche/linkedin/<Profil>` ---------------------
+
+function seiteLinkedinKontakt(profil) {
+  const [kopf, rest, fehler] = [el('h1'), el('div', { class: 'person-inhalt' }), ort()];
+  async function laden() {
+    try {
+      const { kontakt: k } = await senden('/api/linkedin/kontakt', { profil });
+      if (k.person) {  // gehört inzwischen einer Person: gleich zu ihr
+        weg.pop();
+        history.replaceState(null, '', '#/personen/' + k.person);
+        zeigen();
+        return;
+      }
+      fehler.leeren();
+      kopf.textContent = k.name;
+      document.title = k.name;
+      rest.replaceChildren(el('div', { class: ['karte', 'li-kontakt'] },
+        el('p', { class: 'klein' }, el('span', { class: 'marke', text: t('web.person.wer.marke') })),
+        el('p', { text: verbundenText(k).join(' · ') }),
+        ...(k.nachricht ? [] : [el('p', { class: ['klein', 'leise'], text: t('web.linkedin.keine_nachricht') })]),
+        el('div', { class: 'knoepfe' }, linkedinLink(k.adresse, 'knopf'))));
+    } catch (e) {
+      fehler.fehler(e.meldung || t('web.fehler'));
+    }
+  }
+  laden();
+  return el('main', { class: 'personen-seite' }, zurueckLink('#/suche'), kopf, fehler, rest);
 }
 
 // ---- Einträge von Claude (#90): Zusagen, Notizen, Merkmale mit ihren Nachrichten; eigene Notiz ------------------------
@@ -3829,7 +3874,7 @@ function auszugMarkiert(text) {
 
 const SUCHE_ABSCHNITT = 50;
 const SUCHE_HOECHSTENS = 200;  // so viele Personen oder Termine liefert der Dienst höchstens auf einmal
-const SUCHE_EINZAHL = { unterhaltungen: 'unterhaltung', personen: 'person', termine: 'termin' };
+const SUCHE_EINZAHL = { unterhaltungen: 'unterhaltung', personen: 'person', termine: 'termin', linkedin: 'linkedin_eins' };
 
 // „3 Unterhaltungen · 2 Personen · 1 Termin“; Bereiche ohne Treffer fehlen.
 function sucheZaehlung(zahlen) {
@@ -3856,6 +3901,12 @@ function suchePerson(p) {
     el('small', { class: 'nebenzeile', text: wo }), el('small', { class: 'nebenzeile', text: klein })));
 }
 
+function sucheLinkedin(k) {
+  const zeilen = [verbundenText(k).join(' · '), k.nachricht ? '' : t('web.linkedin.keine_nachricht')].filter(Boolean);
+  return el('li', {}, el('a', { href: '#/suche/linkedin/' + encodeURIComponent(k.profil) }, el('b', { text: k.name }),
+    ...zeilen.map((text) => el('small', { class: 'nebenzeile', text }))));
+}
+
 // Ein Bereich mit Überschrift samt Zahl; ohne Treffer fehlt er ganz.
 function sucheBereich(art, zeilen, liste, mehr) {
   if (!zeilen.length) return [];
@@ -3876,7 +3927,7 @@ function sucheBuendeln(stand, treffer) {
 
 function sucheStandAus(a) {
   const stand = { gebuendelt: new Map(), weiter: a.nachrichten.weiter, personen: a.personen.treffer, personenMehr: a.personen.mehr,
-    termine: a.termine.treffer, termineMehr: a.termine.mehr, imVorrat: a.im_vorrat === true };
+    termine: a.termine.treffer, termineMehr: a.termine.mehr, linkedin: a.linkedin?.treffer ?? [], linkedinMehr: a.linkedin?.mehr ?? false, imVorrat: a.im_vorrat === true };
   sucheBuendeln(stand, a.nachrichten.treffer);
   return stand;
 }
@@ -3898,7 +3949,8 @@ function sucheBereiche(s, weitere) {
   return [
     ...sucheBereich('unterhaltungen', [...s.gebuendelt.values()].map(sucheUnterhaltung), 'trefferliste', s.weiter && (() => weitere('unterhaltungen'))),
     ...sucheBereich('personen', s.personen.map(suchePerson), 'personenliste', s.personenMehr && (() => weitere('personen'))),
-    ...sucheBereich('termine', s.termine.map(personTerminZeile), 'termine', s.termineMehr && (() => weitere('termine')))];
+    ...sucheBereich('termine', s.termine.map(personTerminZeile), 'termine', s.termineMehr && (() => weitere('termine'))),
+    ...sucheBereich('linkedin', s.linkedin.map(sucheLinkedin), 'personenliste', s.linkedinMehr && (() => weitere('linkedin')))];
 }
 
 function seiteSuche() {
@@ -3906,10 +3958,10 @@ function seiteSuche() {
   const summe = el('p', { class: 'summe', role: 'status' });
   const [platz, leerPlatz, fehler] = [el('div'), el('div'), ort()];
   let nummer = 0;
-  let stand = null;  // {gebuendelt, weiter, personen, personenMehr, termine, termineMehr}
+  let stand = null;  // {gebuendelt, weiter, personen, personenMehr, termine, termineMehr, linkedin, linkedinMehr}
   function zeigen_() {
-    const s = stand || { gebuendelt: new Map(), personen: [], termine: [] };
-    const zahlen = { unterhaltungen: s.gebuendelt.size, personen: s.personen.length, termine: s.termine.length };
+    const s = stand || { gebuendelt: new Map(), personen: [], termine: [], linkedin: [] };
+    const zahlen = { unterhaltungen: s.gebuendelt.size, personen: s.personen.length, termine: s.termine.length, linkedin: s.linkedin.length };
     summe.textContent = sucheZaehlung(zahlen);
     platz.replaceChildren(...(s.imVorrat ? [el('p', { class: 'leise', text: t('web.suche.im_vorrat') })] : []), ...sucheBereiche(s, weitere));
     leerPlatz.replaceChildren(...(!stand || summe.textContent ? []
@@ -5927,7 +5979,7 @@ function rahmen(aktiv, rest, unterpunkt) {
       : aktiv === 'vorgaenge' ? seiteVorgaenge(/^\d+$/.test(rest ?? '') ? rest : '')
       : aktiv === 'personen' ? (rest === 'firmen' ? (/^\d+$/.test(unterpunkt ?? '') ? seiteFirma(unterpunkt) : seiteFirmen())
         : /^\d+$/.test(rest ?? '') ? seitePerson(rest) : seitePersonen(rest))
-        : aktiv === 'suche' ? seiteSuche()
+        : aktiv === 'suche' ? (rest === 'linkedin' && unterpunkt ? seiteLinkedinKontakt(adressteil(unterpunkt)) : seiteSuche())
           : aktiv === 'einstellungen' ? seiteEinstellungen(rest, unterpunkt)
           : el('main', {}, el('h1', { text: t('web.nav.' + aktiv) }));
   return [inhalt, nav, kopfSetup];

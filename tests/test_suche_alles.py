@@ -43,7 +43,7 @@ def person(speicher, name: str, mail: str, merkmale=(), **kw) -> int:
 def test_ac1_ein_name_findet_person_nachrichten_und_termine(monat):
     speicher, nummern = monat
     ergebnis = speicher.suche_alles("Albrecht", jetzt=JETZT)
-    assert set(ergebnis) == {"nachrichten", "personen", "termine"}
+    assert set(ergebnis) == {"nachrichten", "personen", "termine", "linkedin"}
     assert ergebnis["nachrichten"] == speicher.suche("Albrecht") and ergebnis["nachrichten"]["treffer"]
     assert nummern["personen"]["Jonas Albrecht"] in [p["id"] for p in ergebnis["personen"]["treffer"]]
     assert "Baubesprechung Lindenhof" in namen(ergebnis, "termine")
@@ -181,7 +181,7 @@ async def test_ac7_get_und_post_wie_suche_ohne_aenderung(dienst):
     antwort = await client.get("/api/suche/alles?q=Albrecht", headers=MIT)
     assert antwort.status == 200, await antwort.text()
     daten = await antwort.json()
-    assert set(daten) == {"nachrichten", "personen", "termine"}
+    assert set(daten) == {"nachrichten", "personen", "termine", "linkedin"}
     assert nummern["personen"]["Jonas Albrecht"] in [p["id"] for p in daten["personen"]["treffer"]]
     assert daten["nachrichten"] == speicher.suche("Albrecht")
     begrenzt = await (await client.get("/api/suche/alles?q=Albrecht&anzahl=1", headers=MIT)).json()

@@ -1250,6 +1250,11 @@ def _profil(daten: dict) -> str:
     return daten["profil"]
 
 
+async def linkedin_kontakt(anfrage: web.Request) -> web.Response:
+    """Ein LinkedIn-Kontakt ohne Person (#770). Nur lesen; das Profil nennt meist den Namen und steht darum im Inhalt, nie in der Adresse."""
+    return _antwort({"kontakt": anfrage.app[SPEICHER].linkedin_kontakt(_profil(await _koerper(anfrage, {"profil"})))})
+
+
 async def linkedin_passt(anfrage: web.Request) -> web.Response:
     """„Passt“: bestätigt einen vermuteten LinkedIn-Treffer (Regel 6a). Nur ein Tipp des Betreibers ändert etwas."""
     daten = await _koerper(anfrage, {"profil"})
@@ -1694,6 +1699,7 @@ def app_bauen(einstellungen: Einstellungen, speicher: Speicher | None = None, ve
         app.router.add_post(pfad, handler, expect_handler=_erwartung)
     app.router.add_post("/api/suche", suche_web, expect_handler=_erwartung)
     app.router.add_post("/api/suche/alles", suche_alles_web, expect_handler=_erwartung)
+    app.router.add_post("/api/linkedin/kontakt", linkedin_kontakt, expect_handler=_erwartung)
     app.router.add_post("/api/geraeteprotokoll", geraeteprotokoll_ablegen, expect_handler=_erwartung)
     app.router.add_post(MCP, mcp, expect_handler=_erwartung)
     app.router.add_post(frage.PFAD, mcp_frage, expect_handler=_erwartung)

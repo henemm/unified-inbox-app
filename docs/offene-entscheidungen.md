@@ -283,3 +283,8 @@ Entschieden am 26.12.2026 (Tech Lead, mit Zustimmung des Betreibers zum eigenen 
 - **Warum:** „Seine Wahl gilt“ ohne Ende würde eine Antwort verdecken (der Betreiber wählt „andere sind dran“, die Antwort kommt, und die Zeile bliebe bei „andere“); das wäre eine verpasste Nachricht. Mit dem Ablauf bleibt die Wahl so lange, wie sie stimmen kann.
 - **Nicht gewählt:** Eine Wahl, die ewig gilt (verdeckt neue Nachrichten); Zählen nur der Nachrichten, die Claude dem Vorgang zugeordnet hat (die Regel wäre bis zum nächsten Lauf blind).
 - **Umkehrbar:** Ja; nur `Speicher.vorgang_zustand` und `_zustand_nachrichten` wären anzupassen.
+
+- **Entscheidung (#770, 01.01.2027):** Der Betreiber hat entschieden, dass die Suche auch LinkedIn-Kontakte ohne Nachricht findet (Entwurf A). Vom Tech Lead: (1) Ein Kontakt erscheint dort nur, wenn er keiner Person gehört, nicht vergessen ist und zu keiner Person als „vermutet“ passt; nach „Falsche Person“ erscheint er selbst. (2) Der Bereich steht in der Suche zuletzt. (3) Das Profil steht nur in der Adresse innerhalb der App hinter dem `#`, nie in einer Adresse zum Dienst.
+- **Warum:** (1) Ein vermuteter Kontakt steht schon an der Person und wäre sonst doppelt da. (2) Bei häufigen Namen gibt es viele Kontakte; sie sollen Unterhaltungen, Personen und Termine nicht wegschieben. (3) Adressen landen in Protokollen, wie beim Suchwort.
+- **Nicht gewählt:** Alle Kontakte zeigen, auch vermutete (doppelt); Kontakte unter „Personen“ mischen (sie sind noch keine).
+- **Umkehrbar:** Ja; es wird nichts gespeichert, nur `Speicher._linkedin_treffer` und die Reihenfolge in der Seite wären anzupassen.
