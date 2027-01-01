@@ -59,6 +59,7 @@ EINORDNUNG_BEZUEGE = {"einschaetzung": ("unterhaltung",), "zusammenfassung": ("u
 BEWERTUNG_KURZ = 160  # Zeichen der Kurzfassung (ein Satz)
 BEWERTUNG_HINWEIS = 240  # Zeichen des Hinweises „Gut zu wissen“ (#309), ein Satz in einer Zeile
 BEWERTUNG_EINSCHAETZUNGEN = ("wartet_auf_dich", "antwort_auf_dich", "zur_kenntnis", "rundschreiben", "meldung", "meldung_braucht_dich")
+BEWERTUNG_AUTOMATISCH = ("rundschreiben", "meldung", "meldung_braucht_dich")  # steht nur ausnahmsweise in der Inbox (#716)
 BEWERTUNG_KERNPUNKTE = ("frage", "bitte", "frist", "termin", "zusage", "anhang")  # frist braucht ein Datum
 BEWERTUNG_TERMIN_STAENDE = ("vorgeschlagen", "vereinbart", "verschoben")
 BEWERTUNG_KERNPUNKTE_HOECHSTENS = 8
@@ -3108,11 +3109,34 @@ class Speicher:
         """Der jüngste Hinweis zu einer Person (oder mit `spalte` firma_id zu einer Firma, #680), wie ihn die Seite zeigt."""
         if not self._hinweise:
             return None
-        z = self.db.execute("SELECT id, text, stand, versuche, geaendert, " + ("antwort, vorschlag, entscheidung" if self._hinweis_antwort
-                            else "'' AS antwort, '[]' AS vorschlag, '' AS entscheidung")
+        z = self.db.execute("SELECT id, text, stand, versuche, geaendert, " + ("antwort, vorschlag, entscheidung, uebernommen" if self._hinweis_antwort
+                            else "'' AS antwort, '[]' AS vorschlag, '' AS entscheidung, '{}' AS uebernommen")
                             + f" FROM person_hinweise WHERE {spalte} = ?"
                             " ORDER BY stand = 'offen' DESC, id DESC LIMIT 1", (person_id,)).fetchone()
-        return z and {**dict(z), "geaendert": json.loads(z["geaendert"]), "vorschlag": self._vorschlag_zeigen_hinweis(z["vorschlag"])}
+        return z and {**self._hinweis_ausgeben(z), "geaendert": json.loads(z["geaendert"]), "vorschlag": self._vorschlag_zeigen_hinweis(z["vorschlag"])}
+
+    def _hinweis_ausgeben(self, z) -> dict:
+        """Die Zeile eines Hinweises ohne das Merkbuch fürs „Rückgängig“. Hat der Betreiber übernommenen Text von Claude später abgelehnt,
+        heißt die Entscheidung `nicht_umgesetzt` (#397). Das wird beim Lesen abgeleitet: Wird die Ablehnung zurückgenommen, gilt wieder
+        `uebernommen`."""
+        zeile = dict(z)
+        uebernommen = zeile.pop("uebernommen")
+        if zeile["entscheidung"] == "uebernommen" and self._uebernommenes_abgelehnt(json.loads(uebernommen)):
+            zeile["entscheidung"] = "nicht_umgesetzt"
+        return zeile
+
+    def _uebernommenes_abgelehnt(self, u: dict) -> bool:
+        """Ist ein Text, der durch „Übernehmen“ entstand, mit „Stimmt nicht“ oder „Verwerfen“ abgelehnt? Woher und Zusammenfassung stehen
+        dann auf `verworfen`, ebenso der Vorschlag neben der eigenen Akte; eine Akte von Claude hinterlässt bei „Stimmt nicht“ ihren Text
+        als verworfenen Vorschlag an einer späteren Fassung."""
+        def trifft(abfrage: str, nummern) -> bool:
+            return bool(self.db.execute(abfrage + " IN (SELECT value FROM json_each(?))", (json.dumps([int(n) for n in nummern]),)).fetchone())
+        return (trifft("SELECT 1 FROM einordnungen WHERE stand = 'verworfen' AND id", u.get("einordnungen", {}))
+                or trifft("SELECT 1 FROM akte_vorschlaege WHERE stand = 'verworfen' AND id", u.get("akte_vorschlaege", []))
+                or trifft("SELECT 1 FROM akten neu JOIN akten spaeter ON spaeter.person_id = neu.person_id AND spaeter.id > neu.id"
+                          " JOIN akte_vorschlaege v ON v.akte_id = spaeter.id AND v.stand = 'verworfen' AND v.text = neu.text"
+                          " WHERE neu.wer = 'claude' AND NOT EXISTS (SELECT 1 FROM akten g WHERE g.person_id = neu.person_id"
+                          " AND g.stand = 'gilt' AND g.text = neu.text) AND neu.id", u.get("akten", {})))
 
     @staticmethod
     def _vorschlag_zeigen_hinweis(vorschlag: str) -> list[dict]:
@@ -3125,9 +3149,9 @@ class Speicher:
         if not self._hinweis_antwort or (spalte == "firma_id" and not self._firma_hinweise) or (spalte in ("unterhaltung_id", "vorgang_id") and not self._vorgang_hinweise):
             return []
         orte = json.dumps(self._hinweis_orte(spalte, person_id))  # der jüngste eigene bleibt oben: an ihm hängt „Rückgängig“ (#741)
-        return [{**dict(z), "rueckfrage": bool(z["rueckfrage"]), "geaendert": json.loads(z["geaendert"]),
+        return [{**self._hinweis_ausgeben(z), "rueckfrage": bool(z["rueckfrage"]), "geaendert": json.loads(z["geaendert"]),
                  "vorschlag": self._vorschlag_zeigen_hinweis(z["vorschlag"])} for z in self.db.execute(
-            "SELECT id, text, am, stand, versuche, geaendert, antwort, rueckfrage, antwort_am, vorschlag, entscheidung FROM person_hinweise"
+            "SELECT id, text, am, stand, versuche, geaendert, antwort, rueckfrage, antwort_am, vorschlag, entscheidung, uebernommen FROM person_hinweise"
             " WHERE {spalte} IN (SELECT value FROM json_each(?)) ORDER BY id IS (SELECT MAX(id) FROM person_hinweise WHERE {spalte} = ?) DESC, id DESC"
             " LIMIT ?".format(spalte=spalte), (orte, person_id, HINWEIS_VERLAUF))]
 
@@ -3868,9 +3892,18 @@ class Speicher:
             return None
         wo = ",".join("?" * len(ids))
         neueste = self.db.execute(f"SELECT MAX(id) FROM nachrichten WHERE unterhaltung_id IN ({wo})", ids).fetchone()[0]
-        kannte = {z[0] for z in self.db.execute("SELECT unterhaltung_id FROM bewertung_unterhaltungen WHERE bewertung_id = ?", (b["id"],))}
+        kannte = self._bewertung_kannte(b["id"])
         neueste = max(neueste or 0, self._vorgang_neueste(ids))  # eine neue Nachricht in einem Vorgang der Unterhaltung macht sie veraltet (#417)
         return b if b["bis_nachricht"] >= neueste and set(ids) <= kannte else None
+
+    def _bewertung_kannte(self, bewertung_id: int) -> set[int]:
+        """Die Unterhaltungen, aus denen eine Bewertung entstand (#381)."""
+        return {z[0] for z in self.db.execute("SELECT unterhaltung_id FROM bewertung_unterhaltungen WHERE bewertung_id = ?", (bewertung_id,))}
+
+    def _getrennt_seither(self, kannte: set[int], ids: list[int]) -> bool:
+        """Kannte eine Bewertung Unterhaltungen, die nicht mehr zum Verlauf `ids` gehören (#356: Personen getrennt, Kennung gelöst)? Sie
+        beschreibt dann auch eine andere Person. Ausgenommene zählen weiter dazu: Maßgeblich ist der Verlauf, wie der Betreiber ihn sieht."""
+        return not kannte <= set(ids) and not kannte <= {z["id"] for z in self._verlauf_zeilen(ids[0], False)[1]}
 
     def verlauf_hoechste(self, unterhaltung: int, fuer_claude: bool = False) -> int:
         """Die höchste Nachrichtennummer im Verlauf der Unterhaltung (#381), für die Marke „gelesen“; es zählen nur Unterhaltungen, die Claude sehen darf."""
@@ -3902,7 +3935,7 @@ class Speicher:
                 "automatisch": bool(letzte and letzte["automatisch"])}
 
     def bewertung(self, unterhaltung: int, fuer_claude: bool = False, _ids: list[int] | None = None) -> dict | None:
-        """Die geltende Bewertung einer Unterhaltung oder nichts. Für Claude fehlt sie, sobald die Unterhaltung oder einer ihrer
+        """Die geltende Bewertung einer Unterhaltung oder nichts, auch nichts, wenn sie einen inzwischen getrennten Verlauf beschreibt (#356). Für Claude fehlt sie, sobald die Unterhaltung oder einer ihrer
         Belege nachträglich ausgenommen ist (sie könnte sonst Ausgenommenes verraten); der Betreiber sieht sie weiter."""
         try:
             nummer = self._unterhaltung_zeile(unterhaltung, fuer_claude)["id"]
@@ -3915,7 +3948,7 @@ class Speicher:
             return None
         z = self.db.execute("SELECT * FROM bewertungen WHERE unterhaltung_id IN (" + ",".join("?" * len(ids)) + ") AND stand = 'gilt'"
                             " ORDER BY id DESC LIMIT 1", ids).fetchone()
-        if z is None:
+        if z is None or self._getrennt_seither(self._bewertung_kannte(z["id"]), ids):
             return None
         sql = ("SELECT b.nachricht_id FROM bewertung_belege b JOIN nachrichten n ON n.id = b.nachricht_id JOIN unterhaltungen u ON u.id = n.unterhaltung_id"
                " JOIN konten k ON k.id = u.konto_id WHERE b.bewertung_id = ?" + (_FUER_CLAUDE if fuer_claude else "") + " ORDER BY b.nachricht_id")
@@ -5510,8 +5543,9 @@ class Speicher:
         """Unterhaltungen, die Claude sehen darf und in denen eine eingehende Nachricht noch ohne Bewertung ist (neuer als
         `bis_nachricht` der geltenden Bewertung, aufgenommen innerhalb des Rückblicks), die älteste zuerst. Je Unterhaltung:
         {unterhaltung, art, seit (älteste solche Nachricht), letzte (jüngste), nachricht, versuche, naechster}; die Versuche
-        zählen nur für den Stand, den der letzte Versuch kannte, und was danach aufgegeben ist, fehlt (#316). Was unter „Wartet auf dich“ steht, gehört auch dann dazu, wenn es
-        älter als der Rückblick ist (`bestand`): Der Eingangslauf holt den Bestand einmal nach, neue Post zuerst."""
+        zählen nur für den Stand, den der letzte Versuch kannte; was danach aufgegeben ist, fehlt (#316). Was unter „Wartet auf dich“ steht, gehört auch dann
+        dazu, wenn es älter als der Rückblick ist (`bestand`): Der Eingangslauf holt den Bestand einmal nach, neue Post zuerst. Zuletzt stehen
+        Verläufe ohne neue Nachricht, deren Zuschnitt sich geändert hat (`verlauf`, `_verlauf_kandidaten`)."""
         grenze = (self._zeit_lesen(jetzt) - timedelta(days=BEWERTUNG_RUECKBLICK_TAGE)).strftime("%Y-%m-%dT%H:%M:%SZ")
         erster = self.db.execute("SELECT wert FROM app_einstellungen WHERE schluessel = 'eingang_seit'").fetchone()
         if erster:  # Was vor dem ersten Durchgang aufgenommen wurde (Erstimport), ist nur Bestand, wenn es unter „Wartet auf dich“ steht
@@ -5538,6 +5572,7 @@ class Speicher:
                 continue
             eintrag = {"unterhaltung": z["id"], "art": z["art"], "seit": z["seit"], "letzte": z["letzte"],
                        "bestand": z["seit"] < grenze,  # älter als der Rückblick: nur wegen „Wartet auf dich“ dabei
+                       "verlauf": False,
                        "nachricht": max(z["nachricht"], neueste), "versuche": v["versuche"] if v else 0, "naechster": v["naechster"] if v else ""}
             if z["art"] != "direkt" or len(ids) < 2:
                 ergebnis.append(eintrag)
@@ -5551,7 +5586,45 @@ class Speicher:
                 neu["bestand"] = neu["seit"] < grenze
                 alt.clear()
                 alt.update(neu)
-        return sorted(ergebnis, key=lambda k: (k["seit"], k["unterhaltung"]))
+        schon = {i for z in zeilen for i in self._verlauf_ids(z["id"])}
+        return sorted(ergebnis, key=lambda k: (k["seit"], k["unterhaltung"])) + self._verlauf_kandidaten(schon)
+
+    def _verlauf_eingehend(self, ids: list[int]) -> int:
+        """Der Stand, für den Versuche zählen: die höchste eingehende Nachricht des Verlaufs oder die neueste seiner Vorgänge (#417)."""
+        return max(self.db.execute("SELECT COALESCE(MAX(id), 0) FROM nachrichten WHERE unterhaltung_id IN (" + ",".join("?" * len(ids))
+                                   + ") AND richtung = 'eingehend'", ids).fetchone()[0], self._vorgang_neueste(ids))
+
+    def _verlauf_kandidaten(self, schon: set[int]) -> list[dict]:
+        """Verläufe, deren Zuschnitt sich seit ihrer letzten Bewertung geändert hat (#356): zusammengeführt (die Bewertung kannte nicht alle
+        Unterhaltungen) oder getrennt (sie kannte auch solche, die nun zu einer anderen Person gehören), ohne dass eine neue Nachricht sie
+        fällig macht. Ohne Rückblick: sonst bliebe die Bewertung veraltet. Die jüngsten zuerst, ohne Verläufe aus `schon`."""
+        letzte = dict(self.db.execute("SELECT bu.unterhaltung_id, MAX(bu.bewertung_id) FROM bewertung_unterhaltungen bu"
+                                      " JOIN unterhaltungen u ON u.id = bu.unterhaltung_id JOIN konten k ON k.id = u.konto_id WHERE 1 = 1" + _FUER_CLAUDE
+                                      + " GROUP BY bu.unterhaltung_id").fetchall())
+        ergebnis, gesehen = [], set(schon)
+        for nummer in sorted(letzte):
+            if nummer in gesehen:
+                continue
+            ids = self._verlauf_ids(nummer)
+            doppelt = not gesehen.isdisjoint(ids)
+            gesehen.update(ids)
+            if doppelt:
+                continue
+            kannte = self._bewertung_kannte(max(letzte.get(i, 0) for i in ids))
+            if set(ids) <= kannte and not self._getrennt_seither(kannte, ids):
+                continue
+            n = self.db.execute("SELECT n.unterhaltung_id, n.aufgenommen, u.art FROM nachrichten n JOIN unterhaltungen u ON u.id = n.unterhaltung_id"
+                                " WHERE n.unterhaltung_id IN (" + ",".join("?" * len(ids)) + ") AND n.richtung = 'eingehend'"
+                                " ORDER BY n.id DESC LIMIT 1", ids).fetchone()
+            if n is None:
+                continue  # ohne eingehende Nachricht bewertet der Eingangslauf nichts
+            v = self._bewertung_merker(ids)
+            if v and self._bewertung_aufgegeben(v):
+                continue  # #316
+            ergebnis.append({"unterhaltung": n["unterhaltung_id"], "art": n["art"], "seit": n["aufgenommen"], "letzte": n["aufgenommen"],
+                             "bestand": True, "verlauf": True, "nachricht": self._verlauf_eingehend(ids), "versuche": v["versuche"] if v else 0,
+                             "naechster": v["naechster"] if v else ""})
+        return sorted(ergebnis, key=lambda k: (k["seit"], k["unterhaltung"]), reverse=True)
 
     def _vorgang_kandidaten(self, schon: set[int]) -> list[dict]:
         """Unterhaltungen mit geltender Bewertung, in deren Vorgang (#417) danach eine eingehende Nachricht in einer anderen Unterhaltung
@@ -5580,12 +5653,12 @@ class Speicher:
 
     def bewertung_offen(self, jetzt: str, *, rundschreiben: bool = False, anzahl: int = 10, ruhe: int = BEWERTUNG_RUHE) -> list[dict]:
         """Was der Eingangslauf jetzt bewerten soll: Unterhaltungen (oder, mit `rundschreiben`, nur Rundschreiben), in denen seit
-        `ruhe` Sekunden nichts Neues eingegangen ist und die nicht im Abstand nach einem Misserfolg warten. Älteste zuerst, höchstens `anzahl`. Je Eintrag {unterhaltung, art, seit, versuche}."""
+        `ruhe` Sekunden nichts Neues eingegangen ist und die nicht im Abstand nach einem Misserfolg warten. Älteste zuerst, höchstens `anzahl`. Je Eintrag {unterhaltung, art, seit, versuche, verlauf}."""
         spaet = (self._zeit_lesen(jetzt) - timedelta(seconds=ruhe)).strftime("%Y-%m-%dT%H:%M:%SZ")
         faellig = [k for k in self._bewertung_kandidaten(jetzt) if (k["art"] == "rundschreiben") is rundschreiben
                    and k["letzte"] <= spaet and k["naechster"] <= jetzt]
-        faellig.sort(key=lambda k: k["bestand"])  # stabil: neue Post vor dem Bestand, je die älteste zuerst
-        return [{k: e[k] for k in ("unterhaltung", "art", "seit", "versuche")} for e in faellig[:max(anzahl, 0)]]
+        faellig.sort(key=lambda k: (k["verlauf"], k["bestand"]))  # stabil: neue Post, Bestand, zuletzt neu zugeschnittene Verläufe (#356)
+        return [{k: e[k] for k in ("unterhaltung", "art", "seit", "versuche", "verlauf")} for e in faellig[:max(anzahl, 0)]]
 
     def bewertung_lauf_vermerken(self, jetzt: str) -> None:
         """Der Eingangslauf vermerkt, dass er läuft (jeder Durchgang; der erste Zeitpunkt bleibt als `eingang_seit` stehen). Erst
@@ -5611,8 +5684,9 @@ class Speicher:
 
     def bewertung_wiederholungen(self, jetzt: str, rundschreiben: bool = False) -> int:
         """Wie viele Unterhaltungen warten nach einem Misserfolg auf den nächsten Versuch (persönliche, oder mit
-        `rundschreiben` nur Rundschreiben). Solange es welche gibt, meldet der Eingangslauf der Überwachung keinen Erfolg."""
-        return sum(1 for k in self._bewertung_kandidaten(jetzt) if (k["art"] == "rundschreiben") is rundschreiben and k["versuche"] > 0)
+        `rundschreiben` nur Rundschreiben). Solange es welche gibt, meldet der Eingangslauf der Überwachung keinen Erfolg. Neu
+        zugeschnittene Verläufe (#356) zählen nicht: Sie fallen nie aus dem Rückblick, einer allein hielte die Meldung sonst dauernd an."""
+        return sum(1 for k in self._bewertung_kandidaten(jetzt) if (k["art"] == "rundschreiben") is rundschreiben and k["versuche"] > 0 and not k["verlauf"])
 
     def bewertung_aktuell(self, unterhaltung: int) -> bool:
         """Hat Claude den Verlauf der Unterhaltung nach seiner letzten eingehenden Nachricht bewertet, und kannte die Bewertung alle seine
@@ -5625,16 +5699,13 @@ class Speicher:
             hoechste = max(hoechste, self._vorgang_neueste(ids))  # #417
         if b is None or hoechste is None or b["bis_nachricht"] < hoechste:
             return False
-        kannte = {z[0] for z in self.db.execute("SELECT unterhaltung_id FROM bewertung_unterhaltungen WHERE bewertung_id = ?", (b["id"],))}
-        return set(ids) <= kannte
+        kannte = self._bewertung_kannte(b["id"])
+        return set(ids) <= kannte and not self._getrennt_seither(kannte, ids)
 
     def _bewertung_stand(self, ids) -> tuple[int, str]:
-        """Wofür die Versuche eines Verlaufs gelten: seine höchste Nachricht und seine Unterhaltungen (JSON). Ändert sich eines davon (neue
-        Nachricht, Personen zusammengeführt oder getrennt), beginnt die Zählung von vorn (#316). Die höchste ist die Nachricht, die die Bewertung eines Verlaufs kennen muss: eingehend in `ids` oder beliebig in den weiteren Unterhaltungen
-        seiner Vorgänge (#417)."""
-        hoechste = self.db.execute("SELECT COALESCE(MAX(id), 0) FROM nachrichten WHERE richtung = 'eingehend' AND unterhaltung_id IN ("
-                                   + ",".join("?" * len(ids)) + ")", tuple(ids)).fetchone()[0]
-        return max(hoechste, self._vorgang_neueste(list(ids))), json.dumps(sorted(ids))
+        """Wofür die Versuche eines Verlaufs gelten: seine höchste Nachricht (`_verlauf_eingehend`) und seine Unterhaltungen (JSON). Ändert
+        sich eines davon (neue Nachricht, Personen zusammengeführt oder getrennt), beginnt die Zählung von vorn (#316)."""
+        return self._verlauf_eingehend(list(ids)), json.dumps(sorted(ids))
 
     def _bewertung_merker(self, ids):
         """Der Merker über misslungene Versuche für den jetzigen Stand des Verlaufs, gleich an welcher seiner Unterhaltungen (#316), oder None."""
@@ -6034,6 +6105,8 @@ class Speicher:
         """Die Akte der aufgehenden Person wandert mit (#315, ADR 0005), samt Belegen und früheren Fassungen; gelöscht wird nichts.
         Hat nur die Quelle eine, wird ihre geltende Akte die des Ziels. Haben beide eine, bleibt die des Ziels gültig; die der Quelle
         wird als frühere Fassung angehängt, und die geltende Akte ist zum Neuschreiben vorgemerkt (der Eingangslauf erledigt es).
+        Ausnahme (#397): Ist die Akte des Ziels von Claude und die der Quelle vom Betreiber, geht die des Betreibers vor; sie bleibt
+        geltend, die von Claude wird frühere Fassung.
         Antwort für das Abbild: was zum Zurücknehmen nötig ist."""
         if not self._akten_neu:
             return {}
@@ -6043,7 +6116,12 @@ class Speicher:
             return {}
         ziel_gilt = db.execute("SELECT id, fassung, wer FROM akten WHERE person_id = ? AND stand = 'gilt'", (ziel_id,)).fetchone()
         basis = db.execute("SELECT COALESCE(MAX(fassung), 0) FROM akten WHERE person_id = ?", (ziel_id,)).fetchone()[0]
-        abbild: dict = {"verschoben": [[z["id"], z["stand"], z["fassung"]] for z in zeilen]}
+        abbild: dict = {"verschoben": [[z["id"], z["stand"], z["fassung"]] for z in zeilen],
+                        "vorschlag_seit": db.execute("SELECT COALESCE(MAX(id), 0) FROM akte_vorschlaege").fetchone()[0]}
+        if (ziel_gilt and ziel_gilt["wer"] == "claude"
+                and db.execute("SELECT 1 FROM akten WHERE person_id = ? AND stand = 'gilt' AND wer = 'ich'", (quelle_id,)).fetchone()):
+            db.execute("UPDATE akten SET stand = 'ersetzt' WHERE id = ?", (ziel_gilt["id"],))
+            abbild["ziel_ersetzt"], ziel_gilt = ziel_gilt["id"], None
         for i, z in enumerate(zeilen, 1):
             db.execute("UPDATE akten SET person_id = ?, fassung = ?, stand = ? WHERE id = ?",
                        (ziel_id, basis + i, "ersetzt" if ziel_gilt else z["stand"], z["id"]))
@@ -6203,10 +6281,16 @@ class Speicher:
             akten = abbild.get("akten", {})  # Akten zurück: die der aufgehenden Person samt Fassungen, die des Ziels in seine alte Nummer
             for akte_id, stand, fassung in akten.get("verschoben", []):
                 db.execute("UPDATE akten SET person_id = ?, fassung = ?, stand = ? WHERE id = ?", (m["quelle_id"], fassung, stand, akte_id))
+            if "vorschlag_seit" in akten:  # seither Vorgeschlagenes kann aus Nachrichten der Bleibenden stammen und wandert nicht mit (#397)
+                db.executemany("DELETE FROM akte_vorschlaege WHERE akte_id = ? AND stand = 'offen' AND id > ?",
+                               [(z[0], akten["vorschlag_seit"]) for z in akten["verschoben"]])
             if "ziel_gilt" in akten:
                 akte_id, alt, neu = akten["ziel_gilt"]
                 db.execute("UPDATE akten SET fassung = ? WHERE id = ? AND stand = 'gilt' AND fassung = ?", (alt, akte_id, neu))
                 db.execute("DELETE FROM akten_neuschreiben WHERE akte_id = ?", (akte_id,))
+            if "ziel_ersetzt" in akten:  # gilt wieder, außer bei der Bleibenden ist seither eine neue Fassung entstanden (#397)
+                db.execute("UPDATE akten SET stand = 'gilt' WHERE id = ? AND stand = 'ersetzt' AND NOT EXISTS"
+                           " (SELECT 1 FROM akten WHERE person_id = ? AND stand = 'gilt')", (akten["ziel_ersetzt"], ziel["id"]))
             for kopie, stand in abbild.get("vorschlaege", []):  # Kopien am Ziel, über die seither nicht entschieden wurde
                 db.execute("DELETE FROM vorschlaege WHERE id = ? AND stand = ?", (kopie, stand))
             # Das Abbild wird nicht mehr gebraucht; es enthielte sonst weiter Notizen und Merkmale.
@@ -7367,18 +7451,38 @@ class Speicher:
         if self._bewertungen:
             bewertung = db.execute("SELECT COALESCE(MAX(id), 0) FROM bewertungen").fetchone()[0]
             geschuetzt = self._inbox_geschuetzt()  # was nicht in der Inbox steht, meldet auch nicht als wichtig (#716)
-            wichtig = {z["unterhaltung_id"]: [z["von_anderen"]] for z in db.execute(
-                # Name und Inhalt stammen aus der letzten eingehenden Nachricht, nie aus der eigenen Antwort (#732)
-                "SELECT b.einschaetzung, n.unterhaltung_id, (SELECT MAX(e.id) FROM nachrichten e WHERE e.unterhaltung_id ="
-                " n.unterhaltung_id AND e.id <= b.bis_nachricht AND e.richtung = 'eingehend') AS von_anderen FROM bewertungen b JOIN nachrichten n ON n.id = b.bis_nachricht"
-                " WHERE b.id > ? AND b.id <= ? AND b.wichtig = 1 AND b.stand = 'gilt' AND n.zeit >= ?",
-                (bewertung_seit, bewertung, frisch)).fetchall()
-                if z["von_anderen"] and (z["einschaetzung"] not in ("rundschreiben", "meldung", "meldung_braucht_dich")
-                                         or self.inbox_bleibt(z["unterhaltung_id"], geschuetzt, jetzt))}
+            for b in db.execute("SELECT id, einschaetzung, bis_nachricht FROM bewertungen WHERE id > ? AND id <= ? AND wichtig = 1 AND stand = 'gilt'"
+                                " ORDER BY id", (bewertung_seit, bewertung)).fetchall():
+                z = self._wichtig_zu_melden(b["id"], b["bis_nachricht"], bewertung_seit, frisch)
+                if z and (b["einschaetzung"] not in BEWERTUNG_AUTOMATISCH
+                          or self.inbox_bleibt(z["unterhaltung_id"], geschuetzt, jetzt)):
+                    wichtig[z["unterhaltung_id"]] = [z["id"]]
         gestoert = {str(z[0]): z[1] for z in db.execute("SELECT id, zustand_seit FROM konten WHERE zustand = 'gestoert'")}
         return {"ueberblick": tag or "", "nachricht": hoechste, "person": person, "gestoert": gestoert,
                 "neu": neu, "bewertung": bewertung, "wichtig": wichtig,
                 "bewertung_seit": self.bewertung_aelteste_offene(jetzt) if len(SCHEMA) >= 36 else ""}
+
+    def _wichtig_zu_melden(self, bewertung: int, bis: int, bewertung_seit: int, frisch: str):
+        """Die Nachricht, die eine als wichtig eingestufte Bewertung meldet (id, unterhaltung_id), oder None: die jüngste eingehende seit
+        `frisch` (Älteres zählt nirgends mit, auch nicht als schon gemeldet) aus allen Unterhaltungen, die sie kannte, nie die eigene Antwort (#732), auch wenn die in einer anderen Unterhaltung steht.
+        None auch, wenn sie nur neu zugeschnitten ist (#356): Keine eingehende Nachricht ist neuer, als die Bewertungen bis
+        bewertung_seit kannten, und eine davon hat den Stand einer ihrer Unterhaltungen schon als wichtig gemeldet."""
+        ids = self._bewertung_kannte(bewertung) | {z[0] for z in self.db.execute("SELECT unterhaltung_id FROM nachrichten WHERE id = ?", (bis,))}
+        wo = ",".join("?" * len(ids))
+        letzte = self.db.execute("SELECT MAX(id) AS id, unterhaltung_id FROM nachrichten WHERE unterhaltung_id IN (" + wo + ") AND id <= ?"
+                                 " AND richtung = 'eingehend' AND zeit >= ? GROUP BY unterhaltung_id ORDER BY 1 DESC", (*ids, bis, frisch)).fetchall()
+        if not letzte:
+            return None
+        bekannt: dict = {}
+        gemeldet: dict = {}
+        for z in self.db.execute("SELECT bu.unterhaltung_id AS u, b.bis_nachricht AS bis, b.wichtig, b.einschaetzung FROM bewertung_unterhaltungen bu"
+                                 " JOIN bewertungen b ON b.id = bu.bewertung_id WHERE bu.unterhaltung_id IN (" + wo + ") AND b.id <= ?",
+                                 (*ids, bewertung_seit)):
+            bekannt[z["u"]] = max(bekannt.get(z["u"], 0), z["bis"])
+            if z["wichtig"] and z["einschaetzung"] not in BEWERTUNG_AUTOMATISCH:  # Automatisches meldet meist nicht: lieber einmal doppelt als nie
+                gemeldet[z["u"]] = max(gemeldet.get(z["u"], 0), z["bis"])
+        nichts_neues = all(bekannt.get(n["unterhaltung_id"], 0) >= n["id"] for n in letzte)
+        return None if nichts_neues and any(gemeldet.get(n["unterhaltung_id"], 0) >= n["id"] for n in letzte) else letzte[0]
 
     def mitteilung_vorgaenge(self, jetzt: str) -> dict:
         """Für den Wächter (#523), nur Nummern: die offenen Vorgänge, die bei mir liegen (`du`), und die, bei denen Nachfassen

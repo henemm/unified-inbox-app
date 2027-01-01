@@ -449,6 +449,7 @@ def nur_lesen(claude: Claude, eingabe: dict) -> None:
 
 def _eine_offene(speicher) -> int:
     """Lässt nur eine Unterhaltung in der Warteschlange und gibt sie zurück."""
+    speicher.sichere_zusammenfuehren()  # täte sonst der Lauf selbst; der neue Zuschnitt wäre dann zu bewerten (#356)
     u = next(o["unterhaltung"] for o in offen(speicher) if len(speicher._verlauf_ids(o["unterhaltung"])) == 1)
     for o in offen(speicher):
         if o["unterhaltung"] != u:

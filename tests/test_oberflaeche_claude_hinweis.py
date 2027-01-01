@@ -198,3 +198,30 @@ async def test_handlungen_stehen_als_zeilen_und_erst_uebernehmen_fuehrt_sie_aus(
         await karte.get_by_role("button", name=t("web.claude_hinweis.uebernehmen")).wait_for()
         assert speicher.firma(f)["personen"] == [] and speicher.person(q)["id"] == q
         assert [e for e in speicher.person(p)["eintraege"] if e["art"] == "merkmal"] == []
+
+
+@pytest.mark.parametrize("browser", BROWSER)
+async def test_stimmt_nicht_am_uebernommenen_text_zeigt_nicht_umgesetzt(dienst, monat, browser):
+    """#397: Lehnt der Betreiber den übernommenen Text ab, steht an der Karte nicht mehr „Übernommen“; „Rückgängig“ bringt beides zurück."""
+    import os
+    speicher, _ = monat
+    p = speicher.personen(fuer_claude=True)[0]["id"]
+    n = speicher._kontakt_nachricht(p, True)["nachricht"]
+    h = speicher.hinweis_geben(p, TEXT)["id"]
+    speicher.hinweis_vorschlagen(h, "woher", p, "Vom Nachbarschaftsfest 2025.", [n])
+    speicher.hinweis_antworten(h, "Ich schlage vor, das ins Woher zu schreiben.")
+    speicher.hinweis_lauf(h, True, "2027-01-10T10:00:00Z")
+    async with seite(dienst, browser, HANDY, angemeldet=True, pfad=f"/#/personen/{p}") as s:
+        await zeile(s).get_by_role("button", name=t("web.claude_hinweis.uebernehmen")).click()
+        woher = s.locator('[data-abschnitt="woher"]')
+        await woher.get_by_text("Vom Nachbarschaftsfest 2025.").wait_for()
+        await woher.locator("details.mehr summary").click()
+        await woher.get_by_role("button", name=t("web.person.woher_hinweis_stimmt_nicht")).click()
+        await zeile(s).get_by_text(t("web.claude_hinweis.nicht_umgesetzt")).wait_for(timeout=20000)
+        assert await zeile(s).get_by_text(t("web.claude_hinweis.uebernommen")).count() == 0
+        assert await zeile(s).get_by_role("button", name=t("web.claude_hinweis.rueckgaengig")).count() == 0
+        assert await s.evaluate("() => document.documentElement.scrollWidth <= innerWidth")
+        if os.environ.get("BILD") and browser == "chromium":
+            await s.screenshot(path=os.environ["BILD"])
+        await s.locator(".handgriff-hinweis").get_by_role("button", name=t("web.handgriff.rueckgaengig")).click()
+        await zeile(s).get_by_text(t("web.claude_hinweis.uebernommen")).wait_for(timeout=20000)
