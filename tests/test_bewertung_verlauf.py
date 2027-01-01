@@ -48,7 +48,7 @@ def test_lesen_zeigt_alle_nachrichten_des_verlaufs_mit_kanal(jonas):
             assert texte.text(sprache, "konnektor.nachricht", nummer=n) in text
         for kanal in ("linkedin", "mail", "whatsapp"):
             assert texte.text(sprache, "kanal." + kanal) in text
-        assert texte.text(sprache, "konnektor.bewertung.verlauf", nummern=", ".join(str(u) for u in sorted(f.values()))) in text
+        assert texte.text(sprache, "konnektor.bewertung.verlauf", anzahl=len(f), nummern=", ".join(str(u) for u in sorted(f.values()))) in text
 
 
 def test_lesen_einer_unterhaltung_ohne_verlauf_bleibt_wie_bisher(monat):
@@ -56,7 +56,38 @@ def test_lesen_einer_unterhaltung_ohne_verlauf_bleibt_wie_bisher(monat):
     gruppe = next(iter(nummern["gruppen"].values()))
     text, geliefert = konnektor.bewertung_lesen(speicher, {"unterhaltung": gruppe}, "de")
     assert geliefert["unterhaltungen"] == [gruppe]
-    assert texte.text("de", "konnektor.bewertung.verlauf", nummern="0")[:12] not in text
+    assert texte.text("de", "konnektor.bewertung.verlauf", anzahl=0, nummern="0")[:12] not in text
+
+
+def test_antwort_bleibt_klein_bei_hunderten_unterhaltungen_einer_person(jonas):
+    """Der Fall aus #316: Jede Mail ist eine eigene Unterhaltung. Nur die Unterhaltungen der Seite stehen darin, sonst legt Claude Code die
+    Antwort in eine Datei, die der Lauf nicht lesen darf, und die Bewertung kommt nie zustande."""
+    speicher, _, f = jonas
+    z = speicher.db.execute("SELECT u.konto_id AS konto, k.art AS art, k.wert AS wert FROM unterhaltungen u JOIN nachrichten n ON n.unterhaltung_id = u.id"
+                            " JOIN kennungen k ON k.id = n.absender_id WHERE u.id = ? AND n.richtung = 'eingehend'", (f["angebot"],)).fetchone()
+    for i in range(400):
+        neu = speicher.rohnachricht_aufnehmen(z["konto"], {
+            "kennung": f"<viele-{i}@test.example>", "unterhaltung": {"kennung": f"viele-{i}", "art": "direkt"},
+            "zeit": f"2026-12-{1 + i // 20:02d}T{i % 20:02d}:00:00Z", "von": {"art": z["art"], "wert": z["wert"]}, "an": [],
+            "betreff": f"Lieferschein {i}", "text": "Anbei der Lieferschein."})
+    u = neu["unterhaltung"]
+    assert len(speicher.personenverlauf(u, fuer_claude=True)["unterhaltungen"]) == 400 + len(f)
+    gesehen, marke = [], None
+    while True:
+        text, geliefert = konnektor.bewertung_lesen(speicher, {"unterhaltung": u, **({"weiter": marke} if marke else {})}, "de")
+        assert len(text) < 30_000
+        orte = {speicher.nachricht(n)["unterhaltung"] for n in geliefert["nachrichten"]}
+        assert u in geliefert["unterhaltungen"] and orte <= set(geliefert["unterhaltungen"])
+        assert str(400 + len(f)) + " Unterhaltungen" in text
+        gesehen += geliefert["nachrichten"]
+        marke = speicher.personenverlauf_nachrichten(u, vor=marke, anzahl=konnektor.NACHRICHTEN_JE_SEITE, fuer_claude=True, zeichen=konnektor.SEITE_ZEICHEN)["weiter"]
+        if not marke:
+            break
+    alle = {z[0] for w in speicher.personenverlauf(u, fuer_claude=True)["unterhaltungen"]
+            for z in speicher.db.execute("SELECT id FROM nachrichten WHERE unterhaltung_id = ?", (w["id"],))}
+    assert alle <= set(gesehen)  # mit „weiter“ bleibt alles erreichbar
+    speicher.bewertung_setzen(u, GUT, [min(alle)])  # Belege weiter aus dem ganzen Verlauf
+    assert speicher.bewertung_aktuell(u)
 
 
 # ---- Schreiben ------------------------------------------------------------------------------------------------------
@@ -130,6 +161,22 @@ def test_versuche_zaehlen_je_verlauf(jonas):
     speicher.bewertung_versuch(o["unterhaltung"], False, JETZT_S)
     (o2,) = [x for x in speicher.bewertung_offen("2026-12-24T11:00:00Z", anzahl=500) if x["unterhaltung"] in f.values()]
     assert o2["versuche"] == 1
+
+
+def test_obergrenze_gilt_je_verlauf_auch_wenn_der_vertreter_wechselt(jonas):
+    """#316: Die Versuche zählen für den Verlauf, gleich an welcher Unterhaltung sie vermerkt sind; es bleibt ein Merker."""
+    speicher, nummern, f = jonas
+    reihe = list(f.values())
+    for i in range(6):
+        e = speicher.bewertung_versuch(reihe[i % len(reihe)], False, JETZT_S, "nichts_abgelegt", True)
+        assert e["versuche"] == i + 1 and e["aufgegeben"] is (i == 5)
+    assert speicher.db.execute("SELECT COUNT(*) FROM bewertung_versuche").fetchone()[0] == 1
+    spaeter = "2026-12-24T20:00:00Z"
+    assert not [o for o in speicher.bewertung_offen(spaeter, anzahl=500) if o["unterhaltung"] in reihe]
+    assert speicher.bewertung_aufgegeben() == {"nichts_abgelegt": 1}
+    neue_nachricht(speicher, nummern, f["linkedin"], zeit(10))  # neue Post: ein neuer Versuch, von vorn
+    (o,) = [o for o in speicher.bewertung_offen(spaeter, anzahl=500) if o["unterhaltung"] in reihe]
+    assert o["versuche"] == 0 and speicher.bewertung_aufgegeben() == {}
 
 
 # ---- Anweisung ------------------------------------------------------------------------------------------------------

@@ -11,7 +11,8 @@ Terminal, keine Dateien, kein Web), keine anderen Konnektoren und keine Einstell
 nur `bewertung_lesen` und `bewertung_schreiben`. Der Schlüssel (ein eigener Konnektor-Zugang) steht nur in einer Datei mit Rechten 600
 im Wegwerf-Ordner. Ob eine Unterhaltung bewertet ist, entscheidet allein die Datenbank (nicht der Strom von `claude`): Was nicht
 bewertet wurde, bleibt in der Warteschlange und wird mit wachsendem Abstand wiederholt (höchstens stündlich, bis die Unterhaltung aus dem
-Rückblick von drei Tagen fällt; die Zeile zeigt so lange die Regel-Fassung). Was unter „Wartet auf dich“ steht, wird auch dann
+Rückblick von drei Tagen fällt; die Zeile zeigt so lange die Regel-Fassung). Hat Claude sechsmal gelesen und nichts abgelegt, ist Schluss
+bis zur nächsten Nachricht, bei Störungen erst nach 72 Versuchen; der Grund bleibt stehen (`eingang auswerten`, #316). Was unter „Wartet auf dich“ steht, wird auch dann
 nachgeholt, wenn es älter ist (Bestand, neue Post zuerst). Die Erfolgsmeldung (Überwachung) geht nur nach einem Durchgang ohne
 Misserfolg hinaus. Den Verbrauch jedes Laufs, auch des gescheiterten, hält `eingang-verbrauch.jsonl` neben der Datenbank fest:
 nur Zahlen, nie Inhalte.
@@ -362,9 +363,9 @@ def _ergebnis(strom: str) -> dict:
     return letzte
 
 
-def _werkzeugfehler(strom: str) -> list[str]:
-    """Die Meldungen der abgelehnten Werkzeugaufrufe im Strom (höchstens fünf). Es sind die festen Texte des Konnektors, nie Inhalte."""
-    texte_ = []
+def _werkzeugantworten(strom: str) -> list[dict]:
+    """Die Antworten auf Werkzeugaufrufe im Strom."""
+    antworten = []
     for zeile in strom.splitlines():
         try:
             daten = json.loads(zeile)
@@ -372,11 +373,20 @@ def _werkzeugfehler(strom: str) -> list[str]:
             continue
         inhalt = daten.get("message", {}).get("content") if isinstance(daten, dict) and isinstance(daten.get("message"), dict) else None
         for teil in inhalt if isinstance(inhalt, list) else []:
-            if isinstance(teil, dict) and teil.get("type") == "tool_result" and teil.get("is_error"):
-                wert = teil.get("content")
-                if isinstance(wert, list):
-                    wert = " ".join(t.get("text", "") for t in wert if isinstance(t, dict))
-                texte_.append(str(wert)[:300])
+            if isinstance(teil, dict) and teil.get("type") == "tool_result":
+                antworten.append(teil)
+    return antworten
+
+
+def _werkzeugfehler(strom: str) -> list[str]:
+    """Die Meldungen der abgelehnten Werkzeugaufrufe im Strom (höchstens fünf). Es sind die festen Texte des Konnektors, nie Inhalte."""
+    texte_ = []
+    for teil in _werkzeugantworten(strom):
+        if teil.get("is_error"):
+            wert = teil.get("content")
+            if isinstance(wert, list):
+                wert = " ".join(t.get("text", "") for t in wert if isinstance(t, dict))
+            texte_.append(str(wert)[:300])
     return texte_[:5]
 
 
@@ -432,12 +442,13 @@ def durchgang(einst, schluessel: str, meldung: str, speicher: Speicher, *, ausfu
             elif not grund:
                 grund = ("gestoert" if code != 0 or antwort.get("subtype") != "success" or antwort.get("is_error")
                          else "nichts_abgelegt" if not fertig else "unvollstaendig")
-            for u in nummern:
-                speicher.bewertung_versuch(u, u in fertig, jetzt_s)
+            # Vergeblich: Claude hat gelesen und trotzdem nichts abgelegt. Ohne eine gelungene Antwort war der Konnektor nicht da: Störung (#316).
+            vergeblich = grund in ("nichts_abgelegt", "unvollstaendig") and any(not a.get("is_error") for a in _werkzeugantworten(strom))
+            aufgegeben = sum(speicher.bewertung_versuch(u, u in fertig, jetzt_s, grund, vergeblich)["aufgegeben"] for u in nummern)
             ergebnis["gelungen"] += len(fertig)
             ergebnis["gescheitert"] += len(nummern) - len(fertig)
-            _eintragen(einst, _eintrag(einst, jetzt, art, len(nummern), len(fertig), grund, antwort, _werkzeugfehler(strom)),
-                      verbrauchsdatei(einst))
+            _eintragen(einst, {**_eintrag(einst, jetzt, art, len(nummern), len(fertig), grund, antwort, _werkzeugfehler(strom)),
+                               **({"aufgegeben": aufgegeben} if aufgegeben else {})}, verbrauchsdatei(einst))
     if not sammeln:
         if not faellig:  # neue Post hat Vorrang vor dem Bestand
             _nachholen(einst, schluessel, speicher, jetzt, ausfuehren, ergebnis)
@@ -656,6 +667,15 @@ def auswerten(einst, bis: datetime | None = None) -> dict:
     return _auswerten_datei(einst, bis, datei=verbrauchsdatei(einst), extra=("bewertet",))
 
 
+def _aufgegeben(einst) -> dict[str, int]:
+    """Unterhaltungen, die nach der Obergrenze ohne Bewertung blieben, je Grund (#316)."""
+    speicher = Speicher(einst.daten)
+    try:
+        return speicher.bewertung_aufgegeben()
+    finally:
+        speicher.schliessen()
+
+
 def _nachpruefung_zahlen(einst) -> dict:
     """Zahlen der Nachprüfung (#467); leer, wenn es nichts nachzuprüfen gab."""
     speicher = Speicher(einst.daten)
@@ -672,6 +692,8 @@ def kommando(angaben: list[str], einst) -> int:
     if angaben == ["auswerten"]:
         w = auswerten(einst)
         print(t("betrieb.eingang_woche", **w, token=w["je_lauf"]["token"], dauer=w["je_lauf"]["dauer_s"]))
+        if gruende := _aufgegeben(einst):
+            print(t("betrieb.eingang_aufgegeben", anzahl=sum(gruende.values()), gruende=", ".join(f"{g} {n}" for g, n in sorted(gruende.items()))))
         return 0
     if angaben == ["beurteilung"]:  # nur Zahlen (#388): Zusammenführungen nach Regel und von Claude, die Quote „getrennt“, Zweifel
         speicher = Speicher(einst.daten)

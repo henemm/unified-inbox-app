@@ -447,14 +447,16 @@ def _verlauf_lesen(speicher: Speicher, e: dict, sprache: str) -> tuple[str, dict
     verlauf = speicher.personenverlauf(e["unterhaltung"], fuer_claude=True)
     if len(verlauf["unterhaltungen"]) < 2:
         return unterhaltung_lesen(speicher, e, sprache)
-    kopf = {x["id"]: speicher.unterhaltung(x["id"], fuer_claude=True) for x in verlauf["unterhaltungen"]}
     abschnitt = speicher.personenverlauf_nachrichten(e["unterhaltung"], vor=e.get("weiter"), anzahl=NACHRICHTEN_JE_SEITE,
                                                      fuer_claude=True, zeichen=SEITE_ZEICHEN)
+    # Nur die Unterhaltungen dieser Seite (#316): Bei Hunderten sprengten allein die Kopfzeilen die Ausgabegrenze von Claude Code.
+    hier = {n["unterhaltung"] for n in abschnitt["nachrichten"]} | {e["unterhaltung"]}
+    kopf = {x["id"]: speicher.unterhaltung(x["id"], fuer_claude=True) for x in verlauf["unterhaltungen"] if x["id"] in hier}
     personen: list[int] = []
-    zeilen = [t("konnektor.bewertung.verlauf", nummern=", ".join(str(n) for n in sorted(kopf)))]
+    zeilen = [t("konnektor.bewertung.verlauf", anzahl=len(verlauf["unterhaltungen"]), nummern=", ".join(str(n) for n in sorted(kopf)))]
     zeilen += [_unterhaltung_kopf(u, sprache, personen) for u in kopf.values()]
-    if e.get("weiter") is None:  # die Einordnungen von Claude nur auf der ersten Seite
-        for u in kopf:
+    for u in kopf:  # die Einordnungen von Claude; die der angefragten Unterhaltung nur auf der ersten Seite
+        if e.get("weiter") is None or u != e["unterhaltung"]:
             zeilen += _einordnungen(speicher.einordnungen(unterhaltung=u, fuer_claude=True), sprache)
     ort = {u: _zeile(t("konnektor.unterhaltung", nummer=u), _kopf(k["konto"]["bezeichnung"]), t("kanal." + k["konto"]["kanal"]))
            for u, k in kopf.items()}
