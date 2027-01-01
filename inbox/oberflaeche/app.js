@@ -547,9 +547,9 @@ async function rueckgaengig() {
     } else await (letzter.zurueck ? letzter.zurueck() : senden(`/api/handgriffe/${letzter.h.id}/zurueck`, {}));
     hinweisLeeren();
     letzter.nachher();
-  } catch {
+  } catch (f) {
     clearTimeout(handgriffStand.uhr);
-    document.querySelector('.handgriff-hinweis')?.replaceChildren(el('span', { text: t('web.fehler') }));
+    document.querySelector('.handgriff-hinweis')?.replaceChildren(el('span', { text: f.meldung || t('web.fehler') }));
     handgriffStand.uhr = setTimeout(hinweisLeeren, HANDGRIFF_MS);
   }
 }
@@ -3006,15 +3006,33 @@ function personWer(id, p, vorschlag, laden) {
 
 function seiteLinkedinKontakt(profil) {
   const [kopf, rest, fehler] = [el('h1'), el('div', { class: 'person-inhalt' }), ort()];
+  const ersetzen = (adresse) => {  // an die Stelle dieser Seite; „‹ Suche“ bleibt der Weg zurück
+    weg.pop();
+    history.replaceState(null, '', adresse);
+    zeigen();
+  };
+  function aufnehmen(k) {  // das Zurücknehmen unten an der neuen Person führt hierher zurück (BED-04)
+    const b = el('button', { type: 'button', class: ['knopf', 'haupt'], text: t('web.linkedin.aufnehmen') });
+    b.addEventListener('click', async () => {
+      b.disabled = true;
+      try {
+        const { person, neu } = await senden('/api/linkedin/aufnehmen', { profil });
+        if (!kopf.isConnected) return;
+        ersetzen('#/personen/' + person);
+        if (neu) rueckgaengigZeigen(fmt(t('web.linkedin.aufgenommen'), { name: k.name }),
+          () => senden(`/api/personen/${person}/aufnehmen/zurueck`, {}), () => ersetzen('#/suche/linkedin/' + encodeURIComponent(k.profil)));
+      } catch (e) {
+        fehler.fehler(e.meldung || t('web.fehler'));
+        b.disabled = false;
+      }
+    });
+    return b;
+  }
   async function laden() {
     try {
       const { kontakt: k } = await senden('/api/linkedin/kontakt', { profil });
-      if (k.person) {  // gehört inzwischen einer Person: gleich zu ihr
-        weg.pop();
-        history.replaceState(null, '', '#/personen/' + k.person);
-        zeigen();
-        return;
-      }
+      if (!kopf.isConnected) return;
+      if (k.person) return ersetzen('#/personen/' + k.person);  // gehört inzwischen einer Person: gleich zu ihr
       fehler.leeren();
       kopf.textContent = k.name;
       document.title = k.name;
@@ -3022,7 +3040,7 @@ function seiteLinkedinKontakt(profil) {
         el('p', { class: 'klein' }, el('span', { class: 'marke', text: t('web.person.wer.marke') })),
         el('p', { text: verbundenText(k).join(' · ') }),
         ...(k.nachricht ? [] : [el('p', { class: ['klein', 'leise'], text: t('web.linkedin.keine_nachricht') })]),
-        el('div', { class: 'knoepfe' }, linkedinLink(k.adresse, 'knopf'))));
+        el('div', { class: 'knoepfe' }, linkedinLink(k.adresse, 'knopf'), aufnehmen(k))));
     } catch (e) {
       fehler.fehler(e.meldung || t('web.fehler'));
     }

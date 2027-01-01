@@ -23,6 +23,15 @@ HUELLE_PFADE = ("inbox/oberflaeche/", "inbox/seiten.py")
 DATEI = "inbox/aenderungen.py"
 
 EINTRAEGE = (
+    {"nr": 76, "datum": "2027-01-01",
+     "de": {"satz": "LinkedIn-Kontakte aus der Suche lassen sich jetzt in Contacts aufnehmen.",
+            "punkte": ["Ein Tipp auf „In Contacts aufnehmen“ macht aus dem Kontakt eine Person mit verknüpftem LinkedIn-Profil.",
+                       "„Rückgängig“ macht es wieder zu einem bloßen Kontakt, solange du an der Person noch nichts geändert hast.",
+                       "Auch Claude findet diese Kontakte, wenn du nach einem Namen fragst."]},
+     "en": {"satz": "LinkedIn contacts from search can now be added to Contacts.",
+            "punkte": ["Tap “Add to Contacts” to turn the contact into a person with a linked LinkedIn profile.",
+                       "“Undo” turns it back into a plain contact as long as you have not changed the person.",
+                       "Claude finds these contacts too when you ask for a name."]}},
     {"nr": 75, "datum": "2027-01-01",
      "de": {"satz": "Die Suche findet jetzt auch LinkedIn-Kontakte, mit denen du noch nie geschrieben hast.",
             "punkte": ["Sie stehen unter den übrigen Treffern, mit dem Monat, seit dem ihr verbunden seid.",
