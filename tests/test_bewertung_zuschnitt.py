@@ -225,3 +225,37 @@ def test_eigene_frische_antwort_meldet_keine_alte_nachricht_als_wichtig(getrennt
     _eigene_nachricht(speicher, f["whatsapp"], zeit(8))
     einschaetzen(speicher, f["whatsapp"], "zur_kenntnis", wichtig=True)
     assert _wichtig_seit(speicher, stand) == {}
+
+
+def test_laengst_gemeldetes_auf_anderem_weg_verschluckt_die_neue_nachricht_nicht(getrennt):
+    speicher, nummern, f, jonas, neu = getrennt
+    einschaetzen(speicher, f["whatsapp"], "zur_kenntnis", wichtig=True)  # vor Wochen wichtig
+    nachricht = neue_nachricht(speicher, nummern, f["linkedin"], zeit(10), zeit(10))
+    einschaetzen(speicher, f["linkedin"], "zur_kenntnis", wichtig=False)
+    stand = speicher.mitteilung_lage(0, JETZT_S)
+    speicher.personen_zusammenfuehren(jonas, neu)
+    einschaetzen(speicher, f["linkedin"], "zur_kenntnis", wichtig=True)
+    assert _wichtig_seit(speicher, stand) == {f["linkedin"]: [nachricht]}
+
+
+def test_nie_bewerteter_altbestand_gilt_nicht_als_neu(getrennt):
+    speicher, nummern, f, jonas, neu = getrennt
+    speicher.db.execute("DELETE FROM bewertungen WHERE unterhaltung_id = ?", (f["linkedin"],))
+    neue_nachricht(speicher, nummern, f["whatsapp"], zeit(10), zeit(10))
+    einschaetzen(speicher, f["whatsapp"], "zur_kenntnis", wichtig=True)
+    stand = speicher.mitteilung_lage(0, JETZT_S)
+    assert list(stand["wichtig"]) == [f["whatsapp"]]
+    speicher.personen_zusammenfuehren(jonas, neu)
+    einschaetzen(speicher, f["whatsapp"], "zur_kenntnis", wichtig=True)
+    assert _wichtig_seit(speicher, stand) == {}
+
+
+@pytest.mark.parametrize("weg", ["whatsapp", "linkedin"])
+def test_nachtraeglich_eingelesenes_verdraengt_die_frische_nachricht_nicht(getrennt, weg):
+    speicher, nummern, f, jonas, neu = getrennt
+    speicher.personen_zusammenfuehren(jonas, neu)
+    stand = speicher.mitteilung_lage(0, JETZT_S)
+    frisch = neue_nachricht(speicher, nummern, f["linkedin"], zeit(10), zeit(10))
+    neue_nachricht(speicher, nummern, f[weg], zeit(9), ALT)
+    einschaetzen(speicher, f["linkedin"], "zur_kenntnis", wichtig=True)
+    assert _wichtig_seit(speicher, stand) == {f["linkedin"]: [frisch]}

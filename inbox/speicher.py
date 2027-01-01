@@ -7380,24 +7380,24 @@ class Speicher:
             geschuetzt = self._inbox_geschuetzt()  # was nicht in der Inbox steht, meldet auch nicht als wichtig (#716)
             for b in db.execute("SELECT id, einschaetzung, bis_nachricht FROM bewertungen WHERE id > ? AND id <= ? AND wichtig = 1 AND stand = 'gilt'"
                                 " ORDER BY id", (bewertung_seit, bewertung)).fetchall():
-                z = self._wichtig_zu_melden(b["id"], b["bis_nachricht"], bewertung_seit)
-                if z and z["zeit"] >= frisch and (b["einschaetzung"] not in BEWERTUNG_AUTOMATISCH
-                                                  or self.inbox_bleibt(z["unterhaltung_id"], geschuetzt, jetzt)):
+                z = self._wichtig_zu_melden(b["id"], b["bis_nachricht"], bewertung_seit, frisch)
+                if z and (b["einschaetzung"] not in BEWERTUNG_AUTOMATISCH
+                          or self.inbox_bleibt(z["unterhaltung_id"], geschuetzt, jetzt)):
                     wichtig[z["unterhaltung_id"]] = [z["id"]]
         gestoert = {str(z[0]): z[1] for z in db.execute("SELECT id, zustand_seit FROM konten WHERE zustand = 'gestoert'")}
         return {"ueberblick": tag or "", "nachricht": hoechste, "person": person, "gestoert": gestoert,
                 "neu": neu, "bewertung": bewertung, "wichtig": wichtig,
                 "bewertung_seit": self.bewertung_aelteste_offene(jetzt) if len(SCHEMA) >= 36 else ""}
 
-    def _wichtig_zu_melden(self, bewertung: int, bis: int, bewertung_seit: int):
-        """Die Nachricht, die eine als wichtig eingestufte Bewertung meldet (id, unterhaltung_id, zeit), oder None: die jüngste eingehende
-        aus allen Unterhaltungen, die sie kannte, nie die eigene Antwort (#732), auch wenn die in einer anderen Unterhaltung steht.
+    def _wichtig_zu_melden(self, bewertung: int, bis: int, bewertung_seit: int, frisch: str):
+        """Die Nachricht, die eine als wichtig eingestufte Bewertung meldet (id, unterhaltung_id), oder None: die jüngste eingehende seit
+        `frisch` (Älteres zählt nirgends mit, auch nicht als schon gemeldet) aus allen Unterhaltungen, die sie kannte, nie die eigene Antwort (#732), auch wenn die in einer anderen Unterhaltung steht.
         None auch, wenn sie nur neu zugeschnitten ist (#356): Keine eingehende Nachricht ist neuer, als die Bewertungen bis
         bewertung_seit kannten, und eine davon hat den Stand einer ihrer Unterhaltungen schon als wichtig gemeldet."""
         ids = self._bewertung_kannte(bewertung) | {z[0] for z in self.db.execute("SELECT unterhaltung_id FROM nachrichten WHERE id = ?", (bis,))}
         wo = ",".join("?" * len(ids))
-        letzte = self.db.execute("SELECT MAX(id) AS id, unterhaltung_id, zeit FROM nachrichten WHERE unterhaltung_id IN (" + wo + ") AND id <= ?"
-                                 " AND richtung = 'eingehend' GROUP BY unterhaltung_id ORDER BY 1 DESC", (*ids, bis)).fetchall()
+        letzte = self.db.execute("SELECT MAX(id) AS id, unterhaltung_id FROM nachrichten WHERE unterhaltung_id IN (" + wo + ") AND id <= ?"
+                                 " AND richtung = 'eingehend' AND zeit >= ? GROUP BY unterhaltung_id ORDER BY 1 DESC", (*ids, bis, frisch)).fetchall()
         if not letzte:
             return None
         bekannt: dict = {}
