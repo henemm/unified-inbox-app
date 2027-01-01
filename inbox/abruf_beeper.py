@@ -206,7 +206,8 @@ async def abrufen(speicher: Speicher, konto_id: int, zugang: Zugang, rueckblick:
             ab = seit if zuletzt is None else min(neu_ab, max(seit, zuletzt - UEBERLAPP))
         else:
             # Bestand aus der Zeit vor #404: steht noch als Gruppe da und wird ohne neue Nachricht direkt (#774)
-            speicher.chat_direkt_melden(konto_id, {"kennung": chat["id"], "titel": _titel(chat), "beteiligte": _gegenueber(chat, zugang.netz)})
+            if speicher.gruppe_stand(konto_id, chat["id"])[0]:
+                speicher.chat_direkt_melden(konto_id, {"kennung": chat["id"], "titel": _titel(chat), "beteiligte": _gegenueber(chat, zugang.netz)})
             ab = neu_ab
         if (_zeit(chat.get("lastActivity")) or jetzt) < ab:
             continue

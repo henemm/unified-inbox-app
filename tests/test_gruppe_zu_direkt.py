@@ -104,6 +104,51 @@ async def test_echte_und_abgewaehlte_gruppen_bleiben(server, speicher, konten, f
     assert _art(speicher, u) == "gruppe" and json.dumps(speicher.gruppen()[0]["ausgewaehlt"]) == vorher
 
 
+@pytest.mark.parametrize("fall", ["wanderplan_zu_zweit", "kochclub_nach_austritt", "zwei_gleichen_namens"])
+async def test_gruppe_mit_eigenem_namen_bleibt(server, speicher, konten, fall):  # noqa: F811
+    """Nur eine Person ist noch da oder zwei heißen gleich: Das allein macht aus einer Gruppe keinen privaten Chat."""
+    if fall == "zwei_gleichen_namens":
+        andere, titel = (MIA1, MIA2), "Doppelkopf"
+        u = _gruppe(speicher, konten["signal"], andere, titel=titel, mitglieder=andere)
+        assert len({z[0] for z in speicher.db.execute("SELECT person_id FROM kennungen WHERE person_id IS NOT NULL")}) == 2
+    else:
+        andere, titel = (MIA1,), "Wanderplan" if fall == "wanderplan_zu_zweit" else "Kochclub"
+        u = _gruppe(speicher, konten["signal"], titel=titel, mitglieder=andere if fall == "wanderplan_zu_zweit" else None)
+    _quelle(server, andere, titel=titel)
+    assert await lauf(speicher, konten, "signal") == ""
+    assert _art(speicher, u) == "gruppe" and speicher.unterhaltung(u)["titel"] == titel
+
+
+async def test_tritt_jemand_bei_wird_er_wieder_gruppe_und_nichts_fehlt(server, speicher, konten):  # noqa: F811
+    u = _gruppe(speicher, konten["signal"])
+    _quelle(server)
+    assert await lauf(speicher, konten, "signal") == "" and _art(speicher, u) == "direkt"
+    server.chats.clear()
+    _quelle(server, (MIA1, MIA2, JONAS), nachrichten=[nachricht("neu", JONAS, "2026-06-10T11:00:00Z", "Bin jetzt auch dabei")])
+    server.chats[-1]["lastActivity"] = "2026-06-10T11:00:00Z"
+    assert await lauf(speicher, konten, "signal") == ""
+    assert _art(speicher, u) == "gruppe" and speicher.gruppen()[0]["ausgewaehlt"] is True and _anzahl(speicher, u) == (3, 3)
+    assert "Bin jetzt auch dabei" in texte_im_speicher(speicher, "signal")
+    assert speicher.db.execute("SELECT COUNT(*) FROM verlauf WHERE art = 'wieder_gruppe'").fetchone()[0] == 1
+
+
+async def test_unentschiedene_gruppe_steht_danach_wieder_zur_auswahl(server, speicher, konten):  # noqa: F811
+    """Ein Beitritt ist kein Ja: Wer über die Gruppe nie entschieden hat, wird gefragt, bevor Fremdes eingelesen wird."""
+    u = speicher.gruppe_melden(konten["signal"], {"kennung": MIA, "titel": "Mia & Mia"})["id"]
+    _quelle(server, nachrichten=[nachricht("a", MIA1, "2026-06-02T09:00:00Z", "Hallo")])
+    assert await lauf(speicher, konten, "signal") == "" and _art(speicher, u) == "direkt"
+    speicher.gruppe_melden(konten["signal"], {"kennung": MIA, "titel": "Mia & Mia"})
+    assert _art(speicher, u) == "gruppe" and speicher.gruppen()[0]["ausgewaehlt"] is None and _anzahl(speicher, u) == (1, 1)
+
+
+async def test_kaputter_alter_einzelchat_stoppt_den_abruf_nicht(server, speicher, konten):  # noqa: F811
+    speicher.abschnitt_aufnehmen(konten["signal"], [], {"bis": "2026-06-10T11:00:00Z"})
+    kaputt = chat("!alt:beeper.local", "Ida", "single", [IDA], "2026-06-01T08:00:00Z", KONTO_SIG, "Signal")
+    kaputt["participants"] = [ICH]
+    server.chats.append(kaputt)
+    assert await lauf(speicher, konten, "signal") == ""
+
+
 async def test_entscheidungen_am_chat_bleiben(server, speicher, konten):  # noqa: F811
     zweite = "!mia-zwei:beeper.local"
     u, spaeter = _gruppe(speicher, konten["signal"], (MIA1, MIA1)), _gruppe(speicher, konten["signal"], kennung=zweite)

@@ -7713,7 +7713,7 @@ class Speicher:
         with self._schreiben() as db:
             konto = self._nachrichten_konto(konto_id)
             gruppe = self._unterhaltung(konto["id"], {**{k: daten[k] for k in ("kennung", "titel") if k in daten}, "art": "gruppe"})
-            if gruppe["art"] != "gruppe":  # unter dieser Kennung gibt es schon eine andere Unterhaltung
+            if gruppe["art"] != "gruppe" and not self._wieder_gruppe(gruppe["id"]):  # schon immer eine andere Unterhaltung
                 raise Fehler("unterhaltung_art")
             if angaben:
                 bisher = json.loads(gruppe["gruppe_angaben"] or "{}")
@@ -7884,14 +7884,20 @@ class Speicher:
 
     def _gruppe_war_keine(self, z, beteiligte) -> bool:
         """Die Quelle nennt den Chat `z` jetzt einen direkten mit `beteiligte`. Ist die gespeicherte Gruppe dann ein privater Chat (etwa
-        eine „Gruppe“ aus mir und einer Person mit zwei Nummern, #404, #774)? Nur wenn alle, die je darin geschrieben haben oder als
-        Mitglied gemeldet waren, unter den jetzigen Beteiligten sind (dieselbe Kennung oder Person) und hinter ihnen nicht zwei
-        bestätigte Kontakte stehen: Sonst ist es eine echte Gruppe, aus der andere ausgetreten sind. Eine abgewählte bleibt es immer."""
+        eine „Gruppe“ aus mir und einer Person mit zwei Nummern, #404, #774)? Ist etwas entschieden oder gespeichert, nur wenn
+        - die Quelle die Person mindestens zweimal nennt oder der Titel aus zwei gleichen Hälften besteht („Mia & Mia“): Sonst kann es
+          eine Gruppe mit eigenem Namen sein, in der nur noch eine Person ist,
+        - alle, die je darin geschrieben haben oder als Mitglied gemeldet waren, unter den jetzigen Beteiligten sind (dieselbe Kennung
+          oder Person): Sonst sind andere ausgetreten,
+        - nicht zwei verschiedene Personen dahinterstehen (zwei gleichen Namens). Eine abgewählte bleibt es immer."""
         if z["art"] != "gruppe" or z["gruppe_ausgewaehlt"] == 0:
             return False
+        if z["gruppe_ausgewaehlt"] is None and not z["anzahl"]:
+            return True
         jetzt = [k for b in _liste(beteiligte) if (k := self._kennung_nachschlagen(b)) and not (k[2] and k[2]["eigen"])]
-        if not jetzt:  # ohne Angabe, wer dabei ist, nur solange nichts entschieden und nichts gespeichert ist
-            return z["gruppe_ausgewaehlt"] is None and not z["anzahl"]
+        haelften = [h.strip().casefold() for h in z["titel"].split("&")]
+        if not jetzt or (len(jetzt) < 2 and not (len(haelften) == 2 and haelften[0] and haelften[0] == haelften[1])):
+            return False
         angaben = json.loads(z["gruppe_angaben"] or "{}") if "gruppe_angaben" in z.keys() else {}
         frueher = [(k["art"], k["wert"], k) for k in self.db.execute(
             "SELECT kn.* FROM beteiligte b JOIN kennungen kn ON kn.id = b.kennung_id WHERE b.unterhaltung_id = ? AND kn.eigen = 0", (z["id"],))]
@@ -7900,21 +7906,32 @@ class Speicher:
         def person(k) -> int | None:
             return k[2]["person_id"] if k[2] and k[2]["stand"] in ("sicher", "bestaetigt") else None
         kennungen, personen = {k[:2] for k in jetzt}, {person(k) for k in jetzt} - {None}
-        bestaetigt = {person(k) for k in jetzt + frueher if k[2] and k[2]["stand"] == "bestaetigt"}
-        return len(bestaetigt) < 2 and all(k[:2] in kennungen or person(k) in personen for k in frueher)
+        return len(personen) < 2 and all(k[:2] in kennungen or person(k) in personen for k in frueher)
 
     def _gruppe_zu_direkt(self, z, titel: str) -> sqlite3.Row:
         """Macht aus einer Gruppe einen direkten Chat; nur innerhalb einer Änderung. Nachrichten, Handgriffe und Vorgänge hängen an der
         Unterhaltung und bleiben. Der Vermerk nennt die jüngste Bewertung: Alle bis dahin kannten den Chat nur als Gruppe, darum
-        schätzt Claude seinen Verlauf neu ein (`_bewertung_kannte`, #774)."""
+        schätzt Claude seinen Verlauf neu ein (`_bewertung_kannte`, #774). Dazu die Auswahl, für `_wieder_gruppe`."""
         db = self.db
         bis = db.execute("SELECT COALESCE(MAX(id), 0) FROM bewertungen").fetchone()[0] if self._bewertungen else 0
         db.execute("UPDATE unterhaltungen SET art = 'direkt', gruppe_ausgewaehlt = NULL, titel = CASE WHEN ?1 != '' THEN ?1 ELSE titel END"
                    " WHERE id = ?2", (titel, z["id"]))
         if self._bewertungen and len(SCHEMA) >= 36:
             db.execute("DELETE FROM bewertung_versuche WHERE unterhaltung_id = ?", (z["id"],))
-        self._vermerken("dienst", "unterhaltung", z["id"], "direkt_geworden", bis_bewertung=bis)
+        self._vermerken("dienst", "unterhaltung", z["id"], "direkt_geworden", bis_bewertung=bis, ausgewaehlt=z["gruppe_ausgewaehlt"])
         return db.execute("SELECT * FROM unterhaltungen WHERE id = ?", (z["id"],)).fetchone()
+
+    def _wieder_gruppe(self, unterhaltung_id: int) -> bool:
+        """Die Quelle nennt einen Chat wieder Gruppe, den `_gruppe_zu_direkt` umgestellt hat (jemand ist beigetreten, #774): Er wird es
+        wieder, mit der Auswahl von damals, sonst ginge Neues verloren. Nein, wenn er nie eine Gruppe war; nur innerhalb einer Änderung."""
+        v = self.db.execute("SELECT angaben FROM verlauf WHERE gegenstand = 'unterhaltung' AND gegenstand_id = ? AND art = 'direkt_geworden'"
+                            " ORDER BY id DESC LIMIT 1", (unterhaltung_id,)).fetchone()
+        if v is None:
+            return False
+        self.db.execute("UPDATE unterhaltungen SET art = 'gruppe', gruppe_ausgewaehlt = ? WHERE id = ?",
+                        (json.loads(v["angaben"]).get("ausgewaehlt"), unterhaltung_id))
+        self._vermerken("dienst", "unterhaltung", unterhaltung_id, "wieder_gruppe")
+        return True
 
     def chat_direkt_melden(self, konto_id: int, daten: dict) -> bool:
         """Die Quelle führt den Chat {kennung, titel, beteiligte} als direkten, auch ohne neue Nachricht (#774): Steht er hier noch als
