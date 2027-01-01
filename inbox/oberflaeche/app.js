@@ -3595,7 +3595,8 @@ function claudeHinweis(basis, verlauf, nachladen, laden, wie = {}) {
 
   function karte(v) {
     const entschieden = v.entscheidung ? [el('span', { class: 'cv-entschieden', text: t('web.claude_hinweis.' + v.entscheidung) }),
-      knopf('web.claude_hinweis.rueckgaengig', 'textknopf', (b) => tun(b, () => senden(`/api/hinweise/${v.id}/rueckgaengig`, {})))] : [
+      ...(v.entscheidung === 'nicht_umgesetzt' ? [] : [
+        knopf('web.claude_hinweis.rueckgaengig', 'textknopf', (b) => tun(b, () => senden(`/api/hinweise/${v.id}/rueckgaengig`, {})))])] : [
       knopf('web.claude_hinweis.uebernehmen', ['knopf', 'haupt'], (b) => tun(b, () => senden(`/api/hinweise/${v.id}/uebernehmen`, {}))),
       knopf('web.claude_hinweis.verwerfen', 'knopf', (b) => tun(b, () => senden(`/api/hinweise/${v.id}/verwerfen`, {})))];
     return el('div', { class: 'cv-karte', 'data-entscheidung': v.entscheidung || 'offen' }, claudeKopf(v.antwort_am),

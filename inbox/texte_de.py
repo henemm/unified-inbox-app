@@ -991,6 +991,7 @@ TEXTE = {
     "web.claude_hinweis.rueckgaengig": "Rückgängig",
     "web.claude_hinweis.uebernommen": "✓ Übernommen",
     "web.claude_hinweis.verworfen": "Verworfen",
+    "web.claude_hinweis.nicht_umgesetzt": "Nicht umgesetzt · du hast Claudes Text abgelehnt",
     "web.claude_hinweis.verlauf": "Verlauf",
     "web.claude_hinweis.verlauf_zu": "Verlauf ausblenden",
     "web.claude_hinweis.stelle.woher": "Woher",
