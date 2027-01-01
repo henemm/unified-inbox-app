@@ -1524,6 +1524,7 @@ TEXTE.update({
     "konnektor.werkzeug.vorgang_anlegen": "Einen neuen Vorgang anlegen (ein Thema über mehrere Nachrichten, Unterhaltungen und Kanäle): name (höchstens 80 Zeichen, einmalig) und belege (Nummern von Nachrichten). Er braucht mindestens zwei verschiedene Nachrichten als Beleg; reicht eine, nenne in anlass kurz, warum. Prüfe vorher mit akten_suchen, ob es ihn schon gibt. Gilt sofort, ist als von Claude gekennzeichnet und löst nichts aus.",
     "konnektor.bewertung.verlauf": "Verlauf dieser Person über alle Kanäle: {anzahl} Unterhaltungen, auf dieser Seite {nummern}. Die Nachrichten stehen unten in einer Zeitfolge, je mit Unterhaltung und Kanal. Deine Bewertung gilt für den ganzen Verlauf: belege dürfen Nachrichten aus jeder dieser Unterhaltungen sein, du schreibst sie an eine beliebige von ihnen.",
     "konnektor.bewertung.vorgang": "Vorgang „{name}“: weitere Unterhaltungen {nummern}. Die jüngsten Nachrichten daraus stehen unten, je mit Unterhaltung und Kanal. Sie gehören zum selben Thema, auch wenn sie von anderen Personen oder aus anderen Kanälen stammen. belege dürfen auch Nachrichten daraus sein.",
+    "konnektor.bewertung.vorgang_weggelassen": "Weitere Nachrichten daraus, hier aus Platzgründen weggelassen: {nummern}. Bei Bedarf einzeln mit nachricht_lesen.",
     "konnektor.bewertung.vorgang_stand.offen": "offen",
     "konnektor.bewertung.vorgang_stand.erledigt": "erledigt",
     "konnektor.bewertung.keine": "Es gibt noch keine Bewertung von Claude zu dieser Unterhaltung.",

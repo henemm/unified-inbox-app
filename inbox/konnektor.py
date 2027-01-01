@@ -23,7 +23,9 @@ MARKE_ENDE = "⟦Ende fremder Inhalt⟧"
 NACHRICHTEN_JE_SEITE = 75
 SEITE_ZEICHEN = 40000  # Text je Seite einer Unterhaltung: darüber sprengt die Antwort die Ausgabegrenze von Claude Code (#316)
 SEITE_GESAMT = 60000  # Zeichen der ganzen Seite samt Köpfen und Empfängern (#316)
-EINORDNUNGEN_JE_SEITE = 20  # so viele Einordnungen von Claude aus einem Verlauf, die neuesten
+EINORDNUNGEN_JE_SEITE = 20  # so viele Einordnungen von Claude aus einem Verlauf: die der angefragten Unterhaltung, dann die neuesten
+AUSZUG_ZEICHEN = 3000  # Text je Nachricht aus den weiteren Unterhaltungen eines Vorgangs; ganz zeigt sie nachricht_lesen (#316)
+AUSZUEGE_ZEICHEN = 20000  # alle Vorgänge einer Unterhaltung samt Auszügen zusammen, damit die Seite unter SEITE_GESAMT bleibt
 ANTWORT_MAIL_ZEICHEN = 6000  # die beantwortete Mail ohne Verlauf, für antwort_vorbereiten (#627)
 ANTWORT_FRUEHER_ZEICHEN = 1500  # je frühere Mail des Betreibers; zusammen bleibt die Ausgabe weit unter der Grenze von Claude Code
 TREFFER_JE_SEITE = 20
@@ -466,8 +468,8 @@ def _verlauf_lesen(speicher: Speicher, e: dict, sprache: str, platz: int) -> tup
         return unterhaltung_lesen(speicher, e, sprache, platz)
     einordnungen: list[str] = []
     if e.get("weiter") is None:  # die Einordnungen von Claude nur auf der ersten Seite, auch die zu Unterhaltungen späterer Seiten
-        alle = [x for u in ids for x in speicher.einordnungen(unterhaltung=u, fuer_claude=True)]
-        einordnungen = _einordnungen(sorted(alle, key=lambda x: -x["id"])[:EINORDNUNGEN_JE_SEITE], sprache)
+        alle = [(u != e["unterhaltung"], -x["id"], x) for u in ids for x in speicher.einordnungen(unterhaltung=u, fuer_claude=True)]
+        einordnungen = _einordnungen([x for *_, x in sorted(alle, key=lambda a: a[:2])[:EINORDNUNGEN_JE_SEITE]], sprache)
     return _passend(lambda anzahl: _verlauf_seite(speicher, e, sprache, ids, einordnungen, anzahl), platz)
 
 
@@ -489,26 +491,48 @@ def _verlauf_seite(speicher: Speicher, e: dict, sprache: str, ids: list[int], ei
     return "\n".join(zeilen + _weiter(sprache, abschnitt["weiter"])), geliefert
 
 
+def _auszuege(speicher: Speicher, vorgaenge: list[dict], sprache: str, platz: int) -> list[dict[int, tuple[str, list[int]]]]:
+    """Je Vorgang die Auszüge, die zusammen in `platz` Zeichen passen: {Nachricht: (Text, genannte Personen)}. Lange Texte sind gekürzt und so
+    gekennzeichnet. Die jüngsten zuerst, reihum, damit kein Vorgang die anderen verdrängt (#316)."""
+    gezeigt: list[dict[int, tuple[str, list[int]]]] = [{} for _ in vorgaenge]
+    for rang in range(max((len(v["nachrichten"]) for v in vorgaenge), default=0)):
+        for i, v in enumerate(vorgaenge):
+            if rang >= len(v["nachrichten"]):
+                continue
+            n = speicher.nachricht(v["nachrichten"][-1 - rang], fuer_claude=True)
+            if len(n["text"]) > AUSZUG_ZEICHEN:
+                n = {**n, "text": n["text"][:AUSZUG_ZEICHEN].rstrip() + " …", "gekuerzt": True}
+            u = speicher.unterhaltung(n["unterhaltung"], fuer_claude=True)
+            ort = _zeile(texte.text(sprache, "konnektor.unterhaltung", nummer=u["id"]), _kopf(u["konto"]["bezeichnung"]),
+                         texte.text(sprache, "kanal." + u["konto"]["kanal"]))
+            personen: list[int] = []
+            text = _nachricht(n, ort, sprache, personen)
+            if len(text) < platz:
+                gezeigt[i][n["id"]] = (text, personen)
+                platz -= len(text) + 1
+    return gezeigt
+
+
 def _vorgang_zeilen(speicher: Speicher, unterhaltung: int, sprache: str) -> tuple[list[str], dict]:
     """Die Vorgänge, zu denen die Unterhaltung gehört (#417): je Vorgang eine Kopfzeile und die jüngsten Nachrichten aus seinen weiteren
-    Unterhaltungen, je mit Unterhaltung und Kanal. Ohne Vorgang nichts."""
+    Unterhaltungen, je mit Unterhaltung und Kanal, soweit sie Platz haben. Ohne Vorgang nichts."""
     t = lambda schluessel, **angaben: texte.text(sprache, schluessel, **angaben)  # noqa: E731
     zeilen, geliefert, personen = [], {"unterhaltungen": [], "nachrichten": [], "personen": []}, []
     for z in speicher.vorgang_zustaende_der_unterhaltung(unterhaltung, fuer_claude=True):  # Zustand, auch wenn der Vorgang nur diesen Verlauf hat (#419)
         zeilen.append(_zeile(t("konnektor.bewertung.vorgang_zustand", vorgang=z["id"], name=_kopf(z["name"]), zustand=t("konnektor.zustand." + z["zustand"]),
                                seit=z["seit"][:10], wer=t("konnektor.zustand.wer." + z["wer"]), regel=t("konnektor.zustand." + z["regel"])),
                              *([t("konnektor.bewertung.vorgang_frage")] if z["frage"] else [])))
-    for v in speicher.vorgang_kontext(unterhaltung, fuer_claude=True):
-        zeilen.append(_zeile(t("konnektor.bewertung.vorgang", name=_kopf(v["name"]), nummern=", ".join(str(n) for n in v["unterhaltungen"])),
-                             t("konnektor.bewertung.vorgang_stand." + v["stand"])))
-        kopf = {u: speicher.unterhaltung(u, fuer_claude=True) for u in v["unterhaltungen"]}
-        for nummer in v["nachrichten"]:
-            n = speicher.nachricht(nummer, fuer_claude=True)
-            u = kopf[n["unterhaltung"]]
-            zeilen.append(_nachricht(n, _zeile(t("konnektor.unterhaltung", nummer=u["id"]), _kopf(u["konto"]["bezeichnung"]), t("kanal." + u["konto"]["kanal"])),
-                                     sprache, personen))
+    vorgaenge = speicher.vorgang_kontext(unterhaltung, fuer_claude=True)
+    koepfe = [_zeile(t("konnektor.bewertung.vorgang", name=_kopf(v["name"]), nummern=", ".join(str(n) for n in v["unterhaltungen"])),
+                     t("konnektor.bewertung.vorgang_stand." + v["stand"])) for v in vorgaenge]
+    auszuege = _auszuege(speicher, vorgaenge, sprache, AUSZUEGE_ZEICHEN - len("\n".join(zeilen + koepfe)))
+    for v, kopf, gezeigt in zip(vorgaenge, koepfe, auszuege):
+        zeilen += [kopf] + [gezeigt[n][0] for n in v["nachrichten"] if n in gezeigt]
+        if fehlt := [str(n) for n in v["nachrichten"] if n not in gezeigt]:
+            zeilen.append(t("konnektor.bewertung.vorgang_weggelassen", nummern=", ".join(fehlt)))
         geliefert["unterhaltungen"] += v["unterhaltungen"]
-        geliefert["nachrichten"] += v["nachrichten"]
+        geliefert["nachrichten"] += [n for n in v["nachrichten"] if n in gezeigt]
+        personen += [p for _, genannt in gezeigt.values() for p in genannt]
     geliefert["personen"] = list(dict.fromkeys(personen))
     return zeilen, geliefert
 

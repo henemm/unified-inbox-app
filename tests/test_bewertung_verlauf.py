@@ -213,6 +213,49 @@ def test_versuche_zaehlen_je_verlauf(jonas):
     assert o2["versuche"] == 1
 
 
+def test_einordnungen_der_gelesenen_unterhaltung_verdraengt_nichts_neueres(jonas):
+    """#316: Der Deckel lässt zuerst die der angefragten Unterhaltung stehen, dann die neuesten übrigen."""
+    speicher, _, f = jonas
+    u = _viele_mails(speicher, f, 30)["unterhaltung"]
+    speicher.einordnung_setzen("zusammenfassung", {"unterhaltung": u}, None, "Kurz zur eigenen.", _nachrichten(speicher, u)[:1])
+    andere = [x["id"] for x in speicher.personenverlauf(u, fuer_claude=True)["unterhaltungen"] if x["id"] != u][:25]
+    for w in andere:
+        speicher.einordnung_setzen("zusammenfassung", {"unterhaltung": w}, None, f"Kurz zu Nummer {w}.", _nachrichten(speicher, w)[:1])
+    text, _ = konnektor.bewertung_lesen(speicher, {"unterhaltung": u}, "de")
+    assert "Kurz zur eigenen." in text and text.count("Kurz zu Nummer") == konnektor.EINORDNUNGEN_JE_SEITE - 1
+    assert f"Kurz zu Nummer {andere[-1]}." in text and f"Kurz zu Nummer {andere[0]}." not in text
+
+
+@pytest.mark.parametrize("laenge, empfaenger", [(50, 0), (20_000, 0), (150_000, 0), (50, 400)])
+def test_auszuege_aus_vorgaengen_sprengen_die_seite_nicht(jonas, laenge, empfaenger):
+    """#316: Auszüge aus den weiteren Unterhaltungen der Vorgänge sind je Nachricht und zusammen begrenzt; was fehlt oder gekürzt ist, steht da."""
+    speicher, _, f = jonas
+    u = _viele_mails(speicher, f, 100)["unterhaltung"]
+    konto = speicher.db.execute("SELECT konto_id FROM unterhaltungen WHERE id = ?", (f["angebot"],)).fetchone()[0]
+    lange = []
+    for v in range(3):
+        for i in range(6):
+            neu = speicher.rohnachricht_aufnehmen(konto, {
+                "kennung": f"<lang-{v}-{i}@test.example>", "unterhaltung": {"kennung": f"lang-{v}", "art": "direkt"}, "zeit": f"2026-12-2{v}T0{i}:00:00Z",
+                "von": {"art": "mail", "wert": f"statik-{v}@fremd-beispiel.example"}, "betreff": "Statik", "text": "Wort " * (laenge // 5),
+                "an": [{"art": "mail", "wert": f"kollege-{k}@bauhof-beispiel.example", "name": f"Kollege Nummer {k}"} for k in range(empfaenger)]})
+        lange.append(_nachrichten(speicher, neu["unterhaltung"]))
+        speicher.vorgang_anlegen(f"Erfundenes Thema {v}", [_nachrichten(speicher, u)[-1], *lange[v][:3]])
+    text, geliefert = konnektor.bewertung_lesen(speicher, {"unterhaltung": u}, "de")
+    assert len(text) <= konnektor.SEITE_GESAMT
+    eigene = {n["id"] for n in speicher.personenverlauf_nachrichten(u, anzahl=200, fuer_claude=True)["nachrichten"]}
+    assert len(eigene & set(geliefert["nachrichten"])) > 20  # für die eigenen Nachrichten bleibt Platz
+    gezeigt = [n for reihe in lange for n in reihe if re.search(rf"^.*Nachricht {n}\b.*(?:eingehend|von)", text, re.M)]
+    assert set(gezeigt) == set(geliefert["nachrichten"]) - eigene  # als geliefert gilt nur, was dasteht
+    fehlt = [str(n) for reihe in lange for n in reihe if n not in gezeigt]
+    assert all(re.search(rf"weggelassen: [\d, ]*\b{n}\b", text) for n in fehlt)
+    if laenge == 50 and not empfaenger:
+        assert len(gezeigt) == 18 and "weggelassen" not in text
+    elif laenge > 50:
+        assert gezeigt and lange[0][-1] in gezeigt and "gekürzt" in text  # die jüngste zuerst
+        assert len(konnektor.nachricht_lesen(speicher, {"nachricht": gezeigt[0]}, "de")[0]) > laenge - 10
+
+
 def test_obergrenze_gilt_je_verlauf_auch_wenn_der_vertreter_wechselt(jonas):
     """#316: Die Versuche zählen für den Verlauf, gleich an welcher Unterhaltung sie vermerkt sind; es bleibt ein Merker."""
     speicher, nummern, f = jonas

@@ -584,6 +584,23 @@ def test_sammellauf_was_fehlt_wird_gemerkt(einst, welt_datei, zugang):
     assert fehlt == [min(set(json.loads(claude.aufrufe[0]["eingabe"])["unterhaltungen"]))]
 
 
+@pytest.mark.parametrize("nummer, kennung, bezug", [("richtig", None, None), ("richtig", ["a"], ["a"]), ([1], "a", "a"), (True, "a", "a"), ("7", "a", "a")])
+def test_kaputter_strom_bricht_den_durchgang_nicht_ab(einst, welt_datei, zugang, nummer, kennung, bezug):
+    """#316: Fehlt die Kennung eines Aufrufs oder ist die Nummer keine, zählt er nicht als gelesen; der Versuch wird trotzdem vermerkt."""
+    speicher, _, _ = welt_datei
+    u = _eine_offene(speicher)
+    speicher.bewertung_lauf_vermerken(zeit(60))
+    aufruf = {"type": "tool_use", "name": "mcp__inbox__bewertung_lesen", "input": {"unterhaltung": u if nummer == "richtig" else nummer}}
+    antwort = {"type": "tool_result", "content": "x"}
+    if kennung is not None:
+        aufruf["id"], antwort["tool_use_id"] = kennung, bezug
+    strom = "\n".join(json.dumps(x) for x in [{"type": "assistant", "message": {"content": [aufruf]}}, {"type": "user", "message": {"content": [antwort]}},
+                                              {"type": "result", "subtype": "success", "is_error": False}])
+    assert eingang._gelesen(strom) == set()
+    e = eingang.durchgang(einst, SCHLUESSEL, "", speicher, ausfuehren=lambda *a: (0, strom), jetzt=JETZT, hoechstens=1)
+    assert e["gescheitert"] == 1 and speicher.db.execute("SELECT versuche, vergeblich FROM bewertung_versuche").fetchone()[:] == (1, 0)
+
+
 def test_sammellauf_gibt_nur_auf_was_claude_gelesen_hat(einst, welt_datei, zugang):
     """#316: Ein gelungener Aufruf zählt nur für die Unterhaltung, die er las; ungelesene Rundschreiben sind nicht aufgegeben."""
     speicher, _, pfad = welt_datei

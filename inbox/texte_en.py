@@ -1524,6 +1524,7 @@ TEXTE.update({
     "konnektor.werkzeug.vorgang_anlegen": "Create a new case (a topic across several messages, conversations and channels): name (at most 80 characters, unique) and belege (message numbers). It needs at least two different messages as evidence; if one is enough, say briefly why in anlass. Check with akten_suchen first whether it exists. Takes effect at once, is marked as from Claude and triggers nothing.",
     "konnektor.bewertung.verlauf": "This person's history across all channels: {anzahl} conversations, on this page {nummern}. The messages below are in one timeline, each with conversation and channel. Your rating covers the whole history: belege may be messages from any of these conversations, and you write it to any one of them.",
     "konnektor.bewertung.vorgang": "Matter “{name}”: further conversations {nummern}. The latest messages from them are listed below, each with conversation and channel. They belong to the same topic, even when they come from other people or other channels. belege may also be messages from them.",
+    "konnektor.bewertung.vorgang_weggelassen": "Further messages from them, left out here for lack of space: {nummern}. Read them one by one with nachricht_lesen if needed.",
     "konnektor.bewertung.vorgang_stand.offen": "open",
     "konnektor.bewertung.vorgang_stand.erledigt": "done",
     "konnektor.bewertung.keine": "There is no rating by Claude for this conversation yet.",

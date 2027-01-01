@@ -386,8 +386,11 @@ def _gelesen(strom: str) -> set[int]:
     aufrufe = {}
     for teil in _inhalte(strom):
         if teil.get("type") == "tool_use" and str(teil.get("name", "")).endswith("__bewertung_lesen") and isinstance(teil.get("input"), dict):
-            aufrufe[teil.get("id")] = teil["input"].get("unterhaltung")
-    return {aufrufe[a["tool_use_id"]] for a in _werkzeugantworten(strom) if a.get("tool_use_id") in aufrufe and not a.get("is_error")}
+            kennung, nummer = teil.get("id"), teil["input"].get("unterhaltung")
+            if isinstance(kennung, str) and type(nummer) is int:  # bool ist auch ein int
+                aufrufe[kennung] = nummer
+    beantwortet = {a["tool_use_id"] for a in _werkzeugantworten(strom) if isinstance(a.get("tool_use_id"), str) and not a.get("is_error")}
+    return {nummer for kennung, nummer in aufrufe.items() if kennung in beantwortet}
 
 
 def _werkzeugfehler(strom: str) -> list[str]:
