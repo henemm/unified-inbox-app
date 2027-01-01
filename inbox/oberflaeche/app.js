@@ -2929,9 +2929,10 @@ function werAngabe(text, quelle) {
   return el('div', { class: 'wer-angabe' }, el('p', { text }), el('p', { class: 'klein' }, vorne, werQuelle(quelle ?? ''), hinten));
 }
 
-function werErgebnis(id, n, fehler, laden) {
+// `tun(teil, daten)` schickt an die Adresse des Nachschlagens: zur Person oder zum LinkedIn-Kontakt (#770).
+function werErgebnis(tun, n, fehler, laden) {
   const ok = n.stand === 'bestaetigt';
-  const weg = (art) => () => senden('/api/personen/' + id + '/nachschlagen/' + art, {});
+  const weg = (art) => () => tun('/' + art, {});
   const am = new Date(n.am).toLocaleDateString(document.documentElement.lang || undefined, { day: 'numeric', month: 'long', year: 'numeric' });
   const angaben = ['rolle', 'firma', 'hintergrund'].map((k) => n[k]).filter((a) => a && a.text);
   return el('section', { class: ['einordnung', 'wer-ergebnis'], 'aria-label': t('web.person.wer.nachgeschlagen') },
@@ -2953,7 +2954,7 @@ function werFeld(schluessel, wert, geaendert) {
 }
 
 // Ohne Ergebnis: was hinausginge, änderbar; gesucht wird erst auf Tipp und nur mit den angezeigten Wörtern.
-function werSuche(id, p, vorschlag, fehler, laden) {
+function werSuche(tun, suchverweis, vorschlag, fehler, laden) {
   if (vorschlag.gesperrt) return [el('p', { class: 'leise', text: t('web.person.wer.gesperrt') })];
   const woerter = { name: vorschlag.name, firma: vorschlag.firma };
   const gesucht = el('p');
@@ -2982,7 +2983,7 @@ function werSuche(id, p, vorschlag, fehler, laden) {
     los.textContent = t('web.person.wer.laeuft');
     fehler.leeren();
     try {
-      await senden('/api/personen/' + id + '/nachschlagen', { name: woerter.name, firma: woerter.firma });
+      await tun('', { name: woerter.name, firma: woerter.firma });
       laden();
     } catch (e) {
       fehler.fehler(e.meldung || t('web.fehler'));
@@ -2992,14 +2993,19 @@ function werSuche(id, p, vorschlag, fehler, laden) {
   });
   zeigen();
   return [el('p', { class: 'leise', text: t('web.person.wer.leer') }), gesucht, hinweis, felder, el('div', { class: 'knoepfe' }, los, aendern),
-    el('p', { class: 'klein' }, el('a', { href: p.linkedin_suche, target: '_blank', rel: ['noopener', 'noreferrer'], text: t('web.person.wer.linkedin') }))];
+    ...(suchverweis ? [el('p', { class: 'klein' }, el('a', { href: suchverweis, target: '_blank', rel: ['noopener', 'noreferrer'], text: t('web.person.wer.linkedin') }))] : [])];
+}
+
+function werAbschnitt(tun, x, vorschlag, fehler, laden, ...davor) {
+  const teil = el('div', { class: 'wer-nachschlagen' },
+    ...(x.nachgeschlagen ? [werErgebnis(tun, x.nachgeschlagen, fehler, laden)] : werSuche(tun, x.linkedin_suche, vorschlag, fehler, laden)), fehler);
+  return el('section', { 'data-abschnitt': 'wer' }, el('h2', { text: t('web.person.wer.titel') }), ...davor, teil);
 }
 
 function personWer(id, p, vorschlag, laden) {
   const fehler = ort();
-  const teil = el('div', { class: 'wer-nachschlagen' },
-    ...(p.nachgeschlagen ? [werErgebnis(id, p.nachgeschlagen, fehler, laden)] : werSuche(id, p, vorschlag, fehler, laden)), fehler);
-  return el('section', { 'data-abschnitt': 'wer' }, el('h2', { text: t('web.person.wer.titel') }), ...werTreffer(id, p.linkedin ?? [], fehler, laden), teil);
+  const tun = (teil, daten) => senden('/api/personen/' + id + '/nachschlagen' + teil, daten);
+  return werAbschnitt(tun, p, vorschlag, fehler, laden, ...werTreffer(id, p.linkedin ?? [], fehler, laden));
 }
 
 // ---- Seite eines LinkedIn-Kontakts ohne Person (#770): aus der Suche, `#/suche/linkedin/<Profil>` ---------------------
@@ -3040,7 +3046,8 @@ function seiteLinkedinKontakt(profil) {
         el('p', { class: 'klein' }, el('span', { class: 'marke', text: t('web.person.wer.marke') })),
         el('p', { text: verbundenText(k).join(' · ') }),
         ...(k.nachricht ? [] : [el('p', { class: ['klein', 'leise'], text: t('web.linkedin.keine_nachricht') })]),
-        el('div', { class: 'knoepfe' }, linkedinLink(k.adresse, 'knopf'), aufnehmen(k))));
+        el('div', { class: 'knoepfe' }, linkedinLink(k.adresse, 'knopf'), aufnehmen(k))),
+      werAbschnitt((teil, daten) => senden('/api/linkedin/nachschlagen' + teil, { profil, ...daten }), k, k.nachschlagen, ort(), laden));
     } catch (e) {
       fehler.fehler(e.meldung || t('web.fehler'));
     }
