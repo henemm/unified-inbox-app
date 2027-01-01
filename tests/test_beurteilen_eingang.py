@@ -12,7 +12,7 @@ import pytest
 from inbox import eingang, speicher as speicher_modul
 from inbox.einstellungen import Einstellungen
 from inbox.speicher import Speicher
-from test_eingangslauf import JETZT, JETZT_S, Claude, bewerten, durchgang, zeit
+from test_eingangslauf import JETZT, JETZT_S, Claude, bewerten, bewertet_alles, durchgang, zeit
 from test_personen import mail, person_von
 
 PAARE = (("svenja@thal-statik.example", "svenja.thal@mailpost.example", "Svenja Thal"),
@@ -67,8 +67,11 @@ def belege_beider(s, vorschlag):
 
 
 def urteilt(urteil, text="Gleicher Name, dasselbe Vorhaben."):
-    """Was ein gehorsamer Lauf tut: das Paar der Eingabe mit diesem Urteil abgeben (bei `dieselbe` mit Belegen beider Personen)."""
+    """Was ein gehorsamer Lauf tut: das Paar der Eingabe mit diesem Urteil abgeben (bei `dieselbe` mit Belegen beider Personen);
+    einen Verlauf, der durch Zusammenführen oder Trennen neu zu bewerten ist (#356), bewertet er."""
     def verhalten(claude: Claude, eingabe: dict) -> None:
+        if "vorschlag" not in eingabe:
+            return bewertet_alles(claude, eingabe)
         s = Speicher(claude.pfad)
         try:
             belege = belege_beider(s, eingabe["vorschlag"]) if urteil == "dieselbe" else []
@@ -203,7 +206,9 @@ def test_dieselbe_fuehrt_der_dienst_sofort_zusammen_zweifel_und_verschieden_nich
     assert (z["claude"], z["claude_getrennt"], z["regel"], z["verschieden"], z["zweifel"]) == (1, 0, 0, 1, 0)
     claude2 = Claude(pfad, urteilt("zweifel"), schluessel=zugang)
     durchgang(einst, s, claude2)  # das dritte Paar; die beiden ersten sind entschieden
-    assert sorted(json.loads(c["eingabe"])["vorschlag"] for c in claude2.aufrufe) == sorted([nummern["Ida Sommer"], nummern["Kai Heide"]])
+    eingaben = [json.loads(c["eingabe"]) for c in claude2.aufrufe]
+    assert sorted(e["vorschlag"] for e in eingaben if "vorschlag" in e) == sorted([nummern["Ida Sommer"], nummern["Kai Heide"]])
+    assert len(eingaben) == 3  # dazu der zusammengeführte Verlauf, neu zu bewerten (#356)
     assert s.beurteilung_zahlen()["zweifel"] == 2
 
 
