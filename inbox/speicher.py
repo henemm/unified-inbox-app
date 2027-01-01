@@ -1247,6 +1247,9 @@ _KENNUNG_FUER_CLAUDE = (
 _PERSON_FUER_CLAUDE = (
     " AND p.id NOT IN (SELECT id FROM verborgene_personen) AND EXISTS (SELECT 1 FROM kennungen kn"
     " WHERE kn.person_id = p.id AND kn.stand IN " + _WIRKSAM + _KENNUNG_FUER_CLAUDE + ")")
+# Eine Kennung kn in keiner Unterhaltung, deren Person nicht verborgen ist: nur aus LinkedIn aufgenommen (#770).
+_NUR_AUFGENOMMEN = (" (NOT EXISTS (SELECT 1 FROM kennungen ak JOIN beteiligte ab ON ab.kennung_id = ak.id WHERE ak.person_id = kn.person_id)"
+                    " AND kn.person_id NOT IN (SELECT id FROM verborgene_personen))")
 # Ein Hinweis h (mit LEFT JOIN personen p), den Claude bearbeiten darf: zu einer Firma (#680) oder zu einer Person, die Claude sehen darf.
 _HINWEIS_FUER_CLAUDE = " AND (h.person_id IS NULL OR (1" + _PERSON_FUER_CLAUDE + "))"
 # Ein Hinweis h zu einer Unterhaltung (#682), die Claude sehen darf.
@@ -2429,19 +2432,25 @@ class Speicher:
     def _linkedin_treffer(self, woerter: list[str], fuer_claude: bool, hoechstens: int) -> list[dict]:
         """LinkedIn-Kontakte ohne Person, in deren Name oder Profil alle Wörter stehen, nach Namen geordnet. Es fehlen das eigene
         Profil, Vergessene und wer schon an einer Person steht, auch nur vermutet. Ob jemand an einer Person steht, gilt für
-        Claude genauso: Sonst verriete der bloße Kontakt eine Person „Nicht für Claude“."""
+        Claude genauso: Sonst verriete der bloße Kontakt eine Person „Nicht für Claude“. Personen ohne jede Unterhaltung sieht
+        Claude nicht; ist ein Kontakt zu einer solchen geworden, bleibt er für Claude darum hier zu finden."""
         if not self._abgleich:
             return []
         gefunden: dict[str, sqlite3.Row] = {}
         for k in self.db.execute(
                 "SELECT lk.* FROM linkedin_kontakte lk JOIN konten k ON k.id = lk.konto_id WHERE lk.profil NOT IN (SELECT kn.wert FROM"
                 " kennungen kn WHERE kn.art = 'linkedin' AND (kn.eigen = 1 OR kn.stand = 'vergessen' OR (kn.person_id IS NOT NULL"
-                " AND kn.stand IN " + _WIRKSAM + ")))" + (" AND k.nicht_fuer_claude = 0" if fuer_claude else "") + " ORDER BY lk.konto_id"):
+                " AND kn.stand IN " + _WIRKSAM + (" AND NOT" + _NUR_AUFGENOMMEN if fuer_claude else "") + ")))"
+                + (" AND k.nicht_fuer_claude = 0" if fuer_claude else "") + " ORDER BY lk.konto_id"):
             if k["profil"] not in gefunden and _fundstellen(woerter, {"name": [k["name"]], "profil": [k["profil"]]}) is not None:
                 gefunden[k["profil"]] = k
         geordnet = sorted(gefunden.values(), key=lambda k: (regeln.vergleichstext(k["name"]), k["profil"]))
         frei = (k for k in geordnet if not self._linkedin_vermutet(k))
         return [self._linkedin_kontakt_aus(k) for k in itertools.islice(frei, hoechstens)]
+
+    def linkedin_suchen(self, text: str, anzahl: int = 20, fuer_claude: bool = False) -> dict:
+        """Nur der Bereich `linkedin` von `suche_alles`: {treffer, mehr}. Nur lesen."""
+        return _begrenzt(self._linkedin_treffer(regeln.vergleichswoerter(text), fuer_claude, _anzahl(anzahl) + 1), anzahl)
 
     def linkedin_kontakt(self, profil: str, fuer_claude: bool = False) -> dict:
         """Ein LinkedIn-Kontakt für seine Seite; `person` ist die Nummer der Person, der er schon gehört, sonst nichts. Das eigene
@@ -2453,11 +2462,68 @@ class Speicher:
                        + (" AND k.nicht_fuer_claude = 0" if fuer_claude else "") + " ORDER BY lk.konto_id LIMIT 1", profil)
         if fuer_claude:
             person = self._profil_person(profil)
-            if person is not None:
+            nur_aufgenommen = self.db.execute("SELECT 1 FROM kennungen kn WHERE kn.art = 'linkedin' AND kn.wert = ? AND" + _NUR_AUFGENOMMEN, (profil,))
+            if person is not None and not nur_aufgenommen.fetchone():
                 self._person_zeile(person, fuer_claude=True)
             elif self._linkedin_vermutet(k):
                 raise Fehler("unbekannt")
         return {**self._linkedin_kontakt_aus(k), "person": self._profil_person(profil), "adresse": regeln.linkedin_profilverweis(profil)}
+
+    # Wie oft eine Kennung schon vorkommt. Steigt die Zahl nach dem Aufnehmen, ist an ihr etwas geschehen.
+    _KENNUNG_STELLEN = "SELECT " + " + ".join(f"(SELECT COUNT(*) FROM {t} WHERE {spalte} = :k)" for t, spalte in (
+        ("nachrichten", "absender_id"), ("empfaenger", "kennung_id"), ("beteiligte", "kennung_id"), ("termine", "veranstalter_id"),
+        ("teilnehmer", "kennung_id"), ("persoenliche_absender", "kennung_id"), ("handgriffe", "absender_id"), ("absender_regeln", "kennung_id")))
+
+    def linkedin_person_anlegen(self, profil: str, wer: str = "ich") -> dict:
+        """„In Contacts aufnehmen“ (#770): Aus einem LinkedIn-Kontakt wird eine Person mit fest zugeordnetem Profil. Gehört er schon
+        einer, ändert sich nichts. Ein früheres „Falsche Person“ gilt auch gegen die neue Person. Der Vermerk im Verlauf hält
+        den Stand davor fest, für „Rückgängig“. Antwort: {person (Nummer), neu}."""
+        self._nur_ich(wer)
+        with self._schreiben() as db:
+            kontakt = self.linkedin_kontakt(profil)
+            if kontakt["person"] is not None:
+                return {"person": kontakt["person"], "neu": False}
+            profil, jetzt = kontakt["profil"], _jetzt()
+            name = regeln.ohne_firmenzusatz(kontakt["name"]) or kontakt["name"] or profil
+            da = db.execute("SELECT * FROM kennungen WHERE art = 'linkedin' AND wert = ?", (profil,)).fetchone()
+            kennung = da or self._kennung({"art": "linkedin", "wert": profil, "name": kontakt["name"]})
+            nummer = db.execute("INSERT INTO personen (name, namensschluessel, erstellt, geaendert) VALUES (?, ?, ?, ?)",
+                                (name, regeln.namensschluessel(name), jetzt, jetzt)).lastrowid
+            self._kennung_geben(nummer, kennung)
+            self._vermerken(wer, "person", nummer, "aufgenommen", kennung={"art": "linkedin", "wert": profil}, kennung_neu=da is None,
+                            stellen=db.execute(self._KENNUNG_STELLEN, {"k": kennung["id"]}).fetchone()[0])
+            db.execute("INSERT INTO vorschlaege (person_a, person_b, grund, stand, wer, am, entschieden_am)"
+                       " SELECT min(person_id, :p), max(person_id, :p), 'linkedin', 'verworfen', :wer, :am, :am FROM linkedin_abgelehnt"
+                       " WHERE profil = :profil", {"p": nummer, "wer": wer, "am": jetzt, "profil": profil})
+            self._vorschlaege_suchen(nummer)
+        return {"person": nummer, "neu": True}
+
+    def linkedin_person_zuruecknehmen(self, person_id: int, wer: str = "ich") -> dict:
+        """„Rückgängig“ nach „In Contacts aufnehmen“ (#770): Die Person verschwindet samt Verlauf und Vorschlägen, der Kontakt ist
+        wieder nur ein Kontakt. Nur solange seither nichts an ihr oder dem Profil geschah, sonst `aufnehmen_zurueck`.
+        Antwort: {profil}."""
+        self._nur_ich(wer)
+        with self._schreiben() as db:
+            nummer = self._person_zeile(person_id)["id"]
+            vermerk = db.execute("SELECT angaben FROM verlauf WHERE gegenstand = 'person' AND gegenstand_id = ? AND art = 'aufgenommen'",
+                                 (nummer,)).fetchone()
+            angaben = json.loads(vermerk["angaben"]) if vermerk else {}
+            kennung = db.execute("SELECT id FROM kennungen WHERE art = 'linkedin' AND wert = ? AND person_id = ?",
+                                 (angaben.get("kennung", {}).get("wert"), nummer)).fetchone()
+            if kennung is None or db.execute(self._UNBERUEHRT, {"neu": nummer}).fetchone() \
+                    or db.execute(self._KENNUNG_STELLEN, {"k": kennung["id"]}).fetchone()[0] != angaben["stellen"]:
+                raise Fehler("aufnehmen_zurueck")
+            if angaben["kennung_neu"]:
+                db.execute("DELETE FROM kennungen WHERE id = ?", (kennung["id"],))
+            else:
+                db.execute("UPDATE kennungen SET person_id = NULL, stand = '' WHERE id = ?", (kennung["id"],))
+            self._person_spurlos(nummer)
+        return {"profil": angaben["kennung"]["wert"]}
+
+    def _person_spurlos(self, nummer: int) -> None:
+        """Löscht eine eben entstandene Person samt Verlauf und dem, was im Verlauf anderer auf sie verweist; Vorschläge hängen an ihr."""
+        self.db.execute("DELETE FROM verlauf WHERE gegenstand = 'person' AND (gegenstand_id = ? OR json_extract(angaben, '$.mit') = ?)", (nummer, nummer))
+        self.db.execute("DELETE FROM personen WHERE id = ?", (nummer,))
 
     # ---- „Wer ist das?“ (#37) -----------------------------------------------------------------------------------
     # Nachgeschlagen wird nur auf Tipp des Betreibers; hinaus gehen allein Name und Firma. Die Suche selbst ist eine
@@ -6432,14 +6498,15 @@ class Speicher:
             neu = self._kennung_abtrennen(person, kennung, wer)
         return {"person": self.person(nummer), "neu": self.person(neu) if neu is not None else None}
 
-    # Was an einem neuen Kontakt nach dem Abtrennen nicht geschehen sein darf, damit „Rückgängig“ ihn ohne Verlust löscht.
+    # Was an einem neuen Kontakt nach dem Abtrennen oder Aufnehmen (#770) nicht geschehen sein darf, damit „Rückgängig“ ihn ohne Verlust löscht.
     _UNBERUEHRT = ("SELECT 1 FROM personen p WHERE p.id = :neu AND (p.aufgegangen_in IS NOT NULL OR p.notiz != ''"
                    " OR EXISTS (SELECT 1 FROM personen a WHERE a.aufgegangen_in = p.id)"
                    " OR (SELECT COUNT(*) FROM kennungen WHERE person_id = p.id) != 1"
                    " OR EXISTS (SELECT 1 FROM zusammenfuehrungen WHERE :neu IN (ziel_id, quelle_id))"
-                   + "".join(f" OR EXISTS (SELECT 1 FROM {t} WHERE person_id = p.id)" for t in ("merkmale", "einordnungen", "akten", "person_hinweise", "extrakte"))
+                   + "".join(f" OR EXISTS (SELECT 1 FROM {t} WHERE person_id = p.id)" for t in ("merkmale", "einordnungen", "akten", "person_hinweise", "extrakte",
+                                                                                               "nachschlagen", "firma_personen", "veranstaltung_abgelehnt", "linkedin_abgelehnt"))
                    + " OR EXISTS (SELECT 1 FROM stilprofile WHERE person_id = p.id AND coalesce(aenderung, '') != '')"
-                   + " OR EXISTS (SELECT 1 FROM verlauf WHERE gegenstand = 'person' AND art != 'entstanden'"
+                   + " OR EXISTS (SELECT 1 FROM verlauf WHERE gegenstand = 'person' AND art NOT IN ('entstanden', 'aufgenommen')"
                    " AND (gegenstand_id = p.id OR json_extract(angaben, '$.mit') = p.id)))")
 
     def kennung_loesen_zuruecknehmen(self, person_id: int, angabe: dict, wer: str = "ich") -> dict:
@@ -6464,9 +6531,8 @@ class Speicher:
                     or (neu is not None and db.execute(self._UNBERUEHRT, {"neu": neu}).fetchone()):
                 raise Fehler("abtrennung_zurueck")
             db.execute("UPDATE kennungen SET person_id = ?, stand = ? WHERE id = ?", (nummer, angaben["stand"], kennung["id"]))
-            if neu is not None:  # wie beim Vergessen: sein Verlauf und was im Verlauf anderer auf ihn verweist; Vorschläge hängen an ihm
-                db.execute("DELETE FROM verlauf WHERE gegenstand = 'person' AND (gegenstand_id = ? OR json_extract(angaben, '$.mit') = ?)", (neu, neu))
-                db.execute("DELETE FROM personen WHERE id = ?", (neu,))
+            if neu is not None:
+                self._person_spurlos(neu)
             db.execute("DELETE FROM verlauf WHERE id = ?", (vermerk["id"],))
             db.execute("UPDATE personen SET geaendert = ? WHERE id = ?", (_jetzt(), nummer))
         return self.person(nummer)
@@ -10215,7 +10281,7 @@ class Speicher:
         jetzt = _jetzt() if jetzt is None else regeln.zeitpunkt_lesen(jetzt)
         return {"nachrichten": nachrichten, "personen": _begrenzt(self._personen_treffer(woerter, fuer_claude), anzahl),
                 "termine": _begrenzt(self._termin_treffer(woerter, fuer_claude, jetzt, _anzahl(anzahl) + 1), anzahl),
-                "linkedin": _begrenzt(self._linkedin_treffer(woerter, fuer_claude, _anzahl(anzahl) + 1), anzahl)}
+                "linkedin": self.linkedin_suchen(text, anzahl, fuer_claude)}
 
     def _personen_treffer(self, woerter: list[str], fuer_claude: bool) -> list[dict]:
         """Personen, in deren Namen, Kennungen (Wert und Name) und Merkmalen alle Wörter stehen; Namenstreffer zuerst."""

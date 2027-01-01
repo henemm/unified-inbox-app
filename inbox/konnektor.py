@@ -240,6 +240,18 @@ def _person_passt(p: dict, suche: str) -> bool:
     return any(_einfach(suche.strip()) in _einfach(k["wert"]) for k in p["kennungen"])
 
 
+def _linkedin_kontakte(speicher: Speicher, suche: str, sprache: str) -> list[str]:
+    """LinkedIn-Kontakte, die für Claude noch keine Person sind (#770), dieselben wie in der Suche der Web-App; ohne Nummer."""
+    try:
+        gefunden = speicher.linkedin_suchen(suche, PERSONEN_HOECHSTENS, fuer_claude=True)["treffer"]
+    except Fehler:  # zu viele oder zu lange Wörter: Die Suche nach Personen kennt diese Grenze nicht
+        return []
+    t = lambda schluessel, **angaben: texte.text(sprache, schluessel, **angaben)  # noqa: E731
+    return [_zeile(t("konnektor.linkedin_kopf"), _kopf(k["name"]), t("konnektor.linkedin_profil", profil=_kopf(k["profil"])),
+                   t("konnektor.linkedin_verbunden", tag=k["verbunden_am"]) if k["verbunden_am"] else "",
+                   "" if k["nachricht"] else t("konnektor.linkedin_ohne_nachricht")) for k in gefunden]
+
+
 def personen_suchen(speicher: Speicher, e: dict, sprache: str) -> tuple[str, dict]:
     t = lambda schluessel, **angaben: texte.text(sprache, schluessel, **angaben)  # noqa: E731
     if not e["text"].strip():
@@ -248,7 +260,7 @@ def personen_suchen(speicher: Speicher, e: dict, sprache: str) -> tuple[str, dic
     zeilen = [_zeile(t("konnektor.person_kopf", nummer=p["id"]), _kopf(p["name"]),
                      t("konnektor.merkmale", merkmale=", ".join(_kopf(m) for m in p["merkmale"])) if p["merkmale"] else "",
                      t("konnektor.kanaele", kanaele=", ".join(dict.fromkeys(k["art"] for k in p["kennungen"]))))
-              for p in gefunden]
+              for p in gefunden] + _linkedin_kontakte(speicher, e["text"], sprache)
     return "\n".join(zeilen or [t("konnektor.leer")]), {"personen": [p["id"] for p in gefunden]}
 
 

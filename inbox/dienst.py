@@ -1255,6 +1255,17 @@ async def linkedin_kontakt(anfrage: web.Request) -> web.Response:
     return _antwort({"kontakt": anfrage.app[SPEICHER].linkedin_kontakt(_profil(await _koerper(anfrage, {"profil"})))})
 
 
+async def linkedin_aufnehmen(anfrage: web.Request) -> web.Response:
+    """„In Contacts aufnehmen“ (#770): Aus dem Kontakt wird eine Person. Nur ein Tipp des Betreibers."""
+    return _antwort(anfrage.app[SPEICHER].linkedin_person_anlegen(_profil(await _koerper(anfrage, {"profil"}))))
+
+
+async def linkedin_aufnehmen_zurueck(anfrage: web.Request) -> web.Response:
+    """„Rückgängig“ danach, solange an der Person noch nichts geschah."""
+    await _koerper(anfrage, set())
+    return _antwort(anfrage.app[SPEICHER].linkedin_person_zuruecknehmen(_nummer(anfrage)))
+
+
 async def linkedin_passt(anfrage: web.Request) -> web.Response:
     """„Passt“: bestätigt einen vermuteten LinkedIn-Treffer (Regel 6a). Nur ein Tipp des Betreibers ändert etwas."""
     daten = await _koerper(anfrage, {"profil"})
@@ -1700,6 +1711,8 @@ def app_bauen(einstellungen: Einstellungen, speicher: Speicher | None = None, ve
     app.router.add_post("/api/suche", suche_web, expect_handler=_erwartung)
     app.router.add_post("/api/suche/alles", suche_alles_web, expect_handler=_erwartung)
     app.router.add_post("/api/linkedin/kontakt", linkedin_kontakt, expect_handler=_erwartung)
+    app.router.add_post("/api/linkedin/aufnehmen", linkedin_aufnehmen, expect_handler=_erwartung)
+    app.router.add_post("/api/personen/{id}/aufnehmen/zurueck", linkedin_aufnehmen_zurueck, expect_handler=_erwartung)
     app.router.add_post("/api/geraeteprotokoll", geraeteprotokoll_ablegen, expect_handler=_erwartung)
     app.router.add_post(MCP, mcp, expect_handler=_erwartung)
     app.router.add_post(frage.PFAD, mcp_frage, expect_handler=_erwartung)

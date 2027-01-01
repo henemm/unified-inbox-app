@@ -288,3 +288,8 @@ Entschieden am 26.12.2026 (Tech Lead, mit Zustimmung des Betreibers zum eigenen 
 - **Warum:** (1) Ein vermuteter Kontakt steht schon an der Person und wäre sonst doppelt da. (2) Bei häufigen Namen gibt es viele Kontakte; sie sollen Unterhaltungen, Personen und Termine nicht wegschieben. (3) Adressen landen in Protokollen, wie beim Suchwort.
 - **Nicht gewählt:** Alle Kontakte zeigen, auch vermutete (doppelt); Kontakte unter „Personen“ mischen (sie sind noch keine).
 - **Umkehrbar:** Ja; es wird nichts gespeichert, nur `Speicher._linkedin_treffer` und die Reihenfolge in der Seite wären anzupassen.
+
+- **Entscheidung (#770, Teil 2, 01.01.2027):** Vom Tech Lead zum Aufnehmen eines LinkedIn-Kontakts: (1) „Rückgängig“ löscht die neue Person nur, solange an ihr und am Profil nichts geschah (Notiz, Name, weitere Adresse, Nachricht, Firma …), sonst wird es abgelehnt. (2) Ein früheres „Falsche Person“ gilt auch gegen die neue Person: Das Paar wird nicht wieder vorgeschlagen und nie von selbst zusammengeführt. (3) Claude findet einen aufgenommenen Kontakt weiter als Kontakt, solange es mit der Person keine Unterhaltung gibt; ist sie verborgen oder kommt sie in irgendeiner Unterhaltung vor, die Claude nicht sehen darf, fehlt er.
+- **Warum:** (1) Rückgängig darf nie etwas löschen, was der Betreiber danach eingetragen hat. (2) Seine Entscheidung soll er nicht zweimal treffen. (3) Personen ohne Unterhaltung gibt es für Claude nicht; ohne diese Regel verschwände der Kontakt durch das Aufnehmen.
+- **Nicht gewählt:** Personen ohne Unterhaltung allgemein für Claude öffnen (das änderte die Regel für alle Personen).
+- **Umkehrbar:** Ja; `Speicher.linkedin_person_anlegen`, `linkedin_person_zuruecknehmen` und `_NUR_AUFGENOMMEN`.
