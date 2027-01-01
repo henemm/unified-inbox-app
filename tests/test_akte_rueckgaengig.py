@@ -117,6 +117,8 @@ def test_bleibende_behaelt_nach_abgelehnter_eigener_akte_keinen_fremden_text(mon
     speicher.zusammenfuehrung_zuruecknehmen(nummer)
     assert speicher.akte("person", a)["text"] == "Über A."
     assert not _hat_akte(speicher, b) and _stand(speicher, b)[0] == "nicht_umgesetzt"
+    assert speicher.akte_schreiben("person", b, "Über B.", n[:1])["vorschlag"] == "abgelehnt"
+    assert not _hat_akte(speicher, b)  # auch ohne geltende Akte kommt der abgelehnte Text nicht wieder
     speicher.akte_schreiben("person", b, "Neu über B.", n[:1])
     assert speicher.akte("person", b)["text"] == "Neu über B."
 

@@ -5566,9 +5566,9 @@ class Speicher:
             saetze = self._saetze_lesen(saetze, belege)
             if alt and hinweis is not None:  # die bisherigen Belege bleiben, mit ihrem Satz
                 saetze = {**{z[0]: z[1] for z in db.execute("SELECT nachricht_id, satz FROM akte_belege WHERE akte_id = ? AND satz IS NOT NULL", (alt["id"],))}, **saetze}
-            if alt and (stand := self._akte_vorschlagen(db, alt, text, belege)):
+            if stand := (self._akte_vorschlagen(db, alt, text, belege) if alt else self._akte_abgelehnt(db, art, gegenstand, text)):
                 # nichts von der Akte preisgeben: sie kann Belege haben, die Claude nicht (mehr) sehen darf
-                return {"art": art, "gegenstand": gegenstand, "fassung": alt["fassung"], "belege": [], "vorschlag": stand}
+                return {"art": art, "gegenstand": gegenstand, "fassung": alt["fassung"] if alt else 0, "belege": [], "vorschlag": stand}
             if alt:
                 db.execute("UPDATE akten SET stand = 'ersetzt' WHERE id = ?", (alt["id"],))
             fassung = db.execute(f"SELECT COALESCE(MAX(fassung), 0) + 1 FROM akten WHERE {spalte} = ?", (gegenstand,)).fetchone()[0]  # auch nach dem Leeren
@@ -5586,14 +5586,20 @@ class Speicher:
         bekannt = {z.strip() for z in alt_text.splitlines()}
         return [z for z in text.splitlines() if z.strip() and z.strip() not in bekannt]
 
+    @staticmethod
+    def _akte_abgelehnt(db, art: str, gegenstand: int, text: str) -> str | None:
+        """`abgelehnt`, wenn der Betreiber genau diesen Text hier schon abgelehnt hat, in jeder Fassung und auch ohne geltende Akte (#766)."""
+        return "abgelehnt" if db.execute(
+            "SELECT 1 FROM akte_vorschlaege v JOIN akten a ON a.id = v.akte_id WHERE a.art = ? AND COALESCE(a.person_id, a.vorgang_id) = ?"
+            " AND v.stand = 'verworfen' AND v.text = ?", (art, gegenstand, text)).fetchone() else None
+
     @classmethod
     def _akte_vorschlagen(cls, db, alt, text: str, belege: list[int]) -> str | None:
         """Was wird aus dem Text, den Claude für die geltende Akte `alt` schreiben will (#336)? Eine Akte, die der Betreiber geändert hat,
         überschreibt Claude nie: Der Text liegt als Vorschlag daneben (`vorgelegt`, ein offener wird ersetzt). Ein Text, den der Betreiber
         schon abgelehnt hat (bei dieser Person oder diesem Vorgang, in jeder Fassung) oder der nichts hinzufügt, bleibt weg (`abgelehnt`).
         Sonst `None`: Claude schreibt seine Akte neu."""
-        if db.execute("SELECT 1 FROM akte_vorschlaege v JOIN akten a ON a.id = v.akte_id WHERE a.art = ? AND COALESCE(a.person_id, a.vorgang_id) = ?"
-                      " AND v.stand = 'verworfen' AND v.text = ?", (alt["art"], alt["person_id"] or alt["vorgang_id"], text)).fetchone() \
+        if cls._akte_abgelehnt(db, alt["art"], alt["person_id"] or alt["vorgang_id"], text) \
                 or (alt["wer"] == "ich" and not cls._zusatz(alt["text"], text)):
             return "abgelehnt"
         if alt["wer"] != "ich":
