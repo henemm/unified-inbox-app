@@ -104,10 +104,14 @@ async def test_echte_und_abgewaehlte_gruppen_bleiben(server, speicher, konten, f
     assert _art(speicher, u) == "gruppe" and json.dumps(speicher.gruppen()[0]["ausgewaehlt"]) == vorher
 
 
-@pytest.mark.parametrize("fall", ["wanderplan_zu_zweit", "kochclub_nach_austritt", "zwei_gleichen_namens"])
+@pytest.mark.parametrize("fall", ["wanderplan_zu_zweit", "kochclub_nach_austritt", "zwei_gleichen_namens",
+                                  "zwei_gleichen_namens_einer_schrieb"])
 async def test_gruppe_mit_eigenem_namen_bleibt(server, speicher, konten, fall):  # noqa: F811
     """Nur eine Person ist noch da oder zwei heißen gleich: Das allein macht aus einer Gruppe keinen privaten Chat."""
-    if fall == "zwei_gleichen_namens":
+    if fall == "zwei_gleichen_namens_einer_schrieb":  # die zweite Nummer hat noch keine Person
+        andere, titel = (MIA1, MIA2), "Doppelkopf"
+        u = _gruppe(speicher, konten["signal"], titel=titel, mitglieder=andere)
+    elif fall == "zwei_gleichen_namens":
         andere, titel = (MIA1, MIA2), "Doppelkopf"
         u = _gruppe(speicher, konten["signal"], andere, titel=titel, mitglieder=andere)
         assert len({z[0] for z in speicher.db.execute("SELECT person_id FROM kennungen WHERE person_id IS NOT NULL")}) == 2
@@ -130,6 +134,24 @@ async def test_tritt_jemand_bei_wird_er_wieder_gruppe_und_nichts_fehlt(server, s
     assert _art(speicher, u) == "gruppe" and speicher.gruppen()[0]["ausgewaehlt"] is True and _anzahl(speicher, u) == (3, 3)
     assert "Bin jetzt auch dabei" in texte_im_speicher(speicher, "signal")
     assert speicher.db.execute("SELECT COUNT(*) FROM verlauf WHERE art = 'wieder_gruppe'").fetchone()[0] == 1
+
+
+async def test_nach_einer_lueckenhaften_antwort_wird_er_wieder_direkt(server, speicher, konten):  # noqa: F811
+    """Die Quelle nennt den Chat einmal Gruppe (Liste unvollständig): Er behält den alten Titel und wird danach wieder umgestellt."""
+    u = _gruppe(speicher, konten["signal"])
+    _quelle(server, (MIA1,))
+    arten = []
+    for unvollstaendig in (False, True, False):
+        server.chats[-1]["participants"]["hasMore"] = unvollstaendig
+        assert await lauf(speicher, konten, "signal") == ""
+        arten.append((_art(speicher, u), speicher.unterhaltung(u)["titel"]))
+    assert arten == [("direkt", "Mia Sommer"), ("gruppe", "Mia & Mia"), ("direkt", "Mia Sommer")]
+
+
+async def test_zwei_eintraege_mit_derselben_nummer_gelten_als_eine_person(server, speicher, konten):  # noqa: F811
+    u = _gruppe(speicher, konten["signal"], titel="Mia")
+    _quelle(server, (MIA1, person("@mia3:beeper.local", "Mia Sommer", "+4915100000011")), titel="Mia")
+    assert await lauf(speicher, konten, "signal") == "" and _art(speicher, u) == "direkt"
 
 
 async def test_unentschiedene_gruppe_steht_danach_wieder_zur_auswahl(server, speicher, konten):  # noqa: F811
@@ -184,3 +206,20 @@ async def test_der_verlauf_wird_einmal_neu_eingeschaetzt(server, speicher, konte
     assert o["unterhaltung"] == u and o["verlauf"]  # wie nach dem Zusammenführen (#356): nachrangig, ohne Entwurf
     bewerten()
     assert speicher.bewertung_aktuell(u) and speicher.bewertung_offen(JETZT_S) == []
+
+
+async def test_wiederverwendete_nummern_von_bewertungen_zaehlen_nicht_als_alt(server, speicher, konten):  # noqa: F811
+    """Fallen die jüngsten Bewertungen weg, vergibt SQLite ihre Nummern neu: Eine spätere Bewertung bleibt trotzdem aktuell."""
+    def bewerten():
+        belege = [n["id"] for n in speicher.nachrichten(u, fuer_claude=True)["nachrichten"]]
+        speicher.bewertung_setzen(u, {"kurzfassung": "Mia fragt etwas.", "einschaetzung": "zur_kenntnis", "wichtig": False, "grund": "Test",
+                                      "antwort": {"beantwortet": "ja", "reaktion": "zusage", "am_zug": "niemand", "naechster_schritt": "Nichts"}}, belege)
+    u = _gruppe(speicher, konten["signal"])
+    for _ in range(3):
+        bewerten()
+    _quelle(server)
+    assert await lauf(speicher, konten, "signal") == ""
+    speicher.db.execute("DELETE FROM bewertungen")
+    speicher.db.execute("UPDATE verlauf SET am = '2026-06-10T12:00:00Z' WHERE art = 'direkt_geworden'")
+    bewerten()
+    assert speicher.bewertung_aktuell(u)

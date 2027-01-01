@@ -4046,7 +4046,8 @@ class Speicher:
         return {z[0] for z in self.db.execute(
             "SELECT bu.unterhaltung_id FROM bewertung_unterhaltungen bu WHERE bu.bewertung_id = ?1 AND NOT EXISTS (SELECT 1 FROM verlauf v"
             " WHERE v.gegenstand = 'unterhaltung' AND v.gegenstand_id = bu.unterhaltung_id AND v.art = 'direkt_geworden'"
-            " AND json_extract(v.angaben, '$.bis_bewertung') >= ?1)", (bewertung_id,))}
+            # auch die Zeit: Nummern gelöschter Bewertungen vergibt SQLite neu
+            " AND json_extract(v.angaben, '$.bis_bewertung') >= ?1 AND v.am >= (SELECT am FROM bewertungen WHERE id = ?1))", (bewertung_id,))}
 
     def _getrennt_seither(self, kannte: set[int], ids: list[int]) -> bool:
         """Kannte eine Bewertung Unterhaltungen, die nicht mehr zum Verlauf `ids` gehören (#356: Personen getrennt, Kennung gelöst)? Sie
@@ -7885,8 +7886,8 @@ class Speicher:
     def _gruppe_war_keine(self, z, beteiligte) -> bool:
         """Die Quelle nennt den Chat `z` jetzt einen direkten mit `beteiligte`. Ist die gespeicherte Gruppe dann ein privater Chat (etwa
         eine „Gruppe“ aus mir und einer Person mit zwei Nummern, #404, #774)? Ist etwas entschieden oder gespeichert, nur wenn
-        - die Quelle die Person mindestens zweimal nennt oder der Titel aus zwei gleichen Hälften besteht („Mia & Mia“): Sonst kann es
-          eine Gruppe mit eigenem Namen sein, in der nur noch eine Person ist,
+        - der Titel aus zwei gleichen Hälften besteht („Mia & Mia“) oder die Quelle dieselbe Kennung oder Person mindestens zweimal
+          nennt: Sonst kann es eine Gruppe mit eigenem Namen sein, in der nur noch eine Person ist oder zwei gleich heißen,
         - alle, die je darin geschrieben haben oder als Mitglied gemeldet waren, unter den jetzigen Beteiligten sind (dieselbe Kennung
           oder Person): Sonst sind andere ausgetreten,
         - nicht zwei verschiedene Personen dahinterstehen (zwei gleichen Namens). Eine abgewählte bleibt es immer."""
@@ -7895,9 +7896,6 @@ class Speicher:
         if z["gruppe_ausgewaehlt"] is None and not z["anzahl"]:
             return True
         jetzt = [k for b in _liste(beteiligte) if (k := self._kennung_nachschlagen(b)) and not (k[2] and k[2]["eigen"])]
-        haelften = [h.strip().casefold() for h in z["titel"].split("&")]
-        if not jetzt or (len(jetzt) < 2 and not (len(haelften) == 2 and haelften[0] and haelften[0] == haelften[1])):
-            return False
         angaben = json.loads(z["gruppe_angaben"] or "{}") if "gruppe_angaben" in z.keys() else {}
         frueher = [(k["art"], k["wert"], k) for k in self.db.execute(
             "SELECT kn.* FROM beteiligte b JOIN kennungen kn ON kn.id = b.kennung_id WHERE b.unterhaltung_id = ? AND kn.eigen = 0", (z["id"],))]
@@ -7906,30 +7904,34 @@ class Speicher:
         def person(k) -> int | None:
             return k[2]["person_id"] if k[2] and k[2]["stand"] in ("sicher", "bestaetigt") else None
         kennungen, personen = {k[:2] for k in jetzt}, {person(k) for k in jetzt} - {None}
-        return len(personen) < 2 and all(k[:2] in kennungen or person(k) in personen for k in frueher)
+        haelften = [h.strip().casefold() for h in z["titel"].split("&")]
+        doppelt = len(haelften) == 2 and haelften[0] and haelften[0] == haelften[1]
+        dieselbe = len(jetzt) > 1 and (len(kennungen) == 1 or len({person(k) for k in jetzt}) == 1 and bool(personen))
+        return bool(jetzt) and bool(doppelt or dieselbe) and len(personen) < 2 and all(k[:2] in kennungen or person(k) in personen for k in frueher)
 
     def _gruppe_zu_direkt(self, z, titel: str) -> sqlite3.Row:
         """Macht aus einer Gruppe einen direkten Chat; nur innerhalb einer Änderung. Nachrichten, Handgriffe und Vorgänge hängen an der
         Unterhaltung und bleiben. Der Vermerk nennt die jüngste Bewertung: Alle bis dahin kannten den Chat nur als Gruppe, darum
-        schätzt Claude seinen Verlauf neu ein (`_bewertung_kannte`, #774). Dazu die Auswahl, für `_wieder_gruppe`."""
+        schätzt Claude seinen Verlauf neu ein (`_bewertung_kannte`, #774). Dazu Auswahl und Titel, für `_wieder_gruppe`."""
         db = self.db
         bis = db.execute("SELECT COALESCE(MAX(id), 0) FROM bewertungen").fetchone()[0] if self._bewertungen else 0
         db.execute("UPDATE unterhaltungen SET art = 'direkt', gruppe_ausgewaehlt = NULL, titel = CASE WHEN ?1 != '' THEN ?1 ELSE titel END"
                    " WHERE id = ?2", (titel, z["id"]))
         if self._bewertungen and len(SCHEMA) >= 36:
             db.execute("DELETE FROM bewertung_versuche WHERE unterhaltung_id = ?", (z["id"],))
-        self._vermerken("dienst", "unterhaltung", z["id"], "direkt_geworden", bis_bewertung=bis, ausgewaehlt=z["gruppe_ausgewaehlt"])
+        self._vermerken("dienst", "unterhaltung", z["id"], "direkt_geworden", bis_bewertung=bis, ausgewaehlt=z["gruppe_ausgewaehlt"], titel=z["titel"])
         return db.execute("SELECT * FROM unterhaltungen WHERE id = ?", (z["id"],)).fetchone()
 
     def _wieder_gruppe(self, unterhaltung_id: int) -> bool:
         """Die Quelle nennt einen Chat wieder Gruppe, den `_gruppe_zu_direkt` umgestellt hat (jemand ist beigetreten, #774): Er wird es
-        wieder, mit der Auswahl von damals, sonst ginge Neues verloren. Nein, wenn er nie eine Gruppe war; nur innerhalb einer Änderung."""
+        wieder, mit Auswahl und Titel von damals, sonst ginge Neues verloren. Nein, wenn er nie eine Gruppe war; nur innerhalb einer Änderung."""
         v = self.db.execute("SELECT angaben FROM verlauf WHERE gegenstand = 'unterhaltung' AND gegenstand_id = ? AND art = 'direkt_geworden'"
                             " ORDER BY id DESC LIMIT 1", (unterhaltung_id,)).fetchone()
         if v is None:
             return False
-        self.db.execute("UPDATE unterhaltungen SET art = 'gruppe', gruppe_ausgewaehlt = ? WHERE id = ?",
-                        (json.loads(v["angaben"]).get("ausgewaehlt"), unterhaltung_id))
+        damals = json.loads(v["angaben"])
+        self.db.execute("UPDATE unterhaltungen SET art = 'gruppe', gruppe_ausgewaehlt = ?, titel = ? WHERE id = ?",
+                        (damals["ausgewaehlt"], damals["titel"], unterhaltung_id))
         self._vermerken("dienst", "unterhaltung", unterhaltung_id, "wieder_gruppe")
         return True
 
