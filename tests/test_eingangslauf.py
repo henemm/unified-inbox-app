@@ -490,9 +490,11 @@ def test_ausfall_schreibt_nach_zwoelf_stunden_nichts_ab(einst, welt_datei, zugan
     u = _eine_offene(speicher)
     versuche, meldungen = _laufen(einst, speicher, Claude(pfad, schluessel=zugang, **angaben), u, 12)
     assert versuche > 6 and not meldungen and speicher.bewertung_aufgegeben() == {}
-    for i in range(72 - versuche):
+    for i in range(versuche + 1, 103):
         e = speicher.bewertung_versuch(u, False, JETZT_S, "gestoert")
-        assert e["aufgegeben"] is (i == 72 - versuche - 1)
+        assert e["versuche"] == i and e["aufgegeben"] is (i == 102)
+        assert (e["naechster"] > (JETZT + timedelta(hours=23)).strftime("%Y-%m-%dT%H:%M:%SZ")) is (i >= 72)  # danach nur noch täglich
+        assert speicher.bewertung_aufgegeben() == ({"gestoert": 1} if i >= 72 else {})
     assert speicher.bewertung_aufgegeben() == {"gestoert": 1}
 
 

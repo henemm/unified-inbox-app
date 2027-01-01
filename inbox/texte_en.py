@@ -437,7 +437,7 @@ TEXTE = {
     "betrieb.eingang_woche": "Inbox run {von} to {bis}: {laeufe} runs, {gelungen} succeeded, {gescheitert} failed, {bewertet} conversations rated. Usage: {eingabe} input, {ausgabe} output, {cache_schreiben} cache-write and {cache_lesen} cache-read tokens; on average {token} tokens and {dauer} seconds per run; calculated {kosten_usd} USD (subscription, not billed).",
     "betrieb.eingang_aufruf": "Usage: python -m inbox eingang | eingang sammeln | eingang auswerten | eingang beurteilung | eingang hinweise",
     "betrieb.eingang_beurteilung": "Merging people: by fixed rule {regel} (of which split again {regel_getrennt}), by Claude {claude} (of which split again {claude_getrennt}); set aside by Claude {verschieden}, doubt {zweifel}; open pairs {offen}.",
-    "betrieb.eingang_aufgegeben": "Given up without a rating until a new message arrives: {anzahl} (reason of the last attempt: {gruende}).",
+    "betrieb.eingang_aufgegeben": "Given up without a rating, or only tried once a day, until a new message arrives: {anzahl} (reason of the last attempt: {gruende}).",
     "betrieb.eingang_nachpruefung": "Re-check of the “firma” rule: still to check {n_offen}, not checkable {n_nicht_pruefbar}, merged again {n_dieselbe}, different {n_verschieden}, doubt {n_zweifel}, no verdict {n_ohne_urteil}, decided otherwise {n_anders}.",
     "betrieb.herkunft_buchungslink": "Events with participants: {termine}; newly assumed via booking link: {neu}; origin unknown before: {vorher}, after: {nachher}.",
     "betrieb.bestand_pruefen": "{gesamt} conversations checked, nothing changed. To remove: {entfernen} ({regeln}). Kept despite a rule: {gehalten}. Of these with a contact: to remove {kontakt_regeln}; kept {kontakt_gehalten}.",

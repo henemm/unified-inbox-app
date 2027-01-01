@@ -70,7 +70,8 @@ BEWERTUNG_RUECKBLICK_TAGE = 3  # Nachrichten, die länger als so viele Tage vor 
 BEWERTUNG_ABSTAND = 120  # Sekunden bis zum zweiten Versuch; er verdoppelt sich je Misserfolg
 BEWERTUNG_ABSTAND_HOECHSTENS = 3600  # danach alle Stunde, bis die Unterhaltung aus dem Rückblick fällt oder die Obergrenze erreicht ist
 BEWERTUNG_VERGEBLICH_HOECHSTENS = 6  # so oft liest Claude, ohne etwas abzulegen, dann ist Schluss bis zur nächsten Nachricht (rund eine Stunde, #316)
-BEWERTUNG_VERSUCHE_HOECHSTENS = 72  # Obergrenze bei Störungen (Claude oder Konnektor nicht erreichbar): rund drei Tage, damit ein Ausfall nichts abschreibt
+BEWERTUNG_VERSUCHE_TAEGLICH = 72  # bei Störungen (Claude oder Konnektor nicht erreichbar) stündlich bis hierhin, rund drei Tage, danach einmal am Tag …
+BEWERTUNG_VERSUCHE_HOECHSTENS = 102  # … bis hierhin, rund einen Monat: Ein Ausfall schreibt nichts ab, was keinen Rückblick hat (#356), und endlos wird nichts wiederholt
 # Wissensschicht (#295, ADR 0005): Extrakt je Nachricht und Vorgänge.
 EXTRAKT_TEXT = 300  # Zeichen eines Extrakts (ein bis zwei Sätze)
 VORGANG_NAME = 80  # Zeichen des Namens eines Vorgangs
@@ -5611,8 +5612,8 @@ class Speicher:
             if doppelt:
                 continue
             kannte = self._bewertung_kannte(max(letzte.get(i, 0) for i in ids))
-            if set(ids) <= kannte and not self._getrennt_seither(kannte, ids):
-                continue
+            if set(ids) <= kannte and not self._getrennt_seither(kannte, ids) or self.bewertung_aktuell(nummer):
+                continue  # was als bewertet gilt, darf nicht offen sein: Der Lauf hielte jeden Versuch für gelungen, ohne Ende (#316)
             n = self.db.execute("SELECT n.unterhaltung_id, n.aufgenommen, u.art FROM nachrichten n JOIN unterhaltungen u ON u.id = n.unterhaltung_id"
                                 " WHERE n.unterhaltung_id IN (" + ",".join("?" * len(ids)) + ") AND n.richtung = 'eingehend'"
                                 " ORDER BY n.id DESC LIMIT 1", ids).fetchone()
@@ -5685,8 +5686,10 @@ class Speicher:
     def bewertung_wiederholungen(self, jetzt: str, rundschreiben: bool = False) -> int:
         """Wie viele Unterhaltungen warten nach einem Misserfolg auf den nächsten Versuch (persönliche, oder mit
         `rundschreiben` nur Rundschreiben). Solange es welche gibt, meldet der Eingangslauf der Überwachung keinen Erfolg. Neu
-        zugeschnittene Verläufe (#356) zählen nicht: Sie fallen nie aus dem Rückblick, einer allein hielte die Meldung sonst dauernd an."""
-        return sum(1 for k in self._bewertung_kandidaten(jetzt) if (k["art"] == "rundschreiben") is rundschreiben and k["versuche"] > 0 and not k["verlauf"])
+        zugeschnittene Verläufe (#356) zählen nicht: Sie fallen nie aus dem Rückblick, einer allein hielte die Meldung sonst dauernd an.
+        Auch nicht, was nur noch täglich versucht wird (#316)."""
+        return sum(1 for k in self._bewertung_kandidaten(jetzt) if (k["art"] == "rundschreiben") is rundschreiben and 0 < k["versuche"] < BEWERTUNG_VERSUCHE_TAEGLICH
+                   and not k["verlauf"])
 
     def bewertung_aktuell(self, unterhaltung: int) -> bool:
         """Hat Claude den Verlauf der Unterhaltung nach seiner letzten eingehenden Nachricht bewertet, und kannte die Bewertung alle seine
@@ -5717,18 +5720,18 @@ class Speicher:
         return merker["vergeblich"] >= BEWERTUNG_VERGEBLICH_HOECHSTENS or merker["versuche"] >= BEWERTUNG_VERSUCHE_HOECHSTENS
 
     def bewertung_aufgegeben(self) -> dict[str, int]:
-        """Wie viele Unterhaltungen (Verläufe) der Eingangslauf nach der Obergrenze ohne Bewertung aufgegeben hat, je Grund des letzten
+        """Wie viele Unterhaltungen (Verläufe) der Eingangslauf ohne Bewertung aufgegeben hat oder nur noch täglich versucht, je Grund des letzten
         Versuchs (#316). Nicht dabei: was inzwischen bewertet ist oder wieder ansteht, weil eine neue Nachricht kam."""
         gruende: dict[str, int] = {}
         for z in self.db.execute("SELECT * FROM bewertung_versuche ORDER BY unterhaltung_id").fetchall():
             ids = self._verlauf_ids(z["unterhaltung_id"])
-            if self._bewertung_aufgegeben(z) and (z["nachricht"], z["verlauf"]) == self._bewertung_stand(ids) and not self.bewertung_aktuell(z["unterhaltung_id"]):
+            if (self._bewertung_aufgegeben(z) or z["versuche"] >= BEWERTUNG_VERSUCHE_TAEGLICH) and (z["nachricht"], z["verlauf"]) == self._bewertung_stand(ids) and not self.bewertung_aktuell(z["unterhaltung_id"]):
                 gruende[z["grund"]] = gruende.get(z["grund"], 0) + 1
         return gruende
 
     def bewertung_versuch(self, unterhaltung: int, gelungen: bool, jetzt: str, grund: str = "", vergeblich: bool = False) -> dict:
         """Der Eingangslauf vermerkt einen Versuch. Gelungen löscht den Merker; sonst zählt er einen Versuch mehr, und der
-        nächste ist erst nach einem wachsenden Abstand fällig (2 Minuten, verdoppelt je Misserfolg, höchstens 1 Stunde).
+        nächste ist erst nach einem wachsenden Abstand fällig (2 Minuten, verdoppelt je Misserfolg, höchstens 1 Stunde, ab BEWERTUNG_VERSUCHE_TAEGLICH 1 Tag).
         `vergeblich`: Claude hat gelesen, aber nichts abgelegt; davon gibt es höchstens BEWERTUNG_VERGEBLICH_HOECHSTENS, Versuche insgesamt
         höchstens BEWERTUNG_VERSUCHE_HOECHSTENS, danach ist die Unterhaltung mit `grund` aufgegeben, bis eine neue Nachricht kommt (#316).
         Ohne Verlauf und ohne den Stand weiterzuzählen (nur Zahlen und feste Codes, nie Inhalte). Antwort: {versuche, naechster, aufgegeben}."""
@@ -5741,6 +5744,8 @@ class Speicher:
         alt = self._bewertung_merker(ids)
         neu = {"versuche": (alt["versuche"] if alt else 0) + 1, "vergeblich": (alt["vergeblich"] if alt else 0) + int(vergeblich)}
         abstand = min(BEWERTUNG_ABSTAND * 2 ** (neu["versuche"] - 1), BEWERTUNG_ABSTAND_HOECHSTENS)
+        if neu["versuche"] >= BEWERTUNG_VERSUCHE_TAEGLICH:
+            abstand = 24 * 3600
         naechster = (self._zeit_lesen(jetzt) + timedelta(seconds=abstand)).strftime("%Y-%m-%dT%H:%M:%SZ")
         nachricht, verlauf = self._bewertung_stand(ids)
         with self._still():

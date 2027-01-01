@@ -12,7 +12,7 @@ nur `bewertung_lesen` und `bewertung_schreiben`. Der Schlüssel (ein eigener Kon
 im Wegwerf-Ordner. Ob eine Unterhaltung bewertet ist, entscheidet allein die Datenbank (nicht der Strom von `claude`): Was nicht
 bewertet wurde, bleibt in der Warteschlange und wird mit wachsendem Abstand wiederholt (höchstens stündlich, bis die Unterhaltung aus dem
 Rückblick von drei Tagen fällt; die Zeile zeigt so lange die Regel-Fassung). Hat Claude sechsmal gelesen und nichts abgelegt, ist Schluss
-bis zur nächsten Nachricht, bei Störungen erst nach 72 Versuchen; der Grund bleibt stehen (`eingang auswerten`, #316). Was unter „Wartet auf dich“ steht, wird auch dann
+bis zur nächsten Nachricht, bei Störungen folgt nach 72 Versuchen nur noch einer am Tag, nach 102 ist Schluss; der Grund bleibt stehen (`eingang auswerten`, #316). Was unter „Wartet auf dich“ steht, wird auch dann
 nachgeholt, wenn es älter ist (Bestand, neue Post zuerst). Die Erfolgsmeldung (Überwachung) geht nur nach einem Durchgang ohne
 Misserfolg hinaus. Den Verbrauch jedes Laufs, auch des gescheiterten, hält `eingang-verbrauch.jsonl` neben der Datenbank fest:
 nur Zahlen, nie Inhalte.
