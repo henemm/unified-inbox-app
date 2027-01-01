@@ -1067,11 +1067,16 @@ _DIENSTE = ("alert", "alerts", "alarm", "alarms", "notification", "notifications
             "mailer")
 
 
+def _ist_meine(adresse: str, meine: set[str]) -> bool:
+    """Ist das eine eigene Adresse oder eine Zusatzadresse davon (`name+etwas@…`, #368)? Beides klein geschrieben."""
+    return adresse in meine or adresse_grundform(adresse) in meine
+
+
 def nur_an_mich(empfaenger, eigene) -> bool:
-    """Geht die Mail nur an eigene Adressen (mindestens eine)? Groß- und Kleinschreibung zählt nicht."""
+    """Geht die Mail nur an eigene Adressen (mindestens eine), auch mit Zusatz? Groß- und Kleinschreibung zählt nicht."""
     meine = {a.casefold() for a in eigene if isinstance(a, str)}
     adressen = [a.casefold() for a in empfaenger if isinstance(a, str)]
-    return bool(adressen) and all(a in meine for a in adressen)
+    return bool(adressen) and all(_ist_meine(a, meine) for a in adressen)
 
 
 _ADRESSARTIG = re.compile(r"[^\s<>(),;:\"']+@[^\s<>(),;:\"']+")
@@ -1084,7 +1089,7 @@ def ohne_fremde_adresse(empfaengerzeilen, eigene) -> bool:
     meine = {a.casefold() for a in eigene if isinstance(a, str)}
     for zeile in empfaengerzeilen:
         text = zeile.strip().casefold()
-        if "undisclosed" in text or (":" in text and ";" in text) or any(a not in meine for a in _ADRESSARTIG.findall(text)):
+        if "undisclosed" in text or (":" in text and ";" in text) or any(not _ist_meine(a, meine) for a in _ADRESSARTIG.findall(text)):
             return False
     return True
 
