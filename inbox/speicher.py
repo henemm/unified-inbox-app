@@ -1124,6 +1124,14 @@ SCHEMA = (
         nachricht INTEGER NOT NULL, verlauf TEXT NOT NULL DEFAULT '', versuche INTEGER NOT NULL, vergeblich INTEGER NOT NULL DEFAULT 0, grund TEXT NOT NULL DEFAULT '',
         letzter TEXT NOT NULL, naechster TEXT NOT NULL);
     """,
+    # Stufe 75 (#770): „Wer ist das?“ zu einem LinkedIn-Kontakt ohne Person, je Suche eine Zeile wie in `nachschlagen`. Sie hängt am
+    # Profil und wird nie verschoben: Gehört das Profil einer Person, liest `_nachgeschlagen` sie dort mit.
+    """
+    CREATE TABLE linkedin_nachschlagen (
+        id INTEGER PRIMARY KEY, profil TEXT NOT NULL, am TEXT NOT NULL,
+        name TEXT NOT NULL, firma TEXT NOT NULL, stand TEXT NOT NULL, ergebnis TEXT NOT NULL DEFAULT '', wer TEXT NOT NULL);
+    CREATE INDEX linkedin_nachschlagen_profil ON linkedin_nachschlagen(profil, stand);
+    """,
 )
 VERANSTALTUNG_TAGE = 3  # so viele Tage nach einer Veranstaltung zählen neue LinkedIn-Verbindungen zu ihr (#700)
 VERANSTALTUNG_UMFELD = 30  # Tage davor und danach, aus denen die übliche Zahl neuer Verbindungen kommt
@@ -2422,12 +2430,13 @@ class Speicher:
             karte["lk_personen"] = nach_wort
         return nach_wort
 
-    def _linkedin_vermutet(self, k) -> bool:
-        """Steht der Kontakt schon als „vermutet“ an einer Person? Ein „Falsche Person“ zählt nicht."""
+    def _linkedin_vermutet(self, k, nur_gesperrte: bool = False) -> bool:
+        """Steht der Kontakt schon als „vermutet“ an einer Person (`nur_gesperrte`: an einer, die Claude nicht sehen darf)? Ein
+        „Falsche Person“ zählt nicht."""
         personen = self._personen_ohne_kontakt()
         kandidaten = {q for w in regeln.namenswoerter(k["namensschluessel"]) for q in personen.get(w, ())}
         return any(regeln.namenstreffer(schluessel, k["namensschluessel"]) and not self._linkedin_abgelehnt(nummer, k["profil"])
-                   for nummer, schluessel in kandidaten)
+                   and (not nur_gesperrte or self._gesperrt(nummer)) for nummer, schluessel in kandidaten)
 
     def _linkedin_treffer(self, woerter: list[str], fuer_claude: bool, hoechstens: int) -> list[dict]:
         """LinkedIn-Kontakte ohne Person, in deren Name oder Profil alle Wörter stehen, nach Namen geordnet. Es fehlen das eigene
@@ -2455,19 +2464,30 @@ class Speicher:
     def linkedin_kontakt(self, profil: str, fuer_claude: bool = False) -> dict:
         """Ein LinkedIn-Kontakt für seine Seite; `person` ist die Nummer der Person, der er schon gehört, sonst nichts. Das eigene
         Profil und Vergessene sind `unbekannt`, für Claude auch Kontakte aus einem verborgenen Konto und solche, die (auch nur
-        vermutet) an einer Person stehen, die Claude nicht sehen darf. Nur lesen."""
+        vermutet) an einer Person stehen, die Claude nicht sehen darf. `nachgeschlagen` wie an der Person (#37), `nachschlagen` nennt
+        die Suchwörter davor und ob es gesperrt ist. Nur lesen."""
         art, profil = regeln.kennung_lesen("linkedin", profil, self.landesvorwahl)
         k = self._eins("SELECT lk.* FROM linkedin_kontakte lk JOIN konten k ON k.id = lk.konto_id WHERE lk.profil = ? AND lk.profil NOT IN"
                        " (SELECT wert FROM kennungen WHERE art = 'linkedin' AND (eigen = 1 OR stand = 'vergessen'))"
                        + (" AND k.nicht_fuer_claude = 0" if fuer_claude else "") + " ORDER BY lk.konto_id LIMIT 1", profil)
+        person = self._profil_person(profil)
         if fuer_claude:
-            person = self._profil_person(profil)
             nur_aufgenommen = self.db.execute("SELECT 1 FROM kennungen kn WHERE kn.art = 'linkedin' AND kn.wert = ? AND" + _NUR_AUFGENOMMEN, (profil,))
             if person is not None and not nur_aufgenommen.fetchone():
                 self._person_zeile(person, fuer_claude=True)
             elif self._linkedin_vermutet(k):
                 raise Fehler("unbekannt")
-        return {**self._linkedin_kontakt_aus(k), "person": self._profil_person(profil), "adresse": regeln.linkedin_profilverweis(profil)}
+        gesperrt = self._gesperrt(person) if person is not None else self._linkedin_gesperrt(k)
+        return {**self._linkedin_kontakt_aus(k), "person": person, "adresse": regeln.linkedin_profilverweis(profil),
+                "nachgeschlagen": self._nachgeschlagenes(*self._NACHGESCHLAGEN_PROFIL, profil),
+                "nachschlagen": {"name": regeln.ohne_firmenzusatz(k["name"]) or k["name"], "firma": "", "gesperrt": gesperrt}}
+
+    def _linkedin_gesperrt(self, k) -> bool:
+        """Zu einem Kontakt ohne Person wird nicht nachgeschlagen, wenn ihn nur Konten „Nicht für Claude“ kennen oder er als
+        „vermutet“ an einer verborgenen Person steht: Die Suche läuft über Claude."""
+        sichtbar = self.db.execute("SELECT 1 FROM linkedin_kontakte lk JOIN konten k ON k.id = lk.konto_id WHERE lk.profil = ?"
+                                   " AND k.nicht_fuer_claude = 0", (k["profil"],)).fetchone()
+        return sichtbar is None or self._linkedin_vermutet(k, nur_gesperrte=True)
 
     # Wie oft eine Kennung schon vorkommt. Steigt die Zahl nach dem Aufnehmen, ist an ihr etwas geschehen.
     _KENNUNG_STELLEN = "SELECT " + " + ".join(f"(SELECT COUNT(*) FROM {t} WHERE {spalte} = :k)" for t, spalte in (
@@ -2548,15 +2568,29 @@ class Speicher:
     def _nachgeschlagen(self, z, fuer_claude: bool) -> dict:
         """Felder für `person()`: das neueste nicht verworfene Ergebnis und der Suchverweis auf LinkedIn."""
         verweis = regeln.linkedin_suchverweis(*self._vorschlag_nachschlagen(z, fuer_claude))
-        n = self.db.execute("SELECT * FROM nachschlagen WHERE person_id = ? AND stand != 'verworfen' ORDER BY id DESC LIMIT 1",
-                            (z["id"],)).fetchone()
-        if n is None or (fuer_claude and self._gesperrt(z["id"])):
-            return {"nachgeschlagen": None, "linkedin_suche": verweis}
+        gefunden = None if fuer_claude and self._gesperrt(z["id"]) else self._nachgeschlagenes(*self._nachschlag_ort(z["id"], fuer_claude), z["id"])
+        return {"nachgeschlagen": gefunden, "linkedin_suche": verweis}
+
+    # Wo ein Ergebnis liegt: (Tabelle, Bedingung mit einem Wert). An der Person oder am LinkedIn-Profil (#770).
+    _NACHGESCHLAGEN_PERSON = ("nachschlagen", "person_id = ?")
+    _NACHGESCHLAGEN_PROFIL = ("linkedin_nachschlagen", "profil = ?")
+
+    def _nachschlag_ort(self, nummer: int, fuer_claude: bool = False) -> tuple[str, str]:
+        """Woher das Ergebnis an einer Person kommt: ihr eigenes, sonst das, was vor dem Aufnehmen an ihrem LinkedIn-Profil
+        nachgeschlagen wurde (#770). Beides erwartet die Nummer der Person als Wert."""
+        if self.db.execute("SELECT 1 FROM nachschlagen WHERE person_id = ? AND stand != 'verworfen'", (nummer,)).fetchone():
+            return self._NACHGESCHLAGEN_PERSON
+        return ("linkedin_nachschlagen", "profil IN (SELECT kn.wert FROM kennungen kn WHERE kn.person_id = ? AND kn.art = 'linkedin'"
+                " AND kn.stand IN " + _WIRKSAM + (_KENNUNG_FUER_CLAUDE if fuer_claude else "") + ")")
+
+    def _nachgeschlagenes(self, tabelle: str, wo: str, wert) -> dict | None:
+        """Das neueste nicht verworfene Ergebnis an dieser Stelle."""
+        n = self.db.execute(f"SELECT * FROM {tabelle} WHERE {wo} AND stand != 'verworfen' ORDER BY id DESC LIMIT 1", (wert,)).fetchone()
+        if n is None:
+            return None
         ergebnis = json.loads(n["ergebnis"]) if n["ergebnis"] else {}
-        angaben = {k: ergebnis.get(k) for k in regeln.NACHSCHLAGEN_ANGABEN}
-        return {"nachgeschlagen": {"stand": n["stand"], "am": n["am"], "suchwoerter": {"name": n["name"], "firma": n["firma"]},
-                                   **angaben, "unklar": ergebnis.get("unklar", [])},
-                "linkedin_suche": verweis}
+        return {"stand": n["stand"], "am": n["am"], "suchwoerter": {"name": n["name"], "firma": n["firma"]},
+                **{k: ergebnis.get(k) for k in regeln.NACHSCHLAGEN_ANGABEN}, "unklar": ergebnis.get("unklar", [])}
 
     def nachschlagen_vorschlag(self, person_id: int, fuer_claude: bool = False) -> dict:
         """Was beim Nachschlagen hinausginge (Name, Firma), der Suchverweis und ob die Person gesperrt ist. Schreibt nichts."""
@@ -2574,23 +2608,31 @@ class Speicher:
             nummer = self._person_zeile(person_id)["id"]
             if self._gesperrt(nummer):
                 raise Fehler("gesperrt")
-            if db.execute("SELECT 1 FROM nachschlagen WHERE person_id = ? AND stand = 'laeuft'", (nummer,)).fetchone():
-                raise Fehler("laeuft")
-            name, firma = regeln.suchwoerter_lesen(name, firma)
-            zeile = db.execute("INSERT INTO nachschlagen (person_id, am, name, firma, stand, wer) VALUES (?, ?, ?, ?, 'laeuft', ?)",
-                               (nummer, _jetzt(), name, firma, wer)).lastrowid
+            zeile, name, firma = self._nachschlag_beginnen("nachschlagen", "person_id", nummer, name, firma, wer)
             self._vermerken(wer, "person", nummer, "nachgeschlagen", name=name, firma=firma)
+        self._nachschlag_ablegen("nachschlagen", zeile, name, firma, suche)
+        return self.person(nummer)
+
+    def _nachschlag_beginnen(self, tabelle: str, spalte: str, wert, name, firma, wer: str) -> tuple[int, str, str]:
+        """Prüft die Suchwörter und legt die Zeile der laufenden Suche an. Antwort: ihre Nummer und die geprüften Suchwörter."""
+        if self.db.execute(f"SELECT 1 FROM {tabelle} WHERE {spalte} = ? AND stand = 'laeuft'", (wert,)).fetchone():
+            raise Fehler("laeuft")
+        name, firma = regeln.suchwoerter_lesen(name, firma)
+        zeile = self.db.execute(f"INSERT INTO {tabelle} ({spalte}, am, name, firma, stand, wer) VALUES (?, ?, ?, ?, 'laeuft', ?)",
+                                (wert, _jetzt(), name, firma, wer)).lastrowid
+        return zeile, name, firma
+
+    def _nachschlag_ablegen(self, tabelle: str, zeile: int, name: str, firma: str, suche) -> None:
+        """Sucht (außerhalb des Schreibens) und legt das geprüfte Ergebnis als `ungeprueft` ab; scheitert es, ist die Zeile verworfen."""
         try:
             ergebnis, urls = suche(name, firma)
             geprueft = regeln.ergebnis_pruefen(ergebnis, urls)
         except BaseException:
             with self._schreiben() as db:
-                db.execute("UPDATE nachschlagen SET stand = 'verworfen' WHERE id = ?", (zeile,))
+                db.execute(f"UPDATE {tabelle} SET stand = 'verworfen' WHERE id = ?", (zeile,))
             raise
         with self._schreiben() as db:
-            db.execute("UPDATE nachschlagen SET stand = 'ungeprueft', ergebnis = ? WHERE id = ?",
-                       (json.dumps(geprueft, ensure_ascii=False), zeile))
-        return self.person(nummer)
+            db.execute(f"UPDATE {tabelle} SET stand = 'ungeprueft', ergebnis = ? WHERE id = ?", (json.dumps(geprueft, ensure_ascii=False), zeile))
 
     def nachschlagen_entscheiden(self, person_id: int, passt: bool, wer: str = "ich") -> dict:
         """„Passt“ oder „Falsche Person“ des Betreibers zum neuesten ungeprüften Ergebnis; „Stimmt nicht“ (passt=False)
@@ -2599,12 +2641,41 @@ class Speicher:
         passt = bool(_wahr(passt))
         with self._schreiben() as db:
             nummer = self._person_zeile(person_id)["id"]
-            staende = "('ungeprueft')" if passt else "('ungeprueft', 'bestaetigt')"
-            zeile = self._eins("SELECT id FROM nachschlagen WHERE person_id = ? AND stand IN " + staende
-                               + " ORDER BY stand = 'ungeprueft' DESC, id DESC LIMIT 1", nummer)
-            db.execute("UPDATE nachschlagen SET stand = ? WHERE id = ?", ("bestaetigt" if passt else "verworfen", zeile["id"]))
+            self._nachschlag_entscheiden(*self._nachschlag_ort(nummer), nummer, passt)
             self._vermerken(wer, "person", nummer, "nachschlagen_bestaetigt" if passt else "nachschlagen_verworfen")
         return self.person(nummer)
+
+    def _nachschlag_entscheiden(self, tabelle: str, wo: str, wert, passt: bool) -> None:
+        staende = "('ungeprueft')" if passt else "('ungeprueft', 'bestaetigt')"
+        zeile = self._eins(f"SELECT id FROM {tabelle} WHERE {wo} AND stand IN {staende} ORDER BY stand = 'ungeprueft' DESC, id DESC LIMIT 1", wert)
+        self.db.execute(f"UPDATE {tabelle} SET stand = ? WHERE id = ?", ("bestaetigt" if passt else "verworfen", zeile["id"]))
+
+    def linkedin_nachschlagen(self, profil: str, name: str, firma: str, suche, wer: str = "ich") -> dict:
+        """Wie `nachschlagen`, zu einem LinkedIn-Kontakt (#770); gehört er schon einer Person, zu ihr. Im Verlauf steht nichts, weil
+        er kein Gegenstand mit Nummer ist. Wird er während der Suche vergessen, ist auch das Ergebnis weg. Antwort: der Kontakt."""
+        self._nur_ich(wer)
+        kontakt = self.linkedin_kontakt(profil)
+        if kontakt["person"] is not None:
+            self.nachschlagen(kontakt["person"], name, firma, suche, wer)
+            return self.linkedin_kontakt(profil)
+        if kontakt["nachschlagen"]["gesperrt"]:
+            raise Fehler("gesperrt")
+        with self._schreiben():
+            zeile, name, firma = self._nachschlag_beginnen("linkedin_nachschlagen", "profil", kontakt["profil"], name, firma, wer)
+        self._nachschlag_ablegen("linkedin_nachschlagen", zeile, name, firma, suche)
+        return self.linkedin_kontakt(profil)
+
+    def linkedin_nachschlagen_entscheiden(self, profil: str, passt: bool, wer: str = "ich") -> dict:
+        """Wie `nachschlagen_entscheiden`, zu einem LinkedIn-Kontakt (#770). Antwort: der Kontakt."""
+        self._nur_ich(wer)
+        passt = bool(_wahr(passt))
+        with self._schreiben():
+            kontakt = self.linkedin_kontakt(profil)
+            if kontakt["person"] is None:
+                self._nachschlag_entscheiden(*self._NACHGESCHLAGEN_PROFIL, kontakt["profil"], passt)
+        if kontakt["person"] is not None:
+            self.nachschlagen_entscheiden(kontakt["person"], passt, wer)
+        return self.linkedin_kontakt(profil)
 
     def _vorschlag_aus(self, z, fuer_claude: bool) -> dict:
         belege = self.db.execute(
@@ -7239,6 +7310,8 @@ class Speicher:
                 "WITH RECURSIVE alle(id) AS (SELECT ? UNION SELECT p.id FROM personen p JOIN alle ON p.aufgegangen_in = alle.id)"
                 " SELECT id FROM alle", (nummer,))]
             verborgen = db.execute("SELECT nicht_fuer_claude FROM personen WHERE id = ?", (nummer,)).fetchone()[0]
+            db.execute("DELETE FROM linkedin_nachschlagen WHERE profil IN (SELECT wert FROM kennungen WHERE art = 'linkedin' AND person_id = ?)",
+                       (nummer,))  # auch was vor dem Aufnehmen zu ihr nachgeschlagen wurde (#770)
             # War die Person „Nicht für Claude“, bleiben ihre Nachrichten das auch ohne sie: Der Vermerk wandert an die Kennungen.
             kennungen = db.execute("UPDATE kennungen SET person_id = NULL, stand = 'vergessen', verborgen = ? WHERE person_id = ?",
                                    (verborgen, nummer)).rowcount

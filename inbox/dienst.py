@@ -36,7 +36,7 @@ EINSTELLUNGEN = web.AppKey("einstellungen", Einstellungen)
 ANMELDUNG = web.AppKey("anmeldung", Anmeldung)
 MITTEILUNGEN = web.AppKey("mitteilungen", Mitteilungen)  # Web-Push auf dem Gerät (#26)
 SUCHE = web.AppKey("suche", object)  # die Suchfunktion für „Wer ist das?“ (`nachschlagen.suche_claude`, in Tests ein Ersatz)
-NACHSCHLAGEN_LAEUFT = web.AppKey("nachschlagen_laeuft", set)  # Personen, zu denen gerade nachgeschlagen wird
+NACHSCHLAGEN_LAEUFT = web.AppKey("nachschlagen_laeuft", set)  # wozu gerade nachgeschlagen wird: ("person", Nummer) oder ("linkedin", Profil)
 FRAGE = web.AppKey("frage", object)  # die Frage an Claude zu einem Vorgang (`frage.stellen_claude`, in Tests ein Ersatz)
 FRAGEN = web.AppKey("fragen", frage.Zugaenge)  # die einmaligen Zugänge der laufenden Fragen (#425)
 ENTWURF_SENDET = web.AppKey("entwurf_sendet", set)  # Entwürfe, die gerade gesendet werden (Sperre je Entwurf, #201)
@@ -1288,17 +1288,31 @@ async def nachschlagen_anstossen(anfrage: web.Request) -> web.Response:
     """Schlägt auf Tipp des Betreibers nach (Regel 6b). Name und Firma kommen vom Betreiber und gehen allein hinaus. Die Suche
     läuft in einem eigenen Faden, damit der Dienst (Abrufe, Seiten) währenddessen weiterläuft; das Speichern und die
     Prüfungen übernimmt unverändert `Speicher.nachschlagen`."""
-    daten = await _koerper(anfrage, {"name", "firma"})
+    speicher, nummer, daten = anfrage.app[SPEICHER], _nummer(anfrage), await _koerper(anfrage, {"name", "firma"})
+    return _antwort({"person": await _nachschlagen(
+        anfrage, daten, ("person", nummer), lambda: speicher.nachschlagen_vorschlag(nummer)["gesperrt"],
+        lambda name, firma, suche: speicher.nachschlagen(nummer, name, firma, suche))})
+
+
+async def linkedin_nachschlagen(anfrage: web.Request) -> web.Response:
+    """Dasselbe zu einem LinkedIn-Kontakt ohne Person (#770); das Profil geht nicht hinaus."""
+    speicher, daten = anfrage.app[SPEICHER], await _koerper(anfrage, {"profil", "name", "firma"})
+    profil = speicher.linkedin_kontakt(_profil(daten))["profil"]  # unbekannte abweisen, bevor etwas hinausgeht
+    return _antwort({"kontakt": await _nachschlagen(
+        anfrage, daten, ("linkedin", profil), lambda: speicher.linkedin_kontakt(profil)["nachschlagen"]["gesperrt"],
+        lambda name, firma, suche: speicher.linkedin_nachschlagen(profil, name, firma, suche))})
+
+
+async def _nachschlagen(anfrage: web.Request, daten: dict, wozu: tuple, gesperrt, ablegen) -> dict:
     if not all(isinstance(daten.get(k), str) for k in ("name", "firma")):
         raise Fehler("eingabe")
-    speicher, nummer = anfrage.app[SPEICHER], _nummer(anfrage)
     laeuft = anfrage.app[NACHSCHLAGEN_LAEUFT]
-    if nummer in laeuft:
+    if wozu in laeuft:
         raise Fehler("laeuft")
     name, firma = regeln.suchwoerter_lesen(daten["name"], daten["firma"])  # Fehler vor dem Suchen
-    if speicher.nachschlagen_vorschlag(nummer)["gesperrt"]:
+    if gesperrt():
         raise Fehler("gesperrt")
-    laeuft.add(nummer)
+    laeuft.add(wozu)
     try:
         suche = anfrage.app[SUCHE]
         try:
@@ -1311,9 +1325,9 @@ async def nachschlagen_anstossen(anfrage: web.Request) -> web.Response:
             if fehler is not None:
                 raise fehler
             return ergebnis
-        return _antwort({"person": speicher.nachschlagen(nummer, name, firma, gefunden)})
+        return ablegen(name, firma, gefunden)
     finally:
-        laeuft.discard(nummer)
+        laeuft.discard(wozu)
 
 
 async def nachschlagen_passt(anfrage: web.Request) -> web.Response:
@@ -1324,6 +1338,16 @@ async def nachschlagen_passt(anfrage: web.Request) -> web.Response:
 async def nachschlagen_falsch(anfrage: web.Request) -> web.Response:
     await _koerper(anfrage, set())
     return _antwort({"person": anfrage.app[SPEICHER].nachschlagen_entscheiden(_nummer(anfrage), False)})
+
+
+async def linkedin_nachschlagen_passt(anfrage: web.Request) -> web.Response:
+    profil = _profil(await _koerper(anfrage, {"profil"}))
+    return _antwort({"kontakt": anfrage.app[SPEICHER].linkedin_nachschlagen_entscheiden(profil, True)})
+
+
+async def linkedin_nachschlagen_falsch(anfrage: web.Request) -> web.Response:
+    profil = _profil(await _koerper(anfrage, {"profil"}))
+    return _antwort({"kontakt": anfrage.app[SPEICHER].linkedin_nachschlagen_entscheiden(profil, False)})
 
 
 async def mcp(anfrage: web.Request) -> web.Response:
@@ -1712,6 +1736,9 @@ def app_bauen(einstellungen: Einstellungen, speicher: Speicher | None = None, ve
     app.router.add_post("/api/suche/alles", suche_alles_web, expect_handler=_erwartung)
     app.router.add_post("/api/linkedin/kontakt", linkedin_kontakt, expect_handler=_erwartung)
     app.router.add_post("/api/linkedin/aufnehmen", linkedin_aufnehmen, expect_handler=_erwartung)
+    app.router.add_post("/api/linkedin/nachschlagen", linkedin_nachschlagen, expect_handler=_erwartung)
+    app.router.add_post("/api/linkedin/nachschlagen/passt", linkedin_nachschlagen_passt, expect_handler=_erwartung)
+    app.router.add_post("/api/linkedin/nachschlagen/falsch", linkedin_nachschlagen_falsch, expect_handler=_erwartung)
     app.router.add_post("/api/personen/{id}/aufnehmen/zurueck", linkedin_aufnehmen_zurueck, expect_handler=_erwartung)
     app.router.add_post("/api/geraeteprotokoll", geraeteprotokoll_ablegen, expect_handler=_erwartung)
     app.router.add_post(MCP, mcp, expect_handler=_erwartung)
