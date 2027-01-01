@@ -215,6 +215,7 @@ Das Bedienkonzept (`docs/pwa-standard.md`) gilt für alles, was dieses Dokument 
 
 | Datum | Ticket | Änderung |
 |---|---|---|
+| 2027-01-01 | #763, #770 | LinkedIn-Kontakte ohne Nachricht erscheinen in der Suche in einem eigenen Bereich und haben eine eigene Seite mit „Auf LinkedIn ansehen“ (Wahl des Betreibers: Entwurf A, Bilder unter `docs/artifacts/763-linkedin/`) |
 | 2026-12-30 | #741 | Doppelte Firmen: Claude schlägt „Zusammenlegen mit“ in der vorhandenen Vorschlagskarte der Firmenseite vor, mit Name und Adressen der anderen; „Übernehmen“ und „Rückgängig“ wie sonst, kein eigener Knopf auf der Seite |
 | 2026-12-28 | #566, #527, #534 | Gültiges Design festgelegt (Regeln und Bilder); Zusatzentscheidungen: Filter hinter Filter-Knopf, „Unterlagen“ und „Termine“ unter „Offen“, „Angelegt …“ im ⋯, „Ich warte auf Antwort“ im ⋯ von „Stand heute“, E-Mail-Betreff fett |
 | 2026-12-28 | #576 | Karte „Heute dran“, Variante A („N weitere zeigen“), ersetzt die Überblick-Karte vom Morgen |

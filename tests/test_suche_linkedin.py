@@ -7,7 +7,7 @@ from inbox.einstellungen import Einstellungen
 from inbox.regeln import Fehler
 from test_dienst import MIT, SCHLUESSEL
 from test_linkedin_abgleich import kontakte, li_chat, mail, person_von, welt  # noqa: F401 – welt ist eine Fixture
-from test_oberflaeche import BROWSER, HANDY, axe_modul, seite, t  # noqa: F401 – axe_modul ist eine Fixture
+from test_oberflaeche import BROWSER, HANDY, RECHNER, axe_modul, seite, t  # noqa: F401 – axe_modul ist eine Fixture
 from test_oberflaeche_wer_ist_das import dienst, suche  # noqa: F401 – Fixtures: Dienst auf leerem Speicher, Ersatz-Suche
 
 HANNES = ("Hannes Seidel", "hannes-seidel-1", "2019-03-11")
@@ -161,6 +161,31 @@ async def test_kontakt_mit_person_fuehrt_zur_person(dienst, netz, browser):  # n
         await s.wait_for_function("(n) => location.hash === '#/personen/' + n", arg=nr)
         link = s.locator('[data-abschnitt="wer"] .wer-treffer').get_by_role("link", name=t("web.linkedin.ansehen"))
         assert await link.get_attribute("href") == "https://www.linkedin.com/in/" + HANNES[1]
+
+
+@pytest.mark.parametrize("browser", BROWSER)
+async def test_masse_und_barrierefreiheit(dienst, netz, browser):  # noqa: F811
+    for groesse, farben in ((HANDY, "light"), (RECHNER, "light"), (HANDY, "dark")):
+        async with seite(dienst, browser, groesse, angemeldet=True, farben=farben, pfad="/#/suche") as s:
+            await s.get_by_placeholder(t("web.suche.feld")).fill("Seidel")
+            zeile = s.locator('section[data-bereich="linkedin"] li a').first
+            await zeile.wait_for()
+            for ansicht in ("suche", "kontakt"):
+                if ansicht == "kontakt":
+                    await zeile.click()
+                    await s.locator(".karte.li-kontakt").wait_for()
+                fehler = await s.evaluate("""() => {
+                  const f = [], de = document.documentElement;
+                  if (de.scrollWidth > de.clientWidth) f.push('seitwärts rollbar');
+                  for (const e of document.querySelectorAll('main a, main button')) {
+                    const r = e.getBoundingClientRect();
+                    if (r.width && r.height < 44) f.push('zu niedrig: ' + e.textContent.trim() + ' ' + r.height);
+                  }
+                  return f;
+                }""")
+                assert not fehler, (ansicht, groesse, fehler)
+                verstoesse = [(v["id"], v["help"]) for v in (await axe_modul.Axe().run(s)).response["violations"]]
+                assert not verstoesse, (ansicht, farben, verstoesse)
 
 
 @pytest.mark.parametrize("browser", BROWSER)
