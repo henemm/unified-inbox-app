@@ -1,6 +1,4 @@
-# Hinweis-Status und Akte beim Zusammenführen (#397)
+bump: patch
 
-- Lehnt der Betreiber übernommenen Text von Claude ab („Stimmt nicht“, „Verwerfen“), zeigt der Hinweis „Nicht umgesetzt“ statt „Übernommen“,
-  ohne „Rückgängig“ an der Karte. Wird die Ablehnung zurückgenommen, gilt wieder „Übernommen“. Nichts zusätzlich gespeichert.
-- Zusammenführen: Hat nur die aufgehende Person eine Fassung des Betreibers und die bleibende eine von Claude, bleibt die des Betreibers
-  geltend; die von Claude steht unter den früheren Fassungen. „Trennen“ stellt den vorigen Stand her.
+### Hinweise und Akten: abgelehnter Text, Zusammenführen
+- #397: Lehnt der Betreiber übernommenen Text von Claude ab („Stimmt nicht“, „Verwerfen“), zeigt der Hinweis „Nicht umgesetzt“ statt „Übernommen“, ohne „Rückgängig“ an der Karte; wird die Ablehnung zurückgenommen, gilt wieder „Übernommen“. Beim Zusammenführen bleibt eine Fassung des Betreibers geltend, auch wenn nur die aufgehende Person eine hatte; „Trennen“ stellt den vorigen Stand her.
