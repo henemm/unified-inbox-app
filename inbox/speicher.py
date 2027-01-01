@@ -3308,7 +3308,7 @@ class Speicher:
             elif op["art"] == "zustand":
                 self.vorgang_wahl_zurueck(op["wahl"])
             else:
-                a = db.execute("SELECT * FROM akten WHERE id = ? AND stand = 'gilt'", (op["akte"],)).fetchone()
+                a = self._akte_noch_in_kraft(op["akte"])
                 if not a:
                     raise Fehler("hinweis_geaendert")
                 if op["vorher"] is None:
@@ -3342,12 +3342,12 @@ class Speicher:
     def _uebernommenes_abgelehnt(self, u: dict) -> bool:
         """Ist ein Text, der durch „Übernehmen“ entstand, mit „Stimmt nicht“ oder „Verwerfen“ abgelehnt? Woher und Zusammenfassung stehen
         dann auf `verworfen`, ebenso der Vorschlag neben der eigenen Akte; eine Akte von Claude hinterlässt bei „Stimmt nicht“ ihren Text
-        als verworfenen Vorschlag an einer späteren Fassung."""
+        als verworfenen Vorschlag an einer späteren Fassung (oder an sich selbst, wenn nach dem Trennen keine andere da war, #766)."""
         def trifft(abfrage: str, nummern) -> bool:
             return bool(self.db.execute(abfrage + " IN (SELECT value FROM json_each(?))", (json.dumps([int(n) for n in nummern]),)).fetchone())
         return (trifft("SELECT 1 FROM einordnungen WHERE stand = 'verworfen' AND id", u.get("einordnungen", {}))
                 or trifft("SELECT 1 FROM akte_vorschlaege WHERE stand = 'verworfen' AND id", u.get("akte_vorschlaege", []))
-                or trifft("SELECT 1 FROM akten neu JOIN akten spaeter ON spaeter.person_id = neu.person_id AND spaeter.id > neu.id"
+                or trifft("SELECT 1 FROM akten neu JOIN akten spaeter ON spaeter.person_id = neu.person_id AND spaeter.id >= neu.id"
                           " JOIN akte_vorschlaege v ON v.akte_id = spaeter.id AND v.stand = 'verworfen' AND v.text = neu.text"
                           " WHERE neu.wer = 'claude' AND NOT EXISTS (SELECT 1 FROM akten g WHERE g.person_id = neu.person_id"
                           " AND g.stand = 'gilt' AND g.text = neu.text) AND neu.id", u.get("akten", {})))
@@ -3566,7 +3566,7 @@ class Speicher:
                 if not db.execute("DELETE FROM akte_vorschlaege WHERE id = ? AND stand = 'offen'", (v,)).rowcount:
                     raise Fehler("hinweis_geaendert")
             for neu, alt in u["akten"].items():
-                a = db.execute("SELECT * FROM akten WHERE id = ? AND stand = 'gilt'", (int(neu),)).fetchone()
+                a = self._akte_noch_in_kraft(int(neu))
                 if not a:
                     raise Fehler("hinweis_geaendert")
                 if alt is None:
@@ -5566,9 +5566,9 @@ class Speicher:
             saetze = self._saetze_lesen(saetze, belege)
             if alt and hinweis is not None:  # die bisherigen Belege bleiben, mit ihrem Satz
                 saetze = {**{z[0]: z[1] for z in db.execute("SELECT nachricht_id, satz FROM akte_belege WHERE akte_id = ? AND satz IS NOT NULL", (alt["id"],))}, **saetze}
-            if alt and (stand := self._akte_vorschlagen(db, alt, text, belege)):
+            if stand := (self._akte_vorschlagen(db, alt, text, belege) if alt else self._akte_abgelehnt(db, art, gegenstand, text)):
                 # nichts von der Akte preisgeben: sie kann Belege haben, die Claude nicht (mehr) sehen darf
-                return {"art": art, "gegenstand": gegenstand, "fassung": alt["fassung"], "belege": [], "vorschlag": stand}
+                return {"art": art, "gegenstand": gegenstand, "fassung": alt["fassung"] if alt else 0, "belege": [], "vorschlag": stand}
             if alt:
                 db.execute("UPDATE akten SET stand = 'ersetzt' WHERE id = ?", (alt["id"],))
             fassung = db.execute(f"SELECT COALESCE(MAX(fassung), 0) + 1 FROM akten WHERE {spalte} = ?", (gegenstand,)).fetchone()[0]  # auch nach dem Leeren
@@ -5586,14 +5586,20 @@ class Speicher:
         bekannt = {z.strip() for z in alt_text.splitlines()}
         return [z for z in text.splitlines() if z.strip() and z.strip() not in bekannt]
 
+    @staticmethod
+    def _akte_abgelehnt(db, art: str, gegenstand: int, text: str) -> str | None:
+        """`abgelehnt`, wenn der Betreiber genau diesen Text hier schon abgelehnt hat, in jeder Fassung und auch ohne geltende Akte (#766)."""
+        return "abgelehnt" if db.execute(
+            "SELECT 1 FROM akte_vorschlaege v JOIN akten a ON a.id = v.akte_id WHERE a.art = ? AND COALESCE(a.person_id, a.vorgang_id) = ?"
+            " AND v.stand = 'verworfen' AND v.text = ?", (art, gegenstand, text)).fetchone() else None
+
     @classmethod
     def _akte_vorschlagen(cls, db, alt, text: str, belege: list[int]) -> str | None:
         """Was wird aus dem Text, den Claude für die geltende Akte `alt` schreiben will (#336)? Eine Akte, die der Betreiber geändert hat,
         überschreibt Claude nie: Der Text liegt als Vorschlag daneben (`vorgelegt`, ein offener wird ersetzt). Ein Text, den der Betreiber
         schon abgelehnt hat (bei dieser Person oder diesem Vorgang, in jeder Fassung) oder der nichts hinzufügt, bleibt weg (`abgelehnt`).
         Sonst `None`: Claude schreibt seine Akte neu."""
-        if db.execute("SELECT 1 FROM akte_vorschlaege v JOIN akten a ON a.id = v.akte_id WHERE a.art = ? AND COALESCE(a.person_id, a.vorgang_id) = ?"
-                      " AND v.stand = 'verworfen' AND v.text = ?", (alt["art"], alt["person_id"] or alt["vorgang_id"], text)).fetchone() \
+        if cls._akte_abgelehnt(db, alt["art"], alt["person_id"] or alt["vorgang_id"], text) \
                 or (alt["wer"] == "ich" and not cls._zusatz(alt["text"], text)):
             return "abgelehnt"
         if alt["wer"] != "ich":
@@ -5676,6 +5682,23 @@ class Speicher:
                        " WHERE akte_id = ?", (alt["id"], nummer))
             db.execute("DELETE FROM akte_vorschlaege WHERE id = ?", (v["id"],))
         return self.akte(art, gegenstand)
+
+    def _akte_hin_und_her(self, akte_id: int) -> list[sqlite3.Row]:
+        """Die Fassungen, die auf `akte_id` nur durch „Stimmt nicht“ und dessen „Rückgängig“ folgten, älteste zuerst (#766)."""
+        folge, z = [], self.db.execute("SELECT * FROM akten WHERE id = ?", (akte_id,)).fetchone()
+        while z and (z := self.db.execute("SELECT * FROM akten WHERE person_id IS ? AND vorgang_id IS ? AND fassung > ? ORDER BY fassung LIMIT 1",
+                                          (z["person_id"], z["vorgang_id"], z["fassung"])).fetchone()):
+            if not self.db.execute("SELECT 1 FROM verlauf WHERE gegenstand = 'akte' AND gegenstand_id = ? AND art IN ('zurueckgenommen',"
+                                   " 'wiederhergestellt') AND json_extract(angaben, '$.fassung') IS NOT NULL", (z["id"],)).fetchone():
+                break
+            folge.append(z)
+        return folge
+
+    def _akte_noch_in_kraft(self, akte_id: int) -> sqlite3.Row | None:
+        """Die geltende Fassung, wenn sie `akte_id` ist oder deren Text nach zurückgenommenem „Stimmt nicht“ wieder gilt (#766); sonst `None`."""
+        z = self.db.execute("SELECT * FROM akten WHERE id = ?", (akte_id,)).fetchone()
+        letzte = ([z] + self._akte_hin_und_her(akte_id))[-1]
+        return letzte if z and letzte["stand"] == "gilt" and letzte["text"] == z["text"] else None
 
     def _vorschlag_zeigen(self, akte: dict) -> dict | None:
         """Der offene Vorschlag von Claude zur geltenden Akte: {id, am, zusatz (die Zeilen, die in der Fassung des Betreibers fehlen), belege};
@@ -6355,6 +6378,24 @@ class Speicher:
             abbild["ziel_gilt"] = [ziel_gilt["id"], ziel_gilt["fassung"], neu]
         return abbild
 
+    def _akten_samt_ablehnung(self, akten: dict) -> list:
+        """Beim Trennen: die mitgewanderten Fassungen [Nummer, Stand, Fassung] samt denen, die an der bleibenden Person nur durch „Stimmt
+        nicht“ an ihnen (und dessen „Rückgängig“) entstanden; die letzte davon gilt (#766). Fiel die Ablehnung dort auf einen Text der
+        Bleibenden zurück, bleibt dieser bei ihr: Die abgelehnte Fassung gilt dann nicht mehr und trägt die Ablehnung selbst."""
+        zeilen = akten["verschoben"]
+        gilt = next((z for z in zeilen if z[1] == "gilt"), None)
+        folge = self._akte_hin_und_her(gilt[0]) if gilt and "ziel_gilt" not in akten else []
+        if not folge:
+            return zeilen
+        texte = {self.db.execute("SELECT text FROM akten WHERE id = ?", (z[0],)).fetchone()[0] for z in zeilen}
+        eigene = [f for f in folge if f["text"] in texte]
+        ergebnis = [[n, "ersetzt", fassung] for n, _, fassung in zeilen] + [[f["id"], "ersetzt", gilt[2] + i] for i, f in enumerate(eigene, 1)]
+        if folge[-1] in eigene:
+            ergebnis[-1][1] = "gilt"
+        else:
+            self.db.execute("UPDATE akte_vorschlaege SET akte_id = ? WHERE akte_id = ? AND stand = 'verworfen'", (gilt[0], folge[-1]["id"]))
+        return ergebnis
+
     def akten_neuschreiben(self, fuer_claude: bool = False) -> list[dict]:
         """Geltende Akten, die neu zu schreiben sind (nach einer Zusammenführung): [{art, gegenstand, name, grund, seit}], nach Anlage der
         Vormerkung. Für Claude nur, was Claude sehen darf."""
@@ -6462,6 +6503,19 @@ class Speicher:
               else "zweifel" if ("offen", "zweifel") in staende else "ohne_urteil" if ("offen", "") in staende else "anders"] += 1
         return z
 
+    def _akte_ohne_fremden_text(self, akte_id: int, fremde: list) -> None:
+        """Beim Trennen, wenn beide eine Akte hatten: Fiel „Stimmt nicht“ an der Akte der Bleibenden auf einen Text der anderen Person zurück
+        (`fremde`: deren Fassungen), gilt dieser bei ihr nicht weiter; die Ablehnung bleibt an der abgelehnten Fassung (#766)."""
+        folge = self._akte_hin_und_her(akte_id)
+        if not folge or folge[-1]["stand"] != "gilt":
+            return
+        letzte, db = folge[-1], self.db
+        eigene = {t for i, t in db.execute("SELECT id, text FROM akten WHERE person_id = ?", (letzte["person_id"],)) if i not in {f["id"] for f in folge}}
+        if letzte["text"] not in eigene and any(
+                db.execute("SELECT text FROM akten WHERE id = ?", (z[0],)).fetchone()[0] == letzte["text"] for z in fremde):
+            db.execute("UPDATE akten SET stand = 'ersetzt' WHERE id = ?", (letzte["id"],))
+            db.execute("UPDATE akte_vorschlaege SET akte_id = ? WHERE akte_id = ? AND stand = 'verworfen'", (akte_id, letzte["id"]))
+
     def zusammenfuehrung_zuruecknehmen(self, zusammenfuehrung_id: int, wer: str = "ich") -> dict:
         """Nimmt eine Zusammenführung vollständig zurück (nur der Betreiber, siehe `_zuruecknehmen`)."""
         self._nur_ich(wer)
@@ -6501,6 +6555,8 @@ class Speicher:
             for hinweis in abbild.get("hinweise", []):
                 db.execute("UPDATE person_hinweise SET person_id = ? WHERE id = ? AND person_id = ?", (m["quelle_id"], hinweis, ziel["id"]))
             akten = abbild.get("akten", {})  # Akten zurück: die der aufgehenden Person samt Fassungen, die des Ziels in seine alte Nummer
+            if "verschoben" in akten:
+                akten["verschoben"] = self._akten_samt_ablehnung(akten)
             for akte_id, stand, fassung in akten.get("verschoben", []):
                 db.execute("UPDATE akten SET person_id = ?, fassung = ?, stand = ? WHERE id = ?", (m["quelle_id"], fassung, stand, akte_id))
             if "vorschlag_seit" in akten:  # seither Vorgeschlagenes kann aus Nachrichten der Bleibenden stammen und wandert nicht mit (#397)
@@ -6510,6 +6566,7 @@ class Speicher:
                 akte_id, alt, neu = akten["ziel_gilt"]
                 db.execute("UPDATE akten SET fassung = ? WHERE id = ? AND stand = 'gilt' AND fassung = ?", (alt, akte_id, neu))
                 db.execute("DELETE FROM akten_neuschreiben WHERE akte_id = ?", (akte_id,))
+                self._akte_ohne_fremden_text(akte_id, akten["verschoben"])
             if "ziel_ersetzt" in akten:  # gilt wieder, außer bei der Bleibenden ist seither eine neue Fassung entstanden (#397)
                 db.execute("UPDATE akten SET stand = 'gilt' WHERE id = ? AND stand = 'ersetzt' AND NOT EXISTS"
                            " (SELECT 1 FROM akten WHERE person_id = ? AND stand = 'gilt')", (akten["ziel_ersetzt"], ziel["id"]))
