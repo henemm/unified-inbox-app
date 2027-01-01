@@ -1,0 +1,1 @@
+Private Chats, die noch als Gruppe gespeichert waren (#774, „Mia & Mia“: eine Person mit zwei Nummern), werden beim nächsten Abruf direkte Chats: unter dem Namen der Person, in ihrem Verlauf und neu eingeschätzt. Nachrichten und Entscheidungen bleiben; echte und abgewählte Gruppen ändern sich nicht.

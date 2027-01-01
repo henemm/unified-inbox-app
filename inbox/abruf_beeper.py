@@ -125,6 +125,14 @@ def _gruppe(chat: dict) -> bool:
     return teilnehmer.get("hasMore") is True or not andere or len(namen) != 1 or namen == {""}
 
 
+def _titel(chat: dict) -> str:
+    """Der Titel des Chats; ein privater Chat, den Beeper wie eine Gruppe benennt („Mia & Mia“), heißt wie die Person (#774)."""
+    titel = chat.get("title") if isinstance(chat.get("title"), str) else ""
+    if chat.get("type") == "single" or _gruppe(chat):
+        return titel
+    return next(p["fullName"].strip() for p in chat["participants"]["items"] if isinstance(p, dict) and not p.get("isSelf"))
+
+
 def _kennung(person: dict, netz: str) -> dict:
     nummer, kennung = person.get("phoneNumber"), person.get("id")
     name = person.get("fullName") if isinstance(person.get("fullName"), str) else ""
@@ -167,7 +175,7 @@ def _roh(nachricht: dict, chat: dict, netz: str, namen: dict[str, dict]) -> dict
     if von and not von["name"] and isinstance(nachricht.get("senderName"), str):
         von = {**von, "name": nachricht["senderName"]}
     gruppe = _gruppe(chat)
-    unterhaltung = {"kennung": chat["id"], "titel": chat.get("title") if isinstance(chat.get("title"), str) else "",
+    unterhaltung = {"kennung": chat["id"], "titel": _titel(chat),
                     "art": "gruppe" if gruppe else "direkt", "beteiligte": [] if gruppe else _gegenueber(chat, netz)}
     roh = {"kennung": kennung, "original": kennung, "unterhaltung": unterhaltung, "zeit": zeit, "text": text,
            "richtung": "ausgehend" if von_mir else "eingehend", "von": von}
@@ -197,6 +205,9 @@ async def abrufen(speicher: Speicher, konto_id: int, zugang: Zugang, rueckblick:
                 continue
             ab = seit if zuletzt is None else min(neu_ab, max(seit, zuletzt - UEBERLAPP))
         else:
+            # Bestand aus der Zeit vor #404: steht noch als Gruppe da und wird ohne neue Nachricht direkt (#774)
+            if speicher.gruppe_stand(konto_id, chat["id"])[0]:
+                speicher.chat_direkt_melden(konto_id, {"kennung": chat["id"], "titel": _titel(chat), "beteiligte": _gegenueber(chat, zugang.netz)})
             ab = neu_ab
         if (_zeit(chat.get("lastActivity")) or jetzt) < ab:
             continue
