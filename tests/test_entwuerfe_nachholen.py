@@ -28,6 +28,7 @@ def _bewerten(speicher, u, am_zug="du"):
 def personen_bleiben(monkeypatch):
     """Hier geht es um Entwürfe: Der Lauf führt keine Personen zusammen, sonst wäre der neue Zuschnitt erst zu bewerten (#356)."""
     monkeypatch.setattr(speicher_modul.Speicher, "sichere_zusammenfuehren", lambda self: {"zusammengefuehrt": 0})
+    monkeypatch.setattr(speicher_modul.Speicher, "beurteilung_offen", lambda self, jetzt, anzahl: [])  # der offene Vorschlag ist hier kein Thema
 
 
 def _am_zug(speicher, nummern=MAILS):

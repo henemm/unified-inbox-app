@@ -7383,12 +7383,18 @@ class Speicher:
                 " n.unterhaltung_id AND e.id <= b.bis_nachricht AND e.richtung = 'eingehend') AS von_anderen FROM bewertungen b JOIN nachrichten n ON n.id = b.bis_nachricht"
                 " WHERE b.id > ? AND b.id <= ? AND b.wichtig = 1 AND b.stand = 'gilt' AND n.zeit >= ?",
                 (bewertung_seit, bewertung, frisch)).fetchall()
-                if z["von_anderen"] and (z["einschaetzung"] not in ("rundschreiben", "meldung", "meldung_braucht_dich")
+                if z["von_anderen"] and not self._wichtig_gemeldet(z["unterhaltung_id"], z["von_anderen"], bewertung_seit) and (z["einschaetzung"] not in ("rundschreiben", "meldung", "meldung_braucht_dich")
                                          or self.inbox_bleibt(z["unterhaltung_id"], geschuetzt, jetzt))}
         gestoert = {str(z[0]): z[1] for z in db.execute("SELECT id, zustand_seit FROM konten WHERE zustand = 'gestoert'")}
         return {"ueberblick": tag or "", "nachricht": hoechste, "person": person, "gestoert": gestoert,
                 "neu": neu, "bewertung": bewertung, "wichtig": wichtig,
                 "bewertung_seit": self.bewertung_aelteste_offene(jetzt) if len(SCHEMA) >= 36 else ""}
+
+    def _wichtig_gemeldet(self, unterhaltung: int, nachricht: int, bewertung_seit: int) -> bool:
+        """War die Unterhaltung mit dieser letzten eingehenden Nachricht schon bis bewertung_seit als wichtig bewertet? Dann ist eine
+        Neubewertung (#356) nichts Neues und meldet nicht noch einmal."""
+        return self.db.execute("SELECT 1 FROM bewertungen b JOIN nachrichten n ON n.id = b.bis_nachricht WHERE b.id <= ? AND b.wichtig = 1"
+                               " AND n.unterhaltung_id = ? AND b.bis_nachricht >= ? LIMIT 1", (bewertung_seit, unterhaltung, nachricht)).fetchone() is not None
 
     def mitteilung_vorgaenge(self, jetzt: str) -> dict:
         """Für den Wächter (#523), nur Nummern: die offenen Vorgänge, die bei mir liegen (`du`), und die, bei denen Nachfassen

@@ -8,6 +8,7 @@ from inbox import eingang
 
 from test_eingangslauf import (JETZT_S, Claude, bewerten, bewertet_alles, durchgang, einst, neue_nachricht, verbrauch,  # noqa: F401
                                welt_datei, zeit, zugang)
+from test_oberflaeche_ordnung import bewerten as einschaetzen
 from test_personenverlauf import _faeden, _jonas
 
 ALT = "2026-11-20T08:00:00Z"  # lange vor dem Rückblick
@@ -136,3 +137,32 @@ def test_der_lauf_holt_gedrosselt_nach_ohne_entwurf(einst, getrennt, zugang, mon
     assert verbrauch(einst)[0]["art"] == "verlauf"
     e, _ = durchgang(einst, speicher, claude)
     assert e["gelungen"] == 1 and _offen(speicher) == []
+
+
+def test_das_nachholen_haelt_die_uebrige_arbeit_nicht_an_neue_post_schon(einst, getrennt, zugang, monkeypatch):  # noqa: F811
+    speicher, nummern, f, jonas, neu = getrennt
+    gelaufen = []
+    monkeypatch.setattr(eingang, "_nachholen", lambda *a: gelaufen.append("entwuerfe"))
+    speicher.personen_zusammenfuehren(jonas, neu)
+    claude = Claude(einst.daten, bewertet_alles, schluessel=zugang)
+    durchgang(einst, speicher, claude)
+    assert verbrauch(einst)[0]["art"] == "verlauf" and gelaufen == ["entwuerfe"]
+    neue_nachricht(speicher, nummern, f["linkedin"], zeit(10))
+    durchgang(einst, speicher, claude)
+    assert gelaufen == ["entwuerfe"]
+
+
+@pytest.mark.parametrize("vorher_wichtig", [True, False])
+def test_neubewertung_meldet_schon_gemeldetes_wichtiges_nicht_noch_einmal(getrennt, vorher_wichtig):
+    speicher, nummern, f, jonas, neu = getrennt
+    nachricht = neue_nachricht(speicher, nummern, f["linkedin"], zeit(10), zeit(10))
+    einschaetzen(speicher, f["linkedin"], "zur_kenntnis", wichtig=vorher_wichtig)
+    stand = speicher.mitteilung_lage(0, JETZT_S)
+    assert (f["linkedin"] in stand["wichtig"]) is vorher_wichtig
+    speicher.personen_zusammenfuehren(jonas, neu)
+    einschaetzen(speicher, f["linkedin"], "zur_kenntnis", wichtig=True)
+    danach = speicher.mitteilung_lage(stand["nachricht"], JETZT_S, stand["bewertung"])["wichtig"]
+    assert danach == ({} if vorher_wichtig else {f["linkedin"]: [nachricht]})  # erst jetzt als wichtig erkannt: das meldet
+    neuer = neue_nachricht(speicher, nummern, f["linkedin"], zeit(9), zeit(9))
+    einschaetzen(speicher, f["linkedin"], "zur_kenntnis", wichtig=True)
+    assert speicher.mitteilung_lage(stand["nachricht"], JETZT_S, stand["bewertung"])["wichtig"] == {f["linkedin"]: [neuer]}

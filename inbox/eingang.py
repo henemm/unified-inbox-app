@@ -111,7 +111,8 @@ _ENTWURF = (
 )
 _BEWERTEN = _BEWERTUNG + _ENTWURF
 _VERLAUF = (
-    "Diesmal kam keine neue Nachricht: Der Verlauf ist neu zugeschnitten, weil Personen zusammengeführt oder getrennt wurden. Bewerte ihn, wie "
+    "Diesmal kam keine neue Nachricht: Seit der letzten Bewertung kamen Unterhaltungen zum Verlauf dazu oder fielen weg, meist weil Personen "
+    "zusammengeführt oder getrennt wurden. Bewerte ihn, wie "
     "er jetzt dasteht; eine frühere Bewertung kannte nur einen Teil davon oder auch Fremdes. Lege nur die Bewertung ab, keinen Antwortentwurf. "
 )
 _WOHER_EINMAL = "Woher der Betreiber die Person kennt, steht nie in der Akte, sondern nur im Woher-Text. "  # #640: jede Aussage an einer Stelle
@@ -455,7 +456,7 @@ def durchgang(einst, schluessel: str, meldung: str, speicher: Speicher, *, ausfu
             _eintragen(einst, _eintrag(einst, jetzt, laufart(nummern), len(nummern), len(fertig), grund, antwort, _werkzeugfehler(strom)),
                       verbrauchsdatei(einst))
     if not sammeln:
-        if not faellig:  # neue Post hat Vorrang vor dem Bestand
+        if all(f["verlauf"] for f in faellig):  # neue Post hat Vorrang vor dem Bestand, das stundenlange Nachholen (#356) nicht
             _nachholen(einst, schluessel, speicher, jetzt, ausfuehren, ergebnis)
             _nachfassen(einst, schluessel, speicher, jetzt, ausfuehren, ergebnis)
             if geoeffnet := speicher.nachpruefung_oeffnen(BEURTEILEN_HOECHSTENS):  # #467: dann gleich abwägen
