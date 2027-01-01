@@ -24,6 +24,12 @@ def _bewerten(speicher, u, am_zug="du"):
     speicher.db.execute("UPDATE bewertungen SET antwort = ? WHERE id = ?", (json.dumps({**ANTWORT, "am_zug": am_zug}), b["id"]))
 
 
+@pytest.fixture(autouse=True)
+def personen_bleiben(monkeypatch):
+    """Hier geht es um Entwürfe: Der Lauf führt keine Personen zusammen, sonst wäre der neue Zuschnitt erst zu bewerten (#356)."""
+    monkeypatch.setattr(speicher_modul.Speicher, "sichere_zusammenfuehren", lambda self: {"zusammengefuehrt": 0})
+
+
 def _am_zug(speicher, nummern=MAILS):
     for u in nummern:
         _bewerten(speicher, u)
@@ -153,7 +159,6 @@ def entwirft(claude: Claude, eingabe: dict) -> None:
 
 def _alles_bewertet(speicher):
     """Alle Unterhaltungen sind bewertet (nichts wartet auf die Bewertung); die persönlichen Mails stehen am Zug."""
-    speicher.sichere_zusammenfuehren()  # täte sonst der Lauf selbst; der neue Zuschnitt wäre dann zu bewerten (#356)
     for rundschreiben in (False, True):
         for o in speicher.bewertung_offen(JETZT_S, rundschreiben=rundschreiben, anzahl=500):
             bewerten(speicher, o["unterhaltung"], "rundschreiben" if rundschreiben else "zur_kenntnis")
