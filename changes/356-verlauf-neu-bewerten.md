@@ -1,0 +1,1 @@
+Bewertung nach dem Zusammenführen und Trennen (#356): Ändert sich, welche Unterhaltungen zum Verlauf einer Person gehören, bewertet der Eingangslauf ihn neu, auch ohne neue Nachricht und auch im Bestand (je Durchgang höchstens zwei, nach der neuen Post, ohne Antwortentwurf). Nach dem Trennen gilt die gemeinsame Bewertung für keinen Teil mehr.
