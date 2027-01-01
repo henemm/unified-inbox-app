@@ -6655,10 +6655,19 @@ class Speicher:
     def _firma_protokoll_ohne(self, personen: set[int]) -> None:
         """Nimmt die Nummern gleich gelöschter Personen aus dem Protokoll (#773), denn sie werden neu vergeben: einzeln steht dann nichts
         (null) und keine Rolle (freier Text über sie), aus den Listen [Person, Rolle] fällt die Zeile weg."""
+        def ohne(stand: dict | None) -> dict | None:
+            if not stand:
+                return stand
+            neu = {k: [z for z in w if z[0] not in personen] if k in ("personen", "zeilen") else w for k, w in stand.items()}
+            if stand.get("person") in personen:
+                neu["person"] = None
+            if "rolle" in neu and (neu["person"] is None or neu.get("zeilen") != stand.get("zeilen")):
+                neu["rolle"] = ""
+            return neu
+
         for a in self.db.execute("SELECT id, vorher, nachher FROM firma_aenderungen").fetchall():
             alt = [json.loads(a["vorher"]), json.loads(a["nachher"])]
-            neu = [stand and {k: None if k == "person" and w in personen else "" if k == "rolle" and stand.get("person") in personen else [z for z in w if z[0] not in personen] if k in ("personen", "zeilen") else w
-                              for k, w in stand.items()} for stand in alt]
+            neu = [ohne(stand) for stand in alt]
             if neu != alt:
                 self.db.execute("UPDATE firma_aenderungen SET vorher = ?, nachher = ? WHERE id = ?",
                                 (*(json.dumps(stand, ensure_ascii=False) for stand in neu), a["id"]))
@@ -6862,7 +6871,7 @@ class Speicher:
             if db.execute("SELECT 1 FROM firma_aenderungen WHERE firma_id = ? AND id > ? AND zurueck_am = ''"
                           " AND NOT (? IN ('umbenannt', 'bezug', 'rolle', 'zugeordnet', 'geloest', 'zusammengelegt') AND wer = 'dienst')"
                           " AND NOT (art IN ('rolle', 'zugeordnet', 'geloest') AND NOT EXISTS (SELECT 1 FROM personen p WHERE p.erstellt <= am"
-                          " AND p.id IN (json_extract(vorher, '$.person'), json_extract(nachher, '$.person'))"
+                          " AND p.id IN (iif(json_type(vorher, '$.zeilen') IS NULL, json_extract(vorher, '$.person'), NULL), json_extract(nachher, '$.person'))"
                           " OR p.erstellt <= am AND p.id IN (SELECT json_extract(z.value, '$[0]') FROM json_each(vorher, '$.zeilen') z)))", (a["firma_id"], a["id"], a["art"])).fetchone() or self._firma_aufgegangen(a["firma_id"]):
                 raise Fehler("firma_reihenfolge")
             fid, vorher, nachher = a["firma_id"], json.loads(a["vorher"]), json.loads(a["nachher"])

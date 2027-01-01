@@ -356,11 +356,14 @@ def getrennt(nachfolger):
 
 @pytest.mark.parametrize("frueher", [False, True], ids=["neu", "altbestand"])
 def test_loesen_zuruecknehmen_gibt_die_rolle_nicht_dem_der_nie_dabei_war(getrennt, frueher):
-    s, a, zoe, tim, _, x, weg = getrennt
+    s, a, zoe, tim, zugeordnet, x, weg = getrennt
     weg(frueher)
     with fehler("firma_zurueck_unmoeglich"):
         s.firma_zuruecknehmen(x)
+    s.firma_zuruecknehmen(zugeordnet)  # was nicht mehr geht, hält Früheres nicht auf
     assert not {zoe, tim} & set(rollen(s, a))
+    if not frueher:
+        assert "Chefin" not in " ".join(z[0] + z[1] for z in s.db.execute("SELECT vorher, nachher FROM firma_aenderungen"))
 
 
 def test_loesen_zuruecknehmen_geht_solange_es_die_geloeste_gibt(getrennt):
