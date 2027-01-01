@@ -1,0 +1,1 @@
+Zusatzadressen einer eigenen Mailadresse (`name+etwas@…`) gelten als eigene Adresse: Sie werden keine Person, und es gibt keine Frage „Dieselbe Person?“ zu ihnen. Was vorher daraus entstanden war, löst der Dienst beim Start auf; das lässt sich zurücknehmen, und Festgelegtes bleibt (#368).

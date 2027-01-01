@@ -140,8 +140,10 @@ def test_nicht_fuer_claude_nie(paar):
 
 def test_eigene_kennung_nie(welt):
     s, konten = welt
+    s.db.execute("UPDATE kennungen SET eigen = 0 WHERE wert = 'robin@keller.example'")  # wie vor #368: sie wurde eine Person
     b1 = mail(s, konten["mail"], "robin+neu@keller.example", "Hallo", name="Robin Keller")["nachricht"]
     b2 = mail(s, konten["mail"], "robin.keller@mailpost.example", "Hallo", name="Robin Keller")["nachricht"]
+    s.db.execute("UPDATE kennungen SET eigen = 1 WHERE wert = 'robin@keller.example'")
     paare = s.vorschlaege(fuer_claude=True)
     assert paare
     for p in paare:

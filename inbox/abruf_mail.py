@@ -21,7 +21,7 @@ import socket
 import ssl
 from datetime import datetime, timedelta, timezone
 
-from . import mail
+from . import mail, zusatzadressen
 from .einstellungen import Postfach
 from .regeln import Fehler
 from .speicher import Speicher
@@ -405,4 +405,5 @@ def konto_einrichten(speicher: Speicher, zugang: Postfach) -> int:
             speicher.eigene_kennung_anlegen({"art": "mail", "wert": adresse})
         except Fehler:  # die Adresse gehört schon zu einer Person
             raise Fehler("postfach_adresse", postfach=zugang.kurzname) from None
+    zusatzadressen.uebernehmen(speicher)  # was davor unter `name+etwas@…` gespeichert wurde (#368)
     return konto["id"]

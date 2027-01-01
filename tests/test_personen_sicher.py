@@ -85,8 +85,10 @@ def test_adresse_nur_als_teil_einer_anderen_zaehlt_nicht(welt):
 
 def test_zusatzadressen_der_eigenen_adresse_werden_nie_zusammengefuehrt(welt):  # die sind der Betreiber selbst (#368)
     s, konten = welt
+    s.db.execute("UPDATE kennungen SET eigen = 0 WHERE wert = 'robin@keller.example'")  # wie vor #368: sie wurden Personen
     mail(s, konten["mail"], "robin+shop@keller.example", name="Robin Keller")
     mail(s, konten["mail"], "robin+bahn@keller.example", name="Robin Keller", text="Weiter an robin+shop@keller.example")
+    s.db.execute("UPDATE kennungen SET eigen = 1 WHERE wert = 'robin@keller.example'")
     assert offene_paare(s)
     assert s.sichere_zusammenfuehren() == {"zusammengefuehrt": 0}
 
