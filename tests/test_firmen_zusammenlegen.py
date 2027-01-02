@@ -231,6 +231,7 @@ def test_die_vorhandene_rolle_gilt_auch_bei_zusammengefuehrten(paar):
 def test_neu_vergebene_personennummer_wird_kein_ansprechpartner(paar):
     """SQLite vergibt die Nummer einer vergessenen Person neu; „Rückgängig“ darf die neue nicht in die Firma setzen."""
     s, konto, a, b, _ = paar
+    s._nummern = False  # wie vor Stufe 77 (#784): SQLite vergibt freie Nummern neu
     s.db.execute("UPDATE firmen SET erstellt = '2026-01-01T00:00:00Z'")
     mail(s, konto, "zoe@" + A, "Hallo", name="Zoe Alt")
     zoe = person_von(s, "zoe@" + A)["id"]
@@ -248,6 +249,7 @@ def nachfolger(paar):
     """Zoe steht als „Chefin“ in der Firma a; `weg(frueher)` lässt sie vergessen, ihre Nummer bekommt Max. Mit `frueher` liegt alles davor
     lange zurück und der Verweis im Protokoll steht noch da (so blieb er vor #773 stehen)."""
     s, konto, a, b, _ = paar
+    s._nummern = False  # wie vor Stufe 77 (#784): SQLite vergibt freie Nummern neu
     s.db.execute("UPDATE firmen SET erstellt = '2026-01-01T00:00:00Z'")
     mail(s, konto, "zoe@alt.example", "Hallo", name="Zoe Alt")
     zoe = person_von(s, "zoe@alt.example")["id"]
@@ -388,6 +390,7 @@ def test_vergessen_nimmt_auch_die_rolle_aus_dem_protokoll(nachfolger):
 
 def test_neu_vergebene_nummer_einer_einordnung_bleibt_unberuehrt(paar):
     s, _, a, b, p = paar
+    s._nummern = False  # wie vor Stufe 77 (#784): SQLite vergibt freie Nummern neu
     s.firma_lauf_setzen(b, [{"text": "Angebot offen.", "belege": [beleg(s, p["Kai"])]}])
     x = s.firmen_zusammenlegen(a, b)
     alt = s.db.execute("SELECT MAX(id) FROM einordnungen").fetchone()[0]
@@ -402,6 +405,7 @@ def test_neu_vergebene_nummer_einer_einordnung_bleibt_unberuehrt(paar):
 
 def test_zuordnung_des_dienstes_haelt_auch_nach_umbenennen_nicht_auf(paar):
     s, konto, a, b, _ = paar
+    s._nummern = False  # wie vor Stufe 77 (#784): SQLite vergibt freie Nummern neu
     s.db.execute("UPDATE firmen SET erstellt = '2026-01-01T00:00:00Z'")
     vorher = abbild(s)
     x = s.firmen_zusammenlegen(a, b)
@@ -418,6 +422,7 @@ def test_zuordnung_des_dienstes_haelt_auch_nach_umbenennen_nicht_auf(paar):
 
 def test_zurueckgenommene_zuordnung_kommt_nach_rueckgaengig_nicht_wieder(paar):
     s, konto, a, b, _ = paar
+    s._nummern = False  # wie vor Stufe 77 (#784): SQLite vergibt freie Nummern neu
     s.db.execute("UPDATE firmen SET erstellt = '2026-01-01T00:00:00Z'")
     x = s.firmen_zusammenlegen(a, b)
     mail(s, konto, "nele@" + B, "Hallo", name="Nele Neu")

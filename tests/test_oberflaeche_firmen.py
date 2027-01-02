@@ -242,6 +242,7 @@ async def test_ansprechpartner_als_text_und_aendern_hinter_mehr(dienst, firmen, 
 async def test_rueckgaengig_nach_vergessen_sagt_dass_es_nicht_mehr_geht(dienst, firmen, browser):
     """#773: Entfernt, auf einem anderen Gerät vergessen, die Nummer trägt jetzt jemand anderes: „Rückgängig“ trägt niemanden ein."""
     speicher, _, albrecht, _ = firmen
+    speicher._nummern = False  # wie vor Stufe 77 (#784): SQLite vergibt freie Nummern neu
     zoe = speicher.person_anlegen({"name": "Zoe Beispiel"})["id"]
     speicher.firma_person_zuordnen(albrecht, zoe, "Chefin")
     async with seite(dienst, browser, HANDY, angemeldet=True, pfad=f"/#/personen/firmen/{albrecht}") as s:

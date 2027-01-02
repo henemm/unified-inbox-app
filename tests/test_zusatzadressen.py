@@ -148,6 +148,7 @@ def test_zuruecknehmen_stellt_alles_wieder_her_und_haelt(bestand):
 
 def test_zuruecknehmen_wenn_die_nummer_inzwischen_vergeben_ist(bestand):
     s = bestand
+    s._nummern = False  # wie vor Stufe 77 (#784): SQLite vergibt freie Nummern neu
     zusatzadressen.uebernehmen(s)
     # Ginge auch, was danach kam, wären die Nummern wieder frei.
     s.db.execute("DELETE FROM personen WHERE id > 1")
@@ -164,6 +165,7 @@ def test_zuruecknehmen_wenn_die_nummer_inzwischen_vergeben_ist(bestand):
 
 def test_zuruecknehmen_trennt_zwei_abbilder_mit_derselben_nummer(bestand):
     s = bestand
+    s._nummern = False  # wie vor Stufe 77 (#784): SQLite vergibt freie Nummern neu
     s.db.execute("UPDATE personen SET erstellt = '2026-12-01T00:00:00Z'")
     nummer = kennung(s, SHOP)["person_id"]
     zusatzadressen.uebernehmen(s)

@@ -11,7 +11,7 @@ import json
 import sqlite3
 
 from . import bestand
-from .speicher import Speicher
+from .speicher import NUMMERN_EINMALIG, Speicher
 
 UEBERNOMMEN = "zusatz_eigen"  # Vermerke im Verlauf der Kennung, der erste mit dem Abbild
 ZURUECK = "zusatz_eigen_zurueck"
@@ -113,11 +113,11 @@ def uebernehmen(speicher: Speicher) -> dict:
     return ergebnis
 
 
-def _einsetzen(db: sqlite3.Connection, tabelle: str, zeile: dict, **anders) -> int | None:
+def _einsetzen(speicher: Speicher, tabelle: str, zeile: dict, **anders) -> int | None:
     """Setzt eine Zeile wieder ein, mit ihrer Nummer, wenn die noch frei ist. Antwort: ihre Nummer, nichts, wenn es sie schon gibt."""
-    werte = zeile | anders
+    db, werte = speicher.db, zeile | anders
     if "id" in werte and db.execute(f"SELECT 1 FROM {tabelle} WHERE id = ?", (werte["id"],)).fetchone():
-        del werte["id"]
+        werte["id"] = speicher._nummer_neu(tabelle) if tabelle in NUMMERN_EINMALIG else None
     lauf = db.execute(f"INSERT OR IGNORE INTO {tabelle} ({', '.join(werte)}) VALUES ({', '.join('?' * len(werte))})", list(werte.values()))
     return lauf.lastrowid if lauf.rowcount else None
 
@@ -133,7 +133,7 @@ def zuruecknehmen(speicher: Speicher) -> dict:
             (UEBERNOMMEN, ZURUECK)).fetchall()]
         # Erst alle Personen: Ein Vorschlag braucht beide. Eine inzwischen neu vergebene Nummer wird umgeschrieben; weil auch zwei
         # Abbilder dieselbe tragen können, gehört zur Nummer immer, wann die Person entstanden ist.
-        wieder = {(z["id"], z["erstellt"]): _einsetzen(db, "personen", z) for _, a in vermerke for z in a["zeilen"].get("personen", ())}
+        wieder = {(z["id"], z["erstellt"]): _einsetzen(speicher, "personen", z) for _, a in vermerke for z in a["zeilen"].get("personen", ())}
         for erste, a in vermerke:
             neu = {z["id"]: wieder[z["id"], z["erstellt"]] for z in a["zeilen"].get("personen", ())}
             paare = {z["id"]: wieder.get((z["id"], z["erstellt"])) or next((n for (n,) in db.execute(
@@ -142,14 +142,14 @@ def zuruecknehmen(speicher: Speicher) -> dict:
                 db.execute("UPDATE kennungen SET eigen = 0, person_id = ?, stand = ? WHERE id = ?",
                            (neu.get(z["person_id"]), z["stand"], z["id"]))
             for z in a["zeilen"].get("verlauf", ()):
-                _einsetzen(db, "verlauf", z, gegenstand_id=neu[z["gegenstand_id"]])
+                _einsetzen(speicher, "verlauf", z, gegenstand_id=neu[z["gegenstand_id"]])
             for z in a["zeilen"].get("stilprofile", ()):
-                _einsetzen(db, "stilprofile", z, person_id=neu[z["person_id"]])
+                _einsetzen(speicher, "stilprofile", z, person_id=neu[z["person_id"]])
             for z in a["zeilen"].get("vorschlaege", ()):
                 if None in (paar := [paare.get(z[seite]) for seite in ("person_a", "person_b")]):
                     continue
                 paar.sort()
-                nummer = _einsetzen(db, "vorschlaege", z, person_a=paar[0], person_b=paar[1])
+                nummer = _einsetzen(speicher, "vorschlaege", z, person_a=paar[0], person_b=paar[1])
                 if nummer is None:
                     continue
                 ergebnis["vorschlaege"] += 1

@@ -17,6 +17,7 @@ def firma(welt):
     """Firma mit Mira als Ansprechpartnerin. `weg(frueher, name)` lässt Zoe vergessen, ihre Nummer bekommt jemand Neues; mit `frueher` liegt
     alles davor lange zurück, und die Hinweise sehen aus wie vor #777: Name und Nummer stehen noch da, ohne `erstellt` der Person."""
     s, konten = welt
+    s._nummern = False  # wie vor Stufe 77 (#784): SQLite vergibt freie Nummern neu
     mail(s, konten["mail"], "mira@" + A, "Hallo", name="Mira Beispiel")
     mail(s, konten["mail"], ZOE, "Hallo", name="Zoe Alt")
     s.db.execute("UPDATE personen SET erstellt = '2026-01-01T00:00:00Z'")
