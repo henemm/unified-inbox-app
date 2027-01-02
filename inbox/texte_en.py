@@ -936,6 +936,8 @@ TEXTE = {
     "web.beleg.vom": "{art} of {wann}",
     "web.beleg.dir": "you",
     "web.termin.unterhaltung": "Open conversation",
+    "web.termin.abwesend": "✦ Note from Claude: {name} is away until {bis}, according to an automatic reply of {vom}",
+    "web.termin.abwesend_beleg": "Source",
     "web.termin.ja": "Yes, correct",
     "web.termin.nein": "No, discard",
     "web.termin.nicht_sicher": "Not correct, discard",

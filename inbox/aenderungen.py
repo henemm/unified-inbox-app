@@ -23,6 +23,13 @@ HUELLE_PFADE = ("inbox/oberflaeche/", "inbox/seiten.py")
 DATEI = "inbox/aenderungen.py"
 
 EINTRAEGE = (
+    {"nr": 80, "datum": "2027-01-02",
+     "de": {"satz": "Ist jemand laut automatischer Antwort abwesend, steht das jetzt am Termin.",
+            "punkte": ["Der Hinweis erscheint in Meets und auf der Terminseite, mit der Nachricht als Beleg.",
+                       "Er gilt für Abwesenheitsnotizen, die Claude ab jetzt einordnet."]},
+     "en": {"satz": "If someone is away according to an automatic reply, the meeting now says so.",
+            "punkte": ["The note appears in Meets and on the meeting page, with the message as proof.",
+                       "It applies to out-of-office replies that Claude sorts from now on."]}},
     {"nr": 79, "datum": "2027-01-02",
      "de": {"satz": "Was Claude an einem Vorgang als erledigt erkennt, bleibt jetzt sichtbar.",
             "punkte": ["Unter „Offen“ und „Vereinbart“ steht dann zum Beispiel „1 erledigt“; ein Tipp zeigt die Nachricht dazu.",
