@@ -31,7 +31,7 @@ EINTRAEGE = (
      "en": {"satz": "“Learned” now shows suggestions for new rules.",
             "punkte": ["Each suggestion shows where it comes from, its evidence and how many conversations it affects.",
                        "It only becomes a rule when you tap “Accept”; you can undo it at any time.",
-                       "The three largest come first; you can show more."]}},},
+                       "The three largest come first; you can show more."]}},
     {"nr": 80, "datum": "2027-01-02",
      "de": {"satz": "Ist jemand laut automatischer Antwort abwesend, steht das jetzt am Termin.",
             "punkte": ["Der Hinweis erscheint in Meets und auf der Terminseite, mit der Nachricht als Beleg.",
