@@ -416,7 +416,7 @@ def test_eine_falsche_zusammenfuehrung_laesst_sich_vollstaendig_zuruecknehmen(mo
         db.execute("INSERT INTO einordnungen (art, person_id, text, wer, am) VALUES ('zusammenfassung', ?, 'Sucht eine Projektleitung.', 'claude', 'x')", (svenja,))
         db.execute("INSERT INTO vorschlaege (person_a, person_b, grund, wer, am) VALUES (?, ?, 'gleicher_name', 'dienst', 'x')",
                    tuple(sorted((svenja, nummern["personen"]["Ida Sommer"]))))
-    ohne = ("verlauf", "stand", "zusammenfuehrungen")
+    ohne = ("verlauf", "stand", "zusammenfuehrungen", "nummern")
     vorher, vorher_jonas, vorher_svenja = inhalt(s, ohne), s.person(jonas), s.person(svenja)
     lesen = lambda: (s.unterhaltungen(anzahl=200), s.suche("Projektleitung"), s.termine(), s.wartet_auf_mich(jetzt=JETZT),  # noqa: E731
                      s.ich_warte(jetzt=JETZT), s.unterhaltungen(fuer_claude=True, anzahl=200), s.personen(fuer_claude=True), s.vorschlaege())
@@ -1011,7 +1011,7 @@ def test_abtrennen_laesst_sich_vollstaendig_rueckgaengig_machen(mehmet):
     nummer = s.personen_zusammenfuehren(per_mail["id"], per_chat["id"])["zusammenfuehrung"]
     s.kennung_zuordnen(per_mail["id"], {"art": "telefon", "wert": "030 23125118"})  # kommt in keiner Unterhaltung vor
     for wert in (MEHMET_TELEFON, "+493023125118"):  # mit neuem Kontakt und ohne
-        vorher, person = inhalt(s, ohne=("stand",)), s.person(per_mail["id"])
+        vorher, person = inhalt(s, ohne=("stand", "nummern")), s.person(per_mail["id"])
         geloest = s.kennung_loesen(per_mail["id"], {"art": "telefon", "wert": wert})
         assert (geloest["neu"] is None) == (wert == "+493023125118")
         for wer in HANDELNDE:
@@ -1020,7 +1020,7 @@ def test_abtrennen_laesst_sich_vollstaendig_rueckgaengig_machen(mehmet):
         zurueck = s.kennung_loesen_zuruecknehmen(per_mail["id"], {"art": "telefon", "wert": wert})
         # Die Person steht da wie vorher, der neue Kontakt ist weg, und jede Zeile jeder Tabelle (auch der Verlauf) ist wie vorher.
         assert zurueck == s.person(per_mail["id"]) and {**zurueck, "geaendert": ""} == {**person, "geaendert": ""}
-        assert _ohne_geaendert(s, inhalt(s, ohne=("stand",))) == _ohne_geaendert(s, vorher)
+        assert _ohne_geaendert(s, inhalt(s, ohne=("stand", "nummern"))) == _ohne_geaendert(s, vorher)
         with fehler("abtrennung_zurueck"):  # zweimal geht nicht
             s.kennung_loesen_zuruecknehmen(per_mail["id"], {"art": "telefon", "wert": wert})
     # Die Zusammenführung lässt sich danach wie gewohnt zurücknehmen.

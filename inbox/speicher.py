@@ -1172,7 +1172,67 @@ SCHEMA = (
     DROP TABLE hinweis_weg;
     DROP TABLE hinweis_umbenannt_weg;
     """,
+    # Stufe 77 (#784): Nummern werden nicht mehr neu vergeben. `nummern` hält je Tabelle aus `NUMMERN_EINMALIG` die höchste, die eine gelöschte
+    # Zeile trug; `Speicher._nummer_neu` zählt darüber weiter. Die Tabellen selbst bleiben unberührt (AUTOINCREMENT verlangte, `personen` und
+    # alles, was mit ON DELETE CASCADE daran hängt, neu zu bauen). Anfangs zählen auch Nummern, auf die nur noch ein Merkbuch verweist.
+    """
+    CREATE TABLE IF NOT EXISTS nummern (tabelle TEXT PRIMARY KEY, hoechste INTEGER NOT NULL) WITHOUT ROWID;
+    INSERT OR IGNORE INTO nummern (tabelle, hoechste)
+        SELECT 'personen', coalesce(max(n), 0) FROM (
+            SELECT gegenstand_id AS n FROM verlauf WHERE gegenstand IN ('person', 'vergessen')
+            UNION ALL SELECT e.value FROM verlauf v, json_each(v.angaben) e WHERE v.gegenstand = 'person' AND e.key IN ('mit', 'neu') AND e.type = 'integer'
+            UNION ALL SELECT json_extract(e.value, '$.id') FROM verlauf v, json_each(v.angaben, '$.zeilen.personen') e WHERE v.gegenstand = 'kennung'
+            UNION ALL SELECT json_extract(vorher, '$.person') FROM firma_aenderungen
+            UNION ALL SELECT json_extract(nachher, '$.person') FROM firma_aenderungen
+            UNION ALL SELECT json_extract(e.value, '$[0]') FROM firma_aenderungen a, json_each(a.vorher, '$.zeilen') e
+            UNION ALL SELECT json_extract(e.value, '$[0]') FROM firma_aenderungen a, json_each(a.vorher, '$.personen') e
+            UNION ALL SELECT json_extract(e.value, '$.person') FROM person_hinweise h, json_each(h.vorschlag) e
+            UNION ALL SELECT json_extract(e.value, '$.andere') FROM person_hinweise h, json_each(h.vorschlag) e
+            UNION ALL SELECT max(json_extract(e.value, '$[0]'), json_extract(e.value, '$[1]')) FROM person_hinweise h, json_each(h.uebernommen, '$.paare') e)
+        UNION ALL SELECT 'zusammenfuehrungen', coalesce(max(n), 0) FROM (
+            SELECT json_extract(angaben, '$.zusammenfuehrung') AS n FROM verlauf WHERE gegenstand = 'person'
+            UNION ALL SELECT json_extract(uebernommen, '$.seit_namen[1]') FROM person_hinweise
+            UNION ALL SELECT e.value FROM person_hinweise h, json_each(h.uebernommen, '$.zusammenfuehrungen') e)
+        UNION ALL SELECT 'vorschlaege', coalesce(max(n), 0) FROM (
+            SELECT json_extract(e.value, '$[0]') AS n FROM zusammenfuehrungen z, json_each(z.abbild, '$.vorschlaege') e
+            UNION ALL SELECT json_extract(e.value, '$.id') FROM verlauf v, json_each(v.angaben, '$.zeilen.vorschlaege') e WHERE v.gegenstand = 'kennung'
+            UNION ALL SELECT json_extract(uebernommen, '$.seit_namen[0]') FROM person_hinweise
+            UNION ALL SELECT json_extract(f.value, '$.id') FROM person_hinweise h, json_each(h.uebernommen, '$.paare') e, json_each(e.value, '$[2]') f)
+        UNION ALL SELECT 'einordnungen', coalesce(max(n), 0) FROM (
+            SELECT gegenstand_id AS n FROM verlauf WHERE gegenstand = 'einordnung'
+            UNION ALL SELECT CAST(e.key AS INTEGER) FROM person_hinweise h, json_each(h.uebernommen, '$.einordnungen') e
+            UNION ALL SELECT json_extract(e.value, '$[0]') FROM zusammenfuehrungen z, json_each(z.abbild, '$.woher') e)
+        UNION ALL SELECT 'akten', coalesce(max(n), 0) FROM (
+            SELECT gegenstand_id AS n FROM verlauf WHERE gegenstand = 'akte'
+            UNION ALL SELECT CAST(e.key AS INTEGER) FROM person_hinweise h, json_each(h.uebernommen, '$.akten') e)
+        UNION ALL SELECT 'person_hinweise', coalesce(max(e.value), 0) FROM zusammenfuehrungen z, json_each(z.abbild, '$.hinweise') e
+        UNION ALL SELECT 'firma_aenderungen', coalesce(max(e.value), 0) FROM person_hinweise h, json_each(h.uebernommen, '$.firma') e
+        UNION ALL SELECT 'nachschlagen', 0
+        UNION ALL SELECT 'linkedin_nachschlagen', 0;
+    CREATE TRIGGER IF NOT EXISTS personen_nummer AFTER DELETE ON personen BEGIN
+        UPDATE nummern SET hoechste = old.id WHERE tabelle = 'personen' AND hoechste < old.id; END;
+    CREATE TRIGGER IF NOT EXISTS zusammenfuehrungen_nummer AFTER DELETE ON zusammenfuehrungen BEGIN
+        UPDATE nummern SET hoechste = old.id WHERE tabelle = 'zusammenfuehrungen' AND hoechste < old.id; END;
+    CREATE TRIGGER IF NOT EXISTS vorschlaege_nummer AFTER DELETE ON vorschlaege BEGIN
+        UPDATE nummern SET hoechste = old.id WHERE tabelle = 'vorschlaege' AND hoechste < old.id; END;
+    CREATE TRIGGER IF NOT EXISTS einordnungen_nummer AFTER DELETE ON einordnungen BEGIN
+        UPDATE nummern SET hoechste = old.id WHERE tabelle = 'einordnungen' AND hoechste < old.id; END;
+    CREATE TRIGGER IF NOT EXISTS akten_nummer AFTER DELETE ON akten BEGIN
+        UPDATE nummern SET hoechste = old.id WHERE tabelle = 'akten' AND hoechste < old.id; END;
+    CREATE TRIGGER IF NOT EXISTS person_hinweise_nummer AFTER DELETE ON person_hinweise BEGIN
+        UPDATE nummern SET hoechste = old.id WHERE tabelle = 'person_hinweise' AND hoechste < old.id; END;
+    CREATE TRIGGER IF NOT EXISTS firma_aenderungen_nummer AFTER DELETE ON firma_aenderungen BEGIN
+        UPDATE nummern SET hoechste = old.id WHERE tabelle = 'firma_aenderungen' AND hoechste < old.id; END;
+    CREATE TRIGGER IF NOT EXISTS nachschlagen_nummer AFTER DELETE ON nachschlagen BEGIN
+        UPDATE nummern SET hoechste = old.id WHERE tabelle = 'nachschlagen' AND hoechste < old.id; END;
+    CREATE TRIGGER IF NOT EXISTS linkedin_nachschlagen_nummer AFTER DELETE ON linkedin_nachschlagen BEGIN
+        UPDATE nummern SET hoechste = old.id WHERE tabelle = 'linkedin_nachschlagen' AND hoechste < old.id; END;
+    """,
 )
+# Tabellen, deren Nummern sich Merkbücher (Verlauf, Protokoll der Firmen, Abbilder, Hinweise) ohne Fremdschlüssel merken und deren Zeilen mit
+# einer Person gehen können (#784). Jedes Einfügen nennt die Nummer aus `Speicher._nummer_neu`, sonst vergäbe SQLite eine gelöschte neu.
+NUMMERN_EINMALIG = ("personen", "zusammenfuehrungen", "vorschlaege", "einordnungen", "akten", "person_hinweise", "firma_aenderungen",
+                    "nachschlagen", "linkedin_nachschlagen")  # die letzten beiden merkt sich die laufende Suche
 # Arten eines Vorschlags zu einem Hinweis, die jemand anderen nennen als die Person des Hinweises, und wo dessen Nummer steht (#777).
 _HINWEIS_PERSON = {"person": "person", "rolle": "person", "loesen": "person", "person_name": "person", "zusammenfuehren": "andere"}
 VERANSTALTUNG_TAGE = 3  # so viele Tage nach einer Veranstaltung zählen neue LinkedIn-Verbindungen zu ihr (#700)
@@ -1517,6 +1577,7 @@ class Speicher:
             raise Fehler("schema_neuer")
         for nummer in range(stufe, len(SCHEMA)):
             self.db.executescript("BEGIN;" + SCHEMA[nummer] + f"PRAGMA user_version = {nummer + 1}; COMMIT;")
+        self._nummern = len(SCHEMA) >= 77  # ohne Stufe 77 (nur in Tests mit verkürztem Schema) vergibt SQLite die Nummern (#784)
         self._ansprache = len(SCHEMA) >= 60  # ohne Stufe 60 (nur in Tests mit verkürztem Schema) kein Rufname (#534)
         if self._ansprache and self.db.execute("SELECT 1 FROM personen WHERE ansprache_neu = 1 LIMIT 1").fetchone():
             self.db.execute("BEGIN IMMEDIATE")  # nach dem Anheben auf Stufe 60 einmal für alle Personen
@@ -1599,6 +1660,14 @@ class Speicher:
         verwendet hat (sonst läge ein Sekundenwechsel dazwischen)."""
         self.db.execute("INSERT INTO verlauf (am, wer, gegenstand, gegenstand_id, art, angaben) VALUES (?, ?, ?, ?, ?, ?)",
                         (am or _jetzt(), wer, gegenstand, nummer, art, json.dumps(angaben, ensure_ascii=False)))
+
+    def _nummer_neu(self, tabelle: str) -> int | None:
+        """Die nächste Nummer einer Tabelle aus `NUMMERN_EINMALIG`, nie eine, die schon jemand trug (#784); nur innerhalb einer Änderung. Ohne
+        Stufe 77 (nur in Tests mit verkürztem Schema) nichts: dann vergibt SQLite sie."""
+        if not self._nummern:
+            return None
+        return self.db.execute(f"SELECT max((SELECT coalesce(max(id), 0) FROM {tabelle}), (SELECT hoechste FROM nummern WHERE tabelle = ?)) + 1",
+                               (tabelle,)).fetchone()[0]
 
     def stand(self) -> int:
         """Zähler, der bei jeder wirksamen Änderung weiterzählt."""
@@ -1777,8 +1846,8 @@ class Speicher:
         ausnahme = _wahr(daten.get("nicht_fuer_claude", False))
         with self._schreiben() as db:
             jetzt = _jetzt()
-            nummer = db.execute("INSERT INTO personen (name, namensschluessel, nicht_fuer_claude, erstellt, geaendert) VALUES (?, ?, ?, ?, ?)",
-                                (name, regeln.namensschluessel(name), ausnahme, jetzt, jetzt)).lastrowid
+            nummer = db.execute("INSERT INTO personen (id, name, namensschluessel, nicht_fuer_claude, erstellt, geaendert) VALUES (?, ?, ?, ?, ?, ?)",
+                                (self._nummer_neu("personen"), name, regeln.namensschluessel(name), ausnahme, jetzt, jetzt)).lastrowid
             for angabe in _liste(daten.get("kennungen")):
                 kennung = self._kennung(angabe)
                 if kennung["eigen"]:
@@ -2155,8 +2224,8 @@ class Speicher:
 
     def _person_entsteht(self, kennung: sqlite3.Row) -> int:
         name, jetzt = self._quellname(kennung) or kennung["wert"], _jetzt()
-        nummer = self.db.execute("INSERT INTO personen (name, namensschluessel, erstellt, geaendert) VALUES (?, ?, ?, ?)",
-                                 (name, regeln.namensschluessel(name), jetzt, jetzt)).lastrowid
+        nummer = self.db.execute("INSERT INTO personen (id, name, namensschluessel, erstellt, geaendert) VALUES (?, ?, ?, ?, ?)",
+                                 (self._nummer_neu("personen"), name, regeln.namensschluessel(name), jetzt, jetzt)).lastrowid
         self.db.execute("UPDATE kennungen SET person_id = ?, stand = 'sicher' WHERE id = ?", (nummer, kennung["id"]))
         self._vermerken("dienst", "person", nummer, "entstanden", kennung={"art": kennung["art"], "wert": kennung["wert"]})
         return nummer
@@ -2264,8 +2333,8 @@ class Speicher:
             return None  # auch ein Paar, das Claude als verschieden zur Seite gelegt hat (#387)
         z = self.db.execute("SELECT id, stand FROM vorschlaege WHERE person_a = ? AND person_b = ? AND grund = ?", (a, b, grund)).fetchone()
         if z is None:
-            nummer = self.db.execute("INSERT INTO vorschlaege (person_a, person_b, grund, wer, am, text) VALUES (?, ?, ?, ?, ?, ?)",
-                                     (a, b, grund, wer, _jetzt(), text)).lastrowid
+            nummer = self.db.execute("INSERT INTO vorschlaege (id, person_a, person_b, grund, wer, am, text) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                                     (self._nummer_neu("vorschlaege"), a, b, grund, wer, _jetzt(), text)).lastrowid
         elif z["stand"] != "offen":
             return None
         else:
@@ -2551,14 +2620,14 @@ class Speicher:
             name = regeln.ohne_firmenzusatz(kontakt["name"]) or kontakt["name"] or profil
             da = db.execute("SELECT * FROM kennungen WHERE art = 'linkedin' AND wert = ?", (profil,)).fetchone()
             kennung = da or self._kennung({"art": "linkedin", "wert": profil, "name": kontakt["name"]})
-            nummer = db.execute("INSERT INTO personen (name, namensschluessel, erstellt, geaendert) VALUES (?, ?, ?, ?)",
-                                (name, regeln.namensschluessel(name), jetzt, jetzt)).lastrowid
+            nummer = db.execute("INSERT INTO personen (id, name, namensschluessel, erstellt, geaendert) VALUES (?, ?, ?, ?, ?)",
+                                (self._nummer_neu("personen"), name, regeln.namensschluessel(name), jetzt, jetzt)).lastrowid
             self._kennung_geben(nummer, kennung)
             self._vermerken(wer, "person", nummer, "aufgenommen", kennung={"art": "linkedin", "wert": profil}, kennung_neu=da is None,
                             stellen=db.execute(self._KENNUNG_STELLEN, {"k": kennung["id"]}).fetchone()[0])
-            db.execute("INSERT INTO vorschlaege (person_a, person_b, grund, stand, wer, am, entschieden_am)"
-                       " SELECT min(person_id, :p), max(person_id, :p), 'linkedin', 'verworfen', :wer, :am, :am FROM linkedin_abgelehnt"
-                       " WHERE profil = :profil", {"p": nummer, "wer": wer, "am": jetzt, "profil": profil})
+            db.execute("INSERT INTO vorschlaege (id, person_a, person_b, grund, stand, wer, am, entschieden_am)"
+                       " SELECT :id - 1 + row_number() OVER (), min(person_id, :p), max(person_id, :p), 'linkedin', 'verworfen', :wer, :am, :am FROM linkedin_abgelehnt"
+                       " WHERE profil = :profil", {"id": self._nummer_neu("vorschlaege"), "p": nummer, "wer": wer, "am": jetzt, "profil": profil})
             self._vorschlaege_suchen(nummer)
         return {"person": nummer, "neu": True}
 
@@ -2587,7 +2656,7 @@ class Speicher:
     def _person_spurlos(self, nummer: int) -> None:
         """Löscht eine eben entstandene Person (nach `_UNBERUEHRT`) samt Verlauf und dem, was im Verlauf anderer und im Protokoll der
         Firmen einzeln auf sie verweist (nicht in der Liste beim Zusammenlegen, die nur mit Zeilen der Firma zusammen wirkt), denn ihre
-        Nummer wird neu vergeben; Vorschläge hängen an ihr."""
+        Nummer gibt es nicht mehr; Vorschläge hängen an ihr."""
         self.db.execute("DELETE FROM firma_aenderungen WHERE am >= (SELECT erstellt FROM personen WHERE id = :p)"
                         " AND :p IN (json_extract(vorher, '$.person'), json_extract(nachher, '$.person'))", {"p": nummer})
         self._hinweise_ohne({nummer})
@@ -2663,8 +2732,8 @@ class Speicher:
         if self.db.execute(f"SELECT 1 FROM {tabelle} WHERE {spalte} = ? AND stand = 'laeuft'", (wert,)).fetchone():
             raise Fehler("laeuft")
         name, firma = regeln.suchwoerter_lesen(name, firma)
-        zeile = self.db.execute(f"INSERT INTO {tabelle} ({spalte}, am, name, firma, stand, wer) VALUES (?, ?, ?, ?, 'laeuft', ?)",
-                                (wert, _jetzt(), name, firma, wer)).lastrowid
+        zeile = self.db.execute(f"INSERT INTO {tabelle} (id, {spalte}, am, name, firma, stand, wer) VALUES (?, ?, ?, ?, ?, 'laeuft', ?)",
+                                (self._nummer_neu(tabelle), wert, _jetzt(), name, firma, wer)).lastrowid
         return zeile, name, firma
 
     def _nachschlag_ablegen(self, tabelle: str, zeile: int, name: str, firma: str, suche) -> None:
@@ -3029,7 +3098,7 @@ class Speicher:
             nummer = self._person_zeile(person_id, True)["id"]
             db.execute("DELETE FROM person_hinweise WHERE person_id = ? AND stand = 'offen' AND geaendert = '[]' AND antwort = '' AND vorschlag = '[]'", (nummer,))
             db.execute("UPDATE person_hinweise SET stand = 'erledigt' WHERE person_id = ? AND stand = 'offen'", (nummer,))
-            db.execute("INSERT INTO person_hinweise (person_id, text, am) VALUES (?, ?, ?)", (nummer, text, _jetzt()))
+            db.execute("INSERT INTO person_hinweise (id, person_id, text, am) VALUES (?, ?, ?, ?)", (self._nummer_neu("person_hinweise"), nummer, text, _jetzt()))
         return self._hinweis_zu(nummer)
 
     def hinweis_zuruecknehmen(self, hinweis_id: int, wer: str = "ich") -> dict:
@@ -3062,7 +3131,7 @@ class Speicher:
             nummer = self._firma_zeile(firma_id)["id"]
             db.execute("DELETE FROM person_hinweise WHERE firma_id = ? AND stand = 'offen' AND geaendert = '[]' AND antwort = '' AND vorschlag = '[]'", (nummer,))
             db.execute("UPDATE person_hinweise SET stand = 'erledigt' WHERE firma_id = ? AND stand = 'offen'", (nummer,))
-            db.execute("INSERT INTO person_hinweise (firma_id, text, am) VALUES (?, ?, ?)", (nummer, text, _jetzt()))
+            db.execute("INSERT INTO person_hinweise (id, firma_id, text, am) VALUES (?, ?, ?, ?)", (self._nummer_neu("person_hinweise"), nummer, text, _jetzt()))
         return self._hinweis_zu(nummer, "firma_id")
 
     # Je Art eines Vorschlags an der Firma (#680): die Angaben, die Pflicht sind, und die, die es sonst noch geben darf.
@@ -3180,7 +3249,7 @@ class Speicher:
             db.execute("DELETE FROM person_hinweise WHERE unterhaltung_id = ? AND stand = 'offen' AND geaendert = '[]' AND antwort = ''"
                        " AND vorschlag = '[]'", (nummer,))
             db.execute("UPDATE person_hinweise SET stand = 'erledigt' WHERE unterhaltung_id = ? AND stand = 'offen'", (nummer,))
-            db.execute("INSERT INTO person_hinweise (unterhaltung_id, text, am) VALUES (?, ?, ?)", (nummer, text, _jetzt()))
+            db.execute("INSERT INTO person_hinweise (id, unterhaltung_id, text, am) VALUES (?, ?, ?, ?)", (self._nummer_neu("person_hinweise"), nummer, text, _jetzt()))
         return self._hinweis_zu(nummer, "unterhaltung_id")
 
     # Je Art eines Vorschlags an der Unterhaltung (#682): die Angaben, die es geben muss. Erledigt und Später sind eine Stelle,
@@ -3269,7 +3338,7 @@ class Speicher:
             nummer = self.vorgang(vorgang_id, fuer_claude=True)["id"]
             db.execute("DELETE FROM person_hinweise WHERE vorgang_id = ? AND stand = 'offen' AND geaendert = '[]' AND antwort = '' AND vorschlag = '[]'", (nummer,))
             db.execute("UPDATE person_hinweise SET stand = 'erledigt' WHERE vorgang_id = ? AND stand = 'offen'", (nummer,))
-            db.execute("INSERT INTO person_hinweise (vorgang_id, text, am) VALUES (?, ?, ?)", (nummer, text, _jetzt()))
+            db.execute("INSERT INTO person_hinweise (id, vorgang_id, text, am) VALUES (?, ?, ?, ?)", (self._nummer_neu("person_hinweise"), nummer, text, _jetzt()))
         return self._hinweis_zu(nummer, "vorgang_id")
 
     # Je Art eines Vorschlags am Vorgang (#681): Pflichtangaben und weitere erlaubte. Zusammenlegen fehlt, es lässt sich nicht zurücknehmen.
@@ -3630,8 +3699,12 @@ class Speicher:
     def _hinweis_handlungen_zurueck(self, u: dict, wer: str) -> None:
         """Nimmt Zusammenführung und Firmenzuordnung eines übernommenen Vorschlags zurück, jüngste zuerst (#679). Hat sich seither daran
         etwas geändert, geht das nicht mehr; die umgebende Änderung nimmt dann alles zurück."""
+        paare = [p[:2] for p in u.get("paare", [])]  # ohne die mit einer Vergessenen (`_hinweise_ohne`)
         try:
             for nummer in u.get("zusammenfuehrungen", []):
+                m = self.db.execute("SELECT ziel_id, quelle_id FROM zusammenfuehrungen WHERE id = ?", (nummer,)).fetchone()
+                if m is None or sorted(m) not in paare:  # ging mit der Vergessenen; vor Stufe 77 wurde die Nummer neu vergeben (#784)
+                    raise Fehler("firma_zurueck_unmoeglich")
                 self._zuruecknehmen(nummer, wer)
             for nummer in u.get("firma", []):
                 self.firma_zuruecknehmen(nummer, wer)
@@ -3672,8 +3745,8 @@ class Speicher:
             self._vorschlaege_suchen(person)
 
     def _hinweise_ohne(self, personen: set[int]) -> None:
-        """Nimmt Nummern, Namen und Rollen gleich gelöschter Personen aus Vorschlag und Merkbuch der Hinweise (#777), denn die Nummern werden
-        neu vergeben. Die Stelle bleibt leer stehen: Was sie betraf, lässt sich nicht mehr übernehmen oder zurücknehmen."""
+        """Nimmt Nummern, Namen und Rollen gleich gelöschter Personen aus Vorschlag und Merkbuch der Hinweise (#777), denn die gibt es
+        nicht mehr. Die Stelle bleibt leer stehen: Was sie betraf, lässt sich nicht mehr übernehmen oder zurücknehmen."""
         if not self._hinweis_antwort:
             return
 
@@ -3841,8 +3914,8 @@ class Speicher:
                                             " AND stand = 'gilt'", (art, nummer))
                 if (art != "merkmal" or z["wert"].casefold() == wert.casefold()) and self._sichtbar_fuer_claude(db, z["id"])]
             db.executemany("UPDATE einordnungen SET stand = 'ersetzt' WHERE id = ?", [(alt,) for alt in ersetzt])
-            neu = db.execute(f"INSERT INTO einordnungen (art, {spalte}_id, wert, text, angaben, stand, wer, am) VALUES (?, ?, ?, ?, ?, 'gilt', ?, ?)",
-                             (art, nummer, wert, text, angaben, wer, _jetzt())).lastrowid
+            neu = db.execute(f"INSERT INTO einordnungen (id, art, {spalte}_id, wert, text, angaben, stand, wer, am) VALUES (?, ?, ?, ?, ?, ?, 'gilt', ?, ?)",
+                             (self._nummer_neu("einordnungen"), art, nummer, wert, text, angaben, wer, _jetzt())).lastrowid
             if hinweis is not None:  # was schon belegt war, bleibt belegt (und bleibt damit auch von Ausnahmen erfasst)
                 belege = list(dict.fromkeys([*belege, *(z[0] for alt in ersetzt for z in db.execute(
                     "SELECT nachricht_id FROM belege WHERE einordnung_id = ?", (alt,)))]))
@@ -3875,8 +3948,8 @@ class Speicher:
                     self._vermerken(wer, "einordnung", a, "verworfen", frei=True)
             else:
                 db.executemany("UPDATE einordnungen SET stand = 'ersetzt' WHERE id = ?", [(a,) for a in alt])
-                neu = db.execute("INSERT INTO einordnungen (art, person_id, text, stand, wer, am) VALUES ('woher', ?, ?, 'gilt', ?, ?)",
-                                 (nummer, text, wer, _jetzt())).lastrowid
+                neu = db.execute("INSERT INTO einordnungen (id, art, person_id, text, stand, wer, am) VALUES (?, 'woher', ?, ?, 'gilt', ?, ?)",
+                                 (self._nummer_neu("einordnungen"), nummer, text, wer, _jetzt())).lastrowid
                 for a in alt:
                     self._vermerken(wer, "einordnung", a, "ersetzt", durch=neu)
                 self._vermerken(wer, "einordnung", neu, "gesetzt", ersetzt=alt)
@@ -5661,8 +5734,8 @@ class Speicher:
             if alt:
                 db.execute("UPDATE akten SET stand = 'ersetzt' WHERE id = ?", (alt["id"],))
             fassung = db.execute(f"SELECT COALESCE(MAX(fassung), 0) + 1 FROM akten WHERE {spalte} = ?", (gegenstand,)).fetchone()[0]  # auch nach dem Leeren
-            nummer = db.execute(f"INSERT INTO akten (art, {spalte}, fassung, text, stand, wer, am) VALUES (?, ?, ?, ?, 'gilt', ?, ?)",
-                                (art, gegenstand, fassung, text, wer, _jetzt())).lastrowid
+            nummer = db.execute(f"INSERT INTO akten (id, art, {spalte}, fassung, text, stand, wer, am) VALUES (?, ?, ?, ?, ?, 'gilt', ?, ?)",
+                                (self._nummer_neu("akten"), art, gegenstand, fassung, text, wer, _jetzt())).lastrowid
             db.executemany("INSERT INTO akte_belege (akte_id, nachricht_id, satz) VALUES (?, ?, ?)", [(nummer, b, saetze.get(b)) for b in sorted(belege)])
             if alt:
                 self._vermerken(wer, "akte", alt["id"], "ersetzt", durch=nummer)
@@ -5713,8 +5786,8 @@ class Speicher:
         db.execute("UPDATE akten SET stand = 'ersetzt' WHERE id = ?", (z["id"],))
         db.execute("DELETE FROM akte_vorschlaege WHERE akte_id = ? AND stand = 'offen'", (z["id"],))
         fassung = db.execute(f"SELECT MAX(fassung) + 1 FROM akten WHERE {spalte} = ?", (z[spalte],)).fetchone()[0]
-        nummer = db.execute(f"INSERT INTO akten (art, {spalte}, fassung, text, stand, wer, am) VALUES (?, ?, ?, ?, 'gilt', ?, ?)",
-                            (z["art"], z[spalte], fassung, text, wer, _jetzt())).lastrowid
+        nummer = db.execute(f"INSERT INTO akten (id, art, {spalte}, fassung, text, stand, wer, am) VALUES (?, ?, ?, ?, ?, 'gilt', ?, ?)",
+                            (self._nummer_neu("akten"), z["art"], z[spalte], fassung, text, wer, _jetzt())).lastrowid
         db.executemany("INSERT INTO akte_belege (akte_id, nachricht_id, satz) VALUES (?, ?, (SELECT satz FROM akte_belege WHERE akte_id = ? AND nachricht_id = ?))",
                        [(nummer, b, z["id"], b) for b in sorted(set(belege))])  # der Satz von Claude bleibt bei seiner Nachricht
         self._vermerken("ich", "akte", nummer, vermerk, akte=z["art"], fuer=z[spalte], fassung=fassung, **angaben)
@@ -6187,8 +6260,8 @@ class Speicher:
             ersetzt = [z[0] for z in db.execute("SELECT id FROM einordnungen WHERE art = 'ueberblick' AND wert = ? AND wer = 'claude'"
                                                 " AND stand = 'gilt'", (tag,))]
             db.executemany("UPDATE einordnungen SET stand = 'ersetzt' WHERE id = ?", [(alt,) for alt in ersetzt])
-            neu = db.execute("INSERT INTO einordnungen (art, wert, stand, wer, am) VALUES ('ueberblick', ?, 'gilt', ?, ?)",
-                             (tag, wer, _jetzt())).lastrowid
+            neu = db.execute("INSERT INTO einordnungen (id, art, wert, stand, wer, am) VALUES (?, 'ueberblick', ?, 'gilt', ?, ?)",
+                             (self._nummer_neu("einordnungen"), tag, wer, _jetzt())).lastrowid
             for reihe, (abschnitt, text, belege) in enumerate(aussagen, 1):
                 aussage = db.execute("INSERT INTO ueberblick_aussagen (einordnung_id, reihe, abschnitt, text) VALUES (?, ?, ?, ?)",
                                      (neu, reihe, abschnitt, text)).lastrowid
@@ -6326,15 +6399,15 @@ class Speicher:
             if v["stand"] == "offen" and db.execute("SELECT 1 FROM vorschlaege WHERE person_a = ? AND person_b = ? AND stand IN ('verworfen', 'verschieden')",
                                                     (a, b)).fetchone():
                 continue  # was zwischen Ziel und der Dritten schon entschieden oder zur Seite gelegt ist, wird nicht wieder offen (#387)
-            kopie = db.execute("INSERT INTO vorschlaege (person_a, person_b, grund, stand, wer, am, entschieden_am, text, urteil, urteil_text)"
-                               " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                               (a, b, v["grund"], v["stand"], v["wer"], v["am"], v["entschieden_am"], v["text"], v["urteil"], v["urteil_text"])).lastrowid
+            kopie = db.execute("INSERT INTO vorschlaege (id, person_a, person_b, grund, stand, wer, am, entschieden_am, text, urteil, urteil_text)"
+                               " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                               (self._nummer_neu("vorschlaege"), a, b, v["grund"], v["stand"], v["wer"], v["am"], v["entschieden_am"], v["text"], v["urteil"], v["urteil_text"])).lastrowid
             db.execute("INSERT INTO vorschlag_belege (vorschlag_id, nachricht_id) SELECT ?, nachricht_id FROM vorschlag_belege WHERE vorschlag_id = ?",
                        (kopie, v["id"]))
             kopien.append([kopie, v["stand"]])
         akten = self._akten_uebernehmen(ziel["id"], quelle["id"], jetzt)
-        nummer = db.execute("INSERT INTO zusammenfuehrungen (ziel_id, quelle_id, am, wer, abbild) VALUES (?, ?, ?, ?, ?)",
-                            (ziel["id"], quelle["id"], jetzt, wer,
+        nummer = db.execute("INSERT INTO zusammenfuehrungen (id, ziel_id, quelle_id, am, wer, abbild) VALUES (?, ?, ?, ?, ?, ?)",
+                            (self._nummer_neu("zusammenfuehrungen"), ziel["id"], quelle["id"], jetzt, wer,
                              json.dumps({"vorher": vorher, "nachher": nachher, "kennungen": kennungen, "vorschlaege": kopien, "woher": woher,
                                          "akten": akten, "hinweise": hinweise},
                                         ensure_ascii=False))).lastrowid
@@ -6542,8 +6615,8 @@ class Speicher:
         jetzt = _jetzt()
         self.db.execute("UPDATE vorschlaege SET stand = 'verworfen', entschieden_am = ? WHERE person_a = ? AND person_b = ?"
                         " AND stand != 'verworfen'", (jetzt, a, b))
-        self.db.execute("INSERT OR IGNORE INTO vorschlaege (person_a, person_b, grund, stand, wer, am, entschieden_am)"
-                        " VALUES (?, ?, 'getrennt', 'verworfen', ?, ?, ?)", (a, b, wer, jetzt, jetzt))
+        self.db.execute("INSERT OR IGNORE INTO vorschlaege (id, person_a, person_b, grund, stand, wer, am, entschieden_am)"
+                        " VALUES (?, ?, ?, 'getrennt', 'verworfen', ?, ?, ?)", (self._nummer_neu("vorschlaege"), a, b, wer, jetzt, jetzt))
 
     def nachpruefung_oeffnen(self, anzahl: int) -> int:
         """Nachprüfung der Zusammenführungen nach der Regel „firma“ (#467): Nimmt bis zu `anzahl` davon zurück (neueste zuerst) und macht
@@ -6794,11 +6867,11 @@ class Speicher:
                                               " SELECT id FROM alle", (firma,))]
 
     def _firma_vermerk(self, firma_id: int, art: str, vorher, nachher, wer: str) -> int:
-        return self.db.execute("INSERT INTO firma_aenderungen (firma_id, art, vorher, nachher, wer, am) VALUES (?, ?, ?, ?, ?, ?)",
-                               (firma_id, art, json.dumps(vorher, ensure_ascii=False), json.dumps(nachher, ensure_ascii=False), wer, _jetzt())).lastrowid
+        return self.db.execute("INSERT INTO firma_aenderungen (id, firma_id, art, vorher, nachher, wer, am) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                               (self._nummer_neu("firma_aenderungen"), firma_id, art, json.dumps(vorher, ensure_ascii=False), json.dumps(nachher, ensure_ascii=False), wer, _jetzt())).lastrowid
 
     def _firma_protokoll_ohne(self, personen: set[int]) -> None:
-        """Nimmt die Nummern gleich gelöschter Personen aus dem Protokoll (#773), denn sie werden neu vergeben: einzeln steht dann nichts
+        """Nimmt die Nummern gleich gelöschter Personen aus dem Protokoll (#773), denn es gibt sie nicht mehr: einzeln steht dann nichts
         (null) und keine Rolle (freier Text über sie), aus den Listen [Person, Rolle] fällt die Zeile weg."""
         def ohne(stand: dict | None) -> dict | None:
             if not stand:
@@ -6975,7 +7048,7 @@ class Speicher:
 
     def _firma_lauf_zusammenlegen(self, ziel: int, quelle: int) -> dict:
         """„Was gerade läuft“: Hat nur die Quelle einen Stand, gilt er am Ziel weiter, bis Claude ihn für beide neu schreibt. Antwort für
-        „Rückgängig“: der Stand des Ziels und der gewanderte der Quelle, je [Nummer, Zeitpunkt] (Nummern gelöschter Zeilen vergibt SQLite neu)."""
+        „Rückgängig“: der Stand des Ziels und der gewanderte der Quelle, je [Nummer, Zeitpunkt] (vor Stufe 77 wurden Nummern gelöschter Zeilen neu vergeben)."""
         gilt = {f: [list(z) for z in self.db.execute("SELECT id, am FROM einordnungen WHERE art = 'firma_lauf' AND wert = ? AND stand = 'gilt'", (str(f),))]
                 for f in (ziel, quelle)}
         gewandert = [] if gilt[ziel] else gilt[quelle]
@@ -6985,14 +7058,15 @@ class Speicher:
     def _firma_zusammenlegen_zurueck(self, ziel: int, aenderung: int, vorher: dict, nachher: dict) -> None:
         """Beide Firmen stehen wieder da wie vorher; nur innerhalb von `firma_zuruecknehmen`. Wen der Dienst seither über eine Firmenadresse
         zugeordnet hat, ordnet er im nächsten Durchgang der richtigen von beiden neu zu, außer der Betreiber hat das schon zurückgenommen;
-        wer inzwischen vergessen ist, bleibt es, auch wenn seine Nummer neu vergeben ist."""
+        wer inzwischen vergessen ist, bleibt es, auch wenn seine Nummer vor Stufe 77 neu vergeben wurde."""
         db, quelle, lauf = self.db, nachher["quelle"], nachher["lauf"]
         seither = "FROM firma_aenderungen WHERE firma_id = ? AND id > ? AND wer = 'dienst' AND art = 'zugeordnet' AND zurueck_am"
         db.execute("DELETE FROM firma_personen WHERE firma_id = ? AND person_id IN (SELECT json_extract(nachher, '$.person') " + seither + " = '')",
                    (ziel, ziel, aenderung))
         db.execute("DELETE " + seither + " = ''", (ziel, aenderung))
-        db.execute("INSERT INTO firma_aenderungen (firma_id, art, vorher, nachher, wer, am, zurueck_am) SELECT ?, art, vorher, nachher, wer, am, zurueck_am "
-                   + seither + " != ''", (quelle, ziel, aenderung))
+        db.execute("INSERT INTO firma_aenderungen (id, firma_id, art, vorher, nachher, wer, am, zurueck_am)"
+                   " SELECT ? - 1 + row_number() OVER (ORDER BY id), ?, art, vorher, nachher, wer, am, zurueck_am "
+                   + seither + " != ''", (self._nummer_neu("firma_aenderungen"), quelle, ziel, aenderung))
         db.execute("UPDATE firmen SET aufgegangen_in = NULL, geaendert = ? WHERE id = ?", (_jetzt(), quelle))
         db.execute("UPDATE firmen SET bezug = ? WHERE id = ?", (vorher["bezug"], ziel))
         db.executemany("UPDATE firma_adressen SET firma_id = ? WHERE domain = ? AND firma_id = ?", [(quelle, d, ziel) for d in nachher["adressen"]])
@@ -7167,8 +7241,8 @@ class Speicher:
                     raise Fehler("beleg_firma")
             ersetzt = [z[0] for z in db.execute("SELECT id FROM einordnungen WHERE art = 'firma_lauf' AND wert = ? AND stand = 'gilt'", (str(f["id"]),))]
             db.executemany("UPDATE einordnungen SET stand = 'ersetzt' WHERE id = ?", [(alt,) for alt in ersetzt])
-            neu = db.execute("INSERT INTO einordnungen (art, wert, stand, wer, am) VALUES ('firma_lauf', ?, 'gilt', ?, ?)",
-                             (str(f["id"]), wer, _jetzt())).lastrowid
+            neu = db.execute("INSERT INTO einordnungen (id, art, wert, stand, wer, am) VALUES (?, 'firma_lauf', ?, 'gilt', ?, ?)",
+                             (self._nummer_neu("einordnungen"), str(f["id"]), wer, _jetzt())).lastrowid
             for reihe, (text, belege) in enumerate(punkte, 1):
                 punkt = db.execute("INSERT INTO ueberblick_aussagen (einordnung_id, reihe, text) VALUES (?, ?, ?)", (neu, reihe, text)).lastrowid
                 db.executemany("INSERT INTO ueberblick_belege (aussage_id, nachricht_id) VALUES (?, ?)", [(punkt, b) for b in belege])

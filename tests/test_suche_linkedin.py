@@ -155,7 +155,7 @@ async def test_schnittstelle(netz, aiohttp_client):
 # ---- In Contacts aufnehmen und Rückgängig (Teil 2) -----------------------------------------------------------------------
 
 def stand_ohne_zaehler(s) -> dict:
-    return inhalt(s, ohne=("stand", "sqlite_sequence"))
+    return inhalt(s, ohne=("stand", "sqlite_sequence", "nummern"))
 
 
 def test_aufnehmen_und_rueckgaengig_hinterlassen_nichts(netz):

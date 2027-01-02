@@ -166,6 +166,7 @@ async def test_namen_der_ansprechpartner_uebernehmen_und_rueckgaengig(dienst, mo
 async def test_nach_vergessen_sagen_uebernehmen_und_rueckgaengig_dass_es_die_person_nicht_mehr_gibt(dienst, monat, browser):
     """#777: Der Vorschlag steht offen da, auf einem anderen Gerät wird die Person vergessen, ihre Nummer trägt jetzt jemand anderes."""
     speicher, _ = monat
+    speicher._nummern = False  # wie vor Stufe 77 (#784): SQLite vergibt freie Nummern neu
     f = firma_anlegen(speicher)
     konto = speicher.db.execute("SELECT id FROM konten WHERE kanal = 'mail'").fetchone()[0]
     bisher = [p["name"] for p in speicher.firma(f)["personen"]]

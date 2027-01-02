@@ -2,6 +2,7 @@
 import pytest
 
 from test_oberflaeche import BROWSER, HANDY, dienst, seite, t  # noqa: F401
+from test_personen import mail, person_von
 
 TEXT = "Ergänze: Wir kennen uns auch vom Nachbarschaftsfest 2025."
 
@@ -225,3 +226,39 @@ async def test_stimmt_nicht_am_uebernommenen_text_zeigt_nicht_umgesetzt(dienst, 
             await s.screenshot(path=os.environ["BILD"])
         await s.locator(".handgriff-hinweis").get_by_role("button", name=t("web.handgriff.rueckgaengig")).click()
         await zeile(s).get_by_text(t("web.claude_hinweis.uebernommen")).wait_for(timeout=20000)
+
+
+@pytest.mark.parametrize("browser", BROWSER)
+@pytest.mark.parametrize("altbestand", [False, True], ids=["neu", "altbestand"])
+async def test_rueckgaengig_trennt_nach_vergessen_keine_zwei_anderen(dienst, monat, browser, altbestand):
+    """#784: Zusammenführen aus dem Hinweis auf der Personenseite getrennt, die andere Person vergessen, zwei andere zusammengeführt (im
+    Altbestand unter derselben Nummer): „Rückgängig“ sagt, dass es nicht mehr geht, und die beiden bleiben zusammen."""
+    import os
+    speicher, _ = monat
+    speicher._nummern = not altbestand
+    konto = speicher.db.execute("SELECT id FROM konten WHERE kanal = 'mail'").fetchone()[0]
+    for name in ("Mira Beispiel", "Zoe Beispiel", "Anna Muster", "Bert Muster"):
+        mail(speicher, konto, name.split()[0].lower() + "@muster.example", "Hallo", name=name)
+    mira, zoe, anna, bert = (person_von(speicher, n + "@muster.example")["id"] for n in ("mira", "zoe", "anna", "bert"))
+    h = speicher.hinweis_geben(mira, "Zoe ist dieselbe Person.")["id"]
+    speicher.hinweis_vorschlagen(h, "zusammenfuehren", mira, "", [], andere=zoe)
+    speicher.hinweis_antworten(h, "Ich schlage vor, die beiden zusammenzuführen.")
+    speicher.hinweis_lauf(h, True, "2027-01-10T10:00:00Z")
+    async with seite(dienst, browser, HANDY, angemeldet=True, pfad=f"/#/personen/{mira}") as s:
+        await zeile(s).get_by_role("button", name=t("web.claude_hinweis.uebernehmen")).click()
+        rueck = zeile(s).get_by_role("button", name=t("web.claude_hinweis.rueckgaengig"))
+        await rueck.wait_for()
+        erste = speicher.db.execute("SELECT MAX(id) FROM zusammenfuehrungen").fetchone()[0]
+        speicher.zusammenfuehrung_zuruecknehmen(erste)
+        speicher.person_vergessen(zoe)
+        zweite = speicher.personen_zusammenfuehren(anna, bert)["zusammenfuehrung"]
+        assert (zweite == erste) == altbestand
+        await rueck.click()
+        await s.get_by_text(t("fehler.firma_zurueck_unmoeglich")).first.wait_for()
+        if os.environ.get("BELEG_ORDNER") and browser == "chromium" and not altbestand:
+            await s.screenshot(path=os.path.join(os.environ["BELEG_ORDNER"], "rueckgaengig.png"))
+        assert speicher.db.execute("SELECT aufgegangen_in FROM personen WHERE id = ?", (bert,)).fetchone()[0] == anna
+        await s.goto(s.url.split("#")[0] + f"#/personen/{anna}")
+        await s.get_by_text("bert@muster.example").first.wait_for()
+        if os.environ.get("BELEG_ORDNER") and browser == "chromium" and not altbestand:
+            await s.screenshot(path=os.path.join(os.environ["BELEG_ORDNER"], "anna-und-bert.png"))

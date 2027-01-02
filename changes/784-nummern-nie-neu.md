@@ -1,0 +1,1 @@
+„Rückgängig“ an einem Hinweis zu einer Person trennt nach „Person vergessen“ nie mehr zwei andere Personen, sondern sagt, dass es die Person nicht mehr gibt (#784). Nummern von Personen und Zusammenführungen werden außerdem nicht mehr neu vergeben.
