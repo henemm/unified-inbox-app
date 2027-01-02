@@ -9144,13 +9144,17 @@ class Speicher:
 
     def _ungesehen(self, ids: list[int], jetzt: str) -> bool:
         """Hat eine der Unterhaltungen (ein Verlauf, #382) eine eingehende Nachricht, die der Betreiber noch nicht gesehen hat (#591)?
-        Seit der Lesemarke; ohne Marke (nie geöffnet) zählen die letzten `UNTERHALTUNG_NEU_TAGE` Tage."""
+        Seit der Lesemarke; ohne Marke (nie geöffnet) zählen die letzten `UNTERHALTUNG_NEU_TAGE` Tage. Wer zuletzt selbst geschrieben
+        hat, hat gelesen (#782): Eine Unterhaltung zählt nur, wenn ihre letzte Nachricht eingehend ist, je Unterhaltung und nicht für
+        den ganzen Verlauf; automatisch verschickte eigene Nachrichten sind keine Antwort (#286)."""
         if not self._lesemarke_unterhaltung:
             return False
         platz = ",".join("?" * len(ids))
         marke, letzte = self.db.execute(
-            f"SELECT (SELECT MAX(gelesen) FROM unterhaltungen WHERE id IN ({platz})), (SELECT MAX(zeit) FROM nachrichten"
-            f" WHERE unterhaltung_id IN ({platz}) AND richtung = 'eingehend' AND zeit <= ?)", (*ids, *ids, jetzt)).fetchone()
+            f"SELECT (SELECT MAX(gelesen) FROM unterhaltungen WHERE id IN ({platz})), (SELECT MAX((SELECT"
+            " CASE n.richtung WHEN 'eingehend' THEN n.zeit END FROM nachrichten n WHERE n.unterhaltung_id = u.id AND n.zeit <= ?"
+            " AND NOT (n.richtung = 'ausgehend' AND n.automatisch = 1) ORDER BY n.zeit DESC, n.id DESC LIMIT 1))"
+            f" FROM unterhaltungen u WHERE u.id IN ({platz}))", (*ids, jetzt, *ids)).fetchone()
         if not letzte:
             return False
         grenze = (datetime.fromisoformat(jetzt.replace("Z", "+00:00")) - timedelta(days=UNTERHALTUNG_NEU_TAGE)).strftime("%Y-%m-%dT%H:%M:%SZ")

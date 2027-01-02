@@ -72,7 +72,7 @@ Diese beiden Bilder zeigen den überholten Stand (Stand in Spalten, viele „Bel
 - Höchstens ein Hinweis im Titel, der wichtigste zuerst: Fehler, Braucht dich, Frist, Termin, Vorgang, Entwurf liegt bereit.
 - Der Vorgang ist ein Link und führt in den Vorgang.
 - Ausnahme: Gehört ein Eintrag zu einem Vorgang und braucht dich, steht der Vorgang im Titel und das orange Ausrufezeichen unter dem Dienst-Zeichen.
-- Neues hat einen grünen Punkt am Datum. Er ist die Lesemarke der Unterhaltung (#591, 29.12.2026): Er steht, solange seit dem letzten Öffnen eine neue eingehende Nachricht da ist, verschwindet beim Öffnen und kommt mit der nächsten neuen Nachricht wieder; die Marke gilt auf allen Geräten, liegt nur im Dienst und markiert an der Quelle nichts als gelesen. Er bedeutet nicht mehr „neu und persönlich“, das zeigt nur noch der Bereich. Dieselbe Zahl steht an „Inbox“ in der Navigation (Unterhaltungen mit Ungesehenem, alle gezählt, nicht nur die gezeigten; #591, 29.12.2026).
+- Neues hat einen grünen Punkt am Datum. Er ist die Lesemarke der Unterhaltung (#591, 29.12.2026): Er steht, solange seit dem letzten Öffnen eine neue eingehende Nachricht da ist, verschwindet beim Öffnen und kommt mit der nächsten neuen Nachricht wieder; hast du in der Unterhaltung zuletzt selbst geschrieben, auch am Handy, steht kein Punkt, bis wieder jemand schreibt (automatisch Verschicktes zählt nicht; umfasst die Zeile mehrere Unterhaltungen einer Person, zählt jede für sich; #782, 02.01.2027); die Marke gilt auf allen Geräten, liegt nur im Dienst und markiert an der Quelle nichts als gelesen. Er bedeutet nicht mehr „neu und persönlich“, das zeigt nur noch der Bereich. Dieselbe Zahl steht an „Inbox“ in der Navigation (Unterhaltungen mit Ungesehenem, alle gezählt, nicht nur die gezeigten; #591, 29.12.2026).
 - Nur im geöffneten Eintrag: Konto, „Stimmt nicht“ und alle weiteren Hinweise.
 
 ### Woher ein Text kommt
@@ -215,6 +215,7 @@ Das Bedienkonzept (`docs/pwa-standard.md`) gilt für alles, was dieses Dokument 
 
 | Datum | Ticket | Änderung |
 |---|---|---|
+| 2027-01-02 | #782 | Kein grüner Punkt, wenn du in der Unterhaltung zuletzt geschrieben hast (Auftrag des Betreibers für Gruppen; für alle Unterhaltungen nach Entscheidung des Leitstands); die Zahl an „Inbox“ folgt |
 | 2027-01-01 | #770 | „Wer ist das?“ steht auch auf der Seite eines LinkedIn-Kontakts unter den Knöpfen, mit denselben Texten und Knöpfen wie an der Person (Entwurf A) |
 | 2027-01-01 | #770 | „In Contacts aufnehmen“ ist der Hauptknopf auf der Seite eines LinkedIn-Kontakts, rechts neben „Auf LinkedIn ansehen“; danach die neue Person mit „Rückgängig“ unten (Entwurf A) |
 | 2027-01-01 | #763, #770 | LinkedIn-Kontakte ohne Nachricht erscheinen in der Suche in einem eigenen Bereich und haben eine eigene Seite mit „Auf LinkedIn ansehen“ (Wahl des Betreibers: Entwurf A, Bilder unter `docs/artifacts/763-linkedin/`) |
