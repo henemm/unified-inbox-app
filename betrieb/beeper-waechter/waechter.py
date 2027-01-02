@@ -13,7 +13,7 @@ andere Anfrage ist das Trennen der LinkedIn-Anmeldung.
 Geschrieben werden nur Zahlen, Netzwerknamen und Zustandswörter, nie Inhalte, Namen oder Kennungen von Chats.
 Aufruf: waechter.py waechter | stand | freigeben
 """
-import datetime as dt, glob, json, os, re, shlex, subprocess, sys, time
+import datetime as dt, glob, hashlib, json, os, re, shlex, subprocess, sys, time
 import urllib.error, urllib.parse, urllib.request
 
 E = "BEEPER_WAECHTER_"
@@ -37,8 +37,12 @@ MUSTER_HALT = re.compile(r"temporar\w*[ _-]?ban|\bbanned\b|\bban(ned)? (for|unti
 MUSTER_ABMELDUNG = re.compile(r"logged[ _-]?out|loggedout|\b402\b", re.I)
 LINKEDIN = "linkedin"
 LINKEDIN_ABMELDUNG = re.compile(r"logged[ _-]?out|loggedout", re.I)  # 402 ist ein Code von WhatsApp
+LINKEDIN_NAME = re.compile(r"linkedin(?!\.com)")  # die Adresse linkedin.com steht auch in Zeilen anderer Netze
 LINKEDIN_BRUECKE = re.compile(r"[a-z0-9._-]*linkedin[a-z0-9._-]*", re.I)
+FREMD = (*NETZE, "whatsmeow", "wmeow")  # so nennen sich die anderen Netze in Protokollen
 NACHSEHEN = (0, 5, 15)  # Sekunden vor jedem Blick in die Kontoliste nach dem Trennen
+BEGINN = 0.0  # setzt lauf()
+TRENNFRIST = 90  # Sekunden seit Beginn des Laufs: Danach wird nicht mehr getrennt, sondern angehalten (systemd beendet nach 4 min)
 
 
 def jetzt():
@@ -207,76 +211,141 @@ def warnzeichen(eigene):
     return None
 
 
-def nur_linkedin(zeile, kennungen):
+def abdruck(kennung):
+    return hashlib.sha256(kennung.encode()).hexdigest()[:16]
+
+
+def linkedin_teilen(konten):
+    """(Einträge von LinkedIn, alle anderen Einträge, Namen der anderen Netze). Scheitert an allem, was nicht wie eine Kontoliste aussieht."""
+    if not isinstance(konten, list) or not all(isinstance(k, dict) for k in konten):
+        raise ValueError("keine Kontoliste")
+    eigene, andere = [], []
+    for k in konten:
+        (eigene if netz(k) == LINKEDIN else andere).append(k)
+    return eigene, andere, {netz(k) for k in andere}
+
+
+def linkedin_lesen(k):
+    """Nur Texte aus einem Eintrag; ein Zustandstext in anderer Form wird trotzdem nach Warnwörtern durchsucht."""
+    def text(wert):
+        return wert if isinstance(wert, str) else ""
+    bruecke, zustand = k.get("bridge"), k.get("statusText")
+    return {"bruecke": text(bruecke.get("id")) if isinstance(bruecke, dict) else "", "anmeldung": text(k.get("loginID")),
+            "status": text(k.get("status")), "statusText": zustand if isinstance(zustand, str) else json.dumps(zustand or "")}
+
+
+def linkedin_kennungen(li, teile):
+    """Abdrücke der Anmelde-Kennungen von LinkedIn. Sie bleiben nach dem Trennen gemerkt, damit Nachzügler im Protokoll zugeordnet werden.
+    Zu kurze oder auch bei einem anderen Konto vorkommende Kennungen zählen nicht."""
+    if teile and teile[0]:
+        fremd = {w for k in teile[1] for w in (k.get("loginID"), k.get("accountID")) if isinstance(w, str)}
+        li["kennungen"] = sorted({abdruck(n) for n in (linkedin_lesen(k)["anmeldung"] for k in teile[0]) if len(n) >= 6 and n not in fremd})
+    return li.get("kennungen", [])
+
+
+def nur_linkedin(datei, zeile, kennungen):
     """Ob eine Protokollzeile sicher allein zu LinkedIn gehört. Im Zweifel nein: Dann gilt sie für alle Netze."""
-    klein = zeile.lower()
-    return (LINKEDIN in klein or any(k in zeile for k in kennungen)) and not any(n in klein for n in NETZE)
+    klein = re.sub(r"https?://\S+", " ", (datei + " " + zeile).lower())
+    if any(n in klein for n in FREMD):
+        return False
+    return bool(LINKEDIN_NAME.search(klein)) or any(abdruck(w) in kennungen for w in re.findall(r"[^\s\"',;=()\[\]{}]+", zeile))
 
 
-def linkedin_trennen(tok, eigene):
+def linkedin_trennen(tok, eigene, andere):
     """Meldet nur LinkedIn bei Beeper ab: die einzige Anfrage, die etwas verändert. True erst, wenn die Kontoliste kein LinkedIn
-    mehr nennt; was die Antworten sagen, zählt nicht."""
-    for bruecke, anmeldung in {((k.get("bridge") or {}).get("id") or "", k.get("loginID") or "") for k in eigene}:
-        if not (LINKEDIN_BRUECKE.fullmatch(bruecke) and anmeldung):
+    mehr nennt, die anderen Netze aber alle noch; was die Antworten sagen, zählt nicht."""
+    for bruecke, anmeldung in {(k["bruecke"], k["anmeldung"]) for k in eigene}:
+        if time.monotonic() - BEGINN > TRENNFRIST:
+            return False
+        if not (LINKEDIN_BRUECKE.fullmatch(bruecke) and anmeldung) or any(n in bruecke.lower() for n in FREMD):
             continue
         pfad = f"/v1/bridges/{bruecke}/logins/{urllib.parse.quote(anmeldung, safe='')}/remove"
         try:
             _senden(urllib.request.Request(API + pfad, data=b'{"scope": "current-device"}', method="POST", headers={
                 "accept": "application/json", "content-type": "application/json", "authorization": "Bearer " + tok}), pfad)
-        except (OSError, ValueError, RuntimeError):
+        except Exception:  # noqa: BLE001 - es zählt nur, was danach in der Kontoliste steht
             pass
     for sekunden in NACHSEHEN:
         time.sleep(sekunden)
         try:
-            if not any(netz(k) == LINKEDIN for k in anfrage("GET", "/v1/accounts", tok)):
+            uebrig, _, netze = linkedin_teilen(anfrage("GET", "/v1/accounts", tok))
+            if andere and not uebrig and andere <= netze:
                 return True
-        except (OSError, ValueError, RuntimeError):
+        except Exception:  # noqa: BLE001
             pass
     return False
 
 
-def linkedin_pruefen(tok, konten, z, hart, abmeldung):
+def linkedin_melden(z, betreff="", text="", prio="high"):
+    """Festhalten, dann melden; was nicht ankam, versucht der nächste Lauf noch einmal (Aufruf ohne Text)."""
+    li = z[LINKEDIN]
+    if betreff:
+        li["meldung"] = [betreff, "Beeper-Wächter (#8): " + text, prio]
+        zustand_sichern(z)
+    if li.get("meldung") and melden(*li["meldung"]):
+        del li["meldung"]
+
+
+def linkedin_pruefen(tok, teile, z, hart, abmeldung):
     """Behandelt Warnzeichen von LinkedIn. Liefert nur dann einen Grund, Beeper Server anzuhalten, wenn es sich nicht trennen lässt.
-    `konten` ist None, wenn Beeper nicht antwortete: Ein Warnzeichen wartet dann einen Lauf lang, danach wird angehalten."""
-    li = z.setdefault(LINKEDIN, {"da": False, "fehlt": 0})
-    grund = li.pop("wartet", None) or ("protokoll:warnung" if hart else "protokoll:abmeldung" if abmeldung else None)
-    if konten is None:
-        if not (li["da"] and grund):
+    `teile` ist None, wenn die Kontoliste fehlt: Ein Warnzeichen wartet dann einen Lauf lang, danach wird angehalten."""
+    li = z[LINKEDIN]
+    linkedin_melden(z)
+    abwesend = li["fehlt"] >= 2  # nachweislich nicht angemeldet: Eine Abmeldung im Protokoll ist dann die alte, auch im ersten Lauf danach
+    grund = li.pop("wartet", None) or ("protokoll:warnung" if hart else "protokoll:abmeldung" if abmeldung and not abwesend else None)
+    if teile is None:
+        if not grund:
             return None
         li["wartet"], li["laeufe"] = grund, li.get("laeufe", 0) + 1
-        return f"linkedin:{grund}:nicht-getrennt" if li["laeufe"] >= 2 else None
+        return f"linkedin:{grund}:nicht-getrennt" if li["laeufe"] >= 2 and not abwesend else None
     li["laeufe"] = 0
-    eigene = [k for k in konten if netz(k) == LINKEDIN]
+    eigene = [linkedin_lesen(k) for k in teile[0]]
     if not eigene:
         li["fehlt"] += 1
+        if li["fehlt"] < 2 and grund:
+            li["wartet"] = grund
         if li["da"] and li["fehlt"] >= 2:
             li.update(da=False, weg=True)
-            melden("LinkedIn nicht mehr verbunden", "Beeper-Wächter (#8): LinkedIn ist bei Beeper nicht mehr angemeldet. WhatsApp und Signal laufen "
-                   "weiter, nichts wurde neu verbunden. LinkedIn-Nachrichten kommen wie vorher stündlich.")
+            linkedin_melden(z, "LinkedIn nicht mehr verbunden", "LinkedIn ist bei Beeper nicht mehr angemeldet"
+                            + (f", Warnzeichen davor: {grund}" if grund else "") + ". WhatsApp und Signal laufen "
+                            "weiter, nichts wurde neu verbunden. LinkedIn-Nachrichten kommen wie vorher stündlich.")
         return None
     if li.pop("weg", None):
-        melden("LinkedIn wieder verbunden", "Beeper-Wächter (#8): LinkedIn ist bei Beeper wieder angemeldet und wird wieder beobachtet.", "low")
+        linkedin_melden(z, "LinkedIn wieder verbunden", "LinkedIn ist bei Beeper wieder angemeldet und wird wieder beobachtet.", "low")
     li.update(da=True, fehlt=0)
     grund = warnzeichen(eigene) or grund
     if not grund:
         return None
-    if not linkedin_trennen(tok, eigene):
+    if not linkedin_trennen(tok, eigene, teile[2]):
         return f"linkedin:{grund}:nicht-getrennt"
-    li.update(da=False, weg=True)
-    zustand_sichern(z)  # erst festhalten, dann melden
-    melden("LinkedIn getrennt", f"Beeper-Wächter (#8) hat nur LinkedIn bei Beeper abgemeldet, Grund: {grund}. WhatsApp und Signal laufen weiter, "
-           "nichts wurde neu verbunden. LinkedIn-Nachrichten kommen wie vorher stündlich. Ob LinkedIn wieder verbunden wird, entscheidet der Betreiber.")
+    li.update(da=False, weg=True, fehlt=2, getrennt=grund)
+    linkedin_melden(z, "LinkedIn getrennt", f"Nur LinkedIn wurde bei Beeper abgemeldet, Grund: {grund}. WhatsApp und Signal laufen weiter, "
+                    "nichts wurde neu verbunden. LinkedIn-Nachrichten kommen wie vorher stündlich. Ob LinkedIn wieder verbunden wird, entscheidet der Betreiber.")
     return None
+
+
+def linkedin_lauf(wert, tok, teile, z, hart, abmeldung):
+    """Der LinkedIn-Teil eines Laufs. Scheitert er unerwartet, während ein Warnzeichen vorliegt, wird angehalten."""
+    wert[LINKEDIN] = {"warnung": hart, "abmeldung": abmeldung}
+    try:
+        grund = linkedin_pruefen(tok, teile, z, hart, abmeldung)
+        wert[LINKEDIN]["verbunden"] = z[LINKEDIN]["da"]
+        if getrennt := z[LINKEDIN].pop("getrennt", None):
+            wert[LINKEDIN]["getrennt"] = getrennt
+        return grund
+    except Exception as e:  # noqa: BLE001
+        wert["fehler"] = "linkedin:" + type(e).__name__
+        return "linkedin:ausnahme:nicht-getrennt" if hart or abmeldung else None
 
 
 def protokoll_treffer(z, linkedin=None):
     """Zählt Warnmuster in dem, was seit dem letzten Lauf neu in Journal und Beeper-Protokollen steht; gibt nur Zahlen:
-    (Warnung, Abmeldung) für alle Netze, dann dasselbe für LinkedIn. `linkedin` sind dessen Anmelde-Kennungen; None: nicht getrennt zählen.
+    (Warnung, Abmeldung) für alle Netze, dann dasselbe für LinkedIn. `linkedin` sind die Abdrücke seiner Kennungen; None: nicht getrennt zählen.
     Beim ersten Lauf wird nur der aktuelle Stand der Dateien vermerkt, damit Altes nie wieder zählt (auch nach `freigeben`)."""
     seit = z.get("log_bis")
     try:
-        texte = [subprocess.run(["journalctl", "-u", "beeper-server", "--since", seit or "-6min", "-o", "cat", "--no-pager"],
-                                capture_output=True, text=True).stdout]
+        texte = [("", subprocess.run(["journalctl", "-u", "beeper-server", "--since", seit or "-6min", "-o", "cat", "--no-pager"],
+                                     capture_output=True, text=True).stdout)]
     except FileNotFoundError:
         texte = []
     z["log_bis"] = jetzt().strftime("%Y-%m-%d %H:%M:%S UTC")
@@ -291,16 +360,26 @@ def protokoll_treffer(z, linkedin=None):
                 ab = 0 if groesse < ab else ab  # kürzer geworden: neu angefangen
                 lage[pfad] = groesse
                 with open(pfad, "rb") as f:
-                    f.seek(max(ab, groesse - 512 * 1024))
-                    texte.append(f.read().decode("utf-8", "replace"))
+                    anfang = max(ab, groesse - 512 * 1024)
+                    f.seek(max(0, anfang - 1))
+                    if anfang > 0 and f.read(1) != b"\n":  # angeschnittene erste Zeile: Ihr Netz kann fehlen, sie gilt für alle
+                        texte.append((None, f.readline().decode("utf-8", "replace")))
+                    texte.append((os.path.relpath(pfad, basis), f.read().decode("utf-8", "replace")))
             except OSError:
                 pass
-    alle, eigene = [], []
-    for zeile in "\n".join(texte).split("\n"):
-        (eigene if linkedin is not None and nur_linkedin(zeile, linkedin) else alle).append(zeile)
-    gesamt, eigen = "\n".join(alle), "\n".join(eigene)
-    return (len(MUSTER_HALT.findall(gesamt)), len(MUSTER_ABMELDUNG.findall(gesamt)),
-            len(MUSTER_HALT.findall(eigen)), len(LINKEDIN_ABMELDUNG.findall(eigen)))
+    aus = [0, 0, 0, 0]
+    for datei, text in texte:
+        for zeile in text.split("\n"):
+            warnung, abmeldung = len(MUSTER_HALT.findall(zeile)), len(MUSTER_ABMELDUNG.findall(zeile))
+            if not (warnung or abmeldung):
+                continue
+            if linkedin is not None and datei is not None and nur_linkedin(datei, zeile, linkedin):
+                aus[2] += warnung
+                aus[3] += len(LINKEDIN_ABMELDUNG.findall(zeile))
+            else:
+                aus[0] += warnung
+                aus[1] += abmeldung
+    return tuple(aus)
 
 
 def anhalten(z, grund):
@@ -327,6 +406,8 @@ def waechter():
 
 def lauf(wert):
     """True, wenn der Lauf ohne Fehler zu Ende ging."""
+    global BEGINN
+    BEGINN = time.monotonic()
     z = zustand_laden()
     if z.get("angehalten"):
         return True
@@ -341,14 +422,20 @@ def lauf(wert):
     if z.get("aus_gemeldet"):
         melden("Beeper Server läuft wieder", "Beeper-Wächter (#355): Beeper Server läuft wieder. Störung vorbei.", "low")
     z["aus_gemeldet"] = False
-    grund, still, tok, konten = None, {}, None, None
+    grund, still, tok, teile = None, {}, None, None
     mit_linkedin = einstellungen().get("LINKEDIN", "").lower() == "an"
+    if mit_linkedin:
+        z.setdefault(LINKEDIN, {"da": False, "fehlt": 0})
+    else:
+        z.pop(LINKEDIN, None)
     try:
         tok = token()
-        antwort = anfrage("GET", "/v1/accounts", tok)
-        if not isinstance(antwort, list) or not all(isinstance(k, dict) for k in antwort):
-            raise ValueError("unerwartete Antwort")
-        konten = antwort
+        konten = anfrage("GET", "/v1/accounts", tok)
+        if mit_linkedin:
+            try:
+                teile = linkedin_teilen(konten)
+            except Exception as e:  # noqa: BLE001 - LinkedIn gilt dann als nicht lesbar, die anderen Netze werden geprüft wie immer
+                wert["fehler"] = "linkedin:" + type(e).__name__
         grund = konten_pruefen(konten, z)
         schwelle, aktiv = schwellen(), aktivitaet(tok)
         wert["alter_h"] = {n: None if t is None else round((jetzt() - t).total_seconds() / 3600, 1) for n, t in aktiv.items()}
@@ -368,8 +455,7 @@ def lauf(wert):
         z["fehler_folge"] = z.get("fehler_folge", 0) + 1
         if z["fehler_folge"] == 6:
             melden("Beeper Server nicht erreichbar", "Beeper-Wächter (#355): Der Wächter erreicht Beeper Server seit 30 Minuten nicht. Nichts angehalten.")
-    kennungen = [k["loginID"] for k in konten or [] if netz(k) == LINKEDIN and k.get("loginID")]
-    hart, abmeldung, li_hart, li_abmeldung = protokoll_treffer(z, kennungen if mit_linkedin else None)
+    hart, abmeldung, li_hart, li_abmeldung = protokoll_treffer(z, linkedin_kennungen(z[LINKEDIN], teile) if mit_linkedin else None)
     wert["treffer"] = {"warnung": hart, "abmeldung": abmeldung}
     if abmeldung:
         z["abmeldung_zeit"] = iso(jetzt())
@@ -377,9 +463,7 @@ def lauf(wert):
     jung = zuletzt is not None and jetzt() - zuletzt < dt.timedelta(hours=24)
     grund = grund or ("protokoll:warnung" if hart else "protokoll:abmeldung" if jung and any(still.values()) else None)
     if mit_linkedin:
-        wert["linkedin"] = {"warnung": li_hart, "abmeldung": li_abmeldung}
-        grund = grund or linkedin_pruefen(tok, konten, z, li_hart, li_abmeldung)
-        wert["linkedin"]["verbunden"] = z.get(LINKEDIN, {}).get("da", False)
+        grund = grund or linkedin_lauf(wert, tok, teile, z, li_hart, li_abmeldung)
     wert["grund"] = grund
     if grund:
         anhalten(z, grund)
