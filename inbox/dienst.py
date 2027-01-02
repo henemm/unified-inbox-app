@@ -20,7 +20,7 @@ from datetime import datetime
 
 from aiohttp import web
 
-from . import abruf_beeper, abruf_kalender, abruf_linkedin, abruf_mail, annahme_imessage, frage, geraeteprotokoll, konnektor, kurz, langsam, lesefaden, nachschlagen, notiz_job, oauth, parallel_job, regeln, seiten, senden, texte, vorrat
+from . import abruf_beeper, abruf_kalender, abruf_linkedin, abruf_mail, annahme_imessage, beeper_linkedin, frage, geraeteprotokoll, konnektor, kurz, langsam, lesefaden, nachschlagen, notiz_job, oauth, parallel_job, regeln, seiten, senden, texte, vorrat
 from . import eingang as eingangslauf
 from .anmeldung import Anmeldung
 from .bremse import HAEUFUNG_FEHLER, HAEUFUNG_FENSTER, Bremse, Haeufung, herkunft, kurzwert
@@ -1672,7 +1672,7 @@ def app_bauen(einstellungen: Einstellungen, speicher: Speicher | None = None, ve
         kalender = [(abruf_kalender.konto_einrichten(speicher, zugang), zugang) for zugang in einstellungen.kalender]
         linkedin = abruf_linkedin.konto_einrichten(speicher) if einstellungen.linkedin_token else None
         beeper = [(abruf_beeper.konto_einrichten(speicher, netz), abruf_beeper.Zugang(einstellungen.beeper_token, netz))
-                  for netz in einstellungen.beeper_netze] if einstellungen.beeper_token else []
+                  for netz in einstellungen.beeper_netze if netz != beeper_linkedin.NETZ] if einstellungen.beeper_token else []
         annahme_imessage.anhaengen(app, einstellungen, speicher)
     except Fehler:
         speicher.schliessen()
@@ -1700,6 +1700,8 @@ def app_bauen(einstellungen: Einstellungen, speicher: Speicher | None = None, ve
             abrufe.append(asyncio.create_task(abruf_mail.schleife(
                 speicher, linkedin, abruf_linkedin.Zugang(einstellungen.linkedin_token), takt=einstellungen.linkedin_takt,
                 abruf=abruf_linkedin.abrufen, rueckblick=einstellungen.linkedin_rueckblick)))
+            if einstellungen.beeper_token and beeper_linkedin.NETZ in einstellungen.beeper_netze:  # dasselbe Konto, nur früher (#8)
+                abrufe.append(asyncio.create_task(beeper_linkedin.schleife(speicher, linkedin, einstellungen.beeper_token, takt=einstellungen.beeper_takt)))
 
     async def schliessen(app):
         # Erst die Abrufe beenden, dann die Datenbank schließen.

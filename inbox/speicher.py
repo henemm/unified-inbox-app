@@ -8,6 +8,7 @@ Person), auch in Suche und Zählungen. Der Konnektor ruft immer so auf, die Web-
 """
 from __future__ import annotations
 
+import asyncio
 import copy
 import hashlib
 import hmac
@@ -1251,6 +1252,7 @@ AUSGANG_ERGEBNISSE = ("gesendet", "abgelehnt", "teilweise", "fehler")  # Endwert
 AUSGANG_ABLAGEN = ("abgelegt", "fehler", "keine")  # Endwerte der Ablage in „Gesendet“; davor „offen“
 
 _MARKE = re.compile(r"^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z)~(\d{1,18})$")
+VORLAEUFIG = "beeper:"  # so beginnt `original`, solange eine LinkedIn-Nachricht nur von Beeper stammt (#8)
 _ROH_FELDER = {"kennung", "unterhaltung", "zeit", "von", "an", "richtung", "betreff", "text", "original", "adresse",
                "anhaenge", "termin_kennung", "verweise", "automatisch", "liste", "gesendet_fehlt",
                "antwort_an"}
@@ -1505,6 +1507,28 @@ def _auszug(text: str) -> str:
     return kurz if len(kurz) <= AUSZUG_ZEICHEN else kurz[:AUSZUG_ZEICHEN - 1].rstrip() + "…"
 
 
+def _paare(links: list[dict], rechts: list[dict], felder: tuple, naehe: timedelta) -> list[tuple[dict, dict]]:
+    """Ordnet eins zu eins zu, was in `felder` gleich ist und höchstens `naehe` auseinanderliegt: in zeitlicher Folge, zuerst
+    möglichst viele Paare, dann möglichst kleiner Abstand."""
+    gruppen, ergebnis = {}, []
+    for seite, liste in enumerate((links, rechts)):
+        for n in sorted(liste, key=lambda n: n["zeit"]):
+            gruppen.setdefault(tuple(n[f] for f in felder), ([], []))[seite].append(n)
+    for a, b in gruppen.values():
+        zeile = [(0, 0.0, ())] * (len(b) + 1)  # bestes Ergebnis (Zahl, -Abstand, Paare) für die ersten i links und j rechts
+        for x in a:
+            neu = [zeile[0]]
+            for j, y in enumerate(b):
+                wahl, abstand = [zeile[j + 1], neu[j]], abs(x["zeit"] - y["zeit"])
+                if abstand <= naehe:
+                    zahl, summe, paare = zeile[j]
+                    wahl.append((zahl + 1, summe - abstand.total_seconds(), (*paare, (x, y))))
+                neu.append(max(wahl, key=lambda w: w[:2]))
+            zeile = neu
+        ergebnis += zeile[-1][2]
+    return ergebnis
+
+
 class Speicher:
     # Der Eingang lehnt Automatisches ab (#704). Abschaltbar nur für Tests, die solche Nachrichten brauchen: Vor #704
     # Gespeichertes gibt es weiter, soweit es geschützt ist (#718).
@@ -1536,6 +1560,7 @@ class Speicher:
         self._geduzt_merk: tuple = (None, frozenset())  # Geduzte während einer Änderung, je Stand von total_changes (#534)
         self._stand_fest = False  # in einem lesenden Abruf (`_ein_abruf`): den Stand nicht je Frage neu lesen (#447)
         self._abruf: dict | None = None  # Gemerktes nur für diesen einen Abruf (`_ein_abruf`, #447)
+        self.linkedin_sperre = asyncio.Lock()  # die beiden LinkedIn-Abrufe speichern nacheinander, nie ineinander (#8)
         self.db = sqlite3.connect(pfad, isolation_level=None)
         self.db.row_factory = sqlite3.Row
         self.db.create_function("namensschluessel", 1, regeln.namensschluessel, deterministic=True)
@@ -8140,6 +8165,58 @@ class Speicher:
         z = self.db.execute("SELECT gruppe_ausgewaehlt, letzte_zeit FROM unterhaltungen WHERE konto_id = ? AND quelle_kennung = ?"
                             " AND art = 'gruppe'", (self._nummer(konto_id), kennung)).fetchone()
         return (bool(z and z["gruppe_ausgewaehlt"]), datetime.fromisoformat(z["letzte_zeit"]) if z and z["letzte_zeit"] else None)
+
+    def direkte_nachrichten_um(self, konto_id: int, zeiten: list[datetime]) -> list[dict]:
+        """Die gespeicherten Nachrichten direkter Unterhaltungen eines Kontos zu genau diesen Zeitpunkten, je mit Kennung der
+        Unterhaltung (`faden`), eigener Kennung, Richtung, `original` und Gegenüber (#8). Damit erkennt ein zweiter Weg, was schon da ist."""
+        zeilen = self.db.execute(
+            "SELECT u.quelle_kennung AS faden, n.quelle_kennung AS kennung, n.zeit, n.richtung, n.original,"
+            " (SELECT json_group_array(json_object('art', k.art, 'wert', k.wert, 'name', k.name)) FROM beteiligte b"
+            "  JOIN kennungen k ON k.id = b.kennung_id WHERE b.unterhaltung_id = u.id AND k.eigen = 0) AS gegenueber"
+            " FROM nachrichten n JOIN unterhaltungen u ON u.id = n.unterhaltung_id WHERE +n.konto_id = ? AND u.art = 'direkt'"
+            " AND n.zeit IN (SELECT value FROM json_each(?))",
+            (self._nummer(konto_id), json.dumps(sorted({regeln.zeitpunkt_lesen(z) for z in zeiten}))))
+        return [{**dict(z), "gegenueber": json.loads(z["gegenueber"])} for z in zeilen]
+
+    def vorlaeufige_uebernehmen(self, konto_id: int, amtliche: list[dict], naehe: timedelta) -> None:
+        """Vor dem Aufnehmen, über den ganzen Durchgang: Was schon vorläufig vorliegt (`VORLAEUFIG`, #8), wird zur amtlichen
+        Nachricht, statt dass eine zweite entsteht. In derselben direkten Unterhaltung und Richtung gehören zusammen: gleicher Text
+        (Leerraum egal) mit höchstens `naehe` Abstand, danach, was in derselben Sekunde übrig bleibt (bearbeitet). Ein anderer Text
+        zu anderer Zeit ist eine eigene Nachricht. Der amtliche Text gilt; die Zeit bleibt, damit Erledigtes nicht wieder auftaucht."""
+        konto_id = self._nummer(konto_id)
+        offen = [{**dict(z), "zeit": datetime.fromisoformat(z["zeit"]), "wort": " ".join(z["text"].split())} for z in self.db.execute(
+            "SELECT n.id, n.zeit, n.richtung, n.text, u.quelle_kennung AS faden FROM nachrichten n JOIN unterhaltungen u"
+            " ON u.id = n.unterhaltung_id WHERE n.konto_id = ? AND u.art = 'direkt' AND n.original LIKE ? ORDER BY n.zeit, n.id",
+            (konto_id, VORLAEUFIG + "%"))]
+        if not offen:
+            return
+        zeiten = {}
+        for z in offen:
+            zeiten.setdefault((z["faden"], z["richtung"]), []).append(z["zeit"])
+        neu = {}
+        for roh in amtliche:
+            stelle = (roh["unterhaltung"]["kennung"], roh["richtung"])
+            if any(abs(roh["zeit"] - zeit) <= naehe for zeit in zeiten.get(stelle, [])) and not self.db.execute(
+                    "SELECT 1 FROM nachrichten WHERE konto_id = ? AND quelle_kennung = ? AND original NOT LIKE ?",
+                    (konto_id, roh["kennung"], VORLAEUFIG + "%")).fetchone():
+                text = regeln.lesbar(roh["text"])
+                neu[roh["kennung"]] = {**roh, "faden": stelle[0], "text": text, "wort": " ".join(text[:TEXT_HOECHSTENS].split())}
+        paare = _paare(offen, list(neu.values()), ("faden", "richtung", "wort"), naehe)
+        vergeben = {z["id"] for z, _ in paare}, {roh["kennung"] for _, roh in paare}
+        paare += _paare([z for z in offen if z["id"] not in vergeben[0]], [r for r in neu.values() if r["kennung"] not in vergeben[1]],
+                        ("faden", "richtung"), timedelta(0))
+        with self._schreiben() as db:
+            werte = []
+            for z, roh in paare:
+                try:
+                    von = roh["von"] and self._kennung(roh["von"])
+                except regeln.Fehler:  # die amtliche nimmt der Speicher dann auch nicht auf: Die vorläufige bleibt
+                    continue
+                werte.append((roh["kennung"], roh["original"], roh["text"][:TEXT_HOECHSTENS], int(len(roh["text"]) > TEXT_HOECHSTENS),
+                              von and von["id"], z["id"]))
+            # Erst alle Kennungen frei machen: Bei gleichen Texten kann eine die bisherige Kennung der nächsten bekommen.
+            db.executemany("UPDATE nachrichten SET quelle_kennung = ? WHERE id = ?", [(f"{VORLAEUFIG}{w[-1]}", w[-1]) for w in werte])
+            db.executemany("UPDATE nachrichten SET quelle_kennung = ?, original = ?, text = ?, gekuerzt = ?, absender_id = ? WHERE id = ?", werte)
 
     def gruppe_waehlen(self, unterhaltung_id: int, ausgewaehlt: bool, wer: str = "ich") -> dict:
         """Entscheidet, ob eine Gruppe eingelesen wird. Nach einem Nein kommt nichts Neues hinzu, und Claude bekommt aus

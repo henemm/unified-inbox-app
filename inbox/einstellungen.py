@@ -85,7 +85,7 @@ class Einstellungen:
     linkedin_takt: int = 3600  # INBOX_LINKEDIN_TAKT: alle so viele Sekunden wird der Bestand gelesen
     linkedin_rueckblick: int = 24  # INBOX_LINKEDIN_RUECKBLICK: Nachrichten der letzten so vielen Monate
     beeper_token: str = field(default="", repr=False)  # INBOX_BEEPER_TOKEN: Zugang zum Beeper Server dieses Rechners; leer: kein Abruf
-    beeper_netze: tuple[str, ...] = ("signal", "whatsapp")  # INBOX_BEEPER_NETZE: welche Netze gelesen werden
+    beeper_netze: tuple[str, ...] = ("signal", "whatsapp")  # INBOX_BEEPER_NETZE: welche Netze gelesen werden; linkedin nur ausdrücklich (#8)
     beeper_takt: int = 300  # INBOX_BEEPER_TAKT: alle so viele Sekunden wird nach Neuem gesehen
     beeper_rueckblick: int = 24  # INBOX_BEEPER_RUECKBLICK: Nachrichten der letzten so vielen Monate beim ersten Abruf
     # Annahme für iMessage (Paket 10a): Der iMac schiebt seine Nachrichten über einen zweiten Empfangsweg im privaten
@@ -328,7 +328,8 @@ def laden(umgebung=None) -> Einstellungen:
     beeper_takt = _zahl(u.get("INBOX_BEEPER_TAKT", "") or str(vorgabe.beeper_takt), 60, 86400)
     beeper_rueckblick = _zahl(u.get("INBOX_BEEPER_RUECKBLICK", "") or str(vorgabe.beeper_rueckblick), 1, 600)
     beeper_netze = tuple(dict.fromkeys(n.strip().lower() for n in u.get("INBOX_BEEPER_NETZE", "").split(",") if n.strip())) or vorgabe.beeper_netze
-    if None in (beeper_takt, beeper_rueckblick) or not set(beeper_netze) <= {"signal", "whatsapp"}:
+    if None in (beeper_takt, beeper_rueckblick) or not set(beeper_netze) <= {"signal", "whatsapp", "linkedin"} \
+            or "linkedin" in beeper_netze and not u.get("INBOX_LINKEDIN_TOKEN", "").strip():  # LinkedIn nur als Ergänzung des amtlichen Abrufs (#8)
         raise Fehler("beeper_einstellung")
     annahme = _annahme(u, schluessel)
     return Einstellungen(

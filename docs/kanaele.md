@@ -11,7 +11,7 @@ Stand der Recherche: 23.12.2026, ergänzt am 24.12.2026 (Probe mit echtem Konto)
 | Signal | Beeper Server | Server | nein | gering | 3, zusammen mit WhatsApp (Entscheidung 24.12.2026) |
 | WhatsApp | Beeper Server | Server | nein | vorhanden, auch dauerhafte Sperre möglich | 3, zusammen mit Signal (Entscheidung 24.12.2026) |
 | iMessage | Programm auf dem Mac zu Hause | iMac | nein | gering | 4 |
-| LinkedIn | amtliche Datenschnittstelle von LinkedIn (#25), Beeper zurückgestellt | Server | ja | keines durch fremde Programme | nach E-Mail und Kalender, vor Signal |
+| LinkedIn | amtliche Datenschnittstelle von LinkedIn (#25), Beeper als Ergänzung gebaut, abgeschaltet (#8) | Server | ja | keines durch fremde Programme | nach E-Mail und Kalender, vor Signal |
 
 ## Was für alle Kanäle gilt
 
@@ -93,7 +93,7 @@ Entschieden: Es werden **nur ausgewählte Gruppen** eingelesen.
 
 ### LinkedIn
 
-**Geändert am 23.12.2026 (#25):** Zuerst kommt die amtliche Schnittstelle, über die Mitglieder in der EU ihre eigenen Daten abrufen (Kontakte mit Name, Profiladresse und Verbindungsdatum; Nachrichten in beide Richtungen). Fremde Profile liest das Programm nie automatisch aus, das verbietet LinkedIn. „Wer ist diese Person?“ beantwortet eine Recherche im offenen Internet mit Quellen und Verweis auf das Profil. Das Folgende gilt nur noch, falls Beeper später dazukommt.
+**Geändert am 23.12.2026 (#25):** Zuerst kommt die amtliche Schnittstelle, über die Mitglieder in der EU ihre eigenen Daten abrufen (Kontakte mit Name, Profiladresse und Verbindungsdatum; Nachrichten in beide Richtungen). Fremde Profile liest das Programm nie automatisch aus, das verbietet LinkedIn. „Wer ist diese Person?“ beantwortet eine Recherche im offenen Internet mit Quellen und Verweis auf das Profil.
 
 **Gebaut (#39):** Der Dienst liest den ganzen Bestand stündlich, nur lesend. Direkte Nachrichten der letzten 24 Monate werden gespeichert, Gruppen nur gemeldet, bis sie ausgewählt sind. Nachrichten aus allen Ordnern zählen, auch aus einem Spam-Ordner, falls es ihn im Bestand gibt. Unterhaltungen, deren einziges Gegenüber kein Profil hat (etwa gelöschte Konten), werden übergangen. Einzelheiten: [Umsetzung](umsetzung.md#stand-der-technik-nach-paket-13a-linkedin-abrufen).
 
@@ -109,6 +109,15 @@ Ursprünglich entschieden: LinkedIn wird **voll über Beeper** angebunden, wie W
 - LinkedIn ist der **letzte Kanal**.
 - Eingeschaltet wird es erst nach einer ruhigen Zeit mit den anderen: WhatsApp und Signal laufen seit mindestens vier Wochen ohne Warnzeichen.
 - Wie bei jedem Chat-Kanal gilt dauerhaft: Bei einem Warnzeichen wird der Kanal angehalten und gemeldet, nie von selbst neu verbunden. In den ersten zwei Wochen wird LinkedIn zusätzlich eng beobachtet.
+
+**Gebaut, abgeschaltet (#8, 02.01.2027):** Der Betreiber hat die Wartezeit von vier Wochen aufgehoben. Die amtliche Schnittstelle bleibt führend; Beeper (`inbox/beeper_linkedin.py`) bringt nur neue Textnachrichten früher, nach Minuten statt bis zu einer Stunde.
+
+- **Nie doppelt:** Beeper ist kein zweites Konto und legt nie eine Unterhaltung, Gruppe oder Person an. Ein Beeper-Chat wird einer gespeicherten direkten Unterhaltung nur zugeordnet, wenn gemeinsame, amtlich bestätigte Nachrichten (gleiche Sekunde, Richtung, Text) genau eine belegen und das Gegenüber auf beiden Wegen gleich heißt. Neues gilt als vorläufig, bis der amtliche Abruf dieselbe Nachricht liefert: in derselben Unterhaltung und Richtung mit gleichem Text (Leerraum egal) und höchstens fünf Sekunden Abstand oder, falls inzwischen bearbeitet, in derselben Sekunde. Dann wird die vorhandene zur amtlichen, statt dass eine zweite entsteht.
+- **Restrisiko:** Liefert der amtliche Weg eine Nachricht mit anderem Text und zugleich anderer Sekunde, steht sie zweimal da; ebenso, wenn jemand binnen Sekunden zweimal dasselbe schreibt und beides versetzt und in getrennten Abrufen ankommt. Heißen zwei Kontakte genau gleich, bekamen beide in derselben Sekunde denselben Text und ist nur einer davon gespeichert, kann ein Chat beim falschen landen. Stempeln beide Wege verschieden, behält eine übernommene Nachricht die Zeit von Beeper; fehlt die nächste dort noch, können zwei dicht aufeinander folgende vertauscht stehen.
+- **Was wartet:** neue Unterhaltungen, Gruppen, Anhänge, formatierte und bearbeitete Nachrichten sowie jede Unterhaltung, in der beide Wege sich widersprechen oder die sich bei Beeper nicht lesen lässt. Sie kommen wie bisher über die amtliche Schnittstelle.
+- **Einschalten:** `linkedin` in `INBOX_BEEPER_NETZE` eintragen, nur zusammen mit `INBOX_LINKEDIN_TOKEN` und erst, wenn der Betreiber LinkedIn bei Beeper angemeldet hat. Eine Störung dieses Weges steht im Protokoll, nicht am Konto.
+- **Am echten Konto noch zu messen:** ob beide Wege Zeit (auf die Sekunde) und Text gleich liefern. Das Protokoll nennt dafür, wie viele Chats zugeordnet sind und wie viele warten. Nach einer versetzt gelieferten Nachricht wartet die Unterhaltung auf den amtlichen Weg, statt früh zu liefern; wie oft und wie lange, ist ebenfalls zu messen. Stimmt nie etwas überein, wird nichts gespeichert.
+- **Anmeldung und Risiko:** Es gibt keinen QR-Code; die Brücke braucht die Sitzung (Cookies) einer Anmeldung auf linkedin.com ([mautrix/linkedin](https://github.com/mautrix/linkedin)). LinkedIn verbietet automatisierten Zugriff. Üblich ist laut öffentlichen Meldungen das stille Abmelden, auch im eigenen Browser; eine Sperre ist nicht auszuschließen.
 
 **Ergebnis der Erkundung bisher** (23.12.2026, ohne Konto gemessen):
 

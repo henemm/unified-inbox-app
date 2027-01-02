@@ -191,7 +191,7 @@ TEXTE = {
     "fehler.kalender_konto": "The short name “{kalender}” already belongs to an account that is not a calendar.",
     "fehler.kalender_einstellung": "Look-back, look-ahead or interval of the calendars has no valid value.",
     "fehler.mail_rueckblick": "The look-back for mail must be a number of months between 1 and 600.",
-    "fehler.beeper_einstellung": "The Beeper settings are invalid: interval 60 to 86400 seconds, look-back 1 to 600 months, networks only signal and whatsapp.",
+    "fehler.beeper_einstellung": "The Beeper settings are invalid: interval 60 to 86400 seconds, look-back 1 to 600 months, networks only signal, whatsapp and linkedin; linkedin only together with INBOX_LINKEDIN_TOKEN.",
     "fehler.linkedin_rueckblick": "The look-back for LinkedIn must be a number of months between 1 and 600.",
     "fehler.linkedin_takt": "The interval for fetching LinkedIn must be a number of seconds between 60 and 86400.",
     "fehler.mail_takt": "The interval for fetching mail must be a number of seconds between 10 and 86400.",
