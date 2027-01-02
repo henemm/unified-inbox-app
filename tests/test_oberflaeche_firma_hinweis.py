@@ -159,3 +159,40 @@ async def test_namen_der_ansprechpartner_uebernehmen_und_rueckgaengig(dienst, mo
         await zeile(s).get_by_role("button", name=t("web.claude_hinweis.rueckgaengig")).click()
         await zeilen_firma.filter(has_text="Tom Muster Team Nord").wait_for()
         assert [speicher.person(x)["name"] for x in p] == list(alt)
+
+
+@pytest.mark.parametrize("browser", BROWSER)
+async def test_nach_vergessen_sagen_uebernehmen_und_rueckgaengig_dass_es_die_person_nicht_mehr_gibt(dienst, monat, browser):
+    """#777: Der Vorschlag steht offen da, auf einem anderen Gerät wird die Person vergessen, ihre Nummer trägt jetzt jemand anderes."""
+    speicher, _ = monat
+    f = firma_anlegen(speicher)
+    bisher = [p["name"] for p in speicher.firma(f)["personen"]]
+
+    async def bild(s, name):
+        if os.environ.get("BELEG_ORDNER") and browser == "chromium":
+            await s.screenshot(path=os.path.join(os.environ["BELEG_ORDNER"], name))
+    for uebernehmen, knopf, code in ((False, "uebernehmen", "hinweis_person_weg"), (True, "rueckgaengig", "firma_zurueck_unmoeglich")):
+        zoe = speicher.person_anlegen({"name": "Zoe Beispiel"})["id"]
+        if uebernehmen:
+            speicher.firma_person_zuordnen(f, zoe, "Chefin")
+        h = speicher.firma_hinweis_geben(f, "Zoe ist dort Chefin.")["id"]
+        speicher.firma_hinweis_vorschlagen(h, *(("person_name",) if uebernehmen else ("person",)), person=zoe,
+                                           **({"name": "Max Muster"} if uebernehmen else {"rolle": "Chefin"}))
+        speicher.hinweis_antworten(h, "Ich schlage es vor.")
+        speicher.hinweis_lauf(h, True, "2027-01-10T10:00:00Z")
+        if uebernehmen:
+            speicher.hinweis_uebernehmen(h)
+        async with seite(dienst, browser, HANDY, angemeldet=True, pfad=f"/#/personen/firmen/{f}") as s:
+            karte = zeile(s).locator(".cv-karte")
+            await karte.get_by_text("Zoe Beispiel").wait_for()
+            speicher.person_vergessen(zoe)
+            assert speicher.person_anlegen({"name": "Max Muster"})["id"] == zoe
+            await karte.get_by_role("button", name=t("web.claude_hinweis." + knopf)).click()
+            await s.get_by_text(t("fehler." + code)).first.wait_for()
+            await bild(s, knopf + ".png")
+            assert [p["name"] for p in speicher.firma(f)["personen"]] == bisher and speicher.person(zoe)["name"] == "Max Muster"
+            await s.reload()
+            await karte.wait_for()
+            assert await karte.get_by_text("Zoe Beispiel").count() == 0
+            await bild(s, knopf + "-danach.png")
+        speicher.person_vergessen(zoe)

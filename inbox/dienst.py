@@ -48,7 +48,7 @@ HERKUNFT = web.RequestKey("herkunft", str)  # Herkunft der Anfrage (inbox/bremse
 BREMSE_ENG = web.AppKey("bremse_eng", Bremse)
 BREMSE_WEIT = web.AppKey("bremse_weit", Bremse)
 HAEUFUNG = web.AppKey("haeufung", Haeufung)  # Fehlanmeldungen je Herkunft für die Meldung (#177)
-_STATUS = {"unbekannt": 404, "anmeldung": 401, "nur_sitzung": 403, "letztes_geraet": 409, "konflikt": 409, "hinweis_geaendert": 409, "hinweis_nicht_fuer_claude": 409, "zustand_geaendert": 409, "nur_lesen": 409, "mitteilung_aus": 409, "zu_viele": 429,
+_STATUS = {"unbekannt": 404, "anmeldung": 401, "nur_sitzung": 403, "letztes_geraet": 409, "konflikt": 409, "hinweis_geaendert": 409, "hinweis_nicht_fuer_claude": 409, "hinweis_person_weg": 409, "zustand_geaendert": 409, "nur_lesen": 409, "mitteilung_aus": 409, "zu_viele": 429,
            "intern": 500}
 RETRY_LAEUFT = 2  # Sekunden bis zum nächsten Versuch, wenn derselbe Aufruf noch läuft
 _LOG = logging.getLogger("inbox.dienst")

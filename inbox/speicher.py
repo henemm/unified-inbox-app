@@ -1132,7 +1132,41 @@ SCHEMA = (
         name TEXT NOT NULL, firma TEXT NOT NULL, stand TEXT NOT NULL, ergebnis TEXT NOT NULL DEFAULT '', wer TEXT NOT NULL);
     CREATE INDEX linkedin_nachschlagen_profil ON linkedin_nachschlagen(profil, stand);
     """,
+    # Stufe 76 (#777): Namen früher Vergessener aus den Hinweisen an Claude, so wie `_hinweise_ohne` es seither beim Vergessen tut. Nur
+    # was eindeutig ist. Vorschlag: Die Nummer gibt es nicht mehr, oder wer sie trägt, entstand erst nach Claudes Antwort und heißt anders
+    # als dort steht. Übernommene Umbenennung: Ihr Eintrag im Verlauf der Person fehlt, er geht nur mit der Person.
+    """
+    WITH weg AS (
+        SELECT h.id AS hinweis, e.key AS stelle FROM person_hinweise h JOIN json_each(h.vorschlag) e
+          LEFT JOIN personen p ON p.id = json_extract(e.value, iif(json_extract(e.value, '$.art') = 'zusammenfuehren', '$.andere', '$.person'))
+        WHERE json_extract(e.value, '$.art') IN ('person', 'rolle', 'loesen', 'person_name', 'zusammenfuehren')
+          AND (p.id IS NULL OR h.antwort_am != '' AND p.erstellt > h.antwort_am
+               AND p.name NOT IN (json_extract(e.value, '$.text'), coalesce(json_extract(e.value, '$.alt'), ''), coalesce(json_extract(e.value, '$.name'), ''))
+               AND substr(json_extract(e.value, '$.text'), 1, length(p.name) + 3) != p.name || ' · '))
+    UPDATE person_hinweise SET vorschlag = (
+        SELECT json_group_array(json(CASE
+            WHEN NOT EXISTS (SELECT 1 FROM weg WHERE hinweis = person_hinweise.id AND stelle = e.key) THEN e.value
+            WHEN json_extract(e.value, '$.art') = 'zusammenfuehren' THEN json_set(json_remove(e.value, '$.erstellt'), '$.text', '', '$.belege', json('[]'), '$.andere', NULL)
+            ELSE json_object('art', json_extract(e.value, '$.art'), 'person', NULL, 'text', '') END))
+        FROM (SELECT key, value FROM json_each(person_hinweise.vorschlag) ORDER BY key) e)
+      WHERE id IN (SELECT hinweis FROM weg);
+    WITH weg AS (
+        SELECT h.id AS hinweis, e.key AS stelle FROM person_hinweise h JOIN json_each(h.uebernommen, '$.namen') e
+        WHERE NOT EXISTS (SELECT 1 FROM verlauf v WHERE v.gegenstand = 'person' AND v.gegenstand_id = json_extract(e.value, '$[0]') AND v.art = 'umbenannt'
+                          AND json_extract(v.angaben, '$.alt') = json_extract(e.value, '$[1]') AND json_extract(v.angaben, '$.neu') = json_extract(e.value, '$[2]')))
+    UPDATE person_hinweise SET uebernommen = json_set(uebernommen, '$.namen', json((
+        SELECT json_group_array(json(iif(EXISTS (SELECT 1 FROM weg WHERE hinweis = person_hinweise.id AND stelle = e.key), '[null,"",""]', e.value)))
+        FROM (SELECT key, value FROM json_each(person_hinweise.uebernommen, '$.namen') ORDER BY key) e)))
+      WHERE id IN (SELECT hinweis FROM weg);
+    UPDATE person_hinweise SET uebernommen = json_set(uebernommen, '$.paare', json((
+        SELECT json_group_array(json(e.value)) FROM json_each(person_hinweise.uebernommen, '$.paare') e
+        WHERE (SELECT COUNT(*) FROM personen WHERE id IN (json_extract(e.value, '$[0]'), json_extract(e.value, '$[1]'))) = 2)))
+      WHERE EXISTS (SELECT 1 FROM json_each(uebernommen, '$.paare') e
+                    WHERE (SELECT COUNT(*) FROM personen WHERE id IN (json_extract(e.value, '$[0]'), json_extract(e.value, '$[1]'))) < 2);
+    """,
 )
+# Arten eines Vorschlags zu einem Hinweis, die jemand anderen nennen als die Person des Hinweises, und wo dessen Nummer steht (#777).
+_HINWEIS_PERSON = {"person": "person", "rolle": "person", "loesen": "person", "person_name": "person", "zusammenfuehren": "andere"}
 VERANSTALTUNG_TAGE = 3  # so viele Tage nach einer Veranstaltung zählen neue LinkedIn-Verbindungen zu ihr (#700)
 VERANSTALTUNG_UMFELD = 30  # Tage davor und danach, aus denen die übliche Zahl neuer Verbindungen kommt
 VERANSTALTUNG_MINDESTENS = 5  # so viele Verbindungen braucht eine Häufung mindestens, und das Dreifache des Üblichen
@@ -1620,6 +1654,7 @@ class Speicher:
                 self.db.execute("DELETE FROM verlauf WHERE gegenstand = 'person' AND gegenstand_id IN"
                                 " (SELECT ? UNION SELECT id FROM personen WHERE aufgegangen_in = ?)", (person["id"], person["id"]))
                 self._firma_protokoll_ohne({person["id"]})
+                self._hinweise_ohne({person["id"]})
                 self.db.execute("DELETE FROM personen WHERE id = ?", (person["id"],))
             if not kennung["eigen"]:
                 self.db.execute("UPDATE kennungen SET eigen = 1 WHERE id = ?", (kennung["id"],))
@@ -2547,6 +2582,7 @@ class Speicher:
         Nummer wird neu vergeben; Vorschläge hängen an ihr."""
         self.db.execute("DELETE FROM firma_aenderungen WHERE am >= (SELECT erstellt FROM personen WHERE id = :p)"
                         " AND :p IN (json_extract(vorher, '$.person'), json_extract(nachher, '$.person'))", {"p": nummer})
+        self._hinweise_ohne({nummer})
         self.db.execute("DELETE FROM verlauf WHERE gegenstand = 'person' AND (gegenstand_id = ? OR json_extract(angaben, '$.mit') = ?)", (nummer, nummer))
         self.db.execute("DELETE FROM personen WHERE id = ?", (nummer,))
 
@@ -3050,7 +3086,7 @@ class Speicher:
                 raise Fehler("eingabe")
             if "person" in pflicht:
                 p = self._person_zeile(angaben["person"], True)  # nie mit einer Person, die Claude nicht sehen darf
-                neu["person"] = p["id"]
+                neu["person"], neu["erstellt"] = p["id"], p["erstellt"]
                 neu["text"] = p["name"]
                 if art == "person_name":
                     neu["name"], neu["alt"] = regeln.text_lesen(angaben["name"], 120, "name", pflicht=True), p["name"]
@@ -3064,7 +3100,7 @@ class Speicher:
                     neu["text"] += f" · {neu['rolle']}" if neu["rolle"] else ""
             elif art == "zusammenlegen":
                 neu.update(self._firma_andere(self._firma_zeile(angaben["firma"])["id"]))
-            alt = json.loads(z["vorschlag"])
+            alt = self._hinweis_ohne_leere(z["vorschlag"])
             gleich = [i for i, v in enumerate(alt) if v["art"] == art and all(v.get(k) == neu.get(k) for k in ("adresse", "person", "firma"))]
             liste = [*alt[:gleich[0]], neu, *alt[gleich[0] + 1:]] if gleich else [*alt, neu]  # ersetzt an seinem Platz, die Reihenfolge bleibt
             if any(v["art"] == "zusammenlegen" for v in liste):  # Adressen zuerst: Nach ihnen hielte neue Post „Rückgängig“ auf (#741)
@@ -3429,8 +3465,9 @@ class Speicher:
             if art == "firma":
                 neu["text"] = self._firma_zeile(neu["firma"])["name"] + (f" · {neu['rolle']}" if neu["rolle"] else "")
             elif art == "zusammenfuehren":
-                neu["text"] = self._person_zeile(neu["andere"], True)["name"]
-            liste = [v for v in json.loads(z["vorschlag"]) if not self._hinweis_gleiche_stelle(v, neu)]
+                andere = self._person_zeile(neu["andere"], True)
+                neu["text"], neu["erstellt"] = andere["name"], andere["erstellt"]
+            liste = [v for v in self._hinweis_ohne_leere(z["vorschlag"]) if not self._hinweis_gleiche_stelle(v, neu)]
             db.execute("SAVEPOINT probe")
             try:
                 for v in [*liste, neu]:
@@ -3493,6 +3530,8 @@ class Speicher:
         self._nur_ich(wer)
         with self._schreiben() as db:
             z = self._hinweis_entscheidbar(db, hinweis_id, "")
+            if not all(self._hinweis_person_noch(z, v) for v in json.loads(z["vorschlag"])):
+                raise Fehler("hinweis_person_weg")  # vergessen; ihre Nummer trägt vielleicht jemand anderes (#777). Verwerfen geht
             spalte = self._hinweis_ort(z)[0]
             if spalte != "person_id":
                 {"firma_id": self._firma_hinweis_uebernehmen, "unterhaltung_id": self._unterhaltung_hinweis_uebernehmen,
@@ -3593,6 +3632,8 @@ class Speicher:
             if "vorgang" in u:
                 self._vorgang_hinweis_zurueck(*u["vorgang"], wer)
         except Fehler as fehler:
+            if fehler.code == "firma_zurueck_unmoeglich":
+                raise  # die Person gibt es nicht mehr (#777)
             raise Fehler("hinweis_geaendert") from fehler
         for a, b, zeilen in u.get("paare", []):  # das Paar „Dieselbe Person?“ wie vorher, nicht „getrennt“
             self.db.execute("DELETE FROM vorschlaege WHERE person_a = ? AND person_b = ? AND id NOT IN (" + ",".join("?" * len(zeilen)) + ")",
@@ -3606,6 +3647,9 @@ class Speicher:
         geht das nicht mehr. Erst alle Namen, dann die Fragen: Dazwischen können zwei kurz gleich heißen."""
         db = self.db
         for person, alt, neu in namen:
+            if not db.execute("SELECT 1 FROM verlauf WHERE gegenstand = 'person' AND gegenstand_id = ? AND art = 'umbenannt'"
+                              " AND json_extract(angaben, '$.alt') = ? AND json_extract(angaben, '$.neu') = ?", (person, alt, neu)).fetchone():
+                raise Fehler("firma_zurueck_unmoeglich")  # mit der Person ging ihr Verlauf; ihre Nummer trägt vielleicht jemand anderes (#777)
             if self._person_zeile(person)["name"] != neu or db.execute(
                     "SELECT 1 FROM zusammenfuehrungen z JOIN personen q ON q.id = z.quelle_id WHERE z.id > ? AND z.ziel_id = ?"
                     " AND z.zurueckgenommen_am = '' AND q.namensschluessel = ?", (seit_zusammen, person, regeln.namensschluessel(neu))).fetchone():
@@ -3618,6 +3662,42 @@ class Speicher:
                        " (SELECT namensschluessel FROM personen WHERE id = person_a) != (SELECT namensschluessel FROM personen WHERE id = person_b)",
                        (seit_frage, person))
             self._vorschlaege_suchen(person)
+
+    def _hinweise_ohne(self, personen: set[int]) -> None:
+        """Nimmt Nummern, Namen und Rollen gleich gelöschter Personen aus Vorschlag und Merkbuch der Hinweise (#777), denn die Nummern werden
+        neu vergeben. Die Stelle bleibt leer stehen: Was sie betraf, lässt sich nicht mehr übernehmen oder zurücknehmen."""
+        if not self._hinweis_antwort:
+            return
+
+        def leer(v: dict) -> dict:
+            if v["art"] == "zusammenfuehren":
+                return {"art": v["art"], "person": v["person"], "text": "", "belege": [], "andere": None}
+            return {"art": v["art"], "person": None, "text": ""}
+
+        for h in self.db.execute("SELECT id, vorschlag, uebernommen FROM person_hinweise WHERE vorschlag != '[]'").fetchall():
+            vorschlag, u = json.loads(h["vorschlag"]), json.loads(h["uebernommen"])
+            neu = [leer(v) if v.get(_HINWEIS_PERSON.get(v["art"])) in personen else v for v in vorschlag]
+            u_neu = dict(u)
+            if "namen" in u:
+                u_neu["namen"] = [[None, "", ""] if n[0] in personen else n for n in u["namen"]]
+            if "paare" in u:  # mit Claudes Urteil in Worten
+                u_neu["paare"] = [p for p in u["paare"] if not personen & set(p[:2])]
+            if (neu, u_neu) != (vorschlag, u):
+                self.db.execute("UPDATE person_hinweise SET vorschlag = ?, uebernommen = ? WHERE id = ?",
+                                (json.dumps(neu, ensure_ascii=False), json.dumps(u_neu), h["id"]))
+
+    @staticmethod
+    def _hinweis_ohne_leere(vorschlag: str) -> list[dict]:
+        """Der bisherige Vorschlag eines laufenden Hinweises ohne das, was jemanden betraf, der seither vergessen wurde (#777)."""
+        return [v for v in json.loads(vorschlag) if v.get(_HINWEIS_PERSON.get(v["art"]), 0) is not None]
+
+    def _hinweis_person_noch(self, z, v: dict) -> bool:
+        """Gibt es, wen der Vorschlag `v` des Hinweises `z` nennt, noch? Wer erst danach entstand, trägt nur die Nummer (#777). Vorschläge von
+        davor nennen nicht, wann die Person entstand; dann zählt Claudes Antwort, ohne Antwort der Hinweis."""
+        if v["art"] not in _HINWEIS_PERSON:
+            return True
+        p = self.db.execute("SELECT erstellt FROM personen WHERE id = ?", (v[_HINWEIS_PERSON[v["art"]]],)).fetchone()
+        return bool(p) and (p[0] == v["erstellt"] if "erstellt" in v else p[0] <= (z["antwort_am"] or z["am"]))
 
     @staticmethod
     def _paar_stand(db, person: int, andere: int) -> list:
@@ -7411,6 +7491,7 @@ class Speicher:
             for n in alle:  # ihr eigener Verlauf und was im Verlauf anderer Personen auf sie verweist
                 db.execute("DELETE FROM verlauf WHERE gegenstand = 'person' AND (gegenstand_id = ? OR json_extract(angaben, '$.mit') = ?)", (n, n))
             self._firma_protokoll_ohne(set(alle))
+            self._hinweise_ohne(set(alle))
             db.execute("DELETE FROM personen WHERE id = ?", (nummer,))  # alles Übrige hängt daran und geht mit
             # Ohne Namen: nur dass und wann. Nicht unter „person“, denn die Nummer kann später eine andere Person tragen.
             self._vermerken(wer, "vergessen", nummer, "vergessen")
