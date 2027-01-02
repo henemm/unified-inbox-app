@@ -83,6 +83,14 @@ Entschieden am 27.12.2026 vom Tech Lead; der Betreiber kann es ändern.
 - **Warum:** Stille gefährdet das Konto nicht, Anhalten würde beide Netze stilllegen, und Signal hat so wenig Verkehr, dass eine kurze Stille normal ist.
 - **Alternative:** Stille ebenfalls zum Anhalten machen (strenger, mehr Fehlalarme). Dazu genügt, die Schwelle zu senken und im Wächter die Stille als Grund zu werten.
 
+### Warnzeichen von LinkedIn trennen nur LinkedIn (#8)
+
+Entschieden am 02.01.2027 vom Tech Lead; der Betreiber kann es ändern.
+
+- **Entscheidung:** Ein Warnzeichen, das sicher nur LinkedIn betrifft, meldet allein LinkedIn bei Beeper ab. Nur wenn das nicht nachweislich gelingt, wird der ganze Beeper Server angehalten.
+- **Warum:** LinkedIn meldet fremde Programme häufiger ab; WhatsApp und Signal sollen daran nicht hängen. Das Abmelden ist die einzige Anfrage des Wächters, die etwas verändert; sie betrifft nur die eigene Anmeldung, keine Nachrichten bei LinkedIn.
+- **Nicht gewählt:** ein zweiter Beeper Server nur für LinkedIn (rund 430 MB mehr Speicher, doppelte Pflege). Er käme in Frage, wenn sich LinkedIn am echten Konto nicht einzeln trennen lässt.
+
 ### Heute: Abhaken und leerer Zustand (#91)
 
 Entschieden am 25.12.2026.

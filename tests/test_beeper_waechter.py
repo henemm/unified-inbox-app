@@ -15,6 +15,7 @@ import pytest
 
 PFAD = Path(__file__).resolve().parents[1] / "betrieb" / "beeper-waechter" / "waechter.py"
 ZUGANG = "erfundener-zugang"
+TRENNEN = "/v1/bridges/local-linkedin/logins/erfunden%3A1/remove"
 GEHEIM = "Erfundener Chatname Müller"  # darf nirgends im Protokoll auftauchen
 JETZT = datetime(2026, 12, 27, 12, 0, tzinfo=timezone.utc)
 
@@ -29,6 +30,7 @@ class Nachbau:
         self.konten = self.standard_konten()
         self.chats = {"whatsapp": [vor(2)], "signal": [vor(30)]}  # letzte Aktivität je Chat, Stunden vor JETZT
         self.seitengroesse = 2
+        self.trennbar, self.nach_trennen = True, None  # nach_trennen: was die Kontoliste danach sagt
         nachbau = self
 
         class Griff(BaseHTTPRequestHandler):
@@ -47,7 +49,12 @@ class Nachbau:
                 self.antwort(404, {})
 
             def do_POST(self):
-                nachbau.anfragen.append(("POST", self.path, None))
+                inhalt = json.loads(self.rfile.read(int(self.headers.get("content-length") or 0)) or "null")
+                nachbau.anfragen.append(("POST", self.path, self.headers.get("authorization")))
+                if nachbau.trennbar and self.path == TRENNEN and inhalt == {"scope": "current-device"}:
+                    rest = [k for k in nachbau.konten if k["network"] != "LinkedIn"]
+                    nachbau.konten = rest if nachbau.nach_trennen is None else nachbau.nach_trennen(rest)
+                    return self.antwort(200, {"status": "removed"})
                 self.antwort(500, {})
 
             do_PUT = do_DELETE = do_PATCH = do_POST
@@ -92,10 +99,12 @@ def lauf(tmp_path, monkeypatch):
     w = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(w)
     w.jetzt = lambda: JETZT
-    w.befehle, w.meldungen, w.log_treffer, w.aktiv = [], [], (0, 0), True
+    w.befehle, w.meldungen, w.log_treffer, w.log_linkedin, w.aktiv = [], [], (0, 0), (0, 0), True
+    w.NACHSEHEN = (0, 0)
     w.systemctl = lambda *a: w.befehle.append(a) or (w.aktiv if a[0] == "is-active" else True)
-    w.protokoll_treffer = lambda z: w.log_treffer
-    w.melden = lambda betreff, text, prio="high": w.meldungen.append((prio, betreff, text))
+    w.protokoll_treffer = lambda z, linkedin=None: (*w.log_treffer, *w.log_linkedin)
+    w.zustellbar = True
+    w.melden = lambda betreff, text, prio="high": w.meldungen.append((prio, betreff, text)) or w.zustellbar
     w.nachbau, w.ordner = nachbau, tmp_path / "stand"
     w.protokoll = lambda: [json.loads(z) for z in (w.ordner / "waechter.jsonl").read_text().splitlines()]
     return w
@@ -342,11 +351,302 @@ def test_protokoll_zaehlt_nur_was_seit_dem_letzten_lauf_neu_ist(tmp_path, monkey
     datei = logs / "a.log"
     datei.write_text("alt: account is temporarily banned\n")
     z = {}
-    assert w.protokoll_treffer(z) == (0, 0)  # erster Lauf: Altes zählt nie
-    assert w.protokoll_treffer(z) == (0, 0)
+    assert w.protokoll_treffer(z)[:2] == (0, 0)  # erster Lauf: Altes zählt nie
+    assert w.protokoll_treffer(z)[:2] == (0, 0)
     with open(datei, "a") as f:
         f.write("neu: logged out\n")
-    assert w.protokoll_treffer(z) == (0, 1)
-    assert w.protokoll_treffer(z) == (0, 0)
+    assert w.protokoll_treffer(z)[:2] == (0, 1)
+    assert w.protokoll_treffer(z)[:2] == (0, 0)
     datei.write_text("account is suspended\n")  # neu angefangen: kürzer als zuvor
-    assert w.protokoll_treffer(z) == (1, 0)
+    assert w.protokoll_treffer(z)[:2] == (1, 0)
+
+
+# LinkedIn (#8): Ein Warnzeichen trennt nur LinkedIn; WhatsApp und Signal laufen weiter.
+
+HALT = ("disable", "--now", "beeper-server.service")
+LINKEDIN = {"accountID": "li-1", "loginID": "erfunden:1", "network": "LinkedIn", "status": "connected",
+            "bridge": {"id": "local-linkedin", "type": "linkedin", "provider": "local"}}
+
+
+@pytest.fixture
+def li(lauf, tmp_path):
+    with open(tmp_path / "waechter.conf", "a") as f:
+        f.write("LINKEDIN=an\n")
+    lauf.nachbau.konten.append(dict(LINKEDIN))
+    lauf.waechter()
+    assert lauf.meldungen == [] and lauf.protokoll()[-1]["linkedin"] == {"warnung": 0, "abmeldung": 0, "verbunden": True}
+    return lauf
+
+
+def getrennt(w):
+    return [a for a in w.nachbau.anfragen if a[0] != "GET"]
+
+
+@pytest.mark.parametrize("zeichen", [{"status": "reconnect_required"}, {"statusText": "Your account is restricted"}, (1, 0), (0, 1)])
+def test_warnzeichen_trennt_nur_linkedin_einmal(li, zeichen):
+    if isinstance(zeichen, dict):
+        li.nachbau.konten[-1].update(zeichen)
+    else:
+        li.log_linkedin = zeichen
+    li.waechter(); li.waechter(); li.waechter()
+    assert getrennt(li) == [("POST", TRENNEN, "Bearer " + ZUGANG)] and HALT not in li.befehle
+    assert [(m[0], m[1]) for m in li.meldungen] == [("high", "LinkedIn getrennt")]
+    assert li.protokoll()[-1]["grund"] is None and li.protokoll()[-1]["linkedin"]["verbunden"] is False
+
+
+def test_laesst_es_sich_nicht_trennen_haelt_der_ganze_server_an(li):
+    li.nachbau.trennbar, li.log_linkedin = False, (1, 0)
+    li.waechter()
+    assert HALT in li.befehle and li.protokoll()[-1]["grund"] == "linkedin:protokoll:warnung:nicht-getrennt"
+    assert len(li.meldungen) == 1
+
+
+@pytest.mark.parametrize("fehlend", [{"loginID": None}, {"bridge": None}, {"bridge": {"id": "local-whatsapp"}}, {"bridge": {"id": "linkedin/../x"}},
+                                     {"bridge": {"id": "local-whatsapp-linkedin"}}, {"loginID": 7}, {"bridge": {"id": 5}}, {"bridge": "local-linkedin"}])
+def test_ohne_eindeutige_anmeldung_wird_nichts_getrennt_sondern_angehalten(li, fehlend):
+    li.nachbau.konten[-1].update(fehlend)
+    li.log_linkedin = (1, 0)
+    li.waechter()
+    assert getrennt(li) == [] and HALT in li.befehle
+
+
+def test_verschwindet_linkedin_wird_nur_gemeldet_und_die_rueckkehr_auch(li):
+    li.nachbau.konten.pop()
+    li.waechter()
+    assert li.meldungen == []
+    li.waechter(); li.waechter()
+    assert [m[1] for m in li.meldungen] == ["LinkedIn nicht mehr verbunden"]
+    li.nachbau.konten.append(dict(LINKEDIN))
+    li.waechter(); li.waechter()
+    assert [m[0] for m in li.meldungen] == ["high", "low"] and getrennt(li) == [] and HALT not in li.befehle
+
+
+def test_noch_nie_verbunden_meldet_nichts(lauf, tmp_path):
+    with open(tmp_path / "waechter.conf", "a") as f:
+        f.write("LINKEDIN=an\n")
+    lauf.log_linkedin = (1, 1)
+    lauf.waechter(); lauf.waechter(); lauf.waechter()
+    assert lauf.meldungen == [] and getrennt(lauf) == [] and HALT not in lauf.befehle
+
+
+def test_antwortet_beeper_nicht_wartet_ein_warnzeichen_einen_lauf(li):
+    li.nachbau.status, li.log_linkedin = 500, (1, 0)
+    li.waechter()
+    assert HALT not in li.befehle
+    li.nachbau.status, li.log_linkedin = 200, (0, 0)
+    li.waechter()
+    assert len(getrennt(li)) == 1 and HALT not in li.befehle
+
+
+def test_antwortet_beeper_weiter_nicht_wird_angehalten(li):
+    li.nachbau.status, li.log_linkedin = 500, (1, 0)
+    li.waechter()
+    li.log_linkedin = (0, 0)
+    li.waechter()
+    assert HALT in li.befehle and getrennt(li) == []
+
+
+def test_warnzeichen_eines_anderen_netzes_haelt_weiter_alles_an_ohne_zu_trennen(li):
+    li.nachbau.konten[2]["status"] = "reconnect_required"
+    li.log_linkedin = (1, 0)
+    li.waechter()
+    assert HALT in li.befehle and getrennt(li) == []
+
+
+def test_ohne_einstellung_bleibt_linkedin_unbeachtet(lauf):
+    lauf.nachbau.konten.append({**LINKEDIN, "status": "reconnect_required"})
+    lauf.waechter()
+    assert lauf.meldungen == [] and getrennt(lauf) == [] and "linkedin" not in lauf.protokoll()[-1]
+
+
+def test_weder_protokoll_noch_meldung_nennen_die_anmeldung(li):
+    li.log_linkedin = (1, 0)
+    li.waechter()
+    assert "erfunden:1" not in "".join(p.read_text() for p in li.ordner.iterdir()) + "".join(m[2] for m in li.meldungen)
+
+
+@pytest.mark.parametrize("zeile, mit, ohne", [
+    ('{"login_id": "erfunden:1", "message": "account suspended"}', (0, 0, 1, 0), (1, 0, 0, 0)),
+    ("local-linkedin: logged out", (0, 0, 0, 1), (0, 1, 0, 0)),
+    ("local-linkedin: dauer 402", (0, 0, 0, 0), (0, 1, 0, 0)),
+    ("local-whatsapp: account suspended", (1, 0, 0, 0), (1, 0, 0, 0)),
+    ("account suspended", (1, 0, 0, 0), (1, 0, 0, 0)),
+    ("whatsmeow: linkedin account suspended", (1, 0, 0, 0), (1, 0, 0, 0)),
+    ("vorschau https://linkedin.com/in/x account suspended", (1, 0, 0, 0), (1, 0, 0, 0)),
+    ("vorschau www.linkedin.com account suspended", (1, 0, 0, 0), (1, 0, 0, 0)),
+    ('{"msg":"linkedin","u":"https://x.example/z","bridge":"whatsapp","err":"account suspended"}', (1, 0, 0, 0), (1, 0, 0, 0)),
+    ("linkedin-proxy https://web.whatsapp.com/ws account suspended", (1, 0, 0, 0), (1, 0, 0, 0)),
+    ("erfunden:12 account suspended", (1, 0, 0, 0), (1, 0, 0, 0)),
+    ("linkedin, whatsapp: account suspended", (1, 0, 0, 0), (1, 0, 0, 0))])
+def test_protokollzeilen_zaehlen_nur_sicher_erkannt_fuer_linkedin(tmp_path, monkeypatch, zeile, mit, ohne):
+    for getrennt_zaehlen, erwartet in ((True, mit), (False, ohne)):
+        w = echt(tmp_path, monkeypatch)
+        kennungen = [w.abdruck("erfunden:1")] if getrennt_zaehlen else None
+        logs = tmp_path / "daten" / "logs"
+        logs.mkdir(parents=True, exist_ok=True)
+        (logs / "a.log").write_text("")
+        z = {}
+        w.protokoll_treffer(z, kennungen)
+        (logs / "a.log").write_text(zeile + "\n")
+        assert w.protokoll_treffer(z, kennungen) == erwartet
+
+
+@pytest.mark.parametrize("datei, zeile, fuer_linkedin", [
+    ("local-linkedin.log", "account suspended", True), ("local-whatsapp.log", "linkedin: account suspended", False),
+    ("whatsmeow/a.log", '{"login_id": "erfunden:1", "message": "account suspended"}', False)])
+def test_der_dateiname_zaehlt_bei_der_zuordnung_mit(tmp_path, monkeypatch, datei, zeile, fuer_linkedin):
+    w, z = echt(tmp_path, monkeypatch), {}
+    pfad = tmp_path / "daten" / "logs" / datei
+    pfad.parent.mkdir(parents=True)
+    pfad.write_text("")
+    kennungen = [w.abdruck("erfunden:1")]
+    w.protokoll_treffer(z, kennungen)
+    pfad.write_text(zeile + "\n")
+    assert w.protokoll_treffer(z, kennungen) == ((0, 0, 1, 0) if fuer_linkedin else (1, 0, 0, 0))
+
+
+@pytest.mark.parametrize("davor, fuer_linkedin", [("whatsapp ", False), ("ganze Zeile\n", True)])
+def test_eine_angeschnittene_erste_zeile_gilt_fuer_alle(tmp_path, monkeypatch, davor, fuer_linkedin):
+    w, z = echt(tmp_path, monkeypatch), {}
+    pfad = tmp_path / "daten" / "logs" / "a.log"
+    pfad.parent.mkdir(parents=True)
+    pfad.write_text(davor)
+    w.protokoll_treffer(z, [])
+    with open(pfad, "a") as f:
+        f.write("linkedin: account suspended\nlinkedin: account suspended\n")
+    assert w.protokoll_treffer(z, []) == ((0, 0, 2, 0) if fuer_linkedin else (1, 0, 1, 0))
+
+
+@pytest.mark.parametrize("antwort", [lambda r: [], lambda r: {}, lambda r: None, lambda r: [7], lambda r: r[:2],
+                                     lambda r: [*r, {"bridge": "kaputt"}]])
+def test_ohne_die_anderen_netze_in_der_liste_gilt_das_trennen_nicht_als_bewiesen(li, antwort):
+    li.nachbau.nach_trennen, li.log_linkedin = antwort, (1, 0)
+    li.waechter()
+    assert len(getrennt(li)) == 1 and HALT in li.befehle
+    assert li.protokoll()[-1]["grund"] == "linkedin:protokoll:warnung:nicht-getrennt"
+
+
+def test_eine_warnung_ueberlebt_einen_lauf_ohne_linkedin_in_der_liste(li):
+    eintrag = li.nachbau.konten.pop()
+    li.log_linkedin = (1, 0)
+    li.waechter()
+    li.nachbau.konten.append(eintrag)
+    li.log_linkedin = (0, 0)
+    li.waechter()
+    assert len(getrennt(li)) == 1 and HALT not in li.befehle
+
+
+def test_eine_wartende_warnung_ueberlebt_auch_die_luecke_nach_dem_ausfall(li):
+    li.nachbau.status, li.log_linkedin = 500, (1, 0)
+    li.waechter()
+    eintrag = li.nachbau.konten.pop()
+    li.nachbau.status, li.log_linkedin = 200, (0, 0)
+    li.waechter()
+    li.nachbau.konten.append(eintrag)
+    li.waechter()
+    assert len(getrennt(li)) == 1 and HALT not in li.befehle
+
+
+def test_warnung_vor_dem_ersten_blick_in_die_liste_geht_nicht_verloren(lauf, tmp_path):
+    with open(tmp_path / "waechter.conf", "a") as f:
+        f.write("LINKEDIN=an\n")
+    lauf.nachbau.status, lauf.log_linkedin = 500, (1, 0)
+    lauf.waechter(); lauf.waechter()
+    assert HALT in lauf.befehle
+
+
+def test_verschwindet_linkedin_nach_einer_warnung_nennt_die_meldung_sie(li):
+    li.nachbau.konten.pop()
+    li.log_linkedin = (1, 0)
+    li.waechter()
+    li.log_linkedin = (0, 0)
+    li.waechter(); li.waechter()
+    assert len(li.meldungen) == 1 and "protokoll:warnung" in li.meldungen[0][2] and HALT not in li.befehle
+
+
+def test_statustext_in_anderer_form_wird_trotzdem_gelesen(li):
+    li.nachbau.konten[-1]["statusText"] = {"message": "account restricted"}
+    li.waechter()
+    assert len(getrennt(li)) == 1 and HALT not in li.befehle
+
+
+@pytest.mark.parametrize("bruecke", ["kaputt", 5, ["x"]])
+def test_ein_kaputter_linkedin_eintrag_stoert_ohne_einstellung_keine_warnung(lauf, bruecke):
+    lauf.nachbau.konten.append({"bridge": bruecke})
+    lauf.log_treffer = (1, 0)
+    lauf.waechter()
+    assert HALT in lauf.befehle and lauf.protokoll()[-1]["grund"] == "protokoll:warnung"
+
+
+def test_leere_antwort_gilt_ohne_einstellung_wie_bisher_als_verschwundenes_netz(lauf):
+    lauf.nachbau.konten = {}
+    lauf.waechter(); lauf.waechter()
+    assert lauf.protokoll()[-1]["grund"] == "whatsapp:verschwunden"
+
+
+def test_wird_die_zeit_knapp_wird_gleich_angehalten_statt_getrennt(li):
+    li.TRENNFRIST, li.log_linkedin = -1, (1, 0)
+    li.waechter()
+    assert getrennt(li) == [] and HALT in li.befehle
+
+
+def test_kennung_bleibt_nach_dem_trennen_gemerkt_aber_nur_als_abdruck(li):
+    gesehen = []
+    li.protokoll_treffer = lambda z, linkedin=None: gesehen.append(linkedin) or (0, 0, 1, 0)
+    li.waechter(); li.waechter()
+    assert gesehen == [[li.abdruck("erfunden:1")]] * 2 and HALT not in li.befehle
+    assert "erfunden:1" not in (li.ordner / "zustand.json").read_text()
+
+
+@pytest.mark.parametrize("anmeldung, anderes", [("kurz", None), ("doppelt-1", "doppelt-1")])
+def test_kurze_oder_doppelte_kennungen_zaehlen_nicht(li, anmeldung, anderes):
+    gesehen = []
+    li.protokoll_treffer = lambda z, linkedin=None: gesehen.append(linkedin) or (0, 0, 0, 0)
+    li.nachbau.konten[-1]["loginID"], li.nachbau.konten[0]["loginID"] = anmeldung, anderes
+    li.waechter()
+    assert gesehen == [[]]
+
+
+def test_die_eigene_abmeldung_trennt_eine_frische_neuanmeldung_nicht(li):
+    li.log_linkedin = (1, 0)
+    li.waechter()
+    li.nachbau.konten.append(dict(LINKEDIN))
+    li.log_linkedin = (0, 1)
+    li.waechter()
+    assert len(getrennt(li)) == 1 and li.protokoll()[-1]["linkedin"]["verbunden"] is True
+    li.waechter()  # danach zählt eine Abmeldung wieder
+    assert len(getrennt(li)) == 2
+
+
+def test_ausschalten_vergisst_den_linkedin_stand(li, tmp_path):
+    li.nachbau.status, li.log_linkedin = 500, (1, 0)
+    li.waechter()
+    (tmp_path / "waechter.conf").write_text("")
+    li.nachbau.status, li.log_linkedin = 200, (0, 0)
+    li.waechter()
+    assert "linkedin" not in json.loads((li.ordner / "zustand.json").read_text())
+
+
+def test_trennung_steht_im_protokoll_und_eine_gescheiterte_meldung_wird_nachgeholt(li):
+    li.zustellbar, li.log_linkedin = False, (1, 0)
+    li.waechter()
+    assert li.protokoll()[-1]["linkedin"]["getrennt"] == "protokoll:warnung"
+    li.zustellbar, li.log_linkedin = True, (0, 0)
+    li.waechter(); li.waechter()
+    assert [m[1] for m in li.meldungen] == ["LinkedIn getrennt"] * 2 and "getrennt" not in li.protokoll()[-1]["linkedin"]
+
+
+def test_scheitert_der_linkedin_teil_bei_einem_warnzeichen_wird_angehalten(li):
+    li.linkedin_pruefen = lambda *a: 1 / 0
+    li.waechter()
+    assert HALT not in li.befehle and li.protokoll()[-1]["fehler"] == "linkedin:ZeroDivisionError"
+    li.log_linkedin = (1, 0)
+    li.waechter()
+    assert HALT in li.befehle
+
+
+def test_eine_kennung_mit_kaputten_zeichen_verdeckt_keine_warnung(li):
+    li.nachbau.konten[-1]["loginID"] = "\ud800abcdef"
+    li.log_treffer = (1, 0)
+    li.waechter()
+    assert HALT in li.befehle and li.protokoll()[-1]["grund"] == "protokoll:warnung"

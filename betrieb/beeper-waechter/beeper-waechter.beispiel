@@ -14,5 +14,9 @@ MELDE_EMPFAENGER=
 #SCHWELLE_WHATSAPP_STUNDEN=36
 #SCHWELLE_SIGNAL_STUNDEN=168
 
+# LinkedIn mitbeobachten (#8): mindestens zehn Minuten vor der Anmeldung bei Beeper auf „an“ stellen (docs/betrieb.md). Bei einem Warnzeichen trennt der
+# Wächter dann nur LinkedIn. Ohne diese Zeile sieht er LinkedIn nicht an, und Warnungen im Protokoll gelten für alle Netze.
+#LINKEDIN=an
+
 # BetterStack-Heartbeat (Adresse nur in der Kopie auf dem Server). Gepingt wird nur nach einem Lauf ohne Fehler.
 #HEARTBEAT_URL=
