@@ -1191,10 +1191,12 @@ SCHEMA = (
             UNION ALL SELECT max(json_extract(e.value, '$[0]'), json_extract(e.value, '$[1]')) FROM person_hinweise h, json_each(h.uebernommen, '$.paare') e)
         UNION ALL SELECT 'zusammenfuehrungen', coalesce(max(n), 0) FROM (
             SELECT json_extract(angaben, '$.zusammenfuehrung') AS n FROM verlauf WHERE gegenstand = 'person'
+            UNION ALL SELECT json_extract(uebernommen, '$.seit_namen[1]') FROM person_hinweise
             UNION ALL SELECT e.value FROM person_hinweise h, json_each(h.uebernommen, '$.zusammenfuehrungen') e)
         UNION ALL SELECT 'vorschlaege', coalesce(max(n), 0) FROM (
             SELECT json_extract(e.value, '$[0]') AS n FROM zusammenfuehrungen z, json_each(z.abbild, '$.vorschlaege') e
             UNION ALL SELECT json_extract(e.value, '$.id') FROM verlauf v, json_each(v.angaben, '$.zeilen.vorschlaege') e WHERE v.gegenstand = 'kennung'
+            UNION ALL SELECT json_extract(uebernommen, '$.seit_namen[0]') FROM person_hinweise
             UNION ALL SELECT json_extract(f.value, '$.id') FROM person_hinweise h, json_each(h.uebernommen, '$.paare') e, json_each(e.value, '$[2]') f)
         UNION ALL SELECT 'einordnungen', coalesce(max(n), 0) FROM (
             SELECT gegenstand_id AS n FROM verlauf WHERE gegenstand = 'einordnung'
@@ -1204,7 +1206,9 @@ SCHEMA = (
             SELECT gegenstand_id AS n FROM verlauf WHERE gegenstand = 'akte'
             UNION ALL SELECT CAST(e.key AS INTEGER) FROM person_hinweise h, json_each(h.uebernommen, '$.akten') e)
         UNION ALL SELECT 'person_hinweise', coalesce(max(e.value), 0) FROM zusammenfuehrungen z, json_each(z.abbild, '$.hinweise') e
-        UNION ALL SELECT 'firma_aenderungen', coalesce(max(e.value), 0) FROM person_hinweise h, json_each(h.uebernommen, '$.firma') e;
+        UNION ALL SELECT 'firma_aenderungen', coalesce(max(e.value), 0) FROM person_hinweise h, json_each(h.uebernommen, '$.firma') e
+        UNION ALL SELECT 'nachschlagen', 0
+        UNION ALL SELECT 'linkedin_nachschlagen', 0;
     CREATE TRIGGER IF NOT EXISTS personen_nummer AFTER DELETE ON personen BEGIN
         UPDATE nummern SET hoechste = old.id WHERE tabelle = 'personen' AND hoechste < old.id; END;
     CREATE TRIGGER IF NOT EXISTS zusammenfuehrungen_nummer AFTER DELETE ON zusammenfuehrungen BEGIN
@@ -1219,11 +1223,16 @@ SCHEMA = (
         UPDATE nummern SET hoechste = old.id WHERE tabelle = 'person_hinweise' AND hoechste < old.id; END;
     CREATE TRIGGER IF NOT EXISTS firma_aenderungen_nummer AFTER DELETE ON firma_aenderungen BEGIN
         UPDATE nummern SET hoechste = old.id WHERE tabelle = 'firma_aenderungen' AND hoechste < old.id; END;
+    CREATE TRIGGER IF NOT EXISTS nachschlagen_nummer AFTER DELETE ON nachschlagen BEGIN
+        UPDATE nummern SET hoechste = old.id WHERE tabelle = 'nachschlagen' AND hoechste < old.id; END;
+    CREATE TRIGGER IF NOT EXISTS linkedin_nachschlagen_nummer AFTER DELETE ON linkedin_nachschlagen BEGIN
+        UPDATE nummern SET hoechste = old.id WHERE tabelle = 'linkedin_nachschlagen' AND hoechste < old.id; END;
     """,
 )
 # Tabellen, deren Nummern sich Merkbücher (Verlauf, Protokoll der Firmen, Abbilder, Hinweise) ohne Fremdschlüssel merken und deren Zeilen mit
 # einer Person gehen können (#784). Jedes Einfügen nennt die Nummer aus `Speicher._nummer_neu`, sonst vergäbe SQLite eine gelöschte neu.
-NUMMERN_EINMALIG = ("personen", "zusammenfuehrungen", "vorschlaege", "einordnungen", "akten", "person_hinweise", "firma_aenderungen")
+NUMMERN_EINMALIG = ("personen", "zusammenfuehrungen", "vorschlaege", "einordnungen", "akten", "person_hinweise", "firma_aenderungen",
+                    "nachschlagen", "linkedin_nachschlagen")  # die letzten beiden merkt sich die laufende Suche
 # Arten eines Vorschlags zu einem Hinweis, die jemand anderen nennen als die Person des Hinweises, und wo dessen Nummer steht (#777).
 _HINWEIS_PERSON = {"person": "person", "rolle": "person", "loesen": "person", "person_name": "person", "zusammenfuehren": "andere"}
 VERANSTALTUNG_TAGE = 3  # so viele Tage nach einer Veranstaltung zählen neue LinkedIn-Verbindungen zu ihr (#700)
@@ -2647,7 +2656,7 @@ class Speicher:
     def _person_spurlos(self, nummer: int) -> None:
         """Löscht eine eben entstandene Person (nach `_UNBERUEHRT`) samt Verlauf und dem, was im Verlauf anderer und im Protokoll der
         Firmen einzeln auf sie verweist (nicht in der Liste beim Zusammenlegen, die nur mit Zeilen der Firma zusammen wirkt), denn ihre
-        Nummer wird neu vergeben; Vorschläge hängen an ihr."""
+        Nummer gibt es nicht mehr; Vorschläge hängen an ihr."""
         self.db.execute("DELETE FROM firma_aenderungen WHERE am >= (SELECT erstellt FROM personen WHERE id = :p)"
                         " AND :p IN (json_extract(vorher, '$.person'), json_extract(nachher, '$.person'))", {"p": nummer})
         self._hinweise_ohne({nummer})
@@ -2723,8 +2732,8 @@ class Speicher:
         if self.db.execute(f"SELECT 1 FROM {tabelle} WHERE {spalte} = ? AND stand = 'laeuft'", (wert,)).fetchone():
             raise Fehler("laeuft")
         name, firma = regeln.suchwoerter_lesen(name, firma)
-        zeile = self.db.execute(f"INSERT INTO {tabelle} ({spalte}, am, name, firma, stand, wer) VALUES (?, ?, ?, ?, 'laeuft', ?)",
-                                (wert, _jetzt(), name, firma, wer)).lastrowid
+        zeile = self.db.execute(f"INSERT INTO {tabelle} (id, {spalte}, am, name, firma, stand, wer) VALUES (?, ?, ?, ?, ?, 'laeuft', ?)",
+                                (self._nummer_neu(tabelle), wert, _jetzt(), name, firma, wer)).lastrowid
         return zeile, name, firma
 
     def _nachschlag_ablegen(self, tabelle: str, zeile: int, name: str, firma: str, suche) -> None:
@@ -3736,8 +3745,8 @@ class Speicher:
             self._vorschlaege_suchen(person)
 
     def _hinweise_ohne(self, personen: set[int]) -> None:
-        """Nimmt Nummern, Namen und Rollen gleich gelöschter Personen aus Vorschlag und Merkbuch der Hinweise (#777), denn die Nummern werden
-        neu vergeben. Die Stelle bleibt leer stehen: Was sie betraf, lässt sich nicht mehr übernehmen oder zurücknehmen."""
+        """Nimmt Nummern, Namen und Rollen gleich gelöschter Personen aus Vorschlag und Merkbuch der Hinweise (#777), denn die gibt es
+        nicht mehr. Die Stelle bleibt leer stehen: Was sie betraf, lässt sich nicht mehr übernehmen oder zurücknehmen."""
         if not self._hinweis_antwort:
             return
 
@@ -6862,7 +6871,7 @@ class Speicher:
                                (self._nummer_neu("firma_aenderungen"), firma_id, art, json.dumps(vorher, ensure_ascii=False), json.dumps(nachher, ensure_ascii=False), wer, _jetzt())).lastrowid
 
     def _firma_protokoll_ohne(self, personen: set[int]) -> None:
-        """Nimmt die Nummern gleich gelöschter Personen aus dem Protokoll (#773), denn sie werden neu vergeben: einzeln steht dann nichts
+        """Nimmt die Nummern gleich gelöschter Personen aus dem Protokoll (#773), denn es gibt sie nicht mehr: einzeln steht dann nichts
         (null) und keine Rolle (freier Text über sie), aus den Listen [Person, Rolle] fällt die Zeile weg."""
         def ohne(stand: dict | None) -> dict | None:
             if not stand:
@@ -7039,7 +7048,7 @@ class Speicher:
 
     def _firma_lauf_zusammenlegen(self, ziel: int, quelle: int) -> dict:
         """„Was gerade läuft“: Hat nur die Quelle einen Stand, gilt er am Ziel weiter, bis Claude ihn für beide neu schreibt. Antwort für
-        „Rückgängig“: der Stand des Ziels und der gewanderte der Quelle, je [Nummer, Zeitpunkt] (Nummern gelöschter Zeilen vergibt SQLite neu)."""
+        „Rückgängig“: der Stand des Ziels und der gewanderte der Quelle, je [Nummer, Zeitpunkt] (vor Stufe 77 wurden Nummern gelöschter Zeilen neu vergeben)."""
         gilt = {f: [list(z) for z in self.db.execute("SELECT id, am FROM einordnungen WHERE art = 'firma_lauf' AND wert = ? AND stand = 'gilt'", (str(f),))]
                 for f in (ziel, quelle)}
         gewandert = [] if gilt[ziel] else gilt[quelle]
@@ -7049,7 +7058,7 @@ class Speicher:
     def _firma_zusammenlegen_zurueck(self, ziel: int, aenderung: int, vorher: dict, nachher: dict) -> None:
         """Beide Firmen stehen wieder da wie vorher; nur innerhalb von `firma_zuruecknehmen`. Wen der Dienst seither über eine Firmenadresse
         zugeordnet hat, ordnet er im nächsten Durchgang der richtigen von beiden neu zu, außer der Betreiber hat das schon zurückgenommen;
-        wer inzwischen vergessen ist, bleibt es, auch wenn seine Nummer neu vergeben ist."""
+        wer inzwischen vergessen ist, bleibt es, auch wenn seine Nummer vor Stufe 77 neu vergeben wurde."""
         db, quelle, lauf = self.db, nachher["quelle"], nachher["lauf"]
         seither = "FROM firma_aenderungen WHERE firma_id = ? AND id > ? AND wer = 'dienst' AND art = 'zugeordnet' AND zurueck_am"
         db.execute("DELETE FROM firma_personen WHERE firma_id = ? AND person_id IN (SELECT json_extract(nachher, '$.person') " + seither + " = '')",

@@ -106,7 +106,7 @@ def uebernehmen(speicher: Speicher) -> dict:
             zeilen = _abbild(db, person) if person is not None else {}
             staende = [dict(db.execute("SELECT id, person_id, stand FROM kennungen WHERE id = ?", (k,)).fetchone()) for k in kennungen]
             db.executemany("UPDATE kennungen SET eigen = 1, person_id = NULL, stand = '' WHERE id = ?", [(k,) for k in kennungen])
-            if person is not None:  # wie bei `eigene_kennung_anlegen`: Der Verlauf geht mit, die Nummer kann neu vergeben werden
+            if person is not None:  # wie bei `eigene_kennung_anlegen`: Der Verlauf geht mit
                 db.execute("DELETE FROM verlauf WHERE gegenstand = 'person' AND gegenstand_id = ?", (person,))
                 db.execute("DELETE FROM personen WHERE id = ?", (person,))
             speicher._vermerken("dienst", "kennung", kennungen[0], UEBERNOMMEN, kennungen=kennungen, staende=staende, zeilen=zeilen)
