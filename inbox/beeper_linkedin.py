@@ -1,10 +1,11 @@
 """LinkedIn über Beeper: bringt neue Nachrichten früher in das vorhandene LinkedIn-Konto (#8). Er liest nur.
 
 Führend bleibt die amtliche Schnittstelle (`abruf_linkedin`). Beeper ist kein zweites Konto und legt nie eine Unterhaltung,
-Gruppe oder Person an. Ein Beeper-Chat gehört zu einer gespeicherten direkten Unterhaltung nur, wenn gemeinsame Nachrichten
-(gleiche Sekunde, Richtung und Text) genau eine belegen. Neues bekommt dann die Kennung, die es auch im amtlichen Bestand
-trägt; kommt es dort später an, gilt es als schon da. Liefern beide Wege etwas verschieden, wartet die Unterhaltung auf den
-amtlichen Weg: lieber später als doppelt. Der Zustand des Kontos bleibt Sache des amtlichen Abrufs.
+Gruppe oder Person an. Ein Beeper-Chat gehört zu einer gespeicherten direkten Unterhaltung nur, wenn gemeinsame, amtlich
+bestätigte Nachrichten (gleiche Sekunde, Richtung und Text) genau eine belegen und das Gegenüber gleich heißt. Neues bekommt
+dann die Kennung, die es auch im amtlichen Bestand trägt, und gilt als vorläufig; kommt es dort später an, auch leicht anders,
+wird es zur amtlichen Nachricht (`Speicher.vorlaeufige_uebernehmen`). Liefern beide Wege etwas verschieden, wartet die
+Unterhaltung auf den amtlichen Weg: lieber später als doppelt. Der Zustand des Kontos bleibt Sache des amtlichen Abrufs.
 """
 from __future__ import annotations
 
@@ -13,10 +14,10 @@ import logging
 from datetime import datetime, timedelta, timezone
 
 from . import abruf_beeper, abruf_linkedin, abruf_mail, regeln
-from .speicher import Speicher
+from .speicher import VORLAEUFIG, Speicher
 
 NETZ = abruf_linkedin.KANAL
-NAEHE = timedelta(seconds=5)  # so nah beieinander und gleiche Richtung: wohl dieselbe Nachricht, nur anders geliefert
+NAEHE = abruf_linkedin.NAEHE
 _LOG = logging.getLogger(__name__)
 
 
@@ -35,20 +36,29 @@ def _kennung(faden: str, n: dict) -> str:
     return abruf_linkedin._kennung(faden, "ich" if n["richtung"] == "ausgehend" else "gegenueber", n["zeit"], n["text"])
 
 
+def _selbe_person(chat: dict, gegenueber: list[dict]) -> bool:
+    """Ob beide Wege genau ein Gegenüber mit demselben vollen Namen nennen: Derselbe Gruß kann in einer Sekunde an mehrere gehen."""
+    namen = [[regeln.namensschluessel(p["name"]) for p in leute] for leute in (abruf_beeper._gegenueber(chat, NETZ), gegenueber)]
+    return len(namen[0]) == 1 and namen[0] == namen[1] and namen[0] != [""]
+
+
 def _neue(nachrichten: list[dict], gespeichert: list[dict]) -> tuple[dict, list[dict]] | None:
     """(Unterhaltung, neue Nachrichten) oder None, wenn die Zuordnung nicht eindeutig ist oder beide Wege sich widersprechen."""
     faeden = {g["faden"]: g for g in gespeichert}
-    kennungen = {(g["faden"], g["kennung"]) for g in gespeichert}
+    kennungen = {(g["faden"], g["kennung"]): g for g in gespeichert}
     treffer = {faden: [i for i, n in enumerate(nachrichten) if (faden, _kennung(faden, n)) in kennungen] for faden in faeden}
     belegt = [faden for faden, stellen in treffer.items() if stellen]
     if len(belegt) != 1:
         return None
     faden, stellen = belegt[0], treffer[belegt[0]]
+    getroffen = {_kennung(faden, nachrichten[i]) for i in stellen}
+    if all(kennungen[faden, k]["original"].startswith(VORLAEUFIG) for k in getroffen):  # was nur Beeper lieferte, belegt nichts
+        return None
     if len(stellen) != stellen[-1] - stellen[0] + 1:  # dazwischen fehlt eine: Die Texte oder Zeiten stimmen nicht verlässlich überein
         return None
     neue = nachrichten[stellen[-1] + 1:]
     zeiten = [(datetime.fromisoformat(g["zeit"]), g["richtung"]) for g in gespeichert
-              if g["faden"] == faden and g["zeit"] > regeln.zeitpunkt_lesen(nachrichten[stellen[-1]]["zeit"])]
+              if g["faden"] == faden and g["kennung"] not in getroffen]
     if any(richtung == n["richtung"] and abs(zeit - n["zeit"]) <= NAEHE for n in neue for zeit, richtung in zeiten):
         return None
     return faeden[faden], neue
@@ -69,13 +79,13 @@ async def abrufen(speicher: Speicher, konto_id: int, token: str, jetzt: datetime
             continue
         nachrichten = _lesbare(await asyncio.to_thread(abruf_beeper.nachrichten, token, chat["id"], seit), chat)
         ergebnis = _neue(nachrichten, speicher.direkte_nachrichten_um(konto_id, _umgebung(nachrichten)))
-        if ergebnis is None or len(ergebnis[0]["gegenueber"]) != 1:
+        if ergebnis is None or not _selbe_person(chat, ergebnis[0]["gegenueber"]):
             zahlen["offen"] += 1
             continue
         faden, neue = ergebnis
         zahlen["zugeordnet"] += 1
         unterhaltung = {"kennung": faden["faden"], "titel": "", "art": "direkt", "beteiligte": []}
-        roh = [{**n, "kennung": _kennung(faden["faden"], n), "original": _kennung(faden["faden"], n), "unterhaltung": unterhaltung,
+        roh = [{**n, "kennung": _kennung(faden["faden"], n), "original": VORLAEUFIG + _kennung(faden["faden"], n), "unterhaltung": unterhaltung,
                 "von": faden["gegenueber"][0] if n["richtung"] == "eingehend" else None} for n in neue]
         try:
             zahlen["neu"] += speicher.abschnitt_aufnehmen(konto_id, roh)["aufgenommen"]

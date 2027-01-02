@@ -1251,6 +1251,7 @@ AUSGANG_ERGEBNISSE = ("gesendet", "abgelehnt", "teilweise", "fehler")  # Endwert
 AUSGANG_ABLAGEN = ("abgelegt", "fehler", "keine")  # Endwerte der Ablage in „Gesendet“; davor „offen“
 
 _MARKE = re.compile(r"^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z)~(\d{1,18})$")
+VORLAEUFIG = "beeper:"  # so beginnt `original`, solange eine LinkedIn-Nachricht nur von Beeper stammt (#8)
 _ROH_FELDER = {"kennung", "unterhaltung", "zeit", "von", "an", "richtung", "betreff", "text", "original", "adresse",
                "anhaenge", "termin_kennung", "verweise", "automatisch", "liste", "gesendet_fehlt",
                "antwort_an"}
@@ -8143,15 +8144,47 @@ class Speicher:
 
     def direkte_nachrichten_um(self, konto_id: int, zeiten: list[datetime]) -> list[dict]:
         """Die gespeicherten Nachrichten direkter Unterhaltungen eines Kontos zu genau diesen Zeitpunkten, je mit Kennung der
-        Unterhaltung (`faden`), eigener Kennung, Richtung und Gegenüber (#8). Damit erkennt ein zweiter Weg, was schon da ist."""
+        Unterhaltung (`faden`), eigener Kennung, Richtung, `original` und Gegenüber (#8). Damit erkennt ein zweiter Weg, was schon da ist."""
         zeilen = self.db.execute(
-            "SELECT u.quelle_kennung AS faden, n.quelle_kennung AS kennung, n.zeit, n.richtung,"
+            "SELECT u.quelle_kennung AS faden, n.quelle_kennung AS kennung, n.zeit, n.richtung, n.original,"
             " (SELECT json_group_array(json_object('art', k.art, 'wert', k.wert, 'name', k.name)) FROM beteiligte b"
             "  JOIN kennungen k ON k.id = b.kennung_id WHERE b.unterhaltung_id = u.id AND k.eigen = 0) AS gegenueber"
             " FROM nachrichten n JOIN unterhaltungen u ON u.id = n.unterhaltung_id WHERE n.konto_id = ? AND u.art = 'direkt'"
             " AND n.zeit IN (SELECT value FROM json_each(?))",
             (self._nummer(konto_id), json.dumps(sorted({regeln.zeitpunkt_lesen(z) for z in zeiten}))))
         return [{**dict(z), "gegenueber": json.loads(z["gegenueber"])} for z in zeilen]
+
+    def vorlaeufige_uebernehmen(self, konto_id: int, amtliche: list[dict], alle: set[str], naehe: timedelta) -> None:
+        """Vor dem Aufnehmen: Liegt eine dieser amtlichen Nachrichten schon vorläufig vor (`VORLAEUFIG`, #8), wird die vorhandene
+        zur amtlichen, statt dass eine zweite entsteht. Gleiche Kennung bestätigt sie; sonst zählen dieselbe direkte Unterhaltung
+        und Richtung und höchstens `naehe` Abstand. `alle` sind die Kennungen des ganzen Durchgangs: Wer dort selbst vorkommt,
+        wird nie zu einer anderen. Der amtliche Text gilt; die Zeit bleibt, damit Erledigtes nicht wieder auftaucht."""
+        konto_id, je_faden = self._nummer(konto_id), {}
+        for roh in amtliche:
+            if roh["unterhaltung"]["art"] == "direkt":
+                je_faden.setdefault((roh["unterhaltung"]["kennung"], roh["richtung"]), []).append(roh)
+        sekunden = range(-int(naehe.total_seconds()), int(naehe.total_seconds()) + 1)
+        zeiten = {regeln.zeitpunkt_lesen(roh["zeit"] + timedelta(seconds=s)) for teil in je_faden.values() for roh in teil for s in sekunden}
+        vorlaeufige = self.db.execute(
+            "SELECT n.id, n.quelle_kennung AS kennung, n.zeit, n.richtung, u.quelle_kennung AS faden FROM nachrichten n"
+            " JOIN unterhaltungen u ON u.id = n.unterhaltung_id WHERE +n.konto_id = ? AND u.art = 'direkt' AND n.original LIKE ?"
+            " AND n.zeit IN (SELECT value FROM json_each(?)) ORDER BY n.zeit, n.id",
+            (konto_id, VORLAEUFIG + "%", json.dumps(sorted(zeiten)))).fetchall()
+        if not vorlaeufige:
+            return
+        with self._schreiben() as db:
+            for z in vorlaeufige:
+                if z["kennung"] in alle:
+                    db.execute("UPDATE nachrichten SET original = quelle_kennung WHERE id = ?", (z["id"],))
+                    continue
+                zeit = datetime.fromisoformat(z["zeit"])
+                nahe = [roh for roh in je_faden.get((z["faden"], z["richtung"]), []) if abs(roh["zeit"] - zeit) <= naehe and not db.execute(
+                    "SELECT 1 FROM nachrichten WHERE konto_id = ? AND quelle_kennung = ?", (konto_id, roh["kennung"])).fetchone()]
+                if nahe:
+                    roh = min(nahe, key=lambda roh: abs(roh["zeit"] - zeit))
+                    text, von = regeln.lesbar(roh["text"]), roh["von"] and self._kennung(roh["von"])
+                    db.execute("UPDATE nachrichten SET quelle_kennung = ?, original = ?, text = ?, gekuerzt = ?, absender_id = ? WHERE id = ?",
+                               (roh["kennung"], roh["original"], text[:TEXT_HOECHSTENS], int(len(text) > TEXT_HOECHSTENS), von and von["id"], z["id"]))
 
     def gruppe_waehlen(self, unterhaltung_id: int, ausgewaehlt: bool, wer: str = "ich") -> dict:
         """Entscheidet, ob eine Gruppe eingelesen wird. Nach einem Nein kommt nichts Neues hinzu, und Claude bekommt aus

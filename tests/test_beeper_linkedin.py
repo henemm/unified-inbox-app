@@ -10,7 +10,7 @@ import pytest
 
 import test_abruf_beeper as tb
 import test_abruf_linkedin as tl
-from inbox import abruf_beeper, abruf_linkedin, beeper_linkedin, einstellungen as einstellungen_modul
+from inbox import abruf_beeper, abruf_linkedin, abruf_mail, beeper_linkedin, einstellungen as einstellungen_modul
 from inbox.regeln import Fehler
 
 JETZT = tl.JETZT
@@ -202,3 +202,148 @@ async def test_der_dienst_startet_ihn_nur_mit_einstellung_und_ohne_zweites_konto
     await aiohttp_client(app)
     await tl.warten_bis(lambda: len(gestartet) == erwartet)
     assert [k["kanal"] for k in app[tl.SPEICHER].konten()].count("linkedin") == 1
+
+
+# ---- Befunde der Gegenprüfung: gleicher Gruß, leicht andere Lieferung, Filter ------------------------------------------
+
+async def amtlich(server, speicher, konto, *zeilen):
+    server.bestand["INBOX"].append([tl.nachricht("f-ida", *z) for z in zeilen])
+    assert await tl.lauf(abruf_linkedin, speicher, konto) == ""
+
+
+def texte_ida(speicher):
+    return [n["text"] for n in tl.faeden(speicher)[tl.IDA_1["CONTENT"]][1]]
+
+
+async def test_gleicher_gruss_an_jemand_noch_unbekannten_landet_nicht_bei_ida(beeper, speicher, konto):
+    """Derselbe Text in derselben Sekunde an zwei Leute; nur Idas Unterhaltung ist schon gespeichert."""
+    beeper.chats = [chat("!b-jonas:x", [JONAS])]
+    beeper.nachrichten = {"!b-jonas:x": [ALT[1], nachricht("j1", JONAS, NEU, "Nur für dich")]}
+    vorher = bild(speicher)
+    assert await schnell(speicher, konto) == {"neu": 0, "zugeordnet": 0, "offen": 1} and bild(speicher) == vorher
+
+
+async def test_ohne_vergleichbaren_namen_wird_nichts_zugeordnet(beeper, speicher, konto):
+    beeper.chats = [chat("!b-ida:x", [tb.person("@li_ida:x", "")])]
+    assert (await schnell(speicher, konto))["neu"] == 0
+
+
+@pytest.mark.parametrize("sekunden, text", [(1, "Neu über Beeper"), (-4, "Neu über Beeper"), (0, "Neu über Beeper \n"), (0, "Neu, inzwischen bearbeitet")])
+async def test_liefert_der_amtliche_weg_sie_leicht_anders_bleibt_es_eine(server, beeper, speicher, konto, sekunden, text):
+    await schnell(speicher, konto)
+    vorher = bild(speicher)
+    for _ in range(2):  # auch ein weiterer Durchgang beider Wege legt nichts an
+        await amtlich(server, speicher, konto, (tl.IDA, [tl.ROBIN], NEU + timedelta(seconds=sekunden), text))
+        assert (await schnell(speicher, konto))["neu"] == 0
+        assert bild(speicher) == vorher and texte_ida(speicher)[-1] == text
+
+
+async def test_uebernommene_eigene_nachricht_traegt_danach_mein_profil(server, beeper, speicher, konto):
+    beeper.nachrichten["!b-ida:x"][2] = nachricht("b3", ICH, NEU, "Meine Antwort")
+    await schnell(speicher, konto)
+    vorher = bild(speicher)
+    await amtlich(server, speicher, konto, (tl.ROBIN, [tl.IDA], NEU + timedelta(seconds=1), "Meine Antwort"))
+    assert bild(speicher) == vorher
+    z = speicher.db.execute("SELECT n.original, n.quelle_kennung, k.wert FROM nachrichten n LEFT JOIN kennungen k ON k.id = n.absender_id WHERE n.text = 'Meine Antwort'").fetchall()
+    assert [(r["wert"], r["original"] == r["quelle_kennung"]) for r in z] == [("robin-beispiel", True)]
+
+
+async def test_zwei_kurz_hintereinander_bleiben_zwei(server, beeper, speicher, konto):
+    beeper.nachrichten["!b-ida:x"].append(nachricht("b4", IDA, NEU + timedelta(seconds=2), "Und noch etwas"))
+    assert (await schnell(speicher, konto))["neu"] == 2
+    vorher = bild(speicher)
+    await amtlich(server, speicher, konto, (tl.IDA, [tl.ROBIN], NEU + timedelta(seconds=2), "Und noch etwas"))
+    assert bild(speicher) == vorher and texte_ida(speicher)[-2:] == ["Neu über Beeper", "Und noch etwas"]
+    await amtlich(server, speicher, konto, (tl.IDA, [tl.ROBIN], NEU + timedelta(seconds=1), "Neu über Beeper"))
+    assert bild(speicher) == vorher and texte_ida(speicher)[-2:] == ["Neu über Beeper", "Und noch etwas"]
+
+
+@pytest.mark.parametrize("wer, sekunden", [((tl.ROBIN, [tl.IDA]), 1), ((tl.IDA, [tl.ROBIN]), 6)])
+async def test_andere_richtung_oder_spaeter_ist_eine_eigene_nachricht(server, beeper, speicher, konto, wer, sekunden):
+    await schnell(speicher, konto)
+    vorher = bild(speicher)["nachrichten"]
+    await amtlich(server, speicher, konto, (*wer, NEU + timedelta(seconds=sekunden), "Etwas anderes"))
+    assert bild(speicher)["nachrichten"] == vorher + 1 and "Neu über Beeper" in texte_ida(speicher)
+
+
+async def test_nur_amtlich_bestaetigte_nachrichten_belegen_die_zuordnung(server, beeper, speicher, konto):
+    await schnell(speicher, konto)
+    beeper.nachrichten["!b-ida:x"] = [nachricht("b3", IDA, NEU, "Neu über Beeper"), nachricht("b4", IDA, NEU + timedelta(minutes=1), "Folgt")]
+    assert (await schnell(speicher, konto))["neu"] == 0
+    await amtlich(server, speicher, konto, (tl.IDA, [tl.ROBIN], NEU, "Neu über Beeper"))
+    assert (await schnell(speicher, konto))["neu"] == 1
+
+
+async def test_abweichung_in_der_sekunde_des_letzten_treffers_wartet(server, beeper, speicher, konto):
+    """Amtlich liegt neben dem letzten Treffer schon eine zweite aus derselben Sekunde, mit anderem Leerraum."""
+    zeit = datetime(2026, 6, 10, 10, tzinfo=timezone.utc)
+    await amtlich(server, speicher, konto, (tl.ROBIN, [tl.IDA], zeit, "Bis dann! "))
+    beeper.nachrichten["!b-ida:x"] = [*ALT, nachricht("b3", ICH, zeit + timedelta(seconds=1), "Bis dann!")]
+    vorher = bild(speicher)
+    assert (await schnell(speicher, konto))["neu"] == 0 and bild(speicher) == vorher
+
+
+async def test_aelteres_vor_dem_ersten_treffer_bleibt_dem_amtlichen_weg(beeper, speicher, konto):
+    beeper.nachrichten["!b-ida:x"] = [nachricht("b0", IDA, "2026-06-09T08:00:00Z", "Früher"), *ALT]
+    assert await schnell(speicher, konto) == {"neu": 0, "zugeordnet": 1, "offen": 0}
+
+
+async def test_mehrere_gegenueber_gruppe_und_eigene_kennung(beeper, speicher, konto):
+    """Nur eine direkte Unterhaltung mit genau einem fremden Gegenüber zählt; die eigene Kennung ist keines."""
+    db = speicher.db
+    faden = db.execute("SELECT id FROM unterhaltungen WHERE quelle_kennung = 'f-ida'").fetchone()[0]
+    speicher.eigene_kennung_anlegen({"art": "linkedin", "wert": "robin-beispiel"})
+    eigen = db.execute("SELECT id FROM kennungen WHERE wert = 'robin-beispiel'").fetchone()[0]
+    jonas = db.execute("SELECT id FROM kennungen WHERE wert = 'jonas-albrecht'").fetchone()[0]
+    zeiten = [datetime(2026, 6, 10, 10, tzinfo=timezone.utc)]
+    db.execute("INSERT OR IGNORE INTO beteiligte (unterhaltung_id, kennung_id) VALUES (?, ?)", (faden, eigen))
+    assert [g["wert"] for g in speicher.direkte_nachrichten_um(konto, zeiten)[0]["gegenueber"]] == ["ida-sommer"]
+    db.execute("INSERT INTO beteiligte (unterhaltung_id, kennung_id) VALUES (?, ?)", (faden, jonas))
+    assert await schnell(speicher, konto) == {"neu": 0, "zugeordnet": 0, "offen": 1}
+    db.execute("DELETE FROM beteiligte WHERE unterhaltung_id = ? AND kennung_id = ?", (faden, jonas))
+    db.execute("UPDATE unterhaltungen SET art = 'gruppe' WHERE id = ?", (faden,))
+    assert speicher.direkte_nachrichten_um(konto, zeiten) == []
+
+
+async def test_lehnt_der_speicher_ab_laufen_die_anderen_chats_weiter(beeper, speicher, konto, monkeypatch):
+    def nein(*a):
+        raise Fehler("eingabe")
+    monkeypatch.setattr(speicher, "abschnitt_aufnehmen", nein)
+    assert await schnell(speicher, konto) == {"neu": 0, "zugeordnet": 1, "offen": 1}
+
+
+async def test_ein_angehaltenes_konto_wird_nicht_gelesen(beeper, speicher, konto, monkeypatch):
+    async def ende(sekunden):
+        raise asyncio.CancelledError
+    monkeypatch.setattr(beeper_linkedin.asyncio, "sleep", ende)
+    speicher.konto_zustand_setzen(konto, "angehalten")
+    with pytest.raises(asyncio.CancelledError):
+        await beeper_linkedin.schleife(speicher, konto, tb.ZUGANG, takt=300)
+    assert beeper.aufrufe == []
+
+
+async def test_der_allgemeine_beeper_abruf_laeuft_nie_auf_dem_linkedin_konto(server, beeper, aiohttp_client, tmp_path, monkeypatch):
+    gestartet = []
+
+    async def merken(speicher, konto_id, zugang, **mehr):
+        gestartet.append((speicher.konto(konto_id)["kanal"], type(zugang)))
+    monkeypatch.setattr(abruf_mail, "schleife", merken)
+    app = tl.app_bauen(tl.Einstellungen(daten=str(tmp_path / "i.db"), schluessel=tl.SCHLUESSEL, linkedin_token=tl.TOKEN,
+                                        beeper_token=tb.ZUGANG, beeper_netze=("signal", "linkedin")))
+    await aiohttp_client(app)
+    await tl.warten_bis(lambda: len(gestartet) >= 2)
+    await asyncio.sleep(0.1)
+    assert sorted((k, z.__module__) for k, z in gestartet) == [("linkedin", "inbox.abruf_linkedin"), ("signal", "inbox.abruf_beeper")]
+
+
+@pytest.mark.parametrize("chat_namen, gespeichert, gleich", [
+    (["Ida Sommer"], ["Sommer, Ida"], True), (["Ida Sommer"], ["Jonas Albrecht"], False), (["Ida"], ["Ida"], False), ([""], [""], False),
+    ([], [], False), (["Ida Sommer", "Jonas Albrecht"], ["Ida Sommer", "Jonas Albrecht"], False)])
+def test_gleiche_person_heisst_ein_gegenueber_mit_vollem_gleichem_namen(chat_namen, gespeichert, gleich):
+    teilnehmer = [tb.person(f"@li_{i}:x", name) for i, name in enumerate(chat_namen)]
+    assert beeper_linkedin._selbe_person(chat("!b:x", teilnehmer), [{"art": "linkedin", "wert": "x", "name": n} for n in gespeichert]) is gleich
+
+
+async def test_kurz_nach_einer_schon_bekannten_kommt_die_naechste_sofort(beeper, speicher, konto):
+    beeper.nachrichten["!b-ida:x"] = [*ALT, nachricht("b3", ICH, "2026-06-10T10:00:02Z", "Ich bringe Kaffee mit.")]
+    assert (await schnell(speicher, konto))["neu"] == 1
