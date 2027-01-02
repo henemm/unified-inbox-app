@@ -102,3 +102,48 @@ def test_claude_bekommt_den_hinweis_am_termin_nicht(welt):
     eigener = termin(2)
     bewerten(tag(5))
     assert speicher.termin(eigener, fuer_claude=True)["abwesend"] == []
+
+
+# ---- Seiten „Meets“ und „Termin“ im Browser -------------------------------------------------------------------------
+
+from test_oberflaeche import BROWSER, HANDY, RECHNER, axe_modul, dienst, seite, t  # noqa: E402,F401 – dienst ist eine Fixture
+
+
+@pytest.fixture
+def monat(welt):
+    speicher, _, termin, bewerten = welt
+    eigener = termin(2)
+    n = bewerten(tag(5))
+    return speicher, {"termin": eigener, **n}
+
+
+def satz(speicher, termin):
+    [h] = speicher.termin(termin)["abwesend"]
+    return t("web.termin.abwesend").split("{name}")[0], h
+
+
+@pytest.mark.parametrize("browser", BROWSER)
+async def test_hinweis_in_der_liste_und_am_termin_mit_beleg(dienst, monat, browser):
+    speicher, x = monat
+    anfang, _ = satz(speicher, x["termin"])
+    for pfad in ("/#/termine", f"/#/termine/{x['termin']}"):
+        for groesse in (HANDY, RECHNER):
+            async with seite(dienst, browser, angemeldet=True, pfad=pfad, groesse=groesse) as s:
+                feld = s.locator(".abwesend-hinweis")
+                await feld.wait_for()
+                text = await feld.inner_text()
+                assert text.startswith(anfang) and "Herr Brandt" in text and "abwesend, laut automatischer Antwort vom" in text
+                assert await s.locator("a a").count() == 0  # der Beleg steckt nicht in der Karte, die selbst ein Link ist
+                assert await s.evaluate("document.documentElement.scrollWidth <= innerWidth")
+                assert [(v["id"], v["help"]) for v in (await axe_modul.Axe().run(s)).response["violations"]] == []
+                await feld.get_by_role("link", name=t("web.termin.abwesend_beleg")).click()
+                await s.wait_for_url(f"**/#/unterhaltung/{x['unterhaltung']}/nachricht/{x['nachricht']}")
+
+
+@pytest.mark.parametrize("browser", BROWSER)
+async def test_ohne_abwesenheit_kein_feld(dienst, monat, browser):
+    speicher, x = monat  # `dienst` hängt an `monat`: die Bewertung zurücknehmen statt keine anlegen
+    speicher.bewertung_verwerfen(speicher.bewertung(x["unterhaltung"])["id"])
+    async with seite(dienst, browser, angemeldet=True, pfad="/#/termine") as s:
+        await s.wait_for_selector("a.terminkarte")
+        assert await s.locator(".abwesend-hinweis").count() == 0

@@ -936,6 +936,8 @@ TEXTE = {
     "web.beleg.vom": "{art} vom {wann}",
     "web.beleg.dir": "dir",
     "web.termin.unterhaltung": "Unterhaltung öffnen",
+    "web.termin.abwesend": "✦ Hinweis von Claude: {name} ist bis {bis} abwesend, laut automatischer Antwort vom {vom}",
+    "web.termin.abwesend_beleg": "Beleg",
     "web.termin.ja": "Ja, stimmt",
     "web.termin.nein": "Nein, verwerfen",
     "web.termin.nicht_sicher": "Stimmt nicht, verwerfen",

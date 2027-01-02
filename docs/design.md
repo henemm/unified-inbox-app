@@ -217,6 +217,7 @@ Das Bedienkonzept (`docs/pwa-standard.md`) gilt für alles, was dieses Dokument 
 
 | Datum | Ticket | Änderung |
 |---|---|---|
+| 2027-01-02 | #330 | Termine (Meets und Terminseite): Ist ein Teilnehmer laut automatischer Antwort am Tag des Termins abwesend, steht am Termin ein gelbes Feld „✦ Hinweis von Claude: … ist bis … abwesend, laut automatischer Antwort vom …“ mit Link „Beleg“; ohne Datum oder bei unsicherer Person kein Feld. |
 | 2027-01-02 | #783 | Beim Wischen in der Inbox-Liste zeigt die Fläche hinter der Karte die Handlung: rechts Haken und „Erledigt“ auf Grün, links Uhr und „Später“ auf Grau, unter der Schwelle blass, ab der Schwelle kräftig |
 | 2027-01-02 | #782 | Kein grüner Punkt, wenn du in der Unterhaltung zuletzt geschrieben hast (Auftrag des Betreibers für Gruppen; für alle Unterhaltungen nach Entscheidung des Leitstands); die Zahl an „Inbox“ folgt |
 | 2027-01-01 | #770 | „Wer ist das?“ steht auch auf der Seite eines LinkedIn-Kontakts unter den Knöpfen, mit denselben Texten und Knöpfen wie an der Person (Entwurf A) |

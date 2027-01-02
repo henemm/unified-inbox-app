@@ -23,7 +23,7 @@ HUELLE_PFADE = ("inbox/oberflaeche/", "inbox/seiten.py")
 DATEI = "inbox/aenderungen.py"
 
 EINTRAEGE = (
-    {"nr": 80, "datum": "2027-01-02",
+    {"nr": 81, "datum": "2027-01-02",
      "de": {"satz": "Auf „Gelernt“ stehen jetzt Vorschläge für neue Regeln.",
             "punkte": ["Jeder Vorschlag zeigt, woher er kommt, seine Belege und wie viele Unterhaltungen er betrifft.",
                        "Erst dein Tipp auf „Übernehmen“ macht daraus eine Regel; zurücknehmen kannst du sie jederzeit.",
@@ -31,7 +31,14 @@ EINTRAEGE = (
      "en": {"satz": "“Learned” now shows suggestions for new rules.",
             "punkte": ["Each suggestion shows where it comes from, its evidence and how many conversations it affects.",
                        "It only becomes a rule when you tap “Accept”; you can undo it at any time.",
-                       "The three largest come first; you can show more."]}},
+                       "The three largest come first; you can show more."]}},},
+    {"nr": 80, "datum": "2027-01-02",
+     "de": {"satz": "Ist jemand laut automatischer Antwort abwesend, steht das jetzt am Termin.",
+            "punkte": ["Der Hinweis erscheint in Meets und auf der Terminseite, mit der Nachricht als Beleg.",
+                       "Er gilt für Abwesenheitsnotizen, die Claude ab jetzt einordnet."]},
+     "en": {"satz": "If someone is away according to an automatic reply, the meeting now says so.",
+            "punkte": ["The note appears in Meets and on the meeting page, with the message as proof.",
+                       "It applies to out-of-office replies that Claude sorts from now on."]}},
     {"nr": 79, "datum": "2027-01-02",
      "de": {"satz": "Was Claude an einem Vorgang als erledigt erkennt, bleibt jetzt sichtbar.",
             "punkte": ["Unter „Offen“ und „Vereinbart“ steht dann zum Beispiel „1 erledigt“; ein Tipp zeigt die Nachricht dazu.",

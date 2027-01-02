@@ -626,6 +626,11 @@ ul.terminliste { list-style: none; margin: 0; padding: 0; }
 a.terminkarte { display: block; margin-top: 8px; padding: 11px 13px; color: var(--ink); text-decoration: none; background: var(--sf); border: 1px solid var(--li); border-radius: 16px; }
 a.terminkarte .kopf { display: flex; justify-content: space-between; gap: 8px; margin: 0; }
 a.terminkarte time { flex: 0 0 auto; font-size: 13px; color: var(--mu); white-space: nowrap; }
+.mit-abwesend a.terminkarte { border-bottom: 0; border-radius: 16px 16px 0 0; }
+.abwesend-fuss { padding: 0 13px 11px; background: var(--sf); border: 1px solid var(--li); border-top: 0; border-radius: 0 0 16px 16px; }
+.abwesend-hinweis { margin: 8px 0 0; padding: 8px 10px; font-size: 14px; color: var(--warn-ink); background: var(--warn-bg); border: 1px solid var(--warn-rand); border-radius: 12px; overflow-wrap: anywhere; }
+.abwesend-fuss .abwesend-hinweis { margin-top: 0; }
+.abwesend-hinweis a { display: inline-block; padding: 4px 6px; font-weight: 600; color: inherit; }
 
 .stufe { display: inline-block; margin-top: 5px; padding: 1px 9px; font-size: 13px; font-weight: 600; border-radius: 99px; }
 .stufe-sicher { color: var(--ac); background: var(--tint); }

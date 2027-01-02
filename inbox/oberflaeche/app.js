@@ -4230,15 +4230,21 @@ function herkunftZeile(x) {
   return el('span', { class: ['stufe', 'stufe-' + x.herkunft_stufe].join(' '), text });
 }
 
+// Hinweis an Terminen mit Abwesenden (#330): je Person ein Satz mit Beleg; er steht neben der Karte, nie in ihrem Link.
+const abwesendFelder = (x) => (x.abwesend ?? []).map((h) => el('p', { class: 'abwesend-hinweis' },
+  fmt(t('web.termin.abwesend'), { name: nameVon(h.wer), bis: kurzTag(tagVon(h.bis)), vom: kurzTagZahl(tagVon(h.vom)) }) + ' ',
+  el('a', { href: nachrichtAdresse(h.unterhaltung, h.nachricht), text: t('web.termin.abwesend_beleg') })));
+
 function terminKarte(x) {
   const von = terminBeginn(x);
   const andere = namen(x);
   const mit = andere.length > 2 ? fmt(t('web.termine.teilnehmer'), { n: andere.length }) : andere.join(', ');
-  return el('li', {}, el('a', { class: 'terminkarte', href: '#/termine/' + x.id },
+  const felder = abwesendFelder(x);
+  return el('li', { class: felder.length ? 'mit-abwesend' : '' }, el('a', { class: 'terminkarte', href: '#/termine/' + x.id },
     el('p', { class: 'kopf' }, el('b', { text: x.titel }), el('time', { datetime: x.beginn, text: x.ganztags ? t('web.termine.ganztags') : uhr(von) })),
     el('p', { class: 'nebenzeile', text: [mit, x.konto.bezeichnung].filter(Boolean).join(' · ') }),
     ...(x.teilnehmer_unbekannt ? [el('p', { class: 'nebenzeile' }, el('span', { class: 'marke', text: t('web.termine.teilnehmer_unbekannt') }))] : []),
-    herkunftZeile(x)));
+    herkunftZeile(x)), ...(felder.length ? [el('div', { class: 'abwesend-fuss' }, ...felder)] : []));
 }
 
 function seiteTermine() {
@@ -4311,6 +4317,7 @@ function seiteTermin(id) {
   const kopf = el('h1');
   const meta = el('p', { class: 'meta' });
   const woher = el('section', { class: 'woher' });
+  const abwesend = el('div');
   const bisher = el('div', { class: 'bisher' });
   const fehler = ort();
 
@@ -4334,6 +4341,7 @@ function seiteTermin(id) {
       const von = terminBeginn(x);
       const bisEnde = x.ende && !x.ganztags ? ' – ' + uhr(new Date(x.ende)) : '';
       meta.textContent = [kurzTag(von), x.ganztags ? t('web.termine.ganztags') : uhr(von) + bisEnde, x.konto.bezeichnung, x.ort].filter(Boolean).join(' · ');
+      abwesend.replaceChildren(...abwesendFelder(x));
       const stufe = x.herkunft_stufe;
       const beleg = x.herkunft.find((e) => e.stufe === stufe);
       woher.className = ['woher', 'woher-' + stufe].join(' ');
@@ -4355,7 +4363,7 @@ function seiteTermin(id) {
   }
 
   laden();
-  return el('main', { class: 'termine-seite' }, zurueckLink('#/termine'), kopf, meta, fehler, woher, bisher);
+  return el('main', { class: 'termine-seite' }, zurueckLink('#/termine'), kopf, meta, fehler, abwesend, woher, bisher);
 }
 
 // Zeit seit einem Zeitpunkt als Zahl mit Einheit („4 Minuten“), für „vor {dauer}“ und „seit {dauer}“.
