@@ -7,12 +7,14 @@ Punkt am Datum, ✦ grün, ✦ grau und ⚙ statt Worten, Konto und „Stimmt ni
 Filter-Knopf oben rechts. Alle Daten sind erfunden (tests/beispiel.py).
 """
 import json
+from datetime import datetime, timedelta, timezone
 
 import pytest
 from playwright.async_api import Error
 
 from inbox import texte
 from test_bewertung import _antwort_unterhaltung
+from test_lesemarke_unterhaltung import _nachricht
 from test_oberflaeche import BROWSER, HANDY, RECHNER, dienst, seite, t  # noqa: F401 – dienst ist eine Fixture
 from test_oberflaeche_eingang import eingang, monat  # noqa: F401 – monat ist eine Fixture
 from test_oberflaeche_ordnung import ANTWORT, KERN, ZEILEN, bewerten
@@ -319,6 +321,29 @@ async def test_wichtig_nur_als_gruene_kante(dienst, monat, browser, groesse):
     assert c["claude"] and c["kopf"].lstrip().startswith("✦"), c  # von Claude eingeschätzt: ✦ vor dem Namen
     assert n["breite"] < 3 and not n["claude"], n
     assert not any("wichtig" in z.lower() for z in alle), alle
+
+
+@pytest.mark.parametrize("browser", BROWSER)
+async def test_kein_punkt_und_kleinere_zahl_nach_eigener_antwort_am_handy(dienst, monat, browser):  # #782
+    speicher, _ = monat
+    jetzt = datetime.now(timezone.utc).replace(microsecond=0)
+    zeit = lambda minuten: (jetzt - timedelta(minutes=minuten)).strftime("%Y-%m-%dT%H:%M:%SZ")  # noqa: E731
+    u = _nachricht(speicher, zeit(30), "gruppe")
+    zahl = speicher.bereiche(anzahl=1)["ordnung"]["neueste"]["neu_zahl"]
+
+    async def zeigt(punkte, n):
+        async with seite(dienst, browser, HANDY, angemeldet=True, pfad="/#/eingang") as s:
+            await liste(s)
+            zeile = s.locator(f'{ZEILEN}[data-unterhaltung="{u}"]')
+            assert await zeile.count() == 1 and await zeile.locator(".neu-punkt").count() == punkte
+            if n:
+                await s.wait_for_function("(n) => document.querySelector('nav a[href=\"#/eingang\"] b.neu')?.textContent === n", arg=str(n))
+
+    await zeigt(1, zahl)
+    _nachricht(speicher, zeit(20), "gruppe", richtung="ausgehend", text="Ja, mache ich.")
+    await zeigt(0, zahl - 1)
+    _nachricht(speicher, zeit(10), "gruppe", text="Danke dir!")
+    await zeigt(1, zahl)
 
 
 def test_wort_wichtig_ist_aus_dem_textkatalog_entfallen():

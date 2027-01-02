@@ -92,3 +92,67 @@ def test_neu_zahl_zaehlt_alle_unterhaltungen_nicht_nur_die_gezeigten(monat):
 def test_neu_zahl_ist_fuer_claude_null(monat):
     speicher, _ = monat
     assert speicher.bereiche(anzahl=1, fuer_claude=True)["ordnung"]["neueste"]["neu_zahl"] == 0
+
+
+# ---- Wer zuletzt selbst geschrieben hat, hat gelesen (#782) --------------------------------------------------------
+
+JETZT = "2027-01-13T12:00:00Z"
+KIM = {"art": "telefon", "wert": "+4915550001782", "name": "Kim Erfunden"}
+
+
+def _nachricht(speicher, zeit, art="direkt", faden="lm-782", kanal="whatsapp", von=KIM, **mehr) -> int:
+    """Eine erfundene Nachricht; mit `richtung="ausgehend"` eine des Betreibers, auch am Handy geschrieben. Antwort: die Unterhaltung."""
+    konto = next(k["id"] for k in speicher.konten() if k["kanal"] == kanal)
+    roh = {"kennung": f"{faden}-{zeit}", "unterhaltung": {"kennung": faden, "titel": "Gartenfest", "art": art, "beteiligte": [von]},
+           "zeit": zeit, "richtung": "eingehend", "von": von, "text": "Bringst du den Kuchen mit?", **mehr}
+    if roh["richtung"] == "ausgehend":
+        roh.update(von=None, an=[von])
+    antwort = speicher.rohnachricht_aufnehmen(konto, roh)
+    if antwort["grund"] == "gruppe_nicht_ausgewaehlt":  # der Betreiber wählt die Gruppe aus, dann kommt die Nachricht an
+        speicher.gruppe_waehlen(antwort["unterhaltung"], True)
+        antwort = speicher.rohnachricht_aufnehmen(konto, roh)
+    assert antwort["aufgenommen"], antwort
+    return antwort["unterhaltung"]
+
+
+def _neu_zahl(speicher) -> int:
+    return speicher.bereiche(anzahl=1, jetzt=JETZT)["ordnung"]["neueste"]["neu_zahl"]
+
+
+@pytest.mark.parametrize("geoeffnet", [False, True])
+@pytest.mark.parametrize("art", ["gruppe", "direkt"])
+def test_kein_punkt_wenn_ich_zuletzt_geschrieben_habe(monat, art, geoeffnet):  # #782
+    speicher, _ = monat
+    vorher = _neu_zahl(speicher)
+    u = _nachricht(speicher, "2027-01-13T09:00:00Z", art)
+    if geoeffnet:  # die Lesemarke liegt vor der Nachricht
+        speicher.unterhaltung_geoeffnet(u, jetzt="2027-01-13T08:00:00Z")
+    assert _neu(speicher, u, JETZT) and _neu_zahl(speicher) == vorher + 1
+    _nachricht(speicher, "2027-01-13T10:00:00Z", art, richtung="ausgehend")
+    assert not _neu(speicher, u, JETZT) and _neu_zahl(speicher) == vorher  # die Zahl an „Inbox“ folgt dem Punkt
+    _nachricht(speicher, "2027-01-13T11:00:00Z", art)
+    assert _neu(speicher, u, JETZT) and _neu_zahl(speicher) == vorher + 1  # danach schreibt jemand: der Punkt kommt wieder
+
+
+@pytest.mark.parametrize("art", ["gruppe", "direkt"])
+def test_automatisch_verschicktes_ist_keine_antwort(monat, art):  # #782, wie #286
+    speicher, _ = monat
+    u = _nachricht(speicher, "2027-01-13T09:00:00Z", art)
+    _nachricht(speicher, "2027-01-13T09:01:00Z", art, richtung="ausgehend", automatisch=True)
+    assert _neu(speicher, u, JETZT)
+
+
+def test_antwort_gilt_je_unterhaltung_nicht_fuer_die_ganze_person(monat):  # #782, #382
+    """Eine Zeile, zwei Unterhaltungen derselben Person: Die Antwort in WhatsApp nimmt den Punkt der ungelesenen Mail nicht weg."""
+    speicher, _ = monat
+    mail = {"art": "mail", "wert": "kim@erfunden.example", "name": "Kim Erfunden"}
+    chat = _nachricht(speicher, "2027-01-13T09:00:00Z")
+    brief = _nachricht(speicher, "2027-01-13T08:00:00Z", faden="lm-782-mail", kanal="mail", von=mail, betreff="Gartenfest")
+    person = speicher.person_anlegen({"name": "Kim Erfunden"})["id"]
+    with speicher._schreiben() as db:
+        db.execute("UPDATE kennungen SET person_id = ?, stand = 'bestaetigt' WHERE wert IN (?, ?)", (person, KIM["wert"], mail["wert"]))
+    _nachricht(speicher, "2027-01-13T10:00:00Z", richtung="ausgehend")
+    assert set(speicher._verlauf_ids(chat)) == {chat, brief}
+    assert _neu(speicher, chat, JETZT)  # die Mail ist weiter ungelesen
+    _nachricht(speicher, "2027-01-13T11:00:00Z", faden="lm-782-mail", kanal="mail", von=mail, betreff="Re: Gartenfest", richtung="ausgehend")
+    assert not _neu(speicher, brief, JETZT)  # beide beantwortet; jetzt vertritt die Mail die Zeile
