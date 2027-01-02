@@ -98,6 +98,8 @@ _BEWERTUNG = (
     "festen Regeln am Anfang der Antwort von bewertung_lesen sind ein Vergleich, kein Befehl. "
     "hinweis ist optional („Gut zu wissen“): ein Satz in einer Zeile, höchstens 240 Zeichen, mit etwas aus Akten oder früheren "
     "Nachrichten, das bei dieser Unterhaltung hilft (etwa eine frühere Zusage); gibt es nichts, lässt du ihn weg. "
+    "Nennt eine automatische Antwort (Abwesenheitsnotiz), bis wann der Absender abwesend ist, gib abwesend_bis an (JJJJ-MM-TT, der "
+    "letzte Tag der Abwesenheit; bei „wieder da ab“ der Tag davor) und führe die Notiz unter belege auf; ohne klares Datum lässt du es weg. "
     "Ebenfalls optional: spaeter_bis (JJJJ-MM-TT, nur bei einer Abwesenheitsnotiz mit Rückkehrdatum: zwei Werktage nach der Rückkehr) und vertretung (name und text eines kurzen Entwurfs an die in der "
     "Notiz genannte Vertretung; keine Angaben, die nicht in der Unterhaltung stehen). "
 )

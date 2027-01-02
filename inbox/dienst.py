@@ -20,7 +20,7 @@ from datetime import datetime
 
 from aiohttp import web
 
-from . import abruf_beeper, abruf_kalender, abruf_linkedin, abruf_mail, annahme_imessage, frage, geraeteprotokoll, konnektor, kurz, langsam, lesefaden, nachschlagen, notiz_job, oauth, parallel_job, regeln, seiten, senden, texte, vorrat
+from . import abruf_beeper, abruf_kalender, abruf_linkedin, abruf_mail, annahme_imessage, beeper_linkedin, frage, geraeteprotokoll, konnektor, kurz, langsam, lesefaden, nachschlagen, notiz_job, oauth, parallel_job, regeln, seiten, senden, texte, vorrat
 from . import eingang as eingangslauf
 from .anmeldung import Anmeldung
 from .bremse import HAEUFUNG_FEHLER, HAEUFUNG_FENSTER, Bremse, Haeufung, herkunft, kurzwert
@@ -941,6 +941,15 @@ async def vorgang_punkt_zurueck(anfrage: web.Request) -> web.Response:
     return _antwort({"vorgang": speicher.vorgang_seite(_nummer(anfrage))})
 
 
+async def vorgang_punkt_oeffnen(anfrage: web.Request) -> web.Response:
+    """„Wieder öffnen“ an einem von Claude beendeten Punkt und, mit `/aufheben`, das „Rückgängig“ dazu (#462)."""
+    daten = await _koerper(anfrage, {"fassung"})
+    speicher = anfrage.app[SPEICHER]
+    tun = speicher.punkt_oeffnen_aufheben if anfrage.path.endswith("/aufheben") else speicher.punkt_oeffnen
+    tun(_nummer(anfrage), _punkt_nummer(anfrage), daten.get("fassung"))
+    return _antwort({"vorgang": speicher.vorgang_seite(_nummer(anfrage))})
+
+
 def _punkt_nummer(anfrage: web.Request) -> int:
     wert = anfrage.match_info["punkt"]
     return int(wert) if wert.isdigit() else 0
@@ -1663,7 +1672,7 @@ def app_bauen(einstellungen: Einstellungen, speicher: Speicher | None = None, ve
         kalender = [(abruf_kalender.konto_einrichten(speicher, zugang), zugang) for zugang in einstellungen.kalender]
         linkedin = abruf_linkedin.konto_einrichten(speicher) if einstellungen.linkedin_token else None
         beeper = [(abruf_beeper.konto_einrichten(speicher, netz), abruf_beeper.Zugang(einstellungen.beeper_token, netz))
-                  for netz in einstellungen.beeper_netze] if einstellungen.beeper_token else []
+                  for netz in einstellungen.beeper_netze if netz != beeper_linkedin.NETZ] if einstellungen.beeper_token else []
         annahme_imessage.anhaengen(app, einstellungen, speicher)
     except Fehler:
         speicher.schliessen()
@@ -1691,6 +1700,8 @@ def app_bauen(einstellungen: Einstellungen, speicher: Speicher | None = None, ve
             abrufe.append(asyncio.create_task(abruf_mail.schleife(
                 speicher, linkedin, abruf_linkedin.Zugang(einstellungen.linkedin_token), takt=einstellungen.linkedin_takt,
                 abruf=abruf_linkedin.abrufen, rueckblick=einstellungen.linkedin_rueckblick)))
+            if einstellungen.beeper_token and beeper_linkedin.NETZ in einstellungen.beeper_netze:  # dasselbe Konto, nur früher (#8)
+                abrufe.append(asyncio.create_task(beeper_linkedin.schleife(speicher, linkedin, einstellungen.beeper_token, takt=einstellungen.beeper_takt)))
 
     async def schliessen(app):
         # Erst die Abrufe beenden, dann die Datenbank schließen.
@@ -1763,7 +1774,7 @@ def app_bauen(einstellungen: Einstellungen, speicher: Speicher | None = None, ve
                           ("/api/personen/{id}/nachschlagen/falsch", nachschlagen_falsch),
                           ("/api/stil/aendern", stil_aendern), ("/api/stil/zuruecksetzen", stil_zuruecksetzen),
                           ("/api/personen/{id}/stil/aendern", stil_aendern), ("/api/personen/{id}/stil/zuruecksetzen", stil_zuruecksetzen),
-                          ("/api/unterhaltungen/{id}/wartend", unterhaltung_wartend), ("/api/vorgaenge/{id}/geoeffnet", vorgang_geoeffnet), ("/api/unterhaltungen/{id}/geoeffnet", unterhaltung_geoeffnet), ("/api/vorgaenge/{id}/akte/aendern", person_akte_aendern), ("/api/vorgaenge/{id}/akte/zurueck", person_akte_zurueck), ("/api/vorgaenge/{id}/akte/zurueck/aufheben", person_akte_zurueck_aufheben), ("/api/vorgaenge/{id}/akte/vorschlaege/{vorschlag}/uebernehmen", akte_vorschlag_entscheiden), ("/api/vorgaenge/{id}/akte/vorschlaege/{vorschlag}/verwerfen", akte_vorschlag_entscheiden), ("/api/vorgaenge/{id}/punkte/{punkt}/aendern", vorgang_punkt_aendern), ("/api/vorgaenge/{id}/punkte/{punkt}/zurueck", vorgang_punkt_zurueck), ("/api/vorgaenge/{id}/umbenennen", vorgang_umbenennen),
+                          ("/api/unterhaltungen/{id}/wartend", unterhaltung_wartend), ("/api/vorgaenge/{id}/geoeffnet", vorgang_geoeffnet), ("/api/unterhaltungen/{id}/geoeffnet", unterhaltung_geoeffnet), ("/api/vorgaenge/{id}/akte/aendern", person_akte_aendern), ("/api/vorgaenge/{id}/akte/zurueck", person_akte_zurueck), ("/api/vorgaenge/{id}/akte/zurueck/aufheben", person_akte_zurueck_aufheben), ("/api/vorgaenge/{id}/akte/vorschlaege/{vorschlag}/uebernehmen", akte_vorschlag_entscheiden), ("/api/vorgaenge/{id}/akte/vorschlaege/{vorschlag}/verwerfen", akte_vorschlag_entscheiden), ("/api/vorgaenge/{id}/punkte/{punkt}/aendern", vorgang_punkt_aendern), ("/api/vorgaenge/{id}/punkte/{punkt}/zurueck", vorgang_punkt_zurueck), ("/api/vorgaenge/{id}/punkte/{punkt}/oeffnen", vorgang_punkt_oeffnen), ("/api/vorgaenge/{id}/punkte/{punkt}/oeffnen/aufheben", vorgang_punkt_oeffnen), ("/api/vorgaenge/{id}/umbenennen", vorgang_umbenennen),
                           ("/api/vorgaenge/{id}/zusammenlegen", vorgang_zusammenlegen), ("/api/vorgaenge/{id}/zustand", vorgang_zustand), ("/api/vorgaenge/{id}/warten", vorgang_warten), ("/api/vorgaenge/{id}/frage", vorgang_frage), ("/api/vorgaenge/{id}/hinweis", vorgang_hinweis), ("/api/vorgaenge/{id}/erledigt", vorgang_erledigt_antwort), ("/api/vorgaenge/{id}/nachrichten/{nachricht}/zurueck", vorgang_zuordnung_zurueck), ("/api/vorgaenge/{id}/nachrichten/{nachricht}/ab-hier", vorgang_ab_hier), ("/api/vorgaenge/herausnahmen/{id}/zurueck", vorgang_herausnahme_zurueck), ("/api/vorgaenge/wahlen/{id}/zurueck", vorgang_wahl_zurueck), ("/api/vorgaenge/vorschlaege/{id}/getrennt", vorgang_getrennt_lassen),
                           ("/api/unterhaltungen/{id}/erledigt", unterhaltung_erledigt),
                           ("/api/absender/persoenlich", absender_persoenlich), ("/api/gruppen/{id}/waehlen", gruppe_waehlen), ("/api/konten/{id}/aendern", konto_aendern), ("/api/zugaenge/{id}/widerrufen", zugang_widerrufen),

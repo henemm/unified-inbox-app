@@ -190,11 +190,43 @@ async def test_akte_am_vorgang_hat_aendern_stimmt_nicht_fassungen_und_vorschlag(
         assert "Fassung 5" in await s.locator('[data-abschnitt="fassungen"]').inner_text()
 
 
+@pytest.mark.parametrize("browser", BROWSER)
+@pytest.mark.parametrize("groesse", [RECHNER, HANDY])
+@pytest.mark.parametrize("art", ["offen", "vereinbart"])
+async def test_erledigter_punkt_laesst_sich_ansehen_wieder_oeffnen_und_zuruecknehmen(dienst, vorgang, browser, groesse, art):
+    speicher, v, n, erste, zweite = vorgang
+    punkt = zweite if art == "offen" else erste
+    speicher.punkt_schreiben(v, art, None, [n[1]], punkt=punkt, entfaellt=True)
+    async with seite(dienst, browser, groesse, angemeldet=True, pfad=f"/#/vorgaenge/{v}") as s:
+        klappe = s.locator(f'[data-abschnitt="{art}"] details.punkte-erledigt')
+        await klappe.wait_for()
+        z = klappe.locator(f'li[data-punkt="{punkt}"]')
+        assert await klappe.locator("summary").inner_text() == t("web.vorgaenge.erledigt_zahl").replace("{n}", "1") and not await z.is_visible()
+        await klappe.locator("summary").click()
+        anfang = " ".join(speicher.db.execute("SELECT text FROM nachrichten WHERE id = ?", (n[1],)).fetchone()[0].split())[:40]
+        assert anfang in await z.locator(".punkt-warum").inner_text()
+        for flaeche in (klappe.locator("summary"), *[z.locator("button").nth(i) for i in range(2)]):
+            assert (await flaeche.bounding_box())["height"] >= 44
+        assert await s.evaluate("() => document.documentElement.scrollWidth <= innerWidth && window.boese === undefined")
+        await z.get_by_role("button", name=t("web.vorgaenge.belege_eins")).click()
+        await s.locator(f'dialog.belege-blatt[open] li[data-nachricht="{n[1]}"]').wait_for()
+        await s.keyboard.press("Escape")
+        await z.get_by_role("button", name=t("web.vorgaenge.wieder_oeffnen")).click()
+        await s.locator(f'[data-abschnitt="{art}"] > ul > li[data-punkt="{punkt}"]').wait_for()
+        assert await klappe.count() == 0 and punkt in [p["punkt"] for p in speicher.vorgang_punkte(v)]
+        hinweis = s.locator(".handgriff-hinweis")
+        assert t("web.vorgaenge.wieder_offen") in await hinweis.inner_text()
+        await hinweis.get_by_role("button", name=t("web.handgriff.rueckgaengig")).click()
+        await klappe.wait_for()
+        assert punkt not in [p["punkt"] for p in speicher.vorgang_punkte(v)]
+
+
 async def test_barrierefrei_in_beiden_groessen(dienst, vorgang):
-    speicher, v, n, _, _ = vorgang
+    speicher, v, n, _, zweite = vorgang
+    speicher.punkt_schreiben(v, "offen", None, [n[1]], punkt=zweite, entfaellt=True)
     speicher.akte_schreiben("vorgang", v, "Offen: Angebot fehlt [%d]." % n[0], [n[0]])
     for groesse in (HANDY, RECHNER):
         async with seite(dienst, "chromium", groesse, angemeldet=True, pfad=f"/#/vorgaenge/{v}") as s:
-            await s.locator('[data-abschnitt="vereinbart"]').wait_for()
+            await s.locator("details.punkte-erledigt > summary").click()
             ergebnis = await axe_modul.Axe().run(s)
             assert ergebnis.response["violations"] == [], ergebnis.generate_report()

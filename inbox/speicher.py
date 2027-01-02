@@ -8,6 +8,7 @@ Person), auch in Suche und Zählungen. Der Konnektor ruft immer so auf, die Web-
 """
 from __future__ import annotations
 
+import asyncio
 import copy
 import hashlib
 import hmac
@@ -17,6 +18,7 @@ import logging
 import re
 import secrets
 import sqlite3
+import unicodedata
 from contextlib import contextmanager
 from datetime import date, datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
@@ -1228,6 +1230,10 @@ SCHEMA = (
     CREATE TRIGGER IF NOT EXISTS linkedin_nachschlagen_nummer AFTER DELETE ON linkedin_nachschlagen BEGIN
         UPDATE nummern SET hoechste = old.id WHERE tabelle = 'linkedin_nachschlagen' AND hoechste < old.id; END;
     """,
+    # Stufe 78 (Hinweis an Terminen mit Abwesenden, #330 von #287): `abwesend_bis` = letzter Tag einer Abwesenheit laut automatischer Antwort.
+    """
+    ALTER TABLE bewertungen ADD COLUMN abwesend_bis TEXT;
+    """,
 )
 # Tabellen, deren Nummern sich Merkbücher (Verlauf, Protokoll der Firmen, Abbilder, Hinweise) ohne Fremdschlüssel merken und deren Zeilen mit
 # einer Person gehen können (#784). Jedes Einfügen nennt die Nummer aus `Speicher._nummer_neu`, sonst vergäbe SQLite eine gelöschte neu.
@@ -1251,6 +1257,7 @@ AUSGANG_ERGEBNISSE = ("gesendet", "abgelehnt", "teilweise", "fehler")  # Endwert
 AUSGANG_ABLAGEN = ("abgelegt", "fehler", "keine")  # Endwerte der Ablage in „Gesendet“; davor „offen“
 
 _MARKE = re.compile(r"^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z)~(\d{1,18})$")
+VORLAEUFIG = "beeper:"  # so beginnt `original`, solange eine LinkedIn-Nachricht nur von Beeper stammt (#8)
 _ROH_FELDER = {"kennung", "unterhaltung", "zeit", "von", "an", "richtung", "betreff", "text", "original", "adresse",
                "anhaenge", "termin_kennung", "verweise", "automatisch", "liste", "gesendet_fehlt",
                "antwort_an"}
@@ -1505,6 +1512,28 @@ def _auszug(text: str) -> str:
     return kurz if len(kurz) <= AUSZUG_ZEICHEN else kurz[:AUSZUG_ZEICHEN - 1].rstrip() + "…"
 
 
+def _paare(links: list[dict], rechts: list[dict], felder: tuple, naehe: timedelta) -> list[tuple[dict, dict]]:
+    """Ordnet eins zu eins zu, was in `felder` gleich ist und höchstens `naehe` auseinanderliegt: in zeitlicher Folge, zuerst
+    möglichst viele Paare, dann möglichst kleiner Abstand."""
+    gruppen, ergebnis = {}, []
+    for seite, liste in enumerate((links, rechts)):
+        for n in sorted(liste, key=lambda n: n["zeit"]):
+            gruppen.setdefault(tuple(n[f] for f in felder), ([], []))[seite].append(n)
+    for a, b in gruppen.values():
+        zeile = [(0, 0.0, ())] * (len(b) + 1)  # bestes Ergebnis (Zahl, -Abstand, Paare) für die ersten i links und j rechts
+        for x in a:
+            neu = [zeile[0]]
+            for j, y in enumerate(b):
+                wahl, abstand = [zeile[j + 1], neu[j]], abs(x["zeit"] - y["zeit"])
+                if abstand <= naehe:
+                    zahl, summe, paare = zeile[j]
+                    wahl.append((zahl + 1, summe - abstand.total_seconds(), (*paare, (x, y))))
+                neu.append(max(wahl, key=lambda w: w[:2]))
+            zeile = neu
+        ergebnis += zeile[-1][2]
+    return ergebnis
+
+
 class Speicher:
     # Der Eingang lehnt Automatisches ab (#704). Abschaltbar nur für Tests, die solche Nachrichten brauchen: Vor #704
     # Gespeichertes gibt es weiter, soweit es geschützt ist (#718).
@@ -1536,6 +1565,7 @@ class Speicher:
         self._geduzt_merk: tuple = (None, frozenset())  # Geduzte während einer Änderung, je Stand von total_changes (#534)
         self._stand_fest = False  # in einem lesenden Abruf (`_ein_abruf`): den Stand nicht je Frage neu lesen (#447)
         self._abruf: dict | None = None  # Gemerktes nur für diesen einen Abruf (`_ein_abruf`, #447)
+        self.linkedin_sperre = asyncio.Lock()  # die beiden LinkedIn-Abrufe speichern nacheinander, nie ineinander (#8)
         self.db = sqlite3.connect(pfad, isolation_level=None)
         self.db.row_factory = sqlite3.Row
         self.db.create_function("namensschluessel", 1, regeln.namensschluessel, deterministic=True)
@@ -1587,6 +1617,7 @@ class Speicher:
                 self.db.execute("ROLLBACK")
                 raise
             self.db.execute("COMMIT")
+        self._abwesenheit = any(r[1] == "abwesend_bis" for r in self.db.execute("PRAGMA table_info(bewertungen)"))  # Stufe 78 (#330)
         self._vorab = any(r[1] == "spaeter_bis" for r in self.db.execute("PRAGMA table_info(bewertungen)"))  # Stufe 44 (#294), sonst keine Angaben für „Später bis“ und Vertretung
         self._nachfassen_ok = len(SCHEMA) >= 58  # ohne Stufe 58 (nur in Tests mit verkürztem Schema) kein „Noch warten“ beim Nachfassen (#422)
         self._nachpruefung = len(SCHEMA) >= 56  # ohne Stufe 56 (nur in Tests mit verkürztem Schema) keine Nachprüfung (#467)
@@ -4076,6 +4107,20 @@ class Speicher:
             raise Fehler("bewertung_feld", feld="spaeter_bis", regel=regel)
         return tag.isoformat()
 
+    @staticmethod
+    def _bewertung_abwesend_bis(wert) -> str | None:
+        """Letzter Tag einer Abwesenheit: JJJJ-MM-TT, höchstens ein Jahr voraus. Ein vergangener Tag gilt (er zeigt nur nichts)."""
+        if wert is None:
+            return None
+        regel = "ein Tag JJJJ-MM-TT, höchstens ein Jahr voraus"
+        try:
+            tag = datetime.strptime(wert, "%Y-%m-%d").date()
+        except (TypeError, ValueError):
+            raise Fehler("bewertung_feld", feld="abwesend_bis", regel=regel) from None
+        if tag > date.fromisoformat(_jetzt()[:10]) + timedelta(days=SPAETER_HOECHSTENS_TAGE):
+            raise Fehler("bewertung_feld", feld="abwesend_bis", regel=regel)
+        return tag.isoformat()
+
     def _bewertung_vertretung(self, db, unterhaltung_id: int, wert) -> dict | None:
         """Entwurf an eine Vertretung: {name, text}. Er wird nie gesendet (es gibt keinen Weg an eine andere Adresse); die Seite bietet
         nur „Text kopieren“. Der Text läuft durch dieselbe Prüfung wie ein Entwurf (Angaben, die nirgends in der Unterhaltung stehen)."""
@@ -4183,7 +4228,7 @@ class Speicher:
         Unterhaltung, die Claude sehen darf) und nur für eine Unterhaltung, die Claude sehen darf. Die frühere Bewertung wird
         ersetzt und bleibt als Fassung. Es löst nichts aus. Antwort: `bewertung`."""
         if wer != "claude" or not isinstance(angaben, dict) or set(angaben) - {"kurzfassung", "einschaetzung", "wichtig", "grund", "kernpunkte", "antwort", "hinweis",
-                                                                              "spaeter_bis", "vertretung"}:
+                                                                              "spaeter_bis", "vertretung", "abwesend_bis"}:
             raise Fehler("eingabe")
         kurz = _feld_lesen("kurzfassung", f"ein Satz in einer Zeile, höchstens {BEWERTUNG_KURZ} Zeichen", angaben.get("kurzfassung"), BEWERTUNG_KURZ, einzeilig=True)
         grund = _feld_lesen("grund", f"höchstens {EINORDNUNG_TEXT} Zeichen", angaben.get("grund"), EINORDNUNG_TEXT)
@@ -4202,6 +4247,7 @@ class Speicher:
                                f"beantwortet ({', '.join(ANTWORT_BEANTWORTET)}), reaktion ({', '.join(ANTWORT_REAKTIONEN)}), am_zug "
                                f"({', '.join(ANTWORT_AM_ZUG)}) und naechster_schritt (höchstens {BEWERTUNG_PUNKT} Zeichen) sind nötig, offen höchstens {BEWERTUNG_PUNKT} Zeichen")
         spaeter_bis = self._bewertung_spaeter_bis(angaben.get("spaeter_bis"))
+        abwesend_bis = self._bewertung_abwesend_bis(angaben.get("abwesend_bis"))
         belege = self._belege_lesen(belege)
         with self._schreiben() as db:
             nummer = self._unterhaltung_zeile(unterhaltung, True)["id"]
@@ -4228,6 +4274,8 @@ class Speicher:
                               json.dumps(kernpunkte, ensure_ascii=False), antwort and json.dumps(antwort, ensure_ascii=False),
                               bis, wer, _jetzt(), *((hinweis,) if self._hinweis else ()),
                               *((spaeter_bis, vertretung and json.dumps(vertretung, ensure_ascii=False)) if self._vorab else ()))).lastrowid
+            if abwesend_bis and self._abwesenheit:
+                db.execute("UPDATE bewertungen SET abwesend_bis = ? WHERE id = ?", (abwesend_bis, neu))
             db.executemany("INSERT INTO bewertung_belege (bewertung_id, nachricht_id) VALUES (?, ?)", [(neu, b) for b in belege])
             db.executemany("INSERT INTO bewertung_unterhaltungen (bewertung_id, unterhaltung_id) VALUES (?, ?)", [(neu, i) for i in ids])
             for a in alt:
@@ -4346,7 +4394,7 @@ class Speicher:
                 "wichtig": bool(z["wichtig"]), "grund": z["grund"], "kernpunkte": json.loads(z["kernpunkte"]),
                 "antwort": json.loads(z["antwort"]) if z["antwort"] else None, "hinweis": z["hinweis"] if self._hinweis and not fuer_claude else None,  # stützt sich auf keinen Beleg: für Claude nie (#309)
                 "spaeter_bis": z["spaeter_bis"] if self._vorab else None, "vertretung": json.loads(z["vertretung"]) if self._vorab and z["vertretung"] else None,
-                "bis_nachricht": z["bis_nachricht"],
+                "abwesend_bis": z["abwesend_bis"] if self._abwesenheit else None, "bis_nachricht": z["bis_nachricht"],
                 "belege": belege, "wer": z["wer"], "am": z["am"]}
 
     # ---- Wissensschicht: Vorgänge und Extrakte (#306, ADR 0005) ----------------------------------------------------
@@ -5493,7 +5541,7 @@ class Speicher:
                 beteiligte.setdefault(e["person"]["id"], e["person"])
         nachrichten = sorted(self._vorgang_nachrichten(self.db, v["id"]))
         return {**self._vorgang_zeile(v, jetzt or _jetzt()), "anlass": v["anlass"], "belege": v["belege"],
-                "akte": self._akte_fuer_vorgang_seite(v["id"]), "punkte": self._punkte_seite(v["id"]), "zeitleiste": [self._zeitleiste_eintrag(z) for z in zeilen],
+                "akte": self._akte_fuer_vorgang_seite(v["id"]), "punkte": self._punkte_seite(v["id"]), "punkte_erledigt": self._punkte_erledigt(v["id"]), "zeitleiste": [self._zeitleiste_eintrag(z) for z in zeilen],
                 "chat": self.vorgang_chat(v["id"], anzahl=CHAT_ERSTE),
                 "beteiligte": sorted(beteiligte.values(), key=lambda p: p["name"].casefold()),
                 "unterlagen": self._vorgang_unterlagen(nachrichten), "termine": self._vorgang_termine(nachrichten),
@@ -5567,10 +5615,27 @@ class Speicher:
         ergebnis = [p for p in ergebnis if p["belege"]]
         for p in ergebnis:
             p["fassungen"] = [{k: v for k, v in self._punkt_aus(z).items() if k != "punkt"} for z in self.db.execute(
-                "SELECT * FROM vorgang_punkte WHERE reihe = ? AND fassung != ? ORDER BY fassung DESC", (p["punkt"], p["fassung"]))]
+                "SELECT * FROM vorgang_punkte WHERE reihe = ? AND fassung != ? AND stand != 'beendet' ORDER BY fassung DESC", (p["punkt"], p["fassung"]))]
             p["verweise"] = self._beleg_verweise(p["belege"])
             p["zurueck_moeglich"] = p["wer"] == "claude"
         return ergebnis
+
+    # Beendet ist ein Punkt, wenn seine neueste Fassung „beendet“ ist und keine gilt. Nach „Wieder öffnen“ gilt die Fassung davor wieder, die
+    # beendete bleibt stehen: Ihre Belege sagen, womit Claude den Punkt nicht noch einmal beenden darf. Entfällt er danach durch
+    # „Stimmt nicht“, steht keine ersetzte mehr darunter, und er gehört auch nicht zu den erledigten (#462).
+    _PUNKT_BEENDET = (" AND p.stand = 'beendet' AND p.fassung = (SELECT MAX(x.fassung) FROM vorgang_punkte x WHERE x.reihe = p.reihe)"
+                      " AND EXISTS (SELECT 1 FROM vorgang_punkte x WHERE x.reihe = p.reihe AND x.stand = 'ersetzt')"
+                      " AND NOT EXISTS (SELECT 1 FROM vorgang_punkte x WHERE x.reihe = p.reihe AND x.stand = 'gilt')")
+
+    def _punkte_erledigt(self, vorgang: int) -> list[dict]:
+        """Von Claude beendete Punkte für die Seite (nur Betreiber, #462), zuletzt beendete zuerst; `verweise` sind die Nachrichten, mit denen
+        Claude sie beendet hat. Ohne Beleg (herausgenommen, vergessen) fehlt der Punkt."""
+        if not self._punkte:
+            return []
+        zurueck = self._zurueck_menge(self.db, vorgang)
+        punkte = [self._punkt_aus(z) for z in self.db.execute(
+            "SELECT p.* FROM vorgang_punkte p WHERE p.vorgang_id = ?" + self._PUNKT_BEENDET + " ORDER BY p.am DESC, p.id DESC", (vorgang,))]
+        return [{**p, "verweise": self._beleg_verweise(belege)} for p in punkte if (belege := [b for b in p["belege"] if b not in zurueck])]
 
     def _punkt_geltend(self, db, vorgang: int, punkt, fuer_claude: bool) -> sqlite3.Row:
         z = db.execute("SELECT p.* FROM vorgang_punkte p WHERE p.reihe = ? AND p.vorgang_id = ? AND p.stand = 'gilt'"
@@ -5607,12 +5672,21 @@ class Speicher:
         if not alt and db.execute("SELECT COUNT(*) FROM vorgang_punkte p WHERE p.vorgang_id = ? AND p.stand = 'gilt'" + self._PUNKT_SICHTBAR, (vorgang,)).fetchone()[0] >= PUNKTE_HOECHSTENS:
             raise Fehler("zu_viele")
 
+    def _punkt_beenden_pruefen(self, db, reihe: int, belege: list[int]) -> None:
+        """Hat der Betreiber den Punkt wieder geöffnet, beendet Claude ihn nur mit einer Nachricht, die neuer ist als alle, mit denen es ihn
+        schon einmal beendet hat (`punkt_wieder_offen`, #462)."""
+        bisher = db.execute("SELECT MAX(n.zeit) FROM vorgang_punkte p JOIN vorgang_punkt_belege b ON b.punkt_id = p.id JOIN nachrichten n ON n.id = b.nachricht_id"
+                            " WHERE p.reihe = ? AND p.stand = 'beendet'", (reihe,)).fetchone()[0]
+        neueste = db.execute("SELECT MAX(zeit) FROM nachrichten WHERE id IN (SELECT value FROM json_each(?))", (json.dumps(belege),)).fetchone()[0]
+        if bisher is not None and neueste <= bisher:
+            raise Fehler("punkt_wieder_offen")
+
     def punkt_schreiben(self, vorgang, art: str, text, belege, frist=None, punkt=None, entfaellt: bool = False, wer: str = "claude") -> dict:
         """Claude hält am Vorgang etwas „Vereinbart“ oder „Offen“ fest (Text höchstens `PUNKT_TEXT` Zeichen, auf Wunsch `frist` als Tag JJJJ-MM-TT).
         Belege sind Pflicht (`beleg_fehlt`) und müssen Nachrichten sein, die Claude sehen darf (`beleg_unbekannt`). Mit `punkt` ersetzt es die
         Fassung eines eigenen Punkts (die frühere bleibt lesbar); eine Fassung des Betreibers überschreibt Claude nie (`punkt_betreiber`), und
         was der Betreiber mit „Stimmt nicht“ abgelehnt hat, kommt nicht wieder (`punkt_abgelehnt`). Mit `entfaellt` (nur mit `punkt`) schließt
-        Claude den Punkt mit Beleg ab. Es löst nichts aus. Antwort: {vorgang, punkt, fassung, art, stand}."""
+        Claude den Punkt mit Beleg ab; nach „Wieder öffnen“ nur mit einer neueren Nachricht (`punkt_wieder_offen`). Es löst nichts aus. Antwort: {vorgang, punkt, fassung, art, stand}."""
         if wer != "claude" or art not in PUNKT_ARTEN or (entfaellt and punkt is None):
             raise Fehler("eingabe")
         text = None if entfaellt else regeln.text_lesen(text, PUNKT_TEXT, "eingabe", pflicht=True)
@@ -5625,7 +5699,9 @@ class Speicher:
             alt = None if punkt is None else self._punkt_geltend(db, nummer, punkt, True)
             if alt and alt["wer"] != "claude":
                 raise Fehler("punkt_betreiber")
-            if not entfaellt:
+            if entfaellt:
+                self._punkt_beenden_pruefen(db, alt["reihe"], belege)
+            else:
                 self._punkt_text_pruefen(db, nummer, text, art, frist, alt)
             if alt:
                 db.execute("UPDATE vorgang_punkte SET stand = 'ersetzt' WHERE id = ?", (alt["id"],))
@@ -5663,6 +5739,35 @@ class Speicher:
             if vorige:
                 db.execute("UPDATE vorgang_punkte SET stand = 'gilt' WHERE id = ?", (vorige["id"],))
             self._vermerken("ich", "punkt", z["id"], "zurueckgenommen", vorgang=nummer, punkt=z["reihe"], fassung=z["fassung"], auf=vorige and vorige["fassung"])
+        return self.vorgang_punkte(nummer)
+
+    def _punkt_beendet(self, db, vorgang: int, punkt, fassung: int | None, offen: bool) -> tuple[sqlite3.Row, sqlite3.Row]:
+        """Die beendete Fassung eines Punkts und die davor: geschlossen (`offen` = False) oder wieder geöffnet und seitdem unverändert."""
+        z = db.execute("SELECT p.* FROM vorgang_punkte p WHERE p.reihe = ? AND p.vorgang_id = ? AND p.stand = 'beendet'"
+                       " AND p.fassung = (SELECT MAX(x.fassung) FROM vorgang_punkte x WHERE x.reihe = p.reihe)", (self._nummer(punkt), vorgang)).fetchone()
+        davor = z and db.execute("SELECT id, stand FROM vorgang_punkte WHERE reihe = ? AND stand IN ('gilt', 'ersetzt') ORDER BY fassung DESC LIMIT 1", (z["reihe"],)).fetchone()
+        if not davor:
+            raise Fehler("unbekannt")
+        self._akte_noch_diese(z, fassung)
+        if (davor["stand"] == "gilt") != offen:
+            raise Fehler("konflikt")
+        return z, davor
+
+    def punkt_oeffnen(self, vorgang, punkt, fassung: int | None = None) -> list[dict]:
+        """„Wieder öffnen“ an einem von Claude beendeten Punkt (#462): Die Fassung davor gilt wieder; `fassung` ist die beendete. Claude beendet
+        ihn danach nur mit einer neueren Nachricht. Schon offen: `konflikt`. Antwort: die Punkte des Vorgangs."""
+        return self._punkt_umstellen(vorgang, punkt, fassung, True)
+
+    def punkt_oeffnen_aufheben(self, vorgang, punkt, fassung: int | None = None) -> list[dict]:
+        """„Rückgängig“ nach „Wieder öffnen“: Der Punkt ist wieder erledigt wie zuvor. Hat ihn inzwischen jemand geändert: `unbekannt` oder `konflikt`."""
+        return self._punkt_umstellen(vorgang, punkt, fassung, False)
+
+    def _punkt_umstellen(self, vorgang, punkt, fassung: int | None, oeffnen: bool) -> list[dict]:
+        with self._schreiben() as db:
+            nummer, _ = self._akte_gegenstand("vorgang", vorgang, False)
+            z, davor = self._punkt_beendet(db, nummer, punkt, fassung, not oeffnen)
+            db.execute("UPDATE vorgang_punkte SET stand = ? WHERE id = ?", ("gilt" if oeffnen else "ersetzt", davor["id"]))
+            self._vermerken("ich", "punkt", z["id"], "wieder_offen" if oeffnen else "wieder_beendet", vorgang=nummer, punkt=z["reihe"], fassung=z["fassung"])
         return self.vorgang_punkte(nummer)
 
     def person_akte_seite(self, person_id: int, jetzt: str | None = None) -> dict:
@@ -8084,6 +8189,58 @@ class Speicher:
                             " AND art = 'gruppe'", (self._nummer(konto_id), kennung)).fetchone()
         return (bool(z and z["gruppe_ausgewaehlt"]), datetime.fromisoformat(z["letzte_zeit"]) if z and z["letzte_zeit"] else None)
 
+    def direkte_nachrichten_um(self, konto_id: int, zeiten: list[datetime]) -> list[dict]:
+        """Die gespeicherten Nachrichten direkter Unterhaltungen eines Kontos zu genau diesen Zeitpunkten, je mit Kennung der
+        Unterhaltung (`faden`), eigener Kennung, Richtung, `original` und Gegenüber (#8). Damit erkennt ein zweiter Weg, was schon da ist."""
+        zeilen = self.db.execute(
+            "SELECT u.quelle_kennung AS faden, n.quelle_kennung AS kennung, n.zeit, n.richtung, n.original,"
+            " (SELECT json_group_array(json_object('art', k.art, 'wert', k.wert, 'name', k.name)) FROM beteiligte b"
+            "  JOIN kennungen k ON k.id = b.kennung_id WHERE b.unterhaltung_id = u.id AND k.eigen = 0) AS gegenueber"
+            " FROM nachrichten n JOIN unterhaltungen u ON u.id = n.unterhaltung_id WHERE +n.konto_id = ? AND u.art = 'direkt'"
+            " AND n.zeit IN (SELECT value FROM json_each(?))",
+            (self._nummer(konto_id), json.dumps(sorted({regeln.zeitpunkt_lesen(z) for z in zeiten}))))
+        return [{**dict(z), "gegenueber": json.loads(z["gegenueber"])} for z in zeilen]
+
+    def vorlaeufige_uebernehmen(self, konto_id: int, amtliche: list[dict], naehe: timedelta) -> None:
+        """Vor dem Aufnehmen, über den ganzen Durchgang: Was schon vorläufig vorliegt (`VORLAEUFIG`, #8), wird zur amtlichen
+        Nachricht, statt dass eine zweite entsteht. In derselben direkten Unterhaltung und Richtung gehören zusammen: gleicher Text
+        (Leerraum egal) mit höchstens `naehe` Abstand, danach, was in derselben Sekunde übrig bleibt (bearbeitet). Ein anderer Text
+        zu anderer Zeit ist eine eigene Nachricht. Der amtliche Text gilt; die Zeit bleibt, damit Erledigtes nicht wieder auftaucht."""
+        konto_id = self._nummer(konto_id)
+        offen = [{**dict(z), "zeit": datetime.fromisoformat(z["zeit"]), "wort": " ".join(z["text"].split())} for z in self.db.execute(
+            "SELECT n.id, n.zeit, n.richtung, n.text, u.quelle_kennung AS faden FROM nachrichten n JOIN unterhaltungen u"
+            " ON u.id = n.unterhaltung_id WHERE n.konto_id = ? AND u.art = 'direkt' AND n.original LIKE ? ORDER BY n.zeit, n.id",
+            (konto_id, VORLAEUFIG + "%"))]
+        if not offen:
+            return
+        zeiten = {}
+        for z in offen:
+            zeiten.setdefault((z["faden"], z["richtung"]), []).append(z["zeit"])
+        neu = {}
+        for roh in amtliche:
+            stelle = (roh["unterhaltung"]["kennung"], roh["richtung"])
+            if any(abs(roh["zeit"] - zeit) <= naehe for zeit in zeiten.get(stelle, [])) and not self.db.execute(
+                    "SELECT 1 FROM nachrichten WHERE konto_id = ? AND quelle_kennung = ? AND original NOT LIKE ?",
+                    (konto_id, roh["kennung"], VORLAEUFIG + "%")).fetchone():
+                text = regeln.lesbar(roh["text"])
+                neu[roh["kennung"]] = {**roh, "faden": stelle[0], "text": text, "wort": " ".join(text[:TEXT_HOECHSTENS].split())}
+        paare = _paare(offen, list(neu.values()), ("faden", "richtung", "wort"), naehe)
+        vergeben = {z["id"] for z, _ in paare}, {roh["kennung"] for _, roh in paare}
+        paare += _paare([z for z in offen if z["id"] not in vergeben[0]], [r for r in neu.values() if r["kennung"] not in vergeben[1]],
+                        ("faden", "richtung"), timedelta(0))
+        with self._schreiben() as db:
+            werte = []
+            for z, roh in paare:
+                try:
+                    von = roh["von"] and self._kennung(roh["von"])
+                except regeln.Fehler:  # die amtliche nimmt der Speicher dann auch nicht auf: Die vorläufige bleibt
+                    continue
+                werte.append((roh["kennung"], roh["original"], roh["text"][:TEXT_HOECHSTENS], int(len(roh["text"]) > TEXT_HOECHSTENS),
+                              von and von["id"], z["id"]))
+            # Erst alle Kennungen frei machen: Bei gleichen Texten kann eine die bisherige Kennung der nächsten bekommen.
+            db.executemany("UPDATE nachrichten SET quelle_kennung = ? WHERE id = ?", [(f"{VORLAEUFIG}{w[-1]}", w[-1]) for w in werte])
+            db.executemany("UPDATE nachrichten SET quelle_kennung = ?, original = ?, text = ?, gekuerzt = ?, absender_id = ? WHERE id = ?", werte)
+
     def gruppe_waehlen(self, unterhaltung_id: int, ausgewaehlt: bool, wer: str = "ich") -> dict:
         """Entscheidet, ob eine Gruppe eingelesen wird. Nach einem Nein kommt nichts Neues hinzu, und Claude bekommt aus
         der Gruppe nichts mehr; die Unterhaltung merkt sich den Zeitpunkt. Das Löschen der schon gespeicherten Nachrichten
@@ -10141,26 +10298,67 @@ class Speicher:
     _VORSCHLAG_BASIS = (" u.art NOT IN ('gruppe', 'automatisch', 'an_mich') AND NOT" + _FESTGELEGT + " AND NOT" + _KONTAKT)
     _VORSCHLAG_PASST = ("n.richtung = 'eingehend' AND CASE ? WHEN 'domain' THEN muster_domain(mk.art, mk.wert, ?)"
                         " ELSE muster_betreff(n.betreff, ?) END")
+    # Alle eingehenden Nachrichten, einmal gelesen statt je Muster (#272); passend zugeordnet in _muster_zuordnen.
+    _EINGEHEND = ("SELECT n.id, n.absender_id, n.unterhaltung_id AS u_id, n.betreff, mk.art AS k_art, mk.wert AS k_wert FROM nachrichten n"
+                  " LEFT JOIN kennungen mk ON mk.id = n.absender_id WHERE n.richtung = 'eingehend' ORDER BY n.zeit DESC, n.id DESC")
 
     def _regel_vorschlag_zu(self, regel: int) -> dict | None:
         z = self.db.execute("SELECT id, herkunft FROM regel_vorschlaege WHERE regel_id = ?", (regel,)).fetchone()
         return {"id": z["id"], "herkunft": z["herkunft"]} if z else None
 
-    def _vorschlag_bilanz(self, art: str, muster: str, fuer_claude: bool = False) -> dict:
-        """Was ein Muster träfe, gerechnet aus den Daten: Unterhaltungen ohne Antwort (betrifft), mit Antwort des Betreibers
-        (beantwortet, sie bleiben), die passenden eingehenden Nachrichten der betroffenen (neueste zuerst) und deren Absender.
-        Mit fuer_claude zählt nur, was Claude sehen darf."""
-        zeilen = self.db.execute(
-            "SELECT n.id, n.absender_id, mk.art AS k_art, mk.wert AS k_wert, u.id AS u_id, u.titel, u.letzte_zeit, (" + _OHNE_ANTWORT + ") AS offen FROM nachrichten n"
-            " JOIN unterhaltungen u ON u.id = n.unterhaltung_id JOIN konten k ON k.id = u.konto_id"
-            " LEFT JOIN kennungen mk ON mk.id = n.absender_id WHERE " + self._VORSCHLAG_PASST + " AND" + self._VORSCHLAG_BASIS
-            + (_FUER_CLAUDE if fuer_claude else "") + " ORDER BY n.zeit DESC, n.id DESC", (art, muster, muster)).fetchall()
-        offen = [z for z in zeilen if z["offen"]]
-        unterhaltungen = {z["u_id"]: z for z in sorted(offen, key=lambda z: (z["letzte_zeit"], z["u_id"]), reverse=True)}
-        return {"betrifft": len(unterhaltungen), "beantwortet": len({z["u_id"] for z in zeilen if not z["offen"]}),
+    def _vorschlag_unterhaltungen(self, fuer_claude: bool = False) -> dict:
+        """Die Unterhaltungen, die ein Vorschlag erfassen darf, mit `offen` (ohne Antwort). Die Bedingungen werden je Unterhaltung
+        einmal geprüft, nicht je Nachricht: Sonst wüchse die Arbeit mit dem Quadrat ihrer Länge (#272)."""
+        return {z["id"]: z for z in self.db.execute(
+            "SELECT u.id, u.titel, u.letzte_zeit, (" + _OHNE_ANTWORT + ") AS offen FROM unterhaltungen u JOIN konten k ON k.id = u.konto_id"
+            " WHERE" + self._VORSCHLAG_BASIS + (_FUER_CLAUDE if fuer_claude else ""))}
+
+    def _muster_zuordnen(self, muster: list[tuple[str, str]]) -> dict[tuple[str, str], list]:
+        """Zu jedem Muster (art, wert) die passenden eingehenden Nachrichten, neueste zuerst, in einem Durchgang; was passt,
+        entscheidet wie bei der Regel (regeln.muster_passt_domain und muster_passt_betreff)."""
+        treffer = {m: [] for m in muster}
+        domains, anfaenge = {}, {}
+        for art, wert in treffer:
+            if art == "domain":
+                domains[wert] = (art, wert)
+            else:
+                anfaenge.setdefault(wert.casefold(), []).append((art, wert))
+        if not treffer:
+            return treffer
+        laengen = {len(a) for a in anfaenge}
+        for z in self.db.execute(self._EINGEHEND):
+            adresse = (z["k_wert"] or "").lower() if z["k_art"] == "mail" else ""
+            if "@" in adresse and (m := domains.get(adresse.rsplit("@", 1)[1])):
+                treffer[m].append(z)
+            if anfaenge:
+                betreff = " ".join(unicodedata.normalize("NFC", z["betreff"] or "").split()).casefold()
+                for laenge in laengen:
+                    for m in anfaenge.get(betreff[:laenge], ()) if len(betreff) >= laenge else ():
+                        treffer[m].append(z)
+        return treffer
+
+    def _vorschlag_bilanzen(self, muster: list[tuple[str, str]], fuer_claude: bool = False, unterhaltungen: dict | None = None) -> dict:
+        """Was die Muster träfen, gerechnet aus den Daten, je (art, wert): Unterhaltungen ohne Antwort (betrifft), mit Antwort des
+        Betreibers (beantwortet, sie bleiben), die passenden eingehenden Nachrichten der betroffenen (neueste zuerst) und deren
+        Absender. Mit fuer_claude zählt nur, was Claude sehen darf."""
+        if not muster:
+            return {}
+        if unterhaltungen is None:
+            unterhaltungen = self._vorschlag_unterhaltungen(fuer_claude)
+        return {m: self._bilanz_aus([z for z in zeilen if z["u_id"] in unterhaltungen], unterhaltungen)
+                for m, zeilen in self._muster_zuordnen(muster).items()}
+
+    @staticmethod
+    def _bilanz_aus(zeilen: list, unterhaltungen: dict) -> dict:
+        offen = [z for z in zeilen if unterhaltungen[z["u_id"]]["offen"]]
+        betroffen = sorted({z["u_id"]: unterhaltungen[z["u_id"]] for z in offen}.values(), key=lambda u: (u["letzte_zeit"], u["id"]), reverse=True)
+        return {"betrifft": len(betroffen), "beantwortet": len({z["u_id"] for z in zeilen if not unterhaltungen[z["u_id"]]["offen"]}),
                 "nachrichten": [z["id"] for z in offen], "absender": len({z["absender_id"] for z in offen}),
                 "freemail": sum(1 for z in offen if z["k_art"] == "mail" and z["k_wert"].rsplit("@", 1)[-1].lower() in regeln.FREEMAIL),
-                "beispiele": [{"titel": z["titel"], "zeit": z["letzte_zeit"]} for z in list(unterhaltungen.values())[:3]]}
+                "beispiele": [{"titel": u["titel"], "zeit": u["letzte_zeit"]} for u in betroffen[:3]]}
+
+    def _vorschlag_bilanz(self, art: str, muster: str, fuer_claude: bool = False) -> dict:
+        return self._vorschlag_bilanzen([(art, muster)], fuer_claude)[(art, muster)]
 
     @staticmethod
     def _vorschlag_grenzen(art: str, muster: str, bilanz: dict) -> None:
@@ -10198,9 +10396,9 @@ class Speicher:
         db.executemany("INSERT INTO regel_vorschlag_belege (vorschlag_id, nachricht_id) VALUES (?, ?)", [(nummer, b) for b in belege])
         return nummer
 
-    def _regel_vorschlag_aus(self, nummer: int) -> dict:
+    def _regel_vorschlag_aus(self, nummer: int, bilanz: dict | None = None) -> dict:
         z = self._eins("SELECT * FROM regel_vorschlaege WHERE id = ?", nummer)
-        b = self._vorschlag_bilanz(z["art"], z["muster"])
+        b = bilanz or self._vorschlag_bilanz(z["art"], z["muster"])
         return {"id": z["id"], "art": z["art"], "muster": z["muster"], "herkunft": z["herkunft"], "zustand": z["zustand"],
                 "zeit": z["zeit"], "entschieden": z["entschieden"], "regel": z["regel_id"],
                 "belege": [r[0] for r in self.db.execute("SELECT nachricht_id FROM regel_vorschlag_belege WHERE vorschlag_id = ?"
@@ -10212,14 +10410,13 @@ class Speicher:
         """Was die Regeln (ohne Modell) vorschlagen würden, gerechnet aus den Daten und ohne etwas zu verändern: Gleiche Domain oder
         gleicher Betreff-Anfang bei mindestens 3 eingehenden Nachrichten von mindestens 2 Absendern in Unterhaltungen ohne Antwort,
         ohne bekannten Kontakt und ohne festgelegten Absender (ohne Gruppen und Meldungen), jeweils mit der Bilanz des Dienstes."""
-        zeilen = self.db.execute(
-            "SELECT n.betreff, n.absender_id, mk.art, mk.wert FROM nachrichten n JOIN unterhaltungen u ON u.id = n.unterhaltung_id"
-            " LEFT JOIN kennungen mk ON mk.id = n.absender_id WHERE n.richtung = 'eingehend' AND" + self._VORSCHLAG_BASIS
-            + " AND" + _OHNE_ANTWORT).fetchall()
+        unterhaltungen = self._vorschlag_unterhaltungen()
+        zeilen = [z for z in self.db.execute(self._EINGEHEND).fetchall()[::-1]  # ältester zuerst: dessen Schreibweise zählt
+                  if z["u_id"] in unterhaltungen and unterhaltungen[z["u_id"]]["offen"]]
         domains, anfaenge = {}, {}
         for z in zeilen:
-            if z["art"] == "mail" and "@" in z["wert"]:
-                domains.setdefault(z["wert"].rsplit("@", 1)[1].lower(), []).append(z["absender_id"])
+            if z["k_art"] == "mail" and "@" in z["k_wert"]:
+                domains.setdefault(z["k_wert"].rsplit("@", 1)[1].lower(), []).append(z["absender_id"])
             woerter = " ".join((z["betreff"] or "").split())
             if woerter and not regeln._BETREFF_VORSATZ.match(woerter) and len(woerter.split(" ")[0]) >= regeln.BETREFF_ANFANG_MINDEST:
                 anfaenge.setdefault(woerter.split(" ")[0].casefold(), []).append((woerter, z["absender_id"]))
@@ -10228,15 +10425,20 @@ class Speicher:
             anfang = regeln.betreff_anfang([b for b, _ in gruppe])
             if len(gruppe) >= regeln.VORSCHLAG_NACHRICHTEN_MINDEST and len(anfang) >= regeln.BETREFF_ANFANG_MINDEST:
                 kandidaten.append(("betreff", anfang))
-        gueltig = []
+        lesbare = []
         for art, muster in sorted(kandidaten):
             try:
-                art, muster = regeln.muster_lesen(art, muster)
-                bilanz = self._vorschlag_bilanz(art, muster)
-                self._vorschlag_grenzen(art, muster, bilanz)
+                lesbare.append(regeln.muster_lesen(art, muster))
             except Fehler:
                 continue
-            gueltig.append((art, muster, bilanz))
+        bilanzen = self._vorschlag_bilanzen(lesbare, unterhaltungen=unterhaltungen)
+        gueltig = []
+        for art, muster in lesbare:
+            try:
+                self._vorschlag_grenzen(art, muster, bilanzen[(art, muster)])
+            except Fehler:
+                continue
+            gueltig.append((art, muster, bilanzen[(art, muster)]))
         return gueltig
 
     def regel_vorschlaege_ermitteln(self, wer: str = "ich") -> list[dict]:
@@ -10248,8 +10450,8 @@ class Speicher:
         with self._schreiben() as db:
             for art, muster, bilanz in kandidaten:
                 if self._vorschlag_stand(art, muster)[0] is None:
-                    neu.append(self._vorschlag_ablegen(db, art, muster, "regeln", bilanz["nachrichten"][:BELEGE_HOECHSTENS]))
-        return [self._regel_vorschlag_aus(n) for n in neu]
+                    neu.append((self._vorschlag_ablegen(db, art, muster, "regeln", bilanz["nachrichten"][:BELEGE_HOECHSTENS]), bilanz))
+        return [self._regel_vorschlag_aus(n, bilanz) for n, bilanz in neu]
 
     def regel_vorschlag_machen(self, art, wert, belege, wer: str = "claude") -> dict:
         """Claude schlägt eine Regel vor (Domain oder Betreff-Anfang): nur mit Belegen, Nachrichten, die Claude sehen darf, eingehend
@@ -10282,13 +10484,15 @@ class Speicher:
         self._nicht_fuer_claude(fuer_claude)
         if zustand is not None and zustand not in self._VORSCHLAG_ZUSTAENDE:
             raise Fehler("eingabe")
-        return [self._regel_vorschlag_aus(z["id"]) for z in self.db.execute(
+        zeilen = self._sichtbare(self.db.execute(
             "SELECT id, art, muster, herkunft, zustand FROM regel_vorschlaege WHERE (? IS NULL OR zustand = ?) ORDER BY zeit DESC, id DESC",
-            (zustand, zustand)) if self._sichtbar(z)]
+            (zustand, zustand)).fetchall())
+        bilanzen = self._vorschlag_bilanzen([(z["art"], z["muster"]) for z in zeilen])
+        return [self._regel_vorschlag_aus(z["id"], bilanzen[(z["art"], z["muster"])]) for z in zeilen]
 
     def _wartender_vorschlag(self, nummer) -> sqlite3.Row:
         z = self._eins("SELECT * FROM regel_vorschlaege WHERE id = ?", self._nummer(nummer))
-        if not self._sichtbar(z):
+        if not self._sichtbare([z]):
             raise Fehler("unbekannt")  # was nicht erscheint, kann nicht entschieden werden
         if z["zustand"] != "wartend":
             raise Fehler("vorschlag_entschieden")
@@ -10339,7 +10543,7 @@ class Speicher:
     # ---- Messung der Vorschläge (#271) ---------------------------------------------------------------------------------
     # Rückblick auf die Korrekturen der letzten Tage: Was hätte ein Satz von Mustern abgenommen, und was hätte er fälschlich
     # weggeräumt? Zwei Spalten, die Regeln (Nulllinie, ohne Modell) und Claude, als Beobachtung; zurückgehalten wird von Claude nur,
-    # was etwas fälschlich weggeräumt hätte (#297, _sichtbar).
+    # was etwas fälschlich weggeräumt hätte (#297, _sichtbare).
 
     def _rueckblick(self, muster: list[tuple[str, str]], seit: str) -> dict:
         """Zählt für Muster (art, wert): `entfallen` = Unterhaltungen mit geltendem „Nicht persönlich“ im Zeitraum, in denen ein
@@ -10347,19 +10551,23 @@ class Speicher:
         Unterhaltungen mit Treffer, die er beantwortet hat oder mit „Doch persönlich“ bzw. „Stimmt nicht“ zurückholte. Gruppen,
         Meldungen und bekannte Kontakte erfasst kein Muster."""
         treffer = {}
-        for art, wert in muster:
-            for z in self.db.execute(
-                    "SELECT u.id, EXISTS (SELECT 1 FROM handgriffe h WHERE h.unterhaltung_id = u.id AND h.zurueck IS NULL AND h.zeit >= ?1"
-                    " AND h.art = 'nicht_persoenlich') AS np, EXISTS (SELECT 1 FROM handgriffe h WHERE h.unterhaltung_id = u.id"
-                    " AND h.zurueck IS NULL AND h.zeit >= ?1 AND h.art IN ('doch_persoenlich', 'stimmt_nicht')) AS zurueck,"
-                    " NOT" + _OHNE_ANTWORT + " AS antwort FROM unterhaltungen u WHERE u.art NOT IN ('gruppe', 'automatisch', 'an_mich')"
-                    " AND NOT" + _KONTAKT + " AND " + _muster_passt("?2", "?3") + " AND (EXISTS (SELECT 1 FROM nachrichten rn"
-                    " WHERE rn.unterhaltung_id = u.id AND rn.zeit >= ?1) OR EXISTS (SELECT 1 FROM handgriffe h WHERE h.unterhaltung_id = u.id"
-                    " AND h.zurueck IS NULL AND h.zeit >= ?1))", (seit, art, wert)):
-                alt = treffer.get(z["id"], (0, 0, 0))
-                treffer[z["id"]] = (alt[0] or z["np"], alt[1] or z["zurueck"], alt[2] or z["antwort"])
+        for eines in self._rueckblick_treffer(muster, seit).values():
+            treffer.update(eines)
         falsch = sum(1 for _, zurueck, antwort in treffer.values() if zurueck or antwort)
         return {"entfallen": sum(1 for np, zurueck, antwort in treffer.values() if np and not zurueck and not antwort), "falsch": falsch}
+
+    def _rueckblick_treffer(self, muster: list[tuple[str, str]], seit: str) -> dict:
+        """Je Muster die Unterhaltungen des Rückblicks: {u_id: (nicht persönlich, zurückgeholt, beantwortet)}."""
+        if not muster:
+            return {}
+        lage = {z["id"]: (z["np"], z["zurueck"], z["antwort"]) for z in self.db.execute(
+            "SELECT u.id, EXISTS (SELECT 1 FROM handgriffe h WHERE h.unterhaltung_id = u.id AND h.zurueck IS NULL AND h.zeit >= ?1"
+            " AND h.art = 'nicht_persoenlich') AS np, EXISTS (SELECT 1 FROM handgriffe h WHERE h.unterhaltung_id = u.id"
+            " AND h.zurueck IS NULL AND h.zeit >= ?1 AND h.art IN ('doch_persoenlich', 'stimmt_nicht')) AS zurueck,"
+            " NOT" + _OHNE_ANTWORT + " AS antwort FROM unterhaltungen u WHERE u.art NOT IN ('gruppe', 'automatisch', 'an_mich')"
+            " AND NOT" + _KONTAKT + " AND (EXISTS (SELECT 1 FROM nachrichten rn WHERE rn.unterhaltung_id = u.id AND rn.zeit >= ?1)"
+            " OR EXISTS (SELECT 1 FROM handgriffe h WHERE h.unterhaltung_id = u.id AND h.zurueck IS NULL AND h.zeit >= ?1))", (seit,))}
+        return {m: {z["u_id"]: lage[z["u_id"]] for z in zeilen if z["u_id"] in lage} for m, zeilen in self._muster_zuordnen(muster).items()}
 
     def vorschlag_messung_ablegen(self, claude, tage: int = 30, wer: str = "ich") -> dict:
         """Misst und hält fest (eine Zeile, die neueste gilt): `claude` sind die Muster (art, wert), die Claude in diesem Lauf ohne
@@ -10397,20 +10605,24 @@ class Speicher:
                 "regeln": {"entfallen": z["regeln_entfallen"], "falsch": z["regeln_falsch"]},
                 "claude": {"entfallen": z["claude_entfallen"], "falsch": z["claude_falsch"]}, "claude_besser": bool(z["claude_besser"])}
 
-    def _sichtbar(self, z) -> bool:
+    def _sichtbare(self, zeilen: list) -> list:
         """Vorschläge von Claude erscheinen neben denen der Regeln (#297, ADR 0004), ob sie mehr abnehmen oder nicht. Zurückgehalten
         wird nur ein wartender, dessen Muster nach derselben Rechnung wie die Messung in den letzten 30 Tagen etwas fälschlich
         weggeräumt hätte; gerechnet wird beim Lesen, eine neue Antwort oder ein „Doch persönlich“ zählt also sofort."""
-        return (z["herkunft"] == "regeln" or z["zustand"] != "wartend"
-                or not self._rueckblick([(z["art"], z["muster"])], regeln.offen_seit(_jetzt(), 30))["falsch"])
+        def zu_pruefen(z):
+            return z["herkunft"] != "regeln" and z["zustand"] == "wartend"
+        treffer = self._rueckblick_treffer([(z["art"], z["muster"]) for z in zeilen if zu_pruefen(z)], regeln.offen_seit(_jetzt(), 30))
+        return [z for z in zeilen if not (zu_pruefen(z) and any(
+            zurueck or antwort for _, zurueck, antwort in treffer[(z["art"], z["muster"])].values()))]
 
     def claude_vorschlaege_aufraeumen(self, wer: str = "ich") -> int:
         """Löscht die wartenden Vorschläge von Claude, die nicht erscheinen dürfen (sie hätte nie jemand gesehen und sie würden
         dasselbe Muster für die Regeln sperren). Liefert die Zahl der gelöschten."""
         self._nur_ich(wer)
         with self._schreiben() as db:
-            nummern = [z["id"] for z in db.execute("SELECT id, art, muster, herkunft, zustand FROM regel_vorschlaege WHERE herkunft = 'claude' AND zustand = 'wartend'")
-                       if not self._sichtbar(z)]
+            wartend = db.execute("SELECT id, art, muster, herkunft, zustand FROM regel_vorschlaege WHERE herkunft = 'claude' AND zustand = 'wartend'").fetchall()
+            sichtbar = {z["id"] for z in self._sichtbare(wartend)}
+            nummern = [z["id"] for z in wartend if z["id"] not in sichtbar]
             for n in nummern:
                 db.execute("DELETE FROM regel_vorschlag_belege WHERE vorschlag_id = ?", (n,))
                 db.execute("DELETE FROM regel_vorschlaege WHERE id = ?", (n,))
@@ -10779,7 +10991,56 @@ class Speicher:
             "teilnehmer": teilnehmer, "herkunft": herkunft, "herkunft_stufe": stufe,
             "extern": buchung or any(self._ist_extern(k["art"], k["wert"], k["eigen"]) for k in leute),
             "teilnehmer_unbekannt": not leute and not buchung, "teilnehmer_woher": self._teilnehmer_woher(z["id"], fuer_claude),
+            "abwesend": [] if fuer_claude else self._termin_abwesend(z, leute),
         }
+
+    def _ortstag(self, zeit: str) -> str:
+        return datetime.fromisoformat(zeit.replace("Z", "+00:00")).astimezone(self.zeitzone).date().isoformat()
+
+    def _abwesende(self) -> list[dict]:
+        """Wer laut geltender Bewertung abwesend ist (#330): Absender der jüngsten automatischen Nachricht unter den Belegen, mit den
+        Kennungen seiner Person. Nichts bei Sammeladressen, Vergessenen und wenn die Person seither selbst wieder geschrieben hat."""
+        karte = self._gemerkt()
+        if karte is not None and "abwesende" in karte:
+            return karte["abwesende"]
+        heute, ergebnis = self._ortstag(_jetzt()), []
+        kandidaten = self.db.execute("SELECT unterhaltung_id FROM bewertungen WHERE stand = 'gilt' AND abwesend_bis >= ?",
+                                     (heute,)).fetchall() if self._abwesenheit else []
+        for (unterhaltung,) in kandidaten:
+            b = self.bewertung(unterhaltung)  # ohne Beleg oder nach dem Trennen eines Verlaufs gilt sie nicht
+            if not b or not b["abwesend_bis"]:
+                continue
+            n = self.db.execute(
+                "SELECT n.id, n.unterhaltung_id, n.zeit, k.id AS kennung, k.art, k.wert, k.person_id, k.stand FROM nachrichten n"
+                " JOIN kennungen k ON k.id = n.absender_id AND k.eigen = 0 WHERE n.richtung = 'eingehend' AND n.automatisch = 1"
+                " AND n.id IN (SELECT value FROM json_each(?)) ORDER BY n.zeit DESC, n.id DESC LIMIT 1", (json.dumps(b["belege"]),)).fetchone()
+            if not n or n["stand"] == "vergessen" or regeln.sammeladresse(n["art"], n["wert"]):
+                continue
+            ids, adressen = [n["kennung"]], {(n["art"], n["wert"])}
+            if n["person_id"] is not None and n["stand"] in ("sicher", "bestaetigt"):
+                weitere = self.db.execute("SELECT id, art, wert FROM kennungen WHERE person_id = ? AND stand IN " + _WIRKSAM, (n["person_id"],)).fetchall()
+                ids, adressen = [x["id"] for x in weitere], {(x["art"], x["wert"]) for x in weitere}
+            if not self.db.execute("SELECT 1 FROM nachrichten WHERE richtung = 'eingehend' AND automatisch = 0 AND zeit > ?"
+                                   " AND absender_id IN (SELECT value FROM json_each(?))", (n["zeit"], json.dumps(ids))).fetchone():
+                ergebnis.append({"kennungen": adressen, "bis": b["abwesend_bis"], "vom": self._ortstag(n["zeit"]),
+                                 "unterhaltung": n["unterhaltung_id"], "nachricht": n["id"]})
+        if karte is not None:
+            karte["abwesende"] = ergebnis
+        return ergebnis
+
+    def _termin_abwesend(self, z, leute: list[dict]) -> list[dict]:
+        """Hinweise an einem Termin (#330): je abwesendem Beteiligten, dessen Abwesenheit den Tag des Termins umfasst."""
+        abwesende = self._abwesende()
+        if not abwesende:
+            return []
+        tag = z["beginn"][:10] if z["ganztags"] else self._ortstag(z["beginn"])
+        ergebnis = {}
+        for a in sorted(abwesende, key=lambda a: a["nachricht"], reverse=True):
+            if a["vom"] <= tag <= a["bis"]:
+                for wer in leute:
+                    if (wer["art"], wer["wert"]) in a["kennungen"]:
+                        ergebnis.setdefault(min(a["kennungen"]), {"wer": wer, **{k: a[k] for k in ("bis", "vom", "unterhaltung", "nachricht")}})
+        return list(ergebnis.values())
 
     def _teilnehmer_woher(self, termin_id: int, fuer_claude: bool) -> list[dict]:
         """Je externem Teilnehmer (wirksame Kennung einer Person) mit geltendem Woher-Text {person, name, text, herkunft},

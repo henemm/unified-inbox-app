@@ -40,6 +40,7 @@ def stufe_nachholen(s, pfad):
     t.db.executescript("ALTER TABLE person_hinweise DROP COLUMN antwort; ALTER TABLE person_hinweise DROP COLUMN rueckfrage;"
                        " ALTER TABLE person_hinweise DROP COLUMN antwort_am; ALTER TABLE person_hinweise DROP COLUMN vorschlag;"
                        " ALTER TABLE person_hinweise DROP COLUMN entscheidung; ALTER TABLE person_hinweise DROP COLUMN uebernommen;")  # Stufe 68 (#678) ebenso
+    t.db.execute("ALTER TABLE bewertungen DROP COLUMN abwesend_bis")  # Stufe 78 (#330) ebenso
     t.db.executescript("DROP TABLE IF EXISTS veranstaltung_abgelehnt; DROP TABLE linkedin_nachschlagen; DROP TABLE linkedin_einladungen; DROP TABLE firma_frage_belege; DROP TABLE firma_fragen; DROP TABLE vorgang_zustand_wahlen; DROP TABLE firma_aenderungen; DROP TABLE firma_personen; DROP TABLE firma_adressen; DROP TABLE firmen; DROP TABLE vorgang_herausnahmen")  # Stufe 63 und 64 ebenso
     t.db.executescript("DROP TRIGGER ansprache_kennung; DROP TRIGGER ansprache_beteiligt; DROP TRIGGER ansprache_empfaenger; DROP TRIGGER ansprache_gesendet; DROP TRIGGER ansprache_geaendert; DROP TRIGGER ansprache_geloescht; DROP TRIGGER ansprache_verschoben; DROP TRIGGER ansprache_art; DROP TRIGGER ansprache_nicht_beteiligt; DROP TRIGGER ansprache_kein_empfaenger; DROP TRIGGER ansprache_name; DROP INDEX personen_ansprache_neu; ALTER TABLE personen DROP COLUMN ansprache; ALTER TABLE personen DROP COLUMN ansprache_neu;")  # Stufe 60 (#534) ebenso
     t.schliessen()

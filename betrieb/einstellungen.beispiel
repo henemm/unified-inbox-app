@@ -79,6 +79,7 @@ INBOX_LINKEDIN_RUECKBLICK=24
 
 # WhatsApp und Signal über den Beeper Server dieses Rechners (nur lesend): Zugang (leer: kein Abruf), Netze, Takt in
 # Sekunden, Rückblick in Monaten beim ersten Abruf.
+# „linkedin“ zusätzlich eintragen bringt neue LinkedIn-Nachrichten früher (nur mit INBOX_LINKEDIN_TOKEN; docs/kanaele.md, #8).
 INBOX_BEEPER_TOKEN=
 INBOX_BEEPER_NETZE=signal,whatsapp
 INBOX_BEEPER_TAKT=300

@@ -23,7 +23,7 @@ HUELLE_PFADE = ("inbox/oberflaeche/", "inbox/seiten.py")
 DATEI = "inbox/aenderungen.py"
 
 EINTRAEGE = (
-    {"nr": 79, "datum": "2027-01-02",
+    {"nr": 80, "datum": "2027-01-02",
      "de": {"satz": "Auf „Gelernt“ stehen jetzt Vorschläge für neue Regeln.",
             "punkte": ["Jeder Vorschlag zeigt, woher er kommt, seine Belege und wie viele Unterhaltungen er betrifft.",
                        "Erst dein Tipp auf „Übernehmen“ macht daraus eine Regel; zurücknehmen kannst du sie jederzeit.",
@@ -32,6 +32,13 @@ EINTRAEGE = (
             "punkte": ["Each suggestion shows where it comes from, its evidence and how many conversations it affects.",
                        "It only becomes a rule when you tap “Accept”; you can undo it at any time.",
                        "The three largest come first; you can show more."]}},
+    {"nr": 79, "datum": "2027-01-02",
+     "de": {"satz": "Was Claude an einem Vorgang als erledigt erkennt, bleibt jetzt sichtbar.",
+            "punkte": ["Unter „Offen“ und „Vereinbart“ steht dann zum Beispiel „1 erledigt“; ein Tipp zeigt die Nachricht dazu.",
+                       "Stimmt es nicht, holt „Wieder öffnen“ den Punkt zurück."]},
+     "en": {"satz": "Items Claude recognises as done in a case now stay visible.",
+            "punkte": ["Below the open and agreed items you then see, for example, “1 done”; tap it to see the message behind it.",
+                       "If that is wrong, “Reopen” brings the item back."]}},
     {"nr": 78, "datum": "2027-01-02",
      "de": {"satz": "Beim Wischen in der Inbox siehst du jetzt, was passiert.",
             "punkte": ["Nach rechts: Haken und „Erledigt“ auf Grün; nach links: Uhr und „Später“ auf Grau.",

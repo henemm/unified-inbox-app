@@ -1235,6 +1235,15 @@ a.verweis { font-size: 13px; }
 ul.vorgang-punkte { list-style: none; margin: 0; padding: 0; }
 .vorgang-punkte li { padding: 12px 0; border-top: 1px solid var(--li); }
 .vorgang-punkte .punkt-text { margin: 0 0 4px; overflow-wrap: anywhere; }
+.punkte-erledigt > summary { display: flex; align-items: center; gap: 10px; min-height: 44px; font-size: 15px; color: var(--mu); border-top: 1px solid var(--li); cursor: pointer; list-style: none; }
+.punkte-erledigt > summary::-webkit-details-marker { display: none; }
+.punkte-erledigt > summary::after { content: ''; width: 8px; height: 8px; margin: -4px 6px 0 auto; border: solid currentColor; border-width: 0 2px 2px 0; transform: rotate(45deg); }
+.punkte-erledigt[open] > summary::after { margin-top: 4px; transform: rotate(225deg); }
+.punkte-erledigt > summary svg { flex: none; width: 22px; height: 22px; color: var(--ac); }
+.punkte-erledigt li { padding-left: 32px; }
+.punkte-erledigt .punkt-text { color: var(--mu); }
+.punkte-erledigt .punkt-warum { margin: 0; font-size: 14px; line-height: 1.4; overflow-wrap: anywhere; }
+.punkte-erledigt .stand-belege { padding: 0; }
 .vorgang-punkte .punkt-frist { white-space: nowrap; }
 .vorgang-punkte textarea { width: 100%; box-sizing: border-box; font: inherit; }
 .frage { margin: 8px 0; }
