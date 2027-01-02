@@ -23,6 +23,13 @@ HUELLE_PFADE = ("inbox/oberflaeche/", "inbox/seiten.py")
 DATEI = "inbox/aenderungen.py"
 
 EINTRAEGE = (
+    {"nr": 78, "datum": "2027-01-02",
+     "de": {"satz": "Beim Wischen in der Inbox siehst du jetzt, was passiert.",
+            "punkte": ["Nach rechts: Haken und „Erledigt“ auf Grün; nach links: Uhr und „Später“ auf Grau.",
+                       "Erst wenn die Fläche kräftig wird, passiert beim Loslassen etwas."]},
+     "en": {"satz": "Swiping in the Inbox now shows what will happen.",
+            "punkte": ["Right: a check mark and “Done” on green; left: a clock and “Later” on grey.",
+                       "Only once the colour turns strong does letting go do something."]}},
     {"nr": 77, "datum": "2027-01-01",
      "de": {"satz": "Auch zu einem LinkedIn-Kontakt aus der Suche lässt sich jetzt nachschlagen, wer das ist.",
             "punkte": ["Die Suchwörter siehst du vorher, gesucht wird erst auf deinen Tipp.",

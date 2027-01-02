@@ -890,6 +890,18 @@ button.knapp.voll { color: var(--auf-ac); background: var(--ac); border-color: v
 
 /* Handgriffe im Eingang (#193): Wischen, Leiste der Unterhaltung, Hinweis mit Rückgängig, Tastenhilfe. */
 ul.eingang a.zeile { touch-action: pan-y; }
+/* Hinter der gezogenen Karte (#783): Erledigt auf Grün (links, dort wird es frei), Später auf Grau (rechts); unter der Schwelle blass,
+   ab der Schwelle kräftig. Wort unter dem Zeichen, damit es beim Erreichen der Schwelle (80 px) ganz zu sehen ist. */
+ul.eingang > li { position: relative; isolation: isolate; }
+.wisch-grund {
+  position: absolute; left: 0; right: 0; z-index: -1; display: flex; flex-direction: column; justify-content: center; align-items: flex-start;
+  gap: 4px; padding: 0 10px; font-size: 13px; font-weight: 700; line-height: 1.2; border-radius: 16px; overflow: hidden; pointer-events: none;
+}
+.wisch-grund svg { width: 22px; height: 22px; }
+.wisch-grund[data-art="erledigt"] { color: var(--ac); background: var(--tint); }
+.wisch-grund[data-art="erledigt"].kraeftig { color: var(--auf-ac); background: var(--ac); }
+.wisch-grund[data-art="spaeter"] { align-items: flex-end; color: var(--mu); background: var(--li); }
+.wisch-grund[data-art="spaeter"].kraeftig { color: var(--sf); background: var(--mu); }
 .handgriffe { display: flex; flex-wrap: wrap; margin-top: 8px; }
 .handgriffe .ortzeile { flex-basis: 100%; }
 .handgriff-hinweis {

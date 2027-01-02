@@ -566,16 +566,41 @@ function rueckgaengigZeigen(satz, zurueck, nachher) {
   handgriffStand.uhr = setTimeout(hinweisLeeren, HANDGRIFF_MS);
 }
 
+// Was hinter der Karte steht, während sie gezogen wird (#783): Zeichen und Wort der Handlung, ab WISCH_PX kräftig. Die Fläche
+// gibt es nur während des Ziehens; sie ist reine Anzeige, die Handlung selbst melden Hinweis und Blatt.
+const WISCH_ZEICHEN = {
+  erledigt: [['path', { d: 'M5 12.8 9.8 17.5 19.5 7' }]],
+  spaeter: [['circle', { cx: 12, cy: 12, r: 8.5 }], ['path', { d: 'M12 7.5V12l3 2' }]],
+};
+function wischGrund(a, weit) {
+  let grund = a.parentElement.querySelector('.wisch-grund');
+  if (!weit) return grund?.remove();
+  const art = weit > 0 ? 'erledigt' : 'spaeter';
+  if (grund?.dataset.art !== art) {
+    grund?.remove();
+    grund = el('div', { class: 'wisch-grund', 'data-art': art, 'aria-hidden': 'true' },
+      svgZeichnen(WISCH_ZEICHEN[art], LINIE), el('span', { text: t('web.handgriff.' + art) }));
+    Object.assign(grund.style, { top: a.offsetTop + 'px', height: a.offsetHeight + 'px' });
+    a.before(grund);
+  }
+  grund.classList.toggle('kraeftig', Math.abs(weit) >= WISCH_PX);
+}
+
 // Wischen mit Finger oder Stift: nach rechts `rechts`, nach links `links` (#213); die Zeile folgt, ein kurzer Weg bleibt
 // ohne Wirkung.
 function wischen(a, rechts, links) {
+  // Der Pfeil zum Original liegt auf der Karte und geht mit ihr.
+  const ziehen = (px) => {
+    for (const teil of [a, a.parentElement.querySelector('a.original')]) if (teil) teil.style.transform = px ? `translateX(${px}px)` : '';
+    wischGrund(a, px);
+  };
   let start = null;
   let weit = 0;
   let gewischt = false;
   const ende = (gilt) => {
     if (start === null) return;
     start = null;
-    a.style.transform = '';
+    ziehen(0);
     if (!gilt || Math.abs(weit) < WISCH_PX) return;
     gewischt = true;
     setTimeout(() => { gewischt = false; }, 400);
@@ -585,7 +610,7 @@ function wischen(a, rechts, links) {
   a.addEventListener('pointermove', (e) => {
     if (start === null) return;
     weit = e.clientX - start;
-    a.style.transform = `translateX(${weit}px)`;
+    ziehen(weit);
   });
   a.addEventListener('pointerup', () => ende(true));
   a.addEventListener('pointercancel', () => ende(false));

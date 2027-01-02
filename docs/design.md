@@ -74,6 +74,7 @@ Diese beiden Bilder zeigen den überholten Stand (Stand in Spalten, viele „Bel
 - Ausnahme: Gehört ein Eintrag zu einem Vorgang und braucht dich, steht der Vorgang im Titel und das orange Ausrufezeichen unter dem Dienst-Zeichen.
 - Neues hat einen grünen Punkt am Datum. Er ist die Lesemarke der Unterhaltung (#591, 29.12.2026): Er steht, solange seit dem letzten Öffnen eine neue eingehende Nachricht da ist, verschwindet beim Öffnen und kommt mit der nächsten neuen Nachricht wieder; die Marke gilt auf allen Geräten, liegt nur im Dienst und markiert an der Quelle nichts als gelesen. Er bedeutet nicht mehr „neu und persönlich“, das zeigt nur noch der Bereich. Dieselbe Zahl steht an „Inbox“ in der Navigation (Unterhaltungen mit Ungesehenem, alle gezählt, nicht nur die gezeigten; #591, 29.12.2026).
 - Nur im geöffneten Eintrag: Konto, „Stimmt nicht“ und alle weiteren Hinweise.
+- **Beim Wischen steht hinter der Karte, was passiert** (#783, 02.01.2027): nach rechts Haken und „Erledigt“ auf Grün, nach links Uhr und „Später“ auf Grau; unter der Schwelle (80 px) blass, ab der Schwelle kräftig. Ohne Wischen ist nichts zu sehen; Wirkung der Gesten und „Rückgängig“ bleiben.
 
 ### Woher ein Text kommt
 
@@ -215,6 +216,7 @@ Das Bedienkonzept (`docs/pwa-standard.md`) gilt für alles, was dieses Dokument 
 
 | Datum | Ticket | Änderung |
 |---|---|---|
+| 2027-01-02 | #783 | Beim Wischen in der Inbox-Liste zeigt die Fläche hinter der Karte die Handlung: rechts Haken und „Erledigt“ auf Grün, links Uhr und „Später“ auf Grau, unter der Schwelle blass, ab der Schwelle kräftig |
 | 2027-01-01 | #770 | „Wer ist das?“ steht auch auf der Seite eines LinkedIn-Kontakts unter den Knöpfen, mit denselben Texten und Knöpfen wie an der Person (Entwurf A) |
 | 2027-01-01 | #770 | „In Contacts aufnehmen“ ist der Hauptknopf auf der Seite eines LinkedIn-Kontakts, rechts neben „Auf LinkedIn ansehen“; danach die neue Person mit „Rückgängig“ unten (Entwurf A) |
 | 2027-01-01 | #763, #770 | LinkedIn-Kontakte ohne Nachricht erscheinen in der Suche in einem eigenen Bereich und haben eine eigene Seite mit „Auf LinkedIn ansehen“ (Wahl des Betreibers: Entwurf A, Bilder unter `docs/artifacts/763-linkedin/`) |
