@@ -166,9 +166,12 @@ Wacht im Dauerbetrieb über Beeper Server und löst den Wächter und die stündl
 |---|---|---|
 | Angehalten wegen Warnzeichen | `high` (auch Telegram) | `low` bei `freigeben` |
 | Beeper Server läuft nicht / Zugang abgelehnt / 30 Minuten nicht erreichbar | `high` | `low`, sobald es wieder geht |
+| LinkedIn getrennt oder nicht mehr angemeldet (nur mit `LINKEDIN=an`) | `high` | `low`, sobald es wieder angemeldet ist |
 | Stille eines Netzes über der Schwelle | `normal` (kein Telegram) | `low`, sobald wieder Aktivität |
 
 Meldungen enthalten nur Netznamen, Zahlen und Zustandswörter, nie Inhalte. Den Meldeweg prüft man ohne Anhalten mit einer Testmeldung `send.sh infra broadcast low "Beeper-Wächter: Test" "Meldeweg-Test"` und `ack.sh <id>`.
+
+**LinkedIn mitbeobachten (#8):** `LINKEDIN=an` in `/etc/beeper-waechter.conf`, unmittelbar bevor der Betreiber LinkedIn bei Beeper anmeldet; ein Neustart ist nicht nötig. Danach `linkedin` in `INBOX_BEEPER_NETZE` ([`kanaele.md`](kanaele.md#linkedin)). In den ersten zwei Wochen täglich `waechter.py stand` ansehen (`linkedin`: Treffer und `verbunden`).
 
 Bedient wird er mit `waechter.py stand` und `waechter.py freigeben` (hebt nur den Vermerk „angehalten“ auf; Beeper Server wird dabei nicht gestartet). Die Einrichtung der Probe (`beeper-probe einrichten`) schaltet deren Zeitgeber wieder ein; wer sie für eine neue Kopplung benutzt, schaltet sie danach wieder aus.
 
