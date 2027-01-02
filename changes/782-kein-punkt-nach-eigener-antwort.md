@@ -1,0 +1,1 @@
+Hast du in einer Unterhaltung oder Gruppe zuletzt selbst geschrieben, auch am Handy, steht in der Inbox kein grüner Punkt mehr, und die Zahl an „Inbox“ zählt sie nicht mit (#782). Schreibt danach jemand, kommt der Punkt wieder. Automatische Antworten wie eine Abwesenheitsnotiz zählen nicht als deine Antwort.
