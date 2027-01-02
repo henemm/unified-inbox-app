@@ -1133,9 +1133,9 @@ SCHEMA = (
     CREATE INDEX linkedin_nachschlagen_profil ON linkedin_nachschlagen(profil, stand);
     """,
     # Stufe 76 (#777): Namen früher Vergessener aus den Hinweisen an Claude, so wie `_hinweise_ohne` es seither beim Vergessen tut. Nur
-    # was eindeutig ist: Die Nummer gibt es nicht mehr; oder wer sie trägt, entstand erst nach Claudes Antwort (ohne Antwort: nach dem
-    # Hinweis) und hieß laut Verlauf nie so, wie dort steht; oder der Eintrag einer übernommenen Umbenennung fehlt im Verlauf der Person,
-    # denn der geht nur mit ihr.
+    # was eindeutig ist: Die Nummer gibt es nicht mehr; oder wer sie trägt, entstand erst nach dem Hinweis (nicht erst nach Claudes
+    # Antwort: auch während des Laufs wird vergessen) und hieß laut Verlauf nie so, wie dort steht; oder der Eintrag einer übernommenen
+    # Umbenennung fehlt im Verlauf der Person, denn der geht nur mit ihr.
     """
     CREATE TEMP TABLE hinweis_umbenannt_weg AS
         SELECT h.id AS hinweis, e.key AS stelle, json_extract(e.value, '$[0]') AS nummer FROM person_hinweise h JOIN json_each(h.uebernommen, '$.namen') e
@@ -1143,7 +1143,7 @@ SCHEMA = (
                           AND json_extract(v.angaben, '$.alt') = json_extract(e.value, '$[1]') AND json_extract(v.angaben, '$.neu') = json_extract(e.value, '$[2]'));
     CREATE TEMP TABLE hinweis_weg AS
         WITH stellen AS (
-            SELECT h.id AS hinweis, e.key AS stelle, coalesce(nullif(h.antwort_am, ''), h.am) AS bis, json_extract(e.value, '$.art') AS art,
+            SELECT h.id AS hinweis, e.key AS stelle, h.am AS bis, json_extract(e.value, '$.art') AS art,
                    coalesce(json_extract(e.value, '$.alt'), json_extract(e.value, '$.text')) AS name,
                    json_extract(e.value, iif(json_extract(e.value, '$.art') = 'zusammenfuehren', '$.andere', '$.person')) AS nummer
             FROM person_hinweise h JOIN json_each(h.vorschlag) e

@@ -258,6 +258,25 @@ def test_bestand_verliert_auch_das_urteil_zum_paar(firma):
     assert "Zoe" not in zeile(s, h)
 
 
+@pytest.mark.parametrize("art", ["rolle", "zusammenfuehren"])
+def test_bestand_auch_wenn_waehrend_claudes_lauf_vergessen_wurde(firma, art):
+    """Vorgeschlagen, vergessen, Nummer neu vergeben, und erst dann antwortet Claude: Der Nachfolger ist älter als die Antwort."""
+    s, f, mira, zoe, weg = firma
+    if art == "rolle":
+        s.firma_person_zuordnen(f, zoe)
+        h = hinweis(s, f, ("rolle", {"person": zoe, "rolle": "Chefin"}))
+    else:
+        h = s.hinweis_geben(mira, "Das ist dieselbe.")["id"]
+        s.hinweis_vorschlagen(h, "zusammenfuehren", mira, "", [], andere=zoe)
+        fertig(s, h)
+    weg(True)
+    s.db.execute("UPDATE person_hinweise SET am = '2025-01-01T00:00:00Z', antwort_am = '2099-01-01T00:00:00Z'")
+    bestand_bereinigen(s)
+    assert "Zoe" not in zeile(s, h)
+    with fehler("hinweis_person_weg"):
+        s.hinweis_uebernehmen(h)
+
+
 def test_bestand_laesst_wer_nach_der_antwort_entstand_und_spaeter_umbenannt_wurde(firma):
     """Claude antwortet, jemand kommt neu dazu, dann erst der Vorschlag: Der Verlauf der Person belegt, dass sie gemeint ist."""
     s, f, _, zoe, _ = firma
