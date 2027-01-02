@@ -474,6 +474,8 @@ def test_weder_protokoll_noch_meldung_nennen_die_anmeldung(li):
     ("whatsmeow: linkedin account suspended", (1, 0, 0, 0), (1, 0, 0, 0)),
     ("vorschau https://linkedin.com/in/x account suspended", (1, 0, 0, 0), (1, 0, 0, 0)),
     ("vorschau www.linkedin.com account suspended", (1, 0, 0, 0), (1, 0, 0, 0)),
+    ('{"msg":"linkedin","u":"https://x.example/z","bridge":"whatsapp","err":"account suspended"}', (1, 0, 0, 0), (1, 0, 0, 0)),
+    ("linkedin-proxy https://web.whatsapp.com/ws account suspended", (1, 0, 0, 0), (1, 0, 0, 0)),
     ("erfunden:12 account suspended", (1, 0, 0, 0), (1, 0, 0, 0)),
     ("linkedin, whatsapp: account suspended", (1, 0, 0, 0), (1, 0, 0, 0))])
 def test_protokollzeilen_zaehlen_nur_sicher_erkannt_fuer_linkedin(tmp_path, monkeypatch, zeile, mit, ohne):
@@ -641,3 +643,10 @@ def test_scheitert_der_linkedin_teil_bei_einem_warnzeichen_wird_angehalten(li):
     li.log_linkedin = (1, 0)
     li.waechter()
     assert HALT in li.befehle
+
+
+def test_eine_kennung_mit_kaputten_zeichen_verdeckt_keine_warnung(li):
+    li.nachbau.konten[-1]["loginID"] = "\ud800abcdef"
+    li.log_treffer = (1, 0)
+    li.waechter()
+    assert HALT in li.befehle and li.protokoll()[-1]["grund"] == "protokoll:warnung"

@@ -212,7 +212,7 @@ def warnzeichen(eigene):
 
 
 def abdruck(kennung):
-    return hashlib.sha256(kennung.encode()).hexdigest()[:16]
+    return hashlib.sha256(kennung.encode("utf-8", "replace")).hexdigest()[:16]
 
 
 def linkedin_teilen(konten):
@@ -245,10 +245,10 @@ def linkedin_kennungen(li, teile):
 
 def nur_linkedin(datei, zeile, kennungen):
     """Ob eine Protokollzeile sicher allein zu LinkedIn gehört. Im Zweifel nein: Dann gilt sie für alle Netze."""
-    klein = re.sub(r"https?://\S+", " ", (datei + " " + zeile).lower())
+    klein = (datei + " " + zeile).lower()
     if any(n in klein for n in FREMD):
         return False
-    return bool(LINKEDIN_NAME.search(klein)) or any(abdruck(w) in kennungen for w in re.findall(r"[^\s\"',;=()\[\]{}]+", zeile))
+    return bool(LINKEDIN_NAME.search(re.sub(r"https?://\S+", " ", klein))) or any(abdruck(w) in kennungen for w in re.findall(r"[^\s\"',;=()\[\]{}]+", zeile))
 
 
 def linkedin_trennen(tok, eigene, andere):
