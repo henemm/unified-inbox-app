@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Erledigte Punkte sichtbar</title>
+<meta name="claude:search" content="Entwurfsseite für eine Inbox-Web-App: Punkte unter „Offen“, die Claude als erledigt abhakt, bleiben mit Beleg sichtbar und lassen sich wieder öffnen. Heute neben zwei Entwürfen als Handy- und Rechner-Bildschirme, mit Empfehlung. Erfundene Beispieldaten.">
+<style>
+:root{color-scheme:light;--bg:#F2F4F0;--sf:#fff;--ink:#1A2521;--mu:#4C5752;--ac:#1F6F5B;--li:rgba(26,37,33,.12);--hl:#E3EFE9}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(28px,4vw,56px);padding-inline:max(5vw,16px)}
+.in{max-width:1180px;margin:0 auto}
+h1{font-size:clamp(32px,5vw,48px);line-height:1.05;margin:0 0 14px}
+h2{font-size:clamp(24px,3vw,32px);line-height:1.15;margin:0 0 10px}
+h3{font-size:19px;margin:0 0 6px}
+p{max-width:68ch;margin:0 0 12px}
+.mu{color:var(--mu)}.klein{font-size:14px;color:var(--mu)}
+.kopf{background:var(--ac);color:#fff}
+.kopf .mu{color:rgba(255,255,255,.85)}
+.reihe{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:24px;align-items:start;margin-top:20px}
+figure{margin:0}
+figure img{display:block;width:100%;max-width:320px;border-radius:28px;border:1px solid var(--li);box-shadow:0 8px 28px rgba(0,0,0,.08);background:#fff}
+figcaption{margin-top:10px;font-size:15px;color:var(--mu);max-width:320px}
+figcaption b{color:var(--ink)}
+.karte{background:var(--sf);border:1px solid var(--li);border-radius:18px;padding:18px 20px}
+.zwei{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:18px;margin-top:16px}
+ul{margin:6px 0 0;padding-left:20px}li{margin:4px 0}
+.marke{display:inline-block;font-size:14px;font-weight:700;padding:3px 10px;border-radius:99px;background:var(--hl);color:var(--ac);margin-bottom:10px}
+.wahl{border:2px solid var(--ac)}
+.text{font-family:ui-monospace,Menlo,monospace;font-size:15px;background:var(--hl);padding:2px 6px;border-radius:6px}
+nav.scroll{display:flex;gap:18px;overflow-x:auto;padding-block:10px;font-size:15px}
+nav a{color:var(--ac);font-weight:600;text-decoration:none;white-space:nowrap}
+.hell{background:var(--sf)}
+.breit{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:24px;margin-top:24px}
+.breit figure img,.breit figcaption{max-width:none}.breit figure img{border-radius:14px}
+.tab{overflow-x:auto;margin-top:18px}
+table{border-collapse:collapse;width:100%;min-width:520px;font-size:16px;font-variant-numeric:tabular-nums}
+th,td{text-align:left;padding:12px 14px;border-bottom:1px solid var(--li);vertical-align:top}
+thead th{font-size:14px;color:var(--mu)}tbody th{font-weight:600}
+td.gut{color:var(--ac);font-weight:700}</style>
+</head>
+<body>
+<header class="band kopf"><div class="in">
+<h1>Was Claude unter „Offen“ abhakt, bleibt sichtbar</h1>
+<p class="mu">Erledigt Claude einen offenen Punkt, verschwindet er heute ohne Hinweis. Künftig siehst du, was erledigt ist und welche Nachricht das belegt, und kannst den Punkt wieder öffnen. Zu wählen ist, ob das gleich dasteht (A) oder hinter einer Zeile liegt (B).</p>
+</div></header>
+<section class="band hell" id="heute"><div class="in">
+<h2>Heute: der Punkt ist einfach weg</h2>
+<p>Im Beispiel gab es drei offene Punkte. Um 08:40 ging das Protokoll an Jonas Albrecht raus, Claude hat den Punkt „Protokoll der Baubesprechung an Jonas Albrecht schicken“ beendet. Zu sehen sind nur noch zwei.</p>
+<div class="reihe"><figure><img src="heute-handy.png" alt="Heute am Handy: unter Offen stehen nur noch zwei Punkte"><figcaption><b>Heute am Handy.</b> Kein Hinweis auf den dritten Punkt.</figcaption></figure></div>
+<p class="klein" style="margin-top:16px">Alle Namen und Nachrichten sind erfunden. „Heute“ sind Bilder aus der echten App; die Entwürfe sind darin umgestellt.</p>
+</div></section>
+<section class="band" id="a"><div class="in">
+<span class="marke">Empfehlung</span>
+<h2>Entwurf A: erledigt steht mit Haken darunter</h2>
+<p>Der Punkt rückt ans Ende der Liste, blasser und mit Haken. Darunter stehen der Anfang der Nachricht, die ihn erledigt hat, und „Wieder öffnen“. Nach sieben Tagen verschwindet er hinter einer Zeile „1 erledigt“, damit die Liste kurz bleibt.</p>
+<div class="reihe">
+<figure><img src="a-handy.png" alt="Entwurf A am Handy: dritter Punkt mit Haken, Nachricht und Wieder öffnen"><figcaption><b>Entwurf A am Handy.</b> Punkt, Grund und Rückweg auf einen Blick.</figcaption></figure>
+<figure><img src="a-handy-beleg.png" alt="Blatt mit der belegenden Nachricht"><figcaption><b>Tipp auf „1 Beleg“.</b> Das bekannte Blatt; „Original“ zeigt die ganze Nachricht.</figcaption></figure>
+<figure><img src="a-handy-wieder.png" alt="Nach Wieder öffnen: der Punkt ist wieder offen, unten Rückgängig"><figcaption><b>Tipp auf „Wieder öffnen“.</b> Der Punkt ist wieder offen, unten steht „Rückgängig“.</figcaption></figure>
+</div>
+<div class="breit">
+<figure><img src="heute-rechner.png" alt="Heute am Rechner"><figcaption><b>Heute am Rechner.</b></figcaption></figure>
+<figure><img src="a-rechner.png" alt="Entwurf A am Rechner"><figcaption><b>Entwurf A am Rechner.</b></figcaption></figure>
+</div>
+<div class="zwei"><div class="karte"><h3>Der Preis</h3><p>Die Liste ist bis zu sieben Tage lang um die erledigten Punkte länger.</p></div></div>
+</div></section>
+<section class="band hell" id="b"><div class="in">
+<h2>Entwurf B: nur eine Zeile „1 erledigt“</h2>
+<p>Unter den offenen Punkten steht immer nur die Zahl. Ein Tipp klappt dieselben Angaben auf wie in A.</p>
+<div class="reihe">
+<figure><img src="b-handy.png" alt="Entwurf B am Handy, zugeklappt"><figcaption><b>Entwurf B, zugeklappt.</b></figcaption></figure>
+<figure><img src="b-handy-auf.png" alt="Entwurf B am Handy, aufgeklappt"><figcaption><b>Nach einem Tipp.</b></figcaption></figure>
+</div>
+<div class="breit" style="max-width:570px"><figure><img src="b-rechner.png" alt="Entwurf B am Rechner"><figcaption><b>Entwurf B am Rechner.</b></figcaption></figure></div>
+<div class="zwei"><div class="karte"><h3>Der Preis</h3><p>Ruhiger, aber ein Irrtum von Claude fällt nur auf, wenn du nachsiehst.</p></div></div>
+</div></section>
+<section class="band" id="rest"><div class="in">
+<h2>Warum A, und was in beiden gilt</h2>
+<p>Ein falscher Haken soll dir auffallen. Das gelingt nur, wenn er zu sehen ist, solange er neu ist. Hast du lieber eine kurze Liste und vertraust dem Haken, passt B.</p>
+<ul>
+<li>Was du wieder öffnest, beendet Claude nicht noch einmal mit derselben Nachricht, nur mit einer neuen.</li>
+<li>Unter „Vereinbart“ verschwinden Punkte heute genauso. Sie bekommen dieselbe Darstellung.</li>
+<li>Verworfen: Claude fragt vor jedem Abhaken nach. Das wäre je Punkt ein Tipp mehr.</li>
+</ul>
+<h3 style="margin-top:24px">Neue Texte</h3>
+<p>„Erledigt“ · „1 erledigt“, „3 erledigt“ · „Wieder öffnen“ · „Wieder offen“</p>
+</div></section>
+</body></html>
