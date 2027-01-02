@@ -4565,7 +4565,7 @@ function gelerntVorschlag(v, entscheiden) {
     ...(v.beantwortet ? [el('p', { class: ['klein', 'vorschlag-warnung'], text: fmt(t(v.beantwortet === 1
       ? 'web.gelernt.beantwortet_eine' : 'web.gelernt.beantwortet_viele'), { n: v.beantwortet }) })] : []),
     ...(v.betrifft >= GELERNT_VIELE ? [el('p', { class: ['klein', 'vorschlag-warnung'], text: fmt(t('web.gelernt.viele'), { n: v.betrifft }) })] : []),
-    liste, el('div', { class: 'knoepfe entscheidung' }, knopf('uebernehmen', 'web.gelernt.uebernehmen', 'knopf haupt'),
+    liste, el('div', { class: ['knoepfe', 'entscheidung'] }, knopf('uebernehmen', 'web.gelernt.uebernehmen', ['knopf', 'haupt']),
       knopf('nein', 'web.gelernt.nein', 'knopf'), knopfBelege));
 }
 
