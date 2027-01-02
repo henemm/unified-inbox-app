@@ -1229,6 +1229,10 @@ SCHEMA = (
     CREATE TRIGGER IF NOT EXISTS linkedin_nachschlagen_nummer AFTER DELETE ON linkedin_nachschlagen BEGIN
         UPDATE nummern SET hoechste = old.id WHERE tabelle = 'linkedin_nachschlagen' AND hoechste < old.id; END;
     """,
+    # Stufe 78 (Hinweis an Terminen mit Abwesenden, #330 von #287): `abwesend_bis` = letzter Tag einer Abwesenheit laut automatischer Antwort.
+    """
+    ALTER TABLE bewertungen ADD COLUMN abwesend_bis TEXT;
+    """,
 )
 # Tabellen, deren Nummern sich Merkbücher (Verlauf, Protokoll der Firmen, Abbilder, Hinweise) ohne Fremdschlüssel merken und deren Zeilen mit
 # einer Person gehen können (#784). Jedes Einfügen nennt die Nummer aus `Speicher._nummer_neu`, sonst vergäbe SQLite eine gelöschte neu.
@@ -1612,6 +1616,7 @@ class Speicher:
                 self.db.execute("ROLLBACK")
                 raise
             self.db.execute("COMMIT")
+        self._abwesenheit = any(r[1] == "abwesend_bis" for r in self.db.execute("PRAGMA table_info(bewertungen)"))  # Stufe 78 (#330)
         self._vorab = any(r[1] == "spaeter_bis" for r in self.db.execute("PRAGMA table_info(bewertungen)"))  # Stufe 44 (#294), sonst keine Angaben für „Später bis“ und Vertretung
         self._nachfassen_ok = len(SCHEMA) >= 58  # ohne Stufe 58 (nur in Tests mit verkürztem Schema) kein „Noch warten“ beim Nachfassen (#422)
         self._nachpruefung = len(SCHEMA) >= 56  # ohne Stufe 56 (nur in Tests mit verkürztem Schema) keine Nachprüfung (#467)
@@ -4101,6 +4106,20 @@ class Speicher:
             raise Fehler("bewertung_feld", feld="spaeter_bis", regel=regel)
         return tag.isoformat()
 
+    @staticmethod
+    def _bewertung_abwesend_bis(wert) -> str | None:
+        """Letzter Tag einer Abwesenheit: JJJJ-MM-TT, höchstens ein Jahr voraus. Ein vergangener Tag gilt (er zeigt nur nichts)."""
+        if wert is None:
+            return None
+        regel = "ein Tag JJJJ-MM-TT, höchstens ein Jahr voraus"
+        try:
+            tag = datetime.strptime(wert, "%Y-%m-%d").date()
+        except (TypeError, ValueError):
+            raise Fehler("bewertung_feld", feld="abwesend_bis", regel=regel) from None
+        if tag > date.fromisoformat(_jetzt()[:10]) + timedelta(days=SPAETER_HOECHSTENS_TAGE):
+            raise Fehler("bewertung_feld", feld="abwesend_bis", regel=regel)
+        return tag.isoformat()
+
     def _bewertung_vertretung(self, db, unterhaltung_id: int, wert) -> dict | None:
         """Entwurf an eine Vertretung: {name, text}. Er wird nie gesendet (es gibt keinen Weg an eine andere Adresse); die Seite bietet
         nur „Text kopieren“. Der Text läuft durch dieselbe Prüfung wie ein Entwurf (Angaben, die nirgends in der Unterhaltung stehen)."""
@@ -4208,7 +4227,7 @@ class Speicher:
         Unterhaltung, die Claude sehen darf) und nur für eine Unterhaltung, die Claude sehen darf. Die frühere Bewertung wird
         ersetzt und bleibt als Fassung. Es löst nichts aus. Antwort: `bewertung`."""
         if wer != "claude" or not isinstance(angaben, dict) or set(angaben) - {"kurzfassung", "einschaetzung", "wichtig", "grund", "kernpunkte", "antwort", "hinweis",
-                                                                              "spaeter_bis", "vertretung"}:
+                                                                              "spaeter_bis", "vertretung", "abwesend_bis"}:
             raise Fehler("eingabe")
         kurz = _feld_lesen("kurzfassung", f"ein Satz in einer Zeile, höchstens {BEWERTUNG_KURZ} Zeichen", angaben.get("kurzfassung"), BEWERTUNG_KURZ, einzeilig=True)
         grund = _feld_lesen("grund", f"höchstens {EINORDNUNG_TEXT} Zeichen", angaben.get("grund"), EINORDNUNG_TEXT)
@@ -4227,6 +4246,7 @@ class Speicher:
                                f"beantwortet ({', '.join(ANTWORT_BEANTWORTET)}), reaktion ({', '.join(ANTWORT_REAKTIONEN)}), am_zug "
                                f"({', '.join(ANTWORT_AM_ZUG)}) und naechster_schritt (höchstens {BEWERTUNG_PUNKT} Zeichen) sind nötig, offen höchstens {BEWERTUNG_PUNKT} Zeichen")
         spaeter_bis = self._bewertung_spaeter_bis(angaben.get("spaeter_bis"))
+        abwesend_bis = self._bewertung_abwesend_bis(angaben.get("abwesend_bis"))
         belege = self._belege_lesen(belege)
         with self._schreiben() as db:
             nummer = self._unterhaltung_zeile(unterhaltung, True)["id"]
@@ -4253,6 +4273,8 @@ class Speicher:
                               json.dumps(kernpunkte, ensure_ascii=False), antwort and json.dumps(antwort, ensure_ascii=False),
                               bis, wer, _jetzt(), *((hinweis,) if self._hinweis else ()),
                               *((spaeter_bis, vertretung and json.dumps(vertretung, ensure_ascii=False)) if self._vorab else ()))).lastrowid
+            if abwesend_bis and self._abwesenheit:
+                db.execute("UPDATE bewertungen SET abwesend_bis = ? WHERE id = ?", (abwesend_bis, neu))
             db.executemany("INSERT INTO bewertung_belege (bewertung_id, nachricht_id) VALUES (?, ?)", [(neu, b) for b in belege])
             db.executemany("INSERT INTO bewertung_unterhaltungen (bewertung_id, unterhaltung_id) VALUES (?, ?)", [(neu, i) for i in ids])
             for a in alt:
@@ -4371,7 +4393,7 @@ class Speicher:
                 "wichtig": bool(z["wichtig"]), "grund": z["grund"], "kernpunkte": json.loads(z["kernpunkte"]),
                 "antwort": json.loads(z["antwort"]) if z["antwort"] else None, "hinweis": z["hinweis"] if self._hinweis and not fuer_claude else None,  # stützt sich auf keinen Beleg: für Claude nie (#309)
                 "spaeter_bis": z["spaeter_bis"] if self._vorab else None, "vertretung": json.loads(z["vertretung"]) if self._vorab and z["vertretung"] else None,
-                "bis_nachricht": z["bis_nachricht"],
+                "abwesend_bis": z["abwesend_bis"] if self._abwesenheit else None, "bis_nachricht": z["bis_nachricht"],
                 "belege": belege, "wer": z["wer"], "am": z["am"]}
 
     # ---- Wissensschicht: Vorgänge und Extrakte (#306, ADR 0005) ----------------------------------------------------
@@ -10913,7 +10935,56 @@ class Speicher:
             "teilnehmer": teilnehmer, "herkunft": herkunft, "herkunft_stufe": stufe,
             "extern": buchung or any(self._ist_extern(k["art"], k["wert"], k["eigen"]) for k in leute),
             "teilnehmer_unbekannt": not leute and not buchung, "teilnehmer_woher": self._teilnehmer_woher(z["id"], fuer_claude),
+            "abwesend": [] if fuer_claude else self._termin_abwesend(z, leute),
         }
+
+    def _ortstag(self, zeit: str) -> str:
+        return datetime.fromisoformat(zeit.replace("Z", "+00:00")).astimezone(self.zeitzone).date().isoformat()
+
+    def _abwesende(self) -> list[dict]:
+        """Wer laut geltender Bewertung abwesend ist (#330): Absender der jüngsten automatischen Nachricht unter den Belegen, mit den
+        Kennungen seiner Person. Nichts bei Sammeladressen, Vergessenen und wenn die Person seither selbst wieder geschrieben hat."""
+        karte = self._gemerkt()
+        if karte is not None and "abwesende" in karte:
+            return karte["abwesende"]
+        heute, ergebnis = self._ortstag(_jetzt()), []
+        kandidaten = self.db.execute("SELECT unterhaltung_id FROM bewertungen WHERE stand = 'gilt' AND abwesend_bis >= ?",
+                                     (heute,)).fetchall() if self._abwesenheit else []
+        for (unterhaltung,) in kandidaten:
+            b = self.bewertung(unterhaltung)  # ohne Beleg oder nach dem Trennen eines Verlaufs gilt sie nicht
+            if not b or not b["abwesend_bis"]:
+                continue
+            n = self.db.execute(
+                "SELECT n.id, n.unterhaltung_id, n.zeit, k.id AS kennung, k.art, k.wert, k.person_id, k.stand FROM nachrichten n"
+                " JOIN kennungen k ON k.id = n.absender_id AND k.eigen = 0 WHERE n.richtung = 'eingehend' AND n.automatisch = 1"
+                " AND n.id IN (SELECT value FROM json_each(?)) ORDER BY n.zeit DESC, n.id DESC LIMIT 1", (json.dumps(b["belege"]),)).fetchone()
+            if not n or n["stand"] == "vergessen" or regeln.sammeladresse(n["art"], n["wert"]):
+                continue
+            ids, adressen = [n["kennung"]], {(n["art"], n["wert"])}
+            if n["person_id"] is not None and n["stand"] in ("sicher", "bestaetigt"):
+                weitere = self.db.execute("SELECT id, art, wert FROM kennungen WHERE person_id = ? AND stand IN " + _WIRKSAM, (n["person_id"],)).fetchall()
+                ids, adressen = [x["id"] for x in weitere], {(x["art"], x["wert"]) for x in weitere}
+            if not self.db.execute("SELECT 1 FROM nachrichten WHERE richtung = 'eingehend' AND automatisch = 0 AND zeit > ?"
+                                   " AND absender_id IN (SELECT value FROM json_each(?))", (n["zeit"], json.dumps(ids))).fetchone():
+                ergebnis.append({"kennungen": adressen, "bis": b["abwesend_bis"], "vom": self._ortstag(n["zeit"]),
+                                 "unterhaltung": n["unterhaltung_id"], "nachricht": n["id"]})
+        if karte is not None:
+            karte["abwesende"] = ergebnis
+        return ergebnis
+
+    def _termin_abwesend(self, z, leute: list[dict]) -> list[dict]:
+        """Hinweise an einem Termin (#330): je abwesendem Beteiligten, dessen Abwesenheit den Tag des Termins umfasst."""
+        abwesende = self._abwesende()
+        if not abwesende:
+            return []
+        tag = z["beginn"][:10] if z["ganztags"] else self._ortstag(z["beginn"])
+        ergebnis = {}
+        for a in sorted(abwesende, key=lambda a: a["nachricht"], reverse=True):
+            if a["vom"] <= tag <= a["bis"]:
+                for wer in leute:
+                    if (wer["art"], wer["wert"]) in a["kennungen"]:
+                        ergebnis.setdefault(min(a["kennungen"]), {"wer": wer, **{k: a[k] for k in ("bis", "vom", "unterhaltung", "nachricht")}})
+        return list(ergebnis.values())
 
     def _teilnehmer_woher(self, termin_id: int, fuer_claude: bool) -> list[dict]:
         """Je externem Teilnehmer (wirksame Kennung einer Person) mit geltendem Woher-Text {person, name, text, herkunft},
