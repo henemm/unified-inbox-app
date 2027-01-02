@@ -1021,6 +1021,15 @@ ul.eingang .marke-entwurf { display: inline-block; padding: 1px 9px; font-size: 
 .karte ul.beispiele { margin: 6px 0 0; padding-left: 18px; }
 .karte ul.beispiele[hidden] { display: none; }
 .gelernt-inhalt .knoepfe { flex-wrap: wrap; }
+.gelernt-inhalt .entscheidung > .knopf { flex: 1 0 40%; }
+.gelernt-inhalt .entscheidung > .knopf[aria-expanded] { flex-basis: 100%; }
+.gelernt-inhalt .marke.herkunft-claude { color: var(--ac); background: var(--tint); }
+.gelernt-inhalt .marke.herkunft-regeln { color: #3A4A44; background: #E6E9E4; }
+.vorschlag-warnung { padding: 8px 10px; border-radius: 10px; color: #8A4B08; background: #FBEFD9; }
+@media (prefers-color-scheme: dark) {
+  .gelernt-inhalt .marke.herkunft-regeln { color: #C4D0CB; background: #2A322F; }
+  .vorschlag-warnung { color: #F5C98A; background: #3A2C14; }
+}
 .gelernt-inhalt .regel-zurueck { flex: 1 1 0; }
 .gelernt-inhalt .regel-zurueck > button.knopf { width: 100%; }
 .gelernt-inhalt .regel-zurueck:has(.rueckfrage:not([hidden])) { flex-basis: 100%; }

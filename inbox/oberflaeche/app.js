@@ -4516,27 +4516,78 @@ function seiteAusgang() {
 
 const gelerntTag = (iso) => new Date(iso).toLocaleDateString(document.documentElement.lang || undefined, { day: 'numeric', month: 'short' });
 
-function gelerntRegel(r, neuLaden) {
-  const beispiele = el('ul', { class: ['klein', 'leise', 'beispiele'], hidden: true },
-    ...r.beispiele.map((b) => el('li', { text: b.titel + ' · ' + gelerntTag(b.zeit) })),
-    ...(r.betrifft > r.beispiele.length ? [el('li', { text: fmt(t('web.gelernt.weitere'), { n: r.betrifft - r.beispiele.length }) })] : []));
-  const name = r.absender.name || r.absender.wert;
-  const knopfBeispiele = el('button', { type: 'button', class: 'knopf', 'aria-expanded': 'false', text: t('web.gelernt.beispiele_an') });
-  knopfBeispiele.addEventListener('click', () => {
-    beispiele.hidden = !beispiele.hidden;
-    knopfBeispiele.setAttribute('aria-expanded', String(!beispiele.hidden));
-    knopfBeispiele.textContent = t(beispiele.hidden ? 'web.gelernt.beispiele_an' : 'web.gelernt.beispiele_aus');
+// Beispiele eines Vorschlags oder einer Regel mit dem Knopf, der sie zeigt oder verbirgt (`texte`: Beschriftung an/aus).
+function gelerntBeispiele({ beispiele, betrifft }, texte, offen) {
+  const liste = el('ul', { class: ['klein', 'leise', 'beispiele'] },
+    ...beispiele.map((b) => el('li', { text: b.titel + ' · ' + gelerntTag(b.zeit) })),
+    ...(betrifft > beispiele.length ? [el('li', { text: fmt(t('web.gelernt.weitere'), { n: betrifft - beispiele.length }) })] : []));
+  liste.hidden = !offen;
+  const knopf = el('button', { type: 'button', class: 'knopf', 'aria-expanded': String(offen), text: t(texte[offen ? 1 : 0]) });
+  knopf.addEventListener('click', () => {
+    liste.hidden = !liste.hidden;
+    knopf.setAttribute('aria-expanded', String(!liste.hidden));
+    knopf.textContent = t(texte[liste.hidden ? 0 : 1]);
   });
+  return [liste, knopf];
+}
+
+const gelerntBetrifft = (n) => fmt(t(n === 1 ? 'web.gelernt.betrifft_eine' : 'web.gelernt.betrifft_viele'), { n });
+
+// Ab so vielen Unterhaltungen warnt die Karte vor dem Übernehmen (#272).
+const GELERNT_VIELE = 50;
+
+// Ein wartender Vorschlag (#272): Herkunft, Muster, Beleg mit der Wirkung, dann „Übernehmen“ oder „Nein“.
+function gelerntVorschlag(v, entscheiden) {
+  const [liste, knopfBelege] = gelerntBeispiele(v, ['web.gelernt.belege_an', 'web.gelernt.belege_aus'], true);
+  const beleg = fmt(t('web.gelernt.nachrichten_' + v.art), { n: v.nachrichten, m: v.absender })
+    + (v.beantwortet ? '' : t('web.gelernt.ohne_antwort'));
+  const knopf = (aktion, text, klasse) => {
+    const k = el('button', { type: 'button', class: klasse, text: t(text) });
+    k.addEventListener('click', () => { k.disabled = true; entscheiden(v.id, aktion); });
+    return k;
+  };
+  return el('div', { class: 'karte', 'data-vorschlag': String(v.id) },
+    el('p', {}, el('span', { class: ['marke', 'herkunft-' + v.herkunft], text: t('web.gelernt.marke_' + v.herkunft) })),
+    el('p', {}, el('b', { text: fmt(t('web.gelernt.titel_' + v.art), { muster: v.muster }) })),
+    el('p', { class: ['klein', 'leise'], text: t('web.gelernt.ziel_' + v.art) }),
+    el('p', { class: 'klein' }, beleg + ' · ', el('b', { text: gelerntBetrifft(v.betrifft) })),
+    ...(v.beantwortet ? [el('p', { class: ['klein', 'vorschlag-warnung'], text: fmt(t(v.beantwortet === 1
+      ? 'web.gelernt.beantwortet_eine' : 'web.gelernt.beantwortet_viele'), { n: v.beantwortet }) })] : []),
+    ...(v.betrifft >= GELERNT_VIELE ? [el('p', { class: ['klein', 'vorschlag-warnung'], text: fmt(t('web.gelernt.viele'), { n: v.betrifft }) })] : []),
+    liste, el('div', { class: 'knoepfe entscheidung' }, knopf('uebernehmen', 'web.gelernt.uebernehmen', 'knopf haupt'),
+      knopf('nein', 'web.gelernt.nein', 'knopf'), knopfBelege));
+}
+
+// Eine Muster-Regel (Domain, Betreff) hat keinen Absender; ihr Name ist das Muster.
+function gelerntKopf(r) {
+  if (r.absender) {
+    return { name: r.absender.name || r.absender.wert, titel: r.absender.name || r.absender.wert,
+      ziel: fmt(t('web.gelernt.ziel'), { adresse: r.absender.wert }) };
+  }
+  return { name: r.art === 'betreff' ? '„' + r.muster + '“' : r.muster,
+    titel: fmt(t('web.gelernt.titel_' + r.art), { muster: r.muster }), ziel: t('web.gelernt.ziel_' + r.art) };
+}
+
+function gelerntBeleg(r) {
+  if (r.absender) {
+    return fmt(t(r.betrifft === 1 ? 'web.gelernt.beleg_eine' : 'web.gelernt.beleg_viele'),
+      { seit: gelerntTag(r.zeit), beleg: gelerntTag(r.belege[0]?.zeit ?? r.zeit), n: r.betrifft });
+  }
+  return [fmt(t('web.gelernt.seit'), { seit: gelerntTag(r.zeit) }),
+    ...(r.vorschlag ? [t('web.gelernt.uebernommen_' + r.vorschlag.herkunft)] : []), gelerntBetrifft(r.betrifft)].join(' · ');
+}
+
+function gelerntRegel(r, neuLaden) {
+  const [beispiele, knopfBeispiele] = gelerntBeispiele(r, ['web.gelernt.beispiele_an', 'web.gelernt.beispiele_aus'], false);
+  const { name, titel, ziel } = gelerntKopf(r);
   const zurueck = rueckfrage({
     id: 'regel-zurueck-' + r.id, knopf: t('web.gelernt.zuruecknehmen'), frage: fmt(t('web.gelernt.frage'), { name, n: r.betrifft }),
     ja: t('web.gelernt.zuruecknehmen'), nein: t('web.gelernt.abbrechen'),
     tun: async () => { await senden('/api/regeln/' + r.id + '/zurueck', {}); neuLaden(); },
   });
   zurueck.classList.add('regel-zurueck');
-  return el('div', { class: 'karte', 'data-regel': String(r.id) }, el('p', {}, el('b', { text: name })),
-    el('p', { class: ['klein', 'leise'], text: fmt(t('web.gelernt.ziel'), { adresse: r.absender.wert }) }),
-    el('p', { class: 'klein', text: fmt(t(r.betrifft === 1 ? 'web.gelernt.beleg_eine' : 'web.gelernt.beleg_viele'),
-      { seit: gelerntTag(r.zeit), beleg: gelerntTag(r.belege[0]?.zeit ?? r.zeit), n: r.betrifft }) }),
+  return el('div', { class: 'karte', 'data-regel': String(r.id) }, el('p', {}, el('b', { text: titel })),
+    el('p', { class: ['klein', 'leise'], text: ziel }), el('p', { class: 'klein', text: gelerntBeleg(r) }),
     beispiele, el('div', { class: 'knoepfe' }, knopfBeispiele, zurueck));
 }
 
@@ -4550,11 +4601,27 @@ function gelerntMessung(m) {
 function seiteGelernt(geaendert = () => {}) {
   const inhalt = el('div', { class: 'gelernt-inhalt' });
   const fehler = ort();
+  // Auch nach einem Fehler neu laden: der Vorschlag kann inzwischen entschieden sein.
+  async function entscheiden(nummer, aktion) {
+    let gelungen = true;
+    try {
+      await senden('/api/regel-vorschlaege/' + nummer + '/' + aktion, {});
+    } catch {
+      gelungen = false;
+    }
+    geaendert();
+    await laden();
+    if (!gelungen) fehler.fehler(t('web.fehler'));
+  }
   async function laden() {
     try {
-      const [{ regeln }, messung] = await Promise.all([holen('/api/regeln'), holen('/api/lernen/messung')]);
+      const [{ regeln }, messung, { vorschlaege }] = await Promise.all([holen('/api/regeln'), holen('/api/lernen/messung'),
+        holen('/api/regel-vorschlaege?zustand=wartend')]);
       fehler.leeren();
-      inhalt.replaceChildren(el('h2', { text: fmt(t('web.gelernt.regeln'), { n: regeln.length }) }),
+      inhalt.replaceChildren(
+        ...(vorschlaege.length ? [el('h2', { text: fmt(t('web.gelernt.vorschlaege'), { n: vorschlaege.length }) }),
+          ...vorschlaege.map((v) => gelerntVorschlag(v, entscheiden))] : []),
+        el('h2', { text: fmt(t('web.gelernt.regeln'), { n: regeln.length }) }),
         ...(regeln.length ? regeln.map((r) => gelerntRegel(r, () => { geaendert(); return laden(); }))
           : [el('div', { class: 'karte' }, el('p', { text: t('web.gelernt.leer') }), el('p', { class: ['klein', 'leise'], text: t('web.gelernt.leer_tipp') }))]),
         el('h2', { text: t('web.gelernt.messung') }), gelerntMessung(messung));
