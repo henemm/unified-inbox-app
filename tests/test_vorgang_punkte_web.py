@@ -42,6 +42,20 @@ async def test_punkt_aendern_und_stimmt_nicht_ueber_den_dienst(dienst):
     await _senden(client, f"/api/vorgaenge/{v}/punkte/abc/aendern", {"text": "x"}, 404)
 
 
+async def test_erledigten_punkt_wieder_oeffnen_und_rueckgaengig_ueber_den_dienst(dienst):
+    client, speicher = dienst
+    n, v = _aufbau(speicher)
+    punkt = speicher.punkt_schreiben(v, "offen", "Angebot fehlt noch.", [n[0]])["punkt"]
+    speicher.punkt_schreiben(v, "offen", None, [n[1]], punkt=punkt, entfaellt=True)
+    weg = f"/api/vorgaenge/{v}/punkte/{punkt}/oeffnen"
+    seite = (await _senden(client, weg, {"fassung": 2}))["vorgang"]
+    assert [p["text"] for p in seite["punkte"]] == ["Angebot fehlt noch."] and seite["punkte_erledigt"] == []
+    assert (await _senden(client, weg, {"fassung": 2}, 409))["fehler"] == "konflikt"
+    seite = (await _senden(client, weg + "/aufheben", {"fassung": 2}))["vorgang"]
+    assert seite["punkte"] == [] and [p["punkt"] for p in seite["punkte_erledigt"]] == [punkt]
+    await _senden(client, weg, {"mehr": 1}, 400)
+
+
 async def test_akte_des_vorgangs_aendern_zuruecknehmen_und_vorschlag_entscheiden(dienst):
     client, speicher = dienst
     n, v = _aufbau(speicher)

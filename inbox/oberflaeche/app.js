@@ -5598,11 +5598,46 @@ function punktZeile(p, neuLaden) {
   return li;
 }
 
+// Von Claude beendete Punkte (#462): unter der Liste nur „N erledigt“; ein Tipp zeigt je Punkt die neueste Nachricht, mit der Claude ihn
+// beendet hat, „N Belege“ und „Wieder öffnen“. Danach steht unten die Zeile mit „Rückgängig“.
+const HAKEN = [['path', { d: 'M5 12.8 9.8 17.5 19.5 7' }]];
+function punktBeendet(p, neuLaden) {
+  const fehler = ort();
+  const b = p.verweise.reduce((x, y) => (y.zeit > x.zeit ? y : x));
+  const wer = b.richtung === 'ausgehend' || b.von?.eigen ? t('web.karte.du') : (b.von ? nameVon(b.von) : '');
+  const ganz = (b.text || b.betreff || '').replace(/\s+/g, ' ').trim();
+  const anfang = ganz.length > 90 ? ganz.slice(0, 90).replace(/\s+\S*$/, '') + ' …' : ganz;
+  const n = p.verweise.length;
+  const beleg = el('button', { type: 'button', class: 'stand-belege', text: n === 1 ? t('web.vorgaenge.belege_eins') : fmt(t('web.vorgaenge.belege_viele'), { n }) });
+  beleg.addEventListener('click', () => belegeBlatt({ wer: p.wer, am: p.am, beleg_verweise: p.verweise }, beleg));
+  const auf = el('button', { type: 'button', class: 'stand-belege', text: t('web.vorgaenge.wieder_oeffnen') });
+  auf.addEventListener('click', async () => {
+    const weg = `/api/vorgaenge/${p.vorgang}/punkte/${p.punkt}/oeffnen`;
+    auf.disabled = true;
+    fehler.leeren();
+    try {
+      await senden(weg, { fassung: p.fassung });
+      rueckgaengigZeigen(t('web.vorgaenge.wieder_offen'), () => senden(weg + '/aufheben', { fassung: p.fassung }), neuLaden);
+      neuLaden();
+    } catch (e) {
+      fehler.fehler(e.meldung || t('web.fehler'));
+      auf.disabled = false;
+    }
+  });
+  return el('li', { 'data-punkt': p.punkt }, el('p', { class: 'punkt-text', text: p.text }),
+    el('p', { class: 'punkt-warum' }, fmt(t('web.vorgaenge.erledigt_am'), { zeit: nachrichtZeit(b.zeit) }), el('b', { text: wer }), ...(anfang ? [': ', el('q', { text: anfang })] : [])),
+    el('p', { class: ['stand-fuss', 'punkt-fuss'] }, beleg, auf), fehler);
+}
+
 function vorgangPunkte(v, neuLaden) {
   return PUNKT_ARTEN.flatMap((art) => {
     const zeilen = (v.punkte ?? []).filter((p) => p.art === art);
-    return zeilen.length ? [el('section', { 'data-abschnitt': art }, el('h2', {}, el('span', { 'aria-hidden': 'true', text: '✦ ' }), t('web.vorgaenge.' + art)),
-      el('ul', { class: 'vorgang-punkte' }, ...zeilen.map((p) => punktZeile({ ...p, vorgang: v.id }, neuLaden))))] : [];
+    const erledigt = (v.punkte_erledigt ?? []).filter((p) => p.art === art);
+    return zeilen.length || erledigt.length ? [el('section', { 'data-abschnitt': art }, el('h2', {}, el('span', { 'aria-hidden': 'true', text: '✦ ' }), t('web.vorgaenge.' + art)),
+      el('ul', { class: 'vorgang-punkte' }, ...zeilen.map((p) => punktZeile({ ...p, vorgang: v.id }, neuLaden))),
+      ...(erledigt.length ? [el('details', { class: 'punkte-erledigt' },
+        el('summary', {}, svgZeichnen(HAKEN, LINIE), fmt(t('web.vorgaenge.erledigt_zahl'), { n: erledigt.length })),
+        el('ul', { class: 'vorgang-punkte' }, ...erledigt.map((p) => punktBeendet({ ...p, vorgang: v.id }, neuLaden))))] : []))] : [];
   });
 }
 // Zustand im Kopf des Vorgangs (#649): eine Leiste aus vier Zeichen mit Wort, darunter der Satz. Ein Tipp auf Du, Andere, Erledigt gilt

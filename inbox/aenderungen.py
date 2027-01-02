@@ -23,6 +23,13 @@ HUELLE_PFADE = ("inbox/oberflaeche/", "inbox/seiten.py")
 DATEI = "inbox/aenderungen.py"
 
 EINTRAEGE = (
+    {"nr": 79, "datum": "2027-01-02",
+     "de": {"satz": "Was Claude an einem Vorgang als erledigt erkennt, bleibt jetzt sichtbar.",
+            "punkte": ["Unter „Offen“ und „Vereinbart“ steht dann zum Beispiel „1 erledigt“; ein Tipp zeigt die Nachricht dazu.",
+                       "Stimmt es nicht, holt „Wieder öffnen“ den Punkt zurück."]},
+     "en": {"satz": "Items Claude recognises as done in a case now stay visible.",
+            "punkte": ["Below the open and agreed items you then see, for example, “1 done”; tap it to see the message behind it.",
+                       "If that is wrong, “Reopen” brings the item back."]}},
     {"nr": 78, "datum": "2027-01-02",
      "de": {"satz": "Beim Wischen in der Inbox siehst du jetzt, was passiert.",
             "punkte": ["Nach rechts: Haken und „Erledigt“ auf Grün; nach links: Uhr und „Später“ auf Grau.",

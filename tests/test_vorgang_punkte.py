@@ -138,6 +138,79 @@ def test_claude_schliesst_einen_eigenen_punkt_mit_beleg_ab(monat):
     _fehler("beleg_fehlt", speicher.punkt_schreiben, v, "offen", None, [], punkt=erste, entfaellt=True)
 
 
+def _beendet(speicher):
+    """Ein Punkt, den Claude mit der zweiten Nachricht beendet hat; dazu die Nachrichten nach Zeit."""
+    n, v = _vorgang(speicher)
+    n = [z[0] for z in speicher.db.execute("SELECT id FROM nachrichten WHERE id IN (%s) ORDER BY zeit, id" % ",".join(map(str, n)))]
+    punkt = speicher.punkt_schreiben(v, "offen", "Rückruf steht aus.", [n[0]], frist="2099-03-01")["punkt"]
+    speicher.punkt_schreiben(v, "offen", None, [n[1]], punkt=punkt, entfaellt=True)
+    return n, v, punkt
+
+
+def _stand(speicher):
+    return [tuple(z) for z in speicher.db.execute("SELECT id, reihe, fassung, stand, text, frist, wer, am FROM vorgang_punkte ORDER BY id")]
+
+
+def test_beendeter_punkt_steht_mit_der_belegenden_nachricht_unter_erledigt(monat):
+    speicher, _ = monat
+    n, v, punkt = _beendet(speicher)
+    seite = speicher.vorgang_seite(v)
+    (p,) = seite["punkte_erledigt"]
+    assert seite["punkte"] == [] and (p["punkt"], p["fassung"], p["art"], p["text"]) == (punkt, 2, "offen", "Rückruf steht aus.")
+    assert [x["nachricht"] for x in p["verweise"]] == [n[1]]
+    assert speicher.vorgang_punkte(v, fuer_claude=True) == []
+
+
+def test_wieder_oeffnen_haelt_gegen_dieselbe_und_aeltere_nachrichten(monat):
+    speicher, _ = monat
+    n, v, punkt = _beendet(speicher)
+    (p,) = speicher.punkt_oeffnen(v, punkt, 2)
+    assert (p["punkt"], p["text"], p["frist"], p["belege"]) == (punkt, "Rückruf steht aus.", "2099-03-01", [n[0]])
+    seite = speicher.vorgang_seite(v)
+    assert seite["punkte_erledigt"] == [] and seite["punkte"][0]["fassungen"] == []
+    for belege in ([n[1]], [n[0]], [n[0], n[1]]):
+        _fehler("punkt_wieder_offen", speicher.punkt_schreiben, v, "offen", None, belege, punkt=punkt, entfaellt=True)
+    assert len(speicher.vorgang_punkte(v)) == 1
+    # auch nach einer neuen Fassung von Claude bleibt die Sperre
+    speicher.punkt_schreiben(v, "offen", "Rückruf steht weiter aus.", [n[0]], punkt=punkt)
+    _fehler("punkt_wieder_offen", speicher.punkt_schreiben, v, "offen", None, [n[1]], punkt=punkt, entfaellt=True)
+    speicher.punkt_schreiben(v, "offen", None, [n[1], n[-1]], punkt=punkt, entfaellt=True)
+    assert [p["text"] for p in speicher.vorgang_seite(v)["punkte_erledigt"]] == ["Rückruf steht weiter aus."]
+
+
+def test_rueckgaengig_nach_wieder_oeffnen_stellt_alles_her(monat):
+    speicher, _ = monat
+    n, v, punkt = _beendet(speicher)
+    vorher = _stand(speicher)
+    _fehler("konflikt", speicher.punkt_oeffnen_aufheben, v, punkt, 2)  # noch gar nicht geöffnet
+    _fehler("konflikt", speicher.punkt_oeffnen, v, punkt, 1)  # die Seite war veraltet
+    speicher.punkt_oeffnen(v, punkt, 2)
+    _fehler("konflikt", speicher.punkt_oeffnen, v, punkt, 2)
+    assert speicher.punkt_oeffnen_aufheben(v, punkt, 2) == [] and _stand(speicher) == vorher
+    speicher.punkt_oeffnen(v, punkt, 2)
+    speicher.punkt_aendern(v, punkt, "Mein Text.")
+    _fehler("unbekannt", speicher.punkt_oeffnen_aufheben, v, punkt, 2)  # seine Änderung geht nicht verloren
+    assert [p["text"] for p in speicher.vorgang_punkte(v)] == ["Mein Text."]
+
+
+def test_stimmt_nicht_nach_wieder_oeffnen_zeigt_den_punkt_nirgends_mehr(monat):
+    speicher, _ = monat
+    n, v, punkt = _beendet(speicher)
+    speicher.punkt_oeffnen(v, punkt, 2)
+    speicher.punkt_zurueck(v, punkt)
+    seite = speicher.vorgang_seite(v)
+    assert seite["punkte"] == [] and seite["punkte_erledigt"] == []
+    _fehler("unbekannt", speicher.punkt_oeffnen, v, punkt, 2)
+
+
+def test_offener_und_fremder_punkt_laesst_sich_nicht_oeffnen(monat):
+    speicher, _ = monat
+    n, v = _vorgang(speicher)
+    offen = speicher.punkt_schreiben(v, "offen", "Angebot fehlt.", [n[0]])["punkt"]
+    _fehler("unbekannt", speicher.punkt_oeffnen, v, offen)
+    _fehler("unbekannt", speicher.punkt_oeffnen, v, 99999)
+
+
 # ---- Sicht für Claude, Zusammenlegen ----------------------------------------------------------------------------------------
 
 def test_punkt_mit_nachtraeglich_ausgenommenem_beleg_ist_fuer_claude_unsichtbar(monat):

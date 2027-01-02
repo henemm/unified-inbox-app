@@ -103,6 +103,7 @@ Diese beiden Bilder zeigen den überholten Stand (Stand in Spalten, viele „Bel
 - „Stand“, „Am Zug“ und „Nächster Schritt“ stehen als grüne Überschrift über dem Text, nicht in einer eigenen Spalte.
 - Unter dem Stand eine leise Zeile: Claude, Uhrzeit, Zahl der Belege, ⋯.
 - Bei „Vereinbart“ und „Offen“ steht „1 Beleg“ oder „2 Belege“. Keine Fußnoten im Text.
+- Von Claude beendete Punkte stehen unter der Liste hinter einer Zeile „1 erledigt“; aufgeklappt mit Nachricht, „1 Beleg“ und „Wieder öffnen“ (02.01.2027, #462, Variante B).
 - „Ändern“, „Stimmt nicht“ und frühere Fassungen liegen hinter ⋯.
 - Die Frage an Claude ist eine Zeile; seit #681 (30.12.2026) ist es das eine Feld „Sag oder frag Claude etwas …“ für Fragen und Hinweise, mit Verlauf und Vorschlagskarte darunter wie an Person und Firma.
 - Teile, die es neben dem Design gibt: „Unterlagen“ und „Termine“ bleiben eigene Abschnitte unter „Offen“, jeweils nur, wenn es welche gibt; „Angelegt …“ steht im ⋯-Menü oben im Vorgang.

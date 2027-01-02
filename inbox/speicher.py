@@ -5515,7 +5515,7 @@ class Speicher:
                 beteiligte.setdefault(e["person"]["id"], e["person"])
         nachrichten = sorted(self._vorgang_nachrichten(self.db, v["id"]))
         return {**self._vorgang_zeile(v, jetzt or _jetzt()), "anlass": v["anlass"], "belege": v["belege"],
-                "akte": self._akte_fuer_vorgang_seite(v["id"]), "punkte": self._punkte_seite(v["id"]), "zeitleiste": [self._zeitleiste_eintrag(z) for z in zeilen],
+                "akte": self._akte_fuer_vorgang_seite(v["id"]), "punkte": self._punkte_seite(v["id"]), "punkte_erledigt": self._punkte_erledigt(v["id"]), "zeitleiste": [self._zeitleiste_eintrag(z) for z in zeilen],
                 "chat": self.vorgang_chat(v["id"], anzahl=CHAT_ERSTE),
                 "beteiligte": sorted(beteiligte.values(), key=lambda p: p["name"].casefold()),
                 "unterlagen": self._vorgang_unterlagen(nachrichten), "termine": self._vorgang_termine(nachrichten),
@@ -5589,10 +5589,27 @@ class Speicher:
         ergebnis = [p for p in ergebnis if p["belege"]]
         for p in ergebnis:
             p["fassungen"] = [{k: v for k, v in self._punkt_aus(z).items() if k != "punkt"} for z in self.db.execute(
-                "SELECT * FROM vorgang_punkte WHERE reihe = ? AND fassung != ? ORDER BY fassung DESC", (p["punkt"], p["fassung"]))]
+                "SELECT * FROM vorgang_punkte WHERE reihe = ? AND fassung != ? AND stand != 'beendet' ORDER BY fassung DESC", (p["punkt"], p["fassung"]))]
             p["verweise"] = self._beleg_verweise(p["belege"])
             p["zurueck_moeglich"] = p["wer"] == "claude"
         return ergebnis
+
+    # Beendet ist ein Punkt, wenn seine neueste Fassung „beendet“ ist und keine gilt. Nach „Wieder öffnen“ gilt die Fassung davor wieder, die
+    # beendete bleibt stehen: Ihre Belege sagen, womit Claude den Punkt nicht noch einmal beenden darf. Entfällt er danach durch
+    # „Stimmt nicht“, steht keine ersetzte mehr darunter, und er gehört auch nicht zu den erledigten (#462).
+    _PUNKT_BEENDET = (" AND p.stand = 'beendet' AND p.fassung = (SELECT MAX(x.fassung) FROM vorgang_punkte x WHERE x.reihe = p.reihe)"
+                      " AND EXISTS (SELECT 1 FROM vorgang_punkte x WHERE x.reihe = p.reihe AND x.stand = 'ersetzt')"
+                      " AND NOT EXISTS (SELECT 1 FROM vorgang_punkte x WHERE x.reihe = p.reihe AND x.stand = 'gilt')")
+
+    def _punkte_erledigt(self, vorgang: int) -> list[dict]:
+        """Von Claude beendete Punkte für die Seite (nur Betreiber, #462), zuletzt beendete zuerst; `verweise` sind die Nachrichten, mit denen
+        Claude sie beendet hat. Ohne Beleg (herausgenommen, vergessen) fehlt der Punkt."""
+        if not self._punkte:
+            return []
+        zurueck = self._zurueck_menge(self.db, vorgang)
+        punkte = [self._punkt_aus(z) for z in self.db.execute(
+            "SELECT p.* FROM vorgang_punkte p WHERE p.vorgang_id = ?" + self._PUNKT_BEENDET + " ORDER BY p.am DESC, p.id DESC", (vorgang,))]
+        return [{**p, "verweise": self._beleg_verweise(belege)} for p in punkte if (belege := [b for b in p["belege"] if b not in zurueck])]
 
     def _punkt_geltend(self, db, vorgang: int, punkt, fuer_claude: bool) -> sqlite3.Row:
         z = db.execute("SELECT p.* FROM vorgang_punkte p WHERE p.reihe = ? AND p.vorgang_id = ? AND p.stand = 'gilt'"
@@ -5629,12 +5646,21 @@ class Speicher:
         if not alt and db.execute("SELECT COUNT(*) FROM vorgang_punkte p WHERE p.vorgang_id = ? AND p.stand = 'gilt'" + self._PUNKT_SICHTBAR, (vorgang,)).fetchone()[0] >= PUNKTE_HOECHSTENS:
             raise Fehler("zu_viele")
 
+    def _punkt_beenden_pruefen(self, db, reihe: int, belege: list[int]) -> None:
+        """Hat der Betreiber den Punkt wieder geöffnet, beendet Claude ihn nur mit einer Nachricht, die neuer ist als alle, mit denen es ihn
+        schon einmal beendet hat (`punkt_wieder_offen`, #462)."""
+        bisher = db.execute("SELECT MAX(n.zeit) FROM vorgang_punkte p JOIN vorgang_punkt_belege b ON b.punkt_id = p.id JOIN nachrichten n ON n.id = b.nachricht_id"
+                            " WHERE p.reihe = ? AND p.stand = 'beendet'", (reihe,)).fetchone()[0]
+        neueste = db.execute("SELECT MAX(zeit) FROM nachrichten WHERE id IN (SELECT value FROM json_each(?))", (json.dumps(belege),)).fetchone()[0]
+        if bisher is not None and neueste <= bisher:
+            raise Fehler("punkt_wieder_offen")
+
     def punkt_schreiben(self, vorgang, art: str, text, belege, frist=None, punkt=None, entfaellt: bool = False, wer: str = "claude") -> dict:
         """Claude hält am Vorgang etwas „Vereinbart“ oder „Offen“ fest (Text höchstens `PUNKT_TEXT` Zeichen, auf Wunsch `frist` als Tag JJJJ-MM-TT).
         Belege sind Pflicht (`beleg_fehlt`) und müssen Nachrichten sein, die Claude sehen darf (`beleg_unbekannt`). Mit `punkt` ersetzt es die
         Fassung eines eigenen Punkts (die frühere bleibt lesbar); eine Fassung des Betreibers überschreibt Claude nie (`punkt_betreiber`), und
         was der Betreiber mit „Stimmt nicht“ abgelehnt hat, kommt nicht wieder (`punkt_abgelehnt`). Mit `entfaellt` (nur mit `punkt`) schließt
-        Claude den Punkt mit Beleg ab. Es löst nichts aus. Antwort: {vorgang, punkt, fassung, art, stand}."""
+        Claude den Punkt mit Beleg ab; nach „Wieder öffnen“ nur mit einer neueren Nachricht (`punkt_wieder_offen`). Es löst nichts aus. Antwort: {vorgang, punkt, fassung, art, stand}."""
         if wer != "claude" or art not in PUNKT_ARTEN or (entfaellt and punkt is None):
             raise Fehler("eingabe")
         text = None if entfaellt else regeln.text_lesen(text, PUNKT_TEXT, "eingabe", pflicht=True)
@@ -5647,7 +5673,9 @@ class Speicher:
             alt = None if punkt is None else self._punkt_geltend(db, nummer, punkt, True)
             if alt and alt["wer"] != "claude":
                 raise Fehler("punkt_betreiber")
-            if not entfaellt:
+            if entfaellt:
+                self._punkt_beenden_pruefen(db, alt["reihe"], belege)
+            else:
                 self._punkt_text_pruefen(db, nummer, text, art, frist, alt)
             if alt:
                 db.execute("UPDATE vorgang_punkte SET stand = 'ersetzt' WHERE id = ?", (alt["id"],))
@@ -5685,6 +5713,35 @@ class Speicher:
             if vorige:
                 db.execute("UPDATE vorgang_punkte SET stand = 'gilt' WHERE id = ?", (vorige["id"],))
             self._vermerken("ich", "punkt", z["id"], "zurueckgenommen", vorgang=nummer, punkt=z["reihe"], fassung=z["fassung"], auf=vorige and vorige["fassung"])
+        return self.vorgang_punkte(nummer)
+
+    def _punkt_beendet(self, db, vorgang: int, punkt, fassung: int | None, offen: bool) -> tuple[sqlite3.Row, sqlite3.Row]:
+        """Die beendete Fassung eines Punkts und die davor: geschlossen (`offen` = False) oder wieder geöffnet und seitdem unverändert."""
+        z = db.execute("SELECT p.* FROM vorgang_punkte p WHERE p.reihe = ? AND p.vorgang_id = ? AND p.stand = 'beendet'"
+                       " AND p.fassung = (SELECT MAX(x.fassung) FROM vorgang_punkte x WHERE x.reihe = p.reihe)", (self._nummer(punkt), vorgang)).fetchone()
+        davor = z and db.execute("SELECT id, stand FROM vorgang_punkte WHERE reihe = ? AND stand IN ('gilt', 'ersetzt') ORDER BY fassung DESC LIMIT 1", (z["reihe"],)).fetchone()
+        if not davor:
+            raise Fehler("unbekannt")
+        self._akte_noch_diese(z, fassung)
+        if (davor["stand"] == "gilt") != offen:
+            raise Fehler("konflikt")
+        return z, davor
+
+    def punkt_oeffnen(self, vorgang, punkt, fassung: int | None = None) -> list[dict]:
+        """„Wieder öffnen“ an einem von Claude beendeten Punkt (#462): Die Fassung davor gilt wieder; `fassung` ist die beendete. Claude beendet
+        ihn danach nur mit einer neueren Nachricht. Schon offen: `konflikt`. Antwort: die Punkte des Vorgangs."""
+        return self._punkt_umstellen(vorgang, punkt, fassung, True)
+
+    def punkt_oeffnen_aufheben(self, vorgang, punkt, fassung: int | None = None) -> list[dict]:
+        """„Rückgängig“ nach „Wieder öffnen“: Der Punkt ist wieder erledigt wie zuvor. Hat ihn inzwischen jemand geändert: `unbekannt` oder `konflikt`."""
+        return self._punkt_umstellen(vorgang, punkt, fassung, False)
+
+    def _punkt_umstellen(self, vorgang, punkt, fassung: int | None, oeffnen: bool) -> list[dict]:
+        with self._schreiben() as db:
+            nummer, _ = self._akte_gegenstand("vorgang", vorgang, False)
+            z, davor = self._punkt_beendet(db, nummer, punkt, fassung, not oeffnen)
+            db.execute("UPDATE vorgang_punkte SET stand = ? WHERE id = ?", ("gilt" if oeffnen else "ersetzt", davor["id"]))
+            self._vermerken("ich", "punkt", z["id"], "wieder_offen" if oeffnen else "wieder_beendet", vorgang=nummer, punkt=z["reihe"], fassung=z["fassung"])
         return self.vorgang_punkte(nummer)
 
     def person_akte_seite(self, person_id: int, jetzt: str | None = None) -> dict:
