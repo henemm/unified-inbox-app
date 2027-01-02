@@ -1021,6 +1021,9 @@ ul.eingang .marke-entwurf { display: inline-block; padding: 1px 9px; font-size: 
 .karte ul.beispiele { margin: 6px 0 0; padding-left: 18px; }
 .karte ul.beispiele[hidden] { display: none; }
 .gelernt-inhalt .knoepfe { flex-wrap: wrap; }
+.gelernt-inhalt .vorschlaege-mehr { display: block; width: 100%; margin: 10px 0; }
+.messung-spalten { display: flex; gap: 16px; }
+.messung-spalten > div { flex: 1 1 0; min-width: 0; }
 .gelernt-inhalt .entscheidung > .knopf { flex: 1 0 40%; }
 .gelernt-inhalt .entscheidung > .knopf[aria-expanded] { flex-basis: 100%; }
 .gelernt-inhalt .marke.herkunft-claude { color: var(--ac); background: var(--tint); }

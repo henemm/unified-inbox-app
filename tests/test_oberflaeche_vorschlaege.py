@@ -107,3 +107,82 @@ async def test_schon_entschiedener_vorschlag_meldet_den_fehler_und_laedt_neu(die
         await karte(s, v["domain"]).get_by_role("button", name=satz("uebernehmen")).click()
         await karte(s, v["domain"]).wait_for(state="detached")
         await s.get_by_role("alert").filter(has_text=t("web.fehler")).wait_for()
+
+
+def viele(speicher, k, anzahl) -> list[dict]:
+    """`anzahl` Domain-Vorschläge; Domain i betrifft i + 3 Unterhaltungen (die ersten zwei Buchstaben halten die Betreffs verschieden)."""
+    for i in range(anzahl):
+        for n in range(i + 3):
+            mail(speicher, k, (f"Post {n}", f"post{n % 3}@laden{i:02}.example"), betreff=f"{chr(97 + i % 26)}{i:02}{n:02} Neues")
+    return sorted((v for v in speicher.regel_vorschlaege_ermitteln() if v["art"] == "domain"), key=lambda v: -v["betrifft"])
+
+
+@pytest.mark.parametrize("browser", BROWSER)
+@pytest.mark.parametrize("groesse", (HANDY, RECHNER))
+async def test_viele_vorschlaege_zeigen_die_drei_groessten_dann_je_zehn_weitere(dienst, monat, browser, groesse):
+    speicher, _ = monat
+    v = viele(speicher, konto(speicher), 16)
+    async with seite(dienst, browser, groesse=groesse, angemeldet=True, pfad=PFAD) as s:
+        karten = s.locator("[data-vorschlag]")
+
+        async def nummern():
+            return [int(await k.get_attribute("data-vorschlag")) for k in await karten.all()]
+
+        await karte(s, v[0]).wait_for()
+        assert await nummern() == [x["id"] for x in v[:3]]
+        assert await s.get_by_role("heading", level=2, name=satz("vorschlaege", n=16)).count() == 1
+        knopf = s.get_by_role("button", name=satz("vorschlaege_mehr", n=13))
+        unten = await karten.nth(2).bounding_box()
+        assert (await knopf.bounding_box())["y"] - (unten["y"] + unten["height"]) >= 8, "Knopf klebt an der Karte"
+        await knopf.click()
+        assert await nummern() == [x["id"] for x in v[:13]]
+        # Entschieden: der nächste rückt nach, der Stand „13 gezeigt“ bleibt.
+        await karte(s, v[0]).get_by_role("button", name=satz("nein")).click()
+        await karte(s, v[0]).wait_for(state="detached")
+        await karte(s, v[13]).wait_for()
+        assert await nummern() == [x["id"] for x in v[1:14]]
+        await s.get_by_role("button", name=satz("vorschlaege_mehr", n=2)).click()
+        assert len(await nummern()) == 15
+        assert await s.locator(".vorschlaege-mehr").count() == 0
+
+
+def messung_ablegen(speicher, regeln=(2, 1), claude=(1, 2)):
+    with speicher._schreiben() as db:
+        db.execute("INSERT INTO vorschlag_messungen (zeit, tage, korrekturen, regeln_entfallen, regeln_falsch, claude_entfallen,"
+                   " claude_falsch, claude_besser, claude_muster) VALUES ('2027-01-01T06:00:00+00:00', 30, 3, ?, ?, ?, ?, 0, '[]')",
+                   (*regeln, *claude))
+
+
+def prozent(m, spalte) -> str:
+    wert = 1 - (m["korrigiert"] - m["vorschlaege"][spalte]["entfallen"] + m["vorschlaege"][spalte]["falsch"]) / m["unterhaltungen"]
+    return f"{int(max(0, min(1, wert)) * 100 + 0.5)} %"
+
+
+@pytest.mark.parametrize("browser", BROWSER)
+@pytest.mark.parametrize("falsch", (0, 1, 2))
+async def test_messkachel_zeigt_beide_spalten_und_nennt_zurueckgehaltene(dienst, monat, browser, falsch):
+    speicher, _ = monat
+    messung_ablegen(speicher, claude=(1, falsch))
+    m = speicher.lernen_messung()
+    async with seite(dienst, browser, angemeldet=True, pfad=PFAD) as s:
+        kachel = s.locator("[data-messung]")
+        await kachel.wait_for()
+        text = await kachel.inner_text()
+        assert await kachel.locator(".gross").all_inner_texts() == [prozent(m, "regeln"), prozent(m, "claude")]
+        assert satz("mit_regeln") in text and satz("mit_claude") in text
+        assert "wären 2 Korrekturen entfallen und 1 Unterhaltung fälschlich weggeräumt worden" in text
+        assert "erscheint hier" not in text
+        if not falsch:
+            assert "siehst du nicht" not in text
+        else:
+            assert satz("zurueckgehalten_eine" if falsch == 1 else "zurueckgehalten_viele", n=falsch) in text
+        assert await s.evaluate("document.documentElement.scrollWidth <= innerWidth")
+
+
+@pytest.mark.parametrize("browser", BROWSER)
+async def test_messkachel_ohne_messung_hat_eine_zahl_ohne_ankuendigung(dienst, monat, browser):
+    async with seite(dienst, browser, angemeldet=True, pfad=PFAD) as s:
+        kachel = s.locator("[data-messung]")
+        await kachel.wait_for()
+        assert await kachel.locator(".gross").count() == 1
+        assert "erscheint hier" not in await kachel.inner_text()

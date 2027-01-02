@@ -4535,6 +4535,9 @@ const gelerntBetrifft = (n) => fmt(t(n === 1 ? 'web.gelernt.betrifft_eine' : 'we
 
 // Ab so vielen Unterhaltungen warnt die Karte vor dem Übernehmen (#272).
 const GELERNT_VIELE = 50;
+// Erst die drei mit den meisten betroffenen Unterhaltungen, je Tipp zehn weitere.
+const GELERNT_ERSTE = 3;
+const GELERNT_SCHRITT = 10;
 
 // Ein wartender Vorschlag (#272): Herkunft, Muster, Beleg mit der Wirkung, dann „Übernehmen“ oder „Nein“.
 function gelerntVorschlag(v, entscheiden) {
@@ -4591,16 +4594,53 @@ function gelerntRegel(r, neuLaden) {
     beispiele, el('div', { class: 'knoepfe' }, knopfBeispiele, zurueck));
 }
 
+// Anteil richtig, wenn die Vorschläge einer Spalte schon gegolten hätten (rückblickend gerechnet).
+function gelerntProzent(m, { entfallen, falsch }) {
+  const wert = 1 - (m.korrigiert - entfallen + falsch) / m.unterhaltungen;
+  return Math.round(Math.max(0, Math.min(1, wert)) * 100) + ' %';
+}
+
+const gelerntZahl = (schluessel, n) => fmt(t('web.gelernt.' + schluessel + (n === 1 ? '_eine' : '_viele')), { n });
+
+// Beide Spalten der letzten Messung: Vorschläge der festen Regeln und die von Claude.
+function gelerntSpalten(m) {
+  const { regeln, claude } = m.vorschlaege;
+  const spalte = (werte, text) => el('div', {}, el('p', { class: 'gross', text: gelerntProzent(m, werte) }), el('p', { text: t(text) }));
+  return [el('div', { class: 'messung-spalten' }, spalte(regeln, 'web.gelernt.mit_regeln'), spalte(claude, 'web.gelernt.mit_claude')),
+    el('p', { class: ['klein', 'leise'], text: fmt(t('web.gelernt.messung_rueckblick'), { k: m.korrigiert, n: m.unterhaltungen,
+      a: gelerntZahl('entfallen', regeln.entfallen), b: gelerntZahl('unterhaltungen', regeln.falsch), c: claude.entfallen, d: claude.falsch }) }),
+    ...(claude.falsch ? [el('p', { class: 'klein', text: gelerntZahl('zurueckgehalten', claude.falsch) })] : [])];
+}
+
 function gelerntMessung(m) {
   if (m.anteil_richtig === null) return el('div', { class: 'karte' }, el('p', { class: 'leise', text: t('web.gelernt.messung_leer') }));
-  return el('div', { class: 'karte', 'data-messung': '' }, el('p', { class: 'gross', text: Math.round(m.anteil_richtig * 100) + ' %' }),
-    el('p', { text: t('web.gelernt.richtig') }),
-    el('p', { class: ['klein', 'leise'], text: fmt(t('web.gelernt.messung_satz'), { k: m.korrigiert, n: m.unterhaltungen }) }));
+  return el('div', { class: 'karte', 'data-messung': '' }, ...(m.vorschlaege ? gelerntSpalten(m) : [
+    el('p', { class: 'gross', text: Math.round(m.anteil_richtig * 100) + ' %' }), el('p', { text: t('web.gelernt.richtig') }),
+    el('p', { class: ['klein', 'leise'], text: fmt(t('web.gelernt.messung_satz'), { k: m.korrigiert, n: m.unterhaltungen }) })]));
+}
+
+// Die wartenden Vorschläge, die größten zuerst; `stand.gezeigt` bleibt über das Neuladen erhalten, so rückt der nächste nach.
+function gelerntWartende(vorschlaege, stand, entscheiden) {
+  if (!vorschlaege.length) return [];
+  const sortiert = [...vorschlaege].sort((a, b) => b.betrifft - a.betrifft);
+  const karten = el('div', {});
+  const mehr = el('button', { type: 'button', class: ['knopf', 'vorschlaege-mehr'] });
+  const zeigen = () => {
+    for (const v of sortiert.slice(karten.childElementCount, stand.gezeigt)) karten.append(gelerntVorschlag(v, entscheiden));
+    const rest = sortiert.length - karten.childElementCount;
+    mehr.textContent = fmt(t('web.gelernt.vorschlaege_mehr'), { n: rest });
+    if (!rest) mehr.remove();
+  };
+  mehr.addEventListener('click', () => { stand.gezeigt += GELERNT_SCHRITT; zeigen(); });
+  const teile = [el('h2', { text: fmt(t('web.gelernt.vorschlaege'), { n: vorschlaege.length }) }), karten, mehr];
+  zeigen();
+  return vorschlaege.length > karten.childElementCount ? teile : teile.slice(0, 2);
 }
 
 function seiteGelernt(geaendert = () => {}) {
   const inhalt = el('div', { class: 'gelernt-inhalt' });
   const fehler = ort();
+  const stand = { gezeigt: GELERNT_ERSTE };
   // Auch nach einem Fehler neu laden: der Vorschlag kann inzwischen entschieden sein.
   async function entscheiden(nummer, aktion) {
     let gelungen = true;
@@ -4619,8 +4659,7 @@ function seiteGelernt(geaendert = () => {}) {
         holen('/api/regel-vorschlaege?zustand=wartend')]);
       fehler.leeren();
       inhalt.replaceChildren(
-        ...(vorschlaege.length ? [el('h2', { text: fmt(t('web.gelernt.vorschlaege'), { n: vorschlaege.length }) }),
-          ...vorschlaege.map((v) => gelerntVorschlag(v, entscheiden))] : []),
+        ...gelerntWartende(vorschlaege, stand, entscheiden),
         el('h2', { text: fmt(t('web.gelernt.regeln'), { n: regeln.length }) }),
         ...(regeln.length ? regeln.map((r) => gelerntRegel(r, () => { geaendert(); return laden(); }))
           : [el('div', { class: 'karte' }, el('p', { text: t('web.gelernt.leer') }), el('p', { class: ['klein', 'leise'], text: t('web.gelernt.leer_tipp') }))]),
