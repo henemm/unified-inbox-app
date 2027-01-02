@@ -5601,7 +5601,7 @@ function punktZeile(p, neuLaden) {
 // Von Claude beendete Punkte (#462): unter der Liste nur „N erledigt“; ein Tipp zeigt je Punkt die neueste Nachricht, mit der Claude ihn
 // beendet hat, „N Belege“ und „Wieder öffnen“. Danach steht unten die Zeile mit „Rückgängig“.
 const HAKEN = [['path', { d: 'M5 12.8 9.8 17.5 19.5 7' }]];
-function punktErledigt(p, neuLaden) {
+function punktBeendet(p, neuLaden) {
   const fehler = ort();
   const b = p.verweise.reduce((x, y) => (y.zeit > x.zeit ? y : x));
   const wer = b.richtung === 'ausgehend' || b.von?.eigen ? t('web.karte.du') : (b.von ? nameVon(b.von) : '');
@@ -5637,7 +5637,7 @@ function vorgangPunkte(v, neuLaden) {
       el('ul', { class: 'vorgang-punkte' }, ...zeilen.map((p) => punktZeile({ ...p, vorgang: v.id }, neuLaden))),
       ...(erledigt.length ? [el('details', { class: 'punkte-erledigt' },
         el('summary', {}, svgZeichnen(HAKEN, LINIE), fmt(t('web.vorgaenge.erledigt_zahl'), { n: erledigt.length })),
-        el('ul', { class: 'vorgang-punkte' }, ...erledigt.map((p) => punktErledigt({ ...p, vorgang: v.id }, neuLaden))))] : []))] : [];
+        el('ul', { class: 'vorgang-punkte' }, ...erledigt.map((p) => punktBeendet({ ...p, vorgang: v.id }, neuLaden))))] : []))] : [];
   });
 }
 // Zustand im Kopf des Vorgangs (#649): eine Leiste aus vier Zeichen mit Wort, darunter der Satz. Ein Tipp auf Du, Andere, Erledigt gilt
