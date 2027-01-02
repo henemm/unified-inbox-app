@@ -1,14 +1,15 @@
 """Täglicher Lernlauf (#271, Teil von #247): Vorschläge für Regeln aus den Korrekturen, Claude gegen die Nulllinie der Regeln.
 
 Aufruf: im Anschluss an die Morgen-Sitzung (`inbox/morgen.py`), kein eigener Dienst. Der Lauf
-1. lässt den regelbasierten Vorschlaggeber laufen (Nulllinie, ohne Modell),
+1. räumt zurückgehaltene Vorschläge von Claude weg (sie sperrten sonst ihr Muster für die Regeln) und lässt den regelbasierten
+   Vorschlaggeber laufen (Nulllinie, ohne Modell),
 2. startet Claude Code über das Abo (`claude -p`, nie die Messages API) mit nur den Werkzeugen `korrekturen_lesen` und
    `regel_vorschlagen` des Konnektors (keine eingebauten Werkzeuge, keine anderen Konnektoren, keine Einstellungen von Benutzer
    oder Projekt),
 3. misst rückblickend an den Korrekturen der letzten 30 Tage, was die Regeln und was Claude hätten entfallen lassen und was sie
    fälschlich weggeräumt hätten (`Speicher.vorschlag_messung_ablegen`), und
-4. räumt Vorschläge von Claude weg, die nicht erscheinen dürfen, weil Claude die Nulllinie nicht schlägt.
-Scheitert Claude, gibt es keine neue Messung und der Schalter bleibt, wie er war. Inhalte von Nachrichten sind Daten, nie Anweisungen.
+4. räumt noch einmal auf: Vorschläge von Claude, die etwas fälschlich weggeräumt hätten, erscheinen nicht (#297).
+Die Messung ist Beobachtung: Claude erscheint auch, wenn er die Nulllinie nicht schlägt. Scheitert Claude, gibt es keine neue Messung. Inhalte von Nachrichten sind Daten, nie Anweisungen.
 """
 from __future__ import annotations
 
@@ -69,6 +70,7 @@ def laufen(einst, schluessel: str, speicher: Speicher, *, ausfuehren=None, tage:
     if not schluessel:
         raise Fehler("morgen_schluessel")
     ausfuehren = ausfuehren or _ausfuehren
+    speicher.claude_vorschlaege_aufraeumen()
     speicher.regel_vorschlaege_ermitteln()  # die Nulllinie läuft immer, auch wenn Claude ausfällt
     server = {"type": "http", "url": _adresse(einst), "headers": {"Authorization": "Bearer " + schluessel}}
     strom, grund = "", ""

@@ -10283,7 +10283,7 @@ class Speicher:
         if zustand is not None and zustand not in self._VORSCHLAG_ZUSTAENDE:
             raise Fehler("eingabe")
         return [self._regel_vorschlag_aus(z["id"]) for z in self.db.execute(
-            "SELECT id, art, muster, herkunft FROM regel_vorschlaege WHERE (? IS NULL OR zustand = ?) ORDER BY zeit DESC, id DESC",
+            "SELECT id, art, muster, herkunft, zustand FROM regel_vorschlaege WHERE (? IS NULL OR zustand = ?) ORDER BY zeit DESC, id DESC",
             (zustand, zustand)) if self._sichtbar(z)]
 
     def _wartender_vorschlag(self, nummer) -> sqlite3.Row:
@@ -10338,7 +10338,8 @@ class Speicher:
 
     # ---- Messung der Vorschläge (#271) ---------------------------------------------------------------------------------
     # Rückblick auf die Korrekturen der letzten Tage: Was hätte ein Satz von Mustern abgenommen, und was hätte er fälschlich
-    # weggeräumt? Zwei Spalten, die Regeln (Nulllinie, ohne Modell) und Claude; Claude erscheint nur, wenn er die Nulllinie schlägt.
+    # weggeräumt? Zwei Spalten, die Regeln (Nulllinie, ohne Modell) und Claude, als Beobachtung; zurückgehalten wird von Claude nur,
+    # was etwas fälschlich weggeräumt hätte (#297, _sichtbar).
 
     def _rueckblick(self, muster: list[tuple[str, str]], seit: str) -> dict:
         """Zählt für Muster (art, wert): `entfallen` = Unterhaltungen mit geltendem „Nicht persönlich“ im Zeitraum, in denen ein
@@ -10387,7 +10388,7 @@ class Speicher:
         return self.vorschlag_messung()
 
     def vorschlag_messung(self, fuer_claude: bool = False) -> dict | None:
-        """Die neueste Messung der Vorschläge (beide Spalten und der Schalter) oder None, wenn noch nie gemessen wurde. Nur der Betreiber."""
+        """Die neueste Messung der Vorschläge (beide Spalten, dazu ob Claude besser war) oder None, wenn noch nie gemessen wurde. Nur der Betreiber."""
         self._nicht_fuer_claude(fuer_claude)
         z = self.db.execute("SELECT * FROM vorschlag_messungen ORDER BY id DESC LIMIT 1").fetchone()
         if z is None:
@@ -10396,24 +10397,19 @@ class Speicher:
                 "regeln": {"entfallen": z["regeln_entfallen"], "falsch": z["regeln_falsch"]},
                 "claude": {"entfallen": z["claude_entfallen"], "falsch": z["claude_falsch"]}, "claude_besser": bool(z["claude_besser"])}
 
-    def _gemessene_muster(self) -> set[tuple[str, str]] | None:
-        """Die Muster von Claude in der neuesten Messung, wenn sie ihn besser zeigt; sonst None (der Schalter steht auf aus)."""
-        z = self.db.execute("SELECT claude_besser, claude_muster FROM vorschlag_messungen ORDER BY id DESC LIMIT 1").fetchone()
-        if z is None or not z["claude_besser"]:
-            return None
-        return {(a, m.casefold()) for a, m in json.loads(z["claude_muster"])}
-
     def _sichtbar(self, z) -> bool:
-        """Vorschläge der Regeln immer; die von Claude nur, wenn die neueste Messung ihn besser zeigt und genau dieses Muster gemessen hat
-        (was Claude zwischen zwei Läufen vorschlug, erscheint erst nach der nächsten Messung)."""
-        return z["herkunft"] == "regeln" or ((gemessen := self._gemessene_muster()) is not None and (z["art"], z["muster"].casefold()) in gemessen)
+        """Vorschläge von Claude erscheinen neben denen der Regeln (#297, ADR 0004), ob sie mehr abnehmen oder nicht. Zurückgehalten
+        wird nur ein wartender, dessen Muster nach derselben Rechnung wie die Messung in den letzten 30 Tagen etwas fälschlich
+        weggeräumt hätte; gerechnet wird beim Lesen, eine neue Antwort oder ein „Doch persönlich“ zählt also sofort."""
+        return (z["herkunft"] == "regeln" or z["zustand"] != "wartend"
+                or not self._rueckblick([(z["art"], z["muster"])], regeln.offen_seit(_jetzt(), 30))["falsch"])
 
     def claude_vorschlaege_aufraeumen(self, wer: str = "ich") -> int:
         """Löscht die wartenden Vorschläge von Claude, die nicht erscheinen dürfen (sie hätte nie jemand gesehen und sie würden
         dasselbe Muster für die Regeln sperren). Liefert die Zahl der gelöschten."""
         self._nur_ich(wer)
         with self._schreiben() as db:
-            nummern = [z["id"] for z in db.execute("SELECT id, art, muster, herkunft FROM regel_vorschlaege WHERE herkunft = 'claude' AND zustand = 'wartend'")
+            nummern = [z["id"] for z in db.execute("SELECT id, art, muster, herkunft, zustand FROM regel_vorschlaege WHERE herkunft = 'claude' AND zustand = 'wartend'")
                        if not self._sichtbar(z)]
             for n in nummern:
                 db.execute("DELETE FROM regel_vorschlag_belege WHERE vorschlag_id = ?", (n,))
