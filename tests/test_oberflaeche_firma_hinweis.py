@@ -4,6 +4,7 @@ import os
 import pytest
 
 from test_oberflaeche import BROWSER, HANDY, dienst, seite, t  # noqa: F401
+from test_personen import mail, person_von
 
 TEXT = "Die heißen jetzt Beispiel Werke AG und sind Kunde."
 
@@ -166,18 +167,23 @@ async def test_nach_vergessen_sagen_uebernehmen_und_rueckgaengig_dass_es_die_per
     """#777: Der Vorschlag steht offen da, auf einem anderen Gerät wird die Person vergessen, ihre Nummer trägt jetzt jemand anderes."""
     speicher, _ = monat
     f = firma_anlegen(speicher)
+    konto = speicher.db.execute("SELECT id FROM konten WHERE kanal = 'mail'").fetchone()[0]
     bisher = [p["name"] for p in speicher.firma(f)["personen"]]
 
     async def bild(s, name):
         if os.environ.get("BELEG_ORDNER") and browser == "chromium":
             await s.screenshot(path=os.path.join(os.environ["BELEG_ORDNER"], name))
     for uebernehmen, knopf, code in ((False, "uebernehmen", "hinweis_person_weg"), (True, "rueckgaengig", "firma_zurueck_unmoeglich")):
-        zoe = speicher.person_anlegen({"name": "Zoe Beispiel"})["id"]
+        adresse = f"zoe-{knopf}@alt.example"
+        mail(speicher, konto, adresse, "Hallo", name="Zoe Beispiel")
+        zoe = person_von(speicher, adresse)["id"]
         if uebernehmen:
             speicher.firma_person_zuordnen(f, zoe, "Chefin")
         h = speicher.firma_hinweis_geben(f, "Zoe ist dort Chefin.")["id"]
-        speicher.firma_hinweis_vorschlagen(h, *(("person_name",) if uebernehmen else ("person",)), person=zoe,
-                                           **({"name": "Max Muster"} if uebernehmen else {"rolle": "Chefin"}))
+        if uebernehmen:
+            speicher.firma_hinweis_vorschlagen(h, "person_name", person=zoe, name="Max Muster")
+        else:
+            speicher.firma_hinweis_vorschlagen(h, "person", person=zoe, rolle="Chefin")
         speicher.hinweis_antworten(h, "Ich schlage es vor.")
         speicher.hinweis_lauf(h, True, "2027-01-10T10:00:00Z")
         if uebernehmen:
