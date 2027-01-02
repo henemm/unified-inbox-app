@@ -18,6 +18,7 @@ import logging
 import re
 import secrets
 import sqlite3
+import unicodedata
 from contextlib import contextmanager
 from datetime import date, datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
@@ -10297,26 +10298,67 @@ class Speicher:
     _VORSCHLAG_BASIS = (" u.art NOT IN ('gruppe', 'automatisch', 'an_mich') AND NOT" + _FESTGELEGT + " AND NOT" + _KONTAKT)
     _VORSCHLAG_PASST = ("n.richtung = 'eingehend' AND CASE ? WHEN 'domain' THEN muster_domain(mk.art, mk.wert, ?)"
                         " ELSE muster_betreff(n.betreff, ?) END")
+    # Alle eingehenden Nachrichten, einmal gelesen statt je Muster (#272); passend zugeordnet in _muster_zuordnen.
+    _EINGEHEND = ("SELECT n.id, n.absender_id, n.unterhaltung_id AS u_id, n.betreff, mk.art AS k_art, mk.wert AS k_wert FROM nachrichten n"
+                  " LEFT JOIN kennungen mk ON mk.id = n.absender_id WHERE n.richtung = 'eingehend' ORDER BY n.zeit DESC, n.id DESC")
 
     def _regel_vorschlag_zu(self, regel: int) -> dict | None:
         z = self.db.execute("SELECT id, herkunft FROM regel_vorschlaege WHERE regel_id = ?", (regel,)).fetchone()
         return {"id": z["id"], "herkunft": z["herkunft"]} if z else None
 
-    def _vorschlag_bilanz(self, art: str, muster: str, fuer_claude: bool = False) -> dict:
-        """Was ein Muster träfe, gerechnet aus den Daten: Unterhaltungen ohne Antwort (betrifft), mit Antwort des Betreibers
-        (beantwortet, sie bleiben), die passenden eingehenden Nachrichten der betroffenen (neueste zuerst) und deren Absender.
-        Mit fuer_claude zählt nur, was Claude sehen darf."""
-        zeilen = self.db.execute(
-            "SELECT n.id, n.absender_id, mk.art AS k_art, mk.wert AS k_wert, u.id AS u_id, u.titel, u.letzte_zeit, (" + _OHNE_ANTWORT + ") AS offen FROM nachrichten n"
-            " JOIN unterhaltungen u ON u.id = n.unterhaltung_id JOIN konten k ON k.id = u.konto_id"
-            " LEFT JOIN kennungen mk ON mk.id = n.absender_id WHERE " + self._VORSCHLAG_PASST + " AND" + self._VORSCHLAG_BASIS
-            + (_FUER_CLAUDE if fuer_claude else "") + " ORDER BY n.zeit DESC, n.id DESC", (art, muster, muster)).fetchall()
-        offen = [z for z in zeilen if z["offen"]]
-        unterhaltungen = {z["u_id"]: z for z in sorted(offen, key=lambda z: (z["letzte_zeit"], z["u_id"]), reverse=True)}
-        return {"betrifft": len(unterhaltungen), "beantwortet": len({z["u_id"] for z in zeilen if not z["offen"]}),
+    def _vorschlag_unterhaltungen(self, fuer_claude: bool = False) -> dict:
+        """Die Unterhaltungen, die ein Vorschlag erfassen darf, mit `offen` (ohne Antwort). Die Bedingungen werden je Unterhaltung
+        einmal geprüft, nicht je Nachricht: Sonst wüchse die Arbeit mit dem Quadrat ihrer Länge (#272)."""
+        return {z["id"]: z for z in self.db.execute(
+            "SELECT u.id, u.titel, u.letzte_zeit, (" + _OHNE_ANTWORT + ") AS offen FROM unterhaltungen u JOIN konten k ON k.id = u.konto_id"
+            " WHERE" + self._VORSCHLAG_BASIS + (_FUER_CLAUDE if fuer_claude else ""))}
+
+    def _muster_zuordnen(self, muster: list[tuple[str, str]]) -> dict[tuple[str, str], list]:
+        """Zu jedem Muster (art, wert) die passenden eingehenden Nachrichten, neueste zuerst, in einem Durchgang; was passt,
+        entscheidet wie bei der Regel (regeln.muster_passt_domain und muster_passt_betreff)."""
+        treffer = {m: [] for m in muster}
+        domains, anfaenge = {}, {}
+        for art, wert in treffer:
+            if art == "domain":
+                domains[wert] = (art, wert)
+            else:
+                anfaenge.setdefault(wert.casefold(), []).append((art, wert))
+        if not treffer:
+            return treffer
+        laengen = {len(a) for a in anfaenge}
+        for z in self.db.execute(self._EINGEHEND):
+            adresse = (z["k_wert"] or "").lower() if z["k_art"] == "mail" else ""
+            if "@" in adresse and (m := domains.get(adresse.rsplit("@", 1)[1])):
+                treffer[m].append(z)
+            if anfaenge:
+                betreff = " ".join(unicodedata.normalize("NFC", z["betreff"] or "").split()).casefold()
+                for laenge in laengen:
+                    for m in anfaenge.get(betreff[:laenge], ()) if len(betreff) >= laenge else ():
+                        treffer[m].append(z)
+        return treffer
+
+    def _vorschlag_bilanzen(self, muster: list[tuple[str, str]], fuer_claude: bool = False, unterhaltungen: dict | None = None) -> dict:
+        """Was die Muster träfen, gerechnet aus den Daten, je (art, wert): Unterhaltungen ohne Antwort (betrifft), mit Antwort des
+        Betreibers (beantwortet, sie bleiben), die passenden eingehenden Nachrichten der betroffenen (neueste zuerst) und deren
+        Absender. Mit fuer_claude zählt nur, was Claude sehen darf."""
+        if not muster:
+            return {}
+        if unterhaltungen is None:
+            unterhaltungen = self._vorschlag_unterhaltungen(fuer_claude)
+        return {m: self._bilanz_aus([z for z in zeilen if z["u_id"] in unterhaltungen], unterhaltungen)
+                for m, zeilen in self._muster_zuordnen(muster).items()}
+
+    @staticmethod
+    def _bilanz_aus(zeilen: list, unterhaltungen: dict) -> dict:
+        offen = [z for z in zeilen if unterhaltungen[z["u_id"]]["offen"]]
+        betroffen = sorted({z["u_id"]: unterhaltungen[z["u_id"]] for z in offen}.values(), key=lambda u: (u["letzte_zeit"], u["id"]), reverse=True)
+        return {"betrifft": len(betroffen), "beantwortet": len({z["u_id"] for z in zeilen if not unterhaltungen[z["u_id"]]["offen"]}),
                 "nachrichten": [z["id"] for z in offen], "absender": len({z["absender_id"] for z in offen}),
                 "freemail": sum(1 for z in offen if z["k_art"] == "mail" and z["k_wert"].rsplit("@", 1)[-1].lower() in regeln.FREEMAIL),
-                "beispiele": [{"titel": z["titel"], "zeit": z["letzte_zeit"]} for z in list(unterhaltungen.values())[:3]]}
+                "beispiele": [{"titel": u["titel"], "zeit": u["letzte_zeit"]} for u in betroffen[:3]]}
+
+    def _vorschlag_bilanz(self, art: str, muster: str, fuer_claude: bool = False) -> dict:
+        return self._vorschlag_bilanzen([(art, muster)], fuer_claude)[(art, muster)]
 
     @staticmethod
     def _vorschlag_grenzen(art: str, muster: str, bilanz: dict) -> None:
@@ -10354,9 +10396,9 @@ class Speicher:
         db.executemany("INSERT INTO regel_vorschlag_belege (vorschlag_id, nachricht_id) VALUES (?, ?)", [(nummer, b) for b in belege])
         return nummer
 
-    def _regel_vorschlag_aus(self, nummer: int) -> dict:
+    def _regel_vorschlag_aus(self, nummer: int, bilanz: dict | None = None) -> dict:
         z = self._eins("SELECT * FROM regel_vorschlaege WHERE id = ?", nummer)
-        b = self._vorschlag_bilanz(z["art"], z["muster"])
+        b = bilanz or self._vorschlag_bilanz(z["art"], z["muster"])
         return {"id": z["id"], "art": z["art"], "muster": z["muster"], "herkunft": z["herkunft"], "zustand": z["zustand"],
                 "zeit": z["zeit"], "entschieden": z["entschieden"], "regel": z["regel_id"],
                 "belege": [r[0] for r in self.db.execute("SELECT nachricht_id FROM regel_vorschlag_belege WHERE vorschlag_id = ?"
@@ -10368,14 +10410,13 @@ class Speicher:
         """Was die Regeln (ohne Modell) vorschlagen würden, gerechnet aus den Daten und ohne etwas zu verändern: Gleiche Domain oder
         gleicher Betreff-Anfang bei mindestens 3 eingehenden Nachrichten von mindestens 2 Absendern in Unterhaltungen ohne Antwort,
         ohne bekannten Kontakt und ohne festgelegten Absender (ohne Gruppen und Meldungen), jeweils mit der Bilanz des Dienstes."""
-        zeilen = self.db.execute(
-            "SELECT n.betreff, n.absender_id, mk.art, mk.wert FROM nachrichten n JOIN unterhaltungen u ON u.id = n.unterhaltung_id"
-            " LEFT JOIN kennungen mk ON mk.id = n.absender_id WHERE n.richtung = 'eingehend' AND" + self._VORSCHLAG_BASIS
-            + " AND" + _OHNE_ANTWORT).fetchall()
+        unterhaltungen = self._vorschlag_unterhaltungen()
+        zeilen = [z for z in self.db.execute(self._EINGEHEND).fetchall()[::-1]  # ältester zuerst: dessen Schreibweise zählt
+                  if z["u_id"] in unterhaltungen and unterhaltungen[z["u_id"]]["offen"]]
         domains, anfaenge = {}, {}
         for z in zeilen:
-            if z["art"] == "mail" and "@" in z["wert"]:
-                domains.setdefault(z["wert"].rsplit("@", 1)[1].lower(), []).append(z["absender_id"])
+            if z["k_art"] == "mail" and "@" in z["k_wert"]:
+                domains.setdefault(z["k_wert"].rsplit("@", 1)[1].lower(), []).append(z["absender_id"])
             woerter = " ".join((z["betreff"] or "").split())
             if woerter and not regeln._BETREFF_VORSATZ.match(woerter) and len(woerter.split(" ")[0]) >= regeln.BETREFF_ANFANG_MINDEST:
                 anfaenge.setdefault(woerter.split(" ")[0].casefold(), []).append((woerter, z["absender_id"]))
@@ -10384,15 +10425,20 @@ class Speicher:
             anfang = regeln.betreff_anfang([b for b, _ in gruppe])
             if len(gruppe) >= regeln.VORSCHLAG_NACHRICHTEN_MINDEST and len(anfang) >= regeln.BETREFF_ANFANG_MINDEST:
                 kandidaten.append(("betreff", anfang))
-        gueltig = []
+        lesbare = []
         for art, muster in sorted(kandidaten):
             try:
-                art, muster = regeln.muster_lesen(art, muster)
-                bilanz = self._vorschlag_bilanz(art, muster)
-                self._vorschlag_grenzen(art, muster, bilanz)
+                lesbare.append(regeln.muster_lesen(art, muster))
             except Fehler:
                 continue
-            gueltig.append((art, muster, bilanz))
+        bilanzen = self._vorschlag_bilanzen(lesbare, unterhaltungen=unterhaltungen)
+        gueltig = []
+        for art, muster in lesbare:
+            try:
+                self._vorschlag_grenzen(art, muster, bilanzen[(art, muster)])
+            except Fehler:
+                continue
+            gueltig.append((art, muster, bilanzen[(art, muster)]))
         return gueltig
 
     def regel_vorschlaege_ermitteln(self, wer: str = "ich") -> list[dict]:
@@ -10404,8 +10450,8 @@ class Speicher:
         with self._schreiben() as db:
             for art, muster, bilanz in kandidaten:
                 if self._vorschlag_stand(art, muster)[0] is None:
-                    neu.append(self._vorschlag_ablegen(db, art, muster, "regeln", bilanz["nachrichten"][:BELEGE_HOECHSTENS]))
-        return [self._regel_vorschlag_aus(n) for n in neu]
+                    neu.append((self._vorschlag_ablegen(db, art, muster, "regeln", bilanz["nachrichten"][:BELEGE_HOECHSTENS]), bilanz))
+        return [self._regel_vorschlag_aus(n, bilanz) for n, bilanz in neu]
 
     def regel_vorschlag_machen(self, art, wert, belege, wer: str = "claude") -> dict:
         """Claude schlägt eine Regel vor (Domain oder Betreff-Anfang): nur mit Belegen, Nachrichten, die Claude sehen darf, eingehend
@@ -10438,13 +10484,15 @@ class Speicher:
         self._nicht_fuer_claude(fuer_claude)
         if zustand is not None and zustand not in self._VORSCHLAG_ZUSTAENDE:
             raise Fehler("eingabe")
-        return [self._regel_vorschlag_aus(z["id"]) for z in self.db.execute(
+        zeilen = self._sichtbare(self.db.execute(
             "SELECT id, art, muster, herkunft, zustand FROM regel_vorschlaege WHERE (? IS NULL OR zustand = ?) ORDER BY zeit DESC, id DESC",
-            (zustand, zustand)) if self._sichtbar(z)]
+            (zustand, zustand)).fetchall())
+        bilanzen = self._vorschlag_bilanzen([(z["art"], z["muster"]) for z in zeilen])
+        return [self._regel_vorschlag_aus(z["id"], bilanzen[(z["art"], z["muster"])]) for z in zeilen]
 
     def _wartender_vorschlag(self, nummer) -> sqlite3.Row:
         z = self._eins("SELECT * FROM regel_vorschlaege WHERE id = ?", self._nummer(nummer))
-        if not self._sichtbar(z):
+        if not self._sichtbare([z]):
             raise Fehler("unbekannt")  # was nicht erscheint, kann nicht entschieden werden
         if z["zustand"] != "wartend":
             raise Fehler("vorschlag_entschieden")
@@ -10495,7 +10543,7 @@ class Speicher:
     # ---- Messung der Vorschläge (#271) ---------------------------------------------------------------------------------
     # Rückblick auf die Korrekturen der letzten Tage: Was hätte ein Satz von Mustern abgenommen, und was hätte er fälschlich
     # weggeräumt? Zwei Spalten, die Regeln (Nulllinie, ohne Modell) und Claude, als Beobachtung; zurückgehalten wird von Claude nur,
-    # was etwas fälschlich weggeräumt hätte (#297, _sichtbar).
+    # was etwas fälschlich weggeräumt hätte (#297, _sichtbare).
 
     def _rueckblick(self, muster: list[tuple[str, str]], seit: str) -> dict:
         """Zählt für Muster (art, wert): `entfallen` = Unterhaltungen mit geltendem „Nicht persönlich“ im Zeitraum, in denen ein
@@ -10503,19 +10551,23 @@ class Speicher:
         Unterhaltungen mit Treffer, die er beantwortet hat oder mit „Doch persönlich“ bzw. „Stimmt nicht“ zurückholte. Gruppen,
         Meldungen und bekannte Kontakte erfasst kein Muster."""
         treffer = {}
-        for art, wert in muster:
-            for z in self.db.execute(
-                    "SELECT u.id, EXISTS (SELECT 1 FROM handgriffe h WHERE h.unterhaltung_id = u.id AND h.zurueck IS NULL AND h.zeit >= ?1"
-                    " AND h.art = 'nicht_persoenlich') AS np, EXISTS (SELECT 1 FROM handgriffe h WHERE h.unterhaltung_id = u.id"
-                    " AND h.zurueck IS NULL AND h.zeit >= ?1 AND h.art IN ('doch_persoenlich', 'stimmt_nicht')) AS zurueck,"
-                    " NOT" + _OHNE_ANTWORT + " AS antwort FROM unterhaltungen u WHERE u.art NOT IN ('gruppe', 'automatisch', 'an_mich')"
-                    " AND NOT" + _KONTAKT + " AND " + _muster_passt("?2", "?3") + " AND (EXISTS (SELECT 1 FROM nachrichten rn"
-                    " WHERE rn.unterhaltung_id = u.id AND rn.zeit >= ?1) OR EXISTS (SELECT 1 FROM handgriffe h WHERE h.unterhaltung_id = u.id"
-                    " AND h.zurueck IS NULL AND h.zeit >= ?1))", (seit, art, wert)):
-                alt = treffer.get(z["id"], (0, 0, 0))
-                treffer[z["id"]] = (alt[0] or z["np"], alt[1] or z["zurueck"], alt[2] or z["antwort"])
+        for eines in self._rueckblick_treffer(muster, seit).values():
+            treffer.update(eines)
         falsch = sum(1 for _, zurueck, antwort in treffer.values() if zurueck or antwort)
         return {"entfallen": sum(1 for np, zurueck, antwort in treffer.values() if np and not zurueck and not antwort), "falsch": falsch}
+
+    def _rueckblick_treffer(self, muster: list[tuple[str, str]], seit: str) -> dict:
+        """Je Muster die Unterhaltungen des Rückblicks: {u_id: (nicht persönlich, zurückgeholt, beantwortet)}."""
+        if not muster:
+            return {}
+        lage = {z["id"]: (z["np"], z["zurueck"], z["antwort"]) for z in self.db.execute(
+            "SELECT u.id, EXISTS (SELECT 1 FROM handgriffe h WHERE h.unterhaltung_id = u.id AND h.zurueck IS NULL AND h.zeit >= ?1"
+            " AND h.art = 'nicht_persoenlich') AS np, EXISTS (SELECT 1 FROM handgriffe h WHERE h.unterhaltung_id = u.id"
+            " AND h.zurueck IS NULL AND h.zeit >= ?1 AND h.art IN ('doch_persoenlich', 'stimmt_nicht')) AS zurueck,"
+            " NOT" + _OHNE_ANTWORT + " AS antwort FROM unterhaltungen u WHERE u.art NOT IN ('gruppe', 'automatisch', 'an_mich')"
+            " AND NOT" + _KONTAKT + " AND (EXISTS (SELECT 1 FROM nachrichten rn WHERE rn.unterhaltung_id = u.id AND rn.zeit >= ?1)"
+            " OR EXISTS (SELECT 1 FROM handgriffe h WHERE h.unterhaltung_id = u.id AND h.zurueck IS NULL AND h.zeit >= ?1))", (seit,))}
+        return {m: {z["u_id"]: lage[z["u_id"]] for z in zeilen if z["u_id"] in lage} for m, zeilen in self._muster_zuordnen(muster).items()}
 
     def vorschlag_messung_ablegen(self, claude, tage: int = 30, wer: str = "ich") -> dict:
         """Misst und hält fest (eine Zeile, die neueste gilt): `claude` sind die Muster (art, wert), die Claude in diesem Lauf ohne
@@ -10553,20 +10605,24 @@ class Speicher:
                 "regeln": {"entfallen": z["regeln_entfallen"], "falsch": z["regeln_falsch"]},
                 "claude": {"entfallen": z["claude_entfallen"], "falsch": z["claude_falsch"]}, "claude_besser": bool(z["claude_besser"])}
 
-    def _sichtbar(self, z) -> bool:
+    def _sichtbare(self, zeilen: list) -> list:
         """Vorschläge von Claude erscheinen neben denen der Regeln (#297, ADR 0004), ob sie mehr abnehmen oder nicht. Zurückgehalten
         wird nur ein wartender, dessen Muster nach derselben Rechnung wie die Messung in den letzten 30 Tagen etwas fälschlich
         weggeräumt hätte; gerechnet wird beim Lesen, eine neue Antwort oder ein „Doch persönlich“ zählt also sofort."""
-        return (z["herkunft"] == "regeln" or z["zustand"] != "wartend"
-                or not self._rueckblick([(z["art"], z["muster"])], regeln.offen_seit(_jetzt(), 30))["falsch"])
+        def zu_pruefen(z):
+            return z["herkunft"] != "regeln" and z["zustand"] == "wartend"
+        treffer = self._rueckblick_treffer([(z["art"], z["muster"]) for z in zeilen if zu_pruefen(z)], regeln.offen_seit(_jetzt(), 30))
+        return [z for z in zeilen if not (zu_pruefen(z) and any(
+            zurueck or antwort for _, zurueck, antwort in treffer[(z["art"], z["muster"])].values()))]
 
     def claude_vorschlaege_aufraeumen(self, wer: str = "ich") -> int:
         """Löscht die wartenden Vorschläge von Claude, die nicht erscheinen dürfen (sie hätte nie jemand gesehen und sie würden
         dasselbe Muster für die Regeln sperren). Liefert die Zahl der gelöschten."""
         self._nur_ich(wer)
         with self._schreiben() as db:
-            nummern = [z["id"] for z in db.execute("SELECT id, art, muster, herkunft, zustand FROM regel_vorschlaege WHERE herkunft = 'claude' AND zustand = 'wartend'")
-                       if not self._sichtbar(z)]
+            wartend = db.execute("SELECT id, art, muster, herkunft, zustand FROM regel_vorschlaege WHERE herkunft = 'claude' AND zustand = 'wartend'").fetchall()
+            sichtbar = {z["id"] for z in self._sichtbare(wartend)}
+            nummern = [z["id"] for z in wartend if z["id"] not in sichtbar]
             for n in nummern:
                 db.execute("DELETE FROM regel_vorschlag_belege WHERE vorschlag_id = ?", (n,))
                 db.execute("DELETE FROM regel_vorschlaege WHERE id = ?", (n,))
