@@ -1133,36 +1133,44 @@ SCHEMA = (
     CREATE INDEX linkedin_nachschlagen_profil ON linkedin_nachschlagen(profil, stand);
     """,
     # Stufe 76 (#777): Namen früher Vergessener aus den Hinweisen an Claude, so wie `_hinweise_ohne` es seither beim Vergessen tut. Nur
-    # was eindeutig ist. Vorschlag: Die Nummer gibt es nicht mehr, oder wer sie trägt, entstand erst nach Claudes Antwort und heißt anders
-    # als dort steht. Übernommene Umbenennung: Ihr Eintrag im Verlauf der Person fehlt, er geht nur mit der Person.
+    # was eindeutig ist: Die Nummer gibt es nicht mehr; oder wer sie trägt, entstand erst nach Claudes Antwort (ohne Antwort: nach dem
+    # Hinweis) und hieß laut Verlauf nie so, wie dort steht; oder der Eintrag einer übernommenen Umbenennung fehlt im Verlauf der Person,
+    # denn der geht nur mit ihr.
     """
-    WITH weg AS (
-        SELECT h.id AS hinweis, e.key AS stelle FROM person_hinweise h JOIN json_each(h.vorschlag) e
-          LEFT JOIN personen p ON p.id = json_extract(e.value, iif(json_extract(e.value, '$.art') = 'zusammenfuehren', '$.andere', '$.person'))
-        WHERE json_extract(e.value, '$.art') IN ('person', 'rolle', 'loesen', 'person_name', 'zusammenfuehren')
-          AND (p.id IS NULL OR h.antwort_am != '' AND p.erstellt > h.antwort_am
-               AND p.name NOT IN (json_extract(e.value, '$.text'), coalesce(json_extract(e.value, '$.alt'), ''), coalesce(json_extract(e.value, '$.name'), ''))
-               AND substr(json_extract(e.value, '$.text'), 1, length(p.name) + 3) != p.name || ' · '))
+    CREATE TEMP TABLE hinweis_umbenannt_weg AS
+        SELECT h.id AS hinweis, e.key AS stelle, json_extract(e.value, '$[0]') AS nummer FROM person_hinweise h JOIN json_each(h.uebernommen, '$.namen') e
+        WHERE NOT EXISTS (SELECT 1 FROM verlauf v WHERE v.gegenstand = 'person' AND v.gegenstand_id = json_extract(e.value, '$[0]') AND v.art = 'umbenannt'
+                          AND json_extract(v.angaben, '$.alt') = json_extract(e.value, '$[1]') AND json_extract(v.angaben, '$.neu') = json_extract(e.value, '$[2]'));
+    CREATE TEMP TABLE hinweis_weg AS
+        WITH stellen AS (
+            SELECT h.id AS hinweis, e.key AS stelle, coalesce(nullif(h.antwort_am, ''), h.am) AS bis, json_extract(e.value, '$.art') AS art,
+                   coalesce(json_extract(e.value, '$.alt'), json_extract(e.value, '$.text')) AS name,
+                   json_extract(e.value, iif(json_extract(e.value, '$.art') = 'zusammenfuehren', '$.andere', '$.person')) AS nummer
+            FROM person_hinweise h JOIN json_each(h.vorschlag) e
+            WHERE json_extract(e.value, '$.art') IN ('person', 'rolle', 'loesen', 'person_name', 'zusammenfuehren'))
+        SELECT s.hinweis, s.stelle, s.nummer FROM stellen s LEFT JOIN personen p ON p.id = s.nummer
+        WHERE p.id IS NULL OR EXISTS (SELECT 1 FROM hinweis_umbenannt_weg w WHERE w.hinweis = s.hinweis AND w.nummer = s.nummer)
+           OR p.erstellt > s.bis AND NOT EXISTS (
+                SELECT 1 FROM (SELECT p.name AS n UNION ALL SELECT json_extract(v.angaben, '$.alt') FROM verlauf v
+                               WHERE v.gegenstand = 'person' AND v.gegenstand_id = p.id AND v.art = 'umbenannt')
+                WHERE n = s.name OR s.art IN ('person', 'rolle') AND substr(s.name, 1, length(n) + 3) = n || ' · ');
     UPDATE person_hinweise SET vorschlag = (
         SELECT json_group_array(json(CASE
-            WHEN NOT EXISTS (SELECT 1 FROM weg WHERE hinweis = person_hinweise.id AND stelle = e.key) THEN e.value
-            WHEN json_extract(e.value, '$.art') = 'zusammenfuehren' THEN json_set(json_remove(e.value, '$.erstellt'), '$.text', '', '$.belege', json('[]'), '$.andere', NULL)
+            WHEN NOT EXISTS (SELECT 1 FROM hinweis_weg WHERE hinweis = person_hinweise.id AND stelle = e.key) THEN e.value
+            WHEN json_extract(e.value, '$.art') = 'zusammenfuehren' THEN json_set(e.value, '$.text', '', '$.belege', json('[]'), '$.andere', NULL)
             ELSE json_object('art', json_extract(e.value, '$.art'), 'person', NULL, 'text', '') END))
         FROM (SELECT key, value FROM json_each(person_hinweise.vorschlag) ORDER BY key) e)
-      WHERE id IN (SELECT hinweis FROM weg);
-    WITH weg AS (
-        SELECT h.id AS hinweis, e.key AS stelle FROM person_hinweise h JOIN json_each(h.uebernommen, '$.namen') e
-        WHERE NOT EXISTS (SELECT 1 FROM verlauf v WHERE v.gegenstand = 'person' AND v.gegenstand_id = json_extract(e.value, '$[0]') AND v.art = 'umbenannt'
-                          AND json_extract(v.angaben, '$.alt') = json_extract(e.value, '$[1]') AND json_extract(v.angaben, '$.neu') = json_extract(e.value, '$[2]')))
+      WHERE id IN (SELECT hinweis FROM hinweis_weg);
     UPDATE person_hinweise SET uebernommen = json_set(uebernommen, '$.namen', json((
-        SELECT json_group_array(json(iif(EXISTS (SELECT 1 FROM weg WHERE hinweis = person_hinweise.id AND stelle = e.key), '[null,"",""]', e.value)))
+        SELECT json_group_array(json(iif(EXISTS (SELECT 1 FROM hinweis_umbenannt_weg WHERE hinweis = person_hinweise.id AND stelle = e.key), '[null,"",""]', e.value)))
         FROM (SELECT key, value FROM json_each(person_hinweise.uebernommen, '$.namen') ORDER BY key) e)))
-      WHERE id IN (SELECT hinweis FROM weg);
+      WHERE id IN (SELECT hinweis FROM hinweis_umbenannt_weg);
     UPDATE person_hinweise SET uebernommen = json_set(uebernommen, '$.paare', json((
         SELECT json_group_array(json(e.value)) FROM json_each(person_hinweise.uebernommen, '$.paare') e
-        WHERE (SELECT COUNT(*) FROM personen WHERE id IN (json_extract(e.value, '$[0]'), json_extract(e.value, '$[1]'))) = 2)))
-      WHERE EXISTS (SELECT 1 FROM json_each(uebernommen, '$.paare') e
-                    WHERE (SELECT COUNT(*) FROM personen WHERE id IN (json_extract(e.value, '$[0]'), json_extract(e.value, '$[1]'))) < 2);
+        WHERE NOT EXISTS (SELECT 1 FROM hinweis_weg WHERE hinweis = person_hinweise.id AND nummer IN (json_extract(e.value, '$[0]'), json_extract(e.value, '$[1]'))))))
+      WHERE id IN (SELECT hinweis FROM hinweis_weg) AND json_type(uebernommen, '$.paare') IS NOT NULL;
+    DROP TABLE hinweis_weg;
+    DROP TABLE hinweis_umbenannt_weg;
     """,
 )
 # Arten eines Vorschlags zu einem Hinweis, die jemand anderen nennen als die Person des Hinweises, und wo dessen Nummer steht (#777).

@@ -228,6 +228,48 @@ def test_bestand_lebender_bleibt_zeichengenau(firma):
     assert alles(s) == vorher
 
 
+@pytest.mark.parametrize("antwort", [True, False], ids=["mit-antwort", "ohne-antwort"])
+@pytest.mark.parametrize("uebernommen", [True, False])
+def test_bestand_auch_wenn_der_nachfolger_wie_der_neue_name_heisst(firma, uebernommen, antwort):
+    s, f, _, zoe, weg = firma
+    s.firma_person_zuordnen(f, zoe)
+    h = hinweis(s, f, ("person_name", {"person": zoe, "name": "Max Muster"}), ("rolle", {"person": zoe, "rolle": "Beirat"}))
+    if uebernommen:
+        s.hinweis_uebernehmen(h)
+    weg(True)
+    if not antwort:
+        s.db.execute("UPDATE person_hinweise SET antwort_am = ''")
+    bestand_bereinigen(s)
+    assert "Zoe" not in zeile(s, h) and "Max" not in zeile(s, h)
+
+
+def test_bestand_verliert_auch_das_urteil_zum_paar(firma):
+    s, _, mira, zoe, weg = firma
+    h = s.hinweis_geben(mira, "Das ist dieselbe.")["id"]
+    s.hinweis_vorschlagen(h, "zusammenfuehren", mira, "", [], andere=zoe)
+    fertig(s, h)
+    s.hinweis_uebernehmen(h)
+    s.zusammenfuehrung_zuruecknehmen(s.db.execute("SELECT MAX(id) FROM zusammenfuehrungen").fetchone()[0])
+    u = json.loads(s.db.execute("SELECT uebernommen FROM person_hinweise WHERE id = ?", (h,)).fetchone()[0])
+    u["paare"] = [[mira, zoe, [{"id": 1, "urteil_text": "Zoe Alt wirkt wie Mira"}]]]
+    s.db.execute("UPDATE person_hinweise SET uebernommen = ? WHERE id = ?", (json.dumps(u), h))
+    weg(True)
+    bestand_bereinigen(s)
+    assert "Zoe" not in zeile(s, h)
+
+
+def test_bestand_laesst_wer_nach_der_antwort_entstand_und_spaeter_umbenannt_wurde(firma):
+    """Claude antwortet, jemand kommt neu dazu, dann erst der Vorschlag: Der Verlauf der Person belegt, dass sie gemeint ist."""
+    s, f, _, zoe, _ = firma
+    s.firma_person_zuordnen(f, zoe)
+    h = hinweis(s, f, ("person_name", {"person": zoe, "name": "Zoe Neu"}), ("rolle", {"person": zoe, "rolle": "Beirat"}))
+    s.person_aendern(zoe, {"name": "Zoe Ganz Anders"})
+    s.db.execute("UPDATE person_hinweise SET am = '2025-01-01T00:00:00Z', antwort_am = '2025-01-01T00:01:00Z'")
+    vorher = alles(s)
+    bestand_bereinigen(s)
+    assert alles(s) == vorher
+
+
 def test_stufe_76_laeuft_beim_start(tmp_path, monkeypatch):
     pfad = str(tmp_path / "inbox.sqlite")
     with monkeypatch.context() as m:
