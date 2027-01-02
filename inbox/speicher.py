@@ -8141,6 +8141,18 @@ class Speicher:
                             " AND art = 'gruppe'", (self._nummer(konto_id), kennung)).fetchone()
         return (bool(z and z["gruppe_ausgewaehlt"]), datetime.fromisoformat(z["letzte_zeit"]) if z and z["letzte_zeit"] else None)
 
+    def direkte_nachrichten_um(self, konto_id: int, zeiten: list[datetime]) -> list[dict]:
+        """Die gespeicherten Nachrichten direkter Unterhaltungen eines Kontos zu genau diesen Zeitpunkten, je mit Kennung der
+        Unterhaltung (`faden`), eigener Kennung, Richtung und Gegenüber (#8). Damit erkennt ein zweiter Weg, was schon da ist."""
+        zeilen = self.db.execute(
+            "SELECT u.quelle_kennung AS faden, n.quelle_kennung AS kennung, n.zeit, n.richtung,"
+            " (SELECT json_group_array(json_object('art', k.art, 'wert', k.wert, 'name', k.name)) FROM beteiligte b"
+            "  JOIN kennungen k ON k.id = b.kennung_id WHERE b.unterhaltung_id = u.id AND k.eigen = 0) AS gegenueber"
+            " FROM nachrichten n JOIN unterhaltungen u ON u.id = n.unterhaltung_id WHERE n.konto_id = ? AND u.art = 'direkt'"
+            " AND n.zeit IN (SELECT value FROM json_each(?))",
+            (self._nummer(konto_id), json.dumps(sorted({regeln.zeitpunkt_lesen(z) for z in zeiten}))))
+        return [{**dict(z), "gegenueber": json.loads(z["gegenueber"])} for z in zeilen]
+
     def gruppe_waehlen(self, unterhaltung_id: int, ausgewaehlt: bool, wer: str = "ich") -> dict:
         """Entscheidet, ob eine Gruppe eingelesen wird. Nach einem Nein kommt nichts Neues hinzu, und Claude bekommt aus
         der Gruppe nichts mehr; die Unterhaltung merkt sich den Zeitpunkt. Das Löschen der schon gespeicherten Nachrichten

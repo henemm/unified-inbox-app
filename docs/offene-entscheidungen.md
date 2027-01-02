@@ -69,6 +69,12 @@ Entschieden am 25.12.2026.
 - **Nicht gewählt:** warten, bis Beeper das nachliefert (Termin unbekannt, WhatsApp trennt die Kopplung nach 30 Tagen ohne Verbindung); Beeper auf dem Mac (neue Kopplung nötig, der iMac müsste immer laufen).
 - **Vor jedem Dauerbetrieb** prüft eine unabhängige Sitzung den Zugang erneut (#108). Gibt Beeper bis dahin einen reinen Lese-Zugang aus, wird dieser genommen.
 
+### LinkedIn über Beeper nur als Ergänzung (#8)
+
+- **Entscheidung (02.01.2027):** Beeper ergänzt das LinkedIn-Konto der amtlichen Schnittstelle um frühere Nachrichten, statt ein eigenes Konto zu werden. Im Zweifel wartet eine Nachricht auf den amtlichen Weg.
+- **Warum:** Beide Wege nennen Unterhaltungen und Personen verschieden; zwei Konten hätten jede Unterhaltung und Person doppelt.
+- **Nicht gewählt:** eigenes Konto „LinkedIn (Beeper)“. Das käme wieder in Frage, wenn die amtliche Schnittstelle wegfällt.
+
 ### Beeper-Wächter im Dauerbetrieb: Stille melden, Warnzeichen anhalten (#355)
 
 Entschieden am 27.12.2026 vom Tech Lead; der Betreiber kann es ändern.

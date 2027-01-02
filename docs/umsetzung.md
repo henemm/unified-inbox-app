@@ -163,6 +163,8 @@ Aufteilung: **10a** Annahme auf dem Server (#46, gebaut), **10b** Prüfung auf S
 
 ### 11 LinkedIn über Beeper (#12)
 
+**Abruf gebaut, abgeschaltet (02.01.2027):** siehe [LinkedIn in `kanaele.md`](kanaele.md#linkedin). Offen: Anmeldung durch den Betreiber und zwei Wochen Beobachtung.
+
 **Zurückgestellt seit 23.12.2026:** Zuerst kommt der Abgleich über die amtliche Schnittstelle (#25), vor Paket 7. Ursprünglich: voll über Beeper, **ohne Entscheidungsvorbehalt**. LinkedIn hat das höchste Sperrrisiko und ist deshalb der letzte Kanal.
 
 Voraussetzung: WhatsApp und Signal laufen seit mindestens vier Wochen ohne Warnzeichen. Technisch wie Paket 7; dazu Profile zu Personen. Wie bei jedem Chat-Kanal gilt dauerhaft: Bei einem Warnzeichen wird der Kanal angehalten und gemeldet, nie von selbst neu verbunden. In den ersten zwei Wochen wird LinkedIn zusätzlich eng beobachtet.
