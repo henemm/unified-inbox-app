@@ -70,6 +70,23 @@ def _umgebung(nachrichten: list[dict]) -> list[datetime]:
     return [n["zeit"] + timedelta(seconds=s) for n in nachrichten for s in nah]
 
 
+def _aufnehmen(speicher: Speicher, konto_id: int, chat: dict, nachrichten: list[dict], zahlen: dict) -> None:
+    """Ordnet einen Chat zu, nimmt sein Neues auf und zählt mit. Vergleichen und Speichern ohne Pause dazwischen."""
+    ergebnis = _neue(nachrichten, speicher.direkte_nachrichten_um(konto_id, _umgebung(nachrichten)))
+    if ergebnis is None or not _selbe_person(chat, ergebnis[0]["gegenueber"]):
+        zahlen["offen"] += 1
+        return
+    faden, neue = ergebnis
+    zahlen["zugeordnet"] += 1
+    unterhaltung = {"kennung": faden["faden"], "titel": "", "art": "direkt", "beteiligte": []}
+    roh = [{**n, "kennung": _kennung(faden["faden"], n), "original": VORLAEUFIG + _kennung(faden["faden"], n), "unterhaltung": unterhaltung,
+            "von": faden["gegenueber"][0] if n["richtung"] == "eingehend" else None} for n in neue]
+    try:
+        zahlen["neu"] += speicher.abschnitt_aufnehmen(konto_id, roh)["aufgenommen"]
+    except regeln.Fehler:  # der amtliche Weg holt sie nach
+        zahlen["offen"] += 1
+
+
 async def abrufen(speicher: Speicher, konto_id: int, token: str, jetzt: datetime | None = None) -> dict:
     """Ein Durchgang über die Chats mit Aktivität in den letzten drei Tagen. Liefert nur Zahlen."""
     seit = (jetzt or datetime.now(timezone.utc)) - abruf_beeper.UEBERLAPP
@@ -78,19 +95,8 @@ async def abrufen(speicher: Speicher, konto_id: int, token: str, jetzt: datetime
         if abruf_beeper._gruppe(chat):
             continue
         nachrichten = _lesbare(await asyncio.to_thread(abruf_beeper.nachrichten, token, chat["id"], seit), chat)
-        ergebnis = _neue(nachrichten, speicher.direkte_nachrichten_um(konto_id, _umgebung(nachrichten)))
-        if ergebnis is None or not _selbe_person(chat, ergebnis[0]["gegenueber"]):
-            zahlen["offen"] += 1
-            continue
-        faden, neue = ergebnis
-        zahlen["zugeordnet"] += 1
-        unterhaltung = {"kennung": faden["faden"], "titel": "", "art": "direkt", "beteiligte": []}
-        roh = [{**n, "kennung": _kennung(faden["faden"], n), "original": VORLAEUFIG + _kennung(faden["faden"], n), "unterhaltung": unterhaltung,
-                "von": faden["gegenueber"][0] if n["richtung"] == "eingehend" else None} for n in neue]
-        try:
-            zahlen["neu"] += speicher.abschnitt_aufnehmen(konto_id, roh)["aufgenommen"]
-        except regeln.Fehler:  # der amtliche Weg holt sie nach
-            zahlen["offen"] += 1
+        async with speicher.linkedin_sperre:
+            _aufnehmen(speicher, konto_id, chat, nachrichten, zahlen)
     return zahlen
 
 

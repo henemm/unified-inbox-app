@@ -4,6 +4,7 @@ Beide Wege laufen gegen ihre Ersatz-Server aus den Tests der Abrufe. Geprüft wi
 Person gibt es nie doppelt, gleich welcher Weg zuerst kommt. Alle Namen und Inhalte sind erfunden."""
 import asyncio
 import logging
+import random
 from datetime import datetime, timedelta, timezone
 
 import pytest
@@ -347,3 +348,93 @@ def test_gleiche_person_heisst_ein_gegenueber_mit_vollem_gleichem_namen(chat_nam
 async def test_kurz_nach_einer_schon_bekannten_kommt_die_naechste_sofort(beeper, speicher, konto):
     beeper.nachrichten["!b-ida:x"] = [*ALT, nachricht("b3", ICH, "2026-06-10T10:00:02Z", "Ich bringe Kaffee mit.")]
     assert (await schnell(speicher, konto))["neu"] == 1
+
+
+# ---- Zweite Gegenprüfung: mehrere kurz hintereinander, leicht versetzt geliefert ------------------------------------------
+
+def um(sekunden):
+    return NEU + timedelta(seconds=sekunden)
+
+
+async def ueber_beeper(beeper, speicher, konto, *folge):
+    beeper.nachrichten["!b-ida:x"] = [*ALT, *(nachricht(f"n{i}", IDA, um(s), text) for i, (s, text) in enumerate(folge))]
+    assert (await schnell(speicher, konto))["neu"] == len(folge)
+
+
+def neueste(speicher):
+    return [z["text"] for z in speicher.db.execute("SELECT text FROM nachrichten WHERE zeit > '2026-06-10T11' ORDER BY zeit, id")]
+
+
+@pytest.mark.parametrize("folge, durchgaenge", [
+    ([(5, "A"), (8, "B")], [[(2, "A"), (5, "B")]]),
+    ([(0, "A"), (4, "B")], [[(5, "B")], [(-2, "A")]]),
+    ([(5, "A"), (6, "B")], [[(4, "A"), (5, "B")]]),
+    ([(0, "A"), (3, "B")], [[(3, "B ")]]),
+    ([(0, "A"), (3, "B")], [[(4, "B")], [(1, "A")]]),
+    ([(0, "Ja"), (3, "Ja")], [[(3, "Ja"), (6, "Ja")]]),
+    ([(0, "Ja"), (3, "Ja")], [[(3, "Ja")], [(0, "Ja")]]),
+    ([(i, f"T{i}") for i in range(7)], [[(i - 1, f"T{i}") for i in range(7)]])])
+@pytest.mark.parametrize("weg", ["bestand", "ereignisse"])
+async def test_kurz_hintereinander_und_versetzt_bleibt_jede_einmal_und_in_folge(server, beeper, speicher, konto, folge, durchgaenge, weg):
+    await ueber_beeper(beeper, speicher, konto, *folge)
+    for nr, zeilen in enumerate([*durchgaenge, []]):
+        if weg == "ereignisse":
+            server.ereignisse += [tl.ereignis("f-ida", tl.IDA_URN, um(s), text, nr=100 + 10 * nr + i) for i, (s, text) in enumerate(zeilen)]
+        await amtlich(server, speicher, konto, *([(tl.IDA, [tl.ROBIN], um(s), text) for s, text in zeilen] if weg == "bestand" else []))
+        assert [t.strip() for t in neueste(speicher)] == [text for _, text in folge]
+
+
+async def test_die_grenze_eines_abschnitts_aendert_nichts(server, beeper, speicher, konto):
+    await ueber_beeper(beeper, speicher, konto, (0, "A"), (3, "B"))
+    alte = [(tl.IDA, [tl.ROBIN], NEU - timedelta(days=9, minutes=i), f"alt{i}") for i in range(abruf_mail.ABSCHNITT)]
+    for stelle in range(abruf_mail.ABSCHNITT):  # irgendwo liegt die Grenze zwischen den beiden
+        server.bestand["INBOX"] = server.bestand["INBOX"][:1]
+        await amtlich(server, speicher, konto, *alte[:stelle], (tl.IDA, [tl.ROBIN], um(4), "B"), (tl.IDA, [tl.ROBIN], um(1), "A"))
+        assert neueste(speicher) == ["A", "B"]
+
+
+def _roh(faden, zeit, text, vor=""):
+    ida = {"art": "linkedin", "wert": "ida-sommer", "name": "Ida Sommer"}
+    kennung = abruf_linkedin._kennung(faden, "gegenueber", zeit, text)
+    return {"kennung": kennung, "original": vor + kennung, "zeit": zeit, "text": text, "richtung": "eingehend", "von": ida,
+            "unterhaltung": {"kennung": faden, "titel": "", "art": "direkt", "beteiligte": [ida]}}
+
+
+@pytest.mark.parametrize("gleiche_texte", [False, True])
+@pytest.mark.parametrize("versatz", range(-3, 4))
+def test_zufaellige_folgen_bleiben_vollstaendig_einmal_und_in_folge(speicher, versatz, gleiche_texte):
+    zufall, konto = random.Random(versatz), speicher.konto_anlegen({"kanal": "linkedin", "kurzname": "li", "bezeichnung": "LinkedIn"})["id"]
+    for lauf in range(40):
+        faden, beginn, zeiten = f"f{lauf}", NEU.replace(microsecond=0) + timedelta(hours=lauf), [0]
+        for _ in range(zufall.randint(1, 5)):
+            zeiten.append(zeiten[-1] + zufall.randint(1, 6))
+        texte = ["Ja" if gleiche_texte and zufall.random() < 0.6 else f"T{i}" for i in range(len(zeiten))]
+        speicher.abschnitt_aufnehmen(konto, [_roh(faden, beginn + timedelta(seconds=s), t, "beeper:") for s, t in zip(zeiten, texte)])
+        amtliche = [_roh(faden, beginn + timedelta(seconds=s + versatz), t) for s, t in zip(zeiten, texte)]
+        # Gleiche Texte, versetzt und auf zwei Durchgänge verteilt, sind nicht zu unterscheiden (Restrisiko in docs/kanaele.md).
+        teil = amtliche if gleiche_texte else zufall.sample(amtliche, zufall.randint(1, len(amtliche)))
+        zufall.shuffle(amtliche)
+        for durchgang in (teil, amtliche, amtliche):  # erst kommt nur ein Teil an, in beliebiger Reihenfolge
+            speicher.vorlaeufige_uebernehmen(konto, durchgang, abruf_linkedin.NAEHE)
+            speicher.abschnitt_aufnehmen(konto, durchgang)
+            da = speicher.db.execute("SELECT n.text, n.original FROM nachrichten n JOIN unterhaltungen u ON u.id = n.unterhaltung_id"
+                                     " WHERE u.quelle_kennung = ? ORDER BY n.zeit, n.id", (faden,)).fetchall()
+            assert [z["text"] for z in da] == texte
+        assert not [z for z in da if z["original"].startswith("beeper:")]
+
+
+async def test_beeper_speichert_nicht_waehrend_der_amtliche_weg_speichert(beeper, speicher, konto):
+    vorher = bild(speicher)
+    async with speicher.linkedin_sperre:
+        lauf = asyncio.create_task(schnell(speicher, konto))
+        await tl.warten_bis(lambda: beeper.gelesen("/messages"))
+        await asyncio.sleep(0.1)
+        assert bild(speicher) == vorher and not lauf.done()
+    assert (await lauf)["neu"] == 1
+
+
+async def test_der_amtliche_weg_haelt_die_sperre_beim_speichern(server, speicher, konto, monkeypatch):
+    gesperrt, echt = [], abruf_mail._speichern
+    monkeypatch.setattr(abruf_mail, "_speichern", lambda *a: (gesperrt.append(speicher.linkedin_sperre.locked()), echt(*a))[1])
+    await amtlich(server, speicher, konto, (tl.IDA, [tl.ROBIN], NEU, "Neu"))
+    assert gesperrt and all(gesperrt) and not speicher.linkedin_sperre.locked()

@@ -309,12 +309,11 @@ async def abrufen(speicher: Speicher, konto_id: int, zugang: Zugang, rueckblick:
     zeilen = await asyncio.to_thread(bestand, zugang.token, "INBOX")
     ereignisse = await _ereignisse_holen(zugang.token, jetzt or datetime.now(timezone.utc))
     roh = _rohnachrichten(speicher, konto_id, zeilen, ich, {p: name for p, (name, _) in kontakte.items()}, seit, ereignisse)
-    alle = {n["kennung"] for n in roh}
-    for anfang in range(0, len(roh), abruf_mail.ABSCHNITT):
-        abschnitt = roh[anfang:anfang + abruf_mail.ABSCHNITT]
-        speicher.vorlaeufige_uebernehmen(konto_id, abschnitt, alle, NAEHE)
-        abruf_mail._speichern(speicher, konto_id, abschnitt, None)
-        await asyncio.sleep(0)  # der Dienst antwortet zwischendurch
+    async with speicher.linkedin_sperre:  # Beeper darf zwischen Zuordnen und Speichern nichts einfügen (#8)
+        speicher.vorlaeufige_uebernehmen(konto_id, roh, NAEHE)
+        for anfang in range(0, len(roh), abruf_mail.ABSCHNITT):
+            abruf_mail._speichern(speicher, konto_id, roh[anfang:anfang + abruf_mail.ABSCHNITT], None)
+            await asyncio.sleep(0)  # der Dienst antwortet zwischendurch
     return {"gesendet_gefunden": True}  # so erwartet es `abruf_mail.lauf`; einen Ordner dafür gibt es hier nicht
 
 
