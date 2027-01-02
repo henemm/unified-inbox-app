@@ -1,0 +1,1 @@
+Claudes Vorschläge an einer Firma treffen nach „Person vergessen“ niemand anderen mehr (#777): „Übernehmen“ und „Rückgängig“ sagen, dass es die Person nicht mehr gibt. Ihr Name verschwindet auch aus den Vorschlägen, beim ersten Start einmal auch für früher Vergessene.

@@ -55,6 +55,7 @@ TEXTE = {
     "verlauf.nachschlagen_bestaetigt": "Nachgeschlagenes bestätigt",
     "verlauf.nachschlagen_verworfen": "Nachgeschlagenes verworfen (falsche Person)",
     "fehler.hinweis_geaendert": "Das hat sich inzwischen geändert. Bitte lade die Seite neu.",
+    "fehler.hinweis_person_weg": "Die Person gibt es nicht mehr, darum lässt sich das nicht übernehmen.",
     "fehler.hinweis_nicht_fuer_claude": "Diese Person ist auf „Nicht für Claude“ gesetzt. Claudes Vorschlag kann nicht mehr übernommen werden, du kannst ihn verwerfen.",
     "fehler.konflikt": "Die Akte hat sich inzwischen geändert. Bitte lade die Seite neu.",
     "fehler.unbekannt": "Das gibt es nicht (mehr).",
