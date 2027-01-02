@@ -88,15 +88,28 @@ def _aufnehmen(speicher: Speicher, konto_id: int, chat: dict, nachrichten: list[
 
 
 async def abrufen(speicher: Speicher, konto_id: int, token: str, jetzt: datetime | None = None) -> dict:
-    """Ein Durchgang über die Chats mit Aktivität in den letzten drei Tagen. Liefert nur Zahlen."""
+    """Ein Durchgang über die Chats mit Aktivität in den letzten drei Tagen. Liefert nur Zahlen. Ein einzelner Chat, der sich
+    nicht lesen lässt, wartet auf den amtlichen Weg und hält die anderen nicht auf."""
     seit = (jetzt or datetime.now(timezone.utc)) - abruf_beeper.UEBERLAPP
     zahlen = {"neu": 0, "zugeordnet": 0, "offen": 0}
+    gelesen, stoerung = 0, None
     for chat in await asyncio.to_thread(abruf_beeper.chats, token, NETZ, seit):
         if abruf_beeper._gruppe(chat):
             continue
-        nachrichten = _lesbare(await asyncio.to_thread(abruf_beeper.nachrichten, token, chat["id"], seit), chat)
+        try:
+            roh = await asyncio.to_thread(abruf_beeper.nachrichten, token, chat["id"], seit)
+        except abruf_mail.Gestoert as f:
+            if f.grund in ("schluessel", "pause"):  # betrifft jeden Chat
+                raise
+            stoerung = f
+            zahlen["offen"] += 1
+            continue
+        gelesen += 1
+        nachrichten = _lesbare(roh, chat)
         async with speicher.linkedin_sperre:
             _aufnehmen(speicher, konto_id, chat, nachrichten, zahlen)
+    if stoerung and not gelesen:
+        raise stoerung
     return zahlen
 
 

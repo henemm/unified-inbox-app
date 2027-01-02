@@ -6,6 +6,7 @@ import asyncio
 import logging
 import random
 from datetime import datetime, timedelta, timezone
+from urllib.parse import unquote
 
 import pytest
 
@@ -311,6 +312,33 @@ async def test_lehnt_der_speicher_ab_laufen_die_anderen_chats_weiter(beeper, spe
         raise Fehler("eingabe")
     monkeypatch.setattr(speicher, "abschnitt_aufnehmen", nein)
     assert await schnell(speicher, konto) == {"neu": 0, "zugeordnet": 1, "offen": 1}
+
+
+def gestoert_bei(beeper, chat_kennung, code):
+    """Der Ersatz-Server antwortet beim Lesen dieses einen Chats mit `code`."""
+    normal = beeper.antwort
+    beeper.antwort = lambda methode, pfad, *rest: (code, "{}") if unquote(pfad).startswith(f"/v1/chats/{chat_kennung}/") else normal(methode, pfad, *rest)
+
+
+async def test_ein_unlesbarer_chat_haelt_die_anderen_nicht_auf(beeper, speicher, konto):
+    beeper.chats.insert(0, chat("!b-kaputt:x", [JONAS], NEU + timedelta(minutes=5)))
+    gestoert_bei(beeper, "!b-kaputt:x", 500)
+    assert await schnell(speicher, konto) == {"neu": 1, "zugeordnet": 1, "offen": 1}
+
+
+@pytest.mark.parametrize("code, grund", [(401, "schluessel"), (429, "pause")])
+async def test_zugang_oder_bremse_beendet_den_durchgang(beeper, speicher, konto, code, grund):
+    beeper.chats.insert(0, chat("!b-kaputt:x", [JONAS], NEU + timedelta(minutes=5)))
+    gestoert_bei(beeper, "!b-kaputt:x", code)
+    with pytest.raises(abruf_mail.Gestoert) as f:
+        await schnell(speicher, konto)
+    assert f.value.grund == grund and not beeper.gelesen("!b-ida:x")
+
+
+async def test_ist_kein_chat_lesbar_gilt_der_weg_als_gestoert(beeper, speicher, konto):
+    gestoert_bei(beeper, "!b-ida:x", 500)
+    with pytest.raises(abruf_mail.Gestoert):
+        await schnell(speicher, konto)
 
 
 async def test_ein_angehaltenes_konto_wird_nicht_gelesen(beeper, speicher, konto, monkeypatch):
