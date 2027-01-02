@@ -89,5 +89,5 @@ if __name__ == "__main__":
         print(f"Korrekturen (Nicht persönlich, letzte {m['tage']} Tage): {m['korrekturen']}")
         print(f"Regeln (Nulllinie): entfallen {m['regeln']['entfallen']}, fälschlich weggeräumt {m['regeln']['falsch']}")
         print(f"Claude:             entfallen {m['claude']['entfallen']}, fälschlich weggeräumt {m['claude']['falsch']}")
-        print("Claude erscheint:", m["claude_besser"])
+        print("Claude besser als die Regeln:", m["claude_besser"])
     print("sichtbare Vorschläge:", e["vorschlaege"])
