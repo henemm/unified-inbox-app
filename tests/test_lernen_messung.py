@@ -15,9 +15,10 @@ inbox.speicher
       Messung = {zeit, tage, korrekturen, regeln: {entfallen, falsch}, claude: {entfallen, falsch}, claude_besser}
       claude_besser = Claude lässt mehr Korrekturen entfallen als die Regeln und weggeräumt wird nichts fälschlich (falsch == 0).
   Speicher.vorschlag_messung() -> Messung | None   # die neueste
-  Speicher.regel_vorschlaege(): Vorschläge von Claude erscheinen nur, solange die neueste Messung claude_besser meldet; übernehmen
-      oder ablehnen geht dann ebenfalls nur für sichtbare.
-  Speicher.claude_vorschlaege_aufraeumen(): löscht wartende Vorschläge von Claude, wenn sie nicht erscheinen dürfen.
+  Speicher.regel_vorschlaege(): Vorschläge von Claude erscheinen neben denen der Regeln (#297, ADR 0004), ob besser oder nicht und
+      auch vor der nächsten Messung. Zurückgehalten wird nur ein wartendes Muster, das im Rückblick der letzten 30 Tage etwas
+      fälschlich weggeräumt hätte; übernehmen oder ablehnen geht nur für sichtbare. Entschiedene bleiben in der Liste.
+  Speicher.claude_vorschlaege_aufraeumen(): löscht die zurückgehaltenen Vorschläge von Claude.
 
 inbox.lernen: laufen(einst, schluessel, speicher, ausfuehren=None, tage=30) -> dict {ok, grund, messung}
       Vorschlaggeber der Regeln, dann Claude über `claude -p` (nur korrekturen_lesen und regel_vorschlagen), dann Messung (die Muster
@@ -117,49 +118,60 @@ def claude_vorschlag(s, unterhaltungen, art="betreff", muster="Ihr Gutschein"):
     return s.regel_vorschlag_machen(art, muster, nachrichten(s, *unterhaltungen)[:3])
 
 
-def test_claude_erscheint_nur_wenn_er_die_nulllinie_schlaegt(welt):
-    """GIVEN Korrekturen an drei „Ihr Gutschein …“-Mails, die der Vorschlaggeber der Regeln nicht erkennt, Claude aber schon
-    WHEN gemessen wird
-    THEN ist Claude besser (3 gegen 0 entfallen, nichts fälschlich), und sein Vorschlag erscheint in der Liste; vorher nicht."""
+def test_claude_erscheint_neben_den_regeln_auch_ohne_messung_und_ohne_besser_zu_sein(welt):
+    """GIVEN Vorschläge der Regeln und einer von Claude, keine Korrekturen (also 0 gegen 0, nicht besser) (#297)
+    WHEN noch nie gemessen wurde bzw. die Messung Claude nicht besser zeigt
+    THEN stehen beide in der Liste, das Aufräumen lässt beide stehen, und der von Claude lässt sich übernehmen."""
     s, k = welt
-    g = gutscheine(s, k["mail"])
-    korrigieren(s, *g)
-    v = claude_vorschlag(s, g)
-    assert v["herkunft"] == "claude" and s.regel_vorschlaege() == []  # ohne Messung erscheint nichts von Claude
-    m = s.vorschlag_messung_ablegen([("betreff", GUTSCHEIN[1])])
-    assert m["regeln"]["entfallen"] == 0 and m["claude"] == {"entfallen": 3, "falsch": 0} and m["claude_besser"] is True
-    assert [x["id"] for x in s.regel_vorschlaege()] == [v["id"]]
-    s.claude_vorschlaege_aufraeumen()
-    assert [x["id"] for x in s.regel_vorschlaege()] == [v["id"]]  # besser: bleibt
-
-
-def test_ein_falsch_weggeraeumtes_sperrt_claude_auch_bei_mehr_treffern(welt):
-    """GIVEN drei korrigierte Gutscheine und eine vierte, die der Betreiber beantwortet hat
-    WHEN gemessen wird
-    THEN erscheint Claude nicht (falsch = 1), obwohl mehr Korrekturen entfielen als bei den Regeln."""
-    s, k = welt
-    g = gutscheine(s, k["mail"])
-    korrigieren(s, *g)
-    beantwortet(s, k["mail"], "Ihr Gutschein Nr. 9", ("Laden 9", "post@laden-9.example"))
-    m = s.vorschlag_messung_ablegen([("betreff", GUTSCHEIN[1])])
-    assert m["claude"]["entfallen"] == 3 and m["claude"]["falsch"] == 1 and m["claude_besser"] is False
-
-
-def test_nicht_besser_heisst_vorschlaege_von_claude_verschwinden_unsichtbar(welt):
-    """GIVEN ein wartender Vorschlag von Claude, der die Nulllinie nicht schlägt (und ein wartender der Regeln)
-    WHEN aufgeräumt wird
-    THEN ist der von Claude gelöscht, der der Regeln bleibt; übernehmen geht für einen nicht erscheinenden nicht."""
-    s, k = welt
-    a, g = ware(s, k["mail"]), gutscheine(s, k["mail"])
-    v = claude_vorschlag(s, g)
+    ware(s, k["mail"])
+    v = claude_vorschlag(s, gutscheine(s, k["mail"]))
     s.regel_vorschlaege_ermitteln()
-    s.vorschlag_messung_ablegen([("betreff", GUTSCHEIN[1])])  # keine Korrekturen: 0 gegen 0, nicht besser
-    with pytest.raises(Fehler):
-        s.regel_vorschlag_uebernehmen(v["id"])
-    s.claude_vorschlaege_aufraeumen()
-    assert zahl(s, "regel_vorschlaege") >= 1
-    assert s.db.execute("SELECT COUNT(*) FROM regel_vorschlaege WHERE herkunft = 'claude'").fetchone()[0] == 0
-    assert {x["herkunft"] for x in s.regel_vorschlaege()} == {"regeln"} and a
+    assert {x["herkunft"] for x in s.regel_vorschlaege()} == {"regeln", "claude"}  # ohne Messung
+    assert s.vorschlag_messung_ablegen([("betreff", GUTSCHEIN[1])])["claude_besser"] is False
+    assert s.claude_vorschlaege_aufraeumen() == 0
+    assert {x["herkunft"] for x in s.regel_vorschlaege()} == {"regeln", "claude"}
+    assert s.regel_vorschlag_uebernehmen(v["id"])["zustand"] == "uebernommen"
+
+
+def test_faelschlich_weggeraeumtes_haelt_nur_dieses_muster_zurueck(welt):
+    """GIVEN zwei Muster von Claude; auf eine Mail zum einen antwortet der Betreiber nach dem Vorschlag
+    WHEN die Liste gelesen wird
+    THEN fehlt genau dieses Muster (nicht entscheidbar, das Aufräumen löscht es), das andere bleibt; die Messung zählt beides."""
+    s, k = welt
+    g = gutscheine(s, k["mail"])
+    korrigieren(s, *g)
+    falsch = claude_vorschlag(s, g)
+    gut = claude_vorschlag(s, ware(s, k["mail"]), "domain", DOMAIN)
+    assert {x["id"] for x in s.regel_vorschlaege()} == {falsch["id"], gut["id"]}
+    beantwortet(s, k["mail"], "Ihr Gutschein Nr. 9", ("Laden 9", "post@laden-9.example"))
+    m = s.vorschlag_messung_ablegen([("betreff", GUTSCHEIN[1]), ("domain", DOMAIN)])
+    assert m["claude"] == {"entfallen": 3, "falsch": 1} and m["claude_besser"] is False
+    assert [x["id"] for x in s.regel_vorschlaege()] == [gut["id"]]
+    for entscheiden in (s.regel_vorschlag_uebernehmen, s.regel_vorschlag_ablehnen):
+        with pytest.raises(Fehler) as f:
+            entscheiden(falsch["id"])
+        assert f.value.code == "unbekannt"
+    assert s.claude_vorschlaege_aufraeumen() == 1 and [x["id"] for x in s.regel_vorschlaege()] == [gut["id"]]
+
+
+def test_mit_doch_persoenlich_zurueckgeholtes_haelt_claude_zurueck(welt):
+    s, k = welt
+    g = gutscheine(s, k["mail"])
+    claude_vorschlag(s, g)
+    korrigieren(s, g[0], art="doch_persoenlich")
+    assert s.regel_vorschlaege() == []
+
+
+def test_entschiedener_vorschlag_von_claude_bleibt_in_der_liste(welt):
+    """GIVEN ein übernommener Vorschlag von Claude
+    WHEN der Betreiber später auf eine passende Mail antwortet
+    THEN bleibt der übernommene Vorschlag lesbar und überlebt das Aufräumen: Zurückgehalten wird nur, was noch wartet."""
+    s, k = welt
+    v = claude_vorschlag(s, gutscheine(s, k["mail"]))
+    s.regel_vorschlag_uebernehmen(v["id"])
+    beantwortet(s, k["mail"], "Ihr Gutschein Nr. 9", ("Laden 9", "post@laden-9.example"))
+    assert s.claude_vorschlaege_aufraeumen() == 0
+    assert [x["id"] for x in s.regel_vorschlaege("uebernommen")] == [v["id"]]
 
 
 def test_nur_der_betreiber_misst(welt):
@@ -196,7 +208,7 @@ def test_lauf_ermittelt_laesst_claude_vorschlagen_misst_und_raeumt_auf(welt, ein
     """GIVEN Korrekturen an Domain-Mails (Regeln finden sie) und an Gutschein-Mails (nur Claude)
     WHEN der tägliche Lauf mit einem Claude läuft, der den Gutschein-Vorschlag macht und einen unzulässigen versucht
     THEN legen die Regeln ihre Vorschläge an, Claude bekommt nur die zwei Werkzeuge, die Messung zählt nur den gelungenen Aufruf
-    und nennt beide Spalten, und Claudes Vorschlag erscheint, weil er besser ist."""
+    und nennt beide Spalten, und Claudes Vorschlag erscheint."""
     s, k = welt
     a, g = ware(s, k["mail"]), gutscheine(s, k["mail"])
     korrigieren(s, a[0], *g)
@@ -220,7 +232,7 @@ def test_lauf_ermittelt_laesst_claude_vorschlagen_misst_und_raeumt_auf(welt, ein
     assert "claude" in {x["herkunft"] for x in s.regel_vorschlaege()}
 
 
-def test_scheitert_claude_gibt_es_keine_neue_messung_und_der_schalter_bleibt(welt, einst):
+def test_scheitert_claude_gibt_es_keine_neue_messung(welt, einst):
     s, k = welt
     g = gutscheine(s, k["mail"])
     korrigieren(s, *g)
@@ -280,17 +292,13 @@ async def test_schnittstelle_liefert_beide_zahlen(dienst):
     assert (await client.get("/api/lernen/messung", headers={"Authorization": "Bearer " + claude})).status == 401
 
 
-def test_zwischen_zwei_messungen_vorgeschlagenes_erscheint_nicht(welt):
-    """GIVEN die letzte Messung zeigt Claude besser, danach schlägt Claude ein weiteres Muster vor (der Lauf scheitert danach)
-    THEN erscheint das ungemessene Muster nicht und ist nicht entscheidbar, bis eine Messung es erfasst; das Aufräumen löscht es."""
+def test_zurueckgehaltener_vorschlag_von_claude_sperrt_das_muster_nicht_fuer_die_regeln(welt, einst):
+    """GIVEN ein wartender Vorschlag von Claude zur Domain, der nach einer Antwort des Betreibers zurückgehalten ist
+    WHEN der tägliche Lauf läuft und Claude dabei scheitert
+    THEN ist er weg, und die Regeln schlagen dasselbe Muster selbst vor (sie erscheinen immer)."""
     s, k = welt
-    g = gutscheine(s, k["mail"])
-    korrigieren(s, *g)
-    alt = claude_vorschlag(s, g)
-    s.vorschlag_messung_ablegen([("betreff", "Ihr Gutschein")])
-    w = ware(s, k["mail"])
-    zusatz = s.regel_vorschlag_machen("domain", DOMAIN, nachrichten(s, *w))
-    assert [x["id"] for x in s.regel_vorschlaege()] == [alt["id"]]
-    with pytest.raises(Fehler):
-        s.regel_vorschlag_uebernehmen(zusatz["id"])
-    assert s.claude_vorschlaege_aufraeumen() == 1 and [x["id"] for x in s.regel_vorschlaege()] == [alt["id"]]
+    claude_vorschlag(s, ware(s, k["mail"]), "domain", DOMAIN)
+    beantwortet(s, k["mail"], "Rückfrage zur Bestellung", WARE[2])
+    assert s.regel_vorschlaege() == []
+    assert lernen.laufen(einst, SCHLUESSEL, s, ausfuehren=Ersatz(ausgabe="", code=1))["ok"] is False
+    assert [(x["muster"], x["herkunft"]) for x in s.regel_vorschlaege()] == [(DOMAIN, "regeln")]
